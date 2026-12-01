@@ -1,0 +1,12 @@
+Node: v24.22.3
+JsonLogic HEAD c5c7360:
+Including 278 applies() tests
+Including 39 rule_like() tests
+# pass 7
+# fail 0
+inkjs HEAD fdc440a, Jest TypeScript suite:
+Test Suites: 37 passed, 37 total
+Tests:       308 passed, 308 total
+questgen HEAD cce20e9, unittest discovery:
+Ran 434 tests in 0.166s
+OK

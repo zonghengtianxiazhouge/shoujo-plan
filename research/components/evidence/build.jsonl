@@ -1,0 +1,6 @@
+{"name":"lean","bytes":47192,"gzip":16929,"modules":0}
+{"name":"xstate","bytes":83741,"gzip":28827,"modules":7}
+{"name":"ajv","bytes":61792,"gzip":19762,"modules":2}
+{"name":"jsonlogic","bytes":52903,"gzip":18735,"modules":1}
+{"name":"combo","bytes":103513,"gzip":33141,"modules":10}
+{"name":"ajv-runtime","bytes":172618,"gzip":55581,"modules":68}

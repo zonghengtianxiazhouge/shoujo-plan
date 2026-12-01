@@ -1,0 +1,798 @@
+{
+  "truthRows": 512,
+  "schemaCorpus": 16,
+  "results": {
+    "lean": {
+      "result": {
+        "intervene": {
+          "outcomes": {
+            "rebook": 2880,
+            "submit": 4320,
+            "cancel-grant": 5760,
+            "display": 7920
+          },
+          "causalTrace": [
+            {
+              "id": "closure",
+              "time": 1440,
+              "cause": []
+            },
+            {
+              "id": "rebook",
+              "time": 2880,
+              "cause": [
+                "closure"
+              ]
+            },
+            {
+              "id": "submit",
+              "time": 4320,
+              "cause": [
+                "rebook"
+              ]
+            },
+            {
+              "id": "cancel-grant",
+              "time": 5760,
+              "cause": [
+                "rebook"
+              ]
+            },
+            {
+              "id": "display",
+              "time": 7920,
+              "cause": [
+                "rebook",
+                "submit"
+              ]
+            }
+          ],
+          "saveBytes": 423391,
+          "identicalAfterRestore": true,
+          "invalidRejected": 6,
+          "confirmations": 1,
+          "peakChains": 4
+        },
+        "control": {
+          "outcomes": {
+            "meet": 2880,
+            "submit": 4320,
+            "grant": 4680,
+            "display": 7920
+          },
+          "causalTrace": [
+            {
+              "id": "meet",
+              "time": 2880,
+              "cause": []
+            },
+            {
+              "id": "submit",
+              "time": 4320,
+              "cause": [
+                "meet"
+              ]
+            },
+            {
+              "id": "grant",
+              "time": 4680,
+              "cause": [
+                "submit"
+              ]
+            },
+            {
+              "id": "display",
+              "time": 7920,
+              "cause": [
+                "grant",
+                "submit"
+              ]
+            }
+          ],
+          "saveBytes": 433511,
+          "identicalAfterRestore": true,
+          "invalidRejected": 6,
+          "confirmations": 1,
+          "peakChains": 4
+        },
+        "unprepared": {
+          "outcomes": {
+            "rebook": 2880,
+            "miss-form": 5760,
+            "cancel-grant": 6120,
+            "archive": 7920
+          },
+          "causalTrace": [
+            {
+              "id": "closure",
+              "time": 1440,
+              "cause": []
+            },
+            {
+              "id": "rebook",
+              "time": 2880,
+              "cause": [
+                "closure"
+              ]
+            },
+            {
+              "id": "miss-form",
+              "time": 5760,
+              "cause": []
+            },
+            {
+              "id": "cancel-grant",
+              "time": 6120,
+              "cause": [
+                "rebook"
+              ]
+            },
+            {
+              "id": "archive",
+              "time": 7920,
+              "cause": [
+                "miss-form"
+              ]
+            }
+          ],
+          "saveBytes": 421208,
+          "identicalAfterRestore": true,
+          "invalidRejected": 6,
+          "confirmations": 0,
+          "peakChains": 4
+        }
+      },
+      "times": [
+        58.86464399999977,
+        55.444422999999915,
+        53.25473699999975,
+        52.325120999999854,
+        57.521414999999706,
+        51.592655999999806,
+        49.50558100000035,
+        52.774147000000085,
+        49.56057299999975
+      ],
+      "medianMs": 52.774147000000085
+    },
+    "xstate": {
+      "result": {
+        "intervene": {
+          "outcomes": {
+            "rebook": 2880,
+            "submit": 4320,
+            "cancel-grant": 5760,
+            "display": 7920
+          },
+          "causalTrace": [
+            {
+              "id": "closure",
+              "time": 1440,
+              "cause": []
+            },
+            {
+              "id": "rebook",
+              "time": 2880,
+              "cause": [
+                "closure"
+              ]
+            },
+            {
+              "id": "submit",
+              "time": 4320,
+              "cause": [
+                "rebook"
+              ]
+            },
+            {
+              "id": "cancel-grant",
+              "time": 5760,
+              "cause": [
+                "rebook"
+              ]
+            },
+            {
+              "id": "display",
+              "time": 7920,
+              "cause": [
+                "rebook",
+                "submit"
+              ]
+            }
+          ],
+          "saveBytes": 423639,
+          "identicalAfterRestore": true,
+          "invalidRejected": 6,
+          "confirmations": 1,
+          "peakChains": 4
+        },
+        "control": {
+          "outcomes": {
+            "meet": 2880,
+            "submit": 4320,
+            "grant": 4680,
+            "display": 7920
+          },
+          "causalTrace": [
+            {
+              "id": "meet",
+              "time": 2880,
+              "cause": []
+            },
+            {
+              "id": "submit",
+              "time": 4320,
+              "cause": [
+                "meet"
+              ]
+            },
+            {
+              "id": "grant",
+              "time": 4680,
+              "cause": [
+                "submit"
+              ]
+            },
+            {
+              "id": "display",
+              "time": 7920,
+              "cause": [
+                "grant",
+                "submit"
+              ]
+            }
+          ],
+          "saveBytes": 433759,
+          "identicalAfterRestore": true,
+          "invalidRejected": 6,
+          "confirmations": 1,
+          "peakChains": 4
+        },
+        "unprepared": {
+          "outcomes": {
+            "rebook": 2880,
+            "miss-form": 5760,
+            "cancel-grant": 6120,
+            "archive": 7920
+          },
+          "causalTrace": [
+            {
+              "id": "closure",
+              "time": 1440,
+              "cause": []
+            },
+            {
+              "id": "rebook",
+              "time": 2880,
+              "cause": [
+                "closure"
+              ]
+            },
+            {
+              "id": "miss-form",
+              "time": 5760,
+              "cause": []
+            },
+            {
+              "id": "cancel-grant",
+              "time": 6120,
+              "cause": [
+                "rebook"
+              ]
+            },
+            {
+              "id": "archive",
+              "time": 7920,
+              "cause": [
+                "miss-form"
+              ]
+            }
+          ],
+          "saveBytes": 421458,
+          "identicalAfterRestore": true,
+          "invalidRejected": 6,
+          "confirmations": 0,
+          "peakChains": 4
+        }
+      },
+      "times": [
+        52.07844899999964,
+        58.30752900000016,
+        57.73492599999963,
+        55.70405400000027,
+        52.7182929999999,
+        51.467979000000014,
+        50.024231999999756,
+        53.87492799999927,
+        51.87754599999971
+      ],
+      "medianMs": 52.7182929999999
+    },
+    "ajv": {
+      "result": {
+        "intervene": {
+          "outcomes": {
+            "rebook": 2880,
+            "submit": 4320,
+            "cancel-grant": 5760,
+            "display": 7920
+          },
+          "causalTrace": [
+            {
+              "id": "closure",
+              "time": 1440,
+              "cause": []
+            },
+            {
+              "id": "rebook",
+              "time": 2880,
+              "cause": [
+                "closure"
+              ]
+            },
+            {
+              "id": "submit",
+              "time": 4320,
+              "cause": [
+                "rebook"
+              ]
+            },
+            {
+              "id": "cancel-grant",
+              "time": 5760,
+              "cause": [
+                "rebook"
+              ]
+            },
+            {
+              "id": "display",
+              "time": 7920,
+              "cause": [
+                "rebook",
+                "submit"
+              ]
+            }
+          ],
+          "saveBytes": 423391,
+          "identicalAfterRestore": true,
+          "invalidRejected": 6,
+          "confirmations": 1,
+          "peakChains": 4
+        },
+        "control": {
+          "outcomes": {
+            "meet": 2880,
+            "submit": 4320,
+            "grant": 4680,
+            "display": 7920
+          },
+          "causalTrace": [
+            {
+              "id": "meet",
+              "time": 2880,
+              "cause": []
+            },
+            {
+              "id": "submit",
+              "time": 4320,
+              "cause": [
+                "meet"
+              ]
+            },
+            {
+              "id": "grant",
+              "time": 4680,
+              "cause": [
+                "submit"
+              ]
+            },
+            {
+              "id": "display",
+              "time": 7920,
+              "cause": [
+                "grant",
+                "submit"
+              ]
+            }
+          ],
+          "saveBytes": 433511,
+          "identicalAfterRestore": true,
+          "invalidRejected": 6,
+          "confirmations": 1,
+          "peakChains": 4
+        },
+        "unprepared": {
+          "outcomes": {
+            "rebook": 2880,
+            "miss-form": 5760,
+            "cancel-grant": 6120,
+            "archive": 7920
+          },
+          "causalTrace": [
+            {
+              "id": "closure",
+              "time": 1440,
+              "cause": []
+            },
+            {
+              "id": "rebook",
+              "time": 2880,
+              "cause": [
+                "closure"
+              ]
+            },
+            {
+              "id": "miss-form",
+              "time": 5760,
+              "cause": []
+            },
+            {
+              "id": "cancel-grant",
+              "time": 6120,
+              "cause": [
+                "rebook"
+              ]
+            },
+            {
+              "id": "archive",
+              "time": 7920,
+              "cause": [
+                "miss-form"
+              ]
+            }
+          ],
+          "saveBytes": 421208,
+          "identicalAfterRestore": true,
+          "invalidRejected": 6,
+          "confirmations": 0,
+          "peakChains": 4
+        }
+      },
+      "times": [
+        49.155483000000004,
+        51.112423000000035,
+        59.26955999999973,
+        51.14677400000028,
+        52.36959799999977,
+        52.33000799999945,
+        50.59223900000052,
+        60.25018799999998,
+        50.93319299999985
+      ],
+      "medianMs": 51.14677400000028
+    },
+    "jsonlogic": {
+      "result": {
+        "intervene": {
+          "outcomes": {
+            "rebook": 2880,
+            "submit": 4320,
+            "cancel-grant": 5760,
+            "display": 7920
+          },
+          "causalTrace": [
+            {
+              "id": "closure",
+              "time": 1440,
+              "cause": []
+            },
+            {
+              "id": "rebook",
+              "time": 2880,
+              "cause": [
+                "closure"
+              ]
+            },
+            {
+              "id": "submit",
+              "time": 4320,
+              "cause": [
+                "rebook"
+              ]
+            },
+            {
+              "id": "cancel-grant",
+              "time": 5760,
+              "cause": [
+                "rebook"
+              ]
+            },
+            {
+              "id": "display",
+              "time": 7920,
+              "cause": [
+                "rebook",
+                "submit"
+              ]
+            }
+          ],
+          "saveBytes": 423391,
+          "identicalAfterRestore": true,
+          "invalidRejected": 6,
+          "confirmations": 1,
+          "peakChains": 4
+        },
+        "control": {
+          "outcomes": {
+            "meet": 2880,
+            "submit": 4320,
+            "grant": 4680,
+            "display": 7920
+          },
+          "causalTrace": [
+            {
+              "id": "meet",
+              "time": 2880,
+              "cause": []
+            },
+            {
+              "id": "submit",
+              "time": 4320,
+              "cause": [
+                "meet"
+              ]
+            },
+            {
+              "id": "grant",
+              "time": 4680,
+              "cause": [
+                "submit"
+              ]
+            },
+            {
+              "id": "display",
+              "time": 7920,
+              "cause": [
+                "grant",
+                "submit"
+              ]
+            }
+          ],
+          "saveBytes": 433511,
+          "identicalAfterRestore": true,
+          "invalidRejected": 6,
+          "confirmations": 1,
+          "peakChains": 4
+        },
+        "unprepared": {
+          "outcomes": {
+            "rebook": 2880,
+            "miss-form": 5760,
+            "cancel-grant": 6120,
+            "archive": 7920
+          },
+          "causalTrace": [
+            {
+              "id": "closure",
+              "time": 1440,
+              "cause": []
+            },
+            {
+              "id": "rebook",
+              "time": 2880,
+              "cause": [
+                "closure"
+              ]
+            },
+            {
+              "id": "miss-form",
+              "time": 5760,
+              "cause": []
+            },
+            {
+              "id": "cancel-grant",
+              "time": 6120,
+              "cause": [
+                "rebook"
+              ]
+            },
+            {
+              "id": "archive",
+              "time": 7920,
+              "cause": [
+                "miss-form"
+              ]
+            }
+          ],
+          "saveBytes": 421208,
+          "identicalAfterRestore": true,
+          "invalidRejected": 6,
+          "confirmations": 0,
+          "peakChains": 4
+        }
+      },
+      "times": [
+        51.63323700000001,
+        54.031042999999954,
+        53.02515600000015,
+        53.30937499999982,
+        51.194576000000325,
+        54.25790499999948,
+        50.30727900000056,
+        51.44904099999985,
+        52.008764000000156
+      ],
+      "medianMs": 52.008764000000156
+    },
+    "combo": {
+      "result": {
+        "intervene": {
+          "outcomes": {
+            "rebook": 2880,
+            "submit": 4320,
+            "cancel-grant": 5760,
+            "display": 7920
+          },
+          "causalTrace": [
+            {
+              "id": "closure",
+              "time": 1440,
+              "cause": []
+            },
+            {
+              "id": "rebook",
+              "time": 2880,
+              "cause": [
+                "closure"
+              ]
+            },
+            {
+              "id": "submit",
+              "time": 4320,
+              "cause": [
+                "rebook"
+              ]
+            },
+            {
+              "id": "cancel-grant",
+              "time": 5760,
+              "cause": [
+                "rebook"
+              ]
+            },
+            {
+              "id": "display",
+              "time": 7920,
+              "cause": [
+                "rebook",
+                "submit"
+              ]
+            }
+          ],
+          "saveBytes": 423639,
+          "identicalAfterRestore": true,
+          "invalidRejected": 6,
+          "confirmations": 1,
+          "peakChains": 4
+        },
+        "control": {
+          "outcomes": {
+            "meet": 2880,
+            "submit": 4320,
+            "grant": 4680,
+            "display": 7920
+          },
+          "causalTrace": [
+            {
+              "id": "meet",
+              "time": 2880,
+              "cause": []
+            },
+            {
+              "id": "submit",
+              "time": 4320,
+              "cause": [
+                "meet"
+              ]
+            },
+            {
+              "id": "grant",
+              "time": 4680,
+              "cause": [
+                "submit"
+              ]
+            },
+            {
+              "id": "display",
+              "time": 7920,
+              "cause": [
+                "grant",
+                "submit"
+              ]
+            }
+          ],
+          "saveBytes": 433759,
+          "identicalAfterRestore": true,
+          "invalidRejected": 6,
+          "confirmations": 1,
+          "peakChains": 4
+        },
+        "unprepared": {
+          "outcomes": {
+            "rebook": 2880,
+            "miss-form": 5760,
+            "cancel-grant": 6120,
+            "archive": 7920
+          },
+          "causalTrace": [
+            {
+              "id": "closure",
+              "time": 1440,
+              "cause": []
+            },
+            {
+              "id": "rebook",
+              "time": 2880,
+              "cause": [
+                "closure"
+              ]
+            },
+            {
+              "id": "miss-form",
+              "time": 5760,
+              "cause": []
+            },
+            {
+              "id": "cancel-grant",
+              "time": 6120,
+              "cause": [
+                "rebook"
+              ]
+            },
+            {
+              "id": "archive",
+              "time": 7920,
+              "cause": [
+                "miss-form"
+              ]
+            }
+          ],
+          "saveBytes": 421458,
+          "identicalAfterRestore": true,
+          "invalidRejected": 6,
+          "confirmations": 0,
+          "peakChains": 4
+        }
+      },
+      "times": [
+        58.21434499999987,
+        53.83544699999993,
+        52.07046700000001,
+        53.34243500000002,
+        49.16846200000009,
+        53.07887699999992,
+        52.578833000000486,
+        52.29651699999977,
+        51.957446000000346
+      ],
+      "medianMs": 52.578833000000486
+    }
+  },
+  "extras": {
+    "ruleEngine": {
+      "same": 92,
+      "distinctRules": 5,
+      "conditionPassMs": 53.7360179999996
+    },
+    "ink": {
+      "compiledBytes": 800,
+      "cases": {
+        "intervene": {
+          "before": "她等在公告栏旁。",
+          "result": "改订后，展览照常。",
+          "restored": true
+        },
+        "control": {
+          "before": "她等在公告栏旁。",
+          "result": "社团展览照常。",
+          "restored": true
+        },
+        "unprepared": {
+          "before": "她等在公告栏旁。",
+          "result": "申请未提交，材料归档。",
+          "restored": true
+        }
+      }
+    }
+  }
+}

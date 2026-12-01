@@ -1,0 +1,7 @@
+{"name":"lean","status":"pass","chromium":"141.0.7390.37","network":0,"errors":0,"evidence":"all three scenarios and restore ran"}
+{"name":"xstate","status":"pass","chromium":"141.0.7390.37","network":0,"errors":0,"evidence":"all three scenarios and restore ran"}
+{"name":"ajv","status":"pass","chromium":"141.0.7390.37","network":0,"errors":0,"evidence":"all three scenarios and restore ran"}
+{"name":"jsonlogic","status":"pass","chromium":"141.0.7390.37","network":0,"errors":0,"evidence":"all three scenarios and restore ran"}
+{"name":"combo","status":"pass","chromium":"141.0.7390.37","network":0,"errors":0,"evidence":"all three scenarios and restore ran"}
+{"name":"ajv-runtime","status":"fail","chromium":"141.0.7390.37","network":0,"errors":0,"evidence":"EvalError: Refused to evaluate a string as JavaScript because 'unsafe-eval' is not an allowed source of script in the following Content Security Policy directive: \"script-src 'unsafe-inline'\".\n"}
+{"name":"ajv-runtime-open","status":"pass","chromium":"141.0.7390.37","network":0,"errors":0,"evidence":"all three scenarios and restore ran"}
