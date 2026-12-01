@@ -24,4 +24,4 @@
 
 本地复跑：`npm run build` 后执行 `npm run test:browser`。可先用 `npx --no-install playwright-core install chromium` 装测试浏览器，或用环境变量 `BROWSER_EXECUTABLE` 指定本机 Edge/Chromium 可执行文件。安装测试工具需要联网，打开 HTML 不需要。
 
-GitHub Actions 在提交与拉取请求上运行类型检查、测试、加速模拟、构建与离线浏览器检查；产物名为 `shoujo-debug-html`。本报告的数字来自上述本地实测。
+GitHub Actions 在主分支提交与拉取请求上运行同样的检查，产物名为 `shoujo-debug-html`。首次 CI 的 `ubuntu-latest` 实际使用 Ubuntu 26.04，Playwright 1.56.1 报 `does not support chromium on ubuntu26.04-x64`；工作流固定到该版本支持的 Ubuntu 24.04。表格数字来自上述本地实测。
