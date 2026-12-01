@@ -1,0 +1,179 @@
+import { WebCache } from "../adapters/web-cache.ts";
+import type { ClockChannel } from "../core/clock.ts";
+import { SimulationAdvanceError, SimulationEngine } from "../core/engine.ts";
+import { COUNTER, createDebugRegistry, ENQUEUE_TEST, LAST_DRAW, startDebugWorld } from "../debug/rules.ts";
+import type { RuntimeCacheStore } from "../storage/port.ts";
+import { readManualSave, readRuntimeCache, writeManualSave, writeRuntimeCache } from "../storage/schemas.ts";
+import { initialVirtualTime, OnlineSession, resumeCached } from "./session.ts";
+
+const byId = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+const monotonicNow = () => Math.floor(performance.now());
+const registry = createDebugRegistry();
+const bootTime = new Date();
+let session = new OnlineSession(
+  startDebugWorld(registry, initialVirtualTime(bootTime.valueOf(), -bootTime.getTimezoneOffset())),
+  monotonicNow(),
+);
+let store: RuntimeCacheStore | undefined;
+let cacheBlocked = false;
+let engineFaulted = false;
+let lastHistorySize = -1;
+
+function setStatus(text: string): void { byId("status").textContent = text; }
+function cacheStatus(text: string): void { byId("cache-status").textContent = text; }
+function explain(error: unknown): string { return error instanceof Error ? error.message : String(error); }
+
+function time(ms: number): string {
+  return new Date(ms).toISOString().replace("T", " ").slice(0, -1);
+}
+
+function render(): void {
+  const engine = session.engine;
+  const clock = byId("virtual-time");
+  clock.textContent = time(engine.nowMs);
+  clock.dataset.ms = String(engine.nowMs);
+  byId("counter").textContent = String(engine.attribute(COUNTER));
+  byId("draw").textContent = String(engine.attribute(LAST_DRAW) ?? "—");
+  if (lastHistorySize !== engine.historySize) {
+    lastHistorySize = engine.historySize;
+    byId("log-title").textContent = `日志（共 ${lastHistorySize} 条，显示最近 50 条）`;
+    byId("log").textContent = engine.historyTail(50).map((entry) =>
+      `${time(entry.atMs)}  ${entry.kind} ${entry.id} ${JSON.stringify(entry.payload)}`).join("\n") || "暂无记录";
+  }
+}
+
+function controls(): void {
+  for (const channel of ["online", "offline"] as const) {
+    byId<HTMLInputElement>(channel).value = String(session.engine.rate(channel));
+  }
+  byId("pause").textContent = session.engine.paused ? "继续" : "暂停";
+}
+
+function blockCache(error: unknown): void {
+  cacheBlocked = true;
+  cacheStatus(`自动缓存不可用：${explain(error)}。手动存档仍可用。`);
+  byId("rebuild-cache").hidden = !store;
+}
+
+function checkpoint(): void {
+  if (!store || cacheBlocked || engineFaulted) return;
+  try {
+    store.write(writeRuntimeCache({ checkpointWallMs: Date.now(), snapshot: session.engine.snapshot() }));
+  } catch (error) {
+    blockCache(error);
+  }
+}
+
+function bootCache(): void {
+  try {
+    store = new WebCache(window.localStorage);
+    const data = store.read();
+    if (data !== null) {
+      const { engine, advance } = resumeCached(registry, readRuntimeCache(data), Date.now());
+      session = new OnlineSession(engine, monotonicNow());
+      cacheStatus(`已恢复缓存；离线补算 ${advance.advancedMs} 虚拟毫秒${advance.capped ? "（达到 7 日上限）" : ""}。`);
+    } else {
+      cacheStatus("自动缓存已开启；离线补算从上次缓存算起。");
+    }
+    checkpoint();
+  } catch (error) {
+    blockCache(error);
+  }
+}
+
+function withWorld(action: () => void): void {
+  try {
+    if (engineFaulted) throw new Error("模拟已停止；请重新打开页面或导入手动存档");
+    session.pulse(monotonicNow());
+    action();
+    render();
+    checkpoint();
+  } catch (error) {
+    if (error instanceof SimulationAdvanceError) stopEngine(error);
+    else setStatus(explain(error));
+  }
+}
+
+function changeRate(channel: ClockChannel): void {
+  const input = byId<HTMLInputElement>(channel);
+  withWorld(() => {
+    if (!input.checkValidity()) throw new Error("请输入 0～30，最多三位小数。");
+    session.change(monotonicNow(), { type: "rate", channel, rate: input.valueAsNumber });
+    setStatus("");
+  });
+  controls();
+}
+
+byId("online").addEventListener("change", () => changeRate("online"));
+byId("offline").addEventListener("change", () => changeRate("offline"));
+byId("pause").addEventListener("click", () => withWorld(() => {
+  session.change(monotonicNow(), { type: "pause", paused: !session.engine.paused });
+  controls();
+  setStatus("");
+}));
+byId("step").addEventListener("click", () => withWorld(() => {
+  session.engine.advanceVirtual(1000);
+  setStatus("已单步推进 1 秒。");
+}));
+byId("schedule").addEventListener("click", () => withWorld(() => {
+  session.engine.runBehavior(ENQUEUE_TEST, null);
+  setStatus("已排入测试事件。");
+}));
+byId("export").addEventListener("click", () => withWorld(() => {
+  const content = writeManualSave(session.engine.snapshot());
+  const url = URL.createObjectURL(new Blob([content], { type: "application/json" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "少女计划-手动调试存档.json";
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 0);
+  setStatus("已导出手动存档。");
+}));
+byId<HTMLInputElement>("import").addEventListener("change", async (event) => {
+  const input = event.currentTarget as HTMLInputElement;
+  const file = input.files?.[0];
+  if (!file) return;
+  try {
+    const engine = new SimulationEngine(registry, readManualSave(await file.text()));
+    session = new OnlineSession(engine, monotonicNow());
+    engineFaulted = false;
+    lastHistorySize = -1;
+    controls();
+    render();
+    checkpoint();
+    setStatus("已导入手动存档。");
+  } catch (error) {
+    setStatus(`导入失败：${explain(error)}`);
+  } finally {
+    input.value = "";
+  }
+});
+byId("rebuild-cache").addEventListener("click", () => withWorld(() => {
+  cacheBlocked = false;
+  byId("rebuild-cache").hidden = true;
+  cacheStatus("自动缓存已重建。");
+}));
+
+function tick(save = false): void {
+  if (engineFaulted) return;
+  try {
+    session.pulse(monotonicNow());
+    render();
+    if (save) checkpoint();
+  } catch (error) {
+    stopEngine(error);
+  }
+}
+
+function stopEngine(error: unknown): void {
+  engineFaulted = true;
+  render();
+  setStatus(`模拟停止：${explain(error)}`);
+}
+
+bootCache();
+controls();
+render();
+setInterval(() => tick(), 100);
+setInterval(() => tick(true), 5000);
+window.addEventListener("pagehide", () => tick(true));

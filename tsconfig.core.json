@@ -1,0 +1,4 @@
+{
+  "extends": "./tsconfig.base.json",
+  "include": ["src/core/**/*.ts", "src/storage/codec.ts", "src/storage/schemas.ts", "src/model/port.ts"]
+}

@@ -1,0 +1,189 @@
+import { VirtualClock } from "./clock.ts";
+import type { ClockChannel, OfflineAdvance } from "./clock.ts";
+import { addTime, identifier, integer, json, MAX_TIME_MS } from "./json.ts";
+import type { Json } from "./json.ts";
+import { SeededRandom } from "./random.ts";
+import type { SimulationContext, SimulationRegistry } from "./registry.ts";
+import { EventQueue } from "./scheduler.ts";
+import type { ScheduledEvent } from "./scheduler.ts";
+import type { EngineSnapshot, HistoryEntry } from "./world.ts";
+
+const MAX_EVENTS_AT_ONE_INSTANT = 10_000;
+
+export interface WorldStart {
+  readonly seed: number;
+  readonly startMs: number;
+}
+
+export class SimulationAdvanceError extends Error {}
+
+export class SimulationEngine {
+  readonly #registry: SimulationRegistry;
+  readonly #queue = new EventQueue();
+  #random: SeededRandom;
+  readonly #attributes = new Map<string, Json>();
+  readonly #history: HistoryEntry[];
+  #clock: VirtualClock;
+  #nowMs = 0;
+  #nextSequence = 0;
+
+  constructor(registry: SimulationRegistry, initial: WorldStart | EngineSnapshot) {
+    this.#registry = registry;
+    registry.seal();
+    if ("seed" in initial) {
+      this.#clock = new VirtualClock();
+      this.#nowMs = integer(initial.startMs, "世界起点", 0, MAX_TIME_MS);
+      this.#random = new SeededRandom(initial.seed);
+      this.#history = [];
+      for (const id of registry.attributeIds()) this.#attributes.set(id, registry.attribute(id).initial);
+      return;
+    }
+    const { world } = initial;
+    if (world.ruleset !== registry.id) throw new Error(`规则集不匹配：${world.ruleset}（需要 ${registry.id}）`);
+    this.#clock = new VirtualClock(initial.clock);
+    this.#random = new SeededRandom(world.random.seed, world.random.state);
+    this.#nowMs = world.nowMs;
+    this.#nextSequence = world.nextSequence;
+    this.#history = initial.journal.map((entry) => ({ ...entry, payload: json(entry.payload) }));
+    for (const id of registry.attributeIds()) {
+      if (!Object.hasOwn(world.attributes, id)) throw new Error(`存档缺少属性：${id}`);
+    }
+    for (const [id, value] of Object.entries(world.attributes)) this.#attributes.set(id, this.#validatedAttribute(id, value));
+    for (const event of world.events) {
+      registry.event(event.id);
+      this.#queue.push({ ...event, payload: json(event.payload) });
+    }
+  }
+
+  get nowMs(): number { return this.#nowMs; }
+  get paused(): boolean { return this.#clock.snapshot().paused; }
+  get historySize(): number { return this.#history.length; }
+
+  rate(channel: ClockChannel): number { return this.#clock.rate(channel); }
+  setRate(channel: ClockChannel, rate: number): void { this.#clock.setRate(channel, rate); }
+  setPaused(paused: boolean): void { this.#clock.setPaused(paused); }
+
+  attribute(id: string): Json {
+    if (!this.#attributes.has(id)) throw new Error(`未注册的属性：${id}`);
+    return json(this.#attributes.get(id));
+  }
+
+  historyTail(count: number): HistoryEntry[] {
+    integer(count, "日志条数");
+    return this.#history.slice(Math.max(0, this.#history.length - count))
+      .map((entry) => ({ ...entry, payload: json(entry.payload) }));
+  }
+
+  snapshot(): EngineSnapshot {
+    return {
+      clock: this.#clock.snapshot(),
+      world: {
+        ruleset: this.#registry.id,
+        nowMs: this.#nowMs,
+        random: this.#random.snapshot(),
+        attributes: Object.fromEntries([...this.#attributes].map(([id, value]) => [id, json(value)])),
+        events: this.#queue.ordered().map((event) => ({ ...event, payload: json(event.payload) })),
+        nextSequence: this.#nextSequence,
+      },
+      journal: this.historyTail(this.#history.length),
+    };
+  }
+
+  scheduleAt(atMs: number, id: string, payload: Json): void {
+    const event = this.#newEvent(atMs, id, payload, this.#nextSequence);
+    this.#nextSequence = integer(event.sequence + 1, "事件序号");
+    this.#queue.push(event);
+  }
+
+  runBehavior(id: string, input: Json): void {
+    const def = this.#registry.behavior(id);
+    this.#invoke("behavior", id, input, def.run);
+  }
+
+  advanceOnline(elapsedMs: number): number {
+    const next = new VirtualClock(this.#clock.snapshot());
+    const advance = next.advanceOnline(elapsedMs);
+    if (advance > 0) this.advanceVirtual(advance);
+    this.#clock = next;
+    return advance;
+  }
+
+  catchUp(elapsedMs: number): OfflineAdvance {
+    const next = new VirtualClock(this.#clock.snapshot());
+    const result = next.catchUp(elapsedMs);
+    if (result.advancedMs > 0) this.advanceVirtual(result.advancedMs);
+    this.#clock = next;
+    return result;
+  }
+
+  // 调试/批量模拟入口，直接推进虚拟时间，不消耗真实时钟余数。
+  advanceVirtual(deltaMs: number): void {
+    const target = addTime(this.#nowMs, integer(deltaMs, "虚拟经过时间"));
+    let processedAtInstant = 0;
+    let instant = -1;
+    while (true) {
+      const event = this.#queue.peek();
+      if (!event || event.atMs > target) break;
+      if (event.atMs !== instant) {
+        instant = event.atMs;
+        processedAtInstant = 0;
+      }
+      if (++processedAtInstant > MAX_EVENTS_AT_ONE_INSTANT) {
+        throw new SimulationAdvanceError(`同一虚拟时刻的事件超过 ${MAX_EVENTS_AT_ONE_INSTANT} 条：${instant} ms；检查循环调度`);
+      }
+      this.#queue.pop();
+      const lastCommittedMs = this.#nowMs;
+      this.#nowMs = event.atMs;
+      try {
+        this.#invoke("event", event.id, event.payload, this.#registry.event(event.id).handle);
+      } catch (error) {
+        this.#nowMs = lastCommittedMs;
+        this.#queue.push(event);
+        const detail = error instanceof Error ? error.message : String(error);
+        throw new SimulationAdvanceError(`事件 ${event.id}（${event.atMs} ms）结算失败：${detail}`, { cause: error });
+      }
+    }
+    this.#nowMs = target;
+  }
+
+  #validatedAttribute(id: string, value: Json): Json {
+    const data = json(value);
+    if (!this.#registry.attribute(id).accepts(json(data))) throw new TypeError(`属性值无效：${id}`);
+    return data;
+  }
+
+  #newEvent(atMs: number, id: string, payload: Json, sequence: number): ScheduledEvent {
+    this.#registry.event(id);
+    return { atMs: integer(atMs, "事件时间", this.#nowMs, MAX_TIME_MS), sequence, id, payload: json(payload) };
+  }
+
+  #invoke(kind: "behavior" | "event", id: string, input: Json, run: (context: SimulationContext, data: Json) => void): void {
+    const payload = json(input);
+    const atMs = this.#nowMs;
+    const attributes = new Map<string, Json>();
+    const events: ScheduledEvent[] = [];
+    const notes: HistoryEntry[] = [];
+    let sequence = this.#nextSequence;
+    const { seed, state } = this.#random.snapshot();
+    const random = new SeededRandom(seed, state);
+    const result = run({
+      nowMs: atMs,
+      getAttribute: (key) => attributes.has(key) ? json(attributes.get(key)) : this.attribute(key),
+      setAttribute: (key, value) => { attributes.set(key, this.#validatedAttribute(key, value)); },
+      random: () => random.next(),
+      scheduleAt: (at, key, data) => {
+        const event = this.#newEvent(at, key, data, sequence);
+        sequence = integer(sequence + 1, "事件序号");
+        events.push(event);
+      },
+      note: (key, data) => { notes.push({ atMs, kind: "note", id: identifier(key), payload: json(data) }); },
+    }, json(payload));
+    if (result !== undefined) throw new Error(`${id} 必须同步结算且不返回值`);
+    for (const [key, value] of attributes) this.#attributes.set(key, value);
+    for (const event of events) this.#queue.push(event);
+    for (const note of notes) this.#history.push(note);
+    this.#nextSequence = sequence;
+    this.#random = new SeededRandom(seed, random.snapshot().state);
+    this.#history.push({ atMs, kind, id, payload });
+  }
+}
