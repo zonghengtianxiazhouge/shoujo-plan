@@ -227,7 +227,7 @@ try {
   await life.getByLabel("观察角色").selectOption("friend");
   assert.doesNotMatch(await life.locator("#life-action").innerText(), /回应神明/);
   const story = await campusPage();
-  await story.goto(url);
+  await story.goto(url + "?mode=p3");
   await story.getByRole("button", { name: "暂停", exact: true }).click();
   assert.match(await story.locator("#story-node").innerText(), /借作业.*待触发/);
   await story.getByRole("button", { name: "故事推进 1 小时" }).click();
@@ -306,8 +306,17 @@ try {
   await story.locator("#import").setInputFiles({ name: "p2.json", mimeType: "application/json", buffer: lifeText });
   await statusMeets(story, /旧生活历史已保留/);
   assert.match(await story.locator("#story-total").innerText(), /0 \/ 15 条活跃/);
+  const standalone = await context.newPage();
+  await standalone.goto(new URL("../dist/debug/index.html", import.meta.url).href);
+  assert.equal(await standalone.locator("#story-title").isVisible(), true);
+  assert.equal(await standalone.locator("#player").count(), 0);
+  await standalone.getByRole("link", { name: "P5 神权试玩" }).click();
+  assert.equal(await standalone.locator("#ordinary").isVisible(), true);
+  await standalone.locator("#lab summary").click();
+  await standalone.getByRole("link",{name:"交流与日记试验场"}).click();
+  assert.equal(await standalone.locator("#p4-thread").isVisible(), true);
   await mkdir("dist/p4-evidence",{recursive:true});
-  await checkInteractionBrowser(await campusPage(),url,storyText);
+  await checkInteractionBrowser(await campusPage(),url + "?mode=p3",storyText);
   assert.deepEqual(network, []);
   assert.deepEqual(pageErrors, []);
   console.log(`离线浏览器验收通过：Chromium ${browser.version()}，file://，0 HTTP(S) 请求；P0～P4、两阶段交流、角色隔离、按日阅读与导入恢复通过。`);
