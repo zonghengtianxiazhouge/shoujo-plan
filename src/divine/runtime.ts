@@ -16,7 +16,7 @@ import type { Definition, StoryState } from "../story/types.ts";
 import { catalogKinds, catalogLife, resolveCatalog, roleCatalog } from "./catalog.ts";
 import { activityAllowed, compileChain, reviseFutureWindow } from "./chains.ts";
 import type { OpportunityRules } from "./chains.ts";
-import { acquire, bounded, canonical, CATALOG, closed, COMMIT, GRANT, id, initialState, operations, permit, ref, STATE } from "./protocol.ts";
+import { acquire, bounded, canonical, CATALOG, closed, COMMIT, GRANT, id, initialState, operations, permit, recordGrant, ref, STATE } from "./protocol.ts";
 import type { DivineState, Policy, Receipt } from "./protocol.ts";
 
 export type DivineConfig = { life: LifeConfig; policy: Policy; opportunities: OpportunityRules; publicNames?: string[];
@@ -161,7 +161,9 @@ export function installDivine(registry: SimulationRegistry, config: DivineConfig
     } });
     r.registerBehavior({ id: GRANT, run(ctx, raw) {
       const s = stateOf(ctx);
-      acquire(s, config.policy, id(raw));
+      const stage = id(raw);
+      acquire(s, config.policy, stage);
+      ctx.note("divine.granted", { stage, powers: config.policy.stages[stage]! });
       ctx.setAttribute(STATE, s);
     } });
     r.registerBehavior({ id: COMMIT, run(ctx, raw) {
@@ -235,8 +237,7 @@ export function restoreDivine(registry: SimulationRegistry, config: DivineConfig
   const engine = restoreStoryWorld(registry, life, data);
   const state = divineView(engine);
   const story = storyView(engine);
-  for (const stage of state.stages) id(stage);
-  for (const power of state.powers) id(power);
+  const grants = initialState(config.policy);
   const check = (op: string) => permit(state, config.policy, op);
   const archivedLimits = { ...story.limits, nodes: 80, branches: 12, maxMinutes: 366 * 1440, bytes: 180_000 };
   for (const [key, recipe] of Object.entries(state.recipes)) {
@@ -246,10 +247,20 @@ export function restoreDivine(registry: SimulationRegistry, config: DivineConfig
   }
   for (const key of Object.keys(story.definitions)) if (key.startsWith("divine.") && !Object.hasOwn(state.recipes, key))
     throw new Error("存档神权图缺少授权方案");
-  const commits = new Map<string, { at: number; identity: string; source: Json }>();
+  const commits = new Map<string, { at: number; identity: string; source: Json; chains: string[] }>();
   const registered: Json[] = [];
   const domains: Record<string, string> = {};
-  for (const entry of data.journal) {
+  for (const [position, entry] of data.journal.entries()) {
+    if (entry.kind === "behavior" && entry.id === GRANT) {
+      const stage = id(entry.payload);
+      const prior = data.journal[position - 1];
+      if (prior?.kind === "note" && prior.id === "divine.granted" && prior.atMs === entry.atMs) {
+        const atGrant = row(prior.payload, "stage powers", "阶段授予记录");
+        if (atGrant.stage !== stage || !Array.isArray(atGrant.powers)) throw new Error("阶段授予记录损坏");
+        recordGrant(grants, stage, atGrant.powers);
+      } else acquire(grants, config.policy, stage); // Early V0.6 fixtures recorded only the stage name.
+      continue;
+    }
     if (entry.kind !== "behavior" || entry.id !== COMMIT) continue;
     const command = row(entry.payload, "id source identity plan", "已接纳输入");
     const key = id(command.id);
@@ -257,10 +268,12 @@ export function restoreDivine(registry: SimulationRegistry, config: DivineConfig
     const ops = operations(command.plan);
     const identity = command.source === "direct" ? canonical(ops) : command.identity;
     if (typeof identity !== "string" || !Object.hasOwn(state.receipts, key)) throw new Error("交易日志缺少受理回执");
-    commits.set(key, { at: entry.atMs, source: command.source!, identity });
+    const chains = new Set<string>();
     for (const operation of ops) {
       const o = operation as Record<string, Json>;
       const kind = id(o.op);
+      if (kind === "chain.create" || kind === "chain.revise")
+        chains.add(o.target === undefined ? "divine." + id(o.id) : id(o.target));
       if ((catalogKinds as readonly string[]).includes(kind)) registered.push(operation);
       if (kind.startsWith("domain.")) {
         const value = id(o.value);
@@ -268,12 +281,16 @@ export function restoreDivine(registry: SimulationRegistry, config: DivineConfig
         domains[kind] = value;
       }
     }
+    commits.set(key, { at: entry.atMs, source: command.source!, identity, chains: [...chains] });
   }
+  if (canonical(grants.stages) !== canonical(state.stages) || canonical(grants.powers) !== canonical(state.powers))
+    throw new Error("存档权能与阶段授予记录不符");
   if (canonical(registered) !== canonical(entries)) throw new Error("动态目录与已提交输入不符");
   if (canonical(domains) !== canonical(state.domains ?? {})) throw new Error("客观领域与已提交输入不符");
   for (const [key, receipt] of Object.entries(state.receipts)) {
     const commit = commits.get(key);
-    if (!commit || commit.at !== receipt.at || commit.source !== receipt.source || commit.identity !== receipt.identity)
+    if (!commit || commit.at !== receipt.at || commit.source !== receipt.source || commit.identity !== receipt.identity ||
+        canonical(commit.chains) !== canonical(receipt.chains))
       throw new Error("存档授权与提交日志不符");
     id(key); integer(receipt.at, "受理时刻", 0, engine.nowMs);
     if (typeof receipt.identity !== "string" || !["direct", "wish"].includes(receipt.source) ||

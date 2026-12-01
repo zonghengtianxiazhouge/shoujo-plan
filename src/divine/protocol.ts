@@ -76,9 +76,14 @@ export type Receipt = { source: "direct" | "wish"; identity: string; chains: str
 export type DivineState = { version: 1; stages: string[]; powers: string[]; receipts: Record<string, Receipt>;
   recipes: Record<string, Json>; domains?: Record<string, string> };
 export function acquire(s: DivineState, policy: Policy, stage: string): void {
-  const powers = policy.stages[ref(stage, policy.stages)]!;
+  recordGrant(s, stage, policy.stages[ref(stage, policy.stages)]!);
+}
+export function recordGrant(s: DivineState, stage: string, powers: readonly Json[]): void {
   if (!s.stages.includes(stage)) s.stages.push(stage);
-  for (const power of powers) if (!s.powers.includes(id(power))) s.powers.push(power);
+  for (const value of powers) {
+    const power = id(value);
+    if (!s.powers.includes(power)) s.powers.push(power);
+  }
 }
 export function initialState(policy: Policy): DivineState {
   const state: DivineState = { version: 1, stages: [], powers: ["observe", "communicate"], receipts: {}, recipes: {} };

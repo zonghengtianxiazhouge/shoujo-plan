@@ -194,6 +194,16 @@ test("corrupt imported graph and unsupported save version are rejected without c
   const missing = structuredClone(before);
   delete (missing.world.attributes["divine.world"] as ReturnType<typeof divineView>).receipts.seed;
   assert.throws(() => restoreDivine(reg, c, missing), /回执/);
+  const redirected = structuredClone(before);
+  (redirected.world.attributes["divine.world"] as ReturnType<typeof divineView>).receipts.seed!.chains = [];
+  assert.throws(() => restoreDivine(reg, c, redirected), /提交日志/);
+  const forged = structuredClone(before);
+  (forged.world.attributes["divine.world"] as ReturnType<typeof divineView>).powers.push("extension.forged");
+  assert.throws(() => restoreDivine(reg, c, forged), /阶段授予/);
+  const revisedPolicy = divineLab();
+  revisedPolicy.policy.stages.final = ["weather"];
+  const reopened = restoreDivine(createDivineRegistry(revisedPolicy), revisedPolicy, before);
+  assert.deepEqual(divineView(reopened).powers, divineView(e).powers);
   const newer = structuredClone(before);
   (newer.world.attributes["divine.world"] as {version:number}).version = 42;
   assert.throws(() => restoreDivine(reg, c, newer));
