@@ -72,6 +72,7 @@ export async function checkObservationRecovery(browser, url, out) {
     await button("恢复自动保存").click();
     assert.match(await page.locator("#panel-note").innerText(), /自动保存已恢复/);
     assert.equal(await page.locator("#cache-status").isVisible(), false);
+    assert.equal(await page.locator("#feedback[data-runtime-notice]").isVisible(), false);
     assert.notEqual(await raw(), broken);
     await button("关闭").click();
     for (const name of ["纯文本", "2.5D", "纯文本"]) {

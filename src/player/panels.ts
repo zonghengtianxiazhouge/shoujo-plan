@@ -17,7 +17,7 @@ function listing(rows:Row[],moments=false) {
   return list;
 }
 function timeline(entries:readonly Moment[],empty:string) {return entries.length?listing(entries.map(m=>[time(m.at),m.text]),true):paragraph(empty);}
-export function panels(world:PlayerRuntime,getView:()=>Observation,send:(cmd:Command)=>Feedback,loaded:()=>void) {
+export function panels(world:PlayerRuntime,getView:()=>Observation,send:(cmd:Command)=>Feedback,changed:(action:"load"|"recover")=>void) {
   const panel=document.querySelector<HTMLDialogElement>("#panel")!,body=document.querySelector<HTMLElement>("#panel-body")!;
   const title=document.querySelector<HTMLElement>("#panel-title")!,note=document.querySelector<HTMLElement>("#panel-note")!;
   let active:Panel|null=null, last="";
@@ -47,7 +47,7 @@ export function panels(world:PlayerRuntime,getView:()=>Observation,send:(cmd:Com
     const input=body.querySelector<HTMLInputElement>("#load-file")!;
     body.querySelector("#restore-cache")!.addEventListener("click",()=>{
       const restored=world.recoverCache();
-      refresh();
+      changed("recover");
       note.textContent=restored?"自动保存已恢复，当前世界已写入运行缓存。":"自动保存未恢复，你仍可将当前世界保存到文件。";
       if(restored) input.focus();
     });
@@ -64,7 +64,7 @@ export function panels(world:PlayerRuntime,getView:()=>Observation,send:(cmd:Com
       } finally {
         if(current())input.value="";
       }
-      loaded();
+      changed("load");
       const view=getView();
       body.querySelector<HTMLInputElement>("#online-rate")!.value=String(view.rate);
       body.querySelector<HTMLInputElement>("#offline-rate")!.value=String(view.offlineRate);

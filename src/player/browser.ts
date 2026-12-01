@@ -28,7 +28,10 @@ function send(command:Command):Feedback {
   if(command.type==="say"||command.type==="intervene")feedback(r);
   refresh();return r;
 }
-const panel=panels(world,()=>view,send,()=>{el("feedback").hidden=true;el<HTMLInputElement>("words").value="";refresh();});
+const panel=panels(world,()=>view,send,change=>{
+  if(change==="load"){el("feedback").hidden=true;el<HTMLInputElement>("words").value="";}
+  refresh();
+});
 const days=["日","一","二","三","四","五","六"];
 function draw() {
   const date=new Date(view.time);
