@@ -1,0 +1,175 @@
+import { DAY_MS } from "../core/clock.ts";
+import type { Json } from "../core/json.ts";
+import { sum } from "../life/attributes.ts";
+import { dayNumber } from "../life/calendar.ts";
+import { conditions, location, matches, route } from "../life/places.ts";
+import { cancelStoryLife, lifeActor, lifeEnvironment, lifePeerPlace, storyLifeAction, storyLifeCommand, storyLifeEffects } from "../life/runtime.ts";
+import { MINUTE } from "../life/types.ts";
+import type { Effects, Metrics, Route } from "../life/types.ts";
+import { addFact, observe } from "./ledger.ts";
+import { actorDep, availability, availableResource, chooseSlot } from "./queries.ts";
+import type { QueryWorld } from "./queries.ts";
+import type { Branch, DeclaredEffect, Definition, NarrativeFact } from "./types.ts";
+
+export type Notify = (deps: readonly string[], cause?: string) => void;
+
+export function fact(w: QueryWorld, tag: string, kind: string, data: Json, importance: number,
+  actors: string[] = [], place: string | null = null, proof: string[] = []): NarrativeFact {
+  const evidence = [...w.chain.causes, ...proof, ...(w.chain.latest ? [w.chain.latest] : [])];
+  const f = addFact(w.story, w.ctx.nowMs, { chain: w.chain.id, tag, kind, importance, actors, place, data,
+    causes: [...new Set(evidence)].map((id) => ({ id, reason: id === w.chain.latest ? "previous-step" : "guard-or-trigger" })), related: [] });
+  w.chain.latest = f.id;
+  w.chain.causes = [];
+  w.ctx.note("story.fact", { id: f.id, chain: w.chain.id, tag, kind });
+  return f;
+}
+
+export function effectsBlocked(w: QueryWorld, effects: DeclaredEffect[]): boolean {
+  const available = new Map<string, number>();
+  for (const e of effects) if (e.type === "resource") {
+    const id = `${e.actor}:${e.key}`;
+    const initial = availableResource(w, e.actor, e.key);
+    const held = sum(lifeActor(w.ctx, e.actor).resources, e.key) - initial;
+    const next = Math.min(w.life.inventoryCaps[e.key]! - held, (available.get(id) ?? initial) + e.delta);
+    if (next < 0) return true;
+    available.set(id, next);
+  }
+  return false;
+}
+
+function effects(w: QueryWorld, active: Branch, mark: NarrativeFact, notify: Notify): void {
+  const { life, ctx, chain, story } = w;
+  for (const e of active.effects) {
+    if (e.type === "environment") {
+      storyLifeCommand(life, ctx, { type: "environment", place: e.place, closed: e.closed });
+      notify(["environment"], mark.id);
+    } else if (e.type === "schedule") {
+      const at = chain.origin + e.minute * MINUTE;
+      storyLifeCommand(life, ctx, { type: "schedule", actor: e.actor, id: e.id, day: dayNumber(at),
+        override: e.cancel ? null : { start: Math.floor(at % DAY_MS / MINUTE), window: e.duration, place: e.place } });
+      notify([actorDep(e.actor, "schedule")], mark.id);
+    } else if (e.type === "relation") {
+      const relations = story.relationships[e.actor] ??= {};
+      relations[e.other] = Math.max(0, Math.min(100, (relations[e.other] ?? 0) + e.delta));
+      notify([`relation:${e.actor}:${e.other}`], mark.id);
+    } else {
+      const change = { [e.key]: e.delta };
+      const effect: Effects = e.type === "resource" ? { resources: change } : e.type === "attribute" ? { attributes: change }
+        : e.type === "mood" ? { mood: change } : {};
+      storyLifeEffects(life, ctx, e.actor, `story:${mark.id}`, effect, e.type === "lasting" ? change : {});
+      notify([actorDep(e.actor, e.type, e.key)], mark.id);
+    }
+  }
+}
+
+export function branchFact(w: QueryWorld, b: Branch, detail: Json, importance: number, notify: Notify): NarrativeFact {
+  const mark = fact(w, b.tag, b.on, detail, importance,
+    [...new Set([...b.observations.map((o) => o.actor), ...b.effects.flatMap((e) => "actor" in e ? [e.actor] : [])])],
+    w.chain.slot?.place ?? null);
+  effects(w, b, mark, notify);
+  const deps = [`fact:${mark.tag}`];
+  for (const rule of b.observations) {
+    const place = location(lifeActor(w.ctx, rule.actor));
+    if (rule.channel !== "notified" && (!place || !matches(w.life, place, rule.place!))) continue;
+    observe(w.story, mark, rule);
+    deps.push(`known:${rule.actor}:${rule.tag}`);
+  }
+  notify(deps, mark.id);
+  return mark;
+}
+
+export function closeSlot(w: QueryWorld, notify: Notify): void {
+  if (!w.chain.slot) return;
+  for (const actor of w.chain.slot.actors) cancelStoryLife(w.life, w.ctx, actor, w.chain.id);
+  w.chain.slot = null;
+  notify(["appointment"], w.chain.latest ?? undefined);
+}
+
+export function applyTraits(w: QueryWorld, definition: Definition, cause: NarrativeFact, notify: Notify): void {
+  if (definition.size !== "large" || !w.chain.started || w.chain.traitsSettled) return;
+  const changes = definition.traits.filter((t) => t.on === w.chain.status);
+  const inputs = new Map<string, Metrics>();
+  for (const t of changes) {
+    const row = inputs.get(t.actor) ?? {};
+    row[t.key] = sum(row, t.key) + t.delta;
+    inputs.set(t.actor, row);
+  }
+  for (const [actor, traits] of inputs) storyLifeEffects(w.life, w.ctx, actor, `story:${cause.id}`, {}, {}, traits);
+  w.chain.traitsSettled = true;
+  const mark = fact(w, "traits-settled", "traits", { changes }, 3, [...inputs.keys()]);
+  notify([`fact:${mark.tag}`, ...changes.map((t) => actorDep(t.actor, "trait", t.key))], mark.id);
+}
+
+export type SlotResult = { kind: "wait"; at: number } | { kind: "done" | "blocked"; reasons: string[] };
+
+export function perform(w: QueryWorld, until: number, notify: Notify): SlotResult {
+  const { life, ctx, chain } = w;
+  const slot = chain.slot;
+  const now = ctx.nowMs;
+  if (!slot) return { kind: "blocked", reasons: ["no-appointment"] };
+  const blocked = (reason: string): SlotResult => {
+    if (slot.stage !== "actual" && slot.changes === 0) {
+      const later = chooseSlot(w, { ...slot.offer,
+        earliest: Math.max(slot.offer.earliest, Math.floor((now - chain.origin) / MINUTE) + 1) }).slot;
+      if (later && later.start > slot.start && later.end <= until) {
+        for (const actor of slot.actors) cancelStoryLife(life, ctx, actor, chain.id);
+        chain.slot = { ...later, changes: 1, offer: slot.offer,
+          ...(slot.commitment ? { commitment: slot.commitment } : {}) };
+        const mark = fact(w, "appointment-adjusted", "revised", { reason, old: slot.start, start: later.start }, 3, later.actors, later.place);
+        notify(["appointment", `fact:${mark.tag}`], mark.id);
+        return { kind: "wait", at: Math.min(until, Math.max(now + 1, later.depart)) };
+      }
+    }
+    return { kind: "blocked", reasons: [reason] };
+  };
+  if (slot.stage === "actual") {
+    if (slot.done.length === slot.actors.length) return { kind: "done", reasons: [] };
+    if (slot.actors.some((actor) => !slot.done.includes(actor) &&
+        !lifeActor(ctx, actor).active.some((r) => r.id === slot.action && r.origin === chain.id))) return blocked("activity-interrupted");
+    return now > slot.end ? blocked("activity-overdue") : { kind: "wait", at: Math.min(until, slot.end + 1) };
+  }
+  if (now < slot.depart) return { kind: "wait", at: Math.min(until, slot.depart) };
+  const env = lifeEnvironment(ctx);
+  const action = life.actions[slot.action]!;
+  const hasPlace = (actor: string) => location(lifeActor(ctx, actor)) === slot.place;
+  if (slot.stage === "soft") {
+    const routes = new Map<string, Route>();
+    for (const actor of slot.actors) {
+      if (hasPlace(actor)) continue;
+      const p = lifeActor(ctx, actor);
+      const here = location(p);
+      const r = here && route(life, env, here, slot.place, now);
+      if (!r || now + r.travelMinutes * MINUTE > slot.start) return blocked(`travel:${actor}`);
+      const reason = storyLifeAction(life, ctx, actor, life.travelAction, chain.id, false, r);
+      if (reason) return blocked(`${actor}:${reason}`);
+      routes.set(actor, r);
+    }
+    for (const [actor, path] of routes) storyLifeAction(life, ctx, actor, life.travelAction, chain.id, true, path);
+    slot.stage = "travel";
+    notify(["appointment"]);
+  }
+  if (now < slot.start) return { kind: "wait", at: Math.min(until, slot.start) };
+  // The P2 move and appointment start may share a millisecond. Let the queued
+  // P2 arrival settle before re-checking presence, without manufacturing arrival.
+  if (now === slot.start && slot.actors.some((actor) => lifeActor(ctx, actor).active.some((r) =>
+    r.origin === chain.id && r.route && r.segmentStart - r.elapsed + r.duration === now))) {
+    return { kind: "wait", at: Math.min(until, now + 1) };
+  }
+  const venue = conditions(life, env, slot.place, action, now, (id) => lifePeerPlace(life, ctx, id) === slot.place, slot.action);
+  if (venue) return blocked(venue);
+  for (const actor of slot.actors) {
+    if (!hasPlace(actor)) return blocked(`absent:${actor}`);
+    const commitments = availability(w, actor, slot.action, now, slot.end);
+    if (commitments.hard || commitments.cost > slot.cost + 10)
+      return blocked(commitments.reasons[0] ?? "new-conflict");
+    const reason = storyLifeAction(life, ctx, actor, slot.action, chain.id);
+    if (reason) return blocked(`${actor}:${reason}`);
+  }
+  for (const actor of slot.actors) storyLifeAction(life, ctx, actor, slot.action, chain.id, true);
+  slot.stage = "actual";
+  slot.end = now + action.minutes * MINUTE;
+  notify(["appointment"]);
+  const mark = fact(w, "appointment-started", "activity", { action: slot.action }, 2, slot.actors, slot.place);
+  notify([`fact:${mark.tag}`], mark.id);
+  return { kind: "wait", at: Math.min(until, slot.end + 1) };
+}

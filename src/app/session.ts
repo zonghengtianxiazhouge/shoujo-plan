@@ -4,6 +4,7 @@ import type { SimulationInput } from "../core/input.ts";
 import { applyInput } from "../core/input.ts";
 import { addTime, integer } from "../core/json.ts";
 import type { SimulationRegistry } from "../core/registry.ts";
+import type { EngineSnapshot } from "../core/world.ts";
 import type { RuntimeCache } from "../storage/schemas.ts";
 
 type OnlineChange = Extract<SimulationInput, { type: "rate" | "pause" }>;
@@ -38,8 +39,9 @@ export type CacheResume =
   | { status: "restored"; engine: SimulationEngine; advance: OfflineAdvance }
   | { status: "interrupted"; engine: SimulationEngine; error: SimulationAdvanceError };
 
-export function resumeCached(registry: SimulationRegistry, cache: RuntimeCache, wallMs: number): CacheResume {
-  const engine = new SimulationEngine(registry, cache.snapshot);
+export function resumeCached(registry: SimulationRegistry, cache: RuntimeCache, wallMs: number,
+  restore = (snapshot: EngineSnapshot) => new SimulationEngine(registry, snapshot)): CacheResume {
+  const engine = restore(cache.snapshot);
   const elapsedMs = Math.max(0, integer(wallMs, "设备时间") - cache.checkpointWallMs);
   try {
     return { status: "restored", engine, advance: engine.catchUp(elapsedMs) };

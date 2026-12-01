@@ -5,7 +5,7 @@ import type { Action, Effects, Environment, Fact, LifeConfig, Metrics, Person, R
 
 export type Choice = {
   id: string; source: string; score: number; route?: Route; destinationAction?: string;
-  resume?: Run; plan?: string; counterpart?: string;
+  resume?: Run; plan?: string; counterpart?: string; origin?: string;
 };
 export type ActionWorld = {
   config: LifeConfig; person: Person; env: Environment; now: number; actor: string;
@@ -34,6 +34,7 @@ function emit(w: ActionWorld, run: Run, phase: Fact["phase"], done: number, reas
     ...(reason ? { reason } : {}),
     ...(run.route ? { destination: run.route.nodes.at(-1)!, route: run.route } : {}),
     ...(run.counterpart ? { counterpart: run.counterpart } : {}),
+    ...(run.origin ? { origin: run.origin } : {}),
   });
 }
 
@@ -173,17 +174,24 @@ export function startAction(w: ActionWorld, choice: Choice): void {
     duration: (choice.route?.travelMinutes ?? def.minutes) * MINUTE, phase: 0, reserved: reserves(def),
     ...(choice.route ? { route: choice.route } : {}), ...(choice.plan ? { plan: choice.plan } : {}),
     ...(choice.counterpart ? { counterpart: choice.counterpart } : {}),
+    ...(choice.origin ? { origin: choice.origin } : {}),
   };
   w.person.active.push(started);
   emit(w, started, "start", 0);
+}
+
+export function cancelOrigin(w: ActionWorld, origin: string): void {
+  for (const run of w.person.active.slice()) if (run.origin === origin) interrupt(w, run, "story-ended", true);
+  for (const run of w.person.suspended.slice()) if (run.origin === origin) abandon(w, run, "story-ended");
 }
 
 // Close completed milestones before evaluating a replacement at that same instant.
 export function finishDue(w: ActionWorld): string[] {
   const triggers: string[] = [];
   for (const run of w.person.suspended.slice()) {
-    if (run.suspendedUntil! <= w.now) {
-      abandon(w, run, "resume-window-expired");
+    const rule = w.config.actions[run.id]!.interrupt;
+    if (!rule || !rule.resume || run.suspendedUntil! <= w.now) {
+      abandon(w, run, !rule || !rule.resume ? "not-resumable" : "resume-window-expired");
       triggers.push(`abandon:${run.id}`);
     }
   }

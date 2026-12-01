@@ -131,11 +131,29 @@ test("shopping checks affordability again if the balance drops while walking", (
   assert.equal(arrived.resources.portions, 0);
 });
 
-test("mid-meal interruption releases the unused reservation or preserves a consumed serving", () => {
+test("class interrupts an immediate meal without retaining its run or reversing the consumed serving", () => {
+  const config = structuredClone(lifeLab);
+  const actor = config.actors.lead!;
+  actor.place = "classroom";
+  actor.attributes.satiety = 48;
+  const engine = start(config, monday + (9 * 60 - 15) * MINUTE);
+  assert.equal(lead(engine, config).active[0]?.id, "eat");
+  moves(engine, 15);
+  const person = lead(engine, config);
+  assert.ok(person.active.some((run) => run.id === "study"));
+  assert.equal(person.suspended.some((run) => run.id === "eat"), false);
+  assert.equal(person.resources.portions, 3);
+  assert.ok(person.attributes.satiety! > 79);
+  assert.deepEqual(actorFacts(engine).filter((f) => f.action === "eat").map((f) => f.phase),
+    ["start", "progress", "interrupt", "abandon"]);
+});
+
+test("an explicitly resumable behavior releases unused reservation or preserves a consumed serving", () => {
   for (const minutesAfterStart of [7, 15]) {
     const config = structuredClone(lifeLab);
     config.actors.lead!.attributes.satiety = 39;
     config.actors.lead!.resources.portions = 2;
+    config.actions.eat!.interrupt = { resume: true, minMinutes: 6, expiresMin: 90, commitment: 35 };
     delete config.actions.shop!.auto; // Isolate the pending meal from an independent shopping opportunity.
     for (const actor of Object.values(config.actors)) actor.weekly = [];
     const engine = start(config);
