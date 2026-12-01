@@ -1,6 +1,21 @@
 import { settingsFor } from "../model/tasks.ts";
 import type { TaskPort, TaskRequest, TaskResult } from "../model/tasks.ts";
 
+async function boundedEnvelope(response: Response) {
+  const limit = 128 * 1024;
+  const reader = response.body?.getReader();
+  if (!reader) throw new Error();
+  const decoder = new TextDecoder();
+  let length = 0, text = "";
+  for (;;) {
+    const chunk = await reader.read();
+    if (chunk.done) return JSON.parse(text + decoder.decode());
+    length += chunk.value.byteLength;
+    if (length > limit) { await reader.cancel(); throw new Error(); }
+    text += decoder.decode(chunk.value,{stream:true});
+  }
+}
+
 // Bind credentials to an origin outside the simulation. Never expose provider error bodies.
 export function completionPort(credential: (origin: string) => string | undefined, transport: typeof fetch = fetch): TaskPort {
   return { async respond(request: TaskRequest): Promise<TaskResult> {
@@ -20,7 +35,7 @@ export function completionPort(credential: (origin: string) => string | undefine
     } catch { throw new Error("模型网络失败或超时"); }
     if (!response.ok) throw new Error(`模型 HTTP ${response.status}`);
     try {
-      const result = await response.json();
+      const result = await boundedEnvelope(response);
       const choice = result.choices?.[0];
       if (choice?.finish_reason !== "stop" || typeof choice.message?.content !== "string" ||
           choice.message.content.length > 16_384 || choice.message.tool_calls?.length) throw new Error();

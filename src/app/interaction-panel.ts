@@ -7,7 +7,10 @@ import type { Choice, InteractionOptions, Job } from "../interaction/types.ts";
 import { BEGIN, interactionView, WORK, PREPARE } from "../interaction/state.ts";
 import { command } from "../interaction/runtime.ts";
 import { interactionMock } from "../model/interaction-mock.ts";
-import { mockSettings } from "../model/tasks.ts";
+import { mockSettings, readModelConfig, settingsFor } from "../model/tasks.ts";
+import type { ModelConfig } from "../model/tasks.ts";
+import { tasks } from "../model/language.ts";
+import { completionPort } from "../adapters/chat-completion.ts";
 import { knownBy } from "../story/ledger.ts";
 import { storyView } from "../story/runtime.ts";
 
@@ -24,6 +27,8 @@ export function attachInteractionPanel(root: HTMLElement, life: LifeConfig, opti
   const service=el<HTMLButtonElement>("service");
   for (const id of Object.keys(life.actors)) actor.add(new Option(options.personas[id]!.identity.split("，")[0]!,id));
   let runner: InteractionRunner | null = null, detach: (()=>void) | undefined;
+  let modelConfig: ModelConfig = {defaults:mockSettings};
+  let external = false;
   let lastEngine: SimulationEngine | null = null, size = -1, disabled = false;
   let dateOwner = "", lastDay = "";
   function bind() {
@@ -37,8 +42,9 @@ export function attachInteractionPanel(root: HTMLElement, life: LifeConfig, opti
     if (!force && engine===lastEngine && size===engine.historySize) return;
     lastEngine=engine; size=engine.historySize;
     const s=interactionView(engine), who=actor.value;
-    service.textContent=runner ? "停用离线示例" : "启用离线示例";
-    el("mode").textContent=runner ? "固定模型已启用，回复和日记会标为示例。" : "纯程序模式。交流和日记会保留待处理。";
+    service.textContent=external ? (runner ? "停用模型服务" : "启用已配置服务") : (runner ? "停用离线示例" : "启用离线示例");
+    el("mode").textContent=runner ? (external ? "已连接所选任务适配器。" : "固定模型已启用，回复和日记会标为示例。") :
+      "纯程序模式。交流和日记会保留待处理。";
     const turns=Object.values(s.turns).filter(t=>t.actor===who);
     el("thread").textContent=turns.slice(-12).map(t=>{
       const job=s.jobs["v-"+t.id] ?? s.jobs["u-"+t.id]!;
@@ -69,9 +75,19 @@ export function attachInteractionPanel(root: HTMLElement, life: LifeConfig, opti
     el<HTMLButtonElement>("retry").disabled=!runner || disabled;
   }
   for(const x of [actor,action,days]) x.addEventListener("change",()=>render(true));
+  el("apply").onclick=()=>useWorld(()=>{
+    let raw: unknown;
+    try {raw=JSON.parse(el<HTMLTextAreaElement>("config").value);} catch {throw new Error("模型配置需要有效 JSON。");}
+    const config=readModelConfig(raw);
+    const settings=tasks.map(t=>settingsFor(config,t));
+    if(settings.some(p=>p.provider==="deepseek"))
+      throw new Error("官方 Flash 凭证由 Node 环境适配器读取。本页可连接由你配置的兼容网关。");
+    runner?.close(); runner=null; modelConfig=config; external=settings.some(p=>p.provider!=="mock"); render(true);
+  });
   service.onclick=()=>useWorld(()=>{
     if(runner) {runner.close();runner=null;}
-    else {runner=new InteractionRunner(current(),options,{defaults:mockSettings},{mock:interactionMock});runner.recoverInterrupted();void runner.run();}
+    else {runner=new InteractionRunner(current(),options,modelConfig,{mock:interactionMock,compatible:completionPort(()=>undefined)});
+      runner.recoverInterrupted();void runner.run();}
     render(true);
   });
   el("send").onclick=()=>useWorld(()=>{

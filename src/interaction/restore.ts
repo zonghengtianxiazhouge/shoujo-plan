@@ -8,7 +8,8 @@ import { knownBy } from "../story/ledger.ts";
 import { STORY } from "../story/runtime.ts";
 import type { StoryState } from "../story/types.ts";
 import { row } from "../story/schema.ts";
-import { CALENDAR, PREPARE, WAKE } from "./state.ts";
+import { BEGIN, CALENDAR, PREPARE, WAKE } from "./state.ts";
+import { playerChoice } from "./conversation.ts";
 import type { Frame, InteractionState, InteractionOptions, Job } from "./types.ts";
 import { allowedRefs } from "./work.ts";
 import { evidence, validProfile } from "./context.ts";
@@ -22,6 +23,12 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
   const ratio = (n: number) => Number.isFinite(n) && n >= 0 && n <= 1;
   const story = snapshot.world.attributes[STORY] as StoryState;
   const completed = new Map<string, {at: number; action: string}>();
+  const inputs = new Map<string, {at: number; payload: ReturnType<typeof row>}>();
+  for (const h of snapshot.journal) if (h.kind === "behavior" && h.id === BEGIN) {
+    const payload = row(h.payload,"id actor input choice","交流原话");
+    const id = identifier(payload.id);
+    if (!inputs.has(id)) inputs.set(id,{at:h.atMs,payload});
+  }
   for (const h of snapshot.journal) if (h.kind === "note" && h.id === "life.action") {
     const f = h.payload as Fact;
     if (f.phase === "complete") completed.set(f.actor + "/a-" + f.serial, {at:h.atMs,action:f.action});
@@ -76,9 +83,14 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
     check(id === t.id && t.at >= s.since, "交流编号或起点");
     if (t.input !== null) {
       shortText(t.input,480);
+      const original = inputs.get(id);
+      check(original && original.at === t.at && original.payload.actor === t.actor && t.topic === "" &&
+        shortText(original.payload.input,480) === t.input &&
+        JSON.stringify(playerChoice(life,config,original.payload.choice,t.actor)) === JSON.stringify(t.choice), "交流输入或玩家授权与原记录不符");
       const j = s.jobs["u-" + id]; required.add("u-" + id);
       check(j?.owner === id && j?.actor === t.actor && j?.task === "understand" && (j.status === "done") === Boolean(t.receipt), "理解阶段损坏");
-    } else check(id.startsWith("initiative-") && t.receipt === null && t.choice === null && t.frame, "主动交流损坏");
+    } else check(id.startsWith("initiative-") && t.receipt === null && t.choice === null && t.frame &&
+      ["想聊今天收到的消息","想和神明说几句话"].includes(t.topic), "主动交流损坏");
     if (t.receipt) {
       const r = t.receipt;
       check(time(r.at) >= t.at && Number.isFinite(r.moodChange) && Number.isFinite(r.trustChange), "听取时间或结算损坏");

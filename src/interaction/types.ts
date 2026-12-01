@@ -22,7 +22,7 @@ export type InteractionState = { version: 1; timeline: string; since: number; me
   dayProfiles: Record<string, string[]>; closedAt: number | null; storyBriefs: Record<string, string[]> };
 export type Persona = { identity: string; interests: string; habits: string; values: string };
 export type MemoryPolicy = { halfLifeDays: number; reinforcement: number; candidates: number; slots: number;
-  aliases: string[][]; recentFraction: number; cueFloor: number; importanceWeight: number; lexicalScale: number;
+  aliases: string[][]; stopTerms: string[]; recentFraction: number; cueFloor: number; importanceWeight: number; lexicalScale: number;
   strengthWeight: number; relevanceWeight: number; maxChance: number };
 export type InteractionOptions = {
   personas: Record<string, Persona>; claims: Record<string, string>; offers: Record<string, Json>; offerCues: Record<string, string[]>;

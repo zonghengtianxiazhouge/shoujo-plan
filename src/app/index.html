@@ -51,6 +51,11 @@
       <label>交流角色 <select id="p4-actor"></select></label>
       <button id="p4-service" type="button">启用离线示例</button>
       <p id="p4-mode"></p>
+      <details><summary>任务模型配置</summary>
+        <p>可覆盖理解、表达、日记及故事任务。本页可连接你配置的兼容服务，凭证由服务端持有。配置仅在本次打开时有效。</p>
+        <label>模型配置 JSON <textarea id="p4-config" rows="4" cols="36" spellcheck="false">{"defaults":{"provider":"mock"},"tasks":{"daily":{"maxOutput":384}}}</textarea></label>
+        <button id="p4-apply" type="button">应用配置</button>
+      </details>
       <label>跟她说 <textarea id="p4-input" rows="2" maxlength="480"></textarea></label>
       <label>此次操作 <select id="p4-action"><option value="">只交谈</option><option value="offer">明确提出一起看书的安排</option><option value="relay">明确请求转述消息</option></select></label>
       <span id="p4-relay-fields" hidden><label>要转述的消息 <select id="p4-source"></select></label><label>转述给 <select id="p4-to"></select></label></span>

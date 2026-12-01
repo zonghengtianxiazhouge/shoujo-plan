@@ -65,7 +65,24 @@ export function storyChoice(raw: Json, menu: readonly string[]): string | null {
 
 export function modelJson(text: string): Json {
   if (typeof text !== "string" || text.length > 16_384) throw new Error("模型响应超限");
-  try { return json(JSON.parse(text)); } catch { throw new Error("模型返回了无效 JSON"); }
+  try {
+    const parsed: unknown = JSON.parse(text);
+    // JSON.parse takes the last duplicate key. Reject ambiguous objects, including escaped spellings.
+    const levels: Set<string>[] = [];
+    for (const match of text.matchAll(/"(?:\\[\s\S]|[^"\\])*"|[{}\[\]]/g)) {
+      const token = match[0];
+      if (token === "{" || token === "[") {
+        if (levels.length >= 24) throw new Error();
+        levels.push(new Set());
+      } else if (token === "}" || token === "]") levels.pop();
+      else if (/^\s*:/.test(text.slice(match.index + token.length))) {
+        const key: string = JSON.parse(token), keys = levels.at(-1)!;
+        if (keys.has(key)) throw new Error();
+        keys.add(key);
+      }
+    }
+    return json(parsed);
+  } catch { throw new Error("模型返回了无效 JSON"); }
 }
 
 export const instructions: Record<Task, string> = {

@@ -7,6 +7,10 @@ export async function checkInteractionBrowser(context, url, p3Save) {
   await page.goto(url);
   await page.getByRole("link",{name:"进入 P4 交流与日记试验场"}).click();
   assert.equal(new URL(page.url()).search,"?mode=p4");
+  await page.locator("summary",{hasText:"任务模型配置"}).click();
+  await page.getByLabel("模型配置 JSON").fill('{"defaults":{"provider":"mock"},"tasks":{"daily":{"maxOutput":256}}}');
+  await page.getByRole("button",{name:"应用配置"}).click();
+  await page.locator("summary",{hasText:"任务模型配置"}).click();
   await page.getByRole("button",{name:"暂停",exact:true}).click();
   await page.getByLabel("跟她说").fill("辛苦啦。我的书签暗号是青瓷。");
   await page.getByRole("button",{name:"发送",exact:true}).click();

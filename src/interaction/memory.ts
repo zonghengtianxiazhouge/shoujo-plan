@@ -2,7 +2,8 @@ import { DAY_MS } from "../core/clock.ts";
 import type { InteractionState, Memory, MemoryPolicy, Roll } from "./types.ts";
 
 export const baselineMemory: MemoryPolicy = { halfLifeDays: 8, reinforcement: .22, candidates: 6, slots: 3,
-  aliases: [], recentFraction: .18, cueFloor: .28, importanceWeight:.16, lexicalScale:3,
+  aliases: [], stopTerms:["怎么","什么","么说","说的","今天","这件","件事","觉得","我说","的是","记得","还记","神明","原话"],
+  recentFraction: .18, cueFloor: .28, importanceWeight:.16, lexicalScale:3,
   strengthWeight:.38, relevanceWeight:.68, maxChance:.985 };
 
 export function remember(s: InteractionState, actor: string, at: number, source: Memory["source"],
@@ -33,6 +34,7 @@ function terms(text: string, aliases: string[][]): Set<string> {
 export function rank(memories: Memory[], scope: { actor: string; timeline: string; at: number }, cue: string,
   policy: MemoryPolicy, omit: readonly string[] = []) {
   const query = terms(cue, policy.aliases);
+  for (const term of policy.stopTerms) query.delete(term);
   const eligible = memories.filter(m => m.actor === scope.actor && m.timeline === scope.timeline && m.at <= scope.at &&
     !omit.includes(m.ref));
   const rows = eligible.map(m => ({ m, tokens: terms(m.text, policy.aliases) }));

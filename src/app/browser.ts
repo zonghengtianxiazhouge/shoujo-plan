@@ -78,7 +78,7 @@ function render(): void {
   }
   storyPanel?.render();
   p4Panel?.render();
-  if (lastHistorySize !== engine.historySize) {
+  if (!interactionMode && lastHistorySize !== engine.historySize) {
     lastHistorySize = engine.historySize;
     byId("log-title").textContent = `日志（共 ${lastHistorySize} 条，显示最近 50 条）`;
     const history = engine.historyTail(50);

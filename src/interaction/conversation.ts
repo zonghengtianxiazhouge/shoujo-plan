@@ -1,4 +1,5 @@
 import { identifier } from "../core/json.ts";
+import { nextVirtualMidnight } from "../core/clock.ts";
 import type { Json } from "../core/json.ts";
 import type { SimulationContext } from "../core/registry.ts";
 import { bound, project } from "../life/attributes.ts";
@@ -18,7 +19,7 @@ import { newJob } from "./types.ts";
 import type { Choice, InteractionOptions, InteractionState, Turn } from "./types.ts";
 
 const key = (v: unknown) => shortText(identifier(v), 80);
-function choice(life: LifeConfig, config: InteractionOptions, raw: Json | undefined, actor: string): Choice | null {
+export function playerChoice(life: LifeConfig, config: InteractionOptions, raw: Json | undefined, actor: string): Choice | null {
   if (raw == null) return null;
   const type = row(raw, "type key to observation", "玩家选定操作").type;
   if (type === "offer") {
@@ -52,7 +53,7 @@ export function begin(life: LifeConfig, config: InteractionOptions, ctx: Simulat
   const actor = key(o.actor), id = key(o.id), input = shortText(o.input, 480);
   if (!s.timeline || !Object.hasOwn(life.actors, actor) || ["constructor","prototype"].includes(id) || id.startsWith("initiative-"))
     throw new Error("角色或交流编号无效");
-  const selected = choice(life, config, o.choice, actor);
+  const selected = playerChoice(life, config, o.choice, actor);
   if (Object.hasOwn(s.turns, id)) {
     const old = s.turns[id]!;
     if (old.actor !== actor || old.input !== input || JSON.stringify(old.choice) !== JSON.stringify(selected))
@@ -62,7 +63,8 @@ export function begin(life: LifeConfig, config: InteractionOptions, ctx: Simulat
   const turn: Turn = { id, actor, at: ctx.nowMs, input, choice: selected, topic: "", receipt: null, rolls: [], frame: null, reply: null };
   s.turns[id] = turn;
   const jobId = "u-" + id;
-  s.jobs[jobId] = newJob(jobId, id, actor, "understand", ctx.nowMs, ctx.nowMs + config.replyWindowMin * MINUTE);
+  s.jobs[jobId] = newJob(jobId, id, actor, "understand", ctx.nowMs,
+    Math.min(nextVirtualMidnight(ctx.nowMs), ctx.nowMs + config.replyWindowMin * MINUTE));
   defer(life, config, ctx, s, turn);
 }
 
@@ -133,7 +135,8 @@ export function prepare(life: LifeConfig, config: InteractionOptions, ctx: Simul
   }
   turn.frame = voiceFrame(life, config, ctx, s, turn);
   const id = "v-" + turn.id;
-  s.jobs[id] = newJob(id, turn.id, turn.actor, "express", ctx.nowMs, ctx.nowMs + config.replyWindowMin * MINUTE);
+  s.jobs[id] = newJob(id, turn.id, turn.actor, "express", ctx.nowMs,
+    Math.min(nextVirtualMidnight(ctx.nowMs), ctx.nowMs + config.replyWindowMin * MINUTE));
 }
 export function takeInitiative(life: LifeConfig, config: InteractionOptions, ctx: SimulationContext, s: InteractionState, actor: string) {
   const pending = s.intents[actor];

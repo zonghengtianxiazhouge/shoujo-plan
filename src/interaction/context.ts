@@ -16,12 +16,15 @@ export function validProfile(life: LifeConfig, config: InteractionOptions, who: 
   const traits = Object.keys(life.actors[who]!.traits);
   const traitLines = lines[4]?.split("、") ?? [];
   const actionLabels = Object.values(life.actions).map(a=>a.label);
-  return lines.length === 12 && [p.identity,p.interests,p.habits,p.values].every((v,i)=>v === lines[i]) &&
+  const stateLabels = Object.values(life.states).map(s=>s.label);
+  return lines.length === 14 && [p.identity,p.interests,p.habits,p.values].every((v,i)=>v === lines[i]) &&
     traitLines.length === traits.length && traits.every((k,i)=>desc.some(d=>traitLines[i] === (traitNames[k] ?? k)+d)) &&
     ["体力","舒适感","心情轻松度","对神明的信任"].every((k,i)=>desc.some(d=>lines[i+5] === k+d)) &&
     (lines[9] === "正在路上" || Object.values(life.places).some(p=>p.label === lines[9])) &&
     (lines[10] === "暂时空闲" || lines[10]!.split("、").every(v=>actionLabels.includes(v))) &&
-    lines[11] === new Date(at).toISOString().slice(0,16).replace("T"," ");
+    desc.some(satiety => desc.some(water => lines[11] === "饱腹感"+satiety+"、补水状况"+water)) &&
+    (lines[12] === "周围没有特别动静" || lines[12]!.split("、").every(x=>stateLabels.includes(x))) &&
+    lines[13] === new Date(at).toISOString().slice(0,16).replace("T"," ");
 }
 
 export function profile(life: LifeConfig, config: InteractionOptions, ctx: SimulationContext, s: InteractionState, actor: string) {
@@ -34,6 +37,9 @@ export function profile(life: LifeConfig, config: InteractionOptions, ctx: Simul
     "体力" + band(v.attributes.energy ?? v.derived.comfort), "舒适感" + band(v.derived.comfort),
     "心情轻松度" + band(v.immediate.ease ?? 50), "对神明的信任" + band(trustOf(s, ctx, actor)),
     place ? life.places[place]!.label : "正在路上", p.active.map(r => life.actions[r.id]!.label).join("、") || "暂时空闲",
+    "饱腹感"+band(v.attributes.satiety ?? 50)+"、补水状况"+band(v.attributes.water ?? 50),
+    Object.keys(p.statuses).filter(k=>p.statuses[k]!.from <= ctx.nowMs && (p.statuses[k]!.until ?? Infinity) > ctx.nowMs)
+      .map(k=>life.states[k]!.label).join("、") || "周围没有特别动静",
     new Date(ctx.nowMs).toISOString().slice(0,16).replace("T"," ")];
 }
 export function evidence(m: Memory) { return { ref: m.ref, text: m.text.slice(0, 160) }; }
