@@ -100,7 +100,7 @@ function settle(config: DivineConfig, ctx: SimulationContext, state: DivineState
     const key = existing?.id ?? graph.id;
     if (op === "chain.create" ? graph.version !== 1 : !Object.hasOwn(story.active, key)) throw new Error("事件链版本或状态冲突");
     applyStoryInput(life, ctx, { op: op === "chain.create" ? "register" : "revise", request: "divine." + request + "." + index,
-      id: key, definition: graph }, () => { /* The graph was compiled from capability-checked operations above. */ });
+      id: key, definition: graph }, undefined, () => { /* The graph was compiled from capability-checked operations above. */ });
     if (!existing) state.recipes[key + "@" + graph.version] = raw;
     intervention(config, ctx, life, op);
     return key;

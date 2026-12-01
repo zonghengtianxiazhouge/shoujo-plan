@@ -26,6 +26,7 @@ export class SimulationEngine {
   #clock: VirtualClock;
   #nowMs = 0;
   #nextSequence = 0;
+  readonly #listeners = new Map<string, Set<() => void>>();
 
   constructor(registry: SimulationRegistry, initial: WorldStart | EngineSnapshot) {
     this.#registry = registry;
@@ -60,6 +61,15 @@ export class SimulationEngine {
   get nextSequence(): number { return this.#nextSequence; }
   get historySize(): number { return this.#history.length; }
   get pendingEventCount(): number { return this.#queue.size; }
+
+  // Wake external work only after the synchronous transaction has committed.
+  onCommit(ids: string[], wake: () => void): () => void {
+    for (const id of ids) {
+      if (!this.#listeners.has(id)) this.#listeners.set(id, new Set());
+      this.#listeners.get(id)!.add(wake);
+    }
+    return () => { for (const id of ids) this.#listeners.get(id)?.delete(wake); };
+  }
 
   rate(channel: ClockChannel): number { return this.#clock.rate(channel); }
   setRate(channel: ClockChannel, rate: number): void { this.#clock.setRate(channel, rate); }
@@ -198,5 +208,6 @@ export class SimulationEngine {
     this.#nextSequence = sequence;
     this.#random = new SeededRandom(seed, random.snapshot().state);
     this.#history.push({ atMs, kind, id, payload });
+    for (const wake of this.#listeners.get(id) ?? []) void Promise.resolve().then(wake);
   }
 }

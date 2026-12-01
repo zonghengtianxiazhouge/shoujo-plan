@@ -35,6 +35,11 @@ type Watch = Record<string, string[]>;
 type DailyTemplate = { key: string; days: number[]; afterTag?: string; definition: Json };
 export type StoryOptions = { limits?: Partial<Limit>; initial?: { id: string; definition: Json }[]; daily?: DailyTemplate[];
   resolveLife?: ResolveLife; presentationLife?: ResolveLife; externalDefinition?: (d: Definition) => void; externalInput?: (raw: Json) => void };
+export type StoryHooks = {
+  claims?: (ctx: SimulationContext, story: StoryState, first: number) => void;
+  day?: (ctx: SimulationContext, story: StoryState) => void;
+  activity?: (ctx: SimulationContext, change: Extract<LifeChange, { kind: "actor" }>) => void;
+};
 
 const from = <T>(v: Json): T => v as T;
 const defKey = (id: string, v: number) => `${id}@${v}`;
@@ -237,12 +242,13 @@ function tick(life: LifeConfig, ctx: SimulationContext, state: StoryState, chain
   advanceBranch(w, result.on, p, notify);
 }
 
-export function applyStoryInput(life: LifeConfig, ctx: SimulationContext, raw: Json, check: (d: Definition) => void = authorize): void {
+export function applyStoryInput(life: LifeConfig, ctx: SimulationContext, raw: Json, hooks?: StoryHooks, check: (d: Definition) => void = authorize): void {
   const o = row(raw, "op request id definition causes replaces freeze actor to observation limits", "剧情请求");
   const request = identifier(o.request);
   const state = get(ctx);
   if (!state.day) throw new Error("故事世界尚未初始化");
   if (state.inputs.includes(request)) return;
+  const first = state.nextObservation;
   const notify: Notify = (keys, cause) => signal(ctx, keys, cause);
   if (o.op === "register" || o.op === "replace") {
     if (o.causes !== undefined && (!Array.isArray(o.causes) || o.causes.length > 8)) throw new Error("因果输入超限");
@@ -317,11 +323,15 @@ export function applyStoryInput(life: LifeConfig, ctx: SimulationContext, raw: J
   state.inputs.push(request);
   ctx.note("story.accepted-input", raw);
   save(ctx, state);
+  if (first < state.nextObservation) hooks?.claims?.(ctx, state, first);
 }
 
-export function createStoryRegistry(life: LifeConfig, options: StoryOptions = {}) {
+export function createStoryRegistry(life: LifeConfig, options: StoryOptions = {}, hooks?: StoryHooks) {
   const resolve = options.resolveLife ?? (() => life);
-  const registry = createLifeRegistry(life, observeLife, resolve);
+  const registry = createLifeRegistry(life, (ctx, change) => {
+    observeLife(ctx, change);
+    if (change.kind === "actor" && change.facts.length) hooks?.activity?.(ctx, change);
+  }, resolve);
   const config = limits(options.limits ?? {});
   registry.registerSystem({ id: "story", register(r) {
     r.registerAttribute({ id: STORY, initial: initial(config), accepts: (v) =>
@@ -338,15 +348,17 @@ export function createStoryRegistry(life: LifeConfig, options: StoryOptions = {}
     } });
     r.registerBehavior({ id: STORY_INPUT, run(ctx, payload) {
       options.externalInput?.(payload);
-      applyStoryInput(resolve(ctx.getAttribute), ctx, payload, (d) => { authorize(d); options.externalDefinition?.(d); });
+      applyStoryInput(resolve(ctx.getAttribute), ctx, payload, hooks, (d) => { authorize(d); options.externalDefinition?.(d); });
     } });
     r.registerEvent({ id: STORY_TIMER, handle(ctx, raw) {
       const state = get(ctx);
       const chain = state.active[identifier(raw)];
       if (!chain || chain.timer?.at !== ctx.nowMs) return; // Canceled/obsolete chain cannot emit another result.
       chain.timer = null;
+      const first = state.nextObservation;
       tick(resolve(ctx.getAttribute), ctx, state, chain, (deps, cause) => signal(ctx, deps, cause));
       save(ctx, state);
+      if (first < state.nextObservation) hooks?.claims?.(ctx, state, first);
     } });
     r.registerEvent({ id: SIGNAL, handle(ctx, raw) {
       const { keys } = from<{ keys: string[]; cause: string | null }>(raw);
@@ -405,6 +417,7 @@ export function createStoryRegistry(life: LifeConfig, options: StoryOptions = {}
       state.day = { at, sequence: ctx.scheduleAt(at, STORY_DAY, null) };
       ctx.note("story.daily", { day, selected: report.world.length, generated: report.generated });
       save(ctx, state);
+      hooks?.day?.(ctx, state);
     } });
   } });
   return registry;

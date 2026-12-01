@@ -1,0 +1,137 @@
+import { DAY_MS } from "../core/clock.ts";
+import { identifier, integer } from "../core/json.ts";
+import type { Json } from "../core/json.ts";
+import type { SimulationContext } from "../core/registry.ts";
+import type { LifeConfig } from "../life/types.ts";
+import { diary, meanings, voice } from "../model/language.ts";
+import type { ModelInput } from "../model/language.ts";
+import { applyStoryInput, STORY } from "../story/runtime.ts";
+import { row } from "../story/schema.ts";
+import type { StoryState } from "../story/types.ts";
+import { settleHeard, takeInitiative } from "./conversation.ts";
+import { profile } from "./context.ts";
+import { expire } from "./daily.ts";
+import { remember } from "./memory.ts";
+import { futureDraft } from "./proposal.ts";
+import type { InteractionOptions, InteractionState, Job, Mode } from "./types.ts";
+
+export function packet(s: InteractionState, config: InteractionOptions, j: Job): ModelInput {
+  const task = j.task;
+  if (task === "story") return { task, data: { day: Number(j.owner), experiences:s.storyBriefs[j.id]!,
+    menu:Object.keys(config.stories), activities:Object.keys(config.activities) } };
+  if (task === "daily") {
+    const page = s.pages[j.owner]!;
+    return { task, data: { day: new Date(page.day * DAY_MS).toISOString().slice(0, 10),
+      profile: page.frame.profile, evidence: page.frame.evidence } };
+  }
+  const t = s.turns[j.owner]!;
+  if (task === "understand") return { task, data: { original: t.input } };
+  return { task, data: { ...t.frame!, input: t.input, topic: t.topic, receipt: t.receipt?.disposition ?? "主动与神明说话" } };
+}
+export function allowedRefs(s: InteractionState, j: Job) {
+  const frame = j.task === "express" ? s.turns[j.owner]?.frame : j.task === "daily" ? s.pages[j.owner]?.frame : null;
+  return frame?.evidence.map(e => e.ref) ?? [];
+}
+
+function obsolete(s: InteractionState, job: Job, now: number): boolean {
+  if (expire(job, now)) return true;
+  if (job.task !== "express" && job.task !== "understand") return false;
+  const turns = Object.keys(s.turns), index = turns.indexOf(job.owner);
+  if (turns.slice(index + 1).some(id => s.turns[id]!.actor === job.actor && (s.turns[id]!.receipt || s.turns[id]!.reply))) {
+    job.status = "expired";
+    return true;
+  }
+  return false;
+}
+
+export function eligible(s: InteractionState, job: Job, now: number): boolean {
+  if (job.status !== "ready") return false;
+  if (job.task !== "understand" && job.task !== "express") return true;
+  for (const t of Object.values(s.turns)) {
+    if (t.id === job.owner) break;
+    if (t.actor !== job.actor) continue;
+    if (["u-","v-"].some(prefix => {
+      const j = s.jobs[prefix + t.id];
+      return j && (j.until === null || now < j.until) && ["running","waiting","ready"].includes(j.status);
+    })) return false;
+  }
+  return true;
+}
+
+function settleStory(life: LifeConfig, config: InteractionOptions, ctx: SimulationContext, job: Job, raw: Json) {
+  const proposed = futureDraft(raw, config, life, job, ctx.nowMs);
+  const story = ctx.getAttribute(STORY) as StoryState;
+  const day = Number(job.owner), report = story.reports.at(-1);
+  if (!proposed || !report || report.day !== day || report.generated.length >= story.limits.newPerDay ||
+      Object.keys(story.active).length >= story.limits.active) return;
+  if (story.limits.importantPerDay > 0 && Object.keys(story.active).length > 0 &&
+      story.facts.filter(f => f.at >= day * DAY_MS && f.at < (day+1)*DAY_MS && f.importance >= 3).length > story.limits.importantPerDay) return;
+  const id = "model-" + job.id;
+  applyStoryInput(life, ctx, { op: "register", request: id, id, definition: proposed });
+  const next = ctx.getAttribute(STORY) as StoryState;
+  next.reports.at(-1)!.generated.push(id);
+  next.generated++;
+  ctx.setAttribute(STORY, next);
+}
+
+function applyResult(life: LifeConfig, config: InteractionOptions, ctx: SimulationContext, s: InteractionState, j: Job,
+  raw: Json, mode: Mode) {
+  if (j.task === "understand") {
+    const turn = s.turns[j.owner]!;
+    settleHeard(life, config, ctx, s, turn, meanings(raw, turn.input!));
+  } else if (j.task === "express") {
+    const t = s.turns[j.owner]!;
+    const current = profile(life, config, ctx, s, t.actor);
+    if (current.slice(0,-1).some((value,i) => value !== t.frame!.profile[i])) { j.status = "expired"; return; }
+    t.reply = { ...voice(raw, j.refs), at: ctx.nowMs, mode };
+    remember(s, t.actor, ctx.nowMs, "reply", t.id, "我说：" + t.reply.text, .25);
+  } else if (j.task === "daily") {
+    const page = s.pages[j.owner]!;
+    page.result = { ...diary(raw, j.refs), mode };
+    page.result.summaries.forEach((entry,i) => remember(s, page.actor, ctx.nowMs, "summary", `${j.id}.${i}`,
+      "当日日记派生摘要：" + entry.text, .3));
+  } else settleStory(life, config, ctx, j, raw);
+  j.status = "done";
+  j.error = null;
+}
+
+export function changeWork(life: LifeConfig, config: InteractionOptions, ctx: SimulationContext, s: InteractionState, raw: Json) {
+  const o = row(raw, "op id task attempt timeline refs value error mode actor", "任务回执");
+  if (o.timeline !== s.timeline) return;
+  if (o.op === "contact") {
+    row(raw, "op actor timeline", "上线重判");
+    takeInitiative(life, config, ctx, s, identifier(o.actor));
+    return;
+  }
+  const id = identifier(o.id);
+  const j = Object.hasOwn(s.jobs, id) ? s.jobs[id]! : null;
+  if (!j || j.task !== o.task || j.attempt !== integer(o.attempt,"任务代次") || ["done","expired"].includes(j.status)) return;
+  if (obsolete(s, j, ctx.nowMs)) return;
+  if (o.op === "retry") {
+    row(raw, "op id task attempt timeline", "重试任务");
+    if (j.status === "failed") { j.status = "ready"; j.error = null; }
+    return;
+  }
+  if (o.op === "claim") {
+    row(raw, "op id task attempt timeline refs", "领取任务");
+    if (!eligible(s,j,ctx.nowMs)) return;
+    const allowed = allowedRefs(s,j);
+    if (!Array.isArray(o.refs) || o.refs.some(r => typeof r !== "string" || !allowed.includes(r)) ||
+        o.refs.length !== new Set(o.refs).size) throw new Error("非法证据范围");
+    j.refs = o.refs as string[];
+    j.attempt++;
+    j.status = "running";
+    return;
+  }
+  if (j.status !== "running") return;
+  if (o.op === "fail") {
+    row(raw, "op id task attempt timeline error", "任务失败");
+    const reason = o.error as Job["error"];
+    if (!reason || !["invalid","unavailable","timeout","interrupted"].includes(reason)) throw new Error("无效失败类别");
+    j.status = "failed"; j.error = reason;
+  } else if (o.op === "result") {
+    row(raw, "op id task attempt timeline value mode", "提交结果");
+    if (o.value === undefined || (o.mode !== "mock" && o.mode !== "model")) throw new Error("返回结果无效");
+    applyResult(life, config, ctx, s, j, o.value, o.mode);
+  } else throw new Error("未知交流任务操作");
+}

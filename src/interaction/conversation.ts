@@ -1,0 +1,154 @@
+import { identifier } from "../core/json.ts";
+import { nextVirtualMidnight } from "../core/clock.ts";
+import type { Json } from "../core/json.ts";
+import type { SimulationContext } from "../core/registry.ts";
+import { bound, project } from "../life/attributes.ts";
+import { lifeActor, storyLifeEffects } from "../life/runtime.ts";
+import type { LifeConfig } from "../life/types.ts";
+import { MINUTE } from "../life/types.ts";
+import { shortText } from "../model/language.ts";
+import type { Meaning } from "../model/language.ts";
+import { applyStoryInput, STORY } from "../story/runtime.ts";
+import type { StoryState } from "../story/types.ts";
+import { row } from "../story/schema.ts";
+import { trustOf, voiceFrame } from "./context.ts";
+import { expire, initiative, localClaim, recordClaims } from "./daily.ts";
+import { remember } from "./memory.ts";
+import { PREPARE, WAKE } from "./state.ts";
+import { newJob } from "./types.ts";
+import type { Choice, InteractionOptions, InteractionState, Turn } from "./types.ts";
+
+const key = (v: unknown) => shortText(identifier(v), 80);
+export function playerChoice(life: LifeConfig, config: InteractionOptions, raw: Json | undefined, actor: string): Choice | null {
+  if (raw == null) return null;
+  const type = row(raw, "type key to observation", "玩家选定操作").type;
+  if (type === "offer") {
+    const k = key(row(raw, "type key", "提议").key);
+    if (!Object.hasOwn(config.offers,k)) throw new Error("提议未开放");
+    return { type, key: k };
+  }
+  if (type === "relay") {
+    const obj = row(raw, "type to observation", "转述授权");
+    const to = key(obj.to), observation = key(obj.observation);
+    if (!Object.hasOwn(life.actors, to) || to === actor || !/^k-\d+$/.test(observation)) throw new Error("转述目标或来源无效");
+    return { type, to, observation };
+  }
+  throw new Error("此处没有可执行的神权命令");
+}
+
+function defer(life: LifeConfig, config: InteractionOptions, ctx: SimulationContext, s: InteractionState, turn: Turn) {
+  const job = s.jobs["u-" + turn.id]!;
+  if (expire(job, ctx.nowMs)) return;
+  const p = lifeActor(ctx, turn.actor);
+  const busy = p.active.some(r => r.plan || (life.actions[r.id]!.tags ?? []).includes("sleep"));
+  job.status = trustOf(s, ctx, turn.actor) < config.trustThreshold && busy ? "waiting" : "ready";
+  if (job.status === "waiting") ctx.scheduleAt(Math.min(job.until!, ctx.nowMs + config.deferMin * MINUTE), WAKE, turn.id);
+}
+
+export function wakeTurn(life: LifeConfig, config: InteractionOptions, ctx: SimulationContext, s: InteractionState, id: string) {
+  if (s.jobs["u-" + id]?.status === "waiting") defer(life, config, ctx, s, s.turns[id]!);
+}
+export function begin(life: LifeConfig, config: InteractionOptions, ctx: SimulationContext, s: InteractionState, raw: Json) {
+  const o = row(raw, "id actor input choice", "玩家交流");
+  const actor = key(o.actor), id = key(o.id), input = shortText(o.input, 480);
+  if (!s.timeline || !Object.hasOwn(life.actors, actor) || ["constructor","prototype"].includes(id) || id.startsWith("initiative-"))
+    throw new Error("角色或交流编号无效");
+  const selected = playerChoice(life, config, o.choice, actor);
+  if (Object.hasOwn(s.turns, id)) {
+    const old = s.turns[id]!;
+    if (old.actor !== actor || old.input !== input || JSON.stringify(old.choice) !== JSON.stringify(selected))
+      throw new Error("同一交流编号的内容发生变化");
+    return;
+  }
+  const turn: Turn = { id, actor, at: ctx.nowMs, input, choice: selected, topic: "", receipt: null, rolls: [], frame: null, reply: null };
+  s.turns[id] = turn;
+  const jobId = "u-" + id;
+  s.jobs[jobId] = newJob(jobId, id, actor, "understand", ctx.nowMs,
+    Math.min(nextVirtualMidnight(ctx.nowMs), ctx.nowMs + config.replyWindowMin * MINUTE));
+  defer(life, config, ctx, s, turn);
+}
+
+// Player confirmation, actor knowledge, and willingness are independent of the parser.
+function suggestedOffer(config: InteractionOptions, turn: Turn): Choice | null {
+  if (!turn.receipt!.meanings.some(x => ["suggest","request","arrange"].includes(x.kind))) return null;
+  const direct = turn.input?.match(/^(?:我建议|我提议|我邀请你|请你|不妨)\s*([^，。！？、；“”「」『』？?！!]+)[。！!]?$/u)?.[1];
+  if (!direct) return null;
+  const match = Object.entries(config.offerCues).find(([,cues])=>cues.includes(direct.trim()));
+  return match ? {type:"offer",key:match[0]} : null;
+}
+function handleChoice(life: LifeConfig, config: InteractionOptions, ctx: SimulationContext, s: InteractionState, turn: Turn): string {
+  const pick = turn.choice ?? suggestedOffer(config,turn), who = turn.actor;
+  if (!pick) return turn.receipt!.meanings.some(x => x.kind === "promise") ? "已听见并记录玩家的承诺，尚未履行。" :
+    turn.receipt!.meanings.some(x => ["request","suggest","arrange"].includes(x.kind)) ? "听见了提议，目前没有确定安排。" : "已听到这句话。";
+  const story = ctx.getAttribute(STORY) as StoryState;
+  const request = "dialogue-" + turn.id;
+  if (pick.type === "relay") {
+    const known = localClaim(story, who, ctx.nowMs, pick.observation);
+    if (!known) return "没有收到过这条消息，未转述。";
+    if (trustOf(s, ctx, who) < config.trustThreshold) return "我现在不愿转述，消息未送出。";
+    applyStoryInput(life, ctx, { op: "tell", request, actor: who, to: pick.to, observation: known.id });
+    const changed = ctx.getAttribute(STORY) as StoryState;
+    if (changed.nextObservation === story.nextObservation) return "对方先前已收到，本次未重复送达。";
+    recordClaims(s, life, config, changed, story.nextObservation);
+    return "这条消息已经转述给对方。";
+  }
+  const draft = config.offers[pick.key]!;
+  const declared = draft as { entry: string; nodes: Record<string,{ score?: { actor: string } }> };
+  if (declared.nodes[declared.entry]?.score?.actor !== who) return "这个安排不适用于我。";
+  if (Object.keys(story.active).length >= story.limits.active) return "当下安排已满，未形成约定。";
+  const chain = "offer-" + turn.id;
+  applyStoryInput(life, ctx, { op: "register", id: chain, request, definition: draft });
+  turn.receipt!.chain = chain;
+  return "已提出，等待角色决定。";
+}
+
+export function settleHeard(life: LifeConfig, config: InteractionOptions, ctx: SimulationContext, s: InteractionState,
+  turn: Turn, items: Meaning[]) {
+  if (turn.receipt || turn.input === null) throw new Error("本轮已经结算");
+  const p = lifeActor(ctx, turn.actor);
+  const trust = trustOf(s, ctx, turn.actor);
+  const before = project(life, p, ctx.nowMs).immediate.ease ?? 50;
+  const categories = new Set(items.map(x => x.kind));
+  const positive = ["care","comfort","praise"].some(k => categories.has(k as Meaning["kind"]));
+  const valence = Number(positive) - Number(categories.has("criticize"));
+  const mood = valence * config.moodScale * (.55 + trust / 150 + (100 - before) / 175);
+  if (mood && Object.hasOwn(life.attributes.mood, "ease")) storyLifeEffects(life, ctx, turn.actor, "heard-" + turn.id, { mood: { ease: mood } });
+  const delta = bound(trust + valence * config.relationScale) - trust;
+  if (delta) s.trust[turn.actor] = trust + delta;
+  const actual = (project(life, lifeActor(ctx, turn.actor), ctx.nowMs).immediate.ease ?? before) - before;
+  turn.receipt = { at: ctx.nowMs, meanings: items, disposition: "", moodChange: actual, trustChange: delta, chain: null };
+  turn.receipt.disposition = handleChoice(life, config, ctx, s, turn);
+  const importance = .2 + Math.abs(actual) * .06 + Math.abs(delta) * .08 + (categories.has("promise") || turn.choice ? .24 : 0);
+  remember(s, turn.actor, ctx.nowMs, "heard", turn.id, "神明原话：" + turn.input, importance);
+  // The P3 choice timer registered above precedes this event at the same instant.
+  ctx.scheduleAt(ctx.nowMs, PREPARE, turn.id);
+}
+
+export function prepare(life: LifeConfig, config: InteractionOptions, ctx: SimulationContext, s: InteractionState, turn: Turn) {
+  if (turn.frame) return;
+  const chainId = turn.receipt?.chain;
+  if (chainId) {
+    const story = ctx.getAttribute(STORY) as StoryState;
+    const chain = story.active[chainId] ?? story.archive[chainId];
+    turn.receipt!.disposition = chain?.slot ? "我接受了这个安排，约定尚未履行。" :
+      chain?.status === "completed" ? "我决定不接受这次安排。" : "我的安排尚未确定。";
+  }
+  turn.frame = voiceFrame(life, config, ctx, s, turn);
+  const id = "v-" + turn.id;
+  s.jobs[id] = newJob(id, turn.id, turn.actor, "express", ctx.nowMs,
+    Math.min(nextVirtualMidnight(ctx.nowMs), ctx.nowMs + config.replyWindowMin * MINUTE));
+}
+export function takeInitiative(life: LifeConfig, config: InteractionOptions, ctx: SimulationContext, s: InteractionState, actor: string) {
+  const pending = s.intents[actor];
+  if (!pending) return;
+  delete s.intents[actor];
+  const valid = initiative(life, config, ctx, s, actor);
+  if (!valid || valid.topic !== pending.topic || ctx.nowMs - pending.at >= config.replyWindowMin * MINUTE) return;
+  const id = `initiative-${actor}-${pending.at}`;
+  if (Object.hasOwn(s.turns,id)) return;
+  const turn: Turn = { id, actor, at: ctx.nowMs, input: null, choice: null, topic: valid.topic,
+    receipt: null, frame: null, reply: null, rolls: [] };
+  s.turns[id] = turn;
+  s.lastInitiated[actor] = ctx.nowMs;
+  prepare(life, config, ctx, s, turn);
+}

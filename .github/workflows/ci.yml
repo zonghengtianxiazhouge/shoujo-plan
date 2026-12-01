@@ -47,3 +47,8 @@ jobs:
           name: shoujo-p3-evidence
           path: dist/p3-evidence/
           if-no-files-found: error
+      - uses: actions/upload-artifact@v6
+        with:
+          name: shoujo-p4-evidence
+          path: dist/p4-evidence/
+          if-no-files-found: error

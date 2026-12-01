@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { mkdir, readFile } from "node:fs/promises";
+import { checkInteractionBrowser } from "./p4-browser.mjs";
 import { chromium } from "playwright-core";
 
 const DAY_MS = 86_400_000;
@@ -21,18 +22,16 @@ async function offlineContext() {
   context.on("page", (page) => page.on("pageerror", (error) => pageErrors.push(error.message)));
   return context;
 }
-const context = await offlineContext();
-// Fix the device date used to seed a campus world. Leave performance.now and the real
-// browser timers intact so queued ticks cannot deliver an earlier monotonic reading.
-async function mondayMorning(page) {
-  await page.addInitScript((fixed) => {
-    const NativeDate = Date;
-    window.Date = class extends NativeDate {
-      constructor(...args) { super(...(args.length ? args : [fixed])); }
-      static now() { return fixed; }
-    };
-  }, Date.parse("2026-12-06T23:00:00Z"));
+async function campusPage() {
+  const page = await (await offlineContext()).newPage();
+  const monday = Date.parse("2026-12-06T23:00:00Z"); // Monday 07:00 Hong Kong.
+  // These scenarios advance through the UI. Keep the periodic timer and performance.now
+  // on the same paused clock. The earlier P1 scenarios exercise live ticking separately.
+  await page.clock.install({ time: new Date(monday - 60_000) });
+  await page.clock.pauseAt(new Date(monday));
+  return page;
 }
+const context = await offlineContext();
 const currentMs = async (page) => Number(await page.locator("#virtual-time").getAttribute("data-ms"));
 const statusMeets = async (page, hasText) => page.locator("#status").filter({ hasText }).waitFor({ state: "visible", timeout: 5000 });
 
@@ -161,8 +160,7 @@ try {
   assert.equal(await corrupt.evaluate(() => JSON.parse(localStorage.getItem("shoujo.debug.runtime")).kind), "shoujo.debug.cache");
   await corrupt.close();
 
-  const life = await context.newPage();
-  await mondayMorning(life); // Monday 07:00 HKT
+  const life = await campusPage();
   await life.goto(url + "?mode=p2");
   assert.equal(await life.getByRole("heading", { name: "P2 · 生活试验场" }).isVisible(), true);
   assert.match(await life.locator("#life-physical").innerText(), /饱腹.*82/);
@@ -171,6 +169,7 @@ try {
   await life.getByRole("button", { name: "推进 1 小时" }).click();
   await life.getByRole("button", { name: "推进 1 小时" }).click();
   await life.getByRole("button", { name: "推进 10 分钟" }).click();
+  assert.equal(await life.locator("#status").innerText(), "已推进 10 虚拟分钟。");
   assert.match(await life.locator("#life-place").innerText(), /教室/);
   assert.match(await life.locator("#life-action").innerText(), /在教室学习/);
   await life.getByLabel("外部事件").selectOption("demand");
@@ -198,8 +197,7 @@ try {
   assert.match(await life.locator("#life-action").innerText(), /在教室学习[\s\S]*回应神明/);
   await life.getByLabel("观察角色").selectOption("friend");
   assert.doesNotMatch(await life.locator("#life-action").innerText(), /回应神明/);
-  const story = await (await offlineContext()).newPage(); // Separate virtual browser clock from the P2 page.
-  await mondayMorning(story); // Monday 07:00 Hong Kong
+  const story = await campusPage();
   await story.goto(url);
   await story.getByRole("button", { name: "暂停", exact: true }).click();
   assert.match(await story.locator("#story-node").innerText(), /借作业.*待触发/);
@@ -257,9 +255,11 @@ try {
   await story.locator("#import").setInputFiles({ name: "p2.json", mimeType: "application/json", buffer: lifeText });
   await statusMeets(story, /旧生活历史已保留/);
   assert.match(await story.locator("#story-total").innerText(), /0 \/ 15 条活跃/);
+  await mkdir("dist/p4-evidence",{recursive:true});
+  await checkInteractionBrowser(await campusPage(),url,storyText);
   assert.deepEqual(network, []);
   assert.deepEqual(pageErrors, []);
-  console.log(`离线浏览器验收通过：Chromium ${browser.version()}，file://，0 HTTP(S) 请求；P0～P2、P3 模拟提案、认知视角、坏档拒绝与 P2 升级正常。`);
+  console.log(`离线浏览器验收通过：Chromium ${browser.version()}，file://，0 HTTP(S) 请求；P0～P4、两阶段交流、角色隔离、按日阅读与导入恢复通过。`);
 } finally {
   await browser.close();
 }

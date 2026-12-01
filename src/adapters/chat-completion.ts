@@ -1,0 +1,48 @@
+import { settingsFor } from "../model/tasks.ts";
+import type { TaskPort, TaskRequest, TaskResult } from "../model/tasks.ts";
+
+async function boundedEnvelope(response: Response) {
+  const limit = 128 * 1024;
+  const reader = response.body?.getReader();
+  if (!reader) throw new Error();
+  const decoder = new TextDecoder();
+  let length = 0, text = "";
+  for (;;) {
+    const chunk = await reader.read();
+    if (chunk.done) return JSON.parse(text + decoder.decode());
+    length += chunk.value.byteLength;
+    if (length > limit) { await reader.cancel(); throw new Error(); }
+    text += decoder.decode(chunk.value,{stream:true});
+  }
+}
+
+// Bind credentials to an origin outside the simulation. Never expose provider error bodies.
+export function completionPort(credential: (origin: string) => string | undefined, transport: typeof fetch = fetch): TaskPort {
+  return { async respond(request: TaskRequest): Promise<TaskResult> {
+    const s = settingsFor({ defaults: request.settings }, request.task);
+    if (s.provider === "mock") throw new Error("需要离线适配器");
+    const url = new URL(s.baseURL.replace(/\/?$/, "/") + "chat/completions");
+    const key = credential(url.origin);
+    if (!key && s.provider === "deepseek") throw new Error("缺少 DeepSeek 环境凭证");
+    let response: Response;
+    try {
+      response = await transport(url, { method: "POST", redirect: "error", signal: request.signal ?? AbortSignal.timeout(s.timeoutMs),
+        headers: { "Content-Type": "application/json", ...(key ? { Authorization: "Bearer " + key } : {}) },
+        body: JSON.stringify({ model: s.model, messages: [{ role: "system", content: request.system },
+          { role: "user", content: request.prompt }], temperature: s.temperature, max_tokens: s.maxOutput, stream: false,
+          ...(s.jsonOutput ? { response_format: { type: "json_object" } } : {}),
+          ...(s.provider === "deepseek" ? { thinking: { type: "disabled" } } : {}) }) });
+    } catch { throw new Error("模型网络失败或超时"); }
+    if (!response.ok) throw new Error(`模型 HTTP ${response.status}`);
+    try {
+      const result = await boundedEnvelope(response);
+      const choice = result.choices?.[0];
+      if (choice?.finish_reason !== "stop" || typeof choice.message?.content !== "string" ||
+          choice.message.content.length > 16_384 || choice.message.tool_calls?.length) throw new Error();
+      const usage = result.usage;
+      const counted = Number.isSafeInteger(usage?.prompt_tokens) && usage.prompt_tokens >= 0 &&
+        Number.isSafeInteger(usage?.completion_tokens) && usage.completion_tokens >= 0;
+      return { text: choice.message.content, ...(counted ? { usage: { input: usage.prompt_tokens, output: usage.completion_tokens } } : {}) };
+    } catch { throw new Error("模型响应无效或被截断"); }
+  } };
+}
