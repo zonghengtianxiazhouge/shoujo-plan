@@ -3,9 +3,38 @@ import test from "node:test";
 import { SimulationEngine } from "../src/core/engine.ts";
 import { applyInput } from "../src/core/input.ts";
 import type { SimulationInput } from "../src/core/input.ts";
+import { json } from "../src/core/json.ts";
 import { SeededRandom } from "../src/core/random.ts";
 import { SimulationRegistry } from "../src/core/registry.ts";
 import { createDebugRegistry, ENQUEUE_TEST, TEST_EVENT } from "../src/debug/rules.ts";
+
+test("JSON copies preserve own keys and nested isolation, and reject non-JSON values", () => {
+  const data = JSON.parse('{"__proto__":{"label":"saved"},"items":[{"count":1}]}');
+  const copy = json(data);
+  assert.deepEqual(copy, data);
+  assert.equal(Object.getPrototypeOf(copy), Object.prototype);
+  data.items[0].count++;
+  assert.notDeepEqual(copy, data);
+  assert.equal(json(-0), 0);
+  for (const invalid of [undefined, NaN, new Date(), Array(1), { nested: [Infinity] }]) {
+    assert.throws(() => json(invalid), TypeError);
+  }
+});
+
+test("attribute validation and handler-owned values cannot mutate committed state", () => {
+  const registry = new SimulationRegistry("validate");
+  const next = { count: 1 };
+  registry.registerAttribute({ id: "value", initial: { count: 0 }, accepts(value) {
+    (value as typeof next).count++;
+    return true;
+  } });
+  registry.registerBehavior({ id: "update", run(ctx) { ctx.setAttribute("value", next); } });
+  const engine = new SimulationEngine(registry, { seed: 0, startMs: 0 });
+  engine.runBehavior("update", null);
+  assert.equal(next.count, 1);
+  next.count++;
+  assert.deepEqual(engine.attribute("value"), { count: 1 });
+});
 
 test("随机流有固定向量，恢复内部状态后接续产生同一个随机数", () => {
   const random = new SeededRandom(0);

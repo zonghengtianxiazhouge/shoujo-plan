@@ -1,5 +1,6 @@
 import { identifier, json } from "./json.ts";
 import type { Json } from "./json.ts";
+import type { EngineSnapshot } from "./world.ts";
 
 export type AttributeReader = (id: string) => Json;
 
@@ -35,14 +36,16 @@ export interface Registrations {
 
 export class SimulationRegistry implements Registrations {
   readonly id: string;
+  readonly validateRestore: ((snapshot: EngineSnapshot, read: AttributeReader) => void) | undefined;
   #sealed = false;
   #attributes = new Map<string, AttributeDefinition>();
   #behaviors = new Map<string, BehaviorDefinition>();
   #events = new Map<string, EventDefinition>();
   #systems = new Map<string, SystemDefinition>();
 
-  constructor(id: string) {
+  constructor(id: string, validateRestore?: (snapshot: EngineSnapshot, read: AttributeReader) => void) {
     this.id = identifier(id);
+    this.validateRestore = validateRestore;
   }
 
   registerAttribute(definition: AttributeDefinition): void {
@@ -71,6 +74,10 @@ export class SimulationRegistry implements Registrations {
   attribute(id: string): AttributeDefinition {
     const def = this.#get(this.#attributes, id, "属性");
     return { ...def, initial: json(def.initial) };
+  }
+
+  acceptsAttribute(id: string, value: Json, read: AttributeReader): boolean {
+    return this.#get(this.#attributes, id, "属性").accepts(json(value), read);
   }
 
   attributeIds(): IterableIterator<string> {

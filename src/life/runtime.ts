@@ -1,11 +1,13 @@
 import { DAY_MS } from "../core/clock.ts";
 import { SimulationEngine } from "../core/engine.ts";
 import type { WorldStart } from "../core/engine.ts";
-import { addTime, identifier, integer, record } from "../core/json.ts";
+import { addTime, identifier, integer, record, sameJson } from "../core/json.ts";
 import type { Json } from "../core/json.ts";
 import { SimulationRegistry } from "../core/registry.ts";
 import type { AttributeReader, SimulationContext } from "../core/registry.ts";
-import { actionBlock, applyEffects, cancelOrigin, finishDue, nextAction, progress, startAction } from "./actions.ts";
+import type { ScheduledEvent } from "../core/scheduler.ts";
+import type { EngineSnapshot } from "../core/world.ts";
+import { actionBlock, applyEffects, available, cancelOrigin, finishDue, nextAction, progress, reserves, startAction } from "./actions.ts";
 import type { ActionWorld } from "./actions.ts";
 import { bound, markNeedChecks, nextNeed, project, settle } from "./attributes.ts";
 import { applyStatus, dayNumber, nextCalendar, occurrence, planKey, plansNear } from "./calendar.ts";
@@ -17,6 +19,7 @@ import type { Actor, Command, Effects, Environment, Fact, LifeConfig, Metrics, O
 const ENV = "life.environment";
 const BOOT = "life.boot";
 export const WAKE = "life.wake";
+const DECIDE = "life.decide";
 export const INPUT = "life.input";
 const ENCOUNTER = "life.encounter";
 const actorKey = (id: string) => `life.person.${id}`;
@@ -86,6 +89,61 @@ function validPerson(config: LifeConfig, actor: Actor, value: Json): boolean {
       strings(p.decision.chosen) && Array.isArray(p.decision.candidates) && p.decision.candidates.every((c) =>
         object(c) && typeof c.action === "string" && typeof c.source === "string" && typeof c.reason === "string" &&
         (c.score === null || Number.isFinite(c.score))));
+}
+
+function committedWake(journal: EngineSnapshot["journal"], at: number, actor: string): boolean {
+  for (let i = journal.length - 1; i >= 0 && journal[i]!.atMs === at; i--) {
+    const entry = journal[i]!;
+    if (entry.kind === "event" && entry.payload === actor && (entry.id === WAKE || entry.id === DECIDE)) {
+      return entry.id === WAKE;
+    }
+  }
+  return false;
+}
+
+function validateLifeRestore(config: LifeConfig, { world, journal }: EngineSnapshot): void {
+  const encounters = world.events.filter((event) => event.id === ENCOUNTER);
+  const entries = config.encounters ?? [];
+  const hasEncounters = world.attributes[BOOT] === true && entries.length > 0;
+  if (encounters.length !== (hasEncounters ? 1 : 0)) throw new Error("生活遭遇队列数量不匹配");
+  const [encounter] = encounters;
+  if (encounter) {
+    const dueNow = encounter.atMs === world.nowMs && entries.some((e) => e.minute === minuteAt(world.nowMs));
+    if (encounter.payload !== null || !dueNow && encounter.atMs !== nextEncounter(config, world.nowMs)) {
+      throw new Error("生活遭遇计时与配置不匹配");
+    }
+  }
+  const pending = new Map<string, ScheduledEvent>();
+  for (const event of world.events) {
+    if (event.id !== WAKE && event.id !== DECIDE) continue;
+    const actor = event.payload;
+    if (typeof actor !== "string" || !Object.hasOwn(config.actors, actor) || pending.has(actor)) {
+      throw new Error(`角色唤醒队列项无主或重复：${event.sequence}`);
+    }
+    pending.set(actor, event);
+  }
+  const claimed = new Set<number>();
+  for (const id of Object.keys(config.actors)) {
+    const person = world.attributes[actorKey(id)] as Person;
+    if (person.active.some((r) => !sameJson(r.reserved, reserves(config.actions[r.id]!, r.phase))) ||
+        person.suspended.some((r) => Object.keys(r.reserved).length > 0) ||
+        Object.keys(config.inventoryCaps).some((key) => available({ person }, key) < 0)) {
+      throw new Error(`角色资源预留与行动或余额不匹配：${id}`);
+    }
+    const { timer, lastMs } = person;
+    const event = pending.get(id);
+    if (!world.attributes[BOOT] && !timer && !event) continue;
+    if (!world.attributes[BOOT] || !timer || !event || timer.at !== event.atMs || lastMs > world.nowMs ||
+        timer.at < world.nowMs || claimed.has(timer.sequence)) throw new Error(`角色唤醒引用不匹配：${id}`);
+    claimed.add(timer.sequence);
+    if (event.id === WAKE) {
+      if (event.sequence !== timer.sequence) throw new Error(`角色唤醒序号不匹配：${id}`);
+      continue;
+    }
+    // Between the two events the actor still holds the consumed wake's sequence.
+    if (timer.at !== world.nowMs || timer.sequence >= event.sequence || world.events.some((e) => e.sequence === timer.sequence) ||
+        !committedWake(journal, world.nowMs, id)) throw new Error(`同刻决策缺少已结算的角色唤醒：${id}`);
+  }
 }
 
 function wakeAt(ctx: SimulationContext, person: Person, id: string, at: number): void {
@@ -272,6 +330,11 @@ function applyCommand(config: LifeConfig, ctx: SimulationContext, cmd: Command, 
     wakeNow(ctx, person, cmd.actor, `schedule-change:${cmd.id}`);
   } else {
     const def = config.opportunities[cmd.id]!;
+    const short = Object.entries(def.resource ?? {}).find(([key, delta]) => delta < 0 && available({ person }, key) < -delta);
+    if (short) {
+      ctx.note("life.opportunity", { actor: cmd.actor, opportunity: cmd.id, result: "declined", reason: `resource:${short[0]}` });
+      return;
+    }
     settle(config, person, ctx.nowMs);
     const w = actionWorld(config, ctx, cmd.actor, person);
     if (def.state) applyStatus(config, person, def.state, ctx.nowMs, cmd.id);
@@ -327,7 +390,7 @@ export function cancelStoryLife(config: LifeConfig, ctx: SimulationContext, acto
 export type ResolveLife = (read: AttributeReader) => LifeConfig;
 export function createLifeRegistry(base: LifeConfig, observe?: ObserveLife, resolve: ResolveLife = () => base): SimulationRegistry {
   const config = base;
-  const registry = new SimulationRegistry(config.id);
+  const registry = new SimulationRegistry(config.id, (snapshot, read) => validateLifeRestore(resolve(read), snapshot));
   registry.registerSystem({ id: "life", register(r) {
     r.registerAttribute({ id: ENV, initial: { closed: [] }, accepts: (v, read) => {
       if (!object(v) || !Array.isArray(v.closed)) return false;
@@ -361,8 +424,8 @@ export function createLifeRegistry(base: LifeConfig, observe?: ObserveLife, reso
       }
       ctx.scheduleAt(nextEncounter(config, ctx.nowMs), ENCOUNTER, null);
     } });
-    r.registerEvent({ id: WAKE, handle(ctx, id) { ctx.scheduleAt(ctx.nowMs, "life.decide", id); } });
-    r.registerEvent({ id: "life.decide", handle(ctx, id) { runWake(resolve(ctx.getAttribute), ctx, identifier(id), observe); } });
+    r.registerEvent({ id: WAKE, handle(ctx, id) { ctx.scheduleAt(ctx.nowMs, DECIDE, id); } });
+    r.registerEvent({ id: DECIDE, handle(ctx, id) { runWake(resolve(ctx.getAttribute), ctx, identifier(id), observe); } });
   } });
   return registry;
 }

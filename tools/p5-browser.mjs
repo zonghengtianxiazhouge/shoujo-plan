@@ -15,8 +15,13 @@ async function save() {
   return readFile(await download.path(), "utf8");
 }
 async function loadSave(contents) {
+  await page.locator("#status").evaluate(node => {
+    window.p5ImportReported = false;
+    const observer = new MutationObserver(() => { window.p5ImportReported = true; observer.disconnect(); });
+    observer.observe(node, { childList: true });
+  });
   await page.locator("#import").setInputFiles({ name: "world.json", mimeType: "application/json", buffer: Buffer.from(contents) });
-  await page.waitForFunction(() => document.querySelector("#import").files.length === 0 &&
+  await page.waitForFunction(() => window.p5ImportReported &&
     document.querySelector("#status").textContent.includes("已导入"));
 }
 async function checkExtensionSettings() {
@@ -46,6 +51,33 @@ async function checkExtensionSettings() {
   assert.equal(await save(), on);
   await loadSave(off); assert.equal(await toggle.isChecked(), false);
   assert.equal(await save(), off);
+
+  await page.evaluate(() => {
+    const read = File.prototype.text;
+    File.prototype.text = async function () {
+      const data = await read.call(this);
+      if (this.name === "slow.json") await new Promise(resolve => { window.finishSlowRead = resolve; });
+      return data;
+    };
+  });
+  await page.locator("#import").setInputFiles({ name: "slow.json", mimeType: "application/json", buffer: Buffer.from(off) });
+  await page.waitForFunction(() => Boolean(window.finishSlowRead));
+  await loadSave(on);
+  await page.waitForFunction(() => document.querySelector("#extensions-enabled").checked);
+  await page.evaluate(async () => { window.finishSlowRead(); await new Promise(resolve => setTimeout(resolve, 0)); });
+  assert.ok((await save()) === on, "a late file read must keep the latest P5 save");
+
+  await fill("wish-text", "等待发送的草稿");
+  await page.locator("#inventory").evaluate(node => {
+    Object.defineProperty(node, "textContent", {
+      configurable: true, set() { delete this.textContent; throw new Error("测试显示中断"); },
+    });
+  });
+  await page.locator("#import").setInputFiles({ name: "display.json", mimeType: "application/json", buffer: Buffer.from(off) });
+  await page.locator("#status").filter({ hasText: /导入失败.*测试显示中断/ }).waitFor();
+  assert.ok((await save()) === on, "a failed P5 display must keep the active world");
+  assert.equal(await page.locator("#wish-text").inputValue(), "等待发送的草稿");
+  await loadSave(off);
 }
 async function checkLateWishAfterImport() {
   const prior = await save();
@@ -130,5 +162,5 @@ try {
   assert.match(await text("outcome"), /已经实现/);
   assert.equal(await save(), diarySave);
   assert.deepEqual(requests, []); assert.deepEqual(errors, []);
-  console.log("P5 Chromium " + browser.version() + " file:// offline: default-off extension setting, stage isolation, on/off imports, late wish after switching, separate speech and wishes, cross-day opportunity, byte-identical replay and P4/P5 manual round trips passed. HTTP(S)=0, page errors=0.");
+  console.log("P5 Chromium " + browser.version() + " file:// offline: default-off extension setting, stage isolation, overlapping imports, failed display rollback, late wish after switching, separate speech and wishes, cross-day opportunity, byte-identical replay and P4/P5 manual round trips passed. HTTP(S)=0, page errors=0.");
 } finally { await browser.close(); }

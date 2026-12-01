@@ -24,8 +24,10 @@ export class OnlineSession {
   }
 
   pulse(monotonicMs: number): void {
-    const delta = integer(monotonicMs, "在线计时", this.#anchorMs) - this.#anchorMs;
-    this.#anchorMs = monotonicMs;
+    const now = integer(monotonicMs, "在线计时");
+    if (now <= this.#anchorMs) return;
+    const delta = now - this.#anchorMs;
+    this.#anchorMs = now;
     this.engine.advanceOnline(delta);
   }
 

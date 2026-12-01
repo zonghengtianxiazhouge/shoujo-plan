@@ -1,7 +1,7 @@
 import { DAY_MS, nextVirtualMidnight } from "../core/clock.ts";
 import { SimulationEngine } from "../core/engine.ts";
 import type { WorldStart } from "../core/engine.ts";
-import { identifier, integer, json } from "../core/json.ts";
+import { identifier, sameJson } from "../core/json.ts";
 import type { Json } from "../core/json.ts";
 import type { SimulationContext, SimulationRegistry } from "../core/registry.ts";
 import type { EngineSnapshot, WorldState } from "../core/world.ts";
@@ -12,7 +12,6 @@ import type { LifeChange, ResolveLife } from "../life/runtime.ts";
 import { MINUTE } from "../life/types.ts";
 import type { Fact, LifeConfig, Person } from "../life/types.ts";
 import { evaluate, nodeEnd, resolveRoll } from "./graph.ts";
-import type { Proposal } from "./graph.ts";
 import { addFact, sift, tell } from "./ledger.ts";
 import { actorDep, dependencies } from "./queries.ts";
 import type { QueryWorld } from "./queries.ts";
@@ -138,7 +137,7 @@ function register(life: LifeConfig, ctx: SimulationContext, state: StoryState, i
   const d = definition(raw, life, state.limits);
   check?.(d);
   const key = defKey(d.id, d.version);
-  if (state.definitions[key] && JSON.stringify(state.definitions[key]) !== JSON.stringify(d)) throw new Error("同版本定义内容不一致");
+  if (state.definitions[key] && !sameJson(state.definitions[key], d)) throw new Error("同版本定义内容不一致");
   if (proof.some((id) => !state.facts.some((f) => f.id === id && f.at <= ctx.nowMs))) throw new Error("无效因果引用");
   state.definitions[key] = d;
   const chain: Chain = { id, definition: d.id, version: d.version, origin: ctx.nowMs, deadline: ctx.nowMs + d.deadline * MINUTE,
@@ -305,13 +304,13 @@ export function applyStoryInput(life: LifeConfig, ctx: SimulationContext, raw: J
       const immutable = new Set([...Object.keys(chain.visits), ...(chain.entered || chain.slot ? [chain.node] : [])]);
       for (const [id, n] of Object.entries(old.nodes)) {
         if (n.check && chain.locks[n.check.id]) immutable.add(id);
-        if (immutable.has(id) && JSON.stringify(n) !== JSON.stringify(next.nodes[id])) throw new Error(`不可改写已运行节点：${id}`);
+        if (immutable.has(id) && !sameJson(n, next.nodes[id])) throw new Error(`不可改写已运行节点：${id}`);
       }
       const deadline = chain.origin + next.deadline * MINUTE;
       if (deadline <= ctx.nowMs || chain.origin + next.nodes[chain.node]!.end * MINUTE <= ctx.nowMs || chain.slot && chain.slot.end > deadline)
         throw new Error("修订时窗已结束或与约定不兼容");
       const key = defKey(next.id, next.version);
-      if (state.definitions[key] && JSON.stringify(state.definitions[key]) !== JSON.stringify(next)) throw new Error("同版本修订冲突");
+      if (state.definitions[key] && !sameJson(state.definitions[key], next)) throw new Error("同版本修订冲突");
       state.definitions[key] = next;
       chain.deadline = deadline;
       chain.version = next.version;
@@ -441,7 +440,7 @@ export function restoreStoryWorld(registry: SimulationRegistry, life: LifeConfig
   const engine = new SimulationEngine(registry, snapshot);
   const state = storyView(engine);
   const reports = assertStoryRestore(snapshot, state, life);
-  if (JSON.stringify(engine.attribute(WATCH)) !== JSON.stringify(watchOf(state))) throw new Error("剧情存档无效：依赖索引不匹配");
+  if (!sameJson(engine.attribute(WATCH), watchOf(state))) throw new Error("剧情存档无效：依赖索引不匹配");
   if (!reports) return engine;
   return new SimulationEngine(registry, { ...snapshot,
     world: { ...snapshot.world, attributes: { ...snapshot.world.attributes, [STORY]: { ...state, reports } } } });

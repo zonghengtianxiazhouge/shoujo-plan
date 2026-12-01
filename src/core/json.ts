@@ -34,10 +34,35 @@ export function identifier(value: unknown): string {
 export function json(value: unknown): Json {
   if (value === null || typeof value === "string" || typeof value === "boolean") return value;
   if (typeof value === "number" && Number.isFinite(value)) return value === 0 ? 0 : value;
-  if (Array.isArray(value)) return Array.from(value, json);
-  if (typeof value === "object" && value !== null &&
-      [Object.prototype, null].includes(Object.getPrototypeOf(value))) {
-    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, json(item)]));
+  if (Array.isArray(value)) {
+    const copy: Json[] = [];
+    for (const item of value) copy.push(json(item));
+    return copy;
+  }
+  if (typeof value === "object" && value !== null) {
+    const prototype = Object.getPrototypeOf(value);
+    if (prototype === Object.prototype || prototype === null) {
+      const input = value as Record<string, unknown>;
+      const copy: Record<string, Json> = {};
+      for (const key of Object.keys(input)) {
+        const item = json(input[key]);
+        if (key === "__proto__") {
+          Object.defineProperty(copy, key, { value: item, enumerable: true, writable: true, configurable: true });
+        } else copy[key] = item;
+      }
+      return copy;
+    }
   }
   throw new TypeError("预期可保存的 JSON 值");
+}
+
+export function sameJson(a: Json | undefined, b: Json | undefined): boolean {
+  if (a === b) return true;
+  if (a === null || b === null || typeof a !== "object" || typeof b !== "object") return false;
+  if (Array.isArray(a)) {
+    return Array.isArray(b) && a.length === b.length && a.every((item, i) => sameJson(item, b[i]));
+  }
+  if (Array.isArray(b)) return false;
+  const keys = Object.keys(a);
+  return keys.length === Object.keys(b).length && keys.every((key) => Object.hasOwn(b, key) && sameJson(a[key], b[key]));
 }

@@ -32,10 +32,14 @@ export function attachInteractionPanel(root: HTMLElement, life: LifeConfig, opti
   let lastEngine: SimulationEngine | null = null, size = -1, disabled = false;
   let dateOwner = "", lastDay = "";
   function bind() {
-    runner?.close(); runner=null; detach?.(); lastEngine=current(); size=-1; dateOwner="";
-    const own=lastEngine;
+    const own = current(), previous = runner;
+    runner = null;
+    dateOwner = "";
+    try { render(true); }
+    catch (error) { runner = previous; throw error; }
+    previous?.close();
+    detach?.();
     detach=own.onCommit([WORK,PREPARE],()=>{ if(current()===own) { render(); checkpoint(); } });
-    render(true);
   }
   function render(force=false) {
     const engine=current();

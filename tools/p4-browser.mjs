@@ -33,6 +33,23 @@ export async function checkInteractionBrowser(page, url, p3Save) {
   assert.equal(await page.locator("#p4-diary").innerText(),written);
   const [download]=await Promise.all([page.waitForEvent("download"),page.getByRole("button",{name:"导出手动存档"}).click()]);
   const content=await readFile(await download.path());
+  // Interrupt the new session's service display while the previous offline runner is still in use.
+  await page.locator("#p4-service").evaluate(button => {
+    const text = Object.getOwnPropertyDescriptor(Node.prototype, "textContent");
+    Object.defineProperty(button, "textContent", {
+      configurable: true, get: text.get,
+      set(value) {
+        if (value === "启用离线示例") {
+          delete this.textContent;
+          throw new Error("测试交流显示中断");
+        }
+        text.set.call(this, value);
+      },
+    });
+  });
+  await page.locator("#import").setInputFiles({name:"interrupted.json",mimeType:"application/json",buffer:content});
+  await page.locator("#status").filter({hasText:/导入失败.*测试交流显示中断/}).waitFor();
+  assert.equal(await page.locator("#p4-service").innerText(), "停用离线示例");
   await page.locator("#import").setInputFiles({name:"p4.json",mimeType:"application/json",buffer:content});
   await page.waitForFunction(()=>document.querySelector("#status").textContent==="已导入手动存档。");
   assert.match(await page.locator("#p4-mode").innerText(),/纯程序模式/);

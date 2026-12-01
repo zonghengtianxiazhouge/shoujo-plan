@@ -6,7 +6,8 @@ import { MINUTE } from "../life/types.ts";
 import type { Environment, Person } from "../life/types.ts";
 import { knownBy } from "../story/ledger.ts";
 import { storyView } from "../story/runtime.ts";
-import { readManualSave, writeManualSave } from "../storage/schemas.ts";
+import { writeManualSave } from "../storage/schemas.ts";
+import { onManualImport } from "./manual-import.ts";
 import { directPower, visibleLife, divineView, outcome } from "../divine/runtime.ts";
 import { GRANT, SET_EXTENSIONS } from "../divine/protocol.ts";
 import type { WishStatus } from "../divine/wishes.ts";
@@ -21,8 +22,9 @@ const request = () => "player-" + world.historySize + "-" + ++serial;
 const result: Record<WishStatus, string> = { applied: "愿望已执行。", registered: "愿望已受理，机会已登记。",
   impossible: "按当前世界和权限，这个愿望无法满足。", invalid: "方案未通过校验。", conflict: "世界已变化，本次未执行。",
   busy: "规划服务正在处理其他请求，请稍后再试。", switched: "已切换存档。", timeout: "规划超时，本次未执行。", unavailable: "规划服务未能完成本次请求。" };
-function render() {
-  const life = visibleLife(world, session.config);
+function render(active = session) {
+  const world = active.engine;
+  const life = visibleLife(world, active.config);
   const p = world.attribute("life.person.lead") as Person;
   const env = world.attribute("life.environment") as Environment;
   const { powers, extensionsEnabled, receipts } = divineView(world);
@@ -100,17 +102,21 @@ el("export").addEventListener("click", () => {
   const a = document.createElement("a"); a.href = url; a.download = "少女计划-P5-手动存档.json"; a.click();
   setTimeout(() => URL.revokeObjectURL(url), 0);
 });
-el<HTMLInputElement>("import").addEventListener("change", async (event) => {
-  const field = event.currentTarget as HTMLInputElement;
+onManualImport(el<HTMLInputElement>("import"), (snapshot) => {
+  const next = openDivineSession(snapshot);
   try {
-    if (!field.files?.[0]) return;
-    const next = openDivineSession(readManualSave(await field.files[0].text()));
-    session.close(); session = next; world = next.engine;
-    for (const id of ["said", "direct-result", "wish-result", "study-result"]) write(id, "");
-    for (const id of ["speech", "wish-text"]) el<HTMLInputElement>(id).value = "";
-    el<HTMLButtonElement>("submit-wish").disabled = false;
-    write("status", "已导入手动存档。"); render();
-  } catch (error) { write("status", "导入失败：" + message(error)); }
-  finally { field.value = ""; }
-});
+    render(next);
+  } catch (error) {
+    next.close();
+    render();
+    throw error;
+  }
+  session.close();
+  session = next;
+  world = next.engine;
+  for (const id of ["said", "direct-result", "wish-result", "study-result"]) write(id, "");
+  for (const id of ["speech", "wish-text"]) el<HTMLInputElement>(id).value = "";
+  el<HTMLButtonElement>("submit-wish").disabled = false;
+  write("status", "已导入手动存档。");
+}, (error) => write("status", "导入失败：" + message(error)));
 render();
