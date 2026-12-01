@@ -1,4 +1,5 @@
 import { WebCache } from "../adapters/web-cache.ts";
+import { createDivineInteraction, divineInteractionRules } from "../adapters/divine-p4-session.ts";
 import type { ClockChannel } from "../core/clock.ts";
 import { lifeLab } from "../content/life-lab.ts";
 import { campusLife, campusStories } from "../content/story-lab.ts";
@@ -22,7 +23,8 @@ const mode = new URLSearchParams(location.search).get("mode");
 const lifeMode = mode !== "p1";
 const storyMode = lifeMode && mode !== "p2";
 const interactionMode = mode === "p4";
-const options = interactionOptions();
+const divine = interactionMode ? createDivineInteraction() : undefined;
+const options = divine?.options ?? interactionOptions();
 const life = interactionMode ? interactionLife() : storyMode ? campusLife() : lifeLab;
 const registry = interactionMode ? createInteractionRegistry(life,campusStories(),options) :
   storyMode ? createStoryRegistry(life, campusStories()) : lifeMode ? createLifeRegistry(life) : createDebugRegistry();
@@ -199,6 +201,7 @@ byId("export").addEventListener("click", () => {
   });
 });
 function restore(snapshot: EngineSnapshot): SimulationEngine {
+  if (divine && snapshot.world.ruleset === divineInteractionRules) return divine.restore(snapshot);
   if (interactionMode) return restoreInteractionWorld(registry,life,options,snapshot);
   return storyMode ? restoreStoryWorld(registry, life, snapshot) : new SimulationEngine(registry, snapshot);
 }

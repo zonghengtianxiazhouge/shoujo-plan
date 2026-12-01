@@ -1,6 +1,8 @@
 import { identifier, json } from "./json.ts";
 import type { Json } from "./json.ts";
 
+export type AttributeReader = (id: string) => Json;
+
 export interface SimulationContext {
   readonly nowMs: number;
   getAttribute(id: string): Json;
@@ -14,7 +16,7 @@ export interface SimulationContext {
 interface Definition { readonly id: string }
 export interface AttributeDefinition extends Definition {
   readonly initial: Json;
-  readonly accepts: (value: Json) => boolean;
+  readonly accepts: (value: Json, read?: AttributeReader) => boolean;
 }
 export interface BehaviorDefinition extends Definition {
   readonly run: (context: SimulationContext, input: Json) => void;

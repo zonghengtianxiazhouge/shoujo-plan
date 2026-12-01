@@ -4,14 +4,14 @@ import type { WorldStart } from "../core/engine.ts";
 import { addTime, identifier, integer, record } from "../core/json.ts";
 import type { Json } from "../core/json.ts";
 import { SimulationRegistry } from "../core/registry.ts";
-import type { SimulationContext } from "../core/registry.ts";
+import type { AttributeReader, SimulationContext } from "../core/registry.ts";
 import { actionBlock, applyEffects, cancelOrigin, finishDue, nextAction, progress, startAction } from "./actions.ts";
 import type { ActionWorld } from "./actions.ts";
 import { bound, markNeedChecks, nextNeed, project, settle } from "./attributes.ts";
 import { applyStatus, dayNumber, nextCalendar, occurrence, planKey, plansNear } from "./calendar.ts";
 import { decide } from "./decision.ts";
 import { location, matches, open, ordinaryPlace, weekDay } from "./places.ts";
-import { MINUTE } from "./types.ts";
+import { MINUTE, weatherKinds } from "./types.ts";
 import type { Actor, Command, Effects, Environment, Fact, LifeConfig, Metrics, Override, Person, Route, Run } from "./types.ts";
 
 const ENV = "life.environment";
@@ -324,14 +324,21 @@ export function cancelStoryLife(config: LifeConfig, ctx: SimulationContext, acto
 }
 
 // Input events are enqueued before the coalesced decision at that instant.
-export function createLifeRegistry(config: LifeConfig, observe?: ObserveLife): SimulationRegistry {
+export type ResolveLife = (read: AttributeReader) => LifeConfig;
+export function createLifeRegistry(base: LifeConfig, observe?: ObserveLife, resolve: ResolveLife = () => base): SimulationRegistry {
+  const config = base;
   const registry = new SimulationRegistry(config.id);
   registry.registerSystem({ id: "life", register(r) {
-    r.registerAttribute({ id: ENV, initial: { closed: [] }, accepts: (v) => object(v) && Array.isArray(v.closed) &&
-      v.closed.every((id) => typeof id === "string" && Object.hasOwn(config.places, id)) });
+    r.registerAttribute({ id: ENV, initial: { closed: [] }, accepts: (v, read) => {
+      if (!object(v) || !Array.isArray(v.closed)) return false;
+      const places = read ? resolve(read).places : base.places;
+      return v.closed.every((id) => typeof id === "string" && Object.hasOwn(places, id)) &&
+        (v.weather === undefined || object(v.weather) && Object.entries(v.weather).every(([id, weather]) =>
+          Object.hasOwn(places, id) && weatherKinds.some((kind) => kind === weather)));
+    } });
     r.registerAttribute({ id: BOOT, initial: false, accepts: (v) => typeof v === "boolean" });
     for (const [id, actor] of Object.entries(config.actors)) {
-      r.registerAttribute({ id: actorKey(id), initial: initial(actor), accepts: (v) => validPerson(config, actor, v) });
+      r.registerAttribute({ id: actorKey(id), initial: initial(actor), accepts: (v, read) => validPerson(read ? resolve(read) : base, actor, v) });
     }
     r.registerBehavior({ id: BOOT, run(ctx) {
       if (ctx.getAttribute(BOOT)) throw new Error("生命世界已初始化");
@@ -344,9 +351,10 @@ export function createLifeRegistry(config: LifeConfig, observe?: ObserveLife): S
       }
       if (config.encounters?.length) ctx.scheduleAt(nextEncounter(config, ctx.nowMs), ENCOUNTER, null);
     } });
-    r.registerBehavior({ id: INPUT, run(ctx, raw) { ctx.scheduleAt(ctx.nowMs, INPUT, parseCommand(config, raw)); } });
-    r.registerEvent({ id: INPUT, handle(ctx, raw) { applyCommand(config, ctx, parseCommand(config, raw), observe); } });
+    r.registerBehavior({ id: INPUT, run(ctx, raw) { ctx.scheduleAt(ctx.nowMs, INPUT, parseCommand(resolve(ctx.getAttribute), raw)); } });
+    r.registerEvent({ id: INPUT, handle(ctx, raw) { const current = resolve(ctx.getAttribute); applyCommand(current, ctx, parseCommand(current, raw), observe); } });
     r.registerEvent({ id: ENCOUNTER, handle(ctx) {
+      const config = resolve(ctx.getAttribute);
       const entries = config.encounters!;
       for (const entry of entries) if (minuteAt(ctx.nowMs) === entry.minute && ctx.random() < entry.chance) {
         applyCommand(config, ctx, { type: "opportunity", actor: entry.actor, id: entry.opportunity }, observe);
@@ -354,7 +362,7 @@ export function createLifeRegistry(config: LifeConfig, observe?: ObserveLife): S
       ctx.scheduleAt(nextEncounter(config, ctx.nowMs), ENCOUNTER, null);
     } });
     r.registerEvent({ id: WAKE, handle(ctx, id) { ctx.scheduleAt(ctx.nowMs, "life.decide", id); } });
-    r.registerEvent({ id: "life.decide", handle(ctx, id) { runWake(config, ctx, identifier(id), observe); } });
+    r.registerEvent({ id: "life.decide", handle(ctx, id) { runWake(resolve(ctx.getAttribute), ctx, identifier(id), observe); } });
   } });
   return registry;
 }

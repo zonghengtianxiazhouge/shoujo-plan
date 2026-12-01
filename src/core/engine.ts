@@ -3,7 +3,7 @@ import type { ClockChannel, OfflineAdvance } from "./clock.ts";
 import { addTime, identifier, integer, json, MAX_TIME_MS } from "./json.ts";
 import type { Json } from "./json.ts";
 import { SeededRandom } from "./random.ts";
-import type { SimulationContext, SimulationRegistry } from "./registry.ts";
+import type { AttributeReader, SimulationContext, SimulationRegistry } from "./registry.ts";
 import { EventQueue } from "./scheduler.ts";
 import type { ScheduledEvent } from "./scheduler.ts";
 import type { EngineSnapshot, HistoryEntry } from "./world.ts";
@@ -49,7 +49,7 @@ export class SimulationEngine {
     for (const id of registry.attributeIds()) {
       if (!Object.hasOwn(world.attributes, id)) throw new Error(`存档缺少属性：${id}`);
     }
-    for (const [id, value] of Object.entries(world.attributes)) this.#attributes.set(id, this.#validatedAttribute(id, value));
+    for (const [id, value] of Object.entries(world.attributes)) this.#attributes.set(id, this.#validatedAttribute(id, value, (key) => json(world.attributes[key])));
     for (const event of world.events) {
       registry.event(event.id);
       this.#queue.push({ ...event, payload: json(event.payload) });
@@ -58,6 +58,7 @@ export class SimulationEngine {
 
   get nowMs(): number { return this.#nowMs; }
   get paused(): boolean { return this.#clock.snapshot().paused; }
+  get nextSequence(): number { return this.#nextSequence; }
   get historySize(): number { return this.#history.length; }
   get pendingEventCount(): number { return this.#queue.size; }
 
@@ -111,6 +112,11 @@ export class SimulationEngine {
     this.#invoke("behavior", id, input, def.run);
   }
 
+  // Use the normal transaction, including staged RNG and timers, then discard it.
+  inspectBehavior(id: string, input: Json): void {
+    this.#invoke("behavior", id, input, this.#registry.behavior(id).run, false);
+  }
+
   advanceOnline(elapsedMs: number): number {
     const next = new VirtualClock(this.#clock.snapshot());
     const advance = next.advanceOnline(elapsedMs);
@@ -157,9 +163,9 @@ export class SimulationEngine {
     this.#nowMs = target;
   }
 
-  #validatedAttribute(id: string, value: Json): Json {
+  #validatedAttribute(id: string, value: Json, read: AttributeReader): Json {
     const data = json(value);
-    if (!this.#registry.attribute(id).accepts(json(data))) throw new TypeError(`属性值无效：${id}`);
+    if (!this.#registry.attribute(id).accepts(json(data), read)) throw new TypeError(`属性值无效：${id}`);
     return data;
   }
 
@@ -168,7 +174,7 @@ export class SimulationEngine {
     return { atMs: integer(atMs, "事件时间", this.#nowMs, MAX_TIME_MS), sequence, id, payload: json(payload) };
   }
 
-  #invoke(kind: "behavior" | "event", id: string, input: Json, run: (context: SimulationContext, data: Json) => void): void {
+  #invoke(kind: "behavior" | "event", id: string, input: Json, run: (context: SimulationContext, data: Json) => void, commit = true): void {
     const payload = json(input);
     const atMs = this.#nowMs;
     const attributes = new Map<string, Json>();
@@ -178,10 +184,11 @@ export class SimulationEngine {
     let sequence = this.#nextSequence;
     const { seed, state } = this.#random.snapshot();
     const random = new SeededRandom(seed, state);
+    const read: AttributeReader = (key) => attributes.has(key) ? json(attributes.get(key)) : this.attribute(key);
     const result = run({
       nowMs: atMs,
-      getAttribute: (key) => attributes.has(key) ? json(attributes.get(key)) : this.attribute(key),
-      setAttribute: (key, value) => { attributes.set(key, this.#validatedAttribute(key, value)); },
+      getAttribute: read,
+      setAttribute: (key, value) => { attributes.set(key, this.#validatedAttribute(key, value, read)); },
       random: () => random.next(),
       scheduleAt: (at, key, data) => {
         const event = this.#newEvent(at, key, data, sequence);
@@ -193,6 +200,7 @@ export class SimulationEngine {
       note: (key, data) => { notes.push({ atMs, kind: "note", id: identifier(key), payload: json(data) }); },
     }, json(payload));
     if (result !== undefined) throw new Error(`${id} 必须同步结算且不返回值`);
+    if (!commit) return;
     for (const [key, value] of attributes) this.#attributes.set(key, value);
     for (const key of canceled) this.#queue.remove(key);
     for (const event of events) if (!canceled.has(event.sequence)) this.#queue.push(event);

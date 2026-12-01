@@ -30,8 +30,10 @@ export function effectsBlocked(w: QueryWorld, effects: DeclaredEffect[]): boolea
     const id = `${e.actor}:${e.key}`;
     const initial = availableResource(w, e.actor, e.key);
     const held = sum(lifeActor(w.ctx, e.actor).resources, e.key) - initial;
-    const next = Math.min(w.life.inventoryCaps[e.key]! - held, (available.get(id) ?? initial) + e.delta);
-    if (next < 0) return true;
+    const capacity = w.life.inventoryCaps[e.key]! - held;
+    const proposed = (available.get(id) ?? initial) + e.delta;
+    if (proposed < 0 || e.exact && proposed > capacity) return true;
+    const next = Math.min(capacity, proposed);
     available.set(id, next);
   }
   return false;
@@ -40,7 +42,12 @@ export function effectsBlocked(w: QueryWorld, effects: DeclaredEffect[]): boolea
 function effects(w: QueryWorld, active: Branch, mark: NarrativeFact, notify: Notify): void {
   const { life, ctx, chain, story } = w;
   for (const e of active.effects) {
-    if (e.type === "environment") {
+    if (e.type === "weather") {
+      const env = lifeEnvironment(ctx);
+      (env.weather ??= {})[e.place] = e.value;
+      ctx.setAttribute("life.environment", env);
+      notify(["environment"], mark.id);
+    } else if (e.type === "environment") {
       storyLifeCommand(life, ctx, { type: "environment", place: e.place, closed: e.closed });
       notify(["environment"], mark.id);
     } else if (e.type === "schedule") {
@@ -117,7 +124,8 @@ export function perform(w: QueryWorld, until: number, notify: Notify): SlotResul
           ...(slot.commitment ? { commitment: slot.commitment } : {}) };
         const mark = fact(w, "appointment-adjusted", "revised", { reason, old: slot.start, start: later.start }, 3, later.actors, later.place);
         notify(["appointment", `fact:${mark.tag}`], mark.id);
-        return { kind: "wait", at: Math.min(until, Math.max(now + 1, later.depart)) };
+        // This one allowed adjustment may need to depart at this exact instant.
+        return { kind: "wait", at: Math.min(until, Math.max(now, later.depart)) };
       }
     }
     return { kind: "blocked", reasons: [reason] };

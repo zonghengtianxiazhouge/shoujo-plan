@@ -29,6 +29,7 @@ function condition(q: Query, life: LifeConfig): string {
   const who = "actor" in q ? life.actors[q.actor]!.label : "";
   const place = "place" in q ? life.places[q.place]!.label : "";
   switch (q.type) {
+    case "weather": return `${place}天气为 ${q.value}`;
     case "open": return `${place}开放`;
     case "reachable": return `${who}可抵达${place}`;
     case "present": return `${who}在${place}`;

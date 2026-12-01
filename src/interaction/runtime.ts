@@ -20,8 +20,10 @@ import { validateOptions } from "./config.ts";
 
 export function createInteractionRegistry(life: LifeConfig, stories: StoryOptions, config: InteractionOptions) {
   validateOptions(life,config);
+  const current = stories.presentationLife ?? stories.resolveLife ?? (() => life);
   const reg = createStoryRegistry(life, stories, {
     activity(ctx, change) {
+      const life = current(ctx.getAttribute);
       const experiences = change.facts.filter(f => f.phase === "complete" && Object.hasOwn(life.experience,f.action));
       if (!experiences.length) return;
       const s = stateOf(ctx);
@@ -35,10 +37,10 @@ export function createInteractionRegistry(life: LifeConfig, stories: StoryOption
     claims(ctx, story, first) {
       const s = stateOf(ctx);
       if (!s.timeline) return;
-      recordClaims(s, life, config, story, first);
+      recordClaims(s, current(ctx.getAttribute), config, story, first);
       storeState(ctx,s);
     },
-    day(ctx, story) { closeDay(life, config, ctx, story); },
+    day(ctx, story) { closeDay(current(ctx.getAttribute), config, ctx, story); },
   });
   reg.registerSystem({ id: "interaction", register(r) {
     r.registerAttribute({ id: STATE, initial: emptyState(), accepts: v => Boolean(v && typeof v === "object" && !Array.isArray(v) && v.version === 1) });
@@ -47,19 +49,19 @@ export function createInteractionRegistry(life: LifeConfig, stories: StoryOption
       if (s.timeline) throw new Error("交流已初始化");
       s.timeline = identifier(raw); s.since = ctx.nowMs;
       for (const actor of Object.keys(life.actors)) s.memories[actor] = [];
-      recordClaims(s, life, config, ctx.getAttribute(STORY) as StoryState, 0);
+      recordClaims(s, current(ctx.getAttribute), config, ctx.getAttribute(STORY) as StoryState, 0);
       startCalendar(config, ctx);
       storeState(ctx,s);
     } });
-    r.registerBehavior({ id: BEGIN, run(ctx,raw) { const s = stateOf(ctx); begin(life,config,ctx,s,raw); storeState(ctx,s); } });
-    r.registerBehavior({ id: WORK, run(ctx,raw) { const s = stateOf(ctx); changeWork(life,config,ctx,s,raw); storeState(ctx,s); } });
-    r.registerEvent({ id: WAKE, handle(ctx,raw) { const s = stateOf(ctx); wakeTurn(life,config,ctx,s,identifier(raw)); storeState(ctx,s); } });
+    r.registerBehavior({ id: BEGIN, run(ctx,raw) { const s = stateOf(ctx); begin(current(ctx.getAttribute),config,ctx,s,raw); storeState(ctx,s); } });
+    r.registerBehavior({ id: WORK, run(ctx,raw) { const s = stateOf(ctx); changeWork(current(ctx.getAttribute),config,ctx,s,raw); storeState(ctx,s); } });
+    r.registerEvent({ id: WAKE, handle(ctx,raw) { const s = stateOf(ctx); wakeTurn(current(ctx.getAttribute),config,ctx,s,identifier(raw)); storeState(ctx,s); } });
     r.registerEvent({ id: PREPARE, handle(ctx,raw) {
       const s = stateOf(ctx), turn = s.turns[identifier(raw)];
       if (!turn?.receipt) throw new Error("表达缺少听取回执");
-      prepare(life, config, ctx, s, turn); storeState(ctx,s);
+      prepare(current(ctx.getAttribute), config, ctx, s, turn); storeState(ctx,s);
     } });
-    r.registerEvent({ id: CALENDAR, handle(ctx, raw) { calendar(life, config, ctx, identifier(raw)); } });
+    r.registerEvent({ id: CALENDAR, handle(ctx, raw) { calendar(current(ctx.getAttribute), config, ctx, identifier(raw)); } });
   } });
   return reg;
 }

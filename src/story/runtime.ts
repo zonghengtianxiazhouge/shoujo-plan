@@ -8,7 +8,7 @@ import type { EngineSnapshot, WorldState } from "../core/world.ts";
 import { dayNumber } from "../life/calendar.ts";
 import { location } from "../life/places.ts";
 import { createLifeRegistry, startLifeWorld } from "../life/runtime.ts";
-import type { LifeChange } from "../life/runtime.ts";
+import type { LifeChange, ResolveLife } from "../life/runtime.ts";
 import { MINUTE } from "../life/types.ts";
 import type { Fact, LifeConfig, Person } from "../life/types.ts";
 import { evaluate, nodeEnd, resolveRoll } from "./graph.ts";
@@ -33,7 +33,8 @@ const SIGNAL = "story.signal";
 const RESULT = "story.activity-result";
 type Watch = Record<string, string[]>;
 type DailyTemplate = { key: string; days: number[]; afterTag?: string; definition: Json };
-export type StoryOptions = { limits?: Partial<Limit>; initial?: { id: string; definition: Json }[]; daily?: DailyTemplate[] };
+export type StoryOptions = { limits?: Partial<Limit>; initial?: { id: string; definition: Json }[]; daily?: DailyTemplate[];
+  resolveLife?: ResolveLife; presentationLife?: ResolveLife; externalDefinition?: (d: Definition) => void; externalInput?: (raw: Json) => void };
 export type StoryHooks = {
   claims?: (ctx: SimulationContext, story: StoryState, first: number) => void;
   day?: (ctx: SimulationContext, story: StoryState) => void;
@@ -57,7 +58,7 @@ function watchOf(state: StoryState): Watch {
     const n = getDef(state, chain).nodes[chain.node]!;
     const keys = n.conditions.flatMap(dependencies);
     if (n.check?.unlock) keys.push(...dependencies(n.check.unlock.query));
-    for (const effect of n.branches.flatMap((b) => b.effects)) if (effect.type === "resource" && effect.delta < 0)
+    for (const effect of n.branches.flatMap((b) => b.effects)) if (effect.type === "resource" && (effect.delta < 0 || effect.exact))
       keys.push(actorDep(effect.actor, "resource", effect.key));
     // Invitations never reserve anything until proposed. A failed affordability check can
     // re-evaluate when a cost changes only whilst the node is still waiting for its guards.
@@ -74,7 +75,7 @@ function save(ctx: SimulationContext, state: StoryState): void {
   ctx.setAttribute(WATCH, watchOf(state));
 }
 
-function signal(ctx: SimulationContext, deps: readonly string[], cause?: string): void {
+export function signal(ctx: SimulationContext, deps: readonly string[], cause?: string): void {
   const watch = from<Watch>(ctx.getAttribute(WATCH));
   const keys = [...new Set(deps)].filter((key) => key in watch);
   if (keys.length) ctx.scheduleAt(ctx.nowMs, SIGNAL, { keys, cause: cause ?? null });
@@ -127,15 +128,15 @@ function clearTimer(ctx: SimulationContext, chain: Chain): void {
 
 function authorize(d: Definition): void {
   for (const b of Object.values(d.nodes).flatMap((n) => n.branches)) for (const e of b.effects) {
-    if (e.type === "environment" || e.type === "schedule") throw new Error(`外来提案不可直接修改：${e.type}`);
+    if (e.type === "environment" || e.type === "weather" || e.type === "schedule") throw new Error(`外来提案不可直接修改：${e.type}`);
   }
 }
 
-function register(life: LifeConfig, ctx: SimulationContext, state: StoryState, id: string, raw: Json, proof: string[], trusted = false): void {
+function register(life: LifeConfig, ctx: SimulationContext, state: StoryState, id: string, raw: Json, proof: string[], check: ((d: Definition) => void) | null = authorize): void {
   if (Object.hasOwn(state.active, id) || Object.hasOwn(state.archive, id)) throw new Error("故事实例 ID 已存在，不可复活");
   if (Object.keys(state.active).length >= state.limits.active) throw new Error("活跃故事容量已满");
   const d = definition(raw, life, state.limits);
-  if (!trusted) authorize(d);
+  check?.(d);
   const key = defKey(d.id, d.version);
   if (state.definitions[key] && JSON.stringify(state.definitions[key]) !== JSON.stringify(d)) throw new Error("同版本定义内容不一致");
   if (proof.some((id) => !state.facts.some((f) => f.id === id && f.at <= ctx.nowMs))) throw new Error("无效因果引用");
@@ -241,7 +242,7 @@ function tick(life: LifeConfig, ctx: SimulationContext, state: StoryState, chain
   advanceBranch(w, result.on, p, notify);
 }
 
-export function applyStoryInput(life: LifeConfig, ctx: SimulationContext, raw: Json, hooks?: StoryHooks): void {
+export function applyStoryInput(life: LifeConfig, ctx: SimulationContext, raw: Json, hooks?: StoryHooks, check: (d: Definition) => void = authorize): void {
   const o = row(raw, "op request id definition causes replaces freeze actor to observation limits", "剧情请求");
   const request = identifier(o.request);
   const state = get(ctx);
@@ -261,7 +262,7 @@ export function applyStoryInput(life: LifeConfig, ctx: SimulationContext, raw: J
         proof.push(c.latest!);
       }
     }
-    register(life, ctx, state, identifier(o.id), o.definition!, proof);
+    register(life, ctx, state, identifier(o.id), o.definition!, proof, check);
   } else if (o.op === "limits") {
     state.limits = limits({ ...state.limits, ...row(o.limits, Object.keys(defaultLimits).join(" "), "容量") });
   } else if (o.op === "tell") {
@@ -298,7 +299,7 @@ export function applyStoryInput(life: LifeConfig, ctx: SimulationContext, raw: J
     } else if (o.op === "revise") {
       const old = getDef(state, chain);
       const next = definition(o.definition!, life, state.limits);
-      authorize(next);
+      check(next);
       if (next.id !== old.id || next.version !== chain.version + 1 || !next.nodes[chain.node] || next.entry !== old.entry)
         throw new Error("修订须递增定义版本并保留当前节点");
       const immutable = new Set([...Object.keys(chain.visits), ...(chain.entered || chain.slot ? [chain.node] : [])]);
@@ -326,10 +327,11 @@ export function applyStoryInput(life: LifeConfig, ctx: SimulationContext, raw: J
 }
 
 export function createStoryRegistry(life: LifeConfig, options: StoryOptions = {}, hooks?: StoryHooks) {
+  const resolve = options.resolveLife ?? (() => life);
   const registry = createLifeRegistry(life, (ctx, change) => {
     observeLife(ctx, change);
     if (change.kind === "actor" && change.facts.length) hooks?.activity?.(ctx, change);
-  });
+  }, resolve);
   const config = limits(options.limits ?? {});
   registry.registerSystem({ id: "story", register(r) {
     r.registerAttribute({ id: STORY, initial: initial(config), accepts: (v) =>
@@ -339,19 +341,22 @@ export function createStoryRegistry(life: LifeConfig, options: StoryOptions = {}
     r.registerBehavior({ id: INIT, run(ctx, raw) {
       const state = get(ctx);
       if (state.day) throw new Error("剧情已初始化");
-      if (raw !== false) for (const item of options.initial ?? []) register(life, ctx, state, identifier(item.id), item.definition, [], true);
+      if (raw !== false) for (const item of options.initial ?? []) register(life, ctx, state, identifier(item.id), item.definition, [], null);
       const at = nextVirtualMidnight(ctx.nowMs);
       state.day = { at, sequence: ctx.scheduleAt(at, STORY_DAY, null) };
       save(ctx, state);
     } });
-    r.registerBehavior({ id: STORY_INPUT, run(ctx, payload) { applyStoryInput(life, ctx, payload, hooks); } });
+    r.registerBehavior({ id: STORY_INPUT, run(ctx, payload) {
+      options.externalInput?.(payload);
+      applyStoryInput(resolve(ctx.getAttribute), ctx, payload, hooks, (d) => { authorize(d); options.externalDefinition?.(d); });
+    } });
     r.registerEvent({ id: STORY_TIMER, handle(ctx, raw) {
       const state = get(ctx);
       const chain = state.active[identifier(raw)];
       if (!chain || chain.timer?.at !== ctx.nowMs) return; // Canceled/obsolete chain cannot emit another result.
       chain.timer = null;
       const first = state.nextObservation;
-      tick(life, ctx, state, chain, (deps, cause) => signal(ctx, deps, cause));
+      tick(resolve(ctx.getAttribute), ctx, state, chain, (deps, cause) => signal(ctx, deps, cause));
       save(ctx, state);
       if (first < state.nextObservation) hooks?.claims?.(ctx, state, first);
     } });
@@ -366,6 +371,7 @@ export function createStoryRegistry(life: LifeConfig, options: StoryOptions = {}
       save(ctx, state);
     } });
     r.registerEvent({ id: RESULT, handle(ctx, raw) {
+      const life = resolve(ctx.getAttribute);
       const f = from<Fact>(raw);
       const state = get(ctx);
       const chain = state.active[f.origin!];
@@ -381,6 +387,7 @@ export function createStoryRegistry(life: LifeConfig, options: StoryOptions = {}
       signal(ctx, [`fact:${mark.tag}`], mark.id);
     } });
     r.registerEvent({ id: STORY_DAY, handle(ctx) {
+      const life = resolve(ctx.getAttribute);
       const state = get(ctx);
       if (state.day?.at !== ctx.nowMs) return;
       const day = dayNumber(ctx.nowMs) - 1;
@@ -397,7 +404,7 @@ export function createStoryRegistry(life: LifeConfig, options: StoryOptions = {}
         if (candidate.afterTag && !cause) continue;
         try {
           const id = `${candidate.key}-${newDay}`;
-          register(life, ctx, state, id, candidate.definition, cause ? [cause.id] : [], true);
+          register(life, ctx, state, id, candidate.definition, cause ? [cause.id] : [], null);
           report.generated.push(id); state.generated++;
           ctx.note("story.accepted-input", { op: "daily", id, definition: candidate.definition });
         } catch (error) {
