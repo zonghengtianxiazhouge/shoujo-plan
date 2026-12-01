@@ -18,7 +18,7 @@ export const lifeLab: LifeConfig = {
   actors: {
     lead: person("测试主角", "protagonist", { ease: 48, joy: 55, trust: 21, hobby: 10 }, [lesson]),
     friend: person("测试同学", "core", { ease: 55, joy: 48, trust: 17, hobby: 6 }, [
-      { ...lesson, id: "practice", start: 17 * 60, window: 40, weight: 24, important: false, context: "class-time" },
+      { ...lesson, id: "practice", start: 17 * 60, window: 40, weight: 49, important: false, context: "class-time" },
     ]),
   },
   ordinary: {
@@ -41,7 +41,7 @@ export const lifeLab: LifeConfig = {
     rates: {
       satiety: { perHour: -4.35, perIntensity: -1.45 },
       water: { perHour: -8.2, perIntensity: -2.7 },
-      energy: { perHour: -5.6, perIntensity: -1.9 },
+      energy: { perHour: -4.8, perIntensity: -1.9 },
       knowledge: { perHour: 0, perIntensity: 0 },
     },
     needs: {
@@ -62,7 +62,7 @@ export const lifeLab: LifeConfig = {
   travelAction: "walk", waitAction: "idle", fallbackMin: 60,
   comfortWeights: { satiety: 1, water: 1, energy: 1 },
   inventoryCaps: { coins: 150, portions: 12, pages: 200 },
-  inertia: { base: 8, recent: 12, progress: 4, resume: 25, npcYield: 27, travelPerMinute: .42 },
+  inertia: { base: 8, recent: 12, progress: 4, resume: 25, npcYield: 50, travelPerMinute: .42 },
   experience: { study: { ease: .08 }, read: { joy: .055 }, "divine-chat": { ease: .12 }, "friend-talk": { joy: .14 } },
   actions: {
     walk: { label: "步行", minutes: 1, channels: ["body"], tags: ["awake", "walking"], intensity: 1, interrupt: false },
@@ -79,7 +79,7 @@ export const lifeLab: LifeConfig = {
     },
     sleep: {
       label: "睡一觉", minutes: 420, channels: ["body", "attention", "hands"], tags: ["sleep"], excludes: ["awake"], facility: "bed",
-      rates: { satiety: 2.1, water: 5.0, energy: 17.7 }, interrupt: { minMinutes: 120, commitment: 65 },
+      rates: { satiety: 2.1, water: 5.0, energy: 19 }, interrupt: { minMinutes: 120, commitment: 65 },
       auto: { need: "sleep", minimum: 43, restTime: { dayStartMinute: 7 * 60, nightStartMinute: 20 * 60, dayPenalty: 75 } },
       phases: [{ at: 1, mood: { ease: 4 } }],
     },

@@ -31,11 +31,6 @@ function autoScore(w: ActionWorld, id: string): number | null {
   return score >= (auto.minimum ?? 0) ? score : null;
 }
 
-function planWeight(w: ActionWorld, plan: Readiness): number {
-  if (w.config.actors[w.actor]!.role !== "core" || plan.entry.important) return plan.entry.weight;
-  return Math.max(0, plan.entry.weight - w.config.inertia.npcYield);
-}
-
 function proposal(w: ActionWorld, id: string, source: string, score: number, need: Requirement = {},
   plan?: Readiness): Proposed {
   const def = w.config.actions[id]!;
@@ -79,7 +74,7 @@ function inertia(w: ActionWorld, choice: Choice, justStarted: Set<number>): stri
       .find((plan) => plan.key === run.plan) : undefined;
     const floor = model.base + model.recent * (1 - progress(run, now) / run.duration) +
       model.progress * progress(run, now) / run.duration;
-    const commitment = activePlan ? planWeight(w, activePlan) : autoScore(w, run.id) ?? 0;
+    const commitment = activePlan ? activePlan.entry.weight : autoScore(w, run.id) ?? 0;
     const policy = w.config.actions[run.id]!.interrupt;
     const actionCommitment = policy ? policy.commitment ?? 0 : 0;
     // Core NPCs give way on low-stakes activity; important commitments still weigh in.
@@ -153,7 +148,7 @@ export function decide(w: ActionWorld, triggers: string[], result: (id: string, 
 
   const plans = plansNear(w.config.actors[w.actor]!, w.person, w.now)
     .filter((p) => p.lead <= w.now && w.now < p.end && !w.person.plans[p.key]);
-  const proposals = plans.map((p) => proposal(w, p.entry.action, `schedule:${p.id}`, planWeight(w, p), {}, p));
+  const proposals = plans.map((p) => proposal(w, p.entry.action, `schedule:${p.id}`, p.entry.weight, {}, p));
   for (const id of Object.keys(w.config.actions)) {
     const score = autoScore(w, id);
     if (score !== null) proposals.push(proposal(w, id, `autonomy:${w.config.actions[id]!.auto?.need ?? id}`, score));

@@ -123,12 +123,6 @@ function refreshCalendar(w: ActionWorld, ctx: SimulationContext): string[] {
       for (const key of Object.keys(table)) if (Number(key.split(":")[0]) < day - 1) delete table[key];
     }
   }
-  for (const [id, status] of Object.entries(w.person.statuses)) {
-    if (status.until !== null && status.until <= w.now) {
-      delete w.person.statuses[id];
-      triggers.push(`state-ended:${id}`);
-    }
-  }
   for (const p of plansNear(actor, w.person, w.now)) {
     if (w.now === p.lead || w.now === p.start) triggers.push(`schedule:${p.id}`);
     if (p.end === w.now && !w.person.plans[p.key]) {
@@ -156,7 +150,14 @@ function runWake(config: LifeConfig, ctx: SimulationContext, id: string): void {
   person.timer = null;
   settle(config, person, ctx.nowMs);
   const w = actionWorld(config, ctx, id, person);
-  const triggers = [...person.triggers, ...finishDue(w), ...refreshCalendar(w, ctx), ...markNeedChecks(config, person, ctx.nowMs)];
+  const expired: string[] = [];
+  for (const [state, detail] of Object.entries(person.statuses)) {
+    if (detail.until !== null && detail.until <= ctx.nowMs) {
+      delete person.statuses[state];
+      expired.push(`state-ended:${state}`);
+    }
+  }
+  const triggers = [...person.triggers, ...expired, ...finishDue(w), ...refreshCalendar(w, ctx), ...markNeedChecks(config, person, ctx.nowMs)];
   person.triggers = [];
   const before = { ...person.plans };
 
