@@ -12,8 +12,11 @@
     "simulate": "node tools/simulate.ts",
     "simulate:life": "node tools/life-experiment.ts",
     "simulate:story": "node tools/story-experiment.ts",
+    "simulate:p4": "node tools/p4-experiment.ts && node tools/p4-review.ts --fixtures",
     "build": "node tools/build.mjs && node tools/observation-sample.ts",
-    "check": "npm run typecheck && npm test && npm run simulate && npm run simulate:life && npm run simulate:story && npm run build",
+    "postbuild": "node tools/build-p5.mjs",
+    "posttest:browser": "node tools/p5-browser.mjs",
+    "check": "npm run typecheck && npm test && npm run simulate && npm run simulate:life && npm run simulate:story && npm run simulate:p4 && npm run build",
     "test:browser": "node tools/browser-smoke.mjs && node tools/observation-smoke.mjs"
   },
   "devDependencies": {

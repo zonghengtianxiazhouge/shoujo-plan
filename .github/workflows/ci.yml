@@ -23,6 +23,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run check
+      - run: node tools/p5-joint.mjs
       - run: npx --no-install playwright-core install --with-deps chromium
       - run: npm run test:browser
       - uses: actions/upload-artifact@v6
@@ -30,12 +31,18 @@ jobs:
           name: shoujo-observation-html
           path: |
             dist/index.html
+            dist/p5/index.html
             dist/observation-evidence/
           if-no-files-found: error
       - uses: actions/upload-artifact@v6
         with:
+          name: shoujo-p5-html
+          path: dist/debug/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v6
+        with:
           name: shoujo-debug-html
-          path: dist/debug/index.html
+          path: dist/debug/
           if-no-files-found: error
       - uses: actions/upload-artifact@v6
         with:
@@ -46,4 +53,9 @@ jobs:
         with:
           name: shoujo-p3-evidence
           path: dist/p3-evidence/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v6
+        with:
+          name: shoujo-p4-evidence
+          path: dist/p4-evidence/
           if-no-files-found: error

@@ -1,5 +1,6 @@
 import { identifier, integer, json } from "../core/json.ts";
 import type { Json } from "../core/json.ts";
+import { weatherKinds } from "../life/types.ts";
 import type { LifeConfig } from "../life/types.ts";
 import { defaultLimits, terminal } from "./types.ts";
 import type { Appointment, Branch, Check, DeclaredEffect, Definition, Limit, Node, ObservationRule, Query, Score } from "./types.ts";
@@ -43,8 +44,8 @@ export function limits(raw: Json): Limit {
 }
 
 function query(v: Json, life: LifeConfig, until: number): Query {
-  const d = row(v, "type actor key other op value place tag minute duration", "条件");
-  const type = member(d.type, ["time","resource","attribute","trait","relation","open","reachable","present","state","fact","known","free"] as const);
+  const d = row(v, "type actor key action other op value place tag minute duration", "条件");
+  const type = member(d.type, ["time","resource","attribute","trait","relation","weather","open","reachable","present","state","fact","known","free"] as const);
   const actor = () => ref(d.actor, life.actors);
   const op = () => member(d.op, ["gte","lte","eq"] as const);
   const value = () => finite(d.value, -1_000_000, 1_000_000);
@@ -54,24 +55,27 @@ function query(v: Json, life: LifeConfig, until: number): Query {
     case "attribute": return { type, actor: actor(), key: ref(d.key, life.actors[actor()]!.attributes), op: op(), value: value() };
     case "trait": return { type, actor: actor(), key: ref(d.key, life.actors[actor()]!.traits), op: op(), value: value() };
     case "relation": return { type, actor: actor(), other: ref(d.other, life.actors), op: op(), value: value() };
+    case "weather": return { type, place: ref(d.place, life.places), value: member(d.value, weatherKinds) };
     case "open": return { type, place: ref(d.place, life.places) };
     case "reachable": case "present": return { type, actor: actor(), place: ref(d.place, life.places) };
     case "state": return { type, actor: actor(), key: ref(d.key, life.states) };
     case "fact": return { type, tag: identifier(d.tag) };
     case "known": return { type, actor: actor(), tag: identifier(d.tag) };
-    case "free": return { type, actor: actor(), action: ref(d.key, life.actions), minute: minute(d.minute, until), duration: minute(d.duration, until, 1) };
+    case "free": return { type, actor: actor(), action: ref(d.action ?? d.key, life.actions), minute: minute(d.minute, until), duration: minute(d.duration, until, 1) };
   }
 }
 function effect(v: Json, life: LifeConfig, until: number): DeclaredEffect {
-  const d = row(v, "type actor key other delta place closed id minute duration cancel", "效果");
-  const type = member(d.type, ["resource","attribute","mood","lasting","relation","environment","schedule"] as const);
+  const d = row(v, "type actor key other delta place closed id minute duration cancel value exact", "效果");
+  const type = member(d.type, ["resource","attribute","mood","lasting","relation","environment","weather","schedule"] as const);
   const actor = () => ref(d.actor, life.actors);
   const delta = () => finite(d.delta, -100, 100);
   switch (type) {
-    case "resource": return { type, actor: actor(), key: ref(d.key, life.inventoryCaps), delta: integer(d.delta, "物品变化", -1000, 1000) };
+    case "resource": return { type, actor: actor(), key: ref(d.key, life.inventoryCaps), delta: integer(d.delta, "物品变化", -1000, 1000),
+      ...(d.exact === undefined || !flag(d.exact) ? {} : { exact: true }) };
     case "attribute": return { type, actor: actor(), key: ref(d.key, life.actors[actor()]!.attributes), delta: delta() };
     case "mood": case "lasting": return { type, actor: actor(), key: ref(d.key, life.attributes.mood), delta: delta() };
     case "relation": return { type, actor: actor(), other: ref(d.other, life.actors), delta: delta() };
+    case "weather": return { type, place: ref(d.place, life.places), value: member(d.value, weatherKinds) };
     case "environment": return { type, place: ref(d.place, life.places), closed: flag(d.closed) };
     case "schedule": {
       const who = actor();
@@ -130,7 +134,7 @@ export function definition(raw: Json, life: LifeConfig, l: Limit): Definition {
   const nodes: Record<string, Node> = Object.fromEntries(list.map(([key, v]) => {
     const id = identifier(key);
     if (terminal.has(id)) throw new Error(`结局保留字：${id}`);
-    const o = row(v, "kind start end conditions branches repeat score check offer perform importance", "节点");
+    const o = row(v, "kind start end conditions branches repeat score consents check offer perform importance", "节点");
     const kind = member(o.kind, ["objective","choice","encounter"] as const);
     const start = minute(o.start, deadline);
     const end = minute(o.end, deadline, start + 1);
@@ -155,7 +159,14 @@ export function definition(raw: Json, life: LifeConfig, l: Limit): Definition {
         node.offer = appointment(o.offer, life, deadline);
         if (!node.offer.actors.includes(node.score.actor)) throw new Error("受邀人不在约定参与者中");
       }
-    } else if (o.score || o.offer) throw new Error("只有选择节点可以评分或发邀请");
+      if (o.consents !== undefined) {
+        const extra = items(o.consents, 3, "共同赴约意愿").map((s) => score(s, life));
+        const voters = [node.score.actor, ...extra.map((s) => s.actor)];
+        if (!node.offer || new Set(voters).size !== voters.length || voters.length !== node.offer.actors.length ||
+            voters.some((id) => !node.offer!.actors.includes(id))) throw new Error("共同赴约须逐人核对意愿");
+        node.consents = extra;
+      }
+    } else if (o.score || o.offer || o.consents) throw new Error("只有选择节点可以评分或发邀请");
     if (kind === "encounter") {
       node.check = encounter(o.check!, life, l, deadline);
       if (checks.has(node.check.id)) throw new Error("检定 ID 重复");

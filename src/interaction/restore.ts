@@ -1,0 +1,165 @@
+import { DAY_MS } from "../core/clock.ts";
+import { identifier, integer, json } from "../core/json.ts";
+import type { EngineSnapshot } from "../core/world.ts";
+import { MINUTE } from "../life/types.ts";
+import type { Fact, LifeConfig } from "../life/types.ts";
+import { diary, meanings, shortText, voice } from "../model/language.ts";
+import { knownBy } from "../story/ledger.ts";
+import { STORY } from "../story/runtime.ts";
+import type { StoryState } from "../story/types.ts";
+import { row } from "../story/schema.ts";
+import { BEGIN, CALENDAR, PREPARE, WAKE } from "./state.ts";
+import { playerChoice } from "./conversation.ts";
+import type { Frame, InteractionState, InteractionOptions, Job } from "./types.ts";
+import { allowedRefs } from "./work.ts";
+import { evidence, validProfile } from "./context.ts";
+
+export function assertInteractionRestore(snapshot: EngineSnapshot, s: InteractionState, life: LifeConfig, config: InteractionOptions) {
+  const now = snapshot.world.nowMs;
+  const fail = (reason: string): never => { throw new Error("交流存档无效：" + reason); };
+  const check = (v: unknown, message: string) => { if (!v) fail(message); };
+  const time = (at: number) => integer(at,"来源时刻",0,now);
+  const actor = (id: string) => check(Object.hasOwn(life.actors,id), "未知角色");
+  const ratio = (n: number) => Number.isFinite(n) && n >= 0 && n <= 1;
+  const story = snapshot.world.attributes[STORY] as StoryState;
+  const completed = new Map<string, {at: number; action: string}>();
+  const inputs = new Map<string, {at: number; payload: ReturnType<typeof row>}>();
+  for (const h of snapshot.journal) if (h.kind === "behavior" && h.id === BEGIN) {
+    const payload = row(h.payload,"id actor input choice","交流原话");
+    const id = identifier(payload.id);
+    if (!inputs.has(id)) inputs.set(id,{at:h.atMs,payload});
+  }
+  for (const h of snapshot.journal) if (h.kind === "note" && h.id === "life.action") {
+    const f = h.payload as Fact;
+    if (f.phase === "complete") completed.set(f.actor + "/a-" + f.serial, {at:h.atMs,action:f.action});
+  }
+  const required = new Set<string>();
+  identifier(s.timeline); time(s.since);
+  row(json(s),"version timeline since memories turns pages jobs lastInitiated intents trust dayProfiles closedAt storyBriefs","交流状态");
+  for (const id of Object.keys(life.actors)) {
+    check(Array.isArray(s.memories[id]), "缺少角色记忆索引");
+    const known = knownBy(story, id, now);
+    for (const [index,m] of s.memories[id]!.entries()) {
+      check(m.actor === id && m.timeline === s.timeline && m.ref === `m-${index}` &&
+        ratio(m.importance) && ratio(m.strength), "记忆作用域或强度");
+      time(m.at); shortText(m.text, 1800);
+      if (m.lastRecall !== null) check(time(m.lastRecall) >= m.at, "回忆时刻");
+      if (m.source === "claim") {
+        const k = known.find(x => x.id === m.original);
+        if (!k || k.learnedAt !== m.at) fail("缺少角色实际收到的主张");
+        const label = k!.channel === "told" ? life.actors[k!.from!]!.label + "转述" :
+          ({ experienced:"亲历", witnessed:"目击", notified:"收到通知" } as const)[k!.channel];
+        check(m.text === label + "：" + (config.claims[k!.tag] ?? k!.tag), "主张被替换");
+      } else if (m.source === "activity") {
+        const f = completed.get(id+"/"+m.original);
+        check(f && f.at === m.at && Object.hasOwn(life.actions,f.action) && m.text === "亲历：完成了" + life.actions[f.action]!.label,
+          "亲历行动没有已完成记录");
+      } else if (m.source === "heard" || m.source === "reply") {
+        const t = s.turns[m.original];
+        check(t?.actor === id && (m.source === "heard" ? t.receipt?.at === m.at && m.text === "神明原话：" + t.input :
+          t.reply?.at === m.at && m.text === "我说：" + t.reply.text), "对话来源不匹配");
+      } else if (m.source === "summary") {
+        const [p,n] = m.original.split(".");
+        const page = s.pages[p!], entry = page?.result?.summaries[Number(n)];
+        check(page?.actor === id && entry && m.at >= (page.day+1)*DAY_MS && m.text === "当日日记派生摘要：" + entry.text, "摘要来源不匹配");
+      } else fail("未知记忆来源");
+    }
+    check(new Set(s.memories[id]!.map(m => m.source + "/" + m.original)).size === s.memories[id]!.length, "记忆来源重复");
+    check(s.memories[id]!.filter(m => m.source === "claim").length === known.length, "可知主张索引不完整");
+  }
+  for (const id of Object.keys(s.memories)) actor(id);
+  const frame = (f: Frame, who: string, at: number, min: number) => {
+    row(json(f), "profile recent evidence", "冻结上下文");
+    check(validProfile(life,config,who,f.profile,at), "人物投影损坏");
+    check(f.recent.length <= 2 && f.evidence.length <= 8, "上下文槽位超限");
+    for (const e of f.evidence) {
+      row(json(e),"ref text","证据片段");
+      const m = s.memories[who]!.find(m => m.ref === e.ref);
+      check(m && m.at <= at && m.at >= min && evidence(m).text === e.text, "证据跨日、跨角色或被替换");
+    }
+  };
+  for (const [id,t] of Object.entries(s.turns)) {
+    actor(t.actor); identifier(id); time(t.at);
+    check(id === t.id && t.at >= s.since, "交流编号或起点");
+    if (t.input !== null) {
+      shortText(t.input,480);
+      const original = inputs.get(id);
+      check(original && original.at === t.at && original.payload.actor === t.actor && t.topic === "" &&
+        shortText(original.payload.input,480) === t.input &&
+        JSON.stringify(playerChoice(life,config,original.payload.choice,t.actor)) === JSON.stringify(t.choice), "交流输入或玩家授权与原记录不符");
+      const j = s.jobs["u-" + id]; required.add("u-" + id);
+      check(j?.owner === id && j?.actor === t.actor && j?.task === "understand" && (j.status === "done") === Boolean(t.receipt), "理解阶段损坏");
+    } else check(id.startsWith("initiative-") && t.receipt === null && t.choice === null && t.frame &&
+      ["想聊今天收到的消息","想和神明说几句话"].includes(t.topic), "主动交流损坏");
+    if (t.receipt) {
+      const r = t.receipt;
+      check(time(r.at) >= t.at && Number.isFinite(r.moodChange) && Number.isFinite(r.trustChange), "听取时间或结算损坏");
+      meanings({items:r.meanings}, t.input!);
+      check(r.chain === null || Object.hasOwn(story.active,r.chain) || Object.hasOwn(story.archive,r.chain), "约定链已丢失");
+    }
+    if (t.frame) {
+      const j = s.jobs["v-" + id]; required.add("v-" + id);
+      check(j?.owner === id && j.actor === t.actor && j.task === "express" && (j.status === "done") === Boolean(t.reply), "表达阶段损坏");
+      frame(t.frame, t.actor, j!.created, 0);
+      for (const r of t.rolls) check(ratio(r.chance) && ratio(r.draw) && r.draw < 1 &&
+        s.memories[t.actor]!.some(m => m.ref === r.ref && m.at <= j!.created), "召回检定损坏");
+      check(t.frame.evidence.every(e => t.rolls.some(r => r.ref === e.ref && r.draw < r.chance)), "没有成功召回记录");
+      for (const pair of t.frame.recent) {
+        row(json(pair),"player reply","近期交流");
+        check(Object.values(s.turns).some(old => old !== t && old.actor === t.actor &&
+        old.reply && old.reply.at <= j!.created && pair.player === (old.input ?? "").slice(0,90) &&
+        pair.reply === old.reply.text.slice(0,100)), "近期对话来源不匹配");
+      }
+      if (t.reply) {
+        voice({text:t.reply.text,refs:t.reply.refs},j!.refs);
+        check(time(t.reply.at) >= j!.created && ["mock","model"].includes(t.reply.mode), "送达时间或来源");
+      }
+    } else if (t.receipt) check(snapshot.world.events.some(e => e.id === PREPARE && e.payload === id && e.atMs === now), "已结算但缺少表达任务");
+  }
+  for (const [id,p] of Object.entries(s.pages)) {
+    actor(p.actor); integer(p.day,"日记日期");
+    const end = (p.day+1)*DAY_MS, j = s.jobs[id]; required.add(id);
+    check(id === `d-${p.actor}-${p.day}` && end <= now && end > s.since && j?.owner === id && j.task === "daily" &&
+      j.created === end && j.actor === p.actor && (j.status === "done") === Boolean(p.result), "日记身份或截止日");
+    frame(p.frame,p.actor,end-1,Math.max(p.day*DAY_MS,s.since));
+    check(p.frame.recent.length === 0, "日记不应包含未冻结对话");
+    if (p.result) {
+      diary({diary:p.result.diary,refs:p.result.refs,summaries:p.result.summaries},j!.refs);
+      check(["mock","model"].includes(p.result.mode), "日记来源");
+    }
+  }
+  for (const report of story.reports.filter(r => (r.day+1)*DAY_MS > s.since)) {
+    for (const who of Object.keys(life.actors)) check(s.pages[`d-${who}-${report.day}`], "已结日遗漏日记任务");
+    if (Object.keys(config.stories).length || Object.keys(config.activities).length) {
+      const id = `s-${report.day}`;
+      required.add(id);
+      check(JSON.stringify(s.storyBriefs[id]) === JSON.stringify(report.world.map(p=>story.facts[Number(p.anchor.slice(2))]!.tag)),
+        "候选故事材料与当日日结不符");
+    }
+  }
+  check(Object.keys(s.jobs).length === required.size, "任务清单不完整");
+  for (const [id,j] of Object.entries(s.jobs)) {
+    check(id === j.id && required.has(id), "任务无来源");
+    integer(j.attempt,"代次"); time(j.created);
+    check(["ready","running","waiting","failed","done","expired"].includes(j.status) &&
+      (j.until === null || Number.isSafeInteger(j.until) && j.until > j.created) &&
+      (!["running","done","failed"].includes(j.status) || j.attempt > 0) && j.refs.every(r => allowedRefs(s,j).includes(r)), "任务阶段或证据索引");
+    if (id.startsWith("s-")) check(j.task === "story" && id === "s-" + j.owner && j.actor === null &&
+      j.created === (Number(j.owner)+1)*DAY_MS && j.until === j.created+DAY_MS, "故事日结关联");
+    if (j.status === "waiting") check(snapshot.world.events.filter(e => e.id === WAKE && e.payload === j.owner).length === 1, "等待交流缺少唤醒");
+  }
+  for (const e of snapshot.world.events.filter(e => e.id === WAKE)) {
+    const j: Job | undefined = s.jobs["u-" + String(e.payload)];
+    check(j && (j.status === "waiting" || j.status === "expired"), "孤立交流唤醒");
+  }
+  for (const [id,value] of Object.entries(s.trust)) { actor(id); check(Number.isFinite(value) && value >= 0 && value <= 100,"信任越界"); }
+  for (const [id,at] of Object.entries(s.lastInitiated)) { actor(id); time(at); }
+  if (s.closedAt !== null) {
+    check(time(s.closedAt) % DAY_MS === DAY_MS-1, "日终快照时刻");
+    for (const who of Object.keys(life.actors)) check(validProfile(life,config,who,s.dayProfiles[who]!,s.closedAt),"日终快照损坏");
+  }
+  for (const [id,intent] of Object.entries(s.intents)) { actor(id); time(intent.at); shortText(intent.topic,160); }
+  const timers = snapshot.world.events.filter(e => e.id === CALENDAR);
+  check(timers.length === 2 && timers.some(e => e.payload === "cutoff" && e.atMs % DAY_MS === DAY_MS-1) &&
+    timers.some(e => e.payload === "initiative" && e.atMs % DAY_MS === config.initiativeMinute*MINUTE), "逐日计时器损坏");
+}
