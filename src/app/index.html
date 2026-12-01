@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>少女计划 · 模拟调试台</title>
+  <style>
+    body { font: 16px/1.55 system-ui, sans-serif; max-width: 50rem; margin: 2rem auto; padding: 0 1rem; }
+    fieldset { margin: 1rem 0; }
+    legend { font-weight: 600; }
+    label, button { display: inline-block; margin: .25rem; }
+    [hidden] { display: none; }
+    button, input { font: inherit; }
+    input[type=number] { width: 5rem; }
+    #virtual-time { font-variant-numeric: tabular-nums; }
+    pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 19rem; overflow-y: auto; }
+    .status { min-height: 1.55em; }
+    #status:empty { display: none; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>少女计划 · 模拟调试台</h1>
+    <p>虚拟时间：<time id="virtual-time"></time></p>
+    <fieldset>
+      <legend>虚拟时钟</legend>
+      <label>在线倍率 <input id="online" type="number" min="0" max="30" step="0.001" required></label>
+      <label>离线倍率 <input id="offline" type="number" min="0" max="30" step="0.001" required></label>
+      <button id="pause" type="button">暂停</button>
+      <button id="step" type="button">单步 +1 秒</button>
+      <p>离线倍率用于再次打开页面时的补算，与网络连接无关。</p>
+    </fieldset>
+    <fieldset>
+      <legend>测试事件</legend>
+      <button id="schedule" type="button">排入测试事件（1 秒后）</button>
+      <p>已触发 <output id="counter"></output> 次；最近随机值 <output id="draw"></output></p>
+    </fieldset>
+    <fieldset>
+      <legend>调试存档</legend>
+      <button id="export" type="button">导出手动存档</button>
+      <label>导入手动存档 <input id="import" type="file" accept=".json,application/json"></label>
+      <p id="cache-status" class="status"></p>
+      <button id="rebuild-cache" type="button" hidden>重建自动缓存</button>
+    </fieldset>
+    <p id="status" role="status" class="status"></p>
+    <section aria-labelledby="log-title">
+      <h2 id="log-title">日志</h2>
+      <pre id="log"></pre>
+    </section>
+  </main>
+  <script><!-- INLINE_SCRIPT --></script>
+</body>
+</html>

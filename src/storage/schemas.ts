@@ -1,0 +1,108 @@
+import { parseClockState } from "../core/clock.ts";
+import { array, identifier, integer, json, MAX_TIME_MS, record } from "../core/json.ts";
+import { UINT32_MAX } from "../core/random.ts";
+import { compareEvents } from "../core/scheduler.ts";
+import type { ScheduledEvent } from "../core/scheduler.ts";
+import type { EngineSnapshot, HistoryArchive, HistoryEntry, WorldState } from "../core/world.ts";
+import { VersionedCodec } from "./codec.ts";
+import type { Versioned } from "./codec.ts";
+
+export interface SnapshotDocument {
+  readonly clock: EngineSnapshot["clock"];
+  readonly world: Versioned<WorldState>;
+  readonly journal: readonly HistoryEntry[];
+}
+
+export interface RuntimeCache {
+  readonly checkpointWallMs: number;
+  readonly snapshot: EngineSnapshot;
+}
+
+interface CacheDocument {
+  readonly checkpointWallMs: number;
+  readonly snapshot: SnapshotDocument;
+}
+
+function parseWorld(input: unknown): WorldState {
+  const world = record(input, "世界");
+  const nowMs = integer(world.nowMs, "世界时间", 0, MAX_TIME_MS);
+  const nextSequence = integer(world.nextSequence, "下一事件序号");
+  const random = record(world.random, "随机数");
+  const attributes = record(world.attributes, "属性");
+  const sequences = new Set<number>();
+  const events: ScheduledEvent[] = array(world.events, "事件队列").map((raw) => {
+    const data = record(raw, "待执行事件");
+    const sequence = integer(data.sequence, "事件序号", 0, nextSequence - 1);
+    if (sequences.has(sequence)) throw new Error(`事件序号重复：${sequence}`);
+    sequences.add(sequence);
+    return {
+      atMs: integer(data.atMs, "待执行事件时间", nowMs, MAX_TIME_MS),
+      sequence,
+      id: identifier(data.id),
+      payload: json(data.payload),
+    };
+  });
+  return {
+    ruleset: identifier(world.ruleset),
+    nowMs,
+    random: {
+      seed: integer(random.seed, "随机种子", 0, UINT32_MAX),
+      state: integer(random.state, "随机状态", 0, UINT32_MAX),
+    },
+    attributes: Object.fromEntries(Object.entries(attributes).map(([key, value]) => [identifier(key), json(value)])),
+    events: events.sort(compareEvents),
+    nextSequence,
+  };
+}
+
+function parseJournal(input: unknown, endMs: number): readonly HistoryEntry[] {
+  let previousTime = 0;
+  return array(input, "历史记录").map((raw): HistoryEntry => {
+    const data = record(raw, "历史条目");
+    const atMs = integer(data.atMs, "历史时间", previousTime, MAX_TIME_MS);
+    if (atMs > endMs) throw new Error("历史记录晚于世界时间");
+    previousTime = atMs;
+    const { kind } = data;
+    if (kind !== "event" && kind !== "behavior" && kind !== "note") throw new TypeError("未知历史条目类型");
+    return { atMs, kind, id: identifier(data.id), payload: json(data.payload) };
+  });
+}
+
+export const worldCodec = new VersionedCodec("shoujo.world", 1, parseWorld);
+export const historyCodec = new VersionedCodec("shoujo.history", 1, (input): HistoryArchive => {
+  const archive = record(input, "只读历史档案");
+  const endedAtMs = integer(archive.endedAtMs, "归档时刻", 0, MAX_TIME_MS);
+  return { ruleset: identifier(archive.ruleset), endedAtMs, entries: parseJournal(archive.entries, endedAtMs) };
+});
+
+function packSnapshot(snapshot: EngineSnapshot): SnapshotDocument {
+  return { clock: snapshot.clock, world: worldCodec.encode(snapshot.world), journal: snapshot.journal };
+}
+
+function unpackSnapshot(input: unknown): EngineSnapshot {
+  const data = record(input, "模拟快照");
+  const world = worldCodec.decode(data.world);
+  return { world, clock: parseClockState(data.clock), journal: parseJournal(data.journal, world.nowMs) };
+}
+
+const saveCodec = new VersionedCodec<EngineSnapshot, SnapshotDocument>("shoujo.debug.save", 1, unpackSnapshot);
+const cacheCodec = new VersionedCodec<RuntimeCache, CacheDocument>("shoujo.debug.cache", 1, (input) => {
+  const data = record(input, "运行缓存");
+  return { checkpointWallMs: integer(data.checkpointWallMs, "缓存时间"), snapshot: unpackSnapshot(data.snapshot) };
+});
+
+export function writeManualSave(snapshot: EngineSnapshot): string {
+  return JSON.stringify(saveCodec.encode(packSnapshot(snapshot)), null, 2) + "\n";
+}
+
+export function readManualSave(text: string): EngineSnapshot {
+  return saveCodec.decode(JSON.parse(text));
+}
+
+export function writeRuntimeCache(cache: RuntimeCache): string {
+  return JSON.stringify(cacheCodec.encode({ checkpointWallMs: cache.checkpointWallMs, snapshot: packSnapshot(cache.snapshot) }));
+}
+
+export function readRuntimeCache(text: string): RuntimeCache {
+  return cacheCodec.decode(JSON.parse(text));
+}
