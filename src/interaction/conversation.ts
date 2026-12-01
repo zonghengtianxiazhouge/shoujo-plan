@@ -152,4 +152,3 @@ export function takeInitiative(life: LifeConfig, config: InteractionOptions, ctx
   s.lastInitiated[actor] = ctx.nowMs;
   prepare(life, config, ctx, s, turn);
 }
-
