@@ -1,5 +1,5 @@
 import { DAY_MS } from "../core/clock.ts";
-import { openDivineSession } from "./divine-session.ts";
+import { openDivineSession } from "../adapters/divine-p4-session.ts";
 import { weatherAt } from "../life/places.ts";
 import { MINUTE } from "../life/types.ts";
 import type { Environment, Person } from "../life/types.ts";

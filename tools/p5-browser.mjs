@@ -18,6 +18,7 @@ try {
   await page.goto(new URL("../dist/p5/index.html", import.meta.url).href);
   assert.equal(await page.getByRole("button", { name: "让起居室下雨" }).isDisabled(), true);
   await fill("speech", "让起居室下雨"); await page.locator("#ordinary button").click();
+  await page.locator("#said").filter({ hasText: /\S/ }).waitFor();
   assert.match(await text("scene"), /无雨/);
   // Exercise intervention and replay from a fresh world, independent of any ordinary P4 turn in flight.
   await page.reload();
@@ -46,6 +47,24 @@ try {
   assert.match(await text("outcome"), /仍待发生/);
   await click("step"); await click("day"); await click("step"); await click("step");
   assert.equal(await save(), after);
+  await page.getByRole("link", { name: "交流与日记试验场" }).click();
+  assert.equal(new URL(page.url()).search, "?mode=p4");
+  await page.locator("#import").setInputFiles({ name: "joint.json", mimeType: "application/json", buffer: Buffer.from(after) });
+  await page.locator("#status").filter({ hasText: "已导入手动存档" }).waitFor();
+  assert.match(await text("p4-mode"), /纯程序模式/);
+  await page.getByLabel("跟她说").fill("你好，今天做了什么？");
+  await page.getByRole("button", { name: "发送", exact: true }).click();
+  await page.getByRole("button", { name: "启用离线示例" }).click();
+  await page.locator("#p4-thread").filter({ hasText: "固定示例" }).waitFor();
+  await page.locator("#p4-diary").filter({ hasText: "固定示例" }).waitFor();
+  assert.doesNotMatch(await text("p4-thread") + await text("p4-diary"), /给少女3枚硬币|想给她一个小惊喜|divine\.workshop/);
+  const diarySave = await save();
+  await page.getByRole("link", { name: "P5 神权试玩" }).click();
+  await page.locator("#lab summary").click();
+  await page.locator("#import").setInputFiles({ name: "from-diary.json", mimeType: "application/json", buffer: Buffer.from(diarySave) });
+  await page.locator("#status").filter({ hasText: "已导入手动存档" }).waitFor();
+  assert.match(await text("outcome"), /已经实现/);
+  assert.equal(await save(), diarySave);
   assert.deepEqual(requests, []); assert.deepEqual(errors, []);
-  console.log("P5 Chromium " + browser.version() + " file:// offline: locked controls, ordinary speech, direct weather and coins, exact wish, concealed future, cross-day opportunity, bad import and byte-identical replay passed. HTTP(S)=0, page errors=0.");
+  console.log("P5 Chromium " + browser.version() + " file:// offline: gated controls, separate speech and wishes, cross-day opportunity, byte-identical replay, two-way manual imports through the P4 chat/diary and P5 player screens passed. HTTP(S)=0, page errors=0.");
 } finally { await browser.close(); }

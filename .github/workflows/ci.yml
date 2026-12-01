@@ -23,14 +23,15 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run check
-      - if: hashFiles('src/interaction/runtime.ts') != ''
-        run: node tools/p5-joint.mjs
+      - run: node tools/p5-joint.mjs
       - run: npx --no-install playwright-core install --with-deps chromium
       - run: npm run test:browser
       - uses: actions/upload-artifact@v6
         with:
           name: shoujo-p5-html
-          path: dist/p5/index.html
+          path: |
+            dist/index.html
+            dist/p5/index.html
           if-no-files-found: error
       - uses: actions/upload-artifact@v6
         with:
