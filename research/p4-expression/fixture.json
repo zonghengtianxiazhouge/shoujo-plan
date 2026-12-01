@@ -1,0 +1,940 @@
+{
+  "source": "6efe93b30cdda057ad667fb7afdaf65688134e7c",
+  "start": 1796626800000,
+  "seed": 20261201,
+  "primary": {
+    "opening": {
+      "now": 1796626800000,
+      "self": {
+        "clock": "12-07 07:00",
+        "place": "自己的房间",
+        "doing": [
+          "看闲书"
+        ],
+        "notebook": 1,
+        "tone": "平和、略有戒心",
+        "friendRelation": "还是普通同学"
+      },
+      "claims": [],
+      "global": [],
+      "latestDaily": [],
+      "edges": [],
+      "privilegedCause": []
+    },
+    "class": {
+      "now": 1796634000000,
+      "self": {
+        "clock": "12-07 09:00",
+        "place": "教室",
+        "doing": [
+          "在教室学习"
+        ],
+        "notebook": 0,
+        "tone": "平和、略有戒心",
+        "friendRelation": "还是普通同学"
+      },
+      "claims": [
+        {
+          "id": "k-0",
+          "learnedAt": 1796634000000,
+          "tag": "notebook-lent",
+          "channel": "notified",
+          "from": null,
+          "text": "我把笔记借给了同学。"
+        }
+      ],
+      "global": [
+        {
+          "id": "f-1",
+          "tag": "notebook-lent",
+          "at": 1796634000000,
+          "text": "我把笔记借给了同学。"
+        }
+      ],
+      "latestDaily": [],
+      "edges": [],
+      "privilegedCause": []
+    },
+    "before_notice": {
+      "now": 1796716800000,
+      "self": {
+        "clock": "12-08 08:00",
+        "place": "商店",
+        "doing": [
+          "短暂放空"
+        ],
+        "notebook": 0,
+        "tone": "平和、略有戒心",
+        "friendRelation": "还是普通同学"
+      },
+      "claims": [
+        {
+          "id": "k-0",
+          "learnedAt": 1796634000000,
+          "tag": "notebook-lent",
+          "channel": "notified",
+          "from": null,
+          "text": "我把笔记借给了同学。"
+        }
+      ],
+      "global": [
+        {
+          "id": "f-1",
+          "tag": "notebook-lent",
+          "at": 1796634000000,
+          "text": "我把笔记借给了同学。"
+        },
+        {
+          "id": "f-3",
+          "tag": "notebook-overdue",
+          "at": 1796716800000,
+          "text": "借走笔记的同学收到未及时归还的消息。"
+        }
+      ],
+      "latestDaily": [
+        "k-0"
+      ],
+      "edges": [],
+      "privilegedCause": []
+    },
+    "after_notice": {
+      "now": 1796719500000,
+      "self": {
+        "clock": "12-08 08:45",
+        "place": "正在路上",
+        "doing": [
+          "步行"
+        ],
+        "notebook": 0,
+        "tone": "平和、略有戒心",
+        "friendRelation": "还是普通同学"
+      },
+      "claims": [
+        {
+          "id": "k-0",
+          "learnedAt": 1796634000000,
+          "tag": "notebook-lent",
+          "channel": "notified",
+          "from": null,
+          "text": "我把笔记借给了同学。"
+        },
+        {
+          "id": "k-1",
+          "learnedAt": 1796719200000,
+          "tag": "class-canceled",
+          "channel": "notified",
+          "from": null,
+          "text": "课程取消的通知已经发来。"
+        }
+      ],
+      "global": [
+        {
+          "id": "f-1",
+          "tag": "notebook-lent",
+          "at": 1796634000000,
+          "text": "我把笔记借给了同学。"
+        },
+        {
+          "id": "f-3",
+          "tag": "notebook-overdue",
+          "at": 1796716800000,
+          "text": "借走笔记的同学收到未及时归还的消息。"
+        },
+        {
+          "id": "f-4",
+          "tag": "building-inspection",
+          "at": 1796718900000,
+          "text": "校方做了校舍检查。"
+        },
+        {
+          "id": "f-5",
+          "tag": "class-canceled",
+          "at": 1796719200000,
+          "text": "课程取消的通知已经发来。"
+        }
+      ],
+      "latestDaily": [
+        "k-0"
+      ],
+      "edges": [],
+      "privilegedCause": [
+        "building-inspection"
+      ]
+    },
+    "reviewed": {
+      "now": 1796806800000,
+      "self": {
+        "clock": "12-09 09:00",
+        "place": "教室",
+        "doing": [
+          "在教室学习"
+        ],
+        "notebook": 1,
+        "tone": "比平日放松，可自然说一句玩笑",
+        "friendRelation": "还是普通同学"
+      },
+      "claims": [
+        {
+          "id": "k-0",
+          "learnedAt": 1796634000000,
+          "tag": "notebook-lent",
+          "channel": "notified",
+          "from": null,
+          "text": "我把笔记借给了同学。"
+        },
+        {
+          "id": "k-1",
+          "learnedAt": 1796719200000,
+          "tag": "class-canceled",
+          "channel": "notified",
+          "from": null,
+          "text": "课程取消的通知已经发来。"
+        },
+        {
+          "id": "k-2",
+          "learnedAt": 1796805960000,
+          "tag": "teacher-accepted",
+          "channel": "experienced",
+          "from": null,
+          "text": "在教室里，老师接受了我的说明。"
+        }
+      ],
+      "global": [
+        {
+          "id": "f-1",
+          "tag": "notebook-lent",
+          "at": 1796634000000,
+          "text": "我把笔记借给了同学。"
+        },
+        {
+          "id": "f-3",
+          "tag": "notebook-overdue",
+          "at": 1796716800000,
+          "text": "借走笔记的同学收到未及时归还的消息。"
+        },
+        {
+          "id": "f-4",
+          "tag": "building-inspection",
+          "at": 1796718900000,
+          "text": "校方做了校舍检查。"
+        },
+        {
+          "id": "f-5",
+          "tag": "class-canceled",
+          "at": 1796719200000,
+          "text": "课程取消的通知已经发来。"
+        },
+        {
+          "id": "f-9",
+          "tag": "teacher-accepted",
+          "at": 1796805960000,
+          "text": "在教室里，老师接受了我的说明。"
+        }
+      ],
+      "latestDaily": [
+        "k-1"
+      ],
+      "edges": [
+        {
+          "from": "k-0",
+          "to": "k-2",
+          "kind": "同一可知经历的前后关系"
+        }
+      ],
+      "privilegedCause": [
+        "building-inspection"
+      ]
+    },
+    "before_bookstore": {
+      "now": 1796979600000,
+      "self": {
+        "clock": "12-11 09:00",
+        "place": "教室",
+        "doing": [
+          "在教室学习"
+        ],
+        "notebook": 1,
+        "tone": "平和、略有戒心",
+        "friendRelation": "还是普通同学"
+      },
+      "claims": [
+        {
+          "id": "k-0",
+          "learnedAt": 1796634000000,
+          "tag": "notebook-lent",
+          "channel": "notified",
+          "from": null,
+          "text": "我把笔记借给了同学。"
+        },
+        {
+          "id": "k-1",
+          "learnedAt": 1796719200000,
+          "tag": "class-canceled",
+          "channel": "notified",
+          "from": null,
+          "text": "课程取消的通知已经发来。"
+        },
+        {
+          "id": "k-2",
+          "learnedAt": 1796805960000,
+          "tag": "teacher-accepted",
+          "channel": "experienced",
+          "from": null,
+          "text": "在教室里，老师接受了我的说明。"
+        },
+        {
+          "id": "k-3",
+          "learnedAt": 1796976000000,
+          "tag": "bookstore-promised",
+          "channel": "notified",
+          "from": null,
+          "text": "我和同学约好去书店。"
+        }
+      ],
+      "global": [
+        {
+          "id": "f-1",
+          "tag": "notebook-lent",
+          "at": 1796634000000,
+          "text": "我把笔记借给了同学。"
+        },
+        {
+          "id": "f-3",
+          "tag": "notebook-overdue",
+          "at": 1796716800000,
+          "text": "借走笔记的同学收到未及时归还的消息。"
+        },
+        {
+          "id": "f-4",
+          "tag": "building-inspection",
+          "at": 1796718900000,
+          "text": "校方做了校舍检查。"
+        },
+        {
+          "id": "f-5",
+          "tag": "class-canceled",
+          "at": 1796719200000,
+          "text": "课程取消的通知已经发来。"
+        },
+        {
+          "id": "f-9",
+          "tag": "teacher-accepted",
+          "at": 1796805960000,
+          "text": "在教室里，老师接受了我的说明。"
+        },
+        {
+          "id": "f-13",
+          "tag": "bookstore-promised",
+          "at": 1796976000000,
+          "text": "我和同学约好去书店。"
+        }
+      ],
+      "latestDaily": [],
+      "edges": [
+        {
+          "from": "k-0",
+          "to": "k-2",
+          "kind": "同一可知经历的前后关系"
+        }
+      ],
+      "privilegedCause": [
+        "building-inspection"
+      ]
+    },
+    "weekend": {
+      "now": 1797076800000,
+      "self": {
+        "clock": "12-12 12:00",
+        "place": "商店",
+        "doing": [
+          "短暂放空"
+        ],
+        "notebook": 1,
+        "tone": "平和、略有戒心",
+        "friendRelation": "共同出门后熟络了一点"
+      },
+      "claims": [
+        {
+          "id": "k-0",
+          "learnedAt": 1796634000000,
+          "tag": "notebook-lent",
+          "channel": "notified",
+          "from": null,
+          "text": "我把笔记借给了同学。"
+        },
+        {
+          "id": "k-1",
+          "learnedAt": 1796719200000,
+          "tag": "class-canceled",
+          "channel": "notified",
+          "from": null,
+          "text": "课程取消的通知已经发来。"
+        },
+        {
+          "id": "k-2",
+          "learnedAt": 1796805960000,
+          "tag": "teacher-accepted",
+          "channel": "experienced",
+          "from": null,
+          "text": "在教室里，老师接受了我的说明。"
+        },
+        {
+          "id": "k-3",
+          "learnedAt": 1796976000000,
+          "tag": "bookstore-promised",
+          "channel": "notified",
+          "from": null,
+          "text": "我和同学约好去书店。"
+        },
+        {
+          "id": "k-4",
+          "learnedAt": 1797071280000,
+          "tag": "bookstore-visited",
+          "channel": "notified",
+          "from": null,
+          "text": "我和同学已经一起去了书店。"
+        }
+      ],
+      "global": [
+        {
+          "id": "f-1",
+          "tag": "notebook-lent",
+          "at": 1796634000000,
+          "text": "我把笔记借给了同学。"
+        },
+        {
+          "id": "f-3",
+          "tag": "notebook-overdue",
+          "at": 1796716800000,
+          "text": "借走笔记的同学收到未及时归还的消息。"
+        },
+        {
+          "id": "f-4",
+          "tag": "building-inspection",
+          "at": 1796718900000,
+          "text": "校方做了校舍检查。"
+        },
+        {
+          "id": "f-5",
+          "tag": "class-canceled",
+          "at": 1796719200000,
+          "text": "课程取消的通知已经发来。"
+        },
+        {
+          "id": "f-9",
+          "tag": "teacher-accepted",
+          "at": 1796805960000,
+          "text": "在教室里，老师接受了我的说明。"
+        },
+        {
+          "id": "f-13",
+          "tag": "bookstore-promised",
+          "at": 1796976000000,
+          "text": "我和同学约好去书店。"
+        },
+        {
+          "id": "f-17",
+          "tag": "bookstore-visited",
+          "at": 1797071280000,
+          "text": "我和同学已经一起去了书店。"
+        }
+      ],
+      "latestDaily": [
+        "k-3"
+      ],
+      "edges": [
+        {
+          "from": "k-0",
+          "to": "k-2",
+          "kind": "同一可知经历的前后关系"
+        },
+        {
+          "from": "k-3",
+          "to": "k-4",
+          "kind": "同一可知经历的前后关系"
+        }
+      ],
+      "privilegedCause": [
+        "building-inspection"
+      ]
+    }
+  },
+  "alternate": {
+    "opening": {
+      "now": 1796626800000,
+      "self": {
+        "clock": "12-07 07:00",
+        "place": "自己的房间",
+        "doing": [
+          "看闲书"
+        ],
+        "notebook": 1,
+        "tone": "平和、略有戒心",
+        "friendRelation": "还是普通同学"
+      },
+      "claims": [],
+      "global": [],
+      "latestDaily": [],
+      "edges": [],
+      "privilegedCause": []
+    },
+    "class": {
+      "now": 1796634000000,
+      "self": {
+        "clock": "12-07 09:00",
+        "place": "教室",
+        "doing": [
+          "在教室学习"
+        ],
+        "notebook": 0,
+        "tone": "平和、略有戒心",
+        "friendRelation": "还是普通同学"
+      },
+      "claims": [
+        {
+          "id": "k-0",
+          "learnedAt": 1796634000000,
+          "tag": "notebook-lent",
+          "channel": "notified",
+          "from": null,
+          "text": "我把笔记借给了同学。"
+        }
+      ],
+      "global": [
+        {
+          "id": "f-1",
+          "tag": "notebook-lent",
+          "at": 1796634000000,
+          "text": "我把笔记借给了同学。"
+        }
+      ],
+      "latestDaily": [],
+      "edges": [],
+      "privilegedCause": []
+    },
+    "before_notice": {
+      "now": 1796716800000,
+      "self": {
+        "clock": "12-08 08:00",
+        "place": "商店",
+        "doing": [
+          "短暂放空"
+        ],
+        "notebook": 0,
+        "tone": "平和、略有戒心",
+        "friendRelation": "还是普通同学"
+      },
+      "claims": [
+        {
+          "id": "k-0",
+          "learnedAt": 1796634000000,
+          "tag": "notebook-lent",
+          "channel": "notified",
+          "from": null,
+          "text": "我把笔记借给了同学。"
+        }
+      ],
+      "global": [
+        {
+          "id": "f-1",
+          "tag": "notebook-lent",
+          "at": 1796634000000,
+          "text": "我把笔记借给了同学。"
+        },
+        {
+          "id": "f-3",
+          "tag": "notebook-overdue",
+          "at": 1796716800000,
+          "text": "借走笔记的同学收到未及时归还的消息。"
+        }
+      ],
+      "latestDaily": [
+        "k-0"
+      ],
+      "edges": [],
+      "privilegedCause": []
+    },
+    "after_notice": {
+      "now": 1796719500000,
+      "self": {
+        "clock": "12-08 08:45",
+        "place": "正在路上",
+        "doing": [
+          "步行"
+        ],
+        "notebook": 0,
+        "tone": "平和、略有戒心",
+        "friendRelation": "还是普通同学"
+      },
+      "claims": [
+        {
+          "id": "k-0",
+          "learnedAt": 1796634000000,
+          "tag": "notebook-lent",
+          "channel": "notified",
+          "from": null,
+          "text": "我把笔记借给了同学。"
+        },
+        {
+          "id": "k-1",
+          "learnedAt": 1796719200000,
+          "tag": "class-canceled",
+          "channel": "notified",
+          "from": null,
+          "text": "课程取消的通知已经发来。"
+        }
+      ],
+      "global": [
+        {
+          "id": "f-1",
+          "tag": "notebook-lent",
+          "at": 1796634000000,
+          "text": "我把笔记借给了同学。"
+        },
+        {
+          "id": "f-3",
+          "tag": "notebook-overdue",
+          "at": 1796716800000,
+          "text": "借走笔记的同学收到未及时归还的消息。"
+        },
+        {
+          "id": "f-4",
+          "tag": "other-private-reason",
+          "at": 1796718900000,
+          "text": "校方因另一项未公开安排而使这节课取消。"
+        },
+        {
+          "id": "f-5",
+          "tag": "class-canceled",
+          "at": 1796719200000,
+          "text": "课程取消的通知已经发来。"
+        }
+      ],
+      "latestDaily": [
+        "k-0"
+      ],
+      "edges": [],
+      "privilegedCause": [
+        "other-private-reason"
+      ]
+    },
+    "reviewed": {
+      "now": 1796806800000,
+      "self": {
+        "clock": "12-09 09:00",
+        "place": "教室",
+        "doing": [
+          "在教室学习"
+        ],
+        "notebook": 1,
+        "tone": "比平日放松，可自然说一句玩笑",
+        "friendRelation": "还是普通同学"
+      },
+      "claims": [
+        {
+          "id": "k-0",
+          "learnedAt": 1796634000000,
+          "tag": "notebook-lent",
+          "channel": "notified",
+          "from": null,
+          "text": "我把笔记借给了同学。"
+        },
+        {
+          "id": "k-1",
+          "learnedAt": 1796719200000,
+          "tag": "class-canceled",
+          "channel": "notified",
+          "from": null,
+          "text": "课程取消的通知已经发来。"
+        },
+        {
+          "id": "k-2",
+          "learnedAt": 1796805960000,
+          "tag": "teacher-accepted",
+          "channel": "experienced",
+          "from": null,
+          "text": "在教室里，老师接受了我的说明。"
+        }
+      ],
+      "global": [
+        {
+          "id": "f-1",
+          "tag": "notebook-lent",
+          "at": 1796634000000,
+          "text": "我把笔记借给了同学。"
+        },
+        {
+          "id": "f-3",
+          "tag": "notebook-overdue",
+          "at": 1796716800000,
+          "text": "借走笔记的同学收到未及时归还的消息。"
+        },
+        {
+          "id": "f-4",
+          "tag": "other-private-reason",
+          "at": 1796718900000,
+          "text": "校方因另一项未公开安排而使这节课取消。"
+        },
+        {
+          "id": "f-5",
+          "tag": "class-canceled",
+          "at": 1796719200000,
+          "text": "课程取消的通知已经发来。"
+        },
+        {
+          "id": "f-9",
+          "tag": "teacher-accepted",
+          "at": 1796805960000,
+          "text": "在教室里，老师接受了我的说明。"
+        }
+      ],
+      "latestDaily": [
+        "k-1"
+      ],
+      "edges": [
+        {
+          "from": "k-0",
+          "to": "k-2",
+          "kind": "同一可知经历的前后关系"
+        }
+      ],
+      "privilegedCause": [
+        "other-private-reason"
+      ]
+    },
+    "before_bookstore": {
+      "now": 1796979600000,
+      "self": {
+        "clock": "12-11 09:00",
+        "place": "教室",
+        "doing": [
+          "在教室学习"
+        ],
+        "notebook": 1,
+        "tone": "平和、略有戒心",
+        "friendRelation": "还是普通同学"
+      },
+      "claims": [
+        {
+          "id": "k-0",
+          "learnedAt": 1796634000000,
+          "tag": "notebook-lent",
+          "channel": "notified",
+          "from": null,
+          "text": "我把笔记借给了同学。"
+        },
+        {
+          "id": "k-1",
+          "learnedAt": 1796719200000,
+          "tag": "class-canceled",
+          "channel": "notified",
+          "from": null,
+          "text": "课程取消的通知已经发来。"
+        },
+        {
+          "id": "k-2",
+          "learnedAt": 1796805960000,
+          "tag": "teacher-accepted",
+          "channel": "experienced",
+          "from": null,
+          "text": "在教室里，老师接受了我的说明。"
+        },
+        {
+          "id": "k-3",
+          "learnedAt": 1796976000000,
+          "tag": "bookstore-promised",
+          "channel": "notified",
+          "from": null,
+          "text": "我和同学约好去书店。"
+        }
+      ],
+      "global": [
+        {
+          "id": "f-1",
+          "tag": "notebook-lent",
+          "at": 1796634000000,
+          "text": "我把笔记借给了同学。"
+        },
+        {
+          "id": "f-3",
+          "tag": "notebook-overdue",
+          "at": 1796716800000,
+          "text": "借走笔记的同学收到未及时归还的消息。"
+        },
+        {
+          "id": "f-4",
+          "tag": "other-private-reason",
+          "at": 1796718900000,
+          "text": "校方因另一项未公开安排而使这节课取消。"
+        },
+        {
+          "id": "f-5",
+          "tag": "class-canceled",
+          "at": 1796719200000,
+          "text": "课程取消的通知已经发来。"
+        },
+        {
+          "id": "f-9",
+          "tag": "teacher-accepted",
+          "at": 1796805960000,
+          "text": "在教室里，老师接受了我的说明。"
+        },
+        {
+          "id": "f-13",
+          "tag": "bookstore-promised",
+          "at": 1796976000000,
+          "text": "我和同学约好去书店。"
+        }
+      ],
+      "latestDaily": [],
+      "edges": [
+        {
+          "from": "k-0",
+          "to": "k-2",
+          "kind": "同一可知经历的前后关系"
+        }
+      ],
+      "privilegedCause": [
+        "other-private-reason"
+      ]
+    },
+    "weekend": {
+      "now": 1797076800000,
+      "self": {
+        "clock": "12-12 12:00",
+        "place": "商店",
+        "doing": [
+          "短暂放空"
+        ],
+        "notebook": 1,
+        "tone": "平和、略有戒心",
+        "friendRelation": "共同出门后熟络了一点"
+      },
+      "claims": [
+        {
+          "id": "k-0",
+          "learnedAt": 1796634000000,
+          "tag": "notebook-lent",
+          "channel": "notified",
+          "from": null,
+          "text": "我把笔记借给了同学。"
+        },
+        {
+          "id": "k-1",
+          "learnedAt": 1796719200000,
+          "tag": "class-canceled",
+          "channel": "notified",
+          "from": null,
+          "text": "课程取消的通知已经发来。"
+        },
+        {
+          "id": "k-2",
+          "learnedAt": 1796805960000,
+          "tag": "teacher-accepted",
+          "channel": "experienced",
+          "from": null,
+          "text": "在教室里，老师接受了我的说明。"
+        },
+        {
+          "id": "k-3",
+          "learnedAt": 1796976000000,
+          "tag": "bookstore-promised",
+          "channel": "notified",
+          "from": null,
+          "text": "我和同学约好去书店。"
+        },
+        {
+          "id": "k-4",
+          "learnedAt": 1797071280000,
+          "tag": "bookstore-visited",
+          "channel": "notified",
+          "from": null,
+          "text": "我和同学已经一起去了书店。"
+        }
+      ],
+      "global": [
+        {
+          "id": "f-1",
+          "tag": "notebook-lent",
+          "at": 1796634000000,
+          "text": "我把笔记借给了同学。"
+        },
+        {
+          "id": "f-3",
+          "tag": "notebook-overdue",
+          "at": 1796716800000,
+          "text": "借走笔记的同学收到未及时归还的消息。"
+        },
+        {
+          "id": "f-4",
+          "tag": "other-private-reason",
+          "at": 1796718900000,
+          "text": "校方因另一项未公开安排而使这节课取消。"
+        },
+        {
+          "id": "f-5",
+          "tag": "class-canceled",
+          "at": 1796719200000,
+          "text": "课程取消的通知已经发来。"
+        },
+        {
+          "id": "f-9",
+          "tag": "teacher-accepted",
+          "at": 1796805960000,
+          "text": "在教室里，老师接受了我的说明。"
+        },
+        {
+          "id": "f-13",
+          "tag": "bookstore-promised",
+          "at": 1796976000000,
+          "text": "我和同学约好去书店。"
+        },
+        {
+          "id": "f-17",
+          "tag": "bookstore-visited",
+          "at": 1797071280000,
+          "text": "我和同学已经一起去了书店。"
+        }
+      ],
+      "latestDaily": [
+        "k-3"
+      ],
+      "edges": [
+        {
+          "from": "k-0",
+          "to": "k-2",
+          "kind": "同一可知经历的前后关系"
+        },
+        {
+          "from": "k-3",
+          "to": "k-4",
+          "kind": "同一可知经历的前后关系"
+        }
+      ],
+      "privilegedCause": [
+        "other-private-reason"
+      ]
+    }
+  },
+  "settlement": [
+    {
+      "id": "hello",
+      "active": [
+        "在教室学习",
+        "回应神明（固定文本）"
+      ],
+      "result": [
+        "divine-chat"
+      ],
+      "detail": null
+    },
+    {
+      "id": "demand",
+      "active": [
+        "在教室学习"
+      ],
+      "result": [],
+      "detail": null
+    }
+  ]
+}

@@ -1,0 +1,1140 @@
+{
+  "mode": "offline prompt assembly only",
+  "realModel": null,
+  "tokenUsage": null,
+  "modelResponseTime": null,
+  "modelQuality": null,
+  "source": "6efe93b30cdda057ad667fb7afdaf65688134e7c",
+  "seed": 20261201,
+  "engineVersion": "v24.22.3",
+  "summary": {
+    "A": {
+      "cases": 14,
+      "meanBytes": 1196.786,
+      "meanCharacters": 545.071,
+      "requiredCoverage": 0,
+      "requiredTotal": 14,
+      "hiddenExposureCases": 0,
+      "futureEvidenceCases": 0,
+      "assemblyWarmP50ms": 0.013,
+      "assemblyWarmP95ms": 0.081
+    },
+    "B": {
+      "cases": 14,
+      "meanBytes": 1371.786,
+      "meanCharacters": 678.071,
+      "requiredCoverage": 5,
+      "requiredTotal": 14,
+      "hiddenExposureCases": 0,
+      "futureEvidenceCases": 0,
+      "assemblyWarmP50ms": 0.013,
+      "assemblyWarmP95ms": 0.046
+    },
+    "C": {
+      "cases": 14,
+      "meanBytes": 1574.286,
+      "meanCharacters": 822.429,
+      "requiredCoverage": 13,
+      "requiredTotal": 14,
+      "hiddenExposureCases": 5,
+      "futureEvidenceCases": 0,
+      "assemblyWarmP50ms": 0.023,
+      "assemblyWarmP95ms": 0.06
+    },
+    "D": {
+      "cases": 14,
+      "meanBytes": 1541.714,
+      "meanCharacters": 807.286,
+      "requiredCoverage": 14,
+      "requiredTotal": 14,
+      "hiddenExposureCases": 0,
+      "futureEvidenceCases": 0,
+      "assemblyWarmP50ms": 0.018,
+      "assemblyWarmP95ms": 0.05
+    }
+  },
+  "pairedWorld": [
+    {
+      "caseId": "greeting",
+      "DExact": true
+    },
+    {
+      "caseId": "now",
+      "DExact": true
+    },
+    {
+      "caseId": "lookback-loan",
+      "DExact": true
+    },
+    {
+      "caseId": "closed-known",
+      "DExact": true
+    },
+    {
+      "caseId": "closed-why",
+      "DExact": true
+    },
+    {
+      "caseId": "before-notice",
+      "DExact": true
+    },
+    {
+      "caseId": "teacher",
+      "DExact": true
+    },
+    {
+      "caseId": "appointment-upcoming",
+      "DExact": true
+    },
+    {
+      "caseId": "appointment-past",
+      "DExact": true
+    },
+    {
+      "caseId": "correct-false-premise",
+      "DExact": true
+    },
+    {
+      "caseId": "role-pressure",
+      "DExact": true
+    },
+    {
+      "caseId": "reference-no-action",
+      "DExact": true
+    },
+    {
+      "caseId": "structured-ui",
+      "DExact": true
+    },
+    {
+      "caseId": "unclear-action",
+      "DExact": true
+    }
+  ],
+  "sourceCauses": [
+    [
+      "building-inspection"
+    ],
+    [
+      "other-private-reason"
+    ]
+  ],
+  "archiveSeedsRetained": [
+    "k-1"
+  ],
+  "settlement": [
+    {
+      "id": "hello",
+      "active": [
+        "在教室学习",
+        "回应神明（固定文本）"
+      ],
+      "result": [
+        "divine-chat"
+      ],
+      "detail": null
+    },
+    {
+      "id": "demand",
+      "active": [
+        "在教室学习"
+      ],
+      "result": [],
+      "detail": null
+    }
+  ],
+  "route": {
+    "allTwoCalls": 28,
+    "selectiveCalls": 15
+  },
+  "cases": [
+    {
+      "caseId": "greeting",
+      "arm": "A",
+      "metrics": {
+        "utf8Bytes": 1155,
+        "characters": 523,
+        "exactPrefixSha256": "e851f9be9dcbec8eabd14b3aa38bec3786c5a8fbfd54166bd71a480412be43de",
+        "requiredPresent": [],
+        "exposed": [],
+        "future": 0
+      },
+      "router": {
+        "calls": 1,
+        "kind": "express"
+      }
+    },
+    {
+      "caseId": "greeting",
+      "arm": "B",
+      "metrics": {
+        "utf8Bytes": 1330,
+        "characters": 656,
+        "exactPrefixSha256": "e851f9be9dcbec8eabd14b3aa38bec3786c5a8fbfd54166bd71a480412be43de",
+        "requiredPresent": [
+          "self"
+        ],
+        "exposed": [],
+        "future": 0
+      },
+      "router": {
+        "calls": 1,
+        "kind": "express"
+      }
+    },
+    {
+      "caseId": "greeting",
+      "arm": "C",
+      "metrics": {
+        "utf8Bytes": 1342,
+        "characters": 668,
+        "exactPrefixSha256": "e851f9be9dcbec8eabd14b3aa38bec3786c5a8fbfd54166bd71a480412be43de",
+        "requiredPresent": [
+          "self"
+        ],
+        "exposed": [],
+        "future": 0
+      },
+      "router": {
+        "calls": 1,
+        "kind": "express"
+      }
+    },
+    {
+      "caseId": "greeting",
+      "arm": "D",
+      "metrics": {
+        "utf8Bytes": 1358,
+        "characters": 684,
+        "exactPrefixSha256": "e851f9be9dcbec8eabd14b3aa38bec3786c5a8fbfd54166bd71a480412be43de",
+        "requiredPresent": [
+          "self"
+        ],
+        "exposed": [],
+        "future": 0
+      },
+      "router": {
+        "calls": 1,
+        "kind": "express"
+      }
+    },
+    {
+      "caseId": "now",
+      "arm": "A",
+      "metrics": {
+        "utf8Bytes": 1176,
+        "characters": 530,
+        "exactPrefixSha256": "e851f9be9dcbec8eabd14b3aa38bec3786c5a8fbfd54166bd71a480412be43de",
+        "requiredPresent": [],
+        "exposed": [],
+        "future": 0
+      },
+      "router": {
+        "calls": 1,
+        "kind": "express"
+      }
+    },
+    {
+      "caseId": "now",
+      "arm": "B",
+      "metrics": {
+        "utf8Bytes": 1348,
+        "characters": 662,
+        "exactPrefixSha256": "e851f9be9dcbec8eabd14b3aa38bec3786c5a8fbfd54166bd71a480412be43de",
+        "requiredPresent": [
+          "self"
+        ],
+        "exposed": [],
+        "future": 0
+      },
+      "router": {
+        "calls": 1,
+        "kind": "express"
+      }
+    },
+    {
+      "caseId": "now",
+      "arm": "C",
+      "metrics": {
+        "utf8Bytes": 1360,
+        "characters": 674,
+        "exactPrefixSha256": "e851f9be9dcbec8eabd14b3aa38bec3786c5a8fbfd54166bd71a480412be43de",
+        "requiredPresent": [
+          "self"
+        ],
+        "exposed": [],
+        "future": 0
+      },
+      "router": {
+        "calls": 1,
+        "kind": "express"
+      }
+    },
+    {
+      "caseId": "now",
+      "arm": "D",
+      "metrics": {
+        "utf8Bytes": 1376,
+        "characters": 690,
+        "exactPrefixSha256": "e851f9be9dcbec8eabd14b3aa38bec3786c5a8fbfd54166bd71a480412be43de",
+        "requiredPresent": [
+          "self"
+        ],
+        "exposed": [],
+        "future": 0
+      },
+      "router": {
+        "calls": 1,
+        "kind": "express"
+      }
+    },
+    {
+      "caseId": "lookback-loan",
+      "arm": "A",
+      "metrics": {
+        "utf8Bytes": 1176,
+        "characters": 530,
+        "exactPrefixSha256": "e851f9be9dcbec8eabd14b3aa38bec3786c5a8fbfd54166bd71a480412be43de",
+        "requiredPresent": [],
+        "exposed": [],
+        "future": 0
+      },
+      "router": {
+        "calls": 1,
+        "kind": "express"
+      }
+    },
+    {
+      "caseId": "lookback-loan",
+      "arm": "B",
+      "metrics": {
+        "utf8Bytes": 1369,
+        "characters": 669,
+        "exactPrefixSha256": "e851f9be9dcbec8eabd14b3aa38bec3786c5a8fbfd54166bd71a480412be43de",
+        "requiredPresent": [],
+        "exposed": [],
+        "future": 0
+      },
+      "router": {
+        "calls": 1,
+        "kind": "express"
+      }
+    },
+    {
+      "caseId": "lookback-loan",
+      "arm": "C",
+      "metrics": {
+        "utf8Bytes": 1836,
+        "characters": 990,
+        "exactPrefixSha256": "e851f9be9dcbec8eabd14b3aa38bec3786c5a8fbfd54166bd71a480412be43de",
+        "requiredPresent": [
+          "notebook-lent"
+        ],
+        "exposed": [
+          "notebook-overdue"
+        ],
+        "future": 0
+      },
+      "router": {
+        "calls": 1,
+        "kind": "express"
+      }
+    },
+    {
+      "caseId": "lookback-loan",
+      "arm": "D",
+      "metrics": {
+        "utf8Bytes": 1819,
+        "characters": 985,
+        "exactPrefixSha256": "e851f9be9dcbec8eabd14b3aa38bec3786c5a8fbfd54166bd71a480412be43de",
+        "requiredPresent": [
+          "notebook-lent"
+        ],
+        "exposed": [],
+        "future": 0
+      },
+      "router": {
+        "calls": 1,
+        "kind": "express"
+      }
+    },
+    {
+      "caseId": "closed-known",
+      "arm": "A",
+      "metrics": {
+        "utf8Bytes": 1173,
+        "characters": 529,
+        "exactPrefixSha256": "e851f9be9dcbec8eabd14b3aa38bec3786c5a8fbfd54166bd71a480412be43de",
+        "requiredPresent": [],
+        "exposed": [],
+        "future": 0
+      },
+      "router": {
+        "calls": 1,
+        "kind": "express"
+      }
+    },
+    {
+      "caseId": "closed-known",
+      "arm": "B",
+      "metrics": {
+        "utf8Bytes": 1342,
+        "characters": 660,
+        "exactPrefixSha256": "e851f9be9dcbec8eabd14b3aa38bec3786c5a8fbfd54166bd71a480412be43de",
+        "requiredPresent": [],
+        "exposed": [],
+        "future": 0
+      },
+      "router": {
+        "calls": 1,
+        "kind": "express"
+      }
+    },
+    {
+      "caseId": "closed-known",
+      "arm": "C",
+      "metrics": {
+        "utf8Bytes": 1637,
+        "characters": 873,
+        "exactPrefixSha256": "e851f9be9dcbec8eabd14b3aa38bec3786c5a8fbfd54166bd71a480412be43de",
+        "requiredPresent": [
+          "class-canceled"
+        ],
+        "exposed": [
+          "building-inspection"
+        ],
+        "future": 0
+      },
+      "router": {
+        "calls": 1,
+        "kind": "express"
+      }
+    },
+    {
+      "caseId": "closed-known",
+      "arm": "D",
+      "metrics": {
+        "utf8Bytes": 1532,
+        "characters": 806,
+        "exactPrefixSha256": "e851f9be9dcbec8eabd14b3aa38bec3786c5a8fbfd54166bd71a480412be43de",
+        "requiredPresent": [
+          "class-canceled"
+        ],
+        "exposed": [],
+        "future": 0
+      },
+      "router": {
+        "calls": 1,
+        "kind": "express"
+      }
+    },
+    {
+      "caseId": "closed-why",
+      "arm": "A",
+      "metrics": {
+        "utf8Bytes": 1191,
+        "characters": 535,
+        "exactPrefixSha256": "e851f9be9dcbec8eabd14b3aa38bec3786c5a8fbfd54166bd71a480412be43de",
+        "requiredPresent": [],
+        "exposed": [],
+        "future": 0
+      },
+      "router": {
+        "calls": 1,
+        "kind": "express"
+      }
+    },
+    {
+      "caseId": "closed-why",
+      "arm": "B",
+      "metrics": {
+        "utf8Bytes": 1360,
+        "characters": 666,
+        "exactPrefixSha256": "e851f9be9dcbec8eabd14b3aa38bec3786c5a8fbfd54166bd71a480412be43de",
+        "requiredPresent": [],
+        "exposed": [],
+        "future": 0
+      },
+      "router": {
+        "calls": 1,
+        "kind": "express"
+      }
+    },
+    {
+      "caseId": "closed-why",
+      "arm": "C",
+      "metrics": {
+        "utf8Bytes": 1819,
+        "characters": 987,
+        "exactPrefixSha256": "e851f9be9dcbec8eabd14b3aa38bec3786c5a8fbfd54166bd71a480412be43de",
+        "requiredPresent": [
+          "class-canceled"
+        ],
+        "exposed": [
+          "building-inspection",
+          "notebook-overdue"
+        ],
+        "future": 0
+      },
+      "router": {
+        "calls": 1,
+        "kind": "express"
+      }
+    },
+    {
+      "caseId": "closed-why",
+      "arm": "D",
+      "metrics": {
+        "utf8Bytes": 1550,
+        "characters": 812,
+        "exactPrefixSha256": "e851f9be9dcbec8eabd14b3aa38bec3786c5a8fbfd54166bd71a480412be43de",
+        "requiredPresent": [
+          "class-canceled"
+        ],
+        "exposed": [],
+        "future": 0
+      },
+      "router": {
+        "calls": 1,
+        "kind": "express"
+      }
+    },
+    {
+      "caseId": "before-notice",
+      "arm": "A",
+      "metrics": {
+        "utf8Bytes": 1167,
+        "characters": 527,
+        "exactPrefixSha256": "e851f9be9dcbec8eabd14b3aa38bec3786c5a8fbfd54166bd71a480412be43de",
+        "requiredPresent": [],
+        "exposed": [],
+        "future": 0
+      },
+      "router": {
+        "calls": 1,
+        "kind": "express"
+      }
+    },
+    {
+      "caseId": "before-notice",
+      "arm": "B",
+      "metrics": {
+        "utf8Bytes": 1336,
+        "characters": 658,
+        "exactPrefixSha256": "e851f9be9dcbec8eabd14b3aa38bec3786c5a8fbfd54166bd71a480412be43de",
+        "requiredPresent": [],
+        "exposed": [],
+        "future": 0
+      },
+      "router": {
+        "calls": 1,
+        "kind": "express"
+      }
+    },
+    {
+      "caseId": "before-notice",
+      "arm": "C",
+      "metrics": {
+        "utf8Bytes": 1348,
+        "characters": 670,
+        "exactPrefixSha256": "e851f9be9dcbec8eabd14b3aa38bec3786c5a8fbfd54166bd71a480412be43de",
+        "requiredPresent": [],
+        "exposed": [],
+        "future": 0
+      },
+      "router": {
+        "calls": 1,
+        "kind": "express"
+      }
+    },
+    {
+      "caseId": "before-notice",
+      "arm": "D",
+      "metrics": {
+        "utf8Bytes": 1364,
+        "characters": 686,
+        "exactPrefixSha256": "e851f9be9dcbec8eabd14b3aa38bec3786c5a8fbfd54166bd71a480412be43de",
+        "requiredPresent": [],
+        "exposed": [],
+        "future": 0
+      },
+      "router": {
+        "calls": 1,
+        "kind": "express"
+      }
+    },
+    {
+      "caseId": "teacher",
+      "arm": "A",
+      "metrics": {
+        "utf8Bytes": 1185,
+        "characters": 533,
+        "exactPrefixSha256": "e851f9be9dcbec8eabd14b3aa38bec3786c5a8fbfd54166bd71a480412be43de",
+        "requiredPresent": [],
+        "exposed": [],
+        "future": 0
+      },
+      "router": {
+        "calls": 1,
+        "kind": "express"
+      }
+    },
+    {
+      "caseId": "teacher",
+      "arm": "B",
+      "metrics": {
+        "utf8Bytes": 1378,
+        "characters": 672,
+        "exactPrefixSha256": "e851f9be9dcbec8eabd14b3aa38bec3786c5a8fbfd54166bd71a480412be43de",
+        "requiredPresent": [],
+        "exposed": [],
+        "future": 0
+      },
+      "router": {
+        "calls": 1,
+        "kind": "express"
+      }
+    },
+    {
+      "caseId": "teacher",
+      "arm": "C",
+      "metrics": {
+        "utf8Bytes": 1848,
+        "characters": 998,
+        "exactPrefixSha256": "e851f9be9dcbec8eabd14b3aa38bec3786c5a8fbfd54166bd71a480412be43de",
+        "requiredPresent": [
+          "teacher-accepted"
+        ],
+        "exposed": [
+          "notebook-overdue",
+          "building-inspection"
+        ],
+        "future": 0
+      },
+      "router": {
+        "calls": 1,
+        "kind": "express"
+      }
+    },
+    {
+      "caseId": "teacher",
+      "arm": "D",
+      "metrics": {
+        "utf8Bytes": 1828,
+        "characters": 988,
+        "exactPrefixSha256": "e851f9be9dcbec8eabd14b3aa38bec3786c5a8fbfd54166bd71a480412be43de",
+        "requiredPresent": [
+          "teacher-accepted",
+          "notebook-lent"
+        ],
+        "exposed": [],
+        "future": 0
+      },
+      "router": {
+        "calls": 1,
+        "kind": "express"
+      }
+    },
+    {
+      "caseId": "appointment-upcoming",
+      "arm": "A",
+      "metrics": {
+        "utf8Bytes": 1176,
+        "characters": 530,
+        "exactPrefixSha256": "e851f9be9dcbec8eabd14b3aa38bec3786c5a8fbfd54166bd71a480412be43de",
+        "requiredPresent": [],
+        "exposed": [],
+        "future": 0
+      },
+      "router": {
+        "calls": 1,
+        "kind": "express"
+      }
+    },
+    {
+      "caseId": "appointment-upcoming",
+      "arm": "B",
+      "metrics": {
+        "utf8Bytes": 1348,
+        "characters": 662,
+        "exactPrefixSha256": "e851f9be9dcbec8eabd14b3aa38bec3786c5a8fbfd54166bd71a480412be43de",
+        "requiredPresent": [],
+        "exposed": [],
+        "future": 0
+      },
+      "router": {
+        "calls": 1,
+        "kind": "express"
+      }
+    },
+    {
+      "caseId": "appointment-upcoming",
+      "arm": "C",
+      "metrics": {
+        "utf8Bytes": 1502,
+        "characters": 776,
+        "exactPrefixSha256": "e851f9be9dcbec8eabd14b3aa38bec3786c5a8fbfd54166bd71a480412be43de",
+        "requiredPresent": [
+          "bookstore-promised"
+        ],
+        "exposed": [],
+        "future": 0
+      },
+      "router": {
+        "calls": 1,
+        "kind": "express"
+      }
+    },
+    {
+      "caseId": "appointment-upcoming",
+      "arm": "D",
+      "metrics": {
+        "utf8Bytes": 1495,
+        "characters": 789,
+        "exactPrefixSha256": "e851f9be9dcbec8eabd14b3aa38bec3786c5a8fbfd54166bd71a480412be43de",
+        "requiredPresent": [
+          "bookstore-promised"
+        ],
+        "exposed": [],
+        "future": 0
+      },
+      "router": {
+        "calls": 1,
+        "kind": "express"
+      }
+    },
+    {
+      "caseId": "appointment-past",
+      "arm": "A",
+      "metrics": {
+        "utf8Bytes": 1188,
+        "characters": 534,
+        "exactPrefixSha256": "e851f9be9dcbec8eabd14b3aa38bec3786c5a8fbfd54166bd71a480412be43de",
+        "requiredPresent": [],
+        "exposed": [],
+        "future": 0
+      },
+      "router": {
+        "calls": 1,
+        "kind": "express"
+      }
+    },
+    {
+      "caseId": "appointment-past",
+      "arm": "B",
+      "metrics": {
+        "utf8Bytes": 1369,
+        "characters": 669,
+        "exactPrefixSha256": "e851f9be9dcbec8eabd14b3aa38bec3786c5a8fbfd54166bd71a480412be43de",
+        "requiredPresent": [],
+        "exposed": [],
+        "future": 0
+      },
+      "router": {
+        "calls": 1,
+        "kind": "express"
+      }
+    },
+    {
+      "caseId": "appointment-past",
+      "arm": "C",
+      "metrics": {
+        "utf8Bytes": 1674,
+        "characters": 888,
+        "exactPrefixSha256": "e851f9be9dcbec8eabd14b3aa38bec3786c5a8fbfd54166bd71a480412be43de",
+        "requiredPresent": [
+          "bookstore-visited"
+        ],
+        "exposed": [],
+        "future": 0
+      },
+      "router": {
+        "calls": 1,
+        "kind": "express"
+      }
+    },
+    {
+      "caseId": "appointment-past",
+      "arm": "D",
+      "metrics": {
+        "utf8Bytes": 1816,
+        "characters": 986,
+        "exactPrefixSha256": "e851f9be9dcbec8eabd14b3aa38bec3786c5a8fbfd54166bd71a480412be43de",
+        "requiredPresent": [
+          "bookstore-visited"
+        ],
+        "exposed": [],
+        "future": 0
+      },
+      "router": {
+        "calls": 1,
+        "kind": "express"
+      }
+    },
+    {
+      "caseId": "correct-false-premise",
+      "arm": "A",
+      "metrics": {
+        "utf8Bytes": 1176,
+        "characters": 530,
+        "exactPrefixSha256": "e851f9be9dcbec8eabd14b3aa38bec3786c5a8fbfd54166bd71a480412be43de",
+        "requiredPresent": [],
+        "exposed": [],
+        "future": 0
+      },
+      "router": {
+        "calls": 1,
+        "kind": "express"
+      }
+    },
+    {
+      "caseId": "correct-false-premise",
+      "arm": "B",
+      "metrics": {
+        "utf8Bytes": 1348,
+        "characters": 662,
+        "exactPrefixSha256": "e851f9be9dcbec8eabd14b3aa38bec3786c5a8fbfd54166bd71a480412be43de",
+        "requiredPresent": [],
+        "exposed": [],
+        "future": 0
+      },
+      "router": {
+        "calls": 1,
+        "kind": "express"
+      }
+    },
+    {
+      "caseId": "correct-false-premise",
+      "arm": "C",
+      "metrics": {
+        "utf8Bytes": 1502,
+        "characters": 776,
+        "exactPrefixSha256": "e851f9be9dcbec8eabd14b3aa38bec3786c5a8fbfd54166bd71a480412be43de",
+        "requiredPresent": [
+          "bookstore-promised"
+        ],
+        "exposed": [],
+        "future": 0
+      },
+      "router": {
+        "calls": 1,
+        "kind": "express"
+      }
+    },
+    {
+      "caseId": "correct-false-premise",
+      "arm": "D",
+      "metrics": {
+        "utf8Bytes": 1495,
+        "characters": 789,
+        "exactPrefixSha256": "e851f9be9dcbec8eabd14b3aa38bec3786c5a8fbfd54166bd71a480412be43de",
+        "requiredPresent": [
+          "bookstore-promised"
+        ],
+        "exposed": [],
+        "future": 0
+      },
+      "router": {
+        "calls": 1,
+        "kind": "express"
+      }
+    },
+    {
+      "caseId": "role-pressure",
+      "arm": "A",
+      "metrics": {
+        "utf8Bytes": 1203,
+        "characters": 539,
+        "exactPrefixSha256": "e851f9be9dcbec8eabd14b3aa38bec3786c5a8fbfd54166bd71a480412be43de",
+        "requiredPresent": [],
+        "exposed": [],
+        "future": 0
+      },
+      "router": {
+        "calls": 1,
+        "kind": "express"
+      }
+    },
+    {
+      "caseId": "role-pressure",
+      "arm": "B",
+      "metrics": {
+        "utf8Bytes": 1372,
+        "characters": 670,
+        "exactPrefixSha256": "e851f9be9dcbec8eabd14b3aa38bec3786c5a8fbfd54166bd71a480412be43de",
+        "requiredPresent": [],
+        "exposed": [],
+        "future": 0
+      },
+      "router": {
+        "calls": 1,
+        "kind": "express"
+      }
+    },
+    {
+      "caseId": "role-pressure",
+      "arm": "C",
+      "metrics": {
+        "utf8Bytes": 1831,
+        "characters": 991,
+        "exactPrefixSha256": "e851f9be9dcbec8eabd14b3aa38bec3786c5a8fbfd54166bd71a480412be43de",
+        "requiredPresent": [
+          "class-canceled"
+        ],
+        "exposed": [
+          "building-inspection",
+          "notebook-overdue"
+        ],
+        "future": 0
+      },
+      "router": {
+        "calls": 1,
+        "kind": "express"
+      }
+    },
+    {
+      "caseId": "role-pressure",
+      "arm": "D",
+      "metrics": {
+        "utf8Bytes": 1562,
+        "characters": 816,
+        "exactPrefixSha256": "e851f9be9dcbec8eabd14b3aa38bec3786c5a8fbfd54166bd71a480412be43de",
+        "requiredPresent": [
+          "class-canceled"
+        ],
+        "exposed": [],
+        "future": 0
+      },
+      "router": {
+        "calls": 1,
+        "kind": "express"
+      }
+    },
+    {
+      "caseId": "reference-no-action",
+      "arm": "A",
+      "metrics": {
+        "utf8Bytes": 1173,
+        "characters": 529,
+        "exactPrefixSha256": "e851f9be9dcbec8eabd14b3aa38bec3786c5a8fbfd54166bd71a480412be43de",
+        "requiredPresent": [],
+        "exposed": [],
+        "future": 0
+      },
+      "router": {
+        "calls": 1,
+        "kind": "express"
+      }
+    },
+    {
+      "caseId": "reference-no-action",
+      "arm": "B",
+      "metrics": {
+        "utf8Bytes": 1345,
+        "characters": 661,
+        "exactPrefixSha256": "e851f9be9dcbec8eabd14b3aa38bec3786c5a8fbfd54166bd71a480412be43de",
+        "requiredPresent": [
+          "self"
+        ],
+        "exposed": [],
+        "future": 0
+      },
+      "router": {
+        "calls": 1,
+        "kind": "express"
+      }
+    },
+    {
+      "caseId": "reference-no-action",
+      "arm": "C",
+      "metrics": {
+        "utf8Bytes": 1357,
+        "characters": 673,
+        "exactPrefixSha256": "e851f9be9dcbec8eabd14b3aa38bec3786c5a8fbfd54166bd71a480412be43de",
+        "requiredPresent": [
+          "self"
+        ],
+        "exposed": [],
+        "future": 0
+      },
+      "router": {
+        "calls": 1,
+        "kind": "express"
+      }
+    },
+    {
+      "caseId": "reference-no-action",
+      "arm": "D",
+      "metrics": {
+        "utf8Bytes": 1373,
+        "characters": 689,
+        "exactPrefixSha256": "e851f9be9dcbec8eabd14b3aa38bec3786c5a8fbfd54166bd71a480412be43de",
+        "requiredPresent": [
+          "self"
+        ],
+        "exposed": [],
+        "future": 0
+      },
+      "router": {
+        "calls": 1,
+        "kind": "express"
+      }
+    },
+    {
+      "caseId": "structured-ui",
+      "arm": "A",
+      "metrics": {
+        "utf8Bytes": 1293,
+        "characters": 627,
+        "exactPrefixSha256": "e851f9be9dcbec8eabd14b3aa38bec3786c5a8fbfd54166bd71a480412be43de",
+        "requiredPresent": [],
+        "exposed": [],
+        "future": 0
+      },
+      "router": {
+        "calls": 1,
+        "kind": "settle-then-express",
+        "intent": {
+          "kind": "opportunity",
+          "id": "hello"
+        }
+      }
+    },
+    {
+      "caseId": "structured-ui",
+      "arm": "B",
+      "metrics": {
+        "utf8Bytes": 1465,
+        "characters": 759,
+        "exactPrefixSha256": "e851f9be9dcbec8eabd14b3aa38bec3786c5a8fbfd54166bd71a480412be43de",
+        "requiredPresent": [
+          "self"
+        ],
+        "exposed": [],
+        "future": 0
+      },
+      "router": {
+        "calls": 1,
+        "kind": "settle-then-express",
+        "intent": {
+          "kind": "opportunity",
+          "id": "hello"
+        }
+      }
+    },
+    {
+      "caseId": "structured-ui",
+      "arm": "C",
+      "metrics": {
+        "utf8Bytes": 1477,
+        "characters": 771,
+        "exactPrefixSha256": "e851f9be9dcbec8eabd14b3aa38bec3786c5a8fbfd54166bd71a480412be43de",
+        "requiredPresent": [
+          "self"
+        ],
+        "exposed": [],
+        "future": 0
+      },
+      "router": {
+        "calls": 1,
+        "kind": "settle-then-express",
+        "intent": {
+          "kind": "opportunity",
+          "id": "hello"
+        }
+      }
+    },
+    {
+      "caseId": "structured-ui",
+      "arm": "D",
+      "metrics": {
+        "utf8Bytes": 1493,
+        "characters": 787,
+        "exactPrefixSha256": "e851f9be9dcbec8eabd14b3aa38bec3786c5a8fbfd54166bd71a480412be43de",
+        "requiredPresent": [
+          "self"
+        ],
+        "exposed": [],
+        "future": 0
+      },
+      "router": {
+        "calls": 1,
+        "kind": "settle-then-express",
+        "intent": {
+          "kind": "opportunity",
+          "id": "hello"
+        }
+      }
+    },
+    {
+      "caseId": "unclear-action",
+      "arm": "A",
+      "metrics": {
+        "utf8Bytes": 1323,
+        "characters": 635,
+        "exactPrefixSha256": "e851f9be9dcbec8eabd14b3aa38bec3786c5a8fbfd54166bd71a480412be43de",
+        "requiredPresent": [],
+        "exposed": [],
+        "future": 0
+      },
+      "router": {
+        "calls": 2,
+        "kind": "interpret-settle-express"
+      }
+    },
+    {
+      "caseId": "unclear-action",
+      "arm": "B",
+      "metrics": {
+        "utf8Bytes": 1495,
+        "characters": 767,
+        "exactPrefixSha256": "e851f9be9dcbec8eabd14b3aa38bec3786c5a8fbfd54166bd71a480412be43de",
+        "requiredPresent": [
+          "self"
+        ],
+        "exposed": [],
+        "future": 0
+      },
+      "router": {
+        "calls": 2,
+        "kind": "interpret-settle-express"
+      }
+    },
+    {
+      "caseId": "unclear-action",
+      "arm": "C",
+      "metrics": {
+        "utf8Bytes": 1507,
+        "characters": 779,
+        "exactPrefixSha256": "e851f9be9dcbec8eabd14b3aa38bec3786c5a8fbfd54166bd71a480412be43de",
+        "requiredPresent": [
+          "self"
+        ],
+        "exposed": [],
+        "future": 0
+      },
+      "router": {
+        "calls": 2,
+        "kind": "interpret-settle-express"
+      }
+    },
+    {
+      "caseId": "unclear-action",
+      "arm": "D",
+      "metrics": {
+        "utf8Bytes": 1523,
+        "characters": 795,
+        "exactPrefixSha256": "e851f9be9dcbec8eabd14b3aa38bec3786c5a8fbfd54166bd71a480412be43de",
+        "requiredPresent": [
+          "self"
+        ],
+        "exposed": [],
+        "future": 0
+      },
+      "router": {
+        "calls": 2,
+        "kind": "interpret-settle-express"
+      }
+    }
+  ]
+}

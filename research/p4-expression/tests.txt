@@ -1,0 +1,18 @@
+✔ all four arms use identical model instructions, static persona, user input and recent messages (14.508993ms)
+✔ 14 independent paired worlds produce identical D prompts and role-only refs; deliberately unsafe C is distinguishable (2.445686ms)
+✔ links refer only to selected role observations and never state the hidden school closure cause (0.309937ms)
+✔ retained prompt stays below cap by discarding optional memories, without truncating user (0.691402ms)
+✔ route: ordinary one call, explicit UI one after settlement, free-text ambiguous candidate two (0.276517ms)
+✔ intent parser accepts only the closed enum and invalid guesses cannot change simulator state (0.303888ms)
+✔ expression contract rejects unsupported citations, invented operations, malformed output and duplicate citations (0.414885ms)
+✔ identity alone never queries models or sends an inference request (2.771362ms)
+✔ bounded official route, same model, times known and token counts absent (1.707223ms)
+✔ limit stops batch immediately without retry, billing fallback or raw errors (0.619213ms)
+ℹ tests 10
+ℹ suites 0
+ℹ pass 10
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 152.886382
