@@ -1,0 +1,176 @@
+import { actionBlock, available, conflicts, localBlock, progress, startAction } from "./actions.ts";
+import type { ActionWorld, Choice } from "./actions.ts";
+import { curve, sum } from "./attributes.ts";
+import { plansNear } from "./calendar.ts";
+import { conditions, location, matches, minuteOfDay, route } from "./places.ts";
+import { MINUTE } from "./types.ts";
+import type { CandidateLog, Opportunity, Requirement } from "./types.ts";
+
+type Proposed = { choice: Choice; blocked?: string };
+type Readiness = ReturnType<typeof plansNear>[number];
+
+function autoScore(w: ActionWorld, id: string): number | null {
+  const auto = w.config.actions[id]!.auto;
+  if (!auto) return null;
+  let score = auto.base ?? 0;
+  if (auto.need) {
+    const need = w.config.attributes.needs[auto.need]!;
+    if (w.config.attributes.rates[need.attribute]?.enabled === false) return null;
+    score += curve(need.curve, w.person.attributes[need.attribute]!);
+  }
+  if (auto.trait) score += sum(w.person.traits, auto.trait);
+  if (auto.resourceBelow) {
+    const { key, value, weight } = auto.resourceBelow;
+    score += Math.max(0, value - available(w, key)) * weight;
+  }
+  if (auto.restTime) {
+    const { dayStartMinute, nightStartMinute, dayPenalty } = auto.restTime;
+    const minute = minuteOfDay(w.now);
+    if (minute >= dayStartMinute && minute < nightStartMinute) score -= dayPenalty;
+  }
+  return score >= (auto.minimum ?? 0) ? score : null;
+}
+
+function planWeight(w: ActionWorld, plan: Readiness): number {
+  if (w.config.actors[w.actor]!.role !== "core" || plan.entry.important) return plan.entry.weight;
+  return Math.max(0, plan.entry.weight - w.config.inertia.npcYield);
+}
+
+function proposal(w: ActionWorld, id: string, source: string, score: number, need: Requirement = {},
+  plan?: Readiness): Proposed {
+  const def = w.config.actions[id]!;
+  const choice: Choice = { id, source, score, ...(plan ? { plan: plan.key } : {}) };
+  const here = location(w.person);
+  const goal = plan ? { ...def, place: plan.entry.place, exact: def.exact === true && def.place === plan.entry.place }
+    : { ...def, ...need };
+  if (here === null) {
+    return goal.place || goal.facility || goal.present
+      ? { choice, blocked: "in-transit" } : { choice };
+  }
+  const check = (p: string, at: number) => conditions(w.config, w.env, p, goal, at,
+    (peer) => w.peerPlace(peer) === p, id) ?? localBlock(w, id, at, p);
+  const blocked = !goal.place && !goal.facility && !goal.present ? localBlock(w, id, w.now, here) : check(here, w.now);
+  if (!blocked && (!plan || w.now >= plan.start)) return { choice };
+  if (!blocked) return { choice, blocked: "before-window" };
+  if (!plan && def.auto?.localOnly) return { choice, blocked };
+  if (!goal.place && !goal.facility) return { choice, blocked };
+  const options = Object.keys(w.config.places).flatMap((place) => {
+    if (place === here || (goal.place && !matches(w.config, place, goal.place, goal.exact))) return [];
+    const path = route(w.config, w.env, here, place, w.now);
+    if (!path) return [];
+    const arrive = w.now + path.travelMinutes * MINUTE;
+    if (plan && arrive >= plan.end || check(place, arrive)) return [];
+    return [path];
+  }).sort((a, b) => a.travelMinutes - b.travelMinutes);
+  const path = options[0];
+  if (!path) return { choice, blocked: blocked === "wrong-place" ? "unreachable" : blocked };
+  return { choice: {
+    id: w.config.travelAction, source: `${source}→${id}`, route: path,
+    score: score - path.travelMinutes * w.config.inertia.travelPerMinute,
+  } };
+}
+
+function inertia(w: ActionWorld, choice: Choice, justStarted: Set<number>): string | null {
+  const now = w.now;
+  for (const run of conflicts(w, choice.id)) {
+    if (justStarted.has(run.serial)) return "just-chosen";
+    const model = w.config.inertia;
+    const activePlan = run.plan ? plansNear(w.config.actors[w.actor]!, w.person, now)
+      .find((plan) => plan.key === run.plan) : undefined;
+    const floor = model.base + model.recent * (1 - progress(run, now) / run.duration) +
+      model.progress * progress(run, now) / run.duration;
+    const commitment = activePlan ? planWeight(w, activePlan) : autoScore(w, run.id) ?? 0;
+    const policy = w.config.actions[run.id]!.interrupt;
+    const actionCommitment = policy ? policy.commitment ?? 0 : 0;
+    // Core NPCs give way on low-stakes activity; important commitments still weigh in.
+    const actor = w.config.actors[w.actor]!;
+    const npcYield = actor.role === "core" && choice.counterpart &&
+      w.config.actors[choice.counterpart]?.role === "protagonist" && !activePlan?.entry.important ? model.npcYield : 0;
+    if (choice.score <= floor + commitment + actionCommitment - npcYield) return "inertia";
+  }
+  return null;
+}
+
+function choose(w: ActionWorld, proposals: Proposed[], logs: CandidateLog[], justStarted: Set<number>): Choice | null {
+  // Ties use fixed configuration order; seeded variation belongs to explicit world inputs.
+  let best: Choice | undefined;
+  let bestLog: CandidateLog | undefined;
+  for (const { choice, blocked } of proposals) {
+    const reason = blocked ?? actionBlock(w, choice) ?? inertia(w, choice, justStarted);
+    const item = { action: choice.id, source: choice.source, score: choice.score, reason: reason ?? "eligible" };
+    const previous = logs.findIndex((l) => l.action === item.action && l.source === item.source);
+    if (previous < 0) logs.push(item);
+    else logs[previous] = item;
+    if (!reason && (!best || choice.score > best.score)) {
+      best = choice;
+      bestLog = item;
+    }
+  }
+  if (!best) return null;
+  startAction(w, best);
+  if (best.plan && !best.resume) {
+    const plan = plansNear(w.config.actors[w.actor]!, w.person, w.now).find((p) => p.key === best.plan);
+    if (plan) w.person.plans[plan.key] = w.now === plan.start ? "on-time" : "late";
+  }
+  bestLog!.reason = "chosen";
+  const run = w.person.active.at(-1)!;
+  justStarted.add(run.serial);
+  return best;
+}
+
+function fromOpportunity(w: ActionWorld, id: string, def: Opportunity): Proposed | null {
+  if (!def.action) return null;
+  const here = location(w.person);
+  const subject = def.proposer ?? def.present;
+  const score = (autoScore(w, def.action) ?? 0) + def.bonus + (def.urgency ?? 0) +
+    (def.trait ? sum(w.person.traits, def.trait) : 0);
+  const choice: Choice = { id: def.action, source: `external:${id}`, score, ...(subject ? { counterpart: subject } : {}) };
+  if (score <= 0) return { choice, blocked: "unwilling" };
+  if (here === null && (def.place || def.facility || subject)) return { choice, blocked: "in-transit" };
+  if (subject && w.peerPlace(subject) !== here) return { choice, blocked: "not-present" };
+  if (def.place || def.facility) {
+    const blocked = conditions(w.config, w.env, w.person.place, def, w.now, () => true);
+    if (blocked) return { choice, blocked };
+  }
+  return { choice };
+}
+
+export function decide(w: ActionWorld, triggers: string[], result: (id: string, value: string, reason: string) => void): void {
+  const log: CandidateLog[] = [];
+  const chosen: string[] = [];
+  const justStarted = new Set<number>();
+  for (const id of w.person.opportunities) {
+    const proposed = fromOpportunity(w, id, w.config.opportunities[id]!);
+    if (!proposed) {
+      result(id, "observed", "world-fact");
+      continue;
+    }
+    const did = choose(w, [proposed], log, justStarted);
+    if (did) chosen.push(did.id);
+    result(id, did ? "accepted" : "declined", log.find((item) => item.source === proposed.choice.source)!.reason);
+  }
+  w.person.opportunities.length = 0;
+
+  const plans = plansNear(w.config.actors[w.actor]!, w.person, w.now)
+    .filter((p) => p.lead <= w.now && w.now < p.end && !w.person.plans[p.key]);
+  const proposals = plans.map((p) => proposal(w, p.entry.action, `schedule:${p.id}`, planWeight(w, p), {}, p));
+  for (const id of Object.keys(w.config.actions)) {
+    const score = autoScore(w, id);
+    if (score !== null) proposals.push(proposal(w, id, `autonomy:${w.config.actions[id]!.auto?.need ?? id}`, score));
+  }
+  for (const run of w.person.suspended) {
+    proposals.push({ choice: {
+      id: run.id, source: `resume:${run.serial}`, score: (autoScore(w, run.id) ?? 0) + w.config.inertia.resume,
+      resume: run, ...(run.counterpart ? { counterpart: run.counterpart } : {}),
+    } });
+  }
+
+  // One reconsideration can start a primary and any independently compatible side actions.
+  while (proposals.length > 0) {
+    const did = choose(w, proposals, log, justStarted);
+    if (!did) break;
+    chosen.push(did.id);
+    proposals.splice(proposals.findIndex((p) => p.choice === did), 1);
+  }
+  w.person.decision = { at: w.now, triggers, candidates: log, chosen };
+}

@@ -36,10 +36,11 @@ export function nextCalendar(actor: Actor, person: Person, now: number): number 
 
 export function applyStatus(config: LifeConfig, person: Person, id: string, now: number, source: string,
   until = config.states[id]!.minutes === undefined ? null : now + config.states[id]!.minutes! * MINUTE): void {
+  const existing = person.statuses[id];
+  if (existing && (existing.until === null || (until !== null && existing.until >= until))) return;
   const exclusions = config.states[id]!.excludes ?? [];
-  for (const [key, active] of Object.entries(person.statuses)) {
+  for (const key of Object.keys(person.statuses)) {
     if (exclusions.includes(key) || config.states[key]?.excludes?.includes(id)) delete person.statuses[key];
-    if (key === id && (active.until === null || (until !== null && active.until > until))) return;
   }
-  person.statuses[id] = { from: now, until, source };
+  person.statuses[id] = { from: existing?.from ?? now, until, source };
 }

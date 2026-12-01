@@ -24,10 +24,10 @@ export type Phase = Effects & { at: number };
 export type Action = Requirement & {
   label: string; minutes: number; channels: string[]; tags?: string[]; excludes?: string[];
   intensity?: number; rates?: Metrics; phases?: Phase[];
-  interrupt?: false | { resume?: boolean; cost?: Metrics; minMinutes?: number; expiresMin?: number };
+  interrupt?: false | { resume?: boolean; cost?: Metrics; minMinutes?: number; expiresMin?: number; commitment?: number };
   auto?: {
     need?: string; base?: number; trait?: string; resourceBelow?: { key: string; value: number; weight: number };
-    minimum?: number; restTime?: { dayStartMinute: number; nightStartMinute: number; dayPenalty: number };
+    minimum?: number; localOnly?: boolean; restTime?: { dayStartMinute: number; nightStartMinute: number; dayPenalty: number };
   };
 };
 
@@ -51,6 +51,8 @@ export type LifeConfig = {
   id: string; attributes: Attributes; actors: Record<string, Actor>; ordinary: Record<string, Ordinary>;
   actions: Record<string, Action>; states: Record<string, StateRule>; places: Record<string, Place>; edges: Edge[];
   opportunities: Record<string, Opportunity>; travelAction: string; waitAction: string; fallbackMin: number;
+  encounters?: { minute: number; chance: number; actor: string; opportunity: string }[];
+  comfortWeights: Metrics;
   inventoryCaps: Metrics; inertia: { base: number; recent: number; progress: number; resume: number; npcYield: number; travelPerMinute: number };
   experience: Record<string, Partial<Record<string, number>>>;
 };

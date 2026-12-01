@@ -1,0 +1,211 @@
+import { bound, sum } from "./attributes.ts";
+import { ancestors, conditions, location, open } from "./places.ts";
+import { MINUTE } from "./types.ts";
+import type { Action, Effects, Environment, Fact, LifeConfig, Metrics, Person, Route, Run } from "./types.ts";
+
+export type Choice = {
+  id: string; source: string; score: number; route?: Route; resume?: Run; plan?: string; counterpart?: string;
+};
+export type ActionWorld = {
+  config: LifeConfig; person: Person; env: Environment; now: number; actor: string;
+  peerPlace: (id: string) => string | null; fact: (fact: Fact) => void;
+  resource: (id: string, delta: number, balance: number, source: string) => void;
+};
+
+export function progress(run: Run, now: number): number {
+  return Math.min(run.duration, run.elapsed + now - run.segmentStart);
+}
+
+function phaseTime(run: Run, item: { at: number }): number {
+  return Math.ceil(run.duration * item.at);
+}
+
+export function nextAction(w: ActionWorld): number {
+  return Math.min(...w.person.active.map((run) => {
+    const phase = w.config.actions[run.id]!.phases?.[run.phase];
+    return run.segmentStart - run.elapsed + (phase ? phaseTime(run, phase) : run.duration);
+  }), ...w.person.suspended.map((run) => run.suspendedUntil!));
+}
+
+function emit(w: ActionWorld, run: Run, phase: Fact["phase"], done: number, reason?: string): void {
+  w.fact({
+    actor: w.actor, action: run.id, serial: run.serial, phase, progress: done / run.duration, place: w.person.place,
+    ...(reason ? { reason } : {}),
+    ...(run.route ? { destination: run.route.nodes.at(-1)!, route: run.route } : {}),
+    ...(run.counterpart ? { counterpart: run.counterpart } : {}),
+  });
+}
+
+export function applyEffects(w: ActionWorld, effects: Effects, source: string): void {
+  const { config, person } = w;
+  for (const [id, change] of Object.entries(effects.resources ?? {})) {
+    const previous = sum(person.resources, id);
+    const balance = Math.min(config.inventoryCaps[id]!, previous + change);
+    if (!Number.isSafeInteger(balance) || balance < 0) throw new Error(`资源结算无效：${id} = ${balance}`);
+    person.resources[id] = balance;
+    if (balance !== previous) w.resource(id, balance - previous, balance, source);
+  }
+  for (const [id, delta] of Object.entries(effects.attributes ?? {})) {
+    if (config.attributes.rates[id]?.enabled !== false) person.attributes[id] = bound(person.attributes[id]! + delta);
+  }
+  for (const [id, delta] of Object.entries(effects.mood ?? {})) person.mood.immediate[id] = bound(person.mood.immediate[id]! + delta);
+}
+
+export function compatible(a: Action, b: Action): boolean {
+  return !a.channels.some((ch) => b.channels.includes(ch)) &&
+    !a.excludes?.some((tag) => b.tags?.includes(tag)) && !b.excludes?.some((tag) => a.tags?.includes(tag));
+}
+
+export function conflicts(w: ActionWorld, id: string): Run[] {
+  return w.person.active.filter((r) => !compatible(w.config.actions[id]!, w.config.actions[r.id]!));
+}
+
+export function canInterrupt(w: ActionWorld, run: Run): boolean {
+  const rule = w.config.actions[run.id]!.interrupt;
+  return rule !== false && progress(run, w.now) >= (rule?.minMinutes ?? 0) * MINUTE;
+}
+
+export function reserves(def: Action, phase = 0): Metrics {
+  const result: Metrics = {};
+  for (const step of def.phases?.slice(phase) ?? []) {
+    for (const [id, amount] of Object.entries(step.resources ?? {})) {
+      if (amount < 0) result[id] = sum(result, id) - amount;
+    }
+  }
+  return result;
+}
+
+export function available(w: ActionWorld, id: string, stopping: Run[] = []): number {
+  return sum(w.person.resources, id) - w.person.active.reduce((total, run) =>
+    total + (stopping.includes(run) ? 0 : sum(run.reserved, id)), 0);
+}
+
+function resourceBlock(w: ActionWorld, held: Metrics, stopping: Run[]): string | null {
+  const costs: Metrics = {};
+  for (const run of stopping) {
+    const rule = w.config.actions[run.id]!.interrupt;
+    for (const [key, amount] of Object.entries((rule && rule.cost) || {})) costs[key] = sum(costs, key) + amount;
+  }
+  for (const id of new Set([...Object.keys(held), ...Object.keys(costs)])) {
+    if (available(w, id, stopping) + sum(costs, id) < sum(held, id)) return `resource:${id}`;
+  }
+  return null;
+}
+
+export function localBlock(w: ActionWorld, id: string, at: number, place: string, counterpart?: string): string | null {
+  const def = w.config.actions[id]!;
+  if (Object.keys(w.person.statuses).some((status) =>
+    w.config.states[status]!.excludes?.some((tag) => def.tags?.includes(tag)))) return "state-conflict";
+  if (counterpart && w.peerPlace(counterpart) !== place) return "not-present";
+  // Actions without place restrictions (e.g. water, device chat, idle) remain usable in a closed area.
+  if (id === w.config.waitAction) return null;
+  if (!def.place && !def.facility && !def.present) return Object.hasOwn(w.config.places, place) &&
+    !ancestors(w.config, place).some((p) => w.config.places[p]!.actions && !w.config.places[p]!.actions!.includes(id))
+    ? null : "action-not-allowed";
+  return conditions(w.config, w.env, place, def, at, (peer) => w.peerPlace(peer) === place, id);
+}
+
+export function actionBlock(w: ActionWorld, choice: Choice): string | null {
+  if (w.person.active.some((run) => run.id === choice.id)) return "already-running";
+  const blockers = conflicts(w, choice.id);
+  if (blockers.some((run) => !canInterrupt(w, run))) return "protected-action";
+  const def = w.config.actions[choice.id]!;
+  const here = location(w.person);
+  if (here === null && (def.place || def.facility || def.present || choice.counterpart)) return "in-transit";
+  const condition = choice.route ? null : localBlock(w, choice.id, w.now, w.person.place, choice.counterpart);
+  return condition ?? resourceBlock(w, reserves(def, choice.resume?.phase), blockers);
+}
+
+function abandon(w: ActionWorld, run: Run, reason: string): void {
+  w.person.suspended = w.person.suspended.filter((item) => item !== run);
+  emit(w, run, "abandon", run.elapsed, reason);
+}
+
+function interrupt(w: ActionWorld, run: Run, reason: string, forced = false): void {
+  const rule = w.config.actions[run.id]!.interrupt;
+  const elapsed = progress(run, w.now);
+  w.person.active = w.person.active.filter((item) => item !== run);
+  if (forced) {
+    run.reserved = {};
+    emit(w, run, "fail", elapsed, reason);
+    return;
+  }
+  if (rule && rule.cost) applyEffects(w, { resources: rule.cost }, `${run.id}:interrupt`);
+  run.reserved = {};
+  emit(w, run, "interrupt", elapsed, reason);
+  if (rule && rule.resume) {
+    const old = w.person.suspended.find((item) => item.id === run.id);
+    if (old) abandon(w, old, "replaced");
+    run.elapsed = elapsed;
+    run.suspendedUntil = w.now + (rule.expiresMin ?? w.config.fallbackMin) * MINUTE;
+    w.person.suspended.push(run);
+  } else {
+    emit(w, run, "abandon", elapsed, reason);
+  }
+}
+
+export function startAction(w: ActionWorld, choice: Choice): void {
+  const def = w.config.actions[choice.id]!;
+  for (const other of conflicts(w, choice.id)) interrupt(w, other, choice.source);
+  const run = choice.resume;
+  if (run) {
+    w.person.suspended = w.person.suspended.filter((item) => item !== run);
+    delete run.suspendedUntil;
+    run.segmentStart = w.now;
+    run.reserved = reserves(def, run.phase);
+    w.person.active.push(run);
+    emit(w, run, "resume", run.elapsed);
+    return;
+  }
+  const previous = w.person.suspended.find((item) => item.id === choice.id);
+  if (previous) abandon(w, previous, "new-action");
+  const started: Run = {
+    serial: w.person.nextRun++, id: choice.id, start: w.now, segmentStart: w.now, elapsed: 0,
+    duration: (choice.route?.travelMinutes ?? def.minutes) * MINUTE, phase: 0, reserved: reserves(def),
+    ...(choice.route ? { route: choice.route } : {}), ...(choice.plan ? { plan: choice.plan } : {}),
+    ...(choice.counterpart ? { counterpart: choice.counterpart } : {}),
+  };
+  w.person.active.push(started);
+  emit(w, started, "start", 0);
+}
+
+// Close completed milestones before evaluating a replacement at that same instant.
+export function finishDue(w: ActionWorld): string[] {
+  const triggers: string[] = [];
+  for (const run of w.person.suspended.slice()) {
+    if (run.suspendedUntil! <= w.now) {
+      abandon(w, run, "resume-window-expired");
+      triggers.push(`abandon:${run.id}`);
+    }
+  }
+  const before = location(w.person);
+  for (const run of w.person.active.slice()) {
+    const def = w.config.actions[run.id]!;
+    const elapsed = progress(run, w.now);
+    const destination = run.route?.nodes.at(-1);
+    const blocked = destination ? (elapsed >= run.duration && !open(w.config, w.env, destination, w.now) ? "destination-closed" : null)
+      : localBlock(w, run.id, w.now, before ?? w.person.place, run.counterpart);
+    if (blocked) {
+      interrupt(w, run, blocked, true);
+      triggers.push(`fail:${run.id}`);
+      continue;
+    }
+    for (const phase of def.phases?.slice(run.phase) ?? []) {
+      if (phaseTime(run, phase) > elapsed) break;
+      applyEffects(w, phase, `${run.id}:phase-${run.phase + 1}`);
+      run.phase++;
+      run.reserved = reserves(def, run.phase);
+      if (elapsed < run.duration) {
+        emit(w, run, "progress", elapsed);
+        triggers.push(`progress:${run.id}`);
+      }
+    }
+    if (elapsed >= run.duration) {
+      if (destination) w.person.place = destination;
+      w.person.active = w.person.active.filter((item) => item !== run);
+      emit(w, run, "complete", elapsed);
+      triggers.push(`complete:${run.id}`);
+    }
+  }
+  return triggers;
+}

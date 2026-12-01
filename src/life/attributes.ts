@@ -45,10 +45,16 @@ export function project(config: LifeConfig, person: Person, at: number) {
     const base = ordinary[id]!;
     return [id, bound(base + (person.mood.immediate[id]! - base) * 2 ** (-hours / def.halfLifeHours))];
   }));
-  const physical = Object.values(attributes);
+  let comfort = 0;
+  let weight = 0;
+  for (const [id, amount] of Object.entries(config.comfortWeights)) {
+    if (config.attributes.rates[id]?.enabled === false) continue;
+    comfort += attributes[id]! * amount;
+    weight += amount;
+  }
   return {
     attributes, ordinary, immediate,
-    derived: { comfort: physical.reduce((a, b) => a + b, 0) / Math.max(1, physical.length) },
+    derived: { comfort: weight > 0 ? comfort / weight : 0 },
   };
 }
 
