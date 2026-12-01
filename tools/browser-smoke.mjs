@@ -22,6 +22,17 @@ async function offlineContext() {
   return context;
 }
 const context = await offlineContext();
+// Fix the device date used to seed a campus world. Leave performance.now and the real
+// browser timers intact so queued ticks cannot deliver an earlier monotonic reading.
+async function mondayMorning(page) {
+  await page.addInitScript((fixed) => {
+    const NativeDate = Date;
+    window.Date = class extends NativeDate {
+      constructor(...args) { super(...(args.length ? args : [fixed])); }
+      static now() { return fixed; }
+    };
+  }, Date.parse("2026-12-06T23:00:00Z"));
+}
 const currentMs = async (page) => Number(await page.locator("#virtual-time").getAttribute("data-ms"));
 const statusMeets = async (page, hasText) => page.locator("#status").filter({ hasText }).waitFor({ state: "visible", timeout: 5000 });
 
@@ -151,7 +162,7 @@ try {
   await corrupt.close();
 
   const life = await context.newPage();
-  await life.clock.setFixedTime(new Date("2026-12-06T23:00:00Z")); // Monday 07:00 HKT
+  await mondayMorning(life); // Monday 07:00 HKT
   await life.goto(url + "?mode=p2");
   assert.equal(await life.getByRole("heading", { name: "P2 · 生活试验场" }).isVisible(), true);
   assert.match(await life.locator("#life-physical").innerText(), /饱腹.*82/);
@@ -188,7 +199,7 @@ try {
   await life.getByLabel("观察角色").selectOption("friend");
   assert.doesNotMatch(await life.locator("#life-action").innerText(), /回应神明/);
   const story = await (await offlineContext()).newPage(); // Separate virtual browser clock from the P2 page.
-  await story.clock.setFixedTime(new Date("2026-12-06T23:00:00Z")); // Monday 07:00 Hong Kong
+  await mondayMorning(story); // Monday 07:00 Hong Kong
   await story.goto(url);
   await story.getByRole("button", { name: "暂停", exact: true }).click();
   assert.match(await story.locator("#story-node").innerText(), /借作业.*待触发/);
