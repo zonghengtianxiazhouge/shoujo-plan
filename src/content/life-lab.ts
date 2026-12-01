@@ -68,7 +68,7 @@ export const lifeLab: LifeConfig = {
     walk: { label: "步行", minutes: 1, channels: ["body"], tags: ["awake", "walking"], intensity: 1, interrupt: false },
     eat: {
       label: "吃一份主餐", minutes: 26, channels: ["body", "hands"], tags: ["awake"], facility: "table", intensity: .12,
-      interrupt: { resume: true, minMinutes: 6, expiresMin: 90, commitment: 35 },
+      interrupt: { minMinutes: 6, commitment: 35 },
       auto: { need: "hunger", minimum: 45 },
       phases: [{ at: .45, resources: { portions: -1 }, attributes: { satiety: 33 } }, { at: 1, attributes: { satiety: 16 }, mood: { ease: 4 } }],
     },

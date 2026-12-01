@@ -182,8 +182,9 @@ export function startAction(w: ActionWorld, choice: Choice): void {
 export function finishDue(w: ActionWorld): string[] {
   const triggers: string[] = [];
   for (const run of w.person.suspended.slice()) {
-    if (run.suspendedUntil! <= w.now) {
-      abandon(w, run, "resume-window-expired");
+    const rule = w.config.actions[run.id]!.interrupt;
+    if (!rule || !rule.resume || run.suspendedUntil! <= w.now) {
+      abandon(w, run, !rule || !rule.resume ? "not-resumable" : "resume-window-expired");
       triggers.push(`abandon:${run.id}`);
     }
   }
