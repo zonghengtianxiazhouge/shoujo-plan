@@ -50,8 +50,11 @@ export function availability(w: QueryWorld, actor: string, action: string, start
   }
   for (const other of Object.values(story.active)) {
     const slot = other.slot;
-    if (!slot || other.id === chain.id || !slot.actors.includes(actor) || !overlap(start, end, slot.depart, slot.end) ||
-      compatible(proposed, life.actions[slot.action]!)) continue;
+    if (!slot || other.id === chain.id || !slot.actors.includes(actor) || other.frozenAt !== null) continue;
+    const travelConflict = slot.depart < slot.start && overlap(start, end, slot.depart, slot.start) &&
+      !compatible(proposed, life.actions[life.travelAction]!);
+    const visitConflict = overlap(start, end, slot.start, slot.end) && !compatible(proposed, life.actions[slot.action]!);
+    if (!travelConflict && !visitConflict) continue;
     if (slot.stage === "actual") hard = true;
     else cost += 30;
     reasons.push(`appointment:${actor}:${slot.stage}`);
@@ -87,7 +90,10 @@ export function queryValue(w: QueryWorld, q: Query): { ok: boolean; value: numbe
       const f = [...story.facts].reverse().find((f) => f.tag === q.tag && f.at <= at);
       evidence = f?.id ?? null; truth = f !== undefined; break;
     }
-    case "known": truth = story.observations.some((o) => o.observer === q.actor && o.tag === q.tag && o.at <= at); break;
+    case "known": {
+      const o = story.observations.slice().reverse().find((item) => item.observer === q.actor && item.tag === q.tag && item.at <= at);
+      truth = o !== undefined; evidence = o?.fact ?? null; break;
+    }
     case "free": {
       const start = chain.origin + q.minute * MINUTE;
       const slot = availability(w, q.actor, q.action, start, start + q.duration * MINUTE);
@@ -103,12 +109,12 @@ export function availableResource(w: QueryWorld, actor: string, key: string): nu
   return sum(p.resources, key) - p.active.reduce((held, run) => held + sum(run.reserved, key), 0);
 }
 
-export function chooseSlot(w: QueryWorld, offer: Appointment): { slot: Slot | null; reason: string[] } {
+export function chooseSlot(w: QueryWorld, offer: Appointment, departure = w.ctx.nowMs): { slot: Slot | null; reason: string[] } {
   const { chain, life, story, ctx } = w;
   const env = lifeEnvironment(ctx);
   const action = life.actions[offer.action]!;
   const duration = action.minutes * MINUTE;
-  const first = Math.max(ctx.nowMs, chain.origin + offer.earliest * MINUTE);
+  const first = Math.max(departure, chain.origin + offer.earliest * MINUTE);
   const last = Math.min(chain.deadline, chain.origin + offer.latest * MINUTE) - duration;
   const points = new Set([first, last]);
   const add = (ms: number) => { if (ms >= first && ms <= last) points.add(ms); };
@@ -149,21 +155,25 @@ export function chooseSlot(w: QueryWorld, offer: Appointment): { slot: Slot | nu
     }
     if (impossible) continue;
     // Both the proposed start and a start after travelling from a boundary are valid candidates.
-    for (const start of new Set([Math.max(first, ctx.nowMs + longest, anchor), anchor + longest])) {
+    for (const start of new Set([Math.max(first, departure + longest, anchor), anchor + longest])) {
       const end = start + duration;
       const depart = start - longest;
-      if (start > last || depart < ctx.nowMs || !open(life, env, place, end - 1) ||
+      if (start > last || depart < departure || !open(life, env, place, end - 1) ||
           conditions(life, env, place, action, start, (id) => lifePeerPlace(life, ctx, id) === place, offer.action)) {
         rejected.add("window-or-place"); continue;
       }
-      const conflicts = offer.actors.map((actor) => availability(w, actor, offer.action, depart, end));
+      const conflicts = offer.actors.flatMap((actor) => [
+        ...((depart < start && !compatible(life.actions[life.travelAction]!, action))
+          ? [availability(w, actor, life.travelAction, depart, start)] : []),
+        availability(w, actor, offer.action, start, end),
+      ]);
       if (conflicts.some((r) => r.hard)) {
         for (const reason of conflicts.flatMap((c) => c.reasons)) rejected.add(reason);
         continue;
       }
       const cost = conflicts.reduce((n, c) => n + c.cost, longest / MINUTE * life.inertia.travelPerMinute);
       const slot = { start, end, depart, actors: offer.actors, action: offer.action, place, cost, stage: "soft" as const,
-        done: [], reason: conflicts.flatMap((c) => c.reasons), offer, changes: 0 };
+        done: [], reason: [...new Set(conflicts.flatMap((c) => c.reasons))], offer, changes: 0 };
       if (!best || cost < best.cost || cost === best.cost && start < best.start) best = slot;
     }
   }

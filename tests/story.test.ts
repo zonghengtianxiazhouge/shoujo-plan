@@ -4,12 +4,12 @@ import { campusLife, campusStories, bookstoreDraft } from "../src/content/story-
 import { lifeLab } from "../src/content/life-lab.ts";
 import { DAY_MS } from "../src/core/clock.ts";
 import type { Json } from "../src/core/json.ts";
-import { createLifeRegistry, lifeView, startLifeWorld } from "../src/life/runtime.ts";
+import { createLifeRegistry, lifeView, sendLifeInput, startLifeWorld } from "../src/life/runtime.ts";
 import { MINUTE } from "../src/life/types.ts";
 import { mockStoryProposal } from "../src/model/story-mock.ts";
 import { readManualSave, writeManualSave } from "../src/storage/schemas.ts";
 import { knownBy, sift, trace } from "../src/story/ledger.ts";
-import { createStoryRegistry, restoreStoryWorld, sendStoryInput, startStoryWorld, STORY, STORY_TIMER, storyView, upgradeP2 } from "../src/story/runtime.ts";
+import { createStoryRegistry, restoreStoryWorld, sendStoryInput, startStoryWorld, STORY, STORY_DAY, STORY_TIMER, storyView, upgradeP2 } from "../src/story/runtime.ts";
 import type { StoryOptions } from "../src/story/runtime.ts";
 import type { StoryState } from "../src/story/types.ts";
 
@@ -58,6 +58,7 @@ test("campus loan closes across days, applying real inventory, causality, knowle
   assert.ok(result.characters.friend!.every((c) => c.evidence.every((id) => id.startsWith("o-") &&
     knownBy(told, "friend", (day + 1) * DAY_MS - 1).some((o) => o.id === id))));
   assert.ok(state.facts.some((f) => f.tag === "bookstore-visited"));
+  assert.ok(state.reports.some((r) => r.world.some((c) => c.pattern === "commitment-outcome")));
   assert.equal(state.facts.filter((f) => f.tag === "activity-result" && (f.data as { action: string }).action === "book-browse").length, 2);
 });
 
@@ -66,6 +67,11 @@ test("dynamic version, bad references, invalid effects and capacity reject atomi
   const draft = mockStoryProposal();
   assert.throws(() => sendStoryInput(engine, add("invalid", { ...draft as object, script: "run()" } as Json)), /未知字段/);
   const before = engine.snapshot();
+  assert.throws(() => sendStoryInput(engine, add("not-authorized", {
+    id: "not-authorized", version: 1, deadline: 20, size: "small", entry: "start",
+    nodes: { start: { kind: "objective", start: 0, end: 20, branches: [{ on: "done", next: "completed", tag: "tag",
+      effects: [{ type: "environment", place: "school", closed: true }] }] } },
+  })), /不可直接修改/);
   assert.throws(() => sendStoryInput(engine, add("bad-reference", {
     id: "bad-reference", version: 1, deadline: 20, size: "small", entry: "start",
     nodes: { start: { kind: "objective", start: 0, end: 20, branches: [{ on: "done", next: "missing", tag: "tag" }] } },
@@ -106,6 +112,55 @@ test("dynamic version, bad references, invalid effects and capacity reject atomi
   assert.equal(engine.snapshot().world.events.some((e) => e.id === STORY_TIMER), false);
   const loaded = restoreStoryWorld(registry, life, readManualSave(writeManualSave(engine.snapshot())));
   assert.deepEqual(loaded.snapshot(), engine.snapshot());
+});
+
+test("ordinary capacity can shrink without deletion; replacing related future plans is atomic and causal", () => {
+  const { engine } = world({});
+  const draft: Json = { id: "wait-for-proof", version: 1, deadline: 25, size: "small", entry: "waiting", nodes: {
+    waiting: { kind: "objective", start: 10, end: 25, conditions: [{ type: "fact", tag: "missing-trigger" }],
+      branches: [{ on: "done", next: "completed", tag: "never-progress" }] },
+  }};
+  for (let i = 0; i < 15; i++) sendStoryInput(engine, add(`pending-${i}`, draft));
+  assert.throws(() => sendStoryInput(engine, add("extra", draft)), /容量/);
+  sendStoryInput(engine, { op: "limits", request: "reduce-limit", limits: { active: 14 } });
+  assert.equal(Object.keys(storyView(engine).active).length, 15);
+  const snapshot = engine.snapshot();
+  assert.throws(() => sendStoryInput(engine, { op: "replace", request: "bad-replacement", id: "replacement",
+    replaces: ["pending-0","pending-1"], definition: { script: "no" } }), /未知字段/);
+  assert.deepEqual(engine.snapshot(), snapshot);
+  sendStoryInput(engine, { op: "replace", request: "merge-plans", id: "replacement", replaces: ["pending-0","pending-1"], definition: draft });
+  assert.equal(Object.keys(storyView(engine).active).length, 14);
+  assert.deepEqual(storyView(engine).active.replacement?.causes, ["f-0","f-1"]);
+  engine.advanceVirtual(minutes(25));
+  const state = storyView(engine);
+  assert.equal(state.archive.replacement?.status, "expired");
+  assert.ok(trace(state, state.archive.replacement!.latest!, "causes").every((f) => f.kind === "canceled"));
+  assert.equal(engine.snapshot().world.events.some((e) => e.id === STORY_TIMER), false);
+});
+
+test("a schedule change after acceptance can make a shared trip fail without spending either actor's money", () => {
+  const life = campusLife();
+  const classPlan = life.actors.lead!.weekly[0]!;
+  classPlan.days = [6];
+  classPlan.start = 720;
+  const registry = createStoryRegistry(life);
+  const startMs = Date.UTC(2026, 11, 12, 8);
+  const engine = startStoryWorld(registry, { startMs, seed });
+  const raw = bookstoreDraft() as { nodes: { invite: { start: number; end: number; offer: { earliest: number; latest: number } };
+    visit: { start: number; end: number } } };
+  Object.assign(raw.nodes.invite, { start: 0, end: 25 });
+  Object.assign(raw.nodes.invite.offer, { earliest: 115, latest: 143 });
+  Object.assign(raw.nodes.visit, { start: 95, end: 161 });
+  sendStoryInput(engine, add("book-after-change", raw));
+  assert.equal(storyView(engine).active["book-after-change"]?.slot?.stage, "soft");
+  sendLifeInput(engine, { type: "schedule", actor: "lead", id: "lesson", day: Math.floor(startMs / DAY_MS),
+    override: { place: "classroom", start: 596, window: 45 } });
+  engine.advanceVirtual(minutes(150));
+  const state = storyView(engine);
+  assert.equal(state.archive["book-after-change"]?.status, "failed");
+  assert.ok(state.facts.some((f) => f.tag === "bookstore-absent"));
+  assert.equal(state.facts.some((f) => f.tag === "bookstore-visited"), false);
+  assert.ok(lifeView(engine, life).people.every((p) => p.resources.zine === undefined));
 });
 
 test("encounter RNG remains locked across wakes, save, and a future revision; only a material change unlocks", () => {
@@ -184,4 +239,22 @@ test("restore rejects broken references, while explicit P2 upgrade preserves old
   assert.deepEqual(storyView(upgraded).facts, []);
   assert.deepEqual(storyView(upgraded).observations, []);
   assert.deepEqual(restoreStoryWorld(registry, life, upgraded.snapshot()).snapshot(), upgraded.snapshot());
+});
+
+test("an unaffordable effect never emits confirmation or leaves an expired task; duplicate daily events do not generate twice", () => {
+  const { engine } = world({});
+  sendStoryInput(engine, add("too-expensive", { id: "unaffordable", version: 1, deadline: 5, size: "small", entry: "cost",
+    nodes: { cost: { kind: "objective", start: 0, end: 5, branches: [{ on: "done", next: "completed", tag: "purchase-confirmed",
+      effects: [{ type: "resource", actor: "lead", key: "coins", delta: -100 }] }] } },
+  }));
+  assert.equal(storyView(engine).active["too-expensive"]?.decision.reasons[0], "effect-resource-unavailable");
+  engine.advanceVirtual(minutes(5));
+  assert.equal(storyView(engine).archive["too-expensive"]?.status, "expired");
+  assert.equal(storyView(engine).facts.some((f) => f.tag === "purchase-confirmed"), false);
+  assert.equal(engine.snapshot().world.events.some((e) => e.id === STORY_TIMER), false);
+  const next = storyView(engine).day!.at;
+  engine.scheduleAt(next, STORY_DAY, null);
+  engine.advanceVirtual(next - engine.nowMs);
+  assert.equal(storyView(engine).reports.length, 1);
+  assert.equal(engine.snapshot().world.events.filter((e) => e.id === STORY_DAY).length, 1);
 });

@@ -113,7 +113,8 @@ export function perform(w: QueryWorld, until: number, notify: Notify): SlotResul
         earliest: Math.max(slot.offer.earliest, Math.floor((now - chain.origin) / MINUTE) + 1) }).slot;
       if (later && later.start > slot.start && later.end <= until) {
         for (const actor of slot.actors) cancelStoryLife(life, ctx, actor, chain.id);
-        chain.slot = { ...later, changes: 1, offer: slot.offer };
+        chain.slot = { ...later, changes: 1, offer: slot.offer,
+          ...(slot.commitment ? { commitment: slot.commitment } : {}) };
         const mark = fact(w, "appointment-adjusted", "revised", { reason, old: slot.start, start: later.start }, 3, later.actors, later.place);
         notify(["appointment", `fact:${mark.tag}`], mark.id);
         return { kind: "wait", at: Math.min(until, Math.max(now + 1, later.depart)) };

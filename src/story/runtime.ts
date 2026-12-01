@@ -180,7 +180,17 @@ function advanceBranch(w: QueryWorld, on: string, p: { reasons: string[]; eviden
   if (on !== "timeout") w.chain.started = true;
   w.chain.visits[w.chain.node] = (w.chain.visits[w.chain.node] ?? 0) + 1;
   w.chain.causes.push(...p.evidence);
-  branchFact(w, b, { node: w.chain.node, score: p.score ?? null, reasons: p.reasons }, n.importance, notify);
+  if (n.kind === "choice" && !w.chain.entered && on !== "timeout") {
+    const invite = fact(w, "choice-presented", "invitation", { node: w.chain.node, proposedSlot: p.slot?.start ?? null },
+      0, n.offer?.actors ?? [n.score!.actor], null, p.evidence);
+    notify([`fact:${invite.tag}`], invite.id);
+  }
+  const commitment = w.chain.slot?.commitment;
+  const mark = branchFact(w, b, { node: w.chain.node, score: p.score ?? null, reasons: p.reasons }, n.importance, notify);
+  if (p.slot) p.slot.commitment = mark.id;
+  if (n.perform && commitment && !mark.causes.some((ref) => ref.id === commitment)) {
+    mark.causes.push({ id: commitment, reason: "original-appointment" });
+  }
   if (terminal.has(b.next)) { end(w, b.next as Status, on, notify); return; }
   if (n.perform) closeSlot(w, notify);
   if (on !== "retry" && (w.chain.visits[b.next] ?? 0) >= d.nodes[b.next]!.repeat) {
@@ -227,15 +237,25 @@ function tick(life: LifeConfig, ctx: SimulationContext, state: StoryState, chain
 }
 
 function input(life: LifeConfig, ctx: SimulationContext, raw: Json): void {
-  const o = row(raw, "op request id definition causes freeze actor to observation limits", "剧情请求");
+  const o = row(raw, "op request id definition causes replaces freeze actor to observation limits", "剧情请求");
   const request = identifier(o.request);
   const state = get(ctx);
   if (!state.day) throw new Error("故事世界尚未初始化");
   if (state.inputs.includes(request)) return;
   const notify: Notify = (keys, cause) => signal(ctx, keys, cause);
-  if (o.op === "register") {
+  if (o.op === "register" || o.op === "replace") {
     if (o.causes !== undefined && (!Array.isArray(o.causes) || o.causes.length > 8)) throw new Error("因果输入超限");
-    register(life, ctx, state, identifier(o.id), o.definition!, (o.causes as Json[] ?? []).map(identifier));
+    const proof = (o.causes as Json[] ?? []).map(identifier);
+    if (o.op === "replace") {
+      if (!Array.isArray(o.replaces) || !o.replaces.length || o.replaces.length > 4) throw new Error("需指定要合并的未来计划");
+      for (const old of new Set(o.replaces.map(identifier))) {
+        const c = Object.hasOwn(state.active, old) ? state.active[old] : undefined;
+        if (!c || c.slot && c.slot.stage !== "soft") throw new Error("只能替换尚未执行的计划");
+        end(wFor(life, ctx, state, c), "canceled", "future-replaced", notify);
+        proof.push(c.latest!);
+      }
+    }
+    register(life, ctx, state, identifier(o.id), o.definition!, proof);
   } else if (o.op === "limits") {
     state.limits = limits({ ...state.limits, ...row(o.limits, Object.keys(defaultLimits).join(" "), "容量") });
   } else if (o.op === "tell") {
@@ -324,12 +344,11 @@ export function createStoryRegistry(life: LifeConfig, options: StoryOptions = {}
       save(ctx, state);
     } });
     r.registerEvent({ id: SIGNAL, handle(ctx, raw) {
-      const { keys, cause } = from<{ keys: string[]; cause: string | null }>(raw);
+      const { keys } = from<{ keys: string[]; cause: string | null }>(raw);
       const state = get(ctx);
       const watch = watchOf(state);
       for (const id of new Set(keys.flatMap((key) => watch[key] ?? []))) {
         const chain = state.active[id]!;
-        if (cause && cause !== chain.latest && !chain.causes.includes(cause)) chain.causes.push(cause);
         setTimer(ctx, chain, ctx.nowMs);
       }
       save(ctx, state);
@@ -351,6 +370,7 @@ export function createStoryRegistry(life: LifeConfig, options: StoryOptions = {}
     } });
     r.registerEvent({ id: STORY_DAY, handle(ctx) {
       const state = get(ctx);
+      if (state.day?.at !== ctx.nowMs) return;
       const day = dayNumber(ctx.nowMs) - 1;
       if (state.lastDay !== null && day <= state.lastDay) return;
       const report = sift(state, day, Object.keys(life.actors), Object.values(state.active));

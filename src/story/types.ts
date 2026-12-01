@@ -37,7 +37,8 @@ export type Status = "pending" | "active" | "paused" | "completed" | "failed" | 
 export type Timer = { at: number; sequence: number };
 export type Lock = { attempts: number; chance: number; draw: number; pass: boolean; value: number | null; fingerprint: string | null; locked: boolean };
 export type Slot = { start: number; end: number; depart: number; actors: string[]; action: string; place: string; cost: number;
-  stage: "soft" | "travel" | "actual"; done: string[]; reason: string[]; offer: Appointment; changes: number };
+  stage: "soft" | "travel" | "actual"; done: string[]; reason: string[]; offer: Appointment; changes: number;
+  commitment?: string };
 export type Chain = {
   id: string; definition: string; version: number; origin: number; deadline: number; status: Status;
   node: string; entered: boolean; visits: Metrics; timer: Timer | null; latest: string | null;

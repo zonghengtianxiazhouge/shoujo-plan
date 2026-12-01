@@ -61,6 +61,7 @@ export function assertStoryRestore(snapshot: EngineSnapshot, state: StoryState, 
         !s.actors.length || !s.actors.every((id) => Object.hasOwn(life.actors, id)) ||
         new Set(s.actors).size !== s.actors.length || !s.done.every((id) => s.actors.includes(id)) ||
         new Set(s.done).size !== s.done.length || !["soft","travel","actual"].includes(s.stage) ||
+        s.commitment !== undefined && !state.facts.some((f) => f.id === s.commitment && f.chain === c.id && f.kind === "accept") ||
         s.depart > s.start || s.start >= s.end || s.end > c.deadline) fail(`占用错误：${key}`);
     if (s.stage !== "soft") owned.set(key, new Set(s.actors));
     if (s.stage === "actual") for (const who of s.actors) {

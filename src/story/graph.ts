@@ -59,7 +59,11 @@ export function evaluate(w: QueryWorld, node: Node): Proposal {
   if (node.kind === "choice") {
     const s = node.score!;
     const p = lifeActor(w.ctx, s.actor);
-    const proposal = node.offer ? chooseSlot(w, node.offer) : null;
+    const accepted = node.branches.find((b) => b.on === "accept")!;
+    const target = w.story.definitions[`${w.chain.definition}@${w.chain.version}`]!.nodes[accepted.next];
+    const proposal = node.offer && target ? chooseSlot(w, {
+      ...node.offer, latest: Math.min(node.offer.latest, target.end - 1),
+    }, Math.max(now, time(w, target.start))) : null;
     const score = s.base + (p.traits[s.trait] ?? 0) * s.weight +
       (s.other ? (w.story.relationships[s.actor]?.[s.other] ?? 0) * (s.relationWeight ?? 0) : 0) - (proposal?.slot?.cost ?? 0);
     const accept = score >= s.threshold && (!proposal || proposal.slot);
