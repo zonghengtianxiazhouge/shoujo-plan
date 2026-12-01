@@ -10,6 +10,7 @@ export interface VisiblePerson {
   readonly activity: string;
   readonly pose: Pose;
   readonly speaking: boolean;
+  readonly talkingTo?: string;
   readonly travelProgress: number;
 }
 export interface Observation {
@@ -26,7 +27,6 @@ export interface Observation {
 }
 export interface Moment { readonly at: number; readonly text: string }
 export interface Notebook { readonly memories: readonly Moment[]; readonly history: readonly Moment[] }
-export interface TownPlace { readonly name: string; readonly here: boolean }
 export type Command =
   | { type: "say"; text: string }
   | { type: "intervene"; power: string }

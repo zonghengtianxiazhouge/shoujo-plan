@@ -20,9 +20,15 @@ export const activities: Readonly<Record<string, Activity>> = {
 export const lightNames: Record<Light, string> = { morning: "晨光", day: "日光", evening: "暮色", night: "夜色" };
 export const sceneKeys: Readonly<Record<string, SceneKey>> = { room: "room", classroom: "classroom", street: "street", shop: "shop" };
 // Only claims that the girl can put into her own words. No raw tag fallback.
-export const shareable: Readonly<Record<string, string>> = {
-  "notebook-lent": "我把笔记本借出去了。", "notebook-returned": "借出去的笔记本还回来了。",
-  "class-canceled": "我收到停课的通知了。", "teacher-accepted": "老师听了我的说明。", "teacher-warned": "老师提醒了我几句。",
-  "bookstore-promised": "我答应和同学去书店。", "bookstore-visited": "我和同学去过书店了。",
-  "bookstore-absent": "那次书店的约，我没能去成。",
+const shareable: Readonly<Record<string, string>> = {
+  "notebook-lent": "笔记本已经借出去了。", "notebook-returned": "借出去的笔记本还回来了。",
+  "class-canceled": "学校停课了。", "teacher-accepted": "老师听了那次说明。", "teacher-warned": "老师开口提醒了几句。",
+  "bookstore-promised": "去书店的事约好了。", "bookstore-visited": "书店的约定兑现了。", "bookstore-absent": "那次书店的约没能赴成。",
 };
+const sourceWords:Readonly<Record<string,string>>={notified:"收到消息说，",told:"我听人说，",witnessed:"我当时看见，",experienced:"我记得，"};
+export function sharedWords(value:unknown):string|undefined {
+  if(!value||typeof value!=="object"||!("tag" in value)||!("channel" in value))return;
+  const {tag,channel}=value;
+  if(typeof tag==="string"&&Object.hasOwn(shareable,tag)&&typeof channel==="string"&&Object.hasOwn(sourceWords,channel))
+    return sourceWords[channel]!+shareable[tag]!;
+}

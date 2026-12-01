@@ -189,7 +189,7 @@ try {
   assert.doesNotMatch(await life.locator("#life-action").innerText(), /回应神明/);
   const story = await (await offlineContext()).newPage(); // Separate virtual browser clock from the P2 page.
   await story.clock.setFixedTime(new Date("2026-12-06T23:00:00Z")); // Monday 07:00 Hong Kong
-  await story.goto(url);
+  await story.goto(url + "?mode=p3");
   await story.getByRole("button", { name: "暂停", exact: true }).click();
   assert.match(await story.locator("#story-node").innerText(), /借作业.*待触发/);
   await story.getByRole("button", { name: "故事推进 1 小时" }).click();
@@ -246,6 +246,10 @@ try {
   await story.locator("#import").setInputFiles({ name: "p2.json", mimeType: "application/json", buffer: lifeText });
   await statusMeets(story, /旧生活历史已保留/);
   assert.match(await story.locator("#story-total").innerText(), /0 \/ 15 条活跃/);
+  const standalone = await context.newPage();
+  await standalone.goto(new URL("../dist/debug/index.html", import.meta.url).href);
+  assert.equal(await standalone.locator("#story-title").isVisible(), true);
+  assert.equal(await standalone.locator("#player").count(), 0);
   assert.deepEqual(network, []);
   assert.deepEqual(pageErrors, []);
   console.log(`离线浏览器验收通过：Chromium ${browser.version()}，file://，0 HTTP(S) 请求；P0～P2、P3 模拟提案、认知视角、坏档拒绝与 P2 升级正常。`);

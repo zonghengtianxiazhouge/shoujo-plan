@@ -1,6 +1,6 @@
 import type { SimulationEngine } from "../core/engine.ts";
 import type { LifeConfig } from "../life/types.ts";
-import { activities, shareable } from "./catalog.ts";
+import { activities, sharedWords } from "./catalog.ts";
 import { SHARED } from "./interactions.ts";
 import type { Moment, Notebook } from "./types.ts";
 
@@ -11,8 +11,9 @@ export function notebookReader(engine: SimulationEngine, life: LifeConfig) {
   const lead = Object.keys(life.actors).find(id => life.actors[id]!.role === "protagonist");
   return (): Notebook => {
     for (const { id, atMs: at, kind, payload: p } of engine.historyTail(engine.historySize - cursor)) {
-      if (id === SHARED && kind === "behavior" && typeof p === "string" && Object.hasOwn(shareable, p)) {
-        const moment = { at, text: `她对你说：「${shareable[p]}」` };
+      const words = id === SHARED && kind === "behavior" ? sharedWords(p) : undefined;
+      if (words) {
+        const moment = { at, text: `她对你说：「${words}」` };
         memories.push(moment);
         history.push(moment);
       }

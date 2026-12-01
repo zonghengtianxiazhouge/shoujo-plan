@@ -6,14 +6,14 @@ import type { LifeConfig } from "../life/types.ts";
 import { knownBy } from "../story/ledger.ts";
 import { storyView } from "../story/runtime.ts";
 import { currentActivity } from "./adapter.ts";
-import { shareable } from "./catalog.ts";
+import { sharedWords } from "./catalog.ts";
 import type { Command, Feedback } from "./types.ts";
 
 export const SHARED = "observer.shared";
 // Store the claim that was actually spoken, not a link to a growing private notebook.
 export function registerSharedMemory(registry: SimulationRegistry): void {
   registry.registerBehavior({ id: SHARED, run(_ctx, claim) {
-    if (typeof claim !== "string" || !Object.hasOwn(shareable, claim)) throw new Error("未知的交流内容");
+    if (!sharedWords(claim)) throw new Error("未知的交流内容");
   } });
 }
 const phrases = {
@@ -56,8 +56,8 @@ export function perform(engine: SimulationEngine, life: LifeConfig, command: Com
     text = primary === "和你说话" ? "这会儿，在听你说话呀。" : `我在${primary}呢。`;
   }
   if (intent === "memory") {
-    const claim = knownBy(storyView(engine), lead, engine.nowMs).filter(o => Object.hasOwn(shareable, o.tag)).at(-1);
-    if (claim) { engine.runBehavior(SHARED, claim.tag); text = shareable[claim.tag]!; }
+    const claim = knownBy(storyView(engine), lead, engine.nowMs).filter(o => sharedWords(o)).at(-1);
+    if (claim) { engine.runBehavior(SHARED, {tag:claim.tag,channel:claim.channel}); text = sharedWords(claim)!; }
     else text = "一时想不出要讲哪件事呢。";
   }
   return { speaker: "少女", text, accepted: true };
