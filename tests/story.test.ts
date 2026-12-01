@@ -6,6 +6,7 @@ import { DAY_MS } from "../src/core/clock.ts";
 import type { Json } from "../src/core/json.ts";
 import { createLifeRegistry, lifeView, sendLifeInput, startLifeWorld } from "../src/life/runtime.ts";
 import { MINUTE } from "../src/life/types.ts";
+import type { Fact, Person } from "../src/life/types.ts";
 import { mockStoryProposal } from "../src/model/story-mock.ts";
 import { readManualSave, writeManualSave } from "../src/storage/schemas.ts";
 import { knownBy, sift, trace } from "../src/story/ledger.ts";
@@ -186,6 +187,45 @@ test("ordinary capacity can shrink without deletion; replacing related future pl
   assert.ok(trace(state, state.archive.replacement!.latest!, "causes").every((f) => f.kind === "canceled"));
   assert.equal(engine.snapshot().world.events.some((e) => e.id === STORY_TIMER), false);
 });
+
+for (const [place, travelMinutes] of [["room", 0], ["shop", 14]] as const) {
+  test(`an appointment in ${place} lets reading finish before a same-instant departure or start`, () => {
+    const life = campusLife();
+    life.actors.lead!.weekly = [];
+    life.actions.read!.auto = { base: 500, localOnly: true };
+    if (place === "room") Object.assign(life.actions["book-browse"]!, { place, facility: "bed" });
+    const registry = createStoryRegistry(life);
+    const engine = startStoryWorld(registry, { seed, startMs: Date.UTC(2026, 11, 12, 8) });
+    const reading = (engine.attribute("life.person.lead") as Person).active.find((r) => r.id === "read")!;
+    const draft = bookstoreDraft() as { nodes: { invite: { start: number; end: number;
+      offer: { actors: string[]; places: string[]; earliest: number; latest: number } };
+      visit: { start: number; end: number } } };
+    const start = 95 + travelMinutes;
+    Object.assign(draft.nodes.invite, { start: 0, end: 20 });
+    Object.assign(draft.nodes.invite.offer, { actors: ["lead"], places: [place], earliest: start, latest: start + 28 });
+    Object.assign(draft.nodes.visit, { start: 1, end: start + 35 });
+    sendStoryInput(engine, add("reading-boundary", draft));
+    assert.equal(storyView(engine).active["reading-boundary"]?.slot?.depart, engine.nowMs + minutes(95));
+    engine.advanceVirtual(minutes(95) - 1);
+    const before = engine.snapshot();
+    const [first] = before.world.events;
+    assert.equal(first?.id, STORY_TIMER);
+    const pages = (engine.attribute("life.person.lead") as Person).resources.pages ?? 0;
+    const resumed = restoreStoryWorld(registry, life, readManualSave(writeManualSave(before)));
+    engine.advanceVirtual(1);
+    const person = engine.attribute("life.person.lead") as Person;
+    assert.equal(person.resources.pages, pages + 1);
+    assert.equal(person.suspended.some((r) => r.serial === reading.serial), false);
+    const actions = engine.snapshot().journal.filter((e) => e.id === "life.action" && e.atMs === engine.nowMs)
+      .map((e) => e.payload as Fact).filter((f) => f.actor === "lead");
+    assert.deepEqual(actions.filter((f) => f.serial === reading.serial).map((f) => f.phase), ["complete"]);
+    assert.ok(actions.some((f) => f.origin === "reading-boundary" && f.phase === "start"));
+    engine.advanceVirtual(minutes(travelMinutes + 29));
+    resumed.advanceVirtual(minutes(travelMinutes + 29) + 1);
+    assert.equal(storyView(engine).archive["reading-boundary"]?.status, "completed");
+    assert.deepEqual(resumed.snapshot(), engine.snapshot());
+  });
+}
 
 test("a schedule change after acceptance can make a shared trip fail without spending either actor's money", () => {
   const life = campusLife();

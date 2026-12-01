@@ -1,11 +1,12 @@
 import { DAY_MS } from "../core/clock.ts";
 import type { Json } from "../core/json.ts";
+import { compatible, progress } from "../life/actions.ts";
 import { sum } from "../life/attributes.ts";
 import { dayNumber } from "../life/calendar.ts";
 import { conditions, location, matches, route } from "../life/places.ts";
 import { cancelStoryLife, lifeActor, lifeEnvironment, lifePeerPlace, storyLifeAction, storyLifeCommand, storyLifeEffects } from "../life/runtime.ts";
 import { MINUTE } from "../life/types.ts";
-import type { Effects, Metrics, Route } from "../life/types.ts";
+import type { Effects, Metrics, Person, Route } from "../life/types.ts";
 import { addFact, observe } from "./ledger.ts";
 import { actorDep, availability, availableResource, chooseSlot } from "./queries.ts";
 import type { QueryWorld } from "./queries.ts";
@@ -139,19 +140,27 @@ export function perform(w: QueryWorld, until: number, notify: Notify): SlotResul
   if (now < slot.depart) return { kind: "wait", at: Math.min(until, slot.depart) };
   const env = lifeEnvironment(ctx);
   const action = life.actions[slot.action]!;
-  const hasPlace = (actor: string) => location(lifeActor(ctx, actor)) === slot.place;
+  // A resumable run at its end must receive its final phase and observation from the queued life wake.
+  const wouldSuspendFinished = (person: Person, next: string) => person.timer?.at === now && person.active.some((run) => {
+    const active = life.actions[run.id]!;
+    return active.interrupt && active.interrupt.resume && progress(run, now) === run.duration &&
+      !compatible(active, life.actions[next]!);
+  });
+  let waitForLife = false;
   if (slot.stage === "soft") {
     const routes = new Map<string, Route>();
     for (const actor of slot.actors) {
-      if (hasPlace(actor)) continue;
       const p = lifeActor(ctx, actor);
       const here = location(p);
+      if (here === slot.place) continue;
       const r = here && route(life, env, here, slot.place, now);
       if (!r || now + r.travelMinutes * MINUTE > slot.start) return blocked(`travel:${actor}`);
       const reason = storyLifeAction(life, ctx, actor, life.travelAction, chain.id, false, r);
       if (reason) return blocked(`${actor}:${reason}`);
+      waitForLife ||= wouldSuspendFinished(p, life.travelAction);
       routes.set(actor, r);
     }
+    if (waitForLife) return { kind: "wait", at: now };
     for (const [actor, path] of routes) storyLifeAction(life, ctx, actor, life.travelAction, chain.id, true, path);
     slot.stage = "travel";
     notify(["appointment"]);
@@ -166,13 +175,16 @@ export function perform(w: QueryWorld, until: number, notify: Notify): SlotResul
   const venue = conditions(life, env, slot.place, action, now, (id) => lifePeerPlace(life, ctx, id) === slot.place, slot.action);
   if (venue) return blocked(venue);
   for (const actor of slot.actors) {
-    if (!hasPlace(actor)) return blocked(`absent:${actor}`);
+    const person = lifeActor(ctx, actor);
+    if (location(person) !== slot.place) return blocked(`absent:${actor}`);
     const commitments = availability(w, actor, slot.action, now, slot.end);
     if (commitments.hard || commitments.cost > slot.cost + 10)
       return blocked(commitments.reasons[0] ?? "new-conflict");
     const reason = storyLifeAction(life, ctx, actor, slot.action, chain.id);
     if (reason) return blocked(`${actor}:${reason}`);
+    waitForLife ||= wouldSuspendFinished(person, slot.action);
   }
+  if (waitForLife) return { kind: "wait", at: now };
   for (const actor of slot.actors) storyLifeAction(life, ctx, actor, slot.action, chain.id, true);
   slot.stage = "actual";
   slot.end = now + action.minutes * MINUTE;
