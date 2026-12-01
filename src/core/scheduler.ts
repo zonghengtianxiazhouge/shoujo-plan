@@ -47,6 +47,31 @@ export class EventQueue {
     return first;
   }
 
+  remove(sequence: number): void {
+    const index = this.#heap.findIndex((event) => event.sequence === sequence);
+    if (index < 0) return;
+    const last = this.#heap.pop()!;
+    if (index === this.#heap.length) return;
+    // P2 replaces timers; repair only the affected branch of the heap.
+    let at = index;
+    while (at > 0) {
+      const parent = Math.floor((at - 1) / 2);
+      if (compareEvents(this.#heap[parent]!, last) <= 0) break;
+      this.#heap[at] = this.#heap[parent]!;
+      at = parent;
+    }
+    if (at === index) {
+      while (2 * at + 1 < this.#heap.length) {
+        let child = 2 * at + 1;
+        if (child + 1 < this.#heap.length && compareEvents(this.#heap[child + 1]!, this.#heap[child]!) < 0) child++;
+        if (compareEvents(last, this.#heap[child]!) <= 0) break;
+        this.#heap[at] = this.#heap[child]!;
+        at = child;
+      }
+    }
+    this.#heap[at] = last;
+  }
+
   ordered(): ScheduledEvent[] {
     return [...this.#heap].sort(compareEvents);
   }

@@ -6,7 +6,8 @@ export interface SimulationContext {
   getAttribute(id: string): Json;
   setAttribute(id: string, value: Json): void;
   random(): number;
-  scheduleAt(atMs: number, id: string, payload: Json): void;
+  scheduleAt(atMs: number, id: string, payload: Json): number;
+  cancelEvent(sequence: number): void;
   note(id: string, payload: Json): void;
 }
 
