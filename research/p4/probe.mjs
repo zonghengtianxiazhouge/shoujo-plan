@@ -1,0 +1,12 @@
+import { join } from 'node:path';
+import { client, mini, nano, save } from './api.mjs';
+const dir=process.argv[2]??'dist/p4-run';
+const call=client(dir);
+const r=await fetch('https://api.openai.com/v1/models',{headers:{Authorization:'Bearer '+process.env.OPENAI_API_KEY},redirect:'error',signal:AbortSignal.timeout(30000)});
+if(!r.ok) throw Error('models: HTTP '+r.status);
+const list=(await r.json()).data.map(x=>x.id);
+save(join(dir,'models.json'),{queried:new Date().toISOString(),endpoint:'/v1/models',count:list.length,selected:[mini,nano].filter(x=>list.includes(x))});
+if(![mini,nano].every(x=>list.includes(x))) throw Error('Required model snapshot unavailable');
+const s=await call('probe',mini,{input:'只回复 OK',max_output_tokens:32});
+console.log(s.model,s.status,s.text,s.usage,s.ms);
+if(s.status!=='completed'||s.text.trim()!=='OK') throw Error('Probe did not complete as expected');

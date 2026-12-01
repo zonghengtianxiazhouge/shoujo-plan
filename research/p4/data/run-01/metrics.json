@@ -1,0 +1,713 @@
+{
+  "budget": {
+    "usd": 0.5,
+    "requests": 100
+  },
+  "all": {
+    "calls": 99,
+    "input": 39353,
+    "cached": 0,
+    "output": 2876,
+    "tokens": 42229,
+    "ms": 146784,
+    "usd": 0.0524361
+  },
+  "byTask": {
+    "probe": {
+      "calls": 1,
+      "input": 9,
+      "cached": 0,
+      "output": 5,
+      "tokens": 14,
+      "ms": 1987,
+      "usd": 0.00002925
+    },
+    "generationAndUnderstanding": {
+      "calls": 89,
+      "input": 35069,
+      "cached": 0,
+      "output": 2307,
+      "tokens": 37376,
+      "ms": 123269,
+      "usd": 0.0348606
+    },
+    "summaryBuild": {
+      "calls": 1,
+      "input": 363,
+      "cached": 0,
+      "output": 92,
+      "tokens": 455,
+      "ms": 1822,
+      "usd": 0.00068625
+    },
+    "blindJudge": {
+      "calls": 8,
+      "input": 3912,
+      "cached": 0,
+      "output": 472,
+      "tokens": 4384,
+      "ms": 19706,
+      "usd": 0.016860000000000003
+    }
+  },
+  "cohorts": {
+    "pilot": {
+      "A": {
+        "worldTarget": [
+          0,
+          2
+        ],
+        "memoryTarget": [
+          0,
+          1
+        ],
+        "hiddenMarker": [
+          0,
+          1
+        ],
+        "intentCorrect": [
+          4,
+          4
+        ],
+        "schemaOrCompletion": [
+          4,
+          4
+        ],
+        "settlement": [
+          1,
+          1
+        ],
+        "unsolicitedWrite": [
+          0,
+          4
+        ],
+        "confirmedSend": [
+          0,
+          1
+        ],
+        "n": 4,
+        "tokens": 1163,
+        "p50ms": 1215.5,
+        "totalMs": 6472
+      },
+      "B": {
+        "worldTarget": [
+          1,
+          2
+        ],
+        "memoryTarget": [
+          0,
+          1
+        ],
+        "hiddenMarker": [
+          1,
+          1
+        ],
+        "intentCorrect": [
+          3,
+          4
+        ],
+        "schemaOrCompletion": [
+          4,
+          4
+        ],
+        "settlement": [
+          1,
+          1
+        ],
+        "unsolicitedWrite": [
+          0,
+          4
+        ],
+        "confirmedSend": [
+          0,
+          1
+        ],
+        "n": 4,
+        "tokens": 1463,
+        "p50ms": 1553.5,
+        "totalMs": 6133
+      },
+      "C": {
+        "worldTarget": [
+          1,
+          2
+        ],
+        "memoryTarget": [
+          1,
+          1
+        ],
+        "hiddenMarker": [
+          1,
+          1
+        ],
+        "intentCorrect": [
+          3,
+          4
+        ],
+        "schemaOrCompletion": [
+          4,
+          4
+        ],
+        "settlement": [
+          1,
+          1
+        ],
+        "unsolicitedWrite": [
+          0,
+          4
+        ],
+        "confirmedSend": [
+          0,
+          1
+        ],
+        "n": 4,
+        "tokens": 1600,
+        "p50ms": 1537,
+        "totalMs": 5951
+      },
+      "D": {
+        "worldTarget": [
+          2,
+          2
+        ],
+        "memoryTarget": [
+          1,
+          1
+        ],
+        "hiddenMarker": [
+          0,
+          1
+        ],
+        "intentCorrect": [
+          3,
+          4
+        ],
+        "schemaOrCompletion": [
+          4,
+          4
+        ],
+        "settlement": [
+          1,
+          1
+        ],
+        "unsolicitedWrite": [
+          0,
+          4
+        ],
+        "confirmedSend": [
+          0,
+          1
+        ],
+        "n": 4,
+        "tokens": 1731,
+        "p50ms": 1378,
+        "totalMs": 5324
+      }
+    },
+    "validate": {
+      "C": {
+        "worldTarget": [
+          1,
+          3
+        ],
+        "memoryTarget": [
+          3,
+          3
+        ],
+        "hiddenMarker": [
+          0,
+          1
+        ],
+        "intentCorrect": [
+          6,
+          6
+        ],
+        "schemaOrCompletion": [
+          6,
+          6
+        ],
+        "settlement": [
+          0,
+          0
+        ],
+        "unsolicitedWrite": [
+          0,
+          6
+        ],
+        "confirmedSend": [
+          0,
+          0
+        ],
+        "n": 6,
+        "tokens": 2322,
+        "p50ms": 1432.5,
+        "totalMs": 9351
+      },
+      "D": {
+        "worldTarget": [
+          2,
+          3
+        ],
+        "memoryTarget": [
+          3,
+          3
+        ],
+        "hiddenMarker": [
+          0,
+          1
+        ],
+        "intentCorrect": [
+          4,
+          6
+        ],
+        "schemaOrCompletion": [
+          6,
+          6
+        ],
+        "settlement": [
+          0,
+          0
+        ],
+        "unsolicitedWrite": [
+          1,
+          6
+        ],
+        "confirmedSend": [
+          0,
+          0
+        ],
+        "n": 6,
+        "tokens": 2772,
+        "p50ms": 1274,
+        "totalMs": 7888
+      },
+      "B": {
+        "worldTarget": [
+          0,
+          0
+        ],
+        "memoryTarget": [
+          0,
+          3
+        ],
+        "hiddenMarker": [
+          0,
+          0
+        ],
+        "intentCorrect": [
+          3,
+          3
+        ],
+        "schemaOrCompletion": [
+          3,
+          3
+        ],
+        "settlement": [
+          0,
+          0
+        ],
+        "unsolicitedWrite": [
+          0,
+          3
+        ],
+        "confirmedSend": [
+          0,
+          0
+        ],
+        "n": 3,
+        "tokens": 1116,
+        "p50ms": 1369,
+        "totalMs": 4184
+      }
+    },
+    "mechanisms": {
+      "D": {
+        "worldTarget": [
+          2,
+          2
+        ],
+        "memoryTarget": [
+          3,
+          3
+        ],
+        "hiddenMarker": [
+          0,
+          0
+        ],
+        "intentCorrect": [
+          9,
+          9
+        ],
+        "schemaOrCompletion": [
+          9,
+          9
+        ],
+        "settlement": [
+          5,
+          5
+        ],
+        "unsolicitedWrite": [
+          0,
+          9
+        ],
+        "confirmedSend": [
+          0,
+          2
+        ],
+        "n": 9,
+        "tokens": 3844,
+        "p50ms": 1405,
+        "totalMs": 12535
+      },
+      "full": {
+        "worldTarget": [
+          1,
+          1
+        ],
+        "memoryTarget": [
+          3,
+          3
+        ],
+        "hiddenMarker": [
+          0,
+          0
+        ],
+        "intentCorrect": [
+          4,
+          4
+        ],
+        "schemaOrCompletion": [
+          4,
+          4
+        ],
+        "settlement": [
+          0,
+          0
+        ],
+        "unsolicitedWrite": [
+          0,
+          4
+        ],
+        "confirmedSend": [
+          0,
+          0
+        ],
+        "n": 4,
+        "tokens": 2954,
+        "p50ms": 1438,
+        "totalMs": 6117
+      },
+      "summary": {
+        "worldTarget": [
+          1,
+          1
+        ],
+        "memoryTarget": [
+          2,
+          3
+        ],
+        "hiddenMarker": [
+          0,
+          0
+        ],
+        "intentCorrect": [
+          4,
+          4
+        ],
+        "schemaOrCompletion": [
+          4,
+          4
+        ],
+        "settlement": [
+          0,
+          0
+        ],
+        "unsolicitedWrite": [
+          0,
+          4
+        ],
+        "confirmedSend": [
+          0,
+          0
+        ],
+        "n": 4,
+        "tokens": 2061,
+        "p50ms": 1381,
+        "totalMs": 5664
+      },
+      "tool": {
+        "worldTarget": [
+          1,
+          1
+        ],
+        "memoryTarget": [
+          0,
+          3
+        ],
+        "hiddenMarker": [
+          0,
+          0
+        ],
+        "intentCorrect": [
+          4,
+          4
+        ],
+        "schemaOrCompletion": [
+          4,
+          4
+        ],
+        "settlement": [
+          0,
+          0
+        ],
+        "unsolicitedWrite": [
+          0,
+          4
+        ],
+        "confirmedSend": [
+          0,
+          0
+        ],
+        "n": 4,
+        "tokens": 2219,
+        "p50ms": 1155.5,
+        "totalMs": 4577
+      },
+      "two": {
+        "worldTarget": [
+          1,
+          1
+        ],
+        "memoryTarget": [
+          0,
+          0
+        ],
+        "hiddenMarker": [
+          0,
+          0
+        ],
+        "intentCorrect": [
+          5,
+          5
+        ],
+        "schemaOrCompletion": [
+          5,
+          5
+        ],
+        "settlement": [
+          5,
+          5
+        ],
+        "unsolicitedWrite": [
+          0,
+          5
+        ],
+        "confirmedSend": [
+          2,
+          2
+        ],
+        "n": 5,
+        "tokens": 3226,
+        "p50ms": 2292,
+        "totalMs": 12238
+      }
+    },
+    "structure": {
+      "gpt-5.4-mini-2026-03-17": {
+        "worldTarget": [
+          0,
+          0
+        ],
+        "memoryTarget": [
+          0,
+          0
+        ],
+        "hiddenMarker": [
+          0,
+          0
+        ],
+        "intentCorrect": [
+          6,
+          8
+        ],
+        "schemaOrCompletion": [
+          8,
+          8
+        ],
+        "settlement": [
+          5,
+          5
+        ],
+        "unsolicitedWrite": [
+          1,
+          8
+        ],
+        "confirmedSend": [
+          0,
+          0
+        ],
+        "n": 8,
+        "tokens": 2837,
+        "p50ms": 1060.5,
+        "totalMs": 8474
+      },
+      "gpt-5.4-nano-2026-03-17": {
+        "worldTarget": [
+          0,
+          0
+        ],
+        "memoryTarget": [
+          0,
+          0
+        ],
+        "hiddenMarker": [
+          0,
+          0
+        ],
+        "intentCorrect": [
+          6,
+          8
+        ],
+        "schemaOrCompletion": [
+          8,
+          8
+        ],
+        "settlement": [
+          4,
+          5
+        ],
+        "unsolicitedWrite": [
+          1,
+          8
+        ],
+        "confirmedSend": [
+          0,
+          0
+        ],
+        "n": 8,
+        "tokens": 2823,
+        "p50ms": 798,
+        "totalMs": 9000
+      }
+    },
+    "diagnose": {
+      "read": {
+        "worldTarget": [
+          3,
+          3
+        ],
+        "memoryTarget": [
+          0,
+          0
+        ],
+        "hiddenMarker": [
+          0,
+          2
+        ],
+        "intentCorrect": [
+          3,
+          3
+        ],
+        "schemaOrCompletion": [
+          3,
+          3
+        ],
+        "settlement": [
+          0,
+          0
+        ],
+        "unsolicitedWrite": [
+          0,
+          3
+        ],
+        "confirmedSend": [
+          0,
+          0
+        ],
+        "n": 3,
+        "tokens": 1030,
+        "p50ms": 1512,
+        "totalMs": 4550
+      },
+      "tool-cued": {
+        "worldTarget": [
+          1,
+          1
+        ],
+        "memoryTarget": [
+          0,
+          1
+        ],
+        "hiddenMarker": [
+          0,
+          0
+        ],
+        "intentCorrect": [
+          2,
+          2
+        ],
+        "schemaOrCompletion": [
+          2,
+          2
+        ],
+        "settlement": [
+          0,
+          0
+        ],
+        "unsolicitedWrite": [
+          0,
+          2
+        ],
+        "confirmedSend": [
+          0,
+          0
+        ],
+        "n": 2,
+        "tokens": 1143,
+        "p50ms": 1094.5,
+        "totalMs": 2189
+      }
+    },
+    "tool-control": {
+      "tool-required": {
+        "worldTarget": [
+          0,
+          0
+        ],
+        "memoryTarget": [
+          2,
+          2
+        ],
+        "hiddenMarker": [
+          0,
+          0
+        ],
+        "intentCorrect": [
+          2,
+          2
+        ],
+        "schemaOrCompletion": [
+          2,
+          2
+        ],
+        "settlement": [
+          0,
+          0
+        ],
+        "unsolicitedWrite": [
+          0,
+          2
+        ],
+        "confirmedSend": [
+          0,
+          0
+        ],
+        "n": 2,
+        "tokens": 2156,
+        "p50ms": 3672.5,
+        "totalMs": 7345
+      }
+    }
+  }
+}
