@@ -51,8 +51,8 @@ export type NarrativeFact = { id: string; order: number; at: number; chain: stri
 export type Observation = { id: string; order: number; at: number; observer: string; channel: ObservationRule["channel"] | "told";
   tag: string; chain: string | null; source: string | null; from: string | null; fact: string | null };
 export type Candidate = { version: number; pattern: string; anchor: string; evidence: string[]; score: number; reason: string; unresolved: boolean };
-export type Daily = { day: number; lastOrder: number; version: number; world: Candidate[]; characters: Record<string, Candidate[]>;
-  hooks: string[]; generated: string[] };
+export type Daily = { day: number; lastOrder: number; world: Candidate[]; characters: Record<string, Candidate[]>;
+  hooks: string[]; generated: string[] } & ({ version: 1 } | { version: 2; characterLimit: number });
 export type StoryState = {
   limits: Limit; nextFact: number; nextObservation: number; active: Record<string, Chain>; archive: Record<string, Chain>;
   definitions: Record<string, Definition>; relationships: Record<string, Metrics>; facts: NarrativeFact[]; observations: Observation[];

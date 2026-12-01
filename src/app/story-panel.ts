@@ -17,7 +17,7 @@ const labels: Record<string, string> = { "borrow-notebook": "借作业", booksto
   "bookstore-absent": "未能赴约", "probability-check": "概率检定", "traits-settled": "人格结算",
   "chain-completed": "支线结案", "chain-expired": "支线失效", "chain-canceled": "支线取消", "chain-failed": "支线失败",
   "commitment-outcome": "约定及结果", "obstacle-adjustment": "阻碍与调整", "news-plan": "获知新消息",
-  "open-hook": "待解决线索", "turning-point": "关键转折" };
+  "open-hook": "待解决线索", "turning-point": "关键转折", "received-claim": "收到的消息" };
 const channels: Record<string, string> = { experienced: "亲历", witnessed: "目击", notified: "通知", told: "转述" };
 const name = (value: string) => labels[value] ?? value;
 const time = (ms: number) => new Date(ms).toISOString().slice(5, 16).replace("T", " ");

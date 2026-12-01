@@ -420,9 +420,11 @@ export function storyView(engine: SimulationEngine): StoryState { return from<St
 export function restoreStoryWorld(registry: SimulationRegistry, life: LifeConfig, snapshot: EngineSnapshot): SimulationEngine {
   const engine = new SimulationEngine(registry, snapshot);
   const state = storyView(engine);
-  assertStoryRestore(snapshot, state, life);
+  const reports = assertStoryRestore(snapshot, state, life);
   if (JSON.stringify(engine.attribute(WATCH)) !== JSON.stringify(watchOf(state))) throw new Error("剧情存档无效：依赖索引不匹配");
-  return engine;
+  if (!reports) return engine;
+  return new SimulationEngine(registry, { ...snapshot,
+    world: { ...snapshot.world, attributes: { ...snapshot.world.attributes, [STORY]: { ...state, reports } } } });
 }
 
 export function upgradeP2(snapshot: EngineSnapshot, registry: SimulationRegistry): SimulationEngine {

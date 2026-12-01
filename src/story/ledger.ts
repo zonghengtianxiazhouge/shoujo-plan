@@ -23,8 +23,16 @@ export function observe(state: StoryState, fact: NarrativeFact, rule: Observatio
   return entry;
 }
 
+type ObservationLog = Pick<StoryState, "observations">;
+const observationRef = (index: number) => `k-${index}`;
+function observationsBy(state: ObservationLog, actor: string, at: number): Observation[] {
+  return state.observations.filter((o) => o.observer === actor && o.at <= at);
+}
+
 export function tell(state: StoryState, at: number, from: string, to: string, source: string): Observation | null {
-  const heard = state.observations.find((o) => o.id === source && o.observer === from && o.at <= at);
+  // A role reference is local to the sender. Recorded v1 inputs can still use
+  // that sender's internal ID; stored lineage always uses the internal ID.
+  const heard = observationsBy(state, from, at).find((o, index) => observationRef(index) === source || o.id === source);
   if (!heard) throw new Error("发送者没有这条观察");
   let root = heard;
   while (root.source) root = state.observations.find((o) => o.id === root.source)!;
@@ -35,15 +43,15 @@ export function tell(state: StoryState, at: number, from: string, to: string, so
     return ancestor.id === root.id;
   })) return null;
   const order = state.nextObservation++;
-  const entry: Observation = { id: `o-${order}`, order, at, observer: to, tag: heard.tag, channel: "told", source, from,
+  const entry: Observation = { id: `o-${order}`, order, at, observer: to, tag: heard.tag, channel: "told", source: heard.id, from,
     chain: heard.chain, fact: null };
   state.observations.push(entry);
   return entry;
 }
 
-export function knownBy(state: StoryState, actor: string, at: number) {
-  return state.observations.filter((o) => o.observer === actor && o.at <= at)
-    .map(({ id, at: learnedAt, tag, channel, from }) => ({ id, learnedAt, tag, channel, from }));
+export function knownBy(state: ObservationLog, actor: string, at: number) {
+  return observationsBy(state, actor, at)
+    .map(({ at: learnedAt, tag, channel, from }, index) => ({ id: observationRef(index), learnedAt, tag, channel, from }));
 }
 
 export function trace(state: StoryState, id: string, direction: "causes" | "effects", depth = state.limits.traceDepth): NarrativeFact[] {
@@ -97,23 +105,29 @@ function picks(entries: Entry[], from: number, until: number, lim: number): Cand
   return candidates.sort((a, b) => b.score - a.score || Number(a.anchor.slice(2)) - Number(b.anchor.slice(2))).slice(0, lim);
 }
 
+export function characterPicks(state: ObservationLog, day: number, actors: string[], limit: number): Record<string, Candidate[]> {
+  const from = day * DAY_MS;
+  const until = from + DAY_MS;
+  return Object.fromEntries(actors.map((actor) => {
+    const known = knownBy(state, actor, until - 1);
+    // Claims have equal weight until an importance has actually been communicated.
+    // Ties use the character's receipt order; no grouping or links from world data.
+    const candidates = known.filter((o) => o.learnedAt >= from).slice(0, limit).map((o): Candidate => ({
+      version: 2, pattern: o.channel === "told" ? "news-plan" : "received-claim",
+      anchor: o.id, evidence: [o.id], score: 1, reason: `observation:${o.channel}`, unresolved: false,
+    }));
+    return [actor, candidates];
+  }));
+}
+
 export function sift(state: StoryState, day: number, actors: string[], live: Chain[]): Daily {
   const from = day * DAY_MS;
   const until = from + DAY_MS;
   const available = state.facts.filter((f) => f.at < until);
   const worldEntries = available.map((f) => ({ ...f, parents: f.causes.map((p) => p.id) }));
-  const characters = Object.fromEntries(actors.map((actor) => {
-    const known = state.observations.filter((o) => o.observer === actor && o.at < until);
-    const worldLinks = new Map(known.filter((o) => o.fact).map((o) => [o.fact!, o.id]));
-    const input = known.map((o) => {
-      const fact = o.fact ? available[Number(o.fact.slice(2))] : undefined;
-      return { ...o, kind: fact && fact.tag === o.tag ? fact.kind : o.channel === "told" ? "told" : "notice",
-        importance: fact && fact.tag === o.tag ? fact.importance : 1,
-        parents: fact?.causes.flatMap((r) => worldLinks.has(r.id) ? [worldLinks.get(r.id)!] : []) ?? [] };
-    });
-    return [actor, picks(input, from, until, state.limits.dailyPicks)];
-  }));
-  return { day, version: 1, lastOrder: available.at(-1)?.order ?? -1, characters,
+  const characterLimit = state.limits.dailyPicks;
+  return { day, version: 2, characterLimit, lastOrder: available.at(-1)?.order ?? -1,
+    characters: characterPicks(state, day, actors, characterLimit),
     world: picks(worldEntries, from, until, state.limits.dailyPicks), hooks: live.map((c) => c.latest).filter((id): id is string => id !== null), generated: [] };
 }
 

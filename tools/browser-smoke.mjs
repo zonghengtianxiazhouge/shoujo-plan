@@ -206,15 +206,33 @@ try {
   assert.equal(await story.locator("#story-world").isVisible(), false);
   assert.equal(await story.locator("#history").isVisible(), false);
   assert.doesNotMatch(await story.locator("#story-knowledge").innerText(), /幕后检查校舍|停课通知/);
+  assert.doesNotMatch(await story.locator("#story-daily").innerText(), /幕后检查校舍|停课通知/);
   await story.getByLabel("故事视角").selectOption("lead");
   assert.match(await story.locator("#story-knowledge").innerText(), /收到停课通知/);
   assert.doesNotMatch(await story.locator("#story-knowledge").innerText(), /幕后检查校舍/);
+  assert.match(await story.locator("#story-daily").innerText(), /收到的消息｜收到停课通知/);
+  assert.doesNotMatch(await story.locator("#story-daily").innerText(), /幕后检查校舍|\b[ofk]-\d+/);
   await story.getByLabel("故事视角").selectOption("");
   const [storyDownload] = await Promise.all([
     story.waitForEvent("download"), story.getByRole("button", { name: "导出手动存档", exact: true }).click(),
   ]);
   const storyText = await readFile(await storyDownload.path());
   const storySave = JSON.parse(storyText);
+  const legacyStory = structuredClone(storySave);
+  const oldNarrative = legacyStory.data.world.data.attributes["story.world"];
+  const oldReport = oldNarrative.reports.at(-1);
+  const oldRef = oldNarrative.observations.find((o) => o.observer === "lead" && o.tag === "class-canceled").id;
+  oldReport.version = 1;
+  delete oldReport.characterLimit;
+  oldReport.characters = { lead: [{ version: 1, anchor: oldRef, evidence: [oldRef],
+    pattern: "obstacle-adjustment", score: 20, reason: "obstacle-adjustment:0", unresolved: false }], friend: [] };
+  await story.locator("#import").setInputFiles({ name: "legacy-story.json", mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify(legacyStory)) });
+  await statusMeets(story, /^已导入手动存档。$/);
+  await story.getByLabel("故事视角").selectOption("lead");
+  assert.match(await story.locator("#story-daily").innerText(), /收到的消息｜收到停课通知/);
+  assert.doesNotMatch(await story.locator("#story-daily").innerText(), /阻碍与调整|幕后检查校舍|\b[ofk]-\d+/);
+  await story.getByLabel("故事视角").selectOption("");
   const dangling = structuredClone(storySave);
   const storyWorld = dangling.data.world.data;
   storyWorld.events = storyWorld.events.filter((event) => event.id !== "story.day");

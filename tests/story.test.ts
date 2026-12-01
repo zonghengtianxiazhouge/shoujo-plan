@@ -55,7 +55,7 @@ test("campus loan closes across days, applying real inventory, causality, knowle
   assert.deepEqual(Object.keys(knownBy(told, "friend", engine.nowMs).at(-1)!), ["id","learnedAt","tag","channel","from"]);
   const day = Math.floor((engine.nowMs - DAY_MS) / DAY_MS);
   const result = sift(told, day, ["lead","friend"], []);
-  assert.ok(result.characters.friend!.every((c) => c.evidence.every((id) => id.startsWith("o-") &&
+  assert.ok(result.characters.friend!.every((c) => c.evidence.every((id) => id.startsWith("k-") &&
     knownBy(told, "friend", (day + 1) * DAY_MS - 1).some((o) => o.id === id))));
   assert.ok(state.facts.some((f) => f.tag === "bookstore-visited"));
   assert.ok(state.reports.some((r) => r.world.some((c) => c.pattern === "commitment-outcome")));
