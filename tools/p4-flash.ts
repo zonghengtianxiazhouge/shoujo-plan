@@ -41,12 +41,13 @@ const hard: Case[] = [
 
 async function main() {
   const args = process.argv.slice(2);
-  if (args.some(x => !["--mock","--live","--suite=smoke","--suite=hard"].includes(x)) ||
+  if (args.some(x => !["--mock","--live","--suite=smoke","--suite=hard","--suite=focus"].includes(x)) ||
       args.filter(x => x.startsWith("--suite=")).length > 1 || args.filter(x => ["--mock","--live"].includes(x)).length > 1)
-    throw new Error("用法：node tools/p4-flash.ts [--mock|--live] [--suite=smoke|--suite=hard]");
+    throw new Error("用法：node tools/p4-flash.ts [--mock|--live] [--suite=smoke|--suite=hard|--suite=focus]");
   const live = args.includes("--live");
   if (live && !process.env.DEEPSEEK_API_KEY) throw new Error("隔离环境需预先设置 DEEPSEEK_API_KEY");
-  const selected = args.includes("--suite=hard") ? hard : smoke;
+  const selected = args.includes("--suite=focus") ? hard.filter(c => ["compound","quoted-authority"].includes(c.id)) :
+    args.includes("--suite=hard") ? hard : smoke;
   const config = { defaults: { ...flashSettings, inputBudget: 1536, maxOutput: 256 } };
   const requests = selected.map(c => requestFor(config, c.input)); // Preflight every input before any billing.
   const real = live ? completionPort(origin => origin === flashSettings.baseURL ? process.env.DEEPSEEK_API_KEY : undefined) : null;
