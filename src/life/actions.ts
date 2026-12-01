@@ -77,8 +77,8 @@ export function reserves(def: Action, phase = 0): Metrics {
   return result;
 }
 
-export function available(w: ActionWorld, id: string, stopping: Run[] = []): number {
-  return sum(w.person.resources, id) - w.person.active.reduce((total, run) =>
+export function available({ person }: Pick<ActionWorld, "person">, id: string, stopping: Run[] = []): number {
+  return sum(person.resources, id) - person.active.reduce((total, run) =>
     total + (stopping.includes(run) ? 0 : sum(run.reserved, id)), 0);
 }
 

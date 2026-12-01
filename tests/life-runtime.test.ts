@@ -131,6 +131,37 @@ test("shopping checks affordability again if the balance drops while walking", (
   assert.equal(arrived.resources.portions, 0);
 });
 
+test("an external debit cannot spend a running purchase's reservation or apply a partial opportunity", () => {
+  const config = shoppingConfig(9);
+  config.opportunities.fee = { label: "临时收费", bonus: 0, resource: { coins: -1 }, state: "rain" };
+  const engine = start(config);
+  moves(engine, 14);
+  const before = lead(engine, config);
+  assert.equal(before.active.find((r) => r.id === "shop")!.reserved.coins, 9);
+  op(engine, "fee");
+  assert.equal(lead(engine, config).resources.coins, 9);
+  assert.equal(lead(engine, config).statuses.rain, undefined);
+  assert.ok(engine.historyTail(4).some((e) => e.id === "life.opportunity" &&
+    (e.payload as { reason: string }).reason === "resource:coins"));
+  moves(engine, 8);
+  assert.equal(lead(engine, config).resources.coins, 0);
+  assert.equal(lead(engine, config).resources.portions, 4);
+});
+
+test("restore rejects a purchase whose pending debit is uncovered or no longer reserved", () => {
+  const config = shoppingConfig(9);
+  const engine = start(config);
+  moves(engine, 14);
+  for (const change of [
+    (p: Person) => { p.resources.coins = 8; },
+    (p: Person) => { p.active.find((r) => r.id === "shop")!.reserved = {}; },
+  ]) {
+    const saved = engine.snapshot();
+    change(saved.world.attributes["life.person.lead"] as Person);
+    assert.throws(() => new SimulationEngine(createLifeRegistry(config), saved), /预留/);
+  }
+});
+
 test("class interrupts an immediate meal without retaining its run or reversing the consumed serving", () => {
   const config = structuredClone(lifeLab);
   const actor = config.actors.lead!;
@@ -269,4 +300,72 @@ test("resume from manual save and capped offline replay produce the same held re
   const wrong = structuredClone(initial);
   (wrong.world.attributes["life.person.lead"] as Person).resources.coins = -1;
   assert.throws(() => new SimulationEngine(registry, wrong), /属性值无效/);
+});
+
+test("manual and cached life restores require one matching wake per initialized actor", () => {
+  const registry = createLifeRegistry(lifeLab);
+  const saved = startLifeWorld(registry, options()).snapshot();
+  type Save = typeof saved;
+  const person = (s: Save) => s.world.attributes["life.person.lead"] as Person;
+  const wake = (s: Save) => s.world.events.find((e) => e.id === WAKE && e.payload === "lead")!;
+  const cases: ((s: Save) => void)[] = [
+    (s) => { s.world.events.splice(s.world.events.indexOf(wake(s)), 1); },
+    (s) => { person(s).timer!.at++; },
+    (s) => { person(s).timer!.sequence = (s.world.attributes["life.person.friend"] as Person).timer!.sequence; },
+    (s) => { person(s).timer = null; },
+    (s) => { Object.assign(wake(s), { payload: "friend" }); },
+    (s) => { Object.assign(wake(s), { id: "life.decide" }); },
+    (s) => {
+      s.world.events.push({ ...wake(s), sequence: s.world.nextSequence });
+      Object.assign(s.world, { nextSequence: s.world.nextSequence + 1 });
+    },
+  ];
+  for (const damage of cases) {
+    const bad = structuredClone(saved);
+    damage(bad);
+    assert.throws(() => new SimulationEngine(registry, readManualSave(writeManualSave(bad))), /唤醒/);
+    const cache = readRuntimeCache(writeRuntimeCache({ checkpointWallMs: 0, snapshot: bad }));
+    assert.throws(() => resumeCached(registry, cache, 1000), /唤醒/);
+  }
+  const unstarted = new SimulationEngine(registry, options()).snapshot();
+  assert.deepEqual(new SimulationEngine(registry, unstarted).snapshot(), unstarted);
+});
+
+test("a committed wake followed by a pending same-instant decision can resume exactly once", () => {
+  const registry = createLifeRegistry(lifeLab);
+  let interrupt = true;
+  registry.registerEvent({ id: "test.interrupt", handle() {
+    if (interrupt) throw new Error("test checkpoint");
+  } });
+  const engine = startLifeWorld(registry, options());
+  const wake = engine.snapshot().world.events.find((e) => e.id === WAKE)!;
+  engine.scheduleAt(wake.atMs, "test.interrupt", null);
+  assert.throws(() => engine.advanceVirtual(wake.atMs - engine.nowMs), /test checkpoint/);
+  const saved = engine.snapshot();
+  assert.ok(saved.world.events.some((e) => e.id === "life.decide" && e.payload === wake.payload));
+  assert.ok(!saved.world.events.some((e) => e.sequence === wake.sequence));
+  const restored = new SimulationEngine(registry, readManualSave(writeManualSave(saved)));
+  const bad = structuredClone(saved);
+  const timer = (bad.world.attributes[`life.person.${wake.payload}`] as Person).timer!;
+  timer.sequence = bad.world.events.find((e) => e.id === "test.interrupt")!.sequence;
+  assert.throws(() => new SimulationEngine(registry, bad), /唤醒/);
+  interrupt = false;
+  engine.advanceVirtual(MINUTE);
+  restored.advanceVirtual(MINUTE);
+  assert.deepEqual(restored.snapshot(), engine.snapshot());
+});
+
+test("the recurring encounter survives restore at its configured time and cannot disappear", () => {
+  const registry = createLifeRegistry(lifeLab);
+  const saved = startLifeWorld(registry, options()).snapshot();
+  const next = saved.world.events.find((e) => e.id === "life.encounter")!;
+  const missing = { ...saved, world: { ...saved.world, events: saved.world.events.filter((e) => e !== next) } };
+  assert.throws(() => new SimulationEngine(registry, missing), /遭遇/);
+  const delayed = { ...saved, world: { ...saved.world, events: saved.world.events.map((e) =>
+    e === next ? { ...e, atMs: e.atMs + DAY_MS } : e) } };
+  assert.throws(() => new SimulationEngine(registry, delayed), /遭遇/);
+  const config = structuredClone(lifeLab);
+  config.encounters = [];
+  const disabled = start(config).snapshot();
+  assert.deepEqual(new SimulationEngine(createLifeRegistry(config), disabled).snapshot(), disabled);
 });

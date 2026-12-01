@@ -44,7 +44,6 @@ export class SimulationEngine {
     this.#random = new SeededRandom(world.random.seed, world.random.state);
     this.#nowMs = world.nowMs;
     this.#nextSequence = world.nextSequence;
-    this.#history = initial.journal.map((entry) => ({ ...entry, payload: json(entry.payload) }));
     for (const id of registry.attributeIds()) {
       if (!Object.hasOwn(world.attributes, id)) throw new Error(`存档缺少属性：${id}`);
     }
@@ -53,6 +52,8 @@ export class SimulationEngine {
       registry.event(event.id);
       this.#queue.push({ ...event, payload: json(event.payload) });
     }
+    registry.validateRestore?.(initial);
+    this.#history = initial.journal.map((entry) => ({ ...entry, payload: json(entry.payload) }));
   }
 
   get nowMs(): number { return this.#nowMs; }
@@ -149,7 +150,7 @@ export class SimulationEngine {
 
   #validatedAttribute(id: string, value: Json): Json {
     const data = json(value);
-    if (!this.#registry.attribute(id).accepts(json(data))) throw new TypeError(`属性值无效：${id}`);
+    if (!this.#registry.acceptsAttribute(id, data)) throw new TypeError(`属性值无效：${id}`);
     return data;
   }
 
