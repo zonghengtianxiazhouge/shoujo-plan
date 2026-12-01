@@ -5,7 +5,7 @@ import type { ModelPort, ModelRequest, ModelResponse } from "../model/port.ts";
 import { row } from "../story/schema.ts";
 import { bounded, canonical, id, operations } from "./protocol.ts";
 import { freezeQueries, hasPrivateText } from "./query.ts";
-import type { MemoryReader } from "./query.ts";
+import type { FictionalRelations, MemoryReader } from "./query.ts";
 import { accepted, commitPlan } from "./runtime.ts";
 import type { DivineConfig } from "./runtime.ts";
 import { wishInstructions } from "./wish-contract.ts";
@@ -31,11 +31,12 @@ export class WishService {
   readonly #settings: Required<WishSettings>;
   readonly #memory: MemoryReader;
   readonly #exact: ExactIntent;
+  readonly #relations: FictionalRelations;
   #scope = new AbortController();
   #pending = new Map<string, Pending>();
 
   constructor(engine: SimulationEngine, config: DivineConfig, settings: WishSettings,
-    memory: MemoryReader = () => [], exact: ExactIntent = () => undefined) {
+    memory: MemoryReader = () => [], exact: ExactIntent = () => undefined, relations: FictionalRelations = () => ({})) {
     this.#engine = engine;
     this.#config = config;
     this.#settings = { port: settings.port, timeoutMs: integer(settings.timeoutMs ?? 15_000, "任务超时", 1, 120_000),
@@ -44,6 +45,7 @@ export class WishService {
       freshnessMs: integer(settings.freshnessMs ?? 300_000, "虚拟时效", 0, 3_600_000) };
     this.#memory = memory;
     this.#exact = exact;
+    this.#relations = relations;
   }
   replaceWorld(engine: SimulationEngine): void {
     this.#scope.abort();
@@ -101,7 +103,7 @@ export class WishService {
           throw new WishFailure("conflict");
       };
       try {
-        const read = freezeQueries(engine, this.#config, request, digest, this.#memory);
+        const read = freezeQueries(engine, this.#config, request, digest, this.#memory, this.#relations);
         const frame: WishFrame = { task: "divine.wish", phase: "plan", wish, now, feedback, attempt, evidence: [] };
         for (let step = 0; step <= this.#settings.querySteps; step++) {
           const raw = await this.#ask(frame, scope);

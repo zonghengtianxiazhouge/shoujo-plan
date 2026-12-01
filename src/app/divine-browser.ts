@@ -1,6 +1,7 @@
 import { DAY_MS } from "../core/clock.ts";
 import { divineLab, labStart } from "../content/divine-lab.ts";
 import { campusStories } from "../content/story-lab.ts";
+import { weatherAt } from "../life/places.ts";
 import { sendLifeInput } from "../life/runtime.ts";
 import { MINUTE } from "../life/types.ts";
 import type { Environment, Person } from "../life/types.ts";
@@ -32,7 +33,7 @@ function render() {
   const powers = divineView(world).powers;
   write("now", new Date(world.nowMs).toISOString().slice(0, 16).replace("T", " "));
   write("scene", (p.active.some((r) => r.route) ? "正在路上" : life.places[p.place]!.label) +
-    " · " + (env.weather?.[p.place] === "rain" ? "下雨" : "无雨"));
+    " · " + (weatherAt(life, env, p.place) === "rain" ? "下雨" : "无雨"));
   write("inventory", "持有 " + p.resources.coins + " 枚硬币" +
     (p.resources.bookmark ? "，" + p.resources.bookmark + " 枚自制书签" : "") + "。");
   const names: Record<string,string> = { "divine-weather": "看见了神明带来的天气变化", "divine-resource": "收到神明赠予的资源",

@@ -40,7 +40,12 @@ export function effectsBlocked(w: QueryWorld, effects: DeclaredEffect[]): boolea
 function effects(w: QueryWorld, active: Branch, mark: NarrativeFact, notify: Notify): void {
   const { life, ctx, chain, story } = w;
   for (const e of active.effects) {
-    if (e.type === "environment") {
+    if (e.type === "weather") {
+      const env = lifeEnvironment(ctx);
+      (env.weather ??= {})[e.place] = e.value;
+      ctx.setAttribute("life.environment", env);
+      notify(["environment"], mark.id);
+    } else if (e.type === "environment") {
       storyLifeCommand(life, ctx, { type: "environment", place: e.place, closed: e.closed });
       notify(["environment"], mark.id);
     } else if (e.type === "schedule") {

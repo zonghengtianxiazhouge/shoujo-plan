@@ -1,5 +1,6 @@
 import { integer, json } from "../core/json.ts";
 import type { Json } from "../core/json.ts";
+import { weatherKinds } from "../life/types.ts";
 import type { LifeConfig } from "../life/types.ts";
 import { definition, row } from "../story/schema.ts";
 import type { Check, DeclaredEffect, Definition, Limit, ObservationRule, Score } from "../story/types.ts";
@@ -27,6 +28,12 @@ export function effect(raw: Json, life: LifeConfig, require: (op: string) => voi
     if (!delta) throw new Error("资源变化不能是零");
     return { type, actor: ref(d.actor, life.actors), key: ref(d.key, life.inventoryCaps), delta };
   }
+  if (type === "weather") {
+    const d = row(raw, "type place value", "天气效果");
+    const value = weatherKinds.find((v) => v === d.value);
+    if (!value) throw new Error("天气值未注册");
+    return { type, place: ref(d.place, life.places), value };
+  }
   if (type === "environment") {
     const d = row(raw, "type place closed", "环境效果");
     return { type, place: ref(d.place, life.places), closed: closed(d.closed) };
@@ -38,8 +45,8 @@ function witnesses(life: LifeConfig, effects: DeclaredEffect[]): ObservationRule
   const result: ObservationRule[] = [];
   for (const e of effects) {
     if (e.type === "resource") result.push({ actor: e.actor, channel: "notified", tag: "divine-resource" });
-    if (e.type === "environment") for (const actor of Object.keys(life.actors))
-      result.push({ actor, channel: "witnessed", place: e.place, tag: "divine-environment" });
+    if (e.type === "environment" || e.type === "weather") for (const actor of Object.keys(life.actors))
+      result.push({ actor, channel: "witnessed", place: e.place, tag: "divine-" + e.type });
   }
   return [...new Map(result.map((o) => [JSON.stringify(o), o])).values()];
 }

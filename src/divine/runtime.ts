@@ -1,10 +1,11 @@
 import { SimulationEngine } from "../core/engine.ts";
-import { integer, json } from "../core/json.ts";
+import { integer } from "../core/json.ts";
 import type { Json } from "../core/json.ts";
 import type { SimulationContext, SimulationRegistry } from "../core/registry.ts";
 import type { EngineSnapshot } from "../core/world.ts";
 import { location, matches } from "../life/places.ts";
 import { lifeActor, lifeEnvironment, storyLifeCommand, storyLifeEffects } from "../life/runtime.ts";
+import { weatherKinds } from "../life/types.ts";
 import type { LifeConfig } from "../life/types.ts";
 import { addFact, observe } from "../story/ledger.ts";
 import { actorDep } from "../story/queries.ts";
@@ -15,20 +16,22 @@ import type { Definition, StoryState } from "../story/types.ts";
 import { catalogKinds, catalogLife, resolveCatalog } from "./catalog.ts";
 import { activityAllowed, compileChain } from "./chains.ts";
 import type { OpportunityRules } from "./chains.ts";
-import { acquire, bounded, canonical, CATALOG, closed, COMMIT, GRANT, id, initialState, list, operations, permit, ref, STATE } from "./protocol.ts";
+import { acquire, bounded, canonical, CATALOG, closed, COMMIT, GRANT, id, initialState, operations, permit, ref, STATE } from "./protocol.ts";
 import type { DivineState, Policy, Receipt } from "./protocol.ts";
 
-export type DivineConfig = { life: LifeConfig; policy: Policy; opportunities: OpportunityRules };
+export type DivineConfig = { life: LifeConfig; policy: Policy; opportunities: OpportunityRules;
+  observed?: (ctx: SimulationContext, life: LifeConfig, story: StoryState, firstObservation: number) => void };
 const stateOf = (ctx: SimulationContext) => ctx.getAttribute(STATE) as DivineState;
 export const divineView = (engine: SimulationEngine) => engine.attribute(STATE) as DivineState;
 export const divineLife = (engine: SimulationEngine, base: LifeConfig) => resolveCatalog(base, (key) => engine.attribute(key));
 
-function intervention(ctx: SimulationContext, life: LifeConfig, power: string, place: string | null = null,
+function intervention(config: DivineConfig, ctx: SimulationContext, life: LifeConfig, power: string, place: string | null = null,
   recipient?: string): void {
   const story = ctx.getAttribute(STORY) as StoryState;
   const tag = "divine-" + power.replaceAll(".", "-");
   const mark = addFact(story, ctx.nowMs, { kind: "intervention", chain: null, tag, place, actors: recipient ? [recipient] : [],
     causes: [], related: [], importance: 1, data: { source: "divine", power } });
+  const first = story.nextObservation;
   const deps = ["fact:" + tag];
   for (const actor of Object.keys(life.actors)) {
     const p = lifeActor(ctx, actor);
@@ -39,6 +42,7 @@ function intervention(ctx: SimulationContext, life: LifeConfig, power: string, p
     deps.push("known:" + actor + ":" + tag);
   }
   ctx.setAttribute(STORY, story);
+  if (story.nextObservation > first) config.observed?.(ctx, life, story, first);
   signal(ctx, deps, mark.id);
 }
 
@@ -58,18 +62,19 @@ function settle(config: DivineConfig, ctx: SimulationContext, state: DivineState
       storyLifeEffects(resolveCatalog(config.life, ctx.getAttribute), ctx, actor, "schedule-created", {});
       signal(ctx, [actorDep(actor, "schedule")]);
     } else if (op === "place" || op === "facility") signal(ctx, ["environment"]);
-    intervention(ctx, life, op);
+    intervention(config, ctx, life, op);
   } else if (op === "environment" || op === "weather") {
     const d = row(raw, op === "weather" ? "op place weather" : "op place closed", "环境干预");
     const place = ref(d.place, life.places);
     if (op === "weather") {
-      if (!["clear", "rain", "cloudy"].includes(String(d.weather)) || typeof d.weather !== "string") throw new Error("天气值未注册");
+      const weather = weatherKinds.find((w) => w === d.weather);
+      if (!weather) throw new Error("天气值未注册");
       const env = lifeEnvironment(ctx);
-      (env.weather ??= {})[place] = d.weather;
+      (env.weather ??= {})[place] = weather;
       ctx.setAttribute("life.environment", env);
     } else storyLifeCommand(life, ctx, { type: "environment", place, closed: closed(d.closed) });
     signal(ctx, ["environment"]);
-    intervention(ctx, life, op, place);
+    intervention(config, ctx, life, op, place);
   } else if (op === "resource") {
     const d = row(raw, "op actor key delta", "资源干预");
     const actor = ref(d.actor, life.actors);
@@ -81,7 +86,7 @@ function settle(config: DivineConfig, ctx: SimulationContext, state: DivineState
     if (!delta || next < held || next > life.inventoryCaps[key]!) throw new Error("资源超出可执行范围");
     storyLifeEffects(life, ctx, actor, "divine-resource", { resources: { [key]: delta } });
     signal(ctx, [actorDep(actor, "resource", key)]);
-    intervention(ctx, life, op, null, actor);
+    intervention(config, ctx, life, op, null, actor);
   } else if (op === "chain.create" || op === "chain.revise") {
     const graph = compileChain(raw, life, (ctx.getAttribute(STORY) as StoryState).limits, config.opportunities, entries, require);
     const key = graph.id;
@@ -90,7 +95,7 @@ function settle(config: DivineConfig, ctx: SimulationContext, state: DivineState
     applyStoryInput(life, ctx, { op: op === "chain.create" ? "register" : "revise", request: "divine." + request + "." + index,
       id: key, definition: graph }, () => { /* The graph was compiled from capability-checked operations above. */ });
     state.recipes[key + "@" + graph.version] = raw;
-    intervention(ctx, life, op);
+    intervention(config, ctx, life, op);
     return key;
   } else if (op === "chain.cancel") {
     const d = row(raw, "op target", "撤回未来事件");
@@ -100,7 +105,7 @@ function settle(config: DivineConfig, ctx: SimulationContext, state: DivineState
     if (chain.slot && chain.slot.stage !== "soft" || chain.started && !state.recipes[chain.definition + "@" + chain.version])
       throw new Error("只能撤回仍可修改的未来计划");
     applyStoryInput(life, ctx, { op: "cancel", id: key, request: "divine." + request + "." + index });
-    intervention(ctx, life, op);
+    intervention(config, ctx, life, op);
   } else {
     const d = row(raw, "op delta", "已注册扩展");
     const binding = config.policy.extensions.attributes[op]!;
@@ -109,7 +114,7 @@ function settle(config: DivineConfig, ctx: SimulationContext, state: DivineState
     const delta = integer(d.delta, "扩展变化", -100, 100);
     storyLifeEffects(life, ctx, actor, "divine-extension", { attributes: { [key]: delta } });
     signal(ctx, [actorDep(actor, "attribute", key)]);
-    intervention(ctx, life, op, null, actor);
+    intervention(config, ctx, life, op, null, actor);
   }
   return null;
 }
@@ -117,8 +122,8 @@ function settle(config: DivineConfig, ctx: SimulationContext, state: DivineState
 function externalDefinition(d: Definition): void {
   if (d.id.startsWith("divine.") || d.traits.length) throw new Error("外部故事无此授权");
   for (const node of Object.values(d.nodes)) for (const b of node.branches) {
-    if (b.tag.startsWith("divine-") || b.observations.some((o) => o.tag.startsWith("divine-")) ||
-        b.effects.some((e) => e.type !== "resource")) throw new Error("外部故事不能写受保护效果或冒充神权");
+    if (b.tag.startsWith("divine-") || b.observations.length || b.effects.length || node.offer || node.perform)
+      throw new Error("外部原始剧情不可伪造见证、受理邀约或直接执行效果");
   }
 }
 export function divineStoryOptions(config: DivineConfig, options: StoryOptions = {}): StoryOptions {

@@ -1,6 +1,6 @@
 import { DAY_MS } from "../core/clock.ts";
 import { MINUTE } from "./types.ts";
-import type { Environment, Interval, LifeConfig, Person, Requirement, Route } from "./types.ts";
+import type { Environment, Interval, LifeConfig, Person, Requirement, Route, Weather } from "./types.ts";
 type MapConfig = Pick<LifeConfig, "places" | "edges">;
 
 export const minuteOfDay = (at: number): number => at % DAY_MS / MINUTE;
@@ -17,6 +17,11 @@ export function ancestors(config: MapConfig, place: string): string[] {
   const ids: string[] = [];
   for (let id: string | undefined = place; id !== undefined; id = config.places[id]!.parent) ids.push(id);
   return ids;
+}
+
+export function weatherAt(config: MapConfig, env: Environment, place: string): Weather {
+  for (const id of ancestors(config, place)) if (env.weather?.[id]) return env.weather[id]!;
+  return "clear";
 }
 
 export function matches(config: MapConfig, actual: string, expected: string, exact = false): boolean {

@@ -1,0 +1,137 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { divineLab, labStart, workshopPlan } from "../src/content/divine-lab.ts";
+import { createDivineRegistry, directPower, divineLife, divineView, outcome, restoreDivine } from "../src/divine/runtime.ts";
+import { GRANT } from "../src/divine/protocol.ts";
+import { startStoryWorld, storyView, sendStoryInput } from "../src/story/runtime.ts";
+import { createLifeRegistry, startLifeWorld } from "../src/life/runtime.ts";
+import { lifeLab } from "../src/content/life-lab.ts";
+import { MINUTE } from "../src/life/types.ts";
+import type { Person } from "../src/life/types.ts";
+import { ordinaryPlace } from "../src/life/places.ts";
+import type { Json } from "../src/core/json.ts";
+import { mockStoryProposal } from "../src/model/story-mock.ts";
+import { WishService } from "../src/divine/wishes.ts";
+import { bindWishTask } from "../src/adapters/wish-task.ts";
+import { bindInteractionKnowledge } from "../src/adapters/divine-interaction.ts";
+
+const op = (...operations: Json[]) => ({ operations });
+function setup() {
+  const c = divineLab(), reg = createDivineRegistry(c), e = startStoryWorld(reg, labStart);
+  e.runBehavior(GRANT, "final");
+  return { c, reg, e };
+}
+test("registered weather guards wake from real changes and a future revision keeps settled nodes immutable", () => {
+  const { c, reg, e } = setup();
+  const create = { op: "chain.create", id: "weather-chain", version: 1, deadline: 100, steps: [
+    { kind: "occasion", start: 0, end: 45, conditions: [{ type: "weather", place: "room", value: "rain" }] },
+    { kind: "occasion", start: 60, end: 90, effects: [{ type: "weather", place: "shop", value: "cloudy" }] },
+  ] };
+  directPower(e, "create", op(create as Json)); e.advanceVirtual(0);
+  assert.equal(storyView(e).active["divine.weather-chain"]?.started, false);
+  directPower(e, "rain", op({ op: "weather", place: "home", weather: "rain" })); e.advanceVirtual(0);
+  assert.equal(storyView(e).active["divine.weather-chain"]?.node, "n1");
+  const revision = { ...create, op: "chain.revise", version: 2, steps: [create.steps[0]!, { ...create.steps[1], start: 55 }] };
+  directPower(e, "revise", op(revision as Json));
+  const here = e.snapshot();
+  assert.throws(() => directPower(e, "rewrite", op({ ...revision, version: 3, steps: [{ ...create.steps[0], end: 30 }, revision.steps[1]] } as Json)));
+  assert.deepEqual(e.snapshot(), here);
+  const restored = restoreDivine(reg, c, here); restored.advanceVirtual(55 * MINUTE);
+  assert.equal(outcome(restored, "revise"), "fulfilled");
+  assert.equal((restored.attribute("life.environment") as {weather: Record<string,string>}).weather.shop, "cloudy");
+});
+test("a resource gate remains necessary through nested activity output, future effects, schedule, and raw story registration", () => {
+  const c = divineLab(); c.policy.stages.partial = ["chain.create", "activity", "schedule", "place", "person"];
+  const e = startStoryWorld(createDivineRegistry(c), labStart); e.runBehavior(GRANT, "partial");
+  const before = e.snapshot();
+  const tests: Json[] = [
+    { op: "chain.create", id: "hidden", version: 1, deadline: 10, steps: [{ kind: "occasion", start: 1, end: 5,
+      effects: [{ type: "resource", actor: "lead", key: "coins", delta: 5 }] }] },
+    { op: "activity", id: "pay", label: "活动", place: "room", minutes: 2, reward: { item: "coins", amount: 10 } },
+    { op: "person", id: "constructor", label: "重名", place: "room" },
+    { op: "chain.create", id: "force", version: 1, deadline: 20, steps: [{ kind: "invitation", actor: "lead", actors: ["lead"],
+      action: "book-browse", places: ["shop"], start: 0, end: 2, earliest: 3, latest: 15, score: { threshold: -999 } }] },
+  ];
+  for (const bad of tests) assert.throws(() => directPower(e, "bad", op(bad)));
+  assert.throws(() => sendStoryInput(e, { op: "register", request: "raw", id: "raw", definition: mockStoryProposal() }));
+  const fake = { id: "raw", version: 1, size: "small", entry: "a", deadline: 10, nodes: {
+    a: { kind: "objective", start: 0, end: 5, branches: [{ on: "done", next: "completed", tag: "claim",
+      observations: [{ actor: "lead", channel: "notified", tag: "invented-memory" }] }] } } };
+  assert.throws(() => sendStoryInput(e, { op: "register", request: "raw-two", id: "raw", definition: fake }));
+  assert.deepEqual(e.snapshot(), before);
+});
+test("multiple wishes compete with a real P3 appointment and accepted proposals do not reserve a second channel", async () => {
+  const { c, e } = setup();
+  const ops = (workshopPlan() as { operations: Json[] }).operations;
+  directPower(e, "content", op(...ops.slice(0, -1)));
+  const invite = (key: string) => ({ op: "chain.create", id: key, version: 1, deadline: 1500, steps: [{
+    kind: "invitation", actor: "lead", actors: ["lead"], action: "craft", places: ["annex"],
+    start: 5, end: 20, earliest: 1440, latest: 1445 }] });
+  let calls = 0;
+  const selected: string[] = [];
+  const port = bindWishTask("offline-test", async ({ task, profile, prompt }) => {
+    assert.equal(task, "divine.wish"); selected.push(profile); calls++;
+    const { phase, wish } = JSON.parse(prompt);
+    return { text: JSON.stringify(phase === "verify" ? { kind: "match" } : { kind: "plan", plan: op(invite(wish)) }) };
+  });
+  const service = new WishService(e, c, { port });
+  assert.equal((await service.submit("one", "first")).status, "registered");
+  assert.equal((await service.submit("two", "second")).status, "registered");
+  e.advanceVirtual(6 * MINUTE);
+  assert.ok(storyView(e).active["divine.first"]?.slot);
+  assert.equal(outcome(e, "two"), "failed");
+  assert.match(JSON.stringify(storyView(e).archive["divine.second"]?.decision), /willingness|no-feasible-slot/);
+  assert.deepEqual(selected, Array(4).fill("offline-test"));
+  assert.equal(calls, 4);
+});
+test("one encounter consumes the shared RNG once and its saved world replays the same terminal result", () => {
+  const { e, c, reg } = setup();
+  directPower(e, "chance", op({ op: "chain.create", id: "recognition", version: 1, deadline: 60,
+    steps: [{ kind: "encounter", actor: "lead", rule: "recognition", start: 1, end: 5 }] }));
+  const before = e.snapshot(), clone = restoreDivine(reg, c, before);
+  for (const w of [e, clone]) w.advanceVirtual(6 * MINUTE);
+  assert.deepEqual(clone.snapshot(), e.snapshot());
+  assert.notDeepEqual(e.snapshot().world.random, before.world.random);
+  assert.equal(storyView(e).facts.filter((f) => f.tag === "probability-check").length, 1);
+  assert.equal(storyView(e).archive["divine.recognition"]?.locks["n0-check"]?.attempts, 1);
+});
+test("dynamic ordinary NPC, schedule and manual P2 migration use the existing life configuration and codec", () => {
+  const { e, c, reg } = setup();
+  directPower(e, "new-content", op({ op: "person", id: "guest", label: "临时访客", place: "room" },
+    { op: "activity", id: "listen", label: "听分享", place: "room", minutes: 2 },
+    { op: "schedule", id: "session", actor: "lead", activity: "listen", place: "room", days: [0,1], start: 720, window: 10 }));
+  const life = divineLife(e, c.life);
+  assert.equal(ordinaryPlace(life, "guest", e.nowMs), "room");
+  assert.equal(life.actors.lead?.weekly.at(-1)?.action, "listen");
+  const old = startLifeWorld(createLifeRegistry(lifeLab), labStart);
+  const upgraded = restoreDivine(reg, c, old.snapshot());
+  assert.deepEqual(divineView(upgraded).receipts, {});
+  assert.deepEqual(storyView(upgraded).facts, []);
+  assert.deepEqual(storyView(upgraded).observations, []);
+  assert.deepEqual(upgraded.snapshot().journal.slice(0, old.historySize), old.snapshot().journal);
+  assert.equal((upgraded.attribute("life.person.lead") as Person).resources.coins, 25);
+});
+test("corrupt imported graph and unsupported save version are rejected without changing the current world", () => {
+  const { e, c, reg } = setup(); directPower(e, "seed", workshopPlan());
+  const before = e.snapshot();
+  const graph = structuredClone(before);
+  const story = graph.world.attributes["story.world"] as ReturnType<typeof storyView>;
+  story.definitions["divine.workshop@1"]!.nodes.n0!.branches[0]!.effects.push({ type: "mood", actor: "lead", key: "joy", delta: 20 });
+  assert.throws(() => restoreDivine(reg, c, graph), /授权方案/);
+  const newer = structuredClone(before);
+  (newer.world.attributes["divine.world"] as {version:number}).version = 42;
+  assert.throws(() => restoreDivine(reg, c, newer));
+  assert.deepEqual(e.snapshot(), before);
+});
+test("the P4 bridge preserves memory provenance while keeping ordinary user text private", () => {
+  const { e } = setup();
+  const memories = ["heard", "reply", "summary", "claim", "activity"].map((source, i) => ({
+    actor: "lead", at: e.nowMs, source, ref: "m-" + i, original: "source-" + i, text: i < 3 ? "真实私话" : "虚构经历",
+    importance: .3, strength: .5, lastRecall: null }));
+  const bridge = bindInteractionKnowledge({ view: () => ({ memories: { lead: memories }, trust: { lead: 25 } }),
+    recordClaims: () => {} });
+  assert.deepEqual(bridge.relations(e), { lead: 25 });
+  assert.equal(bridge.memories(e).length, 5);
+  assert.doesNotMatch(JSON.stringify(bridge.memories(e)), /真实私话/);
+  assert.equal(bridge.memories(e)[3]?.content, "虚构经历");
+});

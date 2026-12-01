@@ -13,7 +13,9 @@ import type { DivineConfig } from "./runtime.ts";
 
 // The adapter owns provenance. Only authored fictional memory may cross this port.
 // It must exclude verbatim player conversation, credential settings and private user data.
-export type FictionalMemory = { actor: string; at: number; source: string; content: string };
+export type FictionalMemory = { actor: string; at: number; source: string; content: string;
+  ref?: string; original?: string; importance?: number; strength?: number; lastRecall?: number | null };
+export type FictionalRelations = (world: SimulationEngine) => Record<string, number>;
 export type MemoryReader = (world: SimulationEngine) => readonly FictionalMemory[];
 export const topics = ["time", "actors", "relations", "cognition", "memories", "history", "future", "places", "facilities",
   "items", "activities", "schedules", "powers", "conditions"] as const;
@@ -23,7 +25,7 @@ const redact = (value: Json): Json => JSON.parse(JSON.stringify(value, (_k, v: u
   typeof v === "string" && hasPrivateText(v) ? "〔已省略私密字段〕" : v)) as Json;
 
 export function freezeQueries(engine: SimulationEngine, config: DivineConfig, request: string, digest: string,
-  readMemory: MemoryReader = () => []) {
+  readMemory: MemoryReader = () => [], readPlayerRelations: FictionalRelations = () => ({})) {
   const snap = engine.snapshot();
   const a = snap.world.attributes;
   const life = catalogLife(config.life, a[CATALOG]!);
@@ -31,7 +33,11 @@ export function freezeQueries(engine: SimulationEngine, config: DivineConfig, re
   const state = a[STATE] as DivineState;
   const now = snap.world.nowMs;
   const people = Object.fromEntries(Object.keys(life.actors).map((actor) => [actor, a["life.person." + actor] as Person]));
-  const memories = readMemory(engine).map(({ actor, at, source, content }) => ({ actor, at, source, content }))
+  const relations = readPlayerRelations(engine);
+  const memories = readMemory(engine).map(({ actor, at, source, content, ref, original, importance, strength, lastRecall }) =>
+    ({ actor, at, source, content, ...(ref === undefined ? {} : { ref }), ...(original === undefined ? {} : { original }),
+      ...(importance === undefined ? {} : { importance }), ...(strength === undefined ? {} : { strength }),
+      ...(lastRecall === undefined ? {} : { lastRecall }) }))
     .filter((m) => Object.hasOwn(life.actors, m.actor) && Number.isSafeInteger(m.at) && m.at <= now && !hasPrivateText(m.content));
   function data(topic: string): Json {
     switch (topic) {
@@ -39,7 +45,7 @@ export function freezeQueries(engine: SimulationEngine, config: DivineConfig, re
       case "actors": return json({ ...Object.fromEntries(Object.entries(people).map(([k, p]) =>
         [k, { ...life.actors[k], ...p, ...project(life, p, now), location: location(p) }])),
         ...Object.fromEntries(Object.entries(life.ordinary).map(([k, p]) => [k, { ...p, location: ordinaryPlace(life, k, now) ?? null }])) });
-      case "relations": return story.relationships;
+      case "relations": return { characters: story.relationships, player: relations };
       case "cognition": return story.observations;
       case "memories": return memories;
       case "history": return { facts: story.facts, life: snap.journal.filter((e) => ["life.action", "life.resource", "life.schedule", "life.opportunity", "life.decision", "life.external"].includes(e.id) && e.kind === "note") as unknown as Json };

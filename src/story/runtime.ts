@@ -123,7 +123,7 @@ function clearTimer(ctx: SimulationContext, chain: Chain): void {
 
 function authorize(d: Definition): void {
   for (const b of Object.values(d.nodes).flatMap((n) => n.branches)) for (const e of b.effects) {
-    if (e.type === "environment" || e.type === "schedule") throw new Error(`外来提案不可直接修改：${e.type}`);
+    if (e.type === "environment" || e.type === "weather" || e.type === "schedule") throw new Error(`外来提案不可直接修改：${e.type}`);
   }
 }
 

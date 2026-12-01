@@ -11,7 +11,7 @@ import { bound, markNeedChecks, nextNeed, project, settle } from "./attributes.t
 import { applyStatus, dayNumber, nextCalendar, occurrence, planKey, plansNear } from "./calendar.ts";
 import { decide } from "./decision.ts";
 import { location, matches, open, ordinaryPlace, weekDay } from "./places.ts";
-import { MINUTE } from "./types.ts";
+import { MINUTE, weatherKinds } from "./types.ts";
 import type { Actor, Command, Effects, Environment, Fact, LifeConfig, Metrics, Override, Person, Route, Run } from "./types.ts";
 
 const ENV = "life.environment";
@@ -334,7 +334,7 @@ export function createLifeRegistry(base: LifeConfig, observe?: ObserveLife, reso
       const places = read ? resolve(read).places : base.places;
       return v.closed.every((id) => typeof id === "string" && Object.hasOwn(places, id)) &&
         (v.weather === undefined || object(v.weather) && Object.entries(v.weather).every(([id, weather]) =>
-          Object.hasOwn(places, id) && ["clear", "rain", "cloudy"].includes(String(weather))));
+          Object.hasOwn(places, id) && weatherKinds.some((kind) => kind === weather)));
     } });
     r.registerAttribute({ id: BOOT, initial: false, accepts: (v) => typeof v === "boolean" });
     for (const [id, actor] of Object.entries(config.actors)) {

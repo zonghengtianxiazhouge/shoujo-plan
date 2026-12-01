@@ -74,7 +74,9 @@ export type Person = {
   opportunities: string[]; plans: Record<string, "on-time" | "late" | "missed" | "canceled">;
   overrides: Record<string, Override>; decision: Decision | null; incomeDay: number;
 };
-export type Environment = { closed: string[]; weather?: Record<string, string> };
+export const weatherKinds = ["clear", "rain", "cloudy"] as const;
+export type Weather = typeof weatherKinds[number];
+export type Environment = { closed: string[]; weather?: Record<string, Weather> };
 export type Command =
   | { type: "opportunity"; actor: string; id: string }
   | { type: "environment"; place: string; closed: boolean }

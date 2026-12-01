@@ -1,5 +1,5 @@
 import type { Json } from "../core/json.ts";
-import type { Metrics } from "../life/types.ts";
+import type { Metrics, Weather } from "../life/types.ts";
 
 export type Limit = { active: number; newPerDay: number; importantPerDay: number; nodes: number; branches: number;
   visits: number; rolls: number; maxMinutes: number; dailyPicks: number; bytes: number; traceDepth: number };
@@ -8,6 +8,7 @@ export type Query =
   | { type: "time"; minute: number }
   | { type: "resource" | "attribute" | "trait"; actor: string; key: string; op: Compare; value: number }
   | { type: "relation"; actor: string; other: string; op: Compare; value: number }
+  | { type: "weather"; place: string; value: Weather }
   | { type: "open"; place: string }
   | { type: "reachable"; actor: string; place: string }
   | { type: "present"; actor: string; place: string }
@@ -18,6 +19,7 @@ export type Query =
 export type DeclaredEffect =
   | { type: "resource" | "attribute" | "mood" | "lasting"; actor: string; key: string; delta: number }
   | { type: "relation"; actor: string; other: string; delta: number }
+  | { type: "weather"; place: string; value: Weather }
   | { type: "environment"; place: string; closed: boolean }
   | { type: "schedule"; actor: string; id: string; minute: number; duration: number; place: string; cancel: boolean };
 export type ObservationRule = { actor: string; channel: "experienced" | "witnessed" | "notified"; tag: string; place?: string };

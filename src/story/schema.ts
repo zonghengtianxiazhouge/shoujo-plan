@@ -1,5 +1,6 @@
 import { identifier, integer, json } from "../core/json.ts";
 import type { Json } from "../core/json.ts";
+import { weatherKinds } from "../life/types.ts";
 import type { LifeConfig } from "../life/types.ts";
 import { defaultLimits, terminal } from "./types.ts";
 import type { Appointment, Branch, Check, DeclaredEffect, Definition, Limit, Node, ObservationRule, Query, Score } from "./types.ts";
@@ -44,7 +45,7 @@ export function limits(raw: Json): Limit {
 
 function query(v: Json, life: LifeConfig, until: number): Query {
   const d = row(v, "type actor key action other op value place tag minute duration", "条件");
-  const type = member(d.type, ["time","resource","attribute","trait","relation","open","reachable","present","state","fact","known","free"] as const);
+  const type = member(d.type, ["time","resource","attribute","trait","relation","weather","open","reachable","present","state","fact","known","free"] as const);
   const actor = () => ref(d.actor, life.actors);
   const op = () => member(d.op, ["gte","lte","eq"] as const);
   const value = () => finite(d.value, -1_000_000, 1_000_000);
@@ -54,6 +55,7 @@ function query(v: Json, life: LifeConfig, until: number): Query {
     case "attribute": return { type, actor: actor(), key: ref(d.key, life.actors[actor()]!.attributes), op: op(), value: value() };
     case "trait": return { type, actor: actor(), key: ref(d.key, life.actors[actor()]!.traits), op: op(), value: value() };
     case "relation": return { type, actor: actor(), other: ref(d.other, life.actors), op: op(), value: value() };
+    case "weather": return { type, place: ref(d.place, life.places), value: member(d.value, weatherKinds) };
     case "open": return { type, place: ref(d.place, life.places) };
     case "reachable": case "present": return { type, actor: actor(), place: ref(d.place, life.places) };
     case "state": return { type, actor: actor(), key: ref(d.key, life.states) };
@@ -63,8 +65,8 @@ function query(v: Json, life: LifeConfig, until: number): Query {
   }
 }
 function effect(v: Json, life: LifeConfig, until: number): DeclaredEffect {
-  const d = row(v, "type actor key other delta place closed id minute duration cancel", "效果");
-  const type = member(d.type, ["resource","attribute","mood","lasting","relation","environment","schedule"] as const);
+  const d = row(v, "type actor key other delta place closed id minute duration cancel value", "效果");
+  const type = member(d.type, ["resource","attribute","mood","lasting","relation","environment","weather","schedule"] as const);
   const actor = () => ref(d.actor, life.actors);
   const delta = () => finite(d.delta, -100, 100);
   switch (type) {
@@ -72,6 +74,7 @@ function effect(v: Json, life: LifeConfig, until: number): DeclaredEffect {
     case "attribute": return { type, actor: actor(), key: ref(d.key, life.actors[actor()]!.attributes), delta: delta() };
     case "mood": case "lasting": return { type, actor: actor(), key: ref(d.key, life.attributes.mood), delta: delta() };
     case "relation": return { type, actor: actor(), other: ref(d.other, life.actors), delta: delta() };
+    case "weather": return { type, place: ref(d.place, life.places), value: member(d.value, weatherKinds) };
     case "environment": return { type, place: ref(d.place, life.places), closed: flag(d.closed) };
     case "schedule": {
       const who = actor();
