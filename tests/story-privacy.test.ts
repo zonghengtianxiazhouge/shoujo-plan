@@ -67,6 +67,24 @@ const cases: { name: string; change: Variation; sharedParent?: boolean }[] = [
   { name: "the combined room-change reproduction", change: { importance: true, privateObservation: true, otherCause: true } },
 ];
 
+test("restore preserves the order, sender and story of each character's evidence", () => {
+  const { beforeMidnight, restore } = scenario();
+  const engine = beforeMidnight({ privateObservation: true }, false, true);
+  sendStoryInput(engine, { op: "tell", request: "forward", actor: "lead", to: "friend", observation: "k-0" });
+  const saved = engine.snapshot();
+  const observations = (snapshot: typeof saved) => (snapshot.world.attributes[STORY] as StoryState).observations;
+  assert.deepEqual(restore(saved).snapshot(), saved);
+  for (const damage of [
+    (obs: StoryState["observations"]) => { obs[0]!.at = engine.nowMs; },
+    (obs: StoryState["observations"]) => { obs[0]!.from = "lead"; },
+    (obs: StoryState["observations"]) => { obs.at(-1)!.chain = "other-group"; },
+  ]) {
+    const bad = structuredClone(saved);
+    damage(observations(bad));
+    assert.throws(() => restore(bad), /人物所知/);
+  }
+});
+
 for (const { name, change, sharedParent } of cases) test(`character daily picks are independent of ${name}`, () => {
   const { beforeMidnight } = scenario();
   const a = beforeMidnight({}, sharedParent, change.group);

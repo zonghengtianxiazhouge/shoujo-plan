@@ -23,6 +23,55 @@ function world(options: StoryOptions = campusStories(), startMs = monday) {
 const minutes = (m: number) => m * MINUTE;
 const add = (id: string, definition: Json) => ({ op: "register", request: `add-${id}`, id, definition });
 
+function freeWindow(id: string, minute: number) {
+  return add(id, { id, version: 1, deadline: 480, entry: "check", size: "small", nodes: {
+    check: { kind: "objective", start: 0, end: 480,
+      conditions: [{ type: "free", actor: "lead", key: "study", minute, duration: 5 }],
+      branches: [{ on: "done", next: "completed", tag: "free-window" }] },
+  } });
+}
+
+test("a registered free-time condition round-trips through the v1 manual save", () => {
+  const { engine, registry, life } = world({});
+  sendStoryInput(engine, freeWindow("check-class", 120));
+  const snapshot = engine.snapshot();
+  const loaded = restoreStoryWorld(registry, life, readManualSave(writeManualSave(snapshot)));
+  assert.deepEqual(loaded.snapshot(), snapshot);
+  engine.advanceVirtual(minutes(480));
+  loaded.advanceVirtual(minutes(480));
+  assert.deepEqual(loaded.snapshot(), engine.snapshot());
+});
+
+test("restore accepts reordered JSON object fields and still rejects changed private evidence", () => {
+  const { engine, registry, life } = world();
+  const initial = engine.snapshot();
+  const watch = initial.world.attributes["story.watch"] as Record<string, string[]>;
+  assert.ok(Object.keys(watch).length > 1);
+  initial.world.attributes["story.watch"] = Object.fromEntries(Object.entries(watch).reverse());
+  const loaded = restoreStoryWorld(registry, life, initial);
+  loaded.advanceVirtual(DAY_MS);
+  const saved = loaded.snapshot();
+  const [report] = (saved.world.attributes[STORY] as StoryState).reports;
+  const picks = report!.characters.lead!;
+  assert.ok(picks.length);
+  picks[0] = Object.fromEntries(Object.entries(picks[0]!).reverse()) as typeof picks[number];
+  assert.deepEqual(restoreStoryWorld(registry, life, saved).snapshot(), saved);
+  picks[0].evidence = ["k-999"];
+  assert.throws(() => restoreStoryWorld(registry, life, saved), /人物日结/);
+});
+
+test("free-time checks include the previous day's overnight schedule until its exclusive end", () => {
+  const life = campusLife();
+  Object.assign(life.actors.lead!.weekly[0]!, { start: 23 * 60 + 50, window: 45 });
+  const startMs = Date.UTC(2026, 11, 7, 20);
+  const engine = startStoryWorld(createStoryRegistry(life), { startMs, seed });
+  sendStoryInput(engine, freeWindow("during-class", 245));
+  sendStoryInput(engine, freeWindow("after-class", 275));
+  const state = storyView(engine);
+  assert.ok(state.active["during-class"]);
+  assert.equal(state.archive["after-class"]?.status, "completed");
+});
+
 test("campus loan closes across days, applying real inventory, causality, knowledge and one large-event trait conclusion", () => {
   const { engine, life } = world();
   engine.advanceVirtual(minutes(126));
@@ -232,6 +281,9 @@ test("restore rejects broken references, while explicit P2 upgrade preserves old
   const bad = structuredClone(snapshot);
   (bad.world.attributes[STORY] as StoryState).active["campus-loan"]!.version = 666;
   assert.throws(() => restoreStoryWorld(registry, life, bad), /定义\/节点/);
+  const brokenDecision = structuredClone(snapshot);
+  Object.assign((brokenDecision.world.attributes[STORY] as StoryState).active["campus-loan"]!.decision, { reasons: null });
+  assert.throws(() => restoreStoryWorld(registry, life, brokenDecision), /决策/);
   const old = startLifeWorld(createLifeRegistry(lifeLab), { startMs: monday, seed });
   old.advanceVirtual(minutes(145));
   const upgraded = upgradeP2(old.snapshot(), registry);
@@ -239,6 +291,20 @@ test("restore rejects broken references, while explicit P2 upgrade preserves old
   assert.deepEqual(storyView(upgraded).facts, []);
   assert.deepEqual(storyView(upgraded).observations, []);
   assert.deepEqual(restoreStoryWorld(registry, life, upgraded.snapshot()).snapshot(), upgraded.snapshot());
+});
+
+test("P3 restore and P2 upgrade reject missing life wakes, and the day queue cannot skip a midnight", () => {
+  const { engine, registry, life } = world();
+  const storySave = engine.snapshot();
+  const lifeSave = startLifeWorld(createLifeRegistry(lifeLab), { startMs: monday, seed }).snapshot();
+  for (const s of [storySave, lifeSave]) s.world.events.splice(s.world.events.findIndex((e) => e.id === "life.wake"), 1);
+  assert.throws(() => restoreStoryWorld(registry, life, storySave), /唤醒/);
+  assert.throws(() => upgradeP2(lifeSave, registry), /唤醒/);
+  const delayed = engine.snapshot();
+  const timer = (delayed.world.attributes[STORY] as StoryState).day!;
+  timer.at += DAY_MS;
+  Object.assign(delayed.world.events.find((e) => e.sequence === timer.sequence)!, { atMs: timer.at });
+  assert.throws(() => restoreStoryWorld(registry, life, delayed), /日结/);
 });
 
 test("an unaffordable effect never emits confirmation or leaves an expired task; duplicate daily events do not generate twice", () => {

@@ -1,8 +1,8 @@
 import { DAY_MS } from "../core/clock.ts";
 import type { SimulationContext } from "../core/registry.ts";
-import { compatible, progress, reserves } from "../life/actions.ts";
-import { project, sum } from "../life/attributes.ts";
-import { dayNumber, plansNear } from "../life/calendar.ts";
+import { available, compatible, progress, reserves } from "../life/actions.ts";
+import { project } from "../life/attributes.ts";
+import { dayNumber, occurrence, plansNear } from "../life/calendar.ts";
 import { ancestors, conditions, location, matches, open, route } from "../life/places.ts";
 import { lifeActor, lifeEnvironment, lifePeerPlace } from "../life/runtime.ts";
 import type { LifeConfig } from "../life/types.ts";
@@ -39,9 +39,11 @@ export function availability(w: QueryWorld, actor: string, action: string, start
     else cost += (rule?.commitment ?? 0) + (other.plan ? 15 : 8);
     reasons.push(`active:${actor}:${other.id}`);
   }
-  for (let d = dayNumber(start); d <= dayNumber(end); d++) {
-    for (const p of plansNear(life.actors[actor]!, person, d * DAY_MS).filter((p) => dayNumber(p.start) === d)) {
-      if ((!person.plans[p.key] || ["on-time","late"].includes(person.plans[p.key]!)) &&
+  // A previous-day schedule (including an override) can extend past midnight.
+  for (let d = Math.max(0, dayNumber(start) - 1); d <= dayNumber(end - 1); d++) {
+    for (const entry of life.actors[actor]!.weekly) {
+      const p = occurrence(person, d, entry);
+      if (p && (!person.plans[p.key] || ["on-time","late"].includes(person.plans[p.key]!)) &&
           overlap(start, end, p.start, p.end) && !compatible(proposed, life.actions[p.entry.action]!)) {
         cost += p.entry.weight * (p.entry.important ? 1 : .45);
         reasons.push(`schedule:${actor}:${p.id}`);
@@ -105,8 +107,7 @@ export function queryValue(w: QueryWorld, q: Query): { ok: boolean; value: numbe
 }
 
 export function availableResource(w: QueryWorld, actor: string, key: string): number {
-  const p = lifeActor(w.ctx, actor);
-  return sum(p.resources, key) - p.active.reduce((held, run) => held + sum(run.reserved, key), 0);
+  return available({ person: lifeActor(w.ctx, actor) }, key);
 }
 
 export function chooseSlot(w: QueryWorld, offer: Appointment, departure = w.ctx.nowMs): { slot: Slot | null; reason: string[] } {

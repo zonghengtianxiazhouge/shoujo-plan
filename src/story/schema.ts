@@ -43,8 +43,11 @@ export function limits(raw: Json): Limit {
 }
 
 function query(v: Json, life: LifeConfig, until: number): Query {
-  const d = row(v, "type actor key other op value place tag minute duration", "条件");
+  const d = row(v, "type actor key action other op value place tag minute duration", "条件");
   const type = member(d.type, ["time","resource","attribute","trait","relation","open","reachable","present","state","fact","known","free"] as const);
+  if (d.action !== undefined && (type !== "free" || d.key !== undefined && d.key !== d.action)) {
+    throw new Error("条件的 action 字段只可指向空闲检查的行为");
+  }
   const actor = () => ref(d.actor, life.actors);
   const op = () => member(d.op, ["gte","lte","eq"] as const);
   const value = () => finite(d.value, -1_000_000, 1_000_000);
@@ -59,7 +62,9 @@ function query(v: Json, life: LifeConfig, until: number): Query {
     case "state": return { type, actor: actor(), key: ref(d.key, life.states) };
     case "fact": return { type, tag: identifier(d.tag) };
     case "known": return { type, actor: actor(), tag: identifier(d.tag) };
-    case "free": return { type, actor: actor(), action: ref(d.key, life.actions), minute: minute(d.minute, until), duration: minute(d.duration, until, 1) };
+    // Original proposals use key; persisted v1 definitions use the normalized action field.
+    case "free": return { type, actor: actor(), action: ref(d.action ?? d.key, life.actions),
+      minute: minute(d.minute, until), duration: minute(d.duration, until, 1) };
   }
 }
 function effect(v: Json, life: LifeConfig, until: number): DeclaredEffect {
