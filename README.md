@@ -2,7 +2,7 @@
 
 非商业、全年龄向的 AI 陪伴与虚拟生命模拟沙箱。玩家作为突然降临的神明，与一名高中女生交流，并在持续运行的虚构小镇中观察、陪伴和改变她的生活。
 
-**当前阶段：P2 虚拟生命试验场已合并；P3 动态故事系统（V0.4）设计已定稿、待开发。正式角色与剧情尚未实现。**
+**当前阶段：P3 动态故事试验场。校园支线沿用 P2 世界运行；正式角色与剧情尚未实现。**
 
 ## 从这里开始
 
@@ -16,9 +16,9 @@
 
 ## 打开调试台
 
-直接打开 `dist/index.html`，或从 GitHub Actions 下载 `shoujo-debug-html` 后解压。用「推进 1 小时」观察角色的一天，暂停后投递神明问候或突发事件，在「最近一次选择」里看角色为什么接受、拒绝或继续原来的行动。运行不需要网络；底部可切回 P0/P1 调试台使用旧存档。
+直接打开 `dist/index.html`，或从 GitHub Actions 下载 `shoujo-debug-html` 后解压。用「故事推进 1 小时」看借作业，继续按日观察后果；切换「故事视角」，比较主角和同学各自收到的消息。运行不需要网络；底部保留 P2 与 P0/P1 的旧入口。
 
-开发机使用 Node.js 24：运行 `npm ci`、`npm run check`，即可跑旧功能回归、新生活模拟和三个月加速，并生成 HTML 和可分析的七天日志。详见 [P2 架构与参数](docs/architecture/p2.md)、[P2 验收记录](docs/architecture/p2-test-report.md)和 [P0/P1 工程底座](docs/architecture/p0-p1.md)。
+开发机使用 Node.js 24：运行 `npm ci`、`npm run check`，即可跑全阶段回归、七天生活与三个月加速，并生成 HTML 与可分析日志。详见 [P3 架构与参数](docs/architecture/p3.md)、[P3 实测报告](docs/architecture/p3-test-report.md)和 [P2 架构](docs/architecture/p2.md)。
 
 ## 基本原则
 
