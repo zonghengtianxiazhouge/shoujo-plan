@@ -1,5 +1,5 @@
 import type { Json } from "../core/json.ts";
-import type { Metrics } from "../life/types.ts";
+import type { Metrics, Weather } from "../life/types.ts";
 
 export type Limit = { active: number; newPerDay: number; importantPerDay: number; nodes: number; branches: number;
   visits: number; rolls: number; maxMinutes: number; dailyPicks: number; bytes: number; traceDepth: number };
@@ -8,6 +8,7 @@ export type Query =
   | { type: "time"; minute: number }
   | { type: "resource" | "attribute" | "trait"; actor: string; key: string; op: Compare; value: number }
   | { type: "relation"; actor: string; other: string; op: Compare; value: number }
+  | { type: "weather"; place: string; value: Weather }
   | { type: "open"; place: string }
   | { type: "reachable"; actor: string; place: string }
   | { type: "present"; actor: string; place: string }
@@ -16,8 +17,10 @@ export type Query =
   | { type: "known"; actor: string; tag: string }
   | { type: "free"; actor: string; action: string; minute: number; duration: number };
 export type DeclaredEffect =
-  | { type: "resource" | "attribute" | "mood" | "lasting"; actor: string; key: string; delta: number }
+  | { type: "resource"; actor: string; key: string; delta: number; exact?: true }
+  | { type: "attribute" | "mood" | "lasting"; actor: string; key: string; delta: number }
   | { type: "relation"; actor: string; other: string; delta: number }
+  | { type: "weather"; place: string; value: Weather }
   | { type: "environment"; place: string; closed: boolean }
   | { type: "schedule"; actor: string; id: string; minute: number; duration: number; place: string; cancel: boolean };
 export type ObservationRule = { actor: string; channel: "experienced" | "witnessed" | "notified"; tag: string; place?: string };
@@ -28,7 +31,7 @@ export type Check = { id: string; actor: string; attribute: string; base: number
   unlock?: { query: Query; delta: number } };
 export type Node = {
   kind: "objective" | "choice" | "encounter"; start: number; end: number; conditions: Query[];
-  branches: Branch[]; repeat: number; score?: Score; check?: Check; offer?: Appointment; perform?: boolean;
+  branches: Branch[]; repeat: number; score?: Score; consents?: Score[]; check?: Check; offer?: Appointment; perform?: boolean;
   importance: number;
 };
 export type Definition = { id: string; version: number; entry: string; deadline: number; size: "small" | "medium" | "large";

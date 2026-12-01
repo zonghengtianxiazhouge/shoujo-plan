@@ -2,6 +2,8 @@ import { identifier, json } from "./json.ts";
 import type { Json } from "./json.ts";
 import type { EngineSnapshot } from "./world.ts";
 
+export type AttributeReader = (id: string) => Json;
+
 export interface SimulationContext {
   readonly nowMs: number;
   getAttribute(id: string): Json;
@@ -15,7 +17,7 @@ export interface SimulationContext {
 interface Definition { readonly id: string }
 export interface AttributeDefinition extends Definition {
   readonly initial: Json;
-  readonly accepts: (value: Json) => boolean;
+  readonly accepts: (value: Json, read?: AttributeReader) => boolean;
 }
 export interface BehaviorDefinition extends Definition {
   readonly run: (context: SimulationContext, input: Json) => void;
@@ -34,14 +36,14 @@ export interface Registrations {
 
 export class SimulationRegistry implements Registrations {
   readonly id: string;
-  readonly validateRestore: ((snapshot: EngineSnapshot) => void) | undefined;
+  readonly validateRestore: ((snapshot: EngineSnapshot, read: AttributeReader) => void) | undefined;
   #sealed = false;
   #attributes = new Map<string, AttributeDefinition>();
   #behaviors = new Map<string, BehaviorDefinition>();
   #events = new Map<string, EventDefinition>();
   #systems = new Map<string, SystemDefinition>();
 
-  constructor(id: string, validateRestore?: (snapshot: EngineSnapshot) => void) {
+  constructor(id: string, validateRestore?: (snapshot: EngineSnapshot, read: AttributeReader) => void) {
     this.id = identifier(id);
     this.validateRestore = validateRestore;
   }
@@ -74,8 +76,8 @@ export class SimulationRegistry implements Registrations {
     return { ...def, initial: json(def.initial) };
   }
 
-  acceptsAttribute(id: string, value: Json): boolean {
-    return this.#get(this.#attributes, id, "属性").accepts(json(value));
+  acceptsAttribute(id: string, value: Json, read: AttributeReader): boolean {
+    return this.#get(this.#attributes, id, "属性").accepts(json(value), read);
   }
 
   attributeIds(): IterableIterator<string> {

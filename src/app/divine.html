@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>少女计划 · 神权试玩</title>
+  <style>
+    :root{font-family:system-ui,sans-serif;color:#27332f;background:#f7f7f2;line-height:1.6}
+    main{max-width:46rem;margin:2rem auto;padding:0 1rem}h1,h2{font-weight:600;line-height:1.3}
+    h1{font-size:1.8rem}h2{font-size:1.18rem;margin:0 0 .5rem}section,details{border-top:1px solid #bfc9c1;padding:1rem 0}
+    p{margin:.35rem 0 .65rem}button,input,select{font:inherit}button{padding:.2rem .65rem;cursor:pointer}
+    button:disabled{cursor:default}label{display:block}input[type=text]{width:min(94%,28rem);padding:.3rem}
+    output{display:block;min-height:1.4em;color:#204e40}small{color:#475a51}summary{cursor:pointer}
+    .actions{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;margin:.5rem 0}
+  </style>
+</head>
+<body><main>
+  <h1>神权试玩</h1>
+  <p><time id="now"></time> · <span id="scene"></span></p>
+  <section><h2>普通交流</h2>
+    <form id="ordinary"><label>对她说 <input id="speech" type="text" maxlength="2048" placeholder="你好"></label>
+    <div class="actions"><button>交流</button></div></form><output id="said" aria-live="polite"></output>
+  </section>
+  <section><h2>直接神权</h2>
+    <div class="actions"><button id="rain">让起居室下雨</button><button id="coins">给少女两枚硬币</button></div>
+    <output id="direct-result" aria-live="polite"></output>
+  </section>
+  <section><h2>许愿</h2>
+    <form id="wish"><label>你的愿望 <input id="wish-text" type="text" maxlength="2048" required placeholder="想给她一个小惊喜"></label>
+    <div class="actions"><button id="submit-wish">许愿</button></div></form>
+    <small>离线测试模型支持「想给她一个小惊喜」「给少女3枚硬币」「让起居室下雨」。</small>
+    <output id="wish-result" aria-live="polite"></output><p id="outcome"></p>
+  </section>
+  <section><h2>她的近况</h2><p id="inventory"></p><p id="known"></p></section>
+  <details id="settings"><summary>神权设置</summary>
+    <label><input id="extensions-enabled" type="checkbox">启用本存档的扩展权能</label>
+    <small>仅允许已登记并已获阶段授权的扩展项。</small>
+  </details>
+  <details id="lab"><summary>离线试验与手动存档</summary>
+    <p>固定种子校园样本。阶段由试玩者授予，正式解锁条件待定。</p>
+    <label>试验阶段 <select id="stage"><option value="environment">第一阶段 · 天气与环境</option><option value="resources">第二阶段 · 金钱与物品</option><option value="opportunities">第三阶段 · 机会与事件链</option><option value="reserved">第四阶段 · 保留</option><option value="final">最终阶段 · 已注册领域</option><option value="fixture-study">独立试验授权 · 少女知识</option></select></label>
+    <div class="actions"><button id="grant">授予试验阶段</button><button id="step">推进 10 分钟</button><button id="day">推进一天</button></div>
+    <div class="actions"><button id="study">受保护试验项 · 少女知识 +1</button><span>当前知识 <span id="study-value"></span></span></div>
+    <output id="study-result" aria-live="polite"></output>
+    <div class="actions"><button id="export">导出手动存档</button><label>导入手动存档 <input id="import" type="file" accept=".json,application/json"></label></div>
+    <p>导出后可在<a href="../index.html?mode=p4">交流与日记试验场</a>导入同一份存档，按日期阅读她的日记。</p>
+    <output id="status" aria-live="polite"></output>
+  </details>
+</main><script><!-- INLINE_SCRIPT --></script></body></html>

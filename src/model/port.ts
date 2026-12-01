@@ -7,6 +7,6 @@ export interface ModelResponse {
   readonly text: string;
 }
 
-export interface ModelPort {
-  respond(request: ModelRequest): Promise<ModelResponse>;
+export interface ModelPort<Request extends ModelRequest = ModelRequest, Response extends ModelResponse = ModelResponse> {
+  respond(request: Request): Promise<Response>;
 }

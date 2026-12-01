@@ -3,7 +3,7 @@ import type { SimulationContext } from "../core/registry.ts";
 import { available, compatible, progress, reserves } from "../life/actions.ts";
 import { project } from "../life/attributes.ts";
 import { dayNumber, occurrence, plansNear } from "../life/calendar.ts";
-import { ancestors, conditions, location, matches, open, route } from "../life/places.ts";
+import { ancestors, conditions, location, matches, open, route, weatherAt } from "../life/places.ts";
 import { lifeActor, lifeEnvironment, lifePeerPlace } from "../life/runtime.ts";
 import type { LifeConfig } from "../life/types.ts";
 import { MINUTE } from "../life/types.ts";
@@ -17,7 +17,7 @@ export function dependencies(q: Query): string[] {
     case "fact": return [`fact:${q.tag}`];
     case "known": return [`known:${q.actor}:${q.tag}`];
     case "relation": return [`relation:${q.actor}:${q.other}`];
-    case "open": return ["environment"];
+    case "weather": case "open": return ["environment"];
     case "reachable": case "present": return ["environment", actorDep(q.actor, "place")];
     case "free": return [actorDep(q.actor, "busy"), actorDep(q.actor, "schedule"), "appointment"];
     default: return [actorDep(q.actor, q.type, q.key)];
@@ -76,6 +76,7 @@ export function queryValue(w: QueryWorld, q: Query): { ok: boolean; value: numbe
     case "attribute": value = project(life, person(), at).attributes[q.key]!; break;
     case "trait": value = person().traits[q.key]!; break;
     case "relation": value = story.relationships[q.actor]?.[q.other] ?? 0; break;
+    case "weather": truth = weatherAt(life, lifeEnvironment(ctx), q.place) === q.value; break;
     case "open": truth = open(life, lifeEnvironment(ctx), q.place, at); break;
     case "reachable": {
       const here = location(person());

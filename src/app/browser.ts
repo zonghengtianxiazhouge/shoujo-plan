@@ -1,4 +1,5 @@
 import { WebCache } from "../adapters/web-cache.ts";
+import { createDivineInteraction, divineInteractionRules } from "../adapters/divine-p4-session.ts";
 import type { ClockChannel } from "../core/clock.ts";
 import { lifeLab } from "../content/life-lab.ts";
 import { campusLife, campusStories } from "../content/story-lab.ts";
@@ -11,6 +12,9 @@ import { readManualSave, readRuntimeCache, writeManualSave, writeRuntimeCache } 
 import { initialVirtualTime, OnlineSession, resumeCached } from "./session.ts";
 import { attachLifePanel } from "./life-panel.ts";
 import { attachStoryPanel } from "./story-panel.ts";
+import { interactionLife, interactionOptions } from "../content/interaction-lab.ts";
+import { createInteractionRegistry, startInteractionWorld, restoreInteractionWorld, upgradeStoryWorld } from "../interaction/runtime.ts";
+import { attachInteractionPanel } from "./interaction-panel.ts";
 import { createStoryRegistry, restoreStoryWorld, startStoryWorld, upgradeP2 } from "../story/runtime.ts";
 
 const byId = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -18,32 +22,42 @@ const monotonicNow = () => Math.floor(performance.now());
 const mode = new URLSearchParams(location.search).get("mode");
 const lifeMode = mode !== "p1";
 const storyMode = lifeMode && mode !== "p2";
-const life = storyMode ? campusLife() : lifeLab;
-const registry = storyMode ? createStoryRegistry(life, campusStories()) : lifeMode ? createLifeRegistry(life) : createDebugRegistry();
+const interactionMode = mode === "p4";
+const divine = interactionMode ? createDivineInteraction() : undefined;
+const options = divine?.options ?? interactionOptions();
+const life = interactionMode ? interactionLife() : storyMode ? campusLife() : lifeLab;
+const registry = interactionMode ? createInteractionRegistry(life,campusStories(),options) :
+  storyMode ? createStoryRegistry(life, campusStories()) : lifeMode ? createLifeRegistry(life) : createDebugRegistry();
 const bootTime = new Date();
 const startMs = initialVirtualTime(bootTime.valueOf(), -bootTime.getTimezoneOffset());
 const start = { startMs, seed: 20261201 };
 let session = new OnlineSession(
-  storyMode ? startStoryWorld(registry, start) : lifeMode ? startLifeWorld(registry, start) : startDebugWorld(registry, startMs),
+  interactionMode ? startInteractionWorld(registry,start) :
+    storyMode ? startStoryWorld(registry, start) : lifeMode ? startLifeWorld(registry, start) : startDebugWorld(registry, startMs),
   monotonicNow(),
 );
 let store: RuntimeCacheStore | undefined;
 let cacheBlocked = false;
 let engineFaulted = false;
 let lastHistorySize = -1;
-const lifePanel = lifeMode ? attachLifePanel(byId("life"), life, () => session.engine, withWorld, setStatus) : null;
-const storyPanel = storyMode ? attachStoryPanel(byId("story"), life, () => session.engine, withWorld, setStatus, (privateView) => {
+const p4Panel = interactionMode ? attachInteractionPanel(byId("interaction"), life,options,()=>session.engine,withWorld,checkpoint) : null;
+const lifePanel = lifeMode && !interactionMode ? attachLifePanel(byId("life"), life, () => session.engine, withWorld, setStatus) : null;
+const storyPanel = storyMode && !interactionMode ? attachStoryPanel(byId("story"), life, () => session.engine, withWorld, setStatus, (privateView) => {
   byId("life").hidden = privateView;
   byId("history").hidden = privateView;
   setStatus("");
 }) : null;
 byId("legacy").hidden = lifeMode;
-byId("life").hidden = !lifeMode;
-byId("story").hidden = !storyMode;
-byId("link-p3").hidden = storyMode;
+byId("interaction").hidden = !interactionMode;
+byId("p4-link").hidden = interactionMode;
+byId("life").hidden = !lifePanel;
+byId("story").hidden = !storyPanel;
+byId("history").hidden = interactionMode;
+byId("link-p3").hidden = Boolean(storyPanel);
 byId("link-p2").hidden = lifeMode && !storyMode;
 byId("link-p1").hidden = !lifeMode;
-if (storyMode) byId("story-toolbar").after(byId("status"));
+if (interactionMode) byId("interaction").after(byId("status"));
+else if (storyMode) byId("story-toolbar").after(byId("status"));
 else if (lifeMode) byId("life-controls").after(byId("status"));
 
 function setStatus(text: string): void { byId("status").textContent = text; }
@@ -60,12 +74,13 @@ function render(): void {
   clock.textContent = time(engine.nowMs);
   clock.dataset.ms = String(engine.nowMs);
   if (lifePanel) lifePanel.render();
-  else {
+  else if (!lifeMode) {
     byId("counter").textContent = String(engine.attribute(COUNTER));
     byId("draw").textContent = String(engine.attribute(LAST_DRAW) ?? "—");
   }
   storyPanel?.render();
-  if (lastHistorySize !== engine.historySize) {
+  p4Panel?.render();
+  if (!interactionMode && lastHistorySize !== engine.historySize) {
     lastHistorySize = engine.historySize;
     byId("log-title").textContent = `日志（共 ${lastHistorySize} 条，显示最近 50 条）`;
     const history = engine.historyTail(50);
@@ -84,6 +99,7 @@ function controls(): void {
   }
   lifePanel?.disable(engineFaulted);
   storyPanel?.disable(engineFaulted);
+  p4Panel?.disable(engineFaulted);
 }
 
 function blockCache(error: unknown): void {
@@ -113,6 +129,7 @@ function installSession(engine: SimulationEngine, faulted = false): void {
   };
   try {
     show(new OnlineSession(engine, monotonicNow()), faulted);
+    p4Panel?.bind();
   } catch (error) {
     show(previous, previousFault);
     throw error;
@@ -121,7 +138,7 @@ function installSession(engine: SimulationEngine, faulted = false): void {
 
 function bootCache(): void {
   try {
-    store = new WebCache(window.localStorage, storyMode ? "shoujo.story-lab.runtime.v1" :
+    store = new WebCache(window.localStorage, interactionMode ? "shoujo.interaction-lab.runtime.v1" : storyMode ? "shoujo.story-lab.runtime.v1" :
       lifeMode ? "shoujo.life-lab.runtime.v1" : undefined);
     const data = store.read();
     if (data !== null) {
@@ -203,6 +220,8 @@ byId("export").addEventListener("click", () => {
   });
 });
 function restore(snapshot: EngineSnapshot): SimulationEngine {
+  if (divine && snapshot.world.ruleset === divineInteractionRules) return divine.restore(snapshot);
+  if (interactionMode) return restoreInteractionWorld(registry,life,options,snapshot);
   return storyMode ? restoreStoryWorld(registry, life, snapshot) : new SimulationEngine(registry, snapshot);
 }
 let latestImport = 0;
@@ -217,17 +236,20 @@ byId<HTMLInputElement>("import").addEventListener("change", async (event) => {
     if (request !== latestImport) return;
     const snapshot = readManualSave(text);
     const ruleset = snapshot.world.ruleset;
-    const upgrading = storyMode && ruleset === lifeLab.id;
-    if (ruleset !== registry.id && !upgrading) {
+    const upgrading = storyMode && !interactionMode && ruleset === lifeLab.id;
+    const fromStory = interactionMode && ruleset === "story-lab.v1";
+    if (ruleset !== registry.id && !upgrading && !fromStory) {
       if (ruleset === "debug.v1") throw new Error("这是 P0/P1 旧档，请打开下方的旧调试台导入。");
       if (ruleset === lifeLab.id) throw new Error("这是 P2 生活存档，请返回 P2 调试台导入。");
       if (ruleset === "story-lab.v1") throw new Error("这是 P3 故事存档，请打开 P3 调试台导入。");
     }
-    const engine = upgrading ? upgradeP2(snapshot, registry) : restore(snapshot);
+    const engine = fromStory ? upgradeStoryWorld(registry, life, options, snapshot) :
+      upgrading ? upgradeP2(snapshot, registry) : restore(snapshot);
     installSession(engine);
     checkpoint();
     if (store && !cacheBlocked) cacheStatus("自动缓存已更新为导入的存档。");
-    setStatus(upgrading ? "已从这一刻开启 P3，旧生活历史已保留。" : "已导入手动存档。");
+    setStatus(fromStory ? "已导入 P3 故事存档，从当前日期开始整理日记。" :
+      upgrading ? "已从这一刻开启 P3，旧生活历史已保留。" : "已导入手动存档。");
   } catch (error) {
     if (request === latestImport) setStatus(`导入失败：${explain(error)}`);
   }
@@ -257,6 +279,7 @@ function stopEngine(error: unknown): void {
   setStatus(`模拟停止：${explain(error)}`);
 }
 
+p4Panel?.bind();
 controls();
 render();
 bootCache();

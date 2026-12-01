@@ -58,17 +58,22 @@ export function evaluate(w: QueryWorld, node: Node): Proposal {
   if (node.kind === "objective") return { kind: "branch", on: "done", reasons, evidence };
   if (node.kind === "choice") {
     const s = node.score!;
-    const p = lifeActor(w.ctx, s.actor);
     const accepted = node.branches.find((b) => b.on === "accept")!;
     const target = w.story.definitions[`${w.chain.definition}@${w.chain.version}`]!.nodes[accepted.next];
     const proposal = node.offer && target ? chooseSlot(w, {
       ...node.offer, latest: Math.min(node.offer.latest, target.end - 1),
     }, Math.max(now, time(w, target.start))) : null;
-    const score = s.base + (p.traits[s.trait] ?? 0) * s.weight +
-      (s.other ? (w.story.relationships[s.actor]?.[s.other] ?? 0) * (s.relationWeight ?? 0) : 0) - (proposal?.slot?.cost ?? 0);
-    const accept = score >= s.threshold && (!proposal || proposal.slot);
+    const ratings = [s, ...(node.consents ?? [])].map((rule) => {
+      const person = lifeActor(w.ctx, rule.actor);
+      const value = rule.base + (person.traits[rule.trait] ?? 0) * rule.weight +
+        (rule.other ? (w.story.relationships[rule.actor]?.[rule.other] ?? 0) * (rule.relationWeight ?? 0) : 0) -
+        (proposal?.slot?.cost ?? 0);
+      return { actor: rule.actor, value, willing: value >= rule.threshold };
+    });
+    const score = ratings[0]!.value;
+    const accept = ratings.every((r) => r.willing) && (!proposal || proposal.slot);
     return { kind: "branch", on: accept ? "accept" : "decline", reasons: [
-      ...(proposal?.reason ?? []), ...(!accept ? [proposal && !proposal.slot ? "no-feasible-slot" : "willingness"] : [])],
+      ...(proposal?.reason ?? []), ...ratings.slice(1).filter((r) => !r.willing).map((r) => "willingness:" + r.actor), ...(!accept ? [proposal && !proposal.slot ? "no-feasible-slot" : "willingness"] : [])],
       evidence, score, ...(accept && proposal?.slot ? { slot: proposal.slot } : {}) };
   }
 
