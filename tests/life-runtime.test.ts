@@ -252,3 +252,46 @@ test("resume from manual save and capped offline replay produce the same held re
   (wrong.world.attributes["life.person.lead"] as Person).resources.coins = -1;
   assert.throws(() => new SimulationEngine(registry, wrong), /属性值无效/);
 });
+
+test("life restore rejects a broken reference between a character timer and the event queue", () => {
+  const saved = start().snapshot();
+  const person = saved.world.attributes["life.person.lead"] as unknown as Person;
+  const timer = person.timer!;
+  const wake = saved.world.events.find((event) => event.sequence === timer.sequence)!;
+  assert.equal(wake.id, WAKE);
+  const rest = saved.world.events.filter((event) => event !== wake);
+  const alternatives = [
+    rest,
+    [...rest, { ...wake, payload: "friend" }],
+    [...rest, { ...wake, atMs: wake.atMs + MINUTE }],
+    [...rest, { ...wake, id: "life.decide" }],
+  ];
+  for (const events of alternatives) {
+    const broken = readManualSave(writeManualSave({ ...saved, world: { ...saved.world, events } }));
+    assert.throws(() => new SimulationEngine(createLifeRegistry(lifeLab), broken), /唤醒引用/);
+  }
+  const valid = new SimulationEngine(createLifeRegistry(lifeLab), readManualSave(writeManualSave(saved)));
+  assert.deepEqual(valid.snapshot(), saved);
+});
+
+test("a save taken after a wake handed off to a same-time decision can still resume", () => {
+  const setup = (fail: boolean) => {
+    const r = createLifeRegistry(lifeLab);
+    r.registerEvent({ id: "test.restore-fault", handle() { if (fail) throw new Error("planned interruption"); } });
+    return r;
+  };
+  const fault = startLifeWorld(setup(true), options());
+  const timer = (fault.attribute("life.person.lead") as unknown as Person).timer!;
+  fault.scheduleAt(timer.at, "test.restore-fault", null);
+  assert.throws(() => fault.advanceVirtual(timer.at - fault.nowMs), /planned interruption/);
+  const damagedInstant = fault.snapshot();
+  assert(!damagedInstant.world.events.some((event) => event.sequence === timer.sequence));
+  assert(damagedInstant.world.events.some((event) => event.id === "life.decide" && event.payload === "lead"));
+  const serialized = readManualSave(writeManualSave(damagedInstant));
+  const restored = new SimulationEngine(setup(false), serialized);
+  restored.advanceVirtual(4 * 60 * MINUTE);
+  const direct = startLifeWorld(setup(false), options());
+  direct.scheduleAt(timer.at, "test.restore-fault", null);
+  direct.advanceVirtual(restored.nowMs - direct.nowMs);
+  assert.deepEqual(restored.snapshot(), direct.snapshot());
+});

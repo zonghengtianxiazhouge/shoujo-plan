@@ -53,6 +53,7 @@ export class SimulationEngine {
       registry.event(event.id);
       this.#queue.push({ ...event, payload: json(event.payload) });
     }
+    registry.validateRestore(world);
   }
 
   get nowMs(): number { return this.#nowMs; }
