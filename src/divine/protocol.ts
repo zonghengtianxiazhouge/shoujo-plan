@@ -58,9 +58,11 @@ export function canonical(value: Json): string {
 }
 
 export type ProtectedAttribute = { actor: string; key: string };
+export type ObjectiveDomain = { values: string[]; initial: string; place?: string };
 export type Policy = {
   stages: Record<string, string[]>;
   initial: string[];
+  domains?: Record<string, ObjectiveDomain>;
   extensions: { enabled: boolean; attributes: Record<string, ProtectedAttribute> };
 };
 export const corePowers = ["weather", "environment", "resource", "item", "chain.create", "chain.revise", "chain.cancel",
@@ -72,7 +74,7 @@ export function defaultPolicy(): Policy {
 }
 export type Receipt = { source: "direct" | "wish"; identity: string; chains: string[]; at: number };
 export type DivineState = { version: 1; stages: string[]; powers: string[]; receipts: Record<string, Receipt>;
-  recipes: Record<string, Json> };
+  recipes: Record<string, Json>; domains?: Record<string, string> };
 export function acquire(s: DivineState, policy: Policy, stage: string): void {
   const powers = policy.stages[ref(stage, policy.stages)]!;
   if (!s.stages.includes(stage)) s.stages.push(stage);
@@ -80,12 +82,18 @@ export function acquire(s: DivineState, policy: Policy, stage: string): void {
 }
 export function initialState(policy: Policy): DivineState {
   const state: DivineState = { version: 1, stages: [], powers: ["observe", "communicate"], receipts: {}, recipes: {} };
+  for (const [key, domain] of Object.entries(policy.domains ?? {})) {
+    if (!id(key).startsWith("domain.") || !domain.values.length || domain.values.length > 64 ||
+        !domain.values.every((value) => id(value) === value) || !domain.values.includes(domain.initial))
+      throw new Error("客观领域须登记可取值及初值");
+  }
   for (const stage of policy.initial) acquire(state, policy, stage);
   return state;
 }
 export function permit(s: DivineState, policy: Policy, op: string): void {
   if (!s.powers.includes(op)) throw new Error("权能尚未解锁");
   if (!(corePowers as readonly string[]).includes(op) &&
+      !(op.startsWith("domain.") && Object.hasOwn(policy.domains ?? {}, op)) &&
       !(op.startsWith("extension.") && policy.extensions.enabled && Object.hasOwn(policy.extensions.attributes, op)))
     throw new Error("该能力未获注册授权");
 }

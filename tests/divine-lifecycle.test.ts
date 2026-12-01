@@ -16,6 +16,7 @@ import { bindWishTask } from "../src/adapters/wish-task.ts";
 import { bindInteractionKnowledge } from "../src/adapters/divine-interaction.ts";
 
 import { visibleLife } from "../src/divine/runtime.ts";
+import { freezeQueries } from "../src/divine/query.ts";
 
 const op = (...operations: Json[]) => ({ operations });
 function setup() {
@@ -23,6 +24,31 @@ function setup() {
   e.runBehavior(GRANT, "final");
   return { c, reg, e };
 }
+test("a registered objective domain has typed values, local witnesses, atomic permissions, a shared wish port and a durable value", async () => {
+  const c = divineLab();
+  c.life.actors.friend!.place = "shop";
+  c.policy.domains = { "domain.bell": { initial: "quiet", values: ["quiet", "chime"], place: "room" } };
+  c.policy.stages.final!.push("domain.bell", "domain.unknown");
+  const reg = createDivineRegistry(c), e = startStoryWorld(reg, labStart);
+  const change = { op: "domain.bell", value: "chime" };
+  assert.throws(() => directPower(e, "early", op(change)), /解锁/);
+  e.runBehavior(GRANT, "final");
+  const before = e.snapshot();
+  assert.throws(() => directPower(e, "injected", op(change, { op: "domain.unknown", value: "chime" })));
+  assert.throws(() => directPower(e, "undeclared", op({ op: "domain.bell", value: "forced" })));
+  assert.deepEqual(e.snapshot(), before);
+  const port = { async respond({ prompt }: { prompt: string }) {
+    return { text: JSON.stringify(JSON.parse(prompt).phase === "verify" ? { kind: "match" } : { kind: "plan", plan: op(change) }) };
+  } };
+  assert.equal((await new WishService(e, c, { port }).submit("bell", "让这里响起铃声")).status, "applied");
+  const read = freezeQueries(e, c, "preview", "f".repeat(64));
+  assert.deepEqual(read({ topic: "domains", path: ["domain.bell", "value"] }), { value: "chime" });
+  assert.deepEqual(storyView(e).observations.filter(o => o.tag === "divine-domain-bell").map(o => o.observer), ["lead"]);
+  assert.deepEqual(restoreDivine(reg, c, e.snapshot()).snapshot(), e.snapshot());
+  const damaged = e.snapshot();
+  (damaged.world.attributes["divine.world"] as ReturnType<typeof divineView>).domains!["domain.bell"] = "quiet";
+  assert.throws(() => restoreDivine(reg, c, damaged), /客观领域/);
+});
 test("registered weather guards wake from real changes and a future revision keeps settled nodes immutable", () => {
   const { c, reg, e } = setup();
   const create = { op: "chain.create", id: "weather-chain", version: 1, deadline: 100, steps: [

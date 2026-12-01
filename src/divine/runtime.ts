@@ -29,11 +29,11 @@ export const divineView = (engine: SimulationEngine) => engine.attribute(STATE) 
 export const divineLife = (engine: SimulationEngine, base: LifeConfig) => resolveCatalog(base, (key) => engine.attribute(key));
 
 function intervention(config: DivineConfig, ctx: SimulationContext, life: LifeConfig, power: string, place: string | null = null,
-  recipient?: string): void {
+  recipient?: string, value?: string): void {
   const story = ctx.getAttribute(STORY) as StoryState;
   const tag = "divine-" + power.replaceAll(".", "-");
   const mark = addFact(story, ctx.nowMs, { kind: "intervention", chain: null, tag, place, actors: recipient ? [recipient] : [],
-    causes: [], related: [], importance: 1, data: { source: "divine", power } });
+    causes: [], related: [], importance: 1, data: { source: "divine", power, ...(value === undefined ? {} : { value }) } });
   const first = story.nextObservation;
   const deps = ["fact:" + tag];
   for (const actor of Object.keys(life.actors)) {
@@ -113,6 +113,13 @@ function settle(config: DivineConfig, ctx: SimulationContext, state: DivineState
       throw new Error("只能撤回仍可修改的未来计划");
     applyStoryInput(life, ctx, { op: "cancel", id: key, request: "divine." + request + "." + index });
     intervention(config, ctx, life, op);
+  } else if (op.startsWith("domain.")) {
+    const d = row(raw, "op value", "已注册客观领域");
+    const domain = config.policy.domains![op]!;
+    const value = id(d.value);
+    if (!domain.values.includes(value)) throw new Error("领域值未登记");
+    (state.domains ??= {})[op] = value;
+    intervention(config, ctx, life, op, domain.place === undefined ? null : ref(domain.place, life.places), undefined, value);
   } else {
     const d = row(raw, "op delta", "已注册扩展");
     const binding = config.policy.extensions.attributes[op]!;
@@ -241,6 +248,7 @@ export function restoreDivine(registry: SimulationRegistry, config: DivineConfig
     throw new Error("存档神权图缺少授权方案");
   const commits = new Map<string, { at: number; identity: string; source: Json }>();
   const registered: Json[] = [];
+  const domains: Record<string, string> = {};
   for (const entry of data.journal) {
     if (entry.kind !== "behavior" || entry.id !== COMMIT) continue;
     const command = row(entry.payload, "id source identity plan", "已接纳输入");
@@ -250,9 +258,19 @@ export function restoreDivine(registry: SimulationRegistry, config: DivineConfig
     const identity = command.source === "direct" ? canonical(ops) : command.identity;
     if (typeof identity !== "string" || !Object.hasOwn(state.receipts, key)) throw new Error("交易日志缺少受理回执");
     commits.set(key, { at: entry.atMs, source: command.source!, identity });
-    for (const o of ops) if ((catalogKinds as readonly string[]).includes(String((o as Record<string, Json>).op))) registered.push(o);
+    for (const operation of ops) {
+      const o = operation as Record<string, Json>;
+      const kind = id(o.op);
+      if ((catalogKinds as readonly string[]).includes(kind)) registered.push(operation);
+      if (kind.startsWith("domain.")) {
+        const value = id(o.value);
+        if (!config.policy.domains?.[kind]?.values.includes(value)) throw new Error("客观领域的存档定义不兼容");
+        domains[kind] = value;
+      }
+    }
   }
   if (canonical(registered) !== canonical(entries)) throw new Error("动态目录与已提交输入不符");
+  if (canonical(domains) !== canonical(state.domains ?? {})) throw new Error("客观领域与已提交输入不符");
   for (const [key, receipt] of Object.entries(state.receipts)) {
     const commit = commits.get(key);
     if (!commit || commit.at !== receipt.at || commit.source !== receipt.source || commit.identity !== receipt.identity)

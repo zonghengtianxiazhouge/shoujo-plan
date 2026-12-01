@@ -18,7 +18,7 @@ export type FictionalMemory = { actor: string; at: number; source: string; conte
 export type FictionalRelations = (world: SimulationEngine) => Record<string, number>;
 export type MemoryReader = (world: SimulationEngine) => readonly FictionalMemory[];
 export const topics = ["time", "actors", "relations", "cognition", "memories", "history", "future", "places", "facilities",
-  "items", "activities", "schedules", "powers", "conditions"] as const;
+  "items", "activities", "schedules", "powers", "conditions", "domains"] as const;
 const privateText = /(?:-----BEGIN [A-Z ]*PRIVATE KEY-----|\b(?:sk-|gh[pousr]_|github_pat_|AKIA)[A-Za-z0-9_-]{8,}|\bBearer\s+\S+|\b[\w.+-]+@[\w.-]+\.[a-z]{2,}|(?:^|\D)1[3-9]\d{9}(?:\D|$)|(?:api[_ -]?key|password|密码|身份证)[\s:=：]+\S+)/i;
 export const hasPrivateText = (text: string): boolean => privateText.test(text);
 const redact = (value: Json): Json => JSON.parse(JSON.stringify(value, (_k, v: unknown) =>
@@ -58,6 +58,8 @@ export function freezeQueries(engine: SimulationEngine, config: DivineConfig, re
       case "items": return { capacities: life.inventoryCaps, holdings: Object.fromEntries(Object.entries(people).map(([k,p]) => [k,p.resources])),
         definitions: (a[CATALOG] as Json[]).filter((e) => (e as Record<string, Json>).op === "item") };
       case "activities": return json(life.actions);
+      case "domains": return Object.fromEntries(Object.entries(config.policy.domains ?? {}).map(([key, domain]) =>
+        [key, { ...domain, value: state.domains?.[key] ?? domain.initial }]));
       case "schedules": return json(Object.fromEntries(Object.entries(people).map(([k, p]) =>
         [k, { weekly: life.actors[k]!.weekly, overrides: p.overrides, outcomes: p.plans, active: p.active }])));
       case "powers": return { stages: state.stages, unlocked: state.powers, extensions: config.policy.extensions.enabled

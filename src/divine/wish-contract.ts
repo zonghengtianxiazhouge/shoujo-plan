@@ -8,6 +8,7 @@ export const wishInstructions = [
   "查询域 " + topics.join(", ") + "。返回 children 表示该项可继续按 path 下钻。validate 查询接受 {topic:'validate',plan}，只计算可执行性。",
   "提案用 {kind:'plan',plan:{operations:[...]}}。无法满足用 {kind:'impossible'}。禁止附加字段、脚本或修改真实授权。每次尝试有有限查询步数。",
   "直接动作 weather(op,place,weather=rain|clear|cloudy)、environment(op,place,closed)、resource(op,actor,key,delta)。",
+  "其他客观领域在 domains 中查询，使用 {op:已注册的领域名,value:登记值}。它只更改该领域的客观取值。",
   "世界注册 place(op,id,label,via,minutes)、facility(op,id,place)、item(op,id,label,capacity)、person(op,id,label,place)、activity(op,id,label,place,minutes,facility?,reward?:{item,amount})、schedule(op,id,actor,activity,place,days,start,window)。",
   "chain.create / chain.revise 用 {op,id,version,deadline,steps}，分钟相对注册时刻；机会会由现有模拟结算。步骤 occasion(kind,start,end,conditions?,effects?) 、encounter(kind,actor,rule,start,end) 或 invitation(kind,actor,actors,action,places,start,end,earliest,latest)。",
   "occasion 仅接受已授权的 resource(type,actor,key,delta) 、weather(type,place,value) 和 environment(type,place,closed) 效果。现有 P3 图的未来窗口可用 {op:'chain.revise',target,node,version,start,end} 修改，仍需满足间接效果授权。chain.cancel 用 {op,target}。注册敏感扩展仅接受已授权的精确 op 和 delta。",
