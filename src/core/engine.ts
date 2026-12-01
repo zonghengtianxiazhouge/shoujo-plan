@@ -58,6 +58,7 @@ export class SimulationEngine {
   get nowMs(): number { return this.#nowMs; }
   get paused(): boolean { return this.#clock.snapshot().paused; }
   get historySize(): number { return this.#history.length; }
+  get pendingEventCount(): number { return this.#queue.size; }
 
   rate(channel: ClockChannel): number { return this.#clock.rate(channel); }
   setRate(channel: ClockChannel, rate: number): void { this.#clock.setRate(channel, rate); }
@@ -162,6 +163,7 @@ export class SimulationEngine {
     const atMs = this.#nowMs;
     const attributes = new Map<string, Json>();
     const events: ScheduledEvent[] = [];
+    const canceled = new Set<number>();
     const notes: HistoryEntry[] = [];
     let sequence = this.#nextSequence;
     const { seed, state } = this.#random.snapshot();
@@ -175,12 +177,15 @@ export class SimulationEngine {
         const event = this.#newEvent(at, key, data, sequence);
         sequence = integer(sequence + 1, "事件序号");
         events.push(event);
+        return event.sequence;
       },
+      cancelEvent: (key) => { canceled.add(integer(key, "事件序号")); },
       note: (key, data) => { notes.push({ atMs, kind: "note", id: identifier(key), payload: json(data) }); },
     }, json(payload));
     if (result !== undefined) throw new Error(`${id} 必须同步结算且不返回值`);
     for (const [key, value] of attributes) this.#attributes.set(key, value);
-    for (const event of events) this.#queue.push(event);
+    for (const key of canceled) this.#queue.remove(key);
+    for (const event of events) if (!canceled.has(event.sequence)) this.#queue.push(event);
     for (const note of notes) this.#history.push(note);
     this.#nextSequence = sequence;
     this.#random = new SeededRandom(seed, random.snapshot().state);

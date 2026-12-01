@@ -6,6 +6,7 @@ const DAY_MS = 86_400_000;
 const executablePath = process.env.BROWSER_EXECUTABLE;
 const browser = await chromium.launch({ ...(executablePath ? { executablePath } : {}) });
 const url = new URL("../dist/index.html", import.meta.url).href;
+const legacyUrl = url + "?mode=p1";
 const context = await browser.newContext({
   offline: true, acceptDownloads: true, timezoneId: "Asia/Hong_Kong", viewport: { width: 960, height: 850 },
 });
@@ -20,7 +21,7 @@ const currentMs = async (page) => Number(await page.locator("#virtual-time").get
 
 try {
   const page = await context.newPage();
-  await page.goto(url);
+  await page.goto(legacyUrl);
   assert.match(await page.locator("h1").innerText(), /少女计划/);
   assert.equal(await page.getByRole("button", { name: "重建自动缓存" }).count(), 0);
   const startedAt = await currentMs(page);
@@ -79,7 +80,7 @@ try {
       data: { checkpointWallMs: Date.now() - 8 * 86_400_000, snapshot },
     }));
   }, saved.data);
-  await restored.goto(url);
+  await restored.goto(legacyUrl);
   assert.match(await restored.locator("#cache-status").innerText(), /达到 7 日上限/);
   assert.equal(await currentMs(restored), pausedAt + 7 * DAY_MS);
   assert.equal(await restored.locator("#counter").innerText(), "1");
@@ -106,7 +107,7 @@ try {
     window.__testOriginalCache = source;
     localStorage.setItem("shoujo.debug.runtime", source);
   }, interruptedSnapshot);
-  await interrupted.goto(url);
+  await interrupted.goto(legacyUrl);
   assert.match(await interrupted.locator("#cache-status").innerText(), /最后成功进度/);
   assert.match(await interrupted.locator("#status").innerText(), /debug\.tick.*结算失败/);
   assert.equal(await interrupted.locator("#counter").innerText(), String(Number.MAX_SAFE_INTEGER));
@@ -135,15 +136,54 @@ try {
   await corrupt.addInitScript(() => {
     if (location.protocol === "file:") window.localStorage.setItem("shoujo.debug.runtime", "{}");
   });
-  await corrupt.goto(url);
+  await corrupt.goto(legacyUrl);
   assert.match(await corrupt.locator("#cache-status").innerText(), /自动缓存不可用/);
   assert.equal(await corrupt.evaluate(() => localStorage.getItem("shoujo.debug.runtime")), "{}");
   await corrupt.getByRole("button", { name: "重建自动缓存", exact: true }).click();
   assert.match(await corrupt.locator("#cache-status").innerText(), /已重建/);
   assert.equal(await corrupt.evaluate(() => JSON.parse(localStorage.getItem("shoujo.debug.runtime")).kind), "shoujo.debug.cache");
+  await corrupt.close();
+
+  const life = await context.newPage();
+  await life.clock.setFixedTime(new Date("2026-12-06T23:00:00Z")); // Monday 07:00 HKT
+  await life.goto(url);
+  assert.equal(await life.getByRole("heading", { name: "P2 · 生活试验场" }).isVisible(), true);
+  assert.match(await life.locator("#life-physical").innerText(), /饱腹.*82/);
+  assert.match(await life.locator("#life-mood").innerText(), /常态/);
+  await life.getByRole("button", { name: "暂停", exact: true }).click();
+  await life.getByRole("button", { name: "推进 1 小时" }).click();
+  await life.getByRole("button", { name: "推进 1 小时" }).click();
+  await life.getByRole("button", { name: "推进 10 分钟" }).click();
+  assert.match(await life.locator("#life-place").innerText(), /教室/);
+  assert.match(await life.locator("#life-action").innerText(), /在教室学习/);
+  await life.getByLabel("外部事件").selectOption("demand");
+  await life.getByRole("button", { name: "投递事件" }).click();
+  assert.match(await life.locator("#status").innerText(), /拒绝/);
+  assert.match(await life.locator("#life-decision").innerText(), /角色不愿意/);
+  await life.getByLabel("外部事件").selectOption("hello");
+  await life.getByRole("button", { name: "投递事件" }).click();
+  assert.match(await life.locator("#status").innerText(), /接受/);
+  assert.match(await life.locator("#life-action").innerText(), /在教室学习[\s\S]*回应神明/);
+  await life.getByText("日程与资源流水").click();
+  assert.match(await life.locator("#life-ledger").innerText(), /lesson：准时/);
+  await life.screenshot({ path: "dist/life-preview.png", fullPage: true });
+  const [lifeDownload] = await Promise.all([
+    life.waitForEvent("download"),
+    life.getByRole("button", { name: "导出手动存档", exact: true }).click(),
+  ]);
+  const lifeText = await readFile(await lifeDownload.path());
+  await life.getByRole("button", { name: "推进 10 分钟" }).click();
+  assert.doesNotMatch(await life.locator("#life-action").innerText(), /回应神明/);
+  await life.locator("#import").setInputFiles({ name: "old.json", mimeType: "application/json", buffer: savedText });
+  await life.waitForFunction(() => document.querySelector("#status").textContent.includes("P0/P1 旧档"));
+  await life.locator("#import").setInputFiles({ name: "p2.json", mimeType: "application/json", buffer: lifeText });
+  await life.waitForFunction(() => document.querySelector("#status").textContent === "已导入手动存档。");
+  assert.match(await life.locator("#life-action").innerText(), /在教室学习[\s\S]*回应神明/);
+  await life.getByLabel("观察角色").selectOption("friend");
+  assert.doesNotMatch(await life.locator("#life-action").innerText(), /回应神明/);
   assert.deepEqual(network, []);
   assert.deepEqual(pageErrors, []);
-  console.log(`离线浏览器验收通过：Chromium ${browser.version()}，file://，0 HTTP(S) 请求；事件、存读档、7 日补算与补算失败后的停机恢复正常。`);
+  console.log(`离线浏览器验收通过：Chromium ${browser.version()}，file://，0 HTTP(S) 请求；P0/P1 回归、P2 自主推进、并行交流、事件拒绝、观察切换和存读档正常。`);
 } finally {
   await browser.close();
 }

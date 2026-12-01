@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>少女计划 · 模拟调试台</title>
   <style>
-    body { font: 16px/1.55 system-ui, sans-serif; max-width: 50rem; margin: 2rem auto; padding: 0 1rem; }
+    body { font: 16px/1.55 system-ui, sans-serif; color: #222421; background: #fcfcf9; max-width: 58rem; margin: 2rem auto; padding: 0 1rem; }
     fieldset { margin: 1rem 0; }
     legend { font-weight: 600; }
     label, button { display: inline-block; margin: .25rem; }
@@ -16,6 +16,17 @@
     pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 19rem; overflow-y: auto; }
     .status { min-height: 1.55em; }
     #status:empty { display: none; }
+    h1 { margin-bottom: .15rem; }
+    h2 { margin: 0 0 .35rem; font-size: 1.25rem; }
+    h3 { margin: .2rem 0; font-size: 1rem; }
+    p { margin: .35rem 0 .7rem; }
+    #life { border-block: 1px solid #b3bab0; padding: 1rem 0; }
+    #life label { margin-left: 0; }
+    #life-controls { margin-top: .8rem; }
+    .readouts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: .85rem 1.5rem; margin-top: .65rem; }
+    .readouts pre { font: inherit; margin: 0; }
+    details { margin: .8rem 0; }
+    summary { cursor: pointer; font-weight: 600; }
   </style>
 </head>
 <body>
@@ -30,11 +41,29 @@
       <button id="step" type="button">单步 +1 秒</button>
       <p>离线倍率用于再次打开页面时的补算，与网络连接无关。</p>
     </fieldset>
-    <fieldset>
+    <fieldset id="legacy">
       <legend>测试事件</legend>
       <button id="schedule" type="button">排入测试事件（1 秒后）</button>
       <p>已触发 <output id="counter"></output> 次；最近随机值 <output id="draw"></output></p>
     </fieldset>
+    <section id="life" aria-labelledby="life-title" hidden>
+      <h2 id="life-title">P2 · 生活试验场</h2>
+      <p id="life-place"></p>
+      <label>观察角色 <select id="life-actor"></select></label>
+      <div class="readouts">
+        <section><h3>在做什么</h3><pre id="life-action"></pre></section>
+        <section><h3>身体与状态</h3><pre id="life-physical"></pre></section>
+        <section><h3>心理与资源</h3><pre id="life-mood"></pre></section>
+      </div>
+      <div id="life-controls">
+        <button id="life-step-short" type="button">推进 10 分钟</button>
+        <button id="life-step-hour" type="button">推进 1 小时</button>
+        <label>外部事件 <select id="life-event"></select></label>
+        <button id="life-send" type="button">投递事件</button>
+      </div>
+      <details open><summary>最近一次选择</summary><pre id="life-decision"></pre></details>
+      <details><summary>日程与资源流水</summary><pre id="life-ledger"></pre></details>
+    </section>
     <fieldset>
       <legend>调试存档</legend>
       <button id="export" type="button">导出手动存档</button>
@@ -47,6 +76,7 @@
       <h2 id="log-title">日志</h2>
       <pre id="log"></pre>
     </section>
+    <p><a id="other-mode" href="?mode=p1">打开旧调试台</a></p>
   </main>
   <script><!-- INLINE_SCRIPT --></script>
 </body>

@@ -1,4 +1,4 @@
-name: P0/P1 checks
+name: Simulation checks
 
 on:
   push:
@@ -29,4 +29,9 @@ jobs:
         with:
           name: shoujo-debug-html
           path: dist/index.html
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v6
+        with:
+          name: shoujo-p2-evidence
+          path: dist/p2-evidence/
           if-no-files-found: error
