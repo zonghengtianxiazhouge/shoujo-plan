@@ -1,34 +1,50 @@
 import { WebCache } from "../adapters/web-cache.ts";
 import type { ClockChannel } from "../core/clock.ts";
 import { lifeLab } from "../content/life-lab.ts";
+import { campusLife, campusStories } from "../content/story-lab.ts";
 import { SimulationAdvanceError, SimulationEngine } from "../core/engine.ts";
 import { COUNTER, createDebugRegistry, ENQUEUE_TEST, LAST_DRAW, startDebugWorld } from "../debug/rules.ts";
 import { createLifeRegistry, startLifeWorld } from "../life/runtime.ts";
+import type { EngineSnapshot } from "../core/world.ts";
 import type { RuntimeCacheStore } from "../storage/port.ts";
 import { readManualSave, readRuntimeCache, writeManualSave, writeRuntimeCache } from "../storage/schemas.ts";
 import { initialVirtualTime, OnlineSession, resumeCached } from "./session.ts";
 import { attachLifePanel } from "./life-panel.ts";
+import { attachStoryPanel } from "./story-panel.ts";
+import { createStoryRegistry, restoreStoryWorld, startStoryWorld, upgradeP2 } from "../story/runtime.ts";
 
 const byId = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const monotonicNow = () => Math.floor(performance.now());
-const lifeMode = new URLSearchParams(location.search).get("mode") !== "p1";
-const registry = lifeMode ? createLifeRegistry(lifeLab) : createDebugRegistry();
+const mode = new URLSearchParams(location.search).get("mode");
+const lifeMode = mode !== "p1";
+const storyMode = lifeMode && mode !== "p2";
+const life = storyMode ? campusLife() : lifeLab;
+const registry = storyMode ? createStoryRegistry(life, campusStories()) : lifeMode ? createLifeRegistry(life) : createDebugRegistry();
 const bootTime = new Date();
 const startMs = initialVirtualTime(bootTime.valueOf(), -bootTime.getTimezoneOffset());
+const start = { startMs, seed: 20261201 };
 let session = new OnlineSession(
-  lifeMode ? startLifeWorld(registry, { startMs, seed: 20261201 }) : startDebugWorld(registry, startMs),
+  storyMode ? startStoryWorld(registry, start) : lifeMode ? startLifeWorld(registry, start) : startDebugWorld(registry, startMs),
   monotonicNow(),
 );
 let store: RuntimeCacheStore | undefined;
 let cacheBlocked = false;
 let engineFaulted = false;
 let lastHistorySize = -1;
-const lifePanel = lifeMode ? attachLifePanel(byId("life"), lifeLab, () => session.engine, withWorld, setStatus) : null;
+const lifePanel = lifeMode ? attachLifePanel(byId("life"), life, () => session.engine, withWorld, setStatus) : null;
+const storyPanel = storyMode ? attachStoryPanel(byId("story"), life, () => session.engine, withWorld, setStatus, (privateView) => {
+  byId("life").hidden = privateView;
+  byId("history").hidden = privateView;
+  setStatus("");
+}) : null;
 byId("legacy").hidden = lifeMode;
 byId("life").hidden = !lifeMode;
-byId("other-mode").textContent = lifeMode ? "打开 P0/P1 旧调试台和旧存档" : "返回 P2 生活模拟";
-byId<HTMLAnchorElement>("other-mode").href = lifeMode ? "?mode=p1" : "?mode=p2";
-if (lifeMode) byId("life-controls").after(byId("status"));
+byId("story").hidden = !storyMode;
+byId("link-p3").hidden = storyMode;
+byId("link-p2").hidden = lifeMode && !storyMode;
+byId("link-p1").hidden = !lifeMode;
+if (storyMode) byId("story-toolbar").after(byId("status"));
+else if (lifeMode) byId("life-controls").after(byId("status"));
 
 function setStatus(text: string): void { byId("status").textContent = text; }
 function cacheStatus(text: string): void { byId("cache-status").textContent = text; }
@@ -48,6 +64,7 @@ function render(): void {
     byId("counter").textContent = String(engine.attribute(COUNTER));
     byId("draw").textContent = String(engine.attribute(LAST_DRAW) ?? "—");
   }
+  storyPanel?.render();
   if (lastHistorySize !== engine.historySize) {
     lastHistorySize = engine.historySize;
     byId("log-title").textContent = `日志（共 ${lastHistorySize} 条，显示最近 50 条）`;
@@ -66,6 +83,7 @@ function controls(): void {
     byId<HTMLInputElement | HTMLButtonElement>(id).disabled = engineFaulted;
   }
   lifePanel?.disable(engineFaulted);
+  storyPanel?.disable(engineFaulted);
 }
 
 function blockCache(error: unknown): void {
@@ -85,10 +103,11 @@ function checkpoint(): void {
 
 function bootCache(): void {
   try {
-    store = new WebCache(window.localStorage, lifeMode ? "shoujo.life-lab.runtime.v1" : undefined);
+    store = new WebCache(window.localStorage, storyMode ? "shoujo.story-lab.runtime.v1" :
+      lifeMode ? "shoujo.life-lab.runtime.v1" : undefined);
     const data = store.read();
     if (data !== null) {
-      const resume = resumeCached(registry, readRuntimeCache(data), Date.now());
+      const resume = resumeCached(registry, readRuntimeCache(data), Date.now(), restore);
       session = new OnlineSession(resume.engine, monotonicNow());
       if (resume.status === "interrupted") {
         cacheStatus("已保留离线补算的最后成功进度。模拟已停止，原缓存未覆盖；可以导出当前状态或导入其他手动存档。");
@@ -165,16 +184,23 @@ byId("export").addEventListener("click", () => {
     setStatus("已导出手动存档。");
   });
 });
+function restore(snapshot: EngineSnapshot): SimulationEngine {
+  return storyMode ? restoreStoryWorld(registry, life, snapshot) : new SimulationEngine(registry, snapshot);
+}
 byId<HTMLInputElement>("import").addEventListener("change", async (event) => {
   const input = event.currentTarget as HTMLInputElement;
   const file = input.files?.[0];
   if (!file) return;
   try {
     const snapshot = readManualSave(await file.text());
-    if (snapshot.world.ruleset !== registry.id && ["debug.v1", lifeLab.id].includes(snapshot.world.ruleset)) {
-      throw new Error(lifeMode ? "这是 P0/P1 旧档，请打开下方的旧调试台导入。" : "这是 P2 生活存档，请返回 P2 调试台导入。");
+    const ruleset = snapshot.world.ruleset;
+    const upgrading = storyMode && ruleset === lifeLab.id;
+    if (ruleset !== registry.id && !upgrading) {
+      if (ruleset === "debug.v1") throw new Error("这是 P0/P1 旧档，请打开下方的旧调试台导入。");
+      if (ruleset === lifeLab.id) throw new Error("这是 P2 生活存档，请返回 P2 调试台导入。");
+      if (ruleset === "story-lab.v1") throw new Error("这是 P3 故事存档，请打开 P3 调试台导入。");
     }
-    const engine = new SimulationEngine(registry, snapshot);
+    const engine = upgrading ? upgradeP2(snapshot, registry) : restore(snapshot);
     session = new OnlineSession(engine, monotonicNow());
     engineFaulted = false;
     lastHistorySize = -1;
@@ -182,7 +208,7 @@ byId<HTMLInputElement>("import").addEventListener("change", async (event) => {
     render();
     checkpoint();
     if (store && !cacheBlocked) cacheStatus("自动缓存已更新为导入的存档。");
-    setStatus("已导入手动存档。");
+    setStatus(upgrading ? "已从这一刻开启 P3，旧生活历史已保留。" : "已导入手动存档。");
   } catch (error) {
     setStatus(`导入失败：${explain(error)}`);
   } finally {

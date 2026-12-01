@@ -7,17 +7,23 @@ const executablePath = process.env.BROWSER_EXECUTABLE;
 const browser = await chromium.launch({ ...(executablePath ? { executablePath } : {}) });
 const url = new URL("../dist/index.html", import.meta.url).href;
 const legacyUrl = url + "?mode=p1";
-const context = await browser.newContext({
-  offline: true, acceptDownloads: true, timezoneId: "Asia/Hong_Kong", viewport: { width: 960, height: 850 },
-});
 const network = [];
 const pageErrors = [];
-await context.route(/^https?:/, (route) => {
-  network.push(route.request().url());
-  return route.abort();
-});
-context.on("page", (page) => page.on("pageerror", (error) => pageErrors.push(error.message)));
+async function offlineContext() {
+  const context = await browser.newContext({
+    offline: true, acceptDownloads: true, timezoneId: "Asia/Hong_Kong", viewport: { width: 960, height: 850 },
+  });
+  context.setDefaultTimeout(8_000);
+  await context.route(/^https?:/, (route) => {
+    network.push(route.request().url());
+    return route.abort();
+  });
+  context.on("page", (page) => page.on("pageerror", (error) => pageErrors.push(error.message)));
+  return context;
+}
+const context = await offlineContext();
 const currentMs = async (page) => Number(await page.locator("#virtual-time").getAttribute("data-ms"));
+const statusMeets = async (page, hasText) => page.locator("#status").filter({ hasText }).waitFor({ state: "visible", timeout: 5000 });
 
 try {
   const page = await context.newPage();
@@ -146,7 +152,7 @@ try {
 
   const life = await context.newPage();
   await life.clock.setFixedTime(new Date("2026-12-06T23:00:00Z")); // Monday 07:00 HKT
-  await life.goto(url);
+  await life.goto(url + "?mode=p2");
   assert.equal(await life.getByRole("heading", { name: "P2 · 生活试验场" }).isVisible(), true);
   assert.match(await life.locator("#life-physical").innerText(), /饱腹.*82/);
   assert.match(await life.locator("#life-mood").innerText(), /常态/);
@@ -175,15 +181,56 @@ try {
   await life.getByRole("button", { name: "推进 10 分钟" }).click();
   assert.doesNotMatch(await life.locator("#life-action").innerText(), /回应神明/);
   await life.locator("#import").setInputFiles({ name: "old.json", mimeType: "application/json", buffer: savedText });
-  await life.waitForFunction(() => document.querySelector("#status").textContent.includes("P0/P1 旧档"));
+  await statusMeets(life, /P0\/P1 旧档/);
   await life.locator("#import").setInputFiles({ name: "p2.json", mimeType: "application/json", buffer: lifeText });
-  await life.waitForFunction(() => document.querySelector("#status").textContent === "已导入手动存档。");
+  await statusMeets(life, /^已导入手动存档。$/);
   assert.match(await life.locator("#life-action").innerText(), /在教室学习[\s\S]*回应神明/);
   await life.getByLabel("观察角色").selectOption("friend");
   assert.doesNotMatch(await life.locator("#life-action").innerText(), /回应神明/);
+  const story = await (await offlineContext()).newPage(); // Separate virtual browser clock from the P2 page.
+  await story.clock.setFixedTime(new Date("2026-12-06T23:00:00Z")); // Monday 07:00 Hong Kong
+  await story.goto(url);
+  await story.getByRole("button", { name: "暂停", exact: true }).click();
+  assert.match(await story.locator("#story-node").innerText(), /借作业.*待触发/);
+  await story.getByRole("button", { name: "故事推进 1 小时" }).click();
+  await story.getByRole("button", { name: "故事推进 1 小时" }).click();
+  assert.match(await story.locator("#story-facts").innerText(), /已借出笔记/);
+  await story.getByRole("button", { name: "注入固定 JSON 提案" }).click();
+  await story.getByRole("button", { name: "修订示例的未来节点" }).click();
+  assert.match(await story.locator("#story-node").innerText(), /同学推荐闲书.*v2/);
+  await story.getByRole("button", { name: "故事推进 1 天" }).click();
+  await story.getByRole("button", { name: "故事推进 1 天" }).click();
+  assert.match(await story.locator("#story-facts").innerText(), /幕后检查校舍/);
+  await story.screenshot({ path: "dist/story-preview.png", fullPage: true });
+  await story.getByLabel("故事视角").selectOption("friend");
+  assert.equal(await story.locator("#story-world").isVisible(), false);
+  assert.equal(await story.locator("#history").isVisible(), false);
+  assert.doesNotMatch(await story.locator("#story-knowledge").innerText(), /幕后检查校舍|停课通知/);
+  await story.getByLabel("故事视角").selectOption("lead");
+  assert.match(await story.locator("#story-knowledge").innerText(), /收到停课通知/);
+  assert.doesNotMatch(await story.locator("#story-knowledge").innerText(), /幕后检查校舍/);
+  await story.getByLabel("故事视角").selectOption("");
+  const [storyDownload] = await Promise.all([
+    story.waitForEvent("download"), story.getByRole("button", { name: "导出手动存档", exact: true }).click(),
+  ]);
+  const storyText = await readFile(await storyDownload.path());
+  const storySave = JSON.parse(storyText);
+  const dangling = structuredClone(storySave);
+  const storyWorld = dangling.data.world.data;
+  storyWorld.events = storyWorld.events.filter((event) => event.id !== "story.day");
+  await story.locator("#import").setInputFiles({ name: "bad-story.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(dangling)) });
+  await statusMeets(story, /剧情存档无效/);
+  const atStory = await currentMs(story);
+  await story.getByRole("button", { name: "故事推进 1 小时" }).click();
+  await story.locator("#import").setInputFiles({ name: "story.json", mimeType: "application/json", buffer: storyText });
+  await statusMeets(story, /^已导入手动存档。$/);
+  assert.equal(await currentMs(story), atStory);
+  await story.locator("#import").setInputFiles({ name: "p2.json", mimeType: "application/json", buffer: lifeText });
+  await statusMeets(story, /旧生活历史已保留/);
+  assert.match(await story.locator("#story-total").innerText(), /0 \/ 15 条活跃/);
   assert.deepEqual(network, []);
   assert.deepEqual(pageErrors, []);
-  console.log(`离线浏览器验收通过：Chromium ${browser.version()}，file://，0 HTTP(S) 请求；P0/P1 回归、P2 自主推进、并行交流、事件拒绝、观察切换和存读档正常。`);
+  console.log(`离线浏览器验收通过：Chromium ${browser.version()}，file://，0 HTTP(S) 请求；P0～P2、P3 模拟提案、认知视角、坏档拒绝与 P2 升级正常。`);
 } finally {
   await browser.close();
 }

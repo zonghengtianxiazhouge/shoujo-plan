@@ -20,7 +20,11 @@
     h2 { margin: 0 0 .35rem; font-size: 1.25rem; }
     h3 { margin: .2rem 0; font-size: 1rem; }
     p { margin: .35rem 0 .7rem; }
-    #life { border-block: 1px solid #b3bab0; padding: 1rem 0; }
+    #life, #story { border-block: 1px solid #b3bab0; padding: 1rem 0; }
+    #story { margin-bottom: 1rem; }
+    #story pre { margin-block: .35rem .8rem; }
+    #story label { margin-left: 0; }
+    #story-toolbar, #story-actions { margin-top: .6rem; }
     #life label { margin-left: 0; }
     #life-controls { margin-top: .8rem; }
     .readouts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: .85rem 1.5rem; margin-top: .65rem; }
@@ -41,6 +45,31 @@
       <button id="step" type="button">单步 +1 秒</button>
       <p>离线倍率用于再次打开页面时的补算，与网络连接无关。</p>
     </fieldset>
+    <section id="story" aria-labelledby="story-title" hidden>
+      <h2 id="story-title">P3 · 校园故事试验场</h2>
+      <div id="story-toolbar">
+        <label>故事视角 <select id="story-perspective"></select></label>
+        <button id="story-next-hour" type="button">故事推进 1 小时</button>
+        <button id="story-next-day" type="button">故事推进 1 天</button>
+      </div>
+      <div id="story-world">
+        <p id="story-total"></p>
+        <label>查看支线 <select id="story-chain"></select></label>
+        <div class="readouts">
+          <section><h3>当前节点与触发条件</h3><pre id="story-node"></pre></section>
+          <section><h3>取舍、占用与检定</h3><pre id="story-checks"></pre></section>
+        </div>
+        <div id="story-actions">
+          <button id="story-inject" type="button">注入固定 JSON 提案</button>
+          <button id="story-revise" type="button">修订示例的未来节点</button>
+          <button id="story-pause" type="button">暂停所选支线</button>
+          <button id="story-cancel" type="button">取消所选支线</button>
+        </div>
+        <details open><summary>已结算的事实与直接原因</summary><pre id="story-facts"></pre></details>
+      </div>
+      <section id="story-private" hidden><h3>角色当时所知</h3><pre id="story-knowledge"></pre></section>
+      <details open><summary>最近一次日结筛选</summary><pre id="story-daily"></pre></details>
+    </section>
     <fieldset id="legacy">
       <legend>测试事件</legend>
       <button id="schedule" type="button">排入测试事件（1 秒后）</button>
@@ -72,11 +101,15 @@
       <button id="rebuild-cache" type="button" hidden>重建自动缓存</button>
     </fieldset>
     <p id="status" role="status" class="status"></p>
-    <section aria-labelledby="log-title">
+    <section id="history" aria-labelledby="log-title">
       <h2 id="log-title">日志</h2>
       <pre id="log"></pre>
     </section>
-    <p><a id="other-mode" href="?mode=p1">打开旧调试台</a></p>
+    <nav aria-label="调试台版本">
+      <a id="link-p3" href="?mode=p3">P3 故事调试台</a>
+      <a id="link-p2" href="?mode=p2">P2 生活调试台</a>
+      <a id="link-p1" href="?mode=p1">P0/P1 旧调试台</a>
+    </nav>
   </main>
   <script><!-- INLINE_SCRIPT --></script>
 </body>
