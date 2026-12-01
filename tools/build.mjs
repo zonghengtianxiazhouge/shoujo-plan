@@ -1,9 +1,10 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { build } from "esbuild";
 
-const template = await readFile(new URL("../src/app/index.html", import.meta.url), "utf8");
-const { outputFiles: [bundle] } = await build({
-  entryPoints: ["src/app/browser.ts"],
+const read = path => readFile(new URL(path, import.meta.url), "utf8");
+const css = (await Promise.all(["tokens", "style"].map(name => read(`../src/player/${name}.css`)))).join("\n");
+const options = {
+  loader: { ".html": "text" },
   bundle: true,
   write: false,
   format: "iife",
@@ -12,8 +13,15 @@ const { outputFiles: [bundle] } = await build({
   minify: true,
   legalComments: "inline",
   charset: "utf8",
-});
-const html = template.replace("<!-- INLINE_SCRIPT -->", () => bundle.text.replace(/<\/script/gi, "<\\/script"));
-await mkdir("dist", { recursive: true });
-await writeFile("dist/index.html", html, "utf8");
-console.log(`dist/index.html — ${Buffer.byteLength(html)} bytes`);
+};
+await mkdir("dist/debug", { recursive: true });
+for (const [entry, page, target] of [
+  ["src/app/entry.ts", "../src/player/index.html", "dist/index.html"],
+  ["src/app/browser.ts", "../src/app/index.html", "dist/debug/index.html"],
+]) {
+  const {outputFiles:[bundle]}=await build({...options, entryPoints:[entry]});
+  const html=(await read(page)).replace("/* INLINE_STYLE */", () => css)
+    .replace("<!-- INLINE_SCRIPT -->", () => bundle.text.replace(/<\/script/gi, "<\\/script"));
+  await writeFile(target, html, "utf8");
+  console.log(`${target} — ${Buffer.byteLength(html)} bytes`);
+}

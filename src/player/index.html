@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#f1f6f7"><title>少女计划 · 观察</title>
+  <style id="player-style">/* INLINE_STYLE */</style>
+</head><body>
+  <main id="player">
+    <header class="top">
+      <div class="brand">
+        <svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#256c91" d="M3 26 43 5l-8 33-12-9-7 13-1-15z"/><path fill="#84cfd9" d="m3 26 40-21-28 22z"/><path fill="#4298ad" d="m15 27 28-22-20 24-7 13z"/></svg>
+        <div><h1>少女计划</h1><span lang="en">PROJECT SHOUJO</span></div>
+      </div>
+      <div class="top-tools">
+        <div class="clock-strip" aria-label="世界时间和天气">
+          <span id="date"></span><time id="time"></time><span class="weather" id="weather"></span>
+          <button id="speed" type="button" aria-label="设置时间倍率"></button>
+        </div>
+        <div class="switch" role="group" aria-label="观察方式">
+          <button data-mode="scene" aria-pressed="true"><i data-icon="scene"></i><span>2.5D</span></button>
+          <button data-mode="text" aria-pressed="false"><i data-icon="text"></i><span>纯文本</span></button>
+        </div>
+      </div>
+    </header>
+    <nav class="navigation" aria-label="主导航">
+      <button data-panel="observe" aria-current="page"><i data-icon="observe"></i><span>观察</span></button>
+      <button data-panel="town"><i data-icon="town"></i><span>小镇</span></button>
+      <button data-panel="people"><i data-icon="people"></i><span>人物</span></button>
+      <button data-panel="memory"><i data-icon="memory"></i><span>记忆</span></button>
+      <button data-panel="history"><i data-icon="history"></i><span>历史</span></button>
+      <button data-panel="settings"><i data-icon="settings"></i><span>设置</span></button>
+    </nav>
+    <section id="scene-view" aria-label="场景观察">
+      <div class="scene-frame"><div id="stage" role="img"></div>
+      <div class="scene-caption"><p><i data-icon="place"></i><span>地点</span><strong id="scene-place"></strong></p>
+        <p><i data-icon="activity"></i><span>在做什么</span><strong id="scene-action"></strong></p></div></div>
+    </section>
+    <section id="text-view" aria-label="纯文本观察" hidden>
+      <article class="reading" aria-label="观察手记" tabindex="0"><div class="folio"><i data-icon="memory"></i>观察手记</div>
+        <div class="reading-place"><span>地点</span><h2 id="text-place"></h2></div>
+        <p class="reading-action"><span>在做什么</span><strong id="text-action"></strong></p>
+        <div class="prose" id="prose"></div>
+      </article>
+    </section>
+    <div class="interaction">
+      <div id="feedback" class="feedback" role="status" hidden></div>
+      <div class="bottom"><form id="dialogue" autocomplete="off">
+        <i data-icon="speech"></i><input id="words" aria-label="和少女说句话" placeholder="和她说点什么……" maxlength="240">
+        <button class="talk-button" type="submit"><i data-icon="send"></i>交流</button>
+      </form><button id="power" class="power-button"><i data-icon="divine"></i>神权干预</button></div>
+    </div>
+    <dialog id="panel" aria-labelledby="panel-title">
+      <div class="panel-head"><h2 id="panel-title"></h2><button id="dismiss" aria-label="关闭"><i data-icon="close"></i></button></div>
+      <div id="panel-body"></div><p id="panel-note" class="panel-note" role="status"></p>
+    </dialog>
+  </main>
+  <script><!-- INLINE_SCRIPT --></script>
+</body></html>
