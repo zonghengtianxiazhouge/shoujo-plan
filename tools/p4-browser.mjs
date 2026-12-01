@@ -1,9 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
-export async function checkInteractionBrowser(context, url, p3Save) {
-  const page=await context.newPage();
-  await page.clock.setFixedTime(new Date("2026-12-06T23:00:00Z"));
+export async function checkInteractionBrowser(page, url, p3Save) {
   await page.goto(url);
   await page.getByRole("link",{name:"进入 P4 交流与日记试验场"}).click();
   assert.equal(new URL(page.url()).search,"?mode=p4");
