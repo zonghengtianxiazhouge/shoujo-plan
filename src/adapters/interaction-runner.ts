@@ -80,10 +80,13 @@ export class InteractionRunner {
     for (const actor of Object.keys(s.intents)) command(engine, WORK, {op:"contact",actor,timeline:s.timeline});
     if (Object.keys(s.intents).length) s = interactionView(engine);
     const priority = { express:0, understand:1, story:2, daily:3 };
-    const jobs = Object.values(s.jobs).filter(j => eligible(s,j,engine.nowMs)).sort((a,b) => priority[a.task]-priority[b.task]);
+    const all = Object.values(s.jobs);
+    let available = this.#limit - all.filter(j => j.status === "running").length;
+    const jobs = all.filter(j => eligible(s,j,engine.nowMs)).sort((a,b) => priority[a.task]-priority[b.task]);
     for (const j of jobs) {
-      if (this.#flights.size >= this.#limit) break;
+      if (available <= 0 || this.#flights.size >= this.#limit) break;
       if (this.#flights.has(j.id)) continue;
+      available--;
       const controller = new AbortController();
       this.#flights.set(j.id, controller);
       void this.#perform(s,j,controller).finally(() => { this.#flights.delete(j.id); this.#schedule(); });

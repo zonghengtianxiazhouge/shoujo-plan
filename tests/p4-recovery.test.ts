@@ -45,6 +45,21 @@ test("two consumers respect a progressing attempt and serial delivery for each c
   assert.ok(view(l.engine).turns.second!.reply);a.close();b.close();
 });
 
+test("weekday backlog shares the world concurrency budget across consumers",async()=>{
+  const l=world(); l.engine.advanceVirtual(3*DAY_MS);
+  let active=0,peak=0;
+  const port:TaskPort={async respond(q){
+    active++; peak=Math.max(peak,active);
+    try {await new Promise(r=>setImmediate(r));return await interactionMock.respond(q);}
+    finally {active--;}
+  }};
+  const a=l.connect(port),b=l.connect(port);
+  await Promise.all([a.run(),b.run()]); await a.run();
+  assert.equal(peak,2);
+  assert.ok(Object.values(view(l.engine).pages).every(p=>p.result));
+  a.close();b.close();
+});
+
 test("a direct suggestion can be accepted or declined by P3; high trust alone cannot force an appointment",async()=>{
   for(const willing of [false,true]){
     const life=interactionLife(),options=interactionOptions();
