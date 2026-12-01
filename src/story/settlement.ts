@@ -30,8 +30,10 @@ export function effectsBlocked(w: QueryWorld, effects: DeclaredEffect[]): boolea
     const id = `${e.actor}:${e.key}`;
     const initial = availableResource(w, e.actor, e.key);
     const held = sum(lifeActor(w.ctx, e.actor).resources, e.key) - initial;
-    const next = Math.min(w.life.inventoryCaps[e.key]! - held, (available.get(id) ?? initial) + e.delta);
-    if (next < 0) return true;
+    const capacity = w.life.inventoryCaps[e.key]! - held;
+    const proposed = (available.get(id) ?? initial) + e.delta;
+    if (proposed < 0 || e.exact && proposed > capacity) return true;
+    const next = Math.min(capacity, proposed);
     available.set(id, next);
   }
   return false;

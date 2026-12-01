@@ -42,6 +42,21 @@ test("registered weather guards wake from real changes and a future revision kee
   assert.equal(outcome(restored, "revise"), "fulfilled");
   assert.equal((restored.attribute("life.environment") as {weather: Record<string,string>}).weather.shop, "cloudy");
 });
+test("existing lawful P3 future windows can be edited without reauthoring effects or rewriting history", () => {
+  const c = divineLab();
+  const draft = { id: "opening", version: 1, size: "small", entry: "open", deadline: 50, nodes: {
+    open: { kind: "objective", start: 20, end: 30, branches: [{ on: "done", tag: "door-open", next: "completed",
+      effects: [{ type: "environment", place: "shop", closed: false }] }] } } };
+  const reg = createDivineRegistry(c, { initial: [{ id: "shop-opening", definition: draft }] });
+  const e = startStoryWorld(reg, labStart); e.runBehavior(GRANT, "opportunities");
+  const edit = { op: "chain.revise", target: "shop-opening", node: "open", version: 2, start: 10, end: 25 };
+  assert.throws(() => directPower(e, "timing", op(edit)), /解锁/);
+  e.runBehavior(GRANT, "environment"); directPower(e, "timing", op(edit)); e.advanceVirtual(11 * MINUTE);
+  assert.equal(outcome(e, "timing"), "fulfilled");
+  assert.equal(storyView(e).facts.find((f) => f.tag === "door-open")?.at, labStart.startMs + 10 * MINUTE);
+  assert.deepEqual(restoreDivine(reg, c, e.snapshot()).snapshot(), e.snapshot());
+  assert.throws(() => directPower(e, "too-late", op({ ...edit, version: 3 })));
+});
 test("a resource gate remains necessary through nested activity output, future effects, schedule, and raw story registration", () => {
   const c = divineLab(); c.policy.stages.partial = ["chain.create", "activity", "schedule", "place", "person"];
   const e = startStoryWorld(createDivineRegistry(c), labStart); e.runBehavior(GRANT, "partial");
@@ -106,6 +121,16 @@ test("private planner labels do not enter the character-facing location or activ
   assert.equal(visibleLife(e, c).places.annex?.label, "新地点");
   assert.equal(visibleLife(e, c).actions.make?.label, "新活动");
 });
+test("a future exact gift waits for capacity and cannot report a partial transfer as fulfilled", () => {
+  const { e } = setup();
+  directPower(e, "fill", op({ op: "resource", actor: "lead", key: "coins", delta: 124 }));
+  directPower(e, "later", op({ op: "chain.create", id: "later", version: 1, deadline: 12,
+    steps: [{ kind: "occasion", start: 1, end: 10, effects: [{ type: "resource", actor: "lead", key: "coins", delta: 3 }] }] }));
+  e.advanceVirtual(2 * MINUTE); assert.equal(outcome(e, "later"), "pending");
+  assert.equal((e.attribute("life.person.lead") as Person).resources.coins, 149);
+  e.advanceVirtual(10 * MINUTE); assert.equal(outcome(e, "later"), "failed");
+  assert.equal((e.attribute("life.person.lead") as Person).resources.coins, 149);
+});
 test("one encounter consumes the shared RNG once and its saved world replays the same terminal result", () => {
   const { e, c, reg } = setup();
   directPower(e, "chance", op({ op: "chain.create", id: "recognition", version: 1, deadline: 60,
@@ -140,6 +165,9 @@ test("corrupt imported graph and unsupported save version are rejected without c
   const story = graph.world.attributes["story.world"] as ReturnType<typeof storyView>;
   story.definitions["divine.workshop@1"]!.nodes.n0!.branches[0]!.effects.push({ type: "mood", actor: "lead", key: "joy", delta: 20 });
   assert.throws(() => restoreDivine(reg, c, graph), /授权方案/);
+  const missing = structuredClone(before);
+  delete (missing.world.attributes["divine.world"] as ReturnType<typeof divineView>).receipts.seed;
+  assert.throws(() => restoreDivine(reg, c, missing), /回执/);
   const newer = structuredClone(before);
   (newer.world.attributes["divine.world"] as {version:number}).version = 42;
   assert.throws(() => restoreDivine(reg, c, newer));

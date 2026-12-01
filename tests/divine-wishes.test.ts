@@ -138,6 +138,33 @@ test("reverse replies replan from the new balance; duplicates settle once and ne
   assert.deepEqual(restored.snapshot(), before);
   assert.equal(count, 6);
 });
+test("model concurrency caps queue growth and the next request can run as soon as a slot is released", async () => {
+  const { engine, config } = lab();
+  const entered = deferred<void>(), release = deferred<void>();
+  let calls = 0;
+  const service = new WishService(engine, config, { concurrency: 1, port: model(async (frame) => {
+    calls++;
+    if (frame.phase === "verify") return yes;
+    if (frame.wish === "第一份") {
+      entered.resolve();
+      await release.promise;
+    }
+    return plan(gift());
+  }) });
+  assert.equal((await service.submit("previous", "已完成")).status, "applied");
+  const first = service.submit("first", "第一份");
+  await entered.promise;
+  const waiting = engine.snapshot();
+  assert.equal((await service.submit("later", "下一份")).status, "busy");
+  assert.equal((await service.submit("previous", "已完成")).status, "applied");
+  assert.equal(calls, 3);
+  assert.deepEqual(engine.snapshot(), waiting);
+  release.resolve();
+  assert.equal((await first).status, "applied");
+  assert.equal((await service.submit("later", "下一份")).status, "applied");
+  assert.equal(calls, 6);
+  assert.equal((engine.attribute("life.person.lead") as Person).resources.coins, 31);
+});
 test("a changed schedule during planning invalidates the proposal; virtual expiration has a bounded retry budget", async () => {
   const { engine, config } = lab();
   const original = workshopPlan();

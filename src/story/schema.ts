@@ -65,12 +65,13 @@ function query(v: Json, life: LifeConfig, until: number): Query {
   }
 }
 function effect(v: Json, life: LifeConfig, until: number): DeclaredEffect {
-  const d = row(v, "type actor key other delta place closed id minute duration cancel value", "效果");
+  const d = row(v, "type actor key other delta place closed id minute duration cancel value exact", "效果");
   const type = member(d.type, ["resource","attribute","mood","lasting","relation","environment","weather","schedule"] as const);
   const actor = () => ref(d.actor, life.actors);
   const delta = () => finite(d.delta, -100, 100);
   switch (type) {
-    case "resource": return { type, actor: actor(), key: ref(d.key, life.inventoryCaps), delta: integer(d.delta, "物品变化", -1000, 1000) };
+    case "resource": return { type, actor: actor(), key: ref(d.key, life.inventoryCaps), delta: integer(d.delta, "物品变化", -1000, 1000),
+      ...(d.exact === undefined || !flag(d.exact) ? {} : { exact: true }) };
     case "attribute": return { type, actor: actor(), key: ref(d.key, life.actors[actor()]!.attributes), delta: delta() };
     case "mood": case "lasting": return { type, actor: actor(), key: ref(d.key, life.attributes.mood), delta: delta() };
     case "relation": return { type, actor: actor(), other: ref(d.other, life.actors), delta: delta() };

@@ -14,7 +14,7 @@ import type { StoryOptions } from "../story/runtime.ts";
 import { row } from "../story/schema.ts";
 import type { Definition, StoryState } from "../story/types.ts";
 import { catalogKinds, catalogLife, resolveCatalog, roleCatalog } from "./catalog.ts";
-import { activityAllowed, compileChain } from "./chains.ts";
+import { activityAllowed, compileChain, reviseFutureWindow } from "./chains.ts";
 import type { OpportunityRules } from "./chains.ts";
 import { acquire, bounded, canonical, CATALOG, closed, COMMIT, GRANT, id, initialState, operations, permit, ref, STATE } from "./protocol.ts";
 import type { DivineState, Policy, Receipt } from "./protocol.ts";
@@ -91,13 +91,17 @@ function settle(config: DivineConfig, ctx: SimulationContext, state: DivineState
     signal(ctx, [actorDep(actor, "resource", key)]);
     intervention(config, ctx, life, op, null, actor);
   } else if (op === "chain.create" || op === "chain.revise") {
-    const graph = compileChain(raw, life, (ctx.getAttribute(STORY) as StoryState).limits, config.opportunities, entries, require);
-    const key = graph.id;
     const story = ctx.getAttribute(STORY) as StoryState;
+    const target = (raw as Record<string, Json>).target;
+    const existing = op === "chain.revise" && target !== undefined ? story.active[ref(target, story.active)] : undefined;
+    const graph = existing ? reviseFutureWindow(raw, life, existing, story.definitions[existing.definition + "@" + existing.version]!,
+      ctx.nowMs, story.limits, config.opportunities, entries, require) :
+      compileChain(raw, life, story.limits, config.opportunities, entries, require);
+    const key = existing?.id ?? graph.id;
     if (op === "chain.create" ? graph.version !== 1 : !Object.hasOwn(story.active, key)) throw new Error("事件链版本或状态冲突");
     applyStoryInput(life, ctx, { op: op === "chain.create" ? "register" : "revise", request: "divine." + request + "." + index,
       id: key, definition: graph }, () => { /* The graph was compiled from capability-checked operations above. */ });
-    state.recipes[key + "@" + graph.version] = raw;
+    if (!existing) state.recipes[key + "@" + graph.version] = raw;
     intervention(config, ctx, life, op);
     return key;
   } else if (op === "chain.cancel") {
@@ -235,7 +239,24 @@ export function restoreDivine(registry: SimulationRegistry, config: DivineConfig
   }
   for (const key of Object.keys(story.definitions)) if (key.startsWith("divine.") && !Object.hasOwn(state.recipes, key))
     throw new Error("存档神权图缺少授权方案");
+  const commits = new Map<string, { at: number; identity: string; source: Json }>();
+  const registered: Json[] = [];
+  for (const entry of data.journal) {
+    if (entry.kind !== "behavior" || entry.id !== COMMIT) continue;
+    const command = row(entry.payload, "id source identity plan", "已接纳输入");
+    const key = id(command.id);
+    if (commits.has(key)) throw new Error("存档中同一授权被执行多次");
+    const ops = operations(command.plan);
+    const identity = command.source === "direct" ? canonical(ops) : command.identity;
+    if (typeof identity !== "string" || !Object.hasOwn(state.receipts, key)) throw new Error("交易日志缺少受理回执");
+    commits.set(key, { at: entry.atMs, source: command.source!, identity });
+    for (const o of ops) if ((catalogKinds as readonly string[]).includes(String((o as Record<string, Json>).op))) registered.push(o);
+  }
+  if (canonical(registered) !== canonical(entries)) throw new Error("动态目录与已提交输入不符");
   for (const [key, receipt] of Object.entries(state.receipts)) {
+    const commit = commits.get(key);
+    if (!commit || commit.at !== receipt.at || commit.source !== receipt.source || commit.identity !== receipt.identity)
+      throw new Error("存档授权与提交日志不符");
     id(key); integer(receipt.at, "受理时刻", 0, engine.nowMs);
     if (typeof receipt.identity !== "string" || !["direct", "wish"].includes(receipt.source) ||
         receipt.source === "wish" && !/^[0-9a-f]{64}$/.test(receipt.identity) ||

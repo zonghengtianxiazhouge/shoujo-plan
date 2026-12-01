@@ -53,7 +53,7 @@ function watchOf(state: StoryState): Watch {
     const n = getDef(state, chain).nodes[chain.node]!;
     const keys = n.conditions.flatMap(dependencies);
     if (n.check?.unlock) keys.push(...dependencies(n.check.unlock.query));
-    for (const effect of n.branches.flatMap((b) => b.effects)) if (effect.type === "resource" && effect.delta < 0)
+    for (const effect of n.branches.flatMap((b) => b.effects)) if (effect.type === "resource" && (effect.delta < 0 || effect.exact))
       keys.push(actorDep(effect.actor, "resource", effect.key));
     // Invitations never reserve anything until proposed. A failed affordability check can
     // re-evaluate when a cost changes only whilst the node is still waiting for its guards.

@@ -19,6 +19,8 @@ try {
   assert.equal(await page.getByRole("button", { name: "让起居室下雨" }).isDisabled(), true);
   await fill("speech", "让起居室下雨"); await page.locator("#ordinary button").click();
   assert.match(await text("scene"), /无雨/);
+  // Exercise intervention and replay from a fresh world, independent of any ordinary P4 turn in flight.
+  await page.reload();
   await page.locator("#lab summary").click();
   await page.locator("#stage").selectOption("final"); await click("grant");
   await click("rain"); assert.match(await text("scene"), /下雨/);

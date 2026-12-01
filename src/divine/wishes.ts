@@ -6,7 +6,7 @@ import { row } from "../story/schema.ts";
 import { bounded, canonical, id, operations } from "./protocol.ts";
 import { freezeQueries, hasPrivateText } from "./query.ts";
 import type { FictionalRelations, MemoryReader } from "./query.ts";
-import { accepted, commitPlan } from "./runtime.ts";
+import { accepted, commitPlan, divineView } from "./runtime.ts";
 import type { DivineConfig } from "./runtime.ts";
 import { wishInstructions } from "./wish-contract.ts";
 import type { WishFrame } from "./wish-contract.ts";
@@ -14,8 +14,8 @@ import type { WishFrame } from "./wish-contract.ts";
 export interface WishModel extends ModelPort {
   respond(request: ModelRequest, signal?: AbortSignal): Promise<ModelResponse>;
 }
-export type WishSettings = { port: WishModel; timeoutMs?: number; repairs?: number; querySteps?: number; freshnessMs?: number };
-export type WishStatus = "applied" | "registered" | "impossible" | "invalid" | "conflict" | "timeout" | "unavailable" | "switched";
+export type WishSettings = { port: WishModel; timeoutMs?: number; repairs?: number; querySteps?: number; freshnessMs?: number; concurrency?: number };
+export type WishStatus = "applied" | "registered" | "impossible" | "invalid" | "conflict" | "timeout" | "unavailable" | "switched" | "busy";
 export type WishResult = { status: WishStatus };
 // Trusted, optional parser for exact commands supported by an installed content pack.
 export type ExactIntent = (wish: string) => Json | undefined;
@@ -40,6 +40,7 @@ export class WishService {
     this.#engine = engine;
     this.#config = config;
     this.#settings = { port: settings.port, timeoutMs: integer(settings.timeoutMs ?? 15_000, "任务超时", 1, 120_000),
+      concurrency: integer(settings.concurrency ?? 4, "并行任务预算", 1, 8),
       repairs: integer(settings.repairs ?? 1, "自动修正预算", 0, 2),
       querySteps: integer(settings.querySteps ?? 8, "查询步数", 0, 16),
       freshnessMs: integer(settings.freshnessMs ?? 300_000, "虚拟时效", 0, 3_600_000) };
@@ -60,6 +61,8 @@ export class WishService {
     const pending = this.#pending;
     const prior = pending.get(request);
     if (prior) return prior.text === text ? prior.response : Promise.resolve({ status: "conflict" });
+    if (pending.size >= this.#settings.concurrency && !Object.hasOwn(divineView(this.#engine).receipts, request))
+      return Promise.resolve({ status: "busy" });
     const response = this.#run(request, text, this.#engine, this.#scope.signal)
       .catch((e: unknown): WishResult => ({ status: e instanceof WishFailure ? e.status : "invalid" }))
       .finally(() => pending.delete(request));

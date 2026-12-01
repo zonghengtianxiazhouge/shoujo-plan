@@ -17,7 +17,8 @@ export type Query =
   | { type: "known"; actor: string; tag: string }
   | { type: "free"; actor: string; action: string; minute: number; duration: number };
 export type DeclaredEffect =
-  | { type: "resource" | "attribute" | "mood" | "lasting"; actor: string; key: string; delta: number }
+  | { type: "resource"; actor: string; key: string; delta: number; exact?: true }
+  | { type: "attribute" | "mood" | "lasting"; actor: string; key: string; delta: number }
   | { type: "relation"; actor: string; other: string; delta: number }
   | { type: "weather"; place: string; value: Weather }
   | { type: "environment"; place: string; closed: boolean }

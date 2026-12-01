@@ -3,7 +3,7 @@ import type { Json } from "../core/json.ts";
 import { weatherKinds } from "../life/types.ts";
 import type { LifeConfig } from "../life/types.ts";
 import { definition, row } from "../story/schema.ts";
-import type { Check, DeclaredEffect, Definition, Limit, ObservationRule, Score } from "../story/types.ts";
+import type { Check, Chain, DeclaredEffect, Definition, Limit, ObservationRule, Score } from "../story/types.ts";
 import { closed, id, list, minute, ref } from "./protocol.ts";
 
 export type OpportunityRules = {
@@ -26,7 +26,7 @@ export function effect(raw: Json, life: LifeConfig, require: (op: string) => voi
     const d = row(raw, "type actor key delta", "资源效果");
     const delta = integer(d.delta, "物品变化", -1000, 1000);
     if (!delta) throw new Error("资源变化不能是零");
-    return { type, actor: ref(d.actor, life.actors), key: ref(d.key, life.inventoryCaps), delta };
+    return { type, actor: ref(d.actor, life.actors), key: ref(d.key, life.inventoryCaps), delta, exact: true };
   }
   if (type === "weather") {
     const d = row(raw, "type place value", "天气效果");
@@ -49,6 +49,30 @@ function witnesses(life: LifeConfig, effects: DeclaredEffect[]): ObservationRule
       result.push({ actor, channel: "witnessed", place: e.place, tag: "divine-" + e.type });
   }
   return [...new Map(result.map((o) => [JSON.stringify(o), o])).values()];
+}
+
+// A divine timing edit of an existing P3 graph retains all authored choices and references.
+export function reviseFutureWindow(raw: Json, life: LifeConfig, chain: Chain, old: Definition, now: number, limits: Limit,
+  rules: OpportunityRules, entries: Json[], require: (op: string) => void): Definition {
+  const d = row(raw, "op target node version start end", "调整未来窗口");
+  const name = ref(d.node, old.nodes);
+  const start = minute(d.start, 0, old.deadline - 1), end = minute(d.end, start + 1, old.deadline);
+  if (chain.definition.startsWith("divine.") || old.traits.length || chain.visits[name] ||
+      chain.node === name && (chain.entered || chain.slot) || chain.origin + start * 60_000 < now)
+    throw new Error("仅可调整合法、未运行的外部未来节点");
+  for (const n of Object.values(old.nodes)) {
+    if (n.offer) activityAllowed(n.offer.action, entries, rules, require, true);
+    for (const b of n.branches) {
+      if (b.observations.length) throw new Error("外部图含预写认知，不可由神权调整");
+      for (const e of b.effects) {
+        if (e.type !== "resource" && e.type !== "environment" && e.type !== "weather")
+          throw new Error("外部图含未授权的间接效果");
+        require(e.type);
+      }
+    }
+  }
+  return definition({ ...old, version: integer(d.version, "修订版本", chain.version + 1, chain.version + 1),
+    nodes: { ...old.nodes, [name]: { ...old.nodes[name]!, start, end } } }, life, limits);
 }
 
 // Compile a restricted authoring format into normal P3 graphs. Branch outcomes, willingness,

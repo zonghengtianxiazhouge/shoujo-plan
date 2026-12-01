@@ -19,7 +19,7 @@ let serial = 0;
 const request = () => "player-" + world.historySize + "-" + ++serial;
 const result: Record<WishStatus, string> = { applied: "愿望已执行。", registered: "愿望已受理，机会已登记。",
   impossible: "按当前世界和权限，这个愿望无法满足。", invalid: "方案未通过校验。", conflict: "世界已变化，本次未执行。",
-  switched: "已切换存档。", timeout: "规划超时，本次未执行。", unavailable: "规划服务未能完成本次请求。" };
+  busy: "规划服务正在处理其他请求，请稍后再试。", switched: "已切换存档。", timeout: "规划超时，本次未执行。", unavailable: "规划服务未能完成本次请求。" };
 function render() {
   const life = visibleLife(world, session.config);
   const p = world.attribute("life.person.lead") as Person;
