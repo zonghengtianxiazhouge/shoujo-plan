@@ -10,8 +10,9 @@
     "typecheck": "tsc -p tsconfig.core.json && tsc -p tsconfig.json",
     "test": "node --test \"tests/*.test.ts\"",
     "simulate": "node tools/simulate.ts",
+    "simulate:life": "node tools/life-experiment.ts",
     "build": "node tools/build.mjs",
-    "check": "npm run typecheck && npm test && npm run simulate && npm run build",
+    "check": "npm run typecheck && npm test && npm run simulate && npm run simulate:life && npm run build",
     "test:browser": "node tools/browser-smoke.mjs"
   },
   "devDependencies": {

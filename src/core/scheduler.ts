@@ -13,6 +13,7 @@ export function compareEvents(a: ScheduledEvent, b: ScheduledEvent): number {
 
 export class EventQueue {
   #heap: ScheduledEvent[] = [];
+  get size(): number { return this.#heap.length; }
 
   peek(): ScheduledEvent | undefined {
     return this.#heap[0];

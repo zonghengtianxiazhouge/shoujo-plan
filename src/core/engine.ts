@@ -58,6 +58,7 @@ export class SimulationEngine {
   get nowMs(): number { return this.#nowMs; }
   get paused(): boolean { return this.#clock.snapshot().paused; }
   get historySize(): number { return this.#history.length; }
+  get pendingEventCount(): number { return this.#queue.size; }
 
   rate(channel: ClockChannel): number { return this.#clock.rate(channel); }
   setRate(channel: ClockChannel, rate: number): void { this.#clock.setRate(channel, rate); }
