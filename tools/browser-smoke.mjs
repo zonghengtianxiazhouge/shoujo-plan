@@ -73,6 +73,26 @@ try {
   await page.waitForTimeout(180);
   assert.equal(await currentMs(page), pausedAt + 1000);
   await page.screenshot({ path: "dist/debug-preview.png", fullPage: true });
+  // A large file can finish reading after the player has already selected another save.
+  await page.evaluate(() => {
+    const read = File.prototype.text;
+    File.prototype.text = async function () {
+      const text = await read.call(this);
+      if (this.name === "older.json") await new Promise((resolve) => { window.finishOlderRead = resolve; });
+      return text;
+    };
+  });
+  for (const [name, count] of [["older.json", 7], ["newer.json", 11]]) {
+    const file = structuredClone(saved);
+    file.data.world.data.attributes["debug.counter"] = count;
+    await page.locator("#import").setInputFiles({ name, mimeType: "application/json", buffer: Buffer.from(JSON.stringify(file)) });
+    if (name === "older.json") await page.waitForFunction(() => Boolean(window.finishOlderRead));
+  }
+  await page.waitForFunction(() => document.querySelector("#counter").textContent === "11");
+  await page.evaluate(() => window.finishOlderRead());
+  assert.equal(await page.locator("#counter").innerText(), "11");
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem("shoujo.debug.runtime"))
+    .data.snapshot.world.data.attributes["debug.counter"]), 11);
   await page.close();
 
   const restored = await context.newPage();
@@ -158,6 +178,7 @@ try {
   assert.match(await life.locator("#life-mood").innerText(), /常态/);
   await life.getByRole("button", { name: "暂停", exact: true }).click();
   await life.getByRole("button", { name: "推进 1 小时" }).click();
+  assert.equal(await life.locator("#life-step-hour").isDisabled(), false, await life.locator("#status").innerText());
   await life.getByRole("button", { name: "推进 1 小时" }).click();
   await life.getByRole("button", { name: "推进 10 分钟" }).click();
   assert.match(await life.locator("#life-place").innerText(), /教室/);
@@ -178,8 +199,16 @@ try {
     life.getByRole("button", { name: "导出手动存档", exact: true }).click(),
   ]);
   const lifeText = await readFile(await lifeDownload.path());
+  const missingWake = JSON.parse(lifeText);
+  const lifeWorld = missingWake.data.world.data;
+  lifeWorld.events = lifeWorld.events.filter((e) => e.id !== "life.wake" || e.payload !== "lead");
+  const brokenLifeFile = { name: "missing-wake.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(missingWake)) };
   await life.getByRole("button", { name: "推进 10 分钟" }).click();
   assert.doesNotMatch(await life.locator("#life-action").innerText(), /回应神明/);
+  const activeLifeTime = await currentMs(life);
+  await life.locator("#import").setInputFiles(brokenLifeFile);
+  await statusMeets(life, /导入失败.*唤醒/);
+  assert.equal(await currentMs(life), activeLifeTime);
   await life.locator("#import").setInputFiles({ name: "old.json", mimeType: "application/json", buffer: savedText });
   await statusMeets(life, /P0\/P1 旧档/);
   await life.locator("#import").setInputFiles({ name: "p2.json", mimeType: "application/json", buffer: lifeText });
@@ -218,6 +247,25 @@ try {
   ]);
   const storyText = await readFile(await storyDownload.path());
   const storySave = JSON.parse(storyText);
+  // If presenting a restored world fails, the previous session must still export and checkpoint exactly.
+  await story.getByRole("button", { name: "故事推进 1 小时" }).click();
+  const previousWorld = await story.evaluate(() => JSON.parse(localStorage.getItem("shoujo.story-lab.runtime.v1")).data.snapshot);
+  await story.evaluate(() => {
+    const select = document.querySelector("#story-chain");
+    const replace = select.replaceChildren;
+    select.replaceChildren = function () {
+      select.replaceChildren = replace;
+      throw new Error("测试显示中断");
+    };
+  });
+  await story.locator("#import").setInputFiles({ name: "display.json", mimeType: "application/json", buffer: storyText });
+  await statusMeets(story, /导入失败.*测试显示中断/);
+  const [afterInterruption] = await Promise.all([
+    story.waitForEvent("download"), story.getByRole("button", { name: "导出手动存档", exact: true }).click(),
+  ]);
+  const kept = JSON.parse(await readFile(await afterInterruption.path(), "utf8")).data;
+  assert.equal(kept.world.data.nowMs, previousWorld.world.data.nowMs);
+  assert.deepEqual(kept, previousWorld);
   const legacyStory = structuredClone(storySave);
   const oldNarrative = legacyStory.data.world.data.attributes["story.world"];
   const oldReport = oldNarrative.reports.at(-1);
@@ -242,6 +290,9 @@ try {
   await story.getByRole("button", { name: "故事推进 1 小时" }).click();
   await story.locator("#import").setInputFiles({ name: "story.json", mimeType: "application/json", buffer: storyText });
   await statusMeets(story, /^已导入手动存档。$/);
+  assert.equal(await currentMs(story), atStory);
+  await story.locator("#import").setInputFiles(brokenLifeFile);
+  await statusMeets(story, /导入失败.*唤醒/);
   assert.equal(await currentMs(story), atStory);
   await story.locator("#import").setInputFiles({ name: "p2.json", mimeType: "application/json", buffer: lifeText });
   await statusMeets(story, /旧生活历史已保留/);

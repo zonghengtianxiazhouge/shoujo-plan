@@ -101,6 +101,24 @@ function checkpoint(): void {
   }
 }
 
+function installSession(engine: SimulationEngine, faulted = false): void {
+  const previous = session;
+  const previousFault = engineFaulted;
+  const show = (active: OnlineSession, stopped: boolean) => {
+    session = active;
+    engineFaulted = stopped;
+    lastHistorySize = -1;
+    controls();
+    render();
+  };
+  try {
+    show(new OnlineSession(engine, monotonicNow()), faulted);
+  } catch (error) {
+    show(previous, previousFault);
+    throw error;
+  }
+}
+
 function bootCache(): void {
   try {
     store = new WebCache(window.localStorage, storyMode ? "shoujo.story-lab.runtime.v1" :
@@ -108,10 +126,10 @@ function bootCache(): void {
     const data = store.read();
     if (data !== null) {
       const resume = resumeCached(registry, readRuntimeCache(data), Date.now(), restore);
-      session = new OnlineSession(resume.engine, monotonicNow());
+      installSession(resume.engine, resume.status === "interrupted");
       if (resume.status === "interrupted") {
         cacheStatus("已保留离线补算的最后成功进度。模拟已停止，原缓存未覆盖；可以导出当前状态或导入其他手动存档。");
-        stopEngine(resume.error);
+        setStatus(`模拟停止：${explain(resume.error)}`);
         return;
       }
       const { advance } = resume;
@@ -187,12 +205,17 @@ byId("export").addEventListener("click", () => {
 function restore(snapshot: EngineSnapshot): SimulationEngine {
   return storyMode ? restoreStoryWorld(registry, life, snapshot) : new SimulationEngine(registry, snapshot);
 }
+let latestImport = 0;
 byId<HTMLInputElement>("import").addEventListener("change", async (event) => {
   const input = event.currentTarget as HTMLInputElement;
   const file = input.files?.[0];
   if (!file) return;
+  const request = ++latestImport;
+  input.value = "";
   try {
-    const snapshot = readManualSave(await file.text());
+    const text = await file.text();
+    if (request !== latestImport) return;
+    const snapshot = readManualSave(text);
     const ruleset = snapshot.world.ruleset;
     const upgrading = storyMode && ruleset === lifeLab.id;
     if (ruleset !== registry.id && !upgrading) {
@@ -201,18 +224,12 @@ byId<HTMLInputElement>("import").addEventListener("change", async (event) => {
       if (ruleset === "story-lab.v1") throw new Error("这是 P3 故事存档，请打开 P3 调试台导入。");
     }
     const engine = upgrading ? upgradeP2(snapshot, registry) : restore(snapshot);
-    session = new OnlineSession(engine, monotonicNow());
-    engineFaulted = false;
-    lastHistorySize = -1;
-    controls();
-    render();
+    installSession(engine);
     checkpoint();
     if (store && !cacheBlocked) cacheStatus("自动缓存已更新为导入的存档。");
     setStatus(upgrading ? "已从这一刻开启 P3，旧生活历史已保留。" : "已导入手动存档。");
   } catch (error) {
-    setStatus(`导入失败：${explain(error)}`);
-  } finally {
-    input.value = "";
+    if (request === latestImport) setStatus(`导入失败：${explain(error)}`);
   }
 });
 byId("rebuild-cache").addEventListener("click", () => withWorld(() => {
@@ -224,8 +241,9 @@ byId("rebuild-cache").addEventListener("click", () => withWorld(() => {
 function tick(save = false): void {
   if (engineFaulted) return;
   try {
+    const previousTime = session.engine.nowMs;
     session.pulse(monotonicNow());
-    render();
+    if (session.engine.nowMs !== previousTime) render();
     if (save) checkpoint();
   } catch (error) {
     stopEngine(error);
@@ -239,9 +257,9 @@ function stopEngine(error: unknown): void {
   setStatus(`模拟停止：${explain(error)}`);
 }
 
-bootCache();
 controls();
 render();
+bootCache();
 setInterval(() => tick(), 100);
 setInterval(() => tick(true), 5000);
 window.addEventListener("pagehide", () => tick(true));
