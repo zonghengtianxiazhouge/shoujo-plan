@@ -63,6 +63,74 @@ test("communication can be declined, or run alongside a scheduled action; alarm 
   assert.equal(lead(engine).attributes.knowledge, 11.5);
 });
 
+test("closing the school clears the class situation, not a parallel divine chat or rain", () => {
+  const engine = start();
+  moves(engine, 125);
+  op(engine, "hello");
+  assert.ok(lead(engine).statuses["class-time"]);
+  assert.ok(lead(engine).active.some((run) => run.id === "study"));
+  assert.ok(lead(engine).active.some((run) => run.id === "divine-chat"));
+  op(engine, "rain");
+
+  sendLifeInput(engine, { type: "environment", place: "school", closed: true });
+  const closed = lead(engine);
+  assert.equal(closed.statuses["class-time"], undefined);
+  assert.ok(closed.statuses.rain);
+  assert.ok(closed.active.some((run) => run.id === "divine-chat"));
+  assert.equal(closed.active.some((run) => run.id === "study"), false);
+  op(engine, "rain");
+  assert.equal(lead(engine).statuses["class-time"], undefined);
+
+  sendLifeInput(engine, { type: "environment", place: "school", closed: false });
+  assert.ok(lead(engine).statuses["class-time"]);
+});
+
+function shoppingConfig(coins: number): LifeConfig {
+  const config = structuredClone(lifeLab);
+  const actor = config.actors.lead!;
+  actor.weekly = [];
+  actor.resources.coins = coins;
+  actor.resources.portions = 0;
+  return config;
+}
+
+test("shopping travel starts with 9 coins, not 8, and debits only after buying", () => {
+  const low = shoppingConfig(8);
+  const blocked = start(low);
+  assert.equal(lead(blocked, low).location, "room");
+  assert.ok(lead(blocked, low).decision?.candidates.some((c) =>
+    c.source === "autonomy:shop→shop" && c.reason === "resource:coins"));
+  assert.equal(actorFacts(blocked).some((f) => f.phase === "start" && f.destination === "shop"), false);
+
+  const enough = shoppingConfig(9);
+  const engine = start(enough);
+  assert.ok(lead(engine, enough).active.some((run) => run.route?.nodes.at(-1) === "shop"));
+  moves(engine, 14);
+  const arrived = lead(engine, enough);
+  assert.equal(arrived.location, "shop");
+  assert.equal(arrived.resources.coins, 9);
+  assert.equal(arrived.active.find((run) => run.id === "shop")?.reserved.coins, 9);
+  moves(engine, 8);
+  assert.equal(lead(engine, enough).resources.coins, 0);
+  assert.equal(lead(engine, enough).resources.portions, 4);
+});
+
+test("shopping checks affordability again if the balance drops while walking", () => {
+  const config = shoppingConfig(9);
+  config.opportunities.fee = { label: "临时花掉一枚零钱", bonus: 0, resource: { coins: -1 } };
+  const engine = start(config);
+  moves(engine, 7);
+  op(engine, "fee");
+  assert.ok(lead(engine, config).active.some((run) => run.route?.nodes.at(-1) === "shop"));
+  moves(engine, 7);
+  const arrived = lead(engine, config);
+  assert.equal(arrived.location, "shop");
+  assert.ok(arrived.decision?.candidates.some((c) => c.action === "shop" && c.reason === "resource:coins"));
+  assert.equal(actorFacts(engine).some((f) => f.action === "shop" && f.phase === "start"), false);
+  assert.equal(arrived.resources.coins, 8);
+  assert.equal(arrived.resources.portions, 0);
+});
+
 test("mid-meal interruption releases the unused reservation or preserves a consumed serving", () => {
   for (const minutesAfterStart of [7, 15]) {
     const config = structuredClone(lifeLab);

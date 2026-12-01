@@ -60,7 +60,7 @@ function proposal(w: ActionWorld, id: string, source: string, score: number, nee
   const path = options[0];
   if (!path) return { choice, blocked: blocked === "wrong-place" ? "unreachable" : blocked };
   return { choice: {
-    id: w.config.travelAction, source: `${source}→${id}`, route: path,
+    id: w.config.travelAction, source: `${source}→${id}`, route: path, destinationAction: id,
     score: score - path.travelMinutes * w.config.inertia.travelPerMinute,
   } };
 }

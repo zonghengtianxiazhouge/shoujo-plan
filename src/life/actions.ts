@@ -4,7 +4,8 @@ import { MINUTE } from "./types.ts";
 import type { Action, Effects, Environment, Fact, LifeConfig, Metrics, Person, Route, Run } from "./types.ts";
 
 export type Choice = {
-  id: string; source: string; score: number; route?: Route; resume?: Run; plan?: string; counterpart?: string;
+  id: string; source: string; score: number; route?: Route; destinationAction?: string;
+  resume?: Run; plan?: string; counterpart?: string;
 };
 export type ActionWorld = {
   config: LifeConfig; person: Person; env: Environment; now: number; actor: string;
@@ -113,7 +114,15 @@ export function actionBlock(w: ActionWorld, choice: Choice): string | null {
   const here = location(w.person);
   if (here === null && (def.place || def.facility || def.present || choice.counterpart)) return "in-transit";
   const condition = choice.route ? null : localBlock(w, choice.id, w.now, w.person.place, choice.counterpart);
-  return condition ?? resourceBlock(w, reserves(def, choice.resume?.phase), blockers);
+  if (condition) return condition;
+  const held = reserves(def, choice.resume?.phase);
+  if (choice.destinationAction) {
+    // This is only a departure check; the destination action reserves its costs when it starts.
+    for (const [id, amount] of Object.entries(reserves(w.config.actions[choice.destinationAction]!))) {
+      held[id] = sum(held, id) + amount;
+    }
+  }
+  return resourceBlock(w, held, blockers);
 }
 
 function abandon(w: ActionWorld, run: Run, reason: string): void {

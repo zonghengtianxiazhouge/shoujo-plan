@@ -10,7 +10,7 @@ import type { ActionWorld } from "./actions.ts";
 import { bound, markNeedChecks, nextNeed, project, settle } from "./attributes.ts";
 import { applyStatus, dayNumber, nextCalendar, occurrence, planKey, plansNear } from "./calendar.ts";
 import { decide } from "./decision.ts";
-import { location, matches, ordinaryPlace, weekDay } from "./places.ts";
+import { location, matches, open, ordinaryPlace, weekDay } from "./places.ts";
 import { MINUTE } from "./types.ts";
 import type { Actor, Command, Environment, Fact, LifeConfig, Override, Person, Run } from "./types.ts";
 
@@ -114,6 +114,8 @@ function actionWorld(config: LifeConfig, ctx: SimulationContext, id: string, per
 function refreshCalendar(w: ActionWorld, ctx: SimulationContext): string[] {
   const day = dayNumber(w.now);
   const actor = w.config.actors[w.actor]!;
+  const here = location(w.person);
+  const openPlace = here !== null && open(w.config, w.env, here, w.now) ? here : null;
   const triggers = [];
   if (w.person.incomeDay < day) {
     if (w.person.incomeDay !== -1 && actor.income) applyEffects(w, { resources: actor.income }, "daily-income");
@@ -131,15 +133,13 @@ function refreshCalendar(w: ActionWorld, ctx: SimulationContext): string[] {
       if (p.entry.misses) applyEffects(w, p.entry.misses, `schedule:${p.id}`);
       triggers.push(`missed:${p.id}`);
     }
-    const here = location(w.person);
-    if (p.entry.context && here && p.start <= w.now && w.now < p.end && matches(w.config, here, p.entry.place)) {
+    if (p.entry.context && openPlace && p.start <= w.now && w.now < p.end && matches(w.config, openPlace, p.entry.place)) {
       applyStatus(w.config, w.person, p.entry.context, w.now, p.key, p.end);
     }
   }
   for (const [id, status] of Object.entries(w.person.statuses)) {
     const plan = plansNear(actor, w.person, w.now).find((p) => p.key === status.source);
-    const here = location(w.person);
-    if (plan && (!here || !matches(w.config, here, plan.entry.place))) delete w.person.statuses[id];
+    if (plan && (!openPlace || !matches(w.config, openPlace, plan.entry.place))) delete w.person.statuses[id];
   }
   return triggers;
 }
