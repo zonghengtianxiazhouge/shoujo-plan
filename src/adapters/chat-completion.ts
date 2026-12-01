@@ -11,7 +11,7 @@ export function completionPort(credential: (origin: string) => string | undefine
     if (!key && s.provider === "deepseek") throw new Error("缺少 DeepSeek 环境凭证");
     let response: Response;
     try {
-      response = await transport(url, { method: "POST", redirect: "error", signal: AbortSignal.timeout(s.timeoutMs),
+      response = await transport(url, { method: "POST", redirect: "error", signal: request.signal ?? AbortSignal.timeout(s.timeoutMs),
         headers: { "Content-Type": "application/json", ...(key ? { Authorization: "Bearer " + key } : {}) },
         body: JSON.stringify({ model: s.model, messages: [{ role: "system", content: request.system },
           { role: "user", content: request.prompt }], temperature: s.temperature, max_tokens: s.maxOutput, stream: false,

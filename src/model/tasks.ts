@@ -1,7 +1,7 @@
 import type { ModelPort, ModelResponse } from "./port.ts";
 import { instructions } from "./language.ts";
-import type { Task } from "./language.ts";
-import type { Json } from "../core/json.ts";
+import type { Task, ModelInput } from "./language.ts";
+export type { ModelInput } from "./language.ts";
 
 export type ModelSettings = {
   provider: "mock" | "deepseek" | "compatible"; baseURL: string; model: string;
@@ -13,8 +13,7 @@ export const mockSettings: ModelSettings = { provider: "mock", baseURL: "", mode
 export const flashSettings: ModelSettings = { ...mockSettings, provider: "deepseek", baseURL: "https://api.deepseek.com",
   model: "deepseek-flash", jsonOutput: true };
 
-export type ModelInput = { task: Task; data: { [key: string]: Json } };
-export type TaskRequest = ModelInput & { prompt: string; system: string; settings: ModelSettings };
+export type TaskRequest = ModelInput & { prompt: string; system: string; settings: ModelSettings; signal?: AbortSignal };
 export type TaskResult = ModelResponse & { usage?: { input: number; output: number } };
 export interface TaskPort extends ModelPort<TaskRequest, TaskResult> {}
 
