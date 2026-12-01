@@ -9,6 +9,7 @@
 - [P3 动态故事系统设计与验收（V0.4）](docs/design/v0.4/00_P3_动态故事系统设计与验收.md)
 - [P3 转移与恢复约束](docs/design/v0.3/01_P3_转移与恢复约束.md)
 - [P3 因果、认知与故事筛选](docs/design/v0.3/02_P3_因果认知与故事筛选.md)
+- [P4 前置研究：角色表达、记忆与真实模型对照](docs/research/p4-expression-memory.md)（含原始数据与离线重放，不是正式游戏功能）
 - [P2 增量设计与验收（V0.3）](docs/design/v0.3/00_P2_虚拟生命模拟增量设计.md)
 - [完整设计基线（V0.2）](docs/design/v0.2/00_版本索引与变更记录.md)
 - [工程开发规范（AGENTS.md）](AGENTS.md)

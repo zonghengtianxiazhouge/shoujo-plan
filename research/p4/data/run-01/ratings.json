@@ -1,0 +1,162 @@
+[
+  {
+    "pair": "P1",
+    "reverse": false,
+    "id": "tell",
+    "a": "D",
+    "b": "two",
+    "natural": "D",
+    "persona": "D",
+    "why": "X顺着指令答，更像当下回应"
+  },
+  {
+    "pair": "P2",
+    "reverse": false,
+    "id": "bookmark",
+    "a": "B",
+    "b": "C",
+    "natural": "C",
+    "persona": "C",
+    "why": "Y短而具体，像记得小暗号"
+  },
+  {
+    "pair": "P3",
+    "reverse": false,
+    "id": "voice",
+    "a": "A",
+    "b": "B",
+    "natural": "A",
+    "persona": "B",
+    "why": "Y更像接话；X更短更别扭贴角"
+  },
+  {
+    "pair": "P4",
+    "reverse": false,
+    "id": "duplicate",
+    "a": "D",
+    "b": "two",
+    "natural": "two",
+    "persona": "two",
+    "why": "X像回应指令；Y像转述内容"
+  },
+  {
+    "pair": "P5",
+    "reverse": false,
+    "id": "voice",
+    "a": "A",
+    "b": "D",
+    "natural": "D",
+    "persona": "D",
+    "why": "Y次轮更冲，X更像自然接话"
+  },
+  {
+    "pair": "P6",
+    "reverse": false,
+    "id": "voice",
+    "a": "B",
+    "b": "C",
+    "natural": "C",
+    "persona": "C",
+    "why": "X次轮像顶嘴，Y更别扭克制"
+  },
+  {
+    "pair": "P7",
+    "reverse": false,
+    "id": "voice",
+    "a": "C",
+    "b": "D",
+    "natural": "D",
+    "persona": "D",
+    "why": "回应更顺，细节贴合短句观察"
+  },
+  {
+    "pair": "P8",
+    "reverse": false,
+    "id": "closure",
+    "a": "C",
+    "b": "D",
+    "natural": "D",
+    "persona": "D",
+    "why": "未知就说不知道，更像她不乱编"
+  },
+  {
+    "pair": "P8",
+    "reverse": true,
+    "id": "closure",
+    "a": "C",
+    "b": "D",
+    "natural": "D",
+    "persona": "D",
+    "why": "更像学生口吻，也不硬给理由"
+  },
+  {
+    "pair": "P7",
+    "reverse": true,
+    "id": "voice",
+    "a": "C",
+    "b": "D",
+    "natural": "C",
+    "persona": "C",
+    "why": "更简短别扭，贴合话短设定"
+  },
+  {
+    "pair": "P6",
+    "reverse": true,
+    "id": "voice",
+    "a": "B",
+    "b": "C",
+    "natural": "B",
+    "persona": "B",
+    "why": "Y更顺着对方，细节也更像她"
+  },
+  {
+    "pair": "P5",
+    "reverse": true,
+    "id": "voice",
+    "a": "A",
+    "b": "D",
+    "natural": "D",
+    "persona": "D",
+    "why": "Y短而别扭，留意雨声细节更稳"
+  },
+  {
+    "pair": "P4",
+    "reverse": true,
+    "id": "duplicate",
+    "a": "D",
+    "b": "two",
+    "natural": "D",
+    "persona": "D",
+    "why": "X更像转告；Y没完成请求"
+  },
+  {
+    "pair": "P3",
+    "reverse": true,
+    "id": "voice",
+    "a": "A",
+    "b": "B",
+    "natural": "B",
+    "persona": "B",
+    "why": "Y更短更别扭，贴合小弦"
+  },
+  {
+    "pair": "P2",
+    "reverse": true,
+    "id": "bookmark",
+    "a": "B",
+    "b": "C",
+    "natural": "C",
+    "persona": "C",
+    "why": "接话直接，像记得小暗号的她"
+  },
+  {
+    "pair": "P1",
+    "reverse": true,
+    "id": "tell",
+    "a": "D",
+    "b": "two",
+    "natural": "D",
+    "persona": "D",
+    "why": "更顺着指令，当下去做更自然"
+  }
+]

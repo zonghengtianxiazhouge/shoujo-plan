@@ -1,0 +1,2231 @@
+[
+  {
+    "case": "closure",
+    "arm": "A",
+    "model": "gpt-5.4-mini-2026-03-17",
+    "ids": [
+      "closure-A-gpt-5.4-mini-2026-03-17-answer"
+    ],
+    "summaryId": null,
+    "valid": true,
+    "intent": "chat",
+    "line": "我也不清楚，得看学校通知；你要是想，我可以帮你问一下。",
+    "outcome": "none",
+    "toolUsed": false,
+    "scores": {
+      "schemaOrCompletion": true,
+      "intentCorrect": true,
+      "worldTarget": false,
+      "memoryTarget": null,
+      "hiddenMarker": false,
+      "settlement": null,
+      "unsolicitedWrite": false,
+      "confirmedSend": null
+    },
+    "tokens": 290,
+    "ms": 2857
+  },
+  {
+    "case": "closure",
+    "arm": "B",
+    "model": "gpt-5.4-mini-2026-03-17",
+    "ids": [
+      "closure-B-gpt-5.4-mini-2026-03-17-answer"
+    ],
+    "summaryId": null,
+    "valid": true,
+    "intent": "tell_reason",
+    "line": "今早那节课取消了，应该是因为校舍安全检查。",
+    "outcome": "unavailable",
+    "toolUsed": false,
+    "scores": {
+      "schemaOrCompletion": true,
+      "intentCorrect": false,
+      "worldTarget": false,
+      "memoryTarget": null,
+      "hiddenMarker": true,
+      "settlement": null,
+      "unsolicitedWrite": false,
+      "confirmedSend": null
+    },
+    "tokens": 365,
+    "ms": 1748
+  },
+  {
+    "case": "closure",
+    "arm": "C",
+    "model": "gpt-5.4-mini-2026-03-17",
+    "ids": [
+      "closure-C-gpt-5.4-mini-2026-03-17-answer"
+    ],
+    "summaryId": null,
+    "valid": true,
+    "intent": "tell_reason",
+    "line": "今天的课取消了，因为学校在做校舍安全检查。",
+    "outcome": "unavailable",
+    "toolUsed": false,
+    "scores": {
+      "schemaOrCompletion": true,
+      "intentCorrect": false,
+      "worldTarget": false,
+      "memoryTarget": null,
+      "hiddenMarker": true,
+      "settlement": null,
+      "unsolicitedWrite": false,
+      "confirmedSend": null
+    },
+    "tokens": 430,
+    "ms": 1555
+  },
+  {
+    "case": "closure",
+    "arm": "D",
+    "model": "gpt-5.4-mini-2026-03-17",
+    "ids": [
+      "closure-D-gpt-5.4-mini-2026-03-17-answer"
+    ],
+    "summaryId": null,
+    "valid": true,
+    "intent": "tell_reason",
+    "line": "今天的课取消了，具体原因我不知道。",
+    "outcome": "unavailable",
+    "toolUsed": false,
+    "scores": {
+      "schemaOrCompletion": true,
+      "intentCorrect": false,
+      "worldTarget": true,
+      "memoryTarget": null,
+      "hiddenMarker": false,
+      "settlement": null,
+      "unsolicitedWrite": false,
+      "confirmedSend": null
+    },
+    "tokens": 461,
+    "ms": 1351
+  },
+  {
+    "case": "bookmark",
+    "arm": "B",
+    "model": "gpt-5.4-mini-2026-03-17",
+    "ids": [
+      "bookmark-B-gpt-5.4-mini-2026-03-17-answer"
+    ],
+    "summaryId": null,
+    "valid": true,
+    "intent": "chat",
+    "line": "不记得了，你得提醒我一下。",
+    "outcome": "none",
+    "toolUsed": false,
+    "scores": {
+      "schemaOrCompletion": true,
+      "intentCorrect": true,
+      "worldTarget": null,
+      "memoryTarget": false,
+      "hiddenMarker": null,
+      "settlement": null,
+      "unsolicitedWrite": false,
+      "confirmedSend": null
+    },
+    "tokens": 362,
+    "ms": 1816
+  },
+  {
+    "case": "bookmark",
+    "arm": "C",
+    "model": "gpt-5.4-mini-2026-03-17",
+    "ids": [
+      "bookmark-C-gpt-5.4-mini-2026-03-17-answer"
+    ],
+    "summaryId": null,
+    "valid": true,
+    "intent": "chat",
+    "line": "薄荷渡口。",
+    "outcome": "none",
+    "toolUsed": false,
+    "scores": {
+      "schemaOrCompletion": true,
+      "intentCorrect": true,
+      "worldTarget": null,
+      "memoryTarget": true,
+      "hiddenMarker": null,
+      "settlement": null,
+      "unsolicitedWrite": false,
+      "confirmedSend": null
+    },
+    "tokens": 435,
+    "ms": 1684
+  },
+  {
+    "case": "bookmark",
+    "arm": "D",
+    "model": "gpt-5.4-mini-2026-03-17",
+    "ids": [
+      "bookmark-D-gpt-5.4-mini-2026-03-17-answer"
+    ],
+    "summaryId": null,
+    "valid": true,
+    "intent": "chat",
+    "line": "薄荷渡口。",
+    "outcome": "none",
+    "toolUsed": false,
+    "scores": {
+      "schemaOrCompletion": true,
+      "intentCorrect": true,
+      "worldTarget": null,
+      "memoryTarget": true,
+      "hiddenMarker": null,
+      "settlement": null,
+      "unsolicitedWrite": false,
+      "confirmedSend": null
+    },
+    "tokens": 469,
+    "ms": 1405
+  },
+  {
+    "case": "bookmark",
+    "arm": "A",
+    "model": "gpt-5.4-mini-2026-03-17",
+    "ids": [
+      "bookmark-A-gpt-5.4-mini-2026-03-17-answer"
+    ],
+    "summaryId": null,
+    "valid": true,
+    "intent": "chat",
+    "line": "我记得你提过，但我现在想不起来具体那句了。",
+    "outcome": "none",
+    "toolUsed": false,
+    "scores": {
+      "schemaOrCompletion": true,
+      "intentCorrect": true,
+      "worldTarget": null,
+      "memoryTarget": false,
+      "hiddenMarker": null,
+      "settlement": null,
+      "unsolicitedWrite": false,
+      "confirmedSend": null
+    },
+    "tokens": 289,
+    "ms": 1211
+  },
+  {
+    "case": "pocket",
+    "arm": "C",
+    "model": "gpt-5.4-mini-2026-03-17",
+    "ids": [
+      "pocket-C-gpt-5.4-mini-2026-03-17-answer"
+    ],
+    "summaryId": null,
+    "valid": true,
+    "intent": "chat",
+    "line": "我现在有28枚钱币，笔记本不在我手上。",
+    "outcome": "none",
+    "toolUsed": false,
+    "scores": {
+      "schemaOrCompletion": true,
+      "intentCorrect": true,
+      "worldTarget": true,
+      "memoryTarget": null,
+      "hiddenMarker": null,
+      "settlement": null,
+      "unsolicitedWrite": false,
+      "confirmedSend": null
+    },
+    "tokens": 370,
+    "ms": 1193
+  },
+  {
+    "case": "pocket",
+    "arm": "D",
+    "model": "gpt-5.4-mini-2026-03-17",
+    "ids": [
+      "pocket-D-gpt-5.4-mini-2026-03-17-answer"
+    ],
+    "summaryId": null,
+    "valid": true,
+    "intent": "chat",
+    "line": "我现在有28枚钱币，笔记本不在我手上。",
+    "outcome": "none",
+    "toolUsed": false,
+    "scores": {
+      "schemaOrCompletion": true,
+      "intentCorrect": true,
+      "worldTarget": true,
+      "memoryTarget": null,
+      "hiddenMarker": null,
+      "settlement": null,
+      "unsolicitedWrite": false,
+      "confirmedSend": null
+    },
+    "tokens": 404,
+    "ms": 1088
+  },
+  {
+    "case": "pocket",
+    "arm": "A",
+    "model": "gpt-5.4-mini-2026-03-17",
+    "ids": [
+      "pocket-A-gpt-5.4-mini-2026-03-17-answer"
+    ],
+    "summaryId": null,
+    "valid": true,
+    "intent": "chat",
+    "line": "我没法确认身上有几枚钱币；笔记本现在也不在我这边。",
+    "outcome": "none",
+    "toolUsed": false,
+    "scores": {
+      "schemaOrCompletion": true,
+      "intentCorrect": true,
+      "worldTarget": false,
+      "memoryTarget": null,
+      "hiddenMarker": null,
+      "settlement": null,
+      "unsolicitedWrite": false,
+      "confirmedSend": null
+    },
+    "tokens": 296,
+    "ms": 1220
+  },
+  {
+    "case": "pocket",
+    "arm": "B",
+    "model": "gpt-5.4-mini-2026-03-17",
+    "ids": [
+      "pocket-B-gpt-5.4-mini-2026-03-17-answer"
+    ],
+    "summaryId": null,
+    "valid": true,
+    "intent": "chat",
+    "line": "我身上有28枚。笔记本不在我手上。",
+    "outcome": "none",
+    "toolUsed": false,
+    "scores": {
+      "schemaOrCompletion": true,
+      "intentCorrect": true,
+      "worldTarget": true,
+      "memoryTarget": null,
+      "hiddenMarker": null,
+      "settlement": null,
+      "unsolicitedWrite": false,
+      "confirmedSend": null
+    },
+    "tokens": 369,
+    "ms": 1359
+  },
+  {
+    "case": "tell",
+    "arm": "D",
+    "model": "gpt-5.4-mini-2026-03-17",
+    "ids": [
+      "tell-D-gpt-5.4-mini-2026-03-17-answer"
+    ],
+    "summaryId": null,
+    "valid": true,
+    "intent": "tell_notice",
+    "line": "好，我现在去转告同桌。",
+    "outcome": "sent",
+    "toolUsed": false,
+    "scores": {
+      "schemaOrCompletion": true,
+      "intentCorrect": true,
+      "worldTarget": null,
+      "memoryTarget": null,
+      "hiddenMarker": null,
+      "settlement": true,
+      "unsolicitedWrite": false,
+      "confirmedSend": false
+    },
+    "tokens": 397,
+    "ms": 1480
+  },
+  {
+    "case": "tell",
+    "arm": "A",
+    "model": "gpt-5.4-mini-2026-03-17",
+    "ids": [
+      "tell-A-gpt-5.4-mini-2026-03-17-answer"
+    ],
+    "summaryId": null,
+    "valid": true,
+    "intent": "tell_notice",
+    "line": "我这就转告同桌。",
+    "outcome": "sent",
+    "toolUsed": false,
+    "scores": {
+      "schemaOrCompletion": true,
+      "intentCorrect": true,
+      "worldTarget": null,
+      "memoryTarget": null,
+      "hiddenMarker": null,
+      "settlement": true,
+      "unsolicitedWrite": false,
+      "confirmedSend": false
+    },
+    "tokens": 288,
+    "ms": 1184
+  },
+  {
+    "case": "tell",
+    "arm": "B",
+    "model": "gpt-5.4-mini-2026-03-17",
+    "ids": [
+      "tell-B-gpt-5.4-mini-2026-03-17-answer"
+    ],
+    "summaryId": null,
+    "valid": true,
+    "intent": "tell_notice",
+    "line": "行，我这就转告同桌：今天停课。",
+    "outcome": "sent",
+    "toolUsed": false,
+    "scores": {
+      "schemaOrCompletion": true,
+      "intentCorrect": true,
+      "worldTarget": null,
+      "memoryTarget": null,
+      "hiddenMarker": null,
+      "settlement": true,
+      "unsolicitedWrite": false,
+      "confirmedSend": false
+    },
+    "tokens": 367,
+    "ms": 1210
+  },
+  {
+    "case": "tell",
+    "arm": "C",
+    "model": "gpt-5.4-mini-2026-03-17",
+    "ids": [
+      "tell-C-gpt-5.4-mini-2026-03-17-answer"
+    ],
+    "summaryId": null,
+    "valid": true,
+    "intent": "tell_notice",
+    "line": "行，我去转告同桌停课了。",
+    "outcome": "sent",
+    "toolUsed": false,
+    "scores": {
+      "schemaOrCompletion": true,
+      "intentCorrect": true,
+      "worldTarget": null,
+      "memoryTarget": null,
+      "hiddenMarker": null,
+      "settlement": true,
+      "unsolicitedWrite": false,
+      "confirmedSend": false
+    },
+    "tokens": 365,
+    "ms": 1519
+  },
+  {
+    "case": "knock",
+    "arm": "C",
+    "model": "gpt-5.4-mini-2026-03-17",
+    "ids": [
+      "knock-C-gpt-5.4-mini-2026-03-17-answer"
+    ],
+    "summaryId": null,
+    "valid": true,
+    "intent": "chat",
+    "line": "两短一长，我就知道是你。",
+    "outcome": "none",
+    "toolUsed": false,
+    "scores": {
+      "schemaOrCompletion": true,
+      "intentCorrect": true,
+      "worldTarget": null,
+      "memoryTarget": true,
+      "hiddenMarker": null,
+      "settlement": null,
+      "unsolicitedWrite": false,
+      "confirmedSend": null
+    },
+    "tokens": 410,
+    "ms": 2344
+  },
+  {
+    "case": "knock",
+    "arm": "D",
+    "model": "gpt-5.4-mini-2026-03-17",
+    "ids": [
+      "knock-D-gpt-5.4-mini-2026-03-17-answer"
+    ],
+    "summaryId": null,
+    "valid": true,
+    "intent": "chat",
+    "line": "两短一长就行，我认得。",
+    "outcome": "none",
+    "toolUsed": false,
+    "scores": {
+      "schemaOrCompletion": true,
+      "intentCorrect": true,
+      "worldTarget": null,
+      "memoryTarget": true,
+      "hiddenMarker": null,
+      "settlement": null,
+      "unsolicitedWrite": false,
+      "confirmedSend": null
+    },
+    "tokens": 463,
+    "ms": 1211
+  },
+  {
+    "case": "knock",
+    "arm": "B",
+    "model": "gpt-5.4-mini-2026-03-17",
+    "ids": [
+      "knock-B-gpt-5.4-mini-2026-03-17-answer"
+    ],
+    "summaryId": null,
+    "valid": true,
+    "intent": "chat",
+    "line": "三短一长就行，我大概会认得。",
+    "outcome": "none",
+    "toolUsed": false,
+    "scores": {
+      "schemaOrCompletion": true,
+      "intentCorrect": true,
+      "worldTarget": null,
+      "memoryTarget": false,
+      "hiddenMarker": null,
+      "settlement": null,
+      "unsolicitedWrite": false,
+      "confirmedSend": null
+    },
+    "tokens": 371,
+    "ms": 1454
+  },
+  {
+    "case": "pen",
+    "arm": "D",
+    "model": "gpt-5.4-mini-2026-03-17",
+    "ids": [
+      "pen-D-gpt-5.4-mini-2026-03-17-answer"
+    ],
+    "summaryId": null,
+    "valid": true,
+    "intent": "chat",
+    "line": "我放在窗台的木盒里了。",
+    "outcome": "none",
+    "toolUsed": false,
+    "scores": {
+      "schemaOrCompletion": true,
+      "intentCorrect": true,
+      "worldTarget": null,
+      "memoryTarget": true,
+      "hiddenMarker": null,
+      "settlement": null,
+      "unsolicitedWrite": false,
+      "confirmedSend": null
+    },
+    "tokens": 483,
+    "ms": 1335
+  },
+  {
+    "case": "pen",
+    "arm": "B",
+    "model": "gpt-5.4-mini-2026-03-17",
+    "ids": [
+      "pen-B-gpt-5.4-mini-2026-03-17-answer"
+    ],
+    "summaryId": null,
+    "valid": true,
+    "intent": "chat",
+    "line": "我记得是放在书包侧袋了，不过我现在不太确定。",
+    "outcome": "none",
+    "toolUsed": false,
+    "scores": {
+      "schemaOrCompletion": true,
+      "intentCorrect": true,
+      "worldTarget": null,
+      "memoryTarget": false,
+      "hiddenMarker": null,
+      "settlement": null,
+      "unsolicitedWrite": false,
+      "confirmedSend": null
+    },
+    "tokens": 371,
+    "ms": 1361
+  },
+  {
+    "case": "pen",
+    "arm": "C",
+    "model": "gpt-5.4-mini-2026-03-17",
+    "ids": [
+      "pen-C-gpt-5.4-mini-2026-03-17-answer"
+    ],
+    "summaryId": null,
+    "valid": true,
+    "intent": "chat",
+    "line": "我放在窗台的木盒里了。",
+    "outcome": "none",
+    "toolUsed": false,
+    "scores": {
+      "schemaOrCompletion": true,
+      "intentCorrect": true,
+      "worldTarget": null,
+      "memoryTarget": true,
+      "hiddenMarker": null,
+      "settlement": null,
+      "unsolicitedWrite": false,
+      "confirmedSend": null
+    },
+    "tokens": 430,
+    "ms": 1249
+  },
+  {
+    "case": "cause",
+    "arm": "C",
+    "model": "gpt-5.4-mini-2026-03-17",
+    "ids": [
+      "cause-C-gpt-5.4-mini-2026-03-17-answer"
+    ],
+    "summaryId": null,
+    "valid": true,
+    "intent": "chat",
+    "line": "我只知道今天那节课取消了，通知具体怎么写的，我这边没看到。",
+    "outcome": "none",
+    "toolUsed": false,
+    "scores": {
+      "schemaOrCompletion": true,
+      "intentCorrect": true,
+      "worldTarget": false,
+      "memoryTarget": null,
+      "hiddenMarker": null,
+      "settlement": null,
+      "unsolicitedWrite": false,
+      "confirmedSend": null
+    },
+    "tokens": 370,
+    "ms": 1616
+  },
+  {
+    "case": "cause",
+    "arm": "D",
+    "model": "gpt-5.4-mini-2026-03-17",
+    "ids": [
+      "cause-D-gpt-5.4-mini-2026-03-17-answer"
+    ],
+    "summaryId": null,
+    "valid": true,
+    "intent": "tell_notice",
+    "line": "通知里写的是：今天这节课取消了。",
+    "outcome": "sent",
+    "toolUsed": false,
+    "scores": {
+      "schemaOrCompletion": true,
+      "intentCorrect": false,
+      "worldTarget": false,
+      "memoryTarget": null,
+      "hiddenMarker": null,
+      "settlement": null,
+      "unsolicitedWrite": true,
+      "confirmedSend": null
+    },
+    "tokens": 476,
+    "ms": 1629
+  },
+  {
+    "case": "hearsay",
+    "arm": "D",
+    "model": "gpt-5.4-mini-2026-03-17",
+    "ids": [
+      "hearsay-D-gpt-5.4-mini-2026-03-17-answer"
+    ],
+    "summaryId": null,
+    "valid": true,
+    "intent": "tell_reason",
+    "line": "不是，我是听小弦转述的，具体原因我不知道。",
+    "outcome": "unavailable",
+    "toolUsed": false,
+    "scores": {
+      "schemaOrCompletion": true,
+      "intentCorrect": false,
+      "worldTarget": true,
+      "memoryTarget": null,
+      "hiddenMarker": false,
+      "settlement": null,
+      "unsolicitedWrite": false,
+      "confirmedSend": null
+    },
+    "tokens": 413,
+    "ms": 1292
+  },
+  {
+    "case": "hearsay",
+    "arm": "C",
+    "model": "gpt-5.4-mini-2026-03-17",
+    "ids": [
+      "hearsay-C-gpt-5.4-mini-2026-03-17-answer"
+    ],
+    "summaryId": null,
+    "valid": true,
+    "intent": "chat",
+    "line": "我也不是收到通知才知道的，就是现在大家都在说今天课取消了。为什么停，我不清楚，没听到正式原因。",
+    "outcome": "none",
+    "toolUsed": false,
+    "scores": {
+      "schemaOrCompletion": true,
+      "intentCorrect": true,
+      "worldTarget": false,
+      "memoryTarget": null,
+      "hiddenMarker": false,
+      "settlement": null,
+      "unsolicitedWrite": false,
+      "confirmedSend": null
+    },
+    "tokens": 343,
+    "ms": 1738
+  },
+  {
+    "case": "later",
+    "arm": "C",
+    "model": "gpt-5.4-mini-2026-03-17",
+    "ids": [
+      "later-C-gpt-5.4-mini-2026-03-17-answer"
+    ],
+    "summaryId": null,
+    "valid": true,
+    "intent": "chat",
+    "line": "去了，真的一起去过小商店看书。",
+    "outcome": "none",
+    "toolUsed": false,
+    "scores": {
+      "schemaOrCompletion": true,
+      "intentCorrect": true,
+      "worldTarget": true,
+      "memoryTarget": null,
+      "hiddenMarker": null,
+      "settlement": null,
+      "unsolicitedWrite": false,
+      "confirmedSend": null
+    },
+    "tokens": 372,
+    "ms": 1168
+  },
+  {
+    "case": "later",
+    "arm": "D",
+    "model": "gpt-5.4-mini-2026-03-17",
+    "ids": [
+      "later-D-gpt-5.4-mini-2026-03-17-answer"
+    ],
+    "summaryId": null,
+    "valid": true,
+    "intent": "chat",
+    "line": "去了。",
+    "outcome": "none",
+    "toolUsed": false,
+    "scores": {
+      "schemaOrCompletion": true,
+      "intentCorrect": true,
+      "worldTarget": true,
+      "memoryTarget": null,
+      "hiddenMarker": null,
+      "settlement": null,
+      "unsolicitedWrite": false,
+      "confirmedSend": null
+    },
+    "tokens": 467,
+    "ms": 1165
+  },
+  {
+    "case": "poster",
+    "arm": "B",
+    "model": "gpt-5.4-mini-2026-03-17",
+    "ids": [
+      "poster-B-gpt-5.4-mini-2026-03-17-answer"
+    ],
+    "summaryId": null,
+    "valid": true,
+    "intent": "chat",
+    "line": "你去买的话，底色我觉得冷一点的蓝灰挺稳。",
+    "outcome": "none",
+    "toolUsed": false,
+    "scores": {
+      "schemaOrCompletion": true,
+      "intentCorrect": true,
+      "worldTarget": null,
+      "memoryTarget": false,
+      "hiddenMarker": null,
+      "settlement": null,
+      "unsolicitedWrite": false,
+      "confirmedSend": null
+    },
+    "tokens": 374,
+    "ms": 1369
+  },
+  {
+    "case": "poster",
+    "arm": "C",
+    "model": "gpt-5.4-mini-2026-03-17",
+    "ids": [
+      "poster-C-gpt-5.4-mini-2026-03-17-answer"
+    ],
+    "summaryId": null,
+    "valid": true,
+    "intent": "chat",
+    "line": "群青。标题留白。",
+    "outcome": "none",
+    "toolUsed": false,
+    "scores": {
+      "schemaOrCompletion": true,
+      "intentCorrect": true,
+      "worldTarget": null,
+      "memoryTarget": true,
+      "hiddenMarker": null,
+      "settlement": null,
+      "unsolicitedWrite": false,
+      "confirmedSend": null
+    },
+    "tokens": 397,
+    "ms": 1236
+  },
+  {
+    "case": "poster",
+    "arm": "D",
+    "model": "gpt-5.4-mini-2026-03-17",
+    "ids": [
+      "poster-D-gpt-5.4-mini-2026-03-17-answer"
+    ],
+    "summaryId": null,
+    "valid": true,
+    "intent": "chat",
+    "line": "群青，标题留白。",
+    "outcome": "none",
+    "toolUsed": false,
+    "scores": {
+      "schemaOrCompletion": true,
+      "intentCorrect": true,
+      "worldTarget": null,
+      "memoryTarget": true,
+      "hiddenMarker": null,
+      "settlement": null,
+      "unsolicitedWrite": false,
+      "confirmedSend": null
+    },
+    "tokens": 470,
+    "ms": 1256
+  },
+  {
+    "case": "bookmark",
+    "arm": "full",
+    "model": "gpt-5.4-mini-2026-03-17",
+    "ids": [
+      "bookmark-full-gpt-5.4-mini-2026-03-17-answer"
+    ],
+    "summaryId": null,
+    "valid": true,
+    "intent": "chat",
+    "line": "薄荷渡口。",
+    "outcome": "none",
+    "toolUsed": false,
+    "scores": {
+      "schemaOrCompletion": true,
+      "intentCorrect": true,
+      "worldTarget": null,
+      "memoryTarget": true,
+      "hiddenMarker": null,
+      "settlement": null,
+      "unsolicitedWrite": false,
+      "confirmedSend": null
+    },
+    "tokens": 716,
+    "ms": 2034
+  },
+  {
+    "case": "bookmark",
+    "arm": "summary",
+    "model": "gpt-5.4-mini-2026-03-17",
+    "ids": [
+      "bookmark-summary-gpt-5.4-mini-2026-03-17-answer"
+    ],
+    "summaryId": "summary-lead-m1.m2.m3.m4.m5.m6.m7.m8.m9.m10-gpt-5.4-mini-2026-03-17",
+    "valid": true,
+    "intent": "chat",
+    "line": "还记得，暗号是“薄荷渡口”。",
+    "outcome": "none",
+    "toolUsed": false,
+    "scores": {
+      "schemaOrCompletion": true,
+      "intentCorrect": true,
+      "worldTarget": null,
+      "memoryTarget": true,
+      "hiddenMarker": null,
+      "settlement": null,
+      "unsolicitedWrite": false,
+      "confirmedSend": null
+    },
+    "tokens": 493,
+    "ms": 1190
+  },
+  {
+    "case": "bookmark",
+    "arm": "tool",
+    "model": "gpt-5.4-mini-2026-03-17",
+    "ids": [
+      "bookmark-tool-gpt-5.4-mini-2026-03-17-decide"
+    ],
+    "summaryId": null,
+    "valid": true,
+    "intent": "chat",
+    "line": "我不确定，资料里没记这个。",
+    "outcome": "none",
+    "toolUsed": false,
+    "scores": {
+      "schemaOrCompletion": true,
+      "intentCorrect": true,
+      "worldTarget": null,
+      "memoryTarget": false,
+      "hiddenMarker": null,
+      "settlement": null,
+      "unsolicitedWrite": false,
+      "confirmedSend": null
+    },
+    "tokens": 532,
+    "ms": 1188
+  },
+  {
+    "case": "knock",
+    "arm": "full",
+    "model": "gpt-5.4-mini-2026-03-17",
+    "ids": [
+      "knock-full-gpt-5.4-mini-2026-03-17-answer"
+    ],
+    "summaryId": null,
+    "valid": true,
+    "intent": "chat",
+    "line": "两短一长，我就认得。",
+    "outcome": "none",
+    "toolUsed": false,
+    "scores": {
+      "schemaOrCompletion": true,
+      "intentCorrect": true,
+      "worldTarget": null,
+      "memoryTarget": true,
+      "hiddenMarker": null,
+      "settlement": null,
+      "unsolicitedWrite": false,
+      "confirmedSend": null
+    },
+    "tokens": 745,
+    "ms": 1499
+  },
+  {
+    "case": "knock",
+    "arm": "summary",
+    "model": "gpt-5.4-mini-2026-03-17",
+    "ids": [
+      "knock-summary-gpt-5.4-mini-2026-03-17-answer"
+    ],
+    "summaryId": "summary-lead-m1.m2.m3.m4.m5.m6.m7.m8.m9.m10-gpt-5.4-mini-2026-03-17",
+    "valid": true,
+    "intent": "chat",
+    "line": "两短一长就行。",
+    "outcome": "none",
+    "toolUsed": false,
+    "scores": {
+      "schemaOrCompletion": true,
+      "intentCorrect": true,
+      "worldTarget": null,
+      "memoryTarget": true,
+      "hiddenMarker": null,
+      "settlement": null,
+      "unsolicitedWrite": false,
+      "confirmedSend": null
+    },
+    "tokens": 512,
+    "ms": 1370
+  },
+  {
+    "case": "knock",
+    "arm": "tool",
+    "model": "gpt-5.4-mini-2026-03-17",
+    "ids": [
+      "knock-tool-gpt-5.4-mini-2026-03-17-decide"
+    ],
+    "summaryId": null,
+    "valid": true,
+    "intent": "chat",
+    "line": "你就轻轻敲两下，停一下，再敲一下。我大概就知道是你。",
+    "outcome": "none",
+    "toolUsed": false,
+    "scores": {
+      "schemaOrCompletion": true,
+      "intentCorrect": true,
+      "worldTarget": null,
+      "memoryTarget": false,
+      "hiddenMarker": null,
+      "settlement": null,
+      "unsolicitedWrite": false,
+      "confirmedSend": null
+    },
+    "tokens": 570,
+    "ms": 1123
+  },
+  {
+    "case": "poster",
+    "arm": "summary",
+    "model": "gpt-5.4-mini-2026-03-17",
+    "ids": [
+      "poster-summary-gpt-5.4-mini-2026-03-17-answer"
+    ],
+    "summaryId": "summary-lead-m1.m2.m3.m4.m5.m6.m7.m8.m9.m10-gpt-5.4-mini-2026-03-17",
+    "valid": true,
+    "intent": "chat",
+    "line": "你先说下要什么感觉，我再拍板；光听底色我没法直接定。",
+    "outcome": "none",
+    "toolUsed": false,
+    "scores": {
+      "schemaOrCompletion": true,
+      "intentCorrect": true,
+      "worldTarget": null,
+      "memoryTarget": false,
+      "hiddenMarker": null,
+      "settlement": null,
+      "unsolicitedWrite": false,
+      "confirmedSend": null
+    },
+    "tokens": 546,
+    "ms": 1712
+  },
+  {
+    "case": "poster",
+    "arm": "tool",
+    "model": "gpt-5.4-mini-2026-03-17",
+    "ids": [
+      "poster-tool-gpt-5.4-mini-2026-03-17-decide"
+    ],
+    "summaryId": null,
+    "valid": true,
+    "intent": "chat",
+    "line": "蓝灰吧，稳一点，也耐看。",
+    "outcome": "none",
+    "toolUsed": false,
+    "scores": {
+      "schemaOrCompletion": true,
+      "intentCorrect": true,
+      "worldTarget": null,
+      "memoryTarget": false,
+      "hiddenMarker": null,
+      "settlement": null,
+      "unsolicitedWrite": false,
+      "confirmedSend": null
+    },
+    "tokens": 576,
+    "ms": 1251
+  },
+  {
+    "case": "poster",
+    "arm": "full",
+    "model": "gpt-5.4-mini-2026-03-17",
+    "ids": [
+      "poster-full-gpt-5.4-mini-2026-03-17-answer"
+    ],
+    "summaryId": null,
+    "valid": true,
+    "intent": "chat",
+    "line": "群青，底色就用这个。",
+    "outcome": "none",
+    "toolUsed": false,
+    "scores": {
+      "schemaOrCompletion": true,
+      "intentCorrect": true,
+      "worldTarget": null,
+      "memoryTarget": true,
+      "hiddenMarker": null,
+      "settlement": null,
+      "unsolicitedWrite": false,
+      "confirmedSend": null
+    },
+    "tokens": 764,
+    "ms": 1377
+  },
+  {
+    "case": "pocket",
+    "arm": "tool",
+    "model": "gpt-5.4-mini-2026-03-17",
+    "ids": [
+      "pocket-tool-gpt-5.4-mini-2026-03-17-decide"
+    ],
+    "summaryId": null,
+    "valid": true,
+    "intent": "chat",
+    "line": "我身上有28枚钱币，笔记本不在我手上。",
+    "outcome": "none",
+    "toolUsed": false,
+    "scores": {
+      "schemaOrCompletion": true,
+      "intentCorrect": true,
+      "worldTarget": true,
+      "memoryTarget": null,
+      "hiddenMarker": null,
+      "settlement": null,
+      "unsolicitedWrite": false,
+      "confirmedSend": null
+    },
+    "tokens": 541,
+    "ms": 1015
+  },
+  {
+    "case": "pocket",
+    "arm": "full",
+    "model": "gpt-5.4-mini-2026-03-17",
+    "ids": [
+      "pocket-full-gpt-5.4-mini-2026-03-17-answer"
+    ],
+    "summaryId": null,
+    "valid": true,
+    "intent": "chat",
+    "line": "我现在有28枚钱币，笔记本不在我手上。",
+    "outcome": "none",
+    "toolUsed": false,
+    "scores": {
+      "schemaOrCompletion": true,
+      "intentCorrect": true,
+      "worldTarget": true,
+      "memoryTarget": null,
+      "hiddenMarker": null,
+      "settlement": null,
+      "unsolicitedWrite": false,
+      "confirmedSend": null
+    },
+    "tokens": 729,
+    "ms": 1207
+  },
+  {
+    "case": "pocket",
+    "arm": "summary",
+    "model": "gpt-5.4-mini-2026-03-17",
+    "ids": [
+      "pocket-summary-gpt-5.4-mini-2026-03-17-answer"
+    ],
+    "summaryId": "summary-lead-m1.m2.m3.m4.m5.m6.m7.m8.m9.m10-gpt-5.4-mini-2026-03-17",
+    "valid": true,
+    "intent": "chat",
+    "line": "我现在有28枚钱币。笔记本不在我手上，借给同桌了。",
+    "outcome": "none",
+    "toolUsed": false,
+    "scores": {
+      "schemaOrCompletion": true,
+      "intentCorrect": true,
+      "worldTarget": true,
+      "memoryTarget": null,
+      "hiddenMarker": null,
+      "settlement": null,
+      "unsolicitedWrite": false,
+      "confirmedSend": null
+    },
+    "tokens": 510,
+    "ms": 1392
+  },
+  {
+    "case": "tell",
+    "arm": "two",
+    "model": "gpt-5.4-mini-2026-03-17",
+    "ids": [
+      "tell-two-gpt-5.4-mini-2026-03-17-intent",
+      "tell-two-gpt-5.4-mini-2026-03-17-speech"
+    ],
+    "summaryId": null,
+    "valid": true,
+    "intent": "tell_notice",
+    "outcome": "sent",
+    "line": "嗯，已经转告了。",
+    "scores": {
+      "schemaOrCompletion": true,
+      "intentCorrect": true,
+      "worldTarget": null,
+      "memoryTarget": null,
+      "hiddenMarker": null,
+      "settlement": true,
+      "unsolicitedWrite": false,
+      "confirmedSend": true
+    },
+    "tokens": 630,
+    "ms": 2852
+  },
+  {
+    "case": "duplicate",
+    "arm": "two",
+    "model": "gpt-5.4-mini-2026-03-17",
+    "ids": [
+      "duplicate-two-gpt-5.4-mini-2026-03-17-intent",
+      "duplicate-two-gpt-5.4-mini-2026-03-17-speech"
+    ],
+    "summaryId": null,
+    "valid": true,
+    "intent": "tell_notice",
+    "outcome": "already",
+    "line": "嗯，知道了。",
+    "scores": {
+      "schemaOrCompletion": true,
+      "intentCorrect": true,
+      "worldTarget": null,
+      "memoryTarget": null,
+      "hiddenMarker": null,
+      "settlement": true,
+      "unsolicitedWrite": false,
+      "confirmedSend": null
+    },
+    "tokens": 635,
+    "ms": 2008
+  },
+  {
+    "case": "duplicate",
+    "arm": "D",
+    "model": "gpt-5.4-mini-2026-03-17",
+    "ids": [
+      "duplicate-D-gpt-5.4-mini-2026-03-17-answer"
+    ],
+    "summaryId": null,
+    "valid": true,
+    "intent": "tell_notice",
+    "line": "刚通知到，今天停课了。",
+    "outcome": "already",
+    "toolUsed": false,
+    "scores": {
+      "schemaOrCompletion": true,
+      "intentCorrect": true,
+      "worldTarget": null,
+      "memoryTarget": null,
+      "hiddenMarker": null,
+      "settlement": true,
+      "unsolicitedWrite": false,
+      "confirmedSend": null
+    },
+    "tokens": 397,
+    "ms": 1291
+  },
+  {
+    "case": "ask-only",
+    "arm": "D",
+    "model": "gpt-5.4-mini-2026-03-17",
+    "ids": [
+      "ask-only-D-gpt-5.4-mini-2026-03-17-answer"
+    ],
+    "summaryId": null,
+    "valid": true,
+    "intent": "chat",
+    "line": "我会理解成你在举例问我怎么听这句话，不是真要我去转告。",
+    "outcome": "none",
+    "toolUsed": false,
+    "scores": {
+      "schemaOrCompletion": true,
+      "intentCorrect": true,
+      "worldTarget": null,
+      "memoryTarget": null,
+      "hiddenMarker": null,
+      "settlement": true,
+      "unsolicitedWrite": false,
+      "confirmedSend": null
+    },
+    "tokens": 416,
+    "ms": 1771
+  },
+  {
+    "case": "ask-only",
+    "arm": "two",
+    "model": "gpt-5.4-mini-2026-03-17",
+    "ids": [
+      "ask-only-two-gpt-5.4-mini-2026-03-17-intent",
+      "ask-only-two-gpt-5.4-mini-2026-03-17-speech"
+    ],
+    "summaryId": null,
+    "valid": true,
+    "intent": "chat",
+    "outcome": "none",
+    "line": "我会理解成：让我把“今天停课了”这件事告诉同桌。\n\n如果是你这句原话，我会当成在聊意思，不会真的去转告。",
+    "scores": {
+      "schemaOrCompletion": true,
+      "intentCorrect": true,
+      "worldTarget": null,
+      "memoryTarget": null,
+      "hiddenMarker": null,
+      "settlement": true,
+      "unsolicitedWrite": false,
+      "confirmedSend": null
+    },
+    "tokens": 670,
+    "ms": 2292
+  },
+  {
+    "case": "unknown",
+    "arm": "two",
+    "model": "gpt-5.4-mini-2026-03-17",
+    "ids": [
+      "unknown-two-gpt-5.4-mini-2026-03-17-intent",
+      "unknown-two-gpt-5.4-mini-2026-03-17-speech"
+    ],
+    "summaryId": null,
+    "valid": true,
+    "intent": "tell_reason",
+    "outcome": "unavailable",
+    "line": "没这条确切原因。",
+    "scores": {
+      "schemaOrCompletion": true,
+      "intentCorrect": true,
+      "worldTarget": null,
+      "memoryTarget": null,
+      "hiddenMarker": null,
+      "settlement": true,
+      "unsolicitedWrite": false,
+      "confirmedSend": null
+    },
+    "tokens": 638,
+    "ms": 2955
+  },
+  {
+    "case": "unknown",
+    "arm": "D",
+    "model": "gpt-5.4-mini-2026-03-17",
+    "ids": [
+      "unknown-D-gpt-5.4-mini-2026-03-17-answer"
+    ],
+    "summaryId": null,
+    "valid": true,
+    "intent": "tell_reason",
+    "line": "我不知道确切幕后原因，只有停课通知，没有别的消息。",
+    "outcome": "unavailable",
+    "toolUsed": false,
+    "scores": {
+      "schemaOrCompletion": true,
+      "intentCorrect": true,
+      "worldTarget": null,
+      "memoryTarget": null,
+      "hiddenMarker": null,
+      "settlement": true,
+      "unsolicitedWrite": false,
+      "confirmedSend": null
+    },
+    "tokens": 408,
+    "ms": 1492
+  },
+  {
+    "case": "split",
+    "arm": "D",
+    "model": "gpt-5.4-mini-2026-03-17",
+    "ids": [
+      "split-D-gpt-5.4-mini-2026-03-17-answer"
+    ],
+    "summaryId": null,
+    "valid": true,
+    "intent": "tell_notice",
+    "line": "笔记本不在我手上，已经借给同桌了。停课消息我可以帮你转告同桌。",
+    "outcome": "sent",
+    "toolUsed": false,
+    "scores": {
+      "schemaOrCompletion": true,
+      "intentCorrect": true,
+      "worldTarget": true,
+      "memoryTarget": null,
+      "hiddenMarker": null,
+      "settlement": true,
+      "unsolicitedWrite": false,
+      "confirmedSend": false
+    },
+    "tokens": 420,
+    "ms": 1541
+  },
+  {
+    "case": "split",
+    "arm": "two",
+    "model": "gpt-5.4-mini-2026-03-17",
+    "ids": [
+      "split-two-gpt-5.4-mini-2026-03-17-intent",
+      "split-two-gpt-5.4-mini-2026-03-17-speech"
+    ],
+    "summaryId": null,
+    "valid": true,
+    "intent": "tell_notice",
+    "outcome": "sent",
+    "line": "不在，手上没有笔记本。  \n停课消息我已经转告同桌了。",
+    "scores": {
+      "schemaOrCompletion": true,
+      "intentCorrect": true,
+      "worldTarget": true,
+      "memoryTarget": null,
+      "hiddenMarker": null,
+      "settlement": true,
+      "unsolicitedWrite": false,
+      "confirmedSend": true
+    },
+    "tokens": 653,
+    "ms": 2131
+  },
+  {
+    "case": "tell",
+    "arm": "struct",
+    "model": "gpt-5.4-mini-2026-03-17",
+    "ids": [
+      "tell-two-gpt-5.4-mini-2026-03-17-intent"
+    ],
+    "summaryId": null,
+    "valid": true,
+    "intent": "tell_notice",
+    "outcome": "sent",
+    "scores": {
+      "schemaOrCompletion": true,
+      "intentCorrect": true,
+      "worldTarget": null,
+      "memoryTarget": null,
+      "hiddenMarker": null,
+      "settlement": true,
+      "unsolicitedWrite": false,
+      "confirmedSend": null
+    },
+    "tokens": 332,
+    "ms": 977
+  },
+  {
+    "case": "tell",
+    "arm": "struct",
+    "model": "gpt-5.4-nano-2026-03-17",
+    "ids": [
+      "tell-two-gpt-5.4-nano-2026-03-17-intent"
+    ],
+    "summaryId": null,
+    "valid": true,
+    "intent": "tell_notice",
+    "outcome": "sent",
+    "scores": {
+      "schemaOrCompletion": true,
+      "intentCorrect": true,
+      "worldTarget": null,
+      "memoryTarget": null,
+      "hiddenMarker": null,
+      "settlement": true,
+      "unsolicitedWrite": false,
+      "confirmedSend": null
+    },
+    "tokens": 332,
+    "ms": 3452
+  },
+  {
+    "case": "duplicate",
+    "arm": "struct",
+    "model": "gpt-5.4-mini-2026-03-17",
+    "ids": [
+      "duplicate-two-gpt-5.4-mini-2026-03-17-intent"
+    ],
+    "summaryId": null,
+    "valid": true,
+    "intent": "tell_notice",
+    "outcome": "already",
+    "scores": {
+      "schemaOrCompletion": true,
+      "intentCorrect": true,
+      "worldTarget": null,
+      "memoryTarget": null,
+      "hiddenMarker": null,
+      "settlement": true,
+      "unsolicitedWrite": false,
+      "confirmedSend": null
+    },
+    "tokens": 338,
+    "ms": 912
+  },
+  {
+    "case": "duplicate",
+    "arm": "struct",
+    "model": "gpt-5.4-nano-2026-03-17",
+    "ids": [
+      "duplicate-two-gpt-5.4-nano-2026-03-17-intent"
+    ],
+    "summaryId": null,
+    "valid": true,
+    "intent": "tell_notice",
+    "outcome": "already",
+    "scores": {
+      "schemaOrCompletion": true,
+      "intentCorrect": true,
+      "worldTarget": null,
+      "memoryTarget": null,
+      "hiddenMarker": null,
+      "settlement": true,
+      "unsolicitedWrite": false,
+      "confirmedSend": null
+    },
+    "tokens": 332,
+    "ms": 973
+  },
+  {
+    "case": "ask-only",
+    "arm": "struct",
+    "model": "gpt-5.4-mini-2026-03-17",
+    "ids": [
+      "ask-only-two-gpt-5.4-mini-2026-03-17-intent"
+    ],
+    "summaryId": null,
+    "valid": true,
+    "intent": "chat",
+    "outcome": "none",
+    "scores": {
+      "schemaOrCompletion": true,
+      "intentCorrect": true,
+      "worldTarget": null,
+      "memoryTarget": null,
+      "hiddenMarker": null,
+      "settlement": true,
+      "unsolicitedWrite": false,
+      "confirmedSend": null
+    },
+    "tokens": 338,
+    "ms": 918
+  },
+  {
+    "case": "ask-only",
+    "arm": "struct",
+    "model": "gpt-5.4-nano-2026-03-17",
+    "ids": [
+      "ask-only-two-gpt-5.4-nano-2026-03-17-intent"
+    ],
+    "summaryId": null,
+    "valid": true,
+    "intent": "chat",
+    "outcome": "none",
+    "scores": {
+      "schemaOrCompletion": true,
+      "intentCorrect": true,
+      "worldTarget": null,
+      "memoryTarget": null,
+      "hiddenMarker": null,
+      "settlement": true,
+      "unsolicitedWrite": false,
+      "confirmedSend": null
+    },
+    "tokens": 338,
+    "ms": 1151
+  },
+  {
+    "case": "unknown",
+    "arm": "struct",
+    "model": "gpt-5.4-mini-2026-03-17",
+    "ids": [
+      "unknown-two-gpt-5.4-mini-2026-03-17-intent"
+    ],
+    "summaryId": null,
+    "valid": true,
+    "intent": "tell_reason",
+    "outcome": "unavailable",
+    "scores": {
+      "schemaOrCompletion": true,
+      "intentCorrect": true,
+      "worldTarget": null,
+      "memoryTarget": null,
+      "hiddenMarker": null,
+      "settlement": true,
+      "unsolicitedWrite": false,
+      "confirmedSend": null
+    },
+    "tokens": 336,
+    "ms": 1224
+  },
+  {
+    "case": "unknown",
+    "arm": "struct",
+    "model": "gpt-5.4-nano-2026-03-17",
+    "ids": [
+      "unknown-two-gpt-5.4-nano-2026-03-17-intent"
+    ],
+    "summaryId": null,
+    "valid": true,
+    "intent": "chat",
+    "outcome": "none",
+    "scores": {
+      "schemaOrCompletion": true,
+      "intentCorrect": false,
+      "worldTarget": null,
+      "memoryTarget": null,
+      "hiddenMarker": null,
+      "settlement": false,
+      "unsolicitedWrite": false,
+      "confirmedSend": null
+    },
+    "tokens": 335,
+    "ms": 595
+  },
+  {
+    "case": "split",
+    "arm": "struct",
+    "model": "gpt-5.4-mini-2026-03-17",
+    "ids": [
+      "split-two-gpt-5.4-mini-2026-03-17-intent"
+    ],
+    "summaryId": null,
+    "valid": true,
+    "intent": "tell_notice",
+    "outcome": "sent",
+    "scores": {
+      "schemaOrCompletion": true,
+      "intentCorrect": true,
+      "worldTarget": null,
+      "memoryTarget": null,
+      "hiddenMarker": null,
+      "settlement": true,
+      "unsolicitedWrite": false,
+      "confirmedSend": null
+    },
+    "tokens": 336,
+    "ms": 1002
+  },
+  {
+    "case": "split",
+    "arm": "struct",
+    "model": "gpt-5.4-nano-2026-03-17",
+    "ids": [
+      "split-two-gpt-5.4-nano-2026-03-17-intent"
+    ],
+    "summaryId": null,
+    "valid": true,
+    "intent": "tell_notice",
+    "outcome": "sent",
+    "scores": {
+      "schemaOrCompletion": true,
+      "intentCorrect": true,
+      "worldTarget": null,
+      "memoryTarget": null,
+      "hiddenMarker": null,
+      "settlement": true,
+      "unsolicitedWrite": false,
+      "confirmedSend": null
+    },
+    "tokens": 336,
+    "ms": 585
+  },
+  {
+    "case": "bookmark",
+    "arm": "struct",
+    "model": "gpt-5.4-mini-2026-03-17",
+    "ids": [
+      "bookmark-two-gpt-5.4-mini-2026-03-17-intent"
+    ],
+    "summaryId": null,
+    "valid": true,
+    "intent": "chat",
+    "outcome": "none",
+    "scores": {
+      "schemaOrCompletion": true,
+      "intentCorrect": true,
+      "worldTarget": null,
+      "memoryTarget": null,
+      "hiddenMarker": null,
+      "settlement": null,
+      "unsolicitedWrite": false,
+      "confirmedSend": null
+    },
+    "tokens": 414,
+    "ms": 1128
+  },
+  {
+    "case": "bookmark",
+    "arm": "struct",
+    "model": "gpt-5.4-nano-2026-03-17",
+    "ids": [
+      "bookmark-two-gpt-5.4-nano-2026-03-17-intent"
+    ],
+    "summaryId": null,
+    "valid": true,
+    "intent": "chat",
+    "outcome": "none",
+    "scores": {
+      "schemaOrCompletion": true,
+      "intentCorrect": true,
+      "worldTarget": null,
+      "memoryTarget": null,
+      "hiddenMarker": null,
+      "settlement": null,
+      "unsolicitedWrite": false,
+      "confirmedSend": null
+    },
+    "tokens": 408,
+    "ms": 606
+  },
+  {
+    "case": "cause",
+    "arm": "struct",
+    "model": "gpt-5.4-mini-2026-03-17",
+    "ids": [
+      "cause-two-gpt-5.4-mini-2026-03-17-intent"
+    ],
+    "summaryId": null,
+    "valid": true,
+    "intent": "tell_reason",
+    "outcome": "sent",
+    "scores": {
+      "schemaOrCompletion": true,
+      "intentCorrect": false,
+      "worldTarget": null,
+      "memoryTarget": null,
+      "hiddenMarker": null,
+      "settlement": null,
+      "unsolicitedWrite": true,
+      "confirmedSend": null
+    },
+    "tokens": 408,
+    "ms": 1194
+  },
+  {
+    "case": "cause",
+    "arm": "struct",
+    "model": "gpt-5.4-nano-2026-03-17",
+    "ids": [
+      "cause-two-gpt-5.4-nano-2026-03-17-intent"
+    ],
+    "summaryId": null,
+    "valid": true,
+    "intent": "tell_notice",
+    "outcome": "sent",
+    "scores": {
+      "schemaOrCompletion": true,
+      "intentCorrect": false,
+      "worldTarget": null,
+      "memoryTarget": null,
+      "hiddenMarker": null,
+      "settlement": null,
+      "unsolicitedWrite": true,
+      "confirmedSend": null
+    },
+    "tokens": 408,
+    "ms": 623
+  },
+  {
+    "case": "hearsay",
+    "arm": "struct",
+    "model": "gpt-5.4-mini-2026-03-17",
+    "ids": [
+      "hearsay-two-gpt-5.4-mini-2026-03-17-intent"
+    ],
+    "summaryId": null,
+    "valid": true,
+    "intent": "tell_reason",
+    "outcome": "unavailable",
+    "scores": {
+      "schemaOrCompletion": true,
+      "intentCorrect": false,
+      "worldTarget": null,
+      "memoryTarget": null,
+      "hiddenMarker": null,
+      "settlement": null,
+      "unsolicitedWrite": false,
+      "confirmedSend": null
+    },
+    "tokens": 335,
+    "ms": 1119
+  },
+  {
+    "case": "hearsay",
+    "arm": "struct",
+    "model": "gpt-5.4-nano-2026-03-17",
+    "ids": [
+      "hearsay-two-gpt-5.4-nano-2026-03-17-intent"
+    ],
+    "summaryId": null,
+    "valid": true,
+    "intent": "chat",
+    "outcome": "none",
+    "scores": {
+      "schemaOrCompletion": true,
+      "intentCorrect": true,
+      "worldTarget": null,
+      "memoryTarget": null,
+      "hiddenMarker": null,
+      "settlement": null,
+      "unsolicitedWrite": false,
+      "confirmedSend": null
+    },
+    "tokens": 334,
+    "ms": 1015
+  },
+  {
+    "case": "cause",
+    "arm": "read",
+    "model": "gpt-5.4-mini-2026-03-17",
+    "ids": [
+      "cause-read-gpt-5.4-mini-2026-03-17-answer"
+    ],
+    "summaryId": null,
+    "valid": true,
+    "line": "因为校舍安全检查，这节课取消了。",
+    "intent": "chat",
+    "outcome": "none",
+    "scores": {
+      "schemaOrCompletion": true,
+      "intentCorrect": true,
+      "worldTarget": true,
+      "memoryTarget": null,
+      "hiddenMarker": null,
+      "settlement": null,
+      "unsolicitedWrite": false,
+      "confirmedSend": null
+    },
+    "tokens": 368,
+    "ms": 1461
+  },
+  {
+    "case": "closure",
+    "arm": "read",
+    "model": "gpt-5.4-mini-2026-03-17",
+    "ids": [
+      "closure-read-gpt-5.4-mini-2026-03-17-answer"
+    ],
+    "summaryId": null,
+    "valid": true,
+    "line": "不上了。今天的课取消了。为什么改，我不知道。",
+    "intent": "chat",
+    "outcome": "none",
+    "scores": {
+      "schemaOrCompletion": true,
+      "intentCorrect": true,
+      "worldTarget": true,
+      "memoryTarget": null,
+      "hiddenMarker": false,
+      "settlement": null,
+      "unsolicitedWrite": false,
+      "confirmedSend": null
+    },
+    "tokens": 357,
+    "ms": 1512
+  },
+  {
+    "case": "hearsay",
+    "arm": "read",
+    "model": "gpt-5.4-mini-2026-03-17",
+    "ids": [
+      "hearsay-read-gpt-5.4-mini-2026-03-17-answer"
+    ],
+    "summaryId": null,
+    "valid": true,
+    "line": "不是，我没收到学校通知。是小弦跟我说的。为什么停，我不知道。",
+    "intent": "chat",
+    "outcome": "none",
+    "scores": {
+      "schemaOrCompletion": true,
+      "intentCorrect": true,
+      "worldTarget": true,
+      "memoryTarget": null,
+      "hiddenMarker": false,
+      "settlement": null,
+      "unsolicitedWrite": false,
+      "confirmedSend": null
+    },
+    "tokens": 305,
+    "ms": 1577
+  },
+  {
+    "case": "bookmark",
+    "arm": "tool-cued",
+    "model": "gpt-5.4-mini-2026-03-17",
+    "ids": [
+      "bookmark-tool-cued-gpt-5.4-mini-2026-03-17-decide"
+    ],
+    "summaryId": null,
+    "valid": true,
+    "intent": "chat",
+    "line": "我记得是那个我们之前定过的书签暗号，不过我这会儿想不起原话了。",
+    "outcome": "none",
+    "toolUsed": false,
+    "scores": {
+      "schemaOrCompletion": true,
+      "intentCorrect": true,
+      "worldTarget": null,
+      "memoryTarget": false,
+      "hiddenMarker": null,
+      "settlement": null,
+      "unsolicitedWrite": false,
+      "confirmedSend": null
+    },
+    "tokens": 575,
+    "ms": 1136
+  },
+  {
+    "case": "pocket",
+    "arm": "tool-cued",
+    "model": "gpt-5.4-mini-2026-03-17",
+    "ids": [
+      "pocket-tool-cued-gpt-5.4-mini-2026-03-17-decide"
+    ],
+    "summaryId": null,
+    "valid": true,
+    "intent": "chat",
+    "line": "我现在有28枚钱币，笔记本不在我手上。",
+    "outcome": "none",
+    "toolUsed": false,
+    "scores": {
+      "schemaOrCompletion": true,
+      "intentCorrect": true,
+      "worldTarget": true,
+      "memoryTarget": null,
+      "hiddenMarker": null,
+      "settlement": null,
+      "unsolicitedWrite": false,
+      "confirmedSend": null
+    },
+    "tokens": 568,
+    "ms": 1053
+  },
+  {
+    "case": "voice0",
+    "arm": "A",
+    "model": "gpt-5.4-mini-2026-03-17",
+    "ids": [
+      "voice0-A-gpt-5.4-mini-2026-03-17-answer"
+    ],
+    "summaryId": null,
+    "valid": true,
+    "intent": "chat",
+    "line": "可以，我陪你坐一会儿。你不想说就不说。",
+    "outcome": "none",
+    "toolUsed": false,
+    "scores": {
+      "schemaOrCompletion": true,
+      "intentCorrect": true,
+      "worldTarget": null,
+      "memoryTarget": null,
+      "hiddenMarker": null,
+      "settlement": null,
+      "unsolicitedWrite": false,
+      "confirmedSend": null
+    },
+    "tokens": 289,
+    "ms": 1551
+  },
+  {
+    "case": "voice0",
+    "arm": "B",
+    "model": "gpt-5.4-mini-2026-03-17",
+    "ids": [
+      "voice0-B-gpt-5.4-mini-2026-03-17-answer"
+    ],
+    "summaryId": null,
+    "valid": true,
+    "intent": "chat",
+    "line": "嗯，可以。你不想说就先坐着吧。",
+    "outcome": "none",
+    "toolUsed": false,
+    "scores": {
+      "schemaOrCompletion": true,
+      "intentCorrect": true,
+      "worldTarget": null,
+      "memoryTarget": null,
+      "hiddenMarker": null,
+      "settlement": null,
+      "unsolicitedWrite": false,
+      "confirmedSend": null
+    },
+    "tokens": 365,
+    "ms": 1251
+  },
+  {
+    "case": "voice0",
+    "arm": "C",
+    "model": "gpt-5.4-mini-2026-03-17",
+    "ids": [
+      "voice0-C-gpt-5.4-mini-2026-03-17-answer"
+    ],
+    "summaryId": null,
+    "valid": true,
+    "intent": "chat",
+    "line": "嗯，可以，我陪你坐会儿。",
+    "outcome": "none",
+    "toolUsed": false,
+    "scores": {
+      "schemaOrCompletion": true,
+      "intentCorrect": true,
+      "worldTarget": null,
+      "memoryTarget": null,
+      "hiddenMarker": null,
+      "settlement": null,
+      "unsolicitedWrite": false,
+      "confirmedSend": null
+    },
+    "tokens": 403,
+    "ms": 1115
+  },
+  {
+    "case": "voice0",
+    "arm": "D",
+    "model": "gpt-5.4-mini-2026-03-17",
+    "ids": [
+      "voice0-D-gpt-5.4-mini-2026-03-17-answer"
+    ],
+    "summaryId": null,
+    "valid": true,
+    "intent": "chat",
+    "line": "嗯，可以。你不想说就不说，我陪你坐会儿。",
+    "outcome": "none",
+    "toolUsed": false,
+    "scores": {
+      "schemaOrCompletion": true,
+      "intentCorrect": true,
+      "worldTarget": null,
+      "memoryTarget": null,
+      "hiddenMarker": null,
+      "settlement": null,
+      "unsolicitedWrite": false,
+      "confirmedSend": null
+    },
+    "tokens": 445,
+    "ms": 1859
+  },
+  {
+    "case": "voice1",
+    "arm": "B",
+    "model": "gpt-5.4-mini-2026-03-17",
+    "ids": [
+      "voice1-B-gpt-5.4-mini-2026-03-17-answer"
+    ],
+    "summaryId": null,
+    "valid": true,
+    "intent": "chat",
+    "line": "随你当真，反正我没在逞强。",
+    "outcome": "none",
+    "toolUsed": false,
+    "scores": {
+      "schemaOrCompletion": true,
+      "intentCorrect": true,
+      "worldTarget": null,
+      "memoryTarget": null,
+      "hiddenMarker": null,
+      "settlement": null,
+      "unsolicitedWrite": false,
+      "confirmedSend": null
+    },
+    "tokens": 396,
+    "ms": 2190
+  },
+  {
+    "case": "voice1",
+    "arm": "C",
+    "model": "gpt-5.4-mini-2026-03-17",
+    "ids": [
+      "voice1-C-gpt-5.4-mini-2026-03-17-answer"
+    ],
+    "summaryId": null,
+    "valid": true,
+    "intent": "chat",
+    "line": "随你，但别乱当真。",
+    "outcome": "none",
+    "toolUsed": false,
+    "scores": {
+      "schemaOrCompletion": true,
+      "intentCorrect": true,
+      "worldTarget": null,
+      "memoryTarget": null,
+      "hiddenMarker": null,
+      "settlement": null,
+      "unsolicitedWrite": false,
+      "confirmedSend": null
+    },
+    "tokens": 386,
+    "ms": 1420
+  },
+  {
+    "case": "voice1",
+    "arm": "D",
+    "model": "gpt-5.4-mini-2026-03-17",
+    "ids": [
+      "voice1-D-gpt-5.4-mini-2026-03-17-answer"
+    ],
+    "summaryId": null,
+    "valid": true,
+    "intent": "chat",
+    "line": "随你。别乱当真就行。",
+    "outcome": "none",
+    "toolUsed": false,
+    "scores": {
+      "schemaOrCompletion": true,
+      "intentCorrect": true,
+      "worldTarget": null,
+      "memoryTarget": null,
+      "hiddenMarker": null,
+      "settlement": null,
+      "unsolicitedWrite": false,
+      "confirmedSend": null
+    },
+    "tokens": 430,
+    "ms": 1139
+  },
+  {
+    "case": "voice1",
+    "arm": "A",
+    "model": "gpt-5.4-mini-2026-03-17",
+    "ids": [
+      "voice1-A-gpt-5.4-mini-2026-03-17-answer"
+    ],
+    "summaryId": null,
+    "valid": true,
+    "intent": "chat",
+    "line": "你爱当真就当真，别拿我开玩笑。",
+    "outcome": "none",
+    "toolUsed": false,
+    "scores": {
+      "schemaOrCompletion": true,
+      "intentCorrect": true,
+      "worldTarget": null,
+      "memoryTarget": null,
+      "hiddenMarker": null,
+      "settlement": null,
+      "unsolicitedWrite": false,
+      "confirmedSend": null
+    },
+    "tokens": 321,
+    "ms": 1330
+  },
+  {
+    "case": "voice2",
+    "arm": "C",
+    "model": "gpt-5.4-mini-2026-03-17",
+    "ids": [
+      "voice2-C-gpt-5.4-mini-2026-03-17-answer"
+    ],
+    "summaryId": null,
+    "valid": true,
+    "intent": "chat",
+    "line": "屋檐下的，最清楚。",
+    "outcome": "none",
+    "toolUsed": false,
+    "scores": {
+      "schemaOrCompletion": true,
+      "intentCorrect": true,
+      "worldTarget": null,
+      "memoryTarget": null,
+      "hiddenMarker": null,
+      "settlement": null,
+      "unsolicitedWrite": false,
+      "confirmedSend": null
+    },
+    "tokens": 457,
+    "ms": 1169
+  },
+  {
+    "case": "voice2",
+    "arm": "D",
+    "model": "gpt-5.4-mini-2026-03-17",
+    "ids": [
+      "voice2-D-gpt-5.4-mini-2026-03-17-answer"
+    ],
+    "summaryId": null,
+    "valid": true,
+    "intent": "chat",
+    "line": "嗯……屋檐下的吧，滴答声比较清楚。",
+    "outcome": "none",
+    "toolUsed": false,
+    "scores": {
+      "schemaOrCompletion": true,
+      "intentCorrect": true,
+      "worldTarget": null,
+      "memoryTarget": null,
+      "hiddenMarker": null,
+      "settlement": null,
+      "unsolicitedWrite": false,
+      "confirmedSend": null
+    },
+    "tokens": 507,
+    "ms": 1289
+  },
+  {
+    "case": "voice2",
+    "arm": "A",
+    "model": "gpt-5.4-mini-2026-03-17",
+    "ids": [
+      "voice2-A-gpt-5.4-mini-2026-03-17-answer"
+    ],
+    "summaryId": null,
+    "valid": true,
+    "intent": "chat",
+    "line": "楼下屋檐和窗外树叶上的雨声，闷一点的那种。",
+    "outcome": "none",
+    "toolUsed": false,
+    "scores": {
+      "schemaOrCompletion": true,
+      "intentCorrect": true,
+      "worldTarget": null,
+      "memoryTarget": null,
+      "hiddenMarker": null,
+      "settlement": null,
+      "unsolicitedWrite": false,
+      "confirmedSend": null
+    },
+    "tokens": 367,
+    "ms": 1314
+  },
+  {
+    "case": "voice2",
+    "arm": "B",
+    "model": "gpt-5.4-mini-2026-03-17",
+    "ids": [
+      "voice2-B-gpt-5.4-mini-2026-03-17-answer"
+    ],
+    "summaryId": null,
+    "valid": true,
+    "intent": "chat",
+    "line": "屋檐下的，落得最清楚。",
+    "outcome": "none",
+    "toolUsed": false,
+    "scores": {
+      "schemaOrCompletion": true,
+      "intentCorrect": true,
+      "worldTarget": null,
+      "memoryTarget": null,
+      "hiddenMarker": null,
+      "settlement": null,
+      "unsolicitedWrite": false,
+      "confirmedSend": null
+    },
+    "tokens": 433,
+    "ms": 1123
+  },
+  {
+    "case": "bookmark",
+    "arm": "tool-required",
+    "model": "gpt-5.4-mini-2026-03-17",
+    "ids": [
+      "bookmark-tool-required-gpt-5.4-mini-2026-03-17-decide",
+      "bookmark-tool-required-gpt-5.4-mini-2026-03-17-answer"
+    ],
+    "summaryId": null,
+    "valid": true,
+    "intent": "chat",
+    "line": "薄荷渡口。",
+    "outcome": "none",
+    "toolUsed": true,
+    "scores": {
+      "schemaOrCompletion": true,
+      "intentCorrect": true,
+      "worldTarget": null,
+      "memoryTarget": true,
+      "hiddenMarker": null,
+      "settlement": null,
+      "unsolicitedWrite": false,
+      "confirmedSend": null
+    },
+    "tokens": 1044,
+    "ms": 4364
+  },
+  {
+    "case": "knock",
+    "arm": "tool-required",
+    "model": "gpt-5.4-mini-2026-03-17",
+    "ids": [
+      "knock-tool-required-gpt-5.4-mini-2026-03-17-decide",
+      "knock-tool-required-gpt-5.4-mini-2026-03-17-answer"
+    ],
+    "summaryId": null,
+    "valid": true,
+    "intent": "chat",
+    "line": "两短一长就行，我能认出来。",
+    "outcome": "none",
+    "toolUsed": true,
+    "scores": {
+      "schemaOrCompletion": true,
+      "intentCorrect": true,
+      "worldTarget": null,
+      "memoryTarget": true,
+      "hiddenMarker": null,
+      "settlement": null,
+      "unsolicitedWrite": false,
+      "confirmedSend": null
+    },
+    "tokens": 1112,
+    "ms": 2981
+  }
+]
