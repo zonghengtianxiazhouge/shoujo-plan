@@ -1,0 +1,156 @@
+reserved action submit:
+    roles:
+        @lead:
+            as: initiator
+        @peer:
+            as: recipient
+    effects:
+        ~outcome("submit")
+    associations:
+        default: repair
+    saliences:
+        default: 8
+
+reserved action miss-form:
+    roles:
+        @lead:
+            as: initiator
+    effects:
+        ~outcome("miss-form")
+
+reserved action rebook:
+    roles:
+        @lead:
+            as: initiator
+        @peer:
+            as: recipient
+    effects:
+        ~outcome("rebook")
+    associations:
+        default: repair
+    saliences:
+        default: 8
+
+reserved action meet:
+    roles:
+        @lead:
+            as: initiator
+    effects:
+        ~outcome("meet")
+
+reserved action grant:
+    roles:
+        @lead:
+            as: initiator
+    effects:
+        ~outcome("grant")
+
+reserved action cancel-grant:
+    roles:
+        @lead:
+            as: initiator
+    effects:
+        ~outcome("cancel-grant")
+
+reserved action display:
+    roles:
+        @lead:
+            as: initiator
+    effects:
+        ~outcome("display")
+
+reserved action archive:
+    roles:
+        @lead:
+            as: initiator
+    effects:
+        ~outcome("archive")
+
+reserved action closure:
+    roles:
+        @lead:
+            as: initiator
+    saliences:
+        default: 8
+    associations:
+        default: disruption
+
+plan room:
+    roles:
+        @lead:
+            as: character
+        @peer:
+            as: character
+    phases:
+        >wait:
+            wait:
+                timeout: 2 days
+            if @lead.rebook:
+                queue action rebook:
+                    with:
+                        @lead: @lead
+                        @peer: @peer
+            else:
+                queue action meet:
+                    with:
+                        @lead: @lead
+
+            end
+plan form:
+    roles:
+        @lead:
+            as: character
+        @peer:
+            as: character
+    phases:
+        >wait:
+            wait:
+                timeout: 4 days
+                until:
+                    @lead.formReady
+        >resolve:
+            if @lead.formReady:
+                queue action submit:
+                    with:
+                        @lead: @lead
+                        @peer: @peer
+            else:
+                queue action miss-form:
+                    with:
+                        @lead: @lead
+
+            end
+plan funding:
+    roles:
+        @lead:
+            as: character
+    phases:
+        >wait:
+            wait:
+                timeout: 5 days
+                until:
+                    @lead.fundingReady || @lead.cancelled
+            if @lead.fundingReady:
+                queue action grant:
+                    with:
+                        @lead: @lead
+            else:
+                queue action cancel-grant:
+                    with:
+                        @lead: @lead
+                fail;
+
+            end
+query repairs:
+    associations:
+        all: repair
+
+pattern repaired-day:
+    roles:
+        @protagonist:
+            as: character
+    actions:
+        @repair:
+            from:
+                search query repairs:
+                    over: @protagonist

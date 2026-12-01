@@ -1,0 +1,177 @@
+{
+  "viv": {
+    "pass": true,
+    "minutes": 10080,
+    "cadence": 360,
+    "directMs": 171.217037,
+    "restoredMs": 154.28324699999996,
+    "metrics": {
+      "peakActive": 3,
+      "observedPaused": true,
+      "saveBytes": 418531,
+      "beforeLookupRejected": true,
+      "invalidRejected": true,
+      "wrongVersionRejected": true,
+      "danglingAccepted": true
+    },
+    "outcomes": {
+      "rebook": 2880,
+      "submit": 4320,
+      "cancel-grant": 5760,
+      "display": 7920
+    },
+    "control": {
+      "meet": 2880,
+      "submit": 4320,
+      "grant": 4680,
+      "display": 7920
+    },
+    "unprepared": {
+      "rebook": 2880,
+      "miss-form": 5760,
+      "cancel-grant": 6120,
+      "archive": 7920
+    },
+    "confirmations": 1,
+    "memory": {
+      "lead": true,
+      "peer": true,
+      "peerKnowsClosure": false
+    },
+    "sift": {
+      "repair": [
+        "action-7"
+      ]
+    },
+    "causal": "closure [a1]\n└─ * display [a2]\n\nrebook [b1]\n└─ display [=a2]\n\n┌────────────────┐\n│ a1  : action-4 │\n│ *a2 : action-9 │\n│ b1  : action-5 │\n└────────────────┘",
+    "rngCalls": 11,
+    "factCount": 2718,
+    "p2Rng": {
+      "seed": 20261201,
+      "state": 1401007303
+    },
+    "finalNarrativeStatus": {
+      "action-1": "succeeded",
+      "action-2": "succeeded",
+      "action-3": "failed",
+      "action-5": "succeeded",
+      "action-6": "succeeded",
+      "action-7": "succeeded",
+      "action-8": "succeeded",
+      "action-9": "succeeded"
+    }
+  },
+  "light": {
+    "outcomes": {
+      "rebook": 2880,
+      "submit": 4320,
+      "cancel-grant": 5760,
+      "display": 7920
+    },
+    "control": {
+      "meet": 2880,
+      "submit": 4320,
+      "grant": 4680,
+      "display": 7920
+    },
+    "unprepared": {
+      "rebook": 2880,
+      "miss-form": 5760,
+      "cancel-grant": 6120,
+      "archive": 7920
+    },
+    "saveBytes": 416076,
+    "history": [
+      {
+        "id": "closure",
+        "time": 1440,
+        "kind": "closure",
+        "causes": [],
+        "seenBy": [
+          "lead"
+        ]
+      },
+      {
+        "id": "rebook",
+        "time": 2880,
+        "kind": "rebook",
+        "causes": [
+          "closure"
+        ],
+        "seenBy": [
+          "lead",
+          "peer"
+        ]
+      },
+      {
+        "id": "submit",
+        "time": 4320,
+        "kind": "submit",
+        "causes": [
+          "rebook"
+        ],
+        "seenBy": [
+          "lead",
+          "peer"
+        ]
+      },
+      {
+        "id": "cancel-grant",
+        "time": 5760,
+        "kind": "cancel-grant",
+        "causes": [
+          "rebook"
+        ],
+        "seenBy": [
+          "lead"
+        ]
+      },
+      {
+        "id": "display",
+        "time": 7920,
+        "kind": "display",
+        "causes": [
+          "submit",
+          "rebook"
+        ],
+        "seenBy": [
+          "lead"
+        ]
+      }
+    ],
+    "peer": "rebook",
+    "maxActive": 3
+  },
+  "siftOnly": {
+    "match": {
+      "repair": [
+        "rebook"
+      ]
+    },
+    "graph": "closure [a1]\n└─ rebook [a2]\n   ├─ submit [a3]\n   │  └─ * display [a4]\n   ├─ cancel-grant [a5]\n   └─ display [=a4]\n\n┌────────────────────┐\n│ a1  : closure      │\n│ a2  : rebook       │\n│ a3  : submit       │\n│ *a4 : display      │\n│ a5  : cancel-grant │\n└────────────────────┘",
+    "notes": "Read-only Viv query/diagram over the host's own trace; no Viv planner or execution enabled."
+  },
+  "durations": {
+    "viv": [
+      90.97751300000004,
+      75.95982099999992,
+      72.88558699999976,
+      70.63875899999994,
+      83.62474799999973
+    ],
+    "lean": [
+      60.92006700000002,
+      171.03140800000028,
+      57.94872699999996,
+      55.970294000000195,
+      50.53596100000004
+    ],
+    "p2Only": [
+      54.82700999999997,
+      105.62482600000021,
+      59.05863099999988,
+      53.54641999999967,
+      49.055709999999635
+    ]
+  }
+}

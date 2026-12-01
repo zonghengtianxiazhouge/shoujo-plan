@@ -1,0 +1,4 @@
+ ✓ Compiled 61 test fixtures
+ Test Files  26 passed (26)
+      Tests  332 passed (332)
+535 passed in 50.77s
