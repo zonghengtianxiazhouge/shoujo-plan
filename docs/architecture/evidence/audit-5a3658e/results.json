@@ -1,0 +1,463 @@
+{
+  "baseMain": "5a3658ed436b7b3b60195cbe2a61664d58797f73",
+  "candidateMerge": "de441678f8fbc746e51d16a1641f643053b3d6a2",
+  "gitTreeAtMerge": "167de919b55f1a8f405bbdd0454891b04754c230",
+  "previousAuditHead": "837191368b6166b229bffffc0531d426b44638b4",
+  "environment": {
+    "kernel": "Linux 6.18.64 x86_64",
+    "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+    "benchmarkCpu": 2,
+    "cpuQuota": "400000 100000",
+    "node": "v24.22.3",
+    "npm": "11.19.1",
+    "playwright": "1.56.1",
+    "chromium": "141.0.7390.37"
+  },
+  "checks": {
+    "base": {
+      "tests": 109,
+      "pass": 109,
+      "fail": 0
+    },
+    "candidate": {
+      "tests": 124,
+      "pass": 124,
+      "fail": 0
+    },
+    "candidateTestsOnBase": {
+      "tests": 124,
+      "pass": 111,
+      "fail": 13
+    },
+    "redOnBase": [
+      "迟到的在线采样不停止世界，变速后只结算超过最近采样的时间",
+      "an external debit cannot spend a running purchase's reservation or apply a partial opportunity",
+      "restore rejects a purchase whose pending debit is uncovered or no longer reserved",
+      "manual and cached life restores require one matching wake per initialized actor",
+      "a committed wake followed by a pending same-instant decision can resume exactly once",
+      "the recurring encounter survives restore at its configured time and cannot disappear",
+      "restore preserves the order, sender and story of each character's evidence",
+      "restore accepts reordered JSON object fields and still rejects changed private evidence",
+      "free-time checks include the previous day's overnight schedule until its exclusive end",
+      "an appointment in room lets reading finish before a same-instant departure or start",
+      "an appointment in shop lets reading finish before a same-instant departure or start",
+      "restore rejects broken references, while explicit P2 upgrade preserves old journal with no fabricated knowledge",
+      "P3 restore and P2 upgrade reject missing life wakes, and the day queue cannot skip a midnight"
+    ],
+    "commands": [
+      "npm run check",
+      "node tools/p5-joint.mjs",
+      "npm run test:browser"
+    ],
+    "baseJointAndOfflineBrowserPassed": true,
+    "candidateJointAndOfflineBrowserPassed": true
+  },
+  "p0p1": {
+    "days": 92,
+    "seed": 1510744102,
+    "processedEvents": 368,
+    "chunkedAndRestoredEqualsDirect": true,
+    "offlineCapDays": 7,
+    "offlineEqualsDirect": true
+  },
+  "annual": {
+    "phase": "P3 campus",
+    "startMs": 1796626800000,
+    "interventions": 0,
+    "action": "read",
+    "durationMs": 5700000,
+    "baselineStopsAtSameInstantAsFinalStage": true,
+    "freshEqualsRecoveredBaseAtDay365Bytes": true,
+    "runs": [
+      {
+        "seed": 20261201,
+        "failureDays": 320.17350550925926,
+        "actor": "lead",
+        "event": {
+          "atMs": 1824289790876,
+          "sequence": 65758,
+          "id": "story.timer",
+          "payload": "weekend-books-21113"
+        },
+        "days": 365,
+        "journal": 135831,
+        "bytes": 19423136,
+        "sha256": "9f7585884ea0014048a4a11d5b2d13677230f099e20d529917db1d0f132849e2"
+      },
+      {
+        "seed": 7,
+        "failureDays": 236.14297921296296,
+        "actor": "friend",
+        "event": {
+          "atMs": 1817029553404,
+          "sequence": 48794,
+          "id": "story.timer",
+          "payload": "weekend-books-21029"
+        },
+        "days": 365,
+        "journal": 136240,
+        "bytes": 19469599,
+        "sha256": "83d0b6a353f18be5cb6ee5fdb065905b09132ff9be687a2e4eda97d53b5d0997"
+      },
+      {
+        "seed": 1510744102,
+        "failureDays": 278.1295858912037,
+        "actor": "friend",
+        "event": {
+          "atMs": 1820657196221,
+          "sequence": 57378,
+          "id": "story.timer",
+          "payload": "weekend-books-21071"
+        },
+        "days": 365,
+        "journal": 136187,
+        "bytes": 19459573,
+        "sha256": "a8a61240271393f2a354e4adfb639f833281de5d70fae683387f62a0e470d278"
+      }
+    ]
+  },
+  "replay92": {
+    "startMs": 1796626800000,
+    "byteIdentical": true,
+    "runs": [
+      {
+        "phase": "P2",
+        "seed": 20261201,
+        "days": 92,
+        "historySize": 33709,
+        "bytes": 4696724,
+        "sha256": "d623d4f3d8385a97e8971064d898d3c797ba24b4ed7e971287ea9d0e5f5a6a95"
+      },
+      {
+        "phase": "P2",
+        "seed": 7,
+        "days": 92,
+        "historySize": 33805,
+        "bytes": 4701012,
+        "sha256": "863ff0a7cd9d56ab91d985d362b03e328ba185ea10aeba28394976ba1deed8a9"
+      },
+      {
+        "phase": "P2",
+        "seed": 1510744102,
+        "days": 92,
+        "historySize": 33747,
+        "bytes": 4694016,
+        "sha256": "0b67959066feae3fe7281f05b52ccce62cc6f4d1d3b3d347c3669070d11165ee"
+      },
+      {
+        "phase": "P3",
+        "seed": 20261201,
+        "days": 92,
+        "historySize": 34703,
+        "bytes": 4963799,
+        "sha256": "b4db235fe77201d36b53a1d56e19732ce521be23aec322801b989ab42af7c21d"
+      },
+      {
+        "phase": "P3",
+        "seed": 7,
+        "days": 92,
+        "historySize": 34761,
+        "bytes": 4975969,
+        "sha256": "475877634d25859ea4a1b7b489b96d63afd28655f3c8216deefd3b1c684d12e6"
+      },
+      {
+        "phase": "P3",
+        "seed": 1510744102,
+        "days": 92,
+        "historySize": 34712,
+        "bytes": 4969836,
+        "sha256": "862bf1f13f7c1d41fc860f2e25aafa2e9bb4ac98c77eb7aa1b7e2a68db518eab"
+      }
+    ]
+  },
+  "migration": {
+    "startMs": 1796626800000,
+    "seed": 20261201,
+    "preexistingJournalPrefixAndTimeAndRngPreserved": true,
+    "routes": [
+      {
+        "from": "P2",
+        "to": "P3",
+        "sourceEntries": 9,
+        "outEntries": 10,
+        "bytes": 9060,
+        "sha256": "f9147af213213e37a2c0c7b65f56a363fb130bd27dce71f31c196a2a1b1d063f",
+        "sameAsBaseline": true,
+        "missingWakeRejected": true
+      },
+      {
+        "from": "P2",
+        "to": "P5",
+        "sourceEntries": 9,
+        "outEntries": 10,
+        "bytes": 9369,
+        "sha256": "09599d50b6ec02b40d4526171c3085181004e509f0b5f7f668694e63f2c9d4f1",
+        "sameAsBaseline": true,
+        "missingWakeRejected": true
+      },
+      {
+        "from": "P2",
+        "to": "combined",
+        "sourceEntries": 9,
+        "outEntries": 11,
+        "bytes": 10370,
+        "sha256": "92ad8389b7787fe9eef8730f1622b6952386987799b2f2211e40ebe63a4ce817",
+        "sameAsBaseline": true,
+        "missingWakeRejected": true
+      },
+      {
+        "from": "P3",
+        "to": "P4",
+        "sourceEntries": 10,
+        "outEntries": 11,
+        "bytes": 22114,
+        "sha256": "ac1fe730a216e43c1ce950116d5a54a18f00df1b8c6befad97965303673dba41",
+        "sameAsBaseline": true,
+        "missingWakeRejected": true
+      },
+      {
+        "from": "P3",
+        "to": "P5",
+        "sourceEntries": 10,
+        "outEntries": 10,
+        "bytes": 21423,
+        "sha256": "7ccacbd98f39d6f06c5bd79e0c854b2457de63625a6fe8a08ba130dddb4761d4",
+        "sameAsBaseline": true,
+        "missingWakeRejected": true
+      },
+      {
+        "from": "P3",
+        "to": "combined",
+        "sourceEntries": 10,
+        "outEntries": 11,
+        "bytes": 22425,
+        "sha256": "607215280823c38a4395fd5ca023e4468bf666f5356bec7f3e52210dbc6182bb",
+        "sameAsBaseline": true,
+        "missingWakeRejected": true
+      },
+      {
+        "from": "P4",
+        "to": "combined",
+        "sourceEntries": 11,
+        "outEntries": 11,
+        "bytes": 22425,
+        "sha256": "2eccce53fc2973ba61404c4ffee4f274a63bfbb972c0fed9013d7f43b0da1f8e",
+        "sameAsBaseline": true,
+        "missingWakeRejected": true
+      },
+      {
+        "from": "P5",
+        "to": "combined",
+        "sourceEntries": 20,
+        "outEntries": 21,
+        "bytes": 32390,
+        "sha256": "907817ed4f9719a70687f2d682ace8edccc405359442c2877c5303f6a78d928b",
+        "sameAsBaseline": true,
+        "missingWakeRejected": true
+      },
+      {
+        "from": "combined",
+        "to": "combined",
+        "sourceEntries": 24,
+        "outEntries": 24,
+        "bytes": 44935,
+        "sha256": "63df6af25f7c7a9fbb3855c951999a9111e1940274cf77c729e5fff411543bbb",
+        "sameAsBaseline": true,
+        "missingWakeRejected": true
+      }
+    ]
+  },
+  "p4Experiment": {
+    "start": {
+      "seed": 20261201,
+      "startMs": 1796626800000
+    },
+    "days": 90,
+    "actors": [
+      "lead",
+      "friend"
+    ],
+    "checkpointDay": 45,
+    "offlineNetworkCalls": 0,
+    "purePending": 180,
+    "pureDiaries": 0,
+    "mockDiaries": 180,
+    "mockCalls": {
+      "understand": 0,
+      "express": 0,
+      "daily": 180,
+      "story": 1
+    },
+    "expiredStories": 89,
+    "worldDigest": "6a00c9d1188bd14b65231a5134237b9ee6fab61b0923a4576c5f5ad63c4ae86c",
+    "segmentedDigest": "6a00c9d1188bd14b65231a5134237b9ee6fab61b0923a4576c5f5ad63c4ae86c",
+    "roundTripDigest": "a4bdcf4e92d4dc032af0ff58c0c34f4be729fb31fb2d06d8da1ce8ca0b5c969e",
+    "memories": {
+      "lead": 596,
+      "friend": 752
+    }
+  },
+  "joint": {
+    "paidCalls": 0,
+    "result": "P4/P5 joint: P4 understanding, expression at a generated place, two daily pages, witnessed P3 memory, private labels and planning isolation, P3 consent/refusal, byte-identical combined saves and no-history P4 migration passed. Paid calls=0."
+  },
+  "browser": {
+    "transport": "file://",
+    "offline": true,
+    "httpRequests": 0,
+    "uncaughtErrors": 0,
+    "entry": "dist/index.html",
+    "p3": "?mode=p3",
+    "p4": "?mode=p4",
+    "p5": "dist/p5/index.html",
+    "checks": [
+      "离线浏览器验收通过：Chromium 141.0.7390.37，file://，0 HTTP(S) 请求；P0～P4、两阶段交流、角色隔离、按日阅读与导入恢复通过。",
+      "缓存恢复回归通过：坏值保留、键盘读档、失败重试、双模式刷新和完整导出、320×568 末字可读；外网请求 0。",
+      "观察界面实测通过：Chromium 141.0.7390.37，离线 file://；三种尺寸、双模式和完整存档一致，交流、阵雨、时钟、读档与夜间起居室均已运行。",
+      "P5 Chromium 141.0.7390.37 file:// offline: default-off extension setting, stage isolation, overlapping imports, failed display rollback, late wish after switching, separate speech and wishes, cross-day opportunity, byte-identical replay and P4/P5 manual round trips passed. HTTP(S)=0, page errors=0."
+    ],
+    "viewports": [
+      "320x568",
+      "1280x720",
+      "1440x900",
+      "1920x1080"
+    ],
+    "recoveryScreenshots": [
+      {
+        "path": "dist/observation-evidence/recovery-320x568.png",
+        "bytes": 51913,
+        "sha256": "8039172a4b1d45f6f7891f43c70f7cba2d365ba242d3c80227497cfefd6eeef8"
+      },
+      {
+        "path": "dist/observation-evidence/recovery-write-failed.png",
+        "bytes": 145533,
+        "sha256": "a38527ff86889013dab8a33b031fee0163d1b45967101d0e0eed084d2306705d"
+      }
+    ],
+    "builtFiles": [
+      {
+        "path": "dist/index.html",
+        "bytes": 248603,
+        "sha256": "636df50f6fe38f51ab8ea4582dee1d4c5c52c50a907e9c0fe14cacd02e1207a9"
+      },
+      {
+        "path": "dist/p5/index.html",
+        "bytes": 172462,
+        "sha256": "337a98111ddf537e1348421fd7a2c475f7b65f079aed65b2ddd46c87356d32fb"
+      },
+      {
+        "path": "dist/debug/index.html",
+        "bytes": 188047,
+        "sha256": "16e996978dcd439b5bfa6b23cd55c8e49be9cae0546bcb4ac9218652745aaf88"
+      },
+      {
+        "path": "dist/debug/p5/index.html",
+        "bytes": 172462,
+        "sha256": "337a98111ddf537e1348421fd7a2c475f7b65f079aed65b2ddd46c87356d32fb"
+      }
+    ]
+  },
+  "performance": {
+    "startMs": 1796626800000,
+    "seed": 20261201,
+    "days": 92,
+    "warmupsEach": 1,
+    "pairs": 7,
+    "order": "AB/BA alternating; GC before each run; SHA-256 outside timed region",
+    "mediansMs": {
+      "base": {
+        "advanceMedianMs": 2072.566816999999,
+        "checkpointMedianMs": 70.62448199999926
+      },
+      "candidate": {
+        "advanceMedianMs": 1045.243985000001,
+        "checkpointMedianMs": 41.53650199999902
+      }
+    },
+    "reductionPercent": {
+      "advanceMedianMs": 49.5677,
+      "checkpointMedianMs": 41.1868
+    },
+    "samplesMs": {
+      "base": [
+        {
+          "advance": 2291.3913810000004,
+          "checkpoint": 101.18245099999967
+        },
+        {
+          "advance": 2072.566816999999,
+          "checkpoint": 65.65999899999952
+        },
+        {
+          "advance": 2096.490976000001,
+          "checkpoint": 67.0800169999984
+        },
+        {
+          "advance": 2078.5136869999988,
+          "checkpoint": 73.95897700000205
+        },
+        {
+          "advance": 1938.9491280000002,
+          "checkpoint": 73.25048099999913
+        },
+        {
+          "advance": 2011.6934860000001,
+          "checkpoint": 70.62448199999926
+        },
+        {
+          "advance": 1776.2239860000009,
+          "checkpoint": 68.72760299999936
+        }
+      ],
+      "candidate": [
+        {
+          "advance": 1041.312712,
+          "checkpoint": 41.53650199999902
+        },
+        {
+          "advance": 962.9544740000001,
+          "checkpoint": 40.97474200000033
+        },
+        {
+          "advance": 1103.981468,
+          "checkpoint": 38.54246100000091
+        },
+        {
+          "advance": 797.9649530000006,
+          "checkpoint": 42.21071200000006
+        },
+        {
+          "advance": 1045.243985000001,
+          "checkpoint": 39.13441099999909
+        },
+        {
+          "advance": 1068.0947300000007,
+          "checkpoint": 50.36100400000214
+        },
+        {
+          "advance": 1069.0707440000006,
+          "checkpoint": 49.983328000002075
+        }
+      ]
+    },
+    "commonCache": {
+      "bytes": 4963799,
+      "journalEntries": 34703,
+      "sha256": "b4db235fe77201d36b53a1d56e19732ce521be23aec322801b989ab42af7c21d"
+    }
+  },
+  "pausedP3Browser": {
+    "entry": "dist/index.html?mode=p3",
+    "wallClockStartUtc": "2026-12-07T07:00:00Z",
+    "elapsedControlledMs": 10000,
+    "base": {
+      "clockRedraws": 102,
+      "cacheWrites": 2
+    },
+    "candidate": {
+      "clockRedraws": 0,
+      "cacheWrites": 2
+    },
+    "repeatsEach": 2
+  }
+}
