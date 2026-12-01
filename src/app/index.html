@@ -36,6 +36,7 @@
 <body>
   <main>
     <h1>少女计划 · 模拟调试台</h1>
+    <p id="p4-link"><a href="?mode=p4">进入 P4 交流与日记试验场</a></p>
     <p>虚拟时间：<time id="virtual-time"></time></p>
     <fieldset>
       <legend>虚拟时钟</legend>
@@ -45,6 +46,20 @@
       <button id="step" type="button">单步 +1 秒</button>
       <p>离线倍率用于再次打开页面时的补算，与网络连接无关。</p>
     </fieldset>
+    <section id="interaction" aria-labelledby="p4-title" hidden>
+      <h2 id="p4-title">P4 · 交流与日记</h2>
+      <label>交流角色 <select id="p4-actor"></select></label>
+      <button id="p4-service" type="button">启用离线示例</button>
+      <p id="p4-mode"></p>
+      <label>跟她说 <textarea id="p4-input" rows="2" maxlength="480"></textarea></label>
+      <label>此次操作 <select id="p4-action"><option value="">只交谈</option><option value="offer">明确提出一起看书的安排</option><option value="relay">明确请求转述消息</option></select></label>
+      <span id="p4-relay-fields" hidden><label>要转述的消息 <select id="p4-source"></select></label><label>转述给 <select id="p4-to"></select></label></span>
+      <button type="button" id="p4-send">发送</button>
+      <h3>对话与程序回执</h3><pre id="p4-thread" aria-live="polite"></pre>
+      <button type="button" id="p4-hour">推进一小时</button><button type="button" id="p4-day">推进一天</button>
+      <h3>日记</h3><label>虚拟日期 <select id="p4-date"></select></label><pre id="p4-diary"></pre>
+      <p id="p4-failed"></p><button type="button" id="p4-retry" hidden>重试该角色的失败任务</button>
+    </section>
     <section id="story" aria-labelledby="story-title" hidden>
       <h2 id="story-title">P3 · 校园故事试验场</h2>
       <div id="story-toolbar">

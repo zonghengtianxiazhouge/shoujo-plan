@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { mkdir, readFile } from "node:fs/promises";
+import { checkInteractionBrowser } from "./p4-browser.mjs";
 import { chromium } from "playwright-core";
 
 const DAY_MS = 86_400_000;
@@ -246,9 +247,11 @@ try {
   await story.locator("#import").setInputFiles({ name: "p2.json", mimeType: "application/json", buffer: lifeText });
   await statusMeets(story, /旧生活历史已保留/);
   assert.match(await story.locator("#story-total").innerText(), /0 \/ 15 条活跃/);
+  await mkdir("dist/p4-evidence",{recursive:true});
+  await checkInteractionBrowser(await offlineContext(),url,storyText);
   assert.deepEqual(network, []);
   assert.deepEqual(pageErrors, []);
-  console.log(`离线浏览器验收通过：Chromium ${browser.version()}，file://，0 HTTP(S) 请求；P0～P2、P3 模拟提案、认知视角、坏档拒绝与 P2 升级正常。`);
+  console.log(`离线浏览器验收通过：Chromium ${browser.version()}，file://，0 HTTP(S) 请求；P0～P4、两阶段交流、角色隔离、按日阅读与导入恢复通过。`);
 } finally {
   await browser.close();
 }

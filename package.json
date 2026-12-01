@@ -12,8 +12,9 @@
     "simulate": "node tools/simulate.ts",
     "simulate:life": "node tools/life-experiment.ts",
     "simulate:story": "node tools/story-experiment.ts",
+    "simulate:p4": "node tools/p4-experiment.ts",
     "build": "node tools/build.mjs",
-    "check": "npm run typecheck && npm test && npm run simulate && npm run simulate:life && npm run simulate:story && npm run build",
+    "check": "npm run typecheck && npm test && npm run simulate && npm run simulate:life && npm run simulate:story && npm run simulate:p4 && npm run build",
     "test:browser": "node tools/browser-smoke.mjs"
   },
   "devDependencies": {
