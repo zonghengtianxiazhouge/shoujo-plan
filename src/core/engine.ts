@@ -3,7 +3,7 @@ import type { ClockChannel, OfflineAdvance } from "./clock.ts";
 import { addTime, identifier, integer, json, MAX_TIME_MS } from "./json.ts";
 import type { Json } from "./json.ts";
 import { SeededRandom } from "./random.ts";
-import type { SimulationContext, SimulationRegistry } from "./registry.ts";
+import type { AttributeReader, SimulationContext, SimulationRegistry } from "./registry.ts";
 import { EventQueue } from "./scheduler.ts";
 import type { ScheduledEvent } from "./scheduler.ts";
 import type { EngineSnapshot, HistoryEntry } from "./world.ts";
@@ -48,7 +48,7 @@ export class SimulationEngine {
     for (const id of registry.attributeIds()) {
       if (!Object.hasOwn(world.attributes, id)) throw new Error(`存档缺少属性：${id}`);
     }
-    for (const [id, value] of Object.entries(world.attributes)) this.#attributes.set(id, this.#validatedAttribute(id, value));
+    for (const [id, value] of Object.entries(world.attributes)) this.#attributes.set(id, this.#validatedAttribute(id, value, (key) => json(world.attributes[key])));
     for (const event of world.events) {
       registry.event(event.id);
       this.#queue.push({ ...event, payload: json(event.payload) });
@@ -57,6 +57,7 @@ export class SimulationEngine {
 
   get nowMs(): number { return this.#nowMs; }
   get paused(): boolean { return this.#clock.snapshot().paused; }
+  get nextSequence(): number { return this.#nextSequence; }
   get historySize(): number { return this.#history.length; }
   get pendingEventCount(): number { return this.#queue.size; }
 
@@ -147,9 +148,9 @@ export class SimulationEngine {
     this.#nowMs = target;
   }
 
-  #validatedAttribute(id: string, value: Json): Json {
+  #validatedAttribute(id: string, value: Json, read: AttributeReader): Json {
     const data = json(value);
-    if (!this.#registry.attribute(id).accepts(json(data))) throw new TypeError(`属性值无效：${id}`);
+    if (!this.#registry.attribute(id).accepts(json(data), read)) throw new TypeError(`属性值无效：${id}`);
     return data;
   }
 
@@ -168,10 +169,11 @@ export class SimulationEngine {
     let sequence = this.#nextSequence;
     const { seed, state } = this.#random.snapshot();
     const random = new SeededRandom(seed, state);
+    const read: AttributeReader = (key) => attributes.has(key) ? json(attributes.get(key)) : this.attribute(key);
     const result = run({
       nowMs: atMs,
-      getAttribute: (key) => attributes.has(key) ? json(attributes.get(key)) : this.attribute(key),
-      setAttribute: (key, value) => { attributes.set(key, this.#validatedAttribute(key, value)); },
+      getAttribute: read,
+      setAttribute: (key, value) => { attributes.set(key, this.#validatedAttribute(key, value, read)); },
       random: () => random.next(),
       scheduleAt: (at, key, data) => {
         const event = this.#newEvent(at, key, data, sequence);

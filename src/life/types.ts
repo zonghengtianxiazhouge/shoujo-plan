@@ -74,7 +74,7 @@ export type Person = {
   opportunities: string[]; plans: Record<string, "on-time" | "late" | "missed" | "canceled">;
   overrides: Record<string, Override>; decision: Decision | null; incomeDay: number;
 };
-export type Environment = { closed: string[] };
+export type Environment = { closed: string[]; weather?: Record<string, string> };
 export type Command =
   | { type: "opportunity"; actor: string; id: string }
   | { type: "environment"; place: string; closed: boolean }

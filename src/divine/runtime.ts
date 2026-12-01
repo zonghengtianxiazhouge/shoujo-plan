@@ -1,0 +1,239 @@
+import { SimulationEngine } from "../core/engine.ts";
+import { integer, json } from "../core/json.ts";
+import type { Json } from "../core/json.ts";
+import type { SimulationContext, SimulationRegistry } from "../core/registry.ts";
+import type { EngineSnapshot } from "../core/world.ts";
+import { location, matches } from "../life/places.ts";
+import { lifeActor, lifeEnvironment, storyLifeCommand, storyLifeEffects } from "../life/runtime.ts";
+import type { LifeConfig } from "../life/types.ts";
+import { addFact, observe } from "../story/ledger.ts";
+import { actorDep } from "../story/queries.ts";
+import { applyStoryInput, createStoryRegistry, restoreStoryWorld, signal, STORY, storyView, upgradeP2 } from "../story/runtime.ts";
+import type { StoryOptions } from "../story/runtime.ts";
+import { row } from "../story/schema.ts";
+import type { Definition, StoryState } from "../story/types.ts";
+import { catalogKinds, catalogLife, resolveCatalog } from "./catalog.ts";
+import { activityAllowed, compileChain } from "./chains.ts";
+import type { OpportunityRules } from "./chains.ts";
+import { acquire, bounded, canonical, CATALOG, closed, COMMIT, GRANT, id, initialState, list, operations, permit, ref, STATE } from "./protocol.ts";
+import type { DivineState, Policy, Receipt } from "./protocol.ts";
+
+export type DivineConfig = { life: LifeConfig; policy: Policy; opportunities: OpportunityRules };
+const stateOf = (ctx: SimulationContext) => ctx.getAttribute(STATE) as DivineState;
+export const divineView = (engine: SimulationEngine) => engine.attribute(STATE) as DivineState;
+export const divineLife = (engine: SimulationEngine, base: LifeConfig) => resolveCatalog(base, (key) => engine.attribute(key));
+
+function intervention(ctx: SimulationContext, life: LifeConfig, power: string, place: string | null = null,
+  recipient?: string): void {
+  const story = ctx.getAttribute(STORY) as StoryState;
+  const tag = "divine-" + power.replaceAll(".", "-");
+  const mark = addFact(story, ctx.nowMs, { kind: "intervention", chain: null, tag, place, actors: recipient ? [recipient] : [],
+    causes: [], related: [], importance: 1, data: { source: "divine", power } });
+  const deps = ["fact:" + tag];
+  for (const actor of Object.keys(life.actors)) {
+    const p = lifeActor(ctx, actor);
+    const here = location(p);
+    const sees = place && here && matches(life, here, place) && !p.active.some((a) => life.actions[a.id]?.tags?.includes("sleep"));
+    if (recipient !== actor && !sees) continue;
+    observe(story, mark, { actor, tag, channel: recipient === actor ? "notified" : "witnessed" });
+    deps.push("known:" + actor + ":" + tag);
+  }
+  ctx.setAttribute(STORY, story);
+  signal(ctx, deps, mark.id);
+}
+
+function settle(config: DivineConfig, ctx: SimulationContext, state: DivineState, raw: Json, request: string, index: number): string | null {
+  const op = id((raw as Record<string, Json>)?.op);
+  const require = (power: string) => permit(state, config.policy, power);
+  require(op);
+  const entries = ctx.getAttribute(CATALOG) as Json[];
+  const life = catalogLife(config.life, entries);
+  if ((catalogKinds as readonly string[]).includes(op)) {
+    const d = raw as Record<string, Json>;
+    if (op === "activity" && d.reward !== undefined) require("resource");
+    if (op === "schedule") activityAllowed(id(d.activity), entries, config.opportunities, require, false);
+    ctx.setAttribute(CATALOG, [...entries, raw]);
+    if (op === "schedule") {
+      const actor = ref(d.actor, life.actors);
+      storyLifeEffects(resolveCatalog(config.life, ctx.getAttribute), ctx, actor, "schedule-created", {});
+      signal(ctx, [actorDep(actor, "schedule")]);
+    } else if (op === "place" || op === "facility") signal(ctx, ["environment"]);
+    intervention(ctx, life, op);
+  } else if (op === "environment" || op === "weather") {
+    const d = row(raw, op === "weather" ? "op place weather" : "op place closed", "环境干预");
+    const place = ref(d.place, life.places);
+    if (op === "weather") {
+      if (!["clear", "rain", "cloudy"].includes(String(d.weather)) || typeof d.weather !== "string") throw new Error("天气值未注册");
+      const env = lifeEnvironment(ctx);
+      (env.weather ??= {})[place] = d.weather;
+      ctx.setAttribute("life.environment", env);
+    } else storyLifeCommand(life, ctx, { type: "environment", place, closed: closed(d.closed) });
+    signal(ctx, ["environment"]);
+    intervention(ctx, life, op, place);
+  } else if (op === "resource") {
+    const d = row(raw, "op actor key delta", "资源干预");
+    const actor = ref(d.actor, life.actors);
+    const key = ref(d.key, life.inventoryCaps);
+    const delta = integer(d.delta, "物品数量", -1_000_000, 1_000_000);
+    const p = lifeActor(ctx, actor);
+    const held = p.active.reduce((n, run) => n + (run.reserved[key] ?? 0), 0);
+    const next = (p.resources[key] ?? 0) + delta;
+    if (!delta || next < held || next > life.inventoryCaps[key]!) throw new Error("资源超出可执行范围");
+    storyLifeEffects(life, ctx, actor, "divine-resource", { resources: { [key]: delta } });
+    signal(ctx, [actorDep(actor, "resource", key)]);
+    intervention(ctx, life, op, null, actor);
+  } else if (op === "chain.create" || op === "chain.revise") {
+    const graph = compileChain(raw, life, (ctx.getAttribute(STORY) as StoryState).limits, config.opportunities, entries, require);
+    const key = graph.id;
+    const story = ctx.getAttribute(STORY) as StoryState;
+    if (op === "chain.create" ? graph.version !== 1 : !Object.hasOwn(story.active, key)) throw new Error("事件链版本或状态冲突");
+    applyStoryInput(life, ctx, { op: op === "chain.create" ? "register" : "revise", request: "divine." + request + "." + index,
+      id: key, definition: graph }, () => { /* The graph was compiled from capability-checked operations above. */ });
+    state.recipes[key + "@" + graph.version] = raw;
+    intervention(ctx, life, op);
+    return key;
+  } else if (op === "chain.cancel") {
+    const d = row(raw, "op target", "撤回未来事件");
+    const story = ctx.getAttribute(STORY) as StoryState;
+    const key = ref(d.target, story.active);
+    const chain = story.active[key]!;
+    if (chain.slot && chain.slot.stage !== "soft" || chain.started && !state.recipes[chain.definition + "@" + chain.version])
+      throw new Error("只能撤回仍可修改的未来计划");
+    applyStoryInput(life, ctx, { op: "cancel", id: key, request: "divine." + request + "." + index });
+    intervention(ctx, life, op);
+  } else {
+    const d = row(raw, "op delta", "已注册扩展");
+    const binding = config.policy.extensions.attributes[op]!;
+    const actor = ref(binding.actor, life.actors);
+    const key = ref(binding.key, life.actors[actor]!.attributes);
+    const delta = integer(d.delta, "扩展变化", -100, 100);
+    storyLifeEffects(life, ctx, actor, "divine-extension", { attributes: { [key]: delta } });
+    signal(ctx, [actorDep(actor, "attribute", key)]);
+    intervention(ctx, life, op, null, actor);
+  }
+  return null;
+}
+
+function externalDefinition(d: Definition): void {
+  if (d.id.startsWith("divine.") || d.traits.length) throw new Error("外部故事无此授权");
+  for (const node of Object.values(d.nodes)) for (const b of node.branches) {
+    if (b.tag.startsWith("divine-") || b.observations.some((o) => o.tag.startsWith("divine-")) ||
+        b.effects.some((e) => e.type !== "resource")) throw new Error("外部故事不能写受保护效果或冒充神权");
+  }
+}
+export function divineStoryOptions(config: DivineConfig, options: StoryOptions = {}): StoryOptions {
+  return { ...options, resolveLife: (read) => resolveCatalog(config.life, read), externalDefinition(d) {
+    externalDefinition(d); options.externalDefinition?.(d);
+  }, externalInput(raw) {
+    options.externalInput?.(raw);
+    const d = raw as Record<string, Json>;
+    const refs = [d?.id, d?.request, ...(Array.isArray(d?.replaces) ? d.replaces : [])];
+    if (refs.some((v) => typeof v === "string" && v.startsWith("divine."))) throw new Error("神权事件须从独立入口处理");
+  } };
+}
+
+export function installDivine(registry: SimulationRegistry, config: DivineConfig): void {
+  registry.registerSystem({ id: "divine", register(r) {
+    r.registerAttribute({ id: CATALOG, initial: [], accepts: (v) => { catalogLife(config.life, v); return true; } });
+    r.registerAttribute({ id: STATE, initial: initialState(config.policy), accepts: (v) => {
+      const s = v as DivineState;
+      return s?.version === 1 && Array.isArray(s.stages) && Array.isArray(s.powers) &&
+        Boolean(s.receipts && s.recipes && !Array.isArray(s.receipts) && !Array.isArray(s.recipes));
+    } });
+    r.registerBehavior({ id: GRANT, run(ctx, raw) {
+      const s = stateOf(ctx);
+      acquire(s, config.policy, id(raw));
+      ctx.setAttribute(STATE, s);
+    } });
+    r.registerBehavior({ id: COMMIT, run(ctx, raw) {
+      const d = row(raw, "id source identity plan", "授权输入");
+      const request = id(d.id);
+      const state = stateOf(ctx);
+      if (Object.hasOwn(state.receipts, request)) throw new Error("请求 ID 已有回执");
+      if (d.source !== "direct" && d.source !== "wish") throw new Error("无此授权入口");
+      const ops = operations(d.plan);
+      const identity = d.source === "direct" ? canonical(ops) : d.identity;
+      if (typeof identity !== "string" || d.source === "wish" && !/^[0-9a-f]{64}$/.test(identity)) throw new Error("请求身份无效");
+      const chains = new Set<string>();
+      for (const [index, op] of ops.entries()) {
+        const chain = settle(config, ctx, state, op, request, index);
+        if (chain) chains.add(chain);
+      }
+      state.receipts[request] = { at: ctx.nowMs, source: d.source, identity, chains: [...chains] };
+      ctx.setAttribute(STATE, state);
+    } });
+  } });
+}
+
+export function createDivineRegistry(config: DivineConfig, options: StoryOptions = {}) {
+  const registry = createStoryRegistry(config.life, divineStoryOptions(config, options));
+  installDivine(registry, config);
+  return registry;
+}
+export function accepted(engine: SimulationEngine, request: string, source: Receipt["source"], identity: string): Receipt | null {
+  const receipts = divineView(engine).receipts;
+  if (!Object.hasOwn(receipts, request)) return null;
+  const receipt = receipts[request]!;
+  if (receipt.source !== source || receipt.identity !== identity) throw new Error("请求 ID 与原授权不一致");
+  return receipt;
+}
+export function commitPlan(engine: SimulationEngine, request: string, source: Receipt["source"], plan: Json, digest?: string): Receipt {
+  const ops = operations(plan);
+  const identity = source === "direct" ? canonical(ops) : digest!;
+  const prior = accepted(engine, id(request), source, identity);
+  if (prior) return prior;
+  engine.runBehavior(COMMIT, { id: request, source, identity: source === "direct" ? null : identity, plan: { operations: ops } });
+  return divineView(engine).receipts[request]!;
+}
+export function directPower(engine: SimulationEngine, request: string, plan: Json): Receipt {
+  return commitPlan(engine, request, "direct", plan);
+}
+export function outcome(engine: SimulationEngine, request: string): "unknown" | "applied" | "pending" | "fulfilled" | "failed" {
+  const r = divineView(engine).receipts[id(request)];
+  if (!r) return "unknown";
+  if (!r.chains.length) return "applied";
+  const story = storyView(engine);
+  if (r.chains.some((key) => story.archive[key] && story.archive[key]!.status !== "completed")) return "failed";
+  return r.chains.every((key) => story.archive[key]?.status === "completed") ? "fulfilled" : "pending";
+}
+
+export function restoreDivine(registry: SimulationRegistry, config: DivineConfig, snapshot: EngineSnapshot,
+  oldStoryRuleset = "story-lab.v1"): SimulationEngine {
+  if (snapshot.world.ruleset === "life-lab.v1") {
+    const legacy = createStoryRegistry({ ...config.life, id: oldStoryRuleset });
+    return restoreDivine(registry, config, upgradeP2(snapshot, legacy).snapshot(), oldStoryRuleset);
+  }
+  let data = snapshot;
+  if (snapshot.world.ruleset === oldStoryRuleset && oldStoryRuleset !== registry.id) {
+    if (Object.hasOwn(snapshot.world.attributes, STATE) || Object.hasOwn(snapshot.world.attributes, CATALOG))
+      throw new Error("旧规则集含未知神权记录");
+    data = { ...snapshot, world: { ...snapshot.world, ruleset: registry.id, attributes: { ...snapshot.world.attributes,
+      [STATE]: initialState(config.policy), [CATALOG]: [] } } };
+  }
+  const entries = data.world.attributes[CATALOG];
+  if (!Array.isArray(entries)) throw new Error("缺少版本化动态目录");
+  const life = catalogLife(config.life, entries);
+  const engine = restoreStoryWorld(registry, life, data);
+  const state = divineView(engine);
+  const story = storyView(engine);
+  for (const stage of state.stages) id(stage);
+  for (const power of state.powers) id(power);
+  const check = (op: string) => permit(state, config.policy, op);
+  const archivedLimits = { ...story.limits, nodes: 80, branches: 12, maxMinutes: 366 * 1440, bytes: 180_000 };
+  for (const [key, recipe] of Object.entries(state.recipes)) {
+    const compiled = compileChain(bounded(recipe), life, archivedLimits, config.opportunities, entries, check);
+    if (key !== compiled.id + "@" + compiled.version || !Object.hasOwn(story.definitions, key) ||
+        canonical(compiled) !== canonical(story.definitions[key]!)) throw new Error("存档中的神权图与授权方案不符");
+  }
+  for (const key of Object.keys(story.definitions)) if (key.startsWith("divine.") && !Object.hasOwn(state.recipes, key))
+    throw new Error("存档神权图缺少授权方案");
+  for (const [key, receipt] of Object.entries(state.receipts)) {
+    id(key); integer(receipt.at, "受理时刻", 0, engine.nowMs);
+    if (typeof receipt.identity !== "string" || !["direct", "wish"].includes(receipt.source) ||
+        receipt.source === "wish" && !/^[0-9a-f]{64}$/.test(receipt.identity) ||
+        !Array.isArray(receipt.chains) || receipt.chains.length > 24 ||
+        receipt.chains.some((c) => !Object.hasOwn(story.active, c) && !Object.hasOwn(story.archive, c)))
+      throw new Error("存档回执或事件引用无效");
+  }
+  return engine;
+}

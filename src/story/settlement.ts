@@ -117,7 +117,8 @@ export function perform(w: QueryWorld, until: number, notify: Notify): SlotResul
           ...(slot.commitment ? { commitment: slot.commitment } : {}) };
         const mark = fact(w, "appointment-adjusted", "revised", { reason, old: slot.start, start: later.start }, 3, later.actors, later.place);
         notify(["appointment", `fact:${mark.tag}`], mark.id);
-        return { kind: "wait", at: Math.min(until, Math.max(now + 1, later.depart)) };
+        // This one allowed adjustment may need to depart at this exact instant.
+        return { kind: "wait", at: Math.min(until, Math.max(now, later.depart)) };
       }
     }
     return { kind: "blocked", reasons: [reason] };
