@@ -133,7 +133,7 @@ export function definition(raw: Json, life: LifeConfig, l: Limit): Definition {
   const nodes: Record<string, Node> = Object.fromEntries(list.map(([key, v]) => {
     const id = identifier(key);
     if (terminal.has(id)) throw new Error(`结局保留字：${id}`);
-    const o = row(v, "kind start end conditions branches repeat score check offer perform importance", "节点");
+    const o = row(v, "kind start end conditions branches repeat score consents check offer perform importance", "节点");
     const kind = member(o.kind, ["objective","choice","encounter"] as const);
     const start = minute(o.start, deadline);
     const end = minute(o.end, deadline, start + 1);
@@ -158,7 +158,14 @@ export function definition(raw: Json, life: LifeConfig, l: Limit): Definition {
         node.offer = appointment(o.offer, life, deadline);
         if (!node.offer.actors.includes(node.score.actor)) throw new Error("受邀人不在约定参与者中");
       }
-    } else if (o.score || o.offer) throw new Error("只有选择节点可以评分或发邀请");
+      if (o.consents !== undefined) {
+        const extra = items(o.consents, 3, "共同赴约意愿").map((s) => score(s, life));
+        const voters = [node.score.actor, ...extra.map((s) => s.actor)];
+        if (!node.offer || new Set(voters).size !== voters.length || voters.length !== node.offer.actors.length ||
+            voters.some((id) => !node.offer!.actors.includes(id))) throw new Error("共同赴约须逐人核对意愿");
+        node.consents = extra;
+      }
+    } else if (o.score || o.offer || o.consents) throw new Error("只有选择节点可以评分或发邀请");
     if (kind === "encounter") {
       node.check = encounter(o.check!, life, l, deadline);
       if (checks.has(node.check.id)) throw new Error("检定 ID 重复");

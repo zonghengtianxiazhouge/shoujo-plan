@@ -30,7 +30,7 @@ export type Check = { id: string; actor: string; attribute: string; base: number
   unlock?: { query: Query; delta: number } };
 export type Node = {
   kind: "objective" | "choice" | "encounter"; start: number; end: number; conditions: Query[];
-  branches: Branch[]; repeat: number; score?: Score; check?: Check; offer?: Appointment; perform?: boolean;
+  branches: Branch[]; repeat: number; score?: Score; consents?: Score[]; check?: Check; offer?: Appointment; perform?: boolean;
   importance: number;
 };
 export type Definition = { id: string; version: number; entry: string; deadline: number; size: "small" | "medium" | "large";

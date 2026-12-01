@@ -15,6 +15,8 @@ import { WishService } from "../src/divine/wishes.ts";
 import { bindWishTask } from "../src/adapters/wish-task.ts";
 import { bindInteractionKnowledge } from "../src/adapters/divine-interaction.ts";
 
+import { visibleLife } from "../src/divine/runtime.ts";
+
 const op = (...operations: Json[]) => ({ operations });
 function setup() {
   const c = divineLab(), reg = createDivineRegistry(c), e = startStoryWorld(reg, labStart);
@@ -83,6 +85,26 @@ test("multiple wishes compete with a real P3 appointment and accepted proposals 
   assert.match(JSON.stringify(storyView(e).archive["divine.second"]?.decision), /willingness|no-feasible-slot/);
   assert.deepEqual(selected, Array(4).fill("offline-test"));
   assert.equal(calls, 4);
+});
+test("every participant can decline, including a girl listed only as a companion", () => {
+  const c = divineLab();
+  c.opportunities.willingness.lead!.threshold = 500;
+  c.opportunities.willingness.friend!.threshold = 0;
+  const e = startStoryWorld(createDivineRegistry(c), labStart); e.runBehavior(GRANT, "final");
+  const steps = (workshopPlan("friend") as { operations: Record<string, Json>[] }).operations;
+  const invite = steps.at(-1)!.steps as Record<string, Json>[];
+  invite[1]!.actors = ["friend", "lead"];
+  directPower(e, "together", op(...steps)); e.advanceVirtual(11 * MINUTE);
+  assert.equal(outcome(e, "together"), "failed");
+  assert.match(JSON.stringify(storyView(e).archive["divine.workshop"]?.decision), /willingness:lead/);
+});
+test("private planner labels do not enter the character-facing location or activity catalog", () => {
+  const { c, e } = setup();
+  directPower(e, "names", op({ op: "place", id: "annex", via: "room", minutes: 1, label: "幕后暗号" },
+    { op: "activity", id: "make", place: "annex", minutes: 3, label: "秘密计划" }));
+  assert.equal(divineLife(e, c.life).places.annex?.label, "幕后暗号");
+  assert.equal(visibleLife(e, c).places.annex?.label, "新地点");
+  assert.equal(visibleLife(e, c).actions.make?.label, "新活动");
 });
 test("one encounter consumes the shared RNG once and its saved world replays the same terminal result", () => {
   const { e, c, reg } = setup();

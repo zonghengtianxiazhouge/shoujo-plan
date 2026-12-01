@@ -87,6 +87,18 @@ export function catalogLife(base: LifeConfig, entries: Json): LifeConfig {
   for (const entry of entries) applyEntry(life, entry);
   return life;
 }
+// External descriptions may contain a wish or private planner evidence. Only authored public
+// names enter player/role presentation. The omniscient catalog retains the actual definition.
+export function roleCatalog(base: LifeConfig, entries: Json, publicNames: readonly string[] = []): LifeConfig {
+  if (!Array.isArray(entries)) throw new Error("缺少动态目录");
+  const generic: Record<string, string> = { place: "新地点", activity: "新活动", person: "新居民", item: "新物品" };
+  const projected = entries.map((raw: Json) => {
+    const d = raw as Record<string, Json>;
+    const name = generic[String(d.op)];
+    return name && typeof d.label === "string" && !publicNames.includes(d.label) ? { ...d, label: name } : raw;
+  });
+  return catalogLife(base, projected);
+}
 export function resolveCatalog(base: LifeConfig, read: AttributeReader): LifeConfig {
   return catalogLife(base, read(CATALOG));
 }

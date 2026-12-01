@@ -82,10 +82,12 @@ export function compileChain(raw: Json, life: LifeConfig, limits: Limit, rules: 
       const actor = ref(s.actor, rules.willingness);
       const action = ref(s.action, life.actions);
       activityAllowed(action, entries, rules, require, true);
+      const actors = list(s.actors, 4, 1).map((who) => ref(who, rules.willingness));
+      const consents = actors.filter((who) => who !== actor).map((who) => ({ actor: who, ...rules.willingness[who]! }));
       const visit = key + "-visit";
       const notified = (tag: string) => [{ actor, channel: "notified", tag }];
       nodes[key] = { kind: "choice", start: s.start!, end: s.end!, score: { actor, ...rules.willingness[actor]! },
-        offer: { actors: list(s.actors, 4, 1), action, places: list(s.places, 8, 1), earliest: s.earliest!, latest: s.latest! },
+        ...(consents.length ? { consents } : {}), offer: { actors, action, places: list(s.places, 8, 1), earliest: s.earliest!, latest: s.latest! },
         branches: [{ on: "accept", next: visit, tag: "divine-offer-accepted", observations: notified("divine-offer-accepted") },
           { on: "decline", next: "failed", tag: "divine-offer-declined", observations: notified("divine-offer-declined") }] };
       nodes[visit] = { kind: "objective", start: s.start!, end: deadline, perform: true,

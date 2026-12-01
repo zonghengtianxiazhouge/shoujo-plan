@@ -1,23 +1,17 @@
 import { DAY_MS } from "../core/clock.ts";
-import { divineLab, labStart } from "../content/divine-lab.ts";
-import { campusStories } from "../content/story-lab.ts";
+import { openDivineSession } from "./divine-session.ts";
 import { weatherAt } from "../life/places.ts";
-import { sendLifeInput } from "../life/runtime.ts";
 import { MINUTE } from "../life/types.ts";
 import type { Environment, Person } from "../life/types.ts";
 import { knownBy } from "../story/ledger.ts";
-import { startStoryWorld, storyView } from "../story/runtime.ts";
+import { storyView } from "../story/runtime.ts";
 import { readManualSave, writeManualSave } from "../storage/schemas.ts";
-import { createDivineRegistry, directPower, divineLife, divineView, outcome, restoreDivine } from "../divine/runtime.ts";
+import { directPower, visibleLife, divineView, outcome } from "../divine/runtime.ts";
 import { GRANT } from "../divine/protocol.ts";
-import { WishService } from "../divine/wishes.ts";
 import type { WishStatus } from "../divine/wishes.ts";
-import { exactLabIntent, mockWishPlanner } from "../model/wish-mock.ts";
 
-const config = divineLab();
-const registry = createDivineRegistry(config, campusStories());
-let world = startStoryWorld(registry, labStart);
-const wishes = new WishService(world, config, { port: mockWishPlanner }, undefined, exactLabIntent);
+let session = openDivineSession();
+let world = session.engine;
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const write = (id: string, value: string) => { el(id).textContent = value; };
 const message = (e: unknown) => e instanceof Error ? e.message : "操作失败";
@@ -27,7 +21,7 @@ const result: Record<WishStatus, string> = { applied: "愿望已执行。", regi
   impossible: "按当前世界和权限，这个愿望无法满足。", invalid: "方案未通过校验。", conflict: "世界已变化，本次未执行。",
   switched: "已切换存档。", timeout: "规划超时，本次未执行。", unavailable: "规划服务未能完成本次请求。" };
 function render() {
-  const life = divineLife(world, config.life);
+  const life = visibleLife(world, session.config);
   const p = world.attribute("life.person.lead") as Person;
   const env = world.attribute("life.environment") as Environment;
   const powers = divineView(world).powers;
@@ -48,13 +42,15 @@ function render() {
   write("outcome", key === "pending" ? "最近愿望的结果仍待发生。" : key === "fulfilled" ? "最近愿望已经实现。" :
     key === "failed" ? "最近愿望的机会已经结束，愿望未实现。" : "");
 }
-el("ordinary").addEventListener("submit", (e) => {
+el("ordinary").addEventListener("submit", async (e) => {
   e.preventDefault();
   const input = el<HTMLInputElement>("speech");
-  if (["你好", "你好。", "今天过得怎样？"].includes(input.value.trim())) {
-    sendLifeInput(world, { type: "opportunity", actor: "lead", id: "hello" });
-    write("said", "已向她问候。"); input.value = "";
-  } else write("said", "当前离线交流支持问候「你好」。");
+  const current = session;
+  try {
+    const answer = await current.say(input.value);
+    if (session !== current) return;
+    write("said", answer); input.value = "";
+  } catch (error) { if (session === current) write("said", message(error)); }
   render();
 });
 for (const [button, action] of [["rain", { op: "weather", place: "room", weather: "rain" }],
@@ -72,7 +68,7 @@ el("wish").addEventListener("submit", async (e) => {
   const text = input.value.trim();
   const button = el<HTMLButtonElement>("submit-wish");
   button.disabled = true; write("wish-result", "正在规划…");
-  const response = await wishes.submit(request(), text);
+  const response = await session.wishes.submit(request(), text);
   if (world !== senderWorld) return;
   button.disabled = false; write("wish-result", result[response.status]);
   if (response.status === "registered" || response.status === "applied") input.value = "";
@@ -93,8 +89,8 @@ el<HTMLInputElement>("import").addEventListener("change", async (event) => {
   const field = event.currentTarget as HTMLInputElement;
   try {
     if (!field.files?.[0]) return;
-    const next = restoreDivine(registry, config, readManualSave(await field.files[0].text()));
-    wishes.replaceWorld(next); world = next;
+    const next = openDivineSession(readManualSave(await field.files[0].text()));
+    session.close(); session = next; world = next.engine;
     for (const id of ["said", "direct-result", "wish-result"]) write(id, "");
     for (const id of ["speech", "wish-text"]) el<HTMLInputElement>(id).value = "";
     el<HTMLButtonElement>("submit-wish").disabled = false;

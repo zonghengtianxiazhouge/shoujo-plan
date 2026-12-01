@@ -6,6 +6,7 @@ import type { Json } from "../core/json.ts";
 // Offline fixture only. No progression thresholds or production character/town content.
 export function divineLab(): DivineConfig {
   return { life: { ...campusLife(), id: "divine-lab.v1" }, policy: defaultPolicy(),
+    publicNames: ["临时活动室", "制作书签", "自制书签"],
     opportunities: { willingness: { lead: { base: 12, threshold: 19, trait: "hobby", weight: 1 },
       friend: { base: 12, threshold: 19, trait: "hobby", weight: 1 } }, activities: ["book-browse"],
       encounters: { recognition: { attribute: "knowledge", base: .25, weight: .5 } } } };

@@ -34,7 +34,7 @@ const RESULT = "story.activity-result";
 type Watch = Record<string, string[]>;
 type DailyTemplate = { key: string; days: number[]; afterTag?: string; definition: Json };
 export type StoryOptions = { limits?: Partial<Limit>; initial?: { id: string; definition: Json }[]; daily?: DailyTemplate[];
-  resolveLife?: ResolveLife; externalDefinition?: (d: Definition) => void; externalInput?: (raw: Json) => void };
+  resolveLife?: ResolveLife; presentationLife?: ResolveLife; externalDefinition?: (d: Definition) => void; externalInput?: (raw: Json) => void };
 
 const from = <T>(v: Json): T => v as T;
 const defKey = (id: string, v: number) => `${id}@${v}`;

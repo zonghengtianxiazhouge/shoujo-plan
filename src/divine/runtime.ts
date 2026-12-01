@@ -13,14 +13,17 @@ import { applyStoryInput, createStoryRegistry, restoreStoryWorld, signal, STORY,
 import type { StoryOptions } from "../story/runtime.ts";
 import { row } from "../story/schema.ts";
 import type { Definition, StoryState } from "../story/types.ts";
-import { catalogKinds, catalogLife, resolveCatalog } from "./catalog.ts";
+import { catalogKinds, catalogLife, resolveCatalog, roleCatalog } from "./catalog.ts";
 import { activityAllowed, compileChain } from "./chains.ts";
 import type { OpportunityRules } from "./chains.ts";
 import { acquire, bounded, canonical, CATALOG, closed, COMMIT, GRANT, id, initialState, operations, permit, ref, STATE } from "./protocol.ts";
 import type { DivineState, Policy, Receipt } from "./protocol.ts";
 
-export type DivineConfig = { life: LifeConfig; policy: Policy; opportunities: OpportunityRules;
+export type DivineConfig = { life: LifeConfig; policy: Policy; opportunities: OpportunityRules; publicNames?: string[];
   observed?: (ctx: SimulationContext, life: LifeConfig, story: StoryState, firstObservation: number) => void };
+export const visibleLife = (engine: SimulationEngine, config: DivineConfig) =>
+  roleCatalog(config.life, engine.attribute(CATALOG), config.publicNames);
+
 const stateOf = (ctx: SimulationContext) => ctx.getAttribute(STATE) as DivineState;
 export const divineView = (engine: SimulationEngine) => engine.attribute(STATE) as DivineState;
 export const divineLife = (engine: SimulationEngine, base: LifeConfig) => resolveCatalog(base, (key) => engine.attribute(key));
