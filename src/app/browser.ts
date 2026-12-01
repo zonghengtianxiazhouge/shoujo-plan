@@ -47,6 +47,9 @@ function controls(): void {
     byId<HTMLInputElement>(channel).value = String(session.engine.rate(channel));
   }
   byId("pause").textContent = session.engine.paused ? "继续" : "暂停";
+  for (const id of ["online", "offline", "pause", "step", "schedule"]) {
+    byId<HTMLInputElement | HTMLButtonElement>(id).disabled = engineFaulted;
+  }
 }
 
 function blockCache(error: unknown): void {
@@ -69,8 +72,14 @@ function bootCache(): void {
     store = new WebCache(window.localStorage);
     const data = store.read();
     if (data !== null) {
-      const { engine, advance } = resumeCached(registry, readRuntimeCache(data), Date.now());
-      session = new OnlineSession(engine, monotonicNow());
+      const resume = resumeCached(registry, readRuntimeCache(data), Date.now());
+      session = new OnlineSession(resume.engine, monotonicNow());
+      if (resume.status === "interrupted") {
+        cacheStatus("已保留离线补算的最后成功进度。模拟已停止，原缓存未覆盖；可以导出当前状态或导入其他手动存档。");
+        stopEngine(resume.error);
+        return;
+      }
+      const { advance } = resume;
       cacheStatus(`已恢复缓存；离线补算 ${advance.advancedMs} 虚拟毫秒${advance.capped ? "（达到 7 日上限）" : ""}。`);
     } else {
       cacheStatus("自动缓存已开启；离线补算从上次缓存算起。");
@@ -82,8 +91,8 @@ function bootCache(): void {
 }
 
 function withWorld(action: () => void): void {
+  if (engineFaulted) return;
   try {
-    if (engineFaulted) throw new Error("模拟已停止；请重新打开页面或导入手动存档");
     session.pulse(monotonicNow());
     action();
     render();
@@ -119,7 +128,7 @@ byId("schedule").addEventListener("click", () => withWorld(() => {
   session.engine.runBehavior(ENQUEUE_TEST, null);
   setStatus("已排入测试事件。");
 }));
-byId("export").addEventListener("click", () => withWorld(() => {
+function downloadSnapshot(): void {
   const content = writeManualSave(session.engine.snapshot());
   const url = URL.createObjectURL(new Blob([content], { type: "application/json" }));
   const link = document.createElement("a");
@@ -127,8 +136,19 @@ byId("export").addEventListener("click", () => withWorld(() => {
   link.download = "少女计划-手动调试存档.json";
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 0);
-  setStatus("已导出手动存档。");
-}));
+}
+
+byId("export").addEventListener("click", () => {
+  if (engineFaulted) {
+    try { downloadSnapshot(); }
+    catch (error) { setStatus(`导出失败：${explain(error)}`); }
+    return;
+  }
+  withWorld(() => {
+    downloadSnapshot();
+    setStatus("已导出手动存档。");
+  });
+});
 byId<HTMLInputElement>("import").addEventListener("change", async (event) => {
   const input = event.currentTarget as HTMLInputElement;
   const file = input.files?.[0];
@@ -141,6 +161,7 @@ byId<HTMLInputElement>("import").addEventListener("change", async (event) => {
     controls();
     render();
     checkpoint();
+    if (store && !cacheBlocked) cacheStatus("自动缓存已更新为导入的存档。");
     setStatus("已导入手动存档。");
   } catch (error) {
     setStatus(`导入失败：${explain(error)}`);
@@ -167,6 +188,7 @@ function tick(save = false): void {
 
 function stopEngine(error: unknown): void {
   engineFaulted = true;
+  controls();
   render();
   setStatus(`模拟停止：${explain(error)}`);
 }

@@ -1,5 +1,5 @@
 import type { OfflineAdvance } from "../core/clock.ts";
-import { SimulationEngine } from "../core/engine.ts";
+import { SimulationAdvanceError, SimulationEngine } from "../core/engine.ts";
 import type { SimulationInput } from "../core/input.ts";
 import { applyInput } from "../core/input.ts";
 import { addTime, integer } from "../core/json.ts";
@@ -34,11 +34,17 @@ export class OnlineSession {
   }
 }
 
-export function resumeCached(registry: SimulationRegistry, cache: RuntimeCache, wallMs: number): {
-  engine: SimulationEngine;
-  advance: OfflineAdvance;
-} {
+export type CacheResume =
+  | { status: "restored"; engine: SimulationEngine; advance: OfflineAdvance }
+  | { status: "interrupted"; engine: SimulationEngine; error: SimulationAdvanceError };
+
+export function resumeCached(registry: SimulationRegistry, cache: RuntimeCache, wallMs: number): CacheResume {
   const engine = new SimulationEngine(registry, cache.snapshot);
   const elapsedMs = Math.max(0, integer(wallMs, "设备时间") - cache.checkpointWallMs);
-  return { engine, advance: engine.catchUp(elapsedMs) };
+  try {
+    return { status: "restored", engine, advance: engine.catchUp(elapsedMs) };
+  } catch (error) {
+    if (!(error instanceof SimulationAdvanceError)) throw error;
+    return { status: "interrupted", engine, error };
+  }
 }

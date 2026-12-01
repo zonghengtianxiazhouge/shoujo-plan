@@ -90,3 +90,33 @@ test("世界首次对齐本地墙钟，跨日队列逐日触发，恢复后没�
   ]);
   assert.equal(engine.snapshot().world.events[0]?.atMs, first + 3 * DAY_MS);
 });
+
+test("离线补算中断时交还最后成功的世界；原缓存和失败事件保持原样", () => {
+  const registry = createDebugRegistry();
+  const engine = new SimulationEngine(registry, { seed: 3, startMs: 0 });
+  engine.setRate("offline", 1);
+  // 先让计数器合法到达上限；下一事件试图越界，因此结算失败。
+  const initial = engine.snapshot();
+  const cached = new SimulationEngine(registry, {
+    ...initial,
+    world: { ...initial.world, attributes: { ...initial.world.attributes, [COUNTER]: Number.MAX_SAFE_INTEGER - 1 } },
+  });
+  cached.scheduleAt(1, TEST_EVENT, "committed");
+  cached.scheduleAt(2, TEST_EVENT, "failed");
+  cached.scheduleAt(3, TEST_EVENT, "future");
+  const cache = { checkpointWallMs: 100, snapshot: cached.snapshot() };
+  const original = structuredClone(cache);
+  const expected = new SimulationEngine(registry, original.snapshot);
+  expected.catchUp(1);
+
+  const resume = resumeCached(registry, cache, 103);
+  assert.equal(resume.status, "interrupted");
+  assert.match(resume.error.message, /debug\.tick.*2 ms/);
+  assert.deepEqual(resume.engine.snapshot(), expected.snapshot());
+  assert.equal(resume.engine.attribute(COUNTER), Number.MAX_SAFE_INTEGER);
+  assert.deepEqual(resume.engine.snapshot().world.events.map((entry) => entry.payload), ["failed", "future"]);
+  assert.deepEqual(cache, original);
+  assert.throws(() => resumeCached(createDebugRegistry(), {
+    ...cache, snapshot: { ...initial, world: { ...initial.world, ruleset: "unknown" } },
+  }, 103), /规则集不匹配/);
+});

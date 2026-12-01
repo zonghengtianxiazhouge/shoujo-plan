@@ -87,6 +87,50 @@ try {
   assert.equal((await restored.locator("#log").innerText()).match(/event debug\.day-boundary/g)?.length, 7);
   await restored.close();
 
+  const interrupted = await context.newPage();
+  const interruptedSnapshot = structuredClone(saved.data);
+  const interruptedWorld = interruptedSnapshot.world.data;
+  interruptedSnapshot.clock.onlineRateUnits = 1000;
+  interruptedSnapshot.clock.offlineRateUnits = 1000;
+  interruptedWorld.attributes["debug.counter"] = Number.MAX_SAFE_INTEGER - 1;
+  interruptedWorld.events = [1000, 2000].map((delta, sequence) => ({
+    id: "debug.tick", atMs: pausedAt + delta, payload: null, sequence,
+  }));
+  interruptedWorld.nextSequence = 2;
+  await interrupted.addInitScript((snapshot) => {
+    if (location.protocol !== "file:") return;
+    const source = JSON.stringify({
+      kind: "shoujo.debug.cache", version: 1,
+      data: { checkpointWallMs: Date.now() - 3000, snapshot },
+    });
+    window.__testOriginalCache = source;
+    localStorage.setItem("shoujo.debug.runtime", source);
+  }, interruptedSnapshot);
+  await interrupted.goto(url);
+  assert.match(await interrupted.locator("#cache-status").innerText(), /最后成功进度/);
+  assert.match(await interrupted.locator("#status").innerText(), /debug\.tick.*结算失败/);
+  assert.equal(await interrupted.locator("#counter").innerText(), String(Number.MAX_SAFE_INTEGER));
+  assert.equal(await currentMs(interrupted), pausedAt + 1000);
+  assert.equal(await interrupted.getByRole("button", { name: "单步 +1 秒", exact: true }).isDisabled(), true);
+  // Check both the periodic ticker and the pagehide checkpoint handler.
+  await interrupted.waitForTimeout(240);
+  await interrupted.evaluate(() => window.dispatchEvent(new Event("pagehide")));
+  assert.equal(await currentMs(interrupted), pausedAt + 1000);
+  assert.equal(await interrupted.evaluate(() => localStorage.getItem("shoujo.debug.runtime") === window.__testOriginalCache), true);
+  const [partialDownload] = await Promise.all([
+    interrupted.waitForEvent("download"),
+    interrupted.getByRole("button", { name: "导出手动存档", exact: true }).click(),
+  ]);
+  const partialSave = JSON.parse(await readFile(await partialDownload.path(), "utf8"));
+  assert.equal(partialSave.data.world.data.nowMs, pausedAt + 1000);
+  assert.equal(partialSave.data.world.data.events.length, 1);
+  assert.equal(partialSave.data.world.data.events[0].atMs, pausedAt + 2000);
+  await interrupted.locator("#import").setInputFiles({ name: "save.json", mimeType: "application/json", buffer: savedText });
+  await interrupted.waitForFunction(() => document.querySelector("#status").textContent === "已导入手动存档。");
+  assert.equal(await currentMs(interrupted), pausedAt);
+  assert.equal(await interrupted.getByRole("button", { name: "单步 +1 秒", exact: true }).isDisabled(), false);
+  await interrupted.close();
+
   const corrupt = await context.newPage();
   await corrupt.addInitScript(() => {
     if (location.protocol === "file:") window.localStorage.setItem("shoujo.debug.runtime", "{}");
@@ -99,7 +143,7 @@ try {
   assert.equal(await corrupt.evaluate(() => JSON.parse(localStorage.getItem("shoujo.debug.runtime")).kind), "shoujo.debug.cache");
   assert.deepEqual(network, []);
   assert.deepEqual(pageErrors, []);
-  console.log(`离线浏览器验收通过：Chromium ${browser.version()}，file://，0 HTTP(S) 请求；事件、存读档和 7 日补算正常。`);
+  console.log(`离线浏览器验收通过：Chromium ${browser.version()}，file://，0 HTTP(S) 请求；事件、存读档、7 日补算与补算失败后的停机恢复正常。`);
 } finally {
   await browser.close();
 }
