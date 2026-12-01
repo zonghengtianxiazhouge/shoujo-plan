@@ -41,6 +41,22 @@ test("小数倍率跨帧、切换和恢复保留不足一毫秒的余数", () =>
   assert.throws(() => a.advanceOnline(-1), RangeError);
 });
 
+test("迟到的在线采样不停止世界，变速后只结算超过最近采样的时间", () => {
+  const engine = new SimulationEngine(createDebugRegistry(), { seed: 20261201, startMs: 0 });
+  const session = new OnlineSession(engine, 100);
+  engine.setRate("online", 0.333);
+  session.pulse(104);
+  const checkpoint = engine.snapshot();
+  session.pulse(103);
+  session.pulse(104);
+  assert.deepEqual(engine.snapshot(), checkpoint);
+  session.change(103, { type: "rate", channel: "online", rate: 2 });
+  session.pulse(105);
+  assert.equal(engine.nowMs, 3);
+  assert.equal(engine.snapshot().clock.remainder, checkpoint.clock.remainder);
+  assert.throws(() => session.pulse(-1), RangeError);
+});
+
 test("离线按独立倍率结算并最多推进七个虚拟日，仍执行区间内事件", () => {
   const registry = createDebugRegistry();
   const engine = new SimulationEngine(registry, { seed: 2, startMs: 0 });
