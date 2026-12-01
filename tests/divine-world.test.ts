@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { divineLab, labStart, workshopPlan } from "../src/content/divine-lab.ts";
+import { divineLab, labStart, studyPower, workshopPlan } from "../src/content/divine-lab.ts";
 import { startStoryWorld, storyView, sendStoryInput, createStoryRegistry } from "../src/story/runtime.ts";
 import { knownBy } from "../src/story/ledger.ts";
 import { createDivineRegistry, directPower, divineLife, divineView, outcome, restoreDivine } from "../src/divine/runtime.ts";
-import { GRANT } from "../src/divine/protocol.ts";
+import { COMMIT, GRANT, SET_EXTENSIONS, STATE } from "../src/divine/protocol.ts";
+import { freezeQueries } from "../src/divine/query.ts";
 import { MINUTE } from "../src/life/types.ts";
 import type { Person } from "../src/life/types.ts";
 import type { Json } from "../src/core/json.ts";
@@ -66,13 +67,49 @@ test("protected and indirect writes reject, only exactly bound opt-in extension 
     assert.throws(() => directPower(world, "bad", op(bad as Json)));
     assert.deepEqual(world.snapshot(), before);
   }
-  config.policy.extensions.enabled = true;
   const enabled = setup(config).world; enabled.runBehavior(GRANT, "extra");
+  enabled.runBehavior(SET_EXTENSIONS, true);
   const attr = () => (enabled.attribute("life.person.lead") as Person).attributes.knowledge!;
   const before = attr();
   directPower(enabled, "extra", op({ op: "extension.study", delta: 2 }));
   assert.equal(attr(), before + 2);
   assert.throws(() => directPower(enabled, "redirect", op({ op: "extension.study", delta: 2, key: "trust" })));
+});
+test("extension settings belong to one save, preserve legacy bytes and replay independently from grants", () => {
+  const { config, registry, world } = setup();
+  const original = world.snapshot();
+  assert.equal(Object.hasOwn(original.world.attributes[STATE] as Record<string, Json>, "extensionsEnabled"), false);
+  const legacy = restoreDivine(registry, config, readManualSave(writeManualSave(original)));
+  assert.equal(divineView(legacy).extensionsEnabled, false);
+  assert.deepEqual(legacy.snapshot(), original);
+  const change = op({ op: studyPower, delta: 1 });
+  const needsSetting = () => directPower(world, "study", change);
+  const read = () => freezeQueries(world, config, "preview", "f".repeat(64));
+  world.runBehavior(SET_EXTENSIONS, true);
+  world.runBehavior(GRANT, "resources");
+  assert.throws(needsSetting, /解锁/);
+  assert.deepEqual(read()({ topic: "powers", path: ["extensions"] }), { rows: [], next: null });
+  world.runBehavior(GRANT, "fixture-study");
+  assert.deepEqual(read()({ topic: "powers", path: ["extensions", studyPower, "key"] }), { value: "knowledge" });
+  needsSetting();
+  const active = restoreDivine(registry, config, world.snapshot());
+  assert.equal(divineView(active).extensionsEnabled, true);
+  world.runBehavior(SET_EXTENSIONS, false);
+  const off = world.snapshot();
+  assert.throws(() => directPower(world, "new-study", change), /开关已关闭/);
+  assert.throws(() => world.runBehavior(SET_EXTENSIONS, { enabled: true }), /布尔/);
+  assert.deepEqual(world.snapshot(), off);
+  assert.equal(divineView(active).extensionsEnabled, true);
+  assert.equal(divineView(restoreDivine(registry, config, off)).extensionsEnabled, false);
+  assert.equal(divineView(world).powers.includes(studyPower), true);
+  directPower(world, "ordinary-resource", op(coins));
+  const forged = structuredClone(off);
+  (forged.world.attributes[STATE] as Record<string, Json>).extensionsEnabled = true;
+  assert.throws(() => restoreDivine(registry, config, forged), /设置记录/);
+  for (const entry of world.snapshot().journal.slice(original.journal.length)) {
+    if (entry.kind === "behavior" && [GRANT, SET_EXTENSIONS, COMMIT].includes(entry.id)) legacy.runBehavior(entry.id, entry.payload);
+  }
+  assert.deepEqual(legacy.snapshot(), world.snapshot());
 });
 test("registered place, facility, item and activity participate in an autonomous cross-day P3 chain", () => {
   const { config, registry, world } = setup();

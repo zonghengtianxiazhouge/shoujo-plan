@@ -31,10 +31,16 @@
     <output id="wish-result" aria-live="polite"></output><p id="outcome"></p>
   </section>
   <section><h2>她的近况</h2><p id="inventory"></p><p id="known"></p></section>
+  <details id="settings"><summary>神权设置</summary>
+    <label><input id="extensions-enabled" type="checkbox">启用本存档的扩展权能</label>
+    <small>仅允许已登记并已获阶段授权的扩展项。</small>
+  </details>
   <details id="lab"><summary>离线试验与手动存档</summary>
     <p>固定种子校园样本。阶段由试玩者授予，正式解锁条件待定。</p>
-    <label>试验阶段 <select id="stage"><option value="environment">第一阶段 · 天气与环境</option><option value="resources">第二阶段 · 金钱与物品</option><option value="opportunities">第三阶段 · 机会与事件链</option><option value="reserved">第四阶段 · 保留</option><option value="final">最终阶段 · 已注册领域</option></select></label>
+    <label>试验阶段 <select id="stage"><option value="environment">第一阶段 · 天气与环境</option><option value="resources">第二阶段 · 金钱与物品</option><option value="opportunities">第三阶段 · 机会与事件链</option><option value="reserved">第四阶段 · 保留</option><option value="final">最终阶段 · 已注册领域</option><option value="fixture-study">独立试验授权 · 少女知识</option></select></label>
     <div class="actions"><button id="grant">授予试验阶段</button><button id="step">推进 10 分钟</button><button id="day">推进一天</button></div>
+    <div class="actions"><button id="study">受保护试验项 · 少女知识 +1</button><span>当前知识 <span id="study-value"></span></span></div>
+    <output id="study-result" aria-live="polite"></output>
     <div class="actions"><button id="export">导出手动存档</button><label>导入手动存档 <input id="import" type="file" accept=".json,application/json"></label></div>
     <p>导出后可在<a href="../index.html?mode=p4">交流与日记试验场</a>导入同一份存档，按日期阅读她的日记。</p>
     <output id="status" aria-live="polite"></output>

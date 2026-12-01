@@ -3,9 +3,13 @@ import { defaultPolicy } from "../divine/protocol.ts";
 import type { DivineConfig } from "../divine/runtime.ts";
 import type { Json } from "../core/json.ts";
 
+export const studyPower = "extension.study";
 // Offline fixture only. No progression thresholds or production character/town content.
 export function divineLab(): DivineConfig {
-  return { life: { ...campusLife(), id: "divine-lab.v1" }, policy: defaultPolicy(),
+  const policy = defaultPolicy();
+  policy.stages["fixture-study"] = [studyPower];
+  policy.extensions.attributes[studyPower] = { actor: "lead", key: "knowledge" };
+  return { life: { ...campusLife(), id: "divine-lab.v1" }, policy,
     publicNames: ["临时活动室", "制作书签", "自制书签"],
     opportunities: { willingness: { lead: { base: 12, threshold: 19, trait: "hobby", weight: 1 },
       friend: { base: 12, threshold: 19, trait: "hobby", weight: 1 } }, activities: ["book-browse"],

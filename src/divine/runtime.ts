@@ -16,7 +16,7 @@ import type { Definition, StoryState } from "../story/types.ts";
 import { catalogKinds, catalogLife, resolveCatalog, roleCatalog } from "./catalog.ts";
 import { activityAllowed, compileChain, reviseFutureWindow } from "./chains.ts";
 import type { OpportunityRules } from "./chains.ts";
-import { acquire, bounded, canonical, CATALOG, closed, COMMIT, GRANT, id, initialState, operations, permit, recordGrant, ref, STATE } from "./protocol.ts";
+import { acquire, bounded, canonical, CATALOG, closed, COMMIT, GRANT, id, initialState, operations, permit, recordGrant, ref, SET_EXTENSIONS, STATE } from "./protocol.ts";
 import type { DivineState, Policy, Receipt } from "./protocol.ts";
 
 export type DivineConfig = { life: LifeConfig; policy: Policy; opportunities: OpportunityRules; publicNames?: string[];
@@ -25,7 +25,11 @@ export const visibleLife = (engine: SimulationEngine, config: DivineConfig) =>
   roleCatalog(config.life, engine.attribute(CATALOG), config.publicNames);
 
 const stateOf = (ctx: SimulationContext) => ctx.getAttribute(STATE) as DivineState;
-export const divineView = (engine: SimulationEngine) => engine.attribute(STATE) as DivineState;
+export function divineView(engine: SimulationEngine) {
+  const state = engine.attribute(STATE) as DivineState;
+  // Early V0.6 saves omit this setting. Interpret omission as off without changing their journal or bytes.
+  return { ...state, extensionsEnabled: state.extensionsEnabled === true };
+}
 export const divineLife = (engine: SimulationEngine, base: LifeConfig) => resolveCatalog(base, (key) => engine.attribute(key));
 
 function intervention(config: DivineConfig, ctx: SimulationContext, life: LifeConfig, power: string, place: string | null = null,
@@ -157,7 +161,13 @@ export function installDivine(registry: SimulationRegistry, config: DivineConfig
     r.registerAttribute({ id: STATE, initial: initialState(config.policy), accepts: (v) => {
       const s = v as DivineState;
       return s?.version === 1 && Array.isArray(s.stages) && Array.isArray(s.powers) &&
+        (s.extensionsEnabled === undefined || typeof s.extensionsEnabled === "boolean") &&
         Boolean(s.receipts && s.recipes && !Array.isArray(s.receipts) && !Array.isArray(s.recipes));
+    } });
+    r.registerBehavior({ id: SET_EXTENSIONS, run(ctx, value) {
+      const s = stateOf(ctx);
+      s.extensionsEnabled = closed(value);
+      ctx.setAttribute(STATE, s);
     } });
     r.registerBehavior({ id: GRANT, run(ctx, raw) {
       const s = stateOf(ctx);
@@ -250,7 +260,12 @@ export function restoreDivine(registry: SimulationRegistry, config: DivineConfig
   const commits = new Map<string, { at: number; identity: string; source: Json; chains: string[] }>();
   const registered: Json[] = [];
   const domains: Record<string, string> = {};
+  let extensionsEnabled = false;
   for (const [position, entry] of data.journal.entries()) {
+    if (entry.kind === "behavior" && entry.id === SET_EXTENSIONS) {
+      extensionsEnabled = closed(entry.payload);
+      continue;
+    }
     if (entry.kind === "behavior" && entry.id === GRANT) {
       const stage = id(entry.payload);
       const prior = data.journal[position - 1];
@@ -285,6 +300,7 @@ export function restoreDivine(registry: SimulationRegistry, config: DivineConfig
   }
   if (canonical(grants.stages) !== canonical(state.stages) || canonical(grants.powers) !== canonical(state.powers))
     throw new Error("存档权能与阶段授予记录不符");
+  if (extensionsEnabled !== state.extensionsEnabled) throw new Error("本档扩展权能开关与设置记录不符");
   if (canonical(registered) !== canonical(entries)) throw new Error("动态目录与已提交输入不符");
   if (canonical(domains) !== canonical(state.domains ?? {})) throw new Error("客观领域与已提交输入不符");
   for (const [key, receipt] of Object.entries(state.receipts)) {

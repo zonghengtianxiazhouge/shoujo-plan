@@ -6,6 +6,7 @@ export const STATE = "divine.world";
 export const CATALOG = "divine.catalog";
 export const COMMIT = "divine.commit";
 export const GRANT = "divine.grant";
+export const SET_EXTENSIONS = "divine.set-extensions";
 export const MAX_OPERATIONS = 24;
 
 export function id(value: unknown): string {
@@ -63,18 +64,18 @@ export type Policy = {
   stages: Record<string, string[]>;
   initial: string[];
   domains?: Record<string, ObjectiveDomain>;
-  extensions: { enabled: boolean; attributes: Record<string, ProtectedAttribute> };
+  extensions: { attributes: Record<string, ProtectedAttribute> };
 };
 export const corePowers = ["weather", "environment", "resource", "item", "chain.create", "chain.revise", "chain.cancel",
   "place", "facility", "activity", "person", "schedule"] as const;
 export function defaultPolicy(): Policy {
   return { stages: { initial: ["observe", "communicate"], environment: ["weather", "environment"],
     resources: ["resource", "item"], opportunities: ["chain.create", "chain.revise", "chain.cancel"],
-    reserved: [], final: [...corePowers] }, initial: ["initial"], extensions: { enabled: false, attributes: {} } };
+    reserved: [], final: [...corePowers] }, initial: ["initial"], extensions: { attributes: {} } };
 }
 export type Receipt = { source: "direct" | "wish"; identity: string; chains: string[]; at: number };
 export type DivineState = { version: 1; stages: string[]; powers: string[]; receipts: Record<string, Receipt>;
-  recipes: Record<string, Json>; domains?: Record<string, string> };
+  recipes: Record<string, Json>; domains?: Record<string, string>; extensionsEnabled?: boolean };
 export function acquire(s: DivineState, policy: Policy, stage: string): void {
   recordGrant(s, stage, policy.stages[ref(stage, policy.stages)]!);
 }
@@ -97,9 +98,10 @@ export function initialState(policy: Policy): DivineState {
 }
 export function permit(s: DivineState, policy: Policy, op: string): void {
   if (!s.powers.includes(op)) throw new Error("权能尚未解锁");
+  if (op.startsWith("extension.") && s.extensionsEnabled !== true) throw new Error("本档扩展权能开关已关闭");
   if (!(corePowers as readonly string[]).includes(op) &&
       !(op.startsWith("domain.") && Object.hasOwn(policy.domains ?? {}, op)) &&
-      !(op.startsWith("extension.") && policy.extensions.enabled && Object.hasOwn(policy.extensions.attributes, op)))
+      !(op.startsWith("extension.") && Object.hasOwn(policy.extensions.attributes, op)))
     throw new Error("该能力未获注册授权");
 }
 

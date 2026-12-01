@@ -14,6 +14,68 @@ async function save() {
   const [download] = await Promise.all([page.waitForEvent("download"), click("export")]);
   return readFile(await download.path(), "utf8");
 }
+async function loadSave(contents) {
+  await page.locator("#import").setInputFiles({ name: "world.json", mimeType: "application/json", buffer: Buffer.from(contents) });
+  await page.waitForFunction(() => document.querySelector("#import").files.length === 0 &&
+    document.querySelector("#status").textContent.includes("已导入"));
+}
+async function checkExtensionSettings() {
+  await page.locator("#settings summary").click();
+  const toggle = page.getByRole("checkbox", { name: "启用本存档的扩展权能" });
+  const initial = Number(await text("study-value"));
+  assert.equal(await toggle.isChecked(), false);
+  await toggle.check();
+  await page.locator("#stage").selectOption("environment"); await click("grant");
+  await click("study"); assert.match(await text("study-result"), /尚未解锁/);
+  assert.equal(Number(await text("study-value")), initial);
+  await toggle.uncheck();
+  await page.locator("#stage").selectOption("fixture-study"); await click("grant");
+  await click("study"); assert.match(await text("study-result"), /开关已关闭/);
+  assert.equal(Number(await text("study-value")), initial);
+  await toggle.check(); await click("study");
+  assert.match(await text("study-result"), /已执行/);
+  assert.equal(Number(await text("study-value")), initial + 1);
+  const on = await save();
+  await toggle.uncheck(); await click("study");
+  assert.match(await text("study-result"), /开关已关闭/);
+  assert.equal(Number(await text("study-value")), initial + 1);
+  assert.equal(await page.locator("#rain").isEnabled(), true);
+  assert.equal(await page.locator("#coins").isDisabled(), true);
+  const off = await save();
+  await loadSave(on); assert.equal(await toggle.isChecked(), true);
+  assert.equal(await save(), on);
+  await loadSave(off); assert.equal(await toggle.isChecked(), false);
+  assert.equal(await save(), off);
+}
+async function checkLateWishAfterImport() {
+  const prior = await save();
+  // Hold only the first request at its async digest. The new session uses the normal planner.
+  await page.evaluate(() => {
+    const digest = SubtleCrypto.prototype.digest;
+    SubtleCrypto.prototype.digest = function (...args) {
+      SubtleCrypto.prototype.digest = digest;
+      const hashed = digest.apply(this, args);
+      return new Promise(resolve => {
+        window.releaseOldWish = async () => {
+          resolve(await hashed);
+          await new Promise(done => setTimeout(done, 0));
+        };
+      });
+    };
+  });
+  await fill("wish-text", "给少女9枚硬币"); await click("submit-wish");
+  await page.waitForFunction(() => typeof window.releaseOldWish === "function");
+  await loadSave(prior);
+  await fill("wish-text", "给少女3枚硬币"); await click("submit-wish");
+  await page.locator("#wish-result").filter({ hasText: "已执行" }).waitFor();
+  await fill("wish-text", "新存档里待发送的愿望");
+  await page.evaluate(() => window.releaseOldWish());
+  assert.equal(await text("wish-result"), "愿望已执行。");
+  assert.equal(await page.locator("#wish-text").inputValue(), "新存档里待发送的愿望");
+  assert.match(await text("inventory"), /28 枚硬币/);
+  assert.equal(await page.locator("#submit-wish").isEnabled(), true);
+  await loadSave(prior);
+}
 try {
   await page.goto(new URL("../dist/p5/index.html", import.meta.url).href);
   assert.equal(await page.getByRole("button", { name: "让起居室下雨" }).isDisabled(), true);
@@ -23,7 +85,9 @@ try {
   // Exercise intervention and replay from a fresh world, independent of any ordinary P4 turn in flight.
   await page.reload();
   await page.locator("#lab summary").click();
+  await checkExtensionSettings();
   await page.locator("#stage").selectOption("final"); await click("grant");
+  await checkLateWishAfterImport();
   await click("rain"); assert.match(await text("scene"), /下雨/);
   await click("coins"); assert.match(await text("inventory"), /27 枚硬币/);
   await fill("wish-text", "给少女3枚硬币"); await click("submit-wish");
@@ -66,5 +130,5 @@ try {
   assert.match(await text("outcome"), /已经实现/);
   assert.equal(await save(), diarySave);
   assert.deepEqual(requests, []); assert.deepEqual(errors, []);
-  console.log("P5 Chromium " + browser.version() + " file:// offline: gated controls, separate speech and wishes, cross-day opportunity, byte-identical replay, two-way manual imports through the P4 chat/diary and P5 player screens passed. HTTP(S)=0, page errors=0.");
+  console.log("P5 Chromium " + browser.version() + " file:// offline: default-off extension setting, stage isolation, on/off imports, late wish after switching, separate speech and wishes, cross-day opportunity, byte-identical replay and P4/P5 manual round trips passed. HTTP(S)=0, page errors=0.");
 } finally { await browser.close(); }

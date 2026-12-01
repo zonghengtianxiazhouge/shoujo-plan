@@ -1,10 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { divineLab, labStart, workshopPlan } from "../src/content/divine-lab.ts";
+import { divineLab, labStart, studyPower, workshopPlan } from "../src/content/divine-lab.ts";
 import { startStoryWorld, storyView } from "../src/story/runtime.ts";
 import { knownBy } from "../src/story/ledger.ts";
 import { createDivineRegistry, directPower, divineView, outcome, restoreDivine } from "../src/divine/runtime.ts";
-import { GRANT } from "../src/divine/protocol.ts";
+import { GRANT, SET_EXTENSIONS } from "../src/divine/protocol.ts";
 import { WishService } from "../src/divine/wishes.ts";
 import type { WishModel } from "../src/divine/wishes.ts";
 import type { WishFrame } from "../src/divine/wish-contract.ts";
@@ -110,6 +110,35 @@ test("illegal first plan can be repaired once, impossible, unknown and oversized
   assert.equal(n, 3);
   assert.equal((await new WishService(engine, config, { port: mockWishPlanner }).submit("impossible", "让她一定接受一切")).status, "impossible");
   assert.deepEqual(engine.snapshot(), before);
+});
+test("plans cannot change the player setting and a pending wish honors a player's intervening opt-out", async () => {
+  const { engine, config } = lab();
+  config.policy.stages.test = [studyPower, SET_EXTENSIONS, "extension.unregistered"];
+  engine.runBehavior(GRANT, "test");
+  const privileged = { operations: [{ op: studyPower, delta: 2 }] };
+  const setting = { operations: [{ op: SET_EXTENSIONS, value: true }] };
+  const before = engine.snapshot();
+  assert.throws(() => directPower(engine, "forged", setting), /注册授权/);
+  for (const invalid of [privileged, setting]) {
+    const service = new WishService(engine, config, { port: model(() => plan(invalid)) });
+    assert.equal((await service.submit("bad", "打开开关")).status, "invalid");
+  }
+  assert.deepEqual(engine.snapshot(), before);
+  engine.runBehavior(SET_EXTENSIONS, true);
+  assert.throws(() => directPower(engine, "missing", { operations: [{ op: "extension.unregistered", delta: 1 }] }), /注册授权/);
+  const entered = deferred<void>(), release = deferred<void>();
+  const service = new WishService(engine, config, { port: model(async (frame) => {
+    if (frame.phase === "verify") { entered.resolve(); await release.promise; return yes; }
+    return plan(privileged);
+  }) });
+  const pending = service.submit("late", "增加两点知识");
+  await entered.promise;
+  engine.runBehavior(SET_EXTENSIONS, false);
+  const closed = engine.snapshot(); release.resolve();
+  assert.equal((await pending).status, "invalid");
+  assert.deepEqual(engine.snapshot(), closed);
+  engine.runBehavior(SET_EXTENSIONS, true);
+  assert.equal((await service.submit("fresh", "增加两点知识")).status, "applied");
 });
 test("reverse replies replan from the new balance; duplicates settle once and never call a model after loading", async () => {
   const { engine, config, registry } = lab();
