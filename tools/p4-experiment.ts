@@ -13,6 +13,8 @@ import { mockSettings } from "../src/model/tasks.ts";
 import type { Task } from "../src/model/language.ts";
 
 const start={seed:20261201,startMs:Date.UTC(2026,11,7,7)};
+let networkAttempts=0;
+globalThis.fetch=async()=>{networkAttempts++;throw new Error("离线实验禁止联网");};
 const life=interactionLife(), options=interactionOptions(), registry=createInteractionRegistry(life,campusStories(),options);
 const direct=startInteractionWorld(registry,start);
 direct.setRate("offline",1);
@@ -39,8 +41,9 @@ assert.equal(calls.daily,180);
 assert.equal(Object.values(settled.pages).filter(p=>p.result?.mode==="mock").length,180);
 const loaded=restoreInteractionWorld(registry,life,options,readManualSave(writeManualSave(split.snapshot())));
 assert.equal(digest(loaded.snapshot()),digest(split.snapshot()));
-const report={start,days:90,actors:Object.keys(life.actors),checkpointDay:45,offlineNetworkCalls:0,
-  purePending:pages.length,pureDiaries:0,mockDiaries:calls.daily,mockCalls:calls,expiredStories:Object.values(settled.jobs)
+assert.equal(networkAttempts,0);
+const report={start,days:90,actors:Object.keys(life.actors),checkpointDay:45,offlineNetworkCalls:networkAttempts,
+  purePending:pages.length,pureDiaries:pages.filter(p=>p.result).length,mockDiaries:calls.daily,mockCalls:calls,expiredStories:Object.values(settled.jobs)
     .filter(j=>j.task==="story" && j.status==="expired").length,worldDigest:digest(expected),segmentedDigest:digest(actual),
   roundTripDigest:digest(loaded.snapshot()),memories:Object.fromEntries(Object.entries(settled.memories).map(([id,m])=>[id,m.length]))};
 await mkdir("dist/p4-evidence",{recursive:true});
