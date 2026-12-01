@@ -13,6 +13,8 @@
     "simulate:life": "node tools/life-experiment.ts",
     "simulate:story": "node tools/story-experiment.ts",
     "build": "node tools/build.mjs",
+    "postbuild": "node tools/build-p5.mjs",
+    "posttest:browser": "node tools/p5-browser.mjs",
     "check": "npm run typecheck && npm test && npm run simulate && npm run simulate:life && npm run simulate:story && npm run build",
     "test:browser": "node tools/browser-smoke.mjs"
   },

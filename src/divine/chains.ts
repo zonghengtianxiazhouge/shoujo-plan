@@ -2,12 +2,13 @@ import { integer, json } from "../core/json.ts";
 import type { Json } from "../core/json.ts";
 import type { LifeConfig } from "../life/types.ts";
 import { definition, row } from "../story/schema.ts";
-import type { DeclaredEffect, Definition, Limit, ObservationRule, Score } from "../story/types.ts";
+import type { Check, DeclaredEffect, Definition, Limit, ObservationRule, Score } from "../story/types.ts";
 import { closed, id, list, minute, ref } from "./protocol.ts";
 
 export type OpportunityRules = {
   willingness: Record<string, Omit<Score, "actor">>;
   activities: string[];
+  encounters?: Record<string, Omit<Check, "id" | "actor" | "maximum" | "unlock">>;
 };
 export function activityAllowed(action: string, entries: Json[], rules: OpportunityRules, require: (op: string) => void,
   voluntary: boolean): void {
@@ -60,6 +61,15 @@ export function compileChain(raw: Json, life: LifeConfig, limits: Limit, rules: 
       const effects = list(s.effects ?? [], 8).map((e) => effect(e, life, require));
       nodes[key] = { kind: "objective", start: s.start!, end: s.end!, conditions: list(s.conditions ?? [], 8),
         branches: [{ on: "done", next, tag: "divine-occurrence", effects, observations: witnesses(life, effects) }] };
+    } else if (kind === "encounter") {
+      const s = row(step, "kind actor rule start end", "世界遭遇");
+      const ruleset = rules.encounters ?? {};
+      const check = ruleset[ref(s.rule, ruleset)]!;
+      const actor = ref(s.actor, life.actors);
+      nodes[key] = { kind: "encounter", start: s.start!, end: s.end!,
+        check: { ...check, id: key + "-check", actor, maximum: 1 },
+        branches: [{ on: "pass", next, tag: "divine-encounter-passed" },
+          { on: "fail", next: "failed", tag: "divine-encounter-missed" }] };
     } else if (kind === "invitation") {
       const s = row(step, "kind actor actors action places start end earliest latest", "机会邀约");
       const actor = ref(s.actor, rules.willingness);

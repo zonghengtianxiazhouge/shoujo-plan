@@ -7,7 +7,8 @@ import type { Json } from "../core/json.ts";
 export function divineLab(): DivineConfig {
   return { life: { ...campusLife(), id: "divine-lab.v1" }, policy: defaultPolicy(),
     opportunities: { willingness: { lead: { base: 12, threshold: 19, trait: "hobby", weight: 1 },
-      friend: { base: 12, threshold: 19, trait: "hobby", weight: 1 } }, activities: ["book-browse"] } };
+      friend: { base: 12, threshold: 19, trait: "hobby", weight: 1 } }, activities: ["book-browse"],
+      encounters: { recognition: { attribute: "knowledge", base: .25, weight: .5 } } } };
 }
 export const labStart = { seed: 6205, startMs: Date.UTC(2026, 11, 5, 12) };
 export function workshopPlan(actor = "lead", key = "workshop"): Json {

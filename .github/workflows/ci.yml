@@ -27,6 +27,11 @@ jobs:
       - run: npm run test:browser
       - uses: actions/upload-artifact@v6
         with:
+          name: shoujo-p5-html
+          path: dist/p5/index.html
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v6
+        with:
           name: shoujo-debug-html
           path: dist/index.html
           if-no-files-found: error

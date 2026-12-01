@@ -9,7 +9,7 @@ export const wishInstructions = [
   "提案用 {kind:'plan',plan:{operations:[...]}}。无法满足用 {kind:'impossible'}。禁止附加字段、脚本或修改真实授权。每次尝试有有限查询步数。",
   "直接动作 weather(op,place,weather=rain|clear|cloudy)、environment(op,place,closed)、resource(op,actor,key,delta)。",
   "世界注册 place(op,id,label,via,minutes)、facility(op,id,place)、item(op,id,label,capacity)、person(op,id,label,place)、activity(op,id,label,place,minutes,facility?,reward?:{item,amount})、schedule(op,id,actor,activity,place,days,start,window)。",
-  "chain.create / chain.revise 用 {op,id,version,deadline,steps}，分钟相对注册时刻；机会会由现有模拟结算。步骤 occasion(kind,start,end,conditions?,effects?) 或 invitation(kind,actor,actors,action,places,start,end,earliest,latest)。",
+  "chain.create / chain.revise 用 {op,id,version,deadline,steps}，分钟相对注册时刻；机会会由现有模拟结算。步骤 occasion(kind,start,end,conditions?,effects?) 、encounter(kind,actor,rule,start,end) 或 invitation(kind,actor,actors,action,places,start,end,earliest,latest)。",
   "occasion 仅接受已授权的 resource(type,actor,key,delta) 和 environment(type,place,closed) 效果。chain.cancel 用 {op,target}。注册敏感扩展仅接受已授权的精确 op 和 delta。",
   "verify 阶段独立核对愿望与实际拟执行的全部结构化动作，核对明确约束、附带影响和是否遗漏。仅返回 {kind:'match'} 或 {kind:'mismatch'}。语义不确定应返回 mismatch。不要向玩家透露幕后计划。",
 ].join("\n");

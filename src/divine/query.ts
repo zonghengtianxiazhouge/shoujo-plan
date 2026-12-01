@@ -55,7 +55,7 @@ export function freezeQueries(engine: SimulationEngine, config: DivineConfig, re
       case "schedules": return json(Object.fromEntries(Object.entries(people).map(([k, p]) =>
         [k, { weekly: life.actors[k]!.weekly, overrides: p.overrides, outcomes: p.plans, active: p.active }])));
       case "powers": return { stages: state.stages, unlocked: state.powers, extensions: config.policy.extensions.enabled
-        ? json(config.policy.extensions.attributes) : {}, willingness: json(config.opportunities.willingness), offerable: config.opportunities.activities };
+        ? json(config.policy.extensions.attributes) : {}, willingness: json(config.opportunities.willingness), offerable: config.opportunities.activities, encounters: json(config.opportunities.encounters ?? {}) };
       case "conditions": return { environment: a["life.environment"]!, commitments: Object.fromEntries(
         Object.entries(story.active).filter(([, c]) => c.slot).map(([k, c]) => [k, c.slot])), limits: story.limits };
       default: throw new Error("没有该只读查询");

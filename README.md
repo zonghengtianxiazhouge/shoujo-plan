@@ -4,6 +4,12 @@
 
 **当前阶段：P3 动态故事试验场。校园支线沿用 P2 世界运行；正式角色与剧情尚未实现。**
 
+## P5 神权试玩
+
+构建后打开 `dist/p5/index.html`，或解压 Actions 的 `shoujo-p5-html` 后打开 `index.html`。在「离线试验与手动存档」授予测试阶段，再通过独立入口直接干预或许愿。最终阶段的试验愿望「想给她一个小惊喜」会登记一个机会。推进时间后查看少女是否赴约及实际结果。规划使用离线测试模型。
+
+[P5 产品设计（V0.6）](docs/design/v0.6/00_P5_神权与许愿.md) · [验收与复现](docs/architecture/p5-test-report.md) · [定向源码研究](docs/research/p5-source-study.md)
+
 ## 从这里开始
 
 - [P3 动态故事系统设计与验收（V0.4）](docs/design/v0.4/00_P3_动态故事系统设计与验收.md)
