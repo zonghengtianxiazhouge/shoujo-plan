@@ -8,7 +8,8 @@ import { COUNTER, createDebugRegistry, ENQUEUE_TEST, LAST_DRAW, startDebugWorld 
 import { createLifeRegistry, startLifeWorld } from "../life/runtime.ts";
 import type { EngineSnapshot } from "../core/world.ts";
 import type { RuntimeCacheStore } from "../storage/port.ts";
-import { readManualSave, readRuntimeCache, writeManualSave, writeRuntimeCache } from "../storage/schemas.ts";
+import { readRuntimeCache, writeManualSave, writeRuntimeCache } from "../storage/schemas.ts";
+import { onManualImport } from "./manual-import.ts";
 import { initialVirtualTime, OnlineSession, resumeCached } from "./session.ts";
 import { attachLifePanel } from "./life-panel.ts";
 import { attachStoryPanel } from "./story-panel.ts";
@@ -224,36 +225,23 @@ function restore(snapshot: EngineSnapshot): SimulationEngine {
   if (interactionMode) return restoreInteractionWorld(registry,life,options,snapshot);
   return storyMode ? restoreStoryWorld(registry, life, snapshot) : new SimulationEngine(registry, snapshot);
 }
-let latestImport = 0;
-byId<HTMLInputElement>("import").addEventListener("change", async (event) => {
-  const input = event.currentTarget as HTMLInputElement;
-  const file = input.files?.[0];
-  if (!file) return;
-  const request = ++latestImport;
-  input.value = "";
-  try {
-    const text = await file.text();
-    if (request !== latestImport) return;
-    const snapshot = readManualSave(text);
-    const ruleset = snapshot.world.ruleset;
-    const upgrading = storyMode && !interactionMode && ruleset === lifeLab.id;
-    const fromStory = interactionMode && ruleset === "story-lab.v1";
-    if (ruleset !== registry.id && !upgrading && !fromStory) {
-      if (ruleset === "debug.v1") throw new Error("这是 P0/P1 旧档，请打开下方的旧调试台导入。");
-      if (ruleset === lifeLab.id) throw new Error("这是 P2 生活存档，请返回 P2 调试台导入。");
-      if (ruleset === "story-lab.v1") throw new Error("这是 P3 故事存档，请打开 P3 调试台导入。");
-    }
-    const engine = fromStory ? upgradeStoryWorld(registry, life, options, snapshot) :
-      upgrading ? upgradeP2(snapshot, registry) : restore(snapshot);
-    installSession(engine);
-    checkpoint();
-    if (store && !cacheBlocked) cacheStatus("自动缓存已更新为导入的存档。");
-    setStatus(fromStory ? "已导入 P3 故事存档，从当前日期开始整理日记。" :
-      upgrading ? "已从这一刻开启 P3，旧生活历史已保留。" : "已导入手动存档。");
-  } catch (error) {
-    if (request === latestImport) setStatus(`导入失败：${explain(error)}`);
+onManualImport(byId<HTMLInputElement>("import"), (snapshot) => {
+  const ruleset = snapshot.world.ruleset;
+  const upgrading = storyMode && !interactionMode && ruleset === lifeLab.id;
+  const fromStory = interactionMode && ruleset === "story-lab.v1";
+  if (ruleset !== registry.id && !upgrading && !fromStory) {
+    if (ruleset === "debug.v1") throw new Error("这是 P0/P1 旧档，请打开下方的旧调试台导入。");
+    if (ruleset === lifeLab.id) throw new Error("这是 P2 生活存档，请返回 P2 调试台导入。");
+    if (ruleset === "story-lab.v1") throw new Error("这是 P3 故事存档，请打开 P3 调试台导入。");
   }
-});
+  const engine = fromStory ? upgradeStoryWorld(registry, life, options, snapshot) :
+    upgrading ? upgradeP2(snapshot, registry) : restore(snapshot);
+  installSession(engine);
+  checkpoint();
+  if (store && !cacheBlocked) cacheStatus("自动缓存已更新为导入的存档。");
+  setStatus(fromStory ? "已导入 P3 故事存档，从当前日期开始整理日记。" :
+    upgrading ? "已从这一刻开启 P3，旧生活历史已保留。" : "已导入手动存档。");
+}, (error) => setStatus(`导入失败：${explain(error)}`));
 byId("rebuild-cache").addEventListener("click", () => withWorld(() => {
   cacheBlocked = false;
   byId("rebuild-cache").hidden = true;
