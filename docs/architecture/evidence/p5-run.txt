@@ -66,3 +66,41 @@ Actions run 46706825020, job 142855141134 (unmodified lines from GitHub runner s
 
 Local supplemental browser test over loopback HTTP (same two HTML files)
 P5 Chromium 156.0.8078.79 localhost supplemental: gated controls, separate speech and wishes, cross-day opportunity, byte-identical replay, two-way manual imports through the P4 chat/diary and P5 player screens passed. external HTTP(S)=0, page errors=0.
+
+P5 review follow-up | 2026-12-01 UTC
+Implementation 263d691f85daae5b34fb8f2163309dc2f26372ab, base 0b795402a0a543c65ef1c6a874399ebd8a56f742
+Node v24.22.3, npm 11.19.1
+
+$ npm run check (local stdout excerpt; exit 0)
+ℹ tests 100
+ℹ pass 100
+ℹ fail 0
+ℹ skipped 0
+92 d, seed 20261201: 18404 events, queue max 3 / end 3, 2027.1 ms, cache 4694790 chars
+92 d, seed 7: 18499 events, queue max 10 / end 3, 1724.1 ms, cache 4699150 chars
+92 d, seed 1510744102: 18465 events, queue max 10 / end 3, 1466 ms, cache 4692154 chars
+dist/index.html — 184786 bytes
+dist/p5/index.html — 169354 bytes
+
+$ node --test tests/divine-lifecycle.test.ts tests/divine-world.test.ts tests/divine-wishes.test.ts (local stdout excerpt; exit 0)
+✔ plans cannot change the player setting and a pending wish honors a player's intervening opt-out (4.890003ms)
+✔ extension settings belong to one save, preserve legacy bytes and replay independently from grants (8.251462ms)
+ℹ tests 27
+ℹ pass 27
+ℹ fail 0
+ℹ skipped 0
+
+$ node tools/p5-joint.mjs (local stdout; exit 0)
+P4/P5 joint: P4 understanding, expression at a generated place, two daily pages, witnessed P3 memory, private labels and planning isolation, P3 consent/refusal, byte-identical combined saves and no-history P4 migration passed. Paid calls=0.
+
+Migration probe / same manual saves loaded with current code (local stdout; exit 0)
+d775a1a stock save: 26044 bytes; setting OFF, no additional grant/history, byte-identical after restore and after denied operation.
+d775a1a custom save: 28625 bytes; setting OFF, no additional grant/history, byte-identical after restore and after denied operation.
+
+Supplemental Chromium over localhost (local stdout; exit 0)
+P5 Chromium 156.0.8078.79 localhost supplemental: default-off extension setting, stage isolation, on/off imports, late wish after switching, separate speech and wishes, cross-day opportunity, byte-identical replay and P4/P5 manual round trips passed. external HTTP(S)=0, page errors=0.
+
+Actions run 46709314599, job 142864118907 (GitHub runner stdout; success)
+2026-12-01T17:59:43.0409621Z P4/P5 joint: P4 understanding, expression at a generated place, two daily pages, witnessed P3 memory, private labels and planning isolation, P3 consent/refusal, byte-identical combined saves and no-history P4 migration passed. Paid calls=0.
+2026-12-01T18:00:11.8270679Z 离线浏览器验收通过：Chromium 141.0.7390.37，file://，0 HTTP(S) 请求；P0～P4、两阶段交流、角色隔离、按日阅读与导入恢复通过。
+2026-12-01T18:00:14.8090046Z P5 Chromium 141.0.7390.37 file:// offline: default-off extension setting, stage isolation, on/off imports, late wish after switching, separate speech and wishes, cross-day opportunity, byte-identical replay and P4/P5 manual round trips passed. HTTP(S)=0, page errors=0.
