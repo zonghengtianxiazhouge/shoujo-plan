@@ -102,6 +102,11 @@ export class SimulationEngine {
     this.#invoke("behavior", id, input, def.run);
   }
 
+  // Use the normal transaction, including staged RNG and timers, then discard it.
+  inspectBehavior(id: string, input: Json): void {
+    this.#invoke("behavior", id, input, this.#registry.behavior(id).run, false);
+  }
+
   advanceOnline(elapsedMs: number): number {
     const next = new VirtualClock(this.#clock.snapshot());
     const advance = next.advanceOnline(elapsedMs);
@@ -159,7 +164,7 @@ export class SimulationEngine {
     return { atMs: integer(atMs, "事件时间", this.#nowMs, MAX_TIME_MS), sequence, id, payload: json(payload) };
   }
 
-  #invoke(kind: "behavior" | "event", id: string, input: Json, run: (context: SimulationContext, data: Json) => void): void {
+  #invoke(kind: "behavior" | "event", id: string, input: Json, run: (context: SimulationContext, data: Json) => void, commit = true): void {
     const payload = json(input);
     const atMs = this.#nowMs;
     const attributes = new Map<string, Json>();
@@ -185,6 +190,7 @@ export class SimulationEngine {
       note: (key, data) => { notes.push({ atMs, kind: "note", id: identifier(key), payload: json(data) }); },
     }, json(payload));
     if (result !== undefined) throw new Error(`${id} 必须同步结算且不返回值`);
+    if (!commit) return;
     for (const [key, value] of attributes) this.#attributes.set(key, value);
     for (const key of canceled) this.#queue.remove(key);
     for (const event of events) if (!canceled.has(event.sequence)) this.#queue.push(event);
