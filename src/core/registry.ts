@@ -1,5 +1,6 @@
 import { identifier, json } from "./json.ts";
 import type { Json } from "./json.ts";
+import type { WorldState } from "./world.ts";
 
 export interface SimulationContext {
   readonly nowMs: number;
@@ -24,6 +25,7 @@ export interface EventDefinition extends Definition {
 }
 export interface SystemDefinition extends Definition {
   readonly register: (registry: Registrations) => void;
+  readonly validateRestore?: (world: WorldState) => void;
 }
 export interface Registrations {
   registerAttribute(definition: AttributeDefinition): void;
@@ -64,6 +66,10 @@ export class SimulationRegistry implements Registrations {
 
   seal(): void {
     this.#sealed = true;
+  }
+
+  validateRestore(world: WorldState): void {
+    for (const system of this.#systems.values()) system.validateRestore?.(world);
   }
 
   attribute(id: string): AttributeDefinition {

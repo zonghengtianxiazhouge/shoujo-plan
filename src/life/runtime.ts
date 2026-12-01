@@ -5,6 +5,8 @@ import { addTime, identifier, integer, record } from "../core/json.ts";
 import type { Json } from "../core/json.ts";
 import { SimulationRegistry } from "../core/registry.ts";
 import type { SimulationContext } from "../core/registry.ts";
+import type { ScheduledEvent } from "../core/scheduler.ts";
+import type { WorldState } from "../core/world.ts";
 import { applyEffects, finishDue, nextAction, progress } from "./actions.ts";
 import type { ActionWorld } from "./actions.ts";
 import { bound, markNeedChecks, nextNeed, project, settle } from "./attributes.ts";
@@ -17,6 +19,7 @@ import type { Actor, Command, Environment, Fact, LifeConfig, Override, Person, R
 const ENV = "life.environment";
 const BOOT = "life.boot";
 export const WAKE = "life.wake";
+const DECIDE = "life.decide";
 export const INPUT = "life.input";
 const ENCOUNTER = "life.encounter";
 const actorKey = (id: string) => `life.person.${id}`;
@@ -268,10 +271,37 @@ function applyCommand(config: LifeConfig, ctx: SimulationContext, cmd: Command):
   ctx.setAttribute(actorKey(cmd.actor), person);
 }
 
+// A stable snapshot has one queued wake per initialized actor. A partial snapshot may
+// instead contain its same-time decision if the wake committed before another event failed.
+function assertWakeReferences(config: LifeConfig, world: WorldState): void {
+  const pending = new Map<string, ScheduledEvent>();
+  const sequences = new Set(world.events.map((event) => event.sequence));
+  for (const event of world.events) {
+    if (event.id !== WAKE && event.id !== DECIDE) continue;
+    const actor = event.payload;
+    if (typeof actor !== "string" || !Object.hasOwn(config.actors, actor) || pending.has(actor)) {
+      throw new Error("存档唤醒引用存在未知角色或重复事件");
+    }
+    pending.set(actor, event);
+  }
+  const booted = world.attributes[BOOT] === true;
+  for (const id of Object.keys(config.actors)) {
+    const { timer } = fromJson<Person>(world.attributes[actorKey(id)]!);
+    const event = pending.get(id);
+    if (!booted && timer === null && !event) continue;
+    if (booted && timer && event?.atMs === timer.at) {
+      if (event.id === WAKE && event.sequence === timer.sequence) continue;
+      if (event.id === DECIDE && event.atMs === world.nowMs &&
+          event.sequence > timer.sequence && !sequences.has(timer.sequence)) continue;
+    }
+    throw new Error(`存档唤醒引用不匹配：${id}`);
+  }
+}
+
 // Input events are enqueued before the coalesced decision at that instant.
 export function createLifeRegistry(config: LifeConfig): SimulationRegistry {
   const registry = new SimulationRegistry(config.id);
-  registry.registerSystem({ id: "life", register(r) {
+  registry.registerSystem({ id: "life", validateRestore: (world) => assertWakeReferences(config, world), register(r) {
     r.registerAttribute({ id: ENV, initial: { closed: [] }, accepts: (v) => object(v) && Array.isArray(v.closed) &&
       v.closed.every((id) => typeof id === "string" && Object.hasOwn(config.places, id)) });
     r.registerAttribute({ id: BOOT, initial: false, accepts: (v) => typeof v === "boolean" });
@@ -298,8 +328,8 @@ export function createLifeRegistry(config: LifeConfig): SimulationRegistry {
       }
       ctx.scheduleAt(nextEncounter(config, ctx.nowMs), ENCOUNTER, null);
     } });
-    r.registerEvent({ id: WAKE, handle(ctx, id) { ctx.scheduleAt(ctx.nowMs, "life.decide", id); } });
-    r.registerEvent({ id: "life.decide", handle(ctx, id) { runWake(config, ctx, identifier(id)); } });
+    r.registerEvent({ id: WAKE, handle(ctx, id) { ctx.scheduleAt(ctx.nowMs, DECIDE, id); } });
+    r.registerEvent({ id: DECIDE, handle(ctx, id) { runWake(config, ctx, identifier(id)); } });
   } });
   return registry;
 }

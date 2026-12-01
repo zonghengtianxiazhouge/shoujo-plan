@@ -176,6 +176,16 @@ try {
   assert.doesNotMatch(await life.locator("#life-action").innerText(), /回应神明/);
   await life.locator("#import").setInputFiles({ name: "old.json", mimeType: "application/json", buffer: savedText });
   await life.waitForFunction(() => document.querySelector("#status").textContent.includes("P0/P1 旧档"));
+  const damagedLife = JSON.parse(lifeText);
+  const lifeWorld = damagedLife.data.world.data;
+  const missingSequence = lifeWorld.attributes["life.person.lead"].timer.sequence;
+  lifeWorld.events = lifeWorld.events.filter((event) => event.sequence !== missingSequence);
+  const beforeBadLife = await currentMs(life);
+  await life.locator("#import").setInputFiles({
+    name: "p2-missing-wake.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(damagedLife)),
+  });
+  await life.waitForFunction(() => document.querySelector("#status").textContent.includes("导入失败：存档唤醒引用"));
+  assert.equal(await currentMs(life), beforeBadLife);
   await life.locator("#import").setInputFiles({ name: "p2.json", mimeType: "application/json", buffer: lifeText });
   await life.waitForFunction(() => document.querySelector("#status").textContent === "已导入手动存档。");
   assert.match(await life.locator("#life-action").innerText(), /在教室学习[\s\S]*回应神明/);
