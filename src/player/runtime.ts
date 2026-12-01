@@ -9,10 +9,17 @@ import { readManualSave, readRuntimeCache, writeManualSave, writeRuntimeCache } 
 import type { RuntimeCacheStore } from "../storage/port.ts";
 
 export const RUNTIME_KEY = "shoujo.observation.runtime.v1";
+const cacheNotices = {
+  ready: "",
+  protected: "运行缓存无法读取，原缓存已保留。请在设置中读取可用的手动存档。",
+  imported: "自动保存尚未恢复，刷新会丢失本次进度。恢复自动保存会用当前世界替换原缓存。",
+  failed: "自动保存写入失败，原缓存未更改。可以保存到文件，或重试用当前世界恢复自动保存。",
+  unavailable: "浏览器未开放运行缓存，自动保存不可用。请在设置中手动保存到文件。",
+};
 export function playerRuntime(wall: Date, monotonic: () => number, store?: RuntimeCacheStore) {
   const world = campusWorld(initialVirtualTime(wall.valueOf(), -wall.getTimezoneOffset()));
-  let engine = world.start(), fault = false, cacheBlocked = !store;
-  let notice = store ? "" : "浏览器未开放运行缓存，你仍可在设置里手动存档。";
+  let engine = world.start(), fault = "";
+  let cache: keyof typeof cacheNotices = store ? "ready" : "unavailable";
   if (store) {
     try {
       const source = store.read();
@@ -20,10 +27,11 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Runti
         const resumed = resumeCached(world.registry, readRuntimeCache(source), wall.valueOf(), world.restore);
         engine = resumed.engine;
         if (resumed.status === "interrupted") {
-          fault = true; notice = "离线恢复停在最后成功的一刻。原缓存已保留，请在设置中导出或读入存档。";
+          cache = "protected";
+          fault = "离线恢复停在最后成功的一刻。原缓存已保留，请在设置中导出或读入存档。";
         }
       }
-    } catch { cacheBlocked = true; notice = "运行缓存无法读取，原缓存已保留。本次从新世界开始，你仍可手动存档。"; }
+    } catch { cache = "protected"; }
   }
   let session = new OnlineSession(engine, monotonic()), book = notebookReader(engine, world.life);
   function tick(): void {
@@ -31,30 +39,48 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Runti
     try { session.pulse(monotonic()); }
     catch (error) {
       if (!(error instanceof SimulationAdvanceError)) throw error;
-      fault = true; notice = "世界暂停在最后成功的一刻。请在设置中保存进度或读取其他存档。";
+      fault = "世界暂停在最后成功的一刻。请在设置中保存进度或读取其他存档。";
+    }
+  }
+  function writeCurrent(): boolean {
+    if (!store || fault) return false;
+    try {
+      store.write(writeRuntimeCache({ checkpointWallMs: Date.now(), snapshot: engine.snapshot() }));
+      cache = "ready";
+      return true;
+    } catch {
+      cache = "failed";
+      return false;
     }
   }
   function checkpoint(): void {
-    if (cacheBlocked || fault) return;
-    try { store!.write(writeRuntimeCache({ checkpointWallMs: Date.now(), snapshot: engine.snapshot() })); }
-    catch { cacheBlocked = true; notice = "运行缓存未能写入，请在设置里手动保存这段生活。"; }
+    if (cache === "ready") writeCurrent();
+  }
+  function canRecover(): boolean {
+    return !fault && (cache === "imported" || cache === "failed");
   }
   return {
     observe: () => observeWorld(engine, world.life),
     notebook: () => book(),
     town: () => Object.entries(world.life.places).filter(([id]) => world.life.edges.some(e => e.to === id))
       .map(([, p]) => p.label),
-    get notice() { return notice; },
+    get notice() { return fault || cacheNotices[cache]; },
+    get canRecoverCache() { return canRecover(); },
+    recoverCache() {
+      if (!canRecover()) return false;
+      tick();
+      return writeCurrent();
+    },
     tick, checkpoint,
     submit(command: Command) {
       tick();
-      if (fault) throw new Error(notice);
+      if (fault) throw new Error(fault);
       try {
         const result = perform(engine, world.life, command);
         if (result.accepted) checkpoint();
         return result;
       } catch (error) {
-        if (error instanceof SimulationAdvanceError) { fault = true; notice = "世界已暂停，请保存进度或读取其他存档。"; throw new Error(notice); }
+        if (error instanceof SimulationAdvanceError) { fault = "世界已暂停，请保存进度或读取其他存档。"; throw new Error(fault); }
         throw error;
       }
     },
@@ -62,7 +88,8 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Runti
     load(source: string) {
       const loaded = world.restore(readManualSave(source));
       engine = loaded; session = new OnlineSession(engine, monotonic()); book = notebookReader(engine, world.life);
-      fault = false; if (!cacheBlocked) notice = "";
+      fault = "";
+      if (cache === "protected") cache = "imported";
       checkpoint();
     },
   };

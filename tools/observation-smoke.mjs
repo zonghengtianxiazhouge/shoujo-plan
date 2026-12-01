@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { mkdir, readFile } from "node:fs/promises";
 import { chromium } from "playwright-core";
+import { checkObservationRecovery } from "./observation-recovery.mjs";
 import { campusWorld } from "../src/observation/world.ts";
 import { readManualSave,writeManualSave } from "../src/storage/schemas.ts";
 
@@ -106,6 +107,7 @@ try {
   await room.getByRole("button",{name:"关闭",exact:true}).click();
   await room.locator("#time").filter({hasText:"23:01"}).waitFor({timeout:8000});
   await home.close();
+  await checkObservationRecovery(browser,url,out);
   assert.deepEqual(errors,[]);assert.deepEqual(network,[]);
   console.log(`观察界面实测通过：Chromium ${browser.version()}，离线 file://；三种尺寸、双模式和完整存档一致，交流、阵雨、时钟、读档与夜间起居室均已运行。`);
 } finally {await browser.close();}

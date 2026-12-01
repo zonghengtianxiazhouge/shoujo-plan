@@ -27,6 +27,8 @@ export function panels(world:PlayerRuntime,getView:()=>Observation,send:(cmd:Com
       <label class="setting-row">离线倍率<input id="offline-rate" type="number" min="0" max="30" step="0.001" required></label>
       <h3>手动存档</h3><div class="choices"><button id="save-file">${icon("save")}保存到文件</button>
       <label class="file-pick">${icon("load")}读取文件<input class="sr-only" id="load-file" type="file" accept=".json,application/json"></label></div>
+      <p id="cache-status" class="quiet" role="status" hidden></p>
+      <div class="choices"><button id="restore-cache" hidden>恢复自动保存</button></div>
       <p class="quiet">校园试玩版 · 原创角色与场景为可替换的原型素材。交流使用离线短句，阵雨是本版开放的体验神权。</p>`;
     body.querySelector("#pause-world")!.addEventListener("click",()=>{const r=send({type:"pause",paused:!getView().paused});note.textContent=r.text;});
     for(const channel of ["online","offline"] as const) {
@@ -43,18 +45,42 @@ export function panels(world:PlayerRuntime,getView:()=>Observation,send:(cmd:Com
       note.textContent="已导出这一刻的存档。";
     });
     const input=body.querySelector<HTMLInputElement>("#load-file")!;
+    body.querySelector("#restore-cache")!.addEventListener("click",()=>{
+      const restored=world.recoverCache();
+      refresh();
+      note.textContent=restored?"自动保存已恢复，当前世界已写入运行缓存。":"自动保存未恢复，你仍可将当前世界保存到文件。";
+      if(restored) input.focus();
+    });
     input.addEventListener("change",async()=>{
       const file=input.files?.[0];if(!file)return;
-      try {world.load(await file.text());loaded();settingControls();refresh();note.textContent="已回到存档中的那一刻。";}
-      catch {note.textContent="未能读取：文件损坏或不属于校园观察版。当前世界没有改变。";}
-      finally {input.value="";}
+      const current=()=>input.isConnected&&input.files?.[0]===file;
+      try {
+        const source=await file.text();
+        if(!current())return;
+        world.load(source);
+      } catch {
+        if(current())note.textContent="未能读取：文件损坏或不属于校园观察版。当前世界没有改变。";
+        return;
+      } finally {
+        if(current())input.value="";
+      }
+      loaded();
+      const view=getView();
+      body.querySelector<HTMLInputElement>("#online-rate")!.value=String(view.rate);
+      body.querySelector<HTMLInputElement>("#offline-rate")!.value=String(view.offlineRate);
+      note.textContent=world.notice?"已回到存档中的那一刻。自动保存仍不可用。":"已回到存档中的那一刻。";
     });
   }
   function refresh() {
     if(!panel.open||!active)return;
     const v=getView();
     if(active==="settings") {
-      body.querySelector("#pause-world")!.textContent=v.paused?"让时间继续":"暂停时间"; return;
+      body.querySelector("#pause-world")!.textContent=v.paused?"让时间继续":"暂停时间";
+      const status=body.querySelector<HTMLElement>("#cache-status")!;
+      if(status.textContent!==world.notice) status.textContent=world.notice;
+      status.hidden=!world.notice;
+      body.querySelector<HTMLButtonElement>("#restore-cache")!.hidden=!world.canRecoverCache;
+      return;
     }
     if(active==="power")return;
     const entries=active==="memory"?world.notebook().memories:active==="history"?world.notebook().history:null;
@@ -68,7 +94,7 @@ export function panels(world:PlayerRuntime,getView:()=>Observation,send:(cmd:Com
   }
   function open(which:Panel) {
     active=which;last="";title.textContent=titles[which];note.textContent="";body.replaceChildren();
-    if(which==="settings"){settingControls();note.textContent=world.notice;}
+    if(which==="settings")settingControls();
     if(which==="power") {
       body.innerHTML=`<p>让她所在的地方落下一阵雨。</p><button class="primary" id="call-rain">${icon("rain")}唤来阵雨</button>`;
       body.querySelector("#call-rain")!.addEventListener("click",()=>{panel.close();send({type:"intervene",power:"local-rain"});});

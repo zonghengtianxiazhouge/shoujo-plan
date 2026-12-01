@@ -17,9 +17,10 @@ const world=playerRuntime(new Date(),()=>Math.floor(performance.now()),store);
 const state=new ViewState(preference), scene=sceneRenderer(el("stage")), text=textRenderer(el("text-view"));
 let view:Observation=world.observe(),seenNotice="";
 const setText=(id:string,value:string)=>{const target=el(id);if(target.textContent!==value)target.textContent=value;};
-function feedback(r:Feedback) {
+function feedback(r:Feedback,runtimeNotice=false) {
   const box=el("feedback"), label=document.createElement("b");label.textContent=r.speaker;
   box.replaceChildren(label,document.createTextNode(r.text));box.hidden=false;
+  box.toggleAttribute("data-runtime-notice",runtimeNotice);
 }
 function send(command:Command):Feedback {
   let r:Feedback;
@@ -39,7 +40,11 @@ function draw() {
   if(state.mode==="scene") {setText("scene-place",view.place);setText("scene-action",view.people[0].activity);scene.render(view);}
   else text.render(view);
   panel.refresh();
-  if(world.notice && world.notice!==seenNotice) {seenNotice=world.notice;feedback({speaker:"观察",text:world.notice,accepted:false});}
+  if(world.notice!==seenNotice) {
+    seenNotice=world.notice;
+    if(seenNotice) feedback({speaker:"观察",text:seenNotice,accepted:false},true);
+    else if(el("feedback").hasAttribute("data-runtime-notice")) el("feedback").hidden=true;
+  }
 }
 function refresh(){view=world.observe();draw();}
 function display(mode:Mode,remember:boolean) {
@@ -56,7 +61,7 @@ el("speed").addEventListener("click",()=>panel.open("settings"));el("power").add
 el("dialogue").addEventListener("submit",e=>{
   e.preventDefault();const input=el<HTMLInputElement>("words"), value=input.value.trim();
   if(!value) {
-    const box=el("feedback");box.replaceChildren(document.createTextNode("和她聊聊："));
+    const box=el("feedback");box.removeAttribute("data-runtime-notice");box.replaceChildren(document.createTextNode("和她聊聊："));
     for(const words of ["你好","在做什么？","最近记得什么？"]) {
       const b=document.createElement("button");b.textContent=words;
       b.addEventListener("click",()=>{input.value=words;el<HTMLFormElement>("dialogue").requestSubmit();});
