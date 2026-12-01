@@ -1,0 +1,421 @@
+import { DAY_MS, nextVirtualMidnight } from "../core/clock.ts";
+import { SimulationEngine } from "../core/engine.ts";
+import type { WorldStart } from "../core/engine.ts";
+import { identifier, integer, json } from "../core/json.ts";
+import type { Json } from "../core/json.ts";
+import type { SimulationContext, SimulationRegistry } from "../core/registry.ts";
+import type { EngineSnapshot, WorldState } from "../core/world.ts";
+import { dayNumber } from "../life/calendar.ts";
+import { location } from "../life/places.ts";
+import { createLifeRegistry, startLifeWorld } from "../life/runtime.ts";
+import type { LifeChange } from "../life/runtime.ts";
+import { MINUTE } from "../life/types.ts";
+import type { Fact, LifeConfig, Person } from "../life/types.ts";
+import { evaluate, nodeEnd, resolveRoll } from "./graph.ts";
+import type { Proposal } from "./graph.ts";
+import { addFact, sift, tell } from "./ledger.ts";
+import { actorDep, dependencies } from "./queries.ts";
+import type { QueryWorld } from "./queries.ts";
+import { assertStoryRestore } from "./restore.ts";
+import { definition, limits, row } from "./schema.ts";
+import { applyTraits, branchFact, closeSlot, effectsBlocked, fact, perform } from "./settlement.ts";
+import type { Notify } from "./settlement.ts";
+import { defaultLimits, terminal } from "./types.ts";
+import type { Chain, Definition, Limit, StoryState, Status } from "./types.ts";
+
+export const STORY = "story.world";
+export const STORY_INPUT = "story.input";
+export const STORY_TIMER = "story.timer";
+export const STORY_DAY = "story.day";
+const INIT = "story.init";
+const WATCH = "story.watch";
+const SIGNAL = "story.signal";
+const RESULT = "story.activity-result";
+type Watch = Record<string, string[]>;
+type DailyTemplate = { key: string; days: number[]; afterTag?: string; definition: Json };
+export type StoryOptions = { limits?: Partial<Limit>; initial?: { id: string; definition: Json }[]; daily?: DailyTemplate[] };
+
+const from = <T>(v: Json): T => v as T;
+const defKey = (id: string, v: number) => `${id}@${v}`;
+const get = (ctx: SimulationContext) => from<StoryState>(ctx.getAttribute(STORY));
+const getDef = (s: StoryState, c: Chain) => s.definitions[defKey(c.definition, c.version)]!;
+
+function initial(l: Limit): StoryState {
+  return { limits: l, active: {}, archive: {}, definitions: {}, relationships: {}, facts: [], observations: [],
+    reports: [], day: null, lastDay: null, nextFact: 0, nextObservation: 0, generated: 0, inputs: [] };
+}
+
+function watchOf(state: StoryState): Watch {
+  const out: Watch = {};
+  for (const chain of Object.values(state.active)) {
+    if (chain.status === "paused") continue;
+    const n = getDef(state, chain).nodes[chain.node]!;
+    const keys = n.conditions.flatMap(dependencies);
+    if (n.check?.unlock) keys.push(...dependencies(n.check.unlock.query));
+    for (const effect of n.branches.flatMap((b) => b.effects)) if (effect.type === "resource" && effect.delta < 0)
+      keys.push(actorDep(effect.actor, "resource", effect.key));
+    // Invitations never reserve anything until proposed. A failed affordability check can
+    // re-evaluate when a cost changes only whilst the node is still waiting for its guards.
+    if (chain.slot) {
+      keys.push("environment", ...chain.slot.actors.map((id) => actorDep(id, "schedule")));
+    }
+    for (const key of new Set(keys)) (out[key] ??= []).push(chain.id);
+  }
+  return out;
+}
+
+function save(ctx: SimulationContext, state: StoryState): void {
+  ctx.setAttribute(STORY, state);
+  ctx.setAttribute(WATCH, watchOf(state));
+}
+
+function signal(ctx: SimulationContext, deps: readonly string[], cause?: string): void {
+  const watch = from<Watch>(ctx.getAttribute(WATCH));
+  const keys = [...new Set(deps)].filter((key) => key in watch);
+  if (keys.length) ctx.scheduleAt(ctx.nowMs, SIGNAL, { keys, cause: cause ?? null });
+}
+
+function observeLife(ctx: SimulationContext, change: LifeChange): void {
+  const keys: string[] = [];
+  if (change.kind === "environment") {
+    const state = get(ctx);
+    const entry = addFact(state, ctx.nowMs, { chain: null, tag: change.closed ? "place-closed" : "place-opened", kind: "objective",
+      actors: [], place: change.place, causes: [], related: [], data: { place: change.place }, importance: 1 });
+    // Keep the new fact with the staged life event; explicit notification belongs to a story rule.
+    save(ctx, state);
+    signal(ctx, ["environment", `fact:${entry.tag}`], entry.id);
+    return;
+  }
+  if (change.kind === "schedule") {
+    signal(ctx, [actorDep(change.actor, "schedule")]);
+    return;
+  }
+  const { id, before, after, facts } = change;
+  const watch = from<Watch>(ctx.getAttribute(WATCH));
+  for (const key of Object.keys(watch)) {
+    const [, actor, kind, k] = key.split(":");
+    if (!key.startsWith("actor:") || actor !== id) continue;
+    if (kind === "place" && location(before) !== location(after) ||
+      kind === "busy" && before.active.map((r) => r.serial).join() !== after.active.map((r) => r.serial).join() ||
+      kind === "state" && Boolean(before.statuses[k!]) !== Boolean(after.statuses[k!]) ||
+      kind === "resource" && (before.resources[k!] !== after.resources[k!] ||
+        before.active.some((r) => r.reserved[k!]) !== after.active.some((r) => r.reserved[k!])) ||
+      kind === "attribute" && before.attributes[k!] !== after.attributes[k!] ||
+      kind === "trait" && before.traits[k!] !== after.traits[k!]) keys.push(key);
+  }
+  signal(ctx, keys);
+  for (const f of facts) if (f.origin && (f.phase === "complete" || f.phase === "fail" || f.phase === "interrupt")) {
+    ctx.scheduleAt(ctx.nowMs, RESULT, f);
+  }
+}
+
+function setTimer(ctx: SimulationContext, chain: Chain, at: number): void {
+  if (chain.timer?.at === at) return;
+  if (chain.timer) ctx.cancelEvent(chain.timer.sequence);
+  if (at < ctx.nowMs) throw new Error("剧情唤醒不得早于当前世界时间");
+  chain.timer = { at, sequence: ctx.scheduleAt(at, STORY_TIMER, chain.id) };
+}
+function clearTimer(ctx: SimulationContext, chain: Chain): void {
+  if (chain.timer) ctx.cancelEvent(chain.timer.sequence);
+  chain.timer = null;
+}
+
+function authorize(d: Definition): void {
+  for (const b of Object.values(d.nodes).flatMap((n) => n.branches)) for (const e of b.effects) {
+    if (e.type === "environment" || e.type === "schedule") throw new Error(`外来提案不可直接修改：${e.type}`);
+  }
+}
+
+function register(life: LifeConfig, ctx: SimulationContext, state: StoryState, id: string, raw: Json, proof: string[], trusted = false): void {
+  if (Object.hasOwn(state.active, id) || Object.hasOwn(state.archive, id)) throw new Error("故事实例 ID 已存在，不可复活");
+  if (Object.keys(state.active).length >= state.limits.active) throw new Error("活跃故事容量已满");
+  const d = definition(raw, life, state.limits);
+  if (!trusted) authorize(d);
+  const key = defKey(d.id, d.version);
+  if (state.definitions[key] && JSON.stringify(state.definitions[key]) !== JSON.stringify(d)) throw new Error("同版本定义内容不一致");
+  if (proof.some((id) => !state.facts.some((f) => f.id === id && f.at <= ctx.nowMs))) throw new Error("无效因果引用");
+  state.definitions[key] = d;
+  const chain: Chain = { id, definition: d.id, version: d.version, origin: ctx.nowMs, deadline: ctx.nowMs + d.deadline * MINUTE,
+    status: "pending", node: d.entry, entered: false, visits: {}, timer: null, latest: null, causes: proof,
+    slot: null, locks: {}, started: false, frozenAt: null, decision: { reasons: ["awaiting-opening"] }, traitsSettled: false };
+  state.active[id] = chain;
+  setTimer(ctx, chain, ctx.nowMs + d.nodes[d.entry]!.start * MINUTE);
+}
+
+function wFor(life: LifeConfig, ctx: SimulationContext, state: StoryState, chain: Chain): QueryWorld {
+  return { life, ctx, story: state, chain };
+}
+function end(w: QueryWorld, status: Status, reason: string, notify: Notify): void {
+  const { ctx, chain, story } = w;
+  chain.status = status;
+  clearTimer(ctx, chain);
+  closeSlot(w, notify);
+  const mark = fact(w, `chain-${status}`, status, { reason }, 2);
+  applyTraits(w, getDef(story, chain), mark, notify);
+  delete story.active[chain.id];
+  story.archive[chain.id] = chain;
+  notify([`fact:${mark.tag}`], mark.id);
+}
+
+function advanceBranch(w: QueryWorld, on: string, p: { reasons: string[]; evidence: string[]; score?: number; slot?: Chain["slot"] },
+  notify: Notify): void {
+  const d = getDef(w.story, w.chain);
+  const n = d.nodes[w.chain.node]!;
+  const b = n.branches.find((b) => b.on === on);
+  w.chain.decision = { reasons: p.reasons, result: on, ...(p.score !== undefined ? { score: p.score } : {}) };
+  if (!b) {
+    end(w, on === "timeout" ? "expired" : "failed", on, notify);
+    return;
+  }
+  if (effectsBlocked(w, b.effects)) {
+    if (on === "timeout") { end(w, "expired", "timeout-effects-unavailable", notify); return; }
+    w.chain.decision.reasons.push("effect-resource-unavailable");
+    setTimer(w.ctx, w.chain, nodeEnd(w, n));
+    return;
+  }
+  if (p.slot) {
+    w.chain.slot = p.slot;
+    notify(["appointment"]);
+  }
+  if (on !== "timeout") w.chain.started = true;
+  w.chain.visits[w.chain.node] = (w.chain.visits[w.chain.node] ?? 0) + 1;
+  w.chain.causes.push(...p.evidence);
+  branchFact(w, b, { node: w.chain.node, score: p.score ?? null, reasons: p.reasons }, n.importance, notify);
+  if (terminal.has(b.next)) { end(w, b.next as Status, on, notify); return; }
+  if (n.perform) closeSlot(w, notify);
+  if (on !== "retry" && (w.chain.visits[b.next] ?? 0) >= d.nodes[b.next]!.repeat) {
+    end(w, "failed", "visit-limit", notify);
+    return;
+  }
+  w.chain.node = b.next;
+  w.chain.status = "active";
+  w.chain.entered = on === "retry";
+  // A retry will reach its lock on the first subsequent pass; future relevant signals
+  // can move the same single timer earlier, without polling.
+  setTimer(w.ctx, w.chain, Math.max(w.ctx.nowMs, w.chain.origin + d.nodes[b.next]!.start * MINUTE));
+}
+
+function tick(life: LifeConfig, ctx: SimulationContext, state: StoryState, chain: Chain, notify: Notify): void {
+  if (chain.status === "paused") { end(wFor(life, ctx, state, chain), "expired", "paused-deadline", notify); return; }
+  const w = wFor(life, ctx, state, chain);
+  const n = getDef(state, chain).nodes[chain.node]!;
+  let p = evaluate(w, n);
+  if (n.perform && p.kind === "branch" && p.on === "done") {
+    const result = perform(w, nodeEnd(w, n), notify);
+    w.chain.entered = w.chain.slot?.stage === "actual" || w.chain.entered;
+    p = result.kind === "wait" ? { kind: "wait", at: result.at, reasons: [w.chain.slot?.stage ?? "appointment"] }
+      : { kind: "branch", on: result.kind, reasons: result.reasons, evidence: p.evidence };
+  }
+  if (p.kind === "wait") {
+    const reasons = p.reasons;
+    chain.decision = { reasons };
+    setTimer(ctx, chain, p.at);
+    return;
+  }
+  if (p.kind === "branch") { advanceBranch(w, p.on, p, notify); return; }
+  if (n.branches.filter((b) => ["pass","fail","retry"].includes(b.on)).some((b) => effectsBlocked(w, b.effects))) {
+    chain.decision = { reasons: ["effect-resource-unavailable"] };
+    setTimer(ctx, chain, nodeEnd(w, n));
+    return;
+  }
+  chain.entered = true;
+  const result = resolveRoll(p, chain.locks[p.check.id], ctx.random(), n);
+  chain.locks[p.check.id] = result.lock;
+  const roll = fact(w, "probability-check", "encounter", { check: p.check.id, ...result.lock }, n.importance, [p.check.actor], null, p.evidence);
+  notify([`fact:${roll.tag}`], roll.id);
+  advanceBranch(w, result.on, p, notify);
+}
+
+function input(life: LifeConfig, ctx: SimulationContext, raw: Json): void {
+  const o = row(raw, "op request id definition causes freeze actor to observation limits", "剧情请求");
+  const request = identifier(o.request);
+  const state = get(ctx);
+  if (!state.day) throw new Error("故事世界尚未初始化");
+  if (state.inputs.includes(request)) return;
+  const notify: Notify = (keys, cause) => signal(ctx, keys, cause);
+  if (o.op === "register") {
+    if (o.causes !== undefined && (!Array.isArray(o.causes) || o.causes.length > 8)) throw new Error("因果输入超限");
+    register(life, ctx, state, identifier(o.id), o.definition!, (o.causes as Json[] ?? []).map(identifier));
+  } else if (o.op === "limits") {
+    state.limits = limits({ ...state.limits, ...row(o.limits, Object.keys(defaultLimits).join(" "), "容量") });
+  } else if (o.op === "tell") {
+    const actor = identifier(o.actor);
+    const to = identifier(o.to);
+    if (actor === to || !Object.hasOwn(life.actors, actor) || !Object.hasOwn(life.actors, to)) throw new Error("转述人物无效");
+    const entry = tell(state, ctx.nowMs, actor, to, identifier(o.observation));
+    if (entry) notify([`known:${to}:${entry.tag}`]);
+  } else {
+    const id = identifier(o.id);
+    const chain = Object.hasOwn(state.active, id) ? state.active[id]! : undefined;
+    if (!chain) throw new Error("故事不在运行，不能改写已结束历史");
+    const w = wFor(life, ctx, state, chain);
+    if (o.op === "cancel") end(w, "canceled", "requested", notify);
+    else if (o.op === "pause") {
+      if (chain.status === "paused" || chain.slot && chain.slot.stage !== "soft" ||
+          o.freeze !== undefined && typeof o.freeze !== "boolean") throw new Error("当前不可暂停；执行中的约定可取消");
+      chain.status = "paused";
+      chain.frozenAt = o.freeze === true ? ctx.nowMs : null;
+      clearTimer(ctx, chain);
+      if (chain.frozenAt === null) setTimer(ctx, chain, Math.min(chain.deadline, nodeEnd(w, getDef(state, chain).nodes[chain.node]!)));
+      else if (chain.slot) notify(["appointment"]);
+      fact(w, "chain-paused", "paused", { freeze: chain.frozenAt !== null }, 1);
+    } else if (o.op === "resume") {
+      if (chain.status !== "paused") throw new Error("仅暂停故事可恢复");
+      if (chain.frozenAt !== null) {
+        const delta = ctx.nowMs - chain.frozenAt;
+        chain.origin += delta; chain.deadline += delta; chain.frozenAt = null;
+        if (chain.slot) { chain.slot.start += delta; chain.slot.end += delta; chain.slot.depart += delta; notify(["appointment"]); }
+      }
+      chain.status = "active";
+      fact(w, "chain-resumed", "resumed", null, 1);
+      setTimer(ctx, chain, ctx.nowMs);
+    } else if (o.op === "revise") {
+      const old = getDef(state, chain);
+      const next = definition(o.definition!, life, state.limits);
+      authorize(next);
+      if (next.id !== old.id || next.version !== chain.version + 1 || !next.nodes[chain.node] || next.entry !== old.entry)
+        throw new Error("修订须递增定义版本并保留当前节点");
+      const immutable = new Set([...Object.keys(chain.visits), ...(chain.entered || chain.slot ? [chain.node] : [])]);
+      for (const [id, n] of Object.entries(old.nodes)) {
+        if (n.check && chain.locks[n.check.id]) immutable.add(id);
+        if (immutable.has(id) && JSON.stringify(n) !== JSON.stringify(next.nodes[id])) throw new Error(`不可改写已运行节点：${id}`);
+      }
+      const deadline = chain.origin + next.deadline * MINUTE;
+      if (deadline <= ctx.nowMs || chain.origin + next.nodes[chain.node]!.end * MINUTE <= ctx.nowMs || chain.slot && chain.slot.end > deadline)
+        throw new Error("修订时窗已结束或与约定不兼容");
+      const key = defKey(next.id, next.version);
+      if (state.definitions[key] && JSON.stringify(state.definitions[key]) !== JSON.stringify(next)) throw new Error("同版本修订冲突");
+      state.definitions[key] = next;
+      chain.deadline = deadline;
+      chain.version = next.version;
+      fact(w, "chain-revised", "revised", { version: next.version }, 2);
+      if (chain.status !== "paused") setTimer(ctx, chain, ctx.nowMs);
+      else if (chain.frozenAt === null) setTimer(ctx, chain, nodeEnd(w, next.nodes[chain.node]!));
+    } else throw new Error("未知剧情请求");
+  }
+  state.inputs.push(request);
+  ctx.note("story.accepted-input", raw);
+  save(ctx, state);
+}
+
+export function createStoryRegistry(life: LifeConfig, options: StoryOptions = {}) {
+  const registry = createLifeRegistry(life, observeLife);
+  const config = limits(options.limits ?? {});
+  registry.registerSystem({ id: "story", register(r) {
+    r.registerAttribute({ id: STORY, initial: initial(config), accepts: (v) =>
+      v !== null && typeof v === "object" && !Array.isArray(v) && v.active !== null && typeof v.active === "object" &&
+      Array.isArray(v.facts) && Array.isArray(v.observations) && Array.isArray(v.reports) });
+    r.registerAttribute({ id: WATCH, initial: {}, accepts: (v) => v !== null && typeof v === "object" && !Array.isArray(v) });
+    r.registerBehavior({ id: INIT, run(ctx, raw) {
+      const state = get(ctx);
+      if (state.day) throw new Error("剧情已初始化");
+      if (raw !== false) for (const item of options.initial ?? []) register(life, ctx, state, identifier(item.id), item.definition, [], true);
+      const at = nextVirtualMidnight(ctx.nowMs);
+      state.day = { at, sequence: ctx.scheduleAt(at, STORY_DAY, null) };
+      save(ctx, state);
+    } });
+    r.registerBehavior({ id: STORY_INPUT, run(ctx, payload) { input(life, ctx, payload); } });
+    r.registerEvent({ id: STORY_TIMER, handle(ctx, raw) {
+      const state = get(ctx);
+      const chain = state.active[identifier(raw)];
+      if (!chain || chain.timer?.at !== ctx.nowMs) return; // Canceled/obsolete chain cannot emit another result.
+      chain.timer = null;
+      tick(life, ctx, state, chain, (deps, cause) => signal(ctx, deps, cause));
+      save(ctx, state);
+    } });
+    r.registerEvent({ id: SIGNAL, handle(ctx, raw) {
+      const { keys, cause } = from<{ keys: string[]; cause: string | null }>(raw);
+      const state = get(ctx);
+      const watch = watchOf(state);
+      for (const id of new Set(keys.flatMap((key) => watch[key] ?? []))) {
+        const chain = state.active[id]!;
+        if (cause && cause !== chain.latest && !chain.causes.includes(cause)) chain.causes.push(cause);
+        setTimer(ctx, chain, ctx.nowMs);
+      }
+      save(ctx, state);
+    } });
+    r.registerEvent({ id: RESULT, handle(ctx, raw) {
+      const f = from<Fact>(raw);
+      const state = get(ctx);
+      const chain = state.active[f.origin!];
+      if (!chain?.slot || !chain.slot.actors.includes(f.actor)) return;
+      const w = wFor(life, ctx, state, chain);
+      const mark = fact(w, f.action === life.travelAction ? "travel-result" : "activity-result", "execution",
+        { action: f.action, actor: f.actor, phase: f.phase, serial: f.serial }, 1, [f.actor], f.place);
+      if (chain.slot.stage === "actual" && f.action === chain.slot.action && f.phase === "complete" && !chain.slot.done.includes(f.actor))
+        chain.slot.done.push(f.actor);
+      if (f.phase !== "complete" || chain.slot.done.length === chain.slot.actors.length || ctx.nowMs >= chain.slot.start)
+        setTimer(ctx, chain, ctx.nowMs);
+      save(ctx, state);
+      signal(ctx, [`fact:${mark.tag}`], mark.id);
+    } });
+    r.registerEvent({ id: STORY_DAY, handle(ctx) {
+      const state = get(ctx);
+      const day = dayNumber(ctx.nowMs) - 1;
+      if (state.lastDay !== null && day <= state.lastDay) return;
+      const report = sift(state, day, Object.keys(life.actors), Object.values(state.active));
+      const newDay = day + 1;
+      const weekday = (newDay + 4) % 7;
+      const meaningful = state.facts.filter((f) => f.at >= day * DAY_MS && f.at < ctx.nowMs && f.importance >= 3).length;
+      for (const candidate of options.daily ?? []) {
+        if (!candidate.days.includes(weekday) || report.generated.length >= state.limits.newPerDay ||
+            (state.limits.importantPerDay > 0 && meaningful > state.limits.importantPerDay && Object.keys(state.active).length > 0) ||
+            Object.keys(state.active).length >= state.limits.active) continue;
+        const cause = candidate.afterTag ? state.facts.slice().reverse().find((f) => f.tag === candidate.afterTag && f.at < ctx.nowMs) : undefined;
+        if (candidate.afterTag && !cause) continue;
+        try {
+          const id = `${candidate.key}-${newDay}`;
+          register(life, ctx, state, id, candidate.definition, cause ? [cause.id] : [], true);
+          report.generated.push(id); state.generated++;
+          ctx.note("story.accepted-input", { op: "daily", id, definition: candidate.definition });
+        } catch (error) {
+          ctx.note("story.draft-rejected", { key: candidate.key, reason: error instanceof Error ? error.message : String(error) });
+        }
+      }
+      state.reports.push(report);
+      state.lastDay = day;
+      const at = ctx.nowMs + DAY_MS;
+      state.day = { at, sequence: ctx.scheduleAt(at, STORY_DAY, null) };
+      ctx.note("story.daily", { day, selected: report.world.length, generated: report.generated });
+      save(ctx, state);
+    } });
+  } });
+  return registry;
+}
+
+export function startStoryWorld(registry: ReturnType<typeof createStoryRegistry>, start: WorldStart): SimulationEngine {
+  const engine = startLifeWorld(registry, start);
+  engine.runBehavior(INIT, true);
+  engine.advanceVirtual(0);
+  return engine;
+}
+
+export function sendStoryInput(engine: SimulationEngine, data: Json): void {
+  engine.runBehavior(STORY_INPUT, data);
+  engine.advanceVirtual(0);
+}
+
+export function storyView(engine: SimulationEngine): StoryState { return from<StoryState>(engine.attribute(STORY)); }
+
+export function restoreStoryWorld(registry: SimulationRegistry, life: LifeConfig, snapshot: EngineSnapshot): SimulationEngine {
+  const engine = new SimulationEngine(registry, snapshot);
+  const state = storyView(engine);
+  assertStoryRestore(snapshot, state, life);
+  if (JSON.stringify(engine.attribute(WATCH)) !== JSON.stringify(watchOf(state))) throw new Error("剧情存档无效：依赖索引不匹配");
+  return engine;
+}
+
+export function upgradeP2(snapshot: EngineSnapshot, registry: SimulationRegistry): SimulationEngine {
+  if (snapshot.world.ruleset !== "life-lab.v1") throw new Error("只可从 P2 生活存档升级");
+  const world: WorldState = { ...snapshot.world, ruleset: registry.id, attributes: { ...snapshot.world.attributes,
+    [STORY]: registry.attribute(STORY).initial, [WATCH]: registry.attribute(WATCH).initial } };
+  for (const key of registry.attributeIds()) if (key.startsWith("life.person.")) {
+    const old = world.attributes[key] as Person;
+    const current = registry.attribute(key).initial as Person;
+    if (!old) throw new Error(`旧存档缺少角色：${key}`);
+    world.attributes[key] = { ...old, resources: { ...current.resources, ...old.resources } };
+  }
+  const engine = new SimulationEngine(registry, { ...snapshot, world });
+  engine.runBehavior(INIT, false);
+  return engine;
+}

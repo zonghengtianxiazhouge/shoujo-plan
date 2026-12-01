@@ -1,0 +1,116 @@
+import { DAY_MS } from "../core/clock.ts";
+import { identifier, integer, json, record } from "../core/json.ts";
+import type { EngineSnapshot } from "../core/world.ts";
+import type { LifeConfig, Person } from "../life/types.ts";
+import { definition, limits } from "./schema.ts";
+import { terminal } from "./types.ts";
+import type { Chain, StoryState } from "./types.ts";
+
+export function assertStoryRestore(snapshot: EngineSnapshot, state: StoryState, life: LifeConfig): void {
+  const now = snapshot.world.nowMs;
+  const fail = (description: string): never => { throw new Error(`剧情存档无效：${description}`); };
+  const l = limits(json(state.limits));
+  const bySequence = new Map(snapshot.world.events.map((e) => [e.sequence, e]));
+  const referenced = new Set<number>();
+  const timer = (when: Chain["timer"], kind: string, id: string | null): void => {
+    if (!when || !Number.isSafeInteger(when.at) || when.at < now) return fail(`${kind}/${id} 缺少有效计时器`);
+    const e = bySequence.get(when.sequence);
+    if (!e || e.id !== kind || e.payload !== id || e.atMs !== when.at || referenced.has(e.sequence))
+      return fail(`${kind}/${id} 队列引用不匹配`);
+    referenced.add(e.sequence);
+  };
+  if (!state.day || state.day.at % DAY_MS !== 0) fail("日结未对齐虚拟零点");
+  timer(state.day, "story.day", null);
+  for (const [key, value] of Object.entries(record(state.definitions, "图定义"))) {
+    // Existing definitions remain loadable if the author subsequently reduces a creation limit.
+    const d = definition(json(value), life, {
+      ...l, nodes: 80, branches: 12, maxMinutes: 366 * 1440, rolls: 12, visits: 60, bytes: 180_000,
+    });
+    if (key !== `${d.id}@${d.version}`) fail("定义版本索引不匹配");
+  }
+  if (!Array.isArray(state.facts) || state.nextFact !== state.facts.length ||
+      !Array.isArray(state.observations) || state.nextObservation !== state.observations.length) fail("事实名单或序号损坏");
+  const chains = { ...state.archive, ...state.active };
+  const owned = new Map<string, Set<string>>();
+  for (const [table, alive] of [[state.active, true], [state.archive, false]] as const) for (const [key, c] of Object.entries(table)) {
+    if (c.id !== key || identifier(c.id) !== key || alive === terminal.has(c.status) ||
+        alive && !["pending","active","paused"].includes(c.status) || Object.hasOwn(alive ? state.archive : state.active, key))
+      fail(`实例状态错误：${key}`);
+    const d = state.definitions[`${c.definition}@${c.version}`];
+    const n = d?.nodes[c.node];
+    if (!d || !n || !Object.hasOwn(d.nodes, c.node)) return fail(`定义/节点未找到：${key}`);
+    if (c.latest !== null && !state.facts.some((f) => f.id === c.latest && f.chain === c.id) ||
+        !c.causes.every((id) => state.facts.some((f) => f.id === id))) fail(`因果引用错误：${key}`);
+    for (const [id, lock] of Object.entries(c.locks)) {
+      const check = Object.values(d.nodes).find((n) => n.check?.id === id)?.check;
+      if (!check || lock.attempts < 1 || !Number.isInteger(lock.attempts) || lock.attempts > check.maximum ||
+          lock.draw < 0 || lock.draw >= 1 || lock.chance < 0 || lock.chance > 1 || lock.pass !== (lock.draw < lock.chance) ||
+          lock.locked !== true) fail(`检定锁错误：${key}/${id}`);
+    }
+    integer(c.origin, "剧情起点", 0, now);
+    if (c.deadline !== c.origin + d.deadline * 60_000) fail(`截止时间错误：${key}`);
+    if (!alive || c.status === "paused" && c.frozenAt !== null) {
+      if (c.timer !== null) fail(`已停实例有幽灵计时器：${key}`);
+    } else {
+      timer(c.timer, "story.timer", c.id);
+      if (c.timer!.at > c.deadline) fail(`计时器超过期限：${key}`);
+    }
+    if (!c.slot) continue;
+    const s = c.slot;
+    if (!alive || !n.perform || !Object.hasOwn(life.places, s.place) || !Object.hasOwn(life.actions, s.action) ||
+        !s.actors.length || !s.actors.every((id) => Object.hasOwn(life.actors, id)) ||
+        new Set(s.actors).size !== s.actors.length || !s.done.every((id) => s.actors.includes(id)) ||
+        new Set(s.done).size !== s.done.length || !["soft","travel","actual"].includes(s.stage) ||
+        s.depart > s.start || s.start >= s.end || s.end > c.deadline) fail(`占用错误：${key}`);
+    if (s.stage !== "soft") owned.set(key, new Set(s.actors));
+    if (s.stage === "actual") for (const who of s.actors) {
+      if (s.done.includes(who)) continue;
+      const p = snapshot.world.attributes[`life.person.${who}`] as Person;
+      const resultQueued = snapshot.world.events.some((e) => {
+        if (e.id !== "story.activity-result" || e.atMs !== now || e.payload === null || typeof e.payload !== "object" || Array.isArray(e.payload)) return false;
+        return e.payload.origin === c.id && e.payload.actor === who && e.payload.action === s.action;
+      });
+      if (!p?.active.some((r) => r.origin === c.id && r.id === s.action) && !resultQueued) fail(`占用没有实际行为：${key}/${who}`);
+    }
+  }
+  for (const id of Object.keys(life.actors)) {
+    const p = snapshot.world.attributes[`life.person.${id}`] as Person;
+    for (const r of [...p.active, ...p.suspended]) if (r.origin !== undefined && !owned.get(r.origin)?.has(id))
+      fail(`实际行为没有对应剧情：${id}/${r.origin}`);
+  }
+  for (const e of snapshot.world.events) if (["story.timer","story.day"].includes(e.id) && !referenced.has(e.sequence))
+    fail(`孤立的剧情定时器：${e.sequence}`);
+  const factIndex = new Map<string, number>();
+  for (const [i, f] of state.facts.entries()) {
+    if (f.id !== `f-${i}` || f.order !== i || f.at > now || i > 0 && f.at < state.facts[i-1]!.at ||
+        f.chain !== null && !Object.hasOwn(chains, f.chain) ||
+        !f.causes.every((c) => factIndex.has(c.id)) || !f.related.every((id) => factIndex.has(id))) fail(`事实账本：${i}`);
+    factIndex.set(f.id, i);
+  }
+  const observations = new Map<string, (typeof state.observations)[number]>();
+  for (const [i, o] of state.observations.entries()) {
+    const source = o.source ? observations.get(o.source) : undefined;
+    const parent = o.fact ? state.facts[factIndex.get(o.fact)!] : undefined;
+    if (o.id !== `o-${i}` || o.order !== i || o.at > now || !Object.hasOwn(life.actors, o.observer) ||
+        o.chain !== null && !Object.hasOwn(chains, o.chain) ||
+        (o.channel === "told" ? !source || source.observer !== o.from || source.at > o.at || source.tag !== o.tag || o.fact !== null :
+          !["notified","experienced","witnessed"].includes(o.channel) || !parent || parent.at > o.at || o.source !== null))
+      fail(`人物所知：${i}`);
+    observations.set(o.id, o);
+  }
+  let last = -1;
+  for (const report of state.reports) {
+    if (!Number.isSafeInteger(report.day) || report.day <= last || (report.day + 1) * DAY_MS > now) fail("日结时间错误");
+    const before = (report.day + 1) * DAY_MS;
+    for (const c of report.world) for (const id of c.evidence) {
+      const f = state.facts[factIndex.get(id)!];
+      if (!f || f.at >= before) fail("全知日结引用了未知或未来事实");
+    }
+    for (const [actor, picks] of Object.entries(report.characters)) for (const c of picks) for (const id of c.evidence) {
+      const o = observations.get(id);
+      if (!o || o.observer !== actor || o.at >= before) fail("人物日结引用其他人或未来知情");
+    }
+    last = report.day;
+  }
+  if ((last === -1 ? null : last) !== state.lastDay) fail("日结检查点错误");
+}

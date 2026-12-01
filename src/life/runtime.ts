@@ -5,14 +5,14 @@ import { addTime, identifier, integer, record } from "../core/json.ts";
 import type { Json } from "../core/json.ts";
 import { SimulationRegistry } from "../core/registry.ts";
 import type { SimulationContext } from "../core/registry.ts";
-import { applyEffects, finishDue, nextAction, progress } from "./actions.ts";
+import { actionBlock, applyEffects, cancelOrigin, finishDue, nextAction, progress, startAction } from "./actions.ts";
 import type { ActionWorld } from "./actions.ts";
 import { bound, markNeedChecks, nextNeed, project, settle } from "./attributes.ts";
 import { applyStatus, dayNumber, nextCalendar, occurrence, planKey, plansNear } from "./calendar.ts";
 import { decide } from "./decision.ts";
 import { location, matches, open, ordinaryPlace, weekDay } from "./places.ts";
 import { MINUTE } from "./types.ts";
-import type { Actor, Command, Environment, Fact, LifeConfig, Override, Person, Run } from "./types.ts";
+import type { Actor, Command, Effects, Environment, Fact, LifeConfig, Metrics, Override, Person, Route, Run } from "./types.ts";
 
 const ENV = "life.environment";
 const BOOT = "life.boot";
@@ -23,6 +23,15 @@ const actorKey = (id: string) => `life.person.${id}`;
 const fromJson = <T>(v: Json) => v as T;
 const actorOf = (ctx: Pick<SimulationContext, "getAttribute">, id: string) => fromJson<Person>(ctx.getAttribute(actorKey(id)));
 const envOf = (ctx: SimulationContext): Environment => fromJson<Environment>(ctx.getAttribute(ENV));
+
+export type LifeChange =
+  | { kind: "actor"; id: string; before: Person; after: Person; facts: Fact[] }
+  | { kind: "environment"; place: string; closed: boolean }
+  | { kind: "schedule"; actor: string; id: string };
+type ObserveLife = (ctx: SimulationContext, change: LifeChange) => void;
+export const lifeActor = actorOf;
+export const lifeEnvironment = envOf;
+export { peerPlace as lifePeerPlace };
 
 function initial(actor: Actor): Person {
   return {
@@ -102,11 +111,11 @@ function recordFact(config: LifeConfig, person: Person, ctx: SimulationContext, 
   }
 }
 
-function actionWorld(config: LifeConfig, ctx: SimulationContext, id: string, person: Person): ActionWorld {
+function actionWorld(config: LifeConfig, ctx: SimulationContext, id: string, person: Person, facts?: Fact[]): ActionWorld {
   return {
     config, person, actor: id, now: ctx.nowMs, env: envOf(ctx),
     peerPlace: (key) => key === id ? location(person) : peerPlace(config, ctx, key),
-    fact: (fact) => recordFact(config, person, ctx, fact),
+    fact: (fact) => { recordFact(config, person, ctx, fact); facts?.push(fact); },
     resource: (resource, delta, balance, source) => ctx.note("life.resource", { actor: id, resource, delta, balance, source }),
   };
 }
@@ -144,12 +153,14 @@ function refreshCalendar(w: ActionWorld, ctx: SimulationContext): string[] {
   return triggers;
 }
 
-function runWake(config: LifeConfig, ctx: SimulationContext, id: string): void {
+function runWake(config: LifeConfig, ctx: SimulationContext, id: string, observe?: ObserveLife): void {
   const person = actorOf(ctx, id);
+  const original = observe ? actorOf(ctx, id) : null;
+  const facts: Fact[] = [];
   if (person.timer?.at !== ctx.nowMs) throw new Error(`角色唤醒计时器不匹配：${id}`);
   person.timer = null;
   settle(config, person, ctx.nowMs);
-  const w = actionWorld(config, ctx, id, person);
+  const w = actionWorld(config, ctx, id, person, observe ? facts : undefined);
   const expired: string[] = [];
   for (const [state, detail] of Object.entries(person.statuses)) {
     if (detail.until !== null && detail.until <= ctx.nowMs) {
@@ -189,6 +200,7 @@ function runWake(config: LifeConfig, ctx: SimulationContext, id: string): void {
   if (next <= ctx.nowMs) throw new Error(`生命时钟未向前推进：${id}`);
   wakeAt(ctx, person, id, next);
   ctx.setAttribute(actorKey(id), person);
+  if (original) observe!(ctx, { kind: "actor", id, before: original, after: person, facts });
 }
 
 function parseCommand(config: LifeConfig, raw: Json): Command {
@@ -223,7 +235,7 @@ function parseCommand(config: LifeConfig, raw: Json): Command {
   throw new TypeError("无效的生命事件");
 }
 
-function applyCommand(config: LifeConfig, ctx: SimulationContext, cmd: Command): void {
+function applyCommand(config: LifeConfig, ctx: SimulationContext, cmd: Command, observe?: ObserveLife): void {
   ctx.note("life.external", cmd);
   if (cmd.type === "environment") {
     const env = envOf(ctx);
@@ -235,9 +247,11 @@ function applyCommand(config: LifeConfig, ctx: SimulationContext, cmd: Command):
       wakeNow(ctx, person, id, `environment:${cmd.place}`);
       ctx.setAttribute(actorKey(id), person);
     }
+    observe?.(ctx, { kind: "environment", place: cmd.place, closed: cmd.closed });
     return;
   }
   const person = actorOf(ctx, cmd.actor);
+  const before = observe ? actorOf(ctx, cmd.actor) : null;
   if (cmd.type === "schedule") {
     const key = planKey(cmd.day, cmd.id);
     const base = config.actors[cmd.actor]!.weekly.find((entry) => entry.id === cmd.id)!;
@@ -266,10 +280,51 @@ function applyCommand(config: LifeConfig, ctx: SimulationContext, cmd: Command):
     wakeNow(ctx, person, cmd.actor, `external:${cmd.id}`);
   }
   ctx.setAttribute(actorKey(cmd.actor), person);
+  if (cmd.type === "schedule") observe?.(ctx, { kind: "schedule", actor: cmd.actor, id: cmd.id });
+  else if (before) observe!(ctx, { kind: "actor", id: cmd.actor, before, after: person, facts: [] });
+}
+
+export function storyLifeCommand(config: LifeConfig, ctx: SimulationContext, command: Command): void {
+  applyCommand(config, ctx, parseCommand(config, command));
+}
+
+export function storyLifeEffects(config: LifeConfig, ctx: SimulationContext, id: string, source: string,
+  effects: Effects, lasting: Metrics = {}, traits: Metrics = {}): void {
+  const person = actorOf(ctx, id);
+  settle(config, person, ctx.nowMs);
+  applyEffects(actionWorld(config, ctx, id, person), effects, source);
+  for (const [key, delta] of Object.entries(lasting)) person.mood.lasting[key] = bound(person.mood.lasting[key]! + delta);
+  for (const [key, delta] of Object.entries(traits)) person.traits[key] = bound(person.traits[key]! + delta);
+  wakeNow(ctx, person, id, source);
+  ctx.setAttribute(actorKey(id), person);
+}
+
+export function storyLifeAction(config: LifeConfig, ctx: SimulationContext, actor: string, action: string,
+  origin: string, commit = false, route?: Route): string | null {
+  const person = actorOf(ctx, actor);
+  settle(config, person, ctx.nowMs);
+  const w = actionWorld(config, ctx, actor, person);
+  const choice = { id: action, origin, source: "story-appointment", score: 0, ...(route ? { route } : {}) };
+  const blocked = actionBlock(w, choice);
+  if (!blocked && commit) {
+    startAction(w, choice);
+    wakeNow(ctx, person, actor, choice.source);
+    ctx.setAttribute(actorKey(actor), person);
+  }
+  return blocked;
+}
+
+export function cancelStoryLife(config: LifeConfig, ctx: SimulationContext, actor: string, origin: string): void {
+  const person = actorOf(ctx, actor);
+  if (![...person.active, ...person.suspended].some((run) => run.origin === origin)) return;
+  settle(config, person, ctx.nowMs);
+  cancelOrigin(actionWorld(config, ctx, actor, person), origin);
+  wakeNow(ctx, person, actor, "story-ended");
+  ctx.setAttribute(actorKey(actor), person);
 }
 
 // Input events are enqueued before the coalesced decision at that instant.
-export function createLifeRegistry(config: LifeConfig): SimulationRegistry {
+export function createLifeRegistry(config: LifeConfig, observe?: ObserveLife): SimulationRegistry {
   const registry = new SimulationRegistry(config.id);
   registry.registerSystem({ id: "life", register(r) {
     r.registerAttribute({ id: ENV, initial: { closed: [] }, accepts: (v) => object(v) && Array.isArray(v.closed) &&
@@ -290,16 +345,16 @@ export function createLifeRegistry(config: LifeConfig): SimulationRegistry {
       if (config.encounters?.length) ctx.scheduleAt(nextEncounter(config, ctx.nowMs), ENCOUNTER, null);
     } });
     r.registerBehavior({ id: INPUT, run(ctx, raw) { ctx.scheduleAt(ctx.nowMs, INPUT, parseCommand(config, raw)); } });
-    r.registerEvent({ id: INPUT, handle(ctx, raw) { applyCommand(config, ctx, parseCommand(config, raw)); } });
+    r.registerEvent({ id: INPUT, handle(ctx, raw) { applyCommand(config, ctx, parseCommand(config, raw), observe); } });
     r.registerEvent({ id: ENCOUNTER, handle(ctx) {
       const entries = config.encounters!;
       for (const entry of entries) if (minuteAt(ctx.nowMs) === entry.minute && ctx.random() < entry.chance) {
-        applyCommand(config, ctx, { type: "opportunity", actor: entry.actor, id: entry.opportunity });
+        applyCommand(config, ctx, { type: "opportunity", actor: entry.actor, id: entry.opportunity }, observe);
       }
       ctx.scheduleAt(nextEncounter(config, ctx.nowMs), ENCOUNTER, null);
     } });
     r.registerEvent({ id: WAKE, handle(ctx, id) { ctx.scheduleAt(ctx.nowMs, "life.decide", id); } });
-    r.registerEvent({ id: "life.decide", handle(ctx, id) { runWake(config, ctx, identifier(id)); } });
+    r.registerEvent({ id: "life.decide", handle(ctx, id) { runWake(config, ctx, identifier(id), observe); } });
   } });
   return registry;
 }

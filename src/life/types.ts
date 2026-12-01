@@ -63,7 +63,7 @@ export type Plan = { key: string; id: string; start: number; end: number; lead: 
 export type Override = { start: number; window: number; place: string } | null;
 export type Run = {
   serial: number; id: string; start: number; segmentStart: number; elapsed: number; duration: number;
-  phase: number; reserved: Metrics; route?: Route; plan?: string; counterpart?: string; suspendedUntil?: number;
+  phase: number; reserved: Metrics; route?: Route; plan?: string; counterpart?: string; suspendedUntil?: number; origin?: string;
 };
 export type CandidateLog = { action: string; source: string; score: number | null; reason: string };
 export type Decision = { at: number; triggers: string[]; candidates: CandidateLog[]; chosen: string[] };
@@ -81,5 +81,5 @@ export type Command =
   | { type: "schedule"; actor: string; day: number; id: string; override: Override };
 export type Fact = {
   actor: string; action: string; serial: number; phase: "start" | "progress" | "complete" | "interrupt" | "resume" | "abandon" | "fail";
-  progress: number; place: string; reason?: string; destination?: string; counterpart?: string; route?: Route;
+  progress: number; place: string; reason?: string; destination?: string; counterpart?: string; route?: Route; origin?: string;
 };

@@ -1,0 +1,187 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { campusLife, campusStories, bookstoreDraft } from "../src/content/story-lab.ts";
+import { lifeLab } from "../src/content/life-lab.ts";
+import { DAY_MS } from "../src/core/clock.ts";
+import type { Json } from "../src/core/json.ts";
+import { createLifeRegistry, lifeView, startLifeWorld } from "../src/life/runtime.ts";
+import { MINUTE } from "../src/life/types.ts";
+import { mockStoryProposal } from "../src/model/story-mock.ts";
+import { readManualSave, writeManualSave } from "../src/storage/schemas.ts";
+import { knownBy, sift, trace } from "../src/story/ledger.ts";
+import { createStoryRegistry, restoreStoryWorld, sendStoryInput, startStoryWorld, STORY, STORY_TIMER, storyView, upgradeP2 } from "../src/story/runtime.ts";
+import type { StoryOptions } from "../src/story/runtime.ts";
+import type { StoryState } from "../src/story/types.ts";
+
+const monday = Date.UTC(2026, 11, 7, 7);
+const seed = 20261201;
+function world(options: StoryOptions = campusStories(), startMs = monday) {
+  const life = campusLife();
+  const registry = createStoryRegistry(life, options);
+  return { life, registry, engine: startStoryWorld(registry, { startMs, seed }) };
+}
+const minutes = (m: number) => m * MINUTE;
+const add = (id: string, definition: Json) => ({ op: "register", request: `add-${id}`, id, definition });
+
+test("campus loan closes across days, applying real inventory, causality, knowledge and one large-event trait conclusion", () => {
+  const { engine, life } = world();
+  engine.advanceVirtual(minutes(126));
+  const live = storyView(engine);
+  assert.equal(live.active["campus-loan"]?.node, "return");
+  assert.equal(live.relationships.lead?.friend, 3);
+  assert.deepEqual(lifeView(engine, life).people.map((p) => p.resources.notebook), [0, 1]);
+  assert.equal(live.facts.some((f) => f.tag === "probability-check"), false);
+  engine.advanceVirtual(6 * DAY_MS);
+  const state = storyView(engine);
+  const chain = state.archive["campus-loan"]!;
+  assert.equal(chain.status, "completed");
+  assert.equal(chain.locks["teacher-check"]?.attempts, 1);
+  assert.equal(state.facts.filter((f) => f.tag === "traits-settled").length, 1);
+  assert.equal(lifeView(engine, life).people[0]?.traits.trust, 23);
+  assert.deepEqual(lifeView(engine, life).people.map((p) => p.resources.notebook), [1, 0]);
+  const inspection = state.facts.find((f) => f.tag === "class-canceled")!;
+  assert.ok(trace(state, inspection.id, "causes").some((f) => f.tag === "building-inspection"));
+  assert.ok(knownBy(state, "lead", engine.nowMs).some((o) => o.tag === "class-canceled"));
+  assert.equal(knownBy(state, "lead", engine.nowMs).some((o) => o.tag === "building-inspection"), false);
+  assert.equal(knownBy(state, "friend", engine.nowMs).some((o) => o.tag === "class-canceled"), false);
+  const proof = knownBy(state, "lead", engine.nowMs).find((o) => o.tag === "class-canceled")!;
+  const then = engine.nowMs;
+  engine.advanceVirtual(DAY_MS);
+  sendStoryInput(engine, { op: "tell", request: "tell-once", actor: "lead", to: "friend", observation: proof.id });
+  sendStoryInput(engine, { op: "tell", request: "tell-again", actor: "lead", to: "friend", observation: proof.id });
+  const told = storyView(engine);
+  assert.equal(knownBy(told, "friend", then).some((o) => o.tag === "class-canceled"), false);
+  assert.deepEqual(knownBy(told, "friend", engine.nowMs).filter((o) => o.tag === "class-canceled").map((o) => o.channel), ["told"]);
+  assert.deepEqual(Object.keys(knownBy(told, "friend", engine.nowMs).at(-1)!), ["id","learnedAt","tag","channel","from"]);
+  const day = Math.floor((engine.nowMs - DAY_MS) / DAY_MS);
+  const result = sift(told, day, ["lead","friend"], []);
+  assert.ok(result.characters.friend!.every((c) => c.evidence.every((id) => id.startsWith("o-") &&
+    knownBy(told, "friend", (day + 1) * DAY_MS - 1).some((o) => o.id === id))));
+  assert.ok(state.facts.some((f) => f.tag === "bookstore-visited"));
+  assert.equal(state.facts.filter((f) => f.tag === "activity-result" && (f.data as { action: string }).action === "book-browse").length, 2);
+});
+
+test("dynamic version, bad references, invalid effects and capacity reject atomically; paused and expired chains release timers", () => {
+  const { engine, registry, life } = world({ limits: { active: 1 } });
+  const draft = mockStoryProposal();
+  assert.throws(() => sendStoryInput(engine, add("invalid", { ...draft as object, script: "run()" } as Json)), /未知字段/);
+  const before = engine.snapshot();
+  assert.throws(() => sendStoryInput(engine, add("bad-reference", {
+    id: "bad-reference", version: 1, deadline: 20, size: "small", entry: "start",
+    nodes: { start: { kind: "objective", start: 0, end: 20, branches: [{ on: "done", next: "missing", tag: "tag" }] } },
+  })), /未知引用/);
+  assert.deepEqual(engine.snapshot(), before);
+  sendStoryInput(engine, add("reading", draft));
+  assert.throws(() => sendStoryInput(engine, add("second", draft)), /容量/);
+  engine.advanceVirtual(minutes(25));
+  const committed = storyView(engine).facts[0]!;
+  const revised = mockStoryProposal(true);
+  sendStoryInput(engine, { op: "revise", request: "revise-reading", id: "reading", definition: revised });
+  assert.deepEqual(storyView(engine).facts[0], committed);
+  assert.equal(storyView(engine).active.reading?.version, 2);
+  const bad = revised as { version: number; nodes: { offer: { start: number } } };
+  bad.version = 3;
+  bad.nodes.offer.start = 11;
+  const snapshot = engine.snapshot();
+  assert.throws(() => sendStoryInput(engine, { op: "revise", request: "rewrite-history", id: "reading", definition: bad }), /不可改写/);
+  assert.deepEqual(engine.snapshot(), snapshot);
+
+  sendStoryInput(engine, { op: "pause", request: "pause-reading", id: "reading", freeze: true });
+  assert.equal(engine.snapshot().world.events.some((e) => e.id === STORY_TIMER), false);
+  engine.advanceVirtual(DAY_MS * 2);
+  sendStoryInput(engine, { op: "resume", request: "resume-reading", id: "reading" });
+  engine.advanceVirtual(DAY_MS * 2);
+  assert.equal(storyView(engine).archive.reading?.status, "completed");
+  assert.equal(engine.snapshot().world.events.some((e) => e.id === STORY_TIMER), false);
+  assert.throws(() => sendStoryInput(engine, { ...add("reading", draft), request: "resurrect-reading" }), /不可复活/);
+
+  const short: Json = { id: "short", version: 1, deadline: 10, size: "small", entry: "start", nodes: {
+    start: { kind: "objective", start: 5, end: 10, conditions: [{ type: "fact", tag: "never-present" }],
+      branches: [{ on: "done", next: "completed", tag: "unexpected" }] },
+  }};
+  sendStoryInput(engine, add("expires", short));
+  sendStoryInput(engine, { op: "pause", request: "pause-expiry", id: "expires" });
+  engine.advanceVirtual(minutes(11));
+  assert.equal(storyView(engine).archive.expires?.status, "expired");
+  assert.equal(engine.snapshot().world.events.some((e) => e.id === STORY_TIMER), false);
+  const loaded = restoreStoryWorld(registry, life, readManualSave(writeManualSave(engine.snapshot())));
+  assert.deepEqual(loaded.snapshot(), engine.snapshot());
+});
+
+test("encounter RNG remains locked across wakes, save, and a future revision; only a material change unlocks", () => {
+  const { registry, life, engine } = world({});
+  const draft = { id: "locked-test", version: 1, deadline: 180, size: "small", entry: "check", nodes: {
+    check: { kind: "encounter", start: 0, end: 160, check: { id: "one-check", actor: "lead", attribute: "knowledge", base: 0,
+      weight: 0, maximum: 2, unlock: { query: { type: "resource", actor: "lead", key: "coins", op: "gte", value: 0 }, delta: 2 } },
+      branches: [{ on: "retry", next: "check", tag: "review-needed" }, { on: "pass", next: "finish", tag: "passed" },
+      { on: "fail", next: "failed", tag: "failed-check" }] },
+    finish: { kind: "objective", start: 165, end: 175, branches: [{ on: "done", next: "completed", tag: "finished" }] },
+  }};
+  sendStoryInput(engine, add("test-lock", draft));
+  const original = engine.snapshot();
+  assert.equal(storyView(engine).active["test-lock"]?.locks["one-check"]?.attempts, 1);
+  const loaded = restoreStoryWorld(registry, life, original);
+  const revision = structuredClone(draft);
+  revision.version = 2;
+  revision.nodes.finish.start++;
+  sendStoryInput(loaded, { op: "revise", request: "future-only", id: "test-lock", definition: revision });
+  assert.deepEqual(loaded.snapshot().world.random, original.world.random);
+
+  const bump = (id: string) => add(id, { id, version: 1, size: "small", deadline: 10, entry: "bump",
+    nodes: { bump: { kind: "objective", start: 0, end: 9, branches: [{ on: "done", next: "completed", tag: id,
+      effects: [{ type: "resource", actor: "lead", key: "coins", delta: 1 }] }] } } });
+  sendStoryInput(loaded, bump("one-coin"));
+  assert.deepEqual(loaded.snapshot().world.random, original.world.random);
+  sendStoryInput(loaded, bump("two-coins"));
+  const closed = storyView(loaded);
+  assert.equal(closed.archive["test-lock"]?.locks["one-check"]?.attempts, 2);
+  assert.equal(closed.facts.filter((f) => f.tag === "probability-check").length, 2);
+});
+
+test("two invites compete for shared calendar/channels and actual cancellation releases P2's action holds", () => {
+  const { engine, life } = world({ limits: { newPerDay: 5 } }, Date.UTC(2026, 11, 12, 8));
+  const invite = (id: string) => {
+    const d = bookstoreDraft() as { id: string; nodes: { invite: { start: number; end: number; offer: { earliest: number; latest: number } };
+      visit: { start: number; end: number } } };
+    d.id = id;
+    Object.assign(d.nodes.invite, { start: 0, end: 25 });
+    Object.assign(d.nodes.invite.offer, { earliest: 115, latest: 143 });
+    Object.assign(d.nodes.visit, { start: 95, end: 161 });
+    return d;
+  };
+  sendStoryInput(engine, add("first", invite("first-invite")));
+  assert.equal(storyView(engine).active.first?.slot?.stage, "soft");
+  assert.equal(lifeView(engine, life).people[0]?.active.some((r) => r.origin === "first"), false);
+  sendStoryInput(engine, add("second", invite("second-invite")));
+  const state = storyView(engine);
+  assert.equal(state.archive.second?.decision.result, "decline");
+  assert.ok(state.archive.second?.decision.reasons.some((r) => r.startsWith("appointment:")));
+  engine.advanceVirtual(minutes(116));
+  assert.equal(storyView(engine).active.first?.slot?.stage, "actual");
+  const coins = lifeView(engine, life).people[0]!.resources.coins;
+  assert.ok(lifeView(engine, life).people[0]?.active.some((r) => r.origin === "first" && r.reserved.coins === 3));
+  sendStoryInput(engine, { op: "cancel", request: "cancel-first", id: "first" });
+  engine.advanceVirtual(minutes(45));
+  assert.equal(storyView(engine).archive.first?.slot, null);
+  assert.equal(lifeView(engine, life).people[0]?.active.some((r) => r.origin === "first"), false);
+  assert.equal(lifeView(engine, life).people[0]!.resources.coins, coins);
+  assert.equal(engine.snapshot().world.events.some((e) => e.id === STORY_TIMER), false);
+});
+
+test("restore rejects broken references, while explicit P2 upgrade preserves old journal with no fabricated knowledge", () => {
+  const { engine, registry, life } = world();
+  engine.advanceVirtual(minutes(145));
+  const snapshot = engine.snapshot();
+  const missing = { ...snapshot, world: { ...snapshot.world, events: snapshot.world.events.filter((e) => e.id !== STORY_TIMER) } };
+  assert.throws(() => restoreStoryWorld(registry, life, missing), /队列引用/);
+  const bad = structuredClone(snapshot);
+  (bad.world.attributes[STORY] as StoryState).active["campus-loan"]!.version = 666;
+  assert.throws(() => restoreStoryWorld(registry, life, bad), /定义\/节点/);
+  const old = startLifeWorld(createLifeRegistry(lifeLab), { startMs: monday, seed });
+  old.advanceVirtual(minutes(145));
+  const upgraded = upgradeP2(old.snapshot(), registry);
+  assert.deepEqual(upgraded.snapshot().journal.slice(0, old.historySize), old.snapshot().journal);
+  assert.deepEqual(storyView(upgraded).facts, []);
+  assert.deepEqual(storyView(upgraded).observations, []);
+  assert.deepEqual(restoreStoryWorld(registry, life, upgraded.snapshot()).snapshot(), upgraded.snapshot());
+});
