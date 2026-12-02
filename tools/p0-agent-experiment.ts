@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { resolve } from "node:path";
+import { resolve, sep } from "node:path";
 import { officialTown } from "../src/app/town-session.ts";
 import { InteractionRunner } from "../src/adapters/interaction-runner.ts";
 import { advanceByDay } from "../src/adapters/offline-simulation.ts";
@@ -31,6 +31,10 @@ const verify = process.argv.includes("--verify");
 const edition = process.argv.includes("--p1") ? "p1" : "p0";
 const dataDirectory = `research/${edition}/agent-run`;
 const bridge = recordedAgentPort(dataDirectory,route,prepare);
+// Persist repository-relative paths with `/`, independent of native file I/O.
+const reportPaths = <T extends {request:string;response:string}>(entry:T) => ({
+  ...entry,request:entry.request.split(sep).join("/"),response:entry.response.split(sep).join("/"),
+});
 const definition = officialTown();
 const settings = {...mockSettings,provider:"compatible" as const,baseURL:"http://127.0.0.1:1",model:"recorded-isolated-subagent",
   maxOutput:4096,inputBudget:16000,timeoutMs:120000};
@@ -141,7 +145,8 @@ async function offline() {
 
 async function main() {
   if(!["offline","confide"].includes(route)&&!Object.hasOwn(inputs,route)) throw new Error("Unknown route: "+route);
-  const result=route==="offline"?await offline():route==="confide"?await confide():await conversation(route as keyof typeof inputs);
+  const {calls,...outcome}=route==="offline"?await offline():route==="confide"?await confide():await conversation(route as keyof typeof inputs);
+  const result={...outcome,calls:calls.map(reportPaths)};
   await mkdir(dataDirectory,{recursive:true});
   const resultFile=resolve(dataDirectory,route+".result.json");
   if(verify) {
@@ -155,6 +160,6 @@ async function main() {
 try { await main(); }
 catch(error) {
   if (!(error instanceof MissingAgentResponse)) throw error;
-  console.log(JSON.stringify({status:"needs-response",route,requests:bridge.missing}));
+  console.log(JSON.stringify({status:"needs-response",route,requests:bridge.missing.map(reportPaths)}));
   process.exitCode=2;
 }
