@@ -7,11 +7,16 @@ import { scenes } from './scenes.mjs';
 import { experimentFrame, renderArm } from './frame.ts';
 import { completionPort } from '../../src/adapters/chat-completion.ts';
 import { flashSettings } from '../../src/model/tasks.ts';
-import { modelJson, voice } from '../../src/model/language.ts';
+import { deliveredVoice } from '../../src/model/persona-expression.ts';
+import { modelJson } from '../../src/model/language.ts';
 
 const live = process.argv.includes('--live');
 const output = process.argv.find(x=>x.startsWith('--out='))?.slice(6) ?? 'dist/persona-eval';
-const selected = scenes.filter(row=>!process.argv.includes('--holdout') || row[1]==='holdout');
+const subset = process.argv.find(arg => arg.startsWith('--cases='))?.slice(8).split(',');
+if (subset?.some(id => !scenes.some(s => s[0] === id))) throw Error('未知场景编号');
+const selected = scenes.filter(row => (!subset || subset.includes(row[0])) &&
+  (!process.argv.includes('--holdout') || row[1] === 'holdout'));
+if (!selected.length) throw Error('没有符合条件的场景');
 const arms = ['A','B','C','D'];
 const calls = selected.reduce((n,s)=>n+arms.length*[s[2]].flat().length,0);
 const localModel=process.argv.find(x=>x.startsWith("--local-model="))?.slice(14);
@@ -42,7 +47,7 @@ for (const [index,[id,split,questions,anchor,condition]] of selected.entries()) 
           record.raw=result.text;
           record.latencyMs=Math.round(performance.now()-start);
           record.usage=result.usage??null;
-          const answer=voice(modelJson(result.text),request.data.evidence.map(e=>e.ref));
+          const answer=deliveredVoice(request,modelJson(result.text),request.data.evidence.map(e=>e.ref));
           Object.assign(record,answer);
           answers.push({input,text:answer.text});
         } catch(error){record.error=String(error);rows.push(record);write('calls',rows);throw error;}

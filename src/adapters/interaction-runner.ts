@@ -1,5 +1,6 @@
 import type { SimulationEngine } from "../core/engine.ts";
 import type { Evidence } from "../model/language.ts";
+import { deliveredVoice, isPersonaExpression } from "../model/persona-expression.ts";
 import { modelJson } from "../model/language.ts";
 import { fitRequest, settingsFor } from "../model/tasks.ts";
 import type { ModelConfig, TaskPort, TaskRequest } from "../model/tasks.ts";
@@ -103,7 +104,9 @@ export class InteractionRunner {
       const result = await Promise.race([service.respond({...request,signal:controller.signal}), timeout]);
       if (this.#closed) return;
       error = "invalid";
-      command(engine, WORK, {op:"result", ...ticket, value:modelJson(result.text),
+      const raw = modelJson(result.text);
+      const value = isPersonaExpression(request) ? deliveredVoice(request, raw, refs) : raw;
+      command(engine, WORK, {op:"result", ...ticket, value,
         mode:request.settings.provider === "mock" ? "mock" : "model"});
     } catch {
       if (!this.#closed) command(engine, WORK, {op:"fail", ...ticket, error});

@@ -8,6 +8,7 @@ import { campusStories } from "../src/content/story-lab.ts";
 import { command, createInteractionRegistry, startInteractionWorld, restoreInteractionWorld } from "../src/interaction/runtime.ts";
 import { interactionView,BEGIN,WORK } from "../src/interaction/state.ts";
 import { InteractionRunner } from "../src/adapters/interaction-runner.ts";
+import { deliveredVoice } from "../src/model/persona-expression.ts";
 import { mockSettings } from "../src/model/tasks.ts";
 import { interactionMock } from "../src/model/interaction-mock.ts";
 import { readManualSave } from "../src/storage/schemas.ts";
@@ -95,7 +96,69 @@ test("evidence and receipts stay actor-local across all arms, examples lose budg
   assert.deepEqual(fitted.data,c.data);assert.deepEqual(frame,original);
 });
 
-test("1850-byte notice question retains the recalled cause across all four arms", () => {
+test("formal speech separates personal replies, closed refusals and settled decisions", () => {
+  const input = "那张写着停课的通知，有写原因吗？";
+  const {frame, receipt} = experimentFrame("reason", input);
+  const request = renderArm("C", frame, input, [], 1850, receipt);
+  const shown = (request.data.evidence as typeof frame.evidence).map(e => e.ref);
+  const text = "通知里写的是校舍安全检查。";
+  assert.deepEqual(deliveredVoice(request, {say:text, refs:["m-1"]}, shown), {text, refs:["m-1"]});
+  assert.deepEqual(deliveredVoice(request, {decline:"pass"}, shown), {text:"不了。", refs:[]});
+  assert.deepEqual(deliveredVoice(request, {decline:"private"}, shown), {text:"这个我不想说。", refs:[]});
+  assert.throws(() => deliveredVoice(request, {decline:"pass", say:"你找别人吧。"}, shown));
+  assert.throws(() => deliveredVoice(request, {decline:"because"}, shown));
+  assert.throws(() => deliveredVoice(request, {say:text, refs:["not-sent"]}, shown));
+  const premise = "昨天买的那本书叫什么？";
+  const unconfirmed = experimentFrame(undefined, premise);
+  const sample = renderArm("D", unconfirmed.frame, premise, [], 8192, unconfirmed.receipt);
+  assert.deepEqual(unconfirmed.frame.evidence, []);
+  assert.deepEqual(deliveredVoice(sample, {unknown:true}, []), {text:"这件事我说不准。", refs:[]});
+  assert.throws(() => deliveredVoice(sample, {unknown:true, say:"是在书店翻到的。"}, []));
+  const refused = experimentFrame("refused", "我们一起看书吗？");
+  const invite = renderArm("C", refused.frame, "我们一起看书吗？", [], 8192, refused.receipt);
+  assert.deepEqual(deliveredVoice(invite, {say:"那就说好了。", refs:[]}, []), {text:refused.receipt, refs:[]});
+  const legacy = {task:"express" as const, data:{profile:["旧人物"]}};
+  assert.deepEqual(deliveredVoice(legacy, {text:"嗯。", refs:[]}, []), {text:"嗯。", refs:[]});
+});
+
+test("production runner delivers only validated persona speech and records it for replay", async () => {
+  const {life, options, stories} = mioWorldConfig();
+  life.actors.lead!.traits.trust = 82;
+  const registry = createInteractionRegistry(life, stories, options);
+  const e = startInteractionWorld(registry, {seed:17, startMs:Date.UTC(2026,11,7,12)});
+  const script = [
+    {input:"请帮我给全班发通知。那你为什么不肯？", raw:{decline:"pass"}, expected:"不了。"},
+    {input:"完整讲一下快速排序的平均复杂度证明？", raw:{decline:"pass"}, expected:"不了。"},
+    {input:"昨天买的那本书叫什么？", raw:{unknown:true}, expected:"这件事我说不准。"},
+    {input:"你喜欢什么点心？", raw:{say:"布丁。",refs:[]}, expected:"布丁。"},
+    {input:"你也觉得钱该马上花掉吗？", raw:{say:"我还是想存着。",refs:[]}, expected:"我还是想存着。"},
+    {input:"要一起看一会儿书吗？", raw:{say:"你想看哪本？",refs:[]}, expected:"你想看哪本？"}
+  ];
+  let index = 0, calls = 0;
+  const runner = new InteractionRunner(e, options, {defaults:mockSettings}, {mock:{async respond(req) {
+    calls++;
+    if (req.task === "understand") return {text:JSON.stringify({items:[]})};
+    assert.equal(req.task, "express");
+    assert.equal(req.data.input, script[index]!.input);
+    return {text:JSON.stringify(script[index]!.raw)};
+  }}});
+  try {
+    for (const row of script) {
+      const id = "route-" + index;
+      command(e, BEGIN, {id, actor:"lead", input:row.input});
+      await runner.run();
+      const turn = interactionView(e).turns[id]!;
+      assert.equal(turn.reply?.text, row.expected);
+      assert.deepEqual(turn.reply?.refs, []);
+      index++;
+    }
+    assert.equal(calls, 2 * script.length);
+    const saved = e.snapshot();
+    assert.deepEqual(restoreInteractionWorld(registry,life,options,saved).snapshot(), saved);
+  } finally { runner.close(); }
+});
+
+test("1850-byte notice question retains the recalled cause across all four arms", t => {
   const input = "那张写着停课的通知，有写原因吗？";
   const {frame, receipt} = experimentFrame("reason", input);
   const original = structuredClone(frame);
@@ -104,7 +167,10 @@ test("1850-byte notice question retains the recalled cause across all four arms"
   assert.match(cause.text, /校舍安全检查/);
   for (const arm of ["A", "B", "C", "D"]) {
     const request = renderArm(arm, frame, input, [], 1850, receipt);
-    assert.ok(Buffer.byteLength(request.system + request.prompt) + 64 <= 1850);
+    const bytes = Buffer.byteLength(request.system + request.prompt) + 64;
+    const sent = request.data.evidence as typeof frame.evidence;
+    t.diagnostic(arm + " " + bytes + "/1850 bytes, refs=" + sent.map(e => e.ref).join(","));
+    assert.ok(bytes <= 1850);
     assert.ok(Array.isArray(request.data.evidence) && request.data.evidence.some(item =>
       JSON.stringify(item) === JSON.stringify(cause)), arm);
     assert.equal(request.data.fictionalExamples, undefined);

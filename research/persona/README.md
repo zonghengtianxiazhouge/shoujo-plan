@@ -25,9 +25,13 @@ node research/persona/run.mjs --holdout --out=dist/persona-holdout
 ```sh
 # 当前进程获得本次任务专用 PERSONA_FLASH_KEY 后
 node research/persona/run.mjs --live --holdout --max-calls=92 --out=dist/persona-flash
+# 同一协议定向对照，8 段 × 4 臂，每个模型最多 32 次
+node research/persona/run.mjs --live --cases=decline,unknown,offer,sample,reading,recalled,dispute,care --max-calls=32 --out=dist/persona-targeted
 # 第二个低能力模型，可由本机 8080 端口已有的兼容服务提供
 node research/persona/run.mjs --live --holdout --local-model=实际模型标识 --max-calls=92 --out=dist/persona-local
 ```
+
+正式人物的四臂均使用同一个表达协议。服务返回 `{"say":"对白","refs":[]}` 、`{"unknown":true}` 或 `{"decline":"pass"}` / `{"decline":"private"}`。仅由玩家问句预设的事情须有独立依据才能确认为人物经历。无法确认该前提时，unknown 分支没有可续写的新细节。拒答分支只接收枚举。已结算的拒绝回执优先。`calls.json` 的 `raw` 保留服务原文，`text` 是经 `deliveredVoice` 校验后实际交付的对白。对真实语言质量的评分以交付口径为主，另核对原文和是否分错支。旧版 `voice` 只用于已经规范化的 P4 结果。
 
 真实运行产生 calls.json、review.json、review-1.json、review-2.json、private-key.json。两位独立评审分别领取 review-1.json 和 review-2.json，评分时隐藏模型、臂名及私钥表。每个相邻臂对都以两种位置呈现，review 按无语义编号打散。分包保证每位评审只看同一对的一种顺序；合并两份独立评分后再解盲。记录评审者身份和模型版本于实验报告。
 
