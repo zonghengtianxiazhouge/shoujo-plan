@@ -39,5 +39,6 @@ export function deliveredVoice(input: ModelInput, raw: Json, allowed: readonly s
   if (receipt === refusedOffer) return {text:"这次就算了。", refs:[]};
   if (receipt === refusedRelay) return {text:"我不想替你说。", refs:[]};
   if (input.data.outside === true) return {text:"不了。", refs:[]};
+  if (input.data.unconfirmedPast === true) return {text:"这件事我说不准。", refs:[]};
   return answer;
 }

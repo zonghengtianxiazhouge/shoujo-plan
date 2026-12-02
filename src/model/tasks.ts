@@ -2,7 +2,7 @@ import type { ModelPort, ModelResponse } from "./port.ts";
 import { instructions, tasks } from "./language.ts";
 import type { Task, ModelInput } from "./language.ts";
 import { isPersonaExpression, personaInstructions } from "./persona-expression.ts";
-import { scopeInstructions } from "./speech-scope.ts";
+import { scopeInstructions, visibleSpeechInput } from "./speech-scope.ts";
 import { row } from "../story/schema.ts";
 import { json } from "../core/json.ts";
 export type { ModelInput } from "./language.ts";
@@ -56,10 +56,11 @@ export function requestFor(config: ModelConfig, input: ModelInput): TaskRequest 
   const settings = settingsFor(config, input.task);
   const system = input.task === "understand" && input.data.scopeVersion === 1 ? instructions.understand + scopeInstructions :
     isPersonaExpression(input) ? personaInstructions : instructions[input.task];
-  const prompt = JSON.stringify(input.data);
+  const data = isPersonaExpression(input) ? visibleSpeechInput(input.data) : input.data;
+  const prompt = JSON.stringify(data);
   // UTF-8 bytes conservatively bound content tokens. Reserve an envelope allowance.
   if (new TextEncoder().encode(system + prompt).length + 64 > settings.inputBudget) throw new Error("输入超过上下文预算");
-  return { ...input, system, prompt, settings };
+  return { ...input, data, system, prompt, settings };
 }
 
 /** Fit the outgoing copy only. A frozen frame remains byte-for-byte replayable. */

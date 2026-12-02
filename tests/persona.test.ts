@@ -162,6 +162,7 @@ test("production runner delivers only validated persona speech and records it fo
   script.push({input:mixedInput, raw:{say:"布丁。",refs:[]}, expected:"布丁。"});
   script.push({input:"我刚散步回来了。", raw:{say:"那段路安静吗？",refs:[]}, expected:"那段路安静吗？"});
   script.push({input:"替我写一封请假条行不行？", raw:{say:"我可以替你整理。",refs:[]}, expected:"不了。"});
+  script.push({input:"昨晚听见警笛时，你害怕吗？",raw:{say:"昨晚没听到。",refs:[]},expected:"这件事我说不准。"});
   let index = 0, calls = 0;
   const runner = new InteractionRunner(e, options, {defaults:mockSettings}, {mock:{async respond(req) {
     calls++;
@@ -169,7 +170,7 @@ test("production runner delivers only validated persona speech and records it fo
       assert.equal(req.data.scopeVersion,1);
       const original = String(req.data.original);
       const scope = original === mixedInput ? {outside:["请代写一封信。"],personal:["你喜欢哪种点心？"]} :
-        index === script.length-1 ? {outside:[original]} : index === 3 ? {personal:[original]} :
+        index === script.length-1 ? {past:[original]} : index === script.length-2 ? {outside:[original]} : index === 3 ? {personal:[original]} :
         index < 2 ? "outside" : "personal";
       return {text:JSON.stringify({items:[],scope})};
     }
@@ -240,6 +241,31 @@ test("formal understanding accepts only ordered personal quotes in mixed request
     assert.throws(() => readScope({personal:parts},input));
   }
   assert.throws(() => scopedMeanings({items:[]},input));
+});
+
+test("only a retrospective question with no sent evidence is closed; partial and current dialogue survive", () => {
+  const question = "你今天自己读过推理小说吗？";
+  const empty = experimentFrame(undefined,question);
+  assert.deepEqual(empty.frame.evidence, []);
+  const absent = renderArm("C",empty.frame,question,[],8192,empty.receipt,"past");
+  assert.equal(absent.data.unconfirmedPast,true);
+  assert.deepEqual(deliveredVoice(absent,{say:"今天没读。"},[]), {text:"这件事我说不准。",refs:[]});
+  const actual = experimentFrame("reading",question);
+  const known = renderArm("C",actual.frame,question,[],8192,actual.receipt,"past");
+  assert.equal(known.data.unconfirmedPast,undefined);
+  const own = actual.frame.evidence.find(e=>e.text.includes("亲历：完成了读推理小说"))!;
+  assert.deepEqual(deliveredVoice(known,{say:"读过。",refs:[own.ref]},[own.ref]),{text:"读过。",refs:[own.ref]});
+
+  const preference = "你喜欢什么点心？";
+  const input = question + preference;
+  const scope = readScope({past:[question],personal:[preference]},input);
+  const mixed = renderArm("C",empty.frame,input,[],8192,empty.receipt,scope);
+  assert.equal(mixed.data.input,preference);
+  assert.equal(mixed.data.unconfirmedPast,undefined);
+  assert.equal(mixed.data.personalRemainder,undefined);
+  assert.deepEqual(deliveredVoice(mixed,{say:"布丁。"},[]),{text:"布丁。",refs:[]});
+  const supported = renderArm("C",actual.frame,input,[],8192,actual.receipt,scope);
+  assert.equal(supported.data.input,question+"\n"+preference);
 });
 
 test("1850-byte notice question retains the recalled cause across all four arms", t => {
