@@ -205,7 +205,21 @@ html[data-text-shell] #player.text-shell {
 .text-shell #weather { display: flex; align-items: center; gap: 5px; }
 .text-shell #weather .icon { width: 18px; height: 18px; color: var(--ui-accent); }
 .clock-divider { width: 1px; height: 18px; background: var(--ui-line); }
-.text-shell #speed { min-width: 38px; min-height: 33px; padding: 2px 7px; border: 0; border-radius: 11px; color: var(--ui-strong); font-size: 14px; }
+.text-shell #speed { min-height: 33px; width: max-content; padding: 2px 5px; border: 0; border-radius: 11px; color: var(--ui-strong); font-size: 14px; cursor: pointer; }
+.text-shell #speed:disabled { cursor: default; opacity: .48; }
+.text-shell #speed option { background: var(--ui-surface); color: var(--ui-ink); }
+.text-shell .speed-dialog {
+  width: min(360px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); margin: auto; padding: 22px;
+  border: 1px solid var(--ui-line); border-radius: var(--ui-radius);
+  background: var(--ui-surface); color: var(--ui-ink); box-shadow: var(--ui-frame-shadow);
+}
+.speed-dialog::backdrop { background: #152d4555; }
+.speed-dialog form { display: grid; gap: 10px; }
+.speed-dialog h2,.speed-dialog p { margin: 0; }
+.speed-dialog h2 { font-size: 21px; }
+.speed-dialog p { color: var(--ui-muted); font-size: 14px; }
+.speed-dialog #speed-error { color: var(--ui-danger); }
+.speed-actions { display: flex; gap: 8px; justify-content: end; margin-top: 6px; }
 .text-shell #clock-pause { width: 33px; height: 33px; margin-left: -6px; padding: 7px; background: var(--ui-tint); color: var(--ui-strong); border-radius: 12px; }
 .text-shell #clock-pause .icon { width: 16px; height: 16px; }
 .text-shell .mobile-nav-toggle,.text-shell .mobile-power { display: none; }
@@ -511,7 +525,7 @@ html[data-text-shell] #panel.power-dialog {
   .text-shell #time { grid-area: time; font-size: 17px; }
   .text-shell #weather { grid-area: weather; }
   .text-shell #weather span,.clock-divider { display: none; }
-  .text-shell #speed { grid-area: speed; min-width: 29px; padding-inline: 3px; }
+  .text-shell #speed { grid-area: speed; padding-inline: 3px; font-size: 13px; }
   .text-shell #clock-pause { grid-area: pause; margin: 0; }
   .text-shell .mobile-power { grid-area: power; }
   .shell-navigation button { min-height: 38px; padding-inline: 9px; }
@@ -525,8 +539,18 @@ html[data-text-shell] #panel.power-dialog {
   html[data-text-shell] #panel.power-dialog { width: calc(100vw - 20px); max-height: calc(100svh - 20px); padding: 21px; border-radius: var(--ui-radius); }
 }
 @media (max-width: 360px) {
-  .shell-header h1 { font-size: 16px; }
-  .world-clock { column-gap: 3px; }
+  .header-leading { flex: none; }
+  .shell-header h1 { font-size: 16px; white-space: nowrap; letter-spacing: 0; }
+  .text-shell .mobile-nav-toggle { width: 31px; padding: 4px; }
+  .world-clock {
+    grid-template-columns: minmax(46px, 1fr) auto auto auto auto;
+    column-gap: 1px; padding-inline: 3px;
+  }
+  .text-shell #date { overflow: hidden; text-overflow: ellipsis; font-size: 9px; }
+  .text-shell #time { font-size: 16px; }
+  .text-shell #weather .icon { width: 14px; height: 14px; }
+  .text-shell #speed { font-size: 12px; padding-inline: 0; field-sizing: content; }
+  .text-shell #clock-pause,.text-shell .mobile-power { width: 30px; }
   .observation-reading { padding: 20px; }
   .observation-card { padding: 16px 18px; }
 }

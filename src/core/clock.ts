@@ -6,7 +6,8 @@ export function nextVirtualMidnight(nowMs: number): number {
   return addTime(nowMs, DAY_MS - nowMs % DAY_MS);
 }
 const RATE_SCALE = 1000;
-const MAX_RATE_UNITS = 30 * RATE_SCALE;
+export const maxClockRate = { online: 119.999, offline: 30 } as const;
+const rateLimit = (channel: ClockChannel) => Math.round(maxClockRate[channel] * RATE_SCALE);
 
 export type ClockChannel = "online" | "offline";
 export interface ClockState {
@@ -26,8 +27,8 @@ export function parseClockState(value: unknown): ClockState {
   if (typeof data.paused !== "boolean") throw new TypeError("暂停状态必须是布尔值");
   return {
     paused: data.paused,
-    onlineRateUnits: integer(data.onlineRateUnits, "在线倍率", 0, MAX_RATE_UNITS),
-    offlineRateUnits: integer(data.offlineRateUnits, "离线倍率", 0, MAX_RATE_UNITS),
+    onlineRateUnits: integer(data.onlineRateUnits, "在线倍率", 0, rateLimit("online")),
+    offlineRateUnits: integer(data.offlineRateUnits, "离线倍率", 0, rateLimit("offline")),
     remainder: integer(data.remainder, "时钟余数", 0, RATE_SCALE - 1),
   };
 }
@@ -49,9 +50,10 @@ export class VirtualClock {
   }
 
   setRate(channel: ClockChannel, rate: number): void {
-    const units = integer(Math.round(rate * RATE_SCALE), "倍率", 0, MAX_RATE_UNITS);
+    const key = this.#rateKey(channel);
+    const units = integer(Math.round(rate * RATE_SCALE), "倍率", 0, rateLimit(channel));
     if (rate !== units / RATE_SCALE) throw new RangeError("倍率最多保留三位小数");
-    this.#state[this.#rateKey(channel)] = units;
+    this.#state[key] = units;
   }
 
   setPaused(paused: boolean): void {

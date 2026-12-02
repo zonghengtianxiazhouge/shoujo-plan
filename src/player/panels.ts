@@ -2,6 +2,7 @@ import type { Command, Feedback, Moment, Observation } from "../observation/type
 import { mioPanels } from "./mio-panels.ts";
 import { icon } from "./icons.ts";
 import type { PlayerRuntime } from "./runtime.ts";
+import { maxClockRate } from "../core/clock.ts";
 import { TownSaveError } from "../content/town/simulation.ts";
 
 const titles={town:"小镇",people:"人物",memory:"她告诉你的事",history:"生活足迹",settings:"设置",power:"神权干预"};
@@ -30,8 +31,8 @@ export function panels(world:PlayerRuntime,getView:()=>Observation,send:(cmd:Com
   const mio = mioPanels(world,body,note,()=>changed("update"));
   function settingControls() {
     body.innerHTML=`<div class="choices"><button id="pause-world"></button></div>
-      <label class="setting-row">在线倍率<input id="online-rate" type="number" min="0" max="30" step="0.001" required></label>
-      <label class="setting-row">离线倍率<input id="offline-rate" type="number" min="0" max="30" step="0.001" required></label>
+      <label class="setting-row">在线倍率<input id="online-rate" type="number" min="0" max="${maxClockRate.online}" step="0.001" required></label>
+      <label class="setting-row">离线倍率<input id="offline-rate" type="number" min="0" max="${maxClockRate.offline}" step="0.001" required></label>
       <h3>手动存档</h3><p class="quiet">运行缓存会在本浏览器定期更新，供刷新后继续。要保留某一刻或换设备，请保存到文件。读取文件会恢复其中的世界与时钟。</p><div class="choices"><button id="save-file">${icon("save")}保存到文件</button>
       <label class="file-pick">${icon("load")}读取文件<input class="sr-only" id="load-file" type="file" accept=".json,application/json"></label></div>
       <p id="cache-status" class="quiet" role="status" hidden></p>
@@ -43,7 +44,7 @@ export function panels(world:PlayerRuntime,getView:()=>Observation,send:(cmd:Com
       const input=body.querySelector<HTMLInputElement>(`#${channel}-rate`)!;
       input.value=String(channel==="online"?getView().rate:getView().offlineRate);
       input.addEventListener("change",()=>{
-        if(!input.checkValidity()) {note.textContent="倍率为 0 到 30，最多三位小数。";input.reportValidity();return;}
+        if(!input.checkValidity()) {note.textContent=`倍率为 0 到 ${maxClockRate[channel]}，最多三位小数。`;input.reportValidity();return;}
         note.textContent=send({type:"rate",channel,rate:input.valueAsNumber}).text;
       });
     }

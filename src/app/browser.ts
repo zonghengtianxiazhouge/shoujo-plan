@@ -1,3 +1,4 @@
+import { maxClockRate } from "../core/clock.ts";
 import { mioWorldConfig } from "../content/asakura-mio.ts";
 import { WebCache } from "../adapters/web-cache.ts";
 import { createDivineInteraction, divineInteractionRules } from "../adapters/divine-p4-session.ts";
@@ -180,15 +181,18 @@ function withWorld(action: () => void): void {
 function changeRate(channel: ClockChannel): void {
   const input = byId<HTMLInputElement>(channel);
   withWorld(() => {
-    if (!input.checkValidity()) throw new Error("请输入 0～30，最多三位小数。");
+    if (!input.checkValidity()) throw new Error(`请输入 0～${maxClockRate[channel]}，最多三位小数。`);
     session.change(monotonicNow(), { type: "rate", channel, rate: input.valueAsNumber });
     setStatus("");
   });
   controls();
 }
 
-byId("online").addEventListener("change", () => changeRate("online"));
-byId("offline").addEventListener("change", () => changeRate("offline"));
+for (const channel of ["online","offline"] as const) {
+  const input = byId<HTMLInputElement>(channel);
+  input.max = String(maxClockRate[channel]);
+  input.addEventListener("change", () => changeRate(channel));
+}
 byId("pause").addEventListener("click", () => withWorld(() => {
   session.change(monotonicNow(), { type: "pause", paused: !session.engine.paused });
   controls();

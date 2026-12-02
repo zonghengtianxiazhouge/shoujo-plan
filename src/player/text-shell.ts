@@ -1,3 +1,4 @@
+import { maxClockRate } from "../core/clock.ts";
 import type { PlayerRuntime } from "./runtime.ts";
 import type { Icon } from "./icons.ts";
 import { icon } from "./icons.ts";
@@ -15,6 +16,7 @@ const navigation=[
   {id:"settings",label:"设置",icon:"settings"},
 ] as const;
 type Route=typeof navigation[number]["id"];
+const presetRates = [1, 6, 12, 24, 30, 60];
 
 /** One presentation for the existing formal runtime. Navigation never creates a session or advances time. */
 export function startTextPlayer(world:PlayerRuntime) {
@@ -29,7 +31,9 @@ export function startTextPlayer(world:PlayerRuntime) {
       <div class="header-leading"><button id="nav-toggle" type="button" class="icon-button mobile-nav-toggle" aria-label="展开导航" aria-expanded="false" aria-controls="shell-nav">${icon("menu")}</button>
         <h1 id="page-heading" tabindex="-1">观察</h1></div>
       <div class="world-clock" aria-label="世界时间与天气"><span id="date"></span><time id="time"></time><span id="weather"></span>
-        <span class="clock-divider" aria-hidden="true"></span><button id="speed" type="button" aria-label="设置时间倍率">1×</button>
+        <span class="clock-divider" aria-hidden="true"></span><select id="speed" aria-label="时间倍率" aria-describedby="speed-status">
+          <option value="current" disabled hidden></option>${presetRates.map(rate=>`<option value="${rate}">${rate}×</option>`).join("")}
+          <option value="custom">自定义…</option></select><span id="speed-status" class="sr-only" role="status"></span>
         <button id="clock-pause" type="button" class="icon-button" aria-label="暂停时间">${icon("pause")}</button>
         <button type="button" class="mobile-power icon-button" aria-label="打开神权">${icon("divine")}</button></div></header>
       <div id="runtime-notice" class="runtime-notice" hidden><span id="runtime-message" role="status"></span>
@@ -40,7 +44,17 @@ export function startTextPlayer(world:PlayerRuntime) {
         <form id="dialogue" class="dialogue-composer" autocomplete="off"><label for="words" class="sr-only">和澪说句话</label>
           <textarea id="words" rows="1" placeholder="和澪说点什么……" maxlength="240"></textarea>
           <button type="submit" class="send-button">${icon("send")}<span>发送</span></button></form>
-        <p id="composer-status" class="composer-status" role="status"></p></footer></div>`;
+        <p id="composer-status" class="composer-status" role="status"></p></footer></div>
+    <dialog id="custom-speed" class="speed-dialog" aria-labelledby="speed-heading">
+      <form novalidate>
+        <h2 id="speed-heading">自定义时间倍率</h2>
+        <label for="speed-value">在线倍率</label>
+        <input id="speed-value" type="number" inputmode="decimal" min="0.001" max="${maxClockRate.online}" step="0.001" required autofocus aria-describedby="speed-help speed-error">
+        <p id="speed-help">大于 0、小于 120，最多三位小数。</p>
+        <p id="speed-error" role="status" hidden></p>
+        <div class="speed-actions"><button type="button" class="ui-button" id="speed-cancel">取消</button><button type="submit" class="ui-button ui-primary">应用</button></div>
+      </form>
+    </dialog>`;
   const el=<T extends HTMLElement=HTMLElement>(id:string)=>root.querySelector<T>("#"+id)!;
   const nav=root.querySelector<HTMLElement>(".shell-navigation")!;nav.id="shell-nav";
   let view=world.observe(),active:Route="observe",sending=false,seenReply="",dismissedPreview="",replyChecked=false;
@@ -87,7 +101,50 @@ export function startTextPlayer(world:PlayerRuntime) {
     glassNav.sync(false);
     if(open)nav.querySelector<HTMLButtonElement>('[aria-current="page"]')?.focus({preventScroll:true});
   };
-  el("speed").onclick=()=>{navigate("settings",true);settings.select("general");};
+  const speed=el<HTMLSelectElement>("speed"), speedDialog=el<HTMLDialogElement>("custom-speed");
+  const speedInput=el<HTMLInputElement>("speed-value"), speedError=el("speed-error");
+  const customOption=speed.querySelector<HTMLOptionElement>('option[value="current"]')!;
+  function syncSpeed(){
+    const selected=presetRates.includes(view.rate)?String(view.rate):"current";
+    if(selected==="current")setText(customOption,view.rate+"×");
+    customOption.hidden=selected!=="current";
+    if(speed.value!==selected)speed.value=selected;
+    speed.disabled=world.ended||world.catchingUp;
+  }
+  function applySpeed(rate:number){
+    try{
+      const result=world.submit({type:"rate",channel:"online",rate});
+      if(!result.accepted)throw new Error(result.text);
+      setText(el("speed-status"),`时间倍率已设为 ${rate}×。`);
+      return "";
+    }catch(error){return error instanceof Error?error.message:"时间倍率没有生效。";}
+    finally{refresh();}
+  }
+  function editSpeedError(message:string){
+    setText(speedError,message);speedError.hidden=!message;
+    if(message)speedInput.setAttribute("aria-invalid","true");else speedInput.removeAttribute("aria-invalid");
+  }
+  speed.onchange=()=>{
+    if(speed.value==="custom"){
+      syncSpeed();
+      speedInput.value=String(view.rate||1);editSpeedError("");
+      speedDialog.showModal();speedInput.select();
+    }else{
+      const error=applySpeed(Number(speed.value));
+      if(error)setText(el("speed-status"),error);
+    }
+  };
+  speedInput.oninput=()=>editSpeedError("");
+  speedDialog.querySelector("form")!.onsubmit=event=>{
+    event.preventDefault();
+    if(!speedInput.validity.valid){
+      editSpeedError(el("speed-help").textContent!);speedInput.focus();return;
+    }
+    const error=applySpeed(speedInput.valueAsNumber);
+    if(error){editSpeedError(error);return;}
+    speedDialog.close();
+  };
+  el("speed-cancel").onclick=()=>speedDialog.close();
   el("offline-connect").onclick=()=>{navigate("settings",true);settings.select("models");};
   el("offline-program").onclick=()=>{void world.useProgramOffline().then(refresh);refresh();};
   el("clock-pause").onclick=()=>{
@@ -120,7 +177,7 @@ export function startTextPlayer(world:PlayerRuntime) {
     setText(el("time"),date.toISOString().slice(11,16));el("time").setAttribute("datetime",date.toISOString());
     const weather=el("weather"),glyph=view.weather==="rain"?"rain":view.light==="night"?"moon":"sun";
     if(weather.dataset.glyph!==glyph){weather.dataset.glyph=glyph;weather.innerHTML=icon(glyph)+`<span>${view.weather==="rain"?"阵雨":"无雨"}</span>`;weather.setAttribute("aria-label",view.weather==="rain"?"阵雨":"无雨");}
-    setText(el("speed"),view.rate+"×");const pause=el<HTMLButtonElement>("clock-pause");
+    syncSpeed();const pause=el<HTMLButtonElement>("clock-pause");
     if(pause.dataset.paused!==String(view.paused)){
       pause.dataset.paused=String(view.paused);pause.innerHTML=icon(view.paused?"play":"pause");
       pause.setAttribute("aria-label",view.paused?"继续时间":"暂停时间");pause.setAttribute("aria-pressed",String(view.paused));

@@ -35,10 +35,28 @@ test("小数倍率跨帧、切换和恢复保留不足一毫秒的余数", () =>
   restored.setRate("online", 0.67);
   assert.equal(restored.advanceOnline(1), 1);
   assert.equal(restored.snapshot().remainder, 0);
-  for (const rate of [-1, 30.001, 0.0001, NaN, Infinity]) {
+  for (const rate of [-1, 120, 120.001, 0.0001, NaN, Infinity]) {
     assert.throws(() => a.setRate("online", rate), RangeError);
   }
   assert.throws(() => a.advanceOnline(-1), RangeError);
+});
+
+test("高速在线倍率和离线倍率限值独立，暂停、分步和存档不改变结算", () => {
+  const clock = new VirtualClock();
+  clock.setRate("online", 60);
+  clock.setRate("offline", 30);
+  assert.equal(clock.advanceOnline(100), 6000);
+  assert.equal(clock.catchUp(100).advancedMs, 3000);
+  assert.throws(() => clock.setRate("offline", 30.001), RangeError);
+  clock.setRate("online", 119.999);
+  clock.setPaused(true);
+  assert.equal(clock.advanceOnline(1000), 0);
+  const restored = new VirtualClock(clock.snapshot());
+  restored.setPaused(false);
+  assert.equal(restored.advanceOnline(1) + restored.advanceOnline(999), 119999);
+  assert.equal(restored.rate("offline"), 30);
+  assert.throws(() => new VirtualClock({...clock.snapshot(), onlineRateUnits:120000}), RangeError);
+  assert.throws(() => new VirtualClock({...clock.snapshot(), offlineRateUnits:30001}), RangeError);
 });
 
 test("迟到的在线采样不停止世界，变速后只结算超过最近采样的时间", () => {

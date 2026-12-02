@@ -78,17 +78,91 @@ try {
     results.push({mode,days:2,pages:pages.length,generated:pages.filter(p=>p.result).length,requests,keysPersisted:false,errors});
     await c.close();
   }
+  {
+    const c=await browser.newContext({offline:true,viewport:{width:320,height:568},acceptDownloads:true,reducedMotion:"reduce"});
+    try {
+      const errors=[],requests=[];
+      await c.route(/^https?:/,route=>{requests.push(route.request().url()); return route.abort();});
+      const p=await createFixture(c);
+      p.on("pageerror",error=>errors.push(error.message));
+      const speed=p.getByRole("combobox",{name:"时间倍率",exact:true});
+      const time=async()=>Date.parse(await p.locator("#time").getAttribute("datetime"));
+      const pause=p.locator("#clock-pause");
+      const dialog=p.getByRole("dialog",{name:"自定义时间倍率"});
+      const input=dialog.getByLabel("在线倍率");
+      assert.equal(await speed.inputValue(),"1");
+      assert.deepEqual(await speed.locator('option:not([disabled])').evaluateAll(options=>options.map(o=>o.value)),
+        ["1","6","12","24","30","60","custom"]);
+      for(const rate of [6,12,24,30,60]) {
+        const before=await time();
+        await speed.selectOption(String(rate));
+        assert.equal(await p.locator("#player").getAttribute("data-page"),"observe");
+        await p.clock.runFor(1000);
+        assert.equal(await time()-before,rate*1000);
+      }
+      await pause.click();
+      const stopped=await time();
+      await speed.focus();
+      await speed.selectOption("custom");await dialog.waitFor();
+      assert.equal(await input.evaluate(el=>document.activeElement===el),true);
+      await input.fill("120");await dialog.getByRole("button",{name:"应用"}).click();
+      assert.equal(await input.getAttribute("aria-invalid"),"true");
+      assert.match(await dialog.locator("#speed-error").innerText(),/小于 120/);
+      assert.equal(await speed.inputValue(),"60");
+      await input.fill("1.0001");await input.press("Enter");
+      assert.equal(await input.getAttribute("aria-invalid"),"true");
+      await p.keyboard.press("Escape");
+      await dialog.waitFor({state:"hidden"});
+      assert.equal(await speed.inputValue(),"60");
+      assert.equal(await speed.evaluate(el=>document.activeElement===el),true);
+      await speed.selectOption("custom");
+      await input.fill("119.999");await input.press("Enter");
+      await dialog.waitFor({state:"hidden"});
+      assert.equal(await speed.locator("option:checked").textContent(),"119.999×");
+      const layout=()=>p.evaluate(()=>{
+        const r=document.querySelector(".world-clock").getBoundingClientRect();
+        const head=document.querySelector("#page-heading").getBoundingClientRect();
+        const last=document.querySelector(".mobile-power").getBoundingClientRect();
+        return { titleRight:head.right, clockLeft:r.left, clockRight:r.right, lastRight:last.right, width:innerWidth };
+      });
+      // Browsers on different OSes use different font fallbacks for dates. Stress
+      // the narrowing date column in addition to checking the normal clock.
+      const fontStress=await p.addStyleTag({content:"#date { font-family: monospace; letter-spacing: 2px; }"});
+      for(const bounds of [await layout(),await fontStress.evaluate(el=>el.remove()).then(layout)]){
+        assert.ok(bounds.titleRight<=bounds.clockLeft && bounds.lastRight<=bounds.clockRight && bounds.clockRight<=bounds.width,
+          "custom rate and controls fit at 320 px: "+JSON.stringify(bounds));
+      }
+      await p.clock.runFor(1000);assert.equal(await time(),stopped);
+      await pause.click();await p.clock.runFor(1000);
+      assert.equal(await time()-stopped,119999);
+      await settings(p,"general");
+      assert.equal(await p.locator("#online-rate").inputValue(),"119.999");
+      assert.equal(await p.locator("#offline-rate").getAttribute("max"),"30");
+      assert.equal(await p.locator("#offline-rate").inputValue(),"0");
+      const source=await manualSave(p);
+      await speed.selectOption("1");
+      await loadFile(p,source);
+      assert.equal(await speed.locator("option:checked").textContent(),"119.999×");
+      await p.reload();
+      assert.equal(await speed.locator("option:checked").textContent(),"119.999×");
+      assert.deepEqual(errors,[]);assert.deepEqual(requests,[]);
+      results.push({mode:"high-rate-menu",presets:[1,6,12,24,30,60],maximum:119.999,rejects:120,mobileWidth:320,requests});
+    } finally {await c.close();}
+  }
   for (const mode of ["fresh","refresh","manual","manual-with-pending"]) {
     const c=await browser.newContext({offline:true,acceptDownloads:true,reducedMotion:"reduce"});
     try {
       const requests=[];
       await c.route(/^https?:/,route=>{ requests.push(route.request().url()); return route.abort(); });
       const p=await createFixture(c);
-      await settings(p,"general");
-      const rate=p.locator("#online-rate");
-      await rate.fill("30");
-      await rate.press("Enter");
-      await p.locator("#speed").filter({hasText:"30×"}).waitFor();
+      const rate=mode==="fresh"?30:mode==="refresh"?60:119.999;
+      const speed=p.getByRole("combobox",{name:"时间倍率",exact:true});
+      if(rate===119.999) {
+        await speed.selectOption("custom");
+        const input=p.locator("#speed-value");
+        await input.fill(String(rate));await input.press("Enter");
+      } else await speed.selectOption(String(rate));
+      assert.equal(await speed.locator("option:checked").textContent(),rate+"×");
       let source=await manualSave(p);
       if (mode==="manual-with-pending") {
         const engine=officialTown().restore(readManualSave(source));
@@ -101,7 +175,7 @@ try {
       if (mode.startsWith("manual")) await loadFile(p,source);
       await go(p,"diary");
       // Only let the online clock run; no player dialogue, retry or day advance.
-      await p.clock.fastForward(Math.ceil((midnight-before.world.nowMs)/30)+5000);
+      await p.clock.fastForward(Math.ceil((midnight-before.world.nowMs)/rate)+5000);
       await p.clock.runFor(1600);
       const saved=readManualSave(await manualSave(p));
       const old=before.world.attributes["interaction.world"];
@@ -125,9 +199,9 @@ try {
         for (const job of backlog) assert.deepEqual(current.jobs[job.id],job,job.id);
       }
       assert.deepEqual(requests,[],mode+": no provider calls");
-      results.push({mode,midnight,generated:pages.length,backlog:Object.keys(old.pages).length,requests});
+      results.push({mode,rate,midnight,generated:pages.length,backlog:Object.keys(old.pages).length,requests});
     } finally { await c.close(); }
   }
   await writeFile(out+"/browser.json",JSON.stringify(results,null,2)+"\n");
-  console.log("P0 正式 HTML：移动端离线边界、连接入口、纯程序待生成日记、重新连接逐日 2 次故事 + 8 次日记、凭证不入缓存通过。");
+  console.log("P0 正式 HTML：移动端离线边界、连接入口、纯程序待生成日记、重新连接逐日 2 次故事 + 8 次日记、凭证不入缓存、在线倍率菜单与 60×／119.999× 跨日写日记通过。");
 } finally {await browser.close();}
