@@ -262,6 +262,23 @@ test("a blanket outside verdict cannot swallow an independent share in either or
     scope:"outside"},combined).scope,"outside");
 });
 
+test("a previously recorded outside hearing restores without today's mixed-scope arbitration", () => {
+  const {life,options,stories} = mioWorldConfig();
+  life.actors.lead!.traits.trust = 82;
+  const registry = createInteractionRegistry(life,stories,options);
+  const e = startInteractionWorld(registry,{seed:19,startMs:Date.UTC(2026,11,7,12)});
+  const share = "我有点可惜。", task = "请替我写一封信。";
+  command(e,BEGIN,{id:"archived",actor:"lead",input:share+task});
+  const ticket = {timeline:interactionView(e).timeline,id:"u-archived",task:"understand"};
+  command(e,WORK,{...ticket,op:"claim",attempt:0,refs:[]});
+  command(e,WORK,{...ticket,op:"result",attempt:1,mode:"model",value:{scope:"outside",
+    items:[{kind:"share",quote:share},{kind:"request",quote:task}]}});
+  const snap = e.snapshot();
+  const restored = restoreInteractionWorld(registry,life,options,snap);
+  assert.deepEqual(restored.snapshot(),snap);
+  assert.equal(interactionView(restored).turns.archived!.receipt?.scope,"outside");
+});
+
 test("only a retrospective question with no sent evidence is closed; partial and current dialogue survive", () => {
   const question = "你今天自己读过推理小说吗？";
   const empty = experimentFrame(undefined,question);

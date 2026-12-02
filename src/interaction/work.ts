@@ -1,4 +1,4 @@
-import { hearingPacket, scopedMeanings, speechInput } from "../model/speech-scope.ts";
+import { hearingPacket, recordedHearing, speechInput } from "../model/speech-scope.ts";
 import { DAY_MS } from "../core/clock.ts";
 import { identifier, integer } from "../core/json.ts";
 import type { Json } from "../core/json.ts";
@@ -83,7 +83,7 @@ function applyResult(life: LifeConfig, config: InteractionOptions, ctx: Simulati
   if (j.task === "understand") {
     const turn = s.turns[j.owner]!;
     if (config.cards?.[turn.actor] && raw && typeof raw === "object" && Object.hasOwn(raw, "scope")) {
-      const {items, scope} = scopedMeanings(raw, turn.input!);
+      const {items, scope} = recordedHearing(raw, turn.input!);
       settleHeard(life, config, ctx, s, turn, items);
       turn.receipt!.scope = scope;
     } else {

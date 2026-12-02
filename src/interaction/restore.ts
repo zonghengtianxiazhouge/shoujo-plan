@@ -1,4 +1,4 @@
-import { readScope, scopedMeanings } from "../model/speech-scope.ts";
+import { readScope, recordedHearing } from "../model/speech-scope.ts";
 import { DAY_MS } from "../core/clock.ts";
 import { identifier, integer, json, sameJson } from "../core/json.ts";
 import type { EngineSnapshot } from "../core/world.ts";
@@ -109,7 +109,7 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
       check(time(r.at) >= t.at && Number.isFinite(r.moodChange) && Number.isFinite(r.trustChange), "听取时间或结算损坏");
       meanings({items:r.meanings}, t.input!);
       const recorded = hearings.get(id);
-      check(sameJson(r.scope, recorded?.scope === undefined ? undefined : scopedMeanings(recorded, t.input!).scope), "意图分流与实际理解回执不符");
+      check(sameJson(r.scope, recorded?.scope === undefined ? undefined : recordedHearing(recorded, t.input!).scope), "意图分流与实际理解回执不符");
       if (r.scope !== undefined) {
         check(config.cards?.[t.actor], "旧角色不能载入正式意图槽");
         readScope(r.scope, t.input!);

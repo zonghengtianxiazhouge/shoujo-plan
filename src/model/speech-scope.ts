@@ -58,10 +58,17 @@ function independentPersonal(items: Meaning[], original: string): string[] {
   return [...new Set(shares)].slice(0,6);
 }
 
-export function scopedMeanings(raw: Json, original: string) {
+// Settlement and restore validate the recorded interpretation without applying
+// today's provider-side disagreement policy to an older in-flight turn.
+export function recordedHearing(raw: Json, original: string) {
   const result = row(raw, "items scope", "正式人物理解");
-  const items = meanings({items:result.items!},original);
-  let scope = readScope(result.scope,original);
+  return {items:meanings({items:result.items!},original),scope:readScope(result.scope,original)};
+}
+
+export function scopedMeanings(raw: Json, original: string) {
+  const heard = recordedHearing(raw,original);
+  const items = heard.items;
+  let scope = heard.scope;
   if (scope === "outside") {
     const personal = independentPersonal(items,original);
     if (personal.length) scope = {personal};
