@@ -89,8 +89,8 @@ export function fitRequest(config: ModelConfig, input: ModelInput): TaskRequest 
       if (input.task === "express" && Array.isArray(p) && p.at(-2) === "人物投影 v1" &&
           Array.isArray(data.evidence) && data.evidence.length) {
         // Arm A uses one prose slot in place of the four tendency groups.
-        const slots = p.length === 19 ? [1, 2, 3, 4, 16, 13, 14] :
-          p.length === 16 ? [1, 13, 10, 11] : [];
+        const slots = p.length === 19 ? [1, 2, 3, 4, 16, 13, 14, 11, 12, 6] :
+          p.length === 16 ? [1, 13, 10, 11, 8, 9, 3] : [];
         const optional = slots.find(i => p[i] !== "");
         if (optional !== undefined) { p[optional] = ""; continue; }
         if (Array.isArray(data.recent) && data.recent.length) { data.recent.shift(); continue; }
