@@ -24,6 +24,7 @@ jobs:
       - run: npm ci
       - run: npm run check
       - run: node tools/p5-joint.mjs
+      - run: npm run simulate:town
       - run: npx --no-install playwright-core install --with-deps chromium
       - run: npm run test:browser
       - uses: actions/upload-artifact@v6
@@ -68,4 +69,9 @@ jobs:
         with:
           name: shoujo-player-html
           path: dist/index.html
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v6
+        with:
+          name: shoujo-p6-evidence
+          path: dist/p6-evidence/
           if-no-files-found: error
