@@ -29,18 +29,36 @@ export function mioPlayer(engine: SimulationEngine, definition: ReturnType<typeo
   const status = { ordinary:"离线示例",wish:"离线示例" };
   const request = () => "player-" + engine.historySize;
   const person = () => engine.attribute("life.person.lead") as Person;
+  let journalRevision=-1, journalCache:ReturnType<typeof readJournal>|undefined;
   function journal() {
+    if(!journalCache || journalRevision!==engine.historySize){journalCache=readJournal();journalRevision=engine.historySize;}
+    return journalCache;
+  }
+  function readJournal() {
     const state = interactionView(engine);
     const turns = Object.values(state.turns).filter(t => t.actor === "lead");
     const pages = Object.values(state.pages).filter(p => p.actor === "lead");
     const jobs = Object.values(state.jobs);
+    const jobsByOwner=new Map<string,typeof jobs>();
+    for(const job of jobs) { const owned=jobsByOwner.get(job.owner);if(owned)owned.push(job);else jobsByOwner.set(job.owner,[job]); }
     const failed = jobs.filter(j => j.status === "failed" || j.status === "running");
+    // The presentation receives public words only, never frames, recall rolls or internal receipts.
+    const conversation = turns.map(t => {
+      const related = jobsByOwner.get(t.id) ?? [];
+      const error = related.find(j => j.error)?.error;
+      return { id:t.id, at:t.at, input:t.input,
+        reply:t.reply ? {text:t.reply.text, at:t.reply.at, source:mode(t.reply.mode)} : null,
+        delivery:t.reply ? "" : error ? errors[error] + "，可以重试。" : related.some(j=>j.status==="expired") ?
+          "这次没有收到回复。" : "已送达，等待澪回应。" };
+    });
+    const diaryEntries = pages.map(p=>({date:new Date(p.day * DAY_MS).toISOString().slice(0,10),
+      text:p.result?.diary ?? "这一天的日记还没有写入。",source:p.result ? mode(p.result.mode) : "",complete:!!p.result}));
     const diaryPages = pages.map(p=>({date:new Date(p.day * DAY_MS).toISOString().slice(0,10),text:p.result ?
       p.result.diary + " 〔"+mode(p.result.mode)+"〕":"这一天的日记还没有写入。"}));
     return { thread:turns.map(t => [t.input && "你　" + t.input, t.reply ? "澪　" + t.reply.text + " 〔" + mode(t.reply.mode) + "〕" :
       (t.receipt?.disposition ?? "等待回应")].filter(Boolean).join("\n")).join("\n\n"),
       diary:pages.map(p => new Date(p.day * DAY_MS).toISOString().slice(0,10) + "　" + (p.result ? p.result.diary + " 〔" + mode(p.result.mode) + "〕" : "等待写入")).join("\n\n"),
-      diaryPages,
+      diaryPages, conversation, diaryEntries,
       jobs:jobs.filter(j => ["waiting","ready","running","failed"].includes(j.status)).map(j => j.task + " · " +
         (j.error ? errors[j.error] : j.status === "waiting" ? "等待回复时机" : j.status === "running" ? "进行中或上次中断" : "待处理")).join("\n"),
       retry:failed.length > 0 || jobs.some(j => j.status === "ready") };

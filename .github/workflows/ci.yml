@@ -75,3 +75,8 @@ jobs:
           name: shoujo-p6-evidence
           path: dist/p6-evidence/
           if-no-files-found: error
+      - uses: actions/upload-artifact@v6
+        with:
+          name: shoujo-frontend-evidence
+          path: dist/frontend-evidence/
+          if-no-files-found: error

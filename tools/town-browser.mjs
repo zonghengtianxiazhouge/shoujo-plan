@@ -1,82 +1,176 @@
 import assert from "node:assert/strict";
-import { mkdir, readFile } from "node:fs/promises";
+import { mkdir } from "node:fs/promises";
 import { chromium } from "playwright-core";
 import { officialTown } from "../src/app/town-session.ts";
 import { townStats } from "../src/content/town/simulation.ts";
 import { DAY_MS } from "../src/core/clock.ts";
 import { interactionMock } from "../src/model/interaction-mock.ts";
 import { readManualSave, readRuntimeCache, writeManualSave, writeRuntimeCache } from "../src/storage/schemas.ts";
-import { TOWN_RUNTIME_KEY } from "../src/player/runtime.ts";
+import { readArchive, townArchive } from "../src/player/town-view.ts";
+import { notebookReader } from "../src/observation/notebook.ts";
 import { brokenTownSaves, townAfterGoodEnd } from "../tests/fixtures/town-save-cases.ts";
+import { checkpoint, createFixture, downloadText, go, loadFile, manualSave, openPower, settings, verifyFrontend } from "./frontend-browser.mjs";
+import { verifyPageHost } from "./page-host-browser.mjs";
 
 const out="dist/p6-evidence";
 await mkdir(out,{recursive:true});
+await mkdir("dist/frontend-evidence",{recursive:true});
 const browser=await chromium.launch(process.env.BROWSER_EXECUTABLE?{executablePath:process.env.BROWSER_EXECUTABLE}:{});
-const fixtureClock=new Date("2026-12-20T06:00:00Z");
-const url=new URL("../dist/index.html",import.meta.url).href;
-const create=async(context)=>{
-  const page=await context.newPage();
-  await page.clock.install({time:fixtureClock});
-  await page.clock.pauseAt(new Date(+fixtureClock+1000));
-  await page.goto(url);
-  return page;
-};
 const id=(page,k)=>page.locator("#"+k);
 const wait=(page,k,t)=>id(page,k).filter({hasText:t}).waitFor();
-const panel=(page,name)=>page.locator('[data-panel="'+name+'"]').click();
 const close=page=>id(page,"dismiss").click();
-const checkpoint=(page,replacement)=>page.evaluate(async({key,replacement})=>{
-  const db=await new Promise((resolve,reject)=>{
-    const request=indexedDB.open("shoujo-town",1);request.onerror=()=>reject(request.error);request.onsuccess=()=>resolve(request.result);
-  });
-  try { return await new Promise((resolve,reject)=>{
-    if(replacement!==undefined){
-      const tx=db.transaction("checkpoints","readwrite");
-      tx.oncomplete=()=>resolve();tx.onabort=()=>reject(tx.error);
-      tx.objectStore("checkpoints").put(replacement,key);
-      return;
-    }
-    const get=db.transaction("checkpoints").objectStore("checkpoints").get(key);
-    get.onsuccess=()=>resolve(get.result);get.onerror=()=>reject(get.error);
-  }); } finally { db.close(); }
-},{key:TOWN_RUNTIME_KEY,replacement});
-const save=async p=>{const file=p.waitForEvent("download");await id(p,"save-file").click();return readFile(await(await file).path(),"utf8");};
-const selectSave=(p,text)=>id(p,"load-file").setInputFiles({name:"town.json",mimeType:"application/json",buffer:Buffer.from(text)});
-const load=async(p,text)=>{
-  await selectSave(p,text);
-  await wait(p,"panel-note","已回到存档");
-};
+async function advance(page, unit) {
+  await settings(page, "general");
+  const start = Date.parse(await id(page, "time").getAttribute("datetime"));
+  await id(page, "advance-" + unit).click();
+  await wait(page, "settings-note", unit === "hour" ? "已推进一小时" : "已推进一天");
+  assert.equal(Date.parse(await id(page, "time").getAttribute("datetime")) - start, unit === "hour" ? DAY_MS / 24 : DAY_MS);
+}
+
+async function assertThread(page, snapshot) {
+  await go(page, "conversation");
+  const turns = Object.values(snapshot.world.attributes["interaction.world"].turns).filter(turn => turn.actor === "lead");
+  const expected = [];
+  for (const turn of turns) {
+    if (turn.input !== null) expected.push({ id: turn.id + "-input", speaker: "player", at: turn.at, words: turn.input, source: "" });
+    if (turn.reply) expected.push({ id: turn.id + "-reply", speaker: "mio", at: turn.reply.at,
+      words: turn.reply.text, source: turn.reply.mode === "model" ? "真实模型" : "离线示例" });
+  }
+  expected.sort((a,b) => a.at - b.at);
+  const entries = page.locator("#thread > .message");
+  assert.equal(await entries.count(), expected.length);
+  for (const [index, message] of expected.entries()) {
+    const entry = entries.nth(index);
+    assert.equal(await entry.getAttribute("data-message-id"), message.id);
+    assert.ok(await entry.evaluate((el, speaker) => el.classList.contains("message-" + speaker), message.speaker));
+    assert.equal(await entry.locator(".message-text").textContent(), message.words);
+    const meta = await entry.locator(".message-meta").textContent();
+    assert.ok(meta.includes(new Date(message.at).toISOString().slice(11,16)));
+    if (message.source) assert.ok(meta.includes(message.source));
+    else assert.doesNotMatch(meta, /离线示例|真实模型/);
+  }
+}
+
+async function assertDiaries(page, snapshot, count) {
+  await go(page, "diary");
+  const entries = Object.values(snapshot.world.attributes["interaction.world"].pages).filter(p => p.actor === "lead");
+  const days = entries.map(p => ({ entry: p, iso: new Date(p.day * DAY_MS).toISOString().slice(0,10) }))
+    .sort((a,b) => b.iso.localeCompare(a.iso));
+  assert.equal(days.length, count);
+  const dates = id(page, "diary-date");
+  assert.deepEqual(await dates.locator("option").evaluateAll(options => options.map(option => option.value)), days.map(d => d.iso));
+  for (const {entry,iso} of days) {
+    assert.ok(entry.result, iso + " has a completed diary");
+    await dates.selectOption(iso);
+    assert.equal(await id(page,"diary").textContent(), entry.result.diary);
+    assert.equal(await page.locator("#page-diary .source-note").textContent(), entry.result.mode === "mock" ? "离线示例" : "真实模型");
+  }
+}
+
+async function crossesMidnightOnOldDiary(page) {
+  await go(page, "diary");
+  const dates = id(page, "diary-date");
+  await dates.selectOption("2026-12-06");
+  const text = await id(page, "diary").textContent();
+  const count = await dates.locator("option").count();
+  await settings(page, "general");
+  await id(page, "online-rate").fill("30");
+  await id(page, "online-rate").press("Enter");
+  await wait(page, "speed", "30×");
+  await id(page, "pause-world").click();
+  await go(page, "diary");
+  const now = Date.parse(await id(page, "time").getAttribute("datetime"));
+  const midnight = (Math.floor(now / DAY_MS) + 1) * DAY_MS;
+  await page.clock.fastForward(Math.ceil((midnight - now) / 30) + 1000);
+  await page.clock.runFor(1000);
+  assert.ok(Date.parse(await id(page, "time").getAttribute("datetime")) >= midnight);
+  assert.equal(await dates.locator("option").count(), count + 1);
+  assert.equal(await dates.inputValue(), "2026-12-06");
+  assert.equal(await id(page, "diary").textContent(), text);
+}
+
+async function keepsArchiveOpenWhileLifeRuns(page, archiveFile) {
+  await settings(page, "general");
+  await id(page, "online-rate").fill("30");
+  await id(page, "online-rate").press("Enter");
+  await wait(page, "speed", "30×");
+  await id(page, "pause-world").click();
+  assert.equal(await id(page, "clock-pause").getAttribute("aria-pressed"), "false");
+  await go(page, "archive");
+
+  const archive = id(page, "page-archive").locator(".archive-folder").first();
+  const summary = archive.locator("summary");
+  const timeline = archive.locator(".archive-timeline");
+  await summary.press("Enter");
+  const folder = await archive.elementHandle();
+  const focused = await summary.elementHandle();
+  assert.ok(await folder.evaluate(el => el.open));
+  assert.ok(await focused.evaluate(el => el === document.activeElement));
+  const scrollTop = await timeline.evaluate(el => (el.scrollTop = 300, el.scrollTop));
+  assert.ok(scrollTop >= 200, "the reader is scrolled inside the open archive");
+  const latest = id(page, "life-history").locator("time").first();
+  const lastFootstep = Date.parse(await latest.getAttribute("datetime"));
+  const start = Date.parse(await id(page, "time").getAttribute("datetime"));
+
+  // Use the running world's 30× online clock, not the settings' manual advance buttons.
+  await page.clock.fastForward(120_000);
+  assert.ok(Date.parse(await id(page, "time").getAttribute("datetime")) > start);
+  assert.ok(Date.parse(await latest.getAttribute("datetime")) > lastFootstep, "a new live footstep was rendered");
+  assert.ok(await archive.evaluate((el, original) => el === original, folder), "live footsteps must not replace the archive node");
+  assert.ok(await folder.evaluate(el => el.open), "the archive stays open");
+  assert.ok(await focused.evaluate(el => el === document.activeElement), "the reader keeps keyboard focus");
+  assert.equal(await timeline.evaluate(el => el.scrollTop), scrollTop, "the reader stays at the same scroll position");
+  await page.screenshot({path:"dist/frontend-evidence/archive-after-live-update.png"});
+  assert.equal(await downloadText(page, archive.getByRole("button", {name:"下载只读档案"})), archiveFile);
+  return folder;
+}
+
 try {
   const errors=[], requests=[];
-  const offline=await browser.newContext({offline:true,acceptDownloads:true,viewport:{width:1280,height:800},timezoneId:"Asia/Hong_Kong"});
+  const offline=await browser.newContext({offline:true,acceptDownloads:true,viewport:{width:1440,height:900},timezoneId:"Asia/Hong_Kong",reducedMotion:"reduce"});
   offline.setDefaultTimeout(12_000);
   offline.on("page",page=>page.on("pageerror",e=>errors.push(e.message)));
   await offline.route(/^https?:/,route=>{requests.push(route.request().url());return route.abort();});
-  const page=await create(offline);
+  const page=await createFixture(offline);
   await wait(page,"text-place","澪的公寓");await wait(page,"text-action","准备明天的课程");
   assert.match(await id(page,"date").innerText(),/12月6日.*周日/);
   assert.equal(await id(page,"time").innerText(),"18:00");
   assert.equal(await page.locator("[data-mode],#scene-view").count(),0);
   assert.doesNotMatch(await page.locator("body").innerText(),/campus-crisis|事件链|经济困境/);
   await page.screenshot({path:out+"/opening.png"});
-  await panel(page,"town");await wait(page,"panel-body","电影院");await wait(page,"panel-body","普通小说 35 元");
-  await page.setViewportSize({width:390,height:780});
+  await go(page,"town");
+  await page.locator("#town-directory summary").filter({hasText:"电影院"}).waitFor();
+  const bookstore = page.locator("#town-directory details").filter({hasText:"普通小说 35 元"});
+  await bookstore.locator("summary").click();
+  await bookstore.locator(".place-details").filter({hasText:"普通小说 35 元"}).waitFor();
+  await page.setViewportSize({width:390,height:844});
   await page.screenshot({path:out+"/town-mobile.png"});
-  await close(page);
-  await page.setViewportSize({width:1280,height:800});
-  await id(page,"power").click();
+  await page.setViewportSize({width:1440,height:900});
+  await openPower(page);
   assert.ok(await id(page,"call-rain").isDisabled());
+  assert.ok(await id(page,"give-coins").isDisabled());
   assert.equal(await id(page,"grant").count(),0);
   await close(page);
-  await panel(page,"settings");await id(page,"pause-world").click();const original=await save(page);await close(page);
-  await id(page,"words").fill("你好，我想和你说件小事。");await id(page,"words").press("Enter");
-  await panel(page,"settings");
-  await id(page,"advance-hour").click();await wait(page,"panel-note","已推进一小时");
-  for(let n=0;n<6;n++){await id(page,"advance-day").click();await wait(page,"panel-note","已推进一天");}
-  const before=readManualSave(await save(page));
+  await settings(page,"general");await id(page,"pause-world").click();const original=await manualSave(page);
+  await go(page, "observe");
+  const greeting = "你好，我想和你说件小事。";
+  await id(page,"words").fill(greeting);await id(page,"words").press("Enter");
+  await go(page, "conversation");
+  assert.equal(await page.locator("#thread .message-player .message-text").first().textContent(), greeting);
+  assert.match(await page.locator("#thread .message-player .message-delivery").first().innerText(), /已送达/);
+  await advance(page,"hour");
+  assert.ok(await page.locator(".unread-dot").isVisible(), "first reply while outside the conversation is unread");
+  await go(page, "observe");
+  const preview = await page.locator("#reply-preview p").innerText();
+  assert.ok(preview.trim());
+  await page.locator("#reply-preview button").click();
+  assert.equal(await page.locator("#player").getAttribute("data-page"), "conversation");
+  assert.equal(await page.locator("#thread .message-mio .message-text").last().textContent(), preview);
+  assert.ok(!await page.locator(".unread-dot").isVisible());
+  for(let n=0;n<6;n++) await advance(page,"day");
+  const before=readManualSave(await manualSave(page));
   const cny=before.world.attributes["life.person.lead"].resources.cny;
-  await close(page);
-  await id(page,"power").click();
+  await openPower(page);
   await id(page,"give-coins").click();await wait(page,"holdings",(cny+60)+" 元");
   await id(page,"wish-text").fill("给澪 25 元");
   await id(page,"wish-form").locator("button").click();await wait(page,"panel-note","愿望已执行");
@@ -85,69 +179,91 @@ try {
   await page.locator('[data-support="teacher"]').click();await wait(page,"panel-note","机会已登记");
   await page.locator("#town-support summary").click();
   await page.screenshot({path:out+"/powers.png"});await close(page);
-  await panel(page,"memory");await wait(page,"thread","你好，我想和你说件小事");
-  await wait(page,"thread","离线示例");
-  await wait(page,"diary","离线示例");
-  assert.equal(await id(page,"diary-date").locator("option").count(),6);
-  await id(page,"diary-date").selectOption("2026-12-06");await wait(page,"diary","离线示例");
-  await page.screenshot({path:out+"/diary.png"});await close(page);
-  await panel(page,"settings");
-  const active=readManualSave(await save(page));
+  const active=readManualSave(await manualSave(page));
   assert.equal(active.world.attributes["life.person.lead"].resources.cny,cny+85);
-  await close(page);
+  assert.ok(Object.keys(active.world.attributes["divine.world"].receipts).some(key => key.startsWith("help-teacher-")));
+  await assertThread(page, active);
+  await page.screenshot({path:"dist/frontend-evidence/conversation-with-replies.png"});
+  await assertDiaries(page,active,6);
+  assert.equal(await id(page,"diary-date").inputValue(),"2026-12-06");
+  await page.screenshot({path:out+"/diary.png"});
+  await page.setViewportSize({width:390,height:844});
+  await page.screenshot({path:"dist/frontend-evidence/diary-day-mobile.png"});
+  await page.setViewportSize({width:1440,height:900});
+  await go(page,"archive");
+  const definition = officialTown();
+  const knownHistory = notebookReader(definition.restore(active), definition.config.life)().history;
+  assert.deepEqual(await page.locator("#life-history li p").allTextContents(), knownHistory.map(moment => moment.text));
   // A real file:// IndexedDB checkpoint survives refresh and can hold a multi-megabyte journal.
   await page.reload();
-  await panel(page,"settings");const reloaded=readManualSave(await save(page));
-  assert.deepEqual(reloaded.world,active.world);
-  assert.ok(await checkpoint(page));
-  const town=officialTown(), badSaves=brokenTownSaves(town.start(19).snapshot());
-  for(const {snapshot,message} of badSaves){
-    await selectSave(page,writeManualSave(snapshot));
-    await wait(page,"panel-note","未能读取："+message+"。当前世界没有改变。");
-    if(snapshot===badSaves[0].snapshot)await page.screenshot({path:out+"/save-rejected.png"});
-    assert.deepEqual(readManualSave(await save(page)),reloaded);
+  const reloaded=readManualSave(await manualSave(page));
+  assert.deepEqual(reloaded,active);
+  assert.deepEqual(readRuntimeCache(await checkpoint(page)).snapshot,active);
+  assert.ok(!await page.locator(".unread-dot").isVisible());
+  const badSaves=brokenTownSaves(definition.start(19).snapshot());
+  for (const [index, {snapshot,message}] of badSaves.entries()) {
+    await loadFile(page,writeManualSave(snapshot),message);
+    await wait(page,"settings-note",/当前世界没有改变|当前进度已保留/);
+    if (index === 0) await page.screenshot({path:out+"/save-rejected.png"});
+    assert.deepEqual(readManualSave(await manualSave(page)),reloaded);
   }
-  const end=town.start(19);
+  await crossesMidnightOnOldDiary(page);
+  const end=definition.start(19);
   end.advanceVirtual(30*DAY_MS);
-  await load(page,writeManualSave(end.snapshot()));
-  await close(page);await wait(page,"life-ending","BAD END");assert.ok(await id(page,"words").isDisabled());
-  await panel(page,"history");const archive=page.locator("#panel-body details").first();
+  await loadFile(page,writeManualSave(end.snapshot()));
+  await go(page,"observe");await wait(page,"life-ending","BAD END");assert.ok(await id(page,"words").isDisabled());
+  await go(page,"archive");const archive=page.locator("#page-archive .archive-folder").first();
   await archive.locator("summary").click();
-  assert.ok(await archive.getByRole("button",{name:"下载只读档案"}).isVisible());
-  await close(page);
-  await panel(page,"settings");await load(page,original);await close(page);
+  await page.screenshot({path:"dist/frontend-evidence/terminal-archive.png"});
+  const archiveFile=await downloadText(page,archive.getByRole("button",{name:"下载只读档案"}));
+  assert.deepEqual(readArchive(archiveFile),townArchive(end));
+  await archive.locator("summary").click();
+  await loadFile(page,original);
+  await go(page,"observe");
   assert.ok(!(await id(page,"life-ending").isVisible()));
-  await panel(page,"history");await wait(page,"panel-body","人生档案");await close(page);
+  assert.ok(await id(page,"words").isEnabled());
+  await loadFile(page,archiveFile,/当前世界没有改变|当前进度已保留/);
+  assert.deepEqual(readManualSave(await manualSave(page)),readManualSave(original));
+  const previousArchive=await keepsArchiveOpenWhileLifeRuns(page, archiveFile);
 
-  const good=townAfterGoodEnd(town), reviewed=townStats(good).reviewed;
+  const good=townAfterGoodEnd(definition);
+  const reviewed=townStats(good).reviewed;
   good.setPaused(true);
-  await panel(page,"settings");await load(page,writeManualSave(good.snapshot()));
-  await wait(page,"life-ending","GOOD END");
-  await id(page,"advance-day").click();await wait(page,"panel-note","已推进一天");
-  assert.equal(readManualSave(await save(page)).world.attributes["town.life"].reviewed,reviewed+1);
-  await close(page);
+  await loadFile(page,writeManualSave(good.snapshot()));
+  await go(page,"observe");await wait(page,"life-ending","GOOD END");
+  await advance(page,"day");
+  assert.equal(readManualSave(await manualSave(page)).world.attributes["town.life"].reviewed,reviewed+1);
+  await go(page,"archive");
+  const folders=id(page,"page-archive").locator(".archive-folder");
+  assert.equal(await folders.count(),2);
+  assert.match(await folders.first().locator("summary").textContent(),/GOOD END/);
+  assert.ok(await folders.last().evaluate((el, original)=>el===original && el.open,previousArchive),
+    "a new ending adds only its own folder and keeps the old one open");
 
-  // Replace this test browser's checkpoint, then confirm neither refresh nor a
-  // subsequent successful manual import authorizes an automatic overwrite.
-  const corrupted=badSaves[0].snapshot;
+  // An invalid IndexedDB checkpoint stays untouched across refresh and a successful manual import.
+  const corrupted=structuredClone(badSaves[0].snapshot);
   corrupted.clock.offlineRateUnits=1000;
-  const originalCache=writeRuntimeCache({checkpointWallMs:+fixtureClock-DAY_MS,snapshot:corrupted});
+  const originalCache=writeRuntimeCache({checkpointWallMs:await page.evaluate(()=>Date.now())-DAY_MS,snapshot:corrupted});
   await checkpoint(page,originalCache);
-  await page.reload();await panel(page,"settings");
+  await page.reload();
+  await settings(page,"saves");
   await wait(page,"cache-status","缺少下次每日危机结算");
   await wait(page,"cache-status","原缓存已保留");
-  await id(page,"pause-world").click();
+  await settings(page,"general");await id(page,"pause-world").click();
   assert.equal(await checkpoint(page),originalCache);
-  await load(page,original);
+  await loadFile(page,original);
   await wait(page,"cache-status","自动保存尚未恢复");
   assert.equal(await checkpoint(page),originalCache);
   assert.deepEqual(errors,[]);assert.deepEqual(requests,[]);
   await offline.close();
 
   // Transport contract only: these explicit test replies are not DeepSeek output.
-  const connected=await browser.newContext({acceptDownloads:true});
+  const connected=await browser.newContext({acceptDownloads:true,reducedMotion:"reduce"});
   connected.setDefaultTimeout(12_000);
   const calls=[], fake={ordinary:"contract-test-talk",wish:"contract-test-wish"};
+  let failExpression = true;
+  connected.on("page", page => page.on("pageerror", error => errors.push(error.message)));
+  await connected.route(/^https?:/,route=>{requests.push(route.request().url());return route.abort();});
   await connected.route("https://api.deepseek.com/chat/completions",async route=>{
     const req=route.request();
     const cors={"access-control-allow-origin":"null","access-control-allow-methods":"POST","access-control-allow-headers":"authorization,content-type"};
@@ -169,33 +285,60 @@ try {
       assert.doesNotMatch(user.content,/chi-distance-private|同伴议论让我犹豫|campus-crisis/);
       const task=Object.hasOwn(data,"original")?"understand":system.content.includes('"diary"')?"daily":"express";
       calls.push(task);
+      if (task === "express" && failExpression) {
+        return route.fulfill({status:503,headers:cors,contentType:"application/json",body:'{"error":{"message":"fixture: temporarily unavailable"}}'});
+      }
       answer=JSON.parse((await interactionMock.respond({task,data})).text);
     }
     return route.fulfill({status:200,headers:cors,contentType:"application/json",
       body:JSON.stringify({choices:[{finish_reason:"stop",message:{content:JSON.stringify(answer)}}]})});
   });
-  const api=await create(connected);
-  await panel(api,"settings");await load(api,original);
+  const api=await createFixture(connected);
+  await loadFile(api,original);
+  await settings(api,"models");
   for(const ch of ["ordinary","wish"]){
     if(ch==="wish")await id(api,"wish-model").fill("deepseek-v4-pro");
     await id(api,ch+"-key").fill(fake[ch]);await id(api,ch+"-connect").click();
     await wait(api,ch+"-status","真实模型已连接");
+    assert.equal(await id(api,ch+"-key").inputValue(),"");
   }
-  await close(api);
+  await go(api,"conversation");
   await id(api,"words").fill("我想分享一件日常小事。");await id(api,"words").press("Enter");
-  await panel(api,"settings");
-  await id(api,"advance-hour").click();await wait(api,"panel-note","已推进一小时");
-  for(let i=0;i<3;i++){await id(api,"advance-day").click();await wait(api,"panel-note","已推进一天");}
-  const settled=readManualSave(await save(api));await close(api);
-  await id(api,"power").click();await id(api,"wish-text").fill("给澪 32 元");
+  await advance(api,"hour");
+  await go(api,"conversation");
+  await api.locator("#thread .message-player .message-delivery").filter({hasText:"可以重试"}).waitFor();
+  assert.equal(await api.locator("#thread .message-mio").count(),0,"a failed delivery must not be spoken as Mio");
+  assert.deepEqual(await api.locator("#thread .message-text").allTextContents(),["我想分享一件日常小事。"]);
+  failExpression=false;
+  await id(api,"retry").click();
+  await api.locator("#thread .message-mio .message-meta").filter({hasText:"真实模型"}).waitFor();
+  for(let i=0;i<3;i++) await advance(api,"day");
+  const settled=readManualSave(await manualSave(api));
+  await assertThread(api,settled);
+  await assertDiaries(api,settled,3);
+  await openPower(api);await id(api,"wish-text").fill("给澪 32 元");
   await id(api,"wish-form").locator("button").click();await wait(api,"panel-note","愿望已执行");
   await wait(api,"holdings",(settled.world.attributes["life.person.lead"].resources.cny+32)+" 元");
-  await close(api);await panel(api,"settings");
-  const exact=await save(api), cached=await checkpoint(api);
+  await close(api);
+  const exact=await manualSave(api), cached=await checkpoint(api);
   assert.ok(cached && readRuntimeCache(cached).snapshot.world.ruleset==="asakura-town.v1");
-  assert.ok(Object.values(fake).every(k=>!exact.includes(k)&&!cached.includes(k)));
+  const exported = readManualSave(exact);
+  assert.equal(exported.world.attributes["life.person.lead"].resources.cny,settled.world.attributes["life.person.lead"].resources.cny+32);
+  assert.deepEqual(readRuntimeCache(cached).snapshot,exported);
+  const preferences = await api.evaluate(()=>JSON.stringify([Object.entries(localStorage),Object.entries(sessionStorage)]));
+  assert.ok(Object.values(fake).every(k=>!exact.includes(k)&&!cached.includes(k)&&!preferences.includes(k)));
   assert.ok(["understand","express","daily","wish","probe-ordinary","probe-wish"].every(x=>calls.includes(x)));
+  await loadFile(api,exact);
+  await settings(api,"models");
+  for (const channel of ["ordinary","wish"]) {
+    assert.equal(await id(api,channel+"-status").innerText(),"离线示例");
+    assert.equal(await id(api,channel+"-key").inputValue(),"");
+    assert.ok(await id(api,channel+"-connect").isEnabled());
+  }
   assert.deepEqual(errors,[]);
+  assert.deepEqual(requests,[]);
   await connected.close();
-  console.log("P6 Chromium: offline opening and powers, dialogue and model protocol stubs, rejected both damaged saves without state changes, preserved invalid IndexedDB cache, continued a good ending and reopened a bad ending archive.");
+  console.log("P6 Chromium: offline opening, staged powers, exact dialogue and diary records, protocol errors/retry, single-world save, damaged save and IndexedDB protection, GOOD END continuation, read-only BAD END archive with open node, focus, scroll and download retained through live updates.");
+  await verifyFrontend(browser);
+  await verifyPageHost(browser);
 } finally {await browser.close();}

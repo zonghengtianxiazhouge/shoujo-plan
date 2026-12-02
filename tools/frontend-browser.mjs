@@ -1,0 +1,337 @@
+import assert from "node:assert/strict";
+import { mkdir, readFile } from "node:fs/promises";
+import { pathToFileURL } from "node:url";
+import { chromium } from "playwright-core";
+import { readManualSave, readRuntimeCache } from "../src/storage/schemas.ts";
+import { APPEARANCE_KEY } from "../src/player/appearance.ts";
+import { TOWN_RUNTIME_KEY } from "../src/player/runtime.ts";
+
+const entry = new URL("../dist/index.html", import.meta.url).href;
+const fixtureClock = new Date("2026-12-20T06:00:00Z");
+const output = "dist/frontend-evidence";
+const pages = ["observe", "conversation", "town", "people", "diary", "archive", "settings"];
+const categories = ["general", "models", "appearance", "saves", "advanced"];
+const sizes = [[1920, 1080], [1440, 900], [1280, 720], [390, 844]];
+
+export async function createFixture(context) {
+  const page = await context.newPage();
+  await page.clock.install({ time: fixtureClock });
+  await page.clock.pauseAt(new Date(+fixtureClock + 1000));
+  await page.goto(entry);
+  await page.locator("#page-observe #text-place").filter({ hasText: "澪的公寓" }).waitFor();
+  assert.equal(new URL(page.url()).protocol, "file:");
+  return page;
+}
+
+export async function go(page, name) {
+  if (await page.locator("#player").getAttribute("data-page") === name) return;
+  const button = page.locator('nav button[data-page="' + name + '"]');
+  if (!await button.isVisible()) await page.locator("#nav-toggle").click();
+  await button.click();
+  await page.locator("#page-" + name + ":not([inert])").waitFor();
+}
+
+export async function settings(page, category) {
+  await go(page, "settings");
+  const tab = page.locator('[data-settings-category="' + category + '"]');
+  if (await tab.getAttribute("aria-selected") !== "true") await tab.click();
+  await page.locator("#settings-" + category).waitFor();
+}
+
+export async function downloadText(page, button) {
+  const download = page.waitForEvent("download");
+  await button.click();
+  const file = await download;
+  assert.equal(await file.failure(), null);
+  return readFile(await file.path(), "utf8");
+}
+
+export async function manualSave(page) {
+  await settings(page, "saves");
+  return downloadText(page, page.locator("#save-file"));
+}
+
+export async function loadFile(page, source, expectedNotice = "已回到存档") {
+  await settings(page, "saves");
+  await page.locator("#load-file").setInputFiles({
+    name: "town.json", mimeType: "application/json", buffer: Buffer.from(source),
+  });
+  await page.locator("#settings-note").filter({ hasText: expectedNotice }).waitFor();
+}
+
+export async function openPower(page) {
+  const desktop = page.locator("#power");
+  await (await desktop.isVisible() ? desktop : page.locator(".mobile-power")).click();
+  await page.locator("dialog#panel[open]").waitFor();
+}
+
+export function checkpoint(page, replacement) {
+  return page.evaluate(async ({ key, replacement }) => {
+    const db = await new Promise((resolve, reject) => {
+      const request = indexedDB.open("shoujo-town", 1);
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    try {
+      return await new Promise((resolve, reject) => {
+        if (replacement !== undefined) {
+          const transaction = db.transaction("checkpoints", "readwrite");
+          transaction.oncomplete = () => resolve();
+          transaction.onabort = () => reject(transaction.error);
+          transaction.objectStore("checkpoints").put(replacement, key);
+          return;
+        }
+        const request = db.transaction("checkpoints").objectStore("checkpoints").get(key);
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+    } finally {
+      db.close();
+    }
+  }, { key: TOWN_RUNTIME_KEY, replacement });
+}
+
+async function assertLayout(page, label) {
+  const issues = await page.evaluate(() => {
+    const width = document.documentElement.clientWidth;
+    const problems = [];
+    const elements = [document.documentElement, document.body, ...document.querySelectorAll(
+      "#player, .shell-header, #page-host, .shell-page:not([inert]), .shell-compose, .shell-sidebar, dialog[open]"
+    )];
+    for (const el of elements) {
+      if (!el.getClientRects().length) continue;
+      const rect = el.getBoundingClientRect();
+      if (rect.left < -1 || rect.right > width + 1 || el.scrollWidth > el.clientWidth + 1) {
+        problems.push({ element: el.id || el.className || el.tagName, width, left: rect.left, right: rect.right,
+          content: el.scrollWidth, available: el.clientWidth });
+      }
+    }
+    const form = document.querySelector("#dialogue");
+    if (form.getClientRects().length) {
+      const rect = form.getBoundingClientRect();
+      if (rect.top < 0 || rect.bottom > innerHeight + 1) problems.push("composer outside the viewport");
+    }
+    return problems;
+  });
+  assert.deepEqual(issues, [], label + " should fit the viewport");
+}
+
+async function checkSizes(page) {
+  for (const [width, height] of sizes) {
+    const size = width + "x" + height;
+    await page.setViewportSize({ width, height });
+    for (const name of pages) {
+      await go(page, name);
+      assert.equal(await page.locator('nav [aria-current="page"]').getAttribute("data-page"), name);
+      assert.equal(await page.locator("#page-host > :not([hidden])").count(), 1);
+      await assertLayout(page, size + " / " + name);
+      if (name === "settings") {
+        for (const category of categories) {
+          await settings(page, category);
+          await assertLayout(page, size + " / settings / " + category);
+        }
+      }
+      if (name === "observe" || width === 390 && name === "town") {
+        await page.screenshot({ path: output + "/" + (name === "observe" ? "opening" : name) + "-" + size + ".png" });
+      }
+    }
+    await openPower(page);
+    await assertLayout(page, size + " / power");
+    await page.keyboard.press("Escape");
+    assert.ok(!await page.locator("#panel").isVisible());
+    const power = width === 390 ? ".mobile-power" : "#power";
+    assert.ok(await page.locator(power).evaluate(el => el === document.activeElement));
+  }
+}
+
+async function checkNavigation(page) {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await go(page, "observe");
+  const words = page.locator("#words");
+  const draft = "我刚想起一件事";
+  await words.fill(draft);
+  await words.press("End");
+  await words.press("Shift+Enter");
+  await page.keyboard.insertText("下次见面再说。");
+  const multiline = draft + "\n下次见面再说。";
+  assert.equal(await words.inputValue(), multiline);
+  await words.dispatchEvent("compositionstart", { data: "中" });
+  await words.dispatchEvent("keydown", { key: "Enter", code: "Enter", keyCode: 13, isComposing: true, bubbles: true });
+  await words.dispatchEvent("compositionend", { data: "中" });
+  await words.dispatchEvent("keydown", { key: "Enter", code: "Enter", keyCode: 229, bubbles: true });
+  assert.equal(await words.inputValue(), multiline);
+  assert.equal(await page.locator("#thread .message-player").count(), 0);
+
+  const start = Date.parse(await page.locator("#time").getAttribute("datetime"));
+  await go(page, "town");
+  await page.locator("#town-search").fill("普通小说");
+  const book = page.locator("#town-directory details").filter({ hasText: "普通小说" });
+  assert.equal(await book.count(), 1);
+  await book.locator("summary").click();
+  assert.match(await book.locator(".place-details").innerText(), /普通小说 35 元/);
+  await go(page, "people");
+  const rate = Number((await page.locator("#speed").innerText()).replace("×", ""));
+  await page.clock.runFor(2500);
+  assert.equal(Date.parse(await page.locator("#time").getAttribute("datetime")) - start, 2500 * rate);
+  await go(page, "town");
+  assert.equal(await page.locator("#town-search").inputValue(), "普通小说");
+  assert.ok(await book.evaluate(el => el.open));
+  await page.locator("#town-search").fill("");
+  const town = page.locator("#page-town");
+  const top = await town.evaluate(el => (el.scrollTop = Math.min(280, el.scrollHeight - el.clientHeight), el.scrollTop));
+  assert.ok(top > 80, "town directory contains a real second screen");
+  await go(page, "conversation");
+  assert.equal(await words.inputValue(), multiline);
+  await go(page, "town");
+  assert.equal(await town.evaluate(el => el.scrollTop), top);
+
+  const people = page.locator('nav button[data-page="people"]');
+  await people.focus();
+  await page.keyboard.press("Enter");
+  assert.equal(await page.locator("#player").getAttribute("data-page"), "people");
+  assert.equal(await page.evaluate(() => document.activeElement.id), "page-heading");
+  for (let i = 0; i < 10; i++) {
+    await page.keyboard.press("Tab");
+    assert.equal(await page.evaluate(() => Boolean(document.activeElement.closest('[inert], [hidden], [aria-hidden="true"]'))), false);
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator("#nav-toggle").focus();
+  await page.keyboard.press("Enter");
+  assert.equal(await page.locator("#nav-toggle").getAttribute("aria-expanded"), "true");
+  assert.equal(await page.evaluate(() => document.activeElement.dataset.page), "people");
+  await page.keyboard.press("Escape");
+  assert.equal(await page.locator("#nav-toggle").getAttribute("aria-expanded"), "false");
+  assert.equal(await page.evaluate(() => document.activeElement.id), "nav-toggle");
+  await settings(page, "general");
+  await page.locator("[data-settings-category=general]").focus();
+  await page.keyboard.press("ArrowRight");
+  assert.equal(await page.locator('[role=tab][aria-selected=true]').getAttribute("data-settings-category"), "models");
+  assert.equal(await page.evaluate(() => document.activeElement.dataset.settingsCategory), "models");
+  await page.locator("#ordinary-model").fill("draft-model-for-navigation");
+  await go(page, "archive");
+  await go(page, "settings");
+  assert.equal(await page.locator('[role=tab][aria-selected=true]').getAttribute("data-settings-category"), "models");
+  assert.equal(await page.locator("#ordinary-model").inputValue(), "draft-model-for-navigation");
+  await page.setViewportSize({ width: 1440, height: 900 });
+}
+
+function motionSample(page, name) {
+  return page.evaluate(target => {
+    document.querySelector('nav button[data-page="' + target + '"]').click();
+    const section = document.querySelector("#page-" + target);
+    const transitions = section.getAnimations().map(a => ({
+      start: a.effect.getKeyframes()[0].transform,
+      end: a.effect.getKeyframes().at(-1).transform,
+      duration: a.effect.getTiming().duration,
+    }));
+    return { transitions, active: [...document.querySelectorAll("#page-host > :not([inert])")].map(el => el.id) };
+  }, name);
+}
+
+async function settled(page) {
+  await page.evaluate(() => Promise.all(document.querySelector("#page-host").getAnimations({ subtree: true })
+    .map(animation => animation.finished.catch(() => {}))));
+}
+
+async function checkMotion(page) {
+  await go(page, "observe");
+  assert.deepEqual((await motionSample(page, "town")).transitions, []);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.locator("html[data-motion=full]").waitFor();
+  const previous = await motionSample(page, "observe");
+  assert.deepEqual(previous.active, ["page-observe"]);
+  assert.match(previous.transitions[0]?.start ?? "", /translateY\(-100%\)/);
+  assert.ok(previous.transitions[0].duration > 0);
+  await settled(page);
+  const next = await motionSample(page, "town");
+  assert.match(next.transitions[0]?.start ?? "", /translateY\(100%\)/);
+  assert.equal(next.transitions[0].end, "translateY(0%)");
+  await page.evaluate(() => {
+    for (const target of ["settings", "observe", "people"]) document.querySelector('nav button[data-page="' + target + '"]').click();
+  });
+  await settled(page);
+  assert.deepEqual(await page.locator("#page-host > :not([hidden])").evaluateAll(nodes => nodes.map(n => n.id)), ["page-people"]);
+}
+
+async function checkPreferences(page) {
+  await settings(page, "general");
+  await page.locator("#pause-world").click();
+  assert.equal(await page.locator("#clock-pause").getAttribute("aria-pressed"), "true");
+  const initial = await manualSave(page);
+  await go(page, "observe");
+  const before = await page.locator("#prose").evaluate(el => ({
+    size: parseFloat(getComputedStyle(el).fontSize), background: getComputedStyle(document.body).backgroundColor,
+  }));
+  const picture = await page.locator(".location-symbol").screenshot();
+  await settings(page, "appearance");
+  const choose = (name, value) => page.locator('label:has(input[name="' + name + '"][value="' + value + '"])').click();
+  await choose("theme", "dark");
+  await choose("text-size", "large");
+  await choose("motion", "reduced");
+  await page.locator("#wallpaper-file").setInputFiles({ name: "my-background.png", mimeType: "image/png", buffer: picture });
+  await page.locator("html[data-wallpaper]").waitFor();
+  const source = "data:image/png;base64," + picture.toString("base64");
+  assert.ok((await page.locator("html").evaluate(el => el.style.getPropertyValue("--ui-wallpaper"))).includes(source));
+  await page.locator("#wallpaper-file").setInputFiles({ name: "bad.png", mimeType: "image/png", buffer: Buffer.from("not an image") });
+  await page.locator("#settings-note").filter({ hasText: "PNG" }).waitFor();
+  const prefs = await page.evaluate(key => JSON.parse(localStorage.getItem(key)), APPEARANCE_KEY);
+  assert.deepEqual(prefs, { version: 1, theme: "dark", textSize: "large", motion: "reduced", wallpaper: source });
+  assert.deepEqual((await motionSample(page, "observe")).transitions, []);
+  const after = await page.locator("#prose").evaluate(el => ({
+    size: parseFloat(getComputedStyle(el).fontSize), background: getComputedStyle(document.body).backgroundColor,
+  }));
+  assert.ok(after.size > before.size);
+  assert.notEqual(after.background, before.background);
+  const afterPrefs = await manualSave(page);
+  assert.equal(afterPrefs, initial, "reading preferences leave the paused game save byte-for-byte identical");
+  const cache = await checkpoint(page);
+  assert.deepEqual(readRuntimeCache(cache).snapshot, readManualSave(initial));
+  assert.ok(!cache.includes(source));
+
+  const rejected = /当前进度已保留|当前世界没有改变/;
+  await loadFile(page, "{", rejected);
+  assert.equal(await manualSave(page), initial);
+  const wrongType = JSON.parse(initial);
+  wrongType.kind = "shoujo.history";
+  await loadFile(page, JSON.stringify(wrongType), rejected);
+  assert.equal(await manualSave(page), initial);
+  await loadFile(page, initial);
+  await page.reload();
+  await page.locator("html[data-theme=dark][data-motion=reduced][data-text-size=large][data-wallpaper]").waitFor();
+  assert.equal(await manualSave(page), initial);
+  await settings(page, "appearance");
+  await page.emulateMedia({ colorScheme: "dark" });
+  await choose("theme", "system");
+  await page.locator("html[data-theme=dark]").waitFor();
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.locator("html[data-theme=light]").waitFor();
+  await page.locator("#clear-wallpaper").click();
+  assert.equal(await page.locator("html").getAttribute("data-wallpaper"), null);
+  assert.equal(await page.locator("html").evaluate(el => el.style.getPropertyValue("--ui-wallpaper")), "none");
+}
+
+export async function verifyFrontend(browser) {
+  await mkdir(output, { recursive: true });
+  const context = await browser.newContext({ offline: true, acceptDownloads: true, reducedMotion: "reduce", timezoneId: "Asia/Hong_Kong" });
+  const errors = [], requests = [];
+  context.setDefaultTimeout(12_000);
+  context.on("page", page => page.on("pageerror", e => errors.push(e.message)));
+  await context.route(/^https?:/, route => { requests.push(route.request().url()); return route.abort(); });
+  try {
+    const page = await createFixture(context);
+    await checkSizes(page);
+    await checkNavigation(page);
+    await checkMotion(page);
+    await checkPreferences(page);
+    assert.deepEqual(errors, []);
+    assert.deepEqual(requests, []);
+    console.log("Formal frontend Chromium: 4 viewports, 7 routes, 5 settings tabs, keyboard/IME, draft and scroll retention, running clock, transitions, local imagery, appearance/save isolation, invalid files.");
+  } finally {
+    await context.close();
+  }
+}
+
+if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
+  const browser = await chromium.launch({ executablePath: process.env.BROWSER_EXECUTABLE });
+  try { await verifyFrontend(browser); } finally { await browser.close(); }
+}

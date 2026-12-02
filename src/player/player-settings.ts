@@ -1,0 +1,367 @@
+import type { Channel, TaskModels } from "../app/mio-connection.ts";
+import { TownSaveError } from "../content/town/simulation.ts";
+import { DAY_MS } from "../core/clock.ts";
+import type { Observation } from "../observation/types.ts";
+import { createAppearance } from "./appearance.ts";
+import type { Motion, TextSize, Theme } from "./appearance.ts";
+import { downloadFile, pageSection, setText } from "./reading-pages.ts";
+import type { PlayerRuntime } from "./runtime.ts";
+
+const categories = [
+  ["general","常规"], ["models","模型"], ["appearance","外观"], ["saves","存档"], ["advanced","高级"],
+] as const;
+type Category = typeof categories[number][0];
+const channels = ["ordinary","wish"] as const;
+const rateChannels = ["online","offline"] as const;
+const modelTasks = [["understand","理解"],["express","表达"],["daily","日记与整理"],["story","候选故事"]] as const;
+
+function modelSection(channel: Channel, title: string) {
+  return `<section class="settings-group"><h3>${title}</h3>
+    <label class="settings-field"><span>默认模型 ID</span>
+      <input id="${channel}-model" value="deepseek-flash" maxlength="96" spellcheck="false" autocomplete="off"></label>
+    <label class="settings-field"><span>官方 API Key</span>
+      <input id="${channel}-key" type="password" autocomplete="off" spellcheck="false"></label>
+    ${channel === "ordinary" ? `<details class="settings-tasks"><summary>单独指定任务模型</summary>
+      <p class="settings-help">理解、表达和日记留空时沿用默认模型。候选故事留空时使用本地规则。</p>
+      ${modelTasks.map(([key,label]) => `<label class="settings-field"><span>${label}</span>
+        <input data-task="${key}" maxlength="96" placeholder="模型 ID" autocomplete="off" spellcheck="false"></label>`).join("")}
+    </details>` : ""}
+    <div class="settings-actions"><button type="button" class="settings-primary" id="${channel}-connect">验证并连接</button>
+      <button type="button" id="${channel}-off">使用离线示例</button></div>
+    <output id="${channel}-status" class="settings-model-status" role="status"></output></section>`;
+}
+
+function appearanceChoices(name: string, label: string, values: readonly (readonly [string,string])[]) {
+  return `<fieldset class="settings-choice-group"><legend>${label}</legend><div class="settings-segment">
+    ${values.map(([value,caption]) => `<label><input type="radio" name="${name}" value="${value}"><span>${caption}</span></label>`).join("")}
+  </div></fieldset>`;
+}
+
+const sections: Record<Category,string> = {
+  general: `<section class="settings-group"><h3>时间流逝</h3>
+    <div class="settings-inline"><span>世界时钟</span><button type="button" id="pause-world">暂停时间</button></div>
+    <label class="settings-field settings-rate"><span>在线倍率</span><input id="online-rate" type="number" min="0" max="30" step="0.001" required></label>
+    <label class="settings-field settings-rate"><span>离线倍率</span><input id="offline-rate" type="number" min="0" max="30" step="0.001" required></label>
+    <p class="settings-help">倍率范围为 0 到 30。离线倍率用于下次打开时补算经过的时间。</p></section>
+    <section class="settings-group"><h3>推进时间</h3><div class="settings-actions">
+      <button type="button" id="advance-hour">推进一小时</button><button type="button" id="advance-day">推进一天并写日记</button></div></section>`,
+  models: `<p class="settings-intro">默认使用离线示例。验证和调用 DeepSeek 官方服务会产生 API 用量。密钥只用于当前页面，刷新或读档后需重新连接。</p>
+    ${modelSection("ordinary","交流与日记")}${modelSection("wish","许愿规划")}`,
+  appearance: `<section class="settings-group"><h3>阅读外观</h3>
+    ${appearanceChoices("theme","主题",[["light","浅色"],["dark","深色"],["system","跟随系统"]])}
+    ${appearanceChoices("text-size","文字大小",[["standard","标准"],["large","大字"]])}
+    ${appearanceChoices("motion","界面动效",[["full","完整"],["reduced","减少"]])}
+    <p class="settings-help">系统开启减少动态效果时，会优先沿用系统设置。</p></section>
+    <section class="settings-group"><h3>背景图片</h3><p id="wallpaper-state"></p>
+      <p class="settings-help">选择本机的 PNG、JPEG 或 WebP 图片，上限 2 MB。</p>
+      <div class="settings-actions"><label class="settings-file">选择图片<input id="wallpaper-file" type="file" accept="image/png,image/jpeg,image/webp"></label>
+      <button type="button" id="clear-wallpaper">移除背景</button></div></section>`,
+  saves: `<section class="settings-group"><h3>手动存档</h3>
+    <p>将此刻的世界保存到文件。读取存档会回到文件记录的时间，也会断开当前模型连接。</p>
+    <div class="settings-actions"><button type="button" class="settings-primary" id="save-file">保存到文件</button>
+      <label class="settings-file">读取文件<input id="load-file" type="file" accept=".json,application/json"></label></div></section>
+    <section class="settings-group"><h3>运行缓存</h3><p class="settings-help">浏览器定期记录当前进度，供下次在这里继续。</p>
+      <p id="cache-status" role="status" hidden></p><button type="button" id="restore-cache" hidden>用当前进度恢复运行缓存</button></section>`,
+  advanced: `<section class="settings-group"><h3>扩展权能</h3>
+    <label class="settings-toggle"><input id="extensions-enabled" type="checkbox"><span>启用本存档的扩展权能</span></label>
+    <p class="settings-help">扩展项需要单独授权。这个开关随存档保存。</p></section>`,
+};
+
+const disable = (element: HTMLButtonElement | HTMLInputElement, value: boolean) => {
+  if (element.disabled !== value) element.disabled = value;
+};
+
+function scrollOwner(node: HTMLElement): Element {
+  for (let parent: HTMLElement | null = node; parent; parent = parent.parentElement) {
+    if (/^(auto|scroll|overlay)$/.test(getComputedStyle(parent).overflowY)) return parent;
+  }
+  return document.scrollingElement ?? document.documentElement;
+}
+
+export function createSettingsPage(world: PlayerRuntime, getView: () => Observation, changed: (kind: "load" | "update") => void) {
+  const node = pageSection("settings");
+  node.classList.add("settings-page");
+  node.setAttribute("aria-label","设置");
+  node.innerHTML = `<div class="settings-layout"><div class="settings-menu" role="tablist" aria-label="设置分类">
+    ${categories.map(([key,label]) => `<button type="button" id="settings-tab-${key}" role="tab" data-settings-category="${key}"
+      aria-controls="settings-${key}">${label}</button>`).join("")}</div>
+    <div class="settings-content"><p id="settings-note" role="status"></p>
+    ${categories.map(([key]) => `<div id="settings-${key}" role="tabpanel" aria-labelledby="settings-tab-${key}">${sections[key]}</div>`).join("")}
+    </div></div>`;
+  const el = <T extends HTMLElement = HTMLElement>(id: string) => node.querySelector<T>("#" + id)!;
+  const input = (id: string) => el<HTMLInputElement>(id);
+  const button = (id: string) => el<HTMLButtonElement>(id);
+  const tabs = Array.from(node.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
+  const taskInputs = Array.from(node.querySelectorAll<HTMLInputElement>("[data-task]"));
+  const radioInputs = Array.from(node.querySelectorAll<HTMLInputElement>(".settings-segment input"));
+  const appearance = createAppearance();
+  const narrow = matchMedia("(max-width: 760px)");
+  const updateOrientation = () => el("settings-tab-general").parentElement!.setAttribute("aria-orientation", narrow.matches ? "horizontal" : "vertical");
+  const notices: Partial<Record<Category,string>> = {};
+  const scroll: Partial<Record<Category,number>> = {};
+  const dirtyRates = new Set<string>();
+  let active: Category = "general";
+  let pending: Category | undefined;
+  let connecting: Channel | undefined;
+  let currentGame = world.game;
+  let disposed = false;
+  let pickingWallpaper = false;
+  let wallpaperSequence = 0;
+
+  function notice(where: Category, message: string) {
+    notices[where] = message;
+    if (where === active) setText(el("settings-note"), message);
+  }
+
+  function select(category: string) {
+    const next = categories.find(([key]) => key === category)?.[0];
+    if (!next) return;
+    let owner: Element | undefined;
+    if (active !== next && node.isConnected && node.getClientRects().length) {
+      owner = scrollOwner(node);
+      scroll[active] = owner.scrollTop;
+    }
+    active = next;
+    for (const tab of tabs) {
+      const key = tab.dataset.settingsCategory!;
+      const selected = key === active;
+      tab.tabIndex = selected ? 0 : -1;
+      tab.setAttribute("aria-selected", String(selected));
+      el("settings-" + key).hidden = !selected;
+    }
+    setText(el("settings-note"), notices[active] ?? "");
+    if (owner) owner.scrollTop = scroll[active] ?? 0;
+    refresh();
+  }
+
+  for (const [index, tab] of tabs.entries()) {
+    tab.onclick = () => select(tab.dataset.settingsCategory!);
+    tab.onkeydown = event => {
+      let destination: number;
+      if (event.key === "Home") destination = 0;
+      else if (event.key === "End") destination = tabs.length - 1;
+      else if (event.key === (narrow.matches ? "ArrowRight" : "ArrowDown")) destination = (index + 1) % tabs.length;
+      else if (event.key === (narrow.matches ? "ArrowLeft" : "ArrowUp")) destination = (index + tabs.length - 1) % tabs.length;
+      else return;
+      event.preventDefault();
+      const target = tabs[destination]!;
+      select(target.dataset.settingsCategory!);
+      target.focus();
+    };
+  }
+  updateOrientation();
+  narrow.addEventListener("change",updateOrientation);
+
+  async function run(where: Category, action: () => string | Promise<string>, running = "", kind: "load" | "update" = "update") {
+    if (disposed || (world.ended && where !== "saves")) return;
+    if (pending || world.busy) { notice(where,"请等当前操作结束后再试。"); return; }
+    pending = where;
+    notice(where,running);
+    let message: string;
+    let success = false;
+    try {
+      const result = action();
+      refresh();
+      message = await result;
+      success = true;
+    } catch (error) { message = error instanceof Error ? error.message : "这次操作没有完成。"; }
+    pending = undefined;
+    if (disposed) return;
+    changed(success ? kind : "update");
+    refresh();
+    notice(where,message);
+  }
+
+  button("pause-world").onclick = () => { void run("general",() => world.submit({type:"pause",paused:!getView().paused}).text); };
+  for (const channel of rateChannels) {
+    const field = input(channel + "-rate");
+    field.oninput = () => { dirtyRates.add(channel); field.removeAttribute("aria-invalid"); };
+    field.onchange = () => {
+      if (!field.validity.valid) {
+        field.setAttribute("aria-invalid","true");
+        notice("general","请输入 0 到 30 之间的倍率，最多三位小数。");
+        return;
+      }
+      const rate = field.valueAsNumber;
+      void run("general",() => {
+        const feedback = world.submit({type:"rate",channel,rate});
+        if (feedback.accepted) dirtyRates.delete(channel);
+        return feedback.text;
+      });
+    };
+    field.onkeydown = e => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); field.blur(); } };
+  }
+  for (const [id,delta,done] of [
+    ["advance-hour",DAY_MS / 24,"已推进一小时。"],
+    ["advance-day",DAY_MS,"已推进一天，可在「日记」按日期阅读。"],
+  ] as const) {
+    button(id).onclick = () => { void run("general", async () => {
+      await world.interact(game => { world.activate(); return game.advance(delta); });
+      return done;
+    },"正在推进时间…"); };
+  }
+
+  for (const channel of channels) {
+    button(channel + "-connect").onclick = () => {
+      if (world.busy || pending || world.ended) return;
+      const keyField = input(channel + "-key");
+      const key = keyField.value.trim();
+      keyField.value = "";
+      const model = input(channel + "-model").value.trim();
+      const overrides: TaskModels = {};
+      if (channel === "ordinary") for (const [task] of modelTasks) {
+        const value = node.querySelector<HTMLInputElement>(`[data-task="${task}"]`)!.value.trim();
+        if (value) overrides[task] = value;
+      }
+      void run("models", async () => {
+        connecting = channel;
+        try {
+          await world.interact(async game => {
+            await game.connect(channel,model,key,overrides);
+            if (channel === "ordinary") world.activate();
+          });
+        } finally { connecting = undefined; }
+        return "模型已连接。";
+      },"正在验证官方服务…");
+    };
+    button(channel + "-off").onclick = () => { void run("models", async () => {
+      await world.interact(game => {
+        game.disconnect(channel);
+        if (channel === "ordinary") world.activate();
+      });
+      return "已启用离线示例。";
+    }); };
+  }
+
+  const applied = (stored: boolean, message: string) => {
+    notice("appearance", stored ? message : "此页已应用更改。浏览器未能保存外观偏好，刷新后会沿用先前的设置。");
+    refresh();
+  };
+  for (const radio of radioInputs) radio.onchange = () => {
+    if (!radio.checked) return;
+    const stored = radio.name === "theme" ? appearance.setTheme(radio.value as Theme) :
+      radio.name === "text-size" ? appearance.setTextSize(radio.value as TextSize) : appearance.setMotion(radio.value as Motion);
+    applied(stored,"已更新阅读外观。");
+  };
+  input("wallpaper-file").onchange = async event => {
+    const picker = event.currentTarget as HTMLInputElement;
+    const file = picker.files?.[0];
+    picker.value = "";
+    if (!file) return;
+    const sequence = ++wallpaperSequence;
+    pickingWallpaper = true;
+    notice("appearance","正在读取图片…");
+    refresh();
+    try {
+      const stored = await appearance.setWallpaper(file);
+      if (stored !== undefined && sequence === wallpaperSequence && !disposed) applied(stored,"已更新背景图片。");
+    } catch (error) {
+      if (sequence === wallpaperSequence && !disposed) notice("appearance",error instanceof Error ? error.message : "未能读取这张图片。");
+    } finally {
+      if (sequence === wallpaperSequence && !disposed) { pickingWallpaper = false; refresh(); }
+    }
+  };
+  button("clear-wallpaper").onclick = () => {
+    ++wallpaperSequence;
+    pickingWallpaper = false;
+    applied(appearance.clearWallpaper(),"已移除背景图片。");
+  };
+
+  button("save-file").onclick = () => { void run("saves",() => {
+    downloadFile("少女计划-朝仓澪存档.json",world.save());
+    return "已导出这一刻的存档。";
+  }); };
+  input("load-file").onchange = event => {
+    const picker = event.currentTarget as HTMLInputElement;
+    const file = picker.files?.[0];
+    picker.value = "";
+    if (!file) return;
+    void run("saves", async () => {
+      const source = await file.text();
+      if (disposed || world.busy) throw new Error("当前操作还在处理，请稍后再读档。");
+      try { world.load(source); }
+      catch (error) {
+        const reason = error instanceof TownSaveError ? error.message : "文件损坏或所属世界不匹配";
+        throw new Error("未能读取文件，" + reason + "。当前进度已保留。");
+      }
+      return "已回到存档中的那一刻。";
+    },"正在读取存档…","load");
+  };
+  button("restore-cache").onclick = () => { void run("saves",async () => {
+    const result = await world.recoverCache();
+    return result ? "运行缓存已恢复，当前进度已写入。" : "运行缓存未能恢复，仍可将进度保存到文件。";
+  },"正在恢复运行缓存…"); };
+  input("extensions-enabled").onchange = event => {
+    const enabled = (event.currentTarget as HTMLInputElement).checked;
+    void run("advanced",async () => {
+      await world.interact(game => game.extensions(enabled));
+      return enabled ? "本存档的扩展权能已开启。" : "本存档的扩展权能已关闭。";
+    });
+  };
+
+  function refresh() {
+    if (disposed) return;
+    const game = world.game;
+    const view = getView();
+    if (game !== currentGame) {
+      currentGame = game;
+      dirtyRates.clear();
+      for (const channel of channels) {
+        input(channel + "-key").value = "";
+        input(channel + "-model").value = "deepseek-flash";
+      }
+      for (const field of taskInputs) field.value = "";
+      for (const channel of rateChannels) input(channel + "-rate").removeAttribute("aria-invalid");
+      for (const category of ["general","models","saves","advanced"] as const) delete notices[category];
+      setText(el("settings-note"),notices[active] ?? "");
+    }
+    const working = Boolean(pending) || world.busy;
+    const locked = working || world.ended;
+    for (const channel of rateChannels) {
+      const field = input(channel + "-rate"), value = String(channel === "online" ? view.rate : view.offlineRate);
+      if (!dirtyRates.has(channel) && field.value !== value) field.value = value;
+      disable(field,world.ended);
+    }
+    setText(button("pause-world"),view.paused ? "继续时间" : "暂停时间");
+    for (const id of ["pause-world","advance-hour","advance-day"]) disable(button(id),locked);
+    for (const channel of channels) {
+      const model = input(channel + "-model");
+      const connected = game?.models[channel] ?? "";
+      const frozen = world.ended || Boolean(connected) || connecting === channel;
+      if (connected && model.value !== connected) model.value = connected;
+      disable(model,frozen); disable(input(channel + "-key"),frozen);
+      disable(button(channel + "-connect"),locked || !game || Boolean(connected));
+      disable(button(channel + "-off"),locked || !connected);
+      if (channel === "ordinary") for (const field of taskInputs) disable(field,frozen);
+      setText(el(channel + "-status"),game?.status[channel] ?? "离线示例");
+    }
+    const appearanceValue = appearance.value;
+    for (const radio of radioInputs) {
+      const value = radio.name === "theme" ? appearanceValue.theme : radio.name === "text-size" ? appearanceValue.textSize : appearanceValue.motion;
+      if (radio.checked !== (radio.value === value)) radio.checked = radio.value === value;
+    }
+    disable(button("clear-wallpaper"),!appearanceValue.wallpaper && !pickingWallpaper);
+    setText(el("wallpaper-state"),appearanceValue.wallpaper ? "已使用本地图片" : "默认背景");
+    disable(button("save-file"),working);
+    disable(input("load-file"),working);
+    const restore = button("restore-cache");
+    restore.hidden = !world.canRecoverCache;
+    disable(restore,working);
+    const cache = el("cache-status");
+    setText(cache,world.notice);
+    cache.hidden = !world.notice;
+    const extensions = input("extensions-enabled");
+    disable(extensions,locked || !game);
+    if (active === "advanced" && game) extensions.checked = game.powers().extensions;
+  }
+
+  select("general");
+  return { node, refresh, select, destroy() {
+    disposed = true;
+    ++wallpaperSequence;
+    for (const channel of channels) input(channel + "-key").value = "";
+    narrow.removeEventListener("change",updateOrientation);
+    appearance.destroy();
+    node.remove();
+  }};
+}

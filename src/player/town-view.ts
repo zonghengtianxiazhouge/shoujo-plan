@@ -25,7 +25,13 @@ export function townDirectory(engine:SimulationEngine,life:LifeConfig) {
     const activities = Object.values(life.actions).filter(a => !a.purchase &&
       (a.place===id || !a.place && a.facility && p.facilities?.includes(a.facility))).slice(0,4).map(a=>a.label);
     const hours = p.access ? "私人住所" : p.opens ? hm(p.opens[0])+"–"+hm(p.opens[1]) : "全天通行";
-    return {label:p.label,lines:[p.areaSqm ? "约 "+p.areaSqm+" 平方米" : "",hours,(!p.access && !open(life,env,id,engine.nowMs))?"现在未开放":"",
+    let area = p.parent ?? id;
+    const visited = new Set<string>();
+    while(life.places[area]?.parent && !visited.has(area)) { visited.add(area); area=life.places[area]!.parent!; }
+    const available = !p.access && open(life,env,id,engine.nowMs);
+    return {id,label:p.label,area:life.places[area]?.label ?? p.label,hours,
+      availability:p.access?"private":available?"open":"closed",items:stock,activities,links,
+      lines:[p.areaSqm ? "约 "+p.areaSqm+" 平方米" : "",hours,(!p.access && !available)?"现在未开放":"",
       ...(stock.length ? [stock.join(" · ")] : activities.length && (!p.access || p.areaSqm) ? [activities.join("、")] : []),
       links.length?"步行可达："+links.join("、"):""].filter(Boolean).join("。")};
   });

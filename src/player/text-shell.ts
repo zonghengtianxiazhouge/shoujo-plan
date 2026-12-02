@@ -1,0 +1,132 @@
+import type { PlayerRuntime } from "./runtime.ts";
+import type { Icon } from "./icons.ts";
+import { icon } from "./icons.ts";
+import { createPageHost } from "./page-host.ts";
+import { createSettingsPage } from "./player-settings.ts";
+import { createReadingPages, setText } from "./reading-pages.ts";
+import { createConversationPage } from "./conversation-page.ts";
+import { createPowerPanel } from "./power-panel.ts";
+
+const navigation=[
+  {id:"observe",label:"观察",icon:"observe"},{id:"conversation",label:"交流",icon:"speech"},
+  {id:"town",label:"小镇",icon:"town"},{id:"people",label:"人物",icon:"people"},
+  {id:"diary",label:"日记",icon:"memory"},{id:"archive",label:"档案",icon:"history"},
+  {id:"settings",label:"设置",icon:"settings"},
+] as const;
+type Route=typeof navigation[number]["id"];
+
+/** One presentation for the existing formal runtime. Navigation never creates a session or advances time. */
+export function startTextPlayer(world:PlayerRuntime) {
+  document.documentElement.setAttribute("data-text-shell","");
+  const root=document.querySelector<HTMLElement>("#player")!;root.className="text-shell";
+  root.innerHTML=`<a class="skip-link" href="#page-heading">跳到正文</a>
+    <aside class="shell-sidebar"><a class="shell-brand" href="#observe" aria-label="少女计划，回到观察">
+      <svg viewBox="0 0 48 48" aria-hidden="true"><path fill="currentColor" d="M4 25 43 6l-8 33-12-9-7 12-1-15z"/><path fill="#a6d9ee" d="m4 25 39-19-28 21z"/></svg><span>少女计划</span></a>
+      <nav class="shell-navigation" aria-label="主导航">${navigation.map(p=>`<button type="button" data-page="${p.id}" ${p.id==="observe"?'aria-current="page"':""}>${icon(p.icon as Icon)}<span>${p.label}</span>${p.id==="conversation"?'<span class="unread-dot" hidden aria-label="有新回复"></span>':""}</button>`).join("")}</nav>
+      <div class="sidebar-bottom"><button id="power" type="button" class="divine-entry">${icon("divine")}<span>神权</span></button></div></aside>
+    <div class="shell-workspace"><header class="shell-header">
+      <div class="header-leading"><button id="nav-toggle" type="button" class="icon-button mobile-nav-toggle" aria-label="展开导航" aria-expanded="false" aria-controls="shell-nav">${icon("menu")}</button>
+        <h1 id="page-heading" tabindex="-1">观察</h1></div>
+      <div class="world-clock" aria-label="世界时间与天气"><span id="date"></span><time id="time"></time><span id="weather"></span>
+        <span class="clock-divider" aria-hidden="true"></span><button id="speed" type="button" aria-label="设置时间倍率">1×</button>
+        <button id="clock-pause" type="button" class="icon-button" aria-label="暂停时间">${icon("pause")}</button>
+        <button type="button" class="mobile-power icon-button" aria-label="打开神权">${icon("divine")}</button></div></header>
+      <div id="runtime-notice" class="runtime-notice" role="status" hidden></div>
+      <div id="page-host" class="page-host"></div>
+      <footer class="shell-compose"><aside id="reply-preview" class="reply-preview" hidden><div><strong>朝仓澪</strong><p></p></div><button type="button" class="text-button">查看交流</button></aside>
+        <form id="dialogue" class="dialogue-composer" autocomplete="off"><label for="words" class="sr-only">和澪说句话</label>
+          <textarea id="words" rows="1" placeholder="和澪说点什么……" maxlength="240"></textarea>
+          <button type="submit" class="send-button">${icon("send")}<span>发送</span></button></form>
+        <p id="composer-status" class="composer-status" role="status"></p></footer></div>`;
+  const el=<T extends HTMLElement=HTMLElement>(id:string)=>root.querySelector<T>("#"+id)!;
+  const nav=root.querySelector<HTMLElement>(".shell-navigation")!;nav.id="shell-nav";
+  let view=world.observe(),active:Route="observe",sending=false,seenReply="",dismissedPreview="",replyChecked=false;
+  const reading=createReadingPages(world,()=>view);
+  const conversation=createConversationPage(world,refresh);
+  const settings=createSettingsPage(world,()=>view,kind=>{
+    if(kind==="load"){
+      el<HTMLTextAreaElement>("words").value="";setText(el("composer-status"),"");reading.reset();conversation.reset();power.reset();seenReply="";dismissedPreview="";replyChecked=false;
+      el("words").style.height="";root.querySelector<HTMLElement>(".unread-dot")!.hidden=true;
+    }refresh();
+  });
+  const power=createPowerPanel(world,refresh);root.append(power.node);
+  const pageMap=new Map([...reading.pages,{id:"conversation",node:conversation.node},{id:"settings",node:settings.node}].map(p=>[p.id,p.node]));
+  el("page-host").append(...navigation.map(p=>pageMap.get(p.id)!));
+  const host=createPageHost(el("page-host"),navigation.map(p=>({id:p.id,node:pageMap.get(p.id)!})),"observe");
+  function navigate(route:Route,focus=false) {
+    active=route;root.dataset.page=route;
+    for(const b of nav.querySelectorAll<HTMLButtonElement>("[data-page]")){
+      if(b.dataset.page===route)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current");
+    }
+    setText(el("page-heading"),navigation.find(p=>p.id===route)!.label);
+    document.title=`少女计划 · ${navigation.find(p=>p.id===route)!.label}`;
+    root.querySelector<HTMLElement>(".shell-compose")!.hidden=route!=="observe"&&route!=="conversation";
+    root.removeAttribute("data-nav-open");el("nav-toggle").setAttribute("aria-expanded","false");
+    host.show(route);refresh();
+    if(route==="conversation"){
+      root.querySelector<HTMLElement>(".unread-dot")!.hidden=true;
+      dismissedPreview=conversation.latest()?.id??"";el("reply-preview").hidden=true;
+    }
+    if(focus)el("page-heading").focus({preventScroll:true});
+  }
+  for(const b of nav.querySelectorAll<HTMLButtonElement>("[data-page]"))b.onclick=()=>navigate(b.dataset.page as Route,true);
+  root.querySelector<HTMLAnchorElement>(".shell-brand")!.onclick=e=>{e.preventDefault();navigate("observe",true);};
+  el("nav-toggle").onclick=()=>{
+    const open=!root.hasAttribute("data-nav-open");root.toggleAttribute("data-nav-open",open);el("nav-toggle").setAttribute("aria-expanded",String(open));
+    if(open)nav.querySelector<HTMLButtonElement>('[aria-current="page"]')?.focus({preventScroll:true});
+  };
+  el("speed").onclick=()=>{navigate("settings",true);settings.select("general");};
+  el("clock-pause").onclick=()=>{
+    try{world.submit({type:"pause",paused:!view.paused});}catch(e){setText(el("runtime-notice"),e instanceof Error?e.message:"时间设置没有生效。");el("runtime-notice").hidden=false;}refresh();
+  };
+  el("power").onclick=()=>power.open();root.querySelector<HTMLButtonElement>(".mobile-power")!.onclick=()=>power.open();
+  el("reply-preview").querySelector<HTMLButtonElement>("button")!.onclick=()=>{navigate("conversation",true);conversation.bottom();};
+  const input=el<HTMLTextAreaElement>("words"),form=el<HTMLFormElement>("dialogue");
+  input.addEventListener("input",()=>{input.style.height="auto";input.style.height=Math.min(input.scrollHeight,130)+"px";});
+  input.addEventListener("keydown",e=>{
+    if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing&&e.keyCode!==229){e.preventDefault();form.requestSubmit();}
+  });
+  form.onsubmit=e=>{
+    e.preventDefault();const words=input.value.trim();if(!words||world.busy||world.ended)return;
+    sending=true;world.activate();setText(el("composer-status"),"正在送达…");
+    const job=world.interact(g=>g.say(words));refresh();
+    void job.then(answer=>{
+      input.value="";input.style.height="";
+      setText(el("composer-status"),answer.speaker==="少女"?"":answer.text);
+    },error=>setText(el("composer-status"),error instanceof Error?error.message:"这次没有送达，文字已保留。"))
+      .finally(()=>{sending=false;refresh();if(active==="conversation")conversation.bottom();});
+  };
+  const onEscape=(e:KeyboardEvent)=>{if(e.key==="Escape"&&root.hasAttribute("data-nav-open")){
+    root.removeAttribute("data-nav-open");el("nav-toggle").setAttribute("aria-expanded","false");el("nav-toggle").focus();}};
+  document.addEventListener("keydown",onEscape);
+  const days=["日","一","二","三","四","五","六"];
+  function refresh(){
+    view=world.observe();const date=new Date(view.time);
+    setText(el("date"),`${date.getUTCMonth()+1}月${date.getUTCDate()}日 周${days[date.getUTCDay()]}`);
+    setText(el("time"),date.toISOString().slice(11,16));el("time").setAttribute("datetime",date.toISOString());
+    const weather=el("weather"),glyph=view.weather==="rain"?"rain":view.light==="night"?"moon":"sun";
+    if(weather.dataset.glyph!==glyph){weather.dataset.glyph=glyph;weather.innerHTML=icon(glyph)+`<span>${view.weather==="rain"?"阵雨":"无雨"}</span>`;weather.setAttribute("aria-label",view.weather==="rain"?"阵雨":"无雨");}
+    setText(el("speed"),view.rate+"×");const pause=el<HTMLButtonElement>("clock-pause");
+    if(pause.dataset.paused!==String(view.paused)){
+      pause.dataset.paused=String(view.paused);pause.innerHTML=icon(view.paused?"play":"pause");
+      pause.setAttribute("aria-label",view.paused?"继续时间":"暂停时间");pause.setAttribute("aria-pressed",String(view.paused));
+    }pause.disabled=world.ended;
+    input.disabled=world.busy||world.ended;form.querySelector<HTMLButtonElement>("button")!.disabled=world.busy||world.ended;
+    setText(form.querySelector<HTMLElement>("button span")!,sending?"发送中":"发送");
+    el<HTMLButtonElement>("power").disabled=world.ended;root.querySelector<HTMLButtonElement>(".mobile-power")!.disabled=world.ended;
+    setText(el("runtime-notice"),world.notice);el("runtime-notice").hidden=!world.notice;
+    reading.refresh(active);conversation.refresh(active==="conversation");settings.refresh();if(power.node.open)power.refresh();
+    const reply=conversation.latest();
+    if(reply?.reply){
+      if(reply.id!==seenReply&&replyChecked&&active!=="conversation")root.querySelector<HTMLElement>(".unread-dot")!.hidden=false;
+      seenReply=reply.id;
+      const preview=el("reply-preview");preview.hidden=active!=="observe"||dismissedPreview===reply.id;
+      setText(preview.querySelector<HTMLElement>("p")!,reply.reply.text);
+    }else el("reply-preview").hidden=true;
+    replyChecked=true;
+  }
+  root.dataset.page="observe";refresh();world.checkpoint();
+  const pulse=setInterval(()=>{world.tick();refresh();},500),checkpoint=setInterval(()=>world.checkpoint(),5000);
+  const onPageHide=()=>{world.tick();world.checkpoint();};window.addEventListener("pagehide",onPageHide);
+  return {destroy(){clearInterval(pulse);clearInterval(checkpoint);document.removeEventListener("keydown",onEscape);window.removeEventListener("pagehide",onPageHide);host.destroy();settings.destroy();}};
+}

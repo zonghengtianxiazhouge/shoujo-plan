@@ -1,0 +1,155 @@
+import type { HistoryArchive } from "../core/world.ts";
+import type { Observation } from "../observation/types.ts";
+import type { PlayerRuntime } from "./runtime.ts";
+import { icon } from "./icons.ts";
+
+export function element<K extends keyof HTMLElementTagNameMap>(tag:K, className="", text="") {
+  const node=document.createElement(tag);node.className=className;if(text)node.textContent=text;return node;
+}
+export function setText(node:HTMLElement, text:string) { if(node.textContent!==text)node.textContent=text; }
+export function pageSection(id:string) {
+  const node=element("section","shell-page");node.id="page-"+id;node.tabIndex=-1;return node;
+}
+export const dateLabel=(value:string)=>{const date=new Date(value+"T00:00:00Z");return `${date.getUTCMonth()+1}月${date.getUTCDate()}日`;};
+export const timeLabel=(value:number)=>new Date(value).toISOString().slice(11,16);
+const dayLabel=(value:number)=>dateLabel(new Date(value).toISOString().slice(0,10));
+export function downloadFile(name:string,text:string) {
+  const url=URL.createObjectURL(new Blob([text],{type:"application/json"})),a=element("a");
+  a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+function pageHeading(title:string,description?:string) {
+  const header=element("header","page-heading");header.append(element("h2","",title));
+  if(description)header.append(element("p","muted",description));return header;
+}
+function emptyState(title:string,body:string) {
+  const node=element("div","empty-state");node.append(element("h3","",title),element("p","muted",body));return node;
+}
+
+/** Read-only pages consume the existing player projections, never the save or the simulation internals. */
+export function createReadingPages(world:PlayerRuntime,view:()=>Observation) {
+  const observe=pageSection("observe");observe.classList.add("observe-page");
+  observe.setAttribute("aria-label","生活观察");
+  observe.innerHTML=`<div id="text-view"><article class="observation-reading">
+    <div class="observation-heading"><span class="location-symbol">${icon("place")}</span><h2 id="text-place"></h2></div>
+    <div class="observation-activity"><span id="text-person"></span><span class="activity-dot" aria-hidden="true"></span><strong id="text-action"></strong></div>
+    <div id="prose" class="reading-prose"></div><div id="nearby-people" class="nearby-people" hidden></div>
+    <p id="life-ending" class="ending-note" role="status" hidden></p></article></div>`;
+  const obs=<T extends HTMLElement=HTMLElement>(id:string)=>observe.querySelector<T>("#"+id)!;
+  let proseKey="";
+  function renderObserve() {
+    const v=view();setText(obs("text-place"),v.place);setText(obs("text-person"),v.people[0].name);setText(obs("text-action"),v.people[0].activity);
+    const key=JSON.stringify(v.paragraphs);
+    if(key!==proseKey){proseKey=key;obs("prose").replaceChildren(...v.paragraphs.map(p=>element("p","",p)));}
+    const nearby=obs("nearby-people");nearby.hidden=v.people.length<2;
+    setText(nearby,v.people.slice(1).map(p=>`${p.name} · ${p.activity}`).join("　／　"));
+    const ending=world.game?.ending(),note=obs("life-ending");note.hidden=!ending;
+    setText(note,ending ? ending.kind==="good" ? "GOOD END · 澪还有想做的事。日子可以继续。" :
+      "BAD END · 澪离开了小镇，再没有回到原来的学校。可以在档案中回顾这段人生，或从设置读取先前的存档。" : "");
+  }
+
+  const town=pageSection("town");town.append(pageHeading("小镇","她生活的地方，和从这里出发的路。"));
+  const search=element("input","directory-search");search.type="search";search.placeholder="查找地点";search.setAttribute("aria-label","查找小镇地点");search.id="town-search";
+  const directory=element("div","town-directory");directory.id="town-directory";
+  const results=element("p","muted directory-result");results.setAttribute("role","status");
+  town.append(search,results,directory);let directoryKey="";const expanded=new Set<string>();
+  function renderTown() {
+    const rows:readonly {label:string;lines:string;area?:string;hours?:string}[]=world.town();
+    const query=search.value.trim().toLocaleLowerCase(),current=view().place;
+    const key=JSON.stringify([rows,query,current]);if(key===directoryKey)return;directoryKey=key;
+    const selected=rows.filter(p=>(p.label+" "+p.lines).toLocaleLowerCase().includes(query));
+    const groups=new Map<string,typeof selected>();
+    for(const row of selected){const area=row.area??"小镇";groups.set(area,[...(groups.get(area)??[]),row]);}
+    setText(results,query?`找到 ${selected.length} 个地点`:"现在在 "+current);directory.replaceChildren();
+    if(!selected.length){directory.append(emptyState("没有找到这个地点","试试地点名称、商品或活动。"));return;}
+    for(const [area,places] of groups){
+      const group=element("section","directory-group");group.append(element("h3","directory-area",area));
+      const grid=element("div","directory-places");group.append(grid);
+      for(const p of places){
+        const details=element("details","place-entry");details.open=expanded.has(p.label)||!query&&p.label===current;
+        details.addEventListener("toggle",()=>{if(details.open)expanded.add(p.label);else expanded.delete(p.label);});
+        const summary=element("summary"),name=element("span","place-name",p.label);
+        if(p.label===current)name.append(element("span","here-badge","澪在这里"));
+        summary.append(name,element("span","place-hours",p.hours??"查看地点"));
+        details.append(summary,element("p","place-details",p.lines||"她可以沿着镇上的路来到这里。"));grid.append(details);
+      }directory.append(group);
+    }
+  }
+  search.addEventListener("input",renderTown);
+
+  const people=pageSection("people");people.append(pageHeading("人物"));
+  const peoplePlace=element("p","page-intro"),peopleList=element("div","people-list");people.append(peoplePlace,peopleList);let peopleKey="";
+  function renderPeople(){
+    const v=view();setText(peoplePlace,"此刻在 "+v.place);
+    const key=JSON.stringify(v.people);if(key===peopleKey)return;peopleKey=key;peopleList.replaceChildren();
+    for(const p of v.people){
+      const row=element("article","person-row"),portrait=element("span","person-monogram",p.name.slice(-1));portrait.setAttribute("aria-hidden","true");
+      const words=element("div");words.append(element("h3","",p.name),element("p","",p.activity));row.append(portrait,words);peopleList.append(row);
+    }
+  }
+
+  const diary=pageSection("diary");diary.classList.add("diary-page");diary.append(pageHeading("澪的日记"));
+  const diaryLayout=element("div","diary-layout"),diaryIndex=element("aside","diary-index"),dateSelect=element("select","diary-date");
+  dateSelect.id="diary-date";dateSelect.setAttribute("aria-label","阅读哪一天的日记");
+  const dateList=element("nav","diary-dates");dateList.setAttribute("aria-label","日记日期");diaryIndex.append(dateSelect,dateList);
+  const diarySheet=element("article","diary-sheet"),diaryDate=element("h3","diary-title"),diaryText=element("div","diary-prose");diaryText.id="diary";
+  const source=element("p","source-note");diarySheet.append(diaryDate,diaryText,source);diaryLayout.append(diaryIndex,diarySheet);diary.append(diaryLayout);
+  let selectedDate:string|null=null,diaryKey="";
+  function chooseDate(date:string){selectedDate=date;diaryKey="";renderDiary();}
+  dateSelect.addEventListener("change",()=>chooseDate(dateSelect.value));
+  function renderDiary(){
+    const entries=world.game?.journal().diaryEntries??[],dates=entries.map(p=>p.date).sort().reverse();
+    if(selectedDate&&!dates.includes(selectedDate))selectedDate=null;
+    const chosen=selectedDate??dates[0],entry=entries.find(p=>p.date===chosen);
+    const key=JSON.stringify([entries,chosen]);if(key===diaryKey)return;diaryKey=key;
+    const optionKey=dates.join(",");
+    if(dateSelect.dataset.dates!==optionKey){
+      dateSelect.dataset.dates=optionKey;dateSelect.replaceChildren(...dates.map(d=>new Option(d,d)));
+      dateList.replaceChildren(...dates.map(d=>{const button=element("button","diary-date-button",dateLabel(d));button.type="button";button.dataset.diaryDate=d;
+        button.addEventListener("click",()=>chooseDate(d));return button;}));
+    }
+    dateSelect.disabled=!dates.length;if(chosen)dateSelect.value=chosen;
+    for(const b of dateList.querySelectorAll<HTMLButtonElement>("button")) b.setAttribute("aria-pressed",String(b.dataset.diaryDate===chosen));
+    diaryIndex.hidden=!dates.length;diarySheet.classList.toggle("is-empty",!entry);
+    setText(diaryDate,entry?dateLabel(entry.date):"今天，还没有写到最后。");
+    setText(diaryText,entry?.text??"等这一天结束，澪会把自己的经历写下来。第一篇日记会留在这里。");
+    setText(source,entry?.source??"");source.hidden=!entry?.source;
+  }
+
+  const archive=pageSection("archive");archive.append(pageHeading("生活档案","走过的日子，都有迹可循。"));
+  const archiveFolders=element("div","archive-folders"),historyHeading=element("h3","section-label","最近的生活足迹"),history=element("ol","life-timeline");
+  history.id="life-history";archive.append(archiveFolders,historyHeading,history);
+  let historyKey="";
+  const folders=new Map<HistoryArchive,HTMLDetailsElement>();
+  function renderLifeHistory(){
+    // A character's own observation is not automatically something the player knows.
+    // Keep this live page to the already public action journal; no game.moments() here.
+    const moments=world.notebook().history;
+    const key=JSON.stringify(moments);if(key===historyKey)return;historyKey=key;
+    history.replaceChildren(...moments.map(m=>{const row=element("li"),when=element("time","",dayLabel(m.at)+" · "+timeLabel(m.at));
+      when.dateTime=new Date(m.at).toISOString();row.append(when,element("p","",m.text));return row;}));
+    if(!moments.length){const row=element("li");row.append(element("p","muted","生活足迹会随着她的行动慢慢留下。"));history.append(row);}
+  }
+  function renderArchive(){
+    renderLifeHistory();
+    // The runtime returns a fresh list of the same immutable records. Keep their existing DOM in place.
+    const archives=world.archives().reverse(), records=new Set(archives);
+    for(const [a, folder] of folders){
+      if(records.has(a))continue;
+      folder.remove();folders.delete(a);
+    }
+    let next=archiveFolders.firstElementChild;
+    for(const a of archives){
+      const existing=folders.get(a);
+      if(existing){next=existing.nextElementSibling;continue;}
+      const folder=element("details","archive-folder"),summary=element("summary"),heading=String(a.entries.at(-1)?.payload??"人生档案");
+      summary.append(element("span","",heading),element("time","",dayLabel(a.endedAtMs)));folder.append(summary);
+      const entries=element("ol","life-timeline archive-timeline");
+      for(const e of a.entries){const row=element("li");row.append(element("time","",dayLabel(e.atMs)),element("p","",String(e.payload)));entries.append(row);}
+      const save=element("button","ui-button","下载只读档案");save.onclick=()=>downloadFile("少女计划-人生档案.json",world.archiveFile(a));folder.append(entries,save);
+      folders.set(a,folder);archiveFolders.insertBefore(folder,next);
+    }
+  }
+  const renders:Record<string,()=>void>={observe:renderObserve,town:renderTown,people:renderPeople,diary:renderDiary,archive:renderArchive};
+  return {pages:[{id:"observe",node:observe},{id:"town",node:town},{id:"people",node:people},{id:"diary",node:diary},{id:"archive",node:archive}],
+    refresh(id:string){renders[id]?.();},reset(){selectedDate=null;proseKey=directoryKey=peopleKey=diaryKey=historyKey="";}};
+}
