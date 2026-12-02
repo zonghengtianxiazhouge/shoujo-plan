@@ -3,20 +3,10 @@ import type { Observation } from "../observation/types.ts";
 import type { PlayerRuntime } from "./runtime.ts";
 import { icon } from "./icons.ts";
 
-export function element<K extends keyof HTMLElementTagNameMap>(tag:K, className="", text="") {
-  const node=document.createElement(tag);node.className=className;if(text)node.textContent=text;return node;
-}
-export function setText(node:HTMLElement, text:string) { if(node.textContent!==text)node.textContent=text; }
-export function pageSection(id:string) {
-  const node=element("section","shell-page");node.id="page-"+id;node.tabIndex=-1;return node;
-}
-export const dateLabel=(value:string)=>{const date=new Date(value+"T00:00:00Z");return `${date.getUTCMonth()+1}月${date.getUTCDate()}日`;};
-export const timeLabel=(value:number)=>new Date(value).toISOString().slice(11,16);
-const dayLabel=(value:number)=>dateLabel(new Date(value).toISOString().slice(0,10));
-export function downloadFile(name:string,text:string) {
-  const url=URL.createObjectURL(new Blob([text],{type:"application/json"})),a=element("a");
-  a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
-}
+import { dateLabel, dayLabel, downloadFile, element, pageSection, setText, timeLabel } from "./reading-elements.ts";
+import { createDateArchive, createPersonInspector } from "./archive-pages.ts";
+export { dateLabel, downloadFile, element, pageSection, setText, timeLabel } from "./reading-elements.ts";
+
 function pageHeading(title:string,description?:string) {
   const header=element("header","page-heading");header.append(element("h2","",title));
   if(description)header.append(element("p","muted",description));return header;
@@ -108,7 +98,9 @@ export function createReadingPages(world:PlayerRuntime,view:()=>Observation,navi
 
   const people=pageSection("people");people.append(pageHeading("人物"));
   const peoplePlace=element("p","page-intro"),peopleList=element("div","people-list");people.append(peoplePlace,peopleList);let peopleKey="";
+  const inspector=createPersonInspector(world);people.append(inspector.node);
   function renderPeople(){
+    inspector.refresh();
     const v=view();setText(peoplePlace,"此刻在 "+v.place);
     const key=JSON.stringify(v.people);if(key===peopleKey)return;peopleKey=key;peopleList.replaceChildren();
     for(const p of v.people){
@@ -147,12 +139,13 @@ export function createReadingPages(world:PlayerRuntime,view:()=>Observation,navi
 
   const archive=pageSection("archive");archive.append(pageHeading("生活档案","走过的日子，都有迹可循。"));
   const archiveFolders=element("div","archive-folders"),historyHeading=element("h3","section-label","最近的生活足迹"),history=element("ol","life-timeline");
-  history.id="life-history";archive.append(archiveFolders,historyHeading,history);
+  const dateArchive=createDateArchive(world);
+  history.id="life-history";archive.append(dateArchive.node,archiveFolders,historyHeading,history);
   let historyKey="";
   const folders=new Map<HistoryArchive,HTMLDetailsElement>();
   function renderLifeHistory(){
     // A character's own observation is not automatically something the player knows.
-    // Keep this live page to the already public action journal; no game.moments() here.
+    // The short recent list keeps its own reading position alongside the dated archive.
     const moments=world.notebook().history;
     const key=JSON.stringify(moments);if(key===historyKey)return;historyKey=key;
     history.replaceChildren(...moments.map(m=>{const row=element("li"),when=element("time","",dayLabel(m.at)+" · "+timeLabel(m.at));
@@ -161,6 +154,7 @@ export function createReadingPages(world:PlayerRuntime,view:()=>Observation,navi
   }
   function renderArchive(){
     renderLifeHistory();
+    dateArchive.refresh();
     // The runtime returns a fresh list of the same immutable records. Keep their existing DOM in place.
     const archives=world.archives().reverse(), records=new Set(archives);
     for(const [a, folder] of folders){
@@ -174,12 +168,28 @@ export function createReadingPages(world:PlayerRuntime,view:()=>Observation,navi
       const folder=element("details","archive-folder"),summary=element("summary"),heading=String(a.entries.at(-1)?.payload??"人生档案");
       summary.append(element("span","",heading),element("time","",dayLabel(a.endedAtMs)));folder.append(summary);
       const entries=element("ol","life-timeline archive-timeline");
-      for(const e of a.entries){const row=element("li");row.append(element("time","",dayLabel(e.atMs)),element("p","",String(e.payload)));entries.append(row);}
-      const save=element("button","ui-button","下载只读档案");save.onclick=()=>downloadFile("少女计划-人生档案.json",world.archiveFile(a));folder.append(entries,save);
+      const dayPicker=element("select"),dayField=element("label","archive-field");
+      dayField.append(element("span","","结局档案日期"),dayPicker);
+      const days=new Map<string,typeof a.entries[number][]>();
+      for (const e of a.entries) {
+        const day=new Date(e.atMs).toISOString().slice(0,10),list=days.get(day);
+        if (list) list.push(e);else days.set(day,[e]);
+      }
+      dayPicker.replaceChildren(...[...days.keys()].reverse().map(d=>new Option(d,d)));
+      function renderDay(){
+        entries.replaceChildren(...(days.get(dayPicker.value)??[]).map(e=>{
+          const row=element("li"),time=element("time","",timeLabel(e.atMs));
+          time.dateTime=new Date(e.atMs).toISOString();row.append(time,element("p","",String(e.payload)));return row;
+        }));
+      }
+      dayPicker.onchange=renderDay;renderDay();
+      const save=element("button","ui-button","下载只读档案");save.onclick=()=>downloadFile("少女计划-人生档案.json",world.archiveFile(a));folder.append(dayField,entries,save);
       folders.set(a,folder);archiveFolders.insertBefore(folder,next);
     }
   }
   const renders:Record<string,()=>void>={observe:renderObserve,town:renderTown,people:renderPeople,diary:renderDiary,archive:renderArchive};
   return {pages:[{id:"observe",node:observe},{id:"town",node:town},{id:"people",node:people},{id:"diary",node:diary},{id:"archive",node:archive}],
-    refresh(id:string){renders[id]?.();},reset(){selectedDate=null;proseKey=companionsKey=recentKey=directoryKey=peopleKey=diaryKey=historyKey="";}};
+    refresh(id:string){renders[id]?.();},
+    modeChanged(){inspector.clear();dateArchive.clear();for(const node of folders.values())node.remove();folders.clear();},
+    reset(){selectedDate=null;inspector.clear();dateArchive.reset();proseKey=companionsKey=recentKey=directoryKey=peopleKey=diaryKey=historyKey="";}};
 }

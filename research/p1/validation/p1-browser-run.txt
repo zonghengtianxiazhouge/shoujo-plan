@@ -1,0 +1,6 @@
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> shoujo-plan@0.1.0 test:p1-browser
+> node tools/p1-browser.mjs
+
+P1 Chromium: ordinary/transparent isolation, four characters, date archive, manual-restore branches, read-only import/export, desktop/mobile, zero network.

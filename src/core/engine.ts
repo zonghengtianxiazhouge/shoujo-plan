@@ -88,6 +88,23 @@ export class SimulationEngine {
       .map((entry) => ({ ...entry, payload: json(entry.payload) }));
   }
 
+  /** Copy only selected committed entries from an inclusive virtual-time interval. */
+  historyBetween(from: number, through: number, ids: ReadonlySet<string>): HistoryEntry[] {
+    let lo = 0, hi = this.#history.length;
+    while (lo < hi) {
+      const mid = Math.floor((lo + hi) / 2);
+      if (this.#history[mid]!.atMs < from) lo = mid + 1;
+      else hi = mid;
+    }
+    const result: HistoryEntry[] = [];
+    for (let i = lo; i < this.#history.length; i++) {
+      const entry = this.#history[i]!;
+      if (entry.atMs > through) break;
+      if (ids.has(entry.id)) result.push({ ...entry, payload: json(entry.payload) });
+    }
+    return result;
+  }
+
   snapshot(): EngineSnapshot {
     return {
       clock: this.#clock.snapshot(),

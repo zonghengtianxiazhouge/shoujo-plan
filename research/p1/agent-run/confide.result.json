@@ -1,0 +1,184 @@
+{
+  "route": "confide",
+  "seed": 20261206,
+  "fixture": {
+    "trust": 5,
+    "dependency": 75
+  },
+  "before": {
+    "nowMs": 1796663400000,
+    "trust": 5,
+    "dependency": 75,
+    "cash": 165,
+    "place": "room",
+    "active": [
+      "homework"
+    ],
+    "facts": 19,
+    "observations": 17,
+    "activeChains": 14,
+    "archivedChains": 2
+  },
+  "after": {
+    "nowMs": 1796663400000,
+    "trust": 5,
+    "dependency": 77,
+    "cash": 165,
+    "place": "room",
+    "active": [
+      "homework"
+    ],
+    "facts": 19,
+    "observations": 17,
+    "activeChains": 14,
+    "archivedChains": 2
+  },
+  "opening": {
+    "id": "initiative-lead-1796663400000",
+    "actor": "lead",
+    "at": 1796663400000,
+    "input": null,
+    "choice": null,
+    "topic": "有件心事，想问神明愿不愿意听",
+    "receipt": null,
+    "frame": {
+      "profile": [
+        "朝仓澪，高中二年级",
+        "较为喜欢推理小说（偶尔去书店找书）；较为喜欢用速写本画生活小事（有时愿意聊一笔难画的地方）；较为喜欢草莓牛奶和布丁（挑点心时常留意这两样）；较为喜欢室内听雨（雨天留意窗边的声音）；较为喜欢傍晚散步（享受独处的时间）",
+        "较为规划开支（花钱前会想想还需要买什么）",
+        "明显重视责任（愿意完成自己答应的事）；明显珍惜物品（会考虑是不是浪费）；明显珍惜稳定真诚的关系（比较在意对方是否守信）",
+        "较为温柔（会留意别人的感受）；较为俏皮（熟悉时偶尔打趣）；较为好奇（新鲜事物容易引起兴趣）；较为有主见（有不同意见时会保留立场）；较为固执（想定的事不容易改口）",
+        "体力尚可",
+        "身体很舒适",
+        "这会儿心情还算平静",
+        "对神明的话有些戒备，还不太相信承诺；有心事时比较愿意找神明倾诉或求助",
+        "澪的公寓",
+        "整理笔记和作业",
+        "饱腹感较高、补水状况较高",
+        "周围没有特别动静",
+        "近来偶有放松的时候",
+        "这些日子心事比较重，不容易安心",
+        "个人目标：攒钱买喜欢的书；恢复学业成绩；拥有能放心倾诉的朋友",
+        "同处人物：",
+        "人物投影 v1",
+        "2026-12-07 17:10"
+      ],
+      "evidence": [],
+      "recent": []
+    },
+    "reply": {
+      "text": "神明，有件心事我想跟你说。你这会儿愿意听吗？",
+      "refs": [],
+      "at": 1796663400000,
+      "mode": "model"
+    },
+    "rolls": [
+      {
+        "ref": "m-2",
+        "chance": 0.3463504262805587,
+        "draw": 0.7031447486951947
+      }
+    ]
+  },
+  "answer": {
+    "id": "experiment-listening",
+    "actor": "lead",
+    "at": 1796663400000,
+    "input": "我在听。",
+    "choice": null,
+    "topic": "",
+    "receipt": {
+      "at": 1796663400000,
+      "meanings": [
+        {
+          "kind": "chat",
+          "quote": "我在听"
+        }
+      ],
+      "disposition": "已听到这句话。",
+      "moodChange": 0,
+      "trustChange": 0,
+      "dependencyChange": 2,
+      "chain": null,
+      "scope": "personal"
+    },
+    "rolls": [
+      {
+        "ref": "m-2",
+        "chance": 0.3463504262805587,
+        "draw": 0.7753382360097021
+      }
+    ],
+    "frame": {
+      "profile": [
+        "朝仓澪，高中二年级",
+        "较为喜欢推理小说（偶尔去书店找书）；较为喜欢用速写本画生活小事（有时愿意聊一笔难画的地方）；较为喜欢草莓牛奶和布丁（挑点心时常留意这两样）；较为喜欢室内听雨（雨天留意窗边的声音）；较为喜欢傍晚散步（享受独处的时间）",
+        "较为规划开支（花钱前会想想还需要买什么）",
+        "明显重视责任（愿意完成自己答应的事）；明显珍惜物品（会考虑是不是浪费）；明显珍惜稳定真诚的关系（比较在意对方是否守信）",
+        "较为温柔（会留意别人的感受）；较为俏皮（熟悉时偶尔打趣）；较为好奇（新鲜事物容易引起兴趣）；较为有主见（有不同意见时会保留立场）；较为固执（想定的事不容易改口）",
+        "体力尚可",
+        "身体很舒适",
+        "这会儿心情还算平静",
+        "对神明的话有些戒备，还不太相信承诺；有心事时比较愿意找神明倾诉或求助",
+        "澪的公寓",
+        "整理笔记和作业",
+        "饱腹感较高、补水状况较高",
+        "周围没有特别动静",
+        "近来偶有放松的时候",
+        "这些日子心事比较重，不容易安心",
+        "个人目标：攒钱买喜欢的书；恢复学业成绩；拥有能放心倾诉的朋友",
+        "同处人物：",
+        "人物投影 v1",
+        "2026-12-07 17:10"
+      ],
+      "evidence": [],
+      "recent": [
+        {
+          "player": "",
+          "reply": "神明，有件心事我想跟你说。你这会儿愿意听吗？"
+        }
+      ]
+    },
+    "reply": {
+      "text": "我想把成绩提回来。说出来就这么几个字，可最近要静下心来，真的有点难。",
+      "refs": [],
+      "at": 1796663400000,
+      "mode": "model"
+    },
+    "listeningTo": "initiative-lead-1796663400000"
+  },
+  "worldSha256": "9ca79ba29ff2c48f74fae0975960855a9eb6d51f62dae8649b633a989676e14b",
+  "restoreEqual": true,
+  "calls": [
+    {
+      "id": "01-express-fa365911389c",
+      "task": "express",
+      "inputSha256": "fa365911389c34773b731e512f9067da170d0df30f1c6096da2ff02ff0854445",
+      "outputSha256": "b91afb2d3718ea540b4f0315288966b2d66118a1a73a794e42cb7c9821515f32",
+      "inputBytes": 2571,
+      "outputBytes": 87,
+      "request": "research/p1/agent-run/confide/01-express-fa365911389c.request.json",
+      "response": "research/p1/agent-run/confide/01-express-fa365911389c.response.txt"
+    },
+    {
+      "id": "02-understand-e4637e96434c",
+      "task": "understand",
+      "inputSha256": "e4637e96434cd1ffa58e081f6a3af195ab3b3abaaf433c4532a948a7a46b59b0",
+      "outputSha256": "01e4f00017d9605895cd94f98460b8319770053f5d81485078116a4aa6e76b3c",
+      "inputBytes": 1309,
+      "outputBytes": 66,
+      "request": "research/p1/agent-run/confide/02-understand-e4637e96434c.request.json",
+      "response": "research/p1/agent-run/confide/02-understand-e4637e96434c.response.txt"
+    },
+    {
+      "id": "03-express-9914bc6135e0",
+      "task": "express",
+      "inputSha256": "9914bc6135e063b4bdb6fdfafc2bcf8820deb648803d9cc2eb345517cc8ba057",
+      "outputSha256": "e0745fa6fc676297e930b2e97c5ad0a7c62e174c49f902d5d10377ec1c952b6c",
+      "inputBytes": 2629,
+      "outputBytes": 122,
+      "request": "research/p1/agent-run/confide/03-express-9914bc6135e0.request.json",
+      "response": "research/p1/agent-run/confide/03-express-9914bc6135e0.response.txt"
+    }
+  ]
+}

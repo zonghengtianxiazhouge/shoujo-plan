@@ -13,7 +13,10 @@ import type { LifeConfig } from "../../life/types.ts";
 import { publishWorldFact, signal, STORY } from "../../story/runtime.ts";
 import type { StoryHooks, StoryOptions, WorldFact } from "../../story/runtime.ts";
 import type { StoryState } from "../../story/types.ts";
-import { crisisIds } from "./stories.ts";
+import { crisisIds } from "./crises.ts";
+import { classSupport, reviewCrisisFacts } from "./crisis-review.ts";
+import type { ClassSupport } from "./crisis-review.ts";
+import { recordTownPortraits } from "./portraits.ts";
 
 export const townRules = "asakura-town.v1";
 export const townStart = {seed:20261206,startMs:Date.UTC(2026,11,6,18)};
@@ -29,11 +32,12 @@ export const calibration = {
   schoolExposureChance:.64, campusHoldDays:24, campusRecoveryDays:4, friendSocialDays:3,
   friendshipTalks:1, durableBudgetDays:5, budgetMinimum:44, steadyStudyDays:8, steadyStudyKnowledge:69,
   lateStudyNewsAt:46, familyTransfer:110, meaningfulStrain:19, severeStreak:5, goodDays:9,
-  poorDaysForBadge:3, socialStrainAt:43, minimumHope:53, minimumEase:50, leaveEnergy:21,
+  poorDaysForBadge:3, socialStrainAt:43, minimumHope:53, minimumEase:50, leaveEnergy:21, reserveBalance:310,
 };
 type Ending = { kind:"good"|"bad"; at:number; causeIds:string[] };
-type Day = { meals:number; lessons:number; reviewed:number; exposure:boolean; incident:boolean; activity:boolean };
+type Day = { meals:number; lessons:number; reviewed:number; exposure:boolean; incident:boolean; activity:boolean; supportFrom?:ClassSupport };
 export type TownLife = {
+  crisisEdition?:2; // V1 runs keep their embedded main stories and original recovery rules.
   started:number; reviewed:number; meals:number; comfortableDays:number; difficultDays:number; studyDays:number;
   safeSchoolDays:number; incidents:number; hardship:number; severe:number; stable:number;
   teacherAt:number|null; tutorAt:number|null; familyAt:number|null; budgetingAt:number|null;
@@ -42,7 +46,7 @@ export type TownLife = {
 };
 const newDay = ():Day => ({meals:0,lessons:0,reviewed:0,exposure:false,incident:false,activity:false});
 const fresh = ():TownLife => ({
-  started:0,reviewed:0,meals:0,comfortableDays:0,difficultDays:0,studyDays:0,safeSchoolDays:0,incidents:0,
+  crisisEdition:2,started:0,reviewed:0,meals:0,comfortableDays:0,difficultDays:0,studyDays:0,safeSchoolDays:0,incidents:0,
   hardship:0,severe:0,stable:0,teacherAt:null,tutorAt:null,familyAt:null,budgetingAt:null,friendTalks:0,noteExchanges:0,
   day:newDay(),met:{},made:{},
 });
@@ -69,9 +73,18 @@ export function assertTownRestore({world,journal}:EngineSnapshot, life:LifeConfi
   const s=world.attributes[TOWN], ending=world.attributes[ENDED];
   if (!object(s) || !count(s.started) || s.started===0 || s.started>world.nowMs)
     return fail("正式小镇的开局状态不正确");
+  const stories=world.attributes[STORY] as StoryState|undefined;
+  if (s.crisisEdition!==undefined && s.crisisEdition!==2 || !stories || !crisisIds.every(id=>{
+    const chain=stories.active?.[id] ?? stories.archive?.[id];
+    const graph=chain && stories.definitions?.[id+"@"+chain.version];
+    // Previously imported V1 playtest revisions retain their required entry and may have a later version number.
+    return chain?.definition===id && graph && (s.crisisEdition===2 ? chain.version>=2 && graph.entry!=="situation" : graph.entry==="situation");
+  }))
+    return fail("正式小镇的危机定义版本与开局不一致");
   const start=s.started, day=s.day;
   if (!object(day) || !["meals","lessons","reviewed"].every(key=>count(day[key])) ||
-      !["exposure","incident","activity"].every(key=>typeof day[key]==="boolean"))
+      !["exposure","incident","activity"].every(key=>typeof day[key]==="boolean") ||
+      day.supportFrom!==undefined && (typeof day.supportFrom!=="string" || !Object.hasOwn(classSupport,day.supportFrom)))
     return fail("小镇每日记录格式不正确");
   const counts=["reviewed","meals","comfortableDays","difficultDays","studyDays","safeSchoolDays","incidents","severe","stable","friendTalks","noteExchanges"];
   if (!counts.every(key=>count(s[key])) || typeof s.hardship!=="number" || !Number.isFinite(s.hardship) || s.hardship<0 ||
@@ -140,6 +153,9 @@ export function assertTownRestore({world,journal}:EngineSnapshot, life:LifeConfi
 const studies = ["homework","library-study","team-project","tutoring","school-exam"];
 const meals = ["eat-home","eat-bento","eat-lunch"];
 const classes = ["morning-class","afternoon-class"];
+const ownTime = ["read","sketch","riverside","library-read","park-bench","street-walk"];
+const townActivities = new Set(["sit-cafe","movie","shared-reading","talk-old-friend","teacher-talk",
+  "make-budget","family-call","compare-roles","cook","cook-fresh",...studies,...classes,...meals,...ownTime]);
 const observe = (tag:string,actors:string[],place:string|null,causes:string[]=[],importance=3,data:Json=null):WorldFact => ({
   tag,place,actors,causes,importance,data,
   observations:actors.map(actor => ({actor,tag,channel:"experienced"})),
@@ -158,72 +174,133 @@ export const observeTown: NonNullable<StoryOptions["activity"]> = (ctx,life,chan
           publish({ ...observe("campus-incident",[lead],"classroom",["exclusion-history"],3,
             {description:"分组时澪又被晾在外面。"}), actors:[lead,"rina","classmates"],
             relationships:[{from:lead,to:"rina",delta:-1.8},{from:"rina",to:lead,delta:-.75}] });
+          if (s.crisisEdition===2 && s.incidents===3) {
+            s.made["campus-repeated"]=true;
+            publish(observe("campus-repeated",[lead],"classroom",["campus-incident"]));
+          }
         }
         ctx.setAttribute(TOWN,s);
       }
     }
   }
-  const f = change.facts.find(f =>
-    f.phase === "complete" && ["sit-cafe","movie","team-project","shared-reading","talk-old-friend",
-      ...studies,...classes,...meals,"teacher-talk","make-budget","family-call","read","sketch","riverside"].includes(f.action));
+  const f = change.facts.find(f => f.phase === "complete" && townActivities.has(f.action));
   if (!f) return;
   const s = stateOf(ctx);
-  const publishOnce = (tag:string, actors:string[], causes:string[]=[]) => {
+  const actionStory = s.crisisEdition===2 && f.origin ? ctx.getAttribute(STORY) as StoryState : null;
+  const slot = f.origin ? actionStory?.active[f.origin]?.slot : null;
+  const occasion = slot && slot.action===f.action && slot.stage==="actual"
+    ? actionStory!.facts.slice().reverse().find(row=>row.chain===f.origin && row.tag==="appointment-started") : undefined;
+  const publishAction = (event:WorldFact) => publish(occasion ? {...event,causeIds:[...(event.causeIds ?? []),occasion.id]} : event);
+  const publishOnce = (tag:string, actors:string[], causes:string[]=[], causeIds:string[]=[], importance=3) => {
     if (s.made[tag]) return;
     s.made[tag] = true;
-    publish(observe(tag,actors,f.place,causes));
+    publishAction({...observe(tag,actors,f.place,causes,importance),causeIds});
   };
   if (change.id === "chinatsu" && f.action === "sit-cafe") publishOnce("chi-cafe-visited",[]);
   if (change.id === "rina" && f.action === "movie") publishOnce("ri-film-seen",[]);
   if (change.id === "rina" && f.action === "team-project") publishOnce("ri-project-done",[]);
   if (change.id === lead) {
+    if (s.crisisEdition===2) {
+      if (classes.includes(f.action)) {
+        const support=schoolSupport(s,ctx.nowMs);
+        if (support) {
+          s.day.supportFrom=support;
+          publishOnce(classSupport[support].used,[],[support],[],1);
+        }
+      }
+      if (f.action==="eat-lunch" && location(lifeActor(ctx,"chinatsu"))!==f.place)
+        publishOnce("lunch-apart",[lead],["friendship-history"]);
+      if ((s.day.lessons>0 || s.studyDays>0) && ["homework","library-study"].includes(f.action))
+        publishOnce("study-outline",[lead],["grades-history"]);
+      if (s.tutorAt!==null && ctx.nowMs>s.tutorAt && ["homework","library-study","school-exam"].includes(f.action))
+        publishOnce("study-retried",[lead],["study-help"]);
+      if (ownTime.includes(f.action) && !s.made["friend-own-time"] && (s.friendTalks>0 || s.made["campus-safe"])) {
+        const source=s.friendTalks>0?"friend-heard":"campus-safe";
+        const first=(ctx.getAttribute(STORY) as StoryState).facts.find(row=>row.tag===source);
+        if (first && dayNumber(first.at)<dayNumber(ctx.nowMs)) publishOnce("friend-own-time",[lead],[source]);
+      }
+      const onBudget=s.budgetingAt!==null && ctx.nowMs-s.budgetingAt<7*DAY_MS;
+      if (onBudget && ["cook","cook-fresh"].includes(f.action)) publishOnce("pantry-cooked",[],["budget-plan"]);
+      if (onBudget && f.action==="eat-home" && s.made["pantry-cooked"])
+        publishOnce("meal-from-plan",[lead],["pantry-cooked"]);
+      if (meals.includes(f.action)) {
+        if (s.familyAt!==null && ctx.nowMs>s.familyAt) publishOnce("meal-after-call",[],["family-help"]);
+        if ((change.after.resources.cny ?? 0)>=calibration.reserveBalance)
+          publishOnce("meal-with-reserve",[],["budget-history"]);
+      }
+    }
     if (meals.includes(f.action)) s.day.meals++;
     if (classes.includes(f.action)) s.day.lessons++;
     if (studies.includes(f.action)) s.day.reviewed++;
     if (["read","sketch","riverside","shared-reading"].includes(f.action)) s.day.activity = true;
     if (f.action === "teacher-talk") {
       s.teacherAt = ctx.nowMs;
-      publish(observe("teacher-listened",[lead],f.place,["exclusion-history"]));
+      publishAction(observe("teacher-listened",[lead],f.place,["exclusion-history"]));
       storyLifeEffects(life,ctx,lead,"teacher-listened",{}, {ease:8,joy:3});
     }
     if (f.action === "tutoring") {
       s.tutorAt = ctx.nowMs;
-      publish(observe("study-help",[lead],f.place,["grades-history"]));
+      publishAction(observe("study-help",[lead],f.place,["grades-history"]));
     }
     if (f.action === "make-budget") {
       s.budgetingAt = ctx.nowMs;
-      publish(observe("budget-plan",[lead],f.place,["budget-history"]));
+      publishAction(observe("budget-plan",[lead],f.place,["budget-history"]));
       storyLifeCommand(life,ctx,{type:"opportunity",actor:lead,id:"keep-budget"});
     }
     if (f.action === "family-call" && s.familyAt === null) {
       s.familyAt = ctx.nowMs;
-      publish(observe("family-help",[lead],f.place,["household","budget-history"]));
+      publishAction(observe("family-help",[lead],f.place,["household","budget-history"]));
       storyLifeEffects(life,ctx,lead,"family-food-transfer",{resources:{cny:calibration.familyTransfer}}, {ease:5});
       signal(ctx,["actor:lead:resource:cny"]);
     }
-    if (f.action === "school-exam") publish(observe("exam-finished",[lead],f.place,["exam-notice"]));
+    if (f.action === "school-exam") publishAction(observe("exam-finished",[lead],f.place,["exam-notice"]));
   }
-  if (f.origin && ["talk-old-friend","shared-reading"].includes(f.action)) {
-    const pair = s.met[f.origin] ??= [];
+  if (f.origin && (["talk-old-friend","shared-reading"].includes(f.action) ||
+      s.crisisEdition===2 && f.origin==="campus-crisis" && f.action==="compare-roles")) {
+    // Failed meetings in a multi-step model proposal may share a chain ID with a later invitation.
+    // Match both completions against the same accepted slot before writing a shared memory.
+    if (s.crisisEdition===2 && (!occasion || !slot || slot.actors.length!==2 ||
+        !slot.actors.includes(f.actor) || slot.place!==f.place)) {
+      ctx.setAttribute(TOWN,s);
+      return;
+    }
+    const meeting = occasion ? f.origin+"/"+occasion.id : f.origin;
+    const pair = s.met[meeting] ??= [];
     if (!pair.includes(f.actor)) pair.push(f.actor);
     if (pair.length === 2) {
-      delete s.met[f.origin];
+      delete s.met[meeting];
       const both = pair.includes(lead);
       const peer = pair.find(id => id !== lead)!;
-      if (f.action === "talk-old-friend" && both && peer === "chinatsu") {
+      if (f.action==="compare-roles" && both && peer==="rina") {
+        s.made["work-split-signed"]=true;
+        publishAction({...observe("work-split-signed",[],f.place,["teacher-listened"]),actors:pair,observations:[
+          {actor:lead,tag:"work-split-mio",channel:"experienced"},{actor:peer,tag:"work-split-rina",channel:"experienced"}],
+          relationships:[{from:lead,to:peer,delta:3},{from:peer,to:lead,delta:3}]});
+      } else if (f.action === "talk-old-friend" && both && peer === "chinatsu") {
+        const earlier=s.crisisEdition===2 && s.friendTalks>0 && !s.made["friend-returned"] && !s.made["friendship-choice"]
+          ? actionStory?.facts.find(row=>row.tag==="friend-heard") : undefined;
         s.friendTalks++;
-        publish({ ...observe("friend-heard",[lead],f.place,["friendship-history"]),actors:pair,
+        publishAction({ ...observe("friend-heard",[lead],f.place,["friendship-history"]),actors:pair,
           observations:[{actor:lead,tag:"friend-heard",channel:"experienced"},
             {actor:"chinatsu",tag:"friend-heard-chi",channel:"experienced"}],
           relationships:[{from:lead,to:peer,delta:8},{from:peer,to:lead,delta:7}] });
+        if (earlier && dayNumber(earlier.at)<dayNumber(ctx.nowMs)) {
+          s.made["friend-returned"]=true;
+          publishAction({...observe("friend-returned",[lead],f.place,["friend-heard"]),actors:pair,causeIds:[earlier.id],observations:[
+            {actor:lead,tag:"friend-returned",channel:"experienced"},{actor:peer,tag:"friend-returned-chi",channel:"experienced"}]});
+        }
       } else if (f.action === "shared-reading") {
         if (both) s.noteExchanges++;
-        publish({ ...observe("shared-notes",pair,f.place), relationships:[
+        publishAction({ ...observe("shared-notes",pair,f.place), relationships:[
           {from:pair[0]!,to:pair[1]!,delta:5},{from:pair[1]!,to:pair[0]!,delta:5}] });
+        if (s.crisisEdition===2 && both && s.noteExchanges===2) {
+          const first=actionStory?.facts.find(row=>row.tag==="shared-notes" && row.actors.includes(lead));
+          if (first) publishOnce("peer-study-circle",[lead],["shared-notes"],[first.id]);
+        }
         if (both && s.noteExchanges >= 2 && !s.made["gift"] && (lifeActor(ctx,lead).resources.novel ?? 0) === 0 &&
             giftItem(life,ctx,peer,lead,"novel")) {
           s.made["gift"] = true;
-          publish({ ...observe("book-gift",[],f.place,["shared-notes"]),actors:pair,observations:[
+          publishAction({ ...observe("book-gift",[],f.place,["shared-notes"]),actors:pair,observations:[
             {actor:lead,tag:"real-book-gift",channel:"experienced"},{actor:peer,tag:"real-book-given",channel:"experienced"}] });
         }
       }
@@ -232,17 +309,23 @@ export const observeTown: NonNullable<StoryOptions["activity"]> = (ctx,life,chan
   ctx.setAttribute(TOWN,s);
 };
 
-const supported = (s:TownLife,at:number) => s.teacherAt!==null && at-s.teacherAt<calibration.campusHoldDays*DAY_MS || s.noteExchanges>=2;
+const recentTeacher = (s:TownLife,at:number) => s.teacherAt!==null && at-s.teacherAt<calibration.campusHoldDays*DAY_MS;
+function schoolSupport(s:TownLife,at:number):ClassSupport|null {
+  if (s.made["work-split-signed"]) return "work-split-signed";
+  if (recentTeacher(s,at)) return "teacher-listened";
+  return s.noteExchanges>=2 ? "peer-study-circle" : null;
+}
+const supported = (s:TownLife,at:number) => schoolSupport(s,at)!==null;
 
 function review(life:LifeConfig,ctx:SimulationContext,claims?:StoryHooks["claims"]) {
   const s = stateOf(ctx), p = lifeActor(ctx,lead);
   const c=calibration, at=ctx.nowMs, day=dayNumber(at);
   const health = project(life,p,at).attributes;
   const remaining = p.resources.cny!;
-  const result = (tag:string, message:string, causes:string[]=[], asKnown=true, importance=3, place:string|null=location(p)) => {
+  const result = (tag:string, message:string, causes:string[]=[], asKnown=true, importance=3, place:string|null=location(p), details:Record<string,Json>={}) => {
     if (s.made[tag]) return;
     s.made[tag] = true;
-    publishWorldFact(ctx,life,observe(tag,asKnown?[lead]:[],place,causes,importance,{description:message}),claims);
+    publishWorldFact(ctx,life,observe(tag,asKnown?[lead]:[],place,causes,importance,{description:message,...details}),claims);
   };
   const weekday = weekDay(day);
   const school = weekday >= 1 && weekday <= 5;
@@ -251,36 +334,8 @@ function review(life:LifeConfig,ctx:SimulationContext,claims?:StoryHooks["claims
     for (const id of classes) storyLifeCommand(life,ctx,{type:"schedule",actor:lead,id,day:day+1,override:null});
     publishWorldFact(ctx,life,observe("rest-leave",[],location(p),[],1,{description:"身体疲乏，明天先请假休息。"}),claims);
   }
-  const ago = (when:number|null) => when===null?Infinity:(at-when)/DAY_MS;
-  const schoolHelp = supported(s,at), incident=s.day.incident;
-  if (school && s.day.lessons > 0) s.safeSchoolDays = schoolHelp && !incident ? s.safeSchoolDays+1 : 0;
-  if (s.safeSchoolDays >= c.campusRecoveryDays)
-    result("campus-safe","最近几次分组有了可依赖的支持。",s.teacherAt!==null?["teacher-listened"]:["shared-notes"]);
-  if (s.friendTalks >= c.friendshipTalks)
-    result("friendship-choice","她和千夏听完了彼此的话，各自保留决定。",["friend-heard"],false);
-  else if (s.made["campus-safe"] && s.safeSchoolDays >= c.campusRecoveryDays + c.friendSocialDays &&
-    (s.noteExchanges > 0 || health.hope! > 54)) {
-    result("friend-distance-kept","她接受两人可能不会回到从前。",["friendship-history","campus-safe"]);
-    result("friendship-choice","两个人走向不同的生活，澪不再把等待当成唯一选项。",["friend-distance-kept"],false);
-  }
-  if (s.noteExchanges >= 3 || s.friendTalks >= 2) result("mutual-confidence-established","她有了真实的、双向的倾诉经历。",
-    [s.noteExchanges>=3?"shared-notes":"friend-heard"]);
-  const enough = s.day.meals >= 1 && (s.day.meals >= 2 || health.satiety! >= 34);
-  s.meals += s.day.meals;
-  s.comfortableDays = enough && remaining >= c.budgetMinimum ? s.comfortableDays+1 : Math.max(0,s.comfortableDays-2);
-  s.difficultDays = !enough && remaining < c.budgetMinimum ? s.difficultDays+1 : Math.max(0,s.difficultDays-1);
-  if (s.difficultDays >= c.poorDaysForBadge) result("budget-tight","账单和没吃上的几餐一起堆了起来。",["budget-history"]);
-  if (s.comfortableDays >= c.durableBudgetDays && (s.familyAt !== null || s.budgetingAt !== null || remaining>=310)) {
-    result("budget-steady","最近能同时保证日常伙食和下一周开支。",[s.familyAt!==null?"family-help":s.budgetingAt!==null?"budget-plan":"budget-history"]);
-  }
-  const studyWorked = school ? s.day.lessons > 0 && s.day.reviewed > 0 :
-    s.day.reviewed > 0 && enough;
-  s.studyDays = studyWorked && !incident ? s.studyDays+1 : Math.max(0,s.studyDays-(school?1:0));
-  if (health.knowledge! < c.lateStudyNewsAt || school && s.day.lessons === 0 && s.hardship > 4) {
-    result("school-lag","出现经课表与实际课堂核实的学业滞后。",["grades-history"]);
-  }
-  if (s.studyDays >= (ago(s.tutorAt)<21?4:c.steadyStudyDays) && health.knowledge! >= c.steadyStudyKnowledge)
-    result("studies-steady","真实的复习、到课和掌握水平持续改善。",s.tutorAt!==null?["study-help"]:["grades-history"]);
+  const schoolHelp=supported(s,at), incident=s.day.incident;
+  const {enough,studyWorked}=reviewCrisisFacts(s,c,{at,school,health,remaining,schoolHelp},result);
   const financial = !enough || remaining < c.budgetMinimum;
   const sociallyStrained = !s.made["campus-safe"] && (incident || school && s.day.lessons === 0);
   const schoolStrained = school && (!studyWorked || sociallyStrained) && !s.made["studies-steady"];
@@ -310,8 +365,9 @@ function review(life:LifeConfig,ctx:SimulationContext,claims?:StoryHooks["claims
   }
   s.reviewed++;
   s.day = newDay();
-  s.met = Object.fromEntries(Object.entries(s.met).filter(([id]) => !!story.active[id]));
+  s.met = Object.fromEntries(Object.entries(s.met).filter(([id]) => !!story.active[id.split("/")[0]!]));
   ctx.setAttribute(TOWN,s);
+  recordTownPortraits(life,ctx);
 }
 function finish(ctx:SimulationContext,kind:Ending["kind"]) {
   const state = ctx.getAttribute(STORY) as StoryState;

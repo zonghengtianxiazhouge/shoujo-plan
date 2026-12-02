@@ -41,7 +41,8 @@ export function closeDay(life: LifeConfig, config: InteractionOptions, ctx: Simu
     const selected = new Set(report.characters[actor]?.flatMap(p => p.evidence) ?? []);
     const score = (m: typeof memories[number]) => (m.source === "claim" && selected.has(m.original) ? 2 : 0) + m.importance;
     const top = memories.sort((a,b) => score(b) - score(a) || b.at - a.at).slice(0, 8).sort((a,b) => a.at - b.at);
-    s.pages[id] = { day, actor, result: null, frame: { profile: s.dayProfiles[actor]!, recent: [], evidence: top.map(m=>evidence(m,Boolean(config.cards?.[actor]))) } };
+    const goals = life.personal?.[actor]?.goals;
+    s.pages[id] = { day, actor, result: null, ...(goals ? {goalMenu:goals.map(({key,label}) => ({key,label}))} : {}), frame: { profile: s.dayProfiles[actor]!, recent: [], evidence: top.map(m=>evidence(m,Boolean(config.cards?.[actor]))) } };
     s.jobs[id] = newJob(id, id, actor, "daily", end, null);
   }
   // A story draft is valid only for the next virtual day. P3 has already advanced its fixed templates.

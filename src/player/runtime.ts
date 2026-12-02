@@ -9,12 +9,17 @@ import { mioWorldConfig } from "../content/asakura-mio.ts";
 import { officialTown } from "../app/town-session.ts";
 import { TownSaveError } from "../content/town/simulation.ts";
 import { encodeArchive, readArchive, townArchive, townDirectory } from "./town-view.ts";
+import { inspectorPeople, inspectionSources, inspectTownPerson } from "./character-view.ts";
+import type { TimelineStore } from "./timeline-book.ts";
+import { timelineBook } from "./timeline-book.ts";
+import { readPlayerArchive, visibleEntries } from "../storage/timeline.ts";
+import type { TimelineOrigin } from "../storage/timeline.ts";
 import type { HistoryArchive } from "../core/world.ts";
 import { startInteractionWorld } from "../interaction/runtime.ts";
 import { mioPlayer } from "./mio.ts";
 import { campusWorld } from "../observation/world.ts";
 import type { Command } from "../observation/types.ts";
-import { readManualSave, readRuntimeCache, writeManualSave, writeRuntimeCache } from "../storage/schemas.ts";
+import { readManualRecord, readRuntimeCache, writeManualSave, writeRuntimeCache } from "../storage/schemas.ts";
 import type { RuntimeCacheStore } from "../storage/port.ts";
 type CheckpointStore = Pick<RuntimeCacheStore,"read"> & { write(text:string): void | Promise<void> };
 
@@ -22,6 +27,7 @@ export const CAMPUS_RUNTIME_KEY = "shoujo.observation.runtime.v1";
 export const RUNTIME_KEY = "shoujo.mio.player.runtime.v1";
 export const TOWN_RUNTIME_KEY = "shoujo.town.player.runtime.v1";
 export const TOWN_ARCHIVE_KEY = "shoujo.town.life-archives.v1";
+export const TOWN_TIMELINES_KEY = "shoujo.town.timelines.v1";
 const cacheNotices = {
   ready: "",
   protected: "运行缓存无法读取，原缓存已保留。请在设置中读取可用的手动存档。",
@@ -30,13 +36,14 @@ const cacheNotices = {
   unavailable: "浏览器未开放运行缓存，自动保存不可用。请在设置中手动保存到文件。",
 };
 export function playerRuntime(wall: Date, monotonic: () => number, store?: CheckpointStore, campusPreview = false,
-  formal = false, archiveStore?: RuntimeCacheStore, wallClock: () => number = Date.now) {
+  formal = false, archiveStore?: RuntimeCacheStore, wallClock: () => number = Date.now, timelineStore?: TimelineStore) {
   const startMs = initialVirtualTime(wall.valueOf(), -wall.getTimezoneOffset());
   const town = formal ? officialTown() : undefined;
   const definition = town ?? (campusPreview ? undefined : createDivineInteraction(mioWorldConfig()));
   const world = town ? { ...town, life:town.config.life } : definition ? { life:definition.config.life, registry:definition.registry, restore:definition.restore,
     start:() => startInteractionWorld(definition.registry,{seed:19,startMs}) } : campusWorld(startMs);
   let engine: ReturnType<typeof world.start> | undefined, fault = "", cacheReason = "";
+  let cachedTimeline:TimelineOrigin|undefined;
   let cache: keyof typeof cacheNotices = store ? "ready" : "unavailable";
   let offlineMode: "program" | "model" = "program", offlineTarget: number | undefined;
   if (store) {
@@ -46,6 +53,7 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
         const saved = readRuntimeCache(source);
         if (definition) {
           engine = world.restore(saved.snapshot);
+          cachedTimeline = saved.timeline;
           offlineMode = formal ? saved.offline?.mode ?? "program" : "program";
           const target = reserveOfflineTarget(engine,Math.max(0,wall.valueOf() - saved.checkpointWallMs),saved.offline?.targetMs);
           if (!engine.ended && (target > engine.nowMs || saved.offline?.targetMs !== undefined)) offlineTarget = target;
@@ -81,10 +89,29 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
   if (restored) game?.deferOfflineThrough(current.nowMs);
   const life = () => game?.life() ?? world.life;
   let clock = new OnlineSession(current, monotonic()), book = notebookReader(current, life());
-  let archives: HistoryArchive[] = [], archived: typeof current | undefined;
+  let transparent=false;
+  let inspection:{engine:typeof current;revision:number;sources:ReturnType<typeof inspectionSources>}|undefined;
+  let inspected:{at:number;id:string;value:ReturnType<typeof inspectTownPerson>}|undefined;
+  function inspectPerson(id:string) {
+    if (!transparent) return null;
+    if (!inspection || inspection.engine!==current || inspection.revision!==current.historySize) {
+      inspection={engine:current,revision:current.historySize,sources:inspectionSources(current)};
+      inspected=undefined;
+    }
+    if (!inspected || inspected.id!==id || inspected.at!==current.nowMs)
+      inspected={id,at:current.nowMs,value:inspectTownPerson(current,life(),id,inspection.sources)};
+    return inspected.value;
+  }
+  const timelines = formal ? timelineBook(current,life,()=>transparent,cachedTimeline,timelineStore) : undefined;
+  let archives: HistoryArchive[] = [], archived: typeof current | undefined, encodedArchives:string[]=[];
+  let archiveNotice="", latestEnding:HistoryArchive|undefined;
+  const ordinaryArchives=new WeakMap<HistoryArchive,HistoryArchive>();
   if (archiveStore) {
-    try { archives = (JSON.parse(archiveStore.read() ?? "[]") as string[]).map(readArchive); }
-    catch { archiveStore = undefined; }
+    try {
+      const stored=JSON.parse(archiveStore.read() ?? "[]") as unknown;
+      if (!Array.isArray(stored) || !stored.every(t=>typeof t==="string")) throw Error("结局档案格式无效");
+      encodedArchives=stored; archives=encodedArchives.map(readArchive);
+    } catch { archiveStore=undefined; archiveNotice="旧结局档案无法读取，原记录已保留。"; }
   }
   let busy = false, batchError = "", automatic = true, checkedRevision = -1, closed = false;
   let waitingForModel = false, suspendedAt: number | undefined;
@@ -140,24 +167,31 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
     try {
       stamp=target;
       const job=store.write(writeRuntimeCache({checkpointWallMs:suspendedAt ?? wallClock(), snapshot:current.snapshot(),
+        ...(timelines ? {timeline:timelines.origin} : {}),
         ...(game ? {offline:{mode:offlineMode,...(offlineTarget === undefined ? {} : {targetMs:offlineTarget})}} : {})}));
       return job ? job.then(()=>result(true),()=>result(false)) : result(true);
     } catch {
       return result(false);
     }
   }
-  function rememberEnding(): void {
-    if (formal && current !== archived && game?.ending()) {
-      const a = townArchive(current)!;
-      const encoded = encodeArchive(a);
-      if (!archives.some(item => encodeArchive(item) === encoded)) {
-        archives.push(a);
-        if (archiveStore) {
-          try { archiveStore.write(JSON.stringify(archives.map(encodeArchive))); }
-          catch { batchError = "人生档案目前只在这一页保留。可从「历史」下载到文件。"; }
-        }
-      }
-      archived = current;
+  const endingRecords=()=>latestEnding?[...archives,latestEnding]:archives;
+  function retainEnding(a:HistoryArchive) {
+    const encoded=encodeArchive(a);
+    if (endingRecords().some(existing=>encodeArchive(existing)===encoded ||
+        encodeArchive({...existing,entries:visibleEntries(existing.entries,false)})===encoded)) return;
+    latestEnding=a;
+    if (archiveStore) try {
+      const next=[...encodedArchives,encodeArchive(a,false)], file=JSON.stringify(next);
+      if (file.length>2_000_000) throw Error("结局档案容量不足");
+      archiveStore.write(file);
+      encodedArchives=next;archives.push(a);latestEnding=undefined;
+    } catch { archiveNotice="新结局档案目前只在本页保留。可从「档案」下载，已有记录仍在。"; }
+    else if (!archiveNotice) archiveNotice="本页的结局档案可以下载保留。";
+  }
+  function rememberEnding():void {
+    if (formal && current!==archived && game?.ending()) {
+      retainEnding(townArchive(current,life(),true)!);
+      archived=current;
     }
   }
   function checkpoint(force = false): void {
@@ -247,8 +281,25 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
     notebook: () => book(),
     town: () => formal ? townDirectory(current,life()) : Object.entries(life().places).filter(([id]) => life().edges.some(e => e.to === id))
       .map(([, p]) => ({label:p.label,lines:""})),
-    archives: () => { rememberEnding(); return archives.slice(); },
-    archiveFile: (a:HistoryArchive) => encodeArchive(a),
+    timelines:timelines && { choices:timelines.choices, day:timelines.day, file:timelines.file },
+    openArchiveFile(source:string) {
+      if (!timelines) throw Error("请在正式小镇打开人生档案");
+      const imported=readPlayerArchive(source);
+      if (imported.kind==="timeline") return timelines.importTimeline(imported.value);
+      retainEnding(imported.value);
+      return null;
+    },
+    inspectorPeople:()=>transparent ? inspectorPeople.map(p=>({...p})) : [],
+    inspectPerson,
+    get archiveNotice() { return [archiveNotice,timelines?.notice].filter(Boolean).join(" "); },
+    get transparent(){return transparent;},
+    setTransparent(value:boolean){transparent=formal && value;inspected=undefined;inspection=undefined;},
+    archives: () => endingRecords().map(a=>{
+      if (transparent) return a;
+      if (!ordinaryArchives.has(a)) ordinaryArchives.set(a,{...a,entries:visibleEntries(a.entries,false)});
+      return ordinaryArchives.get(a)!;
+    }),
+    archiveFile: (a:HistoryArchive) => encodeArchive({...a,entries:visibleEntries(a.entries,transparent)}),
     get notice() {
       return fault || (cache==="protected" && cacheReason
         ? "运行缓存无法读取："+cacheReason+"。原缓存已保留，请读取可用的手动存档。"
@@ -276,11 +327,12 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
         throw error;
       }
     },
-    save() { tick(); return writeManualSave(current.snapshot()); },
+    save() { tick(); return writeManualSave(current.snapshot(),timelines?.origin); },
     load(source: string) {
       if (busy) throw new Error("请等待当前操作结束后读档。");
-      const loaded = world.restore(readManualSave(source));
+      const data = readManualRecord(source), loaded = world.restore(data.snapshot);
       rememberEnding();
+      timelines?.fork(loaded,data.timeline);
       stopOffline();
       game?.close(); current = loaded; game = bindGame();
       game?.deferOfflineThrough(current.nowMs);

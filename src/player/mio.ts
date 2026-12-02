@@ -15,7 +15,7 @@ import type { Person } from "../life/types.ts";
 import { supportPlan } from "../content/town/interventions.ts";
 import type { Support } from "../content/town/interventions.ts";
 import { townEnding } from "../content/town/simulation.ts";
-import { storyView } from "../story/runtime.ts";
+import { townChronicle } from "./town-chronicle.ts";
 
 const wishes: Record<WishStatus,string> = { applied:"愿望已执行",registered:"机会已登记",impossible:"当前无法满足这个愿望",
   invalid:"方案未通过校验",conflict:"世界已变化，本次未执行",busy:"规划服务繁忙",switched:"存档已切换",timeout:"规划超时",unavailable:"规划服务未能完成请求" };
@@ -71,10 +71,9 @@ export function mioPlayer(engine: SimulationEngine, definition: ReturnType<typeo
     ending:()=>formal ? townEnding(engine) : null,
     moments(){
       if (!formal) return [];
-      const s=interactionView(engine);
-      const known=definition.options.claims;
-      return storyView(engine).observations.filter(o=>o.observer==="lead" && o.at>=s.since && Object.hasOwn(known,o.tag))
-        .slice(-18).map(o=>({at:o.at,text:known[o.tag]!}));
+      const reader=townChronicle(engine,definition.config.life);
+      return reader.between(Math.max(reader.from,engine.nowMs-DAY_MS),engine.nowMs)
+        .filter(e=>e.id==="life.experience").slice(-18).map(e=>({at:e.atMs,text:String(e.payload)}));
     },
     ready:session.ready,
     life() { return (engine.attribute(CATALOG) as unknown[]).length ? visibleLife(engine,definition.config) : definition.config.life; },

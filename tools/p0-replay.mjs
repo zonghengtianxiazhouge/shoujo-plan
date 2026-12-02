@@ -6,8 +6,9 @@ import { createHash } from "node:crypto";
 // Re-execute the real simulation with the recorded, unedited model outputs.
 // This makes no provider calls and never supplies an answer for a missing file.
 const routes = ["neutral", "help", "privacy", "boundary", "confide", "offline"];
+const integrityOnly = process.argv.includes("--integrity-only");
 const results = [];
-for (const route of routes) {
+for (const route of integrityOnly ? [] : routes) {
   const output = execFileSync(process.execPath, ["tools/p0-agent-experiment.ts", `--route=${route}`, "--verify"], { encoding: "utf8" });
   const result = JSON.parse(output.trim());
   assert.equal(result.replayEqual, true);
@@ -24,4 +25,4 @@ for (const call of manifest.calls) {
 }
 await mkdir("dist/p0-evidence", { recursive: true });
 await writeFile("dist/p0-evidence/replay.json", JSON.stringify({ modelCallsDuringReplay: 0, results }, null, 2) + "\n");
-console.log(`P0: ${results.length} routes, ${results.reduce((n, r) => n + r.calls, 0)} final recorded calls; ${manifest.calls.length} original outputs verified; provider calls=0.`);
+console.log(`P0: ${results.length} routes, ${results.reduce((n, r) => n + r.calls, 0)} final recorded calls; ${manifest.calls.length} original outputs verified; provider calls=0.${integrityOnly ? " Historical integrity only; current-world replay runs through replay:p1." : ""}`);

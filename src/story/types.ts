@@ -13,7 +13,7 @@ export type Query =
   | { type: "reachable"; actor: string; place: string }
   | { type: "present"; actor: string; place: string }
   | { type: "state"; actor: string; key: string }
-  | { type: "fact"; tag: string }
+  | { type: "fact"; tag: string; withinChain?: true }
   | { type: "known"; actor: string; tag: string }
   | { type: "free"; actor: string; action: string; minute: number; duration: number };
 export type DeclaredEffect =
@@ -25,17 +25,18 @@ export type DeclaredEffect =
   | { type: "schedule"; actor: string; id: string; minute: number; duration: number; place: string; cancel: boolean };
 export type ObservationRule = { actor: string; channel: "experienced" | "witnessed" | "notified"; tag: string; place?: string };
 export type Branch = { on: string; next: string; effects: DeclaredEffect[]; tag: string; observations: ObservationRule[] };
-export type Appointment = { actors: string[]; action: string; places: string[]; earliest: number; latest: number };
+export type Appointment = { actors: string[]; action: string; places: string[]; earliest: number; latest: number; intervalDays?: number };
 export type Score = { actor: string; threshold: number; base: number; trait: string; weight: number; other?: string; relationWeight?: number };
 export type Check = { id: string; actor: string; attribute: string; base: number; weight: number; maximum: number;
   unlock?: { query: Query; delta: number } };
 export type Node = {
   kind: "objective" | "choice" | "encounter"; start: number; end: number; conditions: Query[];
   branches: Branch[]; repeat: number; score?: Score; consents?: Score[]; check?: Check; offer?: Appointment; perform?: boolean;
+  routes?: { on: string; tag: string }[];
   importance: number;
 };
 export type Definition = { id: string; version: number; entry: string; deadline: number; size: "small" | "medium" | "large";
-  nodes: Record<string, Node>; traits: { actor: string; key: string; delta: number; on: string }[] };
+  nodes: Record<string, Node>; traits: { actor: string; key: string; delta: number; on: string; experience?: string }[] };
 export type Status = "pending" | "active" | "paused" | "completed" | "failed" | "expired" | "canceled";
 export type Timer = { at: number; sequence: number };
 export type Lock = { attempts: number; chance: number; draw: number; pass: boolean; value: number | null; fingerprint: string | null; locked: boolean };

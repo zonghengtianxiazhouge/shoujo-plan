@@ -1,0 +1,124 @@
+import { DAY_MS } from "../core/clock.ts";
+import { archiveKinds, maxImportChars } from "../storage/timeline.ts";
+import type { PlayerRuntime } from "./runtime.ts";
+import { downloadFile, element, setText, timeLabel } from "./reading-elements.ts";
+
+const isoDate=(at:number)=>new Date(at).toISOString().slice(0,10);
+function labeled(label:string,field:HTMLElement) {
+  const group=element("label","archive-field");group.append(element("span","",label),field);return group;
+}
+function button(id:string,label:string) {
+  const b=element("button","ui-button",label);b.type="button";b.id=id;return b;
+}
+
+export function createDateArchive(world:PlayerRuntime) {
+  const node=element("section","archive-reader");
+  const branch=element("select"),date=element("input"),kind=element("select");branch.id="archive-branch";date.id="archive-date";date.type="date";
+  kind.id="archive-kind";kind.append(new Option("全部记录",""),...Object.entries(archiveKinds).map(([id,label])=>new Option(label,id)));
+  const fields=element("div","archive-fields"),dateButtons=element("div","archive-actions");
+  const earlier=button("archive-previous","前一天"),later=button("archive-next","后一天"),latest=button("archive-latest","最近一天");
+  dateButtons.append(earlier,later,latest);fields.append(labeled("时间线",branch),labeled("日期",date),labeled("内容",kind));
+  const info=element("p","settings-help"),entries=element("ol","life-timeline archive-day-list");entries.id="archive-day-entries";
+  const empty=element("p","muted"),actions=element("div","archive-actions"),download=button("export-timeline","下载这条时间线");
+  const downloadDay=button("export-archive-day","下载所选日期");
+  const upload=element("input");upload.type="file";upload.accept=".json,application/json";upload.id="import-timeline";
+  const open=element("label","settings-file","打开只读档案");open.append(upload);actions.append(download,downloadDay,open);
+  const notice=element("p","settings-help");notice.id="archive-import-note";notice.setAttribute("role","status");
+  node.append(element("h3","section-label","按日回顾"),fields,info,dateButtons,entries,empty,actions,notice);
+  let selectedId="",selectedDate="",choicesKey="",entriesKey="",message="";
+  const book=world.timelines;
+  node.hidden=!book;
+  function refresh() {
+    if (!book) return;
+    const choices=book.choices(), selected=choices.find(c=>c.key===selectedId)??choices[0]!;
+    selectedId=selected.key;
+    const label=(id:string)=>id.slice(-6).toUpperCase();
+    const options=choices.map(c=>[c.key,(c.live?"当前 · ":"旧时间线 · ")+label(c.origin.id)+" · "+isoDate(c.through)+(c.live?"":" "+timeLabel(c.through))] as const);
+    const key=JSON.stringify(options);
+    if (choicesKey!==key) {branch.replaceChildren(...options.map(([id,text])=>new Option(text,id)));choicesKey=key;}
+    branch.value=selectedId;
+    date.min=isoDate(selected.from);date.max=isoDate(selected.through);
+    if (selectedDate && (selectedDate<date.min || selectedDate>date.max)) selectedDate="";
+    const chosen=selectedDate||date.max;
+    if (document.activeElement!==date || !date.value) date.value=chosen;
+    earlier.disabled=chosen===date.min;later.disabled=chosen===date.max;latest.disabled=!selectedDate;
+    const origin=selected.origin;
+    const lineage=origin.forkAt===null ? "这条时间线从开局开始。" :
+      (origin.parent?"从 "+label(origin.parent)+" 的手动存档":"从没有来源编号的手动存档")+"继续，分支时刻为 "+isoDate(origin.forkAt)+" "+timeLabel(origin.forkAt)+"。";
+    setText(info,lineage+" 本机保留最近的旧分支，可下载长期保存。");
+    const day=Math.floor(Date.parse(chosen+"T00:00:00Z")/DAY_MS);
+    const rows=book.day(selectedId,day).filter(e=>!kind.value || e.id===kind.value);
+    const content=JSON.stringify([selectedId,chosen,kind.value,rows]);
+    if (content!==entriesKey) {
+      entriesKey=content;
+      entries.replaceChildren(...rows.map(e=>{
+        const row=element("li"),clock=element("time","",timeLabel(e.atMs)),text=element("div");
+        clock.dateTime=new Date(e.atMs).toISOString();clock.title=clock.dateTime;
+        const tag=element("span","archive-kind",archiveKinds[e.id as keyof typeof archiveKinds]+(e.visibility?" · 通透":""));
+        text.append(tag,element("p","",String(e.payload)));row.append(clock,text);return row;
+      }));
+    }
+    empty.hidden=rows.length>0;
+    setText(empty,kind.value?"这一天没有这一类记录。":"这一天还没有可读的记录。");
+    setText(notice,[message,world.archiveNotice].filter(Boolean).join(" "));
+  }
+  const chooseDay=(day:string)=>{selectedDate=day;date.value=day;refresh();};
+  function step(delta:number){chooseDay(isoDate(Date.parse(date.value+"T00:00:00Z")+delta*DAY_MS));}
+  earlier.onclick=()=>step(-1);later.onclick=()=>step(1);latest.onclick=()=>chooseDay("");
+  branch.onchange=()=>{selectedId=branch.value;selectedDate="";refresh();};
+  date.onchange=()=>{if(date.value && date.validity.valid)chooseDay(date.value);};
+  kind.onchange=refresh;
+  function exportFile(day?:number) {
+    if (!book) return;
+    try {
+      const suffix=day===undefined?"时间线":isoDate(day*DAY_MS);
+      downloadFile("少女计划-"+suffix+".json",book.file(selectedId,day));
+    } catch(error){message=error instanceof Error?error.message:"未能下载档案";refresh();}
+  }
+  download.onclick=()=>exportFile();
+  downloadDay.onclick=()=>exportFile(Math.floor(Date.parse(date.value+"T00:00:00Z")/DAY_MS));
+  upload.onchange=async()=>{
+    const file=upload.files?.[0];upload.value="";if (!file || !book) return;
+    try {
+      if(file.size>maxImportChars*4)throw Error("人生档案文件太大");
+      const id=world.openArchiveFile(await file.text());
+      if (id) {selectedId=id;selectedDate="";}
+      message=id?"已打开只读时间线。":"已收录只读结局档案。";
+    } catch(e) {message=e instanceof Error?e.message:"档案未能打开";}
+    refresh();
+  };
+  function clear(){entries.replaceChildren();entriesKey="";}
+  return {node,refresh,clear,reset(){selectedId="";selectedDate="";message="";clear();}};
+}
+
+export function createPersonInspector(world:PlayerRuntime) {
+  const node=element("section","person-inspector");node.id="character-inspector";node.hidden=true;
+  const person=element("select");person.id="inspector-person";
+  const here=element("p","page-intro"),groups=element("div","inspector-groups");
+  node.append(element("h3","section-label","通透观察"),labeled("查看人物",person),here,groups);
+  const sections=new Map<string,{body:HTMLElement;key:string}>();
+  function clear() {node.hidden=true;person.replaceChildren();here.textContent="";groups.replaceChildren();sections.clear();}
+  function refresh() {
+    if (!world.transparent){if (!node.hidden) clear();return;}
+    node.hidden=false;
+    if (!person.length) person.replaceChildren(...world.inspectorPeople().map(p=>new Option(p.name,p.id)));
+    const data=world.inspectPerson(person.value);if (!data) return;
+    setText(here,data.name+" · "+data.here);
+    for (const group of data.sections) {
+      let section=sections.get(group.title);
+      if (!section) {
+        const details=element("details","inspector-section"),list=element("dl");
+        if (["身体与心情","随身物品","性格、兴趣与习惯"].includes(group.title)) list.classList.add("inspector-metrics");
+        details.open=sections.size===0;details.append(element("summary","",group.title),list);
+        groups.append(details);section={body:list,key:""};sections.set(group.title,section);
+      }
+      const key=JSON.stringify(group.rows);if (key===section.key)continue;section.key=key;
+      section.body.replaceChildren(...group.rows.map(r=>{
+        const pair=element("div",r.value.length>22?"inspector-wide":"");pair.append(element("dt","",r.label),element("dd","",r.value));return pair;
+      }));
+      if (!group.rows.length) section.body.append(element("div","muted","暂时没有相关记录。"));
+    }
+  }
+  person.onchange=refresh;
+  return {node,refresh,clear};
+}

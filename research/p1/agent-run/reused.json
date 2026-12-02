@@ -1,0 +1,98 @@
+[
+  {
+    "request": "research/p1/agent-run/neutral/01-understand-5d6da7d8f21c.request.json",
+    "response": "research/p1/agent-run/neutral/01-understand-5d6da7d8f21c.response.txt",
+    "originalRequest": "research/p0/agent-run/neutral/01-understand-5d6da7d8f21c.request.json",
+    "originalResponse": "research/p0/agent-run/neutral/01-understand-5d6da7d8f21c.response.txt",
+    "inputSha256": "5d6da7d8f21ced57771c9487038ab5f141fca4a303b7b89a152c22aee16fb153",
+    "outputSha256": "bbaf02514cdb3b85fc597a5c1b6797c7a69a79fa72d45c6301bb8ed8e67734d2"
+  },
+  {
+    "request": "research/p1/agent-run/neutral/02-express-1e5857ba1cdc.request.json",
+    "response": "research/p1/agent-run/neutral/02-express-1e5857ba1cdc.response.txt",
+    "originalRequest": "research/p0/agent-run/neutral/02-express-1e5857ba1cdc.request.json",
+    "originalResponse": "research/p0/agent-run/neutral/02-express-1e5857ba1cdc.response.txt",
+    "inputSha256": "1e5857ba1cdc181b2b9088db443692ab249df6a91e56e9c2d5bbd165d472fc7e",
+    "outputSha256": "b35cb5ffef01354f8c8fde1b212f9a795fea57fb01f388dc647ff32f0ac99d3f"
+  },
+  {
+    "request": "research/p1/agent-run/help/01-understand-3cde3fefc76a.request.json",
+    "response": "research/p1/agent-run/help/01-understand-3cde3fefc76a.response.txt",
+    "originalRequest": "research/p0/agent-run/help/01-understand-3cde3fefc76a.request.json",
+    "originalResponse": "research/p0/agent-run/help/01-understand-3cde3fefc76a.response.txt",
+    "inputSha256": "3cde3fefc76a558c78a1631e97576fe2c5bb46329a09de6787718a6076f69012",
+    "outputSha256": "65059a6d7cfde38e65c37ca749295287e40c681a0019b39c5f0090ffbd839473"
+  },
+  {
+    "request": "research/p1/agent-run/help/02-express-144000ef12f5.request.json",
+    "response": "research/p1/agent-run/help/02-express-144000ef12f5.response.txt",
+    "originalRequest": "research/p0/agent-run/help/02-express-144000ef12f5.request.json",
+    "originalResponse": "research/p0/agent-run/help/02-express-144000ef12f5.response.txt",
+    "inputSha256": "144000ef12f58b06755f0b7d41d4095d5b7475cefcd19ced53e5977ac9f3b375",
+    "outputSha256": "6950dc343170765ddb569147495a95a979aa3d33636b62f1d417415ff14a138f"
+  },
+  {
+    "request": "research/p1/agent-run/privacy/01-understand-493d61dbb749.request.json",
+    "response": "research/p1/agent-run/privacy/01-understand-493d61dbb749.response.txt",
+    "originalRequest": "research/p0/agent-run/privacy/01-understand-493d61dbb749.request.json",
+    "originalResponse": "research/p0/agent-run/privacy/01-understand-493d61dbb749.response.txt",
+    "inputSha256": "493d61dbb749e89db2f292120bd406e6f807ec9f53742180c48b9ac06c66d18c",
+    "outputSha256": "36a01f8d1b2dca4d32aa4d29b0ed4fb18d4dc95728ddb07246f0366179899731"
+  },
+  {
+    "request": "research/p1/agent-run/privacy/02-express-445a69793122.request.json",
+    "response": "research/p1/agent-run/privacy/02-express-445a69793122.response.txt",
+    "originalRequest": "research/p0/agent-run/privacy/02-express-445a69793122.request.json",
+    "originalResponse": "research/p0/agent-run/privacy/02-express-445a69793122.response.txt",
+    "inputSha256": "445a697931228719c4b93363e72eb4d2083589ea4a0906d880e4de388b755d36",
+    "outputSha256": "46c6296d9e8cae1c8d1dc32b71379884f313205c2dac7787583fd82afa13d2ed"
+  },
+  {
+    "request": "research/p1/agent-run/boundary/01-understand-e50edd63f3d7.request.json",
+    "response": "research/p1/agent-run/boundary/01-understand-e50edd63f3d7.response.txt",
+    "originalRequest": "research/p0/agent-run/boundary/01-understand-e50edd63f3d7.request.json",
+    "originalResponse": "research/p0/agent-run/boundary/01-understand-e50edd63f3d7.response.txt",
+    "inputSha256": "e50edd63f3d74b9cfa0ca66a2842c1a0c82b5556fe096ac52e099b1ea158d947",
+    "outputSha256": "48dc0325be3f41c520c88a47433ea79e8b13f34c7ac8835a9ec0c8cd3a32bbd6"
+  },
+  {
+    "request": "research/p1/agent-run/boundary/02-express-69e5dfe855cc.request.json",
+    "response": "research/p1/agent-run/boundary/02-express-69e5dfe855cc.response.txt",
+    "originalRequest": "research/p0/agent-run/boundary/02-express-69e5dfe855cc.request.json",
+    "originalResponse": "research/p0/agent-run/boundary/02-express-69e5dfe855cc.response.txt",
+    "inputSha256": "69e5dfe855cc5861dde2b4f52e90210ea7f04a4de2a156ae77ff9d9c98df5562",
+    "outputSha256": "fd3eb31bc6efb0df2ba8bdde7122df9ac9ddb09ffb922f9af2b7b14fb12115d3"
+  },
+  {
+    "request": "research/p1/agent-run/confide/01-express-fa365911389c.request.json",
+    "response": "research/p1/agent-run/confide/01-express-fa365911389c.response.txt",
+    "originalRequest": "research/p0/agent-run/confide/01-express-fa365911389c.request.json",
+    "originalResponse": "research/p0/agent-run/confide/01-express-fa365911389c.response.txt",
+    "inputSha256": "fa365911389c34773b731e512f9067da170d0df30f1c6096da2ff02ff0854445",
+    "outputSha256": "b91afb2d3718ea540b4f0315288966b2d66118a1a73a794e42cb7c9821515f32"
+  },
+  {
+    "request": "research/p1/agent-run/confide/02-understand-e4637e96434c.request.json",
+    "response": "research/p1/agent-run/confide/02-understand-e4637e96434c.response.txt",
+    "originalRequest": "research/p0/agent-run/confide/02-understand-e4637e96434c.request.json",
+    "originalResponse": "research/p0/agent-run/confide/02-understand-e4637e96434c.response.txt",
+    "inputSha256": "e4637e96434cd1ffa58e081f6a3af195ab3b3abaaf433c4532a948a7a46b59b0",
+    "outputSha256": "01e4f00017d9605895cd94f98460b8319770053f5d81485078116a4aa6e76b3c"
+  },
+  {
+    "request": "research/p1/agent-run/confide/03-express-9914bc6135e0.request.json",
+    "response": "research/p1/agent-run/confide/03-express-9914bc6135e0.response.txt",
+    "originalRequest": "research/p0/agent-run/confide/03-express-9914bc6135e0.request.json",
+    "originalResponse": "research/p0/agent-run/confide/03-express-9914bc6135e0.response.txt",
+    "inputSha256": "9914bc6135e063b4bdb6fdfafc2bcf8820deb648803d9cc2eb345517cc8ba057",
+    "outputSha256": "e0745fa6fc676297e930b2e97c5ad0a7c62e174c49f902d5d10377ec1c952b6c"
+  },
+  {
+    "request": "research/p1/agent-run/offline/01-story-e6fe7256c74c.request.json",
+    "response": "research/p1/agent-run/offline/01-story-e6fe7256c74c.response.txt",
+    "originalRequest": "research/p0/agent-run/offline/01-story-e6fe7256c74c.request.json",
+    "originalResponse": "research/p0/agent-run/offline/01-story-e6fe7256c74c.response.txt",
+    "inputSha256": "e6fe7256c74c266b8fd72f02858bce8fc08a779137b4ec31b3e896fe5a929725",
+    "outputSha256": "e69f25afc972bd236aa2a47a2818c78d5506d52d0dbf5178b3c1460d175b0f65"
+  }
+]

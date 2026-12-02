@@ -1,0 +1,213 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { gunzipSync } from "node:zlib";
+import test from "node:test";
+import { officialTown } from "../src/app/town-session.ts";
+import { townCards } from "../src/content/town/cast.ts";
+import { lifeLab } from "../src/content/life-lab.ts";
+import { DAY_MS, nextVirtualMidnight } from "../src/core/clock.ts";
+import type { SimulationEngine } from "../src/core/engine.ts";
+import { command } from "../src/interaction/runtime.ts";
+import { interactionView, WORK } from "../src/interaction/state.ts";
+import { packet } from "../src/interaction/work.ts";
+import { personalLifeView } from "../src/life/goal-view.ts";
+import { emptyDevelopment, goalRanking, personalBias, recordPractice, reviewPractice } from "../src/life/goals.ts";
+import { lifeActor, sendLifeInput, storyLifeEffects } from "../src/life/runtime.ts";
+import type { LifeConfig, Person } from "../src/life/types.ts";
+import { readManualSave, writeManualSave } from "../src/storage/schemas.ts";
+import { createStoryRegistry, publishWorldFact, sendStoryInput, startStoryWorld, storyView } from "../src/story/runtime.ts";
+
+const person = (e: SimulationEngine, actor: string) => e.attribute("life.person."+actor) as Person;
+const midnight = (e: SimulationEngine) => e.advanceVirtual(nextVirtualMidnight(e.nowMs) - e.nowMs);
+
+test("四个角色分日积累，目标、习惯、兴趣和私有日记在分段离线与读档后相同", () => {
+  const t = officialTown(), e = t.start(19), reference = t.start(19);
+  const cards = structuredClone(townCards);
+  let split = e;
+  for (let day=0;day<9;day++) {
+    reference.advanceVirtual(DAY_MS);
+    split.advanceVirtual(DAY_MS/3);
+    if (day === 3) split = t.restore(readManualSave(writeManualSave(split.snapshot())));
+    split.advanceVirtual(2*DAY_MS/3);
+  }
+  assert.deepEqual(split.snapshot(),reference.snapshot());
+  const story = storyView(split), frames = Object.values(interactionView(split).pages), rules = t.config.life.personal!;
+  assert.deepEqual(townCards,cards);
+  for (const actor of Object.keys(rules)) {
+    const p = person(split,actor), own = rules[actor]!;
+    const goals = Object.values({...story.active,...story.archive}).filter(c => c.definition.startsWith("intention-"+actor+"-"));
+    assert.ok(goals.length >= 2);
+    assert.ok(goals.filter(g=>story.active[g.id]).length <= 1);
+    assert.ok(goals.some(g=>g.status === "completed"));
+    const seen = personalLifeView(t.config.life,actor,p,story);
+    assert.ok(seen.habits.length && seen.changes.some(c => c.evidence.length));
+    const privateLabels = Object.entries(rules).filter(([id])=>id !== actor).flatMap(([,r])=>r.goals.map(g=>g.label));
+    for (const page of frames.filter(x=>x.actor===actor)) {
+      assert.deepEqual(page.goalMenu,own.goals.map(({key,label})=>({key,label})));
+      assert.ok(!privateLabels.some(label=>page.frame.profile[15]!.includes(label)));
+      assert.ok(page.frame.profile[0]!.startsWith(townCards[actor as keyof typeof townCards].name));
+    }
+  }
+  const changes = story.facts.filter(f => f.tag === "practice-change");
+  assert.ok(changes.some(f => JSON.stringify(f.data).includes('"kind":"interest"')));
+  assert.ok(story.facts.some(f => f.tag === "intention-target"));
+  assert.ok(Object.keys(story.active).length <= story.limits.active);
+  assert.deepEqual(t.restore(split.snapshot()).snapshot(),split.snapshot());
+});
+
+function controlled(tune?: (life: LifeConfig) => void) {
+  const t = officialTown(), life = t.config.life;
+  // Isolate this fixture's scoring/content calibration from other towns. P2 still executes every action and payment.
+  life.personal = structuredClone(life.personal!);
+  tune?.(life);
+  t.registry.registerBehavior({id:"fixture.balance",run(ctx,target) {
+    const balance = lifeActor(ctx,"rina").resources.cny!;
+    storyLifeEffects(life,ctx,"rina","fixture-expense",{resources:{cny:(target as number)-balance}});
+  }});
+  const e = t.start(19);
+  sendLifeInput(e,{type:"environment",place:"cinema",closed:true});
+  midnight(e);
+  assert.equal(person(e,"rina").development!.focus!.key,"screening");
+  return {e,t,life};
+}
+
+test("生活费紧时莉奈能放下电影计划，不腾出席位时不会强行产生新目标", () => {
+  const {t,e} = controlled(), id = person(e,"rina").development!.focus!.id;
+  e.runBehavior("fixture.balance",60); e.advanceVirtual(0); midnight(e);
+  assert.equal(storyView(e).archive[id]!.status,"canceled");
+  assert.ok(storyView(e).facts.some(f=>f.chain===id && f.tag==="intention-put-aside"));
+  const s = storyView(e);
+  sendStoryInput(e,{op:"limits",request:"tight-cap",limits:{active:1}});
+  const former = Object.keys(s.active).length;
+  e.advanceVirtual(DAY_MS);
+  assert.ok(Object.keys(storyView(e).active).length <= former);
+  assert.equal(person(e,"rina").development!.focus!.id,id);
+  sendStoryInput(e,{op:"limits",request:"release-cap",limits:{active:22}});
+  e.advanceVirtual(2*DAY_MS);
+  assert.notEqual(person(e,"rina").development!.focus!.id,id);
+  assert.deepEqual(t.restore(e.snapshot()).snapshot(),e.snapshot());
+});
+
+test("闭馆且另有开支需求时能真正改选，未完成的短期目标到期后也能续生", () => {
+  const first = controlled(life => {
+    const rules = life.personal!.rina!;
+    rules.goals.find(g=>g.key === "screening")!.reserve = 1;
+    rules.goals.find(g=>g.key === "project-notes")!.whenShort = true;
+  });
+  const id = person(first.e,"rina").development!.focus!.id;
+  first.e.runBehavior("fixture.balance",60);
+  first.e.advanceVirtual(4*DAY_MS);
+  const s = storyView(first.e);
+  assert.equal(s.archive[id]!.status,"canceled");
+  assert.ok(s.facts.some(f=>f.chain===id && f.tag==="intention-changed"));
+  const changed = personalLifeView(first.life,"rina",person(first.e,"rina"),s).goals.find(g=>g.id===id);
+  assert.equal(changed?.status,"换了打算");
+  assert.ok(s.facts.some(f=>f.tag==="intention-adopted" && f.causes.some(c=>c.id===s.archive[id]!.latest)));
+  const second = controlled(life => {
+    const r = life.personal!.rina!;
+    r.goals = r.goals.filter(g=>g.key==="screening");
+    r.goals[0]!.deadlineDays = 2;
+  });
+  const original = person(second.e,"rina").development!.focus!.id;
+  second.e.advanceVirtual(4*DAY_MS);
+  const state = storyView(second.e);
+  assert.equal(state.archive[original]!.status,"failed");
+  assert.ok(!state.facts.some(f=>f.chain===original && f.tag==="intention-target"));
+  assert.notEqual(person(second.e,"rina").development!.focus!.id,original);
+});
+
+test("同日重复行动只算一天，习惯先形成，持续多天后才提高兴趣，空档会减弱", () => {
+  const t = officialTown(), e = t.start(19), p = person(e,"lead"), r = t.config.life.personal!.lead!;
+  p.development = emptyDevelopment(0);
+  const d = p.development, original = structuredClone(p.traits);
+  const mark = (day:number,serial:number) => recordPractice(r,d,{action:"sketch",serial,place:"room",at:day*DAY_MS+20});
+  mark(1,1); mark(1,2); assert.equal(d.practice.sketching!.days.length,1);
+  assert.equal(reviewPractice(r,p,1).length,0);
+  mark(2,3); const two = reviewPractice(r,p,2);
+  assert.ok(two.some(c=>c.kind==="habit")); assert.ok(!two.some(c=>c.kind==="interest"));
+  mark(3,4); reviewPractice(r,p,3); mark(4,5);
+  const four = reviewPractice(r,p,4);
+  assert.ok(four.some(c=>c.key==="sketch" && c.kind==="interest" && c.delta>0));
+  assert.ok(!four.some(c=>["responsible","resolve","sincere"].includes(c.key)));
+  assert.deepEqual(reviewPractice(r,p,4),[]);
+  const gap = reviewPractice(r,p,8); assert.ok(gap.some(c=>c.kind==="habit" && c.delta<0));
+  assert.deepEqual(p.traits,original);
+  d.focus = {id:"example",lastDay:null,key:"sketch-pages",steps:[]};
+  const usual = personalBias(r,p,"sketch",()=>false);
+  assert.ok(personalBias(r,p,"sketch",()=>true) > usual);
+  assert.equal(personalBias(r,p,"drink",()=>true),0);
+  assert.ok(goalRanking(r,p,4,"cny").some(g=>g.motive==="近来亲自做过的事"));
+});
+
+test("模型只能从本人当日证据建议一个登记目标，坏建议不毁日记，接受也没有行动进度", () => {
+  const t = officialTown(), e=t.start(19);
+  let jobId="", key="", ref="";
+  for (let i=0;i<6 && !jobId;i++) {
+    midnight(e);
+    const s=interactionView(e), day=Math.floor(e.nowMs/DAY_MS)-1;
+    for (const page of Object.values(s.pages).filter(p=>p.day===day)) {
+      const rules=t.config.life.personal![page.actor]!;
+      for (const candidate of rules.goals) {
+        const m=s.memories[page.actor]!.find(m=>page.frame.evidence.some(x=>x.ref===m.ref) && m.source==="activity" &&
+          candidate.actions.some(a=>m.text==="亲历：完成了"+t.config.life.actions[a]!.label));
+        if (m) {jobId=`d-${page.actor}-${day}`;key=candidate.key;ref=m.ref;break;}
+      }
+      if (jobId) break;
+    }
+  }
+  assert.ok(jobId);
+  const state=interactionView(e), job=state.jobs[jobId]!, who=job.actor!;
+  const request=packet(state,t.options,job);
+  assert.deepEqual(request.data.goalMenu,state.pages[jobId]!.goalMenu);
+  const run=(engine:SimulationEngine, proposal: {key:string;ref:string})=>{
+    const stamp={id:job.id,task:"daily",timeline:state.timeline};
+    command(engine,WORK,{op:"claim",...stamp,attempt:0,refs:[ref]});
+    command(engine,WORK,{op:"result",...stamp,attempt:1,mode:"model",value:{diary:"今天想慢慢来。",refs:[ref],summaries:[],goal:proposal}});
+  };
+  const bad=t.restore(e.snapshot()), stale=t.restore(e.snapshot()), before=person(e,who).development!.focus;
+  run(bad,{key:"unknown",ref}); assert.equal(interactionView(bad).jobs[jobId]!.status,"done");
+  assert.equal(person(bad,who).development!.reflection,null);
+  stale.advanceVirtual(DAY_MS); run(stale,{key,ref}); assert.equal(person(stale,who).development!.reflection,null);
+  run(e,{key,ref}); assert.equal(person(e,who).development!.reflection!.key,key);
+  assert.deepEqual(person(e,who).development!.focus,before); assert.deepEqual(t.restore(e.snapshot()).snapshot(),e.snapshot());
+  midnight(e); assert.equal(person(e,who).development!.reflection,null);
+});
+
+test("真实 ed24c20 手动档保留旧目标与冻结日记，首次后续复盘没有补造旧行动", () => {
+  const raw = gunzipSync(Buffer.from(readFileSync(new URL("./fixtures/p1-town-ed24c20-day8.save.gz.b64",import.meta.url),"utf8"),"base64")).toString();
+  const t=officialTown(), snap=readManualSave(raw), e=t.restore(snap);
+  const oldPages=interactionView(e).pages;
+  for(const a of Object.keys(t.config.life.actors)) assert.equal(person(e,a).development,undefined);
+  midnight(e);
+  for(const [id,page] of Object.entries(oldPages)) assert.deepEqual(interactionView(e).pages[id],page);
+  for(const a of Object.keys(t.config.life.actors)) {
+    const d=person(e,a).development!;
+    assert.deepEqual(d.practice,{});
+    if (d.focus) assert.deepEqual(d.focus.steps,[]);
+  }
+  e.advanceVirtual(3*DAY_MS);
+  const bad=e.snapshot(), p=bad.world.attributes["life.person.rina"] as Person;
+  p.development!.focus!.steps.push("f-0");
+  assert.throws(()=>t.restore(bad),/个人目标存档/);
+  assert.deepEqual(t.restore(e.snapshot()).snapshot(),e.snapshot());
+});
+
+test("大型事件只给实际亲历且与该结局有因果关系的人结算稳定特质", () => {
+  for (const causal of [false,true]) {
+    const life=lifeLab, registry=createStoryRegistry(life);
+    registry.registerBehavior({id:"fixture.witness",run(ctx) {
+      publishWorldFact(ctx,life,{tag:"meeting",actors:["lead"],place:"room",importance:2,data:null,
+        observations:[{actor:"lead",tag:"took-part",channel:"experienced"}]});
+      publishWorldFact(ctx,life,{tag:"large-outcome",actors:[],place:null,importance:3,data:null,causes:causal ? ["meeting"] : []});
+    }});
+    const e=startStoryWorld(registry,{startMs:DAY_MS*30000,seed:8}), before=person(e,"lead").traits.hobby!;
+    sendStoryInput(e,{op:"register",request:"add-end",id:"public-event",definition:{id:"public-event",version:1,size:"large",
+      deadline:60,entry:"wait",traits:[{actor:"lead",key:"hobby",delta:2,on:"completed",experience:"took-part"}],nodes:{
+        wait:{kind:"objective",start:0,end:60,conditions:[{type:"fact",tag:"large-outcome"}],branches:[{on:"done",next:"completed",tag:"over"}]},
+      }}});
+    e.runBehavior("fixture.witness",null); e.advanceVirtual(0);
+    assert.equal(person(e,"lead").traits.hobby,before+(causal?2:0));
+    const facts=storyView(e).facts.filter(f=>f.tag==="traits-settled"); assert.equal(facts.length,1);
+    if(causal) assert.ok(facts[0]!.causes.some(c=>storyView(e).facts.find(f=>f.id===c.id)?.tag==="meeting"));
+  }
+});

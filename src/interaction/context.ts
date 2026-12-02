@@ -8,7 +8,8 @@ import type { Turn, Frame, InteractionOptions, InteractionState, Memory } from "
 import { STORY } from "../story/runtime.ts";
 import type { StoryState } from "../story/types.ts";
 import { speechLines, tendencyLines, validTendencies, orderedSubset } from "./persona.ts";
-import type { CharacterCard } from "./persona.ts";
+import type { CharacterCard, Tendency } from "./persona.ts";
+import type { PersonalRules } from "../life/goals.ts";
 import { isImpressionExchange, recall } from "./memory.ts";
 
 export const trustOf = (s: InteractionState, ctx: Pick<SimulationContext,"getAttribute">, actor: string) =>
@@ -40,6 +41,12 @@ export function dialogueProfile(card: CharacterCard, frozen: string[]) {
     frozen[7] === expressions["心情轻松度"]![2] && frozen[5] !== expressions["体力"]![0];
   return [frozen[0]!, ...speechLines(card, frozen.slice(1,5), familiarAtEase), ...frozen.slice(5)];
 }
+function withLearnedHabits(card: CharacterCard, rules: PersonalRules | undefined): CharacterCard {
+  if (!rules) return card;
+  const learned: Tendency[] = rules.practices.map(r => ({key:"habit-"+r.key,group:"习惯",label:r.label,
+    inclination:"最近几次相似的日子里会这样做",initial:0}));
+  return {...card,tendencies:[...card.tendencies,...learned]};
+}
 export function validProfile(life: LifeConfig, config: InteractionOptions, who: string, lines: string[], at: number) {
   const p = config.personas[who]!, desc = config.descriptions;
   const validState=(key:string,value:string|undefined)=>config.cards?.[who] ?
@@ -52,9 +59,11 @@ export function validProfile(life: LifeConfig, config: InteractionOptions, who: 
   const card = config.cards?.[who];
   if (card) {
 
-    if(lines.length!==19 || lines[0]!==p.identity || !validTendencies(card,lines.slice(1,5)) ||
+    const rules = life.personal?.[who], goals = lines[15]?.slice(5).split("；") ?? [];
+    if (rules && goals.filter(label => rules.goals.some(g => g.label === label)).length > 1) return false;
+    if(lines.length!==19 || lines[0]!==p.identity || !validTendencies(withLearnedHabits(card,rules),lines.slice(1,5)) ||
       !validState("日常轻松感",lines[13]) || !validState("长期轻松感",lines[14]) ||
-      !lines[15]!.startsWith("个人目标：") || !orderedSubset(lines[15]!.slice(5),card.goals.map(g=>[g.label])) || !["同处人物：","同处人物：正在与自己交谈的人"].includes(lines[16]!) ||
+      !lines[15]!.startsWith("个人目标：") || !orderedSubset(lines[15]!.slice(5),[...card.goals,...(rules?.goals ?? [])].map(g=>[g.label])) || !["同处人物：","同处人物：正在与自己交谈的人"].includes(lines[16]!) ||
       lines[17]!=="人物投影 v1") return false;
   } else if (!(lines.length===14 && [p.identity,p.interests,p.habits,p.values].every((v,i)=>v===lines[i]) &&
     traitLines.length===traits.length && traits.every((k,i)=>desc.some(d=>traitLines[i]===(traitNames[k]??k)+d)))) return false;
@@ -79,15 +88,22 @@ export function profile(life: LifeConfig, config: InteractionOptions, ctx: Simul
   const traits = Object.entries(p.traits).map(([k, n]) => `${traitNames[k] ?? k}${band(n)}`);
   const card = config.cards?.[actor];
   const extra: string[] = [];
+  const rules = life.personal?.[actor];
+  const currentTraits = {...p.traits};
+  for (const [key,practice] of Object.entries(p.development?.practice ?? {})) currentTraits["habit-"+key] = practice.strength;
   if (card) {
     const story = ctx.getAttribute(STORY) as StoryState;
     // Shared coordinates alone establish neither perception nor identity.
     const speakingWith = place!==null && p.active.some(run=>run.counterpart &&
       life.actions[run.id]!.channels.includes("speech") && lifePeerPlace(life,ctx,run.counterpart)===place);
+    const goals = card.goals.filter(g => story.active[g.id] && story.active[g.id]!.status !== "paused").map(g => g.label);
+    const focus = p.development?.focus;
+    const current = focus && rules?.goals.find(g => g.key === focus.key);
+    if (focus && current && story.active[focus.id] && story.active[focus.id]!.status !== "paused") goals.push(current.label);
     extra.push(describe("日常轻松感",v.ordinary.ease ?? 50),describe("长期轻松感",p.mood.lasting.ease ?? 50),
-      "个人目标："+card.goals.filter(g=>Object.hasOwn(story.active,g.id)).map(g=>g.label).join("；"),speakingWith ? "同处人物：正在与自己交谈的人" : "同处人物：","人物投影 v1");
+      "个人目标："+goals.join("；"),speakingWith ? "同处人物：正在与自己交谈的人" : "同处人物：","人物投影 v1");
   }
-  return [persona.identity, ...(card ? tendencyLines(card,p.traits,config.bands) :
+  return [persona.identity, ...(card ? tendencyLines(withLearnedHabits(card,rules),currentTraits,config.bands) :
     [persona.interests, persona.habits, persona.values, traits.join("、")]),
     describe("体力",v.attributes.energy ?? v.derived.comfort), describe("舒适感",v.derived.comfort),
     describe("心情轻松度",v.immediate.ease ?? 50), describe("对神明的信任",trustOf(s,ctx,actor))+"；"+config.dependency.descriptions[level(s.dependency[actor]!)],

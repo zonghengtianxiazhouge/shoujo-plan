@@ -28,6 +28,21 @@ export function validateOptions(life: LifeConfig, c: InteractionOptions) {
     if (!Object.hasOwn(life.actors,actor) || c.personas[actor]?.identity!==cardIdentity(card)) throw Error("人物卡身份不符");
     validateCard(card,life,actor);
   }
+  for (const [actor,rules] of Object.entries(life.personal ?? {})) {
+    const card = c.cards?.[actor];
+    if (!card || !life.economy || !rules.goals.length) throw Error("个人目标缺少人物卡、经济配置或候选");
+    const keys = (items: {key:string}[]) => items.every(x => /^[a-z][a-z0-9-]*$/.test(x.key)) &&
+      new Set(items.map(x => x.key)).size === items.length;
+    const actions = (ids: string[]) => ids.length > 0 && ids.every(id => Object.hasOwn(life.actions,id));
+    if (!keys(rules.goals) || !keys(rules.practices) || rules.practices.some(r => !actions(r.actions) ||
+        r.interest && !card.tendencies.some(t => t.key === r.interest && t.group === "兴趣"))) throw Error("练习只能关联登记行动和本人兴趣");
+    for (const g of rules.goals) {
+      integer(g.daysNeeded,"目标实践天数",1);
+      integer(g.deadlineDays,"目标期限",g.daysNeeded,366);
+      if (!actions(g.actions) || g.prepare && !actions(g.prepare) || !card.tendencies.some(t => t.key === g.trait) ||
+          g.reserve !== undefined && (!Number.isFinite(g.reserve) || g.reserve < 0)) throw Error("个人目标的行动、倾向或开支要求不正确");
+    }
+  }
   for (const k of Object.keys(c.offerCues)) if (!Object.hasOwn(c.offers,k)) throw new Error("提议缺少对应安排");
   for (const a of Object.values(c.activities)) if (!Object.hasOwn(life.actors,a.actor) || !Object.hasOwn(life.actions,a.action) ||
     !Object.hasOwn(life.places,a.place)) throw new Error("候选活动引用无效");

@@ -6,6 +6,7 @@ import type { Json } from "../core/json.ts";
 import type { SimulationContext, SimulationRegistry } from "../core/registry.ts";
 import type { EngineSnapshot, WorldState } from "../core/world.ts";
 import { dayNumber } from "../life/calendar.ts";
+import { goalDefinition } from "../life/goals.ts";
 import { location } from "../life/places.ts";
 import { createLifeRegistry, startLifeWorld } from "../life/runtime.ts";
 import type { LifeChange, ResolveLife } from "../life/runtime.ts";
@@ -32,10 +33,11 @@ const SIGNAL = "story.signal";
 const RESULT = "story.activity-result";
 type Watch = Record<string, string[]>;
 type DailyTemplate = { key: string; days: number[]; afterTag?: string; definition: Json };
-export type WorldFact = { tag: string; place: string | null; actors: string[]; importance: number; data: Json; causes?: string[];
+export type WorldFact = { tag: string; place: string | null; actors: string[]; importance: number; data: Json; causes?: string[]; causeIds?: string[];
   observations?: ObservationRule[]; relationships?: { from: string; to: string; delta: number }[] };
 export type StoryOptions = { limits?: Partial<Limit>; initial?: { id: string; definition: Json; causes?: string[] }[]; daily?: DailyTemplate[];
   opening?: { history: (WorldFact & { agoMinutes: number })[]; relationships: StoryState["relationships"] };
+  review?: (ctx: SimulationContext, life: LifeConfig) => void;
   activity?: (ctx: SimulationContext, life: LifeConfig, change: Extract<LifeChange, { kind: "actor" }>, publish: (fact: WorldFact) => void) => void;
   resolveLife?: ResolveLife; presentationLife?: ResolveLife; externalDefinition?: (d: Definition) => void; externalInput?: (raw: Json) => void };
 export type StoryHooks = {
@@ -60,6 +62,7 @@ function watchOf(state: StoryState): Watch {
     if (chain.status === "paused") continue;
     const n = getDef(state, chain).nodes[chain.node]!;
     const keys = n.conditions.flatMap(dependencies);
+    for (const route of n.routes ?? []) keys.push(`fact:${route.tag}`);
     if (n.check?.unlock) keys.push(...dependencies(n.check.unlock.query));
     for (const effect of n.branches.flatMap((b) => b.effects)) if (effect.type === "resource" && (effect.delta < 0 || effect.exact))
       keys.push(actorDep(effect.actor, "resource", effect.key));
@@ -87,6 +90,10 @@ function addWorldFact(state: StoryState, life: LifeConfig, at: number, f: WorldF
     if (!cause) throw new Error(`找不到已发生的原因：${tag}`);
     return { id: cause.id, reason: "recorded-cause" };
   });
+  for (const id of f.causeIds ?? []) {
+    if (!state.facts.some(row => row.id===id && row.at<=at)) throw new Error("世界事实引用了尚未发生的原因");
+    if (!causes.some(cause=>cause.id===id)) causes.push({id,reason:"recorded-cause"});
+  }
   const mark = addFact(state, at, { tag: f.tag, chain: null, kind, data: f.data, place: f.place, actors: f.actors,
     importance: f.importance, causes, related: [] });
   for (const o of f.observations ?? []) observe(state, mark, o);
@@ -106,6 +113,18 @@ export function publishWorldFact(ctx: SimulationContext, life: LifeConfig, f: Wo
   ctx.note("story.fact", { id: mark.id, chain: null, tag: f.tag, kind: mark.kind });
   signal(ctx, [`fact:${f.tag}`, ...(f.observations ?? []).map(o => `known:${o.actor}:${o.tag}`), ...relations.map(r => `relation:${r.from}:${r.to}`)], mark.id);
   if (first < state.nextObservation) claims?.(ctx, state, first);
+  return mark;
+}
+
+/** Attach a trusted program observation to this exact running instance. External drafts cannot target its ledger. */
+export function recordChainEvidence(life: LifeConfig, ctx: SimulationContext, id: string, actor: string, tag: string,
+  data: Json, place: string | null = null) {
+  const state = get(ctx), chain = state.active[id];
+  if (!chain || !Object.hasOwn(life.actors,actor)) throw new Error("个人经历缺少当前实例或人物");
+  const mark = fact(wFor(life,ctx,state,chain),tag,"personal",data,1,[actor],place);
+  save(ctx,state);
+  signal(ctx,[`fact:${tag}`],mark.id);
+  return mark.id;
 }
 
 export function signal(ctx: SimulationContext, deps: readonly string[], cause?: string): void {
@@ -370,7 +389,12 @@ export function createStoryRegistry(life: LifeConfig, options: StoryOptions = {}
         options.activity(ctx, current, change, f => publishWorldFact(ctx, current, f, hooks?.claims));
       }
     }
-  }, resolve, life.economy ? read => new Set(Object.keys((read(STORY) as StoryState).active)) : undefined);
+  }, resolve, life.economy ? (read, actor) => {
+    const active = (read(STORY) as StoryState).active, rules = life.personal?.[actor];
+    if (!rules) return new Set(Object.keys(active));
+    return new Set(Object.values(active).filter(c => c.status !== "paused" &&
+      (rules.opening.some(g => g.id === c.id) || rules.goals.some(g => c.definition === goalDefinition(actor,g.key)))).map(c => c.id));
+  } : undefined);
   const config = limits(options.limits ?? {});
   registry.registerSystem({ id: "story", register(r) {
     r.registerAttribute({ id: STORY, initial: initial(config), accepts: (v) =>
@@ -468,6 +492,7 @@ export function createStoryRegistry(life: LifeConfig, options: StoryOptions = {}
       ctx.note("story.daily", { day, selected: report.world.length, generated: report.generated });
       save(ctx, state);
       hooks?.day?.(ctx, state);
+      options.review?.(ctx, life);
     } });
   } });
   return registry;

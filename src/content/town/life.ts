@@ -1,5 +1,6 @@
 import { lifeLab } from "../life-lab.ts";
 import { json } from "../../core/json.ts";
+import { townPersonalRules } from "./goals.ts";
 import { townActors } from "./cast.ts";
 import { edges, ordinary, places } from "./map.ts";
 import { economy, inventoryCaps } from "./stock.ts";
@@ -53,6 +54,8 @@ export function townLife(): LifeConfig {
       auto:{...hobby("responsible",-46,360,[960,1050]),goal:{id:"study-again",bonus:9}}},
     "school-board":body("看校门口的通知",7,{facility:"notice-board",place:"school",exact:true,auto:hobby("hobby",-20,1440,[960,1090])}),
     "team-project":attention("整理小组作业的分工记录",35,1.25,"library"),
+    "compare-roles":body("一起核对小组作业的分工表",18,{place:"classroom",exact:true,facility:"desk",
+      channels:["body","speech"],interrupt:{minMinutes:14,commitment:34}},{attributes:{study_credit:1},mood:{ease:3}}),
     "school-exam":attention("做一次阶段测验",50,1.4,"classroom"),
     "library-read":body("在图书馆读书并记几句",35,{place:"library",exact:true,facility:"shelves",auto:{...hobby("detective",-53,600,[740,1060]),goal:{id:"shi-score",bonus:12}}},
       {attributes:{reading_credit:1},mood:{joy:6}}),
@@ -120,7 +123,7 @@ export function townLife(): LifeConfig {
   };
   for (const id of ["buy-lunch","buy-bento","fresh","milk","pudding","buy-coffee"]) actions[id]!.auto!.stateBias={state:"reduced-budget",delta:-14};
   actions.staples!.auto!.stateBias={state:"reduced-budget",delta:4};
-  return { ...base, id:"asakura-town.v1", attributes, actions, actors:townActors(), ordinary, places, edges, inventoryCaps, economy,
+  return { ...base, id:"asakura-town.v1", attributes, actions, personal:townPersonalRules, actors:townActors(), ordinary, places, edges, inventoryCaps, economy,
     encounters:[], opportunities:{"keep-budget":{label:"开始照着一周的伙食预算生活",bonus:0,state:"reduced-budget"}}, fallbackMin:50, appointmentArrivalHold:true,
     inertia:{base:6,recent:8,progress:4,resume:17,npcYield:18,travelPerMinute:.57},
     states:{"class-time":{label:"课程进行中"},rain:{label:"外面有雨，能听见雨声",minutes:120},"reduced-budget":{label:"最近想多留一点生活费",minutes:7*1440}},

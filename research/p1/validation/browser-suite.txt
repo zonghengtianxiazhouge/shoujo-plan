@@ -1,0 +1,22 @@
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> shoujo-plan@0.1.0 test:browser
+> node tools/browser-smoke.mjs && node tools/observation-smoke.mjs
+
+离线浏览器验收通过：Chromium 141.0.7390.37，file://，0 HTTP(S) 请求；P0～P4、两阶段交流、角色隔离、按日阅读与导入恢复通过。
+缓存恢复回归通过：坏值保留、键盘读档、失败重试、文本首页刷新和完整导出、320×568 末字可读；外网请求 0。
+观察界面实测通过：Chromium 141.0.7390.37，离线 file://；三种尺寸、纯文本手记和完整存档一致，交流、阵雨、时钟、读档与夜间起居室均已运行。
+
+> shoujo-plan@0.1.0 posttest:browser
+> node tools/p5-browser.mjs && node tools/persona-browser.mjs && node tools/connected-browser.mjs && node tools/player-browser.mjs && node tools/town-browser.mjs && node tools/ui-glass-browser.mjs && node tools/provider-browser.mjs && node tools/provider-relay.mjs
+
+P5 Chromium 141.0.7390.37 file:// offline: default-off extension setting, stage isolation, overlapping imports, failed display rollback, late wish after switching, separate speech and wishes, cross-day opportunity, byte-identical replay and P4/P5 manual round trips passed. HTTP(S)=0, page errors=0.
+file:// 无证据在途回忆 → 启用离线示例 → 主观否认原话送达
+file:// 设置 → 朝仓澪 → 离线交流 → 日记 → 导出、刷新、导入通过
+file:// 朝仓澪同世界集成通过：默认离线、两通道认证与隔离、理解／表达／日记、许愿查询与校验、权限、直接神权、失败、密钥排除、刷新与旧档
+默认 file:// 首页：同一澪世界，两路认证、等待时继续走时及过期重规划、交流/日记、手记对实际天气的响应、权限和事务、精确恢复、旧澪档及离线交流通过。
+P6 Chromium: offline opening, staged powers, exact dialogue and diary records, protocol errors/retry, single-world save, damaged save and IndexedDB protection, GOOD END continuation, read-only BAD END archive with open node, focus, scroll and download retained through live updates.
+Formal frontend Chromium: 4 viewports, 7 routes, 5 settings tabs, keyboard/IME, draft and scroll retention, running clock, transitions, local imagery, appearance/save isolation, invalid files.
+Glass UI: real touch following, nav drag, two aligned lenses, six widths, light/dark, draft and exact paused-world preservation passed; HTTP(S)=0.
+正式 HTML：12 个预设，六项模型任务独立选择服务、思考等级与凭证；三种协议、列表和手填回退、聊天/日记/候选故事/许愿复核、密钥不持久化均通过。
+本机转发：固定白名单、当前页面来源检查、模型列表、拒绝跨站与重定向均通过。

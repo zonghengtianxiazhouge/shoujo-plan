@@ -1,0 +1,2089 @@
+{
+  "route": "offline",
+  "seed": 20261206,
+  "before": {
+    "nowMs": 1796580000000,
+    "trust": 13,
+    "dependency": 18,
+    "cash": 172,
+    "place": "room",
+    "active": [
+      "prepare"
+    ],
+    "facts": 9,
+    "observations": 16,
+    "activeChains": 14,
+    "archivedChains": 0
+  },
+  "after": {
+    "nowMs": 1796752800000,
+    "trust": 13,
+    "dependency": 18,
+    "cash": 116,
+    "place": "room",
+    "active": [
+      "rest"
+    ],
+    "facts": 71,
+    "observations": 25,
+    "activeChains": 11,
+    "archivedChains": 10
+  },
+  "boundaries": [
+    {
+      "at": 1796601600000,
+      "callsSoFar": 5,
+      "state": {
+        "nowMs": 1796601600000,
+        "trust": 13,
+        "dependency": 18,
+        "cash": 172,
+        "place": "room",
+        "active": [
+          "sleep"
+        ],
+        "facts": 16,
+        "observations": 16,
+        "activeChains": 15,
+        "archivedChains": 2
+      },
+      "jobs": [
+        {
+          "id": "d-lead-20793",
+          "owner": "d-lead-20793",
+          "actor": "lead",
+          "task": "daily",
+          "created": 1796601600000,
+          "until": null,
+          "status": "done",
+          "attempt": 1,
+          "refs": [
+            "m-9",
+            "m-10"
+          ],
+          "error": null
+        },
+        {
+          "id": "d-chinatsu-20793",
+          "owner": "d-chinatsu-20793",
+          "actor": "chinatsu",
+          "task": "daily",
+          "created": 1796601600000,
+          "until": null,
+          "status": "done",
+          "attempt": 1,
+          "refs": [
+            "m-4",
+            "m-5",
+            "m-6"
+          ],
+          "error": null
+        },
+        {
+          "id": "d-rina-20793",
+          "owner": "d-rina-20793",
+          "actor": "rina",
+          "task": "daily",
+          "created": 1796601600000,
+          "until": null,
+          "status": "done",
+          "attempt": 1,
+          "refs": [
+            "m-2",
+            "m-3"
+          ],
+          "error": null
+        },
+        {
+          "id": "d-shiori-20793",
+          "owner": "d-shiori-20793",
+          "actor": "shiori",
+          "task": "daily",
+          "created": 1796601600000,
+          "until": null,
+          "status": "done",
+          "attempt": 1,
+          "refs": [
+            "m-1",
+            "m-2"
+          ],
+          "error": null
+        },
+        {
+          "id": "s-20793",
+          "owner": "20793",
+          "actor": null,
+          "task": "story",
+          "created": 1796601600000,
+          "until": 1796688000000,
+          "status": "done",
+          "attempt": 1,
+          "refs": [],
+          "error": null
+        }
+      ],
+      "pages": [
+        {
+          "day": 20793,
+          "actor": "lead",
+          "result": {
+            "diary": "晚上在速写本上画了几笔，后来吃了自己做的饭。心里还挂着些事，不过，想起今晚随手画的那几笔，我倒挺喜欢的。",
+            "refs": [
+              "m-9",
+              "m-10"
+            ],
+            "summaries": [
+              {
+                "text": "我挺喜欢今晚在速写本上随手画的那几笔。",
+                "refs": [
+                  "m-9"
+                ]
+              }
+            ],
+            "mode": "model"
+          },
+          "goalMenu": [
+            {
+              "key": "sketch-pages",
+              "label": "给平常的日子画两页速写"
+            },
+            {
+              "key": "home-meals",
+              "label": "给自己做几顿热饭"
+            },
+            {
+              "key": "book-notes",
+              "label": "隔几天再接着读那本书"
+            }
+          ],
+          "frame": {
+            "profile": [
+              "朝仓澪，高中二年级",
+              "较为喜欢推理小说（偶尔去书店找书）；较为喜欢用速写本画生活小事（有时愿意聊一笔难画的地方）；较为喜欢草莓牛奶和布丁（挑点心时常留意这两样）；较为喜欢室内听雨（雨天留意窗边的声音）；较为喜欢傍晚散步（享受独处的时间）",
+              "较为规划开支（花钱前会想想还需要买什么）",
+              "明显重视责任（愿意完成自己答应的事）；明显珍惜物品（会考虑是不是浪费）；明显珍惜稳定真诚的关系（比较在意对方是否守信）",
+              "较为温柔（会留意别人的感受）；较为俏皮（熟悉时偶尔打趣）；较为好奇（新鲜事物容易引起兴趣）；较为有主见（有不同意见时会保留立场）；较为固执（想定的事不容易改口）",
+              "体力尚可",
+              "身体很舒适",
+              "这会儿心情还算平静",
+              "对神明的话有些戒备，还不太相信承诺；有心事时通常先自己想想",
+              "澪的公寓",
+              "睡觉",
+              "饱腹感较高、补水状况平稳",
+              "周围没有特别动静",
+              "近来偶有放松的时候",
+              "这些日子心事比较重，不容易安心",
+              "个人目标：攒钱买喜欢的书；恢复学业成绩；拥有能放心倾诉的朋友",
+              "同处人物：",
+              "人物投影 v1",
+              "2026-12-06 23:59"
+            ],
+            "recent": [],
+            "evidence": [
+              {
+                "ref": "m-9",
+                "text": "2026-12-06 20:45 亲历：完成了在速写本上画几笔"
+              },
+              {
+                "ref": "m-10",
+                "text": "2026-12-06 22:25 亲历：完成了吃自己做的饭"
+              }
+            ]
+          }
+        },
+        {
+          "day": 20793,
+          "actor": "chinatsu",
+          "result": {
+            "diary": "傍晚在咖啡厅慢慢喝了会儿东西，后来又去公园跑了跑。下回还想去，说不定能在那儿找到一条自己愿意一直跑下去的路。晚上吃了自己做的饭，现在在家歇着，心情挺轻松的。",
+            "refs": [
+              "m-4",
+              "m-5",
+              "m-6"
+            ],
+            "summaries": [
+              {
+                "text": "今天去公园慢跑了一会儿，我还想再去跑跑看。",
+                "refs": [
+                  "m-5"
+                ]
+              }
+            ],
+            "mode": "model"
+          },
+          "goalMenu": [
+            {
+              "key": "park-laps",
+              "label": "去公园跑几次，找找自己的节奏"
+            },
+            {
+              "key": "cafe-break",
+              "label": "挑个下午慢慢喝杯东西"
+            },
+            {
+              "key": "packed-lunch",
+              "label": "备两次能带出门的饭"
+            }
+          ],
+          "frame": {
+            "profile": [
+              "藤原千夏，高中二年级",
+              "较为喜欢放学后慢跑（动起来反而容易整理心情）；较为喜欢与人坐下来喝东西（假日会去咖啡厅坐一会儿）",
+              "",
+              "明显重视集体认同（会留意大家怎么看自己）；较为珍惜旧情（记得一起度过的好时光）；较为在意自己答应的事（不想给家里添麻烦）",
+              "明显开朗随和（容易和身边的人聊起来）",
+              "体力尚可",
+              "身体很舒适",
+              "这会儿心情轻松，有兴致聊聊",
+              "对神明的话有些戒备，还不太相信承诺；有心事时通常先自己想想",
+              "千夏的家",
+              "暂时歇一会儿",
+              "饱腹感较高、补水状况较高",
+              "周围没有特别动静",
+              "近来偶有放松的时候",
+              "长期的压力起伏不大",
+              "个人目标：找到一条想长期跑下去的路线",
+              "同处人物：",
+              "人物投影 v1",
+              "2026-12-06 23:59"
+            ],
+            "recent": [],
+            "evidence": [
+              {
+                "ref": "m-4",
+                "text": "2026-12-06 18:55 亲历：完成了坐在咖啡厅慢慢喝饮品"
+              },
+              {
+                "ref": "m-5",
+                "text": "2026-12-06 19:39 亲历：完成了在公园绕一圈慢跑"
+              },
+              {
+                "ref": "m-6",
+                "text": "2026-12-06 22:05 亲历：完成了吃自己做的饭"
+              }
+            ]
+          }
+        },
+        {
+          "day": 20793,
+          "actor": "rina",
+          "result": {
+            "diary": "傍晚在咖啡厅坐了会儿，慢慢喝着东西。我还挺喜欢那种不着急的感觉。晚上吃的是自己做的饭，这会儿肚子饱饱的，在家歇着正好。",
+            "refs": [
+              "m-2",
+              "m-3"
+            ],
+            "summaries": [
+              {
+                "text": "我挺喜欢在咖啡厅坐着慢慢喝东西的那会儿。",
+                "refs": [
+                  "m-2"
+                ]
+              }
+            ],
+            "mode": "model"
+          },
+          "goalMenu": [
+            {
+              "key": "rehearse",
+              "label": "把自己的练习分到几天做"
+            },
+            {
+              "key": "screening",
+              "label": "给想看的片子留出一晚"
+            },
+            {
+              "key": "project-notes",
+              "label": "分两天理好手头的作业"
+            }
+          ],
+          "frame": {
+            "profile": [
+              "水野莉奈，高中二年级",
+              "较为对电影感兴趣（留心新上映的电影）；较为喜欢有目标的训练（练习想跑出自己的成绩）",
+              "",
+              "明显在意地位与面子（不喜欢当众认错）；较为在意成果（愿意为能看见的成绩用力）",
+              "明显擅长和人打交道（会注意谁站在哪一边）；明显好胜（喜欢看得见的进步）",
+              "体力尚可",
+              "身体很舒适",
+              "这会儿心情还算平静",
+              "对神明的话有些戒备，还不太相信承诺；有心事时通常先自己想想",
+              "莉奈的家",
+              "暂时歇一会儿",
+              "饱腹感较高、补水状况较高",
+              "周围没有特别动静",
+              "近来偶有放松的时候",
+              "长期的压力起伏不大",
+              "个人目标：看一部自己挑的电影；把学校的新作业做好",
+              "同处人物：",
+              "人物投影 v1",
+              "2026-12-06 23:59"
+            ],
+            "recent": [],
+            "evidence": [
+              {
+                "ref": "m-2",
+                "text": "2026-12-06 18:57 亲历：完成了坐在咖啡厅慢慢喝饮品"
+              },
+              {
+                "ref": "m-3",
+                "text": "2026-12-06 21:44 亲历：完成了吃自己做的饭"
+              }
+            ]
+          }
+        },
+        {
+          "day": 20793,
+          "actor": "shiori",
+          "result": {
+            "diary": "晚上读了一会儿推理小说，后来吃了自己做的饭。我喜欢这样慢悠悠的晚上。下回读书，想给自己留点时间写笔记。",
+            "refs": [
+              "m-1",
+              "m-2"
+            ],
+            "summaries": [
+              {
+                "text": "今晚读推理小说的那段时间，我觉得挺自在。",
+                "refs": [
+                  "m-1"
+                ]
+              }
+            ],
+            "mode": "model"
+          },
+          "goalMenu": [
+            {
+              "key": "reading-corner",
+              "label": "找几段安静的时间记阅读笔记"
+            },
+            {
+              "key": "headphones",
+              "label": "留两个晚上听喜欢的音乐"
+            },
+            {
+              "key": "river-path",
+              "label": "沿着河岸分两次走走"
+            }
+          ],
+          "frame": {
+            "profile": [
+              "小林诗织，高中二年级",
+              "明显喜欢阅读（常在书架前慢慢选书）；明显喜欢音乐（习惯在读完书后听一会儿）；较为喜欢一个人走走（不用同伴也能享受一段路）",
+              "",
+              "较为看重真话（不爱把传闻当事实）；较为按照自己的节奏做事（重要的事会认真做完）",
+              "明显安静独立（不太在乎旁人的评判）",
+              "体力尚可",
+              "身体很舒适",
+              "这会儿心情轻松，有兴致聊聊",
+              "对神明的话有些戒备，还不太相信承诺；有心事时通常先自己想想",
+              "诗织的家",
+              "暂时歇一会儿",
+              "饱腹感较高、补水状况平稳",
+              "周围没有特别动静",
+              "近来通常比较放松",
+              "长期的压力起伏不大",
+              "个人目标：完成一周的阅读笔记",
+              "同处人物：",
+              "人物投影 v1",
+              "2026-12-06 23:59"
+            ],
+            "recent": [],
+            "evidence": [
+              {
+                "ref": "m-1",
+                "text": "2026-12-06 19:27 亲历：完成了读推理小说"
+              },
+              {
+                "ref": "m-2",
+                "text": "2026-12-06 21:55 亲历：完成了吃自己做的饭"
+              }
+            ]
+          }
+        }
+      ],
+      "modelChains": [
+        [
+          "model-s-20793",
+          {
+            "id": "model-s-20793",
+            "definition": "graph-s-20793",
+            "version": 1,
+            "origin": 1796601600000,
+            "deadline": 1796677200000,
+            "status": "pending",
+            "node": "n0",
+            "entered": false,
+            "visits": {},
+            "timer": {
+              "at": 1796657400000,
+              "sequence": 192
+            },
+            "latest": null,
+            "causes": [
+              "f-8"
+            ],
+            "slot": null,
+            "locks": {},
+            "started": false,
+            "frozenAt": null,
+            "decision": {
+              "reasons": [
+                "awaiting-opening"
+              ]
+            },
+            "traitsSettled": false
+          }
+        ]
+      ]
+    },
+    {
+      "at": 1796688000000,
+      "callsSoFar": 10,
+      "state": {
+        "nowMs": 1796688000000,
+        "trust": 13,
+        "dependency": 18,
+        "cash": 123,
+        "place": "room",
+        "active": [
+          "sleep"
+        ],
+        "facts": 49,
+        "observations": 24,
+        "activeChains": 15,
+        "archivedChains": 6
+      },
+      "jobs": [
+        {
+          "id": "d-lead-20794",
+          "owner": "d-lead-20794",
+          "actor": "lead",
+          "task": "daily",
+          "created": 1796688000000,
+          "until": null,
+          "status": "done",
+          "attempt": 1,
+          "refs": [
+            "m-12",
+            "m-13",
+            "m-14",
+            "m-15",
+            "m-17",
+            "m-18",
+            "m-19",
+            "m-20"
+          ],
+          "error": null
+        },
+        {
+          "id": "d-chinatsu-20794",
+          "owner": "d-chinatsu-20794",
+          "actor": "chinatsu",
+          "task": "daily",
+          "created": 1796688000000,
+          "until": null,
+          "status": "done",
+          "attempt": 1,
+          "refs": [
+            "m-8",
+            "m-9"
+          ],
+          "error": null
+        },
+        {
+          "id": "d-rina-20794",
+          "owner": "d-rina-20794",
+          "actor": "rina",
+          "task": "daily",
+          "created": 1796688000000,
+          "until": null,
+          "status": "done",
+          "attempt": 1,
+          "refs": [
+            "m-5",
+            "m-6"
+          ],
+          "error": null
+        },
+        {
+          "id": "d-shiori-20794",
+          "owner": "d-shiori-20794",
+          "actor": "shiori",
+          "task": "daily",
+          "created": 1796688000000,
+          "until": null,
+          "status": "done",
+          "attempt": 1,
+          "refs": [
+            "m-4",
+            "m-5",
+            "m-6"
+          ],
+          "error": null
+        },
+        {
+          "id": "s-20794",
+          "owner": "20794",
+          "actor": null,
+          "task": "story",
+          "created": 1796688000000,
+          "until": 1796774400000,
+          "status": "done",
+          "attempt": 1,
+          "refs": [],
+          "error": null
+        }
+      ],
+      "pages": [
+        {
+          "day": 20794,
+          "actor": "lead",
+          "result": {
+            "diary": "班上又有人拿那半截话起哄。可今天最让我难过的，是分组时没人叫我。回家照约算了算下周的饭钱，知道什么时候自己做更省了。吃着自己做的饭，想到省下的钱还在，心里踏实了些。作业有一处还没弄懂，我在页边留了个记号，下回就从那里接着想。",
+            "refs": [
+              "m-12",
+              "m-14",
+              "m-15",
+              "m-17",
+              "m-18"
+            ],
+            "summaries": [
+              {
+                "text": "吃上自己做的饭，还能多留一点生活费，这让我觉得踏实。",
+                "refs": [
+                  "m-14",
+                  "m-17"
+                ]
+              }
+            ],
+            "mode": "model"
+          },
+          "goalMenu": [
+            {
+              "key": "sketch-pages",
+              "label": "给平常的日子画两页速写"
+            },
+            {
+              "key": "home-meals",
+              "label": "给自己做几顿热饭"
+            },
+            {
+              "key": "book-notes",
+              "label": "隔几天再接着读那本书"
+            }
+          ],
+          "frame": {
+            "profile": [
+              "朝仓澪，高中二年级",
+              "较为喜欢推理小说（偶尔去书店找书）；较为喜欢用速写本画生活小事（有时愿意聊一笔难画的地方）；较为喜欢草莓牛奶和布丁（挑点心时常留意这两样）；较为喜欢室内听雨（雨天留意窗边的声音）；较为喜欢傍晚散步（享受独处的时间）",
+              "较为规划开支（花钱前会想想还需要买什么）",
+              "明显重视责任（愿意完成自己答应的事）；明显珍惜物品（会考虑是不是浪费）；明显珍惜稳定真诚的关系（比较在意对方是否守信）",
+              "较为温柔（会留意别人的感受）；较为俏皮（熟悉时偶尔打趣）；较为好奇（新鲜事物容易引起兴趣）；较为有主见（有不同意见时会保留立场）；较为固执（想定的事不容易改口）",
+              "体力尚可",
+              "身体还算舒服",
+              "这会儿心情还算平静",
+              "对神明的话有些戒备，还不太相信承诺；有心事时通常先自己想想",
+              "澪的公寓",
+              "睡觉",
+              "饱腹感较高、补水状况平稳",
+              "最近想多留一点生活费",
+              "近来偶有放松的时候",
+              "这些日子心事比较重，不容易安心",
+              "个人目标：恢复学业成绩；拥有能放心倾诉的朋友",
+              "同处人物：",
+              "人物投影 v1",
+              "2026-12-07 23:59"
+            ],
+            "recent": [],
+            "evidence": [
+              {
+                "ref": "m-12",
+                "text": "2026-12-07 13:35 亲历：班上又有人拿那段被截掉上下文的话起哄，分组时我没有被叫上"
+              },
+              {
+                "ref": "m-13",
+                "text": "2026-12-07 15:30 收到通知：约好了在家比较下一周的伙食开支"
+              },
+              {
+                "ref": "m-14",
+                "text": "2026-12-07 16:39 亲历：我比较了接下来一周的伙食开支，知道什么时候做饭更省"
+              },
+              {
+                "ref": "m-15",
+                "text": "2026-12-07 16:39 亲历：如约在家比较下一周的伙食开支"
+              },
+              {
+                "ref": "m-17",
+                "text": "2026-12-07 17:19 亲历：算过开支后，自己做的饭确实吃进了肚子，省下的那笔钱还在。"
+              },
+              {
+                "ref": "m-18",
+                "text": "2026-12-07 18:22 亲历：写作业时我在页边留下了还没弄懂的一处，下次就从那里开始。"
+              },
+              {
+                "ref": "m-19",
+                "text": "2026-12-07 19:30 收到通知：约好了煮一顿简易家常饭"
+              },
+              {
+                "ref": "m-20",
+                "text": "2026-12-07 19:53 亲历：如约煮一顿简易家常饭"
+              }
+            ]
+          }
+        },
+        {
+          "day": 20794,
+          "actor": "chinatsu",
+          "result": {
+            "diary": "今天吃了自己做的饭，后来去公园慢跑了一会儿。我还说不准以后最想跑哪条路，不过下次想跑的时候，我还想去公园。",
+            "refs": [
+              "m-8",
+              "m-9"
+            ],
+            "summaries": [
+              {
+                "text": "我想再去公园跑跑，慢慢找到自己的节奏。",
+                "refs": [
+                  "m-9"
+                ]
+              }
+            ],
+            "mode": "model"
+          },
+          "goalMenu": [
+            {
+              "key": "park-laps",
+              "label": "去公园跑几次，找找自己的节奏"
+            },
+            {
+              "key": "cafe-break",
+              "label": "挑个下午慢慢喝杯东西"
+            },
+            {
+              "key": "packed-lunch",
+              "label": "备两次能带出门的饭"
+            }
+          ],
+          "frame": {
+            "profile": [
+              "藤原千夏，高中二年级",
+              "较为喜欢放学后慢跑（动起来反而容易整理心情）；较为喜欢与人坐下来喝东西（假日会去咖啡厅坐一会儿）",
+              "",
+              "明显重视集体认同（会留意大家怎么看自己）；较为珍惜旧情（记得一起度过的好时光）；较为在意自己答应的事（不想给家里添麻烦）",
+              "明显开朗随和（容易和身边的人聊起来）",
+              "体力尚可",
+              "身体很舒适",
+              "这会儿心情还算平静",
+              "对神明的话有些戒备，还不太相信承诺；有心事时通常先自己想想",
+              "千夏的家",
+              "睡觉",
+              "饱腹感较高、补水状况较高",
+              "周围没有特别动静",
+              "近来偶有放松的时候",
+              "长期的压力起伏不大",
+              "个人目标：找到一条想长期跑下去的路线；去公园跑几次，找找自己的节奏",
+              "同处人物：",
+              "人物投影 v1",
+              "2026-12-07 23:59"
+            ],
+            "recent": [],
+            "evidence": [
+              {
+                "ref": "m-8",
+                "text": "2026-12-07 16:22 亲历：完成了吃自己做的饭"
+              },
+              {
+                "ref": "m-9",
+                "text": "2026-12-07 17:08 亲历：完成了在公园绕一圈慢跑"
+              }
+            ]
+          }
+        },
+        {
+          "day": 20794,
+          "actor": "rina",
+          "result": {
+            "diary": "今天吃了自己做的饭，晚上在公园慢跑了一会儿。要是分几天接着练，我倒想看看自己能跑出什么成绩。今晚先歇会儿。",
+            "refs": [
+              "m-5",
+              "m-6"
+            ],
+            "summaries": [
+              {
+                "text": "我还想在公园跑跑，看看自己能练成什么样。",
+                "refs": [
+                  "m-6"
+                ]
+              }
+            ],
+            "mode": "model"
+          },
+          "goalMenu": [
+            {
+              "key": "rehearse",
+              "label": "把自己的练习分到几天做"
+            },
+            {
+              "key": "screening",
+              "label": "给想看的片子留出一晚"
+            },
+            {
+              "key": "project-notes",
+              "label": "分两天理好手头的作业"
+            }
+          ],
+          "frame": {
+            "profile": [
+              "水野莉奈，高中二年级",
+              "较为对电影感兴趣（留心新上映的电影）；较为喜欢有目标的训练（练习想跑出自己的成绩）",
+              "",
+              "明显在意地位与面子（不喜欢当众认错）；较为在意成果（愿意为能看见的成绩用力）",
+              "明显擅长和人打交道（会注意谁站在哪一边）；明显好胜（喜欢看得见的进步）",
+              "体力尚可",
+              "身体很舒适",
+              "这会儿心情还算平静",
+              "对神明的话有些戒备，还不太相信承诺；有心事时通常先自己想想",
+              "莉奈的家",
+              "暂时歇一会儿",
+              "饱腹感平稳、补水状况较高",
+              "周围没有特别动静",
+              "近来偶有放松的时候",
+              "长期的压力起伏不大",
+              "个人目标：把学校的新作业做好",
+              "同处人物：",
+              "人物投影 v1",
+              "2026-12-07 23:59"
+            ],
+            "recent": [],
+            "evidence": [
+              {
+                "ref": "m-5",
+                "text": "2026-12-07 17:01 亲历：完成了吃自己做的饭"
+              },
+              {
+                "ref": "m-6",
+                "text": "2026-12-07 19:46 亲历：完成了在公园绕一圈慢跑"
+              }
+            ]
+          }
+        },
+        {
+          "day": 20794,
+          "actor": "shiori",
+          "result": {
+            "diary": "午后我读了会儿推理小说，傍晚吃了自己做的饭。晚上又读了会儿推理小说。照自己的节奏慢慢读，还挺自在的。下次想留点时间记阅读笔记。",
+            "refs": [
+              "m-4",
+              "m-5",
+              "m-6"
+            ],
+            "summaries": [
+              {
+                "text": "午后和晚上都能读会儿推理小说，我喜欢这样的节奏。",
+                "refs": [
+                  "m-4",
+                  "m-6"
+                ]
+              }
+            ],
+            "mode": "model"
+          },
+          "goalMenu": [
+            {
+              "key": "reading-corner",
+              "label": "找几段安静的时间记阅读笔记"
+            },
+            {
+              "key": "headphones",
+              "label": "留两个晚上听喜欢的音乐"
+            },
+            {
+              "key": "river-path",
+              "label": "沿着河岸分两次走走"
+            }
+          ],
+          "frame": {
+            "profile": [
+              "小林诗织，高中二年级",
+              "明显喜欢阅读（常在书架前慢慢选书）；明显喜欢音乐（习惯在读完书后听一会儿）；较为喜欢一个人走走（不用同伴也能享受一段路）",
+              "",
+              "较为看重真话（不爱把传闻当事实）；较为按照自己的节奏做事（重要的事会认真做完）",
+              "明显安静独立（不太在乎旁人的评判）",
+              "体力尚可",
+              "身体很舒适",
+              "这会儿心情轻松，有兴致聊聊",
+              "对神明的话有些戒备，还不太相信承诺；有心事时通常先自己想想",
+              "诗织的家",
+              "睡觉",
+              "饱腹感较高、补水状况较高",
+              "周围没有特别动静",
+              "近来通常比较放松",
+              "长期的压力起伏不大",
+              "个人目标：完成一周的阅读笔记",
+              "同处人物：",
+              "人物投影 v1",
+              "2026-12-07 23:59"
+            ],
+            "recent": [],
+            "evidence": [
+              {
+                "ref": "m-4",
+                "text": "2026-12-07 13:15 亲历：完成了读推理小说"
+              },
+              {
+                "ref": "m-5",
+                "text": "2026-12-07 17:02 亲历：完成了吃自己做的饭"
+              },
+              {
+                "ref": "m-6",
+                "text": "2026-12-07 20:41 亲历：完成了读推理小说"
+              }
+            ]
+          }
+        }
+      ],
+      "modelChains": [
+        [
+          "model-s-20794",
+          {
+            "id": "model-s-20794",
+            "definition": "graph-s-20794",
+            "version": 1,
+            "origin": 1796688000000,
+            "deadline": 1796827200000,
+            "status": "pending",
+            "node": "n0",
+            "entered": false,
+            "visits": {},
+            "timer": {
+              "at": 1796742000000,
+              "sequence": 662
+            },
+            "latest": null,
+            "causes": [
+              "f-16",
+              "f-6"
+            ],
+            "slot": null,
+            "locks": {},
+            "started": false,
+            "frozenAt": null,
+            "decision": {
+              "reasons": [
+                "awaiting-opening"
+              ]
+            },
+            "traitsSettled": false
+          }
+        ],
+        [
+          "model-s-20793",
+          {
+            "id": "model-s-20793",
+            "definition": "graph-s-20793",
+            "version": 1,
+            "origin": 1796601600000,
+            "deadline": 1796677200000,
+            "status": "completed",
+            "node": "n3-do",
+            "entered": true,
+            "visits": {
+              "n0": 1,
+              "n0-do": 1,
+              "n1": 1,
+              "n3": 1,
+              "n3-do": 1
+            },
+            "timer": null,
+            "latest": "f-46",
+            "causes": [],
+            "slot": null,
+            "locks": {},
+            "started": true,
+            "frozenAt": null,
+            "decision": {
+              "reasons": [],
+              "result": "done"
+            },
+            "traitsSettled": false
+          }
+        ]
+      ]
+    }
+  ],
+  "modelChains": [
+    [
+      "model-s-20793",
+      {
+        "id": "model-s-20793",
+        "definition": "graph-s-20793",
+        "version": 1,
+        "origin": 1796601600000,
+        "deadline": 1796677200000,
+        "status": "completed",
+        "node": "n3-do",
+        "entered": true,
+        "visits": {
+          "n0": 1,
+          "n0-do": 1,
+          "n1": 1,
+          "n3": 1,
+          "n3-do": 1
+        },
+        "timer": null,
+        "latest": "f-46",
+        "causes": [],
+        "slot": null,
+        "locks": {},
+        "started": true,
+        "frozenAt": null,
+        "decision": {
+          "reasons": [],
+          "result": "done"
+        },
+        "traitsSettled": false
+      }
+    ],
+    [
+      "model-s-20794",
+      {
+        "id": "model-s-20794",
+        "definition": "graph-s-20794",
+        "version": 1,
+        "origin": 1796688000000,
+        "deadline": 1796827200000,
+        "status": "failed",
+        "node": "n0-do",
+        "entered": true,
+        "visits": {
+          "n0": 1,
+          "n0-do": 1
+        },
+        "timer": null,
+        "latest": "f-58",
+        "causes": [],
+        "slot": null,
+        "locks": {},
+        "started": true,
+        "frozenAt": null,
+        "decision": {
+          "reasons": [
+            "activity-interrupted"
+          ],
+          "result": "blocked"
+        },
+        "traitsSettled": false
+      }
+    ]
+  ],
+  "modelFacts": [
+    {
+      "chain": "model-s-20793",
+      "tag": "choice-presented",
+      "kind": "invitation",
+      "importance": 0,
+      "actors": [
+        "lead"
+      ],
+      "place": null,
+      "data": {
+        "node": "n0",
+        "proposedSlot": 1796660220000
+      },
+      "causes": [
+        {
+          "id": "f-8",
+          "reason": "guard-or-trigger"
+        }
+      ],
+      "related": [],
+      "at": 1796657400000,
+      "order": 18,
+      "id": "f-18"
+    },
+    {
+      "chain": "model-s-20793",
+      "tag": "proposal-activity-budget-accept",
+      "kind": "accept",
+      "importance": 1,
+      "actors": [
+        "lead"
+      ],
+      "place": "room",
+      "data": {
+        "node": "n0",
+        "score": 46.910000000000004,
+        "reasons": []
+      },
+      "causes": [
+        {
+          "id": "f-18",
+          "reason": "previous-step"
+        }
+      ],
+      "related": [],
+      "at": 1796657400000,
+      "order": 19,
+      "id": "f-19"
+    },
+    {
+      "chain": "model-s-20793",
+      "tag": "travel-result",
+      "kind": "execution",
+      "importance": 1,
+      "actors": [
+        "lead"
+      ],
+      "place": "room",
+      "data": {
+        "action": "walk",
+        "actor": "lead",
+        "phase": "complete",
+        "serial": 30
+      },
+      "causes": [
+        {
+          "id": "f-19",
+          "reason": "previous-step"
+        }
+      ],
+      "related": [],
+      "at": 1796660220000,
+      "order": 20,
+      "id": "f-20"
+    },
+    {
+      "chain": "model-s-20793",
+      "tag": "appointment-started",
+      "kind": "activity",
+      "importance": 2,
+      "actors": [
+        "lead"
+      ],
+      "place": "room",
+      "data": {
+        "action": "make-budget"
+      },
+      "causes": [
+        {
+          "id": "f-20",
+          "reason": "previous-step"
+        }
+      ],
+      "related": [],
+      "at": 1796660220000,
+      "order": 21,
+      "id": "f-21"
+    },
+    {
+      "chain": "model-s-20793",
+      "tag": "activity-result",
+      "kind": "execution",
+      "importance": 1,
+      "actors": [
+        "lead"
+      ],
+      "place": "room",
+      "data": {
+        "action": "make-budget",
+        "actor": "lead",
+        "phase": "complete",
+        "serial": 32
+      },
+      "causes": [
+        {
+          "id": "f-21",
+          "reason": "previous-step"
+        }
+      ],
+      "related": [],
+      "at": 1796661540000,
+      "order": 23,
+      "id": "f-23"
+    },
+    {
+      "chain": "model-s-20793",
+      "tag": "proposal-activity-budget-done",
+      "kind": "done",
+      "importance": 1,
+      "actors": [
+        "lead"
+      ],
+      "place": "room",
+      "data": {
+        "node": "n0-do",
+        "score": null,
+        "reasons": []
+      },
+      "causes": [
+        {
+          "id": "f-23",
+          "reason": "previous-step"
+        },
+        {
+          "id": "f-19",
+          "reason": "original-appointment"
+        }
+      ],
+      "related": [],
+      "at": 1796661540000,
+      "order": 24,
+      "id": "f-24"
+    },
+    {
+      "chain": "model-s-20793",
+      "tag": "proposal-condition-has-ingredients-met",
+      "kind": "done",
+      "importance": 1,
+      "actors": [],
+      "place": null,
+      "data": {
+        "node": "n1",
+        "score": null,
+        "reasons": []
+      },
+      "causes": [
+        {
+          "id": "f-24",
+          "reason": "previous-step"
+        }
+      ],
+      "related": [],
+      "at": 1796665800000,
+      "order": 30,
+      "id": "f-30"
+    },
+    {
+      "chain": "model-s-20793",
+      "tag": "choice-presented",
+      "kind": "invitation",
+      "importance": 0,
+      "actors": [
+        "lead"
+      ],
+      "place": null,
+      "data": {
+        "node": "n3",
+        "proposedSlot": 1796671800000
+      },
+      "causes": [
+        {
+          "id": "f-30",
+          "reason": "previous-step"
+        }
+      ],
+      "related": [],
+      "at": 1796671800000,
+      "order": 41,
+      "id": "f-41"
+    },
+    {
+      "chain": "model-s-20793",
+      "tag": "proposal-activity-cook-accept",
+      "kind": "accept",
+      "importance": 1,
+      "actors": [
+        "lead"
+      ],
+      "place": "room",
+      "data": {
+        "node": "n3",
+        "score": 61.15,
+        "reasons": []
+      },
+      "causes": [
+        {
+          "id": "f-41",
+          "reason": "previous-step"
+        }
+      ],
+      "related": [],
+      "at": 1796671800000,
+      "order": 42,
+      "id": "f-42"
+    },
+    {
+      "chain": "model-s-20793",
+      "tag": "appointment-started",
+      "kind": "activity",
+      "importance": 2,
+      "actors": [
+        "lead"
+      ],
+      "place": "room",
+      "data": {
+        "action": "cook"
+      },
+      "causes": [
+        {
+          "id": "f-42",
+          "reason": "previous-step"
+        }
+      ],
+      "related": [],
+      "at": 1796671800000,
+      "order": 43,
+      "id": "f-43"
+    },
+    {
+      "chain": "model-s-20793",
+      "tag": "activity-result",
+      "kind": "execution",
+      "importance": 1,
+      "actors": [
+        "lead"
+      ],
+      "place": "room",
+      "data": {
+        "action": "cook",
+        "actor": "lead",
+        "phase": "complete",
+        "serial": 44
+      },
+      "causes": [
+        {
+          "id": "f-43",
+          "reason": "previous-step"
+        }
+      ],
+      "related": [],
+      "at": 1796673180000,
+      "order": 44,
+      "id": "f-44"
+    },
+    {
+      "chain": "model-s-20793",
+      "tag": "proposal-activity-cook-done",
+      "kind": "done",
+      "importance": 1,
+      "actors": [
+        "lead"
+      ],
+      "place": "room",
+      "data": {
+        "node": "n3-do",
+        "score": null,
+        "reasons": []
+      },
+      "causes": [
+        {
+          "id": "f-44",
+          "reason": "previous-step"
+        },
+        {
+          "id": "f-42",
+          "reason": "original-appointment"
+        }
+      ],
+      "related": [],
+      "at": 1796673180000,
+      "order": 45,
+      "id": "f-45"
+    },
+    {
+      "chain": "model-s-20793",
+      "tag": "chain-completed",
+      "kind": "completed",
+      "importance": 2,
+      "actors": [],
+      "place": null,
+      "data": {
+        "reason": "done"
+      },
+      "causes": [
+        {
+          "id": "f-45",
+          "reason": "previous-step"
+        }
+      ],
+      "related": [],
+      "at": 1796673180000,
+      "order": 46,
+      "id": "f-46"
+    },
+    {
+      "chain": "model-s-20794",
+      "tag": "choice-presented",
+      "kind": "invitation",
+      "importance": 0,
+      "actors": [
+        "rina"
+      ],
+      "place": null,
+      "data": {
+        "node": "n0",
+        "proposedSlot": 1796745900000
+      },
+      "causes": [
+        {
+          "id": "f-16",
+          "reason": "guard-or-trigger"
+        },
+        {
+          "id": "f-6",
+          "reason": "guard-or-trigger"
+        }
+      ],
+      "related": [],
+      "at": 1796742000000,
+      "order": 50,
+      "id": "f-50"
+    },
+    {
+      "chain": "model-s-20794",
+      "tag": "proposal-activity-project-accept",
+      "kind": "accept",
+      "importance": 1,
+      "actors": [
+        "rina"
+      ],
+      "place": "library",
+      "data": {
+        "node": "n0",
+        "score": 22.65,
+        "reasons": [
+          "schedule:rina:club"
+        ]
+      },
+      "causes": [
+        {
+          "id": "f-50",
+          "reason": "previous-step"
+        }
+      ],
+      "related": [],
+      "at": 1796742000000,
+      "order": 51,
+      "id": "f-51"
+    },
+    {
+      "chain": "model-s-20794",
+      "tag": "travel-result",
+      "kind": "execution",
+      "importance": 1,
+      "actors": [
+        "rina"
+      ],
+      "place": "library",
+      "data": {
+        "action": "walk",
+        "actor": "rina",
+        "phase": "complete",
+        "serial": 57
+      },
+      "causes": [
+        {
+          "id": "f-51",
+          "reason": "previous-step"
+        }
+      ],
+      "related": [],
+      "at": 1796745900000,
+      "order": 52,
+      "id": "f-52"
+    },
+    {
+      "chain": "model-s-20794",
+      "tag": "appointment-started",
+      "kind": "activity",
+      "importance": 2,
+      "actors": [
+        "rina"
+      ],
+      "place": "library",
+      "data": {
+        "action": "team-project"
+      },
+      "causes": [
+        {
+          "id": "f-52",
+          "reason": "previous-step"
+        }
+      ],
+      "related": [],
+      "at": 1796745900000,
+      "order": 53,
+      "id": "f-53"
+    },
+    {
+      "chain": "model-s-20794",
+      "tag": "activity-result",
+      "kind": "execution",
+      "importance": 1,
+      "actors": [
+        "rina"
+      ],
+      "place": "library",
+      "data": {
+        "action": "team-project",
+        "actor": "rina",
+        "phase": "interrupt",
+        "serial": 59
+      },
+      "causes": [
+        {
+          "id": "f-53",
+          "reason": "previous-step"
+        }
+      ],
+      "related": [],
+      "at": 1796746800000,
+      "order": 56,
+      "id": "f-56"
+    },
+    {
+      "chain": "model-s-20794",
+      "tag": "proposal-activity-project-blocked",
+      "kind": "blocked",
+      "importance": 1,
+      "actors": [],
+      "place": "library",
+      "data": {
+        "node": "n0-do",
+        "score": null,
+        "reasons": [
+          "activity-interrupted"
+        ]
+      },
+      "causes": [
+        {
+          "id": "f-56",
+          "reason": "previous-step"
+        },
+        {
+          "id": "f-51",
+          "reason": "original-appointment"
+        }
+      ],
+      "related": [],
+      "at": 1796746800000,
+      "order": 57,
+      "id": "f-57"
+    },
+    {
+      "chain": "model-s-20794",
+      "tag": "chain-failed",
+      "kind": "failed",
+      "importance": 2,
+      "actors": [],
+      "place": null,
+      "data": {
+        "reason": "blocked"
+      },
+      "causes": [
+        {
+          "id": "f-57",
+          "reason": "previous-step"
+        }
+      ],
+      "related": [],
+      "at": 1796746800000,
+      "order": 58,
+      "id": "f-58"
+    }
+  ],
+  "goalSuggestions": [
+    {
+      "atMs": 1796601600000,
+      "kind": "note",
+      "id": "intention.proposed",
+      "payload": {
+        "actor": "lead",
+        "key": "sketch-pages",
+        "day": 20793,
+        "ref": "m-9"
+      }
+    },
+    {
+      "atMs": 1796601600000,
+      "kind": "note",
+      "id": "intention.proposed",
+      "payload": {
+        "actor": "chinatsu",
+        "key": "park-laps",
+        "day": 20793,
+        "ref": "m-5"
+      }
+    },
+    {
+      "atMs": 1796601600000,
+      "kind": "note",
+      "id": "intention.proposed",
+      "payload": {
+        "actor": "shiori",
+        "key": "reading-corner",
+        "day": 20793,
+        "ref": "m-1"
+      }
+    },
+    {
+      "atMs": 1796688000000,
+      "kind": "note",
+      "id": "intention.proposal-ignored",
+      "payload": {
+        "actor": "lead",
+        "day": 20794
+      }
+    },
+    {
+      "atMs": 1796688000000,
+      "kind": "note",
+      "id": "intention.proposed",
+      "payload": {
+        "actor": "chinatsu",
+        "key": "park-laps",
+        "day": 20794,
+        "ref": "m-9"
+      }
+    },
+    {
+      "atMs": 1796688000000,
+      "kind": "note",
+      "id": "intention.proposed",
+      "payload": {
+        "actor": "rina",
+        "key": "rehearse",
+        "day": 20794,
+        "ref": "m-6"
+      }
+    },
+    {
+      "atMs": 1796688000000,
+      "kind": "note",
+      "id": "intention.proposed",
+      "payload": {
+        "actor": "shiori",
+        "key": "reading-corner",
+        "day": 20794,
+        "ref": "m-6"
+      }
+    }
+  ],
+  "personal": {
+    "lead": {
+      "version": 1,
+      "reviewed": 20794,
+      "practice": {
+        "home-cooking": {
+          "strength": 0,
+          "days": [
+            {
+              "at": 1796662920000,
+              "action": "cook",
+              "serial": 33,
+              "place": "room"
+            }
+          ]
+        },
+        "sketching": {
+          "strength": 0,
+          "days": [
+            {
+              "at": 1796675520000,
+              "action": "sketch",
+              "serial": 46,
+              "place": "room"
+            }
+          ]
+        }
+      },
+      "focus": null,
+      "reflection": null
+    },
+    "chinatsu": {
+      "version": 1,
+      "reviewed": 20794,
+      "practice": {
+        "running": {
+          "strength": 0,
+          "days": [
+            {
+              "at": 1796663280000,
+              "action": "park-run",
+              "serial": 34,
+              "place": "park"
+            },
+            {
+              "at": 1796748300000,
+              "action": "park-run",
+              "serial": 65,
+              "place": "park"
+            }
+          ]
+        }
+      },
+      "focus": {
+        "id": "intention-chinatsu-park-laps-20794",
+        "key": "park-laps",
+        "steps": [
+          "f-27",
+          "f-60"
+        ],
+        "lastDay": 20795
+      },
+      "reflection": {
+        "key": "park-laps",
+        "day": 20794,
+        "ref": "m-9"
+      }
+    },
+    "rina": {
+      "version": 1,
+      "reviewed": 20794,
+      "practice": {
+        "cinema": {
+          "strength": 0,
+          "days": [
+            {
+              "at": 1796670720000,
+              "action": "movie",
+              "serial": 31,
+              "place": "cinema"
+            }
+          ]
+        },
+        "training": {
+          "strength": 0,
+          "days": [
+            {
+              "at": 1796672760000,
+              "action": "park-run",
+              "serial": 33,
+              "place": "park"
+            }
+          ]
+        },
+        "notes": {
+          "strength": 0,
+          "days": [
+            {
+              "at": 1796677260000,
+              "action": "homework",
+              "serial": 36,
+              "place": "rina-home"
+            },
+            {
+              "at": 1796750400000,
+              "action": "team-project",
+              "serial": 64,
+              "place": "library"
+            }
+          ]
+        }
+      },
+      "focus": {
+        "id": "intention-rina-rehearse-20795",
+        "key": "rehearse",
+        "steps": [],
+        "lastDay": null
+      },
+      "reflection": {
+        "key": "rehearse",
+        "day": 20794,
+        "ref": "m-6"
+      }
+    },
+    "shiori": {
+      "version": 1,
+      "reviewed": 20794,
+      "practice": {
+        "reading": {
+          "strength": 0,
+          "days": [
+            {
+              "at": 1796649347594,
+              "action": "read",
+              "serial": 24,
+              "place": "classroom"
+            },
+            {
+              "at": 1796738400000,
+              "action": "read",
+              "serial": 67,
+              "place": "classroom"
+            }
+          ]
+        },
+        "listening": {
+          "strength": 0,
+          "days": [
+            {
+              "at": 1796664360000,
+              "action": "listen-music",
+              "serial": 33,
+              "place": "shiori-home"
+            }
+          ]
+        },
+        "walking": {
+          "strength": 0,
+          "days": [
+            {
+              "at": 1796669400000,
+              "action": "street-walk",
+              "serial": 40,
+              "place": "street"
+            },
+            {
+              "at": 1796750160000,
+              "action": "riverside",
+              "serial": 73,
+              "place": "river"
+            }
+          ]
+        }
+      },
+      "focus": {
+        "id": "intention-shiori-reading-corner-20795",
+        "key": "reading-corner",
+        "steps": [
+          "f-49"
+        ],
+        "lastDay": 20795
+      },
+      "reflection": {
+        "key": "reading-corner",
+        "day": 20794,
+        "ref": "m-6"
+      }
+    }
+  },
+  "personalFacts": [
+    {
+      "chain": "intention-chinatsu-park-laps-20794",
+      "tag": "intention-adopted",
+      "kind": "personal",
+      "importance": 1,
+      "actors": [
+        "chinatsu"
+      ],
+      "place": null,
+      "data": {
+        "key": "park-laps",
+        "motive": "自己的偏好",
+        "trait": "fitness",
+        "reflection": null,
+        "description": "藤原千夏想试试「去公园跑几次，找找自己的节奏」。"
+      },
+      "causes": [],
+      "related": [],
+      "at": 1796601600000,
+      "order": 14,
+      "id": "f-14"
+    },
+    {
+      "chain": "intention-rina-screening-20794",
+      "tag": "intention-adopted",
+      "kind": "personal",
+      "importance": 1,
+      "actors": [
+        "rina"
+      ],
+      "place": null,
+      "data": {
+        "key": "screening",
+        "motive": "自己的偏好",
+        "trait": "screen",
+        "reflection": null,
+        "description": "水野莉奈想试试「给想看的片子留出一晚」。"
+      },
+      "causes": [],
+      "related": [],
+      "at": 1796601600000,
+      "order": 15,
+      "id": "f-15"
+    },
+    {
+      "chain": "intention-chinatsu-park-laps-20794",
+      "tag": "intention-step",
+      "kind": "personal",
+      "importance": 1,
+      "actors": [
+        "chinatsu"
+      ],
+      "place": "park",
+      "data": {
+        "at": 1796663280000,
+        "action": "park-run",
+        "serial": 34,
+        "place": "park",
+        "step": 1,
+        "description": "藤原千夏完成了「在公园绕一圈慢跑」，是这次目标的第 1 天。"
+      },
+      "causes": [
+        {
+          "id": "f-14",
+          "reason": "previous-step"
+        }
+      ],
+      "related": [],
+      "at": 1796663280000,
+      "order": 27,
+      "id": "f-27"
+    },
+    {
+      "chain": "intention-rina-screening-20794",
+      "tag": "intention-target",
+      "kind": "personal",
+      "importance": 1,
+      "actors": [
+        "rina"
+      ],
+      "place": "cinema",
+      "data": {
+        "at": 1796670720000,
+        "action": "movie",
+        "serial": 31,
+        "place": "cinema",
+        "step": 1,
+        "description": "水野莉奈完成了「在电影院看一部片子」，是这次目标的第 1 天。"
+      },
+      "causes": [
+        {
+          "id": "f-15",
+          "reason": "previous-step"
+        }
+      ],
+      "related": [],
+      "at": 1796670720000,
+      "order": 36,
+      "id": "f-36"
+    },
+    {
+      "chain": "intention-rina-screening-20794",
+      "tag": "intention-fulfilled",
+      "kind": "done",
+      "importance": 1,
+      "actors": [],
+      "place": null,
+      "data": {
+        "node": "pursue",
+        "score": null,
+        "reasons": []
+      },
+      "causes": [
+        {
+          "id": "f-36",
+          "reason": "previous-step"
+        }
+      ],
+      "related": [],
+      "at": 1796670720000,
+      "order": 39,
+      "id": "f-39"
+    },
+    {
+      "chain": "intention-rina-rehearse-20795",
+      "tag": "intention-adopted",
+      "kind": "personal",
+      "importance": 1,
+      "actors": [
+        "rina"
+      ],
+      "place": null,
+      "data": {
+        "key": "rehearse",
+        "motive": "近来亲自做过的事",
+        "trait": "fitness",
+        "reflection": null,
+        "description": "水野莉奈想试试「把自己的练习分到几天做」。"
+      },
+      "causes": [
+        {
+          "id": "f-40",
+          "reason": "guard-or-trigger"
+        }
+      ],
+      "related": [],
+      "at": 1796688000000,
+      "order": 47,
+      "id": "f-47"
+    },
+    {
+      "chain": "intention-shiori-reading-corner-20795",
+      "tag": "intention-adopted",
+      "kind": "personal",
+      "importance": 1,
+      "actors": [
+        "shiori"
+      ],
+      "place": null,
+      "data": {
+        "key": "reading-corner",
+        "motive": "日记里的打算",
+        "trait": "detective",
+        "reflection": {
+          "key": "reading-corner",
+          "day": 20793,
+          "ref": "m-1"
+        },
+        "description": "小林诗织想试试「找几段安静的时间记阅读笔记」。"
+      },
+      "causes": [],
+      "related": [],
+      "at": 1796688000000,
+      "order": 48,
+      "id": "f-48"
+    },
+    {
+      "chain": "intention-shiori-reading-corner-20795",
+      "tag": "intention-step",
+      "kind": "personal",
+      "importance": 1,
+      "actors": [
+        "shiori"
+      ],
+      "place": "classroom",
+      "data": {
+        "at": 1796738400000,
+        "action": "read",
+        "serial": 67,
+        "place": "classroom",
+        "step": 1,
+        "description": "小林诗织完成了「读推理小说」，是这次目标的第 1 天。"
+      },
+      "causes": [
+        {
+          "id": "f-48",
+          "reason": "previous-step"
+        }
+      ],
+      "related": [],
+      "at": 1796738400000,
+      "order": 49,
+      "id": "f-49"
+    },
+    {
+      "chain": "intention-chinatsu-park-laps-20794",
+      "tag": "intention-step",
+      "kind": "personal",
+      "importance": 1,
+      "actors": [
+        "chinatsu"
+      ],
+      "place": "park",
+      "data": {
+        "at": 1796748300000,
+        "action": "park-run",
+        "serial": 65,
+        "place": "park",
+        "step": 2,
+        "description": "藤原千夏完成了「在公园绕一圈慢跑」，是这次目标的第 2 天。"
+      },
+      "causes": [
+        {
+          "id": "f-27",
+          "reason": "previous-step"
+        }
+      ],
+      "related": [],
+      "at": 1796748300000,
+      "order": 60,
+      "id": "f-60"
+    }
+  ],
+  "worldSha256": "7aef4e7c261046f1c81fd19779ef2f0351f83ecf2ffda25f63e326b9f935a844",
+  "restoreEqual": true,
+  "calls": [
+    {
+      "id": "01-story-e6fe7256c74c",
+      "task": "story",
+      "inputSha256": "e6fe7256c74c266b8fd72f02858bce8fc08a779137b4ec31b3e896fe5a929725",
+      "outputSha256": "e69f25afc972bd236aa2a47a2818c78d5506d52d0dbf5178b3c1460d175b0f65",
+      "inputBytes": 4891,
+      "outputBytes": 468,
+      "request": "research/p1/agent-run/offline/01-story-e6fe7256c74c.request.json",
+      "response": "research/p1/agent-run/offline/01-story-e6fe7256c74c.response.txt"
+    },
+    {
+      "id": "02-daily-ca4f282ca64e",
+      "task": "daily",
+      "inputSha256": "ca4f282ca64e1adc43cfb51809d182aeecee2c524c098e43fea9e2022c5d6cb6",
+      "outputSha256": "071624b25aff14031c0f1858dd91f97e5af7f68cb6158e85cca7dbbcdc5db8b6",
+      "inputBytes": 2562,
+      "outputBytes": 330,
+      "request": "research/p1/agent-run/offline/02-daily-ca4f282ca64e.request.json",
+      "response": "research/p1/agent-run/offline/02-daily-ca4f282ca64e.response.txt"
+    },
+    {
+      "id": "03-daily-5851563a88e0",
+      "task": "daily",
+      "inputSha256": "5851563a88e0454b1f614e0a1a2c2d82770836857ca66c2def17efd6d15dbb09",
+      "outputSha256": "36db26f92b8f00ec0bcacaee798618f5219e28f4991fcd52c4fdd8c8728edc06",
+      "inputBytes": 2214,
+      "outputBytes": 417,
+      "request": "research/p1/agent-run/offline/03-daily-5851563a88e0.request.json",
+      "response": "research/p1/agent-run/offline/03-daily-5851563a88e0.response.txt"
+    },
+    {
+      "id": "04-daily-c5e42e32b5a6",
+      "task": "daily",
+      "inputSha256": "c5e42e32b5a68b93052fb40664df308f914d252f3ae5c60bd058be08c78b457b",
+      "outputSha256": "23dcde7e1ed042bebc370eea5376c88aaaf54f697623a8839facf86fbebb3cc9",
+      "inputBytes": 2094,
+      "outputBytes": 311,
+      "request": "research/p1/agent-run/offline/04-daily-c5e42e32b5a6.request.json",
+      "response": "research/p1/agent-run/offline/04-daily-c5e42e32b5a6.response.txt"
+    },
+    {
+      "id": "05-daily-99d08f71a78b",
+      "task": "daily",
+      "inputSha256": "99d08f71a78bf03b4cbd08cc1de6c9356112631b211bacf2c8c8144b5c939e2e",
+      "outputSha256": "4ec23754fa6611938be7386a2d69cfe9dbaac2228041a42d6bc7ddcf768233f7",
+      "inputBytes": 2074,
+      "outputBytes": 331,
+      "request": "research/p1/agent-run/offline/05-daily-99d08f71a78b.request.json",
+      "response": "research/p1/agent-run/offline/05-daily-99d08f71a78b.response.txt"
+    },
+    {
+      "id": "06-story-eefab5977cad",
+      "task": "story",
+      "inputSha256": "eefab5977cadebd498b8a635cb4bec08ee70ce04a052535b04b8c72e9095af24",
+      "outputSha256": "d525ad97ec280de0c556fc9991e4a50c429f52020dc0c104f133a0f9b9234611",
+      "inputBytes": 5276,
+      "outputBytes": 303,
+      "request": "research/p1/agent-run/offline/06-story-eefab5977cad.request.json",
+      "response": "research/p1/agent-run/offline/06-story-eefab5977cad.response.txt"
+    },
+    {
+      "id": "07-daily-bb7e4817e968",
+      "task": "daily",
+      "inputSha256": "bb7e4817e9680f36a5a10363874e7ea6eac263e1bcb6a5dacf8c956729f1ad5d",
+      "outputSha256": "9aeb6faf70f10ff75250c78edd2a70549b83d3b028979474905b820bb3a79db5",
+      "inputBytes": 3283,
+      "outputBytes": 561,
+      "request": "research/p1/agent-run/offline/07-daily-bb7e4817e968.request.json",
+      "response": "research/p1/agent-run/offline/07-daily-bb7e4817e968.response.txt"
+    },
+    {
+      "id": "08-daily-75f7cf9b4915",
+      "task": "daily",
+      "inputSha256": "75f7cf9b4915c1d77907fd3f1da30a4c16018e525ebb664a49f29315284c4bc6",
+      "outputSha256": "0cfef5623adfe065068b0c425f71f8d9c80532eaaf549faebd3de13198ec0b9e",
+      "inputBytes": 2146,
+      "outputBytes": 329,
+      "request": "research/p1/agent-run/offline/08-daily-75f7cf9b4915.request.json",
+      "response": "research/p1/agent-run/offline/08-daily-75f7cf9b4915.response.txt"
+    },
+    {
+      "id": "09-daily-590963f937a0",
+      "task": "daily",
+      "inputSha256": "590963f937a024b16420bc9636b4a2377d9b90d17c0584d4c408a286b1516713",
+      "outputSha256": "ea5217ca438dcf4df30fe2d1299a74122e09f48a9281940e3f44c6f9abdac107",
+      "inputBytes": 2058,
+      "outputBytes": 331,
+      "request": "research/p1/agent-run/offline/09-daily-590963f937a0.request.json",
+      "response": "research/p1/agent-run/offline/09-daily-590963f937a0.response.txt"
+    },
+    {
+      "id": "10-daily-3570bc68cca7",
+      "task": "daily",
+      "inputSha256": "3570bc68cca74bb700e066a47ca8a2c8f877e5644e3f6e4d6df4d869eb34724c",
+      "outputSha256": "1fb780fb92ce8bb7e12a8449a44066cc9d9ac79df935ed96299cbc8c6ede3541",
+      "inputBytes": 2136,
+      "outputBytes": 391,
+      "request": "research/p1/agent-run/offline/10-daily-3570bc68cca7.request.json",
+      "response": "research/p1/agent-run/offline/10-daily-3570bc68cca7.response.txt"
+    }
+  ]
+}

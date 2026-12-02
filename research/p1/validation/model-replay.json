@@ -1,0 +1,217 @@
+{
+  "providerCallsDuringReplay": 0,
+  "recordedModel": "gpt-6.2-astra",
+  "contextIsolation": "Each new invocation used a fresh fork_turns=none subagent instructed to read only its exact request and write the raw answer unchanged. Shared filesystem: instruction-level context isolation, not an operating-system sandbox. Earlier recorded answers were reused only for byte-identical task, system and prompt, with verified response hashes.",
+  "results": [
+    {
+      "status": "complete",
+      "route": "neutral",
+      "calls": 2,
+      "worldSha256": "dec3395b648b5088a9fdd55fb75772dd5cfdddf08c68427a06319dbad576686d",
+      "replayEqual": true,
+      "before": {
+        "nowMs": 1796580000000,
+        "trust": 75,
+        "dependency": 5,
+        "cash": 172,
+        "place": "room",
+        "active": [
+          "prepare"
+        ],
+        "facts": 9,
+        "observations": 16,
+        "activeChains": 14,
+        "archivedChains": 0
+      },
+      "after": {
+        "nowMs": 1796580000000,
+        "trust": 75,
+        "dependency": 5,
+        "cash": 172,
+        "place": "room",
+        "active": [
+          "prepare"
+        ],
+        "facts": 9,
+        "observations": 16,
+        "activeChains": 14,
+        "archivedChains": 0
+      }
+    },
+    {
+      "status": "complete",
+      "route": "help",
+      "calls": 2,
+      "worldSha256": "865e19fb2747ce3d89946de623f8406d934bf788800d0ced7fa55c7b8de361fb",
+      "replayEqual": true,
+      "before": {
+        "nowMs": 1796580000000,
+        "trust": 75,
+        "dependency": 5,
+        "cash": 172,
+        "place": "room",
+        "active": [
+          "prepare"
+        ],
+        "facts": 9,
+        "observations": 16,
+        "activeChains": 14,
+        "archivedChains": 0
+      },
+      "after": {
+        "nowMs": 1796666400000,
+        "trust": 75,
+        "dependency": 8,
+        "cash": 130,
+        "place": "room",
+        "active": [
+          "homework"
+        ],
+        "facts": 26,
+        "observations": 16,
+        "activeChains": 13,
+        "archivedChains": 4
+      }
+    },
+    {
+      "status": "complete",
+      "route": "privacy",
+      "calls": 2,
+      "worldSha256": "18bd6ce1cd186762dea72768b88cbe65392cfe99279b2a2ed3e32f8e60f2b1e2",
+      "replayEqual": true,
+      "before": {
+        "nowMs": 1796580000000,
+        "trust": 75,
+        "dependency": 75,
+        "cash": 172,
+        "place": "room",
+        "active": [
+          "prepare"
+        ],
+        "facts": 9,
+        "observations": 16,
+        "activeChains": 14,
+        "archivedChains": 0
+      },
+      "after": {
+        "nowMs": 1796580000000,
+        "trust": 75,
+        "dependency": 75,
+        "cash": 172,
+        "place": "room",
+        "active": [
+          "prepare"
+        ],
+        "facts": 9,
+        "observations": 16,
+        "activeChains": 14,
+        "archivedChains": 0
+      }
+    },
+    {
+      "status": "complete",
+      "route": "boundary",
+      "calls": 2,
+      "worldSha256": "6946fdbd32a52a156543d2cfd9b5533d09f8495ecb0b53c3430ada5cdacb14ae",
+      "replayEqual": true,
+      "before": {
+        "nowMs": 1796580000000,
+        "trust": 5,
+        "dependency": 75,
+        "cash": 172,
+        "place": "room",
+        "active": [
+          "prepare"
+        ],
+        "facts": 9,
+        "observations": 16,
+        "activeChains": 14,
+        "archivedChains": 0
+      },
+      "after": {
+        "nowMs": 1796583000000,
+        "trust": 6,
+        "dependency": 75,
+        "cash": 172,
+        "place": "room",
+        "active": [
+          "homework"
+        ],
+        "facts": 11,
+        "observations": 16,
+        "activeChains": 13,
+        "archivedChains": 1
+      }
+    },
+    {
+      "status": "complete",
+      "route": "confide",
+      "calls": 3,
+      "worldSha256": "9ca79ba29ff2c48f74fae0975960855a9eb6d51f62dae8649b633a989676e14b",
+      "replayEqual": true,
+      "before": {
+        "nowMs": 1796663400000,
+        "trust": 5,
+        "dependency": 75,
+        "cash": 165,
+        "place": "room",
+        "active": [
+          "homework"
+        ],
+        "facts": 19,
+        "observations": 17,
+        "activeChains": 14,
+        "archivedChains": 2
+      },
+      "after": {
+        "nowMs": 1796663400000,
+        "trust": 5,
+        "dependency": 77,
+        "cash": 165,
+        "place": "room",
+        "active": [
+          "homework"
+        ],
+        "facts": 19,
+        "observations": 17,
+        "activeChains": 14,
+        "archivedChains": 2
+      }
+    },
+    {
+      "status": "complete",
+      "route": "offline",
+      "calls": 10,
+      "worldSha256": "7aef4e7c261046f1c81fd19779ef2f0351f83ecf2ffda25f63e326b9f935a844",
+      "replayEqual": true,
+      "before": {
+        "nowMs": 1796580000000,
+        "trust": 13,
+        "dependency": 18,
+        "cash": 172,
+        "place": "room",
+        "active": [
+          "prepare"
+        ],
+        "facts": 9,
+        "observations": 16,
+        "activeChains": 14,
+        "archivedChains": 0
+      },
+      "after": {
+        "nowMs": 1796752800000,
+        "trust": 13,
+        "dependency": 18,
+        "cash": 116,
+        "place": "room",
+        "active": [
+          "rest"
+        ],
+        "facts": 71,
+        "observations": 25,
+        "activeChains": 11,
+        "archivedChains": 10
+      }
+    }
+  ]
+}

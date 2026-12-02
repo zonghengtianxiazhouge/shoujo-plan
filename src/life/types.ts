@@ -1,3 +1,5 @@
+import type { Development, PersonalRules } from "./goals.ts";
+
 export const MINUTE = 60_000;
 export const HOUR = MINUTE * 60;
 
@@ -64,7 +66,7 @@ export type LifeConfig = {
   inventoryCaps: Metrics; inertia: { base: number; recent: number; progress: number; resume: number; npcYield: number; travelPerMinute: number };
   experience: Record<string, Partial<Record<string, number>>>;
   economy?: Economy;
-  appointmentArrivalHold?: boolean;
+  appointmentArrivalHold?: boolean; personal?: Record<string, PersonalRules>;
 };
 
 export type Item = { label: string; category: "consumable" | "functional" | "interest" | "keepsake"; shelfMinutes?: number };
@@ -91,6 +93,7 @@ export type Person = {
   opportunities: string[]; plans: Record<string, "on-time" | "late" | "missed" | "canceled">;
   overrides: Record<string, Override>; decision: Decision | null; incomeDay: number;
   supplies?: { held: Stock; stored: Stock }; recent?: Metrics;
+  development?: Development;
   venueHold?: { origin: string; until: number };
 };
 export const weatherKinds = ["clear", "rain", "cloudy"] as const;

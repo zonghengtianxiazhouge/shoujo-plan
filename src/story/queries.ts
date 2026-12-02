@@ -90,7 +90,7 @@ export function queryValue(w: QueryWorld, q: Query): { ok: boolean; value: numbe
     }
     case "state": truth = Boolean(person().statuses[q.key]); break;
     case "fact": {
-      const f = [...story.facts].reverse().find((f) => f.tag === q.tag && f.at <= at);
+      const f = [...story.facts].reverse().find((f) => f.tag === q.tag && f.at <= at && (!q.withinChain || f.chain === chain.id));
       evidence = f?.id ?? null; truth = f !== undefined; break;
     }
     case "known": {

@@ -298,7 +298,8 @@ async function checkPreferences(page) {
   await loadFile(page, initial);
   await page.reload();
   await page.locator("html[data-theme=dark][data-motion=reduced][data-text-size=large][data-wallpaper]").waitFor();
-  assert.equal(await manualSave(page), initial);
+  // A successful manual restore starts a new archive branch; the simulation is unchanged.
+  assert.deepEqual(readManualSave(await manualSave(page)), readManualSave(initial));
   await settings(page, "appearance");
   await page.emulateMedia({ colorScheme: "dark" });
   await choose("theme", "system");

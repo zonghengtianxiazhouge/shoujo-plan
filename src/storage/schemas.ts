@@ -6,6 +6,8 @@ import type { ScheduledEvent } from "../core/scheduler.ts";
 import type { EngineSnapshot, HistoryArchive, HistoryEntry, WorldState } from "../core/world.ts";
 import { VersionedCodec } from "./codec.ts";
 import type { Versioned } from "./codec.ts";
+import { parseOrigin } from "./timeline.ts";
+import type { TimelineOrigin } from "./timeline.ts";
 
 export interface SnapshotDocument {
   readonly clock: EngineSnapshot["clock"];
@@ -16,6 +18,7 @@ export interface SnapshotDocument {
 export interface RuntimeCache {
   readonly checkpointWallMs: number;
   readonly snapshot: EngineSnapshot;
+  readonly timeline?: TimelineOrigin;
   readonly offline?: { readonly mode: "model" | "program"; readonly targetMs?: number };
 }
 
@@ -23,6 +26,7 @@ interface CacheDocument {
   readonly checkpointWallMs: number;
   readonly snapshot: SnapshotDocument;
   readonly offline?: RuntimeCache["offline"];
+  readonly timeline?: TimelineOrigin;
 }
 
 function parseWorld(input: unknown): WorldState {
@@ -87,28 +91,40 @@ function unpackSnapshot(input: unknown): EngineSnapshot {
   return { world, clock: parseClockState(data.clock), journal: parseJournal(data.journal, world.nowMs) };
 }
 
-const saveCodec = new VersionedCodec<EngineSnapshot, SnapshotDocument>("shoujo.debug.save", 1, unpackSnapshot);
-const cacheCodec = new VersionedCodec<RuntimeCache, CacheDocument>("shoujo.debug.cache", 2, (input) => {
-  const data = record(input, "运行缓存");
-  const cache = { checkpointWallMs: integer(data.checkpointWallMs, "缓存时间"), snapshot: unpackSnapshot(data.snapshot) };
+type ManualRecord = { snapshot: EngineSnapshot; timeline?: TimelineOrigin };
+const migrations = new Map<number,(data:unknown)=>unknown>([[1, data => data],[2, data => data]]);
+const saveCodec = new VersionedCodec<ManualRecord,SnapshotDocument & {timeline?:TimelineOrigin}>("shoujo.debug.save",2, raw => {
+  const data = record(raw,"手动存档"), snapshot = unpackSnapshot(data);
+  return {snapshot,...(data.timeline === undefined ? {} : {timeline:parseOrigin(data.timeline,snapshot.world.nowMs)})};
+}, migrations);
+const cacheCodec = new VersionedCodec<RuntimeCache, CacheDocument>("shoujo.debug.cache", 3, (input) => {
+  const data = record(input, "运行缓存"), snapshot = unpackSnapshot(data.snapshot);
+  const cache = {checkpointWallMs:integer(data.checkpointWallMs,"缓存时间"),snapshot,
+    ...(data.timeline === undefined ? {} : {timeline:parseOrigin(data.timeline,snapshot.world.nowMs)})};
   if (data.offline === undefined) return cache;
   const offline = record(data.offline, "离线补算");
   if (offline.mode !== "model" && offline.mode !== "program") throw Error("离线补算模式无效");
   const now = cache.snapshot.world.nowMs;
   return {...cache, offline:{mode:offline.mode, ...(offline.targetMs === undefined ? {} :
     {targetMs:integer(offline.targetMs, "剩余离线目标", now, Math.min(MAX_TIME_MS, now + OFFLINE_LIMIT_MS))})}};
-}, new Map([[1, data => data]]));
+}, migrations);
 
-export function writeManualSave(snapshot: EngineSnapshot): string {
-  return JSON.stringify(saveCodec.encode(packSnapshot(snapshot)), null, 2) + "\n";
+export function writeManualSave(snapshot: EngineSnapshot, timeline?: TimelineOrigin): string {
+  const file=saveCodec.encode({...packSnapshot(snapshot),...(timeline ? {timeline} : {})});
+  return JSON.stringify(timeline ? file : {...file,version:1},null,2)+"\n";
 }
 
 export function readManualSave(text: string): EngineSnapshot {
+  return readManualRecord(text).snapshot;
+}
+
+export function readManualRecord(text: string): ManualRecord {
   return saveCodec.decode(JSON.parse(text));
 }
 
 export function writeRuntimeCache(cache: RuntimeCache): string {
-  return JSON.stringify(cacheCodec.encode({ ...cache, snapshot: packSnapshot(cache.snapshot) }));
+  const file=cacheCodec.encode({...cache,snapshot:packSnapshot(cache.snapshot)});
+  return JSON.stringify(cache.timeline ? file : {...file,version:2});
 }
 
 export function readRuntimeCache(text: string): RuntimeCache {
