@@ -13,9 +13,9 @@ const trials={
  ordinary:{provider:"kimi",model:"fixture-understand",key:"k-understand",effort:"high",use:"understand"},
  express:{provider:"openai",model:"fixture-express",key:"k-express",effort:"inherit",use:"express"},
  daily:{provider:"anthropic",model:"fixture-diary",key:"k-diary",effort:"default",use:"daily"},
- story:{provider:"glm",model:"fixture-story",key:"k-story",effort:"none",use:"story"},
+ story:{provider:"glm",model:"fixture-story",key:"k-story",effort:"default",use:"story"},
  wish:{provider:"deepseek",model:"fixture-plan",key:"k-plan",effort:"max",use:"plan"},
- verify:{provider:"custom",model:"gateway/verifier:free",key:"k-verify",effort:"medium",use:"verify"},
+ verify:{provider:"custom",model:"gateway/verifier:free",key:"k-verify",effort:"low",use:"verify"},
 };
 const routes=Object.values(trials), urls=routes.map(r=>r.provider==="custom"?"https://fixture-gateway.invalid/v1":providerPresets[r.provider].baseURL);
 const authNames="authorization,content-type,x-api-key,anthropic-version,anthropic-dangerous-direct-browser-access";
@@ -41,10 +41,10 @@ await c.route(/^https?:\/\//,async route=>{
  assert.ok(routes.every(r=>!req.postData().includes(r.key)));
  if(anth){assert.equal(h["anthropic-version"],"2023-06-01");assert.equal(payload.output_config,undefined);assert.equal(payload.thinking,undefined);}
  if(responses)assert.deepEqual(payload.reasoning,{effort:"high"});
- if(trial.use==="story")assert.deepEqual(payload.thinking,{type:"disabled"});
+ if(trial.use==="story")assert.equal(payload.thinking,undefined);
  if(trial.use==="plan"){assert.equal(payload.reasoning_effort,"max");assert.deepEqual(payload.thinking,{type:"enabled"});}
  if(trial.use==="understand")assert.deepEqual(payload.thinking,{type:"enabled"});
- if(trial.use==="verify")assert.equal(payload.reasoning_effort,"medium");
+ if(trial.use==="verify")assert.equal(payload.reasoning_effort,"low");
  const prompt=responses?payload.input:payload.messages.at(-1).content;
  let result;
  if(prompt.startsWith("返回 {")){probes.add(trial.use);result={ok:true};}
@@ -77,11 +77,21 @@ for(const [scope,trial] of Object.entries(trials)){
  await id(prefix+"-provider").selectOption(trial.provider);
  if(trial.provider==="custom")await id(prefix+"-base").fill("https://fixture-gateway.invalid/v1");
  await id(prefix+"-key").fill(trial.key);
- await id(prefix+"-effort").selectOption(trial.effort);
+ assert.deepEqual(await id(prefix+"-effort").locator("option").allTextContents(),["default","low","high","xhigh","max"]);
+ if(prefix.startsWith("task-")){
+  assert.equal(await id(prefix+"-effort").isVisible(),false);
+  if(trial.effort!=="inherit")await id(prefix+"-effort-override").check();
+ }
+ if(trial.effort!=="inherit")await id(prefix+"-effort").selectOption(trial.effort);
  await id(prefix+"-fetch-models").click();
  await id(prefix+"-model-list-note").filter({hasText:scope==="story"?"仍可手动填写":"找到 1 个模型"}).waitFor();
  await id(prefix+"-model").fill(trial.model);
 }
+await openDetails("task-daily");
+await id("task-daily-effort-override").uncheck();
+assert.equal(await id("task-daily-effort").isVisible(),false);
+await id("task-daily-effort-override").check();
+assert.equal(await id("task-daily-effort").inputValue(),"default");
 for(const side of ["ordinary","wish"]){
  await id(side+"-connect").click();
  await id(side+"-status").filter({hasText:"真实模型已连接"}).waitFor();

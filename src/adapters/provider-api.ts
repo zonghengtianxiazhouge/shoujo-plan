@@ -4,7 +4,6 @@ export const protocols = ["chat", "responses", "anthropic"] as const;
 export type ModelProtocol = typeof protocols[number];
 export const efforts = ["default","none","minimal","low","medium","high","xhigh","max"] as const;
 export type ModelEffort = typeof efforts[number];
-export const effortLabels:Record<ModelEffort,string>={default:"服务默认",none:"关闭",minimal:"极低",low:"低",medium:"中",high:"高",xhigh:"很高",max:"最高"};
 export type ProviderConnection = { protocol: ModelProtocol; baseURL: string; effort?: ModelEffort };
 export const providerPresets = {
   deepseek: { label:"DeepSeek", protocol:"chat", baseURL:"https://api.deepseek.com", model:"deepseek-flash" },
@@ -47,7 +46,7 @@ function reasoningSettings(config:ProviderConnection,url:URL,model:string):Recor
   if(e==="default")return {};
   const host=url.hostname;
   if(host==="api.deepseek.com"){
-    if(!["none","low","high","max"].includes(e))throw new Error("DeepSeek 支持关闭、低、高、最高，或使用服务默认");
+    if(!["none","low","high","max"].includes(e))throw new Error("DeepSeek 支持 default、low、high 和 max");
     if(config.protocol==="responses")return {reasoning:{effort:e}};
     const thinking={type:e==="none"?"disabled":"enabled"};
     if(e==="none")return {thinking};
@@ -58,15 +57,15 @@ function reasoningSettings(config:ProviderConnection,url:URL,model:string):Recor
     throw new Error("Gemini 3 / 4 不能关闭思考，请选择支持的等级或服务默认");
   const localOllama=["localhost","127.0.0.1","[::1]"].includes(host)&&url.port==="11434";
   if(localOllama && /(?:^|\/)gpt-oss(?:[:-]|$)/i.test(id) && !["low","medium","high"].includes(e))
-    throw new Error("Ollama 的 GPT-OSS 只支持低、中、高，不能关闭思考或使用其他等级");
+    throw new Error("Ollama 的 GPT-OSS 只支持 low、medium、high，不能关闭思考或使用其他等级");
   if(config.protocol==="anthropic"){
     if(e==="minimal")throw new Error("Anthropic Messages 不支持极低档；可使用默认或低档");
     return e==="none"?{thinking:{type:"disabled"}}:{thinking:{type:"adaptive"},output_config:{effort:e}};
   }
-  if(host==="api.openai.com"&&e==="max")throw new Error("OpenAI 不支持最高档，请选择很高或其他等级");
+  if(host==="api.openai.com"&&e==="max")throw new Error("OpenAI 不支持 max，请选择 xhigh 或其他等级");
   if(config.protocol==="responses")return {reasoning:{effort:e}};
   if(host==="api.moonshot.cn"||host==="open.bigmodel.cn"||host==="ark.cn-beijing.volces.com"||host==="api.siliconflow.cn"||host==="dashscope.aliyuncs.com"){
-    if(e!=="none"&&e!=="high")throw new Error("此预设仅提供关闭或开启思考（高），也可使用服务默认");
+    if(e!=="none"&&e!=="high")throw new Error("此服务商预设可选 default 或 high");
     const enabled=e==="high";
     return host==="dashscope.aliyuncs.com"||host==="api.siliconflow.cn"?{enable_thinking:enabled}:{thinking:{type:enabled?"enabled":"disabled"}};
   }

@@ -83,6 +83,6 @@ test("distinguishes service defaults from off and rejects known silent reasoning
    await assert.rejects(chat("gemini",id,"none",rejectBeforeFetch),/不能关闭思考/);
  await chat("gemini","gemini-2.5-flash","none",b=>assert.equal(b.reasoning_effort,"none"));
  for(const level of ["none","minimal","xhigh","max"] as const)
-   await assert.rejects(chat("ollama","gpt-oss:20b",level,rejectBeforeFetch),/只支持低、中、高/);
+   await assert.rejects(chat("ollama","gpt-oss:20b",level,rejectBeforeFetch),/只支持 low、medium、high/);
  await chat("ollama","gpt-oss:20b","high",b=>assert.equal(b.reasoning_effort,"high"));
 });

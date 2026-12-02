@@ -1,4 +1,4 @@
-import { discoverProviderModels, effortLabels, efforts, providerPresets, protocolLabels, protocols } from "../adapters/provider-api.ts";
+import { discoverProviderModels, providerPresets, protocolLabels, protocols } from "../adapters/provider-api.ts";
 import type { ModelEffort, ModelProtocol, ProviderConnection } from "../adapters/provider-api.ts";
 import type { Channel, ProviderTask, TaskConnections } from "../app/mio-connection.ts";
 import { TownSaveError } from "../content/town/simulation.ts";
@@ -29,10 +29,12 @@ function providerOptions(inherit=false) {
 function protocolOptions() {
   return protocols.map(id=>`<option value="${id}">${protocolLabels[id]}</option>`).join("");
 }
-function effortField(id:string,inherit=false) {
-  return `<label class="settings-field"><span>思考等级</span><select id="${id}-effort">
-    ${inherit?'<option value="inherit">沿用默认等级</option>':""}
-    ${efforts.map(value=>`<option value="${value}">${effortLabels[value]}</option>`).join("")}</select></label>`;
+const selectableEfforts = ["default","low","high","xhigh","max"] as const satisfies readonly ModelEffort[];
+function effortField(id:string,task=false) {
+  const field=`<label class="settings-field"><span>思考等级</span><select id="${id}-effort">
+    ${selectableEfforts.map(value=>`<option value="${value}">${value}</option>`).join("")}</select></label>`;
+  return task?`<label class="settings-toggle"><input type="checkbox" id="${id}-effort-override"><span>单独设置思考等级</span></label>
+    <div id="${id}-effort-field" hidden>${field}</div>`:field;
 }
 function addressFields(id:string,initial="") {
   return `<label class="settings-field"><span>请求格式</span><select id="${id}-protocol">${protocolOptions()}</select></label>
@@ -62,7 +64,7 @@ function modelSection(channel: Channel, title: string) {
       list="${channel}-available" maxlength="192" spellcheck="false" autocomplete="off"></label>
     ${effortField(channel)}${listFields(channel)}
     <details class="settings-tasks"><summary>单独配置各任务</summary>
-      <p class="settings-help">各任务可继承或单独选择服务、模型和思考等级。候选故事留空时使用本地规则。</p>
+      <p class="settings-help">各任务可单独选服务、模型和思考等级。等级选 default 时由服务商决定；未勾选单独设置时，使用本组的等级。候选故事留空时使用本地规则。</p>
       ${taskRows[channel].map(([task,label])=>taskFields(channel,task,label)).join("")}</details>
     <div class="settings-actions"><button type="button" class="settings-primary" id="${channel}-connect">验证并连接</button>
       <button type="button" id="${channel}-off">使用离线示例</button></div>
@@ -241,10 +243,10 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
 
   const listHelp="也可以直接填写模型 ID。";
   const choices=(id:string, field:"provider"|"protocol"|"effort")=>el<HTMLSelectElement>(id+"-"+field);
-  const effort=(id:string)=>choices(id,"effort").value as ModelEffort|"inherit";
+  const effort=(id:string)=>choices(id,"effort").value as typeof selectableEfforts[number];
   const connection=(id:string):ProviderConnection=>({
     protocol:choices(id,"protocol").value as ModelProtocol,baseURL:input(id+"-base").value.trim(),
-    ...(effort(id)==="inherit"?{}:{effort:effort(id) as ModelEffort}),
+    ...(!id.startsWith("task-") || input(id+"-effort-override").checked?{effort:effort(id)}:{}),
   });
   function clearList(id:string) {
     el(id+"-available").replaceChildren();
@@ -254,17 +256,21 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
     const preset=providerPresets[presetID];
     choices(id,"provider").value=presetID;
     choices(id,"protocol").value=preset.protocol;
-    choices(id,"effort").value=id.startsWith("task-")?"inherit":presetID==="deepseek"?"none":"default";
+    if(!id.startsWith("task-"))choices(id,"effort").value="default";
     input(id+"-base").value=preset.baseURL;
     input(id+"-model").value=preset.model;
     input(id+"-key").value="";
     clearList(id);
   }
-  function resetTask(task:ProviderTask) {
+  function resetTask(task:ProviderTask, resetEffort=true) {
     const id="task-"+task;
     choices(id,"provider").value="inherit";
     choices(id,"protocol").value="chat";
-    choices(id,"effort").value="inherit";
+    if(resetEffort){
+      choices(id,"effort").value="default";
+      input(id+"-effort-override").checked=false;
+      el(id+"-effort-field").hidden=true;
+    }
     for(const field of ["base","key","model"])input(id+"-"+field).value="";
     el(id+"-address").hidden=true;
     input(id+"-model").setAttribute("list",(task==="plan"||task==="verify"?"wish":"ordinary")+"-available");
@@ -274,9 +280,13 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
     const isTask=id!==channel;
     const listField=el<HTMLDataListElement>(id+"-available");
     const select=choices(id,"provider");
+    if(isTask){
+      const override=input(id+"-effort-override");
+      override.onchange=()=>{el(id+"-effort-field").hidden=!override.checked;};
+    }
     select.onchange=()=>{
       const value=select.value;
-      if(value==="inherit" && isTask)resetTask(id.slice(5) as ProviderTask);
+      if(value==="inherit" && isTask)resetTask(id.slice(5) as ProviderTask,false);
       else if(Object.hasOwn(providerPresets,value))applyProvider(id,value as keyof typeof providerPresets);
       else {input(id+"-key").value="";clearList(id);}
       if(isTask)el(id+"-address").hidden=value==="inherit";
@@ -324,9 +334,9 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
       const overrides:TaskConnections={};
       for(const [task] of taskRows[channel]){
         const id="task-"+task, separate=choices(id,"provider").value!=="inherit";
-        const selected=input(id+"-model").value.trim(), level=effort(id);
-        if(separate||selected||level!=="inherit")overrides[task]={
-          ...(selected?{model:selected}:{}), ...(level==="inherit"?{}:{effort:level}),
+        const selected=input(id+"-model").value.trim(), level=input(id+"-effort-override").checked?effort(id):undefined;
+        if(separate||selected||level!==undefined)overrides[task]={
+          ...(selected?{model:selected}:{}), ...(level===undefined?{}:{effort:level}),
           ...(separate?{provider:connection(id),key:input(id+"-key").value.trim()}:{}),
         };
       }
@@ -449,6 +459,7 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
       for(const id of [channel,...taskRows[channel].map(([task])=>"task-"+task)]){
         for(const field of ["provider","protocol","effort"] as const)choices(id,field).disabled=frozen;
         for(const field of ["base","key","model"])disable(input(id+"-"+field),frozen);
+        if(id!==channel)disable(input(id+"-effort-override"),frozen);
         disable(button(id+"-fetch-models"),locked || !game || Boolean(connected));
       }
       disable(button(channel + "-connect"),locked || !game || Boolean(connected));
