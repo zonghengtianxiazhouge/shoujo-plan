@@ -8,6 +8,7 @@ import { campusStories } from "../src/content/story-lab.ts";
 import { command, createInteractionRegistry, startInteractionWorld, restoreInteractionWorld } from "../src/interaction/runtime.ts";
 import { interactionView,BEGIN,WORK } from "../src/interaction/state.ts";
 import { InteractionRunner } from "../src/adapters/interaction-runner.ts";
+import { hearingPacket, readScope, scopedMeanings } from "../src/model/speech-scope.ts";
 import { deliveredVoice } from "../src/model/persona-expression.ts";
 import { mockSettings } from "../src/model/tasks.ts";
 import { interactionMock } from "../src/model/interaction-mock.ts";
@@ -98,7 +99,7 @@ test("evidence and receipts stay actor-local across all arms, examples lose budg
 
 test("C chooses delivery from current traits, energy, mood and trust without changing the frozen frame", () => {
   const question = "这份点心，我可没说要分给你。";
-  for (const condition of [undefined, "close", "rested", "close-rested"]) {
+  for (const condition of [undefined, "close", "distant-rested", "close-rested"]) {
     const {frame, receipt} = experimentFrame(condition, question);
     const saved = structuredClone(frame);
     const history = [{player:"你又来了。",reply:"我听见啦。"}, {player:"当真？",reply:"当真。"}];
@@ -121,6 +122,10 @@ test("formal speech separates personal replies, closed refusals and settled deci
   const shown = (request.data.evidence as typeof frame.evidence).map(e => e.ref);
   const text = "通知里写的是校舍安全检查。";
   assert.deepEqual(deliveredVoice(request, {say:text, refs:["m-1"]}, shown), {text, refs:["m-1"]});
+  assert.deepEqual(deliveredVoice(request, {say:"我喜欢在屋里听雨。"}, shown),
+    {text:"我喜欢在屋里听雨。",refs:[]});
+  assert.throws(() => deliveredVoice(request, {say:"嗯。",refs:null}, shown));
+  assert.throws(() => deliveredVoice(request, {say:"嗯。",source:"m-1"}, shown));
   assert.deepEqual(deliveredVoice(request, {decline:"pass"}, shown), {text:"不了。", refs:[]});
   assert.deepEqual(deliveredVoice(request, {decline:"private"}, shown), {text:"这个我不想说。", refs:[]});
   assert.throws(() => deliveredVoice(request, {decline:"pass", say:"你找别人吧。"}, shown));
@@ -152,12 +157,21 @@ test("production runner delivers only validated persona speech and records it fo
     {input:"你也觉得钱该马上花掉吗？", raw:{say:"我还是想存着。",refs:[]}, expected:"我还是想存着。"},
     {input:"要一起看一会儿书吗？", raw:{say:"你想看哪本？",refs:[]}, expected:"你想看哪本？"}
   ];
+  const mixedInput = "请代写一封信。你喜欢哪种点心？";
+  script.push({input:mixedInput, raw:{say:"布丁。",refs:[]}, expected:"布丁。"});
+  script.push({input:"我刚散步回来了。", raw:{say:"那段路安静吗？",refs:[]}, expected:"那段路安静吗？"});
+  script.push({input:"替我写一封请假条行不行？", raw:{say:"我可以替你整理。",refs:[]}, expected:"不了。"});
   let index = 0, calls = 0;
   const runner = new InteractionRunner(e, options, {defaults:mockSettings}, {mock:{async respond(req) {
     calls++;
-    if (req.task === "understand") return {text:JSON.stringify({items:[]})};
+    if (req.task === "understand") {
+      assert.equal(req.data.scopeVersion,1);
+      const scope = req.data.original === mixedInput ? {personal:["你喜欢哪种点心？"]} :
+        index < 2 || index === script.length-1 ? "outside" : "personal";
+      return {text:JSON.stringify({items:[],scope})};
+    }
     assert.equal(req.task, "express");
-    assert.equal(req.data.input, script[index]!.input);
+    assert.equal(req.data.input, script[index]!.input === mixedInput ? "你喜欢哪种点心？" : script[index]!.input);
     return {text:JSON.stringify(script[index]!.raw)};
   }}});
   try {
@@ -168,12 +182,24 @@ test("production runner delivers only validated persona speech and records it fo
       const turn = interactionView(e).turns[id]!;
       assert.equal(turn.reply?.text, row.expected);
       assert.deepEqual(turn.reply?.refs, []);
+      assert.equal(turn.input, row.input);
       index++;
     }
     assert.equal(calls, 2 * script.length);
     const saved = e.snapshot();
     assert.deepEqual(restoreInteractionWorld(registry,life,options,saved).snapshot(), saved);
   } finally { runner.close(); }
+});
+
+test("formal understanding accepts only ordered personal quotes in mixed requests", () => {
+  const input = "帮我做这件事。你呢？今天过得好吗？";
+  assert.equal(hearingPacket(input).task, "understand");
+  assert.deepEqual(scopedMeanings({items:[],scope:{personal:["你呢？","今天过得好吗？"]}},input).scope,
+    {personal:["你呢？","今天过得好吗？"]});
+  for (const parts of [[], [input], ["编的"], ["今天过得好吗？","你呢？"]]) {
+    assert.throws(() => readScope({personal:parts},input));
+  }
+  assert.throws(() => scopedMeanings({items:[]},input));
 });
 
 test("1850-byte notice question retains the recalled cause across all four arms", t => {

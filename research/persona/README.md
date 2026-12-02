@@ -45,3 +45,12 @@ node research/persona/review.mjs dist/persona-flash/private-key.json dist/person
 按会话和维度分别报告胜出、平局、换位分歧与无效票。小样本不推断普适人格或临床心理。评审原理另见 [FastChat common.py](https://github.com/lm-sys/FastChat/blob/587d5cfa1609a43d192cedb8441cac3c17db105d/fastchat/llm_judge/common.py#L313-L350)。
 
 单独的 `--style` 校准题有四段、36 个表达请求，包含三种状态和关系下的同题，以及六轮连续争论与换话题。它们不计入原 19 段或新的独立留出。C/D 使用与正式入口一致的当前特质和说话倾向，A/B 只用原来的标签；四臂仍共享证据、关系、心理与回执。
+
+## 验收真实意图分流
+
+原来的四臂命令单独比较表达。加 `--with-scope` 后，每个玩家轮次先用同一模型跑正式理解协议，将真实 scope 固定后供该题各臂共用，单独写入 `understanding.json` 的原文、usage 和耗时。世界结算和召回仍沿用对照实验冻结帧。单臂复验可以用 `--formal-c`，不产生四臂盲评票。游戏本来每轮就有理解与表达两次请求，这两个协议共用原来的调用。单跑 C 的原 19 段总共 52 次，单跑四个风格场景 18 次。独立新题应另外保留。源码的编程样例分类只证明程序能贯彻分流，不能当作模型识别准确率。
+
+```sh
+node research/persona/run.mjs --live --formal-c --with-scope --cases=decline,unknown,offer,sample,reading,shared,dispute,care --max-calls=16 --out=dist/persona-routed
+node research/persona/run.mjs --live --style --formal-c --with-scope --max-calls=18 --out=dist/persona-style-c
+```

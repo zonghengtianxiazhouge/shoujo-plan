@@ -1,3 +1,4 @@
+import type { SpeechScope } from "../model/speech-scope.ts";
 import type { CharacterCard } from "./persona.ts";
 import type { Diary, Evidence, Meaning, Task, Voice } from "../model/language.ts";
 import type { Json } from "../core/json.ts";
@@ -7,7 +8,7 @@ export type Memory = { ref: string; actor: string; timeline: string; at: number;
 export type Roll = { ref: string; chance: number; draw: number };
 export type Frame = { profile: string[]; recent: { player: string; reply: string }[]; evidence: Evidence[] };
 export type Choice = { type: "offer"; key: string } | { type: "relay"; to: string; observation: string };
-export type Receipt = { at: number; meanings: Meaning[]; disposition: string; moodChange: number; trustChange: number;
+export type Receipt = { scope?: SpeechScope; at: number; meanings: Meaning[]; disposition: string; moodChange: number; trustChange: number;
   chain: string | null };
 export type Turn = { id: string; actor: string; at: number; input: string | null; choice: Choice | null;
   topic: string; receipt: Receipt | null; rolls: Roll[]; frame: Frame | null; reply: (Voice & { at: number; mode: Mode }) | null };

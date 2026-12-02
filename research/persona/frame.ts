@@ -1,3 +1,5 @@
+import { speechInput } from "../../src/model/speech-scope.ts";
+import type { SpeechScope } from "../../src/model/speech-scope.ts";
 import { mio, mioWorldConfig } from "../../src/content/asakura-mio.ts";
 import { command, createInteractionRegistry, startInteractionWorld } from "../../src/interaction/runtime.ts";
 import { dialogueProfile } from "../../src/interaction/context.ts";
@@ -11,8 +13,9 @@ import type { Json } from "../../src/core/json.ts";
 export function experimentFrame(condition?: string, input="聊两句。") {
   const {life,options,stories}=mioWorldConfig();
   if(["close","close-rested","refused","shared","forgotten","reading"].includes(condition??"")) life.actors.lead!.traits.trust=82;
-  const rested = condition === "rested" || condition === "close-rested";
-  if (rested) life.actors.lead!.attributes.energy = 92;
+  const fresh = condition === "distant-rested" || condition === "close-rested";
+  const rested = condition === "rested" || fresh;
+  if (fresh) life.actors.lead!.attributes.energy = 92;
   if(condition==="refused") {
     const offer=options.offers.read as {nodes:{ask:{score:{threshold:number}}}};
     offer.nodes.ask.score.threshold=100;
@@ -58,7 +61,7 @@ export function experimentFrame(condition?: string, input="聊两句。") {
 }
 const example=[{player:"买到书啦？",reply:"昨天买了本书，先让我看完这页。"}];
 export function renderArm(arm:string,frame:Frame,input:string,
-  history:{player:string;reply:string}[]=[],inputBudget=8192,receipt="已听到这句话。") {
+  history:{player:string;reply:string}[]=[],inputBudget=8192,receipt="已听到这句话。", scope?: SpeechScope) {
   const compact=frame.profile.slice(1,5).map(line=>line.replace(/（[^）]*）/gu,""));
   let personality:string[];
   switch(arm){
@@ -67,7 +70,7 @@ export function renderArm(arm:string,frame:Frame,input:string,
     case "C": case "D": personality=dialogueProfile(mio, frame.profile).slice(1,5);break;
     default: throw Error("未知实验臂");
   }
-  const data:Record<string,Json>={profile:[frame.profile[0]!,...personality,...frame.profile.slice(5)],input,topic:"",
+  const data:Record<string,Json>={profile:[frame.profile[0]!,...personality,...frame.profile.slice(5)],...speechInput(input,scope),topic:"",
     receipt,recent:[...frame.recent,...history].slice(-2),evidence:[...frame.evidence]};
   if(arm==="D") data.fictionalExamples={scope:"以下为虚构语言示例，不属于本人的经历，不可引用。",dialogue:example};
   return fitRequest({defaults:{...flashSettings,inputBudget,maxOutput:128}},{task:"express",data});

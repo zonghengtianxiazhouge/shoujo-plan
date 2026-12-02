@@ -1,3 +1,4 @@
+import { hearingPacket, scopedMeanings, speechInput } from "../model/speech-scope.ts";
 import { DAY_MS } from "../core/clock.ts";
 import { identifier, integer } from "../core/json.ts";
 import type { Json } from "../core/json.ts";
@@ -25,10 +26,11 @@ export function packet(s: InteractionState, config: InteractionOptions, j: Job):
       profile: page.frame.profile, evidence: page.frame.evidence } };
   }
   const t = s.turns[j.owner]!;
-  if (task === "understand") return { task, data: { original: t.input } };
+  if (task === "understand") return config.cards?.[t.actor] ? hearingPacket(t.input!) : {task, data:{original:t.input}};
   const frame = t.frame!;
   const card = config.cards?.[t.actor];
-  return { task, data: { ...frame, profile:card ? dialogueProfile(card, frame.profile) : frame.profile, input: t.input, topic: t.topic, receipt: t.receipt?.disposition ?? "主动与神明说话" } };
+  return { task, data: { ...frame, profile:card ? dialogueProfile(card, frame.profile) : frame.profile,
+    ...speechInput(t.input, t.choice || t.receipt?.chain ? undefined : t.receipt?.scope), topic: t.topic, receipt: t.receipt?.disposition ?? "主动与神明说话" } };
 }
 export function allowedRefs(s: InteractionState, j: Job) {
   const frame = j.task === "express" ? s.turns[j.owner]?.frame : j.task === "daily" ? s.pages[j.owner]?.frame : null;
@@ -80,7 +82,14 @@ function applyResult(life: LifeConfig, config: InteractionOptions, ctx: Simulati
   raw: Json, mode: Mode) {
   if (j.task === "understand") {
     const turn = s.turns[j.owner]!;
-    settleHeard(life, config, ctx, s, turn, meanings(raw, turn.input!));
+    if (config.cards?.[turn.actor] && raw && typeof raw === "object" && Object.hasOwn(raw, "scope")) {
+      const {items, scope} = scopedMeanings(raw, turn.input!);
+      settleHeard(life, config, ctx, s, turn, items);
+      turn.receipt!.scope = scope;
+    } else {
+      // Recorded understand results from before the scope protocol still replay.
+      settleHeard(life, config, ctx, s, turn, meanings(raw, turn.input!));
+    }
   } else if (j.task === "express") {
     const t = s.turns[j.owner]!;
     const current = profile(life, config, ctx, s, t.actor);

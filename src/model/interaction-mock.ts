@@ -12,7 +12,7 @@ export const interactionMock: TaskPort = { async respond({ task, data }) {
       [/我们约|一起去|一起看/,"arrange"],[/建议|不妨/,"suggest"],[/请你|请帮我/,"request"],[/告诉你/,"inform"],
       [/我想分享/,"share"],[/为什么|什么|怎么|吗|？/,"ask"]];
     const items = cues.flatMap(([re,kind]) => { const quote = text.match(re)?.[0]; return quote ? [{kind, quote}] : []; }).slice(0,6);
-    return { text: JSON.stringify({ items }) };
+    return { text: JSON.stringify(data.scopeVersion === 1 ? {items, scope:"personal"} : {items}) };
   }
   const item = evidence[0];
   if (task === "daily") return { text: JSON.stringify({ diary: item ? "今天我记下了这段经历。" + item.text : "今天想给自己留一会儿安静。",

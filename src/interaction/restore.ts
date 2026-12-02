@@ -1,3 +1,4 @@
+import { readScope } from "../model/speech-scope.ts";
 import { DAY_MS } from "../core/clock.ts";
 import { identifier, integer, json } from "../core/json.ts";
 import type { EngineSnapshot } from "../core/world.ts";
@@ -95,6 +96,10 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
       const r = t.receipt;
       check(time(r.at) >= t.at && Number.isFinite(r.moodChange) && Number.isFinite(r.trustChange), "听取时间或结算损坏");
       meanings({items:r.meanings}, t.input!);
+      if (r.scope !== undefined) {
+        check(config.cards?.[t.actor], "旧角色不能载入正式意图槽");
+        readScope(r.scope, t.input!);
+      }
       check(r.chain === null || Object.hasOwn(story.active,r.chain) || Object.hasOwn(story.archive,r.chain), "约定链已丢失");
     }
     if (t.frame) {

@@ -1,3 +1,4 @@
+import { scopedMeanings } from "../model/speech-scope.ts";
 import type { SimulationEngine } from "../core/engine.ts";
 import type { Evidence } from "../model/language.ts";
 import { deliveredVoice, isPersonaExpression } from "../model/persona-expression.ts";
@@ -105,7 +106,9 @@ export class InteractionRunner {
       if (this.#closed) return;
       error = "invalid";
       const raw = modelJson(result.text);
-      const value = isPersonaExpression(request) ? deliveredVoice(request, raw, refs) : raw;
+      const value = request.task === "understand" && request.data.scopeVersion === 1 ?
+        scopedMeanings(raw, String(request.data.original)) :
+        isPersonaExpression(request) ? deliveredVoice(request, raw, refs) : raw;
       command(engine, WORK, {op:"result", ...ticket, value,
         mode:request.settings.provider === "mock" ? "mock" : "model"});
     } catch {

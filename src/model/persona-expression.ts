@@ -16,7 +16,7 @@ export const personaInstructions =
   '{"decline":"pass"}（不接）或 {"decline":"private"}（不想谈）。拒绝无需理由，这一支没有正文，不指路。' +
   '玩家问句预设的事情只是玩家的说法。整件事都无法确认才选 {"unknown":true}。' +
   '可回答时用 {"say":"第一人称中文对白","refs":[]}。喜好、感受、日常、关心、玩笑与不同意见自然接话。' +
-  "问题有一部分可知时用 say，先答有依据的部分，其余留白或说明不清楚。区分谁说过、谁发起、是否履行。行为记录只能说明做过，不能推出动机、过程、数量或完成了整个对象。转述保留出处。" +
+  "问题有一部分可知时用 say，先答有依据的部分，其余留白或说明不清楚。区分谁说过、谁发起、是否履行。行为记录只能说明做过，不能推出动机、过程、数量或完成了整个对象。转述保留出处。戒备和习惯只说明此刻的态度，不能据此虚构过去发生过什么。" +
   "从当前倾向中选贴合话题的一点开口。疲惫可以只让话变短，不必自述。看看最近两轮，话到意思就停，不惯例安慰、总结、反问或重用上轮句式。已拒绝的决定不能改口。约定不是已完成。只引用本次 evidence 的 ref。虚构示例仅供语气参考。";
 
 // Decode at the transport boundary. P4 records only the delivered Voice, so
@@ -34,9 +34,10 @@ export function deliveredVoice(input: ModelInput, raw: Json, allowed: readonly s
     if (result.unknown !== true) throw Error("无法确认的事实标记无效");
     answer = {text: "这件事我说不准。", refs: []};
   } else {
-    answer = voice({text: result.say!, refs: result.refs!}, allowed);
+    answer = voice({text: result.say!, refs: result.refs === undefined ? [] : result.refs}, allowed);
   }
   const receipt = input.data.receipt;
   if (receipt === refusedOffer || receipt === refusedRelay) return {text: receipt, refs: []};
+  if (input.data.outside === true) return {text:"不了。", refs:[]};
   return answer;
 }
