@@ -1,3 +1,6 @@
+import { impressionFrom, parseImpression } from "./self-impression.ts";
+import type { Impression } from "./self-impression.ts";
+import { modelJson } from "./language.ts";
 import type { Json } from "../core/json.ts";
 import { row } from "../story/schema.ts";
 import { voice } from "./language.ts";
@@ -20,8 +23,11 @@ export const personaInstructions =
 
 // Decode at the transport boundary. P4 records only the delivered Voice, so
 // replaying old results never reclassifies dialogue or reruns a memory roll.
-export function deliveredVoice(input: ModelInput, raw: Json, allowed: readonly string[]): Voice {
+export function deliveredVoice(input: ModelInput, raw: Json, allowed: readonly string[]): Voice | Impression {
   if (!isPersonaExpression(input)) return voice(raw, allowed);
+  if (input.data.unconfirmedPast === true && input.data.outside !== true &&
+      input.data.receipt !== refusedOffer && input.data.receipt !== refusedRelay && !allowed.length)
+    return impressionFrom(raw, String(input.data.input));
   const result = row(raw, "decline unknown say refs", "人物对白");
   let answer: Voice;
   if (Object.hasOwn(result, "decline")) {
@@ -39,6 +45,10 @@ export function deliveredVoice(input: ModelInput, raw: Json, allowed: readonly s
   if (receipt === refusedOffer) return {text:"这次就算了。", refs:[]};
   if (receipt === refusedRelay) return {text:"我不想替你说。", refs:[]};
   if (input.data.outside === true) return {text:"不了。", refs:[]};
-  if (input.data.unconfirmedPast === true) return {text:"这件事我说不准。", refs:[]};
   return answer;
+}
+
+export function decodeExpression(input: ModelInput, text: string, allowed: readonly string[]) {
+  const raw = isPersonaExpression(input) && input.data.unconfirmedPast === true ? parseImpression(text) : modelJson(text);
+  return deliveredVoice(input,raw,allowed);
 }

@@ -1,3 +1,4 @@
+import { acceptsImpression, solelyPersonalPast } from "../model/self-impression.ts";
 import { hearingPacket, recordedHearing, speechInput } from "../model/speech-scope.ts";
 import { DAY_MS } from "../core/clock.ts";
 import { identifier, integer } from "../core/json.ts";
@@ -94,8 +95,17 @@ function applyResult(life: LifeConfig, config: InteractionOptions, ctx: Simulati
     const t = s.turns[j.owner]!;
     const current = profile(life, config, ctx, s, t.actor);
     if (current.slice(0,-1).some((value,i) => value !== t.frame!.profile[i])) { j.status = "expired"; return; }
-    t.reply = { ...voice(raw, j.refs), at: ctx.nowMs, mode };
-    remember(s, t.actor, ctx.nowMs, "reply", t.id, "我说：" + t.reply.text, .25);
+    if (raw && typeof raw === "object" && !Array.isArray(raw) && Object.hasOwn(raw,"perspective")) {
+      const value = row(raw,"perspective text refs","当时的主观判断");
+      const spoken = voice({text:value.text!, refs:value.refs!}, []);
+      if (!config.cards?.[t.actor] || t.choice || t.receipt?.chain || !solelyPersonalPast(t.receipt?.scope) ||
+          j.refs.length || value.perspective !== "self-impression" || !acceptsImpression(spoken.text,t.input!))
+        throw Error("主观回忆超出本轮范围");
+      t.reply = {...spoken,at:ctx.nowMs,mode,perspective:"self-impression"};
+    } else {
+      t.reply = { ...voice(raw, j.refs), at: ctx.nowMs, mode };
+      remember(s, t.actor, ctx.nowMs, "reply", t.id, "我说：" + t.reply.text, .25);
+    }
   } else if (j.task === "daily") {
     const page = s.pages[j.owner]!;
     page.result = { ...diary(raw, j.refs), mode };

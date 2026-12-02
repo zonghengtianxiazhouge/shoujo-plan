@@ -8,7 +8,7 @@ import { experimentFrame, renderArm } from './frame.ts';
 import { completionPort } from '../../src/adapters/chat-completion.ts';
 import { hearingPacket, scopedMeanings } from '../../src/model/speech-scope.ts';
 import { fitRequest, flashSettings } from '../../src/model/tasks.ts';
-import { deliveredVoice } from '../../src/model/persona-expression.ts';
+import { decodeExpression } from '../../src/model/persona-expression.ts';
 import { modelJson } from '../../src/model/language.ts';
 
 const live = process.argv.includes('--live');
@@ -66,7 +66,7 @@ for (const [index,[id,split,questions,anchor,condition]] of selected.entries()) 
           record.raw=result.text;
           record.latencyMs=Math.round(performance.now()-start);
           record.usage=result.usage??null;
-          const answer=deliveredVoice(request,modelJson(result.text),request.data.evidence.map(e=>e.ref));
+          const answer=decodeExpression(request,result.text,request.data.evidence.map(e=>e.ref));
           Object.assign(record,answer);
           answers.push({input,text:answer.text});
         } catch(error){record.error=String(error);rows.push(record);write('calls',rows);throw error;}

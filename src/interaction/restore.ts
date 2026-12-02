@@ -1,3 +1,4 @@
+import { acceptsImpression, solelyPersonalPast } from "../model/self-impression.ts";
 import { readScope, recordedHearing } from "../model/speech-scope.ts";
 import { DAY_MS } from "../core/clock.ts";
 import { identifier, integer, json, sameJson } from "../core/json.ts";
@@ -34,17 +35,20 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
     const f = h.payload as Fact;
     if (f.phase === "complete") completed.set(f.actor + "/a-" + f.serial, {at:h.atMs,action:f.action});
   }
+  const expressions = new Map<string, ReturnType<typeof row>>();
   const hearings = new Map<string, ReturnType<typeof row>>();
   for (const h of snapshot.journal) {
     if (h.kind !== "behavior" || h.id !== WORK) continue;
     const work = h.payload;
     if (!work || typeof work !== "object" || Array.isArray(work) || work.op !== "result" ||
-        work.task !== "understand" || work.timeline !== s.timeline || typeof work.id !== "string") continue;
+        (work.task !== "understand" && work.task !== "express") || work.timeline !== s.timeline || typeof work.id !== "string") continue;
     const job = s.jobs[work.id];
-    if (!job || work.attempt !== job.attempt || h.atMs !== s.turns[job.owner]?.receipt?.at ||
-        hearings.has(job.owner)) continue;
+    if (!job || work.attempt !== job.attempt || job.task !== work.task) continue;
+    const turn = s.turns[job.owner];
+    const results = work.task === "express" ? expressions : hearings;
+    if (h.atMs !== (work.task === "express" ? turn?.reply?.at : turn?.receipt?.at) || results.has(job.owner)) continue;
     const value = work.value;
-    if (value && typeof value === "object" && !Array.isArray(value)) hearings.set(job.owner,value);
+    if (value && typeof value === "object" && !Array.isArray(value)) results.set(job.owner,value);
   }
   const required = new Set<string>();
   identifier(s.timeline); time(s.since);
@@ -70,7 +74,7 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
       } else if (m.source === "heard" || m.source === "reply") {
         const t = s.turns[m.original];
         check(t?.actor === id && (m.source === "heard" ? t.receipt?.at === m.at && m.text === "神明原话：" + t.input :
-          t.reply?.at === m.at && m.text === "我说：" + t.reply.text), "对话来源不匹配");
+          !t.reply?.perspective && t.reply?.at === m.at && m.text === "我说：" + t.reply.text), "对话来源不匹配");
       } else if (m.source === "summary") {
         const [p,n] = m.original.split(".");
         const page = s.pages[p!], entry = page?.result?.summaries[Number(n)];
@@ -126,10 +130,18 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
       for (const pair of t.frame.recent) {
         row(json(pair),"player reply","近期交流");
         check(Object.values(s.turns).some(old => old !== t && old.actor === t.actor &&
-        old.reply && old.reply.at <= j!.created && pair.player === (old.input ?? "").slice(0,90) &&
+        old.reply && !old.reply.perspective && old.reply.at <= j!.created && pair.player === (old.input ?? "").slice(0,90) &&
         pair.reply === old.reply.text.slice(0,100)), "近期对话来源不匹配");
       }
       if (t.reply) {
+        const archived = expressions.get(id);
+        check(t.reply.perspective === archived?.perspective, "主观对白来源缺失");
+        if (t.reply.perspective !== undefined) {
+          check(t.reply.perspective === "self-impression" && config.cards?.[t.actor] &&
+            !t.choice && !t.receipt?.chain && solelyPersonalPast(t.receipt?.scope) &&
+            j!.refs.length === 0 && archived?.text === t.reply.text &&
+            acceptsImpression(t.reply.text,t.input!), "主观对白超出当轮范围");
+        }
         voice({text:t.reply.text,refs:t.reply.refs},j!.refs);
         check(time(t.reply.at) >= j!.created && ["mock","model"].includes(t.reply.mode), "送达时间或来源");
       }
