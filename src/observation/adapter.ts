@@ -1,5 +1,5 @@
 import type { SimulationEngine } from "../core/engine.ts";
-import { weatherAt } from "../life/places.ts";
+import { explicitWeatherAt } from "../life/places.ts";
 import { lifeView } from "../life/runtime.ts";
 import type { LifeConfig } from "../life/types.ts";
 import { activities, lightNames, sceneKeys } from "./catalog.ts";
@@ -25,7 +25,8 @@ export function observeWorld(engine: SimulationEngine, life: LifeConfig): Observ
   const hour = new Date(now).getUTCHours();
   const light: Light = hour < 6 || hour >= 19 ? "night" : hour < 10 ? "morning" : hour < 17 ? "day" : "evening";
   const rain = girl.statuses.rain;
-  const wet = weatherAt(life, environment, girl.place) === "rain" || !!rain && (rain.until === null || now < rain.until);
+  const weather = explicitWeatherAt(life, environment, girl.place);
+  const wet = weather === undefined ? !!rain && (rain.until === null || now < rain.until) : weather === "rain";
   const activity = currentActivity(girl, life);
   const visible = (p: Person): VisiblePerson => {
     const a = p === girl ? activity : currentActivity(p, life);

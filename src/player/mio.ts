@@ -5,7 +5,8 @@ import { connectOfficial } from "../app/mio-connection.ts";
 import type { Channel } from "../app/mio-connection.ts";
 import type { createDivineInteraction } from "../adapters/divine-p4-session.ts";
 import { directPower, divineView, outcome, visibleLife } from "../divine/runtime.ts";
-import { CATALOG, GRANT } from "../divine/protocol.ts";
+import { studyPower } from "../content/divine-lab.ts";
+import { CATALOG, GRANT, SET_EXTENSIONS } from "../divine/protocol.ts";
 import type { WishStatus } from "../divine/wishes.ts";
 import type { Feedback } from "../observation/types.ts";
 import { interactionView } from "../interaction/state.ts";
@@ -68,8 +69,11 @@ export function mioPlayer(engine: SimulationEngine, definition: ReturnType<typeo
       const last = Object.entries(s.receipts).filter(([,r])=>r.source==="wish").at(-1);
       const result = last && outcome(engine,last[0]);
       return { coins:person().resources.coins, rain:s.powers.includes("weather"), grantCoins:s.powers.includes("resource"),
+        extensions:s.extensionsEnabled === true, studyGranted:s.powers.includes(studyPower), knowledge:person().attributes.knowledge,
         last:result === "pending" ? "最近愿望仍在发展。" : result === "fulfilled" ? "最近愿望已实现。" : result === "failed" ? "最近机会已结束。" : "" };
     },
+    extensions(enabled:boolean) { engine.runBehavior(SET_EXTENSIONS,enabled); },
+    study() { directPower(engine, request(), { operations:[{op:studyPower,delta:1}] }); },
     grant(stage:string) { engine.runBehavior(GRANT,stage); },
     direct(power:"rain"|"coins") {
       if (power === "rain" && person().active.some(run=>run.route)) throw new Error("澪正在路上，请在她到达后选择所在地点。");

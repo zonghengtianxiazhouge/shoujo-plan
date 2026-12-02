@@ -68,6 +68,14 @@ try {
   await panel("settings");await click("pause-world");await has("speed","已暂停");await close();
   await panel("memory");await has("thread",privateTalk);await close();
   await click("power");assert.ok(await id("give-coins").isDisabled());
+  await id("extensions").locator("summary").click();
+  assert.equal(await id("extensions-enabled").isChecked(),false);assert.ok(await id("study").isDisabled());
+  await id("extensions-enabled").check();assert.ok(await id("study").isDisabled());
+  await id("extensions-enabled").uncheck();await click("grant-study");assert.ok(await id("study").isDisabled());
+  await id("extensions-enabled").check();
+  const knowledge=Number(await id("study-value").innerText());await click("study");await has("panel-note","试验项已执行");
+  assert.equal(Number(await id("study-value").innerText()),knowledge+1);
+  await id("extensions").locator("summary").click();
   const grant=async stage=>{await id("grant-stage").selectOption(stage);await click("grant");await has("panel-note","已授予");};
   await grant("environment");await click("call-rain");await has("panel-note","阵雨");await close();
   async function weather(rain){
@@ -96,6 +104,9 @@ try {
   const before=calls.length;await page.reload();await panel("settings");await has("ordinary-status","离线示例");await has("wish-status","离线示例");
   const restore=async text=>{await id("load-file").setInputFiles({name:"mio.json",mimeType:"application/json",buffer:Buffer.from(text)});await has("panel-note","已回到存档");};
   await restore(save);assert.deepEqual(readManualSave(await download()),snapshot);await close();
+  await click("power");await id("extensions").locator("summary").click();
+  assert.ok(await id("extensions-enabled").isChecked());assert.ok(await id("study").isEnabled());
+  await id("extensions-enabled").uncheck();assert.ok(await id("study").isDisabled());await close();
   await panel("memory");await has("diary","今天想把这一刻记下来");await has("thread",privateTalk);await close();
   const {life,stories,options}=mioWorldConfig();
   const prior=startInteractionWorld(createInteractionRegistry(life,stories,options),{seed:19,startMs:Date.UTC(2026,11,7,12)});

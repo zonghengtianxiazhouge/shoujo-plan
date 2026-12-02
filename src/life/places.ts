@@ -19,9 +19,12 @@ export function ancestors(config: MapConfig, place: string): string[] {
   return ids;
 }
 
+export function explicitWeatherAt(config: MapConfig, env: Environment, place: string): Weather | undefined {
+  for (const id of ancestors(config, place)) if (env.weather?.[id]) return env.weather[id];
+}
+
 export function weatherAt(config: MapConfig, env: Environment, place: string): Weather {
-  for (const id of ancestors(config, place)) if (env.weather?.[id]) return env.weather[id]!;
-  return "clear";
+  return explicitWeatherAt(config, env, place) ?? "clear";
 }
 
 export function matches(config: MapConfig, actual: string, expected: string, exact = false): boolean {

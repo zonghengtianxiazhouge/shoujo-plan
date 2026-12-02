@@ -36,9 +36,21 @@ export function mioPanels(world:PlayerRuntime, body:HTMLElement, note:HTMLElemen
   function power() {
     body.innerHTML=`<h3>直接干预</h3><p id="holdings"></p><div class="choices"><button id="call-rain">唤来阵雨</button><button id="give-coins">给澪两枚硬币</button></div>
     <p class="quiet">试玩阶段可手动授予权能。</p><label>阶段 <select id="grant-stage"><option value="environment">天气与环境</option><option value="resources">金钱与物品</option><option value="opportunities">机会与事件链</option><option value="final">最终阶段</option></select></label>
-    <button id="grant">授予此阶段</button><h3>许愿</h3><form id="wish-form"><label>你的愿望 <input id="wish-text" maxlength="2048" required autocomplete="off"></label><button>许愿</button></form>
+    <button id="grant">授予此阶段</button>
+    <details id="extensions"><summary>本档扩展权能</summary>
+      <label><input id="extensions-enabled" type="checkbox">启用本存档的扩展权能</label>
+      <p class="quiet">下方是单独登记的知识试验项，需要独立授权。开关随存档保存。</p>
+      <div class="choices"><button id="grant-study">授予知识试验项</button><button id="study">知识 +1</button></div>
+      <span>当前知识 <output id="study-value"></output></span>
+    </details><h3>许愿</h3><form id="wish-form"><label>你的愿望 <input id="wish-text" maxlength="2048" required autocomplete="off"></label><button>许愿</button></form>
     <output id="wish-mode"></output><p id="wish-outcome"></p>`;
     el("grant").onclick=()=>void run(g=>g.grant(el<HTMLSelectElement>("grant-stage").value),"已授予所选阶段");
+    el<HTMLInputElement>("extensions-enabled").onchange=e=>{
+      const enabled=(e.currentTarget as HTMLInputElement).checked;
+      void run(g=>g.extensions(enabled),enabled?"本档扩展已开启":"本档扩展已关闭");
+    };
+    el("grant-study").onclick=()=>void run(g=>g.grant("fixture-study"),"已授予知识试验项");
+    el("study").onclick=()=>void run(g=>g.study(),"知识试验项已执行");
     el("call-rain").onclick=()=>void run(g=>g.direct("rain"),"");
     el("give-coins").onclick=()=>void run(g=>g.direct("coins"),"");
     el("wish-form").onsubmit=e=>{e.preventDefault(); const input=el<HTMLInputElement>("wish-text");
@@ -67,6 +79,11 @@ export function mioPanels(world:PlayerRuntime, body:HTMLElement, note:HTMLElemen
       el<HTMLButtonElement>("call-rain").disabled=world.busy||!p.rain;
       el<HTMLButtonElement>("give-coins").disabled=world.busy||!p.grantCoins;
       el<HTMLButtonElement>("grant").disabled=world.busy;
+      const toggle=el<HTMLInputElement>("extensions-enabled");
+      toggle.checked=p.extensions; toggle.disabled=world.busy;
+      el<HTMLButtonElement>("grant-study").disabled=world.busy||p.studyGranted;
+      el<HTMLButtonElement>("study").disabled=world.busy||!p.studyGranted||!p.extensions;
+      text("study-value",String(p.knowledge));
       el("wish-form").querySelector("button")!.disabled=world.busy;
     }
     if(el("thread")) {
