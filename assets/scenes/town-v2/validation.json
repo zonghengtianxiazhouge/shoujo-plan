@@ -1,0 +1,387 @@
+{
+  "native": {
+    "native_file": "shoujo_town_v2_master.blend",
+    "blender_version": "4.3.2",
+    "location_count": 17,
+    "native_scene_count": 18,
+    "objects": 11787,
+    "mesh_datablocks": 5266,
+    "native_polygon_count": 1263486,
+    "camera_count": 44,
+    "units": "metres",
+    "all_active_cameras": "perspective",
+    "invalid_coordinate_meshes": [],
+    "unpacked_external_images": [],
+    "standalone_files_normalized": true,
+    "scene_stats": [
+      {
+        "name": "bookstore",
+        "location_id": "bookstore",
+        "objects": 315,
+        "camera": "bookstore__Hero"
+      },
+      {
+        "name": "cafe",
+        "location_id": "cafe",
+        "objects": 295,
+        "camera": "cafe__Hero"
+      },
+      {
+        "name": "canteen",
+        "location_id": "canteen",
+        "objects": 605,
+        "camera": "canteen__Hero"
+      },
+      {
+        "name": "chinatsu-home",
+        "location_id": "chinatsu-home",
+        "objects": 1094,
+        "camera": "chinatsu-home__Shared_living"
+      },
+      {
+        "name": "cinema",
+        "location_id": "cinema",
+        "objects": 622,
+        "camera": "cinema__Hero"
+      },
+      {
+        "name": "classroom",
+        "location_id": "classroom",
+        "objects": 465,
+        "camera": "classroom__Hero"
+      },
+      {
+        "name": "convenience",
+        "location_id": "convenience",
+        "objects": 185,
+        "camera": "convenience__Hero"
+      },
+      {
+        "name": "field",
+        "location_id": "field",
+        "objects": 451,
+        "camera": "field__Hero"
+      },
+      {
+        "name": "library",
+        "location_id": "library",
+        "objects": 488,
+        "camera": "library__Hero"
+      },
+      {
+        "name": "Mio_Day",
+        "location_id": "room",
+        "objects": 1105,
+        "camera": "Mio__Desk_Hero"
+      },
+      {
+        "name": "Mio_Night",
+        "location_id": "room",
+        "objects": 1159,
+        "camera": "Mio__Desk_Hero"
+      },
+      {
+        "name": "park",
+        "location_id": "park",
+        "objects": 225,
+        "camera": "park__Hero"
+      },
+      {
+        "name": "rina-home",
+        "location_id": "rina-home",
+        "objects": 450,
+        "camera": "rina-home__Hero"
+      },
+      {
+        "name": "river",
+        "location_id": "river",
+        "objects": 1029,
+        "camera": "river__Hero"
+      },
+      {
+        "name": "rooftop",
+        "location_id": "rooftop",
+        "objects": 93,
+        "camera": "rooftop__Hero"
+      },
+      {
+        "name": "shiori-home",
+        "location_id": "shiori-home",
+        "objects": 1831,
+        "camera": "shiori-home__Hero"
+      },
+      {
+        "name": "street",
+        "location_id": "street",
+        "objects": 1842,
+        "camera": "street__Hero"
+      },
+      {
+        "name": "supermarket",
+        "location_id": "supermarket",
+        "objects": 294,
+        "camera": "supermarket__Hero"
+      }
+    ]
+  },
+  "gltf": [
+    {
+      "file": "room.glb",
+      "bytes": 6477456,
+      "nodes": 758,
+      "meshes": 673,
+      "materials": 62,
+      "cameras": 4,
+      "triangles": 216518,
+      "has_animations": false,
+      "has_skins": false,
+      "container_and_accessors": "passed"
+    },
+    {
+      "file": "chinatsu-home.glb",
+      "bytes": 6096176,
+      "nodes": 1027,
+      "meshes": 862,
+      "materials": 42,
+      "cameras": 3,
+      "triangles": 165176,
+      "has_animations": false,
+      "has_skins": false,
+      "container_and_accessors": "passed"
+    },
+    {
+      "file": "rina-home.glb",
+      "bytes": 2788960,
+      "nodes": 383,
+      "meshes": 344,
+      "materials": 43,
+      "cameras": 3,
+      "triangles": 104592,
+      "has_animations": false,
+      "has_skins": false,
+      "container_and_accessors": "passed"
+    },
+    {
+      "file": "shiori-home.glb",
+      "bytes": 9639084,
+      "nodes": 1764,
+      "meshes": 1455,
+      "materials": 43,
+      "cameras": 3,
+      "triangles": 229116,
+      "has_animations": false,
+      "has_skins": false,
+      "container_and_accessors": "passed"
+    },
+    {
+      "file": "street.glb",
+      "bytes": 8075404,
+      "nodes": 1836,
+      "meshes": 1538,
+      "materials": 27,
+      "cameras": 2,
+      "triangles": 183928,
+      "has_animations": false,
+      "has_skins": false,
+      "container_and_accessors": "passed"
+    },
+    {
+      "file": "classroom.glb",
+      "bytes": 3529516,
+      "nodes": 401,
+      "meshes": 360,
+      "materials": 28,
+      "cameras": 2,
+      "triangles": 99508,
+      "has_animations": false,
+      "has_skins": false,
+      "container_and_accessors": "passed"
+    },
+    {
+      "file": "canteen.glb",
+      "bytes": 4663968,
+      "nodes": 538,
+      "meshes": 510,
+      "materials": 30,
+      "cameras": 2,
+      "triangles": 150680,
+      "has_animations": false,
+      "has_skins": false,
+      "container_and_accessors": "passed"
+    },
+    {
+      "file": "library.glb",
+      "bytes": 21183732,
+      "nodes": 421,
+      "meshes": 349,
+      "materials": 32,
+      "cameras": 2,
+      "triangles": 436536,
+      "has_animations": false,
+      "has_skins": false,
+      "container_and_accessors": "passed"
+    },
+    {
+      "file": "field.glb",
+      "bytes": 6732392,
+      "nodes": 439,
+      "meshes": 420,
+      "materials": 24,
+      "cameras": 3,
+      "triangles": 166428,
+      "has_animations": false,
+      "has_skins": false,
+      "container_and_accessors": "passed"
+    },
+    {
+      "file": "rooftop.glb",
+      "bytes": 1831348,
+      "nodes": 91,
+      "meshes": 89,
+      "materials": 19,
+      "cameras": 2,
+      "triangles": 43492,
+      "has_animations": false,
+      "has_skins": false,
+      "container_and_accessors": "passed"
+    },
+    {
+      "file": "convenience.glb",
+      "bytes": 5122672,
+      "nodes": 120,
+      "meshes": 101,
+      "materials": 37,
+      "cameras": 2,
+      "triangles": 124379,
+      "has_animations": false,
+      "has_skins": false,
+      "container_and_accessors": "passed"
+    },
+    {
+      "file": "supermarket.glb",
+      "bytes": 13838452,
+      "nodes": 228,
+      "meshes": 194,
+      "materials": 42,
+      "cameras": 2,
+      "triangles": 400889,
+      "has_animations": false,
+      "has_skins": false,
+      "container_and_accessors": "passed"
+    },
+    {
+      "file": "bookstore.glb",
+      "bytes": 11870496,
+      "nodes": 248,
+      "meshes": 210,
+      "materials": 35,
+      "cameras": 2,
+      "triangles": 235840,
+      "has_animations": false,
+      "has_skins": false,
+      "container_and_accessors": "passed"
+    },
+    {
+      "file": "cafe.glb",
+      "bytes": 1238904,
+      "nodes": 227,
+      "meshes": 186,
+      "materials": 38,
+      "cameras": 3,
+      "triangles": 32698,
+      "has_animations": false,
+      "has_skins": false,
+      "container_and_accessors": "passed"
+    },
+    {
+      "file": "park.glb",
+      "bytes": 19554872,
+      "nodes": 186,
+      "meshes": 183,
+      "materials": 25,
+      "cameras": 3,
+      "triangles": 478814,
+      "has_animations": false,
+      "has_skins": false,
+      "container_and_accessors": "passed"
+    },
+    {
+      "file": "river.glb",
+      "bytes": 9292548,
+      "nodes": 448,
+      "meshes": 445,
+      "materials": 28,
+      "cameras": 3,
+      "triangles": 225770,
+      "has_animations": false,
+      "has_skins": false,
+      "container_and_accessors": "passed"
+    },
+    {
+      "file": "cinema.glb",
+      "bytes": 2823048,
+      "nodes": 609,
+      "meshes": 484,
+      "materials": 45,
+      "cameras": 3,
+      "triangles": 54824,
+      "has_animations": false,
+      "has_skins": false,
+      "container_and_accessors": "passed"
+    }
+  ],
+  "renders": {
+    "resolution": [
+      1600,
+      900
+    ],
+    "count": 44,
+    "files": [
+      "bookstore.png",
+      "bookstore__Reading_window.png",
+      "cafe.png",
+      "cafe__Espresso_detail.png",
+      "cafe__Window_seating.png",
+      "canteen.png",
+      "canteen__LunchTableView.png",
+      "chinatsu-home.png",
+      "chinatsu-home__Bedroom_detail.png",
+      "chinatsu-home__Hero.png",
+      "cinema.png",
+      "cinema__Foyer_ticket_counter.png",
+      "cinema__Wide_auditorium.png",
+      "classroom.png",
+      "classroom__LastRow_Seated.png",
+      "convenience.png",
+      "convenience__Counter_detail.png",
+      "field.png",
+      "field__Field_EntireGrounds.png",
+      "field__Gate_AtEyeLevel.png",
+      "library.png",
+      "library__StacksBrowsing.png",
+      "park.png",
+      "park__Fountain_seat.png",
+      "park__Wide_garden_walk.png",
+      "rina-home.png",
+      "rina-home__Bedroom_detail.png",
+      "rina-home__Shared_living.png",
+      "river.png",
+      "river__From_the_bridge.png",
+      "river__Wide_embankments.png",
+      "rooftop.png",
+      "rooftop__RoofPerimeterCity.png",
+      "room_bed.png",
+      "room_day.png",
+      "room_night.png",
+      "room_wide.png",
+      "shiori-home.png",
+      "shiori-home__Bedroom_detail.png",
+      "shiori-home__Shared_living.png",
+      "street.png",
+      "street__Street_overview.png",
+      "supermarket.png",
+      "supermarket__Checkout_detail.png"
+    ]
+  },
+  "reviewed_scope": "All 17 primary views; room day/night, circulation and selected additional views reviewed in Blender renders."
+}

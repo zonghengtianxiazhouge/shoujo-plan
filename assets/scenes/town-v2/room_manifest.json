@@ -1,0 +1,63 @@
+{
+  "project": "少女计划",
+  "asset_version": "Mio V2",
+  "location_id": "room",
+  "blender_version": "4.3.2",
+  "interior_dimensions_m": [
+    5,
+    6,
+    2.75
+  ],
+  "interior_area_m2": 30,
+  "bathroom_included": true,
+  "balcony_area_m2": 3.294,
+  "has_characters": false,
+  "has_interaction_logic": false,
+  "native": "mio_apartment_v2.blend",
+  "gltf": "mio_apartment_v2.glb",
+  "scenes": [
+    "Mio_Day",
+    "Mio_Night"
+  ],
+  "cameras": [
+    {
+      "name": "Mio__Desk_Hero",
+      "position_m": [
+        -2.200000047683716,
+        0.10000000149011612,
+        1.2400000095367432
+      ],
+      "lens_mm": 36.0
+    },
+    {
+      "name": "Mio__Room_Wide",
+      "position_m": [
+        0.3499999940395355,
+        -1.6299999952316284,
+        1.5499999523162842
+      ],
+      "lens_mm": 25.0
+    },
+    {
+      "name": "Mio__Bed_Quiet",
+      "position_m": [
+        -0.4000000059604645,
+        0.18000000715255737,
+        1.4199999570846558
+      ],
+      "lens_mm": 43.0
+    },
+    {
+      "name": "Mio__Kitchen_View",
+      "position_m": [
+        0.3199999928474426,
+        -1.149999976158142,
+        1.5
+      ],
+      "lens_mm": 36.0
+    }
+  ],
+  "native_objects": 1105,
+  "scope_zh": "完整30㎡公寓美术样板；白天和夜晚共用几何。布局为美术草案。",
+  "export_zh": "GLB保留公寓、阳台、家具、门窗和机位，排除窗外远景与照明。使用基础PBR材质；程序纹理、Eevee分段漫反射与昼夜配光保留在Blender，进入游戏引擎时需重建。"
+}
