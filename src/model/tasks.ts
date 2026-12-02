@@ -83,6 +83,17 @@ export function fitRequest(config: ModelConfig, input: ModelInput): TaskRequest 
         }
         if(reduced) continue;
       }
+      // P4 already ranked and rolled these memories. Spend optional character
+      // detail and older dialogue before removing the tail of that frozen list.
+      if (input.task === "express" && Array.isArray(p) && p.at(-2) === "人物投影 v1" &&
+          Array.isArray(data.evidence) && data.evidence.length) {
+        // Arm A uses one prose slot in place of the four tendency groups.
+        const slots = p.length === 19 ? [1, 2, 3, 4, 16, 13, 14] :
+          p.length === 16 ? [1, 13, 10, 11] : [];
+        const optional = slots.find(i => p[i] !== "");
+        if (optional !== undefined) { p[optional] = ""; continue; }
+        if (Array.isArray(data.recent) && data.recent.length) { data.recent.shift(); continue; }
+      }
       if (Array.isArray(data.evidence) && data.evidence.length) data.evidence.pop();
       else if (Array.isArray(data.recent) && data.recent.length) data.recent.shift();
       else if(Array.isArray(p) && p.length===19 && p[17]==="人物投影 v1"){

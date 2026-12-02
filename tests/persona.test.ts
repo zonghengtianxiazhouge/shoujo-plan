@@ -95,6 +95,26 @@ test("evidence and receipts stay actor-local across all arms, examples lose budg
   assert.deepEqual(fitted.data,c.data);assert.deepEqual(frame,original);
 });
 
+test("1850-byte notice question retains the recalled cause across all four arms", () => {
+  const input = "那张写着停课的通知，有写原因吗？";
+  const {frame, receipt} = experimentFrame("reason", input);
+  const original = structuredClone(frame);
+  const cause = frame.evidence.find(item => item.ref === "m-1");
+  assert.ok(cause);
+  assert.match(cause.text, /校舍安全检查/);
+  for (const arm of ["A", "B", "C", "D"]) {
+    const request = renderArm(arm, frame, input, [], 1850, receipt);
+    assert.ok(Buffer.byteLength(request.system + request.prompt) + 64 <= 1850);
+    assert.ok(Array.isArray(request.data.evidence) && request.data.evidence.some(item =>
+      JSON.stringify(item) === JSON.stringify(cause)), arm);
+    assert.equal(request.data.fictionalExamples, undefined);
+    assert.equal(request.data.receipt, receipt);
+  }
+  assert.deepEqual(frame, original);
+  const forgotten = experimentFrame("forgotten", "昨天定的暗号是什么？");
+  assert.deepEqual(renderArm("D", forgotten.frame, input, [], 1850, forgotten.receipt).data.evidence, []);
+});
+
 test("seeded weeks settle leisure, food purchases, real goals, conditioning and replay through P2/P3",()=>{
   const {life,options,stories}=mioWorldConfig(),reg=createInteractionRegistry(life,stories,options);
   const start={seed:17,startMs:Date.UTC(2026,11,7,7)},e=startInteractionWorld(reg,start);
