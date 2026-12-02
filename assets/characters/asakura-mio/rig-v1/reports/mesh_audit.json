@@ -1,0 +1,161 @@
+{
+  "scope": "原始 Tripo FBX 的只读网格审查",
+  "source": "tripo_convert_d8bd5f00-f165-42ab-a701-040274faf56e.fbx",
+  "blender": "4.3.2",
+  "source_mesh": {
+    "count": 1,
+    "connected_components": 34,
+    "vertices": 26514,
+    "edges": 54404,
+    "source_polygons": 27900,
+    "polygon_types": {
+      "3": 4086,
+      "4": 23814
+    },
+    "loop_triangles": 51714,
+    "original_axis_aligned_bounds": [
+      [
+        -0.112548828125,
+        -0.279541015625,
+        -0.499755859375
+      ],
+      [
+        0.112548828125,
+        0.279541015625,
+        0.499755859375
+      ]
+    ],
+    "height_blender_units": 0.99951171875,
+    "forward_world_axis": "+X",
+    "scale_for_1_51_m_if_1_BU_equals_1_m": 1.5107376648754274,
+    "armatures": 0,
+    "vertex_groups": 0,
+    "weighted_vertices": 0,
+    "shape_keys": 0,
+    "actions": 0,
+    "materials": 1,
+    "UV_layers": 1,
+    "texture": {
+      "format": "JPEG",
+      "resolution": [
+        8192,
+        8192
+      ],
+      "slot": "Base Color",
+      "packed_in_imported_scene": false
+    }
+  },
+  "major_components": [
+    {
+      "id": 3,
+      "contents": "开衫、双衣袖和衣领",
+      "vertices": 8350,
+      "triangles": 16558
+    },
+    {
+      "id": 7,
+      "contents": "长发、脸、颈、部分内衬",
+      "vertices": 7663,
+      "triangles": 14913
+    },
+    {
+      "id": 2,
+      "contents": "骨盆、双腿和袜子",
+      "vertices": 2080,
+      "triangles": 4080
+    },
+    {
+      "id": 4,
+      "contents": "百褶裙",
+      "vertices": 1758,
+      "triangles": 3448
+    },
+    {
+      "id": 25,
+      "contents": "手（Y 正）",
+      "vertices": 1071,
+      "triangles": 2138
+    },
+    {
+      "id": 0,
+      "contents": "手（Y 负）",
+      "vertices": 1046,
+      "triangles": 2088
+    },
+    {
+      "id": 16,
+      "contents": "前刘海",
+      "vertices": 678,
+      "triangles": 1305
+    },
+    {
+      "id": 1,
+      "contents": "鞋（Y 负）",
+      "vertices": 666,
+      "triangles": 1328
+    },
+    {
+      "id": 24,
+      "contents": "鞋（Y 正）",
+      "vertices": 665,
+      "triangles": 1326
+    }
+  ],
+  "topology": {
+    "original_edge_face_counts": {
+      "2": 52889,
+      "3": 86,
+      "1": 1413,
+      "4": 15,
+      "5": 1
+    },
+    "boundary_edges": 1413,
+    "edges_with_3_or_more_incident_faces": 102,
+    "strictly_crossing_triangle_pairs": 4128,
+    "cross_component_triangle_pairs": 2421,
+    "within_component_triangle_pairs": 1707,
+    "crossing_method": "Triangulated mesh BVH, remove shared-vertex and same-original-polygon pairs, then accept only a triangle edge crossing strictly inside the interior of the other triangle. Coplanar contacts and endpoints excluded. Counts measure pairs, not visibly defective regions.",
+    "visible_evaluation": "项目静态正、侧、背全身视距审看未见明显破面。隐藏搭接及衣物开口可保留。",
+    "representative_crossing_triangle_pairs": {
+      "开衫与裙腰": 572,
+      "头发、脸及内衬一组与开衫": 445,
+      "鞋与腿袜（两侧各）": [
+        76,
+        79
+      ],
+      "每只手与开衫": 89
+    }
+  },
+  "hands": {
+    "distal_point_graph_geodesic_threshold_source_units": 0.085,
+    "right_hand_distal_components": 5,
+    "left_hand_distal_components": 5,
+    "source_edges_incident_to_two_faces_only_both_hands": true
+  },
+  "knees": {
+    "source_Z_slices": [
+      -0.2301,
+      -0.2101,
+      -0.1901
+    ],
+    "original_edges_crossed_per_leg_at_each_slice": [
+      19,
+      27,
+      24
+    ],
+    "boundary_or_3_plus_face_edges_near_knees": 0
+  },
+  "fit": {
+    "static": "可直接摆放。",
+    "basic_skeletal": "可开发。原件需加骨架、分区配权并按实际动作复测。",
+    "facial_closeup": "可保留原表情。动作型近景需要专门的眼睑、眼球和口型控制。"
+  },
+  "manual_priorities": [
+    "头皮、长发发梢与颈、内衬分权，转头时关注前后肩。",
+    "开衫袖根渐变配权，袖口与腕部同步；测试上臂前举和侧举。",
+    "裙腰跟骨盆，裙摆前后左右分权或加辅助骨，测试跨步和坐姿。",
+    "前后膝渐变配权，测试 45° 与 90°，检查膝盖体积。",
+    "手指数为五，逐指控制和握拳姿势按镜头需求制作。",
+    "近景表情须专门验证眼睑覆盖、转眼、唇部闭合与口型。"
+  ]
+}

@@ -1,0 +1,49 @@
+{
+  "file": "mio_basic_rig.glb",
+  "armatures_after_reimport": 1,
+  "meshes_after_reimport": 1,
+  "excluded_bone_display_helpers": [
+    {
+      "name": "Icosphere",
+      "collections": [
+        "glTF_not_exported"
+      ],
+      "all_collections_hidden_from_render": true
+    }
+  ],
+  "rest_bounds_blender_metres": [
+    [
+      -0.42231324315071106,
+      -0.17003177106380463,
+      -1.617969189737778e-07
+    ],
+    [
+      0.42231330275535583,
+      0.17003177106380463,
+      1.510000467300415
+    ]
+  ],
+  "height_after_reimport_m": 1.510000629097334,
+  "images": [
+    {
+      "name": "tripo_rgb_0b5dd218-e3a6-45ca-91d9-c910ab2561f7",
+      "width": 8192,
+      "height": 8192,
+      "has_data": true,
+      "packed": true
+    }
+  ],
+  "motion_samples": [
+    {
+      "action": "Mio_BodyCheck_3s_Mio_Rig",
+      "frames": [
+        0.0,
+        72.0
+      ],
+      "sampled_frames": 5,
+      "maximum_vertex_displacement_m": 0.43098231142085314,
+      "all_coordinates_finite": true
+    }
+  ],
+  "reimport_checks_passed": true
+}

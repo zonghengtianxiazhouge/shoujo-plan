@@ -1,40 +1,35 @@
 # 朝仓澪 · 角色绑定 V1 资产归档索引
 
-日期：2026-12-02  
 角色设定：[朝仓澪](../../characters/asakura-mio.md)
+资产目录：[`assets/characters/asakura-mio/rig-v1/`](../../../assets/characters/asakura-mio/rig-v1/)
+原交付说明：[README_zh.txt](README_zh.txt)
 
-## 当前归档范围
+## 归档内容
 
-本提交仅包含归档索引与绑定测试说明。二进制模型、预览、完整包及包内脚本/报告尚未写入 GitHub；请勿将本提交视为完整模型入库或游戏集成完成。完整绑定测试包已在 ChatGPT 资料空间 `/少女计划/澪_角色绑定测试/` 保存，原始 Tripo ZIP 保留于项目对话上传中。
+- `character/mio_basic_rig.blend`：可编辑的 Blender 角色骨骼工程。
+- `character/mio_basic_rig.glb`：带内嵌贴图、蒙皮和 `Mio_BodyCheck_3s` 动画的 glTF 2.0 资产。
+- `scene/mio_apartment_with_mio.blend`：已放入澪的 30㎡ 公寓场景，保留日间和夜间场景。
+- `previews/`：站姿、动作、夜间、姿态检查与未通过的深坐姿对照。
+- `tools/`、`reports/`：原交付的构建工具与检查记录。
+- `source/tripo_convert_d8bd5f00-f165-42ab-a701-040274faf56e.zip`：未修改的 Tripo 源包，含 FBX 和 8192×8192 JPEG。
+- `FILE_MANIFEST.json`、`SHA256SUMS`：包内原始清单与归档校验值。Git LFS 跟踪范围只限本目录的 `.blend`、`.glb` 和原始 ZIP。
 
-## 完整包与校验
+交付包 `mio_rig_test_package.zip` 保留在资料空间 `少女计划/澪_角色绑定测试/`，Git 仅归档完整解包内容，不再重复存储交付 ZIP。原交付说明也保留原样。
 
-本次归档前已读取实际 ZIP，CRC 校验通过；以下 SHA-256 为实际文件内容计算所得。
-
-| 文件 | 字节数 | SHA-256 |
+| 关键文件 | 字节数 | SHA-256 |
 |---|---:|---|
-| mio_rig_test_package.zip | 37689393 | 2725adc649a2f00017c18f4835da2458bb9dcc1791e941a45805b9c016805710 |
-| tripo_convert_d8bd5f00-f165-42ab-a701-040274faf56e.zip | 10381361 | cbd09a669e20b40ca4a4ad1bd2e2b2f7851ae35f8127dc1d107801ce6e782d96 |
+| mio_rig_test_package.zip（资料空间，未重复入库） | 37689393 | 2725adc649a2f00017c18f4835da2458bb9dcc1791e941a45805b9c016805710 |
+| Tripo 原始 ZIP | 10381361 | cbd09a669e20b40ca4a4ad1bd2e2b2f7851ae35f8127dc1d107801ce6e782d96 |
 | character/mio_basic_rig.blend | 14180160 | 025f754ae98f9e03a088d7f075a4d1c242f1d9ab64cdd197ba244e5ea34fb9f0 |
 | character/mio_basic_rig.glb | 11743916 | bdca44238dce3dd532def32d858c1c6d2dfd25fbe86a1d90f9acdad7becefcb0 |
 | scene/mio_apartment_with_mio.blend | 12760362 | ff8125ab4caf4265c5883566fae83b1097b7ed66a96c424ffece5860b211e0ef |
 
-资料空间已核实存在完整包、上述三个独立模型、README_zh.txt、站姿/动作/姿态检查三张 PNG。
+## 获取与核验
 
-完整包解压为 `mio_rig_delivery/`（28 个文件），包含：
-- FILE_MANIFEST.json、README_zh.txt
-- character/：独立 .blend 与 .glb
-- scene/：带角色的 30㎡ 公寓 .blend
-- previews/：站姿、动作、夜间、姿态检查及未通过坐姿的检查图
-- reports/：网格、权重、结构、GLB 重导入、脚部接地、房间集成、源文件完整性等检查记录
-- tools/：build_mio_rig.py、inspect_rig_delivery.py、integrate_room.py、reimport_glb_check.py、render_rig_review.py、validate_glb.py
+使用带 Git LFS 的 Git 客户端检出仓库后执行 `git lfs pull`。确认下载的是实体文件，再于本资产目录运行 `sha256sum -c SHA256SUMS`。打开两份 Blender 文件或导入 GLB 即可检查，不必先运行归档里的脚本。
 
-原始 Tripo ZIP 内含 FBX 和同名 .fbm 目录中的 8192×8192 JPEG 贴图，未修改原文件。
+归档比对了两份 ZIP 的 CRC、交付包全部 28 项及其中 27 份原始清单条目的长度和 SHA-256，并以 Blender 后台打开两个工程、独立检查 GLB 的 32 个关节、贴图和动画。
 
-## 使用与边界
+## 使用边界
 
-角色高 1.510 m，32 根骨骼（31 根蒙皮骨），26,514 个源顶点，27,900 个多边形，三角化后 51,714 面。GLB 自带 8K JPEG、骨架、权重及 Mio_BodyCheck_3s 动画。上一轮 Blender 4.3.2 实测记录见 [绑定测试说明](README_zh.txt)。深坐姿穿裙、面部控制、独立指骨和物理模拟尚待完善。未接入游戏，未进行浏览器/移动端性能验证。
-
-## 后续二进制入库
-
-建议将完整包和原始 Tripo ZIP 归入独立资产目录（例如 `assets/characters/asakura-mio/rig-v1/`），按仓库实际资产策略使用 Git LFS 或私有发布资产；保留校验值并避免重复存储大文件。入库前核查 Tripo 输出使用权限，禁止公开私有资料。当前 GitHub 连接未提供可从工作环境直接传送这些大型二进制文件的通道，因此该步骤仍待执行。不要修改模拟引擎或把静态绑定测试当作已完成动画系统。
+这是基础身体绑定资产，不是最终成品。角色高 1.510 m，32 根骨骼（31 根用于蒙皮）；27,900 个多边形。深坐姿、脸部表情和口型、独立指骨、头发与服装物理尚未完成；未接入游戏逻辑，未做浏览器或移动设备性能测试。原始资产维持私有范围，不在此归档中声明额外分发权利。
