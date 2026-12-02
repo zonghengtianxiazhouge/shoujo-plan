@@ -8,6 +8,8 @@ import type { ModelInput, Voice } from "./language.ts";
 
 export const refusedOffer = "我决定不接受这次安排。";
 export const refusedRelay = "我现在不愿转述，消息未送出。";
+const closedAnswers = { pass: "不了。", private: "这个我不想说。", unknown: "这件事我说不准。" };
+export const isClosedAnswer = (text: string) => Object.values(closedAnswers).includes(text);
 
 export function isPersonaExpression(input: ModelInput) {
   return input.task === "express" && Array.isArray(input.data.profile) &&
@@ -33,18 +35,18 @@ export function deliveredVoice(input: ModelInput, raw: Json, allowed: readonly s
   if (Object.hasOwn(result, "decline")) {
     row(raw, "decline", "人物拒答");
     if (result.decline !== "pass" && result.decline !== "private") throw Error("未知拒答选项");
-    answer = {text: result.decline === "private" ? "这个我不想说。" : "不了。", refs: []};
+    answer = {text: closedAnswers[result.decline], refs: []};
   } else if (Object.hasOwn(result, "unknown")) {
     row(raw, "unknown", "无法确认的事实");
     if (result.unknown !== true) throw Error("无法确认的事实标记无效");
-    answer = {text: "这件事我说不准。", refs: []};
+    answer = {text: closedAnswers.unknown, refs: []};
   } else {
     answer = voice({text: result.say!, refs: result.refs === undefined ? [] : result.refs}, allowed);
   }
   const receipt = input.data.receipt;
   if (receipt === refusedOffer) return {text:"这次就算了。", refs:[]};
   if (receipt === refusedRelay) return {text:"我不想替你说。", refs:[]};
-  if (input.data.outside === true) return {text:"不了。", refs:[]};
+  if (input.data.outside === true) return {text:closedAnswers.pass, refs:[]};
   return answer;
 }
 

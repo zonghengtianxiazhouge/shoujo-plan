@@ -1,0 +1,215 @@
+{
+  "modelCallsDuringReplay": 0,
+  "results": [
+    {
+      "status": "complete",
+      "route": "neutral",
+      "calls": 2,
+      "worldSha256": "7cbd36d7908284510fa4f7bebaae949987185346ecff79378fbeb6f7f0fb0143",
+      "replayEqual": true,
+      "before": {
+        "nowMs": 1796580000000,
+        "trust": 75,
+        "dependency": 5,
+        "cash": 172,
+        "place": "room",
+        "active": [
+          "prepare"
+        ],
+        "facts": 9,
+        "observations": 16,
+        "activeChains": 14,
+        "archivedChains": 0
+      },
+      "after": {
+        "nowMs": 1796580000000,
+        "trust": 75,
+        "dependency": 5,
+        "cash": 172,
+        "place": "room",
+        "active": [
+          "prepare"
+        ],
+        "facts": 9,
+        "observations": 16,
+        "activeChains": 14,
+        "archivedChains": 0
+      }
+    },
+    {
+      "status": "complete",
+      "route": "help",
+      "calls": 2,
+      "worldSha256": "6c082092cab16a02d2a42eaff3db8ddecf387e786152a561bdb215d75c433b50",
+      "replayEqual": true,
+      "before": {
+        "nowMs": 1796580000000,
+        "trust": 75,
+        "dependency": 5,
+        "cash": 172,
+        "place": "room",
+        "active": [
+          "prepare"
+        ],
+        "facts": 9,
+        "observations": 16,
+        "activeChains": 14,
+        "archivedChains": 0
+      },
+      "after": {
+        "nowMs": 1796666400000,
+        "trust": 75,
+        "dependency": 8,
+        "cash": 130,
+        "place": "room",
+        "active": [
+          "homework"
+        ],
+        "facts": 23,
+        "observations": 16,
+        "activeChains": 11,
+        "archivedChains": 4
+      }
+    },
+    {
+      "status": "complete",
+      "route": "privacy",
+      "calls": 2,
+      "worldSha256": "f82a3d9c0d1ff13cec5d6a0cfcb84a4fc0f7dd623e483689d6cd181bc82e467f",
+      "replayEqual": true,
+      "before": {
+        "nowMs": 1796580000000,
+        "trust": 75,
+        "dependency": 75,
+        "cash": 172,
+        "place": "room",
+        "active": [
+          "prepare"
+        ],
+        "facts": 9,
+        "observations": 16,
+        "activeChains": 14,
+        "archivedChains": 0
+      },
+      "after": {
+        "nowMs": 1796580000000,
+        "trust": 75,
+        "dependency": 75,
+        "cash": 172,
+        "place": "room",
+        "active": [
+          "prepare"
+        ],
+        "facts": 9,
+        "observations": 16,
+        "activeChains": 14,
+        "archivedChains": 0
+      }
+    },
+    {
+      "status": "complete",
+      "route": "boundary",
+      "calls": 2,
+      "worldSha256": "8686ba6f67f3e61330794ecdb072d3ff3cbe263011ce003ffc214b42022e6011",
+      "replayEqual": true,
+      "before": {
+        "nowMs": 1796580000000,
+        "trust": 5,
+        "dependency": 75,
+        "cash": 172,
+        "place": "room",
+        "active": [
+          "prepare"
+        ],
+        "facts": 9,
+        "observations": 16,
+        "activeChains": 14,
+        "archivedChains": 0
+      },
+      "after": {
+        "nowMs": 1796583000000,
+        "trust": 6,
+        "dependency": 75,
+        "cash": 172,
+        "place": "room",
+        "active": [
+          "homework"
+        ],
+        "facts": 11,
+        "observations": 16,
+        "activeChains": 13,
+        "archivedChains": 1
+      }
+    },
+    {
+      "status": "complete",
+      "route": "confide",
+      "calls": 3,
+      "worldSha256": "084089ceee75c5be29683af07b954aa36e780578f3a9fbb95c128b212dc72f6d",
+      "replayEqual": true,
+      "before": {
+        "nowMs": 1796663400000,
+        "trust": 5,
+        "dependency": 75,
+        "cash": 165,
+        "place": "room",
+        "active": [
+          "homework"
+        ],
+        "facts": 15,
+        "observations": 17,
+        "activeChains": 12,
+        "archivedChains": 2
+      },
+      "after": {
+        "nowMs": 1796663400000,
+        "trust": 5,
+        "dependency": 77,
+        "cash": 165,
+        "place": "room",
+        "active": [
+          "homework"
+        ],
+        "facts": 15,
+        "observations": 17,
+        "activeChains": 12,
+        "archivedChains": 2
+      }
+    },
+    {
+      "status": "complete",
+      "route": "offline",
+      "calls": 10,
+      "worldSha256": "8a9b216fd1d77dbbe5b64f2345470721c4d8edcd8ec00a691ca25d890e231f95",
+      "replayEqual": true,
+      "before": {
+        "nowMs": 1796580000000,
+        "trust": 13,
+        "dependency": 18,
+        "cash": 172,
+        "place": "room",
+        "active": [
+          "prepare"
+        ],
+        "facts": 9,
+        "observations": 16,
+        "activeChains": 14,
+        "archivedChains": 0
+      },
+      "after": {
+        "nowMs": 1796752800000,
+        "trust": 13,
+        "dependency": 18,
+        "cash": 116,
+        "place": "room",
+        "active": [
+          "rest"
+        ],
+        "facts": 52,
+        "observations": 23,
+        "activeChains": 9,
+        "archivedChains": 8
+      }
+    }
+  ]
+}

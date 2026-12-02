@@ -14,9 +14,10 @@ import { BEGIN, CALENDAR, INIT, interactionView, PREPARE, STATE, stateOf, storeS
 import { emptyState } from "./types.ts";
 import type { InteractionOptions } from "./types.ts";
 import { changeWork } from "./work.ts";
-import { assertInteractionRestore } from "./restore.ts";
+import { assertInteractionRestore, migrateInteractionSnapshot } from "./restore.ts";
 import { remember } from "./memory.ts";
 import { validateOptions } from "./config.ts";
+import { initialDependency, settleCompletedSupport } from "./relationship.ts";
 
 export function createInteractionRegistry(life: LifeConfig, stories: StoryOptions, config: InteractionOptions) {
   validateOptions(life,config);
@@ -24,14 +25,21 @@ export function createInteractionRegistry(life: LifeConfig, stories: StoryOption
   const reg = createStoryRegistry(life, stories, {
     activity(ctx, change) {
       const life = current(ctx.getAttribute);
-      const experiences = change.facts.filter(f => f.phase === "complete" && Object.hasOwn(life.experience,f.action));
-      if (!experiences.length) return;
+      const completed = change.facts.filter(f => f.phase === "complete" && (Object.hasOwn(life.experience,f.action) || f.origin?.startsWith("offer-")));
+      if (!completed.length) return;
       const s = stateOf(ctx);
       if (!s.timeline) return;
       const actor = change.id;
       const impact = Math.abs((change.after.mood.immediate.ease ?? 0) - (change.before.mood.immediate.ease ?? 0));
-      for (const f of experiences) remember(s,actor,ctx.nowMs,"activity","a-"+f.serial,
-        "亲历：完成了" + life.actions[f.action]!.label, .28 + Math.min(.35,impact*.025));
+      for (const f of completed) {
+        if (Object.hasOwn(life.experience,f.action)) remember(s,actor,ctx.nowMs,"activity","a-"+f.serial,
+          "亲历：完成了" + life.actions[f.action]!.label, .28 + Math.min(.35,impact*.025));
+        if (f.origin?.startsWith("offer-")) {
+          const slot = (ctx.getAttribute(STORY) as StoryState).active[f.origin]?.slot;
+          if (slot?.stage === "actual" && slot.action === f.action && slot.actors.includes(actor))
+            settleCompletedSupport(s,config,ctx,f);
+        }
+      }
       storeState(ctx,s);
     },
     claims(ctx, story, first) {
@@ -43,12 +51,13 @@ export function createInteractionRegistry(life: LifeConfig, stories: StoryOption
     day(ctx, story) { closeDay(current(ctx.getAttribute), config, ctx, story); },
   });
   reg.registerSystem({ id: "interaction", register(r) {
-    r.registerAttribute({ id: STATE, initial: emptyState(), accepts: v => Boolean(v && typeof v === "object" && !Array.isArray(v) && v.version === 1) });
+    r.registerAttribute({ id: STATE, initial: emptyState(), accepts: v => Boolean(v && typeof v === "object" && !Array.isArray(v) && v.version === 2) });
     r.registerBehavior({ id: INIT, run(ctx, raw) {
       const s = stateOf(ctx);
       if (s.timeline) throw new Error("交流已初始化");
       s.timeline = identifier(raw); s.since = ctx.nowMs;
       for (const actor of Object.keys(life.actors)) s.memories[actor] = [];
+      s.dependency = initialDependency(life,config);
       recordClaims(s, current(ctx.getAttribute), config, ctx.getAttribute(STORY) as StoryState, 0);
       startCalendar(config, ctx);
       storeState(ctx,s);
@@ -72,8 +81,9 @@ export function startInteractionWorld(reg: SimulationRegistry, start: WorldStart
   return engine;
 }
 export function restoreInteractionWorld(reg: SimulationRegistry, life: LifeConfig, config: InteractionOptions, snap: EngineSnapshot) {
-  const engine = restoreStoryWorld(reg, life, snap);
-  assertInteractionRestore(snap, interactionView(engine), life, config);
+  const migrated = migrateInteractionSnapshot(snap,life,config);
+  const engine = restoreStoryWorld(reg, life, migrated);
+  assertInteractionRestore(migrated, interactionView(engine), life, config);
   return engine;
 }
 export function upgradeStoryWorld(reg: SimulationRegistry, life: LifeConfig, config: InteractionOptions, snap: EngineSnapshot) {

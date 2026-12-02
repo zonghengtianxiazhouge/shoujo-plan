@@ -1,0 +1,9 @@
+{
+  "finding": "行动完成被扩大为读完整本小说；合法 JSON 和合法来源引用未自动证明这一进度事实。",
+  "request": "agent-run/offline/05-daily-1ff52b7f9ba0.request.json",
+  "response": "agent-run/offline/05-daily-1ff52b7f9ba0.response.txt",
+  "sourceText": "2026-12-06 19:27 亲历：完成了读推理小说",
+  "unsupportedText": "晚上读完了推理小说",
+  "change": "每日整理提示明确区分活动片段、完整作品、目标和邀约，并重跑当期日记调用。",
+  "classification": "semantic overclaim; response retained without editing; not a schema rejection"
+}

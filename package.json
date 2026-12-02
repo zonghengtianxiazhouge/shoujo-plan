@@ -14,6 +14,8 @@
     "simulate:story": "node tools/story-experiment.ts",
     "simulate:p4": "node tools/p4-experiment.ts && node tools/p4-review.ts --fixtures",
     "simulate:town": "node tools/town-experiment.ts",
+    "replay:p0": "node tools/p0-replay.mjs",
+    "test:p0-browser": "node tools/p0-browser.mjs",
     "serve:town": "node tools/serve-town-model.mjs",
     "build": "node tools/build.mjs && node tools/observation-sample.ts",
     "postbuild": "node tools/build-p5.mjs && node tools/build-connected.mjs",

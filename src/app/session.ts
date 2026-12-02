@@ -1,3 +1,4 @@
+import { OFFLINE_LIMIT_MS } from "../core/clock.ts";
 import type { OfflineAdvance } from "../core/clock.ts";
 import { SimulationAdvanceError, SimulationEngine } from "../core/engine.ts";
 import type { SimulationInput } from "../core/input.ts";
@@ -41,12 +42,26 @@ export type CacheResume =
   | { status: "restored"; engine: SimulationEngine; advance: OfflineAdvance }
   | { status: "interrupted"; engine: SimulationEngine; error: SimulationAdvanceError };
 
+/** Only new wall time is converted. A persisted target already includes its fractional clock accounting. */
+function offlineReservation(engine: SimulationEngine, elapsedMs: number, priorTarget = engine.nowMs) {
+  const remaining = integer(priorTarget - engine.nowMs,"已保留的离线时间",0,OFFLINE_LIMIT_MS);
+  const credit = engine.reserveOffline(elapsedMs,OFFLINE_LIMIT_MS - remaining);
+  return {targetMs:addTime(priorTarget,credit.advancedMs), capped:credit.capped};
+}
+export function reserveOfflineTarget(engine: SimulationEngine, elapsedMs: number, priorTarget?: number): number {
+  return offlineReservation(engine,elapsedMs,priorTarget).targetMs;
+}
+
 export function resumeCached(registry: SimulationRegistry, cache: RuntimeCache, wallMs: number,
   restore = (snapshot: EngineSnapshot) => new SimulationEngine(registry, snapshot)): CacheResume {
   const engine = restore(cache.snapshot);
   const elapsedMs = Math.max(0, integer(wallMs, "设备时间") - cache.checkpointWallMs);
   try {
-    return { status: "restored", engine, advance: engine.catchUp(elapsedMs) };
+    if (cache.offline?.targetMs === undefined) return { status: "restored", engine, advance: engine.catchUp(elapsedMs) };
+    const before = engine.nowMs;
+    const { targetMs, capped } = offlineReservation(engine,elapsedMs,cache.offline.targetMs);
+    if (targetMs > before) engine.advanceVirtual(targetMs - before);
+    return {status:"restored", engine, advance:{advancedMs:engine.nowMs - before, capped}};
   } catch (error) {
     if (!(error instanceof SimulationAdvanceError)) throw error;
     return { status: "interrupted", engine, error };

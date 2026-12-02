@@ -1,0 +1,568 @@
+{
+  "base": "e92368d63b03a05762fd083b1d77104936f155f5",
+  "workingTreeModified": true,
+  "mode": "deterministic protocol fixture; not live model",
+  "seed": 20261206,
+  "virtualDays": 3,
+  "candidate": {
+    "candidate": {
+      "activity": "reading",
+      "earliest": 960,
+      "latest": 1080
+    }
+  },
+  "storyCalls": 3,
+  "storyJobs": [
+    {
+      "id": "s-20793",
+      "owner": "20793",
+      "actor": null,
+      "task": "story",
+      "created": 1796601600000,
+      "until": 1796688000000,
+      "status": "done",
+      "attempt": 1,
+      "refs": [],
+      "error": null
+    },
+    {
+      "id": "s-20794",
+      "owner": "20794",
+      "actor": null,
+      "task": "story",
+      "created": 1796688000000,
+      "until": 1796774400000,
+      "status": "done",
+      "attempt": 1,
+      "refs": [],
+      "error": null
+    },
+    {
+      "id": "s-20795",
+      "owner": "20795",
+      "actor": null,
+      "task": "story",
+      "created": 1796774400000,
+      "until": 1796860800000,
+      "status": "done",
+      "attempt": 1,
+      "refs": [],
+      "error": null
+    }
+  ],
+  "modelChains": [
+    "model-s-20793",
+    "model-s-20794",
+    "model-s-20795"
+  ],
+  "modelFacts": [
+    {
+      "chain": "model-s-20793",
+      "tag": "choice-presented",
+      "kind": "invitation",
+      "importance": 0,
+      "actors": [
+        "lead"
+      ],
+      "place": null,
+      "data": {
+        "node": "ask",
+        "proposedSlot": 1796660280000
+      },
+      "causes": [],
+      "related": [],
+      "at": 1796601600000,
+      "order": 14,
+      "id": "f-14"
+    },
+    {
+      "chain": "model-s-20793",
+      "tag": "activity-promised",
+      "kind": "accept",
+      "importance": 1,
+      "actors": [
+        "lead"
+      ],
+      "place": "library",
+      "data": {
+        "node": "ask",
+        "score": 37.14,
+        "reasons": []
+      },
+      "causes": [
+        {
+          "id": "f-14",
+          "reason": "previous-step"
+        }
+      ],
+      "related": [],
+      "at": 1796601600000,
+      "order": 15,
+      "id": "f-15"
+    },
+    {
+      "chain": "model-s-20793",
+      "tag": "travel-result",
+      "kind": "execution",
+      "importance": 1,
+      "actors": [
+        "lead"
+      ],
+      "place": "library",
+      "data": {
+        "action": "walk",
+        "actor": "lead",
+        "phase": "complete",
+        "serial": 30
+      },
+      "causes": [
+        {
+          "id": "f-15",
+          "reason": "previous-step"
+        }
+      ],
+      "related": [],
+      "at": 1796659500000,
+      "order": 17,
+      "id": "f-17"
+    },
+    {
+      "chain": "model-s-20793",
+      "tag": "appointment-started",
+      "kind": "activity",
+      "importance": 2,
+      "actors": [
+        "lead"
+      ],
+      "place": "library",
+      "data": {
+        "action": "library-read"
+      },
+      "causes": [
+        {
+          "id": "f-17",
+          "reason": "previous-step"
+        }
+      ],
+      "related": [],
+      "at": 1796660280000,
+      "order": 18,
+      "id": "f-18"
+    },
+    {
+      "chain": "model-s-20793",
+      "tag": "activity-result",
+      "kind": "execution",
+      "importance": 1,
+      "actors": [
+        "lead"
+      ],
+      "place": "library",
+      "data": {
+        "action": "library-read",
+        "actor": "lead",
+        "phase": "complete",
+        "serial": 32
+      },
+      "causes": [
+        {
+          "id": "f-18",
+          "reason": "previous-step"
+        }
+      ],
+      "related": [],
+      "at": 1796662380000,
+      "order": 19,
+      "id": "f-19"
+    },
+    {
+      "chain": "model-s-20793",
+      "tag": "activity-completed",
+      "kind": "done",
+      "importance": 1,
+      "actors": [
+        "lead"
+      ],
+      "place": "library",
+      "data": {
+        "node": "visit",
+        "score": null,
+        "reasons": []
+      },
+      "causes": [
+        {
+          "id": "f-19",
+          "reason": "previous-step"
+        },
+        {
+          "id": "f-15",
+          "reason": "original-appointment"
+        }
+      ],
+      "related": [],
+      "at": 1796662380000,
+      "order": 20,
+      "id": "f-20"
+    },
+    {
+      "chain": "model-s-20793",
+      "tag": "chain-completed",
+      "kind": "completed",
+      "importance": 2,
+      "actors": [],
+      "place": null,
+      "data": {
+        "reason": "done"
+      },
+      "causes": [
+        {
+          "id": "f-20",
+          "reason": "previous-step"
+        }
+      ],
+      "related": [],
+      "at": 1796662380000,
+      "order": 21,
+      "id": "f-21"
+    },
+    {
+      "chain": "model-s-20794",
+      "tag": "choice-presented",
+      "kind": "invitation",
+      "importance": 0,
+      "actors": [
+        "lead"
+      ],
+      "place": null,
+      "data": {
+        "node": "ask",
+        "proposedSlot": 1796746680000
+      },
+      "causes": [],
+      "related": [],
+      "at": 1796688000000,
+      "order": 27,
+      "id": "f-27"
+    },
+    {
+      "chain": "model-s-20794",
+      "tag": "activity-promised",
+      "kind": "accept",
+      "importance": 1,
+      "actors": [
+        "lead"
+      ],
+      "place": "library",
+      "data": {
+        "node": "ask",
+        "score": 37.14,
+        "reasons": []
+      },
+      "causes": [
+        {
+          "id": "f-27",
+          "reason": "previous-step"
+        }
+      ],
+      "related": [],
+      "at": 1796688000000,
+      "order": 28,
+      "id": "f-28"
+    },
+    {
+      "chain": "model-s-20794",
+      "tag": "travel-result",
+      "kind": "execution",
+      "importance": 1,
+      "actors": [
+        "lead"
+      ],
+      "place": "library",
+      "data": {
+        "action": "walk",
+        "actor": "lead",
+        "phase": "complete",
+        "serial": 67
+      },
+      "causes": [
+        {
+          "id": "f-28",
+          "reason": "previous-step"
+        }
+      ],
+      "related": [],
+      "at": 1796745900000,
+      "order": 29,
+      "id": "f-29"
+    },
+    {
+      "chain": "model-s-20794",
+      "tag": "appointment-started",
+      "kind": "activity",
+      "importance": 2,
+      "actors": [
+        "lead"
+      ],
+      "place": "library",
+      "data": {
+        "action": "library-read"
+      },
+      "causes": [
+        {
+          "id": "f-29",
+          "reason": "previous-step"
+        }
+      ],
+      "related": [],
+      "at": 1796746680000,
+      "order": 33,
+      "id": "f-33"
+    },
+    {
+      "chain": "model-s-20794",
+      "tag": "activity-result",
+      "kind": "execution",
+      "importance": 1,
+      "actors": [
+        "lead"
+      ],
+      "place": "library",
+      "data": {
+        "action": "library-read",
+        "actor": "lead",
+        "phase": "interrupt",
+        "serial": 69
+      },
+      "causes": [
+        {
+          "id": "f-33",
+          "reason": "previous-step"
+        }
+      ],
+      "related": [],
+      "at": 1796747332441,
+      "order": 34,
+      "id": "f-34"
+    },
+    {
+      "chain": "model-s-20794",
+      "tag": "activity-blocked",
+      "kind": "blocked",
+      "importance": 1,
+      "actors": [],
+      "place": "library",
+      "data": {
+        "node": "visit",
+        "score": null,
+        "reasons": [
+          "activity-interrupted"
+        ]
+      },
+      "causes": [
+        {
+          "id": "f-34",
+          "reason": "previous-step"
+        },
+        {
+          "id": "f-28",
+          "reason": "original-appointment"
+        }
+      ],
+      "related": [],
+      "at": 1796747332441,
+      "order": 35,
+      "id": "f-35"
+    },
+    {
+      "chain": "model-s-20794",
+      "tag": "chain-failed",
+      "kind": "failed",
+      "importance": 2,
+      "actors": [],
+      "place": null,
+      "data": {
+        "reason": "blocked"
+      },
+      "causes": [
+        {
+          "id": "f-35",
+          "reason": "previous-step"
+        }
+      ],
+      "related": [],
+      "at": 1796747332441,
+      "order": 36,
+      "id": "f-36"
+    },
+    {
+      "chain": "model-s-20795",
+      "tag": "choice-presented",
+      "kind": "invitation",
+      "importance": 0,
+      "actors": [
+        "lead"
+      ],
+      "place": null,
+      "data": {
+        "node": "ask",
+        "proposedSlot": 1796833080000
+      },
+      "causes": [],
+      "related": [],
+      "at": 1796774400000,
+      "order": 41,
+      "id": "f-41"
+    },
+    {
+      "chain": "model-s-20795",
+      "tag": "activity-promised",
+      "kind": "accept",
+      "importance": 1,
+      "actors": [
+        "lead"
+      ],
+      "place": "library",
+      "data": {
+        "node": "ask",
+        "score": 37.14,
+        "reasons": []
+      },
+      "causes": [
+        {
+          "id": "f-41",
+          "reason": "previous-step"
+        }
+      ],
+      "related": [],
+      "at": 1796774400000,
+      "order": 42,
+      "id": "f-42"
+    },
+    {
+      "chain": "model-s-20795",
+      "tag": "travel-result",
+      "kind": "execution",
+      "importance": 1,
+      "actors": [
+        "lead"
+      ],
+      "place": "library",
+      "data": {
+        "action": "walk",
+        "actor": "lead",
+        "phase": "complete",
+        "serial": 101
+      },
+      "causes": [
+        {
+          "id": "f-42",
+          "reason": "previous-step"
+        }
+      ],
+      "related": [],
+      "at": 1796832300000,
+      "order": 46,
+      "id": "f-46"
+    },
+    {
+      "chain": "model-s-20795",
+      "tag": "appointment-started",
+      "kind": "activity",
+      "importance": 2,
+      "actors": [
+        "lead"
+      ],
+      "place": "library",
+      "data": {
+        "action": "library-read"
+      },
+      "causes": [
+        {
+          "id": "f-46",
+          "reason": "previous-step"
+        }
+      ],
+      "related": [],
+      "at": 1796833080000,
+      "order": 47,
+      "id": "f-47"
+    },
+    {
+      "chain": "model-s-20795",
+      "tag": "activity-result",
+      "kind": "execution",
+      "importance": 1,
+      "actors": [
+        "lead"
+      ],
+      "place": "library",
+      "data": {
+        "action": "library-read",
+        "actor": "lead",
+        "phase": "interrupt",
+        "serial": 103
+      },
+      "causes": [
+        {
+          "id": "f-47",
+          "reason": "previous-step"
+        }
+      ],
+      "related": [],
+      "at": 1796833644525,
+      "order": 48,
+      "id": "f-48"
+    },
+    {
+      "chain": "model-s-20795",
+      "tag": "activity-blocked",
+      "kind": "blocked",
+      "importance": 1,
+      "actors": [],
+      "place": "library",
+      "data": {
+        "node": "visit",
+        "score": null,
+        "reasons": [
+          "activity-interrupted"
+        ]
+      },
+      "causes": [
+        {
+          "id": "f-48",
+          "reason": "previous-step"
+        },
+        {
+          "id": "f-42",
+          "reason": "original-appointment"
+        }
+      ],
+      "related": [],
+      "at": 1796833644525,
+      "order": 49,
+      "id": "f-49"
+    },
+    {
+      "chain": "model-s-20795",
+      "tag": "chain-failed",
+      "kind": "failed",
+      "importance": 2,
+      "actors": [],
+      "place": null,
+      "data": {
+        "reason": "blocked"
+      },
+      "causes": [
+        {
+          "id": "f-49",
+          "reason": "previous-step"
+        }
+      ],
+      "related": [],
+      "at": 1796833644525,
+      "order": 50,
+      "id": "f-50"
+    }
+  ],
+  "dependencyPresent": true
+}

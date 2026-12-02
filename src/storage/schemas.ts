@@ -1,4 +1,4 @@
-import { parseClockState } from "../core/clock.ts";
+import { OFFLINE_LIMIT_MS, parseClockState } from "../core/clock.ts";
 import { array, identifier, integer, json, MAX_TIME_MS, record } from "../core/json.ts";
 import { UINT32_MAX } from "../core/random.ts";
 import { compareEvents } from "../core/scheduler.ts";
@@ -16,11 +16,13 @@ export interface SnapshotDocument {
 export interface RuntimeCache {
   readonly checkpointWallMs: number;
   readonly snapshot: EngineSnapshot;
+  readonly offline?: { readonly mode: "model" | "program"; readonly targetMs?: number };
 }
 
 interface CacheDocument {
   readonly checkpointWallMs: number;
   readonly snapshot: SnapshotDocument;
+  readonly offline?: RuntimeCache["offline"];
 }
 
 function parseWorld(input: unknown): WorldState {
@@ -86,10 +88,16 @@ function unpackSnapshot(input: unknown): EngineSnapshot {
 }
 
 const saveCodec = new VersionedCodec<EngineSnapshot, SnapshotDocument>("shoujo.debug.save", 1, unpackSnapshot);
-const cacheCodec = new VersionedCodec<RuntimeCache, CacheDocument>("shoujo.debug.cache", 1, (input) => {
+const cacheCodec = new VersionedCodec<RuntimeCache, CacheDocument>("shoujo.debug.cache", 2, (input) => {
   const data = record(input, "运行缓存");
-  return { checkpointWallMs: integer(data.checkpointWallMs, "缓存时间"), snapshot: unpackSnapshot(data.snapshot) };
-});
+  const cache = { checkpointWallMs: integer(data.checkpointWallMs, "缓存时间"), snapshot: unpackSnapshot(data.snapshot) };
+  if (data.offline === undefined) return cache;
+  const offline = record(data.offline, "离线补算");
+  if (offline.mode !== "model" && offline.mode !== "program") throw Error("离线补算模式无效");
+  const now = cache.snapshot.world.nowMs;
+  return {...cache, offline:{mode:offline.mode, ...(offline.targetMs === undefined ? {} :
+    {targetMs:integer(offline.targetMs, "剩余离线目标", now, Math.min(MAX_TIME_MS, now + OFFLINE_LIMIT_MS))})}};
+}, new Map([[1, data => data]]));
 
 export function writeManualSave(snapshot: EngineSnapshot): string {
   return JSON.stringify(saveCodec.encode(packSnapshot(snapshot)), null, 2) + "\n";
@@ -100,7 +108,7 @@ export function readManualSave(text: string): EngineSnapshot {
 }
 
 export function writeRuntimeCache(cache: RuntimeCache): string {
-  return JSON.stringify(cacheCodec.encode({ checkpointWallMs: cache.checkpointWallMs, snapshot: packSnapshot(cache.snapshot) }));
+  return JSON.stringify(cacheCodec.encode({ ...cache, snapshot: packSnapshot(cache.snapshot) }));
 }
 
 export function readRuntimeCache(text: string): RuntimeCache {

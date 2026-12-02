@@ -1,6 +1,7 @@
 import type { Evidence, Meaning } from "./language.ts";
 import { isPersonaExpression } from "./persona-expression.ts";
 import type { TaskPort } from "./tasks.ts";
+import { confideTopic } from "../interaction/relationship.ts";
 
 // Offline fixtures exercise the production protocol. Wording is intentionally predictable.
 export const interactionMock: TaskPort = { async respond({ task, data }) {
@@ -20,7 +21,7 @@ export const interactionMock: TaskPort = { async respond({ task, data }) {
     refs: item ? [item.ref] : [], summaries: item ? [{ text: item.text, refs: [item.ref] }] : [] }) };
   if (task === "story") return {text: JSON.stringify({candidate: null})};
   const receipt = String(data.receipt);
-  const text = data.input === null ? "有空陪我说会儿话吗？" : receipt !== "已听到这句话。" ? receipt :
+  const text = data.input === null ? (data.topic === confideTopic ? "我有件心事，能听我说一会儿吗？" : "有空陪我说会儿话吗？") : receipt !== "已听到这句话。" ? receipt :
     item ? "我记得的是这一点。" + item.text : "嗯，我在听。";
   const refs = item ? [item.ref] : [];
   return {text: JSON.stringify(isPersonaExpression({task, data}) ? {say:text, refs} : {text, refs})};

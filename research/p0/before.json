@@ -1,0 +1,56 @@
+{
+  "base": "e92368d63b03a05762fd083b1d77104936f155f5",
+  "workingTreeModified": false,
+  "mode": "deterministic protocol fixture; not live model",
+  "seed": 20261206,
+  "virtualDays": 3,
+  "candidate": {
+    "candidate": {
+      "activity": "reading",
+      "earliest": 960,
+      "latest": 1080
+    }
+  },
+  "storyCalls": 1,
+  "storyJobs": [
+    {
+      "id": "s-20793",
+      "owner": "20793",
+      "actor": null,
+      "task": "story",
+      "created": 1796601600000,
+      "until": 1796688000000,
+      "status": "expired",
+      "attempt": 0,
+      "refs": [],
+      "error": null
+    },
+    {
+      "id": "s-20794",
+      "owner": "20794",
+      "actor": null,
+      "task": "story",
+      "created": 1796688000000,
+      "until": 1796774400000,
+      "status": "expired",
+      "attempt": 0,
+      "refs": [],
+      "error": null
+    },
+    {
+      "id": "s-20795",
+      "owner": "20795",
+      "actor": null,
+      "task": "story",
+      "created": 1796774400000,
+      "until": 1796860800000,
+      "status": "failed",
+      "attempt": 1,
+      "refs": [],
+      "error": "invalid"
+    }
+  ],
+  "modelChains": [],
+  "modelFacts": [],
+  "dependencyPresent": false
+}

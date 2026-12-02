@@ -139,6 +139,11 @@ export class SimulationEngine {
     return { ...result, advancedMs: this.#nowMs - before };
   }
 
+  // The session persists the returned budget as an absolute target before consuming it by day.
+  reserveOffline(elapsedMs: number, allowanceMs?: number): OfflineAdvance {
+    return this.#clock.catchUp(elapsedMs,allowanceMs);
+  }
+
   // 调试/批量模拟入口，直接推进虚拟时间，不消耗真实时钟余数。
   advanceVirtual(deltaMs: number): void {
     const target = addTime(this.#nowMs, integer(deltaMs, "虚拟经过时间"));

@@ -25,8 +25,15 @@ jobs:
       - run: npm run check
       - run: node tools/p5-joint.mjs
       - run: npm run simulate:town
+      - run: npm run replay:p0
       - run: npx --no-install playwright-core install --with-deps chromium
       - run: npm run test:browser
+      - run: npm run test:p0-browser
+      - uses: actions/upload-artifact@v6
+        with:
+          name: shoujo-p0-evidence
+          path: dist/p0-evidence/
+          if-no-files-found: error
       - uses: actions/upload-artifact@v6
         with:
           name: shoujo-observation-html

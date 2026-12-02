@@ -1,6 +1,7 @@
 import type { SimulationEngine } from "../core/engine.ts";
 import { DAY_MS } from "../core/clock.ts";
 import type { LifeConfig } from "../life/types.ts";
+import { trustOf } from "../interaction/context.ts";
 import { HOUR } from "../life/types.ts";
 import { InteractionRunner } from "../adapters/interaction-runner.ts";
 import type { Choice, InteractionOptions, Job } from "../interaction/types.ts";
@@ -46,6 +47,8 @@ export function attachInteractionPanel(root: HTMLElement, life: LifeConfig, opti
     if (!force && engine===lastEngine && size===engine.historySize) return;
     lastEngine=engine; size=engine.historySize;
     const s=interactionView(engine), who=actor.value;
+    const trust=trustOf(s,{getAttribute:id=>engine.attribute(id)},who);
+    el("relationship").textContent="信任 "+trust+"　依赖 "+s.dependency[who];
     service.textContent=external ? (runner ? "停用模型服务" : "启用已配置服务") : (runner ? "停用离线示例" : "启用离线示例");
     el("mode").textContent=runner ? (external ? "已连接所选任务适配器。" : "固定模型已启用，回复和日记会标为示例。") :
       "纯程序模式。交流和日记会保留待处理。";

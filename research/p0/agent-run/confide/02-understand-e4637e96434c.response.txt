@@ -1,0 +1,1 @@
+{"items":[{"kind":"chat","quote":"我在听"}],"scope":"personal"}

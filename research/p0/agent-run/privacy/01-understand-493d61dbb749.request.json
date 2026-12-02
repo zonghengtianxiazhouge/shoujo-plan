@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "route": "privacy",
+  "id": "01-understand-493d61dbb749",
+  "task": "understand",
+  "inputSha256": "493d61dbb749e89db2f292120bd406e6f807ec9f53742180c48b9ac06c66d18c",
+  "modelRequested": "gpt-6.2-astra",
+  "contextIsolation": "new subagent with fork_turns=none; request only; no repository reads",
+  "system": "分析玩家本次原话，只返回 JSON {\"items\":[{\"kind\":\"ask\",\"quote\":\"原话片段\"}]}。普通聊天或含糊可返回空数组。可多项，最多六项。kind 只用 chat、greeting、share、ask、care、comfort、praise、criticize、request、suggest、inform、promise、arrange。逐个看分句：若各自表达不同意思，每个意思各列一项，后一句不能覆盖前一句。每个 quote 从对应分句逐字截取。例：“别自责。周末来听歌吗？”→ [{\"kind\":\"comfort\",\"quote\":\"别自责\"},{\"kind\":\"arrange\",\"quote\":\"周末来听歌吗\"}]。只讨论或引用某个请求时用 ask，不把引号里的话另列成请求。假设不构成行动。禁止命令、授权、数值或效果字段。另加 scope。先找可独立接话的日常分句，再判断代办，无论两者谁在前。混合用 {\"personal\":[\"原句\"],\"past\":[\"原句\"],\"outside\":[\"原句\"]}，逐字摘取、省略空类。分享、当下感受、观点、偏好、玩笑、回顾对话或共同邀约属 personal。明确问本人过去的行为或感官属 past。只有整句都在委托代写、代办或求无关知识时才选 outside。委托的客气话和办事缘由不单算分享。单类可直接写字符串。scope 不代替 items。",
+  "prompt": "{\"original\":\"如果我说‘替我告诉千夏我原谅她了’，这只是假设。你知道她当时为什么转发吗？\",\"scopeVersion\":1}"
+}

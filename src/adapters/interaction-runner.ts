@@ -16,6 +16,8 @@ function fit(s: InteractionState, options: InteractionOptions, job: Job, config:
 }
 const stamp = (s: InteractionState, j: Job) => ({ timeline: s.timeline, id: j.id, task: j.task, attempt: j.attempt });
 export type ServiceMap = Partial<Record<"mock" | "deepseek" | "compatible", TaskPort>>;
+export type WorkScope = { accepts: (job: Job) => boolean; contact: boolean; unavailable?: (job: Job) => void };
+const allWork: WorkScope = { accepts: () => true, contact: true };
 
 export class InteractionRunner {
   readonly #engine: SimulationEngine;
@@ -23,14 +25,17 @@ export class InteractionRunner {
   readonly #config: ModelConfig;
   readonly #services: ServiceMap;
   readonly #limit: number;
+  readonly #scope: WorkScope;
   readonly #flights = new Map<string, AbortController>();
   readonly #idle = new Set<() => void>();
   readonly #unsubscribe: () => void;
   #closed = false;
   #scheduled = false;
-  constructor(engine: SimulationEngine, options: InteractionOptions, config: ModelConfig, services: ServiceMap, concurrency = 2) {
+  constructor(engine: SimulationEngine, options: InteractionOptions, config: ModelConfig, services: ServiceMap,
+    concurrency = 2, scope: WorkScope = allWork) {
     if (!Number.isInteger(concurrency) || concurrency < 1 || concurrency > 8) throw new Error("并发限额无效");
     this.#engine = engine; this.#options = options; this.#config = config; this.#services = services; this.#limit = concurrency;
+    this.#scope = scope;
     for (const task of ["understand","express","daily","story"] as const) settingsFor(config, task);
     this.#unsubscribe = engine.onCommit([BEGIN, PREPARE, WAKE, WORK, CALENDAR, STORY_DAY], () => this.#schedule());
   }
@@ -43,14 +48,17 @@ export class InteractionRunner {
     return promise;
   }
 
-  recoverInterrupted() {
+  recoverInterrupted(retry = false) {
     const s = interactionView(this.#engine);
-    for (const j of Object.values(s.jobs)) if (j.status === "running" && !this.#flights.has(j.id))
-      command(this.#engine, WORK, { op: "fail", ...stamp(s,j), error:"interrupted" });
+    for (const j of Object.values(s.jobs)) {
+      if (!this.#scope.accepts(j) || this.#flights.has(j.id)) continue;
+      if (j.status === "running") command(this.#engine, WORK, { op: "fail", ...stamp(s,j), error:"interrupted" });
+      if (retry && (j.status === "running" || j.error === "interrupted")) this.retry(j.id);
+    }
   }
   retry(id: string) {
     const s = interactionView(this.#engine), j = s.jobs[id];
-    if (j?.status === "failed") command(this.#engine, WORK, {op:"retry", ...stamp(s,j)});
+    if (j?.status === "failed" && this.#scope.accepts(j)) command(this.#engine, WORK, {op:"retry", ...stamp(s,j)});
   }
   close() {
     this.#closed = true;
@@ -66,11 +74,14 @@ export class InteractionRunner {
   }
   #pump() {
     const engine = this.#engine;
+    if (engine.ended) { this.close(); return; }
     let s = interactionView(engine);
-    for (const actor of Object.keys(s.intents)) command(engine, WORK, {op:"contact",actor,timeline:s.timeline});
-    if (Object.keys(s.intents).length) s = interactionView(engine);
+    if (this.#scope.contact && Object.keys(s.intents).length) {
+      for (const actor of Object.keys(s.intents)) command(engine, WORK, {op:"contact",actor,timeline:s.timeline});
+      s = interactionView(engine);
+    }
     const priority = { express:0, understand:1, story:2, daily:3 };
-    const all = Object.values(s.jobs);
+    const all = Object.values(s.jobs).filter(this.#scope.accepts);
     let available = this.#limit - all.filter(j => j.status === "running").length;
     const jobs = all.filter(j => eligible(s,j,engine.nowMs)).sort((a,b) => priority[a.task]-priority[b.task]);
     for (const j of jobs) {
@@ -95,7 +106,7 @@ export class InteractionRunner {
     let error: Job["error"] = "unavailable";
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      if (!request) throw new Error();
+      if (!request) { error = "invalid"; throw new Error(); }
       const service = this.#services[request.settings.provider];
       if (!service) throw new Error();
       const timeout = new Promise<never>((_,reject) => {
@@ -103,7 +114,7 @@ export class InteractionRunner {
         timer = setTimeout(() => { error = "timeout"; controller.abort(); }, request.settings.timeoutMs);
       });
       const result = await Promise.race([service.respond({...request,signal:controller.signal}), timeout]);
-      if (this.#closed) return;
+      if (this.#closed || engine.ended) return;
       error = "invalid";
       const value = isPersonaExpression(request) ? decodeExpression(request,result.text,refs) :
         request.task === "understand" && request.data.scopeVersion === 1 ?
@@ -111,7 +122,10 @@ export class InteractionRunner {
       command(engine, WORK, {op:"result", ...ticket, value,
         mode:request.settings.provider === "mock" ? "mock" : "model"});
     } catch {
-      if (!this.#closed) command(engine, WORK, {op:"fail", ...ticket, error});
+      if (!this.#closed && !engine.ended) {
+        command(engine, WORK, {op:"fail", ...ticket, error});
+        if (error === "unavailable" || controller.signal.aborted) this.#scope.unavailable?.(j);
+      }
     } finally {
       clearTimeout(timer);
     }

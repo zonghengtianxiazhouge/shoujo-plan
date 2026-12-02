@@ -2,11 +2,16 @@ import type { SimulationEngine } from "../core/engine.ts";
 import type { EngineSnapshot } from "../core/world.ts";
 import { createDivineInteraction } from "../adapters/divine-p4-session.ts";
 import { InteractionRunner } from "../adapters/interaction-runner.ts";
+import type { WorkScope } from "../adapters/interaction-runner.ts";
+import { advanceByDay } from "../adapters/offline-simulation.ts";
+import { addTime, integer } from "../core/json.ts";
 import { mioWorldConfig } from "../content/asakura-mio.ts";
 import { WishService } from "../divine/wishes.ts";
 import type { WishModel } from "../divine/wishes.ts";
 import { startInteractionWorld, command } from "../interaction/runtime.ts";
 import { interactionView, BEGIN } from "../interaction/state.ts";
+import { eligible } from "../interaction/work.ts";
+import type { Job } from "../interaction/types.ts";
 import { interactionMock } from "../model/interaction-mock.ts";
 import { townInteractionMock } from "../model/town-mock.ts";
 import { exactLabIntent, mockWishPlanner } from "../model/wish-mock.ts";
@@ -28,22 +33,56 @@ export function openMioSession(snapshot?: EngineSnapshot) {
 export function bindMioSession(engine: SimulationEngine, { config, options, bridge }: ReturnType<typeof createDivineInteraction>) {
   const town = !!config.life.economy;
   let runner: InteractionRunner | undefined;
+  let dayRunner: InteractionRunner | undefined;
   let ordinaryPort: TaskPort | undefined;
   let onlineStory = false;
+  let deferredThrough = -1;
+  let advancing = false;
+  const lifetime = new AbortController();
+  const isDaily = (j: Job) => j.task === "story" || j.task === "daily";
+  const liveWork: WorkScope = {contact:true, accepts:j => !isDaily(j) || j.created > deferredThrough};
+  function idle() { runner?.close(); runner = undefined; }
   function ordinary(port?: TaskPort, story = false) {
-    runner?.close(); runner = undefined;
+    if (lifetime.signal.aborted) throw Error("这一局已关闭。");
+    idle(); dayRunner?.close();
     ordinaryPort = port;
     onlineStory = story;
   }
-  function work() {
-    if (runner) return runner;
+  function worker(scope: WorkScope, concurrency = 2) {
+    if (lifetime.signal.aborted) throw Error("这一局已关闭。");
     const port = ordinaryPort;
     const fixture = town ? townInteractionMock : interactionMock;
     const defaults = port ? { ...flashSettings, timeoutMs: 45_000 } : mockSettings;
-    runner = new InteractionRunner(engine, options, { defaults, ...(onlineStory ? {} : { tasks: { story: mockSettings } }) },
-      { mock: fixture, deepseek: port ?? fixture });
+    return new InteractionRunner(engine, options, { defaults, tasks: { story: onlineStory ? {maxOutput:1536} : mockSettings } },
+      { mock: fixture, deepseek: port ?? fixture }, concurrency, scope);
+  }
+  function work(scope = liveWork) {
+    if (runner) return runner;
+    runner = worker(scope);
     runner.recoverInterrupted();
     return runner;
+  }
+  const forDay = (j: Job, midnightMs: number) => isDaily(j) && j.created === midnightMs;
+  function pendingDay(midnightMs: number) {
+    return Object.values(interactionView(engine).jobs).some(j => forDay(j,midnightMs) &&
+      (j.status === "ready" || j.status === "running" || j.error === "interrupted"));
+  }
+  async function settleDay(midnightMs: number, examples: boolean, unavailable: Set<string>) {
+    idle();
+    if (engine.ended || lifetime.signal.aborted || !ordinaryPort && !examples || !pendingDay(midnightMs)) return;
+    const scope: WorkScope = {contact:false, accepts:j => forDay(j,midnightMs) && !unavailable.has(j.task) &&
+      (examples || j.task !== "story" || onlineStory), unavailable:j => {unavailable.add(j.task);}};
+    // Stable commit order also makes a restored boundary reproduce the uninterrupted history.
+    const active = worker(scope,1);
+    dayRunner = active;
+    try {
+      active.recoverInterrupted(true);
+      await active.run();
+      if (unavailable.size) return "unavailable" as const;
+    } finally {
+      active.close();
+      if (dayRunner === active) dayRunner = undefined;
+    }
   }
   function planner(port?: WishModel) {
     const exact = town ? exactTownIntent : exactLabIntent;
@@ -63,7 +102,15 @@ export function bindMioSession(engine: SimulationEngine, { config, options, brid
   let wishes = planner();
   return { config, engine, ordinary,
     drain: () => work().run(),
-    idle() { runner?.close(); runner = undefined; },
+    idle, pendingDay, settleOfflineDay: (midnightMs: number, unavailable = new Set<string>()) => settleDay(midnightMs,false,unavailable),
+    interruptOffline() { dayRunner?.close(); },
+    deferOfflineThrough(atMs: number) { deferredThrough = Math.max(deferredThrough,atMs); },
+    get advancing() { return advancing; },
+    ready() {
+      if (engine.ended) return false;
+      const s = interactionView(engine);
+      return Object.keys(s.intents).length > 0 || Object.values(s.jobs).some(j => liveWork.accepts(j) && eligible(s,j,engine.nowMs));
+    },
     wish(port?: WishModel) { wishes.replaceWorld(engine); wishes = planner(port); },
     submit: (id: string, text: string) => wishes.submit(id, text),
     async say(text: string) {
@@ -73,12 +120,23 @@ export function bindMioSession(engine: SimulationEngine, { config, options, brid
       command(engine, BEGIN, { id, actor: "lead", input: text, choice: null });
       await active.run();
     },
-    async advance(delta: number) { const active = work(); engine.advanceVirtual(delta); if (!engine.ended) await active.run(); },
+    async advance(delta: number) {
+      const target = addTime(engine.nowMs,integer(delta,"推进时长"));
+      advancing = true;
+      idle();
+      const unavailable = new Set<string>();
+      try {
+        await advanceByDay(engine,target,{signal:lifetime.signal,
+          settleDay:at => at > deferredThrough ? settleDay(at,true,unavailable) : undefined});
+        if (!engine.ended && !lifetime.signal.aborted) await work().run();
+      } finally { advancing = false; }
+    },
     async retry() {
-      const active = work();
+      idle();
+      const active = work({contact:true, accepts:() => true});
       for (const job of Object.values(interactionView(engine).jobs)) if (job.status === "failed") active.retry(job.id);
       await active.run();
     },
-    close() { runner?.close(); wishes.replaceWorld(engine); }
+    close() { lifetime.abort(); idle(); dayRunner?.close(); wishes.replaceWorld(engine); }
   };
 }

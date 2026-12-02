@@ -1,0 +1,61 @@
+[
+  {
+    "mode": "program",
+    "days": 2,
+    "pages": 8,
+    "generated": 0,
+    "requests": [],
+    "keysPersisted": false,
+    "errors": []
+  },
+  {
+    "mode": "reconnect",
+    "days": 2,
+    "pages": 8,
+    "generated": 8,
+    "requests": [
+      {
+        "task": "story",
+        "day": 20793
+      },
+      {
+        "task": "daily",
+        "day": "2026-12-06"
+      },
+      {
+        "task": "daily",
+        "day": "2026-12-06"
+      },
+      {
+        "task": "daily",
+        "day": "2026-12-06"
+      },
+      {
+        "task": "daily",
+        "day": "2026-12-06"
+      },
+      {
+        "task": "story",
+        "day": 20794
+      },
+      {
+        "task": "daily",
+        "day": "2026-12-07"
+      },
+      {
+        "task": "daily",
+        "day": "2026-12-07"
+      },
+      {
+        "task": "daily",
+        "day": "2026-12-07"
+      },
+      {
+        "task": "daily",
+        "day": "2026-12-07"
+      }
+    ],
+    "keysPersisted": false,
+    "errors": []
+  }
+]

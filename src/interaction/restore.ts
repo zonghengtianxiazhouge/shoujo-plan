@@ -1,6 +1,7 @@
 import { isImpressionExchange } from "./memory.ts";
 import { acceptsImpression, solelyPersonalPast } from "../model/self-impression.ts";
 import { readScope, recordedHearing } from "../model/speech-scope.ts";
+import { isClosedAnswer } from "../model/persona-expression.ts";
 import { DAY_MS } from "../core/clock.ts";
 import { identifier, integer, json, sameJson } from "../core/json.ts";
 import type { EngineSnapshot } from "../core/world.ts";
@@ -11,11 +12,24 @@ import { knownBy } from "../story/ledger.ts";
 import { STORY } from "../story/runtime.ts";
 import type { StoryState } from "../story/types.ts";
 import { row } from "../story/schema.ts";
-import { BEGIN, CALENDAR, PREPARE, WAKE, WORK } from "./state.ts";
+import { BEGIN, CALENDAR, PREPARE, STATE, WAKE, WORK } from "./state.ts";
 import { playerChoice } from "./conversation.ts";
 import type { Frame, InteractionState, InteractionOptions, Job } from "./types.ts";
 import { allowedRefs } from "./work.ts";
 import { evidence, validProfile } from "./context.ts";
+import { confideTopic, dependencyEvent, initialDependency, isListeningReply, legacyChatTopic, shareTopic, supportedAction } from "./relationship.ts";
+import { assertStoryFrames } from "./story-planner.ts";
+
+// A v1 world contains no evidence of past reliance. Seed at import, retaining
+// original receipts, pending expressions, frozen profiles, journals and clocks.
+export function migrateInteractionSnapshot(snapshot: EngineSnapshot, life: LifeConfig, config: InteractionOptions): EngineSnapshot {
+  const old = snapshot.world.attributes[STATE];
+  if (!old || typeof old !== "object" || Array.isArray(old) || old.version !== 1) return snapshot;
+  if (Object.hasOwn(old,"dependency") || snapshot.journal.some(h => h.kind === "note" && h.id === dependencyEvent))
+    throw new Error("旧版交流存档含未登记的依赖值");
+  const state = { ...old, version: 2, dependency: initialDependency(life,config) };
+  return { ...snapshot, world: { ...snapshot.world, attributes: { ...snapshot.world.attributes, [STATE]: state } } };
+}
 
 export function assertInteractionRestore(snapshot: EngineSnapshot, s: InteractionState, life: LifeConfig, config: InteractionOptions) {
   const now = snapshot.world.nowMs;
@@ -25,16 +39,24 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
   const actor = (id: string) => check(Object.hasOwn(life.actors,id), "未知角色");
   const ratio = (n: number) => Number.isFinite(n) && n >= 0 && n <= 1;
   const story = snapshot.world.attributes[STORY] as StoryState;
-  const completed = new Map<string, {at: number; action: string}>();
+  const completed = new Map<string, {at: number; fact: Fact}>();
+  const dependencyNotes = new Map<string,{at: number; payload: ReturnType<typeof row>}>();
   const inputs = new Map<string, {at: number; payload: ReturnType<typeof row>}>();
   for (const h of snapshot.journal) if (h.kind === "behavior" && h.id === BEGIN) {
     const payload = row(h.payload,"id actor input choice","交流原话");
     const id = identifier(payload.id);
     if (!inputs.has(id)) inputs.set(id,{at:h.atMs,payload});
   }
-  for (const h of snapshot.journal) if (h.kind === "note" && h.id === "life.action") {
-    const f = h.payload as Fact;
-    if (f.phase === "complete") completed.set(f.actor + "/a-" + f.serial, {at:h.atMs,action:f.action});
+  for (const h of snapshot.journal) if (h.kind === "note") {
+    if (h.id === "life.action") {
+      const f = h.payload as Fact;
+      if (f.phase === "complete") completed.set(f.actor + "/a-" + f.serial, {at:h.atMs,fact:f});
+    } else if (h.id === dependencyEvent) {
+      const payload = row(h.payload,"actor turn kind source change","依赖结算日志");
+      const key = identifier(payload.turn)+"/"+identifier(payload.kind);
+      check(!dependencyNotes.has(key),"依赖重复结算");
+      dependencyNotes.set(key,{at:h.atMs,payload});
+    }
   }
   const expressions = new Map<string, ReturnType<typeof row>>();
   const hearings = new Map<string, ReturnType<typeof row>>();
@@ -53,7 +75,12 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
   }
   const required = new Set<string>();
   identifier(s.timeline); time(s.since);
-  row(json(s),"version timeline since memories turns pages jobs lastInitiated intents trust dayProfiles closedAt storyBriefs","交流状态");
+  row(json(s),"version timeline since memories turns pages jobs lastInitiated intents trust dependency dayProfiles closedAt storyBriefs storyFrames","交流状态");
+  const dep = row(s.dependency,Object.keys(life.actors).join(" "),"角色依赖");
+  for (const id of Object.keys(life.actors)) {
+    const n = dep[id];
+    check(typeof n === "number" && Number.isFinite(n) && n >= 0 && n <= 100,"角色依赖缺失或越界");
+  }
   for (const id of Object.keys(life.actors)) {
     check(Array.isArray(s.memories[id]), "缺少角色记忆索引");
     const known = knownBy(story, id, now);
@@ -74,7 +101,7 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
         check(m.text === label + "：" + (config.claims[k!.tag] ?? k!.tag), "主张被替换");
       } else if (m.source === "activity") {
         const f = completed.get(id+"/"+m.original);
-        check(f && f.at === m.at && Object.hasOwn(life.actions,f.action) && m.text === "亲历：完成了" + life.actions[f.action]!.label,
+        check(f && f.at === m.at && Object.hasOwn(life.actions,f.fact.action) && m.text === "亲历：完成了" + life.actions[f.fact.action]!.label,
           "亲历行动没有已完成记录");
       } else if (m.source === "heard" || m.source === "reply") {
         const t = s.turns[m.original];
@@ -113,10 +140,28 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
       const j = s.jobs["u-" + id]; required.add("u-" + id);
       check(j?.owner === id && j?.actor === t.actor && j?.task === "understand" && (j.status === "done") === Boolean(t.receipt), "理解阶段损坏");
     } else check(id.startsWith("initiative-") && t.receipt === null && t.choice === null && t.frame &&
-      ["想聊今天收到的消息","想和神明说几句话"].includes(t.topic), "主动交流损坏");
+      [shareTopic,confideTopic,legacyChatTopic].includes(t.topic), "主动交流损坏");
+    if (t.listeningTo !== undefined) {
+      const source = s.turns[t.listeningTo];
+      check(t.input && !t.choice && isListeningReply(config,t.input) && source?.actor === t.actor && source.input === null &&
+        source.topic === confideTopic && source.reply && !isClosedAnswer(source.reply.text) && source.reply.at <= t.at &&
+        t.at - source.reply.at < config.replyWindowMin * MINUTE, "倾听没有对应的主动交流");
+    }
     if (t.receipt) {
       const r = t.receipt;
       check(time(r.at) >= t.at && Number.isFinite(r.moodChange) && Number.isFinite(r.trustChange), "听取时间或结算损坏");
+      if (r.dependencyChange !== undefined) {
+        check(Number.isFinite(r.dependencyChange) && r.dependencyChange >= 0 && r.dependencyChange <= 100,"听取依赖结算越界");
+        const key = id+"/listened", note = dependencyNotes.get(key);
+        if (r.dependencyChange || note) {
+          const index = s.memories[t.actor]!.findIndex(m => m.source === "heard" && m.original === id);
+          const last = s.memories[t.actor]!.slice(0,index).filter(m => m.source === "heard" || m.source === "reply").at(-1);
+          check(index >= 0 && t.listeningTo && last?.source === "reply" && last.original === t.listeningTo &&
+            r.at - last.at < config.replyWindowMin * MINUTE && note?.at === r.at && note.payload.actor === t.actor &&
+            note.payload.source === t.listeningTo && note.payload.change === r.dependencyChange, "依赖结算缺乏对应听取记录");
+          dependencyNotes.delete(key);
+        }
+      }
       meanings({items:r.meanings}, t.input!);
       const recorded = hearings.get(id);
       check(sameJson(r.scope, recorded?.scope === undefined ? undefined : recordedHearing(recorded, t.input!).scope), "意图分流与实际理解回执不符");
@@ -125,6 +170,17 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
         readScope(r.scope, t.input!);
       }
       check(r.chain === null || Object.hasOwn(story.active,r.chain) || Object.hasOwn(story.archive,r.chain), "约定链已丢失");
+    }
+    if (t.completedSupport) {
+      const result = t.completedSupport;
+      row(json(result),"at actionRef dependencyChange","已完成帮助");
+      const done = completed.get(t.actor+"/"+result.actionRef);
+      const key = id+"/completed", note = dependencyNotes.get(key);
+      check(time(result.at) >= (t.receipt?.at ?? Infinity) && done?.at === result.at && done.fact.origin === "offer-"+id &&
+        done.fact.origin === t.receipt?.chain && done.fact.action === supportedAction(config,t) && note?.at === result.at &&
+        note.payload.actor === t.actor && note.payload.source === result.actionRef && note.payload.change === result.dependencyChange &&
+        Number.isFinite(result.dependencyChange) && result.dependencyChange >= 0 && result.dependencyChange <= 100,"帮助缺少已完成行动");
+      dependencyNotes.delete(key);
     }
     if (t.frame) {
       const j = s.jobs["v-" + id]; required.add("v-" + id);
@@ -154,6 +210,7 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
       }
     } else if (t.receipt) check(snapshot.world.events.some(e => e.id === PREPARE && e.payload === id && e.atMs === now), "已结算但缺少表达任务");
   }
+  check(!dependencyNotes.size,"依赖结算日志缺少对应回执");
   for (const [id,p] of Object.entries(s.pages)) {
     actor(p.actor); integer(p.day,"日记日期");
     const end = (p.day+1)*DAY_MS, j = s.jobs[id]; required.add(id);
@@ -168,13 +225,14 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
   }
   for (const report of story.reports.filter(r => (r.day+1)*DAY_MS > s.since)) {
     for (const who of Object.keys(life.actors)) check(s.pages[`d-${who}-${report.day}`], "已结日遗漏日记任务");
-    if (Object.keys(config.stories).length || Object.keys(config.activities).length) {
+    if (config.storyPlanner || Object.keys(config.stories).length || Object.keys(config.activities).length) {
       const id = `s-${report.day}`;
       required.add(id);
       check(JSON.stringify(s.storyBriefs[id]) === JSON.stringify(report.world.map(p=>story.facts[Number(p.anchor.slice(2))]!.tag)),
         "候选故事材料与当日日结不符");
     }
   }
+  if (s.storyFrames) assertStoryFrames(s,story,config.storyPlanner);
   check(Object.keys(s.jobs).length === required.size, "任务清单不完整");
   for (const [id,j] of Object.entries(s.jobs)) {
     check(id === j.id && required.has(id), "任务无来源");

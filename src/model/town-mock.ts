@@ -1,6 +1,7 @@
 import { interactionMock } from "./interaction-mock.ts";
 import type { Evidence } from "./language.ts";
 import type { TaskPort } from "./tasks.ts";
+import { confideTopic, shareTopic } from "../interaction/relationship.ts";
 
 export const townInteractionMock:TaskPort = { async respond(request) {
   const { task,data }=request;
@@ -18,7 +19,8 @@ export const townInteractionMock:TaskPort = { async respond(request) {
     const matching=evidence.find(e=>["千夏","莉奈","诗织","作业","流言","开支","小说"].some(word=>input.includes(word)&&e.text.includes(word)));
     const receipt=String(data.receipt??"");
     if(receipt!=="已听到这句话。" && data.input!==null)return interactionMock.respond(request);
-    const say=data.input===null ? (data.topic==="想聊今天收到的消息"?"今天有件事，我想找人说一说。":"现在有空说两句吗？") :
+    const say=data.input===null ? (data.topic===confideTopic?"我有件心事，你现在方便听一会儿吗？":
+      data.topic===shareTopic?"今天有件事，我想找人说一说。":"现在有空说两句吗？") :
       matching ? "我记得的是："+plain(matching.text).replace(/^.*?：/,"") :
       /在做什么|忙什么/.test(input) ? (profile[10]==="暂时空闲"?"没忙什么。": "我这会儿在"+profile[10]!.split("、")[0]!.replace(/^在/,"")+"。") :
       /你好|早安|晚上好/.test(input) ? "嗯，你好。你想说什么？" :

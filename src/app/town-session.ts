@@ -9,6 +9,8 @@ import { townCards, castIds } from "../content/town/cast.ts";
 import { townLife } from "../content/town/life.ts";
 import { assertTownRestore, bootTown, installTown, observeTown, townEnding, townStart } from "../content/town/simulation.ts";
 import { claims, daily, initial, invite, opening } from "../content/town/stories.ts";
+import { townStoryPlanner } from "../content/town/story-planner.ts";
+import { plannerClaims } from "../interaction/story-planner.ts";
 import { storyView } from "../story/runtime.ts";
 
 export function officialTown() {
@@ -21,7 +23,14 @@ export function officialTown() {
   options.memory.aliases.push(["千夏","旧朋友","疏远"],["伙食","生活费","周转"],["莉奈","聊天记录","传言","流言","截取"],["诗织","阅读笔记","借书"]);
   options.activities = {reading:{actor:"lead",action:"library-read",place:"library"},
     shelf:{actor:"shiori",action:"shop-display",place:"bookstore"}, park:{actor:"chinatsu",action:"park-run",place:"park"}};
-  options.stories = {};
+  options.storyPlanner = townStoryPlanner(life);
+  Object.assign(options.claims,plannerClaims(options.storyPlanner));
+  options.stories = {
+    "check-groceries":invite({id:"plan-groceries",action:"staples",place:"supermarket",actors:["lead"],
+      start:965,latest:1200,interest:"budget",base:14}),
+    "saturday-books":invite({id:"plan-bookshop",action:"shop-display",place:"bookstore",actors:["shiori"],
+      start:995,latest:1140,interest:"detective",base:14}),
+  };
   options.offers.read = invite({id:"read-with-player",action:"library-read",place:"library",actors:["lead"],
     start:0,latest:1350,interest:"detective",base:33});
   const def = createDivineInteraction({life,options,stories:{opening,initial,daily,activity:observeTown,
