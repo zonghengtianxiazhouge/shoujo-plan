@@ -1,3 +1,4 @@
+import type { HistoryArchive } from "../core/world.ts";
 import type { Observation } from "../observation/types.ts";
 import type { PlayerRuntime } from "./runtime.ts";
 import { icon } from "./icons.ts";
@@ -116,25 +117,39 @@ export function createReadingPages(world:PlayerRuntime,view:()=>Observation) {
 
   const archive=pageSection("archive");archive.append(pageHeading("生活档案","走过的日子，都有迹可循。"));
   const archiveFolders=element("div","archive-folders"),historyHeading=element("h3","section-label","最近的生活足迹"),history=element("ol","life-timeline");
-  history.id="life-history";archive.append(archiveFolders,historyHeading,history);let archiveKey="";
-  function renderArchive(){
+  history.id="life-history";archive.append(archiveFolders,historyHeading,history);
+  let historyKey="";
+  const folders=new Map<HistoryArchive,HTMLDetailsElement>();
+  function renderLifeHistory(){
     // A character's own observation is not automatically something the player knows.
     // Keep this live page to the already public action journal; no game.moments() here.
-    const moments=world.notebook().history,archives=world.archives();
-    const key=JSON.stringify([moments,archives.length]);if(key===archiveKey)return;archiveKey=key;
+    const moments=world.notebook().history;
+    const key=JSON.stringify(moments);if(key===historyKey)return;historyKey=key;
     history.replaceChildren(...moments.map(m=>{const row=element("li"),when=element("time","",dayLabel(m.at)+" · "+timeLabel(m.at));
       when.dateTime=new Date(m.at).toISOString();row.append(when,element("p","",m.text));return row;}));
     if(!moments.length){const row=element("li");row.append(element("p","muted","生活足迹会随着她的行动慢慢留下。"));history.append(row);}
-    archiveFolders.replaceChildren();
-    for(const a of archives.slice().reverse()){
+  }
+  function renderArchive(){
+    renderLifeHistory();
+    // The runtime returns a fresh list of the same immutable records. Keep their existing DOM in place.
+    const archives=world.archives().reverse(), records=new Set(archives);
+    for(const [a, folder] of folders){
+      if(records.has(a))continue;
+      folder.remove();folders.delete(a);
+    }
+    let next=archiveFolders.firstElementChild;
+    for(const a of archives){
+      const existing=folders.get(a);
+      if(existing){next=existing.nextElementSibling;continue;}
       const folder=element("details","archive-folder"),summary=element("summary"),heading=String(a.entries.at(-1)?.payload??"人生档案");
       summary.append(element("span","",heading),element("time","",dayLabel(a.endedAtMs)));folder.append(summary);
       const entries=element("ol","life-timeline archive-timeline");
       for(const e of a.entries){const row=element("li");row.append(element("time","",dayLabel(e.atMs)),element("p","",String(e.payload)));entries.append(row);}
-      const save=element("button","ui-button","下载只读档案");save.onclick=()=>downloadFile("少女计划-人生档案.json",world.archiveFile(a));folder.append(entries,save);archiveFolders.append(folder);
+      const save=element("button","ui-button","下载只读档案");save.onclick=()=>downloadFile("少女计划-人生档案.json",world.archiveFile(a));folder.append(entries,save);
+      folders.set(a,folder);archiveFolders.insertBefore(folder,next);
     }
   }
   const renders:Record<string,()=>void>={observe:renderObserve,town:renderTown,people:renderPeople,diary:renderDiary,archive:renderArchive};
   return {pages:[{id:"observe",node:observe},{id:"town",node:town},{id:"people",node:people},{id:"diary",node:diary},{id:"archive",node:archive}],
-    refresh(id:string){renders[id]?.();},reset(){selectedDate=null;proseKey=directoryKey=peopleKey=diaryKey=archiveKey="";}};
+    refresh(id:string){renders[id]?.();},reset(){selectedDate=null;proseKey=directoryKey=peopleKey=diaryKey=historyKey="";}};
 }

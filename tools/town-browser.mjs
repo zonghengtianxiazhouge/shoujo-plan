@@ -88,6 +88,43 @@ async function crossesMidnightOnOldDiary(page) {
   assert.equal(await dates.inputValue(), "2026-12-06");
   assert.equal(await id(page, "diary").textContent(), text);
 }
+
+async function keepsArchiveOpenWhileLifeRuns(page, archiveFile) {
+  await settings(page, "general");
+  await id(page, "online-rate").fill("30");
+  await id(page, "online-rate").press("Enter");
+  await wait(page, "speed", "30×");
+  await id(page, "pause-world").click();
+  assert.equal(await id(page, "clock-pause").getAttribute("aria-pressed"), "false");
+  await go(page, "archive");
+
+  const archive = id(page, "page-archive").locator(".archive-folder").first();
+  const summary = archive.locator("summary");
+  const timeline = archive.locator(".archive-timeline");
+  await summary.press("Enter");
+  const folder = await archive.elementHandle();
+  const focused = await summary.elementHandle();
+  assert.ok(await folder.evaluate(el => el.open));
+  assert.ok(await focused.evaluate(el => el === document.activeElement));
+  const scrollTop = await timeline.evaluate(el => (el.scrollTop = 300, el.scrollTop));
+  assert.ok(scrollTop >= 200, "the reader is scrolled inside the open archive");
+  const latest = id(page, "life-history").locator("time").first();
+  const lastFootstep = Date.parse(await latest.getAttribute("datetime"));
+  const start = Date.parse(await id(page, "time").getAttribute("datetime"));
+
+  // Use the running world's 30× online clock, not the settings' manual advance buttons.
+  await page.clock.fastForward(120_000);
+  assert.ok(Date.parse(await id(page, "time").getAttribute("datetime")) > start);
+  assert.ok(Date.parse(await latest.getAttribute("datetime")) > lastFootstep, "a new live footstep was rendered");
+  assert.ok(await archive.evaluate((el, original) => el === original, folder), "live footsteps must not replace the archive node");
+  assert.ok(await folder.evaluate(el => el.open), "the archive stays open");
+  assert.ok(await focused.evaluate(el => el === document.activeElement), "the reader keeps keyboard focus");
+  assert.equal(await timeline.evaluate(el => el.scrollTop), scrollTop, "the reader stays at the same scroll position");
+  await page.screenshot({path:"dist/frontend-evidence/archive-after-live-update.png"});
+  assert.equal(await downloadText(page, archive.getByRole("button", {name:"下载只读档案"})), archiveFile);
+  return folder;
+}
+
 try {
   const errors=[], requests=[];
   const offline=await browser.newContext({offline:true,acceptDownloads:true,viewport:{width:1440,height:900},timezoneId:"Asia/Hong_Kong",reducedMotion:"reduce"});
@@ -180,15 +217,14 @@ try {
   await page.screenshot({path:"dist/frontend-evidence/terminal-archive.png"});
   const archiveFile=await downloadText(page,archive.getByRole("button",{name:"下载只读档案"}));
   assert.deepEqual(readArchive(archiveFile),townArchive(end));
+  await archive.locator("summary").click();
   await loadFile(page,original);
   await go(page,"observe");
   assert.ok(!(await id(page,"life-ending").isVisible()));
   assert.ok(await id(page,"words").isEnabled());
-  await go(page,"archive");
-  if (!await archive.evaluate(el => el.open)) await archive.locator("summary").click();
-  assert.equal(await downloadText(page,archive.getByRole("button",{name:"下载只读档案"})),archiveFile);
   await loadFile(page,archiveFile,/当前世界没有改变|当前进度已保留/);
   assert.deepEqual(readManualSave(await manualSave(page)),readManualSave(original));
+  const previousArchive=await keepsArchiveOpenWhileLifeRuns(page, archiveFile);
 
   const good=townAfterGoodEnd(definition);
   const reviewed=townStats(good).reviewed;
@@ -197,6 +233,12 @@ try {
   await go(page,"observe");await wait(page,"life-ending","GOOD END");
   await advance(page,"day");
   assert.equal(readManualSave(await manualSave(page)).world.attributes["town.life"].reviewed,reviewed+1);
+  await go(page,"archive");
+  const folders=id(page,"page-archive").locator(".archive-folder");
+  assert.equal(await folders.count(),2);
+  assert.match(await folders.first().locator("summary").textContent(),/GOOD END/);
+  assert.ok(await folders.last().evaluate((el, original)=>el===original && el.open,previousArchive),
+    "a new ending adds only its own folder and keeps the old one open");
 
   // An invalid IndexedDB checkpoint stays untouched across refresh and a successful manual import.
   const corrupted=structuredClone(badSaves[0].snapshot);
@@ -296,7 +338,7 @@ try {
   assert.deepEqual(errors,[]);
   assert.deepEqual(requests,[]);
   await connected.close();
-  console.log("P6 Chromium: offline opening, staged powers, exact dialogue and diary records, protocol errors/retry, single-world save, damaged save and IndexedDB protection, GOOD END continuation, read-only BAD END archive.");
+  console.log("P6 Chromium: offline opening, staged powers, exact dialogue and diary records, protocol errors/retry, single-world save, damaged save and IndexedDB protection, GOOD END continuation, read-only BAD END archive with open node, focus, scroll and download retained through live updates.");
   await verifyFrontend(browser);
   await verifyPageHost(browser);
 } finally {await browser.close();}
