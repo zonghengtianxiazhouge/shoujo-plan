@@ -1,44 +1,78 @@
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
+import { providerPresets } from "../src/adapters/provider-api.ts";
 
 const port=Number(process.env.SHOUJO_TOWN_PORT??4176);
 if(!Number.isInteger(port)||port<1024||port>65535)throw new Error("SHOUJO_TOWN_PORT 必须在 1024–65535");
 const origin="http://127.0.0.1:"+port;
 const page=await readFile(fileURLToPath(new URL("../dist/index.html",import.meta.url)));
+const allowed=new Set();
+const supportedPaths=["models","messages","responses","chat/completions"];
+function addBase(value){
+  const base=new URL(value);
+  if(base.username||base.password||base.search||base.hash||!(base.protocol==="https:"||base.protocol==="http:"&&
+    ["localhost","127.0.0.1","[::1]"].includes(base.hostname)))throw new Error("本机转发基础地址不合法");
+  base.pathname=base.pathname.replace(/\/+$/,"").replace(/\/(?:chat\/completions|responses|messages|models)$/,"");
+  for(const suffix of supportedPaths){
+    const destination=new URL(base);
+    destination.pathname=base.pathname.replace(/\/+$/,"")+"/"+suffix;
+    allowed.add(destination.href);
+  }
+}
+for(const base of ["https://api.deepseek.com/v1",...Object.values(providerPresets).map(p=>p.baseURL),
+  ...(process.env.SHOUJO_MODEL_BASES??"").split(",").map(x=>x.trim()).filter(Boolean)])addBase(base);
 
 createServer(async(req,res)=>{
-  const end=(code,body="")=>{res.writeHead(code,{"Cache-Control":"no-store","Content-Type":"text/plain; charset=utf-8"});res.end(body);};
+  const end=(code,body="",hint={})=>{res.writeHead(code,{"Cache-Control":"no-store","Content-Type":"text/plain; charset=utf-8",...hint});res.end(body);};
   if(req.headers.host!=="127.0.0.1:"+port)return end(403);
   if(req.method==="GET"&&req.url==="/town"){
     res.writeHead(200,{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff"});
     return res.end(page);
   }
-  if(req.method!=="POST"||req.url!=="/model/chat/completions")return end(404);
-  if(req.headers.origin!==origin||req.headers["content-type"]!=="application/json"||
-     !/^Bearer [!-~]+$/.test(req.headers.authorization??""))return end(403);
-  try {
-    const chunks=[];let length=0;
-    for await(const chunk of req){
-      length+=chunk.length;
-      if(length>64*1024)return end(413);
-      chunks.push(chunk);
+  let request;try{request=new URL(req.url,origin);}catch{return end(400);}
+  let target;
+  if(req.method==="POST"&&request.pathname==="/model/chat/completions"&&!request.search)
+    target=new URL("https://api.deepseek.com/chat/completions");
+  else if(request.pathname==="/model/provider"&&request.searchParams.size===1&&request.searchParams.has("target")){
+    try{target=new URL(request.searchParams.get("target"));}catch{return end(400);}
+  }else return end(404);
+  if(req.headers["sec-fetch-site"]!=="same-origin"||
+    (req.method==="POST"&&req.headers.origin!==origin)||
+    (req.headers.origin!==undefined&&req.headers.origin!==origin))return end(403);
+  const reads=target.pathname.endsWith("/models");
+  if(req.method!==(reads?"GET":"POST")||target.username||target.password||target.hash)return end(403);
+  if(target.search && (!reads || target.searchParams.size>2 ||
+    [...target.searchParams].some(([k,v])=>k==="limit"?v!=="100":k!=="after_id"||!v||v.length>192)))return end(400);
+  const plain=new URL(target);plain.search="";
+  if(!allowed.has(plain.href))return end(403,"",{"X-Shoujo-Relay":"not-configured"});
+  const h={};
+  for(const name of ["authorization","x-api-key","anthropic-version"]){
+    const value=req.headers[name];
+    if(value!==undefined){
+      if(typeof value!=="string"||value.length>4096||!(name==="authorization"?/^Bearer [!-~]+$/:/^[!-~]+$/).test(value))return end(403);
+      h[name]=value;
     }
-    const upstream=await fetch("https://api.deepseek.com/chat/completions",{
-      method:"POST",redirect:"error",signal:AbortSignal.timeout(42_000),
-      headers:{"Content-Type":"application/json","Authorization":req.headers.authorization},
-      body:Buffer.concat(chunks),
-    });
-    if(!upstream.ok)return end(upstream.status);
-    const reader=upstream.body.getReader(), reply=[];length=0;
+  }
+  if(h.authorization&&h["x-api-key"])return end(403);
+  if(!reads&&req.headers["content-type"]!=="application/json")return end(403);
+  if(!reads)h["Content-Type"]="application/json";
+  try{
+    const chunks=[];let length=0;
+    if(!reads)for await(const chunk of req){
+      length+=chunk.length;if(length>64*1024)return end(413);chunks.push(chunk);
+    }
+    const upstream=await fetch(target,{method:req.method,redirect:"error",signal:AbortSignal.timeout(42_000),
+      headers:h,...(reads?{}:{body:Buffer.concat(chunks)})});
+    if(!upstream.ok){void upstream.body?.cancel().catch(()=>{});return end(upstream.status);}
+    const reader=upstream.body.getReader(), reply=[], limit=reads?1024*1024:256*1024;length=0;
     for(;;){
-      const chunk=await reader.read();
-      if(chunk.done)break;
+      const chunk=await reader.read();if(chunk.done)break;
       length+=chunk.value.length;
-      if(length>128*1024){await reader.cancel();return end(502);}
+      if(length>limit){await reader.cancel();return end(502);}
       reply.push(Buffer.from(chunk.value));
     }
-    res.writeHead(200,{"Content-Type":"application/json","Cache-Control":"no-store"});
+    res.writeHead(200,{"Content-Type":"application/json","Cache-Control":"no-store","X-Content-Type-Options":"nosniff"});
     res.end(Buffer.concat(reply));
-  } catch { end(502,"模型网络不可用或超时"); }
+  }catch{end(502,"模型网络不可用或超时");}
 }).listen(port,"127.0.0.1",()=>console.log("少女计划 · 正式小镇："+origin+"/town"));

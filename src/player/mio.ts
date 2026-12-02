@@ -1,8 +1,9 @@
+import type { ProviderConnection } from "../adapters/provider-api.ts";
 import type { SimulationEngine } from "../core/engine.ts";
 import { DAY_MS } from "../core/clock.ts";
 import { bindMioSession } from "../app/mio-session.ts";
 import { connectOfficial } from "../app/mio-connection.ts";
-import type { Channel, TaskModels } from "../app/mio-connection.ts";
+import type { Channel, TaskConnections, TaskModels } from "../app/mio-connection.ts";
 import type { createDivineInteraction } from "../adapters/divine-p4-session.ts";
 import { directPower, divineView, outcome, visibleLife } from "../divine/runtime.ts";
 import { studyPower } from "../content/divine-lab.ts";
@@ -74,12 +75,12 @@ export function mioPlayer(engine: SimulationEngine, definition: ReturnType<typeo
     },
     ready() { if(engine.ended)return false; const s=interactionView(engine); return Object.keys(s.intents).length > 0 || Object.values(s.jobs).some(j=>eligible(s,j,engine.nowMs)); },
     life() { return (engine.attribute(CATALOG) as unknown[]).length ? visibleLife(engine,definition.config) : definition.config.life; },
-    async connect(channel:Channel,model:string,key:string,taskModels?:TaskModels) {
+    async connect(channel:Channel,model:string,key:string,taskModels?:TaskModels, provider?:ProviderConnection, taskConnections?:TaskConnections) {
       if (models[channel]) throw new Error("请先断开当前连接");
-      status[channel] = "正在验证官方服务…";
+      status[channel] = "正在验证模型服务…";
       try {
-        await connectOfficial(session,channel,model,key,reason => { status[channel] = "请求失败 · " + reason; },taskModels);
-        models[channel] = model; status[channel] = "真实模型已连接 · " + model;
+        await connectOfficial(session,channel,model,key,reason => { status[channel] = "请求失败 · " + reason; },taskModels,provider,taskConnections);
+        models[channel] = model || "按任务配置"; status[channel] = "真实模型已连接 · " + models[channel];
       } catch (error) {
         status[channel] = "连接失败，仍为离线示例 · " + (error instanceof Error ? error.message : "服务不可用");
         throw error;

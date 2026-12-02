@@ -1,4 +1,6 @@
-import type { Channel, TaskModels } from "../app/mio-connection.ts";
+import { discoverProviderModels, providerPresets, protocolLabels, protocols } from "../adapters/provider-api.ts";
+import type { ModelEffort, ModelProtocol, ProviderConnection } from "../adapters/provider-api.ts";
+import type { Channel, ProviderTask, TaskConnections } from "../app/mio-connection.ts";
 import { TownSaveError } from "../content/town/simulation.ts";
 import { DAY_MS } from "../core/clock.ts";
 import type { Observation } from "../observation/types.ts";
@@ -13,19 +15,57 @@ const categories = [
 type Category = typeof categories[number][0];
 const channels = ["ordinary","wish"] as const;
 const rateChannels = ["online","offline"] as const;
-const modelTasks = [["understand","理解"],["express","表达"],["daily","日记与整理"],["story","候选故事"]] as const;
+const taskRows = {
+  ordinary:[["understand","理解"],["express","表达"],["daily","日记与整理"],["story","候选故事"]],
+  wish:[["plan","许愿规划"],["verify","方案复核"]],
+} as const;
+const allTasks=[...taskRows.ordinary,...taskRows.wish].map(([task])=>task);
 
+function providerOptions(inherit=false) {
+  return (inherit?'<option value="inherit">沿用默认服务</option>':"")+
+    Object.entries(providerPresets).map(([id,preset])=>`<option value="${id}">${preset.label}</option>`).join("")+
+    '<option value="custom">自定义</option>';
+}
+function protocolOptions() {
+  return protocols.map(id=>`<option value="${id}">${protocolLabels[id]}</option>`).join("");
+}
+const selectableEfforts = ["default","low","high","xhigh","max"] as const satisfies readonly ModelEffort[];
+function effortField(id:string,task=false) {
+  const field=`<label class="settings-field"><span>思考等级</span><select id="${id}-effort">
+    ${selectableEfforts.map(value=>`<option value="${value}">${value}</option>`).join("")}</select></label>`;
+  return task?`<label class="settings-toggle"><input type="checkbox" id="${id}-effort-override"><span>单独设置思考等级</span></label>
+    <div id="${id}-effort-field" hidden>${field}</div>`:field;
+}
+function addressFields(id:string,initial="") {
+  return `<label class="settings-field"><span>请求格式</span><select id="${id}-protocol">${protocolOptions()}</select></label>
+    <label class="settings-field"><span>API 基础地址</span><input id="${id}-base" value="${initial}"
+      placeholder="https://example.com/v1" maxlength="384" spellcheck="false" autocomplete="off"></label>
+    <label class="settings-field"><span>API Key</span><input id="${id}-key" type="password" autocomplete="off" spellcheck="false"></label>`;
+}
+function listFields(id:string) {
+  return `<datalist id="${id}-available"></datalist>
+    <div class="settings-actions"><button type="button" id="${id}-fetch-models">获取模型列表</button></div>
+    <p id="${id}-model-list-note" class="settings-help" role="status">也可以直接填写模型 ID。</p>`;
+}
+function taskFields(channel:Channel,task:ProviderTask,label:string) {
+  const id="task-"+task;
+  return `<details class="settings-tasks"><summary>${label}</summary>
+    <label class="settings-field"><span>服务商</span><select id="${id}-provider">${providerOptions(true)}</select></label>
+    <div id="${id}-address" hidden>${addressFields(id)}</div>
+    <label class="settings-field"><span>模型 ID</span><input id="${id}-model" data-task="${task}"
+      list="${channel}-available" maxlength="192" placeholder="${task==="story"?"留空使用本地剧情":"留空沿用默认模型"}" autocomplete="off" spellcheck="false"></label>
+    ${effortField(id,true)}${listFields(id)}</details>`;
+}
 function modelSection(channel: Channel, title: string) {
   return `<section class="settings-group"><h3>${title}</h3>
-    <label class="settings-field"><span>默认模型 ID</span>
-      <input id="${channel}-model" value="deepseek-flash" maxlength="96" spellcheck="false" autocomplete="off"></label>
-    <label class="settings-field"><span>官方 API Key</span>
-      <input id="${channel}-key" type="password" autocomplete="off" spellcheck="false"></label>
-    ${channel === "ordinary" ? `<details class="settings-tasks"><summary>单独指定任务模型</summary>
-      <p class="settings-help">理解、表达和日记留空时沿用默认模型。候选故事留空时使用本地规则。</p>
-      ${modelTasks.map(([key,label]) => `<label class="settings-field"><span>${label}</span>
-        <input data-task="${key}" maxlength="96" placeholder="模型 ID" autocomplete="off" spellcheck="false"></label>`).join("")}
-    </details>` : ""}
+    <label class="settings-field"><span>服务商预设</span><select id="${channel}-provider">${providerOptions()}</select></label>
+    ${addressFields(channel,providerPresets.deepseek.baseURL)}
+    <label class="settings-field"><span>默认模型 ID</span><input id="${channel}-model" value="deepseek-flash"
+      list="${channel}-available" maxlength="192" spellcheck="false" autocomplete="off"></label>
+    ${effortField(channel)}${listFields(channel)}
+    <details class="settings-tasks"><summary>单独配置各任务</summary>
+      <p class="settings-help">各任务可单独选服务、模型和思考等级。等级选 default 时由服务商决定；未勾选单独设置时，使用本组的等级。候选故事留空时使用本地规则。</p>
+      ${taskRows[channel].map(([task,label])=>taskFields(channel,task,label)).join("")}</details>
     <div class="settings-actions"><button type="button" class="settings-primary" id="${channel}-connect">验证并连接</button>
       <button type="button" id="${channel}-off">使用离线示例</button></div>
     <output id="${channel}-status" class="settings-model-status" role="status"></output></section>`;
@@ -45,7 +85,7 @@ const sections: Record<Category,string> = {
     <p class="settings-help">倍率范围为 0 到 30。离线倍率用于下次打开时补算经过的时间。</p></section>
     <section class="settings-group"><h3>推进时间</h3><div class="settings-actions">
       <button type="button" id="advance-hour">推进一小时</button><button type="button" id="advance-day">推进一天并写日记</button></div></section>`,
-  models: `<p class="settings-intro">默认使用离线示例。验证和调用 DeepSeek 官方服务会产生 API 用量。密钥只用于当前页面，刷新或读档后需重新连接。</p>
+  models: `<p class="settings-intro">默认使用离线示例。验证模型或实际调用可能产生费用。密钥与交流内容仅发往你选择的服务；密钥不保存，刷新或读档后需重新连接。</p>
     ${modelSection("ordinary","交流与日记")}${modelSection("wish","许愿规划")}`,
   appearance: `<section class="settings-group"><h3>阅读外观</h3>
     ${appearanceChoices("theme","主题",[["light","浅色"],["dark","深色"],["system","跟随系统"]])}
@@ -92,7 +132,6 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
   const input = (id: string) => el<HTMLInputElement>(id);
   const button = (id: string) => el<HTMLButtonElement>(id);
   const tabs = Array.from(node.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
-  const taskInputs = Array.from(node.querySelectorAll<HTMLInputElement>("[data-task]"));
   const radioInputs = Array.from(node.querySelectorAll<HTMLInputElement>(".settings-segment input"));
   const appearance = createAppearance();
   const narrow = matchMedia("(max-width: 760px)");
@@ -103,6 +142,7 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
   let active: Category = "general";
   let pending: Category | undefined;
   let connecting: Channel | undefined;
+  let discovering: Channel | undefined;
   let currentGame = world.game;
   let disposed = false;
   let pickingWallpaper = false;
@@ -201,28 +241,117 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
     },"正在推进时间…"); };
   }
 
+  const listHelp="也可以直接填写模型 ID。";
+  const choices=(id:string, field:"provider"|"protocol"|"effort")=>el<HTMLSelectElement>(id+"-"+field);
+  const effort=(id:string)=>choices(id,"effort").value as typeof selectableEfforts[number];
+  const connection=(id:string):ProviderConnection=>({
+    protocol:choices(id,"protocol").value as ModelProtocol,baseURL:input(id+"-base").value.trim(),
+    ...(!id.startsWith("task-") || input(id+"-effort-override").checked?{effort:effort(id)}:{}),
+  });
+  function clearList(id:string) {
+    el(id+"-available").replaceChildren();
+    setText(el(id+"-model-list-note"),listHelp);
+  }
+  function applyProvider(id:string, presetID:keyof typeof providerPresets) {
+    const preset=providerPresets[presetID];
+    choices(id,"provider").value=presetID;
+    choices(id,"protocol").value=preset.protocol;
+    if(!id.startsWith("task-"))choices(id,"effort").value="default";
+    input(id+"-base").value=preset.baseURL;
+    input(id+"-model").value=preset.model;
+    input(id+"-key").value="";
+    clearList(id);
+  }
+  function resetTask(task:ProviderTask, resetEffort=true) {
+    const id="task-"+task;
+    choices(id,"provider").value="inherit";
+    choices(id,"protocol").value="chat";
+    if(resetEffort){
+      choices(id,"effort").value="default";
+      input(id+"-effort-override").checked=false;
+      el(id+"-effort-field").hidden=true;
+    }
+    for(const field of ["base","key","model"])input(id+"-"+field).value="";
+    el(id+"-address").hidden=true;
+    input(id+"-model").setAttribute("list",(task==="plan"||task==="verify"?"wish":"ordinary")+"-available");
+    clearList(id);
+  }
+  function bindProvider(id:string,channel:Channel) {
+    const isTask=id!==channel;
+    const listField=el<HTMLDataListElement>(id+"-available");
+    const select=choices(id,"provider");
+    if(isTask){
+      const override=input(id+"-effort-override");
+      override.onchange=()=>{el(id+"-effort-field").hidden=!override.checked;};
+    }
+    select.onchange=()=>{
+      const value=select.value;
+      if(value==="inherit" && isTask)resetTask(id.slice(5) as ProviderTask,false);
+      else if(Object.hasOwn(providerPresets,value))applyProvider(id,value as keyof typeof providerPresets);
+      else {input(id+"-key").value="";clearList(id);}
+      if(isTask)el(id+"-address").hidden=value==="inherit";
+      if(isTask)input(id+"-model").setAttribute("list",(value==="inherit"?channel:id)+"-available");
+      else for(const [task] of taskRows[channel])if(choices("task-"+task,"provider").value==="inherit")clearList("task-"+task);
+    };
+    const changeAddress=()=>{
+      select.value="custom";input(id+"-key").value="";clearList(id);
+    };
+    choices(id,"protocol").onchange=changeAddress;
+    input(id+"-base").oninput=changeAddress;
+    input(id+"-key").oninput=()=>clearList(id);
+    button(id+"-fetch-models").onclick=()=>{
+      if(pending||world.busy||world.ended)return;
+      const from=isTask&&select.value==="inherit"?channel:id;
+      const config=connection(from), key=input(from+"-key").value.trim(), gameAtStart=world.game;
+      void run("models",async()=>{
+        discovering=channel;
+        setText(el(id+"-model-list-note"),"正在读取模型列表…");
+        try{
+          const models=await discoverProviderModels(config,key);
+          if(disposed||gameAtStart!==world.game)return "";
+          const destination=from===id?listField:el(from+"-available");
+          destination.replaceChildren(...models.map(model=>new Option(model,model)));
+          if(!input(id+"-model").value&&models.length===1)input(id+"-model").value=models[0]!;
+          const message=models.length?`找到 ${models.length} 个模型，可在模型 ID 输入框选择。`:"服务未列出模型，请手动填写模型 ID。";
+          setText(el(id+"-model-list-note"),message);return message;
+        }catch(error){
+          clearList(from);
+          const message=(error instanceof Error?error.message:"读取模型列表失败")+"。仍可手动填写模型 ID。";
+          setText(el(id+"-model-list-note"),message);return message;
+        }finally{discovering=undefined;}
+      });
+    };
+  }
   for (const channel of channels) {
+    bindProvider(channel,channel);
+    for(const [task] of taskRows[channel])bindProvider("task-"+task,channel);
     button(channel + "-connect").onclick = () => {
       if (world.busy || pending || world.ended) return;
       const keyField = input(channel + "-key");
       const key = keyField.value.trim();
-      keyField.value = "";
+      const provider = connection(channel);
       const model = input(channel + "-model").value.trim();
-      const overrides: TaskModels = {};
-      if (channel === "ordinary") for (const [task] of modelTasks) {
-        const value = node.querySelector<HTMLInputElement>(`[data-task="${task}"]`)!.value.trim();
-        if (value) overrides[task] = value;
+      const overrides:TaskConnections={};
+      for(const [task] of taskRows[channel]){
+        const id="task-"+task, separate=choices(id,"provider").value!=="inherit";
+        const selected=input(id+"-model").value.trim(), level=input(id+"-effort-override").checked?effort(id):undefined;
+        if(separate||selected||level!==undefined)overrides[task]={
+          ...(selected?{model:selected}:{}), ...(level===undefined?{}:{effort:level}),
+          ...(separate?{provider:connection(id),key:input(id+"-key").value.trim()}:{}),
+        };
       }
       void run("models", async () => {
         connecting = channel;
         try {
           await world.interact(async game => {
-            await game.connect(channel,model,key,overrides);
+            await game.connect(channel,model,key,undefined,provider,overrides);
+            keyField.value = "";
+            for(const [task] of taskRows[channel])input("task-"+task+"-key").value="";
             if (channel === "ordinary") world.activate();
           });
         } finally { connecting = undefined; }
         return "模型已连接。";
-      },"正在验证官方服务…");
+      },"正在验证模型服务…");
     };
     button(channel + "-off").onclick = () => { void run("models", async () => {
       await world.interact(game => {
@@ -307,10 +436,9 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
       currentGame = game;
       dirtyRates.clear();
       for (const channel of channels) {
-        input(channel + "-key").value = "";
-        input(channel + "-model").value = "deepseek-flash";
+        applyProvider(channel,"deepseek");
       }
-      for (const field of taskInputs) field.value = "";
+      for (const task of allTasks)resetTask(task);
       for (const channel of rateChannels) input(channel + "-rate").removeAttribute("aria-invalid");
       for (const category of ["general","models","saves","advanced"] as const) delete notices[category];
       setText(el("settings-note"),notices[active] ?? "");
@@ -327,12 +455,15 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
     for (const channel of channels) {
       const model = input(channel + "-model");
       const connected = game?.models[channel] ?? "";
-      const frozen = world.ended || Boolean(connected) || connecting === channel;
-      if (connected && model.value !== connected) model.value = connected;
-      disable(model,frozen); disable(input(channel + "-key"),frozen);
+      const frozen = world.ended || Boolean(connected) || connecting === channel || discovering === channel;
+      for(const id of [channel,...taskRows[channel].map(([task])=>"task-"+task)]){
+        for(const field of ["provider","protocol","effort"] as const)choices(id,field).disabled=frozen;
+        for(const field of ["base","key","model"])disable(input(id+"-"+field),frozen);
+        if(id!==channel)disable(input(id+"-effort-override"),frozen);
+        disable(button(id+"-fetch-models"),locked || !game || Boolean(connected));
+      }
       disable(button(channel + "-connect"),locked || !game || Boolean(connected));
       disable(button(channel + "-off"),locked || !connected);
-      if (channel === "ordinary") for (const field of taskInputs) disable(field,frozen);
       setText(el(channel + "-status"),game?.status[channel] ?? "离线示例");
     }
     const appearanceValue = appearance.value;
@@ -359,7 +490,7 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
   return { node, refresh, select, destroy() {
     disposed = true;
     ++wallpaperSequence;
-    for (const channel of channels) input(channel + "-key").value = "";
+    for (const id of [...channels,...allTasks.map(task=>"task-"+task)]) input(id + "-key").value = "";
     narrow.removeEventListener("change",updateOrientation);
     appearance.destroy();
     node.remove();
