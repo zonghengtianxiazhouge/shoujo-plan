@@ -20,6 +20,7 @@ import { acquire, bounded, canonical, CATALOG, closed, COMMIT, GRANT, id, initia
 import type { DivineState, Policy, Receipt } from "./protocol.ts";
 
 export type DivineConfig = { life: LifeConfig; policy: Policy; opportunities: OpportunityRules; publicNames?: string[];
+  scheduledStages?: readonly string[];
   observed?: (ctx: SimulationContext, life: LifeConfig, story: StoryState, firstObservation: number) => void };
 export const visibleLife = (engine: SimulationEngine, config: DivineConfig) =>
   roleCatalog(config.life, engine.attribute(CATALOG), config.publicNames);
@@ -169,13 +170,18 @@ export function installDivine(registry: SimulationRegistry, config: DivineConfig
       s.extensionsEnabled = closed(value);
       ctx.setAttribute(STATE, s);
     } });
-    r.registerBehavior({ id: GRANT, run(ctx, raw) {
+    const grant = (ctx: SimulationContext, raw: Json) => {
       const s = stateOf(ctx);
       const stage = id(raw);
       acquire(s, config.policy, stage);
       ctx.note("divine.granted", { stage, powers: config.policy.stages[stage]! });
       ctx.setAttribute(STATE, s);
+    };
+    if (config.scheduledStages) r.registerEvent({ id: GRANT, handle(ctx, raw) {
+      if (!config.scheduledStages!.includes(id(raw))) throw new Error("未登记的正式权能阶段");
+      grant(ctx, raw);
     } });
+    else r.registerBehavior({ id: GRANT, run: grant });
     r.registerBehavior({ id: COMMIT, run(ctx, raw) {
       const d = row(raw, "id source identity plan", "授权输入");
       const request = id(d.id);
@@ -266,8 +272,9 @@ export function restoreDivine(registry: SimulationRegistry, config: DivineConfig
       extensionsEnabled = closed(entry.payload);
       continue;
     }
-    if (entry.kind === "behavior" && entry.id === GRANT) {
+    if (entry.id === GRANT && (config.scheduledStages ? entry.kind === "event" : entry.kind === "behavior")) {
       const stage = id(entry.payload);
+      if (config.scheduledStages && !config.scheduledStages.includes(stage)) throw new Error("正式权能阶段不匹配");
       const prior = data.journal[position - 1];
       if (prior?.kind === "note" && prior.id === "divine.granted" && prior.atMs === entry.atMs) {
         const atGrant = row(prior.payload, "stage powers", "阶段授予记录");

@@ -2,7 +2,7 @@ import { actionBlock, available, conflicts, localBlock, progress, startAction } 
 import type { ActionWorld, Choice } from "./actions.ts";
 import { curve, sum } from "./attributes.ts";
 import { plansNear } from "./calendar.ts";
-import { conditions, inInterval, location, matches, minuteOfDay, route } from "./places.ts";
+import { conditions, inInterval, location, matches, minuteOfDay, route, weatherAt } from "./places.ts";
 import { MINUTE } from "./types.ts";
 import type { CandidateLog, Opportunity, Requirement } from "./types.ts";
 
@@ -13,8 +13,14 @@ function autoScore(w: ActionWorld, id: string): number | null {
   const auto = w.config.actions[id]!.auto;
   if (!auto) return null;
   if (auto.window && !inInterval(w.now,auto.window) || auto.state && !w.person.statuses[auto.state]) return null;
+  if (auto.weather && weatherAt(w.config,w.env,w.person.place) !== auto.weather) return null;
   if (auto.minimumResource && available(w,auto.minimumResource.key)<auto.minimumResource.minimum) return null;
+  if (auto.minimumEnergy !== undefined && w.person.attributes.energy! < auto.minimumEnergy) return null;
+  const last = w.person.recent?.[id];
+  if (auto.cooldown !== undefined && last !== undefined && w.now - last < auto.cooldown * MINUTE) return null;
   let score = auto.base ?? 0;
+  if (auto.stateBias && w.person.statuses[auto.stateBias.state]) score += auto.stateBias.delta;
+  if (auto.goal && w.goal?.(auto.goal.id)) score += auto.goal.bonus;
   if (auto.need) {
     const need = w.config.attributes.needs[auto.need]!;
     if (w.config.attributes.rates[need.attribute]?.enabled === false) return null;
@@ -47,13 +53,16 @@ function proposal(w: ActionWorld, id: string, source: string, score: number, nee
   const check = (p: string, at: number) => conditions(w.config, w.env, p, goal, at,
     (peer) => w.peerPlace(peer) === p, id) ?? localBlock(w, id, at, p);
   const blocked = !goal.place && !goal.facility && !goal.present ? localBlock(w, id, w.now, here) : check(here, w.now);
-  if (!blocked && (!plan || w.now >= plan.start)) return { choice };
+  if (!blocked && (!plan || w.now >= plan.start)) {
+    if (plan?.entry.untilEnd) choice.duration = plan.end - w.now;
+    return { choice };
+  }
   if (!blocked) return { choice, blocked: "before-window" };
   if (!plan && def.auto?.localOnly) return { choice, blocked };
   if (!goal.place && !goal.facility) return { choice, blocked };
   const options = Object.keys(w.config.places).flatMap((place) => {
     if (place === here || (goal.place && !matches(w.config, place, goal.place, goal.exact))) return [];
-    const path = route(w.config, w.env, here, place, w.now);
+    const path = route(w.config, w.env, here, place, w.now, w.actor);
     if (!path) return [];
     const arrive = w.now + path.travelMinutes * MINUTE;
     if (plan && arrive >= plan.end || check(place, arrive)) return [];
@@ -93,7 +102,9 @@ function choose(w: ActionWorld, proposals: Proposed[], logs: CandidateLog[], jus
   let best: Choice | undefined;
   let bestLog: CandidateLog | undefined;
   for (const { choice, blocked } of proposals) {
-    const reason = blocked ?? actionBlock(w, choice) ?? inertia(w, choice, justStarted);
+    const hold = w.person.venueHold;
+    const leaving = hold && hold.until > w.now && w.config.actions[choice.id]!.channels.includes("body") && choice.id !== w.config.waitAction;
+    const reason = blocked ?? (leaving ? "waiting-for-appointment" : actionBlock(w, choice)) ?? inertia(w, choice, justStarted);
     const item = { action: choice.id, source: choice.source, score: choice.score, reason: reason ?? "eligible" };
     const previous = logs.findIndex((l) => l.action === item.action && l.source === item.source);
     if (previous < 0) logs.push(item);
@@ -126,7 +137,7 @@ function fromOpportunity(w: ActionWorld, id: string, def: Opportunity): Proposed
   if (here === null && (def.place || def.facility || subject)) return { choice, blocked: "in-transit" };
   if (subject && w.peerPlace(subject) !== here) return { choice, blocked: "not-present" };
   if (def.place || def.facility) {
-    const blocked = conditions(w.config, w.env, w.person.place, def, w.now, () => true);
+    const blocked = conditions(w.config, w.env, w.person.place, def, w.now, () => true, undefined, w.actor);
     if (blocked) return { choice, blocked };
   }
   return { choice };
@@ -149,7 +160,8 @@ export function decide(w: ActionWorld, triggers: string[], result: (id: string, 
   w.person.opportunities.length = 0;
 
   const plans = plansNear(w.config.actors[w.actor]!, w.person, w.now)
-    .filter((p) => p.lead <= w.now && w.now < p.end && !w.person.plans[p.key]);
+    .filter((p) => p.lead <= w.now && w.now < p.end && !w.person.plans[p.key] &&
+      (p.entry.minimumEnergy === undefined || w.person.attributes.energy! >= p.entry.minimumEnergy));
   const proposals = plans.map((p) => proposal(w, p.entry.action, `schedule:${p.id}`, p.entry.weight, {}, p));
   for (const id of Object.keys(w.config.actions)) {
     const score = autoScore(w, id);

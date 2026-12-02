@@ -1,7 +1,7 @@
 import { DAY_MS, nextVirtualMidnight } from "../core/clock.ts";
 import { SimulationEngine } from "../core/engine.ts";
 import type { WorldStart } from "../core/engine.ts";
-import { identifier, sameJson } from "../core/json.ts";
+import { identifier, json, sameJson } from "../core/json.ts";
 import type { Json } from "../core/json.ts";
 import type { SimulationContext, SimulationRegistry } from "../core/registry.ts";
 import type { EngineSnapshot, WorldState } from "../core/world.ts";
@@ -12,7 +12,7 @@ import type { LifeChange, ResolveLife } from "../life/runtime.ts";
 import { MINUTE } from "../life/types.ts";
 import type { Fact, LifeConfig, Person } from "../life/types.ts";
 import { evaluate, nodeEnd, resolveRoll } from "./graph.ts";
-import { addFact, sift, tell } from "./ledger.ts";
+import { addFact, observe, sift, tell } from "./ledger.ts";
 import { actorDep, dependencies } from "./queries.ts";
 import type { QueryWorld } from "./queries.ts";
 import { assertStoryRestore } from "./restore.ts";
@@ -20,7 +20,7 @@ import { definition, limits, row } from "./schema.ts";
 import { applyTraits, branchFact, closeSlot, effectsBlocked, fact, perform } from "./settlement.ts";
 import type { Notify } from "./settlement.ts";
 import { defaultLimits, terminal } from "./types.ts";
-import type { Chain, Definition, Limit, StoryState, Status } from "./types.ts";
+import type { Chain, Definition, Limit, ObservationRule, StoryState, Status } from "./types.ts";
 
 export const STORY = "story.world";
 export const STORY_INPUT = "story.input";
@@ -32,7 +32,11 @@ const SIGNAL = "story.signal";
 const RESULT = "story.activity-result";
 type Watch = Record<string, string[]>;
 type DailyTemplate = { key: string; days: number[]; afterTag?: string; definition: Json };
-export type StoryOptions = { limits?: Partial<Limit>; initial?: { id: string; definition: Json }[]; daily?: DailyTemplate[];
+export type WorldFact = { tag: string; place: string | null; actors: string[]; importance: number; data: Json; causes?: string[];
+  observations?: ObservationRule[]; relationships?: { from: string; to: string; delta: number }[] };
+export type StoryOptions = { limits?: Partial<Limit>; initial?: { id: string; definition: Json; causes?: string[] }[]; daily?: DailyTemplate[];
+  opening?: { history: (WorldFact & { agoMinutes: number })[]; relationships: StoryState["relationships"] };
+  activity?: (ctx: SimulationContext, life: LifeConfig, change: Extract<LifeChange, { kind: "actor" }>, publish: (fact: WorldFact) => void) => void;
   resolveLife?: ResolveLife; presentationLife?: ResolveLife; externalDefinition?: (d: Definition) => void; externalInput?: (raw: Json) => void };
 export type StoryHooks = {
   claims?: (ctx: SimulationContext, story: StoryState, first: number) => void;
@@ -72,6 +76,36 @@ function watchOf(state: StoryState): Watch {
 function save(ctx: SimulationContext, state: StoryState): void {
   ctx.setAttribute(STORY, state);
   ctx.setAttribute(WATCH, watchOf(state));
+}
+
+function addWorldFact(state: StoryState, life: LifeConfig, at: number, f: WorldFact, kind: string) {
+  if (f.place !== null && !Object.hasOwn(life.places, f.place) ||
+      [...f.actors, ...(f.observations ?? []).map(o => o.actor)].some(id =>
+        !Object.hasOwn(life.actors, id) && !Object.hasOwn(life.ordinary, id))) throw new Error(`世界事实的地点或人物未登记：${f.tag}`);
+  const causes = (f.causes ?? []).map(tag => {
+    const cause = state.facts.slice().reverse().find(row => row.tag === tag && row.at <= at);
+    if (!cause) throw new Error(`找不到已发生的原因：${tag}`);
+    return { id: cause.id, reason: "recorded-cause" };
+  });
+  const mark = addFact(state, at, { tag: f.tag, chain: null, kind, data: f.data, place: f.place, actors: f.actors,
+    importance: f.importance, causes, related: [] });
+  for (const o of f.observations ?? []) observe(state, mark, o);
+  return mark;
+}
+
+// Trusted content systems supply observed facts. Proposals cannot use this entry point.
+export function publishWorldFact(ctx: SimulationContext, life: LifeConfig, f: WorldFact, claims?: StoryHooks["claims"],
+  relations = f.relationships ?? []) {
+  const state = get(ctx), first = state.nextObservation;
+  const mark = addWorldFact(state, life, ctx.nowMs, f, "objective");
+  for (const { from, to, delta } of relations) {
+    const row = state.relationships[from] ??= {};
+    row[to] = Math.min(100, Math.max(0, (row[to] ?? 0) + delta));
+  }
+  save(ctx, state);
+  ctx.note("story.fact", { id: mark.id, chain: null, tag: f.tag, kind: mark.kind });
+  signal(ctx, [`fact:${f.tag}`, ...(f.observations ?? []).map(o => `known:${o.actor}:${o.tag}`), ...relations.map(r => `relation:${r.from}:${r.to}`)], mark.id);
+  if (first < state.nextObservation) claims?.(ctx, state, first);
 }
 
 export function signal(ctx: SimulationContext, deps: readonly string[], cause?: string): void {
@@ -329,8 +363,14 @@ export function createStoryRegistry(life: LifeConfig, options: StoryOptions = {}
   const resolve = options.resolveLife ?? (() => life);
   const registry = createLifeRegistry(life, (ctx, change) => {
     observeLife(ctx, change);
-    if (change.kind === "actor" && change.facts.length) hooks?.activity?.(ctx, change);
-  }, resolve);
+    if (change.kind === "actor" && change.facts.length) {
+      hooks?.activity?.(ctx, change);
+      if (options.activity) {
+        const current = resolve(ctx.getAttribute);
+        options.activity(ctx, current, change, f => publishWorldFact(ctx, current, f, hooks?.claims));
+      }
+    }
+  }, resolve, life.economy ? read => new Set(Object.keys((read(STORY) as StoryState).active)) : undefined);
   const config = limits(options.limits ?? {});
   registry.registerSystem({ id: "story", register(r) {
     r.registerAttribute({ id: STORY, initial: initial(config), accepts: (v) =>
@@ -340,7 +380,18 @@ export function createStoryRegistry(life: LifeConfig, options: StoryOptions = {}
     r.registerBehavior({ id: INIT, run(ctx, raw) {
       const state = get(ctx);
       if (state.day) throw new Error("剧情已初始化");
-      if (raw !== false) for (const item of options.initial ?? []) register(life, ctx, state, identifier(item.id), item.definition, [], null);
+      if (raw !== false) {
+        if (options.opening) {
+          state.relationships = json(options.opening.relationships) as StoryState["relationships"];
+          for (const f of options.opening.history) addWorldFact(state, life, ctx.nowMs - f.agoMinutes * MINUTE, f, "history");
+        }
+        for (const item of options.initial ?? []) register(life, ctx, state, identifier(item.id), item.definition,
+          (item.causes ?? []).map(tag => {
+            const f = state.facts.find(f => f.tag === tag);
+            if (!f) throw new Error(`缺少开局因果：${tag}`);
+            return f.id;
+          }), null);
+      }
       const at = nextVirtualMidnight(ctx.nowMs);
       state.day = { at, sequence: ctx.scheduleAt(at, STORY_DAY, null) };
       save(ctx, state);

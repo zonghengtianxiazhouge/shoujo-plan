@@ -1,18 +1,26 @@
 import { WebCache } from "../adapters/web-cache.ts";
+import { openTownCache } from "../adapters/town-cache.ts";
 import type { Command, Feedback, Observation } from "../observation/types.ts";
 import { icon } from "./icons.ts";
 import type { Icon } from "./icons.ts";
 import { panels } from "./panels.ts";
 import type { Panel } from "./panels.ts";
-import { playerRuntime, RUNTIME_KEY, CAMPUS_RUNTIME_KEY } from "./runtime.ts";
+import { playerRuntime, RUNTIME_KEY, CAMPUS_RUNTIME_KEY, TOWN_RUNTIME_KEY, TOWN_ARCHIVE_KEY } from "./runtime.ts";
 import { textRenderer } from "./text-renderer.ts";
 
+async function startPlayer() {
 const el=<T extends HTMLElement=HTMLElement>(id:string)=>document.getElementById(id) as T;
 for(const elem of document.querySelectorAll<HTMLElement>("[data-icon]")) elem.innerHTML=icon(elem.dataset.icon as Icon);
-let store:WebCache|undefined;
-const campusPreview = new URLSearchParams(location.search).get("mode")==="campus";
-try {store=new WebCache(localStorage,campusPreview ? CAMPUS_RUNTIME_KEY : RUNTIME_KEY);} catch { /* report through the runtime notice */ }
-const world=playerRuntime(new Date(),()=>Math.floor(performance.now()),store,campusPreview);
+let store:Parameters<typeof playerRuntime>[2], archiveStore:WebCache|undefined;
+const mode = new URLSearchParams(location.search).get("mode");
+const campusPreview = mode==="campus";
+const formal = !campusPreview && mode!=="mio-campus";
+document.documentElement.toggleAttribute("data-town",formal);
+try {
+  store=formal ? await openTownCache(TOWN_RUNTIME_KEY) : new WebCache(localStorage,campusPreview ? CAMPUS_RUNTIME_KEY : RUNTIME_KEY);
+} catch { /* report through the runtime notice */ }
+if(formal)try { archiveStore=new WebCache(localStorage,TOWN_ARCHIVE_KEY); } catch { /* Archive remains downloadable. */ }
+const world=playerRuntime(new Date(),()=>Math.floor(performance.now()),store,campusPreview,formal,archiveStore);
 const text=textRenderer(el("text-view"));
 if(world.game) document.querySelector('[data-panel="memory"] span')!.textContent = "记忆与日记";
 let view:Observation=world.observe(),seenNotice="";
@@ -42,8 +50,13 @@ function draw() {
   if(el("weather").dataset.glyph!==glyph) {el("weather").dataset.glyph=glyph;el("weather").innerHTML=icon(glyph)+weather;}
   setText("speed",view.paused?"已暂停":view.rate+"×");
   text.render(view);
-  el<HTMLInputElement>("words").disabled = world.busy;
-  el<HTMLFormElement>("dialogue").querySelector("button")!.disabled = world.busy;
+  const ending=world.game?.ending();
+  const end=el("life-ending");end.hidden=!ending;
+  if (ending) setText("life-ending", ending.kind==="good" ? "GOOD END · 澪还有想做的事。日子可以继续。" :
+    "BAD END · 澪离开了小镇，再没有回到原来的学校。可在历史中阅读人生档案，或从设置读回存档。");
+  el<HTMLInputElement>("words").disabled = world.busy || world.ended;
+  el<HTMLFormElement>("dialogue").querySelector("button")!.disabled = world.busy || world.ended;
+  el<HTMLButtonElement>("power").disabled=world.ended;
   panel.refresh();
   if(world.notice!==seenNotice) {
     seenNotice=world.notice;
@@ -81,3 +94,5 @@ draw();world.checkpoint();
 setInterval(()=>{world.tick();refresh();},500);
 setInterval(()=>world.checkpoint(),5000);
 window.addEventListener("pagehide",()=>{world.tick();world.checkpoint();});
+}
+void startPlayer();

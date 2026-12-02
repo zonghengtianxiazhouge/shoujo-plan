@@ -1,0 +1,51 @@
+import type { EngineSnapshot } from "../core/world.ts";
+import { createDivineInteraction } from "../adapters/divine-p4-session.ts";
+import { defaultPolicy } from "../divine/protocol.ts";
+import { interactionOptions } from "../content/interaction-lab.ts";
+import { cardIdentity } from "../interaction/persona.ts";
+import { startInteractionWorld } from "../interaction/runtime.ts";
+import { sameJson } from "../core/json.ts";
+import { townCards, castIds } from "../content/town/cast.ts";
+import { townLife } from "../content/town/life.ts";
+import { assertTownRestore, bootTown, installTown, observeTown, townEnding, townStart } from "../content/town/simulation.ts";
+import { claims, daily, initial, invite, opening } from "../content/town/stories.ts";
+import { storyView } from "../story/runtime.ts";
+
+export function officialTown() {
+  const life = townLife();
+  const options = interactionOptions();
+  options.cards = townCards;
+  options.personas = Object.fromEntries(castIds.map(id => [id,{identity:cardIdentity(townCards[id]),interests:"",habits:"",values:""}]));
+  options.claims = {...claims,"reading-promised":"和神明约好读一会儿书","reading-declined":"这次没有应下读书的建议",
+    "reading-done":"读了一会儿书","reading-blocked":"想读书但当时没能展开","reading-missed":"错过了之前的读书时间"};
+  options.memory.aliases.push(["千夏","旧朋友","疏远"],["伙食","生活费","周转"],["莉奈","聊天记录","传言","流言","截取"],["诗织","阅读笔记","借书"]);
+  options.activities = {reading:{actor:"lead",action:"library-read",place:"library"},
+    shelf:{actor:"shiori",action:"shop-display",place:"bookstore"}, park:{actor:"chinatsu",action:"park-run",place:"park"}};
+  options.stories = {};
+  options.offers.read = invite({id:"read-with-player",action:"library-read",place:"library",actors:["lead"],
+    start:0,latest:1350,interest:"detective",base:33});
+  const def = createDivineInteraction({life,options,stories:{opening,initial,daily,activity:observeTown,
+    limits:{active:22,maxMinutes:366*1440,importantPerDay:6}}},{
+    policy:defaultPolicy(),scheduledStages:["environment","resources","opportunities","final"],
+    opportunities:{
+      willingness:Object.fromEntries(castIds.map(actor => [actor,{base:30,threshold:14,trait:"hobby",weight:.7}])),
+      activities:["library-read","teacher-talk","tutoring","family-call","make-budget","shared-reading","talk-old-friend","riverside","track"],
+      encounters:{recognition:{attribute:"knowledge",base:.25,weight:.5}},
+    },
+  });
+  installTown(def.registry,life,(ctx,story,first)=>def.bridge.observed(ctx,life,story,first));
+  return { ...def, start(seed=townStart.seed) {
+    const engine = startInteractionWorld(def.registry,{...townStart,seed});
+    bootTown(engine);
+    return engine;
+  }, restore(snapshot:EngineSnapshot) {
+    if (snapshot.world.ruleset===def.registry.id) assertTownRestore(snapshot,life);
+    const engine=def.restore(snapshot);
+    const ending=townEnding(engine);
+    const mark=storyView(engine).facts.filter(f=>f.tag==="mio-good" || f.tag==="mio-bad").at(-1);
+    if (ending && (mark?.tag!=="mio-"+ending.kind || ending.at!==mark.at ||
+        !sameJson(ending.causeIds,mark.causes.map(e=>e.id)) || engine.ended && ending.at!==engine.nowMs) || !ending && mark)
+      throw new Error("人生档案的终局证据与正式世界不一致");
+    return engine;
+  } };
+}

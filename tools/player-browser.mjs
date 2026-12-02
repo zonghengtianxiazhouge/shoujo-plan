@@ -50,7 +50,7 @@ try {
       body:JSON.stringify({choices:[{finish_reason:"stop",message:{content:JSON.stringify(answer)}}]})});
   });
   await page.clock.install({time:new Date("2026-12-07T11:59:00Z")});await page.clock.pauseAt(new Date("2026-12-07T12:00:00Z"));
-  const build=new URL("../dist/index.html",import.meta.url), url=build.href;
+  const build=new URL("../dist/index.html",import.meta.url), url=build.href+"?mode=mio-campus";
   assert.doesNotMatch(await readFile(build,"utf8"),/id="diorama"|data-mode="scene"|id="scene-view"|rain-glass/);
   await page.goto(url);
   const id=s=>page.locator("#"+s), click=s=>id(s).click(), has=(s,t)=>id(s).filter({hasText:t}).waitFor();

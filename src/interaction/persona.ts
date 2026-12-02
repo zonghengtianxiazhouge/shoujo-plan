@@ -7,8 +7,8 @@ export type Tendency = { key: string; group: Group; label: string; inclination: 
   speech?: { ordinary: string; familiarAtEase?: string } };
 export type Goal = { id: string; label: string };
 export type CharacterCard = {
-  version: 1; id: string; name: string; reading: string; age: number; schoolYear: string;
-  heightCm: number; birthday: [number, number]; appearance: string[]; background: string[];
+  version: 1; id: string; name: string; reading: string; age: number | null; schoolYear: string;
+  heightCm: number | null; birthday: [number, number] | null; appearance: string[]; background: string[];
   opening: string[]; constitution: string[]; unresolved: string[]; tendencies: Tendency[]; goals: Goal[];
 };
 export const cardIdentity = (c: CharacterCard) => c.name + "，" + c.schoolYear;
@@ -28,11 +28,14 @@ export function validateCard(c: CharacterCard, life: LifeConfig, actor: string) 
   exact(c,"version id name reading age schoolYear heightCm birthday appearance background opening constitution unresolved tendencies goals");
   const id = (s: string) => { if (!/^[a-z][a-z0-9-]{0,47}$/.test(s)) throw Error("人物配置编号无效"); };
   id(c.id);
-  if (c.version !== 1 || !Number.isSafeInteger(c.age) || c.age<0 || c.age>130 ||
-    !Number.isFinite(c.heightCm) || c.heightCm<=0 || c.heightCm>300) throw Error("人物档案版本或身体资料无效");
-  const [month,day] = c.birthday;
-  if(c.birthday.length!==2 || !Number.isInteger(month) || month<1 || month>12 ||
-    !Number.isInteger(day) || day<1 || day>new Date(Date.UTC(2000,month,0)).getUTCDate()) throw Error("生日无效");
+  if (c.version !== 1 || c.age !== null && (!Number.isSafeInteger(c.age) || c.age<0 || c.age>130) ||
+    c.heightCm !== null && (!Number.isFinite(c.heightCm) || c.heightCm<=0 || c.heightCm>300)) throw Error("人物档案版本或身体资料无效");
+  if (c.birthday !== null) {
+    if (!Array.isArray(c.birthday) || c.birthday.length!==2) throw Error("生日无效");
+    const [month,day] = c.birthday;
+    if(!Number.isInteger(month) || month<1 || month>12 ||
+      !Number.isInteger(day) || day<1 || day>new Date(Date.UTC(2000,month,0)).getUTCDate()) throw Error("生日无效");
+  }
   for(const v of [c.name,c.reading,c.schoolYear]) phrase(v,48);
   for(const list of [c.appearance,c.background,c.opening,c.constitution,c.unresolved]){
     if(!Array.isArray(list) || list.length>32) throw Error("人物档案过长");

@@ -3,7 +3,7 @@ import type { SimulationContext } from "../core/registry.ts";
 import { available, compatible, progress, reserves } from "../life/actions.ts";
 import { project } from "../life/attributes.ts";
 import { dayNumber, occurrence, plansNear } from "../life/calendar.ts";
-import { ancestors, conditions, location, matches, open, route, weatherAt } from "../life/places.ts";
+import { ancestors, conditions, location, matches, open, ordinaryPlace, route, weatherAt } from "../life/places.ts";
 import { lifeActor, lifeEnvironment, lifePeerPlace } from "../life/runtime.ts";
 import type { LifeConfig } from "../life/types.ts";
 import { MINUTE } from "../life/types.ts";
@@ -80,8 +80,8 @@ export function queryValue(w: QueryWorld, q: Query): { ok: boolean; value: numbe
     case "open": truth = open(life, lifeEnvironment(ctx), q.place, at); break;
     case "reachable": {
       const here = location(person());
-      truth = here !== null && open(life, lifeEnvironment(ctx), q.place, at) &&
-        route(life, lifeEnvironment(ctx), here, q.place, at) !== null;
+      truth = here !== null && open(life, lifeEnvironment(ctx), q.place, at, q.actor) &&
+        route(life, lifeEnvironment(ctx), here, q.place, at, q.actor) !== null;
       break;
     }
     case "present": {
@@ -148,7 +148,7 @@ export function chooseSlot(w: QueryWorld, offer: Appointment, departure = w.ctx.
       // A currently moving person projects from the destination of that committed move.
       const p = lifeActor(ctx, actor);
       const here = location(p) ?? p.active.find((r) => r.route)?.route?.nodes.at(-1) ?? p.place;
-      const path = route(life, env, here, place, Math.max(ctx.nowMs, anchor));
+      const path = route(life, env, here, place, Math.max(ctx.nowMs, anchor), actor);
       if (!path) { rejected.add(`route:${actor}`); impossible = true; break; }
       longest = Math.max(longest, path.travelMinutes * MINUTE);
       for (const [id, amount] of Object.entries(reserves(action))) {
@@ -161,7 +161,8 @@ export function chooseSlot(w: QueryWorld, offer: Appointment, departure = w.ctx.
       const end = start + duration;
       const depart = start - longest;
       if (start > last || depart < departure || !open(life, env, place, end - 1) ||
-          conditions(life, env, place, action, start, (id) => lifePeerPlace(life, ctx, id) === place, offer.action)) {
+          conditions(life, env, place, action, start, (id) => (Object.hasOwn(life.ordinary,id)
+            ? ordinaryPlace(life,id,start) : lifePeerPlace(life, ctx, id)) === place, offer.action)) {
         rejected.add("window-or-place"); continue;
       }
       const conflicts = offer.actors.flatMap((actor) => [

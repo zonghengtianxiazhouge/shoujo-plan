@@ -31,14 +31,15 @@ export function matches(config: MapConfig, actual: string, expected: string, exa
   return exact ? actual === expected : ancestors(config, actual).includes(expected);
 }
 
-export function open(config: MapConfig, env: Environment, place: string, at: number): boolean {
-  return ancestors(config, place).every((id) => !env.closed.includes(id) && inInterval(at, config.places[id]!.opens));
+export function open(config: MapConfig, env: Environment, place: string, at: number, actor?: string): boolean {
+  return ancestors(config, place).every((id) => !env.closed.includes(id) && inInterval(at, config.places[id]!.opens) &&
+    (!actor || !config.places[id]!.access || config.places[id]!.access!.includes(actor)));
 }
 
 export function conditions(config: MapConfig, env: Environment, place: string, goal: Requirement, at: number,
-  present: (id: string) => boolean, action?: string): string | null {
+  present: (id: string) => boolean, action?: string, actor?: string): string | null {
   if (goal.place && !matches(config, place, goal.place, goal.exact)) return "wrong-place";
-  if (!open(config, env, place, at)) return "closed";
+  if (!open(config, env, place, at, actor)) return "closed";
   const definitions = ancestors(config, place).map((id) => config.places[id]!);
   if (goal.facility && !definitions.some((p) => p.facilities?.includes(goal.facility!))) return "missing-facility";
   if (action && definitions.some((p) => p.actions && !p.actions.includes(action))) return "action-not-allowed";
@@ -46,7 +47,7 @@ export function conditions(config: MapConfig, env: Environment, place: string, g
   return null;
 }
 
-export function route(config: MapConfig, env: Environment, from: string, to: string, now: number): Route | null {
+export function route(config: MapConfig, env: Environment, from: string, to: string, now: number, actor?: string): Route | null {
   const frontier: Route[] = [{ nodes: [from], travelMinutes: 0 }];
   const visited = new Set<string>();
   while (frontier.length) {
@@ -60,7 +61,8 @@ export function route(config: MapConfig, env: Environment, from: string, to: str
     for (const edge of config.edges) {
       if (edge.from !== last || visited.has(edge.to) || !inInterval(departs, edge.opens)) continue;
       const minutes = current.travelMinutes + edge.minutes;
-      if (open(config, env, edge.to, now + minutes * MINUTE)) {
+      const leaving = actor && edge.to !== to && ancestors(config, last).slice(1).includes(edge.to);
+      if (leaving || open(config, env, edge.to, now + minutes * MINUTE, actor)) {
         frontier.push({ nodes: [...current.nodes, edge.to], travelMinutes: minutes });
       }
     }

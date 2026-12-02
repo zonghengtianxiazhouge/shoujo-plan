@@ -4,7 +4,7 @@ import { compatible, progress } from "../life/actions.ts";
 import { sum } from "../life/attributes.ts";
 import { dayNumber } from "../life/calendar.ts";
 import { conditions, location, matches, route } from "../life/places.ts";
-import { cancelStoryLife, lifeActor, lifeEnvironment, lifePeerPlace, storyLifeAction, storyLifeCommand, storyLifeEffects } from "../life/runtime.ts";
+import { cancelStoryLife, holdVenue, lifeActor, lifeEnvironment, lifePeerPlace, storyLifeAction, storyLifeCommand, storyLifeEffects } from "../life/runtime.ts";
 import { MINUTE } from "../life/types.ts";
 import type { Effects, Metrics, Person, Route } from "../life/types.ts";
 import { addFact, observe } from "./ledger.ts";
@@ -152,8 +152,13 @@ export function perform(w: QueryWorld, until: number, notify: Notify): SlotResul
     for (const actor of slot.actors) {
       const p = lifeActor(ctx, actor);
       const here = location(p);
+      const moving = p.active.find(run => run.route);
+      if (!here && moving) {
+        const arrival = moving.segmentStart - moving.elapsed + moving.duration;
+        if (arrival >= now && arrival < slot.start) return { kind: "wait", at: Math.min(until, arrival + 1) };
+      }
       if (here === slot.place) continue;
-      const r = here && route(life, env, here, slot.place, now);
+      const r = here && route(life, env, here, slot.place, now, actor);
       if (!r || now + r.travelMinutes * MINUTE > slot.start) return blocked(`travel:${actor}`);
       const reason = storyLifeAction(life, ctx, actor, life.travelAction, chain.id, false, r);
       if (reason) return blocked(`${actor}:${reason}`);
@@ -161,7 +166,11 @@ export function perform(w: QueryWorld, until: number, notify: Notify): SlotResul
       routes.set(actor, r);
     }
     if (waitForLife) return { kind: "wait", at: now };
-    for (const [actor, path] of routes) storyLifeAction(life, ctx, actor, life.travelAction, chain.id, true, path);
+    for (const actor of slot.actors) {
+      const path = routes.get(actor);
+      if (path) storyLifeAction(life, ctx, actor, life.travelAction, chain.id, true, path, life.appointmentArrivalHold ? slot.start+2 : undefined);
+      else if (life.appointmentArrivalHold && now < slot.start) holdVenue(ctx, actor, chain.id, slot.start+2);
+    }
     slot.stage = "travel";
     notify(["appointment"]);
   }

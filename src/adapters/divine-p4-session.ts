@@ -1,6 +1,8 @@
 import { SimulationEngine } from "../core/engine.ts";
 import type { EngineSnapshot } from "../core/world.ts";
-import type { mioWorldConfig } from "../content/asakura-mio.ts";
+import type { InteractionOptions } from "../interaction/types.ts";
+import type { LifeConfig } from "../life/types.ts";
+import type { StoryOptions } from "../story/runtime.ts";
 import { campusStories } from "../content/story-lab.ts";
 import { divineLab, labStart } from "../content/divine-lab.ts";
 import { interactionOptions } from "../content/interaction-lab.ts";
@@ -9,6 +11,7 @@ import { bindInteractionKnowledge } from "./divine-interaction.ts";
 import { roleCatalog } from "../divine/catalog.ts";
 import { CATALOG } from "../divine/protocol.ts";
 import { createDivineRegistry, divineStoryOptions, installDivine, restoreDivine, visibleLife } from "../divine/runtime.ts";
+import type { DivineConfig } from "../divine/runtime.ts";
 import { WishService } from "../divine/wishes.ts";
 import type { WishModel } from "../divine/wishes.ts";
 import { recordClaims } from "../interaction/daily.ts";
@@ -22,11 +25,12 @@ import type { TaskPort } from "../model/tasks.ts";
 import { exactLabIntent, mockWishPlanner } from "../model/wish-mock.ts";
 
 export const divineInteractionRules = "divine-interaction.v1";
-export function createDivineInteraction(campus?: ReturnType<typeof mioWorldConfig>) {
-  const config = divineLab();
+export function createDivineInteraction(campus?: { life: LifeConfig; options: InteractionOptions; stories: StoryOptions },
+  official?: Omit<DivineConfig, "life" | "observed">) {
+  const config: DivineConfig = official ? { ...official, life: campus!.life } : divineLab();
   const previousDivine = config.life.id;
   const previousCampus = campus?.life.id ?? "interaction-lab.v1";
-  config.life = campus ? { ...campus.life, id: "asakura-divine.v1" } : { ...config.life, id: divineInteractionRules };
+  if (!official) config.life = campus ? { ...campus.life, id: "asakura-divine.v1" } : { ...config.life, id: divineInteractionRules };
   const options = campus?.options ?? interactionOptions();
   Object.assign(options.claims, { "divine-weather": "神明改变了这里的天气", "divine-resource": "收到神明赠予的资源",
     "divine-environment": "神明改变了地点的开放情况", "divine-offer-accepted": "接受了神明创造的机会",
@@ -47,7 +51,7 @@ export function createDivineInteraction(campus?: ReturnType<typeof mioWorldConfi
     if (rules === config.life.id || rules === previousCampus) {
       restored = restoreDivine(registry, config, snap, previousCampus);
     } else {
-      if (campus) throw new Error("请选择朝仓澪的交流存档或同世界集成存档。");
+      if (campus) throw new Error(official ? "请选择正式小镇存档。校园试验档请从旧入口打开。" : "请选择朝仓澪的交流存档或同世界集成存档。");
       const previous = { ...config, life: { ...config.life, id: previousDivine } };
       const old = restoreDivine(createDivineRegistry(previous), previous, snap).snapshot();
       const adapted = { ...old, world: { ...old.world, ruleset: registry.id,

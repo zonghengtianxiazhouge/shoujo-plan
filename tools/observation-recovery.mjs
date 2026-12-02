@@ -21,8 +21,10 @@ export async function checkObservationRecovery(browser, url, out) {
       }
     }, {key: RUNTIME_KEY, value: broken});
     const night = new Date("2026-12-07T15:05:00Z");
-    await page.clock.install({time: night});
-    await page.clock.pauseAt(new Date(+night + 1000));
+    // Freeze game inputs, but allow the browser's real five-second checkpoint timer
+    // to run after using the native file chooser and making a download.
+    await page.addInitScript(() => Object.defineProperty(performance,"now",{value:()=>0}));
+    await page.clock.setFixedTime(new Date(+night + 1000));
     await page.goto(url);
     const button = name => page.getByRole("button", {name, exact: true});
     const raw = () => page.evaluate(key => localStorage.getItem(key), RUNTIME_KEY);
@@ -31,7 +33,7 @@ export async function checkObservationRecovery(browser, url, out) {
       return readFile(await d.path(), "utf8");
     }
     assert.equal(await page.locator("#text-place").innerText(), "起居室");
-    await page.clock.runFor(5500);
+    await page.waitForTimeout(5500);
     assert.equal(await raw(), broken);
     await button("设置").click();
     assert.match(await page.locator("#cache-status").innerText(), /保留/);
@@ -50,7 +52,7 @@ export async function checkObservationRecovery(browser, url, out) {
     assert.match(await page.locator("#cache-status").innerText(), /替换原缓存/);
     assert.equal(await save(), await readFile(fixture, "utf8"));
     await button("暂停时间").click();
-    await page.clock.runFor(5500);
+    await page.waitForTimeout(5500);
     assert.equal(await raw(), broken);
     // Simulate an atomic Web Storage failure, leaving downloads and preference writes intact.
     await page.evaluate(key => {

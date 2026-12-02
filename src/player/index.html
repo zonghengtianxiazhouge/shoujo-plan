@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="zh-CN"><head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src https://api.deepseek.com; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'self' https://api.deepseek.com; base-uri 'none'; form-action 'none'">
   <meta name="theme-color" content="#f1f6f7"><title>少女计划 · 观察</title>
   <style id="player-style">/* INLINE_STYLE */</style>
 </head><body>
@@ -31,6 +31,7 @@
         <div class="reading-place"><span>地点</span><h2 id="text-place"></h2></div>
         <p class="reading-action"><span id="text-person">在做什么</span><strong id="text-action"></strong></p>
         <div class="prose" id="prose"></div>
+        <p id="life-ending" role="status" class="life-ending" hidden></p>
       </article>
     </section>
     <div class="interaction">

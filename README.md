@@ -4,14 +4,16 @@
 
 ## 打开游戏
 
-双击 `dist/index.html`，或下载 Actions 的 `shoujo-player-html`，解压后打开 `index.html`。首页直接进入朝仓澪的校园世界。生活手记呈现澪的地点、活动、在场人物与天气，首次开局按设备当地时间开始。
+双击 `dist/index.html`，或下载 Actions 的 `shoujo-player-html` 后打开 `index.html`。星期日傍晚，朝仓澪在公寓准备第二天的课。千夏、莉奈和诗织也在镇上按自己的安排生活。
 
-- 底部「交流」会调用 P4 理解与角色表达。「记忆与日记」可读完整交流及按日生成的日记，也能查看等待与失败的任务。
-- 「设置」可以暂停、调速、显式推进一天、保存或读取澪的存档。默认使用离线示例。要联网，在「交流与日记」「许愿规划」中分别输入模型 ID 和自己的官方 DeepSeek API Key，点击「验证并连接」。验证会发生一次小额调用，密钥仅供本次页面使用。刷新或成功读档后须重连。
-- 「神权干预」可手动授予试玩阶段，在澪所在地点降雨、赠予硬币或以自然语言许愿。「本档扩展权能」默认关闭。知识试验项还需要单独授权，开关与授权都随存档保存。人物、地点、天气、到账结果与日记共用同一个模拟时钟与存档。等待模型时，在线时钟按玩家设定的倍率继续。世界若已变化，许愿会重新规划，超出重试预算时保留原状。
-- `asakura-campus.v1` 与 `asakura-divine.v1` 的澪存档可从设置中直接读取。旧校园样本及其运行缓存由兼容地址 `dist/index.html?mode=campus` 读取。旧样本 `observation-evidence/classroom.save.json` 属于该入口。
+- 「小镇」能查场所、步行和价格。「交流」和「记忆与日记」跟着同一局世界更新。想快些看到变化，在「设置」推进一小时或一天。
+- 天气、金钱与机会分阶段开放。在「神权干预」里可以送生活费、创造赴约机会，或用自己的话许愿。登记了机会不代表澪一定会去。
+- 默认可断网玩。联网时在设置中为交流与日记、许愿规划分别连接 DeepSeek。浏览器阻拦跨域时，使用[本机转发](docs/architecture/p6-town.md#联网交流与许愿)。
+- GOOD END 后仍能继续。BAD END 会停在当时并留下人生档案；用「设置」读回手动档。「历史」里的只读人生档案可以另行下载。
 
-首页使用现有校园试验配置与阶段授权。界面提供普通交流与日记共用的模型配置，以及独立许愿配置。逐任务供应商、上下文预算和 P3 故事生成的高级设置仍在调试工具中或待实现。正式小镇及 P6 内容仍在独立阶段。详见[朝仓澪人物档案](docs/characters/asakura-mio.md)、[人格卡规范](docs/architecture/persona-v1.md)与[联网配置说明](docs/architecture/mio-connected-html.md)。
+[正式小镇使用与参数](docs/architecture/p6-town.md) · [四人档案](docs/characters/town-cast.md) · [三个月实验](docs/architecture/p6-test-report.md)
+
+旧澪校园档（`asakura-campus.v1`、`asakura-divine.v1`）从 `dist/index.html?mode=mio-campus` 打开；旧观察档从 `?mode=campus` 打开。不会把试验硬币自动换算成正式档人民币。
 
 ## P5 独立调试入口
 
