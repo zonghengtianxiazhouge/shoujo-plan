@@ -1,3 +1,6 @@
+import { trackAxisDrag, watchMotion } from "./navigation-gesture.ts";
+import type { Axis } from "./navigation-gesture.ts";
+
 interface Page {
   id: string;
   node: HTMLElement;
@@ -15,19 +18,57 @@ export interface PageHost {
   destroy(): void;
 }
 
-// Navigation behavior reference: Turing-Mirror/TRM-UI, PageHost.tsx at 44d6e48.
-// Each existing page keeps its own DOM and scroll container. Offsets below are in page heights.
-export function createPageHost(host: HTMLElement, pages: readonly Page[], initial: string): PageHost {
-  const entries = new Map(pages.map((page, index) => [page.id, { ...page, index }]));
+interface PageHostOptions {
+  axis?: Axis;
+  swipe?: boolean;
+  onNavigate?(id: string): void;
+  onPreview?(from: string, to: string, progress: number): void;
+}
+
+const controls = "a[href],button,input,textarea,select,label,summary,[contenteditable]:not([contenteditable=false]),[draggable=true],[role=tablist],nav,[data-no-swipe],audio[controls],video[controls]";
+
+// A mouse press on a glyph starts normal text selection. The space to either side
+// of the same line remains available for dragging, and touch retains long-press selection.
+function hitsText(doc: Document, x: number, y: number): boolean {
+  const caret = doc.caretPositionFromPoint?.(x, y);
+  const range = caret ? doc.createRange() : doc.caretRangeFromPoint?.(x, y);
+  const node = caret?.offsetNode ?? range?.startContainer;
+  if (!range || node?.nodeType !== Node.TEXT_NODE) return false;
+  const offset = caret?.offset ?? range.startOffset;
+  range.setStart(node, Math.max(0, offset - 1));
+  range.setEnd(node, Math.min((node as Text).length, offset + 1));
+  return Array.from(range.getClientRects()).some(rect => x >= rect.left && x < rect.right && y >= rect.top && y < rect.bottom);
+}
+
+// Each page keeps its DOM. Offsets use fractions of its own width or height so
+// both edges stay joined while the viewport resizes.
+export function createPageHost(host: HTMLElement, pages: readonly Page[], initial: string, options: PageHostOptions = {}): PageHost {
+  const order = pages.map((page, index) => ({ ...page, index }));
+  const entries = new Map(order.map(page => [page.id, page]));
   const first = entries.get(initial);
   if (!first || entries.size !== pages.length) throw new Error("页面编号必须唯一，并包含初始页面");
 
   const doc = host.ownerDocument;
-  const media = doc.defaultView?.matchMedia?.("(prefers-reduced-motion: reduce)");
+  const horizontal = options.axis === "x";
   const scroll = new Map<HTMLElement, number>();
   let current = first;
   let slide: Slide | undefined;
+  let drag: { origin: Map<HTMLElement, number>; frame: Map<HTMLElement, number>; width: number; target: typeof current | undefined } | undefined;
   let destroyed = false;
+  const motion = watchMotion(doc, () => { if (motion.quiet()) settle(); });
+  const gesture = horizontal && options.swipe ? trackAxisDrag(host, 8, {
+    axis(event) {
+      if (doc.hidden || !(event.target instanceof Element) || event.target.closest(controls)) return;
+      if (doc.getSelection()?.isCollapsed === false) return;
+      if (event.pointerType === "mouse" && hitsText(doc, event.clientX, event.clientY)) return;
+      // The native scrollbar can be a real pointer target on a non-overlay desktop.
+      const rect = current.node.getBoundingClientRect();
+      if (event.target === current.node && current.node.offsetWidth > current.node.clientWidth &&
+        event.clientX >= rect.left + current.node.clientLeft + current.node.clientWidth) return;
+      return "x";
+    },
+    move: moveDrag, finish: finishDrag,
+  }) : undefined;
 
   function expose(visible: ReadonlySet<HTMLElement>): void {
     for (const { node } of pages) {
@@ -57,86 +98,117 @@ export function createPageHost(host: HTMLElement, pages: readonly Page[], initia
     slide = undefined;
   }
 
+  function clearDrag(): void {
+    gesture?.stop();
+    if (!drag) return;
+    for (const node of drag.frame.keys()) node.style.removeProperty("translate");
+    drag = undefined;
+  }
+
   function settle(): void {
+    const wasDragging = !!drag;
+    clearDrag();
     cancelSlide();
     expose(new Set([current.node]));
+    if (wasDragging) options.onPreview?.(current.id, current.id, 0);
   }
 
-  function quiet(): boolean {
-    return doc.hidden || media?.matches === true || doc.documentElement.dataset.motion === "reduced";
-  }
-
-  function settleIfQuiet(): void {
-    if (slide && quiet()) settle();
-  }
-
-  function visibleOffsets(previous: HTMLElement): Map<HTMLElement, number> {
-    if (!slide) return new Map([[previous, 0]]);
+  function visibleOffsets(includeCurrent = false): Map<HTMLElement, number> {
+    if (drag) return new Map(drag.frame.size ? drag.frame : drag.origin);
+    if (!slide) return new Map([[current.node, 0]]);
     const progress = slide.animations[0]?.effect?.getComputedTiming().progress ?? 0;
     const positions = new Map<HTMLElement, number>();
     for (const [node, start] of slide.offsets) {
       const position = start - slide.distance * progress;
-      if (position > -1 && position < 1) positions.set(node, position);
+      if ((position > -1 && position < 1) || (includeCurrent && node === current.node)) positions.set(node, position);
     }
     return positions;
   }
 
-  function show(id: string): void {
-    const next = entries.get(id);
-    if (destroyed || !next || next === current) return;
-    const previous = current;
-    current = next;
-    if (quiet() || typeof host.animate !== "function") {
-      settle();
-      return;
+  function destination(positions: Map<HTMLElement, number>, next: typeof current): number {
+    let offset = positions.get(next.node);
+    if (offset === undefined) {
+      offset = next.index > current.index ? Math.max(...positions.values()) + 1 : Math.min(...positions.values()) - 1;
+      positions.set(next.node, offset);
     }
+    return offset;
+  }
 
-    // Preserve both visible edges on interruption. A newly requested page joins just outside
-    // those edges, so even changing direction toward a third page keeps the current frame intact.
-    const positions = visibleOffsets(previous.node);
+  function transition(next: typeof current): void {
+    const positions = visibleOffsets();
+    const distance = destination(positions, next);
+    clearDrag();
     cancelSlide();
-    let destination = positions.get(next.node);
-    if (destination === undefined) {
-      destination = next.index > previous.index
-        ? Math.max(...positions.values()) + 1
-        : Math.min(...positions.values()) - 1;
-      positions.set(next.node, destination);
-    }
-    if (destination === 0) {
-      settle();
-      return;
-    }
+    current = next;
+    if (Math.abs(distance) < 0.0001 || motion.quiet() || typeof host.animate !== "function") { settle(); return; }
 
     expose(new Set(positions.keys()));
     const animations: Animation[] = [];
-    const duration = 260 * Math.min(1, Math.abs(destination));
+    const duration = (horizontal ? 420 : 260) * Math.min(1, Math.abs(distance));
+    const translate = (offset: number) => (horizontal ? "translateX(" : "translateY(") + offset * 100 + "%)";
     for (const [node, offset] of positions) {
       animations.push(node.animate([
-        { transform: `translateY(${offset * 100}%)` },
-        { transform: `translateY(${(offset - destination) * 100}%)` },
-      ], { duration, easing: "cubic-bezier(.22,.72,.18,1)", fill: "both" }));
+        { transform: translate(offset) }, { transform: translate(offset - distance) },
+      ], { duration, easing: horizontal ? "cubic-bezier(.32,.72,0,1)" : "cubic-bezier(.22,.72,.18,1)", fill: "both" }));
     }
-    const movement: Slide = { offsets: positions, distance: destination, animations };
+    const movement = { offsets: positions, distance, animations };
     slide = movement;
     animations[0]!.onfinish = () => { if (slide === movement) settle(); };
   }
 
-  expose(new Set([current.node]));
-  const observer = new MutationObserver(settleIfQuiet);
-  observer.observe(doc.documentElement, { attributes: true, attributeFilter: ["data-motion"] });
-  media?.addEventListener("change", settleIfQuiet);
-  doc.addEventListener("visibilitychange", settleIfQuiet);
+  function moveDrag(dx: number, starting: boolean): void {
+    if (starting) {
+      if (doc.getSelection()?.isCollapsed === false) { gesture?.stop(); return; }
+      const origin = visibleOffsets(true);
+      cancelSlide();
+      drag = { origin, frame: new Map(), width: Math.max(1, host.clientWidth), target: undefined };
+    }
+    if (!drag) return;
+    const target = order[current.index - Math.sign(dx)];
+    const changed = starting || target !== drag.target;
+    drag.target = dx === 0 ? undefined : target;
+    if (motion.quiet()) return;
+    const offsets = new Map(drag.origin);
+    const offset = target ? destination(offsets, target) : 0;
+    const shift = Math.sign(dx) * Math.min(Math.abs(dx / drag.width), Math.abs(offset));
+    for (const node of drag.frame.keys()) if (!offsets.has(node)) node.style.removeProperty("translate");
+    drag.frame = offsets;
+    if (changed) expose(new Set(offsets.keys()));
+    for (const [node, position] of offsets) {
+      offsets.set(node, position + shift);
+      node.style.translate = (position + shift) * 100 + "% 0";
+    }
+    options.onPreview?.(current.id, target?.id ?? current.id, target ? 1 - Math.min(1, Math.abs(offset + shift)) : 0);
+  }
 
+  function finishDrag(released: boolean, dx: number, velocity: number): void {
+    if (!drag) return;
+    const fling = Math.abs(dx) >= 24 && Math.sign(velocity) === Math.sign(dx) && Math.abs(velocity) >= 0.5;
+    const target = released && (Math.abs(dx) >= drag.width * 0.25 || fling) ? drag.target : undefined;
+    if (motion.quiet()) {
+      clearDrag();
+      if (target) current = target;
+      settle();
+    } else {
+      transition(target ?? current);
+    }
+    if (target) options.onNavigate?.(target.id);
+    else options.onPreview?.(current.id, current.id, 0);
+  }
+
+  expose(new Set([current.node]));
   return {
     get active() { return current.id; },
-    show,
+    show(id) {
+      const next = entries.get(id);
+      if (!destroyed && next && (next !== current || drag)) transition(next);
+    },
     destroy() {
       if (destroyed) return;
       destroyed = true;
-      observer.disconnect();
-      media?.removeEventListener("change", settleIfQuiet);
-      doc.removeEventListener("visibilitychange", settleIfQuiet);
       settle();
+      gesture?.destroy();
+      motion.destroy();
     },
   };
 }
