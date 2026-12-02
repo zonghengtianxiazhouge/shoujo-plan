@@ -110,6 +110,8 @@ test("seeded weeks settle leisure, food purchases, real goals, conditioning and 
   const actor=lifeView(e,life).people[0]!;
   assert.ok(actor.resources.coins!>=0 && actor.resources.novel!>=1);
   assert.equal(storyView(e).archive["save-book"]!.status,"completed");
+  assert.equal(storyView(e).archive["study-again"]!.traitsSettled,true);
+  assert.equal(actor.traits.responsible,life.actors.lead!.traits.responsible!+2);
   assert.ok(actor.attributes.energy!<=100);
   assert.ok((e.attribute("life.person.lead") as {attributes:{conditioning:number}}).attributes.conditioning>28);
 });

@@ -97,7 +97,9 @@ export function mioWorldConfig() {
   };
   const deadline=90*1440;
   const stories:StoryOptions={daily:[],initial:mio.goals.map(g=>({id:g.id,definition:{
-    id:g.id,version:1,entry:"seek",deadline,size:"small",nodes:{seek:{kind:"objective",start:0,end:deadline,
+    id:g.id,version:1,entry:"seek",deadline,size:g.id==="study-again"?"large":"small",
+    traits:g.id==="study-again"?[{actor:"lead",key:"responsible",delta:2,on:"completed"}]:[],
+    nodes:{seek:{kind:"objective",start:0,end:deadline,
       conditions:[milestones[g.id]!],branches:[{on:"done",next:"completed",tag:g.id+"-reached"},
         {on:"timeout",next:"expired",tag:g.id+"-review"}]}}}}))};
   return {life,options,stories};

@@ -12,6 +12,7 @@
 |[Generative Agents · 反思来源](https://github.com/joonspk-research/generative_agents/blob/fe05a71d3e4ed7d10bf68aa4eda6dd995ec070f4/reverie/backend_server/persona/cognitive_modules/reflect.py#L37-L58)|Apache-2.0|聚合若干记忆节点，保留支持推断的引用|证据来自角色实际经历。反思推断不能自行成为特质或事实。|
 |[CharacterEval · 按样本展开维度](https://github.com/morecry/CharacterEval/blob/c3d44a6fc1790cc8c4b2fd7c01f0c72930655e0c/transform_format.py)|MIT（代码）|用样本 ID 选适用指标，一次输出可参与多个评测维度|分别记录事实错误与表达质量；同一输出的多项评分不能增加样本数。保留整段原话，避免截去后半句后遗漏越界。|
 |[InCharacter · 采访与评审](https://github.com/Neph0s/InCharacter/blob/f554202a94d4a83dc5407245bb18981899e872e6/code/personality_tests.py#L187-L227)|MIT（代码）|先保存开放式回答，再由独立评审处理|用具体情境测立场，保留原话和位置交换；不引入心理诊断、原角色文本或权重。|
+|[FastChat · 双向成对判断](https://github.com/lm-sys/FastChat/blob/587d5cfa1609a43d192cedb8441cac3c17db105d/fastchat/llm_judge/common.py#L313-L350)|Apache-2.0|同一对回复交换位置并保存两次判断|两份独立匿名表，分别合并事实和语气维度；换位分歧单列，不强行裁出赢家。|
 
 ## 可检验的推论
 
