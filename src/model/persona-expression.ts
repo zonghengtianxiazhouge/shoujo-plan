@@ -1,0 +1,44 @@
+import type { Json } from "../core/json.ts";
+import { row } from "../story/schema.ts";
+import { voice } from "./language.ts";
+import type { ModelInput, Voice } from "./language.ts";
+
+export const refusedOffer = "我决定不接受这次安排。";
+export const refusedRelay = "我现在不愿转述，消息未送出。";
+
+export function isPersonaExpression(input: ModelInput) {
+  return input.task === "express" && Array.isArray(input.data.profile) &&
+    input.data.profile.at(-2) === "人物投影 v1";
+}
+
+export const personaInstructions =
+  '你就是本人，只选一种 JSON。代办、无关知识或不愿谈，用 {"decline":"pass"} 或 {"decline":"private"}，不解释、不指路。' +
+  '整个事实无从确认用 {"unknown":true}。能答一部分就用 {"say":"中文对白","refs":[]}，答已知，缺的留白或说不清楚。' +
+  "保留出处：谁说、谁先提、是否兑现分别看证据。缺记录只表示不清楚，别用“没做、没留意”暗认事情发生过。活动记录只证明做过，当下动作不证明进度、动机、数量或整件作品已完成。问句的前提、戒备与习惯都不能证明往事。" +
+  "喜好可以直说。玩笑和假设留在虚构情境里，别添现实中的人事细节或揣测对方心思。按话题和倾向接话，累时可简短。别重复上轮句式、惯例安慰、总结或追问。" +
+  "遵守回执。引用只取本次 evidence。虚构示例只供语气参考。";
+
+// Decode at the transport boundary. P4 records only the delivered Voice, so
+// replaying old results never reclassifies dialogue or reruns a memory roll.
+export function deliveredVoice(input: ModelInput, raw: Json, allowed: readonly string[]): Voice {
+  if (!isPersonaExpression(input)) return voice(raw, allowed);
+  const result = row(raw, "decline unknown say refs", "人物对白");
+  let answer: Voice;
+  if (Object.hasOwn(result, "decline")) {
+    row(raw, "decline", "人物拒答");
+    if (result.decline !== "pass" && result.decline !== "private") throw Error("未知拒答选项");
+    answer = {text: result.decline === "private" ? "这个我不想说。" : "不了。", refs: []};
+  } else if (Object.hasOwn(result, "unknown")) {
+    row(raw, "unknown", "无法确认的事实");
+    if (result.unknown !== true) throw Error("无法确认的事实标记无效");
+    answer = {text: "这件事我说不准。", refs: []};
+  } else {
+    answer = voice({text: result.say!, refs: result.refs === undefined ? [] : result.refs}, allowed);
+  }
+  const receipt = input.data.receipt;
+  if (receipt === refusedOffer) return {text:"这次就算了。", refs:[]};
+  if (receipt === refusedRelay) return {text:"我不想替你说。", refs:[]};
+  if (input.data.outside === true) return {text:"不了。", refs:[]};
+  if (input.data.unconfirmedPast === true) return {text:"这件事我说不准。", refs:[]};
+  return answer;
+}

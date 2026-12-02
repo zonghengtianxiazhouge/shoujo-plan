@@ -1,48 +1,93 @@
 import { DAY_MS } from "../core/clock.ts";
 import type { SimulationContext } from "../core/registry.ts";
 import { project } from "../life/attributes.ts";
-import { lifeActor } from "../life/runtime.ts";
+import { lifeActor, lifePeerPlace } from "../life/runtime.ts";
 import { location } from "../life/places.ts";
 import type { LifeConfig } from "../life/types.ts";
 import type { Turn, Frame, InteractionOptions, InteractionState, Memory } from "./types.ts";
+import { STORY } from "../story/runtime.ts";
+import type { StoryState } from "../story/types.ts";
+import { speechLines, tendencyLines, validTendencies, orderedSubset } from "./persona.ts";
+import type { CharacterCard } from "./persona.ts";
 import { recall } from "./memory.ts";
 
 export const trustOf = (s: InteractionState, ctx: SimulationContext, actor: string) =>
   s.trust[actor] ?? lifeActor(ctx, actor).traits.trust ?? 0;
 const traitNames: Record<string,string> = { ease:"从容", joy:"开朗", hobby:"好奇", trust:"信任倾向" };
 
+const expressions: Record<string,readonly [string,string,string]> = {
+  "体力":["身体容易累，想省点力气","体力尚可","精神充足"],
+  "舒适感":["身体有些不舒服","身体还算舒服","身体很舒适"],
+  "心情轻松度":["现在提不起劲，可能话少","这会儿心情还算平静","这会儿心情轻松，有兴致聊聊"],
+  "对神明的信任":["对神明的话有些戒备，还不太相信承诺","对神明有所了解，仍会自己判断","愿意和神明谈心，也能说不同意"],
+  "日常轻松感":["近来经常紧绷","近来偶有放松的时候","近来通常比较放松"],
+  "长期轻松感":["这些日子心事比较重，不容易安心","长期的压力起伏不大","这段日子的压力较轻"],
+};
+// The adapter reads only this turn's frozen actor view. Old 19-slot saves keep
+// their original vocabulary and validation. No new perception or recall occurs.
+export function dialogueProfile(card: CharacterCard, frozen: string[]) {
+  const familiarAtEase = frozen[8] === expressions["对神明的信任"]![2] &&
+    frozen[7] === expressions["心情轻松度"]![2] && frozen[5] !== expressions["体力"]![0];
+  return [frozen[0]!, ...speechLines(card, frozen.slice(1,5), familiarAtEase), ...frozen.slice(5)];
+}
 export function validProfile(life: LifeConfig, config: InteractionOptions, who: string, lines: string[], at: number) {
   const p = config.personas[who]!, desc = config.descriptions;
+  const validState=(key:string,value:string|undefined)=>config.cards?.[who] ?
+    expressions[key]!.some(label=>value===label) : desc.some(d=>value===key+d);
   const traits = Object.keys(life.actors[who]!.traits);
+  if (!Array.isArray(lines) || !lines.every(x=>typeof x==="string")) return false;
   const traitLines = lines[4]?.split("、") ?? [];
   const actionLabels = Object.values(life.actions).map(a=>a.label);
   const stateLabels = Object.values(life.states).map(s=>s.label);
-  return lines.length === 14 && [p.identity,p.interests,p.habits,p.values].every((v,i)=>v === lines[i]) &&
-    traitLines.length === traits.length && traits.every((k,i)=>desc.some(d=>traitLines[i] === (traitNames[k] ?? k)+d)) &&
-    ["体力","舒适感","心情轻松度","对神明的信任"].every((k,i)=>desc.some(d=>lines[i+5] === k+d)) &&
+  const card = config.cards?.[who];
+  if (card) {
+
+    if(lines.length!==19 || lines[0]!==p.identity || !validTendencies(card,lines.slice(1,5)) ||
+      !validState("日常轻松感",lines[13]) || !validState("长期轻松感",lines[14]) ||
+      !lines[15]!.startsWith("个人目标：") || !orderedSubset(lines[15]!.slice(5),card.goals.map(g=>[g.label])) || !["同处人物：","同处人物：正在与自己交谈的人"].includes(lines[16]!) ||
+      lines[17]!=="人物投影 v1") return false;
+  } else if (!(lines.length===14 && [p.identity,p.interests,p.habits,p.values].every((v,i)=>v===lines[i]) &&
+    traitLines.length===traits.length && traits.every((k,i)=>desc.some(d=>traitLines[i]===(traitNames[k]??k)+d)))) return false;
+  return ["体力","舒适感","心情轻松度","对神明的信任"].every((k,i)=>validState(k,lines[i+5])) &&
     (lines[9] === "正在路上" || Object.values(life.places).some(p=>p.label === lines[9])) &&
     (lines[10] === "暂时空闲" || lines[10]!.split("、").every(v=>actionLabels.includes(v))) &&
     desc.some(satiety => desc.some(water => lines[11] === "饱腹感"+satiety+"、补水状况"+water)) &&
     (lines[12] === "周围没有特别动静" || lines[12]!.split("、").every(x=>stateLabels.includes(x))) &&
-    lines[13] === new Date(at).toISOString().slice(0,16).replace("T"," ");
+    lines.at(-1) === new Date(at).toISOString().slice(0,16).replace("T"," ");
 }
 
 export function profile(life: LifeConfig, config: InteractionOptions, ctx: SimulationContext, s: InteractionState, actor: string) {
   const p = lifeActor(ctx, actor), v = project(life, p, ctx.nowMs);
-  const band = (n: number) => config.descriptions[n < config.bands[0] ? 0 : n < config.bands[1] ? 1 : 2];
+  const level = (n:number) => n<config.bands[0] ? 0 : n<config.bands[1] ? 1 : 2;
+  const band = (n:number) => config.descriptions[level(n)];
+  const describe=(key:string,n:number)=>config.cards?.[actor] ? expressions[key]![level(n)] : key+band(n);
   const persona = config.personas[actor]!;
   const place = location(p);
   const traits = Object.entries(p.traits).map(([k, n]) => `${traitNames[k] ?? k}${band(n)}`);
-  return [persona.identity, persona.interests, persona.habits, persona.values, traits.join("、"),
-    "体力" + band(v.attributes.energy ?? v.derived.comfort), "舒适感" + band(v.derived.comfort),
-    "心情轻松度" + band(v.immediate.ease ?? 50), "对神明的信任" + band(trustOf(s, ctx, actor)),
+  const card = config.cards?.[actor];
+  const extra: string[] = [];
+  if (card) {
+    const story = ctx.getAttribute(STORY) as StoryState;
+    // Shared coordinates alone establish neither perception nor identity.
+    const speakingWith = place!==null && p.active.some(run=>run.counterpart &&
+      life.actions[run.id]!.channels.includes("speech") && lifePeerPlace(life,ctx,run.counterpart)===place);
+    extra.push(describe("日常轻松感",v.ordinary.ease ?? 50),describe("长期轻松感",p.mood.lasting.ease ?? 50),
+      "个人目标："+card.goals.filter(g=>Object.hasOwn(story.active,g.id)).map(g=>g.label).join("；"),speakingWith ? "同处人物：正在与自己交谈的人" : "同处人物：","人物投影 v1");
+  }
+  return [persona.identity, ...(card ? tendencyLines(card,p.traits,config.bands) :
+    [persona.interests, persona.habits, persona.values, traits.join("、")]),
+    describe("体力",v.attributes.energy ?? v.derived.comfort), describe("舒适感",v.derived.comfort),
+    describe("心情轻松度",v.immediate.ease ?? 50), describe("对神明的信任",trustOf(s,ctx,actor)),
     place ? life.places[place]!.label : "正在路上", p.active.map(r => life.actions[r.id]!.label).join("、") || "暂时空闲",
     "饱腹感"+band(v.attributes.satiety ?? 50)+"、补水状况"+band(v.attributes.water ?? 50),
     Object.keys(p.statuses).filter(k=>p.statuses[k]!.from <= ctx.nowMs && (p.statuses[k]!.until ?? Infinity) > ctx.nowMs)
       .map(k=>life.states[k]!.label).join("、") || "周围没有特别动静",
-    new Date(ctx.nowMs).toISOString().slice(0,16).replace("T"," ")];
+    ...extra, new Date(ctx.nowMs).toISOString().slice(0,16).replace("T"," ")];
 }
-export function evidence(m: Memory) { return { ref: m.ref, text: m.text.slice(0, 160) }; }
+export function evidence(m: Memory, dated = false) {
+  const sourceTime = dated ? new Date(m.at).toISOString().slice(0,16).replace("T"," ")+" " : "";
+  return { ref: m.ref, text: sourceTime+m.text.slice(0,160) };
+}
 export function voiceFrame(life: LifeConfig, config: InteractionOptions, ctx: SimulationContext, s: InteractionState, turn: Turn): Frame {
   const actor = turn.actor;
   const recent = Object.values(s.turns).filter(t => t.id !== turn.id && t.actor === actor && t.reply &&
@@ -54,6 +99,6 @@ export function voiceFrame(life: LifeConfig, config: InteractionOptions, ctx: Si
   const { found, rolls } = recall(memories, { actor, timeline: s.timeline, at: ctx.nowMs },
     [turn.input ?? turn.topic, here[9], here[10]].join(" "), config.memory, () => ctx.random(), omit);
   turn.rolls = rolls;
-  return { profile: here, evidence: found.map(evidence), recent: recent.map(t => ({
+  return { profile: here, evidence: found.map(m=>evidence(m,Boolean(config.cards?.[actor]))), recent: recent.map(t => ({
     player: (t.input ?? "").slice(0, 90), reply: t.reply!.text.slice(0, 100) })) };
 }

@@ -1,5 +1,6 @@
+import { readScope, recordedHearing } from "../model/speech-scope.ts";
 import { DAY_MS } from "../core/clock.ts";
-import { identifier, integer, json } from "../core/json.ts";
+import { identifier, integer, json, sameJson } from "../core/json.ts";
 import type { EngineSnapshot } from "../core/world.ts";
 import { MINUTE } from "../life/types.ts";
 import type { Fact, LifeConfig } from "../life/types.ts";
@@ -8,7 +9,7 @@ import { knownBy } from "../story/ledger.ts";
 import { STORY } from "../story/runtime.ts";
 import type { StoryState } from "../story/types.ts";
 import { row } from "../story/schema.ts";
-import { BEGIN, CALENDAR, PREPARE, WAKE } from "./state.ts";
+import { BEGIN, CALENDAR, PREPARE, WAKE, WORK } from "./state.ts";
 import { playerChoice } from "./conversation.ts";
 import type { Frame, InteractionState, InteractionOptions, Job } from "./types.ts";
 import { allowedRefs } from "./work.ts";
@@ -32,6 +33,18 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
   for (const h of snapshot.journal) if (h.kind === "note" && h.id === "life.action") {
     const f = h.payload as Fact;
     if (f.phase === "complete") completed.set(f.actor + "/a-" + f.serial, {at:h.atMs,action:f.action});
+  }
+  const hearings = new Map<string, ReturnType<typeof row>>();
+  for (const h of snapshot.journal) {
+    if (h.kind !== "behavior" || h.id !== WORK) continue;
+    const work = h.payload;
+    if (!work || typeof work !== "object" || Array.isArray(work) || work.op !== "result" ||
+        work.task !== "understand" || work.timeline !== s.timeline || typeof work.id !== "string") continue;
+    const job = s.jobs[work.id];
+    if (!job || work.attempt !== job.attempt || h.atMs !== s.turns[job.owner]?.receipt?.at ||
+        hearings.has(job.owner)) continue;
+    const value = work.value;
+    if (value && typeof value === "object" && !Array.isArray(value)) hearings.set(job.owner,value);
   }
   const required = new Set<string>();
   identifier(s.timeline); time(s.since);
@@ -75,7 +88,7 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
     for (const e of f.evidence) {
       row(json(e),"ref text","证据片段");
       const m = s.memories[who]!.find(m => m.ref === e.ref);
-      check(m && m.at <= at && m.at >= min && evidence(m).text === e.text, "证据跨日、跨角色或被替换");
+      check(m && m.at <= at && m.at >= min && evidence(m,Boolean(config.cards?.[who])).text === e.text, "证据跨日、跨角色或被替换");
     }
   };
   for (const [id,t] of Object.entries(s.turns)) {
@@ -95,6 +108,12 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
       const r = t.receipt;
       check(time(r.at) >= t.at && Number.isFinite(r.moodChange) && Number.isFinite(r.trustChange), "听取时间或结算损坏");
       meanings({items:r.meanings}, t.input!);
+      const recorded = hearings.get(id);
+      check(sameJson(r.scope, recorded?.scope === undefined ? undefined : recordedHearing(recorded, t.input!).scope), "意图分流与实际理解回执不符");
+      if (r.scope !== undefined) {
+        check(config.cards?.[t.actor], "旧角色不能载入正式意图槽");
+        readScope(r.scope, t.input!);
+      }
       check(r.chain === null || Object.hasOwn(story.active,r.chain) || Object.hasOwn(story.archive,r.chain), "约定链已丢失");
     }
     if (t.frame) {

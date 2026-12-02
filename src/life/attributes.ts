@@ -26,12 +26,23 @@ export function activity(actions: readonly Action[]): number {
   return actions.reduce((maximum, item) => Math.max(maximum, item.intensity ?? 0), 0);
 }
 
+export function attributeLimit(config: LifeConfig, person: Person, key: string) {
+  const c = config.attributes.conditioning;
+  if (!c || key!==c.energy) return 100;
+  return c.minimumCapacity + (100-c.minimumCapacity)*sum(person.attributes,c.reserve)/100;
+}
+
 export function rates(config: LifeConfig, person: Person): Metrics {
   const actions = person.active.map((run) => config.actions[run.id]!);
-  return Object.fromEntries(Object.entries(config.attributes.rates).map(([key, rule]) => [
-    key, rule.enabled === false ? 0 : rule.perHour + rule.perIntensity * activity(actions) +
-      actions.reduce((total, item) => total + sum(item.rates ?? {}, key), 0),
-  ]));
+  return Object.fromEntries(Object.entries(config.attributes.rates).map(([key,rule])=>{
+    let rate=rule.perHour + rule.perIntensity*activity(actions) + actions.reduce((n,a)=>n+sum(a.rates??{},key),0);
+    const c=config.attributes.conditioning;
+    if(c && key===c.energy){
+      const fraction=attributeLimit(config,person,key)/100;
+      rate=rate>=0 ? rate*fraction : rate/fraction;
+    }
+    return [key,rule.enabled===false ? 0 : rate];
+  }));
 }
 
 // Only turn boundaries persist projected values. Read-only views never change the next boundary.
@@ -40,7 +51,7 @@ export function project(config: LifeConfig, person: Person, at: number) {
   const drift = rates(config, person);
   const ordinary = baseline(config.attributes, person);
   const attributes = Object.fromEntries(Object.entries(person.attributes).map(([id, value]) =>
-    [id, bound(value + sum(drift, id) * hours)]));
+    [id, Math.min(attributeLimit(config,person,id),bound(value + sum(drift, id) * hours))]));
   const immediate = Object.fromEntries(Object.entries(config.attributes.mood).map(([id, def]) => {
     const base = ordinary[id]!;
     return [id, bound(base + (person.mood.immediate[id]! - base) * 2 ** (-hours / def.halfLifeHours))];

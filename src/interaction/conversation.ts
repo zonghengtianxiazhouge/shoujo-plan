@@ -6,6 +6,7 @@ import { bound, project } from "../life/attributes.ts";
 import { lifeActor, storyLifeEffects } from "../life/runtime.ts";
 import type { LifeConfig } from "../life/types.ts";
 import { MINUTE } from "../life/types.ts";
+import { refusedOffer, refusedRelay } from "../model/persona-expression.ts";
 import { shortText } from "../model/language.ts";
 import type { Meaning } from "../model/language.ts";
 import { applyStoryInput, STORY } from "../story/runtime.ts";
@@ -85,7 +86,7 @@ function handleChoice(life: LifeConfig, config: InteractionOptions, ctx: Simulat
   if (pick.type === "relay") {
     const known = localClaim(story, who, ctx.nowMs, pick.observation);
     if (!known) return "没有收到过这条消息，未转述。";
-    if (trustOf(s, ctx, who) < config.trustThreshold) return "我现在不愿转述，消息未送出。";
+    if (trustOf(s, ctx, who) < config.trustThreshold) return refusedRelay;
     applyStoryInput(life, ctx, { op: "tell", request, actor: who, to: pick.to, observation: known.id });
     const changed = ctx.getAttribute(STORY) as StoryState;
     if (changed.nextObservation === story.nextObservation) return "对方先前已收到，本次未重复送达。";
@@ -131,7 +132,7 @@ export function prepare(life: LifeConfig, config: InteractionOptions, ctx: Simul
     const story = ctx.getAttribute(STORY) as StoryState;
     const chain = story.active[chainId] ?? story.archive[chainId];
     turn.receipt!.disposition = chain?.slot ? "我接受了这个安排，约定尚未履行。" :
-      chain?.status === "completed" ? "我决定不接受这次安排。" : "我的安排尚未确定。";
+      chain?.status === "completed" ? refusedOffer : "我的安排尚未确定。";
   }
   turn.frame = voiceFrame(life, config, ctx, s, turn);
   const id = "v-" + turn.id;

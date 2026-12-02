@@ -390,6 +390,14 @@ export function cancelStoryLife(config: LifeConfig, ctx: SimulationContext, acto
 export type ResolveLife = (read: AttributeReader) => LifeConfig;
 export function createLifeRegistry(base: LifeConfig, observe?: ObserveLife, resolve: ResolveLife = () => base): SimulationRegistry {
   const config = base;
+  const conditioning=config.attributes.conditioning;
+  if(conditioning){
+    const {reserve,energy,nutrition,minimumCapacity,mealEnergy}=conditioning;
+    if(new Set([reserve,energy,nutrition]).size!==3 || !Number.isFinite(minimumCapacity) || minimumCapacity<=0 || minimumCapacity>100 ||
+      !Number.isFinite(mealEnergy) || mealEnergy<0 || mealEnergy>1 ||
+      [reserve,energy,nutrition].some(k=>!Object.hasOwn(config.attributes.rates,k) ||
+        Object.values(config.actors).some(a=>!Object.hasOwn(a.attributes,k)))) throw Error("体质配置无效");
+  }
   const registry = new SimulationRegistry(config.id, (snapshot, read) => validateLifeRestore(resolve(read), snapshot));
   registry.registerSystem({ id: "life", register(r) {
     r.registerAttribute({ id: ENV, initial: { closed: [] }, accepts: (v, read) => {

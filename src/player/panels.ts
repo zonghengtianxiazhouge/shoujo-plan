@@ -25,7 +25,7 @@ export function panels(world:PlayerRuntime,getView:()=>Observation,send:(cmd:Com
     body.innerHTML=`<div class="choices"><button id="pause-world"></button></div>
       <label class="setting-row">在线倍率<input id="online-rate" type="number" min="0" max="30" step="0.001" required></label>
       <label class="setting-row">离线倍率<input id="offline-rate" type="number" min="0" max="30" step="0.001" required></label>
-      <h3>手动存档</h3><div class="choices"><button id="save-file">${icon("save")}保存到文件</button>
+      <p><a href="?mode=mio">朝仓澪 · 交流与日记</a></p><h3>手动存档</h3><div class="choices"><button id="save-file">${icon("save")}保存到文件</button>
       <label class="file-pick">${icon("load")}读取文件<input class="sr-only" id="load-file" type="file" accept=".json,application/json"></label></div>
       <p id="cache-status" class="quiet" role="status" hidden></p>
       <div class="choices"><button id="restore-cache" hidden>恢复自动保存</button></div>

@@ -12,6 +12,10 @@
 
 [前端架构、试玩边界与实机截图](docs/architecture/observation-v01.md)
 
+## 朝仓澪
+
+打开 `dist/index.html`，在「设置 → 朝仓澪 · 交流与日记」进入正式人物的独立世界。点击「启用离线示例」可试交流、过日和手动存读档。固定示例只演示协议。原有观察界面、P4 小弦和 P5 调试台继续使用各自的存档。详见[人物档案](docs/characters/asakura-mio.md)、[人格卡规范](docs/architecture/persona-v1.md)与[验收记录](docs/architecture/persona-test-report.md)。
+
 ## P4 交流与日记
 
 **P4 的交流与日记、P5 的直接干预与许愿共用同一个 P2/P3 校园和手动存档。** 可以和角色交谈、观察她是否接受邀约，再按虚拟日期阅读日记。角色和剧情采用试验配置。

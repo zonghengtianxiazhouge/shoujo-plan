@@ -1,4 +1,4 @@
-import { bound, sum } from "./attributes.ts";
+import { attributeLimit, bound, sum } from "./attributes.ts";
 import { ancestors, conditions, location, open } from "./places.ts";
 import { MINUTE } from "./types.ts";
 import type { Action, Effects, Environment, Fact, LifeConfig, Metrics, Person, Route, Run } from "./types.ts";
@@ -48,7 +48,16 @@ export function applyEffects(w: ActionWorld, effects: Effects, source: string): 
     if (balance !== previous) w.resource(id, balance - previous, balance, source);
   }
   for (const [id, delta] of Object.entries(effects.attributes ?? {})) {
-    if (config.attributes.rates[id]?.enabled !== false) person.attributes[id] = bound(person.attributes[id]! + delta);
+    if (config.attributes.rates[id]?.enabled !== false) person.attributes[id] = Math.min(attributeLimit(config,person,id),bound(person.attributes[id]! + delta));
+  }
+  const c=config.attributes.conditioning;
+  if(c && config.attributes.rates[c.energy]?.enabled!==false && config.attributes.rates[c.nutrition]?.enabled!==false){
+    const food=Math.max(0,effects.attributes?.[c.nutrition]??0);
+    if(food>0){
+      const capacity=attributeLimit(config,person,c.energy);
+      const energy=food*c.mealEnergy*(1-capacity/100);
+      person.attributes[c.energy]=Math.min(capacity,person.attributes[c.energy]!+energy);
+    }
   }
   for (const [id, delta] of Object.entries(effects.mood ?? {})) person.mood.immediate[id] = bound(person.mood.immediate[id]! + delta);
 }
