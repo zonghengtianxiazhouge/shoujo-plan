@@ -178,3 +178,5 @@
 @media (forced-colors: active) {
   .settings-menu [aria-selected="true"], .settings-segment input:checked + span { border-color: Highlight; color: Highlight; }
 }
+
+.settings-field select { min-width:0; width:100%; font:inherit; color:var(--ui-ink,var(--ink)); background:var(--ui-surface,var(--white)); border:1px solid var(--ui-line,var(--line)); border-radius:8px; padding:.55rem .7rem; }

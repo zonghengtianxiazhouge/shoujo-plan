@@ -1,0 +1,170 @@
+import type { TaskResult } from "../model/tasks.ts";
+
+export const protocols = ["chat", "responses", "anthropic"] as const;
+export type ModelProtocol = typeof protocols[number];
+export const efforts = ["default","none","minimal","low","medium","high","xhigh","max"] as const;
+export type ModelEffort = typeof efforts[number];
+export const effortLabels:Record<ModelEffort,string>={default:"服务默认",none:"关闭",minimal:"极低",low:"低",medium:"中",high:"高",xhigh:"很高",max:"最高"};
+export type ProviderConnection = { protocol: ModelProtocol; baseURL: string; effort?: ModelEffort };
+export const providerPresets = {
+  deepseek: { label:"DeepSeek", protocol:"chat", baseURL:"https://api.deepseek.com", model:"deepseek-flash" },
+  openai: { label:"OpenAI", protocol:"responses", baseURL:"https://api.openai.com/v1", model:"" },
+  anthropic: { label:"Anthropic / Claude", protocol:"anthropic", baseURL:"https://api.anthropic.com/v1", model:"" },
+  kimi: { label:"Kimi / 月之暗面", protocol:"chat", baseURL:"https://api.moonshot.cn/v1", model:"" },
+  glm: { label:"GLM / 智谱", protocol:"chat", baseURL:"https://open.bigmodel.cn/api/paas/v4", model:"" },
+  qwen: { label:"通义千问 / 百炼（北京）", protocol:"chat", baseURL:"https://dashscope.aliyuncs.com/compatible-mode/v1", model:"" },
+  gemini: { label:"Google Gemini", protocol:"chat", baseURL:"https://generativelanguage.googleapis.com/v1beta/openai", model:"" },
+  openrouter: { label:"OpenRouter", protocol:"chat", baseURL:"https://openrouter.ai/api/v1", model:"" },
+  siliconflow: { label:"硅基流动", protocol:"chat", baseURL:"https://api.siliconflow.cn/v1", model:"" },
+  ark: { label:"火山方舟", protocol:"chat", baseURL:"https://ark.cn-beijing.volces.com/api/v3", model:"" },
+  ollama: { label:"Ollama（本机）", protocol:"chat", baseURL:"http://127.0.0.1:11434/v1", model:"" },
+  lmstudio: { label:"LM Studio（本机）", protocol:"chat", baseURL:"http://127.0.0.1:1234/v1", model:"" },
+} as const;
+export const protocolLabels:Record<ModelProtocol,string> = { chat:"OpenAI Chat Completions", responses:"OpenAI Responses", anthropic:"Anthropic Messages" };
+
+function endpoint(config:ProviderConnection, suffix:string) {
+  let base: URL;
+  try { base = new URL(config.baseURL.trim()); } catch { throw new Error("请输入完整的 API 基础地址"); }
+  if (!protocols.includes(config.protocol) || base.username || base.password || base.search || base.hash ||
+      !(base.protocol==="https:" || base.protocol==="http:" && ["localhost","127.0.0.1","[::1]"].includes(base.hostname))) {
+    throw new Error("API 地址须使用 HTTPS，或使用 HTTP 本机地址；不要包含凭证、查询参数或锚点");
+  }
+  base.pathname=base.pathname.replace(/\/+$/,"").replace(/\/(?:chat\/completions|responses|messages|models)$/,"");
+  if (!base.pathname.replace(/\//g,"") && (config.protocol==="anthropic" || base.hostname==="api.openai.com")) base.pathname="/v1";
+  base.pathname=base.pathname.replace(/\/+$/,"")+"/"+suffix;
+  return base;
+}
+export function isDeepSeekConnection(c:ProviderConnection) {
+  const url=endpoint(c,"chat/completions");
+  return c.protocol==="chat" && url.origin==="https://api.deepseek.com" && /^\/(?:v1\/)?chat\/completions$/.test(url.pathname);
+}
+function modelID(model: string) {
+  if (!/^[a-z\d][a-z\d._:/@+\-]{0,191}$/i.test(model)) throw new Error("模型 ID 格式无效");
+  return model;
+}
+export function reasoningSettings(config:ProviderConnection,url=endpoint(config,"chat/completions")):Record<string,unknown> {
+  const e=config.effort??"default";
+  if(!efforts.includes(e))throw new Error("思考等级无效");
+  if(e==="default")return {};
+  const host=url.hostname;
+  if(config.protocol==="anthropic"){
+    if(e==="minimal")throw new Error("Anthropic Messages 不支持极低档；可使用默认或低档");
+    return e==="none"?{thinking:{type:"disabled"}}:{thinking:{type:"adaptive"},output_config:{effort:e}};
+  }
+  if(host==="api.openai.com"&&e==="max")throw new Error("OpenAI 不支持最高档，请选择很高或其他等级");
+  if(config.protocol==="responses")return {reasoning:{effort:e}};
+  if(host==="api.deepseek.com"){
+    if(!["none","low","high","max"].includes(e))throw new Error("DeepSeek 支持关闭、低、高、最高，或使用服务默认");
+    return {reasoning_effort:e};
+  }
+  if(host==="api.moonshot.cn"||host==="open.bigmodel.cn"||host==="ark.cn-beijing.volces.com"||host==="api.siliconflow.cn"||host==="dashscope.aliyuncs.com"){
+    if(e!=="none"&&e!=="high")throw new Error("此预设仅提供关闭或开启思考（高），也可使用服务默认");
+    const enabled=e==="high";
+    return host==="dashscope.aliyuncs.com"||host==="api.siliconflow.cn"?{enable_thinking:enabled}:{thinking:{type:enabled?"enabled":"disabled"}};
+  }
+  if(host==="openrouter.ai")return {reasoning:{effort:e}};
+  return {reasoning_effort:e};
+}
+async function readBounded(res:Response, limit:number) {
+  const r=res.body?.getReader();
+  if(!r) throw new Error("服务没有返回数据");
+  const d=new TextDecoder();let size=0,s="";
+  try {
+    for(;;){
+      const x=await r.read();
+      if(x.done)return JSON.parse(s+d.decode());
+      size+=x.value.byteLength;
+      if(size>limit){void r.cancel().catch(()=>{});throw new Error("服务数据过大");}
+      s+=d.decode(x.value,{stream:true});
+    }
+  } finally { r.releaseLock(); }
+}
+function auth(protocol:ModelProtocol,key:string) {
+  if (key && /[^\x21-\x7e]/.test(key)) throw new Error("API Key 含无效字符");
+  const h:Record<string,string>={};
+  if(protocol==="anthropic") {
+    if(key) h["x-api-key"]=key;
+    h["anthropic-version"]="2023-06-01";
+    if(typeof window!=="undefined") h["anthropic-dangerous-direct-browser-access"]="true";
+  } else if(key) h.Authorization="Bearer "+key;
+  return h;
+}
+function browserRelay(url:URL) {
+  if(typeof location==="undefined" || location.protocol!=="http:" || location.hostname!=="127.0.0.1" || location.pathname!=="/town")
+    return url;
+  const local=new URL("/model/provider",location.origin);local.searchParams.set("target",url.href);return local;
+}
+async function request(url:URL,protocol:ModelProtocol,key:string,body?:unknown,signal?:AbortSignal,transport:typeof fetch=fetch) {
+  const headers=auth(protocol,key);
+  if(body!==undefined)headers["Content-Type"]="application/json";
+  const deadline=AbortSignal.timeout(45_000), abort=signal?AbortSignal.any([signal,deadline]):deadline;
+  const init:RequestInit={method:body===undefined?"GET":"POST",headers,credentials:"omit",redirect:"error",cache:"no-store",
+    referrerPolicy:"no-referrer",signal:abort,...(body===undefined?{}:{body:JSON.stringify(body)})};
+  let res:Response;
+  try { res=await transport(browserRelay(url),init); } catch {
+    throw new Error(abort.aborted?"模型请求已取消或超时":"无法连接服务：检查地址、网络和浏览器跨域权限");
+  }
+  if(!res.ok){
+    void res.body?.cancel().catch(()=>{});
+    if(res.status===403&&res.headers.get("X-Shoujo-Relay")==="not-configured")
+      throw new Error("本机转发未允许此自定义地址；请配置 SHOUJO_MODEL_BASES 或直接打开 HTML");
+    throw new Error(`服务 HTTP ${res.status}`);
+  }
+  try { return await readBounded(res,body===undefined?1024*1024:256*1024); }
+  catch { throw new Error(abort.aborted?"模型请求已取消或超时":"服务返回了无效、过大或截断的数据"); }
+}
+
+export async function discoverProviderModels(config:ProviderConnection,key:string,signal?:AbortSignal,transport:typeof fetch=fetch) {
+  const url=endpoint(config,"models"), list=new Set<string>(), seen=new Set<string>();
+  if(config.protocol==="anthropic") url.searchParams.set("limit","100");
+  for(let i=0;i<10;i++){
+    const reply=await request(url,config.protocol,key,undefined,signal,transport);
+    const entries=reply?.data;
+    if(!Array.isArray(entries))throw new Error("该地址未返回标准模型列表，可以手动填写模型 ID");
+    for(const entry of entries){
+      if(typeof entry?.id!=="string")continue;
+      try { list.add(modelID(entry.id)); } catch { /* Ignore IDs unusable by this connection. */ }
+    }
+    if(config.protocol!=="anthropic" || reply.has_more!==true)break;
+    const after=reply.last_id??entries.at(-1)?.id;
+    if(typeof after!=="string" || !after || after.length>192 || seen.has(after))throw new Error("服务模型列表的分页无效");
+    if(i===9)throw new Error("服务的模型列表过长，请手动填写模型 ID");
+    seen.add(after);url.searchParams.set("after_id",after);
+  }
+  return [...list].sort((a,b)=>a.localeCompare(b));
+}
+export async function providerCompletion(config:ProviderConnection,model:string,key:string,system:string,prompt:string,maxOutput:number,
+  signal?:AbortSignal,transport:typeof fetch=fetch):Promise<TaskResult> {
+  modelID(model);
+  const p=config.protocol, url=endpoint(config,p==="chat"?"chat/completions":p==="responses"?"responses":"messages");
+  const messages=[{role:"user",content:prompt}];
+  const reasoning=reasoningSettings(config,url);
+  if(config.effort && !["default","none"].includes(config.effort))maxOutput=Math.max(maxOutput,config.effort==="high"||config.effort==="xhigh"||config.effort==="max"?4096:2048);
+  const body=p==="responses"? {model,instructions:system,input:prompt,max_output_tokens:Math.max(config.effort==="none"?64:1024,maxOutput),store:false} :
+    p==="anthropic"? {model,system,messages,max_tokens:maxOutput} :
+    {model,messages:[{role:"system",content:system},...messages],stream:false,
+      ...(url.hostname==="api.openai.com"?{max_completion_tokens:maxOutput}:{max_tokens:maxOutput})};
+  const data=await request(url,p,key,{...body,...reasoning},signal,transport);
+  let content:unknown,input:unknown,output:unknown;
+  if(p==="chat"){
+    const c=data?.choices?.[0];
+    if(c?.finish_reason!=="stop" || c.message?.tool_calls?.length || c.message?.refusal) throw new Error("模型未返回完整文本");
+    content=c.message?.content;input=data.usage?.prompt_tokens;output=data.usage?.completion_tokens;
+  } else if(p==="anthropic") {
+    if(!["end_turn","stop_sequence"].includes(data?.stop_reason) || !Array.isArray(data.content) ||
+      data.content.some((b: {type?:string})=>b?.type==="tool_use"))throw new Error("模型未返回完整文本");
+    content=data.content.filter((b:{type?:string})=>b?.type==="text").map((b:{text?:string})=>b.text).join("");
+    input=data.usage?.input_tokens;output=data.usage?.output_tokens;
+  } else {
+    if(data?.status!=="completed" || !Array.isArray(data.output))throw new Error("模型未返回完整文本");
+    const blocks=data.output.flatMap((b:{type?:string;role?:string;content?:unknown})=>b?.type==="message"&&b.role==="assistant"&&Array.isArray(b.content)?b.content:[]);
+    if(blocks.some((b:{type?:string})=>b?.type==="refusal"))throw new Error("模型未返回完整文本");
+    content=blocks.filter((b:{type?:string})=>b?.type==="output_text").map((b:{text?:string})=>b.text).join("");
+    input=data.usage?.input_tokens;output=data.usage?.output_tokens;
+  }
+  if(typeof content!=="string" || !content.trim() || content.length>16_384)throw new Error("模型返回的文本无效或过长");
+  const usage=typeof input==="number"&&Number.isSafeInteger(input)&&input>=0&&typeof output==="number"&&Number.isSafeInteger(output)&&output>=0
+    ?{input,output}:undefined;
+  const fenced=/^\s*```(?:json)?\s*([\s\S]*?)\s*```\s*$/i.exec(content);
+  return {text:fenced?.[1]??content,...(usage?{usage}:{})};
+}
