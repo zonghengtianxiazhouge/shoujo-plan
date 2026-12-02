@@ -7,6 +7,7 @@ import { panels } from "./panels.ts";
 import type { Panel } from "./panels.ts";
 import { playerRuntime, RUNTIME_KEY, CAMPUS_RUNTIME_KEY, TOWN_RUNTIME_KEY, TOWN_ARCHIVE_KEY } from "./runtime.ts";
 import { textRenderer } from "./text-renderer.ts";
+import { startTextPlayer } from "./text-shell.ts";
 
 async function startPlayer() {
 const el=<T extends HTMLElement=HTMLElement>(id:string)=>document.getElementById(id) as T;
@@ -21,6 +22,7 @@ try {
 } catch { /* report through the runtime notice */ }
 if(formal)try { archiveStore=new WebCache(localStorage,TOWN_ARCHIVE_KEY); } catch { /* Archive remains downloadable. */ }
 const world=playerRuntime(new Date(),()=>Math.floor(performance.now()),store,campusPreview,formal,archiveStore);
+if(formal){startTextPlayer(world);return;}
 const text=textRenderer(el("text-view"));
 if(world.game) document.querySelector('[data-panel="memory"] span')!.textContent = "记忆与日记";
 let view:Observation=world.observe(),seenNotice="";
