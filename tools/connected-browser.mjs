@@ -42,10 +42,15 @@ try {
     } else {
       assert.ok(!user.content.includes(personal));
       const frame = JSON.parse(user.content);
-      assert.equal(frame.task,"divine.wish"); visits.push(frame.phase);
+      const verifying = Object.hasOwn(frame,"candidate");
+      if (verifying) {
+        assert.deepEqual(Object.keys(frame).sort(),["candidate","wish"]);
+        assert.ok(!system.content.includes("plan 阶段"));
+        visits.push("verify");
+      } else { assert.equal(frame.task,"divine.wish"); assert.equal(frame.phase,"plan"); visits.push("plan"); }
       if (wishFailure === "network") return fulfill(503,{error:"unavailable"});
       if (wishFailure === "refuse") answer = {kind:"impossible"};
-      else if (frame.phase === "verify") {
+      else if (verifying) {
         verifications++;
         assert.ok(system.content.includes('"lead":"朝仓澪"'));
         answer = {kind:wishFailure === "mismatch" ? "mismatch" : "match"};
