@@ -1,0 +1,48 @@
+{
+  "file": "mio_basic_rig.glb",
+  "bytes": 11743916,
+  "glTF_version": 2,
+  "skin_count": 1,
+  "mesh_count": 1,
+  "skins": [
+    {
+      "name": "Mio_Rig",
+      "joint_count": 32,
+      "inverse_bind_matrices_finite": true
+    }
+  ],
+  "primitives": [
+    {
+      "mesh": "Mio_OriginalGeometry",
+      "vertices_after_UV_seams": 47285,
+      "positions_finite": true,
+      "triangles": 51714,
+      "has_uv": true,
+      "has_skin_attributes": true,
+      "weights_finite": true,
+      "unweighted_vertices": 0,
+      "max_weight_sum_error": 1.1920928955078125e-07,
+      "maximum_influences": 4,
+      "joint_indices_in_range": true
+    }
+  ],
+  "animations": [
+    {
+      "name": "Mio_BodyCheck_3s",
+      "channels": 7,
+      "time_start": 0.0,
+      "time_end": 3.0,
+      "values_finite": true
+    }
+  ],
+  "images": [
+    {
+      "name": "tripo_rgb_0b5dd218-e3a6-45ca-91d9-c910ab2561f7",
+      "embedded": true,
+      "width": 8192,
+      "height": 8192,
+      "format": "JPEG"
+    }
+  ],
+  "checks_passed": true
+}

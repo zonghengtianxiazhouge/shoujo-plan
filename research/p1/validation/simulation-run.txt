@@ -1,0 +1,11 @@
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> shoujo-plan@0.1.0 simulate:p1
+> node tools/p1-experiment.ts
+
+baseline 19 world 1f012b6200ceaece62f8f3808747db534670257b6d786ca53752f4c864c9ce96
+full 19 world 4a07b6fbb8b5d711f6ca6ab689d0df0a3eca45e4f20b0e847a69372103a00b20
+distance 19 world bfb1bf5bdd1eccdee3212b03f4a071f75aeeec3c485cc18e09d5e8c414245a29
+peers 19 world 99a97fd7967d033168c482fc704d700813c6963720e7a5dcdfea96bf73136add
+full 83 world 1aaa7326e8f741af13318e89e12edcd9d7162b8379830ece54a2959dc42407da
+P1: 90-day goals, crisis routes, trait evidence, bounded queues and exact split/restore replay passed.

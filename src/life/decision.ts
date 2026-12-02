@@ -1,5 +1,6 @@
 import { actionBlock, available, conflicts, localBlock, progress, startAction } from "./actions.ts";
 import type { ActionWorld, Choice } from "./actions.ts";
+import { personalBias } from "./goals.ts";
 import { curve, sum } from "./attributes.ts";
 import { plansNear } from "./calendar.ts";
 import { conditions, inInterval, location, matches, minuteOfDay, route, weatherAt } from "./places.ts";
@@ -18,7 +19,7 @@ function autoScore(w: ActionWorld, id: string): number | null {
   if (auto.minimumEnergy !== undefined && w.person.attributes.energy! < auto.minimumEnergy) return null;
   const last = w.person.recent?.[id];
   if (auto.cooldown !== undefined && last !== undefined && w.now - last < auto.cooldown * MINUTE) return null;
-  let score = auto.base ?? 0;
+  let score = (auto.base ?? 0) + personalBias(w.config.personal?.[w.actor], w.person, id, w.goal);
   if (auto.stateBias && w.person.statuses[auto.stateBias.state]) score += auto.stateBias.delta;
   if (auto.goal && w.goal?.(auto.goal.id)) score += auto.goal.bonus;
   if (auto.need) {

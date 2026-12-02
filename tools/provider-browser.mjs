@@ -10,12 +10,13 @@ const c=await browser.newContext({viewport:{width:390,height:844},acceptDownload
 c.setDefaultTimeout(12_000);
 const p=await createFixture(c), id=s=>p.locator("#"+s);
 const trials={
- ordinary:{provider:"kimi",model:"fixture-understand",key:"k-understand",effort:"high",use:"understand"},
- express:{provider:"openai",model:"fixture-express",key:"k-express",effort:"inherit",use:"express"},
- daily:{provider:"anthropic",model:"fixture-diary",key:"k-diary",effort:"default",use:"daily"},
- story:{provider:"glm",model:"fixture-story",key:"k-story",effort:"default",use:"story"},
- wish:{provider:"deepseek",model:"fixture-plan",key:"k-plan",effort:"max",use:"plan"},
- verify:{provider:"custom",model:"gateway/verifier:free",key:"k-verify",effort:"low",use:"verify"},
+ // Distinct credential markers must not collide with story tags such as budget-week-planned.
+ ordinary:{provider:"kimi",model:"fixture-understand",key:"fixture-secret-understand-b7c409e2",effort:"high",use:"understand"},
+ express:{provider:"openai",model:"fixture-express",key:"fixture-secret-express-b7c409e2",effort:"inherit",use:"express"},
+ daily:{provider:"anthropic",model:"fixture-diary",key:"fixture-secret-diary-b7c409e2",effort:"default",use:"daily"},
+ story:{provider:"glm",model:"fixture-story",key:"fixture-secret-story-b7c409e2",effort:"default",use:"story"},
+ wish:{provider:"deepseek",model:"fixture-plan",key:"fixture-secret-plan-b7c409e2",effort:"max",use:"plan"},
+ verify:{provider:"custom",model:"gateway/verifier:free",key:"fixture-secret-verify-b7c409e2",effort:"low",use:"verify"},
 };
 const routes=Object.values(trials), urls=routes.map(r=>r.provider==="custom"?"https://fixture-gateway.invalid/v1":providerPresets[r.provider].baseURL);
 const authNames="authorization,content-type,x-api-key,anthropic-version,anthropic-dangerous-direct-browser-access";

@@ -19,10 +19,14 @@ export interface HistoryEntry {
   readonly payload: Json;
 }
 
+export interface ArchiveEntry extends HistoryEntry {
+  readonly visibility?: "transparent";
+}
+
 export interface HistoryArchive {
   readonly ruleset: string;
   readonly endedAtMs: number;
-  readonly entries: readonly HistoryEntry[];
+  readonly entries: readonly ArchiveEntry[];
 }
 
 export interface EngineSnapshot {

@@ -44,11 +44,12 @@ export function limits(raw: Json): Limit {
 }
 
 function query(v: Json, life: LifeConfig, until: number): Query {
-  const d = row(v, "type actor key action other op value place tag minute duration", "条件");
+  const d = row(v, "type actor key action other op value place tag minute duration withinChain", "条件");
   const type = member(d.type, ["time","resource","attribute","trait","relation","weather","open","reachable","present","state","fact","known","free"] as const);
   if (d.action !== undefined && (type !== "free" || d.key !== undefined && d.key !== d.action)) {
     throw new Error("条件的 action 字段只可指向空闲检查的行为");
   }
+  if (d.withinChain !== undefined && (type !== "fact" || d.withinChain !== true)) throw new Error("限定实例的条件只适用于事实");
   const actor = () => ref(d.actor, life.actors);
   const op = () => member(d.op, ["gte","lte","eq"] as const);
   const value = () => finite(d.value, -1_000_000, 1_000_000);
@@ -62,7 +63,7 @@ function query(v: Json, life: LifeConfig, until: number): Query {
     case "open": return { type, place: ref(d.place, life.places) };
     case "reachable": case "present": return { type, actor: actor(), place: ref(d.place, life.places) };
     case "state": return { type, actor: actor(), key: ref(d.key, life.states) };
-    case "fact": return { type, tag: identifier(d.tag) };
+    case "fact": return { type, tag: identifier(d.tag), ...(d.withinChain === true ? {withinChain:true} : {}) };
     case "known": return { type, actor: actor(), tag: identifier(d.tag) };
     // Original proposals use key; persisted v1 definitions use the normalized action field.
     case "free": return { type, actor: actor(), action: ref(d.action ?? d.key, life.actions),
@@ -98,7 +99,7 @@ function observation(v: Json, life: LifeConfig): ObservationRule {
   return { actor: ref(d.actor, life.actors), channel, tag: identifier(d.tag), ...(d.place ? { place: ref(d.place, life.places) } : {}) };
 }
 function appointment(v: Json, life: LifeConfig, until: number): Appointment {
-  const d = row(v, "actors action places earliest latest", "约定");
+  const d = row(v, "actors action places earliest latest intervalDays", "约定");
   const actors = items(d.actors, 4, "参与者").map((v) => ref(v, life.actors));
   const places = items(d.places, 10, "地点").map((v) => ref(v, life.places));
   const action = ref(d.action, life.actions);
@@ -106,7 +107,10 @@ function appointment(v: Json, life: LifeConfig, until: number): Appointment {
   const latest = minute(d.latest, until, 1);
   if (actors.length < 1 || places.length < 1 || actors.length !== new Set(actors).size || action === life.travelAction ||
     earliest + life.actions[action]!.minutes > latest) throw new Error("约定的参与者、活动或时间窗不成立");
-  return { actors, action, places, earliest, latest };
+  if (d.intervalDays===undefined) return {actors,action,places,earliest,latest};
+  const intervalDays=integer(d.intervalDays,"可约时段的间隔天数",1,366);
+  if (latest-earliest>intervalDays*1440) throw new Error("可约时段不能超过下一次开放日期");
+  return {actors,action,places,earliest,latest,intervalDays};
 }
 function score(v: Json, life: LifeConfig): Score {
   const d = row(v, "actor threshold base trait weight other relationWeight", "邀请评分");
@@ -139,14 +143,29 @@ export function definition(raw: Json, life: LifeConfig, l: Limit): Definition {
   const nodes: Record<string, Node> = Object.fromEntries(list.map(([key, v]) => {
     const id = identifier(key);
     if (terminal.has(id)) throw new Error(`结局保留字：${id}`);
-    const o = row(v, "kind start end conditions branches repeat score consents check offer perform importance", "节点");
+    const o = row(v, "kind start end conditions branches routes repeat score consents check offer perform importance", "节点");
     const kind = member(o.kind, ["objective","choice","encounter"] as const);
     const start = minute(o.start, deadline);
     const end = minute(o.end, deadline, start + 1);
     const conditions = items(o.conditions ?? [], 12, "条件").map((q) => query(q, life, deadline));
-    const allowed: string[] = ["timeout", ...(kind === "choice" ? ["accept","decline"] :
-      kind === "encounter" ? ["pass","fail"] : ["done", ...(o.perform ? ["blocked"] : [])]),
-      ...(kind === "encounter" && o.check && typeof o.check === "object" && !Array.isArray(o.check) && Number(o.check.maximum) > 1 ? ["retry"] : [])];
+    let routes: Node["routes"];
+    if (o.routes !== undefined) {
+      if (kind !== "objective" || o.perform) throw new Error("只有非履约客观节点可以按事实分流");
+      routes = items(o.routes, l.branches, "事实分流").map(item => {
+        const r = row(item, "on tag", "事实分流");
+        return { on: identifier(r.on), tag: identifier(r.tag) };
+      });
+      if (!routes.length || new Set(routes.map(r => r.tag)).size !== routes.length ||
+          new Set(routes.map(r => r.on)).size !== routes.length || routes.some(r =>
+            ["done","timeout","retry","accept","decline","pass","fail","blocked"].includes(r.on)))
+        throw new Error("事实分流需要互异的事实与分支名");
+    }
+    const required = routes ? routes.map(r => r.on) : kind === "choice" ? ["accept","decline"] :
+      kind === "encounter" ? ["pass","fail"] : ["done"];
+    const allowed = [...required,"timeout"];
+    if (kind==="objective" && o.perform) allowed.push("blocked");
+    if (kind==="encounter" && o.check && typeof o.check==="object" && !Array.isArray(o.check) && Number(o.check.maximum)>1)
+      allowed.push("retry");
     const branches = items(o.branches, l.branches, "分支").map((b): Branch => {
       const a = row(b, "on next effects tag observations", "分支");
       return { on: member(a.on, allowed), next: identifier(a.next), tag: identifier(a.tag),
@@ -154,9 +173,9 @@ export function definition(raw: Json, life: LifeConfig, l: Limit): Definition {
         observations: items(a.observations ?? [], 8, "见证").map((e) => observation(e, life)) };
     });
     if (new Set(branches.map((b) => b.on)).size !== branches.length ||
-      allowed.filter((on) => ["done","accept","decline","pass","fail"].includes(on)).some((on) => !branches.some((b) => b.on === on)))
+      required.some((on) => !branches.some((b) => b.on === on)))
       throw new Error(`节点 ${id} 缺少分支或分支重复`);
-    const node: Node = { kind, start, end, conditions, branches, repeat: count(o.repeat ?? 1, l.visits),
+    const node: Node = { kind, start, end, conditions, branches, ...(routes ? {routes} : {}), repeat: count(o.repeat ?? 1, l.visits),
       importance: count(o.importance ?? 1, 5, 0) };
     if (kind === "choice") {
       node.score = score(o.score!, life);
@@ -200,11 +219,12 @@ export function definition(raw: Json, life: LifeConfig, l: Limit): Definition {
   visit(entry);
   if (nodes[entry]!.perform || reached.size !== list.length) throw new Error("存在不可达节点或无来源预约");
   const traits = items(d.traits ?? [], 8, "人格结算").map((t) => {
-    const a = row(t, "actor key delta on", "人格结算");
+    const a = row(t, "actor key delta on experience", "人格结算");
     const actor = ref(a.actor, life.actors);
     const on = identifier(a.on);
     if (!terminal.has(on)) throw new Error("人格只能在可识别的结局结算");
-    return { actor, key: ref(a.key, life.actors[actor]!.traits), delta: finite(a.delta, -100, 100), on };
+    return { actor, key: ref(a.key, life.actors[actor]!.traits), delta: finite(a.delta, -100, 100), on,
+      ...(a.experience === undefined ? {} : {experience:identifier(a.experience)}) };
   });
   const size = member(d.size, ["small","medium","large"] as const);
   if (traits.length && size !== "large") throw new Error("人格结算仅适用于大型事件");

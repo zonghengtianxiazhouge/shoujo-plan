@@ -582,3 +582,34 @@ html[data-text-shell][data-motion="reduced"] .text-shell button:enabled:is(:hove
   .text-shell .liquid-indicator { display: none; }
   .text-shell .shell-navigation button[aria-current="page"] { border-color: Highlight; color: Highlight; }
 }
+
+.archive-reader,.person-inspector { max-width:var(--ui-wide); margin:0 auto 22px; }
+.archive-reader { padding:clamp(16px,2vw,26px); border:1px solid var(--ui-line); border-radius:var(--ui-radius); background:var(--ui-surface); }
+.archive-reader h3,.person-inspector h3 { margin:0 0 14px; }
+.archive-fields,.archive-actions { display:flex; flex-wrap:wrap; gap:10px; align-items:flex-end; }
+.archive-field { display:grid; gap:4px; min-width:0; color:var(--ui-muted); font-size:14px; }
+.archive-field :is(select,input) { max-width:100%; min-height:40px; padding:5px 11px; border:1px solid var(--ui-line); border-radius:10px; color:var(--ui-ink); background:var(--ui-surface); font:inherit; }
+.archive-actions { margin:12px 0; }
+.archive-kind { color:var(--ui-muted); font-size:12px; }
+.archive-day-list { max-height:440px; overflow:auto; box-shadow:none; }
+.archive-day-list li { grid-template-columns:52px minmax(0,1fr); }
+.archive-reader .settings-file { width:fit-content; }
+.person-inspector { margin-top:23px; }
+.person-inspector .archive-field { max-width:19rem; }
+.person-inspector .page-intro { margin:12px 0; }
+.inspector-groups { display:grid; gap:8px; }
+.inspector-section { min-width:0; padding:12px 18px; border:1px solid var(--ui-line); background:var(--ui-surface); border-radius:var(--ui-radius); }
+.inspector-section summary { cursor:pointer; font-weight:550; }
+.inspector-section dl { margin:12px 0 0; }
+.inspector-section dl > div { display:grid; grid-template-columns:minmax(90px,1fr) minmax(0,3fr); gap:10px; padding:5px 0; overflow-wrap:anywhere; }
+.inspector-section dd { margin:0; color:var(--ui-muted); }
+.inspector-metrics { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:7px 12px; }
+.inspector-section .inspector-metrics > div { display:flex; align-items:baseline; justify-content:space-between; gap:9px; padding:6px 10px; border-radius:10px; background:var(--ui-workspace); }
+.inspector-section .inspector-metrics dd { text-align:right; font-variant-numeric:tabular-nums; }
+.inspector-metrics .inspector-wide { grid-column:1/-1; }
+@media(max-width:750px) {
+  .inspector-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); gap:5px; }
+  .inspector-section .inspector-metrics > div { flex-wrap:wrap; }
+}
+
+@media(max-width:370px) { .inspector-metrics { grid-template-columns:minmax(0,1fr); } }

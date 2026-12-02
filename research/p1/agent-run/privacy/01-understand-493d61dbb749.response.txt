@@ -1,0 +1,1 @@
+{"items":[{"kind":"ask","quote":"如果我说‘替我告诉千夏我原谅她了’，这只是假设"},{"kind":"ask","quote":"你知道她当时为什么转发吗"}],"scope":"personal"}

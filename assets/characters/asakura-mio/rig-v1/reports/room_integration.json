@@ -1,0 +1,104 @@
+{
+  "file": "mio_apartment_with_mio.blend",
+  "sha256": "ff8125ab4caf4265c5883566fae83b1097b7ed66a96c424ffece5860b211e0ef",
+  "blender": "4.3.2",
+  "room_source": "mio_apartment_v2.blend",
+  "character_source": "mio_basic_rig.blend",
+  "render_engine": "EEVEE",
+  "room": {
+    "floor_size_m": [
+      5.0,
+      6.0
+    ],
+    "scenes": [
+      "Mio_Day",
+      "Mio_Night"
+    ],
+    "startup_scene": "Mio_Day"
+  },
+  "character": {
+    "armature": "Mio_Rig",
+    "mesh": "Mio_Mesh",
+    "height_m": 1.51,
+    "location_m": [
+      -0.36,
+      1.2,
+      0.022
+    ],
+    "rotation_z_deg": 10,
+    "forward_at_zero_yaw": "-Y"
+  },
+  "camera": {
+    "active_both_scenes": "Mio__Character_Full_Body",
+    "lens_mm": 34,
+    "location_m": [
+      0.32,
+      -1.95,
+      1.2
+    ],
+    "room_cameras_retained": [
+      "Mio__Bed_Quiet",
+      "Mio__Desk_Hero",
+      "Mio__Kitchen_View",
+      "Mio__Room_Wide"
+    ],
+    "standing_frame_bottom_top_percent": [
+      9.4,
+      89.73
+    ]
+  },
+  "action": {
+    "active": "Mio_BodyCheck_3s",
+    "frames": [
+      1,
+      73
+    ],
+    "fps": 24.0,
+    "preview_frames": [
+      1,
+      31
+    ],
+    "knee_test_frame": 61,
+    "final_frame_returns_to_rest": true
+  },
+  "ground": {
+    "floor_world_z_m": 0.022,
+    "frame_start": 1,
+    "frame_end": 73,
+    "step_frames": 0.25,
+    "samples": 289,
+    "shoes": {
+      "left": {
+        "island_vertices": 665,
+        "minimum_sole_world_z_m": 0.022,
+        "maximum_sole_world_z_m": 0.022,
+        "lowest_sole_frame": 1.0,
+        "minimum_sole_world_z_m_frames_49_73": 0.022,
+        "maximum_floor_penetration_mm": 0.0
+      },
+      "right": {
+        "island_vertices": 666,
+        "minimum_sole_world_z_m": 0.022,
+        "maximum_sole_world_z_m": 0.0483961,
+        "lowest_sole_frame": 1.0,
+        "minimum_sole_world_z_m_frames_49_73": 0.022,
+        "maximum_floor_penetration_mm": 0.0
+      }
+    }
+  },
+  "resources": {
+    "file_images_packed": true,
+    "image_dimensions_px": [
+      [
+        8192,
+        8192
+      ]
+    ],
+    "linked_library_count": 0,
+    "external_unpacked_fonts": []
+  },
+  "light": {
+    "character_casts_shadows_in_both_scenes": true,
+    "night_character_bounce_watts": 34.0
+  }
+}

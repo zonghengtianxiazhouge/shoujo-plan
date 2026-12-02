@@ -171,7 +171,9 @@ export function startTextPlayer(world:PlayerRuntime) {
     root.removeAttribute("data-nav-open");el("nav-toggle").setAttribute("aria-expanded","false");glassNav.sync(false);el("nav-toggle").focus();}};
   document.addEventListener("keydown",onEscape);
   const days=["日","一","二","三","四","五","六"];
+  let visibleMode=world.transparent;
   function refresh(){
+    if(visibleMode!==world.transparent){visibleMode=world.transparent;reading.modeChanged();}
     view=world.observe();const date=new Date(view.time);
     setText(el("date"),`${date.getUTCMonth()+1}月${date.getUTCDate()}日 周${days[date.getUTCDay()]}`);
     setText(el("time"),date.toISOString().slice(11,16));el("time").setAttribute("datetime",date.toISOString());

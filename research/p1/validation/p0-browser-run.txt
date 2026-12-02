@@ -1,0 +1,6 @@
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> shoujo-plan@0.1.0 test:p0-browser
+> node tools/p0-browser.mjs
+
+P0 正式 HTML：移动端离线边界、连接入口、纯程序待生成日记、重新连接逐日 2 次故事 + 8 次日记、凭证不入缓存、在线倍率菜单与 60×／120× 跨日写日记通过。

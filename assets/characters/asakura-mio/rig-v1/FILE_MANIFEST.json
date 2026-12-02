@@ -1,0 +1,141 @@
+{
+  "package": "Mio basic rig and apartment validation",
+  "date": "2026-12-02",
+  "files": [
+    {
+      "file": "README_zh.txt",
+      "bytes": 4831,
+      "sha256": "9bb14d80321693c0a68f954c7b797d02bb033d27411670fec4ec0ee9e89504e7"
+    },
+    {
+      "file": "character/mio_basic_rig.blend",
+      "bytes": 14180160,
+      "sha256": "025f754ae98f9e03a088d7f075a4d1c242f1d9ab64cdd197ba244e5ea34fb9f0"
+    },
+    {
+      "file": "character/mio_basic_rig.glb",
+      "bytes": 11743916,
+      "sha256": "bdca44238dce3dd532def32d858c1c6d2dfd25fbe86a1d90f9acdad7becefcb0"
+    },
+    {
+      "file": "previews/mio_apartment_gesture.png",
+      "bytes": 1202016,
+      "sha256": "c3ea2d433d585d08f73f1069b4796258718dc9d8e3927444729ea8a81bdf00f1"
+    },
+    {
+      "file": "previews/mio_apartment_night_check.png",
+      "bytes": 256576,
+      "sha256": "c2442fd9ddc76d6bac9b56f81c4c5d8470226953ac121a10e47299f9bddfb9eb"
+    },
+    {
+      "file": "previews/mio_apartment_standing.png",
+      "bytes": 1204513,
+      "sha256": "e570110517237decaabc69e960a8eab08f92a143ca128ecb54bdf2a7f6b4d25a"
+    },
+    {
+      "file": "previews/mio_pose_checks.png",
+      "bytes": 1479492,
+      "sha256": "d12b3fe416507c53b3175cafdef5eb921b8bd68f2e8bdedfe18386d8cc1c4f6e"
+    },
+    {
+      "file": "previews/qa_including_seated_limit.jpg",
+      "bytes": 182222,
+      "sha256": "5c337f3120bcaa7e2473ae5cdf2d9e26d42fcff60837510e6670991dae4b2e58"
+    },
+    {
+      "file": "reports/builder_roundtrip_qa.json",
+      "bytes": 1332,
+      "sha256": "e6a235712d38cf0eeff058524299f71b366de4f75b5c1b821ba5821e47093261"
+    },
+    {
+      "file": "reports/foot_contact_fix.json",
+      "bytes": 988,
+      "sha256": "46641be8f1f41776ce52e6e2aca8057102df2002ac9ef2c20007a1bd3028cd2c"
+    },
+    {
+      "file": "reports/glb_reimport.json",
+      "bytes": 1039,
+      "sha256": "0d1933be895e27a168889adfee3d3c63d883665739ad61ebc98c12f6cdc4d2b0"
+    },
+    {
+      "file": "reports/glb_validation.json",
+      "bytes": 1025,
+      "sha256": "f6ac69bdeb9ecd57534bd37a4e96c6a0eb34d4cad1114e8fb4e0574258d33850"
+    },
+    {
+      "file": "reports/mesh_audit.json",
+      "bytes": 4399,
+      "sha256": "54c3098198b7d52f841f4219167e71b3b7114449ae588da860bfcbf411d2d032"
+    },
+    {
+      "file": "reports/mesh_audit_zh.txt",
+      "bytes": 2859,
+      "sha256": "c5b31d6a20dd568dfa0f8aa06dddcb91b395dac21d712d7ca01a262730d23dcf"
+    },
+    {
+      "file": "reports/rig_profile.json",
+      "bytes": 18274,
+      "sha256": "2048e73b8526cfc1ba9245d4b52c0d83ea6128535239c672dac0bc1e41f25ebd"
+    },
+    {
+      "file": "reports/rig_structure.json",
+      "bytes": 1639,
+      "sha256": "d235d4f9e0579e6390fa1a4b5126e4bdb830989c69cda473e74afcc62b0de58c"
+    },
+    {
+      "file": "reports/rig_visual_review.txt",
+      "bytes": 2783,
+      "sha256": "b01684782d673cb34480d255e1153de07b805331531542fbbccc1c320d176b07"
+    },
+    {
+      "file": "reports/room_integration.json",
+      "bytes": 2237,
+      "sha256": "3636867593c4aaf5a3c36195abb87b9ca07568a5ea6f48e45fe2669cb06dd130"
+    },
+    {
+      "file": "reports/room_validation.json",
+      "bytes": 6502,
+      "sha256": "4d9d5e3389910adfcbb1671a2cdc3ac12ab2ec04bc9ed83274275991caa27572"
+    },
+    {
+      "file": "reports/source_integrity.json",
+      "bytes": 652,
+      "sha256": "c9ac636efe72d6a246114631372967c34f4c86fa6d6ce4e572d54bed81873ba3"
+    },
+    {
+      "file": "scene/mio_apartment_with_mio.blend",
+      "bytes": 12760362,
+      "sha256": "ff8125ab4caf4265c5883566fae83b1097b7ed66a96c424ffece5860b211e0ef"
+    },
+    {
+      "file": "tools/build_mio_rig.py",
+      "bytes": 20451,
+      "sha256": "1a8f344822a0df25d2ddd015abf9b1bb0d1473f29edd3ea3a0425c799560742a"
+    },
+    {
+      "file": "tools/inspect_rig_delivery.py",
+      "bytes": 3091,
+      "sha256": "7330afb6aa44157d9995e96b5fd355354b0a3f54dcadbd8e49c827a60a9abe00"
+    },
+    {
+      "file": "tools/integrate_room.py",
+      "bytes": 7882,
+      "sha256": "5314492c1b951533a7e319016178bf983a3fe9098c4d696c4a892fbe40859c96"
+    },
+    {
+      "file": "tools/reimport_glb_check.py",
+      "bytes": 3718,
+      "sha256": "af90ce46f72bdcc0c195c921adfb1cadb1140228b0d47c1499c71009429c29c1"
+    },
+    {
+      "file": "tools/render_rig_review.py",
+      "bytes": 3902,
+      "sha256": "bc5bd8ff0da64136d1d23cbd6b20cc3e97cf0aa3cdbedece755f1defbab66522"
+    },
+    {
+      "file": "tools/validate_glb.py",
+      "bytes": 5882,
+      "sha256": "3c320f6399297ba4324fe4c35102002f0a57a6f6b91582de34cc6a0af1e5e297"
+    }
+  ]
+}

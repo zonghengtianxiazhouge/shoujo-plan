@@ -1,0 +1,18 @@
+{
+  "readOnlyInspection": true,
+  "exportKind": "shoujo.town.timeline",
+  "manualLoadBranches": 2,
+  "archiveImportIsReadOnly": true,
+  "errors": [],
+  "networkRequests": [],
+  "viewports": [
+    [
+      1440,
+      900
+    ],
+    [
+      390,
+      844
+    ]
+  ]
+}

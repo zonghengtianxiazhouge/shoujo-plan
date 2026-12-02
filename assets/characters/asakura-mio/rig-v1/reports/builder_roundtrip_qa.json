@@ -1,0 +1,50 @@
+{
+  "armature": "Mio_Rig",
+  "bone_count": 32,
+  "actions": {
+    "Mio_BodyCheck_3s_Mio_Rig": [
+      0.0,
+      72.0
+    ]
+  },
+  "height_m": 1.5099997063934438,
+  "ground_z": 1.6486052345499047e-07,
+  "frame_tests": {
+    "0": {
+      "left_hand_max_m": 0.0,
+      "right_foot_max_m": 0.0,
+      "all_max_m": 0.0,
+      "right_sole_height_m": 2.1393647386958037e-07,
+      "right_sole_rise_range_m": 0.0
+    },
+    "23": {
+      "left_hand_max_m": 0.45848990925380223,
+      "right_foot_max_m": 0.0,
+      "all_max_m": 0.45848990925380223,
+      "right_sole_height_m": 2.1393647386958037e-07,
+      "right_sole_rise_range_m": 0.0
+    },
+    "60": {
+      "left_hand_max_m": 0.0,
+      "right_foot_max_m": 0.05743812744515671,
+      "all_max_m": 0.059796629369202915,
+      "right_sole_height_m": 0.026396257802844048,
+      "right_sole_rise_range_m": 5.122274160385132e-08
+    },
+    "72": {
+      "left_hand_max_m": 0.0,
+      "right_foot_max_m": 0.0,
+      "all_max_m": 0.0,
+      "right_sole_height_m": 2.1393647386958037e-07,
+      "right_sole_rise_range_m": 0.0
+    }
+  },
+  "ground_check": {
+    "samples": 289,
+    "step_frames": 0.25,
+    "min_all_z_m": 1.6486052345499047e-07,
+    "min_right_sole_z_m": 2.1393647386958037e-07,
+    "min_left_sole_z_m": 1.6486052345499047e-07,
+    "max_left_sole_displacement_m": 0.0
+  }
+}

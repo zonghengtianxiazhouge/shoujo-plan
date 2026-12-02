@@ -1,15 +1,7 @@
 import type { SimulationEngine } from "../core/engine.ts";
-import { DAY_MS } from "../core/clock.ts";
-import type { HistoryArchive, HistoryEntry } from "../core/world.ts";
-import { claims } from "../content/town/stories.ts";
-import { townEnding, townRules } from "../content/town/simulation.ts";
 import { MARKET, quote } from "../life/economy.ts";
 import { open } from "../life/places.ts";
 import type { Environment, LifeConfig, Stock } from "../life/types.ts";
-import { storyView } from "../story/runtime.ts";
-import { interactionView } from "../interaction/state.ts";
-import { historyCodec } from "../storage/schemas.ts";
-
 export function townDirectory(engine:SimulationEngine,life:LifeConfig) {
   const economy=life.economy!;
   const current=engine.attribute(MARKET) as Stock;
@@ -37,18 +29,5 @@ export function townDirectory(engine:SimulationEngine,life:LifeConfig) {
   });
 }
 
-export function townArchive(engine:SimulationEngine):HistoryArchive|null {
-  const ending=townEnding(engine);
-  if (!ending) return null;
-  const story=storyView(engine);
-  const entries: HistoryEntry[] = story.observations.filter(o=>o.observer==="lead" && o.at<=ending.at && Object.hasOwn(claims,o.tag))
-    .map(o=>({atMs:o.at,id:"life.experience",kind:"note",payload:claims[o.tag]!}));
-  for(const p of Object.values(interactionView(engine).pages)) {
-    const at=(p.day+1)*DAY_MS-1;
-    if(p.actor==="lead" && p.result && at<=ending.at) entries.push({atMs:at,id:"life.diary",kind:"note",payload:p.result.diary});
-  }
-  entries.push({atMs:ending.at,id:"life.ending",kind:"note",payload:ending.kind==="good"?"GOOD END · 还有想做的事":"BAD END · 没有回来的春天"});
-  return {ruleset:townRules,endedAtMs:ending.at,entries:entries.sort((a,b)=>a.atMs-b.atMs)};
-}
-export function encodeArchive(a:HistoryArchive) { return JSON.stringify(historyCodec.encode(a),null,2)+"\n"; }
-export function readArchive(source:string):HistoryArchive { return historyCodec.decode(JSON.parse(source)); }
+export { townArchive } from "./town-chronicle.ts";
+export { encodeArchive, readArchive } from "../storage/timeline.ts";

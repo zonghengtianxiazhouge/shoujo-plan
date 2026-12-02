@@ -1,0 +1,17 @@
+[
+  {
+    "file": "upload/tripo_convert_d8bd5f00-f165-42ab-a701-040274faf56e.zip",
+    "bytes": 10381361,
+    "sha256": "cbd09a669e20b40ca4a4ad1bd2e2b2f7851ae35f8127dc1d107801ce6e782d96"
+  },
+  {
+    "file": "mio_model_work/source/tripo_convert_d8bd5f00-f165-42ab-a701-040274faf56e.fbm/tripo_rgb_0b5dd218-e3a6-45ca-91d9-c910ab2561f7.jpg",
+    "bytes": 8952866,
+    "sha256": "516899728218ea71385a533d375b3c6c946086399a2295df1fee92a5a32db60a"
+  },
+  {
+    "file": "mio_model_work/source/tripo_convert_d8bd5f00-f165-42ab-a701-040274faf56e.fbx",
+    "bytes": 1495244,
+    "sha256": "9dec4468687eefdec8595f8ff09973f8663a77ea59a1c854d627f70920c01f3a"
+  }
+]

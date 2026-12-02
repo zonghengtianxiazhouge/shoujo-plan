@@ -1,5 +1,6 @@
 import { acceptsImpression, solelyPersonalPast } from "../model/self-impression.ts";
 import { hearingPacket, recordedHearing, speechInput } from "../model/speech-scope.ts";
+import { dailyReflection } from "./reflection.ts";
 import { DAY_MS } from "../core/clock.ts";
 import { identifier, integer } from "../core/json.ts";
 import type { Json } from "../core/json.ts";
@@ -28,7 +29,7 @@ export function packet(s: InteractionState, config: InteractionOptions, j: Job):
   if (task === "daily") {
     const page = s.pages[j.owner]!;
     return { task, data: { day: new Date(page.day * DAY_MS).toISOString().slice(0, 10),
-      profile: page.frame.profile, evidence: page.frame.evidence } };
+      profile: page.frame.profile, evidence: page.frame.evidence, ...(page.goalMenu ? {goalMenu:page.goalMenu} : {}) } };
   }
   const t = s.turns[j.owner]!;
   if (task === "understand") return config.cards?.[t.actor] ? hearingPacket(t.input!) : {task, data:{original:t.input}};
@@ -120,7 +121,7 @@ function applyResult(life: LifeConfig, config: InteractionOptions, ctx: Simulati
     }
   } else if (j.task === "daily") {
     const page = s.pages[j.owner]!;
-    page.result = { ...diary(raw, j.refs), mode };
+    page.result = { ...diary(dailyReflection(life,ctx,s,j,page,raw), j.refs), mode };
     page.result.summaries.forEach((entry,i) => remember(s, page.actor, ctx.nowMs, "summary", `${j.id}.${i}`,
       "当日日记派生摘要：" + entry.text, .3));
   } else settleStory(life, config, ctx, s, j, raw);

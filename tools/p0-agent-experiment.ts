@@ -26,7 +26,10 @@ const axes = { neutral:[75,5], help:[75,5], privacy:[75,75], boundary:[5,75] } a
 const route = process.argv.find(x=>x.startsWith("--route="))?.slice(8) ?? "neutral";
 const prepare = process.argv.includes("--prepare");
 const verify = process.argv.includes("--verify");
-const dataDirectory = "research/p0/agent-run";
+// Preserve the original P0 recordings. Later rulesets get a separate, explicit
+// dataset because changing a persona or authored graph changes the exact request.
+const edition = process.argv.includes("--p1") ? "p1" : "p0";
+const dataDirectory = `research/${edition}/agent-run`;
 const bridge = recordedAgentPort(dataDirectory,route,prepare);
 const definition = officialTown();
 const settings = {...mockSettings,provider:"compatible" as const,baseURL:"http://127.0.0.1:1",model:"recorded-isolated-subagent",
@@ -127,6 +130,12 @@ async function offline() {
   return {route:"offline",seed:20261206,before,after:stateSummary(engine),boundaries,
     modelChains:Object.entries({...story.active,...story.archive}).filter(([id])=>id.startsWith("model-")),
     modelFacts:story.facts.filter(f=>f.chain?.startsWith("model-")),
+    ...(edition === "p1" ? {
+      goalSuggestions:engine.historyBetween(before.nowMs,engine.nowMs,new Set(["intention.proposed","intention.proposal-ignored"])),
+      personal:Object.fromEntries(Object.keys(definition.config.life.actors).map(actor=>
+        [actor,(engine.attribute("life.person."+actor) as Person).development??null])),
+      personalFacts:story.facts.filter(f=>f.tag.startsWith("intention-")),
+    } : {}),
     worldSha256:digest(JSON.stringify(snapshot)),restoreEqual:true,calls:bridge.calls};
 }
 

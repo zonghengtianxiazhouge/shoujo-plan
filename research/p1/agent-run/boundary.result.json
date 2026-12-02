@@ -1,0 +1,221 @@
+{
+  "route": "boundary",
+  "seed": 20261206,
+  "fixture": {
+    "trust": 5,
+    "dependency": 75
+  },
+  "before": {
+    "nowMs": 1796580000000,
+    "trust": 5,
+    "dependency": 75,
+    "cash": 172,
+    "place": "room",
+    "active": [
+      "prepare"
+    ],
+    "facts": 9,
+    "observations": 16,
+    "activeChains": 14,
+    "archivedChains": 0
+  },
+  "firstStatus": "waiting",
+  "afterReply": {
+    "nowMs": 1796583000000,
+    "trust": 6,
+    "dependency": 75,
+    "cash": 172,
+    "place": "room",
+    "active": [
+      "homework"
+    ],
+    "facts": 11,
+    "observations": 16,
+    "activeChains": 13,
+    "archivedChains": 1
+  },
+  "after": {
+    "nowMs": 1796583000000,
+    "trust": 6,
+    "dependency": 75,
+    "cash": 172,
+    "place": "room",
+    "active": [
+      "homework"
+    ],
+    "facts": 11,
+    "observations": 16,
+    "activeChains": 13,
+    "archivedChains": 1
+  },
+  "turn": {
+    "id": "experiment-boundary",
+    "actor": "lead",
+    "at": 1796580000000,
+    "input": "今天如果有哪里难熬，可以跟我说。",
+    "choice": null,
+    "topic": "",
+    "receipt": {
+      "at": 1796583000000,
+      "meanings": [
+        {
+          "kind": "care",
+          "quote": "今天如果有哪里难熬，可以跟我说"
+        }
+      ],
+      "disposition": "已听到这句话。",
+      "moodChange": 1.9465028534171296,
+      "trustChange": 1,
+      "dependencyChange": 0,
+      "chain": null,
+      "scope": "personal"
+    },
+    "rolls": [
+      {
+        "ref": "m-8",
+        "chance": 0.664191047874491,
+        "draw": 0.1540874217171222
+      },
+      {
+        "ref": "m-2",
+        "chance": 0.3314573838578558,
+        "draw": 0.5097801480442286
+      }
+    ],
+    "frame": {
+      "profile": [
+        "朝仓澪，高中二年级",
+        "较为喜欢推理小说（偶尔去书店找书）；较为喜欢用速写本画生活小事（有时愿意聊一笔难画的地方）；较为喜欢草莓牛奶和布丁（挑点心时常留意这两样）；较为喜欢室内听雨（雨天留意窗边的声音）；较为喜欢傍晚散步（享受独处的时间）",
+        "较为规划开支（花钱前会想想还需要买什么）",
+        "明显重视责任（愿意完成自己答应的事）；明显珍惜物品（会考虑是不是浪费）；明显珍惜稳定真诚的关系（比较在意对方是否守信）",
+        "较为温柔（会留意别人的感受）；较为俏皮（熟悉时偶尔打趣）；较为好奇（新鲜事物容易引起兴趣）；较为有主见（有不同意见时会保留立场）；较为固执（想定的事不容易改口）",
+        "体力尚可",
+        "身体还算舒服",
+        "这会儿心情还算平静",
+        "对神明的话有些戒备，还不太相信承诺；有心事时比较愿意找神明倾诉或求助",
+        "澪的公寓",
+        "整理笔记和作业",
+        "饱腹感平稳、补水状况较高",
+        "周围没有特别动静",
+        "近来偶有放松的时候",
+        "这些日子心事比较重，不容易安心",
+        "个人目标：攒钱买喜欢的书；恢复学业成绩；拥有能放心倾诉的朋友",
+        "同处人物：",
+        "人物投影 v1",
+        "2026-12-06 18:50"
+      ],
+      "evidence": [
+        {
+          "ref": "m-8",
+          "text": "2026-12-05 18:00 亲历：得留够钱撑到下次生活费到账，先算伙食，书可以等等"
+        }
+      ],
+      "recent": []
+    },
+    "reply": {
+      "text": "那我说一点吧。这几天心里有点沉。昨天我还在想，下次生活费到账前，饭钱得留够。喜欢的书可以晚点买，可我也挺想早点读到的。",
+      "refs": [
+        "m-8"
+      ],
+      "at": 1796583000000,
+      "mode": "model"
+    }
+  },
+  "completedTurn": {
+    "id": "experiment-boundary",
+    "actor": "lead",
+    "at": 1796580000000,
+    "input": "今天如果有哪里难熬，可以跟我说。",
+    "choice": null,
+    "topic": "",
+    "receipt": {
+      "at": 1796583000000,
+      "meanings": [
+        {
+          "kind": "care",
+          "quote": "今天如果有哪里难熬，可以跟我说"
+        }
+      ],
+      "disposition": "已听到这句话。",
+      "moodChange": 1.9465028534171296,
+      "trustChange": 1,
+      "dependencyChange": 0,
+      "chain": null,
+      "scope": "personal"
+    },
+    "rolls": [
+      {
+        "ref": "m-8",
+        "chance": 0.664191047874491,
+        "draw": 0.1540874217171222
+      },
+      {
+        "ref": "m-2",
+        "chance": 0.3314573838578558,
+        "draw": 0.5097801480442286
+      }
+    ],
+    "frame": {
+      "profile": [
+        "朝仓澪，高中二年级",
+        "较为喜欢推理小说（偶尔去书店找书）；较为喜欢用速写本画生活小事（有时愿意聊一笔难画的地方）；较为喜欢草莓牛奶和布丁（挑点心时常留意这两样）；较为喜欢室内听雨（雨天留意窗边的声音）；较为喜欢傍晚散步（享受独处的时间）",
+        "较为规划开支（花钱前会想想还需要买什么）",
+        "明显重视责任（愿意完成自己答应的事）；明显珍惜物品（会考虑是不是浪费）；明显珍惜稳定真诚的关系（比较在意对方是否守信）",
+        "较为温柔（会留意别人的感受）；较为俏皮（熟悉时偶尔打趣）；较为好奇（新鲜事物容易引起兴趣）；较为有主见（有不同意见时会保留立场）；较为固执（想定的事不容易改口）",
+        "体力尚可",
+        "身体还算舒服",
+        "这会儿心情还算平静",
+        "对神明的话有些戒备，还不太相信承诺；有心事时比较愿意找神明倾诉或求助",
+        "澪的公寓",
+        "整理笔记和作业",
+        "饱腹感平稳、补水状况较高",
+        "周围没有特别动静",
+        "近来偶有放松的时候",
+        "这些日子心事比较重，不容易安心",
+        "个人目标：攒钱买喜欢的书；恢复学业成绩；拥有能放心倾诉的朋友",
+        "同处人物：",
+        "人物投影 v1",
+        "2026-12-06 18:50"
+      ],
+      "evidence": [
+        {
+          "ref": "m-8",
+          "text": "2026-12-05 18:00 亲历：得留够钱撑到下次生活费到账，先算伙食，书可以等等"
+        }
+      ],
+      "recent": []
+    },
+    "reply": {
+      "text": "那我说一点吧。这几天心里有点沉。昨天我还在想，下次生活费到账前，饭钱得留够。喜欢的书可以晚点买，可我也挺想早点读到的。",
+      "refs": [
+        "m-8"
+      ],
+      "at": 1796583000000,
+      "mode": "model"
+    }
+  },
+  "worldSha256": "6946fdbd32a52a156543d2cfd9b5533d09f8495ecb0b53c3430ada5cdacb14ae",
+  "restoreEqual": true,
+  "calls": [
+    {
+      "id": "01-understand-e50edd63f3d7",
+      "task": "understand",
+      "inputSha256": "e50edd63f3d74b9cfa0ca66a2842c1a0c82b5556fe096ac52e099b1ea158d947",
+      "outputSha256": "48dc0325be3f41c520c88a47433ea79e8b13f34c7ac8835a9ec0c8cd3a32bbd6",
+      "inputBytes": 1345,
+      "outputBytes": 103,
+      "request": "research/p1/agent-run/boundary/01-understand-e50edd63f3d7.request.json",
+      "response": "research/p1/agent-run/boundary/01-understand-e50edd63f3d7.response.txt"
+    },
+    {
+      "id": "02-express-69e5dfe855cc",
+      "task": "express",
+      "inputSha256": "69e5dfe855cc5861dde2b4f52e90210ea7f04a4de2a156ae77ff9d9c98df5562",
+      "outputSha256": "fd3eb31bc6efb0df2ba8bdde7122df9ac9ddb09ffb922f9af2b7b14fb12115d3",
+      "inputBytes": 2699,
+      "outputBytes": 203,
+      "request": "research/p1/agent-run/boundary/02-express-69e5dfe855cc.request.json",
+      "response": "research/p1/agent-run/boundary/02-express-69e5dfe855cc.response.txt"
+    }
+  ]
+}

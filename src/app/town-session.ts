@@ -6,11 +6,14 @@ import { cardIdentity } from "../interaction/persona.ts";
 import { startInteractionWorld } from "../interaction/runtime.ts";
 import { sameJson } from "../core/json.ts";
 import { townCards, castIds } from "../content/town/cast.ts";
+import { crisisInputGuards } from "../content/town/crises.ts";
 import { townLife } from "../content/town/life.ts";
 import { assertTownRestore, bootTown, installTown, observeTown, townEnding, townStart } from "../content/town/simulation.ts";
 import { claims, daily, initial, invite, opening } from "../content/town/stories.ts";
 import { townStoryPlanner } from "../content/town/story-planner.ts";
 import { plannerClaims } from "../interaction/story-planner.ts";
+import { guardPersonalDefinition, guardPersonalInput, observePersonalAction, reviewPersonalGoals } from "../story/personal-goals.ts";
+import { assertGoalRestore } from "../story/goal-restore.ts";
 import { storyView } from "../story/runtime.ts";
 
 export function officialTown() {
@@ -33,7 +36,10 @@ export function officialTown() {
   };
   options.offers.read = invite({id:"read-with-player",action:"library-read",place:"library",actors:["lead"],
     start:0,latest:1350,interest:"detective",base:33});
-  const def = createDivineInteraction({life,options,stories:{opening,initial,daily,activity:observeTown,
+  const def = createDivineInteraction({life,options,stories:{opening,initial,daily,review:reviewPersonalGoals,
+    activity(ctx,life,change,publish) { observeTown(ctx,life,change,publish); observePersonalAction(ctx,life,change,publish); },
+    externalDefinition(d) { guardPersonalDefinition(d); crisisInputGuards.externalDefinition?.(d); },
+    externalInput(raw) { guardPersonalInput(raw); crisisInputGuards.externalInput?.(raw); },
     limits:{active:22,maxMinutes:366*1440,importantPerDay:6}}},{
     policy:defaultPolicy(),scheduledStages:["environment","resources","opportunities","final"],
     opportunities:{
@@ -51,7 +57,9 @@ export function officialTown() {
     if (snapshot.world.ruleset===def.registry.id) assertTownRestore(snapshot,life);
     const engine=def.restore(snapshot);
     const ending=townEnding(engine);
-    const mark=storyView(engine).facts.filter(f=>f.tag==="mio-good" || f.tag==="mio-bad").at(-1);
+    const story=storyView(engine);
+    assertGoalRestore(snapshot,life,story);
+    const mark=story.facts.filter(f=>f.tag==="mio-good" || f.tag==="mio-bad").at(-1);
     if (ending && (mark?.tag!=="mio-"+ending.kind || ending.at!==mark.at ||
         !sameJson(ending.causeIds,mark.causes.map(e=>e.id)) || engine.ended && ending.at!==engine.nowMs) || !ending && mark)
       throw new Error("人生档案的终局证据与正式世界不一致");

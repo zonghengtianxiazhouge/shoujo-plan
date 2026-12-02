@@ -1,0 +1,1 @@
+{"candidate":{"kind":"graph","causes":["f-14","f-7"],"nodes":[{"id":"review","kind":"activity","use":"reading","window":[960,1050],"offerAt":900,"next":{"done":"lesson"}},{"id":"lesson","kind":"activity","use":"tutoring","window":[2410,2490],"offerAt":2370,"next":{"done":"completed"}}]}}

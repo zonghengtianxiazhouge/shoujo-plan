@@ -5,14 +5,14 @@ import { icon } from "./icons.ts";
 import type { Icon } from "./icons.ts";
 import { panels } from "./panels.ts";
 import type { Panel } from "./panels.ts";
-import { playerRuntime, RUNTIME_KEY, CAMPUS_RUNTIME_KEY, TOWN_RUNTIME_KEY, TOWN_ARCHIVE_KEY } from "./runtime.ts";
+import { playerRuntime, RUNTIME_KEY, CAMPUS_RUNTIME_KEY, TOWN_RUNTIME_KEY, TOWN_ARCHIVE_KEY, TOWN_TIMELINES_KEY } from "./runtime.ts";
 import { textRenderer } from "./text-renderer.ts";
 import { startTextPlayer } from "./text-shell.ts";
 
 async function startPlayer() {
 const el=<T extends HTMLElement=HTMLElement>(id:string)=>document.getElementById(id) as T;
 for(const elem of document.querySelectorAll<HTMLElement>("[data-icon]")) elem.innerHTML=icon(elem.dataset.icon as Icon);
-let store:Parameters<typeof playerRuntime>[2], archiveStore:WebCache|undefined;
+let store:Parameters<typeof playerRuntime>[2], archiveStore:WebCache|undefined, timelineStore:Parameters<typeof playerRuntime>[7];
 const mode = new URLSearchParams(location.search).get("mode");
 const campusPreview = mode==="campus";
 const formal = !campusPreview && mode!=="mio-campus";
@@ -20,8 +20,13 @@ document.documentElement.toggleAttribute("data-town",formal);
 try {
   store=formal ? await openTownCache(TOWN_RUNTIME_KEY) : new WebCache(localStorage,campusPreview ? CAMPUS_RUNTIME_KEY : RUNTIME_KEY);
 } catch { /* report through the runtime notice */ }
-if(formal)try { archiveStore=new WebCache(localStorage,TOWN_ARCHIVE_KEY); } catch { /* Archive remains downloadable. */ }
-const world=playerRuntime(new Date(),()=>Math.floor(performance.now()),store,campusPreview,formal,archiveStore);
+if(formal) {
+  try { archiveStore=new WebCache(localStorage,TOWN_ARCHIVE_KEY); } catch { /* Archive remains downloadable. */ }
+  try { timelineStore=await openTownCache(TOWN_TIMELINES_KEY); } catch {
+    try { timelineStore=new WebCache(localStorage,TOWN_TIMELINES_KEY); } catch { /* Keep a session-only shelf. */ }
+  }
+}
+const world=playerRuntime(new Date(),()=>Math.floor(performance.now()),store,campusPreview,formal,archiveStore,Date.now,timelineStore);
 if(formal){startTextPlayer(world);return;}
 const text=textRenderer(el("text-view"));
 if(world.game) document.querySelector('[data-panel="memory"] span')!.textContent = "记忆与日记";

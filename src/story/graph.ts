@@ -5,7 +5,7 @@ import { lifeActor } from "../life/runtime.ts";
 import { HOUR, MINUTE } from "../life/types.ts";
 import { chooseSlot, queryValue } from "./queries.ts";
 import type { QueryWorld } from "./queries.ts";
-import type { Check, Lock, Node, Query, Slot } from "./types.ts";
+import type { Appointment, Check, Lock, Node, Query, Slot } from "./types.ts";
 
 export type Proposal = { kind: "wait"; at: number; reasons: string[] }
   | { kind: "branch"; on: string; reasons: string[]; evidence: string[]; score?: number; slot?: Slot }
@@ -37,6 +37,19 @@ function nextFor(w: QueryWorld, q: Query, now: number): number {
   return Infinity;
 }
 
+function nextOffer(w:QueryWorld, offer:Appointment, perform:Node):Appointment {
+  const {actors,action,places,earliest,latest,intervalDays} = offer;
+  let shift=0;
+  if (intervalDays!==undefined) {
+    const period=intervalDays*1440;
+    const now=Math.max((w.ctx.nowMs-w.chain.origin)/MINUTE,perform.start);
+    const lastStart=latest-w.life.actions[action]!.minutes;
+    shift=Math.max(0,Math.ceil((now-lastStart)/period))*period;
+  }
+  // The slot saves this one occurrence. A blocked commitment never rolls over into next week's offer.
+  return {actors,action,places,earliest:earliest+shift,latest:Math.min(latest+shift,perform.end-1)};
+}
+
 export function evaluate(w: QueryWorld, node: Node): Proposal {
   const now = w.ctx.nowMs;
   const end = nodeEnd(w, node);
@@ -55,14 +68,20 @@ export function evaluate(w: QueryWorld, node: Node): Proposal {
     }
   }
   if (reasons.length) return { kind: "wait", at: next, reasons };
+  if (node.routes) {
+    // Same-tick facts can arrive together. Authored order breaks the tie and only the chosen proof is recorded.
+    for (const route of node.routes) {
+      const result = queryValue(w, {type:"fact", tag:route.tag});
+      if (result.evidence) return {kind:"branch", on:route.on, reasons:[], evidence:[...evidence, result.evidence]};
+    }
+    return {kind:"wait", at:end, reasons:node.routes.map(r => "condition:fact:" + r.tag)};
+  }
   if (node.kind === "objective") return { kind: "branch", on: "done", reasons, evidence };
   if (node.kind === "choice") {
     const s = node.score!;
     const accepted = node.branches.find((b) => b.on === "accept")!;
     const target = w.story.definitions[`${w.chain.definition}@${w.chain.version}`]!.nodes[accepted.next];
-    const proposal = node.offer && target ? chooseSlot(w, {
-      ...node.offer, latest: Math.min(node.offer.latest, target.end - 1),
-    }, Math.max(now, time(w, target.start))) : null;
+    const proposal = node.offer && target ? chooseSlot(w, nextOffer(w,node.offer,target), Math.max(now, time(w, target.start))) : null;
     const ratings = [s, ...(node.consents ?? [])].map((rule) => {
       const person = lifeActor(w.ctx, rule.actor);
       const value = rule.base + (person.traits[rule.trait] ?? 0) * rule.weight +

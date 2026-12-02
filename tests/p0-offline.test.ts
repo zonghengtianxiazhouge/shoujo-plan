@@ -193,7 +193,8 @@ test("loading a manual save during offline work discards the old ticket and targ
   p.checkpoint();
   assert.ok(Object.values((f.cache().snapshot.world.attributes[STATE] as InteractionState).jobs).some(j=>j.status === "running"));
   p.load(f.original); late.resolve(page); await old; await new Promise(resolve=>setImmediate(resolve));
-  assert.equal(p.save(),f.original);
+  // The archive branch changes, but the loaded simulation must be exact and ignore the old ticket.
+  assert.deepEqual(readManualSave(p.save()),readManualSave(f.original));
   assert.deepEqual(f.cache().offline,{mode:"program"}); assert.ok(!p.catchingUp);
   p.close();
 });

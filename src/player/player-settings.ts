@@ -84,6 +84,9 @@ const sections: Record<Category,string> = {
     <label class="settings-field settings-rate"><span>在线倍率</span><input id="online-rate" type="number" min="0" max="${maxClockRate.online}" step="0.001" required></label>
     <label class="settings-field settings-rate"><span>离线倍率</span><input id="offline-rate" type="number" min="0" max="${maxClockRate.offline}" step="0.001" required></label>
     <p class="settings-help">在线倍率为 0 到 ${maxClockRate.online}，离线倍率为 0 到 ${maxClockRate.offline}。离开页面后按离线倍率推进，单次最多七个虚拟日。纯程序补算会保留待生成的日记。</p></section>
+    <section class="settings-group"><h3>观察方式</h3>
+      <label class="settings-toggle"><input type="checkbox" id="transparent-mode"><span>通透模式</span></label>
+      <p class="settings-help">在人物页看每个人的状态、目标和行动理由，在档案里读到事态背后的经历。关闭后只显示能从外界看到的生活。</p></section>
     <section class="settings-group"><h3>推进时间</h3><div class="settings-actions">
       <button type="button" id="advance-hour">推进一小时</button><button type="button" id="advance-day">推进一天并写日记</button></div></section>`,
   models: `<p class="settings-intro">默认使用离线示例。验证模型或实际调用可能产生费用。密钥与交流内容仅发往你选择的服务；密钥不保存，刷新或读档后需重新连接。</p>
@@ -98,7 +101,7 @@ const sections: Record<Category,string> = {
       <div class="settings-actions"><label class="settings-file">选择图片<input id="wallpaper-file" type="file" accept="image/png,image/jpeg,image/webp"></label>
       <button type="button" id="clear-wallpaper">移除背景</button></div></section>`,
   saves: `<section class="settings-group"><h3>手动存档</h3>
-    <p>将此刻的世界保存到文件。读取存档会回到文件记录的时间，也会断开当前模型连接。</p>
+    <p>将此刻的世界保存到文件。读取存档会从当时分出一条时间线。此前的生活可在档案中回顾，模型连接需要重新建立。</p>
     <div class="settings-actions"><button type="button" class="settings-primary" id="save-file">保存到文件</button>
       <label class="settings-file">读取文件<input id="load-file" type="file" accept=".json,application/json"></label></div></section>
     <section class="settings-group"><h3>运行缓存</h3><p class="settings-help">浏览器定期记录当前进度，供下次在这里继续。</p>
@@ -216,6 +219,10 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
     notice(where,message);
   }
 
+  input("transparent-mode").onchange=()=>{
+    world.setTransparent(input("transparent-mode").checked);
+    changed("update");
+  };
   button("pause-world").onclick = () => { void run("general",() => world.submit({type:"pause",paused:!getView().paused}).text); };
   for (const channel of rateChannels) {
     const field = input(channel + "-rate");
@@ -447,6 +454,7 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
       for (const category of ["general","models","saves","advanced"] as const) delete notices[category];
       setText(el("settings-note"),notices[active] ?? "");
     }
+    input("transparent-mode").checked=world.transparent;
     const working = Boolean(pending) || world.busy;
     const locked = working || world.ended;
     for (const channel of rateChannels) {

@@ -57,7 +57,9 @@ export function settingsFor(config: ModelConfig, task: Task): ModelSettings {
 export function requestFor(config: ModelConfig, input: ModelInput): TaskRequest {
   const settings = settingsFor(config, input.task);
   const data = isPersonaExpression(input) ? visibleSpeechInput(input.data) : input.data;
-  const system = input.task === "story" && data.planner ? storyPlannerInstructions :
+  const system = input.task === "daily" && Array.isArray(data.goalMenu) ? instructions.daily +
+    ' 可选附加 goal 字段。仅当当天本人亲历或实际获知的证据与某目标相关时，用 {"key":"goalMenu 中的 key","ref":"本人 evidence 中的一条 ref"} 提议今后想试的事，也可省略或写 null。目标由本人之后决定。' :
+    input.task === "story" && data.planner ? storyPlannerInstructions :
     input.task === "understand" && input.data.scopeVersion === 1 ? instructions.understand + scopeInstructions :
     isPersonaExpression(input) ? (data.unconfirmedPast === true ? impressionInstructions : personaInstructions) : instructions[input.task];
   const prompt = JSON.stringify(data);

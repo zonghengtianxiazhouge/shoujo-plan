@@ -1,0 +1,85 @@
+{
+  "file": "mio_basic_rig.blend",
+  "blender": "4.3.2",
+  "armature_count": 1,
+  "rigged_mesh_count": 1,
+  "armatures": [
+    {
+      "name": "Mio_Rig",
+      "bones": 32,
+      "deform_bones": 31,
+      "constraints": 0,
+      "bone_names": [
+        "root",
+        "hips",
+        "spine",
+        "chest",
+        "neck",
+        "head",
+        "clavicle.L",
+        "upper_arm.L",
+        "forearm.L",
+        "hand.L",
+        "clavicle.R",
+        "upper_arm.R",
+        "forearm.R",
+        "hand.R",
+        "hair.back.upper",
+        "hair.back.lower",
+        "hair.front.L.upper",
+        "hair.front.L.lower",
+        "hair.front.R.upper",
+        "hair.front.R.lower",
+        "thigh.L",
+        "shin.L",
+        "foot.L",
+        "toe.L",
+        "skirt.front.L",
+        "skirt.back.L",
+        "thigh.R",
+        "shin.R",
+        "foot.R",
+        "toe.R",
+        "skirt.front.R",
+        "skirt.back.R"
+      ]
+    }
+  ],
+  "meshes": [
+    {
+      "name": "Mio_Mesh",
+      "vertices": 26514,
+      "polygons": 27900,
+      "triangles": 51714,
+      "UV_layers": 1,
+      "vertex_groups": 31,
+      "unweighted_vertices": 0,
+      "max_weight_sum_error": 4.470348358154297e-08,
+      "weights_finite": true,
+      "maximum_influences": 4,
+      "shape_keys": []
+    }
+  ],
+  "images": [
+    {
+      "name": "tripo_image_d8bd5f00_0",
+      "size": [
+        8192,
+        8192
+      ],
+      "packed": true,
+      "has_data": true
+    }
+  ],
+  "actions": [
+    {
+      "name": "Mio_BodyCheck_3s",
+      "frames": [
+        1.0,
+        73.0
+      ],
+      "curves": 28
+    }
+  ],
+  "structural_checks_passed": true
+}

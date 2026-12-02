@@ -4,12 +4,12 @@ import { lifeView } from "../life/runtime.ts";
 import type { LifeConfig } from "../life/types.ts";
 import { activities, lightNames, sceneKeys } from "./catalog.ts";
 import type { Light, Observation, VisiblePerson } from "./types.ts";
+import { primaryRun, townMoment } from "./town.ts";
 
 type Person = ReturnType<typeof lifeView>["people"][number];
 export function currentActivity(person: Person, life: LifeConfig) {
   const active = person.active;
-  const primary = active.find(r => r.id !== life.waitAction && life.actions[r.id]!.channels.includes("body"))
-    ?? active.find(r => r.id !== life.waitAction) ?? active[0];
+  const primary = primaryRun(person, life);
   const asset = !life.economy && primary ? activities[primary.id] : undefined;
   const label = asset?.label ?? (primary ? life.actions[primary.id]!.label : "静静待着");
   const extra = active.filter(r => r !== primary).map(r => (!life.economy ? activities[r.id]?.label : undefined) ?? life.actions[r.id]!.label);
@@ -21,7 +21,8 @@ export function currentActivity(person: Person, life: LifeConfig) {
 }
 
 export function observeWorld(engine: SimulationEngine, life: LifeConfig): Observation {
-  const { now, people, ordinary, environment } = lifeView(engine, life);
+  const view = lifeView(engine, life);
+  const { now, people, ordinary, environment } = view;
   const girl = people.find(p => p.role === "protagonist")!;
   const hour = new Date(now).getUTCHours();
   const light: Light = hour < 6 || hour >= 19 ? "night" : hour < 10 ? "morning" : hour < 17 ? "day" : "evening";
@@ -53,6 +54,7 @@ export function observeWorld(engine: SimulationEngine, life: LifeConfig): Observ
     scene === "room" ? (light === "night" ? "窗外夜色渐深，屋里的一盏灯照亮了书页和床沿。" : `${lightNames[light]}落在窗边，映亮了屋里的一角。`) :
     scene === "shop" ? "柜台和书架之间，留着一条窄窄的过道。" : scene === "street" ? `小路浸在${lightNames[light]}里。` : `这里是${place}。`;
   return { time: now, paused: engine.paused || engine.ended, rate: engine.rate("online"), offlineRate: engine.rate("offline"),
+    ...(life.id === "asakura-town.v1" ? { town:townMoment(life, view, girl) } : {}),
     weather: wet ? "rain" : "dry", light, scene, place, people: [visible(girl), ...peers],
     paragraphs: [setting + peers.map(p=>p.talkingTo===girl.label ? `${p.name}正在和她说话。` : `${p.name}也在这里。`).join(""),
       activity.line + (activity.also.length ? `她也在${activity.also.join("、")}。` : "")] };

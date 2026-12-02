@@ -14,7 +14,7 @@ export type Receipt = { scope?: SpeechScope; at: number; meanings: Meaning[]; di
 export type Turn = { id: string; actor: string; at: number; input: string | null; choice: Choice | null;
   listeningTo?: string; completedSupport?: { at: number; actionRef: string; dependencyChange: number };
   topic: string; receipt: Receipt | null; rolls: Roll[]; frame: Frame | null; reply: (Voice & { at: number; mode: Mode; perspective?: "self-impression" }) | null };
-export type Page = { day: number; actor: string; frame: Frame; result: (Diary & { mode: Mode }) | null };
+export type Page = { goalMenu?: {key:string;label:string}[]; day: number; actor: string; frame: Frame; result: (Diary & { mode: Mode }) | null };
 export type Mode = "mock" | "model";
 export type Job = { id: string; owner: string; actor: string | null; task: Task; created: number; until: number | null;
   status: "waiting" | "ready" | "running" | "failed" | "done" | "expired"; attempt: number; refs: string[];
