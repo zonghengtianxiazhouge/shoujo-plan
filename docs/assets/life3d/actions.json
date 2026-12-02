@@ -1,0 +1,3939 @@
+[
+  {
+    "id": "walk",
+    "label": "步行",
+    "facility": "",
+    "registered": true,
+    "cases": [
+      {
+        "from": "room → street",
+        "scene": "street",
+        "anchor": "walkway",
+        "sequence": [
+          "walk"
+        ],
+        "props": [],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "street → room",
+        "scene": "street",
+        "anchor": "walkway",
+        "sequence": [
+          "walk"
+        ],
+        "props": [],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "chinatsu-home → street",
+        "scene": "street",
+        "anchor": "walkway",
+        "sequence": [
+          "walk"
+        ],
+        "props": [],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "street → chinatsu-home",
+        "scene": "street",
+        "anchor": "walkway",
+        "sequence": [
+          "walk"
+        ],
+        "props": [],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "rina-home → street",
+        "scene": "street",
+        "anchor": "walkway",
+        "sequence": [
+          "walk"
+        ],
+        "props": [],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "street → rina-home",
+        "scene": "street",
+        "anchor": "walkway",
+        "sequence": [
+          "walk"
+        ],
+        "props": [],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "shiori-home → street",
+        "scene": "street",
+        "anchor": "walkway",
+        "sequence": [
+          "walk"
+        ],
+        "props": [],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "street → shiori-home",
+        "scene": "street",
+        "anchor": "walkway",
+        "sequence": [
+          "walk"
+        ],
+        "props": [],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "street → convenience",
+        "scene": "street",
+        "anchor": "walkway",
+        "sequence": [
+          "walk"
+        ],
+        "props": [],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "convenience → street",
+        "scene": "street",
+        "anchor": "walkway",
+        "sequence": [
+          "walk"
+        ],
+        "props": [],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "street → supermarket",
+        "scene": "street",
+        "anchor": "walkway",
+        "sequence": [
+          "walk"
+        ],
+        "props": [],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "supermarket → street",
+        "scene": "street",
+        "anchor": "walkway",
+        "sequence": [
+          "walk"
+        ],
+        "props": [],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "street → school",
+        "scene": "street",
+        "anchor": "walkway",
+        "sequence": [
+          "walk"
+        ],
+        "props": [],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "school → street",
+        "scene": "school",
+        "anchor": "walkway",
+        "sequence": [
+          "walk"
+        ],
+        "props": [],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "school → classroom",
+        "scene": "school",
+        "anchor": "walkway",
+        "sequence": [
+          "walk"
+        ],
+        "props": [],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "classroom → school",
+        "scene": "school",
+        "anchor": "walkway",
+        "sequence": [
+          "walk"
+        ],
+        "props": [],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "school → canteen",
+        "scene": "school",
+        "anchor": "walkway",
+        "sequence": [
+          "walk"
+        ],
+        "props": [],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "canteen → school",
+        "scene": "school",
+        "anchor": "walkway",
+        "sequence": [
+          "walk"
+        ],
+        "props": [],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "school → library",
+        "scene": "school",
+        "anchor": "walkway",
+        "sequence": [
+          "walk"
+        ],
+        "props": [],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "library → school",
+        "scene": "school",
+        "anchor": "walkway",
+        "sequence": [
+          "walk"
+        ],
+        "props": [],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "school → field",
+        "scene": "school",
+        "anchor": "walkway",
+        "sequence": [
+          "walk"
+        ],
+        "props": [],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "field → school",
+        "scene": "school",
+        "anchor": "walkway",
+        "sequence": [
+          "walk"
+        ],
+        "props": [],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "classroom → rooftop",
+        "scene": "school",
+        "anchor": "walkway",
+        "sequence": [
+          "walk"
+        ],
+        "props": [],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "rooftop → classroom",
+        "scene": "school",
+        "anchor": "walkway",
+        "sequence": [
+          "walk"
+        ],
+        "props": [],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "school → commerce",
+        "scene": "school",
+        "anchor": "walkway",
+        "sequence": [
+          "walk"
+        ],
+        "props": [],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "commerce → school",
+        "scene": "commerce",
+        "anchor": "walkway",
+        "sequence": [
+          "walk"
+        ],
+        "props": [],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "school → river",
+        "scene": "school",
+        "anchor": "walkway",
+        "sequence": [
+          "walk"
+        ],
+        "props": [],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "river → school",
+        "scene": "river",
+        "anchor": "walkway",
+        "sequence": [
+          "walk"
+        ],
+        "props": [],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "commerce → leisure",
+        "scene": "commerce",
+        "anchor": "walkway",
+        "sequence": [
+          "walk"
+        ],
+        "props": [],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "leisure → commerce",
+        "scene": "leisure",
+        "anchor": "walkway",
+        "sequence": [
+          "walk"
+        ],
+        "props": [],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "convenience → commerce",
+        "scene": "commerce",
+        "anchor": "walkway",
+        "sequence": [
+          "walk"
+        ],
+        "props": [],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "commerce → convenience",
+        "scene": "commerce",
+        "anchor": "walkway",
+        "sequence": [
+          "walk"
+        ],
+        "props": [],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "supermarket → commerce",
+        "scene": "commerce",
+        "anchor": "walkway",
+        "sequence": [
+          "walk"
+        ],
+        "props": [],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "commerce → supermarket",
+        "scene": "commerce",
+        "anchor": "walkway",
+        "sequence": [
+          "walk"
+        ],
+        "props": [],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "commerce → bookstore",
+        "scene": "commerce",
+        "anchor": "walkway",
+        "sequence": [
+          "walk"
+        ],
+        "props": [],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "bookstore → commerce",
+        "scene": "commerce",
+        "anchor": "walkway",
+        "sequence": [
+          "walk"
+        ],
+        "props": [],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "commerce → cafe",
+        "scene": "commerce",
+        "anchor": "walkway",
+        "sequence": [
+          "walk"
+        ],
+        "props": [],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "cafe → commerce",
+        "scene": "commerce",
+        "anchor": "walkway",
+        "sequence": [
+          "walk"
+        ],
+        "props": [],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "leisure → cinema",
+        "scene": "leisure",
+        "anchor": "walkway",
+        "sequence": [
+          "walk"
+        ],
+        "props": [],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "cinema → leisure",
+        "scene": "leisure",
+        "anchor": "walkway",
+        "sequence": [
+          "walk"
+        ],
+        "props": [],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "leisure → park",
+        "scene": "leisure",
+        "anchor": "walkway",
+        "sequence": [
+          "walk"
+        ],
+        "props": [],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "park → leisure",
+        "scene": "park",
+        "anchor": "walkway",
+        "sequence": [
+          "walk"
+        ],
+        "props": [],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "leisure → river",
+        "scene": "leisure",
+        "anchor": "walkway",
+        "sequence": [
+          "walk"
+        ],
+        "props": [],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "river → leisure",
+        "scene": "river",
+        "anchor": "walkway",
+        "sequence": [
+          "walk"
+        ],
+        "props": [],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "park → river",
+        "scene": "park",
+        "anchor": "walkway",
+        "sequence": [
+          "walk"
+        ],
+        "props": [],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "river → park",
+        "scene": "river",
+        "anchor": "walkway",
+        "sequence": [
+          "walk"
+        ],
+        "props": [],
+        "status": "完整实现",
+        "note": ""
+      }
+    ]
+  },
+  {
+    "id": "idle",
+    "label": "暂时歇一会儿",
+    "facility": "",
+    "registered": true,
+    "cases": [
+      {
+        "from": "street",
+        "scene": "street",
+        "anchor": "default",
+        "sequence": [
+          "breathe"
+        ],
+        "props": [],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "room",
+        "scene": "room",
+        "anchor": "living-room",
+        "sequence": [
+          "sit"
+        ],
+        "props": [],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "chinatsu-home",
+        "scene": "chinatsu-home",
+        "anchor": "default",
+        "sequence": [
+          "breathe"
+        ],
+        "props": [],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "rina-home",
+        "scene": "rina-home",
+        "anchor": "default",
+        "sequence": [
+          "breathe"
+        ],
+        "props": [],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "shiori-home",
+        "scene": "shiori-home",
+        "anchor": "default",
+        "sequence": [
+          "breathe"
+        ],
+        "props": [],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "school",
+        "scene": "school",
+        "anchor": "default",
+        "sequence": [
+          "breathe"
+        ],
+        "props": [],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "classroom",
+        "scene": "classroom",
+        "anchor": "desk",
+        "sequence": [
+          "sit"
+        ],
+        "props": [],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "canteen",
+        "scene": "canteen",
+        "anchor": "default",
+        "sequence": [
+          "breathe"
+        ],
+        "props": [],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "library",
+        "scene": "library",
+        "anchor": "desk",
+        "sequence": [
+          "sit"
+        ],
+        "props": [],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "field",
+        "scene": "field",
+        "anchor": "default",
+        "sequence": [
+          "breathe"
+        ],
+        "props": [],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "rooftop",
+        "scene": "rooftop",
+        "anchor": "default",
+        "sequence": [
+          "breathe"
+        ],
+        "props": [],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "commerce",
+        "scene": "commerce",
+        "anchor": "default",
+        "sequence": [
+          "breathe"
+        ],
+        "props": [],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "convenience",
+        "scene": "convenience",
+        "anchor": "default",
+        "sequence": [
+          "breathe"
+        ],
+        "props": [],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "supermarket",
+        "scene": "supermarket",
+        "anchor": "default",
+        "sequence": [
+          "breathe"
+        ],
+        "props": [],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "bookstore",
+        "scene": "bookstore",
+        "anchor": "default",
+        "sequence": [
+          "breathe"
+        ],
+        "props": [],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "cafe",
+        "scene": "cafe",
+        "anchor": "default",
+        "sequence": [
+          "breathe"
+        ],
+        "props": [],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "leisure",
+        "scene": "leisure",
+        "anchor": "default",
+        "sequence": [
+          "breathe"
+        ],
+        "props": [],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "park",
+        "scene": "park",
+        "anchor": "bench",
+        "sequence": [
+          "bench"
+        ],
+        "props": [],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "river",
+        "scene": "river",
+        "anchor": "default",
+        "sequence": [
+          "breathe"
+        ],
+        "props": [],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "cinema",
+        "scene": "cinema",
+        "anchor": "default",
+        "sequence": [
+          "breathe"
+        ],
+        "props": [],
+        "status": "完整实现",
+        "note": ""
+      }
+    ]
+  },
+  {
+    "id": "drink",
+    "label": "喝水",
+    "facility": "water",
+    "registered": true,
+    "cases": [
+      {
+        "from": "room",
+        "scene": "room",
+        "anchor": "water",
+        "sequence": [
+          "drink"
+        ],
+        "props": [
+          "prop_bottle"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "chinatsu-home",
+        "scene": "chinatsu-home",
+        "anchor": "water",
+        "sequence": [
+          "drink"
+        ],
+        "props": [
+          "prop_bottle"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "rina-home",
+        "scene": "rina-home",
+        "anchor": "water",
+        "sequence": [
+          "drink"
+        ],
+        "props": [
+          "prop_bottle"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "shiori-home",
+        "scene": "shiori-home",
+        "anchor": "water",
+        "sequence": [
+          "drink"
+        ],
+        "props": [
+          "prop_bottle"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "school",
+        "scene": "school",
+        "anchor": "water",
+        "sequence": [
+          "drink"
+        ],
+        "props": [
+          "prop_bottle"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "classroom",
+        "scene": "classroom",
+        "anchor": "water",
+        "sequence": [
+          "drink"
+        ],
+        "props": [
+          "prop_bottle"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "canteen",
+        "scene": "canteen",
+        "anchor": "water",
+        "sequence": [
+          "drink"
+        ],
+        "props": [
+          "prop_bottle"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "library",
+        "scene": "library",
+        "anchor": "water",
+        "sequence": [
+          "drink"
+        ],
+        "props": [
+          "prop_bottle"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "field",
+        "scene": "field",
+        "anchor": "water",
+        "sequence": [
+          "drink"
+        ],
+        "props": [
+          "prop_bottle"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "rooftop",
+        "scene": "rooftop",
+        "anchor": "water",
+        "sequence": [
+          "drink"
+        ],
+        "props": [
+          "prop_bottle"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "convenience",
+        "scene": "convenience",
+        "anchor": "water",
+        "sequence": [
+          "drink"
+        ],
+        "props": [
+          "prop_bottle"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "cafe",
+        "scene": "cafe",
+        "anchor": "water",
+        "sequence": [
+          "drink"
+        ],
+        "props": [
+          "prop_bottle"
+        ],
+        "status": "完整实现",
+        "note": ""
+      }
+    ]
+  },
+  {
+    "id": "sleep",
+    "label": "睡觉",
+    "facility": "bed",
+    "registered": true,
+    "cases": [
+      {
+        "from": "room",
+        "scene": "room",
+        "anchor": "bed",
+        "sequence": [
+          "sleep"
+        ],
+        "props": [],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "chinatsu-home",
+        "scene": "chinatsu-home",
+        "anchor": "bed",
+        "sequence": [
+          "sleep"
+        ],
+        "props": [],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "rina-home",
+        "scene": "rina-home",
+        "anchor": "bed",
+        "sequence": [
+          "sleep"
+        ],
+        "props": [],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "shiori-home",
+        "scene": "shiori-home",
+        "anchor": "bed",
+        "sequence": [
+          "sleep"
+        ],
+        "props": [],
+        "status": "完整实现",
+        "note": ""
+      }
+    ]
+  },
+  {
+    "id": "rest",
+    "label": "靠在沙发上休息",
+    "facility": "living-room",
+    "registered": true,
+    "cases": [
+      {
+        "from": "room",
+        "scene": "room",
+        "anchor": "living-room",
+        "sequence": [
+          "sit"
+        ],
+        "props": [],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "chinatsu-home",
+        "scene": "chinatsu-home",
+        "anchor": "living-room",
+        "sequence": [
+          "sit"
+        ],
+        "props": [],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "rina-home",
+        "scene": "rina-home",
+        "anchor": "living-room",
+        "sequence": [
+          "sit"
+        ],
+        "props": [],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "shiori-home",
+        "scene": "shiori-home",
+        "anchor": "living-room",
+        "sequence": [
+          "sit"
+        ],
+        "props": [],
+        "status": "完整实现",
+        "note": ""
+      }
+    ]
+  },
+  {
+    "id": "prepare",
+    "label": "在书桌前准备明天的课程",
+    "facility": "desk",
+    "registered": true,
+    "cases": [
+      {
+        "from": "room",
+        "scene": "room",
+        "anchor": "desk",
+        "sequence": [
+          "write",
+          "write",
+          "lesson"
+        ],
+        "props": [
+          "prop_ink",
+          "prop_notes",
+          "prop_pen"
+        ],
+        "status": "完整实现",
+        "note": ""
+      }
+    ]
+  },
+  {
+    "id": "morning-reading",
+    "label": "参加晨读",
+    "facility": "desk",
+    "registered": true,
+    "cases": [
+      {
+        "from": "classroom",
+        "scene": "classroom",
+        "anchor": "desk",
+        "sequence": [
+          "read",
+          "read",
+          "flip"
+        ],
+        "props": [
+          "prop_novel",
+          "prop_page"
+        ],
+        "status": "完整实现",
+        "note": ""
+      }
+    ]
+  },
+  {
+    "id": "morning-class",
+    "label": "上上午的课",
+    "facility": "desk",
+    "registered": true,
+    "cases": [
+      {
+        "from": "classroom",
+        "scene": "classroom",
+        "anchor": "desk",
+        "sequence": [
+          "lesson",
+          "lesson",
+          "write"
+        ],
+        "props": [
+          "prop_notes",
+          "prop_ink",
+          "prop_pen"
+        ],
+        "status": "完整实现",
+        "note": ""
+      }
+    ]
+  },
+  {
+    "id": "afternoon-class",
+    "label": "上下午的课",
+    "facility": "desk",
+    "registered": true,
+    "cases": [
+      {
+        "from": "classroom",
+        "scene": "classroom",
+        "anchor": "desk",
+        "sequence": [
+          "lesson",
+          "lesson",
+          "write"
+        ],
+        "props": [
+          "prop_notes",
+          "prop_ink",
+          "prop_pen"
+        ],
+        "status": "完整实现",
+        "note": ""
+      }
+    ]
+  },
+  {
+    "id": "homework",
+    "label": "整理笔记和作业",
+    "facility": "desk",
+    "registered": true,
+    "cases": [
+      {
+        "from": "room",
+        "scene": "room",
+        "anchor": "desk",
+        "sequence": [
+          "write",
+          "write",
+          "lesson"
+        ],
+        "props": [
+          "prop_ink",
+          "prop_notes",
+          "prop_pen"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "chinatsu-home",
+        "scene": "chinatsu-home",
+        "anchor": "desk",
+        "sequence": [
+          "write",
+          "write",
+          "lesson"
+        ],
+        "props": [
+          "prop_ink",
+          "prop_notes",
+          "prop_pen"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "rina-home",
+        "scene": "rina-home",
+        "anchor": "desk",
+        "sequence": [
+          "write",
+          "write",
+          "lesson"
+        ],
+        "props": [
+          "prop_ink",
+          "prop_notes",
+          "prop_pen"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "shiori-home",
+        "scene": "shiori-home",
+        "anchor": "desk",
+        "sequence": [
+          "write",
+          "write",
+          "lesson"
+        ],
+        "props": [
+          "prop_ink",
+          "prop_notes",
+          "prop_pen"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "classroom",
+        "scene": "classroom",
+        "anchor": "desk",
+        "sequence": [
+          "write",
+          "write",
+          "lesson"
+        ],
+        "props": [
+          "prop_ink",
+          "prop_notes",
+          "prop_pen"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "library",
+        "scene": "library",
+        "anchor": "desk",
+        "sequence": [
+          "write",
+          "write",
+          "lesson"
+        ],
+        "props": [
+          "prop_ink",
+          "prop_notes",
+          "prop_pen"
+        ],
+        "status": "完整实现",
+        "note": ""
+      }
+    ]
+  },
+  {
+    "id": "library-study",
+    "label": "在图书馆补笔记",
+    "facility": "desk",
+    "registered": true,
+    "cases": [
+      {
+        "from": "library",
+        "scene": "library",
+        "anchor": "desk",
+        "sequence": [
+          "write",
+          "write",
+          "lesson"
+        ],
+        "props": [
+          "prop_ink",
+          "prop_notes",
+          "prop_pen"
+        ],
+        "status": "完整实现",
+        "note": ""
+      }
+    ]
+  },
+  {
+    "id": "school-board",
+    "label": "看校门口的通知",
+    "facility": "notice-board",
+    "registered": true,
+    "cases": [
+      {
+        "from": "school",
+        "scene": "school",
+        "anchor": "notice-board",
+        "sequence": [
+          "gaze"
+        ],
+        "props": [],
+        "status": "完整实现",
+        "note": ""
+      }
+    ]
+  },
+  {
+    "id": "team-project",
+    "label": "整理小组作业的分工记录",
+    "facility": "desk",
+    "registered": true,
+    "cases": [
+      {
+        "from": "library",
+        "scene": "library",
+        "anchor": "desk",
+        "sequence": [
+          "write",
+          "write",
+          "lesson"
+        ],
+        "props": [
+          "prop_ink",
+          "prop_notes",
+          "prop_pen"
+        ],
+        "status": "完整实现",
+        "note": ""
+      }
+    ]
+  },
+  {
+    "id": "compare-roles",
+    "label": "一起核对小组作业的分工表",
+    "facility": "desk",
+    "registered": true,
+    "cases": [
+      {
+        "from": "classroom",
+        "scene": "classroom",
+        "anchor": "desk",
+        "sequence": [
+          "lesson",
+          "talk_sit",
+          "listen_sit",
+          "write"
+        ],
+        "props": [
+          "prop_notes",
+          "prop_ink",
+          "prop_pen"
+        ],
+        "status": "通用动作回退",
+        "note": "以交谈与记笔记示意核对"
+      }
+    ]
+  },
+  {
+    "id": "school-exam",
+    "label": "做一次阶段测验",
+    "facility": "desk",
+    "registered": true,
+    "cases": [
+      {
+        "from": "classroom",
+        "scene": "classroom",
+        "anchor": "desk",
+        "sequence": [
+          "write"
+        ],
+        "props": [
+          "prop_ink",
+          "prop_notes",
+          "prop_pen"
+        ],
+        "status": "完整实现",
+        "note": ""
+      }
+    ]
+  },
+  {
+    "id": "library-read",
+    "label": "在图书馆读书并记几句",
+    "facility": "shelves",
+    "registered": true,
+    "cases": [
+      {
+        "from": "library",
+        "scene": "library",
+        "anchor": "desk",
+        "sequence": [
+          "read",
+          "flip",
+          "write"
+        ],
+        "props": [
+          "prop_novel",
+          "prop_page",
+          "prop_ink",
+          "prop_notes",
+          "prop_pen"
+        ],
+        "status": "完整实现",
+        "note": ""
+      }
+    ]
+  },
+  {
+    "id": "browse-books",
+    "label": "在书架之间挑书",
+    "facility": "shelves",
+    "registered": true,
+    "cases": [
+      {
+        "from": "bookstore",
+        "scene": "bookstore",
+        "anchor": "shelves",
+        "sequence": [
+          "browse",
+          "choose"
+        ],
+        "props": [],
+        "status": "完整实现",
+        "note": ""
+      }
+    ]
+  },
+  {
+    "id": "buy-novel",
+    "label": "买一本小说",
+    "facility": "counter",
+    "registered": true,
+    "cases": [
+      {
+        "from": "bookstore",
+        "scene": "bookstore",
+        "anchor": "counter",
+        "sequence": [
+          "buy"
+        ],
+        "props": [
+          "prop_phone"
+        ],
+        "status": "完整实现",
+        "note": ""
+      }
+    ]
+  },
+  {
+    "id": "read",
+    "label": "读推理小说",
+    "facility": "desk",
+    "registered": true,
+    "cases": [
+      {
+        "from": "room",
+        "scene": "room",
+        "anchor": "desk",
+        "sequence": [
+          "read",
+          "read",
+          "flip"
+        ],
+        "props": [
+          "prop_novel",
+          "prop_page"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "chinatsu-home",
+        "scene": "chinatsu-home",
+        "anchor": "desk",
+        "sequence": [
+          "read",
+          "read",
+          "flip"
+        ],
+        "props": [
+          "prop_novel",
+          "prop_page"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "rina-home",
+        "scene": "rina-home",
+        "anchor": "desk",
+        "sequence": [
+          "read",
+          "read",
+          "flip"
+        ],
+        "props": [
+          "prop_novel",
+          "prop_page"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "shiori-home",
+        "scene": "shiori-home",
+        "anchor": "desk",
+        "sequence": [
+          "read",
+          "read",
+          "flip"
+        ],
+        "props": [
+          "prop_novel",
+          "prop_page"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "classroom",
+        "scene": "classroom",
+        "anchor": "desk",
+        "sequence": [
+          "read",
+          "read",
+          "flip"
+        ],
+        "props": [
+          "prop_novel",
+          "prop_page"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "library",
+        "scene": "library",
+        "anchor": "desk",
+        "sequence": [
+          "read",
+          "read",
+          "flip"
+        ],
+        "props": [
+          "prop_novel",
+          "prop_page"
+        ],
+        "status": "完整实现",
+        "note": ""
+      }
+    ]
+  },
+  {
+    "id": "sketch",
+    "label": "在速写本上画几笔",
+    "facility": "desk",
+    "registered": true,
+    "cases": [
+      {
+        "from": "room",
+        "scene": "room",
+        "anchor": "desk",
+        "sequence": [
+          "draw"
+        ],
+        "props": [
+          "prop_ink",
+          "prop_pencil",
+          "prop_sketch"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "chinatsu-home",
+        "scene": "chinatsu-home",
+        "anchor": "desk",
+        "sequence": [
+          "draw"
+        ],
+        "props": [
+          "prop_ink",
+          "prop_pencil",
+          "prop_sketch"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "rina-home",
+        "scene": "rina-home",
+        "anchor": "desk",
+        "sequence": [
+          "draw"
+        ],
+        "props": [
+          "prop_ink",
+          "prop_pencil",
+          "prop_sketch"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "shiori-home",
+        "scene": "shiori-home",
+        "anchor": "desk",
+        "sequence": [
+          "draw"
+        ],
+        "props": [
+          "prop_ink",
+          "prop_pencil",
+          "prop_sketch"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "classroom",
+        "scene": "classroom",
+        "anchor": "desk",
+        "sequence": [
+          "draw"
+        ],
+        "props": [
+          "prop_ink",
+          "prop_pencil",
+          "prop_sketch"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "library",
+        "scene": "library",
+        "anchor": "desk",
+        "sequence": [
+          "draw"
+        ],
+        "props": [
+          "prop_ink",
+          "prop_pencil",
+          "prop_sketch"
+        ],
+        "status": "完整实现",
+        "note": ""
+      }
+    ]
+  },
+  {
+    "id": "listen-music",
+    "label": "戴着耳机听音乐",
+    "facility": "living-room",
+    "registered": true,
+    "cases": [
+      {
+        "from": "room",
+        "scene": "room",
+        "anchor": "living-room",
+        "sequence": [
+          "music"
+        ],
+        "props": [
+          "prop_phones"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "chinatsu-home",
+        "scene": "chinatsu-home",
+        "anchor": "living-room",
+        "sequence": [
+          "music"
+        ],
+        "props": [
+          "prop_phones"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "rina-home",
+        "scene": "rina-home",
+        "anchor": "living-room",
+        "sequence": [
+          "music"
+        ],
+        "props": [
+          "prop_phones"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "shiori-home",
+        "scene": "shiori-home",
+        "anchor": "living-room",
+        "sequence": [
+          "music"
+        ],
+        "props": [
+          "prop_phones"
+        ],
+        "status": "完整实现",
+        "note": ""
+      }
+    ]
+  },
+  {
+    "id": "listen-rain",
+    "label": "在窗边听雨",
+    "facility": "living-room",
+    "registered": true,
+    "cases": [
+      {
+        "from": "room",
+        "scene": "room",
+        "anchor": "window",
+        "sequence": [
+          "window"
+        ],
+        "props": [],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "chinatsu-home",
+        "scene": "chinatsu-home",
+        "anchor": "window",
+        "sequence": [
+          "window"
+        ],
+        "props": [],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "rina-home",
+        "scene": "rina-home",
+        "anchor": "window",
+        "sequence": [
+          "window"
+        ],
+        "props": [],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "shiori-home",
+        "scene": "shiori-home",
+        "anchor": "window",
+        "sequence": [
+          "window"
+        ],
+        "props": [],
+        "status": "完整实现",
+        "note": ""
+      }
+    ]
+  },
+  {
+    "id": "balcony-view",
+    "label": "在阳台看会儿天色",
+    "facility": "balcony",
+    "registered": true,
+    "cases": [
+      {
+        "from": "room",
+        "scene": "room",
+        "anchor": "balcony",
+        "sequence": [
+          "window"
+        ],
+        "props": [],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "chinatsu-home",
+        "scene": "chinatsu-home",
+        "anchor": "balcony",
+        "sequence": [
+          "window"
+        ],
+        "props": [],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "rina-home",
+        "scene": "rina-home",
+        "anchor": "balcony",
+        "sequence": [
+          "window"
+        ],
+        "props": [],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "shiori-home",
+        "scene": "shiori-home",
+        "anchor": "balcony",
+        "sequence": [
+          "window"
+        ],
+        "props": [],
+        "status": "完整实现",
+        "note": ""
+      }
+    ]
+  },
+  {
+    "id": "tidy",
+    "label": "收拾房间和书桌",
+    "facility": "living-room",
+    "registered": true,
+    "cases": [
+      {
+        "from": "room",
+        "scene": "room",
+        "anchor": "tidy",
+        "sequence": [
+          "tidy"
+        ],
+        "props": [
+          "prop_cloth"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "room",
+        "scene": "room",
+        "anchor": "bedding",
+        "sequence": [
+          "make_bed"
+        ],
+        "props": [],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "chinatsu-home",
+        "scene": "chinatsu-home",
+        "anchor": "tidy",
+        "sequence": [
+          "tidy"
+        ],
+        "props": [
+          "prop_cloth"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "chinatsu-home",
+        "scene": "chinatsu-home",
+        "anchor": "bedding",
+        "sequence": [
+          "make_bed"
+        ],
+        "props": [],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "rina-home",
+        "scene": "rina-home",
+        "anchor": "tidy",
+        "sequence": [
+          "tidy"
+        ],
+        "props": [
+          "prop_cloth"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "rina-home",
+        "scene": "rina-home",
+        "anchor": "bedding",
+        "sequence": [
+          "make_bed"
+        ],
+        "props": [],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "shiori-home",
+        "scene": "shiori-home",
+        "anchor": "tidy",
+        "sequence": [
+          "tidy"
+        ],
+        "props": [
+          "prop_cloth"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "shiori-home",
+        "scene": "shiori-home",
+        "anchor": "bedding",
+        "sequence": [
+          "make_bed"
+        ],
+        "props": [],
+        "status": "完整实现",
+        "note": ""
+      }
+    ]
+  },
+  {
+    "id": "wash",
+    "label": "简单洗漱",
+    "facility": "bath",
+    "registered": true,
+    "cases": [
+      {
+        "from": "room",
+        "scene": "room",
+        "anchor": "bath",
+        "sequence": [
+          "wash"
+        ],
+        "props": [
+          "prop_towel"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "chinatsu-home",
+        "scene": "chinatsu-home",
+        "anchor": "bath",
+        "sequence": [
+          "wash"
+        ],
+        "props": [
+          "prop_towel"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "rina-home",
+        "scene": "rina-home",
+        "anchor": "bath",
+        "sequence": [
+          "wash"
+        ],
+        "props": [
+          "prop_towel"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "shiori-home",
+        "scene": "shiori-home",
+        "anchor": "bath",
+        "sequence": [
+          "wash"
+        ],
+        "props": [
+          "prop_towel"
+        ],
+        "status": "完整实现",
+        "note": ""
+      }
+    ]
+  },
+  {
+    "id": "shower",
+    "label": "洗澡并换上干净衣服",
+    "facility": "bath",
+    "registered": true,
+    "cases": [
+      {
+        "from": "room",
+        "scene": "room",
+        "anchor": "privacy",
+        "sequence": [],
+        "props": [],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "chinatsu-home",
+        "scene": "chinatsu-home",
+        "anchor": "privacy",
+        "sequence": [],
+        "props": [],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "rina-home",
+        "scene": "rina-home",
+        "anchor": "privacy",
+        "sequence": [],
+        "props": [],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "shiori-home",
+        "scene": "shiori-home",
+        "anchor": "privacy",
+        "sequence": [],
+        "props": [],
+        "status": "完整实现",
+        "note": ""
+      }
+    ]
+  },
+  {
+    "id": "laundry",
+    "label": "把洗好的衣服晾到阳台",
+    "facility": "balcony",
+    "registered": true,
+    "cases": [
+      {
+        "from": "room",
+        "scene": "room",
+        "anchor": "laundry",
+        "sequence": [
+          "laundry"
+        ],
+        "props": [
+          "prop_shirt"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "chinatsu-home",
+        "scene": "chinatsu-home",
+        "anchor": "laundry",
+        "sequence": [
+          "laundry"
+        ],
+        "props": [
+          "prop_shirt"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "rina-home",
+        "scene": "rina-home",
+        "anchor": "laundry",
+        "sequence": [
+          "laundry"
+        ],
+        "props": [
+          "prop_shirt"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "shiori-home",
+        "scene": "shiori-home",
+        "anchor": "laundry",
+        "sequence": [
+          "laundry"
+        ],
+        "props": [
+          "prop_shirt"
+        ],
+        "status": "完整实现",
+        "note": ""
+      }
+    ]
+  },
+  {
+    "id": "cups",
+    "label": "烧水并清洗餐具",
+    "facility": "kitchen",
+    "registered": true,
+    "cases": [
+      {
+        "from": "room",
+        "scene": "room",
+        "anchor": "sink",
+        "sequence": [
+          "dishes"
+        ],
+        "props": [
+          "prop_plate",
+          "prop_sponge"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "chinatsu-home",
+        "scene": "chinatsu-home",
+        "anchor": "sink",
+        "sequence": [
+          "dishes"
+        ],
+        "props": [
+          "prop_plate",
+          "prop_sponge"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "rina-home",
+        "scene": "rina-home",
+        "anchor": "sink",
+        "sequence": [
+          "dishes"
+        ],
+        "props": [
+          "prop_plate",
+          "prop_sponge"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "shiori-home",
+        "scene": "shiori-home",
+        "anchor": "sink",
+        "sequence": [
+          "dishes"
+        ],
+        "props": [
+          "prop_plate",
+          "prop_sponge"
+        ],
+        "status": "完整实现",
+        "note": ""
+      }
+    ]
+  },
+  {
+    "id": "cook",
+    "label": "煮一顿简易家常饭",
+    "facility": "kitchen",
+    "registered": true,
+    "cases": [
+      {
+        "from": "room",
+        "scene": "room",
+        "anchor": "prep",
+        "sequence": [
+          "cook_prep"
+        ],
+        "props": [
+          "prop_chopper",
+          "prop_round",
+          "prop_vegetables"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "room",
+        "scene": "room",
+        "anchor": "kitchen",
+        "sequence": [
+          "cook"
+        ],
+        "props": [
+          "prop_ladle",
+          "prop_pan"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "chinatsu-home",
+        "scene": "chinatsu-home",
+        "anchor": "prep",
+        "sequence": [
+          "cook_prep"
+        ],
+        "props": [
+          "prop_chopper",
+          "prop_round",
+          "prop_vegetables"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "chinatsu-home",
+        "scene": "chinatsu-home",
+        "anchor": "kitchen",
+        "sequence": [
+          "cook"
+        ],
+        "props": [
+          "prop_ladle",
+          "prop_pan"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "rina-home",
+        "scene": "rina-home",
+        "anchor": "prep",
+        "sequence": [
+          "cook_prep"
+        ],
+        "props": [
+          "prop_chopper",
+          "prop_round",
+          "prop_vegetables"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "rina-home",
+        "scene": "rina-home",
+        "anchor": "kitchen",
+        "sequence": [
+          "cook"
+        ],
+        "props": [
+          "prop_ladle",
+          "prop_pan"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "shiori-home",
+        "scene": "shiori-home",
+        "anchor": "prep",
+        "sequence": [
+          "cook_prep"
+        ],
+        "props": [
+          "prop_chopper",
+          "prop_round",
+          "prop_vegetables"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "shiori-home",
+        "scene": "shiori-home",
+        "anchor": "kitchen",
+        "sequence": [
+          "cook"
+        ],
+        "props": [
+          "prop_ladle",
+          "prop_pan"
+        ],
+        "status": "完整实现",
+        "note": ""
+      }
+    ]
+  },
+  {
+    "id": "cook-fresh",
+    "label": "用新鲜食材做饭",
+    "facility": "kitchen",
+    "registered": true,
+    "cases": [
+      {
+        "from": "room",
+        "scene": "room",
+        "anchor": "prep",
+        "sequence": [
+          "cook_prep"
+        ],
+        "props": [
+          "prop_chopper",
+          "prop_round",
+          "prop_vegetables"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "room",
+        "scene": "room",
+        "anchor": "kitchen",
+        "sequence": [
+          "cook"
+        ],
+        "props": [
+          "prop_ladle",
+          "prop_pan"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "chinatsu-home",
+        "scene": "chinatsu-home",
+        "anchor": "prep",
+        "sequence": [
+          "cook_prep"
+        ],
+        "props": [
+          "prop_chopper",
+          "prop_round",
+          "prop_vegetables"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "chinatsu-home",
+        "scene": "chinatsu-home",
+        "anchor": "kitchen",
+        "sequence": [
+          "cook"
+        ],
+        "props": [
+          "prop_ladle",
+          "prop_pan"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "rina-home",
+        "scene": "rina-home",
+        "anchor": "prep",
+        "sequence": [
+          "cook_prep"
+        ],
+        "props": [
+          "prop_chopper",
+          "prop_round",
+          "prop_vegetables"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "rina-home",
+        "scene": "rina-home",
+        "anchor": "kitchen",
+        "sequence": [
+          "cook"
+        ],
+        "props": [
+          "prop_ladle",
+          "prop_pan"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "shiori-home",
+        "scene": "shiori-home",
+        "anchor": "prep",
+        "sequence": [
+          "cook_prep"
+        ],
+        "props": [
+          "prop_chopper",
+          "prop_round",
+          "prop_vegetables"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "shiori-home",
+        "scene": "shiori-home",
+        "anchor": "kitchen",
+        "sequence": [
+          "cook"
+        ],
+        "props": [
+          "prop_ladle",
+          "prop_pan"
+        ],
+        "status": "完整实现",
+        "note": ""
+      }
+    ]
+  },
+  {
+    "id": "eat-home",
+    "label": "吃自己做的饭",
+    "facility": "table",
+    "registered": true,
+    "cases": [
+      {
+        "from": "room",
+        "scene": "room",
+        "anchor": "table",
+        "sequence": [
+          "eat"
+        ],
+        "props": [
+          "prop_bento",
+          "prop_bite",
+          "prop_spoon"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "chinatsu-home",
+        "scene": "chinatsu-home",
+        "anchor": "table",
+        "sequence": [
+          "eat"
+        ],
+        "props": [
+          "prop_bento",
+          "prop_bite",
+          "prop_spoon"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "rina-home",
+        "scene": "rina-home",
+        "anchor": "table",
+        "sequence": [
+          "eat"
+        ],
+        "props": [
+          "prop_bento",
+          "prop_bite",
+          "prop_spoon"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "shiori-home",
+        "scene": "shiori-home",
+        "anchor": "table",
+        "sequence": [
+          "eat"
+        ],
+        "props": [
+          "prop_bento",
+          "prop_bite",
+          "prop_spoon"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "canteen",
+        "scene": "canteen",
+        "anchor": "table",
+        "sequence": [
+          "eat"
+        ],
+        "props": [
+          "prop_bento",
+          "prop_bite",
+          "prop_spoon"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "library",
+        "scene": "library",
+        "anchor": "table",
+        "sequence": [
+          "eat"
+        ],
+        "props": [
+          "prop_bento",
+          "prop_bite",
+          "prop_spoon"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "convenience",
+        "scene": "convenience",
+        "anchor": "table",
+        "sequence": [
+          "eat"
+        ],
+        "props": [
+          "prop_bento",
+          "prop_bite",
+          "prop_spoon"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "cafe",
+        "scene": "cafe",
+        "anchor": "table",
+        "sequence": [
+          "eat"
+        ],
+        "props": [
+          "prop_bento",
+          "prop_bite",
+          "prop_spoon"
+        ],
+        "status": "完整实现",
+        "note": ""
+      }
+    ]
+  },
+  {
+    "id": "eat-lunch",
+    "label": "在食堂吃午餐",
+    "facility": "table",
+    "registered": true,
+    "cases": [
+      {
+        "from": "canteen",
+        "scene": "canteen",
+        "anchor": "table",
+        "sequence": [
+          "eat"
+        ],
+        "props": [
+          "prop_bento",
+          "prop_bite",
+          "prop_spoon"
+        ],
+        "status": "完整实现",
+        "note": ""
+      }
+    ]
+  },
+  {
+    "id": "eat-bento",
+    "label": "吃便利店便当",
+    "facility": "table",
+    "registered": true,
+    "cases": [
+      {
+        "from": "room",
+        "scene": "room",
+        "anchor": "table",
+        "sequence": [
+          "eat"
+        ],
+        "props": [
+          "prop_bento",
+          "prop_bite",
+          "prop_spoon"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "chinatsu-home",
+        "scene": "chinatsu-home",
+        "anchor": "table",
+        "sequence": [
+          "eat"
+        ],
+        "props": [
+          "prop_bento",
+          "prop_bite",
+          "prop_spoon"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "rina-home",
+        "scene": "rina-home",
+        "anchor": "table",
+        "sequence": [
+          "eat"
+        ],
+        "props": [
+          "prop_bento",
+          "prop_bite",
+          "prop_spoon"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "shiori-home",
+        "scene": "shiori-home",
+        "anchor": "table",
+        "sequence": [
+          "eat"
+        ],
+        "props": [
+          "prop_bento",
+          "prop_bite",
+          "prop_spoon"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "canteen",
+        "scene": "canteen",
+        "anchor": "table",
+        "sequence": [
+          "eat"
+        ],
+        "props": [
+          "prop_bento",
+          "prop_bite",
+          "prop_spoon"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "library",
+        "scene": "library",
+        "anchor": "table",
+        "sequence": [
+          "eat"
+        ],
+        "props": [
+          "prop_bento",
+          "prop_bite",
+          "prop_spoon"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "convenience",
+        "scene": "convenience",
+        "anchor": "table",
+        "sequence": [
+          "eat"
+        ],
+        "props": [
+          "prop_bento",
+          "prop_bite",
+          "prop_spoon"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "cafe",
+        "scene": "cafe",
+        "anchor": "table",
+        "sequence": [
+          "eat"
+        ],
+        "props": [
+          "prop_bento",
+          "prop_bite",
+          "prop_spoon"
+        ],
+        "status": "完整实现",
+        "note": ""
+      }
+    ]
+  },
+  {
+    "id": "buy-lunch",
+    "label": "在食堂买午餐",
+    "facility": "counter",
+    "registered": true,
+    "cases": [
+      {
+        "from": "canteen",
+        "scene": "canteen",
+        "anchor": "counter",
+        "sequence": [
+          "buy"
+        ],
+        "props": [
+          "prop_phone"
+        ],
+        "status": "完整实现",
+        "note": ""
+      }
+    ]
+  },
+  {
+    "id": "buy-bento",
+    "label": "买一份便当",
+    "facility": "counter",
+    "registered": true,
+    "cases": [
+      {
+        "from": "convenience",
+        "scene": "convenience",
+        "anchor": "shelves",
+        "sequence": [
+          "choose"
+        ],
+        "props": [],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "convenience",
+        "scene": "convenience",
+        "anchor": "counter",
+        "sequence": [
+          "buy"
+        ],
+        "props": [
+          "prop_phone"
+        ],
+        "status": "完整实现",
+        "note": ""
+      }
+    ]
+  },
+  {
+    "id": "staples",
+    "label": "到超市买基础食材",
+    "facility": "counter",
+    "registered": true,
+    "cases": [
+      {
+        "from": "supermarket",
+        "scene": "supermarket",
+        "anchor": "shelves",
+        "sequence": [
+          "choose"
+        ],
+        "props": [],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "supermarket",
+        "scene": "supermarket",
+        "anchor": "counter",
+        "sequence": [
+          "buy"
+        ],
+        "props": [
+          "prop_phone"
+        ],
+        "status": "完整实现",
+        "note": ""
+      }
+    ]
+  },
+  {
+    "id": "fresh",
+    "label": "到超市挑点新鲜食材",
+    "facility": "counter",
+    "registered": true,
+    "cases": [
+      {
+        "from": "supermarket",
+        "scene": "supermarket",
+        "anchor": "produce",
+        "sequence": [
+          "choose"
+        ],
+        "props": [],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "supermarket",
+        "scene": "supermarket",
+        "anchor": "counter",
+        "sequence": [
+          "buy"
+        ],
+        "props": [
+          "prop_phone"
+        ],
+        "status": "完整实现",
+        "note": ""
+      }
+    ]
+  },
+  {
+    "id": "restock-soap",
+    "label": "补买洗漱用品",
+    "facility": "counter",
+    "registered": true,
+    "cases": [
+      {
+        "from": "supermarket",
+        "scene": "supermarket",
+        "anchor": "sundries",
+        "sequence": [
+          "choose"
+        ],
+        "props": [],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "supermarket",
+        "scene": "supermarket",
+        "anchor": "counter",
+        "sequence": [
+          "buy"
+        ],
+        "props": [
+          "prop_phone"
+        ],
+        "status": "完整实现",
+        "note": ""
+      }
+    ]
+  },
+  {
+    "id": "milk",
+    "label": "买草莓牛奶",
+    "facility": "counter",
+    "registered": true,
+    "cases": [
+      {
+        "from": "convenience",
+        "scene": "convenience",
+        "anchor": "drinks",
+        "sequence": [
+          "choose"
+        ],
+        "props": [],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "convenience",
+        "scene": "convenience",
+        "anchor": "counter",
+        "sequence": [
+          "buy"
+        ],
+        "props": [
+          "prop_phone"
+        ],
+        "status": "完整实现",
+        "note": ""
+      }
+    ]
+  },
+  {
+    "id": "pudding",
+    "label": "买布丁",
+    "facility": "counter",
+    "registered": true,
+    "cases": [
+      {
+        "from": "convenience",
+        "scene": "convenience",
+        "anchor": "drinks",
+        "sequence": [
+          "choose"
+        ],
+        "props": [],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "convenience",
+        "scene": "convenience",
+        "anchor": "counter",
+        "sequence": [
+          "buy"
+        ],
+        "props": [
+          "prop_phone"
+        ],
+        "status": "完整实现",
+        "note": ""
+      }
+    ]
+  },
+  {
+    "id": "drink-milk",
+    "label": "喝草莓牛奶",
+    "facility": "",
+    "registered": true,
+    "cases": [
+      {
+        "from": "street",
+        "scene": "street",
+        "anchor": "default",
+        "sequence": [
+          "drink_milk"
+        ],
+        "props": [
+          "prop_milk"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "room",
+        "scene": "room",
+        "anchor": "default",
+        "sequence": [
+          "drink_milk"
+        ],
+        "props": [
+          "prop_milk"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "chinatsu-home",
+        "scene": "chinatsu-home",
+        "anchor": "default",
+        "sequence": [
+          "drink_milk"
+        ],
+        "props": [
+          "prop_milk"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "rina-home",
+        "scene": "rina-home",
+        "anchor": "default",
+        "sequence": [
+          "drink_milk"
+        ],
+        "props": [
+          "prop_milk"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "shiori-home",
+        "scene": "shiori-home",
+        "anchor": "default",
+        "sequence": [
+          "drink_milk"
+        ],
+        "props": [
+          "prop_milk"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "school",
+        "scene": "school",
+        "anchor": "default",
+        "sequence": [
+          "drink_milk"
+        ],
+        "props": [
+          "prop_milk"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "classroom",
+        "scene": "classroom",
+        "anchor": "default",
+        "sequence": [
+          "drink_milk"
+        ],
+        "props": [
+          "prop_milk"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "canteen",
+        "scene": "canteen",
+        "anchor": "default",
+        "sequence": [
+          "drink_milk"
+        ],
+        "props": [
+          "prop_milk"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "library",
+        "scene": "library",
+        "anchor": "default",
+        "sequence": [
+          "drink_milk"
+        ],
+        "props": [
+          "prop_milk"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "field",
+        "scene": "field",
+        "anchor": "default",
+        "sequence": [
+          "drink_milk"
+        ],
+        "props": [
+          "prop_milk"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "rooftop",
+        "scene": "rooftop",
+        "anchor": "default",
+        "sequence": [
+          "drink_milk"
+        ],
+        "props": [
+          "prop_milk"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "commerce",
+        "scene": "commerce",
+        "anchor": "default",
+        "sequence": [
+          "drink_milk"
+        ],
+        "props": [
+          "prop_milk"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "convenience",
+        "scene": "convenience",
+        "anchor": "default",
+        "sequence": [
+          "drink_milk"
+        ],
+        "props": [
+          "prop_milk"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "supermarket",
+        "scene": "supermarket",
+        "anchor": "default",
+        "sequence": [
+          "drink_milk"
+        ],
+        "props": [
+          "prop_milk"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "bookstore",
+        "scene": "bookstore",
+        "anchor": "default",
+        "sequence": [
+          "drink_milk"
+        ],
+        "props": [
+          "prop_milk"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "cafe",
+        "scene": "cafe",
+        "anchor": "default",
+        "sequence": [
+          "drink_milk"
+        ],
+        "props": [
+          "prop_milk"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "leisure",
+        "scene": "leisure",
+        "anchor": "default",
+        "sequence": [
+          "drink_milk"
+        ],
+        "props": [
+          "prop_milk"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "park",
+        "scene": "park",
+        "anchor": "default",
+        "sequence": [
+          "drink_milk"
+        ],
+        "props": [
+          "prop_milk"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "river",
+        "scene": "river",
+        "anchor": "default",
+        "sequence": [
+          "drink_milk"
+        ],
+        "props": [
+          "prop_milk"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "cinema",
+        "scene": "cinema",
+        "anchor": "default",
+        "sequence": [
+          "drink_milk"
+        ],
+        "props": [
+          "prop_milk"
+        ],
+        "status": "完整实现",
+        "note": ""
+      }
+    ]
+  },
+  {
+    "id": "eat-pudding",
+    "label": "吃布丁",
+    "facility": "",
+    "registered": true,
+    "cases": [
+      {
+        "from": "street",
+        "scene": "street",
+        "anchor": "default",
+        "sequence": [
+          "pudding"
+        ],
+        "props": [
+          "prop_bite",
+          "prop_custard",
+          "prop_spoon"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "room",
+        "scene": "room",
+        "anchor": "default",
+        "sequence": [
+          "pudding"
+        ],
+        "props": [
+          "prop_bite",
+          "prop_custard",
+          "prop_spoon"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "chinatsu-home",
+        "scene": "chinatsu-home",
+        "anchor": "default",
+        "sequence": [
+          "pudding"
+        ],
+        "props": [
+          "prop_bite",
+          "prop_custard",
+          "prop_spoon"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "rina-home",
+        "scene": "rina-home",
+        "anchor": "default",
+        "sequence": [
+          "pudding"
+        ],
+        "props": [
+          "prop_bite",
+          "prop_custard",
+          "prop_spoon"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "shiori-home",
+        "scene": "shiori-home",
+        "anchor": "default",
+        "sequence": [
+          "pudding"
+        ],
+        "props": [
+          "prop_bite",
+          "prop_custard",
+          "prop_spoon"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "school",
+        "scene": "school",
+        "anchor": "default",
+        "sequence": [
+          "pudding"
+        ],
+        "props": [
+          "prop_bite",
+          "prop_custard",
+          "prop_spoon"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "classroom",
+        "scene": "classroom",
+        "anchor": "default",
+        "sequence": [
+          "pudding"
+        ],
+        "props": [
+          "prop_bite",
+          "prop_custard",
+          "prop_spoon"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "canteen",
+        "scene": "canteen",
+        "anchor": "default",
+        "sequence": [
+          "pudding"
+        ],
+        "props": [
+          "prop_bite",
+          "prop_custard",
+          "prop_spoon"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "library",
+        "scene": "library",
+        "anchor": "default",
+        "sequence": [
+          "pudding"
+        ],
+        "props": [
+          "prop_bite",
+          "prop_custard",
+          "prop_spoon"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "field",
+        "scene": "field",
+        "anchor": "default",
+        "sequence": [
+          "pudding"
+        ],
+        "props": [
+          "prop_bite",
+          "prop_custard",
+          "prop_spoon"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "rooftop",
+        "scene": "rooftop",
+        "anchor": "default",
+        "sequence": [
+          "pudding"
+        ],
+        "props": [
+          "prop_bite",
+          "prop_custard",
+          "prop_spoon"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "commerce",
+        "scene": "commerce",
+        "anchor": "default",
+        "sequence": [
+          "pudding"
+        ],
+        "props": [
+          "prop_bite",
+          "prop_custard",
+          "prop_spoon"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "convenience",
+        "scene": "convenience",
+        "anchor": "default",
+        "sequence": [
+          "pudding"
+        ],
+        "props": [
+          "prop_bite",
+          "prop_custard",
+          "prop_spoon"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "supermarket",
+        "scene": "supermarket",
+        "anchor": "default",
+        "sequence": [
+          "pudding"
+        ],
+        "props": [
+          "prop_bite",
+          "prop_custard",
+          "prop_spoon"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "bookstore",
+        "scene": "bookstore",
+        "anchor": "default",
+        "sequence": [
+          "pudding"
+        ],
+        "props": [
+          "prop_bite",
+          "prop_custard",
+          "prop_spoon"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "cafe",
+        "scene": "cafe",
+        "anchor": "default",
+        "sequence": [
+          "pudding"
+        ],
+        "props": [
+          "prop_bite",
+          "prop_custard",
+          "prop_spoon"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "leisure",
+        "scene": "leisure",
+        "anchor": "default",
+        "sequence": [
+          "pudding"
+        ],
+        "props": [
+          "prop_bite",
+          "prop_custard",
+          "prop_spoon"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "park",
+        "scene": "park",
+        "anchor": "default",
+        "sequence": [
+          "pudding"
+        ],
+        "props": [
+          "prop_bite",
+          "prop_custard",
+          "prop_spoon"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "river",
+        "scene": "river",
+        "anchor": "default",
+        "sequence": [
+          "pudding"
+        ],
+        "props": [
+          "prop_bite",
+          "prop_custard",
+          "prop_spoon"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "cinema",
+        "scene": "cinema",
+        "anchor": "default",
+        "sequence": [
+          "pudding"
+        ],
+        "props": [
+          "prop_bite",
+          "prop_custard",
+          "prop_spoon"
+        ],
+        "status": "完整实现",
+        "note": ""
+      }
+    ]
+  },
+  {
+    "id": "buy-coffee",
+    "label": "到咖啡厅点一杯饮品",
+    "facility": "counter",
+    "registered": true,
+    "cases": [
+      {
+        "from": "cafe",
+        "scene": "cafe",
+        "anchor": "counter",
+        "sequence": [
+          "buy"
+        ],
+        "props": [
+          "prop_phone"
+        ],
+        "status": "完整实现",
+        "note": ""
+      }
+    ]
+  },
+  {
+    "id": "sit-cafe",
+    "label": "坐在咖啡厅慢慢喝饮品",
+    "facility": "table",
+    "registered": true,
+    "cases": [
+      {
+        "from": "cafe",
+        "scene": "cafe",
+        "anchor": "table",
+        "sequence": [
+          "sip"
+        ],
+        "props": [
+          "prop_coffee"
+        ],
+        "status": "完整实现",
+        "note": ""
+      }
+    ]
+  },
+  {
+    "id": "buy-ticket",
+    "label": "到电影院买一张电影票",
+    "facility": "counter",
+    "registered": true,
+    "cases": [
+      {
+        "from": "cinema",
+        "scene": "cinema",
+        "anchor": "counter",
+        "sequence": [
+          "buy"
+        ],
+        "props": [
+          "prop_phone"
+        ],
+        "status": "完整实现",
+        "note": ""
+      }
+    ]
+  },
+  {
+    "id": "movie",
+    "label": "在电影院看一部片子",
+    "facility": "screen",
+    "registered": true,
+    "cases": [
+      {
+        "from": "cinema",
+        "scene": "cinema",
+        "anchor": "screen",
+        "sequence": [
+          "movie"
+        ],
+        "props": [],
+        "status": "完整实现",
+        "note": ""
+      }
+    ]
+  },
+  {
+    "id": "street-walk",
+    "label": "沿着居民街道散步",
+    "facility": "walkway",
+    "registered": true,
+    "cases": [
+      {
+        "from": "street",
+        "scene": "street",
+        "anchor": "walkway",
+        "sequence": [
+          "walk"
+        ],
+        "props": [],
+        "status": "完整实现",
+        "note": ""
+      }
+    ]
+  },
+  {
+    "id": "park-run",
+    "label": "在公园绕一圈慢跑",
+    "facility": "track",
+    "registered": true,
+    "cases": [
+      {
+        "from": "park",
+        "scene": "park",
+        "anchor": "track",
+        "sequence": [
+          "jog"
+        ],
+        "props": [],
+        "status": "完整实现",
+        "note": ""
+      }
+    ]
+  },
+  {
+    "id": "track",
+    "label": "在操场练习跑步",
+    "facility": "track",
+    "registered": true,
+    "cases": [
+      {
+        "from": "field",
+        "scene": "field",
+        "anchor": "track",
+        "sequence": [
+          "jog"
+        ],
+        "props": [],
+        "status": "完整实现",
+        "note": ""
+      }
+    ]
+  },
+  {
+    "id": "riverside",
+    "label": "沿河岸慢慢走一段",
+    "facility": "walkway",
+    "registered": true,
+    "cases": [
+      {
+        "from": "river",
+        "scene": "river",
+        "anchor": "walkway",
+        "sequence": [
+          "walk"
+        ],
+        "props": [],
+        "status": "完整实现",
+        "note": ""
+      }
+    ]
+  },
+  {
+    "id": "rooftop",
+    "label": "在天台吹会儿风",
+    "facility": "lookout",
+    "registered": true,
+    "cases": [
+      {
+        "from": "rooftop",
+        "scene": "rooftop",
+        "anchor": "lookout",
+        "sequence": [
+          "window"
+        ],
+        "props": [],
+        "status": "完整实现",
+        "note": ""
+      }
+    ]
+  },
+  {
+    "id": "park-bench",
+    "label": "在公园长椅上坐会儿",
+    "facility": "bench",
+    "registered": true,
+    "cases": [
+      {
+        "from": "park",
+        "scene": "park",
+        "anchor": "bench",
+        "sequence": [
+          "bench"
+        ],
+        "props": [],
+        "status": "完整实现",
+        "note": ""
+      }
+    ]
+  },
+  {
+    "id": "store-note",
+    "label": "把旧便笺收进柜子",
+    "facility": "cabinet",
+    "registered": true,
+    "cases": [
+      {
+        "from": "room",
+        "scene": "room",
+        "anchor": "cabinet",
+        "sequence": [
+          "put"
+        ],
+        "props": [
+          "prop_note"
+        ],
+        "status": "完整实现",
+        "note": ""
+      }
+    ]
+  },
+  {
+    "id": "read-note",
+    "label": "从柜里取出旧便笺",
+    "facility": "cabinet",
+    "registered": true,
+    "cases": [
+      {
+        "from": "room",
+        "scene": "room",
+        "anchor": "cabinet",
+        "sequence": [
+          "take"
+        ],
+        "props": [
+          "prop_note"
+        ],
+        "status": "完整实现",
+        "note": ""
+      }
+    ]
+  },
+  {
+    "id": "teacher-talk",
+    "label": "和班主任谈谈最近的分组情况",
+    "facility": "table",
+    "registered": true,
+    "cases": [
+      {
+        "from": "library",
+        "scene": "library",
+        "anchor": "table",
+        "sequence": [
+          "listen_sit",
+          "talk_sit",
+          "gaze_sit"
+        ],
+        "props": [],
+        "status": "完整实现",
+        "note": ""
+      }
+    ]
+  },
+  {
+    "id": "tutoring",
+    "label": "和老师一起补最近的课程",
+    "facility": "table",
+    "registered": true,
+    "cases": [
+      {
+        "from": "library",
+        "scene": "library",
+        "anchor": "table",
+        "sequence": [
+          "listen_sit",
+          "write"
+        ],
+        "props": [
+          "prop_ink",
+          "prop_notes",
+          "prop_pen"
+        ],
+        "status": "完整实现",
+        "note": ""
+      }
+    ]
+  },
+  {
+    "id": "family-call",
+    "label": "打电话商量生活开支",
+    "facility": "living-room",
+    "registered": true,
+    "cases": [
+      {
+        "from": "room",
+        "scene": "room",
+        "anchor": "living-room",
+        "sequence": [
+          "call"
+        ],
+        "props": [
+          "prop_phone"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "chinatsu-home",
+        "scene": "chinatsu-home",
+        "anchor": "living-room",
+        "sequence": [
+          "call"
+        ],
+        "props": [
+          "prop_phone"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "rina-home",
+        "scene": "rina-home",
+        "anchor": "living-room",
+        "sequence": [
+          "call"
+        ],
+        "props": [
+          "prop_phone"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "shiori-home",
+        "scene": "shiori-home",
+        "anchor": "living-room",
+        "sequence": [
+          "call"
+        ],
+        "props": [
+          "prop_phone"
+        ],
+        "status": "完整实现",
+        "note": ""
+      }
+    ]
+  },
+  {
+    "id": "make-budget",
+    "label": "在家比较下一周的伙食开支",
+    "facility": "desk",
+    "registered": true,
+    "cases": [
+      {
+        "from": "room",
+        "scene": "room",
+        "anchor": "desk",
+        "sequence": [
+          "write",
+          "write",
+          "lesson"
+        ],
+        "props": [
+          "prop_ink",
+          "prop_notes",
+          "prop_pen"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "chinatsu-home",
+        "scene": "chinatsu-home",
+        "anchor": "desk",
+        "sequence": [
+          "write",
+          "write",
+          "lesson"
+        ],
+        "props": [
+          "prop_ink",
+          "prop_notes",
+          "prop_pen"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "rina-home",
+        "scene": "rina-home",
+        "anchor": "desk",
+        "sequence": [
+          "write",
+          "write",
+          "lesson"
+        ],
+        "props": [
+          "prop_ink",
+          "prop_notes",
+          "prop_pen"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "shiori-home",
+        "scene": "shiori-home",
+        "anchor": "desk",
+        "sequence": [
+          "write",
+          "write",
+          "lesson"
+        ],
+        "props": [
+          "prop_ink",
+          "prop_notes",
+          "prop_pen"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "classroom",
+        "scene": "classroom",
+        "anchor": "desk",
+        "sequence": [
+          "write",
+          "write",
+          "lesson"
+        ],
+        "props": [
+          "prop_ink",
+          "prop_notes",
+          "prop_pen"
+        ],
+        "status": "完整实现",
+        "note": ""
+      },
+      {
+        "from": "library",
+        "scene": "library",
+        "anchor": "desk",
+        "sequence": [
+          "write",
+          "write",
+          "lesson"
+        ],
+        "props": [
+          "prop_ink",
+          "prop_notes",
+          "prop_pen"
+        ],
+        "status": "完整实现",
+        "note": ""
+      }
+    ]
+  },
+  {
+    "id": "talk-old-friend",
+    "label": "就疏远的事好好聊一次",
+    "facility": "bench",
+    "registered": true,
+    "cases": [
+      {
+        "from": "park",
+        "scene": "park",
+        "anchor": "bench",
+        "sequence": [
+          "listen_sit",
+          "talk_sit",
+          "gaze_sit"
+        ],
+        "props": [],
+        "status": "完整实现",
+        "note": ""
+      }
+    ]
+  },
+  {
+    "id": "shared-reading",
+    "label": "一起交换阅读笔记",
+    "facility": "table",
+    "registered": true,
+    "cases": [
+      {
+        "from": "library",
+        "scene": "library",
+        "anchor": "table",
+        "sequence": [
+          "read",
+          "talk_sit",
+          "listen_sit"
+        ],
+        "props": [
+          "prop_novel"
+        ],
+        "status": "完整实现",
+        "note": ""
+      }
+    ]
+  },
+  {
+    "id": "shop-display",
+    "label": "帮忙摆好几册新书",
+    "facility": "shelves",
+    "registered": true,
+    "cases": [
+      {
+        "from": "bookstore",
+        "scene": "bookstore",
+        "anchor": "shelves",
+        "sequence": [
+          "sort"
+        ],
+        "props": [
+          "prop_hardback"
+        ],
+        "status": "通用动作回退",
+        "note": "用一本书示意摆放"
+      }
+    ]
+  }
+]

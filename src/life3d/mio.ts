@@ -1,0 +1,146 @@
+import {
+  AnimationMixer, Bone, LoopOnce, Mesh, Quaternion, Vector3,
+  type AnimationAction, type Object3D,
+} from "three";
+import type { GLTF } from "three/addons/loaders/GLTFLoader.js";
+import type { Expression } from "../observation/town.ts";
+import type { Clips } from "./catalog.ts";
+
+const faceKeys = ["BlinkL","BlinkR","LookLeft","LookRight","LookUp","LookDown",
+  "MouthA","MouthI","MouthU","MouthE","MouthO","Smile","Tired","Sad","Surprise","Upset"];
+const up=new Vector3(0,1,0);
+const sin=Math.sin;
+export const smooth=(x:number)=>x<0?0:x>=1?1:x*x*(3-2*x);
+
+export class Mio {
+  readonly root:Object3D;
+  readonly head:Object3D;
+  readonly hands:Object3D[];
+  private mixer:AnimationMixer;
+  private actions=new Map<string,AnimationAction>();
+  private props:Object3D[]=[];
+  private faces:Mesh[]=[];
+  private attention:{bone:Object3D;rest:Quaternion;ratio:number}[];
+  private yawRotation=new Quaternion();
+  private parentRotation=new Quaternion();
+  private axis=new Vector3();
+  private name="";
+  private previous:AnimationAction|undefined;
+  private blend=1;
+  private clips:Clips;
+  private replyAt=-10;
+  private moods:Record<Expression,number>={Calm:1,Tired:0,Smile:0,Sad:0,Surprise:0,Upset:0};
+  private lastExpression=-1;
+
+  constructor(gltf:GLTF,clips:Clips){
+    this.clips=clips;
+    this.root=gltf.scene;
+    this.head=this.root.getObjectByName("head")!;
+    this.hands=["handL","handR"].map(id=>this.root.getObjectByName(id)!);
+    this.attention=[this.root.getObjectByName("neck")!,this.head].map((bone,i)=>
+      ({bone,rest:bone.quaternion.clone(),ratio:i?.52:.48}));
+    this.mixer=new AnimationMixer(this.root);
+    for(const animation of gltf.animations) {
+      const action=this.mixer.clipAction(animation);
+      action.setLoop(LoopOnce,1);action.clampWhenFinished=true;
+      this.actions.set(animation.name,action);
+    }
+    for(const key in clips)if(!this.actions.has(key))throw new Error("模型里没有动作 "+key);
+    this.root.traverse(o=>{
+      if(o.name.startsWith("prop_") && !(o instanceof Bone))this.props.push(o);
+      if(o instanceof Mesh && o.morphTargetDictionary?.BlinkL!==undefined)this.faces.push(o);
+    });
+  }
+  react(time:number){this.replyAt=time;}
+  visibleProps(){return this.props.filter(o=>o.visible).map(o=>o.name);}
+  reset(){
+    this.replyAt=-10;this.lastExpression=-1;
+    this.name="";this.blend=1;this.previous=undefined;
+    this.mixer.stopAllAction();
+  }
+
+  pose(clip:string, at:number, dt:number, cut:boolean) {
+    for(const {bone,rest} of this.attention)bone.quaternion.copy(rest);
+    const action=this.actions.get(clip)!;
+    if(clip!==this.name){
+      this.previous?.stop();
+      const old=this.actions.get(this.name);
+      const meta=this.clips[clip]!,prev=this.clips[this.name];
+      // Do not interpolate the global transforms of a pen and a different prop.
+      const blend=old && !cut && (prev!.posture===meta.posture ||
+        prev!.posture==="transition" || meta.posture==="transition") &&
+        (!prev!.props.length && !meta.props.length || prev!.props.join()===meta.props.join());
+      if(!blend)old?.stop();
+      this.previous=blend?old:undefined;
+      this.blend=blend?0:1;
+      action.reset().play();action.paused=true;
+      this.name=clip;
+      for(const o of this.props)o.visible=meta.props.includes(o.name);
+    }
+    if(this.previous){
+      this.blend=cut?1:Math.min(1,this.blend+dt/.22);
+      this.previous.setEffectiveWeight(1-smooth(this.blend));
+      if(this.blend>=1){this.previous.stop();this.previous=undefined;}
+    }
+    action.setEffectiveWeight(smooth(this.blend));
+    action.time=Math.min(at,action.getClip().duration);
+    this.mixer.update(0);
+    for(const {bone,rest} of this.attention)rest.copy(bone.quaternion);
+  }
+
+  express(time:number, mood:Expression, partnerYaw:number, cameraYaw:number, at:number) {
+    const ease=this.lastExpression<0 || time<=this.lastExpression?1:1-Math.exp(-9*(time-this.lastExpression));
+    this.lastExpression=time;
+    const moods=this.moods;
+    for(const k of Object.keys(moods) as Expression[])
+      moods[k]+=ease*(Number(k===mood)-moods[k]);
+    const clip=this.name, asleep=clip==="sleep";
+    const replyAge=time-this.replyAt;
+    const reply=asleep?0:smooth(replyAge/.35)*smooth((4.6-replyAge)/.52);
+    const turning=clip==="talk_sit"||clip==="listen_sit"||clip==="gaze_sit";
+    const talk=clip==="talk"||clip==="talk_sit"||clip==="call";
+    const gaze=(turning?partnerYaw:0)*(1-reply)+cameraYaw*reply;
+    if(Math.abs(gaze)>.001) {
+      for(const {bone,ratio} of this.attention) {
+        bone.parent!.getWorldQuaternion(this.parentRotation);
+        this.axis.copy(up).applyQuaternion(this.parentRotation.invert());
+        bone.quaternion.premultiply(this.yawRotation.setFromAxisAngle(this.axis,ratio*gaze));
+      }
+    }
+    const beat=(time+.25*sin(time*.49))%4.65;
+    let blink=asleep?1:smooth((beat-3.4)/.066)*smooth((3.61-beat)/.12);
+    if(clip==="lie_down")blink=Math.max(blink,smooth((at-this.clips[clip]!.seconds+.6)/.6));
+    if(clip==="get_up")blink=Math.max(blink,1-smooth(at/.45));
+    const book=["read","write","flip","draw"].includes(clip);
+    const fraction=at/this.clips[clip]!.seconds;
+    const lookingDown=clip==="write"||clip==="draw"
+      ? smooth(fraction/.065)*smooth((.92-fraction)/.12)
+      : clip==="lesson"?smooth((fraction-.33)/.15)*smooth((.92-fraction)/.16):book?1:0;
+    const side=.14*sin(time*(book?1.43:.51))+(gaze*.4);
+    const voice=asleep?0:Math.max(reply,talk?.68:0);
+    const pulse=voice*(.23+.18*sin(time*18)+.04*sin(time*43));
+    for (const face of this.faces) {
+      const dict=face.morphTargetDictionary!, weights=face.morphTargetInfluences!;
+      const set=(name:string,value:number)=>{if(dict[name]!==undefined)weights[dict[name]!]=value;};
+      for(const key of faceKeys)set(key,0);
+      set("BlinkL",blink);set("BlinkR",blink);
+      if(asleep)continue;
+      set(side>0?"LookLeft":"LookRight",Math.abs(side));
+      set("LookDown",(.03+.58*lookingDown)*(1-reply));
+      for(const key of ["Tired","Sad","Upset"] as const)set(key,.68*moods[key]);
+      set("Surprise",.68*moods.Surprise+.46*moods.Calm*reply*smooth((1.05-replyAge)/.54));
+      set("Smile",.74*moods.Smile+moods.Calm*(.53*reply*smooth((replyAge-.75)/.7)+(clip==="music"?.23:0)));
+      const bite=clip==="eat"||clip==="pudding";
+      const drink=["drink","drink_sit","drink_milk","sip"].includes(clip);
+      const lips=bite?smooth((fraction-.36)/.056)*smooth((.50-fraction)/.06):
+        drink?smooth((fraction-.30)/.07)*smooth((.70-fraction)/.08):0;
+      set("MouthA",pulse*(1-lips)+(bite?.66*lips:0));
+      set("MouthU",drink?lips:0);
+      set(sin(time*9)>0?"MouthI":"MouthO",voice*(1-lips)*Math.abs(sin(time*9))*.28);
+      const weight=(name:string)=>weights[dict[name]!]??0;
+      const close=blink*(1-.095*weight("Smile")-.32*weight("Sad")-.425*weight("Tired")-.19*weight("Upset"));
+      set("BlinkL",close);set("BlinkR",close);
+    }
+  }
+  dispose(){this.mixer.stopAllAction();this.mixer.uncacheRoot(this.root);}
+}

@@ -1,6 +1,7 @@
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
+import { spawn } from "node:child_process";
 import { providerPresets } from "../src/adapters/provider-api.ts";
 
 const port=Number(process.env.SHOUJO_TOWN_PORT??4176);
@@ -31,6 +32,14 @@ createServer(async(req,res)=>{
     return res.end(page);
   }
   let request;try{request=new URL(req.url,origin);}catch{return end(400);}
+  const file=request.pathname.slice(1);
+  if(req.method==="GET" && (["life.html","studio.html"].includes(file) || /^life3d\/(?:[\w-]+\.json|(?:places\/)?[\w.-]+\.glb)$/.test(file))){
+    try {
+      const bytes=await readFile(new URL("../dist/"+file,import.meta.url));
+      const mime=file.endsWith(".glb")?"model/gltf-binary":file.endsWith(".json")?"application/json":"text/html; charset=utf-8";
+      return end(200,bytes,{"Content-Type":mime,"Content-Length":bytes.length,"X-Content-Type-Options":"nosniff"});
+    }catch(error){return end(error.code==="ENOENT"?404:500,"3D 资源未就绪，请使用完整试玩包或运行 npm run build:3d。");}
+  }
   let target;
   if(req.method==="POST"&&request.pathname==="/model/chat/completions"&&!request.search)
     target=new URL("https://api.deepseek.com/chat/completions");
@@ -75,4 +84,11 @@ createServer(async(req,res)=>{
     res.writeHead(200,{"Content-Type":"application/json","Cache-Control":"no-store","X-Content-Type-Options":"nosniff"});
     res.end(Buffer.concat(reply));
   }catch{end(502,"模型网络不可用或超时");}
-}).listen(port,"127.0.0.1",()=>console.log("少女计划 · 正式小镇："+origin+"/town"));
+}).listen(port,"127.0.0.1",()=>{
+  console.log("少女计划 · 正式小镇："+origin+"/town");
+  if(process.argv.includes("--3d")){
+    console.log("生活观察："+origin+"/life.html");
+    console.log("动作检片室："+origin+"/studio.html");
+    if(process.platform==="win32")spawn("explorer.exe",[origin+"/life.html"]);
+  }
+});

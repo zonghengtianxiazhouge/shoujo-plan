@@ -1,0 +1,110 @@
+import assert from "node:assert/strict";
+import {readFile} from "node:fs/promises";
+import {samplesAt} from "./samples.mjs";
+import {writeRuntimeCache} from "../../src/storage/schemas.ts";
+import {go,manualSave,loadFile,settings,checkpoint} from "../frontend-browser.mjs";
+import {browserRun,wait,out,report} from "./harness.mjs";
+
+const {t,e,origin,samples}=samplesAt([73,263.8,728.75,809,865,1094.3,1110,1173,1546,8422,14098]);
+const {clips}=JSON.parse(await readFile("assets/life3d/motions.json"));
+await browserRun(async(page,base,context)=>{
+  const el=s=>page.locator(s);
+  const screenshot=async name=>{
+    await page.waitForTimeout(470);
+    await page.screenshot({path:out+"/"+name+".jpg",quality:94});
+  };
+  const at=async(m,check)=>{
+    await loadFile(page,samples.get(m));
+    await page.evaluate(()=>window.current=null);
+    await go(page,"observe");
+    return wait(page,check);
+  };
+  const preset=async n=>{
+    if(n===120){
+      await el("#speed").selectOption("custom");
+      await el("#speed-value").fill("120");await el("#speed-value").press("Enter");
+    }else await el("#speed").selectOption(String(n));
+    await wait(page,{rate:n});
+  };
+  await page.goto(base+"life.html?meter");
+  const first=await wait(page,{action:"prepare",clip:"write",rate:1});
+  assert.equal(first.peers,0);assert.ok(first.props.includes("prop_pen"));
+  await screenshot("01-prepare");
+  const desktop=page.viewportSize();
+  await page.setViewportSize({width:390,height:844});
+  await screenshot("mobile");
+  assert.ok(await el("[data-mode=text]").isVisible());
+  await page.setViewportSize(desktop);
+  await el("#clock-pause").click();const freeze=await wait(page,{paused:true});
+  const before=await manualSave(page);
+  await go(page,"observe");
+  await el("[data-mode=text]").click();
+  assert.ok(await el("#text-view").isVisible());assert.ok(!await el("canvas").isVisible());
+  await el("[data-mode='3d']").click();await el("[data-lens=hands]").click();
+  const still=await wait(page,{frame:"hands"});
+  assert.equal(freeze.time,still.time);assert.equal(freeze.at,still.at);
+  assert.equal(await manualSave(page),before);
+  await go(page,"observe");await el("[data-lens=life]").click();
+  await el("#words").fill("澪，今天过得怎么样？");await el("#words").press("Enter");
+  await settings(page,"general");await el("#advance-hour").click();
+  await el("#settings-note").filter({hasText:"已推进一小时"}).waitFor();
+  await go(page,"observe");assert.ok((await el("#reply-preview p").innerText()).length);
+  await screenshot("02-conversation");
+  const privateShot=await at(73,{action:"shower"});
+  assert.equal(privateShot.visible,false);assert.deepEqual(privateShot.props,[]);
+  assert.ok(await el(".scene-lenses").isHidden());
+  await screenshot("03-privacy");
+  await at(263.8,{action:"eat-home"});await preset(30);
+  await wait(page,{clip:"lie_down"});await wait(page,{clip:"sleep"});
+  await screenshot("04-sleep");
+  await at(728.75,{action:"sleep"});await preset(30);
+  await wait(page,{clip:"get_up"});await wait(page,{clip:"drink"});
+  await at(809,{action:"idle"});await preset(120);
+  await wait(page,{place:"street",clip:"walk"});await screenshot("05-depart");
+  await wait(page,{place:"school",clip:"walk"});await screenshot("06-gate");
+  await wait(page,{place:"classroom"});
+  const lesson=await at(865,{action:"morning-class",clip:"lesson"});
+  assert.ok(lesson.peers>=1);await screenshot("07-lesson");
+  await at(1094.3,{action:"staples",clip:"choose"});await screenshot("08-choose");
+  await preset(30);await wait(page,{action:"staples",clip:"buy"});await screenshot("09-counter");
+  await at(1110,{action:"listen-rain",rain:true});await screenshot("10-rain");
+  await at(1173,{action:"afternoon-class",clip:"drink_sit"});
+  // No invented command to make Mio stop. Her own simulation interrupts this visit.
+  const balcony=await at(1546,{action:"balcony-view"});await preset(30);
+  const after=await wait(page,{action:"read",clip:"read"});
+  assert.notEqual(balcony.serial,after.serial);
+  assert.ok(e.historyBetween(origin+1546*60000,origin+1548*60000,new Set(["life.action"]))
+    .some(a=>a.payload.serial===balcony.serial&&a.payload.phase==="interrupt"));
+  await at(8422,{place:"library",action:"library-read",clip:"read"});await screenshot("11-library");
+  await at(14098,{place:"canteen",action:"eat-lunch",clip:"eat"});await screenshot("12-lunch");
+  const friend=await at(10080,{action:"talk-old-friend"});
+  assert.deepEqual(friend.partners,["chinatsu"]);await screenshot("13-park");
+  const shared=await at(9839,{action:"shared-reading"});
+  assert.deepEqual(shared.partners,["shiori"]);await screenshot("14-shared");
+  await el('[aria-label="画质"]').selectOption("low");
+  const low=await wait(page,{files:1});
+  const events=await page.evaluate(()=>window.events);
+  await page.close();
+
+  // Simulate a clean browser restart with a real unpaused checkpoint and elapsed wall time.
+  const restart=await context.newPage();
+  await restart.goto(base+"studio.html");
+  const fresh=t.start();fresh.setRate("offline",1);
+  await checkpoint(restart,writeRuntimeCache({checkpointWallMs:Date.now()-865*60000,
+    snapshot:fresh.snapshot(),offline:{mode:"program"}}));
+  await restart.goto(base+"life.html?meter");
+  const recovered=await wait(restart,{place:"classroom",action:"morning-class"});
+  assert.ok(Math.abs(recovered.time-(origin+865*60000))<60000);
+  await restart.goto(base+"studio.html?meter");
+  await wait(restart,{clip:"write"});
+  const tested=[];
+  for(const [id,m] of Object.entries(clips)){
+    await restart.locator("#clip").selectOption(id);
+    const f=await wait(restart,{clip:id});
+    assert.deepEqual([...f.props].sort(),[...m.props].sort(),id);
+    await restart.waitForFunction(t=>Math.abs(window.current.at-t)>.045,f.at);
+    tested.push(id);
+  }
+  await report("play",{first,freeze,still,low,recovered,tested,events});
+  console.log("正式游戏通过：读档、暂停、切换、交流、昼夜、上下床、通学、插入喝水、打断、雨天、购物、午餐、阅读、离线恢复；动作播放",tested.length);
+});

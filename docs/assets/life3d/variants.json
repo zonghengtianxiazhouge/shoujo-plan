@@ -1,0 +1,1017 @@
+[
+  {
+    "scene": "bookstore",
+    "anchor": "default",
+    "clip": "breathe"
+  },
+  {
+    "scene": "bookstore",
+    "anchor": "shelves",
+    "clip": "browse"
+  },
+  {
+    "scene": "bookstore",
+    "anchor": "shelves",
+    "clip": "choose"
+  },
+  {
+    "scene": "bookstore",
+    "anchor": "counter",
+    "clip": "buy"
+  },
+  {
+    "scene": "bookstore",
+    "anchor": "default",
+    "clip": "drink_milk"
+  },
+  {
+    "scene": "bookstore",
+    "anchor": "default",
+    "clip": "pudding"
+  },
+  {
+    "scene": "bookstore",
+    "anchor": "shelves",
+    "clip": "sort"
+  },
+  {
+    "scene": "cafe",
+    "anchor": "default",
+    "clip": "breathe"
+  },
+  {
+    "scene": "cafe",
+    "anchor": "water",
+    "clip": "drink"
+  },
+  {
+    "scene": "cafe",
+    "anchor": "table",
+    "clip": "eat"
+  },
+  {
+    "scene": "cafe",
+    "anchor": "default",
+    "clip": "drink_milk"
+  },
+  {
+    "scene": "cafe",
+    "anchor": "default",
+    "clip": "pudding"
+  },
+  {
+    "scene": "cafe",
+    "anchor": "counter",
+    "clip": "buy"
+  },
+  {
+    "scene": "cafe",
+    "anchor": "table",
+    "clip": "sip"
+  },
+  {
+    "scene": "canteen",
+    "anchor": "default",
+    "clip": "breathe"
+  },
+  {
+    "scene": "canteen",
+    "anchor": "water",
+    "clip": "drink"
+  },
+  {
+    "scene": "canteen",
+    "anchor": "table",
+    "clip": "eat"
+  },
+  {
+    "scene": "canteen",
+    "anchor": "counter",
+    "clip": "buy"
+  },
+  {
+    "scene": "canteen",
+    "anchor": "default",
+    "clip": "drink_milk"
+  },
+  {
+    "scene": "canteen",
+    "anchor": "default",
+    "clip": "pudding"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "default",
+    "clip": "breathe"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "water",
+    "clip": "drink"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "bed",
+    "clip": "sleep"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "living-room",
+    "clip": "sit"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "desk",
+    "clip": "write"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "desk",
+    "clip": "lesson"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "desk",
+    "clip": "read"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "desk",
+    "clip": "flip"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "desk",
+    "clip": "draw"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "living-room",
+    "clip": "music"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "window",
+    "clip": "window"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "balcony",
+    "clip": "window"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "tidy",
+    "clip": "tidy"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "bedding",
+    "clip": "make_bed"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "bath",
+    "clip": "wash"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "privacy",
+    "clip": ""
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "laundry",
+    "clip": "laundry"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "sink",
+    "clip": "dishes"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "prep",
+    "clip": "cook_prep"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "kitchen",
+    "clip": "cook"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "table",
+    "clip": "eat"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "default",
+    "clip": "drink_milk"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "default",
+    "clip": "pudding"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "living-room",
+    "clip": "call"
+  },
+  {
+    "scene": "cinema",
+    "anchor": "default",
+    "clip": "breathe"
+  },
+  {
+    "scene": "cinema",
+    "anchor": "default",
+    "clip": "drink_milk"
+  },
+  {
+    "scene": "cinema",
+    "anchor": "default",
+    "clip": "pudding"
+  },
+  {
+    "scene": "cinema",
+    "anchor": "counter",
+    "clip": "buy"
+  },
+  {
+    "scene": "cinema",
+    "anchor": "screen",
+    "clip": "movie"
+  },
+  {
+    "scene": "classroom",
+    "anchor": "desk",
+    "clip": "sit"
+  },
+  {
+    "scene": "classroom",
+    "anchor": "water",
+    "clip": "drink"
+  },
+  {
+    "scene": "classroom",
+    "anchor": "desk",
+    "clip": "read"
+  },
+  {
+    "scene": "classroom",
+    "anchor": "desk",
+    "clip": "flip"
+  },
+  {
+    "scene": "classroom",
+    "anchor": "desk",
+    "clip": "lesson"
+  },
+  {
+    "scene": "classroom",
+    "anchor": "desk",
+    "clip": "write"
+  },
+  {
+    "scene": "classroom",
+    "anchor": "desk",
+    "clip": "talk_sit"
+  },
+  {
+    "scene": "classroom",
+    "anchor": "desk",
+    "clip": "listen_sit"
+  },
+  {
+    "scene": "classroom",
+    "anchor": "desk",
+    "clip": "draw"
+  },
+  {
+    "scene": "classroom",
+    "anchor": "default",
+    "clip": "drink_milk"
+  },
+  {
+    "scene": "classroom",
+    "anchor": "default",
+    "clip": "pudding"
+  },
+  {
+    "scene": "commerce",
+    "anchor": "walkway",
+    "clip": "walk"
+  },
+  {
+    "scene": "commerce",
+    "anchor": "default",
+    "clip": "breathe"
+  },
+  {
+    "scene": "commerce",
+    "anchor": "default",
+    "clip": "drink_milk"
+  },
+  {
+    "scene": "commerce",
+    "anchor": "default",
+    "clip": "pudding"
+  },
+  {
+    "scene": "convenience",
+    "anchor": "default",
+    "clip": "breathe"
+  },
+  {
+    "scene": "convenience",
+    "anchor": "water",
+    "clip": "drink"
+  },
+  {
+    "scene": "convenience",
+    "anchor": "table",
+    "clip": "eat"
+  },
+  {
+    "scene": "convenience",
+    "anchor": "shelves",
+    "clip": "choose"
+  },
+  {
+    "scene": "convenience",
+    "anchor": "counter",
+    "clip": "buy"
+  },
+  {
+    "scene": "convenience",
+    "anchor": "drinks",
+    "clip": "choose"
+  },
+  {
+    "scene": "convenience",
+    "anchor": "default",
+    "clip": "drink_milk"
+  },
+  {
+    "scene": "convenience",
+    "anchor": "default",
+    "clip": "pudding"
+  },
+  {
+    "scene": "field",
+    "anchor": "default",
+    "clip": "breathe"
+  },
+  {
+    "scene": "field",
+    "anchor": "water",
+    "clip": "drink"
+  },
+  {
+    "scene": "field",
+    "anchor": "default",
+    "clip": "drink_milk"
+  },
+  {
+    "scene": "field",
+    "anchor": "default",
+    "clip": "pudding"
+  },
+  {
+    "scene": "field",
+    "anchor": "track",
+    "clip": "jog"
+  },
+  {
+    "scene": "leisure",
+    "anchor": "walkway",
+    "clip": "walk"
+  },
+  {
+    "scene": "leisure",
+    "anchor": "default",
+    "clip": "breathe"
+  },
+  {
+    "scene": "leisure",
+    "anchor": "default",
+    "clip": "drink_milk"
+  },
+  {
+    "scene": "leisure",
+    "anchor": "default",
+    "clip": "pudding"
+  },
+  {
+    "scene": "library",
+    "anchor": "desk",
+    "clip": "sit"
+  },
+  {
+    "scene": "library",
+    "anchor": "water",
+    "clip": "drink"
+  },
+  {
+    "scene": "library",
+    "anchor": "desk",
+    "clip": "write"
+  },
+  {
+    "scene": "library",
+    "anchor": "desk",
+    "clip": "lesson"
+  },
+  {
+    "scene": "library",
+    "anchor": "desk",
+    "clip": "read"
+  },
+  {
+    "scene": "library",
+    "anchor": "desk",
+    "clip": "flip"
+  },
+  {
+    "scene": "library",
+    "anchor": "desk",
+    "clip": "draw"
+  },
+  {
+    "scene": "library",
+    "anchor": "table",
+    "clip": "eat"
+  },
+  {
+    "scene": "library",
+    "anchor": "default",
+    "clip": "drink_milk"
+  },
+  {
+    "scene": "library",
+    "anchor": "default",
+    "clip": "pudding"
+  },
+  {
+    "scene": "library",
+    "anchor": "table",
+    "clip": "listen_sit"
+  },
+  {
+    "scene": "library",
+    "anchor": "table",
+    "clip": "talk_sit"
+  },
+  {
+    "scene": "library",
+    "anchor": "table",
+    "clip": "gaze_sit"
+  },
+  {
+    "scene": "library",
+    "anchor": "table",
+    "clip": "write"
+  },
+  {
+    "scene": "library",
+    "anchor": "table",
+    "clip": "read"
+  },
+  {
+    "scene": "park",
+    "anchor": "walkway",
+    "clip": "walk"
+  },
+  {
+    "scene": "park",
+    "anchor": "bench",
+    "clip": "bench"
+  },
+  {
+    "scene": "park",
+    "anchor": "default",
+    "clip": "drink_milk"
+  },
+  {
+    "scene": "park",
+    "anchor": "default",
+    "clip": "pudding"
+  },
+  {
+    "scene": "park",
+    "anchor": "track",
+    "clip": "jog"
+  },
+  {
+    "scene": "park",
+    "anchor": "bench",
+    "clip": "listen_sit"
+  },
+  {
+    "scene": "park",
+    "anchor": "bench",
+    "clip": "talk_sit"
+  },
+  {
+    "scene": "park",
+    "anchor": "bench",
+    "clip": "gaze_sit"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "default",
+    "clip": "breathe"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "water",
+    "clip": "drink"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "bed",
+    "clip": "sleep"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "living-room",
+    "clip": "sit"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "desk",
+    "clip": "write"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "desk",
+    "clip": "lesson"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "desk",
+    "clip": "read"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "desk",
+    "clip": "flip"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "desk",
+    "clip": "draw"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "living-room",
+    "clip": "music"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "window",
+    "clip": "window"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "balcony",
+    "clip": "window"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "tidy",
+    "clip": "tidy"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "bedding",
+    "clip": "make_bed"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "bath",
+    "clip": "wash"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "privacy",
+    "clip": ""
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "laundry",
+    "clip": "laundry"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "sink",
+    "clip": "dishes"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "prep",
+    "clip": "cook_prep"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "kitchen",
+    "clip": "cook"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "table",
+    "clip": "eat"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "default",
+    "clip": "drink_milk"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "default",
+    "clip": "pudding"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "living-room",
+    "clip": "call"
+  },
+  {
+    "scene": "river",
+    "anchor": "walkway",
+    "clip": "walk"
+  },
+  {
+    "scene": "river",
+    "anchor": "default",
+    "clip": "breathe"
+  },
+  {
+    "scene": "river",
+    "anchor": "default",
+    "clip": "drink_milk"
+  },
+  {
+    "scene": "river",
+    "anchor": "default",
+    "clip": "pudding"
+  },
+  {
+    "scene": "rooftop",
+    "anchor": "default",
+    "clip": "breathe"
+  },
+  {
+    "scene": "rooftop",
+    "anchor": "water",
+    "clip": "drink"
+  },
+  {
+    "scene": "rooftop",
+    "anchor": "default",
+    "clip": "drink_milk"
+  },
+  {
+    "scene": "rooftop",
+    "anchor": "default",
+    "clip": "pudding"
+  },
+  {
+    "scene": "rooftop",
+    "anchor": "lookout",
+    "clip": "window"
+  },
+  {
+    "scene": "room",
+    "anchor": "living-room",
+    "clip": "sit"
+  },
+  {
+    "scene": "room",
+    "anchor": "water",
+    "clip": "drink"
+  },
+  {
+    "scene": "room",
+    "anchor": "bed",
+    "clip": "sleep"
+  },
+  {
+    "scene": "room",
+    "anchor": "desk",
+    "clip": "write"
+  },
+  {
+    "scene": "room",
+    "anchor": "desk",
+    "clip": "lesson"
+  },
+  {
+    "scene": "room",
+    "anchor": "desk",
+    "clip": "read"
+  },
+  {
+    "scene": "room",
+    "anchor": "desk",
+    "clip": "flip"
+  },
+  {
+    "scene": "room",
+    "anchor": "desk",
+    "clip": "draw"
+  },
+  {
+    "scene": "room",
+    "anchor": "living-room",
+    "clip": "music"
+  },
+  {
+    "scene": "room",
+    "anchor": "window",
+    "clip": "window"
+  },
+  {
+    "scene": "room",
+    "anchor": "balcony",
+    "clip": "window"
+  },
+  {
+    "scene": "room",
+    "anchor": "tidy",
+    "clip": "tidy"
+  },
+  {
+    "scene": "room",
+    "anchor": "bedding",
+    "clip": "make_bed"
+  },
+  {
+    "scene": "room",
+    "anchor": "bath",
+    "clip": "wash"
+  },
+  {
+    "scene": "room",
+    "anchor": "privacy",
+    "clip": ""
+  },
+  {
+    "scene": "room",
+    "anchor": "laundry",
+    "clip": "laundry"
+  },
+  {
+    "scene": "room",
+    "anchor": "sink",
+    "clip": "dishes"
+  },
+  {
+    "scene": "room",
+    "anchor": "prep",
+    "clip": "cook_prep"
+  },
+  {
+    "scene": "room",
+    "anchor": "kitchen",
+    "clip": "cook"
+  },
+  {
+    "scene": "room",
+    "anchor": "table",
+    "clip": "eat"
+  },
+  {
+    "scene": "room",
+    "anchor": "default",
+    "clip": "drink_milk"
+  },
+  {
+    "scene": "room",
+    "anchor": "default",
+    "clip": "pudding"
+  },
+  {
+    "scene": "room",
+    "anchor": "cabinet",
+    "clip": "put"
+  },
+  {
+    "scene": "room",
+    "anchor": "cabinet",
+    "clip": "take"
+  },
+  {
+    "scene": "room",
+    "anchor": "living-room",
+    "clip": "call"
+  },
+  {
+    "scene": "school",
+    "anchor": "walkway",
+    "clip": "walk"
+  },
+  {
+    "scene": "school",
+    "anchor": "default",
+    "clip": "breathe"
+  },
+  {
+    "scene": "school",
+    "anchor": "water",
+    "clip": "drink"
+  },
+  {
+    "scene": "school",
+    "anchor": "notice-board",
+    "clip": "gaze"
+  },
+  {
+    "scene": "school",
+    "anchor": "default",
+    "clip": "drink_milk"
+  },
+  {
+    "scene": "school",
+    "anchor": "default",
+    "clip": "pudding"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "default",
+    "clip": "breathe"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "water",
+    "clip": "drink"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "bed",
+    "clip": "sleep"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "living-room",
+    "clip": "sit"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "desk",
+    "clip": "write"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "desk",
+    "clip": "lesson"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "desk",
+    "clip": "read"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "desk",
+    "clip": "flip"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "desk",
+    "clip": "draw"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "living-room",
+    "clip": "music"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "window",
+    "clip": "window"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "balcony",
+    "clip": "window"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "tidy",
+    "clip": "tidy"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "bedding",
+    "clip": "make_bed"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "bath",
+    "clip": "wash"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "privacy",
+    "clip": ""
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "laundry",
+    "clip": "laundry"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "sink",
+    "clip": "dishes"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "prep",
+    "clip": "cook_prep"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "kitchen",
+    "clip": "cook"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "table",
+    "clip": "eat"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "default",
+    "clip": "drink_milk"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "default",
+    "clip": "pudding"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "living-room",
+    "clip": "call"
+  },
+  {
+    "scene": "street",
+    "anchor": "walkway",
+    "clip": "walk"
+  },
+  {
+    "scene": "street",
+    "anchor": "default",
+    "clip": "breathe"
+  },
+  {
+    "scene": "street",
+    "anchor": "default",
+    "clip": "drink_milk"
+  },
+  {
+    "scene": "street",
+    "anchor": "default",
+    "clip": "pudding"
+  },
+  {
+    "scene": "supermarket",
+    "anchor": "default",
+    "clip": "breathe"
+  },
+  {
+    "scene": "supermarket",
+    "anchor": "shelves",
+    "clip": "choose"
+  },
+  {
+    "scene": "supermarket",
+    "anchor": "counter",
+    "clip": "buy"
+  },
+  {
+    "scene": "supermarket",
+    "anchor": "produce",
+    "clip": "choose"
+  },
+  {
+    "scene": "supermarket",
+    "anchor": "sundries",
+    "clip": "choose"
+  },
+  {
+    "scene": "supermarket",
+    "anchor": "default",
+    "clip": "drink_milk"
+  },
+  {
+    "scene": "supermarket",
+    "anchor": "default",
+    "clip": "pudding"
+  }
+]
