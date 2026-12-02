@@ -90,6 +90,13 @@ test("impression preserves independently worded denials and rejects ungrounded n
       assert.deepEqual(decodeExpression(input,raw,[]), {text:line,refs:[],perspective:"self-impression"});
     }
   }
+  for (const [input,line] of [
+    ["昨晚你听见警笛了吗？","昨晚我没听见什么警笛。"],
+    ["你读完那本书了吗？","那本我还没读完。"]
+  ] as const) {
+    assert.ok(acceptsImpression(line,input));
+  }
+  assert.ok(!acceptsImpression("昨晚我没听见什么汽笛。","昨晚你听见警笛了吗？"));
   for (const raw of ['{"say":"全城都没有发生。"}','{"impression":"没有，因为我当时在别的地方。"}',
     '{"impression":"有，我亲眼看见了。"}','{"impression":"没有啊。","refs":["m-9"]}','{broken']) {
     const value=decodeExpression(input,raw,[]);
