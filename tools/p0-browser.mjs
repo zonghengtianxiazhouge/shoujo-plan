@@ -3,9 +3,9 @@ import { mkdir,writeFile } from "node:fs/promises";
 import { chromium } from "playwright-core";
 import { officialTown } from "../src/app/town-session.ts";
 import { DAY_MS } from "../src/core/clock.ts";
-import { readManualSave,readRuntimeCache,writeRuntimeCache } from "../src/storage/schemas.ts";
+import { readManualSave,readRuntimeCache,writeRuntimeCache,writeManualSave } from "../src/storage/schemas.ts";
 import { interactionMock } from "../src/model/interaction-mock.ts";
-import { checkpoint,createFixture,manualSave } from "./frontend-browser.mjs";
+import { checkpoint,createFixture,go,loadFile,manualSave,settings } from "./frontend-browser.mjs";
 
 const out="dist/p0-evidence";
 await mkdir(out,{recursive:true});
@@ -77,6 +77,56 @@ try {
     assert.deepEqual(errors,[]);
     results.push({mode,days:2,pages:pages.length,generated:pages.filter(p=>p.result).length,requests,keysPersisted:false,errors});
     await c.close();
+  }
+  for (const mode of ["fresh","refresh","manual","manual-with-pending"]) {
+    const c=await browser.newContext({offline:true,acceptDownloads:true,reducedMotion:"reduce"});
+    try {
+      const requests=[];
+      await c.route(/^https?:/,route=>{ requests.push(route.request().url()); return route.abort(); });
+      const p=await createFixture(c);
+      await settings(p,"general");
+      const rate=p.locator("#online-rate");
+      await rate.fill("30");
+      await rate.press("Enter");
+      await p.locator("#speed").filter({hasText:"30×"}).waitFor();
+      let source=await manualSave(p);
+      if (mode==="manual-with-pending") {
+        const engine=officialTown().restore(readManualSave(source));
+        engine.advanceVirtual(DAY_MS);
+        source=writeManualSave(engine.snapshot());
+      }
+      const before=readManualSave(source);
+      const midnight=(Math.floor(before.world.nowMs/DAY_MS)+1)*DAY_MS;
+      if (mode==="refresh") await p.reload();
+      if (mode.startsWith("manual")) await loadFile(p,source);
+      await go(p,"diary");
+      // Only let the online clock run; no player dialogue, retry or day advance.
+      await p.clock.fastForward(Math.ceil((midnight-before.world.nowMs)/30)+5000);
+      await p.clock.runFor(1600);
+      const saved=readManualSave(await manualSave(p));
+      const old=before.world.attributes["interaction.world"];
+      const current=saved.world.attributes["interaction.world"];
+      assert.ok(saved.world.nowMs>=midnight && saved.world.nowMs<midnight+DAY_MS,mode);
+      const pages=Object.values(current.pages).filter(page=>page.day===midnight/DAY_MS-1);
+      assert.equal(pages.length,4,mode+": one page per actor");
+      assert.equal(new Set(pages.map(page=>page.actor)).size,4,mode);
+      assert.ok(pages.every(page=>page.result?.mode==="mock"),mode+": new diaries are marked offline examples");
+      const jobs=Object.values(current.jobs).filter(job=>job.task==="daily" && job.created===midnight);
+      assert.equal(jobs.length,4,mode);
+      assert.ok(jobs.every(job=>job.status==="done" && job.attempt===1),mode+": generated once");
+      if (mode==="manual-with-pending") {
+        assert.equal(Object.keys(old.pages).length,4);
+        for (const [id,page] of Object.entries(old.pages)) {
+          assert.equal(page.result,null,id);
+          assert.deepEqual(current.pages[id],page,id+": pending history remains unchanged");
+        }
+        const backlog=Object.values(old.jobs).filter(job=>job.task==="daily");
+        assert.equal(backlog.length,4);
+        for (const job of backlog) assert.deepEqual(current.jobs[job.id],job,job.id);
+      }
+      assert.deepEqual(requests,[],mode+": no provider calls");
+      results.push({mode,midnight,generated:pages.length,backlog:Object.keys(old.pages).length,requests});
+    } finally { await c.close(); }
   }
   await writeFile(out+"/browser.json",JSON.stringify(results,null,2)+"\n");
   console.log("P0 正式 HTML：移动端离线边界、连接入口、纯程序待生成日记、重新连接逐日 2 次故事 + 8 次日记、凭证不入缓存通过。");

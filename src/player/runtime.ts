@@ -287,7 +287,8 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
       offlineTarget = undefined; offlineMode = "program"; waitingForModel = false;
       stamp="";
       clock = new OnlineSession(current,monotonic()); book = notebookReader(current,life());
-      automatic = false; checkedRevision = -1; batchError = "";
+      // The imported history remains deferred, but new online days must settle normally.
+      automatic = true; checkedRevision = -1; batchError = "";
       fault = "";
       if (cache === "protected") cache = "imported";
       checkpoint();
