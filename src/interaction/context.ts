@@ -9,7 +9,7 @@ import { STORY } from "../story/runtime.ts";
 import type { StoryState } from "../story/types.ts";
 import { speechLines, tendencyLines, validTendencies, orderedSubset } from "./persona.ts";
 import type { CharacterCard } from "./persona.ts";
-import { recall } from "./memory.ts";
+import { isImpressionExchange, recall } from "./memory.ts";
 
 export const trustOf = (s: InteractionState, ctx: SimulationContext, actor: string) =>
   s.trust[actor] ?? lifeActor(ctx, actor).traits.trust ?? 0;
@@ -90,9 +90,9 @@ export function evidence(m: Memory, dated = false) {
 }
 export function voiceFrame(life: LifeConfig, config: InteractionOptions, ctx: SimulationContext, s: InteractionState, turn: Turn): Frame {
   const actor = turn.actor;
-  const recent = Object.values(s.turns).filter(t => t.id !== turn.id && t.actor === actor && t.reply &&
+  const recent = Object.values(s.turns).filter(t => t.id !== turn.id && t.actor === actor && t.reply && !t.reply.perspective &&
     t.reply.at <= ctx.nowMs && ctx.nowMs - t.reply.at < DAY_MS).sort((a,b) => a.reply!.at - b.reply!.at).slice(-2);
-  const memories = s.memories[actor]!;
+  const memories = s.memories[actor]!.filter(m=>!isImpressionExchange(s,m));
   const omit = memories.filter(m => (m.source === "heard" || m.source === "reply") &&
     (m.original === turn.id || recent.some(t => t.id === m.original))).map(m => m.ref);
   const here = profile(life, config, ctx, s, actor);

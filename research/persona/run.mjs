@@ -8,7 +8,7 @@ import { experimentFrame, renderArm } from './frame.ts';
 import { completionPort } from '../../src/adapters/chat-completion.ts';
 import { hearingPacket, scopedMeanings } from '../../src/model/speech-scope.ts';
 import { fitRequest, flashSettings } from '../../src/model/tasks.ts';
-import { deliveredVoice } from '../../src/model/persona-expression.ts';
+import { decodeExpression } from '../../src/model/persona-expression.ts';
 import { modelJson } from '../../src/model/language.ts';
 
 const live = process.argv.includes('--live');
@@ -53,10 +53,10 @@ for (const [index,[id,split,questions,anchor,condition]] of selected.entries()) 
   }
   for(let offset=0;offset<arms.length;offset++){
     const arm=arms[(offset+index)%arms.length], history=[], answers=[];
-    for(const input of [questions].flat()){
-      const request=renderArm(arm,frame,input,history,8192,receipt,scopes[history.length]);
+    for(const [turnIndex,input] of [questions].flat().entries()){
+      const request=renderArm(arm,frame,input,history,8192,receipt,scopes[turnIndex]);
       const invariant=digest([frame.profile.slice(5),frame.evidence,input,request.data.input,request.data.outside??false,request.data.receipt]);
-      const record={id,split,arm,turn:history.length+1,invariant,model:live?settings.model:null,
+      const record={id,split,arm,turn:turnIndex+1,invariant,model:live?settings.model:null,
         inputBytes:Buffer.byteLength(request.prompt+request.system),input,request:request.data,
         usage:null,latencyMs:null,text:null,refs:[],mode:live?'model':'offline-frame'};
       if(live){
@@ -66,12 +66,12 @@ for (const [index,[id,split,questions,anchor,condition]] of selected.entries()) 
           record.raw=result.text;
           record.latencyMs=Math.round(performance.now()-start);
           record.usage=result.usage??null;
-          const answer=deliveredVoice(request,modelJson(result.text),request.data.evidence.map(e=>e.ref));
+          const answer=decodeExpression(request,result.text,request.data.evidence.map(e=>e.ref));
           Object.assign(record,answer);
           answers.push({input,text:answer.text});
         } catch(error){record.error=String(error);rows.push(record);write('calls',rows);throw error;}
       }
-      history.push({player:input,reply:record.text??'[离线占位]'});
+      if (record.perspective !== 'self-impression') history.push({player:input,reply:record.text??'[离线占位]'});
       rows.push(record);
       if(live)write('calls',rows);
     }

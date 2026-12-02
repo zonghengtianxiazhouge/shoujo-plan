@@ -162,7 +162,7 @@ test("production runner delivers only validated persona speech and records it fo
   script.push({input:mixedInput, raw:{say:"布丁。",refs:[]}, expected:"布丁。"});
   script.push({input:"我刚散步回来了。", raw:{say:"那段路安静吗？",refs:[]}, expected:"那段路安静吗？"});
   script.push({input:"替我写一封请假条行不行？", raw:{say:"我可以替你整理。",refs:[]}, expected:"不了。"});
-  script.push({input:"昨晚听见警笛时，你害怕吗？",raw:{say:"昨晚没听到。",refs:[]},expected:"这件事我说不准。"});
+  script.push({input:"昨晚听见警笛时，你害怕吗？",raw:{say:"昨晚没听到。",refs:[]},expected:"昨晚没听到。"});
   let index = 0, calls = 0;
   const runner = new InteractionRunner(e, options, {defaults:mockSettings}, {mock:{async respond(req) {
     calls++;
@@ -284,13 +284,13 @@ test("a previously recorded outside hearing restores without today's mixed-scope
   assert.equal(interactionView(restored).turns.archived!.receipt?.scope,"outside");
 });
 
-test("only a retrospective question with no sent evidence is closed; partial and current dialogue survive", () => {
+test("only a retrospective question with no sent evidence uses a personal impression; partial and current dialogue survive", () => {
   const question = "你今天自己读过推理小说吗？";
   const empty = experimentFrame(undefined,question);
   assert.deepEqual(empty.frame.evidence, []);
   const absent = renderArm("C",empty.frame,question,[],8192,empty.receipt,"past");
   assert.equal(absent.data.unconfirmedPast,true);
-  assert.deepEqual(deliveredVoice(absent,{say:"今天没读。"},[]), {text:"这件事我说不准。",refs:[]});
+  assert.deepEqual(deliveredVoice(absent,{say:"今天没读。"},[]), {text:"今天没读。",refs:[],perspective:"self-impression"});
   const actual = experimentFrame("reading",question);
   const known = renderArm("C",actual.frame,question,[],8192,actual.receipt,"past");
   assert.equal(known.data.unconfirmedPast,undefined);

@@ -65,3 +65,8 @@ export function recall(memories: Memory[], scope: { actor: string; timeline: str
   }
   return { rolls, found };
 }
+
+export function isImpressionExchange(s: InteractionState, memory: Memory) {
+  return (memory.source === "heard" || memory.source === "reply") &&
+    s.turns[memory.original]?.reply?.perspective === "self-impression";
+}

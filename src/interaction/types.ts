@@ -11,7 +11,7 @@ export type Choice = { type: "offer"; key: string } | { type: "relay"; to: strin
 export type Receipt = { scope?: SpeechScope; at: number; meanings: Meaning[]; disposition: string; moodChange: number; trustChange: number;
   chain: string | null };
 export type Turn = { id: string; actor: string; at: number; input: string | null; choice: Choice | null;
-  topic: string; receipt: Receipt | null; rolls: Roll[]; frame: Frame | null; reply: (Voice & { at: number; mode: Mode }) | null };
+  topic: string; receipt: Receipt | null; rolls: Roll[]; frame: Frame | null; reply: (Voice & { at: number; mode: Mode; perspective?: "self-impression" }) | null };
 export type Page = { day: number; actor: string; frame: Frame; result: (Diary & { mode: Mode }) | null };
 export type Mode = "mock" | "model";
 export type Job = { id: string; owner: string; actor: string | null; task: Task; created: number; until: number | null;

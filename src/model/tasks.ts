@@ -1,3 +1,4 @@
+import { impressionInstructions } from "./self-impression.ts";
 import type { ModelPort, ModelResponse } from "./port.ts";
 import { instructions, tasks } from "./language.ts";
 import type { Task, ModelInput } from "./language.ts";
@@ -54,9 +55,9 @@ export function settingsFor(config: ModelConfig, task: Task): ModelSettings {
 }
 export function requestFor(config: ModelConfig, input: ModelInput): TaskRequest {
   const settings = settingsFor(config, input.task);
-  const system = input.task === "understand" && input.data.scopeVersion === 1 ? instructions.understand + scopeInstructions :
-    isPersonaExpression(input) ? personaInstructions : instructions[input.task];
   const data = isPersonaExpression(input) ? visibleSpeechInput(input.data) : input.data;
+  const system = input.task === "understand" && input.data.scopeVersion === 1 ? instructions.understand + scopeInstructions :
+    isPersonaExpression(input) ? (data.unconfirmedPast === true ? impressionInstructions : personaInstructions) : instructions[input.task];
   const prompt = JSON.stringify(data);
   // UTF-8 bytes conservatively bound content tokens. Reserve an envelope allowance.
   if (new TextEncoder().encode(system + prompt).length + 64 > settings.inputBudget) throw new Error("输入超过上下文预算");

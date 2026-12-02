@@ -10,7 +10,7 @@ import type { StoryState } from "../story/types.ts";
 import type { InteractionOptions, InteractionState, Intent, Job } from "./types.ts";
 import { newJob } from "./types.ts";
 import { evidence, profile, trustOf } from "./context.ts";
-import { remember } from "./memory.ts";
+import { isImpressionExchange, remember } from "./memory.ts";
 import { CALENDAR, stateOf, storeState } from "./state.ts";
 
 export function recordClaims(s: InteractionState, life: LifeConfig, config: InteractionOptions, story: StoryState, first: number) {
@@ -35,7 +35,7 @@ export function closeDay(life: LifeConfig, config: InteractionOptions, ctx: Simu
   for (const actor of Object.keys(life.actors)) {
     const id = `d-${actor}-${day}`;
     if (s.pages[id]) continue;
-    const memories = s.memories[actor]!.filter(m => m.at >= Math.max(s.since, day * DAY_MS) && m.at < end && m.source !== "summary");
+    const memories = s.memories[actor]!.filter(m => m.at >= Math.max(s.since, day * DAY_MS) && m.at < end && m.source !== "summary" && !isImpressionExchange(s,m));
     const selected = new Set(report.characters[actor]?.flatMap(p => p.evidence) ?? []);
     const score = (m: typeof memories[number]) => (m.source === "claim" && selected.has(m.original) ? 2 : 0) + m.importance;
     const top = memories.sort((a,b) => score(b) - score(a) || b.at - a.at).slice(0, 8).sort((a,b) => a.at - b.at);

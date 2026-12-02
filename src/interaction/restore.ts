@@ -1,3 +1,5 @@
+import { isImpressionExchange } from "./memory.ts";
+import { acceptsImpression, solelyPersonalPast } from "../model/self-impression.ts";
 import { readScope, recordedHearing } from "../model/speech-scope.ts";
 import { DAY_MS } from "../core/clock.ts";
 import { identifier, integer, json, sameJson } from "../core/json.ts";
@@ -34,17 +36,20 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
     const f = h.payload as Fact;
     if (f.phase === "complete") completed.set(f.actor + "/a-" + f.serial, {at:h.atMs,action:f.action});
   }
+  const expressions = new Map<string, ReturnType<typeof row>>();
   const hearings = new Map<string, ReturnType<typeof row>>();
   for (const h of snapshot.journal) {
     if (h.kind !== "behavior" || h.id !== WORK) continue;
     const work = h.payload;
     if (!work || typeof work !== "object" || Array.isArray(work) || work.op !== "result" ||
-        work.task !== "understand" || work.timeline !== s.timeline || typeof work.id !== "string") continue;
+        (work.task !== "understand" && work.task !== "express") || work.timeline !== s.timeline || typeof work.id !== "string") continue;
     const job = s.jobs[work.id];
-    if (!job || work.attempt !== job.attempt || h.atMs !== s.turns[job.owner]?.receipt?.at ||
-        hearings.has(job.owner)) continue;
+    if (!job || work.attempt !== job.attempt || job.task !== work.task) continue;
+    const turn = s.turns[job.owner];
+    const results = work.task === "express" ? expressions : hearings;
+    if (h.atMs !== (work.task === "express" ? turn?.reply?.at : turn?.receipt?.at) || results.has(job.owner)) continue;
     const value = work.value;
-    if (value && typeof value === "object" && !Array.isArray(value)) hearings.set(job.owner,value);
+    if (value && typeof value === "object" && !Array.isArray(value)) results.set(job.owner,value);
   }
   const required = new Set<string>();
   identifier(s.timeline); time(s.since);
@@ -56,7 +61,11 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
       check(m.actor === id && m.timeline === s.timeline && m.ref === `m-${index}` &&
         ratio(m.importance) && ratio(m.strength), "记忆作用域或强度");
       time(m.at); shortText(m.text, 1800);
-      if (m.lastRecall !== null) check(time(m.lastRecall) >= m.at, "回忆时刻");
+      if (m.lastRecall !== null) {
+        check(time(m.lastRecall) >= m.at, "回忆时刻");
+        check(!isImpressionExchange(s,m) || m.lastRecall < s.turns[m.original]!.reply!.at,
+          "主观判断被用作后续召回");
+      }
       if (m.source === "claim") {
         const k = known.find(x => x.id === m.original);
         if (!k || k.learnedAt !== m.at) fail("缺少角色实际收到的主张");
@@ -70,7 +79,7 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
       } else if (m.source === "heard" || m.source === "reply") {
         const t = s.turns[m.original];
         check(t?.actor === id && (m.source === "heard" ? t.receipt?.at === m.at && m.text === "神明原话：" + t.input :
-          t.reply?.at === m.at && m.text === "我说：" + t.reply.text), "对话来源不匹配");
+          !t.reply?.perspective && t.reply?.at === m.at && m.text === "我说：" + t.reply.text), "对话来源不匹配");
       } else if (m.source === "summary") {
         const [p,n] = m.original.split(".");
         const page = s.pages[p!], entry = page?.result?.summaries[Number(n)];
@@ -88,7 +97,8 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
     for (const e of f.evidence) {
       row(json(e),"ref text","证据片段");
       const m = s.memories[who]!.find(m => m.ref === e.ref);
-      check(m && m.at <= at && m.at >= min && evidence(m,Boolean(config.cards?.[who])).text === e.text, "证据跨日、跨角色或被替换");
+      check(m && (!isImpressionExchange(s,m) || at < s.turns[m.original]!.reply!.at) &&
+        m.at <= at && m.at >= min && evidence(m,Boolean(config.cards?.[who])).text === e.text, "证据跨日、跨角色或被替换");
     }
   };
   for (const [id,t] of Object.entries(s.turns)) {
@@ -121,15 +131,24 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
       check(j?.owner === id && j.actor === t.actor && j.task === "express" && (j.status === "done") === Boolean(t.reply), "表达阶段损坏");
       frame(t.frame, t.actor, j!.created, 0);
       for (const r of t.rolls) check(ratio(r.chance) && ratio(r.draw) && r.draw < 1 &&
-        s.memories[t.actor]!.some(m => m.ref === r.ref && m.at <= j!.created), "召回检定损坏");
+        s.memories[t.actor]!.some(m => m.ref === r.ref && m.at <= j!.created &&
+          (!isImpressionExchange(s,m) || j!.created < s.turns[m.original]!.reply!.at)), "召回检定损坏");
       check(t.frame.evidence.every(e => t.rolls.some(r => r.ref === e.ref && r.draw < r.chance)), "没有成功召回记录");
       for (const pair of t.frame.recent) {
         row(json(pair),"player reply","近期交流");
         check(Object.values(s.turns).some(old => old !== t && old.actor === t.actor &&
-        old.reply && old.reply.at <= j!.created && pair.player === (old.input ?? "").slice(0,90) &&
+        old.reply && !old.reply.perspective && old.reply.at <= j!.created && pair.player === (old.input ?? "").slice(0,90) &&
         pair.reply === old.reply.text.slice(0,100)), "近期对话来源不匹配");
       }
       if (t.reply) {
+        const archived = expressions.get(id);
+        check(t.reply.perspective === archived?.perspective, "主观对白来源缺失");
+        if (t.reply.perspective !== undefined) {
+          check(t.reply.perspective === "self-impression" && config.cards?.[t.actor] &&
+            !t.choice && !t.receipt?.chain && solelyPersonalPast(t.receipt?.scope) &&
+            j!.refs.length === 0 && archived?.text === t.reply.text &&
+            acceptsImpression(t.reply.text,t.input!), "主观对白超出当轮范围");
+        }
         voice({text:t.reply.text,refs:t.reply.refs},j!.refs);
         check(time(t.reply.at) >= j!.created && ["mock","model"].includes(t.reply.mode), "送达时间或来源");
       }

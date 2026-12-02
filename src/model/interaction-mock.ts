@@ -14,6 +14,7 @@ export const interactionMock: TaskPort = { async respond({ task, data }) {
     const items = cues.flatMap(([re,kind]) => { const quote = text.match(re)?.[0]; return quote ? [{kind, quote}] : []; }).slice(0,6);
     return { text: JSON.stringify(data.scopeVersion === 1 ? {items, scope:"personal"} : {items}) };
   }
+  if (task === "express" && data.unconfirmedPast === true) return {text:JSON.stringify({impression:"没有吧。"})};
   const item = evidence[0];
   if (task === "daily") return { text: JSON.stringify({ diary: item ? "今天我记下了这段经历。" + item.text : "今天想给自己留一会儿安静。",
     refs: item ? [item.ref] : [], summaries: item ? [{ text: item.text, refs: [item.ref] }] : [] }) };
