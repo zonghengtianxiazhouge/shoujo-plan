@@ -6,7 +6,7 @@ export function nextVirtualMidnight(nowMs: number): number {
   return addTime(nowMs, DAY_MS - nowMs % DAY_MS);
 }
 const RATE_SCALE = 1000;
-export const maxClockRate = { online: 119.999, offline: 30 } as const;
+export const maxClockRate = { online: 120, offline: 30 } as const;
 const rateLimit = (channel: ClockChannel) => Math.round(maxClockRate[channel] * RATE_SCALE);
 
 export type ClockChannel = "online" | "offline";

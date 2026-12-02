@@ -50,7 +50,7 @@ export function startTextPlayer(world:PlayerRuntime) {
         <h2 id="speed-heading">自定义时间倍率</h2>
         <label for="speed-value">在线倍率</label>
         <input id="speed-value" type="number" inputmode="decimal" min="0.001" max="${maxClockRate.online}" step="0.001" required autofocus aria-describedby="speed-help speed-error">
-        <p id="speed-help">大于 0、小于 120，最多三位小数。</p>
+        <p id="speed-help">大于 0、不超过 ${maxClockRate.online}，最多三位小数。</p>
         <p id="speed-error" role="status" hidden></p>
         <div class="speed-actions"><button type="button" class="ui-button" id="speed-cancel">取消</button><button type="submit" class="ui-button ui-primary">应用</button></div>
       </form>
