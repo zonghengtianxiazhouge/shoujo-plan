@@ -8,6 +8,7 @@ import { createAppearance } from "./appearance.ts";
 import type { Motion, TextSize, Theme } from "./appearance.ts";
 import { downloadFile, pageSection, setText } from "./reading-pages.ts";
 import type { PlayerRuntime } from "./runtime.ts";
+import { createLiquidNavigation } from "./liquid-navigation.ts";
 
 const categories = [
   ["general","常规"], ["models","模型"], ["appearance","外观"], ["saves","存档"], ["advanced","高级"],
@@ -147,6 +148,8 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
   let disposed = false;
   let pickingWallpaper = false;
   let wallpaperSequence = 0;
+  const glassTabs = createLiquidNavigation(node.querySelector<HTMLElement>(".settings-menu")!,
+    tabs.map(tab=>({id:tab.dataset.settingsCategory!,node:tab})),()=>active,select);
 
   function notice(where: Category, message: string) {
     notices[where] = message;
@@ -169,6 +172,7 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
       tab.setAttribute("aria-selected", String(selected));
       el("settings-" + key).hidden = !selected;
     }
+    glassTabs.sync();
     setText(el("settings-note"), notices[active] ?? "");
     if (owner) owner.scrollTop = scroll[active] ?? 0;
     refresh();
@@ -492,6 +496,7 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
     ++wallpaperSequence;
     for (const id of [...channels,...allTasks.map(task=>"task-"+task)]) input(id + "-key").value = "";
     narrow.removeEventListener("change",updateOrientation);
+    glassTabs.destroy();
     appearance.destroy();
     node.remove();
   }};

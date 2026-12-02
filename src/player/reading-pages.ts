@@ -26,22 +26,52 @@ function emptyState(title:string,body:string) {
 }
 
 /** Read-only pages consume the existing player projections, never the save or the simulation internals. */
-export function createReadingPages(world:PlayerRuntime,view:()=>Observation) {
+export function createReadingPages(world:PlayerRuntime,view:()=>Observation,navigate?:(route:string)=>void) {
   const observe=pageSection("observe");observe.classList.add("observe-page");
   observe.setAttribute("aria-label","生活观察");
-  observe.innerHTML=`<div id="text-view"><article class="observation-reading">
+  observe.innerHTML=`<div id="text-view" class="observation-layout"><article class="observation-reading">
     <div class="observation-heading"><span class="location-symbol">${icon("place")}</span><h2 id="text-place"></h2></div>
     <div class="observation-activity"><span id="text-person"></span><span class="activity-dot" aria-hidden="true"></span><strong id="text-action"></strong></div>
     <div id="prose" class="reading-prose"></div><div id="nearby-people" class="nearby-people" hidden></div>
-    <p id="life-ending" class="ending-note" role="status" hidden></p></article></div>`;
+    <p id="life-ending" class="ending-note" role="status" hidden></p></article>
+    <aside class="observation-companion" aria-label="此刻的生活">
+      <section class="observation-card"><header>${icon("people")}<h3>在这里</h3></header><ul id="observation-people"></ul></section>
+      <section class="observation-card"><header>${icon("history")}<h3>最近的足迹</h3></header><ol id="observation-history"></ol><p id="observation-history-empty" class="muted">还没有新的足迹。</p></section>
+      <section class="observation-card observation-journal"><header>${icon("memory")}<h3>她的手记</h3></header><p id="observation-journal-preview"></p><p id="observation-journal-source" class="source-note" hidden></p><button type="button" class="text-button" id="observation-open-diary">翻开日记</button></section>
+    </aside></div>`;
   const obs=<T extends HTMLElement=HTMLElement>(id:string)=>observe.querySelector<T>("#"+id)!;
-  let proseKey="";
+  let proseKey="",companionsKey="",recentKey="";
+  obs<HTMLButtonElement>("observation-open-diary").onclick=()=>navigate?.("diary");
   function renderObserve() {
     const v=view();setText(obs("text-place"),v.place);setText(obs("text-person"),v.people[0].name);setText(obs("text-action"),v.people[0].activity);
     const key=JSON.stringify(v.paragraphs);
     if(key!==proseKey){proseKey=key;obs("prose").replaceChildren(...v.paragraphs.map(p=>element("p","",p)));}
     const nearby=obs("nearby-people");nearby.hidden=v.people.length<2;
     setText(nearby,v.people.slice(1).map(p=>`${p.name} · ${p.activity}`).join("　／　"));
+    const peopleKey=JSON.stringify(v.people.map(p=>[p.name,p.activity]));
+    if(peopleKey!==companionsKey){
+      companionsKey=peopleKey;
+      obs("observation-people").replaceChildren(...v.people.map(person=>{
+        const row=element("li","observation-person"),initial=element("span","observation-person-initial",person.name.slice(-1)),words=element("div");
+        initial.setAttribute("aria-hidden","true");words.append(element("strong","",person.name),element("p","",person.activity));row.append(initial,words);return row;
+      }));
+    }
+    // The overview reuses the public notebook, never a character's private memories or future events.
+    const recent=world.notebook().history.slice(0,3),historyKey=JSON.stringify(recent);
+    if(historyKey!==recentKey){
+      recentKey=historyKey;obs("observation-history-empty").hidden=recent.length>0;
+      obs("observation-history").replaceChildren(...recent.map(moment=>{
+        const row=element("li","observation-event"),time=element("time","",timeLabel(moment.at));
+        time.dateTime=new Date(moment.at).toISOString();row.append(time,element("p","",moment.text));return row;
+      }));
+    }
+    const diaryEntries=world.game?.journal().diaryEntries??[];
+    let latest=diaryEntries[0];
+    for(const entry of diaryEntries)if(!latest||entry.date>latest.date)latest=entry;
+    const preview=latest?.text.trim();
+    setText(obs("observation-journal-preview"),preview ? preview.slice(0,70)+(preview.length>70?"…":"") : world.ended ? "这一段生活已停在这里，已有的记录都还留着。" : "这一天还在继续，日记留到夜里慢慢写。");
+    const source=obs("observation-journal-source");source.hidden=!latest;
+    setText(source,latest?dateLabel(latest.date)+(latest.source?" · "+latest.source:""):"");
     const ending=world.game?.ending(),note=obs("life-ending");note.hidden=!ending;
     setText(note,ending ? ending.kind==="good" ? "GOOD END · 澪还有想做的事。日子可以继续。" :
       "BAD END · 澪离开了小镇，再没有回到原来的学校。可以在档案中回顾这段人生，或从设置读取先前的存档。" : "");
@@ -151,5 +181,5 @@ export function createReadingPages(world:PlayerRuntime,view:()=>Observation) {
   }
   const renders:Record<string,()=>void>={observe:renderObserve,town:renderTown,people:renderPeople,diary:renderDiary,archive:renderArchive};
   return {pages:[{id:"observe",node:observe},{id:"town",node:town},{id:"people",node:people},{id:"diary",node:diary},{id:"archive",node:archive}],
-    refresh(id:string){renders[id]?.();},reset(){selectedDate=null;proseKey=directoryKey=peopleKey=diaryKey=historyKey="";}};
+    refresh(id:string){renders[id]?.();},reset(){selectedDate=null;proseKey=companionsKey=recentKey=directoryKey=peopleKey=diaryKey=historyKey="";}};
 }

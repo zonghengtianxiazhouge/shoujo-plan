@@ -2,6 +2,7 @@ import type { PlayerRuntime } from "./runtime.ts";
 import type { Icon } from "./icons.ts";
 import { icon } from "./icons.ts";
 import { createPageHost } from "./page-host.ts";
+import { createLiquidNavigation } from "./liquid-navigation.ts";
 import { createSettingsPage } from "./player-settings.ts";
 import { createReadingPages, setText } from "./reading-pages.ts";
 import { createConversationPage } from "./conversation-page.ts";
@@ -43,7 +44,7 @@ export function startTextPlayer(world:PlayerRuntime) {
   const el=<T extends HTMLElement=HTMLElement>(id:string)=>root.querySelector<T>("#"+id)!;
   const nav=root.querySelector<HTMLElement>(".shell-navigation")!;nav.id="shell-nav";
   let view=world.observe(),active:Route="observe",sending=false,seenReply="",dismissedPreview="",replyChecked=false;
-  const reading=createReadingPages(world,()=>view);
+  const reading=createReadingPages(world,()=>view,route=>navigate(route as Route,true));
   const conversation=createConversationPage(world,refresh);
   const settings=createSettingsPage(world,()=>view,kind=>{
     if(kind==="load"){
@@ -54,7 +55,14 @@ export function startTextPlayer(world:PlayerRuntime) {
   const power=createPowerPanel(world,refresh);root.append(power.node);
   const pageMap=new Map([...reading.pages,{id:"conversation",node:conversation.node},{id:"settings",node:settings.node}].map(p=>[p.id,p.node]));
   el("page-host").append(...navigation.map(p=>pageMap.get(p.id)!));
-  const host=createPageHost(el("page-host"),navigation.map(p=>({id:p.id,node:pageMap.get(p.id)!})),"observe");
+  const glassNav=createLiquidNavigation(nav,navigation.map(p=>({id:p.id,node:nav.querySelector<HTMLButtonElement>(`[data-page="${p.id}"]`)!})),
+    ()=>active,route=>navigate(route as Route));
+  const host=createPageHost(el("page-host"),navigation.map(p=>({id:p.id,node:pageMap.get(p.id)!})),"observe",{
+    axis:"x",swipe:true,onNavigate:route=>navigate(route as Route),onPreview:(from,to,progress)=>{
+      if(progress>0&&from!==to)reading.refresh(to);
+      glassNav.preview(from,to,progress);
+    },
+  });
   function navigate(route:Route,focus=false) {
     active=route;root.dataset.page=route;
     for(const b of nav.querySelectorAll<HTMLButtonElement>("[data-page]")){
@@ -64,6 +72,7 @@ export function startTextPlayer(world:PlayerRuntime) {
     document.title=`少女计划 · ${navigation.find(p=>p.id===route)!.label}`;
     root.querySelector<HTMLElement>(".shell-compose")!.hidden=route!=="observe"&&route!=="conversation";
     root.removeAttribute("data-nav-open");el("nav-toggle").setAttribute("aria-expanded","false");
+    glassNav.sync();
     host.show(route);refresh();
     if(route==="conversation"){
       root.querySelector<HTMLElement>(".unread-dot")!.hidden=true;
@@ -75,6 +84,7 @@ export function startTextPlayer(world:PlayerRuntime) {
   root.querySelector<HTMLAnchorElement>(".shell-brand")!.onclick=e=>{e.preventDefault();navigate("observe",true);};
   el("nav-toggle").onclick=()=>{
     const open=!root.hasAttribute("data-nav-open");root.toggleAttribute("data-nav-open",open);el("nav-toggle").setAttribute("aria-expanded",String(open));
+    glassNav.sync(false);
     if(open)nav.querySelector<HTMLButtonElement>('[aria-current="page"]')?.focus({preventScroll:true});
   };
   el("speed").onclick=()=>{navigate("settings",true);settings.select("general");};
@@ -101,7 +111,7 @@ export function startTextPlayer(world:PlayerRuntime) {
       .finally(()=>{sending=false;refresh();if(active==="conversation")conversation.bottom();});
   };
   const onEscape=(e:KeyboardEvent)=>{if(e.key==="Escape"&&root.hasAttribute("data-nav-open")){
-    root.removeAttribute("data-nav-open");el("nav-toggle").setAttribute("aria-expanded","false");el("nav-toggle").focus();}};
+    root.removeAttribute("data-nav-open");el("nav-toggle").setAttribute("aria-expanded","false");glassNav.sync(false);el("nav-toggle").focus();}};
   document.addEventListener("keydown",onEscape);
   const days=["日","一","二","三","四","五","六"];
   function refresh(){
@@ -142,5 +152,5 @@ export function startTextPlayer(world:PlayerRuntime) {
   else if (world.catchingUp) onPageShow();
   return {destroy(){clearInterval(pulse);clearInterval(checkpoint);document.removeEventListener("keydown",onEscape);
     document.removeEventListener("visibilitychange",onVisibility);window.removeEventListener("pagehide",onPageHide);
-    window.removeEventListener("pageshow",onPageShow);world.close();host.destroy();settings.destroy();}};
+    window.removeEventListener("pageshow",onPageShow);world.close();host.destroy();glassNav.destroy();settings.destroy();}};
 }

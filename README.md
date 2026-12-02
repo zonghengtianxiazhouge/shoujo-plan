@@ -13,6 +13,8 @@
 
 设置按常规、模型、外观、存档、高级分栏。支持浅色／深色／跟随系统、大字、减少动效和本地背景图。切页保留草稿和阅读位置，不影响世界时钟。[纯文本前端与验收](docs/architecture/text-frontend.md) · [界面参考研究](docs/research/frontend-fabric-study.md)
 
+在正文左右滑动可以翻页，导航里的玻璃胶囊会跟着手指移动。观察页也能直接看到同场人物、最近足迹与日记摘录。[玻璃导航与横向换页](docs/architecture/ui-glass-motion.md)
+
 [正式小镇使用与参数](docs/architecture/p6-town.md) · [四人档案](docs/characters/town-cast.md) · [三个月实验](docs/architecture/p6-test-report.md)
 
 2026-12-02 的三项 P0 补齐：离线按日结算模型、可分支的日常故事提案、独立的信任与依赖。已有模型连接的运行缓存重新打开后，会在待处理的日结提供「连接模型」和「改用纯程序继续」。[完整交付与实验报告](docs/architecture/p0-integration-report.md) · [原始模型记录与复现](research/p0/README.md)

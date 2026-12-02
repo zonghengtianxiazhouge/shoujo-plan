@@ -240,12 +240,12 @@ async function checkMotion(page) {
   await page.locator("html[data-motion=full]").waitFor();
   const previous = await motionSample(page, "observe");
   assert.deepEqual(previous.active, ["page-observe"]);
-  assert.match(previous.transitions[0]?.start ?? "", /translateY\(-100%\)/);
+  assert.match(previous.transitions[0]?.start ?? "", /translateX\(-100%\)/);
   assert.ok(previous.transitions[0].duration > 0);
   await settled(page);
   const next = await motionSample(page, "town");
-  assert.match(next.transitions[0]?.start ?? "", /translateY\(100%\)/);
-  assert.equal(next.transitions[0].end, "translateY(0%)");
+  assert.match(next.transitions[0]?.start ?? "", /translateX\(100%\)/);
+  assert.equal(next.transitions[0].end, "translateX(0%)");
   await page.evaluate(() => {
     for (const target of ["settings", "observe", "people"]) document.querySelector('nav button[data-page="' + target + '"]').click();
   });
