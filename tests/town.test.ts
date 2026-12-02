@@ -13,11 +13,12 @@ import type { Person, Stock } from "../src/life/types.ts";
 import { MINUTE } from "../src/life/types.ts";
 import { crisisIds } from "../src/content/town/stories.ts";
 import { supportPlan } from "../src/content/town/interventions.ts";
-import { townEnding, townStart } from "../src/content/town/simulation.ts";
+import { TownSaveError, townEnding, townStart, townStats } from "../src/content/town/simulation.ts";
 import { knownBy } from "../src/story/ledger.ts";
 import { storyView } from "../src/story/runtime.ts";
 import { encodeArchive, readArchive, townArchive } from "../src/player/town-view.ts";
 import { readManualSave, writeManualSave } from "../src/storage/schemas.ts";
+import { brokenTownSaves, townAfterGoodEnd, withoutTownEvent } from "./fixtures/town-save-cases.ts";
 
 test("P6 周日正式开局、四份人格和严格分开的前史知情",()=>{
   const def=officialTown(), e=def.start();
@@ -113,12 +114,18 @@ test("正式权能逐步开放，交流、日记、许愿只操作同一个正�
   } finally { s.close(); }
 });
 
-test("悲剧终局冻结本局、写只读档案，旧手动档仍能继续",()=>{
-  const def=officialTown(), e=def.start(83);
+test("种子 19 中途读档和连续推进一致，坏结局停表且保留只读档案",()=>{
+  const def=officialTown(), e=def.start(19);
   const save=e.snapshot();
-  e.advanceVirtual(35*DAY_MS);
+  e.advanceVirtual(8*DAY_MS);
+  const loaded=def.restore(readManualSave(writeManualSave(e.snapshot())));
+  e.advanceVirtual(22*DAY_MS);
+  loaded.advanceVirtual(22*DAY_MS);
+  assert.deepEqual(loaded.snapshot(),e.snapshot());
   const result=townEnding(e);
   assert.equal(result?.kind,"bad");
+  assert.equal(townStats(e).reviewed,24);
+  assert.ok(!e.snapshot().world.events.some(event=>event.id==="town.review"));
   assert.ok(result!.causeIds.length>=3);
   assert.equal(e.ended,true);
   const boundary=e.nowMs;
@@ -132,6 +139,41 @@ test("悲剧终局冻结本局、写只读档案，旧手动档仍能继续",()=
   playing.advanceVirtual(DAY_MS);
   assert.equal(playing.nowMs,save.world.nowMs+DAY_MS);
   assert.equal(townEnding(playing),null);
+});
+
+test("正式小镇恢复当场拒绝缺少下一次危机结算或每日记录不是对象的文件",()=>{
+  const town=officialTown(), world=town.start(19);
+  world.setPaused(true);
+  const before=world.snapshot();
+  for(const {snapshot,message} of brokenTownSaves(before)) {
+    assert.throws(()=>town.restore(readManualSave(writeManualSave(snapshot))),{constructor:TownSaveError,message});
+  }
+  assert.deepEqual(world.snapshot(),before);
+});
+
+test("检查正式小镇必需的未来事件及已结算记录，不改写时间线",()=>{
+  const town=officialTown(), world=town.start(19);
+  const initial=world.snapshot();
+  for(const [id,message] of [["town.rain",/天气更新/],["life.delivery",/商店补货/],["divine.grant",/神权解锁/]] as const)
+    assert.throws(()=>town.restore(withoutTownEvent(initial,id)),message);
+  const wrongTime={...initial,world:{...initial.world,events:initial.world.events.map(event=>
+    event.id==="town.review"?{...event,atMs:event.atMs+DAY_MS}:event)}};
+  assert.throws(()=>town.restore(wrongTime),/每日危机结算的定时事件/);
+  world.advanceVirtual(DAY_MS);
+  const progressed=world.snapshot();
+  assert.throws(()=>town.restore({...progressed,journal:progressed.journal.filter(e=>e.id!=="town.review")}),/结算次数/);
+});
+
+test("好结局不是停表：读回后继续每日危机结算，缺结算事件则拒绝",()=>{
+  const town=officialTown(), world=townAfterGoodEnd(town);
+  const snapshot=world.snapshot(), reviewed=townStats(world).reviewed;
+  assert.throws(()=>town.restore(withoutTownEvent(snapshot,"town.review")),/缺少下次每日危机结算/);
+  const loaded=town.restore(readManualSave(writeManualSave(snapshot)));
+  assert.equal(loaded.ended,false);
+  loaded.advanceVirtual(DAY_MS);
+  world.advanceVirtual(DAY_MS);
+  assert.equal(townStats(loaded).reviewed,reviewed+1);
+  assert.deepEqual(loaded.snapshot(),world.snapshot());
 });
 
 test("合法邀约不是传送或立刻履约",()=>{

@@ -7,10 +7,9 @@ import { startInteractionWorld } from "../interaction/runtime.ts";
 import { sameJson } from "../core/json.ts";
 import { townCards, castIds } from "../content/town/cast.ts";
 import { townLife } from "../content/town/life.ts";
-import { bootTown, installTown, observeTown, townStart } from "../content/town/simulation.ts";
+import { assertTownRestore, bootTown, installTown, observeTown, townEnding, townStart } from "../content/town/simulation.ts";
 import { claims, daily, initial, invite, opening } from "../content/town/stories.ts";
 import { storyView } from "../story/runtime.ts";
-import { townEnding } from "../content/town/simulation.ts";
 
 export function officialTown() {
   const life = townLife();
@@ -40,6 +39,7 @@ export function officialTown() {
     bootTown(engine);
     return engine;
   }, restore(snapshot:EngineSnapshot) {
+    if (snapshot.world.ruleset===def.registry.id) assertTownRestore(snapshot,life);
     const engine=def.restore(snapshot);
     const ending=townEnding(engine);
     const mark=storyView(engine).facts.filter(f=>f.tag==="mio-good" || f.tag==="mio-bad").at(-1);

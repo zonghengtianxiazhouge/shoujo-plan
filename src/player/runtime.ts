@@ -6,6 +6,7 @@ import { notebookReader } from "../observation/notebook.ts";
 import { createDivineInteraction } from "../adapters/divine-p4-session.ts";
 import { mioWorldConfig } from "../content/asakura-mio.ts";
 import { officialTown } from "../app/town-session.ts";
+import { TownSaveError } from "../content/town/simulation.ts";
 import { encodeArchive, readArchive, townArchive, townDirectory } from "./town-view.ts";
 import type { HistoryArchive } from "../core/world.ts";
 import { startInteractionWorld } from "../interaction/runtime.ts";
@@ -34,7 +35,7 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
   const definition = town ?? (campusPreview ? undefined : createDivineInteraction(mioWorldConfig()));
   const world = town ? { ...town, life:town.config.life } : definition ? { life:definition.config.life, registry:definition.registry, restore:definition.restore,
     start:() => startInteractionWorld(definition.registry,{seed:19,startMs}) } : campusWorld(startMs);
-  let engine: ReturnType<typeof world.start> | undefined, fault = "";
+  let engine: ReturnType<typeof world.start> | undefined, fault = "", cacheReason = "";
   let cache: keyof typeof cacheNotices = store ? "ready" : "unavailable";
   if (store) {
     try {
@@ -47,7 +48,10 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
           fault = "离线恢复停在最后成功的一刻。原缓存已保留，请在设置中导出或读入存档。";
         }
       }
-    } catch { cache = "protected"; }
+    } catch (error) {
+      cache = "protected";
+      if (error instanceof TownSaveError) cacheReason=error.message;
+    }
   }
   const restored = !!engine;
   let current = engine ?? world.start();
@@ -135,7 +139,11 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
       .map(([, p]) => ({label:p.label,lines:""})),
     archives: () => { rememberEnding(); return archives.slice(); },
     archiveFile: (a:HistoryArchive) => encodeArchive(a),
-    get notice() { return fault || cacheNotices[cache] || batchError; },
+    get notice() {
+      return fault || (cache==="protected" && cacheReason
+        ? "运行缓存无法读取："+cacheReason+"。原缓存已保留，请读取可用的手动存档。"
+        : cacheNotices[cache]) || batchError;
+    },
     get canRecoverCache() { return canRecover(); },
     recoverCache() {
       if (!canRecover()) return false;

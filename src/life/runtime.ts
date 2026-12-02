@@ -23,7 +23,11 @@ export const WAKE = "life.wake";
 const DECIDE = "life.decide";
 export const INPUT = "life.input";
 const ENCOUNTER = "life.encounter";
-const DELIVERY = "life.delivery";
+export const DELIVERY = "life.delivery";
+export function firstDeliveryAfter(at: number): number {
+  const morning = dayNumber(at) * DAY_MS + 6 * 60 * MINUTE;
+  return morning > at ? morning : morning + DAY_MS;
+}
 const actorKey = (id: string) => `life.person.${id}`;
 const fromJson = <T>(v: Json) => v as T;
 const actorOf = (ctx: Pick<SimulationContext, "getAttribute">, id: string) => fromJson<Person>(ctx.getAttribute(actorKey(id)));
@@ -496,8 +500,7 @@ export function createLifeRegistry(base: LifeConfig, observe?: ObserveLife, reso
       }
       if (config.economy) {
         marketDelivery(config.economy, ctx);
-        const morning = dayNumber(ctx.nowMs) * DAY_MS + 6 * 60 * MINUTE;
-        ctx.scheduleAt(morning > ctx.nowMs ? morning : morning + DAY_MS, DELIVERY, null);
+        ctx.scheduleAt(firstDeliveryAfter(ctx.nowMs), DELIVERY, null);
       }
       if (config.encounters?.length) ctx.scheduleAt(nextEncounter(config, ctx.nowMs), ENCOUNTER, null);
     } });

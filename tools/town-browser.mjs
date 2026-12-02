@@ -2,10 +2,12 @@ import assert from "node:assert/strict";
 import { mkdir, readFile } from "node:fs/promises";
 import { chromium } from "playwright-core";
 import { officialTown } from "../src/app/town-session.ts";
+import { townStats } from "../src/content/town/simulation.ts";
 import { DAY_MS } from "../src/core/clock.ts";
 import { interactionMock } from "../src/model/interaction-mock.ts";
-import { readManualSave, readRuntimeCache, writeManualSave } from "../src/storage/schemas.ts";
+import { readManualSave, readRuntimeCache, writeManualSave, writeRuntimeCache } from "../src/storage/schemas.ts";
 import { TOWN_RUNTIME_KEY } from "../src/player/runtime.ts";
+import { brokenTownSaves, townAfterGoodEnd } from "../tests/fixtures/town-save-cases.ts";
 
 const out="dist/p6-evidence";
 await mkdir(out,{recursive:true});
@@ -23,18 +25,25 @@ const id=(page,k)=>page.locator("#"+k);
 const wait=(page,k,t)=>id(page,k).filter({hasText:t}).waitFor();
 const panel=(page,name)=>page.locator('[data-panel="'+name+'"]').click();
 const close=page=>id(page,"dismiss").click();
-const readCheckpoint=page=>page.evaluate(async key=>{
+const checkpoint=(page,replacement)=>page.evaluate(async({key,replacement})=>{
   const db=await new Promise((resolve,reject)=>{
     const request=indexedDB.open("shoujo-town",1);request.onerror=()=>reject(request.error);request.onsuccess=()=>resolve(request.result);
   });
   try { return await new Promise((resolve,reject)=>{
+    if(replacement!==undefined){
+      const tx=db.transaction("checkpoints","readwrite");
+      tx.oncomplete=()=>resolve();tx.onabort=()=>reject(tx.error);
+      tx.objectStore("checkpoints").put(replacement,key);
+      return;
+    }
     const get=db.transaction("checkpoints").objectStore("checkpoints").get(key);
     get.onsuccess=()=>resolve(get.result);get.onerror=()=>reject(get.error);
   }); } finally { db.close(); }
-},TOWN_RUNTIME_KEY);
+},{key:TOWN_RUNTIME_KEY,replacement});
 const save=async p=>{const file=p.waitForEvent("download");await id(p,"save-file").click();return readFile(await(await file).path(),"utf8");};
+const selectSave=(p,text)=>id(p,"load-file").setInputFiles({name:"town.json",mimeType:"application/json",buffer:Buffer.from(text)});
 const load=async(p,text)=>{
-  await id(p,"load-file").setInputFiles({name:"town.json",mimeType:"application/json",buffer:Buffer.from(text)});
+  await selectSave(p,text);
   await wait(p,"panel-note","已回到存档");
 };
 try {
@@ -90,9 +99,16 @@ try {
   await page.reload();
   await panel(page,"settings");const reloaded=readManualSave(await save(page));
   assert.deepEqual(reloaded.world,active.world);
-  assert.ok(await readCheckpoint(page));
-  const end=officialTown().start(83);
-  end.advanceVirtual(40*DAY_MS);
+  assert.ok(await checkpoint(page));
+  const town=officialTown(), badSaves=brokenTownSaves(town.start(19).snapshot());
+  for(const {snapshot,message} of badSaves){
+    await selectSave(page,writeManualSave(snapshot));
+    await wait(page,"panel-note","未能读取："+message+"。当前世界没有改变。");
+    if(snapshot===badSaves[0].snapshot)await page.screenshot({path:out+"/save-rejected.png"});
+    assert.deepEqual(readManualSave(await save(page)),reloaded);
+  }
+  const end=town.start(19);
+  end.advanceVirtual(30*DAY_MS);
   await load(page,writeManualSave(end.snapshot()));
   await close(page);await wait(page,"life-ending","BAD END");assert.ok(await id(page,"words").isDisabled());
   await panel(page,"history");const archive=page.locator("#panel-body details").first();
@@ -102,6 +118,29 @@ try {
   await panel(page,"settings");await load(page,original);await close(page);
   assert.ok(!(await id(page,"life-ending").isVisible()));
   await panel(page,"history");await wait(page,"panel-body","人生档案");await close(page);
+
+  const good=townAfterGoodEnd(town), reviewed=townStats(good).reviewed;
+  good.setPaused(true);
+  await panel(page,"settings");await load(page,writeManualSave(good.snapshot()));
+  await wait(page,"life-ending","GOOD END");
+  await id(page,"advance-day").click();await wait(page,"panel-note","已推进一天");
+  assert.equal(readManualSave(await save(page)).world.attributes["town.life"].reviewed,reviewed+1);
+  await close(page);
+
+  // Replace this test browser's checkpoint, then confirm neither refresh nor a
+  // subsequent successful manual import authorizes an automatic overwrite.
+  const corrupted=badSaves[0].snapshot;
+  corrupted.clock.offlineRateUnits=1000;
+  const originalCache=writeRuntimeCache({checkpointWallMs:+fixtureClock-DAY_MS,snapshot:corrupted});
+  await checkpoint(page,originalCache);
+  await page.reload();await panel(page,"settings");
+  await wait(page,"cache-status","缺少下次每日危机结算");
+  await wait(page,"cache-status","原缓存已保留");
+  await id(page,"pause-world").click();
+  assert.equal(await checkpoint(page),originalCache);
+  await load(page,original);
+  await wait(page,"cache-status","自动保存尚未恢复");
+  assert.equal(await checkpoint(page),originalCache);
   assert.deepEqual(errors,[]);assert.deepEqual(requests,[]);
   await offline.close();
 
@@ -152,11 +191,11 @@ try {
   await id(api,"wish-form").locator("button").click();await wait(api,"panel-note","愿望已执行");
   await wait(api,"holdings",(settled.world.attributes["life.person.lead"].resources.cny+32)+" 元");
   await close(api);await panel(api,"settings");
-  const exact=await save(api), cached=await readCheckpoint(api);
+  const exact=await save(api), cached=await checkpoint(api);
   assert.ok(cached && readRuntimeCache(cached).snapshot.world.ruleset==="asakura-town.v1");
   assert.ok(Object.values(fake).every(k=>!exact.includes(k)&&!cached.includes(k)));
   assert.ok(["understand","express","daily","wish","probe-ordinary","probe-wish"].every(x=>calls.includes(x)));
   assert.deepEqual(errors,[]);
   await connected.close();
-  console.log("P6 Chromium: offline opening, directory, dialogue, diary, real-protocol stubs, staged powers, single-world save, cache, terminal archive.");
+  console.log("P6 Chromium: offline opening and powers, dialogue and model protocol stubs, rejected both damaged saves without state changes, preserved invalid IndexedDB cache, continued a good ending and reopened a bad ending archive.");
 } finally {await browser.close();}

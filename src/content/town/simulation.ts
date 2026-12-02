@@ -2,11 +2,12 @@ import { DAY_MS, nextVirtualMidnight } from "../../core/clock.ts";
 import type { SimulationEngine } from "../../core/engine.ts";
 import type { Json } from "../../core/json.ts";
 import type { SimulationContext, SimulationRegistry } from "../../core/registry.ts";
+import type { EngineSnapshot } from "../../core/world.ts";
 import { GRANT } from "../../divine/protocol.ts";
 import { project } from "../../life/attributes.ts";
 import { dayNumber } from "../../life/calendar.ts";
 import { location, weekDay } from "../../life/places.ts";
-import { giftItem, lifeActor, lifeEnvironment, storyLifeCommand, storyLifeEffects } from "../../life/runtime.ts";
+import { DELIVERY, firstDeliveryAfter, giftItem, lifeActor, lifeEnvironment, storyLifeCommand, storyLifeEffects } from "../../life/runtime.ts";
 import { MINUTE } from "../../life/types.ts";
 import type { LifeConfig } from "../../life/types.ts";
 import { publishWorldFact, signal, STORY } from "../../story/runtime.ts";
@@ -21,6 +22,7 @@ const REVIEW = "town.review";
 const RAIN = "town.rain";
 const START = "town.start";
 const ENDED = "town.ending";
+const RAIN_DURATION = 4*60*MINUTE;
 const lead = "lead";
 export const calibration = {
   reviewMinute:1330, // 22:10; reviews actual activity since the preceding review.
@@ -44,9 +46,97 @@ const fresh = ():TownLife => ({
   hardship:0,severe:0,stable:0,teacherAt:null,tutorAt:null,familyAt:null,budgetingAt:null,friendTalks:0,noteExchanges:0,
   day:newDay(),met:{},made:{},
 });
+function firstReviewAfter(start: number) {
+  const at=dayNumber(start)*DAY_MS+calibration.reviewMinute*MINUTE;
+  return at>start ? at : at+DAY_MS;
+}
+const firstWeatherAfter = (start: number) => nextVirtualMidnight(start)+9*60*MINUTE;
+function openingGrants(start: number) {
+  const boundary=nextVirtualMidnight(start);
+  return new Map([["environment",boundary],["resources",boundary+2*DAY_MS],["opportunities",boundary+5*DAY_MS]]);
+}
 const stateOf = (ctx:SimulationContext) => ctx.getAttribute(TOWN) as TownLife;
 export const townStats = (engine:SimulationEngine) => engine.attribute(TOWN) as TownLife;
 export const townEnding = (engine:SimulationEngine) => engine.attribute(ENDED) as Ending | null;
+
+export class TownSaveError extends Error {}
+const object = (value: Json|undefined): value is Record<string,Json> => !!value && typeof value==="object" && !Array.isArray(value);
+const count = (value: Json|undefined): value is number => typeof value==="number" && Number.isSafeInteger(value) && value>=0;
+
+// Read only: the snapshot must already have the next events, never replay or repair it here.
+export function assertTownRestore({world,journal}:EngineSnapshot, life:LifeConfig) {
+  const fail=(reason:string):never=>{throw new TownSaveError(reason);};
+  const s=world.attributes[TOWN], ending=world.attributes[ENDED];
+  if (!object(s) || !count(s.started) || s.started===0 || s.started>world.nowMs)
+    return fail("正式小镇的开局状态不正确");
+  const start=s.started, day=s.day;
+  if (!object(day) || !["meals","lessons","reviewed"].every(key=>count(day[key])) ||
+      !["exposure","incident","activity"].every(key=>typeof day[key]==="boolean"))
+    return fail("小镇每日记录格式不正确");
+  const counts=["reviewed","meals","comfortableDays","difficultDays","studyDays","safeSchoolDays","incidents","severe","stable","friendTalks","noteExchanges"];
+  if (!counts.every(key=>count(s[key])) || typeof s.hardship!=="number" || !Number.isFinite(s.hardship) || s.hardship<0 ||
+      !["teacherAt","tutorAt","familyAt","budgetingAt"].every(key=>{
+        const at=s[key]; return at===null || count(at) && at>=start && at<=world.nowMs;
+      }) || !object(s.made) || !Object.values(s.made).every(value=>typeof value==="boolean") ||
+      !object(s.met) || !Object.values(s.met).every(people=>Array.isArray(people) &&
+        people.every(actor=>typeof actor==="string" && Object.hasOwn(life.actors,actor))))
+    return fail("小镇生活状态格式不正确");
+  if (ending!==null && (!object(ending) || (ending.kind!=="good" && ending.kind!=="bad") ||
+      !count(ending.at) || ending.at<start || ending.at>world.nowMs ||
+      !Array.isArray(ending.causeIds) || !ending.causeIds.every(id=>typeof id==="string")))
+    return fail("小镇结局记录格式不正确");
+
+  const firstReview=firstReviewAfter(start), firstWeather=firstWeatherAfter(start);
+  const reviewClock={at:firstReview,label:"每日危机结算"}, weatherClock={at:firstWeather,label:"天气更新"};
+  const clocks=new Map([[REVIEW,reviewClock],[RAIN,weatherClock],[DELIVERY,{at:firstDeliveryAfter(start),label:"商店补货"}]]);
+  const grants=openingGrants(start);
+  if (ending?.kind==="good") grants.set("final",ending.at as number);
+  const takeGrant=(payload:Json,atMs:number)=>{
+    if (typeof payload!=="string" || grants.get(payload)!==atMs) return fail("神权解锁时间或阶段不正确");
+    grants.delete(payload);
+  };
+  const clearAt=()=>weatherClock.at-DAY_MS+RAIN_DURATION;
+  let started=false, lastClear:number|undefined;
+  // At an exact deadline the journal tells us whether the event already ran.
+  for (const event of journal) {
+    if (event.kind==="behavior" && event.id===START) {
+      if (started || event.atMs!==start || event.payload!==null) return fail("小镇开局与存档记录不一致");
+      started=true;
+    }
+    if (event.kind!=="event") continue;
+    if (event.id===GRANT) takeGrant(event.payload,event.atMs);
+    if (event.id===RAIN && event.payload==="clear") {
+      lastClear=event.atMs;
+      continue;
+    }
+    const clock=clocks.get(event.id);
+    if (!clock) continue;
+    if (event.atMs!==clock.at || event.payload!==null) return fail(clock.label+"的历史记录不连续");
+    clock.at+=DAY_MS;
+  }
+  if (!started) return fail("缺少小镇开局记录");
+  if (s.reviewed!==(reviewClock.at-firstReview)/DAY_MS) return fail("每日危机结算次数与存档记录不一致");
+
+  if (ending?.kind==="bad") {
+    if (ending.at!==world.nowMs || ending.at!==reviewClock.at-DAY_MS ||
+        world.events.some(event=>event.id===REVIEW)) return fail("坏结局的停表记录不正确");
+    return; // A stopped timeline does not need future deliveries, weather or unlocks.
+  }
+  for (const [id,clock] of clocks) {
+    const pending=world.events.filter(event=>event.id===id && (id!==RAIN || event.payload===null));
+    if (!pending.length) return fail("缺少下次"+clock.label);
+    if (pending.length!==1 || pending[0]!.atMs!==clock.at || clock.at<world.nowMs || pending[0]!.payload!==null)
+      return fail(clock.label+"的定时事件重复或时间不正确");
+  }
+  const clears=world.events.filter(event=>event.id===RAIN && event.payload!==null);
+  if (clears.length && (clears.length!==1 || weatherClock.at===firstWeather || clears[0]!.payload!=="clear" ||
+      clears[0]!.atMs!==clearAt() || clears[0]!.atMs<world.nowMs || lastClear===clearAt())) return fail("雨停时间不正确");
+  for (const event of world.events) if (event.id===GRANT) {
+    if (event.atMs<world.nowMs) return fail("神权解锁时间已过");
+    takeGrant(event.payload,event.atMs);
+  }
+  if (grants.size) return fail("缺少尚未触发的神权解锁");
+}
 const studies = ["homework","library-study","team-project","tutoring","school-exam"];
 const meals = ["eat-home","eat-bento","eat-lunch"];
 const classes = ["morning-class","afternoon-class"];
@@ -243,13 +333,9 @@ export function installTown(registry:SimulationRegistry, life:LifeConfig, claims
       const s=stateOf(ctx);
       if (s.started) throw new Error("正式小镇已开局");
       s.started=ctx.nowMs; ctx.setAttribute(TOWN,s);
-      const boundary=nextVirtualMidnight(ctx.nowMs);
-      const event=dayNumber(ctx.nowMs)*DAY_MS+calibration.reviewMinute*MINUTE;
-      ctx.scheduleAt(event>ctx.nowMs?event:event+DAY_MS,REVIEW,null);
-      ctx.scheduleAt(boundary+9*60*MINUTE,RAIN,null);
-      ctx.scheduleAt(boundary,GRANT,"environment");
-      ctx.scheduleAt(boundary+2*DAY_MS,GRANT,"resources");
-      ctx.scheduleAt(boundary+5*DAY_MS,GRANT,"opportunities");
+      ctx.scheduleAt(firstReviewAfter(ctx.nowMs),REVIEW,null);
+      ctx.scheduleAt(firstWeatherAfter(ctx.nowMs),RAIN,null);
+      for (const [stage,at] of openingGrants(ctx.nowMs)) ctx.scheduleAt(at,GRANT,stage);
     }});
     r.registerEvent({id:REVIEW,handle(ctx) {
       review(life,ctx,claims);
@@ -262,7 +348,7 @@ export function installTown(registry:SimulationRegistry, life:LifeConfig, claims
       else {
         if (weather.residential===undefined && ctx.random()<.24) {
           weather.residential="rain";
-          ctx.scheduleAt(ctx.nowMs+4*60*MINUTE,RAIN,"clear");
+          ctx.scheduleAt(ctx.nowMs+RAIN_DURATION,RAIN,"clear");
         }
         ctx.scheduleAt(ctx.nowMs+DAY_MS,RAIN,null);
       }

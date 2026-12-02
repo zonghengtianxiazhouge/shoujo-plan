@@ -2,6 +2,7 @@ import type { Command, Feedback, Moment, Observation } from "../observation/type
 import { mioPanels } from "./mio-panels.ts";
 import { icon } from "./icons.ts";
 import type { PlayerRuntime } from "./runtime.ts";
+import { TownSaveError } from "../content/town/simulation.ts";
 
 const titles={town:"小镇",people:"人物",memory:"她告诉你的事",history:"生活足迹",settings:"设置",power:"神权干预"};
 export type Panel=keyof typeof titles;
@@ -64,8 +65,11 @@ export function panels(world:PlayerRuntime,getView:()=>Observation,send:(cmd:Com
         const source=await file.text();
         if(!current())return;
         world.load(source);
-      } catch {
-        if(current())note.textContent="未能读取：文件损坏或所属世界不匹配。当前世界没有改变。";
+      } catch(error) {
+        if(current()) {
+          const reason=error instanceof TownSaveError ? error.message : "文件损坏或所属世界不匹配";
+          note.textContent="未能读取："+reason+"。当前世界没有改变。";
+        }
         return;
       } finally {
         if(current())input.value="";
