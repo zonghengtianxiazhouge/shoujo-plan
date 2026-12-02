@@ -44,7 +44,7 @@ export function readScope(value: Json | undefined, original: string): SpeechScop
 }
 
 // Resolve a disagreement between two outputs of the same hearing call. An
-// isolated share/care clause can survive a blanket "outside"; a task preamble,
+// isolated share clause can survive a blanket "outside"; a task preamble,
 // greeting, or merely informative excuse is never enough on its own.
 function independentPersonal(items: Meaning[], original: string): string[] {
   const sentences = original.match(/[^。！？!?；;\n]+[。！？!?；;]*/gu)?.map(s => s.trim()).filter(Boolean) ?? [];
@@ -54,7 +54,7 @@ function independentPersonal(items: Meaning[], original: string): string[] {
   const taskSentences = sentences.filter(s => requests.some(item => s.includes(bare(item.quote))));
   if (!taskSentences.length) return [];
   const shares = sentences.filter(s => !taskSentences.includes(s) && items.some(item =>
-    (item.kind === "share" || item.kind === "care") && bare(item.quote) === bare(s)));
+    item.kind === "share" && bare(item.quote) === bare(s)));
   return [...new Set(shares)].slice(0,6);
 }
 

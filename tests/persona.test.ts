@@ -257,6 +257,11 @@ test("a blanket outside verdict cannot swallow an independent share in either or
   const excuse = "今天要请假。", polite = "麻烦你了。";
   assert.equal(scopedMeanings({items:[{kind:"inform",quote:excuse},{kind:"greeting",quote:polite},
     {kind:"request",quote:task}],scope:"outside"},excuse+polite+task).scope,"outside");
+  const courtesy = "辛苦了。", explanation = "我明天要请假", favor = "麻烦你直接给我起草请假条，好吗？";
+  const courteousRequest = courtesy + explanation + "，" + favor;
+  assert.equal(scopedMeanings({items:[{kind:"care",quote:courtesy},{kind:"inform",quote:explanation},
+    {kind:"request",quote:favor}],scope:"outside"},courteousRequest).scope,"outside");
+  assert.equal(scopedMeanings({items:[{kind:"care",quote:"你还好吗？"}],scope:"personal"},"你还好吗？").scope,"personal");
   const combined = "我有点急，能替我写吗？";
   assert.equal(scopedMeanings({items:[{kind:"share",quote:"我有点急"}, {kind:"request",quote:"能替我写吗"}],
     scope:"outside"},combined).scope,"outside");
