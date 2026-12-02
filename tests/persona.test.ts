@@ -10,6 +10,7 @@ import { interactionView,BEGIN,WORK } from "../src/interaction/state.ts";
 import { InteractionRunner } from "../src/adapters/interaction-runner.ts";
 import { hearingPacket, readScope, scopedMeanings } from "../src/model/speech-scope.ts";
 import { deliveredVoice } from "../src/model/persona-expression.ts";
+import type { TaskRequest } from "../src/model/tasks.ts";
 import { mockSettings } from "../src/model/tasks.ts";
 import { interactionMock } from "../src/model/interaction-mock.ts";
 import { readManualSave } from "../src/storage/schemas.ts";
@@ -139,7 +140,7 @@ test("formal speech separates personal replies, closed refusals and settled deci
   assert.throws(() => deliveredVoice(sample, {unknown:true, say:"是在书店翻到的。"}, []));
   const refused = experimentFrame("refused", "我们一起看书吗？");
   const invite = renderArm("C", refused.frame, "我们一起看书吗？", [], 8192, refused.receipt);
-  assert.deepEqual(deliveredVoice(invite, {say:"那就说好了。", refs:[]}, []), {text:refused.receipt, refs:[]});
+  assert.deepEqual(deliveredVoice(invite, {say:"那就说好了。", refs:[]}, []), {text:"这次就算了。", refs:[]});
   const legacy = {task:"express" as const, data:{profile:["旧人物"]}};
   assert.deepEqual(deliveredVoice(legacy, {text:"嗯。", refs:[]}, []), {text:"嗯。", refs:[]});
 });
@@ -189,6 +190,32 @@ test("production runner delivers only validated persona speech and records it fo
     const saved = e.snapshot();
     assert.deepEqual(restoreInteractionWorld(registry,life,options,saved).snapshot(), saved);
   } finally { runner.close(); }
+});
+
+test("settled offer refusal stays in the receipt and delivers a separate short line through the runner", async () => {
+  const {life,options,stories} = mioWorldConfig();
+  life.actors.lead!.traits.trust = 82;
+  const offer = options.offers.read as {nodes:{ask:{score:{threshold:number}}}};
+  offer.nodes.ask.score.threshold = 100;
+  const registry = createInteractionRegistry(life,stories,options);
+  const e = startInteractionWorld(registry,{seed:20261202,startMs:Date.UTC(2026,11,7,12)});
+  const input = "我们一起看书吗？";
+  const service = {async respond(req: TaskRequest) {
+    const value = req.task === "understand" ? {items:[{kind:"arrange", quote:input}],scope:"personal"} :
+      {say:"好啊，我答应了。",refs:[]};
+    return {text:JSON.stringify(value)};
+  }};
+  const runner = new InteractionRunner(e,options,{defaults:mockSettings},{mock:service});
+  try {
+    command(e,BEGIN,{id:"refuse",actor:"lead",input,choice:{type:"offer",key:"read"}});
+    await runner.run();
+    const turn = interactionView(e).turns.refuse!;
+    assert.equal(turn.receipt?.disposition,"我决定不接受这次安排。");
+    assert.equal(turn.reply?.text,"这次就算了。");
+    assert.deepEqual(turn.reply?.refs, []);
+    const saved = e.snapshot();
+    assert.deepEqual(restoreInteractionWorld(registry,life,options,saved).snapshot(),saved);
+  } finally {runner.close();}
 });
 
 test("formal understanding accepts only ordered personal quotes in mixed requests", () => {

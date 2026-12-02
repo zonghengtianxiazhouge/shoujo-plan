@@ -37,7 +37,8 @@ export function deliveredVoice(input: ModelInput, raw: Json, allowed: readonly s
     answer = voice({text: result.say!, refs: result.refs === undefined ? [] : result.refs}, allowed);
   }
   const receipt = input.data.receipt;
-  if (receipt === refusedOffer || receipt === refusedRelay) return {text: receipt, refs: []};
+  if (receipt === refusedOffer) return {text:"这次就算了。", refs:[]};
+  if (receipt === refusedRelay) return {text:"我不想替你说。", refs:[]};
   if (input.data.outside === true) return {text:"不了。", refs:[]};
   return answer;
 }
