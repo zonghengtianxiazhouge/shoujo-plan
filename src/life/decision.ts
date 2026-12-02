@@ -2,7 +2,7 @@ import { actionBlock, available, conflicts, localBlock, progress, startAction } 
 import type { ActionWorld, Choice } from "./actions.ts";
 import { curve, sum } from "./attributes.ts";
 import { plansNear } from "./calendar.ts";
-import { conditions, location, matches, minuteOfDay, route } from "./places.ts";
+import { conditions, inInterval, location, matches, minuteOfDay, route } from "./places.ts";
 import { MINUTE } from "./types.ts";
 import type { CandidateLog, Opportunity, Requirement } from "./types.ts";
 
@@ -12,6 +12,8 @@ type Readiness = ReturnType<typeof plansNear>[number];
 function autoScore(w: ActionWorld, id: string): number | null {
   const auto = w.config.actions[id]!.auto;
   if (!auto) return null;
+  if (auto.window && !inInterval(w.now,auto.window) || auto.state && !w.person.statuses[auto.state]) return null;
+  if (auto.minimumResource && available(w,auto.minimumResource.key)<auto.minimumResource.minimum) return null;
   let score = auto.base ?? 0;
   if (auto.need) {
     const need = w.config.attributes.needs[auto.need]!;

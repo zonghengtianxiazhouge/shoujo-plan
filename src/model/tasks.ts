@@ -52,9 +52,44 @@ export function settingsFor(config: ModelConfig, task: Task): ModelSettings {
 }
 export function requestFor(config: ModelConfig, input: ModelInput): TaskRequest {
   const settings = settingsFor(config, input.task);
-  const system = instructions[input.task];
+  const formal = input.task==="express" && Array.isArray(input.data.profile) && input.data.profile.includes("人物投影 v1");
+  const system = instructions[input.task] + (formal ?
+    "你用角色自己的口吻说话。可以拒绝，拒绝无需给理由。只接自己愿意接的话题，不替神明办事。少用追问、总结和动作描写。虚构示例只供语气参考。" : "");
   const prompt = JSON.stringify(input.data);
   // UTF-8 bytes conservatively bound content tokens. Reserve an envelope allowance.
   if (new TextEncoder().encode(system + prompt).length + 64 > settings.inputBudget) throw new Error("输入超过上下文预算");
   return { ...input, system, prompt, settings };
+}
+
+/** Fit the outgoing copy only. A frozen frame remains byte-for-byte replayable. */
+export function fitRequest(config: ModelConfig, input: ModelInput): TaskRequest {
+  const data = {...input.data};
+  for (const slot of ["recent","evidence","profile"]) {
+    if (Array.isArray(data[slot])) data[slot]=[...data[slot]];
+  }
+  for (;;) {
+    try { return requestFor(config,{task:input.task,data}); }
+    catch (error) {
+      if (!(error instanceof Error) || error.message!=="输入超过上下文预算") throw error;
+      if (Object.hasOwn(data,"fictionalExamples")) { delete data.fictionalExamples; continue; }
+      const p=data.profile;
+      if (Array.isArray(p) && p.length===19 && p[17]==="人物投影 v1") {
+        let reduced=false;
+        for(let i=1;i<=4;i++){
+          const value=p[i];
+          if(typeof value!=="string") continue;
+          const compact=value.replace(/（[^）]*）/gu,"");
+          if(compact!==value){p[i]=compact;reduced=true;}
+        }
+        if(reduced) continue;
+      }
+      if (Array.isArray(data.evidence) && data.evidence.length) data.evidence.pop();
+      else if (Array.isArray(data.recent) && data.recent.length) data.recent.shift();
+      else if(Array.isArray(p) && p.length===19 && p[17]==="人物投影 v1"){
+        const optional=[2,3,1,4,16,13,14].find(i=>p[i]!=="");
+        if(optional===undefined) throw error;
+        p[optional]="";
+      } else throw error;
+    }
+  }
 }

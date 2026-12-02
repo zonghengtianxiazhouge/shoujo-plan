@@ -1,3 +1,4 @@
+import type { CharacterCard } from "./persona.ts";
 import type { Diary, Evidence, Meaning, Task, Voice } from "../model/language.ts";
 import type { Json } from "../core/json.ts";
 
@@ -25,6 +26,7 @@ export type MemoryPolicy = { halfLifeDays: number; reinforcement: number; candid
   aliases: string[][]; stopTerms: string[]; recentFraction: number; cueFloor: number; importanceWeight: number; lexicalScale: number;
   strengthWeight: number; relevanceWeight: number; maxChance: number };
 export type InteractionOptions = {
+  cards?: Record<string, CharacterCard>;
   personas: Record<string, Persona>; claims: Record<string, string>; offers: Record<string, Json>; offerCues: Record<string, string[]>;
   activities: Record<string, {actor: string; action: string; place: string}>;
   stories: Record<string, Json>; memory: MemoryPolicy;

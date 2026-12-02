@@ -1,3 +1,4 @@
+import { mioWorldConfig } from "../content/asakura-mio.ts";
 import { WebCache } from "../adapters/web-cache.ts";
 import { createDivineInteraction, divineInteractionRules } from "../adapters/divine-p4-session.ts";
 import type { ClockChannel } from "../core/clock.ts";
@@ -23,12 +24,14 @@ const monotonicNow = () => Math.floor(performance.now());
 const mode = new URLSearchParams(location.search).get("mode");
 const lifeMode = mode !== "p1";
 const storyMode = lifeMode && mode !== "p2";
-const interactionMode = mode === "p4";
-const divine = interactionMode ? createDivineInteraction() : undefined;
-const options = divine?.options ?? interactionOptions();
-const life = interactionMode ? interactionLife() : storyMode ? campusLife() : lifeLab;
-const registry = interactionMode ? createInteractionRegistry(life,campusStories(),options) :
+const formal = mode==="mio" ? mioWorldConfig() : undefined;
+const interactionMode = mode==="p4" || Boolean(formal);
+const divine = mode==="p4" ? createDivineInteraction() : undefined;
+const options = formal?.options ?? divine?.options ?? interactionOptions();
+const life = formal?.life ?? (interactionMode ? interactionLife() : storyMode ? campusLife() : lifeLab);
+const registry = interactionMode ? createInteractionRegistry(life,formal?.stories ?? campusStories(),options) :
   storyMode ? createStoryRegistry(life, campusStories()) : lifeMode ? createLifeRegistry(life) : createDebugRegistry();
+if(formal) byId("p4-title").textContent="朝仓澪 · 交流与日记";
 const bootTime = new Date();
 const startMs = initialVirtualTime(bootTime.valueOf(), -bootTime.getTimezoneOffset());
 const start = { startMs, seed: 20261201 };
@@ -139,7 +142,7 @@ function installSession(engine: SimulationEngine, faulted = false): void {
 
 function bootCache(): void {
   try {
-    store = new WebCache(window.localStorage, interactionMode ? "shoujo.interaction-lab.runtime.v1" : storyMode ? "shoujo.story-lab.runtime.v1" :
+    store = new WebCache(window.localStorage, formal ? "shoujo.asakura-campus.runtime.v1" : interactionMode ? "shoujo.interaction-lab.runtime.v1" : storyMode ? "shoujo.story-lab.runtime.v1" :
       lifeMode ? "shoujo.life-lab.runtime.v1" : undefined);
     const data = store.read();
     if (data !== null) {
@@ -228,7 +231,7 @@ function restore(snapshot: EngineSnapshot): SimulationEngine {
 onManualImport(byId<HTMLInputElement>("import"), (snapshot) => {
   const ruleset = snapshot.world.ruleset;
   const upgrading = storyMode && !interactionMode && ruleset === lifeLab.id;
-  const fromStory = interactionMode && ruleset === "story-lab.v1";
+  const fromStory = !formal && interactionMode && ruleset === "story-lab.v1";
   if (ruleset !== registry.id && !upgrading && !fromStory) {
     if (ruleset === "debug.v1") throw new Error("这是 P0/P1 旧档，请打开下方的旧调试台导入。");
     if (ruleset === lifeLab.id) throw new Error("这是 P2 生活存档，请返回 P2 调试台导入。");

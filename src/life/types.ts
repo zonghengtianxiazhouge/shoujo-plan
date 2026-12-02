@@ -9,6 +9,7 @@ export type Need = {
   attribute: string; threshold: number; urgent: number; retryMin: number; curve: Curve;
 };
 export type Attributes = {
+  conditioning?: { reserve: string; energy: string; nutrition: string; mealEnergy: number; minimumCapacity: number };
   rates: Record<string, { perHour: number; perIntensity: number; enabled?: boolean; visible?: boolean }>;
   needs: Record<string, Need>;
   mood: Record<string, { base: number; lastingWeight: number; traitWeight: number; halfLifeHours: number }>;
@@ -26,7 +27,7 @@ export type Action = Requirement & {
   intensity?: number; rates?: Metrics; phases?: Phase[];
   interrupt?: false | { resume?: boolean; cost?: Metrics; minMinutes?: number; expiresMin?: number; commitment?: number };
   auto?: {
-    need?: string; base?: number; trait?: string; resourceBelow?: { key: string; value: number; weight: number };
+    window?: Interval; state?: string; minimumResource?: { key: string; minimum: number }; need?: string; base?: number; trait?: string; resourceBelow?: { key: string; value: number; weight: number };
     minimum?: number; localOnly?: boolean; restTime?: { dayStartMinute: number; nightStartMinute: number; dayPenalty: number };
   };
 };

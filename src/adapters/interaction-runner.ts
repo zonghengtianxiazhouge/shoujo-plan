@@ -1,7 +1,7 @@
 import type { SimulationEngine } from "../core/engine.ts";
 import type { Evidence } from "../model/language.ts";
 import { modelJson } from "../model/language.ts";
-import { requestFor, settingsFor } from "../model/tasks.ts";
+import { fitRequest, settingsFor } from "../model/tasks.ts";
 import type { ModelConfig, TaskPort, TaskRequest } from "../model/tasks.ts";
 import type { InteractionOptions, InteractionState, Job } from "../interaction/types.ts";
 import { eligible, packet } from "../interaction/work.ts";
@@ -10,19 +10,7 @@ import { BEGIN, CALENDAR, interactionView, PREPARE, WAKE, WORK } from "../intera
 import { STORY_DAY } from "../story/runtime.ts";
 
 function fit(s: InteractionState, options: InteractionOptions, job: Job, config: ModelConfig): TaskRequest {
-  const input = packet(s, options, job);
-  // Mandatory identity/input/receipt survive. Whole optional slots are removed, never half a turn.
-  const data = { ...input.data, ...(Array.isArray(input.data.evidence) ? { evidence: [...input.data.evidence] } : {}),
-    ...(Array.isArray(input.data.recent) ? { recent: [...input.data.recent] } : {}) };
-  for (;;) {
-    try { return requestFor(config, { task: job.task, data }); }
-    catch (error) {
-      if (!(error instanceof Error) || error.message !== "输入超过上下文预算") throw error;
-      if (Array.isArray(data.evidence) && data.evidence.length) data.evidence.pop();
-      else if (Array.isArray(data.recent) && data.recent.length) data.recent.shift();
-      else throw error;
-    }
-  }
+  return fitRequest(config,packet(s,options,job));
 }
 const stamp = (s: InteractionState, j: Job) => ({ timeline: s.timeline, id: j.id, task: j.task, attempt: j.attempt });
 export type ServiceMap = Partial<Record<"mock" | "deepseek" | "compatible", TaskPort>>;

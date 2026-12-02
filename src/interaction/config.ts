@@ -1,3 +1,4 @@
+import { validateCard, cardIdentity } from "./persona.ts";
 import { integer } from "../core/json.ts";
 import type { LifeConfig } from "../life/types.ts";
 import type { InteractionOptions } from "./types.ts";
@@ -16,6 +17,10 @@ export function validateOptions(life: LifeConfig, c: InteractionOptions) {
     if (!Number.isFinite(n) || n < 0 || n > 100) throw new Error("交流配置越界");
   if (c.bands[0] >= c.bands[1] || c.descriptions.some(d=>!d)) throw new Error("状态描述分档无效");
   for (const id of Object.keys(life.actors)) if (!c.personas[id]) throw new Error("缺少角色设定");
+  for (const [actor,card] of Object.entries(c.cards ?? {})) {
+    if (!Object.hasOwn(life.actors,actor) || c.personas[actor]?.identity!==cardIdentity(card)) throw Error("人物卡身份不符");
+    validateCard(card,life,actor);
+  }
   for (const k of Object.keys(c.offerCues)) if (!Object.hasOwn(c.offers,k)) throw new Error("提议缺少对应安排");
   for (const a of Object.values(c.activities)) if (!Object.hasOwn(life.actors,a.actor) || !Object.hasOwn(life.actions,a.action) ||
     !Object.hasOwn(life.places,a.place)) throw new Error("候选活动引用无效");

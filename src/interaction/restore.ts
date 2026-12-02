@@ -75,7 +75,7 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
     for (const e of f.evidence) {
       row(json(e),"ref text","证据片段");
       const m = s.memories[who]!.find(m => m.ref === e.ref);
-      check(m && m.at <= at && m.at >= min && evidence(m).text === e.text, "证据跨日、跨角色或被替换");
+      check(m && m.at <= at && m.at >= min && evidence(m,Boolean(config.cards?.[who])).text === e.text, "证据跨日、跨角色或被替换");
     }
   };
   for (const [id,t] of Object.entries(s.turns)) {
