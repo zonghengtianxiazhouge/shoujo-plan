@@ -30,11 +30,11 @@ export function completionPort(credential: (origin: string) => string | undefine
 
 // The browser's official-only entry pins the URL here; the model ID is body data.
 export function officialCompletion(model: string, key: string, system: string, prompt: string,
-  maxOutput: number, signal?: AbortSignal): Promise<TaskResult> {
+  maxOutput: number, signal?: AbortSignal, relay?: URL): Promise<TaskResult> {
   if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,95}$/.test(model)) throw new Error("模型 ID 格式无效");
   if (!key || /[^\x21-\x7e]/.test(key)) throw new Error("请输入有效的 API Key");
   const settings = { ...flashSettings, model, maxOutput, timeoutMs: 45_000 };
-  return sendCompletion(settings, new URL("https://api.deepseek.com/chat/completions"), key, system, prompt, signal, fetch);
+  return sendCompletion(settings, relay ?? new URL("https://api.deepseek.com/chat/completions"), key, system, prompt, signal, fetch);
 }
 
 async function sendCompletion(s: ModelSettings, url: URL, key: string | undefined, system: string, prompt: string,

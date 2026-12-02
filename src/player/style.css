@@ -45,6 +45,9 @@ i[data-icon] {display:inline-flex;font-style:normal;align-items:center}
 .prose p {margin:var(--s4) 0 0}
 dialog {color:var(--ink);width:min(480px,calc(100% - 32px));max-height:78svh;border:1px solid var(--line);border-radius:12px;padding:var(--s6) var(--s8);background:#f9fcfb;box-shadow:0 10px 50px #25434c23;font:var(--body)/1.65 var(--font)}
 dialog::backdrop {background:#3f5f692a}
+[data-town] dialog[open] {display:flex;flex-direction:column;overflow:hidden}
+[data-town] .panel-head,[data-town] .panel-note {flex:none}
+[data-town] #panel-body {overflow:auto;min-height:0;scrollbar-width:thin;padding-right:var(--s1)}
 .panel-head {justify-content:space-between;gap:var(--s3);margin-bottom:var(--s4)}.panel-head h2 {font-size:var(--heading);margin:0}
 #dismiss {width:36px;height:36px;display:grid;place-items:center;border-radius:6px}
 #panel-body h3 {font-size:18px;margin:var(--s6) 0 var(--s2)}
@@ -84,3 +87,13 @@ dialog::backdrop {background:#3f5f692a}
 .model-profile input,#wish-text {max-width:100%;font:inherit}
 #panel-body output,.journal {display:block;white-space:pre-wrap;overflow-wrap:anywhere}
 .journal {max-height:16rem;overflow:auto}
+.life-ending {color:var(--blue);border-top:1px solid var(--line);padding-top:var(--s3);font-weight:550}
+.town-directory li {display:block}.town-directory li>span {display:block}
+.town-directory li>span:first-child {font-weight:620}
+.town-directory li>span+span {color:var(--ink-soft);margin-top:4px}
+.support-row {display:grid;gap:7px}.support-row button {text-align:left;justify-content:flex-start}
+#town-support summary {color:var(--blue);cursor:pointer;margin-bottom:var(--s2)}
+#diary-date,#wish-text,.model-profile input {padding:.25rem .45rem;border:1px solid var(--line);border-radius:5px;background:var(--white);color:var(--ink)}
+#diary-date {margin:.25rem 0 .7rem}
+#wish-form .wish-submit {background:var(--blue);color:var(--white);padding:.35rem .8rem;border-radius:6px;margin:.4rem 0 .2rem}
+@media(max-width:720px){[data-town] #date{display:block;width:100%;font-size:12px}}

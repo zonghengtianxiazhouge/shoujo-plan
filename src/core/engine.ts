@@ -59,6 +59,7 @@ export class SimulationEngine {
 
   get nowMs(): number { return this.#nowMs; }
   get paused(): boolean { return this.#clock.snapshot().paused; }
+  get ended(): boolean { return this.#registry.stopped(id => this.attribute(id)); }
   get nextSequence(): number { return this.#nextSequence; }
   get historySize(): number { return this.#history.length; }
   get pendingEventCount(): number { return this.#queue.size; }
@@ -109,6 +110,7 @@ export class SimulationEngine {
   }
 
   runBehavior(id: string, input: Json): void {
+    if (this.ended) throw new Error("这段人生已经结束。可以阅读人生档案，或手动读回此前的存档。");
     const def = this.#registry.behavior(id);
     this.#invoke("behavior", id, input, def.run);
   }
@@ -119,19 +121,22 @@ export class SimulationEngine {
   }
 
   advanceOnline(elapsedMs: number): number {
+    if (this.ended) return 0;
+    const before = this.#nowMs;
     const next = new VirtualClock(this.#clock.snapshot());
     const advance = next.advanceOnline(elapsedMs);
     if (advance > 0) this.advanceVirtual(advance);
     this.#clock = next;
-    return advance;
+    return this.#nowMs - before;
   }
 
   catchUp(elapsedMs: number): OfflineAdvance {
     const next = new VirtualClock(this.#clock.snapshot());
     const result = next.catchUp(elapsedMs);
+    const before = this.#nowMs;
     if (result.advancedMs > 0) this.advanceVirtual(result.advancedMs);
     this.#clock = next;
-    return result;
+    return { ...result, advancedMs: this.#nowMs - before };
   }
 
   // 调试/批量模拟入口，直接推进虚拟时间，不消耗真实时钟余数。
@@ -139,7 +144,7 @@ export class SimulationEngine {
     const target = addTime(this.#nowMs, integer(deltaMs, "虚拟经过时间"));
     let processedAtInstant = 0;
     let instant = -1;
-    while (true) {
+    while (!this.ended) {
       const event = this.#queue.peek();
       if (!event || event.atMs > target) break;
       if (event.atMs !== instant) {
@@ -161,7 +166,7 @@ export class SimulationEngine {
         throw new SimulationAdvanceError(`事件 ${event.id}（${event.atMs} ms）结算失败：${detail}`, { cause: error });
       }
     }
-    this.#nowMs = target;
+    if (!this.ended) this.#nowMs = target;
   }
 
   #validatedAttribute(id: string, value: Json, read: AttributeReader): Json {

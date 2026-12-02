@@ -16,6 +16,7 @@ export type Attributes = {
 };
 export type Place = {
   label: string; parent?: string; opens?: Interval; facilities?: string[]; actions?: string[];
+  category?: string; access?: string[]; areaSqm?: number;
 };
 export type Edge = { from: string; to: string; minutes: number; opens?: Interval };
 export type Requirement = { place?: string; exact?: boolean; facility?: string; present?: string };
@@ -25,21 +26,27 @@ export type Phase = Effects & { at: number };
 export type Action = Requirement & {
   label: string; minutes: number; channels: string[]; tags?: string[]; excludes?: string[];
   intensity?: number; rates?: Metrics; phases?: Phase[];
+  requires?: Metrics; purchase?: string;
+  transfer?: { item: string; direction: "store" | "retrieve" };
   interrupt?: false | { resume?: boolean; cost?: Metrics; minMinutes?: number; expiresMin?: number; commitment?: number };
   auto?: {
     window?: Interval; state?: string; minimumResource?: { key: string; minimum: number }; need?: string; base?: number; trait?: string; resourceBelow?: { key: string; value: number; weight: number };
     minimum?: number; localOnly?: boolean; restTime?: { dayStartMinute: number; nightStartMinute: number; dayPenalty: number };
+    cooldown?: number; goal?: { id: string; bonus: number }; minimumEnergy?: number; weather?: Weather;
+    stateBias?: { state: string; delta: number };
   };
 };
 
 export type Weekly = {
   id: string; days: number[]; start: number; window: number; lead?: number; action: string;
   place: string; weight: number; important?: boolean; misses?: Effects; context?: string;
+  untilEnd?: boolean; minimumEnergy?: number;
 };
 export type StateRule = { label: string; minutes?: number; excludes?: string[] };
 export type Actor = {
   label: string; role: "protagonist" | "core"; place: string; attributes: Metrics; traits: Metrics;
   resources: Metrics; mood: Mood; weekly: Weekly[]; income?: Metrics;
+  monthlyIncome?: number;
 };
 export type Ordinary = {
   label: string; defaultPlace?: string; shifts: { days: number[]; opens: Interval; place: string }[];
@@ -56,7 +63,16 @@ export type LifeConfig = {
   comfortWeights: Metrics;
   inventoryCaps: Metrics; inertia: { base: number; recent: number; progress: number; resume: number; npcYield: number; travelPerMinute: number };
   experience: Record<string, Partial<Record<string, number>>>;
+  economy?: Economy;
+  appointmentArrivalHold?: boolean;
 };
+
+export type Item = { label: string; category: "consumable" | "functional" | "interest" | "keepsake"; shelfMinutes?: number };
+export type Offer = { place: string; item: string; price: number; delivery: number; target: number;
+  shelfMinutes?: number; markdown?: { within: number; price: number }; promo?: { days: number[]; price: number } };
+export type Economy = { currency: string; items: Record<string, Item>; offers: Record<string, Offer> };
+export type Lot = { units: number; until: number | null };
+export type Stock = Record<string, Lot[]>;
 
 export type Status = { from: number; until: number | null; source: string };
 export type Route = { nodes: string[]; travelMinutes: number };
@@ -64,7 +80,7 @@ export type Plan = { key: string; id: string; start: number; end: number; lead: 
 export type Override = { start: number; window: number; place: string } | null;
 export type Run = {
   serial: number; id: string; start: number; segmentStart: number; elapsed: number; duration: number;
-  phase: number; reserved: Metrics; route?: Route; plan?: string; counterpart?: string; suspendedUntil?: number; origin?: string;
+  phase: number; reserved: Metrics; route?: Route; plan?: string; counterpart?: string; suspendedUntil?: number; origin?: string; venueUntil?: number;
 };
 export type CandidateLog = { action: string; source: string; score: number | null; reason: string };
 export type Decision = { at: number; triggers: string[]; candidates: CandidateLog[]; chosen: string[] };
@@ -74,6 +90,8 @@ export type Person = {
   retries: Metrics; timer: { at: number; sequence: number } | null; triggers: string[];
   opportunities: string[]; plans: Record<string, "on-time" | "late" | "missed" | "canceled">;
   overrides: Record<string, Override>; decision: Decision | null; incomeDay: number;
+  supplies?: { held: Stock; stored: Stock }; recent?: Metrics;
+  venueHold?: { origin: string; until: number };
 };
 export const weatherKinds = ["clear", "rain", "cloudy"] as const;
 export type Weather = typeof weatherKinds[number];

@@ -38,6 +38,7 @@ export class SimulationRegistry implements Registrations {
   readonly id: string;
   readonly validateRestore: ((snapshot: EngineSnapshot, read: AttributeReader) => void) | undefined;
   #sealed = false;
+  #halt: ((read: AttributeReader) => boolean) | undefined;
   #attributes = new Map<string, AttributeDefinition>();
   #behaviors = new Map<string, BehaviorDefinition>();
   #events = new Map<string, EventDefinition>();
@@ -70,6 +71,13 @@ export class SimulationRegistry implements Registrations {
   seal(): void {
     this.#sealed = true;
   }
+
+  stopWhen(rule: (read: AttributeReader) => boolean): void {
+    if (this.#sealed || this.#halt) throw new Error("不可重复登记世界终止条件");
+    this.#halt = rule;
+  }
+
+  stopped(read: AttributeReader): boolean { return this.#halt?.(read) ?? false; }
 
   attribute(id: string): AttributeDefinition {
     const def = this.#get(this.#attributes, id, "属性");

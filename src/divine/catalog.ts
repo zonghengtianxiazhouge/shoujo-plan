@@ -34,9 +34,10 @@ export function applyEntry(life: LifeConfig, raw: Json): void {
     }
     case "item": {
       const d = fields(raw, "label capacity");
-      label(d.label);
+      const name=label(d.label);
       unused(key, life.inventoryCaps);
       life.inventoryCaps[key] = integer(d.capacity, "库存容量", 1, 1_000_000);
+      if(life.economy)life.economy.items[key]={label:name,category:"keepsake"};
       break;
     }
     case "activity": {
