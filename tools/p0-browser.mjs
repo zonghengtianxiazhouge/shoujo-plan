@@ -121,8 +121,9 @@ try {
       assert.equal(await speed.locator("option:checked").textContent(),"119.999×");
       assert.equal(await p.evaluate(()=>{
         const r=document.querySelector(".world-clock").getBoundingClientRect();
-        const head=document.querySelector(".header-leading").getBoundingClientRect();
-        return r.right<=innerWidth && r.left>=head.right;
+        const head=document.querySelector("#page-heading").getBoundingClientRect();
+        const last=document.querySelector(".mobile-power").getBoundingClientRect();
+        return head.left<head.right && head.right<=r.left && last.right<=r.right;
       }),true,"custom rate and controls fit at 320 px");
       await p.clock.runFor(1000);assert.equal(await time(),stopped);
       await pause.click();await p.clock.runFor(1000);

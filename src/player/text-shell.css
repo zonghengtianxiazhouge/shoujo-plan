@@ -539,8 +539,14 @@ html[data-text-shell] #panel.power-dialog {
   html[data-text-shell] #panel.power-dialog { width: calc(100vw - 20px); max-height: calc(100svh - 20px); padding: 21px; border-radius: var(--ui-radius); }
 }
 @media (max-width: 360px) {
-  .shell-header h1 { font-size: 16px; }
-  .world-clock { column-gap: 3px; }
+  .header-leading { flex: none; }
+  .shell-header h1 { font-size: 16px; white-space: nowrap; letter-spacing: 0; }
+  .text-shell .mobile-nav-toggle { width: 31px; padding: 4px; }
+  .world-clock { column-gap: 1px; padding-inline: 3px; }
+  .text-shell #date { font-size: 9px; }
+  .text-shell #weather .icon { width: 14px; height: 14px; }
+  .text-shell #speed { font-size: 12px; padding-inline: 0; field-sizing: content; }
+  .text-shell #clock-pause,.text-shell .mobile-power { width: 30px; }
   .observation-reading { padding: 20px; }
   .observation-card { padding: 16px 18px; }
 }
