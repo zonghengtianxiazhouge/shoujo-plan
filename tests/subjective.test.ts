@@ -124,7 +124,18 @@ test("impression preserves independently worded denials and rejects ungrounded n
     assert.ok(acceptsImpression(line,input));
   }
   assert.ok(!acceptsImpression("昨晚我没听见什么汽笛。","昨晚你听见警笛了吗？"));
-  for (const raw of ['{"say":"全城都没有发生。"}','{"impression":"没有，因为我当时在别的地方。"}',
+  for (const [asked,raw,expected] of [
+    ["昨晚你听见信号声了吗？","没听见，昨晚在家没留意到信号声。","没听见。"],
+    ["上周你见过那个人吗？","没有，上周一直在家。","没有。"],
+    ["那本书你读完了吗？","还没读完，今天翻了几页就放下了。","还没读完。"],
+    ["你昨天有没有买布丁？","不记得昨天买过布丁，这会儿想不起来。","不记得昨天买过布丁，这会儿想不起来。"],
+    ["你昨天有没有买布丁？","不记得昨天买过蛋糕。","我没印象。"],
+    [question,"全街什么也没有，我没印象。","我没印象。"]
+  ] as const) {
+    const req = {...input,data:{...input.data,input:asked}};
+    assert.equal(decodeExpression(req,JSON.stringify({impression:raw}),[]).text,expected);
+  }
+  for (const raw of ['{"say":"全城都没有发生。"}',
     '{"impression":"有，我亲眼看见了。"}','{"impression":"没有啊。","refs":["m-9"]}','{broken']) {
     const value=decodeExpression(input,raw,[]);
     assert.deepEqual(value,{text:"我没印象。",refs:[],perspective:"self-impression"});
