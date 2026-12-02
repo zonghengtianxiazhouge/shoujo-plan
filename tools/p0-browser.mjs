@@ -119,12 +119,19 @@ try {
       await input.fill("119.999");await input.press("Enter");
       await dialog.waitFor({state:"hidden"});
       assert.equal(await speed.locator("option:checked").textContent(),"119.999×");
-      assert.equal(await p.evaluate(()=>{
+      const layout=()=>p.evaluate(()=>{
         const r=document.querySelector(".world-clock").getBoundingClientRect();
         const head=document.querySelector("#page-heading").getBoundingClientRect();
         const last=document.querySelector(".mobile-power").getBoundingClientRect();
-        return head.left<head.right && head.right<=r.left && last.right<=r.right;
-      }),true,"custom rate and controls fit at 320 px");
+        return { titleRight:head.right, clockLeft:r.left, clockRight:r.right, lastRight:last.right, width:innerWidth };
+      });
+      // Browsers on different OSes use different font fallbacks for dates. Stress
+      // the narrowing date column in addition to checking the normal clock.
+      const fontStress=await p.addStyleTag({content:"#date { font-family: monospace; letter-spacing: 2px; }"});
+      for(const bounds of [await layout(),await fontStress.evaluate(el=>el.remove()).then(layout)]){
+        assert.ok(bounds.titleRight<=bounds.clockLeft && bounds.lastRight<=bounds.clockRight && bounds.clockRight<=bounds.width,
+          "custom rate and controls fit at 320 px: "+JSON.stringify(bounds));
+      }
       await p.clock.runFor(1000);assert.equal(await time(),stopped);
       await pause.click();await p.clock.runFor(1000);
       assert.equal(await time()-stopped,119999);

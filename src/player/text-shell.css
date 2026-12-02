@@ -542,8 +542,12 @@ html[data-text-shell] #panel.power-dialog {
   .header-leading { flex: none; }
   .shell-header h1 { font-size: 16px; white-space: nowrap; letter-spacing: 0; }
   .text-shell .mobile-nav-toggle { width: 31px; padding: 4px; }
-  .world-clock { column-gap: 1px; padding-inline: 3px; }
-  .text-shell #date { font-size: 9px; }
+  .world-clock {
+    grid-template-columns: minmax(46px, 1fr) auto auto auto auto;
+    column-gap: 1px; padding-inline: 3px;
+  }
+  .text-shell #date { overflow: hidden; text-overflow: ellipsis; font-size: 9px; }
+  .text-shell #time { font-size: 16px; }
   .text-shell #weather .icon { width: 14px; height: 14px; }
   .text-shell #speed { font-size: 12px; padding-inline: 0; field-sizing: content; }
   .text-shell #clock-pause,.text-shell .mobile-power { width: 30px; }
