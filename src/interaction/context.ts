@@ -33,10 +33,10 @@ export function validProfile(life: LifeConfig, config: InteractionOptions, who: 
   const stateLabels = Object.values(life.states).map(s=>s.label);
   const card = config.cards?.[who];
   if (card) {
-    const peers = Object.entries({...life.actors,...life.ordinary}).filter(([id])=>id!==who).map(([,a])=>[a.label]);
+
     if(lines.length!==19 || lines[0]!==p.identity || !validTendencies(card,lines.slice(1,5)) ||
       !validState("日常轻松感",lines[13]) || !validState("长期轻松感",lines[14]) ||
-      !lines[15]!.startsWith("个人目标：") || !orderedSubset(lines[15]!.slice(5),card.goals.map(g=>[g.label])) || !lines[16]!.startsWith("同处人物：") || !orderedSubset(lines[16]!.slice(5),peers) ||
+      !lines[15]!.startsWith("个人目标：") || !orderedSubset(lines[15]!.slice(5),card.goals.map(g=>[g.label])) || !["同处人物：","同处人物：正在与自己交谈的人"].includes(lines[16]!) ||
       lines[17]!=="人物投影 v1") return false;
   } else if (!(lines.length===14 && [p.identity,p.interests,p.habits,p.values].every((v,i)=>v===lines[i]) &&
     traitLines.length===traits.length && traits.every((k,i)=>desc.some(d=>traitLines[i]===(traitNames[k]??k)+d)))) return false;
@@ -60,10 +60,11 @@ export function profile(life: LifeConfig, config: InteractionOptions, ctx: Simul
   const extra: string[] = [];
   if (card) {
     const story = ctx.getAttribute(STORY) as StoryState;
-    const present = Object.entries({...life.actors,...life.ordinary}).filter(([id])=>
-      id!==actor && place!==null && lifePeerPlace(life,ctx,id)===place).map(([,peer])=>peer.label);
+    // Shared coordinates alone establish neither perception nor identity.
+    const speakingWith = place!==null && p.active.some(run=>run.counterpart &&
+      life.actions[run.id]!.channels.includes("speech") && lifePeerPlace(life,ctx,run.counterpart)===place);
     extra.push(describe("日常轻松感",v.ordinary.ease ?? 50),describe("长期轻松感",p.mood.lasting.ease ?? 50),
-      "个人目标："+card.goals.filter(g=>Object.hasOwn(story.active,g.id)).map(g=>g.label).join("；"),"同处人物："+present.join("；"),"人物投影 v1");
+      "个人目标："+card.goals.filter(g=>Object.hasOwn(story.active,g.id)).map(g=>g.label).join("；"),speakingWith ? "同处人物：正在与自己交谈的人" : "同处人物：","人物投影 v1");
   }
   return [persona.identity, ...(card ? tendencyLines(card,p.traits,config.bands) :
     [persona.interests, persona.habits, persona.values, traits.join("、")]),

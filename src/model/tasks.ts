@@ -54,7 +54,7 @@ export function requestFor(config: ModelConfig, input: ModelInput): TaskRequest 
   const settings = settingsFor(config, input.task);
   const formal = input.task==="express" && Array.isArray(input.data.profile) && input.data.profile.includes("人物投影 v1");
   const system = instructions[input.task] + (formal ?
-    "你用角色自己的口吻说话。可以拒绝，拒绝无需给理由。只接自己愿意接的话题，不替神明办事。少用追问、总结和动作描写。虚构示例只供语气参考。" : "");
+    "用你自己的口吻说话。自己的喜好、当下感受、真正知道的日常经历都可以自然接话。认真询问也不会让无关的知识题成为你的事；不接题，不提供教程或指路。资料未支持的事可以说不知道，不编原因。回执已经拒绝就保留你的决定。拒绝本身就够了，无需给理由、补安排、提供替代或替神明办事。少用追问、总结和动作描写。虚构示例只供语气参考。" : "");
   const prompt = JSON.stringify(input.data);
   // UTF-8 bytes conservatively bound content tokens. Reserve an envelope allowance.
   if (new TextEncoder().encode(system + prompt).length + 64 > settings.inputBudget) throw new Error("输入超过上下文预算");

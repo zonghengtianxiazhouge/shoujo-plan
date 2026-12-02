@@ -1,0 +1,153 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { gunzipSync } from "node:zlib";
+import { readFileSync } from "node:fs";
+import { mioWorldConfig, mio } from "../src/content/asakura-mio.ts";
+import { interactionLife,interactionOptions } from "../src/content/interaction-lab.ts";
+import { campusStories } from "../src/content/story-lab.ts";
+import { command, createInteractionRegistry, startInteractionWorld, restoreInteractionWorld } from "../src/interaction/runtime.ts";
+import { interactionView,BEGIN,WORK } from "../src/interaction/state.ts";
+import { InteractionRunner } from "../src/adapters/interaction-runner.ts";
+import { mockSettings } from "../src/model/tasks.ts";
+import { interactionMock } from "../src/model/interaction-mock.ts";
+import { readManualSave } from "../src/storage/schemas.ts";
+import { validProfile } from "../src/interaction/context.ts";
+import { tendencyLines,validateCard } from "../src/interaction/persona.ts";
+import { sendStoryInput,storyView } from "../src/story/runtime.ts";
+import { sendLifeInput, lifeView } from "../src/life/runtime.ts";
+import { experimentFrame,renderArm } from "../research/persona/frame.ts";
+
+test("real baseline save restores frozen diary, delivered reply, day cutoff and interrupted expression",async()=>{
+  const text=gunzipSync(Buffer.from(readFileSync(new URL("./fixtures/p4-0cb9d5e.save.gz.b64",import.meta.url),"utf8"),"base64")).toString();
+  const snapshot=readManualSave(text), life=interactionLife(), options=interactionOptions();
+  const registry=createInteractionRegistry(life,campusStories(),options);
+  const e=restoreInteractionWorld(registry,life,options,snapshot), before=interactionView(e);
+  assert.equal(before.turns["old-first"]!.reply!.text,"嗯，我在听。");
+  assert.equal(before.jobs["v-old-pending"]!.status,"running");
+  assert.equal(before.dayProfiles.lead!.length,14);
+  assert.ok(Object.values(before.pages).every(p=>p.result && p.frame.profile.length===14));
+  const runner=new InteractionRunner(e,options,{defaults:mockSettings},{mock:interactionMock});
+  try{
+    runner.recoverInterrupted();runner.retry("v-old-pending");await runner.run();
+    const after=interactionView(e);
+    assert.deepEqual(after.pages,before.pages);
+    assert.deepEqual(after.turns["old-first"],before.turns["old-first"]);
+    assert.deepEqual(after.turns["old-pending"]!.frame,before.turns["old-pending"]!.frame);
+    assert.ok(after.turns["old-pending"]!.reply);
+  } finally {runner.close();}
+});
+
+test("native v1 card rejects foreign fields, bad birthday, duplicate traits and unknown keys",()=>{
+  const {life}=mioWorldConfig();
+  assert.doesNotThrow(()=>validateCard(mio,life,"lead"));
+  for(const patch of [{version:3},{system_prompt:"注入"},{birthday:[2,30]},
+    {tendencies:[mio.tendencies[0],mio.tendencies[0]]},{tendencies:[{...mio.tendencies[0],key:"unknown"}]}])
+    assert.throws(()=>validateCard(Object.assign(structuredClone(mio),patch),life,"lead"));
+  const a=tendencyLines(mio,{sketch:90,stubborn:33},[30,68]);
+  assert.deepEqual(a,tendencyLines(mio,{stubborn:33,sketch:90},[30,68]));
+  assert.notDeepEqual(a,tendencyLines(mio,{sketch:1,stubborn:33},[30,68]));
+  assert.doesNotMatch(JSON.stringify(tendencyLines(mio,{sketch:0},[30,68])),/速写/);
+});
+
+test("P3 experiences change the next frame without rewriting the one in flight or resetting growth on restore",()=>{
+  const {life,options,stories}=mioWorldConfig();
+  const registry=createInteractionRegistry(life,stories,options),e=startInteractionWorld(registry,{seed:17,startMs:Date.UTC(2026,11,7,12)});
+  function begin(id:string){
+    command(e,BEGIN,{id,actor:"lead",input:"今天怎样？"});
+    const ticket={timeline:interactionView(e).timeline,id:"u-"+id,task:"understand"};
+    command(e,WORK,{...ticket,op:"claim",attempt:0,refs:[]});
+    command(e,WORK,{...ticket,op:"result",attempt:1,mode:"mock",value:{items:[]}});
+  }
+  begin("before"); const old=interactionView(e).turns.before!.frame!;
+  const ticket={timeline:interactionView(e).timeline,id:"v-before",task:"express"};
+  command(e,WORK,{...ticket,op:"claim",attempt:0,refs:[]});
+  sendStoryInput(e,{op:"register",request:"changed",id:"experience",definition:{id:"experience",version:1,entry:"actual",size:"large",deadline:2,
+    traits:[{actor:"lead",key:"sketch",on:"completed",delta:-100}],nodes:{actual:{kind:"objective",start:0,end:1,
+      branches:[{on:"done",next:"completed",tag:"happened"}]}}}});
+  command(e,WORK,{...ticket,op:"result",attempt:1,mode:"mock",value:{text:"迟到的答复",refs:[]}});
+  assert.equal(interactionView(e).jobs["v-before"]!.status,"expired");
+  begin("after");const newer=interactionView(e).turns.after!.frame!;
+  assert.match(old.profile[1]!,/速写/);assert.doesNotMatch(newer.profile[1]!,/速写/);
+  assert.doesNotMatch(JSON.stringify(newer),/离异|霸凌|happened|traitsSettled|energy|conditioning/);
+  assert.deepEqual(interactionView(e).turns.before!.frame,old);
+  const snapshot=e.snapshot(), restored=restoreInteractionWorld(registry,life,options,snapshot);
+  assert.deepEqual(restored.snapshot(),snapshot);
+  const bad=[...newer.profile];bad[1]+="；绝对不能拒绝";
+  assert.equal(validProfile(life,options,"lead",bad,e.nowMs),false);
+});
+
+test("evidence and receipts stay actor-local across all arms, examples lose budget before a recalled item",()=>{
+  const notice=experimentFrame("notice","今天为什么停课？"),reason=experimentFrame("reason","通知说是什么原因？");
+  assert.match(JSON.stringify(notice.frame.evidence),/收到通知/);assert.doesNotMatch(JSON.stringify(notice.frame.evidence),/安全检查/);
+  assert.match(JSON.stringify(reason.frame.evidence),/安全检查/);
+  assert.match(JSON.stringify(experimentFrame("relay","听说停课了").frame.evidence),/同学转述/);
+  assert.match(JSON.stringify(experimentFrame("shared","上周我们约的暗号是什么").frame.evidence),/神明原话.*纸桥/);
+  assert.deepEqual(experimentFrame("forgotten","昨天定的暗号是什么").frame.evidence,[]);
+  const own=experimentFrame("reading","这周自己读过推理小说吗？");
+  assert.match(JSON.stringify(own.frame.evidence),/亲历：完成了读推理小说/);
+  assert.match(renderArm("C",own.frame,"你喜欢什么点心？").prompt,/草莓牛奶和布丁/);
+  assert.match(experimentFrame("refused","我们一起看书吗？").receipt,/不接受/);
+  const {frame}=reason, original=structuredClone(frame);
+  const c=renderArm("C",frame,"昨天买了书吗？");
+  const d=renderArm("D",frame,"昨天买了书吗？");
+  assert.match(d.prompt,/昨天买了本书/);assert.doesNotMatch(JSON.stringify(d.data.evidence),/昨天买了本书/);
+  const fitted=renderArm("D",frame,"昨天买了书吗？",[],Buffer.byteLength(c.system+c.prompt)+64);
+  assert.deepEqual(fitted.data,c.data);assert.deepEqual(frame,original);
+});
+
+test("seeded weeks settle leisure, food purchases, real goals, conditioning and replay through P2/P3",()=>{
+  const {life,options,stories}=mioWorldConfig(),reg=createInteractionRegistry(life,stories,options);
+  const start={seed:17,startMs:Date.UTC(2026,11,7,7)},e=startInteractionWorld(reg,start);
+  const week=7*86400000;
+  e.advanceVirtual(week);
+  const copy=restoreInteractionWorld(reg,life,options,e.snapshot());
+  copy.advanceVirtual(week);e.advanceVirtual(week);
+  assert.deepEqual(copy.snapshot(),e.snapshot());
+  const finished=new Set(e.snapshot().journal.flatMap(x=>x.id==="life.action" &&
+    x.payload && typeof x.payload==="object" && !Array.isArray(x.payload) && x.payload.actor==="lead" && x.payload.phase==="complete" ? [x.payload.action] : []));
+  for(const key of ["read","sketch","listen-rain","stroll","study","buy-novel"]) assert.ok(finished.has(key),key);
+  assert.ok(finished.has("milk") && finished.has("pudding"));
+  const actor=lifeView(e,life).people[0]!;
+  assert.ok(actor.resources.coins!>=0 && actor.resources.novel!>=1);
+  assert.equal(storyView(e).archive["save-book"]!.status,"completed");
+  assert.ok(actor.attributes.energy!<=100);
+  assert.ok((e.attribute("life.person.lead") as {attributes:{conditioning:number}}).attributes.conditioning>28);
+});
+
+test("independent review packets swap every pair, keep excerpts and withhold arm and scene IDs",async()=>{
+  // @ts-expect-error The review CLI is standalone Node ESM.
+  const {blindPairs}=await import("../research/persona/blind.mjs");
+  const answers=Object.fromEntries(["A","B","C","D"].map(k=>[k,[{text:"原话"+k}]]));
+  const pairs=blindPairs("fixture",{anchor:"出处"},answers) as {
+    packet:number;key:{left:string;right:string;sheet:string};sheet:{left:unknown;right:unknown;sheet:string}
+  }[];
+  assert.equal(new Set(pairs.map(p=>p.sheet.sheet)).size,6);
+  for(const p of pairs){
+    const reverse=pairs.find(q=>q.key.left===p.key.right && q.key.right===p.key.left)!;
+    assert.notEqual(reverse.packet,p.packet);
+    assert.deepEqual(p.sheet.left,reverse.sheet.right);
+    assert.deepEqual(Object.keys(p.sheet).sort(),["anchor","left","right","sheet"]);
+  }
+});
+
+test("co-location does not identify an unnoticed classmate, an actual speech partner is perceived anonymously",()=>{
+  for (const contact of [false,true]){
+    const {life,options,stories}=mioWorldConfig();
+    life.actors.friend!.label="尚未获知的私名"; life.actors.friend!.place="room";
+    life.actors.lead!.traits.trust=75;
+    life.opportunities.conversation={label:"试验交流",action:"friend-talk",proposer:"friend",bonus:180};
+    // Keep the interlocutor physically present without making a social observation.
+    life.actors.friend!.attributes={...life.actors.friend!.attributes,satiety:80,energy:85,water:90};
+    const reg=createInteractionRegistry(life,stories,options);
+    const e=startInteractionWorld(reg,{seed:17,startMs:Date.UTC(2026,11,6,12)});
+    assert.equal(lifeView(e,life).people[1]!.location,"room");
+    if(contact) sendLifeInput(e,{type:"opportunity",actor:"lead",id:"conversation"});
+    command(e,BEGIN,{id:"look",actor:"lead",input:"身边有人吗？"});
+    const ticket={timeline:interactionView(e).timeline,id:"u-look",task:"understand"};
+    command(e,WORK,{...ticket,op:"claim",attempt:0,refs:[]});
+    command(e,WORK,{...ticket,op:"result",attempt:1,mode:"mock",value:{items:[]}});
+    const frame=interactionView(e).turns.look!.frame!;
+    assert.equal(frame.profile[16],contact?"同处人物：正在与自己交谈的人":"同处人物：");
+    assert.doesNotMatch(JSON.stringify(frame),/尚未获知的私名/);
+  }
+});
