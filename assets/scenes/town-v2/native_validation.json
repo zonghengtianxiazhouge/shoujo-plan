@@ -1,0 +1,125 @@
+{
+  "native_file": "shoujo_town_v2_master.blend",
+  "blender_version": "4.3.2",
+  "location_count": 17,
+  "native_scene_count": 18,
+  "objects": 11787,
+  "mesh_datablocks": 5266,
+  "native_polygon_count": 1263486,
+  "camera_count": 44,
+  "units": "metres",
+  "all_active_cameras": "perspective",
+  "invalid_coordinate_meshes": [],
+  "unpacked_external_images": [],
+  "standalone_files_normalized": true,
+  "scene_stats": [
+    {
+      "name": "bookstore",
+      "location_id": "bookstore",
+      "objects": 315,
+      "camera": "bookstore__Hero"
+    },
+    {
+      "name": "cafe",
+      "location_id": "cafe",
+      "objects": 295,
+      "camera": "cafe__Hero"
+    },
+    {
+      "name": "canteen",
+      "location_id": "canteen",
+      "objects": 605,
+      "camera": "canteen__Hero"
+    },
+    {
+      "name": "chinatsu-home",
+      "location_id": "chinatsu-home",
+      "objects": 1094,
+      "camera": "chinatsu-home__Shared_living"
+    },
+    {
+      "name": "cinema",
+      "location_id": "cinema",
+      "objects": 622,
+      "camera": "cinema__Hero"
+    },
+    {
+      "name": "classroom",
+      "location_id": "classroom",
+      "objects": 465,
+      "camera": "classroom__Hero"
+    },
+    {
+      "name": "convenience",
+      "location_id": "convenience",
+      "objects": 185,
+      "camera": "convenience__Hero"
+    },
+    {
+      "name": "field",
+      "location_id": "field",
+      "objects": 451,
+      "camera": "field__Hero"
+    },
+    {
+      "name": "library",
+      "location_id": "library",
+      "objects": 488,
+      "camera": "library__Hero"
+    },
+    {
+      "name": "Mio_Day",
+      "location_id": "room",
+      "objects": 1105,
+      "camera": "Mio__Desk_Hero"
+    },
+    {
+      "name": "Mio_Night",
+      "location_id": "room",
+      "objects": 1159,
+      "camera": "Mio__Desk_Hero"
+    },
+    {
+      "name": "park",
+      "location_id": "park",
+      "objects": 225,
+      "camera": "park__Hero"
+    },
+    {
+      "name": "rina-home",
+      "location_id": "rina-home",
+      "objects": 450,
+      "camera": "rina-home__Hero"
+    },
+    {
+      "name": "river",
+      "location_id": "river",
+      "objects": 1029,
+      "camera": "river__Hero"
+    },
+    {
+      "name": "rooftop",
+      "location_id": "rooftop",
+      "objects": 93,
+      "camera": "rooftop__Hero"
+    },
+    {
+      "name": "shiori-home",
+      "location_id": "shiori-home",
+      "objects": 1831,
+      "camera": "shiori-home__Hero"
+    },
+    {
+      "name": "street",
+      "location_id": "street",
+      "objects": 1842,
+      "camera": "street__Hero"
+    },
+    {
+      "name": "supermarket",
+      "location_id": "supermarket",
+      "objects": 294,
+      "camera": "supermarket__Hero"
+    }
+  ]
+}
