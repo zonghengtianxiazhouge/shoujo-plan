@@ -1,13 +1,13 @@
 import type { Json } from "../core/json.ts";
 import { row } from "../story/schema.ts";
 import { meanings, shortText } from "./language.ts";
-import type { ModelInput } from "./language.ts";
+import type { Meaning, ModelInput } from "./language.ts";
 
 export type SpeechScope = "personal" | "outside" | "past" | { personal: string[]; past?: string[] };
 export const scopeInstructions =
-  '另加 scope。代写、代办、无关知识服务选 "outside"，客气或追问缘由也一样。' +
-  '明确问本人过去实际做过、经历或感知过什么选 "past"。喜好、观点、感受、分享、假设玩笑、回顾对话或共同邀约选 "personal"。' +
-  '混合时按意图逐字截取独立分句，用 {"personal":["原句"],"past":["原句"],"outside":["原句"]}，省略空类。讨论或引用委托不等于请她代做。scope 不代替 items。';
+  '另加 scope。先找可独立接话的日常分句，再判断代办，无论两者谁在前。混合用 {"personal":["原句"],"past":["原句"],"outside":["原句"]}，逐字摘取、省略空类。' +
+  '分享、当下感受、观点、偏好、玩笑、回顾对话或共同邀约属 personal。明确问本人过去的行为或感官属 past。' +
+  '只有整句都在委托代写、代办或求无关知识时才选 outside。委托的客气话和办事缘由不单算分享。单类可直接写字符串。scope 不代替 items。';
 
 export const hearingPacket = (original: string): ModelInput =>
   ({task:"understand", data:{original, scopeVersion:1}});
@@ -43,9 +43,30 @@ export function readScope(value: Json | undefined, original: string): SpeechScop
   return {personal};
 }
 
+// Resolve a disagreement between two outputs of the same hearing call. An
+// isolated share/care clause can survive a blanket "outside"; a task preamble,
+// greeting, or merely informative excuse is never enough on its own.
+function independentPersonal(items: Meaning[], original: string): string[] {
+  const sentences = original.match(/[^。！？!?；;\n]+[。！？!?；;]*/gu)?.map(s => s.trim()).filter(Boolean) ?? [];
+  if (sentences.length < 2) return [];
+  const bare = (s: string) => s.trim().replace(/[。！？!?；;]+$/u,"").trim();
+  const requests = items.filter(item => item.kind === "request" || item.kind === "arrange" || item.kind === "suggest");
+  const taskSentences = sentences.filter(s => requests.some(item => s.includes(bare(item.quote))));
+  if (!taskSentences.length) return [];
+  const shares = sentences.filter(s => !taskSentences.includes(s) && items.some(item =>
+    (item.kind === "share" || item.kind === "care") && bare(item.quote) === bare(s)));
+  return [...new Set(shares)].slice(0,6);
+}
+
 export function scopedMeanings(raw: Json, original: string) {
   const result = row(raw, "items scope", "正式人物理解");
-  return {items:meanings({items:result.items!},original), scope:readScope(result.scope,original)};
+  const items = meanings({items:result.items!},original);
+  let scope = readScope(result.scope,original);
+  if (scope === "outside") {
+    const personal = independentPersonal(items,original);
+    if (personal.length) scope = {personal};
+  }
+  return {items,scope};
 }
 
 // The settlement and frozen frame retain the whole utterance. A mixed turn's

@@ -243,6 +243,25 @@ test("formal understanding accepts only ordered personal quotes in mixed request
   assert.throws(() => scopedMeanings({items:[]},input));
 });
 
+test("a blanket outside verdict cannot swallow an independent share in either order", () => {
+  const fact = "今天店里布丁卖完了。", share = "我有点可惜。", task = "顺便替我把请假条写了吧。";
+  const items = [{kind:"inform",quote:fact}, {kind:"share",quote:share}, {kind:"request",quote:task}];
+  for (const input of [fact+share+task, task+fact+share]) {
+    const result = scopedMeanings({items,scope:"outside"},input);
+    assert.deepEqual(result.scope,{personal:[share]});
+    const {frame,receipt} = experimentFrame(undefined,input);
+    const request = renderArm("C",frame,input,[],8192,receipt,result.scope);
+    assert.equal(request.data.input,share);
+    assert.equal(request.data.outside,undefined);
+  }
+  const excuse = "今天要请假。", polite = "麻烦你了。";
+  assert.equal(scopedMeanings({items:[{kind:"inform",quote:excuse},{kind:"greeting",quote:polite},
+    {kind:"request",quote:task}],scope:"outside"},excuse+polite+task).scope,"outside");
+  const combined = "我有点急，能替我写吗？";
+  assert.equal(scopedMeanings({items:[{kind:"share",quote:"我有点急"}, {kind:"request",quote:"能替我写吗"}],
+    scope:"outside"},combined).scope,"outside");
+});
+
 test("only a retrospective question with no sent evidence is closed; partial and current dialogue survive", () => {
   const question = "你今天自己读过推理小说吗？";
   const empty = experimentFrame(undefined,question);
