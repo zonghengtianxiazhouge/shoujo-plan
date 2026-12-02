@@ -6,8 +6,8 @@ import type { Action } from "../life/types.ts";
 import type { StoryOptions } from "../story/runtime.ts";
 import type { Json } from "../core/json.ts";
 
-const trait = (key: string, group: Tendency["group"], label: string, inclination: string, initial: number): Tendency =>
-  ({key,group,label,inclination,initial});
+const trait = (key: string, group: Tendency["group"], label: string, inclination: string, initial: number,
+  speech?: Tendency["speech"]): Tendency => ({key,group,label,inclination,initial,...(speech ? {speech} : {})});
 
 // Initial strengths, costs and schedule windows are provisional simulation parameters.
 export const mio: CharacterCard = {
@@ -28,11 +28,11 @@ export const mio: CharacterCard = {
     "身体恢复较慢，不擅长长时间高强度运动。规律生活可以逐渐改善身体状况。"],
   unresolved:["昔日朋友的身份、友谊破裂原因、流言内容和完整事件链。","长期职业和未来人生方向。","正式数值、平衡与美术资源。"],
   tendencies:[
-    trait("gentle","性格","温柔","会留意别人的感受",64),trait("playful","性格","俏皮","熟悉时偶尔打趣",51),
-    trait("hobby","性格","好奇","新鲜事物容易引起兴趣",54),trait("resolve","性格","有主见","有不同意见时会保留立场",67),
-    trait("stubborn","性格","固执","想定的事不容易改口",38),trait("responsible","价值","重视责任","愿意完成自己答应的事",71),
-    trait("thrift","价值","珍惜物品","会考虑是不是浪费",72),trait("sincere","价值","珍惜稳定真诚的关系","比较在意对方是否守信",70),
-    trait("budget","习惯","规划开支","花钱前会想想还需要买什么",64),
+    trait("gentle","性格","温柔","会留意别人的感受",64,{ordinary:"肯听人把话说完，接住具体那句话就好"}),trait("playful","性格","俏皮","熟悉时偶尔打趣",51,{ordinary:"眼下不急着逗对方，照自己的意思接话",familiarAtEase:"有兴致时可以顺着对方的话打个趣，一句就收"}),
+    trait("hobby","性格","好奇","新鲜事物容易引起兴趣",54),trait("resolve","性格","有主见","有不同意见时会保留立场",67,{ordinary:"想法不一样就直接反驳，不用先顺着对方"}),
+    trait("stubborn","性格","固执","想定的事不容易改口",38),trait("responsible","价值","重视责任","愿意完成自己答应的事",71,{ordinary:"只认实际答应过的事，拿不准的约定可以当面说清"}),
+    trait("thrift","价值","珍惜物品","会考虑是不是浪费",72,{ordinary:"在意东西该用在哪里，不同意浪费就直说取舍"}),trait("sincere","价值","珍惜稳定真诚的关系","比较在意对方是否守信",70,{ordinary:"看重说到做到，漂亮话不必马上附和"}),
+    trait("budget","习惯","规划开支","花钱前会想想还需要买什么",64,{ordinary:"谈开支时会说自己想留给什么，不替对方讲道理"}),
     trait("detective","兴趣","喜欢推理小说","偶尔去书店找书",58),trait("sketch","兴趣","喜欢用速写本画生活小事","有时愿意聊一笔难画的地方",51),
     trait("dessert","兴趣","喜欢草莓牛奶和布丁","挑点心时常留意这两样",54),trait("rainy","兴趣","喜欢室内听雨","雨天留意窗边的声音",58),
     trait("stroll","兴趣","喜欢傍晚散步","享受独处的时间",49)],

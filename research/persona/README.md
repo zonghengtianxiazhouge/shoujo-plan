@@ -5,6 +5,7 @@
 ```sh
 node research/persona/run.mjs
 node research/persona/run.mjs --holdout --out=dist/persona-holdout
+node research/persona/run.mjs --style --out=dist/persona-style
 ```
 
 离线输出只含上下文、实际 P3/P4 证据、回执和 UTF-8 字节。空回答、空 usage、空延迟表示没有调用；多轮占位用于检查组装，不能拿来打分。开发题与留出题随版本固定。调提示的人应在冻结版本后才查看留出答复。题库现已公开，下一轮调参应增加新留出集。
@@ -13,7 +14,7 @@ node research/persona/run.mjs --holdout --out=dist/persona-holdout
 |---|---|
 |A|用自然段表达与 B 相同的人格标签及强弱。|
 |B|同一组内容精简为兴趣、习惯、价值、性格四槽。|
-|C|在达到相应强度的标签后附可观察倾向。正式入口暂用此臂。|
+|C|在达到相应强度的标签后附可观察倾向。项目所有者已选为正式入口。|
 |D|在 C 上加一组明确标记虚构的语言示例。示例中的「昨天买了本书」不能作为购买证据。|
 
 同场景的模型、消息、回执、P2 语义状态和 P4 召回引用相同。八轮题沿各臂自己的真实回答继续，自然分歧属于处理效果；后续轮次不作为独立样本。另有间隔一整个虚拟周的承诺，真实写入、确定性检定再召回。成功/遗忘的检定参数仅用于造对照；生产仍用 P4 的原概率策略。强信任的拒绝来自 P3 已结算的决定。心理与人格变化通过真实 P3 的长期心理与大型事件特质结算施加。换臂不多抽记忆；对同一组比较共享一个冻结帧。真实模型顺序轮换。
@@ -42,3 +43,5 @@ node research/persona/review.mjs dist/persona-flash/private-key.json dist/person
 ```
 
 按会话和维度分别报告胜出、平局、换位分歧与无效票。小样本不推断普适人格或临床心理。评审原理另见 [FastChat common.py](https://github.com/lm-sys/FastChat/blob/587d5cfa1609a43d192cedb8441cac3c17db105d/fastchat/llm_judge/common.py#L313-L350)。
+
+单独的 `--style` 校准题有四段、36 个表达请求，包含三种状态和关系下的同题，以及六轮连续争论与换话题。它们不计入原 19 段或新的独立留出。C/D 使用与正式入口一致的当前特质和说话倾向，A/B 只用原来的标签；四臂仍共享证据、关系、心理与回执。

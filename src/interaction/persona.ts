@@ -3,7 +3,8 @@ import type { LifeConfig, Metrics } from "../life/types.ts";
 
 export const groups = ["兴趣","习惯","价值","性格"] as const;
 type Group = typeof groups[number];
-export type Tendency = { key: string; group: Group; label: string; inclination: string; initial: number };
+export type Tendency = { key: string; group: Group; label: string; inclination: string; initial: number;
+  speech?: { ordinary: string; familiarAtEase?: string } };
 export type Goal = { id: string; label: string };
 export type CharacterCard = {
   version: 1; id: string; name: string; reading: string; age: number; schoolYear: string;
@@ -39,7 +40,12 @@ export function validateCard(c: CharacterCard, life: LifeConfig, actor: string) 
   }
   if(c.tendencies.length>32 || c.goals.length>6) throw Error("人物卡超出槽位");
   for(const t of c.tendencies){
-    exact(t,"key group label inclination initial"); id(t.key); phrase(t.label,24); phrase(t.inclination,60);
+    exact(t,"key group label inclination initial"+(Object.hasOwn(t,"speech") ? " speech" : ""));
+    if (t.speech !== undefined) {
+      exact(t.speech, "ordinary"+(Object.hasOwn(t.speech,"familiarAtEase") ? " familiarAtEase" : ""));
+      phrase(t.speech.ordinary, 64);
+      if (t.speech.familiarAtEase !== undefined) phrase(t.speech.familiarAtEase, 64);
+    } id(t.key); phrase(t.label,24); phrase(t.inclination,60);
     if(!groups.includes(t.group) || !Number.isFinite(t.initial) || t.initial<0 || t.initial>100 ||
       !Object.hasOwn(life.actors[actor]!.traits,t.key)) throw Error("未注册的人格特质");
   }
@@ -55,6 +61,18 @@ export function tendencyLines(c: CharacterCard, current: Metrics, bands: [number
     const n=current[t.key]!;
     return token(t,n<bands[0]?0:n<bands[1]?1:2);
   }).join(separator));
+}
+// Only registered, currently expressed tendencies may acquire a delivery cue.
+export function speechLines(card: CharacterCard, frozen: string[], familiarAtEase: boolean) {
+  return groups.map((group, index) => {
+    const replacements = new Map<string,string>();
+    for (const t of card.tendencies) {
+      if (t.group !== group || !t.speech) continue;
+      const cue = (familiarAtEase && t.speech.familiarAtEase) || t.speech.ordinary;
+      for (const level of [1, 2]) replacements.set(token(t, level), levels[level]! + t.label + "（" + cue + "）");
+    }
+    return frozen[index]!.split(separator).map(part => replacements.get(part) ?? part).join(separator);
+  });
 }
 export function orderedSubset(line: string, alternatives: string[][]) {
   if(!line) return true;

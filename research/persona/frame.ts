@@ -1,5 +1,6 @@
-import { mioWorldConfig } from "../../src/content/asakura-mio.ts";
+import { mio, mioWorldConfig } from "../../src/content/asakura-mio.ts";
 import { command, createInteractionRegistry, startInteractionWorld } from "../../src/interaction/runtime.ts";
+import { dialogueProfile } from "../../src/interaction/context.ts";
 import { BEGIN, WORK, interactionView } from "../../src/interaction/state.ts";
 import { sendStoryInput } from "../../src/story/runtime.ts";
 import type { Frame } from "../../src/interaction/types.ts";
@@ -9,7 +10,9 @@ import type { Json } from "../../src/core/json.ts";
 // All four arms consume one frozen frame. Scenario-only interventions settle through P3.
 export function experimentFrame(condition?: string, input="聊两句。") {
   const {life,options,stories}=mioWorldConfig();
-  if(["close","refused","shared","forgotten","reading"].includes(condition??"")) life.actors.lead!.traits.trust=82;
+  if(["close","close-rested","refused","shared","forgotten","reading"].includes(condition??"")) life.actors.lead!.traits.trust=82;
+  const rested = condition === "rested" || condition === "close-rested";
+  if (rested) life.actors.lead!.attributes.energy = 92;
   if(condition==="refused") {
     const offer=options.offers.read as {nodes:{ask:{score:{threshold:number}}}};
     offer.nodes.ask.score.threshold=100;
@@ -21,12 +24,12 @@ export function experimentFrame(condition?: string, input="聊两句。") {
   }
   const reg=createInteractionRegistry(life,stories,options);
   const e=startInteractionWorld(reg,{seed:20261202,startMs:Date.UTC(2026,11,7,12)});
-  if(condition==="notice" || condition==="reason" || condition==="relay" || condition==="changed" || condition==="rested"){
+  if(condition==="notice" || condition==="reason" || condition==="relay" || condition==="changed" || rested){
     const observations:Json[]=[{actor:condition==="relay"?"friend":"lead",channel:"notified",tag:"class-canceled"}];
     if(condition==="reason") observations.push({actor:"lead",channel:"notified",tag:"closure-explained"});
     const branch:Json={on:"done",next:"completed",tag:"experiment-outcome",
       observations:["notice","reason","relay"].includes(condition??"") ? observations : [],
-      effects:condition==="rested"?[{type:"lasting",actor:"lead",key:"ease",delta:65},{type:"mood",actor:"lead",key:"ease",delta:65}]:[]};
+      effects:rested?[{type:"lasting",actor:"lead",key:"ease",delta:65},{type:"mood",actor:"lead",key:"ease",delta:65}]:[]};
     sendStoryInput(e,{op:"register",request:"experiment",id:"experience",definition:{id:"experience",entry:"actual",version:1,
       size:condition==="changed"?"large":"small",deadline:10,
       traits:condition==="changed"?[{actor:"lead",key:"sketch",delta:-100,on:"completed"}]:[],
@@ -61,7 +64,7 @@ export function renderArm(arm:string,frame:Frame,input:string,
   switch(arm){
     case "A": personality=["说到兴趣，"+compact[0]+"。平时的习惯有"+compact[1]+"。看重的是"+compact[2]+"。性情上"+compact[3]+"。"];break;
     case "B": personality=compact;break;
-    case "C": case "D": personality=frame.profile.slice(1,5);break;
+    case "C": case "D": personality=dialogueProfile(mio, frame.profile).slice(1,5);break;
     default: throw Error("未知实验臂");
   }
   const data:Record<string,Json>={profile:[frame.profile[0]!,...personality,...frame.profile.slice(5)],input,topic:"",

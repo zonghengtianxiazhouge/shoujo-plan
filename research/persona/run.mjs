@@ -3,7 +3,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
 import { blindPairs } from './blind.mjs';
-import { scenes } from './scenes.mjs';
+import { scenes, styleScenes } from './scenes.mjs';
 import { experimentFrame, renderArm } from './frame.ts';
 import { completionPort } from '../../src/adapters/chat-completion.ts';
 import { flashSettings } from '../../src/model/tasks.ts';
@@ -13,8 +13,9 @@ import { modelJson } from '../../src/model/language.ts';
 const live = process.argv.includes('--live');
 const output = process.argv.find(x=>x.startsWith('--out='))?.slice(6) ?? 'dist/persona-eval';
 const subset = process.argv.find(arg => arg.startsWith('--cases='))?.slice(8).split(',');
-if (subset?.some(id => !scenes.some(s => s[0] === id))) throw Error('未知场景编号');
-const selected = scenes.filter(row => (!subset || subset.includes(row[0])) &&
+const bank = process.argv.includes('--style') ? styleScenes : scenes;
+if (subset?.some(id => !bank.some(s => s[0] === id))) throw Error('未知场景编号');
+const selected = bank.filter(row => (!subset || subset.includes(row[0])) &&
   (!process.argv.includes('--holdout') || row[1] === 'holdout'));
 if (!selected.length) throw Error('没有符合条件的场景');
 const arms = ['A','B','C','D'];

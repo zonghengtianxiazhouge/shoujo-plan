@@ -96,6 +96,24 @@ test("evidence and receipts stay actor-local across all arms, examples lose budg
   assert.deepEqual(fitted.data,c.data);assert.deepEqual(frame,original);
 });
 
+test("C chooses delivery from current traits, energy, mood and trust without changing the frozen frame", () => {
+  const question = "这份点心，我可没说要分给你。";
+  for (const condition of [undefined, "close", "rested", "close-rested"]) {
+    const {frame, receipt} = experimentFrame(condition, question);
+    const saved = structuredClone(frame);
+    const history = [{player:"你又来了。",reply:"我听见啦。"}, {player:"当真？",reply:"当真。"}];
+    const c = renderArm("C", frame, question, history, 8192, receipt);
+    assert.equal(c.prompt.includes("顺着对方的话打个趣"), condition === "close-rested", String(condition));
+    assert.match(c.prompt, /直接反驳/);
+    assert.deepEqual(c.data.recent, history);
+    assert.equal(c.data.fictionalExamples, undefined);
+    assert.doesNotMatch(renderArm("B",frame,question).prompt, /直接反驳|顺着对方的话打个趣/);
+    assert.deepEqual(frame, saved);
+  }
+  const {frame} = experimentFrame("changed", "聊聊你的兴趣。");
+  assert.doesNotMatch(renderArm("C",frame,question).prompt, /喜欢用速写本画生活小事/);
+});
+
 test("formal speech separates personal replies, closed refusals and settled decisions", () => {
   const input = "那张写着停课的通知，有写原因吗？";
   const {frame, receipt} = experimentFrame("reason", input);

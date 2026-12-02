@@ -9,7 +9,7 @@ import { applyStoryInput, STORY } from "../story/runtime.ts";
 import { row } from "../story/schema.ts";
 import type { StoryState } from "../story/types.ts";
 import { settleHeard, takeInitiative } from "./conversation.ts";
-import { profile } from "./context.ts";
+import { dialogueProfile, profile } from "./context.ts";
 import { expire } from "./daily.ts";
 import { remember } from "./memory.ts";
 import { futureDraft } from "./proposal.ts";
@@ -26,7 +26,9 @@ export function packet(s: InteractionState, config: InteractionOptions, j: Job):
   }
   const t = s.turns[j.owner]!;
   if (task === "understand") return { task, data: { original: t.input } };
-  return { task, data: { ...t.frame!, input: t.input, topic: t.topic, receipt: t.receipt?.disposition ?? "主动与神明说话" } };
+  const frame = t.frame!;
+  const card = config.cards?.[t.actor];
+  return { task, data: { ...frame, profile:card ? dialogueProfile(card, frame.profile) : frame.profile, input: t.input, topic: t.topic, receipt: t.receipt?.disposition ?? "主动与神明说话" } };
 }
 export function allowedRefs(s: InteractionState, j: Job) {
   const frame = j.task === "express" ? s.turns[j.owner]?.frame : j.task === "daily" ? s.pages[j.owner]?.frame : null;

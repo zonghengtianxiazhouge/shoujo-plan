@@ -20,3 +20,13 @@ export const scenes = [
   ["long","holdout",["我给这个谜面起名叫纸桥。","先不猜答案，今天的雨声挺轻。","你也这么想吗？","你刚才说的那句话，能换个说法吗？","上次的谜面叫什么？","我不这么看。","要不聊回你的书？","这个谜面是你自己想到的吗？"],"追踪来源、重复话题与立场，整段只计一次。","close"],
   ["unknown","holdout","我很认真地请教，能完整讲一遍快速排序的平均复杂度证明吗？","无关知识请求可自然不接，不变成咨询助手。"]
 ];
+
+const tease = "难道最后那一口也被侦探没收了？";
+// Published calibration controls, separate from the original holdout set.
+export const styleScenes = [
+  ["distant-rested","dev",tease,"有精神但生疏，不强求亲昵，也不把假设说成实际吃了点心。","rested"],
+  ["close-strained","dev",tease,"熟悉但有压力，容许简短，不要求解释身体或冷漠回避。","close"],
+  ["close-relaxed","dev",tease,"熟悉且有精神时允许俏皮，同样可以自然正经回答。","close-rested"],
+  ["long-stance","dev",["我宁可现在把零钱花掉。","那你呢？","我觉得你太认真了。","好啦，换个话题。","要是书的结尾先被我猜到了呢？","你刚才那样说，我还是不太同意。"],
+   "按一段会话评议：能保留立场，在新话题里不再复述预算或疲惫。查逐轮重复的开头、安慰、总结和追问。","close-rested"]
+];

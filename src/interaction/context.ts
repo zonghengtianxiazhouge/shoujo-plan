@@ -7,7 +7,8 @@ import type { LifeConfig } from "../life/types.ts";
 import type { Turn, Frame, InteractionOptions, InteractionState, Memory } from "./types.ts";
 import { STORY } from "../story/runtime.ts";
 import type { StoryState } from "../story/types.ts";
-import { tendencyLines, validTendencies, orderedSubset } from "./persona.ts";
+import { speechLines, tendencyLines, validTendencies, orderedSubset } from "./persona.ts";
+import type { CharacterCard } from "./persona.ts";
 import { recall } from "./memory.ts";
 
 export const trustOf = (s: InteractionState, ctx: SimulationContext, actor: string) =>
@@ -22,6 +23,13 @@ const expressions: Record<string,readonly [string,string,string]> = {
   "日常轻松感":["近来经常紧绷","近来偶有放松的时候","近来通常比较放松"],
   "长期轻松感":["这些日子心事比较重，不容易安心","长期的压力起伏不大","这段日子的压力较轻"],
 };
+// The adapter reads only this turn's frozen actor view. Old 19-slot saves keep
+// their original vocabulary and validation. No new perception or recall occurs.
+export function dialogueProfile(card: CharacterCard, frozen: string[]) {
+  const familiarAtEase = frozen[8] === expressions["对神明的信任"]![2] &&
+    frozen[7] === expressions["心情轻松度"]![2] && frozen[5] !== expressions["体力"]![0];
+  return [frozen[0]!, ...speechLines(card, frozen.slice(1,5), familiarAtEase), ...frozen.slice(5)];
+}
 export function validProfile(life: LifeConfig, config: InteractionOptions, who: string, lines: string[], at: number) {
   const p = config.personas[who]!, desc = config.descriptions;
   const validState=(key:string,value:string|undefined)=>config.cards?.[who] ?
