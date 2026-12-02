@@ -1,5 +1,5 @@
-import { settingsFor } from "../model/tasks.ts";
-import type { TaskPort, TaskRequest, TaskResult } from "../model/tasks.ts";
+import { flashSettings, settingsFor } from "../model/tasks.ts";
+import type { ModelSettings, TaskPort, TaskRequest, TaskResult } from "../model/tasks.ts";
 
 async function boundedEnvelope(response: Response) {
   const limit = 128 * 1024;
@@ -24,25 +24,39 @@ export function completionPort(credential: (origin: string) => string | undefine
     const url = new URL(s.baseURL.replace(/\/?$/, "/") + "chat/completions");
     const key = credential(url.origin);
     if (!key && s.provider === "deepseek") throw new Error("缺少 DeepSeek 环境凭证");
-    let response: Response;
-    try {
-      response = await transport(url, { method: "POST", redirect: "error", signal: request.signal ?? AbortSignal.timeout(s.timeoutMs),
-        headers: { "Content-Type": "application/json", ...(key ? { Authorization: "Bearer " + key } : {}) },
-        body: JSON.stringify({ model: s.model, messages: [{ role: "system", content: request.system },
-          { role: "user", content: request.prompt }], temperature: s.temperature, max_tokens: s.maxOutput, stream: false,
-          ...(s.jsonOutput ? { response_format: { type: "json_object" } } : {}),
-          ...(s.provider === "deepseek" ? { thinking: { type: "disabled" } } : {}) }) });
-    } catch { throw new Error("模型网络失败或超时"); }
-    if (!response.ok) throw new Error(`模型 HTTP ${response.status}`);
-    try {
-      const result = await boundedEnvelope(response);
-      const choice = result.choices?.[0];
-      if (choice?.finish_reason !== "stop" || typeof choice.message?.content !== "string" ||
-          choice.message.content.length > 16_384 || choice.message.tool_calls?.length) throw new Error();
-      const usage = result.usage;
-      const counted = Number.isSafeInteger(usage?.prompt_tokens) && usage.prompt_tokens >= 0 &&
-        Number.isSafeInteger(usage?.completion_tokens) && usage.completion_tokens >= 0;
-      return { text: choice.message.content, ...(counted ? { usage: { input: usage.prompt_tokens, output: usage.completion_tokens } } : {}) };
-    } catch { throw new Error("模型响应无效或被截断"); }
+    return sendCompletion(s, url, key, request.system, request.prompt, request.signal, transport);
   } };
+}
+
+// The browser's official-only entry pins the URL here; the model ID is body data.
+export function officialCompletion(model: string, key: string, system: string, prompt: string,
+  maxOutput: number, signal?: AbortSignal): Promise<TaskResult> {
+  if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,95}$/.test(model)) throw new Error("模型 ID 格式无效");
+  if (!key || /[^\x21-\x7e]/.test(key)) throw new Error("请输入有效的 API Key");
+  const settings = { ...flashSettings, model, maxOutput, timeoutMs: 45_000 };
+  return sendCompletion(settings, new URL("https://api.deepseek.com/chat/completions"), key, system, prompt, signal, fetch);
+}
+
+async function sendCompletion(s: ModelSettings, url: URL, key: string | undefined, system: string, prompt: string,
+  signal: AbortSignal | undefined, transport: typeof fetch): Promise<TaskResult> {
+  let response: Response;
+  try {
+    response = await transport(url, { method: "POST", redirect: "error", credentials: "omit", cache: "no-store", referrerPolicy: "no-referrer", signal: signal ?? AbortSignal.timeout(s.timeoutMs),
+      headers: { "Content-Type": "application/json", ...(key ? { Authorization: "Bearer " + key } : {}) },
+      body: JSON.stringify({ model: s.model, messages: [{ role: "system", content: system },
+        { role: "user", content: prompt }], temperature: s.temperature, max_tokens: s.maxOutput, stream: false,
+        ...(s.jsonOutput ? { response_format: { type: "json_object" } } : {}),
+        ...(s.provider === "deepseek" ? { thinking: { type: "disabled" } } : {}) }) });
+  } catch { throw new Error("模型网络失败或超时"); }
+  if (!response.ok) throw new Error(`模型 HTTP ${response.status}`);
+  try {
+    const result = await boundedEnvelope(response);
+    const choice = result.choices?.[0];
+    if (choice?.finish_reason !== "stop" || typeof choice.message?.content !== "string" ||
+        choice.message.content.length > 16_384 || choice.message.tool_calls?.length) throw new Error();
+    const usage = result.usage;
+    const counted = Number.isSafeInteger(usage?.prompt_tokens) && usage.prompt_tokens >= 0 &&
+      Number.isSafeInteger(usage?.completion_tokens) && usage.completion_tokens >= 0;
+    return { text: choice.message.content, ...(counted ? { usage: { input: usage.prompt_tokens, output: usage.completion_tokens } } : {}) };
+  } catch { throw new Error("模型响应无效或被截断"); }
 }
