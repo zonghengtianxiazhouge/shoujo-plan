@@ -1,3 +1,5 @@
+import type { TownMoment } from "./town.ts";
+
 export type Mode = "scene" | "text";
 export type SceneKey = "classroom" | "room" | "street" | "shop" | "unpictured";
 export type Pose = "stand" | "sit" | "write" | "read" | "walk" | "sleep" | "drink" | "eat" | "talk" | "browse";
@@ -14,6 +16,7 @@ export interface VisiblePerson {
   readonly travelProgress: number;
 }
 export interface Observation {
+  readonly town?: TownMoment;
   readonly time: number;
   readonly rate: number;
   readonly offlineRate: number;
