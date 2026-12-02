@@ -1,0 +1,43 @@
+朝仓澪 · 表情参考　2026-12-03
+
+01-emotions.png　正面：平静、微笑、疲倦／悲伤、惊讶、不满。
+02-blink-speech.png　略侧面：睁眼、半闭、闭眼／轻声、圆唇、收声。
+
+给制作表情的人
+保留原模型脸型、右金左蓝和蓝眼一侧的两根银发夹。图里的细小比例差异不是改脸的依据。以平静为基准，用眉形、视线、眼睑和嘴角弧度区分情绪。
+眨眼是上眼睑盖住虹膜，不是把眼球、虹膜和瞳孔一起压扁。惊讶只轻抬眉和上睑，虹膜上下不围一圈眼白。
+微笑时下睑略抬，嘴角向上而不是向两边拉；说话时嘴唇轻开、圆拢再合上。叠加表情和口型时，从平静到最大幅度再回到平静，在正面和斜侧近景连续检查。留意说话时眨眼、微笑转惊讶时是否突然瞪眼、嘴角扯开或穿插。
+
+生成方法：内置 image_gen。图 1 参考本项目网页角色近景 dist/close.png；图 2 参考图 1 和同一张角色近景。以下为生成提示词原文。
+
+图 1
+Use case: stylized-concept. Create a finished Japanese anime game expression model sheet of exactly SIX beautifully hand-drawn closeups of the SAME girl, Asakura Mio (朝仓澪). This is the target art an animator will work toward, not a reproduction of 3D render defects. Image 1 is the identity reference from the game; preserve her face proportions, fringe, uniform, eye colors and hair clips. Ignore ALL UI, scene and old lighting. New art: luminous and delicate hand-drawn animation key art, warm humane acting, soft clear cel shadows, expressive fine tapered ink eyelashes and brows, a gently rounded young face, faint warm blush, quiet blue-black hair with subdued lavender sheen. Beautiful thoughtful eyes but not glass dolls. Full color, understated, professional Japanese animation studio character model sheet. She is a reserved 16-year-old high-school girl; she does not perform big theatrical emotions.
+
+LANDSCAPE 3 columns by 2 rows. Every tile an identical size, precisely aligned straight-on view at the same scale, from crown to the navy ribbon at collar, CLOSE enough to study the expression. Keep the tilt and positions of the head and chin matched. Plain pale warm ivory background, airy narrow gutters, no title, no surrounding scene, no graphics or symbols. Small clean legible Chinese caption below each portrait, exactly as listed. No other text. Each face must be distinguishable by its acting even without its label.
+Across the top, left to right:
+"平静" — ease, soft attentive gaze, gently relaxed upper lids shading top of irises, tiny closed neutral mouth.
+"微笑" — the tender, almost shy smile she gives a friend; cheeks and lower lids lift slightly, light glints in both eyes, small closed smile curved delicately UP at corners, eyes still open.
+"疲倦" — quiet sleepiness after studying, brows relaxed low and soft, both upper lids lower over the still-round irises, unfocused slightly lowered gaze, mouth almost closed, not sad.
+Bottom row left to right:
+"悲伤" — holding back sadness, inner eyebrows lift and draw together, gaze lowered to one side, slight moisture on lower eyelid, small closed line downturned softly, no streams of tears.
+"惊讶" — a tiny breath caught at unexpected good news, eyebrows rise, eyelids open ONLY a fraction more than neutral, eyes still soft and anchored by the upper lashes, small rosebud of slightly parted lips with a muted warm interior. Really understated.
+"不满" — quietly unconvinced, inner brows lower and gather towards nose, subtle sideways glance, small firmly pressed lips, gently pouty, a hint of stubbornness, NOT rage.
+
+Absolute identity lock for every front-facing portrait: on the LEFT of the IMAGE a honey-GOLD iris, on the RIGHT of the IMAGE a clear soft BLUE iris, and exactly TWO small parallel silver bars in the fringe above the BLUE eye on image right. Long cool ink-black straight hair with center pointed fringe, navy sailor collar and bow with ivory piping, pale oatmeal cardigan. No other accessories. Move the brows enough to read beneath the fringe.
+Animating constraints: eye corners stay put. Both irises keep the SAME diameter and circular shape in ALL six portraits, never fully ringed by white. Let eyelids cover them. Natural gaze with coordinated eyes, no fixed stare. Same small mouth width as neutral for smiles; the lips part vertically only very slightly for surprise. No teeth, no black gaping mouth, no stretched corners, no giant eyes, no shrinking pupils, no photorealistic skin, no comedy distortions. Prioritize the warmth and appeal of one familiar girl caught in six small everyday moments.
+
+图 2
+Use case: stylized-concept. Draw a SECOND matching animation key-pose sheet for the same anime girl as the first reference. Not six emotions: two sequences, a natural blink and speaking softly. Image 1 supplies the EXACT art style, face, format, colored eyelashes and color palette to match; image 2 is the original game model and shows the desired slight 3/4 view, ignore its UI. New art, clean lightly shaded Japanese animation key drawings, beautiful and expressive. Warm, intimate and restrained.
+
+Landscape canvas THREE equal columns × TWO equal rows on the same pale ivory ground with thin light gutters and small precisely printed Chinese labels below the portraits. Make the face distinctly bigger in this sheet than the reference, cropped from just above the silver hairpins to the top of the sailor collar. A mild three-quarter view, as if she is looking up from the desk and softly responding to us, nose turned a tiny bit toward the left of the image, about 12 degrees, so still see both eyes. All six drawings have the very SAME head angle and scale. Keep her long cool black-purple hair, pointed bangs, the two slim parallel silver hairpins above the BLUE eye on the RIGHT of the picture, GOLD eye on the LEFT of the picture, navy and white sailor collar, light knit cardigan. One face in each tile, no hands or props.
+
+Top row shows ONE blink, using model-sheet animation continuity. Her lips keep the SAME faint small closed smile in all 3 frames. Caption texts exactly:
+1 "睁眼" warm open eyes with upper lids resting over the iris tops, the tiny soft smile.
+2 "半闭" both UPPER eyelids partly lowered over the irises mid-blink. Lower portions of the blue and gold discs still visible below the lashes. Do NOT compress/flatten the pupil or iris; instead let the upper lashes occlude them. Brow and mouth still at rest.
+3 "闭眼" both eyes fully closed in a beautiful relaxed downward arc, fine tapered dark lashes resting against lower lids, no eye color or whites visible in this one panel.
+
+Bottom row: a softly spoken greeting from a usually reserved girl to a friend. Eyes gently OPEN all three. SAME eye corners and iris size. The acting is in the lips, soft blush, lids and cheek planes.
+4 "轻声" a very SMALL softly open talking mouth in a gentle 'ah', muted salmon inner color, at most the width of one iris.
+5 "圆唇" a very small softly rounded 'o' mouth, noticeably narrower than #4, mouth corners brought in, no duck lips.
+6 "收声" comfortably closed lips in a small curved smile, smiling in the eyes too: subtly lift the lower lids and cheeks. Do not pull the lips horizontally, NO wide grin.
+Focus on the natural mid-blink and the soft, restrained mouth openings. All faces relaxed and sweet. No ellipses or icons, no arrows, no panel numbers, no words except the six short Chinese captions. No teeth, no pitch black mouth interiors, no fully exposed ring of white around the iris, no staring, no exaggerated lips, no distorted anatomy or uncanny doll realism.
