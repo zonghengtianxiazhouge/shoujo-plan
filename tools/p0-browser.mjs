@@ -105,9 +105,9 @@ try {
       await speed.focus();
       await speed.selectOption("custom");await dialog.waitFor();
       assert.equal(await input.evaluate(el=>document.activeElement===el),true);
-      await input.fill("120");await dialog.getByRole("button",{name:"应用"}).click();
+      await input.fill("120.001");await dialog.getByRole("button",{name:"应用"}).click();
       assert.equal(await input.getAttribute("aria-invalid"),"true");
-      assert.match(await dialog.locator("#speed-error").innerText(),/小于 120/);
+      assert.match(await dialog.locator("#speed-error").innerText(),/不超过 120/);
       assert.equal(await speed.inputValue(),"60");
       await input.fill("1.0001");await input.press("Enter");
       assert.equal(await input.getAttribute("aria-invalid"),"true");
@@ -132,21 +132,25 @@ try {
         assert.ok(bounds.titleRight<=bounds.clockLeft && bounds.lastRight<=bounds.clockRight && bounds.clockRight<=bounds.width,
           "custom rate and controls fit at 320 px: "+JSON.stringify(bounds));
       }
+      await speed.selectOption("custom");
+      await input.fill("120");await input.press("Enter");
+      await dialog.waitFor({state:"hidden"});
+      assert.equal(await speed.locator("option:checked").textContent(),"120×");
       await p.clock.runFor(1000);assert.equal(await time(),stopped);
       await pause.click();await p.clock.runFor(1000);
-      assert.equal(await time()-stopped,119999);
+      assert.equal(await time()-stopped,120000);
       await settings(p,"general");
-      assert.equal(await p.locator("#online-rate").inputValue(),"119.999");
+      assert.equal(await p.locator("#online-rate").inputValue(),"120");
       assert.equal(await p.locator("#offline-rate").getAttribute("max"),"30");
       assert.equal(await p.locator("#offline-rate").inputValue(),"0");
       const source=await manualSave(p);
       await speed.selectOption("1");
       await loadFile(p,source);
-      assert.equal(await speed.locator("option:checked").textContent(),"119.999×");
+      assert.equal(await speed.locator("option:checked").textContent(),"120×");
       await p.reload();
-      assert.equal(await speed.locator("option:checked").textContent(),"119.999×");
+      assert.equal(await speed.locator("option:checked").textContent(),"120×");
       assert.deepEqual(errors,[]);assert.deepEqual(requests,[]);
-      results.push({mode:"high-rate-menu",presets:[1,6,12,24,30,60],maximum:119.999,rejects:120,mobileWidth:320,requests});
+      results.push({mode:"high-rate-menu",presets:[1,6,12,24,30,60],maximum:120,rejects:120.001,mobileWidth:320,requests});
     } finally {await c.close();}
   }
   for (const mode of ["fresh","refresh","manual","manual-with-pending"]) {
@@ -155,9 +159,9 @@ try {
       const requests=[];
       await c.route(/^https?:/,route=>{ requests.push(route.request().url()); return route.abort(); });
       const p=await createFixture(c);
-      const rate=mode==="fresh"?30:mode==="refresh"?60:119.999;
+      const rate=mode==="fresh"?30:mode==="refresh"?60:120;
       const speed=p.getByRole("combobox",{name:"时间倍率",exact:true});
-      if(rate===119.999) {
+      if(rate===120) {
         await speed.selectOption("custom");
         const input=p.locator("#speed-value");
         await input.fill(String(rate));await input.press("Enter");
@@ -203,5 +207,5 @@ try {
     } finally { await c.close(); }
   }
   await writeFile(out+"/browser.json",JSON.stringify(results,null,2)+"\n");
-  console.log("P0 正式 HTML：移动端离线边界、连接入口、纯程序待生成日记、重新连接逐日 2 次故事 + 8 次日记、凭证不入缓存、在线倍率菜单与 60×／119.999× 跨日写日记通过。");
+  console.log("P0 正式 HTML：移动端离线边界、连接入口、纯程序待生成日记、重新连接逐日 2 次故事 + 8 次日记、凭证不入缓存、在线倍率菜单与 60×／120× 跨日写日记通过。");
 } finally {await browser.close();}
