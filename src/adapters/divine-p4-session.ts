@@ -1,5 +1,6 @@
 import { SimulationEngine } from "../core/engine.ts";
 import type { EngineSnapshot } from "../core/world.ts";
+import type { mioWorldConfig } from "../content/asakura-mio.ts";
 import { campusStories } from "../content/story-lab.ts";
 import { divineLab, labStart } from "../content/divine-lab.ts";
 import { interactionOptions } from "../content/interaction-lab.ts";
@@ -21,11 +22,12 @@ import type { TaskPort } from "../model/tasks.ts";
 import { exactLabIntent, mockWishPlanner } from "../model/wish-mock.ts";
 
 export const divineInteractionRules = "divine-interaction.v1";
-export function createDivineInteraction() {
+export function createDivineInteraction(campus?: ReturnType<typeof mioWorldConfig>) {
   const config = divineLab();
   const previousDivine = config.life.id;
-  config.life.id = divineInteractionRules;
-  const options = interactionOptions();
+  const previousCampus = campus?.life.id ?? "interaction-lab.v1";
+  config.life = campus ? { ...campus.life, id: "asakura-divine.v1" } : { ...config.life, id: divineInteractionRules };
+  const options = campus?.options ?? interactionOptions();
   Object.assign(options.claims, { "divine-weather": "神明改变了这里的天气", "divine-resource": "收到神明赠予的资源",
     "divine-environment": "神明改变了地点的开放情况", "divine-offer-accepted": "接受了神明创造的机会",
     "divine-offer-declined": "拒绝了邀约", "divine-activity-completed": "完成了约定的活动" });
@@ -35,16 +37,17 @@ export function createDivineInteraction() {
     storeState(ctx, s);
   } });
   config.observed = bridge.observed;
-  const storyOptions = divineStoryOptions(config, campusStories());
+  const storyOptions = divineStoryOptions(config, campus?.stories ?? campusStories());
   storyOptions.presentationLife = (read) => roleCatalog(config.life, read(CATALOG), config.publicNames);
   const registry = createInteractionRegistry(config.life, storyOptions, options);
   installDivine(registry, config);
   function restore(snap: EngineSnapshot): SimulationEngine {
     const rules = snap.world.ruleset;
     let restored;
-    if (rules === config.life.id || rules === "interaction-lab.v1") {
-      restored = restoreDivine(registry, config, snap, "interaction-lab.v1");
+    if (rules === config.life.id || rules === previousCampus) {
+      restored = restoreDivine(registry, config, snap, previousCampus);
     } else {
+      if (campus) throw new Error("请选择朝仓澪的交流存档或同世界集成存档。");
       const previous = { ...config, life: { ...config.life, id: previousDivine } };
       const old = restoreDivine(createDivineRegistry(previous), previous, snap).snapshot();
       const adapted = { ...old, world: { ...old.world, ruleset: registry.id,

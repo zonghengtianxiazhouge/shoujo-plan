@@ -59,3 +59,8 @@ jobs:
           name: shoujo-p4-evidence
           path: dist/p4-evidence/
           if-no-files-found: error
+      - uses: actions/upload-artifact@v6
+        with:
+          name: shoujo-mio-connected-html
+          path: dist/少女计划-朝仓澪.html
+          if-no-files-found: error

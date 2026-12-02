@@ -14,7 +14,7 @@ import type { WishFrame } from "./wish-contract.ts";
 export interface WishModel extends ModelPort {
   respond(request: ModelRequest, signal?: AbortSignal): Promise<ModelResponse>;
 }
-export type WishSettings = { port: WishModel; timeoutMs?: number; repairs?: number; querySteps?: number; freshnessMs?: number; concurrency?: number };
+export type WishSettings = { port: WishModel; acceptExactMatch?: boolean; timeoutMs?: number; repairs?: number; querySteps?: number; freshnessMs?: number; concurrency?: number };
 export type WishStatus = "applied" | "registered" | "impossible" | "invalid" | "conflict" | "timeout" | "unavailable" | "switched" | "busy";
 export type WishResult = { status: WishStatus };
 // Trusted, optional parser for exact commands supported by an installed content pack.
@@ -39,7 +39,7 @@ export class WishService {
     memory: MemoryReader = () => [], exact: ExactIntent = () => undefined, relations: FictionalRelations = () => ({})) {
     this.#engine = engine;
     this.#config = config;
-    this.#settings = { port: settings.port, timeoutMs: integer(settings.timeoutMs ?? 15_000, "任务超时", 1, 120_000),
+    this.#settings = { port: settings.port, acceptExactMatch: settings.acceptExactMatch === true, timeoutMs: integer(settings.timeoutMs ?? 15_000, "任务超时", 1, 120_000),
       concurrency: integer(settings.concurrency ?? 4, "并行任务预算", 1, 8),
       repairs: integer(settings.repairs ?? 1, "自动修正预算", 0, 2),
       querySteps: integer(settings.querySteps ?? 8, "查询步数", 0, 16),
@@ -125,9 +125,13 @@ export class WishService {
           if (expected && canonical(operations(expected)) !== canonical(plan.operations)) throw new Error("方案偏离明确愿望");
           const checked = read({ topic: "validate", plan }) as { executable: boolean; reason?: string };
           if (!checked.executable) throw new Error(checked.reason ?? "方案未通过世界校验");
-          const verdict = await this.#ask({ ...frame, phase: "verify", evidence: [], candidate: plan }, scope);
-          fresh();
-          if (row(verdict, "kind", "愿望核对").kind !== "match") throw new Error("方案未满足原愿");
+          // The trusted parser matched every operation above. The permission check
+          // and final transaction apply identically to both verification paths.
+          if (!expected || !this.#settings.acceptExactMatch) {
+            const verdict = await this.#ask({ ...frame, phase: "verify", evidence: [], candidate: plan }, scope);
+            fresh();
+            if (row(verdict, "kind", "愿望核对").kind !== "match") throw new Error("方案未满足原愿");
+          }
           const receipt = commitPlan(engine, request, "wish", plan, digest);
           return { status: receipt.chains.length ? "registered" : "applied" };
         }
