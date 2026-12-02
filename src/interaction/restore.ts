@@ -1,3 +1,4 @@
+import { isImpressionExchange } from "./memory.ts";
 import { acceptsImpression, solelyPersonalPast } from "../model/self-impression.ts";
 import { readScope, recordedHearing } from "../model/speech-scope.ts";
 import { DAY_MS } from "../core/clock.ts";
@@ -60,7 +61,11 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
       check(m.actor === id && m.timeline === s.timeline && m.ref === `m-${index}` &&
         ratio(m.importance) && ratio(m.strength), "记忆作用域或强度");
       time(m.at); shortText(m.text, 1800);
-      if (m.lastRecall !== null) check(time(m.lastRecall) >= m.at, "回忆时刻");
+      if (m.lastRecall !== null) {
+        check(time(m.lastRecall) >= m.at, "回忆时刻");
+        check(!isImpressionExchange(s,m) || m.lastRecall < s.turns[m.original]!.reply!.at,
+          "主观判断被用作后续召回");
+      }
       if (m.source === "claim") {
         const k = known.find(x => x.id === m.original);
         if (!k || k.learnedAt !== m.at) fail("缺少角色实际收到的主张");
@@ -92,7 +97,8 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
     for (const e of f.evidence) {
       row(json(e),"ref text","证据片段");
       const m = s.memories[who]!.find(m => m.ref === e.ref);
-      check(m && m.at <= at && m.at >= min && evidence(m,Boolean(config.cards?.[who])).text === e.text, "证据跨日、跨角色或被替换");
+      check(m && (!isImpressionExchange(s,m) || at < s.turns[m.original]!.reply!.at) &&
+        m.at <= at && m.at >= min && evidence(m,Boolean(config.cards?.[who])).text === e.text, "证据跨日、跨角色或被替换");
     }
   };
   for (const [id,t] of Object.entries(s.turns)) {
@@ -125,7 +131,8 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
       check(j?.owner === id && j.actor === t.actor && j.task === "express" && (j.status === "done") === Boolean(t.reply), "表达阶段损坏");
       frame(t.frame, t.actor, j!.created, 0);
       for (const r of t.rolls) check(ratio(r.chance) && ratio(r.draw) && r.draw < 1 &&
-        s.memories[t.actor]!.some(m => m.ref === r.ref && m.at <= j!.created), "召回检定损坏");
+        s.memories[t.actor]!.some(m => m.ref === r.ref && m.at <= j!.created &&
+          (!isImpressionExchange(s,m) || j!.created < s.turns[m.original]!.reply!.at)), "召回检定损坏");
       check(t.frame.evidence.every(e => t.rolls.some(r => r.ref === e.ref && r.draw < r.chance)), "没有成功召回记录");
       for (const pair of t.frame.recent) {
         row(json(pair),"player reply","近期交流");

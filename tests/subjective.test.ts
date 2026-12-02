@@ -20,7 +20,7 @@ test("unseen, forgotten and absent events give identical outgoing packets; later
     const service: TaskPort = {async respond(req) {
       calls.push(req);
       if (req.task === "understand") return {text:JSON.stringify({items:[{kind:"ask",quote:question}],scope:"past"})};
-      if (req.task !== "express") return interactionMock.respond(req);
+      if (req.task !== "express" || req.data.input !== question) return interactionMock.respond(req);
       const evidence = req.data.evidence as {ref:string;text:string}[];
       if (!evidence.length) return {text:'{"impression":"没有啊。"}'};
       const item = evidence.find(x=>x.text.includes("蓝色的信号旗升起来了"))!;
