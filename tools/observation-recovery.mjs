@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { RUNTIME_KEY } from "../src/player/runtime.ts";
+import { CAMPUS_RUNTIME_KEY as RUNTIME_KEY } from "../src/player/runtime.ts";
 
 export async function checkObservationRecovery(browser, url, out) {
   const context = await browser.newContext({
@@ -30,7 +30,7 @@ export async function checkObservationRecovery(browser, url, out) {
       const [d] = await Promise.all([page.waitForEvent("download"), button("保存到文件").click()]);
       return readFile(await d.path(), "utf8");
     }
-    assert.equal(await page.locator("#scene-place").innerText(), "起居室");
+    assert.equal(await page.locator("#text-place").innerText(), "起居室");
     await page.clock.runFor(5500);
     assert.equal(await raw(), broken);
     await button("设置").click();
@@ -46,7 +46,7 @@ export async function checkObservationRecovery(browser, url, out) {
     await (await chooser).setFiles(fixture);
     await page.locator("#panel-note").filter({hasText:"自动保存仍不可用"}).waitFor();
     assert.equal(await input.evaluate(el => el.matches(":focus-visible")), true);
-    assert.equal(await page.locator("#scene-place").innerText(), "高二教室");
+    assert.equal(await page.locator("#text-place").innerText(), "高二教室");
     assert.match(await page.locator("#cache-status").innerText(), /替换原缓存/);
     assert.equal(await save(), await readFile(fixture, "utf8"));
     await button("暂停时间").click();
@@ -75,13 +75,8 @@ export async function checkObservationRecovery(browser, url, out) {
     assert.equal(await page.locator("#feedback[data-runtime-notice]").isVisible(), false);
     assert.notEqual(await raw(), broken);
     await button("关闭").click();
-    for (const name of ["纯文本", "2.5D", "纯文本"]) {
-      await button(name).click();
-      const place = name === "2.5D" ? "#scene-place" : "#text-place";
-      assert.equal(await page.locator(place).innerText(), "高二教室");
-    }
     await page.reload();
-    assert.equal(await button("纯文本").getAttribute("aria-pressed"), "true");
+    assert.ok(await page.locator("#text-view").isVisible());
     assert.equal(await page.locator("#text-place").innerText(), "高二教室");
     assert.equal(await page.locator("#speed").innerText(), "已暂停");
     await button("设置").click();
@@ -109,6 +104,6 @@ export async function checkObservationRecovery(browser, url, out) {
     assert.ok(layout.lastWordReadable && layout.articleBottom <= layout.dialogueTop && layout.controlsInView, JSON.stringify(layout));
     await page.screenshot({path:out+"/recovery-320x568.png"});
     assert.deepEqual(errors, []); assert.deepEqual(network, []);
-    console.log("缓存恢复回归通过：坏值保留、键盘读档、失败重试、双模式刷新和完整导出、320×568 末字可读；外网请求 0。");
+    console.log("缓存恢复回归通过：坏值保留、键盘读档、失败重试、文本首页刷新和完整导出、320×568 末字可读；外网请求 0。");
   } finally { await context.close(); }
 }

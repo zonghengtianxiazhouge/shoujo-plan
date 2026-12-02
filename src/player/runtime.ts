@@ -3,12 +3,17 @@ import { SimulationAdvanceError } from "../core/engine.ts";
 import { observeWorld } from "../observation/adapter.ts";
 import { perform } from "../observation/interactions.ts";
 import { notebookReader } from "../observation/notebook.ts";
+import { createDivineInteraction } from "../adapters/divine-p4-session.ts";
+import { mioWorldConfig } from "../content/asakura-mio.ts";
+import { startInteractionWorld } from "../interaction/runtime.ts";
+import { mioPlayer } from "./mio.ts";
 import { campusWorld } from "../observation/world.ts";
 import type { Command } from "../observation/types.ts";
 import { readManualSave, readRuntimeCache, writeManualSave, writeRuntimeCache } from "../storage/schemas.ts";
 import type { RuntimeCacheStore } from "../storage/port.ts";
 
-export const RUNTIME_KEY = "shoujo.observation.runtime.v1";
+export const CAMPUS_RUNTIME_KEY = "shoujo.observation.runtime.v1";
+export const RUNTIME_KEY = "shoujo.mio.player.runtime.v1";
 const cacheNotices = {
   ready: "",
   protected: "运行缓存无法读取，原缓存已保留。请在设置中读取可用的手动存档。",
@@ -16,9 +21,12 @@ const cacheNotices = {
   failed: "自动保存写入失败，原缓存未更改。可以保存到文件，或重试用当前世界恢复自动保存。",
   unavailable: "浏览器未开放运行缓存，自动保存不可用。请在设置中手动保存到文件。",
 };
-export function playerRuntime(wall: Date, monotonic: () => number, store?: RuntimeCacheStore) {
-  const world = campusWorld(initialVirtualTime(wall.valueOf(), -wall.getTimezoneOffset()));
-  let engine = world.start(), fault = "";
+export function playerRuntime(wall: Date, monotonic: () => number, store?: RuntimeCacheStore, campusPreview = false) {
+  const startMs = initialVirtualTime(wall.valueOf(), -wall.getTimezoneOffset());
+  const definition = campusPreview ? undefined : createDivineInteraction(mioWorldConfig());
+  const world = definition ? { life:definition.config.life, registry:definition.registry, restore:definition.restore,
+    start:() => startInteractionWorld(definition.registry,{seed:19,startMs}) } : campusWorld(startMs);
+  let engine: ReturnType<typeof world.start> | undefined, fault = "";
   let cache: keyof typeof cacheNotices = store ? "ready" : "unavailable";
   if (store) {
     try {
@@ -33,10 +41,34 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Runti
       }
     } catch { cache = "protected"; }
   }
-  let session = new OnlineSession(engine, monotonic()), book = notebookReader(engine, world.life);
+  const restored = !!engine;
+  let current = engine ?? world.start();
+  let game = definition && mioPlayer(current, definition);
+  const life = () => game?.life() ?? world.life;
+  let clock = new OnlineSession(current, monotonic()), book = notebookReader(current, life());
+  let busy = false, batchError = "", automatic = !restored, checkedRevision = -1;
+  async function interact<T>(run: (active: NonNullable<typeof game>) => Promise<T> | T): Promise<T> {
+    if (fault || !game || busy) throw new Error(fault || "请等待当前操作结束。");
+    busy = true;
+    try { return await run(game); }
+    catch (error) {
+      if (error instanceof SimulationAdvanceError) fault = "世界停在最后成功的一刻，可导出进度或读档。";
+      throw error;
+    } finally {
+      game.idle();
+      busy = false;
+      checkpoint();
+    }
+  }
   function tick(): void {
     if (fault) return;
-    try { session.pulse(monotonic()); }
+    try {
+      clock.pulse(monotonic());
+      if (!busy && automatic && game && checkedRevision !== current.historySize) {
+        checkedRevision = current.historySize;
+        if (game.ready()) void interact(g => g.drain()).catch(() => { batchError = "交流任务中断，可在交流记录中重试。"; });
+      }
+    }
     catch (error) {
       if (!(error instanceof SimulationAdvanceError)) throw error;
       fault = "世界暂停在最后成功的一刻。请在设置中保存进度或读取其他存档。";
@@ -45,7 +77,7 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Runti
   function writeCurrent(): boolean {
     if (!store || fault) return false;
     try {
-      store.write(writeRuntimeCache({ checkpointWallMs: Date.now(), snapshot: engine.snapshot() }));
+      store.write(writeRuntimeCache({ checkpointWallMs: Date.now(), snapshot: current.snapshot() }));
       cache = "ready";
       return true;
     } catch {
@@ -60,11 +92,13 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Runti
     return !fault && (cache === "imported" || cache === "failed");
   }
   return {
-    observe: () => observeWorld(engine, world.life),
+    get game() { return game; }, get busy() { return busy; },
+    interact, activate() { automatic = true; },
+    observe: () => observeWorld(current, life()),
     notebook: () => book(),
-    town: () => Object.entries(world.life.places).filter(([id]) => world.life.edges.some(e => e.to === id))
+    town: () => Object.entries(life().places).filter(([id]) => life().edges.some(e => e.to === id))
       .map(([, p]) => p.label),
-    get notice() { return fault || cacheNotices[cache]; },
+    get notice() { return fault || cacheNotices[cache] || batchError; },
     get canRecoverCache() { return canRecover(); },
     recoverCache() {
       if (!canRecover()) return false;
@@ -75,8 +109,9 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Runti
     submit(command: Command) {
       tick();
       if (fault) throw new Error(fault);
+      if (game && (command.type === "say" || command.type === "intervene")) throw new Error("请使用澪的交流或神权入口。");
       try {
-        const result = perform(engine, world.life, command);
+        const result = perform(current, life(), command);
         if (result.accepted) checkpoint();
         return result;
       } catch (error) {
@@ -84,10 +119,13 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Runti
         throw error;
       }
     },
-    save() { tick(); return writeManualSave(engine.snapshot()); },
+    save() { tick(); return writeManualSave(current.snapshot()); },
     load(source: string) {
+      if (busy) throw new Error("请等待当前操作结束后读档。");
       const loaded = world.restore(readManualSave(source));
-      engine = loaded; session = new OnlineSession(engine, monotonic()); book = notebookReader(engine, world.life);
+      game?.close(); current = loaded; game = definition && mioPlayer(current,definition);
+      clock = new OnlineSession(current,monotonic()); book = notebookReader(current,life());
+      automatic = false; checkedRevision = -1; batchError = "";
       fault = "";
       if (cache === "protected") cache = "imported";
       checkpoint();

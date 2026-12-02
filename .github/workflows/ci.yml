@@ -64,3 +64,8 @@ jobs:
           name: shoujo-mio-connected-html
           path: dist/少女计划-朝仓澪.html
           if-no-files-found: error
+      - uses: actions/upload-artifact@v6
+        with:
+          name: shoujo-player-html
+          path: dist/index.html
+          if-no-files-found: error

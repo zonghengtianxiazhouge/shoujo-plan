@@ -1,3 +1,4 @@
+import type { SimulationEngine } from "../core/engine.ts";
 import type { EngineSnapshot } from "../core/world.ts";
 import { createDivineInteraction } from "../adapters/divine-p4-session.ts";
 import { InteractionRunner } from "../adapters/interaction-runner.ts";
@@ -12,9 +13,14 @@ import { flashSettings, mockSettings } from "../model/tasks.ts";
 import type { TaskPort } from "../model/tasks.ts";
 
 export function openMioSession(snapshot?: EngineSnapshot) {
-  const { config, options, registry, bridge, restore } = createDivineInteraction(mioWorldConfig());
+  const definition = createDivineInteraction(mioWorldConfig());
+  const { registry, restore } = definition;
   const engine = snapshot ? restore(snapshot) : startInteractionWorld(registry,
     { seed: 19, startMs: Date.UTC(2026, 11, 7, 12) });
+  return bindMioSession(engine, definition);
+}
+
+export function bindMioSession(engine: SimulationEngine, { config, options, bridge }: ReturnType<typeof createDivineInteraction>) {
   let runner: InteractionRunner | undefined;
   let ordinaryPort: TaskPort | undefined;
   function ordinary(port?: TaskPort) {
@@ -36,6 +42,8 @@ export function openMioSession(snapshot?: EngineSnapshot) {
   }
   let wishes = planner();
   return { config, engine, ordinary,
+    drain: () => work().run(),
+    idle() { runner?.close(); runner = undefined; },
     wish(port?: WishModel) { wishes.replaceWorld(engine); wishes = planner(port); },
     submit: (id: string, text: string) => wishes.submit(id, text),
     async say(text: string) {

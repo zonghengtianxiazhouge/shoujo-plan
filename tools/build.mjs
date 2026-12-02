@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { build } from "esbuild";
 
@@ -23,5 +24,5 @@ for (const [entry, page, target] of [
   const html=(await read(page)).replace("/* INLINE_STYLE */", () => css)
     .replace("<!-- INLINE_SCRIPT -->", () => bundle.text.replace(/<\/script/gi, "<\\/script"));
   await writeFile(target, html, "utf8");
-  console.log(`${target} — ${Buffer.byteLength(html)} bytes`);
+  console.log(`${target} — ${Buffer.byteLength(html)} bytes — ${createHash("sha256").update(html).digest("hex")}`);
 }

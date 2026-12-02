@@ -15,7 +15,7 @@
     "simulate:p4": "node tools/p4-experiment.ts && node tools/p4-review.ts --fixtures",
     "build": "node tools/build.mjs && node tools/observation-sample.ts",
     "postbuild": "node tools/build-p5.mjs && node tools/build-connected.mjs",
-    "posttest:browser": "node tools/p5-browser.mjs && node tools/persona-browser.mjs && node tools/connected-browser.mjs",
+    "posttest:browser": "node tools/p5-browser.mjs && node tools/persona-browser.mjs && node tools/connected-browser.mjs && node tools/player-browser.mjs",
     "evaluate:persona": "node research/persona/run.mjs",
     "check": "npm run typecheck && npm test && npm run simulate && npm run simulate:life && npm run simulate:story && npm run simulate:p4 && npm run build && npm run evaluate:persona",
     "test:browser": "node tools/browser-smoke.mjs && node tools/observation-smoke.mjs"

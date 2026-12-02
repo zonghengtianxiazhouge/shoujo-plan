@@ -11,7 +11,7 @@ import { storyView } from "../src/story/runtime.ts";
 import { createLifeRegistry, sendLifeInput, startLifeWorld } from "../src/life/runtime.ts";
 import { sharedWords } from "../src/observation/catalog.ts";
 import { observationCampus } from "../src/content/observation-campus.ts";
-import { playerRuntime } from "../src/player/runtime.ts";
+import { playerRuntime as runtime } from "../src/player/runtime.ts";
 
 const afternoon = Date.UTC(2026, 11, 7, 16, 20);
 test("same live world: choosing a view never ticks, writes a save, or changes a future branch", () => {
@@ -86,6 +86,7 @@ test("new content without art retains its real label, a neutral posture and a ru
   assert.equal(v.people[0].pose,"stand");assert.match(v.paragraphs.join(""),/折纸/);
   e.advanceOnline(5000);assert.equal(e.nowMs,afternoon+5000);
 });
+const playerRuntime = (wall: Date, clock: () => number, store?: Parameters<typeof runtime>[2]) => runtime(wall,clock,store,true);
 test("player cache resumes the same off-screen simulation using its offline rate", () => {
   const w=campusWorld(afternoon),e=w.start();
   perform(e,w.life,{type:"rate",channel:"offline",rate:2});
