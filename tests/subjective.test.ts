@@ -82,6 +82,33 @@ test("unseen, forgotten and absent events give identical outgoing packets; later
   assert.equal(new Set(emptyPrompts).size,1);
 });
 
+test("an actual roll stays frozen when the transport cannot fit its evidence", async () => {
+  const {engine,registry,life,options} = subjectiveWorld("remembered");
+  let outgoing: TaskRequest | undefined;
+  const service:TaskPort = {async respond(req) {
+    if (req.task === "understand") return {text:JSON.stringify({items:[],scope:"past"})};
+    outgoing = req;
+    return {text:"没有吧。"};
+  }};
+  const config = {defaults:mockSettings,tasks:{express:{inputBudget:1350}}};
+  const runner = new InteractionRunner(engine,options,config,{mock:service});
+  try {
+    command(engine,BEGIN,{id:"limited",actor:"lead",input:question});
+    await runner.run();
+    const state = interactionView(engine), turn = state.turns.limited!;
+    assert.match(JSON.stringify(turn.frame!.evidence),/目击：蓝色的信号旗升起来了/);
+    assert.ok(turn.rolls.some(roll=>roll.draw<roll.chance));
+    assert.ok(outgoing);
+    assert.equal(outgoing.data.unconfirmedPast,true);
+    assert.deepEqual(outgoing.data.evidence,[]);
+    assert.deepEqual(state.jobs["v-limited"]!.refs,[]);
+    assert.equal(turn.reply?.text,"没有吧。");
+    assert.equal(turn.reply.perspective,"self-impression");
+    const snap = engine.snapshot();
+    assert.deepEqual(restoreInteractionWorld(registry,life,options,snap).snapshot(),snap);
+  } finally {runner.close();}
+});
+
 test("impression preserves independently worded denials and rejects ungrounded narratives and global claims", () => {
   const input = {task:"express" as const,data:{profile:["人物投影 v1","time"],input:question,unconfirmedPast:true,evidence:[]}};
   for (const line of ["没有啊。","我没印象。","嗯，没有吧。","我不太记得啦。","没看见。"]) {

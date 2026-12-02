@@ -53,10 +53,10 @@ for (const [index,[id,split,questions,anchor,condition]] of selected.entries()) 
   }
   for(let offset=0;offset<arms.length;offset++){
     const arm=arms[(offset+index)%arms.length], history=[], answers=[];
-    for(const input of [questions].flat()){
-      const request=renderArm(arm,frame,input,history,8192,receipt,scopes[history.length]);
+    for(const [turnIndex,input] of [questions].flat().entries()){
+      const request=renderArm(arm,frame,input,history,8192,receipt,scopes[turnIndex]);
       const invariant=digest([frame.profile.slice(5),frame.evidence,input,request.data.input,request.data.outside??false,request.data.receipt]);
-      const record={id,split,arm,turn:history.length+1,invariant,model:live?settings.model:null,
+      const record={id,split,arm,turn:turnIndex+1,invariant,model:live?settings.model:null,
         inputBytes:Buffer.byteLength(request.prompt+request.system),input,request:request.data,
         usage:null,latencyMs:null,text:null,refs:[],mode:live?'model':'offline-frame'};
       if(live){
@@ -71,7 +71,7 @@ for (const [index,[id,split,questions,anchor,condition]] of selected.entries()) 
           answers.push({input,text:answer.text});
         } catch(error){record.error=String(error);rows.push(record);write('calls',rows);throw error;}
       }
-      history.push({player:input,reply:record.text??'[离线占位]'});
+      if (record.perspective !== 'self-impression') history.push({player:input,reply:record.text??'[离线占位]'});
       rows.push(record);
       if(live)write('calls',rows);
     }
