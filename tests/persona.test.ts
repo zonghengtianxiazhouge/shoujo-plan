@@ -6,7 +6,7 @@ import { mioWorldConfig, mio } from "../src/content/asakura-mio.ts";
 import { interactionLife,interactionOptions } from "../src/content/interaction-lab.ts";
 import { campusStories } from "../src/content/story-lab.ts";
 import { command, createInteractionRegistry, startInteractionWorld, restoreInteractionWorld } from "../src/interaction/runtime.ts";
-import { interactionView,BEGIN,WORK } from "../src/interaction/state.ts";
+import { interactionView,BEGIN,WORK,STATE } from "../src/interaction/state.ts";
 import { InteractionRunner } from "../src/adapters/interaction-runner.ts";
 import { hearingPacket, readScope, scopedMeanings } from "../src/model/speech-scope.ts";
 import { deliveredVoice } from "../src/model/persona-expression.ts";
@@ -189,6 +189,10 @@ test("production runner delivers only validated persona speech and records it fo
     assert.equal(calls, 2 * script.length);
     const saved = e.snapshot();
     assert.deepEqual(restoreInteractionWorld(registry,life,options,saved).snapshot(), saved);
+    const forged = structuredClone(saved);
+    const state = forged.world.attributes[STATE] as unknown as ReturnType<typeof interactionView>;
+    state.turns["route-0"]!.receipt!.scope = "personal";
+    assert.throws(() => restoreInteractionWorld(registry,life,options,forged));
   } finally { runner.close(); }
 });
 
