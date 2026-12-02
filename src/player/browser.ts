@@ -1,20 +1,20 @@
 import { WebCache } from "../adapters/web-cache.ts";
-import { ViewState, MODE_KEY } from "../observation/view-state.ts";
-import type { Command, Feedback, Mode, Observation } from "../observation/types.ts";
+import type { Command, Feedback, Observation } from "../observation/types.ts";
 import { icon } from "./icons.ts";
 import type { Icon } from "./icons.ts";
 import { panels } from "./panels.ts";
 import type { Panel } from "./panels.ts";
-import { playerRuntime, RUNTIME_KEY } from "./runtime.ts";
-import { sceneRenderer } from "./scene/renderer.ts";
+import { playerRuntime, RUNTIME_KEY, CAMPUS_RUNTIME_KEY } from "./runtime.ts";
 import { textRenderer } from "./text-renderer.ts";
 
 const el=<T extends HTMLElement=HTMLElement>(id:string)=>document.getElementById(id) as T;
 for(const elem of document.querySelectorAll<HTMLElement>("[data-icon]")) elem.innerHTML=icon(elem.dataset.icon as Icon);
-let store:WebCache|undefined,preference:string|null=null;
-try {store=new WebCache(localStorage,RUNTIME_KEY);preference=localStorage.getItem(MODE_KEY);} catch { /* report through the runtime notice */ }
-const world=playerRuntime(new Date(),()=>Math.floor(performance.now()),store);
-const state=new ViewState(preference), scene=sceneRenderer(el("stage")), text=textRenderer(el("text-view"));
+let store:WebCache|undefined;
+const campusPreview = new URLSearchParams(location.search).get("mode")==="campus";
+try {store=new WebCache(localStorage,campusPreview ? CAMPUS_RUNTIME_KEY : RUNTIME_KEY);} catch { /* report through the runtime notice */ }
+const world=playerRuntime(new Date(),()=>Math.floor(performance.now()),store,campusPreview);
+const text=textRenderer(el("text-view"));
+if(world.game) document.querySelector('[data-panel="memory"] span')!.textContent = "记忆与日记";
 let view:Observation=world.observe(),seenNotice="";
 const setText=(id:string,value:string)=>{const target=el(id);if(target.textContent!==value)target.textContent=value;};
 function feedback(r:Feedback,runtimeNotice=false) {
@@ -35,13 +35,15 @@ const panel=panels(world,()=>view,send,change=>{
 const days=["日","一","二","三","四","五","六"];
 function draw() {
   const date=new Date(view.time);
+  if(world.game)setText("text-person",view.people[0].name);
   setText("date",`${date.getUTCMonth()+1}月${date.getUTCDate()}日　周${days[date.getUTCDay()]}`);
   setText("time",date.toISOString().slice(11,16));
   const weather=view.weather==="rain"?"阵雨":"无雨",glyph=view.weather==="rain"?"rain":view.light==="night"?"moon":"sun";
   if(el("weather").dataset.glyph!==glyph) {el("weather").dataset.glyph=glyph;el("weather").innerHTML=icon(glyph)+weather;}
   setText("speed",view.paused?"已暂停":view.rate+"×");
-  if(state.mode==="scene") {setText("scene-place",view.place);setText("scene-action",view.people[0].activity);scene.render(view);}
-  else text.render(view);
+  text.render(view);
+  el<HTMLInputElement>("words").disabled = world.busy;
+  el<HTMLFormElement>("dialogue").querySelector("button")!.disabled = world.busy;
   panel.refresh();
   if(world.notice!==seenNotice) {
     seenNotice=world.notice;
@@ -50,13 +52,6 @@ function draw() {
   }
 }
 function refresh(){view=world.observe();draw();}
-function display(mode:Mode,remember:boolean) {
-  state.select(mode);el("scene-view").hidden=mode!=="scene";el("text-view").hidden=mode!=="text";
-  for(const b of document.querySelectorAll<HTMLButtonElement>("[data-mode]")) b.setAttribute("aria-pressed",String(b.dataset.mode===mode));
-  if(remember) try {localStorage.setItem(MODE_KEY,mode);} catch {feedback({speaker:"观察",text:"本次已切换，浏览器没有保存显示偏好。",accepted:false});}
-  draw(); // Repaint the last observation, without a pulse, command or runtime checkpoint.
-}
-for(const b of document.querySelectorAll<HTMLButtonElement>("[data-mode]")) b.addEventListener("click",()=>display(b.dataset.mode as Mode,true));
 for(const b of document.querySelectorAll<HTMLButtonElement>("[data-panel]")) b.addEventListener("click",()=>{
   if(b.dataset.panel==="observe") {el("feedback").hidden=true;return;}panel.open(b.dataset.panel as Panel);
 });
@@ -72,10 +67,17 @@ el("dialogue").addEventListener("submit",e=>{
     }
     box.hidden=false;input.focus();return;
   }
-  if(send({type:"say",text:value}).accepted) input.value="";
+  if(world.game) {
+    if(world.busy)return;
+    world.activate();
+    feedback({speaker:"观察",text:"等待澪回应…",accepted:true});
+    const job=world.interact(g=>g.say(value)); refresh();
+    void job.then(answer=>{input.value="";feedback(answer);},
+      error=>feedback({speaker:"观察",text:error instanceof Error?error.message:"交流失败",accepted:false})).finally(refresh);
+  } else if(send({type:"say",text:value}).accepted) input.value="";
 });
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!el<HTMLDialogElement>("panel").open) el("feedback").hidden=true;});
-display(state.mode,false);world.checkpoint();
+draw();world.checkpoint();
 setInterval(()=>{world.tick();refresh();},500);
 setInterval(()=>world.checkpoint(),5000);
 window.addEventListener("pagehide",()=>{world.tick();world.checkpoint();});

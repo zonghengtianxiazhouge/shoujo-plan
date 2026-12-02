@@ -1,4 +1,5 @@
 import type { Command, Feedback, Moment, Observation } from "../observation/types.ts";
+import { mioPanels } from "./mio-panels.ts";
 import { icon } from "./icons.ts";
 import type { PlayerRuntime } from "./runtime.ts";
 
@@ -17,19 +18,21 @@ function listing(rows:Row[],moments=false) {
   return list;
 }
 function timeline(entries:readonly Moment[],empty:string) {return entries.length?listing(entries.map(m=>[time(m.at),m.text]),true):paragraph(empty);}
-export function panels(world:PlayerRuntime,getView:()=>Observation,send:(cmd:Command)=>Feedback,changed:(action:"load"|"recover")=>void) {
+export function panels(world:PlayerRuntime,getView:()=>Observation,send:(cmd:Command)=>Feedback,changed:(action:"load"|"recover"|"update")=>void) {
   const panel=document.querySelector<HTMLDialogElement>("#panel")!,body=document.querySelector<HTMLElement>("#panel-body")!;
   const title=document.querySelector<HTMLElement>("#panel-title")!,note=document.querySelector<HTMLElement>("#panel-note")!;
   let active:Panel|null=null, last="";
+  const mio = mioPanels(world,body,note,()=>changed("update"));
   function settingControls() {
     body.innerHTML=`<div class="choices"><button id="pause-world"></button></div>
       <label class="setting-row">在线倍率<input id="online-rate" type="number" min="0" max="30" step="0.001" required></label>
       <label class="setting-row">离线倍率<input id="offline-rate" type="number" min="0" max="30" step="0.001" required></label>
-      <p><a href="?mode=mio">朝仓澪 · 交流与日记</a></p><h3>手动存档</h3><div class="choices"><button id="save-file">${icon("save")}保存到文件</button>
+      <h3>手动存档</h3><p class="quiet">运行缓存会在本浏览器定期更新，供刷新后继续。要保留某一刻或换设备，请保存到文件。读取文件会恢复其中的世界与时钟。</p><div class="choices"><button id="save-file">${icon("save")}保存到文件</button>
       <label class="file-pick">${icon("load")}读取文件<input class="sr-only" id="load-file" type="file" accept=".json,application/json"></label></div>
       <p id="cache-status" class="quiet" role="status" hidden></p>
       <div class="choices"><button id="restore-cache" hidden>恢复自动保存</button></div>
-      <p class="quiet">校园试玩版 · 原创角色与场景为可替换的原型素材。交流使用离线短句，阵雨是本版开放的体验神权。</p>`;
+      <p class="quiet">校园地点与阶段授权仍为试玩配置。</p>`;
+    if(world.game)mio.settings();
     body.querySelector("#pause-world")!.addEventListener("click",()=>{const r=send({type:"pause",paused:!getView().paused});note.textContent=r.text;});
     for(const channel of ["online","offline"] as const) {
       const input=body.querySelector<HTMLInputElement>(`#${channel}-rate`)!;
@@ -41,7 +44,7 @@ export function panels(world:PlayerRuntime,getView:()=>Observation,send:(cmd:Com
     }
     body.querySelector("#save-file")!.addEventListener("click",()=>{
       const a=document.createElement("a"),url=URL.createObjectURL(new Blob([world.save()],{type:"application/json"}));
-      a.href=url;a.download="少女计划-校园观察.json";a.click();setTimeout(()=>URL.revokeObjectURL(url),0);
+      a.href=url;a.download=world.game?"少女计划-朝仓澪存档.json":"少女计划-校园观察.json";a.click();setTimeout(()=>URL.revokeObjectURL(url),0);
       note.textContent="已导出这一刻的存档。";
     });
     const input=body.querySelector<HTMLInputElement>("#load-file")!;
@@ -59,11 +62,12 @@ export function panels(world:PlayerRuntime,getView:()=>Observation,send:(cmd:Com
         if(!current())return;
         world.load(source);
       } catch {
-        if(current())note.textContent="未能读取：文件损坏或不属于校园观察版。当前世界没有改变。";
+        if(current())note.textContent="未能读取：文件损坏或所属世界不匹配。当前世界没有改变。";
         return;
       } finally {
         if(current())input.value="";
       }
+      if(world.game)settingControls();
       changed("load");
       const view=getView();
       body.querySelector<HTMLInputElement>("#online-rate")!.value=String(view.rate);
@@ -73,6 +77,7 @@ export function panels(world:PlayerRuntime,getView:()=>Observation,send:(cmd:Com
   }
   function refresh() {
     if(!panel.open||!active)return;
+    if(world.game)mio.refresh();
     const v=getView();
     if(active==="settings") {
       body.querySelector("#pause-world")!.textContent=v.paused?"让时间继续":"暂停时间";
@@ -82,7 +87,7 @@ export function panels(world:PlayerRuntime,getView:()=>Observation,send:(cmd:Com
       body.querySelector<HTMLButtonElement>("#restore-cache")!.hidden=!world.canRecoverCache;
       return;
     }
-    if(active==="power")return;
+    if(active==="power" || active==="memory" && world.game)return;
     const entries=active==="memory"?world.notebook().memories:active==="history"?world.notebook().history:null;
     const key=JSON.stringify([active,v.place,v.people.map(p=>p.activity),entries]);
     if(last===key)return;last=key;
@@ -95,7 +100,9 @@ export function panels(world:PlayerRuntime,getView:()=>Observation,send:(cmd:Com
   function open(which:Panel) {
     active=which;last="";title.textContent=titles[which];note.textContent="";body.replaceChildren();
     if(which==="settings")settingControls();
-    if(which==="power") {
+    if(which==="memory" && world.game) { title.textContent="交流与日记";mio.memory(); }
+    if(which==="power" && world.game) mio.power();
+    else if(which==="power") {
       body.innerHTML=`<p>让她所在的地方落下一阵雨。</p><button class="primary" id="call-rain">${icon("rain")}唤来阵雨</button>`;
       body.querySelector("#call-rain")!.addEventListener("click",()=>{panel.close();send({type:"intervene",power:"local-rain"});});
     }

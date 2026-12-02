@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="zh-CN"><head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src https://api.deepseek.com; base-uri 'none'; form-action 'none'">
   <meta name="theme-color" content="#f1f6f7"><title>少女计划 · 观察</title>
   <style id="player-style">/* INLINE_STYLE */</style>
 </head><body>
@@ -15,10 +16,6 @@
           <span id="date"></span><time id="time"></time><span class="weather" id="weather"></span>
           <button id="speed" type="button" aria-label="设置时间倍率"></button>
         </div>
-        <div class="switch" role="group" aria-label="观察方式">
-          <button data-mode="scene" aria-pressed="true"><i data-icon="scene"></i><span>2.5D</span></button>
-          <button data-mode="text" aria-pressed="false"><i data-icon="text"></i><span>纯文本</span></button>
-        </div>
       </div>
     </header>
     <nav class="navigation" aria-label="主导航">
@@ -29,15 +26,10 @@
       <button data-panel="history"><i data-icon="history"></i><span>历史</span></button>
       <button data-panel="settings"><i data-icon="settings"></i><span>设置</span></button>
     </nav>
-    <section id="scene-view" aria-label="场景观察">
-      <div class="scene-frame"><div id="stage" role="img"></div>
-      <div class="scene-caption"><p><i data-icon="place"></i><span>地点</span><strong id="scene-place"></strong></p>
-        <p><i data-icon="activity"></i><span>在做什么</span><strong id="scene-action"></strong></p></div></div>
-    </section>
-    <section id="text-view" aria-label="纯文本观察" hidden>
+    <section id="text-view" aria-label="生活观察">
       <article class="reading" aria-label="观察手记" tabindex="0"><div class="folio"><i data-icon="memory"></i>观察手记</div>
         <div class="reading-place"><span>地点</span><h2 id="text-place"></h2></div>
-        <p class="reading-action"><span>在做什么</span><strong id="text-action"></strong></p>
+        <p class="reading-action"><span id="text-person">在做什么</span><strong id="text-action"></strong></p>
         <div class="prose" id="prose"></div>
       </article>
     </section>

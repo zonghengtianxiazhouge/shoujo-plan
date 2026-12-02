@@ -6,8 +6,6 @@ const paths = {
   memory:'<path d="M5 4h14v16l-7-4-7 4Z"/><path d="M9 8h6m-6 3h4"/>',
   history:'<path d="M3 10a9 9 0 1 1 1.2 7M3 4.8v5.4h5.4M12 7v5l3.7 2.2"/>',
   settings:'<path d="M4 7h3m5 0h8M4 17h9m5 0h2"/><circle cx="9.5" cy="7" r="2.5"/><circle cx="15.5" cy="17" r="2.5"/>',
-  scene:'<path d="m12 2.8 8.4 4.8v8.8L12 21.2l-8.4-4.8V7.6ZM3.6 7.6 12 12.4l8.4-4.8M12 12.4v8.8"/>',
-  text:'<path d="M4 5h16M4 10h12M4 15h16M4 20h9"/>',
   place:'<path d="M19 10c0 4.9-7 10.7-7 10.7S5 15 5 10a7 7 0 0 1 14 0Z"/><circle cx="12" cy="10" r="2.3"/>',
   activity:'<path d="m5 15-1 5 5-1L20.2 7.8a2 2 0 0 0-4-4L5 15Zm9-9 4 4"/>',
   speech:'<path d="M4 4.5h16v12H9l-5 4v-16Z"/><path d="M8 9h8m-8 3h5"/>',

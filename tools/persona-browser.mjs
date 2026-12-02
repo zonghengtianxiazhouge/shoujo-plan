@@ -11,10 +11,7 @@ try {
   page.on("pageerror",e=>errors.push(e.message));
   await page.clock.install({time:new Date("2026-12-07T11:59:00Z")});
   await page.clock.pauseAt(new Date("2026-12-07T12:00:00Z"));
-  await page.goto(new URL("../dist/index.html",import.meta.url).href);
-  await page.getByRole("button",{name:"设置",exact:true}).click();
-  await page.getByRole("link",{name:"朝仓澪 · 交流与日记"}).click();
-  await page.waitForURL(url=>url.search==="?mode=mio");
+  await page.goto(new URL("../dist/debug/index.html?mode=mio",import.meta.url).href);
   assert.equal(await page.locator("#p4-actor option:checked").innerText(),"朝仓澪");
   await page.locator("#p4-service").click();
   await page.locator("#p4-input").fill("你想看什么书？");

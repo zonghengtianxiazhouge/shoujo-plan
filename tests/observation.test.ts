@@ -1,3 +1,6 @@
+import { openMioSession } from "../src/app/mio-session.ts";
+import { directPower } from "../src/divine/runtime.ts";
+import { GRANT } from "../src/divine/protocol.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { campusWorld } from "../src/observation/world.ts";
@@ -11,7 +14,7 @@ import { storyView } from "../src/story/runtime.ts";
 import { createLifeRegistry, sendLifeInput, startLifeWorld } from "../src/life/runtime.ts";
 import { sharedWords } from "../src/observation/catalog.ts";
 import { observationCampus } from "../src/content/observation-campus.ts";
-import { playerRuntime } from "../src/player/runtime.ts";
+import { playerRuntime as runtime } from "../src/player/runtime.ts";
 
 const afternoon = Date.UTC(2026, 11, 7, 16, 20);
 test("same live world: choosing a view never ticks, writes a save, or changes a future branch", () => {
@@ -86,6 +89,7 @@ test("new content without art retains its real label, a neutral posture and a ru
   assert.equal(v.people[0].pose,"stand");assert.match(v.paragraphs.join(""),/折纸/);
   e.advanceOnline(5000);assert.equal(e.nowMs,afternoon+5000);
 });
+const playerRuntime = (wall: Date, clock: () => number, store?: Parameters<typeof runtime>[2]) => runtime(wall,clock,store,true);
 test("player cache resumes the same off-screen simulation using its offline rate", () => {
   const w=campusWorld(afternoon),e=w.start();
   perform(e,w.life,{type:"rate",channel:"offline",rate:2});
@@ -154,4 +158,23 @@ test("a failed first checkpoint of a valid import keeps the previous cache and t
   unavailable.load(imported);
   assert.equal(unavailable.recoverCache(), false);
   assert.equal(unavailable.save(), imported);
+});
+
+test("explicit weather at a Mio location or its parent supersedes an unexpired personal rain status", () => {
+  const session = openMioSession();
+  const { engine, config } = session;
+  try {
+    engine.runBehavior(GRANT, "environment");
+    sendLifeInput(engine, { type:"opportunity", id:"rain", actor:"lead" });
+    const observed = () => observeWorld(engine, config.life).weather;
+    assert.equal(observed(), "rain");
+    const parent = config.life.places.room!.parent!;
+    assert.ok(parent);
+    directPower(engine,"weather-parent",{operations:[{op:"weather",place:parent,weather:"clear"}]});
+    assert.equal(observed(),"dry");
+    directPower(engine,"weather-room",{operations:[{op:"weather",place:"room",weather:"rain"}]});
+    assert.equal(observed(),"rain");
+    directPower(engine,"weather-clear",{operations:[{op:"weather",place:"room",weather:"clear"}]});
+    assert.equal(observed(),"dry");
+  } finally { session.close(); }
 });
