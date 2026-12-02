@@ -15,6 +15,8 @@
 
 [正式小镇使用与参数](docs/architecture/p6-town.md) · [四人档案](docs/characters/town-cast.md) · [三个月实验](docs/architecture/p6-test-report.md)
 
+2026-12-02 的三项 P0 补齐：离线按日结算模型、可分支的日常故事提案、独立的信任与依赖。已有模型连接的运行缓存重新打开后，会在待处理的日结提供「连接模型」和「改用纯程序继续」。[完整交付与实验报告](docs/architecture/p0-integration-report.md) · [原始模型记录与复现](research/p0/README.md)
+
 旧澪校园档（`asakura-campus.v1`、`asakura-divine.v1`）从 `dist/index.html?mode=mio-campus` 打开；旧观察档从 `?mode=campus` 打开。不会把试验硬币自动换算成正式档人民币。
 
 ## P5 独立调试入口

@@ -1,0 +1,12 @@
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> shoujo-plan@0.1.0 replay:p0
+> node tools/p0-replay.mjs
+
+neutral: 2 recorded calls; exact world replay passed
+help: 2 recorded calls; exact world replay passed
+privacy: 2 recorded calls; exact world replay passed
+boundary: 2 recorded calls; exact world replay passed
+confide: 3 recorded calls; exact world replay passed
+offline: 10 recorded calls; exact world replay passed
+P0: 6 routes, 21 final recorded calls; 25 original outputs verified; provider calls=0.

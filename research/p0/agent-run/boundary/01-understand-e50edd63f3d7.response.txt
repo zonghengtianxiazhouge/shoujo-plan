@@ -1,0 +1,1 @@
+{"items":[{"kind":"care","quote":"今天如果有哪里难熬，可以跟我说"}],"scope":"personal"}

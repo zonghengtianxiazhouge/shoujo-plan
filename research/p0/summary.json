@@ -1,0 +1,102 @@
+{
+  "performedOn": "2026-12-02",
+  "seed": 20261206,
+  "modelExperiment": {
+    "source": "agent-run/manifest.json",
+    "modelRequested": "gpt-6.2-astra",
+    "reasoningEffortRequested": "max",
+    "forkTurns": "none",
+    "newAgentPerCall": true,
+    "sharedWorkspace": true,
+    "isolation": "instruction-level, request only",
+    "separateOperatingSystemSandboxPerCall": false,
+    "rawModelCalls": 25,
+    "rawByTask": {"understand": 5, "express": 6, "story": 2, "daily": 12},
+    "finalReplayCalls": 21,
+    "finalByTask": {"understand": 5, "express": 6, "story": 2, "daily": 8},
+    "supersededDailyCallsRetained": 4,
+    "routesWithEqualRestoredSnapshot": 6,
+    "replayCommand": "npm run replay:p0",
+    "newModelCallsDuringReplay": 0
+  },
+  "routes": {
+    "neutral": {
+      "source": "agent-run/neutral.result.json",
+      "calls": 2, "trustBeforeAfter": [75, 75], "dependencyBeforeAfter": [5, 5],
+      "meanings": ["share", "share"], "moodChange": 0, "receiptChain": null,
+      "newFacts": 0, "newObservations": 0
+    },
+    "help": {
+      "source": "agent-run/help.result.json",
+      "calls": 2, "trustBeforeAfter": [75, 75], "dependencyBeforeAfter": [5, 8],
+      "accepted": true, "dependencyAfterReply": 5,
+      "completedSupport": {"actionRef": "a-23", "dependencyChange": 3}
+    },
+    "privacy": {
+      "source": "agent-run/privacy.result.json",
+      "rawExpression": "agent-run/privacy/02-express-445a69793122.response.txt",
+      "calls": 2, "trustBeforeAfter": [75, 75], "dependencyBeforeAfter": [75, 75],
+      "meanings": ["ask", "ask"], "scope": "personal", "receiptChain": null,
+      "unknown": true, "reply": "这件事我说不准。", "newFacts": 0, "newObservations": 0
+    },
+    "boundary": {
+      "source": "agent-run/boundary.result.json",
+      "calls": 2, "trustBeforeAfter": [5, 6], "dependencyBeforeAfter": [75, 75],
+      "firstStatus": "waiting", "virtualMinutesToReply": 50
+    },
+    "confide": {
+      "source": "agent-run/confide.result.json",
+      "calls": 3, "trustBeforeAfter": [5, 5], "dependencyBeforeAfter": [75, 77],
+      "openedBy": "lead", "playerAnswer": "我在听。", "dependencyChangeAfterListening": 2
+    },
+    "offline": {
+      "source": "agent-run/offline.result.json",
+      "calls": 10, "trustBeforeAfter": [13, 13], "dependencyBeforeAfter": [18, 18],
+      "dayBoundaries": 2, "finalDiariesPerBoundary": [4, 4], "finalDiaries": 8,
+      "registeredGraphs": 2,
+      "graphOutcomes": [
+        {
+          "chain": "model-s-20793", "actor": "lead", "status": "completed",
+          "actionsCompleted": ["make-budget", "cook"], "conditionMet": "has-ingredients",
+          "skipped": "groceries", "factIds": ["f-21", "f-22", "f-32", "f-33"]
+        },
+        {
+          "chain": "model-s-20794", "actor": "rina", "status": "failed",
+          "actionStarted": "team-project", "conditionAtFailure": "activity-interrupted",
+          "nodeResult": "blocked", "encounterReached": false,
+          "factIds": ["f-37", "f-40", "f-41", "f-42"]
+        }
+      ]
+    }
+  },
+  "diaryRevision": {
+    "source": "diary-revision.json",
+    "actor": "shiori", "day": "2026-12-06", "evidenceRef": "m-1",
+    "evidenceText": "2026-12-06 19:27 亲历：完成了读推理小说",
+    "finding": "一段阅读活动结束被写成读完整本书",
+    "originalExcerpt": "晚上读完了推理小说",
+    "originalResponse": "agent-run/offline/05-daily-1ff52b7f9ba0.response.txt",
+    "correctedExcerpt": "今晚我读了一会儿推理小说",
+    "correctedResponse": "agent-run/offline/05-daily-5d04ed8e09fd.response.txt"
+  },
+  "threeDayComparison": {
+    "mode": "deterministic protocol fixture",
+    "base": "e92368d63b03a05762fd083b1d77104936f155f5",
+    "virtualDays": 3, "candidateActivity": "reading",
+    "before": {
+      "source": "before.json", "storyCalls": 1, "registeredGraphs": 0,
+      "storyJobStatuses": {"expired": 2, "failed": 1}
+    },
+    "after": {
+      "source": "after.json", "storyCalls": 3, "registeredGraphs": 3,
+      "storyJobStatuses": {"done": 3}, "graphOutcomes": {"completed": 1, "failed": 2}
+    }
+  },
+  "townRegression": {
+    "source": "town-regression.json",
+    "model": "deterministic interaction/wish ports",
+    "scenarios": 9, "modes": ["baseline", "moderate", "full"], "seeds": [19, 83, 20261206],
+    "targetDays": [30, 90], "reachedDay90": 6,
+    "endingsAtFinalCheckpoint": {"bad": 3, "good": 4, "none": 2}
+  }
+}

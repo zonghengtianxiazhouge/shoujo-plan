@@ -1,0 +1,1 @@
+{"candidate":{"kind":"graph","causes":["f-14","f-6"],"nodes":[{"id":"records","kind":"activity","use":"project","offerAt":910,"window":[955,1045],"next":{"done":"question"}},{"id":"question","kind":"encounter","use":"project-question","window":[1950,2380],"next":{"pass":"completed","fail":"failed"}}]}}

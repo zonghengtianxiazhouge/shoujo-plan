@@ -1,0 +1,8 @@
+{
+  "path": "dist/index.html",
+  "bytes": 433715,
+  "sha256": "cc808cfc391525d506acdcf8de7ff964b767ca6a4e66e534d8591c4930f98703",
+  "runtime": "Node.js v24.22.3",
+  "date": "2026-12-02",
+  "note": "Final build after the initial offline UI refresh fix; no credentials. Rebuild with npm run build."
+}

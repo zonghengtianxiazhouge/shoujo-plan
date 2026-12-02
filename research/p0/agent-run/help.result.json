@@ -1,0 +1,236 @@
+{
+  "route": "help",
+  "seed": 20261206,
+  "fixture": {
+    "trust": 75,
+    "dependency": 5
+  },
+  "before": {
+    "nowMs": 1796580000000,
+    "trust": 75,
+    "dependency": 5,
+    "cash": 172,
+    "place": "room",
+    "active": [
+      "prepare"
+    ],
+    "facts": 9,
+    "observations": 16,
+    "activeChains": 14,
+    "archivedChains": 0
+  },
+  "firstStatus": "ready",
+  "afterReply": {
+    "nowMs": 1796580000000,
+    "trust": 75,
+    "dependency": 5,
+    "cash": 172,
+    "place": "room",
+    "active": [
+      "prepare"
+    ],
+    "facts": 11,
+    "observations": 16,
+    "activeChains": 15,
+    "archivedChains": 0
+  },
+  "after": {
+    "nowMs": 1796666400000,
+    "trust": 75,
+    "dependency": 8,
+    "cash": 130,
+    "place": "room",
+    "active": [
+      "homework"
+    ],
+    "facts": 23,
+    "observations": 16,
+    "activeChains": 11,
+    "archivedChains": 4
+  },
+  "turn": {
+    "id": "experiment-help",
+    "actor": "lead",
+    "at": 1796580000000,
+    "input": "我邀请你一起读书",
+    "choice": {
+      "type": "offer",
+      "key": "read"
+    },
+    "topic": "",
+    "receipt": {
+      "at": 1796580000000,
+      "meanings": [
+        {
+          "kind": "arrange",
+          "quote": "我邀请你一起读书"
+        }
+      ],
+      "disposition": "我接受了这个安排，约定尚未履行。",
+      "moodChange": 0,
+      "trustChange": 0,
+      "dependencyChange": 0,
+      "chain": "offer-experiment-help",
+      "scope": "personal"
+    },
+    "rolls": [
+      {
+        "ref": "m-5",
+        "chance": 0.5298397159151267,
+        "draw": 0.1540874217171222
+      },
+      {
+        "ref": "m-7",
+        "chance": 0.5460495199684573,
+        "draw": 0.5097801480442286
+      }
+    ],
+    "frame": {
+      "profile": [
+        "朝仓澪，高中二年级",
+        "较为喜欢推理小说（偶尔去书店找书）；较为喜欢用速写本画生活小事（有时愿意聊一笔难画的地方）；较为喜欢草莓牛奶和布丁（挑点心时常留意这两样）；较为喜欢室内听雨（雨天留意窗边的声音）；较为喜欢傍晚散步（享受独处的时间）",
+        "较为规划开支（花钱前会想想还需要买什么）",
+        "明显重视责任（愿意完成自己答应的事）；明显珍惜物品（会考虑是不是浪费）；明显珍惜稳定真诚的关系（比较在意对方是否守信）",
+        "较为温柔（会留意别人的感受）；较为俏皮（熟悉时偶尔打趣）；较为好奇（新鲜事物容易引起兴趣）；较为有主见（有不同意见时会保留立场）；较为固执（想定的事不容易改口）",
+        "体力尚可",
+        "身体很舒适",
+        "这会儿心情还算平静",
+        "通常相信神明的承诺，愿意考虑建议，也能说不同意；有心事时通常先自己想想",
+        "澪的公寓",
+        "在书桌前准备明天的课程",
+        "饱腹感平稳、补水状况较高",
+        "周围没有特别动静",
+        "近来偶有放松的时候",
+        "这些日子心事比较重，不容易安心",
+        "个人目标：攒钱买喜欢的书；恢复学业成绩；拥有能放心倾诉的朋友",
+        "同处人物：",
+        "人物投影 v1",
+        "2026-12-06 18:00"
+      ],
+      "evidence": [
+        {
+          "ref": "m-5",
+          "text": "2026-11-29 18:00 亲历：千夏最近不再和我一起吃饭和放学，她提议先保持一点距离"
+        },
+        {
+          "ref": "m-7",
+          "text": "2026-12-04 18:00 收到通知：最近复习没跟上，原本还算擅长的课也开始掉分"
+        }
+      ],
+      "recent": []
+    },
+    "reply": {
+      "text": "好呀，说定了。要是还没选书，我想读本推理小说。",
+      "refs": [],
+      "at": 1796580000000,
+      "mode": "model"
+    }
+  },
+  "completedTurn": {
+    "id": "experiment-help",
+    "actor": "lead",
+    "at": 1796580000000,
+    "input": "我邀请你一起读书",
+    "choice": {
+      "type": "offer",
+      "key": "read"
+    },
+    "topic": "",
+    "receipt": {
+      "at": 1796580000000,
+      "meanings": [
+        {
+          "kind": "arrange",
+          "quote": "我邀请你一起读书"
+        }
+      ],
+      "disposition": "我接受了这个安排，约定尚未履行。",
+      "moodChange": 0,
+      "trustChange": 0,
+      "dependencyChange": 0,
+      "chain": "offer-experiment-help",
+      "scope": "personal"
+    },
+    "rolls": [
+      {
+        "ref": "m-5",
+        "chance": 0.5298397159151267,
+        "draw": 0.1540874217171222
+      },
+      {
+        "ref": "m-7",
+        "chance": 0.5460495199684573,
+        "draw": 0.5097801480442286
+      }
+    ],
+    "frame": {
+      "profile": [
+        "朝仓澪，高中二年级",
+        "较为喜欢推理小说（偶尔去书店找书）；较为喜欢用速写本画生活小事（有时愿意聊一笔难画的地方）；较为喜欢草莓牛奶和布丁（挑点心时常留意这两样）；较为喜欢室内听雨（雨天留意窗边的声音）；较为喜欢傍晚散步（享受独处的时间）",
+        "较为规划开支（花钱前会想想还需要买什么）",
+        "明显重视责任（愿意完成自己答应的事）；明显珍惜物品（会考虑是不是浪费）；明显珍惜稳定真诚的关系（比较在意对方是否守信）",
+        "较为温柔（会留意别人的感受）；较为俏皮（熟悉时偶尔打趣）；较为好奇（新鲜事物容易引起兴趣）；较为有主见（有不同意见时会保留立场）；较为固执（想定的事不容易改口）",
+        "体力尚可",
+        "身体很舒适",
+        "这会儿心情还算平静",
+        "通常相信神明的承诺，愿意考虑建议，也能说不同意；有心事时通常先自己想想",
+        "澪的公寓",
+        "在书桌前准备明天的课程",
+        "饱腹感平稳、补水状况较高",
+        "周围没有特别动静",
+        "近来偶有放松的时候",
+        "这些日子心事比较重，不容易安心",
+        "个人目标：攒钱买喜欢的书；恢复学业成绩；拥有能放心倾诉的朋友",
+        "同处人物：",
+        "人物投影 v1",
+        "2026-12-06 18:00"
+      ],
+      "evidence": [
+        {
+          "ref": "m-5",
+          "text": "2026-11-29 18:00 亲历：千夏最近不再和我一起吃饭和放学，她提议先保持一点距离"
+        },
+        {
+          "ref": "m-7",
+          "text": "2026-12-04 18:00 收到通知：最近复习没跟上，原本还算擅长的课也开始掉分"
+        }
+      ],
+      "recent": []
+    },
+    "reply": {
+      "text": "好呀，说定了。要是还没选书，我想读本推理小说。",
+      "refs": [],
+      "at": 1796580000000,
+      "mode": "model"
+    },
+    "completedSupport": {
+      "at": 1796647980000,
+      "actionRef": "a-23",
+      "dependencyChange": 3
+    }
+  },
+  "worldSha256": "6c082092cab16a02d2a42eaff3db8ddecf387e786152a561bdb215d75c433b50",
+  "restoreEqual": true,
+  "calls": [
+    {
+      "id": "01-understand-3cde3fefc76a",
+      "task": "understand",
+      "inputSha256": "3cde3fefc76a558c78a1631e97576fe2c5bb46329a09de6787718a6076f69012",
+      "outputSha256": "65059a6d7cfde38e65c37ca749295287e40c681a0019b39c5f0090ffbd839473",
+      "inputBytes": 1321,
+      "outputBytes": 85,
+      "request": "research/p0/agent-run/help/01-understand-3cde3fefc76a.request.json",
+      "response": "research/p0/agent-run/help/01-understand-3cde3fefc76a.response.txt"
+    },
+    {
+      "id": "02-express-144000ef12f5",
+      "task": "express",
+      "inputSha256": "144000ef12f58b06755f0b7d41d4095d5b7475cefcd19ced53e5977ac9f3b375",
+      "outputSha256": "6950dc343170765ddb569147495a95a979aa3d33636b62f1d417415ff14a138f",
+      "inputBytes": 2839,
+      "outputBytes": 90,
+      "request": "research/p0/agent-run/help/02-express-144000ef12f5.request.json",
+      "response": "research/p0/agent-run/help/02-express-144000ef12f5.response.txt"
+    }
+  ]
+}
