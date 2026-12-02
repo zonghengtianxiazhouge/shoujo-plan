@@ -11,7 +11,6 @@ import { CATALOG, GRANT, SET_EXTENSIONS } from "../divine/protocol.ts";
 import type { WishStatus } from "../divine/wishes.ts";
 import type { Feedback } from "../observation/types.ts";
 import { interactionView } from "../interaction/state.ts";
-import { eligible } from "../interaction/work.ts";
 import type { Person } from "../life/types.ts";
 import { supportPlan } from "../content/town/interventions.ts";
 import type { Support } from "../content/town/interventions.ts";
@@ -23,7 +22,8 @@ const wishes: Record<WishStatus,string> = { applied:"愿望已执行",registered
 const errors = { invalid:"模型格式或引用未通过校验",timeout:"超时",unavailable:"服务不可用",interrupted:"上次处理已中断" };
 const mode = (value: string) => value === "model" ? "真实模型" : "离线示例";
 
-export function mioPlayer(engine: SimulationEngine, definition: ReturnType<typeof createDivineInteraction>) {
+export function mioPlayer(engine: SimulationEngine, definition: ReturnType<typeof createDivineInteraction>,
+  ordinaryChanged: (connected: boolean) => void = () => {}) {
   const session = bindMioSession(engine, definition);
   const formal = !!definition.config.life.economy;
   const models = { ordinary:"",wish:"" };
@@ -65,6 +65,9 @@ export function mioPlayer(engine: SimulationEngine, definition: ReturnType<typeo
       retry:failed.length > 0 || jobs.some(j => j.status === "ready") };
   }
   return { formal, models,status,journal,close:session.close,idle:session.idle,drain:session.drain,retry:session.retry,advance:session.advance,
+    pendingDay:session.pendingDay, settleOfflineDay:session.settleOfflineDay, deferOfflineThrough:session.deferOfflineThrough,
+    interruptOffline:session.interruptOffline,
+    get advancing() {return session.advancing;},
     ending:()=>formal ? townEnding(engine) : null,
     moments(){
       if (!formal) return [];
@@ -73,7 +76,7 @@ export function mioPlayer(engine: SimulationEngine, definition: ReturnType<typeo
       return storyView(engine).observations.filter(o=>o.observer==="lead" && o.at>=s.since && Object.hasOwn(known,o.tag))
         .slice(-18).map(o=>({at:o.at,text:known[o.tag]!}));
     },
-    ready() { if(engine.ended)return false; const s=interactionView(engine); return Object.keys(s.intents).length > 0 || Object.values(s.jobs).some(j=>eligible(s,j,engine.nowMs)); },
+    ready:session.ready,
     life() { return (engine.attribute(CATALOG) as unknown[]).length ? visibleLife(engine,definition.config) : definition.config.life; },
     async connect(channel:Channel,model:string,key:string,taskModels?:TaskModels, provider?:ProviderConnection, taskConnections?:TaskConnections) {
       if (models[channel]) throw new Error("请先断开当前连接");
@@ -81,6 +84,7 @@ export function mioPlayer(engine: SimulationEngine, definition: ReturnType<typeo
       try {
         await connectOfficial(session,channel,model,key,reason => { status[channel] = "请求失败 · " + reason; },taskModels,provider,taskConnections);
         models[channel] = model || "按任务配置"; status[channel] = "真实模型已连接 · " + models[channel];
+        if (channel === "ordinary") ordinaryChanged(true);
       } catch (error) {
         status[channel] = "连接失败，仍为离线示例 · " + (error instanceof Error ? error.message : "服务不可用");
         throw error;
@@ -89,6 +93,7 @@ export function mioPlayer(engine: SimulationEngine, definition: ReturnType<typeo
     disconnect(channel:Channel) {
       if (channel === "ordinary") session.ordinary(); else session.wish();
       models[channel] = ""; status[channel] = "离线示例";
+      if (channel === "ordinary") ordinaryChanged(false);
     },
     async say(text:string):Promise<Feedback> {
       const id = "talk-" + engine.historySize;

@@ -31,7 +31,9 @@ export function startTextPlayer(world:PlayerRuntime) {
         <span class="clock-divider" aria-hidden="true"></span><button id="speed" type="button" aria-label="设置时间倍率">1×</button>
         <button id="clock-pause" type="button" class="icon-button" aria-label="暂停时间">${icon("pause")}</button>
         <button type="button" class="mobile-power icon-button" aria-label="打开神权">${icon("divine")}</button></div></header>
-      <div id="runtime-notice" class="runtime-notice" role="status" hidden></div>
+      <div id="runtime-notice" class="runtime-notice" hidden><span id="runtime-message" role="status"></span>
+        <span id="offline-actions" hidden><button type="button" class="ui-button" id="offline-connect">连接模型</button>
+        <button type="button" class="ui-button" id="offline-program">改用纯程序继续</button></span></div>
       <div id="page-host" class="page-host"></div>
       <footer class="shell-compose"><aside id="reply-preview" class="reply-preview" hidden><div><strong>朝仓澪</strong><p></p></div><button type="button" class="text-button">查看交流</button></aside>
         <form id="dialogue" class="dialogue-composer" autocomplete="off"><label for="words" class="sr-only">和澪说句话</label>
@@ -76,8 +78,10 @@ export function startTextPlayer(world:PlayerRuntime) {
     if(open)nav.querySelector<HTMLButtonElement>('[aria-current="page"]')?.focus({preventScroll:true});
   };
   el("speed").onclick=()=>{navigate("settings",true);settings.select("general");};
+  el("offline-connect").onclick=()=>{navigate("settings",true);settings.select("models");};
+  el("offline-program").onclick=()=>{void world.useProgramOffline().then(refresh);refresh();};
   el("clock-pause").onclick=()=>{
-    try{world.submit({type:"pause",paused:!view.paused});}catch(e){setText(el("runtime-notice"),e instanceof Error?e.message:"时间设置没有生效。");el("runtime-notice").hidden=false;}refresh();
+    try{world.submit({type:"pause",paused:!view.paused});}catch(e){setText(el("runtime-message"),e instanceof Error?e.message:"时间设置没有生效。");el("runtime-notice").hidden=false;}refresh();
   };
   el("power").onclick=()=>power.open();root.querySelector<HTMLButtonElement>(".mobile-power")!.onclick=()=>power.open();
   el("reply-preview").querySelector<HTMLButtonElement>("button")!.onclick=()=>{navigate("conversation",true);conversation.bottom();};
@@ -110,11 +114,13 @@ export function startTextPlayer(world:PlayerRuntime) {
     if(pause.dataset.paused!==String(view.paused)){
       pause.dataset.paused=String(view.paused);pause.innerHTML=icon(view.paused?"play":"pause");
       pause.setAttribute("aria-label",view.paused?"继续时间":"暂停时间");pause.setAttribute("aria-pressed",String(view.paused));
-    }pause.disabled=world.ended;
-    input.disabled=world.busy||world.ended;form.querySelector<HTMLButtonElement>("button")!.disabled=world.busy||world.ended;
+    }pause.disabled=world.ended||world.catchingUp;
+    input.disabled=world.busy||world.ended||world.catchingUp;form.querySelector<HTMLButtonElement>("button")!.disabled=input.disabled;
     setText(form.querySelector<HTMLElement>("button span")!,sending?"发送中":"发送");
     el<HTMLButtonElement>("power").disabled=world.ended;root.querySelector<HTMLButtonElement>(".mobile-power")!.disabled=world.ended;
-    setText(el("runtime-notice"),world.notice);el("runtime-notice").hidden=!world.notice;
+    setText(el("runtime-message"),world.notice);el("runtime-notice").hidden=!world.notice;
+    el("offline-actions").hidden=!world.waitingForModel;
+    el<HTMLButtonElement>("offline-program").disabled=world.busy;
     reading.refresh(active);conversation.refresh(active==="conversation");settings.refresh();if(power.node.open)power.refresh();
     const reply=conversation.latest();
     if(reply?.reply){
@@ -127,6 +133,14 @@ export function startTextPlayer(world:PlayerRuntime) {
   }
   root.dataset.page="observe";refresh();world.checkpoint();
   const pulse=setInterval(()=>{world.tick();refresh();},500),checkpoint=setInterval(()=>world.checkpoint(),5000);
-  const onPageHide=()=>{world.tick();world.checkpoint();};window.addEventListener("pagehide",onPageHide);
-  return {destroy(){clearInterval(pulse);clearInterval(checkpoint);document.removeEventListener("keydown",onEscape);window.removeEventListener("pagehide",onPageHide);host.destroy();settings.destroy();}};
+  const onPageHide=()=>world.suspend();
+  const onPageShow=()=>{if (!document.hidden) void world.resume().then(refresh);};
+  const onVisibility=()=>document.hidden ? onPageHide() : onPageShow();
+  document.addEventListener("visibilitychange",onVisibility);
+  window.addEventListener("pagehide",onPageHide);window.addEventListener("pageshow",onPageShow);
+  if (document.hidden) onPageHide();
+  else if (world.catchingUp) onPageShow();
+  return {destroy(){clearInterval(pulse);clearInterval(checkpoint);document.removeEventListener("keydown",onEscape);
+    document.removeEventListener("visibilitychange",onVisibility);window.removeEventListener("pagehide",onPageHide);
+    window.removeEventListener("pageshow",onPageShow);world.close();host.destroy();settings.destroy();}};
 }

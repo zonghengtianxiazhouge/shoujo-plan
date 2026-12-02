@@ -11,6 +11,8 @@ import type { InteractionOptions, InteractionState, Intent, Job } from "./types.
 import { newJob } from "./types.ts";
 import { evidence, profile, trustOf } from "./context.ts";
 import { isImpressionExchange, remember } from "./memory.ts";
+import { confideTopic, shareTopic } from "./relationship.ts";
+import { freezeStoryFrame } from "./story-planner.ts";
 import { CALENDAR, stateOf, storeState } from "./state.ts";
 
 export function recordClaims(s: InteractionState, life: LifeConfig, config: InteractionOptions, story: StoryState, first: number) {
@@ -44,8 +46,9 @@ export function closeDay(life: LifeConfig, config: InteractionOptions, ctx: Simu
   }
   // A story draft is valid only for the next virtual day. P3 has already advanced its fixed templates.
   const key = `s-${day}`;
-  if ((Object.keys(config.stories).length || Object.keys(config.activities).length) && !s.jobs[key]) {
+  if ((config.storyPlanner || Object.keys(config.stories).length || Object.keys(config.activities).length) && !s.jobs[key]) {
     s.storyBriefs[key] = report.world.map(p => story.facts[Number(p.anchor.slice(2))]!.tag);
+    if (config.storyPlanner) (s.storyFrames ??= {})[key] = freezeStoryFrame(story,report,config.storyPlanner);
     s.jobs[key] = newJob(key, String(day), null, "story", end, end + DAY_MS);
   }
   for (const job of Object.values(s.jobs)) expire(job, ctx.nowMs);
@@ -62,10 +65,14 @@ export function initiative(life: LifeConfig, config: InteractionOptions, ctx: Si
   const p = lifeActor(ctx, actor), v = project(life, p, ctx.nowMs);
   if (inInterval(ctx.nowMs, config.quiet) || p.active.some(r => (life.actions[r.id]!.tags ?? []).includes("sleep") || r.plan) ||
       ctx.nowMs - (s.lastInitiated[actor] ?? -Infinity) < config.cooldownMin * MINUTE) return null;
+  const d = config.dependency;
+  const need = d.needBelowEase - (v.immediate.ease ?? 50);
+  const temperament = ((p.traits.social ?? 50) - (p.traits.resolve ?? 50)) * d.temperamentWeight;
+  if (need > 0 && s.dependency[actor]! + need + temperament >= d.initiativeThreshold)
+    return { at: ctx.nowMs, topic: confideTopic };
   const recent = s.memories[actor]!.filter(m => m.at <= ctx.nowMs && ctx.nowMs - m.at < DAY_MS && m.source === "claim").at(-1);
   const trust = trustOf(s, ctx, actor);
-  if (recent && trust + (p.traits.hobby ?? 0) >= 20) return { at: ctx.nowMs, topic: "想聊今天收到的消息" };
-  if ((v.immediate.ease ?? 50) < 48 || trust >= config.trustThreshold) return { at: ctx.nowMs, topic: "想和神明说几句话" };
+  if (recent && trust + (p.traits.hobby ?? 0) >= config.trustThreshold) return { at: ctx.nowMs, topic: shareTopic };
   return null;
 }
 

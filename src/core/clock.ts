@@ -62,8 +62,8 @@ export class VirtualClock {
     return this.#convert("online", elapsedMs).advancedMs;
   }
 
-  catchUp(elapsedMs: number): OfflineAdvance {
-    return this.#convert("offline", elapsedMs);
+  catchUp(elapsedMs: number, allowanceMs = OFFLINE_LIMIT_MS): OfflineAdvance {
+    return this.#convert("offline", elapsedMs, integer(allowanceMs,"离线可用时长",0,OFFLINE_LIMIT_MS));
   }
 
   #rateKey(channel: ClockChannel): "onlineRateUnits" | "offlineRateUnits" {
@@ -72,12 +72,12 @@ export class VirtualClock {
     throw new TypeError("未知时钟通道");
   }
 
-  #convert(channel: ClockChannel, elapsedMs: number): OfflineAdvance {
+  #convert(channel: ClockChannel, elapsedMs: number, allowanceMs = OFFLINE_LIMIT_MS): OfflineAdvance {
     integer(elapsedMs, "真实经过时间");
     if (this.#state.paused) return { advancedMs: 0, capped: false };
     const scale = BigInt(RATE_SCALE);
     const elapsed = BigInt(elapsedMs) * BigInt(this.#state[this.#rateKey(channel)]);
-    const limit = BigInt(OFFLINE_LIMIT_MS) * scale;
+    const limit = BigInt(allowanceMs) * scale;
     const capped = channel === "offline" && elapsed > limit;
     const total = (capped ? limit : elapsed) + BigInt(this.#state.remainder);
     const advancedMs = integer(Number(total / scale), "换算后的虚拟时间");

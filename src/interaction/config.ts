@@ -2,6 +2,7 @@ import { validateCard, cardIdentity } from "./persona.ts";
 import { integer } from "../core/json.ts";
 import type { LifeConfig } from "../life/types.ts";
 import type { InteractionOptions } from "./types.ts";
+import { validateStoryPlanner } from "./story-planner.ts";
 
 export function validateOptions(life: LifeConfig, c: InteractionOptions) {
   const m = c.memory;
@@ -13,8 +14,14 @@ export function validateOptions(life: LifeConfig, c: InteractionOptions) {
   integer(c.deferMin,"暂缓间隔",1,1440); integer(c.replyWindowMin,"交流时窗",1,7*1440);
   integer(c.initiativeMinute,"主动交流时刻",0,1439); integer(c.cooldownMin,"主动交流间隔",1,7*1440);
   for (const n of c.quiet) integer(n,"安静时刻",0,1439);
-  for (const n of [c.trustThreshold,...c.bands,c.moodScale,c.relationScale])
+  const d = c.dependency;
+  for (const n of [c.trustThreshold,c.adviceTrustAdjustment,...c.bands,c.moodScale,c.relationScale,d.initial,d.listenedGain,d.completedGain,d.needBelowEase,d.initiativeThreshold])
     if (!Number.isFinite(n) || n < 0 || n > 100) throw new Error("交流配置越界");
+  if (!Number.isFinite(d.temperamentWeight) || d.temperamentWeight < 0 || d.temperamentWeight > 1 ||
+      d.descriptions.length !== 3 || new Set(d.descriptions).size !== 3 ||
+      d.descriptions.some(x => typeof x !== "string" || !x.trim() || /[；\d]/u.test(x)) ||
+      d.listeningReplies.some(x => typeof x !== "string" || !x.trim()) ||
+      d.supportiveOffers.some(k => !Object.hasOwn(c.offers,k) || !c.offerCues[k]?.length)) throw new Error("神明依赖配置无效");
   if (c.bands[0] >= c.bands[1] || c.descriptions.some(d=>!d)) throw new Error("状态描述分档无效");
   for (const id of Object.keys(life.actors)) if (!c.personas[id]) throw new Error("缺少角色设定");
   for (const [actor,card] of Object.entries(c.cards ?? {})) {
@@ -24,4 +31,5 @@ export function validateOptions(life: LifeConfig, c: InteractionOptions) {
   for (const k of Object.keys(c.offerCues)) if (!Object.hasOwn(c.offers,k)) throw new Error("提议缺少对应安排");
   for (const a of Object.values(c.activities)) if (!Object.hasOwn(life.actors,a.actor) || !Object.hasOwn(life.actions,a.action) ||
     !Object.hasOwn(life.places,a.place)) throw new Error("候选活动引用无效");
+  if (c.storyPlanner) validateStoryPlanner(c.storyPlanner,life);
 }

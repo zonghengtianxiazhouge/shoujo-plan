@@ -1,4 +1,4 @@
-import { identifier } from "../core/json.ts";
+import { identifier, json } from "../core/json.ts";
 import { nextVirtualMidnight } from "../core/clock.ts";
 import type { Json } from "../core/json.ts";
 import type { SimulationContext } from "../core/registry.ts";
@@ -15,6 +15,7 @@ import { row } from "../story/schema.ts";
 import { trustOf, voiceFrame } from "./context.ts";
 import { expire, initiative, localClaim, recordClaims } from "./daily.ts";
 import { remember } from "./memory.ts";
+import { isListeningReply, recentConfidence, settleListening } from "./relationship.ts";
 import { PREPARE, WAKE } from "./state.ts";
 import { newJob } from "./types.ts";
 import type { Choice, InteractionOptions, InteractionState, Turn } from "./types.ts";
@@ -62,6 +63,10 @@ export function begin(life: LifeConfig, config: InteractionOptions, ctx: Simulat
     return;
   }
   const turn: Turn = { id, actor, at: ctx.nowMs, input, choice: selected, topic: "", receipt: null, rolls: [], frame: null, reply: null };
+  if (!selected && isListeningReply(config,input)) {
+    const source = recentConfidence(s,actor,ctx.nowMs,config.replyWindowMin);
+    if (source) turn.listeningTo = source;
+  }
   s.turns[id] = turn;
   const jobId = "u-" + id;
   s.jobs[jobId] = newJob(jobId, id, actor, "understand", ctx.nowMs,
@@ -93,10 +98,20 @@ function handleChoice(life: LifeConfig, config: InteractionOptions, ctx: Simulat
     recordClaims(s, life, config, changed, story.nextObservation);
     return "这条消息已经转述给对方。";
   }
-  const draft = config.offers[pick.key]!;
-  const declared = draft as { entry: string; nodes: Record<string,{ score?: { actor: string } }> };
-  if (declared.nodes[declared.entry]?.score?.actor !== who) return "这个安排不适用于我。";
+  const draft = json(config.offers[pick.key]);
+  const declared = draft as { id: string; entry: string; nodes: Record<string,{ score?: { actor: string; base: number } }> };
+  const score = declared.nodes[declared.entry]?.score;
+  if (score?.actor !== who) return "这个安排不适用于我。";
   if (Object.keys(story.active).length >= story.limits.active) return "当下安排已满，未形成约定。";
+  const trust = trustOf(s,ctx,who);
+  const shift = trust < config.bands[0] ? -config.adviceTrustAdjustment : trust >= config.bands[1] ? config.adviceTrustAdjustment : 0;
+  if (shift) {
+    // Two reusable, immutable variants per template/policy. Existing commitments
+    // keep the exact graph under which the character originally decided.
+    declared.id += ".trust-" + (shift > 0 ? "high-" : "low-") + Math.abs(shift);
+    if (!Number.isFinite(score.base) || score.base < -100 || score.base > 100) throw new Error("提议基础评分越界");
+    score.base = Math.max(-100,Math.min(100,score.base+shift));
+  }
   const chain = "offer-" + turn.id;
   applyStoryInput(life, ctx, { op: "register", id: chain, request, definition: draft });
   turn.receipt!.chain = chain;
@@ -117,7 +132,8 @@ export function settleHeard(life: LifeConfig, config: InteractionOptions, ctx: S
   const delta = bound(trust + valence * config.relationScale) - trust;
   if (delta) s.trust[turn.actor] = trust + delta;
   const actual = (project(life, lifeActor(ctx, turn.actor), ctx.nowMs).immediate.ease ?? before) - before;
-  turn.receipt = { at: ctx.nowMs, meanings: items, disposition: "", moodChange: actual, trustChange: delta, chain: null };
+  const dependencyChange = settleListening(s,config,ctx,turn);
+  turn.receipt = { at: ctx.nowMs, meanings: items, disposition: "", moodChange: actual, trustChange: delta, dependencyChange, chain: null };
   turn.receipt.disposition = handleChoice(life, config, ctx, s, turn);
   const importance = .2 + Math.abs(actual) * .06 + Math.abs(delta) * .08 + (categories.has("promise") || turn.choice ? .24 : 0);
   remember(s, turn.actor, ctx.nowMs, "heard", turn.id, "神明原话：" + turn.input, importance);

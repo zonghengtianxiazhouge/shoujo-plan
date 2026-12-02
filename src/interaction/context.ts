@@ -11,7 +11,7 @@ import { speechLines, tendencyLines, validTendencies, orderedSubset } from "./pe
 import type { CharacterCard } from "./persona.ts";
 import { isImpressionExchange, recall } from "./memory.ts";
 
-export const trustOf = (s: InteractionState, ctx: SimulationContext, actor: string) =>
+export const trustOf = (s: InteractionState, ctx: Pick<SimulationContext,"getAttribute">, actor: string) =>
   s.trust[actor] ?? lifeActor(ctx, actor).traits.trust ?? 0;
 const traitNames: Record<string,string> = { ease:"从容", joy:"开朗", hobby:"好奇", trust:"信任倾向" };
 
@@ -19,14 +19,24 @@ const expressions: Record<string,readonly [string,string,string]> = {
   "体力":["身体容易累，想省点力气","体力尚可","精神充足"],
   "舒适感":["身体有些不舒服","身体还算舒服","身体很舒适"],
   "心情轻松度":["现在提不起劲，可能话少","这会儿心情还算平静","这会儿心情轻松，有兴致聊聊"],
-  "对神明的信任":["对神明的话有些戒备，还不太相信承诺","对神明有所了解，仍会自己判断","愿意和神明谈心，也能说不同意"],
+  "对神明的信任":["对神明的话有些戒备，还不太相信承诺","对神明有所了解，仍会自己判断","通常相信神明的承诺，愿意考虑建议，也能说不同意"],
   "日常轻松感":["近来经常紧绷","近来偶有放松的时候","近来通常比较放松"],
   "长期轻松感":["这些日子心事比较重，不容易安心","长期的压力起伏不大","这段日子的压力较轻"],
 };
+const legacyTrust = "愿意和神明谈心，也能说不同意";
+const trustLine = (line: string) => line.split("；")[0]!;
+function currentTrust(line: string) { return line === legacyTrust ? expressions["对神明的信任"]![2] : line; }
+
+// Frozen v1 profiles have only trust in slot 8. They still use the state they
+// actually froze, including when a pending expression is delivered after import.
+export function sameProfileAtDelivery(current: string[], frozen: string[]) {
+  return current.length === frozen.length && current.slice(0,-1).every((value,i) =>
+    i === 8 && !frozen[i]!.includes("；") ? trustLine(value) === currentTrust(frozen[i]!) : value === frozen[i]);
+}
 // The adapter reads only this turn's frozen actor view. Old 19-slot saves keep
 // their original vocabulary and validation. No new perception or recall occurs.
 export function dialogueProfile(card: CharacterCard, frozen: string[]) {
-  const familiarAtEase = frozen[8] === expressions["对神明的信任"]![2] &&
+  const familiarAtEase = currentTrust(trustLine(frozen[8]!)) === expressions["对神明的信任"]![2] &&
     frozen[7] === expressions["心情轻松度"]![2] && frozen[5] !== expressions["体力"]![0];
   return [frozen[0]!, ...speechLines(card, frozen.slice(1,5), familiarAtEase), ...frozen.slice(5)];
 }
@@ -48,7 +58,10 @@ export function validProfile(life: LifeConfig, config: InteractionOptions, who: 
       lines[17]!=="人物投影 v1") return false;
   } else if (!(lines.length===14 && [p.identity,p.interests,p.habits,p.values].every((v,i)=>v===lines[i]) &&
     traitLines.length===traits.length && traits.every((k,i)=>desc.some(d=>traitLines[i]===(traitNames[k]??k)+d)))) return false;
-  return ["体力","舒适感","心情轻松度","对神明的信任"].every((k,i)=>validState(k,lines[i+5])) &&
+  const [trust, seeking, ...rest] = lines[8]!.split("；");
+  const relationship = validState("对神明的信任",currentTrust(trust!)) && !rest.length &&
+    (seeking === undefined || config.dependency.descriptions.some(label => label === seeking));
+  return ["体力","舒适感","心情轻松度"].every((k,i)=>validState(k,lines[i+5])) && relationship &&
     (lines[9] === "正在路上" || Object.values(life.places).some(p=>p.label === lines[9])) &&
     (lines[10] === "暂时空闲" || lines[10]!.split("、").every(v=>actionLabels.includes(v))) &&
     desc.some(satiety => desc.some(water => lines[11] === "饱腹感"+satiety+"、补水状况"+water)) &&
@@ -77,7 +90,7 @@ export function profile(life: LifeConfig, config: InteractionOptions, ctx: Simul
   return [persona.identity, ...(card ? tendencyLines(card,p.traits,config.bands) :
     [persona.interests, persona.habits, persona.values, traits.join("、")]),
     describe("体力",v.attributes.energy ?? v.derived.comfort), describe("舒适感",v.derived.comfort),
-    describe("心情轻松度",v.immediate.ease ?? 50), describe("对神明的信任",trustOf(s,ctx,actor)),
+    describe("心情轻松度",v.immediate.ease ?? 50), describe("对神明的信任",trustOf(s,ctx,actor))+"；"+config.dependency.descriptions[level(s.dependency[actor]!)],
     place ? life.places[place]!.label : "正在路上", p.active.map(r => life.actions[r.id]!.label).join("、") || "暂时空闲",
     "饱腹感"+band(v.attributes.satiety ?? 50)+"、补水状况"+band(v.attributes.water ?? 50),
     Object.keys(p.statuses).filter(k=>p.statuses[k]!.from <= ctx.nowMs && (p.statuses[k]!.until ?? Infinity) > ctx.nowMs)

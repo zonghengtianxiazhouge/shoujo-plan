@@ -11,16 +11,20 @@ import { applyStoryInput, STORY } from "../story/runtime.ts";
 import { row } from "../story/schema.ts";
 import type { StoryState } from "../story/types.ts";
 import { settleHeard, takeInitiative } from "./conversation.ts";
-import { dialogueProfile, profile } from "./context.ts";
+import { dialogueProfile, profile, sameProfileAtDelivery } from "./context.ts";
 import { expire } from "./daily.ts";
 import { remember } from "./memory.ts";
-import { futureDraft } from "./proposal.ts";
+import { storyProposal } from "./proposal.ts";
+import { plannerPacket } from "./story-planner.ts";
 import type { InteractionOptions, InteractionState, Job, Mode } from "./types.ts";
 
 export function packet(s: InteractionState, config: InteractionOptions, j: Job): ModelInput {
   const task = j.task;
-  if (task === "story") return { task, data: { day: Number(j.owner), experiences:s.storyBriefs[j.id]!,
-    menu:Object.keys(config.stories), activities:Object.keys(config.activities) } };
+  if (task === "story") {
+    const frame = s.storyFrames?.[j.id];
+    return {task,data:{day:Number(j.owner),experiences:s.storyBriefs[j.id]!,menu:Object.keys(config.stories),
+      activities:Object.keys(config.activities),...(config.storyPlanner && frame ? {planner:plannerPacket(config.storyPlanner,frame,j.created)} : {})}};
+  }
   if (task === "daily") {
     const page = s.pages[j.owner]!;
     return { task, data: { day: new Date(page.day * DAY_MS).toISOString().slice(0, 10),
@@ -63,18 +67,26 @@ export function eligible(s: InteractionState, job: Job, now: number): boolean {
   return true;
 }
 
-function settleStory(life: LifeConfig, config: InteractionOptions, ctx: SimulationContext, job: Job, raw: Json) {
-  const proposed = futureDraft(raw, config, life, job, ctx.nowMs);
+function settleStory(life: LifeConfig, config: InteractionOptions, ctx: SimulationContext, s: InteractionState, job: Job, raw: Json) {
   const story = ctx.getAttribute(STORY) as StoryState;
   const day = Number(job.owner), report = story.reports.at(-1);
-  if (!proposed || !report || report.day !== day || report.generated.length >= story.limits.newPerDay ||
-      Object.keys(story.active).length >= story.limits.active) return;
-  if (story.limits.importantPerDay > 0 && Object.keys(story.active).length > 0 &&
-      story.facts.filter(f => f.at >= day * DAY_MS && f.at < (day+1)*DAY_MS && f.importance >= 3).length > story.limits.importantPerDay) return;
-  const id = "model-" + job.id;
-  applyStoryInput(life, ctx, { op: "register", request: id, id, definition: proposed });
+  const request = "model-"+job.id;
+  if (!report || report.day !== day || story.inputs.includes(request)) return;
+  const p = storyProposal(raw,config,life,job,ctx.nowMs,story,s.storyFrames?.[job.id]);
+  if (!p) return;
+  if (p.op !== "register") {
+    applyStoryInput(life,ctx,{...p,request});
+    return;
+  }
+  const busy = story.limits.importantPerDay > 0 && Object.keys(story.active).length > 0 &&
+    story.facts.filter(f => f.at >= day*DAY_MS && f.at < (day+1)*DAY_MS && f.importance >= 3).length > story.limits.importantPerDay;
+  if (busy || report.generated.length >= story.limits.newPerDay || Object.keys(story.active).length >= story.limits.active) {
+    ctx.note("story.draft-deferred",{job:job.id,reason:busy ? "important-per-day" : "capacity"});
+    return;
+  }
+  applyStoryInput(life, ctx, {op:p.op,request,id:request,definition:p.definition,causes:p.causes});
   const next = ctx.getAttribute(STORY) as StoryState;
-  next.reports.at(-1)!.generated.push(id);
+  next.reports.at(-1)!.generated.push(request);
   next.generated++;
   ctx.setAttribute(STORY, next);
 }
@@ -94,7 +106,7 @@ function applyResult(life: LifeConfig, config: InteractionOptions, ctx: Simulati
   } else if (j.task === "express") {
     const t = s.turns[j.owner]!;
     const current = profile(life, config, ctx, s, t.actor);
-    if (current.slice(0,-1).some((value,i) => value !== t.frame!.profile[i])) { j.status = "expired"; return; }
+    if (!sameProfileAtDelivery(current,t.frame!.profile)) { j.status = "expired"; return; }
     if (raw && typeof raw === "object" && !Array.isArray(raw) && Object.hasOwn(raw,"perspective")) {
       const value = row(raw,"perspective text refs","当时的主观判断");
       const spoken = voice({text:value.text!, refs:value.refs!}, []);
@@ -111,7 +123,7 @@ function applyResult(life: LifeConfig, config: InteractionOptions, ctx: Simulati
     page.result = { ...diary(raw, j.refs), mode };
     page.result.summaries.forEach((entry,i) => remember(s, page.actor, ctx.nowMs, "summary", `${j.id}.${i}`,
       "当日日记派生摘要：" + entry.text, .3));
-  } else settleStory(life, config, ctx, j, raw);
+  } else settleStory(life, config, ctx, s, j, raw);
   j.status = "done";
   j.error = null;
 }

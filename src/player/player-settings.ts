@@ -82,7 +82,7 @@ const sections: Record<Category,string> = {
     <div class="settings-inline"><span>世界时钟</span><button type="button" id="pause-world">暂停时间</button></div>
     <label class="settings-field settings-rate"><span>在线倍率</span><input id="online-rate" type="number" min="0" max="30" step="0.001" required></label>
     <label class="settings-field settings-rate"><span>离线倍率</span><input id="offline-rate" type="number" min="0" max="30" step="0.001" required></label>
-    <p class="settings-help">倍率范围为 0 到 30。离线倍率用于下次打开时补算经过的时间。</p></section>
+    <p class="settings-help">倍率范围为 0 到 30。离开页面后按离线倍率推进，单次最多七个虚拟日。纯程序补算会保留待生成的日记。</p></section>
     <section class="settings-group"><h3>推进时间</h3><div class="settings-actions">
       <button type="button" id="advance-hour">推进一小时</button><button type="button" id="advance-day">推进一天并写日记</button></div></section>`,
   models: `<p class="settings-intro">默认使用离线示例。验证模型或实际调用可能产生费用。密钥与交流内容仅发往你选择的服务；密钥不保存，刷新或读档后需重新连接。</p>
@@ -348,7 +348,7 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
             keyField.value = "";
             for(const [task] of taskRows[channel])input("task-"+task+"-key").value="";
             if (channel === "ordinary") world.activate();
-          });
+          },channel === "ordinary");
         } finally { connecting = undefined; }
         return "模型已连接。";
       },"正在验证模型服务…");
@@ -448,10 +448,10 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
     for (const channel of rateChannels) {
       const field = input(channel + "-rate"), value = String(channel === "online" ? view.rate : view.offlineRate);
       if (!dirtyRates.has(channel) && field.value !== value) field.value = value;
-      disable(field,world.ended);
+      disable(field,world.ended || world.catchingUp);
     }
     setText(button("pause-world"),view.paused ? "继续时间" : "暂停时间");
-    for (const id of ["pause-world","advance-hour","advance-day"]) disable(button(id),locked);
+    for (const id of ["pause-world","advance-hour","advance-day"]) disable(button(id),locked || world.catchingUp);
     for (const channel of channels) {
       const model = input(channel + "-model");
       const connected = game?.models[channel] ?? "";
