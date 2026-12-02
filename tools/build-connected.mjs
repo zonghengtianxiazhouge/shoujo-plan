@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
 import { build } from "esbuild";
 
@@ -8,4 +9,4 @@ const { outputFiles: [bundle] } = await build({
 });
 const html = template.replace("<!-- INLINE_SCRIPT -->", () => bundle.text.replace(/<\/script/gi,"<\\/script"));
 await writeFile("dist/少女计划-朝仓澪.html",html);
-console.log("dist/少女计划-朝仓澪.html",Buffer.byteLength(html),"bytes");
+console.log("dist/少女计划-朝仓澪.html",Buffer.byteLength(html),"bytes",createHash("sha256").update(html).digest("hex"));

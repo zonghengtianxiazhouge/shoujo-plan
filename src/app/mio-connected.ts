@@ -84,7 +84,13 @@ for (const channel of ["ordinary","wish"] as const) {
     try { ok = JSON.parse(result.text)?.ok === true; } catch { /* Show a safe validation result. */ }
     if (!ok) { write(channel + "-status","验证响应无效，仍为离线示例"); return; }
     if (channel === "ordinary") session.ordinary({ respond: r => call(r.system, r.prompt, r.settings.maxOutput, r.signal) });
-    else session.wish(bindWishTask(model, (r, signal) => call("按许愿规划协议只返回 JSON 对象。",r.prompt,1536,signal)));
+    else {
+      const cast = Object.fromEntries(Object.entries(session.config.life.actors).map(([id, actor]) => [id, actor.label]));
+      const system = "按许愿规划协议只返回 JSON 对象。当前主角的 ID 是 lead，澪是朝仓澪的简称。人物对应 " +
+        JSON.stringify(cast) + "。coins 是硬币；resource 的 delta 是给指定持有人的净增减。赠予未指定来源时无需从其他人物扣除。" +
+        "核对时按上述名称和 ID 的对应关系比较所有动作与原愿。";
+      session.wish(bindWishTask(model, (r, signal) => call(system,r.prompt,1536,signal)));
+    }
     active[channel] = model;
     el<HTMLInputElement>(channel + "-model").disabled = true;
     el<HTMLInputElement>(channel + "-key").disabled = true;

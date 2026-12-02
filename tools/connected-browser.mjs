@@ -13,7 +13,7 @@ try {
   page.on("pageerror", e => errors.push(e.message));
   const tokens = {ordinary:randomUUID(), wish:randomUUID()};
   const personal = "今天想吃布丁吗？", desire = "给少女3枚硬币";
-  let wishFailure = "", badAuth = true;
+  let wishFailure = "", badAuth = true, verifications = 0;
   await context.route(/^https?:/, async route => {
     const req = route.request();
     assert.equal(req.url(),"https://api.deepseek.com/chat/completions");
@@ -45,9 +45,13 @@ try {
       assert.equal(frame.task,"divine.wish"); visits.push(frame.phase);
       if (wishFailure === "network") return fulfill(503,{error:"unavailable"});
       if (wishFailure === "refuse") answer = {kind:"impossible"};
-      else if (frame.phase === "verify") answer = {kind:"match"};
+      else if (frame.phase === "verify") {
+        verifications++;
+        assert.ok(system.content.includes('"lead":"朝仓澪"'));
+        answer = {kind:wishFailure === "mismatch" ? "mismatch" : "match"};
+      }
       else if (!frame.evidence.length) answer = {kind:"query",query:{topic:"memories"}};
-      else answer = {kind:"plan",plan:{operations:[{op:"resource",actor:"lead",key:"coins",delta:3}]}};
+      else answer = {kind:"plan",plan:{operations:[{op:"resource",actor:wishFailure === "wrongActor" ? "friend" : "lead",key:"coins",delta:3}]}};
     }
     await fulfill(200,{choices:[{finish_reason:"stop",message:{content:JSON.stringify(answer)}}]});
   });
@@ -69,8 +73,17 @@ try {
   await loc("wish-text").fill(desire); await page.locator("#wish-form button").click(); await has("wish-result","未通过校验");
   assert.ok(!(await loc("activity").innerText()).includes("17 枚"));
   await loc("grants").locator("summary").click(); await loc("stage").selectOption("resources"); await click("grant");
+  wishFailure = "wrongActor";
+  await page.locator("#wish-form button").click(); await has("wish-result","未通过校验"); await has("activity","14 枚");
+  wishFailure = "mismatch";
   await page.locator("#wish-form button").click(); await has("wish-result","愿望已执行"); await has("activity","17 枚");
-  await click("coins"); await has("activity","19 枚");
+  assert.equal(verifications,0);
+  const natural = "我想送给澪三枚硬币，不动别人的钱。";
+  await loc("wish-text").fill(natural); await page.locator("#wish-form button").click(); await has("wish-result","未通过校验");
+  assert.ok(verifications > 0); await has("activity","17 枚");
+  wishFailure = "";
+  await page.locator("#wish-form button").click(); await has("wish-result","愿望已执行"); await has("activity","20 枚");
+  await click("coins"); await has("activity","22 枚");
   wishFailure = "refuse"; await loc("wish-text").fill("无法达成的愿望"); await page.locator("#wish-form button").click(); await has("wish-result","当前无法满足");
   wishFailure = "network"; await page.locator("#wish-form button").click(); await has("wish-status","HTTP 503"); await has("wish-result","未能完成");
   await click("day"); await has("diary","我想把今天记下来");

@@ -31,7 +31,7 @@ export function openMioSession(snapshot?: EngineSnapshot) {
     return runner;
   }
   function planner(port?: WishModel) {
-    return new WishService(engine, config, { port: port ?? mockWishPlanner, timeoutMs: 45_000 },
+    return new WishService(engine, config, { port: port ?? mockWishPlanner, acceptExactMatch: true, timeoutMs: 45_000 },
       bridge.memories, exactLabIntent, bridge.relations);
   }
   let wishes = planner();
