@@ -96,4 +96,10 @@ dialog::backdrop {background:#3f5f692a}
 #diary-date,#wish-text,.model-profile input {padding:.25rem .45rem;border:1px solid var(--line);border-radius:5px;background:var(--white);color:var(--ink)}
 #diary-date {margin:.25rem 0 .7rem}
 #wish-form .wish-submit {background:var(--blue);color:var(--white);padding:.35rem .8rem;border-radius:6px;margin:.4rem 0 .2rem}
-@media(max-width:720px){[data-town] #date{display:block;width:100%;font-size:12px}}
+@media(max-width:720px){
+  [data-town] .top {gap:8px}
+  [data-town] .brand h1 {font-size:clamp(17px,5.2vw,24px);letter-spacing:.08em;white-space:nowrap}
+  [data-town] .brand span {font-size:10px;white-space:nowrap}
+  [data-town] .brand>svg {width:28px;height:28px;flex:none}
+  [data-town] #date {display:block;width:100%;font-size:12px}
+}
