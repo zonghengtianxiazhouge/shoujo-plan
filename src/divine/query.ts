@@ -1,3 +1,5 @@
+import { hasPrivateText } from "../core/private-text.ts";
+export { hasPrivateText } from "../core/private-text.ts";
 import { integer, json } from "../core/json.ts";
 import type { Json } from "../core/json.ts";
 import type { SimulationEngine } from "../core/engine.ts";
@@ -19,8 +21,6 @@ export type FictionalRelations = (world: SimulationEngine) => Record<string, num
 export type MemoryReader = (world: SimulationEngine) => readonly FictionalMemory[];
 export const topics = ["time", "actors", "relations", "cognition", "memories", "history", "future", "places", "facilities",
   "items", "activities", "schedules", "powers", "conditions", "domains"] as const;
-const privateText = /(?:-----BEGIN [A-Z ]*PRIVATE KEY-----|\b(?:sk-|gh[pousr]_|github_pat_|AKIA)[A-Za-z0-9_-]{8,}|\bBearer\s+\S+|\b[\w.+-]+@[\w.-]+\.[a-z]{2,}|(?:^|\D)1[3-9]\d{9}(?:\D|$)|(?:api[_ -]?key|password|密码|身份证)[\s:=：]+\S+)/i;
-export const hasPrivateText = (text: string): boolean => privateText.test(text);
 const redact = (value: Json): Json => JSON.parse(JSON.stringify(value, (_k, v: unknown) =>
   typeof v === "string" && hasPrivateText(v) ? "〔已省略私密字段〕" : v)) as Json;
 

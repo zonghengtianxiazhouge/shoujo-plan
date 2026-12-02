@@ -201,7 +201,7 @@ function actionWorld(config: LifeConfig, ctx: SimulationContext, id: string, per
       quote: (offer: string, at: number) => quote(config.economy!, stock ??= ctx.getAttribute(MARKET) as Stock, offer, at),
       purchase: (offer: string, price: number) => { takeFromMarket(config.economy!, ctx, offer, price); stock = undefined; },
     } : {}),
-    ...(goals ? { goal: (goal: string) => (current ??= goals(ctx.getAttribute)).has(goal) } : {}),
+    ...(goals ? { goal: (goal: string) => (current ??= goals(ctx.getAttribute,id)).has(goal) } : {}),
   };
 }
 
@@ -454,7 +454,7 @@ export function cancelStoryLife(config: LifeConfig, ctx: SimulationContext, acto
 
 // Input events are enqueued before the coalesced decision at that instant.
 export type ResolveLife = (read: AttributeReader) => LifeConfig;
-type CurrentGoals = (read: AttributeReader) => ReadonlySet<string>;
+type CurrentGoals = (read: AttributeReader, actor: string) => ReadonlySet<string>;
 export function createLifeRegistry(base: LifeConfig, observe?: ObserveLife, resolve: ResolveLife = () => base, goals?: CurrentGoals): SimulationRegistry {
   const config = base;
   const conditioning=config.attributes.conditioning;

@@ -1,0 +1,441 @@
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> shoujo-plan@0.1.0 check
+> npm run typecheck && npm test && npm run simulate && npm run simulate:life && npm run simulate:story && npm run simulate:p4 && npm run build && npm run evaluate:persona
+
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> shoujo-plan@0.1.0 typecheck
+> tsc -p tsconfig.core.json && tsc -p tsconfig.json
+
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> shoujo-plan@0.1.0 test
+> node --test "tests/*.test.ts"
+
+✔ 变速先以旧倍率结算，暂停和零倍速不推进也不积攒时间 (2.302403ms)
+✔ 小数倍率跨帧、切换和恢复保留不足一毫秒的余数 (1.413919ms)
+✔ 高速在线倍率和离线倍率限值独立，暂停、分步和存档不改变结算 (0.673388ms)
+✔ 迟到的在线采样不停止世界，变速后只结算超过最近采样的时间 (0.550914ms)
+✔ 离线按独立倍率结算并最多推进七个虚拟日，仍执行区间内事件 (0.790696ms)
+✔ 缓存按设备时间差恢复，设备时间倒退时不回滚世界 (0.332573ms)
+✔ 世界首次对齐本地墙钟，跨日队列逐日触发，恢复后没有重复跨日 (1.070799ms)
+✔ 离线补算中断时交还最后成功的世界；原缓存和失败事件保持原样 (1.094676ms)
+✔ a registered objective domain has typed values, local witnesses, atomic permissions, a shared wish port and a durable value (22.176172ms)
+✔ registered weather guards wake from real changes and a future revision keeps settled nodes immutable (11.632134ms)
+✔ existing lawful P3 future windows can be edited without reauthoring effects or rewriting history (5.531646ms)
+✔ a resource gate remains necessary through nested activity output, future effects, schedule, and raw story registration (2.763781ms)
+✔ multiple wishes compete with a real P3 appointment and accepted proposals do not reserve a second channel (29.686363ms)
+✔ every participant can decline, including a girl listed only as a companion (3.05461ms)
+✔ private planner labels do not enter the character-facing location or activity catalog (1.322471ms)
+✔ a future exact gift waits for capacity and cannot report a partial transfer as fulfilled (1.794254ms)
+✔ one encounter consumes the shared RNG once and its saved world replays the same terminal result (3.293291ms)
+✔ dynamic ordinary NPC, schedule and manual P2 migration use the existing life configuration and codec (2.815458ms)
+✔ corrupt imported graph and unsupported save version are rejected without changing the current world (10.967228ms)
+✔ the P4 bridge preserves memory provenance while keeping ordinary user text private (1.438215ms)
+✔ multi-step omniscient planning stays out of role knowledge and the model receives no writer (61.77629ms)
+✔ exact wishes keep amount, target and exclusions; a broad wish can use a registered cross-day opportunity (225.130056ms)
+✔ illegal first plan can be repaired once, impossible, unknown and oversized replies never commit (32.500669ms)
+✔ plans cannot change the player setting and a pending wish honors a player's intervening opt-out (8.134575ms)
+✔ reverse replies replan from the new balance; duplicates settle once and never call a model after loading (7.950315ms)
+✔ model concurrency caps queue growth and the next request can run as soon as a slot is released (6.259178ms)
+✔ a changed schedule during planning invalidates the proposal; virtual expiration has a bounded retry budget (5.444385ms)
+✔ timeout, provider failure and late answer after switching saves leave both worlds untouched (12.993313ms)
+✔ decline and a later environmental failure conclude without trying the planner again (34.675538ms)
+✔ stage grants persist, repeated direct powers have no cooldown, witnessed facts use P3 local knowledge (19.468187ms)
+✔ full rollback includes fact, knowledge, future queue, dynamic catalog, RNG and operation receipt (7.429968ms)
+✔ protected and indirect writes reject, only exactly bound opt-in extension operates (9.207006ms)
+✔ extension settings belong to one save, preserve legacy bytes and replay independently from grants (16.840493ms)
+✔ registered place, facility, item and activity participate in an autonomous cross-day P3 chain (105.696582ms)
+✔ P3 migration keeps past facts, queue, journal and RNG intact (3.278349ms)
+✔ JSON copies preserve own keys and nested isolation, and reject non-JSON values (1.723977ms)
+✔ attribute validation and handler-owned values cannot mutate committed state (2.365027ms)
+✔ 随机流有固定向量，恢复内部状态后接续产生同一个随机数 (0.203027ms)
+✔ 队列先按时间再按入队顺序，同刻新事件排在已入队事件之后 (0.676093ms)
+✔ 同一初始快照、种子和输入记录重放得到同一完整快照 (1.109818ms)
+✔ 注册检查重复、冻结与属性有效性，快照不能改写引擎 (0.3239ms)
+✔ 同刻无限重排时停止并报告出错时刻 (24.42239ms)
+✔ 失败的事件或行为不会留下半笔属性、随机数、日志或后续事件 (16.162287ms)
+✔ queue cancellation commits with the rest of a transaction and preserves ordering (2.945245ms)
+✔ needs curve, parallel intensity, place ancestry and timed routes (0.545896ms)
+✔ projection is read-only, supports independent display/simulation switches, and higher intensity consumes more (16.642914ms)
+✔ communication can be declined, or run alongside a scheduled action; alarm interrupts and work resumes (16.272533ms)
+✔ closing the school clears the class situation, not a parallel divine chat or rain (6.412408ms)
+✔ shopping travel starts with 9 coins, not 8, and debits only after buying (3.426313ms)
+✔ shopping checks affordability again if the balance drops while walking (5.547861ms)
+✔ an external debit cannot spend a running purchase's reservation or apply a partial opportunity (1.605919ms)
+✔ restore rejects a purchase whose pending debit is uncovered or no longer reserved (1.964201ms)
+✔ class interrupts an immediate meal without retaining its run or reversing the consumed serving (1.404064ms)
+✔ an explicitly resumable behavior releases unused reservation or preserves a consumed serving (3.006798ms)
+✔ plan changed only for target day; canceled, late, missed and route failure remain facts (37.026674ms)
+✔ abandonment expires a suspension without refunding performed work or charging twice (1.050108ms)
+✔ same-instant external input is considered before a fixed lesson (1.120585ms)
+✔ core NPC yields to present protagonist only on low-importance commitments; ordinary NPC has no world timer (1.97052ms)
+✔ resume from manual save and capped offline replay produce the same held resources, time and facts (164.750373ms)
+✔ manual and cached life restores require one matching wake per initialized actor (9.685129ms)
+✔ a committed wake followed by a pending same-instant decision can resume exactly once (2.509445ms)
+✔ the recurring encounter survives restore at its configured time and cannot disappear (6.240329ms)
+✔ same live world: choosing a view never ticks, writes a save, or changes a future branch (66.76795ms)
+✔ local powers and offline dialogue settle through P2; unsupported words and powers do not execute (23.051687ms)
+✔ notebooks contain shared words and witnessed actions, never private knowledge or a side plot (45.686834ms)
+✔ a conversation with a present NPC exposes its participant, not the relationship (5.552748ms)
+✔ first launch keeps local time; the girl at home and a co-present person are observable without their internals (0.983647ms)
+✔ new content without art retains its real label, a neutral posture and a running clock (0.944558ms)
+✔ player cache resumes the same off-screen simulation using its offline rate (6.516827ms)
+✔ damaged cache is protected until an imported world is explicitly written successfully (7.694418ms)
+✔ a failed first checkpoint of a valid import keeps the previous cache and the new manual save (8.189508ms)
+✔ explicit weather at a Mio location or its parent supersedes an unexpired personal rain status (10.460572ms)
+✔ four independent relationship combinations reach actor-local expression and diary as two descriptions (378.339017ms)
+✔ plain chat leaves both axes alone, high dependency neither advances a busy reply nor grants a relay (28.871991ms)
+✔ only the first grounded reply to a delivered, still-relevant confidence earns reliance, including across reloads (192.338637ms)
+✔ real completion of a registered voluntary support offer grows reliance from zero and replays once (383.986304ms)
+✔ trust can tip a marginal player's proposal, dependency cannot force it, and scores stay bounded (164.55041ms)
+✔ legacy saves seed only today's independent metric; malformed maps and private text reject the whole import (133.801132ms)
+✔ offline time alone changes neither relationship and equal worlds have equal life and story outcomes (354.923019ms)
+✔ offline day one creates a voluntary appointment that is executed during day two of the same catch-up (1381.788346ms)
+✔ fractional offline credit and a capped target survive an interrupted checkpoint without doubling the allowance (1.331674ms)
+✔ legacy and explicitly program-only operating caches advance with zero provider calls and keep diary slots ungenerated (622.647971ms)
+✔ cold model restore waits at the first midnight; refresh retains its target and the player can finish without a model (227.510061ms)
+✔ the shipped runtime reconnects before advancing, and retains that connection across a hidden tab interval (428.313892ms)
+✔ a failed provider lets later days advance with pending diaries; a timed-out day cannot commit a late response (520.984376ms)
+✔ loading a manual save during offline work discards the old ticket and target, including a late reply (50.547306ms)
+✔ after closing during a provider call, the restored target reclaims only unfinished work and ignores the old result (176.410952ms)
+✔ the official daily story packet fits the shipped input budget and its replay spends real time, money and stock (573.057169ms)
+✔ the same graph takes different routes when a venue closes before the invitation or after real consent (580.348161ms)
+✔ registered encounters check presence, roll once and communicate each outcome only to the participant (338.633921ms)
+✔ a joint invitation cannot override the other participant's willingness (59.262077ms)
+✔ unknown rules, forged knowledge, incompatible effects, cycles, impossible windows and stale causes fail atomically (284.898103ms)
+✔ a later day may postpone and cancel remaining nodes while preserving prior facts and encounter locks (230.015126ms)
+✔ a frozen day-end cancellation loses permission when the invitation has since been accepted (183.76211ms)
+✔ 按实际日期回看公开行动、对话、日记和神权，不把模型材料或人物私有事实抄进普通档案 (1074.62188ms)
+✔ 通透只读查看四位角色的当前状态、人格、双向关系、目标、真实候选、事态与证据 (187.378469ms)
+✔ 手动读档从来源处分支，旧日期、交流和导入的阅读副本保留，刷新缓存继续当前分支 (198.918564ms)
+✔ 旧结局迁移保留原件与私密经历；普通模式隐藏、通透可读，坏档不会覆盖本机原件 (21.083661ms)
+✔ 每天在实际 22:10 结算处才产生四人的数值摘录；跨日、恢复和普通阅读都不会补造 (347.509009ms)
+✔ 导出继承的日期可早于本条分支；读取不同日期的公开副本不改变时间，本机分支有上限 (729.421254ms)
+✔ 真实的旧正式档只恢复已有证据与时钟，继续走原先的 V1 危机 (2485.525995ms)
+✔ 日结故事可以建议行动，模型与原始图均不能冒充正式证据或替危机结案 (11.883966ms)
+✔ 读书陪伴可以走到 GOOD，错过答疑也能自己追上；两次共读各有履约和亲历记录 (7671.882838ms)
+✔ 较晚才有的周六见面只约这一次，存读档保留双方决定；关园后还能保持距离 (7689.098973ms)
+✔ 家庭周转要经过真实伙食，连续主动相约也只改变参与人的友谊 (2561.062273ms)
+✔ 同一次听老师建议、实际留在教室分工和只靠名册支持能走出不同的校园结果 (3153.894529ms)
+✔ 四个角色分日积累，目标、习惯、兴趣和私有日记在分段离线与读档后相同 (2904.987881ms)
+✔ 生活费紧时莉奈能放下电影计划，不腾出席位时不会强行产生新目标 (319.28587ms)
+✔ 闭馆且另有开支需求时能真正改选，未完成的短期目标到期后也能续生 (661.737579ms)
+✔ 同日重复行动只算一天，习惯先形成，持续多天后才提高兴趣，空档会减弱 (9.821876ms)
+✔ 模型只能从本人当日证据建议一个登记目标，坏建议不毁日记，接受也没有行动进度 (218.879538ms)
+✔ 真实 ed24c20 手动档保留旧目标与冻结日记，首次后续复盘没有补造旧行动 (421.108642ms)
+✔ 大型事件只给实际亲历且与该结局有因果关系的人结算稳定特质 (3.99324ms)
+✔ different clause orders, punctuation, praise and promises retain independently grounded interpretations (2.491338ms)
+✔ focused live fixture uses the same compound and quoted-authority assertions as the difficult suite (680.233222ms)
+memory distribution {"samples":1024,"current":596,"old":150,"important":317,"weak":65,"unrelated":0}
+✔ long distractor history, nickname and paraphrase retrieval: scoped IDF vs aliases, no privileged ranking (53.150152ms)
+✔ PCG seed distribution separates importance, virtual decay and specific reminders; only a successful retrieval reinforces (56.090239ms)
+✔ language boundary requires original quotes, scoped refs and exact fields (2.036601ms)
+✔ per-task model settings support plain JSON or JSON mode, exact official ID, credential stays inside adapter (5.526098ms)
+✔ only a message explicitly giving the cause makes it available, including sender provenance after relay (52.812241ms)
+✔ two consumers respect a progressing attempt and serial delivery for each character (50.233141ms)
+✔ weekday backlog shares the world concurrency budget across consumers (99.885902ms)
+✔ a direct suggestion can be accepted or declined by P3; high trust alone cannot force an appointment (20.969007ms)
+✔ tight budgets keep the receipt and current utterance; even a real recalled reference is rejected if it was omitted (5.847164ms)
+✔ midnight invalidates an outstanding parser; a late, duplicate or wrong-line ticket has no effect (6.448805ms)
+✔ session replacement with identical IDs abandons the old provider and accepts the new attempt only (7.656831ms)
+✔ retry of a failed earlier turn after a newer receipt expires; invalid structured effects are atomic (2.616989ms)
+✔ proactive intent survives offline time, rechecks quiet/busy conditions and cooldown before expressing (25.076489ms)
+✔ only verified future story activities reach P3; proposals cannot write history or bypass role choice (53.296975ms)
+✔ restoring inconsistent sources, a private extra field, a lost wake, or cross-day evidence rejects the whole import (38.48147ms)
+✔ when the same inspection is private, public or relayed, the role view uses only the corresponding claim (119.782146ms)
+✔ the same 87 trials reconstruct the original requests and apply the recorded answers without a key or network (1156.527338ms)
+✔ plain chat and grounded compound meanings settle once; repeated or quoted requests cannot transfer claims (96.173748ms)
+✔ actor-local claims retain source, consent and willingness are independent, no hidden cause in either model input (24.025535ms)
+✔ one prompt may suggest a real P3 appointment; action is decided by P3 and later executed by P2 (12.03923ms)
+✔ low trust can defer during a class; high trust starts both stages without interrupting the action (12.133884ms)
+✔ expression failure preserves hearing, retries reuse recall, accepted inputs replay without a model (24.969437ms)
+✔ concurrent actor calls, timeout, delayed payload, session switch and persisted in-flight recovery (52.506338ms)
+✔ calendar freezes per-day evidence, ungenerated pages survive offline, mock results immutable; old saves import observed claims only (150.267958ms)
+✔ real baseline save restores frozen diary, delivered reply, day cutoff and interrupted expression (23.501647ms)
+✔ native v1 card rejects foreign fields, bad birthday, duplicate traits and unknown keys (2.627394ms)
+✔ P3 experiences change the next frame without rewriting the one in flight or resetting growth on restore (15.076785ms)
+✔ evidence and receipts stay actor-local across all arms, examples lose budget before a recalled item (442.528191ms)
+✔ C chooses delivery from current traits, energy, mood and trust without changing the frozen frame (21.386899ms)
+✔ formal speech separates personal replies, closed refusals and settled decisions (9.100455ms)
+✔ production runner delivers only validated persona speech and records it for replay (17.65212ms)
+✔ settled offer refusal stays in the receipt and delivers a separate short line through the runner (4.593898ms)
+✔ formal understanding accepts only ordered personal quotes in mixed requests (0.291871ms)
+✔ a blanket outside verdict cannot swallow an independent share in either order (3.260692ms)
+✔ a previously recorded outside hearing restores without today's mixed-scope arbitration (1.502522ms)
+✔ only a retrospective question with no sent evidence uses a personal impression; partial and current dialogue survive (75.466998ms)
+✔ 1850-byte notice question retains the recalled cause across all four arms (59.18418ms)
+ℹ A 1821/1850 bytes, refs=m-1,m-0
+ℹ B 1830/1850 bytes, refs=m-1,m-0
+ℹ C 1830/1850 bytes, refs=m-1,m-0
+ℹ D 1830/1850 bytes, refs=m-1,m-0
+✔ seeded weeks settle leisure, food purchases, real goals, conditioning and replay through P2/P3 (233.366251ms)
+✔ independent review packets swap every pair, keep excerpts and withhold arm and scene IDs (1.711569ms)
+✔ co-location does not identify an unnoticed classmate, an actual speech partner is perceived anonymously (7.303507ms)
+✔ provider presets use unique service origins and only model discovery runs on GET (22.813076ms)
+✔ uses separate model protocols, credentials, routes and reasoning controls (1.942628ms)
+✔ Anthropic model listing paginates without carrying credentials to another origin (0.751937ms)
+✔ refuses credential URLs, non-local cleartext and unsupported effort before network (1.146184ms)
+✔ distinguishes service defaults from off and rejects known silent reasoning overrides (1.913684ms)
+✔ 手动存档保留虚拟时刻、随机进度、时钟余数、同刻队列和历史，恢复后与连跑相同 (5.344073ms)
+✔ 缓存、世界与历史可以分别编解码；手动文件与自动缓存不混用 (0.896566ms)
+✔ 迁移按版本逐步运行、验证新格式，并拒绝未来版或中断的迁移链 (0.349559ms)
+✔ 坏文件和不兼容规则显式失败，不替换原世界 (0.551394ms)
+✔ 模拟模型返回固定文本而非更改世界 (0.223077ms)
+✔ restore preserves the order, sender and story of each character's evidence (43.020251ms)
+✔ character daily picks are independent of unannounced world importance (37.602976ms)
+✔ character daily picks are independent of another character's earlier observation (13.695024ms)
+✔ character daily picks are independent of an unannounced causal link between two visible claims (9.271644ms)
+✔ character daily picks are independent of world event classification (21.841456ms)
+✔ character daily picks are independent of world story grouping (41.0297ms)
+✔ character daily picks are independent of the combined room-change reproduction (8.01316ms)
+✔ actor-scoped evidence survives save, replay and legitimate forwarding without renumbering the internal ledger (13.913525ms)
+✔ older saves rebuild only derived role picks, and later limit changes do not alter new reports (15.893139ms)
+✔ a registered free-time condition round-trips through the v1 manual save (86.865609ms)
+✔ restore accepts reordered JSON object fields and still rejects changed private evidence (30.650601ms)
+✔ free-time checks include the previous day's overnight schedule until its exclusive end (1.409172ms)
+✔ campus loan closes across days, applying real inventory, causality, knowledge and one large-event trait conclusion (112.216904ms)
+✔ dynamic version, bad references, invalid effects and capacity reject atomically; paused and expired chains release timers (35.257991ms)
+✔ ordinary capacity can shrink without deletion; replacing related future plans is atomic and causal (11.713527ms)
+✔ an appointment in room lets reading finish before a same-instant departure or start (11.269756ms)
+✔ an appointment in shop lets reading finish before a same-instant departure or start (8.292203ms)
+✔ a schedule change after acceptance can make a shared trip fail without spending either actor's money (2.177504ms)
+✔ encounter RNG remains locked across wakes, save, and a future revision; only a material change unlocks (3.029843ms)
+✔ two invites compete for shared calendar/channels and actual cancellation releases P2's action holds (7.25239ms)
+✔ restore rejects broken references, while explicit P2 upgrade preserves old journal with no fabricated knowledge (6.16209ms)
+✔ P3 restore and P2 upgrade reject missing life wakes, and the day queue cannot skip a midnight (1.363883ms)
+✔ an unaffordable effect never emits confirmation or leaves an expired task; duplicate daily events do not generate twice (6.488774ms)
+✔ unseen, forgotten and absent events give identical outgoing packets; later notification permits correction (108.851324ms)
+✔ an actual roll stays frozen when the transport cannot fit its evidence (4.734812ms)
+✔ impression preserves independently worded denials and rejects ungrounded narratives and global claims (10.872746ms)
+✔ P6 周日正式开局、四份人格和严格分开的前史知情 (54.55601ms)
+✔ 步行网络与私人房屋、参考路线、营业时间同源 (2.238065ms)
+✔ 同笔交易扣实价、限存货，烹饪不二次扣款；跨月发放一次 (3868.151257ms)
+✔ 正式权能逐步开放，交流、日记、许愿只操作同一个正式档 (242.53671ms)
+✔ 种子 19 中途读档和连续推进一致，坏结局停表且保留只读档案 (4177.604039ms)
+✔ 正式小镇恢复当场拒绝缺少下一次危机结算或每日记录不是对象的文件 (8.359495ms)
+✔ 检查正式小镇必需的未来事件及已结算记录，不改写时间线 (51.921479ms)
+✔ 好结局不是停表：读回后继续每日危机结算，缺结算事件则拒绝 (5625.03908ms)
+✔ 合法邀约不是传送或立刻履约 (709.48074ms)
+✔ 同处赠送转移真物品，不重复赠送 (2.543557ms)
+ℹ tests 201
+ℹ suites 0
+ℹ pass 201
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 24478.184876
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> shoujo-plan@0.1.0 simulate
+> node tools/simulate.ts
+
+{
+  "virtualDays": 92,
+  "virtualMs": 7948800000,
+  "seed": 1510744102,
+  "processedEvents": 368,
+  "pendingEvents": 1,
+  "pendingAtMs": 7970400000,
+  "randomRollTotal": 13796,
+  "snapshotMatchesAfterChunkingAndReload": true,
+  "elapsedMs": 5.7
+}
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> shoujo-plan@0.1.0 simulate:life
+> node tools/life-experiment.ts
+
+seven-days-low: 2/2/1/2/2/2/2 meals, mean 1.86
+seven-days-events: 2/2/2/2/2/1/2 meals, mean 1.86
+92 d, seed 20261201: 18404 events, queue max 3 / end 3, 638.8 ms, cache 4694790 chars
+92 d, seed 7: 18499 events, queue max 10 / end 3, 520.6 ms, cache 4699150 chars
+92 d, seed 1510744102: 18465 events, queue max 10 / end 3, 444.6 ms, cache 4692154 chars
+Evidence: dist/p2-evidence/summary.json (+ full 7-day JSONL and replay inputs)
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> shoujo-plan@0.1.0 simulate:story
+> node tools/story-experiment.ts
+
+{
+  "seven": {
+    "seed": 20261201,
+    "days": 7,
+    "samples": 59,
+    "queueMax": 7,
+    "activeMax": 3,
+    "finalQueue": 4,
+    "finalActive": 0,
+    "byStatus": {
+      "completed": 4
+    },
+    "facts": 24,
+    "observations": 10,
+    "daily": 7,
+    "ledgerEntries": 2819,
+    "rolls": 1,
+    "resources": {
+      "lead": {
+        "coins": 79,
+        "portions": 3,
+        "pages": 73,
+        "notebook": 1,
+        "zine": 1
+      },
+      "friend": {
+        "coins": 79,
+        "portions": 3,
+        "pages": 92,
+        "notebook": 0,
+        "zine": 1
+      }
+    },
+    "cacheChars": 423099,
+    "equality": true,
+    "elapsedMs": 133.1
+  },
+  "long": [
+    {
+      "seed": 20261201,
+      "days": 92,
+      "samples": 737,
+      "queueMax": 6,
+      "activeMax": 2,
+      "finalQueue": 5,
+      "finalActive": 1,
+      "byStatus": {
+        "completed": 26,
+        "failed": 1
+      },
+      "facts": 169,
+      "observations": 68,
+      "daily": 92,
+      "ledgerEntries": 34704,
+      "rolls": 1,
+      "resources": {
+        "lead": {
+          "coins": 150,
+          "portions": 3,
+          "pages": 200,
+          "notebook": 1,
+          "zine": 8
+        },
+        "friend": {
+          "coins": 150,
+          "portions": 5,
+          "pages": 200,
+          "notebook": 0,
+          "zine": 8
+        }
+      },
+      "cacheChars": 4961980,
+      "equality": true,
+      "elapsedMs": 954.5
+    },
+    {
+      "seed": 7,
+      "days": 92,
+      "samples": 739,
+      "queueMax": 7,
+      "activeMax": 3,
+      "finalQueue": 5,
+      "finalActive": 1,
+      "byStatus": {
+        "completed": 26,
+        "failed": 2
+      },
+      "facts": 174,
+      "observations": 69,
+      "daily": 92,
+      "ledgerEntries": 34762,
+      "rolls": 1,
+      "resources": {
+        "lead": {
+          "coins": 150,
+          "portions": 3,
+          "pages": 200,
+          "notebook": 1,
+          "zine": 8
+        },
+        "friend": {
+          "coins": 150,
+          "portions": 5,
+          "pages": 200,
+          "notebook": 0,
+          "zine": 8
+        }
+      },
+      "cacheChars": 4974128,
+      "equality": true,
+      "elapsedMs": 774.1
+    },
+    {
+      "seed": 1510744102,
+      "days": 92,
+      "samples": 739,
+      "queueMax": 7,
+      "activeMax": 3,
+      "finalQueue": 5,
+      "finalActive": 1,
+      "byStatus": {
+        "completed": 26,
+        "failed": 2
+      },
+      "facts": 174,
+      "observations": 69,
+      "daily": 92,
+      "ledgerEntries": 34713,
+      "rolls": 1,
+      "resources": {
+        "lead": {
+          "coins": 150,
+          "portions": 3,
+          "pages": 200,
+          "notebook": 1,
+          "zine": 8
+        },
+        "friend": {
+          "coins": 150,
+          "portions": 5,
+          "pages": 200,
+          "notebook": 0,
+          "zine": 8
+        }
+      },
+      "cacheChars": 4967995,
+      "equality": true,
+      "elapsedMs": 766.7
+    }
+  ],
+  "offlineEqualsDirect": true,
+  "failure": []
+}
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> shoujo-plan@0.1.0 simulate:p4
+> node tools/p4-experiment.ts && node tools/p4-review.ts --fixtures
+
+{"start":{"seed":20261201,"startMs":1796626800000},"days":90,"actors":["lead","friend"],"checkpointDay":45,"offlineNetworkCalls":0,"purePending":180,"pureDiaries":0,"mockDiaries":180,"mockCalls":{"understand":0,"express":0,"daily":180,"story":1},"expiredStories":89,"worldDigest":"bc1166156fe3d20fd060aa3de9cdbfe30780516b828f0dc5a2006a2c5f3ea15c","segmentedDigest":"bc1166156fe3d20fd060aa3de9cdbfe30780516b828f0dc5a2006a2c5f3ea15c","roundTripDigest":"1f4b935a1a9466f42710b9216efdc956582af407cf4802db52784a2f1ae4a847","memories":{"lead":596,"friend":752}}
+{"mode":"两份离线固定模型的流程样本","deliveredTurns":34,"blindPairs":4,"ratings":"待独立填写"}
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> shoujo-plan@0.1.0 build
+> node tools/build.mjs && node tools/observation-sample.ts
+
+dist/index.html — 534775 bytes — 3658cc991577e63df2daaedb9ace72ff9a52e45113cabbfbe622f02fe7a5678a
+dist/debug/index.html — 255456 bytes — 52ad38ee6da49bc2a7f913d0122e09fb7ca432ba84f77ae4d030d0b4e1277dd3
+
+> shoujo-plan@0.1.0 postbuild
+> node tools/build-p5.mjs && node tools/build-connected.mjs
+
+dist/p5/index.html — 231371 bytes
+dist/debug/p5/index.html — 231371 bytes
+dist/少女计划-朝仓澪.html 257546 bytes f1e121f357d98a4b1a3be709daf88a146ae748ef7588e379be639485f5fcaf9b
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> shoujo-plan@0.1.0 evaluate:persona
+> node research/persona/run.mjs
+
+{"mode":"offline-frame","conversations":19,"arms":4,"requests":104,"understandCalls":0,"actualCalls":0,"unit":"UTF-8 bytes without envelope","bytesByArm":{"A":[1925,2152],"B":[1868,2095],"C":[2495,2764],"D":[2698,2967]}}

@@ -216,6 +216,8 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
     const end = (p.day+1)*DAY_MS, j = s.jobs[id]; required.add(id);
     check(id === `d-${p.actor}-${p.day}` && end <= now && end > s.since && j?.owner === id && j.task === "daily" &&
       j.created === end && j.actor === p.actor && (j.status === "done") === Boolean(p.result), "日记身份或截止日");
+    if (p.goalMenu !== undefined) check(life.personal?.[p.actor] && sameJson(p.goalMenu,
+      life.personal[p.actor]!.goals.map(({key,label}) => ({key,label}))), "日记目标菜单越过本人范围");
     frame(p.frame,p.actor,end-1,Math.max(p.day*DAY_MS,s.since));
     check(p.frame.recent.length === 0, "日记不应包含未冻结对话");
     if (p.result) {

@@ -1,0 +1,85 @@
+import { array, integer, MAX_TIME_MS, record } from "../core/json.ts";
+import { hasPrivateText } from "../core/private-text.ts";
+import { VersionedCodec } from "./codec.ts";
+import type { ArchiveEntry, HistoryArchive } from "../core/world.ts";
+
+export type TimelineOrigin = { id: string; parent: string | null; forkAt: number | null };
+export type Timeline = { origin: TimelineOrigin; from: number; through: number; entries: readonly ArchiveEntry[] };
+export const archiveKinds = {
+  "life.action":"行动", "life.conversation":"对话", "life.diary":"日记",
+  "life.experience":"经历", "life.intervention":"神权", "life.change":"变化", "life.portrait":"人物状态", "life.ending":"结局",
+} as const;
+const TOWN = "asakura-town.v1";
+export const maxArchiveEntries = 100_000;
+export const maxImportChars = 12_000_000;
+
+export function archiveText(value: string) {
+  return hasPrivateText(value) ? "〔这段文字含有私密资料，已略去〕" : value;
+}
+function branchId(value: unknown): string {
+  if (typeof value !== "string" || !/^life-[a-f0-9]{32}$/.test(value)) throw Error("时间线编号无效");
+  return value;
+}
+export function parseOrigin(value: unknown, through: number): TimelineOrigin {
+  const row = record(value,"时间线来源");
+  const id = branchId(row.id), parent = row.parent === null ? null : branchId(row.parent);
+  const forkAt = row.forkAt === null ? null : integer(row.forkAt,"分支时刻",0,through);
+  if (parent === id || parent !== null && forkAt === null) throw Error("时间线来源无效");
+  return {id,parent,forkAt};
+}
+function parseEntries(value: unknown, from: number, through: number): ArchiveEntry[] {
+  const list = array(value,"档案条目");
+  if (list.length > maxArchiveEntries) throw Error("单份人生档案太大");
+  let previous = from;
+  return list.map(raw => {
+    const e = record(raw,"只读档案条目");
+    const atMs = integer(e.atMs,"记录时刻",previous,through);
+    if (e.kind !== "note" || typeof e.id !== "string" || !Object.hasOwn(archiveKinds,e.id) ||
+        e.visibility !== undefined && e.visibility!=="transparent" || typeof e.payload !== "string" || !e.payload.trim() || e.payload.length > 8192)
+      throw Error("人生档案含有无法识别的条目");
+    previous = atMs;
+    return {atMs,kind:"note",id:e.id,payload:archiveText(e.payload),...(e.visibility==="transparent" || e.id==="life.change" || e.id==="life.portrait"?{visibility:"transparent"}:{})};
+  });
+}
+const timelineCodec = new VersionedCodec<Timeline,Timeline & {ruleset:string}>("shoujo.town.timeline",1,(raw):Timeline => {
+  const data = record(raw,"人生时间线");
+  if (data.ruleset !== TOWN) throw Error("人生档案属于另一个世界");
+  const from=integer(data.from,"起始时刻",0,MAX_TIME_MS), through=integer(data.through,"记录时刻",from,MAX_TIME_MS);
+  // A day exported from a branch's inherited past can precede the later fork itself.
+  return {origin:parseOrigin(data.origin,MAX_TIME_MS),from,through,entries:parseEntries(data.entries,from,through)};
+});
+const history = new VersionedCodec("shoujo.history",2,(raw):HistoryArchive => {
+  const data=record(raw,"结局档案");
+  if (data.ruleset !== TOWN) throw Error("结局档案属于另一个世界");
+  const endedAtMs=integer(data.endedAtMs,"结局时刻",0,MAX_TIME_MS);
+  const entries=parseEntries(data.entries,0,endedAtMs);
+  if (entries.at(-1)?.id !== "life.ending" || entries.at(-1)?.atMs !== endedAtMs) throw Error("缺少结局记录");
+  return {ruleset:TOWN,endedAtMs,entries};
+}, new Map([[1, raw => {
+  const data=record(raw,"旧版结局档案");
+  // Earlier exports copied the girl's private observations as experiences. Her diary and ending were public.
+  const entries=array(data.entries,"旧版档案条目").map(raw => {
+    const e=record(raw,"旧版条目");
+    return e.id==="life.experience" ? {...e,visibility:"transparent"} : e;
+  });
+  return {...data,entries};
+}]]));
+export const visibleEntries = (entries:readonly ArchiveEntry[], transparent:boolean) => transparent ? entries : entries.filter(e=>e.visibility!=="transparent");
+function document(text: string) {
+  if (text.length > maxImportChars) throw Error("人生档案文件太大");
+  return JSON.parse(text) as unknown;
+}
+function packEntries(entries:readonly ArchiveEntry[]) {
+  return entries.map(e=>({atMs:e.atMs,kind:e.kind,id:e.id,payload:e.payload,...(e.visibility?{visibility:e.visibility}:{})}));
+}
+export const encodeTimeline = (t:Timeline) => JSON.stringify(timelineCodec.encode({origin:{id:t.origin.id,parent:t.origin.parent,forkAt:t.origin.forkAt},from:t.from,through:t.through,
+  entries:packEntries(t.entries),ruleset:TOWN}))+"\n";
+export function readPlayerArchive(text:string):{kind:"timeline";value:Timeline}|{kind:"ending";value:HistoryArchive} {
+  const data=document(text);
+  if (record(data,"只读档案").kind==="shoujo.history") return {kind:"ending",value:history.decode(data)};
+  if (record(data,"只读档案").kind!=="shoujo.town.timeline") throw Error("请选择时间线或结局档案文件");
+  return {kind:"timeline",value:timelineCodec.decode(data)};
+}
+export const readTimeline = (text:string):Timeline => timelineCodec.decode(document(text));
+export const encodeArchive = (a:HistoryArchive, pretty=true) => JSON.stringify(history.encode({ruleset:a.ruleset,endedAtMs:a.endedAtMs,entries:packEntries(a.entries)}),null,pretty ? 2 : undefined)+"\n";
+export const readArchive = (text:string):HistoryArchive => history.decode(document(text));

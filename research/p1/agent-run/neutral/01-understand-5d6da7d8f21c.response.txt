@@ -1,0 +1,1 @@
+{"items":[{"kind":"share","quote":"我刚看见晚霞像一块草莓布丁"},{"kind":"share","quote":"想起你了"}],"scope":"personal"}

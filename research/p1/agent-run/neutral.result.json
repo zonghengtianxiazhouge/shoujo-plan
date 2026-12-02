@@ -1,0 +1,215 @@
+{
+  "route": "neutral",
+  "seed": 20261206,
+  "fixture": {
+    "trust": 75,
+    "dependency": 5
+  },
+  "before": {
+    "nowMs": 1796580000000,
+    "trust": 75,
+    "dependency": 5,
+    "cash": 172,
+    "place": "room",
+    "active": [
+      "prepare"
+    ],
+    "facts": 9,
+    "observations": 16,
+    "activeChains": 14,
+    "archivedChains": 0
+  },
+  "firstStatus": "ready",
+  "afterReply": {
+    "nowMs": 1796580000000,
+    "trust": 75,
+    "dependency": 5,
+    "cash": 172,
+    "place": "room",
+    "active": [
+      "prepare"
+    ],
+    "facts": 9,
+    "observations": 16,
+    "activeChains": 14,
+    "archivedChains": 0
+  },
+  "after": {
+    "nowMs": 1796580000000,
+    "trust": 75,
+    "dependency": 5,
+    "cash": 172,
+    "place": "room",
+    "active": [
+      "prepare"
+    ],
+    "facts": 9,
+    "observations": 16,
+    "activeChains": 14,
+    "archivedChains": 0
+  },
+  "turn": {
+    "id": "experiment-neutral",
+    "actor": "lead",
+    "at": 1796580000000,
+    "input": "我刚看见晚霞像一块草莓布丁，想起你了。",
+    "choice": null,
+    "topic": "",
+    "receipt": {
+      "at": 1796580000000,
+      "meanings": [
+        {
+          "kind": "share",
+          "quote": "我刚看见晚霞像一块草莓布丁"
+        },
+        {
+          "kind": "share",
+          "quote": "想起你了"
+        }
+      ],
+      "disposition": "已听到这句话。",
+      "moodChange": 0,
+      "trustChange": 0,
+      "dependencyChange": 0,
+      "chain": null,
+      "scope": "personal"
+    },
+    "rolls": [
+      {
+        "ref": "m-7",
+        "chance": 0.5460495199684573,
+        "draw": 0.1540874217171222
+      }
+    ],
+    "frame": {
+      "profile": [
+        "朝仓澪，高中二年级",
+        "较为喜欢推理小说（偶尔去书店找书）；较为喜欢用速写本画生活小事（有时愿意聊一笔难画的地方）；较为喜欢草莓牛奶和布丁（挑点心时常留意这两样）；较为喜欢室内听雨（雨天留意窗边的声音）；较为喜欢傍晚散步（享受独处的时间）",
+        "较为规划开支（花钱前会想想还需要买什么）",
+        "明显重视责任（愿意完成自己答应的事）；明显珍惜物品（会考虑是不是浪费）；明显珍惜稳定真诚的关系（比较在意对方是否守信）",
+        "较为温柔（会留意别人的感受）；较为俏皮（熟悉时偶尔打趣）；较为好奇（新鲜事物容易引起兴趣）；较为有主见（有不同意见时会保留立场）；较为固执（想定的事不容易改口）",
+        "体力尚可",
+        "身体很舒适",
+        "这会儿心情还算平静",
+        "通常相信神明的承诺，愿意考虑建议，也能说不同意；有心事时通常先自己想想",
+        "澪的公寓",
+        "在书桌前准备明天的课程",
+        "饱腹感平稳、补水状况较高",
+        "周围没有特别动静",
+        "近来偶有放松的时候",
+        "这些日子心事比较重，不容易安心",
+        "个人目标：攒钱买喜欢的书；恢复学业成绩；拥有能放心倾诉的朋友",
+        "同处人物：",
+        "人物投影 v1",
+        "2026-12-06 18:00"
+      ],
+      "evidence": [
+        {
+          "ref": "m-7",
+          "text": "2026-12-04 18:00 收到通知：最近复习没跟上，原本还算擅长的课也开始掉分"
+        }
+      ],
+      "recent": []
+    },
+    "reply": {
+      "text": "你这么一说，我都想拿小勺挖一口晚霞了。你看到它会想起我，我挺开心的。",
+      "refs": [],
+      "at": 1796580000000,
+      "mode": "model"
+    }
+  },
+  "completedTurn": {
+    "id": "experiment-neutral",
+    "actor": "lead",
+    "at": 1796580000000,
+    "input": "我刚看见晚霞像一块草莓布丁，想起你了。",
+    "choice": null,
+    "topic": "",
+    "receipt": {
+      "at": 1796580000000,
+      "meanings": [
+        {
+          "kind": "share",
+          "quote": "我刚看见晚霞像一块草莓布丁"
+        },
+        {
+          "kind": "share",
+          "quote": "想起你了"
+        }
+      ],
+      "disposition": "已听到这句话。",
+      "moodChange": 0,
+      "trustChange": 0,
+      "dependencyChange": 0,
+      "chain": null,
+      "scope": "personal"
+    },
+    "rolls": [
+      {
+        "ref": "m-7",
+        "chance": 0.5460495199684573,
+        "draw": 0.1540874217171222
+      }
+    ],
+    "frame": {
+      "profile": [
+        "朝仓澪，高中二年级",
+        "较为喜欢推理小说（偶尔去书店找书）；较为喜欢用速写本画生活小事（有时愿意聊一笔难画的地方）；较为喜欢草莓牛奶和布丁（挑点心时常留意这两样）；较为喜欢室内听雨（雨天留意窗边的声音）；较为喜欢傍晚散步（享受独处的时间）",
+        "较为规划开支（花钱前会想想还需要买什么）",
+        "明显重视责任（愿意完成自己答应的事）；明显珍惜物品（会考虑是不是浪费）；明显珍惜稳定真诚的关系（比较在意对方是否守信）",
+        "较为温柔（会留意别人的感受）；较为俏皮（熟悉时偶尔打趣）；较为好奇（新鲜事物容易引起兴趣）；较为有主见（有不同意见时会保留立场）；较为固执（想定的事不容易改口）",
+        "体力尚可",
+        "身体很舒适",
+        "这会儿心情还算平静",
+        "通常相信神明的承诺，愿意考虑建议，也能说不同意；有心事时通常先自己想想",
+        "澪的公寓",
+        "在书桌前准备明天的课程",
+        "饱腹感平稳、补水状况较高",
+        "周围没有特别动静",
+        "近来偶有放松的时候",
+        "这些日子心事比较重，不容易安心",
+        "个人目标：攒钱买喜欢的书；恢复学业成绩；拥有能放心倾诉的朋友",
+        "同处人物：",
+        "人物投影 v1",
+        "2026-12-06 18:00"
+      ],
+      "evidence": [
+        {
+          "ref": "m-7",
+          "text": "2026-12-04 18:00 收到通知：最近复习没跟上，原本还算擅长的课也开始掉分"
+        }
+      ],
+      "recent": []
+    },
+    "reply": {
+      "text": "你这么一说，我都想拿小勺挖一口晚霞了。你看到它会想起我，我挺开心的。",
+      "refs": [],
+      "at": 1796580000000,
+      "mode": "model"
+    }
+  },
+  "worldSha256": "dec3395b648b5088a9fdd55fb75772dd5cfdddf08c68427a06319dbad576686d",
+  "restoreEqual": true,
+  "calls": [
+    {
+      "id": "01-understand-5d6da7d8f21c",
+      "task": "understand",
+      "inputSha256": "5d6da7d8f21ced57771c9487038ab5f141fca4a303b7b89a152c22aee16fb153",
+      "outputSha256": "bbaf02514cdb3b85fc597a5c1b6797c7a69a79fa72d45c6301bb8ed8e67734d2",
+      "inputBytes": 1354,
+      "outputBytes": 138,
+      "request": "research/p1/agent-run/neutral/01-understand-5d6da7d8f21c.request.json",
+      "response": "research/p1/agent-run/neutral/01-understand-5d6da7d8f21c.response.txt"
+    },
+    {
+      "id": "02-express-1e5857ba1cdc",
+      "task": "express",
+      "inputSha256": "1e5857ba1cdc181b2b9088db443692ab249df6a91e56e9c2d5bbd165d472fc7e",
+      "outputSha256": "b35cb5ffef01354f8c8fde1b212f9a795fea57fb01f388dc647ff32f0ac99d3f",
+      "inputBytes": 2717,
+      "outputBytes": 123,
+      "request": "research/p1/agent-run/neutral/02-express-1e5857ba1cdc.request.json",
+      "response": "research/p1/agent-run/neutral/02-express-1e5857ba1cdc.response.txt"
+    }
+  ]
+}

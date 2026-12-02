@@ -1,19 +1,21 @@
 import type { Json } from "../../core/json.ts";
 import type { StoryOptions } from "../../story/runtime.ts";
 import type { DeclaredEffect, ObservationRule, Query } from "../../story/types.ts";
-import { townCards, castIds } from "./cast.ts";
+import { castIds } from "./cast.ts";
+import { authoredCrises, crisisClaims } from "./crises.ts";
+export { crisisIds } from "./crises.ts";
 
-const day = 1440, season = 365 * day;
+const day = 1440;
 const know = (tag:string, actors:string[], channel:ObservationRule["channel"]="experienced"):ObservationRule[] =>
   actors.map(actor => ({actor,tag,channel}));
 const fact = (tag: string): Query => ({type:"fact",tag});
 const attribute = (actor:string,key:string,value:number): Query => ({type:"attribute",actor,key,value,op:"gte"});
 const resource = (actor:string,key:string,value:number): Query => ({type:"resource",actor,key,value,op:"gte"});
-const lasting = (key:string,delta:number): DeclaredEffect => ({type:"lasting",actor:"lead",key,delta});
 const ends = (on:string,next:string,tag:string,observations:ObservationRule[]=[],effects:DeclaredEffect[]=[]) =>
   ({on,next,tag,observations,effects});
 
 export const claims: Record<string, string> = {
+  ...crisisClaims,
   "old-friend-days":"我和千夏常结伴吃午饭、逛书店，她也来过我家",
   "old-friend-for-chi":"我和澪以前会一起吃午饭、逛书店，也去过她家",
   "parent-transfer":"父母分开后去了外地，房租、水电和学费另外付，生活费由我自己安排",
@@ -87,19 +89,6 @@ export const opening: NonNullable<StoryOptions["opening"]> = {
   ],
 };
 
-export const crisisIds = ["campus-crisis","friendship-crisis","study-crisis","money-crisis"] as const;
-const crisis = (id:string, source:string, relief:string, checkpoint:number): NonNullable<StoryOptions["initial"]>[number] => ({
-  id,causes:[source],definition:{id,version:1,entry:"situation",size:"large",deadline:season,
-    traits:id==="campus-crisis" ? [{actor:"lead",key:"sincere",delta:3,on:"completed"}] :
-      id==="study-crisis" ? [{actor:"lead",key:"responsible",delta:3,on:"completed"}] : [],
-    nodes:{
-      situation:{kind:"objective",start:0,end:checkpoint*day,importance:3,conditions:[fact(relief)],branches:[
-        ends("done","completed",id+"-settled"),ends("timeout","still-open",id+"-unresolved")]},
-      "still-open":{kind:"objective",start:0,end:season,importance:4,conditions:[fact(relief)],branches:[
-        ends("done","completed",id+"-settled"),ends("timeout","expired",id+"-review")]},
-    }},
-});
-const friendship = crisis("friendship-crisis","friendship-history","friendship-choice",17);
 const goals: NonNullable<StoryOptions["initial"]> =
   ([["save-book",resource("lead","novel",1)],["study-again",fact("studies-steady")],["confidant",fact("mutual-confidence-established")],
     ["chi-run",attribute("chinatsu","fitness_credit",4)],["chi-cafe",fact("chi-cafe-visited")],
@@ -111,8 +100,7 @@ const goals: NonNullable<StoryOptions["initial"]> =
     }},
   }));
 export const initial: NonNullable<StoryOptions["initial"]> = [
-  crisis("campus-crisis","exclusion-history","campus-safe",16), friendship,
-  crisis("study-crisis","grades-history","studies-steady",20), crisis("money-crisis","budget-history","budget-steady",21), ...goals,
+  ...authoredCrises, ...goals,
   {id:"school-inspection",definition:{id:"school-inspection",version:1,size:"small",entry:"notice",deadline:12*day,nodes:{
     notice:{kind:"objective",start:11*day+810,end:12*day,importance:2,branches:[
       ends("done","completed","teacher-notice",know("teacher-notice",[...castIds],"notified"),

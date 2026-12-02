@@ -95,7 +95,28 @@ export function closeSlot(w: QueryWorld, notify: Notify): void {
 
 export function applyTraits(w: QueryWorld, definition: Definition, cause: NarrativeFact, notify: Notify): void {
   if (definition.size !== "large" || !w.chain.started || w.chain.traitsSettled) return;
-  const changes = definition.traits.filter((t) => t.on === w.chain.status);
+  // A person may change only on the path they actually experienced. Nearby or unrelated events do not qualify.
+  const eligible = definition.traits.filter(t => t.on === w.chain.status);
+  const ancestors = new Set<string>();
+  if (eligible.some(t => t.experience)) {
+    const pending = cause.causes.map(c => c.id);
+    while (pending.length) {
+      const id = pending.pop()!;
+      if (ancestors.has(id)) continue;
+      ancestors.add(id);
+      const f = w.story.facts[Number(id.slice(2))]!;
+      pending.push(...f.causes.map(c => c.id));
+    }
+  }
+  const proof: string[] = [];
+  const changes = eligible.filter(t => {
+    if (!t.experience) return true;
+    const seen = w.story.observations.find(o => o.observer === t.actor && o.tag === t.experience &&
+      o.channel === "experienced" && o.fact && ancestors.has(o.fact) && o.at >= w.chain.origin);
+    if (!seen?.fact) return false;
+    proof.push(seen.fact);
+    return true;
+  });
   const inputs = new Map<string, Metrics>();
   for (const t of changes) {
     const row = inputs.get(t.actor) ?? {};
@@ -104,7 +125,7 @@ export function applyTraits(w: QueryWorld, definition: Definition, cause: Narrat
   }
   for (const [actor, traits] of inputs) storyLifeEffects(w.life, w.ctx, actor, `story:${cause.id}`, {}, {}, traits);
   w.chain.traitsSettled = true;
-  const mark = fact(w, "traits-settled", "traits", { changes }, 3, [...inputs.keys()]);
+  const mark = fact(w, "traits-settled", "traits", { changes }, 3, [...inputs.keys()],null,proof);
   notify([`fact:${mark.tag}`, ...changes.map((t) => actorDep(t.actor, "trait", t.key))], mark.id);
 }
 
