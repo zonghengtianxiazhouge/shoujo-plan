@@ -294,16 +294,42 @@ def chores():
     return {'note':note,'hardback':book,'towel':towel,'cloth':cloth,'shirt':shirt}
 
 
+def prep():
+    cutter,vegetables,slice_mesh=Mesh(),Mesh(),Mesh()
+    cutter.box((0,0,.023),(.003,.109,.046),SILVER)
+    cutter.box((0,0,.004),(.0033,.109,.007),'e4ecf6')
+    cutter.rod((0,.051,.036),(0,.067,.036),.009,STEEL)
+    cutter.rod((0,.062,.036),(0,.157,.036),.010,'734651',.013)
+    cutter.rod((0,.061,.036),(0,.069,.036),.011,GOLD)
+    def cucumber(m,at,q,depth):
+        origin=V(at)
+        m.profile(at,[(0,.016),(depth,.016)],'497744',q,n=18)
+        for h in [-.00028,depth]:
+            m.profile(at,[(h,.014),(h+.00028,.014)],'cce36c',q,n=18)
+            for k in range(5):
+                p=origin+q@V((.007*sin(k*1.256),.007*cos(k*1.256),h))
+                m.profile(p,[(-.0001,.00091),(.00036,.00091)],'f8f4b4',q,n=6)
+    cucumber(vegetables,(0,0,.016),rot(y=90),.121)
+    vegetables.sphere((.121,0,.016),(.009,.016,.016),'4b703e')
+    cucumber(slice_mesh,(-.003,0,0),rot(y=90),.006)
+    for i in range(5):
+        cucumber(vegetables,(-.090+i*.009,.005,.007),rot(y=24),.006)
+    for i in range(8):
+        vegetables.box((-.093+(i%3)*.013,-.054+(i//3)*.013,.006),(.010,.010,.012),
+                       'fb9548' if i%2 else 'd7683a',.0015,rot(z=8*i))
+    return {"chopper":cutter,"vegetables":vegetables,"round":slice_mesh}
+
+
 def assets():
     return {"notes":book("notes"),"sketch":book("sketch"),
             "novel":novel(),"page":page(),"ink":ink(),
             "pen":pencil(False),"pencil":pencil(True),
-            **drinks(),**meal(),**kitchen(),**tech(),**chores()}
+            **drinks(),**meal(),**kitchen(),**tech(),**chores(),**prep()}
 
 
 # Mounts keep props aligned during interpolation, even after small upper-body edits.
 LEFT = {"custard","plate"}
-DESK = {"novel","notes","sketch","page","ink","bento","pan","shirt"}
+DESK = {"novel","notes","sketch","page","ink","bento","pan","shirt","round","vegetables"}
 def install(rig):
     items=assets()
     bpy.context.view_layer.objects.active=rig

@@ -75,6 +75,32 @@ export function measure(T,model,clips){
             max("slide",Math.abs(plantedZ+.014)*1e3,f,side);
           }
         }
+        if(n==="cook_prep"){
+          const edge=at("prop_chopper");
+          max("bladeBelow",(.865-edge.y)*1e3,f);
+          max("bladeLift",(edge.y-.865)*1e3,f);
+          if(side==="L"&&f%3===0){
+            let closest=1;
+            for(const pt of hands.L){
+              vertex(pt,p);
+              if(p.x<-.019||p.x>.102)continue;
+              closest=Math.min(closest,Math.hypot(p.z-.427,p.y-.881)-.016);
+            }
+            max("vegetableGap",closest*1e3,f);
+            max("vegetableDepth",-closest*1e3,f);
+          }
+        }
+        if(n==="make_bed"&&f%3===0&&f/frames>=.26&&f/frames<=.78){
+          const s=T.MathUtils.smoothstep,t=f/frames;
+          const lift=.094*(s(t,.26,.40)-s(t,.40,.56));
+          let gap=1;
+          for(const pt of hands[side]){
+            vertex(pt,p);
+            if(p.z>=.445)gap=Math.min(gap,p.y-.430-lift);
+          }
+          max("coverGap",gap*1e3,f,side);
+          max("coverDepth",-gap*1e3,f,side);
+        }
         if(n==="write"||n==="draw"){
           if(side==="R"){
             const nib=at(n==="write"?"prop_pen":"prop_pencil");

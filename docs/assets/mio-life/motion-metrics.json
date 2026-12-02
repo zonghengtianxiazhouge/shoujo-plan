@@ -255,6 +255,58 @@
       "root"
     ]
   },
+  "cook_prep": {
+    "rotationStep": [
+      2.5303,
+      13,
+      "handR"
+    ],
+    "wristBend": [
+      41.2378,
+      110,
+      "R"
+    ],
+    "underground": [
+      0,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      0,
+      "R"
+    ],
+    "bladeBelow": [
+      0.0827,
+      24,
+      null
+    ],
+    "bladeLift": [
+      68.1444,
+      116,
+      null
+    ],
+    "vegetableGap": [
+      1.3924,
+      39,
+      null
+    ],
+    "vegetableDepth": [
+      -1.0532,
+      54,
+      null
+    ],
+    "endpointAngle": [
+      0.0432,
+      168,
+      "thumb03R"
+    ],
+    "endpointPos": [
+      0,
+      168,
+      "root"
+    ]
+  },
   "dishes": {
     "rotationStep": [
       0.8719,
@@ -795,6 +847,43 @@
     "endpointPos": [
       0,
       240,
+      "root"
+    ]
+  },
+  "make_bed": {
+    "rotationStep": [
+      5.509,
+      67,
+      "middle02L"
+    ],
+    "wristBend": [
+      53.9316,
+      224,
+      "R"
+    ],
+    "underground": [
+      0.0732,
+      144,
+      "L"
+    ],
+    "coverGap": [
+      0.4971,
+      171,
+      "R"
+    ],
+    "coverDepth": [
+      3.4994,
+      123,
+      "L"
+    ],
+    "endpointAngle": [
+      0.0358,
+      288,
+      "toeL"
+    ],
+    "endpointPos": [
+      0,
+      288,
       "root"
     ]
   },

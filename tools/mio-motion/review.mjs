@@ -57,12 +57,16 @@ try {
         slab(.4,.04,.36,0,.42,0);
         slab(.4,.36,.03,0,.78,-.21);
       }
-      if(bed){
+      if(name==="make_bed"){
+        slab(1.95,.16,.88,.08,.42,.82,0xada0b4);
+        slab(.32,.07,.60,.74,.49,.82,0xf4e7ed);
+      }else if(bed){
         slab(1.95,.16,.88,0,.42,-.35,0xada0b4);
         slab(.32,.07,.6,-.66,.49,-.35,0xf4e7ed);
       }
       if(seat&&cfg.facilities.some(f=>["desk","table"].includes(f)))slab(.64,.04,.43,0,.72,.565);
       if(["cook","dishes"].includes(name))slab(.7,.04,.48,0,.89,.49);
+      if(name==="cook_prep")slab(.28,.016,.18,0,.865,.427);
       if(name==="tidy")slab(.72,.04,.45,0,.72,.455);
       const h=focus?.[3]||(bed?1.08:zoom?.40:seat?.72:.83);
       const camera=new T.OrthographicCamera(-h,h,h,-h,.01,20);

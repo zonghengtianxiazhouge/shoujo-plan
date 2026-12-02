@@ -78,7 +78,7 @@ def capture(r,spec):
             if np.max(np.abs(vals-np.array(rest))) < .00001:
                 continue
             tolerance = (.0002,.00055,.0005)[j]
-            keys = reduce_keys(vals,tolerance * (.25 if name in ("write","draw","flip") else 1.))
+            keys = reduce_keys(vals,tolerance * (.25 if name in ("write","draw","flip","cook_prep","make_bed") else 1.))
             tracks[b.name,channel] = np.array(keys)/density,vals[keys]
     return tracks,dict(label=label,posture=posture,loop=name not in poses.ONCE,
         seconds=seconds,stride=poses.STRIDE.get(name,0),
