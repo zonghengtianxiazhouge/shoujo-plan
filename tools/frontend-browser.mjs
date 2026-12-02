@@ -170,7 +170,7 @@ async function checkNavigation(page) {
   await book.locator("summary").click();
   assert.match(await book.locator(".place-details").innerText(), /普通小说 35 元/);
   await go(page, "people");
-  const rate = Number((await page.locator("#speed").innerText()).replace("×", ""));
+  const rate = await page.locator("#speed option:checked").evaluate(option => Number(option.textContent.replace("×", "")));
   await page.clock.runFor(2500);
   assert.equal(Date.parse(await page.locator("#time").getAttribute("datetime")) - start, 2500 * rate);
   await go(page, "town");

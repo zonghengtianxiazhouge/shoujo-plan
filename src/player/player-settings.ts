@@ -2,7 +2,7 @@ import { discoverProviderModels, providerPresets, protocolLabels, protocols } fr
 import type { ModelEffort, ModelProtocol, ProviderConnection } from "../adapters/provider-api.ts";
 import type { Channel, ProviderTask, TaskConnections } from "../app/mio-connection.ts";
 import { TownSaveError } from "../content/town/simulation.ts";
-import { DAY_MS } from "../core/clock.ts";
+import { DAY_MS, maxClockRate } from "../core/clock.ts";
 import type { Observation } from "../observation/types.ts";
 import { createAppearance } from "./appearance.ts";
 import type { Motion, TextSize, Theme } from "./appearance.ts";
@@ -81,9 +81,9 @@ function appearanceChoices(name: string, label: string, values: readonly (readon
 const sections: Record<Category,string> = {
   general: `<section class="settings-group"><h3>时间流逝</h3>
     <div class="settings-inline"><span>世界时钟</span><button type="button" id="pause-world">暂停时间</button></div>
-    <label class="settings-field settings-rate"><span>在线倍率</span><input id="online-rate" type="number" min="0" max="30" step="0.001" required></label>
-    <label class="settings-field settings-rate"><span>离线倍率</span><input id="offline-rate" type="number" min="0" max="30" step="0.001" required></label>
-    <p class="settings-help">倍率范围为 0 到 30。离开页面后按离线倍率推进，单次最多七个虚拟日。纯程序补算会保留待生成的日记。</p></section>
+    <label class="settings-field settings-rate"><span>在线倍率</span><input id="online-rate" type="number" min="0" max="${maxClockRate.online}" step="0.001" required></label>
+    <label class="settings-field settings-rate"><span>离线倍率</span><input id="offline-rate" type="number" min="0" max="${maxClockRate.offline}" step="0.001" required></label>
+    <p class="settings-help">在线倍率为 0 到 ${maxClockRate.online}，离线倍率为 0 到 ${maxClockRate.offline}。离开页面后按离线倍率推进，单次最多七个虚拟日。纯程序补算会保留待生成的日记。</p></section>
     <section class="settings-group"><h3>推进时间</h3><div class="settings-actions">
       <button type="button" id="advance-hour">推进一小时</button><button type="button" id="advance-day">推进一天并写日记</button></div></section>`,
   models: `<p class="settings-intro">默认使用离线示例。验证模型或实际调用可能产生费用。密钥与交流内容仅发往你选择的服务；密钥不保存，刷新或读档后需重新连接。</p>
@@ -223,7 +223,7 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
     field.onchange = () => {
       if (!field.validity.valid) {
         field.setAttribute("aria-invalid","true");
-        notice("general","请输入 0 到 30 之间的倍率，最多三位小数。");
+        notice("general",`请输入 0 到 ${maxClockRate[channel]} 之间的倍率，最多三位小数。`);
         return;
       }
       const rate = field.valueAsNumber;
