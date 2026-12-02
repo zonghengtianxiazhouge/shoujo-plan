@@ -108,7 +108,8 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
       const r = t.receipt;
       check(time(r.at) >= t.at && Number.isFinite(r.moodChange) && Number.isFinite(r.trustChange), "听取时间或结算损坏");
       meanings({items:r.meanings}, t.input!);
-      check(sameJson(r.scope,hearings.get(id)?.scope), "意图分流与实际理解回执不符");
+      const recordedScope = hearings.get(id)?.scope;
+      check(sameJson(r.scope, recordedScope === undefined ? undefined : readScope(recordedScope, t.input!)), "意图分流与实际理解回执不符");
       if (r.scope !== undefined) {
         check(config.cards?.[t.actor], "旧角色不能载入正式意图槽");
         readScope(r.scope, t.input!);

@@ -167,8 +167,10 @@ test("production runner delivers only validated persona speech and records it fo
     calls++;
     if (req.task === "understand") {
       assert.equal(req.data.scopeVersion,1);
-      const scope = req.data.original === mixedInput ? {personal:["你喜欢哪种点心？"]} :
-        index < 2 || index === script.length-1 ? "outside" : "personal";
+      const original = String(req.data.original);
+      const scope = original === mixedInput ? {outside:["请代写一封信。"],personal:["你喜欢哪种点心？"]} :
+        index === script.length-1 ? {outside:[original]} : index === 3 ? {personal:[original]} :
+        index < 2 ? "outside" : "personal";
       return {text:JSON.stringify({items:[],scope})};
     }
     assert.equal(req.task, "express");
@@ -227,7 +229,14 @@ test("formal understanding accepts only ordered personal quotes in mixed request
   assert.equal(hearingPacket(input).task, "understand");
   assert.deepEqual(scopedMeanings({items:[],scope:{personal:["你呢？","今天过得好吗？"]}},input).scope,
     {personal:["你呢？","今天过得好吗？"]});
-  for (const parts of [[], [input], ["编的"], ["今天过得好吗？","你呢？"]]) {
+  assert.equal(readScope({personal:[input]},input), "personal");
+  assert.equal(readScope({outside:[input]},input), "outside");
+  assert.equal(readScope({personal:[],outside:["帮我做这件事。"]},input), "outside");
+  assert.deepEqual(readScope({outside:["帮我做这件事。"],personal:["你呢？"]},input), {personal:["你呢？"]});
+  assert.throws(() => readScope({outside:["不存在"]},input));
+  assert.throws(() => readScope({outside:[input],personal:["你呢？"]},input));
+  assert.throws(() => readScope({personal:[input],note:"新文本"},input));
+  for (const parts of [[], ["编的"], ["今天过得好吗？","你呢？"]]) {
     assert.throws(() => readScope({personal:parts},input));
   }
   assert.throws(() => scopedMeanings({items:[]},input));

@@ -14,16 +14,28 @@ export const hearingPacket = (original: string): ModelInput =>
 
 export function readScope(value: Json | undefined, original: string): SpeechScope {
   if (value === "personal" || value === "outside") return value;
-  const parts = row(value, "personal", "混合意图").personal;
-  if (!Array.isArray(parts) || !parts.length || parts.length > 6) throw Error("缺少可接原话");
-  let end = 0;
-  const personal = parts.map(part => {
-    const text = shortText(part, 480);
-    const index = original.indexOf(text, end);
-    if (index < 0 || text === original) throw Error("可接分句不属于原话或没有区分混合意图");
-    end = index + text.length;
-    return text;
-  });
+  const groups = row(value, "personal outside", "交流意图分句");
+  const spans: {start:number; end:number}[] = [];
+  function quotes(key: "personal" | "outside") {
+    if (!Object.hasOwn(groups, key)) return [];
+    const parts = groups[key];
+    if (!Array.isArray(parts) || parts.length > 6) throw Error("意图分句数量无效");
+    let next = 0;
+    return parts.map(part => {
+      const text = shortText(part, 480);
+      if (text !== part) throw Error("意图分句不是逐字原话");
+      const start = original.indexOf(text, next), end = start + text.length;
+      if (start < 0 || spans.some(span => start < span.end && span.start < end))
+        throw Error("意图分句越界、重叠或顺序错误");
+      next = end;
+      spans.push({start,end});
+      return text;
+    });
+  }
+  const personal = quotes("personal"), outside = quotes("outside");
+  if (!spans.length || spans.length > 6) throw Error("意图分句数量无效");
+  if (!personal.length) return "outside";
+  if (!outside.length && personal.length === 1 && personal[0] === original) return "personal";
   return {personal};
 }
 
