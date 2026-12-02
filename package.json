@@ -17,7 +17,7 @@
     "postbuild": "node tools/build-p5.mjs",
     "posttest:browser": "node tools/p5-browser.mjs && node tools/persona-browser.mjs",
     "evaluate:persona": "node research/persona/run.mjs",
-    "check": "npm run typecheck && npm test && npm run simulate && npm run simulate:life && npm run simulate:story && npm run simulate:p4 && npm run build",
+    "check": "npm run typecheck && npm test && npm run simulate && npm run simulate:life && npm run simulate:story && npm run simulate:p4 && npm run build && npm run evaluate:persona",
     "test:browser": "node tools/browser-smoke.mjs && node tools/observation-smoke.mjs"
   },
   "devDependencies": {
