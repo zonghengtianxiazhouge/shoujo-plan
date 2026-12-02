@@ -10,9 +10,9 @@ const c=await browser.newContext({viewport:{width:390,height:844},acceptDownload
 c.setDefaultTimeout(12_000);
 const p=await createFixture(c), id=s=>p.locator("#"+s);
 const trials={
- ordinary:{provider:"kimi",model:"fixture-understand",key:"k-understand",effort:"default",use:"understand"},
- express:{provider:"openai",model:"fixture-express",key:"k-express",effort:"high",use:"express"},
- daily:{provider:"anthropic",model:"fixture-diary",key:"k-diary",effort:"low",use:"daily"},
+ ordinary:{provider:"kimi",model:"fixture-understand",key:"k-understand",effort:"high",use:"understand"},
+ express:{provider:"openai",model:"fixture-express",key:"k-express",effort:"inherit",use:"express"},
+ daily:{provider:"anthropic",model:"fixture-diary",key:"k-diary",effort:"default",use:"daily"},
  story:{provider:"glm",model:"fixture-story",key:"k-story",effort:"none",use:"story"},
  wish:{provider:"deepseek",model:"fixture-plan",key:"k-plan",effort:"max",use:"plan"},
  verify:{provider:"custom",model:"gateway/verifier:free",key:"k-verify",effort:"medium",use:"verify"},
@@ -39,10 +39,11 @@ await c.route(/^https?:\/\//,async route=>{
  assert.equal(u,urls[i]+(anth?"/messages":responses?"/responses":"/chat/completions"));
  assert.equal(payload.model,trial.model);
  assert.ok(routes.every(r=>!req.postData().includes(r.key)));
- if(anth){assert.equal(h["anthropic-version"],"2023-06-01");assert.equal(payload.output_config.effort,"low");}
+ if(anth){assert.equal(h["anthropic-version"],"2023-06-01");assert.equal(payload.output_config,undefined);assert.equal(payload.thinking,undefined);}
  if(responses)assert.deepEqual(payload.reasoning,{effort:"high"});
  if(trial.use==="story")assert.deepEqual(payload.thinking,{type:"disabled"});
- if(trial.use==="plan")assert.equal(payload.reasoning_effort,"max");
+ if(trial.use==="plan"){assert.equal(payload.reasoning_effort,"max");assert.deepEqual(payload.thinking,{type:"enabled"});}
+ if(trial.use==="understand")assert.deepEqual(payload.thinking,{type:"enabled"});
  if(trial.use==="verify")assert.equal(payload.reasoning_effort,"medium");
  const prompt=responses?payload.input:payload.messages.at(-1).content;
  let result;

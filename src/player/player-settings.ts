@@ -254,7 +254,7 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
     const preset=providerPresets[presetID];
     choices(id,"provider").value=presetID;
     choices(id,"protocol").value=preset.protocol;
-    choices(id,"effort").value=id.startsWith("task-")?"inherit":"default";
+    choices(id,"effort").value=id.startsWith("task-")?"inherit":presetID==="deepseek"?"none":"default";
     input(id+"-base").value=preset.baseURL;
     input(id+"-model").value=preset.model;
     input(id+"-key").value="";

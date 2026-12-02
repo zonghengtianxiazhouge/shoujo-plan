@@ -1,4 +1,4 @@
-import { isDeepSeekConnection, providerCompletion } from "../adapters/provider-api.ts";
+import { providerCompletion, validateProviderEffort } from "../adapters/provider-api.ts";
 import type { ModelEffort, ProviderConnection } from "../adapters/provider-api.ts";
 import { officialCompletion } from "../adapters/chat-completion.ts";
 import { bindWishTask } from "../adapters/wish-task.ts";
@@ -20,12 +20,13 @@ export async function connectOfficial(session: ReturnType<typeof bindMioSession>
     const target=override?.provider??rootProvider;
     const selected=override?.model || (task&&task!=="plan"&&task!=="verify"?taskModels[task]:undefined);
     if(override?.provider&&!selected)throw new Error("单独配置服务时，请填写该任务的模型 ID");
-    return {provider:{...target,...(override?.effort?{effort:override.effort}:{})},
+    const effort=override?.effort??override?.provider?.effort??rootProvider.effort;
+    return {provider:{...target,...(effort===undefined?{}:{effort})},
       key:override?.provider ? override.key??"" : key, model:selected||model};
   };
   const call=async (target:ReturnType<typeof route>,system:string,prompt:string,max:number,signal?:AbortSignal)=>{
     try {
-      if ((!target.provider.effort || target.provider.effort==="default") && isDeepSeekConnection(target.provider))
+      if (!provider && !target.provider.effort && target.provider.baseURL===rootProvider.baseURL && target.provider.protocol==="chat")
         return await officialCompletion(target.model,target.key,system,prompt,max,signal,relay);
       return await providerCompletion(target.provider,target.model,target.key,system,prompt,max,signal);
     } catch(e){
@@ -35,6 +36,7 @@ export async function connectOfficial(session: ReturnType<typeof bindMioSession>
   };
   const kinds:ProviderTask[]=channel==="ordinary"?["understand","express","daily",...(taskModels.story||taskConnections.story?.model||taskConnections.story?.provider?["story" as const]:[])]:["plan","verify"];
   const targets=kinds.map(route);
+  for (const target of targets) validateProviderEffort(target.provider,target.model);
   // Keep authentication and endpoint pairs isolated. Probe identical routes only once.
   const unique=new Map(targets.map(target=>[JSON.stringify(target),target]));
   for(const target of unique.values()){

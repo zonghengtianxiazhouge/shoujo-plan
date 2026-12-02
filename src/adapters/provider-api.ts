@@ -34,29 +34,37 @@ function endpoint(config:ProviderConnection, suffix:string) {
   base.pathname=base.pathname.replace(/\/+$/,"")+"/"+suffix;
   return base;
 }
-export function isDeepSeekConnection(c:ProviderConnection) {
-  const url=endpoint(c,"chat/completions");
-  return c.protocol==="chat" && url.origin==="https://api.deepseek.com" && /^\/(?:v1\/)?chat\/completions$/.test(url.pathname);
-}
 function modelID(model: string) {
   if (!/^[a-z\d][a-z\d._:/@+\-]{0,191}$/i.test(model)) throw new Error("模型 ID 格式无效");
   return model;
 }
-export function reasoningSettings(config:ProviderConnection,url=endpoint(config,"chat/completions")):Record<string,unknown> {
+function completionEndpoint(config:ProviderConnection) {
+  return endpoint(config,config.protocol==="chat"?"chat/completions":config.protocol==="responses"?"responses":"messages");
+}
+function reasoningSettings(config:ProviderConnection,url:URL,model:string):Record<string,unknown> {
   const e=config.effort??"default";
   if(!efforts.includes(e))throw new Error("思考等级无效");
   if(e==="default")return {};
   const host=url.hostname;
+  if(host==="api.deepseek.com"){
+    if(!["none","low","high","max"].includes(e))throw new Error("DeepSeek 支持关闭、低、高、最高，或使用服务默认");
+    if(config.protocol==="responses")return {reasoning:{effort:e}};
+    const thinking={type:e==="none"?"disabled":"enabled"};
+    if(e==="none")return {thinking};
+    return config.protocol==="anthropic"?{thinking,output_config:{effort:e}}:{thinking,reasoning_effort:e};
+  }
+  const id=model.replace(/^models\//i,"");
+  if(host==="generativelanguage.googleapis.com" && /^gemini-[34](?:[.-]|$)/i.test(id) && e==="none")
+    throw new Error("Gemini 3 / 4 不能关闭思考，请选择支持的等级或服务默认");
+  const localOllama=["localhost","127.0.0.1","[::1]"].includes(host)&&url.port==="11434";
+  if(localOllama && /(?:^|\/)gpt-oss(?:[:-]|$)/i.test(id) && !["low","medium","high"].includes(e))
+    throw new Error("Ollama 的 GPT-OSS 只支持低、中、高，不能关闭思考或使用其他等级");
   if(config.protocol==="anthropic"){
     if(e==="minimal")throw new Error("Anthropic Messages 不支持极低档；可使用默认或低档");
     return e==="none"?{thinking:{type:"disabled"}}:{thinking:{type:"adaptive"},output_config:{effort:e}};
   }
   if(host==="api.openai.com"&&e==="max")throw new Error("OpenAI 不支持最高档，请选择很高或其他等级");
   if(config.protocol==="responses")return {reasoning:{effort:e}};
-  if(host==="api.deepseek.com"){
-    if(!["none","low","high","max"].includes(e))throw new Error("DeepSeek 支持关闭、低、高、最高，或使用服务默认");
-    return {reasoning_effort:e};
-  }
   if(host==="api.moonshot.cn"||host==="open.bigmodel.cn"||host==="ark.cn-beijing.volces.com"||host==="api.siliconflow.cn"||host==="dashscope.aliyuncs.com"){
     if(e!=="none"&&e!=="high")throw new Error("此预设仅提供关闭或开启思考（高），也可使用服务默认");
     const enabled=e==="high";
@@ -64,6 +72,10 @@ export function reasoningSettings(config:ProviderConnection,url=endpoint(config,
   }
   if(host==="openrouter.ai")return {reasoning:{effort:e}};
   return {reasoning_effort:e};
+}
+export function validateProviderEffort(config:ProviderConnection,model:string) {
+  modelID(model);
+  reasoningSettings(config,completionEndpoint(config),model);
 }
 async function readBounded(res:Response, limit:number) {
   const r=res.body?.getReader();
@@ -136,10 +148,11 @@ export async function discoverProviderModels(config:ProviderConnection,key:strin
 export async function providerCompletion(config:ProviderConnection,model:string,key:string,system:string,prompt:string,maxOutput:number,
   signal?:AbortSignal,transport:typeof fetch=fetch):Promise<TaskResult> {
   modelID(model);
-  const p=config.protocol, url=endpoint(config,p==="chat"?"chat/completions":p==="responses"?"responses":"messages");
+  const p=config.protocol, url=completionEndpoint(config);
   const messages=[{role:"user",content:prompt}];
-  const reasoning=reasoningSettings(config,url);
+  const reasoning=reasoningSettings(config,url,model);
   if(config.effort && !["default","none"].includes(config.effort))maxOutput=Math.max(maxOutput,config.effort==="high"||config.effort==="xhigh"||config.effort==="max"?4096:2048);
+  if(url.hostname==="api.deepseek.com"&&(!config.effort||config.effort==="default"))maxOutput=Math.max(maxOutput,4096);
   const body=p==="responses"? {model,instructions:system,input:prompt,max_output_tokens:Math.max(config.effort==="none"?64:1024,maxOutput),store:false} :
     p==="anthropic"? {model,system,messages,max_tokens:maxOutput} :
     {model,messages:[{role:"system",content:system},...messages],stream:false,

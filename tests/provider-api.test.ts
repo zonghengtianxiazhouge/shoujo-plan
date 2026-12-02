@@ -23,7 +23,7 @@ test("uses separate model protocols, credentials, routes and reasoning controls"
  type Row={config:ProviderConnection;url:string;keyHeader:string;validate:(body:any)=>void;reply:unknown};
  const rows:Row[]=[
   {config:{protocol:"chat",baseURL:"https://api.deepseek.com",effort:"max"},url:"https://api.deepseek.com/chat/completions",keyHeader:"authorization",
-   validate:b=>assert.equal(b.reasoning_effort,"max"),reply:{choices:[{finish_reason:"stop",message:{content:'{"ok":true}'}}]}},
+   validate:b=>{assert.equal(b.reasoning_effort,"max");assert.deepEqual(b.thinking,{type:"enabled"});},reply:{choices:[{finish_reason:"stop",message:{content:'{"ok":true}'}}]}},
   {config:{protocol:"responses",baseURL:"https://api.openai.com/v1/responses",effort:"high"},url:"https://api.openai.com/v1/responses",keyHeader:"authorization",
    validate:b=>{assert.deepEqual(b.reasoning,{effort:"high"});assert.equal(b.store,false);assert.equal(b.input,"evidence");},
    reply:{status:"completed",output:[{type:"reasoning"},{type:"message",role:"assistant",content:[{type:"output_text",text:'{"ok":true}'}]}]}},
@@ -65,4 +65,24 @@ test("refuses credential URLs, non-local cleartext and unsupported effort before
  assert.equal(calls,0);
  await assert.rejects(discoverProviderModels({protocol:"chat",baseURL:"https://fixture.test/v1"},"",undefined,
   async()=>new Response("secret-provider-body",{status:404})),/^Error: 服务 HTTP 404$/);
+});
+
+test("distinguishes service defaults from off and rejects known silent reasoning overrides",async()=>{
+ const successful={choices:[{finish_reason:"stop",message:{content:'{"ok":true}'}}]};
+ const chat=(p:keyof typeof providerPresets,model:string,effort:NonNullable<ProviderConnection["effort"]>,check:(payload:any)=>void)=>
+   providerCompletion({...providerPresets[p],effort},model,"test","s","p",64,undefined,
+      async(_url,init)=>{check(JSON.parse(String(init?.body)));return json(successful);});
+ await chat("deepseek","deepseek-flash","default",b=>{
+   assert.equal(b.thinking,undefined);assert.equal(b.reasoning_effort,undefined);assert.ok(b.max_tokens>64);
+ });
+ await chat("deepseek","deepseek-flash","none",b=>{
+   assert.deepEqual(b.thinking,{type:"disabled"});assert.equal(b.reasoning_effort,undefined);assert.equal(b.max_tokens,64);
+ });
+ const rejectBeforeFetch=()=>assert.fail("known unsupported setting should be rejected before network");
+ for(const id of ["gemini-3-flash-preview","models/gemini-4-hydrogen"])
+   await assert.rejects(chat("gemini",id,"none",rejectBeforeFetch),/不能关闭思考/);
+ await chat("gemini","gemini-2.5-flash","none",b=>assert.equal(b.reasoning_effort,"none"));
+ for(const level of ["none","minimal","xhigh","max"] as const)
+   await assert.rejects(chat("ollama","gpt-oss:20b",level,rejectBeforeFetch),/只支持低、中、高/);
+ await chat("ollama","gpt-oss:20b","high",b=>assert.equal(b.reasoning_effort,"high"));
 });
