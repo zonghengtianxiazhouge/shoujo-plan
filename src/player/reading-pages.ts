@@ -2,6 +2,7 @@ import type { HistoryArchive } from "../core/world.ts";
 import type { Observation } from "../observation/types.ts";
 import type { PlayerRuntime } from "./runtime.ts";
 import { icon } from "./icons.ts";
+import { createTownMap } from "./town-map.ts";
 
 import { dateLabel, dayLabel, downloadFile, element, pageSection, setText, timeLabel } from "./reading-elements.ts";
 import { createDateArchive, createPersonInspector } from "./archive-pages.ts";
@@ -67,34 +68,8 @@ export function createReadingPages(world:PlayerRuntime,view:()=>Observation,navi
       "BAD END · 澪离开了小镇，再没有回到原来的学校。可以在档案中回顾这段人生，或从设置读取先前的存档。" : "");
   }
 
-  const town=pageSection("town");town.append(pageHeading("小镇","她生活的地方，和从这里出发的路。"));
-  const search=element("input","directory-search");search.type="search";search.placeholder="查找地点";search.setAttribute("aria-label","查找小镇地点");search.id="town-search";
-  const directory=element("div","town-directory");directory.id="town-directory";
-  const results=element("p","muted directory-result");results.setAttribute("role","status");
-  town.append(search,results,directory);let directoryKey="";const expanded=new Set<string>();
-  function renderTown() {
-    const rows:readonly {label:string;lines:string;area?:string;hours?:string}[]=world.town();
-    const query=search.value.trim().toLocaleLowerCase(),current=view().place;
-    const key=JSON.stringify([rows,query,current]);if(key===directoryKey)return;directoryKey=key;
-    const selected=rows.filter(p=>(p.label+" "+p.lines).toLocaleLowerCase().includes(query));
-    const groups=new Map<string,typeof selected>();
-    for(const row of selected){const area=row.area??"小镇";groups.set(area,[...(groups.get(area)??[]),row]);}
-    setText(results,query?`找到 ${selected.length} 个地点`:"现在在 "+current);directory.replaceChildren();
-    if(!selected.length){directory.append(emptyState("没有找到这个地点","试试地点名称、商品或活动。"));return;}
-    for(const [area,places] of groups){
-      const group=element("section","directory-group");group.append(element("h3","directory-area",area));
-      const grid=element("div","directory-places");group.append(grid);
-      for(const p of places){
-        const details=element("details","place-entry");details.open=expanded.has(p.label)||!query&&p.label===current;
-        details.addEventListener("toggle",()=>{if(details.open)expanded.add(p.label);else expanded.delete(p.label);});
-        const summary=element("summary"),name=element("span","place-name",p.label);
-        if(p.label===current)name.append(element("span","here-badge","澪在这里"));
-        summary.append(name,element("span","place-hours",p.hours??"查看地点"));
-        details.append(summary,element("p","place-details",p.lines||"她可以沿着镇上的路来到这里。"));grid.append(details);
-      }directory.append(group);
-    }
-  }
-  search.addEventListener("input",renderTown);
+  const map=createTownMap(world,view),town=map.node;
+  const renderTown=()=>map.refresh();
 
   const people=pageSection("people");people.append(pageHeading("人物"));
   const peoplePlace=element("p","page-intro"),peopleList=element("div","people-list");people.append(peoplePlace,peopleList);let peopleKey="";
@@ -190,6 +165,7 @@ export function createReadingPages(world:PlayerRuntime,view:()=>Observation,navi
   const renders:Record<string,()=>void>={observe:renderObserve,town:renderTown,people:renderPeople,diary:renderDiary,archive:renderArchive};
   return {pages:[{id:"observe",node:observe},{id:"town",node:town},{id:"people",node:people},{id:"diary",node:diary},{id:"archive",node:archive}],
     refresh(id:string){renders[id]?.();},
+    destroy(){map.destroy();},
     modeChanged(){inspector.clear();dateArchive.clear();for(const node of folders.values())node.remove();folders.clear();},
-    reset(){selectedDate=null;inspector.clear();dateArchive.reset();proseKey=companionsKey=recentKey=directoryKey=peopleKey=diaryKey=historyKey="";}};
+    reset(){selectedDate=null;inspector.clear();dateArchive.reset();map.reset();proseKey=companionsKey=recentKey=peopleKey=diaryKey=historyKey="";}};
 }
