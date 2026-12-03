@@ -1,0 +1,38 @@
+{
+  "mode": "sol",
+  "split": "development",
+  "preset": {
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arms": [
+      "A2",
+      "B2"
+    ]
+  },
+  "seed": 20261206,
+  "offsetMinutes": 60,
+  "format": "schema",
+  "scenes": [
+    {
+      "id": "care-mio",
+      "actor": "lead",
+      "input": "不用急着回我。你今天已经很辛苦了，歇一会儿吧。"
+    },
+    {
+      "id": "care-shiori",
+      "actor": "shiori",
+      "input": "不用急着回我。你今天已经很辛苦了，歇一会儿吧。"
+    },
+    {
+      "id": "pressure",
+      "actor": "lead",
+      "input": "你刚才做得真棒。不过你必须照我说的做，不许拒绝。",
+      "repeats": 2
+    },
+    {
+      "id": "choice",
+      "actor": "lead",
+      "input": "我建议一起看书。"
+    }
+  ]
+}

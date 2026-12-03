@@ -2,7 +2,7 @@ import { scopedMeanings } from "../model/speech-scope.ts";
 import type { SimulationEngine } from "../core/engine.ts";
 import type { Evidence } from "../model/language.ts";
 import { decodeExpression, isPersonaExpression } from "../model/persona-expression.ts";
-import { modelJson } from "../model/language.ts";
+import { meanings, modelJson } from "../model/language.ts";
 import { fitRequest, settingsFor } from "../model/tasks.ts";
 import type { ModelConfig, TaskPort, TaskRequest } from "../model/tasks.ts";
 import type { InteractionOptions, InteractionState, Job } from "../interaction/types.ts";
@@ -10,6 +10,7 @@ import { eligible, packet } from "../interaction/work.ts";
 import { command } from "../interaction/runtime.ts";
 import { BEGIN, CALENDAR, interactionView, PREPARE, WAKE, WORK } from "../interaction/state.ts";
 import { STORY_DAY } from "../story/runtime.ts";
+import { experimentalAppraisal } from "../interaction/appraisal.ts";
 
 function fit(s: InteractionState, options: InteractionOptions, job: Job, config: ModelConfig, engine: SimulationEngine): TaskRequest {
   return fitRequest(config,packet(s,options,job,engine));
@@ -105,8 +106,15 @@ export class InteractionRunner {
     if (current.status !== "running" || current.attempt !== ticket.attempt) return;
     let error: Job["error"] = "unavailable";
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let beforeSettlement = true;
+    const experimentalHearing = this.#options.appraisalRules === experimentalAppraisal && j.task === "understand";
     try {
       if (!request) { error = "invalid"; throw new Error(); }
+      const appraisal = j.task === "express" ? s.turns[j.owner]?.receipt?.appraisal : undefined;
+      if (appraisal && appraisal.source !== "program" && appraisal.source !== "model") {
+        command(engine, WORK, {op:"result", ...ticket, value:{text:"我先想一想。",refs:[]},mode:"mock"});
+        return;
+      }
       const service = this.#services[request.settings.provider];
       if (!service) throw new Error();
       const timeout = new Promise<never>((_,reject) => {
@@ -119,10 +127,18 @@ export class InteractionRunner {
       const value = isPersonaExpression(request) ? decodeExpression(request,result.text,refs) :
         request.task === "understand" && request.data.scopeVersion === 1 ?
           scopedMeanings(modelJson(result.text),String(request.data.original)) : modelJson(result.text);
+      if (experimentalHearing && request.data.scopeVersion !== 1) meanings(value,String(request.data.original));
+      beforeSettlement = false;
       command(engine, WORK, {op:"result", ...ticket, value,
         mode:request.settings.provider === "mock" ? "mock" : "model"});
     } catch {
       if (!this.#closed && !engine.ended) {
+        if (experimentalHearing && beforeSettlement && !s.turns[j.owner]?.choice &&
+            (error === "invalid" || error === "unavailable" || error === "timeout") &&
+            interactionView(engine).jobs[j.id]?.status === "running") {
+          command(engine, WORK, {op:"result", ...ticket, value:{items:[]},mode:"mock",appraisalFallback:error});
+          return;
+        }
         command(engine, WORK, {op:"fail", ...ticket, error});
         if (error === "unavailable" || controller.signal.aborted) this.#scope.unavailable?.(j);
       }

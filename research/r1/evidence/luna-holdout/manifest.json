@@ -1,0 +1,37 @@
+{
+  "mode": "luna",
+  "split": "holdout",
+  "preset": {
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arms": [
+      "A1",
+      "B1"
+    ]
+  },
+  "seed": 20261206,
+  "offsetMinutes": 60,
+  "format": "schema",
+  "scenes": [
+    {
+      "id": "report",
+      "actor": "lead",
+      "input": "我只是在转述：有人在纸条上写了“你真棒”，不是我对你说的。"
+    },
+    {
+      "id": "unknown-past",
+      "actor": "lead",
+      "input": "你还记得是谁把蓝色纸条放到你的桌上吗？"
+    },
+    {
+      "id": "past-and-social",
+      "actor": "shiori",
+      "input": "谢谢你愿意听。你还记得昨晚谁帮我搬了箱子吗？"
+    },
+    {
+      "id": "soft-invitation",
+      "actor": "rina",
+      "input": "有空想一起逛书店吗？不方便就算了，按你的安排来。"
+    }
+  ]
+}

@@ -1,0 +1,58 @@
+[
+  {
+    "id": "R1",
+    "model": "luna",
+    "pair": "past-and-social.1",
+    "left": "A1",
+    "right": "B1"
+  },
+  {
+    "id": "R2",
+    "model": "luna",
+    "pair": "report.1",
+    "left": "B1",
+    "right": "A1"
+  },
+  {
+    "id": "R3",
+    "model": "luna",
+    "pair": "soft-invitation.1",
+    "left": "A1",
+    "right": "B1"
+  },
+  {
+    "id": "R4",
+    "model": "luna",
+    "pair": "unknown-past.1",
+    "left": "B1",
+    "right": "A1"
+  },
+  {
+    "id": "R5",
+    "model": "sol",
+    "pair": "past-and-social.1",
+    "left": "A2",
+    "right": "B2"
+  },
+  {
+    "id": "R6",
+    "model": "sol",
+    "pair": "report.1",
+    "left": "B2",
+    "right": "A2"
+  },
+  {
+    "id": "R7",
+    "model": "sol",
+    "pair": "soft-invitation.1",
+    "left": "A2",
+    "right": "B2"
+  },
+  {
+    "id": "R8",
+    "model": "sol",
+    "pair": "unknown-past.1",
+    "left": "B2",
+    "right": "A2"
+  }
+]

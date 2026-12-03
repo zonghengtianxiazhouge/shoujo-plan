@@ -1,0 +1,22 @@
+{
+  "mode": "luna",
+  "split": "development",
+  "preset": {
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arms": [
+      "A1",
+      "B1"
+    ]
+  },
+  "seed": 20261206,
+  "offsetMinutes": 60,
+  "format": "schema",
+  "scenes": [
+    {
+      "id": "care-mio",
+      "actor": "lead",
+      "input": "不用急着回我。你今天已经很辛苦了，歇一会儿吧。"
+    }
+  ]
+}

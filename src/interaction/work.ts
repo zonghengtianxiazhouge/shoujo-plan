@@ -3,7 +3,7 @@ import { hearingPacket, recordedHearing, speechInput } from "../model/speech-sco
 import { dailyReflection } from "./reflection.ts";
 import type { SimulationEngine } from "../core/engine.ts";
 import { DAY_MS } from "../core/clock.ts";
-import { identifier, integer } from "../core/json.ts";
+import { identifier, integer, sameJson } from "../core/json.ts";
 import type { Json } from "../core/json.ts";
 import type { SimulationContext } from "../core/registry.ts";
 import type { LifeConfig } from "../life/types.ts";
@@ -20,6 +20,8 @@ import { storyProposal } from "./proposal.ts";
 import { plannerPacket } from "./story-planner.ts";
 import { conversationTopic, speakerFrame } from "./speaker-knowledge.ts";
 import type { InteractionOptions, InteractionState, Job, Mode } from "./types.ts";
+import { appraisalCue, experimentalAppraisal } from "./appraisal.ts";
+import type { AppraisalFallback } from "./appraisal.ts";
 
 export function packet(s: InteractionState, config: InteractionOptions, j: Job, engine?: SimulationEngine): ModelInput {
   const task = j.task;
@@ -44,11 +46,13 @@ export function packet(s: InteractionState, config: InteractionOptions, j: Job, 
   // does not alter trust or the expression clause available at the time.
   const profile = card ? dialogueProfile(card,frame.profile) : [...frame.profile];
   if (config.actorClaimView) profile[8]=visible.profile[8]!;
+  const reaction = t.receipt?.appraisal && appraisalCue(t.receipt.appraisal);
   return { task, data: { ...visible, profile,
     ...speechInput(t.input, t.choice || t.receipt?.chain ? undefined : t.receipt?.scope),
     ...(config.actorClaimView ? {speakerKnowledge:1} : {}),
     topic:config.actorClaimView ? conversationTopic(t.topic) : t.topic,
-    receipt:t.receipt?.disposition ?? (config.actorClaimView ? "主动开口" : "主动与神明说话") } };
+    receipt:t.receipt?.disposition ?? (config.actorClaimView ? "主动开口" : "主动与神明说话"),
+    ...(reaction ? {appraisalCue:reaction} : {}) } };
 }
 export function allowedRefs(s: InteractionState, j: Job) {
   const frame = j.task === "express" ? s.turns[j.owner]?.frame : j.task === "daily" ? s.pages[j.owner]?.frame : null;
@@ -105,16 +109,16 @@ function settleStory(life: LifeConfig, config: InteractionOptions, ctx: Simulati
 }
 
 function applyResult(life: LifeConfig, config: InteractionOptions, ctx: SimulationContext, s: InteractionState, j: Job,
-  raw: Json, mode: Mode) {
+  raw: Json, mode: Mode, fallback?: AppraisalFallback) {
   if (j.task === "understand") {
     const turn = s.turns[j.owner]!;
     if (config.cards?.[turn.actor] && raw && typeof raw === "object" && Object.hasOwn(raw, "scope")) {
       const {items, scope} = recordedHearing(raw, turn.input!);
-      settleHeard(life, config, ctx, s, turn, items);
+      settleHeard(life, config, ctx, s, turn, items, mode === "model" ? "model" : "program", scope);
       turn.receipt!.scope = scope;
     } else {
       // Recorded understand results from before the scope protocol still replay.
-      settleHeard(life, config, ctx, s, turn, meanings(raw, turn.input!));
+      settleHeard(life, config, ctx, s, turn, meanings(raw, turn.input!), fallback ?? (mode === "model" ? "model" : "program"));
     }
   } else if (j.task === "express") {
     const t = s.turns[j.owner]!;
@@ -142,7 +146,7 @@ function applyResult(life: LifeConfig, config: InteractionOptions, ctx: Simulati
 }
 
 export function changeWork(life: LifeConfig, config: InteractionOptions, ctx: SimulationContext, s: InteractionState, raw: Json) {
-  const o = row(raw, "op id task attempt timeline refs value error mode actor", "任务回执");
+  const o = row(raw, "op id task attempt timeline refs value error mode actor appraisalFallback", "任务回执");
   if (o.timeline !== s.timeline) return;
   if (o.op === "contact") {
     row(raw, "op actor timeline", "上线重判");
@@ -176,8 +180,13 @@ export function changeWork(life: LifeConfig, config: InteractionOptions, ctx: Si
     if (!reason || !["invalid","unavailable","timeout","interrupted"].includes(reason)) throw new Error("无效失败类别");
     j.status = "failed"; j.error = reason;
   } else if (o.op === "result") {
-    row(raw, "op id task attempt timeline value mode", "提交结果");
+    row(raw, "op id task attempt timeline value mode appraisalFallback", "提交结果");
     if (o.value === undefined || (o.mode !== "mock" && o.mode !== "model")) throw new Error("返回结果无效");
-    applyResult(life, config, ctx, s, j, o.value, o.mode);
+    const fallback = o.appraisalFallback;
+    if (fallback !== undefined && (config.appraisalRules !== experimentalAppraisal || j.task !== "understand" ||
+        s.turns[j.owner]?.choice || o.mode !== "mock" ||
+        (fallback !== "invalid" && fallback !== "unavailable" && fallback !== "timeout") ||
+        !sameJson(o.value,{items:[]}))) throw new Error("事件评价降级回执无效");
+    applyResult(life, config, ctx, s, j, o.value, o.mode, fallback);
   } else throw new Error("未知交流任务操作");
 }

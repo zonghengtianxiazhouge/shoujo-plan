@@ -2,17 +2,20 @@ import { identifier, json } from "../core/json.ts";
 import { nextVirtualMidnight } from "../core/clock.ts";
 import type { Json } from "../core/json.ts";
 import type { SimulationContext } from "../core/registry.ts";
-import { bound, project } from "../life/attributes.ts";
+import { project } from "../life/attributes.ts";
 import { lifeActor, storyLifeEffects } from "../life/runtime.ts";
 import type { LifeConfig } from "../life/types.ts";
 import { MINUTE } from "../life/types.ts";
 import { refusedOffer, refusedRelay } from "../model/persona-expression.ts";
 import { shortText } from "../model/language.ts";
 import type { Meaning } from "../model/language.ts";
+import type { SpeechScope } from "../model/speech-scope.ts";
 import { applyStoryInput, STORY } from "../story/runtime.ts";
 import type { StoryState } from "../story/types.ts";
 import { row } from "../story/schema.ts";
-import { trustOf, voiceFrame } from "./context.ts";
+import { activeGoalLabels, trustOf, voiceFrame } from "./context.ts";
+import { evaluateHeard, experimentalAppraisal, heardImpact } from "./appraisal.ts";
+import type { HearingSource } from "./appraisal.ts";
 import { expire, initiative, localClaim, recordClaims } from "./daily.ts";
 import { remember } from "./memory.ts";
 import { isListeningReply, recentConfidence, settleListening } from "./relationship.ts";
@@ -119,23 +122,28 @@ function handleChoice(life: LifeConfig, config: InteractionOptions, ctx: Simulat
 }
 
 export function settleHeard(life: LifeConfig, config: InteractionOptions, ctx: SimulationContext, s: InteractionState,
-  turn: Turn, items: Meaning[]) {
+  turn: Turn, items: Meaning[], source: HearingSource, scope?: SpeechScope) {
   if (turn.receipt || turn.input === null) throw new Error("本轮已经结算");
   const p = lifeActor(ctx, turn.actor);
   const trust = trustOf(s, ctx, turn.actor);
   const before = project(life, p, ctx.nowMs).immediate.ease ?? 50;
-  const categories = new Set(items.map(x => x.kind));
-  const positive = ["care","comfort","praise"].some(k => categories.has(k as Meaning["kind"]));
-  const valence = Number(positive) - Number(categories.has("criticize"));
-  const mood = valence * config.moodScale * (.55 + trust / 150 + (100 - before) / 175);
+  const experimental = config.appraisalRules === experimentalAppraisal;
+  const subject = {ease:before,trust,temperament:p.traits.ease ?? 50,autonomy:p.traits.resolve ?? 50,
+    goals:experimental ? activeGoalLabels(life,config,ctx,turn.actor) : []};
+  const appraisal = evaluateHeard({event:turn.id,actor:turn.actor,timeline:s.timeline,at:ctx.nowMs,
+    original:turn.input,source,items,scope},subject,config.appraisalRules);
+  const {mood,trust:delta} = heardImpact(appraisal,subject,config);
   if (mood && Object.hasOwn(life.attributes.mood, "ease")) storyLifeEffects(life, ctx, turn.actor, "heard-" + turn.id, { mood: { ease: mood } });
-  const delta = bound(trust + valence * config.relationScale) - trust;
   if (delta) s.trust[turn.actor] = trust + delta;
   const actual = (project(life, lifeActor(ctx, turn.actor), ctx.nowMs).immediate.ease ?? before) - before;
   const dependencyChange = settleListening(s,config,ctx,turn);
   turn.receipt = { at: ctx.nowMs, meanings: items, disposition: "", moodChange: actual, trustChange: delta, dependencyChange, chain: null };
+  if (appraisal.rules === experimentalAppraisal) turn.receipt.appraisal = appraisal;
   turn.receipt.disposition = handleChoice(life, config, ctx, s, turn);
-  const importance = .2 + Math.abs(actual) * .06 + Math.abs(delta) * .08 + (categories.has("promise") || turn.choice ? .24 : 0);
+  const moodWeight = Math.abs(actual) * .06, trustWeight = Math.abs(delta) * .08;
+  const extra = items.some(x=>x.kind === "promise") || turn.choice ? .24 : 0;
+  const importance = experimental ? .2 + Math.max(moodWeight+trustWeight,.45*appraisal.importance) + extra :
+    .2 + moodWeight + trustWeight + extra;
   remember(s, turn.actor, ctx.nowMs, "heard", turn.id, "神明原话：" + turn.input, importance);
   // The P3 choice timer registered above precedes this event at the same instant.
   ctx.scheduleAt(ctx.nowMs, PREPARE, turn.id);
