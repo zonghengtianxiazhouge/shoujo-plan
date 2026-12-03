@@ -20,7 +20,7 @@ async function renderingProfile(page){
   const software=/swiftshader|llvmpipe|software rasterizer|basic render driver/i.test(renderer);
   console.log("3D renderer:",renderer,software?"(流畅)":"(高清)");
   return async (p,url)=>{
-    if(software)await p.setViewportSize({width:960,height:640});
+    if(software)await p.setViewportSize(url.includes("studio.html")?{width:640,height:480}:{width:960,height:640});
     await p.goto(url);
     if(software){
       if(url.includes("studio.html"))await p.locator("#clip option").first().waitFor({state:"attached"});
@@ -174,12 +174,26 @@ await browserRun(async(page,base,context)=>{
   await wait(restart,{clip:"write"});
   await restart.locator("#mode").selectOption("single");
   const tested=[];
+  console.log("正式游戏和离线恢复通过，开始逐个播放检片室动作");
   for(const [id,m] of Object.entries(clips).sort(([a],[b])=>a.localeCompare(b))){
-    await restart.locator("#clip").selectOption(id);
-    const f=await wait(restart,{clip:id});
-    assert.deepEqual([...f.props].sort(),[...m.props].sort(),id);
-    await restart.waitForFunction(t=>Math.abs(window.current.at-t)>.045,f.at);
+    // Listen before selecting. Both samples must be rendered frames of this
+    // clip, not stale samples collected between separate driver round trips.
+    const props=await restart.evaluate(id=>new Promise((resolve,reject)=>{
+      const select=document.querySelector("#clip");
+      let first;
+      const done=()=>{clearTimeout(timer);document.removeEventListener("life-frame",frame,true)};
+      const frame=({detail:f})=>{
+        if(f.clip!==id)return;
+        if(!first)first=f;
+        else if(Math.abs(f.at-first.at)>.045){done();resolve(first.props)}
+      };
+      const timer=setTimeout(()=>{done();reject(Error("未看到动作连续播放："+id))},20000);
+      document.addEventListener("life-frame",frame,true);
+      select.value=id;select.dispatchEvent(new Event("change",{bubbles:true}));
+    }),id);
+    assert.deepEqual([...props].sort(),[...m.props].sort(),id);
     tested.push(id);
+    if(tested.length%50===0)console.log("已播放",tested.length,"个动作");
   }
   await report("play",{first,freeze,still,low,recovered,tested,events});
   console.log("正式游戏通过：读档、暂停、切换、交流、昼夜、上下床、通学、插入喝水、打断、雨天、购物、午餐、阅读、离线恢复；动作播放",tested.length);
