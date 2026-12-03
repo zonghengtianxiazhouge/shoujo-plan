@@ -105,13 +105,21 @@ export class WishService {
       const now = engine.nowMs;
       const history = engine.historySize;
       const sequence = engine.nextSequence;
+      const expected=this.#exact(wish);
+      const exact=expected ? operations(expected) : undefined;
+      const first=exact?.[0];
+      // A trusted parser can prove a single immediate positive resource grant is
+      // time-independent. No model-supplied timing/targets or relative chain use this path.
+      const immediate=exact?.length===1 && first && typeof first==="object" && !Array.isArray(first) &&
+        first.op==="resource" && typeof first.delta==="number" && Number.isSafeInteger(first.delta) && first.delta>0;
       const fresh = () => {
         if (scope.aborted) throw new WishFailure("switched");
-        if (engine.historySize !== history || engine.nextSequence !== sequence || engine.nowMs - now > this.#settings.freshnessMs)
+        if (!immediate && (engine.historySize !== history || engine.nextSequence !== sequence || engine.nowMs - now > this.#settings.freshnessMs))
           throw new WishFailure("conflict");
       };
       try {
-        const read = freezeQueries(engine, this.#config, request, digest, this.#memory, this.#relations);
+        const gather=()=>freezeQueries(engine,this.#config,request,digest,this.#memory,this.#relations);
+        const read: ReturnType<typeof gather> = immediate ? query=>gather()(query) : gather();
         const frame: WishFrame = { task: "divine.wish", phase: "plan", wish, now, feedback, attempt, evidence: [] };
         for (let step = 0; step <= this.#settings.querySteps; step++) {
           const raw = await this.#ask(frame, scope);
@@ -126,8 +134,7 @@ export class WishService {
           if (k !== "plan") throw new WishFailure("invalid");
           const proposal = row(raw, "kind plan", "许愿方案");
           const plan = { operations: operations(proposal.plan) };
-          const expected = this.#exact(wish);
-          if (expected && canonical(operations(expected)) !== canonical(plan.operations)) throw new Error("方案偏离明确愿望");
+          if (exact && canonical(exact) !== canonical(plan.operations)) throw new Error("方案偏离明确愿望");
           const checked = read({ topic: "validate", plan }) as { executable: boolean; reason?: string };
           if (!checked.executable) throw new Error(checked.reason ?? "方案未通过世界校验");
           // The trusted parser matched every operation above. The permission check

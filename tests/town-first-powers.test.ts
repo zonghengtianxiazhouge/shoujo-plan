@@ -5,6 +5,7 @@ import { DAY_MS } from "../src/core/clock.ts";
 import { divineView, directPower, commitPlan } from "../src/divine/runtime.ts";
 import { WishService } from "../src/divine/wishes.ts";
 import { townPowerFallbacks, TOWN_AWAKENING } from "../src/content/town/power-rules.ts";
+import { exactTownIntent } from "../src/content/town/interventions.ts";
 import { townStart } from "../src/content/town/simulation.ts";
 import { open, route } from "../src/life/places.ts";
 import { MINUTE } from "../src/life/types.ts";
@@ -82,4 +83,30 @@ test("旧正式存档保留原授权和余下调度，不加新界面权能或�
   assert.ok(divineView(restored).powers.includes("weather"));
   assert.ok(!divineView(restored).powers.includes("oracle"));
   assert.throws(()=>directPower(restored,"not-in-legacy",{operations:[{op:"passage",place:"park",closed:false,durationMinutes:60}]}),/不使用情境权能/);
+});
+
+
+test("120× 下明确赠款以结算时余额为准，不把等待误报成世界冲突",async()=>{
+  const d=officialTown(),e=d.start(undefined,true);
+  e.advanceVirtual(5*DAY_MS+8*60*MINUTE);
+  e.setRate("online",120);
+  const lead=()=>e.attribute("life.person.lead") as Person;
+  const before=lead().resources.cny!;
+  let calls=0;
+  const port={respond:async()=> {
+    calls++;
+    e.advanceVirtual(6*MINUTE); // 等待 3 秒；世界保持 120×，不中途暂停。
+    if(calls===1) directPower(e,"other-gift-first",{operations:[{op:"gift",actor:"lead",key:"cny",quantity:7}]});
+    return {text:JSON.stringify({kind:"plan",plan:exactTownIntent("给澪 5 元")})};
+  }};
+  const service=new WishService(e,d.config,{port,acceptExactMatch:true},()=>[],exactTownIntent);
+  assert.deepEqual(await service.submit("high-speed","给澪 5 元"),{status:"applied"});
+  assert.equal(calls,1);
+  assert.equal(lead().resources.cny,before+7+5);
+  assert.equal(e.rate("online"),120);
+
+  // A current inventory-cap failure still rejects, and a different proposal cannot use the exemption.
+  directPower(e,"fill",{operations:[{op:"gift",actor:"lead",key:"cny",quantity:1_000_000-lead().resources.cny!}]});
+  assert.deepEqual(await service.submit("over-cap","给澪 5 元"),{status:"invalid"});
+  assert.equal(lead().resources.cny,1_000_000);
 });
