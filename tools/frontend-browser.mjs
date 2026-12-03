@@ -2,28 +2,50 @@ import assert from "node:assert/strict";
 import { mkdir, readFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 import { chromium } from "playwright-core";
-import { readManualSave, readRuntimeCache } from "../src/storage/schemas.ts";
+import { readManualSave, readRuntimeCache, writeRuntimeCache } from "../src/storage/schemas.ts";
+import { officialTown } from "../src/app/town-session.ts";
 import { APPEARANCE_KEY } from "../src/player/appearance.ts";
 import { TOWN_RUNTIME_KEY } from "../src/player/runtime.ts";
 
 const entry = new URL("../dist/index.html", import.meta.url).href;
 const fixtureClock = new Date("2026-12-20T06:00:00Z");
 const output = "dist/frontend-evidence";
-const pages = ["observe", "conversation", "town", "people", "diary", "archive", "settings"];
+const pages = ["observe", "town", "diary", "archive", "settings"];
 const categories = ["general", "models", "appearance", "saves", "advanced"];
 const sizes = [[1920, 1080], [1440, 900], [1280, 720], [390, 844]];
+
+export async function startTown(page) {
+  const start = page.locator("#town-start");
+  await start.or(page.locator("#page-heading")).first().waitFor();
+  if (await start.isVisible()) await start.click();
+  await page.locator("#page-heading").waitFor();
+}
+
+export async function startExistingTown(page) {
+  // General capability tests exercise a known existing life. New-player tests
+  // open the untouched file entry and follow actual discovery.
+  await page.goto(entry+"?mode=campus");
+  await checkpoint(page,writeRuntimeCache({snapshot:officialTown().start().snapshot(),checkpointWallMs:await page.evaluate(()=>Date.now())}));
+  await page.goto(entry);
+  await startTown(page);
+}
 
 export async function createFixture(context) {
   const page = await context.newPage();
   await page.clock.install({ time: fixtureClock });
   await page.clock.pauseAt(new Date(+fixtureClock + 1000));
-  await page.goto(entry);
+  await startExistingTown(page);
   await page.locator("#page-observe #text-place").filter({ hasText: "澪的公寓" }).waitFor();
   assert.equal(new URL(page.url()).protocol, "file:");
   return page;
 }
 
+export async function history(page) {
+  await go(page,"observe");await page.locator("#conversation-history").click();
+  await page.locator("#conversation-log[open]").waitFor();
+}
 export async function go(page, name) {
+  if(await page.locator("#conversation-log[open]").count())await page.locator("#conversation-close").click();
   if (await page.locator("#player").getAttribute("data-page") === name) return;
   const button = page.locator('nav button[data-page="' + name + '"]');
   if (!await button.isVisible()) await page.locator("#nav-toggle").click();
@@ -69,6 +91,7 @@ export function checkpoint(page, replacement) {
   return page.evaluate(async ({ key, replacement }) => {
     const db = await new Promise((resolve, reject) => {
       const request = indexedDB.open("shoujo-town", 1);
+      request.onupgradeneeded = () => request.result.createObjectStore("checkpoints");
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);
     });
@@ -171,7 +194,7 @@ async function checkNavigation(page) {
   await result.click();
   const book = page.locator("#town-map-detail");
   assert.equal(await book.innerText(), "镇上书店");
-  await go(page, "people");
+  await go(page, "diary");
   const rate = await page.locator("#speed option:checked").evaluate(option => Number(option.textContent.replace("×", "")));
   await page.clock.runFor(2500);
   assert.equal(Date.parse(await page.locator("#time").getAttribute("datetime")) - start, 2500 * rate);
@@ -186,15 +209,15 @@ async function checkNavigation(page) {
   await page.locator("#town-map-zoom-in").click();
   const zoomed = await map.getAttribute("viewBox");
   assert.notEqual(zoomed, overview);
-  await go(page, "conversation");
+  await history(page);
   assert.equal(await words.inputValue(), multiline);
   await go(page, "town");
   assert.equal(await map.getAttribute("viewBox"), zoomed);
 
-  const people = page.locator('nav button[data-page="people"]');
-  await people.focus();
+  const diary = page.locator('nav button[data-page="diary"]');
+  await diary.focus();
   await page.keyboard.press("Enter");
-  assert.equal(await page.locator("#player").getAttribute("data-page"), "people");
+  assert.equal(await page.locator("#player").getAttribute("data-page"), "diary");
   assert.equal(await page.evaluate(() => document.activeElement.id), "page-heading");
   for (let i = 0; i < 10; i++) {
     await page.keyboard.press("Tab");
@@ -204,7 +227,7 @@ async function checkNavigation(page) {
   await page.locator("#nav-toggle").focus();
   await page.keyboard.press("Enter");
   assert.equal(await page.locator("#nav-toggle").getAttribute("aria-expanded"), "true");
-  assert.equal(await page.evaluate(() => document.activeElement.dataset.page), "people");
+  assert.equal(await page.evaluate(() => document.activeElement.dataset.page), "diary");
   await page.keyboard.press("Escape");
   assert.equal(await page.locator("#nav-toggle").getAttribute("aria-expanded"), "false");
   assert.equal(await page.evaluate(() => document.activeElement.id), "nav-toggle");
@@ -253,10 +276,10 @@ async function checkMotion(page) {
   assert.match(next.transitions[0]?.start ?? "", /translateX\(100%\)/);
   assert.equal(next.transitions[0].end, "translateX(0%)");
   await page.evaluate(() => {
-    for (const target of ["settings", "observe", "people"]) document.querySelector('nav button[data-page="' + target + '"]').click();
+    for (const target of ["settings", "observe", "diary"]) document.querySelector('nav button[data-page="' + target + '"]').click();
   });
   await settled(page);
-  assert.deepEqual(await page.locator("#page-host > :not([hidden])").evaluateAll(nodes => nodes.map(n => n.id)), ["page-people"]);
+  assert.deepEqual(await page.locator("#page-host > :not([hidden])").evaluateAll(nodes => nodes.map(n => n.id)), ["page-diary"]);
 }
 
 async function checkPreferences(page) {
@@ -332,7 +355,7 @@ export async function verifyFrontend(browser) {
     await checkPreferences(page);
     assert.deepEqual(errors, []);
     assert.deepEqual(requests, []);
-    console.log("Formal frontend Chromium: 4 viewports, 7 routes, 5 settings tabs, keyboard/IME, draft and map viewport retention, running clock, transitions, local imagery, appearance/save isolation, invalid files.");
+    console.log("Formal frontend Chromium: 4 viewports, 5 formal routes, 5 settings tabs, keyboard/IME, draft and map viewport retention, running clock, transitions, local imagery, appearance/save isolation, invalid files.");
   } finally {
     await context.close();
   }

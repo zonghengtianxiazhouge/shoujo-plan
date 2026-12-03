@@ -68,6 +68,7 @@ export class Mio {
       if(o instanceof Mesh && o.morphTargetDictionary?.BlinkL!==undefined)this.faces.push(o);
     });
   }
+  clearReaction(){this.replyAt=-10;}
   react(time:number){this.replyAt=time;}
   visibleProps(){return this.props.filter(o=>o.visible).map(o=>o.name);}
   reset(){

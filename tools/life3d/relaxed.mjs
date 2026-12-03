@@ -8,7 +8,7 @@ import {shotFor} from "../../src/life3d/catalog.ts";
 import {Playback} from "../../src/life3d/playback.ts";
 import {clips,places} from "./coverage.ts";
 import {browserRun,out,wait,report} from "./harness.mjs";
-import {go,loadFile} from "../frontend-browser.mjs";
+import {go,loadFile,startTown} from "../frontend-browser.mjs";
 const poses=["lesson__prop","lesson__prop_left","lesson__drift","lesson__doze","sit__arch","sit__stretch"];
 
 export function snapshots(){
@@ -66,6 +66,7 @@ export async function relaxed(page,take=(_name,run)=>run()){
 }
 if(import.meta.main)await browserRun(async(page,base)=>{
   await page.goto(base+"life.html?meter");
+  await startTown(page);
   await wait(page,{clip:"write"});
   await relaxed(page);
 });

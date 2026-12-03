@@ -7,13 +7,19 @@ export async function openTownCache(key:string) {
     request.onsuccess=()=>resolve(request.result);
     request.onerror=request.onblocked=()=>reject(request.error??new Error("数据库被占用"));
   });
-  const initial = await new Promise<string|null>((resolve,reject)=>{
+  const readCurrent = () => new Promise<unknown>((resolve,reject)=>{
     const request=db.transaction("checkpoints").objectStore("checkpoints").get(key);
-    request.onsuccess=()=>resolve(typeof request.result==="string"?request.result:null);
+    request.onsuccess=()=>resolve(request.result);
     request.onerror=()=>reject(request.error);
   });
+  let initial = await readCurrent();
   return {
-    read:()=>initial,
+    read(): string | null {
+      if (initial === undefined) return null;
+      if (typeof initial !== "string") throw Error("运行记录格式无效");
+      return initial;
+    },
+    async refresh(): Promise<void> { initial = await readCurrent(); },
     write(text:string):Promise<void>{
       return new Promise((resolve,reject)=>{
         const tx=db.transaction("checkpoints","readwrite");

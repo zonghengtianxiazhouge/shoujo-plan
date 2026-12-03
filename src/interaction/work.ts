@@ -1,6 +1,7 @@
 import { acceptsImpression, solelyPersonalPast } from "../model/self-impression.ts";
 import { hearingPacket, recordedHearing, speechInput } from "../model/speech-scope.ts";
 import { dailyReflection } from "./reflection.ts";
+import type { SimulationEngine } from "../core/engine.ts";
 import { DAY_MS } from "../core/clock.ts";
 import { identifier, integer } from "../core/json.ts";
 import type { Json } from "../core/json.ts";
@@ -17,9 +18,10 @@ import { expire } from "./daily.ts";
 import { remember } from "./memory.ts";
 import { storyProposal } from "./proposal.ts";
 import { plannerPacket } from "./story-planner.ts";
+import { conversationTopic, speakerFrame } from "./speaker-knowledge.ts";
 import type { InteractionOptions, InteractionState, Job, Mode } from "./types.ts";
 
-export function packet(s: InteractionState, config: InteractionOptions, j: Job): ModelInput {
+export function packet(s: InteractionState, config: InteractionOptions, j: Job, engine?: SimulationEngine): ModelInput {
   const task = j.task;
   if (task === "story") {
     const frame = s.storyFrames?.[j.id];
@@ -28,15 +30,25 @@ export function packet(s: InteractionState, config: InteractionOptions, j: Job):
   }
   if (task === "daily") {
     const page = s.pages[j.owner]!;
+    const frame = config.actorClaimView ? speakerFrame(s,config,page.frame,page.actor,(page.day+1)*DAY_MS-1,engine) : page.frame;
     return { task, data: { day: new Date(page.day * DAY_MS).toISOString().slice(0, 10),
-      profile: page.frame.profile, evidence: page.frame.evidence, ...(page.goalMenu ? {goalMenu:page.goalMenu} : {}) } };
+      profile: frame.profile, evidence: frame.evidence, ...(config.actorClaimView ? {speakerKnowledge:1} : {}),
+      ...(page.goalMenu ? {goalMenu:page.goalMenu} : {}) } };
   }
   const t = s.turns[j.owner]!;
   if (task === "understand") return config.cards?.[t.actor] ? hearingPacket(t.input!) : {task, data:{original:t.input}};
   const frame = t.frame!;
   const card = config.cards?.[t.actor];
-  return { task, data: { ...frame, profile:card ? dialogueProfile(card, frame.profile) : frame.profile,
-    ...speechInput(t.input, t.choice || t.receipt?.chain ? undefined : t.receipt?.scope), topic: t.topic, receipt: t.receipt?.disposition ?? "主动与神明说话" } };
+  const visible = config.actorClaimView ? speakerFrame(s,config,frame,t.actor,j.created,engine) : frame;
+  // Derive tone from the original freeze; the projected relationship vocabulary
+  // does not alter trust or the expression clause available at the time.
+  const profile = card ? dialogueProfile(card,frame.profile) : [...frame.profile];
+  if (config.actorClaimView) profile[8]=visible.profile[8]!;
+  return { task, data: { ...visible, profile,
+    ...speechInput(t.input, t.choice || t.receipt?.chain ? undefined : t.receipt?.scope),
+    ...(config.actorClaimView ? {speakerKnowledge:1} : {}),
+    topic:config.actorClaimView ? conversationTopic(t.topic) : t.topic,
+    receipt:t.receipt?.disposition ?? (config.actorClaimView ? "主动开口" : "主动与神明说话") } };
 }
 export function allowedRefs(s: InteractionState, j: Job) {
   const frame = j.task === "express" ? s.turns[j.owner]?.frame : j.task === "daily" ? s.pages[j.owner]?.frame : null;

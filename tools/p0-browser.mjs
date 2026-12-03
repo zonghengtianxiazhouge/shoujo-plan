@@ -35,7 +35,10 @@ try {
     const horizontal=await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1);
     assert.equal(horizontal,false,"return banner fits a mobile viewport");
     await p.screenshot({path:out+"/offline-waiting-390.png"});
-    if(mode==="program") await p.locator("#offline-program").click();
+    if(mode==="program") {
+      await c.route(/^https?:/,route=>{requests.push(route.request().url());return route.abort();});
+      await p.locator("#offline-program").click();
+    }
     else {
       const cors={"access-control-allow-origin":"null","access-control-allow-methods":"POST,OPTIONS", "access-control-allow-headers":"authorization,content-type"};
       await c.route("https://fixture-model.invalid/v1/chat/completions",async route=>{
@@ -70,7 +73,15 @@ try {
     assert.ok(saved.world.nowMs>=target&&saved.world.nowMs<target+20000);
     const interaction=saved.world.attributes["interaction.world"],pages=Object.values(interaction.pages);
     assert.equal(pages.length,8);
-    if(mode==="program") {assert.ok(pages.every(page=>page.result===null));assert.equal(requests.length,0);}
+    if(mode==="program") {
+      assert.ok(pages.every(page=>page.result?.mode==="mock"));
+      await go(p,"diary");
+      for(const lead of pages.filter(p=>p.actor==="lead")) {
+        await p.locator("#diary-date").selectOption(new Date(lead.day*DAY_MS).toISOString().slice(0,10));
+        assert.equal(await p.locator("#diary").innerText(),lead.result.diary);
+      }
+      assert.deepEqual(requests,[]);
+    }
     else {assert.ok(pages.every(page=>page.result?.mode==="model"));assert.equal(requests.filter(r=>r.task==="story").length,2);assert.equal(requests.filter(r=>r.task==="daily").length,8);}
     const cacheText=await checkpoint(p),cache=readRuntimeCache(cacheText);
     assert.equal(cache.offline?.targetMs,undefined);assert.equal(cacheText.includes("fixture-only-key"),false);
@@ -207,5 +218,5 @@ try {
     } finally { await c.close(); }
   }
   await writeFile(out+"/browser.json",JSON.stringify(results,null,2)+"\n");
-  console.log("P0 正式 HTML：移动端离线边界、连接入口、纯程序待生成日记、重新连接逐日 2 次故事 + 8 次日记、凭证不入缓存、在线倍率菜单与 60×／120× 跨日写日记通过。");
+  console.log("P0 正式 HTML：移动端离线边界、连接入口、纯程序按日落档、重新连接逐日 2 次故事 + 8 次日记、凭证不入缓存、在线倍率菜单与 60×／120× 跨日写日记通过。");
 } finally {await browser.close();}

@@ -1,4 +1,5 @@
 // One unbroken player session, no loading saves or synthetic browser clock.
+import {startTown} from "../frontend-browser.mjs";
 import assert from "node:assert/strict";
 import { browserRun,report,wait } from "./harness.mjs";
 import { officialTown } from "../../src/app/town-session.ts";
@@ -6,6 +7,7 @@ import { observeWorld } from "../../src/observation/adapter.ts";
 
 await browserRun(async (page,base)=>{
   await page.goto(base+"life.html?meter");
+  await startTown(page);
   await wait(page,{action:"prepare"});
   await page.locator("#speed").selectOption("custom");
   await page.locator("#speed-value").fill("120");await page.locator("#speed-value").press("Enter");

@@ -1,4 +1,5 @@
 import type { PlayerRuntime } from "./runtime.ts";
+import { canUseOracle } from "./discovery.ts";
 import { icon } from "./icons.ts";
 import { element, setText } from "./reading-pages.ts";
 
@@ -10,7 +11,7 @@ export function createPowerPanel(world:PlayerRuntime,redraw:()=>void) {
       <div class="power-actions"><button id="call-rain" type="button">${icon("rain")}<span>降雨</span></button>
         <button id="give-coins" type="button">${icon("divine")}<span>赠予金钱（60 元）</span></button></div>
       <p id="town-power-stage" class="muted"></p></section>
-      <section class="wish-section"><h3>神谕</h3><form id="wish-form">
+      <section class="wish-section" hidden><h3>神谕</h3><form id="wish-form">
         <textarea id="wish-text" rows="4" maxlength="2048" required aria-label="神谕内容" placeholder="降下神谕…" autocomplete="off"></textarea>
         <button type="submit" class="ui-button ui-primary">降下神谕</button></form><p id="wish-outcome" class="muted"></p></section></div>
     <p id="panel-note" class="inline-notice" role="status"></p>`;
@@ -26,9 +27,9 @@ export function createPowerPanel(world:PlayerRuntime,redraw:()=>void) {
     if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)node.close();});
   el("call-rain").onclick=()=>void run(g=>g.direct("rain"));
   el("give-coins").onclick=()=>void run(g=>g.direct("coins"));
-  el<HTMLFormElement>("wish-form").onsubmit=e=>{e.preventDefault();const text=el<HTMLTextAreaElement>("wish-text").value.trim();if(text)void run(g=>g.wish(text));};
-  function refresh(){
-    const p=world.game!.powers(),blocked=world.busy||world.ended||world.catchingUp;
+  el<HTMLFormElement>("wish-form").onsubmit=e=>{e.preventDefault();const text=el<HTMLTextAreaElement>("wish-text").value.trim();if(text&&canUseOracle(world.game!.powers()))void run(g=>g.wish(text));};
+  function refresh(p=world.game!.powers()){
+    const blocked=world.busy||world.ended||world.catchingUp;
     const holdings=el("holdings");
     holdings.hidden=!world.transparent;
     setText(holdings,world.transparent ? `澪的余额：${p.coins} 元` : "");
@@ -38,8 +39,10 @@ export function createPowerPanel(world:PlayerRuntime,redraw:()=>void) {
     el("give-coins").title=p.grantCoins?"向澪的余额添加 60 元":"金钱权能尚未开放";
     setText(el("town-power-stage"),!p.rain || !p.grantCoins ? "部分权能尚未解锁。" : "");
     setText(el("wish-outcome"),p.last);
-    el<HTMLFormElement>("wish-form").querySelector<HTMLButtonElement>("button")!.disabled=blocked;
-    el<HTMLTextAreaElement>("wish-text").disabled=blocked;
+    const oracle=canUseOracle(p);
+    node.querySelector<HTMLElement>(".wish-section")!.hidden=!oracle;
+    el<HTMLFormElement>("wish-form").querySelector<HTMLButtonElement>("button")!.disabled=blocked||!oracle;
+    el<HTMLTextAreaElement>("wish-text").disabled=blocked||!oracle;
   }
   return {node,refresh,open(){refresh();if(!node.open)node.showModal();},reset(){el<HTMLTextAreaElement>("wish-text").value="";setText(note,"");refresh();}};
 }

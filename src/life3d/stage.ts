@@ -1,5 +1,6 @@
 import { Mesh, PCFShadowMap, PlaneGeometry, Scene, ShaderMaterial, WebGLRenderer, type Object3D } from "three";
 import { inventory, loadCatalog, loadMio, PlaceCache, release } from "./assets.ts";
+import { replyReactionKey } from "./reply-reaction.ts";
 import { Lens } from "./camera.ts";
 import { familyOf, type Anchor, type Clips, type Locations } from "./catalog.ts";
 import { Company } from "./company.ts";
@@ -75,6 +76,7 @@ export class LifeStage {
   physics=true;
   private lap=0;
   private seconds=0;
+  private reactionKey:string|null=null;
   private high=true;
   private shape="";
   private loading?:Promise<void>;
@@ -104,6 +106,7 @@ export class LifeStage {
     this.playback.reset();this.mio.reset();
     this.cut=true;this.seconds=0;
   }
+  clearReply(){this.mio.clearReaction();}
   seek(seconds:number){
     this.playback.seek(seconds);this.seconds=seconds;this.scrub=true;
   }
@@ -123,7 +126,10 @@ export class LifeStage {
     this.observation=v;
     if(this.playback.update(v))this.scrub=true;
     const shot=this.playback.current, place=this.locations[shot.place]!;
-    if(replied && !shot.private)this.mio.react(this.seconds);
+    const key=replyReactionKey(v.town,v.paused,shot.private);
+    if(this.reactionKey!==key)this.mio.clearReaction();
+    this.reactionKey=key;
+    if(replied && key && this.ready && this.activeFile===place.file)this.mio.react(this.seconds);
     this.lights.set(v.time,v.weather==="rain",place,shot.anchor);
     this.company.update(v.town!,place,place.anchors[shot.anchor]!,this.clips);
     if(place.file===this.wanted)return this.loading;
@@ -182,6 +188,8 @@ export class LifeStage {
     this.seconds+=delta;
     const {shot,clip,elapsed,seconds,ink,glance}=this.playback.advance(delta);
     const family=familyOf(clip);
+    // A transition can still be displaying the old seat/bed even after the public action changes.
+    if(shot.private || this.clips[clip]?.posture==="transition" || shot!==this.playback.current)this.clearReply();
     const actor=this.mio.root, anchor=this.locations[shot.place]!.anchors[shot.anchor]!;
     const meta=this.clips[clip];
     this.caption=meta?.label??"浴室门外";

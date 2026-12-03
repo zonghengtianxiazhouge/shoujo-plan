@@ -99,7 +99,7 @@ for(const side of ["ordinary","wish"]){
  assert.equal(await id(side+"-key").inputValue(),"");
 }
 for(const task of ["express","daily","story","verify"])assert.equal(await id("task-"+task+"-key").inputValue(),"");
-await go(p,"conversation");
+await go(p,"observe");
 await id("words").fill("我想分享一件事。");await id("words").press("Enter");
 await settings(p,"general");
 await id("advance-hour").click();await id("settings-note").filter({hasText:"已推进一小时"}).waitFor();

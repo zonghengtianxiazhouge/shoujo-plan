@@ -6,6 +6,7 @@ import type { Icon } from "./icons.ts";
 import { panels } from "./panels.ts";
 import type { Panel } from "./panels.ts";
 import { playerRuntime, RUNTIME_KEY, CAMPUS_RUNTIME_KEY, TOWN_RUNTIME_KEY, TOWN_ARCHIVE_KEY, TOWN_TIMELINES_KEY } from "./runtime.ts";
+import { isFirstTownVisit, showTownOpening } from "./opening.ts";
 import { textRenderer } from "./text-renderer.ts";
 import { startTextPlayer, type MountObserver } from "./text-shell.ts";
 
@@ -17,17 +18,37 @@ const mode = new URLSearchParams(location.search).get("mode");
 const campusPreview = mode==="campus";
 const formal = !campusPreview && mode!=="mio-campus";
 document.documentElement.toggleAttribute("data-town",formal);
-try {
-  store=formal ? await openTownCache(TOWN_RUNTIME_KEY) : new WebCache(localStorage,campusPreview ? CAMPUS_RUNTIME_KEY : RUNTIME_KEY);
-} catch { /* report through the runtime notice */ }
+const root=el("player");
+let freshTown=false;
 if(formal) {
+  root.hidden=true;
+  let current:Awaited<ReturnType<typeof openTownCache>>|undefined;
+  let timelines:Awaited<ReturnType<typeof openTownCache>>|undefined;
+  try { current=await openTownCache(TOWN_RUNTIME_KEY); } catch { /* report through the runtime notice */ }
   try { archiveStore=new WebCache(localStorage,TOWN_ARCHIVE_KEY); } catch { /* Archive remains downloadable. */ }
-  try { timelineStore=await openTownCache(TOWN_TIMELINES_KEY); } catch {
+  try { timelines=await openTownCache(TOWN_TIMELINES_KEY); timelineStore=timelines; } catch {
     try { timelineStore=new WebCache(localStorage,TOWN_TIMELINES_KEY); } catch { /* Keep a session-only shelf. */ }
   }
+  if(isFirstTownVisit(current,archiveStore,timelineStore)) {
+    await showTownOpening(root);
+    // The welcome can sit open while another tab starts play. Do not use the old empty read.
+    try { await current?.refresh(); } catch { current=undefined; }
+    try { await timelines?.refresh(); } catch { timelineStore=undefined; }
+    freshTown=isFirstTownVisit(current,archiveStore,timelineStore);
+  }
+  store=current;
+  root.hidden=false;
+} else {
+  try { store=new WebCache(localStorage,campusPreview ? CAMPUS_RUNTIME_KEY : RUNTIME_KEY); }
+  catch { /* report through the runtime notice */ }
 }
 const world=playerRuntime(new Date(),()=>Math.floor(performance.now()),store,campusPreview,formal,archiveStore,Date.now,timelineStore);
-if(formal){startTextPlayer(world,mountObserver);return;}
+if(formal){
+  const showedOpening=root.classList.contains("town-opening");
+  startTextPlayer(world,mountObserver,freshTown);
+  if(showedOpening) el("page-heading").focus({preventScroll:true});
+  return;
+}
 const text=textRenderer(el("text-view"));
 if(world.game) document.querySelector('[data-panel="memory"] span')!.textContent = "记忆与日记";
 let view:Observation=world.observe(),seenNotice="";

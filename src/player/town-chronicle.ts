@@ -1,3 +1,4 @@
+import { endingHeading } from "./archive-presentation.ts";
 import { portraitNote } from "../content/town/portraits.ts";
 import { playerMetric } from "./town-labels.ts";
 import { DAY_MS } from "../core/clock.ts";
@@ -45,7 +46,7 @@ function datedPortraits(at:number,data:Record<string,Json>,life:LifeConfig):Arch
     const relations=fields(p.relations,names,k=>names[k]);
     if (!attrs || typeof p.trust!=="number" || typeof p.dependency!=="number") continue;
     rows.push({atMs:at,id:"life.portrait",kind:"note",visibility:"transparent",payload:person.label+" · "+attrs+
-      "。此刻心情："+mood+"。长期心境："+lasting+"。对他人的关系："+relations+"。对神明的信任"+p.trust+"、依赖"+p.dependency+"。"});
+      "。此刻心情："+mood+"。长期心境："+lasting+"。对他人的关系："+relations+"。对你的信任"+p.trust+"、依赖"+p.dependency+"。"});
   }
   return rows;
 }
@@ -101,7 +102,7 @@ export function townChronicle(engine: SimulationEngine, definition: LifeConfig|(
       if (t.actor!=="lead") continue;
       if (transparent && t.receipt && finite(t.receipt.trustChange) && t.receipt.trustChange!==0) {
         const delta=Number(t.receipt.trustChange.toPrecision(12));
-        entries.push({atMs:t.receipt.at,kind:"note",id:"life.change",visibility:"transparent",payload:"澪对神明的信任"+signed(delta)});
+        entries.push({atMs:t.receipt.at,kind:"note",id:"life.change",visibility:"transparent",payload:"澪对你的信任"+signed(delta)});
       }
       if (t.input) entries.push({atMs:t.at,kind:"note",id:"life.conversation",payload:"你说："+archiveText(t.input)});
       if (t.reply) entries.push({atMs:t.reply.at,kind:"note",id:"life.conversation",payload:"澪说："+archiveText(t.reply.text)});
@@ -158,11 +159,11 @@ export function townChronicle(engine: SimulationEngine, definition: LifeConfig|(
       } else if (e.kind==="note" && transparent && e.id==="interaction.dependency" && typeof p.actor==="string" && typeof p.change==="number") {
         const name=life.actors[p.actor]?.label;
         if (name) entries.push({atMs:e.atMs,id:"life.change",kind:"note",visibility:"transparent",
-          payload:name+"对神明的依赖"+(p.change>=0?"+":"")+p.change+"（"+(p.kind==="listened"?"心事得到倾听":"约好的支持已经发生")+"）"});
+          payload:name+"对你的依赖"+(p.change>=0?"+":"")+p.change+"（"+(p.kind==="listened"?"心事得到倾听":"约好的支持已经发生")+"）"});
       } else if (e.id===COMMIT && e.kind==="behavior" && object(p.plan) && Array.isArray(p.plan.operations)) {
         for (const op of p.plan.operations) add("life.intervention",(p.source==="wish"?"你的神谕：":"你")+powerWords(op,life)+"。");
       } else if (e.id==="town.ending" && e.kind==="note" && (p.kind==="good" || p.kind==="bad")) {
-        add("life.ending",p.kind==="good"?"GOOD END · 还有想做的事":"BAD END · 没有回来的春天");
+        add("life.ending",endingHeading(p.kind));
       }
     }
     if (transparent) {

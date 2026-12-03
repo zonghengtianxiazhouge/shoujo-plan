@@ -4,7 +4,7 @@ import {once} from "node:events";
 import assert from "node:assert/strict";
 import {samplesAt} from "./samples.mjs";
 import {relaxed} from "./relaxed.mjs";
-import {go,loadFile,settings} from "../frontend-browser.mjs";
+import {go,loadFile,settings,startTown} from "../frontend-browser.mjs";
 import {browserRun,wait,out,report} from "./harness.mjs";
 
 const mode=process.argv[2]??"game";
@@ -44,6 +44,7 @@ await browserRun(async(page,base,context)=>{
   });
   const single=mode==="studio";
   await page.goto(base+(single?"studio.html?single&meter":compare?"studio.html?meter":"life.html?meter"));
+  if(!single&&!compare)await startTown(page);
   await wait(page,{clip:"write"});
   await client.send("Page.startScreencast",{format:"jpeg",quality:91,everyNthFrame:1});
   try{

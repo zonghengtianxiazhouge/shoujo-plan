@@ -98,15 +98,15 @@ function restoredPlayer(mode?: "model" | "program") {
 }
 const savedState = (p: ReturnType<typeof playerRuntime>) => readManualSave(p.save()).world.attributes[STATE] as InteractionState;
 
-test("legacy and explicitly program-only operating caches advance with zero provider calls and keep diary slots ungenerated",async t => {
+test("legacy and explicitly program-only operating caches advance with zero provider calls and write local diaries on each elapsed date",async t => {
   const network = t.mock.method(globalThis,"fetch",()=>{throw Error("离线测试意外请求了服务");});
   for (const mode of [undefined,"program"] as const) {
     const f = restoredPlayer(mode), p = f.open();
     await p.continueOffline(); p.tick(); await new Promise(resolve=>setImmediate(resolve));
     assert.equal(p.observe().time,f.target);
     const pages = Object.values(savedState(p).pages);
-    assert.equal(pages.length,8); assert.ok(pages.every(page => page.result === null));
-    assert.ok(p.game!.journal().diaryEntries.every(page => !page.complete && page.source === ""));
+    assert.equal(pages.length,8); assert.ok(pages.every(page => page.result?.mode === "mock"));
+    assert.ok(p.game!.journal().diaryEntries.every(page => page.complete && page.source !== "真实模型"));
     p.close();
   }
   assert.equal(network.mock.callCount(),0);
@@ -124,7 +124,7 @@ test("cold model restore waits at the first midnight; refresh retains its target
   await p.useProgramOffline();
   assert.equal(p.observe().time,f.target); assert.ok(!p.catchingUp);
   assert.deepEqual(f.cache().offline,{mode:"program"});
-  assert.ok(Object.values(savedState(p).pages).every(page=>page.result === null));
+  assert.ok(Object.values(savedState(p).pages).every(page=>page.result?.mode === "mock"));
   p.close();
 });
 
