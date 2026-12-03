@@ -52,7 +52,18 @@ try {
   await aligned(".shell-navigation",'[aria-current="page"]');
   await page.screenshot({path:out+"/after-1440.png"});
   const bounds=await page.locator("#page-host").boundingBox();
-  const x=bounds.x+bounds.width*.76,y=bounds.y+Math.min(275,bounds.height*.55);
+  // Start on the page surface, not a real control (new observation cards can
+  // place the diary button at the old fixed coordinate). Controls must keep
+  // their normal touch behavior, and the swipe assertions below remain exact.
+  const x=bounds.x+bounds.width*.76;
+  const y=await page.evaluate(({x,bounds})=>{
+    for(const offset of [36,64,92,120,156,192,228]){
+      const y=bounds.y+offset, el=document.elementFromPoint(x,y);
+      if(el?.closest("#page-observe") && !el.closest("a,button,input,textarea,select,label,summary,nav,[data-no-swipe]"))return y;
+    }
+    return null;
+  },{x,bounds});
+  assert.notEqual(y,null,"observation must leave a swipeable surface");
   const cdp=await context.newCDPSession(page);
   await cdp.send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[{x,y}]});
   for(const amount of [.08,.16,.24,.34]) {
