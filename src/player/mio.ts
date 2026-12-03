@@ -1,4 +1,5 @@
 import type { ProviderConnection } from "../adapters/provider-api.ts";
+import { SimulationAdvanceError } from "../core/engine.ts";
 import type { SimulationEngine } from "../core/engine.ts";
 import { DAY_MS } from "../core/clock.ts";
 import { bindMioSession } from "../app/mio-session.ts";
@@ -11,14 +12,51 @@ import { CATALOG, GRANT, SET_EXTENSIONS } from "../divine/protocol.ts";
 import type { WishStatus } from "../divine/wishes.ts";
 import type { Feedback } from "../observation/types.ts";
 import { interactionView } from "../interaction/state.ts";
+import type { Job, Turn } from "../interaction/types.ts";
+import { storyView } from "../story/runtime.ts";
+import type { Chain } from "../story/types.ts";
 import type { Person } from "../life/types.ts";
 import { supportPlan } from "../content/town/interventions.ts";
 import type { Support } from "../content/town/interventions.ts";
 import { townEnding } from "../content/town/simulation.ts";
 import { townChronicle } from "./town-chronicle.ts";
 
-const wishes: Record<WishStatus,string> = { applied:"愿望已执行",registered:"机会已登记",impossible:"当前无法满足这个愿望",
+const legacyWishes: Record<WishStatus,string> = { applied:"愿望已执行",registered:"机会已登记",impossible:"当前无法满足这个愿望",
   invalid:"方案未通过校验",conflict:"世界已变化，本次未执行",busy:"规划服务繁忙",switched:"存档已切换",timeout:"规划超时",unavailable:"规划服务未能完成请求" };
+export const oracleLabels: Readonly<Record<WishStatus,string>> = {
+  applied:"神谕已生效",registered:"契机已创造",impossible:"神谕未能生效",
+  invalid:"神谕未能生效",conflict:"当下安排已有变化，神谕未能生效",
+  busy:"服务繁忙，请重试",switched:"已切换存档，本次神谕未生效",
+  timeout:"处理超时，请重试",unavailable:"服务暂不可用，请重试",
+};
+
+export function conversationDelivery(turn: Pick<Turn,"reply"|"receipt">, jobs: readonly Job[]) {
+  if (turn.reply) return {text:"",retry:false};
+  // An expired attempt may still retain evidence that the service failed. It was not a refusal.
+  const failed = jobs.find(j => j.error !== null || j.status === "failed");
+  if (failed) {
+    const text = failed.task === "understand" ? "消息处理失败" : "回复生成失败";
+    return {text,retry:failed.status === "failed" || failed.status === "running"};
+  }
+  if (jobs.some(j => j.status === "expired"))
+    return {text:turn.receipt ? "澪没有回应" : "这条消息未送达",retry:false};
+  if (jobs.some(j => j.status === "waiting")) return {text:"等待澪有空",retry:false};
+  return {text:turn.receipt ? "已送达" : "发送中…",retry:false};
+}
+
+export function opportunityOutcome(result: ReturnType<typeof outcome> | undefined, closed: readonly Chain[]) {
+  if (result === "fulfilled") return "约好的事已经发生";
+  if (result === "pending") return "契机尚未发生";
+  if (result !== "failed") return "";
+  const reasons = closed.flatMap(chain => chain.decision.reasons);
+  if (reasons.some(reason => reason === "closed" || reason === "place-closed" || reason.endsWith(":closed") || reason.endsWith(":destination-closed") || reason.startsWith("place-closed:")))
+    return "地点未开放，约定没有成行";
+  if (reasons.includes("absent:lead")) return "澪没有赴约";
+  // A failed appointment also covers other participants, a closed place, and no free time.
+  // Don't call any of those a missed visit by Mio.
+  return "约定没有成行";
+}
+
 const errors = { invalid:"模型格式或引用未通过校验",timeout:"超时",unavailable:"服务不可用",interrupted:"上次处理已中断" };
 const mode = (value: string) => value === "model" ? "真实模型" : "离线示例";
 
@@ -46,14 +84,15 @@ export function mioPlayer(engine: SimulationEngine, definition: ReturnType<typeo
     // The presentation receives public words only, never frames, recall rolls or internal receipts.
     const conversation = turns.map(t => {
       const related = jobsByOwner.get(t.id) ?? [];
-      const error = related.find(j => j.error)?.error;
+      const legacyError = related.find(j => j.error)?.error;
+      const delivery = conversationDelivery(t,related);
       return { id:t.id, at:t.at, input:t.input,
         reply:t.reply ? {text:t.reply.text, at:t.reply.at, source:mode(t.reply.mode)} : null,
-        delivery:t.reply ? "" : error ? errors[error] + "，可以重试。" : related.some(j=>j.status==="expired") ?
-          "这次没有收到回复。" : "已送达，等待澪回应。" };
+        delivery:formal ? delivery.text : t.reply ? "" : legacyError ? errors[legacyError] + "，可以重试。" : related.some(j=>j.status==="expired") ?
+          "这次没有收到回复。" : "已送达，等待澪回应。", retry:delivery.retry };
     });
     const diaryEntries = pages.map(p=>({date:new Date(p.day * DAY_MS).toISOString().slice(0,10),
-      text:p.result?.diary ?? "这一天的日记还没有写入。",source:p.result ? mode(p.result.mode) : "",complete:!!p.result}));
+      text:p.result?.diary ?? (formal ? "尚无日记" : "这一天的日记还没有写入。"),source:p.result ? mode(p.result.mode) : "",complete:!!p.result}));
     const diaryPages = pages.map(p=>({date:new Date(p.day * DAY_MS).toISOString().slice(0,10),text:p.result ?
       p.result.diary + " 〔"+mode(p.result.mode)+"〕":"这一天的日记还没有写入。"}));
     return { thread:turns.map(t => [t.input && "你　" + t.input, t.reply ? "澪　" + t.reply.text + " 〔" + mode(t.reply.mode) + "〕" :
@@ -62,9 +101,12 @@ export function mioPlayer(engine: SimulationEngine, definition: ReturnType<typeo
       diaryPages, conversation, diaryEntries,
       jobs:jobs.filter(j => ["waiting","ready","running","failed"].includes(j.status)).map(j => j.task + " · " +
         (j.error ? errors[j.error] : j.status === "waiting" ? "等待回复时机" : j.status === "running" ? "进行中或上次中断" : "待处理")).join("\n"),
-      retry:failed.length > 0 || jobs.some(j => j.status === "ready") };
+      retry:failed.length > 0 || jobs.some(j => j.status === "ready"),
+      diaryRetry:jobs.some(j => (j.task === "daily" || j.task === "story") && ["ready","failed","running"].includes(j.status)) };
   }
   return { formal, models,status,journal,close:session.close,idle:session.idle,drain:session.drain,retry:session.retry,advance:session.advance,
+    retryConversation:(owner:string)=>session.retry({kind:"conversation",owner}),
+    retryDiary:()=>session.retry({kind:"diary"}),
     pendingDay:session.pendingDay, settleOfflineDay:session.settleOfflineDay, deferOfflineThrough:session.deferOfflineThrough,
     interruptOffline:session.interruptOffline,
     get advancing() {return session.advancing;},
@@ -96,8 +138,19 @@ export function mioPlayer(engine: SimulationEngine, definition: ReturnType<typeo
     },
     async say(text:string):Promise<Feedback> {
       const id = "talk-" + engine.historySize;
-      await session.say(text);
+      try { await session.say(text); }
+      catch (cause) {
+        if (!formal || cause instanceof SimulationAdvanceError) throw cause;
+        const state=interactionView(engine);
+        if (!Object.hasOwn(state.turns,id)) return {speaker:"观察",text:"发送失败，点击重试",accepted:false};
+        return {speaker:"观察",text:"消息处理失败",accepted:true};
+      }
       const state = interactionView(engine), t = state.turns[id];
+      if (formal) {
+        if (!t) return {speaker:"观察",text:"发送失败，点击重试",accepted:false};
+        if (t.reply) return {speaker:"少女",text:t.reply.text,accepted:true};
+        return {speaker:"观察",text:conversationDelivery(t,Object.values(state.jobs).filter(j=>j.owner===id)).text,accepted:true};
+      }
       if (t?.reply) return { speaker:"少女", text:t.reply.text + " 〔" + mode(t.reply.mode) + "〕", accepted:true };
       const failed = Object.values(state.jobs).find(j=>j.owner===id && j.error);
       if (failed?.error) return {speaker:"观察",text:errors[failed.error] + "。可在交流记录中重试。",accepted:true};
@@ -109,11 +162,15 @@ export function mioPlayer(engine: SimulationEngine, definition: ReturnType<typeo
       const result = last && outcome(engine,last[0]);
       const help = Object.keys(s.receipts).filter(id=>id.startsWith("help-")).at(-1);
       const helpResult=help && outcome(engine,help);
-      const lastSupport = helpResult === "fulfilled" ? "最近登记的机会已经发生。" :
+      const archive = formal && helpResult === "failed" ? storyView(engine).archive : {};
+      const closed = help ? s.receipts[help]!.chains.flatMap(id => archive[id] ? [archive[id]!] : []) : [];
+      const lastSupport = formal ? opportunityOutcome(helpResult || undefined,closed) : helpResult === "fulfilled" ? "最近登记的机会已经发生。" :
         helpResult === "failed" ? "最近登记的机会没能成行。" : helpResult === "pending" ? "最近登记的机会还在等待。" : "";
       return { coins:person().resources[formal?"cny":"coins"], rain:s.powers.includes("weather"), grantCoins:s.powers.includes("resource"), opportunity:s.powers.includes("chain.create"),
         extensions:s.extensionsEnabled === true, studyGranted:s.powers.includes(studyPower), knowledge:person().attributes.knowledge,
-        lastSupport,last:result === "pending" ? "最近愿望仍在发展。" : result === "fulfilled" ? "最近愿望已实现。" : result === "failed" ? "最近机会已结束。" : "" };
+        lastSupport,last:formal ? result === "pending" ? "神谕尚未生效" :
+          result === "fulfilled" || result === "applied" ? "神谕已生效" : result === "failed" ? "神谕未能生效" : "" :
+          result === "pending" ? "最近愿望仍在发展。" : result === "fulfilled" ? "最近愿望已实现。" : result === "failed" ? "最近机会已结束。" : "" };
     },
     extensions(enabled:boolean) { engine.runBehavior(SET_EXTENSIONS,enabled); },
     study() { directPower(engine, request(), { operations:[{op:studyPower,delta:1}] }); },
@@ -122,16 +179,23 @@ export function mioPlayer(engine: SimulationEngine, definition: ReturnType<typeo
       const id="help-"+key+"-"+engine.historySize;
       directPower(engine,id,supportPlan(key,engine.nowMs,id));
       engine.advanceVirtual(0);
+      if (formal) return "契机已创造";
       return "机会已登记。澪会自己决定要不要去，结果会留在生活足迹里。";
     },
     direct(power:"rain"|"coins") {
-      if (power === "rain" && person().active.some(run=>run.route)) throw new Error("澪正在路上，请在她到达后选择所在地点。");
+      if (power === "rain" && person().active.some(run=>run.route)) {
+        if (formal) return "澪正在路上，请等她到达。";
+        throw new Error("澪正在路上，请在她到达后选择所在地点。");
+      }
       const op = power === "rain" ? {op:"weather",place:person().place,weather:"rain"} as const :
         {op:"resource",actor:"lead",key:formal?"cny":"coins",delta:formal?60:2} as const;
       directPower(engine,request(),{operations:[op]});
       engine.advanceVirtual(0);
       return power === "rain" ? "澪所在地点下起了阵雨。" : formal ? "60 元已到账。" : "两枚硬币已到账。";
     },
-    async wish(text:string) { return (models.wish ? "真实模型" : "离线示例") + " · " + wishes[(await session.submit(request(),text)).status]; }
+    async wish(text:string) {
+      const result = (await session.submit(request(),text)).status;
+      return formal ? oracleLabels[result] : (models.wish ? "真实模型" : "离线示例") + " · " + legacyWishes[result];
+    }
   };
 }

@@ -131,9 +131,13 @@ export function bindMioSession(engine: SimulationEngine, { config, options, brid
         if (!engine.ended && !lifetime.signal.aborted) await work().run();
       } finally { advancing = false; }
     },
-    async retry() {
+    async retry(scope?: { kind: "conversation"; owner: string } | { kind: "diary" }) {
       idle();
-      const active = work({contact:true, accepts:() => true});
+      const active = work({
+        contact: !scope,
+        accepts: j => !scope || (scope.kind === "diary" ? isDaily(j) :
+          (j.task === "understand" || j.task === "express") && j.owner === scope.owner)
+      });
       for (const job of Object.values(interactionView(engine).jobs)) if (job.status === "failed") active.retry(job.id);
       await active.run();
     },

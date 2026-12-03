@@ -31,7 +31,7 @@ try {
     await p.locator("#offline-actions:not([hidden])").waitFor();
     assert.equal(Date.parse(await p.locator("#time").getAttribute("datetime")),Math.floor(initial/DAY_MS)*DAY_MS+DAY_MS);
     assert.equal(await p.locator("#words").isDisabled(),true);
-    assert.match(await p.locator("#runtime-message").innerText(),/零点/);
+    assert.match(await p.locator("#runtime-message").innerText(),/离开期间有日记尚未生成/);
     const horizontal=await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1);
     assert.equal(horizontal,false,"return banner fits a mobile viewport");
     await p.screenshot({path:out+"/offline-waiting-390.png"});
