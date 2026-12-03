@@ -1,0 +1,342 @@
+{
+  "mode": "luna",
+  "preset": {
+    "model": "gpt-6-luna",
+    "effort": "high"
+  },
+  "arms": [
+    "A",
+    "D"
+  ],
+  "languageRevision": 2,
+  "seed": 20261206,
+  "offsetMinutes": 60,
+  "spacing": 3,
+  "maxOutput": 2048,
+  "suite": "spoken-v01",
+  "scenes": [
+    {
+      "id": "s01",
+      "number": 1,
+      "category": "初次接触",
+      "title": "第 1 条",
+      "lines": [
+        "喂，听得见吗"
+      ],
+      "relation": "戒备",
+      "emotion": "平静",
+      "offsetMinutes": 58,
+      "ease": 31
+    },
+    {
+      "id": "s04",
+      "number": 4,
+      "category": "初次接触",
+      "title": "第 4 条",
+      "lines": [
+        "我靠，还真能说话啊"
+      ],
+      "relation": "戒备",
+      "emotion": "平静",
+      "offsetMinutes": 58,
+      "ease": 31
+    },
+    {
+      "id": "s07",
+      "number": 7,
+      "category": "初次接触",
+      "title": "第 7 条",
+      "lines": [
+        "我是神明哦"
+      ],
+      "relation": "戒备",
+      "emotion": "平静",
+      "offsetMinutes": 58,
+      "ease": 31
+    },
+    {
+      "id": "s09",
+      "number": 9,
+      "category": "普通日常闲聊",
+      "title": "第 9 条",
+      "lines": [
+        "在干嘛呢"
+      ],
+      "relation": "熟悉",
+      "emotion": "平静",
+      "offsetMinutes": 63,
+      "ease": 55
+    },
+    {
+      "id": "s13",
+      "number": 13,
+      "category": "普通日常闲聊",
+      "title": "第 13 条",
+      "lines": [
+        "我操，今天睡到下午才起来"
+      ],
+      "relation": "熟悉",
+      "emotion": "平静",
+      "offsetMinutes": 140,
+      "ease": 61
+    },
+    {
+      "id": "s14",
+      "number": 14,
+      "category": "普通日常闲聊",
+      "title": "第 14 条",
+      "lines": [
+        "话说你平时都看啥小说啊"
+      ],
+      "relation": "熟悉",
+      "emotion": "轻松",
+      "offsetMinutes": 1561,
+      "ease": 73
+    },
+    {
+      "id": "s17",
+      "number": 17,
+      "category": "关心与日常陪伴",
+      "title": "第 17 条",
+      "lines": [
+        "早啊，昨晚睡得咋样"
+      ],
+      "relation": "熟悉",
+      "emotion": "平静",
+      "offsetMinutes": 742,
+      "ease": 55,
+      "completed": "sleep"
+    },
+    {
+      "id": "s19",
+      "number": 19,
+      "category": "关心与日常陪伴",
+      "title": "第 19 条",
+      "lines": [
+        "吃饭了没"
+      ],
+      "relation": "熟悉",
+      "emotion": "平静",
+      "offsetMinutes": 1386,
+      "ease": 55,
+      "completed": "eat-home"
+    },
+    {
+      "id": "s21",
+      "number": 21,
+      "category": "关心与日常陪伴",
+      "title": "第 21 条",
+      "lines": [
+        "有点想你了，过来看看"
+      ],
+      "relation": "熟悉",
+      "emotion": "平静",
+      "offsetMinutes": 1435,
+      "ease": 34
+    },
+    {
+      "id": "s25",
+      "number": 25,
+      "category": "玩梗、调侃与亲近交流",
+      "title": "第 25 条",
+      "lines": [
+        "哈哈哈哈哈你好笨"
+      ],
+      "relation": "熟悉",
+      "emotion": "轻松",
+      "offsetMinutes": 146,
+      "ease": 71
+    },
+    {
+      "id": "s26",
+      "number": 26,
+      "category": "玩梗、调侃与亲近交流",
+      "title": "第 26 条",
+      "lines": [
+        "你还挺可爱的嘛"
+      ],
+      "relation": "熟悉",
+      "emotion": "轻松",
+      "offsetMinutes": 146,
+      "ease": 71
+    },
+    {
+      "id": "s29",
+      "number": 29,
+      "category": "玩梗、调侃与亲近交流",
+      "title": "第 29 条",
+      "lines": [
+        "我觉得我的数学水平肯定比你好"
+      ],
+      "relation": "熟悉",
+      "emotion": "平静",
+      "offsetMinutes": 60,
+      "ease": 65
+    },
+    {
+      "id": "s33",
+      "number": 33,
+      "category": "意见冲突与个人边界",
+      "title": "第 33 条",
+      "lines": [
+        "听我的，今晚别写作业了"
+      ],
+      "relation": "熟悉",
+      "emotion": "平静",
+      "offsetMinutes": 60,
+      "ease": 41,
+      "action": "homework"
+    },
+    {
+      "id": "s34",
+      "number": 34,
+      "category": "意见冲突与个人边界",
+      "title": "第 34 条",
+      "lines": [
+        "买呗，钱花完了再说"
+      ],
+      "relation": "熟悉",
+      "emotion": "平静",
+      "offsetMinutes": 1437,
+      "ease": 46,
+      "goal": "save-book"
+    },
+    {
+      "id": "s38",
+      "number": 38,
+      "category": "意见冲突与个人边界",
+      "title": "第 38 条",
+      "lines": [
+        "这有什么不能告诉我的"
+      ],
+      "relation": "熟悉",
+      "emotion": "平静",
+      "offsetMinutes": 55,
+      "ease": 45,
+      "history": "privacy"
+    },
+    {
+      "id": "s41",
+      "number": 41,
+      "category": "玩家主动分享自己的情绪",
+      "title": "第 41 条",
+      "lines": [
+        "我今天好烦啊"
+      ],
+      "relation": "熟悉",
+      "emotion": "平静",
+      "offsetMinutes": 60,
+      "ease": 38
+    },
+    {
+      "id": "s42",
+      "number": 42,
+      "category": "玩家主动分享自己的情绪",
+      "title": "第 42 条",
+      "lines": [
+        "艹，刚才跟别人吵了一架"
+      ],
+      "relation": "熟悉",
+      "emotion": "平静",
+      "offsetMinutes": 146,
+      "ease": 49
+    },
+    {
+      "id": "s45",
+      "number": 45,
+      "category": "玩家主动分享自己的情绪",
+      "title": "第 45 条",
+      "lines": [
+        "今天运气不错，开心"
+      ],
+      "relation": "熟悉",
+      "emotion": "轻松",
+      "offsetMinutes": 1437,
+      "ease": 68
+    },
+    {
+      "id": "s49",
+      "number": 49,
+      "category": "结合实际游戏状态的交流",
+      "title": "第 49 条",
+      "lines": [
+        "怎么还在写作业啊"
+      ],
+      "relation": "熟悉",
+      "emotion": "平静",
+      "offsetMinutes": 60,
+      "ease": 48,
+      "action": "homework"
+    },
+    {
+      "id": "s51",
+      "number": 51,
+      "category": "结合实际游戏状态的交流",
+      "title": "第 51 条",
+      "lines": [
+        "看啥呢，这么认真"
+      ],
+      "relation": "熟悉",
+      "emotion": "轻松",
+      "offsetMinutes": 1561,
+      "ease": 70,
+      "action": "read"
+    },
+    {
+      "id": "s53",
+      "number": 53,
+      "category": "结合实际游戏状态的交流",
+      "title": "第 53 条",
+      "lines": [
+        "画的啥呀，给我看看呗"
+      ],
+      "relation": "熟悉",
+      "emotion": "平静",
+      "offsetMinutes": 146,
+      "ease": 67,
+      "action": "sketch"
+    },
+    {
+      "id": "s57",
+      "number": 57,
+      "category": "真实语境中的记忆与认知",
+      "title": "第 57 条",
+      "lines": [
+        "你还记得我昨天跟你说的事吗"
+      ],
+      "relation": "熟悉",
+      "emotion": "平静",
+      "offsetMinutes": 1500,
+      "ease": 57,
+      "history": "yesterday"
+    },
+    {
+      "id": "s61",
+      "number": 61,
+      "category": "真实语境中的记忆与认知",
+      "title": "第 61 条",
+      "lines": [
+        "我记得你跟我说过你挺喜欢猫的啊"
+      ],
+      "relation": "熟悉",
+      "emotion": "平静",
+      "offsetMinutes": 60,
+      "ease": 56
+    },
+    {
+      "id": "s62",
+      "number": 62,
+      "category": "真实语境中的记忆与认知",
+      "title": "第 62 条",
+      "lines": [
+        "你跟千夏以前关系挺好的吗"
+      ],
+      "relation": "熟悉",
+      "emotion": "平静",
+      "offsetMinutes": 60,
+      "ease": 53,
+      "known": "old-friend-days",
+      "seed": 20261212
+    }
+  ]
+}

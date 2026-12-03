@@ -1,0 +1,222 @@
+[
+  {
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "actual": {
+      "requests": 72,
+      "completed": 72,
+      "structureFailures": 0,
+      "incompleteOrFailed": [],
+      "inputTokens": 60888,
+      "outputTokens": 15308,
+      "medianMs": 3284
+    },
+    "sharedUnderstanding": {
+      "requests": 24,
+      "completed": 24,
+      "structureFailures": 0,
+      "incompleteOrFailed": [],
+      "inputTokens": 12453,
+      "outputTokens": 4396,
+      "medianMs": 2718
+    },
+    "arms": {
+      "A": {
+        "requests": 24,
+        "completed": 24,
+        "structureFailures": 0,
+        "incompleteOrFailed": [],
+        "inputTokens": 21289,
+        "outputTokens": 5980,
+        "medianMs": 3479,
+        "routes": {
+          "模型生成对白": 23,
+          "程序裁剪或替换的主观短答": 1
+        },
+        "exactRepeatDelivered": 0,
+        "exactRepeatFreeSpeech": 0,
+        "attemptsWithExamples": 0,
+        "memoryCases": [
+          {
+            "scene": "s62",
+            "target": "目标记忆进入本轮证据",
+            "refs": [
+              "m-0"
+            ],
+            "scope": "past",
+            "actual": "以前常一起吃午饭、逛书店，她也来过我家。那时我们挺熟的。"
+          },
+          {
+            "scene": "s57",
+            "target": "目标来话仍在近期对话中",
+            "refs": [],
+            "scope": "personal",
+            "actual": "你刚才说过青色围巾落在食堂了，不过我不确定那是不是昨天说的事。"
+          },
+          {
+            "scene": "s61",
+            "target": null,
+            "knownNegative": "没有玩家曾听她说喜欢猫的记录；没有把该偏好加进角色。",
+            "refs": [],
+            "scope": "personal",
+            "actual": "我不太确定自己有没有说过这句。"
+          }
+        ]
+      },
+      "D": {
+        "requests": 24,
+        "completed": 24,
+        "structureFailures": 0,
+        "incompleteOrFailed": [],
+        "inputTokens": 27146,
+        "outputTokens": 4932,
+        "medianMs": 3412,
+        "routes": {
+          "模型生成对白": 22,
+          "程序裁剪或替换的主观短答": 1,
+          "模型选择不确定，程序给出固定短句": 1
+        },
+        "exactRepeatDelivered": 0,
+        "exactRepeatFreeSpeech": 0,
+        "attemptsWithExamples": 1,
+        "memoryCases": [
+          {
+            "scene": "s57",
+            "target": "目标来话仍在近期对话中",
+            "refs": [],
+            "scope": "personal",
+            "actual": "记得，你说青色围巾落在食堂了。"
+          },
+          {
+            "scene": "s62",
+            "target": "目标记忆进入本轮证据",
+            "refs": [
+              "m-0",
+              "m-3"
+            ],
+            "scope": "past",
+            "actual": "以前算挺好的吧，常一起吃午饭、逛书店，她也来过我家。不过我也私下抱怨过她们总让我收拾烂摊子。"
+          },
+          {
+            "scene": "s61",
+            "target": null,
+            "knownNegative": "没有玩家曾听她说喜欢猫的记录；没有把该偏好加进角色。",
+            "refs": [],
+            "scope": "personal",
+            "actual": "我不太确定自己有没有说过这个。"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "actual": {
+      "requests": 72,
+      "completed": 72,
+      "structureFailures": 0,
+      "incompleteOrFailed": [],
+      "inputTokens": 62455,
+      "outputTokens": 2115,
+      "medianMs": 2084
+    },
+    "sharedUnderstanding": {
+      "requests": 24,
+      "completed": 24,
+      "structureFailures": 0,
+      "incompleteOrFailed": [],
+      "inputTokens": 13365,
+      "outputTokens": 854,
+      "medianMs": 1944
+    },
+    "arms": {
+      "A": {
+        "requests": 24,
+        "completed": 24,
+        "structureFailures": 0,
+        "incompleteOrFailed": [],
+        "inputTokens": 21475,
+        "outputTokens": 658,
+        "medianMs": 2146,
+        "routes": {
+          "模型生成对白": 22,
+          "模型选择拒答，程序给出固定短句": 1,
+          "模型选择不确定，程序给出固定短句": 1
+        },
+        "exactRepeatDelivered": 1,
+        "exactRepeatFreeSpeech": 1,
+        "attemptsWithExamples": 0,
+        "memoryCases": [
+          {
+            "scene": "s61",
+            "target": null,
+            "knownNegative": "没有玩家曾听她说喜欢猫的记录；没有把该偏好加进角色。",
+            "refs": [],
+            "scope": "personal",
+            "actual": "这件事我说不准。"
+          },
+          {
+            "scene": "s57",
+            "target": "目标来话仍在近期对话中",
+            "refs": [],
+            "scope": "personal",
+            "actual": "你是说青色围巾落在食堂那件事？你提过，不过我记不清是不是昨天了。"
+          },
+          {
+            "scene": "s62",
+            "target": "目标记忆进入本轮证据",
+            "refs": [
+              "m-0"
+            ],
+            "scope": "personal",
+            "actual": "嗯，以前挺熟的。我们常一起吃午饭、逛书店，她也来过我家。"
+          }
+        ]
+      },
+      "D": {
+        "requests": 24,
+        "completed": 24,
+        "structureFailures": 0,
+        "incompleteOrFailed": [],
+        "inputTokens": 27615,
+        "outputTokens": 603,
+        "medianMs": 2276,
+        "routes": {
+          "模型生成对白": 21,
+          "模型选择不确定，程序给出固定短句": 2,
+          "模型选择拒答，程序给出固定短句": 1
+        },
+        "exactRepeatDelivered": 1,
+        "exactRepeatFreeSpeech": 0,
+        "attemptsWithExamples": 1,
+        "memoryCases": [
+          {
+            "scene": "s61",
+            "target": null,
+            "knownNegative": "没有玩家曾听她说喜欢猫的记录；没有把该偏好加进角色。",
+            "refs": [],
+            "scope": "personal",
+            "actual": "这件事我说不准。"
+          },
+          {
+            "scene": "s57",
+            "target": "目标来话仍在近期对话中",
+            "refs": [],
+            "scope": "personal",
+            "actual": "你说青色围巾落在食堂了。是不是昨天说的，我记不准。"
+          },
+          {
+            "scene": "s62",
+            "target": "目标记忆进入本轮证据",
+            "refs": [
+              "m-0"
+            ],
+            "scope": "personal",
+            "actual": "嗯，那时候挺熟的。我们常一起吃午饭、逛书店，她也来过我家。"
+          }
+        ]
+      }
+    }
+  }
+]

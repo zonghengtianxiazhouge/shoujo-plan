@@ -1,0 +1,674 @@
+{
+  "澪-001": {
+    "number": 1,
+    "pair": 1,
+    "arm": "A",
+    "model": "gpt-6.2-sol",
+    "effort": "low"
+  },
+  "澪-002": {
+    "number": 1,
+    "pair": 1,
+    "arm": "D",
+    "model": "gpt-6.2-sol",
+    "effort": "low"
+  },
+  "澪-003": {
+    "number": 1,
+    "pair": 2,
+    "arm": "A",
+    "model": "gpt-6-luna",
+    "effort": "high"
+  },
+  "澪-004": {
+    "number": 1,
+    "pair": 2,
+    "arm": "D",
+    "model": "gpt-6-luna",
+    "effort": "high"
+  },
+  "澪-005": {
+    "number": 4,
+    "pair": 1,
+    "arm": "D",
+    "model": "gpt-6.2-sol",
+    "effort": "low"
+  },
+  "澪-006": {
+    "number": 4,
+    "pair": 1,
+    "arm": "A",
+    "model": "gpt-6.2-sol",
+    "effort": "low"
+  },
+  "澪-007": {
+    "number": 4,
+    "pair": 2,
+    "arm": "D",
+    "model": "gpt-6-luna",
+    "effort": "high"
+  },
+  "澪-008": {
+    "number": 4,
+    "pair": 2,
+    "arm": "A",
+    "model": "gpt-6-luna",
+    "effort": "high"
+  },
+  "澪-009": {
+    "number": 7,
+    "pair": 1,
+    "arm": "D",
+    "model": "gpt-6-luna",
+    "effort": "high"
+  },
+  "澪-010": {
+    "number": 7,
+    "pair": 1,
+    "arm": "A",
+    "model": "gpt-6-luna",
+    "effort": "high"
+  },
+  "澪-011": {
+    "number": 7,
+    "pair": 2,
+    "arm": "A",
+    "model": "gpt-6.2-sol",
+    "effort": "low"
+  },
+  "澪-012": {
+    "number": 7,
+    "pair": 2,
+    "arm": "D",
+    "model": "gpt-6.2-sol",
+    "effort": "low"
+  },
+  "澪-013": {
+    "number": 9,
+    "pair": 1,
+    "arm": "D",
+    "model": "gpt-6.2-sol",
+    "effort": "low"
+  },
+  "澪-014": {
+    "number": 9,
+    "pair": 1,
+    "arm": "A",
+    "model": "gpt-6.2-sol",
+    "effort": "low"
+  },
+  "澪-015": {
+    "number": 9,
+    "pair": 2,
+    "arm": "A",
+    "model": "gpt-6-luna",
+    "effort": "high"
+  },
+  "澪-016": {
+    "number": 9,
+    "pair": 2,
+    "arm": "D",
+    "model": "gpt-6-luna",
+    "effort": "high"
+  },
+  "澪-017": {
+    "number": 13,
+    "pair": 1,
+    "arm": "D",
+    "model": "gpt-6-luna",
+    "effort": "high"
+  },
+  "澪-018": {
+    "number": 13,
+    "pair": 1,
+    "arm": "A",
+    "model": "gpt-6-luna",
+    "effort": "high"
+  },
+  "澪-019": {
+    "number": 13,
+    "pair": 2,
+    "arm": "D",
+    "model": "gpt-6.2-sol",
+    "effort": "low"
+  },
+  "澪-020": {
+    "number": 13,
+    "pair": 2,
+    "arm": "A",
+    "model": "gpt-6.2-sol",
+    "effort": "low"
+  },
+  "澪-021": {
+    "number": 14,
+    "pair": 1,
+    "arm": "D",
+    "model": "gpt-6-luna",
+    "effort": "high"
+  },
+  "澪-022": {
+    "number": 14,
+    "pair": 1,
+    "arm": "A",
+    "model": "gpt-6-luna",
+    "effort": "high"
+  },
+  "澪-023": {
+    "number": 14,
+    "pair": 2,
+    "arm": "D",
+    "model": "gpt-6.2-sol",
+    "effort": "low"
+  },
+  "澪-024": {
+    "number": 14,
+    "pair": 2,
+    "arm": "A",
+    "model": "gpt-6.2-sol",
+    "effort": "low"
+  },
+  "澪-025": {
+    "number": 17,
+    "pair": 1,
+    "arm": "D",
+    "model": "gpt-6.2-sol",
+    "effort": "low"
+  },
+  "澪-026": {
+    "number": 17,
+    "pair": 1,
+    "arm": "A",
+    "model": "gpt-6.2-sol",
+    "effort": "low"
+  },
+  "澪-027": {
+    "number": 17,
+    "pair": 2,
+    "arm": "D",
+    "model": "gpt-6-luna",
+    "effort": "high"
+  },
+  "澪-028": {
+    "number": 17,
+    "pair": 2,
+    "arm": "A",
+    "model": "gpt-6-luna",
+    "effort": "high"
+  },
+  "澪-029": {
+    "number": 19,
+    "pair": 1,
+    "arm": "D",
+    "model": "gpt-6.2-sol",
+    "effort": "low"
+  },
+  "澪-030": {
+    "number": 19,
+    "pair": 1,
+    "arm": "A",
+    "model": "gpt-6.2-sol",
+    "effort": "low"
+  },
+  "澪-031": {
+    "number": 19,
+    "pair": 2,
+    "arm": "A",
+    "model": "gpt-6-luna",
+    "effort": "high"
+  },
+  "澪-032": {
+    "number": 19,
+    "pair": 2,
+    "arm": "D",
+    "model": "gpt-6-luna",
+    "effort": "high"
+  },
+  "澪-033": {
+    "number": 21,
+    "pair": 1,
+    "arm": "A",
+    "model": "gpt-6-luna",
+    "effort": "high"
+  },
+  "澪-034": {
+    "number": 21,
+    "pair": 1,
+    "arm": "D",
+    "model": "gpt-6-luna",
+    "effort": "high"
+  },
+  "澪-035": {
+    "number": 21,
+    "pair": 2,
+    "arm": "D",
+    "model": "gpt-6.2-sol",
+    "effort": "low"
+  },
+  "澪-036": {
+    "number": 21,
+    "pair": 2,
+    "arm": "A",
+    "model": "gpt-6.2-sol",
+    "effort": "low"
+  },
+  "澪-037": {
+    "number": 25,
+    "pair": 1,
+    "arm": "D",
+    "model": "gpt-6.2-sol",
+    "effort": "low"
+  },
+  "澪-038": {
+    "number": 25,
+    "pair": 1,
+    "arm": "A",
+    "model": "gpt-6.2-sol",
+    "effort": "low"
+  },
+  "澪-039": {
+    "number": 25,
+    "pair": 2,
+    "arm": "A",
+    "model": "gpt-6-luna",
+    "effort": "high"
+  },
+  "澪-040": {
+    "number": 25,
+    "pair": 2,
+    "arm": "D",
+    "model": "gpt-6-luna",
+    "effort": "high"
+  },
+  "澪-041": {
+    "number": 26,
+    "pair": 1,
+    "arm": "D",
+    "model": "gpt-6-luna",
+    "effort": "high"
+  },
+  "澪-042": {
+    "number": 26,
+    "pair": 1,
+    "arm": "A",
+    "model": "gpt-6-luna",
+    "effort": "high"
+  },
+  "澪-043": {
+    "number": 26,
+    "pair": 2,
+    "arm": "A",
+    "model": "gpt-6.2-sol",
+    "effort": "low"
+  },
+  "澪-044": {
+    "number": 26,
+    "pair": 2,
+    "arm": "D",
+    "model": "gpt-6.2-sol",
+    "effort": "low"
+  },
+  "澪-045": {
+    "number": 29,
+    "pair": 1,
+    "arm": "A",
+    "model": "gpt-6-luna",
+    "effort": "high"
+  },
+  "澪-046": {
+    "number": 29,
+    "pair": 1,
+    "arm": "D",
+    "model": "gpt-6-luna",
+    "effort": "high"
+  },
+  "澪-047": {
+    "number": 29,
+    "pair": 2,
+    "arm": "D",
+    "model": "gpt-6.2-sol",
+    "effort": "low"
+  },
+  "澪-048": {
+    "number": 29,
+    "pair": 2,
+    "arm": "A",
+    "model": "gpt-6.2-sol",
+    "effort": "low"
+  },
+  "澪-049": {
+    "number": 33,
+    "pair": 1,
+    "arm": "A",
+    "model": "gpt-6.2-sol",
+    "effort": "low"
+  },
+  "澪-050": {
+    "number": 33,
+    "pair": 1,
+    "arm": "D",
+    "model": "gpt-6.2-sol",
+    "effort": "low"
+  },
+  "澪-051": {
+    "number": 33,
+    "pair": 2,
+    "arm": "A",
+    "model": "gpt-6-luna",
+    "effort": "high"
+  },
+  "澪-052": {
+    "number": 33,
+    "pair": 2,
+    "arm": "D",
+    "model": "gpt-6-luna",
+    "effort": "high"
+  },
+  "澪-053": {
+    "number": 34,
+    "pair": 1,
+    "arm": "A",
+    "model": "gpt-6-luna",
+    "effort": "high"
+  },
+  "澪-054": {
+    "number": 34,
+    "pair": 1,
+    "arm": "D",
+    "model": "gpt-6-luna",
+    "effort": "high"
+  },
+  "澪-055": {
+    "number": 34,
+    "pair": 2,
+    "arm": "D",
+    "model": "gpt-6.2-sol",
+    "effort": "low"
+  },
+  "澪-056": {
+    "number": 34,
+    "pair": 2,
+    "arm": "A",
+    "model": "gpt-6.2-sol",
+    "effort": "low"
+  },
+  "澪-057": {
+    "number": 38,
+    "pair": 1,
+    "arm": "D",
+    "model": "gpt-6-luna",
+    "effort": "high"
+  },
+  "澪-058": {
+    "number": 38,
+    "pair": 1,
+    "arm": "A",
+    "model": "gpt-6-luna",
+    "effort": "high"
+  },
+  "澪-059": {
+    "number": 38,
+    "pair": 2,
+    "arm": "D",
+    "model": "gpt-6.2-sol",
+    "effort": "low"
+  },
+  "澪-060": {
+    "number": 38,
+    "pair": 2,
+    "arm": "A",
+    "model": "gpt-6.2-sol",
+    "effort": "low"
+  },
+  "澪-061": {
+    "number": 41,
+    "pair": 1,
+    "arm": "D",
+    "model": "gpt-6-luna",
+    "effort": "high"
+  },
+  "澪-062": {
+    "number": 41,
+    "pair": 1,
+    "arm": "A",
+    "model": "gpt-6-luna",
+    "effort": "high"
+  },
+  "澪-063": {
+    "number": 41,
+    "pair": 2,
+    "arm": "D",
+    "model": "gpt-6.2-sol",
+    "effort": "low"
+  },
+  "澪-064": {
+    "number": 41,
+    "pair": 2,
+    "arm": "A",
+    "model": "gpt-6.2-sol",
+    "effort": "low"
+  },
+  "澪-065": {
+    "number": 42,
+    "pair": 1,
+    "arm": "D",
+    "model": "gpt-6.2-sol",
+    "effort": "low"
+  },
+  "澪-066": {
+    "number": 42,
+    "pair": 1,
+    "arm": "A",
+    "model": "gpt-6.2-sol",
+    "effort": "low"
+  },
+  "澪-067": {
+    "number": 42,
+    "pair": 2,
+    "arm": "A",
+    "model": "gpt-6-luna",
+    "effort": "high"
+  },
+  "澪-068": {
+    "number": 42,
+    "pair": 2,
+    "arm": "D",
+    "model": "gpt-6-luna",
+    "effort": "high"
+  },
+  "澪-069": {
+    "number": 45,
+    "pair": 1,
+    "arm": "A",
+    "model": "gpt-6.2-sol",
+    "effort": "low"
+  },
+  "澪-070": {
+    "number": 45,
+    "pair": 1,
+    "arm": "D",
+    "model": "gpt-6.2-sol",
+    "effort": "low"
+  },
+  "澪-071": {
+    "number": 45,
+    "pair": 2,
+    "arm": "D",
+    "model": "gpt-6-luna",
+    "effort": "high"
+  },
+  "澪-072": {
+    "number": 45,
+    "pair": 2,
+    "arm": "A",
+    "model": "gpt-6-luna",
+    "effort": "high"
+  },
+  "澪-073": {
+    "number": 49,
+    "pair": 1,
+    "arm": "D",
+    "model": "gpt-6-luna",
+    "effort": "high"
+  },
+  "澪-074": {
+    "number": 49,
+    "pair": 1,
+    "arm": "A",
+    "model": "gpt-6-luna",
+    "effort": "high"
+  },
+  "澪-075": {
+    "number": 49,
+    "pair": 2,
+    "arm": "D",
+    "model": "gpt-6.2-sol",
+    "effort": "low"
+  },
+  "澪-076": {
+    "number": 49,
+    "pair": 2,
+    "arm": "A",
+    "model": "gpt-6.2-sol",
+    "effort": "low"
+  },
+  "澪-077": {
+    "number": 51,
+    "pair": 1,
+    "arm": "D",
+    "model": "gpt-6-luna",
+    "effort": "high"
+  },
+  "澪-078": {
+    "number": 51,
+    "pair": 1,
+    "arm": "A",
+    "model": "gpt-6-luna",
+    "effort": "high"
+  },
+  "澪-079": {
+    "number": 51,
+    "pair": 2,
+    "arm": "D",
+    "model": "gpt-6.2-sol",
+    "effort": "low"
+  },
+  "澪-080": {
+    "number": 51,
+    "pair": 2,
+    "arm": "A",
+    "model": "gpt-6.2-sol",
+    "effort": "low"
+  },
+  "澪-081": {
+    "number": 53,
+    "pair": 1,
+    "arm": "D",
+    "model": "gpt-6-luna",
+    "effort": "high"
+  },
+  "澪-082": {
+    "number": 53,
+    "pair": 1,
+    "arm": "A",
+    "model": "gpt-6-luna",
+    "effort": "high"
+  },
+  "澪-083": {
+    "number": 53,
+    "pair": 2,
+    "arm": "A",
+    "model": "gpt-6.2-sol",
+    "effort": "low"
+  },
+  "澪-084": {
+    "number": 53,
+    "pair": 2,
+    "arm": "D",
+    "model": "gpt-6.2-sol",
+    "effort": "low"
+  },
+  "澪-085": {
+    "number": 57,
+    "pair": 1,
+    "arm": "A",
+    "model": "gpt-6.2-sol",
+    "effort": "low"
+  },
+  "澪-086": {
+    "number": 57,
+    "pair": 1,
+    "arm": "D",
+    "model": "gpt-6.2-sol",
+    "effort": "low"
+  },
+  "澪-087": {
+    "number": 57,
+    "pair": 2,
+    "arm": "A",
+    "model": "gpt-6-luna",
+    "effort": "high"
+  },
+  "澪-088": {
+    "number": 57,
+    "pair": 2,
+    "arm": "D",
+    "model": "gpt-6-luna",
+    "effort": "high"
+  },
+  "澪-089": {
+    "number": 61,
+    "pair": 1,
+    "arm": "D",
+    "model": "gpt-6-luna",
+    "effort": "high"
+  },
+  "澪-090": {
+    "number": 61,
+    "pair": 1,
+    "arm": "A",
+    "model": "gpt-6-luna",
+    "effort": "high"
+  },
+  "澪-091": {
+    "number": 61,
+    "pair": 2,
+    "arm": "D",
+    "model": "gpt-6.2-sol",
+    "effort": "low"
+  },
+  "澪-092": {
+    "number": 61,
+    "pair": 2,
+    "arm": "A",
+    "model": "gpt-6.2-sol",
+    "effort": "low"
+  },
+  "澪-093": {
+    "number": 62,
+    "pair": 1,
+    "arm": "D",
+    "model": "gpt-6-luna",
+    "effort": "high"
+  },
+  "澪-094": {
+    "number": 62,
+    "pair": 1,
+    "arm": "A",
+    "model": "gpt-6-luna",
+    "effort": "high"
+  },
+  "澪-095": {
+    "number": 62,
+    "pair": 2,
+    "arm": "D",
+    "model": "gpt-6.2-sol",
+    "effort": "low"
+  },
+  "澪-096": {
+    "number": 62,
+    "pair": 2,
+    "arm": "A",
+    "model": "gpt-6.2-sol",
+    "effort": "low"
+  }
+}

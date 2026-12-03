@@ -1,6 +1,6 @@
 # 朝仓澪 R2｜动态语境省了材料，是否更像澪交给盲评
 
-**2026-12-04：C/D 已更新到试验 v2。** 看[审查修订、复测和新版盲评](review-v2.md)。本页下方是原 v1 的实验与判断，原始对白、指标及揭晓索引仍按 v1 保存。
+**2026-12-04：优先看[真实口语 v0.1](spoken-v01.md)。** 24 条独立原话，Luna high / Sol low 双模型 A/D 盲评。C/D v2 的[审查修订和工程复测](review-v2.md)另存。本页下方是原 v1 的实验与判断，原始对白、指标及揭晓索引仍按 v1 保存。
 
 **先开[主盲评](evidence/blind.md)，再读[两场补测](evidence/supplement/blind.md)。** 每张表只给情境、心境、关系和原始回答。完成评分后再开主批次[揭晓索引](evidence/answer-key.json)和补测[揭晓索引](evidence/supplement/answer-key.json)。
 
