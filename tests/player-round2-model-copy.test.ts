@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { fitRequest, mockSettings } from "../src/model/tasks.ts";
+import { fitRequest, mockSettings, readModelConfig } from "../src/model/tasks.ts";
 import { instructions, storyChoice } from "../src/model/language.ts";
 import { deliveredVoice, personaInstructions } from "../src/model/persona-expression.ts";
+
+import { p1RecordedPrompts } from "../tools/p1-recorded-prompts.ts";
 
 const config={defaults:mockSettings};
 test("日记的第一人称日常口吻不放宽事实、引用或可选目标约束",()=>{
@@ -22,4 +24,16 @@ test("角色口气允许不同意和换话题，不把无回应编成发言，�
   assert.match(fitRequest(config,ordinary).system,/自然换话题/);
   assert.deepEqual(deliveredVoice(ordinary,{say:"我倒觉得没必要。",refs:[]},[]),{text:"我倒觉得没必要。",refs:[]});
   assert.throws(()=>storyChoice({candidate:"read",narration:"不实旁白"},["read"]));
+});
+test("P1 封存提示仅由回放工具选择，不从玩家保存设置进入",()=>{
+  const archived={...config,recordedPromptRevision:p1RecordedPrompts};
+  const daily={task:"daily" as const,data:{goalMenu:[],evidence:[]}};
+  const dialogue={task:"express" as const,data:{profile:["人物投影 v1",""],evidence:[]}};
+  assert.ok(fitRequest(archived,daily).system.startsWith(p1RecordedPrompts.daily));
+  assert.ok(fitRequest(archived,dialogue).system.startsWith(p1RecordedPrompts.persona));
+  assert.doesNotMatch(fitRequest(archived,daily).system,/私人日记/);
+  assert.doesNotMatch(fitRequest(archived,dialogue).system,/自然换话题/);
+  assert.match(fitRequest(config,daily).system,/私人日记/);
+  assert.match(fitRequest(config,dialogue).system,/自然换话题/);
+  assert.throws(()=>readModelConfig(archived));
 });

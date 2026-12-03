@@ -15,6 +15,7 @@ import type { Person } from "../src/life/types.ts";
 import { mockSettings } from "../src/model/tasks.ts";
 import { storyView } from "../src/story/runtime.ts";
 import { digest, recordedAgentPort, MissingAgentResponse } from "./p0-agent-port.ts";
+import { p1RecordedPrompts } from "./p1-recorded-prompts.ts";
 
 const inputs = {
   neutral: "我刚看见晚霞像一块草莓布丁，想起你了。",
@@ -29,6 +30,9 @@ const verify = process.argv.includes("--verify");
 // Preserve the original P0 recordings. Later rulesets get a separate, explicit
 // dataset because changing a persona or authored graph changes the exact request.
 const edition = process.argv.includes("--p1") ? "p1" : "p0";
+// Verification regenerates the pre-revision P1 packet; preparing new requests
+// always exercises the current live instructions. No archive hashes are relaxed.
+const recordedPromptRevision = edition==="p1" && verify && !prepare ? p1RecordedPrompts : undefined;
 const dataDirectory = `research/${edition}/agent-run`;
 const bridge = recordedAgentPort(dataDirectory,route,prepare);
 // Persist repository-relative paths with `/`, independent of native file I/O.
@@ -38,6 +42,7 @@ const reportPaths = <T extends {request:string;response:string}>(entry:T) => ({
 const definition = officialTown();
 const settings = {...mockSettings,provider:"compatible" as const,baseURL:"http://127.0.0.1:1",model:"recorded-isolated-subagent",
   maxOutput:4096,inputBudget:16000,timeoutMs:120000};
+const modelConfig = recordedPromptRevision ? {defaults:settings,recordedPromptRevision} : {defaults:settings};
 const stateSummary = (engine:SimulationEngine) => {
   const state=interactionView(engine), person=engine.attribute("life.person.lead") as Person, story=storyView(engine);
   return {nowMs:engine.nowMs,trust:state.trust.lead??person.traits.trust,dependency:state.dependency.lead,
@@ -51,7 +56,7 @@ async function conversation(name:keyof typeof inputs) {
   const state = initial.world.attributes[STATE] as InteractionState;
   state.trust.lead=axes[name][0]; state.dependency.lead=axes[name][1];
   const engine=definition.restore(initial), before=stateSummary(engine);
-  const runner=new InteractionRunner(engine,definition.options,{defaults:settings},{compatible:bridge.port},1);
+  const runner=new InteractionRunner(engine,definition.options,modelConfig,{compatible:bridge.port},1);
   let firstStatus:string|undefined;
   try {
     command(engine,BEGIN,{id:"experiment-"+name,actor:"lead",input:inputs[name],choice:name==="help"?{type:"offer",key:"read"}:null});
@@ -93,7 +98,7 @@ async function confide() {
   engine.advanceVirtual((23*60+10)*MINUTE);
   assert.equal(interactionView(engine).intents.lead?.topic,confideTopic);
   const before=stateSummary(engine), timeline=interactionView(engine).timeline;
-  const runner=new InteractionRunner(engine,definition.options,{defaults:settings},{compatible:bridge.port},1,
+  const runner=new InteractionRunner(engine,definition.options,modelConfig,{compatible:bridge.port},1,
     {contact:false,accepts:j=>j.actor==="lead"&&(j.task==="understand"||j.task==="express")});
   try {
     command(engine,WORK,{op:"contact",actor:"lead",timeline});
@@ -116,7 +121,7 @@ async function offline() {
   const engine=definition.start(20261206), before=stateSummary(engine), boundaries:unknown[]=[];
   const target=engine.nowMs+2*DAY_MS;
   await advanceByDay(engine,target,{async settleDay(midnight) {
-    const runner=new InteractionRunner(engine,definition.options,{defaults:settings},{compatible:bridge.port},1,
+    const runner=new InteractionRunner(engine,definition.options,modelConfig,{compatible:bridge.port},1,
       {contact:false,accepts:j=>j.created===midnight&&(j.task==="story"||j.task==="daily")});
     try {await runner.run(); bridge.assertComplete();} finally {runner.close();}
     const state=interactionView(engine), story=storyView(engine);

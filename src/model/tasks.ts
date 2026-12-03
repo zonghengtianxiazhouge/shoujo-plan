@@ -1,9 +1,9 @@
 import { storyPlannerInstructions } from "./story-planner.ts";
 import { impressionInstructions } from "./self-impression.ts";
 import type { ModelPort, ModelResponse } from "./port.ts";
-import { instructions, tasks } from "./language.ts";
+import { instructions as currentInstructions, tasks } from "./language.ts";
 import type { Task, ModelInput } from "./language.ts";
-import { isPersonaExpression, personaInstructions } from "./persona-expression.ts";
+import { isPersonaExpression, personaInstructions as currentPersonaInstructions } from "./persona-expression.ts";
 import { scopeInstructions, visibleSpeechInput } from "./speech-scope.ts";
 import { row } from "../story/schema.ts";
 import { json } from "../core/json.ts";
@@ -13,7 +13,11 @@ export type ModelSettings = {
   provider: "mock" | "deepseek" | "compatible"; baseURL: string; model: string;
   jsonOutput: boolean; inputBudget: number; maxOutput: number; temperature: number; timeoutMs: number;
 };
-export type ModelConfig = { defaults: ModelSettings; tasks?: Partial<Record<Task, Partial<ModelSettings>>> };
+// An exact archived experiment can supply its frozen system prompt bases.
+// This is intentionally unavailable in readModelConfig or provider settings.
+export type RecordedPromptRevision = Readonly<{version:"p1-recorded-v1"; daily:string; persona:string}>;
+export type ModelConfig = { defaults: ModelSettings; tasks?: Partial<Record<Task, Partial<ModelSettings>>>;
+  recordedPromptRevision?: RecordedPromptRevision };
 export const mockSettings: ModelSettings = { provider: "mock", baseURL: "", model: "fixture", jsonOutput: false,
   inputBudget: 8192, maxOutput: 384, temperature: 0, timeoutMs: 15_000 };
 export const flashSettings: ModelSettings = { ...mockSettings, provider: "deepseek", baseURL: "https://api.deepseek.com",
@@ -55,6 +59,9 @@ export function settingsFor(config: ModelConfig, task: Task): ModelSettings {
   return s;
 }
 export function requestFor(config: ModelConfig, input: ModelInput): TaskRequest {
+  const revision = config.recordedPromptRevision;
+  const instructions = revision ? {...currentInstructions,daily:revision.daily} : currentInstructions;
+  const personaInstructions = revision?.persona ?? currentPersonaInstructions;
   const settings = settingsFor(config, input.task);
   const data = isPersonaExpression(input) ? visibleSpeechInput(input.data) : input.data;
   const system = input.task === "daily" && Array.isArray(data.goalMenu) ? instructions.daily +
