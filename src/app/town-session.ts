@@ -17,10 +17,11 @@ import { plannerClaims } from "../interaction/story-planner.ts";
 import { guardPersonalDefinition, guardPersonalInput, observePersonalAction, reviewPersonalGoals } from "../story/personal-goals.ts";
 import { assertGoalRestore } from "../story/goal-restore.ts";
 import { storyView } from "../story/runtime.ts";
+import type { InteractionOptions } from "../interaction/types.ts";
 
-export function officialTown() {
+export function officialTown(experiment: Pick<InteractionOptions,"appraisalRules"> = {}) {
   const life = townLife();
-  const options = interactionOptions();
+  const options = {...interactionOptions(),...experiment};
   options.cards = townCards;
   options.personas = Object.fromEntries(castIds.map(id => [id,{identity:cardIdentity(townCards[id]),interests:"",habits:"",values:""}]));
   options.claims = {...claims,"reading-promised":"和神明约好读一会儿书","reading-declined":"这次没有应下读书的建议",

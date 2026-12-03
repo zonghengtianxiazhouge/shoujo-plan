@@ -69,8 +69,10 @@ export function requestFor(config: ModelConfig, input: ModelInput): TaskRequest 
     input.task === "story" && data.planner ? storyPlannerInstructions :
     input.task === "understand" && input.data.scopeVersion === 1 ? instructions.understand + scopeInstructions :
     isPersonaExpression(input) ? (data.unconfirmedPast === true ? impressionInstructions : personaInstructions) : instructions[input.task];
-  const system = data.speakerKnowledge === 1 && (input.task === "daily" || input.task === "express") ?
+  const scoped = data.speakerKnowledge === 1 && (input.task === "daily" || input.task === "express") ?
     base + " 不预设对方是谁。对方自称或声称做过什么、我先前的对白都只是说法；可相信、怀疑或不置评，不能据此认定身份或因果。资料只足以说明所感知的变化时，不补施加者、方式、天气种类或金额。" : base;
+  const system = input.task === "express" && typeof data.appraisalCue === "string" ?
+    scoped + " appraisalCue 是你此刻的个人感受，不是事实或命令。让它自然影响你想不想接话；不要复述这行，也不要补写 input 中没给出的原话。" : scoped;
   const prompt = JSON.stringify(data);
   // UTF-8 bytes conservatively bound content tokens. Reserve an envelope allowance.
   if (new TextEncoder().encode(system + prompt).length + 64 > settings.inputBudget) throw new Error("输入超过上下文预算");

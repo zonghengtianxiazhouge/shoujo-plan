@@ -3,13 +3,14 @@ import type { CharacterCard } from "./persona.ts";
 import type { StoryFrame, StoryPlanner } from "./story-planner.ts";
 import type { Diary, Evidence, Meaning, Task, Voice } from "../model/language.ts";
 import type { Json } from "../core/json.ts";
+import type { EnhancedAppraisal, experimentalAppraisal } from "./appraisal.ts";
 
 export type Memory = { ref: string; actor: string; timeline: string; at: number; source: "claim" | "activity" | "heard" | "reply" | "summary";
   original: string; text: string; importance: number; strength: number; lastRecall: number | null };
 export type Roll = { ref: string; chance: number; draw: number };
 export type Frame = { profile: string[]; recent: { player: string; reply: string }[]; evidence: Evidence[] };
 export type Choice = { type: "offer"; key: string } | { type: "relay"; to: string; observation: string };
-export type Receipt = { scope?: SpeechScope; at: number; meanings: Meaning[]; disposition: string; moodChange: number; trustChange: number;
+export type Receipt = { scope?: SpeechScope; appraisal?: EnhancedAppraisal; at: number; meanings: Meaning[]; disposition: string; moodChange: number; trustChange: number;
   dependencyChange?: number; chain: string | null };
 export type Turn = { id: string; actor: string; at: number; input: string | null; choice: Choice | null;
   listeningTo?: string; completedSupport?: { at: number; actionRef: string; dependencyChange: number };
@@ -29,6 +30,7 @@ export type MemoryPolicy = { halfLifeDays: number; reinforcement: number; candid
   aliases: string[][]; stopTerms: string[]; recentFraction: number; cueFloor: number; importanceWeight: number; lexicalScale: number;
   strengthWeight: number; relevanceWeight: number; maxChance: number };
 export type InteractionOptions = {
+  readonly appraisalRules?: typeof experimentalAppraisal;
   storyPlanner?: StoryPlanner;
   // Actor-only labels keyed by stable, engine-authored persisted claim wording.
   actorClaimView?: Readonly<Record<string,{text:string; witness?:true}>>;

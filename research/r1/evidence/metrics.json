@@ -1,0 +1,82 @@
+{
+  "luna": {
+    "total": {
+      "attempts": 28,
+      "completed": 27,
+      "inputTokens": 19973,
+      "outputTokens": 7568,
+      "medianSuccessfulMs": 3565
+    },
+    "sharedUnderstanding": {
+      "attempts": 10,
+      "completed": 9,
+      "inputTokens": 4771,
+      "outputTokens": 2720,
+      "medianSuccessfulMs": 4012
+    },
+    "arms": {
+      "A1": {
+        "trials": 10,
+        "validatedUnderstanding": 9,
+        "modelDialogue": 9,
+        "downgrade": 0,
+        "attempts": 9,
+        "completed": 9,
+        "inputTokens": 7501,
+        "outputTokens": 2233,
+        "medianSuccessfulMs": 3506
+      },
+      "B1": {
+        "trials": 10,
+        "validatedUnderstanding": 9,
+        "modelDialogue": 9,
+        "downgrade": 1,
+        "attempts": 9,
+        "completed": 9,
+        "inputTokens": 7701,
+        "outputTokens": 2615,
+        "medianSuccessfulMs": 3699
+      }
+    }
+  },
+  "sol": {
+    "total": {
+      "attempts": 27,
+      "completed": 27,
+      "inputTokens": 20317,
+      "outputTokens": 1040,
+      "medianSuccessfulMs": 2370
+    },
+    "sharedUnderstanding": {
+      "attempts": 9,
+      "completed": 9,
+      "inputTokens": 5113,
+      "outputTokens": 500,
+      "medianSuccessfulMs": 3069
+    },
+    "arms": {
+      "A2": {
+        "trials": 9,
+        "validatedUnderstanding": 9,
+        "modelDialogue": 9,
+        "downgrade": 0,
+        "attempts": 9,
+        "completed": 9,
+        "inputTokens": 7502,
+        "outputTokens": 273,
+        "medianSuccessfulMs": 2302
+      },
+      "B2": {
+        "trials": 9,
+        "validatedUnderstanding": 9,
+        "modelDialogue": 9,
+        "downgrade": 0,
+        "attempts": 9,
+        "completed": 9,
+        "inputTokens": 7702,
+        "outputTokens": 267,
+        "medianSuccessfulMs": 2441
+      }
+    }
+  }
+}

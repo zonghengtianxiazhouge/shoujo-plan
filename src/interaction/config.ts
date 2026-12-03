@@ -3,8 +3,10 @@ import { integer } from "../core/json.ts";
 import type { LifeConfig } from "../life/types.ts";
 import type { InteractionOptions } from "./types.ts";
 import { validateStoryPlanner } from "./story-planner.ts";
+import { experimentalAppraisal } from "./appraisal.ts";
 
 export function validateOptions(life: LifeConfig, c: InteractionOptions) {
+  if (c.appraisalRules !== undefined && c.appraisalRules !== experimentalAppraisal) throw Error("事件评价规则集无效");
   const m = c.memory;
   for (const x of [m.reinforcement,m.recentFraction,m.cueFloor,m.importanceWeight,m.strengthWeight,m.relevanceWeight,m.maxChance])
     if (!Number.isFinite(x) || x < 0 || x > 1) throw new Error("记忆概率配置越界");

@@ -18,11 +18,13 @@ import { assertInteractionRestore, migrateInteractionSnapshot } from "./restore.
 import { remember } from "./memory.ts";
 import { validateOptions } from "./config.ts";
 import { initialDependency, settleCompletedSupport } from "./relationship.ts";
+import { experimentalAppraisal } from "./appraisal.ts";
 
 export function createInteractionRegistry(life: LifeConfig, stories: StoryOptions, config: InteractionOptions) {
   validateOptions(life,config);
   const current = stories.presentationLife ?? stories.resolveLife ?? (() => life);
-  const reg = createStoryRegistry(life, stories, {
+  const ruleset = config.appraisalRules === experimentalAppraisal ? {...life,id:life.id+"."+experimentalAppraisal} : life;
+  const reg = createStoryRegistry(ruleset, stories, {
     activity(ctx, change) {
       const life = current(ctx.getAttribute);
       const completed = change.facts.filter(f => f.phase === "complete" && (Object.hasOwn(life.experience,f.action) || f.origin?.startsWith("offer-")));

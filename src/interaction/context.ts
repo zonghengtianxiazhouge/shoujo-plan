@@ -78,6 +78,16 @@ export function validProfile(life: LifeConfig, config: InteractionOptions, who: 
     lines.at(-1) === new Date(at).toISOString().slice(0,16).replace("T"," ");
 }
 
+export function activeGoalLabels(life: LifeConfig, config: InteractionOptions, ctx: SimulationContext, actor: string) {
+  const story = ctx.getAttribute(STORY) as StoryState;
+  const active = (id: string) => Boolean(story.active[id] && story.active[id]!.status !== "paused");
+  const goals = (config.cards?.[actor]?.goals ?? []).filter(g => active(g.id)).map(g => g.label);
+  const focus = lifeActor(ctx,actor).development?.focus;
+  const current = focus && life.personal?.[actor]?.goals.find(g => g.key === focus.key);
+  if (current && focus && active(focus.id)) goals.push(current.label);
+  return goals;
+}
+
 export function profile(life: LifeConfig, config: InteractionOptions, ctx: SimulationContext, s: InteractionState, actor: string) {
   const p = lifeActor(ctx, actor), v = project(life, p, ctx.nowMs);
   const level = (n:number) => n<config.bands[0] ? 0 : n<config.bands[1] ? 1 : 2;
@@ -92,14 +102,10 @@ export function profile(life: LifeConfig, config: InteractionOptions, ctx: Simul
   const currentTraits = {...p.traits};
   for (const [key,practice] of Object.entries(p.development?.practice ?? {})) currentTraits["habit-"+key] = practice.strength;
   if (card) {
-    const story = ctx.getAttribute(STORY) as StoryState;
     // Shared coordinates alone establish neither perception nor identity.
     const speakingWith = place!==null && p.active.some(run=>run.counterpart &&
       life.actions[run.id]!.channels.includes("speech") && lifePeerPlace(life,ctx,run.counterpart)===place);
-    const goals = card.goals.filter(g => story.active[g.id] && story.active[g.id]!.status !== "paused").map(g => g.label);
-    const focus = p.development?.focus;
-    const current = focus && rules?.goals.find(g => g.key === focus.key);
-    if (focus && current && story.active[focus.id] && story.active[focus.id]!.status !== "paused") goals.push(current.label);
+    const goals = activeGoalLabels(life,config,ctx,actor);
     extra.push(describe("日常轻松感",v.ordinary.ease ?? 50),describe("长期轻松感",p.mood.lasting.ease ?? 50),
       "个人目标："+goals.join("；"),speakingWith ? "同处人物：正在与自己交谈的人" : "同处人物：","人物投影 v1");
   }

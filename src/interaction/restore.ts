@@ -19,6 +19,8 @@ import { allowedRefs } from "./work.ts";
 import { evidence, validProfile } from "./context.ts";
 import { confideTopic, dependencyEvent, initialDependency, isListeningReply, legacyChatTopic, shareTopic, supportedAction } from "./relationship.ts";
 import { assertStoryFrames } from "./story-planner.ts";
+import { evaluateHeard, experimentalAppraisal, heardImpact } from "./appraisal.ts";
+import type { AppraisalSubject, HearingSource } from "./appraisal.ts";
 
 // A v1 world contains no evidence of past reliance. Seed at import, retaining
 // original receipts, pending expressions, frozen profiles, journals and clocks.
@@ -60,6 +62,7 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
   }
   const expressions = new Map<string, ReturnType<typeof row>>();
   const hearings = new Map<string, ReturnType<typeof row>>();
+  const hearingSources = new Map<string, HearingSource>();
   for (const h of snapshot.journal) {
     if (h.kind !== "behavior" || h.id !== WORK) continue;
     const work = h.payload;
@@ -71,7 +74,17 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
     const results = work.task === "express" ? expressions : hearings;
     if (h.atMs !== (work.task === "express" ? turn?.reply?.at : turn?.receipt?.at) || results.has(job.owner)) continue;
     const value = work.value;
-    if (value && typeof value === "object" && !Array.isArray(value)) results.set(job.owner,value);
+    if (value && typeof value === "object" && !Array.isArray(value)) {
+      results.set(job.owner,value);
+      if (config.appraisalRules === experimentalAppraisal && work.task === "understand" &&
+          (work.mode === "mock" || work.mode === "model")) {
+        const f = work.appraisalFallback;
+        if (f === undefined) hearingSources.set(job.owner,work.mode === "model" ? "model" : "program");
+        else if (!turn?.choice && work.mode === "mock" &&
+            (f === "invalid" || f === "unavailable" || f === "timeout") && sameJson(value,{items:[]}))
+          hearingSources.set(job.owner,f);
+      }
+    }
   }
   const required = new Set<string>();
   identifier(s.timeline); time(s.since);
@@ -165,6 +178,21 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
       meanings({items:r.meanings}, t.input!);
       const recorded = hearings.get(id);
       check(sameJson(r.scope, recorded?.scope === undefined ? undefined : recordedHearing(recorded, t.input!).scope), "意图分流与实际理解回执不符");
+      if (config.appraisalRules === experimentalAppraisal) {
+        const a = r.appraisal, source = hearingSources.get(id);
+        const subject = a?.subject as AppraisalSubject | undefined;
+        const ownGoals = [...config.cards?.[t.actor]?.goals ?? [],...life.personal?.[t.actor]?.goals ?? []].map(g=>g.label);
+        if (!a || !subject || !source || !recorded ||
+            ![subject.ease,subject.trust,subject.temperament,subject.autonomy].every(n=>ratio(n/100) && typeof n === "number") ||
+            !Array.isArray(subject.goals) || subject.goals.length > 7 || !subject.goals.every(g=>ownGoals.includes(g)) ||
+            !sameJson(r.meanings,recorded.scope === undefined ? meanings(recorded,t.input!) : recordedHearing(recorded,t.input!).items))
+          throw new Error("交流存档无效：事件评价缺少本人证据");
+        const expected = evaluateHeard({event:id,actor:t.actor,timeline:s.timeline,at:r.at,original:t.input!,
+          source,items:r.meanings,scope:r.scope},subject,experimentalAppraisal);
+        const impact = heardImpact(expected,subject,config);
+        check(sameJson(a,expected) && r.trustChange === impact.trust &&
+          Math.abs(r.moodChange) <= Math.abs(impact.mood)+1e-9 && r.moodChange*impact.mood >= 0, "事件评价与结算不符");
+      } else check(r.appraisal === undefined,"旧规则集不能载入试验评价");
       if (r.scope !== undefined) {
         check(config.cards?.[t.actor], "旧角色不能载入正式意图槽");
         readScope(r.scope, t.input!);
