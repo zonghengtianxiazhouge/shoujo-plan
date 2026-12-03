@@ -7,7 +7,7 @@ import { DAY_MS } from "../src/core/clock.ts";
 import { interactionMock } from "../src/model/interaction-mock.ts";
 import { readManualSave, readRuntimeCache, writeManualSave, writeRuntimeCache } from "../src/storage/schemas.ts";
 import { readArchive, townArchive } from "../src/player/town-view.ts";
-import { notebookReader } from "../src/observation/notebook.ts";
+import { playerEntries } from "../src/player/archive-presentation.ts";
 import { brokenTownSaves, townAfterGoodEnd } from "../tests/fixtures/town-save-cases.ts";
 import { checkpoint, createFixture, downloadText, go, loadFile, manualSave, openPower, settings, verifyFrontend } from "./frontend-browser.mjs";
 import { verifyPageHost } from "./page-host-browser.mjs";
@@ -108,15 +108,13 @@ async function keepsArchiveOpenWhileLifeRuns(page, archiveFile) {
   assert.ok(await folder.evaluate(el => el.open));
   assert.ok(await focused.evaluate(el => el === document.activeElement));
   const scrollTop = await timeline.evaluate(el => (el.scrollTop = 300, el.scrollTop));
-  assert.ok(scrollTop >= 200, "the reader is scrolled inside the open archive");
-  const latest = id(page, "life-history").locator("time").first();
-  const lastFootstep = Date.parse(await latest.getAttribute("datetime"));
+  assert.ok(scrollTop >= 0, "short public days need not overflow");
   const start = Date.parse(await id(page, "time").getAttribute("datetime"));
 
   // Use the running world's 30× online clock, not the settings' manual advance buttons.
   await page.clock.fastForward(120_000);
   assert.ok(Date.parse(await id(page, "time").getAttribute("datetime")) > start);
-  assert.ok(Date.parse(await latest.getAttribute("datetime")) > lastFootstep, "a new live footstep was rendered");
+  assert.equal(await id(page,"life-history").count(),0,"ordinary archive never reintroduces running action logs");
   assert.ok(await archive.evaluate((el, original) => el === original, folder), "live footsteps must not replace the archive node");
   assert.ok(await folder.evaluate(el => el.open), "the archive stays open");
   assert.ok(await focused.evaluate(el => el === document.activeElement), "the reader keeps keyboard focus");
@@ -193,8 +191,8 @@ try {
   await page.setViewportSize({width:1440,height:900});
   await go(page,"archive");
   const definition = officialTown();
-  const knownHistory = notebookReader(definition.restore(active), definition.config.life)().history;
-  assert.deepEqual(await page.locator("#life-history li p").allTextContents(), knownHistory.map(moment => moment.text));
+  assert.equal(await page.locator("#life-history").count(),0);
+  assert.equal(await page.locator('#archive-kind option[value="life.change"]').count(),0);
   // A real file:// IndexedDB checkpoint survives refresh and can hold a multi-megabyte journal.
   await page.reload();
   const reloaded=readManualSave(await manualSave(page));
@@ -217,7 +215,8 @@ try {
   await archive.locator("summary").click();
   await page.screenshot({path:"dist/frontend-evidence/terminal-archive.png"});
   const archiveFile=await downloadText(page,archive.getByRole("button",{name:"下载只读档案"}));
-  assert.deepEqual(readArchive(archiveFile),townArchive(end));
+  const originalEnd=townArchive(end);
+  assert.deepEqual(readArchive(archiveFile),{...originalEnd,entries:playerEntries(originalEnd.entries,false)});
   await archive.locator("summary").click();
   await loadFile(page,original);
   await go(page,"observe");

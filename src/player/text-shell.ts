@@ -65,7 +65,9 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
   const el=<T extends HTMLElement=HTMLElement>(id:string)=>root.querySelector<T>("#"+id)!;
   const nav=root.querySelector<HTMLElement>(".shell-navigation")!;nav.id="shell-nav";
   let view=world.observe(),active:Route="observe",sending=false,seenReply="",dismissedPreview="",replyChecked=false;
-  const reading=createReadingPages(world,()=>view,route=>navigate(route as Route,true));
+  const reading=createReadingPages(world,()=>view,route=>navigate(route as Route,true),()=>{
+    navigate("settings",true);settings.select("saves");el<HTMLInputElement>("load-file").click();
+  });
   const conversation=createConversationPage(world,refresh);
   const settings=createSettingsPage(world,()=>view,kind=>{
     if(kind==="load"){

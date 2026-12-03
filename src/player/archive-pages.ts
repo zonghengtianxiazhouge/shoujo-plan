@@ -1,5 +1,6 @@
+import { publicArchiveKinds, fullArchiveKinds } from "./archive-presentation.ts";
 import { DAY_MS } from "../core/clock.ts";
-import { archiveKinds, maxImportChars } from "../storage/timeline.ts";
+import { maxImportChars } from "../storage/timeline.ts";
 import type { PlayerRuntime } from "./runtime.ts";
 import { downloadFile, element, setText, timeLabel } from "./reading-elements.ts";
 
@@ -14,7 +15,7 @@ function button(id:string,label:string) {
 export function createDateArchive(world:PlayerRuntime) {
   const node=element("section","archive-reader");
   const branch=element("select"),date=element("input"),kind=element("select");branch.id="archive-branch";date.id="archive-date";date.type="date";
-  kind.id="archive-kind";kind.append(new Option("重要记录","important"),new Option("全部记录",""),...Object.entries(archiveKinds).map(([id,label])=>new Option(id==="life.action"?"行动记录":label,id)));
+  kind.id="archive-kind";let full:boolean|undefined;
   const fields=element("div","archive-fields"),dateButtons=element("div","archive-actions");
   const earlier=button("archive-previous","前一天"),later=button("archive-next","后一天"),latest=button("archive-latest","最近一天");
   dateButtons.append(earlier,later,latest);fields.append(labeled("时间线",branch),labeled("日期",date),labeled("内容",kind));
@@ -30,6 +31,12 @@ export function createDateArchive(world:PlayerRuntime) {
   node.hidden=!book;
   function refresh() {
     if (!book) return;
+    if (full!==world.transparent) {
+      full=world.transparent;
+      const previous=kind.value, kinds=full ? fullArchiveKinds : publicArchiveKinds;
+      kind.replaceChildren(new Option("按时间阅读",""),...Object.entries(kinds).map(([id,label])=>new Option(label,id)));
+      if (Object.hasOwn(kinds,previous)) kind.value=previous;
+    }
     const choices=book.choices(), selected=choices.find(c=>c.key===selectedId)??choices[0]!;
     selectedId=selected.key;
     const label=(id:string)=>id.slice(-6).toUpperCase();
@@ -47,14 +54,14 @@ export function createDateArchive(world:PlayerRuntime) {
       (origin.parent?"从 "+label(origin.parent)+" 的手动存档":"从没有来源编号的手动存档")+"继续，分支时刻为 "+isoDate(origin.forkAt)+" "+timeLabel(origin.forkAt)+"。";
     setText(info,lineage+" 本机保留最近的历史时间线，可下载长期保存。");
     const day=Math.floor(Date.parse(chosen+"T00:00:00Z")/DAY_MS);
-    const rows=book.day(selectedId,day).filter(e=>kind.value==="important" ? e.id!=="life.action" && e.id!=="life.portrait" && (e.id!=="life.change" || /^.{1,24}对.{1,24}的(?:依赖|信任|关系)/u.test(String(e.payload))) : !kind.value || e.id===kind.value);
+    const rows=book.day(selectedId,day).filter(e=>!kind.value || e.id===kind.value);
     const content=JSON.stringify([selectedId,chosen,kind.value,rows]);
     if (content!==entriesKey) {
       entriesKey=content;
       entries.replaceChildren(...rows.map(e=>{
         const row=element("li"),clock=element("time","",timeLabel(e.atMs)),text=element("div");
         clock.dateTime=new Date(e.atMs).toISOString();clock.title=clock.dateTime;
-        const tag=element("span","archive-kind",archiveKinds[e.id as keyof typeof archiveKinds]+(e.visibility?" · 全知视角":""));
+        const tag=element("span","archive-kind",fullArchiveKinds[e.id as keyof typeof fullArchiveKinds]+(e.visibility?" · 全知视角":""));
         text.append(tag,element("p","",String(e.payload)));row.append(clock,text);return row;
       }));
     }
@@ -83,11 +90,11 @@ export function createDateArchive(world:PlayerRuntime) {
       if(file.size>maxImportChars*4)throw Error("人生档案文件太大");
       const id=world.openArchiveFile(await file.text());
       if (id) {selectedId=id;selectedDate="";}
-      message=id?"已打开只读时间线。":"已收录只读结局档案。";
+      message=id?"已打开历史档案。":"已收录只读结局档案。";
     } catch {message="档案未能打开，请检查文件格式和大小。当前进度未改变。";}
     refresh();
   };
-  function clear(){entries.replaceChildren();entriesKey="";}
+  function clear(){entries.replaceChildren();entriesKey="";kind.replaceChildren();full=undefined;}
   return {node,refresh,clear,reset(){selectedId="";selectedDate="";message="";clear();}};
 }
 

@@ -25,9 +25,9 @@ try {
   await openPower(p);assert.match(await el("holdings").innerText(),/^澪的余额：\d+ 元$/u);
   assert.equal(await p.getByRole('button',{name:'降下神谕'}).count(),1);assert.equal(await el("give-coins").getAttribute("disabled"),"");await el("dismiss").click();
   await go(p,"diary");assert.match(await el("page-diary").innerText(),/今日尚未记录/);
-  await go(p,"archive");assert.equal(await el("archive-kind").inputValue(),"important");
-  assert.equal(await p.locator(".archive-action-history").getAttribute("open"),null);assert.match(await el("archive-day-entries").innerText(),/对话/);
-  await el("archive-kind").selectOption("life.action");assert.match(await el("archive-day-entries").innerText(),/行动/);
+  await go(p,"archive");assert.equal(await el("archive-kind").inputValue(),"");
+  assert.equal(await p.locator(".archive-action-history").count(),0);assert.match(await el("archive-day-entries").innerText(),/对话/);
+  assert.deepEqual(await el("archive-kind").locator("option").allTextContents(),["按时间阅读","经历","对话","日记","你的干预","结局"]);
   await go(p,"people");assert.equal(await el("character-inspector").isVisible(),false);
   await settings(p,"general");await el("transparent-mode").check();await go(p,"people");
   assert.match(await el("character-inspector").innerText(),/身心状态/);assert.doesNotMatch(await el("character-inspector").textContent(),/最近一次行动选择|得分/);
@@ -38,5 +38,5 @@ try {
   await settings(p,"models");assert.match(await el("settings-models").innerText(),/可能产生费用/);
   await go(p,"observe");assert.equal(await el("prose").innerText(),prose);
   assert.deepEqual(errors,[]);assert.deepEqual(misses,[]);
-  console.log("PASS file:// 正式入口，冻结同一时刻：七页、未送达重试保留原文、用户原话、神谕金额与权限、日记、重要/行动档案、全知与调试隔离、未知天气、零外部请求。");
+  console.log("PASS file:// 正式入口，冻结同一时刻：七页、未送达重试保留原文、用户原话、神谕金额与权限、日记、普通档案分层、全知与调试隔离、未知天气、零外部请求。");
 } finally {await browser.close();}

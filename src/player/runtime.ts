@@ -1,3 +1,5 @@
+import { offlineReviewBook } from "./offline-review.ts";
+import { playerEntries } from "./archive-presentation.ts";
 import { initialVirtualTime, OnlineSession, reserveOfflineTarget, resumeCached } from "../app/session.ts";
 import { advanceByDay } from "../adapters/offline-simulation.ts";
 import { SimulationAdvanceError } from "../core/engine.ts";
@@ -106,8 +108,11 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
     return inspected.value;
   }
   const timelines = formal ? timelineBook(current,life,()=>transparent,cachedTimeline,timelineStore) : undefined;
+  const offlineReview=offlineReviewBook();
+  const writtenDates=()=>game?.journal().diaryEntries.map(p=>p.date)??[];
   let archives: HistoryArchive[] = [], archived: typeof current | undefined, encodedArchives:string[]=[];
   let archiveNotice="", latestEnding:HistoryArchive|undefined;
+  const fullArchives=new WeakMap<HistoryArchive,HistoryArchive>();
   const ordinaryArchives=new WeakMap<HistoryArchive,HistoryArchive>();
   if (archiveStore) {
     try {
@@ -182,7 +187,8 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
   function retainEnding(a:HistoryArchive) {
     const encoded=encodeArchive(a);
     if (endingRecords().some(existing=>encodeArchive(existing)===encoded ||
-        encodeArchive({...existing,entries:visibleEntries(existing.entries,false)})===encoded)) return;
+        encodeArchive({...existing,entries:visibleEntries(existing.entries,false)})===encoded ||
+        [true,false].some(mode=>encodeArchive({...existing,entries:playerEntries(existing.entries,mode)})===encoded))) return;
     latestEnding=a;
     if (archiveStore) try {
       const next=[...encodedArchives,encodeArchive(a,false)], file=JSON.stringify(next);
@@ -212,6 +218,7 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
     if (closed || fault || suspendedAt !== undefined || offlineTarget === undefined || !game) return Promise.resolve();
     if (interactionDone) return interactionDone.then(continueOffline);
     const controller = new AbortController(), active = game, target = offlineTarget;
+    if (timelines) offlineReview.begin(current.nowMs,writtenDates);
     offlineController = controller;
     waitingForModel = false;
     const unavailable = new Set<string>();
@@ -225,6 +232,7 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
       }} : {})
     }).then(result => {
       if (controller.signal.aborted || result !== "complete") return;
+      if (timelines) offlineReview.complete(current.nowMs,writtenDates,timelines.publicRange);
       active.deferOfflineThrough(current.nowMs);
       offlineTarget = undefined;
       checkedRevision = -1;
@@ -266,6 +274,7 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
   void continueOffline();
   return {
     playbackMemory,
+    get returnReview(){return offlineReview.card;}, dismissReview:offlineReview.dismiss,
     get game() { return game; }, get busy() { return busy || !!offlineWork && !waitingForModel; }, get ended() { return current.ended; }, formal,
     interact, activate() { automatic = true; },
     get waitingForModel() { return waitingForModel; },
@@ -301,16 +310,16 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
     get transparent(){return transparent;},
     setTransparent(value:boolean){transparent=formal && value;inspected=undefined;inspection=undefined;},
     archives: () => endingRecords().map(a=>{
-      if (transparent) return a;
-      if (!ordinaryArchives.has(a)) ordinaryArchives.set(a,{...a,entries:visibleEntries(a.entries,false)});
-      return ordinaryArchives.get(a)!;
+      const memo=transparent?fullArchives:ordinaryArchives;
+      if (!memo.has(a)) memo.set(a,{...a,entries:playerEntries(a.entries,transparent)});
+      return memo.get(a)!;
     }),
-    archiveFile: (a:HistoryArchive) => encodeArchive({...a,entries:visibleEntries(a.entries,transparent)}),
+    archiveFile: (a:HistoryArchive) => encodeArchive({...a,entries:playerEntries(a.entries,transparent)}),
     get notice() {
       return fault || (cache==="protected" && cacheReason
         ? "运行缓存无法读取："+cacheReason+"。原缓存已保留，请读取可用的手动存档。"
         : cacheNotices[cache]) || (waitingForModel ? "离开期间有日记尚未生成。你可以连接模型，或不连接、先继续生活。" :
-          offlineTarget !== undefined ? "正在同步离开期间的生活…" : batchError);
+          offlineTarget !== undefined ? "正在回顾这段时间…" : batchError);
     },
     get canRecoverCache() { return canRecover(); },
     recoverCache() {
@@ -340,6 +349,7 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
       rememberEnding();
       timelines?.fork(loaded,data.timeline);
       stopOffline();
+      offlineReview.clear();
       game?.close(); current = loaded; game = bindGame();
       if(data.transfer)playbackMemory.transfer=data.transfer;else delete playbackMemory.transfer;
       game?.deferOfflineThrough(current.nowMs);

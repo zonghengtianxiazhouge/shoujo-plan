@@ -1,3 +1,4 @@
+import { endingHeading } from "./archive-presentation.ts";
 import type { HistoryArchive } from "../core/world.ts";
 import type { Observation } from "../observation/types.ts";
 import type { PlayerRuntime } from "./runtime.ts";
@@ -17,23 +18,49 @@ function emptyState(title:string,body:string) {
 }
 
 /** Read-only pages consume the existing player projections, never the save or the simulation internals. */
-export function createReadingPages(world:PlayerRuntime,view:()=>Observation,navigate?:(route:string)=>void) {
+export function createReadingPages(world:PlayerRuntime,view:()=>Observation,navigate?:(route:string)=>void,openLoad?:()=>void) {
   const observe=pageSection("observe");observe.classList.add("observe-page");
   observe.setAttribute("aria-label","生活观察");
   observe.innerHTML=`<div id="text-view" class="observation-layout"><article class="observation-reading">
     <div class="observation-heading"><span class="location-symbol">${icon("place")}</span><h2 id="text-place"></h2></div>
     <div class="observation-activity"><span id="text-person"></span><span class="activity-dot" aria-hidden="true"></span><strong id="text-action"></strong></div>
     <div id="prose" class="reading-prose"></div><div id="nearby-people" class="nearby-people" hidden></div>
-    <p id="life-ending" class="ending-note" role="status" hidden></p></article>
+    </article>
     <aside class="observation-companion" aria-label="此刻的生活">
       <section class="observation-card"><header>${icon("people")}<h3>在这里</h3></header><ul id="observation-people"></ul></section>
       <section class="observation-card"><header>${icon("history")}<h3>最近的足迹</h3></header><ol id="observation-history"></ol><p id="observation-history-empty" class="muted">暂无记录</p></section>
       <section class="observation-card observation-journal"><header>${icon("memory")}<h3>日记</h3></header><p id="observation-journal-preview"></p><p id="observation-journal-source" class="source-note" hidden></p><button type="button" class="text-button" id="observation-open-diary">翻开日记</button></section>
     </aside></div>`;
   const obs=<T extends HTMLElement=HTMLElement>(id:string)=>observe.querySelector<T>("#"+id)!;
+  const endCard=element("section","ending-note"),endTitle=element("h2"),endBody=element("p"),endActions=element("div","archive-actions");
+  endCard.id="life-ending";endCard.hidden=true;endTitle.id="ending-title";endCard.setAttribute("aria-labelledby",endTitle.id);
+  for(const [label,act] of [["回顾往昔",()=>navigate?.("archive")],["读取存档",()=>openLoad?.()]] as const){
+    const b=element("button","ui-button",label);b.type="button";b.onclick=act;endActions.append(b);
+  }
+  let dismissGood=false;
+  const goOn=element("button","ui-button","继续观察");goOn.type="button";goOn.onclick=()=>{dismissGood=true;endCard.hidden=true;};
+  const reviews=element("aside","observation-reviews");reviews.setAttribute("aria-label","生活回顾");
+  endCard.append(endTitle,endBody,endActions,goOn);reviews.append(endCard);observe.prepend(reviews);
+  const recap=element("section","ending-note"),recapTitle=element("h2","","离开的这段时间"),recapDates=element("p"),recapMoments=element("ul"),
+    recapDiaries=element("p"),recapEmpty=element("p","","这段时间没有新的重要记录。"),recapClose=element("button","ui-button","继续观察");
+  recap.id="offline-review";recap.hidden=true;recapTitle.id="offline-review-title";recap.setAttribute("aria-labelledby",recapTitle.id);
+  recapClose.type="button";recapClose.onclick=()=>{world.dismissReview();recap.hidden=true;observe.focus({preventScroll:true});};
+  recap.append(recapTitle,recapDates,recapMoments,recapDiaries,recapEmpty,recapClose);reviews.append(recap);
+  let seenReview:PlayerRuntime["returnReview"];
+  function renderRecap(){
+    const r=world.returnReview;recap.hidden=!r;
+    if(!r || r===seenReview)return;
+    seenReview=r;
+    const format=(at:number)=>new Date(at).toISOString().slice(0,10);
+    setText(recapDates,format(r.from)===format(r.through)?format(r.from):format(r.from)+" 至 "+format(r.through));
+    recapMoments.replaceChildren(...r.moments.map(m=>element("li","",m)));recapMoments.hidden=!r.moments.length;
+    recapDiaries.hidden=!r.diaries;setText(recapDiaries,r.diaries?"澪写了 "+r.diaries+" 篇日记。":"");
+    recapEmpty.hidden=!!(r.moments.length||r.diaries);
+  }
   let proseKey="",companionsKey="",recentKey="";
   obs<HTMLButtonElement>("observation-open-diary").onclick=()=>navigate?.("diary");
   function renderObserve() {
+    renderRecap();
     const v=view();setText(obs("text-place"),v.place);setText(obs("text-person"),v.people[0].name);setText(obs("text-action"),v.people[0].activity);
     const key=JSON.stringify(v.paragraphs);
     if(key!==proseKey){proseKey=key;obs("prose").replaceChildren(...v.paragraphs.map(p=>element("p","",p)));}
@@ -63,9 +90,9 @@ export function createReadingPages(world:PlayerRuntime,view:()=>Observation,navi
     setText(obs("observation-journal-preview"),preview ? preview.slice(0,70)+(preview.length>70?"…":"") : world.ended ? "这一段生活已停在这里，已有的记录都还留着。" : "今日尚未记录");
     const source=obs("observation-journal-source");source.hidden=!latest;
     setText(source,latest?dateLabel(latest.date):"");
-    const ending=world.game?.ending(),note=obs("life-ending");note.hidden=!ending;
-    setText(note,ending ? ending.kind==="good" ? "GOOD END · 澪还有想做的事。日子可以继续。" :
-      "BAD END · 澪离开了小镇，再没有回到原来的学校。可以在档案中回顾这段人生，或从设置读取先前的存档。" : "");
+    const ending=world.game?.ending();
+    endCard.hidden=!ending || (ending.kind==="good" && dismissGood);goOn.hidden=ending?.kind!=="good";
+    if(ending){setText(endTitle,endingHeading(ending.kind));endBody.hidden=ending.kind!=="good";setText(endBody,ending.kind==="good"?"澪的故事，还在继续。":"");endActions.hidden=ending.kind!=="bad";}
   }
 
   const map=createTownMap(world,view),town=map.node;
@@ -123,22 +150,10 @@ export function createReadingPages(world:PlayerRuntime,view:()=>Observation,navi
   }
 
   const archive=pageSection("archive");archive.append(pageHeading("档案"));
-  const archiveFolders=element("div","archive-folders"),historyHeading=element("summary","section-label","行动记录"),history=element("ol","life-timeline");
-  const dateArchive=createDateArchive(world);
-  const actionHistory=element("details","archive-action-history");history.id="life-history";actionHistory.append(historyHeading,history);archive.append(dateArchive.node,archiveFolders,actionHistory);
-  let historyKey="";
+  const archiveFolders=element("div","archive-folders"),dateArchive=createDateArchive(world);
+  archive.append(dateArchive.node,archiveFolders);
   const folders=new Map<HistoryArchive,HTMLDetailsElement>();
-  function renderLifeHistory(){
-    // A character's own observation is not automatically something the player knows.
-    // The short recent list keeps its own reading position alongside the dated archive.
-    const moments=world.notebook().history;
-    const key=JSON.stringify(moments);if(key===historyKey)return;historyKey=key;
-    history.replaceChildren(...moments.map(m=>{const row=element("li"),when=element("time","",dayLabel(m.at)+" · "+timeLabel(m.at));
-      when.dateTime=new Date(m.at).toISOString();row.append(when,element("p","",m.text));return row;}));
-    if(!moments.length){const row=element("li");row.append(element("p","muted","暂无记录"));history.append(row);}
-  }
   function renderArchive(){
-    renderLifeHistory();
     dateArchive.refresh();
     // The runtime returns a fresh list of the same immutable records. Keep their existing DOM in place.
     const archives=world.archives().reverse(), records=new Set(archives);
@@ -177,5 +192,5 @@ export function createReadingPages(world:PlayerRuntime,view:()=>Observation,navi
     refresh(id:string){renders[id]?.();},
     destroy(){map.destroy();},
     modeChanged(){inspector.clear();dateArchive.clear();for(const node of folders.values())node.remove();folders.clear();},
-    reset(){setText(diaryNotice,"");actionHistory.open=false;selectedDate=null;inspector.clear();dateArchive.reset();map.reset();proseKey=companionsKey=recentKey=peopleKey=diaryKey=historyKey="";}};
+    reset(){dismissGood=false;setText(diaryNotice,"");selectedDate=null;inspector.clear();dateArchive.reset();map.reset();proseKey=companionsKey=recentKey=peopleKey=diaryKey="";}};
 }

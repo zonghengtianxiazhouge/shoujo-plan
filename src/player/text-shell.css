@@ -613,3 +613,9 @@ html[data-text-shell][data-motion="reduced"] .text-shell button:enabled:is(:hove
 }
 
 @media(max-width:370px) { .inspector-metrics { grid-template-columns:minmax(0,1fr); } }
+
+/* Outside the text renderer, shared by both observation views. */
+.observation-reviews > section { margin: 0 auto 12px; max-width: var(--ui-wide); }
+[data-3d] > .observation-reviews:has(> section:not([hidden])) { position:absolute; z-index:3; inset:18% max(14px,12%) auto; max-height:65%; overflow:auto; }
+.observation-reviews h2 { font:600 clamp(19px,2.5vw,28px)/1.45 var(--serif); margin:0 0 8px; }
+[data-3d] .observation-reviews > section {background:var(--ui-surface);box-shadow:var(--ui-control-shadow);}
