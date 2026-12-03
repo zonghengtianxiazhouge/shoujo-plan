@@ -116,6 +116,7 @@ class Skeleton:
         self.pos = {None:V((0,0,0))}
         self.rot = {None:Q()}
         self.hands = {}
+        self.open_digits = {}
         self.props = {}
         self.misses = {}
         for b in self.bones:
@@ -227,7 +228,7 @@ class Skeleton:
         return center+(self.pos['hand.'+side]-wrist)
 
 
-def pose(r,name,posture,t):
+def pose(r,name,posture,t,*,head=None,hands=None):
     r.reset()
     a = TAU*t
     wind = sin(a)
@@ -272,7 +273,7 @@ def pose(r,name,posture,t):
         tilt = -5*turn
     elif name in ('stand','sit'):
         hips.x = (.003 if seated else .009)*sin(a)
-    lean,twist,pitch,tilt,yaw = activity_head(name,t,lean,twist,pitch,tilt,yaw)
+    lean,twist,pitch,tilt,yaw = (head or activity_head)(name,t,lean,twist,pitch,tilt,yaw)
     lie = 0
     if bed:
         lie = 1 if name == 'sleep' else smooth(.36,.95,progress)
@@ -311,7 +312,7 @@ def pose(r,name,posture,t):
         else:
             swing_y = .113*swing
             wrist = shoulder+V((.103*s,swing_y-.040,-.423+.031*swing*swing))
-            lap = V((.122*s,-.179,.628))
+            lap = V((.122*s,-.179,.637))
             wrist = wrist.lerp(lap,sit)
             hang = r.hand_rot(side,(0,swing*.34-.19,-1),(s*.24,-1,.2))
             rest = r.hand_rot(side,(-s*.68,-1,-.23),(-s,.55,.15))
@@ -319,14 +320,14 @@ def pose(r,name,posture,t):
             if lie:
                 # Fold hands on top of the cardigan as the torso reclines.
                 b=smooth(0,.54,lie)
-                hand=V((s*.080,-.126,.923+s*.037))
+                hand=V((s*.080,-.145,.923+s*.037))
                 pos=(lap-hips).lerp(hand,b)
                 pos.y-=.065*sin(pi*b)
                 wrist = r.point('hips',pos)
-                h=r.rot['hips']@rest.slerp(r.hand_rot(side,(-s,-.05,-.40),(-s*.34,0,1)),b)
+                h=r.rot['hips']@rest.slerp(r.hand_rot(side,(-s,-.29,-.40),(-s*.34,0,1)),b)
             pole=r.rot["chest"]@V((s*(.42+.54*lie),.60-.33*lie,-1))
             r.arm(side,wrist,h,pole=pole,fingers={"relaxed":1-.68*lie})
-    activity_hands(r,name,t,seated)
+    (hands or activity_hands)(r,name,t,seated)
     for part in ("back","front.L","front.R"):
         n = "hair."+part
         flutter = (.35 if not moving else 1.8)*sin(a-.66)
@@ -505,15 +506,20 @@ SPARKLE = [(73,53),(77,60),(74,67),(70,60),(73,53)]
 SKETCH = [*zip(HEART, HEART[1:]), *zip(SPARKLE, SPARKLE[1:])]
 
 
-def stroke_position(r,paths,t):
+def stroke_position(r,paths,t,*,origin=None,beats=None):
     pen = None
     def p(x,y):
         return V((-.001*x,.001*y,0))
-    first = p(*paths[0][0])
+    first = p(*(origin or paths[0][0]))
     previous = first + Z*.009
+    if beats and t<beats[0]:
+        w=smooth(0,beats[0],t)
+        pen=first.lerp(p(*paths[0][0]),w)+Z*(.009+.024*sin(pi*w))
+    if beats:
+        previous=p(*paths[0][0])+Z*.009
     for i,(a,b) in enumerate(paths):
         start,end=p(*a),p(*b)
-        u=t*12.5-i
+        u=(t-beats[i])/(beats[i+1]-beats[i]) if beats else t*12.5-i
         skip=.42 if (previous-start).length>.001 else 0
         run=smooth(skip,1,u)
         bone=r.bones[f"stroke.{i:02d}"]
@@ -550,6 +556,10 @@ def study(r,n,t):
     pt=surface+stroke_position(r,MATH if n=="write" else SKETCH,t)
     d=V((.62+.045*wave,-.78,-.27))
     thumb=V((.68,.29,.68))
+    hold_pen(r,n,pt,d,thumb)
+
+
+def hold_pen(r,n,pt,d,thumb):
     # Three fingertip pads cradle an 8.6 mm nib; the upper barrel rests
     # at the base of the thumb. Frame axes: toward thumb, fingers, palm.
     axis=frame(d,thumb) @ BARREL
@@ -565,9 +575,9 @@ def book_hand(r,side,edge,q):
     return wrist,hand
 
 
-def reading(r,n,t):
-    at=V((0,-.307,.874+.004*sin(t*TAU)))
-    q=rot(-57-1.3*sin(t*TAU))
+def reading(r,n,t,*,at=None,q=None):
+    if at is None:at=V((0,-.307,.874+.004*sin(t*TAU)))
+    if q is None:q=rot(-57-1.3*sin(t*TAU))
     r.hold("novel",at,q)
     for side,s in SIDES:
         wing=q@rot(y=-s*12)
@@ -648,22 +658,18 @@ def eat(r,n,t):
 def phone(r,n,t):
     if n=='call':
         face=r.rot['head']
-        q=face@rot(90,-18,74)
-        at=r.point("head",(-.126,-.065,1.286))
+        q=face@rot(90,17,98)
+        at=r.point("head",(-.154,-.066,1.285))
         down=.018*bump(t,.71,.84,.88,1)
         at.z-=down
+        wrist,hand=book_hand(r,"R",at+q@V((.008,-.054,0)),q@rot(z=110))
     else:
         give=bump(t,.09,.38,.69,.95)
         q=rot(88+14*give,-9,-28+7*give)
         at=V((-.035,-.238-.163*give,.996+.116*give))
         wrist,hand=book_hand(r,"R",at+q@V((-.032,-.043,0)),q@rot(180))
-        r.arm("R",wrist,hand,fingers="book")
-        r.hold("phone",at+ r.pos["hand.R"]-wrist,q)
-        return
-    palm=at-q@V((0,.018,.014))
-    hold=r.grip("R",palm,q@V((.76,.65,0)),q@V((-.65,.76,0)),
-                {"grip":.41},PALM)
-    r.hold("phone",at+hold-palm,q)
+    r.arm("R",wrist,hand,fingers="book")
+    r.hold("phone",at+r.pos["hand.R"]-wrist,q)
 
 
 def prep(r,t):

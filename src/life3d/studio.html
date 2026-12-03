@@ -16,17 +16,25 @@
   button,select{border:1px solid #536482;border-radius:10px;padding:7px 13px;background:#303e59;color:white;font:inherit;cursor:pointer}
   select{margin-left:.5em}button{background:#a6daff;color:#192740}button:hover,select:hover{border-color:white}
   .tools{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
-  #seek{width:min(280px,30vw)}
+  #seek{width:min(360px,26vw);accent-color:#a6daff}
+  #mode{margin:0} #clip{width:min(58vw,228px)} .tools label{white-space:nowrap}
+  output{min-width:104px}
+  #roll{background:transparent;color:#bee8ff}
   #info,output{font-variant-numeric:tabular-nums}
   #info{position:absolute;bottom:8px;left:20px;padding:5px 12px;background:#141226ad;color:white;border-radius:12px}
-  @media(max-width:750px){header,footer{padding:7px 9px;gap:5px}.tools{gap:5px} select,button{padding:5px}}
+  @media(max-width:750px){
+    header,footer{padding:8px 10px;gap:5px}.tools{gap:6px} select,button{padding:5px}
+    #clip{margin:0;width:min(48vw,220px)} #info{left:8px;font-size:13px;bottom:0}
+    #seek{width:38vw}h1{font-size:17px}
+  }
 </style></head>
 <body>
 <header><h1>澪 · 动作检片室<small>独立预览，不连接存档</small></h1>
-<div class="tools"><label>动作<select id="clip"></select></label>
+<div class="tools"><select id="mode" aria-label="预览方式"><option value="life">两分钟片段</option><option value="single">单个动作</option></select>
+<select id="clip" aria-label="动作"></select><button id="roll" type="button">换一组</button>
 <label>地点<select id="place"></select></label><label>机位<select id="anchor"></select></label>
 <label>表情<select id="emotion"></select></label><a href="life.html">打开游戏</a></div></header>
-<main><canvas></canvas><p id="info" role="status">正在加载…</p></main>
+<main><canvas title="拖动转动视角 · 滚轮缩放"></canvas><p id="info" role="status">正在加载…</p></main>
 <footer>
 <button id="play" type="button">暂停</button>
 <input id="seek" type="range" aria-label="动作进度" min="0" max="1" step="0.001" value="0"><output></output>

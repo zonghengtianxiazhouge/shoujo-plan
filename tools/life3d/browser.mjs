@@ -55,28 +55,28 @@ await browserRun(async(page,base,context)=>{
   assert.ok(await el(".scene-lenses").isHidden());
   await screenshot("03-privacy");
   await at(263.8,{action:"eat-home"});await preset(30);
-  await wait(page,{clip:"lie_down"});await wait(page,{clip:"sleep"});
+  await wait(page,{clip:"lie_down"});await wait(page,{family:"sleep"});
   await screenshot("04-sleep");
   await at(728.75,{action:"sleep"});await preset(30);
   await wait(page,{clip:"get_up"});await wait(page,{clip:"drink"});
   await at(809,{action:"idle"});await preset(120);
-  await wait(page,{place:"street",clip:"walk"});await screenshot("05-depart");
-  await wait(page,{place:"school",clip:"walk"});await screenshot("06-gate");
+  await wait(page,{place:"street",family:"walk"});await screenshot("05-depart");
+  await wait(page,{place:"school",family:"walk"});await screenshot("06-gate");
   await wait(page,{place:"classroom"});
-  const lesson=await at(865,{action:"morning-class",clip:"lesson"});
+  const lesson=await at(865,{action:"morning-class",family:"lesson"});
   assert.ok(lesson.peers>=1);await screenshot("07-lesson");
-  await at(1094.3,{action:"staples",clip:"choose"});await screenshot("08-choose");
+  await at(1094.3,{action:"staples",family:"choose"});await screenshot("08-choose");
   await preset(30);await wait(page,{action:"staples",clip:"buy"});await screenshot("09-counter");
   await at(1110,{action:"listen-rain",rain:true});await screenshot("10-rain");
-  await at(1173,{action:"afternoon-class",clip:"drink_sit"});
+  await at(1173,{action:"afternoon-class",family:"drink_sit"});
   // No invented command to make Mio stop. Her own simulation interrupts this visit.
   const balcony=await at(1546,{action:"balcony-view"});await preset(30);
-  const after=await wait(page,{action:"read",clip:"read"});
+  const after=await wait(page,{action:"read",family:"read"});
   assert.notEqual(balcony.serial,after.serial);
   assert.ok(e.historyBetween(origin+1546*60000,origin+1548*60000,new Set(["life.action"]))
     .some(a=>a.payload.serial===balcony.serial&&a.payload.phase==="interrupt"));
-  await at(8422,{place:"library",action:"library-read",clip:"read"});await screenshot("11-library");
-  await at(14098,{place:"canteen",action:"eat-lunch",clip:"eat"});await screenshot("12-lunch");
+  await at(8422,{place:"library",action:"library-read",family:"read"});await screenshot("11-library");
+  await at(14098,{place:"canteen",action:"eat-lunch",family:"eat"});await screenshot("12-lunch");
   const friend=await at(10080,{action:"talk-old-friend"});
   assert.deepEqual(friend.partners,["chinatsu"]);await screenshot("13-park");
   const shared=await at(9839,{action:"shared-reading"});
@@ -88,7 +88,9 @@ await browserRun(async(page,base,context)=>{
 
   // Simulate a clean browser restart with a real unpaused checkpoint and elapsed wall time.
   const restart=await context.newPage();
-  await restart.goto(base+"studio.html");
+  // Establish the local storage origin without starting a GLB download which
+  // navigation to the game would abort halfway through texture decoding.
+  await restart.goto(base+"life3d/places.json");
   const fresh=t.start();fresh.setRate("offline",1);
   await checkpoint(restart,writeRuntimeCache({checkpointWallMs:Date.now()-865*60000,
     snapshot:fresh.snapshot(),offline:{mode:"program"}}));
@@ -97,8 +99,9 @@ await browserRun(async(page,base,context)=>{
   assert.ok(Math.abs(recovered.time-(origin+865*60000))<60000);
   await restart.goto(base+"studio.html?meter");
   await wait(restart,{clip:"write"});
+  await restart.locator("#mode").selectOption("single");
   const tested=[];
-  for(const [id,m] of Object.entries(clips)){
+  for(const [id,m] of Object.entries(clips).sort(([a],[b])=>a.localeCompare(b))){
     await restart.locator("#clip").selectOption(id);
     const f=await wait(restart,{clip:id});
     assert.deepEqual([...f.props].sort(),[...m.props].sort(),id);

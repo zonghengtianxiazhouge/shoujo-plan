@@ -113,7 +113,7 @@ def print_lines(m,sign,z,rows,book=False,flip=False):
 def cat_drawing(m):
     # A sleeping cat in the sketchbook.
     def sketch(points,color=INK):
-        m.line([(-.073-.005*x,.009-.005*y,.0186) for x,y in points],.00064,color)
+        m.line([(-.073-.005*x,-.015-.005*y,.0186) for x,y in points],.00064,color)
     sketch([(-8,1),(-9,3),(-9,5),(-8,10),(-5,7),(-2,7),(1,10),
             (2,5),(2,3),(1,1),(-1,0),(-6,0),(-8,1)])
     sketch([(-7,4),(-6,3),(-5,4)])
@@ -322,6 +322,7 @@ def prep():
 
 def assets():
     return {"notes":book("notes"),"sketch":book("sketch"),
+            "sheetnotes":copybook_leaf("notes"),"sheetsketch":copybook_leaf("sketch"),
             "novel":novel(),"page":page(),"ink":ink(),
             "pen":pencil(False),"pencil":pencil(True),
             **drinks(),**meal(),**kitchen(),**tech(),**chores(),**prep()}
@@ -329,7 +330,8 @@ def assets():
 
 # Mounts keep props aligned during interpolation, even after small upper-body edits.
 LEFT = {"custard","plate"}
-DESK = {"novel","notes","sketch","page","ink","bento","pan","shirt","round","vegetables"}
+ARTICULATED = {"page","ink","sheetnotes","sheetsketch"}
+DESK = {"novel","notes","sketch","bento","pan","shirt","round","vegetables"}|ARTICULATED
 def install(rig):
     items=assets()
     bpy.context.view_layer.objects.active=rig
@@ -342,7 +344,7 @@ def install(rig):
         b.tail=b.head+Y*.01
         b.parent=p
         b.use_deform=False
-        if n in ("page","ink"):
+        if n in ARTICULATED:
             for part in items[n].parts:
                 child=rig.data.edit_bones.new(part)
                 child.head=(0,0,0)
@@ -361,7 +363,7 @@ def install(rig):
     for name,item in items.items():
         ob=item.object(name,m,col)
         ob.parent=rig
-        if name in ("page","ink"):
+        if name in ARTICULATED:
             arm=ob.modifiers.new("Animate paper and strokes",'ARMATURE')
             arm.object=rig
             for part,(start,end) in item.parts.items():
@@ -380,6 +382,44 @@ def ink():
         start=len(m.vertices)
         m.box((0,.005,0),(.00122,.0101,.0003),INK,.0006)
         m.parts[f"stroke.{i:02d}"]=(start,len(m.vertices))
+    return m
+
+
+def copybook_leaf(mode):
+    """Five creases. Reuse the print from both underlying pages so the turn
+    ends on a clean copy without a swap of covers or a texture jump."""
+    printed=Mesh()
+    print_lines(printed,1,.01825,10)
+    if mode=="sketch":
+        cat_drawing(printed)
+    else:
+        print_lines(printed,-1,.01825,7)
+    m=Mesh()
+    m.parts={}
+    def clip(polygon,x,side):
+        result=[]
+        for i,p in enumerate(polygon):
+            prev=polygon[i-1]
+            if (prev.x-x)*(p.x-x)<0:
+                result.append(prev.lerp(p,(x-prev.x)/(p.x-prev.x)))
+            if side*(p.x-x)>=0:result.append(p)
+        return result
+    # Cut long printed lines at panel boundaries, so they bend with the page.
+    w=.138/5
+    for j in range(5):
+        start=len(m.vertices)
+        m.box((w*.5,0,0),(w,.179,.0006),PAPER)
+        for polygon in printed.polygons:
+            ink=[]
+            for idx in polygon:
+                x,y,z=printed.vertices[idx]
+                ink.append(V((abs(x)-j*w,y,(.0003+(z-.018))*(1 if x>0 else -1))))
+            vertices=clip(clip(ink,0,1),w,-1)
+            if len(vertices)<3:continue
+            m.polygons.append(tuple(range(len(m.vertices),len(m.vertices)+len(vertices))))
+            m.vertices.extend(vertices)
+            m.colors.extend([printed.colors[polygon[0]]]*len(vertices))
+        m.parts[f"sheet{mode}.{j}"]=(start,len(m.vertices))
     return m
 
 

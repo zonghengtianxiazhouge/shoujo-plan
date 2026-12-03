@@ -1,6 +1,7 @@
 import type { Observation } from "../observation/types.ts";
 import type { Anchor, Clips, Locations, Posture, Shot } from "./catalog.ts";
 import type { TownMoment } from "../observation/town.ts";
+import { compose, period, sample, transfer, type Beat } from "./routine.ts";
 
 export type Frame = Pick<Observation, "time" | "rate" | "paused" | "weather"> &
   { town: TownMoment; shot: Shot };
@@ -24,13 +25,19 @@ export class Playback {
   private bridges:Cue[]=[];
   private time=0;
   private initial=0;
+  private seed="";
+  private round=-1;
+  private beats:Beat[]=[];
+  private interrupted:{seed:string;elapsed:number}|undefined;
   constructor(clips:Clips,places:Locations){this.clips=clips;this.places=places;}
 
-  reset(){this.key="";this.bridges=[];this.time=0;}
+  reset(){this.key="";this.bridges=[];this.time=0;this.interrupted=undefined;}
   update(v:Frame) {
     const {town,shot}=v, action=town.action, prev=this.moment;
     const old=this.shot;
-    const key=[action?.serial,action?.segmentStart,shot.place,shot.anchor,shot.leg,shot.sequence.join()].join(":");
+    const run=shot.sequence[0]==="drink_sit"?town.concurrent.find(a=>a.id==="drink")??action:action;
+    const seed=[town.id,run?.id,run?.serial,run?.started,shot.place,shot.anchor,shot.leg,shot.sequence.join()].join(":");
+    const key=seed+":"+run?.segmentStart;
     const jump=!this.key || !prev || v.time<prev.time || v.time-prev.time>Math.max(prev.rate,v.rate)*2000;
     this.moment=v;
     if(v.rate>=60 && this.bridges.length){this.bridges=[];this.time=0;}
@@ -39,6 +46,9 @@ export class Playback {
     for(const clip of shot.sequence)if(!this.clips[clip])throw new Error("动作库中缺少 "+clip);
     const change=jump || !old || old.place!==shot.place || old.anchor!==shot.anchor ||
       posture(old,this.clips)!==posture(shot,this.clips);
+    const resume=this.interrupted;
+    this.interrupted=jump||!old||this.bridges.length?undefined:{seed:this.seed,elapsed:this.time+this.initial};
+    this.seed=seed;this.round=-1;
     this.bridges=[];
     this.time=0;this.initial=0;
     if (change && !jump && old && !shot.private && !v.paused && v.rate<60 && action) {
@@ -57,37 +67,34 @@ export class Playback {
       if(to==="lie")cue("lie_down",shot);
       else if(to==="sit")cue("sit_down",shot);
     }
-    if (jump || action && action.started!==action.segmentStart) {
-      const cycle=shot.sequence.reduce((t,n)=>t+this.clips[n]!.seconds,0);
+    if (!jump && resume?.seed===seed)this.initial=resume.elapsed;
+    else if (jump || run && run.started!==run.segmentStart) {
+      const m=this.clips[shot.sequence[0]!];
+      const cycle=m?.loop||transfer(shot.sequence[0]??"")?period:m?.seconds??0;
       this.initial=town.journey ? town.journey.legProgress*town.journey.legMs/1000/Math.max(1,v.rate)
-        : (action?.progress??0)*cycle;
+        : (run?.progress??0)*cycle;
     }
     this.key=key;this.shot=shot;
   }
   get current(){return this.shot!;}
   seek(seconds:number) {this.initial=0;this.time=seconds;this.bridges=[];}
-  advance(dt:number) {
+  advance(dt:number):Cue & {elapsed:number;glance?:number;ink?:readonly string[]} {
     if(!this.moment!.paused)this.time+=dt;
-    const bridge=this.bridges[0];
-    if(bridge && this.time>=bridge.seconds){
-      this.bridges.shift();this.time-=bridge.seconds;
-    }
+    while(this.bridges[0] && this.time>=this.bridges[0].seconds)
+      this.time-=this.bridges.shift()!.seconds;
     const cue=this.bridges[0], shot=cue?.shot ?? this.shot!;
-    const names=shot.sequence;
     const elapsed=this.time+this.initial;
-    let cursor=elapsed;
-    if(!cue && names.length>0){
-      const sum=names.reduce((t,name)=>t+this.clips[name]!.seconds,0);
-      if(names.length===1&&!this.clips[names[0]!]!.loop&&this.moment!.town.action)
-        return {shot,clip:names[0]!,seconds:Math.min(cursor,sum),elapsed};
-      cursor%=sum;
-      for(const clip of names){
-        const duration=this.clips[clip]!.seconds;
-        if(cursor<duration)return {shot,clip,seconds:cursor,elapsed};
-        cursor-=duration;
-      }
+    const clip=shot.sequence[0];
+    if(cue||!clip)return {shot,clip:cue?.clip??"",seconds:this.time,elapsed};
+    const m=this.clips[clip]!;
+    if(!this.moment!.town.action)return {shot,clip,seconds:elapsed%m.seconds,elapsed};
+    if(!m.loop&&!transfer(clip))return {shot,clip,seconds:Math.min(elapsed,m.seconds),elapsed};
+    const round=Math.floor(elapsed/period);
+    if(round!==this.round){
+      this.beats=compose(this.clips,shot.sequence,this.seed,round,this.moment!.town.action.serial%2);
+      this.round=round;
     }
-    return {shot,clip:cue?.clip??"",seconds:this.time,elapsed};
+    return {shot,elapsed,...sample(this.clips,this.beats,elapsed%period)};
   }
 }
 

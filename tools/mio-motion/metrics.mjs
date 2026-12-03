@@ -3,10 +3,14 @@
 export function measure(T,model,clips){
   const {scene,animations}=model;
   const mixer=new T.AnimationMixer(scene),V=T.Vector3;
-  const bones=[];
-  scene.traverse(o=>{if(o.isBone&&!o.name.startsWith("mount"))bones.push(o)});
-  const find=n=>scene.getObjectByName(n.replaceAll(".",""));
-  function at(n){return find(n).getWorldPosition(new V());}
+  const bones=[],nodes=new Map(),edges=new Map();
+  scene.traverse(o=>{
+    nodes.set(o.name,o);
+    if(o.isBone&&!o.name.startsWith("mount"))bones.push(o);
+  });
+  const actor=bones.filter(o=>!/^(leaf|stroke|sheet)/.test(o.name));
+  const find=n=>nodes.get(n.replaceAll(".",""));
+  function at(n){return new V().setFromMatrixPosition(find(n).matrixWorld);}
   const feet={L:[],R:[]},body=[],hands={L:[],R:[]};
   scene.traverse(o=>{
     if(!o.isSkinnedMesh||o.name.startsWith("prop_"))return;
@@ -23,6 +27,8 @@ export function measure(T,model,clips){
   const summary={};
   for(const clip of animations){
     const n=clip.name,c=clips[n];
+    const family=n.split("__")[0], writing=family==="write"||family==="draw";
+    const read=family==="read"||n==="flip";
     if(!c || Math.abs(clip.duration-c.seconds)>1e-5)throw Error(n+" mismatch");
     for(const name of c.props.concat(c.bones))if(!find(name))throw Error(name);
     if(clip.tracks.some(t=>t.name.includes("morphTarget")))throw Error(n+" baked expression");
@@ -35,18 +41,22 @@ export function measure(T,model,clips){
     function max(key,v,f,obj=null){
       if(!(key in stats)||v>stats[key][0])stats[key]=[v,f,obj];
     }
-    const last=new Map(),first=new Map(),p=new V();
+    const last=new Map(),first=new Map(),p=new V(),q=new T.Quaternion();
     for(let f=0;f<=frames;f++){
       mixer.setTime(f*c.seconds/frames);
       scene.updateMatrixWorld(true);
+      if(f===(n==="put"||n==="take"?frames:0)){
+        edges.set(n,actor.map(o=>[at(o.name),o.quaternion.clone().normalize()]));
+      }
       for(const o of bones){
+        q.copy(o.quaternion).normalize();
         if(!f){
-          last.set(o,o.quaternion.clone());first.set(o,[o.quaternion.clone(),o.position.clone()]);
+          last.set(o,q.clone());first.set(o,[q.clone(),o.position.clone()]);
         }
-        max("rotationStep",o.quaternion.angleTo(last.get(o))*180/Math.PI,f,o.name);
-        last.get(o).copy(o.quaternion);
+        max("rotationStep",q.angleTo(last.get(o))*180/Math.PI,f,o.name);
+        last.get(o).copy(q);
         if(f===frames && c.loop){
-          max("endpointAngle",o.quaternion.angleTo(first.get(o)[0])*180/Math.PI,f,o.name);
+          max("endpointAngle",q.angleTo(first.get(o)[0])*180/Math.PI,f,o.name);
           max("endpointPos",o.position.distanceTo(first.get(o)[1])*1000,f,o.name);
         }
       }
@@ -58,20 +68,21 @@ export function measure(T,model,clips){
           let low=1;
           for(const pt of feet[side]){vertex(pt,p);low=Math.min(low,p.y);}
           max("underground",-low*1e3,f,side);
-          const phase=(f/frames+(side==="R"?.5:0))%1;
-          if(!c.facilities.includes("bed")&&phase<(n==="walk"?.6:n==="jog"?.36:1))
+          const cycles=c.stride ? c.seconds/(family==="jog"?.75:1):1;
+          const phase=(cycles*f/frames+(side==="R"?.5:0))%1;
+          if(!c.facilities.includes("bed")&&phase<(family==="walk"?.6:family==="jog"?.36:1))
             max("groundError",Math.abs(low)*1e3,f,side);
-          if(c.stride&&phase<(n==="walk"?.6:.36)){
+          if(c.stride&&phase<(family==="walk"?.6:.36)){
             const bone=find("foot."+side);
             const foot=at("foot."+side);
-            const contact=n==="walk"?.60:.36;
+            const contact=family==="walk"?.60:.36;
             const heel=phase/contact<.5;
             const rest=new V(0,-.084,heel?-.031:.145);
             const [mesh]=feet[side][0];
             const d=mesh.skeleton.boneInverses[mesh.skeleton.bones.indexOf(bone)];
             const q=new T.Matrix4().multiplyMatrices(bone.matrixWorld,d);
             const motion=rest.clone().applyMatrix3(new T.Matrix3().setFromMatrix4(q)).sub(rest);
-            const plantedZ=foot.z+motion.z+c.stride*(phase-.47*contact);
+            const plantedZ=foot.z+motion.z+c.stride/cycles*(phase-.47*contact);
             max("slide",Math.abs(plantedZ+.014)*1e3,f,side);
           }
         }
@@ -101,17 +112,27 @@ export function measure(T,model,clips){
           max("coverGap",gap*1e3,f,side);
           max("coverDepth",-gap*1e3,f,side);
         }
-        if(n==="write"||n==="draw"){
-          if(side==="R"){
-            const nib=at(n==="write"?"prop_pen":"prop_pencil");
+        if(writing||family==="lesson"){
+          if(writing&&side==="R"){
+            const nib=at(family==="write"?"prop_pen":"prop_pencil");
             max("nibBelow",(0.73846-nib.y)*1e3,f);
             max("lift",(nib.y-0.73846)*1e3,f);
-            const u=f/frames*12.5, i=Math.floor(u);
-            if(i<10&&u-i>.45&&u-i<.97){
+            for(const [i,[[x,y],[u,v]]] of (c.strokes??[]).entries()){
               const stroke=find("stroke0"+i);
-              p.set(0,.010,0).applyMatrix4(stroke.matrixWorld);
-              max("traceError",p.distanceTo(nib)*1e3,f);
+              const progress=stroke.scale.y*10/Math.hypot(x-u,y-v);
+              if(progress>.05&&progress<.95){
+                p.set(0,.010,0).applyMatrix4(stroke.matrixWorld);
+                max("traceError",p.distanceTo(nib)*1e3,f);
+              }
             }
+          }
+          const turning=n.endsWith("__page");
+          if(turning&&side==="L"&&f/frames>=.28&&f/frames<=.565){
+            const panel=find(family==="write"?"sheetnotes4":"sheetsketch4");
+            const mid=new V(.0276,.0895,0).applyMatrix4(panel.matrixWorld);
+            let distance=1;
+            for(const pt of hands[side]){vertex(pt,p);distance=Math.min(distance,p.distanceTo(mid));}
+            max("pageGap",distance*1e3,f);
           }
           if(f%6===0){
             let contact=1;
@@ -120,15 +141,19 @@ export function measure(T,model,clips){
               if(Math.abs(p.x)<.138&&p.z>.366)contact=Math.min(contact,p.y);
             }
             max("fingerBelow"+side,(.738-contact)*1e3,f);
-            if(side==="L")max("pressGap",(contact-.738)*1e3,f);
+            const lifted=/__(page|shift|count|gesture|rest)$/.test(n);
+            if(side==="L"&&(!lifted||f/frames<=.05||f/frames>=.90))
+              max("pressGap",(contact-.738)*1e3,f);
           }
         }
-        if((n==="read"||n==="flip")&&f%2===0){
+        if(read&&f%2===0){
           const sign=side==="L"?1:-1;
           const inv=find("mount_novel").matrixWorld.clone().invert();
           inv.premultiply(new T.Matrix4().makeRotationY(sign*12*Math.PI/180));
           let above=1,below=1;
-          const turning=n==="flip" && side==="R" && f/frames>=.26 && f/frames<.615;
+          const bookTurn=n==="flip"||n==="read__turn";
+          const progress=n==="read__turn"?(f/frames-.24)/.42:f/frames;
+          const turning=bookTurn && side==="R" && progress>=.26 && progress<.615;
           const corner=turning ? new V(-.0222,.072,0).applyMatrix4(find("leaf4").matrixWorld) : null;
           let touch=1;
           for(const pt of hands[side]){
@@ -140,11 +165,13 @@ export function measure(T,model,clips){
             if(p.z>=0)above=Math.min(above,gap);else below=Math.min(below,gap);
             max("bookDepth",-gap*1e3,f,side);
           }
-          if(n==="read"||side==="L"){
+          if(!(bookTurn||n==="read__margin")||side==="L"){
             max("thumbGap",above*1e3,f,side);
             max("holdGap",below*1e3,f,side);
           }
           if(corner)max("pageGap",touch*1e3,f);
+          if(n==="read__margin"&&side==="R"&&((progress>.31&&progress<.45)||(progress>.54&&progress<.71)))
+            max("marginGap",above*1e3,f);
         }
       }
       if(f%4===0&&["sit_down","lie_down","write","read","sleep"].includes(n)){
@@ -162,6 +189,19 @@ export function measure(T,model,clips){
       }
     }
     summary[n]=stats;
+  }
+  // The same-family splice should be invisible. put/take start the next
+  // phrase from the END of their one-time exchange, not the start.
+  for(const [n,entries] of edges){
+    const base=edges.get(n.split("__")[0]);
+    if(!base||base===entries)continue;
+    const stats=summary[n];
+    entries.forEach(([p,q],i)=>{
+      const gap=p.distanceTo(base[i][0])*1e3;
+      const angle=q.angleTo(base[i][1])*180/Math.PI;
+      if(!stats.entryGap||gap>stats.entryGap[0])stats.entryGap=[gap,0,actor[i].name];
+      if(!stats.entryAngle||angle>stats.entryAngle[0])stats.entryAngle=[angle,0,actor[i].name];
+    });
   }
   if(Object.keys(clips).length!==animations.length)throw Error("missing action");
   return JSON.parse(JSON.stringify(summary,(_,v)=>typeof v==="number"?Number(v.toFixed(4)):v));

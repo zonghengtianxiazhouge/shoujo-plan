@@ -34,8 +34,11 @@ export interface Clip {
   bones: string[];
   props: string[];
   facilities: string[];
+  lookDown?: [number,number][];
+  strokes?: [number,number][][];
 }
 export type Clips = Record<string,Clip>;
+export const familyOf=(name:string)=>name.split("__",1)[0]!;
 
 export interface Binding {
   anchor: string;
@@ -43,9 +46,9 @@ export interface Binding {
   generic?: string;
 }
 const use = (anchor:string,...sequence:string[]): Binding => ({anchor, sequence});
-const notes = use("desk","write","write","lesson");
-const lesson = use("desk","lesson","lesson","write");
-const reading = use("desk","read","read","flip");
+const notes = use("desk","write");
+const lesson = use("desk","lesson","write");
+const reading = use("desk","read","flip");
 const purchase = use("counter","buy");
 const meal = use("table","eat");
 const discussion = ["listen_sit","talk_sit","gaze_sit"];

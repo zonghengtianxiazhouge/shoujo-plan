@@ -1,7 +1,7 @@
 import { Mesh, PCFShadowMap, PlaneGeometry, Scene, ShaderMaterial, WebGLRenderer, type Object3D } from "three";
 import { inventory, loadCatalog, loadMio, PlaceCache, release } from "./assets.ts";
 import { Lens } from "./camera.ts";
-import type { Anchor, Clips, Locations } from "./catalog.ts";
+import { familyOf, type Anchor, type Clips, type Locations } from "./catalog.ts";
 import { Company } from "./company.ts";
 import { LightRig } from "./lighting.ts";
 import { Finish } from "./finish.ts";
@@ -70,6 +70,8 @@ export class LifeStage {
   private observation?:Frame;
   private anchor:Anchor|undefined;
   private cut=true;
+  private scrub=false;
+  caption="";
   private lap=0;
   private seconds=0;
   private high=true;
@@ -102,7 +104,7 @@ export class LifeStage {
     this.cut=true;this.seconds=0;
   }
   seek(seconds:number){
-    this.playback.seek(seconds);this.seconds=seconds;
+    this.playback.seek(seconds);this.seconds=seconds;this.scrub=true;
   }
   get ready(){return this.wanted!=="" && this.activeFile===this.wanted;}
   private removeMirrors(){
@@ -177,10 +179,12 @@ export class LifeStage {
     }
     const delta=v.paused?0:dt;
     this.seconds+=delta;
-    const {shot,clip,elapsed,seconds}=this.playback.advance(delta);
+    const {shot,clip,elapsed,seconds,ink,glance}=this.playback.advance(delta);
+    const family=familyOf(clip);
     const actor=this.mio.root, anchor=this.locations[shot.place]!.anchors[shot.anchor]!;
     const meta=this.clips[clip];
-    for(const duvet of this.bedding)duvet.visible=clip==="sleep";
+    this.caption=meta?.label??"浴室门外";
+    for(const duvet of this.bedding)duvet.visible=family==="sleep";
     for(const hand of this.clocks){
       const period=hand.name.startsWith("ClockHour")?43200000:3600000;
       const angle=2*Math.PI*(v.time%period)/period;
@@ -218,25 +222,26 @@ export class LifeStage {
     actor.visible=this.company.group.visible=!shot.private;
     this.contact.visible=!shot.private && meta?.posture!=="lie";
     this.contact.position.copy(actor.position);this.contact.position.y+=.006;
-    if(!shot.private)this.mio.pose(clip,seconds,delta,cut);
+    if(!shot.private)this.mio.pose(clip,seconds,delta,cut||this.scrub,ink);
+    this.scrub=false;
     const t=meta?seconds/meta.seconds:0;
-    const lift=clip==="make_bed" ? .094*(smooth((t-.26)/.14)-smooth((t-.40)/.16)) : 0;
+    const lift=["make_bed","make_bed__align","make_bed__fold"].includes(clip) ? .094*(smooth((t-.26)/.14)-smooth((t-.40)/.16)) : 0;
     this.lights.folds.set(actor.position.x,lift,actor.position.z);
     const kettle=this.locations[shot.place]!.kettle;
-    this.steam.visible=clip==="dishes" && !!kettle || clip==="cook";
+    this.steam.visible=family==="dishes" && !!kettle || family==="cook";
     if(this.steam.visible){
-      if(clip==="cook"){
+      if(family==="cook"){
         actor.getObjectByName("prop_pan")!.getWorldPosition(this.steam.position);
         this.steam.position.y+=.065;
       }else this.steam.position.fromArray(kettle!);
       this.steam.material.uniforms.clock!.value=this.seconds;
     }
-    const frame=this.lens.set(anchor,this.mio,clip,meta?.posture??"stand",dt,cut || reduced);
+    const frame=this.lens.set(anchor,this.mio,family,meta?.posture??"stand",dt,cut || reduced);
     const cam=this.lens.camera.position;
     if(!shot.private){
       const toward=Math.atan2(cam.x-actor.position.x,cam.z-actor.position.z)-actor.rotation.y;
       const turn=Math.max(-.49,Math.min(.49,Math.atan2(Math.sin(toward),Math.cos(toward))));
-      this.mio.express(this.seconds,town.expression,this.company.gaze,turn,seconds);
+      this.mio.express(this.seconds,town.expression,this.company.gaze,turn,seconds,glance);
     }
     this.lights.tick(this.seconds,actor.position);this.company.tick(this.seconds);
     this.renderer.info.reset();
@@ -250,7 +255,8 @@ export class LifeStage {
     if(this.meter){
       const {render,memory}=this.renderer.info;
       canvas.dispatchEvent(new CustomEvent("life-frame",{detail:{
-        place:shot.place,anchor:shot.anchor,clip,at:seconds,frame,visible:actor.visible,
+        place:shot.place,anchor:shot.anchor,clip,family,elapsed,at:seconds,frame,visible:actor.visible,
+        ink:shot.private?[]:this.mio.visibleInk(),
         action:town.action?.id,serial:town.action?.serial,progress:town.action?.progress,
         peers:this.company.group.children.length,partners:town.action?.partners,
         position:actor.position.toArray(),time:v.time,rain:v.weather==="rain",rate:v.rate,paused:v.paused,

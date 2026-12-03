@@ -2,11 +2,19 @@ import { places } from "../content/town/map.ts";
 import type { Expression } from "../observation/town.ts";
 import { canInspect, type Framing } from "./camera.ts";
 import { createStage } from "./stage.ts";
+import { familyOf, bindings } from "./catalog.ts";
+import { period, transfer } from "./routine.ts";
 import { main, previewPose } from "./preview.ts";
 
 const select=(id:string)=>document.getElementById(id) as HTMLSelectElement;
 const clip=select("clip"), place=select("place"), anchor=select("anchor"), mood=select("emotion"), lens=select("lens");
-const play=document.querySelector("button")!,canvas=document.querySelector("canvas")!,info=document.getElementById("info")!;
+const mode=select("mode"),roll=document.querySelector<HTMLButtonElement>("#roll")!;
+const play=document.querySelector<HTMLButtonElement>("#play")!,canvas=document.querySelector("canvas")!,info=document.getElementById("info")!;
+const compound:Record<string,[string,string]>={
+  "library-read":["阅读与摘记","library/desk"],"shared-reading":["交流阅读笔记","library/table"],
+  tutoring:["补课","library/table"],"compare-roles":["讨论与记录","classroom/desk"],
+  "talk-old-friend":["公园谈心","park/bench"],"browse-books":["在书店挑书","bookstore/shelves"],
+};
 const seek=document.querySelector<HTMLInputElement>("#seek")!,rain=document.querySelector<HTMLInputElement>("#rain")!;
 const output=document.querySelector("output")!,hour=select("hour");
 const shots:Record<string,string>={
@@ -32,14 +40,39 @@ const fail=(e:unknown)=>{info.textContent=String(e);console.error(e);};
 
 async function open(){
   const stage=await createStage(canvas);
-  for(const [id,m] of Object.entries(stage.clips))clip.add(new Option(m.label+" · "+id,id));
   for(const id in stage.locations)place.add(new Option(places[id]!.label,id));
-  let playing=true, elapsed=0, prev=0;
+  let playing=true, elapsed=0, prev=0,edition=1;
+  const long=()=>mode.value==="life";
+  const duration=()=>long()?period:stage.clips[clip.value]!.seconds;
+  function sequence(){
+    if(!long())return [clip.value];
+    const id=clip.value==="lesson"?"morning-class":clip.value;
+    return compound[id]||id==="read"||id==="morning-class"?bindings[id]!.sequence:[clip.value];
+  }
+  function menu(id:string){
+    roll.hidden=!long();
+    clip.replaceChildren();
+    for(const [key,m] of Object.entries(stage.clips)){
+      if(key.includes("__")||long()&&!m.loop&&!transfer(key))continue;
+      if(long()){
+        clip.add(new Option(key==="write"?"书桌前备课":m.label,key));
+      }else{
+        const group=document.createElement("optgroup");group.label=m.label;
+        for(const [n,v] of Object.entries(stage.clips))
+          if(familyOf(n)===key)group.append(new Option(v.label,n));
+        clip.append(group);
+      }
+    }
+    if(long())for(const [id,[name]] of Object.entries(compound))clip.add(new Option(name,id));
+    clip.value=id;
+    if(!clip.value)clip.value="write";
+  }
   function frame(){
     const privateShot=anchor.value==="privacy";
+    const action=long()?{id:clip.value,serial:edition-1,started:0,segmentStart:0,due:86400000,progress:0,partners:[],facility:null}:null;
     const job=stage.update({
-      town:{id:"lead",location:place.value,action:null,concurrent:[],present:[],expression:mood.value as Expression,journey:null},
-      shot:{place:place.value,anchor:anchor.value,sequence:privateShot?[]:[clip.value],reverse:false,leg:-1,private:privateShot,layered:false},
+      town:{id:"lead",location:place.value,action,concurrent:[],present:[],expression:mood.value as Expression,journey:null},
+      shot:{place:place.value,anchor:anchor.value,sequence:privateShot?[]:sequence(),reverse:false,leg:-1,private:privateShot,layered:false},
       time:Number(hour.value)*3600000,rate:1,paused:!playing,weather:rain.checked?"rain":"dry",
     });
     stage.seek(elapsed);
@@ -47,10 +80,10 @@ async function open(){
   }
   function reset(){
     elapsed=prev=0;stage.reset();stage.lens.orbit=0;stage.lens.zoom=1;
-    lens.options[2]!.disabled=!canInspect([clip.value]);
+    lens.options[2]!.disabled=anchor.value==="privacy"||!canInspect(sequence().map(familyOf));
     if(lens.selectedOptions[0]?.disabled)lens.value="life";
     stage.lens.framing=lens.value as Framing;
-    info.textContent=(place.value.endsWith("-home")?"澪仅作尺度参照 · ":"")+"拖动画面转动视角 · 滚轮缩放";
+    info.textContent="正在加载…";
     frame();
   }
   function selectPlace(id?:string){
@@ -59,31 +92,51 @@ async function open(){
     reset();
   }
   function preset(){
-    const home=stage.clips[clip.value]!.posture==="sit"?"room/living-room":"room/default";
-    const [id,key]=(shots[clip.value]??home).split("/");
+    const first=familyOf(sequence()[0]!);
+    const home=stage.clips[first]!.posture==="sit"?"room/living-room":"room/default";
+    const [id,key]=(compound[clip.value]?.[1]??shots[first]??home).split("/");
     place.value=id!;selectPlace(key);
   }
-  clip.value="write";preset();
+  if(new URLSearchParams(location.search).has("single"))mode.value="single";
+  menu("write");preset();
+  mode.onchange=()=>{
+    const id=familyOf(compound[clip.value]?bindings[clip.value]!.sequence[0]!:clip.value);
+    menu(id);
+    if(clip.value===id)reset();else preset();
+  };
+  roll.onclick=()=>{edition++;reset();};
   clip.onchange=preset;
+  function suggested(a:string){
+    const id=previewPose(place.value,a);
+    if(long()&&!stage.clips[id]!.loop&&!transfer(id)){mode.value="single";menu(id);}
+    else clip.value=id;
+  }
   place.onchange=()=>{
     const a=main[place.value]!;
-    clip.value=previewPose(place.value,a);selectPlace(a);
+    suggested(a);selectPlace(a);
   };
-  anchor.onchange=()=>{clip.value=previewPose(place.value,anchor.value);reset();};
+  anchor.onchange=()=>{suggested(anchor.value);reset();};
   select("quality").onchange=()=>stage.quality(select("quality").value==="high");
   mood.onchange=hour.onchange=rain.onchange=frame;
   lens.onchange=()=>{stage.lens.framing=lens.value as Framing;stage.lens.orbit=0;stage.lens.zoom=1;};
   play.onclick=()=>{playing=!playing;play.textContent=playing?"暂停":"播放";frame();};
-  seek.oninput=()=>{elapsed=Number(seek.value)*stage.clips[clip.value]!.seconds;stage.seek(elapsed);};
+  seek.oninput=()=>{
+    const d=duration(),start=long()?Math.floor(elapsed/d)*d:0;
+    elapsed=start+Math.min(Number(seek.value),.99999)*d;
+    stage.seek(elapsed);
+  };
   canvas.onpointerdown=e=>canvas.setPointerCapture(e.pointerId);
   canvas.onpointermove=e=>{if(canvas.hasPointerCapture(e.pointerId))stage.lens.orbit-=e.movementX*.008;};
   canvas.onwheel=e=>{stage.lens.zoom=Math.max(.38,Math.min(2,stage.lens.zoom+Math.sign(e.deltaY)*.095));};
   function render(now:number){
     if(stage.ready && stage.due(now)){
       const dt=prev?Math.min(.09,(now-prev)*.001):0;prev=now;
-      const step=dt*Number(select("rate").value), d=stage.clips[clip.value]!.seconds;
+      const step=dt*Number(select("rate").value), d=duration();
       if(playing)elapsed+=step;
       stage.frame(step);
+      const label=(place.value.endsWith("-home")?"澪仅作尺度参照 · ":"")+
+        (long()?"第 "+edition+" 组 · 第 "+(1+Math.floor(elapsed/d))+" 段　":"")+stage.caption;
+      if(info.textContent!==label)info.textContent=label;
       seek.value=String(elapsed%d/d);
       output.value=(elapsed%d).toFixed(1)+" / "+d+" 秒";
     }

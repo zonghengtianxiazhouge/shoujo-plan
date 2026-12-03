@@ -66,7 +66,7 @@ await browserRun(async(page,base,context)=>{
   assert.deepEqual([hi.width,hi.height],[1920,1080]);
   await page.locator('[aria-label="画质"]').selectOption("low");
   await measure("game-low");
-  await page.goto(base+"studio.html?meter");
+  await page.goto(base+"studio.html?meter&single");
   await wait(page,{clip:"write"});
   await page.addStyleTag({content:"header,footer,#info{display:none}"});
   for(const id of ids.length?ids:Object.keys(main)){

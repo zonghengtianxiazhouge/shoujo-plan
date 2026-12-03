@@ -1,12 +1,13 @@
 // Record the browser framebuffer; timestamps keep animations at real speed.
 import {spawn} from "node:child_process";
 import {once} from "node:events";
+import assert from "node:assert/strict";
 import {samplesAt} from "./samples.mjs";
 import {go,loadFile,settings} from "../frontend-browser.mjs";
 import {browserRun,wait,out,report} from "./harness.mjs";
 
 const mode=process.argv[2]??"game";
-if(!["game","studio"].includes(mode))throw Error("game | studio");
+if(!["game","studio","routine"].includes(mode))throw Error("game | studio | routine");
 const fps=30;
 await browserRun(async(page,base,context)=>{
   const client=await context.newCDPSession(page);
@@ -39,10 +40,29 @@ await browserRun(async(page,base,context)=>{
       part.last=bytes;
     }
   });
-  await page.goto(base+(mode==="game"?"life":"studio")+".html?meter");await wait(page,{clip:"write"});
+  await page.goto(base+(mode==="studio"?"studio.html?single&meter":"life.html?meter"));await wait(page,{clip:"write"});
   await client.send("Page.startScreencast",{format:"jpeg",quality:91,everyNthFrame:1});
   try{
-    if(mode==="game"){
+    if(mode==="routine"){
+      await take("正式游戏 · 原速准备课程与换页",async()=>{
+        const lens=key=>el("[data-lens="+key+"]").click();
+        const until=sec=>page.waitForFunction(t=>window.current.elapsed>=t,sec,{timeout:65000});
+        await until(2);await lens("hands");
+        await until(9);await lens("life");
+        await until(26);await lens("hands");
+        await until(42);await lens("life");
+        await until(58);await lens("close");
+        await until(76);await lens("life");
+        await until(93);await lens("hands");
+        await until(135);await lens("life");
+        await until(140);
+      });
+      const events=await page.evaluate(()=>window.events);
+      const clips=new Set(events.map(f=>f.clip));
+      assert.ok(clips.has("write__page")&&clips.has("write__alt_base"));
+      assert.ok(events.every(f=>f.action==="prepare"&&f.rate===1&&!f.paused));
+      await report("routine",events.map(({elapsed,clip,frame,ink})=>({elapsed,clip,frame,ink})));
+    }else if(mode==="game"){
       const {samples}=samplesAt([0,73,104,119,141,226,240,263.8,728.75,809,865,1094.3,1110,1546,8422,14098]);
       const at=async (n,action)=>{
         await loadFile(page,samples.get(n));await page.evaluate(()=>window.current=null);
@@ -71,7 +91,7 @@ await browserRun(async(page,base,context)=>{
         await at(m,key);await take(title,()=>hold(seconds));
       }
       await at(263.8,"eat-home");await take("晚饭到入睡 · 30×",async()=>{
-        await rate(30);await wait(page,{clip:"sleep"});await hold(2.4);
+        await rate(30);await wait(page,{family:"sleep"});await hold(2.4);
       });
       await at(728.75,"sleep");await take("次日清晨 · 起床喝水",async()=>{
         await rate(30);await wait(page,{clip:"drink"});await rate(1);await hold(3.7);
@@ -84,7 +104,7 @@ await browserRun(async(page,base,context)=>{
       await at(1094.3,"staples");await take("超市购物",async()=>{await rate(30);await wait(page,{clip:"buy"});await hold(3.9);});
       await at(1110,"listen-rain");await take("窗边听雨",()=>hold(4));
       await at(1546,"balcony-view");await take("阳台活动被打断 · 重新选书读",async()=>{
-        await rate(30);await wait(page,{clip:"read"});await hold(3);
+        await rate(30);await wait(page,{family:"read"});await hold(3);
       });
       for(const [m,key,title,seconds] of [[8422,"library-read","图书馆读书",4],[14098,"eat-lunch","食堂午餐",6],
         [9839,"shared-reading","赴约 · 和诗织交流",9.4],[10080,"talk-old-friend","赴约 · 与千夏谈心",6]]){

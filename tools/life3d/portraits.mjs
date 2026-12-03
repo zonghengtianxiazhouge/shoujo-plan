@@ -6,7 +6,7 @@ const {places}=JSON.parse(await readFile("assets/life3d/places.json"));
 const args=process.argv.slice(2);
 await mkdir(out+"/shots",{recursive:true});
 await browserRun(async(page,base)=>{
-  await page.goto(base+"studio.html?meter");await wait(page,{clip:"write"});
+  await page.goto(base+"studio.html?meter&single");await wait(page,{clip:"write"});
   await page.locator("button").click();
   await page.addStyleTag({content:"header,footer,#info{display:none}"});
   for(const key of args.length?args:Object.keys(places)){

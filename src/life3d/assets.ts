@@ -19,7 +19,7 @@ async function glb(file:string):Promise<GLTF> {
 export async function loadCatalog() {
   const [town,motions] = await Promise.all(["places.json","motions.json"].map(async name =>
     (await resource(name)).json()));
-  if (town.version!==1 || motions.version!==1) throw new Error("三维资料与游戏版本不同，请使用同一个试玩包。");
+  if (town.version!==1 || motions.version!==2) throw new Error("三维资料与游戏版本不同，请使用同一个试玩包。");
   return { locations:town.places as Locations, clips:motions.clips as Clips };
 }
 export const loadMio = () => glb("mio.glb");

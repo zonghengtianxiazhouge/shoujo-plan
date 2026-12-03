@@ -1,6 +1,7 @@
 // Fixture harness. It loads the real GLBs without starting a simulation.
 import {build} from "esbuild";
 import {coverage,clips} from "./coverage.ts";
+import {decks} from "./decks.ts";
 import {browserRun,report} from "./harness.mjs";
 import assert from "node:assert/strict";
 
@@ -21,8 +22,13 @@ window.start=async()=>{
     return frames;
   };
 };`,resolveDir:process.cwd()},format:"iife",bundle:true,write:false});
-const mapped=coverage().flatMap(r=>r.cases.flatMap(c=>(c.sequence.length?c.sequence:[""]).map(clip=>({
-  scene:c.scene,anchor:c.anchor,clip}))));
+const long=process.argv.includes("--routines");
+const table=long?new Map(decks().map(group=>[group.sequence.join(),group.sampledClips])):null;
+const mapped=coverage().flatMap(r=>r.cases.flatMap(c=>{
+  const names=table?.get(c.sequence.join())??c.sequence;
+  const extra=long&&["desk","table","living-room","bench"].includes(c.anchor)?table.get("drink_sit"):[];
+  return [...(names.length?names:[""]),...extra].map(clip=>({scene:c.scene,anchor:c.anchor,clip}));
+}));
 const variants=[...new Map(mapped.map(r=>[JSON.stringify(r),r])).values()].sort((a,b)=>a.scene.localeCompare(b.scene));
 await browserRun(async(page,base)=>{
   await page.route("**/matrix*?meter",r=>r.fulfill({contentType:"text/html",body:
@@ -41,5 +47,5 @@ await browserRun(async(page,base)=>{
     if(r.clip)assert.ok(frames[2].at>frames[0].at);
   }
   console.log("独立映射镜头",variants.length,"实绘帧",variants.length*3);
-  await report("variants",variants);
+  await report(long?"long-variants":"variants",variants);
 });
