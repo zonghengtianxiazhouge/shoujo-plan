@@ -6,7 +6,7 @@ import { canInspect, type Framing } from "./camera.ts";
 import { shotFor } from "./catalog.ts";
 import { createStage, type LifeStage } from "./stage.ts";
 
-export const mountLife:MountObserver=(page,heading)=>{
+export const mountLife:MountObserver=(page,heading,memory)=>{
   const modes=element("div","life-modes");
   modes.setAttribute("role","group");modes.setAttribute("aria-label","观察方式");
   modes.innerHTML=`<button type="button" data-mode="3d">3D</button><button type="button" data-mode="text">文字</button>`;
@@ -77,8 +77,8 @@ export const mountLife:MountObserver=(page,heading)=>{
     if(!stage){
       if(!loading) {
         loading=true;message("正在载入澪和小镇…");
-        if(location.protocol==="file:"){
-          failure(new Error("请双击试玩包里的「启动3D」打开本机游戏。"));return;
+        if(location.protocol==="file:"&&!document.getElementById("life3d:places.json")){
+          failure(new Error("请双击试玩包里的「打开3D.html」或「启动3D.cmd」。"));return;
         }
         void createStage(canvas).then(s=>{
           if(destroyed){s.dispose();return;}
@@ -89,7 +89,7 @@ export const mountLife:MountObserver=(page,heading)=>{
     }
     try{
       const {time,rate,paused,weather}=last, town=last.town!, shot=shotFor(town);
-      const pending=stage.update({time,rate,paused,weather,town,shot},replied);
+      const pending=stage.update({time,rate,paused,weather,town,shot,memory},replied);
       if(!stage.ready){
         message("正在前往"+last.place+"…");prev=0;
         void pending?.catch(failure);

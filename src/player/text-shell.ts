@@ -19,7 +19,7 @@ const navigation=[
 type Route=typeof navigation[number]["id"];
 const presetRates = [1, 6, 12, 24, 30, 60];
 
-export type MountObserver = (page:HTMLElement, heading:HTMLElement) => {
+export type MountObserver = (page:HTMLElement, heading:HTMLElement, memory:PlayerRuntime["playbackMemory"]) => {
   update(view:Observation, active:boolean, replied:boolean):void;
   reset():void;
   destroy():void;
@@ -77,7 +77,7 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
   const power=createPowerPanel(world,refresh);root.append(power.node);
   const pageMap=new Map([...reading.pages,{id:"conversation",node:conversation.node},{id:"settings",node:settings.node}].map(p=>[p.id,p.node]));
   el("page-host").append(...navigation.map(p=>pageMap.get(p.id)!));
-  const observer=mountObserver?.(pageMap.get("observe")!,el("page-heading").parentElement!);
+  const observer=mountObserver?.(pageMap.get("observe")!,el("page-heading").parentElement!,world.playbackMemory);
   const glassNav=createLiquidNavigation(nav,navigation.map(p=>({id:p.id,node:nav.querySelector<HTMLButtonElement>(`[data-page="${p.id}"]`)!})),
     ()=>active,route=>navigate(route as Route));
   const host=createPageHost(el("page-host"),navigation.map(p=>({id:p.id,node:pageMap.get(p.id)!})),"observe",{

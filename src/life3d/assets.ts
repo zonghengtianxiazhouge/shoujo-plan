@@ -6,6 +6,13 @@ const base = "./life3d/";
 const loader = new GLTFLoader();
 
 async function resource(file:string) {
+  if(location.protocol==="file:"){
+    const packed=document.getElementById("life3d:"+file);
+    if(!packed)throw Error("直开试玩包缺少资源："+file);
+    const raw=atob(packed.textContent!),bytes=new Uint8Array(raw.length);
+    for(let i=0;i<bytes.length;i++)bytes[i]=raw.charCodeAt(i);
+    return new Response(bytes);
+  }
   const result = await fetch(base + file);
   if (!result.ok) throw new Error(`缺少资源 ${file}（${result.status}）`);
   return result;

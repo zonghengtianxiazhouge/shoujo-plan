@@ -1,10 +1,11 @@
 import type { Observation } from "../observation/types.ts";
+import type { PlaybackMemory } from "../storage/schemas.ts";
 import type { Anchor, Clips, Locations, Posture, Shot } from "./catalog.ts";
 import type { TownMoment } from "../observation/town.ts";
 import { compose, period, sample, setting, transfer, type Beat } from "./routine.ts";
 
 export type Frame = Pick<Observation, "time" | "rate" | "paused" | "weather"> &
-  { town: TownMoment; shot: Shot };
+  { town: TownMoment; shot: Shot; memory?:PlaybackMemory };
 
 export interface Cue {
   clip: string;
@@ -38,6 +39,11 @@ export class Playback {
     const run=shot.sequence[0]==="drink_sit"?town.concurrent.find(a=>a.id==="drink")??action:action;
     const seed=[town.id,run?.id,run?.serial,run?.started,shot.place,shot.anchor,shot.leg,shot.sequence.join()].join(":");
     const key=seed+":"+run?.segmentStart;
+    // Drop a receipt when its action is no longer active. A layered drink
+    // changes the visible shot, not the identity of the interrupted action.
+    const saved=v.memory?.transfer;
+    if(v.memory && saved && ![action,...town.concurrent].some(a=>a &&
+      saved.key.startsWith([town.id,a.id,a.serial,a.started,""].join(":"))))delete v.memory.transfer;
     const jump=!this.key || !prev || v.time<prev.time || v.time-prev.time>Math.max(prev.rate,v.rate)*2000;
     this.moment=v;
     if(v.rate>=60 && this.bridges.length){this.bridges=[];this.time=0;}
@@ -72,14 +78,21 @@ export class Playback {
     else if (jump || run && run.started!==run.segmentStart) {
       const m=this.clips[shot.sequence[0]!];
       const cycle=m?.loop||transfer(shot.sequence[0]??"")?period:m?.seconds??0;
-      if(shot.checkoutStart!==undefined && run){
-        const part=run.progress-shot.checkoutStart;
-        const local=part/(1-shot.checkoutStart);
-        // The till can last longer than one deck. Compressing it to 120 s
-        // must not rewind a completed payment into the opening gesture.
-        this.plan(shot,0);
-        const seconds=part*(run.due-run.started)/1000/Math.max(1,v.rate);
-        this.initial=Math.max(local*cycle,Math.min(seconds,this.beats[0]!.end),played);
+      if(run && transfer(shot.sequence[0]??"")){
+        const start=shot.checkoutStart??0, local=(run.progress-start)/(1-start);
+        const mark=v.memory?.transfer;
+        if(mark?.key===seed && mark.at<=v.time){
+          // Watched time belongs to this occurrence, never to the newly selected speed.
+          // Only the unobserved part is projected onto the first two-minute deck.
+          const stageMs=(1-start)*(run.due-run.started);
+          this.initial=Math.max(played,mark.elapsed+(v.time-mark.at)*period/stageMs);
+        }else{
+          // A legacy file has no viewing history. Use the same unscaled
+          // stage boundary at every speed, including single-stage purchases.
+          this.plan(shot,0);
+          const seconds=(run.progress-start)*(run.due-run.started)/1000;
+          this.initial=Math.max(local*cycle,Math.min(seconds,this.beats[0]!.end),played);
+        }
       }else this.initial=town.journey ? town.journey.legProgress*town.journey.legMs/1000/Math.max(1,v.rate)
         : (run?.progress??0)*cycle;
     }
@@ -104,6 +117,8 @@ export class Playback {
     if(cue||!clip)return {shot,clip:cue?.clip??"",seconds:this.time,elapsed};
     const m=this.clips[clip]!;
     if(!this.moment!.town.action)return {shot,clip,seconds:elapsed%m.seconds,elapsed};
+    const memory=this.moment!.memory;
+    if(memory && transfer(clip))memory.transfer={key:this.seed,at:this.moment!.time,elapsed};
     if(!m.loop&&!transfer(clip))return {shot,clip,seconds:Math.min(elapsed,m.seconds),elapsed};
     const round=Math.floor(elapsed/period);
     if(round!==this.round)this.plan(shot,round);

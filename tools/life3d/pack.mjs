@@ -15,12 +15,25 @@ for(const file of files){
 }
 for(const name of ["index.html","life.html","studio.html","life3d/motions.json","life3d/places.json","life3d/Three-LICENSE.txt"])
   await copyFile("dist/"+name,dir+"/dist/"+name);
+// file:// cannot fetch sibling GLBs. Keep the normal server edition small;
+// the double-click edition embeds the same resources without relaxing CSP.
+const html=await readFile("dist/life.html","utf8"), split=html.indexOf("</head>");
+const entry=await open(dir+"/打开3D.html","w");
+try{
+  await entry.writeFile(html.slice(0,split));
+  for(const file of ["places.json","motions.json",...files]){
+    const data=await readFile("dist/life3d/"+file);
+    await entry.writeFile('<script type="application/octet-stream" id="life3d:'+file+'">'+data.toString("base64")+'</script>\n');
+  }
+  await entry.writeFile(html.slice(split));
+}finally{await entry.close();}
 await build({entryPoints:["tools/serve-town-model.mjs"],outfile:dir+"/tools/serve-town-model.mjs",
   format:"esm",platform:"node",bundle:true,target:"node24",charset:"utf8"});
 await writeFile(dir+"/启动3D.cmd",(await readFile("启动3D.cmd","utf8")).replace(/\r?\n/g,"\r\n"));
 await writeFile(dir+"/试玩说明.txt",[
   "少女计划 · 澪的日常生活","",
-  "完整解压到一个文件夹，双击「启动3D.cmd」。需 Node.js 24、支持 WebGL 2 的浏览器。默认不联网。",
+  "完整解压后，双击「打开3D.html」可离线直接玩，无需 Node.js。需支持 WebGL 2 的浏览器。",
+  "使用原来的本机存档或打开检片室：安装 Node.js 24，双击「启动3D.cmd」。两个入口用手动存档互通。",
   "游戏：http://127.0.0.1:4176/life.html　观察页可切换「文字」、选择近景或手部，右上角可切换画质和全屏。",
   "检片室：http://127.0.0.1:4176/studio.html　两分钟片段可「换一组」；也能选单个动作，拖动进度看细节。不读写游戏存档。",
   "请保留启动窗口。一局只开一个游戏页。离开前可在「设置 → 存档」下载手动档。退出时关闭网页和启动窗口。",

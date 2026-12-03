@@ -20,6 +20,7 @@ import { mioPlayer } from "./mio.ts";
 import { campusWorld } from "../observation/world.ts";
 import type { Command } from "../observation/types.ts";
 import { readManualRecord, readRuntimeCache, writeManualSave, writeRuntimeCache } from "../storage/schemas.ts";
+import type { PlaybackMemory } from "../storage/schemas.ts";
 import type { RuntimeCacheStore } from "../storage/port.ts";
 type CheckpointStore = Pick<RuntimeCacheStore,"read"> & { write(text:string): void | Promise<void> };
 
@@ -44,6 +45,7 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
     start:() => startInteractionWorld(definition.registry,{seed:19,startMs}) } : campusWorld(startMs);
   let engine: ReturnType<typeof world.start> | undefined, fault = "", cacheReason = "";
   let cachedTimeline:TimelineOrigin|undefined;
+  const playbackMemory:PlaybackMemory={};
   let cache: keyof typeof cacheNotices = store ? "ready" : "unavailable";
   let offlineMode: "program" | "model" = "program", offlineTarget: number | undefined;
   if (store) {
@@ -53,6 +55,7 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
         const saved = readRuntimeCache(source);
         if (definition) {
           engine = world.restore(saved.snapshot);
+          if(saved.transfer)playbackMemory.transfer=saved.transfer;
           cachedTimeline = saved.timeline;
           offlineMode = formal ? saved.offline?.mode ?? "program" : "program";
           const target = reserveOfflineTarget(engine,Math.max(0,wall.valueOf() - saved.checkpointWallMs),saved.offline?.targetMs);
@@ -167,6 +170,7 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
     try {
       stamp=target;
       const job=store.write(writeRuntimeCache({checkpointWallMs:suspendedAt ?? wallClock(), snapshot:current.snapshot(),
+        ...playbackMemory,
         ...(timelines ? {timeline:timelines.origin} : {}),
         ...(game ? {offline:{mode:offlineMode,...(offlineTarget === undefined ? {} : {targetMs:offlineTarget})}} : {})}));
       return job ? job.then(()=>result(true),()=>result(false)) : result(true);
@@ -261,6 +265,7 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
   }
   void continueOffline();
   return {
+    playbackMemory,
     get game() { return game; }, get busy() { return busy || !!offlineWork && !waitingForModel; }, get ended() { return current.ended; }, formal,
     interact, activate() { automatic = true; },
     get waitingForModel() { return waitingForModel; },
@@ -328,7 +333,7 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
         throw error;
       }
     },
-    save() { tick(); return writeManualSave(current.snapshot(),timelines?.origin); },
+    save() { tick(); return writeManualSave(current.snapshot(),timelines?.origin,playbackMemory.transfer); },
     load(source: string) {
       if (busy) throw new Error("请等待当前操作结束后读档。");
       const data = readManualRecord(source), loaded = world.restore(data.snapshot);
@@ -336,6 +341,7 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
       timelines?.fork(loaded,data.timeline);
       stopOffline();
       game?.close(); current = loaded; game = bindGame();
+      if(data.transfer)playbackMemory.transfer=data.transfer;else delete playbackMemory.transfer;
       game?.deferOfflineThrough(current.nowMs);
       offlineTarget = undefined; offlineMode = "program"; waitingForModel = false;
       stamp="";

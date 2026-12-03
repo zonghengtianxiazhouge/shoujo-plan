@@ -10,7 +10,7 @@ import {Vector3} from "three";
 import {Spring} from "../src/life3d/drape.ts";
 import {officialTown} from "../src/app/town-session.ts";
 import {observeWorld} from "../src/observation/adapter.ts";
-import {readManualSave,writeManualSave} from "../src/storage/schemas.ts";
+import {readManualRecord,readManualSave,readRuntimeCache,writeManualSave,writeRuntimeCache,type PlaybackMemory} from "../src/storage/schemas.ts";
 
 function trajectory(rate:number) {
   const game=officialTown();
@@ -91,6 +91,47 @@ test("正式晚饭到睡觉：30× 连续起身躺下，三秒慢帧、读档和
   p.reset();p.update(fast.at(264));
   assert.equal(p.update(fast.at(265)),false);
   assert.equal(familyOf(p.advance(0).clip),"sleep");
+});
+
+test("同一动作已播的位置随档携带；换速、暂停或打开新播放器都不会重付",()=>{
+  for(const [minute,id,serial] of [[1096.25,"staples",22],[1471,"buy-novel",37],[14090.7355667,"buy-lunch",314]] as const){
+    const game=officialTown(),e=game.start();
+    e.advanceVirtual(Math.round(minute*60000));
+    const start=e.snapshot();
+    for(const [before,after] of [[1,30],[1,120],[1,1],[30,30],[120,120]]){
+      const run=game.restore(start), memory:PlaybackMemory={}, p=new Playback(clips,places);
+      const frame=(store:PlaybackMemory):Frame=>{
+        const v=observeWorld(run,game.config.life),town=v.town!;
+        return {...v,town,shot:shotFor(town),memory:store};
+      };
+      run.setRate("online",before!);p.update(frame(memory));
+      assert.deepEqual([p.advance(0).clip,frame(memory).town.action!.serial],["buy",serial]);
+      // A 120× till may finish the whole action before the gesture ends.
+      const steps=before===1?50:5;
+      for(let i=0;i<steps;i++){
+        run.advanceVirtual(100*before!);p.update(frame(memory));p.advance(.1);
+      }
+      const last=p.advance(0);
+      if(before===1)assert.match(last.clip,/^buy__/);
+      run.setRate("online",after!);run.setPaused(id!=="staples");p.update(frame(memory));
+      const file=writeManualSave(run.snapshot(),undefined,memory.transfer);
+      const saved=readManualRecord(file),cold=new Playback(clips,places);
+      const cached=readRuntimeCache(writeRuntimeCache({checkpointWallMs:0,snapshot:saved.snapshot,...memory}));
+      assert.deepEqual(cached.transfer,saved.transfer);
+      cold.update(frame({transfer:saved.transfer!}));
+      assert.deepEqual(cold.advance(0),last,id+" "+before+"→"+after);
+      if(before===1){
+        cold.reset();cold.update(frame({}));
+        assert.match(cold.advance(0).clip,/^buy__/,"无播放书签的旧档也不从头付款");
+      }
+      const earlier=game.restore(start),v=observeWorld(earlier,game.config.life),town=v.town!;
+      cold.reset();cold.update({...v,town,shot:shotFor(town),memory:{}});
+      assert.equal(cold.advance(0).clip,"buy"); // actual rewind before payment
+      const next={...town,action:{...town.action!,serial:serial+1}};
+      cold.reset();cold.update({...v,time:run.nowMs,town:next,shot:shotFor(next),memory});
+      assert.equal(cold.advance(0).clip,"buy"); // same shop, different purchase
+    }
+  }
 });
 
 test("正式小镇各行动、两段选购、继承设施、入口和全部有向路段，都有尺度与可用动作",()=>{

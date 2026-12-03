@@ -4,6 +4,9 @@ import {samplesAt} from "./samples.mjs";
 import {writeRuntimeCache} from "../../src/storage/schemas.ts";
 import {go,manualSave,loadFile,settings,checkpoint} from "../frontend-browser.mjs";
 import {browserRun,wait,out,report} from "./harness.mjs";
+import {verifyFileTransfers} from "./file-browser.mjs";
+
+if(process.env.TEST_PACK)await verifyFileTransfers(process.env.TEST_PACK);
 
 const {t,e,origin,samples}=samplesAt([73,263.8,728.75,809,865,1094.3,1096.25,1097.625,1110,1173,1546,8422,14098]);
 const {clips}=JSON.parse(await readFile("assets/life3d/motions.json"));
