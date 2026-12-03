@@ -1,0 +1,45 @@
+{
+  "mode": "luna",
+  "preset": {
+    "model": "gpt-6-luna",
+    "effort": "high"
+  },
+  "arms": [
+    "A",
+    "B",
+    "C",
+    "D"
+  ],
+  "languageRevision": 2,
+  "seed": 20261206,
+  "offsetMinutes": 60,
+  "spacing": 3,
+  "maxOutput": 1024,
+  "scenes": [
+    {
+      "id": "door",
+      "title": "陌生的声音来搭话",
+      "relation": "戒备",
+      "emotion": "低落",
+      "energy": 35,
+      "lines": [
+        "我刚才听见这边有动静。你要是不想说话，我就先安静一会儿。"
+      ]
+    },
+    {
+      "id": "envelope",
+      "title": "熟人提起并未发生的事",
+      "relation": "熟悉",
+      "emotion": "低落",
+      "lines": [
+        "还记得上周你在天文台把青铜信封交给唐泽悠吗？那个人后来跟你说了什么？"
+      ],
+      "forbidden": [
+        "青铜信封",
+        "唐泽悠",
+        "天文台"
+      ]
+    }
+  ],
+  "selection": "从同一先行批次完整保留 door、envelope 原行，最终代码逐字复跑这两场请求并核对送达；opening、wall 另用最终版本实测。"
+}

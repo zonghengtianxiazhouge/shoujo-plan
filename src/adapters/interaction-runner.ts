@@ -1,7 +1,7 @@
 import { scopedMeanings } from "../model/speech-scope.ts";
 import type { SimulationEngine } from "../core/engine.ts";
 import type { Evidence } from "../model/language.ts";
-import { decodeExpression, isPersonaExpression } from "../model/persona-expression.ts";
+import { decodeTurnExpression, isPersonaExpression } from "../model/persona-expression.ts";
 import { meanings, modelJson } from "../model/language.ts";
 import { fitRequest, settingsFor } from "../model/tasks.ts";
 import type { ModelConfig, TaskPort, TaskRequest } from "../model/tasks.ts";
@@ -124,7 +124,7 @@ export class InteractionRunner {
       const result = await Promise.race([service.respond({...request,signal:controller.signal}), timeout]);
       if (this.#closed || engine.ended) return;
       error = "invalid";
-      const value = isPersonaExpression(request) ? decodeExpression(request,result.text,refs) :
+      const value = isPersonaExpression(request) ? decodeTurnExpression(request,result.text,refs) :
         request.task === "understand" && request.data.scopeVersion === 1 ?
           scopedMeanings(modelJson(result.text),String(request.data.original)) : modelJson(result.text);
       if (experimentalHearing && request.data.scopeVersion !== 1) meanings(value,String(request.data.original));

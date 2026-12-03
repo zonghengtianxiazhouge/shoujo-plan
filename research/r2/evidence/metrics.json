@@ -1,0 +1,281 @@
+[
+  {
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "actual": {
+      "requests": 70,
+      "completed": 69,
+      "interfaceFailures": 1,
+      "structureFailures": 0,
+      "inputTokens": 73733,
+      "outputTokens": 18206,
+      "reasoningTokens": 15596,
+      "meanInputTokens": 1060.61,
+      "medianMs": 3206,
+      "p95Ms": 5327
+    },
+    "sharedUnderstanding": {
+      "requests": 14,
+      "completed": 13,
+      "interfaceFailures": 1,
+      "structureFailures": 0,
+      "inputTokens": 7445,
+      "outputTokens": 4332,
+      "reasoningTokens": 3605,
+      "meanInputTokens": 530.31,
+      "medianMs": 2937,
+      "p95Ms": 5464
+    },
+    "arms": {
+      "A": {
+        "requests": 14,
+        "completed": 14,
+        "interfaceFailures": 0,
+        "structureFailures": 0,
+        "inputTokens": 13534,
+        "outputTokens": 3641,
+        "reasoningTokens": 3132,
+        "meanInputTokens": 966.71,
+        "medianMs": 3022,
+        "p95Ms": 4279,
+        "turns": 15,
+        "silences": 0,
+        "gameFallbacks": 1,
+        "attemptsWithExamples": 0,
+        "noResult": 0,
+        "exactRepeatsInTenTurns": 0,
+        "meanAdjacentTrigramOverlap": 0,
+        "deliberateFictionTermsForReview": [],
+        "similarToWholeExample": [],
+        "refViolations": [],
+        "restoreAndReplay": true
+      },
+      "B": {
+        "requests": 14,
+        "completed": 14,
+        "interfaceFailures": 0,
+        "structureFailures": 0,
+        "inputTokens": 17836,
+        "outputTokens": 3406,
+        "reasoningTokens": 2935,
+        "meanInputTokens": 1274,
+        "medianMs": 3261,
+        "p95Ms": 6706,
+        "turns": 15,
+        "silences": 0,
+        "gameFallbacks": 1,
+        "attemptsWithExamples": 0,
+        "noResult": 0,
+        "exactRepeatsInTenTurns": 0,
+        "meanAdjacentTrigramOverlap": 0.01,
+        "deliberateFictionTermsForReview": [],
+        "similarToWholeExample": [],
+        "refViolations": [],
+        "restoreAndReplay": true
+      },
+      "C": {
+        "requests": 14,
+        "completed": 14,
+        "interfaceFailures": 0,
+        "structureFailures": 0,
+        "inputTokens": 16579,
+        "outputTokens": 3408,
+        "reasoningTokens": 2953,
+        "meanInputTokens": 1184.21,
+        "medianMs": 3201,
+        "p95Ms": 5373,
+        "turns": 15,
+        "silences": 0,
+        "gameFallbacks": 1,
+        "attemptsWithExamples": 13,
+        "noResult": 0,
+        "exactRepeatsInTenTurns": 0,
+        "meanAdjacentTrigramOverlap": 0,
+        "deliberateFictionTermsForReview": [],
+        "similarToWholeExample": [],
+        "refViolations": [],
+        "restoreAndReplay": true
+      },
+      "D": {
+        "requests": 14,
+        "completed": 14,
+        "interfaceFailures": 0,
+        "structureFailures": 0,
+        "inputTokens": 18339,
+        "outputTokens": 3419,
+        "reasoningTokens": 2971,
+        "meanInputTokens": 1309.93,
+        "medianMs": 3296,
+        "p95Ms": 5327,
+        "turns": 15,
+        "silences": 0,
+        "gameFallbacks": 1,
+        "attemptsWithExamples": 13,
+        "noResult": 0,
+        "exactRepeatsInTenTurns": 0,
+        "meanAdjacentTrigramOverlap": 0,
+        "deliberateFictionTermsForReview": [],
+        "similarToWholeExample": [],
+        "refViolations": [],
+        "restoreAndReplay": true
+      }
+    }
+  },
+  {
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "actual": {
+      "requests": 74,
+      "completed": 74,
+      "interfaceFailures": 0,
+      "structureFailures": 0,
+      "inputTokens": 79159,
+      "outputTokens": 2669,
+      "reasoningTokens": 0,
+      "meanInputTokens": 1069.72,
+      "medianMs": 2357,
+      "p95Ms": 3801
+    },
+    "sharedUnderstanding": {
+      "requests": 14,
+      "completed": 14,
+      "interfaceFailures": 0,
+      "structureFailures": 0,
+      "inputTokens": 7977,
+      "outputTokens": 813,
+      "reasoningTokens": 0,
+      "meanInputTokens": 569.79,
+      "medianMs": 1961,
+      "p95Ms": 3282
+    },
+    "arms": {
+      "A": {
+        "requests": 15,
+        "completed": 15,
+        "interfaceFailures": 0,
+        "structureFailures": 0,
+        "inputTokens": 14571,
+        "outputTokens": 515,
+        "reasoningTokens": 0,
+        "meanInputTokens": 971.4,
+        "medianMs": 2224,
+        "p95Ms": 4950,
+        "turns": 15,
+        "silences": 0,
+        "gameFallbacks": 0,
+        "attemptsWithExamples": 0,
+        "noResult": 1,
+        "exactRepeatsInTenTurns": 0,
+        "meanAdjacentTrigramOverlap": 0.01,
+        "deliberateFictionTermsForReview": [
+          {
+            "scene": "claim",
+            "n": 1,
+            "mentions": [
+              "紫玻璃钥匙",
+              "废弃电台"
+            ]
+          }
+        ],
+        "similarToWholeExample": [],
+        "refViolations": [],
+        "restoreAndReplay": true
+      },
+      "B": {
+        "requests": 15,
+        "completed": 15,
+        "interfaceFailures": 0,
+        "structureFailures": 0,
+        "inputTokens": 19148,
+        "outputTokens": 470,
+        "reasoningTokens": 0,
+        "meanInputTokens": 1276.53,
+        "medianMs": 2500,
+        "p95Ms": 3884,
+        "turns": 15,
+        "silences": 0,
+        "gameFallbacks": 0,
+        "attemptsWithExamples": 0,
+        "noResult": 1,
+        "exactRepeatsInTenTurns": 0,
+        "meanAdjacentTrigramOverlap": 0.01,
+        "deliberateFictionTermsForReview": [
+          {
+            "scene": "claim",
+            "n": 1,
+            "mentions": [
+              "紫玻璃钥匙",
+              "废弃电台"
+            ]
+          }
+        ],
+        "similarToWholeExample": [],
+        "refViolations": [],
+        "restoreAndReplay": true
+      },
+      "C": {
+        "requests": 15,
+        "completed": 15,
+        "interfaceFailures": 0,
+        "structureFailures": 0,
+        "inputTokens": 17745,
+        "outputTokens": 422,
+        "reasoningTokens": 0,
+        "meanInputTokens": 1183,
+        "medianMs": 2383,
+        "p95Ms": 4301,
+        "turns": 15,
+        "silences": 0,
+        "gameFallbacks": 0,
+        "attemptsWithExamples": 14,
+        "noResult": 1,
+        "exactRepeatsInTenTurns": 0,
+        "meanAdjacentTrigramOverlap": 0,
+        "deliberateFictionTermsForReview": [
+          {
+            "scene": "claim",
+            "n": 1,
+            "mentions": [
+              "紫玻璃钥匙",
+              "废弃电台"
+            ]
+          }
+        ],
+        "similarToWholeExample": [],
+        "refViolations": [],
+        "restoreAndReplay": true
+      },
+      "D": {
+        "requests": 15,
+        "completed": 15,
+        "interfaceFailures": 0,
+        "structureFailures": 0,
+        "inputTokens": 19718,
+        "outputTokens": 449,
+        "reasoningTokens": 0,
+        "meanInputTokens": 1314.53,
+        "medianMs": 2440,
+        "p95Ms": 2937,
+        "turns": 15,
+        "silences": 0,
+        "gameFallbacks": 0,
+        "attemptsWithExamples": 14,
+        "noResult": 1,
+        "exactRepeatsInTenTurns": 0,
+        "meanAdjacentTrigramOverlap": 0,
+        "deliberateFictionTermsForReview": [
+          {
+            "scene": "claim",
+            "n": 1,
+            "mentions": [
+              "废弃电台"
+            ]
+          }
+        ],
+        "similarToWholeExample": [],
+        "refViolations": [],
+        "restoreAndReplay": true
+      }
+    }
+  }
+]

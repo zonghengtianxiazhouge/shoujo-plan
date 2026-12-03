@@ -4,6 +4,7 @@ import type { StoryFrame, StoryPlanner } from "./story-planner.ts";
 import type { Diary, Evidence, Meaning, Task, Voice } from "../model/language.ts";
 import type { Json } from "../core/json.ts";
 import type { EnhancedAppraisal, experimentalAppraisal } from "./appraisal.ts";
+import type { ExpressionMode, LanguageEdition } from "./expression-context.ts";
 
 export type Memory = { ref: string; actor: string; timeline: string; at: number; source: "claim" | "activity" | "heard" | "reply" | "summary";
   original: string; text: string; importance: number; strength: number; lastRecall: number | null };
@@ -14,6 +15,7 @@ export type Receipt = { scope?: SpeechScope; appraisal?: EnhancedAppraisal; at: 
   dependencyChange?: number; chain: string | null };
 export type Turn = { id: string; actor: string; at: number; input: string | null; choice: Choice | null;
   listeningTo?: string; completedSupport?: { at: number; actionRef: string; dependencyChange: number };
+  silence?: { at:number; mode:Mode };
   topic: string; receipt: Receipt | null; rolls: Roll[]; frame: Frame | null; reply: (Voice & { at: number; mode: Mode; perspective?: "self-impression" }) | null };
 export type Page = { goalMenu?: {key:string;label:string}[]; day: number; actor: string; frame: Frame; result: (Diary & { mode: Mode }) | null };
 export type Mode = "mock" | "model";
@@ -31,6 +33,8 @@ export type MemoryPolicy = { halfLifeDays: number; reinforcement: number; candid
   strengthWeight: number; relevanceWeight: number; maxChance: number };
 export type InteractionOptions = {
   readonly appraisalRules?: typeof experimentalAppraisal;
+  readonly languageRules?: ExpressionMode;
+  languageEditions?: Readonly<Record<string,LanguageEdition>>;
   storyPlanner?: StoryPlanner;
   // Actor-only labels keyed by stable, engine-authored persisted claim wording.
   actorClaimView?: Readonly<Record<string,{text:string; witness?:true}>>;
