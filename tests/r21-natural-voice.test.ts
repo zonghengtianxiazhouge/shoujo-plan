@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { officialTown } from "../src/app/town-session.ts";
+import type { SimulationEngine } from "../src/core/engine.ts";
 import { experimentalAppraisal } from "../src/interaction/appraisal.ts";
 import { command } from "../src/interaction/runtime.ts";
 import { BEGIN,STATE,WORK,interactionView } from "../src/interaction/state.ts";
@@ -19,8 +20,12 @@ const model={defaults:mockSettings};
 function heard(offset:number,input:string,scope:Json, seed=20261206) {
   const town=officialTown({appraisalRules:experimentalAppraisal,languageRules:"intent",languageTrial:"r21-d"});
   const engine=town.start(seed,true);engine.advanceVirtual(offset*60_000);
+  return heardIn(town,engine,input,scope);
+}
+function heardIn(town:ReturnType<typeof officialTown>,engine:SimulationEngine,input:string,scope:Json) {
   command(engine,BEGIN,{id:"r21-test",actor:"lead",input});
   const before=interactionView(engine), u=before.jobs["u-r21-test"]!;
+  assert.equal(u.status,"ready","test contact should occur while the actor is available");
   const stamp={id:u.id,task:"understand",timeline:before.timeline};
   command(engine,WORK,{...stamp,op:"claim",attempt:0,refs:[]});
   command(engine,WORK,{...stamp,op:"result",attempt:1,mode:"mock",value:{items:[],scope}});
@@ -54,10 +59,57 @@ test("ordinary meal and sleep answers use the actor's completed actions, not wor
   const meal=heard(1386,"吃饭了没","personal");
   const dinner=naturalVoice("C")(meal.input,{...meal,model});
   assert.deepEqual(dinner.data.recentLife,[{when:"今天 16:57",event:"吃了自己做的饭"}]);
+  assert.equal(dinner.data.mealUnconfirmed,undefined);
   const earlier=heard(62,"吃饭了没","personal");
   assert.equal(naturalVoice("D")(earlier.input,{...earlier,model}).data.recentLife,undefined);
   const speculative=heard(1386,"你昨晚吃饭时遇见了谁","past");
   assert.equal(naturalVoice("C")(speculative.input,{...speculative,model}).data.recentLife,undefined);
+});
+
+test("named meals match the authored action, not the latest completion or time of day",()=>{
+  const town=officialTown({appraisalRules:experimentalAppraisal,languageRules:"intent",languageTrial:"r21-d"});
+  const world=town.start(20261206,true);
+  world.advanceVirtual(14353*60_000);
+  const fixture=world.snapshot();
+  // Controlled hunger branch after an autonomous school lunch. The journal is
+  // untouched; the real planner must choose, cook and finish its later meal.
+  (fixture.world.attributes["life.person.lead"] as unknown as Person).attributes.satiety=14;
+  const evening=town.restore(readManualSave(writeManualSave(fixture)));
+  evening.advanceVirtual(115*60_000);
+  const day=86_400_000, midnight=Math.floor(evening.nowMs/day)*day;
+  const completed=evening.historyBetween(midnight,evening.nowMs,new Set(["life.action"])).flatMap(n=>{
+    const f=n.payload as {actor:string;action:string;phase:string};
+    return f.actor==="lead"&&f.phase==="complete"&&["eat-lunch","eat-home"].includes(f.action)?
+      [[f.action,new Date(n.atMs).toISOString().slice(11,16)]]:[];
+  });
+  assert.deepEqual(completed,[["eat-lunch","13:12"],["eat-home","18:09"]]);
+  const saved=readManualSave(writeManualSave(evening.snapshot()));
+  const query=(text:string,scope:Json="personal",advance=0)=>{
+    const engine=town.restore(saved);
+    if(advance)engine.advanceVirtual(advance);
+    return heardIn(town,engine,text,scope);
+  };
+  const compile=(f:ReturnType<typeof query>)=>naturalVoice("C")(f.input,{...f,model});
+  const lunch=compile(query("午饭吃了没？"));
+  assert.deepEqual(lunch.data.recentLife,[{when:"今天 13:12",event:"在食堂吃了午餐"}]);
+  assert.equal(lunch.data.mealUnconfirmed,undefined);
+  assert.deepEqual(compile(query("午餐吃了吗？")).data.recentLife,lunch.data.recentLife);
+  for(const [ask,meal] of [["早饭吃了没？","今天早饭"],["晚饭吃了没？","今天晚饭"]]){
+    const missing=compile(query(ask!));
+    assert.equal(missing.data.recentLife,undefined);
+    assert.deepEqual(missing.data.mealUnconfirmed,[meal]);
+    assert.match(missing.system,/只能说不确定，不能断定没吃/);
+  }
+  const recent=compile(query("吃饭了没"));
+  assert.deepEqual(recent.data.recentLife,[{when:"今天 18:09",event:"吃了自己做的饭"}]);
+  assert.equal(recent.data.mealUnconfirmed,undefined);
+
+  const past=query("昨天午饭吃了没？","past",12*60*60_000);
+  past.input.data.evidence=[];
+  const noRecall=compile(past);
+  assert.equal(noRecall.data.unconfirmedPast,true);
+  assert.equal(noRecall.data.recentLife,undefined);
+  assert.deepEqual(noRecall.data.mealUnconfirmed,["昨天午饭"]);
 });
 test("last night's sleep uses the completed night span, not a later daytime sleep",()=>{
   const question="昨晚睡得怎么样？";

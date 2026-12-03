@@ -22,7 +22,9 @@ const staticExamples=[
 const dynamic=(arm:NaturalVoiceTrial)=>arm==="C"||arm==="D"||arm==="F"||arm==="X";
 const documentary=(kind:string)=>["eat-home","eat-lunch","eat-bento"].includes(kind);
 const actionNotes=new Set(["life.action"]);
-type LifeDetail = {kind:"meal"|"sleep"; at:number; began?:number; recalled:boolean; label:string};
+const mealNames={早:"早饭",午:"午饭",晚:"晚饭"} as const;
+type MealName=keyof typeof mealNames;
+type LifeDetail = {kind:"meal"|"sleep"; at:number; began?:number; meal?:MealName; recalled:boolean; label:string};
 const label:Record<string,string>={"eat-home":"吃了自己做的饭","eat-lunch":"在食堂吃了午餐","eat-bento":"吃了便利店便当",sleep:"结束了一段睡眠"};
 
 function selected(parts:string[],whole:string){
@@ -34,11 +36,16 @@ function relative(at:number,now:number) {
   return ago===0?"今天":ago===1?"昨天":explicitDate(at).slice(0,10);
 }
 
+function namedMeals(clause:string) {
+  return [...new Set(Array.from(clause.matchAll(/([早午晚])[饭餐]/gu),m=>m[1] as MealName))];
+}
+const previousDay=(clause:string)=>/昨晚|昨天|昨夜/u.test(clause);
+
 // Topic match is deliberately narrow. Social intent stays in the existing
 // hearing and appraisal owner; a word about eating is not a social judgment.
 function routine(clause:string):"meal"|"sleep"|undefined {
   if (/前天|上周|上个月|那年|以前|谁|见过|遇到|听说|说过/u.test(clause)) return;
-  if (/吃饭|吃了?[早午晚]饭|[早午晚]饭|吃没吃|吃过饭|吃了没/u.test(clause)) return "meal";
+  if (namedMeals(clause).length||/吃饭|吃没吃|吃过饭|吃了没/u.test(clause)) return "meal";
   if (/睡得|睡着|睡过|几点睡|没睡|睡了多久|昨晚睡/u.test(clause)) return "sleep";
 }
 function isHabit(clause:string) {
@@ -52,11 +59,12 @@ function routineDetails(clause:string, rows:readonly LifeDetail[], now:number) {
   if(!kind)return [];
   const midnight=Math.floor(now/DAY_MS)*DAY_MS;
   const dusk=midnight-DAY_MS+townRestTime.nightStartMinute*MINUTE, dawn=midnight+townRestTime.dayStartMinute*MINUTE;
-  const earlier=/昨晚|昨天|昨夜/u.test(clause);
   const overnight=lastNight(clause);
   const matches=rows.filter(r=>r.kind===kind&&(overnight ?
     r.began!==undefined && r.began<dawn && r.at>dusk && (r.began>=dusk || r.at>midnight) :
-    earlier ? r.recalled && r.at>=midnight-DAY_MS && r.at<midnight : r.at>=midnight));
+    previousDay(clause) ? r.recalled && r.at>=midnight-DAY_MS && r.at<midnight : r.at>=midnight));
+  const named=kind==="meal"?namedMeals(clause):[];
+  if(named.length)return named.flatMap(meal=>matches.filter(r=>r.meal===meal).slice(-1));
   return matches.slice(-1);
 }
 
@@ -82,8 +90,11 @@ function ownRoutines(context:Parameters<ExpressionCompiler>[1],turn:Turn,data:Mo
         if(f.phase==="complete"&&began!==undefined)return [{kind:"sleep",at:e.atMs,began,recalled:false,label:label.sleep!}];
       }
     }
-    return f.phase==="complete"&&documentary(f.action)?
-      [{kind:"meal",at:e.atMs,recalled:recalled.has("a-"+f.serial),label:label[f.action]!}]:[];
+    if(f.phase!=="complete"||!documentary(f.action))return [];
+    // Only the authored school-lunch action names a meal. Eating something
+    // cooked at home or bought to go does not record breakfast or dinner.
+    return [{kind:"meal",at:e.atMs,...(f.action==="eat-lunch"?{meal:"午"}:{}),
+      recalled:recalled.has("a-"+f.serial),label:label[f.action]!}];
   });
 }
 
@@ -104,11 +115,15 @@ export function projectNaturalVoice(input:ModelInput, turn:Turn, context:Paramet
   const past=scoped==="past"?[original]:typeof scoped==="object"?(scoped.past??[]):[];
   const personal=typeof scoped==="object"?scoped.personal:scoped==="past"?[]:[typeof data.input==="string"?data.input:""];
   const eligible=data.outside!==true&&!turn.choice&&!turn.receipt?.chain;
-  const topics=eligible?[...personal,...past].filter(s=>routine(s)):[];
+  const topics=eligible?[...personal,...past].flatMap(s=>s.split(/[。！!？?；;\n]/u)).filter(s=>routine(s)):[];
   const rows=topics.length ? ownRoutines(context,turn,data) : [];
-  const found=[...new Map(topics.flatMap(s=>routineDetails(s,rows,now)).map(r=>[r.kind,r])).values()];
+  const selectedRoutines=topics.map(clause=>({clause,details:routineDetails(clause,rows,now)}));
+  const found=[...new Map(selectedRoutines.flatMap(s=>s.details).map(r=>[r.kind+":"+r.at+":"+r.label,r])).values()];
   if(found.length) data.recentLife=found.map(r=>({when:relative(r.at,now)+" "+explicitDate(r.at).slice(-5),event:r.label}));
-  if(topics.some(s=>lastNight(s)&&!routineDetails(s,rows,now).length))data.nightSleepUnknown=true;
+  if(selectedRoutines.some(s=>lastNight(s.clause)&&!s.details.length))data.nightSleepUnknown=true;
+  const unknownMeals=new Set(selectedRoutines.flatMap(({clause,details})=>namedMeals(clause)
+    .filter(meal=>!details.some(r=>r.meal===meal)).map(meal=>(previousDay(clause)?"昨天":"今天")+mealNames[meal])));
+  if(unknownMeals.size) data.mealUnconfirmed=[...unknownMeals];
   const authorizedPast=eligible?past.filter(clause=>isHabit(clause)||routineDetails(clause,rows,now).length>0):[];
   if(authorizedPast.length){
     // Only recover the authorized clauses. Do not bring along a second,
@@ -166,12 +181,14 @@ export function naturalVoice(arm:NaturalVoiceTrial):ExpressionCompiler {
     const turn=context.state.turns[context.job.owner]!;
     const data=projectNaturalVoice(input,turn,context,arm);
     return fitRequest(context.model,{task:"express",data},(final,old)=>{
-      if(final.unconfirmedPast===true)return old;
+      const mealLimit=final.mealUnconfirmed?" mealUnconfirmed 中列出的餐别没有可用证据，只能说不确定，不能断定没吃；不能拿另一餐、吃饭时间、地点或食物来补。":"";
+      if(final.unconfirmedPast===true)return old+mealLimit;
       return style+"\n" +
         '只交付 JSON：{"say":"本人对白","refs":[]}；无从确认可用 {"unknown":true}，不想谈用 {"decline":"private"}，代办用 {"decline":"pass"}。' +
         (final.mayKeepSilent===true?'没话想说也可用 {"silence":true}。':"") +
         "\n可以同意、不同意、认真听、玩笑或结束，不用礼貌补偿，不替对方分析或总结。只据当前状态、实际获知和回执；说法不是客观事实，不能虚构过去或声称事已办成。仅 evidence 可引用。正在做不等于做完。" +
         (final.recentLife?" recentLife 是已发生的生活记录，没有录下的睡眠感受、饭菜或数量不要补。":"") +
+        mealLimit +
         (final.nightSleepUnknown?" 昨晚的睡眠没有可靠记录；不能用白天补觉或现在的精神状态回答昨晚。":"") +
         (Array.isArray(final.recent)&&final.recent.length?" recent 是先前的原话；有 when 按所标日子，没日期就不猜。":"") +
         (final.fictionalExamples?" fictionalExamples 只举口吻，不是往事，不照抄。":"") +
