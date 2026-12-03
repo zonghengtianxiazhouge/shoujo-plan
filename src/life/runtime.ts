@@ -73,6 +73,7 @@ function validPerson(config: LifeConfig, actor: Actor, value: Json): boolean {
     (r.venueUntil === undefined || r.route && r.origin && natural(r.venueUntil)) &&
     (r.counterpart === undefined || Object.hasOwn(config.actors, r.counterpart) || Object.hasOwn(config.ordinary, r.counterpart)) &&
     (r.route === undefined ? r.id !== config.travelAction : r.id === config.travelAction && object(r.route) &&
+      (r.route.passageChecked === undefined || r.route.passageChecked === true) &&
       Array.isArray(r.route.nodes) && r.route.nodes.length > 1 &&
       r.route.nodes.every((id) => Object.hasOwn(config.places, id)) && r.route.travelMinutes * MINUTE === r.duration);
   const strings = (v: unknown): v is string[] => Array.isArray(v) && v.every((s) => typeof s === "string");
@@ -388,6 +389,21 @@ export function storyLifeCommand(config: LifeConfig, ctx: SimulationContext, com
   applyCommand(config, ctx, parseCommand(config, command));
 }
 
+/** Reconsider actual movements without forcing a decision, moving an actor or settling unrelated effects here. */
+export function wakeLifePlaceChange(ctx: SimulationContext, life: LifeConfig, place: string) {
+  if (!ctx.getAttribute(BOOT)) return;
+  for (const actor of Object.keys(life.actors)) {
+    const p = lifeActor(ctx, actor);
+    for (const run of [...p.active, ...p.suspended]) {
+      if (run.route && !run.route.passageChecked && run.route.nodes.some(node => matches(life, node, place))) {
+        run.route.passageChecked = true;
+      }
+    }
+    wakeNow(ctx, p, actor, "passage:" + place);
+    ctx.setAttribute(actorKey(actor), p);
+  }
+}
+
 export function storyLifeEffects(config: LifeConfig, ctx: SimulationContext, id: string, source: string,
   effects: Effects, lasting: Metrics = {}, traits: Metrics = {}): void {
   const person = actorOf(ctx, id);
@@ -482,7 +498,14 @@ export function createLifeRegistry(base: LifeConfig, observe?: ObserveLife, reso
       const places = read ? resolve(read).places : base.places;
       return v.closed.every((id) => typeof id === "string" && Object.hasOwn(places, id)) &&
         (v.weather === undefined || object(v.weather) && Object.entries(v.weather).every(([id, weather]) =>
-          Object.hasOwn(places, id) && weatherKinds.some((kind) => kind === weather)));
+          Object.hasOwn(places, id) && weatherKinds.some((kind) => kind === weather))) &&
+        (v.weatherOverrides === undefined || object(v.weatherOverrides) && Object.entries(v.weatherOverrides).every(([id, weather]) =>
+          Object.hasOwn(places, id) && (weather === "rain" || weather === "clear"))) &&
+        (v.passages === undefined || object(v.passages) && Object.entries(v.passages).every(([id, entry]) =>
+          Object.hasOwn(places,id) && object(entry) && Object.keys(entry).length===4 && typeof entry.closed==="boolean" &&
+          typeof entry.start==="number" && Number.isSafeInteger(entry.start) && entry.start>=0 &&
+          typeof entry.until==="number" && Number.isSafeInteger(entry.until) && entry.until>entry.start &&
+          typeof entry.sequence==="number" && Number.isSafeInteger(entry.sequence) && entry.sequence>=0));
     } });
     r.registerAttribute({ id: BOOT, initial: false, accepts: (v) => typeof v === "boolean" });
     for (const [id, actor] of Object.entries(config.actors)) {

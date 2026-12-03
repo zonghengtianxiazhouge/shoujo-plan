@@ -55,6 +55,8 @@ export class WishService {
     this.#engine = engine;
   }
   submit(request: string, text: string): Promise<WishResult> {
+    if (this.#config.wishAllowed && !this.#config.wishAllowed(id=>this.#engine.attribute(id)))
+      return Promise.resolve({status:"impossible"});
     if (typeof text !== "string" || !text.trim() || text.length > 2048 || hasPrivateText(text))
       return Promise.resolve({ status: "invalid" });
     try { id(request); } catch { return Promise.resolve({ status: "invalid" }); }
@@ -71,7 +73,10 @@ export class WishService {
   }
   async #ask(frame: WishFrame, scope: AbortSignal): Promise<Json> {
     if (scope.aborted) throw new WishFailure("switched");
-    const prompt = JSON.stringify({ instructions: wishInstructions, ...frame });
+    const modern=this.#config.formalPowers?.active(id=>this.#engine.attribute(id));
+    const extra = modern ?
+      "\n正式世界：优先查看 powers。已觉醒时，weather.override(op,place,weather=rain|clear|release) 设置或解除当前所在地点的人工天气；gift(op,actor,key,quantity) 仅正整数、已登记资源；passage(op,place,closed,durationMinutes) 仅登记公共地点与列出的时长。需校验访问和时限，不把通行当作角色必然前往。" : "";
+    const prompt = JSON.stringify({ instructions: wishInstructions+extra, ...frame });
     if (prompt.length > 80_000) throw new WishFailure("invalid");
     const controller = new AbortController();
     const reply = await new Promise<ModelResponse>((resolve, reject) => {

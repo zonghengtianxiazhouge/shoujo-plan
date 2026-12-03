@@ -1,5 +1,5 @@
 import { attributeLimit, bound, sum } from "./attributes.ts";
-import { ancestors, conditions, location, open } from "./places.ts";
+import { ancestors, conditions, location, open, passageCheckpoint } from "./places.ts";
 import { MINUTE } from "./types.ts";
 import type { Action, Effects, Environment, Fact, LifeConfig, Metrics, Person, Route, Run } from "./types.ts";
 import { adjustSupply, moveItem, storedUnits } from "./economy.ts";
@@ -28,7 +28,9 @@ function phaseTime(run: Run, item: { at: number }): number {
 export function nextAction(w: ActionWorld): number {
   return Math.min(...w.person.active.map((run) => {
     const phase = w.config.actions[run.id]!.phases?.[run.phase];
-    return run.segmentStart - run.elapsed + (phase ? phaseTime(run, phase) : run.duration);
+    const start = run.segmentStart - run.elapsed;
+    const gate = run.route && passageCheckpoint(w.config, w.env, run.route, start, w.now, w.actor);
+    return Math.min(start + (phase ? phaseTime(run, phase) : run.duration), gate?.at ?? Infinity);
   }), ...w.person.suspended.map((run) => run.suspendedUntil!));
 }
 
@@ -234,6 +236,14 @@ export function finishDue(w: ActionWorld): string[] {
     const def = w.config.actions[run.id]!;
     const elapsed = progress(run, w.now);
     const destination = run.route?.nodes.at(-1);
+    const gate = run.route && passageCheckpoint(w.config, w.env, run.route, run.segmentStart - run.elapsed, w.now, w.actor);
+    if (gate?.at === w.now) {
+      // The traveler reached this gate normally. The crossed portion is not rewound.
+      w.person.place = gate.before;
+      interrupt(w, run, "destination-closed", true);
+      triggers.push(`fail:${run.id}`);
+      continue;
+    }
     const blocked = destination ? (elapsed >= run.duration && !open(w.config, w.env, destination, w.now, w.actor) ? "destination-closed" : null)
       : localBlock(w, run.id, w.now, before ?? w.person.place, run.counterpart) ??
         (elapsed >= run.duration ? commerceBlock(w, def, w.now, [run]) : null);

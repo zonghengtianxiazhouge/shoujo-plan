@@ -20,7 +20,12 @@ export function ancestors(config: MapConfig, place: string): string[] {
 }
 
 export function explicitWeatherAt(config: MapConfig, env: Environment, place: string): Weather | undefined {
-  for (const id of ancestors(config, place)) if (env.weather?.[id]) return env.weather[id];
+  const lineage = ancestors(config, place);
+  // Look up each layer from local to regional. Releasing one never deletes background weather.
+  if (env.weatherOverrides) {
+    for (const id of lineage) if (env.weatherOverrides[id]) return env.weatherOverrides[id];
+  }
+  for (const id of lineage) if (env.weather?.[id]) return env.weather[id];
 }
 
 export function weatherAt(config: MapConfig, env: Environment, place: string): Weather {
@@ -31,9 +36,50 @@ export function matches(config: MapConfig, actual: string, expected: string, exa
   return exact ? actual === expected : ancestors(config, actual).includes(expected);
 }
 
+function passageAt(env: Environment, id: string, at: number) {
+  const p = env.passages?.[id];
+  return p && p.start <= at && at < p.until ? p : undefined;
+}
+
+function nodeOpen(config: MapConfig, env: Environment, id: string, at: number) {
+  const p = passageAt(env, id, at);
+  return p ? !p.closed : !env.closed.includes(id) && inInterval(at, config.places[id]!.opens);
+}
+
 export function open(config: MapConfig, env: Environment, place: string, at: number, actor?: string): boolean {
-  return ancestors(config, place).every((id) => !env.closed.includes(id) && inInterval(at, config.places[id]!.opens) &&
+  return ancestors(config, place).every(id => nodeOpen(config, env, id, at) &&
     (!actor || !config.places[id]!.access || config.places[id]!.access!.includes(actor)));
+}
+
+// A closed ancestor is a gate, not a prison. Only a traveler already inside can pass
+// through its public interior on their way OUT; never use egress to enter it or stay in it.
+function canTraverse(config: MapConfig, env: Environment, from: string, next: string, dest: string, at: number, actor?: string) {
+  const inside = ancestors(config, from);
+  const onward = next !== dest && actor !== undefined;
+  // Preserve ordinary outbound travel through a closed parent. ACLs are not business hours.
+  const toParent = onward && inside.slice(1).includes(next);
+  return ancestors(config, next).every(id => {
+    if (actor && config.places[id]!.access && !config.places[id]!.access!.includes(actor)) return false;
+    if (nodeOpen(config, env, id, at)) return true;
+    if (toParent && (!passageAt(env, id, at)?.closed || !matches(config, dest, id))) return true;
+    return onward && passageAt(env, id, at)?.closed === true && inside.includes(id) && !matches(config, dest, id);
+  });
+}
+
+/** Next changed gate on an already committed physical route. Do not retroactively
+ * block steps taken before the intervention, or add wakes on an ordinary route. */
+export function passageCheckpoint(config: MapConfig, env: Environment, path: Route, start: number, now: number, actor: string) {
+  if (!path.passageChecked) return;
+  let t = start;
+  const dest = path.nodes.at(-1)!;
+  for (let i = 1; i < path.nodes.length; ++i) {
+    const from = path.nodes[i - 1]!, next = path.nodes[i]!;
+    const links = config.edges.filter(e => e.from === from && e.to === next && inInterval(t, e.opens));
+    if (!links.length) return; // No current topology change is supported by a passage command.
+    t += Math.min(...links.map(e => e.minutes)) * MINUTE;
+    if (t < now) continue;
+    if (!canTraverse(config, env, from, next, dest, t, actor)) return { at: t, before: from };
+  }
 }
 
 export function conditions(config: MapConfig, env: Environment, place: string, goal: Requirement, at: number,
@@ -56,13 +102,16 @@ export function route(config: MapConfig, env: Environment, from: string, to: str
     const last = current.nodes.at(-1)!;
     if (visited.has(last)) continue;
     visited.add(last);
-    if (last === to) return current;
+    if (last === to) {
+      if (env.passages && current.nodes.some(node => ancestors(config, node).some(id => Object.hasOwn(env.passages!, id))))
+        current.passageChecked = true;
+      return current;
+    }
     const departs = now + current.travelMinutes * MINUTE;
     for (const edge of config.edges) {
       if (edge.from !== last || visited.has(edge.to) || !inInterval(departs, edge.opens)) continue;
       const minutes = current.travelMinutes + edge.minutes;
-      const leaving = actor && edge.to !== to && ancestors(config, last).slice(1).includes(edge.to);
-      if (leaving || open(config, env, edge.to, now + minutes * MINUTE, actor)) {
+      if (canTraverse(config, env, last, edge.to, to, now + minutes * MINUTE, actor)) {
         frontier.push({ nodes: [...current.nodes, edge.to], travelMinutes: minutes });
       }
     }

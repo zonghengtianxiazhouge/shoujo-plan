@@ -77,7 +77,7 @@ export type Lot = { units: number; until: number | null };
 export type Stock = Record<string, Lot[]>;
 
 export type Status = { from: number; until: number | null; source: string };
-export type Route = { nodes: string[]; travelMinutes: number };
+export type Route = { nodes: string[]; travelMinutes: number; passageChecked?: true };
 export type Plan = { key: string; id: string; start: number; end: number; lead: number };
 export type Override = { start: number; window: number; place: string } | null;
 export type Run = {
@@ -98,7 +98,14 @@ export type Person = {
 };
 export const weatherKinds = ["clear", "rain", "cloudy"] as const;
 export type Weather = typeof weatherKinds[number];
-export type Environment = { closed: string[]; weather?: Record<string, Weather> };
+export type PassageOverride = { closed: boolean; start: number; until: number; sequence: number };
+export type Environment = {
+  closed: string[];
+  weather?: Record<string, Weather>;
+  // Optional for byte-identical legacy state and replay.
+  weatherOverrides?: Record<string, "rain" | "clear">;
+  passages?: Record<string, PassageOverride>;
+};
 export type Command =
   | { type: "opportunity"; actor: string; id: string }
   | { type: "environment"; place: string; closed: boolean }
