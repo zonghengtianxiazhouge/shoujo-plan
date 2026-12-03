@@ -49,13 +49,30 @@ async function explore(page, screenshot) {
   await screenshot(page, "town-desktop");
 
   const search = page.locator("#town-search");
-  await search.fill("普通小说");
+  assert.equal(await page.locator("#town-map-locate").getAttribute("aria-label"), "澪的位置");
+  assert.doesNotMatch(await page.locator("#page-town").innerText(), /拖动地图|定位澪/);
   const result = page.locator("#town-map-results button");
+  for (const text of ["普通小说", "35 元", "晨读", "明天", "图书管理员", "购买生活用品", "30 平方米", "07:00"]) {
+    await search.fill(text);
+    assert.equal(await result.count(), 0, text + " 不是地点名称");
+    assert.equal(await page.locator(".town-map-result-status").innerText(), "没有找到这个地点。");
+  }
+  await search.fill("书店");
   assert.equal(await result.count(), 1);
   assert.equal(await result.getAttribute("data-map-result"), "bookstore");
   await result.press("Enter");
-  assert.match(await detail(page).innerText(), /普通小说\s*35\s*元/);
-  assert.match(await detail(page).innerText(), /09:30/);
+  assert.equal(await detail(page).innerText(), "镇上书店");
+  // Cover every place, including private homes and empty district cards, not just selected examples.
+  const uses = { room: "居住与休息。私人住所", classroom: "学习", canteen: "获取食物。暂未开放", field: "体育运动",
+    library: "阅读与自习。暂未开放", convenience: "购买生活用品", park: "散步与休闲", cafe: "用餐与休闲",
+    rooftop: "暂未开放", "chinatsu-home": "私人住所", "rina-home": "私人住所", "shiori-home": "私人住所" };
+  for (const id of drawn) {
+    const label = await place(page, id).getAttribute("aria-label");
+    await search.fill(label);
+    await search.press("Enter");
+    assert.equal(await detail(page).locator("h2").innerText(), label);
+    assert.equal(await detail(page).locator(".town-map-detail-body").innerText(), uses[id] ?? "", id);
+  }
   await search.fill("");
   await page.locator("#town-map-region").selectOption("residential");
   await place(page, "chinatsu-home").focus();
@@ -139,6 +156,10 @@ export async function walkToSchool(page, screenshot) {
   checkPosition(await position(page), TOWN_SITES.street.point, "走了三分钟，刚到居民街道");
   assert.match(await page.locator("#town-map-position").innerText(), /居民街道/);
   assert.match(await page.locator("#town-map-position").innerText(), /学校正门/);
+  await marker(page).press("Enter");
+  assert.equal(await detail(page).locator("h2").innerText(), "在途中");
+  assert.equal(await detail(page).locator(".town-map-detail-body").innerText(), "目的地：高二教室");
+  await page.keyboard.press("Escape");
   await page.locator("#clock-pause").click();
   const school = place(page, "school");
   await school.focus();
@@ -164,8 +185,8 @@ export async function walkToSchool(page, screenshot) {
   assert.equal(await marker(page).getAttribute("data-location"), "classroom");
   await page.locator("#town-map-region").selectOption("school");
   await place(page, "classroom").press("Enter");
-  assert.match(await detail(page).innerText(), /班主任/);
-  assert.doesNotMatch(await detail(page).innerText(), /书店值班员/);
+  assert.equal(await detail(page).locator(".town-map-detail-body").innerText(), "学习");
+  assert.doesNotMatch(await detail(page).innerText(), /班主任|书店值班员|同场/);
   await place(page, "canteen").press("Enter");
   assert.match(await detail(page).innerText(), /未开放/);
   assert.doesNotMatch(await detail(page).innerText(), /班主任|食堂值班员/);
@@ -191,7 +212,8 @@ async function extendedTown(page, engine) {
   await search.fill("新地点");
   await page.locator('[data-map-result="map-annex"]').click();
   assert.match(await detail(page).locator("h2").innerText(), /新地点/);
-  assert.match(await detail(page).innerText(), /小镇公园\s*4\s*分钟/);
+  assert.equal(await detail(page).locator(".town-map-detail-body").innerText(), "这个地点还没有标在地图上。");
+  assert.doesNotMatch(await detail(page).innerText(), /步行可达|分钟/);
   assert.doesNotMatch(await page.locator("#page-town").textContent(), /幕后港灯|sealed-parcel/);
 }
 
@@ -244,10 +266,13 @@ async function touchMap(page, screenshot) {
   const search = page.locator("#town-search");
   await search.fill("居住区");
   await search.press("Enter");
-  const scrolled = await detail(page).evaluate(el => (el.scrollTop = el.scrollHeight, el.scrollTop));
-  assert.ok(scrolled > 0, "小屏大字下的分区卡片可滚动");
+  assert.equal(await detail(page).locator("h2").innerText(), "居住区");
+  assert.equal(await detail(page).locator(".town-map-detail-body").innerText(), "");
+  const card = await detail(page).boundingBox();
+  assert.ok(card && card.x >= 0 && card.x + card.width <= 321, "小屏大字卡片未横向溢出");
+  assert.ok(await page.locator("#town-map-detail-title").evaluate(el => el === document.activeElement));
   await page.clock.runFor(1_000);
-  assert.equal(await detail(page).evaluate(el => el.scrollTop), scrolled);
+  assert.equal(await detail(page).locator("h2").innerText(), "居住区");
   await search.fill("商业街口");
   await search.press("Enter");
   assert.equal(await detail(page).locator("h2").innerText(), "商业街口");

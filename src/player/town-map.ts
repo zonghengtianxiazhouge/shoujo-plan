@@ -8,7 +8,7 @@ import type { MapBox, MapPoint } from "./town-map-layout.ts";
 
 type MapWorld = Pick<PlayerRuntime, "formal" | "town">;
 type PublicPlace = Readonly<{
-  id?: string; label: string; lines: string; area?: string; hours?: string; availability?: string;
+  id?: string; label: string; lines: string;
 }>;
 type Place = PublicPlace & { id: string };
 const regions = [["residential", "居住区"], ["school", "校园"], ["commerce", "商业街"], ["leisure", "休闲区"]] as const;
@@ -62,7 +62,7 @@ function campusDirectory(world: MapWorld, view: () => Observation) {
   let key = "";
   function refresh() {
     const query = search.value.trim().toLocaleLowerCase(), current = view().place;
-    const places = world.town().filter(p => (p.label + " " + p.lines).toLocaleLowerCase().includes(query));
+    const places = world.town().filter(p => p.label.toLocaleLowerCase().includes(query));
     const next = JSON.stringify([query, current, places]);
     if (key === next) return;
     key = next;
@@ -262,7 +262,7 @@ export function createTownMap(world: MapWorld, view: () => Observation) {
   region.add(placeholder); region.add(new Option("全镇", "all"));
   for (const [id, label] of regions) region.add(new Option(label, id));
   region.value = ""; regionBox.append(region);
-  const locate = mapButton("town-map-locate", "定位澪", glyph('<circle cx="12" cy="12" r="6.7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/>'), "定位澪");
+  const locate = mapButton("town-map-locate", "澪的位置", glyph('<circle cx="12" cy="12" r="6.7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/>'), "澪的位置");
   toolbar.append(searchBox, regionBox, locate);
 
   const frame = element("div", "town-map-frame"), stage = element("div", "town-map-stage");
@@ -274,8 +274,6 @@ export function createTownMap(world: MapWorld, view: () => Observation) {
   const marker = svgNode("g", { id: "town-map-mio", role: "button", tabindex: "0", "aria-label": "澪的位置", "aria-controls": "town-map-detail" });
   marker.innerHTML = mioPin; marker.setAttribute("display", "none");
   canvas.append(terrain, route, buildings, labels, marker);
-  const hint = element("p", "town-map-hint", "拖动地图 · 点选地点");
-  hint.setAttribute("aria-hidden", "true");
   const help = element("span", "sr-only", "用方向键平移地图，加减键缩放，Home 键查看全镇。可用 Tab 键选择地点，按回车查看。");
   help.id = "town-map-help";
   const position = element("div", "town-map-position");
@@ -289,12 +287,12 @@ export function createTownMap(world: MapWorld, view: () => Observation) {
   const zoomIn = mapButton("town-map-zoom-in", "放大地图", glyph('<path d="M5 12h14m-7-7v14"/>'));
   const fit = mapButton("town-map-fit", "重置地图，查看全镇", glyph('<path d="M8 4H4v4m12-4h4v4M4 16v4h4m12-4v4h-4"/>'));
   controls.append(zoomOut, zoomIn, fit);
-  stage.append(canvas, position, controls, hint, help);
+  stage.append(canvas, position, controls, help);
   const detail = element("aside", "town-map-detail"), close = mapButton("town-map-detail-close", "关闭地点详情", icon("close"));
   detail.id = "town-map-detail"; detail.hidden = true; detail.setAttribute("aria-labelledby", "town-map-detail-title");
-  const detailHeader = element("header"), detailTitle = element("h2"), detailArea = element("p", "town-map-detail-area");
+  const detailHeader = element("header"), detailTitle = element("h2");
   detailTitle.id = "town-map-detail-title"; detailTitle.tabIndex = -1;
-  const detailWords = element("div"); detailWords.append(detailArea, detailTitle); detailHeader.append(detailWords, close);
+  detailHeader.append(detailTitle, close);
   const detailBody = element("div", "town-map-detail-body");
   detail.append(detailHeader, detailBody);
   frame.append(stage, detail); node.append(toolbar, frame);
@@ -323,12 +321,8 @@ export function createTownMap(world: MapWorld, view: () => Observation) {
     for (const label of Array.from(labels.children) as SVGGElement[]) if (!wanted.has(label.dataset.mapPlace!)) label.remove();
   }
   function readPlaces() {
-    // lines is the public projection, including prices and walk times. Other homes omit private activities.
     const rows: readonly PublicPlace[] = world.town();
-    const entries: Place[] = rows.flatMap(({ id, label, lines, area, hours, availability }) =>
-      id ? [{ id, label, lines, ...(area ? { area } : {}), ...(hours ? { hours } : {}), ...(availability ? { availability } : {}) }] : []);
-    const district = entries.find(p => p.id === "street")?.area;
-    if (district && !entries.some(p => p.id === "residential")) entries.push({ id: "residential", label: district, area: district, lines: "" });
+    const entries: Place[] = rows.flatMap(({id, label, lines}) => id ? [{id, label, lines}] : []);
     const next = JSON.stringify(entries);
     if (next === placesKey) return;
     placesKey = next;
@@ -339,23 +333,17 @@ export function createTownMap(world: MapWorld, view: () => Observation) {
     searching = open; results.hidden = !open;
     if (!open) return;
     const query = search.value.trim().toLocaleLowerCase();
-    const priority = (p: Place) => {
-      const name = p.label.toLocaleLowerCase();
-      if (!query || name === query) return 0;
-      if (name.includes(query)) return 1;
-      if ((p.area ?? "").toLocaleLowerCase().includes(query)) return 2;
-      return p.lines.toLocaleLowerCase().includes(query) ? 3 : 4;
-    };
-    const matches = [...places.values()].map(p => ({ p, rank: priority(p) })).filter(m => m.rank < 4).sort((a, b) => a.rank - b.rank);
-    const next = JSON.stringify([query, matches.map(({ p }) => [p.id, p.label, p.area])]);
+    // Index only the place name. Uses, access, residents and merchandise are not search keys.
+    const matches = [...places.values()].filter(p => p.label.toLocaleLowerCase().includes(query))
+      .sort((a, b) => Number(b.label.toLocaleLowerCase() === query) - Number(a.label.toLocaleLowerCase() === query));
+    const next = JSON.stringify([query, matches.map(p => [p.id, p.label])]);
     if (next === resultKey) return;
     resultKey = next;
-    setText(resultStatus, !matches.length ? "没有找到，试试地点、商品或活动名。" : query ? `找到 ${matches.length} 个地点` : "地点一览");
-    resultList.replaceChildren(...matches.map(({ p }) => {
+    setText(resultStatus, !matches.length ? "没有找到这个地点。" : query ? `找到 ${matches.length} 个地点` : "地点一览");
+    resultList.replaceChildren(...matches.map(p => {
       const result = element("button", "town-map-result");
       result.type = "button"; result.dataset.mapResult = p.id;
       result.append(element("span", "", p.label));
-      if (p.area && p.area !== p.label) result.append(element("small", "", p.area));
       return result;
     }));
   }
@@ -372,48 +360,21 @@ export function createTownMap(world: MapWorld, view: () => Observation) {
     if (selected === null) return;
     const moment = obs.town, walking = moment?.journey;
     const id = selected === liveSelection ? moment?.location : selected, p = id ? places.get(id) : undefined;
-    const members = id === "residential" ? [...places.values()].filter(other => other.area === p?.area && other.id !== id) : [];
-    const here = !!id && moment?.location === id && !walking;
-    const live = here ? [obs.people[0].activity, ...obs.people.slice(1).map(peer => peer.name)] : [];
     const onRoad = selected === liveSelection && walking;
-    const next = JSON.stringify([selected === liveSelection, id, p, members.map(m => [m.id, m.label]), live, onRoad && [walking.labels, walking.leg], !!markerPoint]);
+    const next = JSON.stringify([selected === liveSelection, id, p, onRoad && walking.labels.at(-1), !!markerPoint, !p && obs.place]);
     if (next === detailKey) return;
     detailKey = next;
     if (!p && selected !== liveSelection) { closeDetail(false); return; }
     detail.hidden = false;
-    setText(detailTitle, p?.label ?? (onRoad ? "路上的澪" : "澪的位置"));
-    const area = p?.area && p.area !== p.label ? p.area : "";
-    setText(detailArea, area); detailArea.hidden = !area;
+    setText(detailTitle, onRoad ? "在途中" : p?.label ?? "澪的位置");
     const body: HTMLElement[] = [];
-    if (p) {
-      const availability = p.availability === "open" ? "开放中" : p.availability === "closed" ? "未开放" : "";
-      if (p.hours) {
-        const hours = element("p", "town-map-hours");
-        if (availability) hours.append(element("strong", p.availability === "closed" ? "is-closed" : "", availability));
-        hours.append(element("span", "", p.hours)); body.push(hours);
-      }
-      for (const line of p.lines.split("。").filter(part => part && part !== p.hours && part !== "现在未开放")) body.push(element("p", "", line));
-      if (!Object.hasOwn(TOWN_SITES, p.id)) body.push(element("p", "town-map-note", "这个地点还没有标在地图上。"));
-    }
     if (onRoad) {
-      body.push(element("p", "", `正在从${walking.labels[walking.leg]}走向${walking.labels[walking.leg + 1]}。`));
-      if (walking.leg + 1 < walking.labels.length - 1) body.push(element("p", "", "这次步行的终点是" + walking.labels.at(-1) + "。"));
+      body.push(element("p", "", "目的地：" + walking.labels.at(-1)));
       if (!markerPoint) body.push(element("p", "town-map-note", "这段路还没有标在地图上。"));
-    } else if (selected === liveSelection && !p) body.push(element("p", "", obs.place));
-    if (here) {
-      const now = element("div", "town-map-here");
-      now.append(element("strong", "", "澪在这里"), element("p", "", live[0]));
-      if (live.length > 1) now.append(element("p", "", "同场 · " + live.slice(1).join("、")));
-      body.push(now);
-    }
-    if (members.length) {
-      const list = element("div", "town-map-members");
-      for (const member of members) {
-        const button = element("button", "", member.label);
-        button.type = "button"; button.dataset.mapMember = member.id; list.append(button);
-      }
-      body.push(list);
-    }
+    } else if (p) {
+      if (p.lines) body.push(element("p", "", p.lines));
+      if (!Object.hasOwn(TOWN_SITES, p.id)) body.push(element("p", "town-map-note", "这个地点还没有标在地图上。"));
+    } else body.push(element("p", "", obs.place));
     detailBody.replaceChildren(...body);
   }
 
@@ -581,10 +542,6 @@ export function createTownMap(world: MapWorld, view: () => Observation) {
   zoomIn.addEventListener("click", () => camera.zoomAt(1.35), options);
   fit.addEventListener("click", fullMap, options);
   close.addEventListener("click", () => closeDetail(true), options);
-  detailBody.addEventListener("click", e => {
-    const item = e.target instanceof Element ? e.target.closest<HTMLButtonElement>("[data-map-member]") : null;
-    if (item) choose(item.dataset.mapMember!, canvas, true, true);
-  }, options);
 
   return { node,
     refresh() {

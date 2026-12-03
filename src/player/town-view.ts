@@ -1,33 +1,23 @@
 import type { SimulationEngine } from "../core/engine.ts";
-import { MARKET, quote } from "../life/economy.ts";
 import { ancestors, open } from "../life/places.ts";
-import type { Environment, LifeConfig, Stock } from "../life/types.ts";
-export function townDirectory(engine:SimulationEngine,life:LifeConfig) {
-  const economy=life.economy!;
-  const current=engine.attribute(MARKET) as Stock;
-  const env=engine.attribute("life.environment") as Environment;
-  const hm = (n:number) => String(Math.floor(n/60)).padStart(2,"0")+":"+String(n%60).padStart(2,"0");
-  return Object.entries(life.places).filter(([id])=>life.edges.some(e=>e.to===id)).map(([id,p]) => {
-    const links = life.edges.filter(e=>e.from===id && !life.places[e.to]?.access)
-      .map(e=>life.places[e.to]!.label+" "+e.minutes+"分钟");
-    const stock = Object.entries(economy.offers).filter(([,o])=>o.place===id).map(([key,o])=>{
-      const currentOffer=quote(economy,current,key,engine.nowMs);
-      return economy.items[o.item]!.label+" "+(currentOffer ? currentOffer.price+" 元"+(currentOffer.price<o.price?"（优惠）":"") : "已售完");
-    });
-    const activities = Object.values(life.actions).filter(a => !a.purchase &&
-      (a.place===id || !a.place && a.facility && p.facilities?.includes(a.facility))).slice(0,4).map(a=>a.label);
-    // Classrooms and the field use their school's hours, just as open() does.
-    const opening = ancestors(life,id).map(key=>life.places[key]!.opens).find(interval=>interval!==undefined);
-    const hours = p.access ? "私人住所" : opening ? hm(opening[0])+"–"+hm(opening[1]) : "全天通行";
-    let area = p.parent ?? id;
-    const visited = new Set<string>();
-    while(life.places[area]?.parent && !visited.has(area)) { visited.add(area); area=life.places[area]!.parent!; }
-    const available = !p.access && open(life,env,id,engine.nowMs);
-    return {id,label:p.label,area:life.places[area]?.label ?? p.label,hours,
-      availability:p.access?"private":available?"open":"closed",items:stock,activities,links,
-      lines:[p.areaSqm ? "约 "+p.areaSqm+" 平方米" : "",hours,(!p.access && !available)?"现在未开放":"",
-      ...(stock.length ? [stock.join(" · ")] : activities.length && (!p.access || p.areaSqm) ? [activities.join("、")] : []),
-      links.length?"步行可达："+links.join("、"):""].filter(Boolean).join("。")};
+import type { Environment, LifeConfig } from "../life/types.ts";
+
+// Editorial place uses, deliberately not inferred from the list of feasible actions or stock.
+// Obvious and newly discovered places can stand on their public names alone.
+const uses = new Map<string, string>([
+  ["room", "居住与休息"], ["classroom", "学习"], ["canteen", "获取食物"], ["field", "体育运动"],
+  ["library", "阅读与自习"], ["convenience", "购买生活用品"], ["park", "散步与休闲"], ["cafe", "用餐与休闲"],
+]);
+
+export function townDirectory(engine: SimulationEngine, life: LifeConfig) {
+  const env = engine.attribute("life.environment") as Environment;
+  const onMap = new Set(life.edges.map(edge => edge.to));
+  // Include the named district in the drawing, not as an invented walkable destination.
+  if (life.places.street?.parent === "residential") onMap.add("residential");
+  return Object.entries(life.places).filter(([id]) => onMap.has(id)).map(([id, place]) => {
+    const privateHome = ancestors(life, id).some(key => life.places[key]!.access !== undefined);
+    const access = privateHome ? "私人住所" : open(life, env, id, engine.nowMs) ? "" : "暂未开放";
+    return { id, label: place.label, lines: [uses.get(id), access].filter(Boolean).join("。") };
   });
 }
 
