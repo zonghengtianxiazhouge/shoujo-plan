@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
 import { officialTown } from "../src/app/town-session.ts";
 import { DAY_MS } from "../src/core/clock.ts";
-import { writeManualSave } from "../src/storage/schemas.ts";
-import { go,loadFile,openPower,settings,startTown } from "./frontend-browser.mjs";
+import { readManualSave, writeManualSave } from "../src/storage/schemas.ts";
+import { go,loadFile,manualSave,openPower,settings,startTown } from "./frontend-browser.mjs";
 
 const browserEntry = new URL("../dist/index.html",import.meta.url).href;
 export async function verifyTownDiscovery(browser) {
@@ -17,6 +17,17 @@ export async function verifyTownDiscovery(browser) {
     await page.locator("#advance-"+period).click();
     await page.locator("#settings-note").filter({hasText:period==="hour"?"已推进一小时":"已推进一天"}).waitFor();
     await go(page,"observe");
+  };
+  const newPowerState=async page=>{
+    const {world}=readManualSave(await manualSave(page));
+    await go(page,"observe");
+    const unlocked=world.attributes["divine.world"].powers;
+    const names=[["weather","天象"],["resource","赐予"],["passage","通行"],["oracle","神谕"]]
+      .filter(([cap])=>unlocked.includes(cap)).map(([,name])=>name);
+    assert.ok(unlocked.includes("weather"),"第一天兜底确保天象可用");
+    assert.equal(await page.locator(".town-discovery-power").innerText(),names.join("、")+"已觉醒。",
+      "新局通知只列真实授予的权能；首日发生的真实经历可能同时解锁其他权能");
+    return unlocked;
   };
   const run=async (use,viewport={width:1200,height:800})=>{
     const context=await browser.newContext({offline:true,acceptDownloads:true,viewport,reducedMotion:"reduce",timezoneId:"Asia/Hong_Kong"});
@@ -75,10 +86,10 @@ export async function verifyTownDiscovery(browser) {
     await advance(page,"day");
     for (const name of ["town","diary","archive"]) assert.ok(await nav(page,name).isVisible());
     assert.ok(await power(page).isVisible());
-    assert.equal(await page.locator(".town-discovery-power").innerText(),"现在可以降雨。");
+    const unlocked=await newPowerState(page);
     await openPower(page);
-    assert.ok(await page.locator("#wish-text").isEnabled());
-    assert.ok(!await page.locator("#give-coins").isEnabled(),"只有天气权限时不能提前赠予金钱");
+    assert.equal(await page.locator("#wish-text").isVisible(),unlocked.includes("oracle"),"天象不附送神谕资格");
+    assert.equal(await page.locator("#give-coins").isEnabled(),unlocked.includes("resource"),"不能提前赠予金钱");
     await page.locator("#dismiss").click();
     await page.getByRole("button",{name:"知道了"}).click();
     await go(page,"town");await go(page,"observe");
@@ -111,10 +122,11 @@ export async function verifyTownDiscovery(browser) {
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     await advance(page,"day");
     assert.ok(await page.locator(".mobile-power").isVisible());
+    const unlocked=await newPowerState(page);
     const notice=await page.locator(".town-discovery-power").boundingBox();
     assert.ok(notice && notice.x>=0 && notice.x+notice.width<=321);
     await openPower(page);
-    assert.ok(await page.locator("#wish-text").isVisible());
+    assert.equal(await page.locator("#wish-text").isVisible(),unlocked.includes("oracle"));
   },{width:320,height:568});
   console.log("循序发现 Chromium（桌面和 320px）：可跳过提示、真实发言前后、沉默跨日、可用菜单滑动、首次实际权限、旧档及刷新，不调用模型。");
 }

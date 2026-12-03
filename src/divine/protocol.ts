@@ -100,6 +100,7 @@ export function permit(s: DivineState, policy: Policy, op: string): void {
   if (!s.powers.includes(op)) throw new Error("权能尚未解锁");
   if (op.startsWith("extension.") && s.extensionsEnabled !== true) throw new Error("本档扩展权能开关已关闭");
   if (!(corePowers as readonly string[]).includes(op) &&
+      !(op === "passage" && Object.values(policy.stages).some(stage=>stage.includes(op))) &&
       !(op.startsWith("domain.") && Object.hasOwn(policy.domains ?? {}, op)) &&
       !(op.startsWith("extension.") && Object.hasOwn(policy.extensions.attributes, op)))
     throw new Error("该能力未获注册授权");

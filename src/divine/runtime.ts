@@ -1,7 +1,7 @@
 import { SimulationEngine } from "../core/engine.ts";
 import { integer } from "../core/json.ts";
 import type { Json } from "../core/json.ts";
-import type { SimulationContext, SimulationRegistry } from "../core/registry.ts";
+import type { AttributeReader, SimulationContext, SimulationRegistry } from "../core/registry.ts";
 import type { EngineSnapshot } from "../core/world.ts";
 import { location, matches } from "../life/places.ts";
 import { lifeActor, lifeEnvironment, storyLifeCommand, storyLifeEffects } from "../life/runtime.ts";
@@ -18,9 +18,15 @@ import { activityAllowed, compileChain, reviseFutureWindow } from "./chains.ts";
 import type { OpportunityRules } from "./chains.ts";
 import { acquire, bounded, canonical, CATALOG, closed, COMMIT, GRANT, id, initialState, operations, permit, recordGrant, ref, SET_EXTENSIONS, STATE } from "./protocol.ts";
 import type { DivineState, Policy, Receipt } from "./protocol.ts";
+import { applyWeatherOverride, giftResource, validateWeatherOverrideRestore } from "./power-effects.ts";
+import { applyPassage, installPassage, validatePassageRestore } from "./passage.ts";
+import type { PassageRules } from "./passage.ts";
 
 export type DivineConfig = { life: LifeConfig; policy: Policy; opportunities: OpportunityRules; publicNames?: string[];
   scheduledStages?: readonly string[];
+  contextualGrant?: { note: string; stages: readonly string[] };
+  wishAllowed?: (read: AttributeReader) => boolean;
+  formalPowers?: { active: (read:AttributeReader)=>boolean; protagonist:string; passage:PassageRules };
   observed?: (ctx: SimulationContext, life: LifeConfig, story: StoryState, firstObservation: number) => void };
 export const visibleLife = (engine: SimulationEngine, config: DivineConfig) =>
   roleCatalog(config.life, engine.attribute(CATALOG), config.publicNames);
@@ -32,9 +38,20 @@ export function divineView(engine: SimulationEngine) {
   return { ...state, extensionsEnabled: state.extensionsEnabled === true };
 }
 export const divineLife = (engine: SimulationEngine, base: LifeConfig) => resolveCatalog(base, (key) => engine.attribute(key));
+// Called from an installed, trusted world hook, never from an external model plan.
+export function grantContextualPower(ctx:SimulationContext, config:NonNullable<DivineConfig["contextualGrant"]>,
+  policy:Policy, stage:string, reason:string):void {
+  if (!config.stages.includes(stage)) throw new Error("未登记的情境觉醒阶段");
+  const state=stateOf(ctx);
+  if (state.stages.includes(stage)) return;
+  acquire(state,policy,stage);
+  ctx.setAttribute(STATE,state);
+  ctx.note(config.note,{stage,reason});
+}
+
 
 function intervention(config: DivineConfig, ctx: SimulationContext, life: LifeConfig, power: string, place: string | null = null,
-  recipient?: string, value?: string): void {
+  recipient?: string, value?: string, anonymous=false): void {
   const story = ctx.getAttribute(STORY) as StoryState;
   const tag = "divine-" + power.replaceAll(".", "-");
   const mark = addFact(story, ctx.nowMs, { kind: "intervention", chain: null, tag, place, actors: recipient ? [recipient] : [],
@@ -45,8 +62,10 @@ function intervention(config: DivineConfig, ctx: SimulationContext, life: LifeCo
     const p = lifeActor(ctx, actor);
     const here = location(p);
     const sees = place && here && matches(life, here, place) && !p.active.some((a) => life.actions[a.id]?.tags?.includes("sleep"));
-    if (recipient !== actor && !sees) continue;
-    observe(story, mark, { actor, tag, channel: recipient === actor ? "notified" : "witnessed" });
+    // A private operation is not a message identifying its author. Keep the objective
+    // receipt; only actual sensory observations of the local change may enter cognition.
+    if (anonymous ? !sees : recipient !== actor && !sees) continue;
+    observe(story, mark, { actor, tag, channel: !anonymous && recipient === actor ? "notified" : "witnessed" });
     deps.push("known:" + actor + ":" + tag);
   }
   ctx.setAttribute(STORY, story);
@@ -56,11 +75,23 @@ function intervention(config: DivineConfig, ctx: SimulationContext, life: LifeCo
 
 function settle(config: DivineConfig, ctx: SimulationContext, state: DivineState, raw: Json, request: string, index: number): string | null {
   const op = id((raw as Record<string, Json>)?.op);
+  const formal = config.formalPowers?.active(ctx.getAttribute) ? config.formalPowers : undefined;
   const require = (power: string) => permit(state, config.policy, power);
-  require(op);
+  if (op==="weather.override" || op==="gift" || op==="passage") {
+    if (!formal) throw new Error("这个存档不使用情境权能");
+    require(op==="weather.override" ? "weather" : op==="gift" ? "resource" : op);
+  } else require(op);
   const entries = ctx.getAttribute(CATALOG) as Json[];
   const life = catalogLife(config.life, entries);
-  if ((catalogKinds as readonly string[]).includes(op)) {
+  if (op==="weather.override") {
+    const result=applyWeatherOverride(life,ctx,formal!.protagonist,raw);
+    signal(ctx,["environment"]);
+    intervention(config,ctx,life,"weather",result.place,undefined,result.selection,true);
+  } else if (op==="passage") {
+    const place=applyPassage(ctx,life,formal!.passage,raw);
+    signal(ctx,["environment"]);
+    intervention(config,ctx,life,"environment",place,undefined,undefined,true);
+  } else if ((catalogKinds as readonly string[]).includes(op)) {
     const d = raw as Record<string, Json>;
     if (op === "activity" && d.reward !== undefined) require("resource");
     if (op === "schedule") activityAllowed(id(d.activity), entries, config.opportunities, require, false);
@@ -82,9 +113,9 @@ function settle(config: DivineConfig, ctx: SimulationContext, state: DivineState
       ctx.setAttribute("life.environment", env);
     } else storyLifeCommand(life, ctx, { type: "environment", place, closed: closed(d.closed) });
     signal(ctx, ["environment"]);
-    intervention(config, ctx, life, op, place);
-  } else if (op === "resource") {
-    const d = row(raw, "op actor key delta", "资源干预");
+    intervention(config, ctx, life, op, place,undefined,undefined,!!formal);
+  } else if (op === "resource" || op==="gift") {
+    const d = op==="gift" ? giftResource(life,formal!.protagonist,raw) : row(raw, "op actor key delta", "资源干预");
     const actor = ref(d.actor, life.actors);
     const key = ref(d.key, life.inventoryCaps);
     const delta = integer(d.delta, "物品数量", -1_000_000, 1_000_000);
@@ -94,7 +125,7 @@ function settle(config: DivineConfig, ctx: SimulationContext, state: DivineState
     if (!delta || next < held || next > life.inventoryCaps[key]!) throw new Error("资源超出可执行范围");
     storyLifeEffects(life, ctx, actor, "divine-resource", { resources: { [key]: delta } });
     signal(ctx, [actorDep(actor, "resource", key)]);
-    intervention(config, ctx, life, op, null, actor);
+    intervention(config, ctx, life, "resource", null, actor,undefined,!!formal);
   } else if (op === "chain.create" || op === "chain.revise") {
     const story = ctx.getAttribute(STORY) as StoryState;
     const target = (raw as Record<string, Json>).target;
@@ -133,7 +164,7 @@ function settle(config: DivineConfig, ctx: SimulationContext, state: DivineState
     const delta = integer(d.delta, "扩展变化", -100, 100);
     storyLifeEffects(life, ctx, actor, "divine-extension", { attributes: { [key]: delta } });
     signal(ctx, [actorDep(actor, "attribute", key)]);
-    intervention(config, ctx, life, op, null, actor);
+    intervention(config, ctx, life, "resource", null, actor,undefined,!!formal);
   }
   return null;
 }
@@ -158,6 +189,7 @@ export function divineStoryOptions(config: DivineConfig, options: StoryOptions =
 
 export function installDivine(registry: SimulationRegistry, config: DivineConfig): void {
   registry.registerSystem({ id: "divine", register(r) {
+    if (config.formalPowers) installPassage(r,ctx=>resolveCatalog(config.life,ctx.getAttribute),ctx=>signal(ctx,["environment"]));
     r.registerAttribute({ id: CATALOG, initial: [], accepts: (v) => { catalogLife(config.life, v); return true; } });
     r.registerAttribute({ id: STATE, initial: initialState(config.policy), accepts: (v) => {
       const s = v as DivineState;
@@ -173,6 +205,7 @@ export function installDivine(registry: SimulationRegistry, config: DivineConfig
     const grant = (ctx: SimulationContext, raw: Json) => {
       const s = stateOf(ctx);
       const stage = id(raw);
+      if (config.contextualGrant?.stages.includes(stage) && s.stages.includes(stage)) return;
       acquire(s, config.policy, stage);
       ctx.note("divine.granted", { stage, powers: config.policy.stages[stage]! });
       ctx.setAttribute(STATE, s);
@@ -188,6 +221,8 @@ export function installDivine(registry: SimulationRegistry, config: DivineConfig
       const state = stateOf(ctx);
       if (Object.hasOwn(state.receipts, request)) throw new Error("请求 ID 已有回执");
       if (d.source !== "direct" && d.source !== "wish") throw new Error("无此授权入口");
+      if (d.source === "wish" && config.wishAllowed && !config.wishAllowed(ctx.getAttribute))
+        throw new Error("神谕尚未觉醒");
       const ops = operations(d.plan);
       const identity = d.source === "direct" ? canonical(ops) : d.identity;
       if (typeof identity !== "string" || d.source === "wish" && !/^[0-9a-f]{64}$/.test(identity)) throw new Error("请求身份无效");
@@ -272,6 +307,14 @@ export function restoreDivine(registry: SimulationRegistry, config: DivineConfig
       extensionsEnabled = closed(entry.payload);
       continue;
     }
+    if (config.contextualGrant && entry.kind==="note" && entry.id===config.contextualGrant.note) {
+      const contextual=row(entry.payload,"stage reason","情境觉醒记录");
+      const stage=id(contextual.stage);
+      if (!config.contextualGrant.stages.includes(stage) || grants.stages.includes(stage) || typeof contextual.reason!=="string")
+        throw new Error("情境觉醒记录损坏");
+      acquire(grants,config.policy,stage);
+      continue;
+    }
     if (entry.id === GRANT && (config.scheduledStages ? entry.kind === "event" : entry.kind === "behavior")) {
       const stage = id(entry.payload);
       if (config.scheduledStages && !config.scheduledStages.includes(stage)) throw new Error("正式权能阶段不匹配");
@@ -322,5 +365,8 @@ export function restoreDivine(registry: SimulationRegistry, config: DivineConfig
         receipt.chains.some((c) => !Object.hasOwn(story.active, c) && !Object.hasOwn(story.archive, c)))
       throw new Error("存档回执或事件引用无效");
   }
+  const formal= config.formalPowers?.active(id=>engine.attribute(id)) ? config.formalPowers : undefined;
+  validatePassageRestore(data,life,formal?.passage);
+  validateWeatherOverrideRestore(data,life,!!formal);
   return engine;
 }
