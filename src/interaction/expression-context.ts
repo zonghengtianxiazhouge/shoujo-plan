@@ -6,6 +6,7 @@ import { frozenAffect } from "./context.ts";
 import type { CorpusCue, LanguageSample, Motive } from "./language-corpus.ts";
 import { retrieveLanguageSamples } from "./language-corpus.ts";
 import { shareTopic } from "./relationship.ts";
+import { subjectiveAppraisal } from "./subjective-appraisal.ts";
 import type { InteractionOptions, InteractionState, Job, Turn } from "./types.ts";
 
 export const expressionModes = ["profile","context","intent"] as const;
@@ -43,9 +44,14 @@ function reliableSignals(turn:Turn, data:ModelInput["data"]): Meaning[] {
   // A question relabeled "personal" can still be a recollection probe. Don't
   // retrieve fiction from ambiguous asking, unclassified input or a failed call.
   if (heard.some(m=>m.kind==="ask")) return [];
+  const anchored: Meaning[] = appraisal.rules === subjectiveAppraisal ?
+    appraisal.evidence.signals.flatMap<Meaning>(m=>!input.includes(m.quote) ? [] :
+      m.kind==="pressure" || m.kind==="order" ? [{kind:"request",quote:m.quote}] :
+      appraisal.source==="model" && m.kind==="praise" ? [{kind:"praise",quote:m.quote}] : []) :
+    appraisal.evidence.filter(m=>input.includes(m.quote) &&
+      (m.via==="direct-speech" || appraisal.source==="model" && m.kind==="praise"));
   return [
-    ...appraisal.evidence.filter(m=>input.includes(m.quote) &&
-      (m.via==="direct-speech" || appraisal.source==="model" && m.kind==="praise")),
+    ...anchored,
     ...(appraisal.source==="model" ? heard.filter(m=>m.kind==="chat" || m.kind==="share" || m.kind==="promise") : []),
   ];
 }
@@ -55,11 +61,14 @@ function cueFor(turn:Turn, data:ModelInput["data"], revision:1|2): CorpusCue {
   const original = typeof data.personalRemainder==="string" ? data.personalRemainder : data.input;
   const meanings = data.outside===true || typeof original!=="string" ? [] :
     (turn.receipt?.meanings ?? []).filter(m=>original.includes(m.quote));
-  const dimensions = turn.receipt?.appraisal?.dimensions;
+  const appraisal = turn.receipt?.appraisal;
+  const dimensions = appraisal?.dimensions;
   const pressure = (dimensions?.pressure ?? 0)>0;
   const disagreement = pressure || (revision===1 ?
     meanings.some(m=>["criticize","arrange","request","suggest"].includes(m.kind)) :
-    (turn.receipt?.appraisal?.evidence ?? []).some(m=>m.kind==="criticize" && typeof original==="string" && original.includes(m.quote)));
+    (appraisal?.rules === subjectiveAppraisal ? appraisal.evidence.signals.some(m=>
+      ["criticize","dismiss","mock"].includes(m.kind) && typeof original==="string" && original.includes(m.quote)) :
+      (appraisal?.evidence ?? []).some(m=>m.kind==="criticize" && typeof original==="string" && original.includes(m.quote))));
   const warmth = meanings.some(m=>["care","praise","comfort","promise"].includes(m.kind));
   const curious = meanings.some(m=>m.kind==="ask");
   const initiative = turn.input===null;

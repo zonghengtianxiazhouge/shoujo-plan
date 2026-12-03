@@ -1,8 +1,12 @@
 import type { Meaning } from "../model/language.ts";
 import type { SpeechScope } from "../model/speech-scope.ts";
 import { bound } from "../life/attributes.ts";
+import { evaluateSubjective, subjectiveAppraisal, subjectiveCue, subjectiveImpact } from "./subjective-appraisal.ts";
+import type { SubjectiveAppraisal, SubjectiveSubject } from "./subjective-appraisal.ts";
+import type { SocialHearing } from "../model/social-hearing.ts";
 
 export const experimentalAppraisal = "heard-appraisal.r1";
+export type AppraisalRules = typeof experimentalAppraisal | typeof subjectiveAppraisal;
 export type AppraisalFallback = "invalid" | "unavailable" | "timeout";
 export type HearingSource = "program" | "model" | AppraisalFallback;
 type Identity = { event: string; actor: string; timeline: string; at: number };
@@ -10,14 +14,15 @@ type AppraisalEvidence = Meaning & {via:"semantic" | "direct-speech"};
 export type AppraisalSubject = { ease: number; trust: number; temperament: number; autonomy: number;
   goals: readonly string[] };
 export type HeardEvent = Identity & { original: string; source: HearingSource;
-  items: readonly Meaning[]; scope?: SpeechScope | undefined };
+  items: readonly Meaning[]; scope?: SpeechScope | undefined; social?: SocialHearing | undefined };
 type Appraisal = Identity & {
   source: HearingSource; evidence: AppraisalEvidence[]; desirability: number; importance: number;
 };
 type Dimensions = { support: number; criticism: number; pressure: number; goal: -1 | 0 | 1;
   conflicting: boolean; threshold: number };
-export type EnhancedAppraisal = Appraisal & { rules: typeof experimentalAppraisal; dimensions: Dimensions;
+export type R1Appraisal = Appraisal & { rules: typeof experimentalAppraisal; dimensions: Dimensions;
   subject: Omit<AppraisalSubject,"goals"> & {goals:string[]} };
+export type EnhancedAppraisal = R1Appraisal | SubjectiveAppraisal;
 export type EventAppraisal = (Appraisal & { rules: "heard-appraisal.legacy" }) | EnhancedAppraisal;
 const support = (kind: Meaning["kind"]) => kind === "care" || kind === "comfort" || kind === "praise";
 const directive = (kind: Meaning["kind"]) => kind === "request" || kind === "arrange" || kind === "suggest";
@@ -80,13 +85,21 @@ function directPressure(event: HeardEvent, spoken: string): string[] {
     .map(s=>s.trim()).filter(s=>pressureWords.test(s)))].slice(0,6);
 }
 
-export function evaluateHeard(event: HeardEvent, subject: AppraisalSubject, rules?: typeof experimentalAppraisal): EventAppraisal {
+export function evaluateHeard(event: HeardEvent, subject: AppraisalSubject | SubjectiveSubject, rules?: AppraisalRules): EventAppraisal {
+  if (rules === subjectiveAppraisal) {
+    if (!("beliefs" in subject)) throw Error("主观评价缺少本人快照");
+    return evaluateSubjective(event,subject,speakerText(event.original),event.source === "program" ? evaluateR1(event,{...subject,goals:[]}).evidence : []);
+  }
+  if (rules === experimentalAppraisal) return evaluateR1(event,subject);
   const {event:id,actor,timeline,at,source} = event;
   const identity = {event:id,actor,timeline,at,source};
-  if (!rules) {
-    const desirability = Number(event.items.some(x=>support(x.kind))) - Number(event.items.some(x=>x.kind === "criticize"));
-    return {...identity,rules:"heard-appraisal.legacy", evidence:event.items.map(x=>({...x,via:"semantic"})),desirability,importance:Math.abs(desirability)};
-  }
+  const desirability = Number(event.items.some(x=>support(x.kind))) - Number(event.items.some(x=>x.kind === "criticize"));
+  return {...identity,rules:"heard-appraisal.legacy",evidence:event.items.map(x=>({...x,via:"semantic"})),desirability,importance:Math.abs(desirability)};
+}
+
+function evaluateR1(event:HeardEvent,subject:AppraisalSubject):R1Appraisal {
+  const {event:id,actor,timeline,at,source} = event;
+  const identity = {event:id,actor,timeline,at,source};
   const spoken = speakerText(event.original);
   const eligible = personalEvidence(event,spoken);
   const pressureEvidence = directPressure(event,spoken);
@@ -112,13 +125,14 @@ export function evaluateHeard(event: HeardEvent, subject: AppraisalSubject, rule
   const potential = signed(warmth - Math.max(criticism,pressure) + .12*goal);
   const threshold = .08 + .16*calm;
   const desirability = Math.sign(potential) * Math.max(0, Math.abs(potential)-threshold) || 0;
-  return {...identity,rules,evidence,subject:{...subject,goals:[...subject.goals]},
+  return {...identity,rules:experimentalAppraisal,evidence,subject:{...subject,goals:[...subject.goals]},
     desirability,importance:unit(Math.max(warmth,criticism,pressure)+.08*Math.abs(goal)),
     dimensions:{support:warmth,criticism,pressure,goal,conflicting:s && (c || p),threshold}};
 }
 
 export function heardImpact(appraisal: EventAppraisal, subject: Pick<AppraisalSubject,"trust"|"ease">,
   scales: {moodScale:number; relationScale:number}) {
+  if (appraisal.rules === subjectiveAppraisal) return subjectiveImpact(appraisal,subject.trust,scales);
   const {desirability:v} = appraisal;
   if (appraisal.rules === "heard-appraisal.legacy") {
     return {mood:v * scales.moodScale * (.55 + subject.trust/150 + (100-subject.ease)/175),
@@ -132,6 +146,7 @@ export function heardImpact(appraisal: EventAppraisal, subject: Pick<AppraisalSu
 // The expression request receives only the role's present subjective reaction.
 // No quotes, state parameters, goal IDs, world facts or new permissions.
 export function appraisalCue(value: EnhancedAppraisal): string | undefined {
+  if (value.rules === subjectiveAppraisal) return subjectiveCue(value);
   const {pressure,conflicting} = value.dimensions;
   if (pressure > 0) return "好像对方想替自己决定；可以不接这一部分，也可以保留自己的选择。";
   if (conflicting) return "好意和责备都听到了，心情有些复杂。";

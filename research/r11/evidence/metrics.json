@@ -1,0 +1,162 @@
+[
+  {
+    "batch": "program-development",
+    "model": null,
+    "expectedScenes": 16,
+    "calls": {
+      "attempts": 0,
+      "completed": 0,
+      "valid": 0,
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "p50Ms": null,
+      "failures": {}
+    },
+    "stages": {
+      "AB.understand": {
+        "attempts": 0,
+        "completed": 0,
+        "valid": 0,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "p50Ms": null,
+        "failures": {}
+      },
+      "C.understand": {
+        "attempts": 0,
+        "completed": 0,
+        "valid": 0,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "p50Ms": null,
+        "failures": {}
+      },
+      "A.express": {
+        "attempts": 0,
+        "completed": 0,
+        "valid": 0,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "p50Ms": null,
+        "failures": {}
+      },
+      "B.express": {
+        "attempts": 0,
+        "completed": 0,
+        "valid": 0,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "p50Ms": null,
+        "failures": {}
+      },
+      "C.express": {
+        "attempts": 0,
+        "completed": 0,
+        "valid": 0,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "p50Ms": null,
+        "failures": {}
+      }
+    },
+    "arms": {
+      "D": {
+        "trials": 16,
+        "understand": {
+          "done": 16
+        },
+        "express": {
+          "done": 16
+        },
+        "callsPerTurn": {
+          "0": 16
+        },
+        "modelFallback": {},
+        "replies": 16,
+        "silent": 0,
+        "replayed": 16
+      }
+    },
+    "fixedCases": 0
+  },
+  {
+    "batch": "program-holdout",
+    "model": null,
+    "expectedScenes": 7,
+    "calls": {
+      "attempts": 0,
+      "completed": 0,
+      "valid": 0,
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "p50Ms": null,
+      "failures": {}
+    },
+    "stages": {
+      "AB.understand": {
+        "attempts": 0,
+        "completed": 0,
+        "valid": 0,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "p50Ms": null,
+        "failures": {}
+      },
+      "C.understand": {
+        "attempts": 0,
+        "completed": 0,
+        "valid": 0,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "p50Ms": null,
+        "failures": {}
+      },
+      "A.express": {
+        "attempts": 0,
+        "completed": 0,
+        "valid": 0,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "p50Ms": null,
+        "failures": {}
+      },
+      "B.express": {
+        "attempts": 0,
+        "completed": 0,
+        "valid": 0,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "p50Ms": null,
+        "failures": {}
+      },
+      "C.express": {
+        "attempts": 0,
+        "completed": 0,
+        "valid": 0,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "p50Ms": null,
+        "failures": {}
+      }
+    },
+    "arms": {
+      "D": {
+        "trials": 7,
+        "understand": {
+          "done": 7
+        },
+        "express": {
+          "done": 7
+        },
+        "callsPerTurn": {
+          "0": 7
+        },
+        "modelFallback": {},
+        "replies": 7,
+        "silent": 0,
+        "replayed": 7
+      }
+    },
+    "fixedCases": 0
+  }
+]

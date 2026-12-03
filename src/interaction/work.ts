@@ -20,9 +20,11 @@ import { storyProposal } from "./proposal.ts";
 import { plannerPacket } from "./story-planner.ts";
 import { conversationTopic, speakerFrame } from "./speaker-knowledge.ts";
 import type { InteractionOptions, InteractionState, Job, Mode } from "./types.ts";
-import { appraisalCue, experimentalAppraisal } from "./appraisal.ts";
+import { appraisalCue } from "./appraisal.ts";
 import type { AppraisalFallback } from "./appraisal.ts";
 import { canKeepSilent, compileExpression, initiativeRefs } from "./expression-context.ts";
+import { makeAppraisalOffer, subjectiveTurn } from "./appraisal-offer.ts";
+import { readSubjectiveHearing, socialVersion } from "../model/social-hearing.ts";
 
 export function packet(s: InteractionState, config: InteractionOptions, j: Job, engine?: SimulationEngine): ModelInput {
   const task = j.task;
@@ -39,7 +41,16 @@ export function packet(s: InteractionState, config: InteractionOptions, j: Job, 
       ...(page.goalMenu ? {goalMenu:page.goalMenu} : {}) } };
   }
   const t = s.turns[j.owner]!;
-  if (task === "understand") return config.cards?.[t.actor] ? hearingPacket(t.input!) : {task, data:{original:t.input}};
+  if (task === "understand") {
+    const base = config.cards?.[t.actor] ? hearingPacket(t.input!) : {task,data:{original:t.input}};
+    if (!t.appraisalOffer) return base;
+    const now = engine?.nowMs ?? j.created;
+    const recent = Object.values(s.turns).filter(other=>other.id!==t.id && other.actor===t.actor && other.input &&
+      other.reply && !other.reply.perspective && other.reply.at<=now && now-other.reply.at<DAY_MS)
+      .sort((a,b)=>a.reply!.at-b.reply!.at).slice(-2)
+      .map(other=>({player:other.input!.slice(0,90),reply:other.reply!.text.slice(0,100)}));
+    return {task,data:{...base.data,socialVersion,socialContext:t.appraisalOffer,recent}};
+  }
   const frame = t.frame!;
   const card = config.cards?.[t.actor];
   const visible = config.actorClaimView ? speakerFrame(s,config,frame,t.actor,j.created,engine) : frame;
@@ -114,7 +125,11 @@ function applyResult(life: LifeConfig, config: InteractionOptions, ctx: Simulati
   raw: Json, mode: Mode, fallback?: AppraisalFallback) {
   if (j.task === "understand") {
     const turn = s.turns[j.owner]!;
-    if (config.cards?.[turn.actor] && raw && typeof raw === "object" && Object.hasOwn(raw, "scope")) {
+    if (turn.appraisalOffer && !fallback) {
+      const {items,scope,social} = readSubjectiveHearing(raw,turn.input!,turn.appraisalOffer,true);
+      settleHeard(life,config,ctx,s,turn,items,mode==="model" ? "model" : "program",scope,social);
+      turn.receipt!.scope = scope;
+    } else if (config.cards?.[turn.actor] && raw && typeof raw === "object" && Object.hasOwn(raw, "scope")) {
       const {items, scope} = recordedHearing(raw, turn.input!);
       settleHeard(life, config, ctx, s, turn, items, mode === "model" ? "model" : "program", scope);
       turn.receipt!.scope = scope;
@@ -174,6 +189,10 @@ export function changeWork(life: LifeConfig, config: InteractionOptions, ctx: Si
     if (!Array.isArray(o.refs) || o.refs.some(r => typeof r !== "string" || !allowed.includes(r)) ||
         o.refs.length !== new Set(o.refs).size) throw new Error("非法证据范围");
     j.refs = o.refs as string[];
+    if (j.task === "understand") {
+      const turn = s.turns[j.owner]!;
+      if (subjectiveTurn(config,turn)) turn.appraisalOffer = makeAppraisalOffer(life,config,ctx,s,turn);
+    }
     j.attempt++;
     j.status = "running";
     return;
@@ -188,7 +207,7 @@ export function changeWork(life: LifeConfig, config: InteractionOptions, ctx: Si
     row(raw, "op id task attempt timeline value mode appraisalFallback", "提交结果");
     if (o.value === undefined || (o.mode !== "mock" && o.mode !== "model")) throw new Error("返回结果无效");
     const fallback = o.appraisalFallback;
-    if (fallback !== undefined && (config.appraisalRules !== experimentalAppraisal || j.task !== "understand" ||
+    if (fallback !== undefined && (!config.appraisalRules || j.task !== "understand" ||
         s.turns[j.owner]?.choice || o.mode !== "mock" ||
         (fallback !== "invalid" && fallback !== "unavailable" && fallback !== "timeout") ||
         !sameJson(o.value,{items:[]}))) throw new Error("事件评价降级回执无效");

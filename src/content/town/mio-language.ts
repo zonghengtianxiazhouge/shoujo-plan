@@ -1,6 +1,18 @@
 import { readLanguageSamples } from "../../interaction/language-corpus.ts";
 import type { LanguageSample } from "../../interaction/language-corpus.ts";
 import { townCards } from "./cast.ts";
+import type { AppraisalBelief } from "../../interaction/subjective-appraisal.ts";
+
+const appraisalSource = "朝仓澪人物原案 v0.1 §二–四；R1.1 委托 §4";
+// Trial settings, not canonical personality attributes.
+const appraisalBeliefs: readonly AppraisalBelief[] = Object.freeze([
+  {id:"not-a-weakling",label:"愿意被关心，不想被可怜或当成弱者",lens:"dignity",strength:.84,source:appraisalSource},
+  {id:"dont-impose",label:"接受帮助时容易担心给别人添麻烦",lens:"burden",strength:.7,source:appraisalSource},
+  {id:"decide-for-myself",label:"重视自主决定和个人边界",lens:"autonomy",strength:.85,source:appraisalSource},
+  {id:"actions-over-words",label:"实际做过的事比漂亮话或承诺更有分量",lens:"proof",strength:.75,source:appraisalSource},
+  {id:"steady-connection",label:"珍惜真诚而稳定的来往，不想把亲近当作理所当然",lens:"connection",strength:.64,source:appraisalSource},
+  {id:"stranger-distance",label:"对还不信任的对象过快拉近距离容易戒备",lens:"guard",strength:.73,belowTrust:38,source:appraisalSource},
+]);
 
 // Authoring dossier; only the explicitly selected voice and belief fields are
 // compiled. Identity facts already in the v1 card have one source.
@@ -18,6 +30,7 @@ export const mioDossierV1 = Object.freeze({
     disagreement:"可以在意对方的好意，又不接受对方的安排。在乎关系也不等于让步。",
     sharing:"想找人说几句与想把事情留给自己，可以同时存在。",
   }),
+  appraisalBeliefs,
   knowledge:"只叙述这轮亲历、实际获知或成功召回的内容；问句不是证据，示例不是历史。",
   candidates:"外柔内刚、轻度腹黑、别扭、少女心、高攻低防，或偶尔迷糊、冷幽默；小习惯、食物偏好和特定童年事件供作者参考。",
 });

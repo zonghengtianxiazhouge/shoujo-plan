@@ -4,10 +4,19 @@ import type { LifeConfig } from "../life/types.ts";
 import type { InteractionOptions } from "./types.ts";
 import { validateStoryPlanner } from "./story-planner.ts";
 import { experimentalAppraisal } from "./appraisal.ts";
+import { beliefLenses, subjectiveAppraisal } from "./subjective-appraisal.ts";
 import { expressionModes } from "./expression-context.ts";
 
 export function validateOptions(life: LifeConfig, c: InteractionOptions) {
-  if (c.appraisalRules !== undefined && c.appraisalRules !== experimentalAppraisal) throw Error("事件评价规则集无效");
+  if (c.appraisalRules !== undefined && c.appraisalRules !== experimentalAppraisal &&
+      c.appraisalRules !== subjectiveAppraisal) throw Error("事件评价规则集无效");
+  for (const [actor,beliefs] of Object.entries(c.appraisalBeliefs ?? {})) {
+    if (!c.cards?.[actor] || beliefs.length>6 || new Set(beliefs.map(b=>b.id)).size!==beliefs.length ||
+        beliefs.some(b=>!/^[a-z][a-z0-9-]{0,47}$/u.test(b.id) || !b.label.trim() || b.label.length>80 ||
+          !b.source.trim() || !beliefLenses.includes(b.lens) || !Number.isFinite(b.strength) || b.strength<0 || b.strength>1 ||
+          b.belowTrust!==undefined && (!Number.isFinite(b.belowTrust) || b.belowTrust<0 || b.belowTrust>100)))
+      throw Error("试验信念配置无效");
+  }
   if (c.languageRules !== undefined && (!expressionModes.includes(c.languageRules) || !c.actorClaimView ||
       !c.languageEditions || Object.keys(c.languageEditions).length!==1 ||
       Object.entries(c.languageEditions).some(([who,e])=>c.cards?.[who]!==e.dossier.identity || ![1,2].includes(e.contextVersion) ||

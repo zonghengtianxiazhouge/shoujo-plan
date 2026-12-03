@@ -10,10 +10,13 @@ import { refusedOffer, refusedRelay } from "../model/persona-expression.ts";
 import { shortText } from "../model/language.ts";
 import type { Meaning } from "../model/language.ts";
 import type { SpeechScope } from "../model/speech-scope.ts";
+import type { SocialHearing } from "../model/social-hearing.ts";
 import { applyStoryInput, STORY } from "../story/runtime.ts";
 import type { StoryState } from "../story/types.ts";
 import { row } from "../story/schema.ts";
-import { activeGoalLabels, trustOf, voiceFrame } from "./context.ts";
+import { activeGoals, activeGoalLabels, trustOf, voiceFrame } from "./context.ts";
+import { eligibleBeliefs, subjectiveTurn } from "./appraisal-offer.ts";
+import { subjectiveAppraisal } from "./subjective-appraisal.ts";
 import { evaluateHeard, experimentalAppraisal, heardImpact } from "./appraisal.ts";
 import type { HearingSource } from "./appraisal.ts";
 import { expire, initiative, localClaim, recordClaims } from "./daily.ts";
@@ -122,27 +125,32 @@ function handleChoice(life: LifeConfig, config: InteractionOptions, ctx: Simulat
 }
 
 export function settleHeard(life: LifeConfig, config: InteractionOptions, ctx: SimulationContext, s: InteractionState,
-  turn: Turn, items: Meaning[], source: HearingSource, scope?: SpeechScope) {
+  turn: Turn, items: Meaning[], source: HearingSource, scope?: SpeechScope, social?: SocialHearing) {
   if (turn.receipt || turn.input === null) throw new Error("本轮已经结算");
   const p = lifeActor(ctx, turn.actor);
   const trust = trustOf(s, ctx, turn.actor);
   const before = project(life, p, ctx.nowMs).immediate.ease ?? 50;
-  const experimental = config.appraisalRules === experimentalAppraisal;
-  const subject = {ease:before,trust,temperament:p.traits.ease ?? 50,autonomy:p.traits.resolve ?? 50,
-    goals:experimental ? activeGoalLabels(life,config,ctx,turn.actor) : []};
+  const rules = subjectiveTurn(config,turn) ? subjectiveAppraisal : config.appraisalRules ? experimentalAppraisal : undefined;
+  const base = {ease:before,trust,temperament:p.traits.ease ?? 50,autonomy:p.traits.resolve ?? 50};
+  const menu = turn.appraisalOffer;
+  // A pending reply cannot keep a now-inactive goal or out-of-context belief eligible.
+  const subject = rules === subjectiveAppraisal ? {...base,
+    beliefs:eligibleBeliefs(config,turn.actor,trust).filter(b=>menu?.beliefs.some(c=>c.id==="belief:"+b.id)),
+    goals:activeGoals(life,config,ctx,turn.actor).filter(g=>menu?.goals.some(c=>c.id==="goal:"+g.id)).map(g=>g.id)} :
+    {...base,goals:rules ? activeGoalLabels(life,config,ctx,turn.actor) : []};
   const appraisal = evaluateHeard({event:turn.id,actor:turn.actor,timeline:s.timeline,at:ctx.nowMs,
-    original:turn.input,source,items,scope},subject,config.appraisalRules);
+    original:turn.input,source,items,scope,social},subject,rules);
   const {mood,trust:delta} = heardImpact(appraisal,subject,config);
   if (mood && Object.hasOwn(life.attributes.mood, "ease")) storyLifeEffects(life, ctx, turn.actor, "heard-" + turn.id, { mood: { ease: mood } });
   if (delta) s.trust[turn.actor] = trust + delta;
   const actual = (project(life, lifeActor(ctx, turn.actor), ctx.nowMs).immediate.ease ?? before) - before;
   const dependencyChange = settleListening(s,config,ctx,turn);
   turn.receipt = { at: ctx.nowMs, meanings: items, disposition: "", moodChange: actual, trustChange: delta, dependencyChange, chain: null };
-  if (appraisal.rules === experimentalAppraisal) turn.receipt.appraisal = appraisal;
+  if (appraisal.rules !== "heard-appraisal.legacy") turn.receipt.appraisal = appraisal;
   turn.receipt.disposition = handleChoice(life, config, ctx, s, turn);
   const moodWeight = Math.abs(actual) * .06, trustWeight = Math.abs(delta) * .08;
   const extra = items.some(x=>x.kind === "promise") || turn.choice ? .24 : 0;
-  const importance = experimental ? .2 + Math.max(moodWeight+trustWeight,.45*appraisal.importance) + extra :
+  const importance = rules ? .2 + Math.max(moodWeight+trustWeight,.45*appraisal.importance) + extra :
     .2 + moodWeight + trustWeight + extra;
   remember(s, turn.actor, ctx.nowMs, "heard", turn.id, "神明原话：" + turn.input, importance);
   // The P3 choice timer registered above precedes this event at the same instant.
