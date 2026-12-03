@@ -1,7 +1,8 @@
-import { offlineReviewBook } from "./offline-review.ts";
+import { completedDiaryDates, offlineReviewBook } from "./offline-review.ts";
 import { playerEntries } from "./archive-presentation.ts";
 import { DAY_MS } from "../core/clock.ts";
 import { initialVirtualTime, OnlineSession, reserveOfflineTarget, resumeCached } from "../app/session.ts";
+import { TownCacheConflict } from "../adapters/town-cache.ts";
 import { advanceByDay } from "../adapters/offline-simulation.ts";
 import { SimulationAdvanceError } from "../core/engine.ts";
 import { observeWorld } from "../observation/adapter.ts";
@@ -37,6 +38,7 @@ const cacheNotices = {
   protected: "运行缓存无法读取，原缓存已保留。请在设置中读取可用的手动存档。",
   imported: "自动保存尚未恢复，刷新会丢失本次进度。恢复自动保存会用当前世界替换原缓存。",
   failed: "自动保存写入失败，原缓存未更改。可以保存到文件，或重试用当前世界恢复自动保存。",
+  conflict: "另一个页面更新了自动存档，本页没有覆盖。请先导出本页进度，再刷新读取最新自动存档。",
   unavailable: "浏览器未开放运行缓存，自动保存不可用。请在设置中手动保存到文件。",
 };
 export function playerRuntime(wall: Date, monotonic: () => number, store?: CheckpointStore, campusPreview = false,
@@ -112,7 +114,7 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
   }
   const timelines = formal ? timelineBook(current,life,()=>transparent,cachedTimeline,timelineStore) : undefined;
   const offlineReview=offlineReviewBook();
-  const writtenDates=()=>game?.journal().diaryEntries.map(p=>p.date)??[];
+  const writtenDates=()=>completedDiaryDates(game?.journal().diaryEntries??[]);
   let archives: HistoryArchive[] = [], archived: typeof current | undefined, encodedArchives:string[]=[];
   let archiveNotice="", latestEnding:HistoryArchive|undefined;
   const fullArchives=new WeakMap<HistoryArchive,HistoryArchive>();
@@ -171,8 +173,11 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
   function writeCurrent(): boolean | Promise<boolean> {
     if (!store || fault) return false;
     const generation=++saveGeneration, target=currentStamp();
-    const result=(ok:boolean)=>{
-      if(generation===saveGeneration) { cache=ok?"ready":"failed"; if(!ok)stamp=""; }
+    const result=(ok:boolean,error?:unknown)=>{
+      if(generation===saveGeneration) {
+        cache=ok?"ready":error instanceof TownCacheConflict?"conflict":"failed";
+        if(!ok)stamp="";
+      }
       return ok;
     };
     try {
@@ -181,9 +186,9 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
         ...playbackMemory,
         ...(timelines ? {timeline:timelines.origin} : {}),
         ...(game ? {offline:{mode:offlineMode,...(offlineTarget === undefined ? {} : {targetMs:offlineTarget})}} : {})}));
-      return job ? job.then(()=>result(true),()=>result(false)) : result(true);
-    } catch {
-      return result(false);
+      return job ? job.then(()=>result(true),error=>result(false,error)) : result(true);
+    } catch (error) {
+      return result(false,error);
     }
   }
   const endingRecords=()=>latestEnding?[...archives,latestEnding]:archives;

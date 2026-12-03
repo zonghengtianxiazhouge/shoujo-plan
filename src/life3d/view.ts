@@ -45,14 +45,15 @@ export const mountLife:MountObserver=(page,heading,memory)=>{
   const lensButtons=figure.querySelectorAll<HTMLButtonElement>("[data-lens]");
   let is3d=true, active=false, request=0, prev=0, loading=false, failed=false, destroyed=false;
   let stage:LifeStage|undefined, last:Observation, requestedLens:Framing="life";
+  let watched:Promise<void>|undefined, retryable=false;
   function message(text:string) {
     notice.hidden=!text;setText(by(".scene-notice p"),text);by(".scene-notice button").hidden=!failed;
   }
   function stop() {
     cancelAnimationFrame(request);request=0;prev=0;stage?.clearReply();
   }
-  function failure(error:unknown, help="场景暂时无法显示，可以切到文字继续。") {
-    stop();failed=true;
+  function failure(error:unknown, help="场景暂时无法显示，可以切到文字继续。", retry=false) {
+    stop();failed=true;retryable=retry;
     message(help);
     if(error)console.error(error);
   }
@@ -87,7 +88,7 @@ export const mountLife:MountObserver=(page,heading,memory)=>{
         void createStage(canvas).then(s=>{
           if(destroyed){s.dispose();return;}
           stage=s;s.quality(quality.value==="high");paint();
-        },failure);
+        },error=>{loading=false; if(!destroyed)failure(error,undefined,true);});
       }
       return;
     }
@@ -96,7 +97,10 @@ export const mountLife:MountObserver=(page,heading,memory)=>{
       const pending=stage.update({time,rate,paused,weather,town,shot,memory},replied);
       if(!stage.ready){
         message("正在载入…");prev=0;
-        void pending?.catch(failure);
+        if(pending && watched!==pending){
+          watched=pending;
+          void pending.catch(error=>{if(!destroyed && watched===pending)failure(error,undefined,true);});
+        }
       }
       frameChoice();
       const journey=town.journey;
@@ -111,7 +115,11 @@ export const mountLife:MountObserver=(page,heading,memory)=>{
     for(const b of modes.querySelectorAll("button"))b.setAttribute("aria-pressed",String((b.dataset.mode==="3d")===is3d));
     page.toggleAttribute("data-3d",is3d);figure.hidden=!is3d;
     page.querySelector<HTMLElement>("#text-view")!.hidden=is3d;
-    if(is3d){page.scrollTop=0;paint();}else stop();
+    if(is3d){
+      page.scrollTop=0;
+      if(failed && retryable){failed=false;retryable=false;watched=undefined;}
+      paint();
+    }else stop();
   }
   for(const b of modes.querySelectorAll("button"))b.onclick=()=>select(b.dataset.mode==="3d");
   for(const b of lensButtons)b.onclick=()=>{requestedLens=b.dataset.lens as Framing;frameChoice();};

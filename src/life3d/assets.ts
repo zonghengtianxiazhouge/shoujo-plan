@@ -77,7 +77,13 @@ export class PlaceCache {
   load(file:string, prepare:(root:Object3D)=>void) {
     let entry=this.files.get(file);
     if(entry) this.files.delete(file);
-    else entry=glb(file).then(({scene})=>{prepare(scene);return scene;});
+    else {
+      const pending=glb(file).then(({scene})=>{prepare(scene);return scene;});
+      entry=pending.catch(error=>{
+        if(this.files.get(file)===entry)this.files.delete(file);
+        throw error;
+      });
+    }
     this.files.set(file,entry);
     return entry;
   }

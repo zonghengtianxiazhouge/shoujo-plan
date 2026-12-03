@@ -1,5 +1,9 @@
 import type { ArchiveEntry } from "../core/world.ts";
 
+export function completedDiaryDates(entries:readonly {date:string;complete:boolean}[]):string[] {
+  return entries.filter(entry=>entry.complete).map(entry=>entry.date);
+}
+
 export type OfflineReview = { from:number; through:number; moments:readonly string[]; diaries:number };
 /** A transient receipt for a completed catch-up, never a save field or a new simulation event. */
 export function offlineReviewBook() {
