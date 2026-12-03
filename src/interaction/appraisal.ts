@@ -25,13 +25,39 @@ const unit = (n: number) => Math.max(0,Math.min(1,n));
 const signed = (n: number) => Math.max(-1,Math.min(1,n));
 const pressureWords = /^(?:(?:不过|但是|但|而且)[，、\s]*)?(?:你(?:现在|今天|这次)?(?:必须|非得|不许|不准|没得选|不想也得)|不许拒绝|不准拒绝|照我说的做)/u;
 const quoted = /“[^”]*(?:”|$)|「[^」]*(?:」|$)|『[^』]*(?:』|$)|"[^"]*(?:"|$)/gu;
+const readingIntro = /^(?:我(?:给你|来|想)?(?:念|读)(?:一句|一段)|(?:我(?:只是(?:在)?|在)?)?(?:转述|复述|引用))/u;
+const attributedIntro = /^(?:听说|据说|(?:他|她|他们|她们|有人|反派|(?:书|小说|剧)[里中].*)(?:说(?:过|道)?|写(?:着|道)?)(?:的(?:原)?话)?)$/u;
+const hide = (text: string) => "\0".repeat(text.length);
+
+// A reporting introduction also scopes an unquoted continuation after a
+// comma or colon. Reset at an independent sentence, not at every clause.
+// Keep offsets so a later literal match still refers to the exact original.
+function speakerText(original: string): string {
+  return original.replace(quoted,text=>/[。！？!?；;][”」』"]$/u.test(text) ? hide(text.slice(1))+"\n" : hide(text))
+    .replace(/[^。！？!?；;\n]+/gu,sentence=>{
+      for (const part of sentence.matchAll(/[^，,：:\0]+/gu)) {
+        const clause = part[0].trim();
+        if (readingIntro.test(clause) || attributedIntro.test(clause)) {
+          const rest=sentence.slice(part.index);
+          return sentence.slice(0,part.index)+hide(rest);
+        }
+      }
+      return sentence;
+    });
+}
 
 // Only this utterance's personal clauses are semantic evidence. The parser supplies
 // semantic labels, never intensity, effects, actor identity, or world facts.
-function personalEvidence(event: HeardEvent): Meaning[] {
+function personalEvidence(event: HeardEvent, spoken: string): Meaning[] {
   if (event.scope === "outside" || event.scope === "past") return [];
   const clauses = typeof event.scope === "object" ? event.scope.personal : [event.original];
-  const available = clauses.filter(s=>event.original.includes(s)).map(s => s.replace(quoted," "));
+  let next = 0;
+  const available = clauses.flatMap(s=>{
+    const start = event.original.indexOf(s,next);
+    if (start < 0) return [];
+    next = start + s.length;
+    return [spoken.slice(start,next)];
+  });
   const items = event.items.filter(({quote}) => quote.length > 0 && available.some(s => s.includes(quote)))
     .filter((item,i,all) => all.findIndex(m=>m.kind === item.kind && m.quote === item.quote) === i)
     .map(({kind,quote})=>({kind,quote}));
@@ -43,11 +69,14 @@ function personalEvidence(event: HeardEvent): Meaning[] {
 // The expression scope decides what may be answered, not what was heard.
 // Explicit second-person pressure can be felt even when excluded from the
 // reply. Ignore quotes, past clauses, implied intent and unknown/failed input.
-function directPressure(event: HeardEvent): string[] {
+function directPressure(event: HeardEvent, spoken: string): string[] {
   if (event.scope === "past" || (event.source !== "model" && event.source !== "program")) return [];
-  let original = event.original;
-  if (typeof event.scope === "object") for (const past of event.scope.past ?? []) original = original.replaceAll(past,"\n");
-  return [...new Set(original.replace(quoted,"\n").split(/[。！？!?；;，,\n]+/u)
+  if (typeof event.scope === "object") for (const past of event.scope.past ?? []) {
+    if (!past) continue;
+    for (let i = event.original.indexOf(past); i >= 0; i = event.original.indexOf(past,i+past.length))
+      spoken = spoken.slice(0,i) + hide(past) + spoken.slice(i+past.length);
+  }
+  return [...new Set(spoken.split(/[。！？!?；;，,\n\0]+/u)
     .map(s=>s.trim()).filter(s=>pressureWords.test(s)))].slice(0,6);
 }
 
@@ -58,8 +87,9 @@ export function evaluateHeard(event: HeardEvent, subject: AppraisalSubject, rule
     const desirability = Number(event.items.some(x=>support(x.kind))) - Number(event.items.some(x=>x.kind === "criticize"));
     return {...identity,rules:"heard-appraisal.legacy", evidence:event.items.map(x=>({...x,via:"semantic"})),desirability,importance:Math.abs(desirability)};
   }
-  const eligible = personalEvidence(event);
-  const pressureEvidence = directPressure(event);
+  const spoken = speakerText(event.original);
+  const eligible = personalEvidence(event,spoken);
+  const pressureEvidence = directPressure(event,spoken);
   const evidence: AppraisalEvidence[] = [
     ...eligible.filter(m=>support(m.kind) || m.kind === "criticize" || directive(m.kind))
       .map(m=>({...m,via:"semantic" as const})),

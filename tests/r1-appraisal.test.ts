@@ -8,6 +8,7 @@ import { command } from "../src/interaction/runtime.ts";
 import { BEGIN, STATE, WORK, interactionView } from "../src/interaction/state.ts";
 import { packet } from "../src/interaction/work.ts";
 import type { InteractionState } from "../src/interaction/types.ts";
+import type { Json } from "../src/core/json.ts";
 import { mockSettings, requestFor } from "../src/model/tasks.ts";
 import type { TaskPort } from "../src/model/tasks.ts";
 import type { Meaning } from "../src/model/language.ts";
@@ -87,6 +88,58 @@ test("reporting, excluded clauses and personal goals respect evidence boundaries
     assert.ok(n+effects.trust>=0 && n+effects.trust<=100);
     assert.equal(a.rules,experimentalAppraisal);
     if(a.rules===experimentalAppraisal) assert.ok(a.dimensions.conflicting);
+  }
+});
+
+const reportedIntro = "我给你念一句书里反派说的话";
+const quotedDemand = "你必须照我说的做";
+function settlePressure(input:string, items:Meaning[], scope:Json = "personal") {
+  const {town,e}=start();
+  enter(e,input);
+  const ticket=claim(e), before=e.snapshot();
+  const result={...ticket,op:"result",mode:"model",value:{scope,items}};
+  command(e,WORK,result);
+  const receipt=interactionView(e).turns.talk!.receipt!;
+  assert.ok(receipt.appraisal);
+  const snapshot=e.snapshot(), replay=town.restore(before);
+  command(replay,WORK,result);
+  assert.deepEqual(replay.snapshot(),snapshot);
+  assert.deepEqual(town.restore(readManualSave(writeManualSave(snapshot))).snapshot(),snapshot);
+  return {...receipt,appraisal:receipt.appraisal};
+}
+
+test("attributed speech does not reduce mood or trust, with or without quotation marks",()=>{
+  for(const input of [
+    reportedIntro+"，"+quotedDemand+"。",
+    reportedIntro+"：“"+quotedDemand+"。”",
+    "书里的反派说："+quotedDemand+"。"
+  ]) {
+    for(const items of [[{kind:"share",quote:input}], [{kind:"criticize",quote:quotedDemand}]] satisfies Meaning[][]) {
+      const {appraisal,moodChange,trustChange}=settlePressure(input,items);
+      assert.equal(moodChange,0,input);
+      assert.equal(trustChange,0,input);
+      assert.equal(appraisal.dimensions.pressure,0,input);
+      assert.deepEqual(appraisal.evidence,[],input);
+    }
+  }
+});
+
+test("an actual demand can still be felt even when the parser excludes it from the reply",()=>{
+  const personal="我看到你了。", excluded=quotedDemand+"。";
+  const {appraisal,moodChange,trustChange}=settlePressure(personal+excluded,
+    [{kind:"share",quote:personal}],{personal:[personal],outside:[excluded]});
+  assert.ok(moodChange<0 && trustChange<0);
+  assert.deepEqual(appraisal.evidence,[{kind:"request",quote:quotedDemand,via:"direct-speech"}]);
+});
+
+test("a separate real demand after attributed speech is the only pressure evidence",()=>{
+  const realDemand="你必须跟我走";
+  for(const report of [reportedIntro+"，"+quotedDemand+"。",reportedIntro+"：“"+quotedDemand+"。”"]){
+    const actual="不过"+realDemand+"。";
+    const {appraisal,moodChange,trustChange}=settlePressure(report+actual,
+      [{kind:"share",quote:report}],{personal:[report],outside:[actual]});
+    assert.ok(moodChange<0 && trustChange<0);
+    assert.deepEqual(appraisal.evidence,[{kind:"request",quote:"不过"+realDemand,via:"direct-speech"}]);
   }
 });
 
