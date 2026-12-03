@@ -33,7 +33,7 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
     <aside class="shell-sidebar"><a class="shell-brand" href="#observe" aria-label="少女计划，回到观察">
       <svg viewBox="0 0 48 48" aria-hidden="true"><path fill="currentColor" d="M4 25 43 6l-8 33-12-9-7 12-1-15z"/><path fill="#a6d9ee" d="m4 25 39-19-28 21z"/></svg><span>少女计划</span></a>
       <nav class="shell-navigation" aria-label="主导航">${navigation.map(p=>`<button type="button" data-page="${p.id}" ${p.id==="observe"?'aria-current="page"':""}>${icon(p.icon as Icon)}<span>${p.label}</span>${p.id==="conversation"?'<span class="unread-dot" hidden aria-label="有新回复"></span>':""}</button>`).join("")}</nav>
-      <div class="sidebar-bottom"><button id="power" type="button" class="divine-entry">${icon("divine")}<span>神权</span></button></div></aside>
+      <div class="sidebar-bottom"><button id="power" type="button" class="divine-entry">${icon("divine")}<span>权能</span></button></div></aside>
     <div class="shell-workspace"><header class="shell-header">
       <div class="header-leading"><button id="nav-toggle" type="button" class="icon-button mobile-nav-toggle" aria-label="展开导航" aria-expanded="false" aria-controls="shell-nav">${icon("menu")}</button>
         <h1 id="page-heading" tabindex="-1">观察</h1></div>
@@ -42,7 +42,7 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
           <option value="current" disabled hidden></option>${presetRates.map(rate=>`<option value="${rate}">${rate}×</option>`).join("")}
           <option value="custom">自定义…</option></select><span id="speed-status" class="sr-only" role="status"></span>
         <button id="clock-pause" type="button" class="icon-button" aria-label="暂停时间">${icon("pause")}</button>
-        <button type="button" class="mobile-power icon-button" aria-label="打开神权">${icon("divine")}</button></div></header>
+        <button type="button" class="mobile-power icon-button" aria-label="打开权能">${icon("divine")}</button></div></header>
       <div id="runtime-notice" class="runtime-notice" hidden><span id="runtime-message" role="status"></span>
         <span id="offline-actions" hidden><button type="button" class="ui-button" id="offline-connect">连接模型</button>
         <button type="button" class="ui-button" id="offline-program">暂不连接，继续生活</button></span></div>

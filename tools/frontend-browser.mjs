@@ -51,7 +51,7 @@ export async function manualSave(page) {
   return downloadText(page, page.locator("#save-file"));
 }
 
-export async function loadFile(page, source, expectedNotice = "已回到存档") {
+export async function loadFile(page, source, expectedNotice = "读档成功") {
   await settings(page, "saves");
   await page.locator("#load-file").setInputFiles({
     name: "town.json", mimeType: "application/json", buffer: Buffer.from(source),
