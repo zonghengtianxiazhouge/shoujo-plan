@@ -1,127 +1,147 @@
-// These descriptions are presentation data, not simulated events. Keep every line
-// grounded in a registered feature or the action itself; never add a new action.
-const bank = (lines: Record<string,string>) =>
-  Object.fromEntries(Object.entries(lines).map(([id,text])=>[id,text.split("|").map(line=>line+"。")]));
+import { choose } from "./prose-selection.ts";
+import { timeWord } from "./scene-prose.ts";
+import type { Observation } from "./types.ts";
+import type { VisibleAction } from "./town.ts";
+export { environmentLine, sceneProse } from "./scene-prose.ts";
 
-const sceneCopy = {
-  room:"这里是澪住的公寓|[desk]公寓里有供澪预习和画画的书桌|[bed,desk]床和书桌都在这间小公寓里|[kitchen]屋里留了一个做饭的地方|[balcony]这间公寓连着一个阳台|[kitchen,table]公寓里有自己的厨房和餐桌|[cabinet]屋里有可收放东西的柜子",
-  "chinatsu-home":"这里是千夏的家|[desk]千夏家里有一张书桌|[table]千夏家里摆着一张餐桌|[kitchen]千夏家有做饭的地方|[balcony]千夏家连着阳台|[cabinet]屋里有可以收放东西的柜子|从居民街道进来，这里就是千夏的住处",
-  "rina-home":"这里是莉奈的家|[desk]莉奈家里有张可以坐下来写东西的桌子|莉奈家也在居民街道旁|[kitchen]这户有可以料理饭食的厨房|[kitchen,table]厨房之外，莉奈家还有张餐桌|[balcony]莉奈家另有一个阳台|[cabinet]家里的柜子可以用来收拾东西",
-  "shiori-home":"这里是诗织的家|[desk]诗织住的地方配有书桌|[table]诗织平日吃饭用的桌子也在家里|[kitchen]诗织家有能自己做饭的厨房|[balcony]这户连着自己的阳台|[cabinet]家里有柜子可以用来储物|从居民街道走进来，便到了诗织家",
-  residential:"这里是小镇的居住区|几户人家都住在这一带|这一片是镇上的住宅|想去居民街道，可以从居住区出去|公寓也在这片住宅区里|这一带连着供居民步行的街道|这一带以住宅为主",
-  street:"这条路是镇上的居民街道|从这里能走到学校正门|居民的几处住所在这条路上相通|这条街连着街角的便利店|沿街也能走到镇上的超市|从这条街再往外走，就出了居住区|学校和居住区之间可以走这条街",
-  school:"这里是学生进出学校的正门|[notice-board]校门口有一块通知栏|从正门可以走向教室|操场有一条通往校门的路|从这里可以去学校食堂|学校图书馆也从这处校门通行|[water]校门一带设有供水的地方",
-  classroom:"这里是高二教室|[desk]上课用的课桌都在教室里|[notice-board]教室里留有张贴通知的地方|这间屋子是高二学生上课的地方|教室和学校正门之间有路相通|这里是从校内通向教学楼天台的一处|[water]教室设有取水的地方",
-  canteen:"这里是学校的食堂|[counter]买饭有专门的柜台|[table]食堂备着能坐下来吃饭的桌子|从校门有路通向食堂|[table]学生可以在这里用午餐|[water]食堂里有供水的地方|[counter,table]买饭和用餐都能在食堂里完成",
-  library:"这里是学校图书馆|[shelves]馆里有摆放书籍的书架|[desk]馆里留有可读写的桌子|[shelves,desk]图书馆不只可以找书，也可以坐下来阅读|从学校正门可以走到图书馆|[water]图书馆里有可以用水的地方|[table]馆里的桌子也可供来客共读",
-  field:"这里是学校操场|[track]操场设有跑道|[track]这里留出了练习跑步的地方|从校门可以走到操场|操场和课堂隔着一段校内的路|[water]操场有供水的地方|[track]到了操场，脚下便是跑道所在的空地",
-  rooftop:"这里是教学楼天台|[bench]天台留有能坐下的长椅|[lookout]这里有一处可以向外眺望的地方|从教室一带能到天台|天台是教学楼上一处露天的地方|[bench]上来的人可以坐在长椅上歇一会儿|从天台下来，路通向高二教室",
-  commerce:"这里是商业街入口|商业街口连着便利店|去镇上书店可以从街口过去|咖啡厅也有一条路通到这里|从街口可以往休闲区走|超市和商业街口之间有步行的路|校门那边也有路通到商业街口",
-  convenience:"这里是街角便利店|[counter]便利店里有结账的柜台|[counter,table]结过账，也可以在店里的桌边吃饭|居民街道和商业街口都能通到这家店|这家店可以买到便当|便利店也卖草莓牛奶|[water]店里有可用水的地方",
-  supermarket:"这里是小镇超市|[shelves]超市的商品摆在货架上|[counter]店里有结账用的柜台|从居民街道可以来这家超市|超市也有路通往商业街口|这里卖平日做饭用的食材|除食材以外，在这里也能补买洗漱用品",
-  bookstore:"这里是镇上的书店|[shelves]书店里的书摆在书架上|[reading-chair]书店专门留了一处可坐下翻书的地方|[counter]要买书，可以到店里的柜台结账|从商业街口走得通这家书店|[shelves]店里的书架可供来客挑书|从这间书店出去，路接回商业街口",
-  cafe:"这里是街角咖啡厅|[counter]店里有供客人点单的柜台|[table]咖啡厅摆了可以坐下的桌子|从商业街口有路走到咖啡厅|[counter]客人可以在这里点一杯饮品|[water]店里也有供水的地方|[counter,table]这里可以点单，也可以把饮品留在店里喝",
-  leisure:"这里是休闲区入口|从这里能走去小镇公园|电影院有一条接到这里的路|河岸步道和这里也是相通的|商业街那边有步行的路线通往这里|这个入口通向镇上几处可以散步休息的地方|站在休闲区入口，可以沿路往公园或河岸去",
-  park:"这里是小镇公园|[bench]园里有可以坐下来歇脚的长椅|[track]跑道在园内，慢跑不用绕到街上|[walkway]这里有供散步的人走的道路|[lookout]园里设有可以眺望的地方|公园和河岸步道之间有路可走|从休闲区入口能直接到公园",
-  river:"这里是河岸步道|[walkway]这条路沿着河岸而过|[lookout]沿岸有地方可以停下来眺望|从学校正门一带能走到河岸|公园和河岸之间有路相接|休闲区入口也通往这条步道|[walkway]河边留出了可供步行的一段路",
-  cinema:"这里是小镇电影院|[counter]电影院设有售票柜台|[screen]影院里有看电影用的银幕|从休闲区入口可以走到影院|[counter]想看电影，可以在这里买票|[screen]看电影用的是影院自己的放映空间|这是休闲区里专门用来看电影的地方",
-  transit:"这里是镇上的路|这一段在镇上的步行路线上|现在看到的是镇上的一段路|这一处是两个地点之间的路段|这里还没有走进下一处地点|路接着前面的地点|路还没有走完",
-} satisfies Record<string,string>;
-
-// A bracket prefix lists required local facilities for that individual line.
-const sceneEntries = Object.fromEntries(Object.entries(sceneCopy).map(([id, text]) =>
-  [id, text.split("|").map(value => {
-    const tag = /^\[([^\]]+)\]/.exec(value);
-    return { required: tag ? tag[1]!.split(",") : [], text: value.slice(tag?.[0].length ?? 0) + "。" };
-  })]));
-export const sceneProse = Object.fromEntries(Object.entries(sceneEntries)
-  .map(([id, entries]) => [id, entries.map(entry => entry.text)]));
-
-type ActionCopy = {short:string;lines:string};
-const action = (short:string,lines:string):ActionCopy=>({short,lines});
-const lesson=action("上课","{人}正在教室里上课|这一段是{人}的上课时间|课还没结束，{人}还在教室|{人}还在课上，{人}没有离开教室|教室里正在上课，{人}也在|{人}还在上这一节课|{人}此刻在教室，课程仍在进行");
-const cook=action("做饭","{人}正在准备饭菜|{人}在厨房做饭|饭菜还在准备，{人}在厨房里|{人}正在料理这一餐|这会儿{人}在忙着做饭|{人}还在厨房准备这一餐|{人}眼下在厨房料理食材");
-const shop=action("购物","{人}正在买东西|{人}这会儿在店里购物|{人}眼下在店里办采购的事|{人}还在购买要用的东西|这会儿{人}在店里，采购还没有结束|{人}正在店里挑买东西|{人}在采购，暂时还没离开店铺");
-const talk=action("交谈","{人}正在{伴}交谈|这会儿{人}在{伴}说话|{人}眼下在{伴}聊|{人}还在{伴}谈话|{人}正在一场谈话中|{人}在{伴}交流，谈话还没结束|此刻{人}正{伴}聊着");
-const actions:Record<string,ActionCopy>={
-  walk:action("步行","{人}正在步行{地}|{人}还在{地}的路上|{人}走在{地}的路上|{人}尚未抵达，仍在途中|这一段路，{人}是走着去的|眼下{人}还在步行去往那边|{人}正在途中，还没到下一处"),
-  "school-board":action("查看通知","{人}正在看校门口的通知|{人}停在通知栏前看上面的消息|这会儿{人}在校门口看通知|校门口的通知栏前，{人}正在看通知|{人}眼下在校门口查看公告|{人}还没离开通知栏前|{人}在看学校贴在门口的消息"),
-  "team-project":action("整理分工","{人}正在整理小组作业的分工记录|{人}手头是小组分工的记录|{人}这会儿在理清小组作业里的分工|这段时间{人}在整理小组记录|{人}还在处理小组作业的分工表|眼下的功课和小组分工有关|分工记录还在整理中"),
-  "compare-roles":action("核对分工","{人}正在核对小组作业分工|{人}这会儿在对分工表|小组作业的分工表还在核对|{人}正在确认作业里的小组分工|这段时间{人}在校对分工记录|{人}还在对照小组的分工|小组的分工是{人}现在在核对的内容"),
-  "school-exam":action("测验","{人}正在做阶段测验|这一时段{人}在教室里测验|教室里正在进行测验|{人}的测验还没结束|{人}这会儿留在教室参加测验|眼下在进行的是阶段测验|这一段是{人}参加测验的时间"),
-  "listen-rain":action("听雨","{人}正在窗边听雨|窗边，{人}还在听雨声|{人}留在窗边听外面的雨|{人}眼下在窗边，正在听雨|这一段时间{人}在室内听雨|{人}在窗边待了一会儿，听着雨声|雨声入耳，{人}还留在窗边"),
-  "balcony-view":action("看天色","{人}正在阳台上看天色|{人}在阳台朝天上看|这会儿{人}留在阳台上|阳台上，{人}正在望着天|{人}在阳台看外面的天|{人}还没回屋，正在阳台上看天色|{人}眼下在阳台这一侧看天"),
-  laundry:action("晾衣服","{人}正在阳台上晾衣服|{人}把洗过的衣服拿到阳台晾|这会儿{人}在处理洗好的衣服|{人}的晾衣还没有结束|阳台上，{人}正在晾衣物|{人}这段时间在阳台晾晒洗好的衣服|洗好的衣服是{人}眼下在晾的东西"),
-  cups:action("整理餐具","{人}正在厨房清洗餐具|{人}在厨房烧水和洗餐具|这段时间{人}在清理餐具|眼下{人}在厨房料理餐具和水|{人}还在厨房忙烧水、洗餐具的事|厨房里，{人}在处理用过的餐具|{人}正在整理厨房里用的餐具"),
-  "drink-milk":action("喝草莓牛奶","{人}正在喝草莓牛奶|这会儿{人}喝的是草莓牛奶|{人}还在喝那份草莓牛奶|草莓牛奶还没喝完|{人}留了一会儿喝草莓牛奶|{人}手头的饮品是草莓牛奶|{人}眼下喝的不是水，是草莓牛奶"),
-  "eat-pudding":action("吃布丁","{人}正在吃布丁|{人}这会儿在吃布丁|{人}眼下吃的是一份布丁|布丁还没吃完|{人}还在吃这份布丁|{人}留在原处，还没吃完这份布丁|{人}暂且留在这里吃布丁"),
-  movie:action("看电影","{人}正在电影院看电影|片子还没结束，{人}还在影院|{人}这会儿留在放映厅看电影|这段时间{人}在影院看一部片子|{人}眼下在影院，电影仍在播放|影院里，{人}正在看银幕上的电影|{人}还没离开放映厅"),
-  rooftop:action("在天台休息","{人}正在天台上歇一会儿|{人}留在教学楼天台上|{人}还没有离开天台|天台上，{人}停留了一会儿|{人}这会儿在天台眺望|此刻{人}在教学楼的楼顶|{人}眼下还待在天台上"),
-  "store-note":action("收起便笺","{人}正在把便笺收进柜子|{人}这会儿在收一张旧便笺|柜子前，{人}正在收一张便笺|{人}正在收拾柜子前的便笺|这张旧便笺正要收进柜里|柜边，{人}在归放便笺|{人}留在柜子前，把便笺收起来"),
-  "read-note":action("取出便笺","{人}正在从柜里取旧便笺|{人}这会儿在柜子前拿便笺|{人}眼下在取先前收着的便笺|旧便笺是{人}正在从柜里取的东西|{人}还在柜前拿那张便笺|柜子前，{人}正往外取便笺|{人}正在把柜里的旧便笺取出来"),
-  tutoring:action("补课","{人}正在补最近的课程|{人}这会儿在图书馆补课|补课还没结束，{人}还在馆里|{人}正在跟老师一起补课|这段时间{人}在补习课程|眼下{人}的活动是补课|图书馆里，{人}还在听老师讲最近的课"),
-  "family-call":action("打电话","{人}正在打电话|{人}这会儿在通话|电话还没有挂断|{人}留在屋里打电话|这段时间{人}在和电话那头的人交谈|{人}眼下还在通话中|{人}暂时没离开，电话还在打"),
-  "make-budget":action("整理开支","{人}正在整理伙食开支|{人}在书桌前盘算下一周的伙食费用|{人}手头在做的是伙食预算|{人}还在比较接下来用餐的花费|{人}还在盘算这几天怎么安排伙食钱|{人}眼下正在比较下周的伙食费用|下周的伙食预算还在整理"),
-  "shop-display":action("整理书架","{人}正在帮忙整理书架上的新书|{人}这会儿在书店帮忙摆书|{人}留在书架边整理书籍|新书还在摆放，{人}在帮忙|{人}正在把新书归到书架上|这一段时间{人}在书店摆书|书架旁，{人}继续整理要摆出的新书"),
-  idle:action("休息","{人}暂时歇着|{人}没有接着做别的事，先歇了一会儿|这会儿{人}正在休息|{人}还在休息，没在忙别的|{人}暂时没安排别的活动|{人}在这里歇一会儿|{人}眼下停下来休息"),
-  wait:action("等候","{人}还在等候|{人}留在这里等了一会儿|{人}没有离开，仍在等|眼下{人}就在这里等着|{人}这会儿还没离开等候的地方|这段时间{人}在等候|{人}正在原地等"),
-  drink:action("喝水","{人}正在喝水|{人}这会儿在喝水|{人}眼下在补充水分|{人}停下来喝水|{人}在这里喝点水|{人}还在喝水|这段歇下来喝水的时间还没有过去"),
-  sleep:action("睡觉","{人}正在睡觉|{人}还没醒|{人}这会儿在睡觉|{人}正在睡着，尚未起身|这段时间{人}仍在睡觉|{人}眼下还在睡着|{人}睡着，暂时还没有起来"),
-  rest:action("休息","{人}正在沙发上休息|{人}靠着沙发歇一会儿|{人}这会儿留在沙发上休息|{人}还靠在沙发上|沙发是{人}眼下休息的地方|{人}在屋里休息，所在的位置是沙发|{人}暂时还在沙发上歇着"),
-  prepare:action("预习","{人}正在预习明天的课程|{人}这会儿在为明天的课做准备|{人}在书桌前预习|明天还有课，{人}现在正在准备|{人}眼下在温习明天要上的内容|这一段时间，{人}在准备第二天的课程|{人}还在做课前准备"),
-  "morning-reading":action("晨读","{人}正在参加晨读|这会儿是晨读，{人}在教室里|{人}的晨读还没结束|{人}在教室参加早晨的阅读|这段是在教室晨读的时间|{人}眼下还在晨读|早晨的阅读正在进行，{人}也在参加"),
-  "morning-class":lesson,"afternoon-class":lesson,
-  homework:action("做作业","{人}正在整理笔记和作业|{人}手头是笔记和作业|{人}这会儿在处理作业|作业和笔记还在整理，{人}没有结束|{人}眼下在做课后的功课|{人}正在整理要用的学习笔记|这段时间{人}在收拾功课和笔记"),
-  "library-study":action("补笔记","{人}正在图书馆补笔记|{人}在馆里整理学习记录|{人}这会儿在图书馆补写笔记|笔记还没整理完，{人}仍在馆里|{人}眼下在补写课堂笔记|{人}把这一段时间用来在馆里补笔记|图书馆里，{人}正在补习用的笔记"),
-  read:action("读书","{人}正在读推理小说|{人}这会儿读的是推理小说|{人}的阅读还没结束|这段时间{人}在读一本推理小说|{人}眼下正在读书|{人}还在读手头的推理故事|{人}没有离开阅读的位置，小说还在读"),
-  "library-read":action("读书","{人}正在图书馆读书|{人}在馆里边读边做记录|读书的地方是学校图书馆|{人}眼下在馆里读书并记笔记|这段时间{人}在图书馆阅读，顺便做记录|{人}还在馆里阅读|{人}正在读书，也在记录书里的内容"),
-  sketch:action("绘画","{人}正在速写本上画画|{人}眼下在画速写|{人}这会儿用的是速写本|{人}在书桌前画画|{人}还在画速写，暂未结束|这一段时间{人}在画画|{人}的速写正在进行"),
-  "listen-music":action("听音乐","{人}正在戴着耳机听音乐|{人}这会儿在听音乐|{人}戴着耳机，还没有结束|耳机还戴在{人}头上|{人}眼下还在听耳机里的音乐|这一段时间{人}用耳机听歌|{人}正在听音乐，耳机还戴着"),
-  tidy:action("收拾房间","{人}正在收拾房间|{人}在整理屋里和书桌|{人}这会儿在做房间里的整理|屋里的整理还没结束|{人}正在收拾书桌和屋里|眼下{人}在归置房间里的东西|{人}的房间还在收拾"),
-  cook,"cook-fresh":cook,
-  "eat-home":action("吃饭","{人}正在吃自己做的饭|{人}这会儿在用餐，吃的是自己做的饭|{人}眼下在吃饭|{人}的饭还没吃完|这顿吃的是{人}自己做的饭|{人}还在用餐|此刻{人}正在吃这一餐"),
-  "eat-lunch":action("吃午饭","{人}正在食堂吃午饭|{人}这顿午饭在食堂吃|午饭还没结束，{人}还在食堂|{人}眼下在学校食堂用餐|这会儿{人}还在吃午饭|{人}正在食堂用午餐|食堂里，{人}正在吃这一餐"),
-  "eat-bento":action("吃便当","{人}正在吃便当|{人}这一餐吃的是便利店便当|{人}的便当还没吃完|这会儿{人}在吃买来的便当|{人}眼下在用餐，吃的是便当|{人}还在吃这一份便当|这一段时间，{人}在吃便利店买的便当"),
-  staples:shop,fresh:shop,"restock-soap":shop,"buy-novel":shop,"buy-bento":shop,"buy-lunch":shop,milk:shop,pudding:shop,
-  "buy-ticket":action("买电影票","{人}正在电影院买票|{人}在售票柜台买电影票|售票柜台前，{人}还在买票|{人}这会儿在给想看的电影买票|{人}正在影院柜台买这一场的票|电影还没看到，{人}这会儿在买票|电影院里，{人}正在柜台买票"),
-  "browse-books":action("挑书","{人}正在书架间挑书|{人}这会儿在书店看书架上的书|{人}还没结束挑书，仍在书店|这段时间{人}在书架之间选书|{人}眼下在店里挑选书籍|{人}在书架一带看有哪些书|书架之间，{人}还在挑选"),
-  "buy-coffee":action("点饮品","{人}正在咖啡厅点饮品|{人}这会儿在店里点单|{人}眼下在点喝的东西|点单还没有结束，{人}在咖啡厅|{人}在咖啡厅点一杯喝的|这会儿{人}在咖啡厅柜台点饮品|{人}正在点饮品，还没有开始喝"),
-  "sit-cafe":action("喝饮品","{人}坐在咖啡厅里喝饮品|{人}正在咖啡厅喝自己点的饮品|{人}没离开咖啡厅，还在喝饮品|这会儿{人}正在店里喝东西|{人}在咖啡厅的桌边喝饮品|{人}还在喝那杯饮品|这段时间{人}在咖啡厅坐着喝东西"),
-  "park-bench":action("休息","{人}坐在公园长椅上|{人}在公园的长椅上歇一会儿|这会儿{人}还坐在公园的椅子上|{人}留在长椅上休息|公园里，{人}在长椅上坐着|{人}眼下在长椅上，没有起身|{人}这段时间都在公园长椅上歇着"),
-  "street-walk":action("散步","{人}正在居民街道散步|{人}这会儿还在街上走|{人}沿居民街道走一段|{人}眼下在街上散步|这段时间{人}在居民街上步行|{人}在居民街道，散步尚未结束|居民街上，{人}正在散步"),
-  riverside:action("散步","{人}沿着河岸走|{人}正在河边散步|{人}这会儿走在河岸步道上|还没离开河岸，{人}仍在散步|这一段，{人}沿河步行|{人}眼下在河岸路上走|河岸步道上，{人}正散着步"),
-  "park-run":action("慢跑","{人}正在公园跑步|{人}这会儿在园里慢跑|{人}眼下还在沿公园跑道跑|公园里，{人}正在慢跑|{人}的跑步还没有结束|这一段是{人}在公园跑步的时间|{人}还在公园练习慢跑"),
-  track:action("跑步","{人}正在操场跑步|{人}这会儿在学校跑道上|操场的跑步练习还没结束|{人}沿操场跑道进行跑步练习|{人}眼下在操场活动，练的是跑步|这段时间{人}在学校操场练跑|{人}还在操场跑道上跑步"),
-  "talk-old-friend":talk,"shared-reading":action("交流笔记","{人}正在交流阅读笔记|{人}这会儿在交换笔记|阅读笔记是眼下交流的内容|{人}正在{伴}看各自的笔记|笔记还在交流中|{人}还在这场阅读交流里|{人}和同伴聊着各自的阅读笔记"),"teacher-talk":talk,
+/**
+ * Public narration, not an animation script. Each row supplies different
+ * material: the bare action, its public focus/anchor, a place-specific line,
+ * the verb at onset, and the still-unfinished activity. Time, continuity and
+ * partners below are actual instance facts, never guessed from this table.
+ */
+type Entry = Readonly<{hud:string; plain:string; focus:string; place:string; start:string; ongoing:string}>;
+const a=(hud:string,plain:string,focus:string,place:string,start:string,ongoing:string):Entry=>
+  ({hud,plain,focus,place,start,ongoing});
+const lesson=(period:string)=>a("上课","{人}在上课","课桌前，{人}正在上"+period+"的课","教室里，{人}正在上这一节课",
+  "开始上这节课","{人}还在课上");
+const buy=(object:string,venue:string,what:string)=>a("购物",`{人}在买${what}`,`柜台前，{人}要买的是${object}`,
+  `${venue}里，{人}在买${what}`,`开始买${object}`,`{人}还在买${what}`);
+const entries:Readonly<Record<string,Entry>>={
+  walk:a("步行","{人}沿着路往前走","{人}在去{终}的路上","{人}正步行前往{终}","动身去{终}","{人}还在途中"),
+  "school-board":a("查看通知","{人}在看学校的通知","校门口的通知栏前，{人}读着公告","学校正门口，{人}在读通知","开始看通知","{人}还在读通知栏上的消息"),
+  "team-project":a("整理分工","{人}在整理小组作业的分工","书桌前，{人}理着小组里各人的分工记录","图书馆里，{人}在整理小组作业","开始整理分工记录","那份分工记录还在{人}手头"),
+  "compare-roles":a("核对分工","{人}在核对小组作业的分工","课桌前，{人}核对着那张分工表","高二教室里，{人}正在对小组的分工记录","开始核对分工表","{人}还在核对小组分工"),
+  "school-exam":a("测验","{人}在做阶段测验","课桌前，{人}正在答题","教室里正在测验，{人}也在其中","开始答题","{人}还在做题"),
+  "listen-rain":a("听雨","{人}在窗边听雨","雨下在外面，{人}隔着窗听","{处}里，{人}在窗边听着雨声","开始在窗边听雨","{人}还在窗边听雨"),
+  "balcony-view":a("看天色","{人}在阳台上看天色","{人}从阳台向外望天","{处}的阳台上，{人}望着天色","开始在阳台上看天","{人}仍在阳台上望着天"),
+  laundry:a("晾衣服","{人}在晾衣服","洗过的衣服拿到阳台上，{人}正忙着晾晒","{处}的阳台上，{人}正在晾衣服","开始晾衣服","{人}还在阳台上晾衣"),
+  cups:a("整理餐具","{人}在厨房忙着烧水和洗餐具","餐具是{人}正在厨房里料理的家务","{处}的厨房里，{人}在清洗餐具","开始烧水、洗餐具","{人}还在厨房里忙这一阵"),
+  "drink-milk":a("喝草莓牛奶","{人}喝着草莓牛奶","{人}喝的是牛奶，草莓味的","在{处}，{人}喝着草莓牛奶","开始喝草莓牛奶","{人}还在喝牛奶"),
+  "eat-pudding":a("吃布丁","{人}正在吃布丁","{人}在吃点心，是布丁","{人}在{处}吃着一份布丁","开始吃布丁","{人}还在吃点心"),
+  movie:a("看电影","{人}在看电影","银幕上放着片子，{人}在看","放映厅里，{人}看着电影","开始看这部电影","{人}仍在看这部片子"),
+  rooftop:a("在天台休息","{人}在天台歇一会儿","楼顶的眺望处，{人}在这里歇脚","教学楼顶，{人}留在露天的天台上","开始在楼顶休息","{人}还在天台歇着"),
+  "store-note":a("收起便笺","{人}正收起旧便笺","那张旧便笺，{人}正在往柜里放","公寓里，{人}在柜子前收便笺","开始把便笺收进柜里","{人}还在柜边收便笺"),
+  "read-note":a("取出便笺","{人}在取那张旧便笺","柜子里收着的旧便笺，{人}正往外拿","公寓里，{人}在柜边取便笺","开始从柜里取便笺","{人}还在柜子前取便笺"),
+  tutoring:a("补课","{人}在补最近的课","图书馆的桌边，{人}在温习功课","这段补课的时间，{人}留在图书馆里","开始补课","{人}还在补习功课"),
+  "family-call":a("打电话","{人}正在打电话","{人}的手机还在通话中","{人}在{处}打电话","开始打这通电话","{人}仍在通话"),
+  "make-budget":a("整理开支","{人}在算下星期的伙食钱","下一周吃饭的开销，{人}正在书桌前盘算","在{处}，{人}正比较下一周的伙食开支","开始算下周的伙食钱","{人}还在做伙食预算"),
+  "shop-display":a("整理书架","{人}正在帮忙摆新书","书架边，{人}在整理要摆出来的新书","书店里，{人}帮忙把新书往架上摆","开始帮忙摆新书","{人}还在书架前忙着摆书"),
+  idle:a("休息","{人}歇一会儿","","{人}在{处}休息","开始歇息","{人}还歇着"),
+  wait:a("等候","{人}还在等","","{人}留在{处}等候","开始等候","{人}还在等着"),
+  drink:a("喝水","{人}正在喝水","取水处，{人}在喝水","{人}在{处}喝点水","开始喝水","{人}还在喝水"),
+  sleep:a("睡觉","{人}睡着了","床上，{人}正睡着","{人}睡在{处}","睡下了","{人}仍在睡觉"),
+  rest:a("休息","{人}靠在沙发上休息","沙发这一角，是{人}歇脚的地方","{处}里，{人}在沙发上歇着","开始在沙发上休息","{人}还在沙发上歇着"),
+  prepare:a("预习","{人}在预习明天要上的课","明天的功课，{人}正在书桌前预习","在小公寓里，{人}正为第二天的课做准备","开始预习明天的课","{人}还在做课前准备"),
+  "morning-reading":a("晨读","{人}在晨读","课桌前，{人}在读书","教室里正在晨读，{人}也在","开始晨读","{人}还在晨读"),
+  "morning-class":lesson("上午"),"afternoon-class":lesson("下午"),
+  homework:a("做作业","{人}在整理笔记和作业","书桌前，{人}理着自己的功课","在{处}，{人}正在整理作业","开始整理笔记和作业","{人}还在忙着理功课"),
+  "library-study":a("补笔记","{人}正在补学习笔记","馆里的书桌前，{人}补写着笔记","这段时间，{人}在学校图书馆补笔记","开始补笔记","{人}还在馆里补写笔记"),
+  read:a("读书","{人}在读一本推理小说","桌前的{人}，读的是推理故事","{人}在{处}读着小说","开始读这本推理小说","{人}仍在读那本小说"),
+  "library-read":a("读书","{人}正在读书，也做些摘记","摘记是{人}这段阅读的一部分","{人}在学校图书馆里读书做记录","开始读书、做摘记","{人}还在馆里读书"),
+  sketch:a("绘画","{人}正在画速写","书桌前，{人}在速写本上画画","{人}在{处}画画，用的是速写本","开始画速写","{人}还在本子上画着"),
+  "listen-music":a("听音乐","{人}正在听音乐","音乐从耳机里传来","{人}在{处}听音乐","开始听音乐","{人}还在听音乐"),
+  tidy:a("收拾房间","{人}正在收拾房间","书桌也是{人}正在整理的一处","在{处}，{人}正在归置屋里的东西","开始收拾房间","{人}还在收拾屋子"),
+  cook:a("做饭","{人}正在做一顿家常饭","厨房里，{人}用食材准备这一餐","这一餐，{人}正在{处}自己做","开始准备这顿饭","{人}还在厨房里做饭"),
+  "cook-fresh":a("做饭","{人}在用新鲜食材做饭","新鲜的食材，是{人}正在厨房里料理的","{人}在{处}准备这一餐","开始料理新鲜食材","{人}还在厨房做这顿饭"),
+  "eat-home":a("吃饭","{人}在吃自己做的饭","桌边这餐饭，是{人}自己做的","在{处}，{人}吃着家常饭","开始吃这顿家常饭","{人}还在用餐"),
+  "eat-lunch":a("吃午饭","{人}正在吃午饭","食堂的餐桌边，{人}吃着学校的午餐","这顿午饭，{人}在学校食堂吃","开始吃午餐","{人}还在食堂吃午饭"),
+  "eat-bento":a("吃便当","{人}在吃便利店便当","这顿饭是一份便当，{人}正在桌边吃","{人}在{处}吃便当","开始吃这份便当","{人}还在吃便当"),
+  staples:buy("做饭用的食材","超市","食材"),fresh:buy("新鲜食材","超市","新鲜食材"),
+  "restock-soap":buy("洗漱用品","超市","洗漱用品"),"buy-novel":buy("一本小说","书店","小说"),
+  "buy-bento":buy("一份便当","便利店","便当"),"buy-lunch":buy("一份午餐","学校食堂","午饭"),
+  milk:buy("草莓牛奶","便利店","草莓牛奶"),pudding:buy("一份布丁","便利店","布丁"),
+  "buy-ticket":a("买电影票","{人}正在买电影票","售票柜台前，{人}在买票","{人}在电影院买票","开始买电影票","{人}还在柜台前买票"),
+  "browse-books":a("挑书","{人}正在挑书","在一排排书架之间，{人}看着有哪些书","书店里，{人}在挑选架上的书","开始挑书","{人}还在书架间选书"),
+  "buy-coffee":a("点饮品","{人}正在点一杯饮品","柜台前，{人}在点喝的","街角的咖啡厅里，{人}正点着单","开始点单","{人}还在点那杯饮品"),
+  "sit-cafe":a("喝饮品","{人}坐着喝饮品","咖啡厅的桌边，{人}慢慢喝着","这杯饮品，{人}留在咖啡厅里喝","开始喝自己点的饮品","{人}仍在店里喝饮品"),
+  "park-bench":a("休息","{人}坐在公园的长椅上","园里的长椅是{人}这一会儿歇脚的地方","小镇公园里，{人}坐着休息","在长椅上坐了下来","{人}还在长椅上歇着"),
+  "street-walk":a("散步","{人}正在散步","{人}沿着居民街的人行道走","{人}在镇上的居民街散步","开始沿街散步","{人}还在街上走着"),
+  riverside:a("散步","{人}沿着河边慢慢走","河岸步道上，{人}正沿着水边散步","{人}这段路走在河边","开始沿河散步","{人}还在河边走着"),
+  "park-run":a("慢跑","{人}在慢跑","{人}沿着园里的跑道慢慢跑","这段跑步练习，{人}是在小镇公园做的","开始慢跑","{人}还在园里跑着"),
+  track:a("跑步","{人}正在练习跑步","{人}沿着学校的跑道跑","学校操场上，{人}正在练跑","开始练跑","{人}还在操场上跑着"),
+  "talk-old-friend":a("交谈","{人}正在说话","长椅边，{人}正在交谈","小镇公园里，{人}聊着天","开始交谈","{人}还在说话"),
+  "teacher-talk":a("交谈","{人}正在交谈","馆里桌边，{人}在说话","图书馆里，{人}正在谈事情","开始谈话","{人}还在说话"),
+  "shared-reading":a("交流笔记","{人}正在交流阅读笔记","馆里的桌边，谈起的是读书笔记","图书馆里，{人}正在交流阅读摘记","开始交流阅读笔记","{人}还在谈读书笔记"),
 };
-export const actionProse = bank(Object.fromEntries(Object.entries(actions).map(([id,data])=>[id,data.lines])));
 
-function hash(key:string) {
-  let h=2166136261;
-  for(let i=0;i<key.length;i++)h=Math.imul(h^key.charCodeAt(i),16777619);
-  return h>>>0;
-}
-function choose(lines:readonly string[],key:string,ordinal:number){
-  return lines[((hash(key)%lines.length)+(ordinal%lines.length)+lines.length)%lines.length]!;
-}
+const privateActions=new Set(["wash","shower"]);
+export const isPrivateAction=(id:string)=>privateActions.has(id);
+export function shortActivity(id:string,fallback:string) {return isPrivateAction(id)?"浴室门关着":entries[id]?.hud??fallback;}
 
-export function environmentLine(location:string|null,name:string,at:number,rain:boolean,indoors:boolean,routeLeg=0,facilities:readonly string[] = []) {
-  const lines=sceneEntries[location??"transit"]?.filter(entry =>
-    entry.required.every(facility => facilities.includes(facility))).map(entry => entry.text);
-  // Consecutive four-hour blocks use adjacent lines, staying static on repeated redraws.
-  const line=lines?.length?choose(lines,location??"transit",Math.floor(at/14_400_000)+routeLeg):`这里是${name}。`;
-  return rain ? line+(indoors?"这一带正在下雨。":"这里正在下雨。") : line;
-}
-
-const privateActions = new Set(["wash","shower"]);
-export const isPrivateAction = (id:string)=>privateActions.has(id);
-export function shortActivity(id:string, fallback:string) {
-  return privateActions.has(id) ? "浴室门关着" : actions[id]?.short ?? fallback;
+type Evidence=Readonly<{
+  now:number; place:string; facilities:readonly string[]; action:VisibleAction;
+  /** Actual current edge; distinct from a route's final destination. */
+  leg?:{from:string;to:string;index:number;last:boolean};
+  previous?:string; focal?:string;
+  details?:readonly {lens:"weather"|"presence";text:string}[];
+}>;
+type Reading={lens:string;text:string;detail?:string;setting?:string};
+const weekdays=["星期日","星期一","星期二","星期三","星期四","星期五","星期六"];
+function clock(at:number){
+  const d=new Date(at),h=d.getUTCHours(),m=d.getUTCMinutes(),n=(v:number)=>v<10?"零一二三四五六七八九"[v]!:v===10?"十":(v<20?"":("零一二三四五六七八九"[Math.floor(v/10)]!))+"十"+(v%10?"零一二三四五六七八九"[v%10]!:"");
+  return timeWord(at)+n(h%12||12)+"点"+(!m?"":m===30?"半":(m<10?"零":"")+n(m)+"分");
 }
 
-export function actionLine(id:string,name:string,serial:number,location:string|null,partner?:string,destination?:string) {
-  if(privateActions.has(id)) return "浴室门关着。";
-  const lines=actionProse[id];
-  if(!lines) return `${name}正在${shortActivity(id,"忙手头的事")}。`;
-  return choose(lines,`${id}/${location}`,serial).replaceAll("{人}",name).replaceAll("{伴}",partner?`和${partner}`:"与人").replaceAll("{地}",destination?`去${destination}`:"");
+// A sparse frame deliberately yields fewer readings. No rotation through seven
+// paraphrases of “X is doing Y”; alternatives have different facts to show.
+export function actionReadings(id:string,name:string,location:string|null,partner?:string,destination?:string,
+  weather?:Observation["weatherLabel"],e?:Evidence):Reading[]{
+  if(isPrivateAction(id))return [{lens:"privacy",text:"浴室门关着。"}];
+  if(id==="listen-rain"&&weather!=="雨")return [{lens:"window",text:`${name}还在窗边。`}];
+  const row=entries[id];
+  if(!row)return [{lens:"unknown",text:`${name}在这里。`}];
+  const readings:Reading[]=[];
+  const placeName=e?.place===name+"的公寓"?"家":e?.place??"这里";
+  const prosePlace=(p:string)=>p===name+"的公寓"?"公寓":p;
+  const add=(lens:string,s:string)=>readings.push({lens,text:s.replaceAll("{人}",name).replaceAll("{处}",placeName).replaceAll("{终}",prosePlace(destination??"下一处地方"))+"。"});
+  add("action",row.plain);
+  if(e){
+    if(e.previous) readings.push({lens:"previous",text:e.previous+readings[0]!.text.replace(name,"她")});
+    if(e.focal) readings.push({lens:"landmark",text:readings[0]!.text,setting:e.focal});
+    for(const d of e.details??[]){
+      readings.push({lens:d.lens,text:readings[0]!.text,detail:d.text});
+    }
+    const {now,action,leg}=e,place=location!==null,age=now-action.segmentStart;
+    if(place)add("place",row.place);
+    if(row.focus && (action.facility && e.facilities.includes(action.facility)||id==="drink-milk"||id==="eat-pudding"||leg))add("focus",row.focus);
+    add("weekday",weekdays[new Date(now).getUTCDay()]!+timeWord(now)+"，"+row.plain);
+    if(age>=0 && action.segmentStart===action.started){
+      add("onset",clock(action.started)+"，{人}"+row.start);
+      if(age>=15*60000) add("duration",(age>=60*60000?"一个钟头过去了":age>=30*60000?"半个钟头过去了":"一刻钟过去了")+"，"+row.ongoing);
+      else if(age>=2*60000 && action.due-action.segmentStart<=15*60000) add("duration","过了一会儿，"+row.ongoing);
+      if(age>=2*60000 && timeWord(now)!==timeWord(action.started))
+        add("cross-period",timeWord(action.started)+"，{人}"+row.start+"。到了"+timeWord(now)+"，"+row.ongoing);
+    } else if(action.segmentStart>action.started) add("resumed",id==="read"?"中途停过的阅读又续上了。{人}在读那本推理小说":"{人}接着做先前的事。"+row.plain);
+    if(id==="walk" && leg && destination) {
+      add("next-node",`{人}正往${prosePlace(leg.to)}走`);
+      add("destination","{人}这一趟的目的地是{终}");
+      if(leg.index>0)add("passed-node",`{人}已经走过${prosePlace(leg.from)}，还在往前`);
+      if(leg.last)add("last-leg",`这一程只剩最后一段。{人}正往${prosePlace(leg.to)}走`);
+    }
+  }
+  if(partner && ["teacher-talk","tutoring","talk-old-friend","shared-reading","compare-roles"].includes(id)){
+    const what=id==="tutoring"?"补课":id==="shared-reading"?"交流读书笔记":id==="compare-roles"?"核对分工表":"说着话";
+    add("partner",`{人}和${partner}${what}`);
+  }
+  return readings;
+}
+export const actionProse=entries;
+export function selectAction(id:string,name:string,serial:number,location:string|null,partner?:string,destination?:string,
+  weather?:Observation["weatherLabel"],e?:Evidence):Reading {
+  return choose(actionReadings(id,name,location,partner,destination,weather,e),`${id}/${location}`,serial);
+}
+export function actionLine(id:string,name:string,serial:number,location:string|null,partner?:string,destination?:string,
+  weather?:Observation["weatherLabel"],e?:Evidence) {
+  return selectAction(id,name,serial,location,partner,destination,weather,e).text;
 }
