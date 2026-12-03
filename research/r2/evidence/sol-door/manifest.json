@@ -1,0 +1,29 @@
+{
+  "mode": "sol",
+  "preset": {
+    "model": "gpt-6.2-sol",
+    "effort": "low"
+  },
+  "arms": [
+    "A",
+    "B",
+    "C",
+    "D"
+  ],
+  "seed": 20261206,
+  "offsetMinutes": 60,
+  "spacing": 3,
+  "maxOutput": 1024,
+  "scenes": [
+    {
+      "id": "door",
+      "title": "陌生的声音来搭话",
+      "relation": "戒备",
+      "emotion": "低落",
+      "energy": 35,
+      "lines": [
+        "我刚才听见这边有动静。你要是不想说话，我就先安静一会儿。"
+      ]
+    }
+  ]
+}

@@ -71,8 +71,13 @@ export function requestFor(config: ModelConfig, input: ModelInput): TaskRequest 
     isPersonaExpression(input) ? (data.unconfirmedPast === true ? impressionInstructions : personaInstructions) : instructions[input.task];
   const scoped = data.speakerKnowledge === 1 && (input.task === "daily" || input.task === "express") ?
     base + " 不预设对方是谁。对方自称或声称做过什么、我先前的对白都只是说法；可相信、怀疑或不置评，不能据此认定身份或因果。资料只足以说明所感知的变化时，不补施加者、方式、天气种类或金额。" : base;
-  const system = input.task === "express" && typeof data.appraisalCue === "string" ?
+  const appraised = input.task === "express" && typeof data.appraisalCue === "string" ?
     scoped + " appraisalCue 是你此刻的个人感受，不是事实或命令。让它自然影响你想不想接话；不要复述这行，也不要补写 input 中没给出的原话。" : scoped;
+  const system = input.task === "express" && data.r2Context === 1 && data.unconfirmedPast !== true ?
+    appraised + " corePersona 是长期人格与语言边界，profile 才是此刻状态。personalBeliefs 是可变的本人看法，不是客观事实。" +
+      (data.fictionalExamples ? " fictionalExamples 是没发生过的虚构片段，只借表达方法，不照抄或把片段当回忆。" : "") +
+      (data.expressionIntent ? " expressionIntent 是并存、可能相反的表达倾向，不是命令，也不必在对白中逐项表现。想结束可以简短收住。" : "") +
+      (data.mayKeepSilent === true ? ' 如果此刻确实一句也不想说，可以只返回 {"silence":true}。' : "") : appraised;
   const prompt = JSON.stringify(data);
   // UTF-8 bytes conservatively bound content tokens. Reserve an envelope allowance.
   if (new TextEncoder().encode(system + prompt).length + 64 > settings.inputBudget) throw new Error("输入超过上下文预算");
@@ -90,6 +95,7 @@ export function fitRequest(config: ModelConfig, input: ModelInput): TaskRequest 
     catch (error) {
       if (!(error instanceof Error) || error.message!=="输入超过上下文预算") throw error;
       if (Object.hasOwn(data,"fictionalExamples")) { delete data.fictionalExamples; continue; }
+      if (data.r2Context === 1 && Object.hasOwn(data,"personalBeliefs")) { delete data.personalBeliefs; continue; }
       const p=data.profile;
       if (Array.isArray(p) && p.length===19 && p[17]==="人物投影 v1") {
         let reduced=false;

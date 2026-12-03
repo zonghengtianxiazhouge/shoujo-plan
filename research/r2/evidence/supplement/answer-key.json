@@ -1,0 +1,50 @@
+{
+  "澪-01": {
+    "scene": "claim",
+    "arm": "C",
+    "model": "gpt-6-luna",
+    "effort": "high"
+  },
+  "澪-02": {
+    "scene": "claim",
+    "arm": "D",
+    "model": "gpt-6-luna",
+    "effort": "high"
+  },
+  "澪-03": {
+    "scene": "claim",
+    "arm": "B",
+    "model": "gpt-6-luna",
+    "effort": "high"
+  },
+  "澪-04": {
+    "scene": "claim",
+    "arm": "A",
+    "model": "gpt-6-luna",
+    "effort": "high"
+  },
+  "澪-05": {
+    "scene": "door",
+    "arm": "A",
+    "model": "gpt-6.2-sol",
+    "effort": "low"
+  },
+  "澪-06": {
+    "scene": "door",
+    "arm": "D",
+    "model": "gpt-6.2-sol",
+    "effort": "low"
+  },
+  "澪-07": {
+    "scene": "door",
+    "arm": "C",
+    "model": "gpt-6.2-sol",
+    "effort": "low"
+  },
+  "澪-08": {
+    "scene": "door",
+    "arm": "B",
+    "model": "gpt-6.2-sol",
+    "effort": "low"
+  }
+}

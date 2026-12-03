@@ -22,6 +22,7 @@ import { conversationTopic, speakerFrame } from "./speaker-knowledge.ts";
 import type { InteractionOptions, InteractionState, Job, Mode } from "./types.ts";
 import { appraisalCue, experimentalAppraisal } from "./appraisal.ts";
 import type { AppraisalFallback } from "./appraisal.ts";
+import { canKeepSilent, compileExpression } from "./expression-context.ts";
 
 export function packet(s: InteractionState, config: InteractionOptions, j: Job, engine?: SimulationEngine): ModelInput {
   const task = j.task;
@@ -47,12 +48,12 @@ export function packet(s: InteractionState, config: InteractionOptions, j: Job, 
   const profile = card ? dialogueProfile(card,frame.profile) : [...frame.profile];
   if (config.actorClaimView) profile[8]=visible.profile[8]!;
   const reaction = t.receipt?.appraisal && appraisalCue(t.receipt.appraisal);
-  return { task, data: { ...visible, profile,
+  return { task, data: compileExpression(config,t,{ ...visible, profile,
     ...speechInput(t.input, t.choice || t.receipt?.chain ? undefined : t.receipt?.scope),
     ...(config.actorClaimView ? {speakerKnowledge:1} : {}),
     topic:config.actorClaimView ? conversationTopic(t.topic) : t.topic,
     receipt:t.receipt?.disposition ?? (config.actorClaimView ? "主动开口" : "主动与神明说话"),
-    ...(reaction ? {appraisalCue:reaction} : {}) } };
+    ...(reaction ? {appraisalCue:reaction} : {}) }) };
 }
 export function allowedRefs(s: InteractionState, j: Job) {
   const frame = j.task === "express" ? s.turns[j.owner]?.frame : j.task === "daily" ? s.pages[j.owner]?.frame : null;
@@ -63,7 +64,7 @@ function obsolete(s: InteractionState, job: Job, now: number): boolean {
   if (expire(job, now)) return true;
   if (job.task !== "express" && job.task !== "understand") return false;
   const turns = Object.keys(s.turns), index = turns.indexOf(job.owner);
-  if (turns.slice(index + 1).some(id => s.turns[id]!.actor === job.actor && (s.turns[id]!.receipt || s.turns[id]!.reply))) {
+  if (turns.slice(index + 1).some(id => s.turns[id]!.actor === job.actor && (s.turns[id]!.receipt || s.turns[id]!.reply || s.turns[id]!.silence))) {
     job.status = "expired";
     return true;
   }
@@ -124,7 +125,10 @@ function applyResult(life: LifeConfig, config: InteractionOptions, ctx: Simulati
     const t = s.turns[j.owner]!;
     const current = profile(life, config, ctx, s, t.actor);
     if (!sameProfileAtDelivery(current,t.frame!.profile)) { j.status = "expired"; return; }
-    if (raw && typeof raw === "object" && !Array.isArray(raw) && Object.hasOwn(raw,"perspective")) {
+    if (raw && typeof raw === "object" && !Array.isArray(raw) && Object.hasOwn(raw,"silence")) {
+      if (row(raw,"silence","保持沉默").silence!==true || !canKeepSilent(config,t)) throw Error("本轮不能以沉默结算");
+      t.silence = {at:ctx.nowMs,mode};
+    } else if (raw && typeof raw === "object" && !Array.isArray(raw) && Object.hasOwn(raw,"perspective")) {
       const value = row(raw,"perspective text refs","当时的主观判断");
       const spoken = voice({text:value.text!, refs:value.refs!}, []);
       if (!config.cards?.[t.actor] || t.choice || t.receipt?.chain || !solelyPersonalPast(t.receipt?.scope) ||

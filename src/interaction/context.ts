@@ -41,6 +41,12 @@ export function dialogueProfile(card: CharacterCard, frozen: string[]) {
     frozen[7] === expressions["心情轻松度"]![2] && frozen[5] !== expressions["体力"]![0];
   return [frozen[0]!, ...speechLines(card, frozen.slice(1,5), familiarAtEase), ...frozen.slice(5)];
 }
+export function frozenAffect(frozen:readonly string[]) {
+  const mood = expressions["心情轻松度"]!.indexOf(frozen[7]!);
+  const trust = expressions["对神明的信任"]!.indexOf(currentTrust(trustLine(frozen[8]!)));
+  return {emotion:(["低落","平静","轻松"] as const)[mood] ?? "平静",
+    relation:(["戒备","试探","熟悉"] as const)[trust] ?? "试探",tired:frozen[5]===expressions["体力"]![0]};
+}
 function withLearnedHabits(card: CharacterCard, rules: PersonalRules | undefined): CharacterCard {
   if (!rules) return card;
   const learned: Tendency[] = rules.practices.map(r => ({key:"habit-"+r.key,group:"习惯",label:r.label,

@@ -4,9 +4,14 @@ import type { LifeConfig } from "../life/types.ts";
 import type { InteractionOptions } from "./types.ts";
 import { validateStoryPlanner } from "./story-planner.ts";
 import { experimentalAppraisal } from "./appraisal.ts";
+import { expressionModes } from "./expression-context.ts";
 
 export function validateOptions(life: LifeConfig, c: InteractionOptions) {
   if (c.appraisalRules !== undefined && c.appraisalRules !== experimentalAppraisal) throw Error("事件评价规则集无效");
+  if (c.languageRules !== undefined && (!expressionModes.includes(c.languageRules) || !c.actorClaimView ||
+      !c.languageEditions || Object.keys(c.languageEditions).length!==1 ||
+      Object.entries(c.languageEditions).some(([who,e])=>c.cards?.[who]!==e.dossier.identity ||
+        !/^[a-z0-9-]+\.v[1-9]\d*$/u.test(e.version)))) throw Error("动态角色卡试验规则集无效");
   const m = c.memory;
   for (const x of [m.reinforcement,m.recentFraction,m.cueFloor,m.importanceWeight,m.strengthWeight,m.relevanceWeight,m.maxChance])
     if (!Number.isFinite(x) || x < 0 || x > 1) throw new Error("记忆概率配置越界");

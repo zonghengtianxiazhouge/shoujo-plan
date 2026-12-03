@@ -18,11 +18,14 @@ import { guardPersonalDefinition, guardPersonalInput, observePersonalAction, rev
 import { assertGoalRestore } from "../story/goal-restore.ts";
 import { storyView } from "../story/runtime.ts";
 import type { InteractionOptions } from "../interaction/types.ts";
+import { mioCorpusV1, mioDossierV1 } from "../content/town/mio-language.ts";
 
-export function officialTown(experiment: Pick<InteractionOptions,"appraisalRules"> = {}) {
+export function officialTown(experiment: Pick<InteractionOptions,"appraisalRules"|"languageRules"> = {}) {
   const life = townLife();
   const options = {...interactionOptions(),...experiment};
   options.cards = townCards;
+  if (options.languageRules)
+    options.languageEditions = Object.freeze({lead:Object.freeze({version:"mio-language.v1",dossier:mioDossierV1,samples:mioCorpusV1})});
   options.personas = Object.fromEntries(castIds.map(id => [id,{identity:cardIdentity(townCards[id]),interests:"",habits:"",values:""}]));
   options.claims = {...claims,"reading-promised":"和神明约好读一会儿书","reading-declined":"这次没有应下读书的建议",
     "reading-done":"读了一会儿书","reading-blocked":"想读书但当时没能展开","reading-missed":"错过了之前的读书时间"};

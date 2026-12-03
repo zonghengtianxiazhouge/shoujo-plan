@@ -99,6 +99,7 @@ npm run build
 - [P2 架构](docs/architecture/p2.md) · [P3 架构](docs/architecture/p3.md) · [P4 架构](docs/architecture/p4.md)
 - [P5 验收](docs/architecture/p5-test-report.md) · [长期模拟报告](docs/architecture/p6-test-report.md)
 - [R1 统一事件评价：试验入口与真实模型对照](research/r1/README.md)（正式小镇仍使用原规则）
+- [R2 朝仓澪动态语言人格：复现与对白盲评](research/r2/README.md)（试验独立，正式表达未切换）
 
 </details>
 

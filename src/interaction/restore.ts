@@ -21,6 +21,7 @@ import { confideTopic, dependencyEvent, initialDependency, isListeningReply, leg
 import { assertStoryFrames } from "./story-planner.ts";
 import { evaluateHeard, experimentalAppraisal, heardImpact } from "./appraisal.ts";
 import type { AppraisalSubject, HearingSource } from "./appraisal.ts";
+import { canKeepSilent } from "./expression-context.ts";
 
 // A v1 world contains no evidence of past reliance. Seed at import, retaining
 // original receipts, pending expressions, frozen profiles, journals and clocks.
@@ -72,7 +73,7 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
     if (!job || work.attempt !== job.attempt || job.task !== work.task) continue;
     const turn = s.turns[job.owner];
     const results = work.task === "express" ? expressions : hearings;
-    if (h.atMs !== (work.task === "express" ? turn?.reply?.at : turn?.receipt?.at) || results.has(job.owner)) continue;
+    if (h.atMs !== (work.task === "express" ? turn?.reply?.at ?? turn?.silence?.at : turn?.receipt?.at) || results.has(job.owner)) continue;
     const value = work.value;
     if (value && typeof value === "object" && !Array.isArray(value)) {
       results.set(job.owner,value);
@@ -144,6 +145,11 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
   for (const [id,t] of Object.entries(s.turns)) {
     actor(t.actor); identifier(id); time(t.at);
     check(id === t.id && t.at >= s.since, "交流编号或起点");
+    if (t.silence !== undefined) {
+      row(json(t.silence),"at mode","沉默回执");
+      check(t.frame && !t.reply && canKeepSilent(config,t) && sameJson(expressions.get(id),{silence:true}) &&
+        ["mock","model"].includes(t.silence.mode), "沉默来源或范围无效");
+    }
     if (t.input !== null) {
       shortText(t.input,480);
       const original = inputs.get(id);
@@ -212,8 +218,9 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
     }
     if (t.frame) {
       const j = s.jobs["v-" + id]; required.add("v-" + id);
-      check(j?.owner === id && j.actor === t.actor && j.task === "express" && (j.status === "done") === Boolean(t.reply), "表达阶段损坏");
+      check(j?.owner === id && j.actor === t.actor && j.task === "express" && (j.status === "done") === Boolean(t.reply || t.silence), "表达阶段损坏");
       frame(t.frame, t.actor, j!.created, 0);
+      if (t.silence) check(time(t.silence.at)>=j!.created,"沉默时间损坏");
       for (const r of t.rolls) check(ratio(r.chance) && ratio(r.draw) && r.draw < 1 &&
         s.memories[t.actor]!.some(m => m.ref === r.ref && m.at <= j!.created &&
           (!isImpressionExchange(s,m) || j!.created < s.turns[m.original]!.reply!.at)), "召回检定损坏");
