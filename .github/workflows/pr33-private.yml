@@ -1,4 +1,4 @@
-name: PR 33 private pack (f149382)
+name: PR 33 private pack (332b683)
 on:
   push:
     branches: [codex/pr33-playback-check]
@@ -18,10 +18,9 @@ jobs:
       - uses: actions/checkout@v6
         with:
           path: source
-          ref: f149382a2f86e75e4bcb0d51af804b8f0b0c8871
-          fetch-depth: 0
-          lfs: true
-          persist-credentials: false
+          ref: 332b683d68062b6efe875dd8789d33508863d6c0
+          fetch-depth: 1
+          lfs: false
       - uses: actions/setup-node@v6
         with:
           node-version: 24
@@ -30,18 +29,18 @@ jobs:
         working-directory: source
         run: |
           git rev-parse HEAD
-          git lfs pull
+          git lfs pull --include="assets/life3d/**" --exclude=""
           python3 ../checks/acceptance/pr33.py check
           npm ci
           npm run pack:3d
           python3 ../checks/acceptance/pr33.py zip
-          diff -u ../checks/acceptance/playback-edge/SHA256SUMS.txt dist/acceptance/SHA256SUMS.txt
-          cp -r ../checks/acceptance/playback-edge dist/acceptance/edge-test
+          diff -u ../checks/acceptance/integrated-windows/SHA256SUMS.txt dist/acceptance/SHA256SUMS.txt
+          cp -r ../checks/acceptance/integrated-windows dist/acceptance/windows-test
           cat dist/acceptance/SOURCE.txt >> "$GITHUB_STEP_SUMMARY"
           head -n 1 dist/acceptance/SHA256SUMS.txt >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v6
         with:
-          name: shoujo-pr33-f149382-offline
+          name: shoujo-pr33-332b683-offline
           path: source/dist/acceptance/
           retention-days: 30
           if-no-files-found: error
@@ -49,10 +48,13 @@ jobs:
         working-directory: source
         run: |
           npx --no-install playwright-core install --with-deps chromium
-          DEBUG=pw:api TEST_PACK="$PWD/dist/unpacked/少女计划" npm run test:3d
+          TEST_PACK="$PWD/dist/unpacked/少女计划" npm run test:3d
+          node tools/player-copy-browser.mjs
+          node tools/town-map-browser.mjs
+          METRICS=1 MODEL="$PWD/dist/unpacked/少女计划/dist/life3d" REVIEW_DIR="$PWD/dist/life-evidence/pose" node tools/mio-motion/review.mjs
       - uses: actions/upload-artifact@v6
         if: always()
         with:
-          name: shoujo-pr33-f149382-linux-3d
+          name: shoujo-pr33-332b683-linux-3d
           path: source/dist/life-evidence/
           if-no-files-found: warn

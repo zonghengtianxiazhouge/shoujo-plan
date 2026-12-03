@@ -1,0 +1,13035 @@
+{
+  "stand": {
+    "rotationStep": [
+      0.0239,
+      148,
+      "head"
+    ],
+    "wristBend": [
+      12.732,
+      206,
+      "R"
+    ],
+    "underground": [
+      0.0757,
+      48,
+      "L"
+    ],
+    "groundError": [
+      0.0757,
+      48,
+      "L"
+    ],
+    "endpointAngle": [
+      0,
+      288,
+      "index03L"
+    ],
+    "endpointPos": [
+      0,
+      288,
+      "root"
+    ]
+  },
+  "bench": {
+    "rotationStep": [
+      0.155,
+      296,
+      "head"
+    ],
+    "wristBend": [
+      46.7723,
+      260,
+      "R"
+    ],
+    "underground": [
+      -0.0001,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0002,
+      0,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      336,
+      "index03L"
+    ],
+    "endpointPos": [
+      0,
+      336,
+      "root"
+    ]
+  },
+  "bench__breeze": {
+    "rotationStep": [
+      2.0697,
+      150,
+      "forearmR"
+    ],
+    "wristBend": [
+      47.33,
+      428,
+      "L"
+    ],
+    "underground": [
+      -0.0001,
+      40,
+      "L"
+    ],
+    "groundError": [
+      0.0002,
+      24,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      696,
+      "index03L"
+    ],
+    "endpointPos": [
+      0,
+      696,
+      "root"
+    ],
+    "entryGap": [
+      0.0002,
+      0,
+      "little03L"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "forearmL"
+    ]
+  },
+  "bench__drift": {
+    "rotationStep": [
+      2.472,
+      406,
+      "forearmL"
+    ],
+    "wristBend": [
+      66.3062,
+      212,
+      "L"
+    ],
+    "underground": [
+      -0.0001,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0002,
+      0,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      672,
+      "coathem"
+    ],
+    "endpointPos": [
+      0,
+      672,
+      "root"
+    ],
+    "entryGap": [
+      0.0002,
+      0,
+      "little03L"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "forearmL"
+    ]
+  },
+  "bench__ease": {
+    "rotationStep": [
+      1.8201,
+      86,
+      "forearmL"
+    ],
+    "wristBend": [
+      46.1872,
+      40,
+      "R"
+    ],
+    "underground": [
+      -0.0001,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0002,
+      0,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      624,
+      "coathem"
+    ],
+    "endpointPos": [
+      0,
+      624,
+      "root"
+    ],
+    "entryGap": [
+      0.0002,
+      0,
+      "index03L"
+    ],
+    "entryAngle": [
+      0.0001,
+      0,
+      "forearmR"
+    ]
+  },
+  "bench__settle": {
+    "rotationStep": [
+      0.6802,
+      104,
+      "forearmR"
+    ],
+    "wristBend": [
+      46.1254,
+      576,
+      "R"
+    ],
+    "underground": [
+      -0.0001,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0002,
+      8,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      576,
+      "coathem"
+    ],
+    "endpointPos": [
+      0,
+      576,
+      "root"
+    ],
+    "entryGap": [
+      0.0002,
+      0,
+      "little03L"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "forearmL"
+    ]
+  },
+  "bench__sun": {
+    "rotationStep": [
+      0.4647,
+      47,
+      "handL"
+    ],
+    "wristBend": [
+      64.3685,
+      188,
+      "L"
+    ],
+    "underground": [
+      -0.0001,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0002,
+      0,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      504,
+      "coathem"
+    ],
+    "endpointPos": [
+      0,
+      504,
+      "root"
+    ],
+    "entryGap": [
+      0.0002,
+      0,
+      "little03L"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "forearmL"
+    ]
+  },
+  "breathe": {
+    "rotationStep": [
+      0.0569,
+      11,
+      "head"
+    ],
+    "wristBend": [
+      12.7644,
+      68,
+      "L"
+    ],
+    "underground": [
+      0,
+      56,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      48,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      240,
+      "index03L"
+    ],
+    "endpointPos": [
+      0,
+      240,
+      "root"
+    ]
+  },
+  "breathe__belly": {
+    "rotationStep": [
+      2.0225,
+      413,
+      "forearmL"
+    ],
+    "wristBend": [
+      55.3874,
+      330,
+      "R"
+    ],
+    "underground": [
+      0,
+      16,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      8,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      672,
+      "coathem"
+    ],
+    "endpointPos": [
+      0,
+      672,
+      "root"
+    ],
+    "entryGap": [
+      0.0003,
+      0,
+      "arcforearmR"
+    ],
+    "entryAngle": [
+      0.0001,
+      0,
+      "forearmL"
+    ]
+  },
+  "breathe__chest": {
+    "rotationStep": [
+      2.2896,
+      135,
+      "forearmR"
+    ],
+    "wristBend": [
+      43.5871,
+      156,
+      "R"
+    ],
+    "underground": [
+      0,
+      40,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      0,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      528,
+      "index03L"
+    ],
+    "endpointPos": [
+      0,
+      528,
+      "root"
+    ],
+    "entryGap": [
+      0.0003,
+      0,
+      "arcforearmR"
+    ],
+    "entryAngle": [
+      0.0001,
+      0,
+      "forearmL"
+    ]
+  },
+  "breathe__guide": {
+    "rotationStep": [
+      1.082,
+      38,
+      "forearmL"
+    ],
+    "wristBend": [
+      32.6616,
+      546,
+      "R"
+    ],
+    "underground": [
+      0,
+      16,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      144,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      720,
+      "coathem"
+    ],
+    "endpointPos": [
+      0,
+      720,
+      "root"
+    ],
+    "entryGap": [
+      0.0003,
+      0,
+      "arcforearmR"
+    ],
+    "entryAngle": [
+      0.0001,
+      0,
+      "forearmL"
+    ]
+  },
+  "breathe__release": {
+    "rotationStep": [
+      1.9403,
+      416,
+      "forearmL"
+    ],
+    "wristBend": [
+      41.2747,
+      512,
+      "L"
+    ],
+    "underground": [
+      0,
+      16,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      8,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      672,
+      "coathem"
+    ],
+    "endpointPos": [
+      0,
+      672,
+      "root"
+    ],
+    "entryGap": [
+      0.0003,
+      0,
+      "arcforearmR"
+    ],
+    "entryAngle": [
+      0.0001,
+      0,
+      "forearmL"
+    ]
+  },
+  "breathe__shoulders": {
+    "rotationStep": [
+      0.2045,
+      210,
+      "upper_armL"
+    ],
+    "wristBend": [
+      13.3608,
+      402,
+      "L"
+    ],
+    "underground": [
+      0,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      8,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      432,
+      "coathem"
+    ],
+    "endpointPos": [
+      0,
+      432,
+      "root"
+    ],
+    "entryGap": [
+      0.0007,
+      0,
+      "arcforearmR"
+    ],
+    "entryAngle": [
+      0.0003,
+      0,
+      "forearmR"
+    ]
+  },
+  "browse": {
+    "rotationStep": [
+      3.6582,
+      37,
+      "forearmR"
+    ],
+    "wristBend": [
+      43.1643,
+      54,
+      "R"
+    ],
+    "underground": [
+      0,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      0,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      288,
+      "index03L"
+    ],
+    "endpointPos": [
+      0,
+      288,
+      "root"
+    ]
+  },
+  "browse__high": {
+    "rotationStep": [
+      1.3071,
+      34,
+      "forearmR"
+    ],
+    "wristBend": [
+      46.057,
+      612,
+      "R"
+    ],
+    "underground": [
+      0,
+      16,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      144,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      720,
+      "index03L"
+    ],
+    "endpointPos": [
+      0,
+      720,
+      "root"
+    ],
+    "entryGap": [
+      0.0003,
+      0,
+      "middle03R"
+    ],
+    "entryAngle": [
+      0.0001,
+      0,
+      "forearmR"
+    ]
+  },
+  "browse__lower": {
+    "rotationStep": [
+      1.1652,
+      64,
+      "forearmR"
+    ],
+    "wristBend": [
+      24.2445,
+      156,
+      "R"
+    ],
+    "underground": [
+      0,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      8,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      432,
+      "index03L"
+    ],
+    "endpointPos": [
+      0,
+      432,
+      "root"
+    ],
+    "entryGap": [
+      0.0003,
+      0,
+      "middle03R"
+    ],
+    "entryAngle": [
+      0.0001,
+      0,
+      "forearmR"
+    ]
+  },
+  "browse__near": {
+    "rotationStep": [
+      2.1823,
+      411,
+      "forearmR"
+    ],
+    "wristBend": [
+      29.8955,
+      276,
+      "L"
+    ],
+    "underground": [
+      0,
+      16,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      8,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      672,
+      "coathem"
+    ],
+    "endpointPos": [
+      0,
+      672,
+      "root"
+    ],
+    "entryGap": [
+      0.0003,
+      0,
+      "middle03L"
+    ],
+    "entryAngle": [
+      0.0001,
+      0,
+      "forearmR"
+    ]
+  },
+  "browse__pick": {
+    "rotationStep": [
+      1.4316,
+      358,
+      "forearmR"
+    ],
+    "wristBend": [
+      27.3137,
+      110,
+      "L"
+    ],
+    "underground": [
+      0,
+      16,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      8,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      672,
+      "middle03R"
+    ],
+    "endpointPos": [
+      0,
+      672,
+      "root"
+    ],
+    "entryGap": [
+      0.0003,
+      0,
+      "middle03L"
+    ],
+    "entryAngle": [
+      0.0001,
+      0,
+      "forearmR"
+    ]
+  },
+  "browse__trace": {
+    "rotationStep": [
+      1.7186,
+      25,
+      "forearmL"
+    ],
+    "wristBend": [
+      48.8123,
+      440,
+      "L"
+    ],
+    "underground": [
+      0,
+      40,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      0,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      528,
+      "middle03R"
+    ],
+    "endpointPos": [
+      0,
+      528,
+      "root"
+    ],
+    "entryGap": [
+      0.0003,
+      0,
+      "middle03L"
+    ],
+    "entryAngle": [
+      0.0001,
+      0,
+      "forearmR"
+    ]
+  },
+  "buy": {
+    "rotationStep": [
+      1.1729,
+      160,
+      "upper_armR"
+    ],
+    "wristBend": [
+      43.1165,
+      192,
+      "R"
+    ],
+    "underground": [
+      0,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      0,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      192,
+      "index03L"
+    ],
+    "endpointPos": [
+      0,
+      192,
+      "root"
+    ]
+  },
+  "buy__clarify": {
+    "rotationStep": [
+      1.4063,
+      382,
+      "forearmL"
+    ],
+    "wristBend": [
+      43.7442,
+      346,
+      "R"
+    ],
+    "underground": [
+      0,
+      16,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      144,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      720,
+      "coathem"
+    ],
+    "endpointPos": [
+      0,
+      720,
+      "root"
+    ],
+    "entryGap": [
+      0.0003,
+      0,
+      "middle03L"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "forearmL"
+    ]
+  },
+  "buy__receipt": {
+    "rotationStep": [
+      1.0875,
+      55,
+      "handR"
+    ],
+    "wristBend": [
+      43.1181,
+      8,
+      "R"
+    ],
+    "underground": [
+      0,
+      24,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      96,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      480,
+      "index03L"
+    ],
+    "endpointPos": [
+      0,
+      480,
+      "root"
+    ],
+    "entryGap": [
+      0.0002,
+      0,
+      "index03L"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "forearmL"
+    ]
+  },
+  "buy__thanks": {
+    "rotationStep": [
+      1.7685,
+      129,
+      "forearmL"
+    ],
+    "wristBend": [
+      43.495,
+      348,
+      "R"
+    ],
+    "underground": [
+      0,
+      16,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      144,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      720,
+      "coathem"
+    ],
+    "endpointPos": [
+      0,
+      720,
+      "root"
+    ],
+    "entryGap": [
+      0.0003,
+      0,
+      "middle03L"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "forearmL"
+    ]
+  },
+  "buy__wait": {
+    "rotationStep": [
+      0.3016,
+      68,
+      "handR"
+    ],
+    "wristBend": [
+      43.1165,
+      480,
+      "R"
+    ],
+    "underground": [
+      0,
+      24,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      96,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      480,
+      "index03L"
+    ],
+    "endpointPos": [
+      0,
+      480,
+      "root"
+    ],
+    "entryGap": [
+      0.0002,
+      0,
+      "index03L"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "forearmL"
+    ]
+  },
+  "buy__watch": {
+    "rotationStep": [
+      0.3748,
+      108,
+      "handR"
+    ],
+    "wristBend": [
+      43.1165,
+      720,
+      "R"
+    ],
+    "underground": [
+      0,
+      16,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      144,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      720,
+      "index03L"
+    ],
+    "endpointPos": [
+      0,
+      720,
+      "root"
+    ],
+    "entryGap": [
+      0.0002,
+      0,
+      "index03L"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "forearmL"
+    ]
+  },
+  "call": {
+    "rotationStep": [
+      0.3707,
+      273,
+      "handR"
+    ],
+    "wristBend": [
+      73.0333,
+      244,
+      "R"
+    ],
+    "underground": [
+      -0.0001,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0002,
+      0,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      288,
+      "index03L"
+    ],
+    "endpointPos": [
+      0,
+      288,
+      "root"
+    ]
+  },
+  "call__aside": {
+    "rotationStep": [
+      2.2893,
+      108,
+      "forearmL"
+    ],
+    "wristBend": [
+      72.584,
+      616,
+      "R"
+    ],
+    "underground": [
+      -0.0001,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0002,
+      0,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      648,
+      "coathem"
+    ],
+    "endpointPos": [
+      0,
+      648,
+      "root"
+    ],
+    "entryGap": [
+      0.0001,
+      0,
+      "middle03L"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "forearmL"
+    ]
+  },
+  "call__explain": {
+    "rotationStep": [
+      3.1111,
+      69,
+      "forearmL"
+    ],
+    "wristBend": [
+      73.8541,
+      146,
+      "R"
+    ],
+    "underground": [
+      -0.0001,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0002,
+      0,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      408,
+      "coathem"
+    ],
+    "endpointPos": [
+      0,
+      408,
+      "root"
+    ],
+    "entryGap": [
+      0.0001,
+      0,
+      "middle03L"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "forearmL"
+    ]
+  },
+  "call__idea": {
+    "rotationStep": [
+      1.885,
+      418,
+      "forearmL"
+    ],
+    "wristBend": [
+      74.7844,
+      540,
+      "R"
+    ],
+    "underground": [
+      -0.0001,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0002,
+      0,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      720,
+      "coathem"
+    ],
+    "endpointPos": [
+      0,
+      720,
+      "root"
+    ],
+    "entryGap": [
+      0.0001,
+      0,
+      "middle03L"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "forearmL"
+    ]
+  },
+  "call__listen": {
+    "rotationStep": [
+      0.2052,
+      154,
+      "upper_armR"
+    ],
+    "wristBend": [
+      71.0569,
+      532,
+      "R"
+    ],
+    "underground": [
+      -0.0001,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0002,
+      0,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      552,
+      "index03L"
+    ],
+    "endpointPos": [
+      0,
+      552,
+      "root"
+    ],
+    "entryGap": [
+      0.0002,
+      0,
+      "index03L"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "handR"
+    ]
+  },
+  "call__ponder": {
+    "rotationStep": [
+      2.3035,
+      115,
+      "forearmL"
+    ],
+    "wristBend": [
+      71.101,
+      652,
+      "R"
+    ],
+    "underground": [
+      -0.0001,
+      40,
+      "L"
+    ],
+    "groundError": [
+      0.0002,
+      24,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      696,
+      "coathem"
+    ],
+    "endpointPos": [
+      0,
+      696,
+      "root"
+    ],
+    "entryGap": [
+      0.0001,
+      0,
+      "middle03L"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "forearmL"
+    ]
+  },
+  "choose": {
+    "rotationStep": [
+      4.3765,
+      31,
+      "forearmR"
+    ],
+    "wristBend": [
+      43.1572,
+      46,
+      "R"
+    ],
+    "underground": [
+      0,
+      56,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      48,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      240,
+      "index03L"
+    ],
+    "endpointPos": [
+      0,
+      240,
+      "root"
+    ]
+  },
+  "choose__compare": {
+    "rotationStep": [
+      1.7903,
+      24,
+      "forearmL"
+    ],
+    "wristBend": [
+      43.2983,
+      384,
+      "L"
+    ],
+    "underground": [
+      0,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      24,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      456,
+      "middle03R"
+    ],
+    "endpointPos": [
+      0,
+      456,
+      "root"
+    ],
+    "entryGap": [
+      0.0003,
+      0,
+      "middle03L"
+    ],
+    "entryAngle": [
+      0.0001,
+      0,
+      "forearmR"
+    ]
+  },
+  "choose__consider": {
+    "rotationStep": [
+      2.5873,
+      63,
+      "forearmR"
+    ],
+    "wristBend": [
+      44.1059,
+      262,
+      "R"
+    ],
+    "underground": [
+      0,
+      8,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      72,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      360,
+      "index03L"
+    ],
+    "endpointPos": [
+      0,
+      360,
+      "root"
+    ],
+    "entryGap": [
+      0.0003,
+      0,
+      "middle03R"
+    ],
+    "entryAngle": [
+      0.0001,
+      0,
+      "forearmR"
+    ]
+  },
+  "choose__count": {
+    "rotationStep": [
+      1.9149,
+      112,
+      "forearmR"
+    ],
+    "wristBend": [
+      55.9333,
+      124,
+      "R"
+    ],
+    "underground": [
+      0,
+      16,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      8,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      672,
+      "coathem"
+    ],
+    "endpointPos": [
+      0,
+      672,
+      "root"
+    ],
+    "entryGap": [
+      0.0003,
+      0,
+      "middle03L"
+    ],
+    "entryAngle": [
+      0.0001,
+      0,
+      "forearmR"
+    ]
+  },
+  "choose__decide": {
+    "rotationStep": [
+      1.6267,
+      129,
+      "forearmL"
+    ],
+    "wristBend": [
+      50.2293,
+      226,
+      "L"
+    ],
+    "underground": [
+      0,
+      16,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      144,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      720,
+      "upper_armR"
+    ],
+    "endpointPos": [
+      0,
+      720,
+      "root"
+    ],
+    "entryGap": [
+      0.0003,
+      0,
+      "middle03L"
+    ],
+    "entryAngle": [
+      0.0001,
+      0,
+      "forearmR"
+    ]
+  },
+  "choose__shortlist": {
+    "rotationStep": [
+      1.3439,
+      35,
+      "forearmR"
+    ],
+    "wristBend": [
+      48.1138,
+      92,
+      "R"
+    ],
+    "underground": [
+      0,
+      16,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      144,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      720,
+      "index03L"
+    ],
+    "endpointPos": [
+      0,
+      720,
+      "root"
+    ],
+    "entryGap": [
+      0.0003,
+      0,
+      "middle03R"
+    ],
+    "entryAngle": [
+      0.0001,
+      0,
+      "forearmR"
+    ]
+  },
+  "cook": {
+    "rotationStep": [
+      0.632,
+      134,
+      "forearmR"
+    ],
+    "wristBend": [
+      20.1461,
+      14,
+      "R"
+    ],
+    "underground": [
+      0,
+      56,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      48,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      240,
+      "coathem"
+    ],
+    "endpointPos": [
+      0,
+      240,
+      "root"
+    ]
+  },
+  "cook__fold": {
+    "rotationStep": [
+      2.6541,
+      277,
+      "forearmR"
+    ],
+    "wristBend": [
+      21.6293,
+      254,
+      "R"
+    ],
+    "underground": [
+      0,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      0,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      384,
+      "coathem"
+    ],
+    "endpointPos": [
+      0,
+      384,
+      "root"
+    ],
+    "entryGap": [
+      0,
+      0,
+      "root"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "head"
+    ]
+  },
+  "cook__inspect": {
+    "rotationStep": [
+      1.113,
+      165,
+      "handR"
+    ],
+    "wristBend": [
+      65.1772,
+      194,
+      "R"
+    ],
+    "underground": [
+      0,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      8,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      432,
+      "coathem"
+    ],
+    "endpointPos": [
+      0,
+      432,
+      "root"
+    ],
+    "entryGap": [
+      0,
+      0,
+      "root"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "head"
+    ]
+  },
+  "cook__simmer": {
+    "rotationStep": [
+      0.9002,
+      149,
+      "upper_armL"
+    ],
+    "wristBend": [
+      26.7534,
+      548,
+      "L"
+    ],
+    "underground": [
+      0,
+      16,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      8,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      672,
+      "coathem"
+    ],
+    "endpointPos": [
+      0,
+      672,
+      "root"
+    ],
+    "entryGap": [
+      0.0001,
+      0,
+      "little03L"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "upper_armL"
+    ]
+  },
+  "cook__steam": {
+    "rotationStep": [
+      1.3377,
+      289,
+      "handL"
+    ],
+    "wristBend": [
+      28.8444,
+      322,
+      "L"
+    ],
+    "underground": [
+      0,
+      24,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      96,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      480,
+      "coathem"
+    ],
+    "endpointPos": [
+      0,
+      480,
+      "root"
+    ],
+    "entryGap": [
+      0.0001,
+      0,
+      "little03L"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "upper_armL"
+    ]
+  },
+  "cook__swirl": {
+    "rotationStep": [
+      0.5016,
+      121,
+      "forearmR"
+    ],
+    "wristBend": [
+      49.2678,
+      426,
+      "R"
+    ],
+    "underground": [
+      0,
+      72,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      80,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      624,
+      "coathem"
+    ],
+    "endpointPos": [
+      0,
+      624,
+      "root"
+    ],
+    "entryGap": [
+      0,
+      0,
+      "root"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "head"
+    ]
+  },
+  "cook__tap": {
+    "rotationStep": [
+      0.6328,
+      207,
+      "handR"
+    ],
+    "wristBend": [
+      26.3979,
+      134,
+      "R"
+    ],
+    "underground": [
+      0,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      0,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      576,
+      "coathem"
+    ],
+    "endpointPos": [
+      0,
+      576,
+      "root"
+    ],
+    "entryGap": [
+      0,
+      0,
+      "root"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "head"
+    ]
+  },
+  "cook_prep": {
+    "rotationStep": [
+      2.5302,
+      13,
+      "handR"
+    ],
+    "wristBend": [
+      41.2378,
+      110,
+      "R"
+    ],
+    "underground": [
+      0,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      0,
+      "R"
+    ],
+    "bladeBelow": [
+      0.0827,
+      24,
+      null
+    ],
+    "bladeLift": [
+      68.1444,
+      116,
+      null
+    ],
+    "vegetableGap": [
+      1.3924,
+      39,
+      null
+    ],
+    "vegetableDepth": [
+      -1.0532,
+      54,
+      null
+    ],
+    "endpointAngle": [
+      0,
+      168,
+      "little02R"
+    ],
+    "endpointPos": [
+      0,
+      168,
+      "root"
+    ]
+  },
+  "cook_prep__check": {
+    "rotationStep": [
+      1.7578,
+      122,
+      "forearmL"
+    ],
+    "wristBend": [
+      42.7711,
+      56,
+      "R"
+    ],
+    "underground": [
+      0,
+      8,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      88,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      336,
+      "little02R"
+    ],
+    "endpointPos": [
+      0,
+      336,
+      "root"
+    ],
+    "entryGap": [
+      0.0001,
+      0,
+      "archandL"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "handL"
+    ]
+  },
+  "cook_prep__gather": {
+    "rotationStep": [
+      0.5747,
+      51,
+      "handR"
+    ],
+    "wristBend": [
+      40.9158,
+      8,
+      "R"
+    ],
+    "underground": [
+      0,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      40,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      312,
+      "little02R"
+    ],
+    "endpointPos": [
+      0,
+      312,
+      "root"
+    ],
+    "entryGap": [
+      0.0001,
+      0,
+      "archandR"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "handR"
+    ]
+  },
+  "cook_prep__place": {
+    "rotationStep": [
+      0.7558,
+      422,
+      "forearmL"
+    ],
+    "wristBend": [
+      43.4683,
+      298,
+      "L"
+    ],
+    "underground": [
+      0,
+      16,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      8,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      672,
+      "little02R"
+    ],
+    "endpointPos": [
+      0,
+      672,
+      "root"
+    ],
+    "entryGap": [
+      0.0001,
+      0,
+      "archandL"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "handL"
+    ]
+  },
+  "cook_prep__plan": {
+    "rotationStep": [
+      0.5014,
+      97,
+      "little02L"
+    ],
+    "wristBend": [
+      47.1757,
+      390,
+      "R"
+    ],
+    "underground": [
+      0,
+      72,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      80,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      624,
+      "little02R"
+    ],
+    "endpointPos": [
+      0,
+      624,
+      "root"
+    ],
+    "entryGap": [
+      0.0001,
+      0,
+      "archandL"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "handL"
+    ]
+  },
+  "cook_prep__rhythm": {
+    "rotationStep": [
+      4.2921,
+      552,
+      "handR"
+    ],
+    "wristBend": [
+      41.2584,
+      104,
+      "R"
+    ],
+    "underground": [
+      0,
+      16,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      144,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      720,
+      "little02R"
+    ],
+    "endpointPos": [
+      0,
+      720,
+      "root"
+    ],
+    "entryGap": [
+      0.0001,
+      0,
+      "archandL"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "handL"
+    ]
+  },
+  "cook_prep__steady": {
+    "rotationStep": [
+      2.9677,
+      120,
+      "handR"
+    ],
+    "wristBend": [
+      41.2695,
+      52,
+      "R"
+    ],
+    "underground": [
+      0,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      0,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      384,
+      "little02R"
+    ],
+    "endpointPos": [
+      0,
+      384,
+      "root"
+    ],
+    "entryGap": [
+      0.0001,
+      0,
+      "archandL"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "handL"
+    ]
+  },
+  "dishes": {
+    "rotationStep": [
+      0.8719,
+      153,
+      "handR"
+    ],
+    "wristBend": [
+      39.1664,
+      70,
+      "R"
+    ],
+    "underground": [
+      0,
+      56,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      48,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      240,
+      "little03L"
+    ],
+    "endpointPos": [
+      0,
+      240,
+      "root"
+    ]
+  },
+  "dishes__back": {
+    "rotationStep": [
+      3.1342,
+      153,
+      "handR"
+    ],
+    "wristBend": [
+      87.4124,
+      450,
+      "L"
+    ],
+    "underground": [
+      0,
+      16,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      8,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      672,
+      "little03L"
+    ],
+    "endpointPos": [
+      0,
+      672,
+      "root"
+    ],
+    "entryGap": [
+      0,
+      0,
+      "root"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "little03L"
+    ]
+  },
+  "dishes__rim": {
+    "rotationStep": [
+      0.6752,
+      73,
+      "handR"
+    ],
+    "wristBend": [
+      75.1961,
+      178,
+      "R"
+    ],
+    "underground": [
+      0,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      0,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      384,
+      "little03L"
+    ],
+    "endpointPos": [
+      0,
+      384,
+      "root"
+    ],
+    "entryGap": [
+      0,
+      0,
+      "root"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "little03L"
+    ]
+  },
+  "dishes__rinse": {
+    "rotationStep": [
+      1.0022,
+      383,
+      "handR"
+    ],
+    "wristBend": [
+      60.0596,
+      138,
+      "L"
+    ],
+    "underground": [
+      0,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      8,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      432,
+      "little03L"
+    ],
+    "endpointPos": [
+      0,
+      432,
+      "root"
+    ],
+    "entryGap": [
+      0,
+      0,
+      "root"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "little03L"
+    ]
+  },
+  "dishes__scrub": {
+    "rotationStep": [
+      1.0643,
+      97,
+      "handR"
+    ],
+    "wristBend": [
+      66.5111,
+      184,
+      "L"
+    ],
+    "underground": [
+      0,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      0,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      576,
+      "little03L"
+    ],
+    "endpointPos": [
+      0,
+      576,
+      "root"
+    ],
+    "entryGap": [
+      0,
+      0,
+      "root"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "little03L"
+    ]
+  },
+  "dishes__shine": {
+    "rotationStep": [
+      1.2276,
+      313,
+      "handR"
+    ],
+    "wristBend": [
+      61.447,
+      210,
+      "R"
+    ],
+    "underground": [
+      0,
+      40,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      0,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      528,
+      "little03L"
+    ],
+    "endpointPos": [
+      0,
+      528,
+      "root"
+    ],
+    "entryGap": [
+      0,
+      0,
+      "root"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "little03L"
+    ]
+  },
+  "dishes__wring": {
+    "rotationStep": [
+      1.4435,
+      402,
+      "index02R"
+    ],
+    "wristBend": [
+      63.5317,
+      386,
+      "R"
+    ],
+    "underground": [
+      0,
+      72,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      80,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      624,
+      "little03L"
+    ],
+    "endpointPos": [
+      0,
+      624,
+      "root"
+    ],
+    "entryGap": [
+      0,
+      0,
+      "ring03R"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "little03L"
+    ]
+  },
+  "draw": {
+    "rotationStep": [
+      0.8203,
+      146,
+      "handR"
+    ],
+    "wristBend": [
+      27.8445,
+      288,
+      "L"
+    ],
+    "underground": [
+      -0.0001,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0002,
+      0,
+      "R"
+    ],
+    "fingerBelowL": [
+      0.0549,
+      252,
+      null
+    ],
+    "pressGap": [
+      0.1371,
+      234,
+      null
+    ],
+    "nibBelow": [
+      0.0974,
+      30,
+      null
+    ],
+    "lift": [
+      21.9638,
+      248,
+      null
+    ],
+    "fingerBelowR": [
+      -2.7041,
+      72,
+      null
+    ],
+    "traceError": [
+      0.1878,
+      216,
+      null
+    ],
+    "endpointAngle": [
+      0,
+      288,
+      "index01R"
+    ],
+    "endpointPos": [
+      0,
+      288,
+      "root"
+    ]
+  },
+  "draw__alt_base": {
+    "rotationStep": [
+      0.4583,
+      468,
+      "handR"
+    ],
+    "wristBend": [
+      27.8822,
+      614,
+      "L"
+    ],
+    "underground": [
+      -0.0001,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0002,
+      0,
+      "R"
+    ],
+    "fingerBelowL": [
+      0.1077,
+      510,
+      null
+    ],
+    "pressGap": [
+      0.186,
+      228,
+      null
+    ],
+    "nibBelow": [
+      0.2269,
+      170,
+      null
+    ],
+    "lift": [
+      33.0199,
+      34,
+      null
+    ],
+    "fingerBelowR": [
+      -2.7491,
+      270,
+      null
+    ],
+    "traceError": [
+      0.2904,
+      354,
+      null
+    ],
+    "endpointAngle": [
+      0,
+      624,
+      "index01R"
+    ],
+    "endpointPos": [
+      0,
+      624,
+      "root"
+    ],
+    "entryGap": [
+      0,
+      0,
+      "root"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "index01R"
+    ]
+  },
+  "draw__alt_feather": {
+    "rotationStep": [
+      0.3973,
+      46,
+      "forearmR"
+    ],
+    "wristBend": [
+      29.1464,
+      520,
+      "L"
+    ],
+    "underground": [
+      -0.0001,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0002,
+      8,
+      "R"
+    ],
+    "fingerBelowL": [
+      0.1309,
+      510,
+      null
+    ],
+    "pressGap": [
+      0.1989,
+      480,
+      null
+    ],
+    "nibBelow": [
+      0.1536,
+      266,
+      null
+    ],
+    "lift": [
+      33.056,
+      32,
+      null
+    ],
+    "fingerBelowR": [
+      -2.6936,
+      234,
+      null
+    ],
+    "traceError": [
+      0.324,
+      188,
+      null
+    ],
+    "endpointAngle": [
+      0,
+      576,
+      "index01R"
+    ],
+    "endpointPos": [
+      0,
+      576,
+      "root"
+    ],
+    "entryGap": [
+      0,
+      0,
+      "root"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "index01R"
+    ]
+  },
+  "draw__alt_moon": {
+    "rotationStep": [
+      0.3552,
+      44,
+      "handR"
+    ],
+    "wristBend": [
+      29.3165,
+      448,
+      "R"
+    ],
+    "underground": [
+      -0.0001,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0002,
+      8,
+      "R"
+    ],
+    "fingerBelowL": [
+      0.1309,
+      510,
+      null
+    ],
+    "pressGap": [
+      0.1989,
+      480,
+      null
+    ],
+    "nibBelow": [
+      0.1799,
+      108,
+      null
+    ],
+    "lift": [
+      33.0537,
+      32,
+      null
+    ],
+    "fingerBelowR": [
+      -4.1339,
+      252,
+      null
+    ],
+    "traceError": [
+      0.2878,
+      390,
+      null
+    ],
+    "endpointAngle": [
+      0,
+      576,
+      "index01R"
+    ],
+    "endpointPos": [
+      0,
+      576,
+      "root"
+    ],
+    "entryGap": [
+      0,
+      0,
+      "root"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "index01R"
+    ]
+  },
+  "draw__alt_stars": {
+    "rotationStep": [
+      0.5075,
+      419,
+      "forearmR"
+    ],
+    "wristBend": [
+      27.876,
+      572,
+      "L"
+    ],
+    "underground": [
+      -0.0001,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0002,
+      8,
+      "R"
+    ],
+    "fingerBelowL": [
+      0.1561,
+      162,
+      null
+    ],
+    "pressGap": [
+      0.1932,
+      42,
+      null
+    ],
+    "nibBelow": [
+      0.2258,
+      206,
+      null
+    ],
+    "lift": [
+      33.0217,
+      32,
+      null
+    ],
+    "fingerBelowR": [
+      -2.7368,
+      234,
+      null
+    ],
+    "traceError": [
+      0.241,
+      440,
+      null
+    ],
+    "endpointAngle": [
+      0,
+      576,
+      "index01R"
+    ],
+    "endpointPos": [
+      0,
+      576,
+      "root"
+    ],
+    "entryGap": [
+      0,
+      0,
+      "root"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "index01R"
+    ]
+  },
+  "draw__feather": {
+    "rotationStep": [
+      0.4717,
+      184,
+      "forearmR"
+    ],
+    "wristBend": [
+      27.8822,
+      614,
+      "L"
+    ],
+    "underground": [
+      -0.0001,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0002,
+      0,
+      "R"
+    ],
+    "fingerBelowL": [
+      0.1077,
+      510,
+      null
+    ],
+    "pressGap": [
+      0.186,
+      228,
+      null
+    ],
+    "nibBelow": [
+      0.2066,
+      368,
+      null
+    ],
+    "lift": [
+      32.9257,
+      34,
+      null
+    ],
+    "fingerBelowR": [
+      -2.7648,
+      270,
+      null
+    ],
+    "traceError": [
+      0.3104,
+      348,
+      null
+    ],
+    "endpointAngle": [
+      0,
+      624,
+      "index01R"
+    ],
+    "endpointPos": [
+      0,
+      624,
+      "root"
+    ],
+    "entryGap": [
+      0,
+      0,
+      "root"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "index01R"
+    ]
+  },
+  "draw__frame": {
+    "rotationStep": [
+      0.5543,
+      405,
+      "upper_armR"
+    ],
+    "wristBend": [
+      53.9708,
+      202,
+      "R"
+    ],
+    "underground": [
+      -0.0001,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0002,
+      0,
+      "R"
+    ],
+    "fingerBelowL": [
+      0.2105,
+      204,
+      null
+    ],
+    "pressGap": [
+      0.1555,
+      42,
+      null
+    ],
+    "nibBelow": [
+      -8.8391,
+      12,
+      null
+    ],
+    "lift": [
+      204.6395,
+      254,
+      null
+    ],
+    "fingerBelowR": [
+      -11.9019,
+      36,
+      null
+    ],
+    "endpointAngle": [
+      0,
+      672,
+      "index01R"
+    ],
+    "endpointPos": [
+      0,
+      672,
+      "root"
+    ],
+    "entryGap": [
+      0,
+      0,
+      "root"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "index01R"
+    ]
+  },
+  "draw__gesture": {
+    "rotationStep": [
+      1.3097,
+      101,
+      "ring02L"
+    ],
+    "wristBend": [
+      47.4207,
+      208,
+      "L"
+    ],
+    "underground": [
+      -0.0001,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0002,
+      0,
+      "R"
+    ],
+    "fingerBelowL": [
+      0.1138,
+      18,
+      null
+    ],
+    "pressGap": [
+      0.1034,
+      30,
+      null
+    ],
+    "nibBelow": [
+      -8.931,
+      8,
+      null
+    ],
+    "lift": [
+      221.5546,
+      374,
+      null
+    ],
+    "fingerBelowR": [
+      -11.8424,
+      42,
+      null
+    ],
+    "endpointAngle": [
+      0,
+      672,
+      "index01R"
+    ],
+    "endpointPos": [
+      0,
+      672,
+      "root"
+    ],
+    "entryGap": [
+      0.0002,
+      0,
+      "middle03L"
+    ],
+    "entryAngle": [
+      0.0001,
+      0,
+      "forearmL"
+    ]
+  },
+  "draw__moon": {
+    "rotationStep": [
+      0.5351,
+      46,
+      "forearmR"
+    ],
+    "wristBend": [
+      30.3556,
+      458,
+      "R"
+    ],
+    "underground": [
+      -0.0001,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0002,
+      8,
+      "R"
+    ],
+    "fingerBelowL": [
+      0.1561,
+      162,
+      null
+    ],
+    "pressGap": [
+      0.1932,
+      42,
+      null
+    ],
+    "nibBelow": [
+      0.2467,
+      202,
+      null
+    ],
+    "lift": [
+      33.0209,
+      32,
+      null
+    ],
+    "fingerBelowR": [
+      -4.2403,
+      222,
+      null
+    ],
+    "traceError": [
+      0.2629,
+      132,
+      null
+    ],
+    "endpointAngle": [
+      0,
+      576,
+      "index01R"
+    ],
+    "endpointPos": [
+      0,
+      576,
+      "root"
+    ],
+    "entryGap": [
+      0,
+      0,
+      "root"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "index01R"
+    ]
+  },
+  "draw__observe": {
+    "rotationStep": [
+      0.9038,
+      550,
+      "handR"
+    ],
+    "wristBend": [
+      54.9067,
+      506,
+      "R"
+    ],
+    "underground": [
+      -0.0001,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0002,
+      0,
+      "R"
+    ],
+    "fingerBelowL": [
+      0.1253,
+      150,
+      null
+    ],
+    "pressGap": [
+      0.1437,
+      408,
+      null
+    ],
+    "nibBelow": [
+      -8.8902,
+      606,
+      null
+    ],
+    "lift": [
+      117.5854,
+      168,
+      null
+    ],
+    "fingerBelowR": [
+      -11.9613,
+      24,
+      null
+    ],
+    "endpointAngle": [
+      0,
+      624,
+      "index01R"
+    ],
+    "endpointPos": [
+      0,
+      624,
+      "root"
+    ],
+    "entryGap": [
+      0,
+      0,
+      "root"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "index01R"
+    ]
+  },
+  "draw__page": {
+    "rotationStep": [
+      8.8975,
+      216,
+      "sheetsketch0"
+    ],
+    "wristBend": [
+      61.0843,
+      122,
+      "L"
+    ],
+    "underground": [
+      -0.0001,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0002,
+      0,
+      "R"
+    ],
+    "fingerBelowL": [
+      0.0816,
+      234,
+      null
+    ],
+    "pressGap": [
+      0.0742,
+      12,
+      null
+    ],
+    "nibBelow": [
+      -8.8853,
+      4,
+      null
+    ],
+    "lift": [
+      181.6215,
+      148,
+      null
+    ],
+    "fingerBelowR": [
+      -12.0392,
+      6,
+      null
+    ],
+    "pageGap": [
+      0.6364,
+      72,
+      null
+    ],
+    "endpointAngle": [
+      0,
+      240,
+      "index01R"
+    ],
+    "endpointPos": [
+      0,
+      240,
+      "root"
+    ],
+    "entryGap": [
+      0,
+      0,
+      "little03L"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "index01R"
+    ]
+  },
+  "draw__rest": {
+    "rotationStep": [
+      1.0837,
+      76,
+      "forearmL"
+    ],
+    "wristBend": [
+      44.1131,
+      184,
+      "L"
+    ],
+    "underground": [
+      -0.0001,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0002,
+      0,
+      "R"
+    ],
+    "fingerBelowL": [
+      0.1118,
+      642,
+      null
+    ],
+    "pressGap": [
+      0.1096,
+      606,
+      null
+    ],
+    "nibBelow": [
+      -8.9268,
+      570,
+      null
+    ],
+    "lift": [
+      148.5794,
+      328,
+      null
+    ],
+    "fingerBelowR": [
+      -11.8451,
+      42,
+      null
+    ],
+    "endpointAngle": [
+      0,
+      672,
+      "index01R"
+    ],
+    "endpointPos": [
+      0,
+      672,
+      "root"
+    ],
+    "entryGap": [
+      0.0002,
+      0,
+      "middle03L"
+    ],
+    "entryAngle": [
+      0.0001,
+      0,
+      "forearmL"
+    ]
+  },
+  "draw__stars": {
+    "rotationStep": [
+      0.9264,
+      372,
+      "upper_armR"
+    ],
+    "wristBend": [
+      29.2099,
+      248,
+      "R"
+    ],
+    "underground": [
+      -0.0001,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0002,
+      8,
+      "R"
+    ],
+    "fingerBelowL": [
+      0.1309,
+      510,
+      null
+    ],
+    "pressGap": [
+      0.1989,
+      480,
+      null
+    ],
+    "nibBelow": [
+      0.1802,
+      110,
+      null
+    ],
+    "lift": [
+      33.0534,
+      32,
+      null
+    ],
+    "fingerBelowR": [
+      -2.8141,
+      444,
+      null
+    ],
+    "traceError": [
+      0.2809,
+      390,
+      null
+    ],
+    "endpointAngle": [
+      0,
+      576,
+      "index01R"
+    ],
+    "endpointPos": [
+      0,
+      576,
+      "root"
+    ],
+    "entryGap": [
+      0,
+      0,
+      "root"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "index01R"
+    ]
+  },
+  "drink": {
+    "rotationStep": [
+      1.7039,
+      165,
+      "upper_armR"
+    ],
+    "wristBend": [
+      27.2758,
+      206,
+      "R"
+    ],
+    "underground": [
+      0,
+      56,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      48,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      240,
+      "index03L"
+    ],
+    "endpointPos": [
+      0,
+      240,
+      "root"
+    ]
+  },
+  "drink__check": {
+    "rotationStep": [
+      0.6741,
+      313,
+      "upper_armR"
+    ],
+    "wristBend": [
+      45.7059,
+      184,
+      "R"
+    ],
+    "underground": [
+      0,
+      8,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      72,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      360,
+      "index03L"
+    ],
+    "endpointPos": [
+      0,
+      360,
+      "root"
+    ],
+    "entryGap": [
+      0,
+      0,
+      "root"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "index03L"
+    ]
+  },
+  "drink__hold": {
+    "rotationStep": [
+      1.6445,
+      355,
+      "forearmL"
+    ],
+    "wristBend": [
+      70.0436,
+      238,
+      "L"
+    ],
+    "underground": [
+      0,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      0,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      384,
+      "coathem"
+    ],
+    "endpointPos": [
+      0,
+      384,
+      "root"
+    ],
+    "entryGap": [
+      0,
+      0,
+      "little03L"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "forearmL"
+    ]
+  },
+  "drink__pause": {
+    "rotationStep": [
+      0.5023,
+      436,
+      "forearmR"
+    ],
+    "wristBend": [
+      27.2579,
+      506,
+      "R"
+    ],
+    "underground": [
+      0,
+      40,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      0,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      528,
+      "index03L"
+    ],
+    "endpointPos": [
+      0,
+      528,
+      "root"
+    ],
+    "entryGap": [
+      0,
+      0,
+      "arcforearmR"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "index03L"
+    ]
+  },
+  "drink__roll": {
+    "rotationStep": [
+      1.3631,
+      579,
+      "forearmL"
+    ],
+    "wristBend": [
+      50.7156,
+      234,
+      "R"
+    ],
+    "underground": [
+      0,
+      72,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      80,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      624,
+      "coathem"
+    ],
+    "endpointPos": [
+      0,
+      624,
+      "root"
+    ],
+    "entryGap": [
+      0,
+      0,
+      "little03L"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "forearmL"
+    ]
+  },
+  "drink__swap": {
+    "rotationStep": [
+      1.7333,
+      135,
+      "handR"
+    ],
+    "wristBend": [
+      39.0804,
+      564,
+      "R"
+    ],
+    "underground": [
+      0,
+      16,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      8,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      672,
+      "coathem"
+    ],
+    "endpointPos": [
+      0,
+      672,
+      "root"
+    ],
+    "entryGap": [
+      0.0001,
+      0,
+      "archandR"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "handR"
+    ]
+  },
+  "drink__wipe": {
+    "rotationStep": [
+      4.7019,
+      405,
+      "forearmL"
+    ],
+    "wristBend": [
+      36.9025,
+      454,
+      "L"
+    ],
+    "underground": [
+      0,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      0,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      576,
+      "coathem"
+    ],
+    "endpointPos": [
+      0,
+      576,
+      "root"
+    ],
+    "entryGap": [
+      0,
+      0,
+      "little03L"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "forearmL"
+    ]
+  },
+  "drink_milk": {
+    "rotationStep": [
+      0.7898,
+      197,
+      "handR"
+    ],
+    "wristBend": [
+      50.2462,
+      178,
+      "R"
+    ],
+    "underground": [
+      0,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      0,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      288,
+      "index03L"
+    ],
+    "endpointPos": [
+      0,
+      288,
+      "root"
+    ]
+  },
+  "drink_milk__check": {
+    "rotationStep": [
+      0.6741,
+      313,
+      "upper_armR"
+    ],
+    "wristBend": [
+      45.7059,
+      184,
+      "R"
+    ],
+    "underground": [
+      0,
+      8,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      72,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      360,
+      "index03L"
+    ],
+    "endpointPos": [
+      0,
+      360,
+      "root"
+    ],
+    "entryGap": [
+      0,
+      0,
+      "root"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "index03L"
+    ]
+  },
+  "drink_milk__hold": {
+    "rotationStep": [
+      1.8787,
+      355,
+      "forearmL"
+    ],
+    "wristBend": [
+      60.3548,
+      238,
+      "L"
+    ],
+    "underground": [
+      0,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      0,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      384,
+      "coathem"
+    ],
+    "endpointPos": [
+      0,
+      384,
+      "root"
+    ],
+    "entryGap": [
+      0,
+      0,
+      "little03L"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "forearmL"
+    ]
+  },
+  "drink_milk__pause": {
+    "rotationStep": [
+      0.5023,
+      436,
+      "forearmR"
+    ],
+    "wristBend": [
+      27.2579,
+      506,
+      "R"
+    ],
+    "underground": [
+      0,
+      40,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      0,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      528,
+      "index03L"
+    ],
+    "endpointPos": [
+      0,
+      528,
+      "root"
+    ],
+    "entryGap": [
+      0,
+      0,
+      "arcforearmR"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "index03L"
+    ]
+  },
+  "drink_milk__roll": {
+    "rotationStep": [
+      1.3631,
+      579,
+      "forearmL"
+    ],
+    "wristBend": [
+      50.7156,
+      234,
+      "R"
+    ],
+    "underground": [
+      0,
+      72,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      80,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      624,
+      "coathem"
+    ],
+    "endpointPos": [
+      0,
+      624,
+      "root"
+    ],
+    "entryGap": [
+      0,
+      0,
+      "little03L"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "forearmL"
+    ]
+  },
+  "drink_milk__swap": {
+    "rotationStep": [
+      1.8611,
+      136,
+      "handR"
+    ],
+    "wristBend": [
+      52.2863,
+      416,
+      "L"
+    ],
+    "underground": [
+      0,
+      16,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      8,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      672,
+      "coathem"
+    ],
+    "endpointPos": [
+      0,
+      672,
+      "root"
+    ],
+    "entryGap": [
+      0.0001,
+      0,
+      "archandR"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "handR"
+    ]
+  },
+  "drink_milk__wipe": {
+    "rotationStep": [
+      4.6174,
+      405,
+      "forearmL"
+    ],
+    "wristBend": [
+      52.3251,
+      358,
+      "R"
+    ],
+    "underground": [
+      0,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      0,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      576,
+      "coathem"
+    ],
+    "endpointPos": [
+      0,
+      576,
+      "root"
+    ],
+    "entryGap": [
+      0,
+      0,
+      "little03L"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "forearmL"
+    ]
+  },
+  "drink_sit": {
+    "rotationStep": [
+      2.0923,
+      131,
+      "upper_armR"
+    ],
+    "wristBend": [
+      45.3243,
+      192,
+      "L"
+    ],
+    "underground": [
+      -0.0001,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0002,
+      0,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      192,
+      "index03L"
+    ],
+    "endpointPos": [
+      0,
+      192,
+      "root"
+    ]
+  },
+  "drink_sit__check": {
+    "rotationStep": [
+      0.6546,
+      310,
+      "upper_armR"
+    ],
+    "wristBend": [
+      45.3243,
+      360,
+      "L"
+    ],
+    "underground": [
+      -0.0001,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0002,
+      0,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      360,
+      "index03L"
+    ],
+    "endpointPos": [
+      0,
+      360,
+      "root"
+    ],
+    "entryGap": [
+      0,
+      0,
+      "root"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "index03L"
+    ]
+  },
+  "drink_sit__hold": {
+    "rotationStep": [
+      2.4217,
+      324,
+      "forearmL"
+    ],
+    "wristBend": [
+      70.0436,
+      238,
+      "L"
+    ],
+    "underground": [
+      -0.0001,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0002,
+      0,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      384,
+      "coathem"
+    ],
+    "endpointPos": [
+      0,
+      384,
+      "root"
+    ],
+    "entryGap": [
+      0.0002,
+      0,
+      "middle03L"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "forearmL"
+    ]
+  },
+  "drink_sit__pause": {
+    "rotationStep": [
+      0.2535,
+      150,
+      "head"
+    ],
+    "wristBend": [
+      45.3243,
+      528,
+      "L"
+    ],
+    "underground": [
+      -0.0001,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0002,
+      16,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      528,
+      "index03L"
+    ],
+    "endpointPos": [
+      0,
+      528,
+      "root"
+    ],
+    "entryGap": [
+      0,
+      0,
+      "root"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "index03L"
+    ]
+  },
+  "drink_sit__roll": {
+    "rotationStep": [
+      0.7961,
+      548,
+      "forearmL"
+    ],
+    "wristBend": [
+      50.1782,
+      234,
+      "R"
+    ],
+    "underground": [
+      -0.0001,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0002,
+      0,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      624,
+      "coathem"
+    ],
+    "endpointPos": [
+      0,
+      624,
+      "root"
+    ],
+    "entryGap": [
+      0.0002,
+      0,
+      "middle03L"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "forearmL"
+    ]
+  },
+  "drink_sit__swap": {
+    "rotationStep": [
+      1.5867,
+      159,
+      "forearmR"
+    ],
+    "wristBend": [
+      45.3243,
+      672,
+      "L"
+    ],
+    "underground": [
+      -0.0001,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0002,
+      0,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      672,
+      "coathem"
+    ],
+    "endpointPos": [
+      0,
+      672,
+      "root"
+    ],
+    "entryGap": [
+      0.0002,
+      0,
+      "middle03L"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "forearmR"
+    ]
+  },
+  "drink_sit__wipe": {
+    "rotationStep": [
+      1.7174,
+      405,
+      "forearmL"
+    ],
+    "wristBend": [
+      45.3251,
+      548,
+      "L"
+    ],
+    "underground": [
+      -0.0001,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0002,
+      8,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      576,
+      "coathem"
+    ],
+    "endpointPos": [
+      0,
+      576,
+      "root"
+    ],
+    "entryGap": [
+      0.0002,
+      0,
+      "middle03L"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "forearmL"
+    ]
+  },
+  "eat": {
+    "rotationStep": [
+      1.7275,
+      177,
+      "forearmR"
+    ],
+    "wristBend": [
+      34.896,
+      176,
+      "R"
+    ],
+    "underground": [
+      -0.0001,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0002,
+      0,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      288,
+      "index02L"
+    ],
+    "endpointPos": [
+      0,
+      288,
+      "root"
+    ]
+  },
+  "eat__admire": {
+    "rotationStep": [
+      1.3929,
+      140,
+      "forearmR"
+    ],
+    "wristBend": [
+      44.1022,
+      224,
+      "R"
+    ],
+    "underground": [
+      -0.0001,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0002,
+      0,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      672,
+      "index01R"
+    ],
+    "endpointPos": [
+      0,
+      672,
+      "root"
+    ],
+    "entryGap": [
+      0,
+      0,
+      "little03L"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "head"
+    ]
+  },
+  "eat__lift": {
+    "rotationStep": [
+      4.8978,
+      560,
+      "forearmL"
+    ],
+    "wristBend": [
+      67.0499,
+      480,
+      "L"
+    ],
+    "underground": [
+      -0.0001,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0002,
+      0,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      624,
+      "index01R"
+    ],
+    "endpointPos": [
+      0,
+      624,
+      "root"
+    ],
+    "entryGap": [
+      0,
+      0,
+      "little03L"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "head"
+    ]
+  },
+  "eat__pause": {
+    "rotationStep": [
+      0.2361,
+      63,
+      "head"
+    ],
+    "wristBend": [
+      23.917,
+      324,
+      "L"
+    ],
+    "underground": [
+      -0.0001,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0002,
+      8,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      432,
+      "index02L"
+    ],
+    "endpointPos": [
+      0,
+      432,
+      "root"
+    ],
+    "entryGap": [
+      0,
+      0,
+      "root"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "head"
+    ]
+  },
+  "eat__pick": {
+    "rotationStep": [
+      1.3322,
+      122,
+      "forearmR"
+    ],
+    "wristBend": [
+      34.8798,
+      234,
+      "R"
+    ],
+    "underground": [
+      -0.0001,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0002,
+      0,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      384,
+      "index02L"
+    ],
+    "endpointPos": [
+      0,
+      384,
+      "root"
+    ],
+    "entryGap": [
+      0,
+      0,
+      "root"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "head"
+    ]
+  },
+  "eat__portion": {
+    "rotationStep": [
+      0.6196,
+      263,
+      "forearmR"
+    ],
+    "wristBend": [
+      23.917,
+      432,
+      "L"
+    ],
+    "underground": [
+      -0.0001,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0002,
+      8,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      576,
+      "index02L"
+    ],
+    "endpointPos": [
+      0,
+      576,
+      "root"
+    ],
+    "entryGap": [
+      0,
+      0,
+      "root"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "head"
+    ]
+  },
+  "eat__savor": {
+    "rotationStep": [
+      1.9424,
+      303,
+      "forearmL"
+    ],
+    "wristBend": [
+      42.4922,
+      360,
+      "L"
+    ],
+    "underground": [
+      -0.0001,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0002,
+      0,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      480,
+      "index01R"
+    ],
+    "endpointPos": [
+      0,
+      480,
+      "root"
+    ],
+    "entryGap": [
+      0,
+      0,
+      "little03L"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "head"
+    ]
+  },
+  "flip": {
+    "rotationStep": [
+      6.4071,
+      28,
+      "ring02R"
+    ],
+    "wristBend": [
+      51.7898,
+      30,
+      "R"
+    ],
+    "underground": [
+      -0.0001,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0002,
+      0,
+      "R"
+    ],
+    "bookDepth": [
+      0.0515,
+      88,
+      "L"
+    ],
+    "thumbGap": [
+      0.3079,
+      80,
+      "L"
+    ],
+    "holdGap": [
+      0.0271,
+      12,
+      "L"
+    ],
+    "pageGap": [
+      1.1921,
+      40,
+      null
+    ]
+  },
+  "gaze": {
+    "rotationStep": [
+      0.0402,
+      222,
+      "head"
+    ],
+    "wristBend": [
+      12.732,
+      206,
+      "R"
+    ],
+    "underground": [
+      0,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      0,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      288,
+      "index03L"
+    ],
+    "endpointPos": [
+      0,
+      288,
+      "root"
+    ]
+  },
+  "gaze__consider": {
+    "rotationStep": [
+      2.3564,
+      135,
+      "forearmR"
+    ],
+    "wristBend": [
+      43.75,
+      150,
+      "R"
+    ],
+    "underground": [
+      0,
+      40,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      0,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      528,
+      "index03L"
+    ],
+    "endpointPos": [
+      0,
+      528,
+      "root"
+    ],
+    "entryGap": [
+      0.0003,
+      0,
+      "arcforearmR"
+    ],
+    "entryAngle": [
+      0.0001,
+      0,
+      "forearmL"
+    ]
+  },
+  "gaze__follow": {
+    "rotationStep": [
+      1.2646,
+      36,
+      "forearmR"
+    ],
+    "wristBend": [
+      44.7463,
+      92,
+      "R"
+    ],
+    "underground": [
+      0,
+      16,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      144,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      720,
+      "index03L"
+    ],
+    "endpointPos": [
+      0,
+      720,
+      "root"
+    ],
+    "entryGap": [
+      0.0003,
+      0,
+      "arcforearmR"
+    ],
+    "entryAngle": [
+      0.0001,
+      0,
+      "forearmL"
+    ]
+  },
+  "gaze__notice": {
+    "rotationStep": [
+      2.4146,
+      276,
+      "forearmL"
+    ],
+    "wristBend": [
+      35.0607,
+      286,
+      "L"
+    ],
+    "underground": [
+      0,
+      96,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      136,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      696,
+      "coathem"
+    ],
+    "endpointPos": [
+      0,
+      696,
+      "root"
+    ],
+    "entryGap": [
+      0.0003,
+      0,
+      "arcforearmR"
+    ],
+    "entryAngle": [
+      0.0001,
+      0,
+      "forearmL"
+    ]
+  },
+  "gaze__scan": {
+    "rotationStep": [
+      1.4207,
+      402,
+      "forearmL"
+    ],
+    "wristBend": [
+      47.5275,
+      154,
+      "R"
+    ],
+    "underground": [
+      0,
+      16,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      8,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      672,
+      "coathem"
+    ],
+    "endpointPos": [
+      0,
+      672,
+      "root"
+    ],
+    "entryGap": [
+      0.0003,
+      0,
+      "arcforearmR"
+    ],
+    "entryAngle": [
+      0.0001,
+      0,
+      "forearmL"
+    ]
+  },
+  "gaze__study": {
+    "rotationStep": [
+      0.189,
+      304,
+      "upper_armL"
+    ],
+    "wristBend": [
+      13.8836,
+      144,
+      "R"
+    ],
+    "underground": [
+      0,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      0,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      384,
+      "index03L"
+    ],
+    "endpointPos": [
+      0,
+      384,
+      "root"
+    ],
+    "entryGap": [
+      0.0003,
+      0,
+      "arcforearmL"
+    ],
+    "entryAngle": [
+      0.0001,
+      0,
+      "forearmL"
+    ]
+  },
+  "gaze_sit": {
+    "rotationStep": [
+      0.0402,
+      222,
+      "head"
+    ],
+    "wristBend": [
+      46.1279,
+      206,
+      "R"
+    ],
+    "underground": [
+      -0.0001,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0002,
+      0,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      288,
+      "index03L"
+    ],
+    "endpointPos": [
+      0,
+      288,
+      "root"
+    ]
+  },
+  "gaze_sit__consider": {
+    "rotationStep": [
+      2.719,
+      131,
+      "forearmR"
+    ],
+    "wristBend": [
+      47.2969,
+      330,
+      "L"
+    ],
+    "underground": [
+      -0.0001,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0002,
+      16,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      528,
+      "index03L"
+    ],
+    "endpointPos": [
+      0,
+      528,
+      "root"
+    ],
+    "entryGap": [
+      0.0001,
+      0,
+      "middle03L"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "forearmL"
+    ]
+  },
+  "gaze_sit__follow": {
+    "rotationStep": [
+      0.5714,
+      113,
+      "upper_armR"
+    ],
+    "wristBend": [
+      46.1254,
+      720,
+      "R"
+    ],
+    "underground": [
+      -0.0001,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0002,
+      0,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      720,
+      "index03L"
+    ],
+    "endpointPos": [
+      0,
+      720,
+      "root"
+    ],
+    "entryGap": [
+      0.0001,
+      0,
+      "middle03L"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "forearmL"
+    ]
+  },
+  "gaze_sit__notice": {
+    "rotationStep": [
+      2.8785,
+      271,
+      "forearmL"
+    ],
+    "wristBend": [
+      47.74,
+      458,
+      "L"
+    ],
+    "underground": [
+      -0.0001,
+      40,
+      "L"
+    ],
+    "groundError": [
+      0.0002,
+      24,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      696,
+      "coathem"
+    ],
+    "endpointPos": [
+      0,
+      696,
+      "root"
+    ],
+    "entryGap": [
+      0.0001,
+      0,
+      "middle03L"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "forearmL"
+    ]
+  },
+  "gaze_sit__scan": {
+    "rotationStep": [
+      0.9192,
+      407,
+      "forearmL"
+    ],
+    "wristBend": [
+      64.4614,
+      212,
+      "L"
+    ],
+    "underground": [
+      -0.0001,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0002,
+      0,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      672,
+      "coathem"
+    ],
+    "endpointPos": [
+      0,
+      672,
+      "root"
+    ],
+    "entryGap": [
+      0.0001,
+      0,
+      "middle03L"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "forearmL"
+    ]
+  },
+  "gaze_sit__study": {
+    "rotationStep": [
+      0.1127,
+      46,
+      "forearmL"
+    ],
+    "wristBend": [
+      46.8197,
+      240,
+      "R"
+    ],
+    "underground": [
+      -0.0001,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0002,
+      0,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      384,
+      "index03L"
+    ],
+    "endpointPos": [
+      0,
+      384,
+      "root"
+    ],
+    "entryGap": [
+      0.0001,
+      0,
+      "middle03L"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "forearmL"
+    ]
+  },
+  "get_up": {
+    "rotationStep": [
+      3.4009,
+      158,
+      "forearmL"
+    ],
+    "wristBend": [
+      52.4279,
+      152,
+      "R"
+    ],
+    "underground": [
+      0.3361,
+      158,
+      "L"
+    ]
+  },
+  "jog": {
+    "rotationStep": [
+      11.4232,
+      31,
+      "shinL"
+    ],
+    "wristBend": [
+      52.7873,
+      36,
+      "L"
+    ],
+    "underground": [
+      0.0001,
+      10,
+      "L"
+    ],
+    "groundError": [
+      0.0693,
+      26,
+      "R"
+    ],
+    "slide": [
+      0.0513,
+      4,
+      "L"
+    ],
+    "endpointAngle": [
+      0,
+      36,
+      "ring02L"
+    ],
+    "endpointPos": [
+      0,
+      36,
+      "root"
+    ]
+  },
+  "jog__breath": {
+    "rotationStep": [
+      12.4721,
+      99,
+      "upper_armL"
+    ],
+    "wristBend": [
+      55.4452,
+      180,
+      "L"
+    ],
+    "underground": [
+      0.0001,
+      118,
+      "L"
+    ],
+    "groundError": [
+      0.0693,
+      98,
+      "R"
+    ],
+    "slide": [
+      0.0514,
+      148,
+      "L"
+    ],
+    "endpointAngle": [
+      0,
+      288,
+      "ring02L"
+    ],
+    "endpointPos": [
+      0,
+      288,
+      "root"
+    ],
+    "entryGap": [
+      0.0001,
+      0,
+      "archandL"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "upper_armL"
+    ]
+  },
+  "jog__drive": {
+    "rotationStep": [
+      14.4709,
+      207,
+      "upper_armL"
+    ],
+    "wristBend": [
+      52.7873,
+      288,
+      "L"
+    ],
+    "underground": [
+      0.0001,
+      118,
+      "L"
+    ],
+    "groundError": [
+      0.0693,
+      98,
+      "R"
+    ],
+    "slide": [
+      0.0514,
+      148,
+      "L"
+    ],
+    "endpointAngle": [
+      0,
+      288,
+      "coathem"
+    ],
+    "endpointPos": [
+      0,
+      288,
+      "root"
+    ],
+    "entryGap": [
+      0.0001,
+      0,
+      "archandL"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "upper_armL"
+    ]
+  },
+  "jog__elbow": {
+    "rotationStep": [
+      11.9981,
+      62,
+      "upper_armL"
+    ],
+    "wristBend": [
+      54.8488,
+      108,
+      "L"
+    ],
+    "underground": [
+      0.0001,
+      118,
+      "L"
+    ],
+    "groundError": [
+      0.0693,
+      98,
+      "R"
+    ],
+    "slide": [
+      0.0514,
+      148,
+      "L"
+    ],
+    "endpointAngle": [
+      0,
+      288,
+      "ring02L"
+    ],
+    "endpointPos": [
+      0,
+      288,
+      "root"
+    ],
+    "entryGap": [
+      0.0001,
+      0,
+      "archandL"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "upper_armL"
+    ]
+  },
+  "jog__far": {
+    "rotationStep": [
+      11.4232,
+      103,
+      "shinL"
+    ],
+    "wristBend": [
+      54.159,
+      180,
+      "L"
+    ],
+    "underground": [
+      0.0001,
+      118,
+      "L"
+    ],
+    "groundError": [
+      0.0693,
+      98,
+      "R"
+    ],
+    "slide": [
+      0.0514,
+      148,
+      "L"
+    ],
+    "endpointAngle": [
+      0,
+      288,
+      "ring02L"
+    ],
+    "endpointPos": [
+      0,
+      288,
+      "root"
+    ],
+    "entryGap": [
+      0.0001,
+      0,
+      "archandL"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "upper_armL"
+    ]
+  },
+  "jog__float": {
+    "rotationStep": [
+      11.4232,
+      103,
+      "shinL"
+    ],
+    "wristBend": [
+      52.7873,
+      288,
+      "L"
+    ],
+    "underground": [
+      0.0001,
+      118,
+      "L"
+    ],
+    "groundError": [
+      0.0693,
+      98,
+      "R"
+    ],
+    "slide": [
+      0.0514,
+      148,
+      "L"
+    ],
+    "endpointAngle": [
+      0,
+      288,
+      "coathem"
+    ],
+    "endpointPos": [
+      0,
+      288,
+      "root"
+    ],
+    "entryGap": [
+      0.0001,
+      0,
+      "archandL"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "upper_armL"
+    ]
+  },
+  "jog__line": {
+    "rotationStep": [
+      11.4232,
+      103,
+      "shinL"
+    ],
+    "wristBend": [
+      53.2282,
+      90,
+      "R"
+    ],
+    "underground": [
+      0.0001,
+      118,
+      "L"
+    ],
+    "groundError": [
+      0.0693,
+      98,
+      "R"
+    ],
+    "slide": [
+      0.0514,
+      148,
+      "L"
+    ],
+    "endpointAngle": [
+      0,
+      288,
+      "ring02L"
+    ],
+    "endpointPos": [
+      0,
+      288,
+      "root"
+    ],
+    "entryGap": [
+      0.0001,
+      0,
+      "archandL"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "upper_armL"
+    ]
+  },
+  "jog__loosen": {
+    "rotationStep": [
+      11.4232,
+      103,
+      "shinL"
+    ],
+    "wristBend": [
+      52.7873,
+      288,
+      "L"
+    ],
+    "underground": [
+      0.0001,
+      118,
+      "L"
+    ],
+    "groundError": [
+      0.0693,
+      98,
+      "R"
+    ],
+    "slide": [
+      0.0514,
+      148,
+      "L"
+    ],
+    "endpointAngle": [
+      0,
+      288,
+      "coathem"
+    ],
+    "endpointPos": [
+      0,
+      288,
+      "root"
+    ],
+    "entryGap": [
+      0.0001,
+      0,
+      "archandL"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "upper_armL"
+    ]
+  },
+  "jog__near": {
+    "rotationStep": [
+      11.4232,
+      103,
+      "shinL"
+    ],
+    "wristBend": [
+      54.369,
+      90,
+      "R"
+    ],
+    "underground": [
+      0.0001,
+      118,
+      "L"
+    ],
+    "groundError": [
+      0.0693,
+      98,
+      "R"
+    ],
+    "slide": [
+      0.0514,
+      148,
+      "L"
+    ],
+    "endpointAngle": [
+      0,
+      288,
+      "ring02L"
+    ],
+    "endpointPos": [
+      0,
+      288,
+      "root"
+    ],
+    "entryGap": [
+      0.0001,
+      0,
+      "archandL"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "upper_armL"
+    ]
+  },
+  "jog__pace": {
+    "rotationStep": [
+      11.8699,
+      225,
+      "upper_armR"
+    ],
+    "wristBend": [
+      52.7873,
+      288,
+      "L"
+    ],
+    "underground": [
+      0.0001,
+      118,
+      "L"
+    ],
+    "groundError": [
+      0.0693,
+      98,
+      "R"
+    ],
+    "slide": [
+      0.0514,
+      148,
+      "L"
+    ],
+    "endpointAngle": [
+      0,
+      288,
+      "coathem"
+    ],
+    "endpointPos": [
+      0,
+      288,
+      "root"
+    ],
+    "entryGap": [
+      0.0001,
+      0,
+      "archandL"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "upper_armL"
+    ]
+  },
+  "jog__palm": {
+    "rotationStep": [
+      11.4232,
+      103,
+      "shinL"
+    ],
+    "wristBend": [
+      52.7873,
+      288,
+      "L"
+    ],
+    "underground": [
+      0.0001,
+      118,
+      "L"
+    ],
+    "groundError": [
+      0.0693,
+      98,
+      "R"
+    ],
+    "slide": [
+      0.0514,
+      148,
+      "L"
+    ],
+    "endpointAngle": [
+      0,
+      288,
+      "coathem"
+    ],
+    "endpointPos": [
+      0,
+      288,
+      "root"
+    ],
+    "entryGap": [
+      0.0001,
+      0,
+      "archandL"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "upper_armL"
+    ]
+  },
+  "jog__shoulders": {
+    "rotationStep": [
+      11.4232,
+      103,
+      "shinL"
+    ],
+    "wristBend": [
+      56.4334,
+      198,
+      "R"
+    ],
+    "underground": [
+      0.0001,
+      118,
+      "L"
+    ],
+    "groundError": [
+      0.0693,
+      98,
+      "R"
+    ],
+    "slide": [
+      0.0514,
+      148,
+      "L"
+    ],
+    "endpointAngle": [
+      0,
+      288,
+      "ring02L"
+    ],
+    "endpointPos": [
+      0,
+      288,
+      "root"
+    ],
+    "entryGap": [
+      0.0001,
+      0,
+      "archandL"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "upper_armL"
+    ]
+  },
+  "laundry": {
+    "rotationStep": [
+      2.9437,
+      202,
+      "upper_armL"
+    ],
+    "wristBend": [
+      50.9513,
+      240,
+      "R"
+    ],
+    "underground": [
+      0,
+      56,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      48,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      240,
+      "index02L"
+    ],
+    "endpointPos": [
+      0,
+      240,
+      "root"
+    ]
+  },
+  "laundry__align": {
+    "rotationStep": [
+      1.8721,
+      283,
+      "forearmL"
+    ],
+    "wristBend": [
+      50.9561,
+      24,
+      "R"
+    ],
+    "underground": [
+      0,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      0,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      384,
+      "index02L"
+    ],
+    "endpointPos": [
+      0,
+      384,
+      "root"
+    ],
+    "entryGap": [
+      0,
+      0,
+      "root"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "index02L"
+    ]
+  },
+  "laundry__inspect": {
+    "rotationStep": [
+      0.8629,
+      96,
+      "upper_armR"
+    ],
+    "wristBend": [
+      50.9563,
+      28,
+      "R"
+    ],
+    "underground": [
+      0,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      24,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      456,
+      "index02L"
+    ],
+    "endpointPos": [
+      0,
+      456,
+      "root"
+    ],
+    "entryGap": [
+      0,
+      0,
+      "middle03R"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "index02L"
+    ]
+  },
+  "laundry__settle": {
+    "rotationStep": [
+      2.5415,
+      235,
+      "upper_armL"
+    ],
+    "wristBend": [
+      50.9513,
+      576,
+      "R"
+    ],
+    "underground": [
+      0,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      0,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      576,
+      "index02L"
+    ],
+    "endpointPos": [
+      0,
+      576,
+      "root"
+    ],
+    "entryGap": [
+      0.0001,
+      0,
+      "index03R"
+    ],
+    "entryAngle": [
+      0.0001,
+      0,
+      "arcforearmR"
+    ]
+  },
+  "laundry__shake": {
+    "rotationStep": [
+      2.302,
+      170,
+      "upper_armL"
+    ],
+    "wristBend": [
+      51.5048,
+      132,
+      "R"
+    ],
+    "underground": [
+      0,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      8,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      432,
+      "index02L"
+    ],
+    "endpointPos": [
+      0,
+      432,
+      "root"
+    ],
+    "entryGap": [
+      0,
+      0,
+      "little03R"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "index02L"
+    ]
+  },
+  "laundry__sleeves": {
+    "rotationStep": [
+      1.6866,
+      547,
+      "forearmR"
+    ],
+    "wristBend": [
+      50.9513,
+      672,
+      "R"
+    ],
+    "underground": [
+      0,
+      16,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      8,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      672,
+      "index02L"
+    ],
+    "endpointPos": [
+      0,
+      672,
+      "root"
+    ],
+    "entryGap": [
+      0,
+      0,
+      "root"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "index02L"
+    ]
+  },
+  "laundry__turn": {
+    "rotationStep": [
+      0.7692,
+      501,
+      "handR"
+    ],
+    "wristBend": [
+      57.1337,
+      194,
+      "R"
+    ],
+    "underground": [
+      0,
+      72,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      80,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      624,
+      "index02L"
+    ],
+    "endpointPos": [
+      0,
+      624,
+      "root"
+    ],
+    "entryGap": [
+      0,
+      0,
+      "root"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "index02L"
+    ]
+  },
+  "lesson": {
+    "rotationStep": [
+      0.2599,
+      139,
+      "head"
+    ],
+    "wristBend": [
+      31.1335,
+      336,
+      "R"
+    ],
+    "underground": [
+      -0.0001,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0002,
+      0,
+      "R"
+    ],
+    "fingerBelowL": [
+      0.119,
+      108,
+      null
+    ],
+    "pressGap": [
+      0.1958,
+      276,
+      null
+    ],
+    "fingerBelowR": [
+      -0.3458,
+      108,
+      null
+    ],
+    "endpointAngle": [
+      0,
+      336,
+      "little02R"
+    ],
+    "endpointPos": [
+      0,
+      336,
+      "root"
+    ]
+  },
+  "lesson__answer": {
+    "rotationStep": [
+      1.3805,
+      60,
+      "upper_armR"
+    ],
+    "wristBend": [
+      44.9131,
+      132,
+      "R"
+    ],
+    "underground": [
+      -0.0001,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0002,
+      8,
+      "R"
+    ],
+    "fingerBelowL": [
+      0.1272,
+      78,
+      null
+    ],
+    "pressGap": [
+      0.2222,
+      438,
+      null
+    ],
+    "fingerBelowR": [
+      -0.4159,
+      564,
+      null
+    ],
+    "endpointAngle": [
+      0,
+      576,
+      "little02R"
+    ],
+    "endpointPos": [
+      0,
+      576,
+      "root"
+    ],
+    "entryGap": [
+      0,
+      0,
+      "middle03R"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "little02R"
+    ]
+  },
+  "lesson__check": {
+    "rotationStep": [
+      1.6977,
+      80,
+      "ring02R"
+    ],
+    "wristBend": [
+      42.5299,
+      442,
+      "R"
+    ],
+    "underground": [
+      -0.0001,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0002,
+      0,
+      "R"
+    ],
+    "fingerBelowL": [
+      0.1461,
+      462,
+      null
+    ],
+    "pressGap": [
+      0.2249,
+      156,
+      null
+    ],
+    "fingerBelowR": [
+      0.7005,
+      228,
+      null
+    ],
+    "endpointAngle": [
+      0,
+      672,
+      "little02R"
+    ],
+    "endpointPos": [
+      0,
+      672,
+      "root"
+    ],
+    "entryGap": [
+      0,
+      0,
+      "middle03R"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "little02R"
+    ]
+  },
+  "lesson__doze": {
+    "rotationStep": [
+      1.4763,
+      1140,
+      "upper_armL"
+    ],
+    "wristBend": [
+      34.538,
+      1098,
+      "L"
+    ],
+    "underground": [
+      0.1307,
+      120,
+      "L"
+    ],
+    "groundError": [
+      0.1307,
+      120,
+      "L"
+    ],
+    "deskDepth": [
+      0.5461,
+      892,
+      "R"
+    ],
+    "slidingPageGap": [
+      0.3969,
+      1180,
+      null
+    ],
+    "hairBelow": [
+      -67.019,
+      404,
+      null
+    ],
+    "supportGap": [
+      0.8008,
+      520,
+      "L"
+    ],
+    "cheekGap": [
+      2.528,
+      820,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      1248,
+      "coathem"
+    ],
+    "endpointPos": [
+      0,
+      1248,
+      "root"
+    ],
+    "entryGap": [
+      0.0001,
+      0,
+      "arcforearmR"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "upper_armR"
+    ]
+  },
+  "lesson__drift": {
+    "rotationStep": [
+      2.1294,
+      461,
+      "middle01R"
+    ],
+    "wristBend": [
+      37.8555,
+      496,
+      "L"
+    ],
+    "underground": [
+      0.071,
+      800,
+      "L"
+    ],
+    "groundError": [
+      0.071,
+      800,
+      "L"
+    ],
+    "deskDepth": [
+      0.0178,
+      16,
+      "L"
+    ],
+    "endpointAngle": [
+      0,
+      864,
+      "little02R"
+    ],
+    "endpointPos": [
+      0,
+      864,
+      "root"
+    ],
+    "entryGap": [
+      0.0001,
+      0,
+      "index03R"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "upper_armR"
+    ]
+  },
+  "lesson__prop": {
+    "rotationStep": [
+      1.4065,
+      880,
+      "forearmR"
+    ],
+    "wristBend": [
+      78.0878,
+      432,
+      "R"
+    ],
+    "underground": [
+      0.1132,
+      840,
+      "L"
+    ],
+    "groundError": [
+      0.1132,
+      840,
+      "L"
+    ],
+    "deskDepth": [
+      0.1472,
+      900,
+      "L"
+    ],
+    "hairBelow": [
+      -352.6393,
+      564,
+      null
+    ],
+    "supportGap": [
+      0.4803,
+      272,
+      "R"
+    ],
+    "sameJawGap": [
+      0.2215,
+      744,
+      "R"
+    ],
+    "forearmTilt": [
+      16.9522,
+      236,
+      "R"
+    ],
+    "tipAcrossMidline": [
+      -29.9454,
+      252,
+      "ring03R"
+    ],
+    "tipRise": [
+      63.9585,
+      216,
+      "middle03R"
+    ],
+    "endpointAngle": [
+      0,
+      960,
+      "coathem"
+    ],
+    "endpointPos": [
+      0,
+      960,
+      "root"
+    ],
+    "entryGap": [
+      0.0001,
+      0,
+      "ring03L"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "upper_armR"
+    ]
+  },
+  "lesson__prop_left": {
+    "rotationStep": [
+      1.3283,
+      104,
+      "forearmL"
+    ],
+    "wristBend": [
+      77.5893,
+      410,
+      "L"
+    ],
+    "underground": [
+      0.1138,
+      144,
+      "L"
+    ],
+    "groundError": [
+      0.1138,
+      144,
+      "L"
+    ],
+    "deskDepth": [
+      0.0308,
+      56,
+      "L"
+    ],
+    "hairBelow": [
+      -351.0592,
+      664,
+      null
+    ],
+    "supportGap": [
+      0.4931,
+      236,
+      "L"
+    ],
+    "sameJawGap": [
+      0.2392,
+      672,
+      "L"
+    ],
+    "forearmTilt": [
+      16.5663,
+      228,
+      "L"
+    ],
+    "tipAcrossMidline": [
+      -29.8301,
+      416,
+      "ring03L"
+    ],
+    "tipRise": [
+      63.8241,
+      320,
+      "middle03L"
+    ],
+    "endpointAngle": [
+      0,
+      912,
+      "little02R"
+    ],
+    "endpointPos": [
+      0,
+      912,
+      "root"
+    ],
+    "entryGap": [
+      0.0001,
+      0,
+      "index03R"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "upper_armR"
+    ]
+  },
+  "lesson__recall": {
+    "rotationStep": [
+      1.8987,
+      478,
+      "forearmR"
+    ],
+    "wristBend": [
+      39.627,
+      266,
+      "R"
+    ],
+    "underground": [
+      -0.0001,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0002,
+      0,
+      "R"
+    ],
+    "fingerBelowL": [
+      0.1517,
+      504,
+      null
+    ],
+    "pressGap": [
+      0.2214,
+      456,
+      null
+    ],
+    "fingerBelowR": [
+      -0.3932,
+      6,
+      null
+    ],
+    "jawTouch": [
+      0.7677,
+      372,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      624,
+      "little02R"
+    ],
+    "endpointPos": [
+      0,
+      624,
+      "root"
+    ],
+    "entryGap": [
+      0,
+      0,
+      "middle03R"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "little02R"
+    ]
+  },
+  "lesson__shift": {
+    "rotationStep": [
+      1.762,
+      65,
+      "forearmL"
+    ],
+    "wristBend": [
+      46.7654,
+      256,
+      "R"
+    ],
+    "underground": [
+      -0.0001,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0002,
+      8,
+      "R"
+    ],
+    "fingerBelowL": [
+      0.0766,
+      546,
+      null
+    ],
+    "pressGap": [
+      0.1038,
+      18,
+      null
+    ],
+    "fingerBelowR": [
+      -0.4055,
+      570,
+      null
+    ],
+    "endpointAngle": [
+      0,
+      576,
+      "little02R"
+    ],
+    "endpointPos": [
+      0,
+      576,
+      "root"
+    ],
+    "entryGap": [
+      0.0001,
+      0,
+      "ring03L"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "arcforearmL"
+    ]
+  },
+  "lesson__track": {
+    "rotationStep": [
+      0.2346,
+      183,
+      "forearmL"
+    ],
+    "wristBend": [
+      31.8652,
+      346,
+      "R"
+    ],
+    "underground": [
+      -0.0001,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0002,
+      0,
+      "R"
+    ],
+    "fingerBelowL": [
+      0.1246,
+      606,
+      null
+    ],
+    "pressGap": [
+      0.1617,
+      78,
+      null
+    ],
+    "fingerBelowR": [
+      0.5861,
+      156,
+      null
+    ],
+    "endpointAngle": [
+      0,
+      672,
+      "little02R"
+    ],
+    "endpointPos": [
+      0,
+      672,
+      "root"
+    ],
+    "entryGap": [
+      0,
+      0,
+      "middle03R"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "little02R"
+    ]
+  },
+  "lie_down": {
+    "rotationStep": [
+      3.4206,
+      36,
+      "forearmL"
+    ],
+    "wristBend": [
+      52.5879,
+      40,
+      "R"
+    ],
+    "underground": [
+      0.3361,
+      34,
+      "L"
+    ],
+    "seatDepth": [
+      3.2008,
+      180,
+      [
+        -0.1365,
+        -0.328
+      ]
+    ],
+    "pillowDepth": [
+      6.9387,
+      180,
+      [
+        -0.5004,
+        -0.3843
+      ]
+    ]
+  },
+  "listen": {
+    "rotationStep": [
+      0.3976,
+      88,
+      "head"
+    ],
+    "wristBend": [
+      12.7075,
+      172,
+      "R"
+    ],
+    "underground": [
+      0,
+      56,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      48,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      240,
+      "index03L"
+    ],
+    "endpointPos": [
+      0,
+      240,
+      "root"
+    ]
+  },
+  "listen__agree": {
+    "rotationStep": [
+      1.2802,
+      43,
+      "handR"
+    ],
+    "wristBend": [
+      47.5275,
+      200,
+      "R"
+    ],
+    "underground": [
+      0,
+      8,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      72,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      360,
+      "coathem"
+    ],
+    "endpointPos": [
+      0,
+      360,
+      "root"
+    ],
+    "entryGap": [
+      0.0001,
+      0,
+      "index03L"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "clavicleL"
+    ]
+  },
+  "listen__attend": {
+    "rotationStep": [
+      1.9329,
+      416,
+      "forearmR"
+    ],
+    "wristBend": [
+      52.982,
+      502,
+      "R"
+    ],
+    "underground": [
+      0,
+      16,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      8,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      672,
+      "coathem"
+    ],
+    "endpointPos": [
+      0,
+      672,
+      "root"
+    ],
+    "entryGap": [
+      0.0001,
+      0,
+      "index03L"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "clavicleL"
+    ]
+  },
+  "listen__curious": {
+    "rotationStep": [
+      2.0145,
+      122,
+      "forearmR"
+    ],
+    "wristBend": [
+      24.9637,
+      126,
+      "R"
+    ],
+    "underground": [
+      0,
+      96,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      136,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      696,
+      "index03L"
+    ],
+    "endpointPos": [
+      0,
+      696,
+      "root"
+    ],
+    "entryGap": [
+      0,
+      0,
+      "middle03R"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "head"
+    ]
+  },
+  "listen__empathy": {
+    "rotationStep": [
+      1.7941,
+      126,
+      "forearmL"
+    ],
+    "wristBend": [
+      47.5275,
+      462,
+      "R"
+    ],
+    "underground": [
+      0,
+      96,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      136,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      696,
+      "coathem"
+    ],
+    "endpointPos": [
+      0,
+      696,
+      "root"
+    ],
+    "entryGap": [
+      0.0001,
+      0,
+      "index03L"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "clavicleL"
+    ]
+  },
+  "listen__incline": {
+    "rotationStep": [
+      0.1726,
+      271,
+      "head"
+    ],
+    "wristBend": [
+      13.539,
+      180,
+      "R"
+    ],
+    "underground": [
+      0,
+      24,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      96,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      480,
+      "index03L"
+    ],
+    "endpointPos": [
+      0,
+      480,
+      "root"
+    ],
+    "entryGap": [
+      0,
+      0,
+      "thumb03L"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "head"
+    ]
+  },
+  "listen_sit": {
+    "rotationStep": [
+      0.3976,
+      88,
+      "head"
+    ],
+    "wristBend": [
+      46.1289,
+      60,
+      "R"
+    ],
+    "underground": [
+      -0.0001,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0002,
+      0,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      240,
+      "index03L"
+    ],
+    "endpointPos": [
+      0,
+      240,
+      "root"
+    ]
+  },
+  "listen_sit__agree": {
+    "rotationStep": [
+      0.6964,
+      34,
+      "handR"
+    ],
+    "wristBend": [
+      63.4532,
+      134,
+      "L"
+    ],
+    "underground": [
+      -0.0001,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0002,
+      0,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      360,
+      "coathem"
+    ],
+    "endpointPos": [
+      0,
+      360,
+      "root"
+    ],
+    "entryGap": [
+      0.0001,
+      0,
+      "thumb03R"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "head"
+    ]
+  },
+  "listen_sit__attend": {
+    "rotationStep": [
+      2.1856,
+      410,
+      "forearmR"
+    ],
+    "wristBend": [
+      64.5749,
+      212,
+      "L"
+    ],
+    "underground": [
+      -0.0001,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0002,
+      0,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      672,
+      "coathem"
+    ],
+    "endpointPos": [
+      0,
+      672,
+      "root"
+    ],
+    "entryGap": [
+      0.0001,
+      0,
+      "thumb03R"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "head"
+    ]
+  },
+  "listen_sit__curious": {
+    "rotationStep": [
+      2.3386,
+      117,
+      "forearmR"
+    ],
+    "wristBend": [
+      46.5475,
+      350,
+      "R"
+    ],
+    "underground": [
+      -0.0001,
+      40,
+      "L"
+    ],
+    "groundError": [
+      0.0002,
+      24,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      696,
+      "index03L"
+    ],
+    "endpointPos": [
+      0,
+      696,
+      "root"
+    ],
+    "entryGap": [
+      0.0001,
+      0,
+      "thumb03R"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "head"
+    ]
+  },
+  "listen_sit__empathy": {
+    "rotationStep": [
+      2.0599,
+      120,
+      "forearmL"
+    ],
+    "wristBend": [
+      63.3888,
+      520,
+      "L"
+    ],
+    "underground": [
+      -0.0001,
+      40,
+      "L"
+    ],
+    "groundError": [
+      0.0002,
+      24,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      696,
+      "coathem"
+    ],
+    "endpointPos": [
+      0,
+      696,
+      "root"
+    ],
+    "entryGap": [
+      0.0001,
+      0,
+      "thumb03R"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "head"
+    ]
+  },
+  "listen_sit__incline": {
+    "rotationStep": [
+      0.1726,
+      271,
+      "head"
+    ],
+    "wristBend": [
+      48.8062,
+      180,
+      "R"
+    ],
+    "underground": [
+      -0.0001,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0002,
+      0,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      480,
+      "index03L"
+    ],
+    "endpointPos": [
+      0,
+      480,
+      "root"
+    ],
+    "entryGap": [
+      0.0001,
+      0,
+      "little03R"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "head"
+    ]
+  },
+  "make_bed": {
+    "rotationStep": [
+      5.509,
+      67,
+      "middle02L"
+    ],
+    "wristBend": [
+      53.9316,
+      224,
+      "R"
+    ],
+    "underground": [
+      0.0732,
+      144,
+      "L"
+    ],
+    "coverGap": [
+      0.4971,
+      171,
+      "R"
+    ],
+    "coverDepth": [
+      3.4994,
+      123,
+      "L"
+    ],
+    "endpointAngle": [
+      0,
+      288,
+      "coathem"
+    ],
+    "endpointPos": [
+      0,
+      288,
+      "root"
+    ]
+  },
+  "make_bed__align": {
+    "rotationStep": [
+      3.677,
+      100,
+      "middle02R"
+    ],
+    "wristBend": [
+      53.9316,
+      336,
+      "R"
+    ],
+    "underground": [
+      0.0901,
+      240,
+      "L"
+    ],
+    "endpointAngle": [
+      0,
+      432,
+      "coathem"
+    ],
+    "endpointPos": [
+      0,
+      432,
+      "root"
+    ],
+    "entryGap": [
+      0,
+      0,
+      "root"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "coathem"
+    ]
+  },
+  "make_bed__check": {
+    "rotationStep": [
+      2.3767,
+      562,
+      "forearmL"
+    ],
+    "wristBend": [
+      61.9536,
+      434,
+      "L"
+    ],
+    "underground": [
+      0.0775,
+      336,
+      "L"
+    ],
+    "endpointAngle": [
+      0,
+      672,
+      "coathem"
+    ],
+    "endpointPos": [
+      0,
+      672,
+      "root"
+    ],
+    "entryGap": [
+      0,
+      0,
+      "root"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "head"
+    ]
+  },
+  "make_bed__corner": {
+    "rotationStep": [
+      1.5917,
+      210,
+      "forearmL"
+    ],
+    "wristBend": [
+      67.4285,
+      242,
+      "L"
+    ],
+    "underground": [
+      0.1124,
+      568,
+      "L"
+    ],
+    "endpointAngle": [
+      0,
+      624,
+      "coathem"
+    ],
+    "endpointPos": [
+      0,
+      624,
+      "root"
+    ],
+    "entryGap": [
+      0,
+      0,
+      "root"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "coathem"
+    ]
+  },
+  "make_bed__fold": {
+    "rotationStep": [
+      2.78,
+      134,
+      "middle02R"
+    ],
+    "wristBend": [
+      53.9316,
+      448,
+      "R"
+    ],
+    "underground": [
+      0.0863,
+      152,
+      "L"
+    ],
+    "endpointAngle": [
+      0,
+      576,
+      "coathem"
+    ],
+    "endpointPos": [
+      0,
+      576,
+      "root"
+    ],
+    "entryGap": [
+      0,
+      0,
+      "root"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "coathem"
+    ]
+  },
+  "make_bed__pat": {
+    "rotationStep": [
+      2.487,
+      306,
+      "forearmL"
+    ],
+    "wristBend": [
+      60.7206,
+      150,
+      "L"
+    ],
+    "underground": [
+      0.0959,
+      200,
+      "L"
+    ],
+    "endpointAngle": [
+      0,
+      360,
+      "coathem"
+    ],
+    "endpointPos": [
+      0,
+      360,
+      "root"
+    ],
+    "entryGap": [
+      0,
+      0,
+      "root"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "coathem"
+    ]
+  },
+  "make_bed__smooth": {
+    "rotationStep": [
+      1.8724,
+      406,
+      "forearmL"
+    ],
+    "wristBend": [
+      60.7268,
+      198,
+      "L"
+    ],
+    "underground": [
+      0.0817,
+      136,
+      "L"
+    ],
+    "endpointAngle": [
+      0,
+      480,
+      "coathem"
+    ],
+    "endpointPos": [
+      0,
+      480,
+      "root"
+    ],
+    "entryGap": [
+      0,
+      0,
+      "root"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "coathem"
+    ]
+  },
+  "movie": {
+    "rotationStep": [
+      5.3466,
+      103,
+      "forearmL"
+    ],
+    "wristBend": [
+      46.1745,
+      122,
+      "R"
+    ],
+    "underground": [
+      -0.0001,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0002,
+      0,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      384,
+      "index03L"
+    ],
+    "endpointPos": [
+      0,
+      384,
+      "root"
+    ]
+  },
+  "movie__anticipate": {
+    "rotationStep": [
+      0.4687,
+      49,
+      "handR"
+    ],
+    "wristBend": [
+      61.3802,
+      198,
+      "L"
+    ],
+    "underground": [
+      -0.0001,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0002,
+      16,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      528,
+      "coathem"
+    ],
+    "endpointPos": [
+      0,
+      528,
+      "root"
+    ],
+    "entryGap": [
+      0.0001,
+      0,
+      "archandL"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "forearmR"
+    ]
+  },
+  "movie__moved": {
+    "rotationStep": [
+      2.2905,
+      111,
+      "forearmL"
+    ],
+    "wristBend": [
+      60.9919,
+      484,
+      "L"
+    ],
+    "underground": [
+      -0.0001,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0002,
+      0,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      648,
+      "coathem"
+    ],
+    "endpointPos": [
+      0,
+      648,
+      "root"
+    ],
+    "entryGap": [
+      0.0001,
+      0,
+      "archandL"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "forearmR"
+    ]
+  },
+  "movie__react": {
+    "rotationStep": [
+      4.3353,
+      85,
+      "forearmR"
+    ],
+    "wristBend": [
+      47.6129,
+      284,
+      "R"
+    ],
+    "underground": [
+      -0.0001,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0002,
+      0,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      384,
+      "index03L"
+    ],
+    "endpointPos": [
+      0,
+      384,
+      "root"
+    ],
+    "entryGap": [
+      0.0001,
+      0,
+      "archandL"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "forearmR"
+    ]
+  },
+  "movie__startle": {
+    "rotationStep": [
+      5.8944,
+      247,
+      "handR"
+    ],
+    "wristBend": [
+      78.5453,
+      262,
+      "R"
+    ],
+    "underground": [
+      -0.0001,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0002,
+      0,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      672,
+      "coathem"
+    ],
+    "endpointPos": [
+      0,
+      672,
+      "root"
+    ],
+    "entryGap": [
+      0.0001,
+      0,
+      "archandL"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "forearmR"
+    ]
+  },
+  "movie__suspense": {
+    "rotationStep": [
+      1.3134,
+      127,
+      "handL"
+    ],
+    "wristBend": [
+      75.0923,
+      542,
+      "R"
+    ],
+    "underground": [
+      -0.0001,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0002,
+      0,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      720,
+      "coathem"
+    ],
+    "endpointPos": [
+      0,
+      720,
+      "root"
+    ],
+    "entryGap": [
+      0.0001,
+      0,
+      "archandL"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "forearmR"
+    ]
+  },
+  "music": {
+    "rotationStep": [
+      4.6685,
+      72,
+      "upper_armL"
+    ],
+    "wristBend": [
+      46.4277,
+      178,
+      "R"
+    ],
+    "underground": [
+      -0.0001,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0002,
+      0,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      288,
+      "index03L"
+    ],
+    "endpointPos": [
+      0,
+      288,
+      "root"
+    ]
+  },
+  "music__adjust": {
+    "rotationStep": [
+      2.9448,
+      102,
+      "forearmR"
+    ],
+    "wristBend": [
+      46.1254,
+      480,
+      "R"
+    ],
+    "underground": [
+      -0.0001,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0002,
+      0,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      480,
+      "index03L"
+    ],
+    "endpointPos": [
+      0,
+      480,
+      "root"
+    ],
+    "entryGap": [
+      0.0002,
+      0,
+      "archandL"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "forearmR"
+    ]
+  },
+  "music__chorus": {
+    "rotationStep": [
+      2.0352,
+      520,
+      "upper_armR"
+    ],
+    "wristBend": [
+      47.53,
+      574,
+      "L"
+    ],
+    "underground": [
+      -0.0001,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0002,
+      0,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      720,
+      "coathem"
+    ],
+    "endpointPos": [
+      0,
+      720,
+      "root"
+    ],
+    "entryGap": [
+      0.0001,
+      0,
+      "archandL"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "forearmR"
+    ]
+  },
+  "music__melody": {
+    "rotationStep": [
+      1.0405,
+      252,
+      "forearmL"
+    ],
+    "wristBend": [
+      48.1758,
+      452,
+      "R"
+    ],
+    "underground": [
+      -0.0001,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0002,
+      0,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      672,
+      "middle03R"
+    ],
+    "endpointPos": [
+      0,
+      672,
+      "root"
+    ],
+    "entryGap": [
+      0.0001,
+      0,
+      "archandL"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "forearmR"
+    ]
+  },
+  "music__piano": {
+    "rotationStep": [
+      1.5285,
+      462,
+      "little02L"
+    ],
+    "wristBend": [
+      58.465,
+      506,
+      "R"
+    ],
+    "underground": [
+      -0.0001,
+      40,
+      "L"
+    ],
+    "groundError": [
+      0.0002,
+      24,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      696,
+      "coathem"
+    ],
+    "endpointPos": [
+      0,
+      696,
+      "root"
+    ],
+    "entryGap": [
+      0.0001,
+      0,
+      "little01R"
+    ],
+    "entryAngle": [
+      0.0001,
+      0,
+      "forearmR"
+    ]
+  },
+  "music__tempo": {
+    "rotationStep": [
+      0.5012,
+      288,
+      "little03R"
+    ],
+    "wristBend": [
+      47.4174,
+      246,
+      "R"
+    ],
+    "underground": [
+      -0.0001,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0002,
+      0,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      384,
+      "coathem"
+    ],
+    "endpointPos": [
+      0,
+      384,
+      "root"
+    ],
+    "entryGap": [
+      0.0001,
+      0,
+      "little01R"
+    ],
+    "entryAngle": [
+      0.0001,
+      0,
+      "forearmR"
+    ]
+  },
+  "pudding": {
+    "rotationStep": [
+      2.1118,
+      65,
+      "forearmR"
+    ],
+    "wristBend": [
+      46.8419,
+      54,
+      "R"
+    ],
+    "underground": [
+      0,
+      56,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      48,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      240,
+      "index01R"
+    ],
+    "endpointPos": [
+      0,
+      240,
+      "root"
+    ]
+  },
+  "pudding__admire": {
+    "rotationStep": [
+      1.8045,
+      138,
+      "forearmR"
+    ],
+    "wristBend": [
+      58.7959,
+      598,
+      "R"
+    ],
+    "underground": [
+      0,
+      16,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      8,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      672,
+      "index01R"
+    ],
+    "endpointPos": [
+      0,
+      672,
+      "root"
+    ],
+    "entryGap": [
+      0,
+      0,
+      "root"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "index01R"
+    ]
+  },
+  "pudding__lift": {
+    "rotationStep": [
+      0.7738,
+      178,
+      "handR"
+    ],
+    "wristBend": [
+      69.7528,
+      482,
+      "R"
+    ],
+    "underground": [
+      0,
+      72,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      80,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      624,
+      "index01R"
+    ],
+    "endpointPos": [
+      0,
+      624,
+      "root"
+    ],
+    "entryGap": [
+      0,
+      0,
+      "root"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "index01R"
+    ]
+  },
+  "pudding__pause": {
+    "rotationStep": [
+      0.3039,
+      72,
+      "handL"
+    ],
+    "wristBend": [
+      45.6631,
+      30,
+      "R"
+    ],
+    "underground": [
+      0,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      8,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      432,
+      "index01R"
+    ],
+    "endpointPos": [
+      0,
+      432,
+      "root"
+    ],
+    "entryGap": [
+      0,
+      0,
+      "arcforearmR"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "index01R"
+    ]
+  },
+  "pudding__pick": {
+    "rotationStep": [
+      1.3092,
+      103,
+      "forearmR"
+    ],
+    "wristBend": [
+      45.6946,
+      276,
+      "R"
+    ],
+    "underground": [
+      0,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      0,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      384,
+      "index01R"
+    ],
+    "endpointPos": [
+      0,
+      384,
+      "root"
+    ],
+    "entryGap": [
+      0,
+      0,
+      "root"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "index01R"
+    ]
+  },
+  "pudding__portion": {
+    "rotationStep": [
+      0.3566,
+      280,
+      "forearmR"
+    ],
+    "wristBend": [
+      45.5949,
+      18,
+      "R"
+    ],
+    "underground": [
+      0,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      0,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      576,
+      "index01R"
+    ],
+    "endpointPos": [
+      0,
+      576,
+      "root"
+    ],
+    "entryGap": [
+      0,
+      0,
+      "root"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "index01R"
+    ]
+  },
+  "pudding__savor": {
+    "rotationStep": [
+      1.0538,
+      134,
+      "forearmR"
+    ],
+    "wristBend": [
+      63.0885,
+      400,
+      "R"
+    ],
+    "underground": [
+      0,
+      24,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      96,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      480,
+      "index01R"
+    ],
+    "endpointPos": [
+      0,
+      480,
+      "root"
+    ],
+    "entryGap": [
+      0,
+      0,
+      "root"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "index01R"
+    ]
+  },
+  "put": {
+    "rotationStep": [
+      1.3827,
+      93,
+      "little02R"
+    ],
+    "wristBend": [
+      36.1921,
+      120,
+      "R"
+    ],
+    "underground": [
+      0,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      24,
+      "R"
+    ]
+  },
+  "put__check": {
+    "rotationStep": [
+      0.618,
+      66,
+      "handR"
+    ],
+    "wristBend": [
+      36.1915,
+      0,
+      "R"
+    ],
+    "underground": [
+      0,
+      16,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      8,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      672,
+      "index03L"
+    ],
+    "endpointPos": [
+      0,
+      672,
+      "root"
+    ],
+    "entryGap": [
+      0.004,
+      0,
+      "archandR"
+    ],
+    "entryAngle": [
+      0.0013,
+      0,
+      "forearmR"
+    ]
+  },
+  "put__corner": {
+    "rotationStep": [
+      1.3786,
+      37,
+      "forearmL"
+    ],
+    "wristBend": [
+      36.23,
+      22,
+      "R"
+    ],
+    "underground": [
+      0,
+      72,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      80,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      624,
+      "middle03R"
+    ],
+    "endpointPos": [
+      0,
+      624,
+      "root"
+    ],
+    "entryGap": [
+      0.004,
+      0,
+      "little01R"
+    ],
+    "entryAngle": [
+      0.0013,
+      0,
+      "forearmR"
+    ]
+  },
+  "put__rest": {
+    "rotationStep": [
+      0.9584,
+      83,
+      "handR"
+    ],
+    "wristBend": [
+      36.1915,
+      0,
+      "R"
+    ],
+    "underground": [
+      0,
+      72,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      80,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      624,
+      "index03L"
+    ],
+    "endpointPos": [
+      0,
+      624,
+      "root"
+    ],
+    "entryGap": [
+      0.004,
+      0,
+      "little01R"
+    ],
+    "entryAngle": [
+      0.0013,
+      0,
+      "forearmR"
+    ]
+  },
+  "put__shelf": {
+    "rotationStep": [
+      0.8798,
+      86,
+      "handR"
+    ],
+    "wristBend": [
+      36.228,
+      24,
+      "R"
+    ],
+    "underground": [
+      0,
+      16,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      8,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      672,
+      "index03L"
+    ],
+    "endpointPos": [
+      0,
+      672,
+      "root"
+    ],
+    "entryGap": [
+      0.004,
+      0,
+      "little01R"
+    ],
+    "entryAngle": [
+      0.0013,
+      0,
+      "forearmR"
+    ]
+  },
+  "put__think": {
+    "rotationStep": [
+      1.5801,
+      93,
+      "forearmL"
+    ],
+    "wristBend": [
+      50.2558,
+      602,
+      "L"
+    ],
+    "underground": [
+      0,
+      16,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      144,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      720,
+      "index03L"
+    ],
+    "endpointPos": [
+      0,
+      720,
+      "root"
+    ],
+    "entryGap": [
+      0.004,
+      0,
+      "little01R"
+    ],
+    "entryAngle": [
+      0.0013,
+      0,
+      "forearmR"
+    ]
+  },
+  "read": {
+    "rotationStep": [
+      0.0664,
+      379,
+      "head"
+    ],
+    "wristBend": [
+      37.7857,
+      288,
+      "R"
+    ],
+    "underground": [
+      -0.0001,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0002,
+      0,
+      "R"
+    ],
+    "bookDepth": [
+      0.0712,
+      254,
+      "R"
+    ],
+    "thumbGap": [
+      0.373,
+      254,
+      "R"
+    ],
+    "holdGap": [
+      0.0254,
+      166,
+      "R"
+    ],
+    "seatDepth": [
+      0.2386,
+      0,
+      [
+        -0.0273,
+        0.032
+      ]
+    ],
+    "seatGap": [
+      -0.2386,
+      0,
+      null
+    ],
+    "endpointAngle": [
+      0,
+      384,
+      "little03L"
+    ],
+    "endpointPos": [
+      0,
+      384,
+      "root"
+    ]
+  },
+  "read__detail": {
+    "rotationStep": [
+      0.2846,
+      269,
+      "handR"
+    ],
+    "wristBend": [
+      43.3783,
+      292,
+      "L"
+    ],
+    "underground": [
+      -0.0001,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0002,
+      8,
+      "R"
+    ],
+    "bookDepth": [
+      0.1432,
+      26,
+      "L"
+    ],
+    "thumbGap": [
+      0.4436,
+      46,
+      "R"
+    ],
+    "holdGap": [
+      0.1567,
+      130,
+      "L"
+    ],
+    "endpointAngle": [
+      0,
+      576,
+      "little03L"
+    ],
+    "endpointPos": [
+      0,
+      576,
+      "root"
+    ],
+    "entryGap": [
+      0,
+      0,
+      "arcforearmL"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "little03L"
+    ]
+  },
+  "read__lower": {
+    "rotationStep": [
+      0.3333,
+      164,
+      "handL"
+    ],
+    "wristBend": [
+      61.2461,
+      276,
+      "L"
+    ],
+    "underground": [
+      -0.0001,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0002,
+      0,
+      "R"
+    ],
+    "bookDepth": [
+      0.1635,
+      268,
+      "L"
+    ],
+    "thumbGap": [
+      0.4732,
+      472,
+      "R"
+    ],
+    "holdGap": [
+      0.1291,
+      448,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      624,
+      "little03L"
+    ],
+    "endpointPos": [
+      0,
+      624,
+      "root"
+    ],
+    "entryGap": [
+      0,
+      0,
+      "arcforearmL"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "little03L"
+    ]
+  },
+  "read__margin": {
+    "rotationStep": [
+      1.3584,
+      528,
+      "ring02R"
+    ],
+    "wristBend": [
+      51.3723,
+      224,
+      "R"
+    ],
+    "underground": [
+      -0.0001,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0002,
+      0,
+      "R"
+    ],
+    "bookDepth": [
+      0.1414,
+      290,
+      "L"
+    ],
+    "thumbGap": [
+      0.3988,
+      308,
+      "L"
+    ],
+    "holdGap": [
+      0.1149,
+      614,
+      "L"
+    ],
+    "marginGap": [
+      0.9059,
+      262,
+      null
+    ],
+    "endpointAngle": [
+      0,
+      672,
+      "little03L"
+    ],
+    "endpointPos": [
+      0,
+      672,
+      "root"
+    ],
+    "entryGap": [
+      0.0001,
+      0,
+      "arcforearmR"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "forearmR"
+    ]
+  },
+  "read__turn": {
+    "rotationStep": [
+      3.5585,
+      201,
+      "ring02R"
+    ],
+    "wristBend": [
+      58.21,
+      202,
+      "R"
+    ],
+    "underground": [
+      -0.0001,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0002,
+      0,
+      "R"
+    ],
+    "bookDepth": [
+      0.1577,
+      290,
+      "L"
+    ],
+    "thumbGap": [
+      0.404,
+      304,
+      "L"
+    ],
+    "holdGap": [
+      0.0966,
+      370,
+      "L"
+    ],
+    "pageGap": [
+      1.2109,
+      270,
+      null
+    ],
+    "endpointAngle": [
+      0,
+      624,
+      "little03L"
+    ],
+    "endpointPos": [
+      0,
+      624,
+      "root"
+    ],
+    "entryGap": [
+      0,
+      0,
+      "arcforearmL"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "little03L"
+    ]
+  },
+  "read__window": {
+    "rotationStep": [
+      0.2756,
+      579,
+      "handR"
+    ],
+    "wristBend": [
+      54.6951,
+      506,
+      "R"
+    ],
+    "underground": [
+      -0.0001,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0002,
+      0,
+      "R"
+    ],
+    "bookDepth": [
+      0.1622,
+      496,
+      "L"
+    ],
+    "thumbGap": [
+      0.4558,
+      490,
+      "R"
+    ],
+    "holdGap": [
+      0.1237,
+      606,
+      "L"
+    ],
+    "endpointAngle": [
+      0,
+      672,
+      "little03L"
+    ],
+    "endpointPos": [
+      0,
+      672,
+      "root"
+    ],
+    "entryGap": [
+      0,
+      0,
+      "arcforearmL"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "little03L"
+    ]
+  },
+  "rise": {
+    "rotationStep": [
+      3.648,
+      40,
+      "forearmL"
+    ],
+    "wristBend": [
+      52.5124,
+      36,
+      "R"
+    ],
+    "underground": [
+      0.2119,
+      46,
+      "L"
+    ],
+    "groundError": [
+      0.2119,
+      46,
+      "L"
+    ]
+  },
+  "sip": {
+    "rotationStep": [
+      0.6804,
+      238,
+      "forearmR"
+    ],
+    "wristBend": [
+      47.3481,
+      208,
+      "R"
+    ],
+    "underground": [
+      -0.0001,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0002,
+      0,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      336,
+      "index03L"
+    ],
+    "endpointPos": [
+      0,
+      336,
+      "root"
+    ]
+  },
+  "sip__check": {
+    "rotationStep": [
+      0.6546,
+      310,
+      "upper_armR"
+    ],
+    "wristBend": [
+      45.3243,
+      360,
+      "L"
+    ],
+    "underground": [
+      -0.0001,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0002,
+      0,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      360,
+      "index03L"
+    ],
+    "endpointPos": [
+      0,
+      360,
+      "root"
+    ],
+    "entryGap": [
+      0,
+      0,
+      "root"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "index03L"
+    ]
+  },
+  "sip__hold": {
+    "rotationStep": [
+      2.5251,
+      323,
+      "forearmL"
+    ],
+    "wristBend": [
+      56.3564,
+      232,
+      "L"
+    ],
+    "underground": [
+      -0.0001,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0002,
+      0,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      384,
+      "coathem"
+    ],
+    "endpointPos": [
+      0,
+      384,
+      "root"
+    ],
+    "entryGap": [
+      0.0002,
+      0,
+      "middle03L"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "forearmL"
+    ]
+  },
+  "sip__pause": {
+    "rotationStep": [
+      0.2532,
+      153,
+      "head"
+    ],
+    "wristBend": [
+      45.3243,
+      528,
+      "L"
+    ],
+    "underground": [
+      -0.0001,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0002,
+      16,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      528,
+      "index03L"
+    ],
+    "endpointPos": [
+      0,
+      528,
+      "root"
+    ],
+    "entryGap": [
+      0,
+      0,
+      "root"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "index03L"
+    ]
+  },
+  "sip__roll": {
+    "rotationStep": [
+      0.7961,
+      548,
+      "forearmL"
+    ],
+    "wristBend": [
+      50.1782,
+      234,
+      "R"
+    ],
+    "underground": [
+      -0.0001,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0002,
+      0,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      624,
+      "coathem"
+    ],
+    "endpointPos": [
+      0,
+      624,
+      "root"
+    ],
+    "entryGap": [
+      0.0002,
+      0,
+      "middle03L"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "forearmL"
+    ]
+  },
+  "sip__swap": {
+    "rotationStep": [
+      1.6196,
+      136,
+      "handR"
+    ],
+    "wristBend": [
+      49.4162,
+      416,
+      "L"
+    ],
+    "underground": [
+      -0.0001,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0002,
+      0,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      672,
+      "coathem"
+    ],
+    "endpointPos": [
+      0,
+      672,
+      "root"
+    ],
+    "entryGap": [
+      0.0002,
+      0,
+      "middle03L"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "forearmR"
+    ]
+  },
+  "sip__wipe": {
+    "rotationStep": [
+      1.761,
+      436,
+      "forearmL"
+    ],
+    "wristBend": [
+      49.4462,
+      358,
+      "R"
+    ],
+    "underground": [
+      -0.0001,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0002,
+      8,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      576,
+      "coathem"
+    ],
+    "endpointPos": [
+      0,
+      576,
+      "root"
+    ],
+    "entryGap": [
+      0.0002,
+      0,
+      "middle03L"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "forearmL"
+    ]
+  },
+  "sit": {
+    "rotationStep": [
+      0.0239,
+      148,
+      "head"
+    ],
+    "wristBend": [
+      46.4933,
+      72,
+      "R"
+    ],
+    "underground": [
+      0.0139,
+      176,
+      "L"
+    ],
+    "groundError": [
+      0.0299,
+      248,
+      "L"
+    ],
+    "endpointAngle": [
+      0,
+      288,
+      "index03L"
+    ],
+    "endpointPos": [
+      0,
+      288,
+      "root"
+    ]
+  },
+  "sit__arch": {
+    "rotationStep": [
+      1.4527,
+      541,
+      "forearmL"
+    ],
+    "wristBend": [
+      105.2028,
+      524,
+      "L"
+    ],
+    "underground": [
+      0.5768,
+      408,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      720,
+      "coathem"
+    ],
+    "endpointPos": [
+      0,
+      720,
+      "root"
+    ],
+    "entryGap": [
+      0.0002,
+      0,
+      "middle03L"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "forearmR"
+    ]
+  },
+  "sit__curl": {
+    "rotationStep": [
+      0.5297,
+      181,
+      "handR"
+    ],
+    "wristBend": [
+      46.21,
+      628,
+      "R"
+    ],
+    "underground": [
+      0.1001,
+      648,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      672,
+      "coathem"
+    ],
+    "endpointPos": [
+      0,
+      672,
+      "root"
+    ],
+    "entryGap": [
+      0.0002,
+      0,
+      "middle03L"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "forearmR"
+    ]
+  },
+  "sit__fold": {
+    "rotationStep": [
+      0.4311,
+      55,
+      "handR"
+    ],
+    "wristBend": [
+      63.7845,
+      216,
+      "L"
+    ],
+    "underground": [
+      -0.0001,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0002,
+      8,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      576,
+      "coathem"
+    ],
+    "endpointPos": [
+      0,
+      576,
+      "root"
+    ],
+    "entryGap": [
+      0.0001,
+      0,
+      "middle03L"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "forearmL"
+    ]
+  },
+  "sit__lean": {
+    "rotationStep": [
+      1.6518,
+      534,
+      "handL"
+    ],
+    "wristBend": [
+      95.0897,
+      280,
+      "L"
+    ],
+    "underground": [
+      0.3827,
+      576,
+      "L"
+    ],
+    "endpointAngle": [
+      0,
+      672,
+      "coathem"
+    ],
+    "endpointPos": [
+      0,
+      672,
+      "root"
+    ],
+    "entryGap": [
+      0.0002,
+      0,
+      "middle03L"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "forearmR"
+    ]
+  },
+  "sit__palms": {
+    "rotationStep": [
+      1.6651,
+      96,
+      "forearmL"
+    ],
+    "wristBend": [
+      62.7734,
+      522,
+      "L"
+    ],
+    "underground": [
+      -0.0001,
+      40,
+      "L"
+    ],
+    "groundError": [
+      0.0002,
+      24,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      696,
+      "middle03R"
+    ],
+    "endpointPos": [
+      0,
+      696,
+      "root"
+    ],
+    "entryGap": [
+      0.0002,
+      0,
+      "index03L"
+    ],
+    "entryAngle": [
+      0.0001,
+      0,
+      "forearmR"
+    ]
+  },
+  "sit__recline": {
+    "rotationStep": [
+      1.0474,
+      582,
+      "forearmR"
+    ],
+    "wristBend": [
+      46.838,
+      190,
+      "R"
+    ],
+    "underground": [
+      0.2131,
+      672,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      720,
+      "coathem"
+    ],
+    "endpointPos": [
+      0,
+      720,
+      "root"
+    ],
+    "entryGap": [
+      0.0002,
+      0,
+      "middle03L"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "forearmR"
+    ]
+  },
+  "sit__relax": {
+    "rotationStep": [
+      1.0576,
+      389,
+      "forearmR"
+    ],
+    "wristBend": [
+      46.7726,
+      196,
+      "R"
+    ],
+    "underground": [
+      -0.0001,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0002,
+      0,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      624,
+      "coathem"
+    ],
+    "endpointPos": [
+      0,
+      624,
+      "root"
+    ],
+    "entryGap": [
+      0.0001,
+      0,
+      "middle03L"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "forearmL"
+    ]
+  },
+  "sit__settle": {
+    "rotationStep": [
+      0.8599,
+      90,
+      "forearmR"
+    ],
+    "wristBend": [
+      46.1254,
+      480,
+      "R"
+    ],
+    "underground": [
+      -0.0001,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0002,
+      0,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      480,
+      "coathem"
+    ],
+    "endpointPos": [
+      0,
+      480,
+      "root"
+    ],
+    "entryGap": [
+      0.0001,
+      0,
+      "middle03L"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "forearmL"
+    ]
+  },
+  "sit__stretch": {
+    "rotationStep": [
+      1.9694,
+      264,
+      "forearmR"
+    ],
+    "wristBend": [
+      49.6468,
+      92,
+      "R"
+    ],
+    "underground": [
+      0.3887,
+      56,
+      "L"
+    ],
+    "endpointAngle": [
+      0,
+      696,
+      "coathem"
+    ],
+    "endpointPos": [
+      0,
+      696,
+      "root"
+    ],
+    "entryGap": [
+      0.0002,
+      0,
+      "middle03L"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "forearmR"
+    ]
+  },
+  "sit__think": {
+    "rotationStep": [
+      2.2144,
+      119,
+      "forearmL"
+    ],
+    "wristBend": [
+      61.8347,
+      540,
+      "L"
+    ],
+    "underground": [
+      -0.0001,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0002,
+      0,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      720,
+      "coathem"
+    ],
+    "endpointPos": [
+      0,
+      720,
+      "root"
+    ],
+    "entryGap": [
+      0.0001,
+      0,
+      "middle03L"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "forearmL"
+    ]
+  },
+  "sit_down": {
+    "rotationStep": [
+      3.1061,
+      38,
+      "forearmL"
+    ],
+    "wristBend": [
+      52.5124,
+      42,
+      "R"
+    ],
+    "underground": [
+      0.2281,
+      31,
+      "L"
+    ],
+    "groundError": [
+      0.2281,
+      31,
+      "L"
+    ],
+    "seatDepth": [
+      0.4876,
+      68,
+      [
+        -0.0273,
+        0.0319
+      ]
+    ]
+  },
+  "sleep": {
+    "rotationStep": [
+      0.007,
+      33,
+      "hairbackupper"
+    ],
+    "wristBend": [
+      14.5176,
+      216,
+      "L"
+    ],
+    "underground": [
+      -419.5893,
+      0,
+      "R"
+    ],
+    "seatDepth": [
+      3.4273,
+      72,
+      [
+        -0.1383,
+        -0.323
+      ]
+    ],
+    "pillowDepth": [
+      8.6196,
+      216,
+      [
+        -0.5006,
+        -0.3573
+      ]
+    ],
+    "seatGap": [
+      -2.8653,
+      204,
+      null
+    ],
+    "endpointAngle": [
+      0,
+      288,
+      "middle03R"
+    ],
+    "endpointPos": [
+      0,
+      288,
+      "root"
+    ]
+  },
+  "sleep__dream": {
+    "rotationStep": [
+      0.0567,
+      80,
+      "head"
+    ],
+    "wristBend": [
+      15.9794,
+      260,
+      "L"
+    ],
+    "underground": [
+      -419.5893,
+      40,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      696,
+      "arcthighR"
+    ],
+    "endpointPos": [
+      0,
+      696,
+      "root"
+    ],
+    "entryGap": [
+      0.0001,
+      0,
+      "middle03L"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "forearmR"
+    ]
+  },
+  "sleep__nestle": {
+    "rotationStep": [
+      0.0584,
+      83,
+      "little03L"
+    ],
+    "wristBend": [
+      15.9307,
+      176,
+      "L"
+    ],
+    "underground": [
+      -419.5893,
+      0,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      672,
+      "arcthighR"
+    ],
+    "endpointPos": [
+      0,
+      672,
+      "root"
+    ],
+    "entryGap": [
+      0.0001,
+      0,
+      "middle03L"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "forearmR"
+    ]
+  },
+  "sleep__settle": {
+    "rotationStep": [
+      0.1111,
+      159,
+      "head"
+    ],
+    "wristBend": [
+      15.9794,
+      234,
+      "L"
+    ],
+    "underground": [
+      -419.5893,
+      32,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      624,
+      "arcthighR"
+    ],
+    "endpointPos": [
+      0,
+      624,
+      "root"
+    ],
+    "entryGap": [
+      0.0001,
+      0,
+      "middle03L"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "forearmR"
+    ]
+  },
+  "sleep__sigh": {
+    "rotationStep": [
+      0.0741,
+      65,
+      "little03R"
+    ],
+    "wristBend": [
+      16.0496,
+      188,
+      "L"
+    ],
+    "underground": [
+      -419.5893,
+      0,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      528,
+      "arcthighR"
+    ],
+    "endpointPos": [
+      0,
+      528,
+      "root"
+    ],
+    "entryGap": [
+      0.0001,
+      0,
+      "middle03L"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "forearmR"
+    ]
+  },
+  "sleep__stir": {
+    "rotationStep": [
+      0.1186,
+      295,
+      "head"
+    ],
+    "wristBend": [
+      15.9794,
+      270,
+      "L"
+    ],
+    "underground": [
+      -419.5893,
+      0,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      720,
+      "arcthighR"
+    ],
+    "endpointPos": [
+      0,
+      720,
+      "root"
+    ],
+    "entryGap": [
+      0.0001,
+      0,
+      "middle03L"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "forearmR"
+    ]
+  },
+  "sort": {
+    "rotationStep": [
+      1.5135,
+      153,
+      "forearmR"
+    ],
+    "wristBend": [
+      22.1771,
+      178,
+      "R"
+    ],
+    "underground": [
+      0,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      0,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      192,
+      "index03L"
+    ],
+    "endpointPos": [
+      0,
+      192,
+      "root"
+    ]
+  },
+  "sort__align": {
+    "rotationStep": [
+      0.6606,
+      38,
+      "upper_armR"
+    ],
+    "wristBend": [
+      22.1424,
+      400,
+      "R"
+    ],
+    "underground": [
+      0,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      32,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      408,
+      "index03L"
+    ],
+    "endpointPos": [
+      0,
+      408,
+      "root"
+    ],
+    "entryGap": [
+      0.0002,
+      0,
+      "index03L"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "forearmL"
+    ]
+  },
+  "sort__check": {
+    "rotationStep": [
+      1.8518,
+      430,
+      "forearmL"
+    ],
+    "wristBend": [
+      43.3651,
+      522,
+      "R"
+    ],
+    "underground": [
+      0,
+      96,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      136,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      696,
+      "coathem"
+    ],
+    "endpointPos": [
+      0,
+      696,
+      "root"
+    ],
+    "entryGap": [
+      0.0003,
+      0,
+      "middle03L"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "forearmL"
+    ]
+  },
+  "sort__inspect": {
+    "rotationStep": [
+      0.4081,
+      54,
+      "upper_armR"
+    ],
+    "wristBend": [
+      22.1444,
+      424,
+      "R"
+    ],
+    "underground": [
+      0,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      8,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      432,
+      "index03L"
+    ],
+    "endpointPos": [
+      0,
+      432,
+      "root"
+    ],
+    "entryGap": [
+      0.0002,
+      0,
+      "index03L"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "forearmL"
+    ]
+  },
+  "sort__space": {
+    "rotationStep": [
+      1.3011,
+      60,
+      "forearmL"
+    ],
+    "wristBend": [
+      60.4924,
+      176,
+      "R"
+    ],
+    "underground": [
+      0,
+      16,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      144,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      720,
+      "coathem"
+    ],
+    "endpointPos": [
+      0,
+      720,
+      "root"
+    ],
+    "entryGap": [
+      0.0003,
+      0,
+      "middle03L"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "forearmL"
+    ]
+  },
+  "sort__support": {
+    "rotationStep": [
+      1.9909,
+      579,
+      "forearmL"
+    ],
+    "wristBend": [
+      71.4506,
+      370,
+      "L"
+    ],
+    "underground": [
+      0,
+      16,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      144,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      720,
+      "index03L"
+    ],
+    "endpointPos": [
+      0,
+      720,
+      "root"
+    ],
+    "entryGap": [
+      0.0003,
+      0,
+      "middle03L"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "forearmL"
+    ]
+  },
+  "stand__collar": {
+    "rotationStep": [
+      2.9598,
+      105,
+      "forearmR"
+    ],
+    "wristBend": [
+      38.2484,
+      154,
+      "R"
+    ],
+    "underground": [
+      0,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      32,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      408,
+      "index03L"
+    ],
+    "endpointPos": [
+      0,
+      408,
+      "root"
+    ],
+    "entryGap": [
+      0.0003,
+      0,
+      "arcforearmR"
+    ],
+    "entryAngle": [
+      0.0001,
+      0,
+      "forearmL"
+    ]
+  },
+  "stand__cuff": {
+    "rotationStep": [
+      1.4405,
+      409,
+      "forearmR"
+    ],
+    "wristBend": [
+      32.3576,
+      406,
+      "R"
+    ],
+    "underground": [
+      0,
+      16,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      8,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      672,
+      "middle03R"
+    ],
+    "endpointPos": [
+      0,
+      672,
+      "root"
+    ],
+    "entryGap": [
+      0.0003,
+      0,
+      "arcforearmR"
+    ],
+    "entryAngle": [
+      0.0001,
+      0,
+      "forearmL"
+    ]
+  },
+  "stand__fold": {
+    "rotationStep": [
+      0.879,
+      63,
+      "handR"
+    ],
+    "wristBend": [
+      47.5275,
+      158,
+      "R"
+    ],
+    "underground": [
+      0,
+      40,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      0,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      528,
+      "coathem"
+    ],
+    "endpointPos": [
+      0,
+      528,
+      "root"
+    ],
+    "entryGap": [
+      0.0003,
+      0,
+      "arcforearmR"
+    ],
+    "entryAngle": [
+      0.0001,
+      0,
+      "forearmL"
+    ]
+  },
+  "stand__stretch": {
+    "rotationStep": [
+      0.1825,
+      78,
+      "forearmL"
+    ],
+    "wristBend": [
+      14.368,
+      244,
+      "L"
+    ],
+    "underground": [
+      0,
+      136,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      152,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      648,
+      "coathem"
+    ],
+    "endpointPos": [
+      0,
+      648,
+      "root"
+    ],
+    "entryGap": [
+      0.0003,
+      0,
+      "arcforearmR"
+    ],
+    "entryAngle": [
+      0.0001,
+      0,
+      "forearmL"
+    ]
+  },
+  "stand__tuck": {
+    "rotationStep": [
+      2.4853,
+      107,
+      "forearmL"
+    ],
+    "wristBend": [
+      49.095,
+      438,
+      "L"
+    ],
+    "underground": [
+      0,
+      16,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      144,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      720,
+      "index03L"
+    ],
+    "endpointPos": [
+      0,
+      720,
+      "root"
+    ],
+    "entryGap": [
+      0.0003,
+      0,
+      "arcforearmL"
+    ],
+    "entryAngle": [
+      0.0001,
+      0,
+      "forearmL"
+    ]
+  },
+  "take": {
+    "rotationStep": [
+      1.3827,
+      28,
+      "little02R"
+    ],
+    "wristBend": [
+      36.1921,
+      0,
+      "R"
+    ],
+    "underground": [
+      0,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      24,
+      "R"
+    ]
+  },
+  "take__light": {
+    "rotationStep": [
+      0.5373,
+      81,
+      "upper_armR"
+    ],
+    "wristBend": [
+      23.5019,
+      28,
+      "R"
+    ],
+    "underground": [
+      0,
+      16,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      8,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      672,
+      "index03L"
+    ],
+    "endpointPos": [
+      0,
+      672,
+      "root"
+    ],
+    "entryGap": [
+      0.0001,
+      0,
+      "hairbacklower"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "index03L"
+    ]
+  },
+  "take__lower": {
+    "rotationStep": [
+      0.5201,
+      81,
+      "forearmR"
+    ],
+    "wristBend": [
+      36.1528,
+      234,
+      "R"
+    ],
+    "underground": [
+      0,
+      72,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      80,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      624,
+      "index03L"
+    ],
+    "endpointPos": [
+      0,
+      624,
+      "root"
+    ],
+    "entryGap": [
+      0.0001,
+      0,
+      "hairbacklower"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "index03L"
+    ]
+  },
+  "take__margin": {
+    "rotationStep": [
+      1.6099,
+      37,
+      "forearmL"
+    ],
+    "wristBend": [
+      41.1695,
+      496,
+      "L"
+    ],
+    "underground": [
+      0,
+      72,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      80,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      624,
+      "coathem"
+    ],
+    "endpointPos": [
+      0,
+      624,
+      "root"
+    ],
+    "entryGap": [
+      0.0001,
+      0,
+      "middle03L"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "handL"
+    ]
+  },
+  "take__near": {
+    "rotationStep": [
+      0.4889,
+      79,
+      "upper_armR"
+    ],
+    "wristBend": [
+      23.4798,
+      24,
+      "R"
+    ],
+    "underground": [
+      0,
+      16,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      8,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      672,
+      "index03L"
+    ],
+    "endpointPos": [
+      0,
+      672,
+      "root"
+    ],
+    "entryGap": [
+      0.0001,
+      0,
+      "hairbacklower"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "index03L"
+    ]
+  },
+  "take__recall": {
+    "rotationStep": [
+      1.4542,
+      609,
+      "forearmL"
+    ],
+    "wristBend": [
+      53.241,
+      602,
+      "L"
+    ],
+    "underground": [
+      0,
+      16,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      144,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      720,
+      "index03L"
+    ],
+    "endpointPos": [
+      0,
+      720,
+      "root"
+    ],
+    "entryGap": [
+      0.0001,
+      0,
+      "middle03L"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "handL"
+    ]
+  },
+  "talk": {
+    "rotationStep": [
+      3.656,
+      18,
+      "forearmR"
+    ],
+    "wristBend": [
+      25.5683,
+      118,
+      "R"
+    ],
+    "underground": [
+      0,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      0,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      192,
+      "index03L"
+    ],
+    "endpointPos": [
+      0,
+      192,
+      "root"
+    ]
+  },
+  "talk__explain": {
+    "rotationStep": [
+      2.5688,
+      28,
+      "forearmL"
+    ],
+    "wristBend": [
+      24.0853,
+      48,
+      "L"
+    ],
+    "underground": [
+      0,
+      8,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      88,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      336,
+      "middle03R"
+    ],
+    "endpointPos": [
+      0,
+      336,
+      "root"
+    ],
+    "entryGap": [
+      0.0003,
+      0,
+      "arcforearmL"
+    ],
+    "entryAngle": [
+      0.0001,
+      0,
+      "forearmL"
+    ]
+  },
+  "talk__measure": {
+    "rotationStep": [
+      1.0492,
+      31,
+      "forearmL"
+    ],
+    "wristBend": [
+      49.5715,
+      180,
+      "L"
+    ],
+    "underground": [
+      0,
+      16,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      144,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      720,
+      "coathem"
+    ],
+    "endpointPos": [
+      0,
+      720,
+      "root"
+    ],
+    "entryGap": [
+      0.0003,
+      0,
+      "arcforearmR"
+    ],
+    "entryAngle": [
+      0.0001,
+      0,
+      "forearmL"
+    ]
+  },
+  "talk__point": {
+    "rotationStep": [
+      1.7693,
+      120,
+      "forearmR"
+    ],
+    "wristBend": [
+      61.9249,
+      256,
+      "R"
+    ],
+    "underground": [
+      0,
+      16,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      144,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      720,
+      "coathem"
+    ],
+    "endpointPos": [
+      0,
+      720,
+      "root"
+    ],
+    "entryGap": [
+      0.0003,
+      0,
+      "arcforearmR"
+    ],
+    "entryAngle": [
+      0.0001,
+      0,
+      "forearmL"
+    ]
+  },
+  "talk__recall": {
+    "rotationStep": [
+      2.6606,
+      118,
+      "forearmR"
+    ],
+    "wristBend": [
+      43.5843,
+      134,
+      "R"
+    ],
+    "underground": [
+      0,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      24,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      456,
+      "index03L"
+    ],
+    "endpointPos": [
+      0,
+      456,
+      "root"
+    ],
+    "entryGap": [
+      0.0003,
+      0,
+      "arcforearmR"
+    ],
+    "entryAngle": [
+      0.0001,
+      0,
+      "forearmL"
+    ]
+  },
+  "talk__share": {
+    "rotationStep": [
+      1.7344,
+      128,
+      "forearmL"
+    ],
+    "wristBend": [
+      41.2673,
+      154,
+      "L"
+    ],
+    "underground": [
+      0,
+      16,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      144,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      720,
+      "coathem"
+    ],
+    "endpointPos": [
+      0,
+      720,
+      "root"
+    ],
+    "entryGap": [
+      0.0003,
+      0,
+      "arcforearmR"
+    ],
+    "entryAngle": [
+      0.0001,
+      0,
+      "forearmL"
+    ]
+  },
+  "talk_sit": {
+    "rotationStep": [
+      4.7576,
+      35,
+      "forearmR"
+    ],
+    "wristBend": [
+      46.247,
+      178,
+      "R"
+    ],
+    "underground": [
+      -0.0001,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0002,
+      0,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      192,
+      "index03L"
+    ],
+    "endpointPos": [
+      0,
+      192,
+      "root"
+    ]
+  },
+  "talk_sit__explain": {
+    "rotationStep": [
+      3.2442,
+      47,
+      "forearmL"
+    ],
+    "wristBend": [
+      46.1254,
+      336,
+      "R"
+    ],
+    "underground": [
+      -0.0001,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0002,
+      0,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      336,
+      "middle03R"
+    ],
+    "endpointPos": [
+      0,
+      336,
+      "root"
+    ],
+    "entryGap": [
+      0.0002,
+      0,
+      "little03L"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "forearmL"
+    ]
+  },
+  "talk_sit__measure": {
+    "rotationStep": [
+      0.8086,
+      77,
+      "forearmR"
+    ],
+    "wristBend": [
+      49.5697,
+      182,
+      "L"
+    ],
+    "underground": [
+      -0.0001,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0002,
+      0,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      720,
+      "coathem"
+    ],
+    "endpointPos": [
+      0,
+      720,
+      "root"
+    ],
+    "entryGap": [
+      0.0002,
+      0,
+      "little03L"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "forearmL"
+    ]
+  },
+  "talk_sit__point": {
+    "rotationStep": [
+      1.8704,
+      417,
+      "forearmL"
+    ],
+    "wristBend": [
+      60.0286,
+      243,
+      "R"
+    ],
+    "underground": [
+      -0.0001,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0002,
+      0,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      720,
+      "coathem"
+    ],
+    "endpointPos": [
+      0,
+      720,
+      "root"
+    ],
+    "entryGap": [
+      0.0002,
+      0,
+      "little03L"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "forearmL"
+    ]
+  },
+  "talk_sit__recall": {
+    "rotationStep": [
+      3.0853,
+      114,
+      "forearmR"
+    ],
+    "wristBend": [
+      47.8007,
+      354,
+      "R"
+    ],
+    "underground": [
+      -0.0001,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0002,
+      0,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      456,
+      "index03L"
+    ],
+    "endpointPos": [
+      0,
+      456,
+      "root"
+    ],
+    "entryGap": [
+      0.0002,
+      0,
+      "little03L"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "forearmL"
+    ]
+  },
+  "talk_sit__share": {
+    "rotationStep": [
+      1.9955,
+      121,
+      "forearmL"
+    ],
+    "wristBend": [
+      48.4058,
+      580,
+      "L"
+    ],
+    "underground": [
+      -0.0001,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0002,
+      0,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      720,
+      "coathem"
+    ],
+    "endpointPos": [
+      0,
+      720,
+      "root"
+    ],
+    "entryGap": [
+      0.0002,
+      0,
+      "little03L"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "forearmL"
+    ]
+  },
+  "tidy": {
+    "rotationStep": [
+      0.6046,
+      98,
+      "handR"
+    ],
+    "wristBend": [
+      58.4987,
+      144,
+      "L"
+    ],
+    "underground": [
+      0.0665,
+      96,
+      "L"
+    ],
+    "groundError": [
+      0.0665,
+      96,
+      "L"
+    ],
+    "endpointAngle": [
+      0,
+      192,
+      "little02R"
+    ],
+    "endpointPos": [
+      0,
+      192,
+      "root"
+    ]
+  },
+  "tidy__circles": {
+    "rotationStep": [
+      0.5972,
+      38,
+      "handR"
+    ],
+    "wristBend": [
+      58.8628,
+      72,
+      "R"
+    ],
+    "underground": [
+      0.0662,
+      184,
+      "L"
+    ],
+    "groundError": [
+      0.0662,
+      184,
+      "L"
+    ],
+    "endpointAngle": [
+      0,
+      360,
+      "little02R"
+    ],
+    "endpointPos": [
+      0,
+      360,
+      "root"
+    ],
+    "entryGap": [
+      0.0001,
+      0,
+      "thumb03R"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "little02R"
+    ]
+  },
+  "tidy__dust": {
+    "rotationStep": [
+      3.2578,
+      162,
+      "middle02R"
+    ],
+    "wristBend": [
+      58.4987,
+      432,
+      "L"
+    ],
+    "underground": [
+      0.0621,
+      296,
+      "L"
+    ],
+    "groundError": [
+      0.0621,
+      296,
+      "L"
+    ],
+    "endpointAngle": [
+      0,
+      576,
+      "coathem"
+    ],
+    "endpointPos": [
+      0,
+      576,
+      "root"
+    ],
+    "entryGap": [
+      0.0001,
+      0,
+      "thumb03R"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "coathem"
+    ]
+  },
+  "tidy__lengthwise": {
+    "rotationStep": [
+      0.412,
+      7,
+      "handR"
+    ],
+    "wristBend": [
+      58.4987,
+      288,
+      "L"
+    ],
+    "underground": [
+      0.0598,
+      192,
+      "L"
+    ],
+    "groundError": [
+      0.0598,
+      192,
+      "L"
+    ],
+    "endpointAngle": [
+      0,
+      384,
+      "little02R"
+    ],
+    "endpointPos": [
+      0,
+      384,
+      "root"
+    ],
+    "entryGap": [
+      0.0001,
+      0,
+      "thumb03R"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "little02R"
+    ]
+  },
+  "tidy__pause": {
+    "rotationStep": [
+      5.566,
+      309,
+      "upper_armL"
+    ],
+    "wristBend": [
+      58.483,
+      350,
+      "L"
+    ],
+    "underground": [
+      0.0639,
+      248,
+      "L"
+    ],
+    "groundError": [
+      0.0639,
+      248,
+      "L"
+    ],
+    "endpointAngle": [
+      0,
+      480,
+      "little02R"
+    ],
+    "endpointPos": [
+      0,
+      480,
+      "root"
+    ],
+    "entryGap": [
+      0.0001,
+      0,
+      "ring03L"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "forearmL"
+    ]
+  },
+  "tidy__spot": {
+    "rotationStep": [
+      2.853,
+      461,
+      "ring02L"
+    ],
+    "wristBend": [
+      58.4599,
+      436,
+      "L"
+    ],
+    "underground": [
+      0.0642,
+      320,
+      "L"
+    ],
+    "groundError": [
+      0.0642,
+      320,
+      "L"
+    ],
+    "endpointAngle": [
+      0,
+      624,
+      "little02R"
+    ],
+    "endpointPos": [
+      0,
+      624,
+      "root"
+    ],
+    "entryGap": [
+      0.0001,
+      0,
+      "ring03L"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "forearmL"
+    ]
+  },
+  "tidy__swap": {
+    "rotationStep": [
+      1.3966,
+      144,
+      "forearmR"
+    ],
+    "wristBend": [
+      61.4023,
+      158,
+      "R"
+    ],
+    "underground": [
+      0.0634,
+      344,
+      "L"
+    ],
+    "groundError": [
+      0.0634,
+      344,
+      "L"
+    ],
+    "endpointAngle": [
+      0,
+      672,
+      "little02R"
+    ],
+    "endpointPos": [
+      0,
+      672,
+      "root"
+    ],
+    "entryGap": [
+      0.0001,
+      0,
+      "ring03L"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "forearmL"
+    ]
+  },
+  "turn": {
+    "rotationStep": [
+      0.5498,
+      115,
+      "forearmR"
+    ],
+    "wristBend": [
+      16.0853,
+      92,
+      "R"
+    ],
+    "underground": [
+      0.1068,
+      136,
+      "L"
+    ],
+    "groundError": [
+      0.1068,
+      136,
+      "L"
+    ]
+  },
+  "walk": {
+    "rotationStep": [
+      6.7681,
+      43,
+      "shinL"
+    ],
+    "wristBend": [
+      23.8304,
+      24,
+      "R"
+    ],
+    "underground": [
+      0.1389,
+      34,
+      "R"
+    ],
+    "groundError": [
+      0.1565,
+      28,
+      "R"
+    ],
+    "slide": [
+      0.7883,
+      4,
+      "L"
+    ],
+    "endpointAngle": [
+      0,
+      48,
+      "index03L"
+    ],
+    "endpointPos": [
+      0,
+      48,
+      "root"
+    ]
+  },
+  "walk__across": {
+    "rotationStep": [
+      6.7681,
+      139,
+      "shinL"
+    ],
+    "wristBend": [
+      24.549,
+      168,
+      "R"
+    ],
+    "underground": [
+      0.064,
+      130,
+      "R"
+    ],
+    "groundError": [
+      0.1565,
+      124,
+      "R"
+    ],
+    "slide": [
+      0.7883,
+      100,
+      "L"
+    ],
+    "endpointAngle": [
+      0,
+      288,
+      "index03L"
+    ],
+    "endpointPos": [
+      0,
+      288,
+      "root"
+    ],
+    "entryGap": [
+      0.0001,
+      0,
+      "middle02R"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "clavicleR"
+    ]
+  },
+  "walk__collar": {
+    "rotationStep": [
+      6.7681,
+      139,
+      "shinL"
+    ],
+    "wristBend": [
+      39.7437,
+      160,
+      "R"
+    ],
+    "underground": [
+      0.064,
+      130,
+      "R"
+    ],
+    "groundError": [
+      0.1565,
+      124,
+      "R"
+    ],
+    "slide": [
+      0.7883,
+      100,
+      "L"
+    ],
+    "endpointAngle": [
+      0,
+      288,
+      "index03L"
+    ],
+    "endpointPos": [
+      0,
+      288,
+      "root"
+    ],
+    "entryGap": [
+      0.0001,
+      0,
+      "middle02R"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "clavicleR"
+    ]
+  },
+  "walk__exhale": {
+    "rotationStep": [
+      6.7681,
+      139,
+      "shinL"
+    ],
+    "wristBend": [
+      32.6911,
+      96,
+      "L"
+    ],
+    "underground": [
+      0.064,
+      130,
+      "R"
+    ],
+    "groundError": [
+      0.1565,
+      124,
+      "R"
+    ],
+    "slide": [
+      0.7883,
+      100,
+      "L"
+    ],
+    "endpointAngle": [
+      0,
+      288,
+      "index03L"
+    ],
+    "endpointPos": [
+      0,
+      288,
+      "root"
+    ],
+    "entryGap": [
+      0.0001,
+      0,
+      "middle03L"
+    ],
+    "entryAngle": [
+      0.0001,
+      0,
+      "forearmL"
+    ]
+  },
+  "walk__gather": {
+    "rotationStep": [
+      6.7681,
+      139,
+      "shinL"
+    ],
+    "wristBend": [
+      27.0897,
+      112,
+      "R"
+    ],
+    "underground": [
+      0.064,
+      130,
+      "R"
+    ],
+    "groundError": [
+      0.1565,
+      124,
+      "R"
+    ],
+    "slide": [
+      0.7883,
+      100,
+      "L"
+    ],
+    "endpointAngle": [
+      0,
+      288,
+      "index03L"
+    ],
+    "endpointPos": [
+      0,
+      288,
+      "root"
+    ],
+    "entryGap": [
+      0.0001,
+      0,
+      "middle03L"
+    ],
+    "entryAngle": [
+      0.0001,
+      0,
+      "forearmL"
+    ]
+  },
+  "walk__hand": {
+    "rotationStep": [
+      6.7681,
+      139,
+      "shinL"
+    ],
+    "wristBend": [
+      33.0906,
+      218,
+      "R"
+    ],
+    "underground": [
+      0.064,
+      130,
+      "R"
+    ],
+    "groundError": [
+      0.1565,
+      124,
+      "R"
+    ],
+    "slide": [
+      0.7883,
+      100,
+      "L"
+    ],
+    "endpointAngle": [
+      0,
+      288,
+      "index03L"
+    ],
+    "endpointPos": [
+      0,
+      288,
+      "root"
+    ],
+    "entryGap": [
+      0.0001,
+      0,
+      "arcforearmR"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "forearmR"
+    ]
+  },
+  "walk__passing": {
+    "rotationStep": [
+      6.7681,
+      139,
+      "shinL"
+    ],
+    "wristBend": [
+      24.8156,
+      168,
+      "R"
+    ],
+    "underground": [
+      0.064,
+      130,
+      "R"
+    ],
+    "groundError": [
+      0.1565,
+      124,
+      "R"
+    ],
+    "slide": [
+      0.7883,
+      100,
+      "L"
+    ],
+    "endpointAngle": [
+      0,
+      288,
+      "index03L"
+    ],
+    "endpointPos": [
+      0,
+      288,
+      "root"
+    ],
+    "entryGap": [
+      0,
+      0,
+      "index03L"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "index03L"
+    ]
+  },
+  "walk__ponder": {
+    "rotationStep": [
+      6.7681,
+      139,
+      "shinL"
+    ],
+    "wristBend": [
+      24.1843,
+      192,
+      "L"
+    ],
+    "underground": [
+      0.064,
+      130,
+      "R"
+    ],
+    "groundError": [
+      0.1565,
+      124,
+      "R"
+    ],
+    "slide": [
+      0.7883,
+      100,
+      "L"
+    ],
+    "endpointAngle": [
+      0,
+      288,
+      "index03L"
+    ],
+    "endpointPos": [
+      0,
+      288,
+      "root"
+    ],
+    "entryGap": [
+      0.0001,
+      0,
+      "middle02R"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "clavicleR"
+    ]
+  },
+  "walk__rhythm": {
+    "rotationStep": [
+      6.7681,
+      139,
+      "shinL"
+    ],
+    "wristBend": [
+      34.5635,
+      96,
+      "R"
+    ],
+    "underground": [
+      0.064,
+      130,
+      "R"
+    ],
+    "groundError": [
+      0.1565,
+      124,
+      "R"
+    ],
+    "slide": [
+      0.7883,
+      100,
+      "L"
+    ],
+    "endpointAngle": [
+      0,
+      288,
+      "arcthighR"
+    ],
+    "endpointPos": [
+      0,
+      288,
+      "root"
+    ],
+    "entryGap": [
+      0.0001,
+      0,
+      "middle03L"
+    ],
+    "entryAngle": [
+      0.0001,
+      0,
+      "forearmL"
+    ]
+  },
+  "walk__sky": {
+    "rotationStep": [
+      6.7681,
+      139,
+      "shinL"
+    ],
+    "wristBend": [
+      24.2471,
+      96,
+      "L"
+    ],
+    "underground": [
+      0.064,
+      130,
+      "R"
+    ],
+    "groundError": [
+      0.1565,
+      124,
+      "R"
+    ],
+    "slide": [
+      0.7883,
+      100,
+      "L"
+    ],
+    "endpointAngle": [
+      0,
+      288,
+      "index03L"
+    ],
+    "endpointPos": [
+      0,
+      288,
+      "root"
+    ],
+    "entryGap": [
+      0,
+      0,
+      "middle03L"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "index03L"
+    ]
+  },
+  "walk__steps": {
+    "rotationStep": [
+      6.7681,
+      139,
+      "shinL"
+    ],
+    "wristBend": [
+      24.0277,
+      192,
+      "L"
+    ],
+    "underground": [
+      0.064,
+      130,
+      "R"
+    ],
+    "groundError": [
+      0.1565,
+      124,
+      "R"
+    ],
+    "slide": [
+      0.7883,
+      100,
+      "L"
+    ],
+    "endpointAngle": [
+      0,
+      288,
+      "index03L"
+    ],
+    "endpointPos": [
+      0,
+      288,
+      "root"
+    ],
+    "entryGap": [
+      0.0001,
+      0,
+      "middle02R"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "clavicleR"
+    ]
+  },
+  "walk__swing": {
+    "rotationStep": [
+      6.7681,
+      139,
+      "shinL"
+    ],
+    "wristBend": [
+      25.5879,
+      144,
+      "R"
+    ],
+    "underground": [
+      0.064,
+      130,
+      "R"
+    ],
+    "groundError": [
+      0.1565,
+      124,
+      "R"
+    ],
+    "slide": [
+      0.7883,
+      100,
+      "L"
+    ],
+    "endpointAngle": [
+      0,
+      288,
+      "arcthighR"
+    ],
+    "endpointPos": [
+      0,
+      288,
+      "root"
+    ],
+    "entryGap": [
+      0.0001,
+      0,
+      "middle03L"
+    ],
+    "entryAngle": [
+      0.0001,
+      0,
+      "forearmL"
+    ]
+  },
+  "wash": {
+    "rotationStep": [
+      1.6179,
+      160,
+      "handL"
+    ],
+    "wristBend": [
+      43.2307,
+      180,
+      "R"
+    ],
+    "underground": [
+      0,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      0,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      192,
+      "index02R"
+    ],
+    "endpointPos": [
+      0,
+      192,
+      "root"
+    ]
+  },
+  "wash__brow": {
+    "rotationStep": [
+      0.9951,
+      523,
+      "handR"
+    ],
+    "wristBend": [
+      43.2062,
+      586,
+      "R"
+    ],
+    "underground": [
+      0,
+      72,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      80,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      624,
+      "index02R"
+    ],
+    "endpointPos": [
+      0,
+      624,
+      "root"
+    ],
+    "entryGap": [
+      0.0001,
+      0,
+      "index03L"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "forearmL"
+    ]
+  },
+  "wash__dab": {
+    "rotationStep": [
+      1.473,
+      314,
+      "handR"
+    ],
+    "wristBend": [
+      43.2198,
+      360,
+      "R"
+    ],
+    "underground": [
+      0,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      0,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      384,
+      "index02R"
+    ],
+    "endpointPos": [
+      0,
+      384,
+      "root"
+    ],
+    "entryGap": [
+      0.0001,
+      0,
+      "index03L"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "forearmL"
+    ]
+  },
+  "wash__hands": {
+    "rotationStep": [
+      0.4235,
+      163,
+      "handL"
+    ],
+    "wristBend": [
+      47.1447,
+      422,
+      "L"
+    ],
+    "underground": [
+      0,
+      16,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      8,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      672,
+      "index02R"
+    ],
+    "endpointPos": [
+      0,
+      672,
+      "root"
+    ],
+    "entryGap": [
+      0.0001,
+      0,
+      "index03L"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "forearmL"
+    ]
+  },
+  "wash__neck": {
+    "rotationStep": [
+      1.0034,
+      461,
+      "handL"
+    ],
+    "wristBend": [
+      43.3177,
+      536,
+      "R"
+    ],
+    "underground": [
+      0,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      0,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      576,
+      "index02R"
+    ],
+    "endpointPos": [
+      0,
+      576,
+      "root"
+    ],
+    "entryGap": [
+      0.0001,
+      0,
+      "index03L"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "forearmL"
+    ]
+  },
+  "wash__press": {
+    "rotationStep": [
+      1.0787,
+      84,
+      "upper_armL"
+    ],
+    "wristBend": [
+      43.3658,
+      334,
+      "R"
+    ],
+    "underground": [
+      0,
+      8,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      72,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      360,
+      "index02R"
+    ],
+    "endpointPos": [
+      0,
+      360,
+      "root"
+    ],
+    "entryGap": [
+      0.0001,
+      0,
+      "index03L"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "forearmL"
+    ]
+  },
+  "wash__rest": {
+    "rotationStep": [
+      0.625,
+      411,
+      "forearmL"
+    ],
+    "wristBend": [
+      54.695,
+      384,
+      "L"
+    ],
+    "underground": [
+      0,
+      24,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      96,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      480,
+      "index02R"
+    ],
+    "endpointPos": [
+      0,
+      480,
+      "root"
+    ],
+    "entryGap": [
+      0.0001,
+      0,
+      "index03L"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "forearmL"
+    ]
+  },
+  "wave": {
+    "rotationStep": [
+      5.3509,
+      9,
+      "forearmR"
+    ],
+    "wristBend": [
+      54.4712,
+      62,
+      "R"
+    ],
+    "underground": [
+      0,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      0,
+      "R"
+    ]
+  },
+  "wave_sit": {
+    "rotationStep": [
+      3.652,
+      124,
+      "handR"
+    ],
+    "wristBend": [
+      54.9943,
+      62,
+      "R"
+    ],
+    "underground": [
+      -0.0001,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0002,
+      0,
+      "R"
+    ]
+  },
+  "window": {
+    "rotationStep": [
+      0.1606,
+      102,
+      "head"
+    ],
+    "wristBend": [
+      13.6363,
+      190,
+      "L"
+    ],
+    "underground": [
+      0,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      0,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      384,
+      "index03L"
+    ],
+    "endpointPos": [
+      0,
+      384,
+      "root"
+    ]
+  },
+  "window__below": {
+    "rotationStep": [
+      1.6126,
+      334,
+      "forearmL"
+    ],
+    "wristBend": [
+      47.5275,
+      160,
+      "R"
+    ],
+    "underground": [
+      0,
+      72,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      80,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      624,
+      "coathem"
+    ],
+    "endpointPos": [
+      0,
+      624,
+      "root"
+    ],
+    "entryGap": [
+      0.0001,
+      0,
+      "little01R"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "clavicleR"
+    ]
+  },
+  "window__fold": {
+    "rotationStep": [
+      0.9801,
+      53,
+      "handR"
+    ],
+    "wristBend": [
+      47.5275,
+      116,
+      "R"
+    ],
+    "underground": [
+      0,
+      24,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      96,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      480,
+      "coathem"
+    ],
+    "endpointPos": [
+      0,
+      480,
+      "root"
+    ],
+    "entryGap": [
+      0.0001,
+      0,
+      "little01R"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "clavicleR"
+    ]
+  },
+  "window__follow": {
+    "rotationStep": [
+      0.223,
+      64,
+      "head"
+    ],
+    "wristBend": [
+      14.3313,
+      200,
+      "L"
+    ],
+    "underground": [
+      0,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      0,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      576,
+      "index03L"
+    ],
+    "endpointPos": [
+      0,
+      576,
+      "root"
+    ],
+    "entryGap": [
+      0,
+      0,
+      "head"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "head"
+    ]
+  },
+  "window__shade": {
+    "rotationStep": [
+      2.4302,
+      58,
+      "forearmR"
+    ],
+    "wristBend": [
+      42.319,
+      502,
+      "R"
+    ],
+    "underground": [
+      0,
+      16,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      8,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      672,
+      "index03L"
+    ],
+    "endpointPos": [
+      0,
+      672,
+      "root"
+    ],
+    "entryGap": [
+      0.0001,
+      0,
+      "little01R"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "clavicleR"
+    ]
+  },
+  "window__track": {
+    "rotationStep": [
+      1.3438,
+      36,
+      "forearmL"
+    ],
+    "wristBend": [
+      48.0925,
+      610,
+      "L"
+    ],
+    "underground": [
+      0,
+      16,
+      "L"
+    ],
+    "groundError": [
+      0.0001,
+      144,
+      "R"
+    ],
+    "endpointAngle": [
+      0,
+      720,
+      "middle03R"
+    ],
+    "endpointPos": [
+      0,
+      720,
+      "root"
+    ],
+    "entryGap": [
+      0.0001,
+      0,
+      "index01L"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "clavicleL"
+    ]
+  },
+  "write": {
+    "rotationStep": [
+      0.934,
+      61,
+      "forearmR"
+    ],
+    "wristBend": [
+      27.8445,
+      336,
+      "L"
+    ],
+    "underground": [
+      -0.0001,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0002,
+      0,
+      "R"
+    ],
+    "fingerBelowL": [
+      0.085,
+      294,
+      null
+    ],
+    "pressGap": [
+      0.1867,
+      276,
+      null
+    ],
+    "nibBelow": [
+      0.0169,
+      46,
+      null
+    ],
+    "lift": [
+      21.8542,
+      290,
+      null
+    ],
+    "fingerBelowR": [
+      -2.7121,
+      78,
+      null
+    ],
+    "seatDepth": [
+      0.2386,
+      0,
+      [
+        -0.0273,
+        0.032
+      ]
+    ],
+    "seatGap": [
+      -0.2386,
+      0,
+      null
+    ],
+    "traceError": [
+      0.2218,
+      232,
+      null
+    ],
+    "endpointAngle": [
+      0,
+      336,
+      "index01R"
+    ],
+    "endpointPos": [
+      0,
+      336,
+      "root"
+    ]
+  },
+  "write__alt_axes": {
+    "rotationStep": [
+      0.7462,
+      24,
+      "forearmR"
+    ],
+    "wristBend": [
+      28.4512,
+      292,
+      "R"
+    ],
+    "underground": [
+      -0.0001,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0002,
+      0,
+      "R"
+    ],
+    "fingerBelowL": [
+      0.1632,
+      660,
+      null
+    ],
+    "pressGap": [
+      0.2207,
+      438,
+      null
+    ],
+    "nibBelow": [
+      0.2194,
+      332,
+      null
+    ],
+    "lift": [
+      33.0238,
+      38,
+      null
+    ],
+    "fingerBelowR": [
+      -2.8216,
+      258,
+      null
+    ],
+    "traceError": [
+      0.2684,
+      314,
+      null
+    ],
+    "endpointAngle": [
+      0,
+      672,
+      "index01R"
+    ],
+    "endpointPos": [
+      0,
+      672,
+      "root"
+    ],
+    "entryGap": [
+      0,
+      0,
+      "root"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "index01R"
+    ]
+  },
+  "write__alt_base": {
+    "rotationStep": [
+      0.5941,
+      173,
+      "forearmR"
+    ],
+    "wristBend": [
+      27.8898,
+      570,
+      "L"
+    ],
+    "underground": [
+      -0.0001,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0002,
+      8,
+      "R"
+    ],
+    "fingerBelowL": [
+      0.1532,
+      246,
+      null
+    ],
+    "pressGap": [
+      0.2026,
+      438,
+      null
+    ],
+    "nibBelow": [
+      0.349,
+      138,
+      null
+    ],
+    "lift": [
+      33.1085,
+      32,
+      null
+    ],
+    "fingerBelowR": [
+      -2.6215,
+      240,
+      null
+    ],
+    "traceError": [
+      0.379,
+      138,
+      null
+    ],
+    "endpointAngle": [
+      0,
+      576,
+      "index01R"
+    ],
+    "endpointPos": [
+      0,
+      576,
+      "root"
+    ],
+    "entryGap": [
+      0,
+      0,
+      "root"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "index01R"
+    ]
+  },
+  "write__alt_origin": {
+    "rotationStep": [
+      0.5757,
+      24,
+      "forearmR"
+    ],
+    "wristBend": [
+      27.8912,
+      664,
+      "L"
+    ],
+    "underground": [
+      -0.0001,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0002,
+      0,
+      "R"
+    ],
+    "fingerBelowL": [
+      0.1398,
+      336,
+      null
+    ],
+    "pressGap": [
+      0.206,
+      60,
+      null
+    ],
+    "nibBelow": [
+      0.2048,
+      176,
+      null
+    ],
+    "lift": [
+      33.0275,
+      38,
+      null
+    ],
+    "fingerBelowR": [
+      -2.7,
+      264,
+      null
+    ],
+    "traceError": [
+      0.2934,
+      110,
+      null
+    ],
+    "endpointAngle": [
+      0,
+      672,
+      "index01R"
+    ],
+    "endpointPos": [
+      0,
+      672,
+      "root"
+    ],
+    "entryGap": [
+      0,
+      0,
+      "root"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "index01R"
+    ]
+  },
+  "write__alt_result": {
+    "rotationStep": [
+      0.6733,
+      21,
+      "forearmR"
+    ],
+    "wristBend": [
+      27.8898,
+      570,
+      "L"
+    ],
+    "underground": [
+      -0.0001,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0002,
+      8,
+      "R"
+    ],
+    "fingerBelowL": [
+      0.1532,
+      246,
+      null
+    ],
+    "pressGap": [
+      0.2026,
+      438,
+      null
+    ],
+    "nibBelow": [
+      0.1962,
+      136,
+      null
+    ],
+    "lift": [
+      33.1028,
+      32,
+      null
+    ],
+    "fingerBelowR": [
+      -2.7315,
+      252,
+      null
+    ],
+    "traceError": [
+      0.2455,
+      398,
+      null
+    ],
+    "endpointAngle": [
+      0,
+      576,
+      "index01R"
+    ],
+    "endpointPos": [
+      0,
+      576,
+      "root"
+    ],
+    "entryGap": [
+      0,
+      0,
+      "root"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "index01R"
+    ]
+  },
+  "write__axes": {
+    "rotationStep": [
+      1.0417,
+      509,
+      "forearmR"
+    ],
+    "wristBend": [
+      28.4712,
+      290,
+      "R"
+    ],
+    "underground": [
+      -0.0001,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0002,
+      0,
+      "R"
+    ],
+    "fingerBelowL": [
+      0.1632,
+      660,
+      null
+    ],
+    "pressGap": [
+      0.2207,
+      438,
+      null
+    ],
+    "nibBelow": [
+      0.2142,
+      186,
+      null
+    ],
+    "lift": [
+      33.0238,
+      38,
+      null
+    ],
+    "fingerBelowR": [
+      -2.8407,
+      528,
+      null
+    ],
+    "traceError": [
+      0.2624,
+      312,
+      null
+    ],
+    "endpointAngle": [
+      0,
+      672,
+      "index01R"
+    ],
+    "endpointPos": [
+      0,
+      672,
+      "root"
+    ],
+    "entryGap": [
+      0,
+      0,
+      "root"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "index01R"
+    ]
+  },
+  "write__count": {
+    "rotationStep": [
+      3.7207,
+      330,
+      "little02L"
+    ],
+    "wristBend": [
+      37.4578,
+      420,
+      "L"
+    ],
+    "underground": [
+      -0.0001,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0002,
+      0,
+      "R"
+    ],
+    "fingerBelowL": [
+      0.1345,
+      18,
+      null
+    ],
+    "pressGap": [
+      0.146,
+      30,
+      null
+    ],
+    "nibBelow": [
+      -8.8479,
+      12,
+      null
+    ],
+    "lift": [
+      30.5265,
+      336,
+      null
+    ],
+    "fingerBelowR": [
+      -8.7662,
+      228,
+      null
+    ],
+    "endpointAngle": [
+      0,
+      672,
+      "index01R"
+    ],
+    "endpointPos": [
+      0,
+      672,
+      "root"
+    ],
+    "entryGap": [
+      0.0002,
+      0,
+      "middle03L"
+    ],
+    "entryAngle": [
+      0.0001,
+      0,
+      "forearmL"
+    ]
+  },
+  "write__origin": {
+    "rotationStep": [
+      0.5379,
+      20,
+      "forearmR"
+    ],
+    "wristBend": [
+      27.8898,
+      570,
+      "L"
+    ],
+    "underground": [
+      -0.0001,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0002,
+      8,
+      "R"
+    ],
+    "fingerBelowL": [
+      0.1532,
+      246,
+      null
+    ],
+    "pressGap": [
+      0.2026,
+      438,
+      null
+    ],
+    "nibBelow": [
+      0.2758,
+      340,
+      null
+    ],
+    "lift": [
+      33.1053,
+      32,
+      null
+    ],
+    "fingerBelowR": [
+      -2.6973,
+      432,
+      null
+    ],
+    "traceError": [
+      0.282,
+      340,
+      null
+    ],
+    "endpointAngle": [
+      0,
+      576,
+      "index01R"
+    ],
+    "endpointPos": [
+      0,
+      576,
+      "root"
+    ],
+    "entryGap": [
+      0,
+      0,
+      "root"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "index01R"
+    ]
+  },
+  "write__page": {
+    "rotationStep": [
+      8.8975,
+      216,
+      "sheetnotes0"
+    ],
+    "wristBend": [
+      61.0843,
+      122,
+      "L"
+    ],
+    "underground": [
+      -0.0001,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0002,
+      0,
+      "R"
+    ],
+    "fingerBelowL": [
+      0.0816,
+      234,
+      null
+    ],
+    "pressGap": [
+      0.0742,
+      12,
+      null
+    ],
+    "nibBelow": [
+      -8.8287,
+      4,
+      null
+    ],
+    "lift": [
+      181.6215,
+      148,
+      null
+    ],
+    "fingerBelowR": [
+      -12.0392,
+      6,
+      null
+    ],
+    "pageGap": [
+      0.6364,
+      72,
+      null
+    ],
+    "endpointAngle": [
+      0,
+      240,
+      "index01R"
+    ],
+    "endpointPos": [
+      0,
+      240,
+      "root"
+    ],
+    "entryGap": [
+      0,
+      0,
+      "little03L"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "index01R"
+    ]
+  },
+  "write__rest": {
+    "rotationStep": [
+      1.49,
+      98,
+      "forearmL"
+    ],
+    "wristBend": [
+      40.49,
+      304,
+      "L"
+    ],
+    "underground": [
+      -0.0001,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0002,
+      0,
+      "R"
+    ],
+    "fingerBelowL": [
+      0.125,
+      12,
+      null
+    ],
+    "pressGap": [
+      0.0911,
+      612,
+      null
+    ],
+    "nibBelow": [
+      -5.4907,
+      266,
+      null
+    ],
+    "lift": [
+      17.5676,
+      400,
+      null
+    ],
+    "fingerBelowR": [
+      -3.9823,
+      282,
+      null
+    ],
+    "jawTouch": [
+      0.5426,
+      354,
+      "L"
+    ],
+    "endpointAngle": [
+      0,
+      672,
+      "index01R"
+    ],
+    "endpointPos": [
+      0,
+      672,
+      "root"
+    ],
+    "entryGap": [
+      0.0002,
+      0,
+      "middle03L"
+    ],
+    "entryAngle": [
+      0.0001,
+      0,
+      "forearmL"
+    ]
+  },
+  "write__result": {
+    "rotationStep": [
+      0.6879,
+      21,
+      "forearmR"
+    ],
+    "wristBend": [
+      27.8912,
+      664,
+      "L"
+    ],
+    "underground": [
+      -0.0001,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0002,
+      0,
+      "R"
+    ],
+    "fingerBelowL": [
+      0.1398,
+      336,
+      null
+    ],
+    "pressGap": [
+      0.206,
+      60,
+      null
+    ],
+    "nibBelow": [
+      0.2294,
+      340,
+      null
+    ],
+    "lift": [
+      32.9552,
+      36,
+      null
+    ],
+    "fingerBelowR": [
+      -2.6972,
+      504,
+      null
+    ],
+    "traceError": [
+      0.2546,
+      100,
+      null
+    ],
+    "endpointAngle": [
+      0,
+      672,
+      "index01R"
+    ],
+    "endpointPos": [
+      0,
+      672,
+      "root"
+    ],
+    "entryGap": [
+      0,
+      0,
+      "root"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "index01R"
+    ]
+  },
+  "write__review": {
+    "rotationStep": [
+      0.8205,
+      205,
+      "forearmR"
+    ],
+    "wristBend": [
+      27.9082,
+      610,
+      "L"
+    ],
+    "underground": [
+      -0.0001,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0002,
+      0,
+      "R"
+    ],
+    "fingerBelowL": [
+      0.1451,
+      372,
+      null
+    ],
+    "pressGap": [
+      0.1924,
+      30,
+      null
+    ],
+    "nibBelow": [
+      -8.8332,
+      4,
+      null
+    ],
+    "lift": [
+      21.5386,
+      212,
+      null
+    ],
+    "fingerBelowR": [
+      -10.7289,
+      258,
+      null
+    ],
+    "endpointAngle": [
+      0,
+      624,
+      "index01R"
+    ],
+    "endpointPos": [
+      0,
+      624,
+      "root"
+    ],
+    "entryGap": [
+      0,
+      0,
+      "root"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "index01R"
+    ]
+  },
+  "write__think": {
+    "rotationStep": [
+      0.6901,
+      86,
+      "forearmR"
+    ],
+    "wristBend": [
+      38.0474,
+      212,
+      "L"
+    ],
+    "underground": [
+      -0.0001,
+      0,
+      "L"
+    ],
+    "groundError": [
+      0.0002,
+      8,
+      "R"
+    ],
+    "fingerBelowL": [
+      0.1376,
+      330,
+      null
+    ],
+    "pressGap": [
+      0.2098,
+      492,
+      null
+    ],
+    "nibBelow": [
+      -8.7456,
+      524,
+      null
+    ],
+    "lift": [
+      151.5294,
+      242,
+      null
+    ],
+    "fingerBelowR": [
+      -11.8285,
+      30,
+      null
+    ],
+    "endpointAngle": [
+      0,
+      576,
+      "index01R"
+    ],
+    "endpointPos": [
+      0,
+      576,
+      "root"
+    ],
+    "entryGap": [
+      0,
+      0,
+      "root"
+    ],
+    "entryAngle": [
+      0,
+      0,
+      "index01R"
+    ]
+  }
+}

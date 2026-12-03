@@ -1,0 +1,46 @@
+{
+  "entry": "file://打开3D.html",
+  "network": "offline",
+  "results": [
+    {
+      "id": "staples",
+      "serial": 22,
+      "rate": 30,
+      "paid": "buy__thanks",
+      "restored": "buy__thanks",
+      "debit": -7,
+      "item": "raw-basic",
+      "itemCount": 1
+    },
+    {
+      "id": "staples",
+      "serial": 22,
+      "rate": 120,
+      "paid": "buy__thanks",
+      "restored": "buy__thanks",
+      "debit": -7,
+      "item": "raw-basic",
+      "itemCount": 1
+    },
+    {
+      "id": "buy-novel",
+      "serial": 37,
+      "rate": 1,
+      "paid": "buy__receipt",
+      "restored": "buy__receipt",
+      "debit": -35,
+      "item": "novel",
+      "itemCount": 1
+    },
+    {
+      "id": "buy-lunch",
+      "serial": 314,
+      "rate": 1,
+      "paid": "buy__clarify",
+      "restored": "buy__clarify",
+      "debit": -12,
+      "item": "hot-lunch",
+      "itemCount": 1
+    }
+  ]
+}
