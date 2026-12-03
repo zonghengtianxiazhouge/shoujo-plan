@@ -47,6 +47,7 @@ export class Playback {
     const change=jump || !old || old.place!==shot.place || old.anchor!==shot.anchor ||
       posture(old,this.clips)!==posture(shot,this.clips);
     const resume=this.interrupted;
+    const played=this.key===key && prev && v.time>=prev.time ? this.time+this.initial : 0;
     this.interrupted=jump||!old||this.bridges.length?undefined:{seed:this.seed,elapsed:this.time+this.initial};
     this.seed=seed;this.round=-1;
     this.bridges=[];
@@ -71,7 +72,15 @@ export class Playback {
     else if (jump || run && run.started!==run.segmentStart) {
       const m=this.clips[shot.sequence[0]!];
       const cycle=m?.loop||transfer(shot.sequence[0]??"")?period:m?.seconds??0;
-      this.initial=town.journey ? town.journey.legProgress*town.journey.legMs/1000/Math.max(1,v.rate)
+      if(shot.checkoutStart!==undefined && run){
+        const part=run.progress-shot.checkoutStart;
+        const local=part/(1-shot.checkoutStart);
+        // The till can last longer than one deck. Compressing it to 120 s
+        // must not rewind a completed payment into the opening gesture.
+        this.plan(shot,0);
+        const seconds=part*(run.due-run.started)/1000/Math.max(1,v.rate);
+        this.initial=Math.max(local*cycle,Math.min(seconds,this.beats[0]!.end),played);
+      }else this.initial=town.journey ? town.journey.legProgress*town.journey.legMs/1000/Math.max(1,v.rate)
         : (run?.progress??0)*cycle;
     }
     this.key=key;this.shot=shot;
@@ -79,6 +88,12 @@ export class Playback {
   }
   get current(){return this.shot!;}
   seek(seconds:number) {this.initial=0;this.time=seconds;this.bridges=[];}
+  private plan(shot:Shot,round:number) {
+    const town=this.moment!.town;
+    this.beats=compose(this.clips,shot.sequence,this.seed,round,town.action!.serial%2,
+      setting(shot.place,shot.anchor,shot.sequence),town.expression==="Tired");
+    this.round=round;
+  }
   advance(dt:number):Cue & {elapsed:number;glance?:number;ink?:readonly string[]} {
     if(!this.moment!.paused)this.time+=dt;
     while(this.bridges[0] && this.time>=this.bridges[0].seconds)
@@ -91,12 +106,7 @@ export class Playback {
     if(!this.moment!.town.action)return {shot,clip,seconds:elapsed%m.seconds,elapsed};
     if(!m.loop&&!transfer(clip))return {shot,clip,seconds:Math.min(elapsed,m.seconds),elapsed};
     const round=Math.floor(elapsed/period);
-    if(round!==this.round){
-      const town=this.moment!.town;
-      this.beats=compose(this.clips,shot.sequence,this.seed,round,town.action!.serial%2,
-        setting(shot.place,shot.anchor,shot.sequence),town.expression==="Tired");
-      this.round=round;
-    }
+    if(round!==this.round)this.plan(shot,round);
     return {shot,elapsed,...sample(this.clips,this.beats,elapsed%period)};
   }
 }

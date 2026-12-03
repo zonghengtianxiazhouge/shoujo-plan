@@ -5,8 +5,42 @@ import {writeRuntimeCache} from "../../src/storage/schemas.ts";
 import {go,manualSave,loadFile,settings,checkpoint} from "../frontend-browser.mjs";
 import {browserRun,wait,out,report} from "./harness.mjs";
 
-const {t,e,origin,samples}=samplesAt([73,263.8,728.75,809,865,1094.3,1110,1173,1546,8422,14098]);
+const {t,e,origin,samples}=samplesAt([73,263.8,728.75,809,865,1094.3,1096.25,1097.625,1110,1173,1546,8422,14098]);
 const {clips}=JSON.parse(await readFile("assets/life3d/motions.json"));
+await browserRun(async(page,base)=>{
+  const el=s=>page.locator(s);
+  // The real player polls every 500 ms. Drive its clock and rendered frames
+  // together so GPU speed cannot turn the continuous case into a >2 s seek.
+  await page.clock.install();
+  await page.clock.pauseAt(new Date(Date.now()+1000));
+  await page.goto(base+"life.html?meter");
+  await el("canvas[data-inventory]").waitFor();
+  const frames=async n=>{
+    for(let i=0;i<n;i++)await page.clock.fastForward(100);
+    return page.evaluate(()=>window.current);
+  };
+  const start30=async (m,action)=>{
+    await loadFile(page,samples.get(m));
+    await go(page,"observe");
+    await el("#speed").selectOption("30");
+    const f=await frames(1);
+    assert.deepEqual([f.action,f.rate],[action,30]);
+  };
+  await start30(263.8,"eat-home");
+  await page.clock.fastForward(3000);
+  const skipped=await frames(1);
+  assert.equal(skipped.family,"sleep");
+  await start30(263.8,"eat-home");
+  assert.equal((await frames(30)).clip,"rise");
+  assert.equal((await frames(20)).clip,"lie_down");
+  assert.equal((await frames(40)).family,"sleep");
+  await page.screenshot({path:out+"/04-sleep.jpg",quality:94});
+  await start30(728.75,"sleep");
+  assert.equal((await frames(35)).clip,"get_up");
+  assert.equal((await frames(40)).clip,"drink");
+  await report("transitions",await page.evaluate(()=>window.events));
+},{width:960,height:640});
+
 await browserRun(async(page,base,context)=>{
   const el=s=>page.locator(s);
   const screenshot=async name=>{
@@ -54,11 +88,6 @@ await browserRun(async(page,base,context)=>{
   assert.equal(privateShot.visible,false);assert.deepEqual(privateShot.props,[]);
   assert.ok(await el(".scene-lenses").isHidden());
   await screenshot("03-privacy");
-  await at(263.8,{action:"eat-home"});await preset(30);
-  await wait(page,{clip:"lie_down"});await wait(page,{family:"sleep"});
-  await screenshot("04-sleep");
-  await at(728.75,{action:"sleep"});await preset(30);
-  await wait(page,{clip:"get_up"});await wait(page,{clip:"drink"});
   await at(809,{action:"idle"});await preset(120);
   await wait(page,{place:"street",family:"walk"});await screenshot("05-depart");
   await wait(page,{place:"school",family:"walk"});await screenshot("06-gate");
@@ -67,6 +96,9 @@ await browserRun(async(page,base,context)=>{
   assert.ok(lesson.peers>=1);await screenshot("07-lesson");
   await at(1094.3,{action:"staples",family:"choose"});await screenshot("08-choose");
   await preset(30);await wait(page,{action:"staples",clip:"buy"});await screenshot("09-counter");
+  await at(1096.25,{action:"staples",clip:"buy",anchor:"counter"});
+  const midway=await at(1097.625,{action:"staples",family:"buy",anchor:"counter"});
+  assert.match(midway.clip,/^buy__/);
   await at(1110,{action:"listen-rain",rain:true});await screenshot("10-rain");
   await at(1173,{action:"afternoon-class",family:"drink_sit"});
   // No invented command to make Mio stop. Her own simulation interrupts this visit.

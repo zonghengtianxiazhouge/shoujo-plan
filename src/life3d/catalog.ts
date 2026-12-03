@@ -49,12 +49,14 @@ export interface Binding {
   anchor: string;
   sequence: readonly string[];
   generic?: string;
+  checkoutStart?: number;
 }
 const use = (anchor:string,...sequence:string[]): Binding => ({anchor, sequence});
 const notes = use("desk","write");
 const lesson = use("desk","lesson","write");
 const reading = use("desk","read","flip");
 const purchase = use("counter","buy");
+const checkout = {...purchase,checkoutStart:.45};
 const meal = use("table","eat");
 const discussion = ["listen_sit","talk_sit","gaze_sit"];
 const neutral = use("default","breathe");
@@ -113,11 +115,11 @@ export function shotFor(town: TownMoment) {
     if (place==="classroom" || place==="library") binding=use("desk","sit");
     if (place==="park") binding=use("bench","bench");
   }
-  if (action && ["staples","fresh","restock-soap"].includes(action.id) && action.progress<.45)
-    binding=use(place==="supermarket" && action.id==="fresh" ? "produce" :
+  if (action && ["staples","fresh","restock-soap"].includes(action.id))
+    binding=action.progress>=checkout.checkoutStart ? checkout : use(place==="supermarket" && action.id==="fresh" ? "produce" :
       place==="supermarket" && action.id==="restock-soap" ? "sundries" : "shelves","choose");
-  if(action && place==="convenience" && action.progress<.45 && ["buy-bento","milk","pudding"].includes(action.id))
-    binding=use(action.id==="buy-bento"?"shelves":"drinks","choose");
+  if(action && place==="convenience" && ["buy-bento","milk","pudding"].includes(action.id))
+    binding=action.progress>=checkout.checkoutStart ? checkout : use(action.id==="buy-bento"?"shelves":"drinks","choose");
   if(action && (action.id==="cook" || action.id==="cook-fresh") && action.progress<.35)
     binding=use("prep","cook_prep");
   if(action?.id==="tidy" && action.progress>=.58)

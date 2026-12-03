@@ -8,6 +8,90 @@ import {clips,places,config,moment,coverage} from "../tools/life3d/coverage.ts";
 import {contexts} from "../tools/life3d/decks.ts";
 import {Vector3} from "three";
 import {Spring} from "../src/life3d/drape.ts";
+import {officialTown} from "../src/app/town-session.ts";
+import {observeWorld} from "../src/observation/adapter.ts";
+import {readManualSave,writeManualSave} from "../src/storage/schemas.ts";
+
+function trajectory(rate:number) {
+  const game=officialTown();
+  let engine=game.start();
+  engine.setRate("online",rate);
+  const origin=engine.nowMs;
+  return {
+    at(minutes:number,load=false):Frame {
+      engine.advanceVirtual(origin+Math.round(minutes*60000)-engine.nowMs);
+      if(load)engine=game.restore(readManualSave(writeManualSave(engine.snapshot())));
+      const v=observeWorld(engine,game.config.life),town=v.town!;
+      return {...v,town,shot:shotFor(town)};
+    },
+    purchases:()=>engine.historyBetween(origin,engine.nowMs,new Set(["life.resource"]))
+      .map(e=>e.payload as {actor:string;source:string;resource:string;delta:number})
+      .filter(e=>e.actor==="lead"&&e.source==="purchase:staples"),
+  };
+}
+
+test("正式超市：柜台首帧、跨入口三秒及中途读档只定位本段，交易只结算一次",()=>{
+  const game=trajectory(1),p=new Playback(clips,places),gap=new Playback(clips,places);
+  const entry=1096.25;
+  const shelf=game.at(entry-2.5/60);
+  gap.update(shelf);
+  assert.equal(gap.advance(0).elapsed,shelf.town.action!.progress*period);
+  p.update(game.at(entry-.5/60));
+  assert.equal(p.current.anchor,"shelves");
+  const counter=game.at(entry);
+  assert.equal(counter.town.action!.id,"staples");
+  assert.equal(counter.town.action!.progress,.45);
+  assert.equal(p.update(counter),false);
+  const first=p.advance(0);
+  assert.deepEqual([first.shot.anchor,first.clip,first.elapsed],["counter","buy",0]);
+  p.reset();p.update(game.at(entry,true));
+  assert.deepEqual(p.advance(0),first);
+  assert.equal(gap.update(game.at(entry+.5/60)),true);
+  const late=gap.advance(0);
+  assert.equal(late.clip,"buy");assert.ok(Math.abs(late.elapsed-.5)<1e-8);
+  // At 1× the till lasts 165 s, longer than one deck. A just-finished
+  // payment must not reappear when that interval is mapped to 120 s.
+  assert.notEqual(p.advance(5).clip,"buy");
+  p.reset();p.update(game.at(entry+5/60,true));
+  assert.notEqual(p.advance(0).clip,"buy");
+  p.reset();p.update(game.at((entry+1099)/2,true));
+  const mid=p.advance(0);
+  assert.ok(Math.abs(mid.elapsed-period/2)<1e-8);
+  assert.match(mid.clip,/^buy__/);
+  assert.match(p.advance(period/2+.1).clip,/^buy__/);
+  assert.deepEqual(game.purchases(),[]);
+  p.update(game.at(1099,true));
+  assert.notEqual(p.current.anchor,"counter");
+  const entries=game.purchases();
+  assert.deepEqual(entries.map(e=>e.resource),["cny","raw-basic"]);
+  assert.ok(entries[0]!.delta<0);assert.equal(entries[1]!.delta,1);
+});
+
+test("正式晚饭到睡觉：30× 连续起身躺下，三秒慢帧、读档和 120× 直达睡姿",()=>{
+  const game=trajectory(30),p=new Playback(clips,places),gap=new Playback(clips,places);
+  const dinner=game.at(263.8);
+  assert.equal(dinner.town.action!.id,"eat-home");
+  gap.update(dinner);p.update(dinner);
+  for(let i=1;i<=6;i++){
+    const frame=game.at(263.8+i*.25);
+    assert.equal(p.update(frame),false);
+    if(i===6){
+      assert.equal(frame.town.action!.id,"sleep");
+      assert.equal(gap.update(frame),true);
+      assert.equal(familyOf(gap.advance(0).clip),"sleep");
+    }
+    p.advance(.5);
+  }
+  assert.equal(p.advance(0).clip,"rise");
+  assert.equal(p.advance(.5).clip,"lie_down");
+  assert.equal(familyOf(p.advance(4).clip),"sleep");
+  p.reset();p.update(game.at(265.3,true));
+  assert.deepEqual(p.advance(0),gap.advance(0));
+  const fast=trajectory(120);
+  p.reset();p.update(fast.at(264));
+  assert.equal(p.update(fast.at(265)),false);
+  assert.equal(familyOf(p.advance(0).clip),"sleep");
+});
 
 test("正式小镇各行动、两段选购、继承设施、入口和全部有向路段，都有尺度与可用动作",()=>{
   assert.deepEqual(Object.keys(bindings).sort(),Object.keys(config.actions).sort());
