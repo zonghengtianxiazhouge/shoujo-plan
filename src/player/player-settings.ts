@@ -2,6 +2,7 @@ import { discoverProviderModels, providerPresets, protocolLabels, protocols } fr
 import type { ModelEffort, ModelProtocol, ProviderConnection } from "../adapters/provider-api.ts";
 import type { Channel, ProviderTask, TaskConnections } from "../app/mio-connection.ts";
 import { TownSaveError } from "../content/town/simulation.ts";
+import { hasPrivateText } from "../core/private-text.ts";
 import { DAY_MS, maxClockRate } from "../core/clock.ts";
 import type { Observation } from "../observation/types.ts";
 import { createAppearance } from "./appearance.ts";
@@ -18,7 +19,7 @@ const channels = ["ordinary","wish"] as const;
 const rateChannels = ["online","offline"] as const;
 const taskRows = {
   ordinary:[["understand","理解"],["express","表达"],["daily","日记与整理"],["story","候选故事"]],
-  wish:[["plan","许愿规划"],["verify","方案复核"]],
+  wish:[["plan","神谕解析"],["verify","神谕验证"]],
 } as const;
 const allTasks=[...taskRows.ordinary,...taskRows.wish].map(([task])=>task);
 
@@ -83,14 +84,14 @@ const sections: Record<Category,string> = {
     <div class="settings-inline"><span>世界时钟</span><button type="button" id="pause-world">暂停时间</button></div>
     <label class="settings-field settings-rate"><span>在线倍率</span><input id="online-rate" type="number" min="0" max="${maxClockRate.online}" step="0.001" required></label>
     <label class="settings-field settings-rate"><span>离线倍率</span><input id="offline-rate" type="number" min="0" max="${maxClockRate.offline}" step="0.001" required></label>
-    <p class="settings-help">在线倍率为 0 到 ${maxClockRate.online}，离线倍率为 0 到 ${maxClockRate.offline}。离开页面后按离线倍率推进，单次最多七个虚拟日。纯程序补算会保留待生成的日记。</p></section>
+    <p class="settings-help">在线倍率为 0 到 ${maxClockRate.online}，离线倍率为 0 到 ${maxClockRate.offline}。离开页面后按离线倍率推进，单次最多七个虚拟日。不连接模型也能继续生活，尚未生成的日记会保留。</p></section>
     <section class="settings-group"><h3>观察方式</h3>
-      <label class="settings-toggle"><input type="checkbox" id="transparent-mode"><span>通透模式</span></label>
-      <p class="settings-help">在人物页看每个人的状态、目标和行动理由，在档案里读到事态背后的经历。关闭后只显示能从外界看到的生活。</p></section>
+      <label class="settings-toggle"><input type="checkbox" id="transparent-mode"><span>全知视角</span></label>
+      <p class="settings-help">在人物页查看身心状态、人际关系和心愿，在档案里回顾私下的经历。关闭后只显示能从外界看到的生活。</p></section>
     <section class="settings-group"><h3>推进时间</h3><div class="settings-actions">
       <button type="button" id="advance-hour">推进一小时</button><button type="button" id="advance-day">推进一天并写日记</button></div></section>`,
   models: `<p class="settings-intro">默认使用离线示例。验证模型或实际调用可能产生费用。密钥与交流内容仅发往你选择的服务；密钥不保存，刷新或读档后需重新连接。</p>
-    ${modelSection("ordinary","交流与日记")}${modelSection("wish","许愿规划")}`,
+    ${modelSection("ordinary","交流与日记")}${modelSection("wish","神谕解析")}`,
   appearance: `<section class="settings-group"><h3>阅读外观</h3>
     ${appearanceChoices("theme","主题",[["light","浅色"],["dark","深色"],["system","跟随系统"]])}
     ${appearanceChoices("text-size","文字大小",[["standard","标准"],["large","大字"]])}
@@ -108,7 +109,9 @@ const sections: Record<Category,string> = {
       <p id="cache-status" role="status" hidden></p><button type="button" id="restore-cache" hidden>用当前进度恢复运行缓存</button></section>`,
   advanced: `<section class="settings-group"><h3>扩展权能</h3>
     <label class="settings-toggle"><input id="extensions-enabled" type="checkbox"><span>启用本存档的扩展权能</span></label>
-    <p class="settings-help">扩展项需要单独授权。这个开关随存档保存。</p></section>`,
+    <p class="settings-help">扩展项需要单独授权。这个开关随存档保存。</p></section>
+    <details id="decision-debug" class="settings-group" hidden><summary>开发者调试：行动判定</summary><p>仅供检查模拟结果，不影响澪的选择。</p>
+      <label>人物 <select id="debug-actor"></select></label><pre id="debug-decision"></pre></details>`,
 };
 
 const disable = (element: HTMLButtonElement | HTMLInputElement, value: boolean) => {
@@ -151,9 +154,14 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
   let disposed = false;
   let pickingWallpaper = false;
   let wallpaperSequence = 0;
+  let debugWorld=world.game,debugStamp="";
   const glassTabs = createLiquidNavigation(node.querySelector<HTMLElement>(".settings-menu")!,
     tabs.map(tab=>({id:tab.dataset.settingsCategory!,node:tab})),()=>active,select);
 
+  function safeIssue(error:unknown,fallback:string){
+    if(!(error instanceof Error) || error.message.length>130 || hasPrivateText(error.message) || /https?:|[\n\r{}<>]/i.test(error.message))return fallback;
+    return error.message;
+  }
   function notice(where: Category, message: string) {
     notices[where] = message;
     if (where === active) setText(el("settings-note"), message);
@@ -211,7 +219,7 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
       refresh();
       message = await result;
       success = true;
-    } catch (error) { message = error instanceof Error ? error.message : "这次操作没有完成。"; }
+    } catch (error) { message = safeIssue(error,"这次操作没有完成，请检查设置后重试。"); }
     pending = undefined;
     if (disposed) return;
     changed(success ? kind : "update");
@@ -327,7 +335,7 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
           setText(el(id+"-model-list-note"),message);return message;
         }catch(error){
           clearList(from);
-          const message=(error instanceof Error?error.message:"读取模型列表失败")+"。仍可手动填写模型 ID。";
+          const message=(safeIssue(error,"读取模型列表失败"))+"。仍可手动填写模型 ID。";
           setText(el(id+"-model-list-note"),message);return message;
         }finally{discovering=undefined;}
       });
@@ -396,7 +404,7 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
       const stored = await appearance.setWallpaper(file);
       if (stored !== undefined && sequence === wallpaperSequence && !disposed) applied(stored,"已更新背景图片。");
     } catch (error) {
-      if (sequence === wallpaperSequence && !disposed) notice("appearance",error instanceof Error ? error.message : "未能读取这张图片。");
+      if (sequence === wallpaperSequence && !disposed) notice("appearance",safeIssue(error,"未能读取这张图片。"));
     } finally {
       if (sequence === wallpaperSequence && !disposed) { pickingWallpaper = false; refresh(); }
     }
@@ -455,6 +463,19 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
       setText(el("settings-note"),notices[active] ?? "");
     }
     input("transparent-mode").checked=world.transparent;
+    const debug=el<HTMLDetailsElement>("decision-debug"),actor=el<HTMLSelectElement>("debug-actor");
+    debug.hidden=!world.transparent;
+    if(!world.transparent || active!=="advanced"){if(debug.open)debug.open=false;}
+    if(debug.open){
+      if(!actor.length)actor.replaceChildren(...world.inspectorPeople().map(p=>new Option(p.name,p.id)));
+      const stamp=actor.value+":"+Math.floor(view.time/60000);
+      if(debugWorld!==world.game||debugStamp!==stamp){
+        debugWorld=world.game;debugStamp=stamp;
+        const d=world.inspectDecisionDebug(actor.value);
+        setText(el("debug-decision"),d?.rows.map(r=>r.label+"："+r.value).join("\n")||"暂无记录");
+      }
+    } else {debugStamp="";setText(el("debug-decision"),"");if(actor.length)actor.replaceChildren();}
+
     const working = Boolean(pending) || world.busy;
     const locked = working || world.ended;
     for (const channel of rateChannels) {
@@ -498,6 +519,7 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
     if (active === "advanced" && game) extensions.checked = game.powers().extensions;
   }
 
+  el("decision-debug").addEventListener("toggle",refresh);el("debug-actor").onchange=refresh;
   select("general");
   return { node, refresh, select, destroy() {
     disposed = true;
