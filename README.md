@@ -1,69 +1,135 @@
 # 少女计划 · Project Shoujo
 
-非商业、全年龄向的 AI 陪伴与虚拟生命模拟沙箱。在一座持续运转的虚构小镇里，观察和陪伴高中生朝仓澪。你可以和她说话，也可以逐步发现能影响世界的权能；游戏不会替你指定身份或使命。
+> 在一座平凡的小镇里，生活着一名叫作朝仓澪的少女。
 
-## 打开游戏
+**一款以观察、陪伴与自主生活为核心的 AI 虚拟生命模拟游戏。**
 
-双击 `dist/index.html`，或下载 Actions 的 `shoujo-player-html` 后打开 `index.html`。星期日傍晚，朝仓澪在公寓准备第二天的课。千夏、莉奈和诗织也在镇上按自己的安排生活。
+澪有自己的日程、朋友、烦恼与心愿。她会上学、做饭、读书，也会因为自己的经历而慢慢改变。即使你没有和她说话，小镇的生活也会继续。
 
-**想看见澪的日常？** 解压完整的 3D 试玩包，双击 `打开3D.html` 即可断网玩。原有本机进度和检片室仍用 `启动3D.cmd`（需要 Node.js 24）；两个入口之间用手动存档互通。从源码运行先执行 `git lfs pull`、`npm ci`、`npm run build:3d`。[镜头、存档和动作检片室](docs/architecture/life3d.md)
+你可以安静地观察她，偶尔和她聊聊，也可以尝试让她的生活发生一些改变。至于你是谁、你们会成为怎样的关系，以及这段故事最终会走向哪里，都留给相处的过程。
 
-- 离线日记按角色当天的已知经历撰写，不会联系模型服务。详见 [离线日记](docs/architecture/round2-offline-diary.md)。
-- 在「观察」页和澪说话，输入框左侧可展开交流记录，文字和 3D 共用草稿与历史；开启全知视角后可在观察里查看人物。小镇、日记与档案跟同一局世界更新。「小镇」显示地点、简短用途和澪的行走位置。想加速，在右上角选 6×、12×、24×、30×、60× 或输入最高 120× 的自定义倍率；也可在「设置 → 常规」推进一小时或一天。
-- 「权能」随实际权限开放降雨和赠予；可用后也能用自己的话发出「神谕」。登记了机会不代表澪一定会接受。设置、暂停和读档不用等引导。
-- 默认可断网玩。联网时在「设置 → 模型」中为交流、日记和神谕配置提供商与模型。浏览器阻拦跨域时，使用[本机转发](docs/architecture/p6-town.md#联网交流与许愿)。
-- GOOD END 后仍能继续。BAD END 会停在当时并留下人生档案；用「设置 → 存档」读回手动档。「档案」里的只读人生档案可以另行下载。
+![开发实录：澪在窗边准备第二天的课程](docs/assets/life3d/game/01-prepare.jpg)
 
-四条初始危机现在有各自的阶段和实际解决路线。人物也会根据自己的偏好、生活开支与亲身经历，形成新的近期目标；持续做同类事情会慢慢留下习惯和兴趣变化。普通观察仍从行动与交流理解她们，在「设置 → 常规」打开「全知视角」后，可在观察中展开人物状态，也能在档案回看已记录的变化；引擎评分只在显式开发模式中显示。
+*游戏开发中的实际场景截图。*
 
-「档案」可按日期回看重要经历、对话、日记、干预和结局。手动读档会另开人生分支，之前走过的日子保留为只读记录；只读档案的导入不会切换游戏进度。普通导出保留公开记录，全知导出另含已记录的状态与数值变化。较长或较早的分支请下载保存。[本轮三项 P1 交付与实测](docs/architecture/p1-integration-report.md) · [目标与人格演化](docs/architecture/p1-personal-goals.md)
+[快速试玩](#快速试玩) · [游戏特色](#游戏特色) · [开发进度](#开发进度) · [设计与开发文档](#设计与开发文档)
 
-设置按常规、模型、外观、存档、高级分栏。支持浅色／深色／跟随系统、大字、减少动效和本地背景图。切页保留草稿和阅读位置，不影响世界时钟。[纯文本前端与验收](docs/architecture/text-frontend.md) · [界面参考研究](docs/research/frontend-fabric-study.md)
+## 游戏特色
 
-在正文左右滑动可以翻页，导航里的玻璃胶囊会跟着手指移动。观察页以澪和当下场景为主，不额外列实时同场名单。[玻璃导航与横向换页](docs/architecture/ui-glass-motion.md) · [第二轮整体验收](docs/research/round2-integrated-acceptance.md)
+- **独立生活的少女** — 人物拥有自己的意愿、日程、身体状态、情绪、兴趣与人际关系。她不会因为玩家的出现而停止自己的生活，也不一定接受每一个建议。
+- **持续运转的小镇** — 学校、公寓、书店、咖啡厅、公园与街道构成一个共享时间、经济和空间的世界。人物实际行动，地点和事件彼此关联。
+- **场景与文字观察** — 通过实时 3D 场景观察澪的日常，也可以切换为纯文字。两种表现方式读取同一个模拟世界。
+- **交流与记忆** — 与澪交谈，逐渐积累共同的经历。回应与关系发展受到人物性格、处境和实际互动的影响。
+- **日记与人生档案** — 在日记中了解她眼中的生活，在档案中回顾走过的日子。手动读档可以从过去开启另一条时间线。
+- **自由的陪伴节奏** — 支持暂停、时间加速及离线生活推进。默认可离线运行，也可以按需要接入自己的 AI 模型。
 
-[正式小镇使用与参数](docs/architecture/p6-town.md) · [四人档案](docs/characters/town-cast.md) · [三个月实验](docs/architecture/p6-test-report.md)
+这里没有要求你完成的每日任务。澪的生活不是为玩家准备的一连串关卡，人物的选择也不只是对玩家指令的回应。
 
-2026-12-02 的三项 P0 补齐：离线按日结算模型、可分支的日常故事提案、独立的信任与依赖。已有模型连接的运行缓存重新打开后，会在待处理的日结提供「连接模型」和「改用纯程序继续」。[完整交付与实验报告](docs/architecture/p0-integration-report.md) · [原始模型记录与复现](research/p0/README.md)
+## 快速试玩
 
-旧澪校园档（`asakura-campus.v1`、`asakura-divine.v1`）从 `dist/index.html?mode=mio-campus` 打开；旧观察档从 `?mode=campus` 打开。不会把试验硬币自动换算成正式档人民币。
+项目目前处于持续开发中的可玩原型阶段，尚非正式发行版本。
 
-## P5 独立调试入口
+### 3D 场景版（推荐）
 
-构建后打开 `dist/p5/index.html`，或解压 Actions 的 `shoujo-p5-html` 后打开 `p5/index.html`。在「离线试验与手动存档」授予测试阶段，再通过独立入口直接干预或许愿。最终阶段的试验愿望「想给她一个小惊喜」会登记一个机会。推进时间后查看少女是否赴约及实际结果。两个页面可以互相导入手动存档。规划使用离线测试模型。
+取得完整 3D 试玩包后解压，双击 **`打开3D.html`**，使用支持 WebGL 2 的浏览器打开。不需要安装 Node.js，也不需要连接 AI 服务。
 
-「神权设置」中的扩展权能默认关闭。可在试验区授予「独立试验授权 · 少女知识」，再打开设置并点击「受保护试验项 · 少女知识 +1」。关闭设置后再次点击，知识值会保持原值。开关随手动存档保存。
+如果从源码构建，请先安装 Node.js 24 和 Git LFS，然后在仓库目录运行：
 
-[P5 产品设计（V0.6）](docs/design/v0.6/00_P5_神权与许愿.md) · [验收与复现](docs/architecture/p5-test-report.md) · [定向源码研究](docs/research/p5-source-study.md)
+```bash
+git lfs pull --include="assets/life3d/**"
+npm ci
+npm run pack:3d
+```
 
-## 从这里开始
+完整试玩目录为 `dist/少女计划/`。如需使用原有本机网址的进度、动作检片室或本机模型转发服务，可以按[3D 使用说明](docs/architecture/life3d.md)启动 `启动3D.cmd`；不同入口之间可通过手动存档迁移。
 
-- [P4 试玩、架构、参数、故障回归和 Flash 实测](docs/architecture/p4.md)
-- [P4 正式设计 V0.5](docs/design/v0.5/00_P4_模型交互记忆与日记.md)
-- [P3 动态故事系统设计与验收（V0.4）](docs/design/v0.4/00_P3_动态故事系统设计与验收.md)
-- [P3 转移与恢复约束](docs/design/v0.3/01_P3_转移与恢复约束.md)
-- [P3 因果、认知与故事筛选](docs/design/v0.3/02_P3_因果认知与故事筛选.md)
-- [P4 前置研究：角色表达、记忆与真实模型对照](docs/research/p4-expression-memory.md)（含原始数据与离线重放，不是正式游戏功能）
-- [P2 增量设计与验收（V0.3）](docs/design/v0.3/00_P2_虚拟生命模拟增量设计.md)
-- [完整设计基线（V0.2）](docs/design/v0.2/00_版本索引与变更记录.md)
-- [工程开发规范（AGENTS.md）](AGENTS.md)
-- [待定事项与下一阶段](docs/design/v0.2/07_待定问题与下一阶段.md)
+### 纯文字版
 
-## 打开调试台
+从仓库 [Actions](https://github.com/zonghengtianxiazhouge/shoujo-plan/actions) 中取得成功构建的 `shoujo-player-html` 产物，解压后打开 `index.html`；或从源码构建：
 
-打开 `dist/debug/index.html`，或下载 `shoujo-debug-html` 后解压并打开 `index.html`。点击「进入 P4 交流与日记试验场」，启用离线示例即可聊天和按虚拟日期读日记。首页仍可试玩 P3 借作业、书店与停课支线，底部保留 P2、P0/P1 和 P5 入口。原路径 `dist/index.html?mode=p1`、`?mode=p2`、`?mode=p3`、`?mode=p4` 继续使用各阶段原有缓存和存档。
+```bash
+npm ci
+npm run build
+```
 
-开发机使用 Node.js 24：运行 `npm ci`、`npm run check`，即可跑全阶段回归、七天生活与三个月加速，并生成 HTML 与可分析日志。详见 [P3 架构与参数](docs/architecture/p3.md)、[P3 实测报告](docs/architecture/p3-test-report.md)和 [P2 架构](docs/architecture/p2.md)。
+打开 `dist/index.html` 即可游玩。文字版不依赖 3D 资产，适合不支持 WebGL 2 的设备。
 
-## 基本原则
+### 可选：连接 AI 模型
 
-- 世界模拟与模型服务、表现层分离；不依赖模型也能推进客观世界。
-- 模型负责语义理解、角色表达，以及可配置的日结整理和事件建议；程序验证并维护事实。
-- 玩家入口是可离线直开的单文件文字游戏。
-- 优先可维护性、可复现性、测试和存档兼容；不为未确定的玩法提前构造复杂框架。
-- 三个月是初版测试窗口，而非引擎的固定寿命。
+不接入模型也可以推进小镇的生活。进入「设置 → 模型」后，可配置服务商、模型及思考等级，并为不同任务单独选择配置。支持预设服务商及自定义兼容接口；具体能力取决于所选服务。
 
-## 协作约定
+模型密钥不写入存档，刷新或读档后需要重新连接。真实模型调用可能产生费用；遇到浏览器跨域限制，可参考[本机转发说明](docs/architecture/p6-town.md#联网交流与许愿)。
 
-Chat 与项目所有者负责设计，Codex 实现与必要测试，使用 `codex/` 分支向 `main` 开 PR（禁止直推）；Dot 独立试玩、审查与合并。以仓库中的明确决策、版本记录和测试结果为准；不要把待定建议当成已定需求。
+## 开发进度
 
+**当前可玩：** 自主生活模拟、动态事件、人物交流与记忆、日记与历史档案、手动存读档、时间控制、3D 场景与动作、小镇地图，以及可选的多服务商模型接入。
+
+**第二轮体验优化：** 本版本加入日常旁白、离线日记、场景内交流、全知视角、开场与引导、玩家身份认知及离线回顾。开始新局后可逐步发现地图与权能，也可以跳过引导提示。观察界面可展开交流记录和全知人物状态，不另列同场人物。
+
+详细方向见[第二轮玩家体验设计](docs/design/player-experience-round2-2026-12-03.md)，实测与限制见[第二轮整体验收](docs/research/round2-integrated-acceptance.md)及 [PR #46](https://github.com/zonghengtianxiazhouge/shoujo-plan/pull/46)。付费模型的生成表现取决于所选服务；本轮验收不代表所有服务已经逐一实测。
+
+想了解实际运行效果，可以查看[3D 游戏录像与场景实测](docs/assets/life3d/validation.md)、[日常动作演示](docs/assets/life3d/longform.md)及[小镇地图说明](docs/architecture/town-map.md)。
+
+## 设计与开发文档
+
+<details>
+<summary>产品设计</summary>
+
+| 文档 | 内容 |
+| --- | --- |
+| [完整设计基线](docs/design/v0.2/00_版本索引与变更记录.md) | 世界、人物、时间、事件与核心机制 |
+| [第一轮玩家文案与信息呈现](docs/design/player-copy-and-presentation-2026-12-03.md) | 观察、交流、日记和档案的呈现原则 |
+| [第二轮玩家体验设计](docs/design/player-experience-round2-2026-12-03.md) | 最新确认的文案、交互和体验方向 |
+| [P2 虚拟生命模拟](docs/design/v0.3/00_P2_虚拟生命模拟增量设计.md) | 生活行为与模拟机制 |
+| [P3 动态故事](docs/design/v0.4/00_P3_动态故事系统设计与验收.md) | 事件链与因果规则 |
+| [P4 模型交互、记忆与日记](docs/design/v0.5/00_P4_模型交互记忆与日记.md) | 模型协议和人物认知 |
+| [P5 权能机制](docs/design/v0.6/00_P5_神权与许愿.md) | 权限、干预及验证 |
+
+历史文档中的称谓与玩法，以后续明确确认的修订为准。
+
+</details>
+
+<details>
+<summary>架构、实验与技术说明</summary>
+
+- [正式小镇](docs/architecture/p6-town.md) · [3D 观察](docs/architecture/life3d.md) · [地图](docs/architecture/town-map.md)
+- [人物目标与成长](docs/architecture/p1-personal-goals.md) · [P1 交付与实测](docs/architecture/p1-integration-report.md)
+- [前端](docs/architecture/text-frontend.md) · [玻璃导航与交互](docs/architecture/ui-glass-motion.md)
+- [P0 实验与回放](docs/architecture/p0-integration-report.md) · [原始实验记录](research/p0/README.md)
+- [P2 架构](docs/architecture/p2.md) · [P3 架构](docs/architecture/p3.md) · [P4 架构](docs/architecture/p4.md)
+- [P5 验收](docs/architecture/p5-test-report.md) · [长期模拟报告](docs/architecture/p6-test-report.md)
+
+</details>
+
+### 开发原则
+
+程序维护客观世界与统一时钟，AI 负责语义理解、角色表达及受约束的叙事建议。表现层不决定世界事实；角色只能使用自己可知的信息。模拟核心不依赖特定模型、渲染器或网络服务。
+
+优先保证人物自主性、确定性重放、存档兼容与可验证的因果关系，而不是一味堆叠功能。
+
+### 构建与测试
+
+```bash
+npm ci
+npm run check
+npm run test:browser
+```
+
+更多回归、历史回放与 3D 验收命令参见相应架构文档及 `package.json`。
+
+<details>
+<summary>开发者调试与历史入口</summary>
+
+- 调试台：`dist/debug/index.html`，或 Actions 中的 `shoujo-debug-html`。
+- 权能试验：`dist/p5/index.html`，参见 [P5 验收说明](docs/architecture/p5-test-report.md)。
+- 旧阶段入口：`dist/index.html?mode=p1`、`?mode=p2`、`?mode=p3`、`?mode=p4`。
+- 旧校园档：`dist/index.html?mode=mio-campus`；旧观察档：`?mode=campus`。旧试验货币不会自动转换为正式世界的货币。
+- 浏览器运行进度、手动存档与只读档案是不同的数据类型。手动读档会形成历史分支；只读档案导入不会覆盖当前世界。
+
+</details>
+
+### 协作
+
+遵循 [AGENTS.md](AGENTS.md)。Chat 与项目所有者负责产品设计和重大决策；Codex 实现并提交独立 PR；Dot 负责协调、独立试玩、审查和合并。未确认的玩法不擅自定稿，未通过实际验证的功能不声称已经交付。
+
+本项目为非商业、全年龄向的私人开发项目。仓库与资产的使用遵循现有授权边界；未声明对外开放的代码或美术许可。

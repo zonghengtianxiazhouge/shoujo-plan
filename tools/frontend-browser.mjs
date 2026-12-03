@@ -287,13 +287,19 @@ async function checkPreferences(page) {
   await page.locator("#pause-world").click();
   assert.equal(await page.locator("#clock-pause").getAttribute("aria-pressed"), "true");
   const initial = await manualSave(page);
-  await go(page, "observe");
-  const before = await page.locator("#prose").evaluate(el => ({
-    size: parseFloat(getComputedStyle(el).fontSize), background: getComputedStyle(document.body).backgroundColor,
-  }));
-  const picture = await page.locator(".location-symbol").screenshot();
   await settings(page, "appearance");
   const choose = (name, value) => page.locator('label:has(input[name="' + name + '"][value="' + value + '"])').click();
+  await choose("theme", "light");
+  await choose("text-size", "standard");
+  await go(page, "observe");
+  await settled(page);
+  const sample = () => page.locator("#page-observe:not([hidden]):not([inert]) #prose p").first().evaluate(el => ({
+    size: parseFloat(getComputedStyle(el).fontSize), background: getComputedStyle(document.body).backgroundColor,
+  }));
+  await page.locator("#page-observe:not([hidden]):not([inert]) #prose p").first().waitFor();
+  const before = await sample();
+  const picture = await page.locator(".location-symbol").screenshot();
+  await settings(page, "appearance");
   await choose("theme", "dark");
   await choose("text-size", "large");
   await choose("motion", "reduced");
@@ -306,10 +312,11 @@ async function checkPreferences(page) {
   const prefs = await page.evaluate(key => JSON.parse(localStorage.getItem(key)), APPEARANCE_KEY);
   assert.deepEqual(prefs, { version: 1, theme: "dark", textSize: "large", motion: "reduced", wallpaper: source });
   assert.deepEqual((await motionSample(page, "observe")).transitions, []);
-  const after = await page.locator("#prose").evaluate(el => ({
-    size: parseFloat(getComputedStyle(el).fontSize), background: getComputedStyle(document.body).backgroundColor,
-  }));
-  assert.ok(after.size > before.size);
+  await settled(page);
+  await page.locator("html[data-theme=dark][data-text-size=large]").waitFor();
+  await page.locator("#page-observe:not([hidden]):not([inert]) #prose p").first().waitFor();
+  const after = await sample();
+  assert.ok(after.size > before.size, `Visible text size should increase: ${before.size} → ${after.size}`);
   assert.notEqual(after.background, before.background);
   const afterPrefs = await manualSave(page);
   assert.equal(afterPrefs, initial, "reading preferences leave the paused game save byte-for-byte identical");

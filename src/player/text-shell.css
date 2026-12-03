@@ -1,5 +1,6 @@
 /* The reading surfaces stay opaque. The frame, navigation and small controls share the glass finish. */
-:is(html[data-text-shell],html:has(#player.town-opening)) {
+html[data-text-shell],
+html:has(#player.town-opening) {
   --ui-bg: #e4ecf4;
   --ui-workspace: #f1f5f9;
   --ui-surface: #fff;
