@@ -62,7 +62,8 @@ export function observeWorld(engine: SimulationEngine, life: LifeConfig): Observ
   const classroomLight={morning:"晨光从窗帘的缝隙落进来，照亮了靠窗的几张课桌。",
     day:"窗格的影子斜落在课桌上，桌沿镶着一道细细的亮边。",
     evening:"窗外天色渐晚，桌沿还留着一线暖光。",night:"窗外已经黑了，教室里的灯照着一排排课桌。"};
-  const setting = town ? environmentLine(girl.location,place,now,wet,indoors,town.journey?.leg) : wet ? (indoors ? "窗外下起了阵雨，雨线斜斜地掠过玻璃。" : "细密的雨丝落在路面上。") :
+  const setting = town ? environmentLine(girl.location,place,now,wet,indoors,town.journey?.leg,
+    girl.location === null ? undefined : life.places[girl.location]?.facilities) : wet ? (indoors ? "窗外下起了阵雨，雨线斜斜地掠过玻璃。" : "细密的雨丝落在路面上。") :
     scene === "classroom" ? classroomLight[light] :
     scene === "room" ? (light === "night" ? "窗外夜色渐深，屋里的一盏灯照亮了书页和床沿。" : `${lightNames[light]}落在窗边，映亮了屋里的一角。`) :
     scene === "shop" ? "柜台和书架之间，留着一条窄窄的过道。" : scene === "street" ? `小路浸在${lightNames[light]}里。` : `这里是${place}。`;

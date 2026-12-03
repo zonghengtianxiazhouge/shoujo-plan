@@ -8,11 +8,11 @@ import { actionLine, actionProse, environmentLine, sceneProse, shortActivity } f
 
 test("所有正式地点有独立文案组，且每组的七条都可选中",()=>{
   const {config:{life}}=officialTown();
-  for(const [id,{label}] of Object.entries(life.places)){
+  for(const [id,{label, facilities}] of Object.entries(life.places)){
     const bank=sceneProse[id];
     assert.ok(bank && bank.length>=7,id);
     assert.ok(new Set(bank).size>=7,id);
-    const selected=new Set(Array.from({length:7},(_,i)=>environmentLine(id,label,i*240*MINUTE,false,true)));
+    const selected=new Set(Array.from({length:7},(_,i)=>environmentLine(id,label,i*240*MINUTE,false,true,0,facilities)));
     assert.equal(selected.size,7,id);
   }
   assert.equal(new Set(Object.values(sceneProse).map(lines=>lines.join("|"))).size,Object.keys(sceneProse).length);
@@ -84,4 +84,22 @@ test("正式观察足迹使用澪，排除私密行动但不删原始历史",()=
   }
   const raw=engine.historyTail(engine.historySize);
   assert.ok(raw.some(e=>e.id==="life.action" && typeof e.payload==="object" && e.payload!==null && !Array.isArray(e.payload) && ["wash","shower"].includes(String(e.payload.action))));
+});
+
+test("正式入口只使用当地实际设施；买电影票不显示成购物",()=>{
+  const town=officialTown(), life=town.config.life, engine=town.start();
+  const place=life.places.room!;
+  const restricted={...life,places:{...life.places,room:{...place,facilities:["desk"]}}};
+  for(let i=0;i<7;i++){
+    const at=observeWorld(engine,life).time + i*240*MINUTE;
+    assert.doesNotMatch(environmentLine("room",place.label,at,false,true,0,["desk"]),/阳台|厨房|桌和床|床和书桌|柜子|做饭|餐桌/);
+  }
+  assert.doesNotMatch(observeWorld(engine,restricted).paragraphs[0]!,/阳台|厨房|床|柜子|做饭|餐桌/);
+  const desc = Array.from({length:7},(_,n)=>actionLine("buy-ticket","澪",n,"cinema"));
+  assert.equal(new Set(desc).size,7);
+  for(const line of desc){
+    assert.match(line,/买.*票/);
+    assert.doesNotMatch(line,/购物|采购/);
+  }
+  assert.equal(shortActivity("buy-ticket","购物"),"买电影票");
 });

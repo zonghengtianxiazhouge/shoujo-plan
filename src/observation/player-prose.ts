@@ -3,30 +3,39 @@
 const bank = (lines: Record<string,string>) =>
   Object.fromEntries(Object.entries(lines).map(([id,text])=>[id,text.split("|").map(line=>line+"。")]));
 
-export const sceneProse = bank({
-  room:"这里是澪住的公寓|公寓里有供澪预习和画画的书桌|床和书桌都在这间小公寓里|屋里留了一个做饭的地方|这间公寓连着一个阳台|公寓里有自己的厨房和餐桌|屋里有可收放东西的柜子",
-  "chinatsu-home":"这里是千夏的家|千夏家里有一张书桌|千夏家里摆着一张餐桌|千夏家有做饭的地方|千夏家连着阳台|屋里有可以收放东西的柜子|从居民街道进来，这里就是千夏的住处",
-  "rina-home":"这里是莉奈的家|莉奈家里有张可以坐下来写东西的桌子|莉奈家也在居民街道旁|这户有可以料理饭食的厨房|厨房之外，莉奈家还有张餐桌|莉奈家另有一个阳台|家里的柜子可以用来收拾东西",
-  "shiori-home":"这里是诗织的家|诗织住的地方配有书桌|诗织平日吃饭用的桌子也在家里|诗织家有能自己做饭的厨房|这户连着自己的阳台|家里有柜子可以用来储物|从居民街道走进来，便到了诗织家",
+const sceneCopy = {
+  room:"这里是澪住的公寓|[desk]公寓里有供澪预习和画画的书桌|[bed,desk]床和书桌都在这间小公寓里|[kitchen]屋里留了一个做饭的地方|[balcony]这间公寓连着一个阳台|[kitchen,table]公寓里有自己的厨房和餐桌|[cabinet]屋里有可收放东西的柜子",
+  "chinatsu-home":"这里是千夏的家|[desk]千夏家里有一张书桌|[table]千夏家里摆着一张餐桌|[kitchen]千夏家有做饭的地方|[balcony]千夏家连着阳台|[cabinet]屋里有可以收放东西的柜子|从居民街道进来，这里就是千夏的住处",
+  "rina-home":"这里是莉奈的家|[desk]莉奈家里有张可以坐下来写东西的桌子|莉奈家也在居民街道旁|[kitchen]这户有可以料理饭食的厨房|[kitchen,table]厨房之外，莉奈家还有张餐桌|[balcony]莉奈家另有一个阳台|[cabinet]家里的柜子可以用来收拾东西",
+  "shiori-home":"这里是诗织的家|[desk]诗织住的地方配有书桌|[table]诗织平日吃饭用的桌子也在家里|[kitchen]诗织家有能自己做饭的厨房|[balcony]这户连着自己的阳台|[cabinet]家里有柜子可以用来储物|从居民街道走进来，便到了诗织家",
   residential:"这里是小镇的居住区|几户人家都住在这一带|这一片是镇上的住宅|想去居民街道，可以从居住区出去|公寓也在这片住宅区里|这一带连着供居民步行的街道|这一带以住宅为主",
   street:"这条路是镇上的居民街道|从这里能走到学校正门|居民的几处住所在这条路上相通|这条街连着街角的便利店|沿街也能走到镇上的超市|从这条街再往外走，就出了居住区|学校和居住区之间可以走这条街",
-  school:"这里是学生进出学校的正门|校门口有一块通知栏|从正门可以走向教室|操场有一条通往校门的路|从这里可以去学校食堂|学校图书馆也从这处校门通行|校门一带设有供水的地方",
-  classroom:"这里是高二教室|上课用的课桌都在教室里|教室里留有张贴通知的地方|这间屋子是高二学生上课的地方|教室和学校正门之间有路相通|这里是从校内通向教学楼天台的一处|教室设有取水的地方",
-  canteen:"这里是学校的食堂|买饭有专门的柜台|食堂备着能坐下来吃饭的桌子|从校门有路通向食堂|学生可以在这里用午餐|食堂里有供水的地方|买饭和用餐都能在食堂里完成",
-  library:"这里是学校图书馆|馆里有摆放书籍的书架|馆里留有可读写的桌子|图书馆不只可以找书，也可以坐下来阅读|从学校正门可以走到图书馆|图书馆里有可以用水的地方|馆里的桌子也可供来客共读",
-  field:"这里是学校操场|操场设有跑道|这里留出了练习跑步的地方|从校门可以走到操场|操场和课堂隔着一段校内的路|操场有供水的地方|到了操场，脚下便是跑道所在的空地",
-  rooftop:"这里是教学楼天台|天台留有能坐下的长椅|这里有一处可以向外眺望的地方|从教室一带能到天台|天台是教学楼上一处露天的地方|上来的人可以坐在长椅上歇一会儿|从天台下来，路通向高二教室",
+  school:"这里是学生进出学校的正门|[notice-board]校门口有一块通知栏|从正门可以走向教室|操场有一条通往校门的路|从这里可以去学校食堂|学校图书馆也从这处校门通行|[water]校门一带设有供水的地方",
+  classroom:"这里是高二教室|[desk]上课用的课桌都在教室里|[notice-board]教室里留有张贴通知的地方|这间屋子是高二学生上课的地方|教室和学校正门之间有路相通|这里是从校内通向教学楼天台的一处|[water]教室设有取水的地方",
+  canteen:"这里是学校的食堂|[counter]买饭有专门的柜台|[table]食堂备着能坐下来吃饭的桌子|从校门有路通向食堂|[table]学生可以在这里用午餐|[water]食堂里有供水的地方|[counter,table]买饭和用餐都能在食堂里完成",
+  library:"这里是学校图书馆|[shelves]馆里有摆放书籍的书架|[desk]馆里留有可读写的桌子|[shelves,desk]图书馆不只可以找书，也可以坐下来阅读|从学校正门可以走到图书馆|[water]图书馆里有可以用水的地方|[table]馆里的桌子也可供来客共读",
+  field:"这里是学校操场|[track]操场设有跑道|[track]这里留出了练习跑步的地方|从校门可以走到操场|操场和课堂隔着一段校内的路|[water]操场有供水的地方|[track]到了操场，脚下便是跑道所在的空地",
+  rooftop:"这里是教学楼天台|[bench]天台留有能坐下的长椅|[lookout]这里有一处可以向外眺望的地方|从教室一带能到天台|天台是教学楼上一处露天的地方|[bench]上来的人可以坐在长椅上歇一会儿|从天台下来，路通向高二教室",
   commerce:"这里是商业街入口|商业街口连着便利店|去镇上书店可以从街口过去|咖啡厅也有一条路通到这里|从街口可以往休闲区走|超市和商业街口之间有步行的路|校门那边也有路通到商业街口",
-  convenience:"这里是街角便利店|便利店里有结账的柜台|结过账，也可以在店里的桌边吃饭|居民街道和商业街口都能通到这家店|这家店可以买到便当|便利店也卖草莓牛奶|店里有可用水的地方",
-  supermarket:"这里是小镇超市|超市的商品摆在货架上|店里有结账用的柜台|从居民街道可以来这家超市|超市也有路通往商业街口|这里卖平日做饭用的食材|除食材以外，在这里也能补买洗漱用品",
-  bookstore:"这里是镇上的书店|书店里的书摆在书架上|书店专门留了一处可坐下翻书的地方|要买书，可以到店里的柜台结账|从商业街口走得通这家书店|店里的书架可供来客挑书|这里可以买到推理小说",
-  cafe:"这里是街角咖啡厅|店里有供客人点单的柜台|咖啡厅摆了可以坐下的桌子|从商业街口有路走到咖啡厅|客人可以在这里点一杯饮品|店里也有供水的地方|这里可以点单，也可以把饮品留在店里喝",
+  convenience:"这里是街角便利店|[counter]便利店里有结账的柜台|[counter,table]结过账，也可以在店里的桌边吃饭|居民街道和商业街口都能通到这家店|这家店可以买到便当|便利店也卖草莓牛奶|[water]店里有可用水的地方",
+  supermarket:"这里是小镇超市|[shelves]超市的商品摆在货架上|[counter]店里有结账用的柜台|从居民街道可以来这家超市|超市也有路通往商业街口|这里卖平日做饭用的食材|除食材以外，在这里也能补买洗漱用品",
+  bookstore:"这里是镇上的书店|[shelves]书店里的书摆在书架上|[reading-chair]书店专门留了一处可坐下翻书的地方|[counter]要买书，可以到店里的柜台结账|从商业街口走得通这家书店|[shelves]店里的书架可供来客挑书|从这间书店出去，路接回商业街口",
+  cafe:"这里是街角咖啡厅|[counter]店里有供客人点单的柜台|[table]咖啡厅摆了可以坐下的桌子|从商业街口有路走到咖啡厅|[counter]客人可以在这里点一杯饮品|[water]店里也有供水的地方|[counter,table]这里可以点单，也可以把饮品留在店里喝",
   leisure:"这里是休闲区入口|从这里能走去小镇公园|电影院有一条接到这里的路|河岸步道和这里也是相通的|商业街那边有步行的路线通往这里|这个入口通向镇上几处可以散步休息的地方|站在休闲区入口，可以沿路往公园或河岸去",
-  park:"这里是小镇公园|园里有可以坐下来歇脚的长椅|跑道在园内，慢跑不用绕到街上|这里有供散步的人走的道路|园里设有可以眺望的地方|公园和河岸步道之间有路可走|从休闲区入口能直接到公园",
-  river:"这里是河岸步道|这条路沿着河岸而过|沿岸有地方可以停下来眺望|从学校正门一带能走到河岸|公园和河岸之间有路相接|休闲区入口也通往这条步道|河边留出了可供步行的一段路",
-  cinema:"这里是小镇电影院|电影院设有售票柜台|影院里有看电影用的银幕|从休闲区入口可以走到影院|想看电影，可以在这里买票|看电影用的是影院自己的放映空间|这是休闲区里专门用来看电影的地方",
+  park:"这里是小镇公园|[bench]园里有可以坐下来歇脚的长椅|[track]跑道在园内，慢跑不用绕到街上|[walkway]这里有供散步的人走的道路|[lookout]园里设有可以眺望的地方|公园和河岸步道之间有路可走|从休闲区入口能直接到公园",
+  river:"这里是河岸步道|[walkway]这条路沿着河岸而过|[lookout]沿岸有地方可以停下来眺望|从学校正门一带能走到河岸|公园和河岸之间有路相接|休闲区入口也通往这条步道|[walkway]河边留出了可供步行的一段路",
+  cinema:"这里是小镇电影院|[counter]电影院设有售票柜台|[screen]影院里有看电影用的银幕|从休闲区入口可以走到影院|[counter]想看电影，可以在这里买票|[screen]看电影用的是影院自己的放映空间|这是休闲区里专门用来看电影的地方",
   transit:"这里是镇上的路|这一段在镇上的步行路线上|现在看到的是镇上的一段路|这一处是两个地点之间的路段|这里还没有走进下一处地点|路接着前面的地点|路还没有走完",
-});
+} satisfies Record<string,string>;
+
+// A bracket prefix lists required local facilities for that individual line.
+const sceneEntries = Object.fromEntries(Object.entries(sceneCopy).map(([id, text]) =>
+  [id, text.split("|").map(value => {
+    const tag = /^\[([^\]]+)\]/.exec(value);
+    return { required: tag ? tag[1]!.split(",") : [], text: value.slice(tag?.[0].length ?? 0) + "。" };
+  })]));
+export const sceneProse = Object.fromEntries(Object.entries(sceneEntries)
+  .map(([id, entries]) => [id, entries.map(entry => entry.text)]));
 
 type ActionCopy = {short:string;lines:string};
 const action = (short:string,lines:string):ActionCopy=>({short,lines});
@@ -73,7 +82,8 @@ const actions:Record<string,ActionCopy>={
   "eat-home":action("吃饭","{人}正在吃自己做的饭|{人}这会儿在用餐，吃的是自己做的饭|{人}眼下在吃饭|{人}的饭还没吃完|这顿吃的是{人}自己做的饭|{人}还在用餐|此刻{人}正在吃这一餐"),
   "eat-lunch":action("吃午饭","{人}正在食堂吃午饭|{人}这顿午饭在食堂吃|午饭还没结束，{人}还在食堂|{人}眼下在学校食堂用餐|这会儿{人}还在吃午饭|{人}正在食堂用午餐|食堂里，{人}正在吃这一餐"),
   "eat-bento":action("吃便当","{人}正在吃便当|{人}这一餐吃的是便利店便当|{人}的便当还没吃完|这会儿{人}在吃买来的便当|{人}眼下在用餐，吃的是便当|{人}还在吃这一份便当|这一段时间，{人}在吃便利店买的便当"),
-  staples:shop,fresh:shop,"restock-soap":shop,"buy-novel":shop,"buy-bento":shop,"buy-ticket":shop,"buy-lunch":shop,milk:shop,pudding:shop,
+  staples:shop,fresh:shop,"restock-soap":shop,"buy-novel":shop,"buy-bento":shop,"buy-lunch":shop,milk:shop,pudding:shop,
+  "buy-ticket":action("买电影票","{人}正在电影院买票|{人}在售票柜台买电影票|售票柜台前，{人}还在买票|{人}这会儿在给想看的电影买票|{人}正在影院柜台买这一场的票|电影还没看到，{人}这会儿在买票|电影院里，{人}正在柜台买票"),
   "browse-books":action("挑书","{人}正在书架间挑书|{人}这会儿在书店看书架上的书|{人}还没结束挑书，仍在书店|这段时间{人}在书架之间选书|{人}眼下在店里挑选书籍|{人}在书架一带看有哪些书|书架之间，{人}还在挑选"),
   "buy-coffee":action("点饮品","{人}正在咖啡厅点饮品|{人}这会儿在店里点单|{人}眼下在点喝的东西|点单还没有结束，{人}在咖啡厅|{人}在咖啡厅点一杯喝的|这会儿{人}在咖啡厅柜台点饮品|{人}正在点饮品，还没有开始喝"),
   "sit-cafe":action("喝饮品","{人}坐在咖啡厅里喝饮品|{人}正在咖啡厅喝自己点的饮品|{人}没离开咖啡厅，还在喝饮品|这会儿{人}正在店里喝东西|{人}在咖啡厅的桌边喝饮品|{人}还在喝那杯饮品|这段时间{人}在咖啡厅坐着喝东西"),
@@ -95,10 +105,11 @@ function choose(lines:readonly string[],key:string,ordinal:number){
   return lines[((hash(key)%lines.length)+(ordinal%lines.length)+lines.length)%lines.length]!;
 }
 
-export function environmentLine(location:string|null,name:string,at:number,rain:boolean,indoors:boolean,routeLeg=0) {
-  const lines=sceneProse[location??"transit"];
+export function environmentLine(location:string|null,name:string,at:number,rain:boolean,indoors:boolean,routeLeg=0,facilities:readonly string[] = []) {
+  const lines=sceneEntries[location??"transit"]?.filter(entry =>
+    entry.required.every(facility => facilities.includes(facility))).map(entry => entry.text);
   // Consecutive four-hour blocks use adjacent lines, staying static on repeated redraws.
-  const line=lines?choose(lines,location??"transit",Math.floor(at/14_400_000)+routeLeg):`这里是${name}。`;
+  const line=lines?.length?choose(lines,location??"transit",Math.floor(at/14_400_000)+routeLeg):`这里是${name}。`;
   return rain ? line+(indoors?"这一带正在下雨。":"这里正在下雨。") : line;
 }
 
