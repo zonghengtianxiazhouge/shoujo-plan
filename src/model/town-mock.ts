@@ -1,6 +1,7 @@
 import { interactionMock } from "./interaction-mock.ts";
 import type { Evidence } from "./language.ts";
 import type { TaskPort } from "./tasks.ts";
+import { speakerConfideTopic } from "../interaction/speaker-knowledge.ts";
 import { confideTopic, shareTopic } from "../interaction/relationship.ts";
 
 export const townInteractionMock:TaskPort = { async respond(request) {
@@ -17,11 +18,17 @@ export const townInteractionMock:TaskPort = { async respond(request) {
     const input=typeof data.input==="string"?data.input:"";
     const profile=data.profile as string[];
     const matching=evidence.find(e=>["千夏","莉奈","诗织","作业","流言","开支","小说"].some(word=>input.includes(word)&&e.text.includes(word)));
+    const recollection = matching && plain(matching.text);
+    const recalled = recollection && data.speakerKnowledge===1 ? (
+      recollection.startsWith("来话（是对方的说法）：") ? "我记得你说过："+recollection.slice("来话（是对方的说法）：".length) :
+      recollection.startsWith("我当时说过（不代表事实已证实）：") ? "我记得自己当时这么说："+recollection.slice("我当时说过（不代表事实已证实）：".length) :
+      "我记得的是："+recollection
+    ) : recollection && "我记得的是："+recollection.replace(/^.*?：/,"");
     const receipt=String(data.receipt??"");
     if(receipt!=="已听到这句话。" && data.input!==null)return interactionMock.respond(request);
-    const say=data.input===null ? (data.topic===confideTopic?"我有件心事，你现在方便听一会儿吗？":
+    const say=data.input===null ? ((data.topic===confideTopic || data.topic===speakerConfideTopic)?"我有件心事，你现在方便听一会儿吗？":
       data.topic===shareTopic?"今天有件事，我想找人说一说。":"现在有空说两句吗？") :
-      matching ? "我记得的是："+plain(matching.text).replace(/^.*?：/,"") :
+      recalled ? recalled :
       /在做什么|忙什么/.test(input) ? (profile[10]==="暂时空闲"?"没忙什么。": "我这会儿在"+profile[10]!.split("、")[0]!.replace(/^在/,"")+"。") :
       /你好|早安|晚上好/.test(input) ? "嗯，你好。你想说什么？" :
       /分享|说件/.test(input) ? "好，你说。我在听。" : "嗯，我听见了。";

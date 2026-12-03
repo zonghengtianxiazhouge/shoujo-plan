@@ -1,0 +1,133 @@
+import type { SimulationEngine } from "../core/engine.ts";
+import { DAY_MS } from "../core/clock.ts";
+import type { Fact } from "../life/types.ts";
+import { storyView } from "../story/runtime.ts";
+import type { Evidence } from "../model/language.ts";
+import { confideTopic, legacyChatTopic } from "./relationship.ts";
+import type { Frame, InteractionOptions, InteractionState, Memory, Turn } from "./types.ts";
+
+// Present only what the frozen exchange actually licensed. Raw text remains
+// intact in the archive; old input without a scope remains a heard quote.
+function heard(turn: Turn, at: number): string {
+  const r = turn.receipt;
+  if (!r || r.at > at) return "";
+  const scope = r.scope;
+  if (scope === "outside") return "";
+  if (scope && typeof scope !== "string") {
+    const input = turn.input!;
+    return [...scope.personal, ...(scope.past ?? [])].sort((a,b)=>input.indexOf(a)-input.indexOf(b)).join("\n");
+  }
+  return turn.input ?? "";
+}
+
+export const speakerConfideTopic = "有件心事，想找人听一听";
+export function conversationTopic(topic: string) {
+  return topic === confideTopic ? speakerConfideTopic :
+    topic === legacyChatTopic ? "想找人说几句话" : topic;
+}
+
+export function speakerProfile(config: InteractionOptions, frozen: readonly string[], heardBefore: boolean) {
+  const lines = [...frozen];
+  // This exact slot is authored by the engine, not by a player or a model.
+  const [trust, seeking] = lines[8]!.split("；");
+  const neutral: Record<string,string> = {
+    "对神明的话有些戒备，还不太相信承诺":heardBefore ? "对这道声音有些戒备，还不太相信承诺" : "面对陌生来话，还不太相信承诺",
+    "对神明有所了解，仍会自己判断":heardBefore ? "对这道声音有所了解，仍会自己判断" : "愿意听对方说，仍会自己判断",
+    "通常相信神明的承诺，愿意考虑建议，也能说不同意":"通常相信承诺，愿意考虑建议，也能说不同意",
+    "愿意和神明谈心，也能说不同意":"愿意谈心，也能说不同意",
+  };
+  const habit = config.dependency.descriptions.indexOf(seeking ?? "");
+  lines[8] = [neutral[trust!] ?? "", [
+    "有心事时通常先自己想想","有时会找对方商量心事","有心事时比较愿意向对方倾诉或求助",
+  ][habit]].filter(Boolean).join("；");
+  return lines;
+}
+
+// Direct interventions already require an awake local witness. The generic
+// story opportunity path records co-location but can count a sleeping actor.
+// Recover its actual sleep state at the committed fact, not at request time.
+function observedAwake(engine: SimulationEngine | undefined, actor: string) {
+  let story: ReturnType<typeof storyView> | undefined;
+  return (m:Memory) => {
+    if (!engine) return false;
+    story ??= storyView(engine);
+    let root = story.observations.filter(o=>o.observer===actor)[Number(m.original.slice(2))];
+    if (!root || root.at!==m.at) return false;
+    while (root?.source) root = story.observations[Number(root.source.slice(2))];
+    const fact = root?.fact ? story.facts[Number(root.fact.slice(2))] : undefined;
+    if (root?.channel!=="witnessed" || !fact) return false;
+    if (fact.kind==="intervention") return true;
+    // The official town's only sleep action is shorter than one day. Start and
+    // interruption/resumption/completion are journaled; its scene clock is not.
+    const notes = engine.historyBetween(fact.at-DAY_MS,fact.at,new Set(["life.action","story.fact"]));
+    let asleep = false;
+    for (const note of notes) {
+      if (note.id==="story.fact" && (note.payload as {id?:string})?.id===fact.id) return !asleep;
+      if (note.id!=="life.action") continue;
+      const action = note.payload as Fact;
+      if (action.actor!==root.observer || action.action!=="sleep" || action.phase==="progress") continue;
+      asleep = action.phase==="start" || action.phase==="resume";
+    }
+    return false;
+  };
+}
+
+export function speakerFrame(s: InteractionState, config: InteractionOptions, frame: Frame, actor: string, at: number,
+  engine?: SimulationEngine) {
+  const turns = Object.values(s.turns).filter(t=>t.actor===actor && t.at<=at);
+  const memories = new Map(s.memories[actor]!.map(m=>[m.ref,m]));
+  const labels = config.actorClaimView!, witnessed = observedAwake(engine,actor);
+  function source(m: Memory): string {
+    if (m.at > at) return "";
+    if (m.source === "heard") {
+      const t = s.turns[m.original];
+      const quote = t?.actor === actor ? heard(t,at) : "";
+      return quote ? "来话（是对方的说法）：" + quote : "";
+    }
+    if (m.source === "reply") return "我当时说过（不代表事实已证实）：" + m.text.slice("我说：".length);
+    if (m.source !== "claim") return m.text;
+    // The historical k-* source has an authored channel prefix and label.
+    // Match that exact label, never replace substrings in a user's words or fiction.
+    const colon = m.text.indexOf("：");
+    const label = m.text.slice(colon+1);
+    if (Object.hasOwn(labels,label)) {
+      const projected = labels[label];
+      return projected && (!projected.witness || witnessed(m)) ? m.text.slice(0,colon+1)+projected.text : "";
+    }
+    // Optional catalog domains/extensions may have only an internal technical tag.
+    return label.startsWith("divine-") ? "" : m.text;
+  }
+  function item(e: Evidence): Evidence[] {
+    const m = memories.get(e.ref);
+    if (!m || m.at>at) return [];
+    let content: string;
+    if (m.source === "summary") {
+      const [id,index] = m.original.split(".");
+      const page = s.pages[id!];
+      const summary = page?.result?.summaries[Number(index)];
+      if (page?.actor!==actor || !summary) return [];
+      // Give a successfully recalled summary its attributable basis, not its prose
+      // (which may mix speculation, raw claims and old narrator attribution).
+      const refs = new Set(summary.refs);
+      const anchors = page.frame.evidence.filter(e=>refs.has(e.ref)).flatMap(e=>{
+        const base = memories.get(e.ref);
+        return base && base.source!=="summary" && base.at<=m.at ? [source(base)] : [];
+      }).filter(Boolean);
+      content = anchors.length ? "日记记得的是："+anchors.join("；") : "";
+    } else content = source(m);
+    if (!content) return [];
+    const [,date] = /^(\d{4}-\d{2}-\d{2} \d{2}:\d{2} )/u.exec(e.text) ?? [];
+    return [{ref:e.ref,text:(date??"")+content.slice(0,160)}];
+  }
+  const recent = frame.recent.flatMap(pair=>{
+    const matches = turns.filter(t=>t.reply && !t.reply.perspective && t.reply.at<=at &&
+      pair.player===(t.input??"").slice(0,90) && pair.reply===t.reply.text.slice(0,100));
+    if (!matches.length) return [];
+    // An old frame does not identify the turn. If identical older snippets had
+    // different scopes, retain the character's line without guessing the quote.
+    const quotations = new Set(matches.map(t=>heard(t,at).slice(0,90)));
+    return [{player:quotations.size===1 ? [...quotations][0]! : "",reply:pair.reply}];
+  });
+  return {profile:speakerProfile(config,frame.profile,turns.some(t=>t.receipt && t.receipt.at<=at)),
+    evidence:frame.evidence.flatMap(item),recent};
+}

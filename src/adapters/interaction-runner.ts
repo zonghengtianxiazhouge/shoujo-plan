@@ -11,8 +11,8 @@ import { command } from "../interaction/runtime.ts";
 import { BEGIN, CALENDAR, interactionView, PREPARE, WAKE, WORK } from "../interaction/state.ts";
 import { STORY_DAY } from "../story/runtime.ts";
 
-function fit(s: InteractionState, options: InteractionOptions, job: Job, config: ModelConfig): TaskRequest {
-  return fitRequest(config,packet(s,options,job));
+function fit(s: InteractionState, options: InteractionOptions, job: Job, config: ModelConfig, engine: SimulationEngine): TaskRequest {
+  return fitRequest(config,packet(s,options,job,engine));
 }
 const stamp = (s: InteractionState, j: Job) => ({ timeline: s.timeline, id: j.id, task: j.task, attempt: j.attempt });
 export type ServiceMap = Partial<Record<"mock" | "deepseek" | "compatible", TaskPort>>;
@@ -97,7 +97,7 @@ export class InteractionRunner {
   async #perform(s: InteractionState, j: Job, controller: AbortController) {
     const engine = this.#engine;
     let request: TaskRequest | undefined;
-    try { request = fit(s,this.#options,j,this.#config); } catch { /* Remains a recoverable failed task. */ }
+    try { request = fit(s,this.#options,j,this.#config,engine); } catch { /* Remains a recoverable failed task. */ }
     const refs = ((request?.data.evidence ?? []) as Evidence[]).map(e => e.ref);
     command(engine, WORK, {op:"claim", ...stamp(s,j), refs});
     const ticket = { ...stamp(s,j), attempt:j.attempt+1 };

@@ -36,6 +36,10 @@ const reportPaths = <T extends {request:string;response:string}>(entry:T) => ({
   ...entry,request:entry.request.split(sep).join("/"),response:entry.response.split(sep).join("/"),
 });
 const definition = officialTown();
+// This runner reproduces original provider request hashes, rather than
+// replaying them against today's actor packet. The shipped game stays on the
+// current projection. Historic transcripts and results remain untouched.
+delete definition.options.actorClaimView;
 const settings = {...mockSettings,provider:"compatible" as const,baseURL:"http://127.0.0.1:1",model:"recorded-isolated-subagent",
   maxOutput:4096,inputBudget:16000,timeoutMs:120000};
 const stateSummary = (engine:SimulationEngine) => {
