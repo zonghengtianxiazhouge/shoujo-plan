@@ -26,6 +26,7 @@ import type { Command } from "../observation/types.ts";
 import { readManualRecord, readRuntimeCache, writeManualSave, writeRuntimeCache } from "../storage/schemas.ts";
 import type { PlaybackMemory } from "../storage/schemas.ts";
 import type { RuntimeCacheStore } from "../storage/port.ts";
+type EndingStore = RuntimeCacheStore & { update?(transform:(raw:string|null)=>string):Promise<string> };
 type CheckpointStore = Pick<RuntimeCacheStore,"read"> & { write(text:string): void | Promise<void> };
 
 export const CAMPUS_RUNTIME_KEY = "shoujo.observation.runtime.v1";
@@ -42,7 +43,7 @@ const cacheNotices = {
   unavailable: "浏览器未开放运行缓存，自动保存不可用。请在设置中手动保存到文件。",
 };
 export function playerRuntime(wall: Date, monotonic: () => number, store?: CheckpointStore, campusPreview = false,
-  formal = false, archiveStore?: RuntimeCacheStore, wallClock: () => number = Date.now, timelineStore?: TimelineStore) {
+  formal = false, archiveStore?: EndingStore, wallClock: () => number = Date.now, timelineStore?: TimelineStore) {
   const startMs = initialVirtualTime(wall.valueOf(), -wall.getTimezoneOffset());
   const town = formal ? officialTown() : undefined;
   const definition = town ?? (campusPreview ? undefined : createDivineInteraction(mioWorldConfig()));
@@ -116,14 +117,19 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
   const offlineReview=offlineReviewBook();
   const writtenDates=()=>completedDiaryDates(game?.journal().diaryEntries??[]);
   let archives: HistoryArchive[] = [], archived: typeof current | undefined, encodedArchives:string[]=[];
-  let archiveNotice="", latestEnding:HistoryArchive|undefined;
+  let archiveNotice="";
+  // Until the shared shelf commits, keep every ending available for manual export.
+  const pendingEndings=new Map<string,HistoryArchive>();
+  function readShelf(raw:string|null):string[] {
+    const entries:unknown=JSON.parse(raw??"[]");
+    if (!Array.isArray(entries) || !entries.every(entry=>typeof entry==="string")) throw Error("结局档案格式无效");
+    return entries;
+  }
   const fullArchives=new WeakMap<HistoryArchive,HistoryArchive>();
   const ordinaryArchives=new WeakMap<HistoryArchive,HistoryArchive>();
   if (archiveStore) {
     try {
-      const stored=JSON.parse(archiveStore.read() ?? "[]") as unknown;
-      if (!Array.isArray(stored) || !stored.every(t=>typeof t==="string")) throw Error("结局档案格式无效");
-      encodedArchives=stored; archives=encodedArchives.map(readArchive);
+      encodedArchives=readShelf(archiveStore.read()); archives=encodedArchives.map(readArchive);
     } catch { archiveStore=undefined; archiveNotice="旧结局档案无法读取，原记录已保留。"; }
   }
   let busy = false, batchError = "", automatic = true, checkedRevision = -1, closed = false;
@@ -191,20 +197,40 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
       return result(false,error);
     }
   }
-  const endingRecords=()=>latestEnding?[...archives,latestEnding]:archives;
+  const endingRecords=()=>[...archives,...pendingEndings.values()];
   function retainEnding(a:HistoryArchive) {
     const encoded=encodeArchive(a);
     if (endingRecords().some(existing=>encodeArchive(existing)===encoded ||
         encodeArchive({...existing,entries:visibleEntries(existing.entries,false)})===encoded ||
         [true,false].some(mode=>encodeArchive({...existing,entries:playerEntries(existing.entries,mode)})===encoded))) return;
-    latestEnding=a;
-    if (archiveStore) try {
-      const next=[...encodedArchives,encodeArchive(a,false)], file=JSON.stringify(next);
+    const entry=encodeArchive(a,false);
+    pendingEndings.set(entry,a);
+    const store=archiveStore;
+    if (!store) { if (!archiveNotice) archiveNotice="本页的结局档案可以下载保留。"; return; }
+    const failure=()=>{archiveNotice="新结局档案目前只在本页保留。可从「档案」下载，已有记录仍在。";};
+    function append(raw:string|null) {
+      const latest=readShelf(raw);
+      if (latest.includes(entry)) return raw!;
+      // Validate the whole latest shelf before replacing it. An invalid old entry must not be lost.
+      for (const row of latest) readArchive(row);
+      const file=JSON.stringify([...latest,entry]);
       if (file.length>2_000_000) throw Error("结局档案容量不足");
-      archiveStore.write(file);
-      encodedArchives=next;archives.push(a);latestEnding=undefined;
-    } catch { archiveNotice="新结局档案目前只在本页保留。可从「档案」下载，已有记录仍在。"; }
-    else if (!archiveNotice) archiveNotice="本页的结局档案可以下载保留。";
+      return file;
+    }
+    function accept(file:string) {
+      const after=readShelf(file);
+      const seen=new Map(encodedArchives.map((key,i)=>[key,archives[i]!]));
+      const result=after.map(row=>seen.get(row)??pendingEndings.get(row)??readArchive(row));
+      for (const row of after) pendingEndings.delete(row);
+      encodedArchives=after; archives=result;
+      if (!pendingEndings.size) archiveNotice="";
+    }
+    try {
+      if (store.update) void store.update(append).then(accept).catch(failure);
+      else { // Embedded/test stores are single-owner adapters; web archives always use update.
+        const file=append(store.read()); store.write(file); accept(file);
+      }
+    } catch { failure(); }
   }
   function rememberEnding():void {
     if (formal && current!==archived && game?.ending()) {
