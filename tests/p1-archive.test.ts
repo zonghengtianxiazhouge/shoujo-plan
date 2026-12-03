@@ -3,10 +3,14 @@ import test from "node:test";
 import { officialTown } from "../src/app/town-session.ts";
 import { bindMioSession } from "../src/app/mio-session.ts";
 import { DAY_MS } from "../src/core/clock.ts";
+import { portraitNote, type DailyPortraits } from "../src/content/town/portraits.ts";
+import { interactionView } from "../src/interaction/state.ts";
 import { townStart } from "../src/content/town/simulation.ts";
 import { directPower } from "../src/divine/runtime.ts";
-import { inspectTownPerson } from "../src/player/character-view.ts";
+import { inspectTownPerson, inspectTownPersonDebug } from "../src/player/character-view.ts";
 import { playerRuntime } from "../src/player/runtime.ts";
+import { archiveFactTitle, crisisPoems } from "../src/player/town-evidence.ts";
+import { storyView } from "../src/story/runtime.ts";
 import { townChronicle } from "../src/player/town-chronicle.ts";
 import { readArchive, readTimeline, visibleEntries } from "../src/storage/timeline.ts";
 import { readManualRecord, readManualSave, readRuntimeCache } from "../src/storage/schemas.ts";
@@ -40,6 +44,10 @@ test("按实际日期回看公开行动、对话、日记和神权，不把模�
     assert.doesNotMatch(JSON.stringify(all),/fictitious-example-only|"frame"|"refs"|"operations"|"identity"/);
     assert.ok(all.some(r=>r.visibility==="transparent" && r.id==="life.change"));
     assert.ok(all.some(r=>r.visibility==="transparent" && r.id==="life.experience"));
+    assert.ok(all.some(r=>r.visibility==="transparent" && /洗澡|洗漱/.test(String(r.payload))));
+    assert.ok(!observed.some(r=>r.id==="life.action" && /洗澡|洗漱/.test(String(r.payload))));
+    assert.doesNotMatch(JSON.stringify(all),/学习积累|运动积累|阅读积累|依据：/);
+    assert.ok(observed.some(r=>r.id==="life.experience" && String(r.payload).startsWith("忧心悄悄，愠于群小 · 班里再次分组时")));
     assert.deepEqual(visibleEntries(all,false),observed);
     const firstDay=reader.between(day*DAY_MS,(day+1)*DAY_MS-1);
     assert.ok(firstDay.some(r=>r.id==="life.diary"));assert.ok(firstDay.every(r=>Math.floor(r.atMs/DAY_MS)===day));
@@ -47,7 +55,7 @@ test("按实际日期回看公开行动、对话、日记和神权，不把模�
   } finally {session.close();}
 });
 
-test("通透只读查看四位角色的当前状态、人格、双向关系、目标、真实候选、事态与证据",()=>{
+test("全知视角只展示已有事实；行动评分仍可在独立诊断查看",()=>{
   const town=officialTown(), e=town.start(19);
   e.advanceVirtual(DAY_MS);
   const before=e.snapshot();
@@ -55,12 +63,13 @@ test("通透只读查看四位角色的当前状态、人格、双向关系、�
     const result=inspectTownPerson(e,town.config.life,id)!;
     assert.ok(result.name && result.here);
     const group=(s:string)=>result.sections.find(g=>g.title===s)!.rows;
-    for (const name of ["身体与心情","性格、兴趣与习惯","关系","她的目标","事态与阶段","近期经历与前因"])
-      assert.ok(group(name).length,name);
+    for (const name of ["身心状态","人格","人际关系","心愿","经历"]) assert.ok(group(name).length,name);
+    assert.ok(Array.isArray(group("正在经历")));
+    assert.doesNotMatch(JSON.stringify(result),/行动选择|分组名单上的空位|愠于群小|积累|按生活条件结算|个不同的日子|得分|前因/);
     const decision=before.world.attributes["life.person."+id] as {decision:{candidates:unknown[]}};
-    assert.equal(group("最近一次行动选择").length,1+decision.decision.candidates.length);
-    assert.match(JSON.stringify(group("关系")),/信任.*依赖/);
-    assert.match(JSON.stringify(group("事态与阶段")),/分组名单上的空位/);
+    assert.equal(inspectTownPersonDebug(e,town.config.life,id)!.rows.length,1+decision.decision.candidates.length);
+    assert.match(JSON.stringify(group("人际关系")),/信任.*依赖/);
+    if(id==="rina") assert.match(JSON.stringify(group("人际关系")),/水野莉奈对澪 .*澪对水野莉奈/);
   }
   assert.deepEqual(e.snapshot(),before);
   const w=runtime();try {
@@ -68,6 +77,22 @@ test("通透只读查看四位角色的当前状态、人格、双向关系、�
     w.setTransparent(true);assert.equal(w.inspectorPeople().length,4);assert.equal(w.inspectPerson("rina")?.name,"水野莉奈");
     w.setTransparent(false);assert.equal(w.inspectPerson("rina"),null);
   }finally{w.close();}
+});
+
+test("四个诗题仅映射已经发生的对应事实；出处有案可查",()=>{
+  const e=officialTown().start(19);
+  const baseline=storyView(e).facts.find(f=>f.tag==="exclusion-history")!;
+  for (const [tag,id,title,source] of [
+    ["campus-incident","campus-crisis","忧心悄悄，愠于群小","《诗经·邶风·柏舟》"],
+    ["lunch-apart","friendship-crisis","同来望月人何处","赵嘏《江楼感旧》"],
+    ["school-lag","study-crisis","欲渡黄河冰塞川","李白《行路难·其一》"],
+    ["budget-tight","money-crisis","留得一钱看","杜甫《空囊》"],
+  ] as const) {
+    assert.equal(archiveFactTitle({...baseline,tag},"实际经过"),title+" · 实际经过");
+    assert.equal(crisisPoems[id].source,source);
+  }
+  assert.equal(archiveFactTitle({...baseline,tag:"scheduled-event"}),undefined);
+  assert.equal(archiveFactTitle({...baseline,tag:"book-gift"}),"同学把一本小说送给了澪");
 });
 
 test("手动读档从来源处分支，旧日期、交流和导入的阅读副本保留，刷新缓存继续当前分支",async()=>{
@@ -159,4 +184,45 @@ test("导出继承的日期可早于本条分支；读取不同日期的公开�
     assert.equal(w.timelines!.choices().length,13);
     assert.match(w.archiveNotice,/轮换/);
   } finally {w.close();}
+});
+
+
+test("神明信任采用实际交流结算、一轮只记一次且不向普通模式公开",async()=>{
+  const town=officialTown(),e=town.start(19),session=bindMioSession(e,town);
+  try {
+    await session.say("晚安。你还好吗？");
+    await session.advance(2*60*60_000); // Let the narrow reply window settle before jumping to later portraits.
+    await session.advance(2*DAY_MS);
+    const turn=Object.values(interactionView(e).turns).find(t=>t.input==="晚安。你还好吗？")!;
+    const receipt=turn.receipt!;
+    assert.ok(receipt.trustChange>0);
+    const archive=townChronicle(e,town.config.life);
+    const trust=(all:boolean)=>archive.between(start,e.nowMs,all).filter(row=>row.id==="life.change"&&String(row.payload).startsWith("澪对神明的信任"));
+    assert.deepEqual(trust(false),[]);
+    assert.deepEqual(trust(true),[{atMs:receipt.at,kind:"note",id:"life.change",visibility:"transparent",payload:"澪对神明的信任+"+receipt.trustChange}]);
+  }finally{session.close();}
+});
+
+test("双向人际关系以两份真实人物记录比较；单日和总档一致，且不补造缺失的前一天",()=>{
+  const town=officialTown(),e=town.start(19);
+  e.advanceVirtual(2*DAY_MS);
+  const notes=e.historyBetween(start,e.nowMs,new Set([portraitNote]));
+  const [before,after]=notes;
+  assert.ok(before&&after);
+  const old=before.payload as DailyPortraits,latest=after.payload as DailyPortraits;
+  const delta=(Math.round(latest.people.lead!.relations.rina!*10)-Math.round(old.people.lead!.relations.rina!*10))/10;
+  assert.ok(delta<0);
+  const read=townChronicle(e,town.config.life);
+  const expected={atMs:after.atMs,kind:"note",id:"life.change",visibility:"transparent",
+    payload:"澪对水野莉奈的关系"+delta+"（与前次记录相比）"};
+  const select=(entries:ReturnType<typeof read.between>)=>entries.filter(row=>row.id==="life.change"&&String(row.payload).includes("与前次记录相比"));
+  assert.ok(select(read.between(start,e.nowMs,true)).some(row=>row.payload===expected.payload));
+  const dateStart=Math.floor(after.atMs/DAY_MS)*DAY_MS,thatDay=select(read.between(dateStart,e.nowMs,true));
+  assert.ok(thatDay.some(row=>row.payload===expected.payload&&row.atMs===expected.atMs&&row.visibility===expected.visibility));
+  assert.ok(thatDay.some(row=>String(row.payload).startsWith("水野莉奈对澪的关系")));
+  assert.deepEqual(select(read.between(dateStart,e.nowMs,false)),[]);
+  const checkpoint=e.snapshot();
+  const priorMissing=town.restore({...checkpoint,journal:checkpoint.journal.filter(note=>note.id!==portraitNote||note.atMs!==before.atMs)});
+  assert.deepEqual(select(townChronicle(priorMissing,town.config.life).between(dateStart,e.nowMs,true)),[]);
+  assert.deepEqual(e.snapshot(),checkpoint);
 });

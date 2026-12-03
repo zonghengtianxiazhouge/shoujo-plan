@@ -1,18 +1,19 @@
 import { portraitNote } from "../content/town/portraits.ts";
-import { metricNames } from "./town-labels.ts";
+import { playerMetric } from "./town-labels.ts";
 import { DAY_MS } from "../core/clock.ts";
 import type { SimulationEngine } from "../core/engine.ts";
 import type { Json } from "../core/json.ts";
 import type { ArchiveEntry, HistoryArchive } from "../core/world.ts";
 import { COMMIT } from "../divine/protocol.ts";
 import { storyView } from "../story/runtime.ts";
-import { evidenceWords, factTitle } from "./town-evidence.ts";
+import { archiveFactTitle } from "./town-evidence.ts";
 import { interactionView } from "../interaction/state.ts";
 import type { LifeConfig } from "../life/types.ts";
 import { townEnding, townRules, townStats } from "../content/town/simulation.ts";
 import { townLife } from "../content/town/life.ts";
 import { archiveText } from "../storage/timeline.ts";
 
+const portraitEvents:ReadonlySet<string>=new Set([portraitNote]);
 const publicEvents = new Set(["life.action",COMMIT,"town.ending","story.fact"]);
 const transparentEvents = new Set([...publicEvents,"life.resource","interaction.dependency",portraitNote]);
 // Observable outcomes require the published fact, a real location and the protagonist's participation.
@@ -35,16 +36,39 @@ function datedPortraits(at:number,data:Record<string,Json>,life:LifeConfig):Arch
   for (const [id,p] of Object.entries(data.people)) {
     if (!Object.hasOwn(life.actors,id) || !object(p)) continue;
     const person=life.actors[id]!;
-    const fields=(raw:Json|undefined,allowed:Record<string,unknown>,labels:Record<string,string>)=>
+    const fields=(raw:Json|undefined,allowed:Record<string,unknown>,label:(key:string)=>string|undefined)=>
       object(raw)?Object.entries(raw).filter(([k,n])=>Object.hasOwn(allowed,k) && typeof n==="number" && Number.isFinite(n))
-        .map(([k,n])=>labels[k]+String(n)).join("、"):"";
-    const attrs=fields(p.attributes,person.attributes,metricNames), mood=fields(p.immediate,person.mood.immediate,metricNames);
-    const lasting=fields(p.lasting,person.mood.lasting,metricNames);
+        .flatMap(([k,n])=>{const name=label(k);return name?[name+String(n)]:[];}).join("、"):"";
+    const attrs=fields(p.attributes,person.attributes,playerMetric), mood=fields(p.immediate,person.mood.immediate,playerMetric);
+    const lasting=fields(p.lasting,person.mood.lasting,playerMetric);
     const names=Object.fromEntries(Object.entries(life.actors).map(([key,actor])=>[key,actor.label]));
-    const relations=fields(p.relations,names,names);
+    const relations=fields(p.relations,names,k=>names[k]);
     if (!attrs || typeof p.trust!=="number" || typeof p.dependency!=="number") continue;
     rows.push({atMs:at,id:"life.portrait",kind:"note",visibility:"transparent",payload:person.label+" · "+attrs+
       "。此刻心情："+mood+"。长期心境："+lasting+"。对他人的关系："+relations+"。对神明的信任"+p.trust+"、依赖"+p.dependency+"。"});
+  }
+  return rows;
+}
+
+const archivePerson=(id:string,life:LifeConfig)=>id==="lead"?"澪":Object.hasOwn(life.actors,id)?life.actors[id]!.label:undefined;
+const finite=(n:Json|undefined):n is number=>typeof n==="number"&&Number.isFinite(n);
+const signed=(n:number)=>n>0?"+"+n:String(n);
+
+function portraitRelationships(atMs:number,current:Record<string,Json>,previous:Record<string,Json>,life:LifeConfig):ArchiveEntry[] {
+  if(current.version!==1||previous.version!==1||!object(current.people)||!object(previous.people)) return [];
+  const rows:ArchiveEntry[]=[];
+  for(const [actor,person] of Object.entries(current.people)){
+    const name=archivePerson(actor,life),prior=previous.people[actor];
+    if(!name||!object(person)||!object(prior)||!object(person.relations)||!object(prior.relations)) continue;
+    for(const [peer,value] of Object.entries(person.relations)){
+      const other=archivePerson(peer,life),old=prior.relations[peer];
+      if(!other||peer===actor||!finite(value)||!finite(old)) continue;
+      // Daily portraits are rounded to tenths already. Compare only the observed readings;
+      // do not infer when a change happened, and do not re-publish trust/dependency settlements.
+      const delta=(Math.round(value*10)-Math.round(old*10))/10;
+      if(delta) rows.push({atMs,kind:"note",id:"life.change",visibility:"transparent",
+        payload:archiveText(name+"对"+other+"的关系"+signed(delta)+"（与前次记录相比）")});
+    }
   }
   return rows;
 }
@@ -75,6 +99,10 @@ export function townChronicle(engine: SimulationEngine, definition: LifeConfig|(
     const entries:ArchiveEntry[]=[];
     for (const t of Object.values(s.turns)) {
       if (t.actor!=="lead") continue;
+      if (transparent && t.receipt && finite(t.receipt.trustChange) && t.receipt.trustChange!==0) {
+        const delta=Number(t.receipt.trustChange.toPrecision(12));
+        entries.push({atMs:t.receipt.at,kind:"note",id:"life.change",visibility:"transparent",payload:"澪对神明的信任"+signed(delta)});
+      }
       if (t.input) entries.push({atMs:t.at,kind:"note",id:"life.conversation",payload:"你说："+archiveText(t.input)});
       if (t.reply) entries.push({atMs:t.reply.at,kind:"note",id:"life.conversation",payload:"澪说："+archiveText(t.reply.text)});
     }
@@ -91,6 +119,11 @@ export function townChronicle(engine: SimulationEngine, definition: LifeConfig|(
     start=Math.max(start,from); end=Math.min(end,engine.nowMs);
     const entries:ArchiveEntry[]=[];
     let story:ReturnType<typeof storyView>|undefined;
+    const published=new Set<string>();
+    // At most one virtual day of lookback for single-day readers. Older missing daily
+    // notes are left missing instead of inventing a baseline or scanning the full log.
+    const last=transparent&&start<=end ? engine.historyBetween(Math.max(from,start-DAY_MS),start-1,portraitEvents).at(-1) : undefined;
+    let previous=last && last.kind==="note" && object(last.payload) ? {at:last.atMs,data:last.payload}:undefined;
     for (const e of engine.historyBetween(start,end,transparent ? transparentEvents : publicEvents)) {
       const p=e.payload;
       if (!object(p)) continue;
@@ -98,17 +131,24 @@ export function townChronicle(engine: SimulationEngine, definition: LifeConfig|(
       if (e.id==="life.action" && e.kind==="note" && typeof p.actor==="string" && (p.actor==="lead" || transparent) && typeof p.action==="string" && typeof p.place==="string") {
         const place=life.places[p.place]?.label,action=life.actions[p.action]?.label;
         if (!place || !action) continue;
+        const privateAction=life.actions[p.action]?.facility==="bath";
+        if (privateAction && !transparent) continue;
         if (p.phase==="start" || p.phase==="resume") {
           const name=p.actor==="lead"?"澪":life.actors[p.actor]?.label;
-          if (name) entries.push({atMs:e.atMs,id:"life.action",kind:"note",...(p.actor==="lead"?{}:{visibility:"transparent"}),
+          if (name) entries.push({atMs:e.atMs,id:"life.action",kind:"note",...(p.actor==="lead"&&!privateAction?{}:{visibility:"transparent"}),
             payload:archiveText(p.action===life.travelAction ? name+"从"+place+"出发了。" : name+"在"+place+(p.phase==="resume"?"继续":"开始")+action+"。")});
         }
       } else if (transparent && e.id===portraitNote && e.kind==="note") {
         entries.push(...datedPortraits(e.atMs,p,life));
+        if(previous && e.atMs-previous.at===DAY_MS) entries.push(...portraitRelationships(e.atMs,p,previous.data,life));
+        previous={at:e.atMs,data:p};
       } else if (e.id==="story.fact" && e.kind==="note" && typeof p.tag==="string" && Object.hasOwn(milestones,p.tag) && typeof p.id==="string") {
         story??=storyView(engine);
         const f=story.facts[Number(p.id.slice(2))];
-        if (f?.id===p.id && f.tag===p.tag && f.place && f.actors.includes("lead")) add("life.experience",milestones[p.tag]!);
+        if (f?.id===p.id && f.tag===p.tag && f.place && f.actors.includes("lead")) {
+          add("life.experience",archiveFactTitle(f,milestones[p.tag]!)!);
+          published.add(f.id);
+        }
       } else if (e.kind==="note" && transparent && e.id==="life.resource" && typeof p.actor==="string" &&
         typeof p.delta==="number" && typeof p.balance==="number" && typeof p.resource==="string") {
         const label=p.resource===life.economy?.currency?"现金（元）":life.economy?.items[p.resource]?.label;
@@ -120,7 +160,7 @@ export function townChronicle(engine: SimulationEngine, definition: LifeConfig|(
         if (name) entries.push({atMs:e.atMs,id:"life.change",kind:"note",visibility:"transparent",
           payload:name+"对神明的依赖"+(p.change>=0?"+":"")+p.change+"（"+(p.kind==="listened"?"心事得到倾听":"约好的支持已经发生")+"）"});
       } else if (e.id===COMMIT && e.kind==="behavior" && object(p.plan) && Array.isArray(p.plan.operations)) {
-        for (const op of p.plan.operations) add("life.intervention",(p.source==="wish"?"你的愿望":"你")+powerWords(op,life)+"。");
+        for (const op of p.plan.operations) add("life.intervention",(p.source==="wish"?"你的神谕：":"你")+powerWords(op,life)+"。");
       } else if (e.id==="town.ending" && e.kind==="note" && (p.kind==="good" || p.kind==="bad")) {
         add("life.ending",p.kind==="good"?"GOOD END · 还有想做的事":"BAD END · 没有回来的春天");
       }
@@ -128,12 +168,11 @@ export function townChronicle(engine: SimulationEngine, definition: LifeConfig|(
     if (transparent) {
       const facts=story??storyView(engine);
       for (const f of facts.facts) {
-        if (f.at<start || f.at>end) continue;
-        const label=factTitle(f);
+        if (f.at<start || f.at>end || published.has(f.id)) continue;
+        const label=archiveFactTitle(f);
         if (!label) continue;
-        const causes=f.causes.map(c=>evidenceWords(facts,c.id)).join("、");
         entries.push({atMs:f.at,id:"life.experience",kind:"note",visibility:"transparent",
-          payload:archiveText(label+(causes?"　依据："+causes:""))});
+          payload:archiveText(label)});
       }
     }
     for (const e of spokenAndWritten(life,transparent)) if (e.atMs>=start && e.atMs<=end) entries.push({...e});
