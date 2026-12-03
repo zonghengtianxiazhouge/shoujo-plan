@@ -11,6 +11,7 @@ import { notebookReader } from "../src/observation/notebook.ts";
 import { brokenTownSaves, townAfterGoodEnd } from "../tests/fixtures/town-save-cases.ts";
 import { checkpoint, createFixture, downloadText, go, loadFile, manualSave, openPower, settings, verifyFrontend } from "./frontend-browser.mjs";
 import { verifyPageHost } from "./page-host-browser.mjs";
+import { verifyTownOpening } from "./opening-browser.mjs";
 import { verifyTownMap } from "./town-map-browser.mjs";
 
 const out="dist/p6-evidence";
@@ -344,4 +345,5 @@ try {
   await verifyFrontend(browser);
   await verifyPageHost(browser);
   await verifyTownMap(browser, { goodEnding: good });
+  await verifyTownOpening(browser);
 } finally {await browser.close();}

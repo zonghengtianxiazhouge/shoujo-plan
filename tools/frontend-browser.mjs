@@ -13,11 +13,19 @@ const pages = ["observe", "conversation", "town", "people", "diary", "archive", 
 const categories = ["general", "models", "appearance", "saves", "advanced"];
 const sizes = [[1920, 1080], [1440, 900], [1280, 720], [390, 844]];
 
+export async function startTown(page) {
+  const start = page.locator("#town-start");
+  await start.or(page.locator("#page-heading")).first().waitFor();
+  if (await start.isVisible()) await start.click();
+  await page.locator("#page-heading").waitFor();
+}
+
 export async function createFixture(context) {
   const page = await context.newPage();
   await page.clock.install({ time: fixtureClock });
   await page.clock.pauseAt(new Date(+fixtureClock + 1000));
   await page.goto(entry);
+  await startTown(page);
   await page.locator("#page-observe #text-place").filter({ hasText: "澪的公寓" }).waitFor();
   assert.equal(new URL(page.url()).protocol, "file:");
   return page;

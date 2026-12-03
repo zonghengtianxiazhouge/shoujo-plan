@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { mkdir, rename, writeFile } from "node:fs/promises";
 import { chromium } from "playwright-core";
-import { go, manualSave, settings } from "./frontend-browser.mjs";
+import { go, manualSave, settings, startTown } from "./frontend-browser.mjs";
 
 const out="dist/frontend-evidence/glass-motion";
 await mkdir(out,{recursive:true});
@@ -43,6 +43,7 @@ async function layout(label) {
 
 try {
   await page.goto(new URL("../dist/index.html",import.meta.url).href);
+  await startTown(page);
   await page.locator("#text-place").filter({hasText:"澪的公寓"}).waitFor();
   await page.locator("#clock-pause").click();
   const initial=await manualSave(page);

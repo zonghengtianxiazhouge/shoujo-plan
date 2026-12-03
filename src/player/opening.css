@@ -1,0 +1,51 @@
+#player.town-opening {
+  height: auto;
+  min-height: 100svh;
+  padding: clamp(18px, 6vw, 80px);
+  display: grid;
+  grid-template: minmax(min-content, 1fr) / minmax(0, 1fr);
+  gap: 0;
+  place-items: center;
+  background:
+    radial-gradient(ellipse at 73% 12%, #fff5d2 0, transparent 53%),
+    linear-gradient(135deg, #edf5f2 8%, #edf4f5 57%, #dcecef 100%);
+}
+.town-opening-card {
+  width: min(100%, 520px);
+  padding: clamp(24px, 6vw, 58px);
+  background: #fcfdf7d9;
+  border: 1px solid #a8c3bcb3;
+  border-radius: 24px;
+  box-shadow: 0 7px 36px #34493b19;
+  text-align: center;
+}
+.town-opening-card h1 {
+  margin: 0;
+  font: 650 clamp(2rem, 6vw, 3.25rem)/1.3 var(--serif);
+  letter-spacing: .09em;
+  outline: none;
+}
+.town-opening-card p {
+  margin: clamp(18px, 3.2vw, 28px) 0 clamp(26px, 4vw, 36px);
+  color: #314d48;
+  font: clamp(1rem, 2.5vw, 1.2rem)/1.9 var(--serif);
+  text-wrap: pretty;
+}
+#town-start {
+  min-width: 120px;
+  min-height: 44px;
+  padding: 8px 20px;
+  border-radius: 999px;
+  background: #315e57;
+  color: white;
+}
+#town-start:hover { background: #234b46; }
+@media (prefers-color-scheme: dark) {
+  #player.town-opening {
+    background: radial-gradient(ellipse at 73% 12%, #414231 0, transparent 53%), #182627;
+  }
+  .town-opening-card { background: #22312f; color: #f4f4e8; border-color: #617c72; }
+  .town-opening-card p { color: #d4e3de; }
+  #town-start { background: #c4e5dc; color: #193936; }
+  #town-start:hover { background: #def6ed; }
+}

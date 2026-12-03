@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import {samplesAt} from "./samples.mjs";
 import {writeRuntimeCache} from "../../src/storage/schemas.ts";
-import {go,manualSave,loadFile,settings,checkpoint} from "../frontend-browser.mjs";
+import {go,manualSave,loadFile,settings,checkpoint,startTown} from "../frontend-browser.mjs";
 import {browserRun,wait,out,report} from "./harness.mjs";
 import {verifyFileTransfers} from "./file-browser.mjs";
 
@@ -25,6 +25,7 @@ async function renderingProfile(page){
   return async (p,url)=>{
     if(software)await p.setViewportSize(url.includes("studio.html")?{width:640,height:480}:{width:960,height:640});
     await p.goto(url);
+    if(url.includes("life.html"))await startTown(p);
     if(software){
       if(url.includes("studio.html"))await p.locator("#clip option").first().waitFor({state:"attached"});
       await p.locator('[aria-label="画质"]').selectOption("low");

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import {resolve} from "node:path";
 import {pathToFileURL} from "node:url";
 import {readManualSave} from "../../src/storage/schemas.ts";
-import {go,loadFile,manualSave,openPower,settings} from "../frontend-browser.mjs";
+import {go,loadFile,manualSave,openPower,settings,startTown} from "../frontend-browser.mjs";
 import {walkToSchool} from "../town-map-browser.mjs";
 import {browserRun,out,report} from "./harness.mjs";
 import {samplesAt} from "./samples.mjs";
@@ -16,6 +16,7 @@ export async function verifyFileTransfers(pack){
     const el=s=>page.locator(s),results=[];
     await page.clock.install();await page.clock.pauseAt(new Date(Date.now()+1000));
     await page.goto(pathToFileURL(resolve(pack,"打开3D.html")).href+"?meter");
+    await startTown(page);
     assert.equal(new URL(page.url()).protocol,"file:");
     await el('[aria-label="画质"]').selectOption("low");
     await el("canvas[data-inventory]").waitFor();

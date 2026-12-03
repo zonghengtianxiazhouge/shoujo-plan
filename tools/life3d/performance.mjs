@@ -1,3 +1,4 @@
+import {startTown} from "../frontend-browser.mjs";
 import assert from "node:assert/strict";
 import { cpus,totalmem } from "node:os";
 import {execFileSync} from "node:child_process";
@@ -45,6 +46,7 @@ await browserRun(async(page,base,context)=>{
   await client.send("Network.enable");
   await client.send("Network.setCacheDisabled",{cacheDisabled:true});
   await page.goto(base+"life.html?meter");
+  await startTown(page);
   await wait(page,{clip:"write"});
   const firstFrame=await page.evaluate(()=>window.firstMs);
   await page.locator("#scene-zoom").click();
