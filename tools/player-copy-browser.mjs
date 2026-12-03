@@ -22,7 +22,8 @@ try {
   await el("words").fill(original);await el("dialogue").locator('button[type=submit]').click();
   await p.locator("#thread .message-player .message-text").filter({hasText:original}).waitFor();
   assert.equal(await p.locator("#thread .message-player").count(),1);assert.equal(await el("words").inputValue(),"");
-  await openPower(p);assert.match(await el("holdings").innerText(),/^澪的余额：\d+ 元$/u);
+  await openPower(p);assert.equal(await el("holdings").textContent(),"");
+  assert.equal(await el("power-title").innerText(),"权能");
   assert.equal(await p.getByRole('button',{name:'降下神谕'}).count(),1);assert.equal(await el("give-coins").getAttribute("disabled"),"");await el("dismiss").click();
   await go(p,"diary");assert.match(await el("page-diary").innerText(),/今日尚未记录/);
   await go(p,"archive");assert.equal(await el("archive-kind").inputValue(),"important");
@@ -31,10 +32,9 @@ try {
   await go(p,"people");assert.equal(await el("character-inspector").isVisible(),false);
   await settings(p,"general");await el("transparent-mode").check();await go(p,"people");
   assert.match(await el("character-inspector").innerText(),/身心状态/);assert.doesNotMatch(await el("character-inspector").textContent(),/最近一次行动选择|得分/);
-  await settings(p,"advanced");await el("decision-debug").locator("summary").click();
-  await p.waitForFunction(()=>document.querySelector("#debug-decision").textContent.trim().length>0);
-  await settings(p,"general");await el("transparent-mode").uncheck();await settings(p,"advanced");
+  await settings(p,"advanced");
   assert.equal(await el("decision-debug").isVisible(),false);assert.equal(await el("debug-decision").textContent(),"");
+  await settings(p,"general");await el("transparent-mode").uncheck();
   await settings(p,"models");assert.match(await el("settings-models").innerText(),/可能产生费用/);
   await go(p,"observe");assert.equal(await el("prose").innerText(),prose);
   assert.deepEqual(errors,[]);assert.deepEqual(misses,[]);

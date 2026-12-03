@@ -69,7 +69,7 @@ function modelSection(channel: Channel, title: string) {
       <p class="settings-help">各任务可单独选服务、模型和思考等级。等级选 default 时由服务商决定；未勾选单独设置时，使用本组的等级。候选故事留空时使用本地规则。</p>
       ${taskRows[channel].map(([task,label])=>taskFields(channel,task,label)).join("")}</details>
     <div class="settings-actions"><button type="button" class="settings-primary" id="${channel}-connect">验证并连接</button>
-      <button type="button" id="${channel}-off">使用离线示例</button></div>
+      <button type="button" id="${channel}-off">离线模式</button></div>
     <output id="${channel}-status" class="settings-model-status" role="status"></output></section>`;
 }
 
@@ -84,13 +84,13 @@ const sections: Record<Category,string> = {
     <div class="settings-inline"><span>世界时钟</span><button type="button" id="pause-world">暂停时间</button></div>
     <label class="settings-field settings-rate"><span>在线倍率</span><input id="online-rate" type="number" min="0" max="${maxClockRate.online}" step="0.001" required></label>
     <label class="settings-field settings-rate"><span>离线倍率</span><input id="offline-rate" type="number" min="0" max="${maxClockRate.offline}" step="0.001" required></label>
-    <p class="settings-help">在线倍率为 0 到 ${maxClockRate.online}，离线倍率为 0 到 ${maxClockRate.offline}。离开页面后按离线倍率推进，单次最多七个虚拟日。不连接模型也能继续生活，尚未生成的日记会保留。</p></section>
+    <p class="settings-help">在线倍率为 0 到 ${maxClockRate.online}，离线倍率为 0 到 ${maxClockRate.offline}。离开页面后按离线倍率推进，单次最多七个游戏日。不连接模型也能继续生活，尚未生成的日记会保留。</p></section>
     <section class="settings-group"><h3>观察方式</h3>
       <label class="settings-toggle"><input type="checkbox" id="transparent-mode"><span>全知视角</span></label>
-      <p class="settings-help">在人物页查看身心状态、人际关系和心愿，在档案里回顾私下的经历。关闭后只显示能从外界看到的生活。</p></section>
+      <p class="settings-help">查看澪的身心状态、人际关系与相关记录。关闭后只显示能从外界看到的生活。</p></section>
     <section class="settings-group"><h3>推进时间</h3><div class="settings-actions">
       <button type="button" id="advance-hour">推进一小时</button><button type="button" id="advance-day">推进一天并写日记</button></div></section>`,
-  models: `<p class="settings-intro">默认使用离线示例。验证模型或实际调用可能产生费用。密钥与交流内容仅发往你选择的服务；密钥不保存，刷新或读档后需重新连接。</p>
+  models: `<p class="settings-intro">默认离线模式。验证模型或实际调用可能产生费用。密钥与交流内容仅发往你选择的服务；密钥不保存，刷新或读档后需重新连接。</p>
     ${modelSection("ordinary","交流与日记")}${modelSection("wish","神谕解析")}`,
   appearance: `<section class="settings-group"><h3>阅读外观</h3>
     ${appearanceChoices("theme","主题",[["light","浅色"],["dark","深色"],["system","跟随系统"]])}
@@ -101,14 +101,14 @@ const sections: Record<Category,string> = {
       <p class="settings-help">选择本机的 PNG、JPEG 或 WebP 图片，上限 2 MB。</p>
       <div class="settings-actions"><label class="settings-file">选择图片<input id="wallpaper-file" type="file" accept="image/png,image/jpeg,image/webp"></label>
       <button type="button" id="clear-wallpaper">移除背景</button></div></section>`,
-  saves: `<section class="settings-group"><h3>手动存档</h3>
+  saves: `<section class="settings-group"><h3>存档管理</h3>
     <p>将此刻的世界保存到文件。读取存档会从当时分出一条时间线。此前的生活可在档案中回顾，模型连接需要重新建立。</p>
-    <div class="settings-actions"><button type="button" class="settings-primary" id="save-file">保存到文件</button>
-      <label class="settings-file">读取文件<input id="load-file" type="file" accept=".json,application/json"></label></div></section>
-    <section class="settings-group"><h3>运行缓存</h3><p class="settings-help">浏览器定期记录当前进度，供下次在这里继续。</p>
-      <p id="cache-status" role="status" hidden></p><button type="button" id="restore-cache" hidden>用当前进度恢复运行缓存</button></section>`,
+    <div class="settings-actions"><button type="button" class="settings-primary" id="save-file">保存存档</button>
+      <label class="settings-file">读取存档<input id="load-file" type="file" accept=".json,application/json"></label></div></section>
+    <section class="settings-group"><h3>进度保留</h3><p class="settings-help">浏览器会保留当前进度，方便下次在这里继续。这不会创建独立存档。</p>
+      <p id="cache-status" role="status" hidden></p><button type="button" id="restore-cache" hidden>用当前进度恢复进度保留</button></section>`,
   advanced: `<section class="settings-group"><h3>扩展权能</h3>
-    <label class="settings-toggle"><input id="extensions-enabled" type="checkbox"><span>启用本存档的扩展权能</span></label>
+    <label class="settings-toggle"><input id="extensions-enabled" type="checkbox"><span>启用扩展权能</span></label>
     <p class="settings-help">扩展项需要单独授权。这个开关随存档保存。</p></section>
     <details id="decision-debug" class="settings-group" hidden><summary>开发者调试：行动判定</summary><p>仅供检查模拟结果，不影响澪的选择。</p>
       <label>人物 <select id="debug-actor"></select></label><pre id="debug-decision"></pre></details>`,
@@ -432,13 +432,13 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
         const reason = error instanceof TownSaveError ? error.message : "文件损坏或所属世界不匹配";
         throw new Error("未能读取文件，" + reason + "。当前进度已保留。");
       }
-      return "已回到存档中的那一刻。";
+      return "读档成功。";
     },"正在读取存档…","load");
   };
   button("restore-cache").onclick = () => { void run("saves",async () => {
     const result = await world.recoverCache();
-    return result ? "运行缓存已恢复，当前进度已写入。" : "运行缓存未能恢复，仍可将进度保存到文件。";
-  },"正在恢复运行缓存…"); };
+    return result ? "进度保留已恢复，当前进度已写入。" : "进度保留未能恢复，仍可将进度保存到文件。";
+  },"正在恢复进度保留…"); };
   input("extensions-enabled").onchange = event => {
     const enabled = (event.currentTarget as HTMLInputElement).checked;
     void run("advanced",async () => {
@@ -446,6 +446,8 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
       return enabled ? "本存档的扩展权能已开启。" : "本存档的扩展权能已关闭。";
     });
   };
+
+  const developerDebug=new URLSearchParams(location.search).get("debug")==="1";
 
   function refresh() {
     if (disposed) return;
@@ -464,8 +466,8 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
     }
     input("transparent-mode").checked=world.transparent;
     const debug=el<HTMLDetailsElement>("decision-debug"),actor=el<HTMLSelectElement>("debug-actor");
-    debug.hidden=!world.transparent;
-    if(!world.transparent || active!=="advanced"){if(debug.open)debug.open=false;}
+    debug.hidden=!developerDebug||!world.transparent;
+    if(debug.hidden || active!=="advanced"){if(debug.open)debug.open=false;}
     if(debug.open){
       if(!actor.length)actor.replaceChildren(...world.inspectorPeople().map(p=>new Option(p.name,p.id)));
       const stamp=actor.value+":"+Math.floor(view.time/60000);
