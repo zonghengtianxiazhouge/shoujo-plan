@@ -1,24 +1,30 @@
 import type { Observation } from "../observation/types.ts";
 import type { MountObserver } from "../player/text-shell.ts";
-import { element, setText, timeLabel } from "../player/reading-pages.ts";
+import { element, setText } from "../player/reading-pages.ts";
 import { icon } from "../player/icons.ts";
 import { canInspect, type Framing } from "./camera.ts";
 import { shotFor } from "./catalog.ts";
 import { createStage, type LifeStage } from "./stage.ts";
 
+function lensButton(id:Framing,label:string,shape:string) {
+  return `<button type="button" data-lens="${id}" aria-label="${label}" title="${label}" aria-pressed="${id==="life"}">
+    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65"
+      stroke-linecap="round" stroke-linejoin="round">${shape}</svg></button>`;
+}
+
 export const mountLife:MountObserver=(page,heading,memory)=>{
   const modes=element("div","life-modes");
   modes.setAttribute("role","group");modes.setAttribute("aria-label","观察方式");
-  modes.innerHTML=`<button type="button" data-mode="3d">3D</button><button type="button" data-mode="text">文字</button>`;
+  modes.innerHTML=`<button type="button" data-mode="3d">场景</button><button type="button" data-mode="text">文字</button>`;
   heading.append(modes);
   const figure=element("figure","life-scene");figure.id="life-scene";
   figure.innerHTML=`
-    <canvas id="life-canvas" aria-label="朝仓澪的实时生活画面"></canvas>
+    <canvas id="life-canvas" aria-label="澪的生活画面"></canvas>
     <div class="scene-tools">
       <div class="scene-lenses" role="group" aria-label="镜头">
-        <button type="button" data-lens="life" aria-pressed="true">陪伴</button>
-        <button type="button" data-lens="close" aria-pressed="false">近景</button>
-        <button type="button" data-lens="hands" aria-pressed="false">手部</button>
+        ${lensButton("life","陪伴",'<rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="12" cy="11" r="2.4"/><path d="M8 17c.6-3.3 7.4-3.3 8 0"/>')}
+        ${lensButton("close","近景",'<path d="M3 9V4h5m8 0h5v5M3 15v5h5m8 0h5v-5"/><circle cx="12" cy="10" r="2.5"/><path d="M8 17c.8-3.5 7.2-3.5 8 0"/>')}
+        ${lensButton("hands","手部",'<path d="M8 14V6a1.3 1.3 0 0 1 2.6 0v5-6.5a1.3 1.3 0 0 1 2.6 0V11 6a1.3 1.3 0 0 1 2.6 0v6-3.5a1.3 1.3 0 0 1 2.6 0V15c0 3.4-2.2 6-5.8 6-2.3 0-4-1-5.4-3.2l-3.3-5a1.4 1.4 0 0 1 2.2-1.7Z"/>')}
       </div>
       <div class="scene-options">
         <select aria-label="画质"><option value="high">高清</option><option value="low">流畅</option></select>
@@ -29,28 +35,27 @@ export const mountLife:MountObserver=(page,heading,memory)=>{
       <button type="button" class="ui-button" hidden>切到文字</button></div>
     <figcaption>
       <div class="scene-caption">
-        <div class="scene-location">${icon("place")} <span></span><time></time></div>
-        <strong id="scene-action"></strong><small id="scene-detail"></small>
-        <progress aria-label="步行进度" max="1" hidden></progress>
+        <div class="scene-location">${icon("place")} <span></span></div>
+        <strong id="scene-action"></strong>
       </div>
-      <details class="scene-cast"><summary>${icon("people")}<span></span></summary><ul></ul></details>
-    </figcaption>`;
+    </figcaption>
+    <p class="scene-ending" role="status" hidden></p>`;
   page.prepend(figure);
   const by=<T extends HTMLElement=HTMLElement>(s:string)=>figure.querySelector<T>(s)!;
   const canvas=by<HTMLCanvasElement>("canvas"), notice=by(".scene-notice"), quality=by<HTMLSelectElement>("select");
   const lensButtons=figure.querySelectorAll<HTMLButtonElement>("[data-lens]");
   let is3d=true, active=false, request=0, prev=0, loading=false, failed=false, destroyed=false;
-  let stage:LifeStage|undefined, last:Observation, castKey="",requestedLens:Framing="life";
+  let stage:LifeStage|undefined, last:Observation, requestedLens:Framing="life";
   function message(text:string) {
     notice.hidden=!text;setText(by(".scene-notice p"),text);by(".scene-notice button").hidden=!failed;
   }
   function stop() {
     cancelAnimationFrame(request);request=0;prev=0;
   }
-  function failure(error:unknown) {
+  function failure(error:unknown, help="场景暂时无法显示，可以切到文字继续。") {
     stop();failed=true;
-    message("画面已停下。"+(error instanceof Error?error.message:String(error)));
-    console.error(error);
+    message(help);
+    if(error)console.error(error);
   }
   function render(timestamp:number){
     request=0;
@@ -76,9 +81,9 @@ export const mountLife:MountObserver=(page,heading,memory)=>{
     if(!active||!is3d||document.hidden||failed||!last)return;
     if(!stage){
       if(!loading) {
-        loading=true;message("正在载入澪和小镇…");
+        loading=true;message("正在载入…");
         if(location.protocol==="file:"&&!document.getElementById("life3d:places.json")){
-          failure(new Error("请双击试玩包里的「打开3D.html」或「启动3D.cmd」。"));return;
+          failure(null,"请打开试玩包里的「打开3D.html」，也可以切到文字继续。");return;
         }
         void createStage(canvas).then(s=>{
           if(destroyed){s.dispose();return;}
@@ -91,32 +96,18 @@ export const mountLife:MountObserver=(page,heading,memory)=>{
       const {time,rate,paused,weather}=last, town=last.town!, shot=shotFor(town);
       const pending=stage.update({time,rate,paused,weather,town,shot,memory},replied);
       if(!stage.ready){
-        message("正在前往"+last.place+"…");prev=0;
+        message("正在载入…");prev=0;
         void pending?.catch(failure);
       }
       frameChoice();
       const journey=town.journey;
       setText(by(".scene-location span"),journey ? journey.labels[journey.leg]+" → "+journey.labels[journey.leg+1] : last.place);
-      setText(by("time"),timeLabel(last.time)+(last.weather==="rain"?" · 阵雨":""));
-      setText(by("#scene-action"),journey ? "步行去"+journey.labels.at(-1) : last.people[0].activity);
-      const progress=by<HTMLProgressElement>("progress");
-      progress.hidden=!journey;if(journey)progress.value=journey.progress;
-      const ending=page.querySelector<HTMLElement>("#life-ending")!;
-      setText(by("#scene-detail"),ending.textContent || (shot.private?"浴室门关着":shot.generic??(shot.layered?"喝水仅文字显示":"")));
-      const cast=by<HTMLDetailsElement>(".scene-cast");
-      cast.hidden=!town.present.length || shot.private;
-      const key=JSON.stringify([town.present,town.action?.partners]);
-      if(key!==castKey){
-        castKey=key;cast.open=false;
-        setText(by(".scene-cast span"),"同场 "+town.present.length+" · 占位");
-        const list=by(".scene-cast ul");
-        list.replaceChildren(...town.present.map((p,i)=>{
-          const row=element("li");
-          row.append(element("b","",p.name),element("span","",last.people[i+1]!.activity));
-          if(town.action?.partners.includes(p.id))row.classList.add("in-dialogue");
-          return row;
-        }));
-      }
+      // The observation names the actual activity, not an approximate animation.
+      setText(by("#scene-action"),shot.private ? "浴室门关着" : last.people[0].activity);
+      // Until the shared ending screen exists, keep the existing outcome visible in either view.
+      const ending=page.querySelector<HTMLElement>("#life-ending"), banner=by(".scene-ending");
+      const outcome=ending && !ending.hidden ? ending.textContent??"" : "";
+      banner.hidden=!outcome;setText(banner,outcome);
       if(!request)request=requestAnimationFrame(render);
     }catch(e){failure(e);}
   }
@@ -135,7 +126,7 @@ export const mountLife:MountObserver=(page,heading,memory)=>{
   figure.onfullscreenchange=()=>{
     zoom.title=document.fullscreenElement?"退出全屏":"全屏观察";zoom.setAttribute("aria-label",zoom.title);
   };
-  canvas.addEventListener("webglcontextlost",()=>failure(new Error("浏览器已释放显卡资源。刷新可重新加载。")));
+  canvas.addEventListener("webglcontextlost",()=>failure(null,"画面已中断，可以切到文字继续，或刷新后重试。"));
   by(".scene-notice button").onclick=()=>{
     if(document.fullscreenElement)void document.exitFullscreen();
     select(false);

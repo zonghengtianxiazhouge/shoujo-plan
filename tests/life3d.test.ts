@@ -160,6 +160,19 @@ test("正式小镇各行动、两段选购、继承设施、入口和全部有�
   assert.ok(end.every((x,i)=>Math.abs(x-lane.path!.at(-1)![i]!)<.001));
 });
 
+test("正式观察的私密行动只取门外镜头；并行喝水也不能打开浴室镜头",()=>{
+  for(const place of ["room","chinatsu-home","rina-home","shiori-home"]){
+    for(const id of ["wash","shower"]){
+      const town=moment(id,place);
+      const shot=shotFor({...town,concurrent:[moment("drink",place).action!]});
+      assert.ok(places[place]!.anchors.privacy);
+      assert.equal(shot.private,true);
+      assert.equal(shot.anchor,"privacy");
+      assert.deepEqual(shot.sequence,[]);
+    }
+  }
+});
+
 test("进入、打断、恢复、读档和加速只播放当前行动，不积压过时动作",()=>{
   const p=new Playback(clips,places);
   function send(id:string,time:number,rate=1,paused=false,progress=0,segmentStart=0){

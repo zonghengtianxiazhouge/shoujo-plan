@@ -79,9 +79,9 @@ export const bindings: Readonly<Record<string,Binding>> = {
   "browse-books":use("shelves","browse","choose"), "buy-novel":purchase, read:reading,
   sketch:use("desk","draw"), "listen-music":use("living-room","music"),
   "listen-rain":use("window","window"), "balcony-view":use("balcony","window"),
-  tidy:use("tidy","tidy"), wash:use("bath","wash"),
+  tidy:use("tidy","tidy"),
   // An empty sequence is intentional. No character or reflections in this shot.
-  shower:use("privacy"), laundry:use("laundry","laundry"), cups:use("sink","dishes"),
+  wash:use("privacy"), shower:use("privacy"), laundry:use("laundry","laundry"), cups:use("sink","dishes"),
   cook:use("kitchen","cook"), "cook-fresh":use("kitchen","cook"),
   "eat-home":meal, "eat-lunch":meal, "eat-bento":meal,
   "buy-lunch":purchase, "buy-bento":purchase, staples:purchase, fresh:purchase,
