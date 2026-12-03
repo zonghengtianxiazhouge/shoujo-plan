@@ -1,4 +1,5 @@
 import type { TaskResult } from "../model/tasks.ts";
+import { playerRelayOrigin } from "./player-relay.ts";
 
 export const protocols = ["chat", "responses", "anthropic"] as const;
 export type ModelProtocol = typeof protocols[number];
@@ -101,9 +102,9 @@ function auth(protocol:ModelProtocol,key:string) {
   return h;
 }
 function browserRelay(url:URL) {
-  if(typeof location==="undefined" || location.protocol!=="http:" || location.hostname!=="127.0.0.1" || location.pathname!=="/town")
-    return url;
-  const local=new URL("/model/provider",location.origin);local.searchParams.set("target",url.href);return local;
+  const origin=playerRelayOrigin();
+  if(!origin)return url;
+  const local=new URL("/model/provider",origin);local.searchParams.set("target",url.href);return local;
 }
 async function request(url:URL,protocol:ModelProtocol,key:string,body?:unknown,signal?:AbortSignal,transport:typeof fetch=fetch) {
   const headers=auth(protocol,key);

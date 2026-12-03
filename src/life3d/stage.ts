@@ -79,7 +79,7 @@ export class LifeStage {
   private reactionKey:string|null=null;
   private high=true;
   private shape="";
-  private loading?:Promise<void>;
+  private loading:Promise<void>|undefined;
   private next=0;
   private reduced=window.matchMedia("(prefers-reduced-motion: reduce)");
   private meter=new URLSearchParams(location.search).has("meter");
@@ -139,8 +139,8 @@ export class LifeStage {
       schoolPrint(model,shot.place);
       this.lights.paint(model,false,place.indoors);
     });
-    this.loading=pending.then(model=>{
-      if(this.wanted!==file)return;
+    const flight=pending.then(model=>{
+      if(this.wanted!==file || this.loading!==flight)return;
       this.model?.removeFromParent();
       this.model=model;this.scene.add(model);
       this.removeMirrors();
@@ -170,8 +170,14 @@ export class LifeStage {
         inventory:JSON.stringify(inventory(model)),
         loadMs:(performance.now()-started).toFixed(1),
       });
+    }).catch(error=>{
+      // An old location's response cannot stop the currently selected scenery.
+      if(this.wanted!==file || this.loading!==flight)return;
+      this.wanted="";this.loading=undefined;
+      throw error;
     });
-    return this.loading;
+    this.loading=flight;
+    return flight;
   }
   frame(dt:number) {
     if (!this.ready)return;

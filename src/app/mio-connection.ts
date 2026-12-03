@@ -1,3 +1,4 @@
+import { playerRelayOrigin } from "../adapters/player-relay.ts";
 import { providerCompletion, validateProviderEffort } from "../adapters/provider-api.ts";
 import type { ModelEffort, ProviderConnection } from "../adapters/provider-api.ts";
 import { officialCompletion } from "../adapters/chat-completion.ts";
@@ -12,8 +13,8 @@ export type TaskConnections=Partial<Record<ProviderTask,{model?:string; provider
 
 export async function connectOfficial(session: ReturnType<typeof bindMioSession>, channel: Channel,
   model: string, key: string, onFailure: (reason: string) => void, taskModels:TaskModels = {}, provider?:ProviderConnection, taskConnections:TaskConnections={}) {
-  const relay = typeof location !== "undefined" && location.protocol==="http:" && location.hostname==="127.0.0.1" &&
-    location.pathname==="/town" ? new URL("/model/chat/completions",location.origin) : undefined;
+  const origin=playerRelayOrigin();
+  const relay=origin ? new URL("/model/chat/completions",origin) : undefined;
   const rootProvider=provider??{protocol:"chat",baseURL:"https://api.deepseek.com"};
   const route=(task?:ProviderTask)=>{
     const override=task?taskConnections[task]:undefined;
