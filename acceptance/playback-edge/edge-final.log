@@ -1,0 +1,7 @@
+
+> shoujo-plan@0.1.0 test:3d
+> node tools/life3d/browser.mjs
+
+3D renderer: ANGLE (NVIDIA, NVIDIA GeForce RTX 5080 Laptop GPU (0x00002C19) Direct3D11 vs_5_0 ps_5_0, D3D11) (高清)
+3D renderer: ANGLE (NVIDIA, NVIDIA GeForce RTX 5080 Laptop GPU (0x00002C19) Direct3D11 vs_5_0 ps_5_0, D3D11) (高清)
+正式游戏通过：读档、暂停、切换、交流、昼夜、上下床、通学、插入喝水、打断、雨天、购物、午餐、阅读、离线恢复；动作播放 296

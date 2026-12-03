@@ -1,4 +1,4 @@
-name: PR 33 private pack (b49a22d)
+name: PR 33 private pack (5e41584)
 on:
   push:
     branches: [codex/pr33-playback-check]
@@ -18,7 +18,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           path: source
-          ref: b49a22d642f5200528e6503ce2eb8be6528aaa12
+          ref: 5e415849a743e8b0f343827910d16f7a7de7f729
           fetch-depth: 0
           lfs: true
           persist-credentials: false
@@ -41,7 +41,7 @@ jobs:
           head -n 1 dist/acceptance/SHA256SUMS.txt >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v6
         with:
-          name: shoujo-pr33-b49a22d-offline
+          name: shoujo-pr33-5e41584-offline
           path: source/dist/acceptance/
           retention-days: 30
           if-no-files-found: error
@@ -53,6 +53,6 @@ jobs:
       - uses: actions/upload-artifact@v6
         if: always()
         with:
-          name: shoujo-pr33-b49a22d-linux-3d
+          name: shoujo-pr33-5e41584-linux-3d
           path: source/dist/life-evidence/
           if-no-files-found: warn
