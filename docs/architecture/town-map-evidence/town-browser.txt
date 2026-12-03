@@ -1,0 +1,3 @@
+P6 Chromium: offline opening, staged powers, exact dialogue and diary records, protocol errors/retry, single-world save, damaged save and IndexedDB protection, GOOD END continuation, read-only BAD END archive with open node, focus, scroll and download retained through live updates.
+Formal frontend Chromium: 4 viewports, 7 routes, 5 settings tabs, keyboard/IME, draft and map viewport retention, running clock, transitions, local imagery, appearance/save isolation, invalid files.
+小镇地图 Chromium 通过桌面、触屏、键盘、存读档、步行实况、公开信息与校园回退测试。

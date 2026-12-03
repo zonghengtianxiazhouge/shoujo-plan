@@ -11,6 +11,7 @@ import { notebookReader } from "../src/observation/notebook.ts";
 import { brokenTownSaves, townAfterGoodEnd } from "../tests/fixtures/town-save-cases.ts";
 import { checkpoint, createFixture, downloadText, go, loadFile, manualSave, openPower, settings, verifyFrontend } from "./frontend-browser.mjs";
 import { verifyPageHost } from "./page-host-browser.mjs";
+import { verifyTownMap } from "./town-map-browser.mjs";
 
 const out="dist/p6-evidence";
 await mkdir(out,{recursive:true});
@@ -139,10 +140,10 @@ try {
   assert.doesNotMatch(await page.locator("body").innerText(),/campus-crisis|事件链|经济困境/);
   await page.screenshot({path:out+"/opening.png"});
   await go(page,"town");
-  await page.locator("#town-directory summary").filter({hasText:"电影院"}).waitFor();
-  const bookstore = page.locator("#town-directory details").filter({hasText:"普通小说 35 元"});
-  await bookstore.locator("summary").click();
-  await bookstore.locator(".place-details").filter({hasText:"普通小说 35 元"}).waitFor();
+  await page.locator('[data-map-place="cinema"]').waitFor();
+  await page.locator("#town-search").fill("普通小说");
+  await page.locator('[data-map-result="bookstore"]').click();
+  await page.locator("#town-map-detail").filter({hasText:/普通小说\s*35\s*元/}).waitFor();
   await page.setViewportSize({width:390,height:844});
   await page.screenshot({path:out+"/town-mobile.png"});
   await page.setViewportSize({width:1440,height:900});
@@ -342,4 +343,5 @@ try {
   console.log("P6 Chromium: offline opening, staged powers, exact dialogue and diary records, protocol errors/retry, single-world save, damaged save and IndexedDB protection, GOOD END continuation, read-only BAD END archive with open node, focus, scroll and download retained through live updates.");
   await verifyFrontend(browser);
   await verifyPageHost(browser);
+  await verifyTownMap(browser, { goodEnding: good });
 } finally {await browser.close();}

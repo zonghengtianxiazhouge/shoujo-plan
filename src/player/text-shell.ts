@@ -224,5 +224,5 @@ export function startTextPlayer(world:PlayerRuntime) {
   else if (world.catchingUp) onPageShow();
   return {destroy(){clearInterval(pulse);clearInterval(checkpoint);document.removeEventListener("keydown",onEscape);
     document.removeEventListener("visibilitychange",onVisibility);window.removeEventListener("pagehide",onPageHide);
-    window.removeEventListener("pageshow",onPageShow);world.close();host.destroy();glassNav.destroy();settings.destroy();}};
+    window.removeEventListener("pageshow",onPageShow);reading.destroy();world.close();host.destroy();glassNav.destroy();settings.destroy();}};
 }
