@@ -55,6 +55,8 @@ export class WishService {
     this.#engine = engine;
   }
   submit(request: string, text: string): Promise<WishResult> {
+    if (this.#config.wishAllowed && !this.#config.wishAllowed(id=>this.#engine.attribute(id)))
+      return Promise.resolve({status:"impossible"});
     if (typeof text !== "string" || !text.trim() || text.length > 2048 || hasPrivateText(text))
       return Promise.resolve({ status: "invalid" });
     try { id(request); } catch { return Promise.resolve({ status: "invalid" }); }
@@ -71,7 +73,10 @@ export class WishService {
   }
   async #ask(frame: WishFrame, scope: AbortSignal): Promise<Json> {
     if (scope.aborted) throw new WishFailure("switched");
-    const prompt = JSON.stringify({ instructions: wishInstructions, ...frame });
+    const modern=this.#config.formalPowers?.active(id=>this.#engine.attribute(id));
+    const extra = modern ?
+      "\n正式世界：优先查看 powers。已觉醒时，weather.override(op,place,weather=rain|clear|release) 设置或解除当前所在地点的人工天气；gift(op,actor,key,quantity) 仅正整数、已登记资源；passage(op,place,closed,durationMinutes) 仅登记公共地点与列出的时长。需校验访问和时限，不把通行当作角色必然前往。" : "";
+    const prompt = JSON.stringify({ instructions: wishInstructions+extra, ...frame });
     if (prompt.length > 80_000) throw new WishFailure("invalid");
     const controller = new AbortController();
     const reply = await new Promise<ModelResponse>((resolve, reject) => {
@@ -100,13 +105,21 @@ export class WishService {
       const now = engine.nowMs;
       const history = engine.historySize;
       const sequence = engine.nextSequence;
+      const expected=this.#exact(wish);
+      const exact=expected ? operations(expected) : undefined;
+      const first=exact?.[0];
+      // A trusted parser can prove a single immediate positive resource grant is
+      // time-independent. No model-supplied timing/targets or relative chain use this path.
+      const immediate=exact?.length===1 && first && typeof first==="object" && !Array.isArray(first) &&
+        first.op==="resource" && typeof first.delta==="number" && Number.isSafeInteger(first.delta) && first.delta>0;
       const fresh = () => {
         if (scope.aborted) throw new WishFailure("switched");
-        if (engine.historySize !== history || engine.nextSequence !== sequence || engine.nowMs - now > this.#settings.freshnessMs)
+        if (!immediate && (engine.historySize !== history || engine.nextSequence !== sequence || engine.nowMs - now > this.#settings.freshnessMs))
           throw new WishFailure("conflict");
       };
       try {
-        const read = freezeQueries(engine, this.#config, request, digest, this.#memory, this.#relations);
+        const gather=()=>freezeQueries(engine,this.#config,request,digest,this.#memory,this.#relations);
+        const read: ReturnType<typeof gather> = immediate ? query=>gather()(query) : gather();
         const frame: WishFrame = { task: "divine.wish", phase: "plan", wish, now, feedback, attempt, evidence: [] };
         for (let step = 0; step <= this.#settings.querySteps; step++) {
           const raw = await this.#ask(frame, scope);
@@ -121,8 +134,7 @@ export class WishService {
           if (k !== "plan") throw new WishFailure("invalid");
           const proposal = row(raw, "kind plan", "许愿方案");
           const plan = { operations: operations(proposal.plan) };
-          const expected = this.#exact(wish);
-          if (expected && canonical(operations(expected)) !== canonical(plan.operations)) throw new Error("方案偏离明确愿望");
+          if (exact && canonical(exact) !== canonical(plan.operations)) throw new Error("方案偏离明确愿望");
           const checked = read({ topic: "validate", plan }) as { executable: boolean; reason?: string };
           if (!checked.executable) throw new Error(checked.reason ?? "方案未通过世界校验");
           // The trusted parser matched every operation above. The permission check

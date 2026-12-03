@@ -1,7 +1,7 @@
 import { DAY_MS } from "../core/clock.ts";
 
-export type PowerAvailability = Readonly<{ rain:boolean; grantCoins:boolean; opportunity:boolean }>;
-export const canUseOracle = (powers:PowerAvailability) => powers.rain || powers.grantCoins || powers.opportunity;
+export type PowerAvailability = Readonly<{ rain:boolean; grantCoins:boolean; opportunity:boolean; oracle?:boolean|undefined; passage?:boolean; modern?:boolean }>;
+export const canUseOracle = (powers:PowerAvailability) => powers.oracle ?? (powers.rain || powers.grantCoins || powers.opportunity);
 export type DiscoveryFrame = Readonly<{
   lineage: string;
   guided: boolean;
@@ -29,7 +29,11 @@ export function createDiscovery() {
       if (next.diaryDates.some(date => !knownDates.has(date))) unread = true;
       for (const date of next.diaryDates) knownDates.add(date);
       const before = frame!.powers;
-      if (!before.rain && next.powers.rain && !before.grantCoins && next.powers.grantCoins)
+      if (next.powers.modern) {
+        const names=[!before.rain&&next.powers.rain?"天象":"",!before.grantCoins&&next.powers.grantCoins?"赐予":"",
+          !before.passage&&next.powers.passage?"通行":"",!before.oracle&&next.powers.oracle?"神谕":""].filter(Boolean);
+        if (names.length) powerNotice=names.join("、")+"已觉醒。";
+      } else if (!before.rain && next.powers.rain && !before.grantCoins && next.powers.grantCoins)
         powerNotice = "降雨和赠予金钱已可使用。";
       else if (!before.rain && next.powers.rain) powerNotice = "现在可以降雨。";
       else if (!before.grantCoins && next.powers.grantCoins) powerNotice = "现在可以赠予金钱。";
@@ -41,7 +45,8 @@ export function createDiscovery() {
       next.spoke ? (foundMap ? "" : "看看她生活的地方。") :
       writing ? "试着和澪说句话吧。" : "看看她正在做什么。";
     const oracle = canUseOracle(next.powers);
-    return { town, records:!next.guided || crossed, oracle, power:!next.guided || oracle, hint, powerNotice, unread };
+    const any=next.powers.rain || next.powers.grantCoins || next.powers.passage || oracle;
+    return { town, records:!next.guided || crossed, oracle, power:!next.guided || any, hint, powerNotice, unread };
   }
   return {
     read,

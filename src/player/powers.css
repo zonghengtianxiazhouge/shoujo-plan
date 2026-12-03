@@ -1,0 +1,22 @@
+/* Keep locked powers as compact labels; the controls unfold only when the world grants them. */
+.power-dialog .power-grid { align-items:start;gap:12px; }
+.power-dialog .power-card { min-width:0; border:1px solid var(--ui-line); border-radius:var(--ui-control-radius); background:var(--ui-tint); padding:14px 16px; }
+.power-card-heading { display:flex; align-items:center; gap:9px; }
+.power-card-heading>.icon { width:20px; height:20px; flex:none; color:var(--ui-accent); }
+.text-shell #panel-body .power-card-heading h3 { margin:0; }
+.power-card-heading small { margin-inline-start:auto; color:var(--ui-muted); }
+.power-dialog .power-controls { display:grid; gap:9px; margin-top:12px; }
+.text-shell #panel-body .power-controls p { margin:0; }
+.power-controls .ui-button { width:fit-content; min-height:44px; }
+.power-buttons { display:flex; gap:6px; flex-wrap:wrap; }
+.power-dialog .power-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px; align-items:end; }
+.power-fields label { display:grid; gap:4px; min-width:0; color:var(--ui-muted); font-size:13px; }
+.power-fields :is(select,input) { box-sizing:border-box; width:100%; min-width:0; min-height:44px; padding:5px 8px; font:inherit; font-size:15px; color:var(--ui-ink); border:1px solid var(--ui-line); border-radius:9px; background:var(--ui-surface); }
+.power-fields :is(button,p) { grid-column:1/-1; }
+.power-card .wish-section { padding:0; border:0; }
+.power-dialog .power-card details summary { color:var(--ui-strong); min-height:44px; line-height:26px; }
+.power-dialog .inline-notice:not(:empty) { position:sticky; bottom:0; background:var(--ui-surface); border-radius:var(--ui-control-radius); padding:8px 12px; box-shadow:var(--ui-control-shadow); }
+@media(max-width:600px) {
+  .power-dialog .power-grid { grid-template-columns:minmax(0,1fr); }
+  .power-dialog .power-card { padding:12px; }
+}

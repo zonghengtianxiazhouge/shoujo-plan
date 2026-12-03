@@ -19,6 +19,8 @@ import type { Person } from "../life/types.ts";
 import { supportPlan } from "../content/town/interventions.ts";
 import type { Support } from "../content/town/interventions.ts";
 import { townEnding } from "../content/town/simulation.ts";
+import { powerEdition } from "../content/town/power-rules.ts";
+import { location } from "../life/places.ts";
 import { townChronicle } from "./town-chronicle.ts";
 
 const legacyWishes: Record<WishStatus,string> = { applied:"愿望已执行",registered:"机会已登记",impossible:"当前无法满足这个愿望",
@@ -57,6 +59,11 @@ export function opportunityOutcome(result: ReturnType<typeof outcome> | undefine
   return "约定没有成行";
 }
 
+type PlayerPower =
+  | {kind:"weather";weather:"rain"|"clear"|"release"}
+  | {kind:"gift";key:string;quantity:number}
+  | {kind:"passage";place:string;closed:boolean;durationMinutes:number};
+
 const errors = { invalid:"模型格式或引用未通过校验",timeout:"超时",unavailable:"服务不可用",interrupted:"上次处理已中断" };
 const mode = (value: string) => value === "model" ? "真实模型" : "离线示例";
 
@@ -68,6 +75,39 @@ export function mioPlayer(engine: SimulationEngine, definition: ReturnType<typeo
   const status = { ordinary:"离线示例",wish:"离线示例" };
   const request = () => "player-" + engine.historySize;
   const person = () => engine.attribute("life.person.lead") as Person;
+  const modern = () => formal && powerEdition(id=>engine.attribute(id));
+  const powerFeedback = (text:string,accepted=true):Feedback=>({speaker:"观察",text,accepted});
+  function powerOptions() {
+    const life=definition.config.life;
+    const p=person(), here=location(p);
+    const rules=definition.config.formalPowers?.passage;
+    const options=life.economy;
+    const giftKeys=options ? [options.currency,...Object.keys(options.items)] : [];
+    return { weatherTarget:here===null ? null : life.places[here]?.label ?? null,
+      gifts:giftKeys.filter(key=>Object.hasOwn(life.inventoryCaps,key)).map(id=>({
+        id,label:id===options?.currency ? "人民币" : options!.items[id]!.label,
+        max:Math.max(0,life.inventoryCaps[id]!-(p.resources[id]??0)),
+      })),
+      places:(rules?.places??[]).map(id=>({id,label:life.places[id]!.label})),durations:[...(rules?.durations??[])],
+    };
+  }
+  function performPower(input:PlayerPower):Feedback {
+    if (!modern()) return powerFeedback("这局仍使用原有权能。",false);
+    const life=definition.config.life;
+    const here=location(person());
+    if (input.kind==="weather" && here===null) return powerFeedback("澪正在路上，请等她到达。",false);
+    const op=input.kind==="weather" ? {op:"weather.override",place:here!,weather:input.weather} :
+      input.kind==="gift" ? {op:"gift",actor:"lead",key:input.key,quantity:input.quantity} :
+      {op:"passage",place:input.place,closed:input.closed,durationMinutes:input.durationMinutes};
+    directPower(engine,request(),{operations:[op]});
+    engine.advanceVirtual(0);
+    if (input.kind==="weather") return powerFeedback(input.weather==="release" ?
+      "已解除这里的人工天气，原有天气规则继续生效。" :
+      input.weather==="rain" ? "澪所在地点下起了阵雨。" : "澪所在地点已经放晴。");
+    if (input.kind==="gift") return powerFeedback(input.key===life.economy?.currency ?
+      `${input.quantity} 元已到账。` : `已赠予${life.economy?.items[input.key]?.label??"物品"}，数量 ${input.quantity}。`);
+    return powerFeedback(`${life.places[input.place]!.label}已临时${input.closed?"关闭":"开放"}，有效期 ${input.durationMinutes} 分钟。`);
+  }
   let journalRevision=-1, journalCache:ReturnType<typeof readJournal>|undefined;
   function journal() {
     if(!journalCache || journalRevision!==engine.historySize){journalCache=readJournal();journalRevision=engine.historySize;}
@@ -156,7 +196,9 @@ export function mioPlayer(engine: SimulationEngine, definition: ReturnType<typeo
       if (failed?.error) return {speaker:"观察",text:errors[failed.error] + "。可在交流记录中重试。",accepted:true};
       return {speaker:"观察",text:t?.receipt?.disposition ?? "已送达，等待澪回应。",accepted:true};
     },
+    powerOptions,performPower,
     powers() {
+      const isModern=modern();
       const s = divineView(engine);
       const last = Object.entries(s.receipts).filter(([,r])=>r.source==="wish").at(-1);
       const result = last && outcome(engine,last[0]);
@@ -167,6 +209,8 @@ export function mioPlayer(engine: SimulationEngine, definition: ReturnType<typeo
       const lastSupport = formal ? opportunityOutcome(helpResult || undefined,closed) : helpResult === "fulfilled" ? "最近登记的机会已经发生。" :
         helpResult === "failed" ? "最近登记的机会没能成行。" : helpResult === "pending" ? "最近登记的机会还在等待。" : "";
       return { coins:person().resources[formal?"cny":"coins"], rain:s.powers.includes("weather"), grantCoins:s.powers.includes("resource"), opportunity:s.powers.includes("chain.create"),
+        modern:isModern, passage:isModern && s.powers.includes("passage"),
+        oracle:isModern ? s.powers.includes("oracle") : undefined,
         extensions:s.extensionsEnabled === true, studyGranted:s.powers.includes(studyPower), knowledge:person().attributes.knowledge,
         lastSupport,last:formal ? result === "pending" ? "神谕尚未生效" :
           result === "fulfilled" || result === "applied" ? "神谕已生效" : result === "failed" ? "神谕未能生效" : "" :
@@ -183,6 +227,8 @@ export function mioPlayer(engine: SimulationEngine, definition: ReturnType<typeo
       return "机会已登记。澪会自己决定要不要去，结果会留在生活足迹里。";
     },
     direct(power:"rain"|"coins") {
+      if (modern()) return performPower(power==="rain" ? {kind:"weather",weather:"rain"} :
+        {kind:"gift",key:"cny",quantity:60}).text;
       if (power === "rain" && person().active.some(run=>run.route)) {
         if (formal) return "澪正在路上，请等她到达。";
         throw new Error("澪正在路上，请在她到达后选择所在地点。");

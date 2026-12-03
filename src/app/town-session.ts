@@ -1,6 +1,8 @@
 import type { EngineSnapshot } from "../core/world.ts";
 import { createDivineInteraction } from "../adapters/divine-p4-session.ts";
-import { defaultPolicy } from "../divine/protocol.ts";
+import { STATE } from "../divine/protocol.ts";
+import type { DivineState } from "../divine/protocol.ts";
+import { powerEdition, publicPassage, townPolicy } from "../content/town/power-rules.ts";
 import { interactionOptions } from "../content/interaction-lab.ts";
 import { cardIdentity } from "../interaction/persona.ts";
 import { startInteractionWorld } from "../interaction/runtime.ts";
@@ -8,7 +10,7 @@ import { sameJson } from "../core/json.ts";
 import { townCards, castIds } from "../content/town/cast.ts";
 import { crisisInputGuards } from "../content/town/crises.ts";
 import { townLife } from "../content/town/life.ts";
-import { assertTownRestore, bootTown, installTown, observeTown, townEnding, townStart } from "../content/town/simulation.ts";
+import { assertTownRestore, bootTown, contextualGrant, installTown, observeTown, townEnding, townStart } from "../content/town/simulation.ts";
 import { claims, daily, initial, invite, opening } from "../content/town/stories.ts";
 import { townStoryPlanner } from "../content/town/story-planner.ts";
 import { plannerClaims } from "../interaction/story-planner.ts";
@@ -41,7 +43,10 @@ export function officialTown() {
     externalDefinition(d) { guardPersonalDefinition(d); crisisInputGuards.externalDefinition?.(d); },
     externalInput(raw) { guardPersonalInput(raw); crisisInputGuards.externalInput?.(raw); },
     limits:{active:22,maxMinutes:366*1440,importantPerDay:6}}},{
-    policy:defaultPolicy(),scheduledStages:["environment","resources","opportunities","final"],
+    policy:townPolicy(),scheduledStages:["environment","resources","opportunities","final",...contextualGrant.stages],
+    contextualGrant,
+    formalPowers:{active:powerEdition,protagonist:"lead",passage:publicPassage},
+    wishAllowed: read=>!powerEdition(read)||(read(STATE) as DivineState).powers.includes("oracle"),
     opportunities:{
       willingness:Object.fromEntries(castIds.map(actor => [actor,{base:30,threshold:14,trait:"hobby",weight:.7}])),
       activities:["library-read","teacher-talk","tutoring","family-call","make-budget","shared-reading","talk-old-friend","riverside","track"],
@@ -49,9 +54,9 @@ export function officialTown() {
     },
   });
   installTown(def.registry,life,(ctx,story,first)=>def.bridge.observed(ctx,life,story,first));
-  return { ...def, start(seed=townStart.seed) {
+  return { ...def, start(seed=townStart.seed, modern=false) {
     const engine = startInteractionWorld(def.registry,{...townStart,seed});
-    bootTown(engine);
+    bootTown(engine,modern);
     return engine;
   }, restore(snapshot:EngineSnapshot) {
     if (snapshot.world.ruleset===def.registry.id) assertTownRestore(snapshot,life);

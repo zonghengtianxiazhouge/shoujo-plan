@@ -46,7 +46,7 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
   const startMs = initialVirtualTime(wall.valueOf(), -wall.getTimezoneOffset());
   const town = formal ? officialTown() : undefined;
   const definition = town ?? (campusPreview ? undefined : createDivineInteraction(mioWorldConfig()));
-  const world = town ? { ...town, life:town.config.life } : definition ? { life:definition.config.life, registry:definition.registry, restore:definition.restore,
+  const world = town ? { ...town, life:town.config.life, start:()=>town.start(undefined,true) } : definition ? { life:definition.config.life, registry:definition.registry, restore:definition.restore,
     start:() => startInteractionWorld(definition.registry,{seed:19,startMs}) } : campusWorld(startMs);
   let engine: ReturnType<typeof world.start> | undefined, fault = "", cacheReason = "";
   let cachedTimeline:TimelineOrigin|undefined;

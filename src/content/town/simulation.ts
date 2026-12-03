@@ -4,6 +4,9 @@ import type { Json } from "../../core/json.ts";
 import type { SimulationContext, SimulationRegistry } from "../../core/registry.ts";
 import type { EngineSnapshot } from "../../core/world.ts";
 import { GRANT } from "../../divine/protocol.ts";
+import { grantContextualPower } from "../../divine/runtime.ts";
+import { awakening, isAwakeningStage, powerEdition, TOWN_AWAKENING, TOWN_POWER_EDITION, townPolicy, townPowerFallbacks } from "./power-rules.ts";
+import type { AwakeningStage } from "./power-rules.ts";
 import { project } from "../../life/attributes.ts";
 import { dayNumber } from "../../life/calendar.ts";
 import { location, weekDay } from "../../life/places.ts";
@@ -37,6 +40,7 @@ export const calibration = {
 type Ending = { kind:"good"|"bad"; at:number; causeIds:string[] };
 type Day = { meals:number; lessons:number; reviewed:number; exposure:boolean; incident:boolean; activity:boolean; supportFrom?:ClassSupport };
 export type TownLife = {
+  powerEdition?:typeof TOWN_POWER_EDITION;
   crisisEdition?:2; // V1 runs keep their embedded main stories and original recovery rules.
   started:number; reviewed:number; meals:number; comfortableDays:number; difficultDays:number; studyDays:number;
   safeSchoolDays:number; incidents:number; hardship:number; severe:number; stable:number;
@@ -55,10 +59,11 @@ function firstReviewAfter(start: number) {
   return at>start ? at : at+DAY_MS;
 }
 const firstWeatherAfter = (start: number) => nextVirtualMidnight(start)+9*60*MINUTE;
-function openingGrants(start: number) {
-  const boundary=nextVirtualMidnight(start);
-  return new Map([["environment",boundary],["resources",boundary+2*DAY_MS],["opportunities",boundary+5*DAY_MS]]);
-}
+const powerPolicy=townPolicy();
+export const contextualGrant={note:TOWN_AWAKENING,stages:Object.keys(awakening)};
+const awaken=(ctx:SimulationContext,stage:AwakeningStage)=>{
+  if (powerEdition(ctx.getAttribute)) grantContextualPower(ctx,contextualGrant,powerPolicy,stage,awakening[stage].reason);
+};
 const stateOf = (ctx:SimulationContext) => ctx.getAttribute(TOWN) as TownLife;
 export const townStats = (engine:SimulationEngine) => engine.attribute(TOWN) as TownLife;
 export const townEnding = (engine:SimulationEngine) => engine.attribute(ENDED) as Ending | null;
@@ -102,7 +107,10 @@ export function assertTownRestore({world,journal}:EngineSnapshot, life:LifeConfi
   const firstReview=firstReviewAfter(start), firstWeather=firstWeatherAfter(start);
   const reviewClock={at:firstReview,label:"每日危机结算"}, weatherClock={at:firstWeather,label:"天气更新"};
   const clocks=new Map([[REVIEW,reviewClock],[RAIN,weatherClock],[DELIVERY,{at:firstDeliveryAfter(start),label:"商店补货"}]]);
-  const grants=openingGrants(start);
+  if (s.powerEdition!==undefined && s.powerEdition!==TOWN_POWER_EDITION) return fail("未知的权能规则版本");
+  const modern=s.powerEdition===TOWN_POWER_EDITION;
+  const grants=townPowerFallbacks(start,modern);
+  const early=new Set<string>();
   if (ending?.kind==="good") grants.set("final",ending.at as number);
   const takeGrant=(payload:Json,atMs:number)=>{
     if (typeof payload!=="string" || grants.get(payload)!==atMs) return fail("神权解锁时间或阶段不正确");
@@ -113,8 +121,17 @@ export function assertTownRestore({world,journal}:EngineSnapshot, life:LifeConfi
   // At an exact deadline the journal tells us whether the event already ran.
   for (const event of journal) {
     if (event.kind==="behavior" && event.id===START) {
-      if (started || event.atMs!==start || event.payload!==null) return fail("小镇开局与存档记录不一致");
+      if (started || event.atMs!==start || event.payload!==(modern?TOWN_POWER_EDITION:null))
+        return fail("小镇开局与存档记录不一致");
       started=true;
+    }
+    if (event.kind==="note" && event.id===TOWN_AWAKENING) {
+      const d=event.payload;
+      const stage=object(d) && typeof d.stage==="string" ? d.stage : "";
+      if (!modern || !started || !object(d) || Object.keys(d).length!==2 || !isAwakeningStage(stage) ||
+          d.reason!==awakening[stage].reason || early.has(stage) || !grants.has(stage) ||
+          event.atMs<start || event.atMs>grants.get(stage)!) return fail("情境觉醒记录与小镇历史不一致");
+      early.add(stage);
     }
     if (event.kind!=="event") continue;
     if (event.id===GRANT) takeGrant(event.payload,event.atMs);
@@ -161,7 +178,21 @@ const observe = (tag:string,actors:string[],place:string|null,causes:string[]=[]
   observations:actors.map(actor => ({actor,tag,channel:"experienced"})),
 });
 
+const budgetAwakeningBalance=120; // Initial calibration, not a fixed rule for all content.
 export const observeTown: NonNullable<StoryOptions["activity"]> = (ctx,life,change,publish) => {
+  if (change.id===lead && powerEdition(ctx.getAttribute)) {
+    const here=location(change.after);
+    if (here!==null && life.places[here]?.category==="outdoor" &&
+        change.facts.some(f=>f.phase==="start" || f.phase==="complete")) awaken(ctx,"discover-weather");
+    if (change.facts.some(f=>f.phase==="fail" && /resource|funds|stock/.test(f.reason??"")) ||
+        change.facts.some(f=>f.phase==="complete" && !!life.actions[f.action]?.purchase) &&
+        (change.after.resources.cny??0)<budgetAwakeningBalance &&
+        (change.after.resources.cny??0)<(change.before.resources.cny??0)) awaken(ctx,"discover-gift");
+    if (change.facts.some(f=>f.phase==="fail" && (f.reason==="closed" || f.reason==="destination-closed")) ||
+        change.after.decision?.at===ctx.nowMs &&
+        change.after.decision.candidates.some(candidate=>candidate.reason==="closed" || candidate.reason==="destination-closed"))
+      awaken(ctx,"discover-passage");
+  }
   if ((change.id===lead || change.id==="rina") && change.facts.some(x=>x.phase==="start" && classes.includes(x.action))) {
     const other = change.id===lead ? "rina" : lead;
     if (location(change.after)==="classroom" && location(lifeActor(ctx,other))==="classroom") {
@@ -171,6 +202,7 @@ export const observeTown: NonNullable<StoryOptions["activity"]> = (ctx,life,chan
         if (!supported(s,ctx.nowMs) && ctx.random()<calibration.schoolExposureChance) {
           s.day.incident=true;
           s.incidents++;
+          awaken(ctx,"discover-oracle");
           publish({ ...observe("campus-incident",[lead],"classroom",["exclusion-history"],3,
             {description:"分组时澪又被晾在外面。"}), actors:[lead,"rina","classmates"],
             relationships:[{from:lead,to:"rina",delta:-1.8},{from:"rina",to:lead,delta:-.75}] });
@@ -385,13 +417,16 @@ export function installTown(registry:SimulationRegistry, life:LifeConfig, claims
       typeof v.started==="number" && typeof v.reviewed==="number" && typeof v.severe==="number" && !!v.day && !!v.made });
     r.registerAttribute({ id:ENDED,initial:null,accepts: v => v === null || !!v && typeof v === "object" && !Array.isArray(v) &&
       (v.kind==="bad" || v.kind==="good") && Number.isSafeInteger(v.at) && Array.isArray(v.causeIds) });
-    r.registerBehavior({id:START,run(ctx) {
+    r.registerBehavior({id:START,run(ctx,mode) {
       const s=stateOf(ctx);
       if (s.started) throw new Error("正式小镇已开局");
-      s.started=ctx.nowMs; ctx.setAttribute(TOWN,s);
+      if (mode!==null && mode!==TOWN_POWER_EDITION) throw new Error("未知的权能规则版本");
+      s.started=ctx.nowMs;
+      if (mode===TOWN_POWER_EDITION) s.powerEdition=mode;
+      ctx.setAttribute(TOWN,s);
       ctx.scheduleAt(firstReviewAfter(ctx.nowMs),REVIEW,null);
       ctx.scheduleAt(firstWeatherAfter(ctx.nowMs),RAIN,null);
-      for (const [stage,at] of openingGrants(ctx.nowMs)) ctx.scheduleAt(at,GRANT,stage);
+      for (const [stage,at] of townPowerFallbacks(ctx.nowMs,mode===TOWN_POWER_EDITION)) ctx.scheduleAt(at,GRANT,stage);
     }});
     r.registerEvent({id:REVIEW,handle(ctx) {
       review(life,ctx,claims);
@@ -412,4 +447,4 @@ export function installTown(registry:SimulationRegistry, life:LifeConfig, claims
     }});
   }});
 }
-export const bootTown = (engine:SimulationEngine) => engine.runBehavior(START,null);
+export const bootTown = (engine:SimulationEngine, modern=false) => engine.runBehavior(START,modern?TOWN_POWER_EDITION:null);
