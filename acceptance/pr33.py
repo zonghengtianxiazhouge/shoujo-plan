@@ -7,7 +7,7 @@ import sys
 import zipfile
 from pathlib import Path
 
-source = "5e415849a743e8b0f343827910d16f7a7de7f729"
+source = "8b197fef68c6c93088c3a36fd2d33398bdff6531"
 assert subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip() == source
 models = Path("assets/life3d")
 places = json.loads((models / "places.json").read_text("utf-8"))["places"]
