@@ -25,6 +25,8 @@ export interface Observation {
   readonly scene: SceneKey;
   readonly light: Light;
   readonly weather: Weather;
+  /** Actual explicit weather or observed rain; absent instead of inferring a clear sky. */
+  readonly weatherLabel?: "晴" | "阴" | "雨";
   readonly people: readonly [VisiblePerson, ...VisiblePerson[]];
   readonly paragraphs: readonly string[];
 }

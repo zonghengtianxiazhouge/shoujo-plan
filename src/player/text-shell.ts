@@ -45,13 +45,13 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
         <button type="button" class="mobile-power icon-button" aria-label="打开神权">${icon("divine")}</button></div></header>
       <div id="runtime-notice" class="runtime-notice" hidden><span id="runtime-message" role="status"></span>
         <span id="offline-actions" hidden><button type="button" class="ui-button" id="offline-connect">连接模型</button>
-        <button type="button" class="ui-button" id="offline-program">改用纯程序继续</button></span></div>
+        <button type="button" class="ui-button" id="offline-program">暂不连接，继续生活</button></span></div>
       <div id="page-host" class="page-host"></div>
-      <footer class="shell-compose"><aside id="reply-preview" class="reply-preview" hidden><div><strong>朝仓澪</strong><p></p></div><button type="button" class="text-button">查看交流</button></aside>
+      <footer class="shell-compose"><aside id="reply-preview" class="reply-preview" hidden><div><strong>澪</strong><p></p></div><button type="button" class="text-button">查看交流</button></aside>
         <form id="dialogue" class="dialogue-composer" autocomplete="off"><label for="words" class="sr-only">和澪说句话</label>
-          <textarea id="words" rows="1" placeholder="和澪说点什么……" maxlength="240"></textarea>
+          <textarea id="words" rows="1" placeholder="和澪说点什么…" maxlength="240"></textarea>
           <button type="submit" class="send-button">${icon("send")}<span>发送</span></button></form>
-        <p id="composer-status" class="composer-status" role="status"></p></footer></div>
+        <p id="composer-status" class="composer-status" role="status"></p><button type="button" class="text-button" id="retry-send" hidden>发送失败，点击重试</button></footer></div>
     <dialog id="custom-speed" class="speed-dialog" aria-labelledby="speed-heading">
       <form novalidate>
         <h2 id="speed-heading">自定义时间倍率</h2>
@@ -70,7 +70,7 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
   const settings=createSettingsPage(world,()=>view,kind=>{
     if(kind==="load"){
       observer?.reset();
-      el<HTMLTextAreaElement>("words").value="";setText(el("composer-status"),"");reading.reset();conversation.reset();power.reset();seenReply="";dismissedPreview="";replyChecked=false;
+      el("retry-send").hidden=true;el<HTMLTextAreaElement>("words").value="";setText(el("composer-status"),"");reading.reset();conversation.reset();power.reset();seenReply="";dismissedPreview="";replyChecked=false;
       el("words").style.height="";root.querySelector<HTMLElement>(".unread-dot")!.hidden=true;
     }refresh();
   });
@@ -126,7 +126,7 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
       if(!result.accepted)throw new Error(result.text);
       setText(el("speed-status"),`时间倍率已设为 ${rate}×。`);
       return "";
-    }catch(error){return error instanceof Error?error.message:"时间倍率没有生效。";}
+    }catch{return "时间倍率未生效，请稍后重试。";}
     finally{refresh();}
   }
   function editSpeedError(message:string){
@@ -157,23 +157,31 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
   el("offline-connect").onclick=()=>{navigate("settings",true);settings.select("models");};
   el("offline-program").onclick=()=>{void world.useProgramOffline().then(refresh);refresh();};
   el("clock-pause").onclick=()=>{
-    try{world.submit({type:"pause",paused:!view.paused});}catch(e){setText(el("runtime-message"),e instanceof Error?e.message:"时间设置没有生效。");el("runtime-notice").hidden=false;}refresh();
+    try{world.submit({type:"pause",paused:!view.paused});}catch{setText(el("runtime-message"),"时间未能暂停或继续，请稍后重试。");el("runtime-notice").hidden=false;}refresh();
   };
   el("power").onclick=()=>power.open();root.querySelector<HTMLButtonElement>(".mobile-power")!.onclick=()=>power.open();
   el("reply-preview").querySelector<HTMLButtonElement>("button")!.onclick=()=>{navigate("conversation",true);conversation.bottom();};
   const input=el<HTMLTextAreaElement>("words"),form=el<HTMLFormElement>("dialogue");
-  input.addEventListener("input",()=>{input.style.height="auto";input.style.height=Math.min(input.scrollHeight,130)+"px";});
+  el("retry-send").onclick=()=>form.requestSubmit();
+  input.addEventListener("input",()=>{el("retry-send").hidden=true;input.style.height="auto";input.style.height=Math.min(input.scrollHeight,130)+"px";});
   input.addEventListener("keydown",e=>{
     if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing&&e.keyCode!==229){e.preventDefault();form.requestSubmit();}
   });
   form.onsubmit=e=>{
     e.preventDefault();const words=input.value.trim();if(!words||world.busy||world.ended)return;
-    sending=true;world.activate();setText(el("composer-status"),"正在送达…");
+    sending=true;el("retry-send").hidden=true;world.activate();setText(el("composer-status"),"发送中…");
+    const before=world.game!.journal().conversation.at(-1)?.id;
     const job=world.interact(g=>g.say(words));refresh();
     void job.then(answer=>{
-      input.value="";input.style.height="";
-      setText(el("composer-status"),answer.speaker==="少女"?"":answer.text);
-    },error=>setText(el("composer-status"),error instanceof Error?error.message:"这次没有送达，文字已保留。"))
+      if(answer.accepted){input.value="";input.style.height="";setText(el("composer-status"),answer.speaker==="少女"?"":answer.text);}
+      else {setText(el("composer-status"),"");el("retry-send").hidden=false;}
+    },()=>{
+      // A late exception can occur after recording the world input. Never offer a fresh send for that turn.
+      const turn=world.game?.journal().conversation.at(-1);
+      if(turn && turn.id!==before && turn.input===words){
+        input.value="";input.style.height="";setText(el("composer-status"),turn.reply?"":turn.delivery||"消息处理失败");
+      } else {setText(el("composer-status"),"");el("retry-send").hidden=false;}
+    })
       .finally(()=>{sending=false;refresh();if(active==="conversation")conversation.bottom();});
   };
   const onEscape=(e:KeyboardEvent)=>{if(e.key==="Escape"&&root.hasAttribute("data-nav-open")){
@@ -186,14 +194,19 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
     view=world.observe();const date=new Date(view.time);
     setText(el("date"),`${date.getUTCMonth()+1}月${date.getUTCDate()}日 周${days[date.getUTCDay()]}`);
     setText(el("time"),date.toISOString().slice(11,16));el("time").setAttribute("datetime",date.toISOString());
-    const weather=el("weather"),glyph=view.weather==="rain"?"rain":view.light==="night"?"moon":"sun";
-    if(weather.dataset.glyph!==glyph){weather.dataset.glyph=glyph;weather.innerHTML=icon(glyph)+`<span>${view.weather==="rain"?"阵雨":"无雨"}</span>`;weather.setAttribute("aria-label",view.weather==="rain"?"阵雨":"无雨");}
+    const weather=el("weather"),forecast=view.weatherLabel;
+    weather.hidden=!forecast;
+    if(weather.dataset.forecast!==(forecast??"")){
+      weather.dataset.forecast=forecast??"";weather.textContent="";
+      if(forecast){if(forecast==="雨")weather.innerHTML=icon("rain");weather.append(forecast);weather.setAttribute("aria-label",forecast);}
+      else weather.removeAttribute("aria-label");
+    }
     syncSpeed();const pause=el<HTMLButtonElement>("clock-pause");
     if(pause.dataset.paused!==String(view.paused)){
       pause.dataset.paused=String(view.paused);pause.innerHTML=icon(view.paused?"play":"pause");
       pause.setAttribute("aria-label",view.paused?"继续时间":"暂停时间");pause.setAttribute("aria-pressed",String(view.paused));
     }pause.disabled=world.ended||world.catchingUp;
-    input.disabled=world.busy||world.ended||world.catchingUp;form.querySelector<HTMLButtonElement>("button")!.disabled=input.disabled;
+    input.disabled=world.busy||world.ended||world.catchingUp;form.querySelector<HTMLButtonElement>("button")!.disabled=input.disabled;el<HTMLButtonElement>("retry-send").disabled=input.disabled||!input.value.trim();
     setText(form.querySelector<HTMLElement>("button span")!,sending?"发送中":"发送");
     el<HTMLButtonElement>("power").disabled=world.ended;root.querySelector<HTMLButtonElement>(".mobile-power")!.disabled=world.ended;
     setText(el("runtime-message"),world.notice);el("runtime-notice").hidden=!world.notice;
@@ -221,5 +234,5 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
   else if (world.catchingUp) onPageShow();
   return {destroy(){observer?.destroy();clearInterval(pulse);clearInterval(checkpoint);document.removeEventListener("keydown",onEscape);
     document.removeEventListener("visibilitychange",onVisibility);window.removeEventListener("pagehide",onPageHide);
-    window.removeEventListener("pageshow",onPageShow);world.close();host.destroy();glassNav.destroy();settings.destroy();}};
+    window.removeEventListener("pageshow",onPageShow);reading.destroy();world.close();host.destroy();glassNav.destroy();settings.destroy();}};
 }

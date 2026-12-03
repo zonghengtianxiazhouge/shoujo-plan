@@ -11,6 +11,7 @@ import { notebookReader } from "../src/observation/notebook.ts";
 import { brokenTownSaves, townAfterGoodEnd } from "../tests/fixtures/town-save-cases.ts";
 import { checkpoint, createFixture, downloadText, go, loadFile, manualSave, openPower, settings, verifyFrontend } from "./frontend-browser.mjs";
 import { verifyPageHost } from "./page-host-browser.mjs";
+import { verifyTownMap } from "./town-map-browser.mjs";
 
 const out="dist/p6-evidence";
 await mkdir(out,{recursive:true});
@@ -32,9 +33,9 @@ async function assertThread(page, snapshot) {
   const turns = Object.values(snapshot.world.attributes["interaction.world"].turns).filter(turn => turn.actor === "lead");
   const expected = [];
   for (const turn of turns) {
-    if (turn.input !== null) expected.push({ id: turn.id + "-input", speaker: "player", at: turn.at, words: turn.input, source: "" });
+    if (turn.input !== null) expected.push({ id: turn.id + "-input", speaker: "player", at: turn.at, words: turn.input });
     if (turn.reply) expected.push({ id: turn.id + "-reply", speaker: "mio", at: turn.reply.at,
-      words: turn.reply.text, source: turn.reply.mode === "model" ? "真实模型" : "离线示例" });
+      words: turn.reply.text });
   }
   expected.sort((a,b) => a.at - b.at);
   const entries = page.locator("#thread > .message");
@@ -46,8 +47,8 @@ async function assertThread(page, snapshot) {
     assert.equal(await entry.locator(".message-text").textContent(), message.words);
     const meta = await entry.locator(".message-meta").textContent();
     assert.ok(meta.includes(new Date(message.at).toISOString().slice(11,16)));
-    if (message.source) assert.ok(meta.includes(message.source));
-    else assert.doesNotMatch(meta, /离线示例|真实模型/);
+    assert.match(meta, message.speaker === "mio" ? /^澪　/ : /^你　/);
+    assert.doesNotMatch(meta, /离线示例|真实模型/);
   }
 }
 
@@ -63,7 +64,7 @@ async function assertDiaries(page, snapshot, count) {
     assert.ok(entry.result, iso + " has a completed diary");
     await dates.selectOption(iso);
     assert.equal(await id(page,"diary").textContent(), entry.result.diary);
-    assert.equal(await page.locator("#page-diary .source-note").textContent(), entry.result.mode === "mock" ? "离线示例" : "真实模型");
+    assert.doesNotMatch(await page.locator("#page-diary").innerText(), /离线示例|真实模型/);
   }
 }
 
@@ -132,17 +133,17 @@ try {
   offline.on("page",page=>page.on("pageerror",e=>errors.push(e.message)));
   await offline.route(/^https?:/,route=>{requests.push(route.request().url());return route.abort();});
   const page=await createFixture(offline);
-  await wait(page,"text-place","澪的公寓");await wait(page,"text-action","准备明天的课程");
+  await wait(page,"text-place","澪的公寓");await wait(page,"text-action","预习");
   assert.match(await id(page,"date").innerText(),/12月6日.*周日/);
   assert.equal(await id(page,"time").innerText(),"18:00");
   assert.equal(await page.locator("[data-mode],#scene-view").count(),0);
   assert.doesNotMatch(await page.locator("body").innerText(),/campus-crisis|事件链|经济困境/);
   await page.screenshot({path:out+"/opening.png"});
   await go(page,"town");
-  await page.locator("#town-directory summary").filter({hasText:"电影院"}).waitFor();
-  const bookstore = page.locator("#town-directory details").filter({hasText:"普通小说 35 元"});
-  await bookstore.locator("summary").click();
-  await bookstore.locator(".place-details").filter({hasText:"普通小说 35 元"}).waitFor();
+  await page.locator('[data-map-place="cinema"]').waitFor();
+  await page.locator("#town-search").fill("普通小说");
+  await page.locator('[data-map-result="bookstore"]').click();
+  await page.locator("#town-map-detail").filter({hasText:/普通小说\s*35\s*元/}).waitFor();
   await page.setViewportSize({width:390,height:844});
   await page.screenshot({path:out+"/town-mobile.png"});
   await page.setViewportSize({width:1440,height:900});
@@ -157,7 +158,7 @@ try {
   await id(page,"words").fill(greeting);await id(page,"words").press("Enter");
   await go(page, "conversation");
   assert.equal(await page.locator("#thread .message-player .message-text").first().textContent(), greeting);
-  assert.match(await page.locator("#thread .message-player .message-delivery").first().innerText(), /已送达/);
+  assert.match(await page.locator("#thread .message-player .message-delivery").first().innerText(), /等待澪有空/);
   await advance(page,"hour");
   assert.ok(await page.locator(".unread-dot").isVisible(), "first reply while outside the conversation is unread");
   await go(page, "observe");
@@ -173,10 +174,10 @@ try {
   await openPower(page);
   await id(page,"give-coins").click();await wait(page,"holdings",(cny+60)+" 元");
   await id(page,"wish-text").fill("给澪 25 元");
-  await id(page,"wish-form").locator("button").click();await wait(page,"panel-note","愿望已执行");
+  await id(page,"wish-form").locator("button").click();await wait(page,"panel-note","神谕已生效");
   await wait(page,"holdings",(cny+85)+" 元");
   await page.locator("#town-support summary").click();
-  await page.locator('[data-support="teacher"]').click();await wait(page,"panel-note","机会已登记");
+  await page.locator('[data-support="teacher"]').click();await wait(page,"panel-note","契机已创造");
   await page.locator("#town-support summary").click();
   await page.screenshot({path:out+"/powers.png"});await close(page);
   const active=readManualSave(await manualSave(page));
@@ -306,18 +307,19 @@ try {
   await id(api,"words").fill("我想分享一件日常小事。");await id(api,"words").press("Enter");
   await advance(api,"hour");
   await go(api,"conversation");
-  await api.locator("#thread .message-player .message-delivery").filter({hasText:"可以重试"}).waitFor();
+  await api.locator("#thread .message-player .message-delivery").filter({hasText:"回复生成失败"}).waitFor();
   assert.equal(await api.locator("#thread .message-mio").count(),0,"a failed delivery must not be spoken as Mio");
   assert.deepEqual(await api.locator("#thread .message-text").allTextContents(),["我想分享一件日常小事。"]);
   failExpression=false;
-  await id(api,"retry").click();
-  await api.locator("#thread .message-mio .message-meta").filter({hasText:"真实模型"}).waitFor();
+  await api.locator("#thread .message-player").getByRole("button",{name:"重试",exact:true}).click();
+  await api.locator("#thread .message-mio .message-meta").filter({hasText:"澪"}).waitFor();
+  assert.equal(await api.locator("#thread .message-player").count(),1,"retry does not duplicate the accepted input");
   for(let i=0;i<3;i++) await advance(api,"day");
   const settled=readManualSave(await manualSave(api));
   await assertThread(api,settled);
   await assertDiaries(api,settled,3);
   await openPower(api);await id(api,"wish-text").fill("给澪 32 元");
-  await id(api,"wish-form").locator("button").click();await wait(api,"panel-note","愿望已执行");
+  await id(api,"wish-form").locator("button").click();await wait(api,"panel-note","神谕已生效");
   await wait(api,"holdings",(settled.world.attributes["life.person.lead"].resources.cny+32)+" 元");
   await close(api);
   const exact=await manualSave(api), cached=await checkpoint(api);
@@ -341,4 +343,5 @@ try {
   console.log("P6 Chromium: offline opening, staged powers, exact dialogue and diary records, protocol errors/retry, single-world save, damaged save and IndexedDB protection, GOOD END continuation, read-only BAD END archive with open node, focus, scroll and download retained through live updates.");
   await verifyFrontend(browser);
   await verifyPageHost(browser);
+  await verifyTownMap(browser, { goodEnding: good });
 } finally {await browser.close();}

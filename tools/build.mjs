@@ -3,7 +3,7 @@ import { cp, mkdir, readFile, writeFile } from "node:fs/promises";
 import { build } from "esbuild";
 
 const read = path => readFile(new URL(path, import.meta.url), "utf8");
-const css = (await Promise.all(["tokens", "style", "text-shell", "settings"].map(name => read(`../src/player/${name}.css`)))).join("\n");
+const css = (await Promise.all(["tokens", "style", "text-shell", "town-map", "settings"].map(name => read(`../src/player/${name}.css`)))).join("\n");
 const options = {
   loader: { ".html": "text" },
   bundle: true,

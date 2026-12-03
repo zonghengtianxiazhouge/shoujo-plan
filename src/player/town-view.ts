@@ -1,6 +1,6 @@
 import type { SimulationEngine } from "../core/engine.ts";
 import { MARKET, quote } from "../life/economy.ts";
-import { open } from "../life/places.ts";
+import { ancestors, open } from "../life/places.ts";
 import type { Environment, LifeConfig, Stock } from "../life/types.ts";
 export function townDirectory(engine:SimulationEngine,life:LifeConfig) {
   const economy=life.economy!;
@@ -16,7 +16,9 @@ export function townDirectory(engine:SimulationEngine,life:LifeConfig) {
     });
     const activities = Object.values(life.actions).filter(a => !a.purchase &&
       (a.place===id || !a.place && a.facility && p.facilities?.includes(a.facility))).slice(0,4).map(a=>a.label);
-    const hours = p.access ? "私人住所" : p.opens ? hm(p.opens[0])+"–"+hm(p.opens[1]) : "全天通行";
+    // Classrooms and the field use their school's hours, just as open() does.
+    const opening = ancestors(life,id).map(key=>life.places[key]!.opens).find(interval=>interval!==undefined);
+    const hours = p.access ? "私人住所" : opening ? hm(opening[0])+"–"+hm(opening[1]) : "全天通行";
     let area = p.parent ?? id;
     const visited = new Set<string>();
     while(life.places[area]?.parent && !visited.has(area)) { visited.add(area); area=life.places[area]!.parent!; }

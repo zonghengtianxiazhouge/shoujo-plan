@@ -1,4 +1,4 @@
-import { crisisFactTitles, crisisTitles } from "../content/town/crises.ts";
+import { crisisFactTitles } from "../content/town/crises.ts";
 import { townCards, castIds } from "../content/town/cast.ts";
 import { claims, opening } from "../content/town/stories.ts";
 import type { NarrativeFact, StoryState } from "../story/types.ts";
@@ -20,15 +20,36 @@ export function factTitle(f:NarrativeFact):string|undefined {
   if (Object.hasOwn(named,f.tag)) return named[f.tag];
   if (personal.has(f.tag) && f.data && typeof f.data==="object" && !Array.isArray(f.data) && typeof f.data.description==="string")
     return archiveText(f.data.description.slice(0,240));
-  if (f.tag==="intention-unfinished") return "本次个人目标到期";
+  if (f.tag==="intention-unfinished") return "没能在预想的时间里做到";
   if (f.chain && Object.hasOwn(localGoals,f.chain) && /-(?:achieved|reconsidered)$/.test(f.tag))
-    return localGoals[f.chain]+(f.tag.endsWith("-achieved")?"已达成":"进入重新考虑的阶段");
+    return localGoals[f.chain]+(f.tag.endsWith("-achieved")?"已达成":"换了打算");
   return Object.hasOwn(claims,f.tag) ? claims[f.tag] : undefined;
 }
-export const crisisName = (id:string):string|undefined => Object.hasOwn(crisisTitles,id) ? (crisisTitles as Readonly<Record<string,string>>)[id] : undefined;
-export function evidenceWords(s:StoryState, id:string):string {
-  const f=s.facts[Number(id.slice(2))];
-  if (!f || f.id!==id) return "对应的经历未收录";
-  const label=factTitle(f) ?? (f.chain && crisisName(f.chain) || "一次已发生的生活事件");
-  return new Date(f.at).toISOString().slice(5,16).replace("T"," ")+"　"+label;
+// These headings are presentation only. Neither the facts, engine chain definitions nor prior archive rows change.
+export const crisisPoems = {
+  "campus-crisis":{title:"忧心悄悄，愠于群小",source:"《诗经·邶风·柏舟》",history:"exclusion-history",resolved:"campus-safe",name:"班级",experience:"澪在小组活动中受到排挤。"},
+  "friendship-crisis":{title:"同来望月人何处",source:"赵嘏《江楼感旧》",history:"friendship-history",resolved:"friendship-choice",name:"朋友",experience:"千夏提出暂时和澪保持距离。"},
+  "study-crisis":{title:"欲渡黄河冰塞川",source:"李白《行路难·其一》",history:"grades-history",resolved:"studies-steady",name:"学业",experience:"老师发现澪近来的成绩有所下滑。"},
+  "money-crisis":{title:"留得一钱看",source:"杜甫《空囊》",history:"budget-history",resolved:"budget-steady",name:"开支",experience:"澪需要仔细安排月底前的生活开支。"},
+} as const;
+const notableHistory:Readonly<Record<string,keyof typeof crisisPoems>>={
+  "campus-incident":"campus-crisis","campus-repeated":"campus-crisis","campus-safe":"campus-crisis",
+  "lunch-apart":"friendship-crisis","friendship-choice":"friendship-crisis",
+  "school-lag":"study-crisis","studies-steady":"study-crisis",
+  "budget-tight":"money-crisis","budget-steady":"money-crisis",
+};
+export function archiveFactTitle(f:NarrativeFact,title=factTitle(f)):string|undefined {
+  if (!title) return undefined;
+  const id=Object.hasOwn(notableHistory,f.tag) ? notableHistory[f.tag] : undefined;
+  return id ? crisisPoems[id].title+" · "+title : title;
+}
+export function currentExperiences(story:StoryState,actor:string) {
+  return Object.values(crisisPoems).flatMap(p=>{
+    let latest:NarrativeFact|undefined;
+    for (let i=story.facts.length-1; i>=0; i--) {
+      const f=story.facts[i]!;
+      if (f.tag===p.resolved || (f.tag===p.history && f.actors.includes(actor))) {latest=f;break;}
+    }
+    return latest?.tag===p.history ? [{label:p.name,value:p.experience}] : [];
+  });
 }

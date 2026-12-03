@@ -1,0 +1,196 @@
+[
+  {
+    "location_id": "chinatsu-home",
+    "title_zh": "千夏的家",
+    "scene": "chinatsu-home",
+    "dimensions_m": [
+      8.6,
+      8.0,
+      2.75
+    ],
+    "area_m2": 68.8,
+    "area_definition": "Proposed complete interior including bedroom, shared living/kitchen and bathroom; balcony separate. Canonical area remains undecided.",
+    "hero_camera": "chinatsu-home__Shared_living",
+    "cameras": [
+      {
+        "name": "chinatsu-home__Shared_living",
+        "lens_mm": 27.0,
+        "position_m": [
+          3.6500000953674316,
+          -3.4700000286102295,
+          1.5499999523162842
+        ],
+        "type": "PERSP"
+      },
+      {
+        "name": "chinatsu-home__Bedroom_detail",
+        "lens_mm": 32.0,
+        "position_m": [
+          0.7599999904632568,
+          0.6499999761581421,
+          1.4299999475479126
+        ],
+        "type": "PERSP"
+      },
+      {
+        "name": "chinatsu-home__Hero",
+        "lens_mm": 24.0,
+        "position_m": [
+          1.100000023841858,
+          1.350000023841858,
+          1.4800000190734863
+        ],
+        "type": "PERSP"
+      }
+    ],
+    "objects": 1094,
+    "has_characters": false,
+    "has_interaction_logic": false,
+    "layout_status": "Editable art proposal; furniture, floor plan and area are not new story facts.",
+    "native": "chinatsu-home.blend",
+    "gltf": "chinatsu-home.glb"
+  },
+  {
+    "location_id": "rina-home",
+    "title_zh": "莉奈的家",
+    "scene": "rina-home",
+    "dimensions_m": [
+      7.4,
+      7.8,
+      2.75
+    ],
+    "area_m2": 57.72,
+    "area_definition": "Proposed complete interior including bedroom, shared living/kitchen and bathroom; balcony separate. Canonical area remains undecided.",
+    "hero_camera": "rina-home__Hero",
+    "cameras": [
+      {
+        "name": "rina-home__Shared_living",
+        "lens_mm": 27.0,
+        "position_m": [
+          3.049999952316284,
+          -3.369999885559082,
+          1.5499999523162842
+        ],
+        "type": "PERSP"
+      },
+      {
+        "name": "rina-home__Bedroom_detail",
+        "lens_mm": 32.0,
+        "position_m": [
+          0.7599999904632568,
+          0.6499999761581421,
+          1.4299999475479126
+        ],
+        "type": "PERSP"
+      },
+      {
+        "name": "rina-home__Hero",
+        "lens_mm": 24.0,
+        "position_m": [
+          1.100000023841858,
+          1.350000023841858,
+          1.4800000190734863
+        ],
+        "type": "PERSP"
+      }
+    ],
+    "objects": 450,
+    "has_characters": false,
+    "has_interaction_logic": false,
+    "layout_status": "Editable art proposal; furniture, floor plan and area are not new story facts.",
+    "native": "rina-home.blend",
+    "gltf": "rina-home.glb"
+  },
+  {
+    "location_id": "shiori-home",
+    "title_zh": "诗织的家",
+    "scene": "shiori-home",
+    "dimensions_m": [
+      8.4,
+      8.6,
+      2.75
+    ],
+    "area_m2": 72.24,
+    "area_definition": "Proposed complete interior including bedroom, shared living/kitchen and bathroom; balcony separate. Canonical area remains undecided.",
+    "hero_camera": "shiori-home__Hero",
+    "cameras": [
+      {
+        "name": "shiori-home__Shared_living",
+        "lens_mm": 27.0,
+        "position_m": [
+          3.549999952316284,
+          -3.7699999809265137,
+          1.5499999523162842
+        ],
+        "type": "PERSP"
+      },
+      {
+        "name": "shiori-home__Bedroom_detail",
+        "lens_mm": 32.0,
+        "position_m": [
+          0.7599999904632568,
+          0.6499999761581421,
+          1.4299999475479126
+        ],
+        "type": "PERSP"
+      },
+      {
+        "name": "shiori-home__Hero",
+        "lens_mm": 30.0,
+        "position_m": [
+          2.549999952316284,
+          -2.8499999046325684,
+          1.4900000095367432
+        ],
+        "type": "PERSP"
+      }
+    ],
+    "objects": 1831,
+    "has_characters": false,
+    "has_interaction_logic": false,
+    "layout_status": "Editable art proposal; furniture, floor plan and area are not new story facts.",
+    "native": "shiori-home.blend",
+    "gltf": "shiori-home.glb"
+  },
+  {
+    "location_id": "street",
+    "title_zh": "居民街道",
+    "scene": "street",
+    "dimensions_m": [
+      72.0,
+      28.0,
+      7.2
+    ],
+    "area_m2": 2016,
+    "area_definition": "72 × 28 m principal street segment. Road, paving and background ground continue outside it; buildings are set dressing, not canonical new addresses.",
+    "hero_camera": "street__Hero",
+    "cameras": [
+      {
+        "name": "street__Street_overview",
+        "lens_mm": 35.0,
+        "position_m": [
+          -32.0,
+          -18.0,
+          11.5
+        ],
+        "type": "PERSP"
+      },
+      {
+        "name": "street__Hero",
+        "lens_mm": 30.0,
+        "position_m": [
+          -17.0,
+          -2.0,
+          1.659999966621399
+        ],
+        "type": "PERSP"
+      }
+    ],
+    "objects": 1842,
+    "has_characters": false,
+    "has_interaction_logic": false,
+    "layout_status": "Editable art proposal; furniture, floor plan and area are not new story facts.",
+    "native": "street.blend",
+    "gltf": "street.glb"
+  }
+]

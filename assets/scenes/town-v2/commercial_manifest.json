@@ -1,0 +1,176 @@
+[
+  {
+    "location_id": "convenience",
+    "title_zh": "便利店",
+    "scene": "convenience",
+    "dimensions_m": [
+      9.0,
+      12.0,
+      3.08
+    ],
+    "area_m2": 108.0,
+    "area_definition": "Proposed principal footprint; outdoor scenery may continue beyond it.",
+    "hero_camera": "convenience__Hero",
+    "cameras": [
+      {
+        "name": "convenience__Counter_detail",
+        "lens_mm": 31.0,
+        "position_m": [
+          0.47999998927116394,
+          -4.659999847412109,
+          1.5299999713897705
+        ],
+        "type": "PERSP"
+      },
+      {
+        "name": "convenience__Hero",
+        "lens_mm": 30.0,
+        "position_m": [
+          -0.4000000059604645,
+          -4.670000076293945,
+          1.559999942779541
+        ],
+        "type": "PERSP"
+      }
+    ],
+    "objects": 185,
+    "has_characters": false,
+    "has_interaction_logic": false,
+    "layout_status": "Editable art proposal; furniture, floor plan and area are not new story facts.",
+    "native": "convenience.blend",
+    "gltf": "convenience.glb"
+  },
+  {
+    "location_id": "supermarket",
+    "title_zh": "超市",
+    "scene": "supermarket",
+    "dimensions_m": [
+      20.0,
+      16.0,
+      4.36
+    ],
+    "area_m2": 320.0,
+    "area_definition": "Proposed principal footprint; outdoor scenery may continue beyond it.",
+    "hero_camera": "supermarket__Hero",
+    "cameras": [
+      {
+        "name": "supermarket__Checkout_detail",
+        "lens_mm": 33.0,
+        "position_m": [
+          1.2599999904632568,
+          -7.119999885559082,
+          1.5700000524520874
+        ],
+        "type": "PERSP"
+      },
+      {
+        "name": "supermarket__Hero",
+        "lens_mm": 27.0,
+        "position_m": [
+          -5.130000114440918,
+          -6.769999980926514,
+          1.6200000047683716
+        ],
+        "type": "PERSP"
+      }
+    ],
+    "objects": 294,
+    "has_characters": false,
+    "has_interaction_logic": false,
+    "layout_status": "Editable art proposal; furniture, floor plan and area are not new story facts.",
+    "native": "supermarket.blend",
+    "gltf": "supermarket.glb"
+  },
+  {
+    "location_id": "bookstore",
+    "title_zh": "书店",
+    "scene": "bookstore",
+    "dimensions_m": [
+      8.0,
+      11.0,
+      3.15
+    ],
+    "area_m2": 88.0,
+    "area_definition": "Proposed principal footprint; outdoor scenery may continue beyond it.",
+    "hero_camera": "bookstore__Hero",
+    "cameras": [
+      {
+        "name": "bookstore__Reading_window",
+        "lens_mm": 31.0,
+        "position_m": [
+          1.5099999904632568,
+          -0.38999998569488525,
+          1.4900000095367432
+        ],
+        "type": "PERSP"
+      },
+      {
+        "name": "bookstore__Hero",
+        "lens_mm": 30.0,
+        "position_m": [
+          0.8799999952316284,
+          -4.789999961853027,
+          1.559999942779541
+        ],
+        "type": "PERSP"
+      }
+    ],
+    "objects": 315,
+    "has_characters": false,
+    "has_interaction_logic": false,
+    "layout_status": "Editable art proposal; furniture, floor plan and area are not new story facts.",
+    "native": "bookstore.blend",
+    "gltf": "bookstore.glb"
+  },
+  {
+    "location_id": "cafe",
+    "title_zh": "咖啡馆",
+    "scene": "cafe",
+    "dimensions_m": [
+      9.0,
+      8.5,
+      3.32
+    ],
+    "area_m2": 76.5,
+    "area_definition": "Proposed principal footprint; outdoor scenery may continue beyond it.",
+    "hero_camera": "cafe__Hero",
+    "cameras": [
+      {
+        "name": "cafe__Espresso_detail",
+        "lens_mm": 42.0,
+        "position_m": [
+          0.3799999952316284,
+          2.119999885559082,
+          1.4700000286102295
+        ],
+        "type": "PERSP"
+      },
+      {
+        "name": "cafe__Window_seating",
+        "lens_mm": 32.0,
+        "position_m": [
+          3.7100000381469727,
+          -0.47999998927116394,
+          1.5199999809265137
+        ],
+        "type": "PERSP"
+      },
+      {
+        "name": "cafe__Hero",
+        "lens_mm": 29.0,
+        "position_m": [
+          -2.9800000190734863,
+          -3.5399999618530273,
+          1.5499999523162842
+        ],
+        "type": "PERSP"
+      }
+    ],
+    "objects": 295,
+    "has_characters": false,
+    "has_interaction_logic": false,
+    "layout_status": "Editable art proposal; furniture, floor plan and area are not new story facts.",
+    "native": "cafe.blend",
+    "gltf": "cafe.glb"
+  }
+]

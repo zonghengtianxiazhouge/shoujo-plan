@@ -1,0 +1,14 @@
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> shoujo-plan@0.1.0 build
+> node tools/build.mjs && node tools/observation-sample.ts
+
+dist/index.html — 598562 bytes — 35ed14be7d103e08baf33f5d403f5da7a2697a871c79ad9e9712ebd886608ba4
+dist/debug/index.html — 255456 bytes — 52ad38ee6da49bc2a7f913d0122e09fb7ca432ba84f77ae4d030d0b4e1277dd3
+
+> shoujo-plan@0.1.0 postbuild
+> node tools/build-p5.mjs && node tools/build-connected.mjs
+
+dist/p5/index.html — 231371 bytes
+dist/debug/p5/index.html — 231371 bytes
+dist/少女计划-朝仓澪.html 257546 bytes f1e121f357d98a4b1a3be709daf88a146ae748ef7588e379be639485f5fcaf9b

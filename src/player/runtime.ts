@@ -9,7 +9,7 @@ import { mioWorldConfig } from "../content/asakura-mio.ts";
 import { officialTown } from "../app/town-session.ts";
 import { TownSaveError } from "../content/town/simulation.ts";
 import { encodeArchive, readArchive, townArchive, townDirectory } from "./town-view.ts";
-import { inspectorPeople, inspectionSources, inspectTownPerson } from "./character-view.ts";
+import { inspectorPeople, inspectionSources, inspectTownPerson, inspectTownPersonDebug } from "./character-view.ts";
 import type { TimelineStore } from "./timeline-book.ts";
 import { timelineBook } from "./timeline-book.ts";
 import { readPlayerArchive, visibleEntries } from "../storage/timeline.ts";
@@ -120,7 +120,7 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
   async function interact<T>(run: (active: NonNullable<typeof game>) => Promise<T> | T, configuring = false): Promise<T> {
     if (current.ended) throw new Error("这一段人生已结束。你可以读档，或回看人生档案。");
     if (closed || fault || !game || busy || offlineTarget !== undefined && !(configuring && waitingForModel))
-      throw new Error(fault || (waitingForModel ? "请先选择如何继续离线补算。" : "请等待当前操作结束。"));
+      throw new Error(fault || (waitingForModel ? "请先选择如何继续离开期间的生活。" : "请等待当前操作结束。"));
     busy = true;
     let finish!: () => void;
     interactionDone = new Promise<void>(resolve => {finish=resolve;});
@@ -216,7 +216,7 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
         if (!active.pendingDay(midnight)) return;
         if (!active.models.ordinary) { waitingForModel = true; return false as const; }
         if (await active.settleOfflineDay(midnight,unavailable) === "unavailable" && !controller.signal.aborted) {
-          batchError = "日结服务暂不可用，已继续推进。未生成的日记可在交流页重试。";
+          batchError = "日记暂未生成，生活已继续。可以在日记页重试。";
         }
       }} : {})
     }).then(result => {
@@ -291,6 +291,7 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
     },
     inspectorPeople:()=>transparent ? inspectorPeople.map(p=>({...p})) : [],
     inspectPerson,
+    inspectDecisionDebug:(id:string)=>transparent && formal ? inspectTownPersonDebug(current,life(),id) : null,
     get archiveNotice() { return [archiveNotice,timelines?.notice].filter(Boolean).join(" "); },
     get transparent(){return transparent;},
     setTransparent(value:boolean){transparent=formal && value;inspected=undefined;inspection=undefined;},
@@ -303,8 +304,8 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
     get notice() {
       return fault || (cache==="protected" && cacheReason
         ? "运行缓存无法读取："+cacheReason+"。原缓存已保留，请读取可用的手动存档。"
-        : cacheNotices[cache]) || (waitingForModel ? "虚拟零点的日结仍待处理。连接交流与日记模型，或改用纯程序继续。" :
-          offlineTarget !== undefined ? "正在按虚拟日期补算离线生活。" : batchError);
+        : cacheNotices[cache]) || (waitingForModel ? "离开期间有日记尚未生成。你可以连接模型，或不连接、先继续生活。" :
+          offlineTarget !== undefined ? "正在同步离开期间的生活…" : batchError);
     },
     get canRecoverCache() { return canRecover(); },
     recoverCache() {
@@ -316,7 +317,7 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
     submit(command: Command) {
       tick();
       if (fault) throw new Error(fault);
-      if (closed || offlineTarget !== undefined) throw new Error("请先完成离线补算。");
+      if (closed || offlineTarget !== undefined) throw new Error("请等待离开期间的生活同步完成。");
       if (game && (command.type === "say" || command.type === "intervene")) throw new Error("请使用澪的交流或神权入口。");
       try {
         const result = perform(current, life(), command);

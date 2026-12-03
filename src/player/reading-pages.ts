@@ -2,6 +2,7 @@ import type { HistoryArchive } from "../core/world.ts";
 import type { Observation } from "../observation/types.ts";
 import type { PlayerRuntime } from "./runtime.ts";
 import { icon } from "./icons.ts";
+import { createTownMap } from "./town-map.ts";
 
 import { dateLabel, dayLabel, downloadFile, element, pageSection, setText, timeLabel } from "./reading-elements.ts";
 import { createDateArchive, createPersonInspector } from "./archive-pages.ts";
@@ -26,8 +27,8 @@ export function createReadingPages(world:PlayerRuntime,view:()=>Observation,navi
     <p id="life-ending" class="ending-note" role="status" hidden></p></article>
     <aside class="observation-companion" aria-label="此刻的生活">
       <section class="observation-card"><header>${icon("people")}<h3>在这里</h3></header><ul id="observation-people"></ul></section>
-      <section class="observation-card"><header>${icon("history")}<h3>最近的足迹</h3></header><ol id="observation-history"></ol><p id="observation-history-empty" class="muted">还没有新的足迹。</p></section>
-      <section class="observation-card observation-journal"><header>${icon("memory")}<h3>她的手记</h3></header><p id="observation-journal-preview"></p><p id="observation-journal-source" class="source-note" hidden></p><button type="button" class="text-button" id="observation-open-diary">翻开日记</button></section>
+      <section class="observation-card"><header>${icon("history")}<h3>最近的足迹</h3></header><ol id="observation-history"></ol><p id="observation-history-empty" class="muted">暂无记录</p></section>
+      <section class="observation-card observation-journal"><header>${icon("memory")}<h3>日记</h3></header><p id="observation-journal-preview"></p><p id="observation-journal-source" class="source-note" hidden></p><button type="button" class="text-button" id="observation-open-diary">翻开日记</button></section>
     </aside></div>`;
   const obs=<T extends HTMLElement=HTMLElement>(id:string)=>observe.querySelector<T>("#"+id)!;
   let proseKey="",companionsKey="",recentKey="";
@@ -59,42 +60,16 @@ export function createReadingPages(world:PlayerRuntime,view:()=>Observation,navi
     let latest=diaryEntries[0];
     for(const entry of diaryEntries)if(!latest||entry.date>latest.date)latest=entry;
     const preview=latest?.text.trim();
-    setText(obs("observation-journal-preview"),preview ? preview.slice(0,70)+(preview.length>70?"…":"") : world.ended ? "这一段生活已停在这里，已有的记录都还留着。" : "这一天还在继续，日记留到夜里慢慢写。");
+    setText(obs("observation-journal-preview"),preview ? preview.slice(0,70)+(preview.length>70?"…":"") : world.ended ? "这一段生活已停在这里，已有的记录都还留着。" : "今日尚未记录");
     const source=obs("observation-journal-source");source.hidden=!latest;
-    setText(source,latest?dateLabel(latest.date)+(latest.source?" · "+latest.source:""):"");
+    setText(source,latest?dateLabel(latest.date):"");
     const ending=world.game?.ending(),note=obs("life-ending");note.hidden=!ending;
     setText(note,ending ? ending.kind==="good" ? "GOOD END · 澪还有想做的事。日子可以继续。" :
       "BAD END · 澪离开了小镇，再没有回到原来的学校。可以在档案中回顾这段人生，或从设置读取先前的存档。" : "");
   }
 
-  const town=pageSection("town");town.append(pageHeading("小镇","她生活的地方，和从这里出发的路。"));
-  const search=element("input","directory-search");search.type="search";search.placeholder="查找地点";search.setAttribute("aria-label","查找小镇地点");search.id="town-search";
-  const directory=element("div","town-directory");directory.id="town-directory";
-  const results=element("p","muted directory-result");results.setAttribute("role","status");
-  town.append(search,results,directory);let directoryKey="";const expanded=new Set<string>();
-  function renderTown() {
-    const rows:readonly {label:string;lines:string;area?:string;hours?:string}[]=world.town();
-    const query=search.value.trim().toLocaleLowerCase(),current=view().place;
-    const key=JSON.stringify([rows,query,current]);if(key===directoryKey)return;directoryKey=key;
-    const selected=rows.filter(p=>(p.label+" "+p.lines).toLocaleLowerCase().includes(query));
-    const groups=new Map<string,typeof selected>();
-    for(const row of selected){const area=row.area??"小镇";groups.set(area,[...(groups.get(area)??[]),row]);}
-    setText(results,query?`找到 ${selected.length} 个地点`:"现在在 "+current);directory.replaceChildren();
-    if(!selected.length){directory.append(emptyState("没有找到这个地点","试试地点名称、商品或活动。"));return;}
-    for(const [area,places] of groups){
-      const group=element("section","directory-group");group.append(element("h3","directory-area",area));
-      const grid=element("div","directory-places");group.append(grid);
-      for(const p of places){
-        const details=element("details","place-entry");details.open=expanded.has(p.label)||!query&&p.label===current;
-        details.addEventListener("toggle",()=>{if(details.open)expanded.add(p.label);else expanded.delete(p.label);});
-        const summary=element("summary"),name=element("span","place-name",p.label);
-        if(p.label===current)name.append(element("span","here-badge","澪在这里"));
-        summary.append(name,element("span","place-hours",p.hours??"查看地点"));
-        details.append(summary,element("p","place-details",p.lines||"她可以沿着镇上的路来到这里。"));grid.append(details);
-      }directory.append(group);
-    }
-  }
-  search.addEventListener("input",renderTown);
+  const map=createTownMap(world,view),town=map.node;
+  const renderTown=()=>map.refresh();
 
   const people=pageSection("people");people.append(pageHeading("人物"));
   const peoplePlace=element("p","page-intro"),peopleList=element("div","people-list");people.append(peoplePlace,peopleList);let peopleKey="";
@@ -114,11 +89,21 @@ export function createReadingPages(world:PlayerRuntime,view:()=>Observation,navi
   dateSelect.id="diary-date";dateSelect.setAttribute("aria-label","阅读哪一天的日记");
   const dateList=element("nav","diary-dates");dateList.setAttribute("aria-label","日记日期");diaryIndex.append(dateSelect,dateList);
   const diarySheet=element("article","diary-sheet"),diaryDate=element("h3","diary-title"),diaryText=element("div","diary-prose");diaryText.id="diary";
-  const source=element("p","source-note");diarySheet.append(diaryDate,diaryText,source);diaryLayout.append(diaryIndex,diarySheet);diary.append(diaryLayout);
+  const diaryRetry=element("button","ui-button","重试");diaryRetry.type="button";diaryRetry.id="diary-retry";diaryRetry.setAttribute("aria-label","重试日记");diaryRetry.hidden=true;
+  const diaryNotice=element("p","inline-notice");diaryNotice.setAttribute("role","status");
+  diarySheet.append(diaryDate,diaryText,diaryRetry,diaryNotice);diaryLayout.append(diaryIndex,diarySheet);diary.append(diaryLayout);
   let selectedDate:string|null=null,diaryKey="";
   function chooseDate(date:string){selectedDate=date;diaryKey="";renderDiary();}
   dateSelect.addEventListener("change",()=>chooseDate(dateSelect.value));
+  diaryRetry.onclick=async()=>{
+    if(world.busy||world.ended)return;
+    diaryRetry.disabled=true;setText(diaryNotice,"正在生成日记…");
+    try{world.activate();await world.interact(g=>g.retryDiary());setText(diaryNotice,world.game?.journal().diaryRetry?"日记尚未生成，可以稍后重试。":"");}
+    catch{setText(diaryNotice,"日记生成失败，请稍后重试。");}
+    finally{renderDiary();}
+  };
   function renderDiary(){
+    diaryRetry.hidden=!world.game?.journal().diaryRetry;diaryRetry.disabled=world.busy||world.ended;
     const entries=world.game?.journal().diaryEntries??[],dates=entries.map(p=>p.date).sort().reverse();
     if(selectedDate&&!dates.includes(selectedDate))selectedDate=null;
     const chosen=selectedDate??dates[0],entry=entries.find(p=>p.date===chosen);
@@ -132,15 +117,15 @@ export function createReadingPages(world:PlayerRuntime,view:()=>Observation,navi
     dateSelect.disabled=!dates.length;if(chosen)dateSelect.value=chosen;
     for(const b of dateList.querySelectorAll<HTMLButtonElement>("button")) b.setAttribute("aria-pressed",String(b.dataset.diaryDate===chosen));
     diaryIndex.hidden=!dates.length;diarySheet.classList.toggle("is-empty",!entry);
-    setText(diaryDate,entry?dateLabel(entry.date):"今天，还没有写到最后。");
-    setText(diaryText,entry?.text??"等这一天结束，澪会把自己的经历写下来。第一篇日记会留在这里。");
-    setText(source,entry?.source??"");source.hidden=!entry?.source;
+    setText(diaryDate,entry?dateLabel(entry.date):"今日尚未记录");
+    setText(diaryText,entry?.text??"");
+
   }
 
-  const archive=pageSection("archive");archive.append(pageHeading("生活档案","走过的日子，都有迹可循。"));
-  const archiveFolders=element("div","archive-folders"),historyHeading=element("h3","section-label","最近的生活足迹"),history=element("ol","life-timeline");
+  const archive=pageSection("archive");archive.append(pageHeading("档案"));
+  const archiveFolders=element("div","archive-folders"),historyHeading=element("summary","section-label","行动记录"),history=element("ol","life-timeline");
   const dateArchive=createDateArchive(world);
-  history.id="life-history";archive.append(dateArchive.node,archiveFolders,historyHeading,history);
+  const actionHistory=element("details","archive-action-history");history.id="life-history";actionHistory.append(historyHeading,history);archive.append(dateArchive.node,archiveFolders,actionHistory);
   let historyKey="";
   const folders=new Map<HistoryArchive,HTMLDetailsElement>();
   function renderLifeHistory(){
@@ -150,7 +135,7 @@ export function createReadingPages(world:PlayerRuntime,view:()=>Observation,navi
     const key=JSON.stringify(moments);if(key===historyKey)return;historyKey=key;
     history.replaceChildren(...moments.map(m=>{const row=element("li"),when=element("time","",dayLabel(m.at)+" · "+timeLabel(m.at));
       when.dateTime=new Date(m.at).toISOString();row.append(when,element("p","",m.text));return row;}));
-    if(!moments.length){const row=element("li");row.append(element("p","muted","生活足迹会随着她的行动慢慢留下。"));history.append(row);}
+    if(!moments.length){const row=element("li");row.append(element("p","muted","暂无记录"));history.append(row);}
   }
   function renderArchive(){
     renderLifeHistory();
@@ -190,6 +175,7 @@ export function createReadingPages(world:PlayerRuntime,view:()=>Observation,navi
   const renders:Record<string,()=>void>={observe:renderObserve,town:renderTown,people:renderPeople,diary:renderDiary,archive:renderArchive};
   return {pages:[{id:"observe",node:observe},{id:"town",node:town},{id:"people",node:people},{id:"diary",node:diary},{id:"archive",node:archive}],
     refresh(id:string){renders[id]?.();},
+    destroy(){map.destroy();},
     modeChanged(){inspector.clear();dateArchive.clear();for(const node of folders.values())node.remove();folders.clear();},
-    reset(){selectedDate=null;inspector.clear();dateArchive.reset();proseKey=companionsKey=recentKey=directoryKey=peopleKey=diaryKey=historyKey="";}};
+    reset(){setText(diaryNotice,"");actionHistory.open=false;selectedDate=null;inspector.clear();dateArchive.reset();map.reset();proseKey=companionsKey=recentKey=peopleKey=diaryKey=historyKey="";}};
 }

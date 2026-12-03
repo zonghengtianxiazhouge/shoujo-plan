@@ -165,25 +165,31 @@ async function checkNavigation(page) {
   const start = Date.parse(await page.locator("#time").getAttribute("datetime"));
   await go(page, "town");
   await page.locator("#town-search").fill("普通小说");
-  const book = page.locator("#town-directory details").filter({ hasText: "普通小说" });
-  assert.equal(await book.count(), 1);
-  await book.locator("summary").click();
-  assert.match(await book.locator(".place-details").innerText(), /普通小说 35 元/);
+  const result = page.locator("#town-map-results button");
+  assert.equal(await result.count(), 1);
+  assert.equal(await result.getAttribute("data-map-result"), "bookstore");
+  await result.click();
+  const book = page.locator("#town-map-detail");
+  assert.match(await book.innerText(), /普通小说\s*35\s*元/);
   await go(page, "people");
   const rate = await page.locator("#speed option:checked").evaluate(option => Number(option.textContent.replace("×", "")));
   await page.clock.runFor(2500);
   assert.equal(Date.parse(await page.locator("#time").getAttribute("datetime")) - start, 2500 * rate);
   await go(page, "town");
   assert.equal(await page.locator("#town-search").inputValue(), "普通小说");
-  assert.ok(await book.evaluate(el => el.open));
+  assert.ok(await book.isVisible());
+  assert.match(await book.locator("h2").innerText(), /镇上书店/);
   await page.locator("#town-search").fill("");
-  const town = page.locator("#page-town");
-  const top = await town.evaluate(el => (el.scrollTop = Math.min(280, el.scrollHeight - el.clientHeight), el.scrollTop));
-  assert.ok(top > 80, "town directory contains a real second screen");
+  const map = page.locator("#town-map-svg");
+  await page.locator("#town-map-fit").click();
+  const overview = await map.getAttribute("viewBox");
+  await page.locator("#town-map-zoom-in").click();
+  const zoomed = await map.getAttribute("viewBox");
+  assert.notEqual(zoomed, overview);
   await go(page, "conversation");
   assert.equal(await words.inputValue(), multiline);
   await go(page, "town");
-  assert.equal(await town.evaluate(el => el.scrollTop), top);
+  assert.equal(await map.getAttribute("viewBox"), zoomed);
 
   const people = page.locator('nav button[data-page="people"]');
   await people.focus();
@@ -326,7 +332,7 @@ export async function verifyFrontend(browser) {
     await checkPreferences(page);
     assert.deepEqual(errors, []);
     assert.deepEqual(requests, []);
-    console.log("Formal frontend Chromium: 4 viewports, 7 routes, 5 settings tabs, keyboard/IME, draft and scroll retention, running clock, transitions, local imagery, appearance/save isolation, invalid files.");
+    console.log("Formal frontend Chromium: 4 viewports, 7 routes, 5 settings tabs, keyboard/IME, draft and map viewport retention, running clock, transitions, local imagery, appearance/save isolation, invalid files.");
   } finally {
     await context.close();
   }

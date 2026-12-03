@@ -105,7 +105,7 @@ await settings(p,"general");
 await id("advance-hour").click();await id("settings-note").filter({hasText:"已推进一小时"}).waitFor();
 for(let i=0;i<3;i++){await id("advance-day").click();await id("settings-note").filter({hasText:"已推进一天"}).waitFor();}
 await openPower(p);await id("wish-text").fill("我想让澪手头宽裕一点。");
-await id("wish-form").locator("button").click();await id("panel-note").filter({hasText:"愿望已执行"}).waitFor();
+await id("wish-form").locator("button").click();await id("panel-note").filter({hasText:"神谕已生效"}).waitFor();
 await id("dismiss").click();
 assert.deepEqual([...actual].sort(),routes.map(r=>r.use).sort());
 assert.equal(probes.size,6);assert.equal(discovered.size,6);
