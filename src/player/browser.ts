@@ -7,9 +7,9 @@ import { panels } from "./panels.ts";
 import type { Panel } from "./panels.ts";
 import { playerRuntime, RUNTIME_KEY, CAMPUS_RUNTIME_KEY, TOWN_RUNTIME_KEY, TOWN_ARCHIVE_KEY, TOWN_TIMELINES_KEY } from "./runtime.ts";
 import { textRenderer } from "./text-renderer.ts";
-import { startTextPlayer } from "./text-shell.ts";
+import { startTextPlayer, type MountObserver } from "./text-shell.ts";
 
-async function startPlayer() {
+export async function startPlayer(mountObserver?:MountObserver) {
 const el=<T extends HTMLElement=HTMLElement>(id:string)=>document.getElementById(id) as T;
 for(const elem of document.querySelectorAll<HTMLElement>("[data-icon]")) elem.innerHTML=icon(elem.dataset.icon as Icon);
 let store:Parameters<typeof playerRuntime>[2], archiveStore:WebCache|undefined, timelineStore:Parameters<typeof playerRuntime>[7];
@@ -27,7 +27,7 @@ if(formal) {
   }
 }
 const world=playerRuntime(new Date(),()=>Math.floor(performance.now()),store,campusPreview,formal,archiveStore,Date.now,timelineStore);
-if(formal){startTextPlayer(world);return;}
+if(formal){startTextPlayer(world,mountObserver);return;}
 const text=textRenderer(el("text-view"));
 if(world.game) document.querySelector('[data-panel="memory"] span')!.textContent = "记忆与日记";
 let view:Observation=world.observe(),seenNotice="";
@@ -102,4 +102,3 @@ setInterval(()=>{world.tick();refresh();},500);
 setInterval(()=>world.checkpoint(),5000);
 window.addEventListener("pagehide",()=>{world.tick();world.checkpoint();});
 }
-void startPlayer();

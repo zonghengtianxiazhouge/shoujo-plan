@@ -1,5 +1,6 @@
 """Run in Blender 5.3: blender -b dist/rig/mio_life_rig.blend -P tools/mio-motion/build.py."""
 import argparse
+from importlib import import_module
 import json
 import struct
 from pathlib import Path
@@ -18,6 +19,7 @@ import props
 from mio_pose import correct, fingers
 
 FPS = 24
+BASE_SECONDS = {n:seconds for n,_,seconds,_,_ in poses.SPECS}
 CHANNELS = ('location','rotation_quaternion','scale')
 DEFAULTS = ((0,0,0),(1,0,0,0),(1,1,1))
 
@@ -40,18 +42,24 @@ def reduce_keys(points, tolerance):
     return sorted(kept)
 
 
-def capture(r,spec):
+def capture(r,spec,pose,finish=None):
     name,label,seconds,posture,facilities = spec
-    density = 2 if name in ("walk","jog") else 1
+    family = name.split("__")[0]
+    density = 2 if family in ("walk","jog") else 1
     frames = round(seconds*FPS*density)
     data = np.zeros((len(r.bones),frames+1,10),dtype=np.float32)
     reach = {}
     props = set()
     for f in range(frames+1):
-        poses.pose(r,name,posture,f/frames)
+        pose(r,name,posture,f/frames)
         for side,s in poses.SIDES:
             fingers(r.rig,side,pose=r.hands[side])
+        for (digit,side),amount in r.open_digits.items():
+            for i in (1,2,3):
+                joint=r.bones[f"{digit}.{i:02d}.{side}"]
+                joint.rotation_quaternion=joint.rotation_quaternion.slerp(Quaternion(),amount)
         correct(r.rig)
+        if finish:finish(r,name,f/frames)
         for n in r.mounts:
             mount = 'mount_'+n
             if n in r.props:
@@ -78,10 +86,10 @@ def capture(r,spec):
             if np.max(np.abs(vals-np.array(rest))) < .00001:
                 continue
             tolerance = (.0002,.00055,.0005)[j]
-            keys = reduce_keys(vals,tolerance * (.25 if name in ("write","draw","flip") else 1.))
+            keys = reduce_keys(vals,tolerance * (.25 if family in ("write","draw","read","lesson","flip","cook_prep","make_bed") else 1.))
             tracks[b.name,channel] = np.array(keys)/density,vals[keys]
-    return tracks,dict(label=label,posture=posture,loop=name not in poses.ONCE,
-        seconds=seconds,stride=poses.STRIDE.get(name,0),
+    return tracks,dict(label=label,posture=posture,loop=family not in poses.ONCE,
+        seconds=seconds,stride=poses.STRIDE[family]*seconds/BASE_SECONDS[family] if family in poses.STRIDE else 0,
         bones=sorted({n for n,path in tracks if not n.startswith('mount_') or n[6:] in props}),
         props=['prop_'+n for n in sorted(props)],facilities=facilities.split())
 
@@ -98,6 +106,8 @@ def make_action(rig,name,tracks,info,channels):
         if bone.startswith("stroke.") and 'prop_ink' not in info['props']:
             continue
         if bone.startswith("leaf.") and 'prop_page' not in info['props']:
+            continue
+        if bone.startswith("sheet") and 'prop_'+bone.split('.')[0] not in info['props']:
             continue
         if bone.startswith("mount_") and path!='scale' and 'prop_'+bone[6:] not in info['props']:
             continue
@@ -136,7 +146,50 @@ def default_view(rig):
             a.spaces.active.mode='ACTION'
 
 
-def default_props(path,first):
+def share_samples(doc,payload):
+    """Keep every channel (including explicit resets). Blender 5.3 puts the
+    packed float animation accessors after the materials, skin and geometry.
+    Share identical samples there, leaving the rest of the GLB untouched.
+    """
+    accessors=doc["accessors"]
+    views=doc["bufferViews"]
+    indices={s[k] for a in doc["animations"] for s in a["samplers"] for k in ("input","output")}
+    tail={accessors[i]["bufferView"] for i in indices}
+    assert indices==set(range(min(indices),len(accessors))) and tail==set(range(min(tail),len(views)))
+    out=bytearray(payload[:views[min(tail)]["byteOffset"]])
+    doc["accessors"]=accessors[:min(indices)]
+    doc["bufferViews"]=views[:min(tail)]
+    table={}
+    remap={}
+    for i in sorted(indices):
+        acc=accessors[i]
+        view=views[acc["bufferView"]]
+        pos,size=view["byteOffset"],view["byteLength"]
+        assert acc["componentType"]==5126 and not acc.get("byteOffset") and "byteStride" not in view
+        data=payload[pos:pos+size]
+        key=(acc["type"],acc["count"],data)
+        if key not in table:
+            table[key]=len(doc["accessors"])
+            doc["accessors"].append(dict(acc,bufferView=len(doc["bufferViews"])))
+            doc["bufferViews"].append(dict(view,byteOffset=len(out)))
+            out.extend(data)
+        remap[i]=table[key]
+    for a in doc["animations"]:
+        slots,rows={},[]
+        for channel in a["channels"]:
+            s=a["samplers"][channel["sampler"]]
+            x,y=remap[s["input"]],remap[s["output"]]
+            key=(x,y,s.get("interpolation","LINEAR"))
+            if key not in slots:
+                slots[key]=len(rows)
+                rows.append(dict(s,input=x,output=y))
+            channel["sampler"]=slots[key]
+        a["samplers"]=rows
+    doc["buffers"][0]["byteLength"]=len(out)
+    return out
+
+
+def pack_animation(path,first):
     """No props at rest in glTF viewers; the actions key scale explicitly."""
     data=path.read_bytes()
     size=struct.unpack_from('<I',data,12)[0]
@@ -145,10 +198,12 @@ def default_props(path,first):
         if node.get('name','').startswith('mount_'):
             node['scale']=[.00001]*3
     doc['animations'].sort(key=lambda a:a['name']!=first)
+    binary=share_samples(doc,data[28+size:])
     chunk=json.dumps(doc,separators=(',',':')).encode()
     chunk+=b' '*(-len(chunk)%4)
-    path.write_bytes(data[:8]+struct.pack('<II',len(data)-size+len(chunk),len(chunk))
-                     +b'JSON'+chunk+data[20+size:])
+    path.write_bytes(data[:8]+struct.pack('<II',28+len(binary)+len(chunk),len(chunk))
+                     +b'JSON'+chunk+struct.pack('<I4s',len(binary),b'BIN\0')+binary)
+    print(f"PACK {len(doc['animations'])} actions: {len(data):,} → {path.stat().st_size:,} bytes",flush=True)
 
 
 def main(args):
@@ -164,14 +219,31 @@ def main(args):
     r.mounts = mounts
     scene.render.fps = FPS
     infos,clips = {},{}
-    for spec in poses.SPECS:
-        name = spec[0]
+    library = {spec[0]:(spec,poses) for spec in poses.SPECS}
+    metadata = []
+    for key in args.module:
+        if key=="poses":
+            continue
+        module = import_module(key)
+        if hasattr(module,"meta"):
+            metadata.append(module.meta)
+        for spec in module.CLIPS:
+            if spec[0] in library:
+                raise ValueError("Duplicate clip: "+spec[0])
+            library[spec[0]] = (spec,module)
+    if args.only and set(args.only)-library.keys():
+        raise ValueError(f"Unknown clips: {set(args.only)-library.keys()}")
+    for name,(spec,module) in library.items():
         if args.only and name not in args.only:
             continue
-        clips[name],infos[name] = capture(r,spec)
+        if not args.only and "poses" not in args.module and module==poses:
+            continue
+        clips[name],infos[name] = capture(r,spec,module.pose,getattr(module,"finish",None))
+        for meta in metadata:
+            infos[name].update(meta(name))
         print("CAPTURE",name,len(clips[name]),flush=True)
     r.reset()
-    channels = sorted(set().union(*(clip.keys() for clip in clips.values())))
+    channels = sorted({("mount_"+n,"scale") for n in mounts}.union(*(c.keys() for c in clips.values())))
     actions = {n:make_action(rig,n,c,infos[n],channels) for n,c in clips.items()}
     primary = next(iter(infos))
     rig.animation_data_create()
@@ -198,13 +270,15 @@ def main(args):
         export_anim_single_armature=True,export_optimize_animation_size=False,
         export_morph_animation=False,export_frame_range=False,export_rest_position_armature=True,
         export_jpeg_quality=94)
-    default_props(out/'mio.glb',primary)
-    manifest = json.dumps(dict(version=1,clips=infos),ensure_ascii=False,indent=2)
+    pack_animation(out/'mio.glb',primary)
+    manifest = json.dumps(dict(version=2,clips=infos),ensure_ascii=False,indent=2)
     (out / 'motions.json').write_text(manifest+'\n',encoding='utf-8')
 
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
+    modules=["poses","study","daily","quiet","notes","strides","casual","lounge"]
+    p.add_argument("--module",nargs="+",choices=modules,default=modules)
     p.add_argument("--only",nargs="+")
     p.add_argument("--out",default="assets/life3d")
     p.add_argument("--preview",action="store_true")

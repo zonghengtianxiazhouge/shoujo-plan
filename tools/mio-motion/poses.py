@@ -31,8 +31,10 @@ SPECS = [
     ("eat", "用餐", 6, "sit", "table"),
     ("pudding", "吃布丁", 5, "stand", ""),
     ("cook", "煮饭", 5, "stand", "kitchen"),
+    ("cook_prep", "切菜", 3.5, "stand", "kitchen"),
     ("dishes", "清洗餐具", 5, "stand", "kitchen"),
     ("tidy", "擦拭书桌", 4, "stand", "living-room desk"),
+    ("make_bed", "整理床铺", 6, "stand", "bed"),
     ("sort", "摆放书籍", 4, "stand", "shelves"),
     ("laundry", "晾衣服", 5, "stand", "balcony"),
     ("wash", "擦脸", 4, "stand", "bath"),
@@ -114,6 +116,7 @@ class Skeleton:
         self.pos = {None:V((0,0,0))}
         self.rot = {None:Q()}
         self.hands = {}
+        self.open_digits = {}
         self.props = {}
         self.misses = {}
         for b in self.bones:
@@ -225,7 +228,7 @@ class Skeleton:
         return center+(self.pos['hand.'+side]-wrist)
 
 
-def pose(r,name,posture,t):
+def pose(r,name,posture,t,*,head=None,hands=None):
     r.reset()
     a = TAU*t
     wind = sin(a)
@@ -241,7 +244,7 @@ def pose(r,name,posture,t):
     hips = V((0,.011*sit-(1-sit)*offset,-.010-.173*sit))
     lean = 1.6+.65*wind + 22*sin(pi*sit)
     pitch, tilt, yaw = 2+.9*wind, 1.3*sin(a), 1.6*sin(a)
-    twist = pelvis_yaw = 0
+    twist = pelvis_yaw = pelvis_pitch = 0
     if moving:
         run = name == 'jog'
         hips.z = (-.038+.023*cos(2*a+1.87)) if run else (-.041-.023*cos(2*a-.6))
@@ -256,13 +259,21 @@ def pose(r,name,posture,t):
     elif name == 'tidy':
         hips.z -= .038
         hips.x = .020*wind
+    elif name == 'make_bed':
+        fold=bump(t,0,.24,.80,1)
+        lift=bump(t,.26,.40,.40,.56)
+        hips.z -= .222*fold - .038*lift
+        hips.y += .076*fold
+        pelvis_pitch=27*fold
+        lean+=29*fold-4*lift
+        pitch+=7*fold
     elif name == 'turn':
         turn = bump(t,.02,.42,.64,.99)
         pelvis_yaw, twist, yaw = 7*turn,19*turn,29*turn
         tilt = -5*turn
     elif name in ('stand','sit'):
         hips.x = (.003 if seated else .009)*sin(a)
-    lean,twist,pitch,tilt,yaw = activity_head(name,t,lean,twist,pitch,tilt,yaw)
+    lean,twist,pitch,tilt,yaw = (head or activity_head)(name,t,lean,twist,pitch,tilt,yaw)
     lie = 0
     if bed:
         lie = 1 if name == 'sleep' else smooth(.36,.95,progress)
@@ -271,7 +282,7 @@ def pose(r,name,posture,t):
         yaw = (1-lie)*yaw + 11*lie
         tilt = (1-lie)*tilt + 1.5*lie
     r.bone('root')
-    r.bone('hips',rot(z=pelvis_yaw), at=r.rest['hips']+hips)
+    r.bone('hips',rot(pelvis_pitch,0,pelvis_yaw), at=r.rest['hips']+hips)
     feet = {}
     for side,s in SIDES:
         ph = (t+(0 if s==1 else .5))%1
@@ -301,7 +312,7 @@ def pose(r,name,posture,t):
         else:
             swing_y = .113*swing
             wrist = shoulder+V((.103*s,swing_y-.040,-.423+.031*swing*swing))
-            lap = V((.122*s,-.179,.628))
+            lap = V((.122*s,-.179,.637))
             wrist = wrist.lerp(lap,sit)
             hang = r.hand_rot(side,(0,swing*.34-.19,-1),(s*.24,-1,.2))
             rest = r.hand_rot(side,(-s*.68,-1,-.23),(-s,.55,.15))
@@ -309,14 +320,14 @@ def pose(r,name,posture,t):
             if lie:
                 # Fold hands on top of the cardigan as the torso reclines.
                 b=smooth(0,.54,lie)
-                hand=V((s*.080,-.126,.923+s*.037))
+                hand=V((s*.080,-.145,.923+s*.037))
                 pos=(lap-hips).lerp(hand,b)
                 pos.y-=.065*sin(pi*b)
                 wrist = r.point('hips',pos)
-                h=r.rot['hips']@rest.slerp(r.hand_rot(side,(-s,-.05,-.40),(-s*.34,0,1)),b)
+                h=r.rot['hips']@rest.slerp(r.hand_rot(side,(-s,-.29,-.40),(-s*.34,0,1)),b)
             pole=r.rot["chest"]@V((s*(.42+.54*lie),.60-.33*lie,-1))
             r.arm(side,wrist,h,pole=pole,fingers={"relaxed":1-.68*lie})
-    activity_hands(r,name,t,seated)
+    (hands or activity_hands)(r,name,t,seated)
     for part in ("back","front.L","front.R"):
         n = "hair."+part
         flutter = (.35 if not moving else 1.8)*sin(a-.66)
@@ -404,6 +415,8 @@ def activity_head(n,t,l,w,p,b,y):
         l={"cook":12,"dishes":9,"tidy":16,"wash":4}[n]+1.3*w1
         p=16 if n!="wash" else 5+2*w2
         y=9*w1 if n=="tidy" else 2.3*w1
+    elif n=="cook_prep":
+        l,p,y=10+1.5*w2,17+w1,-3+w2
     elif n=="laundry":
         lift=bump(t,.04,.40,.68,.96)
         l,p=5+6*lift,11-35*lift
@@ -471,6 +484,10 @@ def activity_hands(r,n,t,seated):
         eat(r,n,t)
     elif n in ("cook","dishes","tidy","wash","laundry"):
         chores(r,n,t)
+    elif n=="cook_prep":
+        prep(r,t)
+    elif n=="make_bed":
+        make_bed(r,t)
     elif n in ("sort","put","take","buy","browse","choose"):
         shopping(r,n,t)
 
@@ -489,15 +506,20 @@ SPARKLE = [(73,53),(77,60),(74,67),(70,60),(73,53)]
 SKETCH = [*zip(HEART, HEART[1:]), *zip(SPARKLE, SPARKLE[1:])]
 
 
-def stroke_position(r,paths,t):
+def stroke_position(r,paths,t,*,origin=None,beats=None):
     pen = None
     def p(x,y):
         return V((-.001*x,.001*y,0))
-    first = p(*paths[0][0])
+    first = p(*(origin or paths[0][0]))
     previous = first + Z*.009
+    if beats and t<beats[0]:
+        w=smooth(0,beats[0],t)
+        pen=first.lerp(p(*paths[0][0]),w)+Z*(.009+.024*sin(pi*w))
+    if beats:
+        previous=p(*paths[0][0])+Z*.009
     for i,(a,b) in enumerate(paths):
         start,end=p(*a),p(*b)
-        u=t*12.5-i
+        u=(t-beats[i])/(beats[i+1]-beats[i]) if beats else t*12.5-i
         skip=.42 if (previous-start).length>.001 else 0
         run=smooth(skip,1,u)
         bone=r.bones[f"stroke.{i:02d}"]
@@ -534,6 +556,10 @@ def study(r,n,t):
     pt=surface+stroke_position(r,MATH if n=="write" else SKETCH,t)
     d=V((.62+.045*wave,-.78,-.27))
     thumb=V((.68,.29,.68))
+    hold_pen(r,n,pt,d,thumb)
+
+
+def hold_pen(r,n,pt,d,thumb):
     # Three fingertip pads cradle an 8.6 mm nib; the upper barrel rests
     # at the base of the thumb. Frame axes: toward thumb, fingers, palm.
     axis=frame(d,thumb) @ BARREL
@@ -549,9 +575,9 @@ def book_hand(r,side,edge,q):
     return wrist,hand
 
 
-def reading(r,n,t):
-    at=V((0,-.307,.874+.004*sin(t*TAU)))
-    q=rot(-57-1.3*sin(t*TAU))
+def reading(r,n,t,*,at=None,q=None):
+    if at is None:at=V((0,-.307,.874+.004*sin(t*TAU)))
+    if q is None:q=rot(-57-1.3*sin(t*TAU))
     r.hold("novel",at,q)
     for side,s in SIDES:
         wing=q@rot(y=-s*12)
@@ -632,22 +658,58 @@ def eat(r,n,t):
 def phone(r,n,t):
     if n=='call':
         face=r.rot['head']
-        q=face@rot(90,-18,74)
-        at=r.point("head",(-.126,-.065,1.286))
+        q=face@rot(90,17,98)
+        at=r.point("head",(-.154,-.066,1.285))
         down=.018*bump(t,.71,.84,.88,1)
         at.z-=down
+        wrist,hand=book_hand(r,"R",at+q@V((.008,-.054,0)),q@rot(z=110))
     else:
         give=bump(t,.09,.38,.69,.95)
         q=rot(88+14*give,-9,-28+7*give)
         at=V((-.035,-.238-.163*give,.996+.116*give))
         wrist,hand=book_hand(r,"R",at+q@V((-.032,-.043,0)),q@rot(180))
-        r.arm("R",wrist,hand,fingers="book")
-        r.hold("phone",at+ r.pos["hand.R"]-wrist,q)
-        return
-    palm=at-q@V((0,.018,.014))
-    hold=r.grip("R",palm,q@V((.76,.65,0)),q@V((-.65,.76,0)),
-                {"grip":.41},PALM)
-    r.hold("phone",at+hold-palm,q)
+    r.arm("R",wrist,hand,fingers="book")
+    r.hold("phone",at+r.pos["hand.R"]-wrist,q)
+
+
+def prep(r,t):
+    # The right hand and the edge share one trajectory. A small, tilted
+    # round peels away at contact, then settles behind the cut pieces.
+    phase=(3*t+.06*sin(t*TAU))%1
+    drop=bump(phase,.09,.42,.53,.91)
+    fall=smooth(.35,.68,phase)
+    base=V((-.019,-.427,.865))
+    edge=base+V((-.0025,.012*(1-drop),.068*(1-drop)))
+    q=rot(6*(1-drop))
+    grip=edge+q@V((0,.112,.036))
+    actual=r.grip("R",grip,q@V((.33,-.87,-.27)),q@V((.65,-.80,.3)),
+                  {"grip":.86},(.058,0,.015),pole=(-.44,.85,-.57))
+    r.hold("chopper",edge+actual-grip,q)
+    # The off hand stays on the uncut end, well away from the edge.
+    r.arm("L",(.096,-.349,.947),r.hand_rot("L",(-.26,-1,-.19),-X),
+          fingers={"grip":.434+.006*drop})
+    r.hold("vegetables",base)
+    s=max(.00001,bump(phase,.012,.12,.78,.98))
+    r.hold("round",base+V((-.006-.045*fall,-.008*fall,.016-.005*fall)),
+           rot(y=-63*fall),s)
+
+
+def make_bed(r,t):
+    # Bend from the hips, lift a fold and smooth outwards with both palms.
+    # BeddingCover uses the same lift in the scene on the moving plateau.
+    hold=bump(t,0,.25,.78,1)
+    lift=.094*bump(t,.26,.40,.40,.56)
+    spread=smooth(.56,.78,t)
+    grasp=bump(t,.205,.255,.51,.59)
+    for side,s in SIDES:
+        h="hand."+side
+        height=.460+lift+.022*grasp+.004*sin(pi*grasp)
+        wrist=V((s*(.109+.102*spread),-.402-lift*.72,height))
+        direction=V((s*(-.24+.46*spread),-1,-.10-.15*grasp))
+        pose=r.hand_rot(side,direction,-s*X)
+        pos=r.pos[h].lerp(wrist,hold)+V((0,-.023,.086))*sin(pi*hold)
+        fingers={"press":hold*(1-grasp),"relaxed":1-hold,"grip":.39*hold*grasp}
+        r.arm(side,pos,r.rot[h].slerp(pose,hold),pole=(.63*s,.58,-.34),fingers=fingers)
 
 
 def chores(r,n,t):

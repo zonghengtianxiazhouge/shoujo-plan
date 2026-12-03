@@ -129,7 +129,7 @@ async function activeRoadPoint(page, from, to, progress) {
   }, { start: TOWN_SITES[from].point, progress });
 }
 
-async function walkToSchool(page, screenshot) {
+export async function walkToSchool(page, screenshot) {
   const town = officialTown(), simulation = town.start();
   simulation.advanceVirtual(813 * MINUTE);
   simulation.setRate("online", 60);

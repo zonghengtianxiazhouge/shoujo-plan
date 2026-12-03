@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { cp, mkdir, readFile, writeFile } from "node:fs/promises";
 import { build } from "esbuild";
 
 const read = path => readFile(new URL(path, import.meta.url), "utf8");
@@ -16,13 +16,28 @@ const options = {
   charset: "utf8",
 };
 await mkdir("dist/debug", { recursive: true });
+const life = process.argv.includes("--3d");
 for (const [entry, page, target] of [
   ["src/app/entry.ts", "../src/player/index.html", "dist/index.html"],
   ["src/app/browser.ts", "../src/app/index.html", "dist/debug/index.html"],
+  ...(life ? [
+    ["src/life3d/entry.ts", "../src/player/index.html", "dist/life.html"],
+    ["src/life3d/studio.ts", "../src/life3d/studio.html", "dist/studio.html"],
+  ] : []),
 ]) {
   const {outputFiles:[bundle]}=await build({...options, entryPoints:[entry]});
-  const html=(await read(page)).replace("/* INLINE_STYLE */", () => css)
+  let shell=await read(page), style=css;
+  if (target==="dist/life.html") {
+    // Only the WebGL edition decodes embedded GLB textures via Blob URLs.
+    shell=shell.replace("img-src data:", "img-src blob: data:").replace("connect-src 'self'", "connect-src blob: 'self'");
+    style+="\n"+await read("../src/life3d/view.css");
+  }
+  const html=shell.replace("/* INLINE_STYLE */", () => style)
     .replace("<!-- INLINE_SCRIPT -->", () => bundle.text.replace(/<\/script/gi, "<\\/script"));
   await writeFile(target, html, "utf8");
   console.log(`${target} — ${Buffer.byteLength(html)} bytes — ${createHash("sha256").update(html).digest("hex")}`);
+}
+if (life) {
+  await cp("assets/life3d","dist/life3d",{recursive:true});
+  await cp("node_modules/three/LICENSE","dist/life3d/Three-LICENSE.txt");
 }

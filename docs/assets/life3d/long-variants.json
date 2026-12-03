@@ -1,0 +1,7592 @@
+[
+  {
+    "scene": "bookstore",
+    "anchor": "default",
+    "clip": "breathe"
+  },
+  {
+    "scene": "bookstore",
+    "anchor": "default",
+    "clip": "breathe__belly"
+  },
+  {
+    "scene": "bookstore",
+    "anchor": "default",
+    "clip": "breathe__chest"
+  },
+  {
+    "scene": "bookstore",
+    "anchor": "default",
+    "clip": "breathe__guide"
+  },
+  {
+    "scene": "bookstore",
+    "anchor": "default",
+    "clip": "breathe__release"
+  },
+  {
+    "scene": "bookstore",
+    "anchor": "default",
+    "clip": "breathe__shoulders"
+  },
+  {
+    "scene": "bookstore",
+    "anchor": "shelves",
+    "clip": "browse"
+  },
+  {
+    "scene": "bookstore",
+    "anchor": "shelves",
+    "clip": "browse__high"
+  },
+  {
+    "scene": "bookstore",
+    "anchor": "shelves",
+    "clip": "browse__lower"
+  },
+  {
+    "scene": "bookstore",
+    "anchor": "shelves",
+    "clip": "browse__near"
+  },
+  {
+    "scene": "bookstore",
+    "anchor": "shelves",
+    "clip": "browse__pick"
+  },
+  {
+    "scene": "bookstore",
+    "anchor": "shelves",
+    "clip": "browse__trace"
+  },
+  {
+    "scene": "bookstore",
+    "anchor": "shelves",
+    "clip": "choose"
+  },
+  {
+    "scene": "bookstore",
+    "anchor": "shelves",
+    "clip": "choose__compare"
+  },
+  {
+    "scene": "bookstore",
+    "anchor": "shelves",
+    "clip": "choose__consider"
+  },
+  {
+    "scene": "bookstore",
+    "anchor": "shelves",
+    "clip": "choose__count"
+  },
+  {
+    "scene": "bookstore",
+    "anchor": "shelves",
+    "clip": "choose__decide"
+  },
+  {
+    "scene": "bookstore",
+    "anchor": "shelves",
+    "clip": "choose__shortlist"
+  },
+  {
+    "scene": "bookstore",
+    "anchor": "counter",
+    "clip": "buy"
+  },
+  {
+    "scene": "bookstore",
+    "anchor": "counter",
+    "clip": "buy__clarify"
+  },
+  {
+    "scene": "bookstore",
+    "anchor": "counter",
+    "clip": "buy__receipt"
+  },
+  {
+    "scene": "bookstore",
+    "anchor": "counter",
+    "clip": "buy__thanks"
+  },
+  {
+    "scene": "bookstore",
+    "anchor": "counter",
+    "clip": "buy__wait"
+  },
+  {
+    "scene": "bookstore",
+    "anchor": "counter",
+    "clip": "buy__watch"
+  },
+  {
+    "scene": "bookstore",
+    "anchor": "default",
+    "clip": "drink_milk"
+  },
+  {
+    "scene": "bookstore",
+    "anchor": "default",
+    "clip": "drink_milk__check"
+  },
+  {
+    "scene": "bookstore",
+    "anchor": "default",
+    "clip": "drink_milk__hold"
+  },
+  {
+    "scene": "bookstore",
+    "anchor": "default",
+    "clip": "drink_milk__pause"
+  },
+  {
+    "scene": "bookstore",
+    "anchor": "default",
+    "clip": "drink_milk__roll"
+  },
+  {
+    "scene": "bookstore",
+    "anchor": "default",
+    "clip": "drink_milk__swap"
+  },
+  {
+    "scene": "bookstore",
+    "anchor": "default",
+    "clip": "drink_milk__wipe"
+  },
+  {
+    "scene": "bookstore",
+    "anchor": "default",
+    "clip": "pudding"
+  },
+  {
+    "scene": "bookstore",
+    "anchor": "default",
+    "clip": "pudding__admire"
+  },
+  {
+    "scene": "bookstore",
+    "anchor": "default",
+    "clip": "pudding__lift"
+  },
+  {
+    "scene": "bookstore",
+    "anchor": "default",
+    "clip": "pudding__pause"
+  },
+  {
+    "scene": "bookstore",
+    "anchor": "default",
+    "clip": "pudding__pick"
+  },
+  {
+    "scene": "bookstore",
+    "anchor": "default",
+    "clip": "pudding__portion"
+  },
+  {
+    "scene": "bookstore",
+    "anchor": "default",
+    "clip": "pudding__savor"
+  },
+  {
+    "scene": "bookstore",
+    "anchor": "shelves",
+    "clip": "sort"
+  },
+  {
+    "scene": "bookstore",
+    "anchor": "shelves",
+    "clip": "sort__align"
+  },
+  {
+    "scene": "bookstore",
+    "anchor": "shelves",
+    "clip": "sort__check"
+  },
+  {
+    "scene": "bookstore",
+    "anchor": "shelves",
+    "clip": "sort__inspect"
+  },
+  {
+    "scene": "bookstore",
+    "anchor": "shelves",
+    "clip": "sort__space"
+  },
+  {
+    "scene": "bookstore",
+    "anchor": "shelves",
+    "clip": "sort__support"
+  },
+  {
+    "scene": "cafe",
+    "anchor": "default",
+    "clip": "breathe"
+  },
+  {
+    "scene": "cafe",
+    "anchor": "default",
+    "clip": "breathe__belly"
+  },
+  {
+    "scene": "cafe",
+    "anchor": "default",
+    "clip": "breathe__chest"
+  },
+  {
+    "scene": "cafe",
+    "anchor": "default",
+    "clip": "breathe__guide"
+  },
+  {
+    "scene": "cafe",
+    "anchor": "default",
+    "clip": "breathe__release"
+  },
+  {
+    "scene": "cafe",
+    "anchor": "default",
+    "clip": "breathe__shoulders"
+  },
+  {
+    "scene": "cafe",
+    "anchor": "water",
+    "clip": "drink"
+  },
+  {
+    "scene": "cafe",
+    "anchor": "water",
+    "clip": "drink__check"
+  },
+  {
+    "scene": "cafe",
+    "anchor": "water",
+    "clip": "drink__hold"
+  },
+  {
+    "scene": "cafe",
+    "anchor": "water",
+    "clip": "drink__pause"
+  },
+  {
+    "scene": "cafe",
+    "anchor": "water",
+    "clip": "drink__roll"
+  },
+  {
+    "scene": "cafe",
+    "anchor": "water",
+    "clip": "drink__swap"
+  },
+  {
+    "scene": "cafe",
+    "anchor": "water",
+    "clip": "drink__wipe"
+  },
+  {
+    "scene": "cafe",
+    "anchor": "table",
+    "clip": "eat"
+  },
+  {
+    "scene": "cafe",
+    "anchor": "table",
+    "clip": "eat__admire"
+  },
+  {
+    "scene": "cafe",
+    "anchor": "table",
+    "clip": "eat__lift"
+  },
+  {
+    "scene": "cafe",
+    "anchor": "table",
+    "clip": "eat__pause"
+  },
+  {
+    "scene": "cafe",
+    "anchor": "table",
+    "clip": "eat__pick"
+  },
+  {
+    "scene": "cafe",
+    "anchor": "table",
+    "clip": "eat__portion"
+  },
+  {
+    "scene": "cafe",
+    "anchor": "table",
+    "clip": "eat__savor"
+  },
+  {
+    "scene": "cafe",
+    "anchor": "table",
+    "clip": "drink_sit"
+  },
+  {
+    "scene": "cafe",
+    "anchor": "table",
+    "clip": "drink_sit__check"
+  },
+  {
+    "scene": "cafe",
+    "anchor": "table",
+    "clip": "drink_sit__hold"
+  },
+  {
+    "scene": "cafe",
+    "anchor": "table",
+    "clip": "drink_sit__pause"
+  },
+  {
+    "scene": "cafe",
+    "anchor": "table",
+    "clip": "drink_sit__roll"
+  },
+  {
+    "scene": "cafe",
+    "anchor": "table",
+    "clip": "drink_sit__swap"
+  },
+  {
+    "scene": "cafe",
+    "anchor": "table",
+    "clip": "drink_sit__wipe"
+  },
+  {
+    "scene": "cafe",
+    "anchor": "default",
+    "clip": "drink_milk"
+  },
+  {
+    "scene": "cafe",
+    "anchor": "default",
+    "clip": "drink_milk__check"
+  },
+  {
+    "scene": "cafe",
+    "anchor": "default",
+    "clip": "drink_milk__hold"
+  },
+  {
+    "scene": "cafe",
+    "anchor": "default",
+    "clip": "drink_milk__pause"
+  },
+  {
+    "scene": "cafe",
+    "anchor": "default",
+    "clip": "drink_milk__roll"
+  },
+  {
+    "scene": "cafe",
+    "anchor": "default",
+    "clip": "drink_milk__swap"
+  },
+  {
+    "scene": "cafe",
+    "anchor": "default",
+    "clip": "drink_milk__wipe"
+  },
+  {
+    "scene": "cafe",
+    "anchor": "default",
+    "clip": "pudding"
+  },
+  {
+    "scene": "cafe",
+    "anchor": "default",
+    "clip": "pudding__admire"
+  },
+  {
+    "scene": "cafe",
+    "anchor": "default",
+    "clip": "pudding__lift"
+  },
+  {
+    "scene": "cafe",
+    "anchor": "default",
+    "clip": "pudding__pause"
+  },
+  {
+    "scene": "cafe",
+    "anchor": "default",
+    "clip": "pudding__pick"
+  },
+  {
+    "scene": "cafe",
+    "anchor": "default",
+    "clip": "pudding__portion"
+  },
+  {
+    "scene": "cafe",
+    "anchor": "default",
+    "clip": "pudding__savor"
+  },
+  {
+    "scene": "cafe",
+    "anchor": "counter",
+    "clip": "buy"
+  },
+  {
+    "scene": "cafe",
+    "anchor": "counter",
+    "clip": "buy__clarify"
+  },
+  {
+    "scene": "cafe",
+    "anchor": "counter",
+    "clip": "buy__receipt"
+  },
+  {
+    "scene": "cafe",
+    "anchor": "counter",
+    "clip": "buy__thanks"
+  },
+  {
+    "scene": "cafe",
+    "anchor": "counter",
+    "clip": "buy__wait"
+  },
+  {
+    "scene": "cafe",
+    "anchor": "counter",
+    "clip": "buy__watch"
+  },
+  {
+    "scene": "cafe",
+    "anchor": "table",
+    "clip": "sip"
+  },
+  {
+    "scene": "cafe",
+    "anchor": "table",
+    "clip": "sip__check"
+  },
+  {
+    "scene": "cafe",
+    "anchor": "table",
+    "clip": "sip__hold"
+  },
+  {
+    "scene": "cafe",
+    "anchor": "table",
+    "clip": "sip__pause"
+  },
+  {
+    "scene": "cafe",
+    "anchor": "table",
+    "clip": "sip__roll"
+  },
+  {
+    "scene": "cafe",
+    "anchor": "table",
+    "clip": "sip__swap"
+  },
+  {
+    "scene": "cafe",
+    "anchor": "table",
+    "clip": "sip__wipe"
+  },
+  {
+    "scene": "canteen",
+    "anchor": "default",
+    "clip": "breathe"
+  },
+  {
+    "scene": "canteen",
+    "anchor": "default",
+    "clip": "breathe__belly"
+  },
+  {
+    "scene": "canteen",
+    "anchor": "default",
+    "clip": "breathe__chest"
+  },
+  {
+    "scene": "canteen",
+    "anchor": "default",
+    "clip": "breathe__guide"
+  },
+  {
+    "scene": "canteen",
+    "anchor": "default",
+    "clip": "breathe__release"
+  },
+  {
+    "scene": "canteen",
+    "anchor": "default",
+    "clip": "breathe__shoulders"
+  },
+  {
+    "scene": "canteen",
+    "anchor": "water",
+    "clip": "drink"
+  },
+  {
+    "scene": "canteen",
+    "anchor": "water",
+    "clip": "drink__check"
+  },
+  {
+    "scene": "canteen",
+    "anchor": "water",
+    "clip": "drink__hold"
+  },
+  {
+    "scene": "canteen",
+    "anchor": "water",
+    "clip": "drink__pause"
+  },
+  {
+    "scene": "canteen",
+    "anchor": "water",
+    "clip": "drink__roll"
+  },
+  {
+    "scene": "canteen",
+    "anchor": "water",
+    "clip": "drink__swap"
+  },
+  {
+    "scene": "canteen",
+    "anchor": "water",
+    "clip": "drink__wipe"
+  },
+  {
+    "scene": "canteen",
+    "anchor": "table",
+    "clip": "eat"
+  },
+  {
+    "scene": "canteen",
+    "anchor": "table",
+    "clip": "eat__admire"
+  },
+  {
+    "scene": "canteen",
+    "anchor": "table",
+    "clip": "eat__lift"
+  },
+  {
+    "scene": "canteen",
+    "anchor": "table",
+    "clip": "eat__pause"
+  },
+  {
+    "scene": "canteen",
+    "anchor": "table",
+    "clip": "eat__pick"
+  },
+  {
+    "scene": "canteen",
+    "anchor": "table",
+    "clip": "eat__portion"
+  },
+  {
+    "scene": "canteen",
+    "anchor": "table",
+    "clip": "eat__savor"
+  },
+  {
+    "scene": "canteen",
+    "anchor": "table",
+    "clip": "drink_sit"
+  },
+  {
+    "scene": "canteen",
+    "anchor": "table",
+    "clip": "drink_sit__check"
+  },
+  {
+    "scene": "canteen",
+    "anchor": "table",
+    "clip": "drink_sit__hold"
+  },
+  {
+    "scene": "canteen",
+    "anchor": "table",
+    "clip": "drink_sit__pause"
+  },
+  {
+    "scene": "canteen",
+    "anchor": "table",
+    "clip": "drink_sit__roll"
+  },
+  {
+    "scene": "canteen",
+    "anchor": "table",
+    "clip": "drink_sit__swap"
+  },
+  {
+    "scene": "canteen",
+    "anchor": "table",
+    "clip": "drink_sit__wipe"
+  },
+  {
+    "scene": "canteen",
+    "anchor": "counter",
+    "clip": "buy"
+  },
+  {
+    "scene": "canteen",
+    "anchor": "counter",
+    "clip": "buy__clarify"
+  },
+  {
+    "scene": "canteen",
+    "anchor": "counter",
+    "clip": "buy__receipt"
+  },
+  {
+    "scene": "canteen",
+    "anchor": "counter",
+    "clip": "buy__thanks"
+  },
+  {
+    "scene": "canteen",
+    "anchor": "counter",
+    "clip": "buy__wait"
+  },
+  {
+    "scene": "canteen",
+    "anchor": "counter",
+    "clip": "buy__watch"
+  },
+  {
+    "scene": "canteen",
+    "anchor": "default",
+    "clip": "drink_milk"
+  },
+  {
+    "scene": "canteen",
+    "anchor": "default",
+    "clip": "drink_milk__check"
+  },
+  {
+    "scene": "canteen",
+    "anchor": "default",
+    "clip": "drink_milk__hold"
+  },
+  {
+    "scene": "canteen",
+    "anchor": "default",
+    "clip": "drink_milk__pause"
+  },
+  {
+    "scene": "canteen",
+    "anchor": "default",
+    "clip": "drink_milk__roll"
+  },
+  {
+    "scene": "canteen",
+    "anchor": "default",
+    "clip": "drink_milk__swap"
+  },
+  {
+    "scene": "canteen",
+    "anchor": "default",
+    "clip": "drink_milk__wipe"
+  },
+  {
+    "scene": "canteen",
+    "anchor": "default",
+    "clip": "pudding"
+  },
+  {
+    "scene": "canteen",
+    "anchor": "default",
+    "clip": "pudding__admire"
+  },
+  {
+    "scene": "canteen",
+    "anchor": "default",
+    "clip": "pudding__lift"
+  },
+  {
+    "scene": "canteen",
+    "anchor": "default",
+    "clip": "pudding__pause"
+  },
+  {
+    "scene": "canteen",
+    "anchor": "default",
+    "clip": "pudding__pick"
+  },
+  {
+    "scene": "canteen",
+    "anchor": "default",
+    "clip": "pudding__portion"
+  },
+  {
+    "scene": "canteen",
+    "anchor": "default",
+    "clip": "pudding__savor"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "default",
+    "clip": "breathe"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "default",
+    "clip": "breathe__belly"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "default",
+    "clip": "breathe__chest"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "default",
+    "clip": "breathe__guide"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "default",
+    "clip": "breathe__release"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "default",
+    "clip": "breathe__shoulders"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "water",
+    "clip": "drink"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "water",
+    "clip": "drink__check"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "water",
+    "clip": "drink__hold"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "water",
+    "clip": "drink__pause"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "water",
+    "clip": "drink__roll"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "water",
+    "clip": "drink__swap"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "water",
+    "clip": "drink__wipe"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "bed",
+    "clip": "sleep"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "bed",
+    "clip": "sleep__dream"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "bed",
+    "clip": "sleep__nestle"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "bed",
+    "clip": "sleep__settle"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "bed",
+    "clip": "sleep__sigh"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "bed",
+    "clip": "sleep__stir"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "living-room",
+    "clip": "sit"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "living-room",
+    "clip": "sit__arch"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "living-room",
+    "clip": "sit__curl"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "living-room",
+    "clip": "sit__fold"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "living-room",
+    "clip": "sit__lean"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "living-room",
+    "clip": "sit__palms"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "living-room",
+    "clip": "sit__recline"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "living-room",
+    "clip": "sit__relax"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "living-room",
+    "clip": "sit__settle"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "living-room",
+    "clip": "sit__stretch"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "living-room",
+    "clip": "sit__think"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "living-room",
+    "clip": "drink_sit"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "living-room",
+    "clip": "drink_sit__check"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "living-room",
+    "clip": "drink_sit__hold"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "living-room",
+    "clip": "drink_sit__pause"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "living-room",
+    "clip": "drink_sit__roll"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "living-room",
+    "clip": "drink_sit__swap"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "living-room",
+    "clip": "drink_sit__wipe"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "desk",
+    "clip": "write"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "desk",
+    "clip": "write__alt_axes"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "desk",
+    "clip": "write__alt_base"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "desk",
+    "clip": "write__alt_origin"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "desk",
+    "clip": "write__alt_result"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "desk",
+    "clip": "write__axes"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "desk",
+    "clip": "write__count"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "desk",
+    "clip": "write__origin"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "desk",
+    "clip": "write__page"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "desk",
+    "clip": "write__rest"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "desk",
+    "clip": "write__result"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "desk",
+    "clip": "write__review"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "desk",
+    "clip": "write__think"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "desk",
+    "clip": "drink_sit"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "desk",
+    "clip": "drink_sit__check"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "desk",
+    "clip": "drink_sit__hold"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "desk",
+    "clip": "drink_sit__pause"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "desk",
+    "clip": "drink_sit__roll"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "desk",
+    "clip": "drink_sit__swap"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "desk",
+    "clip": "drink_sit__wipe"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "desk",
+    "clip": "flip"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "desk",
+    "clip": "read"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "desk",
+    "clip": "read__detail"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "desk",
+    "clip": "read__lower"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "desk",
+    "clip": "read__margin"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "desk",
+    "clip": "read__turn"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "desk",
+    "clip": "read__window"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "desk",
+    "clip": "draw"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "desk",
+    "clip": "draw__alt_base"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "desk",
+    "clip": "draw__alt_feather"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "desk",
+    "clip": "draw__alt_moon"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "desk",
+    "clip": "draw__alt_stars"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "desk",
+    "clip": "draw__feather"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "desk",
+    "clip": "draw__frame"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "desk",
+    "clip": "draw__gesture"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "desk",
+    "clip": "draw__moon"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "desk",
+    "clip": "draw__observe"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "desk",
+    "clip": "draw__page"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "desk",
+    "clip": "draw__rest"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "desk",
+    "clip": "draw__stars"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "living-room",
+    "clip": "music"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "living-room",
+    "clip": "music__adjust"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "living-room",
+    "clip": "music__chorus"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "living-room",
+    "clip": "music__melody"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "living-room",
+    "clip": "music__piano"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "living-room",
+    "clip": "music__tempo"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "window",
+    "clip": "window"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "window",
+    "clip": "window__below"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "window",
+    "clip": "window__fold"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "window",
+    "clip": "window__follow"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "window",
+    "clip": "window__shade"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "window",
+    "clip": "window__track"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "balcony",
+    "clip": "window"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "balcony",
+    "clip": "window__below"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "balcony",
+    "clip": "window__fold"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "balcony",
+    "clip": "window__follow"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "balcony",
+    "clip": "window__shade"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "balcony",
+    "clip": "window__track"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "tidy",
+    "clip": "tidy"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "tidy",
+    "clip": "tidy__circles"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "tidy",
+    "clip": "tidy__dust"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "tidy",
+    "clip": "tidy__lengthwise"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "tidy",
+    "clip": "tidy__pause"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "tidy",
+    "clip": "tidy__spot"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "tidy",
+    "clip": "tidy__swap"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "bedding",
+    "clip": "make_bed"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "bedding",
+    "clip": "make_bed__align"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "bedding",
+    "clip": "make_bed__check"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "bedding",
+    "clip": "make_bed__corner"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "bedding",
+    "clip": "make_bed__fold"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "bedding",
+    "clip": "make_bed__pat"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "bedding",
+    "clip": "make_bed__smooth"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "bath",
+    "clip": "wash"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "bath",
+    "clip": "wash__brow"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "bath",
+    "clip": "wash__dab"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "bath",
+    "clip": "wash__hands"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "bath",
+    "clip": "wash__neck"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "bath",
+    "clip": "wash__press"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "bath",
+    "clip": "wash__rest"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "privacy",
+    "clip": ""
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "laundry",
+    "clip": "laundry"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "laundry",
+    "clip": "laundry__align"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "laundry",
+    "clip": "laundry__inspect"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "laundry",
+    "clip": "laundry__settle"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "laundry",
+    "clip": "laundry__shake"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "laundry",
+    "clip": "laundry__sleeves"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "laundry",
+    "clip": "laundry__turn"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "sink",
+    "clip": "dishes"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "sink",
+    "clip": "dishes__back"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "sink",
+    "clip": "dishes__rim"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "sink",
+    "clip": "dishes__rinse"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "sink",
+    "clip": "dishes__scrub"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "sink",
+    "clip": "dishes__shine"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "sink",
+    "clip": "dishes__wring"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "prep",
+    "clip": "cook_prep"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "prep",
+    "clip": "cook_prep__check"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "prep",
+    "clip": "cook_prep__gather"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "prep",
+    "clip": "cook_prep__place"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "prep",
+    "clip": "cook_prep__plan"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "prep",
+    "clip": "cook_prep__rhythm"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "prep",
+    "clip": "cook_prep__steady"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "kitchen",
+    "clip": "cook"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "kitchen",
+    "clip": "cook__fold"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "kitchen",
+    "clip": "cook__inspect"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "kitchen",
+    "clip": "cook__simmer"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "kitchen",
+    "clip": "cook__steam"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "kitchen",
+    "clip": "cook__swirl"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "kitchen",
+    "clip": "cook__tap"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "table",
+    "clip": "eat"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "table",
+    "clip": "eat__admire"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "table",
+    "clip": "eat__lift"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "table",
+    "clip": "eat__pause"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "table",
+    "clip": "eat__pick"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "table",
+    "clip": "eat__portion"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "table",
+    "clip": "eat__savor"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "table",
+    "clip": "drink_sit"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "table",
+    "clip": "drink_sit__check"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "table",
+    "clip": "drink_sit__hold"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "table",
+    "clip": "drink_sit__pause"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "table",
+    "clip": "drink_sit__roll"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "table",
+    "clip": "drink_sit__swap"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "table",
+    "clip": "drink_sit__wipe"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "default",
+    "clip": "drink_milk"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "default",
+    "clip": "drink_milk__check"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "default",
+    "clip": "drink_milk__hold"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "default",
+    "clip": "drink_milk__pause"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "default",
+    "clip": "drink_milk__roll"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "default",
+    "clip": "drink_milk__swap"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "default",
+    "clip": "drink_milk__wipe"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "default",
+    "clip": "pudding"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "default",
+    "clip": "pudding__admire"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "default",
+    "clip": "pudding__lift"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "default",
+    "clip": "pudding__pause"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "default",
+    "clip": "pudding__pick"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "default",
+    "clip": "pudding__portion"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "default",
+    "clip": "pudding__savor"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "living-room",
+    "clip": "call"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "living-room",
+    "clip": "call__aside"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "living-room",
+    "clip": "call__explain"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "living-room",
+    "clip": "call__idea"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "living-room",
+    "clip": "call__listen"
+  },
+  {
+    "scene": "chinatsu-home",
+    "anchor": "living-room",
+    "clip": "call__ponder"
+  },
+  {
+    "scene": "cinema",
+    "anchor": "default",
+    "clip": "breathe"
+  },
+  {
+    "scene": "cinema",
+    "anchor": "default",
+    "clip": "breathe__belly"
+  },
+  {
+    "scene": "cinema",
+    "anchor": "default",
+    "clip": "breathe__chest"
+  },
+  {
+    "scene": "cinema",
+    "anchor": "default",
+    "clip": "breathe__guide"
+  },
+  {
+    "scene": "cinema",
+    "anchor": "default",
+    "clip": "breathe__release"
+  },
+  {
+    "scene": "cinema",
+    "anchor": "default",
+    "clip": "breathe__shoulders"
+  },
+  {
+    "scene": "cinema",
+    "anchor": "default",
+    "clip": "drink_milk"
+  },
+  {
+    "scene": "cinema",
+    "anchor": "default",
+    "clip": "drink_milk__check"
+  },
+  {
+    "scene": "cinema",
+    "anchor": "default",
+    "clip": "drink_milk__hold"
+  },
+  {
+    "scene": "cinema",
+    "anchor": "default",
+    "clip": "drink_milk__pause"
+  },
+  {
+    "scene": "cinema",
+    "anchor": "default",
+    "clip": "drink_milk__roll"
+  },
+  {
+    "scene": "cinema",
+    "anchor": "default",
+    "clip": "drink_milk__swap"
+  },
+  {
+    "scene": "cinema",
+    "anchor": "default",
+    "clip": "drink_milk__wipe"
+  },
+  {
+    "scene": "cinema",
+    "anchor": "default",
+    "clip": "pudding"
+  },
+  {
+    "scene": "cinema",
+    "anchor": "default",
+    "clip": "pudding__admire"
+  },
+  {
+    "scene": "cinema",
+    "anchor": "default",
+    "clip": "pudding__lift"
+  },
+  {
+    "scene": "cinema",
+    "anchor": "default",
+    "clip": "pudding__pause"
+  },
+  {
+    "scene": "cinema",
+    "anchor": "default",
+    "clip": "pudding__pick"
+  },
+  {
+    "scene": "cinema",
+    "anchor": "default",
+    "clip": "pudding__portion"
+  },
+  {
+    "scene": "cinema",
+    "anchor": "default",
+    "clip": "pudding__savor"
+  },
+  {
+    "scene": "cinema",
+    "anchor": "counter",
+    "clip": "buy"
+  },
+  {
+    "scene": "cinema",
+    "anchor": "counter",
+    "clip": "buy__clarify"
+  },
+  {
+    "scene": "cinema",
+    "anchor": "counter",
+    "clip": "buy__receipt"
+  },
+  {
+    "scene": "cinema",
+    "anchor": "counter",
+    "clip": "buy__thanks"
+  },
+  {
+    "scene": "cinema",
+    "anchor": "counter",
+    "clip": "buy__wait"
+  },
+  {
+    "scene": "cinema",
+    "anchor": "counter",
+    "clip": "buy__watch"
+  },
+  {
+    "scene": "cinema",
+    "anchor": "screen",
+    "clip": "movie"
+  },
+  {
+    "scene": "cinema",
+    "anchor": "screen",
+    "clip": "movie__anticipate"
+  },
+  {
+    "scene": "cinema",
+    "anchor": "screen",
+    "clip": "movie__moved"
+  },
+  {
+    "scene": "cinema",
+    "anchor": "screen",
+    "clip": "movie__react"
+  },
+  {
+    "scene": "cinema",
+    "anchor": "screen",
+    "clip": "movie__startle"
+  },
+  {
+    "scene": "cinema",
+    "anchor": "screen",
+    "clip": "movie__suspense"
+  },
+  {
+    "scene": "classroom",
+    "anchor": "desk",
+    "clip": "sit"
+  },
+  {
+    "scene": "classroom",
+    "anchor": "desk",
+    "clip": "sit__fold"
+  },
+  {
+    "scene": "classroom",
+    "anchor": "desk",
+    "clip": "sit__palms"
+  },
+  {
+    "scene": "classroom",
+    "anchor": "desk",
+    "clip": "sit__relax"
+  },
+  {
+    "scene": "classroom",
+    "anchor": "desk",
+    "clip": "sit__settle"
+  },
+  {
+    "scene": "classroom",
+    "anchor": "desk",
+    "clip": "sit__think"
+  },
+  {
+    "scene": "classroom",
+    "anchor": "desk",
+    "clip": "drink_sit"
+  },
+  {
+    "scene": "classroom",
+    "anchor": "desk",
+    "clip": "drink_sit__check"
+  },
+  {
+    "scene": "classroom",
+    "anchor": "desk",
+    "clip": "drink_sit__hold"
+  },
+  {
+    "scene": "classroom",
+    "anchor": "desk",
+    "clip": "drink_sit__pause"
+  },
+  {
+    "scene": "classroom",
+    "anchor": "desk",
+    "clip": "drink_sit__roll"
+  },
+  {
+    "scene": "classroom",
+    "anchor": "desk",
+    "clip": "drink_sit__swap"
+  },
+  {
+    "scene": "classroom",
+    "anchor": "desk",
+    "clip": "drink_sit__wipe"
+  },
+  {
+    "scene": "classroom",
+    "anchor": "water",
+    "clip": "drink"
+  },
+  {
+    "scene": "classroom",
+    "anchor": "water",
+    "clip": "drink__check"
+  },
+  {
+    "scene": "classroom",
+    "anchor": "water",
+    "clip": "drink__hold"
+  },
+  {
+    "scene": "classroom",
+    "anchor": "water",
+    "clip": "drink__pause"
+  },
+  {
+    "scene": "classroom",
+    "anchor": "water",
+    "clip": "drink__roll"
+  },
+  {
+    "scene": "classroom",
+    "anchor": "water",
+    "clip": "drink__swap"
+  },
+  {
+    "scene": "classroom",
+    "anchor": "water",
+    "clip": "drink__wipe"
+  },
+  {
+    "scene": "classroom",
+    "anchor": "desk",
+    "clip": "flip"
+  },
+  {
+    "scene": "classroom",
+    "anchor": "desk",
+    "clip": "read"
+  },
+  {
+    "scene": "classroom",
+    "anchor": "desk",
+    "clip": "read__detail"
+  },
+  {
+    "scene": "classroom",
+    "anchor": "desk",
+    "clip": "read__lower"
+  },
+  {
+    "scene": "classroom",
+    "anchor": "desk",
+    "clip": "read__margin"
+  },
+  {
+    "scene": "classroom",
+    "anchor": "desk",
+    "clip": "read__turn"
+  },
+  {
+    "scene": "classroom",
+    "anchor": "desk",
+    "clip": "read__window"
+  },
+  {
+    "scene": "classroom",
+    "anchor": "desk",
+    "clip": "lesson"
+  },
+  {
+    "scene": "classroom",
+    "anchor": "desk",
+    "clip": "lesson__answer"
+  },
+  {
+    "scene": "classroom",
+    "anchor": "desk",
+    "clip": "lesson__check"
+  },
+  {
+    "scene": "classroom",
+    "anchor": "desk",
+    "clip": "lesson__doze"
+  },
+  {
+    "scene": "classroom",
+    "anchor": "desk",
+    "clip": "lesson__drift"
+  },
+  {
+    "scene": "classroom",
+    "anchor": "desk",
+    "clip": "lesson__prop"
+  },
+  {
+    "scene": "classroom",
+    "anchor": "desk",
+    "clip": "lesson__prop_left"
+  },
+  {
+    "scene": "classroom",
+    "anchor": "desk",
+    "clip": "lesson__recall"
+  },
+  {
+    "scene": "classroom",
+    "anchor": "desk",
+    "clip": "lesson__shift"
+  },
+  {
+    "scene": "classroom",
+    "anchor": "desk",
+    "clip": "lesson__track"
+  },
+  {
+    "scene": "classroom",
+    "anchor": "desk",
+    "clip": "write"
+  },
+  {
+    "scene": "classroom",
+    "anchor": "desk",
+    "clip": "write__alt_axes"
+  },
+  {
+    "scene": "classroom",
+    "anchor": "desk",
+    "clip": "write__alt_base"
+  },
+  {
+    "scene": "classroom",
+    "anchor": "desk",
+    "clip": "write__alt_origin"
+  },
+  {
+    "scene": "classroom",
+    "anchor": "desk",
+    "clip": "write__axes"
+  },
+  {
+    "scene": "classroom",
+    "anchor": "desk",
+    "clip": "write__origin"
+  },
+  {
+    "scene": "classroom",
+    "anchor": "desk",
+    "clip": "write__review"
+  },
+  {
+    "scene": "classroom",
+    "anchor": "desk",
+    "clip": "write__think"
+  },
+  {
+    "scene": "classroom",
+    "anchor": "desk",
+    "clip": "write__alt_result"
+  },
+  {
+    "scene": "classroom",
+    "anchor": "desk",
+    "clip": "write__count"
+  },
+  {
+    "scene": "classroom",
+    "anchor": "desk",
+    "clip": "write__page"
+  },
+  {
+    "scene": "classroom",
+    "anchor": "desk",
+    "clip": "write__rest"
+  },
+  {
+    "scene": "classroom",
+    "anchor": "desk",
+    "clip": "write__result"
+  },
+  {
+    "scene": "classroom",
+    "anchor": "desk",
+    "clip": "listen_sit"
+  },
+  {
+    "scene": "classroom",
+    "anchor": "desk",
+    "clip": "listen_sit__agree"
+  },
+  {
+    "scene": "classroom",
+    "anchor": "desk",
+    "clip": "listen_sit__attend"
+  },
+  {
+    "scene": "classroom",
+    "anchor": "desk",
+    "clip": "listen_sit__curious"
+  },
+  {
+    "scene": "classroom",
+    "anchor": "desk",
+    "clip": "listen_sit__empathy"
+  },
+  {
+    "scene": "classroom",
+    "anchor": "desk",
+    "clip": "listen_sit__incline"
+  },
+  {
+    "scene": "classroom",
+    "anchor": "desk",
+    "clip": "talk_sit"
+  },
+  {
+    "scene": "classroom",
+    "anchor": "desk",
+    "clip": "talk_sit__explain"
+  },
+  {
+    "scene": "classroom",
+    "anchor": "desk",
+    "clip": "talk_sit__measure"
+  },
+  {
+    "scene": "classroom",
+    "anchor": "desk",
+    "clip": "talk_sit__point"
+  },
+  {
+    "scene": "classroom",
+    "anchor": "desk",
+    "clip": "talk_sit__recall"
+  },
+  {
+    "scene": "classroom",
+    "anchor": "desk",
+    "clip": "talk_sit__share"
+  },
+  {
+    "scene": "classroom",
+    "anchor": "desk",
+    "clip": "draw"
+  },
+  {
+    "scene": "classroom",
+    "anchor": "desk",
+    "clip": "draw__alt_base"
+  },
+  {
+    "scene": "classroom",
+    "anchor": "desk",
+    "clip": "draw__alt_feather"
+  },
+  {
+    "scene": "classroom",
+    "anchor": "desk",
+    "clip": "draw__alt_moon"
+  },
+  {
+    "scene": "classroom",
+    "anchor": "desk",
+    "clip": "draw__alt_stars"
+  },
+  {
+    "scene": "classroom",
+    "anchor": "desk",
+    "clip": "draw__feather"
+  },
+  {
+    "scene": "classroom",
+    "anchor": "desk",
+    "clip": "draw__frame"
+  },
+  {
+    "scene": "classroom",
+    "anchor": "desk",
+    "clip": "draw__gesture"
+  },
+  {
+    "scene": "classroom",
+    "anchor": "desk",
+    "clip": "draw__moon"
+  },
+  {
+    "scene": "classroom",
+    "anchor": "desk",
+    "clip": "draw__observe"
+  },
+  {
+    "scene": "classroom",
+    "anchor": "desk",
+    "clip": "draw__page"
+  },
+  {
+    "scene": "classroom",
+    "anchor": "desk",
+    "clip": "draw__rest"
+  },
+  {
+    "scene": "classroom",
+    "anchor": "desk",
+    "clip": "draw__stars"
+  },
+  {
+    "scene": "classroom",
+    "anchor": "default",
+    "clip": "drink_milk"
+  },
+  {
+    "scene": "classroom",
+    "anchor": "default",
+    "clip": "drink_milk__check"
+  },
+  {
+    "scene": "classroom",
+    "anchor": "default",
+    "clip": "drink_milk__hold"
+  },
+  {
+    "scene": "classroom",
+    "anchor": "default",
+    "clip": "drink_milk__pause"
+  },
+  {
+    "scene": "classroom",
+    "anchor": "default",
+    "clip": "drink_milk__roll"
+  },
+  {
+    "scene": "classroom",
+    "anchor": "default",
+    "clip": "drink_milk__swap"
+  },
+  {
+    "scene": "classroom",
+    "anchor": "default",
+    "clip": "drink_milk__wipe"
+  },
+  {
+    "scene": "classroom",
+    "anchor": "default",
+    "clip": "pudding"
+  },
+  {
+    "scene": "classroom",
+    "anchor": "default",
+    "clip": "pudding__admire"
+  },
+  {
+    "scene": "classroom",
+    "anchor": "default",
+    "clip": "pudding__lift"
+  },
+  {
+    "scene": "classroom",
+    "anchor": "default",
+    "clip": "pudding__pause"
+  },
+  {
+    "scene": "classroom",
+    "anchor": "default",
+    "clip": "pudding__pick"
+  },
+  {
+    "scene": "classroom",
+    "anchor": "default",
+    "clip": "pudding__portion"
+  },
+  {
+    "scene": "classroom",
+    "anchor": "default",
+    "clip": "pudding__savor"
+  },
+  {
+    "scene": "commerce",
+    "anchor": "walkway",
+    "clip": "walk"
+  },
+  {
+    "scene": "commerce",
+    "anchor": "walkway",
+    "clip": "walk__across"
+  },
+  {
+    "scene": "commerce",
+    "anchor": "walkway",
+    "clip": "walk__collar"
+  },
+  {
+    "scene": "commerce",
+    "anchor": "walkway",
+    "clip": "walk__exhale"
+  },
+  {
+    "scene": "commerce",
+    "anchor": "walkway",
+    "clip": "walk__gather"
+  },
+  {
+    "scene": "commerce",
+    "anchor": "walkway",
+    "clip": "walk__hand"
+  },
+  {
+    "scene": "commerce",
+    "anchor": "walkway",
+    "clip": "walk__passing"
+  },
+  {
+    "scene": "commerce",
+    "anchor": "walkway",
+    "clip": "walk__ponder"
+  },
+  {
+    "scene": "commerce",
+    "anchor": "walkway",
+    "clip": "walk__rhythm"
+  },
+  {
+    "scene": "commerce",
+    "anchor": "walkway",
+    "clip": "walk__sky"
+  },
+  {
+    "scene": "commerce",
+    "anchor": "walkway",
+    "clip": "walk__steps"
+  },
+  {
+    "scene": "commerce",
+    "anchor": "walkway",
+    "clip": "walk__swing"
+  },
+  {
+    "scene": "commerce",
+    "anchor": "default",
+    "clip": "breathe"
+  },
+  {
+    "scene": "commerce",
+    "anchor": "default",
+    "clip": "breathe__belly"
+  },
+  {
+    "scene": "commerce",
+    "anchor": "default",
+    "clip": "breathe__chest"
+  },
+  {
+    "scene": "commerce",
+    "anchor": "default",
+    "clip": "breathe__guide"
+  },
+  {
+    "scene": "commerce",
+    "anchor": "default",
+    "clip": "breathe__release"
+  },
+  {
+    "scene": "commerce",
+    "anchor": "default",
+    "clip": "breathe__shoulders"
+  },
+  {
+    "scene": "commerce",
+    "anchor": "default",
+    "clip": "drink_milk"
+  },
+  {
+    "scene": "commerce",
+    "anchor": "default",
+    "clip": "drink_milk__check"
+  },
+  {
+    "scene": "commerce",
+    "anchor": "default",
+    "clip": "drink_milk__hold"
+  },
+  {
+    "scene": "commerce",
+    "anchor": "default",
+    "clip": "drink_milk__pause"
+  },
+  {
+    "scene": "commerce",
+    "anchor": "default",
+    "clip": "drink_milk__roll"
+  },
+  {
+    "scene": "commerce",
+    "anchor": "default",
+    "clip": "drink_milk__swap"
+  },
+  {
+    "scene": "commerce",
+    "anchor": "default",
+    "clip": "drink_milk__wipe"
+  },
+  {
+    "scene": "commerce",
+    "anchor": "default",
+    "clip": "pudding"
+  },
+  {
+    "scene": "commerce",
+    "anchor": "default",
+    "clip": "pudding__admire"
+  },
+  {
+    "scene": "commerce",
+    "anchor": "default",
+    "clip": "pudding__lift"
+  },
+  {
+    "scene": "commerce",
+    "anchor": "default",
+    "clip": "pudding__pause"
+  },
+  {
+    "scene": "commerce",
+    "anchor": "default",
+    "clip": "pudding__pick"
+  },
+  {
+    "scene": "commerce",
+    "anchor": "default",
+    "clip": "pudding__portion"
+  },
+  {
+    "scene": "commerce",
+    "anchor": "default",
+    "clip": "pudding__savor"
+  },
+  {
+    "scene": "convenience",
+    "anchor": "default",
+    "clip": "breathe"
+  },
+  {
+    "scene": "convenience",
+    "anchor": "default",
+    "clip": "breathe__belly"
+  },
+  {
+    "scene": "convenience",
+    "anchor": "default",
+    "clip": "breathe__chest"
+  },
+  {
+    "scene": "convenience",
+    "anchor": "default",
+    "clip": "breathe__guide"
+  },
+  {
+    "scene": "convenience",
+    "anchor": "default",
+    "clip": "breathe__release"
+  },
+  {
+    "scene": "convenience",
+    "anchor": "default",
+    "clip": "breathe__shoulders"
+  },
+  {
+    "scene": "convenience",
+    "anchor": "water",
+    "clip": "drink"
+  },
+  {
+    "scene": "convenience",
+    "anchor": "water",
+    "clip": "drink__check"
+  },
+  {
+    "scene": "convenience",
+    "anchor": "water",
+    "clip": "drink__hold"
+  },
+  {
+    "scene": "convenience",
+    "anchor": "water",
+    "clip": "drink__pause"
+  },
+  {
+    "scene": "convenience",
+    "anchor": "water",
+    "clip": "drink__roll"
+  },
+  {
+    "scene": "convenience",
+    "anchor": "water",
+    "clip": "drink__swap"
+  },
+  {
+    "scene": "convenience",
+    "anchor": "water",
+    "clip": "drink__wipe"
+  },
+  {
+    "scene": "convenience",
+    "anchor": "table",
+    "clip": "eat"
+  },
+  {
+    "scene": "convenience",
+    "anchor": "table",
+    "clip": "eat__admire"
+  },
+  {
+    "scene": "convenience",
+    "anchor": "table",
+    "clip": "eat__lift"
+  },
+  {
+    "scene": "convenience",
+    "anchor": "table",
+    "clip": "eat__pause"
+  },
+  {
+    "scene": "convenience",
+    "anchor": "table",
+    "clip": "eat__pick"
+  },
+  {
+    "scene": "convenience",
+    "anchor": "table",
+    "clip": "eat__portion"
+  },
+  {
+    "scene": "convenience",
+    "anchor": "table",
+    "clip": "eat__savor"
+  },
+  {
+    "scene": "convenience",
+    "anchor": "table",
+    "clip": "drink_sit"
+  },
+  {
+    "scene": "convenience",
+    "anchor": "table",
+    "clip": "drink_sit__check"
+  },
+  {
+    "scene": "convenience",
+    "anchor": "table",
+    "clip": "drink_sit__hold"
+  },
+  {
+    "scene": "convenience",
+    "anchor": "table",
+    "clip": "drink_sit__pause"
+  },
+  {
+    "scene": "convenience",
+    "anchor": "table",
+    "clip": "drink_sit__roll"
+  },
+  {
+    "scene": "convenience",
+    "anchor": "table",
+    "clip": "drink_sit__swap"
+  },
+  {
+    "scene": "convenience",
+    "anchor": "table",
+    "clip": "drink_sit__wipe"
+  },
+  {
+    "scene": "convenience",
+    "anchor": "shelves",
+    "clip": "choose"
+  },
+  {
+    "scene": "convenience",
+    "anchor": "shelves",
+    "clip": "choose__compare"
+  },
+  {
+    "scene": "convenience",
+    "anchor": "shelves",
+    "clip": "choose__consider"
+  },
+  {
+    "scene": "convenience",
+    "anchor": "shelves",
+    "clip": "choose__count"
+  },
+  {
+    "scene": "convenience",
+    "anchor": "shelves",
+    "clip": "choose__decide"
+  },
+  {
+    "scene": "convenience",
+    "anchor": "shelves",
+    "clip": "choose__shortlist"
+  },
+  {
+    "scene": "convenience",
+    "anchor": "counter",
+    "clip": "buy"
+  },
+  {
+    "scene": "convenience",
+    "anchor": "counter",
+    "clip": "buy__clarify"
+  },
+  {
+    "scene": "convenience",
+    "anchor": "counter",
+    "clip": "buy__receipt"
+  },
+  {
+    "scene": "convenience",
+    "anchor": "counter",
+    "clip": "buy__thanks"
+  },
+  {
+    "scene": "convenience",
+    "anchor": "counter",
+    "clip": "buy__wait"
+  },
+  {
+    "scene": "convenience",
+    "anchor": "counter",
+    "clip": "buy__watch"
+  },
+  {
+    "scene": "convenience",
+    "anchor": "drinks",
+    "clip": "choose"
+  },
+  {
+    "scene": "convenience",
+    "anchor": "drinks",
+    "clip": "choose__compare"
+  },
+  {
+    "scene": "convenience",
+    "anchor": "drinks",
+    "clip": "choose__consider"
+  },
+  {
+    "scene": "convenience",
+    "anchor": "drinks",
+    "clip": "choose__count"
+  },
+  {
+    "scene": "convenience",
+    "anchor": "drinks",
+    "clip": "choose__decide"
+  },
+  {
+    "scene": "convenience",
+    "anchor": "drinks",
+    "clip": "choose__shortlist"
+  },
+  {
+    "scene": "convenience",
+    "anchor": "default",
+    "clip": "drink_milk"
+  },
+  {
+    "scene": "convenience",
+    "anchor": "default",
+    "clip": "drink_milk__check"
+  },
+  {
+    "scene": "convenience",
+    "anchor": "default",
+    "clip": "drink_milk__hold"
+  },
+  {
+    "scene": "convenience",
+    "anchor": "default",
+    "clip": "drink_milk__pause"
+  },
+  {
+    "scene": "convenience",
+    "anchor": "default",
+    "clip": "drink_milk__roll"
+  },
+  {
+    "scene": "convenience",
+    "anchor": "default",
+    "clip": "drink_milk__swap"
+  },
+  {
+    "scene": "convenience",
+    "anchor": "default",
+    "clip": "drink_milk__wipe"
+  },
+  {
+    "scene": "convenience",
+    "anchor": "default",
+    "clip": "pudding"
+  },
+  {
+    "scene": "convenience",
+    "anchor": "default",
+    "clip": "pudding__admire"
+  },
+  {
+    "scene": "convenience",
+    "anchor": "default",
+    "clip": "pudding__lift"
+  },
+  {
+    "scene": "convenience",
+    "anchor": "default",
+    "clip": "pudding__pause"
+  },
+  {
+    "scene": "convenience",
+    "anchor": "default",
+    "clip": "pudding__pick"
+  },
+  {
+    "scene": "convenience",
+    "anchor": "default",
+    "clip": "pudding__portion"
+  },
+  {
+    "scene": "convenience",
+    "anchor": "default",
+    "clip": "pudding__savor"
+  },
+  {
+    "scene": "field",
+    "anchor": "default",
+    "clip": "breathe"
+  },
+  {
+    "scene": "field",
+    "anchor": "default",
+    "clip": "breathe__belly"
+  },
+  {
+    "scene": "field",
+    "anchor": "default",
+    "clip": "breathe__chest"
+  },
+  {
+    "scene": "field",
+    "anchor": "default",
+    "clip": "breathe__guide"
+  },
+  {
+    "scene": "field",
+    "anchor": "default",
+    "clip": "breathe__release"
+  },
+  {
+    "scene": "field",
+    "anchor": "default",
+    "clip": "breathe__shoulders"
+  },
+  {
+    "scene": "field",
+    "anchor": "water",
+    "clip": "drink"
+  },
+  {
+    "scene": "field",
+    "anchor": "water",
+    "clip": "drink__check"
+  },
+  {
+    "scene": "field",
+    "anchor": "water",
+    "clip": "drink__hold"
+  },
+  {
+    "scene": "field",
+    "anchor": "water",
+    "clip": "drink__pause"
+  },
+  {
+    "scene": "field",
+    "anchor": "water",
+    "clip": "drink__roll"
+  },
+  {
+    "scene": "field",
+    "anchor": "water",
+    "clip": "drink__swap"
+  },
+  {
+    "scene": "field",
+    "anchor": "water",
+    "clip": "drink__wipe"
+  },
+  {
+    "scene": "field",
+    "anchor": "default",
+    "clip": "drink_milk"
+  },
+  {
+    "scene": "field",
+    "anchor": "default",
+    "clip": "drink_milk__check"
+  },
+  {
+    "scene": "field",
+    "anchor": "default",
+    "clip": "drink_milk__hold"
+  },
+  {
+    "scene": "field",
+    "anchor": "default",
+    "clip": "drink_milk__pause"
+  },
+  {
+    "scene": "field",
+    "anchor": "default",
+    "clip": "drink_milk__roll"
+  },
+  {
+    "scene": "field",
+    "anchor": "default",
+    "clip": "drink_milk__swap"
+  },
+  {
+    "scene": "field",
+    "anchor": "default",
+    "clip": "drink_milk__wipe"
+  },
+  {
+    "scene": "field",
+    "anchor": "default",
+    "clip": "pudding"
+  },
+  {
+    "scene": "field",
+    "anchor": "default",
+    "clip": "pudding__admire"
+  },
+  {
+    "scene": "field",
+    "anchor": "default",
+    "clip": "pudding__lift"
+  },
+  {
+    "scene": "field",
+    "anchor": "default",
+    "clip": "pudding__pause"
+  },
+  {
+    "scene": "field",
+    "anchor": "default",
+    "clip": "pudding__pick"
+  },
+  {
+    "scene": "field",
+    "anchor": "default",
+    "clip": "pudding__portion"
+  },
+  {
+    "scene": "field",
+    "anchor": "default",
+    "clip": "pudding__savor"
+  },
+  {
+    "scene": "field",
+    "anchor": "track",
+    "clip": "jog"
+  },
+  {
+    "scene": "field",
+    "anchor": "track",
+    "clip": "jog__breath"
+  },
+  {
+    "scene": "field",
+    "anchor": "track",
+    "clip": "jog__drive"
+  },
+  {
+    "scene": "field",
+    "anchor": "track",
+    "clip": "jog__elbow"
+  },
+  {
+    "scene": "field",
+    "anchor": "track",
+    "clip": "jog__far"
+  },
+  {
+    "scene": "field",
+    "anchor": "track",
+    "clip": "jog__float"
+  },
+  {
+    "scene": "field",
+    "anchor": "track",
+    "clip": "jog__line"
+  },
+  {
+    "scene": "field",
+    "anchor": "track",
+    "clip": "jog__loosen"
+  },
+  {
+    "scene": "field",
+    "anchor": "track",
+    "clip": "jog__near"
+  },
+  {
+    "scene": "field",
+    "anchor": "track",
+    "clip": "jog__pace"
+  },
+  {
+    "scene": "field",
+    "anchor": "track",
+    "clip": "jog__palm"
+  },
+  {
+    "scene": "field",
+    "anchor": "track",
+    "clip": "jog__shoulders"
+  },
+  {
+    "scene": "leisure",
+    "anchor": "walkway",
+    "clip": "walk"
+  },
+  {
+    "scene": "leisure",
+    "anchor": "walkway",
+    "clip": "walk__across"
+  },
+  {
+    "scene": "leisure",
+    "anchor": "walkway",
+    "clip": "walk__collar"
+  },
+  {
+    "scene": "leisure",
+    "anchor": "walkway",
+    "clip": "walk__exhale"
+  },
+  {
+    "scene": "leisure",
+    "anchor": "walkway",
+    "clip": "walk__gather"
+  },
+  {
+    "scene": "leisure",
+    "anchor": "walkway",
+    "clip": "walk__hand"
+  },
+  {
+    "scene": "leisure",
+    "anchor": "walkway",
+    "clip": "walk__passing"
+  },
+  {
+    "scene": "leisure",
+    "anchor": "walkway",
+    "clip": "walk__ponder"
+  },
+  {
+    "scene": "leisure",
+    "anchor": "walkway",
+    "clip": "walk__rhythm"
+  },
+  {
+    "scene": "leisure",
+    "anchor": "walkway",
+    "clip": "walk__sky"
+  },
+  {
+    "scene": "leisure",
+    "anchor": "walkway",
+    "clip": "walk__steps"
+  },
+  {
+    "scene": "leisure",
+    "anchor": "walkway",
+    "clip": "walk__swing"
+  },
+  {
+    "scene": "leisure",
+    "anchor": "default",
+    "clip": "breathe"
+  },
+  {
+    "scene": "leisure",
+    "anchor": "default",
+    "clip": "breathe__belly"
+  },
+  {
+    "scene": "leisure",
+    "anchor": "default",
+    "clip": "breathe__chest"
+  },
+  {
+    "scene": "leisure",
+    "anchor": "default",
+    "clip": "breathe__guide"
+  },
+  {
+    "scene": "leisure",
+    "anchor": "default",
+    "clip": "breathe__release"
+  },
+  {
+    "scene": "leisure",
+    "anchor": "default",
+    "clip": "breathe__shoulders"
+  },
+  {
+    "scene": "leisure",
+    "anchor": "default",
+    "clip": "drink_milk"
+  },
+  {
+    "scene": "leisure",
+    "anchor": "default",
+    "clip": "drink_milk__check"
+  },
+  {
+    "scene": "leisure",
+    "anchor": "default",
+    "clip": "drink_milk__hold"
+  },
+  {
+    "scene": "leisure",
+    "anchor": "default",
+    "clip": "drink_milk__pause"
+  },
+  {
+    "scene": "leisure",
+    "anchor": "default",
+    "clip": "drink_milk__roll"
+  },
+  {
+    "scene": "leisure",
+    "anchor": "default",
+    "clip": "drink_milk__swap"
+  },
+  {
+    "scene": "leisure",
+    "anchor": "default",
+    "clip": "drink_milk__wipe"
+  },
+  {
+    "scene": "leisure",
+    "anchor": "default",
+    "clip": "pudding"
+  },
+  {
+    "scene": "leisure",
+    "anchor": "default",
+    "clip": "pudding__admire"
+  },
+  {
+    "scene": "leisure",
+    "anchor": "default",
+    "clip": "pudding__lift"
+  },
+  {
+    "scene": "leisure",
+    "anchor": "default",
+    "clip": "pudding__pause"
+  },
+  {
+    "scene": "leisure",
+    "anchor": "default",
+    "clip": "pudding__pick"
+  },
+  {
+    "scene": "leisure",
+    "anchor": "default",
+    "clip": "pudding__portion"
+  },
+  {
+    "scene": "leisure",
+    "anchor": "default",
+    "clip": "pudding__savor"
+  },
+  {
+    "scene": "library",
+    "anchor": "desk",
+    "clip": "sit"
+  },
+  {
+    "scene": "library",
+    "anchor": "desk",
+    "clip": "sit__fold"
+  },
+  {
+    "scene": "library",
+    "anchor": "desk",
+    "clip": "sit__palms"
+  },
+  {
+    "scene": "library",
+    "anchor": "desk",
+    "clip": "sit__relax"
+  },
+  {
+    "scene": "library",
+    "anchor": "desk",
+    "clip": "sit__settle"
+  },
+  {
+    "scene": "library",
+    "anchor": "desk",
+    "clip": "sit__think"
+  },
+  {
+    "scene": "library",
+    "anchor": "desk",
+    "clip": "drink_sit"
+  },
+  {
+    "scene": "library",
+    "anchor": "desk",
+    "clip": "drink_sit__check"
+  },
+  {
+    "scene": "library",
+    "anchor": "desk",
+    "clip": "drink_sit__hold"
+  },
+  {
+    "scene": "library",
+    "anchor": "desk",
+    "clip": "drink_sit__pause"
+  },
+  {
+    "scene": "library",
+    "anchor": "desk",
+    "clip": "drink_sit__roll"
+  },
+  {
+    "scene": "library",
+    "anchor": "desk",
+    "clip": "drink_sit__swap"
+  },
+  {
+    "scene": "library",
+    "anchor": "desk",
+    "clip": "drink_sit__wipe"
+  },
+  {
+    "scene": "library",
+    "anchor": "water",
+    "clip": "drink"
+  },
+  {
+    "scene": "library",
+    "anchor": "water",
+    "clip": "drink__check"
+  },
+  {
+    "scene": "library",
+    "anchor": "water",
+    "clip": "drink__hold"
+  },
+  {
+    "scene": "library",
+    "anchor": "water",
+    "clip": "drink__pause"
+  },
+  {
+    "scene": "library",
+    "anchor": "water",
+    "clip": "drink__roll"
+  },
+  {
+    "scene": "library",
+    "anchor": "water",
+    "clip": "drink__swap"
+  },
+  {
+    "scene": "library",
+    "anchor": "water",
+    "clip": "drink__wipe"
+  },
+  {
+    "scene": "library",
+    "anchor": "desk",
+    "clip": "write"
+  },
+  {
+    "scene": "library",
+    "anchor": "desk",
+    "clip": "write__alt_axes"
+  },
+  {
+    "scene": "library",
+    "anchor": "desk",
+    "clip": "write__alt_base"
+  },
+  {
+    "scene": "library",
+    "anchor": "desk",
+    "clip": "write__alt_origin"
+  },
+  {
+    "scene": "library",
+    "anchor": "desk",
+    "clip": "write__alt_result"
+  },
+  {
+    "scene": "library",
+    "anchor": "desk",
+    "clip": "write__axes"
+  },
+  {
+    "scene": "library",
+    "anchor": "desk",
+    "clip": "write__count"
+  },
+  {
+    "scene": "library",
+    "anchor": "desk",
+    "clip": "write__origin"
+  },
+  {
+    "scene": "library",
+    "anchor": "desk",
+    "clip": "write__page"
+  },
+  {
+    "scene": "library",
+    "anchor": "desk",
+    "clip": "write__rest"
+  },
+  {
+    "scene": "library",
+    "anchor": "desk",
+    "clip": "write__result"
+  },
+  {
+    "scene": "library",
+    "anchor": "desk",
+    "clip": "write__review"
+  },
+  {
+    "scene": "library",
+    "anchor": "desk",
+    "clip": "write__think"
+  },
+  {
+    "scene": "library",
+    "anchor": "desk",
+    "clip": "flip"
+  },
+  {
+    "scene": "library",
+    "anchor": "desk",
+    "clip": "read"
+  },
+  {
+    "scene": "library",
+    "anchor": "desk",
+    "clip": "read__detail"
+  },
+  {
+    "scene": "library",
+    "anchor": "desk",
+    "clip": "read__lower"
+  },
+  {
+    "scene": "library",
+    "anchor": "desk",
+    "clip": "read__margin"
+  },
+  {
+    "scene": "library",
+    "anchor": "desk",
+    "clip": "read__turn"
+  },
+  {
+    "scene": "library",
+    "anchor": "desk",
+    "clip": "read__window"
+  },
+  {
+    "scene": "library",
+    "anchor": "desk",
+    "clip": "draw"
+  },
+  {
+    "scene": "library",
+    "anchor": "desk",
+    "clip": "draw__alt_base"
+  },
+  {
+    "scene": "library",
+    "anchor": "desk",
+    "clip": "draw__alt_feather"
+  },
+  {
+    "scene": "library",
+    "anchor": "desk",
+    "clip": "draw__alt_moon"
+  },
+  {
+    "scene": "library",
+    "anchor": "desk",
+    "clip": "draw__alt_stars"
+  },
+  {
+    "scene": "library",
+    "anchor": "desk",
+    "clip": "draw__feather"
+  },
+  {
+    "scene": "library",
+    "anchor": "desk",
+    "clip": "draw__frame"
+  },
+  {
+    "scene": "library",
+    "anchor": "desk",
+    "clip": "draw__gesture"
+  },
+  {
+    "scene": "library",
+    "anchor": "desk",
+    "clip": "draw__moon"
+  },
+  {
+    "scene": "library",
+    "anchor": "desk",
+    "clip": "draw__observe"
+  },
+  {
+    "scene": "library",
+    "anchor": "desk",
+    "clip": "draw__page"
+  },
+  {
+    "scene": "library",
+    "anchor": "desk",
+    "clip": "draw__rest"
+  },
+  {
+    "scene": "library",
+    "anchor": "desk",
+    "clip": "draw__stars"
+  },
+  {
+    "scene": "library",
+    "anchor": "table",
+    "clip": "eat"
+  },
+  {
+    "scene": "library",
+    "anchor": "table",
+    "clip": "eat__admire"
+  },
+  {
+    "scene": "library",
+    "anchor": "table",
+    "clip": "eat__lift"
+  },
+  {
+    "scene": "library",
+    "anchor": "table",
+    "clip": "eat__pause"
+  },
+  {
+    "scene": "library",
+    "anchor": "table",
+    "clip": "eat__pick"
+  },
+  {
+    "scene": "library",
+    "anchor": "table",
+    "clip": "eat__portion"
+  },
+  {
+    "scene": "library",
+    "anchor": "table",
+    "clip": "eat__savor"
+  },
+  {
+    "scene": "library",
+    "anchor": "table",
+    "clip": "drink_sit"
+  },
+  {
+    "scene": "library",
+    "anchor": "table",
+    "clip": "drink_sit__check"
+  },
+  {
+    "scene": "library",
+    "anchor": "table",
+    "clip": "drink_sit__hold"
+  },
+  {
+    "scene": "library",
+    "anchor": "table",
+    "clip": "drink_sit__pause"
+  },
+  {
+    "scene": "library",
+    "anchor": "table",
+    "clip": "drink_sit__roll"
+  },
+  {
+    "scene": "library",
+    "anchor": "table",
+    "clip": "drink_sit__swap"
+  },
+  {
+    "scene": "library",
+    "anchor": "table",
+    "clip": "drink_sit__wipe"
+  },
+  {
+    "scene": "library",
+    "anchor": "default",
+    "clip": "drink_milk"
+  },
+  {
+    "scene": "library",
+    "anchor": "default",
+    "clip": "drink_milk__check"
+  },
+  {
+    "scene": "library",
+    "anchor": "default",
+    "clip": "drink_milk__hold"
+  },
+  {
+    "scene": "library",
+    "anchor": "default",
+    "clip": "drink_milk__pause"
+  },
+  {
+    "scene": "library",
+    "anchor": "default",
+    "clip": "drink_milk__roll"
+  },
+  {
+    "scene": "library",
+    "anchor": "default",
+    "clip": "drink_milk__swap"
+  },
+  {
+    "scene": "library",
+    "anchor": "default",
+    "clip": "drink_milk__wipe"
+  },
+  {
+    "scene": "library",
+    "anchor": "default",
+    "clip": "pudding"
+  },
+  {
+    "scene": "library",
+    "anchor": "default",
+    "clip": "pudding__admire"
+  },
+  {
+    "scene": "library",
+    "anchor": "default",
+    "clip": "pudding__lift"
+  },
+  {
+    "scene": "library",
+    "anchor": "default",
+    "clip": "pudding__pause"
+  },
+  {
+    "scene": "library",
+    "anchor": "default",
+    "clip": "pudding__pick"
+  },
+  {
+    "scene": "library",
+    "anchor": "default",
+    "clip": "pudding__portion"
+  },
+  {
+    "scene": "library",
+    "anchor": "default",
+    "clip": "pudding__savor"
+  },
+  {
+    "scene": "library",
+    "anchor": "table",
+    "clip": "gaze_sit"
+  },
+  {
+    "scene": "library",
+    "anchor": "table",
+    "clip": "gaze_sit__consider"
+  },
+  {
+    "scene": "library",
+    "anchor": "table",
+    "clip": "gaze_sit__follow"
+  },
+  {
+    "scene": "library",
+    "anchor": "table",
+    "clip": "gaze_sit__notice"
+  },
+  {
+    "scene": "library",
+    "anchor": "table",
+    "clip": "gaze_sit__scan"
+  },
+  {
+    "scene": "library",
+    "anchor": "table",
+    "clip": "gaze_sit__study"
+  },
+  {
+    "scene": "library",
+    "anchor": "table",
+    "clip": "listen_sit"
+  },
+  {
+    "scene": "library",
+    "anchor": "table",
+    "clip": "listen_sit__agree"
+  },
+  {
+    "scene": "library",
+    "anchor": "table",
+    "clip": "listen_sit__attend"
+  },
+  {
+    "scene": "library",
+    "anchor": "table",
+    "clip": "listen_sit__curious"
+  },
+  {
+    "scene": "library",
+    "anchor": "table",
+    "clip": "listen_sit__empathy"
+  },
+  {
+    "scene": "library",
+    "anchor": "table",
+    "clip": "listen_sit__incline"
+  },
+  {
+    "scene": "library",
+    "anchor": "table",
+    "clip": "talk_sit"
+  },
+  {
+    "scene": "library",
+    "anchor": "table",
+    "clip": "talk_sit__explain"
+  },
+  {
+    "scene": "library",
+    "anchor": "table",
+    "clip": "talk_sit__measure"
+  },
+  {
+    "scene": "library",
+    "anchor": "table",
+    "clip": "talk_sit__point"
+  },
+  {
+    "scene": "library",
+    "anchor": "table",
+    "clip": "talk_sit__recall"
+  },
+  {
+    "scene": "library",
+    "anchor": "table",
+    "clip": "talk_sit__share"
+  },
+  {
+    "scene": "library",
+    "anchor": "table",
+    "clip": "write"
+  },
+  {
+    "scene": "library",
+    "anchor": "table",
+    "clip": "write__alt_axes"
+  },
+  {
+    "scene": "library",
+    "anchor": "table",
+    "clip": "write__alt_base"
+  },
+  {
+    "scene": "library",
+    "anchor": "table",
+    "clip": "write__alt_origin"
+  },
+  {
+    "scene": "library",
+    "anchor": "table",
+    "clip": "write__axes"
+  },
+  {
+    "scene": "library",
+    "anchor": "table",
+    "clip": "write__origin"
+  },
+  {
+    "scene": "library",
+    "anchor": "table",
+    "clip": "write__review"
+  },
+  {
+    "scene": "library",
+    "anchor": "table",
+    "clip": "write__think"
+  },
+  {
+    "scene": "library",
+    "anchor": "table",
+    "clip": "read"
+  },
+  {
+    "scene": "library",
+    "anchor": "table",
+    "clip": "read__detail"
+  },
+  {
+    "scene": "library",
+    "anchor": "table",
+    "clip": "read__lower"
+  },
+  {
+    "scene": "library",
+    "anchor": "table",
+    "clip": "read__margin"
+  },
+  {
+    "scene": "library",
+    "anchor": "table",
+    "clip": "read__turn"
+  },
+  {
+    "scene": "library",
+    "anchor": "table",
+    "clip": "read__window"
+  },
+  {
+    "scene": "park",
+    "anchor": "walkway",
+    "clip": "walk"
+  },
+  {
+    "scene": "park",
+    "anchor": "walkway",
+    "clip": "walk__across"
+  },
+  {
+    "scene": "park",
+    "anchor": "walkway",
+    "clip": "walk__collar"
+  },
+  {
+    "scene": "park",
+    "anchor": "walkway",
+    "clip": "walk__exhale"
+  },
+  {
+    "scene": "park",
+    "anchor": "walkway",
+    "clip": "walk__gather"
+  },
+  {
+    "scene": "park",
+    "anchor": "walkway",
+    "clip": "walk__hand"
+  },
+  {
+    "scene": "park",
+    "anchor": "walkway",
+    "clip": "walk__passing"
+  },
+  {
+    "scene": "park",
+    "anchor": "walkway",
+    "clip": "walk__ponder"
+  },
+  {
+    "scene": "park",
+    "anchor": "walkway",
+    "clip": "walk__rhythm"
+  },
+  {
+    "scene": "park",
+    "anchor": "walkway",
+    "clip": "walk__sky"
+  },
+  {
+    "scene": "park",
+    "anchor": "walkway",
+    "clip": "walk__steps"
+  },
+  {
+    "scene": "park",
+    "anchor": "walkway",
+    "clip": "walk__swing"
+  },
+  {
+    "scene": "park",
+    "anchor": "bench",
+    "clip": "bench"
+  },
+  {
+    "scene": "park",
+    "anchor": "bench",
+    "clip": "bench__breeze"
+  },
+  {
+    "scene": "park",
+    "anchor": "bench",
+    "clip": "bench__drift"
+  },
+  {
+    "scene": "park",
+    "anchor": "bench",
+    "clip": "bench__ease"
+  },
+  {
+    "scene": "park",
+    "anchor": "bench",
+    "clip": "bench__settle"
+  },
+  {
+    "scene": "park",
+    "anchor": "bench",
+    "clip": "bench__sun"
+  },
+  {
+    "scene": "park",
+    "anchor": "bench",
+    "clip": "drink_sit"
+  },
+  {
+    "scene": "park",
+    "anchor": "bench",
+    "clip": "drink_sit__check"
+  },
+  {
+    "scene": "park",
+    "anchor": "bench",
+    "clip": "drink_sit__hold"
+  },
+  {
+    "scene": "park",
+    "anchor": "bench",
+    "clip": "drink_sit__pause"
+  },
+  {
+    "scene": "park",
+    "anchor": "bench",
+    "clip": "drink_sit__roll"
+  },
+  {
+    "scene": "park",
+    "anchor": "bench",
+    "clip": "drink_sit__swap"
+  },
+  {
+    "scene": "park",
+    "anchor": "bench",
+    "clip": "drink_sit__wipe"
+  },
+  {
+    "scene": "park",
+    "anchor": "default",
+    "clip": "drink_milk"
+  },
+  {
+    "scene": "park",
+    "anchor": "default",
+    "clip": "drink_milk__check"
+  },
+  {
+    "scene": "park",
+    "anchor": "default",
+    "clip": "drink_milk__hold"
+  },
+  {
+    "scene": "park",
+    "anchor": "default",
+    "clip": "drink_milk__pause"
+  },
+  {
+    "scene": "park",
+    "anchor": "default",
+    "clip": "drink_milk__roll"
+  },
+  {
+    "scene": "park",
+    "anchor": "default",
+    "clip": "drink_milk__swap"
+  },
+  {
+    "scene": "park",
+    "anchor": "default",
+    "clip": "drink_milk__wipe"
+  },
+  {
+    "scene": "park",
+    "anchor": "default",
+    "clip": "pudding"
+  },
+  {
+    "scene": "park",
+    "anchor": "default",
+    "clip": "pudding__admire"
+  },
+  {
+    "scene": "park",
+    "anchor": "default",
+    "clip": "pudding__lift"
+  },
+  {
+    "scene": "park",
+    "anchor": "default",
+    "clip": "pudding__pause"
+  },
+  {
+    "scene": "park",
+    "anchor": "default",
+    "clip": "pudding__pick"
+  },
+  {
+    "scene": "park",
+    "anchor": "default",
+    "clip": "pudding__portion"
+  },
+  {
+    "scene": "park",
+    "anchor": "default",
+    "clip": "pudding__savor"
+  },
+  {
+    "scene": "park",
+    "anchor": "track",
+    "clip": "jog"
+  },
+  {
+    "scene": "park",
+    "anchor": "track",
+    "clip": "jog__breath"
+  },
+  {
+    "scene": "park",
+    "anchor": "track",
+    "clip": "jog__drive"
+  },
+  {
+    "scene": "park",
+    "anchor": "track",
+    "clip": "jog__elbow"
+  },
+  {
+    "scene": "park",
+    "anchor": "track",
+    "clip": "jog__far"
+  },
+  {
+    "scene": "park",
+    "anchor": "track",
+    "clip": "jog__float"
+  },
+  {
+    "scene": "park",
+    "anchor": "track",
+    "clip": "jog__line"
+  },
+  {
+    "scene": "park",
+    "anchor": "track",
+    "clip": "jog__loosen"
+  },
+  {
+    "scene": "park",
+    "anchor": "track",
+    "clip": "jog__near"
+  },
+  {
+    "scene": "park",
+    "anchor": "track",
+    "clip": "jog__pace"
+  },
+  {
+    "scene": "park",
+    "anchor": "track",
+    "clip": "jog__palm"
+  },
+  {
+    "scene": "park",
+    "anchor": "track",
+    "clip": "jog__shoulders"
+  },
+  {
+    "scene": "park",
+    "anchor": "bench",
+    "clip": "gaze_sit"
+  },
+  {
+    "scene": "park",
+    "anchor": "bench",
+    "clip": "gaze_sit__consider"
+  },
+  {
+    "scene": "park",
+    "anchor": "bench",
+    "clip": "gaze_sit__follow"
+  },
+  {
+    "scene": "park",
+    "anchor": "bench",
+    "clip": "gaze_sit__notice"
+  },
+  {
+    "scene": "park",
+    "anchor": "bench",
+    "clip": "gaze_sit__scan"
+  },
+  {
+    "scene": "park",
+    "anchor": "bench",
+    "clip": "gaze_sit__study"
+  },
+  {
+    "scene": "park",
+    "anchor": "bench",
+    "clip": "listen_sit"
+  },
+  {
+    "scene": "park",
+    "anchor": "bench",
+    "clip": "listen_sit__agree"
+  },
+  {
+    "scene": "park",
+    "anchor": "bench",
+    "clip": "listen_sit__attend"
+  },
+  {
+    "scene": "park",
+    "anchor": "bench",
+    "clip": "listen_sit__curious"
+  },
+  {
+    "scene": "park",
+    "anchor": "bench",
+    "clip": "listen_sit__empathy"
+  },
+  {
+    "scene": "park",
+    "anchor": "bench",
+    "clip": "listen_sit__incline"
+  },
+  {
+    "scene": "park",
+    "anchor": "bench",
+    "clip": "talk_sit"
+  },
+  {
+    "scene": "park",
+    "anchor": "bench",
+    "clip": "talk_sit__explain"
+  },
+  {
+    "scene": "park",
+    "anchor": "bench",
+    "clip": "talk_sit__measure"
+  },
+  {
+    "scene": "park",
+    "anchor": "bench",
+    "clip": "talk_sit__point"
+  },
+  {
+    "scene": "park",
+    "anchor": "bench",
+    "clip": "talk_sit__recall"
+  },
+  {
+    "scene": "park",
+    "anchor": "bench",
+    "clip": "talk_sit__share"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "default",
+    "clip": "breathe"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "default",
+    "clip": "breathe__belly"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "default",
+    "clip": "breathe__chest"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "default",
+    "clip": "breathe__guide"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "default",
+    "clip": "breathe__release"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "default",
+    "clip": "breathe__shoulders"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "water",
+    "clip": "drink"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "water",
+    "clip": "drink__check"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "water",
+    "clip": "drink__hold"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "water",
+    "clip": "drink__pause"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "water",
+    "clip": "drink__roll"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "water",
+    "clip": "drink__swap"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "water",
+    "clip": "drink__wipe"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "bed",
+    "clip": "sleep"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "bed",
+    "clip": "sleep__dream"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "bed",
+    "clip": "sleep__nestle"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "bed",
+    "clip": "sleep__settle"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "bed",
+    "clip": "sleep__sigh"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "bed",
+    "clip": "sleep__stir"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "living-room",
+    "clip": "sit"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "living-room",
+    "clip": "sit__arch"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "living-room",
+    "clip": "sit__curl"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "living-room",
+    "clip": "sit__fold"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "living-room",
+    "clip": "sit__lean"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "living-room",
+    "clip": "sit__palms"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "living-room",
+    "clip": "sit__recline"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "living-room",
+    "clip": "sit__relax"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "living-room",
+    "clip": "sit__settle"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "living-room",
+    "clip": "sit__stretch"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "living-room",
+    "clip": "sit__think"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "living-room",
+    "clip": "drink_sit"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "living-room",
+    "clip": "drink_sit__check"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "living-room",
+    "clip": "drink_sit__hold"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "living-room",
+    "clip": "drink_sit__pause"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "living-room",
+    "clip": "drink_sit__roll"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "living-room",
+    "clip": "drink_sit__swap"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "living-room",
+    "clip": "drink_sit__wipe"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "desk",
+    "clip": "write"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "desk",
+    "clip": "write__alt_axes"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "desk",
+    "clip": "write__alt_base"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "desk",
+    "clip": "write__alt_origin"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "desk",
+    "clip": "write__alt_result"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "desk",
+    "clip": "write__axes"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "desk",
+    "clip": "write__count"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "desk",
+    "clip": "write__origin"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "desk",
+    "clip": "write__page"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "desk",
+    "clip": "write__rest"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "desk",
+    "clip": "write__result"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "desk",
+    "clip": "write__review"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "desk",
+    "clip": "write__think"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "desk",
+    "clip": "drink_sit"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "desk",
+    "clip": "drink_sit__check"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "desk",
+    "clip": "drink_sit__hold"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "desk",
+    "clip": "drink_sit__pause"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "desk",
+    "clip": "drink_sit__roll"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "desk",
+    "clip": "drink_sit__swap"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "desk",
+    "clip": "drink_sit__wipe"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "desk",
+    "clip": "flip"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "desk",
+    "clip": "read"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "desk",
+    "clip": "read__detail"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "desk",
+    "clip": "read__lower"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "desk",
+    "clip": "read__margin"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "desk",
+    "clip": "read__turn"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "desk",
+    "clip": "read__window"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "desk",
+    "clip": "draw"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "desk",
+    "clip": "draw__alt_base"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "desk",
+    "clip": "draw__alt_feather"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "desk",
+    "clip": "draw__alt_moon"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "desk",
+    "clip": "draw__alt_stars"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "desk",
+    "clip": "draw__feather"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "desk",
+    "clip": "draw__frame"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "desk",
+    "clip": "draw__gesture"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "desk",
+    "clip": "draw__moon"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "desk",
+    "clip": "draw__observe"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "desk",
+    "clip": "draw__page"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "desk",
+    "clip": "draw__rest"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "desk",
+    "clip": "draw__stars"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "living-room",
+    "clip": "music"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "living-room",
+    "clip": "music__adjust"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "living-room",
+    "clip": "music__chorus"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "living-room",
+    "clip": "music__melody"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "living-room",
+    "clip": "music__piano"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "living-room",
+    "clip": "music__tempo"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "window",
+    "clip": "window"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "window",
+    "clip": "window__below"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "window",
+    "clip": "window__fold"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "window",
+    "clip": "window__follow"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "window",
+    "clip": "window__shade"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "window",
+    "clip": "window__track"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "balcony",
+    "clip": "window"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "balcony",
+    "clip": "window__below"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "balcony",
+    "clip": "window__fold"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "balcony",
+    "clip": "window__follow"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "balcony",
+    "clip": "window__shade"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "balcony",
+    "clip": "window__track"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "tidy",
+    "clip": "tidy"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "tidy",
+    "clip": "tidy__circles"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "tidy",
+    "clip": "tidy__dust"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "tidy",
+    "clip": "tidy__lengthwise"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "tidy",
+    "clip": "tidy__pause"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "tidy",
+    "clip": "tidy__spot"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "tidy",
+    "clip": "tidy__swap"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "bedding",
+    "clip": "make_bed"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "bedding",
+    "clip": "make_bed__align"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "bedding",
+    "clip": "make_bed__check"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "bedding",
+    "clip": "make_bed__corner"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "bedding",
+    "clip": "make_bed__fold"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "bedding",
+    "clip": "make_bed__pat"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "bedding",
+    "clip": "make_bed__smooth"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "bath",
+    "clip": "wash"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "bath",
+    "clip": "wash__brow"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "bath",
+    "clip": "wash__dab"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "bath",
+    "clip": "wash__hands"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "bath",
+    "clip": "wash__neck"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "bath",
+    "clip": "wash__press"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "bath",
+    "clip": "wash__rest"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "privacy",
+    "clip": ""
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "laundry",
+    "clip": "laundry"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "laundry",
+    "clip": "laundry__align"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "laundry",
+    "clip": "laundry__inspect"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "laundry",
+    "clip": "laundry__settle"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "laundry",
+    "clip": "laundry__shake"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "laundry",
+    "clip": "laundry__sleeves"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "laundry",
+    "clip": "laundry__turn"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "sink",
+    "clip": "dishes"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "sink",
+    "clip": "dishes__back"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "sink",
+    "clip": "dishes__rim"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "sink",
+    "clip": "dishes__rinse"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "sink",
+    "clip": "dishes__scrub"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "sink",
+    "clip": "dishes__shine"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "sink",
+    "clip": "dishes__wring"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "prep",
+    "clip": "cook_prep"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "prep",
+    "clip": "cook_prep__check"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "prep",
+    "clip": "cook_prep__gather"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "prep",
+    "clip": "cook_prep__place"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "prep",
+    "clip": "cook_prep__plan"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "prep",
+    "clip": "cook_prep__rhythm"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "prep",
+    "clip": "cook_prep__steady"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "kitchen",
+    "clip": "cook"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "kitchen",
+    "clip": "cook__fold"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "kitchen",
+    "clip": "cook__inspect"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "kitchen",
+    "clip": "cook__simmer"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "kitchen",
+    "clip": "cook__steam"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "kitchen",
+    "clip": "cook__swirl"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "kitchen",
+    "clip": "cook__tap"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "table",
+    "clip": "eat"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "table",
+    "clip": "eat__admire"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "table",
+    "clip": "eat__lift"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "table",
+    "clip": "eat__pause"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "table",
+    "clip": "eat__pick"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "table",
+    "clip": "eat__portion"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "table",
+    "clip": "eat__savor"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "table",
+    "clip": "drink_sit"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "table",
+    "clip": "drink_sit__check"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "table",
+    "clip": "drink_sit__hold"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "table",
+    "clip": "drink_sit__pause"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "table",
+    "clip": "drink_sit__roll"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "table",
+    "clip": "drink_sit__swap"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "table",
+    "clip": "drink_sit__wipe"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "default",
+    "clip": "drink_milk"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "default",
+    "clip": "drink_milk__check"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "default",
+    "clip": "drink_milk__hold"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "default",
+    "clip": "drink_milk__pause"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "default",
+    "clip": "drink_milk__roll"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "default",
+    "clip": "drink_milk__swap"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "default",
+    "clip": "drink_milk__wipe"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "default",
+    "clip": "pudding"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "default",
+    "clip": "pudding__admire"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "default",
+    "clip": "pudding__lift"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "default",
+    "clip": "pudding__pause"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "default",
+    "clip": "pudding__pick"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "default",
+    "clip": "pudding__portion"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "default",
+    "clip": "pudding__savor"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "living-room",
+    "clip": "call"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "living-room",
+    "clip": "call__aside"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "living-room",
+    "clip": "call__explain"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "living-room",
+    "clip": "call__idea"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "living-room",
+    "clip": "call__listen"
+  },
+  {
+    "scene": "rina-home",
+    "anchor": "living-room",
+    "clip": "call__ponder"
+  },
+  {
+    "scene": "river",
+    "anchor": "walkway",
+    "clip": "walk"
+  },
+  {
+    "scene": "river",
+    "anchor": "walkway",
+    "clip": "walk__across"
+  },
+  {
+    "scene": "river",
+    "anchor": "walkway",
+    "clip": "walk__collar"
+  },
+  {
+    "scene": "river",
+    "anchor": "walkway",
+    "clip": "walk__exhale"
+  },
+  {
+    "scene": "river",
+    "anchor": "walkway",
+    "clip": "walk__gather"
+  },
+  {
+    "scene": "river",
+    "anchor": "walkway",
+    "clip": "walk__hand"
+  },
+  {
+    "scene": "river",
+    "anchor": "walkway",
+    "clip": "walk__passing"
+  },
+  {
+    "scene": "river",
+    "anchor": "walkway",
+    "clip": "walk__ponder"
+  },
+  {
+    "scene": "river",
+    "anchor": "walkway",
+    "clip": "walk__rhythm"
+  },
+  {
+    "scene": "river",
+    "anchor": "walkway",
+    "clip": "walk__sky"
+  },
+  {
+    "scene": "river",
+    "anchor": "walkway",
+    "clip": "walk__steps"
+  },
+  {
+    "scene": "river",
+    "anchor": "walkway",
+    "clip": "walk__swing"
+  },
+  {
+    "scene": "river",
+    "anchor": "default",
+    "clip": "breathe"
+  },
+  {
+    "scene": "river",
+    "anchor": "default",
+    "clip": "breathe__belly"
+  },
+  {
+    "scene": "river",
+    "anchor": "default",
+    "clip": "breathe__chest"
+  },
+  {
+    "scene": "river",
+    "anchor": "default",
+    "clip": "breathe__guide"
+  },
+  {
+    "scene": "river",
+    "anchor": "default",
+    "clip": "breathe__release"
+  },
+  {
+    "scene": "river",
+    "anchor": "default",
+    "clip": "breathe__shoulders"
+  },
+  {
+    "scene": "river",
+    "anchor": "default",
+    "clip": "drink_milk"
+  },
+  {
+    "scene": "river",
+    "anchor": "default",
+    "clip": "drink_milk__check"
+  },
+  {
+    "scene": "river",
+    "anchor": "default",
+    "clip": "drink_milk__hold"
+  },
+  {
+    "scene": "river",
+    "anchor": "default",
+    "clip": "drink_milk__pause"
+  },
+  {
+    "scene": "river",
+    "anchor": "default",
+    "clip": "drink_milk__roll"
+  },
+  {
+    "scene": "river",
+    "anchor": "default",
+    "clip": "drink_milk__swap"
+  },
+  {
+    "scene": "river",
+    "anchor": "default",
+    "clip": "drink_milk__wipe"
+  },
+  {
+    "scene": "river",
+    "anchor": "default",
+    "clip": "pudding"
+  },
+  {
+    "scene": "river",
+    "anchor": "default",
+    "clip": "pudding__admire"
+  },
+  {
+    "scene": "river",
+    "anchor": "default",
+    "clip": "pudding__lift"
+  },
+  {
+    "scene": "river",
+    "anchor": "default",
+    "clip": "pudding__pause"
+  },
+  {
+    "scene": "river",
+    "anchor": "default",
+    "clip": "pudding__pick"
+  },
+  {
+    "scene": "river",
+    "anchor": "default",
+    "clip": "pudding__portion"
+  },
+  {
+    "scene": "river",
+    "anchor": "default",
+    "clip": "pudding__savor"
+  },
+  {
+    "scene": "rooftop",
+    "anchor": "default",
+    "clip": "breathe"
+  },
+  {
+    "scene": "rooftop",
+    "anchor": "default",
+    "clip": "breathe__belly"
+  },
+  {
+    "scene": "rooftop",
+    "anchor": "default",
+    "clip": "breathe__chest"
+  },
+  {
+    "scene": "rooftop",
+    "anchor": "default",
+    "clip": "breathe__guide"
+  },
+  {
+    "scene": "rooftop",
+    "anchor": "default",
+    "clip": "breathe__release"
+  },
+  {
+    "scene": "rooftop",
+    "anchor": "default",
+    "clip": "breathe__shoulders"
+  },
+  {
+    "scene": "rooftop",
+    "anchor": "water",
+    "clip": "drink"
+  },
+  {
+    "scene": "rooftop",
+    "anchor": "water",
+    "clip": "drink__check"
+  },
+  {
+    "scene": "rooftop",
+    "anchor": "water",
+    "clip": "drink__hold"
+  },
+  {
+    "scene": "rooftop",
+    "anchor": "water",
+    "clip": "drink__pause"
+  },
+  {
+    "scene": "rooftop",
+    "anchor": "water",
+    "clip": "drink__roll"
+  },
+  {
+    "scene": "rooftop",
+    "anchor": "water",
+    "clip": "drink__swap"
+  },
+  {
+    "scene": "rooftop",
+    "anchor": "water",
+    "clip": "drink__wipe"
+  },
+  {
+    "scene": "rooftop",
+    "anchor": "default",
+    "clip": "drink_milk"
+  },
+  {
+    "scene": "rooftop",
+    "anchor": "default",
+    "clip": "drink_milk__check"
+  },
+  {
+    "scene": "rooftop",
+    "anchor": "default",
+    "clip": "drink_milk__hold"
+  },
+  {
+    "scene": "rooftop",
+    "anchor": "default",
+    "clip": "drink_milk__pause"
+  },
+  {
+    "scene": "rooftop",
+    "anchor": "default",
+    "clip": "drink_milk__roll"
+  },
+  {
+    "scene": "rooftop",
+    "anchor": "default",
+    "clip": "drink_milk__swap"
+  },
+  {
+    "scene": "rooftop",
+    "anchor": "default",
+    "clip": "drink_milk__wipe"
+  },
+  {
+    "scene": "rooftop",
+    "anchor": "default",
+    "clip": "pudding"
+  },
+  {
+    "scene": "rooftop",
+    "anchor": "default",
+    "clip": "pudding__admire"
+  },
+  {
+    "scene": "rooftop",
+    "anchor": "default",
+    "clip": "pudding__lift"
+  },
+  {
+    "scene": "rooftop",
+    "anchor": "default",
+    "clip": "pudding__pause"
+  },
+  {
+    "scene": "rooftop",
+    "anchor": "default",
+    "clip": "pudding__pick"
+  },
+  {
+    "scene": "rooftop",
+    "anchor": "default",
+    "clip": "pudding__portion"
+  },
+  {
+    "scene": "rooftop",
+    "anchor": "default",
+    "clip": "pudding__savor"
+  },
+  {
+    "scene": "rooftop",
+    "anchor": "lookout",
+    "clip": "window"
+  },
+  {
+    "scene": "rooftop",
+    "anchor": "lookout",
+    "clip": "window__below"
+  },
+  {
+    "scene": "rooftop",
+    "anchor": "lookout",
+    "clip": "window__fold"
+  },
+  {
+    "scene": "rooftop",
+    "anchor": "lookout",
+    "clip": "window__follow"
+  },
+  {
+    "scene": "rooftop",
+    "anchor": "lookout",
+    "clip": "window__shade"
+  },
+  {
+    "scene": "rooftop",
+    "anchor": "lookout",
+    "clip": "window__track"
+  },
+  {
+    "scene": "room",
+    "anchor": "living-room",
+    "clip": "sit"
+  },
+  {
+    "scene": "room",
+    "anchor": "living-room",
+    "clip": "sit__arch"
+  },
+  {
+    "scene": "room",
+    "anchor": "living-room",
+    "clip": "sit__curl"
+  },
+  {
+    "scene": "room",
+    "anchor": "living-room",
+    "clip": "sit__fold"
+  },
+  {
+    "scene": "room",
+    "anchor": "living-room",
+    "clip": "sit__lean"
+  },
+  {
+    "scene": "room",
+    "anchor": "living-room",
+    "clip": "sit__palms"
+  },
+  {
+    "scene": "room",
+    "anchor": "living-room",
+    "clip": "sit__recline"
+  },
+  {
+    "scene": "room",
+    "anchor": "living-room",
+    "clip": "sit__relax"
+  },
+  {
+    "scene": "room",
+    "anchor": "living-room",
+    "clip": "sit__settle"
+  },
+  {
+    "scene": "room",
+    "anchor": "living-room",
+    "clip": "sit__stretch"
+  },
+  {
+    "scene": "room",
+    "anchor": "living-room",
+    "clip": "sit__think"
+  },
+  {
+    "scene": "room",
+    "anchor": "living-room",
+    "clip": "drink_sit"
+  },
+  {
+    "scene": "room",
+    "anchor": "living-room",
+    "clip": "drink_sit__check"
+  },
+  {
+    "scene": "room",
+    "anchor": "living-room",
+    "clip": "drink_sit__hold"
+  },
+  {
+    "scene": "room",
+    "anchor": "living-room",
+    "clip": "drink_sit__pause"
+  },
+  {
+    "scene": "room",
+    "anchor": "living-room",
+    "clip": "drink_sit__roll"
+  },
+  {
+    "scene": "room",
+    "anchor": "living-room",
+    "clip": "drink_sit__swap"
+  },
+  {
+    "scene": "room",
+    "anchor": "living-room",
+    "clip": "drink_sit__wipe"
+  },
+  {
+    "scene": "room",
+    "anchor": "water",
+    "clip": "drink"
+  },
+  {
+    "scene": "room",
+    "anchor": "water",
+    "clip": "drink__check"
+  },
+  {
+    "scene": "room",
+    "anchor": "water",
+    "clip": "drink__hold"
+  },
+  {
+    "scene": "room",
+    "anchor": "water",
+    "clip": "drink__pause"
+  },
+  {
+    "scene": "room",
+    "anchor": "water",
+    "clip": "drink__roll"
+  },
+  {
+    "scene": "room",
+    "anchor": "water",
+    "clip": "drink__swap"
+  },
+  {
+    "scene": "room",
+    "anchor": "water",
+    "clip": "drink__wipe"
+  },
+  {
+    "scene": "room",
+    "anchor": "bed",
+    "clip": "sleep"
+  },
+  {
+    "scene": "room",
+    "anchor": "bed",
+    "clip": "sleep__dream"
+  },
+  {
+    "scene": "room",
+    "anchor": "bed",
+    "clip": "sleep__nestle"
+  },
+  {
+    "scene": "room",
+    "anchor": "bed",
+    "clip": "sleep__settle"
+  },
+  {
+    "scene": "room",
+    "anchor": "bed",
+    "clip": "sleep__sigh"
+  },
+  {
+    "scene": "room",
+    "anchor": "bed",
+    "clip": "sleep__stir"
+  },
+  {
+    "scene": "room",
+    "anchor": "desk",
+    "clip": "write"
+  },
+  {
+    "scene": "room",
+    "anchor": "desk",
+    "clip": "write__alt_axes"
+  },
+  {
+    "scene": "room",
+    "anchor": "desk",
+    "clip": "write__alt_base"
+  },
+  {
+    "scene": "room",
+    "anchor": "desk",
+    "clip": "write__alt_origin"
+  },
+  {
+    "scene": "room",
+    "anchor": "desk",
+    "clip": "write__alt_result"
+  },
+  {
+    "scene": "room",
+    "anchor": "desk",
+    "clip": "write__axes"
+  },
+  {
+    "scene": "room",
+    "anchor": "desk",
+    "clip": "write__count"
+  },
+  {
+    "scene": "room",
+    "anchor": "desk",
+    "clip": "write__origin"
+  },
+  {
+    "scene": "room",
+    "anchor": "desk",
+    "clip": "write__page"
+  },
+  {
+    "scene": "room",
+    "anchor": "desk",
+    "clip": "write__rest"
+  },
+  {
+    "scene": "room",
+    "anchor": "desk",
+    "clip": "write__result"
+  },
+  {
+    "scene": "room",
+    "anchor": "desk",
+    "clip": "write__review"
+  },
+  {
+    "scene": "room",
+    "anchor": "desk",
+    "clip": "write__think"
+  },
+  {
+    "scene": "room",
+    "anchor": "desk",
+    "clip": "drink_sit"
+  },
+  {
+    "scene": "room",
+    "anchor": "desk",
+    "clip": "drink_sit__check"
+  },
+  {
+    "scene": "room",
+    "anchor": "desk",
+    "clip": "drink_sit__hold"
+  },
+  {
+    "scene": "room",
+    "anchor": "desk",
+    "clip": "drink_sit__pause"
+  },
+  {
+    "scene": "room",
+    "anchor": "desk",
+    "clip": "drink_sit__roll"
+  },
+  {
+    "scene": "room",
+    "anchor": "desk",
+    "clip": "drink_sit__swap"
+  },
+  {
+    "scene": "room",
+    "anchor": "desk",
+    "clip": "drink_sit__wipe"
+  },
+  {
+    "scene": "room",
+    "anchor": "desk",
+    "clip": "flip"
+  },
+  {
+    "scene": "room",
+    "anchor": "desk",
+    "clip": "read"
+  },
+  {
+    "scene": "room",
+    "anchor": "desk",
+    "clip": "read__detail"
+  },
+  {
+    "scene": "room",
+    "anchor": "desk",
+    "clip": "read__lower"
+  },
+  {
+    "scene": "room",
+    "anchor": "desk",
+    "clip": "read__margin"
+  },
+  {
+    "scene": "room",
+    "anchor": "desk",
+    "clip": "read__turn"
+  },
+  {
+    "scene": "room",
+    "anchor": "desk",
+    "clip": "read__window"
+  },
+  {
+    "scene": "room",
+    "anchor": "desk",
+    "clip": "draw"
+  },
+  {
+    "scene": "room",
+    "anchor": "desk",
+    "clip": "draw__alt_base"
+  },
+  {
+    "scene": "room",
+    "anchor": "desk",
+    "clip": "draw__alt_feather"
+  },
+  {
+    "scene": "room",
+    "anchor": "desk",
+    "clip": "draw__alt_moon"
+  },
+  {
+    "scene": "room",
+    "anchor": "desk",
+    "clip": "draw__alt_stars"
+  },
+  {
+    "scene": "room",
+    "anchor": "desk",
+    "clip": "draw__feather"
+  },
+  {
+    "scene": "room",
+    "anchor": "desk",
+    "clip": "draw__frame"
+  },
+  {
+    "scene": "room",
+    "anchor": "desk",
+    "clip": "draw__gesture"
+  },
+  {
+    "scene": "room",
+    "anchor": "desk",
+    "clip": "draw__moon"
+  },
+  {
+    "scene": "room",
+    "anchor": "desk",
+    "clip": "draw__observe"
+  },
+  {
+    "scene": "room",
+    "anchor": "desk",
+    "clip": "draw__page"
+  },
+  {
+    "scene": "room",
+    "anchor": "desk",
+    "clip": "draw__rest"
+  },
+  {
+    "scene": "room",
+    "anchor": "desk",
+    "clip": "draw__stars"
+  },
+  {
+    "scene": "room",
+    "anchor": "living-room",
+    "clip": "music"
+  },
+  {
+    "scene": "room",
+    "anchor": "living-room",
+    "clip": "music__adjust"
+  },
+  {
+    "scene": "room",
+    "anchor": "living-room",
+    "clip": "music__chorus"
+  },
+  {
+    "scene": "room",
+    "anchor": "living-room",
+    "clip": "music__melody"
+  },
+  {
+    "scene": "room",
+    "anchor": "living-room",
+    "clip": "music__piano"
+  },
+  {
+    "scene": "room",
+    "anchor": "living-room",
+    "clip": "music__tempo"
+  },
+  {
+    "scene": "room",
+    "anchor": "window",
+    "clip": "window"
+  },
+  {
+    "scene": "room",
+    "anchor": "window",
+    "clip": "window__below"
+  },
+  {
+    "scene": "room",
+    "anchor": "window",
+    "clip": "window__fold"
+  },
+  {
+    "scene": "room",
+    "anchor": "window",
+    "clip": "window__follow"
+  },
+  {
+    "scene": "room",
+    "anchor": "window",
+    "clip": "window__shade"
+  },
+  {
+    "scene": "room",
+    "anchor": "window",
+    "clip": "window__track"
+  },
+  {
+    "scene": "room",
+    "anchor": "balcony",
+    "clip": "window"
+  },
+  {
+    "scene": "room",
+    "anchor": "balcony",
+    "clip": "window__below"
+  },
+  {
+    "scene": "room",
+    "anchor": "balcony",
+    "clip": "window__fold"
+  },
+  {
+    "scene": "room",
+    "anchor": "balcony",
+    "clip": "window__follow"
+  },
+  {
+    "scene": "room",
+    "anchor": "balcony",
+    "clip": "window__shade"
+  },
+  {
+    "scene": "room",
+    "anchor": "balcony",
+    "clip": "window__track"
+  },
+  {
+    "scene": "room",
+    "anchor": "tidy",
+    "clip": "tidy"
+  },
+  {
+    "scene": "room",
+    "anchor": "tidy",
+    "clip": "tidy__circles"
+  },
+  {
+    "scene": "room",
+    "anchor": "tidy",
+    "clip": "tidy__dust"
+  },
+  {
+    "scene": "room",
+    "anchor": "tidy",
+    "clip": "tidy__lengthwise"
+  },
+  {
+    "scene": "room",
+    "anchor": "tidy",
+    "clip": "tidy__pause"
+  },
+  {
+    "scene": "room",
+    "anchor": "tidy",
+    "clip": "tidy__spot"
+  },
+  {
+    "scene": "room",
+    "anchor": "tidy",
+    "clip": "tidy__swap"
+  },
+  {
+    "scene": "room",
+    "anchor": "bedding",
+    "clip": "make_bed"
+  },
+  {
+    "scene": "room",
+    "anchor": "bedding",
+    "clip": "make_bed__align"
+  },
+  {
+    "scene": "room",
+    "anchor": "bedding",
+    "clip": "make_bed__check"
+  },
+  {
+    "scene": "room",
+    "anchor": "bedding",
+    "clip": "make_bed__corner"
+  },
+  {
+    "scene": "room",
+    "anchor": "bedding",
+    "clip": "make_bed__fold"
+  },
+  {
+    "scene": "room",
+    "anchor": "bedding",
+    "clip": "make_bed__pat"
+  },
+  {
+    "scene": "room",
+    "anchor": "bedding",
+    "clip": "make_bed__smooth"
+  },
+  {
+    "scene": "room",
+    "anchor": "bath",
+    "clip": "wash"
+  },
+  {
+    "scene": "room",
+    "anchor": "bath",
+    "clip": "wash__brow"
+  },
+  {
+    "scene": "room",
+    "anchor": "bath",
+    "clip": "wash__dab"
+  },
+  {
+    "scene": "room",
+    "anchor": "bath",
+    "clip": "wash__hands"
+  },
+  {
+    "scene": "room",
+    "anchor": "bath",
+    "clip": "wash__neck"
+  },
+  {
+    "scene": "room",
+    "anchor": "bath",
+    "clip": "wash__press"
+  },
+  {
+    "scene": "room",
+    "anchor": "bath",
+    "clip": "wash__rest"
+  },
+  {
+    "scene": "room",
+    "anchor": "privacy",
+    "clip": ""
+  },
+  {
+    "scene": "room",
+    "anchor": "laundry",
+    "clip": "laundry"
+  },
+  {
+    "scene": "room",
+    "anchor": "laundry",
+    "clip": "laundry__align"
+  },
+  {
+    "scene": "room",
+    "anchor": "laundry",
+    "clip": "laundry__inspect"
+  },
+  {
+    "scene": "room",
+    "anchor": "laundry",
+    "clip": "laundry__settle"
+  },
+  {
+    "scene": "room",
+    "anchor": "laundry",
+    "clip": "laundry__shake"
+  },
+  {
+    "scene": "room",
+    "anchor": "laundry",
+    "clip": "laundry__sleeves"
+  },
+  {
+    "scene": "room",
+    "anchor": "laundry",
+    "clip": "laundry__turn"
+  },
+  {
+    "scene": "room",
+    "anchor": "sink",
+    "clip": "dishes"
+  },
+  {
+    "scene": "room",
+    "anchor": "sink",
+    "clip": "dishes__back"
+  },
+  {
+    "scene": "room",
+    "anchor": "sink",
+    "clip": "dishes__rim"
+  },
+  {
+    "scene": "room",
+    "anchor": "sink",
+    "clip": "dishes__rinse"
+  },
+  {
+    "scene": "room",
+    "anchor": "sink",
+    "clip": "dishes__scrub"
+  },
+  {
+    "scene": "room",
+    "anchor": "sink",
+    "clip": "dishes__shine"
+  },
+  {
+    "scene": "room",
+    "anchor": "sink",
+    "clip": "dishes__wring"
+  },
+  {
+    "scene": "room",
+    "anchor": "prep",
+    "clip": "cook_prep"
+  },
+  {
+    "scene": "room",
+    "anchor": "prep",
+    "clip": "cook_prep__check"
+  },
+  {
+    "scene": "room",
+    "anchor": "prep",
+    "clip": "cook_prep__gather"
+  },
+  {
+    "scene": "room",
+    "anchor": "prep",
+    "clip": "cook_prep__place"
+  },
+  {
+    "scene": "room",
+    "anchor": "prep",
+    "clip": "cook_prep__plan"
+  },
+  {
+    "scene": "room",
+    "anchor": "prep",
+    "clip": "cook_prep__rhythm"
+  },
+  {
+    "scene": "room",
+    "anchor": "prep",
+    "clip": "cook_prep__steady"
+  },
+  {
+    "scene": "room",
+    "anchor": "kitchen",
+    "clip": "cook"
+  },
+  {
+    "scene": "room",
+    "anchor": "kitchen",
+    "clip": "cook__fold"
+  },
+  {
+    "scene": "room",
+    "anchor": "kitchen",
+    "clip": "cook__inspect"
+  },
+  {
+    "scene": "room",
+    "anchor": "kitchen",
+    "clip": "cook__simmer"
+  },
+  {
+    "scene": "room",
+    "anchor": "kitchen",
+    "clip": "cook__steam"
+  },
+  {
+    "scene": "room",
+    "anchor": "kitchen",
+    "clip": "cook__swirl"
+  },
+  {
+    "scene": "room",
+    "anchor": "kitchen",
+    "clip": "cook__tap"
+  },
+  {
+    "scene": "room",
+    "anchor": "table",
+    "clip": "eat"
+  },
+  {
+    "scene": "room",
+    "anchor": "table",
+    "clip": "eat__admire"
+  },
+  {
+    "scene": "room",
+    "anchor": "table",
+    "clip": "eat__lift"
+  },
+  {
+    "scene": "room",
+    "anchor": "table",
+    "clip": "eat__pause"
+  },
+  {
+    "scene": "room",
+    "anchor": "table",
+    "clip": "eat__pick"
+  },
+  {
+    "scene": "room",
+    "anchor": "table",
+    "clip": "eat__portion"
+  },
+  {
+    "scene": "room",
+    "anchor": "table",
+    "clip": "eat__savor"
+  },
+  {
+    "scene": "room",
+    "anchor": "table",
+    "clip": "drink_sit"
+  },
+  {
+    "scene": "room",
+    "anchor": "table",
+    "clip": "drink_sit__check"
+  },
+  {
+    "scene": "room",
+    "anchor": "table",
+    "clip": "drink_sit__hold"
+  },
+  {
+    "scene": "room",
+    "anchor": "table",
+    "clip": "drink_sit__pause"
+  },
+  {
+    "scene": "room",
+    "anchor": "table",
+    "clip": "drink_sit__roll"
+  },
+  {
+    "scene": "room",
+    "anchor": "table",
+    "clip": "drink_sit__swap"
+  },
+  {
+    "scene": "room",
+    "anchor": "table",
+    "clip": "drink_sit__wipe"
+  },
+  {
+    "scene": "room",
+    "anchor": "default",
+    "clip": "drink_milk"
+  },
+  {
+    "scene": "room",
+    "anchor": "default",
+    "clip": "drink_milk__check"
+  },
+  {
+    "scene": "room",
+    "anchor": "default",
+    "clip": "drink_milk__hold"
+  },
+  {
+    "scene": "room",
+    "anchor": "default",
+    "clip": "drink_milk__pause"
+  },
+  {
+    "scene": "room",
+    "anchor": "default",
+    "clip": "drink_milk__roll"
+  },
+  {
+    "scene": "room",
+    "anchor": "default",
+    "clip": "drink_milk__swap"
+  },
+  {
+    "scene": "room",
+    "anchor": "default",
+    "clip": "drink_milk__wipe"
+  },
+  {
+    "scene": "room",
+    "anchor": "default",
+    "clip": "pudding"
+  },
+  {
+    "scene": "room",
+    "anchor": "default",
+    "clip": "pudding__admire"
+  },
+  {
+    "scene": "room",
+    "anchor": "default",
+    "clip": "pudding__lift"
+  },
+  {
+    "scene": "room",
+    "anchor": "default",
+    "clip": "pudding__pause"
+  },
+  {
+    "scene": "room",
+    "anchor": "default",
+    "clip": "pudding__pick"
+  },
+  {
+    "scene": "room",
+    "anchor": "default",
+    "clip": "pudding__portion"
+  },
+  {
+    "scene": "room",
+    "anchor": "default",
+    "clip": "pudding__savor"
+  },
+  {
+    "scene": "room",
+    "anchor": "cabinet",
+    "clip": "put"
+  },
+  {
+    "scene": "room",
+    "anchor": "cabinet",
+    "clip": "put__check"
+  },
+  {
+    "scene": "room",
+    "anchor": "cabinet",
+    "clip": "put__corner"
+  },
+  {
+    "scene": "room",
+    "anchor": "cabinet",
+    "clip": "put__rest"
+  },
+  {
+    "scene": "room",
+    "anchor": "cabinet",
+    "clip": "put__shelf"
+  },
+  {
+    "scene": "room",
+    "anchor": "cabinet",
+    "clip": "put__think"
+  },
+  {
+    "scene": "room",
+    "anchor": "cabinet",
+    "clip": "take"
+  },
+  {
+    "scene": "room",
+    "anchor": "cabinet",
+    "clip": "take__light"
+  },
+  {
+    "scene": "room",
+    "anchor": "cabinet",
+    "clip": "take__lower"
+  },
+  {
+    "scene": "room",
+    "anchor": "cabinet",
+    "clip": "take__margin"
+  },
+  {
+    "scene": "room",
+    "anchor": "cabinet",
+    "clip": "take__near"
+  },
+  {
+    "scene": "room",
+    "anchor": "cabinet",
+    "clip": "take__recall"
+  },
+  {
+    "scene": "room",
+    "anchor": "living-room",
+    "clip": "call"
+  },
+  {
+    "scene": "room",
+    "anchor": "living-room",
+    "clip": "call__aside"
+  },
+  {
+    "scene": "room",
+    "anchor": "living-room",
+    "clip": "call__explain"
+  },
+  {
+    "scene": "room",
+    "anchor": "living-room",
+    "clip": "call__idea"
+  },
+  {
+    "scene": "room",
+    "anchor": "living-room",
+    "clip": "call__listen"
+  },
+  {
+    "scene": "room",
+    "anchor": "living-room",
+    "clip": "call__ponder"
+  },
+  {
+    "scene": "school",
+    "anchor": "walkway",
+    "clip": "walk"
+  },
+  {
+    "scene": "school",
+    "anchor": "walkway",
+    "clip": "walk__across"
+  },
+  {
+    "scene": "school",
+    "anchor": "walkway",
+    "clip": "walk__collar"
+  },
+  {
+    "scene": "school",
+    "anchor": "walkway",
+    "clip": "walk__exhale"
+  },
+  {
+    "scene": "school",
+    "anchor": "walkway",
+    "clip": "walk__gather"
+  },
+  {
+    "scene": "school",
+    "anchor": "walkway",
+    "clip": "walk__hand"
+  },
+  {
+    "scene": "school",
+    "anchor": "walkway",
+    "clip": "walk__passing"
+  },
+  {
+    "scene": "school",
+    "anchor": "walkway",
+    "clip": "walk__ponder"
+  },
+  {
+    "scene": "school",
+    "anchor": "walkway",
+    "clip": "walk__rhythm"
+  },
+  {
+    "scene": "school",
+    "anchor": "walkway",
+    "clip": "walk__sky"
+  },
+  {
+    "scene": "school",
+    "anchor": "walkway",
+    "clip": "walk__steps"
+  },
+  {
+    "scene": "school",
+    "anchor": "walkway",
+    "clip": "walk__swing"
+  },
+  {
+    "scene": "school",
+    "anchor": "default",
+    "clip": "breathe"
+  },
+  {
+    "scene": "school",
+    "anchor": "default",
+    "clip": "breathe__belly"
+  },
+  {
+    "scene": "school",
+    "anchor": "default",
+    "clip": "breathe__chest"
+  },
+  {
+    "scene": "school",
+    "anchor": "default",
+    "clip": "breathe__guide"
+  },
+  {
+    "scene": "school",
+    "anchor": "default",
+    "clip": "breathe__release"
+  },
+  {
+    "scene": "school",
+    "anchor": "default",
+    "clip": "breathe__shoulders"
+  },
+  {
+    "scene": "school",
+    "anchor": "water",
+    "clip": "drink"
+  },
+  {
+    "scene": "school",
+    "anchor": "water",
+    "clip": "drink__check"
+  },
+  {
+    "scene": "school",
+    "anchor": "water",
+    "clip": "drink__hold"
+  },
+  {
+    "scene": "school",
+    "anchor": "water",
+    "clip": "drink__pause"
+  },
+  {
+    "scene": "school",
+    "anchor": "water",
+    "clip": "drink__roll"
+  },
+  {
+    "scene": "school",
+    "anchor": "water",
+    "clip": "drink__swap"
+  },
+  {
+    "scene": "school",
+    "anchor": "water",
+    "clip": "drink__wipe"
+  },
+  {
+    "scene": "school",
+    "anchor": "notice-board",
+    "clip": "gaze"
+  },
+  {
+    "scene": "school",
+    "anchor": "notice-board",
+    "clip": "gaze__consider"
+  },
+  {
+    "scene": "school",
+    "anchor": "notice-board",
+    "clip": "gaze__follow"
+  },
+  {
+    "scene": "school",
+    "anchor": "notice-board",
+    "clip": "gaze__notice"
+  },
+  {
+    "scene": "school",
+    "anchor": "notice-board",
+    "clip": "gaze__scan"
+  },
+  {
+    "scene": "school",
+    "anchor": "notice-board",
+    "clip": "gaze__study"
+  },
+  {
+    "scene": "school",
+    "anchor": "default",
+    "clip": "drink_milk"
+  },
+  {
+    "scene": "school",
+    "anchor": "default",
+    "clip": "drink_milk__check"
+  },
+  {
+    "scene": "school",
+    "anchor": "default",
+    "clip": "drink_milk__hold"
+  },
+  {
+    "scene": "school",
+    "anchor": "default",
+    "clip": "drink_milk__pause"
+  },
+  {
+    "scene": "school",
+    "anchor": "default",
+    "clip": "drink_milk__roll"
+  },
+  {
+    "scene": "school",
+    "anchor": "default",
+    "clip": "drink_milk__swap"
+  },
+  {
+    "scene": "school",
+    "anchor": "default",
+    "clip": "drink_milk__wipe"
+  },
+  {
+    "scene": "school",
+    "anchor": "default",
+    "clip": "pudding"
+  },
+  {
+    "scene": "school",
+    "anchor": "default",
+    "clip": "pudding__admire"
+  },
+  {
+    "scene": "school",
+    "anchor": "default",
+    "clip": "pudding__lift"
+  },
+  {
+    "scene": "school",
+    "anchor": "default",
+    "clip": "pudding__pause"
+  },
+  {
+    "scene": "school",
+    "anchor": "default",
+    "clip": "pudding__pick"
+  },
+  {
+    "scene": "school",
+    "anchor": "default",
+    "clip": "pudding__portion"
+  },
+  {
+    "scene": "school",
+    "anchor": "default",
+    "clip": "pudding__savor"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "default",
+    "clip": "breathe"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "default",
+    "clip": "breathe__belly"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "default",
+    "clip": "breathe__chest"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "default",
+    "clip": "breathe__guide"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "default",
+    "clip": "breathe__release"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "default",
+    "clip": "breathe__shoulders"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "water",
+    "clip": "drink"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "water",
+    "clip": "drink__check"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "water",
+    "clip": "drink__hold"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "water",
+    "clip": "drink__pause"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "water",
+    "clip": "drink__roll"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "water",
+    "clip": "drink__swap"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "water",
+    "clip": "drink__wipe"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "bed",
+    "clip": "sleep"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "bed",
+    "clip": "sleep__dream"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "bed",
+    "clip": "sleep__nestle"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "bed",
+    "clip": "sleep__settle"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "bed",
+    "clip": "sleep__sigh"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "bed",
+    "clip": "sleep__stir"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "living-room",
+    "clip": "sit"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "living-room",
+    "clip": "sit__arch"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "living-room",
+    "clip": "sit__curl"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "living-room",
+    "clip": "sit__fold"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "living-room",
+    "clip": "sit__lean"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "living-room",
+    "clip": "sit__palms"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "living-room",
+    "clip": "sit__recline"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "living-room",
+    "clip": "sit__relax"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "living-room",
+    "clip": "sit__settle"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "living-room",
+    "clip": "sit__stretch"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "living-room",
+    "clip": "sit__think"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "living-room",
+    "clip": "drink_sit"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "living-room",
+    "clip": "drink_sit__check"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "living-room",
+    "clip": "drink_sit__hold"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "living-room",
+    "clip": "drink_sit__pause"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "living-room",
+    "clip": "drink_sit__roll"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "living-room",
+    "clip": "drink_sit__swap"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "living-room",
+    "clip": "drink_sit__wipe"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "desk",
+    "clip": "write"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "desk",
+    "clip": "write__alt_axes"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "desk",
+    "clip": "write__alt_base"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "desk",
+    "clip": "write__alt_origin"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "desk",
+    "clip": "write__alt_result"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "desk",
+    "clip": "write__axes"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "desk",
+    "clip": "write__count"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "desk",
+    "clip": "write__origin"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "desk",
+    "clip": "write__page"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "desk",
+    "clip": "write__rest"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "desk",
+    "clip": "write__result"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "desk",
+    "clip": "write__review"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "desk",
+    "clip": "write__think"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "desk",
+    "clip": "drink_sit"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "desk",
+    "clip": "drink_sit__check"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "desk",
+    "clip": "drink_sit__hold"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "desk",
+    "clip": "drink_sit__pause"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "desk",
+    "clip": "drink_sit__roll"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "desk",
+    "clip": "drink_sit__swap"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "desk",
+    "clip": "drink_sit__wipe"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "desk",
+    "clip": "flip"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "desk",
+    "clip": "read"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "desk",
+    "clip": "read__detail"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "desk",
+    "clip": "read__lower"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "desk",
+    "clip": "read__margin"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "desk",
+    "clip": "read__turn"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "desk",
+    "clip": "read__window"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "desk",
+    "clip": "draw"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "desk",
+    "clip": "draw__alt_base"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "desk",
+    "clip": "draw__alt_feather"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "desk",
+    "clip": "draw__alt_moon"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "desk",
+    "clip": "draw__alt_stars"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "desk",
+    "clip": "draw__feather"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "desk",
+    "clip": "draw__frame"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "desk",
+    "clip": "draw__gesture"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "desk",
+    "clip": "draw__moon"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "desk",
+    "clip": "draw__observe"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "desk",
+    "clip": "draw__page"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "desk",
+    "clip": "draw__rest"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "desk",
+    "clip": "draw__stars"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "living-room",
+    "clip": "music"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "living-room",
+    "clip": "music__adjust"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "living-room",
+    "clip": "music__chorus"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "living-room",
+    "clip": "music__melody"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "living-room",
+    "clip": "music__piano"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "living-room",
+    "clip": "music__tempo"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "window",
+    "clip": "window"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "window",
+    "clip": "window__below"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "window",
+    "clip": "window__fold"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "window",
+    "clip": "window__follow"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "window",
+    "clip": "window__shade"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "window",
+    "clip": "window__track"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "balcony",
+    "clip": "window"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "balcony",
+    "clip": "window__below"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "balcony",
+    "clip": "window__fold"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "balcony",
+    "clip": "window__follow"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "balcony",
+    "clip": "window__shade"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "balcony",
+    "clip": "window__track"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "tidy",
+    "clip": "tidy"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "tidy",
+    "clip": "tidy__circles"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "tidy",
+    "clip": "tidy__dust"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "tidy",
+    "clip": "tidy__lengthwise"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "tidy",
+    "clip": "tidy__pause"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "tidy",
+    "clip": "tidy__spot"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "tidy",
+    "clip": "tidy__swap"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "bedding",
+    "clip": "make_bed"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "bedding",
+    "clip": "make_bed__align"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "bedding",
+    "clip": "make_bed__check"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "bedding",
+    "clip": "make_bed__corner"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "bedding",
+    "clip": "make_bed__fold"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "bedding",
+    "clip": "make_bed__pat"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "bedding",
+    "clip": "make_bed__smooth"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "bath",
+    "clip": "wash"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "bath",
+    "clip": "wash__brow"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "bath",
+    "clip": "wash__dab"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "bath",
+    "clip": "wash__hands"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "bath",
+    "clip": "wash__neck"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "bath",
+    "clip": "wash__press"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "bath",
+    "clip": "wash__rest"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "privacy",
+    "clip": ""
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "laundry",
+    "clip": "laundry"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "laundry",
+    "clip": "laundry__align"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "laundry",
+    "clip": "laundry__inspect"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "laundry",
+    "clip": "laundry__settle"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "laundry",
+    "clip": "laundry__shake"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "laundry",
+    "clip": "laundry__sleeves"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "laundry",
+    "clip": "laundry__turn"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "sink",
+    "clip": "dishes"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "sink",
+    "clip": "dishes__back"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "sink",
+    "clip": "dishes__rim"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "sink",
+    "clip": "dishes__rinse"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "sink",
+    "clip": "dishes__scrub"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "sink",
+    "clip": "dishes__shine"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "sink",
+    "clip": "dishes__wring"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "prep",
+    "clip": "cook_prep"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "prep",
+    "clip": "cook_prep__check"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "prep",
+    "clip": "cook_prep__gather"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "prep",
+    "clip": "cook_prep__place"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "prep",
+    "clip": "cook_prep__plan"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "prep",
+    "clip": "cook_prep__rhythm"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "prep",
+    "clip": "cook_prep__steady"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "kitchen",
+    "clip": "cook"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "kitchen",
+    "clip": "cook__fold"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "kitchen",
+    "clip": "cook__inspect"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "kitchen",
+    "clip": "cook__simmer"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "kitchen",
+    "clip": "cook__steam"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "kitchen",
+    "clip": "cook__swirl"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "kitchen",
+    "clip": "cook__tap"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "table",
+    "clip": "eat"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "table",
+    "clip": "eat__admire"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "table",
+    "clip": "eat__lift"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "table",
+    "clip": "eat__pause"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "table",
+    "clip": "eat__pick"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "table",
+    "clip": "eat__portion"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "table",
+    "clip": "eat__savor"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "table",
+    "clip": "drink_sit"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "table",
+    "clip": "drink_sit__check"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "table",
+    "clip": "drink_sit__hold"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "table",
+    "clip": "drink_sit__pause"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "table",
+    "clip": "drink_sit__roll"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "table",
+    "clip": "drink_sit__swap"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "table",
+    "clip": "drink_sit__wipe"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "default",
+    "clip": "drink_milk"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "default",
+    "clip": "drink_milk__check"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "default",
+    "clip": "drink_milk__hold"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "default",
+    "clip": "drink_milk__pause"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "default",
+    "clip": "drink_milk__roll"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "default",
+    "clip": "drink_milk__swap"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "default",
+    "clip": "drink_milk__wipe"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "default",
+    "clip": "pudding"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "default",
+    "clip": "pudding__admire"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "default",
+    "clip": "pudding__lift"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "default",
+    "clip": "pudding__pause"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "default",
+    "clip": "pudding__pick"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "default",
+    "clip": "pudding__portion"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "default",
+    "clip": "pudding__savor"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "living-room",
+    "clip": "call"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "living-room",
+    "clip": "call__aside"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "living-room",
+    "clip": "call__explain"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "living-room",
+    "clip": "call__idea"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "living-room",
+    "clip": "call__listen"
+  },
+  {
+    "scene": "shiori-home",
+    "anchor": "living-room",
+    "clip": "call__ponder"
+  },
+  {
+    "scene": "street",
+    "anchor": "walkway",
+    "clip": "walk"
+  },
+  {
+    "scene": "street",
+    "anchor": "walkway",
+    "clip": "walk__across"
+  },
+  {
+    "scene": "street",
+    "anchor": "walkway",
+    "clip": "walk__collar"
+  },
+  {
+    "scene": "street",
+    "anchor": "walkway",
+    "clip": "walk__exhale"
+  },
+  {
+    "scene": "street",
+    "anchor": "walkway",
+    "clip": "walk__gather"
+  },
+  {
+    "scene": "street",
+    "anchor": "walkway",
+    "clip": "walk__hand"
+  },
+  {
+    "scene": "street",
+    "anchor": "walkway",
+    "clip": "walk__passing"
+  },
+  {
+    "scene": "street",
+    "anchor": "walkway",
+    "clip": "walk__ponder"
+  },
+  {
+    "scene": "street",
+    "anchor": "walkway",
+    "clip": "walk__rhythm"
+  },
+  {
+    "scene": "street",
+    "anchor": "walkway",
+    "clip": "walk__sky"
+  },
+  {
+    "scene": "street",
+    "anchor": "walkway",
+    "clip": "walk__steps"
+  },
+  {
+    "scene": "street",
+    "anchor": "walkway",
+    "clip": "walk__swing"
+  },
+  {
+    "scene": "street",
+    "anchor": "default",
+    "clip": "breathe"
+  },
+  {
+    "scene": "street",
+    "anchor": "default",
+    "clip": "breathe__belly"
+  },
+  {
+    "scene": "street",
+    "anchor": "default",
+    "clip": "breathe__chest"
+  },
+  {
+    "scene": "street",
+    "anchor": "default",
+    "clip": "breathe__guide"
+  },
+  {
+    "scene": "street",
+    "anchor": "default",
+    "clip": "breathe__release"
+  },
+  {
+    "scene": "street",
+    "anchor": "default",
+    "clip": "breathe__shoulders"
+  },
+  {
+    "scene": "street",
+    "anchor": "default",
+    "clip": "drink_milk"
+  },
+  {
+    "scene": "street",
+    "anchor": "default",
+    "clip": "drink_milk__check"
+  },
+  {
+    "scene": "street",
+    "anchor": "default",
+    "clip": "drink_milk__hold"
+  },
+  {
+    "scene": "street",
+    "anchor": "default",
+    "clip": "drink_milk__pause"
+  },
+  {
+    "scene": "street",
+    "anchor": "default",
+    "clip": "drink_milk__roll"
+  },
+  {
+    "scene": "street",
+    "anchor": "default",
+    "clip": "drink_milk__swap"
+  },
+  {
+    "scene": "street",
+    "anchor": "default",
+    "clip": "drink_milk__wipe"
+  },
+  {
+    "scene": "street",
+    "anchor": "default",
+    "clip": "pudding"
+  },
+  {
+    "scene": "street",
+    "anchor": "default",
+    "clip": "pudding__admire"
+  },
+  {
+    "scene": "street",
+    "anchor": "default",
+    "clip": "pudding__lift"
+  },
+  {
+    "scene": "street",
+    "anchor": "default",
+    "clip": "pudding__pause"
+  },
+  {
+    "scene": "street",
+    "anchor": "default",
+    "clip": "pudding__pick"
+  },
+  {
+    "scene": "street",
+    "anchor": "default",
+    "clip": "pudding__portion"
+  },
+  {
+    "scene": "street",
+    "anchor": "default",
+    "clip": "pudding__savor"
+  },
+  {
+    "scene": "supermarket",
+    "anchor": "default",
+    "clip": "breathe"
+  },
+  {
+    "scene": "supermarket",
+    "anchor": "default",
+    "clip": "breathe__belly"
+  },
+  {
+    "scene": "supermarket",
+    "anchor": "default",
+    "clip": "breathe__chest"
+  },
+  {
+    "scene": "supermarket",
+    "anchor": "default",
+    "clip": "breathe__guide"
+  },
+  {
+    "scene": "supermarket",
+    "anchor": "default",
+    "clip": "breathe__release"
+  },
+  {
+    "scene": "supermarket",
+    "anchor": "default",
+    "clip": "breathe__shoulders"
+  },
+  {
+    "scene": "supermarket",
+    "anchor": "shelves",
+    "clip": "choose"
+  },
+  {
+    "scene": "supermarket",
+    "anchor": "shelves",
+    "clip": "choose__compare"
+  },
+  {
+    "scene": "supermarket",
+    "anchor": "shelves",
+    "clip": "choose__consider"
+  },
+  {
+    "scene": "supermarket",
+    "anchor": "shelves",
+    "clip": "choose__count"
+  },
+  {
+    "scene": "supermarket",
+    "anchor": "shelves",
+    "clip": "choose__decide"
+  },
+  {
+    "scene": "supermarket",
+    "anchor": "shelves",
+    "clip": "choose__shortlist"
+  },
+  {
+    "scene": "supermarket",
+    "anchor": "counter",
+    "clip": "buy"
+  },
+  {
+    "scene": "supermarket",
+    "anchor": "counter",
+    "clip": "buy__clarify"
+  },
+  {
+    "scene": "supermarket",
+    "anchor": "counter",
+    "clip": "buy__receipt"
+  },
+  {
+    "scene": "supermarket",
+    "anchor": "counter",
+    "clip": "buy__thanks"
+  },
+  {
+    "scene": "supermarket",
+    "anchor": "counter",
+    "clip": "buy__wait"
+  },
+  {
+    "scene": "supermarket",
+    "anchor": "counter",
+    "clip": "buy__watch"
+  },
+  {
+    "scene": "supermarket",
+    "anchor": "produce",
+    "clip": "choose"
+  },
+  {
+    "scene": "supermarket",
+    "anchor": "produce",
+    "clip": "choose__compare"
+  },
+  {
+    "scene": "supermarket",
+    "anchor": "produce",
+    "clip": "choose__consider"
+  },
+  {
+    "scene": "supermarket",
+    "anchor": "produce",
+    "clip": "choose__count"
+  },
+  {
+    "scene": "supermarket",
+    "anchor": "produce",
+    "clip": "choose__decide"
+  },
+  {
+    "scene": "supermarket",
+    "anchor": "produce",
+    "clip": "choose__shortlist"
+  },
+  {
+    "scene": "supermarket",
+    "anchor": "sundries",
+    "clip": "choose"
+  },
+  {
+    "scene": "supermarket",
+    "anchor": "sundries",
+    "clip": "choose__compare"
+  },
+  {
+    "scene": "supermarket",
+    "anchor": "sundries",
+    "clip": "choose__consider"
+  },
+  {
+    "scene": "supermarket",
+    "anchor": "sundries",
+    "clip": "choose__count"
+  },
+  {
+    "scene": "supermarket",
+    "anchor": "sundries",
+    "clip": "choose__decide"
+  },
+  {
+    "scene": "supermarket",
+    "anchor": "sundries",
+    "clip": "choose__shortlist"
+  },
+  {
+    "scene": "supermarket",
+    "anchor": "default",
+    "clip": "drink_milk"
+  },
+  {
+    "scene": "supermarket",
+    "anchor": "default",
+    "clip": "drink_milk__check"
+  },
+  {
+    "scene": "supermarket",
+    "anchor": "default",
+    "clip": "drink_milk__hold"
+  },
+  {
+    "scene": "supermarket",
+    "anchor": "default",
+    "clip": "drink_milk__pause"
+  },
+  {
+    "scene": "supermarket",
+    "anchor": "default",
+    "clip": "drink_milk__roll"
+  },
+  {
+    "scene": "supermarket",
+    "anchor": "default",
+    "clip": "drink_milk__swap"
+  },
+  {
+    "scene": "supermarket",
+    "anchor": "default",
+    "clip": "drink_milk__wipe"
+  },
+  {
+    "scene": "supermarket",
+    "anchor": "default",
+    "clip": "pudding"
+  },
+  {
+    "scene": "supermarket",
+    "anchor": "default",
+    "clip": "pudding__admire"
+  },
+  {
+    "scene": "supermarket",
+    "anchor": "default",
+    "clip": "pudding__lift"
+  },
+  {
+    "scene": "supermarket",
+    "anchor": "default",
+    "clip": "pudding__pause"
+  },
+  {
+    "scene": "supermarket",
+    "anchor": "default",
+    "clip": "pudding__pick"
+  },
+  {
+    "scene": "supermarket",
+    "anchor": "default",
+    "clip": "pudding__portion"
+  },
+  {
+    "scene": "supermarket",
+    "anchor": "default",
+    "clip": "pudding__savor"
+  }
+]

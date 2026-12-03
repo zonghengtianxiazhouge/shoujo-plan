@@ -1,0 +1,279 @@
+import { Mesh, PCFShadowMap, PlaneGeometry, Scene, ShaderMaterial, WebGLRenderer, type Object3D } from "three";
+import { inventory, loadCatalog, loadMio, PlaceCache, release } from "./assets.ts";
+import { Lens } from "./camera.ts";
+import { familyOf, type Anchor, type Clips, type Locations } from "./catalog.ts";
+import { Company } from "./company.ts";
+import { LightRig } from "./lighting.ts";
+import { Finish } from "./finish.ts";
+import { Mio, smooth } from "./mio.ts";
+import { schoolPrint } from "./school-print.ts";
+import { River } from "./river.ts";
+import { Reflector } from "three/addons/objects/Reflector.js";
+import { along, Playback, type Frame } from "./playback.ts";
+
+function shadow() {
+  const contact=new Mesh(new PlaneGeometry(.84,.68),new ShaderMaterial({
+    transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,
+    vertexShader:`varying vec2 v;
+      void main(){v=uv-.5;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+    fragmentShader:`varying vec2 v;
+      void main(){gl_FragColor=vec4(.18,.115,.24,.31*(1.-smoothstep(.07,.5,length(v))));}`,
+  }));
+  contact.rotation.x=-Math.PI/2;
+  return contact;
+}
+
+function plume(){
+  return new Mesh(new PlaneGeometry(.18,.27),new ShaderMaterial({
+    uniforms:{clock:{value:0}},transparent:true,depthWrite:false,
+    vertexShader:`varying vec2 v;
+      void main(){v=uv;vec4 mv=viewMatrix*modelMatrix*vec4(0.,0.,0.,1.);
+        mv.xy+=vec2(position.x,position.y+.135);gl_Position=projectionMatrix*mv;}`,
+    fragmentShader:`uniform float clock;varying vec2 v;
+      void main(){
+        float h=v.y, t=h*7.-clock*2.4;
+        float x=abs(v.x-.5+h*(.17*sin(t)+.1*cos(t*2.3)));
+        float a=(1.-smoothstep(0.,.07+.29*h,x))*(1.-h)*(.32+.12*sin(t));
+        gl_FragColor=vec4(.99,.96,.94,a);
+      }`,
+  }));
+}
+
+export async function createStage(canvas:HTMLCanvasElement){
+  const [{locations,clips}, gltf]=await Promise.all([loadCatalog(),loadMio()]);
+  return new LifeStage(canvas,new Mio(gltf,clips),locations,clips);
+}
+
+// All inputs are detached public projections. No runtime, command, clock or save port.
+export class LifeStage {
+  readonly lens=new Lens();
+  readonly playback:Playback;
+  private scene=new Scene();
+  private lights=new LightRig(this.scene);
+  private finish:Finish|undefined;
+  private river:River|undefined;
+  private mirror:Reflector|undefined;
+  private bedding:Object3D[]=[];
+  private clocks:Object3D[]=[];
+  private doors:Object3D[]=[];
+  private contact=shadow();
+  private steam=plume();
+  private company=new Company();
+  private cache=new PlaceCache();
+  private renderer:WebGLRenderer;
+  readonly locations:Locations;
+  readonly clips:Clips;
+  private mio:Mio;
+  private model?:Object3D;
+  private activeFile="";
+  private wanted="";
+  private observation?:Frame;
+  private anchor:Anchor|undefined;
+  private cut=true;
+  private scrub=false;
+  caption="";
+  physics=true;
+  private lap=0;
+  private seconds=0;
+  private high=true;
+  private shape="";
+  private loading?:Promise<void>;
+  private next=0;
+  private reduced=window.matchMedia("(prefers-reduced-motion: reduce)");
+  private meter=new URLSearchParams(location.search).has("meter");
+
+  constructor(canvas:HTMLCanvasElement,mio:Mio,locations:Locations,clips:Clips){
+    this.mio=mio;this.clips=clips;this.locations=locations;
+    this.renderer=new WebGLRenderer({canvas,antialias:true,powerPreference:"high-performance"});
+    this.renderer.shadowMap.type=PCFShadowMap;
+    this.renderer.shadowMap.enabled=true;
+    this.renderer.info.autoReset=false;
+    this.playback=new Playback(clips,locations);
+    this.lights.paint(mio.root,true,false);
+    this.scene.add(mio.root,this.contact,this.company.group,this.steam);
+    if(this.meter)canvas.dataset.actorInventory=JSON.stringify(inventory(mio.root));
+  }
+
+  quality(high:boolean){
+    this.high=high;this.shape="";
+    if(!high){this.finish?.release();this.finish=undefined;}
+    this.renderer.shadowMap.enabled=high;
+    this.cache.trim(high?3:1);
+  }
+  reset(){
+    this.playback.reset();this.mio.reset();
+    this.cut=true;this.seconds=0;
+  }
+  seek(seconds:number){
+    this.playback.seek(seconds);this.seconds=seconds;this.scrub=true;
+  }
+  get ready(){return this.wanted!=="" && this.activeFile===this.wanted;}
+  private removeMirrors(){
+    this.river?.release();this.river=undefined;
+    this.mirror?.removeFromParent();this.mirror?.geometry.dispose();this.mirror?.dispose();this.mirror=undefined;
+  }
+  // Do not consume a whole 240/320 Hz display for an always-on companion.
+  due(now:number){
+    if(now<this.next-.8)return false;
+    const interval=1000/60;
+    this.next=(now-this.next>interval ? now : this.next)+interval;
+    return true;
+  }
+  update(v:Frame, replied=false) {
+    this.observation=v;
+    if(this.playback.update(v))this.scrub=true;
+    const shot=this.playback.current, place=this.locations[shot.place]!;
+    if(replied && !shot.private)this.mio.react(this.seconds);
+    this.lights.set(v.time,v.weather==="rain",place,shot.anchor);
+    this.company.update(v.town!,place,place.anchors[shot.anchor]!,this.clips);
+    if(place.file===this.wanted)return this.loading;
+    const file=this.wanted=place.file;
+    const started=performance.now();
+    const pending=this.cache.load(file,model=>{
+      schoolPrint(model,shot.place);
+      this.lights.paint(model,false,place.indoors);
+    });
+    this.loading=pending.then(model=>{
+      if(this.wanted!==file)return;
+      this.model?.removeFromParent();
+      this.model=model;this.scene.add(model);
+      this.removeMirrors();
+      if(shot.place==="rina-home"){
+        const mirror=this.mirror=new Reflector(new PlaneGeometry(.645,.893),
+          {textureWidth:960,textureHeight:540,multisample:0,color:0xb1bbc4});
+        mirror.rotation.y=Math.PI/2;mirror.position.set(.446,1.33,-1.31);this.scene.add(mirror);
+      }
+      const water=shot.place==="river"?model.getObjectByName("Water"):null;
+      if(water instanceof Mesh){
+        this.river=new River(water);
+        this.scene.add(this.river.mirror);
+      }
+      this.bedding=[];this.clocks=[];this.doors=[];
+      model.traverse(o=>{
+        if(/Door(East|West)$|^BathDoor|^CampusGate/.test(o.name)){
+          o.userData.closedX??=o.position.x;
+          this.doors.push(o);
+        }
+        if(o.name.startsWith("SleepingDuvet"))this.bedding.push(o);
+        if(o.name.startsWith("ClockHour")||o.name.startsWith("ClockMinute"))this.clocks.push(o);
+      });
+      this.activeFile=file;
+      this.cut=true;
+      this.cache.trim(this.high?3:1);
+      if(this.meter)Object.assign(this.renderer.domElement.dataset,{
+        inventory:JSON.stringify(inventory(model)),
+        loadMs:(performance.now()-started).toFixed(1),
+      });
+    });
+    return this.loading;
+  }
+  frame(dt:number) {
+    if (!this.ready)return;
+    const v=this.observation!, canvas=this.renderer.domElement, town=v.town!;
+    const w=canvas.clientWidth, h=canvas.clientHeight;
+    if(!w || !h)return;
+    const size=[w,h,devicePixelRatio].join();
+    if(size!==this.shape){
+      this.shape=size;
+      this.renderer.setDrawingBufferSize(w,h,this.high?Math.min(1.6,devicePixelRatio,1440/h):Math.min(.72,720/h));
+      this.lens.camera.aspect=w/h;
+    }
+    const delta=v.paused?0:dt;
+    this.seconds+=delta;
+    const {shot,clip,elapsed,seconds,ink,glance}=this.playback.advance(delta);
+    const family=familyOf(clip);
+    const actor=this.mio.root, anchor=this.locations[shot.place]!.anchors[shot.anchor]!;
+    const meta=this.clips[clip];
+    this.caption=meta?.label??"浴室门外";
+    for(const duvet of this.bedding)duvet.visible=family==="sleep";
+    for(const hand of this.clocks){
+      const period=hand.name.startsWith("ClockHour")?43200000:3600000;
+      const angle=2*Math.PI*(v.time%period)/period;
+      if(shot.place==="classroom")hand.rotation.x=angle;
+      else hand.rotation.z=-angle;
+    }
+    actor.position.fromArray(anchor.position);actor.rotation.y=anchor.yaw;
+    let lap=0;
+    if(meta?.stride && anchor.path) {
+      const sample=along(anchor,elapsed/meta.seconds*meta.stride,shot.reverse);
+      actor.position.set(...sample.position);
+      actor.rotation.y=sample.yaw;lap=sample.lap;
+    }
+    const cut=this.cut || anchor!==this.anchor || lap!==this.lap;
+    for(const door of this.doors){
+      if(door.name.startsWith("CampusGate")){
+        const hour=v.time%86400000/3600000;
+        const approach=shot.anchor==="walkway" && actor.position.z>100;
+        const closed=!approach && (hour<7||hour>=19);
+        const angle=closed?(door.name.endsWith("L")?-1:1)*Math.PI/2:0;
+        door.rotation.y+=(angle-door.rotation.y)*(cut?1:Math.min(1,delta*3));
+        continue;
+      }
+      if(door.name.startsWith("BathDoor")){
+        door.position.x=door.userData.closedX+(shot.anchor==="bath"?.81:0);
+        continue;
+      }
+      const near=Math.hypot(actor.position.x+.32,actor.position.z-6)<1.85;
+      const goal=door.userData.closedX+(near?(door.name.endsWith("East")?.8:-.8):0);
+      door.position.x+=(goal-door.position.x)*(cut?1:Math.min(1,delta*6));
+    }
+    const reduced=this.reduced.matches || document.documentElement.dataset.motion==="reduced";
+    if(cut && !reduced && this.anchor)canvas.animate([{opacity:.42},{opacity:1}],{duration:310,easing:"ease-out"});
+    this.cut=false;this.anchor=anchor;this.lap=lap;
+    actor.visible=this.company.group.visible=!shot.private;
+    this.contact.visible=!shot.private && meta?.posture!=="lie";
+    this.contact.position.copy(actor.position);this.contact.position.y+=.006;
+    const snap=cut||this.scrub;
+    if(!shot.private)this.mio.pose(clip,seconds,delta,snap,ink);
+    this.scrub=false;
+    const t=meta?seconds/meta.seconds:0;
+    const lift=["make_bed","make_bed__align","make_bed__fold"].includes(clip) ? .094*(smooth((t-.26)/.14)-smooth((t-.40)/.16)) : 0;
+    this.lights.folds.set(actor.position.x,lift,actor.position.z);
+    const kettle=this.locations[shot.place]!.kettle;
+    this.steam.visible=family==="dishes" && !!kettle || family==="cook";
+    if(this.steam.visible){
+      if(family==="cook"){
+        actor.getObjectByName("prop_pan")!.getWorldPosition(this.steam.position);
+        this.steam.position.y+=.065;
+      }else this.steam.position.fromArray(kettle!);
+      this.steam.material.uniforms.clock!.value=this.seconds;
+    }
+    const frame=this.lens.set(anchor,this.mio,clip,meta,dt,cut || reduced);
+    const cam=this.lens.camera.position;
+    if(!shot.private){
+      const toward=Math.atan2(cam.x-actor.position.x,cam.z-actor.position.z)-actor.rotation.y;
+      const turn=Math.max(-.49,Math.min(.49,Math.atan2(Math.sin(toward),Math.cos(toward))));
+      this.mio.express(this.seconds,town.expression,this.company.gaze,turn,seconds,glance);
+      const outside=!this.locations[shot.place]!.indoors||shot.anchor==="balcony";
+      const air=outside?(v.weather==="rain"?.057:.046):shot.anchor==="window"?.014:.003;
+      this.mio.drape.apply(delta,this.seconds,meta!.posture,reduced?0:air,clip,snap);
+      if(!this.physics)this.mio.drape.restore();
+    }
+    this.lights.tick(this.seconds,actor.position);this.company.tick(this.seconds);
+    this.renderer.info.reset();
+    const hdr=this.high&&this.renderer.extensions.has("EXT_color_buffer_float");
+    this.river?.update(hdr,this.seconds,v.weather==="rain");
+    if(this.mirror)this.mirror.visible=hdr && shot.anchor==="vanity";
+    if(hdr){
+      this.finish??=new Finish();
+      this.finish.draw(this.renderer,this.scene,this.lens.camera,this.lens.distance);
+    }else this.renderer.render(this.scene,this.lens.camera);
+    if(this.meter){
+      const {render,memory}=this.renderer.info;
+      canvas.dispatchEvent(new CustomEvent("life-frame",{detail:{
+        place:shot.place,anchor:shot.anchor,clip,family,elapsed,at:seconds,frame,visible:actor.visible,
+        ink:shot.private?[]:this.mio.visibleInk(),
+        action:town.action?.id,serial:town.action?.serial,progress:town.action?.progress,
+        peers:this.company.group.children.length,partners:town.action?.partners,
+        position:actor.position.toArray(),time:v.time,rain:v.weather==="rain",rate:v.rate,paused:v.paused,
+        drawCalls:render.calls,triangles:render.triangles,textures:memory.textures,geometries:memory.geometries,
+        files:this.cache.count,props:shot.private?[]:this.mio.visibleProps(),
+      }}));
+    }
+  }
+  dispose(){
+    this.wanted="";this.removeMirrors();this.model?.removeFromParent();
+    this.mio.dispose();release(this.mio.root);release(this.company.group);release(this.contact);release(this.steam);
+    this.lights.release();this.finish?.release();this.renderer.dispose();this.cache.trim(0);
+  }
+}

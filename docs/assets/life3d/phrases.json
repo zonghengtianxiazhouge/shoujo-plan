@@ -1,0 +1,381 @@
+{
+  "turns": {
+    "write": {
+      "start": {
+        "clip": "write",
+        "seconds": 2.1450079594959437,
+        "ink": []
+      },
+      "done": {
+        "clip": "write__count",
+        "seconds": 12.388773309188343,
+        "ink": [
+          "write",
+          "write__axes",
+          "write__origin",
+          "write__result"
+        ]
+      },
+      "pageTurn": {
+        "clip": "write__page",
+        "seconds": 2.049893928379938,
+        "ink": [
+          "write",
+          "write__axes",
+          "write__origin",
+          "write__result"
+        ]
+      },
+      "newPage": {
+        "clip": "write__alt_base",
+        "seconds": 2.8511556526303607,
+        "ink": []
+      },
+      "next": {
+        "clip": "write__count",
+        "seconds": 11.988429266318425,
+        "ink": [
+          "write__alt_base",
+          "write__alt_origin",
+          "write__alt_result",
+          "write__alt_axes"
+        ]
+      }
+    },
+    "draw": {
+      "start": {
+        "clip": "draw",
+        "seconds": 2.6563241779699327,
+        "ink": []
+      },
+      "done": {
+        "clip": "draw__frame",
+        "seconds": 12.31533259425074,
+        "ink": [
+          "draw",
+          "draw__moon",
+          "draw__feather",
+          "draw__stars"
+        ]
+      },
+      "pageTurn": {
+        "clip": "draw__page",
+        "seconds": 1.8673341323778678,
+        "ink": [
+          "draw",
+          "draw__moon",
+          "draw__feather",
+          "draw__stars"
+        ]
+      },
+      "newPage": {
+        "clip": "draw__alt_base",
+        "seconds": 3.332526534669086,
+        "ink": []
+      },
+      "next": {
+        "clip": "draw__gesture",
+        "seconds": 12.002571592603644,
+        "ink": [
+          "draw__alt_base",
+          "draw__alt_feather",
+          "draw__alt_stars",
+          "draw__alt_moon"
+        ]
+      }
+    }
+  },
+  "frames": {
+    "read": [
+      [
+        "read__margin",
+        "read__detail",
+        "read__window",
+        "read__lower",
+        "read",
+        "read__lower",
+        "read__detail",
+        "read__margin"
+      ],
+      [
+        "read",
+        "read__window",
+        "read__detail",
+        "read__margin",
+        "read__lower",
+        "read__turn",
+        "read__margin",
+        "read__lower"
+      ]
+    ],
+    "lesson": [
+      [
+        "lesson",
+        "lesson__doze",
+        "lesson__answer",
+        "write__alt_base",
+        "write__alt_axes",
+        "write__review",
+        "lesson__drift",
+        "lesson__shift"
+      ],
+      [
+        "lesson__drift",
+        "lesson__check",
+        "lesson__track",
+        "write",
+        "write__axes",
+        "write__review",
+        "lesson__answer",
+        "lesson__track"
+      ]
+    ],
+    "eat": [
+      [
+        "eat",
+        "eat__portion",
+        "eat__lift",
+        "eat__savor",
+        "eat__admire",
+        "eat__pick",
+        "eat__admire",
+        "eat__portion"
+      ],
+      [
+        "eat__pick",
+        "eat__lift",
+        "eat__admire",
+        "eat__savor",
+        "eat__portion",
+        "eat__admire",
+        "eat__lift",
+        "eat__pause"
+      ]
+    ],
+    "cook_prep": [
+      [
+        "cook_prep__place",
+        "cook_prep__rhythm",
+        "cook_prep__steady",
+        "cook_prep__plan",
+        "cook_prep__gather",
+        "cook_prep__plan",
+        "cook_prep__place",
+        "cook_prep__rhythm"
+      ],
+      [
+        "cook_prep__rhythm",
+        "cook_prep__steady",
+        "cook_prep__plan",
+        "cook_prep__place",
+        "cook_prep__gather",
+        "cook_prep__plan",
+        "cook_prep__place",
+        "cook_prep__steady"
+      ]
+    ],
+    "dishes": [
+      [
+        "dishes",
+        "dishes__rinse",
+        "dishes__shine",
+        "dishes__back",
+        "dishes__scrub",
+        "dishes__wring",
+        "dishes__rinse",
+        "dishes__rim"
+      ],
+      [
+        "dishes__scrub",
+        "dishes__shine",
+        "dishes__rim",
+        "dishes__wring",
+        "dishes__back",
+        "dishes__rinse",
+        "dishes__wring",
+        "dishes__back"
+      ]
+    ],
+    "window": [
+      [
+        "window__below",
+        "window__shade",
+        "window__fold",
+        "window__track",
+        "window__follow",
+        "window__follow",
+        "window",
+        "window__fold"
+      ],
+      [
+        "window__shade",
+        "window__follow",
+        "window__fold",
+        "window__track",
+        "window__below",
+        "window",
+        "window__shade",
+        "window__follow"
+      ]
+    ],
+    "sleep": [
+      [
+        "sleep",
+        "sleep__dream",
+        "sleep__settle",
+        "sleep__stir",
+        "sleep__nestle",
+        "sleep",
+        "sleep__sigh",
+        "sleep__stir"
+      ],
+      [
+        "sleep__settle",
+        "sleep__sigh",
+        "sleep__dream",
+        "sleep__nestle",
+        "sleep__stir",
+        "sleep",
+        "sleep__dream",
+        "sleep__sigh"
+      ]
+    ],
+    "music": [
+      [
+        "music__adjust",
+        "music__tempo",
+        "music__piano",
+        "music__chorus",
+        "music__melody",
+        "music__melody",
+        "music__adjust",
+        "music__piano"
+      ],
+      [
+        "music__tempo",
+        "music__adjust",
+        "music__melody",
+        "music__piano",
+        "music__chorus",
+        "music__tempo",
+        "music__melody",
+        "music__piano"
+      ]
+    ],
+    "call": [
+      [
+        "call__idea",
+        "call__ponder",
+        "call__explain",
+        "call__aside",
+        "call__listen",
+        "call",
+        "call__ponder",
+        "call__explain"
+      ],
+      [
+        "call__listen",
+        "call__idea",
+        "call__aside",
+        "call__ponder",
+        "call",
+        "call__ponder",
+        "call__aside",
+        "call__idea"
+      ]
+    ],
+    "buy": [
+      [
+        "buy",
+        "buy__thanks",
+        "buy__wait",
+        "buy__watch",
+        "buy__clarify",
+        "buy__receipt",
+        "buy__wait",
+        "buy__watch"
+      ],
+      [
+        "buy",
+        "buy__watch",
+        "buy__thanks",
+        "buy__wait",
+        "buy__clarify",
+        "buy__clarify",
+        "buy__thanks",
+        "buy__watch"
+      ]
+    ],
+    "walk": [
+      [
+        "walk__swing",
+        "walk__across",
+        "walk__ponder",
+        "walk__passing",
+        "walk__exhale",
+        "walk__sky",
+        "walk__gather",
+        "walk__collar"
+      ],
+      [
+        "walk__collar",
+        "walk__rhythm",
+        "walk",
+        "walk__passing",
+        "walk__hand",
+        "walk__swing",
+        "walk__collar",
+        "walk__across"
+      ]
+    ],
+    "jog": [
+      [
+        "jog__far",
+        "jog__line",
+        "jog",
+        "jog__float",
+        "jog__pace",
+        "jog__shoulders",
+        "jog__drive",
+        "jog__breath"
+      ],
+      [
+        "jog__drive",
+        "jog",
+        "jog__shoulders",
+        "jog__line",
+        "jog__palm",
+        "jog__elbow",
+        "jog__loosen",
+        "jog__far"
+      ]
+    ]
+  },
+  "comparison": {
+    "place": "park",
+    "anchor": "track",
+    "clip": "jog__pace",
+    "family": "jog",
+    "elapsed": 1.4344000000000012,
+    "at": 1.4344000000000012,
+    "frame": "life",
+    "visible": true,
+    "ink": [],
+    "peers": 0,
+    "position": [
+      -4.919045298426967,
+      0.032,
+      12.10166160607708
+    ],
+    "time": 32400000,
+    "rain": false,
+    "rate": 1,
+    "paused": true,
+    "drawCalls": 32,
+    "triangles": 624459,
+    "textures": 8,
+    "geometries": 93,
+    "files": 3,
+    "props": []
+  }
+}

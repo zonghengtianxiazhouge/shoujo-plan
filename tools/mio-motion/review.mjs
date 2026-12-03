@@ -6,7 +6,7 @@ const dir=process.env.MODEL || "assets/life3d";
 const count=+(process.env.SAMPLES||6),size=+(process.env.SIZE||280);
 const clips=JSON.parse(await readFile(dir+"/motions.json")).clips;
 const names=process.argv.slice(2);
-const path="dist/motion/review";
+const path=process.env.REVIEW_DIR || "dist/motion/review";
 await mkdir(path,{recursive:true});
 const {outputFiles}=await build({stdin:{contents:`
   import * as T from "three";
@@ -39,6 +39,7 @@ try {
     const renderer=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});
     renderer.setSize(size,size);
     window.render=name=>{
+      const family=name.split("__")[0];
       const clip=model.animations.find(a=>a.name===name),cfg=clips[name];
       if(Math.abs(clip.duration-cfg.seconds)>.0001)throw Error(name+" duration");
       mixer.stopAllAction();
@@ -57,13 +58,17 @@ try {
         slab(.4,.04,.36,0,.42,0);
         slab(.4,.36,.03,0,.78,-.21);
       }
-      if(bed){
+      if(family==="make_bed"){
+        slab(1.95,.16,.88,.08,.42,.82,0xada0b4);
+        slab(.32,.07,.60,.74,.49,.82,0xf4e7ed);
+      }else if(bed){
         slab(1.95,.16,.88,0,.42,-.35,0xada0b4);
         slab(.32,.07,.6,-.66,.49,-.35,0xf4e7ed);
       }
       if(seat&&cfg.facilities.some(f=>["desk","table"].includes(f)))slab(.64,.04,.43,0,.72,.565);
-      if(["cook","dishes"].includes(name))slab(.7,.04,.48,0,.89,.49);
-      if(name==="tidy")slab(.72,.04,.45,0,.72,.455);
+      if(["cook","dishes"].includes(family))slab(.7,.04,.48,0,.89,.49);
+      if(family==="cook_prep")slab(.28,.016,.18,0,.865,.427);
+      if(family==="tidy")slab(.72,.04,.45,0,.72,.455);
       const h=focus?.[3]||(bed?1.08:zoom?.40:seat?.72:.83);
       const camera=new T.OrthographicCamera(-h,h,h,-h,.01,20);
       const preview=document.createElement("canvas");
@@ -72,8 +77,9 @@ try {
       const y=bed?.7:zoom?(seat?.95:1.14):seat?.655:.76;
       for(let j=0;j<angles.length;j++){
         const [az,elev]=angles[j].map(v=>v*Math.PI/180);
-        camera.position.set(5*Math.sin(az),y+5*Math.tan(elev),5*Math.cos(az));
-        camera.lookAt(...(focus?focus.slice(0,3):[0,y,zoom?.16:0]));
+        const target=new T.Vector3(...(focus?focus.slice(0,3):[0,y,zoom?.16:0]));
+        camera.position.setFromSphericalCoords(5,Math.PI/2-elev,az).add(target);
+        camera.lookAt(target);
         for(let i=0;i<count;i++){
           const t=(Array.isArray(phase)?phase[i]:phase)??i/(cfg.loop?count:Math.max(1,count-1));
           track.paused=false;
@@ -91,7 +97,16 @@ try {
     phase:process.env.PHASE==null?null:JSON.parse(process.env.PHASE),
     focus:process.env.FOCUS?JSON.parse(process.env.FOCUS):null});
   if(process.env.METRICS){
-    await writeFile(path+"/metrics.json",JSON.stringify(await page.evaluate(()=>window.metrics()),null,2));
+    const measured=await page.evaluate(()=>window.metrics());
+    await writeFile(path+"/metrics.json",JSON.stringify(measured,null,2));
+    // A hand can touch the chin yet reach across to the wrong cheek.
+    // Check the supporting elbow, same-side jaw and all five tips together.
+    for(const id of ["lesson__prop","lesson__prop_left"]){
+      if(!clips[id])continue;
+      const {supportGap,sameJawGap,tipAcrossMidline}=measured[id];
+      if(!(supportGap[0]<3 && sameJawGap[0]<3 && tipAcrossMidline[0]<0))
+        throw Error(id+" 托腮接触或左右侧错误 (mm, frame): "+JSON.stringify({supportGap,sameJawGap,tipAcrossMidline}));
+    }
   }
   for(const name of process.env.METRICS?[]:names.length?names:Object.keys(clips)){
     const image=await page.evaluate(name=>window.render(name),name);

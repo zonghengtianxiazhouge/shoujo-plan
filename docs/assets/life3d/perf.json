@@ -1,0 +1,1237 @@
+{
+  "firstFrame": 1290,
+  "rows": [
+    {
+      "place": "room",
+      "action": "prepare",
+      "clip": "write",
+      "peers": 0,
+      "drawCalls": 45,
+      "triangles": 423111,
+      "files": 1,
+      "textures": 8,
+      "geometries": 29,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5080 Laptop GPU (0x00002C19) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "width": 1920,
+      "height": 1080,
+      "frames": 480,
+      "duration": 8000,
+      "fps": 60,
+      "p50": 15.9,
+      "p95": 19.1,
+      "p99": 19.5,
+      "over25": 0,
+      "glbMs": 28.8,
+      "model": {
+        "meshes": 23,
+        "skinned": 0,
+        "images": []
+      },
+      "actor": {
+        "meshes": 31,
+        "skinned": 5,
+        "images": [
+          {
+            "width": 1024,
+            "height": 1024,
+            "mipmap": true
+          },
+          {
+            "width": 4096,
+            "height": 4096,
+            "mipmap": true
+          }
+        ]
+      },
+      "label": "game-high",
+      "heap": {
+        "usedSize": 14443956,
+        "totalSize": 31006720,
+        "embedderHeapUsedSize": 5568064,
+        "backingStorageSize": 15573891
+      },
+      "workingSet": 828862464
+    },
+    {
+      "place": "room",
+      "action": "prepare",
+      "clip": "lesson",
+      "peers": 0,
+      "drawCalls": 25,
+      "triangles": 266818,
+      "files": 1,
+      "textures": 6,
+      "geometries": 28,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5080 Laptop GPU (0x00002C19) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "width": 1280,
+      "height": 720,
+      "frames": 480,
+      "duration": 8000,
+      "fps": 60,
+      "p50": 15.8,
+      "p95": 19.1,
+      "p99": 19.7,
+      "over25": 0,
+      "glbMs": 28.8,
+      "model": {
+        "meshes": 23,
+        "skinned": 0,
+        "images": []
+      },
+      "actor": {
+        "meshes": 31,
+        "skinned": 5,
+        "images": [
+          {
+            "width": 1024,
+            "height": 1024,
+            "mipmap": true
+          },
+          {
+            "width": 4096,
+            "height": 4096,
+            "mipmap": true
+          }
+        ]
+      },
+      "label": "game-low",
+      "heap": {
+        "usedSize": 11934080,
+        "totalSize": 31006720,
+        "embedderHeapUsedSize": 8836480,
+        "backingStorageSize": 15574605
+      },
+      "workingSet": 836386816
+    },
+    {
+      "place": "room",
+      "clip": "write",
+      "peers": 0,
+      "drawCalls": 45,
+      "triangles": 423111,
+      "files": 1,
+      "textures": 8,
+      "geometries": 30,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5080 Laptop GPU (0x00002C19) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "width": 1920,
+      "height": 1080,
+      "frames": 480,
+      "duration": 8000,
+      "fps": 60,
+      "p50": 15.8,
+      "p95": 19.2,
+      "p99": 19.4,
+      "over25": 0,
+      "glbMs": 33.5,
+      "model": {
+        "meshes": 23,
+        "skinned": 0,
+        "images": []
+      },
+      "actor": {
+        "meshes": 31,
+        "skinned": 5,
+        "images": [
+          {
+            "width": 1024,
+            "height": 1024,
+            "mipmap": true
+          },
+          {
+            "width": 4096,
+            "height": 4096,
+            "mipmap": true
+          }
+        ]
+      },
+      "label": "studio-high",
+      "heap": {
+        "usedSize": 15976332,
+        "totalSize": 43065344,
+        "embedderHeapUsedSize": 3366224,
+        "backingStorageSize": 16287242
+      },
+      "workingSet": 856969216
+    },
+    {
+      "place": "chinatsu-home",
+      "clip": "music",
+      "peers": 0,
+      "drawCalls": 40,
+      "triangles": 295193,
+      "files": 2,
+      "textures": 8,
+      "geometries": 49,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5080 Laptop GPU (0x00002C19) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "width": 1920,
+      "height": 1080,
+      "frames": 480,
+      "duration": 8001,
+      "fps": 60,
+      "p50": 15.8,
+      "p95": 19.1,
+      "p99": 19.4,
+      "over25": 0,
+      "glbMs": 22.6,
+      "model": {
+        "meshes": 21,
+        "skinned": 0,
+        "images": []
+      },
+      "actor": {
+        "meshes": 31,
+        "skinned": 5,
+        "images": [
+          {
+            "width": 1024,
+            "height": 1024,
+            "mipmap": true
+          },
+          {
+            "width": 4096,
+            "height": 4096,
+            "mipmap": true
+          }
+        ]
+      },
+      "label": "studio-high",
+      "heap": {
+        "usedSize": 12141640,
+        "totalSize": 15015936,
+        "embedderHeapUsedSize": 3349288,
+        "backingStorageSize": 20325711
+      },
+      "workingSet": 853049344
+    },
+    {
+      "place": "rina-home",
+      "clip": "stand",
+      "peers": 0,
+      "drawCalls": 57,
+      "triangles": 456775,
+      "files": 3,
+      "textures": 9,
+      "geometries": 69,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5080 Laptop GPU (0x00002C19) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "width": 1920,
+      "height": 1080,
+      "frames": 480,
+      "duration": 8000,
+      "fps": 60,
+      "p50": 15.9,
+      "p95": 19.1,
+      "p99": 19.4,
+      "over25": 0,
+      "glbMs": 18.3,
+      "model": {
+        "meshes": 22,
+        "skinned": 0,
+        "images": []
+      },
+      "actor": {
+        "meshes": 31,
+        "skinned": 5,
+        "images": [
+          {
+            "width": 1024,
+            "height": 1024,
+            "mipmap": true
+          },
+          {
+            "width": 4096,
+            "height": 4096,
+            "mipmap": true
+          }
+        ]
+      },
+      "label": "studio-high",
+      "heap": {
+        "usedSize": 13700580,
+        "totalSize": 18685952,
+        "embedderHeapUsedSize": 1841192,
+        "backingStorageSize": 23787419
+      },
+      "workingSet": 882540544
+    },
+    {
+      "place": "shiori-home",
+      "clip": "read",
+      "peers": 0,
+      "drawCalls": 37,
+      "triangles": 301545,
+      "files": 3,
+      "textures": 8,
+      "geometries": 65,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5080 Laptop GPU (0x00002C19) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "width": 1920,
+      "height": 1080,
+      "frames": 480,
+      "duration": 8000,
+      "fps": 60,
+      "p50": 15.8,
+      "p95": 19.1,
+      "p99": 19.4,
+      "over25": 0,
+      "glbMs": 21.1,
+      "model": {
+        "meshes": 22,
+        "skinned": 0,
+        "images": []
+      },
+      "actor": {
+        "meshes": 31,
+        "skinned": 5,
+        "images": [
+          {
+            "width": 1024,
+            "height": 1024,
+            "mipmap": true
+          },
+          {
+            "width": 4096,
+            "height": 4096,
+            "mipmap": true
+          }
+        ]
+      },
+      "label": "studio-high",
+      "heap": {
+        "usedSize": 14379636,
+        "totalSize": 19210240,
+        "embedderHeapUsedSize": 4470208,
+        "backingStorageSize": 36863613
+      },
+      "workingSet": 881291264
+    },
+    {
+      "place": "classroom",
+      "clip": "lesson",
+      "peers": 0,
+      "drawCalls": 35,
+      "triangles": 372407,
+      "files": 3,
+      "textures": 9,
+      "geometries": 62,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5080 Laptop GPU (0x00002C19) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "width": 1920,
+      "height": 1080,
+      "frames": 480,
+      "duration": 8000,
+      "fps": 60,
+      "p50": 15.8,
+      "p95": 19.1,
+      "p99": 19.4,
+      "over25": 0,
+      "glbMs": 35,
+      "model": {
+        "meshes": 19,
+        "skinned": 0,
+        "images": [
+          {
+            "width": 1602,
+            "height": 398,
+            "mipmap": true
+          },
+          {
+            "width": 1542,
+            "height": 352,
+            "mipmap": true
+          },
+          {
+            "width": 342,
+            "height": 233,
+            "mipmap": true
+          }
+        ]
+      },
+      "actor": {
+        "meshes": 31,
+        "skinned": 5,
+        "images": [
+          {
+            "width": 1024,
+            "height": 1024,
+            "mipmap": true
+          },
+          {
+            "width": 4096,
+            "height": 4096,
+            "mipmap": true
+          }
+        ]
+      },
+      "label": "studio-high",
+      "heap": {
+        "usedSize": 15162448,
+        "totalSize": 23928832,
+        "embedderHeapUsedSize": 4159072,
+        "backingStorageSize": 39773457
+      },
+      "workingSet": 885256192
+    },
+    {
+      "place": "canteen",
+      "clip": "eat",
+      "peers": 0,
+      "drawCalls": 32,
+      "triangles": 389703,
+      "files": 3,
+      "textures": 9,
+      "geometries": 57,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5080 Laptop GPU (0x00002C19) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "width": 1920,
+      "height": 1080,
+      "frames": 480,
+      "duration": 8000,
+      "fps": 60,
+      "p50": 15.8,
+      "p95": 19.1,
+      "p99": 19.4,
+      "over25": 0,
+      "glbMs": 24.6,
+      "model": {
+        "meshes": 19,
+        "skinned": 0,
+        "images": [
+          {
+            "width": 715,
+            "height": 124,
+            "mipmap": true
+          },
+          {
+            "width": 426,
+            "height": 176,
+            "mipmap": true
+          },
+          {
+            "width": 715,
+            "height": 124,
+            "mipmap": true
+          },
+          {
+            "width": 426,
+            "height": 176,
+            "mipmap": true
+          },
+          {
+            "width": 715,
+            "height": 124,
+            "mipmap": true
+          },
+          {
+            "width": 426,
+            "height": 176,
+            "mipmap": true
+          }
+        ]
+      },
+      "actor": {
+        "meshes": 31,
+        "skinned": 5,
+        "images": [
+          {
+            "width": 1024,
+            "height": 1024,
+            "mipmap": true
+          },
+          {
+            "width": 4096,
+            "height": 4096,
+            "mipmap": true
+          }
+        ]
+      },
+      "label": "studio-high",
+      "heap": {
+        "usedSize": 12381716,
+        "totalSize": 15278080,
+        "embedderHeapUsedSize": 2470888,
+        "backingStorageSize": 27260592
+      },
+      "workingSet": 885686272
+    },
+    {
+      "place": "library",
+      "clip": "read",
+      "peers": 0,
+      "drawCalls": 33,
+      "triangles": 432659,
+      "files": 3,
+      "textures": 9,
+      "geometries": 54,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5080 Laptop GPU (0x00002C19) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "width": 1920,
+      "height": 1080,
+      "frames": 480,
+      "duration": 8001,
+      "fps": 60,
+      "p50": 15.9,
+      "p95": 19,
+      "p99": 19.4,
+      "over25": 0,
+      "glbMs": 38,
+      "model": {
+        "meshes": 15,
+        "skinned": 0,
+        "images": []
+      },
+      "actor": {
+        "meshes": 31,
+        "skinned": 5,
+        "images": [
+          {
+            "width": 1024,
+            "height": 1024,
+            "mipmap": true
+          },
+          {
+            "width": 4096,
+            "height": 4096,
+            "mipmap": true
+          }
+        ]
+      },
+      "label": "studio-high",
+      "heap": {
+        "usedSize": 13110920,
+        "totalSize": 18948096,
+        "embedderHeapUsedSize": 4351336,
+        "backingStorageSize": 45312488
+      },
+      "workingSet": 939872256
+    },
+    {
+      "place": "field",
+      "clip": "jog",
+      "peers": 0,
+      "drawCalls": 29,
+      "triangles": 446819,
+      "files": 3,
+      "textures": 8,
+      "geometries": 50,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5080 Laptop GPU (0x00002C19) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "width": 1920,
+      "height": 1080,
+      "frames": 480,
+      "duration": 8000,
+      "fps": 60,
+      "p50": 15.8,
+      "p95": 19.1,
+      "p99": 19.4,
+      "over25": 0,
+      "glbMs": 24.7,
+      "model": {
+        "meshes": 16,
+        "skinned": 0,
+        "images": []
+      },
+      "actor": {
+        "meshes": 31,
+        "skinned": 5,
+        "images": [
+          {
+            "width": 1024,
+            "height": 1024,
+            "mipmap": true
+          },
+          {
+            "width": 4096,
+            "height": 4096,
+            "mipmap": true
+          }
+        ]
+      },
+      "label": "studio-high",
+      "heap": {
+        "usedSize": 14359992,
+        "totalSize": 19210240,
+        "embedderHeapUsedSize": 7212440,
+        "backingStorageSize": 56377587
+      },
+      "workingSet": 970940416
+    },
+    {
+      "place": "rooftop",
+      "clip": "bench",
+      "peers": 0,
+      "drawCalls": 28,
+      "triangles": 344229,
+      "files": 3,
+      "textures": 8,
+      "geometries": 49,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5080 Laptop GPU (0x00002C19) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "width": 1920,
+      "height": 1080,
+      "frames": 480,
+      "duration": 8000,
+      "fps": 60,
+      "p50": 15.8,
+      "p95": 19.1,
+      "p99": 19.2,
+      "over25": 0,
+      "glbMs": 22.1,
+      "model": {
+        "meshes": 11,
+        "skinned": 0,
+        "images": []
+      },
+      "actor": {
+        "meshes": 31,
+        "skinned": 5,
+        "images": [
+          {
+            "width": 1024,
+            "height": 1024,
+            "mipmap": true
+          },
+          {
+            "width": 4096,
+            "height": 4096,
+            "mipmap": true
+          }
+        ]
+      },
+      "label": "studio-high",
+      "heap": {
+        "usedSize": 13622480,
+        "totalSize": 18948096,
+        "embedderHeapUsedSize": 3899072,
+        "backingStorageSize": 46048485
+      },
+      "workingSet": 975241216
+    },
+    {
+      "place": "park",
+      "clip": "bench",
+      "peers": 0,
+      "drawCalls": 30,
+      "triangles": 618979,
+      "files": 3,
+      "textures": 8,
+      "geometries": 46,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5080 Laptop GPU (0x00002C19) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "width": 1920,
+      "height": 1080,
+      "frames": 480,
+      "duration": 8000,
+      "fps": 60,
+      "p50": 15.8,
+      "p95": 19,
+      "p99": 19.3,
+      "over25": 0,
+      "glbMs": 35.1,
+      "model": {
+        "meshes": 14,
+        "skinned": 0,
+        "images": []
+      },
+      "actor": {
+        "meshes": 31,
+        "skinned": 5,
+        "images": [
+          {
+            "width": 1024,
+            "height": 1024,
+            "mipmap": true
+          },
+          {
+            "width": 4096,
+            "height": 4096,
+            "mipmap": true
+          }
+        ]
+      },
+      "label": "studio-high",
+      "heap": {
+        "usedSize": 13814804,
+        "totalSize": 19734528,
+        "embedderHeapUsedSize": 3653656,
+        "backingStorageSize": 51564582
+      },
+      "workingSet": 1002991616
+    },
+    {
+      "place": "river",
+      "clip": "walk",
+      "peers": 0,
+      "drawCalls": 51,
+      "triangles": 829961,
+      "files": 3,
+      "textures": 9,
+      "geometries": 49,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5080 Laptop GPU (0x00002C19) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "width": 1920,
+      "height": 1080,
+      "frames": 480,
+      "duration": 8000,
+      "fps": 60,
+      "p50": 15.9,
+      "p95": 19.2,
+      "p99": 19.6,
+      "over25": 0,
+      "glbMs": 32.4,
+      "model": {
+        "meshes": 14,
+        "skinned": 0,
+        "images": []
+      },
+      "actor": {
+        "meshes": 31,
+        "skinned": 5,
+        "images": [
+          {
+            "width": 1024,
+            "height": 1024,
+            "mipmap": true
+          },
+          {
+            "width": 4096,
+            "height": 4096,
+            "mipmap": true
+          }
+        ]
+      },
+      "label": "studio-high",
+      "heap": {
+        "usedSize": 17761404,
+        "totalSize": 24190976,
+        "embedderHeapUsedSize": 3638760,
+        "backingStorageSize": 53651097
+      },
+      "workingSet": 1043644416
+    },
+    {
+      "place": "street",
+      "clip": "walk",
+      "peers": 0,
+      "drawCalls": 33,
+      "triangles": 637189,
+      "files": 3,
+      "textures": 8,
+      "geometries": 51,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5080 Laptop GPU (0x00002C19) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "width": 1920,
+      "height": 1080,
+      "frames": 480,
+      "duration": 8001,
+      "fps": 60,
+      "p50": 15.8,
+      "p95": 19.1,
+      "p99": 19.3,
+      "over25": 0,
+      "glbMs": 35,
+      "model": {
+        "meshes": 18,
+        "skinned": 0,
+        "images": []
+      },
+      "actor": {
+        "meshes": 31,
+        "skinned": 5,
+        "images": [
+          {
+            "width": 1024,
+            "height": 1024,
+            "mipmap": true
+          },
+          {
+            "width": 4096,
+            "height": 4096,
+            "mipmap": true
+          }
+        ]
+      },
+      "label": "studio-high",
+      "heap": {
+        "usedSize": 15449808,
+        "totalSize": 25763840,
+        "embedderHeapUsedSize": 3610400,
+        "backingStorageSize": 51960545
+      },
+      "workingSet": 1079726080
+    },
+    {
+      "place": "bookstore",
+      "clip": "browse",
+      "peers": 0,
+      "drawCalls": 33,
+      "triangles": 249155,
+      "files": 3,
+      "textures": 9,
+      "geometries": 56,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5080 Laptop GPU (0x00002C19) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "width": 1920,
+      "height": 1080,
+      "frames": 480,
+      "duration": 8000,
+      "fps": 60,
+      "p50": 15.8,
+      "p95": 19.1,
+      "p99": 19.3,
+      "over25": 0,
+      "glbMs": 31.7,
+      "model": {
+        "meshes": 20,
+        "skinned": 0,
+        "images": [
+          {
+            "width": 1576,
+            "height": 1184,
+            "mipmap": true
+          }
+        ]
+      },
+      "actor": {
+        "meshes": 31,
+        "skinned": 5,
+        "images": [
+          {
+            "width": 1024,
+            "height": 1024,
+            "mipmap": true
+          },
+          {
+            "width": 4096,
+            "height": 4096,
+            "mipmap": true
+          }
+        ]
+      },
+      "label": "studio-high",
+      "heap": {
+        "usedSize": 14527244,
+        "totalSize": 25763840,
+        "embedderHeapUsedSize": 3790536,
+        "backingStorageSize": 39605677
+      },
+      "workingSet": 1075994624
+    },
+    {
+      "place": "convenience",
+      "clip": "buy",
+      "peers": 0,
+      "drawCalls": 37,
+      "triangles": 269033,
+      "files": 3,
+      "textures": 10,
+      "geometries": 63,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5080 Laptop GPU (0x00002C19) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "width": 1920,
+      "height": 1080,
+      "frames": 480,
+      "duration": 8001,
+      "fps": 59.99,
+      "p50": 15.9,
+      "p95": 19.1,
+      "p99": 19.4,
+      "over25": 0,
+      "glbMs": 38.6,
+      "model": {
+        "meshes": 23,
+        "skinned": 0,
+        "images": [
+          {
+            "width": 1576,
+            "height": 1592,
+            "mipmap": true
+          }
+        ]
+      },
+      "actor": {
+        "meshes": 31,
+        "skinned": 5,
+        "images": [
+          {
+            "width": 1024,
+            "height": 1024,
+            "mipmap": true
+          },
+          {
+            "width": 4096,
+            "height": 4096,
+            "mipmap": true
+          }
+        ]
+      },
+      "label": "studio-high",
+      "heap": {
+        "usedSize": 16339132,
+        "totalSize": 31268864,
+        "embedderHeapUsedSize": 3866384,
+        "backingStorageSize": 43466474
+      },
+      "workingSet": 1108455424
+    },
+    {
+      "place": "supermarket",
+      "clip": "choose",
+      "peers": 0,
+      "drawCalls": 33,
+      "triangles": 444325,
+      "files": 3,
+      "textures": 11,
+      "geometries": 68,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5080 Laptop GPU (0x00002C19) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "width": 1920,
+      "height": 1080,
+      "frames": 480,
+      "duration": 8000,
+      "fps": 60,
+      "p50": 15.9,
+      "p95": 19.1,
+      "p99": 19.4,
+      "over25": 0,
+      "glbMs": 57.4,
+      "model": {
+        "meshes": 19,
+        "skinned": 0,
+        "images": [
+          {
+            "width": 1576,
+            "height": 1712,
+            "mipmap": true
+          }
+        ]
+      },
+      "actor": {
+        "meshes": 31,
+        "skinned": 5,
+        "images": [
+          {
+            "width": 1024,
+            "height": 1024,
+            "mipmap": true
+          },
+          {
+            "width": 4096,
+            "height": 4096,
+            "mipmap": true
+          }
+        ]
+      },
+      "label": "studio-high",
+      "heap": {
+        "usedSize": 12374372,
+        "totalSize": 15802368,
+        "embedderHeapUsedSize": 1702408,
+        "backingStorageSize": 37562261
+      },
+      "workingSet": 1136586752
+    },
+    {
+      "place": "cafe",
+      "clip": "sip",
+      "peers": 0,
+      "drawCalls": 37,
+      "triangles": 256823,
+      "files": 3,
+      "textures": 11,
+      "geometries": 70,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5080 Laptop GPU (0x00002C19) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "width": 1920,
+      "height": 1080,
+      "frames": 480,
+      "duration": 8000,
+      "fps": 60,
+      "p50": 15.8,
+      "p95": 19.2,
+      "p99": 19.4,
+      "over25": 0,
+      "glbMs": 23,
+      "model": {
+        "meshes": 20,
+        "skinned": 0,
+        "images": [
+          {
+            "width": 1024,
+            "height": 936,
+            "mipmap": true
+          }
+        ]
+      },
+      "actor": {
+        "meshes": 31,
+        "skinned": 5,
+        "images": [
+          {
+            "width": 1024,
+            "height": 1024,
+            "mipmap": true
+          },
+          {
+            "width": 4096,
+            "height": 4096,
+            "mipmap": true
+          }
+        ]
+      },
+      "label": "studio-high",
+      "heap": {
+        "usedSize": 13393328,
+        "totalSize": 17899520,
+        "embedderHeapUsedSize": 4300200,
+        "backingStorageSize": 43559422
+      },
+      "workingSet": 1139216384
+    },
+    {
+      "place": "cinema",
+      "clip": "movie",
+      "peers": 0,
+      "drawCalls": 32,
+      "triangles": 269451,
+      "files": 3,
+      "textures": 11,
+      "geometries": 67,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5080 Laptop GPU (0x00002C19) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "width": 1920,
+      "height": 1080,
+      "frames": 480,
+      "duration": 8001,
+      "fps": 60,
+      "p50": 15.8,
+      "p95": 19.1,
+      "p99": 19.5,
+      "over25": 0,
+      "glbMs": 28.4,
+      "model": {
+        "meshes": 18,
+        "skinned": 0,
+        "images": [
+          {
+            "width": 1576,
+            "height": 1264,
+            "mipmap": true
+          }
+        ]
+      },
+      "actor": {
+        "meshes": 31,
+        "skinned": 5,
+        "images": [
+          {
+            "width": 1024,
+            "height": 1024,
+            "mipmap": true
+          },
+          {
+            "width": 4096,
+            "height": 4096,
+            "mipmap": true
+          }
+        ]
+      },
+      "label": "studio-high",
+      "heap": {
+        "usedSize": 13679436,
+        "totalSize": 18948096,
+        "embedderHeapUsedSize": 3833952,
+        "backingStorageSize": 43714662
+      },
+      "workingSet": 1142476800
+    },
+    {
+      "place": "school",
+      "clip": "walk",
+      "peers": 0,
+      "drawCalls": 34,
+      "triangles": 447479,
+      "files": 3,
+      "textures": 10,
+      "geometries": 65,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5080 Laptop GPU (0x00002C19) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "width": 1920,
+      "height": 1080,
+      "frames": 480,
+      "duration": 8000,
+      "fps": 60,
+      "p50": 15.9,
+      "p95": 19,
+      "p99": 19.6,
+      "over25": 0,
+      "glbMs": 24.3,
+      "model": {
+        "meshes": 16,
+        "skinned": 0,
+        "images": []
+      },
+      "actor": {
+        "meshes": 31,
+        "skinned": 5,
+        "images": [
+          {
+            "width": 1024,
+            "height": 1024,
+            "mipmap": true
+          },
+          {
+            "width": 4096,
+            "height": 4096,
+            "mipmap": true
+          }
+        ]
+      },
+      "label": "studio-high",
+      "heap": {
+        "usedSize": 13014704,
+        "totalSize": 17375232,
+        "embedderHeapUsedSize": 2185936,
+        "backingStorageSize": 29591721
+      },
+      "workingSet": 1118838784
+    },
+    {
+      "place": "commerce",
+      "clip": "walk",
+      "peers": 0,
+      "drawCalls": 41,
+      "triangles": 642429,
+      "files": 3,
+      "textures": 9,
+      "geometries": 66,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5080 Laptop GPU (0x00002C19) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "width": 1920,
+      "height": 1080,
+      "frames": 480,
+      "duration": 8000,
+      "fps": 60,
+      "p50": 15.9,
+      "p95": 19.1,
+      "p99": 19.4,
+      "over25": 0,
+      "glbMs": 40,
+      "model": {
+        "meshes": 18,
+        "skinned": 0,
+        "images": []
+      },
+      "actor": {
+        "meshes": 31,
+        "skinned": 5,
+        "images": [
+          {
+            "width": 1024,
+            "height": 1024,
+            "mipmap": true
+          },
+          {
+            "width": 4096,
+            "height": 4096,
+            "mipmap": true
+          }
+        ]
+      },
+      "label": "studio-high",
+      "heap": {
+        "usedSize": 14957912,
+        "totalSize": 23666688,
+        "embedderHeapUsedSize": 3753296,
+        "backingStorageSize": 49774144
+      },
+      "workingSet": 1193025536
+    },
+    {
+      "place": "leisure",
+      "clip": "walk",
+      "peers": 0,
+      "drawCalls": 32,
+      "triangles": 624519,
+      "files": 3,
+      "textures": 8,
+      "geometries": 64,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5080 Laptop GPU (0x00002C19) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "width": 1920,
+      "height": 1080,
+      "frames": 480,
+      "duration": 8000,
+      "fps": 60,
+      "p50": 15.8,
+      "p95": 19.1,
+      "p99": 19.4,
+      "over25": 0,
+      "glbMs": 40,
+      "model": {
+        "meshes": 14,
+        "skinned": 0,
+        "images": []
+      },
+      "actor": {
+        "meshes": 31,
+        "skinned": 5,
+        "images": [
+          {
+            "width": 1024,
+            "height": 1024,
+            "mipmap": true
+          },
+          {
+            "width": 4096,
+            "height": 4096,
+            "mipmap": true
+          }
+        ]
+      },
+      "label": "studio-high",
+      "heap": {
+        "usedSize": 12180716,
+        "totalSize": 21008384,
+        "embedderHeapUsedSize": 3725184,
+        "backingStorageSize": 55095520
+      },
+      "workingSet": 1224314880
+    },
+    {
+      "place": "residential",
+      "clip": "walk",
+      "peers": 0,
+      "drawCalls": 33,
+      "triangles": 637189,
+      "files": 3,
+      "textures": 8,
+      "geometries": 64,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5080 Laptop GPU (0x00002C19) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "width": 1920,
+      "height": 1080,
+      "frames": 480,
+      "duration": 8000,
+      "fps": 60,
+      "p50": 15.8,
+      "p95": 19.1,
+      "p99": 19.4,
+      "over25": 0,
+      "glbMs": 0.1,
+      "model": {
+        "meshes": 18,
+        "skinned": 0,
+        "images": []
+      },
+      "actor": {
+        "meshes": 31,
+        "skinned": 5,
+        "images": [
+          {
+            "width": 1024,
+            "height": 1024,
+            "mipmap": true
+          },
+          {
+            "width": 4096,
+            "height": 4096,
+            "mipmap": true
+          }
+        ]
+      },
+      "label": "studio-high",
+      "heap": {
+        "usedSize": 12317200,
+        "totalSize": 21008384,
+        "embedderHeapUsedSize": 6357344,
+        "backingStorageSize": 55104605
+      },
+      "workingSet": 1225441280
+    }
+  ],
+  "cpu": "AMD Ryzen 9 9955HX 16-Core Processor           ",
+  "ram": 33483399168,
+  "browser": "158.0.4370.45"
+}

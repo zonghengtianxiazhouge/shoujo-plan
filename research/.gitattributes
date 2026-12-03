@@ -1,0 +1,2 @@
+# Replay verifies the original response bytes, including line endings.
+p[01]/agent-run/**/*.response.txt -text

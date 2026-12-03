@@ -1,0 +1,207 @@
+import {
+  BufferGeometry, Color, DirectionalLight, Float32BufferAttribute, FogExp2, HemisphereLight,
+  LineSegments, Mesh, MeshToonMaterial, PointLight, ShaderMaterial, Vector3, type Object3D, type Scene, type MeshStandardMaterial,
+} from "three";
+import { projection, rainGlass, skyDome, skyUniforms } from "./sky.ts";
+import type { Location, Vec3 } from "./catalog.ts";
+import { finishSurface } from "./surface.ts";
+
+type Key = [hour:number, top:number, bottom:number, sun:number, sky:number, dark:number];
+const night:Key = [0, 0x192849,0x675f8c,0x97baff,0xa5b9fc,1];
+const keys:Key[] = [
+  night,[5,...night.slice(1)] as Key,
+  [6,0x747dc2,0xffcda9,0xffd8ae,0xffe2ed,.36],
+  [7.5,0x639dda,0xffeccd,0xffead0,0xe0f0ff,0],
+  [11,0x4498e0,0xcbf1ff,0xfff5e5,0xe6f6ff,0],
+  [16,0x659edc,0xffecd9,0xffeedb,0xfff3ed,0],
+  [17.5,0x8977ba,0xffc08b,0xffc18c,0xffdeec,.12],
+  [18.25,0x645295,0xf99391,0xffa870,0xd3ccff,.42],
+  [19,0x283d76,0x956997,0xd4c8ff,0xbdc6ff,.9],
+  [20,...night.slice(1)] as Key,[24,...night.slice(1)] as Key,
+];
+
+function fallingRain(clock:{value:number}) {
+  const positions:number[]=[];
+  const random=(i:number,k:number)=>((i*k)%1);
+  for(let i=0;i<2400;i++){
+    const x=(random(i,.618034)-.5)*16, z=(random(i,.754877)-.5)*16;
+    const y=random(i,.5698403)*6;
+    positions.push(x,y,z,x,y,z);
+  }
+  const g=new BufferGeometry().setAttribute("position",new Float32BufferAttribute(positions,3));
+  const lines=new LineSegments(g,new ShaderMaterial({
+    uniforms:{clock}, transparent:true,depthWrite:false,
+    vertexShader:`uniform float clock;varying float alpha;
+      void main(){
+        vec3 p=position;float end=float(gl_VertexID%2);
+        p.y=mod(p.y-7.6*clock,6.)+end*.134;
+        p.x+=.11*p.y;
+        vec4 mv=modelViewMatrix*vec4(p,1.);
+        alpha=(1.-.72*end)*smoothstep(.63,1.15,-mv.z);
+        gl_Position=projectionMatrix*mv;
+      }`,
+    fragmentShader:`varying float alpha;void main(){gl_FragColor=vec4(.8,.9,1.,.48*alpha);}`,
+  }));
+  lines.frustumCulled=false;
+  return lines;
+}
+
+export class LightRig {
+  private u=skyUniforms();
+  private sky=skyDome(this.u);
+  private rain=fallingRain(this.u.clock);
+  private hemi=new HemisphereLight();
+  private sun=new DirectionalLight();
+  private lamps=[new PointLight(0xffcb8a,0,6), new PointLight(0xffdfb4,0,6)];
+  private fog=new FogExp2(0xffffff,.045);
+  private direction=new Vector3();
+  private cinema=false;
+  private streetlights:Vec3[]|undefined;
+  get folds(){return this.u.folds.value;}
+  constructor(scene:Scene){
+    scene.fog=this.fog;
+    scene.add(this.sky,this.sun,this.sun.target,this.hemi,...this.lamps,this.rain);
+    const shadow=this.sun.shadow;
+    this.sun.castShadow=true;
+    shadow.mapSize.set(2048,2048);
+    Object.assign(shadow.camera,{left:-5,right:5,top:5,bottom:-5,far:52,near:.1});
+    shadow.camera.updateProjectionMatrix();
+    shadow.bias=-.00016;
+    shadow.normalBias=.008;
+    shadow.radius=2;
+  }
+
+  /** V2 meshes carry color/AO; the skinned model also carries its painted shading. */
+  paint(root:Object3D,person:boolean,indoors:boolean){
+    const convert=(base:MeshStandardMaterial, name:string)=>{
+      const kind=person ? "actor" : /^Lamp(?!City)/.test(name)?"light":name.startsWith("Outside")?"outside":"town";
+      if(name.startsWith("RainWindow"))return rainGlass(this.u);
+      if(name.startsWith("Screen"))return projection(this.u);
+      const material=new MeshToonMaterial({
+        color:base.color,map:base.map,vertexColors:base.vertexColors,side:base.side,
+        opacity:base.opacity,transparent:base.transparent,alphaTest:base.alphaTest,
+        emissive:base.emissive ?? 0,emissiveMap:base.emissiveMap ?? null,depthWrite:base.depthWrite,
+      });
+      material.name=name;
+      if(name.startsWith("Glass")){
+        material.transparent=true;material.depthWrite=false;material.opacity=.19;
+      }
+      material.customProgramCacheKey=()=>kind;
+      material.onBeforeCompile=s=>{
+        s.uniforms.night=this.u.night;
+        s.uniforms.wet=this.u.wet;
+        // Broad painted light planes, a soft-edged cel boundary and a fine rim
+        // keep highlights quiet on the face (the albedo already shades the nose).
+        s.fragmentShader="uniform float night, wet;\n"+s.fragmentShader.replace(
+          "#include <gradientmap_pars_fragment>",`
+            vec3 getGradientIrradiance(vec3 n,vec3 l){
+              float d=dot(n,l);
+              return vec3(.05+.41*smoothstep(-.04,.12,d)+.53*max(0.,d));
+            }`);
+        const finish=kind==="actor" ? `
+          float rim=pow(1.-abs(dot(normal,normalize(vViewPosition))),3.);
+          outgoingLight=mix(outgoingLight,diffuseColor.rgb*vec3(1.11,1.08,1.13),.5);
+          outgoingLight+=vec3(.087,.079,.102)*rim;
+          // Soft shoulder for paper and skin under the desk light.
+          float peak=max(outgoingLight.r,max(outgoingLight.g,outgoingLight.b));
+          if(peak>.82) outgoingLight *= (.82+.18*(1.-exp((.82-peak)/.18)))/peak;
+        ` : kind==="outside" ? `
+          outgoingLight*=mix(vec3(.88,.98,1.),vec3(.15,.2,.38),night);
+          outgoingLight=mix(outgoingLight,vec3(.23,.31,.5)*(1.-night*.82),.19*wet);
+        ` : kind==="light" ? `
+          outgoingLight+=mix(.53,2.2,night)*diffuseColor.rgb*vec3(1.,.73,.44);
+        ` : "";
+        s.fragmentShader=s.fragmentShader.replace("#include <opaque_fragment>", finish+"\n#include <opaque_fragment>");
+        if(kind==="town")finishSurface(s,name,this.u);
+      };
+      return material;
+    };
+    root.traverse(o=>{
+      if(!(o instanceof Mesh))return;
+      const wrap=(m:MeshStandardMaterial)=>convert(m,m.name || o.name);
+      o.material=Array.isArray(o.material)?o.material.map(wrap):wrap(o.material);
+      const name=o.material.name ?? o.name;
+      o.castShadow=person || (!(o.material instanceof ShaderMaterial) && !/^(Ceiling|Glass|Lamp|Display)/.test(name)
+        && (!indoors || /^(Wood|Stucco|WindowFrame|Curtain|Cloth|Leaf|BathDoor|Metal|Fabric)/.test(name)));
+      o.receiveShadow=true;
+      // Skinning can leave bind-pose bounds when lying down.
+      if(person)o.frustumCulled=false;
+    });
+  }
+
+  set(time:number, wet:boolean, place:Location, anchor:string) {
+    const hour=time%86_400_000/3_600_000, i=keys.findIndex(k=>k[0]>hour);
+    const a=keys[i-1]!,b=keys[i]!,t=(hour-a[0])/(b[0]-a[0]), w=t*t*(3-2*t);
+    const lerp=(n:1|2|3|4)=>new Color(a[n]).lerp(new Color(b[n]),w);
+    const u=this.u;
+    const dark=u.night.value=a[5]+(b[5]-a[5])*w;
+    u.wet.value=wet?1:0;
+    u.zenith.value.copy(lerp(1));u.horizon.value.copy(lerp(2));
+    const cloudy=new Color(0x839dbb).multiplyScalar(1-.77*dark);
+    if(wet){u.horizon.value.lerp(cloudy,.7);u.zenith.value.lerp(cloudy,.75);}
+    this.fog.color.copy(u.horizon.value);
+    const indoor=place.indoors && anchor!=="balcony" && anchor!=="laundry";
+    this.streetlights=place.indoors?undefined:place.lamps;
+    const cinematic=this.cinema=anchor.startsWith("screen");
+    this.fog.density=(indoor?.019:.008)*(wet?1.83:1);
+    this.rain.visible=wet && !indoor;
+    const angle=(hour-12)*Math.PI/14;
+    u.sunPos.value.set(-Math.sin(angle),Math.max(.07,Math.abs(Math.cos(angle))),-.62).normalize();
+    if(indoor){
+      this.direction.fromArray(place.sun??[.1,.70,-1]);
+      this.direction.applyAxisAngle(new Vector3(0,1,0),.29*Math.sin(angle));
+      this.direction.y*=.44+.66*Math.max(0,Math.cos(angle));
+    }else {
+      this.direction.copy(u.sunPos.value);
+      this.direction.y=Math.max(.23,this.direction.y);
+    }
+    this.direction.normalize().multiplyScalar(28);
+    this.hemi.color.copy(lerp(4));
+    this.hemi.groundColor.set(0xffdec6).lerp(new Color(0xc0b8ea),dark*.8);
+    this.hemi.intensity=cinematic ? .84 : 2.12-dark*(indoor?.77:1.02)+(wet?.08:0);
+    if(indoor && /\/(convenience|supermarket)\.glb$/.test(place.file)){
+      this.hemi.color.lerp(new Color(0xffeddc),.72*dark);
+      this.hemi.groundColor.lerp(new Color(0xffdec6),dark*.5);
+      this.hemi.intensity+=1.07*dark;
+    }
+    this.sun.color.copy(lerp(3));this.sun.intensity=(cinematic?0:2.74*(1-dark)+(indoor?0:.48*dark))*(wet?.22:1);
+    this.lamps.forEach((lamp,j)=>{
+      const coord=place.lamps?.[j];
+      lamp.color.set(j?0xffdfb4:0xffcb8a);
+      if(coord)lamp.position.fromArray(coord);
+      lamp.intensity=coord ? .1+(dark+(wet?.21:0))*(anchor==="bed"?.68:2.35) : 0;
+    });
+    if(cinematic){
+      const a=place.anchors.screen!;
+      this.lamps[0]!.position.set(a.position[0]+1.75*Math.sin(a.yaw),a.position[1]+1.54,a.position[2]+1.75*Math.cos(a.yaw));
+      this.lamps[0]!.intensity=6.8;
+    }
+  }
+  tick(seconds:number, point:Vector3){
+    if(this.streetlights?.length){
+      let first:Vec3|undefined,second:Vec3|undefined,d1=Infinity,d2=Infinity;
+      for(const p of this.streetlights){
+        const d=(point.x-p[0])**2+(point.z-p[2])**2;
+        if(d<d1){second=first;d2=d1;first=p;d1=d;}else if(d<d2){second=p;d2=d;}
+      }
+      [first,second].forEach((p,i)=>{
+        if(!p)return;
+        const lamp=this.lamps[i]!;
+        lamp.position.fromArray(p);lamp.color.set(0xffd59a);
+        // Fixtures close to a reflective surface (doorbells and vending
+        // machines) light themselves. They are not 4 m overhead lamps.
+        const height=p[1]-point.y;
+        lamp.intensity=(height<1.9?.13:height<2.4?1.7:height<3.1?25:42)*this.u.night.value;
+      });
+    }
+    if(this.cinema)this.lamps[0]!.color.set(0xffac81).lerp(new Color(0xa9c4ff),.5+.49*Math.sin(seconds*.73));
+    this.u.clock.value=seconds;
+    this.sun.target.position.copy(point);this.sun.target.position.y+=.72;
+    this.sun.position.copy(this.sun.target.position).add(this.direction);
+    this.sky.position.copy(point);this.rain.position.copy(point);
+  }
+  release(){
+    this.sun.shadow.dispose();
+    for (const o of [this.rain,this.sky]){o.geometry.dispose();o.material.dispose();}
+  }
+}

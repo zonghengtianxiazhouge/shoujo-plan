@@ -1,0 +1,92 @@
+[
+  {
+    "name": "stand · life",
+    "seconds": 0,
+    "frames": 60
+  },
+  {
+    "name": "turn · life",
+    "seconds": 2,
+    "frames": 90
+  },
+  {
+    "name": "wave · life",
+    "seconds": 5,
+    "frames": 87
+  },
+  {
+    "name": "walk · life",
+    "seconds": 7.9,
+    "frames": 109
+  },
+  {
+    "name": "sit_down · life",
+    "seconds": 11.53,
+    "frames": 51
+  },
+  {
+    "name": "bench · life",
+    "seconds": 13.23,
+    "frames": 72
+  },
+  {
+    "name": "rise · life",
+    "seconds": 15.63,
+    "frames": 45
+  },
+  {
+    "name": "lie_down · life",
+    "seconds": 17.13,
+    "frames": 120
+  },
+  {
+    "name": "sleep · life",
+    "seconds": 21.13,
+    "frames": 90
+  },
+  {
+    "name": "get_up · life",
+    "seconds": 24.13,
+    "frames": 119
+  },
+  {
+    "name": "write · hands",
+    "seconds": 28.1,
+    "frames": 210
+  },
+  {
+    "name": "draw · hands",
+    "seconds": 35.1,
+    "frames": 180
+  },
+  {
+    "name": "read · life",
+    "seconds": 41.1,
+    "frames": 90
+  },
+  {
+    "name": "flip · hands",
+    "seconds": 44.1,
+    "frames": 90
+  },
+  {
+    "name": "cook_prep · life",
+    "seconds": 47.1,
+    "frames": 135
+  },
+  {
+    "name": "make_bed · life",
+    "seconds": 51.6,
+    "frames": 154
+  },
+  {
+    "name": "眼睑与眉眼的过渡",
+    "seconds": 56.73,
+    "frames": 312
+  },
+  {
+    "name": "talk · close",
+    "seconds": 67.13,
+    "frames": 120
+  }
+]

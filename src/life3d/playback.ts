@@ -1,0 +1,162 @@
+import type { Observation } from "../observation/types.ts";
+import type { PlaybackMemory } from "../storage/schemas.ts";
+import type { Anchor, Clips, Locations, Posture, Shot } from "./catalog.ts";
+import type { TownMoment } from "../observation/town.ts";
+import { compose, period, sample, setting, transfer, type Beat } from "./routine.ts";
+
+export type Frame = Pick<Observation, "time" | "rate" | "paused" | "weather"> &
+  { town: TownMoment; shot: Shot; memory?:PlaybackMemory };
+
+export interface Cue {
+  clip: string;
+  seconds: number;
+  shot: Shot;
+}
+const posture = (shot:Shot, clips:Clips):Posture =>
+  shot.private ? "stand" : clips[shot.sequence[0]!]!.posture;
+
+// A single current run, never a queue of simulation events. Entry/exit bridges
+// describe posture at the old/new fixture, not continuations of the old task.
+export class Playback {
+  private clips:Clips;
+  private places:Locations;
+  private key="";
+  private moment?:Frame;
+  private shot?:Shot;
+  private bridges:Cue[]=[];
+  private time=0;
+  private initial=0;
+  private seed="";
+  private round=-1;
+  private beats:Beat[]=[];
+  private interrupted:{seed:string;elapsed:number}|undefined;
+  constructor(clips:Clips,places:Locations){this.clips=clips;this.places=places;}
+
+  reset(){this.key="";this.bridges=[];this.time=0;this.interrupted=undefined;}
+  update(v:Frame) {
+    const {town,shot}=v, action=town.action, prev=this.moment;
+    const old=this.shot;
+    const run=shot.sequence[0]==="drink_sit"?town.concurrent.find(a=>a.id==="drink")??action:action;
+    const seed=[town.id,run?.id,run?.serial,run?.started,shot.place,shot.anchor,shot.leg,shot.sequence.join()].join(":");
+    const key=seed+":"+run?.segmentStart;
+    // Drop a receipt when its action is no longer active. A layered drink
+    // changes the visible shot, not the identity of the interrupted action.
+    const saved=v.memory?.transfer;
+    if(v.memory && saved && ![action,...town.concurrent].some(a=>a &&
+      saved.key.startsWith([town.id,a.id,a.serial,a.started,""].join(":"))))delete v.memory.transfer;
+    const jump=!this.key || !prev || v.time<prev.time || v.time-prev.time>Math.max(prev.rate,v.rate)*2000;
+    this.moment=v;
+    if(v.rate>=60 && this.bridges.length){this.bridges=[];this.time=0;}
+    if(this.key===key && !jump)return false;
+    if(!this.places[shot.place]?.anchors[shot.anchor])throw new Error(`缺少场景锚点：${shot.place} / ${shot.anchor}`);
+    for(const clip of shot.sequence)if(!this.clips[clip])throw new Error("动作库中缺少 "+clip);
+    const change=jump || !old || old.place!==shot.place || old.anchor!==shot.anchor ||
+      posture(old,this.clips)!==posture(shot,this.clips);
+    const resume=this.interrupted;
+    const played=this.key===key && prev && v.time>=prev.time ? this.time+this.initial : 0;
+    this.interrupted=jump||!old||this.bridges.length?undefined:{seed:this.seed,elapsed:this.time+this.initial};
+    this.seed=seed;this.round=-1;
+    this.bridges=[];
+    this.time=0;this.initial=0;
+    if (change && !jump && old && !shot.private && !v.paused && v.rate<60 && action) {
+      const from=posture(old,this.clips), to=posture(shot,this.clips);
+      // Never carry an old shot across a map boundary or into privacy.
+      let budget=(action.due-v.time)/(1000*Math.max(1,v.rate));
+      const cue=(clip:string,s:Shot)=>{
+        const seconds=this.clips[clip]!.seconds;
+        if(budget<seconds+1)return;
+        this.bridges.push({clip,shot:s,seconds});budget-=seconds;
+      };
+      if(old.place===shot.place && !old.private) {
+        if(from==="lie")cue("get_up",old);
+        else if(from==="sit")cue("rise",old);
+      }
+      if(to==="lie")cue("lie_down",shot);
+      else if(to==="sit")cue("sit_down",shot);
+    }
+    if (!jump && resume?.seed===seed)this.initial=resume.elapsed;
+    else if (jump || run && run.started!==run.segmentStart) {
+      const m=this.clips[shot.sequence[0]!];
+      const cycle=m?.loop||transfer(shot.sequence[0]??"")?period:m?.seconds??0;
+      if(run && transfer(shot.sequence[0]??"")){
+        const start=shot.checkoutStart??0, local=(run.progress-start)/(1-start);
+        const mark=v.memory?.transfer;
+        if(mark?.key===seed && mark.at<=v.time){
+          // Watched time belongs to this occurrence, never to the newly selected speed.
+          // Only the unobserved part is projected onto the first two-minute deck.
+          const stageMs=(1-start)*(run.due-run.started);
+          this.initial=Math.max(played,mark.elapsed+(v.time-mark.at)*period/stageMs);
+        }else{
+          // A legacy file has no viewing history. Use the same unscaled
+          // stage boundary at every speed, including single-stage purchases.
+          this.plan(shot,0);
+          const seconds=(run.progress-start)*(run.due-run.started)/1000;
+          this.initial=Math.max(local*cycle,Math.min(seconds,this.beats[0]!.end),played);
+        }
+      }else this.initial=town.journey ? town.journey.legProgress*town.journey.legMs/1000/Math.max(1,v.rate)
+        : (run?.progress??0)*cycle;
+    }
+    this.key=key;this.shot=shot;
+    return jump;
+  }
+  get current(){return this.shot!;}
+  seek(seconds:number) {this.initial=0;this.time=seconds;this.bridges=[];}
+  private plan(shot:Shot,round:number) {
+    const town=this.moment!.town;
+    this.beats=compose(this.clips,shot.sequence,this.seed,round,town.action!.serial%2,
+      setting(shot.place,shot.anchor,shot.sequence),town.expression==="Tired");
+    this.round=round;
+  }
+  advance(dt:number):Cue & {elapsed:number;glance?:number;ink?:readonly string[]} {
+    if(!this.moment!.paused)this.time+=dt;
+    while(this.bridges[0] && this.time>=this.bridges[0].seconds)
+      this.time-=this.bridges.shift()!.seconds;
+    const cue=this.bridges[0], shot=cue?.shot ?? this.shot!;
+    const elapsed=this.time+this.initial;
+    const clip=shot.sequence[0];
+    if(cue||!clip)return {shot,clip:cue?.clip??"",seconds:this.time,elapsed};
+    const m=this.clips[clip]!;
+    if(!this.moment!.town.action)return {shot,clip,seconds:elapsed%m.seconds,elapsed};
+    const memory=this.moment!.memory;
+    if(memory && transfer(clip))memory.transfer={key:this.seed,at:this.moment!.time,elapsed};
+    if(!m.loop&&!transfer(clip))return {shot,clip,seconds:Math.min(elapsed,m.seconds),elapsed};
+    const round=Math.floor(elapsed/period);
+    if(round!==this.round)this.plan(shot,round);
+    return {shot,elapsed,...sample(this.clips,this.beats,elapsed%period)};
+  }
+}
+
+/** The engine knows minutes between nodes, not street metres. A tracking shot
+ * samples the corresponding local section. Foot phase uses distance / stride,
+ * not the accelerated world clock. Repeated sections are cuts, not new trips. */
+export function along(anchor:Anchor,distance:number,reverse:boolean) {
+  const points=anchor.path!;
+  const spans=points.slice(1).map((b,i)=>{
+    const a=points[i]!;return Math.hypot(b[0]-a[0],b[2]-a[2]);
+  });
+  const total=spans.reduce((a,b)=>a+b,0);
+  const loop=points[0]!.join()===points.at(-1)!.join();
+  let part=distance%total;
+  if(reverse)part=total-part;
+  for(let i=0;i<spans.length;i++){
+    const span=spans[i]!;
+    if(part<=span || i===spans.length-1){
+      const a=points[i]!,b=points[i+1]!,t=part/span;
+      const direction=(j:number)=>Math.atan2(points[j+1]![0]-points[j]![0],points[j+1]![2]-points[j]![2]);
+      let yaw=direction(i);
+      const turn=(j:number,edge:number)=>{
+        if(loop)j=(j+spans.length)%spans.length;
+        if(j<0||j>=spans.length)return;
+        const extent=Math.min(.72,span*.5,spans[j]!*.5);
+        if(edge>=extent)return;
+        const delta=direction(j)-yaw;
+        yaw+=.5*(1-Math.sin(Math.PI*.5*edge/extent))*Math.atan2(Math.sin(delta),Math.cos(delta));
+      };
+      turn(i-1,part);turn(i+1,span-part);
+      return {position:[a[0]+t*(b[0]-a[0]),a[1]+t*(b[1]-a[1]),a[2]+t*(b[2]-a[2])] as const,
+        yaw:yaw+(reverse?Math.PI:0),lap:loop?0:Math.floor(distance/total)};
+    }
+    part-=span;
+  }
+  throw new Error("步行锚点缺少路径");
+}

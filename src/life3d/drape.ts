@@ -1,0 +1,216 @@
+import { Quaternion, Vector3, type Object3D } from "three";
+import type { Posture } from "./catalog.ts";
+
+// World-space mass attached to a moving rest point. x is displacement from
+// that point; v is absolute velocity. Damping mostly follows the attachment,
+// with a small air drag. Split long display frames, not simulation minutes.
+export class Spring {
+  readonly x=new Vector3();
+  private v=new Vector3();
+  private point=new Vector3();
+  private u=new Vector3();
+  private a=new Vector3();
+  private valid=false;
+  clear(){this.valid=false;this.x.setScalar(0);this.v.setScalar(0);}
+  step(p:Vector3,rest:Vector3,dt:number,frequency:number,drag:number){
+    if(!this.valid){this.point.copy(p);this.valid=true;this.x.copy(rest);}
+    if(!dt)return this.x;
+    const n=Math.ceil(dt*120),h=dt/n, damping=1.24*frequency;
+    this.u.subVectors(p,this.point).divideScalar(dt);
+    this.point.copy(p);
+    for(let i=0;i<n;i++){
+      this.a.subVectors(rest,this.x).multiplyScalar(frequency*frequency)
+        .addScaledVector(this.u,damping*(1-drag)).addScaledVector(this.v,-damping);
+      this.v.addScaledVector(this.a,h);
+      this.x.addScaledVector(this.v,h).addScaledVector(this.u,-h);
+    }
+    return this.x;
+  }
+}
+
+class Link {
+  readonly bone:Object3D;
+  readonly spring=new Spring();
+  readonly rotation=new Quaternion();
+  readonly position=new Vector3();
+  constructor(bone:Object3D){this.bone=bone;}
+  keep(){this.rotation.copy(this.bone.quaternion);this.position.copy(this.bone.position);}
+  restore(){this.bone.quaternion.copy(this.rotation);this.bone.position.copy(this.position);}
+}
+
+const soft=(x:number,max:number)=>max*Math.tanh(x/max);
+const sides=["L","R"] as const;
+
+/** Baked IK, drape and pose corrections remain the contact surface. These
+ * secondary offsets NEVER feed back into the mixer or the simulation. */
+export class Drape {
+  private root:Object3D;
+  private head:Object3D;
+  private chest:Object3D;
+  private links:Link[]=[];
+  private hair:{side:number;top:Link;end:Link}[]=[];
+  private pleats:{side:number;dir:number;panel:Link}[]=[];
+  private sleeves:{joints:Object3D[];points:Vector3[]}[]=[];
+  private hem:Link;
+  private applied=false;
+  private wind=new Vector3();
+  private origin=new Vector3();
+  private flow=new Vector3();
+  private following=false;
+  private rest=new Vector3();
+  private p=new Vector3();
+  private up=new Vector3();
+  private pull=new Vector3();
+  private upTip=new Vector3();
+  private local=new Vector3();
+  private delta=new Vector3();
+  private segment=new Vector3();
+  private normal=new Vector3();
+  private axis=new Vector3();
+  private turn=new Quaternion();
+  private body=new Quaternion();
+  private scalp=new Quaternion();
+  private inverse=new Quaternion();
+  private rotate=new Quaternion();
+  private parent=new Quaternion();
+
+  constructor(root:Object3D){
+    this.root=root;
+    const bone=(name:string)=>root.getObjectByName(name)!;
+    const link=(id:string)=>{const l=new Link(bone(id));this.links.push(l);return l;};
+    this.chest=bone("chest");this.head=bone("head");this.hem=link("coathem");
+    for(const id of ["back","frontL","frontR"])
+      this.hair.push({side:id==="back"?0:id==="frontL"?1:-1,
+        top:link("hair"+id+"upper"),end:link("hair"+id+"lower")});
+    for(const s of sides){
+      for(const half of ["front","back"])
+        this.pleats.push({side:s==="L"?1:-1,dir:half==="front"?1:-1,panel:link("skirt"+half+s)});
+      const joints=["upper_arm","forearm","hand"].map(k=>bone(k+s));
+      this.sleeves.push({joints,points:joints.map(()=>new Vector3())});
+    }
+  }
+  // Three's mixer can skip writing a constant channel. Remove our offsets
+  // explicitly before every pose, even during a pause.
+  restore(){
+    if(this.applied)for(const l of this.links)l.restore();
+    this.applied=false;
+  }
+  clear(){this.restore();this.following=false;for(const l of this.links)l.spring.clear();}
+
+  private swing(l:Link,x:number,z:number){
+    const a=Math.hypot(x,z);
+    if(a<1e-6)return;
+    // Correct around axes in the character's frame, not the mirrored bone roll.
+    l.bone.parent!.getWorldQuaternion(this.parent).invert();
+    this.axis.set(-z/a,0,x/a).applyQuaternion(this.turn).applyQuaternion(this.parent);
+    l.bone.quaternion.premultiply(this.rotate.setFromAxisAngle(this.axis,a));
+  }
+
+  private avoidSleeve(tip:Vector3,d:Vector3) {
+    for(const {points} of this.sleeves)for(let j=1;j<3;j++){
+      const u=points[j-1]!,v=points[j]!;
+      this.segment.subVectors(v,u);
+      const n=this.normal.subVectors(tip,u);
+      const along=Math.max(0,Math.min(1,n.dot(this.segment)/this.segment.lengthSq()));
+      n.addScaledVector(this.segment,-along);
+      const len=n.length();
+      if(!len)continue;
+      n.divideScalar(len);
+      const inward=d.dot(n);
+      // Do not spend more than the free gap toward the forearm or sleeve.
+      const gap=Math.max(0,len-.074);
+      if(inward < -gap)d.multiplyScalar(gap / -inward);
+    }
+  }
+
+  apply(dt:number,time:number,posture:Posture,air:number,clip:string,cut:boolean){
+    if(cut)this.clear();
+    // Hands, pillow and desktop constrain the entire lock in these poses.
+    if(posture==="lie"||posture==="transition"||clip==="lesson__doze"){
+      this.clear();return;
+    }
+    for(const l of this.links)l.keep();
+    this.applied=true;
+    const seated=posture==="sit";
+    this.root.getWorldQuaternion(this.turn);
+    this.inverse.copy(this.turn).invert();
+    this.chest.getWorldQuaternion(this.body);
+    this.head.getWorldQuaternion(this.scalp);
+    this.up.set(0,1,0).applyQuaternion(this.body);
+    const sin=Math.sin,pos=this.root.position;
+    // Quadratic air resistance: the free back curtain streams behind a
+    // running character. Measure real stage displacement, not virtual time.
+    if(!this.following){this.origin.copy(pos);this.flow.setScalar(0);this.following=true;}
+    if(dt>0){
+      this.flow.subVectors(pos,this.origin).divideScalar(dt).setY(0).clampLength(0,2.5);
+      this.flow.multiplyScalar(-this.flow.length());
+      this.origin.copy(pos);
+    }
+    const gust=.57+.46*sin(time*1.19+pos.x*.37)+.24*sin(time*2.43)+.09*sin(time*5.18);
+    this.wind.set(gust,0,.36*sin(time*.83+pos.z*.39)-.29).multiplyScalar(air);
+    for(const {joints,points} of this.sleeves)
+      joints.forEach((j,i)=>j.getWorldPosition(points[i]!));
+
+    for(const {top,end,side} of this.hair){
+      const back=!side,dir=back?-1:1;
+      // A scalp sample drives inertia even when just the head turns. The
+      // gravity term lets a lock hang away from a forward-leaning chest.
+      this.local.set(.093*side,.055,dir*.096);
+      this.head.localToWorld(this.p.copy(this.local));
+      this.pull.copy(this.local).applyQuaternion(this.scalp).sub(this.local.applyQuaternion(this.body));
+      this.rest.copy(this.wind).multiplyScalar(back?1:.59)
+        .addScaledVector(this.flow,back?.031:.005)
+        .addScaledVector(this.up,back?.14:.17)
+        .addScaledVector(this.pull,back?.86:.51);
+      this.rest.y=0;
+      const boundX=back?.067:.023, boundZ=back?(seated?.006:.11):.041;
+      for(const l of [top,end]){
+        const upper=l===top, hz=back?(upper?11:8.3):(upper?14.2:10.6);
+        const displacement=l.spring.step(this.p,this.rest,dt,hz,.22);
+        const v=this.local.copy(displacement).applyQuaternion(this.inverse);
+        // No inward travel through the blouse; very little outward travel
+        // through a chair back. The two links settle at different rates.
+        const part=upper?.63:.37;
+        this.delta.set(soft(v.x,boundX)*part,0,
+          dir*soft(Math.max(0,v.z*dir),boundZ)*part);
+        if(!back){
+          end.bone.localToWorld(this.upTip.set(0,.115,0));
+          this.delta.applyQuaternion(this.turn);
+          this.avoidSleeve(this.upTip,this.delta);
+          this.delta.applyQuaternion(this.inverse);
+        }
+        const length=upper?(back?.42:.33):(back?.20:.136);
+        this.swing(l,this.delta.x/length,this.delta.z/length);
+      }
+    }
+
+    for(const {panel,side,dir} of this.pleats){
+      panel.bone.localToWorld(this.p.set(0,.12,0));
+      this.rest.copy(this.wind).multiplyScalar(.46).addScaledVector(this.flow,.004);
+      const d=panel.spring.step(this.p,this.rest,dt,17.2+dir,.11);
+      const v=this.local.copy(d).applyQuaternion(this.inverse);
+      // The baked panels already clear the thigh. Let free hems open outward,
+      // never through the thigh or upward from a seated lap.
+      if(!seated){
+        const flare=Math.max(0,v.z*dir-.26*v.y);
+        this.swing(panel,side*soft(Math.max(0,side*v.x),.016)/.18,
+          dir*soft(flare,.028)/.18);
+      }
+    }
+    const coat=this.hem;
+    coat.bone.getWorldPosition(this.p);
+    // Leaning forward gathers the front of the cardigan over the waistband.
+    // Its hem lags the chest as the fabric is pulled taut again.
+    this.rest.copy(this.wind).multiplyScalar(.25);
+    if(seated){
+      const bend=this.local.copy(this.up).applyQuaternion(this.inverse);
+      const fold=Math.max(0,bend.z);
+      this.rest.add(this.pull.set(bend.x*.043,fold*.071,fold*.038).applyQuaternion(this.turn));
+    }
+    const d=coat.spring.step(this.p,this.rest,dt,14.8,.12);
+    const v=this.local.copy(d).applyQuaternion(this.inverse);
+    const hem=this.delta.set(soft(v.x,.008),soft(Math.max(0,v.y),seated?.016:.01),soft(Math.max(0,v.z),.009));
+    coat.bone.parent!.getWorldQuaternion(this.parent).invert();
+    coat.bone.position.add(hem.applyQuaternion(this.turn).applyQuaternion(this.parent));
+  }
+}

@@ -1,5 +1,6 @@
 import { maxClockRate } from "../core/clock.ts";
 import type { PlayerRuntime } from "./runtime.ts";
+import type { Observation } from "../observation/types.ts";
 import type { Icon } from "./icons.ts";
 import { icon } from "./icons.ts";
 import { createPageHost } from "./page-host.ts";
@@ -18,8 +19,14 @@ const navigation=[
 type Route=typeof navigation[number]["id"];
 const presetRates = [1, 6, 12, 24, 30, 60];
 
+export type MountObserver = (page:HTMLElement, heading:HTMLElement, memory:PlayerRuntime["playbackMemory"]) => {
+  update(view:Observation, active:boolean, replied:boolean):void;
+  reset():void;
+  destroy():void;
+};
+
 /** One presentation for the existing formal runtime. Navigation never creates a session or advances time. */
-export function startTextPlayer(world:PlayerRuntime) {
+export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserver) {
   document.documentElement.setAttribute("data-text-shell","");
   const root=document.querySelector<HTMLElement>("#player")!;root.className="text-shell";
   root.innerHTML=`<a class="skip-link" href="#page-heading">跳到正文</a>
@@ -62,6 +69,7 @@ export function startTextPlayer(world:PlayerRuntime) {
   const conversation=createConversationPage(world,refresh);
   const settings=createSettingsPage(world,()=>view,kind=>{
     if(kind==="load"){
+      observer?.reset();
       el("retry-send").hidden=true;el<HTMLTextAreaElement>("words").value="";setText(el("composer-status"),"");reading.reset();conversation.reset();power.reset();seenReply="";dismissedPreview="";replyChecked=false;
       el("words").style.height="";root.querySelector<HTMLElement>(".unread-dot")!.hidden=true;
     }refresh();
@@ -69,6 +77,7 @@ export function startTextPlayer(world:PlayerRuntime) {
   const power=createPowerPanel(world,refresh);root.append(power.node);
   const pageMap=new Map([...reading.pages,{id:"conversation",node:conversation.node},{id:"settings",node:settings.node}].map(p=>[p.id,p.node]));
   el("page-host").append(...navigation.map(p=>pageMap.get(p.id)!));
+  const observer=mountObserver?.(pageMap.get("observe")!,el("page-heading").parentElement!,world.playbackMemory);
   const glassNav=createLiquidNavigation(nav,navigation.map(p=>({id:p.id,node:nav.querySelector<HTMLButtonElement>(`[data-page="${p.id}"]`)!})),
     ()=>active,route=>navigate(route as Route));
   const host=createPageHost(el("page-host"),navigation.map(p=>({id:p.id,node:pageMap.get(p.id)!})),"observe",{
@@ -205,6 +214,7 @@ export function startTextPlayer(world:PlayerRuntime) {
     el<HTMLButtonElement>("offline-program").disabled=world.busy;
     reading.refresh(active);conversation.refresh(active==="conversation");settings.refresh();if(power.node.open)power.refresh();
     const reply=conversation.latest();
+    observer?.update(view,active==="observe" && !world.catchingUp,!!reply?.reply && replyChecked && reply.id!==seenReply);
     if(reply?.reply){
       if(reply.id!==seenReply&&replyChecked&&active!=="conversation")root.querySelector<HTMLElement>(".unread-dot")!.hidden=false;
       seenReply=reply.id;
@@ -215,14 +225,14 @@ export function startTextPlayer(world:PlayerRuntime) {
   }
   root.dataset.page="observe";refresh();world.checkpoint();
   const pulse=setInterval(()=>{world.tick();refresh();},500),checkpoint=setInterval(()=>world.checkpoint(),5000);
-  const onPageHide=()=>world.suspend();
+  const onPageHide=()=>{observer?.reset();world.suspend();};
   const onPageShow=()=>{if (!document.hidden) void world.resume().then(refresh);};
   const onVisibility=()=>document.hidden ? onPageHide() : onPageShow();
   document.addEventListener("visibilitychange",onVisibility);
   window.addEventListener("pagehide",onPageHide);window.addEventListener("pageshow",onPageShow);
   if (document.hidden) onPageHide();
   else if (world.catchingUp) onPageShow();
-  return {destroy(){clearInterval(pulse);clearInterval(checkpoint);document.removeEventListener("keydown",onEscape);
+  return {destroy(){observer?.destroy();clearInterval(pulse);clearInterval(checkpoint);document.removeEventListener("keydown",onEscape);
     document.removeEventListener("visibilitychange",onVisibility);window.removeEventListener("pagehide",onPageHide);
     window.removeEventListener("pageshow",onPageShow);reading.destroy();world.close();host.destroy();glassNav.destroy();settings.destroy();}};
 }

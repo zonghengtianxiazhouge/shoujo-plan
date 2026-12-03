@@ -1,0 +1,150 @@
+{
+  "counts": {
+    "skirt": 241,
+    "coat": 189,
+    "front": 71,
+    "back": 281
+  },
+  "rows": [
+    {
+      "name": "walk__across",
+      "air": 0.046,
+      "max": {
+        "back": 83.76,
+        "front": 21.9,
+        "coat": 11.41,
+        "skirt": 20.11
+      }
+    },
+    {
+      "name": "jog__pace",
+      "air": 0.046,
+      "max": {
+        "back": 122.19,
+        "front": 21.87,
+        "coat": 12.57,
+        "skirt": 24.29
+      }
+    },
+    {
+      "name": "write__think",
+      "air": 0.003,
+      "max": {
+        "back": 28.03,
+        "front": 24.95,
+        "coat": 10.31,
+        "skirt": 0
+      }
+    },
+    {
+      "name": "read__window",
+      "air": 0.003,
+      "max": {
+        "back": 30.37,
+        "front": 22.36,
+        "coat": 7.28,
+        "skirt": 0
+      }
+    },
+    {
+      "name": "sleep__dream",
+      "air": 0.003,
+      "max": {
+        "back": 0,
+        "front": 0,
+        "coat": 0,
+        "skirt": 0
+      }
+    },
+    {
+      "name": "lesson__drift",
+      "air": 0.003,
+      "max": {
+        "back": 41.45,
+        "front": 33.69,
+        "coat": 11.3,
+        "skirt": 0
+      }
+    },
+    {
+      "name": "lesson__prop",
+      "air": 0.003,
+      "max": {
+        "back": 10.04,
+        "front": 46.14,
+        "coat": 19.15,
+        "skirt": 0
+      }
+    },
+    {
+      "name": "lesson__prop_left",
+      "air": 0.003,
+      "max": {
+        "back": 8.48,
+        "front": 46.89,
+        "coat": 19.25,
+        "skirt": 0
+      }
+    },
+    {
+      "name": "lesson__doze",
+      "air": 0.003,
+      "max": {
+        "back": 0,
+        "front": 0,
+        "coat": 0,
+        "skirt": 0
+      }
+    },
+    {
+      "name": "sit__arch",
+      "air": 0.003,
+      "max": {
+        "back": 13.28,
+        "front": 5,
+        "coat": 1.25,
+        "skirt": 0
+      }
+    },
+    {
+      "name": "sit__lean",
+      "air": 0.003,
+      "max": {
+        "back": 60.09,
+        "front": 22.37,
+        "coat": 7.95,
+        "skirt": 0
+      }
+    },
+    {
+      "name": "sit__stretch",
+      "air": 0.003,
+      "max": {
+        "back": 24.1,
+        "front": 21.67,
+        "coat": 5.94,
+        "skirt": 0
+      }
+    },
+    {
+      "name": "sit__curl",
+      "air": 0.003,
+      "max": {
+        "back": 29.84,
+        "front": 42.14,
+        "coat": 18.04,
+        "skirt": 0
+      }
+    },
+    {
+      "name": "sit__recline",
+      "air": 0.003,
+      "max": {
+        "back": 17.92,
+        "front": 13.04,
+        "coat": 2.98,
+        "skirt": 0
+      }
+    }
+  ]
+}
