@@ -1,18 +1,28 @@
+import { townDiary } from "../content/town/diary.ts";
 import { interactionMock } from "./interaction-mock.ts";
-import type { Evidence } from "./language.ts";
+import type { Evidence, ModelInput } from "./language.ts";
 import type { TaskPort } from "./tasks.ts";
 import { confideTopic, shareTopic } from "../interaction/relationship.ts";
+
+const plain=(value:string)=>value.replace(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2} /,"");
+function localPage(data:ModelInput["data"], preserveMemory:boolean) {
+  const evidence=(data.evidence??[]) as Evidence[];
+  const page=townDiary(String(data.day),(data.profile??[]) as string[],evidence);
+  // The original live/explicit day pass already recorded this derived memory.
+  // Keep that behavior; merely returning after absence must NOT invent one.
+  const lived=preserveMemory ? evidence.slice().reverse().find(e=>/^(亲历|目击|收到通知)：/.test(plain(e.text))) : undefined;
+  if(lived)page.summaries=[{text:lived.text,refs:[lived.ref]}];
+  return {text:JSON.stringify(page)};
+}
+export const townProgramDiary:TaskPort={async respond({task,data}){
+  if(task!=="daily")throw Error("此离线处理仅供日记使用");
+  return localPage(data,false);
+}};
 
 export const townInteractionMock:TaskPort = { async respond(request) {
   const { task,data }=request;
   const evidence=(data.evidence??[]) as Evidence[];
-  const plain=(value:string)=>value.replace(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2} /,"");
-  if(task==="daily"){
-    const lived=evidence.slice().reverse().find(e=>/^(亲历|目击|收到通知)：/.test(plain(e.text)));
-    const record=lived ? plain(lived.text).replace(/^.*?：/,"") : "";
-    return {text:JSON.stringify({diary:record ? "今天想先记下这一件事："+record.replace(/[。]$/,"")+"。" : "今天先写到这里。明天再留一页。",
-      refs:lived?[lived.ref]:[],summaries:lived?[{text:lived.text,refs:[lived.ref]}]:[]})};
-  }
+  if(task==="daily") return localPage(data,true);
   if(task==="express" && data.unconfirmedPast!==true && data.outside!==true){
     const input=typeof data.input==="string"?data.input:"";
     const profile=data.profile as string[];

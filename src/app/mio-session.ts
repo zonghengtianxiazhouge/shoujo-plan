@@ -13,7 +13,7 @@ import { interactionView, BEGIN } from "../interaction/state.ts";
 import { eligible } from "../interaction/work.ts";
 import type { Job } from "../interaction/types.ts";
 import { interactionMock } from "../model/interaction-mock.ts";
-import { townInteractionMock } from "../model/town-mock.ts";
+import { townInteractionMock, townProgramDiary } from "../model/town-mock.ts";
 import { exactLabIntent, mockWishPlanner } from "../model/wish-mock.ts";
 import { exactTownIntent, supportActions, supportPlan } from "../content/town/interventions.ts";
 import type { Support } from "../content/town/interventions.ts";
@@ -48,10 +48,10 @@ export function bindMioSession(engine: SimulationEngine, { config, options, brid
     ordinaryPort = port;
     onlineStory = story;
   }
-  function worker(scope: WorkScope, concurrency = 2) {
+  function worker(scope: WorkScope, concurrency = 2, localDiary = false) {
     if (lifetime.signal.aborted) throw Error("这一局已关闭。");
-    const port = ordinaryPort;
-    const fixture = town ? townInteractionMock : interactionMock;
+    const port = localDiary ? undefined : ordinaryPort;
+    const fixture = town ? (localDiary ? townProgramDiary : townInteractionMock) : interactionMock;
     const defaults = port ? { ...flashSettings, timeoutMs: 45_000 } : mockSettings;
     return new InteractionRunner(engine, options, { defaults, tasks: { story: onlineStory ? {maxOutput:1536} : mockSettings } },
       { mock: fixture, deepseek: port ?? fixture }, concurrency, scope);
@@ -67,13 +67,13 @@ export function bindMioSession(engine: SimulationEngine, { config, options, brid
     return Object.values(interactionView(engine).jobs).some(j => forDay(j,midnightMs) &&
       (j.status === "ready" || j.status === "running" || j.error === "interrupted"));
   }
-  async function settleDay(midnightMs: number, examples: boolean, unavailable: Set<string>) {
+  async function settleDay(midnightMs: number, route: "live" | "model" | "program", unavailable: Set<string>) {
     idle();
-    if (engine.ended || lifetime.signal.aborted || !ordinaryPort && !examples || !pendingDay(midnightMs)) return;
+    if (engine.ended || lifetime.signal.aborted || !ordinaryPort && route === "model" || !pendingDay(midnightMs)) return;
     const scope: WorkScope = {contact:false, accepts:j => forDay(j,midnightMs) && !unavailable.has(j.task) &&
-      (examples || j.task !== "story" || onlineStory), unavailable:j => {unavailable.add(j.task);}};
+      (route === "program" ? j.task === "daily" : route === "live" || j.task !== "story" || onlineStory), unavailable:j => {unavailable.add(j.task);}};
     // Stable commit order also makes a restored boundary reproduce the uninterrupted history.
-    const active = worker(scope,1);
+    const active = worker(scope,1,route === "program");
     dayRunner = active;
     try {
       active.recoverInterrupted(true);
@@ -102,7 +102,7 @@ export function bindMioSession(engine: SimulationEngine, { config, options, brid
   let wishes = planner();
   return { config, engine, ordinary,
     drain: () => work().run(),
-    idle, pendingDay, settleOfflineDay: (midnightMs: number, unavailable = new Set<string>()) => settleDay(midnightMs,false,unavailable),
+    idle, pendingDay, settleOfflineDay: (midnightMs: number, unavailable = new Set<string>(), route: "model" | "program" = "model") => settleDay(midnightMs,route,unavailable),
     interruptOffline() { dayRunner?.close(); },
     deferOfflineThrough(atMs: number) { deferredThrough = Math.max(deferredThrough,atMs); },
     get advancing() { return advancing; },
@@ -127,7 +127,7 @@ export function bindMioSession(engine: SimulationEngine, { config, options, brid
       const unavailable = new Set<string>();
       try {
         await advanceByDay(engine,target,{signal:lifetime.signal,
-          settleDay:at => at > deferredThrough ? settleDay(at,true,unavailable) : undefined});
+          settleDay:at => at > deferredThrough ? settleDay(at,"live",unavailable) : undefined});
         if (!engine.ended && !lifetime.signal.aborted) await work().run();
       } finally { advancing = false; }
     },

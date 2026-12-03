@@ -1,3 +1,4 @@
+import { DAY_MS } from "../core/clock.ts";
 import { initialVirtualTime, OnlineSession, reserveOfflineTarget, resumeCached } from "../app/session.ts";
 import { advanceByDay } from "../adapters/offline-simulation.ts";
 import { SimulationAdvanceError } from "../core/engine.ts";
@@ -47,6 +48,7 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
   let cachedTimeline:TimelineOrigin|undefined;
   const playbackMemory:PlaybackMemory={};
   let cache: keyof typeof cacheNotices = store ? "ready" : "unavailable";
+  let resumeProgramDay = false; // Re-open only an in-flight batch, not an old save's unfinished diaries.
   let offlineMode: "program" | "model" = "program", offlineTarget: number | undefined;
   if (store) {
     try {
@@ -57,6 +59,7 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
           engine = world.restore(saved.snapshot);
           if(saved.transfer)playbackMemory.transfer=saved.transfer;
           cachedTimeline = saved.timeline;
+          resumeProgramDay = saved.offline?.targetMs !== undefined && engine.nowMs % DAY_MS === 0;
           offlineMode = formal ? saved.offline?.mode ?? "program" : "program";
           const target = reserveOfflineTarget(engine,Math.max(0,wall.valueOf() - saved.checkpointWallMs),saved.offline?.targetMs);
           if (!engine.ended && (target > engine.nowMs || saved.offline?.targetMs !== undefined)) offlineTarget = target;
@@ -215,6 +218,7 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
     offlineController = controller;
     waitingForModel = false;
     const unavailable = new Set<string>();
+    const start = current.nowMs;
     const work = advanceByDay(current,target,{signal:controller.signal,
       ...(offlineMode === "model" ? {checkpoint, resumeCurrentDay:true, settleDay:async (midnight: number) => {
         if (!active.pendingDay(midnight)) return;
@@ -222,9 +226,16 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
         if (await active.settleOfflineDay(midnight,unavailable) === "unavailable" && !controller.signal.aborted) {
           batchError = "日记暂未生成，生活已继续。可以在日记页重试。";
         }
+      }} : formal ? {checkpoint,resumeCurrentDay:resumeProgramDay,settleDay:async (midnight:number) => {
+        if (midnight <= start && !resumeProgramDay) return;
+        // New day in this batch: write only the four local diaries. No story,
+        // proactive dialogue, paid provider, or unrelated historical backlog.
+        resumeProgramDay = true;
+        await active.settleOfflineDay(midnight,unavailable,"program");
       }} : {})
     }).then(result => {
       if (controller.signal.aborted || result !== "complete") return;
+      resumeProgramDay = false;
       active.deferOfflineThrough(current.nowMs);
       offlineTarget = undefined;
       checkedRevision = -1;
@@ -274,6 +285,7 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
     async useProgramOffline() {
       if (!waitingForModel) return;
       stopOffline();
+      resumeProgramDay = true;
       offlineMode = "program"; waitingForModel = false;
       checkpoint();
       await continueOffline();
@@ -343,6 +355,7 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
       game?.close(); current = loaded; game = bindGame();
       if(data.transfer)playbackMemory.transfer=data.transfer;else delete playbackMemory.transfer;
       game?.deferOfflineThrough(current.nowMs);
+      resumeProgramDay = false;
       offlineTarget = undefined; offlineMode = "program"; waitingForModel = false;
       stamp="";
       clock = new OnlineSession(current,monotonic()); book = notebookReader(current,life());
