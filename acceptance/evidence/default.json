@@ -1,0 +1,678 @@
+[
+  {
+    "key": "prepare",
+    "minutes": 0,
+    "frames": [
+      {
+        "file": "prepare-0.jpg",
+        "place": "room",
+        "anchor": "desk",
+        "clip": "write",
+        "family": "write",
+        "elapsed": 0.6999999999999998,
+        "at": 0.5866718171155534,
+        "frame": "life",
+        "visible": true,
+        "ink": [],
+        "action": "prepare",
+        "serial": 0,
+        "progress": 0.0007380952380952381,
+        "peers": 0,
+        "partners": [],
+        "position": [
+          -1.39,
+          0,
+          -1.66
+        ],
+        "time": 1796580001550,
+        "rain": false,
+        "rate": 1,
+        "paused": false,
+        "drawCalls": 46,
+        "triangles": 448355,
+        "textures": 8,
+        "geometries": 30,
+        "files": 1,
+        "props": [
+          "prop_ink",
+          "prop_pen",
+          "prop_notes"
+        ]
+      },
+      {
+        "file": "prepare-1.jpg",
+        "place": "room",
+        "anchor": "desk",
+        "clip": "write",
+        "family": "write",
+        "elapsed": 4.300200000000006,
+        "at": 3.59722499822895,
+        "frame": "life",
+        "visible": true,
+        "ink": [],
+        "action": "prepare",
+        "serial": 0,
+        "progress": 0.0024047619047619048,
+        "peers": 0,
+        "partners": [],
+        "position": [
+          -1.39,
+          0,
+          -1.66
+        ],
+        "time": 1796580005050,
+        "rain": false,
+        "rate": 1,
+        "paused": false,
+        "drawCalls": 46,
+        "triangles": 448355,
+        "textures": 8,
+        "geometries": 30,
+        "files": 1,
+        "props": [
+          "prop_ink",
+          "prop_pen",
+          "prop_notes"
+        ]
+      },
+      {
+        "file": "prepare-2.jpg",
+        "place": "room",
+        "anchor": "desk",
+        "clip": "write",
+        "family": "write",
+        "elapsed": 8.200100000000006,
+        "at": 6.838576325958429,
+        "frame": "life",
+        "visible": true,
+        "ink": [
+          "write"
+        ],
+        "action": "prepare",
+        "serial": 0,
+        "progress": 0.00431,
+        "peers": 0,
+        "partners": [],
+        "position": [
+          -1.39,
+          0,
+          -1.66
+        ],
+        "time": 1796580009051,
+        "rain": false,
+        "rate": 1,
+        "paused": false,
+        "drawCalls": 48,
+        "triangles": 448715,
+        "textures": 8,
+        "geometries": 31,
+        "files": 1,
+        "props": [
+          "prop_ink",
+          "prop_pen",
+          "prop_notes"
+        ]
+      }
+    ]
+  },
+  {
+    "key": "street",
+    "minutes": 810.1,
+    "frames": [
+      {
+        "file": "street-0.jpg",
+        "place": "street",
+        "anchor": "walkway",
+        "clip": "walk__steps",
+        "family": "walk",
+        "elapsed": 6.6001,
+        "at": 0.6001000000000003,
+        "frame": "life",
+        "visible": true,
+        "ink": [],
+        "action": "walk",
+        "serial": 17,
+        "progress": 0.006300980392156863,
+        "peers": 0,
+        "partners": [],
+        "position": [
+          -11.565906,
+          0.13,
+          -3.36
+        ],
+        "time": 1796628606427,
+        "rain": false,
+        "rate": 1,
+        "paused": false,
+        "drawCalls": 33,
+        "triangles": 637189,
+        "textures": 8,
+        "geometries": 44,
+        "files": 2,
+        "props": []
+      },
+      {
+        "file": "street-1.jpg",
+        "place": "street",
+        "anchor": "walkway",
+        "clip": "walk__steps",
+        "family": "walk",
+        "elapsed": 10.500100000000005,
+        "at": 4.500100000000005,
+        "frame": "life",
+        "visible": true,
+        "ink": [],
+        "action": "walk",
+        "serial": 17,
+        "progress": 0.010222549019607842,
+        "peers": 0,
+        "partners": [],
+        "position": [
+          -7.899905999999996,
+          0.13,
+          -3.36
+        ],
+        "time": 1796628610427,
+        "rain": false,
+        "rate": 1,
+        "paused": false,
+        "drawCalls": 34,
+        "triangles": 638281,
+        "textures": 8,
+        "geometries": 45,
+        "files": 2,
+        "props": []
+      },
+      {
+        "file": "street-2.jpg",
+        "place": "street",
+        "anchor": "walkway",
+        "clip": "walk__exhale",
+        "family": "walk",
+        "elapsed": 14.300100000000008,
+        "at": 2.3001000000000076,
+        "frame": "life",
+        "visible": true,
+        "ink": [],
+        "action": "walk",
+        "serial": 17,
+        "progress": 0.014144117647058824,
+        "peers": 0,
+        "partners": [],
+        "position": [
+          -4.327905999999992,
+          0.13,
+          -3.36
+        ],
+        "time": 1796628614427,
+        "rain": false,
+        "rate": 1,
+        "paused": false,
+        "drawCalls": 34,
+        "triangles": 638281,
+        "textures": 8,
+        "geometries": 45,
+        "files": 2,
+        "props": []
+      }
+    ]
+  },
+  {
+    "key": "counter",
+    "minutes": 1096.16,
+    "frames": [
+      {
+        "file": "counter-0.jpg",
+        "place": "supermarket",
+        "anchor": "counter",
+        "clip": "buy",
+        "family": "buy",
+        "elapsed": 0.6501999999999969,
+        "at": 0.6767403102248625,
+        "frame": "life",
+        "visible": true,
+        "ink": [],
+        "action": "staples",
+        "serial": 22,
+        "progress": 0.45326666666666665,
+        "peers": 1,
+        "partners": [],
+        "position": [
+          3.3,
+          0.01,
+          4.13
+        ],
+        "time": 1796645775980,
+        "rain": false,
+        "rate": 1,
+        "paused": false,
+        "drawCalls": 53,
+        "triangles": 468035,
+        "textures": 9,
+        "geometries": 74,
+        "files": 3,
+        "props": [
+          "prop_phone"
+        ]
+      },
+      {
+        "file": "counter-1.jpg",
+        "place": "supermarket",
+        "anchor": "counter",
+        "clip": "buy",
+        "family": "buy",
+        "elapsed": 2.3501,
+        "at": 2.4084963316463424,
+        "frame": "life",
+        "visible": true,
+        "ink": [],
+        "action": "staples",
+        "serial": 22,
+        "progress": 0.45826666666666666,
+        "peers": 1,
+        "partners": [],
+        "position": [
+          3.3,
+          0.01,
+          4.13
+        ],
+        "time": 1796645777480,
+        "rain": false,
+        "rate": 1,
+        "paused": false,
+        "drawCalls": 53,
+        "triangles": 468035,
+        "textures": 9,
+        "geometries": 74,
+        "files": 3,
+        "props": [
+          "prop_phone"
+        ]
+      },
+      {
+        "file": "counter-2.jpg",
+        "place": "supermarket",
+        "anchor": "counter",
+        "clip": "buy",
+        "family": "buy",
+        "elapsed": 3.4501000000000013,
+        "at": 3.489674288996143,
+        "frame": "life",
+        "visible": true,
+        "ink": [],
+        "action": "staples",
+        "serial": 22,
+        "progress": 0.4616,
+        "peers": 1,
+        "partners": [],
+        "position": [
+          3.3,
+          0.01,
+          4.13
+        ],
+        "time": 1796645778480,
+        "rain": false,
+        "rate": 1,
+        "paused": false,
+        "drawCalls": 53,
+        "triangles": 468035,
+        "textures": 9,
+        "geometries": 74,
+        "files": 3,
+        "props": [
+          "prop_phone"
+        ]
+      },
+      {
+        "file": "counter-3.jpg",
+        "place": "supermarket",
+        "anchor": "counter",
+        "clip": "buy__thanks",
+        "family": "buy",
+        "elapsed": 6.047100000000001,
+        "at": 2.0108596057687116,
+        "frame": "life",
+        "visible": true,
+        "ink": [],
+        "action": "staples",
+        "serial": 22,
+        "progress": 0.4716,
+        "peers": 1,
+        "partners": [],
+        "position": [
+          3.3,
+          0.01,
+          4.13
+        ],
+        "time": 1796645781480,
+        "rain": false,
+        "rate": 1,
+        "paused": false,
+        "drawCalls": 53,
+        "triangles": 468035,
+        "textures": 9,
+        "geometries": 74,
+        "files": 3,
+        "props": [
+          "prop_phone"
+        ]
+      }
+    ]
+  },
+  {
+    "key": "right",
+    "minutes": 1019,
+    "frames": [
+      {
+        "file": "right-0.jpg",
+        "place": "classroom",
+        "anchor": "desk",
+        "clip": "lesson__prop",
+        "family": "lesson",
+        "elapsed": 87.36167272727273,
+        "at": 0.6379204672453854,
+        "frame": "life",
+        "visible": true,
+        "ink": [
+          "write",
+          "write__axes",
+          "write__origin"
+        ],
+        "action": "morning-class",
+        "serial": 20,
+        "progress": 0.7227547727272727,
+        "peers": 3,
+        "partners": [],
+        "position": [
+          -2.512,
+          0.01,
+          -3.06
+        ],
+        "time": 1796641140363,
+        "rain": false,
+        "rate": 1,
+        "paused": false,
+        "drawCalls": 71,
+        "triangles": 412111,
+        "textures": 10,
+        "geometries": 79,
+        "files": 3,
+        "props": [
+          "prop_notes"
+        ]
+      },
+      {
+        "file": "right-1.jpg",
+        "place": "classroom",
+        "anchor": "desk",
+        "clip": "lesson__prop",
+        "family": "lesson",
+        "elapsed": 91.51177272727274,
+        "at": 4.479959779724298,
+        "frame": "life",
+        "visible": true,
+        "ink": [
+          "write",
+          "write__axes",
+          "write__origin"
+        ],
+        "action": "morning-class",
+        "serial": 20,
+        "progress": 0.7230956818181818,
+        "peers": 3,
+        "partners": [],
+        "position": [
+          -2.512,
+          0.01,
+          -3.06
+        ],
+        "time": 1796641144863,
+        "rain": false,
+        "rate": 1,
+        "paused": false,
+        "drawCalls": 71,
+        "triangles": 412111,
+        "textures": 10,
+        "geometries": 79,
+        "files": 3,
+        "props": [
+          "prop_notes"
+        ]
+      },
+      {
+        "file": "right-2.jpg",
+        "place": "classroom",
+        "anchor": "desk",
+        "clip": "lesson__prop",
+        "family": "lesson",
+        "elapsed": 96.81177272727275,
+        "at": 9.47460085902931,
+        "frame": "life",
+        "visible": true,
+        "ink": [
+          "write",
+          "write__axes",
+          "write__origin"
+        ],
+        "action": "morning-class",
+        "serial": 20,
+        "progress": 0.7234744696969697,
+        "peers": 3,
+        "partners": [],
+        "position": [
+          -2.512,
+          0.01,
+          -3.06
+        ],
+        "time": 1796641149863,
+        "rain": false,
+        "rate": 1,
+        "paused": false,
+        "drawCalls": 71,
+        "triangles": 412111,
+        "textures": 10,
+        "geometries": 79,
+        "files": 3,
+        "props": [
+          "prop_notes"
+        ]
+      },
+      {
+        "file": "right-3.jpg",
+        "place": "classroom",
+        "anchor": "desk",
+        "clip": "lesson__prop",
+        "family": "lesson",
+        "elapsed": 104.26187272727282,
+        "at": 16.723151370623373,
+        "frame": "life",
+        "visible": true,
+        "ink": [
+          "write",
+          "write__axes",
+          "write__origin"
+        ],
+        "action": "morning-class",
+        "serial": 20,
+        "progress": 0.7240426515151516,
+        "peers": 3,
+        "partners": [],
+        "position": [
+          -2.512,
+          0.01,
+          -3.06
+        ],
+        "time": 1796641157363,
+        "rain": false,
+        "rate": 1,
+        "paused": false,
+        "drawCalls": 71,
+        "triangles": 412111,
+        "textures": 10,
+        "geometries": 79,
+        "files": 3,
+        "props": [
+          "prop_notes"
+        ]
+      }
+    ]
+  },
+  {
+    "key": "left",
+    "minutes": 1278,
+    "frames": [
+      {
+        "file": "left-0.jpg",
+        "place": "classroom",
+        "anchor": "desk",
+        "clip": "lesson__prop_left",
+        "family": "lesson",
+        "elapsed": 86.51367994594595,
+        "at": 0.5970002703579214,
+        "frame": "life",
+        "visible": true,
+        "ink": [
+          "write",
+          "write__axes",
+          "write__origin"
+        ],
+        "action": "afternoon-class",
+        "serial": 28,
+        "progress": 0.7162810810810811,
+        "peers": 5,
+        "partners": [],
+        "position": [
+          -2.512,
+          0.01,
+          -3.06
+        ],
+        "time": 1796656680576,
+        "rain": false,
+        "rate": 1,
+        "paused": false,
+        "drawCalls": 95,
+        "triangles": 441455,
+        "textures": 10,
+        "geometries": 97,
+        "files": 3,
+        "props": [
+          "prop_notes"
+        ]
+      },
+      {
+        "file": "left-1.jpg",
+        "place": "classroom",
+        "anchor": "desk",
+        "clip": "lesson__prop_left",
+        "family": "lesson",
+        "elapsed": 90.66377994594596,
+        "at": 4.8195513573992566,
+        "frame": "life",
+        "visible": true,
+        "ink": [
+          "write",
+          "write__axes",
+          "write__origin"
+        ],
+        "action": "afternoon-class",
+        "serial": 28,
+        "progress": 0.7167315315315316,
+        "peers": 5,
+        "partners": [],
+        "position": [
+          -2.512,
+          0.01,
+          -3.06
+        ],
+        "time": 1796656684576,
+        "rain": false,
+        "rate": 1,
+        "paused": false,
+        "drawCalls": 95,
+        "triangles": 441455,
+        "textures": 10,
+        "geometries": 97,
+        "files": 3,
+        "props": [
+          "prop_notes"
+        ]
+      },
+      {
+        "file": "left-2.jpg",
+        "place": "classroom",
+        "anchor": "desk",
+        "clip": "lesson__prop_left",
+        "family": "lesson",
+        "elapsed": 95.96377994594597,
+        "at": 10.040217725246487,
+        "frame": "life",
+        "visible": true,
+        "ink": [
+          "write",
+          "write__axes",
+          "write__origin"
+        ],
+        "action": "afternoon-class",
+        "serial": 28,
+        "progress": 0.7172945945945945,
+        "peers": 5,
+        "partners": [],
+        "position": [
+          -2.512,
+          0.01,
+          -3.06
+        ],
+        "time": 1796656689576,
+        "rain": false,
+        "rate": 1,
+        "paused": false,
+        "drawCalls": 95,
+        "triangles": 441455,
+        "textures": 10,
+        "geometries": 97,
+        "files": 3,
+        "props": [
+          "prop_notes"
+        ]
+      },
+      {
+        "file": "left-3.jpg",
+        "place": "classroom",
+        "anchor": "desk",
+        "clip": "lesson__prop_left",
+        "family": "lesson",
+        "elapsed": 103.41377994594599,
+        "at": 16.95144072446059,
+        "frame": "life",
+        "visible": true,
+        "ink": [
+          "write",
+          "write__axes",
+          "write__origin"
+        ],
+        "action": "afternoon-class",
+        "serial": 28,
+        "progress": 0.7181391891891892,
+        "peers": 5,
+        "partners": [],
+        "position": [
+          -2.512,
+          0.01,
+          -3.06
+        ],
+        "time": 1796656697076,
+        "rain": false,
+        "rate": 1,
+        "paused": false,
+        "drawCalls": 95,
+        "triangles": 441455,
+        "textures": 10,
+        "geometries": 97,
+        "files": 3,
+        "props": [
+          "prop_notes"
+        ]
+      }
+    ]
+  }
+]

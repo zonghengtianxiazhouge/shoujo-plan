@@ -1,0 +1,48 @@
+name: PR 33 private pack (70de4f1)
+on:
+  push:
+    branches: [codex/pr33-private-check]
+permissions:
+  contents: read
+jobs:
+  pack:
+    if: github.event.repository.private
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          path: checks
+          sparse-checkout: acceptance
+          persist-credentials: false
+      - uses: actions/checkout@v6
+        with:
+          path: source
+          ref: 70de4f1d1d794af57be0dd1b59268f8af85339eb
+          fetch-depth: 0
+          lfs: true
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Build from exact PR head and verify parity with the offline Windows test
+        working-directory: source
+        run: |
+          git rev-parse HEAD
+          git lfs pull
+          python3 ../checks/acceptance/pr33.py check
+          npm ci
+          npm run pack:3d
+          python3 ../checks/acceptance/pr33.py zip
+          diff -u ../checks/acceptance/evidence/SHA256SUMS.txt dist/acceptance/SHA256SUMS.txt
+          cp -r ../checks/acceptance/evidence dist/acceptance/edge-test
+          cp ../checks/acceptance/default.mjs dist/acceptance/edge-test/
+          cat dist/acceptance/SOURCE.txt >> "$GITHUB_STEP_SUMMARY"
+          head -n 1 dist/acceptance/SHA256SUMS.txt >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: shoujo-pr33-70de4f1-offline
+          path: source/dist/acceptance/
+          retention-days: 30
+          if-no-files-found: error
