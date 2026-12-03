@@ -164,19 +164,19 @@ async function checkNavigation(page) {
 
   const start = Date.parse(await page.locator("#time").getAttribute("datetime"));
   await go(page, "town");
-  await page.locator("#town-search").fill("普通小说");
+  await page.locator("#town-search").fill("书店");
   const result = page.locator("#town-map-results button");
   assert.equal(await result.count(), 1);
   assert.equal(await result.getAttribute("data-map-result"), "bookstore");
   await result.click();
   const book = page.locator("#town-map-detail");
-  assert.match(await book.innerText(), /普通小说\s*35\s*元/);
+  assert.equal(await book.innerText(), "镇上书店");
   await go(page, "people");
   const rate = await page.locator("#speed option:checked").evaluate(option => Number(option.textContent.replace("×", "")));
   await page.clock.runFor(2500);
   assert.equal(Date.parse(await page.locator("#time").getAttribute("datetime")) - start, 2500 * rate);
   await go(page, "town");
-  assert.equal(await page.locator("#town-search").inputValue(), "普通小说");
+  assert.equal(await page.locator("#town-search").inputValue(), "书店");
   assert.ok(await book.isVisible());
   assert.match(await book.locator("h2").innerText(), /镇上书店/);
   await page.locator("#town-search").fill("");

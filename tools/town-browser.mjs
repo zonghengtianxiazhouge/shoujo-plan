@@ -141,9 +141,9 @@ try {
   await page.screenshot({path:out+"/opening.png"});
   await go(page,"town");
   await page.locator('[data-map-place="cinema"]').waitFor();
-  await page.locator("#town-search").fill("普通小说");
+  await page.locator("#town-search").fill("书店");
   await page.locator('[data-map-result="bookstore"]').click();
-  await page.locator("#town-map-detail").filter({hasText:/普通小说\s*35\s*元/}).waitFor();
+  await page.locator("#town-map-detail").filter({hasText:"镇上书店"}).waitFor();
   await page.setViewportSize({width:390,height:844});
   await page.screenshot({path:out+"/town-mobile.png"});
   await page.setViewportSize({width:1440,height:900});
