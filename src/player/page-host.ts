@@ -21,6 +21,7 @@ export interface PageHost {
 interface PageHostOptions {
   axis?: Axis;
   swipe?: boolean;
+  available?(id: string): boolean;
   onNavigate?(id: string): void;
   onPreview?(from: string, to: string, progress: number): void;
 }
@@ -48,6 +49,7 @@ export function createPageHost(host: HTMLElement, pages: readonly Page[], initia
   const first = entries.get(initial);
   if (!first || entries.size !== pages.length) throw new Error("页面编号必须唯一，并包含初始页面");
 
+  const available = (id: string) => options.available?.(id) ?? true;
   const doc = host.ownerDocument;
   const horizontal = options.axis === "x";
   const scroll = new Map<HTMLElement, number>();
@@ -164,7 +166,9 @@ export function createPageHost(host: HTMLElement, pages: readonly Page[], initia
       drag = { origin, frame: new Map(), width: Math.max(1, host.clientWidth), target: undefined };
     }
     if (!drag) return;
-    const target = order[current.index - Math.sign(dx)];
+    const step = -Math.sign(dx);
+    let target = step === 0 ? undefined : order[current.index + step];
+    while (target && !available(target.id)) target = order[target.index + step];
     const changed = starting || target !== drag.target;
     drag.target = dx === 0 ? undefined : target;
     if (motion.quiet()) return;
@@ -185,14 +189,15 @@ export function createPageHost(host: HTMLElement, pages: readonly Page[], initia
     if (!drag) return;
     const fling = Math.abs(dx) >= 24 && Math.sign(velocity) === Math.sign(dx) && Math.abs(velocity) >= 0.5;
     const target = released && (Math.abs(dx) >= drag.width * 0.25 || fling) ? drag.target : undefined;
+    const next = target && available(target.id) ? target : undefined;
     if (motion.quiet()) {
       clearDrag();
-      if (target) current = target;
+      if (next) current = next;
       settle();
     } else {
-      transition(target ?? current);
+      transition(next ?? current);
     }
-    if (target) options.onNavigate?.(target.id);
+    if (next) options.onNavigate?.(next.id);
     else options.onPreview?.(current.id, current.id, 0);
   }
 
@@ -201,7 +206,7 @@ export function createPageHost(host: HTMLElement, pages: readonly Page[], initia
     get active() { return current.id; },
     show(id) {
       const next = entries.get(id);
-      if (!destroyed && next && (next !== current || drag)) transition(next);
+      if (!destroyed && next && available(next.id) && (next !== current || drag)) transition(next);
     },
     destroy() {
       if (destroyed) return;

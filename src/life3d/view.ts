@@ -38,8 +38,7 @@ export const mountLife:MountObserver=(page,heading,memory)=>{
         <div class="scene-location">${icon("place")} <span></span></div>
         <strong id="scene-action"></strong>
       </div>
-    </figcaption>
-    <p class="scene-ending" role="status" hidden></p>`;
+    </figcaption>`;
   page.prepend(figure);
   const by=<T extends HTMLElement=HTMLElement>(s:string)=>figure.querySelector<T>(s)!;
   const canvas=by<HTMLCanvasElement>("canvas"), notice=by(".scene-notice"), quality=by<HTMLSelectElement>("select");
@@ -50,7 +49,7 @@ export const mountLife:MountObserver=(page,heading,memory)=>{
     notice.hidden=!text;setText(by(".scene-notice p"),text);by(".scene-notice button").hidden=!failed;
   }
   function stop() {
-    cancelAnimationFrame(request);request=0;prev=0;
+    cancelAnimationFrame(request);request=0;prev=0;stage?.clearReply();
   }
   function failure(error:unknown, help="场景暂时无法显示，可以切到文字继续。") {
     stop();failed=true;
@@ -104,10 +103,6 @@ export const mountLife:MountObserver=(page,heading,memory)=>{
       setText(by(".scene-location span"),journey ? journey.labels[journey.leg]+" → "+journey.labels[journey.leg+1] : last.place);
       // The observation names the actual activity, not an approximate animation.
       setText(by("#scene-action"),shot.private ? "浴室门关着" : last.people[0].activity);
-      // Until the shared ending screen exists, keep the existing outcome visible in either view.
-      const ending=page.querySelector<HTMLElement>("#life-ending"), banner=by(".scene-ending");
-      const outcome=ending && !ending.hidden ? ending.textContent??"" : "";
-      banner.hidden=!outcome;setText(banner,outcome);
       if(!request)request=requestAnimationFrame(render);
     }catch(e){failure(e);}
   }
@@ -122,8 +117,8 @@ export const mountLife:MountObserver=(page,heading,memory)=>{
   for(const b of lensButtons)b.onclick=()=>{requestedLens=b.dataset.lens as Framing;frameChoice();};
   quality.onchange=()=>stage?.quality(quality.value==="high");
   const zoom=by<HTMLButtonElement>("#scene-zoom");zoom.hidden=!document.fullscreenEnabled;
-  zoom.onclick=()=>{if(document.fullscreenElement)void document.exitFullscreen();else void figure.requestFullscreen();};
-  figure.onfullscreenchange=()=>{
+  zoom.onclick=()=>{if(document.fullscreenElement)void document.exitFullscreen();else void page.requestFullscreen();};
+  page.onfullscreenchange=()=>{
     zoom.title=document.fullscreenElement?"退出全屏":"全屏观察";zoom.setAttribute("aria-label",zoom.title);
   };
   canvas.addEventListener("webglcontextlost",()=>failure(null,"画面已中断，可以切到文字继续，或刷新后重试。"));

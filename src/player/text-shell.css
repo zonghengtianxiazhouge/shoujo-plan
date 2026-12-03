@@ -1,5 +1,6 @@
 /* The reading surfaces stay opaque. The frame, navigation and small controls share the glass finish. */
-html[data-text-shell] {
+html[data-text-shell],
+html:has(#player.town-opening) {
   --ui-bg: #e4ecf4;
   --ui-workspace: #f1f5f9;
   --ui-surface: #fff;
@@ -71,6 +72,16 @@ html[data-text-shell][data-theme="dark"] {
   --ui-control-shadow: inset 0 1px 0 var(--ui-highlight), 0 2px 4px #07142038;
   --ui-lens-shadow: inset 0 1.5px 1px #e8f7ff55, inset 0 -1.5px 2px #152f4380, 0 3px 7px -2px #040e1b70;
   color-scheme: dark;
+}
+@media (prefers-color-scheme: dark) {
+  html:has(#player.town-opening) {
+    --ui-bg: #132130; --ui-ink: #e8f0f6; --ui-muted: #afc1d0; --ui-line: #3c5164;
+    --ui-haze: #24384b; --ui-sky: #304d68; --ui-rail: #223548db; --ui-button: #98c9ea; --ui-on-button: #132e42;
+    --ui-highlight: #d8edff26;
+    --ui-frame-shadow: inset 0 1px 0 var(--ui-highlight), 0 2px 4px #06101c36, 0 13px 38px -12px #06101c9c;
+    --ui-control-shadow: inset 0 1px 0 var(--ui-highlight), 0 2px 4px #07142038;
+    color-scheme: dark;
+  }
 }
 html[data-text-shell][data-text-size="large"] { --ui-body-size: 18px; --ui-prose-size: 24px; }
 html[data-text-shell] body { margin: 0; min-width: 320px; background: var(--ui-bg); color: var(--ui-ink); font: var(--ui-body-size)/1.65 var(--font); }
@@ -470,7 +481,7 @@ html[data-text-shell] #panel.power-dialog {
   .shell-navigation button .icon { width: 17px; height: 17px; }
   .shell-navigation .liquid-indicator { border-radius: 12px; }
   .shell-navigation button:focus-visible,.settings-menu button:focus-visible { outline-offset: -3px; }
-  .text-shell[data-nav-open] .shell-navigation { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); }
+  .text-shell[data-nav-open] .shell-navigation { display: grid; grid-template-columns: repeat(auto-fit,minmax(70px,1fr)); }
   .text-shell[data-nav-open] .shell-navigation button { min-width: 0; }
   .shell-header h1 { font-size: 18px; letter-spacing: .055em; }
   .text-shell .mobile-nav-toggle,.text-shell .mobile-power { display: inline-flex; }
@@ -562,7 +573,7 @@ html[data-text-shell] #panel.power-dialog {
   .sidebar-bottom { padding-top: 12px; }
 }
 @media (max-height: 420px) and (max-width: 900px) {
-  .text-shell[data-nav-open] .shell-navigation { grid-template-columns: repeat(7,minmax(0,1fr)); }
+  .text-shell[data-nav-open] .shell-navigation { grid-template-columns: repeat(auto-fit,minmax(48px,1fr)); }
   .text-shell[data-nav-open] .shell-navigation button .icon { display: none; }
   .shell-header { min-height: 44px; }
   .reply-preview p { -webkit-line-clamp: 1; }
@@ -613,3 +624,50 @@ html[data-text-shell][data-motion="reduced"] .text-shell button:enabled:is(:hove
 }
 
 @media(max-width:370px) { .inspector-metrics { grid-template-columns:minmax(0,1fr); } }
+
+/* Outside the text renderer, shared by both observation views. */
+.observation-reviews > section { margin: 0 auto 12px; max-width: var(--ui-wide); }
+[data-3d] > .observation-reviews:has(> section:not([hidden])) { position:absolute; z-index:3; inset:18% max(14px,12%) auto; max-height:65%; overflow:auto; }
+.observation-reviews h2 { font:600 clamp(19px,2.5vw,28px)/1.45 var(--serif); margin:0 0 8px; }
+[data-3d] .observation-reviews > section {background:var(--ui-surface);box-shadow:var(--ui-control-shadow);}
+/* Keep the return note to one side and out of the way of the scene caption. */
+[data-3d] > .observation-reviews:has(> #offline-review:not([hidden])) {
+  --recap-inset:clamp(12px,2.2%,32px);
+  inset:auto auto clamp(62px,12%,104px) var(--recap-inset);
+  width:min(23rem, calc(100% - 2 * var(--recap-inset)));
+  max-height:min(46%, 19rem); border-radius:var(--ui-control-radius);
+}
+[data-3d] .observation-reviews > #offline-review { margin:0; }
+#page-observe[data-3d]:fullscreen > .observation-reviews:has(> #offline-review:not([hidden])) {
+  bottom:clamp(132px,28dvh,215px);
+}
+
+.observe-inspection { margin: 12px auto; max-width:var(--ui-wide); border:1px solid var(--ui-line); border-radius:var(--ui-control-radius); background:var(--ui-surface); color:var(--ui-strong); }
+.observe-inspection > summary { cursor:pointer; padding:10px 14px; font-size:14px; }
+.observe-inspection .person-inspector { padding: 0 14px 12px; margin:0; }
+[data-3d] > .observe-inspection { position:absolute; z-index:2; right:14px; bottom:14px; margin:0; max-width:calc(100% - 28px); }
+[data-3d] > .observe-inspection[open] { width:min(540px,calc(100% - 28px)); max-height:68%; overflow:auto; overscroll-behavior:contain; box-shadow:var(--ui-control-shadow); }
+
+/* Shared scene speech. The transcript is a reader, never a second route or composer. */
+#conversation-history { position:relative; flex:none; align-self:center; color:var(--ui-strong); }
+.talk-unread { position:absolute; top:4px; right:3px; width:7px; height:7px; border-radius:50%; background:var(--ui-accent); }
+.scene-reply { position:sticky; top:0; z-index:3; width:fit-content; max-width:min(38rem,92%); margin:0 auto 12px 0;
+  display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:start; gap:2px 12px; padding:10px 15px;
+  border:1px solid var(--ui-line); border-radius:18px 18px 18px 5px; background:var(--ui-surface); color:var(--ui-ink); box-shadow:var(--ui-card-shadow); }
+.scene-reply strong { font-size:.84rem; color:var(--ui-strong); }
+.scene-reply p { grid-row:2; margin:0; max-height:clamp(3rem,22dvh,11rem); overflow:auto; overscroll-behavior:contain;
+  white-space:pre-wrap; overflow-wrap:anywhere; line-height:1.65; }
+.scene-reply button { grid-column:2; grid-row:1/3; }
+#page-observe[data-3d] .scene-reply { position:absolute; top:clamp(3.8rem,12%,6rem); left:clamp(10px,3%,36px); margin:0; z-index:2; }
+html[data-text-shell] .scene-talk-log { width:min(38rem,calc(100vw - 24px)); max-height:80dvh; color:var(--ui-ink); background:var(--ui-surface);
+  inset:auto 0 clamp(64px,12dvh,108px); margin:0 auto; max-height:min(54dvh,32rem);
+  border:1px solid var(--ui-line); border-radius:var(--ui-radius);
+  padding:clamp(12px,2vw,20px); box-shadow:var(--ui-frame-shadow); }
+.scene-talk-log::backdrop { background:color-mix(in srgb,var(--ui-bg) 24%,transparent); }
+html[data-text-shell] .scene-talk-log[open] { display:flex; flex-direction:column; }
+.scene-talk-log header { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.scene-talk-log h2 { margin:0; font:600 1.3rem var(--serif); }
+#talk-scroll { overflow:auto; min-height:0; max-height:44dvh; margin-block:10px 0; padding:3px 5px; overscroll-behavior:contain; }
+#conversation-note:empty { display:none; }
+:is(#life-scene,#page-observe):fullscreen .shell-compose { position:absolute; left:0; bottom:0; width:100%; z-index:3; background:var(--ui-surface); }
+:is(#life-scene,#page-observe):fullscreen figcaption { bottom:clamp(90px,20dvh,165px); }

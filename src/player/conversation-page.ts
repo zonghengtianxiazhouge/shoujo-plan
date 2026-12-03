@@ -1,63 +1,125 @@
 import type { PlayerRuntime } from "./runtime.ts";
-import { element, pageSection, setText, timeLabel, dateLabel } from "./reading-pages.ts";
+import { element, setText, timeLabel, dateLabel } from "./reading-elements.ts";
+import { icon } from "./icons.ts";
 
-export function createConversationPage(world:PlayerRuntime,redraw:()=>void) {
-  const node=pageSection("conversation");node.classList.add("conversation-page");node.setAttribute("aria-label","交流");
-  const heading=element("header","page-heading conversation-heading");heading.append(element("h2","","交流"));
-  const thread=element("div","conversation-list");thread.id="thread";thread.setAttribute("role","log");thread.setAttribute("aria-label","交流记录");thread.setAttribute("aria-live","off");
-  const note=element("p","inline-notice");note.id="conversation-note";note.setAttribute("role","status");
-  const announcement=element("p","sr-only");announcement.setAttribute("aria-live","polite");
-  node.append(heading,thread,note,announcement);
-  let lastKey="",knownReply="",first=true;
-  const messages=new Map<string,HTMLElement>();
-  const jump=element("button","new-reply-button","新消息");jump.type="button";jump.hidden=true;node.append(jump);
-  jump.onclick=()=>{node.scrollTop=node.scrollHeight;jump.hidden=true;};
-  node.addEventListener("scroll",()=>{if(node.scrollHeight-node.scrollTop-node.clientHeight<100)jump.hidden=true;},{passive:true});
-  async function retry(owner:string) {
-    if(world.busy||world.ended||world.catchingUp)return;
-    try {
-      world.activate();const task=world.interact(g=>g.retryConversation(owner));setText(note,"重试中…");redraw();
-      await task;setText(note,"");
-    } catch {setText(note,"暂时无法重试，请稍后再试。");}
-    finally {redraw();}
+type Turns=ReturnType<NonNullable<PlayerRuntime["game"]>["journal"]>["conversation"];
+type Message={id:string;owner:string;at:number;speaker:"player"|"mio"|"status";text:string;delivery:string;retry:boolean};
+
+/** Session-local presentation: only a committed reply can create a bubble. Boot, restore and
+ * offline catch-up establish baselines. No view event submits or settles a world input. */
+export function sceneConversation(world:PlayerRuntime,scene:HTMLElement,footer:HTMLElement,redraw:()=>void) {
+  footer.innerHTML=`<form id="dialogue" class="dialogue-composer" autocomplete="off">
+    <button type="button" id="conversation-history" class="icon-button" title="交流记录" aria-label="交流记录" aria-haspopup="dialog" aria-controls="conversation-log">${icon("history")}<span class="talk-unread" hidden></span></button>
+    <label for="words" class="sr-only">和澪说句话</label><textarea id="words" rows="1" placeholder="和澪说点什么…" maxlength="240"></textarea>
+    <button type="submit" class="send-button">${icon("send")}<span>发送</span></button></form>
+    <p id="composer-status" class="composer-status" role="status"></p><button type="button" class="text-button" id="retry-send" hidden>发送失败，点击重试</button>`;
+  const bubble=element("aside","scene-reply");bubble.id="reply-preview";bubble.hidden=true;bubble.dataset.noSwipe="";
+  bubble.innerHTML='<strong>澪</strong><p tabindex="0"></p><button type="button" class="text-button" aria-label="收起这条回复">收起</button>';
+  const log=element("dialog","scene-talk-log");log.id="conversation-log";log.dataset.noSwipe="";log.setAttribute("aria-labelledby","conversation-title");
+  log.innerHTML=`<header><h2 id="conversation-title">交流记录</h2><button type="button" id="conversation-close" class="ui-button" autofocus>关闭</button></header>
+    <div id="talk-scroll" tabindex="0" role="region" aria-label="消息列表"><p id="talk-empty" class="muted">还没有交流记录。</p>
+    <div id="thread" class="conversation-list" role="log" aria-live="off" aria-label="交流记录"></div></div>
+    <button type="button" class="new-reply-button" hidden>新消息</button><p id="conversation-note" class="inline-notice" role="status"></p>`;
+  const announce=element("span","sr-only");announce.setAttribute("role","status");
+  scene.prepend(bubble);scene.append(log,announce);
+  const form=footer.querySelector<HTMLFormElement>("#dialogue")!,input=form.querySelector("textarea")!,send=form.querySelector<HTMLButtonElement>(".send-button")!;
+  const openButton=form.querySelector<HTMLButtonElement>("#conversation-history")!,dot=openButton.querySelector<HTMLElement>("span.talk-unread")!;
+  const status=footer.querySelector<HTMLElement>("#composer-status")!,resend=footer.querySelector<HTMLButtonElement>("#retry-send")!;
+  const scroll=log.querySelector<HTMLElement>("#talk-scroll")!,thread=log.querySelector<HTMLElement>("#thread")!,note=log.querySelector<HTMLElement>("#conversation-note")!;
+  const jump=log.querySelector<HTMLButtonElement>(".new-reply-button")!,empty=log.querySelector<HTMLElement>("#talk-empty")!;
+  let previous:Turns|undefined,known=new Set<string>(),bubbleText="",sending=false,owner="",suppress=false;
+  let rendered:Turns|undefined,disabledLast=false;
+  const nodes=new Map<string,HTMLElement>();
+  const disabled=()=>world.busy||world.ended||world.catchingUp;
+  const bottom=()=>{scroll.scrollTop=scroll.scrollHeight;jump.hidden=true;};
+  const atBottom=()=>scroll.scrollHeight-scroll.scrollTop-scroll.clientHeight<48;
+  const setUnread=(v:boolean)=>{dot.hidden=!v;openButton.setAttribute("aria-label",v?"交流记录，有新回复":"交流记录");};
+  function dismiss(){bubbleText="";setText(bubble.querySelector("p")!,"");bubble.hidden=true;setUnread(false);}
+  bubble.querySelector("button")!.onclick=()=>{dismiss();openButton.focus({preventScroll:true});};
+  openButton.onclick=()=>{if(log.open)return;dismiss();log.showModal();rendered=undefined;renderLog(world.game!.journal().conversation);bottom();};
+  log.querySelector<HTMLButtonElement>("#conversation-close")!.onclick=()=>log.close();
+  jump.onclick=bottom;scroll.onscroll=()=>{if(atBottom())jump.hidden=true;};
+  async function retry(id:string) {
+    if(disabled()||!world.game?.journal().conversation.some(t=>t.id===id&&t.retry))return;
+    try{world.activate();const task=world.interact(g=>g.retryConversation(id));setText(note,"正在重试…");redraw();await task;setText(note,"");}
+    catch{setText(note,"暂时无法重试，请稍后再试。");}finally{redraw();}
   }
-  type Message={id:string;owner:string;at:number;speaker:"player"|"mio";text:string;delivery:string;retry:boolean};
-  function refresh(active:boolean) {
-    const journal=world.game!.journal();
-    const rows:Message[]=[];
-    for(const turn of journal.conversation){
-      if(turn.input!==null)rows.push({id:turn.id+"-input",owner:turn.id,at:turn.at,speaker:"player",text:turn.input,delivery:turn.delivery,retry:turn.retry});
-      if(turn.reply)rows.push({id:turn.id+"-reply",owner:turn.id,at:turn.reply.at,speaker:"mio",text:turn.reply.text,delivery:"",retry:false});
+  function renderLog(turns:Turns){
+    const locked=disabled();if(!log.open||turns===rendered&&disabledLast===locked)return;
+    rendered=turns;disabledLast=locked;const pinned=atBottom(),top=scroll.scrollTop,rows:Message[]=[];
+    for(const t of turns){
+      if(t.input!==null||t.retry&&!t.reply)rows.push({id:t.id+"-input",owner:t.id,at:t.at,speaker:t.input!==null?"player":"status",text:t.input??"",delivery:t.delivery,retry:t.retry});
+      if(t.reply)rows.push({id:t.id+"-reply",owner:t.id,at:t.reply.at,speaker:"mio",text:t.reply.text,delivery:"",retry:false});
     }
-    rows.sort((a,b)=>a.at-b.at);
-    const disabled=world.busy||world.ended||world.catchingUp;
-    const key=JSON.stringify([rows,disabled]);if(key===lastKey)return;lastKey=key;
-    const top=node.scrollTop,atEnd=node.scrollHeight-node.scrollTop-node.clientHeight<100;
-    const visibleIds=new Set(rows.map(m=>m.id));
-    for(const [id,message] of messages){if(!visibleIds.has(id)){message.remove();messages.delete(id);}}
-    for(let index=0;index<rows.length;index++){
-      const message=rows[index]!;let entry=messages.get(message.id);
-      if(!entry){
-        entry=element("article","message message-"+message.speaker);entry.dataset.messageId=message.id;
-        const button=element("button","ui-button retry-conversation","重试");
-        button.type="button";button.onclick=()=>void retry(message.owner);
-        entry.append(element("div","message-meta"),element("p","message-text"),element("p","message-delivery"),button);messages.set(message.id,entry);
+    rows.sort((a,b)=>a.at-b.at);empty.hidden=!!rows.length;
+    const ids=new Set(rows.map(m=>m.id));
+    for(const [id,node] of nodes)if(!ids.has(id)){node.remove();nodes.delete(id);}
+    rows.forEach((m,i)=>{
+      let row=nodes.get(m.id);
+      if(!row){
+        row=element("article","message message-"+m.speaker);row.dataset.messageId=m.id;
+        const button=element("button","ui-button retry-conversation","重试");button.type="button";button.onclick=()=>void retry(m.owner);
+        row.append(element("div","message-meta"),element("p","message-text"),element("p","message-delivery"),button);nodes.set(m.id,row);
       }
-      const meta=entry.children[0] as HTMLElement,body=entry.children[1] as HTMLElement,delivery=entry.children[2] as HTMLElement;
-      const date=new Date(message.at).toISOString().slice(0,10);
-      setText(meta,`${message.speaker==="player"?"你":"澪"}　${dateLabel(date)} ${timeLabel(message.at)}`);
-      setText(body,message.text);setText(delivery,message.delivery);delivery.hidden=!message.delivery;
-      const button=entry.children[3] as HTMLButtonElement;
-      button.hidden=!message.retry;button.disabled=disabled;
-      if(thread.children[index]!==entry)thread.insertBefore(entry,thread.children[index]??null);
-    }
-    const latest=rows.filter(m=>m.speaker==="mio").at(-1),newReply=latest&&latest.id!==knownReply;
-    if(newReply&&!first){setText(announcement,"澪有了一条新回复。" + (active?latest.text:""));if(!atEnd)jump.hidden=false;}
-    knownReply=latest?.id??"";
-    if(first||atEnd){if(active)node.scrollTop=node.scrollHeight;}else node.scrollTop=top;
-    first=false;
+      const [meta,body,receipt,button]=Array.from(row.children) as [HTMLElement,HTMLElement,HTMLElement,HTMLButtonElement];
+      setText(meta,`${m.speaker==="player"?"你":m.speaker==="mio"?"澪":"交流状态"}　${dateLabel(new Date(m.at).toISOString().slice(0,10))} ${timeLabel(m.at)}`);
+      setText(body,m.text);body.hidden=!m.text;setText(receipt,m.delivery);receipt.hidden=!m.delivery;button.hidden=!m.retry;button.disabled=locked;
+      if(thread.children[i]!==row)thread.insertBefore(row,thread.children[i]??null);
+    });
+    if(pinned)bottom();else scroll.scrollTop=top;
   }
-  return {node,refresh,reset(){messages.clear();thread.replaceChildren();lastKey=knownReply="";first=true;jump.hidden=true;setText(note,"");},
-    latest(){return world.game!.journal().conversation.filter(t=>t.reply).sort((a,b)=>a.reply!.at-b.reply!.at).at(-1);},
-    bottom(){node.scrollTop=node.scrollHeight;jump.hidden=true;}};
+  input.oninput=()=>{resend.hidden=true;input.style.height="auto";input.style.height=Math.min(input.scrollHeight,130)+"px";};
+  input.onkeydown=e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing&&e.keyCode!==229){e.preventDefault();form.requestSubmit();}};
+  resend.onclick=()=>form.requestSubmit();
+  form.onsubmit=async e=>{
+    e.preventDefault();const words=input.value.trim();if(!words||sending||disabled())return;
+    const game=world.game!,before=new Set(game.journal().conversation.map(t=>t.id));
+    sending=true;owner="";resend.hidden=true;setText(status,"发送中…");
+    try{world.activate();const job=world.interact(g=>g.say(words));redraw();await job;}
+    catch{/* An exception after recording still belongs to that original turn. */}
+    finally{
+      if(world.game===game){
+        const turn=game.journal().conversation.find(t=>!before.has(t.id)&&t.input===words);
+        if(turn){owner=turn.id;input.value="";input.style.height="";setText(status,turn.delivery);}
+        else{setText(status,"");resend.hidden=false;}
+      }
+      sending=false;redraw();
+    }
+  };
+  // The fullscreen target (scene or its figure) excludes the workspace footer. Move the same controls
+  // (not a duplicate form or a second session) so fullscreen works without losing drafts.
+  const home=document.createComment("scene composer");footer.before(home);
+  function fullscreen(){
+    const figure=document.fullscreenElement;
+    if(figure&&scene.contains(figure)){figure.append(bubble,footer,log);}
+    else{scene.prepend(bubble);scene.append(log);home.after(footer);}
+  }
+  document.addEventListener("fullscreenchange",fullscreen);
+  function refresh(active:boolean) {
+    const turns=world.game!.journal().conversation;
+    if(world.catchingUp||document.hidden)suppress=true;
+    const quiet=suppress;
+    let fresh:Turns[number]|undefined;
+    if(turns!==previous){
+      const ids=new Set<string>();
+      for(const t of turns)if(t.reply){ids.add(t.id);if(previous&&!quiet&&!known.has(t.id)&&(!fresh||t.reply.at>=fresh.reply!.at))fresh=t;}
+      previous=turns;known=ids;
+    }
+    if(fresh?.reply){
+      if(log.open){if(!atBottom())jump.hidden=false;}
+      else{bubbleText=fresh.reply.text;setUnread(true);}
+      setText(announce,"澪："+fresh.reply.text);
+    }
+    if(!world.catchingUp&&!document.hidden)suppress=false;
+    bubble.hidden=!bubbleText||!active||log.open||world.catchingUp;setText(bubble.querySelector("p")!,bubbleText);
+    if(owner&&!sending){const t=turns.find(t=>t.id===owner);setText(status,t?.delivery??"");}
+    input.disabled=send.disabled=sending||disabled();resend.disabled=input.disabled;
+    setText(send.querySelector("span")!,sending?"发送中":"发送");
+    renderLog(turns);
+    return active&&!log.open&&!quiet?fresh?.reply?.at:undefined;
+  }
+  return {refresh,reset(){
+    previous=rendered=undefined;known.clear();dismiss();suppress=false;owner="";resend.hidden=true;
+    setText(status,"");setText(note,"");setText(announce,"");if(log.open)log.close();nodes.clear();thread.replaceChildren();jump.hidden=true;
+  },suspend(){suppress=true;dismiss();},destroy(){document.removeEventListener("fullscreenchange",fullscreen);}};
 }

@@ -160,7 +160,7 @@ test("每天在实际 22:10 结算处才产生四人的数值摘录；跨日、�
   engine.advanceVirtual(1);
   const four=read(true);
   assert.equal(four.length,4);assert.ok(four.every(r=>r.atMs===review && r.visibility==="transparent"));
-  assert.match(JSON.stringify(four),/朝仓澪.*饱腹.*对神明的信任/);assert.equal(read(false).length,0);
+  assert.match(JSON.stringify(four),/朝仓澪.*饱腹.*对你的信任/);assert.equal(read(false).length,0);
   const restored=town.restore(engine.snapshot());restored.advanceVirtual(DAY_MS);
   const records=townChronicle(restored,life).between(start,restored.nowMs,true).filter(r=>r.id==="life.portrait");
   assert.equal(records.length,8);
@@ -197,9 +197,9 @@ test("神明信任采用实际交流结算、一轮只记一次且不向普通�
     const receipt=turn.receipt!;
     assert.ok(receipt.trustChange>0);
     const archive=townChronicle(e,town.config.life);
-    const trust=(all:boolean)=>archive.between(start,e.nowMs,all).filter(row=>row.id==="life.change"&&String(row.payload).startsWith("澪对神明的信任"));
+    const trust=(all:boolean)=>archive.between(start,e.nowMs,all).filter(row=>row.id==="life.change"&&String(row.payload).startsWith("澪对你的信任"));
     assert.deepEqual(trust(false),[]);
-    assert.deepEqual(trust(true),[{atMs:receipt.at,kind:"note",id:"life.change",visibility:"transparent",payload:"澪对神明的信任+"+receipt.trustChange}]);
+    assert.deepEqual(trust(true),[{atMs:receipt.at,kind:"note",id:"life.change",visibility:"transparent",payload:"澪对你的信任+"+receipt.trustChange}]);
   }finally{session.close();}
 });
 

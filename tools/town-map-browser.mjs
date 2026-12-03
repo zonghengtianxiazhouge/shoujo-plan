@@ -123,7 +123,7 @@ async function explore(page, screenshot) {
   await screenshot(page, "school-desktop");
   const school = await camera(page);
   assert.ok(school.width < fitted.width);
-  await go(page, "conversation");
+  await go(page, "observe");
   await go(page, "town");
   assert.deepEqual(await camera(page), school);
   assert.match(await detail(page).locator("h2").innerText(), /学校图书馆/);
@@ -253,10 +253,10 @@ async function touchMap(page, screenshot) {
     await swipe(x, y);
     assert.ok(distance(await camera(page), zoomed) > 1);
     assert.equal(await page.locator("#player").getAttribute("data-page"), "town", "地图上单指和双指都不会翻页");
-    await go(page, "people");
-    const center = await visibleCenter(page.locator("#page-people"));
+    await go(page, "diary");
+    const center = await visibleCenter(page.locator("#page-diary"));
     await swipe(center.x, center.y);
-    assert.equal(await page.locator("#player").getAttribute("data-page"), "diary", "地图外仍可正常横向翻页");
+    assert.equal(await page.locator("#player").getAttribute("data-page"), "archive", "地图外仍可正常横向翻页");
   } finally { await session.detach(); }
 
   await page.setViewportSize({ width: 320, height: 568 });

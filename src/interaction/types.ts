@@ -30,6 +30,8 @@ export type MemoryPolicy = { halfLifeDays: number; reinforcement: number; candid
   strengthWeight: number; relevanceWeight: number; maxChance: number };
 export type InteractionOptions = {
   storyPlanner?: StoryPlanner;
+  // Actor-only labels keyed by stable, engine-authored persisted claim wording.
+  actorClaimView?: Readonly<Record<string,{text:string; witness?:true}>>;
   dependency: { initial: number; listenedGain: number; completedGain: number; needBelowEase: number; initiativeThreshold: number;
     temperamentWeight: number; listeningReplies: string[]; supportiveOffers: string[]; descriptions: [string, string, string] };
   cards?: Record<string, CharacterCard>;

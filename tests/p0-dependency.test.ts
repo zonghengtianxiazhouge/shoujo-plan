@@ -62,8 +62,8 @@ test("four independent relationship combinations reach actor-local expression an
     const diary = Object.values(s.jobs).find(j => j.task === "daily" && j.actor === "lead")!;
     for (const req of [expression,packet(s,town.options,diary)]) {
       const relation = (req.data.profile as string[])[8]!;
-      assert.match(relation,trust === 75 ? /相信神明的承诺/ : /还不太相信承诺/);
-      assert.match(relation,dep === 75 ? /找神明倾诉或求助/ : /先自己想想/);
+      assert.match(relation,trust === 75 ? /相信承诺/ : /还不太相信承诺/);
+      assert.match(relation,dep === 75 ? /向对方倾诉或求助/ : /先自己想想/);
       assert.doesNotMatch(relation,/\d/);
       assert.doesNotMatch(JSON.stringify(req.data),/"dependency"|"trustChange"|"dependencyChange"|有件事只有千夏知道/u);
     }

@@ -1,3 +1,4 @@
+import { playerEntries } from "./archive-presentation.ts";
 import { DAY_MS } from "../core/clock.ts";
 import { array } from "../core/json.ts";
 import type { SimulationEngine } from "../core/engine.ts";
@@ -77,14 +78,15 @@ export function timelineBook(first:SimulationEngine, base:()=>LifeConfig, transp
       ...[...(overflow ? [overflow] : []),...frozen.slice().reverse()].map(t=>({key:recordKey(t),origin:{...t.origin},from:t.from,through:t.through,live:false}))];
   }
   return {
+    publicRange:(from:number,to:number)=>reader.between(from,to,false),
     get origin(){return current;},get notice(){return notice;}, choices,
     day(id:string,day:number) {
       if (!Number.isSafeInteger(day) || day<0) return [];
       const from=day*DAY_MS,to=from+DAY_MS-1;
       const show=transparent();
-      if (id!==current.id) return visibleEntries(past(id)?.entries.filter(e=>e.atMs>=from && e.atMs<=to)??[],show);
+      if (id!==current.id) return playerEntries(past(id)?.entries.filter(e=>e.atMs>=from && e.atMs<=to)??[],show);
       if (!cached || cached.revision!==engine.historySize || cached.day!==day || cached.transparent!==show)
-        cached={revision:engine.historySize,day,transparent:show,entries:reader.between(from,to,show)};
+        cached={revision:engine.historySize,day,transparent:show,entries:playerEntries(reader.between(from,to,show),show)};
       return cached.entries;
     },
     file(id:string, day?:number) {
@@ -95,7 +97,7 @@ export function timelineBook(first:SimulationEngine, base:()=>LifeConfig, transp
       const from=day===undefined?begin:Math.max(begin,day*DAY_MS);
       const through=day===undefined?end:Math.min(end,(day+1)*DAY_MS-1);
       if (!Number.isSafeInteger(from) || !Number.isSafeInteger(through) || from>through) throw Error("这条时间线没有选中日期");
-      const entries=live?reader.between(from,through,show):visibleEntries(t!.entries.filter(e=>e.atMs>=from && e.atMs<=through),show);
+      const entries=playerEntries(live?reader.between(from,through,show):t!.entries.filter(e=>e.atMs>=from && e.atMs<=through),show);
       if (entries.length>maxArchiveEntries) throw Error("整条时间线过长，可以按天下载");
       const file=encodeTimeline({origin:t?.origin??current,from,through,entries});
       if (file.length>maxImportChars) throw Error("整条时间线过长，可以按天下载");
@@ -104,9 +106,10 @@ export function timelineBook(first:SimulationEngine, base:()=>LifeConfig, transp
     importTimeline(t:Timeline) {
       const key=recordKey(t), existing=past(key), incoming=encodeTimeline(t);
       if (existing) {
-        const complete=encodeTimeline(existing);
-        if (complete===incoming || encodeTimeline({...existing,entries:visibleEntries(existing.entries,false)})===incoming) return key;
-        if (complete!==encodeTimeline({...t,entries:visibleEntries(t.entries,false)}))
+        const variants=(source:Timeline)=>[source.entries,visibleEntries(source.entries,false),playerEntries(source.entries,true),playerEntries(source.entries,false)]
+          .map(entries=>encodeTimeline({...source,entries}));
+        if (variants(existing).includes(incoming)) return key;
+        if (!variants(t).includes(encodeTimeline(existing)))
           throw Error("这条时间线在同一时刻有不同记录；本机原件已保留");
       }
       retain(t);

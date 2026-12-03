@@ -39,12 +39,15 @@ try {
   assert.equal(await page.locator("#transparent-mode").isChecked(), false);
   await page.locator("#pause-world").click();
   const original = await manualSave(page);
-  await go(page, "people");
+  await go(page, "observe");
   assert.equal(await page.locator("#character-inspector").isVisible(), false);
 
   await settings(page, "general");
   await page.locator("#transparent-mode").check();
-  await go(page, "people");
+  await go(page, "observe");
+  const inspect=page.locator("#inspect-observation");
+  await inspect.locator(":scope > summary").press("Enter");
+  await page.locator("#inspector-person option").first().waitFor({state:"attached"});
   const characters = await page.locator("#inspector-person option").evaluateAll(nodes => nodes.map(n => n.value));
   assert.deepEqual(characters, ["lead", "chinatsu", "rina", "shiori"]);
   for (const actor of characters) {
@@ -87,14 +90,15 @@ try {
   evidence.manualLoadBranches = branches.length;
 
   await page.locator("#import-timeline").setInputFiles({ name: "life-archive.json", mimeType: "application/json", buffer: Buffer.from(archive) });
-  await page.locator("#archive-import-note").filter({ hasText: "已打开只读时间线" }).waitFor();
+  await page.locator("#archive-import-note").filter({ hasText: "已打开历史档案" }).waitFor();
   assert.equal(await manualSave(page), forkSave, "importing a read-only timeline cannot restore or alter the world");
   await loadFile(page, archive, /当前进度已保留|当前世界没有改变/);
   assert.equal(await manualSave(page), forkSave);
   evidence.archiveImportIsReadOnly = true;
 
   await page.setViewportSize({ width: 390, height: 844 });
-  await go(page, "people");
+  await go(page, "observe");
+  if(!await inspect.evaluate(d=>d.open))await inspect.locator(":scope > summary").click();
   await fits(page);
   await page.screenshot({ path: out + "/transparent-mobile.png" });
   await go(page, "archive");
@@ -102,7 +106,9 @@ try {
   await page.screenshot({ path: out + "/archive-mobile.png" });
   await settings(page, "general");
   await page.locator("#transparent-mode").uncheck();
-  await go(page, "people");
+  assert.equal(await page.locator("#character-inspector,#inspector-person").count(),0,"settings clears the hidden page immediately");
+  assert.equal(await page.locator("#page-people,#observation-people,#nearby-people").count(),0);
+  await go(page, "observe");
   assert.equal(await page.locator("#character-inspector").isVisible(), false);
   assert.equal(await manualSave(page), forkSave);
 

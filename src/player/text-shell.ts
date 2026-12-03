@@ -7,12 +7,13 @@ import { createPageHost } from "./page-host.ts";
 import { createLiquidNavigation } from "./liquid-navigation.ts";
 import { createSettingsPage } from "./player-settings.ts";
 import { createReadingPages, setText } from "./reading-pages.ts";
-import { createConversationPage } from "./conversation-page.ts";
+import { sceneConversation } from "./conversation-page.ts";
 import { createPowerPanel } from "./power-panel.ts";
+import { createDiscoveryView } from "./discovery-view.ts";
 
 const navigation=[
-  {id:"observe",label:"观察",icon:"observe"},{id:"conversation",label:"交流",icon:"speech"},
-  {id:"town",label:"小镇",icon:"town"},{id:"people",label:"人物",icon:"people"},
+  {id:"observe",label:"观察",icon:"observe"},
+  {id:"town",label:"小镇",icon:"town"},
   {id:"diary",label:"日记",icon:"memory"},{id:"archive",label:"档案",icon:"history"},
   {id:"settings",label:"设置",icon:"settings"},
 ] as const;
@@ -26,13 +27,13 @@ export type MountObserver = (page:HTMLElement, heading:HTMLElement, memory:Playe
 };
 
 /** One presentation for the existing formal runtime. Navigation never creates a session or advances time. */
-export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserver) {
+export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserver, fresh=false) {
   document.documentElement.setAttribute("data-text-shell","");
   const root=document.querySelector<HTMLElement>("#player")!;root.className="text-shell";
   root.innerHTML=`<a class="skip-link" href="#page-heading">跳到正文</a>
     <aside class="shell-sidebar"><a class="shell-brand" href="#observe" aria-label="少女计划，回到观察">
       <svg viewBox="0 0 48 48" aria-hidden="true"><path fill="currentColor" d="M4 25 43 6l-8 33-12-9-7 12-1-15z"/><path fill="#a6d9ee" d="m4 25 39-19-28 21z"/></svg><span>少女计划</span></a>
-      <nav class="shell-navigation" aria-label="主导航">${navigation.map(p=>`<button type="button" data-page="${p.id}" ${p.id==="observe"?'aria-current="page"':""}>${icon(p.icon as Icon)}<span>${p.label}</span>${p.id==="conversation"?'<span class="unread-dot" hidden aria-label="有新回复"></span>':""}</button>`).join("")}</nav>
+      <nav class="shell-navigation" aria-label="主导航">${navigation.map(p=>`<button type="button" data-page="${p.id}" ${p.id==="observe"?'aria-current="page"':""}>${icon(p.icon as Icon)}<span>${p.label}</span></button>`).join("")}</nav>
       <div class="sidebar-bottom"><button id="power" type="button" class="divine-entry">${icon("divine")}<span>权能</span></button></div></aside>
     <div class="shell-workspace"><header class="shell-header">
       <div class="header-leading"><button id="nav-toggle" type="button" class="icon-button mobile-nav-toggle" aria-label="展开导航" aria-expanded="false" aria-controls="shell-nav">${icon("menu")}</button>
@@ -47,11 +48,7 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
         <span id="offline-actions" hidden><button type="button" class="ui-button" id="offline-connect">连接模型</button>
         <button type="button" class="ui-button" id="offline-program">暂不连接，继续生活</button></span></div>
       <div id="page-host" class="page-host"></div>
-      <footer class="shell-compose"><aside id="reply-preview" class="reply-preview" hidden><div><strong>澪</strong><p></p></div><button type="button" class="text-button">查看交流</button></aside>
-        <form id="dialogue" class="dialogue-composer" autocomplete="off"><label for="words" class="sr-only">和澪说句话</label>
-          <textarea id="words" rows="1" placeholder="和澪说点什么…" maxlength="240"></textarea>
-          <button type="submit" class="send-button">${icon("send")}<span>发送</span></button></form>
-        <p id="composer-status" class="composer-status" role="status"></p><button type="button" class="text-button" id="retry-send" hidden>发送失败，点击重试</button></footer></div>
+      <footer class="shell-compose"></footer></div>
     <dialog id="custom-speed" class="speed-dialog" aria-labelledby="speed-heading">
       <form novalidate>
         <h2 id="speed-heading">自定义时间倍率</h2>
@@ -64,43 +61,43 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
     </dialog>`;
   const el=<T extends HTMLElement=HTMLElement>(id:string)=>root.querySelector<T>("#"+id)!;
   const nav=root.querySelector<HTMLElement>(".shell-navigation")!;nav.id="shell-nav";
-  let view=world.observe(),active:Route="observe",sending=false,seenReply="",dismissedPreview="",replyChecked=false;
-  const reading=createReadingPages(world,()=>view,route=>navigate(route as Route,true));
-  const conversation=createConversationPage(world,refresh);
+  let view=world.observe(),active:Route="observe";
+  const reading=createReadingPages(world,()=>view,route=>navigate(route as Route,true),()=>{
+    navigate("settings",true);settings.select("saves");el<HTMLInputElement>("load-file").click();
+  });
+  const conversation=sceneConversation(world,reading.pages.find(p=>p.id==="observe")!.node,root.querySelector(".shell-compose")!,refresh);
   const settings=createSettingsPage(world,()=>view,kind=>{
     if(kind==="load"){
       observer?.reset();
-      el("retry-send").hidden=true;el<HTMLTextAreaElement>("words").value="";setText(el("composer-status"),"");reading.reset();conversation.reset();power.reset();seenReply="";dismissedPreview="";replyChecked=false;
-      el("words").style.height="";root.querySelector<HTMLElement>(".unread-dot")!.hidden=true;
+      reading.reset();conversation.reset();power.reset();
     }refresh();
   });
   const power=createPowerPanel(world,refresh);root.append(power.node);
-  const pageMap=new Map([...reading.pages,{id:"conversation",node:conversation.node},{id:"settings",node:settings.node}].map(p=>[p.id,p.node]));
+  const pageMap=new Map([...reading.pages,{id:"settings",node:settings.node}].map(p=>[p.id,p.node]));
   el("page-host").append(...navigation.map(p=>pageMap.get(p.id)!));
   const observer=mountObserver?.(pageMap.get("observe")!,el("page-heading").parentElement!,world.playbackMemory);
+  const discovery=createDiscoveryView(root,world,fresh,refresh);
   const glassNav=createLiquidNavigation(nav,navigation.map(p=>({id:p.id,node:nav.querySelector<HTMLButtonElement>(`[data-page="${p.id}"]`)!})),
     ()=>active,route=>navigate(route as Route));
   const host=createPageHost(el("page-host"),navigation.map(p=>({id:p.id,node:pageMap.get(p.id)!})),"observe",{
-    axis:"x",swipe:true,onNavigate:route=>navigate(route as Route),onPreview:(from,to,progress)=>{
+    axis:"x",swipe:true,available:discovery.allows,onNavigate:route=>navigate(route as Route),onPreview:(from,to,progress)=>{
       if(progress>0&&from!==to)reading.refresh(to);
       glassNav.preview(from,to,progress);
     },
   });
   function navigate(route:Route,focus=false) {
+    if(!discovery.allows(route))return;
+    if(route!=="observe" && document.fullscreenElement===pageMap.get("observe"))void document.exitFullscreen().catch(()=>{});
     active=route;root.dataset.page=route;
     for(const b of nav.querySelectorAll<HTMLButtonElement>("[data-page]")){
       if(b.dataset.page===route)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current");
     }
     setText(el("page-heading"),navigation.find(p=>p.id===route)!.label);
     document.title=`少女计划 · ${navigation.find(p=>p.id===route)!.label}`;
-    root.querySelector<HTMLElement>(".shell-compose")!.hidden=route!=="observe"&&route!=="conversation";
+    root.querySelector<HTMLElement>(".shell-compose")!.hidden=route!=="observe";
     root.removeAttribute("data-nav-open");el("nav-toggle").setAttribute("aria-expanded","false");
     glassNav.sync();
     host.show(route);refresh();
-    if(route==="conversation"){
-      root.querySelector<HTMLElement>(".unread-dot")!.hidden=true;
-      dismissedPreview=conversation.latest()?.id??"";el("reply-preview").hidden=true;
-    }
     if(focus)el("page-heading").focus({preventScroll:true});
   }
   for(const b of nav.querySelectorAll<HTMLButtonElement>("[data-page]"))b.onclick=()=>navigate(b.dataset.page as Route,true);
@@ -159,31 +156,8 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
   el("clock-pause").onclick=()=>{
     try{world.submit({type:"pause",paused:!view.paused});}catch{setText(el("runtime-message"),"时间未能暂停或继续，请稍后重试。");el("runtime-notice").hidden=false;}refresh();
   };
-  el("power").onclick=()=>power.open();root.querySelector<HTMLButtonElement>(".mobile-power")!.onclick=()=>power.open();
-  el("reply-preview").querySelector<HTMLButtonElement>("button")!.onclick=()=>{navigate("conversation",true);conversation.bottom();};
-  const input=el<HTMLTextAreaElement>("words"),form=el<HTMLFormElement>("dialogue");
-  el("retry-send").onclick=()=>form.requestSubmit();
-  input.addEventListener("input",()=>{el("retry-send").hidden=true;input.style.height="auto";input.style.height=Math.min(input.scrollHeight,130)+"px";});
-  input.addEventListener("keydown",e=>{
-    if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing&&e.keyCode!==229){e.preventDefault();form.requestSubmit();}
-  });
-  form.onsubmit=e=>{
-    e.preventDefault();const words=input.value.trim();if(!words||world.busy||world.ended)return;
-    sending=true;el("retry-send").hidden=true;world.activate();setText(el("composer-status"),"发送中…");
-    const before=world.game!.journal().conversation.at(-1)?.id;
-    const job=world.interact(g=>g.say(words));refresh();
-    void job.then(answer=>{
-      if(answer.accepted){input.value="";input.style.height="";setText(el("composer-status"),answer.speaker==="少女"?"":answer.text);}
-      else {setText(el("composer-status"),"");el("retry-send").hidden=false;}
-    },()=>{
-      // A late exception can occur after recording the world input. Never offer a fresh send for that turn.
-      const turn=world.game?.journal().conversation.at(-1);
-      if(turn && turn.id!==before && turn.input===words){
-        input.value="";input.style.height="";setText(el("composer-status"),turn.reply?"":turn.delivery||"消息处理失败");
-      } else {setText(el("composer-status"),"");el("retry-send").hidden=false;}
-    })
-      .finally(()=>{sending=false;refresh();if(active==="conversation")conversation.bottom();});
-  };
+  const openPower=()=>{if(discovery.allowsPower())power.open();};
+  el("power").onclick=openPower;root.querySelector<HTMLButtonElement>(".mobile-power")!.onclick=openPower;
   const onEscape=(e:KeyboardEvent)=>{if(e.key==="Escape"&&root.hasAttribute("data-nav-open")){
     root.removeAttribute("data-nav-open");el("nav-toggle").setAttribute("aria-expanded","false");glassNav.sync(false);el("nav-toggle").focus();}};
   document.addEventListener("keydown",onEscape);
@@ -206,33 +180,29 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
       pause.dataset.paused=String(view.paused);pause.innerHTML=icon(view.paused?"play":"pause");
       pause.setAttribute("aria-label",view.paused?"继续时间":"暂停时间");pause.setAttribute("aria-pressed",String(view.paused));
     }pause.disabled=world.ended||world.catchingUp;
-    input.disabled=world.busy||world.ended||world.catchingUp;form.querySelector<HTMLButtonElement>("button")!.disabled=input.disabled;el<HTMLButtonElement>("retry-send").disabled=input.disabled||!input.value.trim();
-    setText(form.querySelector<HTMLElement>("button span")!,sending?"发送中":"发送");
     el<HTMLButtonElement>("power").disabled=world.ended;root.querySelector<HTMLButtonElement>(".mobile-power")!.disabled=world.ended;
     setText(el("runtime-message"),world.notice);el("runtime-notice").hidden=!world.notice;
     el("offline-actions").hidden=!world.waitingForModel;
     el<HTMLButtonElement>("offline-program").disabled=world.busy;
-    reading.refresh(active);conversation.refresh(active==="conversation");settings.refresh();if(power.node.open)power.refresh();
-    const reply=conversation.latest();
-    observer?.update(view,active==="observe" && !world.catchingUp,!!reply?.reply && replyChecked && reply.id!==seenReply);
-    if(reply?.reply){
-      if(reply.id!==seenReply&&replyChecked&&active!=="conversation")root.querySelector<HTMLElement>(".unread-dot")!.hidden=false;
-      seenReply=reply.id;
-      const preview=el("reply-preview");preview.hidden=active!=="observe"||dismissedPreview===reply.id;
-      setText(preview.querySelector<HTMLElement>("p")!,reply.reply.text);
-    }else el("reply-preview").hidden=true;
-    replyChecked=true;
+    const powers=world.game?.powers();
+    if(discovery.refresh(view.time,active,powers))glassNav.sync(false);
+    if(!discovery.allows(active)){navigate("observe",true);return;}
+    reading.refresh(active);settings.refresh();if(power.node.open)power.refresh(powers);
+    const replyAt=conversation.refresh(active==="observe");
+    // A reply that arrived during another action is history, not evidence of a reaction here.
+    const run=view.town?.action;
+    observer?.update(view,active==="observe" && !world.catchingUp,replyAt!==undefined && !!run && run.segmentStart<=replyAt && replyAt<=view.time);
   }
   root.dataset.page="observe";refresh();world.checkpoint();
   const pulse=setInterval(()=>{world.tick();refresh();},500),checkpoint=setInterval(()=>world.checkpoint(),5000);
-  const onPageHide=()=>{observer?.reset();world.suspend();};
+  const onPageHide=()=>{conversation.suspend();observer?.reset();world.suspend();};
   const onPageShow=()=>{if (!document.hidden) void world.resume().then(refresh);};
   const onVisibility=()=>document.hidden ? onPageHide() : onPageShow();
   document.addEventListener("visibilitychange",onVisibility);
   window.addEventListener("pagehide",onPageHide);window.addEventListener("pageshow",onPageShow);
   if (document.hidden) onPageHide();
   else if (world.catchingUp) onPageShow();
-  return {destroy(){observer?.destroy();clearInterval(pulse);clearInterval(checkpoint);document.removeEventListener("keydown",onEscape);
+  return {destroy(){discovery.destroy();conversation.destroy();observer?.destroy();clearInterval(pulse);clearInterval(checkpoint);document.removeEventListener("keydown",onEscape);
     document.removeEventListener("visibilitychange",onVisibility);window.removeEventListener("pagehide",onPageHide);
     window.removeEventListener("pageshow",onPageShow);reading.destroy();world.close();host.destroy();glassNav.destroy();settings.destroy();}};
 }

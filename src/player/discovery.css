@@ -1,0 +1,13 @@
+.town-notices { flex: none; }
+.town-discovery {
+  margin: 5px var(--ui-gutter) 0;
+  color: var(--ui-muted);
+  font-size: 13px;
+}
+.town-discovery-row { display: flex; align-items: center; flex-wrap: wrap; column-gap: 8px; padding-inline: 4px; }
+.text-shell .town-discovery .text-button { margin-left: auto; min-height: 32px; padding: 4px 8px; }
+.town-discovery-power { color: var(--ui-strong); }
+@media (max-width: 900px) {
+  .town-notices { grid-area: notice; }
+  .town-discovery { margin: 0 2px 4px; }
+}

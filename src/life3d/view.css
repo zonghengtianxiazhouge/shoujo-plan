@@ -44,10 +44,6 @@
 .scene-location .icon {width:17px; height:17px;}
 .scene-caption {text-shadow:0 1px 5px #172443,0 5px 18px #171729;}
 .scene-caption strong {display:block; margin-top:3px; font-size:clamp(18px,1.55vw,27px);font-weight:570;letter-spacing:.045em;line-height:1.5;}
-.scene-ending {
-  position:absolute;z-index:1;inset:auto var(--inset) 6.5em; margin:0; padding:10px 15px;
-  border-radius:12px; background:#22304ee6; color:#fff; max-width:42em;
-}
 .scene-notice {
   position:absolute;inset:0;display:flex; align-items:center;justify-content:center; flex-direction:column;
   padding:25px; z-index:2; background:linear-gradient(140deg,#384568,#605977 75%,#967d8a);text-align:center;

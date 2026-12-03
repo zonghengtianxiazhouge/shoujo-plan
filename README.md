@@ -64,9 +64,9 @@ npm run build
 
 **当前可玩：** 自主生活模拟、动态事件、人物交流与记忆、日记与历史档案、手动存读档、时间控制、3D 场景与动作、小镇地图，以及可选的多服务商模型接入。
 
-**第二轮体验优化：** 正在改进日常旁白、离线日记、场景内交流、全知视角、开场与引导、玩家身份认知及离线回顾。地点介绍、权能和设置、3D 观察界面的精简已进入主分支；其他调整以实际合并和验收为准。
+**第二轮体验优化：** 本版本加入日常旁白、离线日记、场景内交流、全知视角、开场与引导、玩家身份认知及离线回顾。开始新局后可逐步发现地图与权能，也可以跳过引导提示。观察界面可展开交流记录和全知人物状态，不另列同场人物。
 
-详细方向见[第二轮玩家体验设计](docs/design/player-experience-round2-2026-12-03.md)，当前整合候选见 [PR #46](https://github.com/zonghengtianxiazhouge/shoujo-plan/pull/46)。设计稿与开发中的 PR 不代表正式版本已经交付。
+详细方向见[第二轮玩家体验设计](docs/design/player-experience-round2-2026-12-03.md)，实测与限制见[第二轮整体验收](docs/research/round2-integrated-acceptance.md)及 [PR #46](https://github.com/zonghengtianxiazhouge/shoujo-plan/pull/46)。付费模型的生成表现取决于所选服务；本轮验收不代表所有服务已经逐一实测。
 
 想了解实际运行效果，可以查看[3D 游戏录像与场景实测](docs/assets/life3d/validation.md)、[日常动作演示](docs/assets/life3d/longform.md)及[小镇地图说明](docs/architecture/town-map.md)。
 

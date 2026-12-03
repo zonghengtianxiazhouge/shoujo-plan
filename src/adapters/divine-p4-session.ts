@@ -35,6 +35,18 @@ export function createDivineInteraction(campus?: { life: LifeConfig; options: In
   Object.assign(options.claims, { "divine-weather": "神明改变了这里的天气", "divine-resource": "收到神明赠予的资源",
     "divine-environment": "神明改变了地点的开放情况", "divine-offer-accepted": "接受了神明创造的机会",
     "divine-offer-declined": "拒绝了邀约", "divine-activity-completed": "完成了约定的活动" });
+  if (official) {
+    // Keep these older claim labels in the world/restore schema. Only actor
+    // packets translate them; the planner and authoritative journal stay intact.
+    const consequences = {
+      "divine-weather": {text:"注意到这里的天气",witness:true},
+      "divine-resource": {text:"自己的钱或物品有变动"},
+      "divine-environment": {text:"注意到这里的开放情况",witness:true},
+      "divine-offer-accepted": {text:"接受了邀约"},
+      "reading-promised": {text:"和对方约好读一会儿书"},
+    } as const;
+    options.actorClaimView = Object.fromEntries(Object.entries(consequences).map(([tag,label])=>[options.claims[tag]!,label]));
+  }
   const bridge = bindInteractionKnowledge({ view: interactionView, recordClaims(ctx, life, story, first) {
     const s = stateOf(ctx);
     recordClaims(s, life, options, story, first);

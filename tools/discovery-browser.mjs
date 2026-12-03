@@ -1,0 +1,124 @@
+import assert from "node:assert/strict";
+import { chromium } from "playwright-core";
+import { officialTown } from "../src/app/town-session.ts";
+import { DAY_MS } from "../src/core/clock.ts";
+import { writeManualSave } from "../src/storage/schemas.ts";
+import { go,loadFile,openPower,settings,startTown } from "./frontend-browser.mjs";
+
+const browserEntry = new URL("../dist/index.html",import.meta.url).href;
+export async function verifyTownDiscovery(browser) {
+  const nav = (page,name)=>page.locator('nav button[data-page="'+name+'"]');
+  const pause = page=>page.locator("#clock-pause");
+  const power = page=>page.locator("#power");
+  const dot = page=>nav(page,"diary").locator(".unread-dot");
+  const hint = page=>page.locator(".town-discovery-hint");
+  const advance = async (page,period)=>{
+    await settings(page,"general");
+    await page.locator("#advance-"+period).click();
+    await page.locator("#settings-note").filter({hasText:period==="hour"?"已推进一小时":"已推进一天"}).waitFor();
+    await go(page,"observe");
+  };
+  const run=async (use,viewport={width:1200,height:800})=>{
+    const context=await browser.newContext({offline:true,acceptDownloads:true,viewport,reducedMotion:"reduce",timezoneId:"Asia/Hong_Kong"});
+    context.setDefaultTimeout(15_000);
+    const page=await context.newPage(),requests=[],errors=[];
+    context.on("page",p=>p.on("pageerror",e=>errors.push(e.message)));
+    page.on("pageerror",e=>errors.push(e.message));
+    await context.route(/^https?:/,r=>{requests.push(r.request().url());return r.abort();});
+    await page.clock.install({time:new Date("2026-12-20T06:00:00Z")});
+    await page.clock.pauseAt(new Date("2026-12-20T06:00:01Z"));
+    try {
+      await page.goto(browserEntry);
+      await startTown(page);
+      await pause(page).press("Enter");
+      assert.equal(await pause(page).getAttribute("aria-pressed"),"true");
+      for (const name of ["town","diary","archive"]) assert.ok(!await nav(page,name).isVisible());
+      assert.ok(!await power(page).isVisible());
+      assert.ok(await nav(page,"settings").isVisible());
+      await use(page);
+      assert.deepEqual(errors,[]);assert.deepEqual(requests,[]);
+    } finally {await context.close();}
+  };
+  await run(async page=>{
+    assert.equal(await hint(page).innerText(),"看看她正在做什么。");
+    // Drag through the hidden items; the next available route is settings, not a locked-page preview.
+    const available=await page.locator('nav button[data-page]:not([hidden]):not([data-page="observe"])').first().getAttribute("data-page");
+    const rect=await page.locator("#page-host").boundingBox();
+    await page.mouse.move(rect.x+rect.width*.93,rect.y+rect.height*.83);
+    await page.mouse.down();
+    await page.mouse.move(rect.x+rect.width*.25,rect.y+rect.height*.83,{steps:9});
+    await page.mouse.up();
+    assert.equal(await page.locator("#player").getAttribute("data-page"),available);
+    await go(page,"observe");
+    const words=page.locator("#words");
+    await words.fill("你好，我就在这里。");
+    await words.press("Enter");
+    await nav(page,"town").waitFor();
+    await hint(page).filter({hasText:"看看她生活的地方。"}).waitFor();
+    assert.ok(!await nav(page,"diary").isVisible());
+    assert.ok(!await power(page).isVisible());
+    assert.ok(!await page.locator("#reply-preview").isVisible(),"不必等澪回复就有地图");
+    await page.reload();
+    await nav(page,"town").waitFor();
+    assert.ok(!await nav(page,"archive").isVisible(),"同一在玩的新局刷新不提前开放档案");
+  });
+  await run(async page=>{
+    await page.getByRole("button",{name:"跳过引导"}).click();
+    assert.ok(!await page.getByRole("button",{name:"跳过引导"}).isVisible());
+    assert.ok(!await nav(page,"town").isVisible());
+    assert.ok(!await nav(page,"diary").isVisible());
+    assert.ok(!await power(page).isVisible());
+    await page.reload();
+    await nav(page,"settings").waitFor();
+    assert.ok(!await hint(page).isVisible());
+    assert.ok(!await nav(page,"town").isVisible(),"跳过与刷新不提前开放地图");
+    await advance(page,"day");
+    for (const name of ["town","diary","archive"]) assert.ok(await nav(page,name).isVisible());
+    assert.ok(await power(page).isVisible());
+    assert.equal(await page.locator(".town-discovery-power").innerText(),"现在可以降雨。");
+    await openPower(page);
+    assert.ok(await page.locator("#wish-text").isEnabled());
+    assert.ok(!await page.locator("#give-coins").isEnabled(),"只有天气权限时不能提前赠予金钱");
+    await page.locator("#dismiss").click();
+    await page.getByRole("button",{name:"知道了"}).click();
+    await go(page,"town");await go(page,"observe");
+    assert.ok(!await page.locator(".town-discovery-power").isVisible());
+    // With the offline diary implementation, the actual first diary produces a dot.
+    if (process.env.REQUIRE_OFFLINE_DIARY==="1") {
+      await dot(page).waitFor();
+      await go(page,"diary");
+      assert.ok(!await dot(page).isVisible());
+      await go(page,"observe");
+      assert.ok(!await dot(page).isVisible());
+      await advance(page,"day");
+      await dot(page).waitFor();
+    }
+    await page.reload();
+    await power(page).waitFor();
+    assert.ok(!await dot(page).isVisible(),"刷新不能重报过去的日记");
+    assert.ok(!await page.locator(".town-discovery-power").isVisible(),"刷新不能重报旧的权限");
+    const old=officialTown().start();old.setPaused(true);
+    await loadFile(page,writeManualSave(old.snapshot()),/已回到存档|读档成功/);
+    for (const name of ["town","diary","archive"]) assert.ok(await nav(page,name).isVisible(),"旧档保留既有导航");
+    await openPower(page);
+    assert.ok(!await page.locator("#wish-text").isVisible(),"旧档也需真实授权才能输入神谕");
+    assert.ok(!await page.locator("#give-coins").isEnabled());
+    assert.ok(!await page.locator("#call-rain").isEnabled());
+  });
+  await run(async page=>{
+    assert.ok(!await page.locator(".mobile-power").isVisible());
+    assert.ok(await pause(page).isEnabled());
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    await advance(page,"day");
+    assert.ok(await page.locator(".mobile-power").isVisible());
+    const notice=await page.locator(".town-discovery-power").boundingBox();
+    assert.ok(notice && notice.x>=0 && notice.x+notice.width<=321);
+    await openPower(page);
+    assert.ok(await page.locator("#wish-text").isVisible());
+  },{width:320,height:568});
+  console.log("循序发现 Chromium（桌面和 320px）：可跳过提示、真实发言前后、沉默跨日、可用菜单滑动、首次实际权限、旧档及刷新，不调用模型。");
+}
+if(import.meta.main) {
+  const browser=await chromium.launch({executablePath:process.env.BROWSER_EXECUTABLE});
+  try {await verifyTownDiscovery(browser);} finally {await browser.close();}
+}
