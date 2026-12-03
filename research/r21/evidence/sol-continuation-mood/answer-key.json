@@ -1,0 +1,22 @@
+{
+  "续-381": {
+    "arm": "E",
+    "model": "gpt-6.2-sol",
+    "effort": "low"
+  },
+  "续-448": {
+    "arm": "A",
+    "model": "gpt-6.2-sol",
+    "effort": "low"
+  },
+  "续-515": {
+    "arm": "F",
+    "model": "gpt-6.2-sol",
+    "effort": "low"
+  },
+  "续-582": {
+    "arm": "C",
+    "model": "gpt-6.2-sol",
+    "effort": "low"
+  }
+}

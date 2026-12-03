@@ -1,4 +1,6 @@
 import { DAY_MS } from "../core/clock.ts";
+import { townRestTime } from "../content/town/life.ts";
+import { MINUTE } from "../life/types.ts";
 import type { Json } from "../core/json.ts";
 import type { Fact } from "../life/types.ts";
 import type { ExpressionCompiler } from "../adapters/interaction-runner.ts";
@@ -20,7 +22,7 @@ const staticExamples=[
 const dynamic=(arm:NaturalVoiceTrial)=>arm==="C"||arm==="D"||arm==="F"||arm==="X";
 const documentary=(kind:string)=>["eat-home","eat-lunch","eat-bento"].includes(kind);
 const actionNotes=new Set(["life.action"]);
-type LifeDetail = {kind:"meal"|"sleep"; at:number; action:string; label:string};
+type LifeDetail = {kind:"meal"|"sleep"; at:number; began?:number; recalled:boolean; label:string};
 const label:Record<string,string>={"eat-home":"吃了自己做的饭","eat-lunch":"在食堂吃了午餐","eat-bento":"吃了便利店便当",sleep:"结束了一段睡眠"};
 
 function selected(parts:string[],whole:string){
@@ -43,20 +45,50 @@ function isHabit(clause:string) {
   return /平时|平常|通常|一般/u.test(clause) && /看|读/u.test(clause) && /小说|什么书|啥书/u.test(clause) &&
     !/那天|那本|上次|听说|前天|去年|跟我说过|记得|有一次|读完/u.test(clause);
 }
+function lastNight(clause:string) { return routine(clause)==="sleep" && /昨晚|昨天晚上|昨夜/u.test(clause); }
+
 function routineDetails(clause:string, rows:readonly LifeDetail[], now:number) {
   const kind=routine(clause);
   if(!kind)return [];
-  const day=Math.floor(now/DAY_MS);
-  const earlier=/昨晚|昨天/u.test(clause);
-  // Last night's sleep is the last real completion across the midnight
-  // boundary. It does not prove how restful the sleep felt.
-  const matches=rows.filter(r=>r.kind===kind&&(kind==="sleep"&&earlier ?
-    Math.floor(r.at/DAY_MS)>=day-1 : Math.floor(r.at/DAY_MS)===(earlier?day-1:day)));
+  const midnight=Math.floor(now/DAY_MS)*DAY_MS;
+  const dusk=midnight-DAY_MS+townRestTime.nightStartMinute*MINUTE, dawn=midnight+townRestTime.dayStartMinute*MINUTE;
+  const earlier=/昨晚|昨天|昨夜/u.test(clause);
+  const overnight=lastNight(clause);
+  const matches=rows.filter(r=>r.kind===kind&&(overnight ?
+    r.began!==undefined && r.began<dawn && r.at>dusk && (r.began>=dusk || r.at>midnight) :
+    earlier ? r.recalled && r.at>=midnight-DAY_MS && r.at<midnight : r.at>=midnight));
   return matches.slice(-1);
 }
 
-export function projectNaturalVoice(input:ModelInput, turn:Turn, context:Parameters<ExpressionCompiler>[1],arm:NaturalVoiceTrial) {
+// Only a recent, direct endpoint of this speaker's own action is self-state.
+// The start of a sleep span is used solely to disambiguate the endpoint's
+// night. No observations during sleep are exposed. Older general recollection
+// still requires a memory already admitted to the frozen speaker packet.
+function ownRoutines(context:Parameters<ExpressionCompiler>[1],turn:Turn,data:ModelInput["data"]):LifeDetail[] {
   const {engine,state,job}=context, now=job.created;
+  const refs=new Set((data.evidence as {ref:string}[]).map(e=>e.ref));
+  const recalled=new Set(state.memories[turn.actor]!.filter(m=>m.actor===turn.actor&&m.timeline===state.timeline&&
+    m.source==="activity"&&refs.has(m.ref)&&m.at<now).map(m=>m.original));
+  const asleep=new Map<number,number>();
+  return engine.historyBetween(Math.max(state.since,now-2*DAY_MS),now-1,actionNotes).flatMap<LifeDetail>(e=>{
+    if(e.kind!=="note")return [];
+    const f=e.payload as Fact;
+    if(f.actor!==turn.actor)return [];
+    if(f.action==="sleep"){
+      if(f.phase==="start"||f.phase==="resume")asleep.set(f.serial,e.atMs);
+      else if(f.phase!=="progress"){
+        const began=asleep.get(f.serial);
+        asleep.delete(f.serial);
+        if(f.phase==="complete"&&began!==undefined)return [{kind:"sleep",at:e.atMs,began,recalled:false,label:label.sleep!}];
+      }
+    }
+    return f.phase==="complete"&&documentary(f.action)?
+      [{kind:"meal",at:e.atMs,recalled:recalled.has("a-"+f.serial),label:label[f.action]!}]:[];
+  });
+}
+
+export function projectNaturalVoice(input:ModelInput, turn:Turn, context:Parameters<ExpressionCompiler>[1],arm:NaturalVoiceTrial) {
+  const {state,job}=context, now=job.created;
   const data={...input.data};
   const original=turn.input??"";
   if(turn.input===null&&!data.r2Initiative) {
@@ -73,14 +105,10 @@ export function projectNaturalVoice(input:ModelInput, turn:Turn, context:Paramet
   const personal=typeof scoped==="object"?scoped.personal:scoped==="past"?[]:[typeof data.input==="string"?data.input:""];
   const eligible=data.outside!==true&&!turn.choice&&!turn.receipt?.chain;
   const topics=eligible?[...personal,...past].filter(s=>routine(s)):[];
-  const rows:LifeDetail[]=topics.length ? engine.historyBetween(Math.max(0,now-2*DAY_MS),now-1,actionNotes).flatMap(e=>{
-    if(e.kind!=="note")return [];
-    const f=e.payload as Fact;
-    if(f.actor!==turn.actor||f.phase!=="complete"||!(f.action==="sleep"||documentary(f.action)))return [];
-    return [{kind:f.action==="sleep"?"sleep":"meal",at:e.atMs,action:f.action,label:label[f.action]!}];
-  }) : [];
+  const rows=topics.length ? ownRoutines(context,turn,data) : [];
   const found=[...new Map(topics.flatMap(s=>routineDetails(s,rows,now)).map(r=>[r.kind,r])).values()];
   if(found.length) data.recentLife=found.map(r=>({when:relative(r.at,now)+" "+explicitDate(r.at).slice(-5),event:r.label}));
+  if(topics.some(s=>lastNight(s)&&!routineDetails(s,rows,now).length))data.nightSleepUnknown=true;
   const authorizedPast=eligible?past.filter(clause=>isHabit(clause)||routineDetails(clause,rows,now).length>0):[];
   if(authorizedPast.length){
     // Only recover the authorized clauses. Do not bring along a second,
@@ -144,6 +172,7 @@ export function naturalVoice(arm:NaturalVoiceTrial):ExpressionCompiler {
         (final.mayKeepSilent===true?'没话想说也可用 {"silence":true}。':"") +
         "\n可以同意、不同意、认真听、玩笑或结束，不用礼貌补偿，不替对方分析或总结。只据当前状态、实际获知和回执；说法不是客观事实，不能虚构过去或声称事已办成。仅 evidence 可引用。正在做不等于做完。" +
         (final.recentLife?" recentLife 是已发生的生活记录，没有录下的睡眠感受、饭菜或数量不要补。":"") +
+        (final.nightSleepUnknown?" 昨晚的睡眠没有可靠记录；不能用白天补觉或现在的精神状态回答昨晚。":"") +
         (Array.isArray(final.recent)&&final.recent.length?" recent 是先前的原话；有 when 按所标日子，没日期就不猜。":"") +
         (final.fictionalExamples?" fictionalExamples 只举口吻，不是往事，不照抄。":"") +
         (Object.hasOwn(final,"initiativeBasis")?" 主动开口时有证据才聊那件事；否则可聊自己的此刻，不必抛问题求对方开场。":"") +

@@ -1,0 +1,27 @@
+{
+  "suite": "sleep",
+  "mode": "sol",
+  "preset": {
+    "model": "gpt-6.2-sol",
+    "effort": "low"
+  },
+  "arms": [
+    "C"
+  ],
+  "seed": 20261206,
+  "maximum": 2048,
+  "cases": [
+    {
+      "id": "night-plus-nap",
+      "naturalSeed": 4,
+      "offset": 8998,
+      "text": "昨晚睡得怎么样？"
+    },
+    {
+      "id": "nap-only",
+      "naturalSeed": 4,
+      "offset": 9470,
+      "text": "昨晚睡得怎么样？"
+    }
+  ]
+}

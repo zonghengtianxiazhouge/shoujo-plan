@@ -15,6 +15,11 @@ export const development=[
   {id:"dev-compliment",source:26,text:"你还挺可爱的嘛",offset:146,ease:71,trust:82},
 ];
 
+export const sleepCases=[
+  {id:"night-plus-nap",naturalSeed:4,offset:8998,text:"昨晚睡得怎么样？"},
+  {id:"nap-only",naturalSeed:4,offset:9470,text:"昨晚睡得怎么样？"},
+];
+
 // Formerly unused oral items keep the given bytes. New holdout scenes are
 // separate from these development cases and from all character examples.
 export const holdout=[
@@ -96,3 +101,42 @@ const days=[
 export const longScript = days.flatMap((day,i)=>day.lines.map((text,n)=>({
   day:i+1,offset:day.start+n*2,text
 })));
+
+// New comparison starts from an ordinary game and replays the same heard and
+// delivered history into all arms. These offsets are virtual elapsed minutes.
+export const followupHistory = [
+  {offset:56,text:"喂，听得见吗"},
+  {offset:58,text:"别紧张，我就是来看看你"},
+  {offset:60,text:"好吧，那我晚点再来找你"},
+  {offset:1048,text:"我刚下课，困死我了"},
+  {offset:1050,text:"本来想下楼买喝的，坐下就不想动了"},
+  {offset:1053,text:"我还是先回去了，路上再买吧"},
+];
+export const followupScript = [
+  {offset:1558,text:"今天过得咋样"},
+  {offset:1560,text:"我刚在书店避雨，进去也没事做，就买了本小说"},
+  {offset:1562,text:"话说你平时都看啥小说啊"},
+  {offset:1564,text:"我那本回家就翻开了，刚才差点手欠翻结尾"},
+  {offset:1566,text:"算了，剩下的明天再看"},
+  {offset:1568,text:"晚安，明天见"},
+  {offset:2245,text:"早啊，昨晚睡得咋样"},
+  {offset:2248,text:"我刚翻包，才发现昨天买书的小票夹在里面"},
+  {offset:2251,text:"行，当书签了，还省得折角"},
+  {offset:2254,text:"我得出门啦，晚上再聊"},
+  {offset:2820,text:"我今天好烦啊"},
+  {offset:2823,text:"刚才在楼下等了好久，朋友手机没电，一个消息都没回"},
+  {offset:2826,text:"算了，门口那个点也不好找，我俩都有点急"},
+  {offset:2829,text:"唉，算了，不说这个了"},
+  {offset:3691,text:"那本书我看完了。最后那一下差点把我气笑"},
+  {offset:3694,text:"不剧透。要是以后碰到一本好看的，你也可以跟我讲"},
+  {offset:3697,text:"我先去上课了，晚点回来"},
+];
+
+// An ordinary gap, not a relationship reset. The free-running town can be
+// low before morning and steadier during the lunch break of a later school day.
+export const moodFollowup = [
+  {offset:23745,text:"好久没来了。我今天醒太早，窗外一点声音都没有"},
+  {offset:23749,text:"我再躺会儿，中午有空再来"},
+  {offset:24180,text:"我又来了。楼下那家店还开着，总算买到面包了"},
+  {offset:24184,text:"我先吃，你忙你的就行"},
+];

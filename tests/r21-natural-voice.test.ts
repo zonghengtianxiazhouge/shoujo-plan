@@ -16,9 +16,9 @@ import { readManualSave,writeManualSave } from "../src/storage/schemas.ts";
 import type { Json } from "../src/core/json.ts";
 
 const model={defaults:mockSettings};
-function heard(offset:number,input:string,scope:Json) {
+function heard(offset:number,input:string,scope:Json, seed=20261206) {
   const town=officialTown({appraisalRules:experimentalAppraisal,languageRules:"intent",languageTrial:"r21-d"});
-  const engine=town.start(20261206,true);engine.advanceVirtual(offset*60_000);
+  const engine=town.start(seed,true);engine.advanceVirtual(offset*60_000);
   command(engine,BEGIN,{id:"r21-test",actor:"lead",input});
   const before=interactionView(engine), u=before.jobs["u-r21-test"]!;
   const stamp={id:u.id,task:"understand",timeline:before.timeline};
@@ -58,6 +58,42 @@ test("ordinary meal and sleep answers use the actor's completed actions, not wor
   assert.equal(naturalVoice("D")(earlier.input,{...earlier,model}).data.recentLife,undefined);
   const speculative=heard(1386,"你昨晚吃饭时遇见了谁","past");
   assert.equal(naturalVoice("C")(speculative.input,{...speculative,model}).data.recentLife,undefined);
+});
+test("last night's sleep uses the completed night span, not a later daytime sleep",()=>{
+  const question="昨晚睡得怎么样？";
+  const both=heard(8998,question,"past",4);
+  const day=86_400_000;
+  const facts=both.engine.historyBetween(both.engine.nowMs-day,both.engine.nowMs,new Set(["life.action"]))
+    .flatMap(n=>{
+      const f=n.payload as {actor:string;action:string;phase:string;serial:number};
+      return f.actor==="lead"&&f.action==="sleep"&&f.phase==="complete"?[f.serial]:[];
+    });
+  assert.deepEqual(facts,[167,203]);
+  const night=naturalVoice("C")(both.input,{...both,model});
+  assert.deepEqual(night.data.recentLife,[{when:"今天 00:25",event:"结束了一段睡眠"}]);
+  assert.equal(night.data.unconfirmedPast,undefined);
+
+  const nap=heard(9470,question,"personal",4);
+  const missing=naturalVoice("C")(nap.input,{...nap,model});
+  assert.equal(missing.data.recentLife,undefined);
+  assert.equal(missing.data.nightSleepUnknown,true);
+  assert.match(missing.system,/不能用白天补觉/);
+  const past=heard(9470,question,"past",4);
+  past.input.data.evidence=[];
+  assert.equal(naturalVoice("C")(past.input,{...past,model}).data.unconfirmedPast,true);
+});
+
+test("a prior-day meal in the world journal cannot substitute for the speaker's admitted recollection",()=>{
+  const f=heard(2245,"昨天吃饭了吗？","past");
+  const midnight=Math.floor(f.engine.nowMs/86_400_000)*86_400_000;
+  assert.ok(f.engine.historyBetween(midnight-86_400_000,midnight-1,new Set(["life.action"])).some(n=>{
+    const v=n.payload as {actor:string;action:string;phase:string};
+    return v.actor==="lead"&&v.action==="eat-home"&&v.phase==="complete";
+  }));
+  f.input.data.evidence=[];
+  const out=naturalVoice("C")(f.input,{...f,model});
+  assert.equal(out.data.recentLife,undefined);
+  assert.equal(out.data.unconfirmedPast,true);
 });
 test("recent quotes carry committed time; ambiguous undated quotes do not acquire a date",()=>{
   const first=heard(62,"我跟你说个事，我把围巾落在食堂了。","personal");
