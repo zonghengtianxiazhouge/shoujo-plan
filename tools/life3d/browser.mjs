@@ -7,13 +7,35 @@ import {browserRun,wait,out,report} from "./harness.mjs";
 
 const {t,e,origin,samples}=samplesAt([73,263.8,728.75,809,865,1094.3,1096.25,1097.625,1110,1173,1546,8422,14098]);
 const {clips}=JSON.parse(await readFile("assets/life3d/motions.json"));
+// Keep hardware-backed captures at full quality. On a CPU renderer exercise
+// the game's low preset: a single HD screenshot can block longer than a scene.
+async function renderingProfile(page){
+  const renderer=await page.evaluate(()=>{
+    const gl=document.createElement("canvas").getContext("webgl2");
+    const ext=gl?.getExtension("WEBGL_debug_renderer_info");
+    const name=ext?gl.getParameter(ext.UNMASKED_RENDERER_WEBGL):"";
+    gl?.getExtension("WEBGL_lose_context")?.loseContext();
+    return name;
+  });
+  const software=/swiftshader|llvmpipe|software rasterizer|basic render driver/i.test(renderer);
+  console.log("3D renderer:",renderer,software?"(流畅)":"(高清)");
+  return async (p,url)=>{
+    if(software)await p.setViewportSize({width:960,height:640});
+    await p.goto(url);
+    if(software){
+      if(url.includes("studio.html"))await p.locator("#clip option").first().waitFor({state:"attached"});
+      await p.locator('[aria-label="画质"]').selectOption("low");
+    }
+  };
+}
 await browserRun(async(page,base)=>{
   const el=s=>page.locator(s);
+  const open=await renderingProfile(page);
   // The real player polls every 500 ms. Drive its clock and rendered frames
   // together so GPU speed cannot turn the continuous case into a >2 s seek.
   await page.clock.install();
   await page.clock.pauseAt(new Date(Date.now()+1000));
-  await page.goto(base+"life.html?meter");
+  await open(page,base+"life.html?meter");
   await el("canvas[data-inventory]").waitFor();
   const frames=async n=>{
     for(let i=0;i<n;i++)await page.clock.fastForward(100);
@@ -43,6 +65,7 @@ await browserRun(async(page,base)=>{
 
 await browserRun(async(page,base,context)=>{
   const el=s=>page.locator(s);
+  const open=await renderingProfile(page);
   const screenshot=async name=>{
     await page.waitForTimeout(470);
     await page.screenshot({path:out+"/"+name+".jpg",quality:94});
@@ -60,7 +83,7 @@ await browserRun(async(page,base,context)=>{
     }else await el("#speed").selectOption(String(n));
     await wait(page,{rate:n});
   };
-  await page.goto(base+"life.html?meter");
+  await open(page,base+"life.html?meter");
   const first=await wait(page,{action:"prepare",clip:"write",rate:1});
   assert.equal(first.peers,0);assert.ok(first.props.includes("prop_pen"));
   await screenshot("01-prepare");
@@ -126,10 +149,10 @@ await browserRun(async(page,base,context)=>{
   const fresh=t.start();fresh.setRate("offline",1);
   await checkpoint(restart,writeRuntimeCache({checkpointWallMs:Date.now()-865*60000,
     snapshot:fresh.snapshot(),offline:{mode:"program"}}));
-  await restart.goto(base+"life.html?meter");
+  await open(restart,base+"life.html?meter");
   const recovered=await wait(restart,{place:"classroom",action:"morning-class"});
   assert.ok(Math.abs(recovered.time-(origin+865*60000))<60000);
-  await restart.goto(base+"studio.html?meter");
+  await open(restart,base+"studio.html?meter");
   await wait(restart,{clip:"write"});
   await restart.locator("#mode").selectOption("single");
   const tested=[];
