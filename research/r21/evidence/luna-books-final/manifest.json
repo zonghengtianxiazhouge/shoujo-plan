@@ -1,0 +1,31 @@
+{
+  "suite": "development",
+  "mode": "luna",
+  "preset": {
+    "model": "gpt-6-luna",
+    "effort": "high"
+  },
+  "arms": [
+    "A",
+    "B",
+    "C",
+    "D",
+    "E",
+    "F",
+    "X"
+  ],
+  "seed": 20261206,
+  "maximum": 2048,
+  "reusedBatch": "research/r21/evidence/luna-development-final",
+  "cases": [
+    {
+      "id": "dev-books",
+      "source": 14,
+      "text": "话说你平时都看啥小说啊",
+      "offset": 1561,
+      "ease": 73,
+      "trust": 82,
+      "action": "read"
+    }
+  ]
+}

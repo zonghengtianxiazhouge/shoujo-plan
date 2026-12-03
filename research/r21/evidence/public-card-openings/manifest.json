@@ -1,0 +1,26 @@
+{
+  "models": [
+    [
+      "gpt-6-luna",
+      "high"
+    ],
+    [
+      "gpt-6.2-sol",
+      "low"
+    ]
+  ],
+  "players": [
+    "I walked home in the rain today.",
+    "Nothing big happened. I kind of liked how quiet it was."
+  ],
+  "cards": [
+    "https://bae.ppl.studio/tools/character-cards/files/bae-vintage-pen-pal.json",
+    "https://bae.ppl.studio/tools/character-cards/files/bae-tsundere.json"
+  ],
+  "fields": [
+    "description",
+    "personality",
+    "scenario"
+  ],
+  "variation": "include authored first_mes as assistant history, or omit it; two same player turns"
+}

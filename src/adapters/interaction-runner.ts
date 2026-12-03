@@ -4,7 +4,7 @@ import type { Evidence } from "../model/language.ts";
 import { decodeTurnExpression, isPersonaExpression } from "../model/persona-expression.ts";
 import { meanings, modelJson } from "../model/language.ts";
 import { fitRequest, settingsFor } from "../model/tasks.ts";
-import type { ModelConfig, TaskPort, TaskRequest } from "../model/tasks.ts";
+import type { ModelConfig, ModelInput, TaskPort, TaskRequest } from "../model/tasks.ts";
 import type { InteractionOptions, InteractionState, Job } from "../interaction/types.ts";
 import { eligible, packet } from "../interaction/work.ts";
 import { command } from "../interaction/runtime.ts";
@@ -12,12 +12,13 @@ import { BEGIN, CALENDAR, interactionView, PREPARE, WAKE, WORK } from "../intera
 import { STORY_DAY } from "../story/runtime.ts";
 import { experimentalAppraisal } from "../interaction/appraisal.ts";
 
-function fit(s: InteractionState, options: InteractionOptions, job: Job, config: ModelConfig, engine: SimulationEngine): TaskRequest {
-  return fitRequest(config,packet(s,options,job,engine));
-}
+export type ExpressionCompiler = (input:ModelInput, context:{
+  engine:SimulationEngine; state:InteractionState; job:Job; model:ModelConfig;
+}) => TaskRequest;
 const stamp = (s: InteractionState, j: Job) => ({ timeline: s.timeline, id: j.id, task: j.task, attempt: j.attempt });
 export type ServiceMap = Partial<Record<"mock" | "deepseek" | "compatible", TaskPort>>;
-export type WorkScope = { accepts: (job: Job) => boolean; contact: boolean; unavailable?: (job: Job) => void };
+export type WorkScope = { accepts: (job: Job) => boolean; contact: boolean; unavailable?: (job: Job) => void;
+  expression?: ExpressionCompiler };
 const allWork: WorkScope = { accepts: () => true, contact: true };
 
 export class InteractionRunner {
@@ -98,7 +99,11 @@ export class InteractionRunner {
   async #perform(s: InteractionState, j: Job, controller: AbortController) {
     const engine = this.#engine;
     let request: TaskRequest | undefined;
-    try { request = fit(s,this.#options,j,this.#config,engine); } catch { /* Remains a recoverable failed task. */ }
+    try {
+      const input=packet(s,this.#options,j,engine);
+      request=j.task==="express" && this.#scope.expression ?
+        this.#scope.expression(input,{engine,state:s,job:j,model:this.#config}) : fitRequest(this.#config,input);
+    } catch { /* Remains a recoverable failed task. */ }
     const refs = ((request?.data.evidence ?? []) as Evidence[]).map(e => e.ref);
     command(engine, WORK, {op:"claim", ...stamp(s,j), refs});
     const ticket = { ...stamp(s,j), attempt:j.attempt+1 };

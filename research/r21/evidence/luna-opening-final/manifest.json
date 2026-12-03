@@ -1,0 +1,28 @@
+{
+  "suite": "holdout",
+  "mode": "luna",
+  "preset": {
+    "model": "gpt-6-luna",
+    "effort": "high"
+  },
+  "arms": [
+    "A",
+    "B",
+    "C",
+    "D",
+    "E",
+    "F"
+  ],
+  "seed": 20261206,
+  "maximum": 2048,
+  "reusedBatch": "research/r21/evidence/luna-holdout-final",
+  "cases": [
+    {
+      "id": "h-init",
+      "text": null,
+      "offset": 1440,
+      "ease": 74,
+      "trust": 82
+    }
+  ]
+}

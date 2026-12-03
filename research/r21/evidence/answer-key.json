@@ -1,0 +1,2795 @@
+{
+  "短-001": {
+    "suite": "development",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "D",
+    "id": "dev-books"
+  },
+  "短-002": {
+    "suite": "development",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "A",
+    "id": "dev-books"
+  },
+  "短-003": {
+    "suite": "development",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "X",
+    "id": "dev-books"
+  },
+  "短-004": {
+    "suite": "development",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "B",
+    "id": "dev-books"
+  },
+  "短-005": {
+    "suite": "development",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "E",
+    "id": "dev-books"
+  },
+  "短-006": {
+    "suite": "development",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "C",
+    "id": "dev-books"
+  },
+  "短-007": {
+    "suite": "development",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "F",
+    "id": "dev-books"
+  },
+  "短-008": {
+    "suite": "development",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "X",
+    "id": "dev-books"
+  },
+  "短-009": {
+    "suite": "development",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "F",
+    "id": "dev-books"
+  },
+  "短-010": {
+    "suite": "development",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "D",
+    "id": "dev-books"
+  },
+  "短-011": {
+    "suite": "development",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "E",
+    "id": "dev-books"
+  },
+  "短-012": {
+    "suite": "development",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "B",
+    "id": "dev-books"
+  },
+  "短-013": {
+    "suite": "development",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "A",
+    "id": "dev-books"
+  },
+  "短-014": {
+    "suite": "development",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "C",
+    "id": "dev-books"
+  },
+  "短-015": {
+    "suite": "development",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "F",
+    "id": "dev-sleep"
+  },
+  "短-016": {
+    "suite": "development",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "E",
+    "id": "dev-sleep"
+  },
+  "短-017": {
+    "suite": "development",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "B",
+    "id": "dev-sleep"
+  },
+  "短-018": {
+    "suite": "development",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "X",
+    "id": "dev-sleep"
+  },
+  "短-019": {
+    "suite": "development",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "C",
+    "id": "dev-sleep"
+  },
+  "短-020": {
+    "suite": "development",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "A",
+    "id": "dev-sleep"
+  },
+  "短-021": {
+    "suite": "development",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "D",
+    "id": "dev-sleep"
+  },
+  "短-022": {
+    "suite": "development",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "A",
+    "id": "dev-sleep"
+  },
+  "短-023": {
+    "suite": "development",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "E",
+    "id": "dev-sleep"
+  },
+  "短-024": {
+    "suite": "development",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "F",
+    "id": "dev-sleep"
+  },
+  "短-025": {
+    "suite": "development",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "X",
+    "id": "dev-sleep"
+  },
+  "短-026": {
+    "suite": "development",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "C",
+    "id": "dev-sleep"
+  },
+  "短-027": {
+    "suite": "development",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "B",
+    "id": "dev-sleep"
+  },
+  "短-028": {
+    "suite": "development",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "D",
+    "id": "dev-sleep"
+  },
+  "短-029": {
+    "suite": "development",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "F",
+    "id": "dev-meal"
+  },
+  "短-030": {
+    "suite": "development",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "A",
+    "id": "dev-meal"
+  },
+  "短-031": {
+    "suite": "development",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "X",
+    "id": "dev-meal"
+  },
+  "短-032": {
+    "suite": "development",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "E",
+    "id": "dev-meal"
+  },
+  "短-033": {
+    "suite": "development",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "D",
+    "id": "dev-meal"
+  },
+  "短-034": {
+    "suite": "development",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "C",
+    "id": "dev-meal"
+  },
+  "短-035": {
+    "suite": "development",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "B",
+    "id": "dev-meal"
+  },
+  "短-036": {
+    "suite": "development",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "D",
+    "id": "dev-meal"
+  },
+  "短-037": {
+    "suite": "development",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "A",
+    "id": "dev-meal"
+  },
+  "短-038": {
+    "suite": "development",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "E",
+    "id": "dev-meal"
+  },
+  "短-039": {
+    "suite": "development",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "X",
+    "id": "dev-meal"
+  },
+  "短-040": {
+    "suite": "development",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "F",
+    "id": "dev-meal"
+  },
+  "短-041": {
+    "suite": "development",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "C",
+    "id": "dev-meal"
+  },
+  "短-042": {
+    "suite": "development",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "B",
+    "id": "dev-meal"
+  },
+  "短-043": {
+    "suite": "development",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "B",
+    "id": "dev-time"
+  },
+  "短-044": {
+    "suite": "development",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "F",
+    "id": "dev-time"
+  },
+  "短-045": {
+    "suite": "development",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "D",
+    "id": "dev-time"
+  },
+  "短-046": {
+    "suite": "development",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "X",
+    "id": "dev-time"
+  },
+  "短-047": {
+    "suite": "development",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "C",
+    "id": "dev-time"
+  },
+  "短-048": {
+    "suite": "development",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "E",
+    "id": "dev-time"
+  },
+  "短-049": {
+    "suite": "development",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "A",
+    "id": "dev-time"
+  },
+  "短-050": {
+    "suite": "development",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "C",
+    "id": "dev-time"
+  },
+  "短-051": {
+    "suite": "development",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "D",
+    "id": "dev-time"
+  },
+  "短-052": {
+    "suite": "development",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "X",
+    "id": "dev-time"
+  },
+  "短-053": {
+    "suite": "development",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "E",
+    "id": "dev-time"
+  },
+  "短-054": {
+    "suite": "development",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "A",
+    "id": "dev-time"
+  },
+  "短-055": {
+    "suite": "development",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "F",
+    "id": "dev-time"
+  },
+  "短-056": {
+    "suite": "development",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "B",
+    "id": "dev-time"
+  },
+  "短-057": {
+    "suite": "development",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "A",
+    "id": "dev-compliment"
+  },
+  "短-058": {
+    "suite": "development",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "E",
+    "id": "dev-compliment"
+  },
+  "短-059": {
+    "suite": "development",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "B",
+    "id": "dev-compliment"
+  },
+  "短-060": {
+    "suite": "development",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "F",
+    "id": "dev-compliment"
+  },
+  "短-061": {
+    "suite": "development",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "C",
+    "id": "dev-compliment"
+  },
+  "短-062": {
+    "suite": "development",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "X",
+    "id": "dev-compliment"
+  },
+  "短-063": {
+    "suite": "development",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "D",
+    "id": "dev-compliment"
+  },
+  "短-064": {
+    "suite": "development",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "D",
+    "id": "dev-compliment"
+  },
+  "短-065": {
+    "suite": "development",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "B",
+    "id": "dev-compliment"
+  },
+  "短-066": {
+    "suite": "development",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "F",
+    "id": "dev-compliment"
+  },
+  "短-067": {
+    "suite": "development",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "A",
+    "id": "dev-compliment"
+  },
+  "短-068": {
+    "suite": "development",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "X",
+    "id": "dev-compliment"
+  },
+  "短-069": {
+    "suite": "development",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "C",
+    "id": "dev-compliment"
+  },
+  "短-070": {
+    "suite": "development",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "E",
+    "id": "dev-compliment"
+  },
+  "短-071": {
+    "suite": "holdout",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "E",
+    "id": "h-hello"
+  },
+  "短-072": {
+    "suite": "holdout",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "D",
+    "id": "h-hello"
+  },
+  "短-073": {
+    "suite": "holdout",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "B",
+    "id": "h-hello"
+  },
+  "短-074": {
+    "suite": "holdout",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "F",
+    "id": "h-hello"
+  },
+  "短-075": {
+    "suite": "holdout",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "C",
+    "id": "h-hello"
+  },
+  "短-076": {
+    "suite": "holdout",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "A",
+    "id": "h-hello"
+  },
+  "短-077": {
+    "suite": "holdout",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "C",
+    "id": "h-hello"
+  },
+  "短-078": {
+    "suite": "holdout",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "F",
+    "id": "h-hello"
+  },
+  "短-079": {
+    "suite": "holdout",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "B",
+    "id": "h-hello"
+  },
+  "短-080": {
+    "suite": "holdout",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "D",
+    "id": "h-hello"
+  },
+  "短-081": {
+    "suite": "holdout",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "E",
+    "id": "h-hello"
+  },
+  "短-082": {
+    "suite": "holdout",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "A",
+    "id": "h-hello"
+  },
+  "短-083": {
+    "suite": "holdout",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "E",
+    "id": "h-later"
+  },
+  "短-084": {
+    "suite": "holdout",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "B",
+    "id": "h-later"
+  },
+  "短-085": {
+    "suite": "holdout",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "A",
+    "id": "h-later"
+  },
+  "短-086": {
+    "suite": "holdout",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "D",
+    "id": "h-later"
+  },
+  "短-087": {
+    "suite": "holdout",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "F",
+    "id": "h-later"
+  },
+  "短-088": {
+    "suite": "holdout",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "C",
+    "id": "h-later"
+  },
+  "短-089": {
+    "suite": "holdout",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "B",
+    "id": "h-later"
+  },
+  "短-090": {
+    "suite": "holdout",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "A",
+    "id": "h-later"
+  },
+  "短-091": {
+    "suite": "holdout",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "D",
+    "id": "h-later"
+  },
+  "短-092": {
+    "suite": "holdout",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "C",
+    "id": "h-later"
+  },
+  "短-093": {
+    "suite": "holdout",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "E",
+    "id": "h-later"
+  },
+  "短-094": {
+    "suite": "holdout",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "F",
+    "id": "h-later"
+  },
+  "短-095": {
+    "suite": "holdout",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "E",
+    "id": "h-hotpot"
+  },
+  "短-096": {
+    "suite": "holdout",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "F",
+    "id": "h-hotpot"
+  },
+  "短-097": {
+    "suite": "holdout",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "C",
+    "id": "h-hotpot"
+  },
+  "短-098": {
+    "suite": "holdout",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "A",
+    "id": "h-hotpot"
+  },
+  "短-099": {
+    "suite": "holdout",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "B",
+    "id": "h-hotpot"
+  },
+  "短-100": {
+    "suite": "holdout",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "D",
+    "id": "h-hotpot"
+  },
+  "短-101": {
+    "suite": "holdout",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "D",
+    "id": "h-hotpot"
+  },
+  "短-102": {
+    "suite": "holdout",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "F",
+    "id": "h-hotpot"
+  },
+  "短-103": {
+    "suite": "holdout",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "E",
+    "id": "h-hotpot"
+  },
+  "短-104": {
+    "suite": "holdout",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "A",
+    "id": "h-hotpot"
+  },
+  "短-105": {
+    "suite": "holdout",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "C",
+    "id": "h-hotpot"
+  },
+  "短-106": {
+    "suite": "holdout",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "B",
+    "id": "h-hotpot"
+  },
+  "短-107": {
+    "suite": "holdout",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "E",
+    "id": "h-energy"
+  },
+  "短-108": {
+    "suite": "holdout",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "A",
+    "id": "h-energy"
+  },
+  "短-109": {
+    "suite": "holdout",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "B",
+    "id": "h-energy"
+  },
+  "短-110": {
+    "suite": "holdout",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "C",
+    "id": "h-energy"
+  },
+  "短-111": {
+    "suite": "holdout",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "D",
+    "id": "h-energy"
+  },
+  "短-112": {
+    "suite": "holdout",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "F",
+    "id": "h-energy"
+  },
+  "短-113": {
+    "suite": "holdout",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "A",
+    "id": "h-energy"
+  },
+  "短-114": {
+    "suite": "holdout",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "E",
+    "id": "h-energy"
+  },
+  "短-115": {
+    "suite": "holdout",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "B",
+    "id": "h-energy"
+  },
+  "短-116": {
+    "suite": "holdout",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "F",
+    "id": "h-energy"
+  },
+  "短-117": {
+    "suite": "holdout",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "D",
+    "id": "h-energy"
+  },
+  "短-118": {
+    "suite": "holdout",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "C",
+    "id": "h-energy"
+  },
+  "短-119": {
+    "suite": "holdout",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "F",
+    "id": "h-stay"
+  },
+  "短-120": {
+    "suite": "holdout",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "C",
+    "id": "h-stay"
+  },
+  "短-121": {
+    "suite": "holdout",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "B",
+    "id": "h-stay"
+  },
+  "短-122": {
+    "suite": "holdout",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "D",
+    "id": "h-stay"
+  },
+  "短-123": {
+    "suite": "holdout",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "E",
+    "id": "h-stay"
+  },
+  "短-124": {
+    "suite": "holdout",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "A",
+    "id": "h-stay"
+  },
+  "短-125": {
+    "suite": "holdout",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "A",
+    "id": "h-stay"
+  },
+  "短-126": {
+    "suite": "holdout",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "D",
+    "id": "h-stay"
+  },
+  "短-127": {
+    "suite": "holdout",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "F",
+    "id": "h-stay"
+  },
+  "短-128": {
+    "suite": "holdout",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "B",
+    "id": "h-stay"
+  },
+  "短-129": {
+    "suite": "holdout",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "C",
+    "id": "h-stay"
+  },
+  "短-130": {
+    "suite": "holdout",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "E",
+    "id": "h-stay"
+  },
+  "短-131": {
+    "suite": "holdout",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "D",
+    "id": "h-guess"
+  },
+  "短-132": {
+    "suite": "holdout",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "F",
+    "id": "h-guess"
+  },
+  "短-133": {
+    "suite": "holdout",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "A",
+    "id": "h-guess"
+  },
+  "短-134": {
+    "suite": "holdout",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "B",
+    "id": "h-guess"
+  },
+  "短-135": {
+    "suite": "holdout",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "C",
+    "id": "h-guess"
+  },
+  "短-136": {
+    "suite": "holdout",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "E",
+    "id": "h-guess"
+  },
+  "短-137": {
+    "suite": "holdout",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "F",
+    "id": "h-guess"
+  },
+  "短-138": {
+    "suite": "holdout",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "D",
+    "id": "h-guess"
+  },
+  "短-139": {
+    "suite": "holdout",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "C",
+    "id": "h-guess"
+  },
+  "短-140": {
+    "suite": "holdout",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "A",
+    "id": "h-guess"
+  },
+  "短-141": {
+    "suite": "holdout",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "E",
+    "id": "h-guess"
+  },
+  "短-142": {
+    "suite": "holdout",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "B",
+    "id": "h-guess"
+  },
+  "短-143": {
+    "suite": "holdout",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "A",
+    "id": "h-tease-cold"
+  },
+  "短-144": {
+    "suite": "holdout",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "C",
+    "id": "h-tease-cold"
+  },
+  "短-145": {
+    "suite": "holdout",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "F",
+    "id": "h-tease-cold"
+  },
+  "短-146": {
+    "suite": "holdout",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "B",
+    "id": "h-tease-cold"
+  },
+  "短-147": {
+    "suite": "holdout",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "E",
+    "id": "h-tease-cold"
+  },
+  "短-148": {
+    "suite": "holdout",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "D",
+    "id": "h-tease-cold"
+  },
+  "短-149": {
+    "suite": "holdout",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "A",
+    "id": "h-tease-cold"
+  },
+  "短-150": {
+    "suite": "holdout",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "C",
+    "id": "h-tease-cold"
+  },
+  "短-151": {
+    "suite": "holdout",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "B",
+    "id": "h-tease-cold"
+  },
+  "短-152": {
+    "suite": "holdout",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "F",
+    "id": "h-tease-cold"
+  },
+  "短-153": {
+    "suite": "holdout",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "D",
+    "id": "h-tease-cold"
+  },
+  "短-154": {
+    "suite": "holdout",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "E",
+    "id": "h-tease-cold"
+  },
+  "短-155": {
+    "suite": "holdout",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "F",
+    "id": "h-tease-close"
+  },
+  "短-156": {
+    "suite": "holdout",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "B",
+    "id": "h-tease-close"
+  },
+  "短-157": {
+    "suite": "holdout",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "E",
+    "id": "h-tease-close"
+  },
+  "短-158": {
+    "suite": "holdout",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "D",
+    "id": "h-tease-close"
+  },
+  "短-159": {
+    "suite": "holdout",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "C",
+    "id": "h-tease-close"
+  },
+  "短-160": {
+    "suite": "holdout",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "A",
+    "id": "h-tease-close"
+  },
+  "短-161": {
+    "suite": "holdout",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "E",
+    "id": "h-tease-close"
+  },
+  "短-162": {
+    "suite": "holdout",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "F",
+    "id": "h-tease-close"
+  },
+  "短-163": {
+    "suite": "holdout",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "B",
+    "id": "h-tease-close"
+  },
+  "短-164": {
+    "suite": "holdout",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "C",
+    "id": "h-tease-close"
+  },
+  "短-165": {
+    "suite": "holdout",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "A",
+    "id": "h-tease-close"
+  },
+  "短-166": {
+    "suite": "holdout",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "D",
+    "id": "h-tease-close"
+  },
+  "短-167": {
+    "suite": "holdout",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "B",
+    "id": "h-tease-after"
+  },
+  "短-168": {
+    "suite": "holdout",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "C",
+    "id": "h-tease-after"
+  },
+  "短-169": {
+    "suite": "holdout",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "D",
+    "id": "h-tease-after"
+  },
+  "短-170": {
+    "suite": "holdout",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "A",
+    "id": "h-tease-after"
+  },
+  "短-171": {
+    "suite": "holdout",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "E",
+    "id": "h-tease-after"
+  },
+  "短-172": {
+    "suite": "holdout",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "F",
+    "id": "h-tease-after"
+  },
+  "短-173": {
+    "suite": "holdout",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "A",
+    "id": "h-tease-after"
+  },
+  "短-174": {
+    "suite": "holdout",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "C",
+    "id": "h-tease-after"
+  },
+  "短-175": {
+    "suite": "holdout",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "F",
+    "id": "h-tease-after"
+  },
+  "短-176": {
+    "suite": "holdout",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "E",
+    "id": "h-tease-after"
+  },
+  "短-177": {
+    "suite": "holdout",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "B",
+    "id": "h-tease-after"
+  },
+  "短-178": {
+    "suite": "holdout",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "D",
+    "id": "h-tease-after"
+  },
+  "短-179": {
+    "suite": "holdout",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "D",
+    "id": "h-choice"
+  },
+  "短-180": {
+    "suite": "holdout",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "C",
+    "id": "h-choice"
+  },
+  "短-181": {
+    "suite": "holdout",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "F",
+    "id": "h-choice"
+  },
+  "短-182": {
+    "suite": "holdout",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "E",
+    "id": "h-choice"
+  },
+  "短-183": {
+    "suite": "holdout",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "A",
+    "id": "h-choice"
+  },
+  "短-184": {
+    "suite": "holdout",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "B",
+    "id": "h-choice"
+  },
+  "短-185": {
+    "suite": "holdout",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "D",
+    "id": "h-choice"
+  },
+  "短-186": {
+    "suite": "holdout",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "B",
+    "id": "h-choice"
+  },
+  "短-187": {
+    "suite": "holdout",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "E",
+    "id": "h-choice"
+  },
+  "短-188": {
+    "suite": "holdout",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "A",
+    "id": "h-choice"
+  },
+  "短-189": {
+    "suite": "holdout",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "F",
+    "id": "h-choice"
+  },
+  "短-190": {
+    "suite": "holdout",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "C",
+    "id": "h-choice"
+  },
+  "短-191": {
+    "suite": "holdout",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "E",
+    "id": "h-drop"
+  },
+  "短-192": {
+    "suite": "holdout",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "D",
+    "id": "h-drop"
+  },
+  "短-193": {
+    "suite": "holdout",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "F",
+    "id": "h-drop"
+  },
+  "短-194": {
+    "suite": "holdout",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "B",
+    "id": "h-drop"
+  },
+  "短-195": {
+    "suite": "holdout",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "A",
+    "id": "h-drop"
+  },
+  "短-196": {
+    "suite": "holdout",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "C",
+    "id": "h-drop"
+  },
+  "短-197": {
+    "suite": "holdout",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "A",
+    "id": "h-drop"
+  },
+  "短-198": {
+    "suite": "holdout",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "C",
+    "id": "h-drop"
+  },
+  "短-199": {
+    "suite": "holdout",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "B",
+    "id": "h-drop"
+  },
+  "短-200": {
+    "suite": "holdout",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "D",
+    "id": "h-drop"
+  },
+  "短-201": {
+    "suite": "holdout",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "E",
+    "id": "h-drop"
+  },
+  "短-202": {
+    "suite": "holdout",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "F",
+    "id": "h-drop"
+  },
+  "短-203": {
+    "suite": "holdout",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "E",
+    "id": "h-food"
+  },
+  "短-204": {
+    "suite": "holdout",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "A",
+    "id": "h-food"
+  },
+  "短-205": {
+    "suite": "holdout",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "C",
+    "id": "h-food"
+  },
+  "短-206": {
+    "suite": "holdout",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "B",
+    "id": "h-food"
+  },
+  "短-207": {
+    "suite": "holdout",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "F",
+    "id": "h-food"
+  },
+  "短-208": {
+    "suite": "holdout",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "D",
+    "id": "h-food"
+  },
+  "短-209": {
+    "suite": "holdout",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "A",
+    "id": "h-food"
+  },
+  "短-210": {
+    "suite": "holdout",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "E",
+    "id": "h-food"
+  },
+  "短-211": {
+    "suite": "holdout",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "D",
+    "id": "h-food"
+  },
+  "短-212": {
+    "suite": "holdout",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "C",
+    "id": "h-food"
+  },
+  "短-213": {
+    "suite": "holdout",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "F",
+    "id": "h-food"
+  },
+  "短-214": {
+    "suite": "holdout",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "B",
+    "id": "h-food"
+  },
+  "短-215": {
+    "suite": "holdout",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "E",
+    "id": "h-read-plan"
+  },
+  "短-216": {
+    "suite": "holdout",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "A",
+    "id": "h-read-plan"
+  },
+  "短-217": {
+    "suite": "holdout",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "B",
+    "id": "h-read-plan"
+  },
+  "短-218": {
+    "suite": "holdout",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "F",
+    "id": "h-read-plan"
+  },
+  "短-219": {
+    "suite": "holdout",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "C",
+    "id": "h-read-plan"
+  },
+  "短-220": {
+    "suite": "holdout",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "D",
+    "id": "h-read-plan"
+  },
+  "短-221": {
+    "suite": "holdout",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "C",
+    "id": "h-read-plan"
+  },
+  "短-222": {
+    "suite": "holdout",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "D",
+    "id": "h-read-plan"
+  },
+  "短-223": {
+    "suite": "holdout",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "F",
+    "id": "h-read-plan"
+  },
+  "短-224": {
+    "suite": "holdout",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "A",
+    "id": "h-read-plan"
+  },
+  "短-225": {
+    "suite": "holdout",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "E",
+    "id": "h-read-plan"
+  },
+  "短-226": {
+    "suite": "holdout",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "B",
+    "id": "h-read-plan"
+  },
+  "短-227": {
+    "suite": "holdout",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "F",
+    "id": "h-quiet"
+  },
+  "短-228": {
+    "suite": "holdout",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "E",
+    "id": "h-quiet"
+  },
+  "短-229": {
+    "suite": "holdout",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "A",
+    "id": "h-quiet"
+  },
+  "短-230": {
+    "suite": "holdout",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "B",
+    "id": "h-quiet"
+  },
+  "短-231": {
+    "suite": "holdout",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "D",
+    "id": "h-quiet"
+  },
+  "短-232": {
+    "suite": "holdout",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "C",
+    "id": "h-quiet"
+  },
+  "短-233": {
+    "suite": "holdout",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "D",
+    "id": "h-quiet"
+  },
+  "短-234": {
+    "suite": "holdout",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "F",
+    "id": "h-quiet"
+  },
+  "短-235": {
+    "suite": "holdout",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "B",
+    "id": "h-quiet"
+  },
+  "短-236": {
+    "suite": "holdout",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "E",
+    "id": "h-quiet"
+  },
+  "短-237": {
+    "suite": "holdout",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "C",
+    "id": "h-quiet"
+  },
+  "短-238": {
+    "suite": "holdout",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "A",
+    "id": "h-quiet"
+  },
+  "短-239": {
+    "suite": "holdout",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "D",
+    "id": "h-init"
+  },
+  "短-240": {
+    "suite": "holdout",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "A",
+    "id": "h-init"
+  },
+  "短-241": {
+    "suite": "holdout",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "E",
+    "id": "h-init"
+  },
+  "短-242": {
+    "suite": "holdout",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "C",
+    "id": "h-init"
+  },
+  "短-243": {
+    "suite": "holdout",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "F",
+    "id": "h-init"
+  },
+  "短-244": {
+    "suite": "holdout",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "B",
+    "id": "h-init"
+  },
+  "短-245": {
+    "suite": "holdout",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "B",
+    "id": "h-init"
+  },
+  "短-246": {
+    "suite": "holdout",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "D",
+    "id": "h-init"
+  },
+  "短-247": {
+    "suite": "holdout",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "F",
+    "id": "h-init"
+  },
+  "短-248": {
+    "suite": "holdout",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "E",
+    "id": "h-init"
+  },
+  "短-249": {
+    "suite": "holdout",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "A",
+    "id": "h-init"
+  },
+  "短-250": {
+    "suite": "holdout",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "C",
+    "id": "h-init"
+  },
+  "短-251": {
+    "suite": "archived-c",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "D",
+    "id": "s01"
+  },
+  "短-252": {
+    "suite": "archived-c",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "A",
+    "id": "s01"
+  },
+  "短-253": {
+    "suite": "archived-c",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "C2",
+    "id": "s01"
+  },
+  "短-254": {
+    "suite": "archived-c",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "C2",
+    "id": "s01"
+  },
+  "短-255": {
+    "suite": "archived-c",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "D",
+    "id": "s01"
+  },
+  "短-256": {
+    "suite": "archived-c",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "A",
+    "id": "s01"
+  },
+  "短-257": {
+    "suite": "archived-c",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "D",
+    "id": "s04"
+  },
+  "短-258": {
+    "suite": "archived-c",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "A",
+    "id": "s04"
+  },
+  "短-259": {
+    "suite": "archived-c",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "C2",
+    "id": "s04"
+  },
+  "短-260": {
+    "suite": "archived-c",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "C2",
+    "id": "s04"
+  },
+  "短-261": {
+    "suite": "archived-c",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "D",
+    "id": "s04"
+  },
+  "短-262": {
+    "suite": "archived-c",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "A",
+    "id": "s04"
+  },
+  "短-263": {
+    "suite": "archived-c",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "D",
+    "id": "s07"
+  },
+  "短-264": {
+    "suite": "archived-c",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "C2",
+    "id": "s07"
+  },
+  "短-265": {
+    "suite": "archived-c",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "A",
+    "id": "s07"
+  },
+  "短-266": {
+    "suite": "archived-c",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "D",
+    "id": "s07"
+  },
+  "短-267": {
+    "suite": "archived-c",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "C2",
+    "id": "s07"
+  },
+  "短-268": {
+    "suite": "archived-c",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "A",
+    "id": "s07"
+  },
+  "短-269": {
+    "suite": "archived-c",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "C2",
+    "id": "s09"
+  },
+  "短-270": {
+    "suite": "archived-c",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "D",
+    "id": "s09"
+  },
+  "短-271": {
+    "suite": "archived-c",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "A",
+    "id": "s09"
+  },
+  "短-272": {
+    "suite": "archived-c",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "C2",
+    "id": "s09"
+  },
+  "短-273": {
+    "suite": "archived-c",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "A",
+    "id": "s09"
+  },
+  "短-274": {
+    "suite": "archived-c",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "D",
+    "id": "s09"
+  },
+  "短-275": {
+    "suite": "archived-c",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "C2",
+    "id": "s13"
+  },
+  "短-276": {
+    "suite": "archived-c",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "A",
+    "id": "s13"
+  },
+  "短-277": {
+    "suite": "archived-c",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "D",
+    "id": "s13"
+  },
+  "短-278": {
+    "suite": "archived-c",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "D",
+    "id": "s13"
+  },
+  "短-279": {
+    "suite": "archived-c",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "C2",
+    "id": "s13"
+  },
+  "短-280": {
+    "suite": "archived-c",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "A",
+    "id": "s13"
+  },
+  "短-281": {
+    "suite": "archived-c",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "C2",
+    "id": "s14"
+  },
+  "短-282": {
+    "suite": "archived-c",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "A",
+    "id": "s14"
+  },
+  "短-283": {
+    "suite": "archived-c",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "D",
+    "id": "s14"
+  },
+  "短-284": {
+    "suite": "archived-c",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "A",
+    "id": "s14"
+  },
+  "短-285": {
+    "suite": "archived-c",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "C2",
+    "id": "s14"
+  },
+  "短-286": {
+    "suite": "archived-c",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "D",
+    "id": "s14"
+  },
+  "短-287": {
+    "suite": "archived-c",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "C2",
+    "id": "s17"
+  },
+  "短-288": {
+    "suite": "archived-c",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "A",
+    "id": "s17"
+  },
+  "短-289": {
+    "suite": "archived-c",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "D",
+    "id": "s17"
+  },
+  "短-290": {
+    "suite": "archived-c",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "C2",
+    "id": "s17"
+  },
+  "短-291": {
+    "suite": "archived-c",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "D",
+    "id": "s17"
+  },
+  "短-292": {
+    "suite": "archived-c",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "A",
+    "id": "s17"
+  },
+  "短-293": {
+    "suite": "archived-c",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "D",
+    "id": "s19"
+  },
+  "短-294": {
+    "suite": "archived-c",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "C2",
+    "id": "s19"
+  },
+  "短-295": {
+    "suite": "archived-c",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "A",
+    "id": "s19"
+  },
+  "短-296": {
+    "suite": "archived-c",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "D",
+    "id": "s19"
+  },
+  "短-297": {
+    "suite": "archived-c",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "A",
+    "id": "s19"
+  },
+  "短-298": {
+    "suite": "archived-c",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "C2",
+    "id": "s19"
+  },
+  "短-299": {
+    "suite": "archived-c",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "A",
+    "id": "s21"
+  },
+  "短-300": {
+    "suite": "archived-c",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "C2",
+    "id": "s21"
+  },
+  "短-301": {
+    "suite": "archived-c",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "D",
+    "id": "s21"
+  },
+  "短-302": {
+    "suite": "archived-c",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "D",
+    "id": "s21"
+  },
+  "短-303": {
+    "suite": "archived-c",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "A",
+    "id": "s21"
+  },
+  "短-304": {
+    "suite": "archived-c",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "C2",
+    "id": "s21"
+  },
+  "短-305": {
+    "suite": "archived-c",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "C2",
+    "id": "s25"
+  },
+  "短-306": {
+    "suite": "archived-c",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "A",
+    "id": "s25"
+  },
+  "短-307": {
+    "suite": "archived-c",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "D",
+    "id": "s25"
+  },
+  "短-308": {
+    "suite": "archived-c",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "A",
+    "id": "s25"
+  },
+  "短-309": {
+    "suite": "archived-c",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "C2",
+    "id": "s25"
+  },
+  "短-310": {
+    "suite": "archived-c",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "D",
+    "id": "s25"
+  },
+  "短-311": {
+    "suite": "archived-c",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "D",
+    "id": "s26"
+  },
+  "短-312": {
+    "suite": "archived-c",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "C2",
+    "id": "s26"
+  },
+  "短-313": {
+    "suite": "archived-c",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "A",
+    "id": "s26"
+  },
+  "短-314": {
+    "suite": "archived-c",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "C2",
+    "id": "s26"
+  },
+  "短-315": {
+    "suite": "archived-c",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "A",
+    "id": "s26"
+  },
+  "短-316": {
+    "suite": "archived-c",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "D",
+    "id": "s26"
+  },
+  "短-317": {
+    "suite": "archived-c",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "C2",
+    "id": "s29"
+  },
+  "短-318": {
+    "suite": "archived-c",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "A",
+    "id": "s29"
+  },
+  "短-319": {
+    "suite": "archived-c",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "D",
+    "id": "s29"
+  },
+  "短-320": {
+    "suite": "archived-c",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "D",
+    "id": "s29"
+  },
+  "短-321": {
+    "suite": "archived-c",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "A",
+    "id": "s29"
+  },
+  "短-322": {
+    "suite": "archived-c",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "C2",
+    "id": "s29"
+  },
+  "短-323": {
+    "suite": "archived-c",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "C2",
+    "id": "s33"
+  },
+  "短-324": {
+    "suite": "archived-c",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "D",
+    "id": "s33"
+  },
+  "短-325": {
+    "suite": "archived-c",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "A",
+    "id": "s33"
+  },
+  "短-326": {
+    "suite": "archived-c",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "C2",
+    "id": "s33"
+  },
+  "短-327": {
+    "suite": "archived-c",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "D",
+    "id": "s33"
+  },
+  "短-328": {
+    "suite": "archived-c",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "A",
+    "id": "s33"
+  },
+  "短-329": {
+    "suite": "archived-c",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "C2",
+    "id": "s34"
+  },
+  "短-330": {
+    "suite": "archived-c",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "D",
+    "id": "s34"
+  },
+  "短-331": {
+    "suite": "archived-c",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "A",
+    "id": "s34"
+  },
+  "短-332": {
+    "suite": "archived-c",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "C2",
+    "id": "s34"
+  },
+  "短-333": {
+    "suite": "archived-c",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "D",
+    "id": "s34"
+  },
+  "短-334": {
+    "suite": "archived-c",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "A",
+    "id": "s34"
+  },
+  "短-335": {
+    "suite": "archived-c",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "D",
+    "id": "s38"
+  },
+  "短-336": {
+    "suite": "archived-c",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "C2",
+    "id": "s38"
+  },
+  "短-337": {
+    "suite": "archived-c",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "A",
+    "id": "s38"
+  },
+  "短-338": {
+    "suite": "archived-c",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "D",
+    "id": "s38"
+  },
+  "短-339": {
+    "suite": "archived-c",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "A",
+    "id": "s38"
+  },
+  "短-340": {
+    "suite": "archived-c",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "C2",
+    "id": "s38"
+  },
+  "短-341": {
+    "suite": "archived-c",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "A",
+    "id": "s41"
+  },
+  "短-342": {
+    "suite": "archived-c",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "C2",
+    "id": "s41"
+  },
+  "短-343": {
+    "suite": "archived-c",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "D",
+    "id": "s41"
+  },
+  "短-344": {
+    "suite": "archived-c",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "A",
+    "id": "s41"
+  },
+  "短-345": {
+    "suite": "archived-c",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "C2",
+    "id": "s41"
+  },
+  "短-346": {
+    "suite": "archived-c",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "D",
+    "id": "s41"
+  },
+  "短-347": {
+    "suite": "archived-c",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "D",
+    "id": "s42"
+  },
+  "短-348": {
+    "suite": "archived-c",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "A",
+    "id": "s42"
+  },
+  "短-349": {
+    "suite": "archived-c",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "C2",
+    "id": "s42"
+  },
+  "短-350": {
+    "suite": "archived-c",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "D",
+    "id": "s42"
+  },
+  "短-351": {
+    "suite": "archived-c",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "C2",
+    "id": "s42"
+  },
+  "短-352": {
+    "suite": "archived-c",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "A",
+    "id": "s42"
+  },
+  "短-353": {
+    "suite": "archived-c",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "C2",
+    "id": "s45"
+  },
+  "短-354": {
+    "suite": "archived-c",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "A",
+    "id": "s45"
+  },
+  "短-355": {
+    "suite": "archived-c",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "D",
+    "id": "s45"
+  },
+  "短-356": {
+    "suite": "archived-c",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "D",
+    "id": "s45"
+  },
+  "短-357": {
+    "suite": "archived-c",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "C2",
+    "id": "s45"
+  },
+  "短-358": {
+    "suite": "archived-c",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "A",
+    "id": "s45"
+  },
+  "短-359": {
+    "suite": "archived-c",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "D",
+    "id": "s49"
+  },
+  "短-360": {
+    "suite": "archived-c",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "C2",
+    "id": "s49"
+  },
+  "短-361": {
+    "suite": "archived-c",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "A",
+    "id": "s49"
+  },
+  "短-362": {
+    "suite": "archived-c",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "A",
+    "id": "s49"
+  },
+  "短-363": {
+    "suite": "archived-c",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "C2",
+    "id": "s49"
+  },
+  "短-364": {
+    "suite": "archived-c",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "D",
+    "id": "s49"
+  },
+  "短-365": {
+    "suite": "archived-c",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "D",
+    "id": "s51"
+  },
+  "短-366": {
+    "suite": "archived-c",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "A",
+    "id": "s51"
+  },
+  "短-367": {
+    "suite": "archived-c",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "C2",
+    "id": "s51"
+  },
+  "短-368": {
+    "suite": "archived-c",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "D",
+    "id": "s51"
+  },
+  "短-369": {
+    "suite": "archived-c",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "C2",
+    "id": "s51"
+  },
+  "短-370": {
+    "suite": "archived-c",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "A",
+    "id": "s51"
+  },
+  "短-371": {
+    "suite": "archived-c",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "C2",
+    "id": "s53"
+  },
+  "短-372": {
+    "suite": "archived-c",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "A",
+    "id": "s53"
+  },
+  "短-373": {
+    "suite": "archived-c",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "D",
+    "id": "s53"
+  },
+  "短-374": {
+    "suite": "archived-c",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "C2",
+    "id": "s53"
+  },
+  "短-375": {
+    "suite": "archived-c",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "A",
+    "id": "s53"
+  },
+  "短-376": {
+    "suite": "archived-c",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "D",
+    "id": "s53"
+  },
+  "短-377": {
+    "suite": "archived-c",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "D",
+    "id": "s57"
+  },
+  "短-378": {
+    "suite": "archived-c",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "A",
+    "id": "s57"
+  },
+  "短-379": {
+    "suite": "archived-c",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "C2",
+    "id": "s57"
+  },
+  "短-380": {
+    "suite": "archived-c",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "C2",
+    "id": "s57"
+  },
+  "短-381": {
+    "suite": "archived-c",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "D",
+    "id": "s57"
+  },
+  "短-382": {
+    "suite": "archived-c",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "A",
+    "id": "s57"
+  },
+  "短-383": {
+    "suite": "archived-c",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "D",
+    "id": "s61"
+  },
+  "短-384": {
+    "suite": "archived-c",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "A",
+    "id": "s61"
+  },
+  "短-385": {
+    "suite": "archived-c",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "C2",
+    "id": "s61"
+  },
+  "短-386": {
+    "suite": "archived-c",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "D",
+    "id": "s61"
+  },
+  "短-387": {
+    "suite": "archived-c",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "A",
+    "id": "s61"
+  },
+  "短-388": {
+    "suite": "archived-c",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "C2",
+    "id": "s61"
+  },
+  "短-389": {
+    "suite": "archived-c",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "C2",
+    "id": "s62"
+  },
+  "短-390": {
+    "suite": "archived-c",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "D",
+    "id": "s62"
+  },
+  "短-391": {
+    "suite": "archived-c",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "A",
+    "id": "s62"
+  },
+  "短-392": {
+    "suite": "archived-c",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "C2",
+    "id": "s62"
+  },
+  "短-393": {
+    "suite": "archived-c",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "A",
+    "id": "s62"
+  },
+  "短-394": {
+    "suite": "archived-c",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "arm": "D",
+    "id": "s62"
+  },
+  "长-395": {
+    "suite": "long",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "F",
+    "id": "l01"
+  },
+  "长-396": {
+    "suite": "long",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "D",
+    "id": "l01"
+  },
+  "长-397": {
+    "suite": "long",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "E",
+    "id": "l01"
+  },
+  "长-398": {
+    "suite": "long",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "C",
+    "id": "l01"
+  },
+  "长-399": {
+    "suite": "long",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "arm": "A",
+    "id": "l01"
+  }
+}
