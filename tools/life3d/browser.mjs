@@ -41,9 +41,13 @@ await browserRun(async(page,base)=>{
     for(let i=0;i<n;i++)await page.clock.fastForward(100);
     return page.evaluate(()=>window.current);
   };
-  const start30=async (m,action)=>{
+  const load=async m=>{
     await loadFile(page,samples.get(m));
+    await page.evaluate(()=>window.current=null);
     await go(page,"observe");
+  };
+  const start30=async (m,action)=>{
+    await load(m);
     await el("#speed").selectOption("30");
     const f=await frames(1);
     assert.deepEqual([f.action,f.rate],[action,30]);
@@ -60,6 +64,35 @@ await browserRun(async(page,base)=>{
   await start30(728.75,"sleep");
   assert.equal((await frames(35)).clip,"get_up");
   assert.equal((await frames(40)).clip,"drink");
+
+  // At 120× the gate is visible for just one wall-clock second. Waiting for
+  // a GPU screenshot must not advance the town past the next observation.
+  const until=async (check,step=500)=>{
+    for(let i=0;i<40;i++){
+      // While decoding a new GLB, let the browser draw without racing the town.
+      const loading=await el(".scene-notice").isVisible();
+      if(loading)await page.waitForTimeout(50);
+      await page.clock.fastForward(loading?17:step);
+      const f=await page.evaluate(()=>window.current);
+      if(f && Object.entries(check).every(([k,v])=>f[k]===v))return f;
+    }
+    assert.fail(JSON.stringify({wanted:check,last:await page.evaluate(()=>window.current)}));
+  };
+  const capture=name=>page.screenshot({path:out+"/"+name+".jpg",quality:94});
+  await load(809);await until({action:"idle"});
+  await el("#speed").selectOption("custom");
+  await el("#speed-value").fill("120");await el("#speed-value").press("Enter");
+  await until({rate:120,place:"street",family:"walk"});await capture("05-depart");
+  await until({rate:120,place:"school",family:"walk"});await capture("06-gate");
+  await until({place:"classroom"});
+
+  await load(1094.3);await until({action:"staples",family:"choose"});await capture("08-choose");
+  await el("#speed").selectOption("30");
+  await until({rate:30,action:"staples",clip:"buy"});await capture("09-counter");
+  await load(1096.25);await until({rate:1,action:"staples",clip:"buy",anchor:"counter"},17);
+  await load(1097.625);
+  const midway=await until({rate:1,action:"staples",family:"buy",anchor:"counter"},17);
+  assert.match(midway.clip,/^buy__/);
   await report("transitions",await page.evaluate(()=>window.events));
 },{width:960,height:640});
 
@@ -75,13 +108,6 @@ await browserRun(async(page,base,context)=>{
     await page.evaluate(()=>window.current=null);
     await go(page,"observe");
     return wait(page,check);
-  };
-  const preset=async n=>{
-    if(n===120){
-      await el("#speed").selectOption("custom");
-      await el("#speed-value").fill("120");await el("#speed-value").press("Enter");
-    }else await el("#speed").selectOption(String(n));
-    await wait(page,{rate:n});
   };
   await open(page,base+"life.html?meter");
   const first=await wait(page,{action:"prepare",clip:"write",rate:1});
@@ -111,21 +137,13 @@ await browserRun(async(page,base,context)=>{
   assert.equal(privateShot.visible,false);assert.deepEqual(privateShot.props,[]);
   assert.ok(await el(".scene-lenses").isHidden());
   await screenshot("03-privacy");
-  await at(809,{action:"idle"});await preset(120);
-  await wait(page,{place:"street",family:"walk"});await screenshot("05-depart");
-  await wait(page,{place:"school",family:"walk"});await screenshot("06-gate");
-  await wait(page,{place:"classroom"});
   const lesson=await at(865,{action:"morning-class",family:"lesson"});
   assert.ok(lesson.peers>=1);await screenshot("07-lesson");
-  await at(1094.3,{action:"staples",family:"choose"});await screenshot("08-choose");
-  await preset(30);await wait(page,{action:"staples",clip:"buy"});await screenshot("09-counter");
-  await at(1096.25,{action:"staples",clip:"buy",anchor:"counter"});
-  const midway=await at(1097.625,{action:"staples",family:"buy",anchor:"counter"});
-  assert.match(midway.clip,/^buy__/);
   await at(1110,{action:"listen-rain",rain:true});await screenshot("10-rain");
   await at(1173,{action:"afternoon-class",family:"drink_sit"});
   // No invented command to make Mio stop. Her own simulation interrupts this visit.
-  const balcony=await at(1546,{action:"balcony-view"});await preset(30);
+  const balcony=await at(1546,{action:"balcony-view"});await el("#speed").selectOption("30");
+  await wait(page,{rate:30});
   const after=await wait(page,{action:"read",family:"read"});
   assert.notEqual(balcony.serial,after.serial);
   assert.ok(e.historyBetween(origin+1546*60000,origin+1548*60000,new Set(["life.action"]))
