@@ -1,19 +1,30 @@
 import {writeFile,readFile,mkdir} from "node:fs/promises";
 import {coverage,places,clips,config} from "./coverage.ts";
+import {decks} from "./decks.ts";
+import {setting} from "../../src/life3d/routine.ts";
 const data=async name=>JSON.parse(await readFile("dist/life-evidence/"+name+".json"));
 const docs="docs/assets/life3d/";
 await mkdir(docs,{recursive:true});
-const write=(name,text)=>writeFile(docs+name,text+"\n");
+// Retain the original (48-clip) release measurements alongside the new ones.
+const write=(name,text)=>writeFile(docs+"long-"+name,text+"\n");
 const rows=coverage();
+const groups=decks();
+const byKey=new Map(groups.map(g=>[g.sequence.join()+g.venue,g]));
+for(const row of rows)for(const c of row.cases){
+  c.venue=setting(c.scene,c.anchor,c.sequence);
+  const poses=byKey.get(c.sequence.join()+c.venue);
+  c.props=[...new Set((poses?.sampledClips??[]).flatMap(id=>clips[id].props))];
+}
+await writeFile(docs+"decks.json",JSON.stringify(groups,null,2)+"\n");
 const play=await data("play"),night=await data("overnight"),perf=await data("perf");
-const all=[...play.events,...night.frames];
+const all=[...play.events,...night.frames,...(await data("relaxed")).map(r=>r.pose)];
 const statuses=["完整实现","通用动作回退","尚未实现","验证失败"];
 const count=Object.fromEntries(statuses.map(k=>[k,rows.filter(row=>row.cases.some(c=>c.status===k)).length]));
 const unique=list=>[...new Set(list)];
 const table=(header,lines)=>[header,header.map(()=>"---"),...lines].map(row=>"| "+row.join(" | ")+" |").join("\n");
 const matrix=[
   "# 观察覆盖 · 正式小镇",
-  "点击[逐地点和道具明细](actions.json)查具体的机位、动作与道具名。按程序行动 ID 分类，计入所有角色可进入的地点和继承的设施；它们不是澪的访问权限表。",
+  "按程序行动 ID 查[逐地点和道具明细](long-actions.json)。用 sequence、venue 两列对照[两分钟片段清单](decks.json)，查各场合抽到的动作名。地点计入所有角色可进入的地点和继承的设施；它们不是澪的访问权限表。",
   rows.length+" 个行动；"+statuses.map(k=>k+" "+count[k]).join("，")+"。"+rows.reduce((n,r)=>n+r.cases.length,0)+
    " 条组合（包括 "+config.edges.length+" 条有向路段和分段机位）。",
   "完整实现指动作、道具与机位可表现该行动；回退指只演示部分内容的共用动作。烹调和用餐以同一份示意食材/餐食表现，不追踪具体菜谱；购买为手机付款姿态，不推断支付方式。步行显示实际路段和局部跟拍，隐私镜头只展示门外。",
@@ -50,7 +61,7 @@ const combined=[
   table(["地点/模式","FPS","P95 ms","超过 25 ms 帧","场景 ms","场景网格","场景贴图 MiB","绘制调用","三角形¹","JS 堆 MiB"],
     perf.rows.map(r=>[r.place+" / "+r.label,r.fps,r.p95,r.over25+"/"+r.frames,r.glbMs,r.model.meshes,
     mib(texture(r.model)),r.drawCalls,r.triangles,mib(r.heap.usedSize)])),
-  "¹ 当前帧所有渲染通道合计，包含阴影、人物以及反射重复绘制。[原始记录](perf.json)另含帧数、P50/P99、光栅尺寸、WebGL 纹理和几何体数量。"
+  "¹ 当前帧所有渲染通道合计，包含阴影、人物以及反射重复绘制。[原始记录](long-perf.json)另含帧数、P50/P99、光栅尺寸、WebGL 纹理和几何体数量。"
 ];
 await write("performance.md",combined.join("\n\n"));
 for(const [name,d] of [["perf",perf],["play",play],["overnight",night]])

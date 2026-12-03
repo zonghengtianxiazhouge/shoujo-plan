@@ -1,7 +1,7 @@
 import type { Observation } from "../observation/types.ts";
 import type { Anchor, Clips, Locations, Posture, Shot } from "./catalog.ts";
 import type { TownMoment } from "../observation/town.ts";
-import { compose, period, sample, transfer, type Beat } from "./routine.ts";
+import { compose, period, sample, setting, transfer, type Beat } from "./routine.ts";
 
 export type Frame = Pick<Observation, "time" | "rate" | "paused" | "weather"> &
   { town: TownMoment; shot: Shot };
@@ -41,7 +41,7 @@ export class Playback {
     const jump=!this.key || !prev || v.time<prev.time || v.time-prev.time>Math.max(prev.rate,v.rate)*2000;
     this.moment=v;
     if(v.rate>=60 && this.bridges.length){this.bridges=[];this.time=0;}
-    if(this.key===key && !jump)return;
+    if(this.key===key && !jump)return false;
     if(!this.places[shot.place]?.anchors[shot.anchor])throw new Error(`缺少场景锚点：${shot.place} / ${shot.anchor}`);
     for(const clip of shot.sequence)if(!this.clips[clip])throw new Error("动作库中缺少 "+clip);
     const change=jump || !old || old.place!==shot.place || old.anchor!==shot.anchor ||
@@ -75,6 +75,7 @@ export class Playback {
         : (run?.progress??0)*cycle;
     }
     this.key=key;this.shot=shot;
+    return jump;
   }
   get current(){return this.shot!;}
   seek(seconds:number) {this.initial=0;this.time=seconds;this.bridges=[];}
@@ -91,7 +92,9 @@ export class Playback {
     if(!m.loop&&!transfer(clip))return {shot,clip,seconds:Math.min(elapsed,m.seconds),elapsed};
     const round=Math.floor(elapsed/period);
     if(round!==this.round){
-      this.beats=compose(this.clips,shot.sequence,this.seed,round,this.moment!.town.action.serial%2);
+      const town=this.moment!.town;
+      this.beats=compose(this.clips,shot.sequence,this.seed,round,town.action!.serial%2,
+        setting(shot.place,shot.anchor,shot.sequence),town.expression==="Tired");
       this.round=round;
     }
     return {shot,elapsed,...sample(this.clips,this.beats,elapsed%period)};

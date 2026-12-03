@@ -1,5 +1,5 @@
 import { PerspectiveCamera, Vector3 } from "three";
-import type { Anchor, Posture } from "./catalog.ts";
+import { familyOf, type Anchor, type Clip } from "./catalog.ts";
 import type { Mio } from "./mio.ts";
 
 export type Framing = "life"|"close"|"hands";
@@ -22,7 +22,10 @@ export class Lens {
   private lastPoint=new Vector3();
   get distance(){return this.camera.position.distanceTo(this.focus);}
 
-  set(anchor:Anchor,mio:Mio,clip:string,posture:Posture,dt:number,cut:boolean){
+  set(anchor:Anchor,mio:Mio,id:string,meta:Clip|undefined,dt:number,cut:boolean){
+    const clip=familyOf(id),posture=meta?.posture;
+    // Character space faces +Z; her own right is -X.
+    const propSide=id==="lesson__prop"?-1:id==="lesson__prop_left"?1:0;
     const root=mio.root,point=root.position,yaw=root.rotation.y;
     const camera=this.camera, m=Math.max(0,1-camera.aspect);
     const local=(x:number,h:number,z:number)=>this.offset.set(x,h,z).applyAxisAngle(y,yaw).add(point);
@@ -32,6 +35,27 @@ export class Lens {
     this.offset.copy(point).sub(this.centre.fromArray(anchor.position));
     this.eye.fromArray(anchor.camera).add(this.offset);
     this.target.fromArray(anchor.target).add(this.offset);
+    if(meta?.sofaOnly&&kind==="life"){
+      this.target.y=point.y+(id==="sit__stretch"?.766:.677);
+      const half=id==="sit__stretch"?.986:.889;
+      fov=Math.max(fov,360/Math.PI*Math.atan(half/this.eye.distanceTo(this.target)));
+    }
+    if(id==="lesson__doze"&&kind==="life"){
+      this.eye.copy(local(-1.41,1.005,.665));
+      this.target.copy(local(-.014,.905,.237));
+      fov=36;
+    }
+    if(id==="lesson__drift"&&kind==="life"){
+      this.eye.copy(local(.067,1.09,1.46));
+      this.target.copy(local(.144,.935,.13));
+      fov=37;
+    }
+    if(propSide&&kind==="life"){
+      // The thermos at the far left corner of the desk must not hide her left elbow.
+      this.eye.copy(local(propSide===1?-.12:-.30,1.10,1.51));
+      this.target.copy(local(propSide*.05,.916,.175));
+      fov=37;
+    }
     if(clip==="jog" && anchor.path?.length && anchor.path[0]!.join()===anchor.path.at(-1)!.join()){
       this.eye.sub(point).applyAxisAngle(y,yaw-anchor.yaw).add(point);
       this.target.sub(point).applyAxisAngle(y,yaw-anchor.yaw).add(point);
@@ -57,9 +81,27 @@ export class Lens {
         this.eye.copy(local(-.33,1.29,.07));
       }
       fov=37+m*15;
+      if(meta?.sofaOnly||meta?.classroomOnly){
+        mio.head.getWorldPosition(this.target);
+        if(id==="lesson__doze"){
+          this.target.add(this.offset.set(0,-.012,.08).applyAxisAngle(y,yaw));
+          this.eye.copy(this.target).add(this.offset.set(-.83,.015,.30).applyAxisAngle(y,yaw));
+        }else{
+          this.target.y-=.008;
+          const offset=propSide?propSide*.045:(id==="lesson__drift"?1:sign)*.23;
+          this.eye.copy(this.target).add(this.offset.set(offset,id==="sit__arch"?.24:-.03,.87).applyAxisAngle(y,yaw));
+        }
+        fov=43+m*17;
+      }
     }else if(kind==="hands"){
       // Right shoulder, with sight of the point of contact on the page.
-      if(["write","draw","lesson"].includes(clip)){
+      if(propSide){
+        this.target.copy(local(.09*propSide,.957,.323));
+        this.eye.copy(local(.737*propSide,1.01,.93));
+      }else if(meta?.classroomOnly){
+        this.target.copy(local(-.05,.897,.326));
+        this.eye.copy(local(-.695,1.022,.579));
+      }else if(["write","draw","lesson"].includes(clip)){
         this.target.copy(local(-.022,.774,.43));
         this.eye.copy(local(.30,1.13,.55));
       }else if(clip==="read" || clip==="flip"){
@@ -77,7 +119,7 @@ export class Lens {
     }
     if(this.orbit || this.zoom!==1)
       this.eye.sub(this.target).applyAxisAngle(y,this.orbit).multiplyScalar(this.zoom).add(this.target);
-    const alpha=cut?1:1-Math.exp(-dt*10);
+    const alpha=cut?1:1-Math.exp(-dt*(kind==="life"&&posture==="sit"?3.4:10));
     // Tracking at fixed relative offset avoids velocity-dependent framing lag.
     this.offset.copy(point).sub(this.lastPoint);this.lastPoint.copy(point);
     camera.position.add(this.offset).lerp(this.eye,alpha);

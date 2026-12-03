@@ -35,6 +35,11 @@ export interface Clip {
   props: string[];
   facilities: string[];
   lookDown?: [number,number][];
+  lookAcross?: [number,number][];
+  eyesClosed?: [number,number][];
+  lockHead?: boolean;
+  classroomOnly?: boolean;
+  sofaOnly?: boolean;
   strokes?: [number,number][][];
 }
 export type Clips = Record<string,Clip>;

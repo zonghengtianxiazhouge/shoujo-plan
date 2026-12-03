@@ -75,7 +75,6 @@ async function open(){
       shot:{place:place.value,anchor:anchor.value,sequence:privateShot?[]:sequence(),reverse:false,leg:-1,private:privateShot,layered:false},
       time:Number(hour.value)*3600000,rate:1,paused:!playing,weather:rain.checked?"rain":"dry",
     });
-    stage.seek(elapsed);
     void job?.catch(fail);
   }
   function reset(){
@@ -97,8 +96,11 @@ async function open(){
     const [id,key]=(compound[clip.value]?.[1]??shots[first]??home).split("/");
     place.value=id!;selectPlace(key);
   }
-  if(new URLSearchParams(location.search).has("single"))mode.value="single";
-  menu("write");preset();
+  const params=new URLSearchParams(location.search),focus=params.get("clip");
+  if(focus&&!Object.hasOwn(stage.clips,focus))throw Error("没有这个动作："+focus);
+  if(focus||params.has("single"))mode.value="single";
+  if(params.get("lens")==="close")lens.value="close";
+  menu(focus??"write");preset();
   mode.onchange=()=>{
     const id=familyOf(compound[clip.value]?bindings[clip.value]!.sequence[0]!:clip.value);
     menu(id);
@@ -117,7 +119,10 @@ async function open(){
   };
   anchor.onchange=()=>{suggested(anchor.value);reset();};
   select("quality").onchange=()=>stage.quality(select("quality").value==="high");
-  mood.onchange=hour.onchange=rain.onchange=frame;
+  mood.onchange=rain.onchange=frame;
+  hour.onchange=()=>{frame();stage.seek(elapsed);};
+  const physics=document.querySelector<HTMLInputElement>("#physics")!;
+  physics.onchange=()=>{stage.physics=physics.checked;};
   lens.onchange=()=>{stage.lens.framing=lens.value as Framing;stage.lens.orbit=0;stage.lens.zoom=1;};
   play.onclick=()=>{playing=!playing;play.textContent=playing?"暂停":"播放";frame();};
   seek.oninput=()=>{

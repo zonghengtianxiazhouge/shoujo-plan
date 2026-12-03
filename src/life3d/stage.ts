@@ -72,6 +72,7 @@ export class LifeStage {
   private cut=true;
   private scrub=false;
   caption="";
+  physics=true;
   private lap=0;
   private seconds=0;
   private high=true;
@@ -120,7 +121,7 @@ export class LifeStage {
   }
   update(v:Frame, replied=false) {
     this.observation=v;
-    this.playback.update(v);
+    if(this.playback.update(v))this.scrub=true;
     const shot=this.playback.current, place=this.locations[shot.place]!;
     if(replied && !shot.private)this.mio.react(this.seconds);
     this.lights.set(v.time,v.weather==="rain",place,shot.anchor);
@@ -222,7 +223,8 @@ export class LifeStage {
     actor.visible=this.company.group.visible=!shot.private;
     this.contact.visible=!shot.private && meta?.posture!=="lie";
     this.contact.position.copy(actor.position);this.contact.position.y+=.006;
-    if(!shot.private)this.mio.pose(clip,seconds,delta,cut||this.scrub,ink);
+    const snap=cut||this.scrub;
+    if(!shot.private)this.mio.pose(clip,seconds,delta,snap,ink);
     this.scrub=false;
     const t=meta?seconds/meta.seconds:0;
     const lift=["make_bed","make_bed__align","make_bed__fold"].includes(clip) ? .094*(smooth((t-.26)/.14)-smooth((t-.40)/.16)) : 0;
@@ -236,12 +238,16 @@ export class LifeStage {
       }else this.steam.position.fromArray(kettle!);
       this.steam.material.uniforms.clock!.value=this.seconds;
     }
-    const frame=this.lens.set(anchor,this.mio,family,meta?.posture??"stand",dt,cut || reduced);
+    const frame=this.lens.set(anchor,this.mio,clip,meta,dt,cut || reduced);
     const cam=this.lens.camera.position;
     if(!shot.private){
       const toward=Math.atan2(cam.x-actor.position.x,cam.z-actor.position.z)-actor.rotation.y;
       const turn=Math.max(-.49,Math.min(.49,Math.atan2(Math.sin(toward),Math.cos(toward))));
       this.mio.express(this.seconds,town.expression,this.company.gaze,turn,seconds,glance);
+      const outside=!this.locations[shot.place]!.indoors||shot.anchor==="balcony";
+      const air=outside?(v.weather==="rain"?.057:.046):shot.anchor==="window"?.014:.003;
+      this.mio.drape.apply(delta,this.seconds,meta!.posture,reduced?0:air,clip,snap);
+      if(!this.physics)this.mio.drape.restore();
     }
     this.lights.tick(this.seconds,actor.position);this.company.tick(this.seconds);
     this.renderer.info.reset();

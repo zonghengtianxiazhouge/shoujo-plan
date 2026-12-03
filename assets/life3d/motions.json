@@ -4423,7 +4423,7 @@
       ]
     },
     "write__rest": {
-      "label": "托腮想下一步",
+      "label": "轻抵下巴想下一步",
       "posture": "sit",
       "loop": true,
       "seconds": 14,
@@ -7702,7 +7702,7 @@
       ]
     },
     "lesson__recall": {
-      "label": "托腮回想",
+      "label": "用指尖轻抵下巴，回想板书",
       "posture": "sit",
       "loop": true,
       "seconds": 13,
@@ -18725,7 +18725,7 @@
       ]
     },
     "sit__think": {
-      "label": "坐着休息 · 托腮走神，再坐直",
+      "label": "坐着休息 · 抬手想事，再坐直",
       "posture": "sit",
       "loop": true,
       "seconds": 15,
@@ -28293,6 +28293,1281 @@
         ],
         [
           0.64,
+          0
+        ],
+        [
+          1,
+          0
+        ]
+      ]
+    },
+    "lesson__drift": {
+      "label": "侧过身，望着窗外出神",
+      "posture": "sit",
+      "loop": true,
+      "seconds": 18,
+      "stride": 0,
+      "bones": [
+        "arc.forearm.L",
+        "arc.forearm.R",
+        "arc.hand.L",
+        "arc.hand.R",
+        "arc.shin.L",
+        "arc.shin.R",
+        "arc.thigh.L",
+        "arc.thigh.R",
+        "arc.upper_arm.L",
+        "arc.upper_arm.R",
+        "chest",
+        "clavicle.L",
+        "clavicle.R",
+        "coat.hem",
+        "foot.L",
+        "foot.R",
+        "forearm.L",
+        "forearm.R",
+        "hair.back.lower",
+        "hair.back.upper",
+        "hair.front.L.lower",
+        "hair.front.L.upper",
+        "hair.front.R.lower",
+        "hair.front.R.upper",
+        "hand.L",
+        "hand.R",
+        "head",
+        "hips",
+        "index.01.L",
+        "index.01.R",
+        "index.02.L",
+        "index.02.R",
+        "index.03.L",
+        "index.03.R",
+        "little.01.L",
+        "little.01.R",
+        "little.02.L",
+        "little.02.R",
+        "little.03.L",
+        "little.03.R",
+        "middle.01.L",
+        "middle.01.R",
+        "middle.02.L",
+        "middle.02.R",
+        "middle.03.L",
+        "middle.03.R",
+        "mount_notes",
+        "neck",
+        "ring.01.L",
+        "ring.01.R",
+        "ring.02.L",
+        "ring.02.R",
+        "ring.03.L",
+        "ring.03.R",
+        "shin.L",
+        "shin.R",
+        "skirt.back.L",
+        "skirt.back.R",
+        "skirt.front.L",
+        "skirt.front.R",
+        "skirt.waist",
+        "spine",
+        "thigh.L",
+        "thigh.R",
+        "thumb.01.L",
+        "thumb.01.R",
+        "thumb.02.L",
+        "thumb.02.R",
+        "thumb.03.L",
+        "thumb.03.R",
+        "upper_arm.L",
+        "upper_arm.R"
+      ],
+      "props": [
+        "prop_notes"
+      ],
+      "facilities": [
+        "desk"
+      ],
+      "eyesClosed": [
+        [
+          0,
+          0
+        ],
+        [
+          0.28,
+          0.13
+        ],
+        [
+          0.51,
+          0.26
+        ],
+        [
+          0.74,
+          0.09
+        ],
+        [
+          0.82,
+          0
+        ],
+        [
+          1,
+          0
+        ]
+      ],
+      "lookDown": [
+        [
+          0,
+          0
+        ],
+        [
+          0.15,
+          0.94
+        ],
+        [
+          0.27,
+          0.32
+        ],
+        [
+          0.48,
+          0
+        ],
+        [
+          0.77,
+          0.38
+        ],
+        [
+          0.83,
+          0
+        ],
+        [
+          1,
+          0
+        ]
+      ],
+      "lookAcross": [
+        [
+          0,
+          0
+        ],
+        [
+          0.18,
+          -0.21
+        ],
+        [
+          0.214,
+          0.76
+        ],
+        [
+          0.34,
+          0.14
+        ],
+        [
+          0.41,
+          0.5
+        ],
+        [
+          0.58,
+          0.18
+        ],
+        [
+          0.67,
+          0.39
+        ],
+        [
+          0.714,
+          -0.85
+        ],
+        [
+          0.812,
+          -0.1
+        ],
+        [
+          1,
+          0
+        ]
+      ],
+      "lockHead": false,
+      "classroomOnly": true
+    },
+    "lesson__prop": {
+      "label": "右手托右腮，听老师讲题",
+      "posture": "sit",
+      "loop": true,
+      "seconds": 20,
+      "stride": 0,
+      "bones": [
+        "arc.forearm.L",
+        "arc.forearm.R",
+        "arc.hand.L",
+        "arc.hand.R",
+        "arc.shin.L",
+        "arc.shin.R",
+        "arc.thigh.L",
+        "arc.thigh.R",
+        "arc.upper_arm.L",
+        "arc.upper_arm.R",
+        "chest",
+        "clavicle.L",
+        "clavicle.R",
+        "coat.hem",
+        "foot.L",
+        "foot.R",
+        "forearm.L",
+        "forearm.R",
+        "hair.back.lower",
+        "hair.back.upper",
+        "hair.front.L.lower",
+        "hair.front.L.upper",
+        "hair.front.R.lower",
+        "hair.front.R.upper",
+        "hand.L",
+        "hand.R",
+        "head",
+        "hips",
+        "index.01.L",
+        "index.01.R",
+        "index.02.L",
+        "index.02.R",
+        "index.03.L",
+        "index.03.R",
+        "little.01.L",
+        "little.01.R",
+        "little.02.L",
+        "little.02.R",
+        "little.03.L",
+        "little.03.R",
+        "middle.01.L",
+        "middle.01.R",
+        "middle.02.L",
+        "middle.02.R",
+        "middle.03.L",
+        "middle.03.R",
+        "mount_notes",
+        "neck",
+        "ring.01.L",
+        "ring.01.R",
+        "ring.02.L",
+        "ring.02.R",
+        "ring.03.L",
+        "ring.03.R",
+        "shin.L",
+        "shin.R",
+        "skirt.back.L",
+        "skirt.back.R",
+        "skirt.front.L",
+        "skirt.front.R",
+        "skirt.waist",
+        "spine",
+        "thigh.L",
+        "thigh.R",
+        "thumb.01.L",
+        "thumb.01.R",
+        "thumb.02.L",
+        "thumb.02.R",
+        "thumb.03.L",
+        "thumb.03.R",
+        "upper_arm.L",
+        "upper_arm.R"
+      ],
+      "props": [
+        "prop_notes"
+      ],
+      "facilities": [
+        "desk"
+      ],
+      "eyesClosed": [
+        [
+          0,
+          0
+        ],
+        [
+          0.32,
+          0.16
+        ],
+        [
+          0.68,
+          0.29
+        ],
+        [
+          0.85,
+          0
+        ],
+        [
+          1,
+          0
+        ]
+      ],
+      "lookDown": [
+        [
+          0,
+          0
+        ],
+        [
+          0.16,
+          0.78
+        ],
+        [
+          0.32,
+          0.18
+        ],
+        [
+          0.63,
+          0
+        ],
+        [
+          0.81,
+          0.51
+        ],
+        [
+          1,
+          0
+        ]
+      ],
+      "lookAcross": [
+        [
+          0,
+          0
+        ],
+        [
+          0.18,
+          0.06
+        ],
+        [
+          0.32,
+          0.52
+        ],
+        [
+          0.42,
+          0.41
+        ],
+        [
+          0.493,
+          0.06
+        ],
+        [
+          0.625,
+          -0.12
+        ],
+        [
+          0.72,
+          0.61
+        ],
+        [
+          1,
+          0
+        ]
+      ],
+      "lockHead": true,
+      "classroomOnly": true
+    },
+    "lesson__prop_left": {
+      "label": "左手托左腮，歪头看黑板",
+      "posture": "sit",
+      "loop": true,
+      "seconds": 19,
+      "stride": 0,
+      "bones": [
+        "arc.forearm.L",
+        "arc.forearm.R",
+        "arc.hand.L",
+        "arc.hand.R",
+        "arc.shin.L",
+        "arc.shin.R",
+        "arc.thigh.L",
+        "arc.thigh.R",
+        "arc.upper_arm.L",
+        "arc.upper_arm.R",
+        "chest",
+        "clavicle.L",
+        "clavicle.R",
+        "coat.hem",
+        "foot.L",
+        "foot.R",
+        "forearm.L",
+        "forearm.R",
+        "hair.back.lower",
+        "hair.back.upper",
+        "hair.front.L.lower",
+        "hair.front.L.upper",
+        "hair.front.R.lower",
+        "hair.front.R.upper",
+        "hand.L",
+        "hand.R",
+        "head",
+        "hips",
+        "index.01.L",
+        "index.01.R",
+        "index.02.L",
+        "index.02.R",
+        "index.03.L",
+        "index.03.R",
+        "little.01.L",
+        "little.01.R",
+        "little.02.L",
+        "little.02.R",
+        "little.03.L",
+        "little.03.R",
+        "middle.01.L",
+        "middle.01.R",
+        "middle.02.L",
+        "middle.02.R",
+        "middle.03.L",
+        "middle.03.R",
+        "mount_notes",
+        "neck",
+        "ring.01.L",
+        "ring.01.R",
+        "ring.02.L",
+        "ring.02.R",
+        "ring.03.L",
+        "ring.03.R",
+        "shin.L",
+        "shin.R",
+        "skirt.back.L",
+        "skirt.back.R",
+        "skirt.front.L",
+        "skirt.front.R",
+        "skirt.waist",
+        "spine",
+        "thigh.L",
+        "thigh.R",
+        "thumb.01.L",
+        "thumb.01.R",
+        "thumb.02.L",
+        "thumb.02.R",
+        "thumb.03.L",
+        "thumb.03.R",
+        "upper_arm.L",
+        "upper_arm.R"
+      ],
+      "props": [
+        "prop_notes"
+      ],
+      "facilities": [
+        "desk"
+      ],
+      "eyesClosed": [
+        [
+          0,
+          0
+        ],
+        [
+          0.27,
+          0.29
+        ],
+        [
+          0.43,
+          0.46
+        ],
+        [
+          0.55,
+          0.12
+        ],
+        [
+          0.78,
+          0.18
+        ],
+        [
+          1,
+          0
+        ]
+      ],
+      "lookDown": [
+        [
+          0,
+          0
+        ],
+        [
+          0.18,
+          0.6
+        ],
+        [
+          0.42,
+          0.21
+        ],
+        [
+          0.53,
+          0.87
+        ],
+        [
+          0.73,
+          0.16
+        ],
+        [
+          1,
+          0
+        ]
+      ],
+      "lookAcross": [
+        [
+          0,
+          0
+        ],
+        [
+          0.28,
+          -0.09
+        ],
+        [
+          0.376,
+          0.41
+        ],
+        [
+          0.548,
+          0.05
+        ],
+        [
+          0.638,
+          -0.33
+        ],
+        [
+          0.76,
+          -0.06
+        ],
+        [
+          1,
+          0
+        ]
+      ],
+      "lockHead": true,
+      "classroomOnly": true
+    },
+    "lesson__doze": {
+      "label": "伏在手臂上打个盹",
+      "posture": "sit",
+      "loop": true,
+      "seconds": 26,
+      "stride": 0,
+      "bones": [
+        "arc.forearm.L",
+        "arc.forearm.R",
+        "arc.hand.L",
+        "arc.hand.R",
+        "arc.shin.L",
+        "arc.shin.R",
+        "arc.thigh.L",
+        "arc.thigh.R",
+        "arc.upper_arm.L",
+        "arc.upper_arm.R",
+        "chest",
+        "clavicle.L",
+        "clavicle.R",
+        "coat.hem",
+        "foot.L",
+        "foot.R",
+        "forearm.L",
+        "forearm.R",
+        "hair.back.lower",
+        "hair.back.upper",
+        "hair.front.L.lower",
+        "hair.front.L.upper",
+        "hair.front.R.lower",
+        "hair.front.R.upper",
+        "hand.L",
+        "hand.R",
+        "head",
+        "hips",
+        "index.01.L",
+        "index.01.R",
+        "index.02.L",
+        "index.02.R",
+        "index.03.L",
+        "index.03.R",
+        "little.01.L",
+        "little.01.R",
+        "little.02.L",
+        "little.02.R",
+        "little.03.L",
+        "little.03.R",
+        "middle.01.L",
+        "middle.01.R",
+        "middle.02.L",
+        "middle.02.R",
+        "middle.03.L",
+        "middle.03.R",
+        "mount_notes",
+        "neck",
+        "ring.01.L",
+        "ring.01.R",
+        "ring.02.L",
+        "ring.02.R",
+        "ring.03.L",
+        "ring.03.R",
+        "shin.L",
+        "shin.R",
+        "skirt.back.L",
+        "skirt.back.R",
+        "skirt.front.L",
+        "skirt.front.R",
+        "skirt.waist",
+        "spine",
+        "thigh.L",
+        "thigh.R",
+        "thumb.01.L",
+        "thumb.01.R",
+        "thumb.02.L",
+        "thumb.02.R",
+        "thumb.03.L",
+        "thumb.03.R",
+        "upper_arm.L",
+        "upper_arm.R"
+      ],
+      "props": [
+        "prop_notes"
+      ],
+      "facilities": [
+        "desk"
+      ],
+      "eyesClosed": [
+        [
+          0,
+          0
+        ],
+        [
+          0.032,
+          0.46
+        ],
+        [
+          0.068,
+          0.75
+        ],
+        [
+          0.088,
+          0.07
+        ],
+        [
+          0.15,
+          0.28
+        ],
+        [
+          0.246,
+          1
+        ],
+        [
+          0.781,
+          1
+        ],
+        [
+          0.802,
+          0.49
+        ],
+        [
+          0.818,
+          0.91
+        ],
+        [
+          0.838,
+          0.23
+        ],
+        [
+          0.93,
+          0
+        ],
+        [
+          1,
+          0
+        ]
+      ],
+      "lookDown": [
+        [
+          0,
+          0
+        ],
+        [
+          0.09,
+          0.31
+        ],
+        [
+          0.21,
+          0.86
+        ],
+        [
+          0.81,
+          0.72
+        ],
+        [
+          0.94,
+          0
+        ],
+        [
+          1,
+          0
+        ]
+      ],
+      "lookAcross": [
+        [
+          0,
+          0
+        ],
+        [
+          0.79,
+          0
+        ],
+        [
+          0.81,
+          0.32
+        ],
+        [
+          0.877,
+          0.72
+        ],
+        [
+          0.947,
+          -0.2
+        ],
+        [
+          1,
+          0
+        ]
+      ],
+      "lockHead": true,
+      "classroomOnly": true
+    },
+    "sit__arch": {
+      "label": "坐着休息 · 双手撑向身后，舒展腰背",
+      "posture": "sit",
+      "loop": true,
+      "seconds": 15,
+      "stride": 0,
+      "bones": [
+        "arc.forearm.L",
+        "arc.forearm.R",
+        "arc.hand.L",
+        "arc.hand.R",
+        "arc.shin.L",
+        "arc.shin.R",
+        "arc.thigh.L",
+        "arc.thigh.R",
+        "arc.upper_arm.L",
+        "arc.upper_arm.R",
+        "chest",
+        "clavicle.L",
+        "clavicle.R",
+        "coat.hem",
+        "foot.L",
+        "foot.R",
+        "forearm.L",
+        "forearm.R",
+        "hair.back.lower",
+        "hair.back.upper",
+        "hair.front.L.lower",
+        "hair.front.L.upper",
+        "hair.front.R.lower",
+        "hair.front.R.upper",
+        "hand.L",
+        "hand.R",
+        "head",
+        "hips",
+        "index.01.L",
+        "index.01.R",
+        "index.02.L",
+        "index.02.R",
+        "index.03.L",
+        "index.03.R",
+        "little.01.L",
+        "little.01.R",
+        "little.02.L",
+        "little.02.R",
+        "little.03.L",
+        "little.03.R",
+        "middle.01.L",
+        "middle.01.R",
+        "middle.02.L",
+        "middle.02.R",
+        "middle.03.L",
+        "middle.03.R",
+        "neck",
+        "ring.01.L",
+        "ring.01.R",
+        "ring.02.L",
+        "ring.02.R",
+        "ring.03.L",
+        "ring.03.R",
+        "shin.L",
+        "shin.R",
+        "skirt.back.L",
+        "skirt.back.R",
+        "skirt.front.L",
+        "skirt.front.R",
+        "skirt.waist",
+        "spine",
+        "thigh.L",
+        "thigh.R",
+        "thumb.01.L",
+        "thumb.01.R",
+        "thumb.02.L",
+        "thumb.02.R",
+        "thumb.03.L",
+        "thumb.03.R",
+        "upper_arm.L",
+        "upper_arm.R"
+      ],
+      "props": [],
+      "facilities": [
+        "living-room"
+      ],
+      "sofaOnly": true,
+      "eyesClosed": [
+        [
+          0,
+          0
+        ],
+        [
+          0.32,
+          0
+        ],
+        [
+          0.401,
+          1
+        ],
+        [
+          0.53,
+          1
+        ],
+        [
+          0.639,
+          0
+        ],
+        [
+          1,
+          0
+        ]
+      ]
+    },
+    "sit__lean": {
+      "label": "坐着休息 · 斜倚在一边，歪着头休息",
+      "posture": "sit",
+      "loop": true,
+      "seconds": 14,
+      "stride": 0,
+      "bones": [
+        "arc.forearm.L",
+        "arc.forearm.R",
+        "arc.hand.L",
+        "arc.hand.R",
+        "arc.shin.L",
+        "arc.shin.R",
+        "arc.thigh.L",
+        "arc.thigh.R",
+        "arc.upper_arm.L",
+        "arc.upper_arm.R",
+        "chest",
+        "clavicle.L",
+        "clavicle.R",
+        "coat.hem",
+        "foot.L",
+        "foot.R",
+        "forearm.L",
+        "forearm.R",
+        "hair.back.lower",
+        "hair.back.upper",
+        "hair.front.L.lower",
+        "hair.front.L.upper",
+        "hair.front.R.lower",
+        "hair.front.R.upper",
+        "hand.L",
+        "hand.R",
+        "head",
+        "hips",
+        "index.01.L",
+        "index.01.R",
+        "index.02.L",
+        "index.02.R",
+        "index.03.L",
+        "index.03.R",
+        "little.01.L",
+        "little.01.R",
+        "little.02.L",
+        "little.02.R",
+        "little.03.L",
+        "little.03.R",
+        "middle.01.L",
+        "middle.01.R",
+        "middle.02.L",
+        "middle.02.R",
+        "middle.03.L",
+        "middle.03.R",
+        "neck",
+        "ring.01.L",
+        "ring.01.R",
+        "ring.02.L",
+        "ring.02.R",
+        "ring.03.L",
+        "ring.03.R",
+        "shin.L",
+        "shin.R",
+        "skirt.back.L",
+        "skirt.back.R",
+        "skirt.front.L",
+        "skirt.front.R",
+        "skirt.waist",
+        "spine",
+        "thigh.L",
+        "thigh.R",
+        "thumb.01.L",
+        "thumb.01.R",
+        "thumb.02.L",
+        "thumb.02.R",
+        "thumb.03.L",
+        "thumb.03.R",
+        "upper_arm.L",
+        "upper_arm.R"
+      ],
+      "props": [],
+      "facilities": [
+        "living-room"
+      ],
+      "sofaOnly": true,
+      "eyesClosed": [
+        [
+          0,
+          0
+        ],
+        [
+          0.53,
+          0
+        ],
+        [
+          0.604,
+          1
+        ],
+        [
+          0.68,
+          1
+        ],
+        [
+          0.757,
+          0
+        ],
+        [
+          1,
+          0
+        ]
+      ]
+    },
+    "sit__stretch": {
+      "label": "坐着休息 · 举起双臂，伸个长长的懒腰",
+      "posture": "sit",
+      "loop": true,
+      "seconds": 14.5,
+      "stride": 0,
+      "bones": [
+        "arc.forearm.L",
+        "arc.forearm.R",
+        "arc.hand.L",
+        "arc.hand.R",
+        "arc.shin.L",
+        "arc.shin.R",
+        "arc.thigh.L",
+        "arc.thigh.R",
+        "arc.upper_arm.L",
+        "arc.upper_arm.R",
+        "chest",
+        "clavicle.L",
+        "clavicle.R",
+        "coat.hem",
+        "foot.L",
+        "foot.R",
+        "forearm.L",
+        "forearm.R",
+        "hair.back.lower",
+        "hair.back.upper",
+        "hair.front.L.lower",
+        "hair.front.L.upper",
+        "hair.front.R.lower",
+        "hair.front.R.upper",
+        "hand.L",
+        "hand.R",
+        "head",
+        "hips",
+        "index.01.L",
+        "index.01.R",
+        "index.02.L",
+        "index.02.R",
+        "index.03.L",
+        "index.03.R",
+        "little.01.L",
+        "little.01.R",
+        "little.02.L",
+        "little.02.R",
+        "little.03.L",
+        "little.03.R",
+        "middle.01.L",
+        "middle.01.R",
+        "middle.02.L",
+        "middle.02.R",
+        "middle.03.L",
+        "middle.03.R",
+        "neck",
+        "ring.01.L",
+        "ring.01.R",
+        "ring.02.L",
+        "ring.02.R",
+        "ring.03.L",
+        "ring.03.R",
+        "shin.L",
+        "shin.R",
+        "skirt.back.L",
+        "skirt.back.R",
+        "skirt.front.L",
+        "skirt.front.R",
+        "skirt.waist",
+        "spine",
+        "thigh.L",
+        "thigh.R",
+        "thumb.01.L",
+        "thumb.01.R",
+        "thumb.02.L",
+        "thumb.02.R",
+        "thumb.03.L",
+        "thumb.03.R",
+        "upper_arm.L",
+        "upper_arm.R"
+      ],
+      "props": [],
+      "facilities": [
+        "living-room"
+      ],
+      "sofaOnly": true,
+      "eyesClosed": [
+        [
+          0,
+          0
+        ],
+        [
+          0.297,
+          0
+        ],
+        [
+          0.357,
+          1
+        ],
+        [
+          0.558,
+          1
+        ],
+        [
+          0.649,
+          0
+        ],
+        [
+          1,
+          0
+        ]
+      ]
+    },
+    "sit__curl": {
+      "label": "坐着休息 · 收起双脚，并膝坐一会儿",
+      "posture": "sit",
+      "loop": true,
+      "seconds": 14,
+      "stride": 0,
+      "bones": [
+        "arc.forearm.L",
+        "arc.forearm.R",
+        "arc.hand.L",
+        "arc.hand.R",
+        "arc.shin.L",
+        "arc.shin.R",
+        "arc.thigh.L",
+        "arc.thigh.R",
+        "arc.upper_arm.L",
+        "arc.upper_arm.R",
+        "chest",
+        "clavicle.L",
+        "clavicle.R",
+        "coat.hem",
+        "foot.L",
+        "foot.R",
+        "forearm.L",
+        "forearm.R",
+        "hair.back.lower",
+        "hair.back.upper",
+        "hair.front.L.lower",
+        "hair.front.L.upper",
+        "hair.front.R.lower",
+        "hair.front.R.upper",
+        "hand.L",
+        "hand.R",
+        "head",
+        "hips",
+        "index.01.L",
+        "index.01.R",
+        "index.02.L",
+        "index.02.R",
+        "index.03.L",
+        "index.03.R",
+        "little.01.L",
+        "little.01.R",
+        "little.02.L",
+        "little.02.R",
+        "little.03.L",
+        "little.03.R",
+        "middle.01.L",
+        "middle.01.R",
+        "middle.02.L",
+        "middle.02.R",
+        "middle.03.L",
+        "middle.03.R",
+        "neck",
+        "ring.01.L",
+        "ring.01.R",
+        "ring.02.L",
+        "ring.02.R",
+        "ring.03.L",
+        "ring.03.R",
+        "shin.L",
+        "shin.R",
+        "skirt.back.L",
+        "skirt.back.R",
+        "skirt.front.L",
+        "skirt.front.R",
+        "skirt.waist",
+        "spine",
+        "thigh.L",
+        "thigh.R",
+        "thumb.01.L",
+        "thumb.01.R",
+        "thumb.02.L",
+        "thumb.02.R",
+        "thumb.03.L",
+        "thumb.03.R",
+        "upper_arm.L",
+        "upper_arm.R"
+      ],
+      "props": [],
+      "facilities": [
+        "living-room"
+      ],
+      "sofaOnly": true,
+      "lookDown": [
+        [
+          0,
+          0
+        ],
+        [
+          0.27,
+          0.55
+        ],
+        [
+          0.421,
+          0.46
+        ],
+        [
+          0.538,
+          0.11
+        ],
+        [
+          0.812,
+          0.19
+        ],
+        [
+          1,
+          0
+        ]
+      ]
+    },
+    "sit__recline": {
+      "label": "坐着休息 · 往后倚，松松伸出一条腿",
+      "posture": "sit",
+      "loop": true,
+      "seconds": 15,
+      "stride": 0,
+      "bones": [
+        "arc.forearm.L",
+        "arc.forearm.R",
+        "arc.hand.L",
+        "arc.hand.R",
+        "arc.shin.L",
+        "arc.shin.R",
+        "arc.thigh.L",
+        "arc.thigh.R",
+        "arc.upper_arm.L",
+        "arc.upper_arm.R",
+        "chest",
+        "clavicle.L",
+        "clavicle.R",
+        "coat.hem",
+        "foot.L",
+        "foot.R",
+        "forearm.L",
+        "forearm.R",
+        "hair.back.lower",
+        "hair.back.upper",
+        "hair.front.L.lower",
+        "hair.front.L.upper",
+        "hair.front.R.lower",
+        "hair.front.R.upper",
+        "hand.L",
+        "hand.R",
+        "head",
+        "hips",
+        "index.01.L",
+        "index.01.R",
+        "index.02.L",
+        "index.02.R",
+        "index.03.L",
+        "index.03.R",
+        "little.01.L",
+        "little.01.R",
+        "little.02.L",
+        "little.02.R",
+        "little.03.L",
+        "little.03.R",
+        "middle.01.L",
+        "middle.01.R",
+        "middle.02.L",
+        "middle.02.R",
+        "middle.03.L",
+        "middle.03.R",
+        "neck",
+        "ring.01.L",
+        "ring.01.R",
+        "ring.02.L",
+        "ring.02.R",
+        "ring.03.L",
+        "ring.03.R",
+        "shin.L",
+        "shin.R",
+        "skirt.back.L",
+        "skirt.back.R",
+        "skirt.front.L",
+        "skirt.front.R",
+        "skirt.waist",
+        "spine",
+        "thigh.L",
+        "thigh.R",
+        "thumb.01.L",
+        "thumb.01.R",
+        "thumb.02.L",
+        "thumb.02.R",
+        "thumb.03.L",
+        "thumb.03.R",
+        "upper_arm.L",
+        "upper_arm.R"
+      ],
+      "props": [],
+      "facilities": [
+        "living-room"
+      ],
+      "sofaOnly": true,
+      "eyesClosed": [
+        [
+          0,
+          0
+        ],
+        [
+          0.417,
+          0
+        ],
+        [
+          0.508,
+          1
+        ],
+        [
+          0.647,
+          1
+        ],
+        [
+          0.732,
           0
         ],
         [

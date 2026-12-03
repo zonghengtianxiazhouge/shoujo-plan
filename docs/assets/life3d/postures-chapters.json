@@ -1,0 +1,42 @@
+[
+  {
+    "name": "morning-class · lesson__prop",
+    "seconds": 0,
+    "frames": 593
+  },
+  {
+    "name": "afternoon-class · lesson__prop_left",
+    "seconds": 19.77,
+    "frames": 558
+  },
+  {
+    "name": "morning-class · lesson__drift",
+    "seconds": 38.37,
+    "frames": 514
+  },
+  {
+    "name": "afternoon-class · lesson__doze",
+    "seconds": 55.5,
+    "frames": 826
+  },
+  {
+    "name": "idle · sit__arch",
+    "seconds": 83.03,
+    "frames": 404
+  },
+  {
+    "name": "idle · sit__stretch",
+    "seconds": 96.5,
+    "frames": 423
+  },
+  {
+    "name": "检片室 · walk__passing",
+    "seconds": 110.6,
+    "frames": 178
+  },
+  {
+    "name": "检片室 · jog__near",
+    "seconds": 116.53,
+    "frames": 178
+  }
+]

@@ -17,7 +17,7 @@ CUES={
     "write__count":("掰指心算",14,[
         (.09,9,13,-6,0,1),(.22,4,5,16,3,.49),(.39,3,7,13,6,.63),
         (.56,5,4,18,4,.58),(.69,6,11,-3,-4,.93),(.83,9,14,-5,-1,1)]),
-    "write__rest":("托腮想下一步",14,[
+    "write__rest":("轻抵下巴想下一步",14,[
         (.13,7,10,-3,3,.94),(.26,11,12,4,7,.89),(.46,9,3,-5,7,.13),
         (.61,9,7,-13,6,.44),(.78,11,12,-6,4,1),(.87,7,9,1,2,.78)]),
     "draw__gesture":("比划圆弧",14,[
@@ -82,7 +82,7 @@ CUES={
         (.09,9,-1,7,-6,0),(.26,7,-6,21,-7,0),(.46,4,-7,2,1,0),
         (.61,8,1,-11,4,0),(.71,9,7,-9,1,.1),(.78,8,-2,-8,-1,0),
         (.89,6,4,0,3,.45)]),
-    "lesson__recall":("托腮回想",13,[
+    "lesson__recall":("用指尖轻抵下巴，回想板书",13,[
         (.11,7,8,3,-2,.67),(.25,10,6,-6,-7,.03),(.42,11,4,2,-6,0),
         (.55,12,8,-4,-7,.75),(.69,10,3,0,-4,.04),(.83,5,-4,5,4,0)]),
     "lesson__shift":("放松肩膀再听讲",12,[
@@ -253,6 +253,15 @@ def hands(r,name,t,seated):
     poses.hold_pen(r,base,pen,direction,thumb)
 
 
+def touch_chin(r,side):
+    # A thoughtful fingertip touch, not a load-bearing pose. Follow the
+    # head through its turn so the fingertip doesn't cut into the cheek.
+    s=1 if side=="L" else -1
+    tip=r.point("head",(.00335+s*.08535,-.154,1.1432))
+    aim=r.rot["head"]@r.hand_rot(side,(-s*.4386,.3498,.8278),(s*.3909,.9037,-.1748))
+    return tip,aim
+
+
 def lesson(r,kind,t):
     wrist=V((-.126,-.352,.75725))
     hand=r.hand_rot("R",(.48,-1,0),(1,.48,0))
@@ -279,8 +288,7 @@ def lesson(r,kind,t):
         pointer="point"
     elif kind=="recall":
         u=bump(t,.10,.23,.68,.81)
-        aim=r.hand_rot("R",(.34,.27,.88),(-.30,.90,0))
-        point=r.point("head",(-.082,-.154,1.162))
+        point,aim=touch_chin(r,"R")
         lift=V((-.003,.022,.017))
     else:
         u=bump(t,.08,.22,.62,.85)
@@ -405,8 +413,7 @@ def pause(r,base,kind,t,pen):
         turn=rot(-8*u,-13*u,6*u*sin(circle))
     elif base=="write":
         u=bump(t,.087,.245,.678,.842)
-        hand=r.hand_rot("L",(-.34,.27,.88),(.30,.90,0))
-        end=r.point("head",(.091,-.154,1.162))
+        end,hand=touch_chin(r,"L")
         pen=pen.lerp(V((-.065,-.407,.744+.012*bump(t,.46,.54,.63,.69))),u)
         turn=rot(6*u,-5*u,-6*u)
         fingers={"press":1-u,"relaxed":u}

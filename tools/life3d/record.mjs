@@ -3,11 +3,13 @@ import {spawn} from "node:child_process";
 import {once} from "node:events";
 import assert from "node:assert/strict";
 import {samplesAt} from "./samples.mjs";
+import {relaxed} from "./relaxed.mjs";
 import {go,loadFile,settings} from "../frontend-browser.mjs";
 import {browserRun,wait,out,report} from "./harness.mjs";
 
 const mode=process.argv[2]??"game";
-if(!["game","studio","routine"].includes(mode))throw Error("game | studio | routine");
+const compare=mode==="read-1"||mode==="read-3";
+if(!compare&&!["game","studio","routine","postures"].includes(mode))throw Error("game | studio | routine | read-1 | read-3 | postures");
 const fps=30;
 await browserRun(async(page,base,context)=>{
   const client=await context.newCDPSession(page);
@@ -40,10 +42,37 @@ await browserRun(async(page,base,context)=>{
       part.last=bytes;
     }
   });
-  await page.goto(base+(mode==="studio"?"studio.html?single&meter":"life.html?meter"));await wait(page,{clip:"write"});
+  const single=mode==="studio";
+  await page.goto(base+(single?"studio.html?single&meter":compare?"studio.html?meter":"life.html?meter"));
+  await wait(page,{clip:"write"});
   await client.send("Page.startScreencast",{format:"jpeg",quality:91,everyNthFrame:1});
   try{
-    if(mode==="routine"){
+    if(compare){
+      await el("#clip").selectOption("read");
+      if(mode==="read-3"){await el("#roll").click();await el("#roll").click();}
+      await wait(page,{family:"read"});await hold(.5);
+      await page.addStyleTag({content:".tools,footer label:not(:first-of-type),#quality{display:none}"});
+      await el("#seek").evaluate(s=>{s.value=0;s.oninput();});
+      await take("图书馆 · 两分钟片段开头 75 秒",async()=>{
+        const lens=key=>el("#lens").selectOption(key);
+        await hold(4);await lens("hands");await hold(8);
+        await lens("close");await hold(12);
+        await lens("hands");await hold(10);
+        await lens("life");await hold(16);
+        await lens("hands");await hold(12);
+        await lens("close");await hold(8);
+        await lens("life");await hold(5);
+      });
+    }else if(mode==="postures"){
+      await relaxed(page,take);
+      await page.goto(base+"studio.html?single&meter");
+      await wait(page,{clip:"write"});
+      for(const clip of ["walk__passing","jog__near"]){
+        await el("#clip").selectOption(clip);await wait(page,{clip});await hold(.45);
+        await el("#seek").evaluate(s=>{s.value=0;s.oninput();});
+        await take("检片室 · "+clip,()=>hold(5.95));
+      }
+    }else if(mode==="routine"){
       await take("正式游戏 · 原速准备课程与换页",async()=>{
         const lens=key=>el("[data-lens="+key+"]").click();
         const until=sec=>page.waitForFunction(t=>window.current.elapsed>=t,sec,{timeout:65000});
@@ -138,4 +167,4 @@ await browserRun(async(page,base,context)=>{
     encode.stdin.end();const [code]=await done;
     if(code!==0)throw Error("ffmpeg: "+code);
   }
-},{width:1600,height:900});
+},compare?{width:960,height:984}:{width:1600,height:900});

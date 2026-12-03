@@ -12,6 +12,8 @@ export function measure(T,model,clips){
   const find=n=>nodes.get(n.replaceAll(".",""));
   function at(n){return new V().setFromMatrixPosition(find(n).matrixWorld);}
   const feet={L:[],R:[]},body=[],hands={L:[],R:[]};
+  const sleeves={L:[],R:[]},heels={L:[],R:[]},tips={L:[],R:[]},lowerJaw={L:[],R:[]};
+  const cheeks=[],jaw=[],hair=[],midX=.00335;
   scene.traverse(o=>{
     if(!o.isSkinnedMesh||o.name.startsWith("prop_"))return;
     const attr=o.geometry.attributes.position;
@@ -20,10 +22,61 @@ export function measure(T,model,clips){
       const side=x>.003?"L":"R";
       if(y<.052)feet[side].push([o,i]);
       if(Math.abs(x)>.329&&y<.757)hands[side].push([o,i]);
+      const bone=o.skeleton.bones[o.geometry.attributes.skinIndex.getX(i)].name;
+      if(/forearm|upper_arm/.test(bone))sleeves[side].push([o,i]);
+      if(bone.startsWith("hand")){
+        const joint=o.skeleton.boneInverses[o.geometry.attributes.skinIndex.getX(i)];
+        if(new V().fromBufferAttribute(attr,i).applyMatrix4(joint).length()<.043)
+          heels[side].push([o,i]);
+      }
+      if(/^(thumb|index|middle|ring|little)03[LR]$/.test(bone))tips[side].push([o,i,bone]);
+      if(o.morphTargetDictionary?.BlinkL!==undefined){
+        if(y<1.28)cheeks.push([o,i]);
+        // Distinguish weight on one half of the lower jaw from a light
+        // fingertip touch at the centre of the chin.
+        const lateral=Math.abs(x-midX);
+        if(y<1.245&&lateral>=.024&&lateral<=.052&&attr.getZ(i)>.078)lowerJaw[side].push([o,i]);
+        if(y<1.23&&lateral<.03)jaw.push([o,i]);
+      }else if(/^(head|hair)/.test(bone))hair.push([o,i]);
       body.push([o,i]);
     }
   });
   function vertex([mesh,i],out){mesh.getVertexPosition(i,out);out.applyMatrix4(mesh.matrixWorld);}
+  // Closest pair of skinned vertices in two anatomical regions: an
+  // upper bound on separation of the two continuous mesh surfaces.
+  function separation(region,limb){
+    const points=limb.map(pt=>{const p=new V();vertex(pt,p);return p;});
+    let dist=Infinity;
+    const p=new V();
+    for(const pt of region){
+      vertex(pt,p);
+      for(const a of points)dist=Math.min(dist,p.distanceToSquared(a));
+    }
+    return 1e3*Math.sqrt(dist);
+  }
+  // Face triangles are several millimetres wide. For weight-bearing palm
+  // contact, measure to their surface rather than their three corners.
+  function jawFaces(points){
+    const index=points[0][0].geometry.index.array;
+    const region=new Map(points.map(pt=>[pt[1],pt]));
+    const faces=[];
+    for(let j=0;j<index.length;j+=3){
+      const a=region.get(index[j]),b=region.get(index[j+1]),c=region.get(index[j+2]);
+      if(a&&b&&c)faces.push([a,b,c]);
+    }
+    return faces;
+  }
+  const facets={L:jawFaces(lowerJaw.L),R:jawFaces(lowerJaw.R)};
+  function jawContact(side){
+    const points=heels[side].map(v=>{const p=new V();vertex(v,p);return p;});
+    const tri=new T.Triangle(),q=new V();
+    let d=Infinity;
+    for(const [a,b,c] of facets[side]){
+      vertex(a,tri.a);vertex(b,tri.b);vertex(c,tri.c);
+      for(const p of points)d=Math.min(d,p.distanceToSquared(tri.closestPointToPoint(p,q)));
+    }
+    return 1e3*Math.sqrt(d);
+  }
   const summary={};
   for(const clip of animations){
     const n=clip.name,c=clips[n];
@@ -70,7 +123,7 @@ export function measure(T,model,clips){
           max("underground",-low*1e3,f,side);
           const cycles=c.stride ? c.seconds/(family==="jog"?.75:1):1;
           const phase=(cycles*f/frames+(side==="R"?.5:0))%1;
-          if(!c.facilities.includes("bed")&&phase<(family==="walk"?.6:family==="jog"?.36:1))
+          if(!c.sofaOnly&&!c.facilities.includes("bed")&&phase<(family==="walk"?.6:family==="jog"?.36:1))
             max("groundError",Math.abs(low)*1e3,f,side);
           if(c.stride&&phase<(family==="walk"?.6:.36)){
             const bone=find("foot."+side);
@@ -134,7 +187,7 @@ export function measure(T,model,clips){
             for(const pt of hands[side]){vertex(pt,p);distance=Math.min(distance,p.distanceTo(mid));}
             max("pageGap",distance*1e3,f);
           }
-          if(f%6===0){
+          if(f%6===0&&!c.classroomOnly){
             let contact=1;
             for(const pt of hands[side]){
               vertex(pt,p);
@@ -144,7 +197,49 @@ export function measure(T,model,clips){
             const lifted=/__(page|shift|count|gesture|rest)$/.test(n);
             if(side==="L"&&(!lifted||f/frames<=.05||f/frames>=.90))
               max("pressGap",(contact-.738)*1e3,f);
+            if((n==="lesson__recall"&&side==="R"||n==="write__rest"&&side==="L")&&
+                f/frames>=.245&&f/frames<=.678)
+              max("jawTouch",separation(jaw,hands[side]),f,side);
           }
+        }
+        if(c.classroomOnly&&f%4===0){
+          const t=f/frames, paper=at("prop_notes").z;
+          const nap=n==="lesson__doze"&&t>=.271&&t<=.8;
+          const propped=side==="L"?n==="lesson__prop_left"&&t>=.234&&t<=.737:
+            n==="lesson__prop"&&t>=.224&&t<=.806;
+          let gap=1,press=1;
+          for(const points of [hands[side],sleeves[side],...(side==="L"?[hair]:[])]){
+            for(const pt of points){
+              vertex(pt,p);
+              if(p.z<.349)continue;
+              const onPage=Math.abs(p.z-paper)<.089&&Math.abs(p.x)<.138;
+              const d=p.y-(onPage?.738:.72);
+              if(points===hair){max("hairBelow",-d*1e3,f);continue;}
+              max("deskDepth",-d*1e3,f,side);
+              if(!onPage&&points===sleeves[side])gap=Math.min(gap,Math.abs(d));
+              if(onPage&&points===hands[side])press=Math.min(press,Math.abs(d));
+            }
+          }
+          if(propped||nap)max("supportGap",gap*1e3,f,side);
+          if(side==="L"&&n==="lesson__doze"&&((t>=.097&&t<=.167)||(t>=.882&&t<=.946)))
+            max("slidingPageGap",press*1e3,f);
+          if(propped){
+            max("sameJawGap",jawContact(side),f,side);
+            const shaft=wrist.clone().sub(at("forearm."+side));
+            max("forearmTilt",shaft.angleTo(new V(0,1,0))*180/Math.PI,f,side);
+            // Undo head translation, roll and turn before testing sidedness.
+            // Negative = still on the same side; positive = crossed over.
+            const head=find("head"),skeleton=lowerJaw[side][0][0].skeleton;
+            const bind=skeleton.boneInverses[skeleton.bones.indexOf(head)];
+            const undo=new T.Matrix4().multiplyMatrices(head.matrixWorld,bind).invert();
+            for(const pt of tips[side]){
+              vertex(pt,p);
+              p.applyMatrix4(undo);
+              max("tipAcrossMidline",(side==="L"?-1:1)*(p.x-midX)*1e3,f,pt[2]);
+              max("tipRise",(p.y-1.2142)*1e3,f,pt[2]);
+            }
+          }
+          if(nap&&side==="R")max("cheekGap",separation(cheeks,sleeves.R),f,side);
         }
         if(read&&f%2===0){
           const sign=side==="L"?1:-1;

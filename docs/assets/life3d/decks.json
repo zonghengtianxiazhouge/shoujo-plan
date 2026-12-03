@@ -1,0 +1,1006 @@
+[
+  {
+    "actions": [
+      "walk",
+      "street-walk",
+      "riverside"
+    ],
+    "sequence": [
+      "walk"
+    ],
+    "venue": "",
+    "period": 120,
+    "sampledClips": [
+      "walk",
+      "walk__across",
+      "walk__collar",
+      "walk__exhale",
+      "walk__gather",
+      "walk__hand",
+      "walk__passing",
+      "walk__ponder",
+      "walk__rhythm",
+      "walk__sky",
+      "walk__steps",
+      "walk__swing"
+    ],
+    "minUniqueSeconds": 67,
+    "firstRepeatSeconds": 72,
+    "orders": 72
+  },
+  {
+    "actions": [
+      "idle"
+    ],
+    "sequence": [
+      "breathe"
+    ],
+    "venue": "",
+    "period": 120,
+    "sampledClips": [
+      "breathe",
+      "breathe__belly",
+      "breathe__chest",
+      "breathe__guide",
+      "breathe__release",
+      "breathe__shoulders"
+    ],
+    "minUniqueSeconds": 68,
+    "firstRepeatSeconds": 64.17,
+    "orders": 72
+  },
+  {
+    "actions": [
+      "idle",
+      "rest"
+    ],
+    "sequence": [
+      "sit"
+    ],
+    "venue": "sofa",
+    "period": 120,
+    "sampledClips": [
+      "sit",
+      "sit__arch",
+      "sit__curl",
+      "sit__fold",
+      "sit__lean",
+      "sit__palms",
+      "sit__recline",
+      "sit__relax",
+      "sit__settle",
+      "sit__stretch",
+      "sit__think"
+    ],
+    "minUniqueSeconds": 100.5,
+    "firstRepeatSeconds": 104.32,
+    "orders": 72
+  },
+  {
+    "actions": [
+      "idle"
+    ],
+    "sequence": [
+      "sit"
+    ],
+    "venue": "",
+    "period": 120,
+    "sampledClips": [
+      "sit",
+      "sit__fold",
+      "sit__palms",
+      "sit__relax",
+      "sit__settle",
+      "sit__think"
+    ],
+    "minUniqueSeconds": 70.5,
+    "firstRepeatSeconds": 66.81,
+    "orders": 72
+  },
+  {
+    "actions": [
+      "idle",
+      "park-bench"
+    ],
+    "sequence": [
+      "bench"
+    ],
+    "venue": "",
+    "period": 120,
+    "sampledClips": [
+      "bench",
+      "bench__breeze",
+      "bench__drift",
+      "bench__ease",
+      "bench__settle",
+      "bench__sun"
+    ],
+    "minUniqueSeconds": 71,
+    "firstRepeatSeconds": 67.51,
+    "orders": 72
+  },
+  {
+    "actions": [
+      "drink"
+    ],
+    "sequence": [
+      "drink"
+    ],
+    "venue": "",
+    "period": 120,
+    "sampledClips": [
+      "drink",
+      "drink__check",
+      "drink__hold",
+      "drink__pause",
+      "drink__roll",
+      "drink__swap",
+      "drink__wipe"
+    ],
+    "minUniqueSeconds": 70.5,
+    "firstRepeatSeconds": 68.4,
+    "orders": 72
+  },
+  {
+    "actions": [
+      "sleep"
+    ],
+    "sequence": [
+      "sleep"
+    ],
+    "venue": "",
+    "period": 120,
+    "sampledClips": [
+      "sleep",
+      "sleep__dream",
+      "sleep__nestle",
+      "sleep__settle",
+      "sleep__sigh",
+      "sleep__stir"
+    ],
+    "minUniqueSeconds": 73.5,
+    "firstRepeatSeconds": 68.28,
+    "orders": 72
+  },
+  {
+    "actions": [
+      "prepare",
+      "homework",
+      "library-study",
+      "team-project",
+      "school-exam",
+      "make-budget"
+    ],
+    "sequence": [
+      "write"
+    ],
+    "venue": "",
+    "period": 120,
+    "sampledClips": [
+      "write",
+      "write__alt_axes",
+      "write__alt_base",
+      "write__alt_origin",
+      "write__alt_result",
+      "write__axes",
+      "write__count",
+      "write__origin",
+      "write__page",
+      "write__rest",
+      "write__result",
+      "write__review",
+      "write__think"
+    ],
+    "minUniqueSeconds": 100,
+    "firstRepeatSeconds": null,
+    "orders": 68
+  },
+  {
+    "actions": [
+      "morning-reading",
+      "read"
+    ],
+    "sequence": [
+      "read",
+      "flip"
+    ],
+    "venue": "",
+    "period": 120,
+    "sampledClips": [
+      "flip",
+      "read",
+      "read__detail",
+      "read__lower",
+      "read__margin",
+      "read__turn",
+      "read__window"
+    ],
+    "minUniqueSeconds": 64,
+    "firstRepeatSeconds": 62,
+    "orders": 72
+  },
+  {
+    "actions": [
+      "morning-class",
+      "afternoon-class"
+    ],
+    "sequence": [
+      "lesson",
+      "write"
+    ],
+    "venue": "class",
+    "period": 120,
+    "sampledClips": [
+      "lesson",
+      "lesson__answer",
+      "lesson__check",
+      "lesson__doze",
+      "lesson__drift",
+      "lesson__prop",
+      "lesson__prop_left",
+      "lesson__recall",
+      "lesson__shift",
+      "lesson__track",
+      "write",
+      "write__alt_axes",
+      "write__alt_base",
+      "write__alt_origin",
+      "write__axes",
+      "write__origin",
+      "write__review",
+      "write__think"
+    ],
+    "minUniqueSeconds": 104,
+    "firstRepeatSeconds": 106.76,
+    "orders": 72
+  },
+  {
+    "actions": [
+      "school-board"
+    ],
+    "sequence": [
+      "gaze"
+    ],
+    "venue": "",
+    "period": 120,
+    "sampledClips": [
+      "gaze",
+      "gaze__consider",
+      "gaze__follow",
+      "gaze__notice",
+      "gaze__scan",
+      "gaze__study"
+    ],
+    "minUniqueSeconds": 68.5,
+    "firstRepeatSeconds": 63.67,
+    "orders": 72
+  },
+  {
+    "actions": [
+      "compare-roles"
+    ],
+    "sequence": [
+      "lesson",
+      "talk_sit",
+      "listen_sit",
+      "write"
+    ],
+    "venue": "",
+    "period": 120,
+    "sampledClips": [
+      "lesson",
+      "lesson__check",
+      "lesson__recall",
+      "lesson__shift",
+      "lesson__track",
+      "listen_sit",
+      "listen_sit__agree",
+      "listen_sit__attend",
+      "listen_sit__curious",
+      "listen_sit__empathy",
+      "listen_sit__incline",
+      "talk_sit",
+      "talk_sit__explain",
+      "talk_sit__measure",
+      "talk_sit__point",
+      "talk_sit__recall",
+      "talk_sit__share",
+      "write",
+      "write__alt_axes",
+      "write__alt_base",
+      "write__alt_origin",
+      "write__axes",
+      "write__origin",
+      "write__review",
+      "write__think"
+    ],
+    "minUniqueSeconds": 107.5,
+    "firstRepeatSeconds": 106.49,
+    "orders": 72
+  },
+  {
+    "actions": [
+      "library-read"
+    ],
+    "sequence": [
+      "read",
+      "flip",
+      "write"
+    ],
+    "venue": "",
+    "period": 120,
+    "sampledClips": [
+      "flip",
+      "read",
+      "read__detail",
+      "read__lower",
+      "read__margin",
+      "read__turn",
+      "read__window",
+      "write",
+      "write__alt_base",
+      "write__review"
+    ],
+    "minUniqueSeconds": 84,
+    "firstRepeatSeconds": 62,
+    "orders": 72
+  },
+  {
+    "actions": [
+      "browse-books"
+    ],
+    "sequence": [
+      "browse",
+      "choose"
+    ],
+    "venue": "",
+    "period": 120,
+    "sampledClips": [
+      "browse",
+      "browse__high",
+      "browse__lower",
+      "browse__near",
+      "browse__pick",
+      "browse__trace",
+      "choose",
+      "choose__compare",
+      "choose__consider",
+      "choose__count",
+      "choose__decide",
+      "choose__shortlist"
+    ],
+    "minUniqueSeconds": 98.5,
+    "firstRepeatSeconds": 105.3,
+    "orders": 72
+  },
+  {
+    "actions": [
+      "buy-novel",
+      "buy-lunch",
+      "buy-bento",
+      "staples",
+      "fresh",
+      "restock-soap",
+      "milk",
+      "pudding",
+      "buy-coffee",
+      "buy-ticket"
+    ],
+    "sequence": [
+      "buy"
+    ],
+    "venue": "",
+    "period": 120,
+    "sampledClips": [
+      "buy",
+      "buy__clarify",
+      "buy__receipt",
+      "buy__thanks",
+      "buy__wait",
+      "buy__watch"
+    ],
+    "minUniqueSeconds": 65,
+    "firstRepeatSeconds": 63.93,
+    "orders": 72
+  },
+  {
+    "actions": [
+      "sketch"
+    ],
+    "sequence": [
+      "draw"
+    ],
+    "venue": "",
+    "period": 120,
+    "sampledClips": [
+      "draw",
+      "draw__alt_base",
+      "draw__alt_feather",
+      "draw__alt_moon",
+      "draw__alt_stars",
+      "draw__feather",
+      "draw__frame",
+      "draw__gesture",
+      "draw__moon",
+      "draw__observe",
+      "draw__page",
+      "draw__rest",
+      "draw__stars"
+    ],
+    "minUniqueSeconds": 98,
+    "firstRepeatSeconds": null,
+    "orders": 61
+  },
+  {
+    "actions": [
+      "listen-music"
+    ],
+    "sequence": [
+      "music"
+    ],
+    "venue": "",
+    "period": 120,
+    "sampledClips": [
+      "music",
+      "music__adjust",
+      "music__chorus",
+      "music__melody",
+      "music__piano",
+      "music__tempo"
+    ],
+    "minUniqueSeconds": 67.5,
+    "firstRepeatSeconds": 63.7,
+    "orders": 72
+  },
+  {
+    "actions": [
+      "listen-rain",
+      "balcony-view",
+      "rooftop"
+    ],
+    "sequence": [
+      "window"
+    ],
+    "venue": "",
+    "period": 120,
+    "sampledClips": [
+      "window",
+      "window__below",
+      "window__fold",
+      "window__follow",
+      "window__shade",
+      "window__track"
+    ],
+    "minUniqueSeconds": 72,
+    "firstRepeatSeconds": 68.52,
+    "orders": 72
+  },
+  {
+    "actions": [
+      "tidy"
+    ],
+    "sequence": [
+      "tidy"
+    ],
+    "venue": "",
+    "period": 120,
+    "sampledClips": [
+      "tidy",
+      "tidy__circles",
+      "tidy__dust",
+      "tidy__lengthwise",
+      "tidy__pause",
+      "tidy__spot",
+      "tidy__swap"
+    ],
+    "minUniqueSeconds": 68.5,
+    "firstRepeatSeconds": 65.25,
+    "orders": 72
+  },
+  {
+    "actions": [
+      "tidy"
+    ],
+    "sequence": [
+      "make_bed"
+    ],
+    "venue": "",
+    "period": 120,
+    "sampledClips": [
+      "make_bed",
+      "make_bed__align",
+      "make_bed__check",
+      "make_bed__corner",
+      "make_bed__fold",
+      "make_bed__pat",
+      "make_bed__smooth"
+    ],
+    "minUniqueSeconds": 71.5,
+    "firstRepeatSeconds": 69.12,
+    "orders": 72
+  },
+  {
+    "actions": [
+      "wash"
+    ],
+    "sequence": [
+      "wash"
+    ],
+    "venue": "",
+    "period": 120,
+    "sampledClips": [
+      "wash",
+      "wash__brow",
+      "wash__dab",
+      "wash__hands",
+      "wash__neck",
+      "wash__press",
+      "wash__rest"
+    ],
+    "minUniqueSeconds": 68.5,
+    "firstRepeatSeconds": 65.43,
+    "orders": 72
+  },
+  {
+    "actions": [
+      "laundry"
+    ],
+    "sequence": [
+      "laundry"
+    ],
+    "venue": "",
+    "period": 120,
+    "sampledClips": [
+      "laundry",
+      "laundry__align",
+      "laundry__inspect",
+      "laundry__settle",
+      "laundry__shake",
+      "laundry__sleeves",
+      "laundry__turn"
+    ],
+    "minUniqueSeconds": 70.5,
+    "firstRepeatSeconds": 68.83,
+    "orders": 72
+  },
+  {
+    "actions": [
+      "cups"
+    ],
+    "sequence": [
+      "dishes"
+    ],
+    "venue": "",
+    "period": 120,
+    "sampledClips": [
+      "dishes",
+      "dishes__back",
+      "dishes__rim",
+      "dishes__rinse",
+      "dishes__scrub",
+      "dishes__shine",
+      "dishes__wring"
+    ],
+    "minUniqueSeconds": 72,
+    "firstRepeatSeconds": 69.18,
+    "orders": 72
+  },
+  {
+    "actions": [
+      "cook",
+      "cook-fresh"
+    ],
+    "sequence": [
+      "cook_prep"
+    ],
+    "venue": "",
+    "period": 120,
+    "sampledClips": [
+      "cook_prep",
+      "cook_prep__check",
+      "cook_prep__gather",
+      "cook_prep__place",
+      "cook_prep__plan",
+      "cook_prep__rhythm",
+      "cook_prep__steady"
+    ],
+    "minUniqueSeconds": 67,
+    "firstRepeatSeconds": 64.15,
+    "orders": 72
+  },
+  {
+    "actions": [
+      "cook",
+      "cook-fresh"
+    ],
+    "sequence": [
+      "cook"
+    ],
+    "venue": "",
+    "period": 120,
+    "sampledClips": [
+      "cook",
+      "cook__fold",
+      "cook__inspect",
+      "cook__simmer",
+      "cook__steam",
+      "cook__swirl",
+      "cook__tap"
+    ],
+    "minUniqueSeconds": 71,
+    "firstRepeatSeconds": 67.95,
+    "orders": 72
+  },
+  {
+    "actions": [
+      "eat-home",
+      "eat-lunch",
+      "eat-bento"
+    ],
+    "sequence": [
+      "eat"
+    ],
+    "venue": "",
+    "period": 120,
+    "sampledClips": [
+      "eat",
+      "eat__admire",
+      "eat__lift",
+      "eat__pause",
+      "eat__pick",
+      "eat__portion",
+      "eat__savor"
+    ],
+    "minUniqueSeconds": 72,
+    "firstRepeatSeconds": 69.76,
+    "orders": 72
+  },
+  {
+    "actions": [
+      "buy-bento",
+      "staples",
+      "fresh",
+      "restock-soap",
+      "milk",
+      "pudding"
+    ],
+    "sequence": [
+      "choose"
+    ],
+    "venue": "",
+    "period": 120,
+    "sampledClips": [
+      "choose",
+      "choose__compare",
+      "choose__consider",
+      "choose__count",
+      "choose__decide",
+      "choose__shortlist"
+    ],
+    "minUniqueSeconds": 66,
+    "firstRepeatSeconds": 62.35,
+    "orders": 72
+  },
+  {
+    "actions": [
+      "drink-milk"
+    ],
+    "sequence": [
+      "drink_milk"
+    ],
+    "venue": "",
+    "period": 120,
+    "sampledClips": [
+      "drink_milk",
+      "drink_milk__check",
+      "drink_milk__hold",
+      "drink_milk__pause",
+      "drink_milk__roll",
+      "drink_milk__swap",
+      "drink_milk__wipe"
+    ],
+    "minUniqueSeconds": 71.5,
+    "firstRepeatSeconds": 68.95,
+    "orders": 72
+  },
+  {
+    "actions": [
+      "eat-pudding"
+    ],
+    "sequence": [
+      "pudding"
+    ],
+    "venue": "",
+    "period": 120,
+    "sampledClips": [
+      "pudding",
+      "pudding__admire",
+      "pudding__lift",
+      "pudding__pause",
+      "pudding__pick",
+      "pudding__portion",
+      "pudding__savor"
+    ],
+    "minUniqueSeconds": 71,
+    "firstRepeatSeconds": 68.22,
+    "orders": 72
+  },
+  {
+    "actions": [
+      "sit-cafe"
+    ],
+    "sequence": [
+      "sip"
+    ],
+    "venue": "",
+    "period": 120,
+    "sampledClips": [
+      "sip",
+      "sip__check",
+      "sip__hold",
+      "sip__pause",
+      "sip__roll",
+      "sip__swap",
+      "sip__wipe"
+    ],
+    "minUniqueSeconds": 72.5,
+    "firstRepeatSeconds": 68.87,
+    "orders": 72
+  },
+  {
+    "actions": [
+      "movie"
+    ],
+    "sequence": [
+      "movie"
+    ],
+    "venue": "",
+    "period": 120,
+    "sampledClips": [
+      "movie",
+      "movie__anticipate",
+      "movie__moved",
+      "movie__react",
+      "movie__startle",
+      "movie__suspense"
+    ],
+    "minUniqueSeconds": 69.5,
+    "firstRepeatSeconds": 66.33,
+    "orders": 72
+  },
+  {
+    "actions": [
+      "park-run",
+      "track"
+    ],
+    "sequence": [
+      "jog"
+    ],
+    "venue": "",
+    "period": 120,
+    "sampledClips": [
+      "jog",
+      "jog__breath",
+      "jog__drive",
+      "jog__elbow",
+      "jog__far",
+      "jog__float",
+      "jog__line",
+      "jog__loosen",
+      "jog__near",
+      "jog__pace",
+      "jog__palm",
+      "jog__shoulders"
+    ],
+    "minUniqueSeconds": 66.75,
+    "firstRepeatSeconds": 72,
+    "orders": 72
+  },
+  {
+    "actions": [
+      "store-note"
+    ],
+    "sequence": [
+      "put"
+    ],
+    "venue": "",
+    "period": 120,
+    "sampledClips": [
+      "put",
+      "put__check",
+      "put__corner",
+      "put__rest",
+      "put__shelf",
+      "put__think"
+    ],
+    "minUniqueSeconds": 69,
+    "firstRepeatSeconds": 65.54,
+    "orders": 72
+  },
+  {
+    "actions": [
+      "read-note"
+    ],
+    "sequence": [
+      "take"
+    ],
+    "venue": "",
+    "period": 120,
+    "sampledClips": [
+      "take",
+      "take__light",
+      "take__lower",
+      "take__margin",
+      "take__near",
+      "take__recall"
+    ],
+    "minUniqueSeconds": 69,
+    "firstRepeatSeconds": 65.3,
+    "orders": 72
+  },
+  {
+    "actions": [
+      "teacher-talk",
+      "talk-old-friend"
+    ],
+    "sequence": [
+      "listen_sit",
+      "talk_sit",
+      "gaze_sit"
+    ],
+    "venue": "",
+    "period": 120,
+    "sampledClips": [
+      "gaze_sit",
+      "gaze_sit__consider",
+      "gaze_sit__follow",
+      "gaze_sit__notice",
+      "gaze_sit__scan",
+      "gaze_sit__study",
+      "listen_sit",
+      "listen_sit__agree",
+      "listen_sit__attend",
+      "listen_sit__curious",
+      "listen_sit__empathy",
+      "listen_sit__incline",
+      "talk_sit",
+      "talk_sit__explain",
+      "talk_sit__measure",
+      "talk_sit__point",
+      "talk_sit__recall",
+      "talk_sit__share"
+    ],
+    "minUniqueSeconds": 106.5,
+    "firstRepeatSeconds": 105.76,
+    "orders": 72
+  },
+  {
+    "actions": [
+      "tutoring"
+    ],
+    "sequence": [
+      "listen_sit",
+      "write"
+    ],
+    "venue": "",
+    "period": 120,
+    "sampledClips": [
+      "listen_sit",
+      "listen_sit__agree",
+      "listen_sit__attend",
+      "listen_sit__curious",
+      "listen_sit__empathy",
+      "listen_sit__incline",
+      "write",
+      "write__alt_axes",
+      "write__alt_base",
+      "write__alt_origin",
+      "write__axes",
+      "write__origin",
+      "write__review",
+      "write__think"
+    ],
+    "minUniqueSeconds": 96.5,
+    "firstRepeatSeconds": 96.17,
+    "orders": 72
+  },
+  {
+    "actions": [
+      "family-call"
+    ],
+    "sequence": [
+      "call"
+    ],
+    "venue": "",
+    "period": 120,
+    "sampledClips": [
+      "call",
+      "call__aside",
+      "call__explain",
+      "call__idea",
+      "call__listen",
+      "call__ponder"
+    ],
+    "minUniqueSeconds": 69,
+    "firstRepeatSeconds": 63.38,
+    "orders": 72
+  },
+  {
+    "actions": [
+      "shared-reading"
+    ],
+    "sequence": [
+      "read",
+      "talk_sit",
+      "listen_sit"
+    ],
+    "venue": "",
+    "period": 120,
+    "sampledClips": [
+      "listen_sit",
+      "listen_sit__agree",
+      "listen_sit__attend",
+      "listen_sit__curious",
+      "listen_sit__empathy",
+      "listen_sit__incline",
+      "read",
+      "read__detail",
+      "read__lower",
+      "read__margin",
+      "read__turn",
+      "read__window",
+      "talk_sit",
+      "talk_sit__explain",
+      "talk_sit__measure",
+      "talk_sit__point",
+      "talk_sit__recall",
+      "talk_sit__share"
+    ],
+    "minUniqueSeconds": 83,
+    "firstRepeatSeconds": 70.04,
+    "orders": 72
+  },
+  {
+    "actions": [
+      "shop-display"
+    ],
+    "sequence": [
+      "sort"
+    ],
+    "venue": "",
+    "period": 120,
+    "sampledClips": [
+      "sort",
+      "sort__align",
+      "sort__check",
+      "sort__inspect",
+      "sort__space",
+      "sort__support"
+    ],
+    "minUniqueSeconds": 66,
+    "firstRepeatSeconds": 63.07,
+    "orders": 72
+  },
+  {
+    "actions": [
+      "drink"
+    ],
+    "sequence": [
+      "drink_sit"
+    ],
+    "venue": "",
+    "period": 120,
+    "sampledClips": [
+      "drink_sit",
+      "drink_sit__check",
+      "drink_sit__hold",
+      "drink_sit__pause",
+      "drink_sit__roll",
+      "drink_sit__swap",
+      "drink_sit__wipe"
+    ],
+    "minUniqueSeconds": 69.5,
+    "firstRepeatSeconds": 67.19,
+    "orders": 72
+  }
+]

@@ -97,7 +97,16 @@ try {
     phase:process.env.PHASE==null?null:JSON.parse(process.env.PHASE),
     focus:process.env.FOCUS?JSON.parse(process.env.FOCUS):null});
   if(process.env.METRICS){
-    await writeFile(path+"/metrics.json",JSON.stringify(await page.evaluate(()=>window.metrics()),null,2));
+    const measured=await page.evaluate(()=>window.metrics());
+    await writeFile(path+"/metrics.json",JSON.stringify(measured,null,2));
+    // A hand can touch the chin yet reach across to the wrong cheek.
+    // Check the supporting elbow, same-side jaw and all five tips together.
+    for(const id of ["lesson__prop","lesson__prop_left"]){
+      if(!clips[id])continue;
+      const {supportGap,sameJawGap,tipAcrossMidline}=measured[id];
+      if(!(supportGap[0]<3 && sameJawGap[0]<3 && tipAcrossMidline[0]<0))
+        throw Error(id+" 托腮接触或左右侧错误 (mm, frame): "+JSON.stringify({supportGap,sameJawGap,tipAcrossMidline}));
+    }
   }
   for(const name of process.env.METRICS?[]:names.length?names:Object.keys(clips)){
     const image=await page.evaluate(name=>window.render(name),name);

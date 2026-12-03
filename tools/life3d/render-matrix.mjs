@@ -2,6 +2,7 @@
 import {build} from "esbuild";
 import {coverage,clips} from "./coverage.ts";
 import {decks} from "./decks.ts";
+import {setting} from "../../src/life3d/routine.ts";
 import {browserRun,report} from "./harness.mjs";
 import assert from "node:assert/strict";
 
@@ -23,9 +24,9 @@ window.start=async()=>{
   };
 };`,resolveDir:process.cwd()},format:"iife",bundle:true,write:false});
 const long=process.argv.includes("--routines");
-const table=long?new Map(decks().map(group=>[group.sequence.join(),group.sampledClips])):null;
+const table=long?new Map(decks().map(group=>[group.sequence.join()+group.venue,group.sampledClips])):null;
 const mapped=coverage().flatMap(r=>r.cases.flatMap(c=>{
-  const names=table?.get(c.sequence.join())??c.sequence;
+  const names=table?.get(c.sequence.join()+setting(c.scene,c.anchor,c.sequence))??c.sequence;
   const extra=long&&["desk","table","living-room","bench"].includes(c.anchor)?table.get("drink_sit"):[];
   return [...(names.length?names:[""]),...extra].map(clip=>({scene:c.scene,anchor:c.anchor,clip}));
 }));

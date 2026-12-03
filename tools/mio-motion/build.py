@@ -42,7 +42,7 @@ def reduce_keys(points, tolerance):
     return sorted(kept)
 
 
-def capture(r,spec,pose):
+def capture(r,spec,pose,finish=None):
     name,label,seconds,posture,facilities = spec
     family = name.split("__")[0]
     density = 2 if family in ("walk","jog") else 1
@@ -59,6 +59,7 @@ def capture(r,spec,pose):
                 joint=r.bones[f"{digit}.{i:02d}.{side}"]
                 joint.rotation_quaternion=joint.rotation_quaternion.slerp(Quaternion(),amount)
         correct(r.rig)
+        if finish:finish(r,name,f/frames)
         for n in r.mounts:
             mount = 'mount_'+n
             if n in r.props:
@@ -218,7 +219,7 @@ def main(args):
     r.mounts = mounts
     scene.render.fps = FPS
     infos,clips = {},{}
-    library = {spec[0]:(spec,poses.pose) for spec in poses.SPECS}
+    library = {spec[0]:(spec,poses) for spec in poses.SPECS}
     metadata = []
     for key in args.module:
         if key=="poses":
@@ -229,15 +230,15 @@ def main(args):
         for spec in module.CLIPS:
             if spec[0] in library:
                 raise ValueError("Duplicate clip: "+spec[0])
-            library[spec[0]] = (spec,module.pose)
+            library[spec[0]] = (spec,module)
     if args.only and set(args.only)-library.keys():
         raise ValueError(f"Unknown clips: {set(args.only)-library.keys()}")
-    for name,(spec,pose) in library.items():
+    for name,(spec,module) in library.items():
         if args.only and name not in args.only:
             continue
-        if not args.only and "poses" not in args.module and pose==poses.pose:
+        if not args.only and "poses" not in args.module and module==poses:
             continue
-        clips[name],infos[name] = capture(r,spec,pose)
+        clips[name],infos[name] = capture(r,spec,module.pose,getattr(module,"finish",None))
         for meta in metadata:
             infos[name].update(meta(name))
         print("CAPTURE",name,len(clips[name]),flush=True)
@@ -276,7 +277,7 @@ def main(args):
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
-    modules=["poses","study","daily","quiet","notes","strides"]
+    modules=["poses","study","daily","quiet","notes","strides","casual","lounge"]
     p.add_argument("--module",nargs="+",choices=modules,default=modules)
     p.add_argument("--only",nargs="+")
     p.add_argument("--out",default="assets/life3d")

@@ -5,6 +5,9 @@ import {compose,period,sample,transfer} from "../src/life3d/routine.ts";
 import {along,Playback,type Frame} from "../src/life3d/playback.ts";
 import {main,previewPose} from "../src/life3d/preview.ts";
 import {clips,places,config,moment,coverage} from "../tools/life3d/coverage.ts";
+import {contexts} from "../tools/life3d/decks.ts";
+import {Vector3} from "three";
+import {Spring} from "../src/life3d/drape.ts";
 
 test("正式小镇各行动、两段选购、继承设施、入口和全部有向路段，都有尺度与可用动作",()=>{
   assert.deepEqual(Object.keys(bindings).sort(),Object.keys(config.actions).sort());
@@ -58,23 +61,22 @@ test("进入、打断、恢复、读档和加速只播放当前行动，不积�
 });
 
 test("每种持续编排：两分钟，首分钟无重复，跨轮不连抽；步态沿路径保持整步",()=>{
-  const combinations=new Set(coverage().flatMap(r=>r.cases.map(c=>c.sequence.join())));
-  combinations.add("drink_sit");
-  for(const list of combinations){
-    const seq=list.split(","),base=seq[0]!,m=clips[base];
-    if(!m)continue; // closed bathroom door
+  for(const {sequence:seq,venue} of contexts()){
+    const list=seq.join(),base=seq[0]!,m=clips[base]!;
     assert.ok(m.loop||transfer(base));
     const orders=new Set<string>();
     for(let s=0;s<24;s++){
       const key=list+s;
       let last="";
       for(let round=0;round<3;round++){
-        const plan=compose(clips,seq,key,round,s%2),seen=new Set<string>();
-        if(!s)assert.deepEqual(compose(clips,seq,key,round),plan);
+        const plan=compose(clips,seq,key,round,s%2,venue,s%3===0),seen=new Set<string>();
+        if(!s)assert.deepEqual(compose(clips,seq,key,round,0,venue,true),plan);
         orders.add(plan.map(b=>b.clip).join());
         let t=0;
         for(const b of plan){
           const c=clips[b.clip]!;
+          if(c.classroomOnly)assert.equal(venue,"class");
+          if(c.sofaOnly)assert.equal(venue,"sofa");
           assert.ok(seq.includes(familyOf(b.clip)));
           assert.equal(c.posture,m.posture);
           assert.equal(b.start,t);assert.ok(b.end>t);t=b.end;
@@ -111,4 +113,40 @@ test("备课和速写逐笔累计，换页才擦掉，下一页内容不同；�
     assert.equal(next.length,4);
     for(const name of next)assert.ok(name.startsWith(id+"__alt_"));
   }
+});
+
+test("困时更容易伏桌打盹；不连续两轮睡，不在考试、讨论或直背椅上套用沙发动作",()=>{
+  const count=(tired:boolean)=>{
+    let naps=0;
+    const seen=new Set<string>();
+    for(let i=0;i<100;i++){
+      const beats=compose(clips,["lesson","write"],"teacher",i,0,"class",tired);
+      for(const b of beats){
+        seen.add(b.clip);
+        if(b.clip==="lesson__doze"){assert.equal(i%2,0);naps++;}
+      }
+    }
+    for(const name of ["lesson__drift","lesson__prop","lesson__prop_left","lesson__doze"])assert.ok(seen.has(name));
+    return naps;
+  };
+  assert.ok(count(true)>count(false));
+  const sofa=compose(clips,["sit"],"rest",0,0,"sofa");
+  assert.ok(sofa.some(b=>b.clip==="sit__arch")&&sofa.some(b=>b.clip==="sit__stretch"));
+  for(const a of ["school-exam","compare-roles","idle"]){
+    const s=shotFor(moment(a,"classroom"));
+    const poses=compose(clips,s.sequence,a,0);
+    assert.ok(!poses.some(b=>clips[b.clip]!.sofaOnly||clips[b.clip]!.classroomOnly));
+  }
+});
+
+test("发梢先滞后再回摆；暂停不漂移，大幅跳转不保留惯性",()=>{
+  const anchor=new Vector3(),neutral=new Vector3(),s=new Spring();
+  const step=(dt=1/60)=>s.step(anchor,neutral,dt,10,.22).x;
+  step();anchor.x=.08;
+  const lag=step();assert.ok(lag<-.05);assert.equal(step(0),lag);
+  let high=lag;
+  for(let k=0;k<120;k++)high=Math.max(high,step());
+  assert.ok(high>.003);
+  assert.ok(Math.abs(step())<.00001);
+  s.clear();anchor.x=75;assert.equal(step(),0);
 });

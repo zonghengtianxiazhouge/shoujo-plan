@@ -3,6 +3,11 @@ import { familyOf, type Clips } from "./catalog.ts";
 export const period=120;
 // Enter exactly once, then vary only what happens AFTER the exchange.
 export const transfer=(id:string)=>id==="buy"||id==="put"||id==="take";
+export function setting(place:string,anchor:string,sequence:readonly string[]){
+  if(anchor==="living-room"&&sequence[0]==="sit")return "sofa";
+  if(place==="classroom"&&anchor==="desk"&&sequence.join()==="lesson,write")return "class";
+  return "";
+}
 export interface Beat {
   clip:string; start:number; end:number;
   bend:number; glance:number;
@@ -22,12 +27,14 @@ function randomFor(value:string) {
   };
 }
 
-export function compose(clips:Clips, sequence:readonly string[], key:string, round:number, firstPage=0) {
+export function compose(clips:Clips, sequence:readonly string[], key:string, round:number,
+  firstPage=0,venue:ReturnType<typeof setting>="",tired=false) {
   const base=sequence[0]!;
   const rand=randomFor(key+":"+round);
   const beats:Beat[]=[];
   const discussion=sequence.includes("talk_sit");
-  const all=Object.keys(clips).filter(c=>sequence.includes(familyOf(c))&&(!discussion||c!=="lesson__answer"));
+  const all=Object.keys(clips).filter(c=>sequence.includes(familyOf(c))&&(!discussion||c!=="lesson__answer")
+    &&!clips[c]!.classroomOnly&&!clips[c]!.sofaOnly);
   const alternate=(r:number)=>(r+firstPage)%2!==0;
   let total=0, ink:string[]=[];
   const last=()=>beats.at(-1)?.clip;
@@ -84,8 +91,18 @@ export function compose(clips:Clips, sequence:readonly string[], key:string, rou
     }else if(rand()<.5)add("read__turn");
     fill(113,read);
   }else if(sequence.includes("write")){
-    const openings=family(base).filter(n=>n!=="lesson__answer");
-    add(open(openings,round));restart=open(openings,round+1);
+    let relaxed:string[]=[];
+    if(venue==="class"){
+      // A short doze is an outward gesture during class, not a sleep action.
+      // No consecutive dozing rounds, even if her outward mood changes.
+      relaxed=Object.keys(clips).filter(n=>clips[n]!.classroomOnly&&n!=="lesson__doze");
+      const nap=round%2===0 && rand()<(tired?.62:.16);
+      if(nap){add("lesson");add("lesson__doze");}
+      else add(open(relaxed,round));
+    }else{
+      const openings=family(base).filter(n=>n!=="lesson__answer");
+      add(open(openings,round));restart=open(openings,round+1);
+    }
     if(discussion){deck(family("listen_sit"))();deck(family("talk_sit"))();}
     const attend=deck(all.filter(n=>familyOf(n)!=="write"));
     fill(25+rand()*20,attend);
@@ -93,7 +110,14 @@ export function compose(clips:Clips, sequence:readonly string[], key:string, rou
     add(alternate(round)?"write__alt_axes":"write__axes");
     add(rand()<.5?"write__review":"write__think");
     if(rand()<.63)add(alternate(round)?"write__alt_origin":"write__origin");
+    if(relaxed.length&&total<88)deck(relaxed)();
     fill(113,attend);
+  }else if(venue==="sofa"){
+    const lounge=Object.keys(clips).filter(n=>clips[n]!.sofaOnly);
+    add(open(lounge,round));restart=open(lounge,round+1);
+    const relax=deck(lounge),sit=deck(all);
+    let i=0;
+    while(total<113)(i++%3===0?sit:relax)();
   }else{
     // Payment happens once. Keep her at the same till checking/waiting.
     const options=transfer(base)?all.filter(c=>c!==base):all;

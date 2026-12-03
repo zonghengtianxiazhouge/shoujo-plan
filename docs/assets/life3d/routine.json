@@ -1,0 +1,164 @@
+[
+  {
+    "elapsed": 0,
+    "clip": "write",
+    "frame": "life",
+    "ink": []
+  },
+  {
+    "elapsed": 2.068799999999998,
+    "clip": "write",
+    "frame": "hands",
+    "ink": []
+  },
+  {
+    "elapsed": 8.400100000000014,
+    "clip": "write__review",
+    "frame": "hands",
+    "ink": [
+      "write"
+    ]
+  },
+  {
+    "elapsed": 9.050100000000016,
+    "clip": "write__review",
+    "frame": "life",
+    "ink": [
+      "write"
+    ]
+  },
+  {
+    "elapsed": 23.95030000000009,
+    "clip": "write__axes",
+    "frame": "life",
+    "ink": [
+      "write"
+    ]
+  },
+  {
+    "elapsed": 26.050200000000068,
+    "clip": "write__axes",
+    "frame": "hands",
+    "ink": [
+      "write"
+    ]
+  },
+  {
+    "elapsed": 40.33480000000011,
+    "clip": "write__count",
+    "frame": "hands",
+    "ink": [
+      "write",
+      "write__axes"
+    ]
+  },
+  {
+    "elapsed": 42.03470000000013,
+    "clip": "write__count",
+    "frame": "life",
+    "ink": [
+      "write",
+      "write__axes"
+    ]
+  },
+  {
+    "elapsed": 57.93490000000039,
+    "clip": "write__origin",
+    "frame": "life",
+    "ink": [
+      "write",
+      "write__axes"
+    ]
+  },
+  {
+    "elapsed": 58.03490000000039,
+    "clip": "write__origin",
+    "frame": "close",
+    "ink": [
+      "write",
+      "write__axes"
+    ]
+  },
+  {
+    "elapsed": 71.85069999999997,
+    "clip": "write__rest",
+    "frame": "close",
+    "ink": [
+      "write",
+      "write__axes",
+      "write__origin"
+    ]
+  },
+  {
+    "elapsed": 76.03519999999973,
+    "clip": "write__rest",
+    "frame": "life",
+    "ink": [
+      "write",
+      "write__axes",
+      "write__origin"
+    ]
+  },
+  {
+    "elapsed": 89.63529999999896,
+    "clip": "write__result",
+    "frame": "life",
+    "ink": [
+      "write",
+      "write__axes",
+      "write__origin"
+    ]
+  },
+  {
+    "elapsed": 93.03539999999876,
+    "clip": "write__result",
+    "frame": "hands",
+    "ink": [
+      "write",
+      "write__axes",
+      "write__origin"
+    ]
+  },
+  {
+    "elapsed": 105.81669999999811,
+    "clip": "write__think",
+    "frame": "hands",
+    "ink": [
+      "write",
+      "write__axes",
+      "write__origin",
+      "write__result"
+    ]
+  },
+  {
+    "elapsed": 120.00119999999733,
+    "clip": "write__page",
+    "frame": "hands",
+    "ink": [
+      "write",
+      "write__axes",
+      "write__origin",
+      "write__result"
+    ]
+  },
+  {
+    "elapsed": 125.43259999999701,
+    "clip": "write__alt_base",
+    "frame": "hands",
+    "ink": []
+  },
+  {
+    "elapsed": 135.03259999999793,
+    "clip": "write__alt_base",
+    "frame": "life",
+    "ink": []
+  },
+  {
+    "elapsed": 138.65149999999872,
+    "clip": "write__think",
+    "frame": "life",
+    "ink": [
+      "write__alt_base"
+    ]
+  }
+]

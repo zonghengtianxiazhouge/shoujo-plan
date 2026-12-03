@@ -6,6 +6,7 @@ import type { GLTF } from "three/addons/loaders/GLTFLoader.js";
 import type { Expression } from "../observation/town.ts";
 import { familyOf, type Clips } from "./catalog.ts";
 import { marks } from "./ink.ts";
+import { Drape } from "./drape.ts";
 
 const faceKeys = ["BlinkL","BlinkR","LookLeft","LookRight","LookUp","LookDown",
   "MouthA","MouthI","MouthU","MouthE","MouthO","Smile","Tired","Sad","Surprise","Upset"];
@@ -16,10 +17,21 @@ const faceContact=new Set(["lesson__recall","music","music__adjust","music__chor
 const bookish=(clip:string)=>["read","write","flip","draw"].includes(clip);
 export const smooth=(x:number)=>x<0?0:x>=1?1:x*x*(3-2*x);
 
+function curve(keys:[number,number][],t:number){
+  for(let i=1;i<keys.length;i++){
+    const [y,b]=keys[i]!;
+    if(t>y)continue;
+    const [x,a]=keys[i-1]!;
+    return a+(b-a)*smooth((t-x)/(y-x));
+  }
+  return keys.at(-1)![1];
+}
+
 export class Mio {
   readonly root:Object3D;
   readonly head:Object3D;
   readonly hands:Object3D[];
+  readonly drape:Drape;
   private mixer:AnimationMixer;
   private animations:Map<string,AnimationClip>;
   private action:AnimationAction|undefined;
@@ -41,6 +53,7 @@ export class Mio {
   constructor(gltf:GLTF,clips:Clips){
     this.clips=clips;
     this.root=gltf.scene;
+    this.drape=new Drape(this.root);
     this.marks=marks(clips);
     for(const mesh of this.marks.values())this.root.add(mesh);
     this.head=this.root.getObjectByName("head")!;
@@ -58,6 +71,7 @@ export class Mio {
   react(time:number){this.replyAt=time;}
   visibleProps(){return this.props.filter(o=>o.visible).map(o=>o.name);}
   reset(){
+    this.drape.clear();
     this.replyAt=-10;this.lastExpression=-1;
     this.name="";this.blend=1;this.action=this.previous=undefined;
     this.mixer.stopAllAction();
@@ -65,6 +79,7 @@ export class Mio {
 
   visibleInk(){return [...this.marks].filter(([,mesh])=>mesh.visible).map(([id])=>id);}
   pose(clip:string, at:number, dt:number, cut:boolean, ink?:readonly string[]) {
+    this.drape.restore();
     const meta=this.clips[clip]!,paper=meta.props.includes("prop_notes")||meta.props.includes("prop_sketch");
     for(const [name,mesh] of this.marks)
       mesh.visible=!!ink&&paper&&(ink.includes(name)||name===clip&&at>=meta.seconds*.94);
@@ -112,9 +127,10 @@ export class Mio {
     const drink=!still&&["drink","drink_sit","drink_milk","sip"].includes(clip);
     // Do not pull her head away from a spoon, cup rim, towel or earpiece.
     const free=bite||drink?1-smooth((fraction-.12)/.14)*smooth((.89-fraction)/.13):1;
-    const pinned=asleep||clip==="call"||clip==="wash"||this.name.endsWith("__wipe")||faceContact.has(this.name);
+    const shut=meta.eyesClosed?curve(meta.eyesClosed,fraction):0;
+    const pinned=asleep||clip==="call"||clip==="wash"||this.name.endsWith("__wipe")||faceContact.has(this.name)||meta.lockHead;
     const replyAge=time-this.replyAt;
-    const reply=asleep?0:free*smooth(replyAge/.35)*smooth((4.6-replyAge)/.52);
+    const reply=asleep?0:free*(1-shut)*smooth(replyAge/.35)*smooth((4.6-replyAge)/.52);
     const turning=clip==="talk_sit"||clip==="listen_sit"||clip==="gaze_sit";
     const talk=clip==="talk"||clip==="talk_sit"||clip==="call"&&!["call__listen","call__ponder"].includes(this.name);
     const across=clip==="walk"?.23:clip==="jog"?.11:bookish(clip)?.025:.06;
@@ -127,23 +143,16 @@ export class Mio {
       }
     }
     const beat=(time+.52*sin(time*.49)+.81*sin(time*.217))%4.65;
-    let blink=asleep?1:smooth((beat-3.4)/.066)*smooth((3.61-beat)/.12);
+    let blink=asleep?1:Math.max(shut,smooth((beat-3.4)/.066)*smooth((3.61-beat)/.12));
     if(clip==="lie_down")blink=Math.max(blink,smooth((at-this.clips[clip]!.seconds+.6)/.6));
     if(clip==="get_up")blink=Math.max(blink,1-smooth(at/.45));
     const book=bookish(clip);
     let lookingDown=clip==="write"||clip==="draw"
       ? smooth(fraction/.065)*smooth((.92-fraction)/.12)
       : clip==="lesson"?smooth((fraction-.33)/.15)*smooth((.92-fraction)/.16):book?1:0;
-    if(meta.lookDown){
-      let [x,a]=meta.lookDown[0]!;
-      lookingDown=a;
-      for(const [y,b] of meta.lookDown.slice(1)){
-        lookingDown=a+(b-a)*smooth((fraction-x)/(y-x));
-        if(fraction<=y)break;
-        x=y;a=b;
-      }
-    }
-    const side=.11*sin(time*(book?1.43:.51))+gaze*.4+.08*glance*free;
+    if(meta.lookDown)lookingDown=curve(meta.lookDown,fraction);
+    const side=meta.lookAcross ? .65*curve(meta.lookAcross,fraction)*(1-reply) + gaze*.4 :
+      .11*sin(time*(book?1.43:.51))+gaze*.4+.08*glance*free;
     const phrase=smooth(fraction/.08)*smooth((.94-fraction)/.08);
     const voice=asleep?0:Math.max(reply,talk?.68*phrase:0);
     const pulse=voice*(.23+.18*sin(time*18)+.04*sin(time*43));
