@@ -1,5 +1,7 @@
 # 朝仓澪 R2｜动态语境省了材料，是否更像澪交给盲评
 
+**2026-12-04：C/D 已更新到试验 v2。** 看[审查修订、复测和新版盲评](review-v2.md)。本页下方是原 v1 的实验与判断，原始对白、指标及揭晓索引仍按 v1 保存。
+
 **先开[主盲评](evidence/blind.md)，再读[两场补测](evidence/supplement/blind.md)。** 每张表只给情境、心境、关系和原始回答。完成评分后再开主批次[揭晓索引](evidence/answer-key.json)和补测[揭晓索引](evidence/supplement/answer-key.json)。
 
 **建议先优先盲评 C 对 B、D 对 C，不替换正式方案。** C 在同一运行中比 B 少用约 7% 的平均表达输入 token，但仍比 A 多约 22%。D 新增可用的表达出口，成本也高于 C；本批次真实模型没有选择完全沉默，不能把工程验证当成沉默使用率或人物魅力的证据。
@@ -34,11 +36,11 @@
 在仓库根目录运行；每次给试验一个不存在的输出目录。原始日志含模型请求和答复，但不记录鉴权头或凭证。
 
 ```powershell
-node research/r2/run.mjs program research/r2/local-program
-node research/r2/run.mjs luna research/r2/local-luna
-node research/r2/run.mjs sol research/r2/local-sol
-node research/r2/run.mjs luna research/r2/local-luna-claim claim --output=2048
-node research/r2/run.mjs sol research/r2/local-sol-door door
+node research/r2/run.mjs program research/r2/local-program --revision=1
+node research/r2/run.mjs luna research/r2/local-luna --revision=1
+node research/r2/run.mjs sol research/r2/local-sol --revision=1
+node research/r2/run.mjs luna research/r2/local-luna-claim claim --output=2048 --revision=1
+node research/r2/run.mjs sol research/r2/local-sol-door door --revision=1
 node research/r2/report.mjs research/r2 research/r2/local-luna research/r2/local-sol
 ```
 

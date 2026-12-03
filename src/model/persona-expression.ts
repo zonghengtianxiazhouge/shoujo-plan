@@ -56,7 +56,8 @@ export function decodeExpression(input: ModelInput, text: string, allowed: reado
 }
 
 export function decodeTurnExpression(input: ModelInput, text:string, allowed:readonly string[]) {
-  if (input.data.r2Context !== 1 || input.data.mayKeepSilent !== true) return decodeExpression(input,text,allowed);
+  if ((input.data.r2Context !== 1 && input.data.r2Context !== 2) || input.data.mayKeepSilent !== true)
+    return decodeExpression(input,text,allowed);
   const raw = modelJson(text);
   if (raw && typeof raw === "object" && Object.hasOwn(raw,"silence")) {
     if (row(raw,"silence","人物沉默").silence !== true) throw Error("沉默标记无效");

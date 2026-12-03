@@ -10,7 +10,7 @@ export function validateOptions(life: LifeConfig, c: InteractionOptions) {
   if (c.appraisalRules !== undefined && c.appraisalRules !== experimentalAppraisal) throw Error("事件评价规则集无效");
   if (c.languageRules !== undefined && (!expressionModes.includes(c.languageRules) || !c.actorClaimView ||
       !c.languageEditions || Object.keys(c.languageEditions).length!==1 ||
-      Object.entries(c.languageEditions).some(([who,e])=>c.cards?.[who]!==e.dossier.identity ||
+      Object.entries(c.languageEditions).some(([who,e])=>c.cards?.[who]!==e.dossier.identity || ![1,2].includes(e.contextVersion) ||
         !/^[a-z0-9-]+\.v[1-9]\d*$/u.test(e.version)))) throw Error("动态角色卡试验规则集无效");
   const m = c.memory;
   for (const x of [m.reinforcement,m.recentFraction,m.cueFloor,m.importanceWeight,m.strengthWeight,m.relevanceWeight,m.maxChance])

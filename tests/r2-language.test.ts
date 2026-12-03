@@ -9,11 +9,14 @@ import { editLanguageSamples, readLanguageSamples, retrieveLanguageSamples } fro
 import { command } from "../src/interaction/runtime.ts";
 import { BEGIN, STATE, WORK, interactionView } from "../src/interaction/state.ts";
 import { packet } from "../src/interaction/work.ts";
-import { decodeExpression } from "../src/model/persona-expression.ts";
+import { shareTopic } from "../src/interaction/relationship.ts";
+import { decodeExpression, decodeTurnExpression } from "../src/model/persona-expression.ts";
 import { fitRequest, mockSettings, requestFor } from "../src/model/tasks.ts";
 import { readManualSave, writeManualSave } from "../src/storage/schemas.ts";
 import type { ExpressionMode } from "../src/interaction/expression-context.ts";
-import type { InteractionState } from "../src/interaction/types.ts";
+import type { InteractionState, Mode } from "../src/interaction/types.ts";
+import type { Meaning } from "../src/model/language.ts";
+import { interactionMock } from "../src/model/interaction-mock.ts";
 
 const config={defaults:mockSettings};
 const create=(languageRules?:ExpressionMode)=>{
@@ -23,18 +26,145 @@ const create=(languageRules?:ExpressionMode)=>{
   return {town,engine};
 };
 const personal="你辛苦了。你必须按我说的做。";
-function settle(mode?:ExpressionMode, input=personal, scope:Json="personal", actor="lead") {
+function settle(mode?:ExpressionMode, input=personal, scope:Json="personal", actor="lead",
+  supplied?:readonly Meaning[], hearingMode:Mode="mock") {
   const {town,engine}=create(mode);
   command(engine,BEGIN,{id:"trial",actor,input});
   const informed=interactionView(engine), u=informed.jobs["u-trial"]!;
   const ticket={id:u.id,task:u.task,timeline:informed.timeline};
   const listen=packet(informed,town.options,u,engine);
   command(engine,WORK,{...ticket,op:"claim",attempt:0,refs:[]});
-  const items=input===personal?[{kind:"care",quote:"你辛苦了"},{kind:"request",quote:"你必须按我说的做"}]:[];
-  command(engine,WORK,{...ticket,op:"result",attempt:1,value:{items,scope},mode:"mock"});
+  const items=supplied ? [...supplied] : input===personal ? [{kind:"care",quote:"你辛苦了"},{kind:"request",quote:"你必须按我说的做"}] : [];
+  command(engine,WORK,{...ticket,op:"result",attempt:1,value:{items,scope},mode:hearingMode});
   const state=interactionView(engine), v=state.jobs["v-trial"]!;
   return {town,engine,state,listen,v,input:packet(state,town.options,v,engine)};
 }
+
+function opening(mode:ExpressionMode|undefined, revision:1|2, withRecall=false) {
+  const town=officialTown({appraisalRules:experimentalAppraisal,languageRevision:revision,...(mode?{languageRules:mode}:{})});
+  // Enable a strong test-only cue to exercise a real successful recall of
+  // today's registered page-margin observation, using the original random draw.
+  if (withRecall) {
+    town.options.memory.aliases.push([shareTopic,"页边"]);
+    Object.assign(town.options.memory,{maxChance:1,cueFloor:1,strengthWeight:1,relevanceWeight:1});
+  }
+  const startup=town.start(20261206,true);
+  startup.advanceVirtual(86_400_000);
+  const snapshot=startup.snapshot(), s=snapshot.world.attributes[STATE] as InteractionState;
+  const p=snapshot.world.attributes["life.person.lead"] as {mood:{immediate:{ease:number}};attributes:{energy:number}};
+  p.mood.immediate.ease=82; p.attributes.energy=79; s.trust.lead=82;
+  s.intents.lead={at:startup.nowMs,topic:shareTopic};
+  const engine=town.restore(snapshot);
+  command(engine,WORK,{op:"contact",actor:"lead",timeline:s.timeline});
+  const state=interactionView(engine), job=state.jobs[`v-initiative-lead-${engine.nowMs}`]!;
+  return {town,engine,state,job,input:packet(state,town.options,job,engine)};
+}
+
+test("v2 openings use only a visible recent recall and re-evaluate it when the outgoing copy is trimmed",async()=>{
+  for (const mode of ["context","intent"] as const) {
+    const none=opening(mode,2);
+    const unanchored=fitRequest(config,none.input);
+    assert.equal(unanchored.data.initiativeBasis,null);
+    assert.deepEqual(unanchored.data.evidence,[]);
+    assert.equal(unanchored.data.topic,undefined);
+    assert.equal(unanchored.data.r2Initiative,undefined);
+    assert.match(String((unanchored.data.profile as Json[])[10]),/^此刻正在做：.*晾到阳台/u);
+    assert.equal(unanchored.data.mayKeepSilent,mode==="intent"?true:undefined);
+    const anchored=opening(mode,2,true);
+    const full=fitRequest(config,anchored.input);
+    const evidence=full.data.evidence as {ref:string;text:string}[];
+    assert.ok(evidence.some(e=>e.ref===full.data.initiativeBasis && e.text.includes("页边")));
+    assert.equal(full.data.mayKeepSilent,undefined);
+    assert.throws(()=>decodeTurnExpression(full,'{"silence":true}',evidence.map(e=>e.ref)));
+    const atStart=anchored.engine.snapshot(), reduced=structuredClone(anchored.input);
+    reduced.data.evidence=[];
+    delete reduced.data.personalBeliefs;
+    for(const i of [1,2,3,4]) (reduced.data.profile as Json[])[i]="";
+    const bare=requestFor(config,reduced);
+    const inputBudget=new TextEncoder().encode(bare.system+bare.prompt).length+64;
+    const tight={defaults:{...mockSettings,inputBudget}};
+    const trimmed=fitRequest(tight,anchored.input);
+    assert.equal(trimmed.data.initiativeBasis,null);
+    assert.deepEqual(trimmed.data.evidence,[]);
+    assert.equal(trimmed.data.topic,undefined);
+    assert.equal(trimmed.data.mayKeepSilent,mode==="intent"?true:undefined);
+    assert.deepEqual(anchored.engine.snapshot(),atStart);
+    if(mode==="intent") {
+      const runner=new InteractionRunner(anchored.engine,anchored.town.options,tight,
+        {mock:{async respond(request){
+          assert.deepEqual(request.data,trimmed.data);
+          return {text:'{"silence":true}'};
+        }}},1,{contact:false,accepts:j=>j.id===anchored.job.id});
+      await runner.run(); runner.close();
+      const next=interactionView(anchored.engine), after=anchored.engine.snapshot();
+      assert.equal(next.jobs[anchored.job.id]!.status,"done");
+      assert.deepEqual(next.jobs[anchored.job.id]!.refs,[]);
+      assert.equal(next.turns[anchored.job.owner]!.silence?.at,anchored.engine.nowMs);
+      assert.deepEqual(next.memories,anchored.state.memories);
+      assert.deepEqual(anchored.town.restore(readManualSave(writeManualSave(after))).snapshot(),after);
+      const replay=anchored.town.restore(atStart);
+      for(const event of after.journal.slice(atStart.journal.length))
+        if(event.kind==="behavior" && event.id===WORK) command(replay,WORK,event.payload);
+      assert.deepEqual(replay.snapshot(),after);
+    }
+  }
+});
+
+test("legacy R2 and official openings keep their original packets and independent save versions",()=>{
+  const v1=opening("intent",1), v2=opening("intent",2);
+  const official=opening(undefined,2), b=opening("profile",2);
+  for(const old of [v1,official,b]){
+    const outgoing=fitRequest(config,old.input);
+    assert.equal(outgoing.data.topic,shareTopic);
+    assert.equal(outgoing.data.initiativeBasis,undefined);
+    const restored=old.town.restore(readManualSave(writeManualSave(old.engine.snapshot())));
+    assert.deepEqual(fitRequest(config,packet(interactionView(restored),old.town.options,old.job,restored)),outgoing);
+  }
+  assert.equal(v1.input.data.r2Context,1);
+  assert.equal(v2.input.data.r2Context,2);
+  assert.throws(()=>v2.town.restore(v1.engine.snapshot()));
+  assert.throws(()=>v1.town.restore(v2.engine.snapshot()));
+});
+
+test("v2 examples require a compatible scene and credible positive cues; open questions do not become memory precedents",async()=>{
+  const door="我刚才听见这边有动静。你要是不想说话，我就先安静一会儿。";
+  const envelope="还记得上周你在天文台把青铜信封交给唐泽悠吗？那个人后来跟你说了什么？";
+  const wall="还有个事：做三明治忘了放中间那层，吃完才想起来。";
+  for(const mode of ["context","intent"] as const) {
+    for(const input of [door,envelope,wall]) {
+      const hint=JSON.parse((await interactionMock.respond(requestFor(config,{task:"understand",
+        data:{scopeVersion:1,original:input}}))).text);
+      assert.equal(hint.scope,"personal");
+      assert.equal(settle(mode,input,hint.scope,"lead",hint.items).input.data.fictionalExamples,undefined);
+    }
+    assert.equal(settle(mode,envelope,"personal","lead",[{kind:"ask",quote:envelope}],"model").input.data.fictionalExamples,undefined);
+    assert.equal(settle(mode,wall,"personal","lead",[{kind:"share",quote:wall}],"model").input.data.fictionalExamples,undefined);
+    const teasing="笑吧，给你十秒。";
+    const playful=settle(mode,teasing,"personal","lead",[{kind:"suggest",quote:"笑吧"}],"model").input.data;
+    assert.equal(playful.fictionalExamples,undefined);
+    assert.ok(!(playful.expressionIntent as {motive:string}[] | undefined)?.some(x=>x.motive==="掩饰"));
+    const promise="我明天再来，我答应你。";
+    assert.deepEqual(settle(mode,promise,"personal","lead",[{kind:"promise",quote:promise}],"model").input.data.fictionalExamples,
+      [{scene:"还不太熟，对方先作了承诺",dialogue:"你先别说得那么早。"}]);
+    const books="我还是先不买书了。";
+    const ordinaryBooks="我今天想去买书。";
+    assert.equal(settle(mode,ordinaryBooks,"personal","lead",[{kind:"share",quote:ordinaryBooks}],"model").input.data.fictionalExamples,undefined);
+    assert.deepEqual(settle(mode,books,"personal","lead",[{kind:"share",quote:books}],"model").input.data.fictionalExamples,
+      [{scene:"想买书，暂时作罢",dialogue:"下个月再买吧。反正它又不会跑掉。"}]);
+  }
+  const {town,engine}=create("intent");
+  command(engine,BEGIN,{id:"invalid-understanding",actor:"lead",input:envelope});
+  let expressCalls=0;
+  const runner=new InteractionRunner(engine,town.options,config,{mock:{async respond(request) {
+    if(request.task==="understand") return {text:'{"items":[],"scope":"garbage"}'};
+    expressCalls++; throw Error("不应调用表达");
+  }}},1,{contact:false,accepts:j=>j.owner==="invalid-understanding"});
+  await runner.run(); runner.close();
+  const state=interactionView(engine), job=state.jobs["v-invalid-understanding"]!;
+  assert.equal(state.turns[job.owner]!.receipt!.appraisal!.source,"invalid");
+  assert.equal(packet(state,town.options,job,engine).data.fictionalExamples,undefined);
+  assert.equal(expressCalls,0);
+});
 
 test("R2 extends only Mio's speech; settings, listening request and frozen actor view remain compatible",()=>{
   const a=settle(), b=settle("profile"), c=settle("context"), d=settle("intent");

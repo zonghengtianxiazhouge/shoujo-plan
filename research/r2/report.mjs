@@ -103,19 +103,21 @@ for(const [scene,setting] of sceneIndex) {
     `- 开场状态：${profile[7]}；${profile[5]}。地点：${profile[9]}。当时活动：${profile[10]}。`,"");
   for(const track of shuffled(tracks)) {
     const label="澪-"+String(next++).padStart(2,"0");
-    key[label]={scene,arm:track.arm,...track.manifest.preset};
+    const revision=track.manifest.languageRevision;
+    key[label]={scene,arm:track.arm,...track.manifest.preset,...(revision ? {languageRevision:["C","D"].includes(track.arm)?revision:1} : {})};
     lines.push(`### ${label}`,"");
     for(const t of track.turns) {
       if(track.turns.length>1) lines.push(`**第 ${t.n} 轮**｜${t.profile[7]}；${t.profile[5]}`,"");
       lines.push(t.input===null?"**来话：** 无，澪先开口。":`**来话：** ${t.input}`,"");
       const call=track.calls.find(c=>c.id===t.callIds.find(id=>id.endsWith(".express")));
+      if(revision===2) lines.push("**模型输出（原样）：**","");
       if (call?.raw) {
         const fence="`".repeat(Math.max(3,1+Math.max(0,...Array.from(call.raw.matchAll(/`+/g),m=>m[0].length))));
         lines.push(fence+"text",call.raw,fence,"");
       } else lines.push("（未取得原始表达）","");
       const spoken=(()=>{try {return JSON.parse(call?.raw??"").say;} catch {return null;}})();
       if(t.silence) lines.push("实际呈现：未回复。","");
-      else if(t.reply && t.reply.text!==spoken) lines.push(`实际呈现：${t.reply.text}`,"");
+      else if(t.reply && (revision===2 || t.reply.text!==spoken)) lines.push(`实际呈现：${t.reply.text}`,"");
       else if(!t.reply) lines.push("实际呈现：未交付对白。","");
     }
     lines.push("自然度 __ ／ 辨识度 __ ／ 状态贴合 __ ／ 自主表达 __","", "圈出的句子与原因：________________","", "---","");

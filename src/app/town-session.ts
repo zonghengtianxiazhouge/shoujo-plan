@@ -18,14 +18,18 @@ import { guardPersonalDefinition, guardPersonalInput, observePersonalAction, rev
 import { assertGoalRestore } from "../story/goal-restore.ts";
 import { storyView } from "../story/runtime.ts";
 import type { InteractionOptions } from "../interaction/types.ts";
-import { mioCorpusV1, mioDossierV1 } from "../content/town/mio-language.ts";
+import { mioCorpusV1, mioCorpusV2, mioDossierV1 } from "../content/town/mio-language.ts";
 
-export function officialTown(experiment: Pick<InteractionOptions,"appraisalRules"|"languageRules"> = {}) {
+export function officialTown({languageRevision=2,...experiment}:
+  Pick<InteractionOptions,"appraisalRules"|"languageRules"> & {languageRevision?:1|2} = {}) {
   const life = townLife();
   const options = {...interactionOptions(),...experiment};
   options.cards = townCards;
-  if (options.languageRules)
-    options.languageEditions = Object.freeze({lead:Object.freeze({version:"mio-language.v1",dossier:mioDossierV1,samples:mioCorpusV1})});
+  if (options.languageRules) {
+    const contextVersion = options.languageRules==="profile" ? 1 : languageRevision;
+    options.languageEditions = Object.freeze({lead:Object.freeze({version:`mio-language.v${contextVersion}`,contextVersion,
+      dossier:mioDossierV1,samples:contextVersion===1 ? mioCorpusV1 : mioCorpusV2})});
+  }
   options.personas = Object.fromEntries(castIds.map(id => [id,{identity:cardIdentity(townCards[id]),interests:"",habits:"",values:""}]));
   options.claims = {...claims,"reading-promised":"和神明约好读一会儿书","reading-declined":"这次没有应下读书的建议",
     "reading-done":"读了一会儿书","reading-blocked":"想读书但当时没能展开","reading-missed":"错过了之前的读书时间"};

@@ -18,17 +18,19 @@ import { scenes } from "./scenes.mjs";
 const presets={luna:{model:"gpt-6-luna",effort:"high"},sol:{model:"gpt-6.2-sol",effort:"low"}};
 const arms={A:undefined,B:"profile",C:"context",D:"intent"};
 const [mode,out,...args]=process.argv.slice(2);
-const select=args.filter(x=>!x.startsWith("--output="));
+const select=args.filter(x=>!x.startsWith("--output=") && !x.startsWith("--revision="));
 const maxOutput=Number(args.find(x=>x.startsWith("--output="))?.slice(9)??1024);
+const languageRevision=Number(args.find(x=>x.startsWith("--revision="))?.slice(11)??2);
 if (!["luna","sol","program"].includes(mode) || !out || select.some(x=>!scenes.some(s=>s.id===x)))
-  throw Error("用法：node research/r2/run.mjs <luna|sol|program> <新结果目录> [情境编号…] [--output=1024]");
+  throw Error("用法：node research/r2/run.mjs <luna|sol|program> <新结果目录> [情境编号…] [--output=1024] [--revision=1|2]");
 if (!Number.isSafeInteger(maxOutput) || maxOutput<256 || maxOutput>4096) throw Error("输出预算应在 256–4096 之间");
+if (languageRevision!==1 && languageRevision!==2) throw Error("表达修订版本必须为 1 或 2");
 const key=process.env.OPENAI_API_KEY, preset=presets[mode];
 if (preset&&!key) throw Error("缺少 OPENAI_API_KEY");
 const dir=resolve(out), seed=20261206, minute=60_000, offsetMinutes=60, spacing=3;
 const picked=scenes.filter(s=>!select.length||select.includes(s.id));
 await mkdir(dir);
-await writeFile(join(dir,"manifest.json"),JSON.stringify({mode,preset,arms:Object.keys(arms),seed,offsetMinutes,spacing,maxOutput,scenes:picked},null,2)+"\n");
+await writeFile(join(dir,"manifest.json"),JSON.stringify({mode,preset,arms:Object.keys(arms),languageRevision,seed,offsetMinutes,spacing,maxOutput,scenes:picked},null,2)+"\n");
 let queue=Promise.resolve();
 const log=(file,value)=>queue=queue.then(()=>appendFile(join(dir,file+".jsonl"),JSON.stringify(value)+"\n"));
 
@@ -93,7 +95,7 @@ function clockAndState(e) {
 async function compare(scene) {
   const shared=new Map();
   const lanes=Object.entries(arms).map(([arm,languageRules])=>{
-    const town=officialTown({appraisalRules:experimentalAppraisal,languageRules});
+    const town=officialTown({appraisalRules:experimentalAppraisal,languageRules,languageRevision});
     return {arm,town,e:fixture(town,scene)};
   });
   for(let index=0;index<scene.lines.length;index++) {

@@ -1,4 +1,5 @@
 import { readLanguageSamples } from "../../interaction/language-corpus.ts";
+import type { LanguageSample } from "../../interaction/language-corpus.ts";
 import { townCards } from "./cast.ts";
 
 // Authoring dossier; only the explicitly selected voice and belief fields are
@@ -34,3 +35,16 @@ export const mioCorpusV1 = Object.freeze(readLanguageSamples([
   {id:"mio-boundary",actor:"lead",scene:"对方再次越过已经说清的界限",situation:"分歧",relation:"任意",emotion:"任意",motives:["回应","回避"],dialogue:"我不喜欢你这样。刚才已经说过了。"},
   {id:"common-disagree",actor:null,scene:"不认同建议，直接说明",situation:"分歧",relation:"任意",emotion:"任意",motives:["回应","回避"],dialogue:"可我不想那样做啊。"},
 ].map(x=>({...x,source,status:"frozen"}))));
+
+// Frozen dialogue is unchanged. Only samples whose circumstances can be
+// positively identified in this edition get a match rule. Prior boundary
+// reminders, repeated praise and asking someone to stay need more evidence.
+const matches: Partial<Record<string,LanguageSample["match"]>> = {
+  "mio-books":{kinds:["chat","share"],anchors:["先不买书","改天再买书","买书的事先放放","等下个月再买书"]},
+  "mio-promise":{kinds:["promise"],anchors:["我答应","我保证","我承诺"]},
+  "mio-praise":{kinds:["praise"],anchors:[]},
+  "mio-math":{kinds:["chat","share"],anchors:["算错题","题算错","算错这道题","算错了公式"]},
+  "common-disagree":{kinds:["request"],anchors:[]},
+};
+export const mioCorpusV2 = Object.freeze(readLanguageSamples(mioCorpusV1.map(sample =>
+  Object.hasOwn(matches,sample.id) ? {...sample,match:matches[sample.id]} : sample)));

@@ -147,7 +147,7 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
     check(id === t.id && t.at >= s.since, "交流编号或起点");
     if (t.silence !== undefined) {
       row(json(t.silence),"at mode","沉默回执");
-      check(t.frame && !t.reply && canKeepSilent(config,t) && sameJson(expressions.get(id),{silence:true}) &&
+      check(t.frame && !t.reply && canKeepSilent(config,t,s,s.jobs["v-"+id]) && sameJson(expressions.get(id),{silence:true}) &&
         ["mock","model"].includes(t.silence.mode), "沉默来源或范围无效");
     }
     if (t.input !== null) {

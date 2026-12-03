@@ -22,7 +22,7 @@ import { conversationTopic, speakerFrame } from "./speaker-knowledge.ts";
 import type { InteractionOptions, InteractionState, Job, Mode } from "./types.ts";
 import { appraisalCue, experimentalAppraisal } from "./appraisal.ts";
 import type { AppraisalFallback } from "./appraisal.ts";
-import { canKeepSilent, compileExpression } from "./expression-context.ts";
+import { canKeepSilent, compileExpression, initiativeRefs } from "./expression-context.ts";
 
 export function packet(s: InteractionState, config: InteractionOptions, j: Job, engine?: SimulationEngine): ModelInput {
   const task = j.task;
@@ -53,7 +53,8 @@ export function packet(s: InteractionState, config: InteractionOptions, j: Job, 
     ...(config.actorClaimView ? {speakerKnowledge:1} : {}),
     topic:config.actorClaimView ? conversationTopic(t.topic) : t.topic,
     receipt:t.receipt?.disposition ?? (config.actorClaimView ? "主动开口" : "主动与神明说话"),
-    ...(reaction ? {appraisalCue:reaction} : {}) }) };
+    ...(reaction ? {appraisalCue:reaction} : {}) },
+    config.languageEditions?.[t.actor]?.contextVersion===2 ? initiativeRefs(s,t,j.created) : []) };
 }
 export function allowedRefs(s: InteractionState, j: Job) {
   const frame = j.task === "express" ? s.turns[j.owner]?.frame : j.task === "daily" ? s.pages[j.owner]?.frame : null;
@@ -126,7 +127,7 @@ function applyResult(life: LifeConfig, config: InteractionOptions, ctx: Simulati
     const current = profile(life, config, ctx, s, t.actor);
     if (!sameProfileAtDelivery(current,t.frame!.profile)) { j.status = "expired"; return; }
     if (raw && typeof raw === "object" && !Array.isArray(raw) && Object.hasOwn(raw,"silence")) {
-      if (row(raw,"silence","保持沉默").silence!==true || !canKeepSilent(config,t)) throw Error("本轮不能以沉默结算");
+      if (row(raw,"silence","保持沉默").silence!==true || !canKeepSilent(config,t,s,j)) throw Error("本轮不能以沉默结算");
       t.silence = {at:ctx.nowMs,mode};
     } else if (raw && typeof raw === "object" && !Array.isArray(raw) && Object.hasOwn(raw,"perspective")) {
       const value = row(raw,"perspective text refs","当时的主观判断");

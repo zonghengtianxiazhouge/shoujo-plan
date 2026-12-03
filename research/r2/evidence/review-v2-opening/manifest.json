@@ -1,0 +1,31 @@
+{
+  "mode": "luna",
+  "preset": {
+    "model": "gpt-6-luna",
+    "effort": "high"
+  },
+  "arms": [
+    "A",
+    "B",
+    "C",
+    "D"
+  ],
+  "languageRevision": 2,
+  "seed": 20261206,
+  "offsetMinutes": 60,
+  "spacing": 3,
+  "maxOutput": 1024,
+  "scenes": [
+    {
+      "id": "opening",
+      "title": "没等对方提问，自己来搭话",
+      "relation": "熟悉",
+      "emotion": "轻松",
+      "offsetMinutes": 1440,
+      "initiative": true,
+      "lines": [
+        null
+      ]
+    }
+  ]
+}
