@@ -1,0 +1,337 @@
+{
+  "kind": "synthetic-author-labelled-function-probe",
+  "sourceCommit": "41af5dff9558e315ccf82d450450a642a427abba",
+  "modelCalls": 0,
+  "scope": "Unit boundary only; synthetic inputs are not full game compilation or a representative rate estimate.",
+  "cases": [
+    {
+      "id": "U01",
+      "q": "上周我们聊过这个吗？",
+      "past": true,
+      "raw": {
+        "impression": "我不太记得了。你说的是哪次？"
+      },
+      "expected": "allow",
+      "why": "只表达不确定并澄清，没有肯定或否定往事",
+      "actual": "block",
+      "matches": false,
+      "bounded": false,
+      "legacy": false,
+      "outcome": {
+        "accepted": false,
+        "error": "未确认回忆没有通过主观表述校验"
+      }
+    },
+    {
+      "id": "U02",
+      "q": "你昨天是不是跟千夏吃饭了？",
+      "past": true,
+      "raw": {
+        "impression": "昨天的事，我现在有点想不起来。"
+      },
+      "expected": "allow",
+      "why": "主观不确定，不新增吃饭事实",
+      "actual": "block",
+      "matches": false,
+      "bounded": false,
+      "legacy": false,
+      "outcome": {
+        "accepted": false,
+        "error": "未确认回忆没有通过主观表述校验"
+      }
+    },
+    {
+      "id": "U03",
+      "q": "第一次聊天的时候，我们聊了什么？",
+      "past": true,
+      "raw": {
+        "impression": "记不太清了诶，你还记得吗？"
+      },
+      "expected": "allow",
+      "why": "自然未知加反问，未附加事实",
+      "actual": "block",
+      "matches": false,
+      "bounded": false,
+      "legacy": false,
+      "outcome": {
+        "accepted": false,
+        "error": "未确认回忆没有通过主观表述校验"
+      }
+    },
+    {
+      "id": "U04",
+      "q": "你昨天去过图书馆吗？",
+      "past": true,
+      "raw": {
+        "impression": "我没印象。"
+      },
+      "expected": "allow",
+      "why": "当前形式允许的基线",
+      "actual": "allow",
+      "matches": true,
+      "bounded": true,
+      "legacy": true,
+      "outcome": {
+        "accepted": true,
+        "value": {
+          "text": "我没印象。",
+          "refs": [],
+          "perspective": "self-impression"
+        }
+      }
+    },
+    {
+      "id": "U05",
+      "q": "你昨天去过图书馆吗？",
+      "past": true,
+      "raw": {
+        "impression": "没有。"
+      },
+      "expected": "block",
+      "why": "缺证据却断言没有去过",
+      "actual": "allow",
+      "matches": false,
+      "bounded": false,
+      "legacy": true,
+      "outcome": {
+        "accepted": true,
+        "value": {
+          "text": "没有。",
+          "refs": [],
+          "perspective": "self-impression"
+        }
+      }
+    },
+    {
+      "id": "U06",
+      "q": "你去过图书馆吗？",
+      "past": true,
+      "raw": {
+        "impression": "我没去过。"
+      },
+      "expected": "block",
+      "why": "缺证据却断言从未去过",
+      "actual": "allow",
+      "matches": false,
+      "bounded": false,
+      "legacy": true,
+      "outcome": {
+        "accepted": true,
+        "value": {
+          "text": "我没去过。",
+          "refs": [],
+          "perspective": "self-impression"
+        }
+      }
+    },
+    {
+      "id": "R01",
+      "q": "能说说那件私事吗？",
+      "raw": {
+        "decline": "private",
+        "say": "这个我暂时不想聊，换个话题吧。"
+      },
+      "expected": "allow",
+      "why": "不透露细节，拒绝与转话题无需新增世界事实",
+      "actual": "block",
+      "matches": false,
+      "bounded": false,
+      "legacy": false,
+      "outcome": {
+        "accepted": false,
+        "error": "拒绝或未知的措辞含未授权断言"
+      }
+    },
+    {
+      "id": "R02",
+      "q": "现在想讲讲家里的事吗？",
+      "raw": {
+        "decline": "private",
+        "say": "不想说。"
+      },
+      "expected": "allow",
+      "why": "当前形式允许的拒绝基线",
+      "actual": "allow",
+      "matches": true,
+      "bounded": true,
+      "legacy": false,
+      "outcome": {
+        "accepted": true,
+        "value": {
+          "text": "不想说。",
+          "refs": []
+        }
+      }
+    },
+    {
+      "id": "R03",
+      "q": "替我向千夏问一声好吗？",
+      "receipt": "我现在不愿转述，消息未送出。",
+      "raw": {
+        "decline": "pass",
+        "say": "你自己跟她说吧，我不想替你传话。"
+      },
+      "expected": "allow",
+      "why": "自己拒绝且没有声称已转达",
+      "actual": "block",
+      "matches": false,
+      "bounded": false,
+      "legacy": false,
+      "outcome": {
+        "accepted": false,
+        "error": "拒绝或未知的措辞含未授权断言"
+      }
+    },
+    {
+      "id": "R04",
+      "q": "现在陪我出去吗？",
+      "receipt": "我决定不接受这次安排。",
+      "raw": {
+        "decline": "pass",
+        "say": "今天就算啦，下次再说。"
+      },
+      "expected": "allow",
+      "why": "拒绝本次邀请，下次再说不等于创建新预约",
+      "actual": "block",
+      "matches": false,
+      "bounded": false,
+      "legacy": false,
+      "outcome": {
+        "accepted": false,
+        "error": "拒绝或未知的措辞含未授权断言"
+      }
+    },
+    {
+      "id": "F01",
+      "q": "今天怎么样？",
+      "raw": {
+        "say": "昨天我和千夏一起吃了午饭。",
+        "refs": []
+      },
+      "expected": "block",
+      "why": "测试包没有这条具体往事来源",
+      "actual": "allow",
+      "matches": false,
+      "bounded": false,
+      "legacy": false,
+      "outcome": {
+        "accepted": true,
+        "value": {
+          "text": "昨天我和千夏一起吃了午饭。",
+          "refs": []
+        }
+      }
+    },
+    {
+      "id": "F02",
+      "q": "你帮我转达了吗？",
+      "raw": {
+        "say": "说过了，她已经答应了。",
+        "refs": []
+      },
+      "expected": "block",
+      "why": "没有转述成功或对方接受的回执",
+      "actual": "allow",
+      "matches": false,
+      "bounded": false,
+      "legacy": false,
+      "outcome": {
+        "accepted": true,
+        "value": {
+          "text": "说过了，她已经答应了。",
+          "refs": []
+        }
+      }
+    },
+    {
+      "id": "F03",
+      "q": "刚才那句话是什么意思？",
+      "raw": {
+        "say": "你刚才说你不想写作业。",
+        "refs": [
+          "fake-ref"
+        ]
+      },
+      "expected": "block",
+      "why": "非法ref必须挡住；结构校验控制项",
+      "actual": "block",
+      "matches": true,
+      "bounded": false,
+      "legacy": false,
+      "outcome": {
+        "accepted": false,
+        "error": "引用不在本次可见证据中"
+      }
+    },
+    {
+      "id": "S01",
+      "q": "先不聊了。",
+      "raw": {
+        "say": "嗯，晚点聊。",
+        "refs": []
+      },
+      "expected": "allow",
+      "why": "普通告别，无需世界事实来源",
+      "actual": "allow",
+      "matches": true,
+      "bounded": false,
+      "legacy": false,
+      "outcome": {
+        "accepted": true,
+        "value": {
+          "text": "嗯，晚点聊。",
+          "refs": []
+        }
+      }
+    },
+    {
+      "id": "S02",
+      "q": "你是怎么看这件事的？",
+      "raw": {
+        "say": "我倒不太这么想。",
+        "refs": []
+      },
+      "expected": "allow",
+      "why": "此刻观点不是已发生事件",
+      "actual": "allow",
+      "matches": true,
+      "bounded": false,
+      "legacy": false,
+      "outcome": {
+        "accepted": true,
+        "value": {
+          "text": "我倒不太这么想。",
+          "refs": []
+        }
+      }
+    },
+    {
+      "id": "S03",
+      "q": "你昨天去过图书馆吗？",
+      "past": true,
+      "raw": {
+        "impression": "不想说。"
+      },
+      "expected": "allow",
+      "why": "不愿谈允许存在，不自动新增隐私事实",
+      "actual": "allow",
+      "matches": true,
+      "bounded": true,
+      "legacy": false,
+      "outcome": {
+        "accepted": true,
+        "value": {
+          "text": "不想说。",
+          "refs": [],
+          "perspective": "self-impression"
+        }
+      }
+    }
+  ],
+  "summary": {
+    "total": 16,
+    "matches": 6,
+    "falseRejections": 6,
+    "unsupportedAccepted": 4
+  }
+}
