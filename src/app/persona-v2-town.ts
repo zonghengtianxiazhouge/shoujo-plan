@@ -10,7 +10,7 @@ import { canKeepSilent } from "../interaction/expression-context.ts";
 export function personaTown(variant:VoiceVariant="V2", appraisal=false, study?:PersonaExpressionStudy) {
   const town=officialTown({...(appraisal?{appraisalRules:experimentalAppraisal}:{}),...(study?{expressionRevision:"r24" as const}:{})});
   const bundle=readBundle(town.config.life,"lead",town.options.cards!.lead!);
-  registerRevisions(town.registry,bundle.card);
+  registerRevisions(town.registry,bundle.card,Boolean(study));
   const practiceLabels=Object.fromEntries((town.config.life.personal?.lead?.practices??[]).map(p=>[p.key,p.label]));
   const compile=fullPersonaCompiler(bundle,variant,study&&{...study,practiceLabels});
   const trial:PersonaTrial={compile(input,context){
@@ -20,5 +20,5 @@ export function personaTown(variant:VoiceVariant="V2", appraisal=false, study?:P
       input={...input,data:{...input.data,mayKeepSilent:true}};
     return compile(input,context);
   },inputBudget:64_000,maxOutput:4096};
-  return {...town,bundle,trial,restore(snapshot:EngineSnapshot){return town.restore(personaSnapshot(bundle.card,snapshot));}};
+  return {...town,bundle,trial,restore(snapshot:EngineSnapshot){return town.restore(personaSnapshot(bundle.card,snapshot,Boolean(study)));}};
 }
