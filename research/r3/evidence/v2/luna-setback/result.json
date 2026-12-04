@@ -1,0 +1,168 @@
+{
+  "calls": 6,
+  "failures": 0,
+  "modelUntil": 1797267600000,
+  "programUntil": 1797267600000,
+  "records": [
+    {
+      "ticket": "think-lead-1797094800000",
+      "at": 1797094800000,
+      "actor": "lead",
+      "candidate": {
+        "ref": "o-37",
+        "motive": "rest",
+        "strength": "moderate",
+        "reason": "刚经历起哄和分组排斥，精力也不高；先缓一缓，再考虑要不要处理这件事。",
+        "steps": [
+          "rest"
+        ]
+      },
+      "program": {
+        "actor": "lead",
+        "ticket": "think-lead-1797094800000",
+        "status": "accepted",
+        "candidate": {
+          "ref": "o-37",
+          "motive": "rest",
+          "strength": "moderate",
+          "reason": "刚经历起哄和分组排斥，精力也不高；先缓一缓，再考虑要不要处理这件事。",
+          "steps": [
+            "rest"
+          ]
+        }
+      }
+    },
+    {
+      "ticket": "think-chinatsu-1797094800000",
+      "at": 1797094800000,
+      "actor": "chinatsu",
+      "candidate": {
+        "ref": "o-87",
+        "motive": "study",
+        "strength": "moderate",
+        "reason": "反馈指出还有几道题没掌握，值得再花些时间弄清楚。",
+        "steps": []
+      },
+      "program": {
+        "actor": "chinatsu",
+        "ticket": "think-chinatsu-1797094800000",
+        "status": "accepted",
+        "candidate": {
+          "ref": "o-87",
+          "motive": "study",
+          "strength": "moderate",
+          "reason": "反馈指出还有几道题没掌握，值得再花些时间弄清楚。",
+          "steps": []
+        }
+      }
+    },
+    {
+      "ticket": "think-rina-1797094800000",
+      "at": 1797094800000,
+      "actor": "rina",
+      "candidate": {
+        "ref": "o-88",
+        "motive": "study",
+        "strength": "strong",
+        "reason": "反馈指出还有几道题没掌握，整理作业能针对薄弱处补进度，也能看到具体成果。",
+        "steps": [
+          "homework"
+        ]
+      },
+      "program": {
+        "actor": "rina",
+        "ticket": "think-rina-1797094800000",
+        "status": "accepted",
+        "candidate": {
+          "ref": "o-88",
+          "motive": "study",
+          "strength": "strong",
+          "reason": "反馈指出还有几道题没掌握，整理作业能针对薄弱处补进度，也能看到具体成果。",
+          "steps": [
+            "homework"
+          ]
+        }
+      }
+    },
+    {
+      "ticket": "think-shiori-1797094800000",
+      "at": 1797094800000,
+      "actor": "shiori",
+      "candidate": {
+        "ref": "o-89",
+        "motive": "study",
+        "strength": "moderate",
+        "reason": "练习反馈指出仍有几道题没掌握，整理作业、补上薄弱处值得优先考虑。",
+        "steps": [
+          "homework"
+        ]
+      },
+      "program": {
+        "actor": "shiori",
+        "ticket": "think-shiori-1797094800000",
+        "status": "accepted",
+        "candidate": {
+          "ref": "o-89",
+          "motive": "study",
+          "strength": "moderate",
+          "reason": "练习反馈指出仍有几道题没掌握，整理作业、补上薄弱处值得优先考虑。",
+          "steps": [
+            "homework"
+          ]
+        }
+      }
+    },
+    {
+      "ticket": "think-lead-1797116400000",
+      "at": 1797116400000,
+      "actor": "lead",
+      "candidate": {
+        "ref": "o-86",
+        "motive": "study",
+        "strength": "moderate",
+        "reason": "还有几道题没掌握，值得先整理作业并针对性复习。",
+        "steps": [
+          "homework"
+        ]
+      },
+      "program": {
+        "actor": "lead",
+        "ticket": "think-lead-1797116400000",
+        "status": "accepted",
+        "candidate": {
+          "ref": "o-86",
+          "motive": "study",
+          "strength": "moderate",
+          "reason": "还有几道题没掌握，值得先整理作业并针对性复习。",
+          "steps": [
+            "homework"
+          ]
+        }
+      }
+    },
+    {
+      "ticket": "think-lead-1797156000000",
+      "at": 1797156000000,
+      "actor": "lead",
+      "candidate": {
+        "ref": "o-11",
+        "motive": "defer",
+        "strength": "moderate",
+        "reason": "对方曾提议保持距离，眼下先尊重这份界限，等自己想清楚再考虑是否联系。",
+        "steps": []
+      },
+      "program": {
+        "actor": "lead",
+        "ticket": "think-lead-1797156000000",
+        "status": "accepted",
+        "candidate": {
+          "ref": "o-11",
+          "motive": "defer",
+          "strength": "moderate",
+          "reason": "对方曾提议保持距离，眼下先尊重这份界限，等自己想清楚再考虑是否联系。",
+          "steps": []
+        }
+      }
+    }
+  ]
+}

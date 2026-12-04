@@ -1,0 +1,1583 @@
+{
+  "ruleset": "r3-v2",
+  "seeds": [
+    149,
+    307
+  ],
+  "results": [
+    {
+      "seed": 149,
+      "attempted": 1,
+      "matched": {
+        "seed": 149,
+        "actor": "shiori",
+        "method": "recover-quietly",
+        "at": 1796835720000,
+        "source": {
+          "atMs": 1796750940000,
+          "kind": "note",
+          "id": "r3.skill",
+          "payload": {
+            "actor": "shiori",
+            "id": "recover-quietly",
+            "phase": "success",
+            "evidence": "activity-shiori-69",
+            "familiar": 18,
+            "expected": 3,
+            "measured": 4.709725800000001
+          }
+        },
+        "familiar": 18,
+        "trained": {
+          "before": {
+            "seed": 149,
+            "state": 1113808439
+          },
+          "after": {
+            "seed": 149,
+            "state": 1113808439
+          },
+          "decisions": [
+            {
+              "atMs": 1796835720000,
+              "kind": "note",
+              "id": "life.decision",
+              "payload": {
+                "actor": "shiori",
+                "triggers": [
+                  "complete:eat-home"
+                ],
+                "chosen": [
+                  {
+                    "action": "rest",
+                    "source": "r3-skill:recover-quietly:r3-shiori-13",
+                    "score": 45.74680000000001,
+                    "reason": "chosen"
+                  }
+                ],
+                "alternatives": [
+                  {
+                    "action": "walk",
+                    "source": "schedule:reading-club→library-read",
+                    "score": 39.89,
+                    "reason": "protected-action"
+                  },
+                  {
+                    "action": "rest",
+                    "source": "r3-intent:r3-shiori-14",
+                    "score": 32.638036,
+                    "reason": "already-running"
+                  }
+                ]
+              }
+            },
+            {
+              "atMs": 1796837280000,
+              "kind": "note",
+              "id": "life.decision",
+              "payload": {
+                "actor": "shiori",
+                "triggers": [
+                  "complete:rest"
+                ],
+                "chosen": [
+                  {
+                    "action": "listen-music",
+                    "source": "autonomy:listen-music",
+                    "score": 29.18,
+                    "reason": "chosen"
+                  }
+                ],
+                "alternatives": [
+                  {
+                    "action": "library-read",
+                    "source": "schedule:reading-club",
+                    "score": 53,
+                    "reason": "unreachable"
+                  },
+                  {
+                    "action": "library-read",
+                    "source": "autonomy:library-read",
+                    "score": 35.18,
+                    "reason": "unreachable"
+                  }
+                ]
+              }
+            },
+            {
+              "atMs": 1796838325264,
+              "kind": "note",
+              "id": "life.decision",
+              "payload": {
+                "actor": "shiori",
+                "triggers": [
+                  "need:thirst"
+                ],
+                "chosen": [
+                  {
+                    "action": "drink",
+                    "source": "autonomy:thirst",
+                    "score": 49.00000073333331,
+                    "reason": "chosen"
+                  }
+                ],
+                "alternatives": [
+                  {
+                    "action": "library-read",
+                    "source": "schedule:reading-club",
+                    "score": 53,
+                    "reason": "unreachable"
+                  },
+                  {
+                    "action": "listen-music",
+                    "source": "autonomy:listen-music",
+                    "score": 29.18,
+                    "reason": "already-running"
+                  }
+                ]
+              }
+            },
+            {
+              "atMs": 1796838720000,
+              "kind": "note",
+              "id": "life.decision",
+              "payload": {
+                "actor": "shiori",
+                "triggers": [
+                  "complete:listen-music"
+                ],
+                "chosen": [
+                  {
+                    "action": "balcony-view",
+                    "source": "autonomy:balcony-view",
+                    "score": 26,
+                    "reason": "chosen"
+                  }
+                ],
+                "alternatives": [
+                  {
+                    "action": "walk",
+                    "source": "autonomy:staples→staples",
+                    "score": 17.450000000000003,
+                    "reason": "protected-action"
+                  },
+                  {
+                    "action": "walk",
+                    "source": "autonomy:street-walk→street-walk",
+                    "score": 16.62,
+                    "reason": "protected-action"
+                  }
+                ]
+              }
+            },
+            {
+              "atMs": 1796839560000,
+              "kind": "note",
+              "id": "life.decision",
+              "payload": {
+                "actor": "shiori",
+                "triggers": [
+                  "complete:balcony-view"
+                ],
+                "chosen": [
+                  {
+                    "action": "wash",
+                    "source": "autonomy:wash",
+                    "score": 26,
+                    "reason": "chosen"
+                  }
+                ],
+                "alternatives": [
+                  {
+                    "action": "store-note",
+                    "source": "autonomy:store-note",
+                    "score": 30,
+                    "reason": "unreachable"
+                  },
+                  {
+                    "action": "walk",
+                    "source": "autonomy:staples→staples",
+                    "score": 17.450000000000003,
+                    "reason": "protected-action"
+                  }
+                ]
+              }
+            },
+            {
+              "atMs": 1796840340000,
+              "kind": "note",
+              "id": "life.decision",
+              "payload": {
+                "actor": "shiori",
+                "triggers": [
+                  "complete:wash"
+                ],
+                "chosen": [
+                  {
+                    "action": "walk",
+                    "source": "autonomy:staples→staples",
+                    "score": 17.450000000000003,
+                    "reason": "chosen"
+                  }
+                ],
+                "alternatives": [
+                  {
+                    "action": "store-note",
+                    "source": "autonomy:store-note",
+                    "score": 30,
+                    "reason": "unreachable"
+                  },
+                  {
+                    "action": "walk",
+                    "source": "autonomy:street-walk→street-walk",
+                    "score": 16.62,
+                    "reason": "already-running"
+                  }
+                ]
+              }
+            },
+            {
+              "atMs": 1796841240000,
+              "kind": "note",
+              "id": "life.decision",
+              "payload": {
+                "actor": "shiori",
+                "triggers": [
+                  "complete:walk"
+                ],
+                "chosen": [
+                  {
+                    "action": "staples",
+                    "source": "autonomy:staples",
+                    "score": 26,
+                    "reason": "chosen"
+                  }
+                ],
+                "alternatives": [
+                  {
+                    "action": "store-note",
+                    "source": "autonomy:store-note",
+                    "score": 30,
+                    "reason": "unreachable"
+                  },
+                  {
+                    "action": "walk",
+                    "source": "autonomy:street-walk→street-walk",
+                    "score": 17.19,
+                    "reason": "protected-action"
+                  }
+                ]
+              }
+            },
+            {
+              "atMs": 1796841540000,
+              "kind": "note",
+              "id": "life.decision",
+              "payload": {
+                "actor": "shiori",
+                "triggers": [
+                  "complete:staples"
+                ],
+                "chosen": [
+                  {
+                    "action": "walk",
+                    "source": "autonomy:street-walk→street-walk",
+                    "score": 17.19,
+                    "reason": "chosen"
+                  }
+                ],
+                "alternatives": [
+                  {
+                    "action": "store-note",
+                    "source": "autonomy:store-note",
+                    "score": 30,
+                    "reason": "unreachable"
+                  },
+                  {
+                    "action": "walk",
+                    "source": "autonomy:riverside→riverside",
+                    "score": 14.49,
+                    "reason": "already-running"
+                  }
+                ]
+              }
+            }
+          ],
+          "actions": [
+            [
+              1796835720000,
+              "eat-home",
+              "complete",
+              null
+            ],
+            [
+              1796835720000,
+              "rest",
+              "start",
+              null
+            ],
+            [
+              1796837280000,
+              "rest",
+              "complete",
+              null
+            ],
+            [
+              1796837280000,
+              "listen-music",
+              "start",
+              null
+            ],
+            [
+              1796838325264,
+              "drink",
+              "start",
+              null
+            ],
+            [
+              1796838505264,
+              "drink",
+              "complete",
+              null
+            ],
+            [
+              1796838720000,
+              "listen-music",
+              "complete",
+              null
+            ],
+            [
+              1796838720000,
+              "balcony-view",
+              "start",
+              null
+            ],
+            [
+              1796839560000,
+              "balcony-view",
+              "complete",
+              null
+            ],
+            [
+              1796839560000,
+              "wash",
+              "start",
+              null
+            ],
+            [
+              1796840340000,
+              "wash",
+              "complete",
+              null
+            ],
+            [
+              1796840340000,
+              "walk",
+              "start",
+              "supermarket"
+            ],
+            [
+              1796841240000,
+              "walk",
+              "complete",
+              "supermarket"
+            ],
+            [
+              1796841240000,
+              "staples",
+              "start",
+              null
+            ],
+            [
+              1796841540000,
+              "staples",
+              "complete",
+              null
+            ],
+            [
+              1796841540000,
+              "walk",
+              "start",
+              "street"
+            ]
+          ]
+        },
+        "novice": {
+          "before": {
+            "seed": 149,
+            "state": 1113808439
+          },
+          "after": {
+            "seed": 149,
+            "state": 1113808439
+          },
+          "decisions": [
+            {
+              "atMs": 1796835720000,
+              "kind": "note",
+              "id": "life.decision",
+              "payload": {
+                "actor": "shiori",
+                "triggers": [
+                  "complete:eat-home"
+                ],
+                "chosen": [
+                  {
+                    "action": "walk",
+                    "source": "schedule:reading-club→library-read",
+                    "score": 39.89,
+                    "reason": "chosen"
+                  }
+                ],
+                "alternatives": [
+                  {
+                    "action": "rest",
+                    "source": "r3-skill:recover-quietly:r3-shiori-13",
+                    "score": 38.366800000000005,
+                    "reason": "protected-action"
+                  },
+                  {
+                    "action": "rest",
+                    "source": "r3-intent:r3-shiori-14",
+                    "score": 32.638036,
+                    "reason": "protected-action"
+                  }
+                ]
+              }
+            },
+            {
+              "atMs": 1796837100000,
+              "kind": "note",
+              "id": "life.decision",
+              "payload": {
+                "actor": "shiori",
+                "triggers": [
+                  "complete:walk"
+                ],
+                "chosen": [
+                  {
+                    "action": "library-read",
+                    "source": "schedule:reading-club",
+                    "score": 53,
+                    "reason": "chosen"
+                  }
+                ],
+                "alternatives": [
+                  {
+                    "action": "library-read",
+                    "source": "autonomy:library-read",
+                    "score": 35.18,
+                    "reason": "already-running"
+                  },
+                  {
+                    "action": "balcony-view",
+                    "source": "autonomy:balcony-view",
+                    "score": 26,
+                    "reason": "missing-facility"
+                  }
+                ]
+              }
+            },
+            {
+              "atMs": 1796838052896,
+              "kind": "note",
+              "id": "life.decision",
+              "payload": {
+                "actor": "shiori",
+                "triggers": [
+                  "fail:library-read",
+                  "need:thirst"
+                ],
+                "chosen": [
+                  {
+                    "action": "walk",
+                    "source": "autonomy:thirst→drink",
+                    "score": 47.29000179999997,
+                    "reason": "chosen"
+                  }
+                ],
+                "alternatives": [
+                  {
+                    "action": "balcony-view",
+                    "source": "autonomy:balcony-view",
+                    "score": 26,
+                    "reason": "closed"
+                  },
+                  {
+                    "action": "walk",
+                    "source": "r3-skill:recover-quietly:r3-shiori-13→rest",
+                    "score": 25.394959285333336,
+                    "reason": "already-running"
+                  }
+                ]
+              }
+            },
+            {
+              "atMs": 1796838232896,
+              "kind": "note",
+              "id": "life.decision",
+              "payload": {
+                "actor": "shiori",
+                "triggers": [
+                  "complete:walk"
+                ],
+                "chosen": [
+                  {
+                    "action": "drink",
+                    "source": "autonomy:thirst",
+                    "score": 49.546001799999964,
+                    "reason": "chosen"
+                  },
+                  {
+                    "action": "school-board",
+                    "source": "autonomy:school-board",
+                    "score": 12,
+                    "reason": "chosen"
+                  }
+                ],
+                "alternatives": [
+                  {
+                    "action": "walk",
+                    "source": "r3-skill:recover-quietly:r3-shiori-13→rest",
+                    "score": 27.115619285333338,
+                    "reason": "protected-action"
+                  },
+                  {
+                    "action": "balcony-view",
+                    "source": "autonomy:balcony-view",
+                    "score": 26,
+                    "reason": "missing-facility"
+                  }
+                ]
+              }
+            },
+            {
+              "atMs": 1796838652896,
+              "kind": "note",
+              "id": "life.decision",
+              "payload": {
+                "actor": "shiori",
+                "triggers": [
+                  "complete:school-board"
+                ],
+                "chosen": [
+                  {
+                    "action": "walk",
+                    "source": "r3-skill:recover-quietly:r3-shiori-13→rest",
+                    "score": 27.32991261866667,
+                    "reason": "chosen"
+                  }
+                ],
+                "alternatives": [
+                  {
+                    "action": "balcony-view",
+                    "source": "autonomy:balcony-view",
+                    "score": 26,
+                    "reason": "missing-facility"
+                  },
+                  {
+                    "action": "walk",
+                    "source": "r3-intent:r3-shiori-14→rest",
+                    "score": 21.86094190312324,
+                    "reason": "already-running"
+                  }
+                ]
+              }
+            },
+            {
+              "atMs": 1796839852896,
+              "kind": "note",
+              "id": "life.decision",
+              "payload": {
+                "actor": "shiori",
+                "triggers": [
+                  "complete:walk"
+                ],
+                "chosen": [
+                  {
+                    "action": "rest",
+                    "source": "r3-skill:recover-quietly:r3-shiori-13",
+                    "score": 38.72991261866667,
+                    "reason": "chosen"
+                  }
+                ],
+                "alternatives": [
+                  {
+                    "action": "rest",
+                    "source": "r3-intent:r3-shiori-14",
+                    "score": 33.87876052579395,
+                    "reason": "already-running"
+                  },
+                  {
+                    "action": "store-note",
+                    "source": "autonomy:store-note",
+                    "score": 30,
+                    "reason": "unreachable"
+                  }
+                ]
+              }
+            },
+            {
+              "atMs": 1796841412896,
+              "kind": "note",
+              "id": "life.decision",
+              "payload": {
+                "actor": "shiori",
+                "triggers": [
+                  "complete:rest"
+                ],
+                "chosen": [
+                  {
+                    "action": "listen-music",
+                    "source": "autonomy:listen-music",
+                    "score": 29.18,
+                    "reason": "chosen"
+                  }
+                ],
+                "alternatives": [
+                  {
+                    "action": "store-note",
+                    "source": "autonomy:store-note",
+                    "score": 30,
+                    "reason": "unreachable"
+                  },
+                  {
+                    "action": "balcony-view",
+                    "source": "autonomy:balcony-view",
+                    "score": 26,
+                    "reason": "protected-action"
+                  }
+                ]
+              }
+            }
+          ],
+          "actions": [
+            [
+              1796835720000,
+              "eat-home",
+              "complete",
+              null
+            ],
+            [
+              1796835720000,
+              "walk",
+              "start",
+              "library"
+            ],
+            [
+              1796837100000,
+              "walk",
+              "complete",
+              "library"
+            ],
+            [
+              1796837100000,
+              "library-read",
+              "start",
+              null
+            ],
+            [
+              1796838052896,
+              "walk",
+              "start",
+              "school"
+            ],
+            [
+              1796838232896,
+              "walk",
+              "complete",
+              "school"
+            ],
+            [
+              1796838232896,
+              "drink",
+              "start",
+              null
+            ],
+            [
+              1796838232896,
+              "school-board",
+              "start",
+              null
+            ],
+            [
+              1796838412896,
+              "drink",
+              "complete",
+              null
+            ],
+            [
+              1796838652896,
+              "school-board",
+              "complete",
+              null
+            ],
+            [
+              1796838652896,
+              "walk",
+              "start",
+              "shiori-home"
+            ],
+            [
+              1796839852896,
+              "walk",
+              "complete",
+              "shiori-home"
+            ],
+            [
+              1796839852896,
+              "rest",
+              "start",
+              null
+            ],
+            [
+              1796841412896,
+              "rest",
+              "complete",
+              null
+            ],
+            [
+              1796841412896,
+              "listen-music",
+              "start",
+              null
+            ]
+          ]
+        },
+        "kind": "natural",
+        "negative": {
+          "input": {
+            "actor": "shiori",
+            "attributes": {
+              "energy": 84
+            }
+          },
+          "decisions": [
+            {
+              "atMs": 1796835719999,
+              "kind": "note",
+              "id": "life.decision",
+              "payload": {
+                "actor": "shiori",
+                "triggers": [
+                  "r3-lab-conditions"
+                ],
+                "chosen": [
+                  {
+                    "action": "cook",
+                    "source": "autonomy:hunger",
+                    "score": 75.38502371099142,
+                    "reason": "chosen"
+                  }
+                ],
+                "alternatives": [
+                  {
+                    "action": "walk",
+                    "source": "schedule:reading-club→library-read",
+                    "score": 39.89,
+                    "reason": "protected-action"
+                  },
+                  {
+                    "action": "rest",
+                    "source": "r3-intent:r3-shiori-14",
+                    "score": 32.638035362222226,
+                    "reason": "protected-action"
+                  }
+                ]
+              }
+            }
+          ],
+          "plannedFirst": "rest"
+        }
+      },
+      "scoreOnly": null
+    },
+    {
+      "seed": 307,
+      "attempted": 1,
+      "matched": {
+        "seed": 307,
+        "actor": "shiori",
+        "method": "recover-quietly",
+        "at": 1796835720000,
+        "source": {
+          "atMs": 1796750940000,
+          "kind": "note",
+          "id": "r3.skill",
+          "payload": {
+            "actor": "shiori",
+            "id": "recover-quietly",
+            "phase": "success",
+            "evidence": "activity-shiori-69",
+            "familiar": 18,
+            "expected": 3,
+            "measured": 4.709725800000001
+          }
+        },
+        "familiar": 18,
+        "trained": {
+          "before": {
+            "seed": 307,
+            "state": 1562928773
+          },
+          "after": {
+            "seed": 307,
+            "state": 1562928773
+          },
+          "decisions": [
+            {
+              "atMs": 1796835720000,
+              "kind": "note",
+              "id": "life.decision",
+              "payload": {
+                "actor": "shiori",
+                "triggers": [
+                  "complete:eat-home"
+                ],
+                "chosen": [
+                  {
+                    "action": "rest",
+                    "source": "r3-skill:recover-quietly:r3-shiori-13",
+                    "score": 45.74680000000001,
+                    "reason": "chosen"
+                  }
+                ],
+                "alternatives": [
+                  {
+                    "action": "walk",
+                    "source": "schedule:reading-club→library-read",
+                    "score": 39.89,
+                    "reason": "protected-action"
+                  },
+                  {
+                    "action": "rest",
+                    "source": "r3-intent:r3-shiori-14",
+                    "score": 32.638036,
+                    "reason": "already-running"
+                  }
+                ]
+              }
+            },
+            {
+              "atMs": 1796837280000,
+              "kind": "note",
+              "id": "life.decision",
+              "payload": {
+                "actor": "shiori",
+                "triggers": [
+                  "complete:rest"
+                ],
+                "chosen": [
+                  {
+                    "action": "listen-music",
+                    "source": "autonomy:listen-music",
+                    "score": 29.18,
+                    "reason": "chosen"
+                  }
+                ],
+                "alternatives": [
+                  {
+                    "action": "library-read",
+                    "source": "schedule:reading-club",
+                    "score": 53,
+                    "reason": "unreachable"
+                  },
+                  {
+                    "action": "library-read",
+                    "source": "autonomy:library-read",
+                    "score": 35.18,
+                    "reason": "unreachable"
+                  }
+                ]
+              }
+            },
+            {
+              "atMs": 1796838325264,
+              "kind": "note",
+              "id": "life.decision",
+              "payload": {
+                "actor": "shiori",
+                "triggers": [
+                  "need:thirst"
+                ],
+                "chosen": [
+                  {
+                    "action": "drink",
+                    "source": "autonomy:thirst",
+                    "score": 49.00000073333331,
+                    "reason": "chosen"
+                  }
+                ],
+                "alternatives": [
+                  {
+                    "action": "library-read",
+                    "source": "schedule:reading-club",
+                    "score": 53,
+                    "reason": "unreachable"
+                  },
+                  {
+                    "action": "listen-music",
+                    "source": "autonomy:listen-music",
+                    "score": 29.18,
+                    "reason": "already-running"
+                  }
+                ]
+              }
+            },
+            {
+              "atMs": 1796838720000,
+              "kind": "note",
+              "id": "life.decision",
+              "payload": {
+                "actor": "shiori",
+                "triggers": [
+                  "complete:listen-music"
+                ],
+                "chosen": [
+                  {
+                    "action": "balcony-view",
+                    "source": "autonomy:balcony-view",
+                    "score": 26,
+                    "reason": "chosen"
+                  }
+                ],
+                "alternatives": [
+                  {
+                    "action": "walk",
+                    "source": "autonomy:staples→staples",
+                    "score": 17.450000000000003,
+                    "reason": "protected-action"
+                  },
+                  {
+                    "action": "walk",
+                    "source": "autonomy:street-walk→street-walk",
+                    "score": 16.62,
+                    "reason": "protected-action"
+                  }
+                ]
+              }
+            },
+            {
+              "atMs": 1796839560000,
+              "kind": "note",
+              "id": "life.decision",
+              "payload": {
+                "actor": "shiori",
+                "triggers": [
+                  "complete:balcony-view"
+                ],
+                "chosen": [
+                  {
+                    "action": "wash",
+                    "source": "autonomy:wash",
+                    "score": 26,
+                    "reason": "chosen"
+                  }
+                ],
+                "alternatives": [
+                  {
+                    "action": "store-note",
+                    "source": "autonomy:store-note",
+                    "score": 30,
+                    "reason": "unreachable"
+                  },
+                  {
+                    "action": "walk",
+                    "source": "autonomy:staples→staples",
+                    "score": 17.450000000000003,
+                    "reason": "protected-action"
+                  }
+                ]
+              }
+            },
+            {
+              "atMs": 1796840340000,
+              "kind": "note",
+              "id": "life.decision",
+              "payload": {
+                "actor": "shiori",
+                "triggers": [
+                  "complete:wash"
+                ],
+                "chosen": [
+                  {
+                    "action": "walk",
+                    "source": "autonomy:staples→staples",
+                    "score": 17.450000000000003,
+                    "reason": "chosen"
+                  }
+                ],
+                "alternatives": [
+                  {
+                    "action": "store-note",
+                    "source": "autonomy:store-note",
+                    "score": 30,
+                    "reason": "unreachable"
+                  },
+                  {
+                    "action": "walk",
+                    "source": "autonomy:street-walk→street-walk",
+                    "score": 16.62,
+                    "reason": "already-running"
+                  }
+                ]
+              }
+            },
+            {
+              "atMs": 1796841240000,
+              "kind": "note",
+              "id": "life.decision",
+              "payload": {
+                "actor": "shiori",
+                "triggers": [
+                  "complete:walk"
+                ],
+                "chosen": [
+                  {
+                    "action": "staples",
+                    "source": "autonomy:staples",
+                    "score": 26,
+                    "reason": "chosen"
+                  }
+                ],
+                "alternatives": [
+                  {
+                    "action": "store-note",
+                    "source": "autonomy:store-note",
+                    "score": 30,
+                    "reason": "unreachable"
+                  },
+                  {
+                    "action": "walk",
+                    "source": "autonomy:street-walk→street-walk",
+                    "score": 17.19,
+                    "reason": "protected-action"
+                  }
+                ]
+              }
+            },
+            {
+              "atMs": 1796841540000,
+              "kind": "note",
+              "id": "life.decision",
+              "payload": {
+                "actor": "shiori",
+                "triggers": [
+                  "complete:staples"
+                ],
+                "chosen": [
+                  {
+                    "action": "walk",
+                    "source": "autonomy:street-walk→street-walk",
+                    "score": 17.19,
+                    "reason": "chosen"
+                  }
+                ],
+                "alternatives": [
+                  {
+                    "action": "store-note",
+                    "source": "autonomy:store-note",
+                    "score": 30,
+                    "reason": "unreachable"
+                  },
+                  {
+                    "action": "walk",
+                    "source": "autonomy:riverside→riverside",
+                    "score": 14.49,
+                    "reason": "already-running"
+                  }
+                ]
+              }
+            }
+          ],
+          "actions": [
+            [
+              1796835720000,
+              "eat-home",
+              "complete",
+              null
+            ],
+            [
+              1796835720000,
+              "rest",
+              "start",
+              null
+            ],
+            [
+              1796837280000,
+              "rest",
+              "complete",
+              null
+            ],
+            [
+              1796837280000,
+              "listen-music",
+              "start",
+              null
+            ],
+            [
+              1796838325264,
+              "drink",
+              "start",
+              null
+            ],
+            [
+              1796838505264,
+              "drink",
+              "complete",
+              null
+            ],
+            [
+              1796838720000,
+              "listen-music",
+              "complete",
+              null
+            ],
+            [
+              1796838720000,
+              "balcony-view",
+              "start",
+              null
+            ],
+            [
+              1796839560000,
+              "balcony-view",
+              "complete",
+              null
+            ],
+            [
+              1796839560000,
+              "wash",
+              "start",
+              null
+            ],
+            [
+              1796840340000,
+              "wash",
+              "complete",
+              null
+            ],
+            [
+              1796840340000,
+              "walk",
+              "start",
+              "supermarket"
+            ],
+            [
+              1796841240000,
+              "walk",
+              "complete",
+              "supermarket"
+            ],
+            [
+              1796841240000,
+              "staples",
+              "start",
+              null
+            ],
+            [
+              1796841540000,
+              "staples",
+              "complete",
+              null
+            ],
+            [
+              1796841540000,
+              "walk",
+              "start",
+              "street"
+            ]
+          ]
+        },
+        "novice": {
+          "before": {
+            "seed": 307,
+            "state": 1562928773
+          },
+          "after": {
+            "seed": 307,
+            "state": 1562928773
+          },
+          "decisions": [
+            {
+              "atMs": 1796835720000,
+              "kind": "note",
+              "id": "life.decision",
+              "payload": {
+                "actor": "shiori",
+                "triggers": [
+                  "complete:eat-home"
+                ],
+                "chosen": [
+                  {
+                    "action": "walk",
+                    "source": "schedule:reading-club→library-read",
+                    "score": 39.89,
+                    "reason": "chosen"
+                  }
+                ],
+                "alternatives": [
+                  {
+                    "action": "rest",
+                    "source": "r3-skill:recover-quietly:r3-shiori-13",
+                    "score": 38.366800000000005,
+                    "reason": "protected-action"
+                  },
+                  {
+                    "action": "rest",
+                    "source": "r3-intent:r3-shiori-14",
+                    "score": 32.638036,
+                    "reason": "protected-action"
+                  }
+                ]
+              }
+            },
+            {
+              "atMs": 1796837100000,
+              "kind": "note",
+              "id": "life.decision",
+              "payload": {
+                "actor": "shiori",
+                "triggers": [
+                  "complete:walk"
+                ],
+                "chosen": [
+                  {
+                    "action": "library-read",
+                    "source": "schedule:reading-club",
+                    "score": 53,
+                    "reason": "chosen"
+                  }
+                ],
+                "alternatives": [
+                  {
+                    "action": "library-read",
+                    "source": "autonomy:library-read",
+                    "score": 35.18,
+                    "reason": "already-running"
+                  },
+                  {
+                    "action": "balcony-view",
+                    "source": "autonomy:balcony-view",
+                    "score": 26,
+                    "reason": "missing-facility"
+                  }
+                ]
+              }
+            },
+            {
+              "atMs": 1796838052896,
+              "kind": "note",
+              "id": "life.decision",
+              "payload": {
+                "actor": "shiori",
+                "triggers": [
+                  "fail:library-read",
+                  "need:thirst"
+                ],
+                "chosen": [
+                  {
+                    "action": "walk",
+                    "source": "autonomy:thirst→drink",
+                    "score": 47.29000179999997,
+                    "reason": "chosen"
+                  }
+                ],
+                "alternatives": [
+                  {
+                    "action": "balcony-view",
+                    "source": "autonomy:balcony-view",
+                    "score": 26,
+                    "reason": "closed"
+                  },
+                  {
+                    "action": "walk",
+                    "source": "r3-skill:recover-quietly:r3-shiori-13→rest",
+                    "score": 25.394959285333336,
+                    "reason": "already-running"
+                  }
+                ]
+              }
+            },
+            {
+              "atMs": 1796838232896,
+              "kind": "note",
+              "id": "life.decision",
+              "payload": {
+                "actor": "shiori",
+                "triggers": [
+                  "complete:walk"
+                ],
+                "chosen": [
+                  {
+                    "action": "drink",
+                    "source": "autonomy:thirst",
+                    "score": 49.546001799999964,
+                    "reason": "chosen"
+                  },
+                  {
+                    "action": "school-board",
+                    "source": "autonomy:school-board",
+                    "score": 12,
+                    "reason": "chosen"
+                  }
+                ],
+                "alternatives": [
+                  {
+                    "action": "walk",
+                    "source": "r3-skill:recover-quietly:r3-shiori-13→rest",
+                    "score": 27.115619285333338,
+                    "reason": "protected-action"
+                  },
+                  {
+                    "action": "balcony-view",
+                    "source": "autonomy:balcony-view",
+                    "score": 26,
+                    "reason": "missing-facility"
+                  }
+                ]
+              }
+            },
+            {
+              "atMs": 1796838652896,
+              "kind": "note",
+              "id": "life.decision",
+              "payload": {
+                "actor": "shiori",
+                "triggers": [
+                  "complete:school-board"
+                ],
+                "chosen": [
+                  {
+                    "action": "walk",
+                    "source": "r3-skill:recover-quietly:r3-shiori-13→rest",
+                    "score": 27.32991261866667,
+                    "reason": "chosen"
+                  }
+                ],
+                "alternatives": [
+                  {
+                    "action": "balcony-view",
+                    "source": "autonomy:balcony-view",
+                    "score": 26,
+                    "reason": "missing-facility"
+                  },
+                  {
+                    "action": "walk",
+                    "source": "r3-intent:r3-shiori-14→rest",
+                    "score": 21.86094190312324,
+                    "reason": "already-running"
+                  }
+                ]
+              }
+            },
+            {
+              "atMs": 1796839852896,
+              "kind": "note",
+              "id": "life.decision",
+              "payload": {
+                "actor": "shiori",
+                "triggers": [
+                  "complete:walk"
+                ],
+                "chosen": [
+                  {
+                    "action": "rest",
+                    "source": "r3-skill:recover-quietly:r3-shiori-13",
+                    "score": 38.72991261866667,
+                    "reason": "chosen"
+                  }
+                ],
+                "alternatives": [
+                  {
+                    "action": "rest",
+                    "source": "r3-intent:r3-shiori-14",
+                    "score": 33.87876052579395,
+                    "reason": "already-running"
+                  },
+                  {
+                    "action": "store-note",
+                    "source": "autonomy:store-note",
+                    "score": 30,
+                    "reason": "unreachable"
+                  }
+                ]
+              }
+            },
+            {
+              "atMs": 1796841412896,
+              "kind": "note",
+              "id": "life.decision",
+              "payload": {
+                "actor": "shiori",
+                "triggers": [
+                  "complete:rest"
+                ],
+                "chosen": [
+                  {
+                    "action": "listen-music",
+                    "source": "autonomy:listen-music",
+                    "score": 29.18,
+                    "reason": "chosen"
+                  }
+                ],
+                "alternatives": [
+                  {
+                    "action": "store-note",
+                    "source": "autonomy:store-note",
+                    "score": 30,
+                    "reason": "unreachable"
+                  },
+                  {
+                    "action": "balcony-view",
+                    "source": "autonomy:balcony-view",
+                    "score": 26,
+                    "reason": "protected-action"
+                  }
+                ]
+              }
+            }
+          ],
+          "actions": [
+            [
+              1796835720000,
+              "eat-home",
+              "complete",
+              null
+            ],
+            [
+              1796835720000,
+              "walk",
+              "start",
+              "library"
+            ],
+            [
+              1796837100000,
+              "walk",
+              "complete",
+              "library"
+            ],
+            [
+              1796837100000,
+              "library-read",
+              "start",
+              null
+            ],
+            [
+              1796838052896,
+              "walk",
+              "start",
+              "school"
+            ],
+            [
+              1796838232896,
+              "walk",
+              "complete",
+              "school"
+            ],
+            [
+              1796838232896,
+              "drink",
+              "start",
+              null
+            ],
+            [
+              1796838232896,
+              "school-board",
+              "start",
+              null
+            ],
+            [
+              1796838412896,
+              "drink",
+              "complete",
+              null
+            ],
+            [
+              1796838652896,
+              "school-board",
+              "complete",
+              null
+            ],
+            [
+              1796838652896,
+              "walk",
+              "start",
+              "shiori-home"
+            ],
+            [
+              1796839852896,
+              "walk",
+              "complete",
+              "shiori-home"
+            ],
+            [
+              1796839852896,
+              "rest",
+              "start",
+              null
+            ],
+            [
+              1796841412896,
+              "rest",
+              "complete",
+              null
+            ],
+            [
+              1796841412896,
+              "listen-music",
+              "start",
+              null
+            ]
+          ]
+        },
+        "kind": "natural",
+        "negative": {
+          "input": {
+            "actor": "shiori",
+            "attributes": {
+              "energy": 84
+            }
+          },
+          "decisions": [
+            {
+              "atMs": 1796835719999,
+              "kind": "note",
+              "id": "life.decision",
+              "payload": {
+                "actor": "shiori",
+                "triggers": [
+                  "r3-lab-conditions"
+                ],
+                "chosen": [
+                  {
+                    "action": "cook",
+                    "source": "autonomy:hunger",
+                    "score": 75.38502371099142,
+                    "reason": "chosen"
+                  }
+                ],
+                "alternatives": [
+                  {
+                    "action": "walk",
+                    "source": "schedule:reading-club→library-read",
+                    "score": 39.89,
+                    "reason": "protected-action"
+                  },
+                  {
+                    "action": "rest",
+                    "source": "r3-intent:r3-shiori-14",
+                    "score": 32.638035362222226,
+                    "reason": "protected-action"
+                  }
+                ]
+              }
+            }
+          ],
+          "plannedFirst": "rest"
+        }
+      },
+      "scoreOnly": null
+    }
+  ]
+}

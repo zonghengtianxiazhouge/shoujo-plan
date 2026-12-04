@@ -1,0 +1,112 @@
+{
+  "calls": 4,
+  "failures": 0,
+  "modelUntil": 1797184800000,
+  "programUntil": 1797184800000,
+  "records": [
+    {
+      "ticket": "think-lead-1796583600000",
+      "at": 1796583600000,
+      "actor": "lead",
+      "candidate": {
+        "ref": "o-11",
+        "motive": "defer",
+        "strength": "moderate",
+        "reason": "对方曾提出保持距离，暂时不急着修复或联系，先给彼此留些空间更稳妥。",
+        "steps": []
+      },
+      "program": {
+        "actor": "lead",
+        "ticket": "think-lead-1796583600000",
+        "status": "accepted",
+        "candidate": {
+          "ref": "o-11",
+          "motive": "defer",
+          "strength": "moderate",
+          "reason": "对方曾提出保持距离，暂时不急着修复或联系，先给彼此留些空间更稳妥。",
+          "steps": []
+        }
+      }
+    },
+    {
+      "ticket": "think-chinatsu-1796583600000",
+      "at": 1796583600000,
+      "actor": "chinatsu",
+      "candidate": {
+        "ref": "o-12",
+        "motive": "repair",
+        "strength": "moderate",
+        "reason": "可以先理清自己提出保持距离的顾虑，以及对这段关系的珍惜，再考虑是否需要修复。",
+        "steps": []
+      },
+      "program": {
+        "actor": "chinatsu",
+        "ticket": "think-chinatsu-1796583600000",
+        "status": "accepted",
+        "candidate": {
+          "ref": "o-12",
+          "motive": "repair",
+          "strength": "moderate",
+          "reason": "可以先理清自己提出保持距离的顾虑，以及对这段关系的珍惜，再考虑是否需要修复。",
+          "steps": []
+        }
+      }
+    },
+    {
+      "ticket": "think-lead-1796659200000",
+      "at": 1796659200000,
+      "actor": "lead",
+      "candidate": {
+        "ref": "o-19",
+        "motive": "rest",
+        "strength": "moderate",
+        "reason": "再次经历起哄和排斥后，先缓一缓或许能让自己不必急着处理这份难受。",
+        "steps": [
+          "rest"
+        ]
+      },
+      "program": {
+        "actor": "lead",
+        "ticket": "think-lead-1796659200000",
+        "status": "accepted",
+        "candidate": {
+          "ref": "o-19",
+          "motive": "rest",
+          "strength": "moderate",
+          "reason": "再次经历起哄和排斥后，先缓一缓或许能让自己不必急着处理这份难受。",
+          "steps": [
+            "rest"
+          ]
+        }
+      }
+    },
+    {
+      "ticket": "think-lead-1796817600000",
+      "at": 1796817600000,
+      "actor": "lead",
+      "candidate": {
+        "ref": "o-37",
+        "motive": "rest",
+        "strength": "moderate",
+        "reason": "反复遇到起哄和分组排斥可能很消耗心力，先给自己一点缓冲，不必急着处理关系。",
+        "steps": [
+          "rest"
+        ]
+      },
+      "program": {
+        "actor": "lead",
+        "ticket": "think-lead-1796817600000",
+        "status": "accepted",
+        "candidate": {
+          "ref": "o-37",
+          "motive": "rest",
+          "strength": "moderate",
+          "reason": "反复遇到起哄和分组排斥可能很消耗心力，先给自己一点缓冲，不必急着处理关系。",
+          "steps": [
+            "rest"
+          ]
+        }
+      }
+    }
+  ]
+}

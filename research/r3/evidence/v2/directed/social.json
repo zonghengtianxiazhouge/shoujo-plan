@@ -1,0 +1,1348 @@
+{
+  "ruleset": "r3-v2",
+  "seeds": [
+    19,
+    83,
+    149
+  ],
+  "results": [
+    {
+      "seed": 19,
+      "noResponse": [
+        {
+          "chain": "r3-social-chinatsu-1796644800000-6",
+          "facts": [
+            "r3-invite-heard",
+            "r3-invite-expired",
+            "chain-expired"
+          ],
+          "observations": [
+            {
+              "id": "o-16",
+              "order": 16,
+              "at": 1796644800000,
+              "observer": "chinatsu",
+              "tag": "r3-invite-heard",
+              "channel": "notified",
+              "chain": "r3-social-chinatsu-1796644800000-6",
+              "from": null,
+              "source": null,
+              "fact": "f-16"
+            },
+            {
+              "id": "o-17",
+              "order": 17,
+              "at": 1796644800000,
+              "observer": "lead",
+              "tag": "r3-invite-heard",
+              "channel": "notified",
+              "chain": "r3-social-chinatsu-1796644800000-6",
+              "from": null,
+              "source": null,
+              "fact": "f-16"
+            }
+          ],
+          "settlement": []
+        },
+        {
+          "chain": "r3-social-chinatsu-1796732040000-10",
+          "facts": [
+            "r3-invite-heard",
+            "r3-invite-expired",
+            "chain-expired"
+          ],
+          "observations": [
+            {
+              "id": "o-21",
+              "order": 21,
+              "at": 1796732040000,
+              "observer": "chinatsu",
+              "tag": "r3-invite-heard",
+              "channel": "notified",
+              "chain": "r3-social-chinatsu-1796732040000-10",
+              "from": null,
+              "source": null,
+              "fact": "f-36"
+            },
+            {
+              "id": "o-22",
+              "order": 22,
+              "at": 1796732040000,
+              "observer": "lead",
+              "tag": "r3-invite-heard",
+              "channel": "notified",
+              "chain": "r3-social-chinatsu-1796732040000-10",
+              "from": null,
+              "source": null,
+              "fact": "f-36"
+            }
+          ],
+          "settlement": []
+        },
+        {
+          "chain": "r3-social-shiori-1796736600000-6",
+          "facts": [
+            "r3-invite-heard",
+            "r3-invite-expired",
+            "chain-expired"
+          ],
+          "observations": [
+            {
+              "id": "o-31",
+              "order": 31,
+              "at": 1796736600000,
+              "observer": "shiori",
+              "tag": "r3-invite-heard",
+              "channel": "notified",
+              "chain": "r3-social-shiori-1796736600000-6",
+              "from": null,
+              "source": null,
+              "fact": "f-53"
+            },
+            {
+              "id": "o-32",
+              "order": 32,
+              "at": 1796736600000,
+              "observer": "rina",
+              "tag": "r3-invite-heard",
+              "channel": "notified",
+              "chain": "r3-social-shiori-1796736600000-6",
+              "from": null,
+              "source": null,
+              "fact": "f-53"
+            }
+          ],
+          "settlement": []
+        }
+      ],
+      "cases": {
+        "facing": {
+          "chain": "r3-social-rina-1796818440000-12",
+          "actors": [
+            "rina",
+            "chinatsu"
+          ],
+          "input": {
+            "actor": "rina",
+            "attributes": {
+              "energy": 13
+            }
+          },
+          "checkpoint": 1796818440000,
+          "places": [
+            "supermarket",
+            "supermarket"
+          ],
+          "heard": [
+            {
+              "id": "o-41",
+              "order": 41,
+              "at": 1796818440000,
+              "observer": "rina",
+              "tag": "r3-invite-withdrawn",
+              "channel": "notified",
+              "chain": "r3-social-rina-1796818440000-12",
+              "from": null,
+              "source": null,
+              "fact": "f-83"
+            },
+            {
+              "id": "o-42",
+              "order": 42,
+              "at": 1796818440000,
+              "observer": "chinatsu",
+              "tag": "r3-invite-withdrawn",
+              "channel": "notified",
+              "chain": "r3-social-rina-1796818440000-12",
+              "from": null,
+              "source": null,
+              "fact": "f-83"
+            }
+          ],
+          "partnerKnew": true,
+          "partnerStageImmediately": null,
+          "partnerAfter": {
+            "stage": "abandoned",
+            "reason": "已得知取消，未赴约"
+          },
+          "changed": [
+            {
+              "tag": "r3-invite-heard",
+              "at": 1796818440000,
+              "data": {
+                "action": "r3-chat",
+                "place": "supermarket"
+              }
+            },
+            {
+              "tag": "r3-invite-reply-ready",
+              "at": 1796818440000,
+              "data": 27.835528676892196
+            },
+            {
+              "tag": "choice-presented",
+              "at": 1796818440000,
+              "data": {
+                "node": "invite",
+                "proposedSlot": 1796818740000
+              }
+            },
+            {
+              "tag": "r3-invite-accepted",
+              "at": 1796818440000,
+              "data": {
+                "node": "invite",
+                "score": 3.0918763643107496,
+                "reasons": []
+              }
+            },
+            {
+              "tag": "r3-invite-withdrawn",
+              "at": 1796818440000,
+              "data": {
+                "by": "rina"
+              }
+            },
+            {
+              "tag": "chain-canceled",
+              "at": 1796818440000,
+              "data": {
+                "reason": "requested"
+              }
+            }
+          ],
+          "normal": [
+            {
+              "tag": "r3-invite-heard",
+              "at": 1796818440000,
+              "data": {
+                "action": "r3-chat",
+                "place": "supermarket"
+              }
+            },
+            {
+              "tag": "r3-invite-reply-ready",
+              "at": 1796818440000,
+              "data": 27.835528676892196
+            },
+            {
+              "tag": "choice-presented",
+              "at": 1796818440000,
+              "data": {
+                "node": "invite",
+                "proposedSlot": 1796818740000
+              }
+            },
+            {
+              "tag": "r3-invite-accepted",
+              "at": 1796818440000,
+              "data": {
+                "node": "invite",
+                "score": 3.0918763643107496,
+                "reasons": []
+              }
+            },
+            {
+              "tag": "appointment-adjusted",
+              "at": 1796818740000,
+              "data": {
+                "reason": "rina:protected-action",
+                "old": 1796818740000,
+                "start": 1796818800000
+              }
+            },
+            {
+              "tag": "appointment-started",
+              "at": 1796818800000,
+              "data": {
+                "action": "r3-chat"
+              }
+            },
+            {
+              "tag": "activity-result",
+              "at": 1796819520000,
+              "data": {
+                "action": "r3-chat",
+                "actor": "rina",
+                "phase": "complete",
+                "serial": 87
+              }
+            },
+            {
+              "tag": "activity-result",
+              "at": 1796819520000,
+              "data": {
+                "action": "r3-chat",
+                "actor": "chinatsu",
+                "phase": "complete",
+                "serial": 90
+              }
+            },
+            {
+              "tag": "r3-social-completed",
+              "at": 1796819520000,
+              "data": {
+                "node": "meet",
+                "score": null,
+                "reasons": []
+              }
+            },
+            {
+              "tag": "chain-completed",
+              "at": 1796819520000,
+              "data": {
+                "reason": "done"
+              }
+            }
+          ],
+          "settlement": []
+        },
+        "apart": {
+          "chain": "r3-social-chinatsu-1796925840000-25",
+          "actors": [
+            "chinatsu",
+            "shiori"
+          ],
+          "input": {
+            "actor": "chinatsu",
+            "attributes": {
+              "energy": 13
+            }
+          },
+          "checkpoint": 1796926200000,
+          "places": [
+            "supermarket",
+            null
+          ],
+          "heard": [
+            {
+              "id": "o-55",
+              "order": 55,
+              "at": 1796926200000,
+              "observer": "chinatsu",
+              "tag": "r3-invite-withdrawn",
+              "channel": "notified",
+              "chain": "r3-social-chinatsu-1796925840000-25",
+              "from": null,
+              "source": null,
+              "fact": "f-125"
+            }
+          ],
+          "partnerKnew": false,
+          "partnerStageImmediately": "committed",
+          "partnerAfter": {
+            "stage": "expired",
+            "reason": "约定时段已过，没有见面"
+          },
+          "changed": [
+            {
+              "tag": "r3-invite-heard",
+              "at": 1796925840000,
+              "data": {
+                "action": "r3-chat",
+                "place": "supermarket"
+              }
+            },
+            {
+              "tag": "r3-invite-reply-ready",
+              "at": 1796925840000,
+              "data": 14.95051394694572
+            },
+            {
+              "tag": "choice-presented",
+              "at": 1796925840000,
+              "data": {
+                "node": "invite",
+                "proposedSlot": 1796926140000
+              }
+            },
+            {
+              "tag": "r3-invite-accepted",
+              "at": 1796925840000,
+              "data": {
+                "node": "invite",
+                "score": 0.8290739920327468,
+                "reasons": []
+              }
+            },
+            {
+              "tag": "appointment-adjusted",
+              "at": 1796926140000,
+              "data": {
+                "reason": "active:chinatsu:fresh",
+                "old": 1796926140000,
+                "start": 1796926380000
+              }
+            },
+            {
+              "tag": "r3-invite-withdrawn",
+              "at": 1796926200000,
+              "data": {
+                "by": "chinatsu"
+              }
+            },
+            {
+              "tag": "chain-canceled",
+              "at": 1796926200000,
+              "data": {
+                "reason": "requested"
+              }
+            }
+          ],
+          "normal": [
+            {
+              "tag": "r3-invite-heard",
+              "at": 1796925840000,
+              "data": {
+                "action": "r3-chat",
+                "place": "supermarket"
+              }
+            },
+            {
+              "tag": "r3-invite-reply-ready",
+              "at": 1796925840000,
+              "data": 14.95051394694572
+            },
+            {
+              "tag": "choice-presented",
+              "at": 1796925840000,
+              "data": {
+                "node": "invite",
+                "proposedSlot": 1796926140000
+              }
+            },
+            {
+              "tag": "r3-invite-accepted",
+              "at": 1796925840000,
+              "data": {
+                "node": "invite",
+                "score": 0.8290739920327468,
+                "reasons": []
+              }
+            },
+            {
+              "tag": "appointment-adjusted",
+              "at": 1796926140000,
+              "data": {
+                "reason": "active:chinatsu:fresh",
+                "old": 1796926140000,
+                "start": 1796926380000
+              }
+            },
+            {
+              "tag": "r3-social-blocked",
+              "at": 1796926380000,
+              "data": {
+                "node": "meet",
+                "score": null,
+                "reasons": [
+                  "travel:shiori"
+                ]
+              }
+            },
+            {
+              "tag": "chain-failed",
+              "at": 1796926380000,
+              "data": {
+                "reason": "blocked"
+              }
+            }
+          ],
+          "settlement": []
+        }
+      }
+    },
+    {
+      "seed": 83,
+      "noResponse": [
+        {
+          "chain": "r3-social-chinatsu-1796644800000-6",
+          "facts": [
+            "r3-invite-heard",
+            "r3-invite-expired",
+            "chain-expired"
+          ],
+          "observations": [
+            {
+              "id": "o-16",
+              "order": 16,
+              "at": 1796644800000,
+              "observer": "chinatsu",
+              "tag": "r3-invite-heard",
+              "channel": "notified",
+              "chain": "r3-social-chinatsu-1796644800000-6",
+              "from": null,
+              "source": null,
+              "fact": "f-16"
+            },
+            {
+              "id": "o-17",
+              "order": 17,
+              "at": 1796644800000,
+              "observer": "lead",
+              "tag": "r3-invite-heard",
+              "channel": "notified",
+              "chain": "r3-social-chinatsu-1796644800000-6",
+              "from": null,
+              "source": null,
+              "fact": "f-16"
+            }
+          ],
+          "settlement": []
+        },
+        {
+          "chain": "r3-social-chinatsu-1796732040000-10",
+          "facts": [
+            "r3-invite-heard",
+            "r3-invite-expired",
+            "chain-expired"
+          ],
+          "observations": [
+            {
+              "id": "o-21",
+              "order": 21,
+              "at": 1796732040000,
+              "observer": "chinatsu",
+              "tag": "r3-invite-heard",
+              "channel": "notified",
+              "chain": "r3-social-chinatsu-1796732040000-10",
+              "from": null,
+              "source": null,
+              "fact": "f-36"
+            },
+            {
+              "id": "o-22",
+              "order": 22,
+              "at": 1796732040000,
+              "observer": "lead",
+              "tag": "r3-invite-heard",
+              "channel": "notified",
+              "chain": "r3-social-chinatsu-1796732040000-10",
+              "from": null,
+              "source": null,
+              "fact": "f-36"
+            }
+          ],
+          "settlement": []
+        },
+        {
+          "chain": "r3-social-shiori-1796736600000-6",
+          "facts": [
+            "r3-invite-heard",
+            "r3-invite-expired",
+            "chain-expired"
+          ],
+          "observations": [
+            {
+              "id": "o-31",
+              "order": 31,
+              "at": 1796736600000,
+              "observer": "shiori",
+              "tag": "r3-invite-heard",
+              "channel": "notified",
+              "chain": "r3-social-shiori-1796736600000-6",
+              "from": null,
+              "source": null,
+              "fact": "f-53"
+            },
+            {
+              "id": "o-32",
+              "order": 32,
+              "at": 1796736600000,
+              "observer": "rina",
+              "tag": "r3-invite-heard",
+              "channel": "notified",
+              "chain": "r3-social-shiori-1796736600000-6",
+              "from": null,
+              "source": null,
+              "fact": "f-53"
+            }
+          ],
+          "settlement": []
+        }
+      ],
+      "cases": {
+        "facing": {
+          "chain": "r3-social-rina-1796818440000-12",
+          "actors": [
+            "rina",
+            "chinatsu"
+          ],
+          "input": {
+            "actor": "rina",
+            "attributes": {
+              "energy": 13
+            }
+          },
+          "checkpoint": 1796818440000,
+          "places": [
+            "supermarket",
+            "supermarket"
+          ],
+          "heard": [
+            {
+              "id": "o-42",
+              "order": 42,
+              "at": 1796818440000,
+              "observer": "rina",
+              "tag": "r3-invite-withdrawn",
+              "channel": "notified",
+              "chain": "r3-social-rina-1796818440000-12",
+              "from": null,
+              "source": null,
+              "fact": "f-84"
+            },
+            {
+              "id": "o-43",
+              "order": 43,
+              "at": 1796818440000,
+              "observer": "chinatsu",
+              "tag": "r3-invite-withdrawn",
+              "channel": "notified",
+              "chain": "r3-social-rina-1796818440000-12",
+              "from": null,
+              "source": null,
+              "fact": "f-84"
+            }
+          ],
+          "partnerKnew": true,
+          "partnerStageImmediately": null,
+          "partnerAfter": {
+            "stage": "abandoned",
+            "reason": "已得知取消，未赴约"
+          },
+          "changed": [
+            {
+              "tag": "r3-invite-heard",
+              "at": 1796818440000,
+              "data": {
+                "action": "r3-chat",
+                "place": "supermarket"
+              }
+            },
+            {
+              "tag": "r3-invite-reply-ready",
+              "at": 1796818440000,
+              "data": 27.835528676892196
+            },
+            {
+              "tag": "choice-presented",
+              "at": 1796818440000,
+              "data": {
+                "node": "invite",
+                "proposedSlot": 1796818740000
+              }
+            },
+            {
+              "tag": "r3-invite-accepted",
+              "at": 1796818440000,
+              "data": {
+                "node": "invite",
+                "score": 3.0918763643107496,
+                "reasons": []
+              }
+            },
+            {
+              "tag": "r3-invite-withdrawn",
+              "at": 1796818440000,
+              "data": {
+                "by": "rina"
+              }
+            },
+            {
+              "tag": "chain-canceled",
+              "at": 1796818440000,
+              "data": {
+                "reason": "requested"
+              }
+            }
+          ],
+          "normal": [
+            {
+              "tag": "r3-invite-heard",
+              "at": 1796818440000,
+              "data": {
+                "action": "r3-chat",
+                "place": "supermarket"
+              }
+            },
+            {
+              "tag": "r3-invite-reply-ready",
+              "at": 1796818440000,
+              "data": 27.835528676892196
+            },
+            {
+              "tag": "choice-presented",
+              "at": 1796818440000,
+              "data": {
+                "node": "invite",
+                "proposedSlot": 1796818740000
+              }
+            },
+            {
+              "tag": "r3-invite-accepted",
+              "at": 1796818440000,
+              "data": {
+                "node": "invite",
+                "score": 3.0918763643107496,
+                "reasons": []
+              }
+            },
+            {
+              "tag": "appointment-adjusted",
+              "at": 1796818740000,
+              "data": {
+                "reason": "rina:protected-action",
+                "old": 1796818740000,
+                "start": 1796818800000
+              }
+            },
+            {
+              "tag": "appointment-started",
+              "at": 1796818800000,
+              "data": {
+                "action": "r3-chat"
+              }
+            },
+            {
+              "tag": "activity-result",
+              "at": 1796819520000,
+              "data": {
+                "action": "r3-chat",
+                "actor": "rina",
+                "phase": "complete",
+                "serial": 87
+              }
+            },
+            {
+              "tag": "activity-result",
+              "at": 1796819520000,
+              "data": {
+                "action": "r3-chat",
+                "actor": "chinatsu",
+                "phase": "complete",
+                "serial": 90
+              }
+            },
+            {
+              "tag": "r3-social-completed",
+              "at": 1796819520000,
+              "data": {
+                "node": "meet",
+                "score": null,
+                "reasons": []
+              }
+            },
+            {
+              "tag": "chain-completed",
+              "at": 1796819520000,
+              "data": {
+                "reason": "done"
+              }
+            }
+          ],
+          "settlement": []
+        },
+        "apart": {
+          "chain": "r3-social-chinatsu-1796925840000-26",
+          "actors": [
+            "chinatsu",
+            "shiori"
+          ],
+          "input": {
+            "actor": "chinatsu",
+            "attributes": {
+              "energy": 13
+            }
+          },
+          "checkpoint": 1796926200000,
+          "places": [
+            "supermarket",
+            null
+          ],
+          "heard": [
+            {
+              "id": "o-56",
+              "order": 56,
+              "at": 1796926200000,
+              "observer": "chinatsu",
+              "tag": "r3-invite-withdrawn",
+              "channel": "notified",
+              "chain": "r3-social-chinatsu-1796925840000-26",
+              "from": null,
+              "source": null,
+              "fact": "f-127"
+            }
+          ],
+          "partnerKnew": false,
+          "partnerStageImmediately": "committed",
+          "partnerAfter": {
+            "stage": "expired",
+            "reason": "约定时段已过，没有见面"
+          },
+          "changed": [
+            {
+              "tag": "r3-invite-heard",
+              "at": 1796925840000,
+              "data": {
+                "action": "r3-chat",
+                "place": "supermarket"
+              }
+            },
+            {
+              "tag": "r3-invite-reply-ready",
+              "at": 1796925840000,
+              "data": 14.95051394694572
+            },
+            {
+              "tag": "choice-presented",
+              "at": 1796925840000,
+              "data": {
+                "node": "invite",
+                "proposedSlot": 1796926140000
+              }
+            },
+            {
+              "tag": "r3-invite-accepted",
+              "at": 1796925840000,
+              "data": {
+                "node": "invite",
+                "score": 0.8290739920327468,
+                "reasons": []
+              }
+            },
+            {
+              "tag": "appointment-adjusted",
+              "at": 1796926140000,
+              "data": {
+                "reason": "active:chinatsu:fresh",
+                "old": 1796926140000,
+                "start": 1796926380000
+              }
+            },
+            {
+              "tag": "r3-invite-withdrawn",
+              "at": 1796926200000,
+              "data": {
+                "by": "chinatsu"
+              }
+            },
+            {
+              "tag": "chain-canceled",
+              "at": 1796926200000,
+              "data": {
+                "reason": "requested"
+              }
+            }
+          ],
+          "normal": [
+            {
+              "tag": "r3-invite-heard",
+              "at": 1796925840000,
+              "data": {
+                "action": "r3-chat",
+                "place": "supermarket"
+              }
+            },
+            {
+              "tag": "r3-invite-reply-ready",
+              "at": 1796925840000,
+              "data": 14.95051394694572
+            },
+            {
+              "tag": "choice-presented",
+              "at": 1796925840000,
+              "data": {
+                "node": "invite",
+                "proposedSlot": 1796926140000
+              }
+            },
+            {
+              "tag": "r3-invite-accepted",
+              "at": 1796925840000,
+              "data": {
+                "node": "invite",
+                "score": 0.8290739920327468,
+                "reasons": []
+              }
+            },
+            {
+              "tag": "appointment-adjusted",
+              "at": 1796926140000,
+              "data": {
+                "reason": "active:chinatsu:fresh",
+                "old": 1796926140000,
+                "start": 1796926380000
+              }
+            },
+            {
+              "tag": "r3-social-blocked",
+              "at": 1796926380000,
+              "data": {
+                "node": "meet",
+                "score": null,
+                "reasons": [
+                  "travel:shiori"
+                ]
+              }
+            },
+            {
+              "tag": "chain-failed",
+              "at": 1796926380000,
+              "data": {
+                "reason": "blocked"
+              }
+            }
+          ],
+          "settlement": []
+        }
+      }
+    },
+    {
+      "seed": 149,
+      "noResponse": [
+        {
+          "chain": "r3-social-chinatsu-1796644800000-6",
+          "facts": [
+            "r3-invite-heard",
+            "r3-invite-expired",
+            "chain-expired"
+          ],
+          "observations": [
+            {
+              "id": "o-16",
+              "order": 16,
+              "at": 1796644800000,
+              "observer": "chinatsu",
+              "tag": "r3-invite-heard",
+              "channel": "notified",
+              "chain": "r3-social-chinatsu-1796644800000-6",
+              "from": null,
+              "source": null,
+              "fact": "f-16"
+            },
+            {
+              "id": "o-17",
+              "order": 17,
+              "at": 1796644800000,
+              "observer": "lead",
+              "tag": "r3-invite-heard",
+              "channel": "notified",
+              "chain": "r3-social-chinatsu-1796644800000-6",
+              "from": null,
+              "source": null,
+              "fact": "f-16"
+            }
+          ],
+          "settlement": []
+        },
+        {
+          "chain": "r3-social-chinatsu-1796732040000-10",
+          "facts": [
+            "r3-invite-heard",
+            "r3-invite-expired",
+            "chain-expired"
+          ],
+          "observations": [
+            {
+              "id": "o-20",
+              "order": 20,
+              "at": 1796732040000,
+              "observer": "chinatsu",
+              "tag": "r3-invite-heard",
+              "channel": "notified",
+              "chain": "r3-social-chinatsu-1796732040000-10",
+              "from": null,
+              "source": null,
+              "fact": "f-34"
+            },
+            {
+              "id": "o-21",
+              "order": 21,
+              "at": 1796732040000,
+              "observer": "lead",
+              "tag": "r3-invite-heard",
+              "channel": "notified",
+              "chain": "r3-social-chinatsu-1796732040000-10",
+              "from": null,
+              "source": null,
+              "fact": "f-34"
+            }
+          ],
+          "settlement": []
+        },
+        {
+          "chain": "r3-social-shiori-1796736600000-6",
+          "facts": [
+            "r3-invite-heard",
+            "r3-invite-expired",
+            "chain-expired"
+          ],
+          "observations": [
+            {
+              "id": "o-30",
+              "order": 30,
+              "at": 1796736600000,
+              "observer": "shiori",
+              "tag": "r3-invite-heard",
+              "channel": "notified",
+              "chain": "r3-social-shiori-1796736600000-6",
+              "from": null,
+              "source": null,
+              "fact": "f-51"
+            },
+            {
+              "id": "o-31",
+              "order": 31,
+              "at": 1796736600000,
+              "observer": "rina",
+              "tag": "r3-invite-heard",
+              "channel": "notified",
+              "chain": "r3-social-shiori-1796736600000-6",
+              "from": null,
+              "source": null,
+              "fact": "f-51"
+            }
+          ],
+          "settlement": []
+        }
+      ],
+      "cases": {
+        "facing": {
+          "chain": "r3-social-rina-1796818440000-12",
+          "actors": [
+            "rina",
+            "chinatsu"
+          ],
+          "input": {
+            "actor": "rina",
+            "attributes": {
+              "energy": 13
+            }
+          },
+          "checkpoint": 1796818440000,
+          "places": [
+            "supermarket",
+            "supermarket"
+          ],
+          "heard": [
+            {
+              "id": "o-41",
+              "order": 41,
+              "at": 1796818440000,
+              "observer": "rina",
+              "tag": "r3-invite-withdrawn",
+              "channel": "notified",
+              "chain": "r3-social-rina-1796818440000-12",
+              "from": null,
+              "source": null,
+              "fact": "f-83"
+            },
+            {
+              "id": "o-42",
+              "order": 42,
+              "at": 1796818440000,
+              "observer": "chinatsu",
+              "tag": "r3-invite-withdrawn",
+              "channel": "notified",
+              "chain": "r3-social-rina-1796818440000-12",
+              "from": null,
+              "source": null,
+              "fact": "f-83"
+            }
+          ],
+          "partnerKnew": true,
+          "partnerStageImmediately": null,
+          "partnerAfter": {
+            "stage": "abandoned",
+            "reason": "已得知取消，未赴约"
+          },
+          "changed": [
+            {
+              "tag": "r3-invite-heard",
+              "at": 1796818440000,
+              "data": {
+                "action": "r3-chat",
+                "place": "supermarket"
+              }
+            },
+            {
+              "tag": "r3-invite-reply-ready",
+              "at": 1796818440000,
+              "data": 27.835528676892196
+            },
+            {
+              "tag": "choice-presented",
+              "at": 1796818440000,
+              "data": {
+                "node": "invite",
+                "proposedSlot": 1796818740000
+              }
+            },
+            {
+              "tag": "r3-invite-accepted",
+              "at": 1796818440000,
+              "data": {
+                "node": "invite",
+                "score": 3.0918763643107496,
+                "reasons": []
+              }
+            },
+            {
+              "tag": "r3-invite-withdrawn",
+              "at": 1796818440000,
+              "data": {
+                "by": "rina"
+              }
+            },
+            {
+              "tag": "chain-canceled",
+              "at": 1796818440000,
+              "data": {
+                "reason": "requested"
+              }
+            }
+          ],
+          "normal": [
+            {
+              "tag": "r3-invite-heard",
+              "at": 1796818440000,
+              "data": {
+                "action": "r3-chat",
+                "place": "supermarket"
+              }
+            },
+            {
+              "tag": "r3-invite-reply-ready",
+              "at": 1796818440000,
+              "data": 27.835528676892196
+            },
+            {
+              "tag": "choice-presented",
+              "at": 1796818440000,
+              "data": {
+                "node": "invite",
+                "proposedSlot": 1796818740000
+              }
+            },
+            {
+              "tag": "r3-invite-accepted",
+              "at": 1796818440000,
+              "data": {
+                "node": "invite",
+                "score": 3.0918763643107496,
+                "reasons": []
+              }
+            },
+            {
+              "tag": "appointment-adjusted",
+              "at": 1796818740000,
+              "data": {
+                "reason": "rina:protected-action",
+                "old": 1796818740000,
+                "start": 1796818800000
+              }
+            },
+            {
+              "tag": "appointment-started",
+              "at": 1796818800000,
+              "data": {
+                "action": "r3-chat"
+              }
+            },
+            {
+              "tag": "activity-result",
+              "at": 1796819520000,
+              "data": {
+                "action": "r3-chat",
+                "actor": "rina",
+                "phase": "complete",
+                "serial": 87
+              }
+            },
+            {
+              "tag": "activity-result",
+              "at": 1796819520000,
+              "data": {
+                "action": "r3-chat",
+                "actor": "chinatsu",
+                "phase": "complete",
+                "serial": 90
+              }
+            },
+            {
+              "tag": "r3-social-completed",
+              "at": 1796819520000,
+              "data": {
+                "node": "meet",
+                "score": null,
+                "reasons": []
+              }
+            },
+            {
+              "tag": "chain-completed",
+              "at": 1796819520000,
+              "data": {
+                "reason": "done"
+              }
+            }
+          ],
+          "settlement": []
+        },
+        "apart": {
+          "chain": "r3-social-chinatsu-1796925840000-25",
+          "actors": [
+            "chinatsu",
+            "shiori"
+          ],
+          "input": {
+            "actor": "chinatsu",
+            "attributes": {
+              "energy": 13
+            }
+          },
+          "checkpoint": 1796926200000,
+          "places": [
+            "supermarket",
+            null
+          ],
+          "heard": [
+            {
+              "id": "o-54",
+              "order": 54,
+              "at": 1796926200000,
+              "observer": "chinatsu",
+              "tag": "r3-invite-withdrawn",
+              "channel": "notified",
+              "chain": "r3-social-chinatsu-1796925840000-25",
+              "from": null,
+              "source": null,
+              "fact": "f-124"
+            }
+          ],
+          "partnerKnew": false,
+          "partnerStageImmediately": "committed",
+          "partnerAfter": {
+            "stage": "expired",
+            "reason": "约定时段已过，没有见面"
+          },
+          "changed": [
+            {
+              "tag": "r3-invite-heard",
+              "at": 1796925840000,
+              "data": {
+                "action": "r3-chat",
+                "place": "supermarket"
+              }
+            },
+            {
+              "tag": "r3-invite-reply-ready",
+              "at": 1796925840000,
+              "data": 14.95051394694572
+            },
+            {
+              "tag": "choice-presented",
+              "at": 1796925840000,
+              "data": {
+                "node": "invite",
+                "proposedSlot": 1796926140000
+              }
+            },
+            {
+              "tag": "r3-invite-accepted",
+              "at": 1796925840000,
+              "data": {
+                "node": "invite",
+                "score": 0.8290739920327468,
+                "reasons": []
+              }
+            },
+            {
+              "tag": "appointment-adjusted",
+              "at": 1796926140000,
+              "data": {
+                "reason": "active:chinatsu:fresh",
+                "old": 1796926140000,
+                "start": 1796926380000
+              }
+            },
+            {
+              "tag": "r3-invite-withdrawn",
+              "at": 1796926200000,
+              "data": {
+                "by": "chinatsu"
+              }
+            },
+            {
+              "tag": "chain-canceled",
+              "at": 1796926200000,
+              "data": {
+                "reason": "requested"
+              }
+            }
+          ],
+          "normal": [
+            {
+              "tag": "r3-invite-heard",
+              "at": 1796925840000,
+              "data": {
+                "action": "r3-chat",
+                "place": "supermarket"
+              }
+            },
+            {
+              "tag": "r3-invite-reply-ready",
+              "at": 1796925840000,
+              "data": 14.95051394694572
+            },
+            {
+              "tag": "choice-presented",
+              "at": 1796925840000,
+              "data": {
+                "node": "invite",
+                "proposedSlot": 1796926140000
+              }
+            },
+            {
+              "tag": "r3-invite-accepted",
+              "at": 1796925840000,
+              "data": {
+                "node": "invite",
+                "score": 0.8290739920327468,
+                "reasons": []
+              }
+            },
+            {
+              "tag": "appointment-adjusted",
+              "at": 1796926140000,
+              "data": {
+                "reason": "active:chinatsu:fresh",
+                "old": 1796926140000,
+                "start": 1796926380000
+              }
+            },
+            {
+              "tag": "r3-social-blocked",
+              "at": 1796926380000,
+              "data": {
+                "node": "meet",
+                "score": null,
+                "reasons": [
+                  "travel:shiori"
+                ]
+              }
+            },
+            {
+              "tag": "chain-failed",
+              "at": 1796926380000,
+              "data": {
+                "reason": "blocked"
+              }
+            }
+          ],
+          "settlement": []
+        }
+      }
+    }
+  ]
+}
