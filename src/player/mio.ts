@@ -64,7 +64,8 @@ type PlayerPower =
   | {kind:"gift";key:string;quantity:number}
   | {kind:"passage";place:string;closed:boolean;durationMinutes:number};
 
-const errors = { invalid:"模型格式或引用未通过校验",timeout:"超时",unavailable:"服务不可用",interrupted:"上次处理已中断" };
+const errors = { invalid:"模型格式或引用未通过校验",timeout:"超时",unavailable:"服务不可用",interrupted:"上次处理已中断",
+  context_insufficient:"模型的上下文空间装不下这轮必需的内容" };
 const mode = (value: string) => value === "model" ? "真实模型" : "离线示例";
 
 export function mioPlayer(engine: SimulationEngine, definition: ReturnType<typeof createDivineInteraction>,

@@ -21,7 +21,8 @@ const controls = el<HTMLFieldSetElement>("controls");
 const statuses = { applied: "愿望已执行", registered: "机会已登记", impossible: "当前无法满足这个愿望",
   invalid: "方案未通过校验", conflict: "世界已变化，本次未执行", busy: "规划服务繁忙", switched: "存档已切换",
   timeout: "规划超时", unavailable: "规划服务未能完成请求" };
-const reasons = { invalid: "模型格式或引用未通过校验", timeout: "超时", unavailable: "服务不可用", interrupted: "上次处理已中断" };
+const reasons = { invalid: "模型格式或引用未通过校验", timeout: "超时", unavailable: "服务不可用", interrupted: "上次处理已中断",
+  context_insufficient: "模型的上下文空间装不下这轮必需的内容" };
 const req = () => "player-" + session.engine.historySize;
 function render() {
   const { engine, config } = session;

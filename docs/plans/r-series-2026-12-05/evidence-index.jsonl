@@ -8,3 +8,7 @@
 {"task_id":"R6-01","acceptance_id":"AC-08","gate":"engineering","status":"partial","evidence":"tests/r-series-commit.test.ts","coverage":"检查点里的唯一收据与重试；未接真实邀约"}
 {"task_id":"R6-01","acceptance_id":"AC-14","gate":"engineering","status":"partial","evidence":"research/r-integrated/commit-browser.mjs","coverage":"实际 IndexedDB 竞争和双页切换世界后重验（不同/相同时间线 ID）；保持同档重开幂等；未接正式 UI"}
 {"task_id":"R6-01","acceptance_id":"AC-30","gate":"engineering","status":"partial","evidence":"tests/r-series-call-budget.test.ts","coverage":"根与波次账、重启、截止、实际和预占计量；尚未绑定真实调度和观察"}
+{"task_id":"R2-01","acceptance_id":"AC-02","gate":"engineering","status":"partial","evidence":"tests/r-series-recent-dialogue.test.ts","coverage":"本人和同毫秒后续轮隔离、实听资料才出站；其他任务待关联。"}
+{"task_id":"R2-01","acceptance_id":"AC-03","gate":"engineering","status":"partial","evidence":"tests/r-series-recent-dialogue.test.ts","coverage":"超 160 字混合实听的必需分句、原始 Unicode 和来源实际编译，外部代办不出站；预算不足明记 0 实送。完整作者正文接入后再用同一测试补验。"}
+{"task_id":"R2-01","acceptance_id":"AC-04.long-chat","gate":"engineering","status":"partial","evidence":"docs/architecture/r-series-recent-dialogue.md","coverage":"10/30/50/100 完整投影、同语义整轮裁剪、跨日和重开及真实 Edge 测字/3D、模型与观察模式；未接旧档迁移和实际模型容量。"}
+{"task_id":"R2-01","acceptance_id":"AC-34.100-turn","gate":"engineering","status":"partial","evidence":"tests/r-series-recent-dialogue.test.ts","coverage":"同一程序世界三虚拟天 100 连续轮与 1/5/15/30/50/80 锚点；真实模型百分比、延迟和真人不在本证据中。"}

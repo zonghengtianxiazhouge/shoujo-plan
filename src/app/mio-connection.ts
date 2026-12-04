@@ -6,6 +6,7 @@ import { bindWishTask } from "../adapters/wish-task.ts";
 import type { WishFrame } from "../divine/wish-contract.ts";
 import type { bindMioSession } from "./mio-session.ts";
 import type { Task } from "../model/language.ts";
+import type { HistoryMessage } from "../model/history-messages.ts";
 export type Channel = "ordinary" | "wish";
 export type TaskModels = Partial<Record<Task,string>>;
 export type ProviderTask=Task|"plan"|"verify";
@@ -25,11 +26,11 @@ export async function connectOfficial(session: ReturnType<typeof bindMioSession>
     return {provider:{...target,...(effort===undefined?{}:{effort})},
       key:override?.provider ? override.key??"" : key, model:selected||model};
   };
-  const call=async (target:ReturnType<typeof route>,system:string,prompt:string,max:number,signal?:AbortSignal)=>{
+  const call=async (target:ReturnType<typeof route>,system:string,prompt:string,max:number,signal?:AbortSignal,history?:readonly HistoryMessage[])=>{
     try {
       if (!provider && !target.provider.effort && target.provider.baseURL===rootProvider.baseURL && target.provider.protocol==="chat")
-        return await officialCompletion(target.model,target.key,system,prompt,max,signal,relay);
-      return await providerCompletion(target.provider,target.model,target.key,system,prompt,max,signal);
+        return await officialCompletion(target.model,target.key,system,prompt,max,signal,relay,history);
+      return await providerCompletion(target.provider,target.model,target.key,system,prompt,max,signal,undefined,history);
     } catch(e){
       onFailure(e instanceof Error?e.message:"服务不可用");
       throw e;
@@ -46,7 +47,7 @@ export async function connectOfficial(session: ReturnType<typeof bindMioSession>
     try { ok=JSON.parse(result.text)?.ok===true;} catch { /* Keep provider output out of diagnostics. */ }
     if(!ok)throw new Error("模型没有返回要求的 JSON；请检查模型是否支持文本与结构化指令");
   }
-  if(channel==="ordinary") session.ordinary({respond:r=>call(route(r.task),r.system,r.prompt,r.settings.maxOutput,r.signal)},
+  if(channel==="ordinary") session.ordinary({respond:r=>call(route(r.task),r.system,r.prompt,r.settings.maxOutput,r.signal,r.history)},
     Boolean(taskModels.story||taskConnections.story?.model));
   else {
     const cast = Object.fromEntries(Object.entries(session.config.life.actors).map(([id, actor]) => [id, actor.label]));

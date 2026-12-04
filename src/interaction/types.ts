@@ -21,7 +21,7 @@ export type Page = { goalMenu?: {key:string;label:string}[]; day: number; actor:
 export type Mode = "mock" | "model";
 export type Job = { id: string; owner: string; actor: string | null; task: Task; created: number; until: number | null;
   status: "waiting" | "ready" | "running" | "failed" | "done" | "expired"; attempt: number; refs: string[];
-  error: "invalid" | "unavailable" | "timeout" | "interrupted" | null };
+  error: "invalid" | "unavailable" | "timeout" | "interrupted" | "context_insufficient" | null };
 export type Intent = { at: number; topic: string };
 export type InteractionState = { version: 2; timeline: string; since: number; memories: Record<string, Memory[]>;
   turns: Record<string, Turn>; pages: Record<string, Page>; jobs: Record<string, Job>;
@@ -32,6 +32,7 @@ export type MemoryPolicy = { halfLifeDays: number; reinforcement: number; candid
   aliases: string[][]; stopTerms: string[]; recentFraction: number; cueFloor: number; importanceWeight: number; lexicalScale: number;
   strengthWeight: number; relevanceWeight: number; maxChance: number };
 export type InteractionOptions = {
+  readonly rSeriesContext?: { recentTurns: number };
   readonly appraisalRules?: typeof experimentalAppraisal;
   readonly languageRules?: ExpressionMode;
   languageEditions?: Readonly<Record<string,LanguageEdition>>;

@@ -23,6 +23,7 @@ import type { InteractionOptions, InteractionState, Job, Mode } from "./types.ts
 import { appraisalCue, experimentalAppraisal } from "./appraisal.ts";
 import type { AppraisalFallback } from "./appraisal.ts";
 import { canKeepSilent, compileExpression, initiativeRefs } from "./expression-context.ts";
+import { recentDialogue } from "./recent-dialogue.ts";
 
 export function packet(s: InteractionState, config: InteractionOptions, j: Job, engine?: SimulationEngine): ModelInput {
   const task = j.task;
@@ -42,14 +43,28 @@ export function packet(s: InteractionState, config: InteractionOptions, j: Job, 
   if (task === "understand") return config.cards?.[t.actor] ? hearingPacket(t.input!) : {task, data:{original:t.input}};
   const frame = t.frame!;
   const card = config.cards?.[t.actor];
-  const visible = config.actorClaimView ? speakerFrame(s,config,frame,t.actor,j.created,engine) : frame;
+  const history = config.rSeriesContext && recentDialogue(s,t.id,j.created,config.rSeriesContext.recentTurns);
+  const visible = config.actorClaimView ? speakerFrame(s,config,frame,t.actor,j.created,engine,Boolean(history)) : frame;
   // Derive tone from the original freeze; the projected relationship vocabulary
   // does not alter trust or the expression clause available at the time.
   const profile = card ? dialogueProfile(card,frame.profile) : [...frame.profile];
   if (config.actorClaimView) profile[8]=visible.profile[8]!;
   const reaction = t.receipt?.appraisal && appraisalCue(t.receipt.appraisal);
-  return { task, data: compileExpression(config,t,{ ...visible, profile,
-    ...speechInput(t.input, t.choice || t.receipt?.chain ? undefined : t.receipt?.scope),
+  const input = history && t.receipt?.scope === "outside" ? { input:null, outside:true } :
+    speechInput(t.input, !history && (t.choice || t.receipt?.chain) ? undefined : t.receipt?.scope);
+  const view = history ? (() => {
+    const ids = new Set([t.id,...history.exchanges.map(e => e.turnId)]);
+    const repeated = new Set(s.memories[t.actor]!.filter(m =>
+      (m.source === "heard" || m.source === "reply") && ids.has(m.original)).map(m => m.ref));
+    const { text:_, ...observed } = history.current ?? {};
+    return { profile, evidence:visible.evidence.filter(e => !repeated.has(e.ref)),
+      rSeriesHistory:history.exchanges, rSeriesHistoryTarget:history.target,
+      currentExchange:{ actor:t.actor,initiator:t.input===null?t.actor:"external-voice",
+        observed:history.current?observed:null },
+      rSeriesRequiredEvidence:Boolean(t.choice || t.receipt?.chain || Object.hasOwn(input,"personalRemainder")) };
+  })() : { ...visible, profile };
+  return { task, data: compileExpression(config,t,{ ...view,
+    ...input,
     ...(config.actorClaimView ? {speakerKnowledge:1} : {}),
     topic:config.actorClaimView ? conversationTopic(t.topic) : t.topic,
     receipt:t.receipt?.disposition ?? (config.actorClaimView ? "主动开口" : "主动与神明说话"),
@@ -151,7 +166,7 @@ function applyResult(life: LifeConfig, config: InteractionOptions, ctx: Simulati
 }
 
 export function changeWork(life: LifeConfig, config: InteractionOptions, ctx: SimulationContext, s: InteractionState, raw: Json) {
-  const o = row(raw, "op id task attempt timeline refs value error mode actor appraisalFallback", "任务回执");
+  const o = row(raw, "op id task attempt timeline refs value error mode actor appraisalFallback historyFit", "任务回执");
   if (o.timeline !== s.timeline) return;
   if (o.op === "contact") {
     row(raw, "op actor timeline", "上线重判");
@@ -168,11 +183,15 @@ export function changeWork(life: LifeConfig, config: InteractionOptions, ctx: Si
     return;
   }
   if (o.op === "claim") {
-    row(raw, "op id task attempt timeline refs", "领取任务");
+    row(raw, "op id task attempt timeline refs historyFit", "领取任务");
     if (!eligible(s,j,ctx.nowMs)) return;
     const allowed = allowedRefs(s,j);
     if (!Array.isArray(o.refs) || o.refs.some(r => typeof r !== "string" || !allowed.includes(r)) ||
         o.refs.length !== new Set(o.refs).size) throw new Error("非法证据范围");
+    if (o.historyFit !== undefined) {
+      if (!config.rSeriesContext || j.task !== "express") throw new Error("该任务不使用近期交流窗口");
+      ctx.note("r-series.history-fit",{ owner:j.owner,attempt:j.attempt+1,fit:o.historyFit });
+    }
     j.refs = o.refs as string[];
     j.attempt++;
     j.status = "running";
@@ -182,7 +201,8 @@ export function changeWork(life: LifeConfig, config: InteractionOptions, ctx: Si
   if (o.op === "fail") {
     row(raw, "op id task attempt timeline error", "任务失败");
     const reason = o.error as Job["error"];
-    if (!reason || !["invalid","unavailable","timeout","interrupted"].includes(reason)) throw new Error("无效失败类别");
+    if (!reason || !(["invalid","unavailable","timeout","interrupted"].includes(reason) ||
+        reason === "context_insufficient" && config.rSeriesContext && j.task === "express")) throw new Error("无效失败类别");
     j.status = "failed"; j.error = reason;
   } else if (o.op === "result") {
     row(raw, "op id task attempt timeline value mode appraisalFallback", "提交结果");

@@ -26,6 +26,23 @@ test('invalid provider, message, capability and request size stop before transpo
     completion({...chat,tools:[]}),completion({...chat,model:'a'.repeat(193)}),
     completion({...chat,messages:[{role:'system',content:'界'.repeat(100000)},{role:'user',content:'test'}]})]) assert.throws(()=>prepare(p));
 });
+test('authorized history stays bounded text, with a final current user entry',()=>{
+  const user={role:'user',content:'前一轮原话𠮷'};
+  const actor={role:'assistant',content:'原样回复'};
+  const messages=Array.from({length:100},()=>[user,actor]).flat().concat({role:'user',content:'current'});
+  const byProtocol={
+    chat:{...chat,messages:[chat.messages[0],...messages]},
+    responses:{model:'m',input:messages,instructions:'s',store:false,max_output_tokens:2048},
+    anthropic:{model:'m',system:'s',messages,max_tokens:128},
+  };
+  for (const [protocol,body] of Object.entries(byProtocol)) {
+    assert.deepEqual(JSON.parse(prepare(completion(body,{protocol})).init.body),body);
+  }
+  for (const tail of [[actor],[{role:'system',content:'out of role'},user],[{...user,tool_calls:[]}],
+    [{...user,content:[{type:'image_url'}]}],Array(202).fill(user)]) {
+    assert.throws(()=>prepare(completion({...byProtocol.responses,input:[user,...tail]},{protocol:'responses'})));
+  }
+});
 test('only exact provider+protocol sessions are approved; reset drops them',async()=>{
   const prompts=[],requests=[];
   const host=createModelHost({consent:async(base,p)=>{prompts.push([base,p]);return true;},

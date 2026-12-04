@@ -31,18 +31,23 @@ function completionBody(protocol, raw) {
   let b;
   try { b = JSON.parse(raw); } catch { throw Error(BAD); }
   check(record(b) && string(b.model) && modelId.test(b.model));
-  const validMessages = roles => Array.isArray(b.messages) && b.messages.length === roles.length &&
-    b.messages.every((m,i) => keys(m,['role','content']) && m.role === roles[i] && string(m.content));
+  // Up to 100 historical game exchanges (two text messages each) and
+  // the current user entry. Only Chat Completions has an initial system row.
+  const validMessages = (rows,system=false) => Array.isArray(rows) &&
+    rows.length > Number(system) && rows.length <= 201 + Number(system) &&
+    rows[Number(system)]?.role === 'user' && rows.at(-1)?.role === 'user' &&
+    rows.every((m,i) => keys(m,['role','content']) && string(m.content) &&
+      (system && i === 0 ? m.role === 'system' : ['user','assistant'].includes(m.role)));
   if (protocol === 'responses') {
     check(keys(b,['model','instructions','input','max_output_tokens','store','reasoning']) &&
-      string(b.input) && string(b.instructions) && tokens(b.max_output_tokens) && b.store === false);
+      (string(b.input) || validMessages(b.input)) && string(b.instructions) && tokens(b.max_output_tokens) && b.store === false);
   } else if (protocol === 'anthropic') {
     check(keys(b,['model','system','messages','max_tokens','thinking','output_config']) &&
-      string(b.system) && validMessages(['user']) && tokens(b.max_tokens));
+      string(b.system) && validMessages(b.messages) && tokens(b.max_tokens));
   } else {
     check(keys(b,['model','messages','stream','max_tokens','max_completion_tokens',
       'reasoning','reasoning_effort','enable_thinking','thinking','temperature','response_format']) &&
-      validMessages(['system','user']) && b.stream === false &&
+      validMessages(b.messages,true) && b.stream === false &&
       has(b,'max_tokens') !== has(b,'max_completion_tokens') && tokens(b.max_tokens ?? b.max_completion_tokens));
   }
   for (const k of ['reasoning','output_config']) if (has(b,k)) {

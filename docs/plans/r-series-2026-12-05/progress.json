@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "planVersion": "1.0",
-  "branch": "codex/r6-01-foundations",
+  "branch": "codex/r2-01-context",
   "baseSha": "3b73e1998fbb7baef7ccd3f2c9164487f1ca0e6c",
   "runBudget": { "stage": "local", "networkModelRequests": 0, "newPurchaseOrSubscription": false },
   "tasks": [
@@ -28,6 +28,18 @@
       "downstream": ["R2-01 角色任务的证据和权限接入", "R3-01 真实邀约使用持久写入门", "R6-04 真实请求与虚拟日预算"],
       "review_followup": "Dot 在前一版本检出旧页回执越过权威检查点；已实机复现并修复，待 Dot 复核新版。",
       "next_action": "R2-01 完整历史投影；保留默认旧路径"
+    },
+    {
+      "id": "R2-01",
+      "implementation": "implemented",
+      "engineering": "passed",
+      "model": "not_applicable",
+      "human": "not_applicable",
+      "review": "ready",
+      "overall": "review_ready",
+      "evidence_refs": ["docs/architecture/r-series-recent-dialogue.md", "tests/r-series-recent-dialogue.test.ts", "research/r-integrated/recent-dialogue-browser.mjs"],
+      "downstream": ["R2-02 人格视图", "R2-04 真实模型与所有者长聊验收", "R4 窗口外提取", "R6-03 旧档迁移", "R6-04 真实容量与计量"],
+      "next_action": "node research/r-integrated/plan.mjs R2-02"
     }
   ],
   "blockers": {}
