@@ -18,15 +18,15 @@
     },
     {
       "id": "R6-01",
-      "implementation": "in_progress",
-      "engineering": "pending",
+      "implementation": "implemented",
+      "engineering": "passed",
       "model": "not_applicable",
       "human": "not_applicable",
-      "review": "not_started",
-      "overall": "implementing",
-      "evidence_refs": ["docs/architecture/r-series-foundations.md", "research/r-integrated/commit-browser.mjs"],
-      "remaining": ["角色任务的版本与权限接入", "真实邀约使用持久写入门", "波次和根机会账本"],
-      "next_action": "接原 turn 和 speech scope 构建 R2-01 完整历史投影；保留默认旧路径"
+      "review": "ready",
+      "overall": "review_ready",
+      "evidence_refs": ["docs/architecture/r-series-foundations.md", "research/r-integrated/commit-browser.mjs", "tests/r-series-call-budget.test.ts"],
+      "downstream": ["R2-01 角色任务的证据和权限接入", "R3-01 真实邀约使用持久写入门", "R6-04 真实请求与虚拟日预算"],
+      "next_action": "R2-01 完整历史投影；保留默认旧路径"
     }
   ],
   "blockers": {}

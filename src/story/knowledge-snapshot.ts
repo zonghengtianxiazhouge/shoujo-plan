@@ -4,7 +4,7 @@ import { storyView } from "./runtime.ts";
 import type { Observation } from "./types.ts";
 
 export type StoryKnowledgeRef = Readonly<{
-  branchId: string; actorId: string; virtualTime: number; journalCursor: number; observationCursor: number;
+  version:1; branchId: string; actorId: string; virtualTime: number; journalCursor: number; observationCursor: number;
 }>;
 type Claim = Readonly<{
   ref: string; learnedAt: number; tag: string; channel: Observation["channel"]; from: string | null;
@@ -16,7 +16,7 @@ type Claim = Readonly<{
 export function freezeStoryKnowledge(engine: SimulationEngine, branch: TimelineOrigin, actorId: string) {
   const state = storyView(engine);
   const ref: StoryKnowledgeRef = Object.freeze({
-    branchId:branch.id, actorId, virtualTime:engine.nowMs, journalCursor:engine.historySize,
+    version:1,branchId:branch.id, actorId, virtualTime:engine.nowMs, journalCursor:engine.historySize,
     observationCursor:state.nextObservation,
   });
   const received = state.observations
