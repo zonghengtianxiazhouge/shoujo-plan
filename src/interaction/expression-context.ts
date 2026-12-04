@@ -27,12 +27,15 @@ export function initiativeRefs(s:InteractionState, turn:Turn, at:number) {
 
 export function canKeepSilent(config: InteractionOptions, turn: Turn, s?:InteractionState, job?:Job) {
   const edition = config.languageEditions?.[turn.actor];
-  if (config.languageRules!=="intent" || !edition) return false;
-  if (turn.input===null) return edition.contextVersion===2 && Boolean(s && job &&
+  const research=config.expressionRevision==="r24";
+  if (!research && (config.languageRules!=="intent" || !edition)) return false;
+  if (turn.input===null) return (research || edition?.contextVersion===2) && Boolean(s && job &&
     !initiativeRefs(s,turn,job.created).some(ref=>job.refs.includes(ref)));
   const scope = turn.receipt?.scope;
   return !turn.choice && !turn.receipt?.chain && scope!==undefined &&
-    scope!=="outside" && scope!=="past" && (typeof scope==="string" || !scope.past?.length);
+    scope!=="outside" && scope!=="past" && (typeof scope==="string" || !scope.past?.length) &&
+    (!research || (turn.receipt?.appraisal?.dimensions.pressure??0)>0 ||
+      Boolean(turn.frame && frozenAffect(turn.frame.profile).emotion==="低落"));
 }
 
 function reliableSignals(turn:Turn, data:ModelInput["data"]): Meaning[] {

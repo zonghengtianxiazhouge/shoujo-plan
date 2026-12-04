@@ -1,11 +1,11 @@
 import { storyPlannerInstructions } from "./story-planner.ts";
-import { impressionInstructions } from "./self-impression.ts";
+import { impressionInstructions, revisedImpressionInstructions } from "./self-impression.ts";
 import type { ModelPort, ModelResponse } from "./port.ts";
 import { instructions as currentInstructions, tasks } from "./language.ts";
 import type { Task, ModelInput } from "./language.ts";
 import type { Json } from "../core/json.ts";
-import { isPersonaExpression, personaInstructions as currentPersonaInstructions } from "./persona-expression.ts";
-import { scopeInstructions, visibleSpeechInput } from "./speech-scope.ts";
+import { isPersonaExpression, revisedPersonaInstructions, personaInstructions as currentPersonaInstructions } from "./persona-expression.ts";
+import { revisedScopeInstructions, scopeInstructions, visibleSpeechInput } from "./speech-scope.ts";
 import { row } from "../story/schema.ts";
 import { json } from "../core/json.ts";
 export type { ModelInput } from "./language.ts";
@@ -36,7 +36,8 @@ export function readModelConfig(value: unknown): ModelConfig {
   return config;
 }
 
-export type TaskRequest = ModelInput & { prompt: string; system: string; settings: ModelSettings; signal?: AbortSignal };
+export type TaskRequest = ModelInput & { prompt: string; system: string; settings: ModelSettings; signal?: AbortSignal;
+  diagnostics?: {personaViewFallback:string[]} };
 export type TaskResult = ModelResponse & { usage?: { input: number; output: number } };
 export interface TaskPort extends ModelPort<TaskRequest, TaskResult> {}
 
@@ -79,12 +80,15 @@ export function requestFor(config: ModelConfig, input: ModelInput, render?:Syste
   const settings = settingsFor(config, input.task);
   // Re-project after every attempted budget cut; the optional clue is only
   // available if the evidence row will actually reach the service.
-  const data = isPersonaExpression(input) ? visibleInitiative(visibleSpeechInput(input.data)) : input.data;
+  const revised = input.data.expressionRevision === "r24";
+  const data = isPersonaExpression(input) ? visibleInitiative(revised ? input.data : visibleSpeechInput(input.data)) : input.data;
   const base = input.task === "daily" && Array.isArray(data.goalMenu) ? instructions.daily +
     ' 可选附加 goal 字段。仅当当天本人亲历或实际获知的证据与某目标相关时，用 {"key":"goalMenu 中的 key","ref":"本人 evidence 中的一条 ref"} 提议今后想试的事，也可省略或写 null。目标由本人之后决定。' :
     input.task === "story" && data.planner ? storyPlannerInstructions :
-    input.task === "understand" && input.data.scopeVersion === 1 ? instructions.understand + scopeInstructions :
-    isPersonaExpression(input) ? (data.unconfirmedPast === true ? impressionInstructions : personaInstructions) : instructions[input.task];
+    input.task === "understand" && (input.data.scopeVersion === 1 || input.data.scopeVersion === 2) ?
+      instructions.understand + (input.data.scopeVersion === 2 ? revisedScopeInstructions : scopeInstructions) :
+    isPersonaExpression(input) ? (data.unconfirmedPast === true ? (revised?revisedImpressionInstructions:impressionInstructions) :
+      revised ? revisedPersonaInstructions : personaInstructions) : instructions[input.task];
   const scoped = data.speakerKnowledge === 1 && (input.task === "daily" || input.task === "express") ?
     base + " 不预设对方是谁。对方自称或声称做过什么、我先前的对白都只是说法；可相信、怀疑或不置评，不能据此认定身份或因果。资料只足以说明所感知的变化时，不补施加者、方式、天气种类或金额。" : base;
   const appraised = input.task === "express" && typeof data.appraisalCue === "string" ?
@@ -95,7 +99,9 @@ export function requestFor(config: ModelConfig, input: ModelInput, render?:Syste
       (data.fictionalExamples ? " fictionalExamples 是没发生过的虚构片段，只借表达方法，不照抄或把片段当回忆。" : "") +
       (data.expressionIntent ? " expressionIntent 是并存、可能相反的表达倾向，不是命令，也不必在对白中逐项表现。想结束可以简短收住。" : "") +
       (data.mayKeepSilent === true ? ' 如果此刻确实一句也不想说，可以只返回 {"silence":true}。' : "") : appraised;
-  const prompt = JSON.stringify(data), effective = render?.(data,system) ?? system;
+  const finalSystem=revised && data.r2Context!==1 && data.r2Context!==2 && data.mayKeepSilent===true ?
+    system+' 如果此刻确实一句也不想说，可以只返回 {"silence":true}。':system;
+  const prompt = JSON.stringify(data), effective = render?.(data,finalSystem) ?? finalSystem;
   // UTF-8 bytes conservatively bound content tokens. Reserve an envelope allowance.
   if (new TextEncoder().encode(effective + prompt).length + 64 > settings.inputBudget) throw new Error("输入超过上下文预算");
   return { ...input, data, system:effective, prompt, settings };

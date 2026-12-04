@@ -20,7 +20,7 @@ export async function freeze() {
   try {
     const archive=join(root,"source.tar");
     assert.ok(git("show",source58+":"+file+"frozen.mjs").includes('const pin = "'+source57+'"'));
-    git("archive","-o",archive,source57,"src","package.json","research/r21/fixtures.mjs");
+    git("archive","-o",archive,source57,"src","package.json","research/r21/fixtures.mjs","research/r2/spoken-v01.mjs");
     execFileSync("tar",["-xf",archive,"-C",root]);
     writeFileSync(join(root,"treatments.mjs"),git("show",source58+":"+file+"treatments.mjs"));
     return {load,close};

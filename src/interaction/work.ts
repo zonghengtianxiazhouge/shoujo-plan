@@ -1,4 +1,4 @@
-import { acceptsImpression, solelyPersonalPast } from "../model/self-impression.ts";
+import { acceptsBoundedRecollection, acceptsImpression, solelyPersonalPast } from "../model/self-impression.ts";
 import { hearingPacket, recordedHearing, speechInput } from "../model/speech-scope.ts";
 import { dailyReflection } from "./reflection.ts";
 import type { SimulationEngine } from "../core/engine.ts";
@@ -39,7 +39,8 @@ export function packet(s: InteractionState, config: InteractionOptions, j: Job, 
       ...(page.goalMenu ? {goalMenu:page.goalMenu} : {}) } };
   }
   const t = s.turns[j.owner]!;
-  if (task === "understand") return config.cards?.[t.actor] ? hearingPacket(t.input!) : {task, data:{original:t.input}};
+  if (task === "understand") return !config.cards?.[t.actor] ? {task, data:{original:t.input}} :
+    config.expressionRevision === "r24" ? {task,data:{original:t.input,scopeVersion:2}} : hearingPacket(t.input!);
   const frame = t.frame!;
   const card = config.cards?.[t.actor];
   const visible = config.actorClaimView ? speakerFrame(s,config,frame,t.actor,j.created,engine) : frame;
@@ -115,7 +116,7 @@ function applyResult(life: LifeConfig, config: InteractionOptions, ctx: Simulati
   if (j.task === "understand") {
     const turn = s.turns[j.owner]!;
     if (config.cards?.[turn.actor] && raw && typeof raw === "object" && Object.hasOwn(raw, "scope")) {
-      const {items, scope} = recordedHearing(raw, turn.input!);
+      const {items, scope} = recordedHearing(raw, turn.input!,config.expressionRevision === "r24");
       settleHeard(life, config, ctx, s, turn, items, mode === "model" ? "model" : "program", scope);
       turn.receipt!.scope = scope;
     } else {
@@ -133,7 +134,8 @@ function applyResult(life: LifeConfig, config: InteractionOptions, ctx: Simulati
       const value = row(raw,"perspective text refs","当时的主观判断");
       const spoken = voice({text:value.text!, refs:value.refs!}, []);
       if (!config.cards?.[t.actor] || t.choice || t.receipt?.chain || !solelyPersonalPast(t.receipt?.scope) ||
-          j.refs.length || value.perspective !== "self-impression" || !acceptsImpression(spoken.text,t.input!))
+          j.refs.length || value.perspective !== "self-impression" ||
+          !(acceptsImpression(spoken.text,t.input!) || config.expressionRevision==="r24"&&acceptsBoundedRecollection(spoken.text,t.input!)))
         throw Error("主观回忆超出本轮范围");
       t.reply = {...spoken,at:ctx.nowMs,mode,perspective:"self-impression"};
     } else {

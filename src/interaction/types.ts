@@ -9,7 +9,8 @@ import type { ExpressionMode, LanguageEdition } from "./expression-context.ts";
 export type Memory = { ref: string; actor: string; timeline: string; at: number; source: "claim" | "activity" | "heard" | "reply" | "summary";
   original: string; text: string; importance: number; strength: number; lastRecall: number | null };
 export type Roll = { ref: string; chance: number; draw: number };
-export type Frame = { profile: string[]; recent: { player: string; reply: string }[]; evidence: Evidence[] };
+export type Frame = { profile: string[]; recent: { player: string; reply: string }[]; evidence: Evidence[];
+  r24?:{practice:string[];relations:Record<string,number>} };
 export type Choice = { type: "offer"; key: string } | { type: "relay"; to: string; observation: string };
 export type Receipt = { scope?: SpeechScope; appraisal?: EnhancedAppraisal; at: number; meanings: Meaning[]; disposition: string; moodChange: number; trustChange: number;
   dependencyChange?: number; chain: string | null };
@@ -32,6 +33,7 @@ export type MemoryPolicy = { halfLifeDays: number; reinforcement: number; candid
   aliases: string[][]; stopTerms: string[]; recentFraction: number; cueFloor: number; importanceWeight: number; lexicalScale: number;
   strengthWeight: number; relevanceWeight: number; maxChance: number };
 export type InteractionOptions = {
+  readonly expressionRevision?: "r24";
   readonly appraisalRules?: typeof experimentalAppraisal;
   readonly languageRules?: ExpressionMode;
   languageEditions?: Readonly<Record<string,LanguageEdition>>;

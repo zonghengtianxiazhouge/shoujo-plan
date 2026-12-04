@@ -96,6 +96,55 @@ export function impressionFrom(raw: Json, question: string): Impression {
   return {text:spoken,refs:[],perspective:"self-impression"};
 }
 
+// Only subjective uncertainty/withholding, not a claim about what happened.
+// A subordinate unknown detail may be repeated literally (e.g. 丢了什么);
+// verbs or modifiers invented in the answer are not admitted.
+export function acceptsBoundedRecollection(text: string, question: string) {
+  const line=text.trim().replace(/^(?:嗯|唔|呃)[，、… ]*/u,"").replace(/[。！？!?…～~]+$/u,"");
+  const uncertain=/^(?:我)?(?:也|还是|有点)?(?:不想说|不愿意说|说不准|说不清(?:楚)?|不(?:太)?确定|不知道|没(?:什么|有)?印象|没记住|记不清(?:楚)?|不(?:太)?记得|想不起来(?:了)?|没法说)(?:啊|吧|呢|了)?$/u;
+  if (uncertain.test(line)) return true;
+  const chunks=line.split(/[，。？！!?；;…]+/u).filter(Boolean);
+  if(chunks.length>=2 && chunks.length<=3){
+    const topic=chunks[0]!, rest=chunks.slice(1);
+    const normalize=(s:string)=>s.replace(/^(?:你说的|你|我们|咱俩|咱们)/u,"").replace(/有没有|去没去|不是|有没有过|什么|啥|(?:一)?本(?=书)|这件事|的事|事情|了吗|吗/gu,"")
+      .replace(/[^\p{Script=Han}a-z0-9]/giu,"");
+    const ownUnknown=rest.every(phrase=>uncertain.test(phrase) ||
+      /^(?:我)?不(?:太)?记得具体(?:是什么时候|聊了什么)(?:、聊了什么)?了?$/u.test(phrase) && question.includes("第一次聊天"));
+    const phrase=normalize(topic);
+    if(ownUnknown && phrase.length>=3 &&
+      /(?:吗|什么|有没有|去没去|的事|这件事|^你说的)/u.test(topic) &&
+      normalize(question).includes(phrase))return true;
+  }
+  const tail=/^(?:我)?(?:不太记得|不记得|记不清楚?|没记住)(.+?)(?:了|啊|吧|呢)?$/u.exec(line)?.[1];
+  const aspect=(s:string)=>s.replace(/[的着了](?=什么)/gu,"");
+  const knownDetail=/^(?:我)?(?:不太清楚|不清楚|不确定|不知道|不太记得|不记得)(.{2,26}?)(?:了|啊|吧|呢)?$/u.exec(line)?.[1];
+  if(knownDetail){
+    const normalize=(s:string)=>aspect(s).replace(/有没有|是否|是不是|没有|没/u,"").replace(/跟|与/gu,"和");
+    if(/有没有|是否|是不是/u.test(knownDetail) && !/[，。！？!?；;、]/u.test(knownDetail) &&
+       normalize(question).includes(normalize(knownDetail)))return true;
+  }
+  return Boolean(tail && tail.length<=36 && !/[，。！？!?；;、]/u.test(tail) &&
+    (/^(?:这件事|那件事|这回事|那回事|具体细节|说过这事|有这回事|说过这话)$/u.test(tail) ||
+      Boolean(/^(?:(?:我们|咱们|咱俩))?第一次聊天(?:的(?:具体)?(?:内容|细节))?$/u.test(tail)&&question.includes("第一次聊天")) ||
+      !/^(?:是|不是|有|没有|没)/u.test(tail) && aspect(question).includes(aspect(tail)) &&
+      /(?:什么|谁|哪[个本件里天次]|怎么|如何|多少|几点|多久)/u.test(tail)));
+}
+
+export const revisedImpressionInstructions =
+  '你就是朝仓澪本人。对方问的具体往事没有本人可用证据。只返回 JSON {"impression":"一句自己的话"}。' +
+  '自然说不记得、不确定或者不想谈，可以提起问题里的对象和时间，但不能确认也不能否认未经证实的事，不补原因、不补他人隐私。';
+
+export const r24Impression = (raw: Json, question:string): Impression => {
+  const value=raw && typeof raw==="object" && !Array.isArray(raw) ? raw : {};
+  const keys=Object.keys(value);
+  const text=keys.length===1 && typeof value.impression==="string" ? value.impression :
+    keys.every(k=>k==="say"||k==="refs") && typeof value.say==="string" &&
+      (value.refs===undefined||Array.isArray(value.refs)&&!value.refs.length) ? value.say : undefined;
+  if (!text || !acceptsBoundedRecollection(text,question) && !acceptsImpression(text,question))
+    throw Error("未确认回忆没有通过主观表述校验");
+  return {text,refs:[],perspective:"self-impression"};
+};
+
 export function parseImpression(text: string): Json {
   try { return modelJson(text); }
   catch {

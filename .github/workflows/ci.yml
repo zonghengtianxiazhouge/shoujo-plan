@@ -32,6 +32,12 @@ jobs:
       - run: npm run test:p0-browser
       - run: npm run test:p1-browser
       - run: node research/r23/browser-replay.mjs
+      - run: node research/r24/browser.mjs
+      - uses: actions/upload-artifact@v6
+        with:
+          name: shoujo-r24-expression-experiment
+          path: dist/r24/index.html
+          if-no-files-found: error
       - uses: actions/upload-artifact@v6
         with:
           name: shoujo-r23-persona-experiment

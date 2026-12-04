@@ -23,7 +23,7 @@ import { experimentalAppraisal } from "./appraisal.ts";
 export function createInteractionRegistry(life: LifeConfig, stories: StoryOptions, config: InteractionOptions) {
   validateOptions(life,config);
   const current = stories.presentationLife ?? stories.resolveLife ?? (() => life);
-  const versions = [life.id,config.appraisalRules === experimentalAppraisal ? experimentalAppraisal : "",
+  const versions = [life.id,config.appraisalRules === experimentalAppraisal ? experimentalAppraisal : "",config.expressionRevision,
     config.languageRules ? `r2.${Object.values(config.languageEditions!)[0]!.version}.${config.languageRules}` : ""].filter(Boolean);
   const ruleset = versions.length > 1 ? {...life,id:versions.join(".")} : life;
   const reg = createStoryRegistry(ruleset, stories, {

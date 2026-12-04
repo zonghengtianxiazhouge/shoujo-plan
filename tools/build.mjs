@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { cp, mkdir, readFile, writeFile } from "node:fs/promises";
 import { build } from "esbuild";
+import { loadMaterials } from "../research/r24/materials.mjs";
 
 const read = path => readFile(new URL(path, import.meta.url), "utf8");
 const css = (await Promise.all(["tokens", "style", "text-shell", "town-map", "settings", "opening", "discovery", "powers"].map(name => read(`../src/player/${name}.css`)))).join("\n");
@@ -17,17 +18,20 @@ const options = {
 };
 await mkdir("dist/debug", { recursive: true });
 await mkdir("dist/r23", { recursive: true });
+await mkdir("dist/r24", { recursive: true });
 const life = process.argv.includes("--3d");
 for (const [entry, page, target] of [
   ["src/app/entry.ts", "../src/player/index.html", "dist/index.html"],
   ["src/app/browser.ts", "../src/app/index.html", "dist/debug/index.html"],
   ["src/app/persona-v2-entry.ts", "../src/player/index.html", "dist/r23/index.html"],
+  ["src/app/r24-entry.ts", "../src/player/index.html", "dist/r24/index.html"],
   ...(life ? [
     ["src/life3d/entry.ts", "../src/player/index.html", "dist/life.html"],
     ["src/life3d/studio.ts", "../src/life3d/studio.html", "dist/studio.html"],
   ] : []),
 ]) {
-  const {outputFiles:[bundle]}=await build({...options, entryPoints:[entry]});
+  const define=target==="dist/r24/index.html"?{R24_AUTHOR_MATERIALS:JSON.stringify(await loadMaterials())}:undefined;
+  const {outputFiles:[bundle]}=await build({...options, entryPoints:[entry], define});
   let shell=await read(page), style=css;
   if (target==="dist/life.html") {
     // Only the WebGL edition decodes embedded GLB textures via Blob URLs.

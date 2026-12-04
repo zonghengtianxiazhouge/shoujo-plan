@@ -6,6 +6,7 @@ import { bindWishTask } from "../adapters/wish-task.ts";
 import type { WishFrame } from "../divine/wish-contract.ts";
 import type { bindMioSession } from "./mio-session.ts";
 import type { Task } from "../model/language.ts";
+import { hearingFormat, r24Effort, r24Model } from "../model/r24-contract.ts";
 export type Channel = "ordinary" | "wish";
 export type TaskModels = Partial<Record<Task,string>>;
 export type ProviderTask=Task|"plan"|"verify";
@@ -25,11 +26,13 @@ export async function connectOfficial(session: ReturnType<typeof bindMioSession>
     return {provider:{...target,...(effort===undefined?{}:{effort})},
       key:override?.provider ? override.key??"" : key, model:selected||model};
   };
-  const call=async (target:ReturnType<typeof route>,system:string,prompt:string,max:number,signal?:AbortSignal)=>{
+  const study=session.expressionRevision==="r24";
+  const call=async (target:ReturnType<typeof route>,system:string,prompt:string,max:number,signal?:AbortSignal,task?:ProviderTask)=>{
     try {
       if (!provider && !target.provider.effort && target.provider.baseURL===rootProvider.baseURL && target.provider.protocol==="chat")
         return await officialCompletion(target.model,target.key,system,prompt,max,signal,relay);
-      return await providerCompletion(target.provider,target.model,target.key,system,prompt,max,signal);
+      return await providerCompletion(target.provider,target.model,target.key,system,prompt,max,signal,fetch,
+        study?{format:task==="understand"?hearingFormat:{type:"json_object"}}:undefined);
     } catch(e){
       onFailure(e instanceof Error?e.message:"服务不可用");
       throw e;
@@ -37,6 +40,9 @@ export async function connectOfficial(session: ReturnType<typeof bindMioSession>
   };
   const kinds:ProviderTask[]=channel==="ordinary"?["understand","express","daily",...(taskModels.story||taskConnections.story?.model||taskConnections.story?.provider?["story" as const]:[])]:["plan","verify"];
   const targets=kinds.map(route);
+  if(study && targets.some(t=>t.model!==r24Model||t.provider.effort!==r24Effort||
+      t.provider.protocol!=="responses"||t.provider.baseURL.replace(/\/+$/u,"")!=="https://api.openai.com/v1"))
+    throw Error("R2.4 只允许 OpenAI / gpt-6-luna / xhigh；其他服务请在正式入口使用。");
   for (const target of targets) validateProviderEffort(target.provider,target.model);
   // Keep authentication and endpoint pairs isolated. Probe identical routes only once.
   const unique=new Map(targets.map(target=>[JSON.stringify(target),target]));
@@ -46,7 +52,7 @@ export async function connectOfficial(session: ReturnType<typeof bindMioSession>
     try { ok=JSON.parse(result.text)?.ok===true;} catch { /* Keep provider output out of diagnostics. */ }
     if(!ok)throw new Error("模型没有返回要求的 JSON；请检查模型是否支持文本与结构化指令");
   }
-  if(channel==="ordinary") session.ordinary({respond:r=>call(route(r.task),r.system,r.prompt,r.settings.maxOutput,r.signal)},
+  if(channel==="ordinary") session.ordinary({respond:r=>call(route(r.task),r.system,r.prompt,r.settings.maxOutput,r.signal,r.task)},
     Boolean(taskModels.story||taskConnections.story?.model));
   else {
     const cast = Object.fromEntries(Object.entries(session.config.life.actors).map(([id, actor]) => [id, actor.label]));

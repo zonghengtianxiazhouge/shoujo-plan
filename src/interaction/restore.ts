@@ -1,5 +1,5 @@
 import { isImpressionExchange } from "./memory.ts";
-import { acceptsImpression, solelyPersonalPast } from "../model/self-impression.ts";
+import { acceptsBoundedRecollection, acceptsImpression, solelyPersonalPast } from "../model/self-impression.ts";
 import { readScope, recordedHearing } from "../model/speech-scope.ts";
 import { isClosedAnswer } from "../model/persona-expression.ts";
 import { DAY_MS } from "../core/clock.ts";
@@ -132,7 +132,15 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
   }
   for (const id of Object.keys(s.memories)) actor(id);
   const frame = (f: Frame, who: string, at: number, min: number) => {
-    row(json(f), "profile recent evidence", "冻结上下文");
+    row(json(f), "profile recent evidence r24", "冻结上下文");
+    if(f.r24!==undefined){
+      row(json(f.r24),"practice relations","冻结的人物习惯与关系");
+      check(config.expressionRevision==="r24" && Array.isArray(f.r24.practice) &&
+        f.r24.practice.length===new Set(f.r24.practice).size && f.r24.practice.every(key=>life.personal?.[who]?.practices.some(p=>p.key===key)) &&
+        f.r24.relations && !Array.isArray(f.r24.relations) && Object.entries(f.r24.relations).every(([key,v])=>
+          key!==who && Object.hasOwn(life.actors,key) && typeof v==="number" && v>=0 && v<=100),
+        "冻结的人物习惯与关系无效");
+    }
     check(validProfile(life,config,who,f.profile,at), "人物投影损坏");
     check(f.recent.length <= 2 && f.evidence.length <= 8, "上下文槽位超限");
     for (const e of f.evidence) {
@@ -183,7 +191,7 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
       }
       meanings({items:r.meanings}, t.input!);
       const recorded = hearings.get(id);
-      check(sameJson(r.scope, recorded?.scope === undefined ? undefined : recordedHearing(recorded, t.input!).scope), "意图分流与实际理解回执不符");
+      check(sameJson(r.scope, recorded?.scope === undefined ? undefined : recordedHearing(recorded, t.input!,config.expressionRevision === "r24").scope), "意图分流与实际理解回执不符");
       if (config.appraisalRules === experimentalAppraisal) {
         const a = r.appraisal, source = hearingSources.get(id);
         const subject = a?.subject as AppraisalSubject | undefined;
@@ -238,7 +246,8 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
           check(t.reply.perspective === "self-impression" && config.cards?.[t.actor] &&
             !t.choice && !t.receipt?.chain && solelyPersonalPast(t.receipt?.scope) &&
             j!.refs.length === 0 && archived?.text === t.reply.text &&
-            acceptsImpression(t.reply.text,t.input!), "主观对白超出当轮范围");
+            (acceptsImpression(t.reply.text,t.input!) || config.expressionRevision==="r24"&&acceptsBoundedRecollection(t.reply.text,t.input!)),
+            "主观对白超出当轮范围");
         }
         voice({text:t.reply.text,refs:t.reply.refs},j!.refs);
         check(time(t.reply.at) >= j!.created && ["mock","model"].includes(t.reply.mode), "送达时间或来源");

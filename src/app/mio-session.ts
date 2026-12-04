@@ -104,7 +104,7 @@ export function bindMioSession(engine: SimulationEngine, { config, options, brid
       bridge.memories, exact, bridge.relations);
   }
   let wishes = planner();
-  return { config, engine, ordinary,
+  return { config, engine, ordinary, expressionRevision:options.expressionRevision,
     drain: () => work().run(),
     idle, pendingDay, settleOfflineDay: (midnightMs: number, unavailable = new Set<string>(), route: "model" | "program" = "model") => settleDay(midnightMs,route,unavailable),
     interruptOffline() { dayRunner?.close(); },

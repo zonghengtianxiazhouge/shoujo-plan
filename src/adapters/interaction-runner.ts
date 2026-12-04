@@ -1,4 +1,4 @@
-import { scopedMeanings } from "../model/speech-scope.ts";
+import { revisedHearing, scopedMeanings } from "../model/speech-scope.ts";
 import type { SimulationEngine } from "../core/engine.ts";
 import type { Evidence } from "../model/language.ts";
 import { decodeTurnExpression, isPersonaExpression } from "../model/persona-expression.ts";
@@ -18,7 +18,7 @@ export type TaskCompiler = (input:ModelInput, context:{
 const stamp = (s: InteractionState, j: Job) => ({ timeline: s.timeline, id: j.id, task: j.task, attempt: j.attempt });
 export type ServiceMap = Partial<Record<"mock" | "deepseek" | "compatible", TaskPort>>;
 export type WorkScope = { accepts: (job: Job) => boolean; contact: boolean; unavailable?: (job: Job) => void;
-  compile?: TaskCompiler };
+  compile?: TaskCompiler; decoded?: (job: Job, value: ReturnType<typeof modelJson>) => void };
 const allWork: WorkScope = { accepts: () => true, contact: true };
 
 export class InteractionRunner {
@@ -115,7 +115,7 @@ export class InteractionRunner {
     try {
       if (!request) { error = "invalid"; throw new Error(); }
       const appraisal = j.task === "express" ? s.turns[j.owner]?.receipt?.appraisal : undefined;
-      if (appraisal && appraisal.source !== "program" && appraisal.source !== "model") {
+      if (this.#options.expressionRevision !== "r24" && appraisal && appraisal.source !== "program" && appraisal.source !== "model") {
         command(engine, WORK, {op:"result", ...ticket, value:{text:"我先想一想。",refs:[]},mode:"mock"});
         return;
       }
@@ -129,15 +129,18 @@ export class InteractionRunner {
       if (this.#closed || engine.ended) return;
       error = "invalid";
       const value = isPersonaExpression(request) ? decodeTurnExpression(request,result.text,refs) :
+        request.task === "understand" && request.data.scopeVersion === 2 ?
+          revisedHearing(modelJson(result.text),String(request.data.original)) :
         request.task === "understand" && request.data.scopeVersion === 1 ?
           scopedMeanings(modelJson(result.text),String(request.data.original)) : modelJson(result.text);
-      if (experimentalHearing && request.data.scopeVersion !== 1) meanings(value,String(request.data.original));
+      if (experimentalHearing && request.data.scopeVersion !== 1 && request.data.scopeVersion !== 2) meanings(value,String(request.data.original));
+      this.#scope.decoded?.(j,value);
       beforeSettlement = false;
       command(engine, WORK, {op:"result", ...ticket, value,
         mode:request.settings.provider === "mock" ? "mock" : "model"});
     } catch {
       if (!this.#closed && !engine.ended) {
-        if (experimentalHearing && beforeSettlement && !s.turns[j.owner]?.choice &&
+        if (this.#options.expressionRevision !== "r24" && experimentalHearing && beforeSettlement && !s.turns[j.owner]?.choice &&
             (error === "invalid" || error === "unavailable" || error === "timeout") &&
             interactionView(engine).jobs[j.id]?.status === "running") {
           command(engine, WORK, {op:"result", ...ticket, value:{items:[]},mode:"mock",appraisalFallback:error});
