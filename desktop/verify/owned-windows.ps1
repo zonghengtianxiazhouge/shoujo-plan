@@ -40,7 +40,12 @@ public static class G0Owned {
  public static string Title(IntPtr h){var b=new StringBuilder(256);GetWindowTextW(h,b,b.Capacity);return b.ToString();}
  public static string Class(IntPtr h){var b=new StringBuilder(150);GetClassNameW(h,b,b.Capacity);return b.ToString();}
  public static string ControlText(IntPtr h){var b=new StringBuilder(4096);IntPtr n;GetTxt(h,13,(IntPtr)b.Capacity,b,2,300,out n);return b.ToString();}
- public static bool SetFileName(IntPtr h,string name){IntPtr n;return SetTxt(h,12,IntPtr.Zero,name,2,1500,out n)!=IntPtr.Zero;}
+ // Called only on the verified File-name Edit, never on the shell list, address bar or another process.
+ public static bool SetFileName(IntPtr h,string name){IntPtr n;
+  return SetTxt(h,12,IntPtr.Zero,name,2,1000,out n)!=IntPtr.Zero && n!=IntPtr.Zero && HasExactFileName(h,name);}
+ public static bool HasExactFileName(IntPtr h,string name){
+  return string.Equals(ControlText(h),name,StringComparison.OrdinalIgnoreCase);}
+
 }
 '@
 $ae=[System.Windows.Automation.AutomationElement];$scope=[System.Windows.Automation.TreeScope];$ct=[System.Windows.Automation.ControlType]

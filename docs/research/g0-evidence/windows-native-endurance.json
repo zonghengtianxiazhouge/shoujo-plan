@@ -1,0 +1,73 @@
+{
+  "source": "https://github.com/zonghengtianxiazhouge/shoujo-plan/actions/runs/47365843483/artifacts/15861556273",
+  "package": {
+    "exeName": "少女计划.exe",
+    "exeSha256": "fd10e8a12c5967ae24fbe71c7a3be9822f7f5dd60c5b3323d16d029351d2e48a",
+    "asarSha256": "d726864a73729b576e3ec73ebf6fd97156af1050749b101dbd4486e4a49142e8",
+    "manifestSha256": "041d41c85b9d4bbea3eeca1bf32ffcc18991d4ef804afc11aaf17d21a7c88643"
+  },
+  "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+  "endurance": {
+    "durationRequestedSeconds": 900,
+    "worldAdvancedMs": 107661240,
+    "worldRateRatio": 0.9967085112779152,
+    "hidden": false,
+    "contextLost": false,
+    "healthy": true
+  },
+  "render": {
+    "durationMs": 900139.8,
+    "count": 337,
+    "averageFps": 0.374,
+    "onePercentLowFps": 0.092,
+    "p50Ms": 2904.7999999998137,
+    "p95Ms": 4780,
+    "p99Ms": 9652.200000000186,
+    "shortTail": false
+  },
+  "sceneStateTransitions": 38,
+  "checks": [
+    {
+      "name": "offline-formal-3d",
+      "status": "pass"
+    },
+    {
+      "name": "native-window-modes",
+      "status": "pass"
+    },
+    {
+      "name": "text-pause-without-file-picker",
+      "status": "pass"
+    },
+    {
+      "name": "native-json-roundtrip",
+      "status": "fail"
+    },
+    {
+      "name": "model-discovery-and-credential-isolation",
+      "status": "fail"
+    },
+    {
+      "name": "120x-real-rollover",
+      "status": "pass"
+    },
+    {
+      "name": "packaged-120x-endurance",
+      "status": "pass"
+    },
+    {
+      "name": "restart-isolated-profile",
+      "status": "fail"
+    },
+    {
+      "name": "missing-real-asset-text-fallback",
+      "status": "pass"
+    }
+  ],
+  "modelMock": {
+    "lists": 1,
+    "queries": 1,
+    "wrongAuth": 0,
+    "other": 0
+  }
+}

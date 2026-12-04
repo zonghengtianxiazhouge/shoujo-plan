@@ -1,13 +1,28 @@
 ﻿param([int]$GamePid,[ValidateSet('save','open','grant','saveprobe')][string]$Kind,[string]$Path,[string]$ProofStem="")
 $ErrorActionPreference='Stop';[Console]::OutputEncoding=New-Object Text.UTF8Encoding($false)
+# Record only allowlisted stage names, never a file path, edit value, shell list or endpoint.
+$script:stage=$null
+function stage([string]$next){
+ if($next -ne $script:stage){$script:stage=$next
+  if($ProofStem){[IO.File]::AppendAllText($ProofStem+'-stages.txt',$next+[Environment]::NewLine,(New-Object Text.UTF8Encoding($false)))}
+ }
+}
+stage 'started'
 . (Join-Path $PSScriptRoot 'owned-windows.ps1')
+stage 'owner-probe-ready'
 $expected=switch($Kind){'grant'{'模型服务授权'} 'open'{'读取 JSON 文件'} default{'导出 JSON 文件'}}
 if($Kind -eq 'grant' -and $Path -notmatch '^http://127\.0\.0\.1:[1-9]\d{0,4}/v1$'){throw 'Invalid loopback QA model'}
 if($Kind -in @('open','save') -and (![IO.Path]::IsPathRooted($Path) -or [IO.Path]::GetExtension($Path) -ne '.json' -or [IO.Path]::GetFileName($Path) -notmatch '^(load|save)-[a-f0-9-]{36}\.json$')){throw 'Not an isolated QA save'}
+if($Kind -in @('open','save')){
+ $privateDir=[IO.Path]::GetDirectoryName([IO.Path]::GetFullPath($Path))
+ if([IO.Path]::GetDirectoryName($privateDir).TrimEnd('\') -ine [IO.Path]::GetTempPath().TrimEnd('\') -or
+    [IO.Path]::GetFileName($privateDir) -notmatch '^shoujo-g0-[a-z0-9]+$'){throw 'Refusing an unexpected QA destination'}
+ if(($Kind -eq 'open') -ne [IO.File]::Exists($Path)){throw 'Unexpected QA file existence'}
+}
 function fileUiEdit($ui){
  if(!$ui){return $null};$hostControl=$ui.FindFirst($scope::Descendants,(prop $ae::AutomationIdProperty '1148'))
  if($hostControl){$e=$hostControl.FindFirst($scope::Descendants,(prop $ae::ControlTypeProperty $ct::Edit));if($e){return $e}}
- foreach($e in $ui.FindAll($scope::Descendants,(prop $ae::ControlTypeProperty $ct::Edit))){if($e.Current.Name -match '^File name|^文件名' -or $e.Current.AutomationId -eq '1001'){return $e}}
+ foreach($e in $ui.FindAll($scope::Descendants,(prop $ae::ControlTypeProperty $ct::Edit))){if($e.Current.Name -match '^File name|^文件名'){return $e}}
  return $null
 }
 function fileNativeEdit($children){
@@ -27,6 +42,41 @@ do {
   $generic=($Kind -eq 'open' -and $title -in @('Open','打开')) -or ($Kind -in @('save','saveprobe') -and $title -in @('Save As','另存为'))
   if($title -ne $expected -and !$generic){continue}
   try {
+   if($Kind -in @('open','save')){
+    stage 'owned-file-dialog'
+    $children=@([G0Owned]::Children($h));$accept=[IntPtr]::Zero;$ne=fileNativeEdit $children
+    foreach($c in $children){
+     if([G0Owned]::Class($c) -eq 'Button' -and [G0Owned]::GetDlgCtrlID($c) -eq 1 -and [G0Owned]::IsWindowVisible($c) -and [G0Owned]::Owned($c,$GamePid)){$accept=$c;break}
+    }
+    if($ne -ne [IntPtr]::Zero -and [G0Owned]::Owned($ne,$GamePid)){
+     stage 'file-name-edit-native'
+     $verified=[G0Owned]::SetFileName($ne,$Path)
+    }else{$verified=$false}
+    if(!$verified){
+     stage 'search-file-name-uia'
+     $u=fileUiEdit (ownedView $h)
+     if($u){stage 'write-known-file-name-uia';$pattern=$u.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern)
+      $pattern.SetValue($Path);$verified=[string]::Equals($pattern.Current.Value,$Path,[StringComparison]::OrdinalIgnoreCase)}
+    }
+    if(!$verified){$last='Exact QA file name did not round-trip; refusing commit';continue}
+    stage 'exact-qa-file-name-confirmed'
+    if(![G0Owned]::Owned($h,$GamePid)){continue}
+    if($accept -ne [IntPtr]::Zero -and [G0Owned]::IsWindowEnabled($accept)){
+     # Post a click to the actual verified IDOK button: synchronous UIA Invoke can
+     # deadlock if Windows blocks waiting for the common file dialog to close.
+     stage 'click-owned-idok'
+     if(![G0Owned]::PostMessageW($accept,0xF5,[IntPtr]::Zero,[IntPtr]::Zero)){throw 'Post click failed'}
+    }else{
+     stage 'find-accept-uia'
+     $u=ownedView $h;$btn=$u.FindFirst($scope::Descendants,(prop $ae::AutomationIdProperty '1'))
+     if(!$btn -or $btn.Current.ControlType -ne $ct::Button -or !$btn.Current.IsEnabled){$last='Verified File name but actual accept button unavailable';continue}
+     stage 'invoke-owned-idok-uia';$btn.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+    }
+    $due=[datetime]::UtcNow.AddSeconds(4);do{Start-Sleep -Milliseconds 100}while([G0Owned]::IsWindowVisible($h) -and [datetime]::UtcNow -lt $due)
+    if(![G0Owned]::IsWindowVisible($h)){stage 'owned-dialog-closed';Write-Output 'ok';exit 0}
+    # Never accept a subsequent confirmation/overwrite prompt or another file.
+    stage 'owned-dialog-did-not-close';$last='Verified accept action did not close the owned chooser';$deadline=[datetime]::UtcNow;break
+   }
    $ui=ownedView $h;$children=@([G0Owned]::Children($h));$selected=if($Kind -eq 'grant'){'允许本次运行'}elseif($Kind -eq 'open'){'Open|打开'}elseif($Kind -eq 'saveprobe'){'Cancel|取消'}else{'Save|保存'}
    if($Kind -eq 'grant'){
     $texts=@(foreach($c in $children){if([G0Owned]::Class($c) -in @('Static','SysLink','DirectUIHWND')){[G0Owned]::ControlText($c)}})
@@ -43,12 +93,6 @@ do {
     $n=actionLabel $b.Current.Name;if($n -match ('^(?:'+$selected+')(?:\s*[（(].*[)）])?$') -or ($Kind -ne 'grant' -and $b.Current.AutomationId -eq $(if($Kind -eq 'saveprobe'){'2'}else{'1'}))){$uiButton=$b;break}
    }
    if(!$uiButton -and $nativeButton -eq [IntPtr]::Zero){$last='owned dialog found, expected action button not present';continue}
-   if($Kind -in @('open','save')){
-    $edit=fileUiEdit $ui;$done=$false
-    if($edit){try{$edit.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($Path);$done=$true}catch{}}
-    if(!$done){$ne=fileNativeEdit $children;if($ne -ne [IntPtr]::Zero){$done=[G0Owned]::SetFileName($ne,$Path)}}
-    if(!$done){$last='owned chooser and button found but its File name edit was not identifiable';continue}
-   }
    $proof='ok'
    if($Kind -eq 'saveprobe'){
     $save=$null;$cancel=$null

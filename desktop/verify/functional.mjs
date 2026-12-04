@@ -28,7 +28,7 @@ async function mock(){
   return {marker,id,seen,url:"http://127.0.0.1:"+s.address().port+"/v1",close:()=>new Promise(ok=>s.close(ok))};
 }
 async function modelCheck(app,tmp){
-  const m=await mock(),p=app.page;
+  const m=await mock(),p=app.page,credential={};
   try{
     await settings(p,"models");await p.locator("#ordinary-provider").selectOption("custom");
     await p.locator("#ordinary-base").fill(m.url);await p.locator("#ordinary-key").fill(m.marker);
@@ -37,13 +37,13 @@ async function modelCheck(app,tmp){
     await p.locator("#ordinary-model").fill(m.id);await p.locator("#ordinary-connect").click();
     await p.locator("#ordinary-status").filter({hasText:"真实模型已连接"}).waitFor();
     assert.ok(m.seen.lists>=1&&m.seen.queries>=1&&m.seen.other===0&&m.seen.wrongAuth===0,"Local mock did not receive only authenticated expected requests");
-    assert.equal(await p.locator("#ordinary-key").inputValue(),"");
-    const save=await exported(app,tmp),cache=await checkpoint(p);
-    const local=await p.evaluate(()=>JSON.stringify([Object.entries(localStorage),Object.entries(sessionStorage)]));
-    assert.ok(typeof cache==="string"&&[save,cache,local].every(x=>!x.includes(m.marker)),"Test canary present in manual save or browser storage");
+    credential.memoryInputCleared=await p.locator("#ordinary-key").inputValue()==="";assert.ok(credential.memoryInputCleared);
+    const cache=await checkpoint(p);const local=await p.evaluate(()=>JSON.stringify([Object.entries(localStorage),Object.entries(sessionStorage)]));
+    credential.runtimeAndWebStorageCanaryAbsent=typeof cache==="string"&&[cache,local].every(x=>!x.includes(m.marker));assert.ok(credential.runtimeAndWebStorageCanaryAbsent,"Canary in game cache or local/session storage");
+    const save=await exported(app,tmp);credential.manualExportCanaryAbsent=!save.includes(m.marker);assert.ok(credential.manualExportCanaryAbsent,"Canary in manual save");
     await settings(p,"models");await p.locator("#ordinary-off").click();
-    return {method:"local loopback model server; native first-use dialog; actual settings list and connect buttons",...m.seen,credentialScan:"manual save, runtime cache, localStorage, sessionStorage"};
-  }catch(e){e.nativeDiagnostic={...e.nativeDiagnostic,localMockValidatedRequests:{...m.seen}};throw e;}finally{await m.close();}
+    return {method:"local loopback model server; native first-use dialog; actual settings list and connect buttons",...m.seen,credential,credentialScan:"manual save, runtime cache, localStorage, sessionStorage"};
+  }catch(e){e.nativeDiagnostic={...e.nativeDiagnostic,credential,localMockValidatedRequests:{...m.seen}};throw e;}finally{await m.close();}
 }
 const isoDay=t=>new Date(t).toISOString().slice(0,10);
 const waitPaused=(p,ms)=>p.waitForFunction(t=>document.querySelector("#clock-pause")?.getAttribute("aria-pressed")==="true"&&Date.parse(document.querySelector("#time").dateTime)===t,ms,{polling:200,timeout:25_000});
@@ -60,7 +60,7 @@ export async function walkthrough(app,tmp,add,{can3d=true}={}){
   const p=app.page,opts=app.options,start=fixture(1);
   await add("offline-formal-3d",async()=>{const f=await p.evaluate(()=>window.g0Bench.last);
     assert.ok(f?.triangles>0&&f?.drawCalls>0,"Formal 3D did not render; text-only cases remain independent");return {place:f.place,action:f.action,drawCalls:f.drawCalls,triangles:f.triangles};});
-  async function isolated(tag,fn){const qa=await launch("electron",{...opts,nativeAccessibility:true},join(tmp,"qa-"+tag));try{await openGame(qa,{meter:false});return await fn(qa);}finally{await qa.close();}}
+  async function isolated(tag,fn){const qa=await launch("electron",{...opts,nativeAccessibility:true,nativeViewport:true},join(tmp,"qa-"+tag));try{await openGame(qa,{meter:false});return await fn(qa);}finally{await qa.close();}}
   await add("native-window-modes",()=>windowTransitions(app));
   await add("text-pause-without-file-picker",async()=>{
     await go(p,"observe");const pause=p.locator("#clock-pause");if(await pause.getAttribute("aria-pressed")!=="true")await pause.click();

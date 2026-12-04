@@ -38,7 +38,7 @@ node desktop/verify/distributions.mjs --release desktop/release --installed-chec
 
 `--installed-check smoke` 可在卸载前执行安装版与 HTML 对比，支持 `--html` / `--browser`。记录包大小/SHA、安装和退出时间、安装前后应用注册范围；逐文件比对安装版与未封装目录的 game-assets、资源清单、app.asar，再启动安装版和自解压 portable 文件，保存真实首帧证据。没有可用 GUI/驱动时不会冒称通过。即使游戏失败也会尝试仅卸载此次私有安装，并独立检查便携版。报告位于 `distribution-report.json`。
 
-图形后端：两套程序都显式使用同一 ANGLE 设置。默认 `--graphics hardware` 为 D3D11。无硬件的 Windows QA 使用 `--graphics software`（D3D11 WARP）或 GitHub 托管一次性 Windows 专用 `--graphics swiftshader`（ANGLE 的 SwiftShader 驱动，未关闭 sandbox 或启用不安全的 WebGL 回退）。只要软件条件完全匹配也保留配对差值，并显式标记 **matched-software-only**，不能代表真实独显。分发 CLI 同样支持 `--graphics`；连续 3D 失败将留存场景提示、可见性、实际 canvas/WebGL 探针、资源与 meter 就绪及 GPU/驱动诊断，不假设必然是硬件问题。独立文字、导入导出、模型发现、跨日、关闭/恢复测试不以首帧为前提。窗口模式通过该进程自身的原生菜单实际执行最大化、恢复、全屏、退出全屏并核对 Windows 窗口和显示器矩形，不用 CSS 模拟。
+图形后端：两套程序都显式使用同一 ANGLE 设置。默认 `--graphics hardware` 为 D3D11。无硬件的 Windows QA 使用 `--graphics software`（D3D11 WARP）或 GitHub 托管一次性 Windows 专用 `--graphics swiftshader`（ANGLE 的 SwiftShader 驱动，未关闭 sandbox 或启用不安全的 WebGL 回退）。只要软件条件完全匹配也保留配对差值，并显式标记 **matched-software-only**，不能代表真实独显。分发 CLI 同样支持 `--graphics`；连续 3D 失败将留存场景提示、可见性、实际 canvas/WebGL 探针、资源与 meter 就绪及 GPU/驱动诊断，不假设必然是硬件问题。独立文字、导入导出、模型发现、跨日、关闭/恢复测试不以首帧为前提。窗口模式用操作系统最大化/恢复该进程的真实窗口，并通过游戏的 F11/Escape 验证全屏进出；核对窗口样式与显示器矩形，不用 CSS 模拟。DPI 用例另在所属窗口的系统辅助树中核对「游戏」「窗口」菜单的位置。
 
 ### 独立复核实际重启
 
