@@ -9,7 +9,7 @@ const COMMIT = "r-series.commit";
 const RECEIPT = "r-series.committed";
 const RECEIPT_IDS = new Set([RECEIPT]);
 
-// Both the business identity and ticket are signed by the calling program.
+// Both the business identity and ticket are bound by the calling program.
 // Neither comes from the model response.
 export type BusinessIdentity = Readonly<{
   branchId: string;
@@ -28,6 +28,7 @@ type Receipt = Readonly<{
 }>;
 type Checkpoint = {
   read(): string | null;
+  readAuthority(): Promise<string | null>;
   compareAndWrite(expected: string | null, next: string): Promise<void>;
 };
 type Outcome =
@@ -58,6 +59,12 @@ export async function commitRSeries(
   for (const entry of staged.historyBetween(0, staged.nowMs, RECEIPT_IDS)) {
     const receipt = entry.payload as Receipt;
     if (receipt.key !== key) continue;
+    // A replay does not go through CAS. Fence it with a read-only check of
+    // the same checkpoint, including replacements which kept the timeline ID.
+    const current = await store.readAuthority();
+    if (current !== expected) {
+      return { status:current !== null && readRuntimeCache(current).timeline?.id !== branchId ? "wrong_branch" : "stale" };
+    }
     return sameJson(receipt.command, normalized)
       ? { status:"replayed", receipt }
       : { status:"idempotency_conflict" };

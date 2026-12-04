@@ -26,6 +26,7 @@
       "overall": "review_ready",
       "evidence_refs": ["docs/architecture/r-series-foundations.md", "research/r-integrated/commit-browser.mjs", "tests/r-series-call-budget.test.ts"],
       "downstream": ["R2-01 角色任务的证据和权限接入", "R3-01 真实邀约使用持久写入门", "R6-04 真实请求与虚拟日预算"],
+      "review_followup": "Dot 在前一版本检出旧页回执越过权威检查点；已实机复现并修复，待 Dot 复核新版。",
       "next_action": "R2-01 完整历史投影；保留默认旧路径"
     }
   ],

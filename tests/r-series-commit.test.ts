@@ -35,7 +35,7 @@ function fixture() {
 test("先核验分支和旧业务收据；过期的重试不再排约，规范载荷按内容比较", async () => {
   const { town, engine, save, original, ticket, command, apply } = fixture();
   let source = original, writes = 0;
-  const store = { read:()=>source, async compareAndWrite(expected:string|null, next:string) {
+  const store = { read:()=>source, readAuthority:async()=>source, async compareAndWrite(expected:string|null, next:string) {
     assert.equal(expected, source); writes++; source = next;
   } };
   const commit = (t = ticket, c = command) => commitRSeries(store, town.restore, t, c, 123, apply);
@@ -64,7 +64,7 @@ test("先核验分支和旧业务收据；过期的重试不再排约，规范�
 test("写入失败或提交前崩溃不泄漏对白和世界变化；写完未展示能从权威检查点读回", async () => {
   const { town, engine, save, original, ticket, command, apply } = fixture();
   let source = original, failure = "";
-  const store = { read:()=>source, async compareAndWrite(expected:string|null, next:string) {
+  const store = { read:()=>source, readAuthority:async()=>source, async compareAndWrite(expected:string|null, next:string) {
     assert.equal(source, expected);
     if (failure === "quota") throw Error("quota");
     source = next;
@@ -85,4 +85,26 @@ test("写入失败或提交前崩溃不泄漏对白和世界变化；写完未�
   const state = readRuntimeCache(source).snapshot;
   assert.equal(state.journal.filter((e) => e.id === "test.booking").length, 1);
   assert.equal(state.journal.filter((e) => e.id === "r-series.committed").length, 1);
+});
+
+test("旧页回执只读核对当前检查点；同时间线被替换也不能发布旧回执", async () => {
+  const { town, original, ticket, command, apply } = fixture();
+  let local = original, authority: string | null = original;
+  const store = { read:()=>local, readAuthority:async()=>authority, async compareAndWrite(expected:string|null, next:string) {
+    assert.equal(expected, authority);
+    local = authority = next;
+  } };
+  assert.equal((await commitRSeries(store,town.restore,ticket,command,123,apply)).status,"committed");
+  const saved = local;
+  const retry = () => commitRSeries({ ...store, compareAndWrite:async()=>assert.fail("重读不能写存档") },
+    town.restore,ticket,command,124,()=>assert.fail("重试不能重新结算"));
+  assert.equal((await retry()).status,"replayed");
+  authority = original;
+  assert.deepEqual(await retry(),{ status:"stale" });
+  authority = writeRuntimeCache({ ...readRuntimeCache(original),
+    timeline:{ id:"life-00000000000000000000000000000002",parent:null,forkAt:null } });
+  assert.deepEqual(await retry(),{ status:"wrong_branch" });
+  authority = null;
+  assert.deepEqual(await retry(),{ status:"stale" });
+  assert.equal(local,saved);
 });

@@ -17,6 +17,11 @@ export async function openTownCache(key:string) {
   });
   let initial = await readCurrent();
   let queue=Promise.resolve();
+  function checkpointText(value:unknown):string|null {
+    if (value === undefined) return null;
+    if (typeof value !== "string") throw Error("运行记录格式无效");
+    return value;
+  }
   function enqueue(text:string, expected:()=>unknown):Promise<void>{
     // Compare inside the same write transaction so a stale tab cannot write
     // between another tab's read and put.
@@ -36,10 +41,11 @@ export async function openTownCache(key:string) {
     return next;
   }
   return {
-    read(): string | null {
-      if (initial === undefined) return null;
-      if (typeof initial !== "string") throw Error("运行记录格式无效");
-      return initial;
+    read(): string | null { return checkpointText(initial); },
+    async readAuthority(): Promise<string | null> {
+      await queue;
+      // Do not move this tab's write baseline when verifying a receipt.
+      return checkpointText(await readCurrent());
     },
     async refresh(): Promise<void> { await queue; initial = await readCurrent(); },
     write(text:string):Promise<void>{ return enqueue(text,()=>initial); },
