@@ -1,11 +1,30 @@
 import assert from "node:assert/strict";
+import { setTimeout as sleep } from "node:timers/promises";
 import { chromium } from "playwright-core";
 import { officialTown } from "../src/app/town-session.ts";
 import { DAY_MS } from "../src/core/clock.ts";
-import { readManualSave, writeManualSave } from "../src/storage/schemas.ts";
-import { go,loadFile,manualSave,openPower,settings,startTown } from "./frontend-browser.mjs";
+import { readManualSave, readRuntimeCache, writeManualSave } from "../src/storage/schemas.ts";
+import { checkpoint,go,loadFile,manualSave,openPower,settings,startTown } from "./frontend-browser.mjs";
 
 const browserEntry = new URL("../dist/index.html",import.meta.url).href;
+const testTimeout=15_000;
+
+async function waitForCommittedTurn(page,text) {
+  let timer, waiting=true;
+  const timeout=new Promise((_,reject)=>{
+    timer=setTimeout(()=>reject(new Error("刷新验证超时：运行缓存中仍未读到本次发言。")),testTimeout);
+  });
+  try {
+    await Promise.race([timeout,(async()=>{
+      while(waiting){
+        const raw=await checkpoint(page);
+        const state=raw&&readRuntimeCache(raw).snapshot.world.attributes["interaction.world"];
+        if(Object.values(state?.turns??{}).some(turn=>turn.input===text))return;
+        if(waiting)await sleep(50);
+      }
+    })()]);
+  } finally {waiting=false;clearTimeout(timer);}
+}
 export async function verifyTownDiscovery(browser) {
   const nav = (page,name)=>page.locator('nav button[data-page="'+name+'"]');
   const pause = page=>page.locator("#clock-pause");
@@ -31,7 +50,7 @@ export async function verifyTownDiscovery(browser) {
   };
   const run=async (use,viewport={width:1200,height:800})=>{
     const context=await browser.newContext({offline:true,acceptDownloads:true,viewport,reducedMotion:"reduce",timezoneId:"Asia/Hong_Kong"});
-    context.setDefaultTimeout(15_000);
+    context.setDefaultTimeout(testTimeout);
     const page=await context.newPage(),requests=[],errors=[];
     context.on("page",p=>p.on("pageerror",e=>errors.push(e.message)));
     page.on("pageerror",e=>errors.push(e.message));
@@ -61,14 +80,16 @@ export async function verifyTownDiscovery(browser) {
     await page.mouse.up();
     assert.equal(await page.locator("#player").getAttribute("data-page"),available);
     await go(page,"observe");
-    const words=page.locator("#words");
-    await words.fill("你好，我就在这里。");
+    const words=page.locator("#words"),text="你好，我就在这里。";
+    await words.fill(text);
     await words.press("Enter");
     await nav(page,"town").waitFor();
     await hint(page).filter({hasText:"看看她生活的地方。"}).waitFor();
     assert.ok(!await nav(page,"diary").isVisible());
     assert.ok(!await power(page).isVisible());
     assert.ok(!await page.locator("#reply-preview").isVisible(),"不必等澪回复就有地图");
+    // This part checks restoration of committed progress, not the live unlock above.
+    await waitForCommittedTurn(page,text);
     await page.reload();
     await nav(page,"town").waitFor();
     assert.ok(!await nav(page,"archive").isVisible(),"同一在玩的新局刷新不提前开放档案");
