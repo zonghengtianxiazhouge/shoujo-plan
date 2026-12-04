@@ -8,6 +8,9 @@ import { expressionModes } from "./expression-context.ts";
 
 export function validateOptions(life: LifeConfig, c: InteractionOptions) {
   if (c.appraisalRules !== undefined && c.appraisalRules !== experimentalAppraisal) throw Error("事件评价规则集无效");
+  if (c.rSeriesAppraisals && (c.appraisalRules!==experimentalAppraisal || !c.actorClaimView ||
+      Object.values(c.rSeriesAppraisals).some(r=>!Number.isFinite(r.magnitude)||r.magnitude<0||r.magnitude>100||
+        ![-1,0,1].includes(r.valence)))) throw Error("本人亲历评价配置无效");
   if (c.languageRules !== undefined && (!expressionModes.includes(c.languageRules) || !c.actorClaimView ||
       !c.languageEditions || Object.keys(c.languageEditions).length!==1 ||
       Object.entries(c.languageEditions).some(([who,e])=>c.cards?.[who]!==e.dossier.identity || ![1,2].includes(e.contextVersion) ||

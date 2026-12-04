@@ -19,12 +19,14 @@ import { remember } from "./memory.ts";
 import { validateOptions } from "./config.ts";
 import { initialDependency, settleCompletedSupport } from "./relationship.ts";
 import { experimentalAppraisal } from "./appraisal.ts";
+import { rSeriesAppraisalEdition } from "./lived-appraisal.ts";
 
 export function createInteractionRegistry(life: LifeConfig, stories: StoryOptions, config: InteractionOptions) {
   validateOptions(life,config);
   const current = stories.presentationLife ?? stories.resolveLife ?? (() => life);
   const versions = [life.id,config.appraisalRules === experimentalAppraisal ? experimentalAppraisal : "",
-    config.languageRules ? `r2.${Object.values(config.languageEditions!)[0]!.version}.${config.languageRules}` : ""].filter(Boolean);
+    config.languageRules ? `r2.${Object.values(config.languageEditions!)[0]!.version}.${config.languageRules}` : "",
+    config.rSeriesAppraisals ? rSeriesAppraisalEdition : ""].filter(Boolean);
   const ruleset = versions.length > 1 ? {...life,id:versions.join(".")} : life;
   const reg = createStoryRegistry(ruleset, stories, {
     activity(ctx, change) {
@@ -49,7 +51,7 @@ export function createInteractionRegistry(life: LifeConfig, stories: StoryOption
     claims(ctx, story, first) {
       const s = stateOf(ctx);
       if (!s.timeline) return;
-      recordClaims(s, current(ctx.getAttribute), config, story, first);
+      recordClaims(s, current(ctx.getAttribute), config, story, first,ctx);
       storeState(ctx,s);
     },
     day(ctx, story) { closeDay(current(ctx.getAttribute), config, ctx, story); },

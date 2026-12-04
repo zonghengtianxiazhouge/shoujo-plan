@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "planVersion": "1.0",
-  "branch": "codex/r6-01-foundations",
+  "branch": "codex/r1-01-appraisal",
   "baseSha": "3b73e1998fbb7baef7ccd3f2c9164487f1ca0e6c",
   "runBudget": { "stage": "local", "networkModelRequests": 0, "newPurchaseOrSubscription": false },
   "tasks": [
@@ -26,8 +26,20 @@
       "overall": "review_ready",
       "evidence_refs": ["docs/architecture/r-series-foundations.md", "research/r-integrated/commit-browser.mjs", "tests/r-series-call-budget.test.ts"],
       "downstream": ["R2-01 角色任务的证据和权限接入", "R3-01 真实邀约使用持久写入门", "R6-04 真实请求与虚拟日预算"],
-      "review_followup": "Dot 在前一版本检出旧页回执越过权威检查点；已实机复现并修复，待 Dot 复核新版。",
+      "review_followup": "Dot 独立复跑 9662171：跨分支切档、同 ID 换世界、三方竞争均通过；该复核不是 CI 或合并。",
       "next_action": "R2-01 完整历史投影；保留默认旧路径"
+    },
+    {
+      "id": "R1-01",
+      "implementation": "implemented",
+      "engineering": "passed",
+      "model": "not_applicable",
+      "human": "not_applicable",
+      "review": "ready",
+      "overall": "review_ready",
+      "evidence_refs": ["docs/architecture/r-series-appraisal.md", "tests/r-series-appraisal.test.ts"],
+      "downstream": ["R1-02 受限复杂解读、有效信念和真人/模型独立验收", "R3-01 正式邀约耐久流程", "R6-03 旧档迁移"],
+      "next_action": "node research/r-integrated/plan.mjs R1-02"
     }
   ],
   "blockers": {}

@@ -22,6 +22,7 @@ import { assertStoryFrames } from "./story-planner.ts";
 import { evaluateHeard, experimentalAppraisal, heardImpact } from "./appraisal.ts";
 import type { AppraisalSubject, HearingSource } from "./appraisal.ts";
 import { canKeepSilent } from "./expression-context.ts";
+import { assertAssessmentNotes } from "./lived-appraisal.ts";
 
 // A v1 world contains no evidence of past reliance. Seed at import, retaining
 // original receipts, pending expressions, frozen profiles, journals and clocks.
@@ -42,6 +43,7 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
   const actor = (id: string) => check(Object.hasOwn(life.actors,id), "未知角色");
   const ratio = (n: number) => Number.isFinite(n) && n >= 0 && n <= 1;
   const story = snapshot.world.attributes[STORY] as StoryState;
+  if (config.rSeriesAppraisals) assertAssessmentNotes(s,story,config.rSeriesAppraisals,snapshot.journal);
   const completed = new Map<string, {at: number; fact: Fact}>();
   const dependencyNotes = new Map<string,{at: number; payload: ReturnType<typeof row>}>();
   const inputs = new Map<string, {at: number; payload: ReturnType<typeof row>}>();

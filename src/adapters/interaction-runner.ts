@@ -112,6 +112,7 @@ export class InteractionRunner {
       if (!request) { error = "invalid"; throw new Error(); }
       const appraisal = j.task === "express" ? s.turns[j.owner]?.receipt?.appraisal : undefined;
       if (appraisal && appraisal.source !== "program" && appraisal.source !== "model") {
+        if (this.#options.rSeriesAppraisals) { error=appraisal.source; throw Error(error); }
         command(engine, WORK, {op:"result", ...ticket, value:{text:"我先想一想。",refs:[]},mode:"mock"});
         return;
       }

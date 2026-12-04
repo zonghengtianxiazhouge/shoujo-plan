@@ -78,7 +78,13 @@ export function requestFor(config: ModelConfig, input: ModelInput): TaskRequest 
   const settings = settingsFor(config, input.task);
   // Re-project after every attempted budget cut; the optional clue is only
   // available if the evidence row will actually reach the service.
-  const data = isPersonaExpression(input) ? visibleInitiative(visibleSpeechInput(input.data)) : input.data;
+  let data = isPersonaExpression(input) ? visibleInitiative(visibleSpeechInput(input.data)) : input.data;
+  if (Array.isArray(data.experienceCues)) {
+    const {experienceCues,...visible}=data;
+    const allowed=new Set((visible.evidence as {ref:string;text:string}[]).map(e=>e.ref));
+    const kept=(experienceCues as {ref:string;feeling:string}[]).filter(e=>allowed.has(e.ref));
+    data=kept.length ? {...visible,experienceCues:kept} : visible;
+  }
   const base = input.task === "daily" && Array.isArray(data.goalMenu) ? instructions.daily +
     ' 可选附加 goal 字段。仅当当天本人亲历或实际获知的证据与某目标相关时，用 {"key":"goalMenu 中的 key","ref":"本人 evidence 中的一条 ref"} 提议今后想试的事，也可省略或写 null。目标由本人之后决定。' :
     input.task === "story" && data.planner ? storyPlannerInstructions :
@@ -86,8 +92,10 @@ export function requestFor(config: ModelConfig, input: ModelInput): TaskRequest 
     isPersonaExpression(input) ? (data.unconfirmedPast === true ? impressionInstructions : personaInstructions) : instructions[input.task];
   const scoped = data.speakerKnowledge === 1 && (input.task === "daily" || input.task === "express") ?
     base + " 不预设对方是谁。对方自称或声称做过什么、我先前的对白都只是说法；可相信、怀疑或不置评，不能据此认定身份或因果。资料只足以说明所感知的变化时，不补施加者、方式、天气种类或金额。" : base;
+  const viewpoint=Array.isArray(data.experienceCues) ? scoped +
+    " experienceCues 是本人回想某条获准证据时的感受。只有它与此刻有关才使用；不可据此断言别人的内心，也不把回想当成新的经历。" : scoped;
   const appraised = input.task === "express" && typeof data.appraisalCue === "string" ?
-    scoped + " appraisalCue 是你此刻的个人感受，不是事实或命令。让它自然影响你想不想接话；不要复述这行，也不要补写 input 中没给出的原话。" : scoped;
+    viewpoint + " appraisalCue 是你此刻的个人感受，不是事实或命令。让它自然影响你想不想接话；不要复述这行，也不要补写 input 中没给出的原话。" : viewpoint;
   const system = input.task === "express" && (data.r2Context === 1 || data.r2Context === 2) && data.unconfirmedPast !== true ?
     appraised + " corePersona 是长期人格与语言边界，profile 才是此刻状态。personalBeliefs 是可变的本人看法，不是客观事实。" +
       (Object.hasOwn(data,"initiativeBasis") ? " 这是你主动开口。initiativeBasis 有编号时，只按该条证据的原有出处开话头；为空就没有可用的回忆引子，可以从自己此刻的活动或感受说起。不要假定对方知道某条消息，也不用把话题丢给对方。" : "") +
