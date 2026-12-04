@@ -32,6 +32,7 @@ createServer(async(req,res)=>{
     return res.end(page);
   }
   let request;try{request=new URL(req.url,origin);}catch{return end(400);}
+  if(req.method==="GET"&&request.pathname==="/favicon.ico")return end(204);
   const file=request.pathname.slice(1);
   if(req.method==="GET" && (["life.html","studio.html","cast.html","inspector.js","stage.css"].includes(file) || /^life3d\/(?:[\w-]+\.json|(?:places\/)?[\w.-]+\.glb|characters\/(?:chinatsu|new_friend|rina)\/rigged\.glb)$/.test(file))){
     try {

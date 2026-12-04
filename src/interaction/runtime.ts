@@ -10,10 +10,10 @@ import type { StoryOptions } from "../story/runtime.ts";
 import type { StoryState } from "../story/types.ts";
 import { begin, prepare, wakeTurn } from "./conversation.ts";
 import { calendar, closeDay, recordClaims, startCalendar } from "./daily.ts";
-import { BEGIN, CALENDAR, INIT, interactionView, PREPARE, STATE, stateOf, storeState, WAKE, WORK } from "./state.ts";
+import { BEGIN, CALENDAR, INIT, interactionView, NARRATIVE_DELIVER, PREPARE, STATE, stateOf, storeState, WAKE, WORK } from "./state.ts";
 import { emptyState } from "./types.ts";
 import type { InteractionOptions } from "./types.ts";
-import { changeWork } from "./work.ts";
+import { changeWork, finishNarrativeOffer } from "./work.ts";
 import { assertInteractionRestore, migrateInteractionSnapshot } from "./restore.ts";
 import { remember } from "./memory.ts";
 import { validateOptions } from "./config.ts";
@@ -68,6 +68,9 @@ export function createInteractionRegistry(life: LifeConfig, stories: StoryOption
     } });
     r.registerBehavior({ id: BEGIN, run(ctx,raw) { const s = stateOf(ctx); begin(current(ctx.getAttribute),config,ctx,s,raw); storeState(ctx,s); } });
     r.registerBehavior({ id: WORK, run(ctx,raw) { const s = stateOf(ctx); changeWork(current(ctx.getAttribute),config,ctx,s,raw); storeState(ctx,s); } });
+    r.registerEvent({ id:NARRATIVE_DELIVER, handle(ctx,raw){
+      const s=stateOf(ctx);finishNarrativeOffer(ctx,s,raw);storeState(ctx,s);
+    }});
     r.registerEvent({ id: WAKE, handle(ctx,raw) { const s = stateOf(ctx); wakeTurn(current(ctx.getAttribute),config,ctx,s,identifier(raw)); storeState(ctx,s); } });
     r.registerEvent({ id: PREPARE, handle(ctx,raw) {
       const s = stateOf(ctx), turn = s.turns[identifier(raw)];

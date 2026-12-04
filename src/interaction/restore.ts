@@ -12,8 +12,9 @@ import { knownBy } from "../story/ledger.ts";
 import { STORY } from "../story/runtime.ts";
 import type { StoryState } from "../story/types.ts";
 import { row } from "../story/schema.ts";
-import { BEGIN, CALENDAR, PREPARE, STATE, WAKE, WORK } from "./state.ts";
-import { playerChoice } from "./conversation.ts";
+import { BEGIN, CALENDAR, NARRATIVE_DELIVER, PREPARE, STATE, WAKE, WORK } from "./state.ts";
+import { narrativeReadOffer, playerChoice } from "./conversation.ts";
+import { canMioKeepSilent, mioChoice } from "./mio-narrative-contract.ts";
 import type { Frame, InteractionState, InteractionOptions, Job } from "./types.ts";
 import { allowedRefs } from "./work.ts";
 import { evidence, validProfile } from "./context.ts";
@@ -63,6 +64,8 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
   }
   const expressions = new Map<string, ReturnType<typeof row>>();
   const hearings = new Map<string, ReturnType<typeof row>>();
+  const narrativeHearings = new Set<string>();
+  const narrativeReplies = new Set<string>();
   const hearingSources = new Map<string, HearingSource>();
   for (const h of snapshot.journal) {
     if (h.kind !== "behavior" || h.id !== WORK) continue;
@@ -77,6 +80,9 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
     const value = work.value;
     if (value && typeof value === "object" && !Array.isArray(value)) {
       results.set(job.owner,value);
+      if(work.narrative===true&&work.mode==="model"){
+        (work.task==="understand"?narrativeHearings:narrativeReplies).add(job.owner);
+      }
       if (config.appraisalRules === experimentalAppraisal && work.task === "understand" &&
           (work.mode === "mock" || work.mode === "model")) {
         const f = work.appraisalFallback;
@@ -147,7 +153,9 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
     check(id === t.id && t.at >= s.since, "交流编号或起点");
     if (t.silence !== undefined) {
       row(json(t.silence),"at mode","沉默回执");
-      check(t.frame && !t.reply && canKeepSilent(config,t,s,s.jobs["v-"+id]) && sameJson(expressions.get(id),{silence:true}) &&
+      check(t.frame && !t.reply &&
+        (narrativeReplies.has(id)?config.narrativeCard&&canMioKeepSilent(t):canKeepSilent(config,t,s,s.jobs["v-"+id])) &&
+        sameJson(expressions.get(id),{silence:true}) &&
         ["mock","model"].includes(t.silence.mode), "沉默来源或范围无效");
     }
     if (t.input !== null) {
@@ -204,6 +212,15 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
         readScope(r.scope, t.input!);
       }
       check(r.chain === null || Object.hasOwn(story.active,r.chain) || Object.hasOwn(story.archive,r.chain), "约定链已丢失");
+      const pending=narrativeHearings.has(id)&&narrativeReadOffer(config,t);
+      check(r.narrativeOffer===(pending?"read":undefined),"邀约缺少本轮人物判定授权");
+      if(pending){
+        const decision=expressions.get(id)?.narrativeChoice;
+        if(t.reply)check(narrativeReplies.has(id)&&mioChoice(decision),"邀约缺少实送的选择");
+        if(r.chain!==null)check(r.chain==="offer-"+id&&(decision==="accept"||(!t.reply&&snapshot.world.events.some(e=>
+          e.id===NARRATIVE_DELIVER&&typeof e.payload==="object"&&e.payload!==null&&
+          !Array.isArray(e.payload)&&e.payload.owner===id))),"未获答应的邀约不能入账");
+      }
     }
     if (t.completedSupport) {
       const result = t.completedSupport;
@@ -234,6 +251,14 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
       if (t.reply) {
         const archived = expressions.get(id);
         check(t.reply.perspective === archived?.perspective, "主观对白来源缺失");
+        if(narrativeReplies.has(id)){
+          const declinedByWorld=t.receipt?.narrativeOffer==="read"&&archived?.narrativeChoice==="accept"&&
+            !story.facts.some(f=>f.chain===t.receipt?.chain&&f.kind==="accept"&&f.at<=t.reply!.at);
+          check(declinedByWorld ?
+            t.reply.mode==="mock"&&t.reply.text==="这次没排上，先算了吧。"&&!t.reply.refs.length :
+            t.reply.mode==="model"&&archived?.text===t.reply.text&&sameJson(archived?.refs,t.reply.refs),
+          "人物对白与送达记录不符");
+        }
         if (t.reply.perspective !== undefined) {
           check(t.reply.perspective === "self-impression" && config.cards?.[t.actor] &&
             !t.choice && !t.receipt?.chain && solelyPersonalPast(t.receipt?.scope) &&

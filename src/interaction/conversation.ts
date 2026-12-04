@@ -85,8 +85,17 @@ function suggestedOffer(config: InteractionOptions, turn: Turn): Choice | null {
   const match = Object.entries(config.offerCues).find(([,cues])=>cues.includes(direct.trim()));
   return match ? {type:"offer",key:match[0]} : null;
 }
-function handleChoice(life: LifeConfig, config: InteractionOptions, ctx: SimulationContext, s: InteractionState, turn: Turn): string {
-  const pick = turn.choice ?? suggestedOffer(config,turn), who = turn.actor;
+export function narrativeReadOffer(config:InteractionOptions,turn:Turn) {
+  const r=turn.receipt;
+  const automatic=r?suggestedOffer(config,turn):null;
+  return !!(config.narrativeCard&&turn.actor==="lead"&&r&&config.offers.read&&
+    (turn.choice?.type==="offer"&&turn.choice.key==="read" || !turn.choice&&r.scope==="personal"&&
+      (automatic?.type==="offer"&&automatic.key==="read" ||
+        config.narrativeReadInvite?.test(turn.input??"") &&
+        r.meanings.some(m=>["suggest","arrange","request"].includes(m.kind)))));
+}
+function handleChoice(life: LifeConfig, config: InteractionOptions, ctx: SimulationContext, s: InteractionState, turn: Turn, authorized?:Choice): string {
+  const pick = authorized ?? turn.choice ?? suggestedOffer(config,turn), who = turn.actor;
   if (!pick) return turn.receipt!.meanings.some(x => x.kind === "promise") ? "已听见并记录玩家的承诺，尚未履行。" :
     turn.receipt!.meanings.some(x => ["request","suggest","arrange"].includes(x.kind)) ? "听见了提议，目前没有确定安排。" : "已听到这句话。";
   const story = ctx.getAttribute(STORY) as StoryState;
@@ -122,7 +131,7 @@ function handleChoice(life: LifeConfig, config: InteractionOptions, ctx: Simulat
 }
 
 export function settleHeard(life: LifeConfig, config: InteractionOptions, ctx: SimulationContext, s: InteractionState,
-  turn: Turn, items: Meaning[], source: HearingSource, scope?: SpeechScope) {
+  turn: Turn, items: Meaning[], source: HearingSource, scope?: SpeechScope, narrative=false) {
   if (turn.receipt || turn.input === null) throw new Error("本轮已经结算");
   const p = lifeActor(ctx, turn.actor);
   const trust = trustOf(s, ctx, turn.actor);
@@ -138,8 +147,12 @@ export function settleHeard(life: LifeConfig, config: InteractionOptions, ctx: S
   const actual = (project(life, lifeActor(ctx, turn.actor), ctx.nowMs).immediate.ease ?? before) - before;
   const dependencyChange = settleListening(s,config,ctx,turn);
   turn.receipt = { at: ctx.nowMs, meanings: items, disposition: "", moodChange: actual, trustChange: delta, dependencyChange, chain: null };
+  if(scope!==undefined)turn.receipt.scope=scope;
   if (appraisal.rules === experimentalAppraisal) turn.receipt.appraisal = appraisal;
-  turn.receipt.disposition = handleChoice(life, config, ctx, s, turn);
+  if(narrative&&narrativeReadOffer(config,turn)){
+    turn.receipt.narrativeOffer="read";
+    turn.receipt.disposition="你听到了这次图书馆邀约，还没有决定。";
+  }else turn.receipt.disposition = handleChoice(life, config, ctx, s, turn);
   const moodWeight = Math.abs(actual) * .06, trustWeight = Math.abs(delta) * .08;
   const extra = items.some(x=>x.kind === "promise") || turn.choice ? .24 : 0;
   const importance = experimental ? .2 + Math.max(moodWeight+trustWeight,.45*appraisal.importance) + extra :
@@ -149,15 +162,24 @@ export function settleHeard(life: LifeConfig, config: InteractionOptions, ctx: S
   ctx.scheduleAt(ctx.nowMs, PREPARE, turn.id);
 }
 
+export function submitNarrativeRead(life:LifeConfig,config:InteractionOptions,ctx:SimulationContext,s:InteractionState,turn:Turn) {
+  if(turn.receipt?.narrativeOffer!=="read"||turn.receipt.chain||!narrativeReadOffer(config,turn))
+    throw Error("本轮无待决定的图书馆邀约");
+  turn.receipt.disposition=handleChoice(life,config,ctx,s,turn,{type:"offer",key:"read"});
+}
+
+export function settleOfferReceipt(ctx:SimulationContext,turn:Turn) {
+  const chainId=turn.receipt?.chain;
+  if(!chainId)return;
+  const story=ctx.getAttribute(STORY) as StoryState;
+  const chain=story.active[chainId]??story.archive[chainId];
+  turn.receipt!.disposition=chain?.slot?"我接受了这个安排，约定尚未履行。":
+    chain?.status==="completed"?refusedOffer:"我的安排尚未确定。";
+}
+
 export function prepare(life: LifeConfig, config: InteractionOptions, ctx: SimulationContext, s: InteractionState, turn: Turn) {
   if (turn.frame) return;
-  const chainId = turn.receipt?.chain;
-  if (chainId) {
-    const story = ctx.getAttribute(STORY) as StoryState;
-    const chain = story.active[chainId] ?? story.archive[chainId];
-    turn.receipt!.disposition = chain?.slot ? "我接受了这个安排，约定尚未履行。" :
-      chain?.status === "completed" ? refusedOffer : "我的安排尚未确定。";
-  }
+  settleOfferReceipt(ctx,turn);
   turn.frame = voiceFrame(life, config, ctx, s, turn);
   const id = "v-" + turn.id;
   s.jobs[id] = newJob(id, turn.id, turn.actor, "express", ctx.nowMs,

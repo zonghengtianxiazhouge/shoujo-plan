@@ -12,7 +12,7 @@ export type Roll = { ref: string; chance: number; draw: number };
 export type Frame = { profile: string[]; recent: { player: string; reply: string }[]; evidence: Evidence[] };
 export type Choice = { type: "offer"; key: string } | { type: "relay"; to: string; observation: string };
 export type Receipt = { scope?: SpeechScope; appraisal?: EnhancedAppraisal; at: number; meanings: Meaning[]; disposition: string; moodChange: number; trustChange: number;
-  dependencyChange?: number; chain: string | null };
+  dependencyChange?: number; chain: string | null; narrativeOffer?: "read" };
 export type Turn = { id: string; actor: string; at: number; input: string | null; choice: Choice | null;
   listeningTo?: string; completedSupport?: { at: number; actionRef: string; dependencyChange: number };
   silence?: { at:number; mode:Mode };
@@ -32,6 +32,8 @@ export type MemoryPolicy = { halfLifeDays: number; reinforcement: number; candid
   aliases: string[][]; stopTerms: string[]; recentFraction: number; cueFloor: number; importanceWeight: number; lexicalScale: number;
   strengthWeight: number; relevanceWeight: number; maxChance: number };
 export type InteractionOptions = {
+  readonly narrativeCard?: boolean;
+  narrativeReadInvite?: RegExp;
   readonly appraisalRules?: typeof experimentalAppraisal;
   readonly languageRules?: ExpressionMode;
   languageEditions?: Readonly<Record<string,LanguageEdition>>;

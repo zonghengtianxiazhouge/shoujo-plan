@@ -272,7 +272,7 @@ try {
     const channel=body.model==="deepseek-v4-pro"?"wish":"ordinary";
     assert.equal((await req.allHeaders()).authorization,"Bearer "+fake[channel]);
     assert.ok(Object.values(fake).every(value=>!req.postData().includes(value)));
-    let answer;
+    let answer,raw;
     if(user.content.startsWith("返回 {")){answer={ok:true};calls.push("probe-"+channel);}
     else if(channel==="wish"){
       const frame=JSON.parse(user.content);
@@ -280,6 +280,13 @@ try {
       calls.push("wish");
       answer=frame.evidence.length?{kind:"plan",plan:{operations:[{op:"resource",actor:"lead",key:"cny",delta:32}]}}:
         {kind:"query",query:{topic:"powers"}};
+    }else if(system.content.includes("<<<判定>>>")){
+      calls.push("express");
+      assert.equal(body.response_format,undefined);
+      assert.match(system.content,/朝仓澪｜完整角色卡/u);
+      assert.doesNotMatch(user.content,/chi-distance-private|同伴议论让我犹豫|campus-crisis/);
+      if(failExpression)return route.fulfill({status:503,headers:cors,contentType:"application/json",body:'{"error":{"message":"fixture: temporarily unavailable"}}'});
+      raw="嗯，你说。\n<<<判定>>>\n{}";
     }else{
       const data=JSON.parse(user.content);
       assert.doesNotMatch(user.content,/chi-distance-private|同伴议论让我犹豫|campus-crisis/);
@@ -291,7 +298,7 @@ try {
       answer=JSON.parse((await interactionMock.respond({task,data})).text);
     }
     return route.fulfill({status:200,headers:cors,contentType:"application/json",
-      body:JSON.stringify({choices:[{finish_reason:"stop",message:{content:JSON.stringify(answer)}}]})});
+      body:JSON.stringify({choices:[{finish_reason:"stop",message:{content:raw??JSON.stringify(answer)}}]})});
   });
   const api=await createFixture(connected);
   await loadFile(api,original);

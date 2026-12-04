@@ -47,8 +47,16 @@ await c.route(/^https?:\/\//,async route=>{
  if(trial.use==="understand")assert.deepEqual(payload.thinking,{type:"enabled"});
  if(trial.use==="verify")assert.equal(payload.reasoning_effort,"low");
  const prompt=responses?payload.input:payload.messages.at(-1).content;
- let result;
+ let result,raw;
  if(prompt.startsWith("返回 {")){probes.add(trial.use);result={ok:true};}
+ else if(trial.use==="express"&&responses&&payload.instructions.includes("<<<判定>>>")){
+  actual.add("express");
+  assert.match(payload.instructions,/你不是为了与某个人聊天而存在的/u);
+  if(payload.instructions.includes("这次是你主动开口"))assert.doesNotMatch(prompt,/你现在听到的原话|本轮已处理的结果：主动开口/u);
+  else assert.match(prompt,/你现在听到的原话/u);
+  assert.doesNotMatch(prompt,/^\{/u);
+  raw=payload.instructions.includes("这次是你主动开口")?"嗯，刚想说几句话。\n<<<判定>>>\n{}":"嗯，你说。\n<<<判定>>>\n{}";
+ }
  else {
   actual.add(trial.use);
   const data=JSON.parse(prompt);
@@ -59,7 +67,7 @@ await c.route(/^https?:\/\//,async route=>{
    assert.ok(data.candidate);result={kind:"match"};
   }else result=JSON.parse((await interactionMock.respond({task:trial.use,data})).text);
  }
- const content=JSON.stringify(result);
+ const content=raw??JSON.stringify(result);
  return route.fulfill({status:200,headers:cors,json:anth?{stop_reason:"end_turn",content:[{type:"text",text:content}]}:
  responses?{status:"completed",output:[{type:"message",role:"assistant",content:[{type:"output_text",text:content}]}]}:
  {choices:[{finish_reason:"stop",message:{content}}]}});

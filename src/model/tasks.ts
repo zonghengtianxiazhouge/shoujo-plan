@@ -36,7 +36,7 @@ export function readModelConfig(value: unknown): ModelConfig {
   return config;
 }
 
-export type TaskRequest = ModelInput & { prompt: string; system: string; settings: ModelSettings; signal?: AbortSignal };
+export type TaskRequest = ModelInput & { prompt: string; system: string; settings: ModelSettings; signal?: AbortSignal; outputStyle?: "mio-narrative" };
 export type TaskResult = ModelResponse & { usage?: { input: number; output: number } };
 export interface TaskPort extends ModelPort<TaskRequest, TaskResult> {}
 
