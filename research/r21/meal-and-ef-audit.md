@@ -36,4 +36,4 @@ node --test tests/r21-natural-voice.test.ts tests/r2-language.test.ts
 node research/r21/ef-context-audit.mjs research/r21/local-ef-context-audit.json
 ```
 
-诊断器只读已发表的 Sol low 记录，输出到新文件。Sol medium 与 Nano 仍待各自的授权，未调用或替换。
+默认诊断只读已发表的 Sol low 记录，输出到新文件。Sol medium 与 Nano 的后续实测见[模型补测](model-followup.md)。

@@ -3,7 +3,9 @@ import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 import assert from "node:assert/strict";
 
-const [root="research/r21/evidence"]=process.argv.slice(2);
+const [root="research/r21/evidence",mode]=process.argv.slice(2);
+assert.ok(mode===undefined||mode==="model-followup");
+const supplement=mode==="model-followup";
 const archive="9d3f335f2d1cf739180f85a9f58d51cd8effdca5";
 const parse=s=>s.trim().split("\n").filter(Boolean).map(x=>JSON.parse(x));
 async function run(dir){
@@ -11,7 +13,7 @@ async function run(dir){
   return {dir,meta:JSON.parse(await read("manifest.json")),calls:parse(await read("calls.jsonl")),trials:parse(await read("trials.jsonl"))};
 }
 const short=[];
-for(const model of ["luna","sol"]){
+for(const model of supplement?[]:["luna","sol"]){
   const dev=await run(model+"-development-final");
   if(model==="luna"){
     const fix=await run("luna-books-final");
@@ -44,18 +46,23 @@ for(const model of ["luna","sol"]){
   short.push({...added,meta:{...added.meta,arms:["A","C2","D"]},calls:[...cached("calls").map(c=>({...c,reused:true})),
     ...added.calls.filter(c=>c.task==="express")],trials:[...previous,...added.trials]});
 }
-const long=[await run("sol-long")];
+const long=supplement?[await run("nano-long-final")]:[await run("sol-long")];
 async function optional(dir){
   try{return await run(dir);}catch(e){if(e.code!=="ENOENT")throw e;}
 }
-const nano=await optional("nano-long-final");
-if (nano && nano.trials.length===51*nano.meta.arms.length)long.push(nano);
+if(supplement){
+  const nano=long[0];
+  assert.equal(nano.trials.length,51*nano.meta.arms.length,"低能力档还没有完整的五条轨迹");
+  for(const arm of nano.meta.arms)assert.deepEqual(nano.trials.filter(t=>t.arm===arm).sort((a,b)=>a.number-b.number).map(t=>t.input),
+    nano.meta.trajectory.map(t=>t.text),"长程来话与冻结材料不匹配");
+}
 const selected=[...short,...long];
 
 function route(t,call){
   if(t.silence)return "角色选择沉默";
   if(!t.reply)return t.expression?.status==="expired"?"过期未送达":t.expression?.error==="timeout"||t.hearing?.error==="timeout"?"超时未送达":
-    t.hearing?.status==="expired"?"等待后过期":"未送达";
+    t.hearing?.status==="expired"?"等待后过期":supplement&&call?.structure==="invalid"?"模型输出未通过校验":
+      supplement&&call?.http>=400?"接口拒收":"未送达";
   if(t.reply.mode==="mock")return "程序短答";
   const r=rawJson(call);
   if(t.packet?.outside===true)return "程序拒答";
@@ -71,6 +78,7 @@ const q=(values,p)=>values.length?[...values].sort((a,b)=>a-b)[Math.ceil(p*value
 const compact=s=>s.replace(/[\p{P}\s]/gu,"").toLowerCase();
 function callStats(calls){
   const done=calls.filter(c=>c.usage);
+  const newDone=done.filter(c=>!c.reused);
   return {requests:calls.length,newRequests:calls.filter(c=>!c.reused).length,
     complete:calls.filter(c=>c.status==="completed"&&c.served===c.request.model).length,
     invalid:calls.filter(c=>c.structure==="invalid").length,
@@ -78,6 +86,8 @@ function callStats(calls){
     inputTokens:done.reduce((n,r)=>n+(r.usage?.input_tokens??0),0),
     outputTokens:done.reduce((n,r)=>n+(r.usage?.output_tokens??0),0),
     reasoningTokens:done.reduce((n,r)=>n+(r.usage?.output_tokens_details?.reasoning_tokens??0),0),
+    ...(supplement?{newInputTokens:newDone.reduce((n,r)=>n+(r.usage?.input_tokens??0),0),
+      newOutputTokens:newDone.reduce((n,r)=>n+(r.usage?.output_tokens??0),0)}:{}),
     medianMs:q(done.map(c=>c.ms),.5),p95Ms:q(done.map(c=>c.ms),.95)};
 }
 const metrics=selected.map(r=>{
@@ -98,7 +108,8 @@ const metrics=selected.map(r=>{
   return {id:r.dir,suite:r.meta.suite,mode:r.meta.mode,...r.meta.preset,total:callStats(r.calls),
     hearing:callStats(r.calls.filter(c=>c.task==="understand")),arms:key};
 });
-await writeFile(join(root,"metrics.json"),JSON.stringify(metrics,null,2)+"\n");
+const target=supplement?join(root,long[0].dir):root;
+await writeFile(join(target,"metrics.json"),JSON.stringify(supplement?metrics[0]:metrics,null,2)+"\n");
 
 const indexes={};
 let s=0x51f64a,index=0;
@@ -112,7 +123,7 @@ function shuffle(xs){
   return copy;
 }
 const ts=t=>new Date(t).toISOString().slice(0,16).replace("T"," ");
-const quote=x=>x.split("\n").map(s=>"> "+s).join("\n");
+const quote=x=>x.split("\n").map(s=>s?"> "+s:">").join("\n");
 function add(lines,r,t,id){
   const c=voice(r,t);
   lines.push(t.reply?.text?quote(t.reply.text):"（"+route(t,c)+"）","");
@@ -128,7 +139,7 @@ function add(lines,r,t,id){
   if(!indexes[id])indexes[id]={suite:r.meta.suite,model:r.meta.preset.model,effort:r.meta.preset.effort,arm:t.arm,id:t.id};
 }
 const header=["以实际送达为准。先别看索引，也先别展开原文。请评口语自然度、人物辨识度、情境贴合度、长期一致性、表达自主和认知正确性。分别标明事实错误、答非所问、助手服务腔、刻意人设、过度追问或重复句式；失效不是角色沉默。","","同一场景比较匿名路线，低谷不等于没人格，拒绝或简短本身不扣分。评分可用 1–5（1 明显不贴合，3 能用有瑕疵，5 自然且贴合）；单轮的长期一致性填「不可判」。记录匿名编号、各项分值和一句可定位的例证。"];
-for(const [kind,stages] of [["development",short.filter(r=>r.meta.suite==="development")],
+if(!supplement)for(const [kind,stages] of [["development",short.filter(r=>r.meta.suite==="development")],
   ["holdout",short.filter(r=>r.meta.suite==="holdout")],["archived-c",short.filter(r=>r.meta.suite==="archived-c")]]){
   const lines=["# 澪｜"+({development:"缺陷回归",holdout:"独立留出", "archived-c":"真实口语补齐"}[kind])+"匿名评审","",...header,""];
   for(const scene of stages[0].meta.cases){
@@ -163,6 +174,47 @@ for(const [j,r] of shuffle(long).entries()){
       add(lines,r,t,id);
     }
   }
-  await writeFile(join(root,"blind-long-"+(j+1)+".md"),lines.join("\n").trimEnd()+"\n");
+  await writeFile(join(root,supplement?"blind-additional-track.md":"blind-long-"+(j+1)+".md"),lines.join("\n").trimEnd()+"\n");
 }
-await writeFile(join(root,"answer-key.json"),JSON.stringify(indexes,null,2)+"\n");
+await writeFile(join(target,"answer-key.json"),JSON.stringify(indexes,null,2)+"\n");
+
+if(supplement){
+  const low=await run("sol-long"), high=await run("sol-medium-matched");
+  const expected=Object.entries(high.meta.targets);
+  const lines=["# 澪｜两个冻结回合的匿名配对","",...header,""];
+  const key={}, pairing=[];
+  assert.equal(high.calls.length,expected.length);
+  assert.equal(high.trials.length,expected.length);
+  for(const [i,[id,arm]] of expected.entries()){
+    const a=low.trials.find(t=>t.id===id&&t.arm===arm), b=high.trials.find(t=>t.id===id&&t.arm===arm);
+    const x=voice(low,a), y=voice(high,b);
+    assert.equal(x.request.reasoning.effort,"low"); assert.equal(y.request.reasoning.effort,"medium");
+    assert.deepEqual(x.request,{...y.request,reasoning:x.request.reasoning});
+    assert.deepEqual([a.before,a.profile,a.packet,a.scope,a.disposition,a.input],[b.before,b.profile,b.packet,b.scope,b.disposition,b.input]);
+    assert.ok(a.restore&&a.replay&&b.restore&&b.replay);
+    const options=shuffle([[a,x,low],[b,y,high]]);
+    lines.push("## 情境 "+(i+1),"","虚拟时间："+ts(a.before.at)+"；"+a.profile.slice(5,11).join("｜"),"");
+    if(a.packet.recent?.length){
+      lines.push("前文：");
+      for(const p of a.packet.recent)lines.push("- "+(p.when?"（"+p.when+"）":"")+"来话「"+p.player+"」／澪「"+p.reply+"」");
+      lines.push("");
+    }
+    lines.push(quote(a.input),"");
+    for(const [j,[t,c,batch]] of options.entries()){
+      const alias="配-"+(561+i*77+j*19);
+      lines.push("### "+alias,"",t.reply?.text?quote(t.reply.text):"（"+route(t,c)+"）","");
+      lines.push("<details><summary>模型原文与送达</summary>","",route(t,c)+"。","");
+      if(c.raw){
+        const fence="`".repeat(Math.max(3,1+Math.max(0,...Array.from(c.raw.matchAll(/`+/g),m=>m[0].length))));
+        lines.push(fence+"text",c.raw,fence,"");
+      }
+      lines.push("</details>","");
+      key[alias]={scene:id,arm,model:c.request.model,effort:c.request.reasoning.effort,record:batch.dir};
+    }
+    pairing.push({id,arm,low:callStats([{...x,reused:true}]),medium:callStats([y]),delivery:{low:route(a,x),medium:route(b,y)}});
+  }
+  const dir=join(root,high.dir);
+  await writeFile(join(root,"blind-paired-followup.md"),lines.join("\n").trimEnd()+"\n");
+  await writeFile(join(dir,"answer-key.json"),JSON.stringify(key,null,2)+"\n");
+  await writeFile(join(dir,"metrics.json"),JSON.stringify({replayOf:high.meta.replayOf,requests:high.calls.length,understandingCalls:0,pairing},null,2)+"\n");
+}
