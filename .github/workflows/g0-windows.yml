@@ -1,0 +1,190 @@
+name: G0 packaged Windows
+on:
+  pull_request:
+    paths:
+      - 'desktop/**'
+      - '.github/workflows/g0-windows.yml'
+      - 'src/adapters/desktop-client.ts'
+  workflow_dispatch:
+    inputs:
+      full:
+        description: 'Run repeated desktop/HTML comparisons and long soak (keep this machine free)'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+concurrency:
+  group: g0-windows-qa-${{ github.head_ref || github.ref }}
+  cancel-in-progress: false
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 95
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 2
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: 'npm'
+          cache-dependency-path: |
+            package-lock.json
+            desktop/package-lock.json
+      - name: Restore runtime LFS objects only
+        run: |
+          git lfs install --local
+          git lfs pull --include="assets/life3d/**,assets/game-content/**"
+      - name: Install locked tooling
+        id: locked
+        run: |
+          npm ci
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          npm --prefix desktop ci
+      - name: Test changed boundaries
+        run: |
+          npm run typecheck
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          npm run test:desktop
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node --test tests/desktop-renderer.test.ts
+      - name: Build the portable exe and the per-user installer
+        id: build
+        # A failing acceptance-harness test leaves CI red, but should not suppress the
+        # exact build and independent first-window evidence needed to diagnose it.
+        if: ${{ !cancelled() && steps.locked.outcome == 'success' }}
+        run: npm run desktop:win
+      - name: Hash native deliverables
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          Get-ChildItem -Path desktop/release/*.exe,desktop/release/Shoujo-Unpacked-*.zip | Get-FileHash -Algorithm SHA256 | Select-Object Hash,@{n='File';e={Split-Path $_.Path -Leaf}} | Format-Table -AutoSize | Out-String -Width 240 | Set-Content -Encoding utf8 desktop/release/SHA256.txt
+      - name: Preserve installable packages before acceptance
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: shoujo-G0-windows-x64
+          path: |
+            desktop/release/Shoujo-Portable-*.exe
+            desktop/release/Shoujo-Setup-*.exe
+            desktop/release/SHA256.txt
+          if-no-files-found: error
+      - name: Retain the ordinary fully extracted Windows package separately
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: shoujo-G0-unpacked-folder-zip
+          path: desktop/release/Shoujo-Unpacked-*.zip
+          compression-level: 0
+          if-no-files-found: error
+      - name: Open actual portable, installed and fully extracted releases with no app flags
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          $folderZip = @(Get-ChildItem -Path desktop/release/Shoujo-Unpacked-*.zip)
+          $portable = @(Get-ChildItem -Path desktop/release/Shoujo-Portable-*.exe)
+          $setup = @(Get-ChildItem -Path desktop/release/Shoujo-Setup-*.exe)
+          if ($folderZip.Count -ne 1 -or $portable.Count -ne 1 -or $setup.Count -ne 1) { throw 'Expected exactly one of each independent distribution' }
+          $unzipped = "$env:RUNNER_TEMP/g0-expanded-deliverable"
+          Expand-Archive -LiteralPath $folderZip[0].FullName -DestinationPath $unzipped
+          $exe = @(Get-ChildItem -LiteralPath $unzipped -Recurse -File -Filter '少女计划.exe')
+          if ($exe.Count -ne 1) { throw 'Extracted archive does not have exactly one game executable' }
+          node -e "const f=require('./desktop/node_modules/@electron/fuses'),d=require('./desktop/node_modules/@electron/fuses/dist/constants');f.getCurrentFuseWire(process.argv[1]).then(w=>{if(w[f.FuseV1Options.RunAsNode]!==d.FuseState.DISABLE)throw Error('RunAsNode not fused off in actual folder ZIP binary');console.log('Verified extracted RunAsNode fuse disabled')})" $exe[0].FullName
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node desktop/verify/ordinary-launch.mjs --portable $portable[0].FullName --setup $setup[0].FullName --folder $exe[0].DirectoryName --out desktop/verify-output/ordinary-launch
+      - name: Retain ordinary zero-argument launch images and exits before instrumented QA
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: shoujo-G0-ordinary-launch
+          path: desktop/verify-output/ordinary-launch/
+          if-no-files-found: warn
+      - name: Build unmodified-method double-click HTML comparator
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: npm run pack:3d
+      - name: Exercise native installer, installed game, uninstaller and portable launcher
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: node desktop/verify/distributions.mjs --release desktop/release --out desktop/verify-output/distributions --graphics swiftshader
+      - name: Preserve direct proof for both distribution entry points before the long comparison
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: shoujo-G0-installed-portable-evidence
+          path: desktop/verify-output/distributions/
+          if-no-files-found: warn
+      - name: Exercise 100, 125, 150 and 200 percent application DPI in isolated game windows
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          $exe = (Get-ChildItem desktop/release/win-unpacked/*.exe | Where-Object { $_.Name -eq '少女计划.exe' } | Select-Object -First 1).FullName
+          if (-not $exe) { throw 'Packaged game executable missing' }
+          node desktop/verify/dpi.mjs --exe "$exe" --graphics swiftshader --out desktop/verify-output/dpi
+      - name: Preserve scaling evidence without assuming the runner is a physical high-DPI display
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: shoujo-G0-app-scale-evidence
+          path: desktop/verify-output/dpi/
+          if-no-files-found: warn
+      - name: Exercise recovery from a scoped renderer fault in a disposable hosted game profile
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          $exe = (Resolve-Path 'desktop/release/win-unpacked/少女计划.exe').Path
+          node desktop/verify/recovery.mjs --exe "$exe" --out desktop/verify-output/recovery --graphics swiftshader
+      - name: Preserve actual renderer recovery and manual-save isolation evidence
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: shoujo-G0-renderer-recovery-evidence
+          path: desktop/verify-output/recovery/
+          if-no-files-found: warn
+      - name: Choose targeted or full benchmark
+        id: comparison
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          $mode = 'smoke'
+          # A changed fixture/measurement or the formal desktop runtime requires fresh full evidence.
+          # Pure dialog/DPI/reporting changes keep the much shorter normal PR cycle.
+          if ('${{ inputs.full }}' -eq 'true' -or '${{ github.event.action }}' -eq 'opened') {
+            $mode = 'full'
+          } elseif ('${{ github.event_name }}' -eq 'pull_request') {
+            $parent = (git rev-parse 'HEAD^').Trim()
+            $before = '${{ github.event.before }}'
+            $changed = @(git diff --name-only 'HEAD^' HEAD)
+            # The Windows CLI orchestrates both functional and performance tests.
+            # Keep unrelated save/restart/CLI fixes to smoke, while changes in the actual
+            # matched-pair path or fixture still trigger the full counterbalanced comparison.
+            $pairingLines = @(git diff --unified=0 'HEAD^' HEAD -- desktop/verify/windows.mjs | Where-Object {
+              $_ -match '^[+-][^+-].*(originChecks\(a\.conditions|desktopMinusHtml|const order=i%2|fixture\(rate\)|measure\(app,opts,fx,secs|medianPairedFpsDelta|wantsPerf&&can3d)'
+            })
+            if (($before -and $before -ne $parent) -or $pairingLines.Count -or ($changed -match '^(desktop/(verify/(game|metrics|assets)\.mjs|main\.cjs|host-[^/]+\.cjs|preload\.cjs|resource-build\.mjs|stage\.mjs|builder\.cjs)|src/(adapters/desktop-client|life3d/))')) { $mode = 'full' }
+          }
+          Write-Host "Measured comparison mode: $mode"
+          "mode=$mode" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+      - name: Compare unchanged game assets and actual rendered frames on the same Windows host
+        if: ${{ !cancelled() && steps.comparison.outcome == 'success' }}
+        run: |
+          $exe = (Resolve-Path 'desktop/release/win-unpacked/少女计划.exe').Path
+          node desktop/verify/windows.mjs --exe "$exe" --html "dist/少女计划/打开3D.html" --out desktop/verify-output/perf --only perf --mode '${{ steps.comparison.outputs.mode }}' --graphics swiftshader
+      - name: Retain raw matched-pair evidence before long-running local-play checks
+        if: ${{ !cancelled() && steps.comparison.outcome == 'success' }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: shoujo-G0-paired-frame-evidence
+          path: desktop/verify-output/perf/
+          if-no-files-found: warn
+      - name: Exercise actual native game, restore, offline and 120x endurance
+        if: ${{ !cancelled() && steps.comparison.outcome == 'success' }}
+        run: |
+          $exe = (Resolve-Path 'desktop/release/win-unpacked/少女计划.exe').Path
+          node desktop/verify/windows.mjs --exe "$exe" --out desktop/verify-output/interaction --only functional --mode '${{ steps.comparison.outputs.mode }}' --graphics swiftshader
+      - name: Preserve measured evidence, including known failures
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: shoujo-G0-windows-evidence
+          path: desktop/verify-output/
+          if-no-files-found: warn

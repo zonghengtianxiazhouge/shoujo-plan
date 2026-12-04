@@ -1,0 +1,60 @@
+{
+  "testedBuild": "aa9c6a34f5d4ff70e417e09db44bbea0ea472501",
+  "run": 47384806788,
+  "artifact": 15863939962,
+  "archiveSha256": "16e4e1b22d1befa48325d1d8ba6c4398cff2d3bc284348ba466537b1ec7882c8",
+  "gui": {
+    "method": "Shell.Application FolderItem Extract All verb (isolated child STA process)",
+    "class": "NativeHWNDHost",
+    "title": "Extract Compressed (Zipped) Folders",
+    "titleRecognized": true,
+    "owner": "independent-powershell-child",
+    "defaultPathVerified": true,
+    "actionLabel": "Extract",
+    "adapter": "scoped-win32-descendants",
+    "destinationReadBackVerified": true,
+    "actionPosted": true,
+    "privateNewWindow": true,
+    "verifiedExplorerHost": true,
+    "firstWizardMs": 2555
+  },
+  "integrity": {
+    "expectedZip": "16e4e1b22d1befa48325d1d8ba6c4398cff2d3bc284348ba466537b1ec7882c8",
+    "files": 97,
+    "bytes": 527558162.0,
+    "hashes": {
+      "resources/app.asar": "b006ee5bd5589aa9930e0a10950222e7598f59417ae60f53d29829c803256636",
+      "少女计划.exe": "3ced484008c0b19af79a9e54065610f249b5e9071512c30e7b2d96dee2c9425e",
+      "resources/game-assets/manifest.json": "041d41c85b9d4bbea3eeca1bf32ffcc18991d4ef804afc11aaf17d21a7c88643"
+    },
+    "verifiedAssets": 23,
+    "assetBytes": 150484191,
+    "directlyInExplorerOutput": true
+  },
+  "normalGameLaunch": {
+    "firstWindowMs": 2145,
+    "holdObservedMs": 10096,
+    "status": "pass",
+    "launchMethod": "Windows ShellExecuteEx open verb, no arguments",
+    "ordinaryGraphics": true,
+    "contentEvidence": {
+      "captured": true,
+      "content": true,
+      "width": 1008,
+      "height": 681,
+      "distinctColors": 64,
+      "nonDominantPoints": 7594,
+      "method": "game HWND PrintWindow client content"
+    },
+    "forcedCleanupCount": 0
+  },
+  "screenshots": [
+    "explorer-private-wizard-window-0.png",
+    "game.png"
+  ],
+  "testHost": "Windows 2025 hosted worker, no physical RTX verdict",
+  "previousAttempts": [
+    15865127167,
+    15865600941
+  ]
+}

@@ -1,0 +1,63 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict');
+const {prepare,createModelHost}=require('../host-model.cjs');
+const list=(x={})=>({id:'fixture-list',protocol:'chat',baseURL:'https://provider.example/v1',operation:'models',apiKey:'',...x});
+const chat={model:'fixture-1',messages:[{role:'system',content:'s'},{role:'user',content:'p'}],stream:false,max_tokens:128};
+const completion=(b,over={})=>list({id:'fixture-complete',operation:'completion',body:JSON.stringify(b),...over});
+const answer=()=>Promise.resolve(new Response('{"data":[{"id":"fixture-1"}]}',{status:200}));
+test('derive endpoints and auth for all three shipped protocols',()=>{
+  const a=prepare(completion(chat,{apiKey:'fixture-key',baseURL:'https://provider.example/v1/chat/completions'}));
+  assert.equal(a.url,'https://provider.example/v1/chat/completions');
+  assert.deepEqual(a.init.headers,{'Content-Type':'application/json',Authorization:'Bearer fixture-key'});
+  assert.equal(a.init.redirect,'error');assert.equal(a.init.credentials,'omit');assert.equal(a.init.method,'POST');
+  const b=prepare(list({protocol:'anthropic',baseURL:'http://127.0.0.1:3313',afterId:'fixture-2'}));
+  assert.equal(b.url,'http://127.0.0.1:3313/v1/models?limit=100&after_id=fixture-2');
+  assert.deepEqual(b.init.headers,{'anthropic-version':'2023-06-01'});assert.equal(b.init.method,'GET');
+  const c=prepare(completion({model:'m',system:'s',messages:[{role:'user',content:'p'}],max_tokens:128,
+    thinking:{type:'adaptive'},output_config:{effort:'high'}},{protocol:'anthropic'}));
+  assert.ok(c.url.endsWith('/messages'));
+  const d=prepare(completion({model:'m',input:'p',instructions:'s',store:false,max_output_tokens:2048,reasoning:{effort:'low'}},{protocol:'responses'}));
+  assert.ok(d.url.endsWith('/responses'));
+});
+test('invalid provider, message, capability and request size stop before transport',()=>{
+  for (const p of [list({baseURL:'http://provider.example/v1'}),list({baseURL:'https://provider.example/v1?x=1'}),
+    list({apiKey:'space not allowed'}),list({headers:{Accept:'text/plain'}}),list({body:'{}'}),
+    completion({...chat,messages:[]}),completion({...chat,stream:true}),completion({...chat,max_tokens:32769}),
+    completion({...chat,tools:[]}),completion({...chat,model:'a'.repeat(193)}),
+    completion({...chat,messages:[{role:'system',content:'界'.repeat(100000)},{role:'user',content:'test'}]})]) assert.throws(()=>prepare(p));
+});
+test('only exact provider+protocol sessions are approved; reset drops them',async()=>{
+  const prompts=[],requests=[];
+  const host=createModelHost({consent:async(base,p)=>{prompts.push([base,p]);return true;},
+    fetcher:async(url,init)=>{requests.push([url,init.method]);return answer();}});
+  await host.run(list());
+  await host.run(completion(chat));
+  await host.run(list({baseURL:'https://provider.example/v2'}));
+  await host.run(list({protocol:'responses'}));
+  assert.equal(prompts.length,3); assert.equal(requests.length,4);
+  host.reset();await host.run(list());assert.equal(prompts.length,4);
+});
+test('denial, cancellation while waiting for consent, and timed-out transport never return content',async()=>{
+  let calls=0;let grant;
+  const deny=createModelHost({consent:async()=>false,fetcher:async()=>{calls++;return answer();}});
+  await assert.rejects(deny.run(list()),/尚未授权/);
+  const hold=createModelHost({consent:()=>new Promise(r=>grant=r),fetcher:async()=>{calls++;return answer();}});
+  const p=hold.run(list());await Promise.resolve();hold.cancel('fixture-list');
+  await assert.rejects(p,/已取消/);grant(true);await new Promise(r=>setImmediate(r));assert.equal(calls,0);
+  const deadline=createModelHost({timeout:10,consent:async()=>true,fetcher:(_url,init)=>new Promise((_,reject)=>{
+    init.signal.addEventListener('abort',()=>reject(Error('fixture stopped')),{once:true});
+  })});
+  await assert.rejects(deadline.run(list()),/超时/);
+});
+test('bound and parse successful replies, strip non-OK bodies',async()=>{
+  let mode=0;
+  const host=createModelHost({consent:async()=>true,fetcher:async()=>{
+    if(mode===0)return new Response('private error body',{status:429});
+    if(mode===1)return new Response('not JSON');
+    if(mode===2)return new Response('a'.repeat(256*1024+1)); return answer();
+  }});
+  assert.deepEqual(await host.run(list()),{status:429,text:''});
+  mode=1;await assert.rejects(host.run(list()),/数据无效/);
+  mode=2;await assert.rejects(host.run(completion(chat)),/数据无效/);
+  mode=3;assert.equal(JSON.parse((await host.run(list())).text).data[0].id,'fixture-1');
+});

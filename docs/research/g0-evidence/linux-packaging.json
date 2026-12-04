@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "utc": "2026-12-04T14:42:41.293Z",
+  "platform": "linux",
+  "architecture": "x64",
+  "buildCommand": "npm --prefix desktop run package:linux",
+  "buildExit": 0,
+  "electron": "45.6.1",
+  "builder": "26.18.0",
+  "binaryBytes": 235445576,
+  "asarSha256": "a8ad0b5de911a44eb68739187be172302861ea8738b7e89f8b060eaa806283e3",
+  "manifestSha256": "7cc2acd02aa506d51cb2d6a7370c7ca97ffe922324351375160d4d5ff76f2c1c",
+  "verifiedExternalResources": 23,
+  "totalResourceBytes": 150454273,
+  "attempts": [
+    {
+      "kind": "Xorg dummy, private authority, no TCP",
+      "exit": 1,
+      "result": "[ 94950.464] (EE) Cannot establish any listening sockets - Make sure an X server isn't already running(EE)"
+    },
+    {
+      "kind": "packaged executable, private home/xdg/user data, ozone headless, sandbox enabled",
+      "exit": 133,
+      "result": "[7:1204/224139.042588:FATAL:chrome/browser/process_singleton_posix.cc:319] Check failed: . socket() failed: Operation not permitted (1)"
+    }
+  ],
+  "screenCaptured": false,
+  "appReached": false,
+  "benchmarkRun": false,
+  "sandboxDisabled": false
+}

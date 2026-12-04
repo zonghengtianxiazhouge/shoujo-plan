@@ -1,0 +1,116 @@
+name: G0 published launcher reproduction
+on:
+  # Historical pinned reference/repair checks are deliberately opt-in after their independent acceptance.
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  reference:
+    # Fixed anonymous public binaries, pinned hashes. No write token, user profile or signing key.
+    runs-on: windows-2025
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - name: Download the exact public G0 preview, not a source-tree build
+        run: |
+          $root = "$env:RUNNER_TEMP/g0-published-reference"
+          New-Item -ItemType Directory $root | Out-Null
+          $release = 'https://github.com/zonghengtianxiazhouge/shoujo-plan/releases/download/v0.1.0-g0-preview.1'
+          $expected = @{
+            'Shoujo-Portable-0.1.0-x64.exe'='51465dd0bcdb396a5119358dfe1e08fd6c6adefae45e370e9f462351a5292bec'
+            'Shoujo-Setup-0.1.0-x64.exe'='8310ad6e7adde42b6a602143147c3a7ba728096d1f6b4bb63b43fb3b455f9f95'
+          }
+          foreach ($name in $expected.Keys) {
+            $path = Join-Path $root $name
+            Invoke-WebRequest -Uri "$release/$name" -OutFile $path
+            if ((Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash -ne $expected[$name]) { throw "Original release digest mismatch: $name" }
+          }
+      - name: Open the original published x64 game with no app arguments or graphic flags
+        run: |
+          $root = "$env:RUNNER_TEMP/g0-published-reference"
+          node desktop/verify/ordinary-launch.mjs --portable "$root/Shoujo-Portable-0.1.0-x64.exe" --setup "$root/Shoujo-Setup-0.1.0-x64.exe" --portable-sha256 51465dd0bcdb396a5119358dfe1e08fd6c6adefae45e370e9f462351a5292bec --setup-sha256 8310ad6e7adde42b6a602143147c3a7ba728096d1f6b4bb63b43fb3b455f9f95 --out desktop/verify-output/published-launch
+      - name: Preserve first-window proof and diagnostic findings
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: shoujo-G0-published-ordinary-launch
+          path: desktop/verify-output/published-launch/
+          if-no-files-found: warn
+  candidate:
+    # Same repro harness against the immutable startup repair. Reuse native packages
+    # already being built; never accept a moving branch or a substitute source build.
+    runs-on: windows-2025
+    timeout-minutes: 26
+    permissions:
+      contents: read
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      CANDIDATE_SHA: 'aa9c6a34f5d4ff70e417e09db44bbea0ea472501'
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - name: Obtain the immutable candidate EXEs and actual independent folder ZIP
+        run: |
+          $repo = 'zonghengtianxiazhouge/shoujo-plan'
+          if ($env:GITHUB_REPOSITORY -ne $repo) { throw 'Unexpected project' }
+          $deadline = (Get-Date).AddMinutes(15)
+          do {
+            $listing = gh api "repos/$repo/actions/workflows/g0-windows.yml/runs?head_sha=$env:CANDIDATE_SHA&event=pull_request&per_page=10" | ConvertFrom-Json
+            if ($LASTEXITCODE) { throw 'Cannot query original native run' }
+            $run = @($listing.workflow_runs | Where-Object { $_.head_sha -eq $env:CANDIDATE_SHA -and $_.name -eq 'G0 packaged Windows' }) | Select-Object -First 1
+            if ($run) { break }
+            if ((Get-Date) -gt $deadline) { throw 'No matching native build for this exact commit' }
+            Start-Sleep 5
+          } while ($true)
+          $env:CANDIDATE_RUN = [string]$run.id
+          do {
+            $names = @(gh api "repos/$repo/actions/runs/$env:CANDIDATE_RUN/artifacts" --jq '.artifacts[] | select(.expired == false) | .name')
+            if ($names -contains 'shoujo-G0-windows-x64' -and $names -contains 'shoujo-G0-unpacked-folder-zip') { break }
+            if ((Get-Date) -gt $deadline) { throw 'Original native outputs unavailable' }
+            Start-Sleep 8
+          } while ($true)
+          $out = "$env:RUNNER_TEMP/g0-immutable-candidate"
+          gh run download $env:CANDIDATE_RUN --repo $repo -n shoujo-G0-windows-x64 -D "$out/bin"
+          if ($LASTEXITCODE) { throw 'Cannot retrieve candidate EXEs' }
+          gh run download $env:CANDIDATE_RUN --repo $repo -n shoujo-G0-unpacked-folder-zip -D "$out/archive"
+          if ($LASTEXITCODE) { throw 'Cannot retrieve candidate folder ZIP' }
+          $manifest = Get-Content -LiteralPath "$out/bin/SHA256.txt" -Raw
+          foreach ($file in @((Get-ChildItem -Path "$out/bin/*.exe")) + @((Get-ChildItem -Path "$out/archive/*.zip"))) {
+            $sha = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash
+            if ($manifest -notmatch ('(?im)^\s*'+$sha+'\s+'+[regex]::Escape($file.Name)+'\s*$')) { throw "Native SHA manifest mismatch for $($file.Name)" }
+            Write-Host "$sha  $($file.Name)"
+          }
+          $z = @(Get-ChildItem -Path "$out/archive/Shoujo-Unpacked-*.zip")
+          if ($z.Count -ne 1) { throw 'Expected one folder ZIP' }
+          Expand-Archive -LiteralPath $z[0].FullName -DestinationPath "$out/unpacked"
+      - name: Ordinary shell-open verified candidate in each of three forms, no app flags
+        run: |
+          $out = "$env:RUNNER_TEMP/g0-immutable-candidate"
+          $folder = @(Get-ChildItem -LiteralPath "$out/unpacked" -Recurse -File -Filter '少女计划.exe')
+          if ($folder.Count -ne 1) { throw 'Exactly one actual game required' }
+          node desktop/verify/ordinary-launch.mjs --portable "$out/bin/Shoujo-Portable-0.1.0-x64.exe" --setup "$out/bin/Shoujo-Setup-0.1.0-x64.exe" --folder $folder[0].DirectoryName --out desktop/verify-output/repair-launch
+      - name: Preserve real candidate first windows and native exits
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: shoujo-G0-immutable-repair-ordinary-launch
+          path: desktop/verify-output/repair-launch/
+          if-no-files-found: warn
