@@ -42,6 +42,7 @@ jobs:
           git lfs install --local
           git lfs pull --include="assets/life3d/**,assets/game-content/**"
       - name: Install locked tooling
+        id: locked
         run: |
           npm ci
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
@@ -55,11 +56,16 @@ jobs:
           node --test tests/desktop-renderer.test.ts
       - name: Build the portable exe and the per-user installer
         id: build
+        # A failing acceptance-harness test leaves CI red, but should not suppress the
+        # exact build and independent first-window evidence needed to diagnose it.
+        if: ${{ !cancelled() && steps.locked.outcome == 'success' }}
         run: npm run desktop:win
       - name: Hash native deliverables
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
           Get-ChildItem -Path desktop/release/*.exe,desktop/release/Shoujo-Unpacked-*.zip | Get-FileHash -Algorithm SHA256 | Select-Object Hash,@{n='File';e={Split-Path $_.Path -Leaf}} | Format-Table -AutoSize | Out-String -Width 240 | Set-Content -Encoding utf8 desktop/release/SHA256.txt
       - name: Preserve installable packages before acceptance
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         uses: actions/upload-artifact@v6
         with:
           name: shoujo-G0-windows-x64
@@ -98,6 +104,7 @@ jobs:
           path: desktop/verify-output/ordinary-launch/
           if-no-files-found: warn
       - name: Build unmodified-method double-click HTML comparator
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: npm run pack:3d
       - name: Exercise native installer, installed game, uninstaller and portable launcher
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}

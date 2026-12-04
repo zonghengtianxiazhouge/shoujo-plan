@@ -11,7 +11,7 @@ if($env:OS -ne 'Windows_NT' -or $env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_E
 $report=[ordered]@{schema=1;phase='validate-test-paths';status='failed-or-unverified';startedUtc=[datetime]::UtcNow.ToString('o');launchMethod='Windows ShellExecuteEx open verb, no arguments';ordinaryGraphics=$true;cwdDifferent=$false;unicodeSpacePath=$false;openedWindow=$false;firstWindowMs=$null;contentEvidence=$null;holdObservedMs=0;startupError=$null;screenshot=$null;closeDelivered=$false;exits=[ordered]@{launcher=$null;owner=$null};processes=@();failure=$null;forcedCleanupCount=0}
 $exitStatus=1
 function pathInfo([string]$value,[string]$base){
- $x=(Resolve-Path -LiteralPath $value).ProviderPath
+ $x=[G0Owned]::LongExistingPath((Resolve-Path -LiteralPath $value).ProviderPath)
  if(!$x.StartsWith($base+[IO.Path]::DirectorySeparatorChar,[StringComparison]::OrdinalIgnoreCase)){throw 'Launch inputs must be inside the hosted runner temporary directory'}
  $segments=$x.Substring($base.Length+1).Split([IO.Path]::DirectorySeparatorChar)
  if($segments.Count -lt 2 -or $segments[0] -notmatch '^g0-ordinary-[a-zA-Z0-9_-]+$'){throw 'Launch inputs must be inside the designated temporary test directory'}
@@ -27,17 +27,18 @@ $OutDir=(Resolve-Path -LiteralPath $OutDir).ProviderPath
 if(Test-Path -LiteralPath (Join-Path $OutDir 'launch-observation.json')){throw 'Observation already exists; use a fresh evidence directory'}
 $tree=$null;$owner=$null
 try {
- $base=(Resolve-Path -LiteralPath $env:RUNNER_TEMP).ProviderPath.TrimEnd([IO.Path]::DirectorySeparatorChar)
+ $report.phase='load-owned-window-probe'
+ . (Join-Path $PSScriptRoot 'owned-windows.ps1')
+ $report.phase='validate-test-paths'
+ $base=[G0Owned]::LongExistingPath((Resolve-Path -LiteralPath $env:RUNNER_TEMP).ProviderPath)
  $x=pathInfo $Exe $base;$work=pathInfo $Cwd $base
  if($x.root -ine $work.root -or !(Test-Path -LiteralPath $x.full -PathType Leaf) -or [IO.Path]::GetExtension($x.full) -ine '.exe' -or !(Test-Path -LiteralPath $work.full -PathType Container)){throw 'Invalid isolated executable or working directory'}
  $report.cwdDifferent=[IO.Path]::GetDirectoryName($x.full) -ine $work.full
  $report.unicodeSpacePath=[bool]($x.segments[0..($x.segments.Count-2)]|Where-Object {$_ -cmatch '[㐀-鿿]' -and $_.Contains(' ')})
  if(!$report.cwdDifferent -or !$report.unicodeSpacePath){throw 'Game EXE must be under a directory with Chinese and a space; cwd must be different'}
- $report.phase='load-owned-window-probe'
- . (Join-Path $PSScriptRoot 'owned-windows.ps1')
  $report.phase='compile-native-launch-probe'
  Add-Type -AssemblyName System.Drawing
- Add-Type -ReferencedAssemblies @('System.dll','System.Drawing.dll','System.Core.dll') -TypeDefinition @'
+ $nativeSource=@'
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -167,7 +168,8 @@ public sealed class G0Ordinary : IDisposable {
     v.content=bins.Count>=12&&v.nonDominantPoints>=Math.Max(250,count/25);
     if(v.content&&!String.IsNullOrEmpty(path)&&IsVerifiedGameWindow(hwnd))b.Save(path,ImageFormat.Png);
     return v;
-   });
+   }
+  });
   if(!task.Wait(timeoutMs))throw new TimeoutException("Verified game HWND capture timed out");
   return task.Result;
  }
@@ -188,6 +190,19 @@ public sealed class G0Ordinary : IDisposable {
  public void Dispose(){foreach(var p in Members)CloseHandle(p.Handle);}
 }
 '@
+ $compiler=@()
+ try{
+  Add-Type -ReferencedAssemblies @('System.dll','System.Drawing.dll','System.Core.dll') -TypeDefinition $nativeSource -ErrorAction SilentlyContinue -ErrorVariable compiler
+ }catch{$compiler+=@($_)}
+ if(!('G0Ordinary' -as [type])){
+  $report.compileErrors=@(foreach($item in ($compiler|Select-Object -First 8)){
+   $line=$null;$code=$null
+   if([string]$item -match '[(]([0-9]+),[0-9]+[)].*?\b(CS[0-9]{4})\b'){$line=[int]$Matches[1];$code=$Matches[2]}
+   elseif([string]$item -match '\b(CS[0-9]{4})\b'){$code=$Matches[1]}
+   [ordered]@{code=$code;sourceLine=$line;exceptionType=$item.Exception.GetType().Name}
+  })
+  throw 'Native launch probe compilation failed'
+ }
  $tree=New-Object G0Ordinary
  $report.phase='shell-open'
  $tree.Start($x.full,$work.full)
@@ -238,7 +253,7 @@ public sealed class G0Ordinary : IDisposable {
  if(!$owner.Exited -or !$tree.Root.Exited -or $null -eq $owner.ExitCode -or $owner.ExitCode -ne 0 -or $null -eq $tree.Root.ExitCode -or $tree.Root.ExitCode -ne 0){throw 'Normal zero-code exit was not independently observed for both launcher and game'}
  $exitStatus=0;$report.status='pass';$report.phase='complete'
 }catch{
- if($_.Exception.Message -match '^(ShellExecuteEx[(]open[)] Win32 error [0-9]+|.*verified game HWND.*|.*sustained game.window.*|.*sustained meaningful.*|.*startup error dialog.*|Normal zero-code.*|.*isolated executable.*|.*Chinese and a space.*|.*temporary test directory.*|.*temporary directory.*|Reparse points.*)$'){
+ if($_.Exception.Message -match '^(ShellExecuteEx[(]open[)] Win32 error [0-9]+|.*verified game HWND.*|.*sustained game.window.*|.*sustained meaningful.*|.*startup error dialog.*|Normal zero-code.*|.*isolated executable.*|.*Chinese and a space.*|.*temporary test directory.*|.*temporary directory.*|Reparse points.*|Native launch probe compilation failed)$'){
   $report.failure=$_.Exception.Message
  }else{$report.failure=$_.Exception.GetType().Name}
 }finally{

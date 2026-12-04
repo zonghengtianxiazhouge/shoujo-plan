@@ -50,3 +50,13 @@ node desktop/verify/windows.mjs --exe "$exe" --out desktop/verify-output/restart
 仅在 GitHub 托管的临时 Windows runner 上可将 `hardware` 换成 `swiftshader`。该命令不会跑性能对照或 15 分钟耐久。它用新测试档启动正式 EXE，写入已核实的 1× 暂停世界；关闭真实游戏窗口后，以 Win32 进程句柄和 Node 退出码双重核实退出，重新启动并验证存档全量快照和时间线均未变。随后用游戏设置切换为 30× 离线速率，在运行态再次正常关闭/等待/重开，核对离线推进。只在两次关闭及两次恢复都成功后通过。查 `report.json` 的 `checks[name=restart-isolated-profile]` 及 `runs[].profileLabel`。
 
 `--functional-scope all`（默认）分别在新进程/独立临时档依次完成 `interaction`、`restart`、`endurance`、`assets`；单项失败不阻挡其他项。smoke 默认不做耐久，专跑耐久时须给 `--soak-seconds` 或选 full。功能验收用的重启档不再被 120× 的性能/耐久采样改变；请勿用旧 full 报告的串扰结果判定产品重启。
+
+### 零参数普通启动（含“一闪就退出”）
+
+仅在干净的 GitHub 托管 Windows runner 运行，不能在开发者或玩家账户运行。输入正式发布的原文件，或已从正式 ZIP 展开的目录；不要求 npm 依赖。例：
+
+```powershell
+node desktop/verify/ordinary-launch.mjs --portable "$portable" --portable-sha256 "$portableHash" --setup "$setup" --setup-sha256 "$setupHash" --folder "$expanded" --out evidence-ordinary
+```
+
+三个来源均可独立传入。安装器在新的临时中文路径选用静默安装到本用户，仅此安装会被卸载；游戏本身永远以 Windows Shell 的 open 动词、**零参数**启动，工作目录不同于程序目录，不提供 CDP、替换图形后端、改环境变量或答复安全提示。首次发行包测试建议先于其他游戏启动，或置于单独 runner。根报告记录下载与启动文件的 SHA-256、来源标记是否存在（不读取/清除），以及临时目录内逐文件比对的结果。各入口的 `launch-observation.json` 记录自己的进程树/是否闪退/Win32 退出码，`game.png` 仅截获归属本次启动的游戏窗口。通过要求出现有内容的真实窗口、持续至少 10 秒、正常关闭。**不等于进入了 3D，也不能替代玩家的实际 Windows、显卡、SmartScreen / 杀软和真实下载来源标记。**
