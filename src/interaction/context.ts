@@ -84,14 +84,17 @@ export function validProfile(life: LifeConfig, config: InteractionOptions, who: 
     lines.at(-1) === new Date(at).toISOString().slice(0,16).replace("T"," ");
 }
 
-export function activeGoalLabels(life: LifeConfig, config: InteractionOptions, ctx: SimulationContext, actor: string) {
+export function activeGoals(life: LifeConfig, config: InteractionOptions, ctx: Pick<SimulationContext,"getAttribute">, actor: string) {
   const story = ctx.getAttribute(STORY) as StoryState;
   const active = (id: string) => Boolean(story.active[id] && story.active[id]!.status !== "paused");
-  const goals = (config.cards?.[actor]?.goals ?? []).filter(g => active(g.id)).map(g => g.label);
+  const goals = (config.cards?.[actor]?.goals ?? []).filter(g => active(g.id));
   const focus = lifeActor(ctx,actor).development?.focus;
   const current = focus && life.personal?.[actor]?.goals.find(g => g.key === focus.key);
-  if (current && focus && active(focus.id)) goals.push(current.label);
+  if (current && focus && active(focus.id)) goals.push({id:focus.id,label:current.label});
   return goals;
+}
+export function activeGoalLabels(life: LifeConfig, config: InteractionOptions, ctx: SimulationContext, actor: string) {
+  return activeGoals(life,config,ctx,actor).map(g=>g.label);
 }
 
 export function profile(life: LifeConfig, config: InteractionOptions, ctx: SimulationContext, s: InteractionState, actor: string) {

@@ -1,0 +1,824 @@
+[
+  {
+    "batch": "luna-development",
+    "model": {
+      "model": "gpt-6-luna",
+      "effort": "high"
+    },
+    "expectedScenes": 12,
+    "calls": {
+      "attempts": 60,
+      "completed": 60,
+      "valid": 60,
+      "inputTokens": 65064,
+      "outputTokens": 16273,
+      "p50Ms": 2605,
+      "failures": {}
+    },
+    "stages": {
+      "AB.understand": {
+        "attempts": 12,
+        "completed": 12,
+        "valid": 12,
+        "inputTokens": 6223,
+        "outputTokens": 3088,
+        "p50Ms": 2938,
+        "failures": {}
+      },
+      "C.understand": {
+        "attempts": 12,
+        "completed": 12,
+        "valid": 12,
+        "inputTokens": 15264,
+        "outputTokens": 6394,
+        "p50Ms": 3188,
+        "failures": {}
+      },
+      "A.express": {
+        "attempts": 12,
+        "completed": 12,
+        "valid": 12,
+        "inputTokens": 14287,
+        "outputTokens": 2384,
+        "p50Ms": 2035,
+        "failures": {}
+      },
+      "B.express": {
+        "attempts": 12,
+        "completed": 12,
+        "valid": 12,
+        "inputTokens": 14470,
+        "outputTokens": 2399,
+        "p50Ms": 2605,
+        "failures": {}
+      },
+      "C.express": {
+        "attempts": 12,
+        "completed": 12,
+        "valid": 12,
+        "inputTokens": 14820,
+        "outputTokens": 2008,
+        "p50Ms": 1912,
+        "failures": {}
+      }
+    },
+    "arms": {
+      "A": {
+        "trials": 12,
+        "understand": {
+          "done": 12
+        },
+        "express": {
+          "done": 12
+        },
+        "callsPerTurn": {
+          "2": 12
+        },
+        "modelFallback": {},
+        "replies": 12,
+        "silent": 0,
+        "replayed": 12
+      },
+      "B": {
+        "trials": 12,
+        "understand": {
+          "done": 12
+        },
+        "express": {
+          "done": 12
+        },
+        "callsPerTurn": {
+          "2": 12
+        },
+        "modelFallback": {},
+        "replies": 12,
+        "silent": 0,
+        "replayed": 12
+      },
+      "C": {
+        "trials": 12,
+        "understand": {
+          "done": 12
+        },
+        "express": {
+          "done": 12
+        },
+        "callsPerTurn": {
+          "2": 12
+        },
+        "modelFallback": {},
+        "replies": 12,
+        "silent": 0,
+        "replayed": 12
+      },
+      "D": {
+        "trials": 12,
+        "understand": {
+          "done": 12
+        },
+        "express": {
+          "done": 12
+        },
+        "callsPerTurn": {
+          "0": 12
+        },
+        "modelFallback": {},
+        "replies": 12,
+        "silent": 0,
+        "replayed": 12
+      }
+    },
+    "fixedCases": 12
+  },
+  {
+    "batch": "luna-development-first",
+    "model": {
+      "model": "gpt-6-luna",
+      "effort": "high"
+    },
+    "expectedScenes": 4,
+    "calls": {
+      "attempts": 19,
+      "completed": 19,
+      "valid": 18,
+      "inputTokens": 18875,
+      "outputTokens": 6557,
+      "p50Ms": 2764,
+      "failures": {
+        "认知关联不在本人候选范围": 1
+      }
+    },
+    "stages": {
+      "AB.understand": {
+        "attempts": 4,
+        "completed": 4,
+        "valid": 4,
+        "inputTokens": 2102,
+        "outputTokens": 1165,
+        "p50Ms": 3806,
+        "failures": {}
+      },
+      "C.understand": {
+        "attempts": 4,
+        "completed": 4,
+        "valid": 3,
+        "inputTokens": 4779,
+        "outputTokens": 2635,
+        "p50Ms": 4957,
+        "failures": {
+          "认知关联不在本人候选范围": 1
+        }
+      },
+      "A.express": {
+        "attempts": 4,
+        "completed": 4,
+        "valid": 4,
+        "inputTokens": 4317,
+        "outputTokens": 1301,
+        "p50Ms": 2005,
+        "failures": {}
+      },
+      "B.express": {
+        "attempts": 4,
+        "completed": 4,
+        "valid": 4,
+        "inputTokens": 4433,
+        "outputTokens": 807,
+        "p50Ms": 2274,
+        "failures": {}
+      },
+      "C.express": {
+        "attempts": 3,
+        "completed": 3,
+        "valid": 3,
+        "inputTokens": 3244,
+        "outputTokens": 649,
+        "p50Ms": 2764,
+        "failures": {}
+      }
+    },
+    "arms": {
+      "A": {
+        "trials": 4,
+        "understand": {
+          "done": 4
+        },
+        "express": {
+          "done": 4
+        },
+        "callsPerTurn": {
+          "2": 4
+        },
+        "modelFallback": {},
+        "replies": 4,
+        "silent": 0,
+        "replayed": 4
+      },
+      "B": {
+        "trials": 4,
+        "understand": {
+          "done": 4
+        },
+        "express": {
+          "done": 4
+        },
+        "callsPerTurn": {
+          "2": 4
+        },
+        "modelFallback": {},
+        "replies": 4,
+        "silent": 0,
+        "replayed": 4
+      },
+      "C": {
+        "trials": 4,
+        "understand": {
+          "done": 4
+        },
+        "express": {
+          "done": 4
+        },
+        "callsPerTurn": {
+          "1": 1,
+          "2": 3
+        },
+        "modelFallback": {
+          "invalid": 1
+        },
+        "replies": 4,
+        "silent": 0,
+        "replayed": 4
+      },
+      "D": {
+        "trials": 4,
+        "understand": {
+          "done": 4
+        },
+        "express": {
+          "done": 4
+        },
+        "callsPerTurn": {
+          "0": 4
+        },
+        "modelFallback": {},
+        "replies": 4,
+        "silent": 0,
+        "replayed": 4
+      }
+    },
+    "fixedCases": 3
+  },
+  {
+    "batch": "luna-holdout",
+    "model": {
+      "model": "gpt-6-luna",
+      "effort": "high"
+    },
+    "expectedScenes": 7,
+    "calls": {
+      "attempts": 35,
+      "completed": 35,
+      "valid": 35,
+      "inputTokens": 38171,
+      "outputTokens": 8545,
+      "p50Ms": 2430,
+      "failures": {}
+    },
+    "stages": {
+      "AB.understand": {
+        "attempts": 7,
+        "completed": 7,
+        "valid": 7,
+        "inputTokens": 3642,
+        "outputTokens": 1475,
+        "p50Ms": 1988,
+        "failures": {}
+      },
+      "C.understand": {
+        "attempts": 7,
+        "completed": 7,
+        "valid": 7,
+        "inputTokens": 9021,
+        "outputTokens": 2215,
+        "p50Ms": 3172,
+        "failures": {}
+      },
+      "A.express": {
+        "attempts": 7,
+        "completed": 7,
+        "valid": 7,
+        "inputTokens": 8416,
+        "outputTokens": 1676,
+        "p50Ms": 2270,
+        "failures": {}
+      },
+      "B.express": {
+        "attempts": 7,
+        "completed": 7,
+        "valid": 7,
+        "inputTokens": 8474,
+        "outputTokens": 1565,
+        "p50Ms": 2467,
+        "failures": {}
+      },
+      "C.express": {
+        "attempts": 7,
+        "completed": 7,
+        "valid": 7,
+        "inputTokens": 8618,
+        "outputTokens": 1614,
+        "p50Ms": 2084,
+        "failures": {}
+      }
+    },
+    "arms": {
+      "A": {
+        "trials": 7,
+        "understand": {
+          "done": 7
+        },
+        "express": {
+          "done": 7
+        },
+        "callsPerTurn": {
+          "2": 7
+        },
+        "modelFallback": {},
+        "replies": 7,
+        "silent": 0,
+        "replayed": 7
+      },
+      "B": {
+        "trials": 7,
+        "understand": {
+          "done": 7
+        },
+        "express": {
+          "done": 7
+        },
+        "callsPerTurn": {
+          "2": 7
+        },
+        "modelFallback": {},
+        "replies": 7,
+        "silent": 0,
+        "replayed": 7
+      },
+      "C": {
+        "trials": 7,
+        "understand": {
+          "done": 7
+        },
+        "express": {
+          "done": 7
+        },
+        "callsPerTurn": {
+          "2": 7
+        },
+        "modelFallback": {},
+        "replies": 7,
+        "silent": 0,
+        "replayed": 7
+      },
+      "D": {
+        "trials": 7,
+        "understand": {
+          "done": 7
+        },
+        "express": {
+          "done": 7
+        },
+        "callsPerTurn": {
+          "0": 7
+        },
+        "modelFallback": {},
+        "replies": 7,
+        "silent": 0,
+        "replayed": 7
+      }
+    },
+    "fixedCases": 7
+  },
+  {
+    "batch": "program-development",
+    "model": null,
+    "expectedScenes": 16,
+    "calls": {
+      "attempts": 0,
+      "completed": 0,
+      "valid": 0,
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "p50Ms": null,
+      "failures": {}
+    },
+    "stages": {
+      "AB.understand": {
+        "attempts": 0,
+        "completed": 0,
+        "valid": 0,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "p50Ms": null,
+        "failures": {}
+      },
+      "C.understand": {
+        "attempts": 0,
+        "completed": 0,
+        "valid": 0,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "p50Ms": null,
+        "failures": {}
+      },
+      "A.express": {
+        "attempts": 0,
+        "completed": 0,
+        "valid": 0,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "p50Ms": null,
+        "failures": {}
+      },
+      "B.express": {
+        "attempts": 0,
+        "completed": 0,
+        "valid": 0,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "p50Ms": null,
+        "failures": {}
+      },
+      "C.express": {
+        "attempts": 0,
+        "completed": 0,
+        "valid": 0,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "p50Ms": null,
+        "failures": {}
+      }
+    },
+    "arms": {
+      "D": {
+        "trials": 16,
+        "understand": {
+          "done": 16
+        },
+        "express": {
+          "done": 16
+        },
+        "callsPerTurn": {
+          "0": 16
+        },
+        "modelFallback": {},
+        "replies": 16,
+        "silent": 0,
+        "replayed": 16
+      }
+    },
+    "fixedCases": 0
+  },
+  {
+    "batch": "program-holdout",
+    "model": null,
+    "expectedScenes": 7,
+    "calls": {
+      "attempts": 0,
+      "completed": 0,
+      "valid": 0,
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "p50Ms": null,
+      "failures": {}
+    },
+    "stages": {
+      "AB.understand": {
+        "attempts": 0,
+        "completed": 0,
+        "valid": 0,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "p50Ms": null,
+        "failures": {}
+      },
+      "C.understand": {
+        "attempts": 0,
+        "completed": 0,
+        "valid": 0,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "p50Ms": null,
+        "failures": {}
+      },
+      "A.express": {
+        "attempts": 0,
+        "completed": 0,
+        "valid": 0,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "p50Ms": null,
+        "failures": {}
+      },
+      "B.express": {
+        "attempts": 0,
+        "completed": 0,
+        "valid": 0,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "p50Ms": null,
+        "failures": {}
+      },
+      "C.express": {
+        "attempts": 0,
+        "completed": 0,
+        "valid": 0,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "p50Ms": null,
+        "failures": {}
+      }
+    },
+    "arms": {
+      "D": {
+        "trials": 7,
+        "understand": {
+          "done": 7
+        },
+        "express": {
+          "done": 7
+        },
+        "callsPerTurn": {
+          "0": 7
+        },
+        "modelFallback": {},
+        "replies": 7,
+        "silent": 0,
+        "replayed": 7
+      }
+    },
+    "fixedCases": 0
+  },
+  {
+    "batch": "sol-development",
+    "model": {
+      "model": "gpt-6.2-sol",
+      "effort": "low"
+    },
+    "expectedScenes": 16,
+    "calls": {
+      "attempts": 80,
+      "completed": 80,
+      "valid": 80,
+      "inputTokens": 87635,
+      "outputTokens": 3215,
+      "p50Ms": 1690,
+      "failures": {}
+    },
+    "stages": {
+      "AB.understand": {
+        "attempts": 16,
+        "completed": 16,
+        "valid": 16,
+        "inputTokens": 8917,
+        "outputTokens": 581,
+        "p50Ms": 1565,
+        "failures": {}
+      },
+      "C.understand": {
+        "attempts": 16,
+        "completed": 16,
+        "valid": 16,
+        "inputTokens": 21750,
+        "outputTokens": 1484,
+        "p50Ms": 2047,
+        "failures": {}
+      },
+      "A.express": {
+        "attempts": 16,
+        "completed": 16,
+        "valid": 16,
+        "inputTokens": 18589,
+        "outputTokens": 382,
+        "p50Ms": 1556,
+        "failures": {}
+      },
+      "B.express": {
+        "attempts": 16,
+        "completed": 16,
+        "valid": 16,
+        "inputTokens": 18947,
+        "outputTokens": 384,
+        "p50Ms": 1552,
+        "failures": {}
+      },
+      "C.express": {
+        "attempts": 16,
+        "completed": 16,
+        "valid": 16,
+        "inputTokens": 19432,
+        "outputTokens": 384,
+        "p50Ms": 1670,
+        "failures": {}
+      }
+    },
+    "arms": {
+      "A": {
+        "trials": 16,
+        "understand": {
+          "done": 16
+        },
+        "express": {
+          "done": 16
+        },
+        "callsPerTurn": {
+          "2": 16
+        },
+        "modelFallback": {},
+        "replies": 16,
+        "silent": 0,
+        "replayed": 16
+      },
+      "B": {
+        "trials": 16,
+        "understand": {
+          "done": 16
+        },
+        "express": {
+          "done": 16
+        },
+        "callsPerTurn": {
+          "2": 16
+        },
+        "modelFallback": {},
+        "replies": 16,
+        "silent": 0,
+        "replayed": 16
+      },
+      "C": {
+        "trials": 16,
+        "understand": {
+          "done": 16
+        },
+        "express": {
+          "done": 16
+        },
+        "callsPerTurn": {
+          "2": 16
+        },
+        "modelFallback": {},
+        "replies": 16,
+        "silent": 0,
+        "replayed": 16
+      },
+      "D": {
+        "trials": 16,
+        "understand": {
+          "done": 16
+        },
+        "express": {
+          "done": 16
+        },
+        "callsPerTurn": {
+          "0": 16
+        },
+        "modelFallback": {},
+        "replies": 16,
+        "silent": 0,
+        "replayed": 16
+      }
+    },
+    "fixedCases": 16
+  },
+  {
+    "batch": "sol-holdout",
+    "model": {
+      "model": "gpt-6.2-sol",
+      "effort": "low"
+    },
+    "expectedScenes": 7,
+    "calls": {
+      "attempts": 35,
+      "completed": 35,
+      "valid": 35,
+      "inputTokens": 39144,
+      "outputTokens": 1218,
+      "p50Ms": 1716,
+      "failures": {}
+    },
+    "stages": {
+      "AB.understand": {
+        "attempts": 7,
+        "completed": 7,
+        "valid": 7,
+        "inputTokens": 3901,
+        "outputTokens": 255,
+        "p50Ms": 1694,
+        "failures": {}
+      },
+      "C.understand": {
+        "attempts": 7,
+        "completed": 7,
+        "valid": 7,
+        "inputTokens": 9735,
+        "outputTokens": 456,
+        "p50Ms": 1762,
+        "failures": {}
+      },
+      "A.express": {
+        "attempts": 7,
+        "completed": 7,
+        "valid": 7,
+        "inputTokens": 8416,
+        "outputTokens": 169,
+        "p50Ms": 1796,
+        "failures": {}
+      },
+      "B.express": {
+        "attempts": 7,
+        "completed": 7,
+        "valid": 7,
+        "inputTokens": 8474,
+        "outputTokens": 173,
+        "p50Ms": 1681,
+        "failures": {}
+      },
+      "C.express": {
+        "attempts": 7,
+        "completed": 7,
+        "valid": 7,
+        "inputTokens": 8618,
+        "outputTokens": 165,
+        "p50Ms": 1497,
+        "failures": {}
+      }
+    },
+    "arms": {
+      "A": {
+        "trials": 7,
+        "understand": {
+          "done": 7
+        },
+        "express": {
+          "done": 7
+        },
+        "callsPerTurn": {
+          "2": 7
+        },
+        "modelFallback": {},
+        "replies": 7,
+        "silent": 0,
+        "replayed": 7
+      },
+      "B": {
+        "trials": 7,
+        "understand": {
+          "done": 7
+        },
+        "express": {
+          "done": 7
+        },
+        "callsPerTurn": {
+          "2": 7
+        },
+        "modelFallback": {},
+        "replies": 7,
+        "silent": 0,
+        "replayed": 7
+      },
+      "C": {
+        "trials": 7,
+        "understand": {
+          "done": 7
+        },
+        "express": {
+          "done": 7
+        },
+        "callsPerTurn": {
+          "2": 7
+        },
+        "modelFallback": {},
+        "replies": 7,
+        "silent": 0,
+        "replayed": 7
+      },
+      "D": {
+        "trials": 7,
+        "understand": {
+          "done": 7
+        },
+        "express": {
+          "done": 7
+        },
+        "callsPerTurn": {
+          "0": 7
+        },
+        "modelFallback": {},
+        "replies": 7,
+        "silent": 0,
+        "replayed": 7
+      }
+    },
+    "fixedCases": 7
+  }
+]

@@ -10,7 +10,8 @@ import { eligible, packet } from "../interaction/work.ts";
 import { command } from "../interaction/runtime.ts";
 import { BEGIN, CALENDAR, interactionView, PREPARE, WAKE, WORK } from "../interaction/state.ts";
 import { STORY_DAY } from "../story/runtime.ts";
-import { experimentalAppraisal } from "../interaction/appraisal.ts";
+import { subjectiveTurn } from "../interaction/appraisal-offer.ts";
+import { readSubjectiveHearing } from "../model/social-hearing.ts";
 
 function fit(s: InteractionState, options: InteractionOptions, job: Job, config: ModelConfig, engine: SimulationEngine): TaskRequest {
   return fitRequest(config,packet(s,options,job,engine));
@@ -98,16 +99,19 @@ export class InteractionRunner {
   async #perform(s: InteractionState, j: Job, controller: AbortController) {
     const engine = this.#engine;
     let request: TaskRequest | undefined;
-    try { request = fit(s,this.#options,j,this.#config,engine); } catch { /* Remains a recoverable failed task. */ }
+    const social = j.task === "understand" && subjectiveTurn(this.#options,s.turns[j.owner]!);
+    if (!social) try { request = fit(s,this.#options,j,this.#config,engine); } catch { /* Remains a recoverable failed task. */ }
     const refs = ((request?.data.evidence ?? []) as Evidence[]).map(e => e.ref);
     command(engine, WORK, {op:"claim", ...stamp(s,j), refs});
     const ticket = { ...stamp(s,j), attempt:j.attempt+1 };
-    const current = interactionView(engine).jobs[j.id]!;
+    const claimed = interactionView(engine), current = claimed.jobs[j.id]!;
+    const offer = social ? claimed.turns[j.owner]!.appraisalOffer! : undefined;
+    if (offer) try { request = fit(claimed,this.#options,current,this.#config,engine); } catch { /* Invalid request, as above. */ }
     if (current.status !== "running" || current.attempt !== ticket.attempt) return;
     let error: Job["error"] = "unavailable";
     let timer: ReturnType<typeof setTimeout> | undefined;
     let beforeSettlement = true;
-    const experimentalHearing = this.#options.appraisalRules === experimentalAppraisal && j.task === "understand";
+    const experimentalHearing = Boolean(this.#options.appraisalRules) && j.task === "understand";
     try {
       if (!request) { error = "invalid"; throw new Error(); }
       const appraisal = j.task === "express" ? s.turns[j.owner]?.receipt?.appraisal : undefined;
@@ -125,6 +129,7 @@ export class InteractionRunner {
       if (this.#closed || engine.ended) return;
       error = "invalid";
       const value = isPersonaExpression(request) ? decodeTurnExpression(request,result.text,refs) :
+        offer ? readSubjectiveHearing(modelJson(result.text),String(request.data.original),offer) :
         request.task === "understand" && request.data.scopeVersion === 1 ?
           scopedMeanings(modelJson(result.text),String(request.data.original)) : modelJson(result.text);
       if (experimentalHearing && request.data.scopeVersion !== 1) meanings(value,String(request.data.original));

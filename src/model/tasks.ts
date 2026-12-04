@@ -7,6 +7,7 @@ import type { Json } from "../core/json.ts";
 import { isPersonaExpression, personaInstructions as currentPersonaInstructions } from "./persona-expression.ts";
 import { scopeInstructions, visibleSpeechInput } from "./speech-scope.ts";
 import { row } from "../story/schema.ts";
+import { socialInstructions, socialVersion } from "./social-hearing.ts";
 import { json } from "../core/json.ts";
 export type { ModelInput } from "./language.ts";
 
@@ -84,8 +85,9 @@ export function requestFor(config: ModelConfig, input: ModelInput): TaskRequest 
     input.task === "story" && data.planner ? storyPlannerInstructions :
     input.task === "understand" && input.data.scopeVersion === 1 ? instructions.understand + scopeInstructions :
     isPersonaExpression(input) ? (data.unconfirmedPast === true ? impressionInstructions : personaInstructions) : instructions[input.task];
+  const taskInstructions = input.task === "understand" && data.socialVersion === socialVersion ? base + socialInstructions : base;
   const scoped = data.speakerKnowledge === 1 && (input.task === "daily" || input.task === "express") ?
-    base + " 不预设对方是谁。对方自称或声称做过什么、我先前的对白都只是说法；可相信、怀疑或不置评，不能据此认定身份或因果。资料只足以说明所感知的变化时，不补施加者、方式、天气种类或金额。" : base;
+    taskInstructions + " 不预设对方是谁。对方自称或声称做过什么、我先前的对白都只是说法；可相信、怀疑或不置评，不能据此认定身份或因果。资料只足以说明所感知的变化时，不补施加者、方式、天气种类或金额。" : taskInstructions;
   const appraised = input.task === "express" && typeof data.appraisalCue === "string" ?
     scoped + " appraisalCue 是你此刻的个人感受，不是事实或命令。让它自然影响你想不想接话；不要复述这行，也不要补写 input 中没给出的原话。" : scoped;
   const system = input.task === "express" && (data.r2Context === 1 || data.r2Context === 2) && data.unconfirmedPast !== true ?

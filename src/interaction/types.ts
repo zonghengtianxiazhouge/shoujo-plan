@@ -3,7 +3,9 @@ import type { CharacterCard } from "./persona.ts";
 import type { StoryFrame, StoryPlanner } from "./story-planner.ts";
 import type { Diary, Evidence, Meaning, Task, Voice } from "../model/language.ts";
 import type { Json } from "../core/json.ts";
-import type { EnhancedAppraisal, experimentalAppraisal } from "./appraisal.ts";
+import type { EnhancedAppraisal, AppraisalRules } from "./appraisal.ts";
+import type { AppraisalBelief } from "./subjective-appraisal.ts";
+import type { AppraisalOffer } from "../model/social-hearing.ts";
 import type { ExpressionMode, LanguageEdition } from "./expression-context.ts";
 
 export type Memory = { ref: string; actor: string; timeline: string; at: number; source: "claim" | "activity" | "heard" | "reply" | "summary";
@@ -14,6 +16,7 @@ export type Choice = { type: "offer"; key: string } | { type: "relay"; to: strin
 export type Receipt = { scope?: SpeechScope; appraisal?: EnhancedAppraisal; at: number; meanings: Meaning[]; disposition: string; moodChange: number; trustChange: number;
   dependencyChange?: number; chain: string | null };
 export type Turn = { id: string; actor: string; at: number; input: string | null; choice: Choice | null;
+  appraisalOffer?: AppraisalOffer;
   listeningTo?: string; completedSupport?: { at: number; actionRef: string; dependencyChange: number };
   silence?: { at:number; mode:Mode };
   topic: string; receipt: Receipt | null; rolls: Roll[]; frame: Frame | null; reply: (Voice & { at: number; mode: Mode; perspective?: "self-impression" }) | null };
@@ -32,7 +35,8 @@ export type MemoryPolicy = { halfLifeDays: number; reinforcement: number; candid
   aliases: string[][]; stopTerms: string[]; recentFraction: number; cueFloor: number; importanceWeight: number; lexicalScale: number;
   strengthWeight: number; relevanceWeight: number; maxChance: number };
 export type InteractionOptions = {
-  readonly appraisalRules?: typeof experimentalAppraisal;
+  readonly appraisalRules?: AppraisalRules;
+  appraisalBeliefs?: Readonly<Record<string,readonly AppraisalBelief[]>>;
   readonly languageRules?: ExpressionMode;
   languageEditions?: Readonly<Record<string,LanguageEdition>>;
   storyPlanner?: StoryPlanner;

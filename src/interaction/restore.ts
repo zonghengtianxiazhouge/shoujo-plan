@@ -21,6 +21,10 @@ import { confideTopic, dependencyEvent, initialDependency, isListeningReply, leg
 import { assertStoryFrames } from "./story-planner.ts";
 import { evaluateHeard, experimentalAppraisal, heardImpact } from "./appraisal.ts";
 import type { AppraisalSubject, HearingSource } from "./appraisal.ts";
+import { subjectiveAppraisal } from "./subjective-appraisal.ts";
+import { eligibleBeliefs, subjectiveTurn } from "./appraisal-offer.ts";
+import { readSubjectiveHearing } from "../model/social-hearing.ts";
+import { goalDefinition } from "../life/goals.ts";
 import { canKeepSilent } from "./expression-context.ts";
 
 // A v1 world contains no evidence of past reliance. Seed at import, retaining
@@ -64,11 +68,16 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
   const expressions = new Map<string, ReturnType<typeof row>>();
   const hearings = new Map<string, ReturnType<typeof row>>();
   const hearingSources = new Map<string, HearingSource>();
+  const hearingClaims = new Map<string,number>();
   for (const h of snapshot.journal) {
     if (h.kind !== "behavior" || h.id !== WORK) continue;
     const work = h.payload;
-    if (!work || typeof work !== "object" || Array.isArray(work) || work.op !== "result" ||
+    if (!work || typeof work !== "object" || Array.isArray(work) ||
         (work.task !== "understand" && work.task !== "express") || work.timeline !== s.timeline || typeof work.id !== "string") continue;
+    if (work.op === "claim" && work.task === "understand" && typeof work.attempt === "number") {
+      hearingClaims.set(work.id+"/"+(work.attempt+1),h.atMs);
+    }
+    if (work.op !== "result") continue;
     const job = s.jobs[work.id];
     if (!job || work.attempt !== job.attempt || job.task !== work.task) continue;
     const turn = s.turns[job.owner];
@@ -77,7 +86,7 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
     const value = work.value;
     if (value && typeof value === "object" && !Array.isArray(value)) {
       results.set(job.owner,value);
-      if (config.appraisalRules === experimentalAppraisal && work.task === "understand" &&
+      if (config.appraisalRules && work.task === "understand" &&
           (work.mode === "mock" || work.mode === "model")) {
         const f = work.appraisalFallback;
         if (f === undefined) hearingSources.set(job.owner,work.mode === "model" ? "model" : "program");
@@ -160,6 +169,28 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
       check(j?.owner === id && j?.actor === t.actor && j?.task === "understand" && (j.status === "done") === Boolean(t.receipt), "理解阶段损坏");
     } else check(id.startsWith("initiative-") && t.receipt === null && t.choice === null && t.frame &&
       [shareTopic,confideTopic,legacyChatTopic].includes(t.topic), "主动交流损坏");
+    const isSubjective = Boolean(t.input && subjectiveTurn(config,t));
+    const hearingJob = s.jobs["u-"+id];
+    const offer = t.appraisalOffer, claimedAt = hearingClaims.get("u-"+id+"/"+hearingJob?.attempt);
+    if (offer) {
+      row(json(offer),"beliefs goals relation mood","本人认知候选");
+      const validList = (menu: typeof offer.goals) => Array.isArray(menu) && new Set(menu.map(c=>c.id)).size===menu.length &&
+        menu.every(c=>Boolean(row(json(c),"id label","本人候选项")));
+      check(isSubjective && claimedAt!==undefined && claimedAt>=t.at && claimedAt<=(t.receipt?.at ?? now) &&
+        ["戒备","相处过","信任"].includes(offer.relation) && ["紧绷","平静","放松"].includes(offer.mood) &&
+        validList(offer.beliefs) && validList(offer.goals) && offer.goals.length<=7 &&
+        offer.beliefs.every(c=>(config.appraisalBeliefs?.[t.actor]??[]).some(b=>c.id==="belief:"+b.id && c.label===b.label)),
+        "认知候选不是本轮本人资料");
+      for (const c of offer.goals) {
+        const gid = c.id.slice(5);
+        const chain = story.active[gid] ?? story.archive[gid];
+        const last = story.archive[gid] && story.facts.find(f=>f.id===chain?.latest);
+        check(c.id.startsWith("goal:") && chain && chain.origin<=claimedAt! && (!last || last.at>=claimedAt!) &&
+          (config.cards?.[t.actor]?.goals.some(g=>g.id===gid && g.label===c.label) ||
+            life.personal?.[t.actor]?.goals.some(g=>goalDefinition(t.actor,g.key)===chain.definition && g.label===c.label)),
+          "目标不在本人候选范围");
+      }
+    } else check(!isSubjective || !hearingJob?.attempt,"理解已领取但缺少本人认知候选");
     if (t.listeningTo !== undefined) {
       const source = s.turns[t.listeningTo];
       check(t.input && !t.choice && isListeningReply(config,t.input) && source?.actor === t.actor && source.input === null &&
@@ -183,18 +214,28 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
       }
       meanings({items:r.meanings}, t.input!);
       const recorded = hearings.get(id);
-      check(sameJson(r.scope, recorded?.scope === undefined ? undefined : recordedHearing(recorded, t.input!).scope), "意图分流与实际理解回执不符");
-      if (config.appraisalRules === experimentalAppraisal) {
+      const subjective = recorded?.scope !== undefined && offer ? readSubjectiveHearing(recorded,t.input!,offer,true) : undefined;
+      const scoped = subjective ?? (recorded?.scope !== undefined ? recordedHearing(recorded,t.input!) : undefined);
+      check(sameJson(r.scope,scoped?.scope),"意图分流与实际理解回执不符");
+      if (config.appraisalRules) {
         const a = r.appraisal, source = hearingSources.get(id);
         const subject = a?.subject as AppraisalSubject | undefined;
-        const ownGoals = [...config.cards?.[t.actor]?.goals ?? [],...life.personal?.[t.actor]?.goals ?? []].map(g=>g.label);
-        if (!a || !subject || !source || !recorded ||
+        const rules = isSubjective ? subjectiveAppraisal : experimentalAppraisal;
+        const ownGoals = isSubjective ? (offer?.goals ?? []).map(g=>g.id.slice(5)) :
+          [...config.cards?.[t.actor]?.goals ?? [],...life.personal?.[t.actor]?.goals ?? []].map(g=>g.label);
+        if (!a || a.rules!==rules || !subject || !source || !recorded ||
             ![subject.ease,subject.trust,subject.temperament,subject.autonomy].every(n=>ratio(n/100) && typeof n === "number") ||
             !Array.isArray(subject.goals) || subject.goals.length > 7 || !subject.goals.every(g=>ownGoals.includes(g)) ||
-            !sameJson(r.meanings,recorded.scope === undefined ? meanings(recorded,t.input!) : recordedHearing(recorded,t.input!).items))
+            !sameJson(r.meanings,scoped?.items ?? meanings(recorded,t.input!)))
           throw new Error("交流存档无效：事件评价缺少本人证据");
+        if (a.rules === subjectiveAppraisal) {
+          const beliefs = eligibleBeliefs(config,t.actor,subject.trust).filter(b=>offer?.beliefs.some(c=>c.id==="belief:"+b.id));
+          check(sameJson(a.subject.beliefs,beliefs) && new Set(subject.goals).size===subject.goals.length,
+            "评价的信念或目标不是本人有效候选");
+        }
         const expected = evaluateHeard({event:id,actor:t.actor,timeline:s.timeline,at:r.at,original:t.input!,
-          source,items:r.meanings,scope:r.scope},subject,experimentalAppraisal);
+          source,items:r.meanings,scope:r.scope,social:subjective?.social},
+          a.subject,rules);
         const impact = heardImpact(expected,subject,config);
         check(sameJson(a,expected) && r.trustChange === impact.trust &&
           Math.abs(r.moodChange) <= Math.abs(impact.mood)+1e-9 && r.moodChange*impact.mood >= 0, "事件评价与结算不符");
