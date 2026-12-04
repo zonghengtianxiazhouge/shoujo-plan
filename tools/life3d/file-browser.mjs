@@ -73,7 +73,7 @@ export async function verifyFileTransfers(pack){
     await go(page,"diary");assert.ok(await el("#page-diary").isVisible());
     await go(page,"archive");assert.equal(await el("#archive-kind").inputValue(),"");
     await openPower(page);assert.equal(await el("#holdings").textContent(),"");
-    assert.equal(await el("#give-coins").innerText(),"赠予金钱（60 元）");
+    assert.equal(await el("#give-coins").innerText(),"赠予 60 元");
     await report("file-transfers",{entry:"file://打开3D.html",network:"offline",results});
     console.log("file:// 独立离线包通过：超市换速、书店与食堂暂停存读档、单笔结算、步行地图和页面重置。");
   },{width:960,height:640},{fileOnly:true});

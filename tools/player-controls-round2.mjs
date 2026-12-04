@@ -25,7 +25,7 @@ try {
   assert.equal(await page.getByRole("button",{name:"离线模式",exact:true}).count(),2);
   await openPower(page);
   assert.equal(await el("power-title").innerText(),"权能");
-  assert.equal(await el("give-coins").innerText(),"赠予金钱（60 元）");
+  assert.equal(await el("give-coins").innerText(),"赠予 60 元");
   assert.ok(await el("call-rain").isDisabled());
   assert.ok(await el("give-coins").isDisabled());
   assert.equal(await page.locator("[data-support],#town-support").count(),0);
