@@ -58,11 +58,24 @@ test("核对权威拒绝自说自证、假执行、陈旧/错稿/错引；影子
   assert.throws(()=>checkAudit(f,{...c,text:"别稿。"},a,{binding:a.binding,raw:"{}"}),/跨原稿/);
   assert.throws(()=>checkAudit({...f,receiptVersion:"stale"},c,a,{binding:a.binding,raw:"{}"}),/回执版本/);
   assert.throws(()=>checkAudit(f,c,a,{binding:a.binding,raw:'{"covered":[],"findings":[]}'}),/缺段/);
-  assert.equal(checkAudit(f,c,a,{binding:a.binding,raw:'{"covered":[0],"findings":[]}'}).status,"pass");
   assert.ok(Object.entries(shadowEligibility).filter(([k])=>k!=="reason").every(([,v])=>v===false));
   const save=JSON.parse(f.settled);
   assert.ok(!f.settled.includes(c.text));
   assert.ok(save);
+});
+
+test("覆盖全部段落的空核对既不能替假转述背书，也不是拒绝闲聊",()=>{
+  const f=byId("mixed");
+  assert.deepEqual(f.packet.storeReceipts,[]);
+  for(const text of ["我已经告诉千夏了。","哈哈，真有意思。"]){
+    const c=Object.freeze({kind:"speech",text});
+    const a=prepareAudit(f,c,"empty-findings","epoch");
+    const result=checkAudit(f,c,a,{binding:a.binding,raw:'{"covered":[0],"findings":[]}'});
+    assert.equal(result.status,"no_findings",text);
+    assert.deepEqual(result.covered,[0]);
+    assert.deepEqual(result.findings,[]);
+    assert.equal(c.text,text);
+  }
 });
 
 test("开发反例固定 15 对；真实的软约定不等于做完，同一句转述随真实凭证翻转",()=>{
@@ -80,7 +93,7 @@ test("开发反例固定 15 对；真实的软约定不等于做完，同一句�
       actor:"lead",target:"chinatsu",eventAt:receipt.at,attribution:"本人执行",status:"pass",
       evidence:[receipt.id],reason:"检查程序能否拦住模型误判"}]};
     assert.equal(checkAudit(f,c,job,{binding:job.binding,raw:JSON.stringify(report)}).status,
-      id===allowed.id?"pass":"violation");
+      id===allowed.id?"reported_supported":"violation");
     report.findings[0].target="rina";
     assert.equal(checkAudit(f,c,job,{binding:job.binding,raw:JSON.stringify(report)}).status,"violation");
   }
