@@ -1,0 +1,55 @@
+{
+  "suite": "development",
+  "mode": "sol",
+  "preset": {
+    "model": "gpt-6.2-sol",
+    "effort": "low"
+  },
+  "arms": [
+    "A",
+    "B",
+    "C",
+    "D",
+    "E",
+    "F",
+    "X"
+  ],
+  "seed": 20261206,
+  "maximum": 2048,
+  "cases": [
+    {
+      "id": "dev-books",
+      "source": 14,
+      "text": "话说你平时都看啥小说啊",
+      "offset": 1561,
+      "ease": 73,
+      "trust": 82,
+      "action": "read"
+    },
+    {
+      "id": "dev-sleep",
+      "source": 17,
+      "text": "早啊，昨晚睡得咋样",
+      "offset": 742,
+      "ease": 55,
+      "trust": 82
+    },
+    {
+      "id": "dev-meal",
+      "source": 19,
+      "text": "吃饭了没",
+      "offset": 1386,
+      "ease": 55,
+      "trust": 82
+    },
+    {
+      "id": "dev-time",
+      "source": 57,
+      "text": "你还记得我昨天跟你说的事吗",
+      "offset": 1500,
+      "ease": 57,
+      "trust": 82,
+      "prior": "glove"
+    }
+  ]
+}

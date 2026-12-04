@@ -1,0 +1,79 @@
+{
+  "replayOf": "738017cf679fdd5f4981699afda38522db490b87",
+  "requests": 2,
+  "understandingCalls": 0,
+  "pairing": [
+    {
+      "id": "l12",
+      "arm": "F",
+      "low": {
+        "requests": 1,
+        "newRequests": 0,
+        "complete": 1,
+        "invalid": 0,
+        "errors": [],
+        "inputTokens": 573,
+        "outputTokens": 37,
+        "reasoningTokens": 0,
+        "newInputTokens": 0,
+        "newOutputTokens": 0,
+        "medianMs": 2142,
+        "p95Ms": 2142
+      },
+      "medium": {
+        "requests": 1,
+        "newRequests": 1,
+        "complete": 1,
+        "invalid": 0,
+        "errors": [],
+        "inputTokens": 573,
+        "outputTokens": 35,
+        "reasoningTokens": 0,
+        "newInputTokens": 573,
+        "newOutputTokens": 35,
+        "medianMs": 2778,
+        "p95Ms": 2778
+      },
+      "delivery": {
+        "low": "模型对白",
+        "medium": "模型对白"
+      }
+    },
+    {
+      "id": "l49",
+      "arm": "C",
+      "low": {
+        "requests": 1,
+        "newRequests": 0,
+        "complete": 1,
+        "invalid": 0,
+        "errors": [],
+        "inputTokens": 559,
+        "outputTokens": 30,
+        "reasoningTokens": 0,
+        "newInputTokens": 0,
+        "newOutputTokens": 0,
+        "medianMs": 1755,
+        "p95Ms": 1755
+      },
+      "medium": {
+        "requests": 1,
+        "newRequests": 1,
+        "complete": 1,
+        "invalid": 0,
+        "errors": [],
+        "inputTokens": 559,
+        "outputTokens": 30,
+        "reasoningTokens": 0,
+        "newInputTokens": 559,
+        "newOutputTokens": 30,
+        "medianMs": 1945,
+        "p95Ms": 1945
+      },
+      "delivery": {
+        "low": "模型对白",
+        "medium": "模型对白"
+      }
+    }
+  ]
+}

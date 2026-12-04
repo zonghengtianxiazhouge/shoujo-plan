@@ -1,0 +1,29 @@
+{
+  "suite": "development",
+  "mode": "luna",
+  "preset": {
+    "model": "gpt-6-luna",
+    "effort": "high"
+  },
+  "arms": [
+    "A",
+    "B",
+    "C",
+    "D",
+    "E",
+    "F",
+    "X"
+  ],
+  "seed": 20261206,
+  "maximum": 2048,
+  "cases": [
+    {
+      "id": "dev-compliment",
+      "source": 26,
+      "text": "你还挺可爱的嘛",
+      "offset": 146,
+      "ease": 71,
+      "trust": 82
+    }
+  ]
+}

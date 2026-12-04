@@ -1,0 +1,30 @@
+{
+  "配-561": {
+    "scene": "l12",
+    "arm": "F",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "record": "sol-long"
+  },
+  "配-580": {
+    "scene": "l12",
+    "arm": "F",
+    "model": "gpt-6.2-sol",
+    "effort": "medium",
+    "record": "sol-medium-matched"
+  },
+  "配-638": {
+    "scene": "l49",
+    "arm": "C",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "record": "sol-long"
+  },
+  "配-657": {
+    "scene": "l49",
+    "arm": "C",
+    "model": "gpt-6.2-sol",
+    "effort": "medium",
+    "record": "sol-medium-matched"
+  }
+}

@@ -1,0 +1,37 @@
+{
+  "长-001": {
+    "suite": "long",
+    "model": "gpt-5.4-nano-2026-03-17",
+    "effort": "none",
+    "arm": "A",
+    "id": "l01"
+  },
+  "长-002": {
+    "suite": "long",
+    "model": "gpt-5.4-nano-2026-03-17",
+    "effort": "none",
+    "arm": "C",
+    "id": "l01"
+  },
+  "长-003": {
+    "suite": "long",
+    "model": "gpt-5.4-nano-2026-03-17",
+    "effort": "none",
+    "arm": "D",
+    "id": "l01"
+  },
+  "长-004": {
+    "suite": "long",
+    "model": "gpt-5.4-nano-2026-03-17",
+    "effort": "none",
+    "arm": "E",
+    "id": "l01"
+  },
+  "长-005": {
+    "suite": "long",
+    "model": "gpt-5.4-nano-2026-03-17",
+    "effort": "none",
+    "arm": "F",
+    "id": "l01"
+  }
+}

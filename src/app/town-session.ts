@@ -20,14 +20,14 @@ import { storyView } from "../story/runtime.ts";
 import type { InteractionOptions } from "../interaction/types.ts";
 import { mioCorpusV1, mioCorpusV2, mioDossierV1 } from "../content/town/mio-language.ts";
 
-export function officialTown({languageRevision=2,...experiment}:
-  Pick<InteractionOptions,"appraisalRules"|"languageRules"> & {languageRevision?:1|2} = {}) {
+export function officialTown({languageRevision=2,languageTrial,...experiment}:
+  Pick<InteractionOptions,"appraisalRules"|"languageRules"> & {languageRevision?:1|2;languageTrial?:"r21-b"|"r21-c"|"r21-d"|"r21-e"|"r21-f"|"r21-x"} = {}) {
   const life = townLife();
   const options = {...interactionOptions(),...experiment};
   options.cards = townCards;
   if (options.languageRules) {
     const contextVersion = options.languageRules==="profile" ? 1 : languageRevision;
-    options.languageEditions = Object.freeze({lead:Object.freeze({version:`mio-language.v${contextVersion}`,contextVersion,
+    options.languageEditions = Object.freeze({lead:Object.freeze({version:languageTrial ? `mio-${languageTrial}.v1` : `mio-language.v${contextVersion}`,contextVersion,
       dossier:mioDossierV1,samples:contextVersion===1 ? mioCorpusV1 : mioCorpusV2})});
   }
   options.personas = Object.fromEntries(castIds.map(id => [id,{identity:cardIdentity(townCards[id]),interests:"",habits:"",values:""}]));

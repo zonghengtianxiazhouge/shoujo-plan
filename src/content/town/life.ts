@@ -7,6 +7,7 @@ import { economy, inventoryCaps } from "./stock.ts";
 import type { Action, Effects, LifeConfig } from "../../life/types.ts";
 
 const afternoon = [13 * 60, 19 * 60] as const;
+export const townRestTime = Object.freeze({dayStartMinute:450,nightStartMinute:1230,dayPenalty:59});
 const satiety = { need:"hunger", minimum:35 };
 const body = (label:string,minutes:number,extras:Partial<Action>={},effect:Effects={}):Action =>
   ({label,minutes,channels:["body","attention"],tags:["awake"],intensity:.15,interrupt:{minMinutes:4},
@@ -42,7 +43,7 @@ export function townLife(): LifeConfig {
     idle:{...base.actions.idle!,label:"暂时歇一会儿",minutes:48},
     drink:{...base.actions.drink!,label:"喝水",facility:"water",phases:[{at:1,attributes:{water:53}}]},
     sleep:{...base.actions.sleep!,label:"睡觉",minutes:465,rates:{energy:17,water:4,satiety:1.4},
-      auto:{...base.actions.sleep!.auto!,base:13,restTime:{dayStartMinute:450,nightStartMinute:1230,dayPenalty:59}},
+      auto:{...base.actions.sleep!.auto!,base:13,restTime:townRestTime},
       phases:[{at:1,mood:{ease:4},attributes:{conditioning:.28}}]},
     rest:body("靠在沙发上休息",26,{facility:"living-room",auto:{need:"sleep",base:-17,minimum:8,cooldown:240,window:[450,1200]},rates:{energy:15}},{mood:{ease:3}}),
     prepare:attention("在书桌前准备明天的课程",35,.32,"room"),

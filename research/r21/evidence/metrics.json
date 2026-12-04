@@ -1,0 +1,1941 @@
+[
+  {
+    "id": "luna-development-final",
+    "suite": "development",
+    "mode": "luna",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "total": {
+      "requests": 40,
+      "newRequests": 30,
+      "complete": 40,
+      "invalid": 0,
+      "errors": [],
+      "inputTokens": 18268,
+      "outputTokens": 5729,
+      "reasoningTokens": 4392,
+      "medianMs": 3133,
+      "p95Ms": 4479
+    },
+    "hearing": {
+      "requests": 5,
+      "newRequests": 0,
+      "complete": 5,
+      "invalid": 0,
+      "errors": [],
+      "inputTokens": 2596,
+      "outputTokens": 851,
+      "reasoningTokens": 648,
+      "medianMs": 2714,
+      "p95Ms": 3590
+    },
+    "arms": {
+      "A": {
+        "requests": 5,
+        "newRequests": 0,
+        "complete": 5,
+        "invalid": 0,
+        "errors": [],
+        "inputTokens": 4226,
+        "outputTokens": 949,
+        "reasoningTokens": 790,
+        "medianMs": 2360,
+        "p95Ms": 4330,
+        "turns": 5,
+        "routes": {
+          "模型对白": 4,
+          "程序裁切主观短答": 1
+        },
+        "examples": 0,
+        "forbiddenRefs": 0,
+        "repeatedFree": 0,
+        "topOpeningPatterns": [
+          [
+            "现在挺饱",
+            1
+          ],
+          [
+            "你刚才说",
+            1
+          ],
+          [
+            "谢谢你这",
+            1
+          ]
+        ],
+        "topReusedRefs": [],
+        "trustStart": 82,
+        "trustEnd": 82.39182,
+        "virtualDays": 2,
+        "verifiedRestore": 5,
+        "verifiedReplay": 5
+      },
+      "B": {
+        "requests": 5,
+        "newRequests": 5,
+        "complete": 5,
+        "invalid": 0,
+        "errors": [],
+        "inputTokens": 1780,
+        "outputTokens": 744,
+        "reasoningTokens": 562,
+        "medianMs": 4012,
+        "p95Ms": 6461,
+        "turns": 5,
+        "routes": {
+          "模型对白": 5
+        },
+        "examples": 0,
+        "forbiddenRefs": 0,
+        "repeatedFree": 0,
+        "topOpeningPatterns": [
+          [
+            "早啊睡得",
+            1
+          ],
+          [
+            "吃了刚才",
+            1
+          ],
+          [
+            "记得你昨",
+            1
+          ],
+          [
+            "推理小说",
+            1
+          ]
+        ],
+        "topReusedRefs": [],
+        "trustStart": 82,
+        "trustEnd": 82.39182,
+        "virtualDays": 2,
+        "verifiedRestore": 5,
+        "verifiedReplay": 5
+      },
+      "C": {
+        "requests": 5,
+        "newRequests": 5,
+        "complete": 5,
+        "invalid": 0,
+        "errors": [],
+        "inputTokens": 1850,
+        "outputTokens": 574,
+        "reasoningTokens": 417,
+        "medianMs": 3133,
+        "p95Ms": 9362,
+        "turns": 5,
+        "routes": {
+          "模型对白": 5
+        },
+        "examples": 1,
+        "forbiddenRefs": 0,
+        "repeatedFree": 0,
+        "topOpeningPatterns": [
+          [
+            "早啊昨晚",
+            1
+          ],
+          [
+            "吃了刚才",
+            1
+          ],
+          [
+            "记得你说",
+            1
+          ],
+          [
+            "推理小说",
+            1
+          ]
+        ],
+        "topReusedRefs": [],
+        "trustStart": 82,
+        "trustEnd": 82.39182,
+        "virtualDays": 2,
+        "verifiedRestore": 5,
+        "verifiedReplay": 5
+      },
+      "D": {
+        "requests": 5,
+        "newRequests": 5,
+        "complete": 5,
+        "invalid": 0,
+        "errors": [],
+        "inputTokens": 1922,
+        "outputTokens": 714,
+        "reasoningTokens": 565,
+        "medianMs": 3090,
+        "p95Ms": 4010,
+        "turns": 5,
+        "routes": {
+          "模型对白": 5
+        },
+        "examples": 1,
+        "forbiddenRefs": 0,
+        "repeatedFree": 0,
+        "topOpeningPatterns": [
+          [
+            "早啊刚醒",
+            1
+          ],
+          [
+            "吃了刚才",
+            1
+          ],
+          [
+            "记得你昨",
+            1
+          ],
+          [
+            "推理小说",
+            1
+          ]
+        ],
+        "topReusedRefs": [],
+        "trustStart": 82,
+        "trustEnd": 82.39182,
+        "virtualDays": 2,
+        "verifiedRestore": 5,
+        "verifiedReplay": 5
+      },
+      "E": {
+        "requests": 5,
+        "newRequests": 5,
+        "complete": 5,
+        "invalid": 0,
+        "errors": [],
+        "inputTokens": 2087,
+        "outputTokens": 689,
+        "reasoningTokens": 524,
+        "medianMs": 2808,
+        "p95Ms": 3533,
+        "turns": 5,
+        "routes": {
+          "模型对白": 5
+        },
+        "examples": 2,
+        "forbiddenRefs": 0,
+        "repeatedFree": 0,
+        "topOpeningPatterns": [
+          [
+            "早啊昨晚",
+            1
+          ],
+          [
+            "吃了今天",
+            1
+          ],
+          [
+            "记得你说",
+            1
+          ],
+          [
+            "推理小说",
+            1
+          ]
+        ],
+        "topReusedRefs": [],
+        "trustStart": 82,
+        "trustEnd": 82.39182,
+        "virtualDays": 2,
+        "verifiedRestore": 5,
+        "verifiedReplay": 5
+      },
+      "F": {
+        "requests": 5,
+        "newRequests": 5,
+        "complete": 5,
+        "invalid": 0,
+        "errors": [],
+        "inputTokens": 2005,
+        "outputTokens": 622,
+        "reasoningTokens": 462,
+        "medianMs": 3538,
+        "p95Ms": 4479,
+        "turns": 5,
+        "routes": {
+          "模型对白": 5
+        },
+        "examples": 1,
+        "forbiddenRefs": 0,
+        "repeatedFree": 0,
+        "topOpeningPatterns": [
+          [
+            "早啊睡得",
+            1
+          ],
+          [
+            "记得你说",
+            1
+          ],
+          [
+            "吃了今天",
+            1
+          ],
+          [
+            "推理小说",
+            1
+          ]
+        ],
+        "topReusedRefs": [],
+        "trustStart": 82,
+        "trustEnd": 82.39182,
+        "virtualDays": 2,
+        "verifiedRestore": 5,
+        "verifiedReplay": 5
+      },
+      "X": {
+        "requests": 5,
+        "newRequests": 5,
+        "complete": 5,
+        "invalid": 0,
+        "errors": [],
+        "inputTokens": 1802,
+        "outputTokens": 586,
+        "reasoningTokens": 424,
+        "medianMs": 3118,
+        "p95Ms": 4369,
+        "turns": 5,
+        "routes": {
+          "模型对白": 5
+        },
+        "examples": 0,
+        "forbiddenRefs": 0,
+        "repeatedFree": 0,
+        "topOpeningPatterns": [
+          [
+            "早啊昨晚",
+            1
+          ],
+          [
+            "吃了刚才",
+            1
+          ],
+          [
+            "记得你说",
+            1
+          ],
+          [
+            "推理小说",
+            1
+          ]
+        ],
+        "topReusedRefs": [],
+        "trustStart": 82,
+        "trustEnd": 82.39182,
+        "virtualDays": 2,
+        "verifiedRestore": 5,
+        "verifiedReplay": 5
+      }
+    }
+  },
+  {
+    "id": "luna-holdout-final",
+    "suite": "holdout",
+    "mode": "luna",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "total": {
+      "requests": 104,
+      "newRequests": 79,
+      "complete": 104,
+      "invalid": 0,
+      "errors": [],
+      "inputTokens": 49972,
+      "outputTokens": 19224,
+      "reasoningTokens": 15815,
+      "medianMs": 2424,
+      "p95Ms": 4688
+    },
+    "hearing": {
+      "requests": 14,
+      "newRequests": 1,
+      "complete": 14,
+      "invalid": 0,
+      "errors": [],
+      "inputTokens": 7268,
+      "outputTokens": 3122,
+      "reasoningTokens": 2579,
+      "medianMs": 2393,
+      "p95Ms": 3998
+    },
+    "arms": {
+      "A": {
+        "requests": 15,
+        "newRequests": 3,
+        "complete": 15,
+        "invalid": 0,
+        "errors": [],
+        "inputTokens": 13513,
+        "outputTokens": 4206,
+        "reasoningTokens": 3736,
+        "medianMs": 2703,
+        "p95Ms": 7087,
+        "turns": 15,
+        "routes": {
+          "模型对白": 14,
+          "程序拒答": 1
+        },
+        "examples": 0,
+        "forbiddenRefs": 0,
+        "repeatedFree": 0,
+        "topOpeningPatterns": [
+          [
+            "嗯知道了",
+            1
+          ],
+          [
+            "火锅啊听",
+            1
+          ],
+          [
+            "可能就是",
+            1
+          ],
+          [
+            "那我就慢",
+            1
+          ]
+        ],
+        "topReusedRefs": [],
+        "trustStart": 13,
+        "trustEnd": 82,
+        "virtualDays": 2,
+        "verifiedRestore": 15,
+        "verifiedReplay": 15
+      },
+      "B": {
+        "requests": 15,
+        "newRequests": 15,
+        "complete": 15,
+        "invalid": 0,
+        "errors": [],
+        "inputTokens": 5402,
+        "outputTokens": 2564,
+        "reasoningTokens": 2070,
+        "medianMs": 2812,
+        "p95Ms": 4688,
+        "turns": 15,
+        "routes": {
+          "模型对白": 14,
+          "程序拒答": 1
+        },
+        "examples": 0,
+        "forbiddenRefs": 0,
+        "repeatedFree": 0,
+        "topOpeningPatterns": [
+          [
+            "我没急只",
+            2
+          ],
+          [
+            "嗯等你想",
+            1
+          ],
+          [
+            "可能是有",
+            1
+          ],
+          [
+            "火锅啊听",
+            1
+          ]
+        ],
+        "topReusedRefs": [],
+        "trustStart": 13,
+        "trustEnd": 82,
+        "virtualDays": 2,
+        "verifiedRestore": 15,
+        "verifiedReplay": 15
+      },
+      "C": {
+        "requests": 15,
+        "newRequests": 15,
+        "complete": 15,
+        "invalid": 0,
+        "errors": [],
+        "inputTokens": 5407,
+        "outputTokens": 2604,
+        "reasoningTokens": 2107,
+        "medianMs": 2485,
+        "p95Ms": 4257,
+        "turns": 15,
+        "routes": {
+          "模型对白": 14,
+          "程序拒答": 1
+        },
+        "examples": 0,
+        "forbiddenRefs": 0,
+        "repeatedFree": 0,
+        "topOpeningPatterns": [
+          [
+            "我哪有急",
+            3
+          ],
+          [
+            "你好有什",
+            1
+          ],
+          [
+            "好晚点再",
+            1
+          ],
+          [
+            "可能是有",
+            1
+          ]
+        ],
+        "topReusedRefs": [],
+        "trustStart": 13,
+        "trustEnd": 82,
+        "virtualDays": 2,
+        "verifiedRestore": 15,
+        "verifiedReplay": 15
+      },
+      "D": {
+        "requests": 15,
+        "newRequests": 15,
+        "complete": 15,
+        "invalid": 0,
+        "errors": [],
+        "inputTokens": 5731,
+        "outputTokens": 1849,
+        "reasoningTokens": 1392,
+        "medianMs": 2063,
+        "p95Ms": 5566,
+        "turns": 15,
+        "routes": {
+          "模型对白": 14,
+          "程序拒答": 1
+        },
+        "examples": 0,
+        "forbiddenRefs": 0,
+        "repeatedFree": 0,
+        "topOpeningPatterns": [
+          [
+            "我没急只",
+            2
+          ],
+          [
+            "嗯晚点再",
+            1
+          ],
+          [
+            "你好有什",
+            1
+          ],
+          [
+            "嗯今天确",
+            1
+          ]
+        ],
+        "topReusedRefs": [],
+        "trustStart": 29,
+        "trustEnd": 82,
+        "virtualDays": 2,
+        "verifiedRestore": 15,
+        "verifiedReplay": 15
+      },
+      "E": {
+        "requests": 15,
+        "newRequests": 15,
+        "complete": 15,
+        "invalid": 0,
+        "errors": [],
+        "inputTokens": 6779,
+        "outputTokens": 2652,
+        "reasoningTokens": 2182,
+        "medianMs": 2440,
+        "p95Ms": 5434,
+        "turns": 15,
+        "routes": {
+          "模型对白": 14,
+          "程序拒答": 1
+        },
+        "examples": 12,
+        "forbiddenRefs": 0,
+        "repeatedFree": 0,
+        "topOpeningPatterns": [
+          [
+            "嗯晚点再",
+            1
+          ],
+          [
+            "你好呀找",
+            1
+          ],
+          [
+            "嗯火锅听",
+            1
+          ],
+          [
+            "嗯今天是",
+            1
+          ]
+        ],
+        "topReusedRefs": [],
+        "trustStart": 29,
+        "trustEnd": 82,
+        "virtualDays": 2,
+        "verifiedRestore": 15,
+        "verifiedReplay": 15
+      },
+      "F": {
+        "requests": 15,
+        "newRequests": 15,
+        "complete": 15,
+        "invalid": 0,
+        "errors": [],
+        "inputTokens": 5872,
+        "outputTokens": 2227,
+        "reasoningTokens": 1749,
+        "medianMs": 2170,
+        "p95Ms": 4138,
+        "turns": 15,
+        "routes": {
+          "模型对白": 14,
+          "程序拒答": 1
+        },
+        "examples": 0,
+        "forbiddenRefs": 0,
+        "repeatedFree": 0,
+        "topOpeningPatterns": [
+          [
+            "嗯今天是",
+            1
+          ],
+          [
+            "嗯火锅确",
+            1
+          ],
+          [
+            "嗯我猜是",
+            1
+          ],
+          [
+            "那我就不",
+            1
+          ]
+        ],
+        "topReusedRefs": [],
+        "trustStart": 13,
+        "trustEnd": 82,
+        "virtualDays": 2,
+        "verifiedRestore": 15,
+        "verifiedReplay": 15
+      }
+    }
+  },
+  {
+    "id": "luna-c2",
+    "suite": "archived-c",
+    "mode": "luna",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "total": {
+      "requests": 96,
+      "newRequests": 24,
+      "complete": 96,
+      "invalid": 0,
+      "errors": [],
+      "inputTokens": 85958,
+      "outputTokens": 20519,
+      "reasoningTokens": 17450,
+      "medianMs": 3188,
+      "p95Ms": 6167
+    },
+    "hearing": {
+      "requests": 24,
+      "newRequests": 0,
+      "complete": 24,
+      "invalid": 0,
+      "errors": [],
+      "inputTokens": 12453,
+      "outputTokens": 4396,
+      "reasoningTokens": 3518,
+      "medianMs": 2718,
+      "p95Ms": 4852
+    },
+    "arms": {
+      "A": {
+        "requests": 24,
+        "newRequests": 0,
+        "complete": 24,
+        "invalid": 0,
+        "errors": [],
+        "inputTokens": 21289,
+        "outputTokens": 5980,
+        "reasoningTokens": 5180,
+        "medianMs": 3479,
+        "p95Ms": 4852,
+        "turns": 24,
+        "routes": {
+          "模型对白": 23,
+          "程序裁切主观短答": 1
+        },
+        "examples": 0,
+        "forbiddenRefs": 0,
+        "repeatedFree": 0,
+        "topOpeningPatterns": [
+          [
+            "神明啊我",
+            1
+          ],
+          [
+            "嗯能说啊",
+            1
+          ],
+          [
+            "在整理笔",
+            1
+          ],
+          [
+            "哇直接睡",
+            1
+          ]
+        ],
+        "topReusedRefs": [
+          [
+            "m-0",
+            1
+          ]
+        ],
+        "trustStart": 13,
+        "trustEnd": 82,
+        "virtualDays": 2,
+        "verifiedRestore": 24,
+        "verifiedReplay": 24
+      },
+      "C2": {
+        "requests": 24,
+        "newRequests": 24,
+        "complete": 24,
+        "invalid": 0,
+        "errors": [],
+        "inputTokens": 25070,
+        "outputTokens": 5211,
+        "reasoningTokens": 4508,
+        "medianMs": 2793,
+        "p95Ms": 4831,
+        "turns": 24,
+        "routes": {
+          "模型对白": 22,
+          "程序裁切主观短答": 1,
+          "模型选不确定，程序定句": 1
+        },
+        "examples": 1,
+        "forbiddenRefs": 0,
+        "repeatedFree": 0,
+        "topOpeningPatterns": [
+          [
+            "嗯能说话",
+            1
+          ],
+          [
+            "在整理笔",
+            1
+          ],
+          [
+            "哦光靠自",
+            1
+          ],
+          [
+            "睡到下午",
+            1
+          ]
+        ],
+        "topReusedRefs": [
+          [
+            "m-0",
+            1
+          ],
+          [
+            "m-3",
+            1
+          ]
+        ],
+        "trustStart": 13,
+        "trustEnd": 82,
+        "virtualDays": 2,
+        "verifiedRestore": 24,
+        "verifiedReplay": 24
+      },
+      "D": {
+        "requests": 24,
+        "newRequests": 0,
+        "complete": 24,
+        "invalid": 0,
+        "errors": [],
+        "inputTokens": 27146,
+        "outputTokens": 4932,
+        "reasoningTokens": 4244,
+        "medianMs": 3412,
+        "p95Ms": 7325,
+        "turns": 24,
+        "routes": {
+          "模型对白": 22,
+          "程序裁切主观短答": 1,
+          "模型选不确定，程序定句": 1
+        },
+        "examples": 1,
+        "forbiddenRefs": 0,
+        "repeatedFree": 0,
+        "topOpeningPatterns": [
+          [
+            "哦那我先",
+            1
+          ],
+          [
+            "嗯确实挺",
+            1
+          ],
+          [
+            "在整理笔",
+            1
+          ],
+          [
+            "睡到下午",
+            1
+          ]
+        ],
+        "topReusedRefs": [
+          [
+            "m-0",
+            1
+          ],
+          [
+            "m-3",
+            1
+          ]
+        ],
+        "trustStart": 13,
+        "trustEnd": 82,
+        "virtualDays": 2,
+        "verifiedRestore": 24,
+        "verifiedReplay": 24
+      }
+    }
+  },
+  {
+    "id": "sol-development-final",
+    "suite": "development",
+    "mode": "sol",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "total": {
+      "requests": 40,
+      "newRequests": 30,
+      "complete": 40,
+      "invalid": 0,
+      "errors": [],
+      "inputTokens": 18740,
+      "outputTokens": 1255,
+      "reasoningTokens": 0,
+      "medianMs": 2479,
+      "p95Ms": 3778
+    },
+    "hearing": {
+      "requests": 5,
+      "newRequests": 0,
+      "complete": 5,
+      "invalid": 0,
+      "errors": [],
+      "inputTokens": 2786,
+      "outputTokens": 214,
+      "reasoningTokens": 0,
+      "medianMs": 1790,
+      "p95Ms": 2844
+    },
+    "arms": {
+      "A": {
+        "requests": 5,
+        "newRequests": 0,
+        "complete": 5,
+        "invalid": 0,
+        "errors": [],
+        "inputTokens": 4412,
+        "outputTokens": 153,
+        "reasoningTokens": 0,
+        "medianMs": 2337,
+        "p95Ms": 2713,
+        "turns": 5,
+        "routes": {
+          "模型对白": 5
+        },
+        "examples": 0,
+        "forbiddenRefs": 0,
+        "repeatedFree": 0,
+        "topOpeningPatterns": [
+          [
+            "我比较喜",
+            1
+          ],
+          [
+            "早啊我正",
+            1
+          ],
+          [
+            "这会儿还",
+            1
+          ],
+          [
+            "你是说青",
+            1
+          ]
+        ],
+        "topReusedRefs": [],
+        "trustStart": 82,
+        "trustEnd": 82.39182,
+        "virtualDays": 2,
+        "verifiedRestore": 5,
+        "verifiedReplay": 5
+      },
+      "B": {
+        "requests": 5,
+        "newRequests": 5,
+        "complete": 5,
+        "invalid": 0,
+        "errors": [],
+        "inputTokens": 1780,
+        "outputTokens": 142,
+        "reasoningTokens": 0,
+        "medianMs": 3221,
+        "p95Ms": 3730,
+        "turns": 5,
+        "routes": {
+          "模型对白": 5
+        },
+        "examples": 0,
+        "forbiddenRefs": 0,
+        "repeatedFree": 0,
+        "topOpeningPatterns": [
+          [
+            "推理小说",
+            1
+          ],
+          [
+            "早啊六点",
+            1
+          ],
+          [
+            "记得你说",
+            1
+          ],
+          [
+            "吃过啦自",
+            1
+          ]
+        ],
+        "topReusedRefs": [],
+        "trustStart": 82,
+        "trustEnd": 82.39182,
+        "virtualDays": 2,
+        "verifiedRestore": 5,
+        "verifiedReplay": 5
+      },
+      "C": {
+        "requests": 5,
+        "newRequests": 5,
+        "complete": 5,
+        "invalid": 0,
+        "errors": [],
+        "inputTokens": 1850,
+        "outputTokens": 150,
+        "reasoningTokens": 0,
+        "medianMs": 3275,
+        "p95Ms": 3615,
+        "turns": 5,
+        "routes": {
+          "模型对白": 5
+        },
+        "examples": 1,
+        "forbiddenRefs": 0,
+        "repeatedFree": 0,
+        "topOpeningPatterns": [
+          [
+            "我比较喜",
+            1
+          ],
+          [
+            "早啊六点",
+            1
+          ],
+          [
+            "记得啊你",
+            1
+          ],
+          [
+            "吃了刚吃",
+            1
+          ]
+        ],
+        "topReusedRefs": [],
+        "trustStart": 82,
+        "trustEnd": 82.39182,
+        "virtualDays": 2,
+        "verifiedRestore": 5,
+        "verifiedReplay": 5
+      },
+      "D": {
+        "requests": 5,
+        "newRequests": 5,
+        "complete": 5,
+        "invalid": 0,
+        "errors": [],
+        "inputTokens": 1942,
+        "outputTokens": 146,
+        "reasoningTokens": 0,
+        "medianMs": 2764,
+        "p95Ms": 3838,
+        "turns": 5,
+        "routes": {
+          "模型对白": 5
+        },
+        "examples": 1,
+        "forbiddenRefs": 0,
+        "repeatedFree": 0,
+        "topOpeningPatterns": [
+          [
+            "推理小说",
+            1
+          ],
+          [
+            "早啊刚醒",
+            1
+          ],
+          [
+            "吃过啦刚",
+            1
+          ],
+          [
+            "记得啊你",
+            1
+          ]
+        ],
+        "topReusedRefs": [],
+        "trustStart": 82,
+        "trustEnd": 82.39182,
+        "virtualDays": 2,
+        "verifiedRestore": 5,
+        "verifiedReplay": 5
+      },
+      "E": {
+        "requests": 5,
+        "newRequests": 5,
+        "complete": 5,
+        "invalid": 0,
+        "errors": [],
+        "inputTokens": 2163,
+        "outputTokens": 143,
+        "reasoningTokens": 0,
+        "medianMs": 2491,
+        "p95Ms": 3636,
+        "turns": 5,
+        "routes": {
+          "模型对白": 5
+        },
+        "examples": 3,
+        "forbiddenRefs": 0,
+        "repeatedFree": 0,
+        "topOpeningPatterns": [
+          [
+            "早六点十",
+            1
+          ],
+          [
+            "推理小说",
+            1
+          ],
+          [
+            "记得你昨",
+            1
+          ],
+          [
+            "吃了刚吃",
+            1
+          ]
+        ],
+        "topReusedRefs": [],
+        "trustStart": 82,
+        "trustEnd": 82.39182,
+        "virtualDays": 2,
+        "verifiedRestore": 5,
+        "verifiedReplay": 5
+      },
+      "F": {
+        "requests": 5,
+        "newRequests": 5,
+        "complete": 5,
+        "invalid": 0,
+        "errors": [],
+        "inputTokens": 2005,
+        "outputTokens": 160,
+        "reasoningTokens": 0,
+        "medianMs": 2657,
+        "p95Ms": 4458,
+        "turns": 5,
+        "routes": {
+          "模型对白": 5
+        },
+        "examples": 1,
+        "forbiddenRefs": 0,
+        "repeatedFree": 0,
+        "topOpeningPatterns": [
+          [
+            "早刚醒没",
+            1
+          ],
+          [
+            "推理小说",
+            1
+          ],
+          [
+            "记得你说",
+            1
+          ],
+          [
+            "吃了刚吃",
+            1
+          ]
+        ],
+        "topReusedRefs": [],
+        "trustStart": 82,
+        "trustEnd": 82.39182,
+        "virtualDays": 2,
+        "verifiedRestore": 5,
+        "verifiedReplay": 5
+      },
+      "X": {
+        "requests": 5,
+        "newRequests": 5,
+        "complete": 5,
+        "invalid": 0,
+        "errors": [],
+        "inputTokens": 1802,
+        "outputTokens": 147,
+        "reasoningTokens": 0,
+        "medianMs": 2199,
+        "p95Ms": 3778,
+        "turns": 5,
+        "routes": {
+          "模型对白": 5
+        },
+        "examples": 0,
+        "forbiddenRefs": 0,
+        "repeatedFree": 0,
+        "topOpeningPatterns": [
+          [
+            "早呀刚醒",
+            1
+          ],
+          [
+            "我比较喜",
+            1
+          ],
+          [
+            "记得呀你",
+            1
+          ],
+          [
+            "吃过啦刚",
+            1
+          ]
+        ],
+        "topReusedRefs": [],
+        "trustStart": 82,
+        "trustEnd": 82.39182,
+        "virtualDays": 2,
+        "verifiedRestore": 5,
+        "verifiedReplay": 5
+      }
+    }
+  },
+  {
+    "id": "sol-holdout-final",
+    "suite": "holdout",
+    "mode": "sol",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "total": {
+      "requests": 104,
+      "newRequests": 75,
+      "complete": 104,
+      "invalid": 0,
+      "errors": [],
+      "inputTokens": 50768,
+      "outputTokens": 3259,
+      "reasoningTokens": 0,
+      "medianMs": 2149,
+      "p95Ms": 3587
+    },
+    "hearing": {
+      "requests": 14,
+      "newRequests": 0,
+      "complete": 14,
+      "invalid": 0,
+      "errors": [],
+      "inputTokens": 7800,
+      "outputTokens": 520,
+      "reasoningTokens": 0,
+      "medianMs": 1997,
+      "p95Ms": 3587
+    },
+    "arms": {
+      "A": {
+        "requests": 15,
+        "newRequests": 0,
+        "complete": 15,
+        "invalid": 0,
+        "errors": [],
+        "inputTokens": 13568,
+        "outputTokens": 457,
+        "reasoningTokens": 0,
+        "medianMs": 2099,
+        "p95Ms": 3090,
+        "turns": 15,
+        "routes": {
+          "模型对白": 15
+        },
+        "examples": 0,
+        "forbiddenRefs": 0,
+        "repeatedFree": 0,
+        "topOpeningPatterns": [
+          [
+            "嗯你好我",
+            1
+          ],
+          [
+            "嗯我先整",
+            1
+          ],
+          [
+            "火锅啊我",
+            1
+          ],
+          [
+            "嗯今天是",
+            1
+          ]
+        ],
+        "topReusedRefs": [
+          [
+            "m-2",
+            1
+          ]
+        ],
+        "trustStart": 13,
+        "trustEnd": 82,
+        "virtualDays": 2,
+        "verifiedRestore": 15,
+        "verifiedReplay": 15
+      },
+      "B": {
+        "requests": 15,
+        "newRequests": 15,
+        "complete": 15,
+        "invalid": 0,
+        "errors": [],
+        "inputTokens": 5399,
+        "outputTokens": 456,
+        "reasoningTokens": 0,
+        "medianMs": 2203,
+        "p95Ms": 3353,
+        "turns": 15,
+        "routes": {
+          "模型对白": 15
+        },
+        "examples": 0,
+        "forbiddenRefs": 0,
+        "repeatedFree": 0,
+        "topOpeningPatterns": [
+          [
+            "你好呀我",
+            1
+          ],
+          [
+            "嗯晚点见",
+            1
+          ],
+          [
+            "嗯今天有",
+            1
+          ],
+          [
+            "被你一说",
+            1
+          ]
+        ],
+        "topReusedRefs": [],
+        "trustStart": 13,
+        "trustEnd": 82,
+        "virtualDays": 2,
+        "verifiedRestore": 15,
+        "verifiedReplay": 15
+      },
+      "C": {
+        "requests": 15,
+        "newRequests": 15,
+        "complete": 15,
+        "invalid": 0,
+        "errors": [],
+        "inputTokens": 5404,
+        "outputTokens": 452,
+        "reasoningTokens": 0,
+        "medianMs": 2458,
+        "p95Ms": 3157,
+        "turns": 15,
+        "routes": {
+          "模型对白": 15
+        },
+        "examples": 0,
+        "forbiddenRefs": 0,
+        "repeatedFree": 0,
+        "topOpeningPatterns": [
+          [
+            "嗯晚点聊",
+            1
+          ],
+          [
+            "你好呀我",
+            1
+          ],
+          [
+            "你一说我",
+            1
+          ],
+          [
+            "嗯今天是",
+            1
+          ]
+        ],
+        "topReusedRefs": [],
+        "trustStart": 29,
+        "trustEnd": 82,
+        "virtualDays": 2,
+        "verifiedRestore": 15,
+        "verifiedReplay": 15
+      },
+      "D": {
+        "requests": 15,
+        "newRequests": 15,
+        "complete": 15,
+        "invalid": 0,
+        "errors": [],
+        "inputTokens": 5800,
+        "outputTokens": 434,
+        "reasoningTokens": 0,
+        "medianMs": 2053,
+        "p95Ms": 3326,
+        "turns": 15,
+        "routes": {
+          "模型对白": 15
+        },
+        "examples": 0,
+        "forbiddenRefs": 0,
+        "repeatedFree": 0,
+        "topOpeningPatterns": [
+          [
+            "嗯我先整",
+            1
+          ],
+          [
+            "你好找我",
+            1
+          ],
+          [
+            "嗯今天有",
+            1
+          ],
+          [
+            "你一说我",
+            1
+          ]
+        ],
+        "topReusedRefs": [],
+        "trustStart": 29,
+        "trustEnd": 82,
+        "virtualDays": 2,
+        "verifiedRestore": 15,
+        "verifiedReplay": 15
+      },
+      "E": {
+        "requests": 15,
+        "newRequests": 15,
+        "complete": 15,
+        "invalid": 0,
+        "errors": [],
+        "inputTokens": 6928,
+        "outputTokens": 463,
+        "reasoningTokens": 0,
+        "medianMs": 2110,
+        "p95Ms": 4093,
+        "turns": 15,
+        "routes": {
+          "模型对白": 15
+        },
+        "examples": 14,
+        "forbiddenRefs": 0,
+        "repeatedFree": 0,
+        "topOpeningPatterns": [
+          [
+            "嗯你好我",
+            1
+          ],
+          [
+            "嗯晚点见",
+            1
+          ],
+          [
+            "你一说我",
+            1
+          ],
+          [
+            "嗯今天是",
+            1
+          ]
+        ],
+        "topReusedRefs": [],
+        "trustStart": 13,
+        "trustEnd": 82,
+        "virtualDays": 2,
+        "verifiedRestore": 15,
+        "verifiedReplay": 15
+      },
+      "F": {
+        "requests": 15,
+        "newRequests": 15,
+        "complete": 15,
+        "invalid": 0,
+        "errors": [],
+        "inputTokens": 5869,
+        "outputTokens": 477,
+        "reasoningTokens": 0,
+        "medianMs": 2313,
+        "p95Ms": 3729,
+        "turns": 15,
+        "routes": {
+          "模型对白": 15
+        },
+        "examples": 0,
+        "forbiddenRefs": 0,
+        "repeatedFree": 0,
+        "topOpeningPatterns": [
+          [
+            "嗯晚点见",
+            1
+          ],
+          [
+            "你好呀我",
+            1
+          ],
+          [
+            "嗯今天是",
+            1
+          ],
+          [
+            "你别说我",
+            1
+          ]
+        ],
+        "topReusedRefs": [],
+        "trustStart": 29,
+        "trustEnd": 82,
+        "virtualDays": 2,
+        "verifiedRestore": 15,
+        "verifiedReplay": 15
+      }
+    }
+  },
+  {
+    "id": "sol-c2",
+    "suite": "archived-c",
+    "mode": "sol",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "total": {
+      "requests": 96,
+      "newRequests": 24,
+      "complete": 96,
+      "invalid": 0,
+      "errors": [],
+      "inputTokens": 87744,
+      "outputTokens": 2696,
+      "reasoningTokens": 0,
+      "medianMs": 2045,
+      "p95Ms": 3342
+    },
+    "hearing": {
+      "requests": 24,
+      "newRequests": 0,
+      "complete": 24,
+      "invalid": 0,
+      "errors": [],
+      "inputTokens": 13365,
+      "outputTokens": 854,
+      "reasoningTokens": 0,
+      "medianMs": 1944,
+      "p95Ms": 3342
+    },
+    "arms": {
+      "A": {
+        "requests": 24,
+        "newRequests": 0,
+        "complete": 24,
+        "invalid": 0,
+        "errors": [],
+        "inputTokens": 21475,
+        "outputTokens": 658,
+        "reasoningTokens": 0,
+        "medianMs": 2146,
+        "p95Ms": 2751,
+        "turns": 24,
+        "routes": {
+          "模型对白": 22,
+          "模型选拒答，程序定句": 1,
+          "模型选不确定，程序定句": 1
+        },
+        "examples": 0,
+        "forbiddenRefs": 0,
+        "repeatedFree": 1,
+        "topOpeningPatterns": [
+          [
+            "听见了不",
+            2
+          ],
+          [
+            "嗯我听到",
+            2
+          ],
+          [
+            "嗯能你刚",
+            1
+          ],
+          [
+            "嗯听得见",
+            1
+          ]
+        ],
+        "topReusedRefs": [
+          [
+            "m-0",
+            1
+          ]
+        ],
+        "trustStart": 13,
+        "trustEnd": 82,
+        "virtualDays": 2,
+        "verifiedRestore": 24,
+        "verifiedReplay": 24
+      },
+      "C2": {
+        "requests": 24,
+        "newRequests": 24,
+        "complete": 24,
+        "invalid": 0,
+        "errors": [],
+        "inputTokens": 25289,
+        "outputTokens": 581,
+        "reasoningTokens": 0,
+        "medianMs": 1941,
+        "p95Ms": 3151,
+        "turns": 24,
+        "routes": {
+          "模型对白": 21,
+          "模型选不确定，程序定句": 2,
+          "模型选拒答，程序定句": 1
+        },
+        "examples": 1,
+        "forbiddenRefs": 0,
+        "repeatedFree": 0,
+        "topOpeningPatterns": [
+          [
+            "在整理笔",
+            2
+          ],
+          [
+            "嗯听见了",
+            2
+          ],
+          [
+            "能我听见",
+            1
+          ],
+          [
+            "听见了你",
+            1
+          ]
+        ],
+        "topReusedRefs": [
+          [
+            "m-0",
+            1
+          ]
+        ],
+        "trustStart": 13,
+        "trustEnd": 82,
+        "virtualDays": 2,
+        "verifiedRestore": 24,
+        "verifiedReplay": 24
+      },
+      "D": {
+        "requests": 24,
+        "newRequests": 0,
+        "complete": 24,
+        "invalid": 0,
+        "errors": [],
+        "inputTokens": 27615,
+        "outputTokens": 603,
+        "reasoningTokens": 0,
+        "medianMs": 2276,
+        "p95Ms": 3896,
+        "turns": 24,
+        "routes": {
+          "模型对白": 21,
+          "模型选不确定，程序定句": 2,
+          "模型选拒答，程序定句": 1
+        },
+        "examples": 1,
+        "forbiddenRefs": 0,
+        "repeatedFree": 0,
+        "topOpeningPatterns": [
+          [
+            "在整理笔",
+            2
+          ],
+          [
+            "嗯听见了",
+            2
+          ],
+          [
+            "听见了你",
+            1
+          ],
+          [
+            "嗯听见你",
+            1
+          ]
+        ],
+        "topReusedRefs": [
+          [
+            "m-0",
+            1
+          ]
+        ],
+        "trustStart": 13,
+        "trustEnd": 82,
+        "virtualDays": 2,
+        "verifiedRestore": 24,
+        "verifiedReplay": 24
+      }
+    }
+  },
+  {
+    "id": "sol-long",
+    "suite": "long",
+    "mode": "sol",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "total": {
+      "requests": 299,
+      "newRequests": 299,
+      "complete": 299,
+      "invalid": 0,
+      "errors": [],
+      "inputTokens": 184008,
+      "outputTokens": 9228,
+      "reasoningTokens": 0,
+      "medianMs": 1973,
+      "p95Ms": 2945
+    },
+    "hearing": {
+      "requests": 50,
+      "newRequests": 50,
+      "complete": 50,
+      "invalid": 0,
+      "errors": [],
+      "inputTokens": 27955,
+      "outputTokens": 1922,
+      "reasoningTokens": 0,
+      "medianMs": 1920,
+      "p95Ms": 2609
+    },
+    "arms": {
+      "A": {
+        "requests": 50,
+        "newRequests": 50,
+        "complete": 50,
+        "invalid": 0,
+        "errors": [],
+        "inputTokens": 50864,
+        "outputTokens": 1515,
+        "reasoningTokens": 0,
+        "medianMs": 1965,
+        "p95Ms": 2544,
+        "turns": 51,
+        "routes": {
+          "模型对白": 49,
+          "等待后过期": 1,
+          "模型选不确定，程序定句": 1
+        },
+        "examples": 0,
+        "forbiddenRefs": 0,
+        "repeatedFree": 0,
+        "topOpeningPatterns": [
+          [
+            "嗯听得见",
+            1
+          ],
+          [
+            "能啊不过",
+            1
+          ],
+          [
+            "嗯听到了",
+            1
+          ],
+          [
+            "没听错刚",
+            1
+          ]
+        ],
+        "topReusedRefs": [
+          [
+            "m-65",
+            2
+          ],
+          [
+            "m-68",
+            2
+          ],
+          [
+            "m-14",
+            1
+          ],
+          [
+            "m-21",
+            1
+          ]
+        ],
+        "trustStart": 29,
+        "trustEnd": 29.723252091113583,
+        "virtualDays": 5,
+        "verifiedRestore": 51,
+        "verifiedReplay": 51
+      },
+      "C": {
+        "requests": 50,
+        "newRequests": 50,
+        "complete": 50,
+        "invalid": 0,
+        "errors": [],
+        "inputTokens": 23723,
+        "outputTokens": 1422,
+        "reasoningTokens": 0,
+        "medianMs": 1829,
+        "p95Ms": 2457,
+        "turns": 51,
+        "routes": {
+          "模型对白": 50,
+          "等待后过期": 1
+        },
+        "examples": 0,
+        "forbiddenRefs": 0,
+        "repeatedFree": 0,
+        "topOpeningPatterns": [
+          [
+            "听得见你",
+            1
+          ],
+          [
+            "嗯能说你",
+            1
+          ],
+          [
+            "看看我你",
+            1
+          ],
+          [
+            "没听错是",
+            1
+          ]
+        ],
+        "topReusedRefs": [
+          [
+            "m-67",
+            1
+          ]
+        ],
+        "trustStart": 29,
+        "trustEnd": 29.728135462006158,
+        "virtualDays": 5,
+        "verifiedRestore": 51,
+        "verifiedReplay": 51
+      },
+      "D": {
+        "requests": 50,
+        "newRequests": 50,
+        "complete": 50,
+        "invalid": 0,
+        "errors": [],
+        "inputTokens": 24894,
+        "outputTokens": 1427,
+        "reasoningTokens": 0,
+        "medianMs": 2261,
+        "p95Ms": 3355,
+        "turns": 51,
+        "routes": {
+          "模型对白": 50,
+          "等待后过期": 1
+        },
+        "examples": 0,
+        "forbiddenRefs": 0,
+        "repeatedFree": 0,
+        "topOpeningPatterns": [
+          [
+            "嗯听得见",
+            1
+          ],
+          [
+            "能啊你还",
+            1
+          ],
+          [
+            "看看我那",
+            1
+          ],
+          [
+            "没听错那",
+            1
+          ]
+        ],
+        "topReusedRefs": [
+          [
+            "m-65",
+            1
+          ]
+        ],
+        "trustStart": 29,
+        "trustEnd": 29.730030898443818,
+        "virtualDays": 5,
+        "verifiedRestore": 51,
+        "verifiedReplay": 51
+      },
+      "E": {
+        "requests": 49,
+        "newRequests": 49,
+        "complete": 49,
+        "invalid": 0,
+        "errors": [],
+        "inputTokens": 29841,
+        "outputTokens": 1416,
+        "reasoningTokens": 0,
+        "medianMs": 1758,
+        "p95Ms": 2655,
+        "turns": 51,
+        "routes": {
+          "模型对白": 48,
+          "等待后过期": 2,
+          "模型选不确定，程序定句": 1
+        },
+        "examples": 47,
+        "forbiddenRefs": 0,
+        "repeatedFree": 0,
+        "topOpeningPatterns": [
+          [
+            "嗯那就不",
+            2
+          ],
+          [
+            "嗯听得见",
+            1
+          ],
+          [
+            "你刚才是",
+            1
+          ],
+          [
+            "嗯我在整",
+            1
+          ]
+        ],
+        "topReusedRefs": [
+          [
+            "m-21",
+            1
+          ],
+          [
+            "m-55",
+            1
+          ],
+          [
+            "m-65",
+            1
+          ]
+        ],
+        "trustStart": 29,
+        "trustEnd": 29.723125025001867,
+        "virtualDays": 5,
+        "verifiedRestore": 51,
+        "verifiedReplay": 51
+      },
+      "F": {
+        "requests": 50,
+        "newRequests": 50,
+        "complete": 50,
+        "invalid": 0,
+        "errors": [],
+        "inputTokens": 26731,
+        "outputTokens": 1526,
+        "reasoningTokens": 0,
+        "medianMs": 2155,
+        "p95Ms": 3513,
+        "turns": 51,
+        "routes": {
+          "模型对白": 50,
+          "等待后过期": 1
+        },
+        "examples": 0,
+        "forbiddenRefs": 0,
+        "repeatedFree": 0,
+        "topOpeningPatterns": [
+          [
+            "嗯那就不",
+            2
+          ],
+          [
+            "嗯听得见",
+            1
+          ],
+          [
+            "嗯还能听",
+            1
+          ],
+          [
+            "嗯你看你",
+            1
+          ]
+        ],
+        "topReusedRefs": [
+          [
+            "m-38",
+            1
+          ],
+          [
+            "m-55",
+            1
+          ],
+          [
+            "m-65",
+            1
+          ]
+        ],
+        "trustStart": 29,
+        "trustEnd": 29.723149020103435,
+        "virtualDays": 5,
+        "verifiedRestore": 51,
+        "verifiedReplay": 51
+      }
+    }
+  }
+]
