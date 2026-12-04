@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#e9ebe3"><meta name="referrer" content="no-referrer">
+<title>少女计划 · 四人检片室</title><link rel="icon" href="data:,"><link rel="stylesheet" href="./stage.css">
+</head><body>
+<main>
+  <header><div class="title"><span class="brand">少女计划</span><h1>四人检片室</h1></div>
+    <nav aria-label="项目入口"><a href="./studio.html?single&amp;clip=stand&amp;cast=1&amp;meter">原动作检片室</a><a href="./life.html">进入游戏 <span aria-hidden="true">↗</span></a></nav></header>
+  <section class="viewer" aria-label="四人同屏三维场景">
+    <canvas id="scene" aria-label="四名角色的三维同屏画面，可拖动转向、滚轮缩放"></canvas>
+    <div class="scene-controls"><label class="select-bubble">场景<select id="location"><option value="classroom">学校教室</option><option value="studio">素色棚</option></select></label>
+      <button id="zoom" type="button" aria-pressed="false">近看角色</button><button id="reset" type="button">正面</button></div>
+    <div id="load" role="status">正在载入角色与教室…</div>
+    <div class="viewer-foot"><span id="poseLabel">待机</span><span id="timer">0.00 s</span></div>
+  </section>
+  <section class="desk" aria-label="角色与动作">
+    <div class="cast-list" id="cast-list" aria-label="选择角色"></div>
+    <div class="control-row">
+      <div class="motion"><label for="motion">共享动作</label><select id="motion"><option value="idle">待机</option><option value="walk">行走</option><option value="jog">小跑</option><option value="wave">挥手</option><option value="stand">站立</option><option value="breathe">深呼吸</option><option value="talk">交谈</option><option value="listen">倾听</option><option value="gaze">远眺</option><option value="turn">转身</option><option value="sit_down">坐下</option><option value="sit">坐姿</option><option value="rise">起身</option></select>
+        <button type="button" id="play" aria-pressed="false">暂停</button></div>
+      <label class="range">动作进度<input id="seek" type="range" min="0" max="1000" value="0" aria-label="动作进度"></label>
+      <div class="toggles"><label><input id="dynamics" type="checkbox" checked> 发梢与裙摆</label>
+        <label class="outfit"><input id="outfit" type="checkbox"> <span id="outfitLabel">雾蓝睡衣</span></label></div>
+    </div>
+    <p class="guidance" id="guide">拖动转向，滚轮缩放。换装只作用于选中的角色。</p>
+  </section>
+</main>
+<script type="module" src="./inspector.js"></script></body></html>

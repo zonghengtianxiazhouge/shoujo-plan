@@ -1,4 +1,5 @@
 import { Mesh, SkinnedMesh, Texture, type Material, type Object3D } from "three";
+import { actorFile, type CastId } from "./cast-actor.ts";
 import { GLTFLoader, type GLTF } from "three/addons/loaders/GLTFLoader.js";
 import type { Clips, Locations } from "./catalog.ts";
 
@@ -29,7 +30,9 @@ export async function loadCatalog() {
   if (town.version!==1 || motions.version!==2) throw new Error("三维资料与游戏版本不同，请使用同一个试玩包。");
   return { locations:town.places as Locations, clips:motions.clips as Clips };
 }
+export const loadPlace = (file:string) => glb(file);
 export const loadMio = () => glb("mio.glb");
+export const loadCast = (id:CastId) => glb(actorFile(id));
 
 function surface(root:Object3D) {
   const meshes:Mesh[]=[], materials=new Set<Material>(), textures=new Set<Texture>();

@@ -38,6 +38,10 @@ for (const [entry, page, target] of [
   console.log(`${target} — ${Buffer.byteLength(html)} bytes — ${createHash("sha256").update(html).digest("hex")}`);
 }
 if (life) {
+  const inspector=await build({...options,entryPoints:["src/life3d/inspector.ts"],format:"esm"});
+  await writeFile("dist/inspector.js",inspector.outputFiles[0].text);
+  await cp("src/life3d/cast-inspector.html","dist/cast.html");
+  await cp("src/life3d/cast-inspector.css","dist/stage.css");
   await cp("assets/life3d","dist/life3d",{recursive:true});
   await cp("node_modules/three/LICENSE","dist/life3d/Three-LICENSE.txt");
 }

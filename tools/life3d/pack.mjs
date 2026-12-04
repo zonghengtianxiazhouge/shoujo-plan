@@ -1,8 +1,9 @@
 import { build } from "esbuild";
+import { dirname } from "node:path";
 import { mkdir,copyFile,open,readFile,writeFile } from "node:fs/promises";
 const dir="dist/少女计划";
 const {places}=JSON.parse(await readFile("dist/life3d/places.json"));
-const files=new Set(["mio.glb",...Object.values(places).map(p=>p.file)]);
+const files=new Set(["mio.glb",...["chinatsu","new_friend","rina"].map(id=>`characters/${id}/rigged.glb`),...Object.values(places).map(p=>p.file)]);
 await mkdir(dir+"/dist/life3d/places",{recursive:true});
 for(const file of files){
   const path="dist/life3d/"+file, h=await open(path);
@@ -11,9 +12,10 @@ for(const file of files){
     if(b.toString("ascii",0,4)!=="glTF"||b.readUInt32LE(8)!==(await h.stat()).size)
       throw Error(path+" 缺少完整 GLB，请执行 git lfs pull 后重新打包。");
   }finally{await h.close();}
+  await mkdir(dirname(dir+"/"+path),{recursive:true});
   await copyFile(path,dir+"/"+path);
 }
-for(const name of ["index.html","life.html","studio.html","life3d/motions.json","life3d/places.json","life3d/Three-LICENSE.txt"])
+for(const name of ["index.html","life.html","studio.html","cast.html","stage.css","inspector.js","life3d/motions.json","life3d/places.json","life3d/Three-LICENSE.txt"])
   await copyFile("dist/"+name,dir+"/dist/"+name);
 // file:// cannot fetch sibling GLBs. Keep the normal server edition small;
 // the double-click edition embeds the same resources without relaxing CSP.

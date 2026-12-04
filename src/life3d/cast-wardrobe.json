@@ -1,0 +1,86 @@
+{
+  "chinatsu": {
+    "uniform": {
+      "show": [
+        "Top",
+        "Top_Trim",
+        "Skirt",
+        "Legs_Upper",
+        "Head_NeckInset"
+      ],
+      "hide": [
+        "Training_Top",
+        "Training_Shorts"
+      ]
+    },
+    "training": {
+      "show": [
+        "Training_Top",
+        "Training_Shorts"
+      ],
+      "hide": [
+        "Top",
+        "Top_Trim",
+        "Skirt",
+        "Legs_Upper",
+        "Head_NeckInset"
+      ]
+    }
+  },
+  "new_friend": {
+    "uniform": {
+      "show": [
+        "Top",
+        "Top_Trim",
+        "Skirt",
+        "Legs_Upper",
+        "Head_NeckInset"
+      ],
+      "hide": [
+        "Training_Top",
+        "Training_Shorts"
+      ]
+    },
+    "training": {
+      "show": [
+        "Training_Top",
+        "Training_Shorts"
+      ],
+      "hide": [
+        "Top",
+        "Top_Trim",
+        "Skirt",
+        "Legs_Upper",
+        "Head_NeckInset"
+      ]
+    }
+  },
+  "rina": {
+    "uniform": {
+      "show": [
+        "Top",
+        "Top_Trim",
+        "Skirt",
+        "Legs_Upper",
+        "Head_NeckInset"
+      ],
+      "hide": [
+        "Training_Top",
+        "Training_Shorts"
+      ]
+    },
+    "training": {
+      "show": [
+        "Training_Top",
+        "Training_Shorts"
+      ],
+      "hide": [
+        "Top",
+        "Top_Trim",
+        "Skirt",
+        "Legs_Upper",
+        "Head_NeckInset"
+      ]
+    }
+  }
+}

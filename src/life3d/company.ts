@@ -1,6 +1,7 @@
-import { CylinderGeometry, Group, Mesh, MeshToonMaterial, SphereGeometry, Vector3 } from "three";
+import { CylinderGeometry, Group, Mesh, MeshToonMaterial, SphereGeometry, Vector3, type Object3D } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { release } from "./assets.ts";
+import { loadCast, release } from "./assets.ts";
+import { CastActor, companionAsset, type CastId } from "./cast-actor.ts";
 import type { TownMoment } from "../observation/town.ts";
 import { bindings, type Anchor, type Clips, type Location, type Vec3 } from "./catalog.ts";
 
@@ -78,13 +79,46 @@ export class Company {
   readonly group=new Group();
   private key="";
   private actors:{head:Group;turn:number;partner:boolean}[]=[];
+  private models=new Map<CastId,Promise<CastActor>>();
+  private loaded=new Map<CastId,CastActor>();
+  private visibleCast:{actor:CastActor;clip:string}[]=[];
+  private disposed=false;
   gaze=0;
+  private readonly paint:(root:Object3D)=>void;
+  constructor(paint:(root:Object3D)=>void){this.paint=paint;}
+  get castAssets(){return this.visibleCast.map(v=>v.actor.id);}
+  castRoots(){return this.visibleCast.map(v=>v.actor.root);}
+  private model(id:CastId){
+    let pending=this.models.get(id);
+    if(!pending){
+      pending=loadCast(id).then(data=>{
+        const actor=new CastActor(id,data);this.paint(actor.root);
+        if(this.disposed){actor.free();release(actor.root);}
+        else this.loaded.set(id,actor);
+        return actor;
+      });
+      this.models.set(id,pending);
+      void pending.catch(()=>this.models.delete(id));
+    }
+    return pending;
+  }
+  private clear(){
+    for(const {actor} of this.visibleCast){actor.root.removeFromParent();actor.dynamics.clear();}
+    this.visibleCast=[];
+    release(this.group);this.group.clear();this.actors=[];
+  }
+  reset(){this.key="";this.clear();this.gaze=0;}
+  dispose(){
+    this.disposed=true;this.reset();
+    for(const actor of this.loaded.values()){actor.free();release(actor.root);}
+    this.loaded.clear();this.models.clear();
+  }
   update(town:TownMoment, place:Location, anchor:Anchor, clips:Clips){
     const partners=town.action?.partners??[];
     const key=JSON.stringify([town.location,anchor.position,partners,town.present]);
     if(key===this.key)return;
     this.key=key;
-    release(this.group);this.group.clear();this.actors=[];this.gaze=0;
+    this.clear();this.gaze=0;
     let seat=0,standing=0;
     const seats=partners.length&&anchor.peer?
       place.peerSeats?.filter(s=>s.position.join()!==anchor.peer!.join()):place.peerSeats;
@@ -99,7 +133,10 @@ export class Company {
       const pos=peer || (deskSeat && deskSeat.position) || (!student && place.attendant) || place.peers?.[standing++];
       if(!pos)continue; // No physically safe spot in this framing. Still in the roster.
       const toMio=Math.atan2(anchor.position[0]-pos[0],anchor.position[2]-pos[2]);
-      const {root,head}=silhouette(p.id,seated,student);
+      const root=new Group();
+      const placeholder=silhouette(p.id,seated,student);
+      root.add(placeholder.root);
+      const head=placeholder.head;
       root.position.fromArray(pos);
       root.rotation.y=seatedPeer ? anchor.peerYaw! : deskSeat ? deskSeat.yaw :
         !student && !partner ? place.attendantYaw??toMio : toMio;
@@ -107,9 +144,25 @@ export class Company {
       this.actors.push({head,turn:partner ? angle(toMio-root.rotation.y) : 0,partner});
       if(partner)this.gaze=angle(toMio+Math.PI-anchor.yaw);
       this.group.add(root);
+      const id=companionAsset(p.id);
+      if(id){
+        const clip=seated ? "sit" : p.action==="walk" ? "walk" :
+          partner && p.action && /talk|discuss/.test(p.action) ? "talk" : "idle";
+        const attach=(actor:CastActor)=>{
+          if(this.disposed || root.parent!==this.group)return;
+          this.actors=this.actors.filter(a=>a.head!==head);
+          placeholder.root.removeFromParent();release(placeholder.root);
+          root.add(actor.root);actor.dynamics.clear();
+          this.visibleCast.push({actor,clip});
+        };
+        const loaded=this.loaded.get(id);
+        if(loaded)attach(loaded);
+        else void this.model(id).then(attach,error=>console.warn("角色模型暂未载入 "+id,error));
+      }
     }
   }
-  tick(seconds:number){
+  tick(seconds:number,delta:number,physics:boolean){
+    this.visibleCast.forEach(({actor,clip})=>actor.pose(clip,seconds,delta,physics,.008));
     this.actors.forEach(({head,turn,partner},i)=>{
       head.rotation.y=turn+.065*Math.sin(.67*seconds+i*7.5);
       head.rotation.x=(partner?.09:.04)*Math.sin((partner?3.15:.85)*seconds+i);
