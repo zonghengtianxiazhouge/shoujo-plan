@@ -12,12 +12,36 @@ export async function edge() {
   for(const p of candidates){try{await access(p);return p;}catch{}}
   throw Error("Edge not found. Pass --browser C:\\...\\chrome.exe");
 }
-export function ps(file,args,timeout=30_000){
-  const cp=spawn("powershell.exe",["-NoProfile","-NonInteractive","-File",helper(file),...args.map(String)],{stdio:["ignore","pipe","pipe"],windowsHide:true});
-  return new Promise((ok,no)=>{let s="",e="";const t=setTimeout(()=>cp.kill(),timeout);
-    cp.stdout.setEncoding("utf8").on("data",x=>s+=x);cp.stderr.setEncoding("utf8").on("data",x=>e+=x);
-    cp.once("error",x=>{clearTimeout(t);no(x);});cp.once("close",n=>{clearTimeout(t);if(n!==0){const marker=s.split(/\r?\n/).find(x=>x.startsWith("G0-DIAG:"));const err=Error("Windows helper failed: "+(marker?"verified native dialog action unavailable":e.slice(-450)));if(marker)try{err.nativeDiagnostic=JSON.parse(marker.slice(8));}catch{}no(err);}else ok(s.trim());});
+// Timeout must settle even if a blocked COM/UI Automation surrogate inherited a
+// pipe and Windows never emits the helper's 'close'. Accept only OUR spawned ChildProcess.
+export function boundedChild(child,timeout,label){
+  return new Promise((resolve,reject)=>{
+    let done=false,out="",err="";
+    child.stdout?.setEncoding("utf8").on("data",chunk=>{out=(out+chunk).slice(-8_000_000);});
+    child.stderr?.setEncoding("utf8").on("data",chunk=>{err=(err+chunk).slice(-1500);});
+    function release(){child.stdin?.destroy();child.stdout?.destroy();child.stderr?.destroy();child.unref?.();}
+    function finish(error,value){if(done)return;done=true;clearTimeout(timer);release();if(error)reject(error);else resolve(value);}
+    const timer=setTimeout(()=>{
+      if(done)return;
+      // A retained foreign pipe must not outlive our deadline. Never kill a name,
+      // process collection or borrowed numeric PID here; ChildProcess owns its handle.
+      try{if(child.exitCode==null&&child.signalCode==null)child.kill();}catch{}
+      const e=Error(label+" reached its "+timeout+"ms deadline");e.timedOut=true;finish(e);
+    },timeout);
+    child.once("error",e=>finish(e));
+    child.once("close",(code,signal)=>finish(null,{code,signal,out,err}));
   });
+}
+export async function ps(file,args,timeout=30_000){
+  const cp=spawn("powershell.exe",["-NoProfile","-NonInteractive","-File",helper(file),...args.map(String)],{stdio:["ignore","pipe","pipe"],windowsHide:true});
+  const {code,signal,out,err}=await boundedChild(cp,timeout,"Windows "+file);
+  if(code!==0||signal){
+    const marker=out.split(/\r?\n/).find(x=>x.startsWith("G0-DIAG:"));
+    const error=Error("Windows helper failed: "+(marker?"verified native dialog action unavailable":err.slice(-450)||"code "+code+", signal "+signal));
+    if(marker)try{error.nativeDiagnostic=JSON.parse(marker.slice(8));}catch{}
+    throw error;
+  }
+  return out.trim();
 }
 export async function launch(kind,opts,profile){
   await mkdir(profile,{recursive:true});
@@ -44,8 +68,16 @@ export async function launch(kind,opts,profile){
     if(browser?.isConnected())try{await Promise.race([(async()=>{const cdp=await browser.newBrowserCDPSession();await cdp.send("Browser.close");})(),sleep(2500)]);}catch{}
     const waitUntil=Date.now()+4000;while(cp.pid&&cp.exitCode===null&&cp.signalCode===null&&Date.now()<waitUntil)await sleep(100);
     const forced=Boolean(cp.pid&&cp.exitCode===null&&cp.signalCode===null);
-    if(forced)await new Promise(done=>{const p=spawn("taskkill",["/PID",String(cp.pid),"/T","/F"],{stdio:"ignore",windowsHide:true});p.once("error",done);p.once("exit",done);});
-    if(browser?.isConnected())await Promise.race([browser.close().catch(()=>{}),sleep(2500)]);return {forced};
+    let treeKill=null;
+    if(forced){
+      // cp is this launch closure's original child, still not observed exited.
+      const killer=spawn("taskkill",["/PID",String(cp.pid),"/T","/F"],{stdio:"ignore",windowsHide:true});
+      try{const {code,signal}=await boundedChild(killer,6_000,"Owned game tree cleanup");treeKill={code,signal};}
+      catch(e){treeKill={timedOut:e.timedOut===true,unverified:true};try{cp.kill();}catch{}}
+    }
+    if(browser?.isConnected())await Promise.race([browser.close().catch(()=>{}),sleep(2500)]);
+    if(forced){cp.stderr?.destroy();cp.unref?.();}
+    return {forced,...(treeKill?{treeKill}:{})};
   };
   try{
     while(!endpoint){

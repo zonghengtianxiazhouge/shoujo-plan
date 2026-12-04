@@ -113,3 +113,12 @@ node desktop/verify/windows.mjs --exe "desktop/release/win-unpacked/少女计划
 [真实重启与离线补算报告](https://github.com/zonghengtianxiazhouge/shoujo-plan/actions/runs/47372858816/artifacts/15863371113)的独立场景中，通过窗口正常退出两次，两个退出码均为 0。用同一测试 profile 重新启动，检查点与随机种子 20261206 均一致，30× 离线配置按实际经过时间推进虚拟时间 148,456ms；没有自动读取或改写手动档。
 
 [真实单渲染进程失败、恢复原始记录和截图](https://github.com/zonghengtianxiazhouge/shoujo-plan/actions/runs/47372858816/artifacts/15860619797)：只在可抛弃的验证账户触发一个渲染进程故障。操作系统原生弹出「游戏画面已停止」，点击「重新打开」后出现新渲染进程，主进程未变，虚拟时间、暂停状态、随机状态、在线/离线倍率恢复，未打开或改变独立手动存档。这不是同时强杀整个操作系统的测试。
+
+
+## 公开目录版的原生资源管理器验收
+
+[公开预发行 v0.1.0-g0-preview.2](https://github.com/zonghengtianxiazhouge/shoujo-plan/releases/tag/v0.1.0-g0-preview.2) 提供上文同 SHA 的目录 ZIP，而不是需要临时自解压的单文件 EXE。[微软系统原生向导及打开后游戏窗口的原图和记录](https://github.com/zonghengtianxiazhouge/shoujo-plan/actions/runs/47384806788/artifacts/15863939962)以及[持久摘要](g0-evidence/windows-explorer-extract.json)独立验证了实际解压功能，不是把 PowerShell Expand-Archive 当作 Explorer 操作。
+
+在新 Windows 环境选取原生 Shell 的 **Extract All** 菜单项，看到「Extract Compressed (Zipped) Folders」向导；确认默认目录确由该私有 ZIP 派生，输入独立的带空格中文目标目录，读回一致后点击真实的 **Extract** 按钮。解压后的 97 个文件、527,558,162 字节、全部 23 项运行资产、EXE、app.asar、manifest 哈希全部匹配。直接使用实际产出的目录启动，不复制进另一目录、不更换图形参数：2.145 秒看到真实欢迎页；窗口保持 10.096 秒，两进程句柄退出码均为 0。没有降低操作系统安全设置。
+
+首轮验收只确认系统菜单存在，第二轮确认向导标题但无法辨认控件；保留[第一次](https://github.com/zonghengtianxiazhouge/shoujo-plan/actions/runs/47382644311/artifacts/15865127167)和[第二次](https://github.com/zonghengtianxiazhouge/shoujo-plan/actions/runs/47383763117/artifacts/15865600941)原始记录。最终用独立进程发起原生 Shell 动作，从外部观察准确归属的窗口，才接受解压结论。玩家反馈的那次瞬退仍无本机诊断记录；测试机不是玩家设备。

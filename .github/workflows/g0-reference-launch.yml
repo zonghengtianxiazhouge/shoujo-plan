@@ -1,9 +1,6 @@
 name: G0 published launcher reproduction
 on:
-  pull_request:
-    paths:
-      - '.github/workflows/g0-reference-launch.yml'
-      - 'desktop/verify/ordinary-*'
+  # Historical pinned reference/repair checks are deliberately opt-in after their independent acceptance.
   workflow_dispatch:
 permissions:
   contents: read

@@ -53,22 +53,26 @@ function nativeSaveEdit($children){
 }
 function saveUiEdit($root){
  if(!$root){return $null}
- foreach($id in @('FileNameControlHost','FileName','1148','1152')){
-  $hostEl=$root.FindFirst($scope::Descendants,(prop $ae::AutomationIdProperty $id))
-  if(!$hostEl){continue}
-  if(prefilledUI $hostEl){stage 'matched-uia-default-host';return $hostEl}
-  foreach($t in @($ct::Edit,$ct::ComboBox)){
-   foreach($el in $hostEl.FindAll($scope::Descendants,(prop $ae::ControlTypeProperty $t))){
-    if(prefilledUI $el){stage 'matched-uia-default-host-child';return $el}
-   }
-  }
- }
- foreach($t in @($ct::Edit,$ct::ComboBox)){
-  foreach($el in $root.FindAll($scope::Descendants,(prop $ae::ControlTypeProperty $t))){
-   if(!$el.Current.IsPassword -and !$el.Current.IsOffscreen -and $el.Current.IsEnabled -and (prefilledUI $el)){stage 'matched-uia-default-editable';return $el}
-  }
- }
+ # One provider query for the exact controlled prefill, not repeated scans of
+ # the potentially very large Shell namespace or individual UIA controls.
+ $v=[System.Windows.Automation.ValuePattern]::ValueProperty
+ $names=[System.Windows.Automation.OrCondition]::new((prop $v $saveDefaults[0]),(prop $v $saveDefaults[1]))
+ $kinds=[System.Windows.Automation.OrCondition]::new((prop $ae::ControlTypeProperty $ct::Edit),(prop $ae::ControlTypeProperty $ct::ComboBox))
+ $query=[System.Windows.Automation.AndCondition]::new($kinds,$names)
+ $node=$root.FindFirst($scope::Descendants,$query)
+ if($node -and (prefilledUI $node)){stage 'matched-uia-default-editable';return $node}
  return $null
+}
+function focusKnownFilename($h,$children){
+ if($script:triedNameMnemonic -or ![G0Owned]::Owned($h,$GamePid)){return}
+ foreach($c in $children){
+  if([G0Owned]::Class($c) -ne 'Static'){continue}
+  $label=[G0Owned]::ControlText($c)
+  if($label -match '^(?:File &name|文件名\s*\([&]N\))\s*[:：]?$'){
+   $script:triedNameMnemonic=$true;stage 'focus-owned-filename-mnemonic'
+   $null=[G0Owned]::PostMessageW($h,0x106,[IntPtr]0x6e,[IntPtr]0x20310001);break
+  }
+ }
 }
 function noteControlShape($children){
  $bits=@(foreach($c in $children){$cl=[G0Owned]::Class($c)
@@ -109,7 +113,7 @@ do {
    if($Kind -in @('open','save')){
     stage 'owned-file-dialog'
     $children=@([G0Owned]::Children($h));$accept=[IntPtr]::Zero;$ne=[IntPtr]::Zero
-    if($Kind -eq 'save'){noteControlShape $children;$ne=nativeSaveEdit $children}else{$ne=fileNativeEdit $children}
+    if($Kind -eq 'save'){noteControlShape $children;stage 'native-control-shape-flushed';$ne=nativeSaveEdit $children}else{$ne=fileNativeEdit $children}
     foreach($c in $children){
      if([G0Owned]::Class($c) -eq 'Button' -and [G0Owned]::GetDlgCtrlID($c) -eq 1 -and [G0Owned]::IsWindowVisible($c) -and [G0Owned]::Owned($c,$GamePid)){$accept=$c;break}
     }
@@ -117,29 +121,22 @@ do {
      stage 'file-name-edit-native'
      $verified=[G0Owned]::SetFileName($ne,$Path)
     }else{$verified=$false}
-    if(!$verified){
+    if(!$verified -and $Kind -eq 'save'){
+     # Native controls can be lazy. Prefer the label's real mnemonic and allow
+     # two native-only passes before our ONE bounded external UIA attempt.
+     focusKnownFilename $h $children
+     $script:savePasses++
+     if($script:savePasses -lt 3){$last='Waiting for native File name editor';continue}
+    }
+    if(!$verified -and ($Kind -ne 'save' -or !$script:triedSaveUIA)){
      stage 'search-file-name-uia'
+     if($Kind -eq 'save'){$script:triedSaveUIA=$true}
      $view=ownedView $h
      if($Kind -eq 'save'){$u=saveUiEdit $view}else{$u=fileUiEdit $view}
      if($u){stage 'write-known-file-name-uia';$pattern=$u.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern)
       $pattern.SetValue($Path);$verified=[string]::Equals($pattern.Current.Value,$Path,[StringComparison]::OrdinalIgnoreCase)}
     }
-    if(!$verified){
-     # Native filename controls can be created lazily on focus. Windows' own
-     # dialog mnemonic belongs to its labeled File name field; do not send
-     # global input or rely on whichever window happens to have focus.
-     if($Kind -eq 'save' -and !$script:triedNameMnemonic -and [G0Owned]::Owned($h,$GamePid)){
-      foreach($c in $children){
-       if([G0Owned]::Class($c) -ne 'Static'){continue}
-       $rawLabel=[G0Owned]::ControlText($c)
-       if($rawLabel -match '^(?:File &name|文件名\s*\([&]N\))\s*[:：]?$'){
-        $script:triedNameMnemonic=$true;stage 'focus-owned-filename-mnemonic'
-        $null=[G0Owned]::PostMessageW($h,0x106,[IntPtr]0x6e,[IntPtr]0x20310001);break
-       }
-      }
-     }
-     $last='Exact QA file name did not round-trip; refusing commit';continue
-    }
+    if(!$verified){$last='Exact QA file name did not round-trip; refusing commit';continue}
     stage 'exact-qa-file-name-confirmed'
     if(![G0Owned]::Owned($h,$GamePid)){continue}
     if($accept -ne [IntPtr]::Zero -and [G0Owned]::IsWindowEnabled($accept)){
