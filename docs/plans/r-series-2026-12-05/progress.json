@@ -15,6 +15,18 @@
       "overall": "implementing",
       "evidence_refs": ["research/r-integrated/evidence/boot-01.json"],
       "blocked_by": ["plan_archive_originals"]
+    },
+    {
+      "id": "R6-01",
+      "implementation": "in_progress",
+      "engineering": "pending",
+      "model": "not_applicable",
+      "human": "not_applicable",
+      "review": "not_started",
+      "overall": "implementing",
+      "evidence_refs": ["docs/architecture/r-series-foundations.md", "research/r-integrated/commit-browser.mjs"],
+      "remaining": ["角色任务的版本与权限接入", "真实邀约使用持久写入门", "波次和根机会账本"],
+      "next_action": "接原 turn 和 speech scope 构建 R2-01 完整历史投影；保留默认旧路径"
     }
   ],
   "blockers": {

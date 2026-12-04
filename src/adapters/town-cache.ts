@@ -17,6 +17,24 @@ export async function openTownCache(key:string) {
   });
   let initial = await readCurrent();
   let queue=Promise.resolve();
+  function enqueue(text:string, expected:()=>unknown):Promise<void>{
+    // Compare inside the same write transaction so a stale tab cannot write
+    // between another tab's read and put.
+    const next=queue.then(()=>new Promise<void>((resolve,reject)=>{
+      const tx=db.transaction("checkpoints","readwrite");
+      const store=tx.objectStore("checkpoints");
+      let conflict=false;
+      tx.oncomplete=()=>{initial=text;resolve();};
+      tx.onabort=()=>reject(conflict ? new TownCacheConflict() : tx.error??new Error("写入中止"));
+      const current=store.get(key);
+      current.onsuccess=()=>{
+        if (current.result!==expected()) {conflict=true;tx.abort();return;}
+        store.put(text,key);
+      };
+    }));
+    queue=next.catch(()=>{ /* Let subsequent user actions make their own decision. */ });
+    return next;
+  }
   return {
     read(): string | null {
       if (initial === undefined) return null;
@@ -24,23 +42,9 @@ export async function openTownCache(key:string) {
       return initial;
     },
     async refresh(): Promise<void> { await queue; initial = await readCurrent(); },
-    write(text:string):Promise<void>{
-      // Serialize each handle's own writes. Compare inside the same write transaction
-      // so a stale tab cannot replace a newer tab's checkpoint between read and put.
-      const next=queue.then(()=>new Promise<void>((resolve,reject)=>{
-        const tx=db.transaction("checkpoints","readwrite");
-        const store=tx.objectStore("checkpoints");
-        let conflict=false;
-        tx.oncomplete=()=>{initial=text;resolve();};
-        tx.onabort=()=>reject(conflict ? new TownCacheConflict() : tx.error??new Error("写入中止"));
-        const current=store.get(key);
-        current.onsuccess=()=>{
-          if (current.result!==initial) {conflict=true;tx.abort();return;}
-          store.put(text,key);
-        };
-      }));
-      queue=next.catch(()=>{ /* Let subsequent user actions make their own decision. */ });
-      return next;
+    write(text:string):Promise<void>{ return enqueue(text,()=>initial); },
+    compareAndWrite(expected:string|null,text:string):Promise<void>{
+      return enqueue(text,()=>expected??undefined);
     },
   };
 }
