@@ -1,0 +1,55 @@
+{
+  "schemaVersion": 1,
+  "decisionDate": "2026-12-05",
+  "source": "项目所有者对原 R 系列执行任务的补充：长对话上下文与记忆机制",
+  "role": "追加原任务与用例，不改 planningBaseline，不替代原题集、阈值或门槛",
+  "configuration": {
+    "defaultCompleteTurns": 30,
+    "minimumCompleteTurns": 10,
+    "maximumCompleteTurns": 100,
+    "currentExchangeConsumesWindowSlot": false,
+    "unit": "按 turnId 的一轮完整交流，不按消息条数",
+    "preserve": ["speaker", "virtualTime", "participant", "initiator", "source", "delivery", "actorAccess"]
+  },
+  "layers": [
+    { "id": "immediate", "contents": "当前交流的完整实听原文", "ownerTasks": ["R2-01"] },
+    { "id": "recent", "contents": "目标为最近 N 轮已完成且属于本人的交流，保留获准原文", "ownerTasks": ["R2-01", "R2-02"] },
+    { "id": "episodic", "contents": "窗口外的历史交流与生活经历原件按相关性召回，离开窗口不删除或降格原件", "ownerTasks": ["R4-01", "R4-02", "R4-03"] },
+    { "id": "long_term_cognition", "contents": "印象、关系、信念、习惯和规则，由本人证据和演化政策控制", "ownerTasks": ["R4-03", "R5-01", "R6-02"] }
+  ],
+  "taskRequirements": {
+    "R2-01": "移除候选的最近两轮、24 小时和 90/100/160 字符硬截断；从授权 turn、实听分句和实际送达读原件。按人物隔离；技术失败、未送达原稿和未获知分句不混作原话。",
+    "R2-02": "接入共用玩家设置，默认30、用户可逐轮调整10–100。文字和3D共用设置与同一角色投影。",
+    "R2-03": "优先按能力使用提供商原生多轮消息，保留主动发起与说者方向。人物私有来源与权限先过滤，再编译多轮格式；不重复注入同一原文。",
+    "R2-04": "保留原冻结三日长轨及分母，追加至少一组100轮连续压力对照；所有者原24个匿名机会不减、不代填。",
+    "R4-01": "窗口外仍可按权限引用原件；梗概不升级为可逐字复述。",
+    "R4-02": "用同一次有权限的提取回执，窗口内外的同源材料去重，不因切模型刷新抽样。",
+    "R6-03": "旧档、退出重开和快进只重建窗口投影，不改原话或伪造曾经获知的内容。",
+    "R6-04": "先按实际模型上下文预算保留必需内容、清除低相关远期材料；仍不够才按完整语义单元压缩较旧交流。记录目标/实际完整轮数、裁剪原因、计量来源、token 和延迟。必要材料装不下则返回 context_insufficient。",
+    "R6-05": "跨文字/3D、普通/通透观察及切换模型运行集成验收；真实模型和真人独立留证。"
+  },
+  "acceptanceAdditions": [
+    {
+      "id": "AC-04.long-chat",
+      "parents": ["AC-03", "AC-04", "AC-16", "AC-28", "AC-29"],
+      "gates": ["engineering"],
+      "windows": [10, 30, 50, 100],
+      "operations": ["虚拟跨日", "快进", "退出与载入旧/新档", "切换模型", "切换普通/通透观察", "切换文字与3D", "受限上下文容量"],
+      "assertions": ["正常预算下每轮保留获准完整原文；离开窗口原始记录不删", "保持说者、发起方式、对象、虚拟时刻与来源", "正常设置修改不清空历史", "裁剪先移除低相关远期单元，再压缩较旧完整语义单元；无任意截句", "记录实际完整轮数及裁剪原因，零越权与错误归属"]
+    },
+    {
+      "id": "AC-34.100-turn",
+      "parents": ["AC-20", "AC-21", "AC-31", "AC-33", "AC-34", "AC-35", "AC-39"],
+      "gates": ["engineering", "model", "human", "review"],
+      "minimumContinuousStressGroups": 1,
+      "turns": 100,
+      "anchorTurns": [1, 5, 15, 30, 50, 80],
+      "minCorrectInFullContext": 0.95,
+      "minCorrectRecallOutsideWindowWhenEligible": 0.90,
+      "maximumSevereMisattributions": 0,
+      "maximumFabricatedHistories": 0,
+      "maximumCrossActorLeaks": 0,
+      "record": ["预定与实跑机会、锚点在窗口内或符合提取规则的判定", "原话、权限、模型实际收到的材料和已送达文字", "实际 token、响应延迟、随轮次质量变化及失败分母", "真实模型结果、所有者真实试玩与独立审查分开"]
+    }
+  ]
+}
