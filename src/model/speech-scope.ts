@@ -14,9 +14,9 @@ export const hearingPacket = (original: string): ModelInput =>
 
 export const revisedScopeInstructions =
   '另加 scope：单类写字符串 personal、past 或 outside；混合必须同时输出 personal、past、outside 三个数组，空类用 []，不省略。' +
-  '逐字摘出各分句；不要换词。问候、确认能不能听见、偏好、一般习惯、假设取舍、说话者自己的事、转述、普通道别都是 personal。' +
-  '明确问本人某次已经发生的经历、记忆或感官细节才是 past。自己写这一页、自己去收东西，不标记为 request。' +
-  'outside 是请澪代办或回答无关知识；办事缘由和客气话不是独立的聊天分句。scope 只用于理解，不赋予任何执行权限。';
+  '逐字摘出各分句；不要换词。问候、谈彼此关系、邀她继续聊、请她说自己的想法、给她生活建议、询问兴趣、一般习惯、假设取舍、转述、猜玩家的事和普通道别都是 personal。' +
+  '只有问澪某次已经发生的具体经历、记忆或感官细节才是 past；问她今天总体过得怎么样是闲聊。自己写这一页、自己去收东西，不标记为 request。' +
+  '只有要求替对方完成与角色交流无关的事务或索要非人物视角的客观知识才是 outside；办事缘由和客气话不单算另一类。scope 只用于接话，不赋予执行权限。';
 
 export function readScope(value: Json | undefined, original: string, retainOutside = false): SpeechScope {
   if (value === "personal" || value === "outside" || value === "past") return value;
@@ -87,6 +87,8 @@ export function scopedMeanings(raw: Json, original: string) {
 const selfAction = (quote: string) => /^(?:算了[，,])?(?:(?:那)?我(?:自己)?先(?:去|把|做|写|收)|先把我(?:自己)?这页写完)/u.test(quote);
 const habitual = (quote: string) => /(?:你.{0,5}(?:平时|平常|通常|一般)|平时|平常|通常|一般).{0,22}(?:[吗呢？?]|$)/u.test(quote) &&
   !/记不?记得|昨天|前天|那天|那次|上次|上周|去年|当时|刚才|说过|有一次/u.test(quote);
+const personalTalk=(quote:string)=>/^(?:你)?(?:猜猜我|自己决定)|^(?:好吧|行|嗯)[，,](?:那)?你自己决定|^(?:你)?今天过得(?:怎么样|咋样|如何)[？?]?$/u.test(quote) ||
+  /^(?:你|我觉得你|听我的[，,])[^。！？!?；;]{0,18}(?:先去歇|早点睡|别写作业|自己决定|找老师|陪我(?:聊|说话|一会儿))[^。！？!?；;]*[。！？!?]?$/u.test(quote);
 export function revisedHearing(raw: Json, original: string) {
   const heard = recordedHearing(raw,original,true);
   const items = heard.items.map(item => ["request","suggest","arrange"].includes(item.kind) && selfAction(item.quote) ?
@@ -94,6 +96,7 @@ export function revisedHearing(raw: Json, original: string) {
   let scope = heard.scope;
   if (scope==="outside" && /^(?:(?:喂|你好|嗨)[，,、 ]*)?(?:你)?(?:能|可以)?听(?:得?[见到])(?:我(?:说话|的声音)?)?吗[？?]?$/u.test(original))
     scope="personal";
+  if ((scope==="outside"||scope==="past")&&personalTalk(original)) scope="personal";
   if (scope === "past" && habitual(original)) scope = "personal";
   else if (scope === "outside" && (selfAction(original) || items.some((item,i)=>item.kind==="inform"&&heard.items[i]!.kind!=="inform")) &&
       items.every(item=>!["request","suggest","arrange"].includes(item.kind))) scope = "personal";

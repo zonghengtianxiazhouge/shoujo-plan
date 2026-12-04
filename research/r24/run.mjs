@@ -23,7 +23,7 @@ import { mockSettings } from "../../src/model/tasks.ts";
 import { readManualSave, writeManualSave } from "../../src/storage/schemas.ts";
 
 const [mode,suite,out,selection,privateSource]=process.argv.slice(2);
-assert.ok(["offline","luna"].includes(mode)&&["diagnostic","paths","screen","oral","long","continuation","held","scripts"].includes(suite)&&out,
+assert.ok(["offline","luna"].includes(mode)&&["diagnostic","paths","screen","repair","oral","long","continuation","held","scripts"].includes(suite)&&out,
   "node research/r24/run.mjs offline|luna <阶段> <新目录> [组别或冻结名单] [本机私有题库]");
 const live=mode==="luna", min=60_000;
 assert.ok(resolve(out).toLowerCase().startsWith((resolve("research/r24/local")+sep).toLowerCase()),
@@ -55,6 +55,7 @@ try{
   const selected=held?(held.selected??held.tracks.flatMap(t=>t.turns.map((x,i)=>({...x,id:t.id+"-"+(i+1),cluster:t.id})))) :
     suite==="screen"?oral.filter(x=>screeningNumbers.includes(x.number)):suite==="oral"?oral:
     suite==="paths"?oral.filter(x=>[1,11,21,42].includes(x.number)):
+    suite==="repair"?oral.filter(x=>[10,20,23,28,33,37,38,40,53,58,60,64].includes(x.number)):
     suite==="diagnostic"?diagnostic.map(id=>{
       const scene=[...oldHoldout,...trajectory].find(x=>x.id===id);
       return {...scene,setup:{trust:80,ease:55,...scene}};
@@ -85,7 +86,7 @@ try{
       authorStudy(data,name,window,setting)),Runner:InteractionRunner};
   });
   const history=new Map(); // share the outcome, including failure; no expression reused
-  const count=["screen","diagnostic","paths","held"].includes(suite)?repetitions:suite==="scripts"?2:1;
+  const count=["screen","diagnostic","paths","held","repair"].includes(suite)?repetitions:suite==="scripts"?2:1;
   const manifest={mode,stage:suite,arms,seed:explorationSeed,authorCommit,r22Commit,r23Commit,settings:preset,
     fixedPrehistory:tracks?.prehistory??null,conditions:selected.map(({chart,...x})=>x),repetitions:count,
     variation:"same actual hearing packet shared only within condition; independent expression call per sample"};

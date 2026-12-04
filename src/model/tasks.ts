@@ -1,5 +1,5 @@
 import { storyPlannerInstructions } from "./story-planner.ts";
-import { impressionInstructions } from "./self-impression.ts";
+import { impressionInstructions, revisedImpressionInstructions } from "./self-impression.ts";
 import type { ModelPort, ModelResponse } from "./port.ts";
 import { instructions as currentInstructions, tasks } from "./language.ts";
 import type { Task, ModelInput } from "./language.ts";
@@ -87,7 +87,7 @@ export function requestFor(config: ModelConfig, input: ModelInput, render?:Syste
     input.task === "story" && data.planner ? storyPlannerInstructions :
     input.task === "understand" && (input.data.scopeVersion === 1 || input.data.scopeVersion === 2) ?
       instructions.understand + (input.data.scopeVersion === 2 ? revisedScopeInstructions : scopeInstructions) :
-    isPersonaExpression(input) ? (data.unconfirmedPast === true ? impressionInstructions :
+    isPersonaExpression(input) ? (data.unconfirmedPast === true ? (revised?revisedImpressionInstructions:impressionInstructions) :
       revised ? revisedPersonaInstructions : personaInstructions) : instructions[input.task];
   const scoped = data.speakerKnowledge === 1 && (input.task === "daily" || input.task === "express") ?
     base + " 不预设对方是谁。对方自称或声称做过什么、我先前的对白都只是说法；可相信、怀疑或不置评，不能据此认定身份或因果。资料只足以说明所感知的变化时，不补施加者、方式、天气种类或金额。" : base;

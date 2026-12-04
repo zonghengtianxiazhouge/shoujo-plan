@@ -12,6 +12,7 @@ import { revisedHearing } from "../src/model/speech-scope.ts";
 import { mockSettings } from "../src/model/tasks.ts";
 import type { TaskRequest } from "../src/model/tasks.ts";
 import { readManualSave, writeManualSave } from "../src/storage/schemas.ts";
+import { storyView } from "../src/story/runtime.ts";
 
 function fixture(){
   const town=personaTown("V2",true,{}), e=town.start(20261206,true,"r24-test");
@@ -28,7 +29,14 @@ async function turn(f:ReturnType<typeof fixture>,id:string,input:string,hearing:
       if (value instanceof Error)throw value;
       return {text:JSON.stringify(value)};
     }}},1,{accepts:j=>j.owner===id,contact:false,compile:town.trial.compile});
-  try{await runner.run();}finally{runner.close();}
+  try{
+    await runner.run();
+    for(let j=interactionView(e).jobs["u-"+id];j?.status==="waiting";j=interactionView(e).jobs["u-"+id]){
+      const advance=Math.min(j.until!-e.nowMs,town.options.deferMin*60_000);
+      if(advance<=0)break;
+      e.advanceVirtual(advance);await runner.run();
+    }
+  }finally{runner.close();}
   return {requests,world:interactionView(e),packet:requests.find(r=>r.task==="express")};
 }
 
@@ -56,6 +64,10 @@ test("R2.4 — 可以逐字保留合格的不确定表达，拒绝编造和私�
   assert.equal(packet?.data.unconfirmedPast,true);
   assert.equal(world.turns.memory?.reply?.text,natural);
   assert.throws(()=>decodeTurnExpression(packet!,JSON.stringify({impression:"我不记得了。是千夏拿着一本书。"}),[]),/未确认/);
+  const yesterday={...packet!,data:{...packet!.data,originalSpeech:"你昨天不是去图书馆了吗"}};
+  assert.deepEqual(decodeTurnExpression(yesterday,JSON.stringify({impression:"昨天有没有去图书馆，我不太确定。"}),[]),
+    {text:"昨天有没有去图书馆，我不太确定。",refs:[],perspective:"self-impression"});
+  assert.throws(()=>decodeTurnExpression(yesterday,JSON.stringify({impression:"昨天看见千夏去了图书馆，我不记得了。"}),[]),/未确认/);
   const saved=f.e.snapshot();
   assert.deepEqual(f.town.restore(readManualSave(writeManualSave(saved))).snapshot(),saved);
   assert.throws(()=>officialTown().restore(saved));
@@ -84,6 +96,29 @@ test("R2.4 — 技术失败不成为人物对白或前史；原编号可以重�
   assert.equal(state.memories.lead!.filter(m=>m.source==="heard"&&m.original==="same").length,1);
 });
 
+test("R2.4 — 加速跨过截止时刻后，晚到的理解不结算、不冒充沉默",async()=>{
+  const {e,town}=fixture();
+  let release!:(value:{text:string})=>void, seen! :()=>void;
+  const whenCalled=new Promise<void>(r=>{seen=r;});
+  const response=new Promise<{text:string}>(r=>{release=r;});
+  command(e,BEGIN,{id:"late",actor:"lead",input:"晚点见。"});
+  const runner=new InteractionRunner(e,town.options,{defaults:{...mockSettings,inputBudget:64000}},
+    {mock:{respond(){seen();return response;}}},1,{accepts:j=>j.owner==="late",contact:false,compile:town.trial.compile});
+  try{
+    const done=runner.run();
+    await whenCalled;
+    const job=interactionView(e).jobs["u-late"]!;
+    e.advanceVirtual(job.until!-e.nowMs+1);
+    release({text:'{"items":[],"scope":"personal"}'});
+    await done;
+  }finally{runner.close();}
+  const state=interactionView(e);
+  assert.equal(state.jobs["u-late"]?.status,"expired");
+  assert.equal(state.turns.late?.receipt,null);
+  assert.equal(state.turns.late?.reply,null);
+  assert.equal(state.turns.late?.silence,undefined);
+});
+
 test("R2.4 — 已知身世跨日保留，不泄漏私聊、作者视角，旧事不能证明今天",async()=>{
   const f=fixture(), e=f.e;
   const first=await turn(f,"school","你高几了？",{items:[],scope:"personal"},{say:"高二。",refs:[]});
@@ -100,4 +135,20 @@ test("R2.4 — 已知身世跨日保留，不泄漏私聊、作者视角，旧�
   }
   assert.equal(second.packet?.data.unconfirmedPast,true);
   assert.deepEqual(second.packet?.data.evidence,[]);
+});
+
+test("R2.4 — 小镇实际养成的习惯和定向关系出站，开局未养成不凭空添加",async()=>{
+  const f=fixture(), first=await turn(f,"habit-before","你有空会做什么？",{items:[],scope:"personal"},{say:"看书吧。",refs:[]});
+  assert.equal(first.packet?.data.learnedPractice,undefined);
+  const relation=storyView(f.e).relationships.lead!.rina;
+  f.e.advanceVirtual(4*DAY_MS+330*60_000);
+  const later=await turn(f,"habit-after","你平时会做些什么？",{items:[],scope:"personal"},{say:"有时候画几笔。",refs:[]});
+  assert.ok(later.packet,JSON.stringify(later.world.jobs["u-habit-after"]));
+  const learned=later.packet?.data.learnedPractice as string[];
+  assert.ok(learned.includes("有空会拿起速写本"));
+  const out=later.packet?.data.currentNpcRelations as Record<string,number>;
+  const current=storyView(f.e).relationships.lead!.rina;
+  assert.notEqual(current,relation);
+  assert.equal(out.rina,current);
+  assert.ok((later.packet?.data.profile as string[]).some(s=>s.startsWith("个人目标：")));
 });
