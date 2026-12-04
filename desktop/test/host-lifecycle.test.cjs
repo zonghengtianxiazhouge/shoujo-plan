@@ -8,10 +8,11 @@ const turn=()=>new Promise(r=>setImmediate(r));
 
 // The mock exercises wiring without starting Chromium, displaying a dialog or
 // touching a user's storage. Packaged UI smoke is a separate acceptance step.
-async function setup() {
-  const windows=[],sessions=[],dialogs=[],prompts=[];
+async function setup({lock=true,shellMissing=false,badLoad=false,stalled=false}={}) {
+  const windows=[],sessions=[],dialogs=[],prompts=[],events=[],errors=[],timers=[];
   const app=Object.assign(new EventEmitter(),{enableSandbox(){},setAppUserModelId(){},
-    requestSingleInstanceLock:()=>true,whenReady:()=>Promise.resolve(),isPackaged:true,quit(){}});
+    requestSingleInstanceLock:()=>lock,whenReady:()=>Promise.resolve(),isPackaged:true,
+    quit(){app.quitting=true;},exit(code){app.exitCode=code;}});
   const ipcMain=Object.assign(new EventEmitter(),{handlers:new Map(),handle(key,fn){this.handlers.set(key,fn);}});
   class Win extends EventEmitter {
     constructor(options) { super();this.options=options;windows.push(this);
@@ -19,12 +20,14 @@ async function setup() {
       this.webContents=Object.assign(new EventEmitter(),{mainFrame:{url:HOME},setWindowOpenHandler:fn=>this.popup=fn,
         send:(...args)=>this.messages.push(args)});
     }
-    loadURL(url){this.url=url;return Promise.resolve();}
+    loadURL(url){this.url=url;return stalled?new Promise(()=>{}):badLoad?Promise.reject(Error('private URL')):Promise.resolve();}
     close(){let block=false;this.emit('close',{preventDefault(){block=true;}});if(!block){this.closed=true;this.emit('closed');}}
     isDestroyed(){return this.closed;}
     isFullScreen(){return !!this.full;}setFullScreen(v){this.full=v;}
     isMaximized(){return !!this.max;}maximize(){this.max=true;}unmaximize(){this.max=false;}
-    show(){} focus(){}
+    isVisible(){return !!this.visible;}isMinimized(){return false;}
+    show(){this.visible=true;this.emit('show');} focus(){this.focused=true;}
+    destroy(){this.closed=true;this.emit('closed');}
   }
   const session={fromPartition(name){const s=Object.assign(new EventEmitter(),{name,
     setPermissionRequestHandler(fn){this.permission=fn;},setPermissionCheckHandler(fn){this.check=fn;},
@@ -33,14 +36,19 @@ async function setup() {
     flushStorageData(){this.flushed=true;}});sessions.push(s);return s;}};
   let menu,scheme;
   const electron={app,session,BrowserWindow:Win,Menu:{buildFromTemplate:x=>x,setApplicationMenu:x=>{menu=x;}},
-    dialog:{showMessageBox:async(_win,o)=>{prompts.push(o);return {response:dialogs.shift()??0};},showErrorBox(){throw Error('unexpected startup error');}},
+    dialog:{showMessageBox:async(_win,o)=>{prompts.push(o);return {response:dialogs.shift()??0};},showErrorBox(title,message){errors.push({title,message});}},
     ipcMain,protocol:{registerSchemesAsPrivileged(x){scheme=x;}}};
   const file=path.join(__dirname,'../main.cjs');
   vm.runInNewContext(fs.readFileSync(file,'utf8'),{require:n=>n==='electron'?electron:
+    n==='node:fs'?{statSync(name){if(shellMissing&&name.endsWith('index.html'))throw Error('fixture private path');return {isFile:()=>true,size:1};}}:
+    n==='./host-startup.cjs'?{...require('../host-startup.cjs'),startupJournal:()=>({id:'fixture-id',name:'startup-fixture.jsonl',write(...a){events.push(a);}})}:
     n.startsWith('./')?require(path.resolve(path.dirname(file),n)):require(n),__dirname:path.dirname(file),
-    process:{resourcesPath:'fixture'},setTimeout,clearTimeout},{filename:file});
+    process:{resourcesPath:'fixture',env:{}},
+    setTimeout(fn,ms){if(ms===1800||ms===25000){const entry={fn,ms};timers.push(entry);return entry;}return setTimeout(fn,ms);},
+    clearTimeout(id){if(id?.fn)id.cancelled=true;else clearTimeout(id);}
+  },{filename:file});
   await turn();
-  return {w:windows[0],ipcMain,sessions,dialogs,prompts,menu,scheme};
+  return {w:windows[0],ipcMain,sessions,dialogs,prompts,menu,scheme,app,events,errors,timers};
 }
 test('main window has stable scheme, sandbox, denied permission defaults and fixed commands',async()=>{
   const {w,ipcMain,sessions,menu,scheme}=await setup(),wc=w.webContents,p=w.options.webPreferences;
@@ -72,4 +80,29 @@ test('close waits for renderer checkpoint; canceled close resumes, then retry fl
 test('renderer crash offers recovery; only reopens the same game document',async()=>{
   const {w,prompts}=await setup();w.url='';w.webContents.emit('render-process-gone',{}, {reason:'crashed'});
   await turn();assert.equal(prompts.length,1);assert.equal(w.url,HOME);
+});
+
+test('trusted local load reveals the game even if first paint notification never fires',async()=>{
+  const {w,errors,events}=await setup();
+  assert.equal(w.isVisible(),true);assert.equal(errors.length,0);
+  assert.ok(events.some(([stage,why])=>stage==='window-show-requested'&&why==='load'));
+  assert.ok(events.some(([stage])=>stage==='window-shown'));
+  assert.ok(!events.some(([stage])=>stage==='paint-ready'));
+});
+test('stalled local load reveals an actual window and later exits with a native diagnostic',async()=>{
+  const {w,app,events,errors,timers}=await setup({stalled:true});
+  assert.equal(w.isVisible(),false);
+  timers.find(t=>t.ms===1800).fn();assert.equal(w.isVisible(),true);
+  timers.find(t=>t.ms===25000).fn();assert.equal(w.isDestroyed(),true);
+  assert.equal(app.exitCode,1);assert.match(errors[0].message,/G0-S12/);
+  assert.ok(events.some(([stage,why])=>stage==='startup-failed'&&why==='deadline'));
+});
+test('startup distinguishes missing shell, navigation failure, and another process owning the profile',async()=>{
+  let x=await setup({shellMissing:true});
+  assert.equal(x.w,undefined);assert.equal(x.app.exitCode,1);assert.match(x.errors[0].message,/G0-S07/);
+  assert.ok(!x.errors[0].message.includes('private path'));
+  x=await setup({badLoad:true});assert.equal(x.app.exitCode,1);assert.match(x.errors[0].message,/G0-S10/);
+  assert.ok(!x.errors[0].message.includes('private URL'));
+  x=await setup({lock:false});assert.equal(x.w,undefined);assert.equal(x.app.quitting,true);
+  assert.match(x.errors[0].message,/G0-S03/);assert.ok(x.events.some(([stage])=>stage==='lock-not-acquired'));
 });

@@ -1,0 +1,50 @@
+name: G0 published launcher reproduction
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/g0-reference-launch.yml'
+      - 'desktop/verify/ordinary-launch*'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  reference:
+    # Fixed anonymous public binaries, pinned hashes. No write token, user profile or signing key.
+    runs-on: windows-2025
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - name: Download the exact public G0 preview, not a source-tree build
+        run: |
+          $root = "$env:RUNNER_TEMP/g0-published-reference"
+          New-Item -ItemType Directory $root | Out-Null
+          $release = 'https://github.com/zonghengtianxiazhouge/shoujo-plan/releases/download/v0.1.0-g0-preview.1'
+          $expected = @{
+            'Shoujo-Portable-0.1.0-x64.exe'='51465dd0bcdb396a5119358dfe1e08fd6c6adefae45e370e9f462351a5292bec'
+            'Shoujo-Setup-0.1.0-x64.exe'='8310ad6e7adde42b6a602143147c3a7ba728096d1f6b4bb63b43fb3b455f9f95'
+          }
+          foreach ($name in $expected.Keys) {
+            $path = Join-Path $root $name
+            Invoke-WebRequest -Uri "$release/$name" -OutFile $path
+            if ((Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash -ne $expected[$name]) { throw "Original release digest mismatch: $name" }
+          }
+      - name: Open the original published x64 game with no app arguments or graphic flags
+        run: |
+          $root = "$env:RUNNER_TEMP/g0-published-reference"
+          node desktop/verify/ordinary-launch.mjs --portable "$root/Shoujo-Portable-0.1.0-x64.exe" --setup "$root/Shoujo-Setup-0.1.0-x64.exe" --portable-sha256 51465dd0bcdb396a5119358dfe1e08fd6c6adefae45e370e9f462351a5292bec --setup-sha256 8310ad6e7adde42b6a602143147c3a7ba728096d1f6b4bb63b43fb3b455f9f95 --out desktop/verify-output/published-launch
+      - name: Preserve first-window proof and diagnostic findings
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: shoujo-G0-published-ordinary-launch
+          path: desktop/verify-output/published-launch/
+          if-no-files-found: warn

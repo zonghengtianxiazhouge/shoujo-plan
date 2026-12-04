@@ -58,7 +58,7 @@ jobs:
         run: npm run desktop:win
       - name: Hash native deliverables
         run: |
-          Get-ChildItem desktop/release/*.exe | Get-FileHash -Algorithm SHA256 | Select-Object Hash,@{n='File';e={Split-Path $_.Path -Leaf}} | Format-Table -AutoSize | Out-String -Width 240 | Set-Content -Encoding utf8 desktop/release/SHA256.txt
+          Get-ChildItem -Path desktop/release/*.exe,desktop/release/Shoujo-Unpacked-*.zip | Get-FileHash -Algorithm SHA256 | Select-Object Hash,@{n='File';e={Split-Path $_.Path -Leaf}} | Format-Table -AutoSize | Out-String -Width 240 | Set-Content -Encoding utf8 desktop/release/SHA256.txt
       - name: Preserve installable packages before acceptance
         uses: actions/upload-artifact@v6
         with:
@@ -68,6 +68,35 @@ jobs:
             desktop/release/Shoujo-Setup-*.exe
             desktop/release/SHA256.txt
           if-no-files-found: error
+      - name: Retain the ordinary fully extracted Windows package separately
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: shoujo-G0-unpacked-folder-zip
+          path: desktop/release/Shoujo-Unpacked-*.zip
+          compression-level: 0
+          if-no-files-found: error
+      - name: Open actual portable, installed and fully extracted releases with no app flags
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          $folderZip = @(Get-ChildItem -Path desktop/release/Shoujo-Unpacked-*.zip)
+          $portable = @(Get-ChildItem -Path desktop/release/Shoujo-Portable-*.exe)
+          $setup = @(Get-ChildItem -Path desktop/release/Shoujo-Setup-*.exe)
+          if ($folderZip.Count -ne 1 -or $portable.Count -ne 1 -or $setup.Count -ne 1) { throw 'Expected exactly one of each independent distribution' }
+          $unzipped = "$env:RUNNER_TEMP/g0-expanded-deliverable"
+          Expand-Archive -LiteralPath $folderZip[0].FullName -DestinationPath $unzipped
+          $exe = @(Get-ChildItem -LiteralPath $unzipped -Recurse -File -Filter '少女计划.exe')
+          if ($exe.Count -ne 1) { throw 'Extracted archive does not have exactly one game executable' }
+          node -e "const f=require('./desktop/node_modules/@electron/fuses'),d=require('./desktop/node_modules/@electron/fuses/dist/constants');f.getCurrentFuseWire(process.argv[1]).then(w=>{if(w[f.FuseV1Options.RunAsNode]!==d.FuseState.DISABLE)throw Error('RunAsNode not fused off in actual folder ZIP binary');console.log('Verified extracted RunAsNode fuse disabled')})" $exe[0].FullName
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node desktop/verify/ordinary-launch.mjs --portable $portable[0].FullName --setup $setup[0].FullName --folder $exe[0].DirectoryName --out desktop/verify-output/ordinary-launch
+      - name: Retain ordinary zero-argument launch images and exits before instrumented QA
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: shoujo-G0-ordinary-launch
+          path: desktop/verify-output/ordinary-launch/
+          if-no-files-found: warn
       - name: Build unmodified-method double-click HTML comparator
         run: npm run pack:3d
       - name: Exercise native installer, installed game, uninstaller and portable launcher
