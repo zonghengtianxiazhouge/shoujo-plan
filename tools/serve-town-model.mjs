@@ -33,10 +33,10 @@ createServer(async(req,res)=>{
   }
   let request;try{request=new URL(req.url,origin);}catch{return end(400);}
   const file=request.pathname.slice(1);
-  if(req.method==="GET" && (["life.html","studio.html"].includes(file) || /^life3d\/(?:[\w-]+\.json|(?:places\/)?[\w.-]+\.glb)$/.test(file))){
+  if(req.method==="GET" && (["life.html","studio.html","cast.html","inspector.js","stage.css"].includes(file) || /^life3d\/(?:[\w-]+\.json|(?:places\/)?[\w.-]+\.glb|characters\/(?:chinatsu|new_friend|rina)\/rigged\.glb)$/.test(file))){
     try {
       const bytes=await readFile(new URL("../dist/"+file,import.meta.url));
-      const mime=file.endsWith(".glb")?"model/gltf-binary":file.endsWith(".json")?"application/json":"text/html; charset=utf-8";
+      const mime=file.endsWith(".glb")?"model/gltf-binary":file.endsWith(".json")?"application/json":file.endsWith(".js")?"text/javascript; charset=utf-8":file.endsWith(".css")?"text/css; charset=utf-8":"text/html; charset=utf-8";
       return end(200,bytes,{"Content-Type":mime,"Content-Length":bytes.length,"X-Content-Type-Options":"nosniff"});
     }catch(error){return end(error.code==="ENOENT"?404:500,"3D 资源未就绪，请使用完整试玩包或运行 npm run build:3d。");}
   }

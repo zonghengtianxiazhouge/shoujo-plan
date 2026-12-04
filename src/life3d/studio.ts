@@ -41,6 +41,13 @@ const fail=(e:unknown)=>{info.textContent=String(e);console.error(e);};
 async function open(){
   const stage=await createStage(canvas);
   for(const id in stage.locations)place.add(new Option(places[id]!.label,id));
+  const inspectCast=new URLSearchParams(location.search).has("cast");
+  stage.castView=inspectCast;
+  const present=inspectCast ? [
+    {id:"chinatsu",name:"藤原千夏",action:"idle"},
+    {id:"shiori",name:"新朋友",action:"idle"},
+    {id:"rina",name:"水野莉奈",action:"idle"},
+  ] : [];
   let playing=true, elapsed=0, prev=0,edition=1;
   const long=()=>mode.value==="life";
   const duration=()=>long()?period:stage.clips[clip.value]!.seconds;
@@ -71,7 +78,7 @@ async function open(){
     const privateShot=anchor.value==="privacy";
     const action=long()?{id:clip.value,serial:edition-1,started:0,segmentStart:0,due:86400000,progress:0,partners:[],facility:null}:null;
     const job=stage.update({
-      town:{id:"lead",location:place.value,action,concurrent:[],present:[],expression:mood.value as Expression,journey:null},
+      town:{id:"lead",location:place.value,action,concurrent:[],present,expression:mood.value as Expression,journey:null},
       shot:{place:place.value,anchor:anchor.value,sequence:privateShot?[]:sequence(),reverse:false,leg:-1,private:privateShot,layered:false},
       time:Number(hour.value)*3600000,rate:1,paused:!playing,weather:rain.checked?"rain":"dry",
     });
@@ -101,6 +108,7 @@ async function open(){
   if(focus||params.has("single"))mode.value="single";
   if(params.get("lens")==="close")lens.value="close";
   menu(focus??"write");preset();
+  if(inspectCast){place.value="classroom";selectPlace("default");}
   mode.onchange=()=>{
     const id=familyOf(compound[clip.value]?bindings[clip.value]!.sequence[0]!:clip.value);
     menu(id);

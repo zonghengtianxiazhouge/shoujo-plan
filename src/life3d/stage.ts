@@ -3,6 +3,7 @@ import { inventory, loadCatalog, loadMio, PlaceCache, release } from "./assets.t
 import { replyReactionKey } from "./reply-reaction.ts";
 import { Lens } from "./camera.ts";
 import { familyOf, type Anchor, type Clips, type Locations } from "./catalog.ts";
+import { frameCast } from "./cast-shot.ts";
 import { Company } from "./company.ts";
 import { LightRig } from "./lighting.ts";
 import { Finish } from "./finish.ts";
@@ -59,7 +60,7 @@ export class LifeStage {
   private doors:Object3D[]=[];
   private contact=shadow();
   private steam=plume();
-  private company=new Company();
+  private company=new Company(root=>this.lights.paint(root,true,false));
   private cache=new PlaceCache();
   private renderer:WebGLRenderer;
   readonly locations:Locations;
@@ -74,6 +75,7 @@ export class LifeStage {
   private scrub=false;
   caption="";
   physics=true;
+  castView=false;
   private lap=0;
   private seconds=0;
   private reactionKey:string|null=null;
@@ -103,7 +105,7 @@ export class LifeStage {
     this.cache.trim(high?3:1);
   }
   reset(){
-    this.playback.reset();this.mio.reset();
+    this.playback.reset();this.mio.reset();this.company.reset();this.castView=false;
     this.cut=true;this.seconds=0;
   }
   clearReply(){this.mio.clearReaction();}
@@ -131,7 +133,8 @@ export class LifeStage {
     this.reactionKey=key;
     if(replied && key && this.ready && this.activeFile===place.file)this.mio.react(this.seconds);
     this.lights.set(v.time,v.weather==="rain",place,shot.anchor);
-    this.company.update(v.town!,place,place.anchors[shot.anchor]!,this.clips);
+    if(shot.private)this.company.reset();
+    else this.company.update(v.town!,place,place.anchors[shot.anchor]!,this.clips);
     if(place.file===this.wanted)return this.loading;
     const file=this.wanted=place.file;
     const started=performance.now();
@@ -252,7 +255,12 @@ export class LifeStage {
       }else this.steam.position.fromArray(kettle!);
       this.steam.material.uniforms.clock!.value=this.seconds;
     }
-    const frame=this.lens.set(anchor,this.mio,clip,meta,dt,cut || reduced);
+    let frame:string=this.lens.set(anchor,this.mio,clip,meta,dt,cut || reduced);
+    let focusDistance=this.lens.distance;
+    if(this.castView && !shot.private){
+      const distance=frameCast(this.lens.camera,[actor,...this.company.castRoots()],shot.place==="classroom");
+      if(distance){frame="cast";focusDistance=distance;}
+    }
     const cam=this.lens.camera.position;
     if(!shot.private){
       const toward=Math.atan2(cam.x-actor.position.x,cam.z-actor.position.z)-actor.rotation.y;
@@ -263,14 +271,14 @@ export class LifeStage {
       this.mio.drape.apply(delta,this.seconds,meta!.posture,reduced?0:air,clip,snap);
       if(!this.physics)this.mio.drape.restore();
     }
-    this.lights.tick(this.seconds,actor.position);this.company.tick(this.seconds);
+    this.lights.tick(this.seconds,actor.position);this.company.tick(this.seconds,delta,this.physics && !reduced);
     this.renderer.info.reset();
     const hdr=this.high&&this.renderer.extensions.has("EXT_color_buffer_float");
     this.river?.update(hdr,this.seconds,v.weather==="rain");
     if(this.mirror)this.mirror.visible=hdr && shot.anchor==="vanity";
     if(hdr){
       this.finish??=new Finish();
-      this.finish.draw(this.renderer,this.scene,this.lens.camera,this.lens.distance);
+      this.finish.draw(this.renderer,this.scene,this.lens.camera,focusDistance);
     }else this.renderer.render(this.scene,this.lens.camera);
     if(this.meter){
       const {render,memory}=this.renderer.info;
@@ -278,7 +286,7 @@ export class LifeStage {
         place:shot.place,anchor:shot.anchor,clip,family,elapsed,at:seconds,frame,visible:actor.visible,
         ink:shot.private?[]:this.mio.visibleInk(),
         action:town.action?.id,serial:town.action?.serial,progress:town.action?.progress,
-        peers:this.company.group.children.length,partners:town.action?.partners,
+        peers:this.company.group.children.length,castAssets:this.company.castAssets,partners:town.action?.partners,
         position:actor.position.toArray(),time:v.time,rain:v.weather==="rain",rate:v.rate,paused:v.paused,
         drawCalls:render.calls,triangles:render.triangles,textures:memory.textures,geometries:memory.geometries,
         files:this.cache.count,props:shot.private?[]:this.mio.visibleProps(),
@@ -287,7 +295,7 @@ export class LifeStage {
   }
   dispose(){
     this.wanted="";this.removeMirrors();this.model?.removeFromParent();
-    this.mio.dispose();release(this.mio.root);release(this.company.group);release(this.contact);release(this.steam);
+    this.mio.dispose();release(this.mio.root);this.company.dispose();release(this.contact);release(this.steam);
     this.lights.release();this.finish?.release();this.renderer.dispose();this.cache.trim(0);
   }
 }

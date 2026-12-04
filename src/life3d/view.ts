@@ -2,6 +2,7 @@ import type { Observation } from "../observation/types.ts";
 import type { MountObserver } from "../player/text-shell.ts";
 import { element, setText } from "../player/reading-pages.ts";
 import { icon } from "../player/icons.ts";
+import { companionAsset } from "./cast-actor.ts";
 import { canInspect, type Framing } from "./camera.ts";
 import { shotFor } from "./catalog.ts";
 import { createStage, type LifeStage } from "./stage.ts";
@@ -25,6 +26,8 @@ export const mountLife:MountObserver=(page,heading,memory)=>{
         ${lensButton("life","陪伴",'<rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="12" cy="11" r="2.4"/><path d="M8 17c.6-3.3 7.4-3.3 8 0"/>')}
         ${lensButton("close","近景",'<path d="M3 9V4h5m8 0h5v5M3 15v5h5m8 0h5v-5"/><circle cx="12" cy="10" r="2.5"/><path d="M8 17c.8-3.5 7.2-3.5 8 0"/>')}
         ${lensButton("hands","手部",'<path d="M8 14V6a1.3 1.3 0 0 1 2.6 0v5-6.5a1.3 1.3 0 0 1 2.6 0V11 6a1.3 1.3 0 0 1 2.6 0v6-3.5a1.3 1.3 0 0 1 2.6 0V15c0 3.4-2.2 6-5.8 6-2.3 0-4-1-5.4-3.2l-3.3-5a1.4 1.4 0 0 1 2.2-1.7Z"/>')}
+        <button type="button" id="scene-cast" aria-label="同场镜头" title="同场镜头" aria-pressed="false" hidden>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="8.5" cy="10" r="2.4"/><circle cx="16" cy="10.8" r="1.9"/><path d="M3.5 18c.4-5.5 9.4-5.5 9.8 0m.2-2.8c2.9-2 6.3-.3 6.8 2.8M3 7V4h4m10 0h4v3"/></svg></button>
       </div>
       <div class="scene-options">
         <select aria-label="画质"><option value="high">高清</option><option value="low">流畅</option></select>
@@ -42,6 +45,8 @@ export const mountLife:MountObserver=(page,heading,memory)=>{
   page.prepend(figure);
   const by=<T extends HTMLElement=HTMLElement>(s:string)=>figure.querySelector<T>(s)!;
   const canvas=by<HTMLCanvasElement>("canvas"), notice=by(".scene-notice"), quality=by<HTMLSelectElement>("select");
+  const castButton=by<HTMLButtonElement>("#scene-cast");
+  let groupView=false;
   const lensButtons=figure.querySelectorAll<HTMLButtonElement>("[data-lens]");
   let is3d=true, active=false, request=0, prev=0, loading=false, failed=false, destroyed=false;
   let stage:LifeStage|undefined, last:Observation, requestedLens:Framing="life";
@@ -75,7 +80,11 @@ export const mountLife:MountObserver=(page,heading,memory)=>{
     by(".scene-lenses").hidden=shot.private;
     by("[data-lens=hands]").hidden=!canInspect(shot.sequence);
     stage.lens.framing=shot.private || requestedLens==="hands" && !canInspect(shot.sequence) ? "life" : requestedLens;
-    for(const b of lensButtons)b.setAttribute("aria-pressed",String(b.dataset.lens===stage.lens.framing));
+    const present=!!last?.town?.present.some(p=>companionAsset(p.id)) && !shot.private;
+    castButton.hidden=!present;
+    stage.castView=present && groupView;
+    castButton.setAttribute("aria-pressed",String(stage.castView));
+    for(const b of lensButtons)b.setAttribute("aria-pressed",String(!stage.castView && b.dataset.lens===stage.lens.framing));
   }
   function paint(replied=false) {
     if(!active||!is3d||document.hidden||failed||!last)return;
@@ -122,7 +131,8 @@ export const mountLife:MountObserver=(page,heading,memory)=>{
     }else stop();
   }
   for(const b of modes.querySelectorAll("button"))b.onclick=()=>select(b.dataset.mode==="3d");
-  for(const b of lensButtons)b.onclick=()=>{requestedLens=b.dataset.lens as Framing;frameChoice();};
+  castButton.onclick=()=>{groupView=!groupView;frameChoice();};
+  for(const b of lensButtons)b.onclick=()=>{groupView=false;requestedLens=b.dataset.lens as Framing;frameChoice();};
   quality.onchange=()=>stage?.quality(quality.value==="high");
   const zoom=by<HTMLButtonElement>("#scene-zoom");zoom.hidden=!document.fullscreenEnabled;
   zoom.onclick=()=>{if(document.fullscreenElement)void document.exitFullscreen();else void page.requestFullscreen();};
@@ -140,7 +150,7 @@ export const mountLife:MountObserver=(page,heading,memory)=>{
       last=view;active=show;modes.hidden=!show;
       if(show)paint(replied);else stop();
     },
-    reset(){stop();stage?.reset();},
+    reset(){stop();groupView=false;stage?.reset();},
     destroy(){stop();destroyed=true;stage?.dispose();modes.remove();figure.remove();},
   };
 };
