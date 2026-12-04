@@ -11,6 +11,7 @@ import type { Motion, TextSize, Theme } from "./appearance.ts";
 import { downloadFile, pageSection, setText } from "./reading-pages.ts";
 import type { PlayerRuntime } from "./runtime.ts";
 import { createLiquidNavigation } from "./liquid-navigation.ts";
+import { recentDialogueWindow } from "../interaction/recent-dialogue.ts";
 
 const categories = [
   ["general","常规"], ["models","模型"], ["appearance","外观"], ["saves","存档"], ["advanced","高级"],
@@ -159,6 +160,25 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
   let debugWorld=world.game,debugStamp="";
   const glassTabs = createLiquidNavigation(node.querySelector<HTMLElement>(".settings-menu")!,
     tabs.map(tab=>({id:tab.dataset.settingsCategory!,node:tab})),()=>active,select);
+  if(world.recentDialogueTurns!==undefined) {
+    const group=document.createElement("section");
+    group.className="settings-group";
+    group.innerHTML=`<h3>近期对话 · R 系列试验</h3>
+      <label class="settings-field"><span>保留的完整轮数</span>
+        <input id="recent-dialogue-turns" type="number" min="${recentDialogueWindow.min}" max="${recentDialogueWindow.max}" step="1" required></label>
+      <p class="settings-help">模型空间不足时，会先移除较旧的整轮记录。原始对话不会删除。</p>`;
+    el("settings-models").prepend(group);
+    const field=input("recent-dialogue-turns");
+    field.value=String(world.recentDialogueTurns);
+    field.onchange=()=>{
+      if(!field.reportValidity())return;
+      void run("models",()=>{
+        const turns=field.valueAsNumber;
+        const saved=world.setRecentDialogueTurns(turns);
+        return saved?`近期对话目标设为 ${turns} 轮。`:`本次目标为 ${turns} 轮；浏览器未保存这个设置。`;
+      });
+    };
+  }
 
   function safeIssue(error:unknown,fallback:string){
     if(!(error instanceof Error) || error.message.length>130 || hasPrivateText(error.message) || /https?:|[\n\r{}<>]/i.test(error.message))return fallback;

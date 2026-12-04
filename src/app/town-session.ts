@@ -10,7 +10,8 @@ import { sameJson } from "../core/json.ts";
 import { townCards, castIds } from "../content/town/cast.ts";
 import { crisisInputGuards } from "../content/town/crises.ts";
 import { townLife } from "../content/town/life.ts";
-import { assertTownRestore, bootTown, contextualGrant, installTown, observeTown, townEnding, townStart } from "../content/town/simulation.ts";
+import { assertTownRestore, bootTown, contextualGrant, installTown, observeTown, townEnding, townStart, TownSaveError } from "../content/town/simulation.ts";
+import { rSeriesContextEdition } from "../interaction/recent-dialogue.ts";
 import { claims, daily, initial, invite, opening } from "../content/town/stories.ts";
 import { townStoryPlanner } from "../content/town/story-planner.ts";
 import { plannerClaims } from "../interaction/story-planner.ts";
@@ -21,7 +22,7 @@ import type { InteractionOptions } from "../interaction/types.ts";
 import { mioCorpusV1, mioCorpusV2, mioDossierV1 } from "../content/town/mio-language.ts";
 
 export function officialTown({languageRevision=2,...experiment}:
-  Pick<InteractionOptions,"appraisalRules"|"languageRules"> & {languageRevision?:1|2} = {}) {
+  Pick<InteractionOptions,"appraisalRules"|"languageRules"|"rSeriesContext"> & {languageRevision?:1|2} = {}) {
   const life = townLife();
   const options = {...interactionOptions(),...experiment};
   options.cards = townCards;
@@ -67,6 +68,12 @@ export function officialTown({languageRevision=2,...experiment}:
     bootTown(engine,modern);
     return engine;
   }, restore(snapshot:EngineSnapshot) {
+    if (snapshot.world.ruleset !== def.registry.id) {
+      if (snapshot.world.ruleset.endsWith("."+rSeriesContextEdition))
+        throw new TownSaveError("这是 R 系列长对话试验存档，请从长对话试验入口打开。");
+      if (options.rSeriesContext)
+        throw new TownSaveError("长对话试验使用独立存档。已有的正式小镇存档请从正式入口打开。");
+    }
     if (snapshot.world.ruleset===def.registry.id) assertTownRestore(snapshot,life);
     const engine=def.restore(snapshot);
     const ending=townEnding(engine);

@@ -9,14 +9,30 @@ import { playerRuntime, RUNTIME_KEY, CAMPUS_RUNTIME_KEY, TOWN_RUNTIME_KEY, TOWN_
 import { isFirstTownVisit, showTownOpening } from "./opening.ts";
 import { textRenderer } from "./text-renderer.ts";
 import { startTextPlayer, type MountObserver } from "./text-shell.ts";
+import { recentDialogueWindow } from "../interaction/recent-dialogue.ts";
+
+const recentTurnsKey = "shoujo.r-series.recent-dialogue.v1";
+function recentDialoguePreference() {
+  let turns:number=recentDialogueWindow.default;
+  try {
+    const saved = Number(localStorage.getItem(recentTurnsKey));
+    if (Number.isInteger(saved) && saved >= recentDialogueWindow.min && saved <= recentDialogueWindow.max) turns=saved;
+  } catch { /* The preview still has a session preference without browser storage. */ }
+  return { turns,save(n:number) {
+    try { localStorage.setItem(recentTurnsKey,String(n)); return true; }
+    catch { return false; }
+  } };
+}
 
 export async function startPlayer(mountObserver?:MountObserver) {
 const el=<T extends HTMLElement=HTMLElement>(id:string)=>document.getElementById(id) as T;
 for(const elem of document.querySelectorAll<HTMLElement>("[data-icon]")) elem.innerHTML=icon(elem.dataset.icon as Icon);
 let store:Parameters<typeof playerRuntime>[2], archiveStore:WebCache|undefined, timelineStore:Parameters<typeof playerRuntime>[7];
-const mode = new URLSearchParams(location.search).get("mode");
+const params = new URLSearchParams(location.search), mode = params.get("mode");
 const campusPreview = mode==="campus";
 const formal = !campusPreview && mode!=="mio-campus";
+const longDialoguePreview = formal && params.get("r-series")==="context";
+const previewSuffix = longDialoguePreview ? ".r-series-context" : "";
 document.documentElement.toggleAttribute("data-town",formal);
 const root=el("player");
 let freshTown=false;
@@ -24,10 +40,10 @@ if(formal) {
   root.hidden=true;
   let current:Awaited<ReturnType<typeof openTownCache>>|undefined;
   let timelines:Awaited<ReturnType<typeof openTownCache>>|undefined;
-  try { current=await openTownCache(TOWN_RUNTIME_KEY); } catch { /* report through the runtime notice */ }
-  try { archiveStore=new WebCache(localStorage,TOWN_ARCHIVE_KEY); } catch { /* Archive remains downloadable. */ }
-  try { timelines=await openTownCache(TOWN_TIMELINES_KEY); timelineStore=timelines; } catch {
-    try { timelineStore=new WebCache(localStorage,TOWN_TIMELINES_KEY); } catch { /* Keep a session-only shelf. */ }
+  try { current=await openTownCache(TOWN_RUNTIME_KEY+previewSuffix); } catch { /* report through the runtime notice */ }
+  try { archiveStore=new WebCache(localStorage,TOWN_ARCHIVE_KEY+previewSuffix); } catch { /* Archive remains downloadable. */ }
+  try { timelines=await openTownCache(TOWN_TIMELINES_KEY+previewSuffix); timelineStore=timelines; } catch {
+    try { timelineStore=new WebCache(localStorage,TOWN_TIMELINES_KEY+previewSuffix); } catch { /* Keep a session-only shelf. */ }
   }
   if(isFirstTownVisit(current,archiveStore,timelineStore)) {
     await showTownOpening(root);
@@ -42,7 +58,8 @@ if(formal) {
   try { store=new WebCache(localStorage,campusPreview ? CAMPUS_RUNTIME_KEY : RUNTIME_KEY); }
   catch { /* report through the runtime notice */ }
 }
-const world=playerRuntime(new Date(),()=>Math.floor(performance.now()),store,campusPreview,formal,archiveStore,Date.now,timelineStore);
+const world=playerRuntime(new Date(),()=>Math.floor(performance.now()),store,campusPreview,formal,archiveStore,Date.now,timelineStore,
+  longDialoguePreview ? recentDialoguePreference() : undefined);
 if(formal){
   const showedOpening=root.classList.contains("town-opening");
   startTextPlayer(world,mountObserver,freshTown);

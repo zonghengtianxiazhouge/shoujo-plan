@@ -4,21 +4,8 @@ import type { Fact } from "../life/types.ts";
 import { storyView } from "../story/runtime.ts";
 import type { Evidence } from "../model/language.ts";
 import { confideTopic, legacyChatTopic } from "./relationship.ts";
-import type { Frame, InteractionOptions, InteractionState, Memory, Turn } from "./types.ts";
-
-// Present only what the frozen exchange actually licensed. Raw text remains
-// intact in the archive; old input without a scope remains a heard quote.
-function heard(turn: Turn, at: number): string {
-  const r = turn.receipt;
-  if (!r || r.at > at) return "";
-  const scope = r.scope;
-  if (scope === "outside") return "";
-  if (scope && typeof scope !== "string") {
-    const input = turn.input!;
-    return [...scope.personal, ...(scope.past ?? [])].sort((a,b)=>input.indexOf(a)-input.indexOf(b)).join("\n");
-  }
-  return turn.input ?? "";
-}
+import type { Frame, InteractionOptions, InteractionState, Memory } from "./types.ts";
+import { heardDialogue as heard } from "./recent-dialogue.ts";
 
 export const speakerConfideTopic = "有件心事，想找人听一听";
 export function conversationTopic(topic: string) {
@@ -73,7 +60,7 @@ function observedAwake(engine: SimulationEngine | undefined, actor: string) {
 }
 
 export function speakerFrame(s: InteractionState, config: InteractionOptions, frame: Frame, actor: string, at: number,
-  engine?: SimulationEngine) {
+  engine?: SimulationEngine, completeEvidence = false) {
   const turns = Object.values(s.turns).filter(t=>t.actor===actor && t.at<=at);
   const memories = new Map(s.memories[actor]!.map(m=>[m.ref,m]));
   const labels = config.actorClaimView!, witnessed = observedAwake(engine,actor);
@@ -117,9 +104,9 @@ export function speakerFrame(s: InteractionState, config: InteractionOptions, fr
     } else content = source(m);
     if (!content) return [];
     const [,date] = /^(\d{4}-\d{2}-\d{2} \d{2}:\d{2} )/u.exec(e.text) ?? [];
-    return [{ref:e.ref,text:(date??"")+content.slice(0,160)}];
+    return [{ref:e.ref,text:(date??"")+(completeEvidence ? content : content.slice(0,160))}];
   }
-  const recent = frame.recent.flatMap(pair=>{
+  const recent = completeEvidence ? [] : frame.recent.flatMap(pair=>{
     const matches = turns.filter(t=>t.reply && !t.reply.perspective && t.reply.at<=at &&
       pair.player===(t.input??"").slice(0,90) && pair.reply===t.reply.text.slice(0,100));
     if (!matches.length) return [];

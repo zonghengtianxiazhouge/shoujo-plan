@@ -3,7 +3,7 @@ import type { SimulationEngine } from "../core/engine.ts";
 import type { Evidence } from "../model/language.ts";
 import { decodeTurnExpression, isPersonaExpression } from "../model/persona-expression.ts";
 import { meanings, modelJson } from "../model/language.ts";
-import { fitRequest, settingsFor } from "../model/tasks.ts";
+import { ContextInsufficient, fitRequest, settingsFor } from "../model/tasks.ts";
 import type { ModelConfig, TaskPort, TaskRequest } from "../model/tasks.ts";
 import type { InteractionOptions, InteractionState, Job } from "../interaction/types.ts";
 import { eligible, packet } from "../interaction/work.ts";
@@ -11,6 +11,8 @@ import { command } from "../interaction/runtime.ts";
 import { BEGIN, CALENDAR, interactionView, PREPARE, WAKE, WORK } from "../interaction/state.ts";
 import { STORY_DAY } from "../story/runtime.ts";
 import { experimentalAppraisal } from "../interaction/appraisal.ts";
+import type { AppraisalFallback } from "../interaction/appraisal.ts";
+import { json } from "../core/json.ts";
 
 function fit(s: InteractionState, options: InteractionOptions, job: Job, config: ModelConfig, engine: SimulationEngine): TaskRequest {
   return fitRequest(config,packet(s,options,job,engine));
@@ -19,6 +21,8 @@ const stamp = (s: InteractionState, j: Job) => ({ timeline: s.timeline, id: j.id
 export type ServiceMap = Partial<Record<"mock" | "deepseek" | "compatible", TaskPort>>;
 export type WorkScope = { accepts: (job: Job) => boolean; contact: boolean; unavailable?: (job: Job) => void };
 const allWork: WorkScope = { accepts: () => true, contact: true };
+const canFallback = (reason: Job["error"]): reason is AppraisalFallback =>
+  reason === "invalid" || reason === "unavailable" || reason === "timeout";
 
 export class InteractionRunner {
   readonly #engine: SimulationEngine;
@@ -98,9 +102,14 @@ export class InteractionRunner {
   async #perform(s: InteractionState, j: Job, controller: AbortController) {
     const engine = this.#engine;
     let request: TaskRequest | undefined;
-    try { request = fit(s,this.#options,j,this.#config,engine); } catch { /* Remains a recoverable failed task. */ }
+    let fitFailure: Job["error"] = "invalid";
+    let historyFit: TaskRequest["historyFit"];
+    try { request = fit(s,this.#options,j,this.#config,engine); }
+    catch (error) { if (error instanceof ContextInsufficient) { fitFailure="context_insufficient";historyFit=error.fit; } }
+    historyFit ??= request?.historyFit;
     const refs = ((request?.data.evidence ?? []) as Evidence[]).map(e => e.ref);
-    command(engine, WORK, {op:"claim", ...stamp(s,j), refs});
+    command(engine, WORK, {op:"claim", ...stamp(s,j), refs,
+      ...(historyFit ? {historyFit:json(historyFit)} : {})});
     const ticket = { ...stamp(s,j), attempt:j.attempt+1 };
     const current = interactionView(engine).jobs[j.id]!;
     if (current.status !== "running" || current.attempt !== ticket.attempt) return;
@@ -109,9 +118,10 @@ export class InteractionRunner {
     let beforeSettlement = true;
     const experimentalHearing = this.#options.appraisalRules === experimentalAppraisal && j.task === "understand";
     try {
-      if (!request) { error = "invalid"; throw new Error(); }
+      if (!request) { error = fitFailure; throw new Error(); }
       const appraisal = j.task === "express" ? s.turns[j.owner]?.receipt?.appraisal : undefined;
       if (appraisal && appraisal.source !== "program" && appraisal.source !== "model") {
+        if (this.#options.rSeriesContext) { error=appraisal.source; throw new Error(error); }
         command(engine, WORK, {op:"result", ...ticket, value:{text:"我先想一想。",refs:[]},mode:"mock"});
         return;
       }
@@ -134,7 +144,7 @@ export class InteractionRunner {
     } catch {
       if (!this.#closed && !engine.ended) {
         if (experimentalHearing && beforeSettlement && !s.turns[j.owner]?.choice &&
-            (error === "invalid" || error === "unavailable" || error === "timeout") &&
+            canFallback(error) &&
             interactionView(engine).jobs[j.id]?.status === "running") {
           command(engine, WORK, {op:"result", ...ticket, value:{items:[]},mode:"mock",appraisalFallback:error});
           return;

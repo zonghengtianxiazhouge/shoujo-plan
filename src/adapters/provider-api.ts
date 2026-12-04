@@ -1,4 +1,5 @@
 import type { TaskResult } from "../model/tasks.ts";
+import type { HistoryMessage } from "../model/history-messages.ts";
 import { desktopBridge, desktopDocument, desktopModelResponse } from "./desktop-client.ts";
 import { playerRelayOrigin } from "./player-relay.ts";
 
@@ -151,14 +152,14 @@ export async function discoverProviderModels(config:ProviderConnection,key:strin
   return [...list].sort((a,b)=>a.localeCompare(b));
 }
 export async function providerCompletion(config:ProviderConnection,model:string,key:string,system:string,prompt:string,maxOutput:number,
-  signal?:AbortSignal,transport:typeof fetch=fetch):Promise<TaskResult> {
+  signal?:AbortSignal,transport:typeof fetch=fetch,history:readonly HistoryMessage[]=[]):Promise<TaskResult> {
   modelID(model);
   const p=config.protocol, url=completionEndpoint(config);
-  const messages=[{role:"user",content:prompt}];
+  const messages=[...history,{role:"user",content:prompt}];
   const reasoning=reasoningSettings(config,url,model);
   if(config.effort && !["default","none"].includes(config.effort))maxOutput=Math.max(maxOutput,config.effort==="high"||config.effort==="xhigh"||config.effort==="max"?4096:2048);
   if(url.hostname==="api.deepseek.com"&&(!config.effort||config.effort==="default"))maxOutput=Math.max(maxOutput,4096);
-  const body=p==="responses"? {model,instructions:system,input:prompt,max_output_tokens:Math.max(config.effort==="none"?64:1024,maxOutput),store:false} :
+  const body=p==="responses"? {model,instructions:system,input:history.length?messages:prompt,max_output_tokens:Math.max(config.effort==="none"?64:1024,maxOutput),store:false} :
     p==="anthropic"? {model,system,messages,max_tokens:maxOutput} :
     {model,messages:[{role:"system",content:system},...messages],stream:false,
       ...(url.hostname==="api.openai.com"?{max_completion_tokens:maxOutput}:{max_tokens:maxOutput})};

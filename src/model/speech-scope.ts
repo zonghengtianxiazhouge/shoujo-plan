@@ -91,11 +91,14 @@ export function speechInput(original: string | null, scope?: SpeechScope): Recor
 
 // Only the final outgoing evidence counts. The budget fitter may have removed
 // an item, and the full frozen frame must not become an alternate source.
-export function visibleSpeechInput(data: ModelInput["data"]): ModelInput["data"] {
+export function visibleSpeechInput(data: ModelInput["data"], preserveCompleteHearing = false): ModelInput["data"] {
   if (!Object.hasOwn(data, "personalRemainder")) return data;
   const {personalRemainder, ...visible} = data;
   if (Array.isArray(visible.evidence) && visible.evidence.length === 0) {
-    if (personalRemainder) visible.input = personalRemainder;
+    if (personalRemainder) {
+      if (preserveCompleteHearing) visible.unconfirmedMixedPast = true;
+      else visible.input = personalRemainder;
+    }
     else visible.unconfirmedPast = true;
   }
   return visible;

@@ -26,8 +26,11 @@ import type { Command } from "../observation/types.ts";
 import { readManualRecord, readRuntimeCache, writeManualSave, writeRuntimeCache } from "../storage/schemas.ts";
 import type { PlaybackMemory } from "../storage/schemas.ts";
 import type { RuntimeCacheStore } from "../storage/port.ts";
+import { integer } from "../core/json.ts";
+import { recentDialogueWindow } from "../interaction/recent-dialogue.ts";
 type EndingStore = RuntimeCacheStore & { update?(transform:(raw:string|null)=>string):Promise<string> };
 type CheckpointStore = Pick<RuntimeCacheStore,"read"> & { write(text:string): void | Promise<void> };
+type RecentDialoguePreference = { turns:number; save(turns:number):boolean };
 
 export const CAMPUS_RUNTIME_KEY = "shoujo.observation.runtime.v1";
 export const RUNTIME_KEY = "shoujo.mio.player.runtime.v1";
@@ -43,9 +46,11 @@ const cacheNotices = {
   unavailable: "浏览器未开放运行缓存，自动保存不可用。请在设置中手动保存到文件。",
 };
 export function playerRuntime(wall: Date, monotonic: () => number, store?: CheckpointStore, campusPreview = false,
-  formal = false, archiveStore?: EndingStore, wallClock: () => number = Date.now, timelineStore?: TimelineStore) {
+  formal = false, archiveStore?: EndingStore, wallClock: () => number = Date.now, timelineStore?: TimelineStore,
+  recentDialogue?:RecentDialoguePreference) {
   const startMs = initialVirtualTime(wall.valueOf(), -wall.getTimezoneOffset());
-  const town = formal ? officialTown() : undefined;
+  const rSeriesContext = formal && recentDialogue ? { recentTurns:recentDialogue.turns } : undefined;
+  const town = formal ? officialTown(rSeriesContext ? { rSeriesContext } : {}) : undefined;
   const definition = town ?? (campusPreview ? undefined : createDivineInteraction(mioWorldConfig()));
   const world = town ? { ...town, life:town.config.life, start:()=>town.start(undefined,true) } : definition ? { life:definition.config.life, registry:definition.registry, restore:definition.restore,
     start:() => startInteractionWorld(definition.registry,{seed:19,startMs}) } : campusWorld(startMs);
@@ -351,6 +356,12 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
   void continueOffline();
   return {
     playbackMemory,
+    get recentDialogueTurns(){return rSeriesContext?.recentTurns;},
+    setRecentDialogueTurns(turns:number) {
+      if (!rSeriesContext || !recentDialogue) throw Error("当前入口没有启用长对话试验");
+      rSeriesContext.recentTurns=integer(turns,"近期对话轮数",recentDialogueWindow.min,recentDialogueWindow.max);
+      return recentDialogue.save(turns);
+    },
     get returnReview(){return offlineReview.card;}, dismissReview:offlineReview.dismiss,
     get game() { return game; }, get busy() { return busy || !!offlineWork && !waitingForModel; }, get ended() { return current.ended; }, formal,
     interact, activate() { automatic = true; },

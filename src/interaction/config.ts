@@ -5,8 +5,10 @@ import type { InteractionOptions } from "./types.ts";
 import { validateStoryPlanner } from "./story-planner.ts";
 import { experimentalAppraisal } from "./appraisal.ts";
 import { expressionModes } from "./expression-context.ts";
+import { recentDialogueWindow } from "./recent-dialogue.ts";
 
 export function validateOptions(life: LifeConfig, c: InteractionOptions) {
+  if(c.rSeriesContext) integer(c.rSeriesContext.recentTurns,"最近的交流轮数",recentDialogueWindow.min,recentDialogueWindow.max);
   if (c.appraisalRules !== undefined && c.appraisalRules !== experimentalAppraisal) throw Error("事件评价规则集无效");
   if (c.languageRules !== undefined && (!expressionModes.includes(c.languageRules) || !c.actorClaimView ||
       !c.languageEditions || Object.keys(c.languageEditions).length!==1 ||
