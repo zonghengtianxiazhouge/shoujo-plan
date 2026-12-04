@@ -1,0 +1,89 @@
+{
+  "kind": "planning-page-readback",
+  "planVersion": "1.0",
+  "checkedOn": "2026-12-05",
+  "timeZone": "Asia/Hong_Kong",
+  "pageCount": 10,
+  "checks": [
+    {
+      "file": "01-contracts.md",
+      "ok": true,
+      "blocks": 74,
+      "characters": 9302,
+      "page_id": "page_d847869b099081918dc5dae32b31d634"
+    },
+    {
+      "file": "02-r1-r3.md",
+      "ok": true,
+      "blocks": 39,
+      "characters": 15645,
+      "page_id": "page_40f8decd90408191ba1f7f4a746b9219"
+    },
+    {
+      "file": "03-r2-evaluation.md",
+      "ok": true,
+      "blocks": 53,
+      "characters": 18481,
+      "page_id": "page_1131f8a989cc819181a0553d5308ae9a"
+    },
+    {
+      "file": "04-r4-r6.md",
+      "ok": true,
+      "blocks": 44,
+      "characters": 16773,
+      "page_id": "page_fcdb93a56ad08191997817d9d41b9895"
+    },
+    {
+      "file": "05-codex-runbook.md",
+      "ok": true,
+      "blocks": 65,
+      "characters": 6021,
+      "page_id": "page_7f485206c3dc8191ac17ce9448d0ada5",
+      "url": "https://chatgpt.com/space/page_7f485206c3dc8191ac17ce9448d0ada5"
+    },
+    {
+      "file": "06-codex-prompt.md",
+      "ok": true,
+      "blocks": 4,
+      "characters": 2122,
+      "page_id": "page_04d9cdcf4cf88191847496aee95a0712"
+    },
+    {
+      "file": "00-master-plan.md",
+      "ok": true,
+      "blocks": 88,
+      "characters": 9197,
+      "page_id": "page_963fe4d438108191a7ee199907bba838",
+      "url": "https://chatgpt.com/space/page_963fe4d438108191a7ee199907bba838"
+    },
+    {
+      "file": "07-execution-board.md",
+      "ok": true,
+      "blocks": 386,
+      "characters": 21953,
+      "page_id": "page_5eb004d60b00819195f2572c648c469f",
+      "url": "https://chatgpt.com/space/page_5eb004d60b00819195f2572c648c469f"
+    },
+    {
+      "file": "08-reference.md",
+      "ok": true,
+      "blocks": 19,
+      "characters": 26552,
+      "page_id": "page_50988188fa408191b11c613079b2673a",
+      "url": "https://chatgpt.com/space/page_50988188fa408191b11c613079b2673a"
+    },
+    {
+      "file": "SOURCES.md",
+      "ok": true,
+      "blocks": 15,
+      "characters": 13399,
+      "page_id": "page_1743b94d3d0081919b65986b74192c98",
+      "url": "https://chatgpt.com/space/page_1743b94d3d0081919b65986b74192c98"
+    }
+  ],
+  "comparison": "Canonical saved Markdown equals corresponding local text after whitespace normalization and documented navigation prefix.",
+  "renderPreview": "not_available",
+  "productionTestsRun": false,
+  "liveModelCalls": 0
+}
+

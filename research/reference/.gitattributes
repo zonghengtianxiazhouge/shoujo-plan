@@ -1,0 +1,2 @@
+# Preserve the original archive's manifest-locked bytes on every checkout.
+r-series-plan-v1/** -text

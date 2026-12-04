@@ -1,20 +1,20 @@
 {
   "schemaVersion": 1,
   "planVersion": "1.0",
-  "branch": "codex/r-series-integration",
-  "baseSha": "7dcba8e19500e06560dc995790d44dc0d766f1c0",
+  "branch": "codex/r6-01-foundations",
+  "baseSha": "3b73e1998fbb7baef7ccd3f2c9164487f1ca0e6c",
   "runBudget": { "stage": "local", "networkModelRequests": 0, "newPurchaseOrSubscription": false },
   "tasks": [
     {
       "id": "BOOT-01",
-      "implementation": "in_progress",
-      "engineering": "pending",
+      "implementation": "implemented",
+      "engineering": "passed",
       "model": "not_applicable",
       "human": "not_applicable",
-      "review": "not_started",
-      "overall": "implementing",
-      "evidence_refs": ["research/r-integrated/evidence/boot-01.json"],
-      "blocked_by": ["plan_archive_originals"]
+      "review": "ready",
+      "overall": "review_ready",
+      "evidence_refs": ["research/r-integrated/evidence/boot-01.json", "research/r-integrated/evidence/boot-01-followup.json"],
+      "blocked_by": []
     },
     {
       "id": "R6-01",
@@ -29,13 +29,5 @@
       "next_action": "接原 turn 和 speech scope 构建 R2-01 完整历史投影；保留默认旧路径"
     }
   ],
-  "blockers": {
-    "plan_archive_originals": {
-      "category": "source_file_access",
-      "affects": ["BOOT-01: 保留原始 planningBaseline，导入机器可读任务/验收"],
-      "attempts": ["Space 总页与九份关联页可读", "页面文件检索无记录", "库文件链接只显示登录", "本机工作区、下载、桌面及文档目录未找到 ZIP"],
-      "minimumInput": "把 shoujo-r-series-plan.zip 附到当前对话，或提供本机实际路径",
-      "nextActionAfterReceipt": "python -m zipfile -l <ZIP路径>；核对 manifest.json 再导入，保留 planningBaseline"
-    }
-  }
+  "blockers": {}
 }

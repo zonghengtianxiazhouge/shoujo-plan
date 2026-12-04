@@ -1,4 +1,5 @@
 import type { TaskResult } from "../model/tasks.ts";
+import { desktopBridge, desktopDocument, desktopModelResponse } from "./desktop-client.ts";
 import { playerRelayOrigin } from "./player-relay.ts";
 
 export const protocols = ["chat", "responses", "anthropic"] as const;
@@ -113,8 +114,12 @@ async function request(url:URL,protocol:ModelProtocol,key:string,body?:unknown,s
   const init:RequestInit={method:body===undefined?"GET":"POST",headers,credentials:"omit",redirect:"error",cache:"no-store",
     referrerPolicy:"no-referrer",signal:abort,...(body===undefined?{}:{body:JSON.stringify(body)})};
   let res:Response;
-  try { res=await transport(browserRelay(url),init); } catch {
-    throw new Error(abort.aborted?"模型请求已取消或超时":"无法连接服务：检查地址、网络和浏览器跨域权限");
+  try {
+    const desktop=desktopBridge();
+    res=desktop ? await desktopModelResponse(desktop,protocol,url,key,init.body as string|undefined,abort)
+      : await transport(browserRelay(url),init);
+  } catch {
+    throw new Error(abort.aborted?"模型请求已取消或超时":desktopDocument()?"无法连接桌面模型服务：请检查地址和网络":"无法连接服务：检查地址、网络和浏览器跨域权限");
   }
   if(!res.ok){
     void res.body?.cancel().catch(()=>{});

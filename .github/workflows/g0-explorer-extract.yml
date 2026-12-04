@@ -1,0 +1,147 @@
+name: G0 native Explorer distribution acceptance
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  extract-all:
+    # Fixed, immutable input for the reported Windows issue. Never run on a real user's machine.
+    if: ${{ github.repository == 'zonghengtianxiazhouge/shoujo-plan' && github.event_name == 'workflow_dispatch' }}
+    runs-on: windows-2025
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Download only the pinned Windows delivery ZIP (not the release wrappers)
+        run: |
+          $root = Join-Path $env:RUNNER_TEMP ('g0-ordinary-explorer-'+[guid]::NewGuid().ToString('N'))
+          New-Item -Type Directory $root | Out-Null
+          $f=Join-Path $root 'Shoujo-Unpacked-aa9c6a34-x64.zip'
+          Invoke-WebRequest -Uri 'https://github.com/zonghengtianxiazhouge/shoujo-plan/releases/download/v0.1.0-g0-preview.2/Shoujo-Unpacked-aa9c6a34-x64.zip' -OutFile $f
+          $zip = Get-Item -LiteralPath $f
+          if ($zip.Length -ne 216422585 -or (Get-FileHash -LiteralPath $zip.FullName).Hash -ne '16e4e1b22d1befa48325d1d8ba6c4398cff2d3bc284348ba466537b1ec7882c8'){throw 'Wrong archive digest'}
+          # Rename ONLY the disposable test copy; do not unblock or rewrite it.
+          Rename-Item -LiteralPath $zip.FullName -NewName '待测 少女计划.zip'
+          "EXPLORER_QA_ROOT=$root" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Use the Windows Explorer native Extract All dialog, not an alternate unzip engine
+        id: nativewizard
+        run: |
+          $out=New-Item -ItemType Directory -Path 'desktop/verify-output/explorer-extract'
+          $zip=Join-Path $env:EXPLORER_QA_ROOT '待测 少女计划.zip'
+          $dest=Join-Path $env:EXPLORER_QA_ROOT '资源管理器 正式解压'
+          powershell.exe -NoProfile -STA -NonInteractive -File desktop/verify/explorer-extract.ps1 -Zip $zip -Destination $dest -OutDir $out.FullName
+          if ($LASTEXITCODE){throw 'No verified native Explorer GUI extraction; keep its diagnostic evidence'}
+      - name: Verify the exact files Explorer produced, then shell-open the in-place exe without arguments
+        run: |
+          $root=$env:EXPLORER_QA_ROOT
+          $dest=Join-Path $root '资源管理器 正式解压'; $out=(Resolve-Path -LiteralPath 'desktop/verify-output/explorer-extract').ProviderPath
+          $exe=Get-Item -LiteralPath (Join-Path $dest '少女计划.exe')
+          $files=@(Get-ChildItem -LiteralPath $dest -Recurse -File -Force);$bytes=($files|Measure-Object Length -Sum).Sum
+          if ($files.Count -ne 97 -or $bytes -ne 527558162){throw 'Partial Explorer extraction'}
+          $h=@{}
+          foreach($f in @(@('少女计划.exe','3ced484008c0b19af79a9e54065610f249b5e9071512c30e7b2d96dee2c9425e'),@('resources/app.asar','b006ee5bd5589aa9930e0a10950222e7598f59417ae60f53d29829c803256636'),@('resources/game-assets/manifest.json','041d41c85b9d4bbea3eeca1bf32ffcc18991d4ef804afc11aaf17d21a7c88643'))){
+            $hash=(Get-FileHash -LiteralPath (Join-Path $dest $f[0])).Hash.ToLowerInvariant()
+            if($hash -ne $f[1]){throw ('Unexpected file digest for '+$f[0])};$h[$f[0]]=$hash
+          }
+          $assetDir=Join-Path $dest 'resources/game-assets'
+          $assets=(Get-Content -Raw -Encoding utf8 -LiteralPath (Join-Path $assetDir 'manifest.json') | ConvertFrom-Json).files.PSObject.Properties
+          $n=0; $total=0L
+          foreach($asset in $assets){
+            if($asset.Name -notmatch '^life3d/[a-zA-Z0-9_./-]+$' -or $asset.Name.Contains('..')){throw 'Invalid manifest path'}
+            $entry=Get-Item -LiteralPath (Join-Path $assetDir $asset.Name)
+            if($entry.Length -ne $asset.Value.size -or (Get-FileHash -LiteralPath $entry.FullName).Hash -ne $asset.Value.sha256){throw 'Runtime asset differs after Explorer extraction'};$n++;$total+=$entry.Length
+          }
+          if($n -ne 23 -or $total -ne 150484191){throw 'Asset count/bytes differ'}
+          $cwd=(New-Item -ItemType Directory -Path (Join-Path $root '独立 工作目录')).FullName
+          $report=[ordered]@{expectedZip='16e4e1b22d1befa48325d1d8ba6c4398cff2d3bc284348ba466537b1ec7882c8';files=$files.Count;bytes=$bytes;hashes=$h;verifiedAssets=$n;assetBytes=$total;directlyInExplorerOutput=$true}
+          $report|ConvertTo-Json -Depth 5|Set-Content -Encoding utf8 -LiteralPath (Join-Path $out 'extracted-inventory.json')
+          foreach($name in @('ELECTRON_RUN_AS_NODE','ELECTRON_DISABLE_SANDBOX','ELECTRON_NO_ASAR','NODE_OPTIONS')){if([Environment]::GetEnvironmentVariable($name)){throw 'Non-stock launch environment'}}
+          foreach($name in @('少女计划','shoujo-plan')){if(Test-Path -LiteralPath (Join-Path $env:APPDATA $name)){throw 'Refusing to touch an existing game profile'}}
+          powershell.exe -NoProfile -STA -NonInteractive -File desktop/verify/ordinary-window.ps1 -Exe $exe.FullName -Cwd $cwd -OutDir $out -HoldSeconds 10
+          if ($LASTEXITCODE){throw 'Normal game first window unverified'}
+      - name: If the GUI could not be proven, test the actual Windows compressed-folder shell handler separately
+        if: ${{ !cancelled() && steps.nativewizard.outcome == 'failure' }}
+        run: |
+          $root=$env:EXPLORER_QA_ROOT
+          $zip=Join-Path $root '待测 少女计划.zip';$dest=Join-Path $root '内建压缩文件夹 独立验证'
+          $out=Join-Path (Resolve-Path -LiteralPath 'desktop/verify-output/explorer-extract').ProviderPath 'shell-namespace'
+          New-Item -ItemType Directory $out|Out-Null
+          if((Get-FileHash -LiteralPath $zip).Hash -ne '16e4e1b22d1befa48325d1d8ba6c4398cff2d3bc284348ba466537b1ec7882c8'){throw 'Unexpected archive, refusing extraction'}
+          if(Test-Path -LiteralPath $dest){throw 'Destination not empty and private'};New-Item -ItemType Directory $dest|Out-Null
+          $shell=New-Object -ComObject Shell.Application
+          $source=$shell.NameSpace([string]$zip);$target=$shell.NameSpace([string]$dest)
+          if(!$source -or !$target){throw 'The system compressed-folder namespace was unavailable'}
+          # Native Shell folder-copy API, not the graphical Extract All wizard. No credential/registry changes.
+          $target.CopyHere($source.Items(),16)
+          $until=[DateTime]::UtcNow.AddMinutes(4); $ok=$false
+          do{
+            $files=@(Get-ChildItem -LiteralPath $dest -File -Force -Recurse)
+            if($files.Count -eq 97 -and ($files |Measure-Object Length -Sum).Sum -eq 527558162){$ok=$true;break}
+            Start-Sleep -Milliseconds 700
+          }while([DateTime]::UtcNow -lt $until)
+          if(!$ok){throw 'Windows compressed folder copy did not produce the expected complete tree'}
+          $env:G0_SHELL_TREE=$dest;$env:G0_SHELL_EVIDENCE=$out
+          @'
+          const fs=require("node:fs"),p=require("node:path"),c=require("node:crypto");
+          const root=process.env.G0_SHELL_TREE,H=s=>c.createHash("sha256").update(s).digest("hex"),inventory=c.createHash("sha256");let files=0,total=0;
+          function visit(dir,rel=""){for(const e of fs.readdirSync(dir,{withFileTypes:true}).sort((a,b)=>a.name<b.name?-1:a.name>b.name?1:0)){
+            const name=rel+e.name,d=p.join(dir,e.name);if(e.isDirectory()){visit(d,name+"/");continue}if(!e.isFile())throw Error("special file in test folder");
+            const b=fs.readFileSync(d);inventory.update(name+"\0"+b.length+"\0"+H(b)+"\n");files++;total+=b.length;
+          }}visit(root);const sha=inventory.digest("hex");
+          if(sha!=="230fb645d09656e427020d99c20451bc5c6256776d3268da23531104c5908155"||files!==97||total!==527558162)throw Error("Independent complete Windows Shell extraction did not match published layout");
+          fs.writeFileSync(p.join(process.env.G0_SHELL_EVIDENCE,"shell-folder.json"),JSON.stringify({method:"Windows Shell.Application compressed folder CopyHere",nativeExtractAllWizard:false,files,bytes:total,hashOfAllRelativeNamesSizesAndFileHashes:sha},null,2));
+          '@ | node
+          if($LASTEXITCODE){throw 'Windows shell folder extraction failed integrity validation'}
+          $cwd=(New-Item -ItemType Directory -Path (Join-Path $root '后备 工作目录')).FullName
+          powershell.exe -NoProfile -STA -NonInteractive -File desktop/verify/ordinary-window.ps1 -Exe (Join-Path $dest '少女计划.exe') -Cwd $cwd -OutDir $out -HoldSeconds 10
+          if($LASTEXITCODE){throw 'Could not verify shell folder output ordinary startup'}
+      - name: Preserve GUI evidence whether or not native extraction succeeded
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: shoujo-G0-explorer-extract-and-open
+          path: desktop/verify-output/explorer-extract/
+          if-no-files-found: warn
+  native-manual-save:
+    # Independent: a missing Explorer dialog must not suppress manual save/load evidence.
+    if: ${{ github.repository == 'zonghengtianxiazhouge/shoujo-plan' && github.event_name == 'workflow_dispatch' }}
+    runs-on: windows-2025
+    timeout-minutes: 13
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: 'npm'
+      - name: Prepare just the locked native QA client and the exact game being delivered
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Retrieve the existing immutable candidate rather than rebuilding the game
+        run: |
+          $root=Join-Path $env:RUNNER_TEMP 'g0-native-fixed';New-Item -ItemType Directory $root|Out-Null
+          $zip=Join-Path $root 'Shoujo-Unpacked-aa9c6a34-x64.zip'
+          Invoke-WebRequest -Uri 'https://github.com/zonghengtianxiazhouge/shoujo-plan/releases/download/v0.1.0-g0-preview.2/Shoujo-Unpacked-aa9c6a34-x64.zip' -OutFile $zip
+          if((Get-FileHash -LiteralPath $zip).Hash -ne '16e4e1b22d1befa48325d1d8ba6c4398cff2d3bc284348ba466537b1ec7882c8'){throw 'Candidate ZIP hash mismatch'}
+          Expand-Archive -LiteralPath $zip -DestinationPath (Join-Path $root 'game')
+      - name: Launch the shipped game and exercise actual native file pickers, model settings and normal close
+        timeout-minutes: 6
+        run: |
+          $exe=Join-Path $env:RUNNER_TEMP 'g0-native-fixed/game/少女计划.exe'
+          node desktop/verify/windows.mjs --exe $exe --out desktop/verify-output/manual-repair --functional-scope native-io --only functional --mode smoke --graphics swiftshader
+      - name: Preserve scoped evidence even on failure
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: shoujo-G0-repair-native-file-dialogs
+          path: desktop/verify-output/manual-repair/
+          if-no-files-found: warn

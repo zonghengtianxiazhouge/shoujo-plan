@@ -1,3 +1,4 @@
+import { desktopBridge, desktopDocument } from "../adapters/desktop-client.ts";
 import { discoverProviderModels, providerPresets, protocolLabels, protocols } from "../adapters/provider-api.ts";
 import type { ModelEffort, ModelProtocol, ProviderConnection } from "../adapters/provider-api.ts";
 import type { Channel, ProviderTask, TaskConnections } from "../app/mio-connection.ts";
@@ -148,6 +149,7 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
   const dirtyRates = new Set<string>();
   let active: Category = "general";
   let pending: Category | undefined;
+  let pendingRun: Promise<void> | undefined;
   let connecting: Channel | undefined;
   let discovering: Channel | undefined;
   let currentGame = world.game;
@@ -207,20 +209,23 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
   updateOrientation();
   narrow.addEventListener("change",updateOrientation);
 
-  async function run(where: Category, action: () => string | Promise<string>, running = "", kind: "load" | "update" = "update") {
+  async function run(where: Category, action: () => string | Promise<string|null>, running = "", kind: "load" | "update" = "update") {
     if (disposed || (world.ended && where !== "saves")) return;
     if (pending || world.busy) { notice(where,"请等当前操作结束后再试。"); return; }
     pending = where;
+    let finish!:()=>void;
+    pendingRun=new Promise<void>(resolve=>{finish=resolve;});
     notice(where,running);
     let message: string;
     let success = false;
     try {
       const result = action();
       refresh();
-      message = await result;
-      success = true;
+      const completed = await result;
+      success = completed !== null;
+      message = completed ?? "已取消。";
     } catch (error) { message = safeIssue(error,"这次操作没有完成，请检查设置后重试。"); }
-    pending = undefined;
+    pending = undefined;pendingRun=undefined;finish();
     if (disposed) return;
     changed(success ? kind : "update");
     refresh();
@@ -415,17 +420,13 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
     applied(appearance.clearWallpaper(),"已移除背景图片。");
   };
 
-  button("save-file").onclick = () => { void run("saves",() => {
-    downloadFile("少女计划-朝仓澪存档.json",world.save());
-    return "已导出这一刻的存档。";
+  button("save-file").onclick = () => { void run("saves",async () => {
+    return await downloadFile("少女计划-朝仓澪存档.json",world.save()) ? "已导出这一刻的存档。" : null;
   }); };
-  input("load-file").onchange = event => {
-    const picker = event.currentTarget as HTMLInputElement;
-    const file = picker.files?.[0];
-    picker.value = "";
-    if (!file) return;
+  function loadSelected(read:()=>Promise<string|null>) {
     void run("saves", async () => {
-      const source = await file.text();
+      const source = await read();
+      if (source===null) return null;
       if (disposed || world.busy) throw new Error("当前操作还在处理，请稍后再读档。");
       try { world.load(source); }
       catch (error) {
@@ -434,7 +435,23 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
       }
       return "读档成功。";
     },"正在读取存档…","load");
-  };
+  }
+  if (desktopDocument()) {
+    input("load-file").onclick = event => {
+      event.preventDefault();
+      loadSelected(async () => {
+        try { return await desktopBridge()!.importJson(); }
+        catch { throw new Error("未能打开文件，当前进度已保留。"); }
+      });
+    };
+  } else {
+    input("load-file").onchange = event => {
+      const picker = event.currentTarget as HTMLInputElement;
+      const file = picker.files?.[0];
+      picker.value = "";
+      if (file) loadSelected(()=>file.text());
+    };
+  }
   button("restore-cache").onclick = () => { void run("saves",async () => {
     const result = await world.recoverCache();
     return result ? "进度保留已恢复，当前进度已写入。" : "进度保留未能恢复，仍可将进度保存到文件。";
@@ -523,7 +540,7 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
 
   el("decision-debug").addEventListener("toggle",refresh);el("debug-actor").onchange=refresh;
   select("general");
-  return { node, refresh, select, destroy() {
+  return { node, refresh, select, settled:()=>pendingRun, destroy() {
     disposed = true;
     ++wallpaperSequence;
     for (const id of [...channels,...allTasks.map(task=>"task-"+task)]) input(id + "-key").value = "";

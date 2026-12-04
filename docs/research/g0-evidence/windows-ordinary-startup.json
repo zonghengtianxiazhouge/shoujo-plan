@@ -1,0 +1,126 @@
+{
+  "schema": 1,
+  "source": "unmodified Windows ShellExecuteEx open verb, no command-line, isolated clean Windows QA machine; not user hardware",
+  "cases": [
+    {
+      "build": "f3d2791c882554441839c05cc5b149128300ffdd",
+      "runId": 47380262175,
+      "artifactId": 15863199793,
+      "distribution": "installed",
+      "fileSha256": "fd10e8a12c5967ae24fbe71c7a3be9822f7f5dd60c5b3323d16d029351d2e48a",
+      "markOfWebPresent": false,
+      "startedUtc": "2026-12-04T16:51:33.7858312Z",
+      "firstWindowMs": 524,
+      "contentEvidence": {
+        "captured": true,
+        "content": true,
+        "width": 1008,
+        "height": 681,
+        "distinctColors": 64,
+        "nonDominantPoints": 7594,
+        "method": "game HWND PrintWindow client content"
+      },
+      "heldMs": 10095,
+      "launcherExit": 0,
+      "windowOwnerExit": 0,
+      "forcedCleanup": 0,
+      "screenshot": "installed/game.png"
+    },
+    {
+      "build": "f3d2791c882554441839c05cc5b149128300ffdd",
+      "runId": 47380262175,
+      "artifactId": 15863199793,
+      "distribution": "portable",
+      "fileSha256": "51465dd0bcdb396a5119358dfe1e08fd6c6adefae45e370e9f462351a5292bec",
+      "markOfWebPresent": false,
+      "startedUtc": "2026-12-04T16:50:19.9655727Z",
+      "firstWindowMs": 21786,
+      "contentEvidence": {
+        "captured": true,
+        "content": true,
+        "width": 1008,
+        "height": 681,
+        "distinctColors": 64,
+        "nonDominantPoints": 7594,
+        "method": "game HWND PrintWindow client content"
+      },
+      "heldMs": 10190,
+      "launcherExit": 0,
+      "windowOwnerExit": 0,
+      "forcedCleanup": 0,
+      "screenshot": "portable/game.png"
+    },
+    {
+      "build": "aa9c6a34f5d4ff70e417e09db44bbea0ea472501",
+      "runId": 47380262175,
+      "artifactId": 15863829149,
+      "distribution": "folder",
+      "fileSha256": "3ced484008c0b19af79a9e54065610f249b5e9071512c30e7b2d96dee2c9425e",
+      "markOfWebPresent": false,
+      "startedUtc": "2026-12-04T16:53:37.0710561Z",
+      "firstWindowMs": 874,
+      "contentEvidence": {
+        "captured": true,
+        "content": true,
+        "width": 1008,
+        "height": 681,
+        "distinctColors": 64,
+        "nonDominantPoints": 7594,
+        "method": "game HWND PrintWindow client content"
+      },
+      "heldMs": 10058,
+      "launcherExit": 0,
+      "windowOwnerExit": 0,
+      "forcedCleanup": 0,
+      "screenshot": "folder/game.png"
+    },
+    {
+      "build": "aa9c6a34f5d4ff70e417e09db44bbea0ea472501",
+      "runId": 47380262175,
+      "artifactId": 15863829149,
+      "distribution": "installed",
+      "fileSha256": "3ced484008c0b19af79a9e54065610f249b5e9071512c30e7b2d96dee2c9425e",
+      "markOfWebPresent": false,
+      "startedUtc": "2026-12-04T16:53:21.2237929Z",
+      "firstWindowMs": 688,
+      "contentEvidence": {
+        "captured": true,
+        "content": true,
+        "width": 1008,
+        "height": 681,
+        "distinctColors": 64,
+        "nonDominantPoints": 7594,
+        "method": "game HWND PrintWindow client content"
+      },
+      "heldMs": 10163,
+      "launcherExit": 0,
+      "windowOwnerExit": 0,
+      "forcedCleanup": 0,
+      "screenshot": "installed/game.png"
+    },
+    {
+      "build": "aa9c6a34f5d4ff70e417e09db44bbea0ea472501",
+      "runId": 47380262175,
+      "artifactId": 15863829149,
+      "distribution": "portable",
+      "fileSha256": "9021f8c002e7737f5cb00adc7613fc23154f2e642c60e463605a1714aeed06d6",
+      "markOfWebPresent": false,
+      "startedUtc": "2026-12-04T16:52:37.5790641Z",
+      "firstWindowMs": 15248,
+      "contentEvidence": {
+        "captured": true,
+        "content": true,
+        "width": 1008,
+        "height": 681,
+        "distinctColors": 64,
+        "nonDominantPoints": 7594,
+        "method": "game HWND PrintWindow client content"
+      },
+      "heldMs": 10161,
+      "launcherExit": 0,
+      "windowOwnerExit": 0,
+      "forcedCleanup": 0,
+      "screenshot": "portable/game.png"
+    }
+  ]
+}

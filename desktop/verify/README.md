@@ -1,0 +1,62 @@
+# G0 真实桌面验收
+
+正式 EXE 对同提交的原始直开 3D HTML，**不是** Electron 开发服务器、独立模型预览页或仅用 rAF 造负载。Node 24+、项目根目录 `npm ci`、Windows 10/11 登录且未锁屏的桌面。用普通权限运行。工具只操作自行启动的进程、专用临时 profile 及临时存档，模拟凭证仅发往本机假服务；不会打开玩家的浏览器档案或使用真实 API。关闭游戏、更新程序和其他 GPU 负载，接交流电。不要在测试时切去别的窗口。
+
+```powershell
+# 仓库根目录；需要真实的 Git LFS 内容。
+npm run pack:3d
+# 已有 unpacked 成品，无需再次打包；没有时先依 desktop 的构建说明构建。
+node desktop/verify/windows.mjs --mode smoke --out dist/g0-smoke
+node desktop/verify/windows.mjs --mode full --power-note "AC, performance" --graphics-note "dGPU, driver ..., 144Hz" --out dist/g0-full
+```
+
+默认 EXE `desktop/release/win-unpacked/少女计划.exe`；`--exe` 可指向安装目录里的**实际游戏可执行文件**（带 resources/app.asar 和 resources/game-assets）。勿传 NSIS 或自解压 portable 启动器。其安装、卸载、自解压耗时和 SmartScreen 需另行验证，不混入纯游戏启动计时。`--html` 默认 `dist/少女计划/打开3D.html`，必须是嵌有模型的同提交游戏；工具逐个将内嵌模型和配置的 SHA-256 与桌面资源清单对照。不能把裸 `dist/life.html` 的 file:// 失败当 HTML 基线。默认查找 Edge，也可用 `--browser C:\...\chrome.exe` 指定 Chromium。指定 `--width 1280 --height 720 --quality high` 可覆写两侧共同设置。
+
+- `--only functional`：只要实际游戏 EXE、Node、安装好的仓库依赖。不需要浏览器/HTML。打开欢迎页、实际三维出帧、文字切换、暂停时间不漂移、原生导入与导出（比较完整引擎快照）、120× 自然跨日、系统正常关闭并重开同一隔离档案。原生模型授权窗口通过后，设置页从临时本机确定性服务读取模型列表、验证连接，查出只驻留内存的测试密钥不在导出、运行缓存、localStorage 或 sessionStorage。资源破损用临时复制的实际包**不复制**清单中列出的澪 GLB，验证返回 404 且玩家能切文字继续。原产物不变。
+- `--only perf`：仅测两侧，进行相同的原生/HTML真实存档导入。`smoke` 默认一对，每侧 1×、120× 各 8 秒，只测工具链，不能下性能结论。`full` 默认四对，顺序 AB/BA/AB/BA，每个速率 45 秒；另外在首个桌面功能运行中单独做 900 秒 120× 耐久采样。`--only perf` 不含耐久或功能；可调整 `--pairs N --seconds N --soak-seconds N`。
+- 独立 Node 计算/证据守卫测试：`node --test desktop/test/verify*.test.mjs`。结果不等同于 GUI 验收。
+
+## 指标怎么读
+
+`report.json` 包含运行环境、软件版本与产物摘要、逐项失败、每次原始帧间隔、场景变化以及系统样本。启动是**冷进程/新 profile**，不声称清过 Windows 文件缓存；分别记录创建进程到观察到欢迎、到进入游戏、到首个实际游戏 draw 提交，包含自动点击开始的时延；不是首个显示器实际 present。玩家等待时间与解包/安装耗时不同。
+
+两侧用同一正式引擎、既有回归样本的固定种子、游戏时间和教室场景；导入后在暂停态以同一画质预热，再从相同快照继续。记录 CSS 视口、DPR、实际画布像素、WebGL 后端、场景/时刻/天气/镜头/同场人数及浏览器版本；速率用虚拟时间实际增加量校验。差异或软件渲染使这对结果不具备硬件比较资格；即使功能通过也不推出 Electron 更快。120× 及耐久会经过场景变化，不是整段强行固定画面。
+
+帧为正式 Three.js 渲染后已有的 `life-frame` 事件（实际渲染提交，不是显示器呈现值或空 rAF）。平均 FPS = 窗口内帧数 / 窗口时长；1% low = 1000 / 最慢 ceil(完整帧间隔数 × 1%) 个间隔的平均毫秒数。记录 p50/95/99、最长中间卡顿、**包括首尾无帧时间**的最大空档、隐藏或 WebGL 上下文丢失。完整间隔不足 100 个标记短样本。CPU 来自 CDP 各目标进程 CPU 时间差，总核等价值和占整机逻辑核比例分开；进程生灭单列，不伪算该进程的使用量。工作集、私有字节据已记录 PID 聚合（工作集可能跨进程重复计入共享页）；Windows WDDM 可用时采样同批进程最忙物理 3D 引擎，以及进程专用/共享 GPU 内存。采样非内核逐帧追踪，权限或驱动不支持时标为 unavailable，绝不填 0 冒充测得。
+
+监控按已注册进程单独运行；配对器不改电源计划、驱动或 Windows 网络。公共 HTTP/WebSocket 在游戏渲染器被阻断，本地模型探针是唯一有意的主进程联网。不存在“本机已物理断网”的证明。对正式比较，请固定显示器刷新率、电源与 GPU 切换模式并填写备注；虚拟机/远程桌面的软件渲染数据仅供功能检查。发布前另在实际目标 GPU 重复完整采样。原始报告可能较大，每次独立输出目录。`failed` 返回退出码 1；不可比较的环境仍保留功能结果并标明 `comparisonStatus`。
+
+## NSIS 和单文件便携版单独验收
+
+这是会短暂安装应用的测试，**仅允许 GitHub 托管、一次性 Windows runner**。普通用户电脑/自托管 runner 即使传同样的参数也只写 unavailable 报告，不安装。先确认该 runner 当前用户和系统均没有项目的安装记录；只安装到本次随机私有目录。安装和卸载都用 /currentuser /S；不更改 SmartScreen/Gatekeeper 设置，也不从注册表里执行命令。
+
+```powershell
+node desktop/verify/distributions.mjs --release desktop/release --out dist/g0-distributions
+# 还要令全部功能测试以实际安装目录中的 EXE 为入口：
+node desktop/verify/distributions.mjs --release desktop/release --installed-check functional --out dist/g0-installed
+```
+
+`--installed-check smoke` 可在卸载前执行安装版与 HTML 对比，支持 `--html` / `--browser`。记录包大小/SHA、安装和退出时间、安装前后应用注册范围；逐文件比对安装版与未封装目录的 game-assets、资源清单、app.asar，再启动安装版和自解压 portable 文件，保存真实首帧证据。没有可用 GUI/驱动时不会冒称通过。即使游戏失败也会尝试仅卸载此次私有安装，并独立检查便携版。报告位于 `distribution-report.json`。
+
+图形后端：两套程序都显式使用同一 ANGLE 设置。默认 `--graphics hardware` 为 D3D11。无硬件的 Windows QA 使用 `--graphics software`（D3D11 WARP）或 GitHub 托管一次性 Windows 专用 `--graphics swiftshader`（ANGLE 的 SwiftShader 驱动，未关闭 sandbox 或启用不安全的 WebGL 回退）。只要软件条件完全匹配也保留配对差值，并显式标记 **matched-software-only**，不能代表真实独显。分发 CLI 同样支持 `--graphics`；连续 3D 失败将留存场景提示、可见性、实际 canvas/WebGL 探针、资源与 meter 就绪及 GPU/驱动诊断，不假设必然是硬件问题。独立文字、导入导出、模型发现、跨日、关闭/恢复测试不以首帧为前提。窗口模式用操作系统最大化/恢复该进程的真实窗口，并通过游戏的 F11/Escape 验证全屏进出；核对窗口样式与显示器矩形，不用 CSS 模拟。DPI 用例另在所属窗口的系统辅助树中核对「游戏」「窗口」菜单的位置。
+
+### 独立复核实际重启
+
+```powershell
+$exe = (Resolve-Path 'desktop/release/win-unpacked/少女计划.exe').Path
+node desktop/verify/windows.mjs --exe "$exe" --out desktop/verify-output/restart --only functional --functional-scope restart --mode smoke --graphics hardware
+```
+
+仅在 GitHub 托管的临时 Windows runner 上可将 `hardware` 换成 `swiftshader`。该命令不会跑性能对照或 15 分钟耐久。它用新测试档启动正式 EXE，写入已核实的 1× 暂停世界；关闭真实游戏窗口后，以 Win32 进程句柄和 Node 退出码双重核实退出，重新启动并验证存档全量快照和时间线均未变。随后用游戏设置切换为 30× 离线速率，在运行态再次正常关闭/等待/重开，核对离线推进。只在两次关闭及两次恢复都成功后通过。查 `report.json` 的 `checks[name=restart-isolated-profile]` 及 `runs[].profileLabel`。
+
+`--functional-scope all`（默认）分别在新进程/独立临时档依次完成 `interaction`、`restart`、`endurance`、`assets`；单项失败不阻挡其他项。smoke 默认不做耐久，专跑耐久时须给 `--soak-seconds` 或选 full。功能验收用的重启档不再被 120× 的性能/耐久采样改变；请勿用旧 full 报告的串扰结果判定产品重启。
+
+### 零参数普通启动（含“一闪就退出”）
+
+仅在干净的 GitHub 托管 Windows runner 运行，不能在开发者或玩家账户运行。输入正式发布的原文件，或已从正式 ZIP 展开的目录；不要求 npm 依赖。例：
+
+```powershell
+node desktop/verify/ordinary-launch.mjs --portable "$portable" --portable-sha256 "$portableHash" --setup "$setup" --setup-sha256 "$setupHash" --folder "$expanded" --out evidence-ordinary
+```
+
+三个来源均可独立传入。安装器在新的临时中文路径选用静默安装到本用户，仅此安装会被卸载；游戏本身永远以 Windows Shell 的 open 动词、**零参数**启动，工作目录不同于程序目录，不提供 CDP、替换图形后端、改环境变量或答复安全提示。首次发行包测试建议先于其他游戏启动，或置于单独 runner。根报告记录下载与启动文件的 SHA-256、来源标记是否存在（不读取/清除），以及临时目录内逐文件比对的结果。各入口的 `launch-observation.json` 记录自己的进程树/是否闪退/Win32 退出码，`game.png` 仅截获归属本次启动的游戏窗口。通过要求出现有内容的真实窗口、持续至少 10 秒、正常关闭。**不等于进入了 3D，也不能替代玩家的实际 Windows、显卡、SmartScreen / 杀软和真实下载来源标记。**

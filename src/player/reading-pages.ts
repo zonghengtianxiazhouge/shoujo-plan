@@ -174,7 +174,13 @@ export function createReadingPages(world:PlayerRuntime,view:()=>Observation,navi
         }));
       }
       dayPicker.onchange=renderDay;renderDay();
-      const save=element("button","ui-button","下载只读档案");save.onclick=()=>downloadFile("少女计划-人生档案.json",world.archiveFile(a));folder.append(dayField,entries,save);
+      const save=element("button","ui-button","下载只读档案"),notice=element("p","settings-help");
+      notice.setAttribute("role","status");
+      save.onclick=async()=>{
+        try { setText(notice,await downloadFile("少女计划-人生档案.json",world.archiveFile(a))?"":"已取消。"); }
+        catch {setText(notice,"档案未能导出，请重试。");}
+      };
+      folder.append(dayField,entries,save,notice);
       folders.set(a,folder);archiveFolders.insertBefore(folder,next);
     }
   }

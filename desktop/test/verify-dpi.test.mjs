@@ -1,0 +1,40 @@
+import {test} from "node:test";
+import {readFile} from "node:fs/promises";
+import assert from "node:assert/strict";
+import {rectFits,scanImage} from "../verify/dpi.mjs";
+import {requireCleanExit} from "../verify/process.mjs";
+function header(w,h){const b=Buffer.alloc(24);Buffer.from([137,80,78,71,13,10,26,10]).copy(b);b.writeUInt32BE(w,16);b.writeUInt32BE(h,20);return b;}
+test("DPI: physical screenshot follows device scale; formal 3D intentionally caps high quality at 1.6 or 1440 lines",()=>{
+  for(const dpr of [1,1.25,1.5,2]){
+    const scale=Math.min(dpr,1.6);
+    const r=scanImage(header(800*dpr,600*dpr),{viewport:[800,600],dpr,canvasCss:[500,350],quality:"high",buffer:[Math.floor(500*scale),Math.floor(350*scale)]});
+    assert.ok(r.screenMatches&&r.bufferMatches);
+  }
+  const r=scanImage(header(100,100),{viewport:[1000,1000],dpr:2,canvasCss:[1000,1200],quality:"high",buffer:[1200,1440]});
+  assert.equal(r.screenMatches,false);assert.equal(r.bufferMatches,true);
+  const low=scanImage(header(1000,1000),{viewport:[1000,1000],dpr:1,canvasCss:[1000,1200],quality:"low",buffer:[600,720]});assert.ok(low.bufferMatches);
+});
+test("DPI: missing/offscreen/zero native control rectangles do not pass",()=>{
+  const screen=[-1000,0,0,700];assert.ok(rectFits([-900,40,-800,70],screen));
+  for(const bad of [null,[0,0,1,0],[-1100,12,-800,50],[0,1,10,10]])assert.equal(rectFits(bad,screen),false);
+});
+test("normal process shutdown requires both real Win32 and observed Node game/wrapper success",()=>{
+  const ok={native:{exited:true,closeDelivered:true,exitCode:0,hex:"0x00000000"},nodeExitCode:0,nodeSignal:null,wrapper:false};assert.equal(requireCleanExit(ok),ok);
+  for(const changed of [{native:{...ok.native,exitCode:null}},{native:{...ok.native,exitCode:3221225477}},{nodeExitCode:null},{nodeExitCode:1,wrapper:true},{nodeSignal:"SIGTERM"}])
+    assert.throws(()=>requireCleanExit({...ok,...changed}),/Normal exit is not verified/);
+});
+
+test("DPI: owned menu search stops before descendants and retains real UIA evidence before optional capture",async()=>{
+  const ps=await readFile(new URL("../verify/window-modes.ps1",import.meta.url),"utf8");
+  const runner=await readFile(new URL("../verify/dpi.mjs",import.meta.url),"utf8");
+  assert.match(ps,/while\(\$q\.Count[^\n]+\$labels\.Count -lt 2[^\n]+\$watch\.ElapsedMilliseconds -lt \$menuBudgetMs/);
+  assert.match(ps,/while\(\$child[^\n]+\$watch\.ElapsedMilliseconds -lt \$menuBudgetMs/);
+  const cap=ps.indexOf("if($labels.Count -eq 2){break} # Both real rectangles");
+  assert.ok(cap>=0&&cap<ps.indexOf("$walk.GetFirstChild($node)"));
+  assert.match(ps,/ControlType\.MenuBar/);
+  assert.match(ps,/\$cur\.ProcessId -ne \$GamePid -or \$role -eq 'ControlType\.Document'/);
+  const saved=ps.indexOf("retainProof (proof $phase $null)"),shot=ps.indexOf("(titleProof $h $GamePid $ProofStem");
+  assert.ok(saved>=0&&saved<shot);
+  assert.match(runner,/helperTimedOut:e\.timedOut===true,helperBudgetMs,partial/);
+  assert.match(runner,/v\.ownerVerified===true&&v\.maximized&&v\.dpi>0&&\["游戏","窗口"\]\.every\(k=>rectFits/);
+});

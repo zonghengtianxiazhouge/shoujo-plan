@@ -1,0 +1,88 @@
+{
+  "schema": 1,
+  "purpose": "Independent reproduction of the first town-navigation assertion after refreshing the formal HTML game.",
+  "reportedFailure": {
+    "workflow": "Simulation checks",
+    "pullRequest": 70,
+    "runId": 47391820463,
+    "jobId": 145246907356,
+    "file": "tools/discovery-browser.mjs:73",
+    "assertion": "Town navigation remains visible after reloading a guided life in which the player has spoken."
+  },
+  "environment": {
+    "browser": "Chromium Headless Shell 141.0.7390.37",
+    "entry": "Locally built dist/index.html opened via file://, with a fresh offline browser context per case",
+    "timezone": "Asia/Hong_Kong",
+    "viewportCssPixels": [1200, 800],
+    "browserClockPausedAt": "2026-12-20T06:00:01.000Z",
+    "observedGameTimeMsBeforeSend": 1796580000000
+  },
+  "builds": [
+    {
+      "name": "main",
+      "source": "Clean git archive of 7dcba8e19500e06560dc995790d44dc0d766f1c0",
+      "htmlBytes": 693515,
+      "htmlSha256": "21bba20d219db2d799f5da1ee44f4c8976b46e262ad0cf78e26ba1bb5e8c92ac",
+      "discoverySuiteWithoutInducedContention": "pass"
+    },
+    {
+      "name": "g0",
+      "source": "Isolated copy of the current G0 working-tree source at the time of reproduction",
+      "htmlBytes": 696644,
+      "htmlSha256": "94a54153f117ce6c035469e7ea4d990e43c4774c9ed4170378c27d1a81b5f3c7",
+      "discoverySuiteWithoutInducedContention": "pass"
+    }
+  ],
+  "controlledExperiment": {
+    "setup": "Start the formal game, pause it, wait until the paused checkpoint with no turn is readable, then hold the real IndexedDB checkpoints store with an overlapping readwrite transaction. Keep that transaction alive with reads only. Send the fixture conversation through the actual text field and Enter; do not inject a turn, change the checkpoint, or advance virtual time.",
+    "immediateReload": "Begin normal reload while the inserted transaction still contends with the queued checkpoint write.",
+    "reloadAfterCommit": "Release the held transaction and read the actual runtime cache until its interaction.world.turns contains the exact submitted text; then reload.",
+    "observations": [
+      {
+        "build": "main",
+        "mode": "immediateReload",
+        "townVisibleBeforeReload": true,
+        "townVisibleAfterReload": false,
+        "turnInDurableCheckpointAfterReload": false,
+        "sameTimelineAfterReload": true,
+        "archiveVisibleAfterReload": false
+      },
+      {
+        "build": "main",
+        "mode": "reloadAfterCommit",
+        "townVisibleBeforeReload": true,
+        "townVisibleAfterReload": true,
+        "turnInDurableCheckpointAfterReload": true,
+        "sameTimelineAfterReload": true,
+        "archiveVisibleAfterReload": false
+      },
+      {
+        "build": "g0",
+        "mode": "immediateReload",
+        "townVisibleBeforeReload": true,
+        "townVisibleAfterReload": false,
+        "turnInDurableCheckpointAfterReload": false,
+        "sameTimelineAfterReload": true,
+        "archiveVisibleAfterReload": false
+      },
+      {
+        "build": "g0",
+        "mode": "reloadAfterCommit",
+        "townVisibleBeforeReload": true,
+        "townVisibleAfterReload": true,
+        "turnInDurableCheckpointAfterReload": true,
+        "sameTimelineAfterReload": true,
+        "archiveVisibleAfterReload": false
+      }
+    ]
+  },
+  "patchedTest": {
+    "command": "node tools/discovery-browser.mjs",
+    "target": "G0 formal offline Web game",
+    "testBytes": 8672,
+    "testSha256": "251ec7c2508f24091d0f8af71206a08fe0ec026074c3f7e6ebfc23682a5094f5",
+    "observed": "pass",
+    "coverage": "Desktop viewport and 320px flow; immediate map availability before a reply; restored map on the same timeline after the committed turn; archive remains gated; no provider calls."
+  },
+  "interpretation": "Both shipped-code variants can lose a still-uncommitted checkpoint on an immediate Web reload. The controlled reproduction explains how the existing assertion can fail, but does not establish the exact historical schedule of the CI process. The test now distinguishes immediate UI availability from restoration of committed data. No runtime safeguard for an in-flight Web checkpoint was added."
+}

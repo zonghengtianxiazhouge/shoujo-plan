@@ -1,3 +1,4 @@
+import { fetchGameAsset } from "../adapters/game-assets.ts";
 import { Mesh, SkinnedMesh, Texture, type Material, type Object3D } from "three";
 import { actorFile, type CastId } from "./cast-actor.ts";
 import { GLTFLoader, type GLTF } from "three/addons/loaders/GLTFLoader.js";
@@ -6,18 +7,7 @@ import type { Clips, Locations } from "./catalog.ts";
 const base = "./life3d/";
 const loader = new GLTFLoader();
 
-async function resource(file:string) {
-  if(location.protocol==="file:"){
-    const packed=document.getElementById("life3d:"+file);
-    if(!packed)throw Error("直开试玩包缺少资源："+file);
-    const raw=atob(packed.textContent!),bytes=new Uint8Array(raw.length);
-    for(let i=0;i<bytes.length;i++)bytes[i]=raw.charCodeAt(i);
-    return new Response(bytes);
-  }
-  const result = await fetch(base + file);
-  if (!result.ok) throw new Error(`缺少资源 ${file}（${result.status}）`);
-  return result;
-}
+const resource = (file:string) => fetchGameAsset("life3d/"+file);
 async function glb(file:string):Promise<GLTF> {
   const data = await (await resource(file)).arrayBuffer();
   if (new TextDecoder().decode(data.slice(0,4))!=="glTF")

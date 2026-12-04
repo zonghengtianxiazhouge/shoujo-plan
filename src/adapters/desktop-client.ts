@@ -1,0 +1,53 @@
+// Only the installed game's local document receives this sandboxed preload. A website,
+// the HTML player and the two localhost relay pages never consume a similar global.
+export type DesktopModelRequest = {
+  id:string; protocol:"chat"|"responses"|"anthropic"; operation:"completion"|"models";
+  baseURL:string; apiKey:string; body?:string; afterId?:string;
+};
+export interface DesktopBridge {
+  readonly version:1;
+  modelRequest(request:DesktopModelRequest):Promise<{status:number;text:string}>;
+  cancelModel(id:string):Promise<void>;
+  exportJson(file:{name:string;text:string}):Promise<boolean>;
+  importJson():Promise<string|null>;
+  onPrepareClose(callback:()=>Promise<void>|void):()=>void;
+  onCloseCancelled(callback:()=>void):()=>void;
+}
+declare global { interface Window { readonly shoujoDesktop?:DesktopBridge } }
+export function desktopDocument():boolean { return globalThis.location?.protocol==="shoujo:"; }
+export function desktopBridge():DesktopBridge|undefined {
+  if (!desktopDocument()) return undefined;
+  const {host,pathname}=location, bridge=globalThis.window?.shoujoDesktop;
+  if(host!=="game" || pathname!=="/index.html" || bridge?.version!==1)
+    throw new Error("桌面连接不可用，请重新打开游戏。");
+  return bridge;
+}
+
+// Model endpoints have already been checked and normalized by the provider. Only send
+// its base + a restricted operation, never a general-purpose URL, headers or fetch init.
+export function desktopModelResponse(bridge:DesktopBridge,protocol:DesktopModelRequest["protocol"],
+  url:URL,apiKey:string,body:string|undefined,signal:AbortSignal):Promise<Response> {
+  const operation=body===undefined?"models":"completion";
+  const ending=operation==="models"?"/models":protocol==="chat"?"/chat/completions":protocol==="responses"?"/responses":"/messages";
+  if(!url.pathname.endsWith(ending)) throw new Error("模型端点格式无效");
+  const baseURL=url.origin+url.pathname.slice(0,-ending.length);
+  const afterId=url.searchParams.get("after_id");
+  const id=crypto.randomUUID();
+  signal.throwIfAborted();
+  return new Promise((resolve,reject)=>{
+    const abort=()=>{
+      // Do not wait for a stalled host or echo vendor text/IPC internals to the player.
+      void bridge.cancelModel(id).catch(()=>{});
+      reject(new Error("模型请求已取消或超时"));
+    };
+    signal.addEventListener("abort",abort,{once:true});
+    (async()=>{
+      const reply=await bridge.modelRequest({id,protocol,baseURL,operation,apiKey,
+        ...(body===undefined?{}:{body}),...(afterId===null?{}:{afterId})});
+      if(!Number.isInteger(reply.status) || reply.status<200 || reply.status>599 || typeof reply.text!=="string")
+        throw new Error("模型连接未返回有效状态");
+      // Provider-specific readers retain their original byte limits and schema checks.
+      resolve(new Response([204,205,304].includes(reply.status)?null:reply.text,{status:reply.status}));
+    })().catch(()=>reject(new Error("模型连接失败"))).finally(()=>signal.removeEventListener("abort",abort));
+  });
+}

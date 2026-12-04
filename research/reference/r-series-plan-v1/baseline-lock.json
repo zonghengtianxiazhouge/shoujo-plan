@@ -1,0 +1,143 @@
+{
+  "schemaVersion": 1,
+  "repository": "zonghengtianxiazhouge/shoujo-plan",
+  "checkedOn": "2026-12-05",
+  "timeZone": "Asia/Hong_Kong",
+  "refreshRequired": true,
+  "planningBaseline": {
+    "main": {
+      "branch": "main",
+      "state": "observed_default_branch_head",
+      "sha": "7dcba8e19500e06560dc995790d44dc0d766f1c0",
+      "commitUrl": "https://github.com/zonghengtianxiazhouge/shoujo-plan/commit/7dcba8e19500e06560dc995790d44dc0d766f1c0",
+      "observedFrom": "默认分支末次提交为合并 #68；同时核对该提交和 #68 merged 状态。"
+    },
+    "pullRequests": [
+      {
+        "number": 56,
+        "state": "open",
+        "merged": false,
+        "baseBranch": "main",
+        "baseSha": "fe82172cf88da7cb09325fc1068ff4a3626d049e",
+        "headBranch": "codex/r1-1-subjective-appraisal",
+        "headSha": "ba36d22826d6e6f2dc717706d815904105ca21d5",
+        "headCommitUrl": "https://github.com/zonghengtianxiazhouge/shoujo-plan/commit/ba36d22826d6e6f2dc717706d815904105ca21d5",
+        "usage": "R1.1 本人信念与主观评价试验"
+      },
+      {
+        "number": 59,
+        "state": "open",
+        "merged": false,
+        "baseBranch": "main",
+        "baseSha": "07ed6b017af31d3ca3dfedfb27340a9e7a85f43d",
+        "headBranch": "codex/r3-autonomous-life",
+        "headSha": "d22df31427cff6aec3c8cd3f07a754606f5db426",
+        "headCommitUrl": "https://github.com/zonghengtianxiazhouge/shoujo-plan/commit/d22df31427cff6aec3c8cd3f07a754606f5db426",
+        "usage": "R3 四人自主生活 v2、注意与独立社交试验"
+      },
+      {
+        "number": 60,
+        "state": "open",
+        "merged": false,
+        "baseBranch": "main",
+        "baseSha": "07ed6b017af31d3ca3dfedfb27340a9e7a85f43d",
+        "headBranch": "codex/r2-3-persona-card",
+        "headSha": "1e2fdddbd7e757d41f4ffd723d5f488d8b5e8fda",
+        "headCommitUrl": "https://github.com/zonghengtianxiazhouge/shoujo-plan/commit/1e2fdddbd7e757d41f4ffd723d5f488d8b5e8fda",
+        "usage": "R2.3 结构化卡、每世界版本及审查试验"
+      },
+      {
+        "number": 71,
+        "state": "open",
+        "merged": false,
+        "baseBranch": "main",
+        "baseSha": "7dcba8e19500e06560dc995790d44dc0d766f1c0",
+        "headBranch": "codex/mio-narrative-card",
+        "headSha": "41f0551bdd49430228e930f4f10c1525a3b61ed0",
+        "headCommitUrl": "https://github.com/zonghengtianxiazhouge/shoujo-plan/commit/41f0551bdd49430228e930f4f10c1525a3b61ed0",
+        "usage": "联网澪完整自然正文及隔离的图书馆实验"
+      }
+    ],
+    "additionalReferences": [
+      {
+        "number": 55,
+        "headSha": "97c4c50b034f973e05265e704e233b46b2454b64",
+        "state": "open",
+        "merged": false,
+        "usage": "历史审计及旧编号，工程编号以 #59 明示的归并为准。"
+      },
+      {
+        "number": 62,
+        "headSha": "41af5dff9558e315ccf82d450450a642a427abba",
+        "state": "open",
+        "merged": false,
+        "usage": "独立 R2 表达研究，须核对真实入口。"
+      },
+      {
+        "number": 63,
+        "headSha": "18185a590834abf0f20e2e7495a915edb59a11a9",
+        "state": "open",
+        "merged": false,
+        "usage": "R2.5 评测设计与历史研究。"
+      },
+      {
+        "number": 64,
+        "headSha": "0716164adc08b8318f5fc2252434dfb6c8854485",
+        "state": "open",
+        "merged": false,
+        "usage": "独立 R2 表达研究，须核对真实入口。"
+      },
+      {
+        "number": 65,
+        "headSha": "4bfb7da27ce8ed6472784d8c4b84d5fee546bc5c",
+        "state": "open",
+        "merged": false,
+        "usage": "独立 R2 表达研究，须核对真实入口。"
+      },
+      {
+        "number": 66,
+        "headSha": "b640c43e57c9fc57410775b95e8ebbaf157a92b5",
+        "state": "open",
+        "merged": false,
+        "usage": "独立 R2 表达研究，须核对真实入口。"
+      },
+      {
+        "number": 67,
+        "headSha": "68bccf0a19fbb942a8787ae5068b1187d2c3f6e5",
+        "state": "open",
+        "merged": false,
+        "usage": "独立 R2 表达研究，须核对真实入口。"
+      },
+      {
+        "number": 68,
+        "headSha": "33ce41e738a8318b6c0085e73096a9787c7adb9b",
+        "state": "closed",
+        "merged": true,
+        "mergeCommitSha": "7dcba8e19500e06560dc995790d44dc0d766f1c0",
+        "usage": "正式四人 3D 观察页，合并提交是本次 main。"
+      },
+      {
+        "number": 69,
+        "headSha": "260b2e0e1c4fab1fc8eb0666ac3882b80eae0f5a",
+        "state": "open",
+        "merged": false,
+        "usage": "独立 R2 表达研究，须核对真实入口。"
+      },
+      {
+        "number": 70,
+        "headSha": "5f8893ee08cac2be3d8548adcd710ea22fbc11e2",
+        "state": "open",
+        "merged": false,
+        "usage": "Electron 桌面客户端独立工作。"
+      }
+    ]
+  },
+  "executionBaseline": null,
+  "refreshInstructions": [
+    "BOOT-01 在有仓库权限的实际执行环境获取最新默认分支、引用的 PR head/base、open/closed/merged、合并提交和仓库内容。",
+    "记录执行日期、时区、本机 checkout SHA、选用的基准/候选及三方差异到 executionBaseline；planningBaseline 留存不覆盖。",
+    "baseSha 是 GitHub PR 在本次读取时返回的 base 信息，不能代替本地 merge-base。仅凭 head 不同也不能认定功能缺失。核验当前主线入口、功能开关、存档规则与所需测试。",
+    "先复现正常自由对白、隔离邀约、旧协议/旧存档及旧 program/model 恢复。测试执行、付费模型、真人独立评读分别留证。"
+  ],
+  "verificationScope": "本次核对的是 GitHub 只读元数据与固定源码。已有作者报告单列，不作为本次执行结果。"
+}

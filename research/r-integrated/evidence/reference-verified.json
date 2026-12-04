@@ -1,0 +1,222 @@
+{
+  "fixture": "shoujo-contract-reference-v1",
+  "runtime": "v24.22.3",
+  "evolutionAdmissionDemonstrated": false,
+  "evidenceKind": "人工台词与语义预标；内存断言",
+  "modelCalls": 0,
+  "humanRatings": 0,
+  "durableStorageTested": false,
+  "total": 19,
+  "passed": 19,
+  "failed": 0,
+  "cases": [
+    {
+      "id": "C01",
+      "name": "按本人、分支和送达点恢复完整近聊，保留有权限的原句",
+      "status": "pass",
+      "observed": {
+        "turnIds": [
+          "old-talk"
+        ],
+        "inputCodepoints": 140,
+        "replyCodepoints": 145
+      }
+    },
+    {
+      "id": "C02",
+      "name": "共同祖先截止点、同毫秒游标、私人材料及仅概意授权",
+      "status": "pass",
+      "observed": {
+        "availableRefs": [
+          "first",
+          "diary",
+          "summary",
+          "second",
+          "heard",
+          "sat"
+        ],
+        "heardQuote": null
+      }
+    },
+    {
+      "id": "C03",
+      "name": "工作票由程序签发，侧车不能自行指定角色或业务键",
+      "status": "pass",
+      "observed": {
+        "receipts": 0
+      }
+    },
+    {
+      "id": "C04",
+      "name": "一份已验证接受对应一条内存消息和一个单人预约",
+      "status": "pass",
+      "observed": {
+        "messages": 1,
+        "appointments": 1
+      }
+    },
+    {
+      "id": "C05",
+      "name": "换代次、过期并遇到日程变化后，相同载荷重放返回原收据",
+      "status": "pass",
+      "observed": {
+        "differentAttemptTokens": true,
+        "sameReceipt": true,
+        "appointments": 1
+      }
+    },
+    {
+      "id": "C06",
+      "name": "同一业务键的不同载荷产生冲突，保留首条答复",
+      "status": "pass",
+      "observed": {
+        "status": "idempotency_conflict",
+        "messages": 1
+      }
+    },
+    {
+      "id": "C07",
+      "name": "没有入账过的旧代次与到期回包均无副作用",
+      "status": "pass",
+      "observed": {
+        "statuses": [
+          "old_attempt",
+          "expired"
+        ],
+        "messages": 0
+      }
+    },
+    {
+      "id": "C08",
+      "name": "修改预约/能力版本拦截旧快照，闭馆不能送达强承诺",
+      "status": "pass",
+      "observed": {
+        "messages": 0,
+        "appointments": 0
+      }
+    },
+    {
+      "id": "C09",
+      "name": "没有登记的动作、其他轮的邀约和别人的资料均无授权",
+      "status": "pass",
+      "observed": {
+        "messages": 0
+      }
+    },
+    {
+      "id": "C10",
+      "name": "共同约定需另一人自己收到邀约并独立答应",
+      "status": "pass",
+      "observed": {
+        "participants": [
+          "lead",
+          "shiori"
+        ],
+        "appointments": 1
+      }
+    },
+    {
+      "id": "C11",
+      "name": "人工语义回执绑定原稿哈希和本轮工作票",
+      "status": "pass",
+      "observed": {
+        "textHash": "3670a8b676d4ff67c9036c4aeaba2170c422a01a4b14a8be41047bdb69f3ae33",
+        "crossTurnAccepted": false
+      }
+    },
+    {
+      "id": "C12",
+      "name": "答应配没有决定、拒绝配接受，这两个方向都拦截",
+      "status": "pass",
+      "observed": {
+        "messages": 0,
+        "appointments": 0
+      }
+    },
+    {
+      "id": "C13",
+      "name": "没有新邀约也拦截虚报整本读完，听说与读过一会儿不能补足证据",
+      "status": "pass",
+      "observed": {
+        "status": "unproven_claim",
+        "messages": 0
+      }
+    },
+    {
+      "id": "C14",
+      "name": "假设和明确归属于诗织的转述可正常表达",
+      "status": "pass",
+      "observed": {
+        "messages": 2,
+        "appointments": 0
+      }
+    },
+    {
+      "id": "C15",
+      "name": "语义未收录与缺失校验服务分别留下未知和技术状态",
+      "status": "pass",
+      "observed": {
+        "statuses": [
+          "semantic_unknown",
+          "technical_deferred"
+        ],
+        "delivered": 0
+      }
+    },
+    {
+      "id": "C16",
+      "name": "同一事实只支持角色完成一次阅读活动的自述",
+      "status": "pass",
+      "observed": {
+        "claim": "completed:reading-session",
+        "appointments": 0
+      }
+    },
+    {
+      "id": "C17",
+      "name": "听见来话只结算一次，出站失败、修复及重放均不重复",
+      "status": "pass",
+      "observed": {
+        "inboundSettlements": 1,
+        "messages": 1,
+        "appointments": 1
+      }
+    },
+    {
+      "id": "C18",
+      "name": "日记和摘要回溯同一个根，另一次实际完成才计作第二根",
+      "status": "pass",
+      "observed": {
+        "sameExperience": [
+          "practice-1"
+        ],
+        "twoIndependentExperiences": [
+          "practice-1",
+          "practice-2"
+        ]
+      }
+    },
+    {
+      "id": "C19",
+      "name": "撤回新增版本；旧提议被拦，过去说过的话和已生效记录均保留",
+      "status": "pass",
+      "observed": {
+        "activeByVersion": [
+          [
+            1,
+            false
+          ],
+          [
+            2,
+            true
+          ],
+          [
+            3,
+            false
+          ]
+        ],
+        "retainedMessages": 1
+      }
+    }
+  ]
+}

@@ -1,0 +1,67 @@
+{
+  "version": "1.0",
+  "date": "2026-12-05",
+  "master": {
+    "file": "00-master-plan.md",
+    "page_id": "page_963fe4d438108191a7ee199907bba838",
+    "url": "https://chatgpt.com/space/page_963fe4d438108191a7ee199907bba838",
+    "title": "角色卡重构与 R 系列完整实施计划 20261205"
+  },
+  "pages": [
+    {
+      "file": "06-codex-prompt.md",
+      "title": "交给 Codex 的完整执行提示词",
+      "page_id": "page_04d9cdcf4cf88191847496aee95a0712",
+      "url": "https://chatgpt.com/space/page_04d9cdcf4cf88191847496aee95a0712"
+    },
+    {
+      "file": "01-contracts.md",
+      "title": "共用契约 知情 意图 事务与演化",
+      "page_id": "page_d847869b099081918dc5dae32b31d634",
+      "url": "https://chatgpt.com/space/page_d847869b099081918dc5dae32b31d634"
+    },
+    {
+      "file": "02-r1-r3.md",
+      "title": "R1 与 R3 主观评价和四人自主生活",
+      "page_id": "page_40f8decd90408191ba1f7f4a746b9219",
+      "url": "https://chatgpt.com/space/page_40f8decd90408191ba1f7f4a746b9219"
+    },
+    {
+      "file": "03-r2-evaluation.md",
+      "title": "R2 语言人格 日记与效果验收",
+      "page_id": "page_1131f8a989cc819181a0553d5308ae9a",
+      "url": "https://chatgpt.com/space/page_1131f8a989cc819181a0553d5308ae9a"
+    },
+    {
+      "file": "04-r4-r6.md",
+      "title": "R4 至 R6 记忆 学习与长期演化",
+      "page_id": "page_fcdb93a56ad08191997817d9d41b9895",
+      "url": "https://chatgpt.com/space/page_fcdb93a56ad08191997817d9d41b9895"
+    },
+    {
+      "file": "05-codex-runbook.md",
+      "title": "Codex 连续执行与证据交付手册",
+      "page_id": "page_7f485206c3dc8191ac17ce9448d0ada5",
+      "url": "https://chatgpt.com/space/page_7f485206c3dc8191ac17ce9448d0ada5"
+    },
+    {
+      "file": "07-execution-board.md",
+      "title": "22 项实施任务与 40 项验收要求",
+      "page_id": "page_5eb004d60b00819195f2572c648c469f",
+      "url": "https://chatgpt.com/space/page_5eb004d60b00819195f2572c648c469f"
+    },
+    {
+      "file": "08-reference.md",
+      "title": "隔离参考小样与契约验证结果",
+      "page_id": "page_50988188fa408191b11c613079b2673a",
+      "url": "https://chatgpt.com/space/page_50988188fa408191b11c613079b2673a"
+    },
+    {
+      "file": "SOURCES.md",
+      "title": "源码基线与原始决策索引",
+      "page_id": "page_1743b94d3d0081919b65986b74192c98",
+      "url": "https://chatgpt.com/space/page_1743b94d3d0081919b65986b74192c98"
+    }
+  ]
+}
+
