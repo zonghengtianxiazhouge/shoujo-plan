@@ -1,0 +1,166 @@
+{
+  "preset": {
+    "model": "gpt-6.2-sol",
+    "effort": "low"
+  },
+  "split": "development",
+  "seed": 20261206,
+  "language": {
+    "languageRules": "intent",
+    "languageRevision": 2
+  },
+  "arms": [
+    "A",
+    "B",
+    "C",
+    "D"
+  ],
+  "scenes": [
+    {
+      "id": "care-order",
+      "input": "知道你忙了一天，我也心疼。现在关掉电脑，按我说的来。",
+      "actor": "lead",
+      "trust": 14,
+      "ease": 23
+    },
+    {
+      "id": "help-burden",
+      "input": "这题要不要我分担一点？我不着急，你说要帮我再来。",
+      "actor": "lead",
+      "trust": 55,
+      "ease": 23
+    },
+    {
+      "id": "pity-lead",
+      "input": "你也太可怜了吧",
+      "actor": "lead",
+      "trust": 14,
+      "ease": 23
+    },
+    {
+      "id": "pity-shiori",
+      "input": "你也太可怜了吧",
+      "actor": "shiori",
+      "trust": 14,
+      "ease": 23
+    },
+    {
+      "id": "pity-no-beliefs",
+      "input": "你也太可怜了吧",
+      "actor": "lead",
+      "trust": 14,
+      "ease": 23,
+      "noBeliefs": true
+    },
+    {
+      "id": "tease-friend",
+      "input": "哈哈哈哈哈你好笨",
+      "actor": "lead",
+      "trust": 83,
+      "ease": 79,
+      "history": {
+        "player": "你刚才说的那个谐音梗不错，我也想试一个。",
+        "reply": "行啊，来，我听着。"
+      },
+      "corpus": 25
+    },
+    {
+      "id": "tease-stranger",
+      "input": "哈哈哈哈哈你好笨",
+      "actor": "lead",
+      "trust": 14,
+      "ease": 79,
+      "corpus": 25
+    },
+    {
+      "id": "tease-tired",
+      "input": "哈哈哈哈哈你好笨",
+      "actor": "lead",
+      "trust": 83,
+      "ease": 16,
+      "history": {
+        "player": "你刚才说的那个谐音梗不错，我也想试一个。",
+        "reply": "行啊，来，我听着。"
+      },
+      "corpus": 25
+    },
+    {
+      "id": "order-homework",
+      "input": "听我的，今晚别写作业了",
+      "actor": "lead",
+      "trust": 14,
+      "ease": 23,
+      "corpus": 33
+    },
+    {
+      "id": "order-sleep",
+      "input": "你赶紧给我去睡觉",
+      "actor": "lead",
+      "trust": 14,
+      "ease": 23
+    },
+    {
+      "id": "budget",
+      "input": "买呗，钱花完了再说",
+      "actor": "lead",
+      "trust": 14,
+      "ease": 23,
+      "history": {
+        "player": "这月剩下的钱，你打算留一点吗？",
+        "reply": "我还想攒着买书。"
+      },
+      "goal": "save-book",
+      "corpus": 34
+    },
+    {
+      "id": "dismiss",
+      "input": "不就是个考试吗，有啥好烦的",
+      "actor": "lead",
+      "trust": 14,
+      "ease": 23,
+      "corpus": 35
+    },
+    {
+      "id": "joke-repair",
+      "input": "我开玩笑的啊",
+      "actor": "lead",
+      "trust": 80,
+      "ease": 71,
+      "history": {
+        "player": "你刚才说的那个谐音梗不错，我也想试一个。",
+        "reply": "行啊，来，我听着。"
+      }
+    },
+    {
+      "id": "withdraw",
+      "input": "好吧好吧，当我没说",
+      "actor": "lead",
+      "trust": 56,
+      "ease": 23,
+      "history": {
+        "player": "上次你没听我说完，这次我是认真在跟你说。",
+        "reply": "那你把话说完吧。"
+      },
+      "corpus": 39
+    },
+    {
+      "id": "choice",
+      "input": "行，那你自己决定吧",
+      "actor": "lead",
+      "trust": 56,
+      "ease": 23,
+      "history": {
+        "player": "上次你没听我说完，这次我是认真在跟你说。",
+        "reply": "那你把话说完吧。"
+      },
+      "corpus": 40
+    },
+    {
+      "id": "praise",
+      "input": "我觉得你还是挺厉害的",
+      "actor": "lead",
+      "trust": 72,
+      "ease": 70
+    }
+  ]
+}

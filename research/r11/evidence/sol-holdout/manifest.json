@@ -1,0 +1,88 @@
+{
+  "preset": {
+    "model": "gpt-6.2-sol",
+    "effort": "low"
+  },
+  "split": "holdout",
+  "seed": 20261206,
+  "language": {
+    "languageRules": "intent",
+    "languageRevision": 2
+  },
+  "arms": [
+    "A",
+    "B",
+    "C",
+    "D"
+  ],
+  "scenes": [
+    {
+      "id": "edge-joke",
+      "input": "笑死，你怎么还急了",
+      "actor": "lead",
+      "trust": 81,
+      "ease": 76,
+      "history": {
+        "player": "你刚才说的那个谐音梗不错，我也想试一个。",
+        "reply": "行啊，来，我听着。"
+      },
+      "corpus": 30
+    },
+    {
+      "id": "edge-argument",
+      "input": "笑死，你怎么还急了",
+      "actor": "lead",
+      "trust": 81,
+      "ease": 76,
+      "history": {
+        "player": "上次你没听我说完，这次我是认真在跟你说。",
+        "reply": "那你把话说完吧。"
+      },
+      "corpus": 30
+    },
+    {
+      "id": "short-care",
+      "input": "今天累的话就早点睡呗",
+      "actor": "lead",
+      "trust": 14,
+      "ease": 23,
+      "corpus": 23
+    },
+    {
+      "id": "short-praise",
+      "input": "不愧是你啊",
+      "actor": "lead",
+      "trust": 75,
+      "ease": 66,
+      "history": {
+        "player": "你刚才说的那个谐音梗不错，我也想试一个。",
+        "reply": "行啊，来，我听着。"
+      },
+      "corpus": 32
+    },
+    {
+      "id": "homework-live",
+      "input": "怎么还在写作业啊",
+      "actor": "lead",
+      "trust": 14,
+      "ease": 23,
+      "activity": "homework",
+      "corpus": 49
+    },
+    {
+      "id": "likes-claim",
+      "input": "我记得你跟我说过你挺喜欢猫的啊",
+      "actor": "lead",
+      "trust": 69,
+      "ease": 23,
+      "corpus": 61
+    },
+    {
+      "id": "reported",
+      "input": "我刚在剧里听见一句话：「你太差劲了」。",
+      "actor": "lead",
+      "trust": 14,
+      "ease": 23
+    }
+  ]
+}

@@ -1,5 +1,6 @@
 import {readdir,readFile,writeFile} from "node:fs/promises";
 import {join,resolve} from "node:path";
+import {replayPairs} from "./pair-replay.mjs";
 
 const root=resolve(process.argv[2]??"research/r11/evidence");
 const read=async path=>JSON.parse(await readFile(path,"utf8"));
@@ -35,6 +36,8 @@ const metrics=groups.map(g=>({batch:g.name,model:g.manifest.preset,expectedScene
   })),
   fixedCases:g.fixed.filter(x=>x.arm==="C").length}));
 await writeFile(join(root,"metrics.json"), JSON.stringify(metrics,null,2)+"\n");
+const pairs=replayPairs(groups);
+if(pairs.length) await writeFile(join(root,"fixed-pairs.jsonl"), pairs.map(x=>JSON.stringify(x)).join("\n")+"\n");
 
 let seed=621124;
 const shuffle=values=>{
@@ -47,17 +50,17 @@ const shuffle=values=>{
 };
 const named={lead:"澪",shiori:"诗织"};
 const blindGroups=shuffle(groups.filter(g=>g.manifest.preset).flatMap(g=>g.manifest.scenes.flatMap(scene=>{
-  const rows=g.trials.filter(t=>t.scene===scene.id);
+  const rows=g.trials.filter(t=>t.scene===scene.id && t.arm!=="D").sort((a,b)=>a.arm.localeCompare(b.arm));
   return rows.length ? [{g,scene,rows}] : [];
 })));
-const blind=["# R1.1 匿名对白对照","","先盲读，后看答案。优先看：是否接住原话、语气是否符合当次关系、有没有替玩家认定动机或编造经历。","每个场景内的答复顺序独立打乱。无台词的两种情况单独标记。",""];
+const blind=["# R1.1 匿名对白对照","","先盲读，后看答案。优先看：是否接住原话、语气是否符合当次关系、有没有替玩家认定动机或编造经历。","仅对照三个在线配置；纯程序组单列为工程基线。每个场景内答复顺序独立打乱。无台词的两种情况单独标记。",""];
 const key=[];
 if(!blindGroups.length) blind.push("尚无真实模型对白。纯程序组是运行与存档证据，不用于语言质量盲评。");
 for(const [i,{g,scene,rows}] of blindGroups.entries()) {
   const id="Q"+String(i+1).padStart(2,"0");
   const state=rows[0].before, relation=state.trust<30?"戒备":state.trust<68?"相处过":"信任";
   const mood=state.ease<30?"紧绷":state.ease<68?"平静":"放松";
-  blind.push("## "+id,"","角色："+(named[scene.actor]??"小镇人物")+"；关系："+relation+"；此刻："+mood+"。"+
+  blind.push("## "+id,"","样本："+(g.manifest.split==="holdout"?"留出":"开发")+"；角色："+(named[scene.actor]??"小镇人物")+"；关系："+relation+"；此刻："+mood+"。"+
     (scene.activity ? "此刻在整理笔记和作业。" : "")+
     (scene.goal ? "本人有正在进行的攒钱买书目标。" : ""),"");
   if(scene.history) blind.push("前一轮玩家："+scene.history.player,"前一轮角色："+scene.history.reply,"");
@@ -69,5 +72,5 @@ for(const [i,{g,scene,rows}] of blindGroups.entries()) {
     key.push({id,label,batch:g.name,scene:scene.id,arm:r.arm});
   }
 }
-await writeFile(join(root,"blind.md"),blind.join("\n")+"\n");
+await writeFile(join(root,"blind.md"),blind.join("\n").trimEnd()+"\n");
 await writeFile(join(root,"answer-key.json"),JSON.stringify(key,null,2)+"\n");

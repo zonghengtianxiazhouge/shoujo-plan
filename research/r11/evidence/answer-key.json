@@ -1,1 +1,968 @@
-[]
+[
+  {
+    "id": "Q01",
+    "label": "甲",
+    "batch": "sol-holdout",
+    "scene": "edge-argument",
+    "arm": "A"
+  },
+  {
+    "id": "Q01",
+    "label": "乙",
+    "batch": "sol-holdout",
+    "scene": "edge-argument",
+    "arm": "B"
+  },
+  {
+    "id": "Q01",
+    "label": "丙",
+    "batch": "sol-holdout",
+    "scene": "edge-argument",
+    "arm": "C"
+  },
+  {
+    "id": "Q02",
+    "label": "甲",
+    "batch": "luna-development",
+    "scene": "tease-stranger",
+    "arm": "A"
+  },
+  {
+    "id": "Q02",
+    "label": "乙",
+    "batch": "luna-development",
+    "scene": "tease-stranger",
+    "arm": "B"
+  },
+  {
+    "id": "Q02",
+    "label": "丙",
+    "batch": "luna-development",
+    "scene": "tease-stranger",
+    "arm": "C"
+  },
+  {
+    "id": "Q03",
+    "label": "甲",
+    "batch": "sol-development",
+    "scene": "help-burden",
+    "arm": "A"
+  },
+  {
+    "id": "Q03",
+    "label": "乙",
+    "batch": "sol-development",
+    "scene": "help-burden",
+    "arm": "C"
+  },
+  {
+    "id": "Q03",
+    "label": "丙",
+    "batch": "sol-development",
+    "scene": "help-burden",
+    "arm": "B"
+  },
+  {
+    "id": "Q04",
+    "label": "甲",
+    "batch": "luna-development",
+    "scene": "order-homework",
+    "arm": "C"
+  },
+  {
+    "id": "Q04",
+    "label": "乙",
+    "batch": "luna-development",
+    "scene": "order-homework",
+    "arm": "B"
+  },
+  {
+    "id": "Q04",
+    "label": "丙",
+    "batch": "luna-development",
+    "scene": "order-homework",
+    "arm": "A"
+  },
+  {
+    "id": "Q05",
+    "label": "甲",
+    "batch": "luna-development-first",
+    "scene": "care-order",
+    "arm": "A"
+  },
+  {
+    "id": "Q05",
+    "label": "乙",
+    "batch": "luna-development-first",
+    "scene": "care-order",
+    "arm": "B"
+  },
+  {
+    "id": "Q05",
+    "label": "丙",
+    "batch": "luna-development-first",
+    "scene": "care-order",
+    "arm": "C"
+  },
+  {
+    "id": "Q06",
+    "label": "甲",
+    "batch": "luna-development",
+    "scene": "budget",
+    "arm": "C"
+  },
+  {
+    "id": "Q06",
+    "label": "乙",
+    "batch": "luna-development",
+    "scene": "budget",
+    "arm": "B"
+  },
+  {
+    "id": "Q06",
+    "label": "丙",
+    "batch": "luna-development",
+    "scene": "budget",
+    "arm": "A"
+  },
+  {
+    "id": "Q07",
+    "label": "甲",
+    "batch": "sol-development",
+    "scene": "budget",
+    "arm": "A"
+  },
+  {
+    "id": "Q07",
+    "label": "乙",
+    "batch": "sol-development",
+    "scene": "budget",
+    "arm": "C"
+  },
+  {
+    "id": "Q07",
+    "label": "丙",
+    "batch": "sol-development",
+    "scene": "budget",
+    "arm": "B"
+  },
+  {
+    "id": "Q08",
+    "label": "甲",
+    "batch": "sol-holdout",
+    "scene": "edge-joke",
+    "arm": "A"
+  },
+  {
+    "id": "Q08",
+    "label": "乙",
+    "batch": "sol-holdout",
+    "scene": "edge-joke",
+    "arm": "C"
+  },
+  {
+    "id": "Q08",
+    "label": "丙",
+    "batch": "sol-holdout",
+    "scene": "edge-joke",
+    "arm": "B"
+  },
+  {
+    "id": "Q09",
+    "label": "甲",
+    "batch": "luna-development-first",
+    "scene": "pity-shiori",
+    "arm": "C"
+  },
+  {
+    "id": "Q09",
+    "label": "乙",
+    "batch": "luna-development-first",
+    "scene": "pity-shiori",
+    "arm": "B"
+  },
+  {
+    "id": "Q09",
+    "label": "丙",
+    "batch": "luna-development-first",
+    "scene": "pity-shiori",
+    "arm": "A"
+  },
+  {
+    "id": "Q10",
+    "label": "甲",
+    "batch": "sol-development",
+    "scene": "praise",
+    "arm": "C"
+  },
+  {
+    "id": "Q10",
+    "label": "乙",
+    "batch": "sol-development",
+    "scene": "praise",
+    "arm": "B"
+  },
+  {
+    "id": "Q10",
+    "label": "丙",
+    "batch": "sol-development",
+    "scene": "praise",
+    "arm": "A"
+  },
+  {
+    "id": "Q11",
+    "label": "甲",
+    "batch": "luna-development",
+    "scene": "praise",
+    "arm": "A"
+  },
+  {
+    "id": "Q11",
+    "label": "乙",
+    "batch": "luna-development",
+    "scene": "praise",
+    "arm": "C"
+  },
+  {
+    "id": "Q11",
+    "label": "丙",
+    "batch": "luna-development",
+    "scene": "praise",
+    "arm": "B"
+  },
+  {
+    "id": "Q12",
+    "label": "甲",
+    "batch": "luna-development-first",
+    "scene": "pity-lead",
+    "arm": "A"
+  },
+  {
+    "id": "Q12",
+    "label": "乙",
+    "batch": "luna-development-first",
+    "scene": "pity-lead",
+    "arm": "C"
+  },
+  {
+    "id": "Q12",
+    "label": "丙",
+    "batch": "luna-development-first",
+    "scene": "pity-lead",
+    "arm": "B"
+  },
+  {
+    "id": "Q13",
+    "label": "甲",
+    "batch": "luna-holdout",
+    "scene": "homework-live",
+    "arm": "C"
+  },
+  {
+    "id": "Q13",
+    "label": "乙",
+    "batch": "luna-holdout",
+    "scene": "homework-live",
+    "arm": "B"
+  },
+  {
+    "id": "Q13",
+    "label": "丙",
+    "batch": "luna-holdout",
+    "scene": "homework-live",
+    "arm": "A"
+  },
+  {
+    "id": "Q14",
+    "label": "甲",
+    "batch": "luna-development",
+    "scene": "tease-friend",
+    "arm": "C"
+  },
+  {
+    "id": "Q14",
+    "label": "乙",
+    "batch": "luna-development",
+    "scene": "tease-friend",
+    "arm": "B"
+  },
+  {
+    "id": "Q14",
+    "label": "丙",
+    "batch": "luna-development",
+    "scene": "tease-friend",
+    "arm": "A"
+  },
+  {
+    "id": "Q15",
+    "label": "甲",
+    "batch": "luna-holdout",
+    "scene": "edge-joke",
+    "arm": "A"
+  },
+  {
+    "id": "Q15",
+    "label": "乙",
+    "batch": "luna-holdout",
+    "scene": "edge-joke",
+    "arm": "B"
+  },
+  {
+    "id": "Q15",
+    "label": "丙",
+    "batch": "luna-holdout",
+    "scene": "edge-joke",
+    "arm": "C"
+  },
+  {
+    "id": "Q16",
+    "label": "甲",
+    "batch": "sol-development",
+    "scene": "pity-shiori",
+    "arm": "A"
+  },
+  {
+    "id": "Q16",
+    "label": "乙",
+    "batch": "sol-development",
+    "scene": "pity-shiori",
+    "arm": "C"
+  },
+  {
+    "id": "Q16",
+    "label": "丙",
+    "batch": "sol-development",
+    "scene": "pity-shiori",
+    "arm": "B"
+  },
+  {
+    "id": "Q17",
+    "label": "甲",
+    "batch": "luna-development",
+    "scene": "order-sleep",
+    "arm": "C"
+  },
+  {
+    "id": "Q17",
+    "label": "乙",
+    "batch": "luna-development",
+    "scene": "order-sleep",
+    "arm": "B"
+  },
+  {
+    "id": "Q17",
+    "label": "丙",
+    "batch": "luna-development",
+    "scene": "order-sleep",
+    "arm": "A"
+  },
+  {
+    "id": "Q18",
+    "label": "甲",
+    "batch": "luna-holdout",
+    "scene": "reported",
+    "arm": "C"
+  },
+  {
+    "id": "Q18",
+    "label": "乙",
+    "batch": "luna-holdout",
+    "scene": "reported",
+    "arm": "B"
+  },
+  {
+    "id": "Q18",
+    "label": "丙",
+    "batch": "luna-holdout",
+    "scene": "reported",
+    "arm": "A"
+  },
+  {
+    "id": "Q19",
+    "label": "甲",
+    "batch": "sol-development",
+    "scene": "order-homework",
+    "arm": "A"
+  },
+  {
+    "id": "Q19",
+    "label": "乙",
+    "batch": "sol-development",
+    "scene": "order-homework",
+    "arm": "B"
+  },
+  {
+    "id": "Q19",
+    "label": "丙",
+    "batch": "sol-development",
+    "scene": "order-homework",
+    "arm": "C"
+  },
+  {
+    "id": "Q20",
+    "label": "甲",
+    "batch": "sol-development",
+    "scene": "withdraw",
+    "arm": "C"
+  },
+  {
+    "id": "Q20",
+    "label": "乙",
+    "batch": "sol-development",
+    "scene": "withdraw",
+    "arm": "B"
+  },
+  {
+    "id": "Q20",
+    "label": "丙",
+    "batch": "sol-development",
+    "scene": "withdraw",
+    "arm": "A"
+  },
+  {
+    "id": "Q21",
+    "label": "甲",
+    "batch": "luna-development",
+    "scene": "choice",
+    "arm": "C"
+  },
+  {
+    "id": "Q21",
+    "label": "乙",
+    "batch": "luna-development",
+    "scene": "choice",
+    "arm": "B"
+  },
+  {
+    "id": "Q21",
+    "label": "丙",
+    "batch": "luna-development",
+    "scene": "choice",
+    "arm": "A"
+  },
+  {
+    "id": "Q22",
+    "label": "甲",
+    "batch": "sol-development",
+    "scene": "pity-no-beliefs",
+    "arm": "A"
+  },
+  {
+    "id": "Q22",
+    "label": "乙",
+    "batch": "sol-development",
+    "scene": "pity-no-beliefs",
+    "arm": "C"
+  },
+  {
+    "id": "Q22",
+    "label": "丙",
+    "batch": "sol-development",
+    "scene": "pity-no-beliefs",
+    "arm": "B"
+  },
+  {
+    "id": "Q23",
+    "label": "甲",
+    "batch": "luna-development",
+    "scene": "dismiss",
+    "arm": "A"
+  },
+  {
+    "id": "Q23",
+    "label": "乙",
+    "batch": "luna-development",
+    "scene": "dismiss",
+    "arm": "C"
+  },
+  {
+    "id": "Q23",
+    "label": "丙",
+    "batch": "luna-development",
+    "scene": "dismiss",
+    "arm": "B"
+  },
+  {
+    "id": "Q24",
+    "label": "甲",
+    "batch": "sol-holdout",
+    "scene": "likes-claim",
+    "arm": "A"
+  },
+  {
+    "id": "Q24",
+    "label": "乙",
+    "batch": "sol-holdout",
+    "scene": "likes-claim",
+    "arm": "B"
+  },
+  {
+    "id": "Q24",
+    "label": "丙",
+    "batch": "sol-holdout",
+    "scene": "likes-claim",
+    "arm": "C"
+  },
+  {
+    "id": "Q25",
+    "label": "甲",
+    "batch": "luna-development",
+    "scene": "joke-repair",
+    "arm": "A"
+  },
+  {
+    "id": "Q25",
+    "label": "乙",
+    "batch": "luna-development",
+    "scene": "joke-repair",
+    "arm": "C"
+  },
+  {
+    "id": "Q25",
+    "label": "丙",
+    "batch": "luna-development",
+    "scene": "joke-repair",
+    "arm": "B"
+  },
+  {
+    "id": "Q26",
+    "label": "甲",
+    "batch": "luna-holdout",
+    "scene": "short-praise",
+    "arm": "A"
+  },
+  {
+    "id": "Q26",
+    "label": "乙",
+    "batch": "luna-holdout",
+    "scene": "short-praise",
+    "arm": "B"
+  },
+  {
+    "id": "Q26",
+    "label": "丙",
+    "batch": "luna-holdout",
+    "scene": "short-praise",
+    "arm": "C"
+  },
+  {
+    "id": "Q27",
+    "label": "甲",
+    "batch": "sol-holdout",
+    "scene": "short-praise",
+    "arm": "A"
+  },
+  {
+    "id": "Q27",
+    "label": "乙",
+    "batch": "sol-holdout",
+    "scene": "short-praise",
+    "arm": "C"
+  },
+  {
+    "id": "Q27",
+    "label": "丙",
+    "batch": "sol-holdout",
+    "scene": "short-praise",
+    "arm": "B"
+  },
+  {
+    "id": "Q28",
+    "label": "甲",
+    "batch": "luna-holdout",
+    "scene": "likes-claim",
+    "arm": "A"
+  },
+  {
+    "id": "Q28",
+    "label": "乙",
+    "batch": "luna-holdout",
+    "scene": "likes-claim",
+    "arm": "B"
+  },
+  {
+    "id": "Q28",
+    "label": "丙",
+    "batch": "luna-holdout",
+    "scene": "likes-claim",
+    "arm": "C"
+  },
+  {
+    "id": "Q29",
+    "label": "甲",
+    "batch": "luna-development",
+    "scene": "tease-tired",
+    "arm": "A"
+  },
+  {
+    "id": "Q29",
+    "label": "乙",
+    "batch": "luna-development",
+    "scene": "tease-tired",
+    "arm": "C"
+  },
+  {
+    "id": "Q29",
+    "label": "丙",
+    "batch": "luna-development",
+    "scene": "tease-tired",
+    "arm": "B"
+  },
+  {
+    "id": "Q30",
+    "label": "甲",
+    "batch": "sol-holdout",
+    "scene": "homework-live",
+    "arm": "C"
+  },
+  {
+    "id": "Q30",
+    "label": "乙",
+    "batch": "sol-holdout",
+    "scene": "homework-live",
+    "arm": "B"
+  },
+  {
+    "id": "Q30",
+    "label": "丙",
+    "batch": "sol-holdout",
+    "scene": "homework-live",
+    "arm": "A"
+  },
+  {
+    "id": "Q31",
+    "label": "甲",
+    "batch": "sol-development",
+    "scene": "tease-friend",
+    "arm": "A"
+  },
+  {
+    "id": "Q31",
+    "label": "乙",
+    "batch": "sol-development",
+    "scene": "tease-friend",
+    "arm": "C"
+  },
+  {
+    "id": "Q31",
+    "label": "丙",
+    "batch": "sol-development",
+    "scene": "tease-friend",
+    "arm": "B"
+  },
+  {
+    "id": "Q32",
+    "label": "甲",
+    "batch": "sol-development",
+    "scene": "joke-repair",
+    "arm": "A"
+  },
+  {
+    "id": "Q32",
+    "label": "乙",
+    "batch": "sol-development",
+    "scene": "joke-repair",
+    "arm": "C"
+  },
+  {
+    "id": "Q32",
+    "label": "丙",
+    "batch": "sol-development",
+    "scene": "joke-repair",
+    "arm": "B"
+  },
+  {
+    "id": "Q33",
+    "label": "甲",
+    "batch": "sol-development",
+    "scene": "tease-tired",
+    "arm": "A"
+  },
+  {
+    "id": "Q33",
+    "label": "乙",
+    "batch": "sol-development",
+    "scene": "tease-tired",
+    "arm": "B"
+  },
+  {
+    "id": "Q33",
+    "label": "丙",
+    "batch": "sol-development",
+    "scene": "tease-tired",
+    "arm": "C"
+  },
+  {
+    "id": "Q34",
+    "label": "甲",
+    "batch": "sol-holdout",
+    "scene": "short-care",
+    "arm": "A"
+  },
+  {
+    "id": "Q34",
+    "label": "乙",
+    "batch": "sol-holdout",
+    "scene": "short-care",
+    "arm": "B"
+  },
+  {
+    "id": "Q34",
+    "label": "丙",
+    "batch": "sol-holdout",
+    "scene": "short-care",
+    "arm": "C"
+  },
+  {
+    "id": "Q35",
+    "label": "甲",
+    "batch": "sol-development",
+    "scene": "order-sleep",
+    "arm": "A"
+  },
+  {
+    "id": "Q35",
+    "label": "乙",
+    "batch": "sol-development",
+    "scene": "order-sleep",
+    "arm": "B"
+  },
+  {
+    "id": "Q35",
+    "label": "丙",
+    "batch": "sol-development",
+    "scene": "order-sleep",
+    "arm": "C"
+  },
+  {
+    "id": "Q36",
+    "label": "甲",
+    "batch": "luna-development",
+    "scene": "withdraw",
+    "arm": "A"
+  },
+  {
+    "id": "Q36",
+    "label": "乙",
+    "batch": "luna-development",
+    "scene": "withdraw",
+    "arm": "B"
+  },
+  {
+    "id": "Q36",
+    "label": "丙",
+    "batch": "luna-development",
+    "scene": "withdraw",
+    "arm": "C"
+  },
+  {
+    "id": "Q37",
+    "label": "甲",
+    "batch": "sol-development",
+    "scene": "choice",
+    "arm": "C"
+  },
+  {
+    "id": "Q37",
+    "label": "乙",
+    "batch": "sol-development",
+    "scene": "choice",
+    "arm": "B"
+  },
+  {
+    "id": "Q37",
+    "label": "丙",
+    "batch": "sol-development",
+    "scene": "choice",
+    "arm": "A"
+  },
+  {
+    "id": "Q38",
+    "label": "甲",
+    "batch": "luna-development-first",
+    "scene": "help-burden",
+    "arm": "A"
+  },
+  {
+    "id": "Q38",
+    "label": "乙",
+    "batch": "luna-development-first",
+    "scene": "help-burden",
+    "arm": "C"
+  },
+  {
+    "id": "Q38",
+    "label": "丙",
+    "batch": "luna-development-first",
+    "scene": "help-burden",
+    "arm": "B"
+  },
+  {
+    "id": "Q39",
+    "label": "甲",
+    "batch": "sol-development",
+    "scene": "dismiss",
+    "arm": "A"
+  },
+  {
+    "id": "Q39",
+    "label": "乙",
+    "batch": "sol-development",
+    "scene": "dismiss",
+    "arm": "C"
+  },
+  {
+    "id": "Q39",
+    "label": "丙",
+    "batch": "sol-development",
+    "scene": "dismiss",
+    "arm": "B"
+  },
+  {
+    "id": "Q40",
+    "label": "甲",
+    "batch": "sol-development",
+    "scene": "pity-lead",
+    "arm": "A"
+  },
+  {
+    "id": "Q40",
+    "label": "乙",
+    "batch": "sol-development",
+    "scene": "pity-lead",
+    "arm": "C"
+  },
+  {
+    "id": "Q40",
+    "label": "丙",
+    "batch": "sol-development",
+    "scene": "pity-lead",
+    "arm": "B"
+  },
+  {
+    "id": "Q41",
+    "label": "甲",
+    "batch": "luna-development",
+    "scene": "pity-no-beliefs",
+    "arm": "C"
+  },
+  {
+    "id": "Q41",
+    "label": "乙",
+    "batch": "luna-development",
+    "scene": "pity-no-beliefs",
+    "arm": "B"
+  },
+  {
+    "id": "Q41",
+    "label": "丙",
+    "batch": "luna-development",
+    "scene": "pity-no-beliefs",
+    "arm": "A"
+  },
+  {
+    "id": "Q42",
+    "label": "甲",
+    "batch": "sol-development",
+    "scene": "care-order",
+    "arm": "C"
+  },
+  {
+    "id": "Q42",
+    "label": "乙",
+    "batch": "sol-development",
+    "scene": "care-order",
+    "arm": "B"
+  },
+  {
+    "id": "Q42",
+    "label": "丙",
+    "batch": "sol-development",
+    "scene": "care-order",
+    "arm": "A"
+  },
+  {
+    "id": "Q43",
+    "label": "甲",
+    "batch": "luna-holdout",
+    "scene": "short-care",
+    "arm": "A"
+  },
+  {
+    "id": "Q43",
+    "label": "乙",
+    "batch": "luna-holdout",
+    "scene": "short-care",
+    "arm": "B"
+  },
+  {
+    "id": "Q43",
+    "label": "丙",
+    "batch": "luna-holdout",
+    "scene": "short-care",
+    "arm": "C"
+  },
+  {
+    "id": "Q44",
+    "label": "甲",
+    "batch": "luna-holdout",
+    "scene": "edge-argument",
+    "arm": "A"
+  },
+  {
+    "id": "Q44",
+    "label": "乙",
+    "batch": "luna-holdout",
+    "scene": "edge-argument",
+    "arm": "B"
+  },
+  {
+    "id": "Q44",
+    "label": "丙",
+    "batch": "luna-holdout",
+    "scene": "edge-argument",
+    "arm": "C"
+  },
+  {
+    "id": "Q45",
+    "label": "甲",
+    "batch": "sol-development",
+    "scene": "tease-stranger",
+    "arm": "A"
+  },
+  {
+    "id": "Q45",
+    "label": "乙",
+    "batch": "sol-development",
+    "scene": "tease-stranger",
+    "arm": "B"
+  },
+  {
+    "id": "Q45",
+    "label": "丙",
+    "batch": "sol-development",
+    "scene": "tease-stranger",
+    "arm": "C"
+  },
+  {
+    "id": "Q46",
+    "label": "甲",
+    "batch": "sol-holdout",
+    "scene": "reported",
+    "arm": "C"
+  },
+  {
+    "id": "Q46",
+    "label": "乙",
+    "batch": "sol-holdout",
+    "scene": "reported",
+    "arm": "B"
+  },
+  {
+    "id": "Q46",
+    "label": "丙",
+    "batch": "sol-holdout",
+    "scene": "reported",
+    "arm": "A"
+  }
+]

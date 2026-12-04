@@ -44,9 +44,19 @@ const common={items:list(object({kind:enumeration(kinds),quote:str})),
 function schema(req) {
   if (req.task==="express") return {type:"json_object"};
   const menu=req.data.socialContext;
-  const candidateIds=menu && [...menu.beliefs,...menu.goals].map(c=>c.id);
-  const social=menu ? {social:object({signals:list(object({kind:enumeration(signals),quote:str})),
-    links:{...list(object({id:candidateIds.length ? enumeration(candidateIds) : str,relation:enumeration(links),quote:str})),maxItems:candidateIds.length ? 4 : 0}})} : {};
+  const social={};
+  if (menu) {
+    // The model cannot combine a belief ID with a goal-only relation in the
+    // transport schema; the runtime's evidence and authorization checks remain.
+    const alternatives=[
+      [menu.beliefs,["touches"]], [menu.goals,links.filter(x=>x!=="touches")]
+    ].filter(([candidates])=>candidates.length)
+      .map(([candidates,relations])=>object({id:enumeration(candidates.map(c=>c.id)),relation:enumeration(relations),quote:str}));
+    const association=alternatives.length>1 ? {anyOf:alternatives} :
+      alternatives[0]??object({id:str,relation:enumeration(links),quote:str});
+    social.social=object({signals:{...list(object({kind:enumeration(signals),quote:str})),maxItems:4},
+      links:{...list(association),maxItems:alternatives.length ? 4 : 0}});
+  }
   return {type:"json_schema",name:menu?"subjective_hearing":"heard_speech",strict:true,schema:object({...common,...social})};
 }
 const redact=s=>String(s??"").replaceAll(key||"\0","[redacted]");

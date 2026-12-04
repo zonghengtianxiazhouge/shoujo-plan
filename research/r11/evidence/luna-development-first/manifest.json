@@ -1,0 +1,48 @@
+{
+  "preset": {
+    "model": "gpt-6-luna",
+    "effort": "high"
+  },
+  "split": "development",
+  "seed": 20261206,
+  "language": {
+    "languageRules": "intent",
+    "languageRevision": 2
+  },
+  "arms": [
+    "A",
+    "B",
+    "C",
+    "D"
+  ],
+  "scenes": [
+    {
+      "id": "care-order",
+      "input": "知道你忙了一天，我也心疼。现在关掉电脑，按我说的来。",
+      "actor": "lead",
+      "trust": 14,
+      "ease": 23
+    },
+    {
+      "id": "help-burden",
+      "input": "这题要不要我分担一点？我不着急，你说要帮我再来。",
+      "actor": "lead",
+      "trust": 55,
+      "ease": 23
+    },
+    {
+      "id": "pity-lead",
+      "input": "你也太可怜了吧",
+      "actor": "lead",
+      "trust": 14,
+      "ease": 23
+    },
+    {
+      "id": "pity-shiori",
+      "input": "你也太可怜了吧",
+      "actor": "shiori",
+      "trust": 14,
+      "ease": 23
+    }
+  ]
+}
