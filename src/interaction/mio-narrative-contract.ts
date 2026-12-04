@@ -2,6 +2,8 @@ import type { Turn } from "./types.ts";
 
 export type MioChoice = "accept" | "refuse" | "undecided";
 export const mioChoice = (value:unknown): value is MioChoice => value==="accept" || value==="refuse" || value==="undecided";
+export const mioTextProtocol = "mio-text-v1";
+export const mioReadProtocol = "read-lines-v1";
 
 // Published invitation lines also identify the meaning of already delivered dialogue in the journal.
 export const mioReadLines:Readonly<Record<MioChoice,readonly string[]>> = {

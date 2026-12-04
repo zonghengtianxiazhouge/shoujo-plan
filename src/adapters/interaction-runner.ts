@@ -12,12 +12,13 @@ import { BEGIN, CALENDAR, interactionView, PREPARE, WAKE, WORK } from "../intera
 import { STORY_DAY } from "../story/runtime.ts";
 import { experimentalAppraisal } from "../interaction/appraisal.ts";
 import { decodeMioReply, fitMioNarrative } from "../model/mio-narrative.ts";
-import { canMioKeepSilent } from "../interaction/mio-narrative-contract.ts";
+import { canMioKeepSilent, mioReadProtocol, mioTextProtocol } from "../interaction/mio-narrative-contract.ts";
 
 function fit(s: InteractionState, options: InteractionOptions, job: Job, config: ModelConfig, engine: SimulationEngine): TaskRequest {
   const r=fitRequest(config,packet(s,options,job,engine));
   if(options.narrativeCard&&job.actor==="lead"&&job.task==="express"&&r.settings.provider!=="mock"&&
-    r.data.outside!==true&&r.data.unconfirmedPast!==true)
+    r.data.outside!==true&&r.data.unconfirmedPast!==true&&
+    (options.narrativeReadCandidate||!s.turns[job.owner]?.receipt?.narrativeOffer))
     return fitMioNarrative(r,engine,s,s.turns[job.owner]!,job.created);
   return r;
 }
@@ -136,12 +137,14 @@ export class InteractionRunner {
         request.task === "understand" && request.data.scopeVersion === 1 ?
           scopedMeanings(modelJson(result.text),String(request.data.original)) : modelJson(result.text);
       if (experimentalHearing && request.data.scopeVersion !== 1) meanings(value,String(request.data.original));
+      const narrative = request.outputStyle==="mio-narrative" ||
+        this.#options.narrativeCard&&j.actor==="lead"&&j.task==="understand"&&request.settings.provider!=="mock";
+      const readCandidate = this.#options.narrativeReadCandidate&&
+        (j.task==="understand"||s.turns[j.owner]?.receipt?.narrativeOffer==="read");
       beforeSettlement = false;
       command(engine, WORK, {op:"result", ...ticket, value,
         mode:request.settings.provider === "mock" ? "mock" : "model",
-        ...(request.outputStyle==="mio-narrative" ||
-          this.#options.narrativeCard&&j.actor==="lead"&&j.task==="understand"&&request.settings.provider!=="mock" ?
-          {narrative:true} : {})});
+        ...(narrative?{narrative:readCandidate?mioReadProtocol:mioTextProtocol}:{})});
     } catch {
       if (!this.#closed && !engine.ended) {
         if (experimentalHearing && beforeSettlement && !s.turns[j.owner]?.choice &&

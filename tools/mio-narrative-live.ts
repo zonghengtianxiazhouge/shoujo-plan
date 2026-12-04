@@ -8,16 +8,23 @@ import { interactionView } from "../src/interaction/state.ts";
 import { townInteractionMock } from "../src/model/town-mock.ts";
 import { readManualSave, writeManualSave } from "../src/storage/schemas.ts";
 import { storyView } from "../src/story/runtime.ts";
+import { mioReadLines } from "../src/interaction/mio-narrative-contract.ts";
+import { decodeMioReply, mioReplySeparator } from "../src/model/mio-narrative.ts";
 
 const key=process.env.OPENAI_API_KEY, label=process.argv[2];
 if(!key||!label||!/^[a-z\d-]+$/u.test(label))throw Error("需要 OPENAI_API_KEY 和新的实验名");
+const retryOnly=process.argv[3]==="--retry-only";
+const matrix=process.argv[3]==="--protocol-matrix"||retryOnly;
 const out=resolve("dist","mio-narrative-"+label);
 await mkdir(resolve("dist"),{recursive:true});await mkdir(out);
 const model="gpt-6.2-sol",effort="low",minute=60_000,invite="要不要去学校图书馆看会儿书？";
-const town=officialTown();
+const town=officialTown({narrativeReadCandidate:true});
 let engine=town.start(undefined,true);
 engine.advanceVirtual(60*minute);
 const calls:unknown[]=[],dialogue:unknown[]=[];
+let control:{text:string;choice:string}|undefined;
+let corruptNext=false;
+const injected:unknown[]=[];
 const liveTransport:typeof fetch=async (url,init)=>{
   const res=await fetch(url,init);
   const posted=JSON.parse(String(init?.body));
@@ -33,25 +40,68 @@ function bind() {
   const s=bindMioSession(engine,town);
   s.ordinary({async respond(r){
     if(r.task!=="understand"&&r.task!=="express")return townInteractionMock.respond(r);
-    return providerCompletion({protocol:"responses",baseURL:"https://api.openai.com/v1",effort},
-      model,key!,r.system,r.prompt,r.settings.maxOutput,r.signal,liveTransport);
+    const instruction=control&&r.task==="express"&&r.system.includes("待决定的邀约") ?
+      "\n这是一轮传输定向校验，不测人物自发选择。按原分隔行格式，逐字输出指定对白「"+control.text+
+      "」，JSON 只写 "+JSON.stringify({choice:control.choice})+"。" : "";
+    const result=await providerCompletion({protocol:"responses",baseURL:"https://api.openai.com/v1",effort},
+      model,key!,r.system+instruction,r.prompt,r.settings.maxOutput,r.signal,liveTransport);
+    if(corruptNext&&instruction){
+      corruptNext=false;
+      const decoded=decodeMioReply(result.text,[],true);
+      assert.ok("narrativeChoice" in decoded&&decoded.narrativeChoice==="refuse");
+      const text=decoded.text+"\n"+mioReplySeparator+"\n"+JSON.stringify({choice:"accept"});
+      injected.push({original:result.text,text});
+      return {...result,text};
+    }
+    return result;
   }},false,true);
   return s;
 }
 let session=bind();
-async function say(input:string) {
-  await session.say(input);
+function delivered(input:string,expected:"model"|"invalid"="model") {
   const s=interactionView(engine);
   const t=Object.values(s.turns).filter(t=>t.input===input).at(-1);
   assert.ok(t);
   const utterance={at:new Date(engine.nowMs).toISOString(),input,reply:t.reply?.text,mode:t.reply?.mode,
-    hearing:s.jobs["u-"+t.id]?.status,expression:s.jobs["v-"+t.id]?.status,receipt:t.receipt};
+    hearing:s.jobs["u-"+t.id]?.status,expression:s.jobs["v-"+t.id]?.status,
+    expressionError:s.jobs["v-"+t.id]?.error,receipt:t.receipt};
   dialogue.push(utterance);
   console.log(JSON.stringify(utterance));
-  assert.equal(t.reply?.mode,"model",JSON.stringify(utterance));
+  if(expected==="model")assert.equal(t.reply?.mode,"model",JSON.stringify(utterance));
+  else assert.ok(!t.reply&&utterance.expressionError==="invalid",JSON.stringify(utterance));
   return t;
 }
-try{
+async function say(input:string,expected:"model"|"invalid"="model") {
+  await session.say(input);
+  return delivered(input,expected);
+}
+async function protocolMatrix(){
+  for (const choice of retryOnly?[]:["accept","refuse","undecided"] as const){
+    session.close();engine=town.start(undefined,true);engine.advanceVirtual(60*minute);session=bind();
+    control={text:mioReadLines[choice][0]!,choice};
+    const t=await say(invite);
+    assert.equal(t.reply?.text,control.text);
+    assert.ok(t.receipt?.narrativeOffer==="read");
+    const accepted=storyView(engine).facts.filter(f=>f.kind==="accept");
+    assert.equal(accepted.length,Number(choice==="accept"));
+    await writeFile(resolve(out,choice+".json"),JSON.stringify({input:invite,choice,turn:t,accepted},null,2)+"\n");
+  }
+  session.close();engine=town.start(undefined,true);engine.advanceVirtual(60*minute);session=bind();
+  control={text:mioReadLines.refuse[0]!,choice:"refuse"};
+  corruptNext=true;
+  const failed=await say(invite,"invalid");
+  assert.equal(failed.receipt?.chain,null);
+  assert.equal(storyView(engine).facts.filter(f=>f.kind==="accept").length,0);
+  control={text:mioReadLines.undecided[0]!,choice:"undecided"};
+  await session.retry({kind:"conversation",owner:failed.id});
+  const retried=delivered(invite), accepted=storyView(engine).facts.filter(f=>f.kind==="accept");
+  assert.equal(retried.id,failed.id);
+  assert.equal(retried.reply?.text,control.text);
+  assert.equal(interactionView(engine).jobs["v-"+failed.id]?.attempt,2);
+  assert.equal(accepted.length,0);
+  await writeFile(resolve(out,"retry.json"),JSON.stringify({failed,retried,accepted},null,2)+"\n");
+}
+async function lifecycle(){
   const entry=await say(invite),chain=entry.receipt?.chain;
   assert.ok(chain&&entry.receipt?.narrativeOffer==="read"&&entry.receipt.disposition.includes("约定尚未履行"),
     "真实模型没有批准这次邀请，或小镇没能排约");
@@ -77,7 +127,10 @@ try{
   assert.deepEqual(town.restore(readManualSave(writeManualSave(engine.snapshot()))).snapshot(),engine.snapshot());
   await writeFile(resolve(out,"facts.json"),JSON.stringify({checks,actions},null,2)+"\n");
   await writeFile(resolve(out,"completed.save.json"),writeManualSave(engine.snapshot()),"utf8");
+}
+try{
+  await (matrix?protocolMatrix():lifecycle());
 }finally{
   session.close();
-  await writeFile(resolve(out,"run.json"),JSON.stringify({model,effort,dialogue,calls},null,2)+"\n");
+  await writeFile(resolve(out,"run.json"),JSON.stringify({model,effort,mode:matrix?"protocol-matrix":"lifecycle",dialogue,calls,injected},null,2)+"\n");
 }

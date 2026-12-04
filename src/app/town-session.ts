@@ -22,7 +22,7 @@ import { mioCorpusV1, mioCorpusV2, mioDossierV1 } from "../content/town/mio-lang
 import { registerMioNarrativeReview, withMioReviewSnapshot } from "../interaction/mio-narrative-review.ts";
 
 export function officialTown({languageRevision=2,...experiment}:
-  Pick<InteractionOptions,"appraisalRules"|"languageRules"|"narrativeCard"> & {languageRevision?:1|2} = {}) {
+  Pick<InteractionOptions,"appraisalRules"|"languageRules"|"narrativeCard"|"narrativeReadCandidate"> & {languageRevision?:1|2} = {}) {
   const life = townLife();
   const options = {...interactionOptions(),narrativeCard:!experiment.appraisalRules&&!experiment.languageRules,...experiment};
   options.cards = townCards;

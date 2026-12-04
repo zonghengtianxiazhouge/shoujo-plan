@@ -14,7 +14,7 @@ import type { StoryState } from "../story/types.ts";
 import { row } from "../story/schema.ts";
 import { BEGIN, CALENDAR, NARRATIVE_DELIVER, PREPARE, STATE, WAKE, WORK } from "./state.ts";
 import { narrativeReadOffer, playerChoice } from "./conversation.ts";
-import { canMioKeepSilent, matchesMioReadChoice } from "./mio-narrative-contract.ts";
+import { canMioKeepSilent, matchesMioReadChoice, mioChoice, mioReadProtocol, mioTextProtocol } from "./mio-narrative-contract.ts";
 import type { Frame, InteractionState, InteractionOptions, Job } from "./types.ts";
 import { allowedRefs } from "./work.ts";
 import { evidence, validProfile } from "./context.ts";
@@ -64,8 +64,9 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
   }
   const expressions = new Map<string, ReturnType<typeof row>>();
   const hearings = new Map<string, ReturnType<typeof row>>();
-  const narrativeHearings = new Set<string>();
-  const narrativeReplies = new Set<string>();
+  type NarrativeProtocol = true|typeof mioTextProtocol|typeof mioReadProtocol;
+  const narrativeHearings = new Map<string,NarrativeProtocol>();
+  const narrativeReplies = new Map<string,NarrativeProtocol>();
   const hearingSources = new Map<string, HearingSource>();
   for (const h of snapshot.journal) {
     if (h.kind !== "behavior" || h.id !== WORK) continue;
@@ -80,8 +81,8 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
     const value = work.value;
     if (value && typeof value === "object" && !Array.isArray(value)) {
       results.set(job.owner,value);
-      if(work.narrative===true&&work.mode==="model"){
-        (work.task==="understand"?narrativeHearings:narrativeReplies).add(job.owner);
+      if((work.narrative===true||work.narrative===mioTextProtocol||work.narrative===mioReadProtocol)&&work.mode==="model"){
+        (work.task==="understand"?narrativeHearings:narrativeReplies).set(job.owner,work.narrative);
       }
       if (config.appraisalRules === experimentalAppraisal && work.task === "understand" &&
           (work.mode === "mock" || work.mode === "model")) {
@@ -212,12 +213,16 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
         readScope(r.scope, t.input!);
       }
       check(r.chain === null || Object.hasOwn(story.active,r.chain) || Object.hasOwn(story.archive,r.chain), "约定链已丢失");
-      const pending=narrativeHearings.has(id)&&narrativeReadOffer(config,t);
+      const heardProtocol=narrativeHearings.get(id);
+      const pending=(heardProtocol===true||heardProtocol===mioReadProtocol)&&narrativeReadOffer(config,t);
       check(r.narrativeOffer===(pending?"read":undefined),"邀约缺少本轮人物判定授权");
       if(pending){
         const decision=expressions.get(id)?.narrativeChoice;
-        if(t.reply)check(narrativeReplies.has(id)&&matchesMioReadChoice(decision,expressions.get(id)?.text),
-          "邀约缺少一致的实送选择");
+        const saidProtocol=narrativeReplies.get(id);
+        // The unversioned experiment could deliver free text. Validate its original receipt, not today's menu.
+        if(t.reply)check(saidProtocol===true&&heardProtocol===true&&mioChoice(decision)||
+          saidProtocol===mioReadProtocol&&matchesMioReadChoice(decision,expressions.get(id)?.text),
+          "邀约缺少对应协议的实送选择");
         if(r.chain!==null)check(r.chain==="offer-"+id&&(decision==="accept"||(!t.reply&&snapshot.world.events.some(e=>
           e.id===NARRATIVE_DELIVER&&typeof e.payload==="object"&&e.payload!==null&&
           !Array.isArray(e.payload)&&e.payload.owner===id))),"未获答应的邀约不能入账");

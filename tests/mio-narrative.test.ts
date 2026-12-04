@@ -6,7 +6,7 @@ import { DAY_MS } from "../src/core/clock.ts";
 import { directPower } from "../src/divine/runtime.ts";
 import { supportPlan } from "../src/content/town/interventions.ts";
 import { command } from "../src/interaction/runtime.ts";
-import { mioReadLines } from "../src/interaction/mio-narrative-contract.ts";
+import { mioReadLines, mioReadProtocol } from "../src/interaction/mio-narrative-contract.ts";
 import { MIO_REVIEW } from "../src/interaction/mio-narrative-review.ts";
 import { interactionView } from "../src/interaction/state.ts";
 import { decodeMioReply } from "../src/model/mio-narrative.ts";
@@ -15,6 +15,7 @@ import { readManualSave, writeManualSave } from "../src/storage/schemas.ts";
 import { storyView } from "../src/story/runtime.ts";
 import { storyLifeCommand } from "../src/life/runtime.ts";
 import type { TaskRequest } from "../src/model/tasks.ts";
+import type { InteractionState } from "../src/interaction/types.ts";
 
 const minute=60_000, invite="要不要去学校图书馆看会儿书？";
 const alternateInvite="想不想去图书馆读会儿书？";
@@ -35,8 +36,28 @@ test("新卡是自然中文且只发有出处的私聊；判定不接受越界�
   assert.throws(()=>decodeMioReply("<<<判定>>>\n{\"silence\":true}",[],true,true),/不能保持沉默/);
 });
 
+test("正式默认使用自由对白，既不发实验菜单也不新建实验邀约",async()=>{
+  const town=officialTown(), world=town.start(), s=bindMioSession(world,town);
+  world.advanceVirtual(60*minute);
+  const text="好啊，等写完作业我就去图书馆看一会儿。";
+  try{
+    s.ordinary({async respond(r){
+      if(r.task==="understand")return {text:JSON.stringify(personal(String(r.data.original)))};
+      assert.equal(r.outputStyle,"mio-narrative");
+      assert.doesNotMatch(r.system,/只从对应选项逐字选一句/u);
+      return {text:answer(text)};
+    }},false,true);
+    await s.say(invite);
+    const turn=Object.values(interactionView(world).turns).find(v=>v.input===invite)!;
+    assert.equal(turn.reply?.text,text);
+    assert.equal(turn.receipt?.narrativeOffer,undefined);
+    assert.equal(turn.receipt?.chain,null);
+    assert.deepEqual(town.restore(save(world)).snapshot(),world.snapshot());
+  }finally{s.close();}
+});
+
 test("暂不说话只留沉默回执；图书馆无法使用时，答应稿不能当成约定送达",async()=>{
-  const t=officialTown();
+  const t=officialTown({narrativeReadCandidate:true});
   t.registry.registerBehavior({id:"test-library-closed",run(ctx){
     storyLifeCommand(t.config.life,ctx,{type:"environment",place:"library",closed:true});
   }});
@@ -65,7 +86,7 @@ test("暂不说话只留沉默回执；图书馆无法使用时，答应稿不�
 });
 
 test("真实小镇拒收双向矛盾、附加反悔和越权判定；暂不决定正常送达但不排约",async(t)=>{
-  const town=officialTown();
+  const town=officialTown({narrativeReadCandidate:true});
   for(const [name,input,text,choice,valid] of [
     ["复现 Dot：正文拒绝，尾部答应",invite,"我不想去，今天就算了。","accept",false],
     ["完整拒绝对白也不能配答应",invite,refused,"accept",false],
@@ -97,7 +118,7 @@ test("真实小镇拒收双向矛盾、附加反悔和越权判定；暂不决�
 });
 
 test("过期的答应不得排约；迟到结果重新递交后读档仍未接受",async()=>{
-  const town=officialTown(), e=town.start(), s=bindMioSession(e,town);
+  const town=officialTown({narrativeReadCandidate:true}), e=town.start(), s=bindMioSession(e,town);
   e.advanceVirtual(60*minute);
   let entered!:()=>void, release!:(v:{text:string})=>void;
   const reached=new Promise<void>(resolve=>{entered=resolve;});
@@ -117,7 +138,7 @@ test("过期的答应不得排约；迟到结果重新递交后读档仍未接�
     release({text:answer(agreed,{choice:"accept"})});
     await sending;
     const replay={op:"result",id:job.id,task:job.task,attempt:job.attempt,timeline:state.timeline,
-      value:{text:agreed,refs:[],narrativeChoice:"accept"},mode:"model",narrative:true};
+      value:{text:agreed,refs:[],narrativeChoice:"accept"},mode:"model",narrative:mioReadProtocol};
     command(e,"interaction.work",replay);
     const restored=town.restore(save(e));
     const after=interactionView(restored);
@@ -129,7 +150,7 @@ test("过期的答应不得排约；迟到结果重新递交后读档仍未接�
 });
 
 test("人物判定接入真实邀约：递交前无约，答应、进行、完成及跨日读档各有不同回执",async()=>{
-  const t=officialTown(), e=t.start(undefined,true);
+  const t=officialTown({narrativeReadCandidate:true}), e=t.start(undefined,true);
   e.advanceVirtual(60*minute);
   const seen:TaskRequest[]=[];
   function bind(engine:typeof e) {
@@ -164,6 +185,29 @@ test("人物判定接入真实邀约：递交前无约，答应、进行、完�
   assert.ok(chain);
   const slot=storyView(e).active[chain]?.slot;
   assert.ok(slot);
+  const historical=save(e);
+  const historicText="好啊，等写完作业我就去图书馆看一会儿。";
+  const past=historical.world.attributes["interaction.world"] as InteractionState;
+  past.turns[entry.id]!.reply!.text=historicText;
+  past.memories.lead!.find(m=>m.original===entry.id&&m.source==="reply")!.text="我说："+historicText;
+  for (const event of historical.journal) {
+    if(event.kind!=="behavior"||event.id!=="interaction.work")continue;
+    const work=event.payload as {op?:string;id?:string;narrative?:unknown;value?:{text?:string}};
+    if(work.op!=="result"||work.narrative!==mioReadProtocol)continue;
+    work.narrative=true;
+    if(work.id==="v-"+entry.id)work.value!.text=historicText;
+  }
+  const reopened=officialTown().restore(historical);
+  assert.deepEqual(reopened.snapshot(),historical);
+  assert.equal(storyView(reopened).facts.filter(f=>f.chain===chain&&f.kind==="accept").length,1);
+  assert.equal(storyView(reopened).facts.filter(f=>f.chain===chain&&f.kind==="done").length,0);
+  // Current receipts do not get grandfathered just because a manipulated save contains the same old words.
+  const invalidNew=structuredClone(historical);
+  for(const event of invalidNew.journal)if(event.kind==="behavior"&&event.id==="interaction.work"){
+    const work=event.payload as {narrative?:unknown};
+    if(work.narrative===true)work.narrative=mioReadProtocol;
+  }
+  assert.throws(()=>officialTown().restore(invalidNew),/实送选择/u);
   // One already-consumed expression result must not schedule a second appointment.
   const acceptedWork=e.historyTail(e.historySize).find(h=>h.id==="interaction.work"&&
     (h.payload as {op?:string;id?:string}).op==="result"&&(h.payload as {id?:string}).id==="v-"+entry.id);
@@ -190,7 +234,7 @@ test("人物判定接入真实邀约：递交前无约，答应、进行、完�
 });
 
 test("拒绝不入账；合法旧存档补空审批槽；审批只能绑定两次亲历并在生效后更新正文",async()=>{
-  const t=officialTown(), e=t.start(undefined,true);
+  const t=officialTown({narrativeReadCandidate:true}), e=t.start(undefined,true);
   e.advanceVirtual(60*minute);
   const s=bindMioSession(e,t);
   try{

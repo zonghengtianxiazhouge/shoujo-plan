@@ -33,6 +33,7 @@ export type MemoryPolicy = { halfLifeDays: number; reinforcement: number; candid
   strengthWeight: number; relevanceWeight: number; maxChance: number };
 export type InteractionOptions = {
   readonly narrativeCard?: boolean;
+  readonly narrativeReadCandidate?: boolean;
   narrativeReadInvite?: RegExp;
   readonly appraisalRules?: typeof experimentalAppraisal;
   readonly languageRules?: ExpressionMode;
