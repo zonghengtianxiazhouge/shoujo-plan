@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "planVersion": "1.0",
-  "branch": "codex/r-series-integration",
-  "baseSha": "7dcba8e19500e06560dc995790d44dc0d766f1c0",
+  "branch": "codex/r6-01-foundations",
+  "baseSha": "3b73e1998fbb7baef7ccd3f2c9164487f1ca0e6c",
   "runBudget": { "stage": "local", "networkModelRequests": 0, "newPurchaseOrSubscription": false },
   "tasks": [
     {
@@ -15,6 +15,19 @@
       "overall": "review_ready",
       "evidence_refs": ["research/r-integrated/evidence/boot-01.json", "research/r-integrated/evidence/boot-01-followup.json"],
       "blocked_by": []
+    },
+    {
+      "id": "R6-01",
+      "implementation": "implemented",
+      "engineering": "passed",
+      "model": "not_applicable",
+      "human": "not_applicable",
+      "review": "ready",
+      "overall": "review_ready",
+      "evidence_refs": ["docs/architecture/r-series-foundations.md", "research/r-integrated/commit-browser.mjs", "tests/r-series-call-budget.test.ts"],
+      "downstream": ["R2-01 角色任务的证据和权限接入", "R3-01 真实邀约使用持久写入门", "R6-04 真实请求与虚拟日预算"],
+      "review_followup": "Dot 在前一版本检出旧页回执越过权威检查点；已实机复现并修复，待 Dot 复核新版。",
+      "next_action": "R2-01 完整历史投影；保留默认旧路径"
     }
   ],
   "blockers": {}
