@@ -10,19 +10,45 @@ const manifest=JSON.parse(await readFile(join(capture,"manifest.json"),"utf8"));
 const expected=manifest.conditions.length*manifest.arms.length*manifest.repetitions;
 const relevant=rows.filter(r=>manifest.arms.includes(r.arm));
 if(relevant.length!==expected)throw Error(`只读到 ${relevant.length}/${expected} 条；完成批次再生成盲稿`);
-const target=new Map(relevant.filter(x=>x.arm===baseline).map(x=>[x.scene+"/"+x.n,x]));
+const continuous=["scripts","long","continuation"].includes(manifest.stage);
+const sceneKey=x=>x.scene+"/"+x.n;
+const target=new Map(relevant.filter(x=>x.arm===baseline).map(x=>[sceneKey(x),x]));
 const pairs=relevant.filter(x=>x.arm!==baseline).map(x=>{
-  const control=target.get(x.scene+"/"+x.n);
+  const control=target.get(sceneKey(x));
   if(!control)throw Error("找不到同条件基准");
-  return randomInt(2)?[control,x]:[x,control];
+  return [[control],[x]];
 });
+if(continuous){
+  pairs.length=0;
+  const tracks=new Map();
+  for(const row of relevant){
+    const group=[row.cluster??row.scene,row.n,row.arm].join("/");
+    const id=manifest.stage==="scripts"?group:[manifest.stage,row.n,row.arm].join("/");
+    const collection=tracks.get(id)??[];
+    collection.push(row);tracks.set(id,collection);
+  }
+  for(const rows of tracks.values()){
+    const sample=rows[0];
+    if(sample.arm===baseline)continue;
+    rows.sort((a,b)=>a.at-b.at||Number(a.scene.split("-").at(-1))-Number(b.scene.split("-").at(-1)));
+    pairs.push([rows.map(row=>target.get(sceneKey(row))),rows]);
+  }
+}
+for(const pair of pairs)if(randomInt(2))pair.reverse();
 for(let i=pairs.length-1;i>0;i--){const j=randomInt(i+1);[pairs[i],pairs[j]]=[pairs[j],pairs[i]];}
 const key={}, body=[], rubric=[];
 const status=t=>t.reply?.text??(t.silence?"（角色选择沉默）":"（没有送达；另计技术结果）");
-for(const [a,b] of pairs){
+const packets=new Map((await readFile(join(capture,"packets.jsonl"),"utf8")).trim().split(/\r?\n/u).map(JSON.parse).map(r=>[r.id,r]));
+const setting=t=>t.state.profile?.slice(5,11).join("；")??"未生成表达处境";
+const context=t=>(packets.get(t.ids.find(id=>id.endsWith(".express")))?.data.recent??[]).map(row=>
+  [row.when,row.player?"玩家："+row.player:"",row.reply?"澪："+row.reply:""].filter(Boolean).join("　")).join("\n\n");
+const transcript=rows=>rows.map(t=>`- 玩家：${t.text}\n  - 处境：${setting(t)}\n  - 澪：${status(t)}`).join("\n");
+for(const [left,right] of pairs){
   const id=randomBytes(6).toString("hex");
-  key[id]=[a.id,b.id];
-  body.push(`## ${id}\n\n玩家：${a.text}\n\n场景：${a.state.profile?.slice(5,11).join("；")??"未生成表达处境"}\n\n左：${status(a)}\n\n右：${status(b)}\n`);
+  const [a]=left,[b]=right;
+  key[id]=[left.map(row=>row.id),right.map(row=>row.id)];
+  body.push(continuous?`## ${id}\n\n### 左\n\n${transcript(left)}\n\n### 右\n\n${transcript(right)}\n`:
+    `## ${id}\n\n玩家：${a.text}\n\n场景：${setting(a)}\n\n${context(a)?'先前实际交流：\n\n'+context(a)+'\n\n':''}左：${status(a)}\n\n右：${status(b)}\n`);
   rubric.push({id,choice:null,left:Array(5).fill(null),right:Array(5).fill(null),hardFailureLeft:null,hardFailureRight:null,note:""});
 }
 await mkdir(output);
