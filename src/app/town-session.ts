@@ -19,11 +19,14 @@ import { assertGoalRestore } from "../story/goal-restore.ts";
 import { storyView } from "../story/runtime.ts";
 import type { InteractionOptions } from "../interaction/types.ts";
 import { mioCorpusV1, mioCorpusV2, mioDossierV1 } from "../content/town/mio-language.ts";
+import { townExperienceAppraisals } from "../content/town/experience-appraisals.ts";
+import { experimentalAppraisal } from "../interaction/appraisal.ts";
 
-export function officialTown({languageRevision=2,...experiment}:
-  Pick<InteractionOptions,"appraisalRules"|"languageRules"> & {languageRevision?:1|2} = {}) {
+export function officialTown({languageRevision=2,rSeriesAppraisal=false,...experiment}:
+  Pick<InteractionOptions,"appraisalRules"|"languageRules"> & {languageRevision?:1|2;rSeriesAppraisal?:boolean} = {}) {
   const life = townLife();
-  const options = {...interactionOptions(),...experiment};
+  const options:InteractionOptions = {...interactionOptions(),...experiment,
+    ...(rSeriesAppraisal ? { appraisalRules:experimentalAppraisal,rSeriesAppraisals:townExperienceAppraisals } : {})};
   options.cards = townCards;
   if (options.languageRules) {
     const contextVersion = options.languageRules==="profile" ? 1 : languageRevision;

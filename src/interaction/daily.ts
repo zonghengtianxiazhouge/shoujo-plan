@@ -14,8 +14,10 @@ import { isImpressionExchange, remember } from "./memory.ts";
 import { confideTopic, shareTopic } from "./relationship.ts";
 import { freezeStoryFrame } from "./story-planner.ts";
 import { CALENDAR, stateOf, storeState } from "./state.ts";
+import { appraiseExperiences } from "./lived-appraisal.ts";
 
-export function recordClaims(s: InteractionState, life: LifeConfig, config: InteractionOptions, story: StoryState, first: number) {
+export function recordClaims(s: InteractionState, life: LifeConfig, config: InteractionOptions, story: StoryState, first: number,
+  ctx?:SimulationContext) {
   const added = story.observations.slice(first);
   const counts = new Map<string, number>();
   for (const o of story.observations.slice(0, first)) counts.set(o.observer, (counts.get(o.observer) ?? 0) + 1);
@@ -27,6 +29,7 @@ export function recordClaims(s: InteractionState, life: LifeConfig, config: Inte
     remember(s, o.observer, o.at, "claim", `k-${n}`, channel + "：" + (config.claims[o.tag] ?? o.tag),
       o.channel === "experienced" ? .65 : .4);
   }
+  if (ctx && config.rSeriesAppraisals) appraiseExperiences(s,life,config,ctx,story,first);
 }
 
 export function closeDay(life: LifeConfig, config: InteractionOptions, ctx: SimulationContext, story: StoryState) {

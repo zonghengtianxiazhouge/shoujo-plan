@@ -23,6 +23,7 @@ import type { InteractionOptions, InteractionState, Job, Mode } from "./types.ts
 import { appraisalCue, experimentalAppraisal } from "./appraisal.ts";
 import type { AppraisalFallback } from "./appraisal.ts";
 import { canKeepSilent, compileExpression, initiativeRefs } from "./expression-context.ts";
+import { experienceCues } from "./lived-appraisal.ts";
 
 export function packet(s: InteractionState, config: InteractionOptions, j: Job, engine?: SimulationEngine): ModelInput {
   const task = j.task;
@@ -34,8 +35,10 @@ export function packet(s: InteractionState, config: InteractionOptions, j: Job, 
   if (task === "daily") {
     const page = s.pages[j.owner]!;
     const frame = config.actorClaimView ? speakerFrame(s,config,page.frame,page.actor,(page.day+1)*DAY_MS-1,engine) : page.frame;
+    const lived=config.rSeriesAppraisals ? experienceCues(s,page.actor,frame.evidence,engine,(page.day+1)*DAY_MS-1) : [];
     return { task, data: { day: new Date(page.day * DAY_MS).toISOString().slice(0, 10),
       profile: frame.profile, evidence: frame.evidence, ...(config.actorClaimView ? {speakerKnowledge:1} : {}),
+      ...(lived.length ? {experienceCues:lived} : {}),
       ...(page.goalMenu ? {goalMenu:page.goalMenu} : {}) } };
   }
   const t = s.turns[j.owner]!;
@@ -47,12 +50,16 @@ export function packet(s: InteractionState, config: InteractionOptions, j: Job, 
   // does not alter trust or the expression clause available at the time.
   const profile = card ? dialogueProfile(card,frame.profile) : [...frame.profile];
   if (config.actorClaimView) profile[8]=visible.profile[8]!;
-  const reaction = t.receipt?.appraisal && appraisalCue(t.receipt.appraisal);
+  const read=t.receipt?.appraisal;
+  const reaction=read && (config.rSeriesAppraisals && read.dimensions.conflicting && read.dimensions.pressure>0
+    ? "听出了一点关心，也不喜欢被替自己决定。" : appraisalCue(read));
+  const lived=config.rSeriesAppraisals ? experienceCues(s,t.actor,visible.evidence,engine,j.created) : [];
   return { task, data: compileExpression(config,t,{ ...visible, profile,
     ...speechInput(t.input, t.choice || t.receipt?.chain ? undefined : t.receipt?.scope),
     ...(config.actorClaimView ? {speakerKnowledge:1} : {}),
     topic:config.actorClaimView ? conversationTopic(t.topic) : t.topic,
     receipt:t.receipt?.disposition ?? (config.actorClaimView ? "主动开口" : "主动与神明说话"),
+    ...(lived.length ? {experienceCues:lived} : {}),
     ...(reaction ? {appraisalCue:reaction} : {}) },
     config.languageEditions?.[t.actor]?.contextVersion===2 ? initiativeRefs(s,t,j.created) : []) };
 }

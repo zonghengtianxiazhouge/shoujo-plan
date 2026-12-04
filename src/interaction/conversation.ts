@@ -22,6 +22,7 @@ import { isListeningReply, recentConfidence, settleListening } from "./relations
 import { PREPARE, WAKE } from "./state.ts";
 import { newJob } from "./types.ts";
 import type { Choice, InteractionOptions, InteractionState, Turn } from "./types.ts";
+import { appraisalIdentity, assessedEvent } from "./lived-appraisal.ts";
 
 const key = (v: unknown) => shortText(identifier(v), 80);
 export function playerChoice(life: LifeConfig, config: InteractionOptions, raw: Json | undefined, actor: string): Choice | null {
@@ -98,7 +99,7 @@ function handleChoice(life: LifeConfig, config: InteractionOptions, ctx: Simulat
     applyStoryInput(life, ctx, { op: "tell", request, actor: who, to: pick.to, observation: known.id });
     const changed = ctx.getAttribute(STORY) as StoryState;
     if (changed.nextObservation === story.nextObservation) return "对方先前已收到，本次未重复送达。";
-    recordClaims(s, life, config, changed, story.nextObservation);
+    recordClaims(s, life, config, changed, story.nextObservation,ctx);
     return "这条消息已经转述给对方。";
   }
   const draft = json(config.offers[pick.key]);
@@ -145,6 +146,9 @@ export function settleHeard(life: LifeConfig, config: InteractionOptions, ctx: S
   const importance = experimental ? .2 + Math.max(moodWeight+trustWeight,.45*appraisal.importance) + extra :
     .2 + moodWeight + trustWeight + extra;
   remember(s, turn.actor, ctx.nowMs, "heard", turn.id, "神明原话：" + turn.input, importance);
+  if (config.rSeriesAppraisals) ctx.note(assessedEvent,json({version:1,
+    key:appraisalIdentity(s.timeline,turn.actor,turn.id,"inbound"),stream:"inbound",actor:turn.actor,
+    learnedAt:ctx.nowMs,appliedAt:ctx.nowMs,source,ref:turn.id,appraisal,moodChange:actual,trustChange:delta}));
   // The P3 choice timer registered above precedes this event at the same instant.
   ctx.scheduleAt(ctx.nowMs, PREPARE, turn.id);
 }

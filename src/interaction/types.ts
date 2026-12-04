@@ -5,6 +5,7 @@ import type { Diary, Evidence, Meaning, Task, Voice } from "../model/language.ts
 import type { Json } from "../core/json.ts";
 import type { EnhancedAppraisal, experimentalAppraisal } from "./appraisal.ts";
 import type { ExpressionMode, LanguageEdition } from "./expression-context.ts";
+import type { ExperienceRules } from "./lived-appraisal.ts";
 
 export type Memory = { ref: string; actor: string; timeline: string; at: number; source: "claim" | "activity" | "heard" | "reply" | "summary";
   original: string; text: string; importance: number; strength: number; lastRecall: number | null };
@@ -33,6 +34,7 @@ export type MemoryPolicy = { halfLifeDays: number; reinforcement: number; candid
   strengthWeight: number; relevanceWeight: number; maxChance: number };
 export type InteractionOptions = {
   readonly appraisalRules?: typeof experimentalAppraisal;
+  rSeriesAppraisals?: ExperienceRules;
   readonly languageRules?: ExpressionMode;
   languageEditions?: Readonly<Record<string,LanguageEdition>>;
   storyPlanner?: StoryPlanner;

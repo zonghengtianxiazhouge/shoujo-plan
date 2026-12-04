@@ -8,3 +8,6 @@
 {"task_id":"R6-01","acceptance_id":"AC-08","gate":"engineering","status":"partial","evidence":"tests/r-series-commit.test.ts","coverage":"检查点里的唯一收据与重试；未接真实邀约"}
 {"task_id":"R6-01","acceptance_id":"AC-14","gate":"engineering","status":"partial","evidence":"research/r-integrated/commit-browser.mjs","coverage":"实际 IndexedDB 竞争和双页切换世界后重验（不同/相同时间线 ID）；保持同档重开幂等；未接正式 UI"}
 {"task_id":"R6-01","acceptance_id":"AC-30","gate":"engineering","status":"partial","evidence":"tests/r-series-call-budget.test.ts","coverage":"根与波次账、重启、截止、实际和预占计量；尚未绑定真实调度和观察"}
+{"task_id":"R1-01","acceptance_id":"AC-08","gate":"engineering","status":"partial","evidence":"tests/r-series-appraisal.test.ts","coverage":"隔离快照上的真实入站结算验证持久门、原过期重交、异载荷冲突、他线拒绝；真实邀约与正式 UI 留下游。"}
+{"task_id":"R1-01","acceptance_id":"AC-09","gate":"engineering","status":"partial","evidence":"tests/r1-appraisal.test.ts","coverage":"固定回执的不同关系/当前心境、关心与施压和转述隔离；#56 有效信念、含糊玩笑与真人/模型门在 R1-02。"}
+{"task_id":"R1-01","acceptance_id":"AC-10","gate":"engineering","status":"partial","evidence":"tests/r-series-appraisal.test.ts","coverage":"双来源的本人评价、出站超时/恢复、同根重复、合法回想不重复应用，将伪造他人来源拒于读档；未接正式预约。"}
