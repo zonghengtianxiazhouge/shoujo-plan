@@ -86,7 +86,8 @@ async function comparison(scene,rep) {
   let hearing;
   for (const arm of preset?.arms ?? ["C"]) {
     const enhanced=arm!=="A1" && arm!=="A2";
-    const town=officialTown(enhanced?{appraisalRules:experimentalAppraisal}:{});
+    // Both R1 arms compare appraisal only, using the same historical dialogue protocol.
+    const town=officialTown({narrativeCard:false,...(enhanced?{appraisalRules:experimentalAppraisal}:{})});
     const engine=town.start(seed,true);
     engine.advanceVirtual(offsetMinutes*60000);
     command(engine,BEGIN,{id:"r1-turn",actor:scene.actor,input:scene.input});
