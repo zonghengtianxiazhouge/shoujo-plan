@@ -17,10 +17,12 @@ const options = {
   charset: "utf8",
 };
 await mkdir("dist/debug", { recursive: true });
+await mkdir("dist/r23", { recursive: true });
 const life = process.argv.includes("--3d");
 for (const [entry, page, target] of [
   ["src/app/entry.ts", "../src/player/index.html", "dist/index.html"],
   ["src/app/browser.ts", "../src/app/index.html", "dist/debug/index.html"],
+  ["src/app/persona-v2-entry.ts", "../src/player/index.html", "dist/r23/index.html"],
   ...(life ? [
     ["src/life3d/entry.ts", "../src/player/index.html", "dist/life.html"],
     ["src/life3d/studio.ts", "../src/life3d/studio.html", "dist/studio.html"],

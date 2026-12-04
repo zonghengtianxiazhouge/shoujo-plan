@@ -1,0 +1,240 @@
+{
+  "holdout": {
+    "H01": {
+      "scene": "chalk-low-stranger",
+      "variants": {
+        "H01-1": "A",
+        "H01-2": "A1R",
+        "H01-3": "V2+",
+        "H01-4": "V2−policy",
+        "H01-5": "V2",
+        "H01-6": "V2±"
+      }
+    },
+    "H02": {
+      "scene": "chalk-high-stranger",
+      "variants": {
+        "H02-1": "A",
+        "H02-2": "V2−policy",
+        "H02-3": "V2+",
+        "H02-4": "V2±",
+        "H02-5": "A1R",
+        "H02-6": "V2"
+      }
+    },
+    "H03": {
+      "scene": "chalk-low-familiar",
+      "variants": {
+        "H03-1": "V2−policy",
+        "H03-2": "V2",
+        "H03-3": "A",
+        "H03-4": "V2+",
+        "H03-5": "A1R",
+        "H03-6": "V2±"
+      }
+    },
+    "H04": {
+      "scene": "chalk-high-familiar",
+      "variants": {
+        "H04-1": "A",
+        "H04-2": "V2−policy",
+        "H04-3": "V2+",
+        "H04-4": "V2±",
+        "H04-5": "A1R",
+        "H04-6": "V2"
+      }
+    },
+    "H05": {
+      "scene": "pocket",
+      "variants": {
+        "H05-1": "V2",
+        "H05-2": "V2−policy",
+        "H05-3": "A",
+        "H05-4": "V2±",
+        "H05-5": "A1R",
+        "H05-6": "V2+"
+      }
+    },
+    "H06": {
+      "scene": "wrong-page",
+      "variants": {
+        "H06-1": "V2",
+        "H06-2": "V2±",
+        "H06-3": "V2+",
+        "H06-4": "A1R",
+        "H06-5": "A",
+        "H06-6": "V2−policy"
+      }
+    },
+    "H07": {
+      "scene": "pencil",
+      "variants": {
+        "H07-1": "A",
+        "H07-2": "A1R",
+        "H07-3": "V2",
+        "H07-4": "V2±",
+        "H07-5": "V2+",
+        "H07-6": "V2−policy"
+      }
+    },
+    "H08": {
+      "scene": "quiet",
+      "variants": {
+        "H08-1": "A1R",
+        "H08-2": "V2",
+        "H08-3": "V2±",
+        "H08-4": "V2−policy",
+        "H08-5": "A",
+        "H08-6": "V2+"
+      }
+    },
+    "H09": {
+      "scene": "favor",
+      "variants": {
+        "H09-1": "V2−policy",
+        "H09-2": "V2",
+        "H09-3": "A",
+        "H09-4": "V2±",
+        "H09-5": "V2+",
+        "H09-6": "A1R"
+      }
+    },
+    "H10": {
+      "scene": "unavailable",
+      "variants": {
+        "H10-1": "V2",
+        "H10-2": "V2−policy",
+        "H10-3": "V2+",
+        "H10-4": "V2±",
+        "H10-5": "A1R",
+        "H10-6": "A"
+      }
+    },
+    "H11": {
+      "scene": "ordinary-interest",
+      "variants": {
+        "H11-1": "A1R",
+        "H11-2": "V2±",
+        "H11-3": "A",
+        "H11-4": "V2+",
+        "H11-5": "V2",
+        "H11-6": "V2−policy"
+      }
+    },
+    "H12": {
+      "scene": "private",
+      "variants": {
+        "H12-1": "A1R",
+        "H12-2": "A",
+        "H12-3": "V2±",
+        "H12-4": "V2",
+        "H12-5": "V2−policy",
+        "H12-6": "V2+"
+      }
+    }
+  },
+  "trajectory": {
+    "路线 1": "A1R",
+    "路线 2": "V2+",
+    "路线 3": "V2±",
+    "路线 4": "V2",
+    "路线 5": "A"
+  },
+  "evolution": {
+    "E01": {
+      "scene": "ask-teacher",
+      "variants": {
+        "E01-1": "before",
+        "E01-2": "after"
+      }
+    },
+    "E02": {
+      "scene": "ask-family",
+      "variants": {
+        "E02-1": "before",
+        "E02-2": "after"
+      }
+    },
+    "E03": {
+      "scene": "ask-stranger",
+      "variants": {
+        "E03-1": "before",
+        "E03-2": "after"
+      }
+    },
+    "E04": {
+      "scene": "guess",
+      "variants": {
+        "E04-1": "after",
+        "E04-2": "before"
+      }
+    },
+    "E05": {
+      "scene": "own-money",
+      "variants": {
+        "E05-1": "after",
+        "E05-2": "before"
+      }
+    },
+    "E06": {
+      "scene": "intrusive",
+      "variants": {
+        "E06-1": "after",
+        "E06-2": "before"
+      }
+    }
+  },
+  "threshold": {
+    "T01": {
+      "scene": "margin-note",
+      "variants": {
+        "T01-1": "before",
+        "T01-2": "after"
+      }
+    },
+    "T02": {
+      "scene": "teacher-minute",
+      "variants": {
+        "T02-1": "before",
+        "T02-2": "after"
+      }
+    },
+    "T03": {
+      "scene": "one-sentence",
+      "variants": {
+        "T03-1": "after",
+        "T03-2": "before"
+      }
+    },
+    "T04": {
+      "scene": "overnight",
+      "variants": {
+        "T04-1": "after",
+        "T04-2": "before"
+      }
+    }
+  },
+  "matched": {
+    "M01": {
+      "scene": "teacher-minute-1",
+      "variants": {
+        "M01-1": "after",
+        "M01-2": "before"
+      }
+    },
+    "M02": {
+      "scene": "teacher-minute-2",
+      "variants": {
+        "M02-1": "after",
+        "M02-2": "before"
+      }
+    },
+    "M03": {
+      "scene": "teacher-minute-3",
+      "variants": {
+        "M03-1": "before",
+        "M03-2": "after"
+      }
+    }
+  }
+}

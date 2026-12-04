@@ -1,0 +1,4 @@
+local-*/
+*.console.log
+evidence/evolution/base-save.json
+evidence/evolution/evolved-save.json

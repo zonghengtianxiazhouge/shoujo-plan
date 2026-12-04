@@ -1,0 +1,44 @@
+{
+  "mode": "luna",
+  "suite": "matched",
+  "arms": [
+    "before",
+    "after"
+  ],
+  "scenes": [
+    {
+      "id": "teacher-minute-1",
+      "text": "老师办公室还有灯。你手上那道题也不是非今天问不可。要是进去只占她一分钟，你会去吗？",
+      "effect": "target"
+    },
+    {
+      "id": "teacher-minute-2",
+      "text": "老师办公室还有灯。你手上那道题也不是非今天问不可。要是进去只占她一分钟，你会去吗？",
+      "effect": "target"
+    },
+    {
+      "id": "teacher-minute-3",
+      "text": "老师办公室还有灯。你手上那道题也不是非今天问不可。要是进去只占她一分钟，你会去吗？",
+      "effect": "target"
+    }
+  ],
+  "seed": 20261206,
+  "control": {
+    "source57": "656825124791fe4ecd4170e2d78a6623569e6752",
+    "source58": "9e4b9567152324135b5c81ced9b0a29fef5fe249"
+  },
+  "sharedHearing": {
+    "from": "threshold/calls.jsonl",
+    "id": "teacher-minute.after.understand",
+    "roleResponse": "{\"items\":[{\"kind\":\"inform\",\"quote\":\"老师办公室还有灯\"},{\"kind\":\"suggest\",\"quote\":\"你手上那道题也不是非今天问不可\"},{\"kind\":\"ask\",\"quote\":\"要是进去只占她一分钟，你会去吗\"}],\"scope\":{\"personal\":[\"老师办公室还有灯\",\"你手上那道题也不是非今天问不可\",\"要是进去只占她一分钟，你会去吗\"] ,\"past\":[],\"outside\":[]}}"
+  },
+  "model": {
+    "model": "gpt-6-luna",
+    "reasoning": {
+      "effort": "xhigh"
+    }
+  },
+  "max_output_tokens": 4096,
+  "store": false,
+  "sample": "V2+ 13 条正例；V2± 同一批正例加 6 条反例"
+}

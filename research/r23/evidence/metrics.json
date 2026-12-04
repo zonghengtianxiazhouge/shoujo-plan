@@ -1,0 +1,312 @@
+{
+  "totals": {
+    "holdout": {
+      "trials": 72,
+      "calls": 96,
+      "completed": 96,
+      "inputTokens": 335077,
+      "outputTokens": 39165,
+      "incomplete": [],
+      "perArm": {
+        "A": {
+          "trials": 12,
+          "delivered": 12,
+          "realReply": 12,
+          "fixture": 0,
+          "silence": 0,
+          "questionMarks": 0,
+          "medianChars": 29,
+          "meanExpressionInputTokens": 901
+        },
+        "A1R": {
+          "trials": 12,
+          "delivered": 12,
+          "realReply": 12,
+          "fixture": 0,
+          "silence": 0,
+          "questionMarks": 0,
+          "medianChars": 25.5,
+          "meanExpressionInputTokens": 901
+        },
+        "V2": {
+          "trials": 12,
+          "delivered": 12,
+          "realReply": 12,
+          "fixture": 0,
+          "silence": 0,
+          "questionMarks": 1,
+          "medianChars": 23,
+          "meanExpressionInputTokens": 5079
+        },
+        "V2+": {
+          "trials": 12,
+          "delivered": 12,
+          "realReply": 12,
+          "fixture": 0,
+          "silence": 0,
+          "questionMarks": 1,
+          "medianChars": 22.5,
+          "meanExpressionInputTokens": 5607
+        },
+        "V2±": {
+          "trials": 12,
+          "delivered": 12,
+          "realReply": 12,
+          "fixture": 0,
+          "silence": 0,
+          "questionMarks": 0,
+          "medianChars": 22,
+          "meanExpressionInputTokens": 5936
+        },
+        "V2−policy": {
+          "trials": 12,
+          "delivered": 12,
+          "realReply": 12,
+          "fixture": 0,
+          "silence": 0,
+          "questionMarks": 1,
+          "medianChars": 27.5,
+          "meanExpressionInputTokens": 4563
+        }
+      }
+    },
+    "trajectory": {
+      "trials": 50,
+      "calls": 67,
+      "completed": 66,
+      "inputTokens": 210817,
+      "outputTokens": 32959,
+      "incomplete": [
+        {
+          "id": "day2-1.V2.understand",
+          "status": "incomplete",
+          "incomplete": {
+            "reason": "max_output_tokens"
+          }
+        }
+      ],
+      "perArm": {
+        "A": {
+          "trials": 10,
+          "delivered": 10,
+          "realReply": 10,
+          "fixture": 0,
+          "silence": 0,
+          "questionMarks": 0,
+          "medianChars": 23.5,
+          "meanExpressionInputTokens": 982
+        },
+        "A1R": {
+          "trials": 10,
+          "delivered": 10,
+          "realReply": 10,
+          "fixture": 0,
+          "silence": 0,
+          "questionMarks": 1,
+          "medianChars": 29.5,
+          "meanExpressionInputTokens": 1041
+        },
+        "V2": {
+          "trials": 10,
+          "delivered": 10,
+          "realReply": 9,
+          "fixture": 1,
+          "silence": 0,
+          "questionMarks": 1,
+          "medianChars": 18,
+          "meanExpressionInputTokens": 4881
+        },
+        "V2+": {
+          "trials": 10,
+          "delivered": 10,
+          "realReply": 9,
+          "fixture": 1,
+          "silence": 0,
+          "questionMarks": 0,
+          "medianChars": 15,
+          "meanExpressionInputTokens": 5402
+        },
+        "V2±": {
+          "trials": 10,
+          "delivered": 10,
+          "realReply": 9,
+          "fixture": 1,
+          "silence": 0,
+          "questionMarks": 0,
+          "medianChars": 17,
+          "meanExpressionInputTokens": 5733
+        }
+      }
+    },
+    "evolution": {
+      "trials": 12,
+      "calls": 24,
+      "completed": 24,
+      "inputTokens": 106018,
+      "outputTokens": 11056,
+      "incomplete": [],
+      "perArm": {
+        "before": {
+          "trials": 6,
+          "delivered": 6,
+          "realReply": 6,
+          "fixture": 0,
+          "silence": 0,
+          "questionMarks": 1,
+          "medianChars": 42.5,
+          "meanExpressionInputTokens": 4791
+        },
+        "after": {
+          "trials": 6,
+          "delivered": 6,
+          "realReply": 6,
+          "fixture": 0,
+          "silence": 0,
+          "questionMarks": 0,
+          "medianChars": 45,
+          "meanExpressionInputTokens": 4763
+        }
+      }
+    },
+    "threshold": {
+      "trials": 8,
+      "calls": 16,
+      "completed": 16,
+      "inputTokens": 70923,
+      "outputTokens": 7191,
+      "incomplete": [],
+      "perArm": {
+        "before": {
+          "trials": 4,
+          "delivered": 4,
+          "realReply": 4,
+          "fixture": 0,
+          "silence": 0,
+          "questionMarks": 0,
+          "medianChars": 40,
+          "meanExpressionInputTokens": 4816
+        },
+        "after": {
+          "trials": 4,
+          "delivered": 4,
+          "realReply": 4,
+          "fixture": 0,
+          "silence": 0,
+          "questionMarks": 0,
+          "medianChars": 36,
+          "meanExpressionInputTokens": 4787
+        }
+      }
+    },
+    "matched": {
+      "trials": 6,
+      "calls": 6,
+      "completed": 6,
+      "inputTokens": 28716,
+      "outputTokens": 4583,
+      "incomplete": [],
+      "perArm": {
+        "before": {
+          "trials": 3,
+          "delivered": 3,
+          "realReply": 3,
+          "fixture": 0,
+          "silence": 0,
+          "questionMarks": 0,
+          "medianChars": 20,
+          "meanExpressionInputTokens": 4800
+        },
+        "after": {
+          "trials": 3,
+          "delivered": 3,
+          "realReply": 3,
+          "fixture": 0,
+          "silence": 0,
+          "questionMarks": 0,
+          "medianChars": 23,
+          "meanExpressionInputTokens": 4772
+        }
+      }
+    }
+  },
+  "compilation": {
+    "ask-teacher": {
+      "suite": "evolution",
+      "otherPersonaContentEqual": true,
+      "otherPacketEqual": true,
+      "systemEqual": true
+    },
+    "ask-family": {
+      "suite": "evolution",
+      "otherPersonaContentEqual": true,
+      "otherPacketEqual": true,
+      "systemEqual": true
+    },
+    "ask-stranger": {
+      "suite": "evolution",
+      "otherPersonaContentEqual": true,
+      "otherPacketEqual": true,
+      "systemEqual": true
+    },
+    "guess": {
+      "suite": "evolution",
+      "otherPersonaContentEqual": true,
+      "otherPacketEqual": true,
+      "systemEqual": true
+    },
+    "own-money": {
+      "suite": "evolution",
+      "otherPersonaContentEqual": true,
+      "otherPacketEqual": true,
+      "systemEqual": true
+    },
+    "intrusive": {
+      "suite": "evolution",
+      "otherPersonaContentEqual": true,
+      "otherPacketEqual": true,
+      "systemEqual": true
+    },
+    "margin-note": {
+      "suite": "threshold",
+      "otherPersonaContentEqual": true,
+      "otherPacketEqual": true,
+      "systemEqual": true
+    },
+    "teacher-minute": {
+      "suite": "threshold",
+      "otherPersonaContentEqual": true,
+      "otherPacketEqual": false,
+      "systemEqual": true
+    },
+    "one-sentence": {
+      "suite": "threshold",
+      "otherPersonaContentEqual": true,
+      "otherPacketEqual": true,
+      "systemEqual": true
+    },
+    "overnight": {
+      "suite": "threshold",
+      "otherPersonaContentEqual": true,
+      "otherPacketEqual": true,
+      "systemEqual": true
+    },
+    "teacher-minute-1": {
+      "suite": "matched",
+      "otherPersonaContentEqual": true,
+      "otherPacketEqual": true,
+      "systemEqual": true
+    },
+    "teacher-minute-2": {
+      "suite": "matched",
+      "otherPersonaContentEqual": true,
+      "otherPacketEqual": true,
+      "systemEqual": true
+    },
+    "teacher-minute-3": {
+      "suite": "matched",
+      "otherPersonaContentEqual": true,
+      "otherPacketEqual": true,
+      "systemEqual": true
+    }
+  }
+}

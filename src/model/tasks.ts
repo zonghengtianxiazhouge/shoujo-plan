@@ -71,7 +71,8 @@ function visibleInitiative(data:ModelInput["data"]) {
   return {...out,...fields};
 }
 
-export function requestFor(config: ModelConfig, input: ModelInput): TaskRequest {
+export type SystemRenderer = (data:ModelInput["data"], original:string) => string;
+export function requestFor(config: ModelConfig, input: ModelInput, render?:SystemRenderer): TaskRequest {
   const revision = config.recordedPromptRevision;
   const instructions = revision ? {...currentInstructions,daily:revision.daily} : currentInstructions;
   const personaInstructions = revision?.persona ?? currentPersonaInstructions;
@@ -94,10 +95,10 @@ export function requestFor(config: ModelConfig, input: ModelInput): TaskRequest 
       (data.fictionalExamples ? " fictionalExamples 是没发生过的虚构片段，只借表达方法，不照抄或把片段当回忆。" : "") +
       (data.expressionIntent ? " expressionIntent 是并存、可能相反的表达倾向，不是命令，也不必在对白中逐项表现。想结束可以简短收住。" : "") +
       (data.mayKeepSilent === true ? ' 如果此刻确实一句也不想说，可以只返回 {"silence":true}。' : "") : appraised;
-  const prompt = JSON.stringify(data);
+  const prompt = JSON.stringify(data), effective = render?.(data,system) ?? system;
   // UTF-8 bytes conservatively bound content tokens. Reserve an envelope allowance.
-  if (new TextEncoder().encode(system + prompt).length + 64 > settings.inputBudget) throw new Error("输入超过上下文预算");
-  return { ...input, data, system, prompt, settings };
+  if (new TextEncoder().encode(effective + prompt).length + 64 > settings.inputBudget) throw new Error("输入超过上下文预算");
+  return { ...input, data, system:effective, prompt, settings };
 }
 
 /** Fit the outgoing copy only. A frozen frame remains byte-for-byte replayable. */

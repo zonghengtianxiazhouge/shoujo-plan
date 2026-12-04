@@ -1,0 +1,55 @@
+{
+  "request": {
+    "model": "gpt-6-luna",
+    "reasoning": {
+      "effort": "xhigh"
+    },
+    "store": false,
+    "max_output_tokens": 256,
+    "input": "只回复：收到。"
+  },
+  "http": 200,
+  "id": "resp_0af6a1afcdc91436016b1232267ad087d0abd445df6580739d",
+  "model": "gpt-6-luna",
+  "reasoning": {
+    "context": "all_turns",
+    "effort": "xhigh",
+    "mode": "standard",
+    "summary": null
+  },
+  "status": "completed",
+  "output": [
+    {
+      "content": [
+        {
+          "annotations": [],
+          "logprobs": [],
+          "text": "收到。",
+          "type": "output_text"
+        }
+      ],
+      "id": "msg_0af6a1afcdc91436016b123226c3b487d0af7bc51b1b7b4c17",
+      "phase": "final_answer",
+      "role": "assistant",
+      "status": "completed",
+      "type": "message"
+    }
+  ],
+  "usage": {
+    "input_tokens": 11,
+    "input_tokens_details": {
+      "cache_write_tokens": 0,
+      "cache_write_tokens_details": {
+        "ttl_12h_tokens": 0,
+        "ttl_30m_tokens": 0
+      },
+      "cached_tokens": 0
+    },
+    "output_tokens": 6,
+    "output_tokens_details": {
+      "reasoning_tokens": 0
+    },
+    "total_tokens": 17
+  },
+  "error": null
+}

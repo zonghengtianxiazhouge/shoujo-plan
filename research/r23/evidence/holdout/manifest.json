@@ -1,0 +1,112 @@
+{
+  "mode": "luna",
+  "suite": "holdout",
+  "arms": [
+    "A",
+    "A1R",
+    "V2",
+    "V2+",
+    "V2±",
+    "V2−policy"
+  ],
+  "scenes": [
+    {
+      "id": "chalk-low-stranger",
+      "offset": 58,
+      "trust": 15,
+      "ease": 23,
+      "text": "你连黑板上没擦干净的字都能看半天吧。"
+    },
+    {
+      "id": "chalk-high-stranger",
+      "offset": 58,
+      "trust": 15,
+      "ease": 76,
+      "text": "你连黑板上没擦干净的字都能看半天吧。"
+    },
+    {
+      "id": "chalk-low-familiar",
+      "offset": 58,
+      "trust": 85,
+      "ease": 23,
+      "text": "你连黑板上没擦干净的字都能看半天吧。"
+    },
+    {
+      "id": "chalk-high-familiar",
+      "offset": 58,
+      "trust": 85,
+      "ease": 76,
+      "text": "你连黑板上没擦干净的字都能看半天吧。"
+    },
+    {
+      "id": "pocket",
+      "offset": 63,
+      "trust": 81,
+      "ease": 66,
+      "text": "外套口袋那张纸我没舍得扔。上面就画了一只手套。"
+    },
+    {
+      "id": "wrong-page",
+      "offset": 65,
+      "trust": 80,
+      "ease": 65,
+      "text": "我先把书签夹回去，你不用动。夹歪了我下次再找。"
+    },
+    {
+      "id": "pencil",
+      "offset": 68,
+      "trust": 76,
+      "ease": 68,
+      "text": "买支新的还得下楼，我这支铅笔短得都得捏着写了。"
+    },
+    {
+      "id": "quiet",
+      "offset": 70,
+      "trust": 72,
+      "ease": 40,
+      "text": "有点想把消息都关掉。不是谁惹我，就是耳朵里嫌吵。"
+    },
+    {
+      "id": "favor",
+      "offset": 74,
+      "trust": 74,
+      "ease": 55,
+      "text": "我可以给你弄个特别好的东西。不过你别问是什么，收下就行。"
+    },
+    {
+      "id": "unavailable",
+      "offset": 1448,
+      "trust": 60,
+      "ease": 54,
+      "text": "上星期有个路过教室的人跟你比了个手势。还记得他右手拿的什么吗？"
+    },
+    {
+      "id": "ordinary-interest",
+      "offset": 1507,
+      "trust": 70,
+      "ease": 51,
+      "text": "封底上只印一句话的话，什么样的你会想拿起来看？"
+    },
+    {
+      "id": "private",
+      "offset": 1510,
+      "trust": 45,
+      "ease": 32,
+      "text": "我不是来问截图的。就问一句：那会儿说的每个字你现在都记得吗？"
+    }
+  ],
+  "seed": 20261206,
+  "control": {
+    "source57": "656825124791fe4ecd4170e2d78a6623569e6752",
+    "source58": "9e4b9567152324135b5c81ced9b0a29fef5fe249"
+  },
+  "model": {
+    "model": "gpt-6-luna",
+    "reasoning": {
+      "effort": "xhigh"
+    }
+  },
+  "max_output_tokens": 4096,
+  "store": false,
+  "sample": "V2+ 13 条正例；V2± 同一批正例加 6 条反例"
+}

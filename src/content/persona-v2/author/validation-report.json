@@ -1,0 +1,19 @@
+{
+  "modules": 12,
+  "semantic_entries": 28,
+  "history_anchors": 7,
+  "relationship_anchors": 5,
+  "positive_examples": 40,
+  "negative_examples": 6,
+  "compiled_preview_unicode_chars": 7612,
+  "compiled_preview_chinese_chars": 6040,
+  "checks": [
+    "JSON Schema Draft 2020-12 (card, corpus entries, proposal)",
+    "unique semantic/anchor/source/corpus IDs and valid source references",
+    "valid birthday and existing local corpus/policy files",
+    "synthetic single-entry replacement: only the target entry and revision changed",
+    "old replaced description absent from new preview; new description present"
+  ],
+  "runtime_integrated": false,
+  "real_model_validated": false
+}

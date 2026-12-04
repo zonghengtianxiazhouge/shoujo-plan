@@ -62,8 +62,8 @@ export function officialTown({languageRevision=2,...experiment}:
     },
   });
   installTown(def.registry,life,(ctx,story,first)=>def.bridge.observed(ctx,life,story,first));
-  return { ...def, start(seed=townStart.seed, modern=false) {
-    const engine = startInteractionWorld(def.registry,{...townStart,seed});
+  return { ...def, start(seed=townStart.seed, modern=false, timeline?:string) {
+    const engine = startInteractionWorld(def.registry,{...townStart,seed},timeline);
     bootTown(engine,modern);
     return engine;
   }, restore(snapshot:EngineSnapshot) {
