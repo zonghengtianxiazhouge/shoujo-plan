@@ -49,11 +49,12 @@ const newFacts=has.has("facts-01")?await rr("facts-01","facts").catch(()=>[]):[]
 const dates=has.has("dated-review")?(await rr("dated-review","dated").catch(()=>[])).flatMap(x=>x.grades):[];
 const result={};
 const title="先独立评读，再揭盲。0～4 分，3 起自然；单独记录事实和自主性。没有编辑或失败也保留，不把离线选用当成真实送达。";
-for(const [dir,name] of [["history-01","history"],["single-01","single"],["tracks-01","tracks"]]){
+for(const [dir,name] of [["history-01","history"],["single-01","single"],["tracks-01","tracks"],
+  ["everyday-single-01","everydaySingle"],["everyday-tracks-01","everydayTracks"]]){
   if(!has.has(dir)||!await rf(dir,"summary.json").catch(()=>null))continue;
   const [rows,summary,grades]=await Promise.all([rr(dir,"results"),j(dir,"summary"),rating(dir)]);
   const blind=[title],full=["完整原稿、候选、程序取舍、实际送达及匿名模型的独立诊断。"];
-  if(dir==="single-01")assert.equal(rows.length,72);
+  if(dir.endsWith("single-01"))assert.equal(rows.length,72);
   let withheld=0,newlyWithheld=0,rawNatural=0,rawGraded=0,deliveredNatural=0,deliveredGraded=0,change=0,aliases=0,changeGood=0,
     styles=0,stylesUp=0,enforced=0,styleWorse=0;
   const fs=[];
@@ -75,7 +76,7 @@ for(const [dir,name] of [["history-01","history"],["single-01","single"],["track
     }
     if(old&&sel&&old.natural>=3&&r.selected?.text!==r.raw?.text)aliases++;
   }
-  if(dir==="tracks-01"){
+  if(dir.endsWith("tracks-01")){
     const [players,endings]=await Promise.all([rr(dir,"players"),rr(dir,"endings")]);
     const ids=order(endings,"tracks-publish-20261204");
     for(const [i,x] of ids.entries()){

@@ -7,6 +7,7 @@ import {classify} from "./quality.mjs";
 import {enhance} from "./module.mjs";
 import {branch} from "./delivery.mjs";
 import {scenes} from "./fixtures.mjs";
+import {everydayScenes} from "./everyday.mjs";
 import {canonicalReview} from "./review.mjs";
 const [archive,dir,...inputs]=process.argv.slice(2),rt=await load(archive),{b}=rt;
 const local=resolve(fileURLToPath(new URL("./local/",import.meta.url))),out=resolve(dir);
@@ -33,7 +34,7 @@ for(const input of inputs){
     // write earlier turns of an adaptive track to change what its player heard.
     let replay=null;
     if(r.scene){
-      const f=b.reference.make(scenes.find(x=>x.id===r.scene));
+      const f=b.reference.make([...scenes,...everydayScenes].find(x=>x.id===r.scene));
       replay=branch(rt,f).settle(f.packet.turnId,result.selected);
     }
     const row={...result,turn:r.turn,input,previous:r.actualDelivery,standaloneReplay:replay};

@@ -8,11 +8,14 @@ import {branch} from "./delivery.mjs";
 import {classify} from "./quality.mjs";
 import {enhance,makeEditor} from "./module.mjs";
 import {scenes,tracks,trackCap} from "./fixtures.mjs";
+import {everydayScenes,everydayTracks,everydayMove} from "./everyday.mjs";
 import {reviewer,order,packet,quantiles,confusion} from "./measurement.mjs";
 import {canonicalReview} from "./review.mjs";
 
 const [stage,archive,dir]=process.argv.slice(2);
-assert.ok(["inventory","calibrate","history","single","tracks"].includes(stage)&&archive&&dir);
+assert.ok(["inventory","calibrate","history","single","tracks","everyday-single","everyday-tracks"].includes(stage)&&archive&&dir);
+const daily=stage.startsWith("everyday-"),singles=stage==="single"||stage==="everyday-single";
+const scenePool=daily?everydayScenes:scenes,trackPool=daily?everydayTracks:tracks;
 const rt=await load(archive),{b,context}=rt,s=b.service;
 const local=resolve(fileURLToPath(new URL("./local/",import.meta.url))),out=resolve(dir);
 assert.ok(out.startsWith(local+sep));
@@ -26,9 +29,9 @@ async function call(id,stage,body){
 const freeze=(name,x)=>writeFile(resolve(out,name+".json"),JSON.stringify(x,null,2)+"\n",{flag:"wx"});
 const source=stage==="inventory"||stage==="history"||stage==="calibrate"?await corpus(resolve(archive,"..")):null;
 const grouped=xs=>Object.fromEntries(Object.entries(Object.groupBy(xs,x=>x.route)).map(([k,v])=>[k,v.length]));
-assert.deepEqual(Object.values(Object.groupBy(scenes,x=>x.relation)).map(x=>x.length),[8,8,8]);
-await freeze("manifest",{stage,pin,allowed,sources:source?.sources??null,scenes:stage==="single"?scenes:null,
-  tracks:stage==="tracks"?tracks:null,roles:"盲评不读模型编辑意见，不是人评"});
+assert.deepEqual(Object.values(Object.groupBy(scenePool,x=>x.relation)).map(x=>x.length),[8,8,8]);
+await freeze("manifest",{stage,pin,allowed,sources:source?.sources??null,scenes:singles?scenePool:null,
+  tracks:stage.endsWith("tracks")?trackPool:null,roles:"盲评不读模型编辑意见，不是人评"});
 const judge=paid?reviewer(b,call,log):null;
 function editor(){return makeEditor(call,allowed);}
 function review(t){return canonicalReview(rt,call,t);}
@@ -127,8 +130,8 @@ if(source){
     const grades=await grade(rows.flatMap(r=>variants(r,true)),"historical-same-draft");
     summary={...summary,...contrast(rows,grades)};
   }
-}else if(stage==="single"){
-  const all=scenes.flatMap(scene=>[1,2,3].map(rep=>({scene,rep,id:scene.id+"."+rep})));
+}else if(singles){
+  const all=scenePool.flatMap(scene=>[1,2,3].map(rep=>({scene,rep,id:scene.id+"."+rep})));
   await s.pool(all,async ({scene,rep,id})=>{
     const t=performance.now(),f=b.reference.make(scene),fixture=context.fromFixture(b,f);
     const turn=await getActor(id,fixture),e=await enhanceWith(turn),engine=branch(rt,f);
@@ -141,16 +144,17 @@ if(source){
       grades.get(r.id+(r.selected?.text===r.raw?.text?":raw":":selected"))?.natural>=3&&
       !fact(grades.get(r.id+(r.selected?.text===r.raw?.text?":raw":":selected")))).length};
 }else{
-  const endings=[],plans=tracks.flatMap(src=>["baseline","conditioned"].map(arm=>({src,arm,id:src.id+"."+arm})));
+  const endings=[],plans=trackPool.flatMap(src=>["baseline","conditioned"].map(arm=>({src,arm,id:src.id+"."+arm})));
   await s.pool(plans,async ({src,arm,id})=>{
-    const sc=scenes.find(x=>x.id===src.scene),first=b.reference.make({...sc,id:src.id+"-"+arm,
+    const sc=scenePool.find(x=>x.id===src.scene),first=b.reference.make({...sc,id:src.id+"-"+arm,
       offset:sc.offset%1440,prior:undefined,text:src.start});
     const game=branch(rt,first),lane=context.timeline();
     let stop="cap",played=0;
     try{
       for(let i=0;i<trackCap;i++){
         const t=performance.now(),tid=id+"."+(i+1);
-        const move=i?await rt.player.nextPlayer(call,lane,{...src,id},game.engine.nowMs,i+1):{state:"continue",text:src.start};
+        const move=i?(daily?await everydayMove(rt,call,lane,{...src,id},game.engine.nowMs,i+1,allowed):
+          await rt.player.nextPlayer(call,lane,{...src,id},game.engine.nowMs,i+1)):{state:"continue",text:src.start};
         await log("players",{id:tid,track:id,move});
         if(move.error){stop="player_failure";break;}
         if(move.state==="end"&&move.text===null){stop="ended_silently";break;}
