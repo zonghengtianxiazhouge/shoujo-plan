@@ -91,7 +91,7 @@ function ownRoutines(context:Parameters<TaskCompiler>[1],turn:Turn,data:ModelInp
   });
 }
 
-export function projectLifeFacts(input:ModelInput, turn:Turn, context:Parameters<TaskCompiler>[1]) {
+export function projectLifeFacts(input:ModelInput, turn:Turn, context:Parameters<TaskCompiler>[1], revised=false) {
   const {state,job}=context, now=job.created;
   const data={...input.data};
   const original=turn.input??"";
@@ -108,7 +108,8 @@ export function projectLifeFacts(input:ModelInput, turn:Turn, context:Parameters
   const past=scoped==="past"?[original]:typeof scoped==="object"?(scoped.past??[]):[];
   const personal=typeof scoped==="object"?scoped.personal:scoped==="past"?[]:[typeof data.input==="string"?data.input:""];
   const eligible=data.outside!==true&&!turn.choice&&!turn.receipt?.chain;
-  const topics=eligible?[...personal,...past].flatMap(s=>s.split(/[。！!？?；;\n]/u)).filter(s=>routine(s)):[];
+  const topics=eligible?[...personal,...past].flatMap(s=>s.split(/[。！!？?；;\n]/u))
+    .filter(s=>routine(s) && !(revised&&/一起|跟.{1,14}吃|和.{1,14}吃/u.test(s))):[];
   const rows=topics.length ? ownRoutines(context,turn,data) : [];
   const selectedRoutines=topics.map(clause=>({clause,details:routineDetails(clause,rows,now)}));
   const found=[...new Map(selectedRoutines.flatMap(s=>s.details).map(r=>[r.kind+":"+r.at+":"+r.label,r])).values()];
@@ -117,7 +118,8 @@ export function projectLifeFacts(input:ModelInput, turn:Turn, context:Parameters
   const unknownMeals=new Set(selectedRoutines.flatMap(({clause,details})=>namedMeals(clause)
     .filter(meal=>!details.some(r=>r.meal===meal)).map(meal=>(previousDay(clause)?"昨天":"今天")+mealNames[meal])));
   if(unknownMeals.size) data.mealUnconfirmed=[...unknownMeals];
-  const authorizedPast=eligible?past.filter(clause=>isHabit(clause)||routineDetails(clause,rows,now).length>0):[];
+  const authorizedPast=eligible?past.filter(clause=>isHabit(clause)||
+    !(revised&&/一起|跟.{1,14}吃|和.{1,14}吃/u.test(clause))&&routineDetails(clause,rows,now).length>0):[];
   if(authorizedPast.length){
     // Only recover the authorized clauses. Do not bring along a second,
     // unrelated purported memory merely because these facts exist.

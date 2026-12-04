@@ -138,8 +138,13 @@ export function voiceFrame(life: LifeConfig, config: InteractionOptions, ctx: Si
     (m.original === turn.id || recent.some(t => t.id === m.original))).map(m => m.ref);
   const here = profile(life, config, ctx, s, actor);
   const { found, rolls } = recall(memories, { actor, timeline: s.timeline, at: ctx.nowMs },
-    [turn.input ?? turn.topic, here[9], here[10]].join(" "), config.memory, () => ctx.random(), omit);
+    config.expressionRevision==="r24" && turn.input!==null ? turn.input : [turn.input ?? turn.topic, here[9], here[10]].join(" "),
+    config.memory, () => ctx.random(), omit);
   turn.rolls = rolls;
+  const practice=lifeActor(ctx,actor).development?.practice??{};
+  const story=ctx.getAttribute(STORY) as StoryState;
   return { profile: here, evidence: found.map(m=>evidence(m,Boolean(config.cards?.[actor]))), recent: recent.map(t => ({
-    player: (t.input ?? "").slice(0, 90), reply: t.reply!.text.slice(0, 100) })) };
+    player: (t.input ?? "").slice(0, 90), reply: t.reply!.text.slice(0, 100) })),
+    ...(config.expressionRevision==="r24"?{r24:{practice:(life.personal?.[actor]?.practices??[])
+      .filter(({key})=>(practice[key]?.strength??0)>0).map(({key})=>key),relations:story.relationships[actor]??{}}}:{}) };
 }

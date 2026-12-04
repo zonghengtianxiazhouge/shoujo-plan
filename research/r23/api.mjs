@@ -12,7 +12,7 @@ export function requestForApi(req,kinds) {
     }
   }}:{type:"json_object"};
   return {...preset,store:false,max_output_tokens:4096,input:[
-    {role:"developer",content:req.system},{role:"user",content:req.prompt}],text:{format}};
+    {role:"developer",content:req.system},{role:"user",content:req.prompt}],text:{format:req.responseFormat??format}};
 }
 
 export function client(log,kinds) {

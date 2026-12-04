@@ -96,6 +96,37 @@ export function impressionFrom(raw: Json, question: string): Impression {
   return {text:spoken,refs:[],perspective:"self-impression"};
 }
 
+// Only subjective uncertainty/withholding, not a claim about what happened.
+// A subordinate unknown detail may be repeated literally (e.g. 丢了什么);
+// verbs or modifiers invented in the answer are not admitted.
+export function acceptsBoundedRecollection(text: string, question: string) {
+  const line=text.trim().replace(/^(?:嗯|唔|呃)[，、… ]*/u,"").replace(/[。！？!?…～~]+$/u,"");
+  if (/^(?:我)?(?:不想说|不愿意说|说不准|说不清(?:楚)?|不确定|不知道|没(?:什么|有)?印象|没记住|记不清(?:楚)?|不(?:太)?记得|想不起来(?:了)?)(?:啊|吧|呢|了)?$/u.test(line)) return true;
+  const tail=/^(?:我)?(?:不太记得|不记得|记不清楚?|没记住)(.+?)(?:了|啊|吧|呢)?$/u.exec(line)?.[1];
+  const aspect=(s:string)=>s.replace(/[的着了](?=什么)/gu,"");
+  const knownDetail=/^(?:我)?(?:不太清楚|不清楚|不确定|不知道|不太记得|不记得)(.{2,26}?)(?:了|啊|吧|呢)?$/u.exec(line)?.[1];
+  if(knownDetail){
+    const normalize=(s:string)=>aspect(s).replace(/有没有|是否|是不是|没有|没/u,"").replace(/跟|与/gu,"和");
+    if(/有没有|是否|是不是/u.test(knownDetail) && !/[，。！？!?；;、]/u.test(knownDetail) &&
+       normalize(question).includes(normalize(knownDetail)))return true;
+  }
+  return Boolean(tail && tail.length<=36 && !/[，。！？!?；;、]/u.test(tail) &&
+    (/^(?:这件事|那件事|这回事|那回事|具体细节)$/u.test(tail) ||
+      !/^(?:是|不是|有|没有|没)/u.test(tail) && aspect(question).includes(aspect(tail)) &&
+      /(?:什么|谁|哪[个本件里天次]|怎么|如何|多少|几点|多久)/u.test(tail)));
+}
+
+export const r24Impression = (raw: Json, question:string): Impression => {
+  const value=raw && typeof raw==="object" && !Array.isArray(raw) ? raw : {};
+  const keys=Object.keys(value);
+  const text=keys.length===1 && typeof value.impression==="string" ? value.impression :
+    keys.every(k=>k==="say"||k==="refs") && typeof value.say==="string" &&
+      (value.refs===undefined||Array.isArray(value.refs)&&!value.refs.length) ? value.say : undefined;
+  if (!text || !acceptsBoundedRecollection(text,question) && !acceptsImpression(text,question))
+    throw Error("未确认回忆没有通过主观表述校验");
+  return {text,refs:[],perspective:"self-impression"};
+};
+
 export function parseImpression(text: string): Json {
   try { return modelJson(text); }
   catch {

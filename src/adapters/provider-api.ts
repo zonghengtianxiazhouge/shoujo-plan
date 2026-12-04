@@ -146,18 +146,21 @@ export async function discoverProviderModels(config:ProviderConnection,key:strin
   return [...list].sort((a,b)=>a.localeCompare(b));
 }
 export async function providerCompletion(config:ProviderConnection,model:string,key:string,system:string,prompt:string,maxOutput:number,
-  signal?:AbortSignal,transport:typeof fetch=fetch):Promise<TaskResult> {
+  signal?:AbortSignal,transport:typeof fetch=fetch, pinned?:{format:object}):Promise<TaskResult> {
   modelID(model);
   const p=config.protocol, url=completionEndpoint(config);
   const messages=[{role:"user",content:prompt}];
   const reasoning=reasoningSettings(config,url,model);
   if(config.effort && !["default","none"].includes(config.effort))maxOutput=Math.max(maxOutput,config.effort==="high"||config.effort==="xhigh"||config.effort==="max"?4096:2048);
   if(url.hostname==="api.deepseek.com"&&(!config.effort||config.effort==="default"))maxOutput=Math.max(maxOutput,4096);
-  const body=p==="responses"? {model,instructions:system,input:prompt,max_output_tokens:Math.max(config.effort==="none"?64:1024,maxOutput),store:false} :
+  const body=p==="responses"? {model,...(pinned?{input:[{role:"developer",content:system},{role:"user",content:prompt}],
+      text:{format:pinned.format}}:{instructions:system,input:prompt}),
+    max_output_tokens:Math.max(config.effort==="none"?64:1024,maxOutput),store:false} :
     p==="anthropic"? {model,system,messages,max_tokens:maxOutput} :
     {model,messages:[{role:"system",content:system},...messages],stream:false,
       ...(url.hostname==="api.openai.com"?{max_completion_tokens:maxOutput}:{max_tokens:maxOutput})};
   const data=await request(url,p,key,{...body,...reasoning},signal,transport);
+  if(pinned&&(data?.model!==model||data?.reasoning?.effort!==config.effort))throw new Error("模型服务回执与试验锁定档位不符");
   let content:unknown,input:unknown,output:unknown;
   if(p==="chat"){
     const c=data?.choices?.[0];

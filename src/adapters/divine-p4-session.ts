@@ -60,7 +60,8 @@ export function createDivineInteraction(campus?: { life: LifeConfig; options: In
   function restore(snap: EngineSnapshot): SimulationEngine {
     const rules = snap.world.ruleset;
     let restored;
-    if (rules === registry.id || (!options.appraisalRules && !options.languageRules && (rules === config.life.id || rules === previousCampus))) {
+    if (rules === registry.id || (!options.appraisalRules && !options.languageRules && !options.expressionRevision &&
+        (rules === config.life.id || rules === previousCampus))) {
       restored = restoreDivine(registry, config, migrateInteractionSnapshot(snap,config.life,options), previousCampus);
     } else {
       if (campus) throw new Error(official ? "请选择正式小镇存档。校园试验档请从旧入口打开。" : "请选择朝仓澪的交流存档或同世界集成存档。");
