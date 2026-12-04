@@ -1,9 +1,6 @@
 name: G0 staged download same-host Windows acceptance
 # A targeted publish-candidate regression, not an extra benchmark on every PR change.
 on:
-  push:
-    branches: ['codex/g0-electron']
-    paths: ['.github/workflows/g0-immutable-benchmark.yml']
   workflow_dispatch:
 permissions:
   contents: read

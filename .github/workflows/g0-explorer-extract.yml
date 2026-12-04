@@ -1,13 +1,8 @@
 name: G0 native Explorer distribution acceptance
 on:
-  pull_request:
-    paths:
-      - '.github/workflows/g0-explorer-extract.yml'
-      - 'desktop/verify/explorer-extract.ps1'
   workflow_dispatch:
 permissions:
   contents: read
-  actions: read
 jobs:
   extract-all:
     # Fixed, immutable input for the reported Windows issue. Never run on a real user's machine.
@@ -23,16 +18,12 @@ jobs:
           persist-credentials: false
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - name: Download only the pinned Windows delivery ZIP (not the release wrappers)
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
-          $run = gh api repos/zonghengtianxiazhouge/shoujo-plan/actions/runs/47379753037 | ConvertFrom-Json
-          if ($LASTEXITCODE -or $run.head_sha -ne 'aa9c6a34f5d4ff70e417e09db44bbea0ea472501') {throw 'Wrong source run'}
           $root = Join-Path $env:RUNNER_TEMP ('g0-ordinary-explorer-'+[guid]::NewGuid().ToString('N'))
           New-Item -Type Directory $root | Out-Null
-          gh run download 47379753037 --repo zonghengtianxiazhouge/shoujo-plan --name shoujo-G0-unpacked-folder-zip --dir $root
-          if ($LASTEXITCODE){throw 'Pinned ZIP unavailable'}
-          $zip = Get-Item -LiteralPath (Join-Path $root 'Shoujo-Unpacked-0.1.0-x64.zip')
+          $f=Join-Path $root 'Shoujo-Unpacked-aa9c6a34-x64.zip'
+          Invoke-WebRequest -Uri 'https://github.com/zonghengtianxiazhouge/shoujo-plan/releases/download/v0.1.0-g0-preview.2/Shoujo-Unpacked-aa9c6a34-x64.zip' -OutFile $f
+          $zip = Get-Item -LiteralPath $f
           if ($zip.Length -ne 216422585 -or (Get-FileHash -LiteralPath $zip.FullName).Hash -ne '16e4e1b22d1befa48325d1d8ba6c4398cff2d3bc284348ba466537b1ec7882c8'){throw 'Wrong archive digest'}
           # Rename ONLY the disposable test copy; do not unblock or rewrite it.
           Rename-Item -LiteralPath $zip.FullName -NewName '待测 少女计划.zip'
@@ -118,7 +109,7 @@ jobs:
           if-no-files-found: warn
   native-manual-save:
     # Independent: a missing Explorer dialog must not suppress manual save/load evidence.
-    if: ${{ github.repository == 'zonghengtianxiazhouge/shoujo-plan' && (github.event_name == 'workflow_dispatch' || github.event.pull_request.number == 70) }}
+    if: ${{ github.repository == 'zonghengtianxiazhouge/shoujo-plan' && github.event_name == 'workflow_dispatch' }}
     runs-on: windows-2025
     timeout-minutes: 13
     defaults:
@@ -136,13 +127,10 @@ jobs:
       - name: Prepare just the locked native QA client and the exact game being delivered
         run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Retrieve the existing immutable candidate rather than rebuilding the game
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
           $root=Join-Path $env:RUNNER_TEMP 'g0-native-fixed';New-Item -ItemType Directory $root|Out-Null
-          gh run download 47379753037 --repo zonghengtianxiazhouge/shoujo-plan --name shoujo-G0-unpacked-folder-zip --dir $root
-          if($LASTEXITCODE){throw 'Missing pinned native artifact'}
-          $zip=Join-Path $root 'Shoujo-Unpacked-0.1.0-x64.zip'
+          $zip=Join-Path $root 'Shoujo-Unpacked-aa9c6a34-x64.zip'
+          Invoke-WebRequest -Uri 'https://github.com/zonghengtianxiazhouge/shoujo-plan/releases/download/v0.1.0-g0-preview.2/Shoujo-Unpacked-aa9c6a34-x64.zip' -OutFile $zip
           if((Get-FileHash -LiteralPath $zip).Hash -ne '16e4e1b22d1befa48325d1d8ba6c4398cff2d3bc284348ba466537b1ec7882c8'){throw 'Candidate ZIP hash mismatch'}
           Expand-Archive -LiteralPath $zip -DestinationPath (Join-Path $root 'game')
       - name: Launch the shipped game and exercise actual native file pickers, model settings and normal close
