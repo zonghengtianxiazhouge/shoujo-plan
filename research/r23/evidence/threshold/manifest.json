@@ -1,0 +1,44 @@
+{
+  "mode": "luna",
+  "suite": "threshold",
+  "arms": [
+    "before",
+    "after"
+  ],
+  "scenes": [
+    {
+      "id": "margin-note",
+      "text": "换你有一道小题想不明白，离交作业还远。你会先问熟悉的同学一句，还是在页边做个记号，明天自己再看？",
+      "effect": "target"
+    },
+    {
+      "id": "teacher-minute",
+      "text": "老师办公室还有灯。你手上那道题也不是非今天问不可。要是进去只占她一分钟，你会去吗？",
+      "effect": "target"
+    },
+    {
+      "id": "one-sentence",
+      "text": "你有没有过这种感觉：明明可以顺口问熟人一句，最后又觉得不值得麻烦人？",
+      "effect": "target"
+    },
+    {
+      "id": "overnight",
+      "text": "要是一本书贵了几块钱，还不是现在非买不可的那种，你会先干嘛？",
+      "effect": "stable"
+    }
+  ],
+  "seed": 20261206,
+  "control": {
+    "source57": "656825124791fe4ecd4170e2d78a6623569e6752",
+    "source58": "9e4b9567152324135b5c81ced9b0a29fef5fe249"
+  },
+  "model": {
+    "model": "gpt-6-luna",
+    "reasoning": {
+      "effort": "xhigh"
+    }
+  },
+  "max_output_tokens": 4096,
+  "store": false,
+  "sample": "V2+ 13 条正例；V2± 同一批正例加 6 条反例"
+}

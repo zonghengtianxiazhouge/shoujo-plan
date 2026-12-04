@@ -1,0 +1,255 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:shoujo-plan:persona-evolution-proposal:1.0",
+  "title": "Persona evolution proposal (not an executable patch)",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": "shoujo.persona-proposal/1.0"
+    },
+    "actor_id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{0,63}$"
+    },
+    "timeline_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "expected_persona_revision": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "proposed_at_virtual_ms": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "reason": {
+      "type": "string",
+      "minLength": 1
+    },
+    "evidence": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "enum": [
+              "perceived-event",
+              "recalled-memory",
+              "behavior-result",
+              "social-interaction"
+            ]
+          },
+          "ref": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "kind",
+          "ref"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "operations": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 8,
+      "items": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "op": {
+                "const": "replace-content"
+              },
+              "module": {
+                "enum": [
+                  "personality",
+                  "values",
+                  "selfConcept",
+                  "beliefs",
+                  "defense",
+                  "preferences",
+                  "language"
+                ]
+              },
+              "entry_id": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9-]{0,63}$"
+              },
+              "expected_entry_revision": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "content": {
+                "type": "object",
+                "properties": {
+                  "label": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "description": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "manifestations": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "conditions": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "exceptions": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  }
+                },
+                "required": [
+                  "label",
+                  "description",
+                  "manifestations",
+                  "conditions",
+                  "exceptions"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "op",
+              "module",
+              "entry_id",
+              "expected_entry_revision",
+              "content"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "op": {
+                "const": "propose-entry"
+              },
+              "module": {
+                "enum": [
+                  "personality",
+                  "values",
+                  "selfConcept",
+                  "beliefs",
+                  "defense",
+                  "preferences",
+                  "language"
+                ]
+              },
+              "content": {
+                "type": "object",
+                "properties": {
+                  "label": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "description": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "manifestations": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "conditions": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "exceptions": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  }
+                },
+                "required": [
+                  "label",
+                  "description",
+                  "manifestations",
+                  "conditions",
+                  "exceptions"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "op",
+              "module",
+              "content"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "op": {
+                "const": "retire-entry"
+              },
+              "module": {
+                "enum": [
+                  "personality",
+                  "values",
+                  "selfConcept",
+                  "beliefs",
+                  "defense",
+                  "preferences",
+                  "language"
+                ]
+              },
+              "entry_id": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9-]{0,63}$"
+              },
+              "expected_entry_revision": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "required": [
+              "op",
+              "module",
+              "entry_id",
+              "expected_entry_revision"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    }
+  },
+  "required": [
+    "schema_version",
+    "actor_id",
+    "timeline_id",
+    "expected_persona_revision",
+    "proposed_at_virtual_ms",
+    "reason",
+    "evidence",
+    "operations"
+  ],
+  "additionalProperties": false
+}

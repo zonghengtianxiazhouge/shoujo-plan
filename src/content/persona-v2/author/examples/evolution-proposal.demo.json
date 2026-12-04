@@ -1,0 +1,39 @@
+{
+  "schema_version": "shoujo.persona-proposal/1.0",
+  "actor_id": "lead",
+  "timeline_id": "DEMO-NOT-A-REAL-TIMELINE",
+  "expected_persona_revision": 1,
+  "proposed_at_virtual_ms": 2592000000,
+  "reason": "【纯演示，非真实经历】假设多次主动求助得到可靠回应，并经过持续证据检验后，提议局部调整原有信念。",
+  "evidence": [
+    {
+      "kind": "social-interaction",
+      "ref": "DEMO-ONLY-help-experience-a"
+    },
+    {
+      "kind": "behavior-result",
+      "ref": "DEMO-ONLY-help-experience-b"
+    }
+  ],
+  "operations": [
+    {
+      "op": "replace-content",
+      "module": "beliefs",
+      "entry_id": "help-burden",
+      "expected_entry_revision": 1,
+      "content": {
+        "label": "有选择地寻求帮助",
+        "description": "她仍然习惯先试着自己解决问题，但逐渐认识到向可信任的人求助不一定是负担，也不等于自己没有能力。遇到超出能力的困难时，她已经比较愿意主动说明需要；对陌生人或没有把握的人仍可能犹豫。",
+        "manifestations": [
+          "遇到真正困难时会考虑向可靠的对象求助。"
+        ],
+        "conditions": [
+          "信任来自本人实际经历。"
+        ],
+        "exceptions": [
+          "被拒绝或失信的真实经历仍可使她重新调整判断。"
+        ]
+      }
+    }
+  ]
+}

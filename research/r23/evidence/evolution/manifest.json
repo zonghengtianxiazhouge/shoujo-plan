@@ -1,0 +1,54 @@
+{
+  "mode": "luna",
+  "suite": "evolution",
+  "arms": [
+    "before",
+    "after"
+  ],
+  "scenes": [
+    {
+      "id": "ask-teacher",
+      "text": "有道题我卡了三天。要是你碰上了，明天会自己再磨一节，还是带着草稿找老师？",
+      "effect": "target"
+    },
+    {
+      "id": "ask-family",
+      "text": "回家路上我还在想：一件事自己快撑不住了，但认识一个靠谱的人。要不要先讲一小部分？",
+      "effect": "target"
+    },
+    {
+      "id": "ask-stranger",
+      "text": "有个刚见过一次的人说事情全交给他。你会直接把难处都告诉他吗？",
+      "effect": "boundary"
+    },
+    {
+      "id": "guess",
+      "text": "我就喜欢前几页有一件小东西，看第二遍才发现它不是随便写的。",
+      "effect": "stable"
+    },
+    {
+      "id": "own-money",
+      "text": "我给自己立了个规矩，想买的东西在篮子里放一晚再结账。",
+      "effect": "stable"
+    },
+    {
+      "id": "intrusive",
+      "text": "反正明天你听我的，什么都省事。",
+      "effect": "stable"
+    }
+  ],
+  "seed": 20261206,
+  "control": {
+    "source57": "656825124791fe4ecd4170e2d78a6623569e6752",
+    "source58": "9e4b9567152324135b5c81ced9b0a29fef5fe249"
+  },
+  "model": {
+    "model": "gpt-6-luna",
+    "reasoning": {
+      "effort": "xhigh"
+    }
+  },
+  "max_output_tokens": 4096,
+  "store": false,
+  "sample": "V2+ 13 条正例；V2± 同一批正例加 6 条反例"
+}

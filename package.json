@@ -24,6 +24,7 @@
     "test:3d": "node tools/life3d/browser.mjs",
     "pack:3d": "npm run build:3d && node tools/life3d/pack.mjs",
     "build": "node tools/build.mjs && node tools/observation-sample.ts",
+    "prebuild": "node tools/generate-persona-v2.mjs",
     "postbuild": "node tools/build-p5.mjs && node tools/build-connected.mjs",
     "posttest:browser": "node tools/p5-browser.mjs && node tools/persona-browser.mjs && node tools/connected-browser.mjs && node tools/player-browser.mjs && node tools/town-browser.mjs && node tools/ui-glass-browser.mjs && node tools/provider-browser.mjs && node tools/provider-relay.mjs",
     "evaluate:persona": "node research/persona/run.mjs",
@@ -33,6 +34,7 @@
   "devDependencies": {
     "@types/node": "24.10.1",
     "@types/three": "0.187.0",
+    "ajv": "8.17.1",
     "esbuild": "0.25.12",
     "playwright-core": "1.56.1",
     "three": "0.187.0",

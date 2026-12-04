@@ -10,17 +10,17 @@ import { isFirstTownVisit, showTownOpening } from "./opening.ts";
 import { textRenderer } from "./text-renderer.ts";
 import { startTextPlayer, type MountObserver } from "./text-shell.ts";
 
-export async function startPlayer(mountObserver?:MountObserver) {
+export async function startPlayer(mountObserver?:MountObserver, townOverride?:Parameters<typeof playerRuntime>[8]) {
 const el=<T extends HTMLElement=HTMLElement>(id:string)=>document.getElementById(id) as T;
 for(const elem of document.querySelectorAll<HTMLElement>("[data-icon]")) elem.innerHTML=icon(elem.dataset.icon as Icon);
 let store:Parameters<typeof playerRuntime>[2], archiveStore:WebCache|undefined, timelineStore:Parameters<typeof playerRuntime>[7];
 const mode = new URLSearchParams(location.search).get("mode");
-const campusPreview = mode==="campus";
-const formal = !campusPreview && mode!=="mio-campus";
+const campusPreview = !townOverride && mode==="campus";
+const formal = !!townOverride || !campusPreview && mode!=="mio-campus";
 document.documentElement.toggleAttribute("data-town",formal);
 const root=el("player");
 let freshTown=false;
-if(formal) {
+if(formal && !townOverride) {
   root.hidden=true;
   let current:Awaited<ReturnType<typeof openTownCache>>|undefined;
   let timelines:Awaited<ReturnType<typeof openTownCache>>|undefined;
@@ -38,11 +38,11 @@ if(formal) {
   }
   store=current;
   root.hidden=false;
-} else {
+} else if(!formal) {
   try { store=new WebCache(localStorage,campusPreview ? CAMPUS_RUNTIME_KEY : RUNTIME_KEY); }
   catch { /* report through the runtime notice */ }
 }
-const world=playerRuntime(new Date(),()=>Math.floor(performance.now()),store,campusPreview,formal,archiveStore,Date.now,timelineStore);
+const world=playerRuntime(new Date(),()=>Math.floor(performance.now()),store,campusPreview,formal,archiveStore,Date.now,timelineStore,townOverride);
 if(formal){
   const showedOpening=root.classList.contains("town-opening");
   startTextPlayer(world,mountObserver,freshTown);

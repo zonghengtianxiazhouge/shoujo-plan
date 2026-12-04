@@ -43,9 +43,10 @@ const cacheNotices = {
   unavailable: "浏览器未开放运行缓存，自动保存不可用。请在设置中手动保存到文件。",
 };
 export function playerRuntime(wall: Date, monotonic: () => number, store?: CheckpointStore, campusPreview = false,
-  formal = false, archiveStore?: EndingStore, wallClock: () => number = Date.now, timelineStore?: TimelineStore) {
+  formal = false, archiveStore?: EndingStore, wallClock: () => number = Date.now, timelineStore?: TimelineStore,
+  townOverride?: ReturnType<typeof officialTown>) {
   const startMs = initialVirtualTime(wall.valueOf(), -wall.getTimezoneOffset());
-  const town = formal ? officialTown() : undefined;
+  const town = formal ? townOverride ?? officialTown() : undefined;
   const definition = town ?? (campusPreview ? undefined : createDivineInteraction(mioWorldConfig()));
   const world = town ? { ...town, life:town.config.life, start:()=>town.start(undefined,true) } : definition ? { life:definition.config.life, registry:definition.registry, restore:definition.restore,
     start:() => startInteractionWorld(definition.registry,{seed:19,startMs}) } : campusWorld(startMs);
@@ -361,7 +362,7 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
     get notice() {
       return fault || (cache==="protected" && cacheReason
         ? "运行缓存无法读取："+cacheReason+"。原缓存已保留，请读取可用的手动存档。"
-        : cacheNotices[cache]) || (waitingForModel ? "离开期间有日记尚未生成。你可以连接模型，或不连接、先继续生活。" :
+        : townOverride && cache==="unavailable" ? "试验版与正式进度分开。请在「设置 → 存档」手动保存。" : cacheNotices[cache]) || (waitingForModel ? "离开期间有日记尚未生成。你可以连接模型，或不连接、先继续生活。" :
           offlineTarget !== undefined ? "正在回顾这段时间…" : batchError);
     },
     get canRecoverCache() { return canRecover(); },

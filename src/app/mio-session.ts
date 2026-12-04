@@ -21,6 +21,7 @@ import type { WishFrame } from "../divine/wish-contract.ts";
 import { canonical } from "../divine/protocol.ts";
 import { flashSettings, mockSettings } from "../model/tasks.ts";
 import type { TaskPort } from "../model/tasks.ts";
+import type { PersonaTrial } from "../model/full-persona.ts";
 
 export function openMioSession(snapshot?: EngineSnapshot) {
   const definition = createDivineInteraction(mioWorldConfig());
@@ -30,7 +31,8 @@ export function openMioSession(snapshot?: EngineSnapshot) {
   return bindMioSession(engine, definition);
 }
 
-export function bindMioSession(engine: SimulationEngine, { config, options, bridge }: ReturnType<typeof createDivineInteraction>) {
+export function bindMioSession(engine: SimulationEngine, { config, options, bridge, trial }:
+  ReturnType<typeof createDivineInteraction> & {trial?:PersonaTrial}) {
   const town = !!config.life.economy;
   let runner: InteractionRunner | undefined;
   let dayRunner: InteractionRunner | undefined;
@@ -53,8 +55,10 @@ export function bindMioSession(engine: SimulationEngine, { config, options, brid
     const port = localDiary ? undefined : ordinaryPort;
     const fixture = town ? (localDiary ? townProgramDiary : townInteractionMock) : interactionMock;
     const defaults = port ? { ...flashSettings, timeoutMs: 45_000 } : mockSettings;
-    return new InteractionRunner(engine, options, { defaults, tasks: { story: onlineStory ? {maxOutput:1536} : mockSettings } },
-      { mock: fixture, deepseek: port ?? fixture }, concurrency, scope);
+    const role=trial&&{inputBudget:trial.inputBudget,maxOutput:trial.maxOutput};
+    return new InteractionRunner(engine, options, { defaults, tasks: { story: onlineStory ? {maxOutput:1536} : mockSettings,
+      ...(role?{understand:role,express:role}:{}) } },
+      { mock: fixture, deepseek: port ?? fixture }, concurrency, trial?{...scope,compile:trial.compile}:scope);
   }
   function work(scope = liveWork) {
     if (runner) return runner;
