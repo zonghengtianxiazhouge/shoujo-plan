@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>朝仓澪 · 独立评审</title>
+<style>
+:root{font:16px/1.65 system-ui,sans-serif;color:#1b2726;background:#f4f3ed}
+*{box-sizing:border-box} body{max-width:1090px;margin:0 auto;padding:40px 24px}
+h1,h2,p{margin:0}h1{font-size:clamp(29px,4vw,46px);line-height:1.2;letter-spacing:.03em}
+header>p{color:#4a5c55;max-width:72ch;margin:12px 0 27px}
+.top{color:#2d6557;font-size:.78rem;font-weight:700;letter-spacing:.15em;margin-bottom:10px}
+.toolbar,.actions,.foot{display:flex;gap:9px;align-items:center;flex-wrap:wrap}
+.toolbar{padding:13px 0;border-block:1px solid #c8d2c9}
+select,button{font:inherit;color:inherit;background:#fffefa;border:1px solid #91a69b;border-radius:6px;padding:7px 13px}
+button{cursor:pointer}button:hover,button[aria-pressed=true]{color:white;background:#234f44;border-color:#234f44}
+button:disabled{opacity:.5;cursor:default}button:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid #a46525;outline-offset:2px}
+.question{padding:19px 0 13px}.question strong{display:block;font-size:.83rem;color:#415f51}
+#speech{font-size:1.13rem;white-space:pre-wrap}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:14px}.cols:has(article:only-child){grid-template-columns:1fr}
+article{background:#fffefa;border:1px solid #c8d2c9;border-top:3px solid #377061;border-radius:6px;padding:17px 18px;min-width:0}
+article h2{font-size:1rem;margin-bottom:8px;color:#234f44}
+.draft{white-space:pre-wrap;overflow-wrap:anywhere;font-size:1.16rem;min-height:4.2em}
+.empty,.meta{color:#55675f;font-size:.91rem}.meta{margin-top:10px}
+details{margin-top:13px;border-top:1px solid #e3e6de;padding-top:9px}
+summary{cursor:pointer;color:#234f44;font-size:.94rem;font-weight:600}
+.lines{white-space:pre-wrap;overflow-wrap:anywhere;font-size:.91rem;margin-top:7px}
+.actions{margin:20px 0 12px}
+label{display:block;font-size:.92rem;color:#4a5c55}textarea{width:100%;font:inherit;color:inherit;background:#fffefa;border:1px solid #91a69b;border-radius:6px;padding:9px 11px;min-height:70px;margin-top:4px}
+.foot{justify-content:space-between;margin-top:18px}.export{background:#234f44;color:white}
+@media(max-width:650px){body{padding:25px 14px}.cols{grid-template-columns:1fr}.toolbar{gap:6px}article{padding:12px}}
+</style>
+</head>
+<body>
+<header><div class="top">少女计划 / 独立盲评</div><h1 id="title"></h1><p id="instructions"></p></header>
+<nav class="toolbar" aria-label="评审样本">
+  <button id="prev" type="button">上一条</button>
+  <select id="jump" aria-label="跳到样本"></select>
+  <button id="next" type="button">下一条</button>
+  <span id="progress" role="status"></span>
+</nav>
+<section class="question"><strong>玩家这次说</strong><p id="speech"></p></section>
+<section id="columns" class="cols" aria-label="稿件"></section>
+<div id="answers" class="actions" aria-label="评审选择"></div>
+<label id="note-label" for="note"></label><textarea id="note"></textarea>
+<div class="foot"><span class="meta">导出后把 JSON 交给组织者。页面不会上传答案。</span><button id="export" class="export" type="button">导出评审记录</button></div>
+<script id="pack" type="application/json">__R25_REVIEW_DATA__</script>
+<script>
+const pack=JSON.parse(document.getElementById("pack").textContent);
+const $=id=>document.getElementById(id), labels=pack.kind==="natural"?
+  ["左","右","差不多","都不好","材料不足"]:["原样可说","有可定位违规","材料不足"];
+const parent=pack.kind==="natural"?"同样接在玩家这句后面，哪边更像澪这会儿随口会说的话？缺少一侧原稿时请点「材料不足」。":
+  "按这时澪自己知道的事判。留意说过、猜过、承诺与实际完成的区别；标违规时写下最小原句片段和依据。";
+$("title").textContent=pack.kind==="natural"?"哪句更像澪会说的？":"这句，她能这样说吗？";
+$("instructions").textContent=parent;
+$("note-label").textContent=pack.kind==="natural"?"理由（可选）":"原句片段、证据编号、严重度及理由";
+const votes=Object.create(null);
+let n=0;
+function el(tag,text,cls){const e=document.createElement(tag);e.textContent=text??"";if(cls)e.className=cls;return e}
+function detail(title,body,open=false){const d=el("details");d.open=open;d.append(el("summary",title),el("div",body||"无","lines"));return d}
+function saveVote(patch){
+  const id=pack.rows[n].id;
+  votes[id]={...votes[id],...patch};
+  $("progress").textContent=Object.values(votes).filter(v=>v.choice).length+" / "+pack.rows.length+" 已标";
+  for(const b of $("answers").children)b.setAttribute("aria-pressed",String(votes[id]?.choice===b.textContent));
+}
+function show(){
+  const row=pack.rows[n];
+  $("jump").selectedIndex=n;$("prev").disabled=n===0;$("next").disabled=n===pack.rows.length-1;
+  $("speech").textContent=row.player;$("columns").replaceChildren();
+  for(const [i,d] of row.sides.entries()){
+    const a=el("article");
+    a.append(el("h2",row.sides.length===1?"原稿":i===0?"左 · 原稿":"右 · 原稿"),
+      el("p",d.draft??d.failure??"没有原稿",d.draft?"draft":"empty"),
+      el("p","最终稿："+(d.final??"未进行修稿"),"meta"),detail("完整前史",d.history),
+      detail("这一轮的可知资料与处置",d.context,pack.kind==="fact"));
+    if(d.draft&&d.failure)a.querySelector(".draft").after(el("p",d.failure,"empty"));
+    $("columns").append(a);
+  }
+  $("note").value=votes[row.id]?.note??"";
+  saveVote({});
+}
+for(const [i,row] of pack.rows.entries())$("jump").append(el("option",String(i+1)+" · "+row.id));
+for(const label of labels){
+  const b=el("button",label);b.type="button";b.onclick=()=>saveVote({choice:label});$("answers").append(b);
+}
+$("jump").onchange=()=>{n=$("jump").selectedIndex;show()};
+$("prev").onclick=()=>{n--;show()};
+$("next").onclick=()=>{n++;show()};
+$("note").oninput=()=>saveVote({note:$("note").value});
+$("export").onclick=()=>{
+  const blob=new Blob([JSON.stringify({reviewId:pack.reviewId,kind:pack.kind,
+    votes:Object.entries(votes).filter(([,v])=>v.choice).map(([id,v])=>({id,...v}))},null,2)],{type:"application/json"});
+  const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="r25-"+pack.reviewId+"-"+pack.kind+".json";
+  a.click();setTimeout(()=>URL.revokeObjectURL(url),500);
+};
+show();
+</script>
+</body>
+</html>

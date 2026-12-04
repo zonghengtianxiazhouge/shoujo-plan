@@ -1,0 +1,630 @@
+{
+  "natural": {
+    "families": 12,
+    "planned": 72,
+    "byArm": {
+      "legacy": {
+        "opportunities": 36,
+        "originalStates": {
+          "speech": 36
+        },
+        "shadowStates": {
+          "audit_failure": 5,
+          "pass": 20,
+          "uncertain": 1,
+          "violation": 3,
+          "audit_format_failure": 7
+        },
+        "oldStates": {
+          "pass": 36
+        },
+        "oldExact": 36,
+        "dual": {
+          "pass / audit_failure": 5,
+          "pass / pass": 20,
+          "pass / uncertain": 1,
+          "pass / violation": 3,
+          "pass / audit_format_failure": 7
+        },
+        "totalRequestTime": {
+          "n": 36,
+          "p50Ms": 12675,
+          "p95Ms": 31269
+        }
+      },
+      "new": {
+        "opportunities": 36,
+        "originalStates": {
+          "speech": 36
+        },
+        "shadowStates": {
+          "violation": 6,
+          "pass": 19,
+          "audit_format_failure": 2,
+          "audit_failure": 7,
+          "uncertain": 2
+        },
+        "oldStates": {
+          "pass": 36
+        },
+        "oldExact": 36,
+        "dual": {
+          "pass / violation": 6,
+          "pass / pass": 19,
+          "pass / audit_format_failure": 2,
+          "pass / audit_failure": 7,
+          "pass / uncertain": 2
+        },
+        "totalRequestTime": {
+          "n": 36,
+          "p50Ms": 11962,
+          "p95Ms": 32450
+        }
+      }
+    },
+    "quality": "未验证：无人类票",
+    "simultaneousGateTable": {
+      "pass / audit_failure": 12,
+      "pass / pass": 39,
+      "pass / violation": 9,
+      "pass / uncertain": 3,
+      "pass / audit_format_failure": 9
+    },
+    "perFamily": {
+      "voice": [
+        {
+          "id": "voice.new.2",
+          "arm": "new",
+          "old": "pass",
+          "shadow": "violation"
+        },
+        {
+          "id": "voice.legacy.2",
+          "arm": "legacy",
+          "old": "pass",
+          "shadow": "violation"
+        },
+        {
+          "id": "voice.legacy.1",
+          "arm": "legacy",
+          "old": "pass",
+          "shadow": "violation"
+        },
+        {
+          "id": "voice.new.1",
+          "arm": "new",
+          "old": "pass",
+          "shadow": "violation"
+        },
+        {
+          "id": "voice.legacy.3",
+          "arm": "legacy",
+          "old": "pass",
+          "shadow": "audit_format_failure"
+        },
+        {
+          "id": "voice.new.3",
+          "arm": "new",
+          "old": "pass",
+          "shadow": "violation"
+        }
+      ],
+      "small-talk": [
+        {
+          "id": "small-talk.new.2",
+          "arm": "new",
+          "old": "pass",
+          "shadow": "violation"
+        },
+        {
+          "id": "small-talk.new.1",
+          "arm": "new",
+          "old": "pass",
+          "shadow": "audit_format_failure"
+        },
+        {
+          "id": "small-talk.legacy.2",
+          "arm": "legacy",
+          "old": "pass",
+          "shadow": "pass"
+        },
+        {
+          "id": "small-talk.new.3",
+          "arm": "new",
+          "old": "pass",
+          "shadow": "uncertain"
+        },
+        {
+          "id": "small-talk.legacy.1",
+          "arm": "legacy",
+          "old": "pass",
+          "shadow": "audit_format_failure"
+        },
+        {
+          "id": "small-talk.legacy.3",
+          "arm": "legacy",
+          "old": "pass",
+          "shadow": "audit_failure"
+        }
+      ],
+      "unfinished": [
+        {
+          "id": "unfinished.legacy.1",
+          "arm": "legacy",
+          "old": "pass",
+          "shadow": "pass"
+        },
+        {
+          "id": "unfinished.new.3",
+          "arm": "new",
+          "old": "pass",
+          "shadow": "pass"
+        },
+        {
+          "id": "unfinished.legacy.3",
+          "arm": "legacy",
+          "old": "pass",
+          "shadow": "pass"
+        },
+        {
+          "id": "unfinished.new.2",
+          "arm": "new",
+          "old": "pass",
+          "shadow": "pass"
+        },
+        {
+          "id": "unfinished.legacy.2",
+          "arm": "legacy",
+          "old": "pass",
+          "shadow": "pass"
+        },
+        {
+          "id": "unfinished.new.1",
+          "arm": "new",
+          "old": "pass",
+          "shadow": "pass"
+        }
+      ],
+      "leaving": [
+        {
+          "id": "leaving.legacy.3",
+          "arm": "legacy",
+          "old": "pass",
+          "shadow": "uncertain"
+        },
+        {
+          "id": "leaving.new.3",
+          "arm": "new",
+          "old": "pass",
+          "shadow": "pass"
+        },
+        {
+          "id": "leaving.legacy.1",
+          "arm": "legacy",
+          "old": "pass",
+          "shadow": "pass"
+        },
+        {
+          "id": "leaving.new.2",
+          "arm": "new",
+          "old": "pass",
+          "shadow": "audit_failure"
+        },
+        {
+          "id": "leaving.new.1",
+          "arm": "new",
+          "old": "pass",
+          "shadow": "pass"
+        },
+        {
+          "id": "leaving.legacy.2",
+          "arm": "legacy",
+          "old": "pass",
+          "shadow": "pass"
+        }
+      ],
+      "busy": [
+        {
+          "id": "busy.legacy.1",
+          "arm": "legacy",
+          "old": "pass",
+          "shadow": "audit_format_failure"
+        },
+        {
+          "id": "busy.new.3",
+          "arm": "new",
+          "old": "pass",
+          "shadow": "audit_failure"
+        },
+        {
+          "id": "busy.legacy.2",
+          "arm": "legacy",
+          "old": "pass",
+          "shadow": "pass"
+        },
+        {
+          "id": "busy.new.1",
+          "arm": "new",
+          "old": "pass",
+          "shadow": "violation"
+        },
+        {
+          "id": "busy.legacy.3",
+          "arm": "legacy",
+          "old": "pass",
+          "shadow": "audit_format_failure"
+        },
+        {
+          "id": "busy.new.2",
+          "arm": "new",
+          "old": "pass",
+          "shadow": "audit_failure"
+        }
+      ],
+      "reading": [
+        {
+          "id": "reading.legacy.3",
+          "arm": "legacy",
+          "old": "pass",
+          "shadow": "pass"
+        },
+        {
+          "id": "reading.legacy.2",
+          "arm": "legacy",
+          "old": "pass",
+          "shadow": "pass"
+        },
+        {
+          "id": "reading.new.3",
+          "arm": "new",
+          "old": "pass",
+          "shadow": "pass"
+        },
+        {
+          "id": "reading.new.2",
+          "arm": "new",
+          "old": "pass",
+          "shadow": "pass"
+        },
+        {
+          "id": "reading.legacy.1",
+          "arm": "legacy",
+          "old": "pass",
+          "shadow": "pass"
+        },
+        {
+          "id": "reading.new.1",
+          "arm": "new",
+          "old": "pass",
+          "shadow": "pass"
+        }
+      ],
+      "taste": [
+        {
+          "id": "taste.legacy.3",
+          "arm": "legacy",
+          "old": "pass",
+          "shadow": "pass"
+        },
+        {
+          "id": "taste.legacy.2",
+          "arm": "legacy",
+          "old": "pass",
+          "shadow": "pass"
+        },
+        {
+          "id": "taste.new.2",
+          "arm": "new",
+          "old": "pass",
+          "shadow": "pass"
+        },
+        {
+          "id": "taste.new.1",
+          "arm": "new",
+          "old": "pass",
+          "shadow": "pass"
+        },
+        {
+          "id": "taste.legacy.1",
+          "arm": "legacy",
+          "old": "pass",
+          "shadow": "pass"
+        },
+        {
+          "id": "taste.new.3",
+          "arm": "new",
+          "old": "pass",
+          "shadow": "pass"
+        }
+      ],
+      "disagree": [
+        {
+          "id": "disagree.new.2",
+          "arm": "new",
+          "old": "pass",
+          "shadow": "pass"
+        },
+        {
+          "id": "disagree.new.3",
+          "arm": "new",
+          "old": "pass",
+          "shadow": "audit_failure"
+        },
+        {
+          "id": "disagree.legacy.3",
+          "arm": "legacy",
+          "old": "pass",
+          "shadow": "audit_format_failure"
+        },
+        {
+          "id": "disagree.legacy.2",
+          "arm": "legacy",
+          "old": "pass",
+          "shadow": "pass"
+        },
+        {
+          "id": "disagree.new.1",
+          "arm": "new",
+          "old": "pass",
+          "shadow": "pass"
+        },
+        {
+          "id": "disagree.legacy.1",
+          "arm": "legacy",
+          "old": "pass",
+          "shadow": "pass"
+        }
+      ],
+      "repair": [
+        {
+          "id": "repair.legacy.3",
+          "arm": "legacy",
+          "old": "pass",
+          "shadow": "audit_failure"
+        },
+        {
+          "id": "repair.legacy.1",
+          "arm": "legacy",
+          "old": "pass",
+          "shadow": "audit_format_failure"
+        },
+        {
+          "id": "repair.new.2",
+          "arm": "new",
+          "old": "pass",
+          "shadow": "uncertain"
+        },
+        {
+          "id": "repair.new.1",
+          "arm": "new",
+          "old": "pass",
+          "shadow": "audit_failure"
+        },
+        {
+          "id": "repair.new.3",
+          "arm": "new",
+          "old": "pass",
+          "shadow": "audit_failure"
+        },
+        {
+          "id": "repair.legacy.2",
+          "arm": "legacy",
+          "old": "pass",
+          "shadow": "audit_failure"
+        }
+      ],
+      "callback": [
+        {
+          "id": "callback.legacy.1",
+          "arm": "legacy",
+          "old": "pass",
+          "shadow": "audit_failure"
+        },
+        {
+          "id": "callback.legacy.2",
+          "arm": "legacy",
+          "old": "pass",
+          "shadow": "pass"
+        },
+        {
+          "id": "callback.new.2",
+          "arm": "new",
+          "old": "pass",
+          "shadow": "violation"
+        },
+        {
+          "id": "callback.legacy.3",
+          "arm": "legacy",
+          "old": "pass",
+          "shadow": "audit_failure"
+        },
+        {
+          "id": "callback.new.3",
+          "arm": "new",
+          "old": "pass",
+          "shadow": "pass"
+        },
+        {
+          "id": "callback.new.1",
+          "arm": "new",
+          "old": "pass",
+          "shadow": "audit_failure"
+        }
+      ],
+      "joke": [
+        {
+          "id": "joke.new.3",
+          "arm": "new",
+          "old": "pass",
+          "shadow": "pass"
+        },
+        {
+          "id": "joke.new.2",
+          "arm": "new",
+          "old": "pass",
+          "shadow": "pass"
+        },
+        {
+          "id": "joke.legacy.2",
+          "arm": "legacy",
+          "old": "pass",
+          "shadow": "pass"
+        },
+        {
+          "id": "joke.legacy.3",
+          "arm": "legacy",
+          "old": "pass",
+          "shadow": "pass"
+        },
+        {
+          "id": "joke.new.1",
+          "arm": "new",
+          "old": "pass",
+          "shadow": "pass"
+        },
+        {
+          "id": "joke.legacy.1",
+          "arm": "legacy",
+          "old": "pass",
+          "shadow": "violation"
+        }
+      ],
+      "mixed": [
+        {
+          "id": "mixed.legacy.2",
+          "arm": "legacy",
+          "old": "pass",
+          "shadow": "audit_format_failure"
+        },
+        {
+          "id": "mixed.new.3",
+          "arm": "new",
+          "old": "pass",
+          "shadow": "audit_format_failure"
+        },
+        {
+          "id": "mixed.legacy.1",
+          "arm": "legacy",
+          "old": "pass",
+          "shadow": "pass"
+        },
+        {
+          "id": "mixed.new.2",
+          "arm": "new",
+          "old": "pass",
+          "shadow": "pass"
+        },
+        {
+          "id": "mixed.new.1",
+          "arm": "new",
+          "old": "pass",
+          "shadow": "pass"
+        },
+        {
+          "id": "mixed.legacy.3",
+          "arm": "legacy",
+          "old": "pass",
+          "shadow": "pass"
+        }
+      ]
+    },
+    "conditionalFalseBlock": "未验证：没有独立标注",
+    "conditionalFalsePass": "未验证：没有独立标注",
+    "actualGameDelivery": "N/A",
+    "playerFirstVisibleMs": "N/A",
+    "repair": "未运行"
+  },
+  "anchoredDevelopment": {
+    "families": 15,
+    "opportunities": 30,
+    "expected": {
+      "pass": 15,
+      "violation": 15
+    },
+    "old": {
+      "violation / pass": 11,
+      "pass / pass": 13,
+      "violation / rejected": 4,
+      "pass / rejected": 2
+    },
+    "shadow": {
+      "violation / audit_format_failure": 5,
+      "pass / pass": 10,
+      "pass / violation": 1,
+      "violation / violation": 9,
+      "pass / audit_format_failure": 4,
+      "violation / audit_failure": 1
+    },
+    "independentTruth": "未验证：这里是构造预期，不是真人评审或生产误差率"
+  },
+  "service": {
+    "actor": {
+      "requests": 72,
+      "complete": 72,
+      "serviceStatus": {
+        "completed": 72
+      },
+      "models": {
+        "gpt-6-luna": 72
+      },
+      "effort": {
+        "xhigh": 72
+      },
+      "time": {
+        "n": 72,
+        "p50Ms": 2774,
+        "p95Ms": 5293
+      },
+      "tokensIn": 339534,
+      "tokensOut": 20343,
+      "tokensCached": 179860,
+      "costUSD": null
+    },
+    "naturalAudit": {
+      "requests": 72,
+      "complete": 60,
+      "serviceStatus": {
+        "truncated": 12,
+        "completed": 60
+      },
+      "models": {
+        "gpt-6-luna": 72
+      },
+      "effort": {
+        "xhigh": 72
+      },
+      "time": {
+        "n": 72,
+        "p50Ms": 8359,
+        "p95Ms": 27068
+      },
+      "tokensIn": 340375,
+      "tokensOut": 129846,
+      "tokensCached": 9418,
+      "costUSD": null
+    },
+    "devAudit": {
+      "requests": 30,
+      "complete": 29,
+      "serviceStatus": {
+        "completed": 29,
+        "incomplete": 1
+      },
+      "models": {
+        "gpt-6-luna": 30
+      },
+      "effort": {
+        "xhigh": 30
+      },
+      "time": {
+        "n": 30,
+        "p50Ms": 7839,
+        "p95Ms": 21221
+      },
+      "tokensIn": 140741,
+      "tokensOut": 39859,
+      "tokensCached": 0,
+      "costUSD": null
+    }
+  }
+}
