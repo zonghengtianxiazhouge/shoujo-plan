@@ -6,7 +6,7 @@ import { adjustSupply, moveItem, storedUnits } from "./economy.ts";
 
 export type Choice = {
   id: string; source: string; score: number; route?: Route; destinationAction?: string;
-  resume?: Run; plan?: string; counterpart?: string; origin?: string; duration?: number; venueUntil?: number;
+  resume?: Run; plan?: string; counterpart?: string; origin?: string; duration?: number; venueUntil?: number; intention?: string;
 };
 export type ActionWorld = {
   config: LifeConfig; person: Person; env: Environment; now: number; actor: string;
@@ -15,6 +15,7 @@ export type ActionWorld = {
   quote?: (offer: string, at: number) => { item: string; price: number; until: number | null } | null;
   purchase?: (offer: string, price: number) => void;
   goal?: (id: string) => boolean;
+  planning?: boolean;
 };
 
 export function progress(run: Run, now: number): number {
@@ -41,6 +42,7 @@ function emit(w: ActionWorld, run: Run, phase: Fact["phase"], done: number, reas
     ...(run.route ? { destination: run.route.nodes.at(-1)!, route: run.route } : {}),
     ...(run.counterpart ? { counterpart: run.counterpart } : {}),
     ...(run.origin ? { origin: run.origin } : {}),
+    ...(run.intention ? { intention: run.intention } : {}),
   });
 }
 
@@ -210,6 +212,7 @@ export function startAction(w: ActionWorld, choice: Choice): void {
     ...(choice.route ? { route: choice.route } : {}), ...(choice.plan ? { plan: choice.plan } : {}),
     ...(choice.counterpart ? { counterpart: choice.counterpart } : {}),
     ...(choice.origin ? { origin: choice.origin } : {}),
+    ...(choice.intention ? { intention: choice.intention } : {}),
     ...(choice.venueUntil === undefined ? {} : { venueUntil: choice.venueUntil }),
   };
   w.person.active.push(started);

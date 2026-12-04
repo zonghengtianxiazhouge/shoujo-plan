@@ -168,7 +168,7 @@ export function takeInitiative(life: LifeConfig, config: InteractionOptions, ctx
   if (!pending) return;
   delete s.intents[actor];
   const valid = initiative(life, config, ctx, s, actor);
-  if (!valid || valid.topic !== pending.topic || ctx.nowMs - pending.at >= config.replyWindowMin * MINUTE) return;
+  if (!valid || valid.topic !== pending.topic || !config.initiativeSource && ctx.nowMs - pending.at >= config.replyWindowMin * MINUTE) return;
   const id = `initiative-${actor}-${pending.at}`;
   if (Object.hasOwn(s.turns,id)) return;
   const turn: Turn = { id, actor, at: ctx.nowMs, input: null, choice: null, topic: valid.topic,

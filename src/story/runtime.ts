@@ -13,6 +13,7 @@ import type { LifeChange, ResolveLife } from "../life/runtime.ts";
 import { MINUTE } from "../life/types.ts";
 import type { Fact, LifeConfig, Person } from "../life/types.ts";
 import { evaluate, nodeEnd, resolveRoll } from "./graph.ts";
+import type { ChoiceRating } from "./graph.ts";
 import { addFact, observe, sift, tell } from "./ledger.ts";
 import { actorDep, dependencies } from "./queries.ts";
 import type { QueryWorld } from "./queries.ts";
@@ -39,6 +40,8 @@ export type StoryOptions = { limits?: Partial<Limit>; initial?: { id: string; de
   opening?: { history: (WorldFact & { agoMinutes: number })[]; relationships: StoryState["relationships"] };
   review?: (ctx: SimulationContext, life: LifeConfig) => void;
   activity?: (ctx: SimulationContext, life: LifeConfig, change: Extract<LifeChange, { kind: "actor" }>, publish: (fact: WorldFact) => void) => void;
+  planning?: (claims:StoryHooks["claims"])=>import("../life/runtime.ts").LifePlanning;
+  choiceRating?: ChoiceRating;
   resolveLife?: ResolveLife; presentationLife?: ResolveLife; externalDefinition?: (d: Definition) => void; externalInput?: (raw: Json) => void };
 export type StoryHooks = {
   claims?: (ctx: SimulationContext, story: StoryState, first: number) => void;
@@ -118,12 +121,17 @@ export function publishWorldFact(ctx: SimulationContext, life: LifeConfig, f: Wo
 
 /** Attach a trusted program observation to this exact running instance. External drafts cannot target its ledger. */
 export function recordChainEvidence(life: LifeConfig, ctx: SimulationContext, id: string, actor: string, tag: string,
-  data: Json, place: string | null = null) {
+  data: Json, place: string | null = null, notified: readonly string[] = [], claims?:StoryHooks["claims"]) {
   const state = get(ctx), chain = state.active[id];
   if (!chain || !Object.hasOwn(life.actors,actor)) throw new Error("个人经历缺少当前实例或人物");
-  const mark = fact(wFor(life,ctx,state,chain),tag,"personal",data,1,[actor],place);
+  const first=state.nextObservation;
+  const participants=[...new Set([actor,...notified])];
+  if(participants.some(a=>!Object.hasOwn(life.actors,a))) throw Error("通知包含不存在的人物");
+  const mark = fact(wFor(life,ctx,state,chain),tag,"personal",data,1,participants,place);
+  for(const to of notified) observe(state,mark,{actor:to,tag,channel:"notified"});
   save(ctx,state);
-  signal(ctx,[`fact:${tag}`],mark.id);
+  signal(ctx,[`fact:${tag}`,...notified.map(a=>`known:${a}:${tag}`)],mark.id);
+  if(notified.length) claims?.(ctx,state,first);
   return mark.id;
 }
 
@@ -263,11 +271,11 @@ function advanceBranch(w: QueryWorld, on: string, p: { reasons: string[]; eviden
   setTimer(w.ctx, w.chain, Math.max(w.ctx.nowMs, w.chain.origin + d.nodes[b.next]!.start * MINUTE));
 }
 
-function tick(life: LifeConfig, ctx: SimulationContext, state: StoryState, chain: Chain, notify: Notify): void {
+function tick(life: LifeConfig, ctx: SimulationContext, state: StoryState, chain: Chain, notify: Notify, rating?:ChoiceRating): void {
   if (chain.status === "paused") { end(wFor(life, ctx, state, chain), "expired", "paused-deadline", notify); return; }
   const w = wFor(life, ctx, state, chain);
   const n = getDef(state, chain).nodes[chain.node]!;
-  let p = evaluate(w, n);
+  let p = evaluate(w, n,rating);
   if (n.perform && p.kind === "branch" && p.on === "done") {
     const result = perform(w, nodeEnd(w, n), notify);
     w.chain.entered = w.chain.slot?.stage === "actual" || w.chain.entered;
@@ -394,7 +402,7 @@ export function createStoryRegistry(life: LifeConfig, options: StoryOptions = {}
     if (!rules) return new Set(Object.keys(active));
     return new Set(Object.values(active).filter(c => c.status !== "paused" &&
       (rules.opening.some(g => g.id === c.id) || rules.goals.some(g => c.definition === goalDefinition(actor,g.key)))).map(c => c.id));
-  } : undefined);
+  } : undefined, options.planning?.(hooks?.claims));
   const config = limits(options.limits ?? {});
   registry.registerSystem({ id: "story", register(r) {
     r.registerAttribute({ id: STORY, initial: initial(config), accepts: (v) =>
@@ -430,7 +438,7 @@ export function createStoryRegistry(life: LifeConfig, options: StoryOptions = {}
       if (!chain || chain.timer?.at !== ctx.nowMs) return; // Canceled/obsolete chain cannot emit another result.
       chain.timer = null;
       const first = state.nextObservation;
-      tick(resolve(ctx.getAttribute), ctx, state, chain, (deps, cause) => signal(ctx, deps, cause));
+      tick(resolve(ctx.getAttribute), ctx, state, chain, (deps, cause) => signal(ctx, deps, cause), options.choiceRating);
       save(ctx, state);
       if (first < state.nextObservation) hooks?.claims?.(ctx, state, first);
     } });

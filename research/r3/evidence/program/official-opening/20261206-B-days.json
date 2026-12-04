@@ -1,0 +1,2966 @@
+[
+  {
+    "day": 1,
+    "to": 1796666400000,
+    "selected": [
+      {
+        "actor": "lead",
+        "rows": [
+          {
+            "at": 1796664000000,
+            "serial": 31,
+            "action": "homework",
+            "label": "整理笔记和作业"
+          },
+          {
+            "at": 1796665140000,
+            "serial": 32,
+            "action": "laundry",
+            "label": "把洗好的衣服晾到阳台"
+          },
+          {
+            "at": 1796666160000,
+            "serial": 34,
+            "action": "buy-novel",
+            "label": "买一本小说"
+          }
+        ]
+      },
+      {
+        "actor": "chinatsu",
+        "rows": [
+          {
+            "at": 1796662740000,
+            "serial": 31,
+            "action": "eat-home",
+            "label": "吃自己做的饭"
+          },
+          {
+            "at": 1796663220000,
+            "serial": 32,
+            "action": "drink-milk",
+            "label": "喝草莓牛奶"
+          },
+          {
+            "at": 1796666400000,
+            "serial": 34,
+            "action": "park-run",
+            "label": "在公园绕一圈慢跑"
+          }
+        ]
+      },
+      {
+        "actor": "rina",
+        "rows": [
+          {
+            "at": 1796661840000,
+            "serial": 26,
+            "action": "cook",
+            "label": "煮一顿简易家常饭"
+          },
+          {
+            "at": 1796662860000,
+            "serial": 28,
+            "action": "eat-home",
+            "label": "吃自己做的饭"
+          },
+          {
+            "at": 1796664780000,
+            "serial": 30,
+            "action": "buy-ticket",
+            "label": "到电影院买一张电影票"
+          }
+        ]
+      },
+      {
+        "actor": "shiori",
+        "rows": [
+          {
+            "at": 1796662620000,
+            "serial": 31,
+            "action": "library-read",
+            "label": "在图书馆读书并记几句"
+          },
+          {
+            "at": 1796664179008,
+            "serial": 36,
+            "action": "school-board",
+            "label": "看校门口的通知"
+          },
+          {
+            "at": 1796666159008,
+            "serial": 38,
+            "action": "riverside",
+            "label": "沿河岸慢慢走一段"
+          }
+        ]
+      }
+    ],
+    "offer": 0
+  },
+  {
+    "day": 2,
+    "to": 1796752800000,
+    "selected": [
+      {
+        "actor": "lead",
+        "rows": [
+          {
+            "at": 1796735400000,
+            "serial": 61,
+            "action": "staples",
+            "label": "到超市买基础食材"
+          },
+          {
+            "at": 1796747820000,
+            "serial": 65,
+            "action": "homework",
+            "label": "整理笔记和作业"
+          },
+          {
+            "at": 1796751629542,
+            "serial": 69,
+            "action": "rest",
+            "label": "靠在沙发上休息"
+          }
+        ]
+      },
+      {
+        "actor": "chinatsu",
+        "rows": [
+          {
+            "at": 1796748300000,
+            "serial": 64,
+            "action": "park-run",
+            "label": "在公园绕一圈慢跑"
+          },
+          {
+            "at": 1796749500000,
+            "serial": 67,
+            "action": "school-board",
+            "label": "看校门口的通知"
+          },
+          {
+            "at": 1796751540000,
+            "serial": 69,
+            "action": "track",
+            "label": "在操场练习跑步"
+          }
+        ]
+      },
+      {
+        "actor": "rina",
+        "rows": [
+          {
+            "at": 1796724840000,
+            "serial": 46,
+            "action": "eat-home",
+            "label": "吃自己做的饭"
+          },
+          {
+            "at": 1796732340000,
+            "serial": 51,
+            "action": "staples",
+            "label": "到超市买基础食材"
+          },
+          {
+            "at": 1796750340000,
+            "serial": 63,
+            "action": "track",
+            "label": "在操场练习跑步"
+          }
+        ]
+      },
+      {
+        "actor": "shiori",
+        "rows": [
+          {
+            "at": 1796748000000,
+            "serial": 67,
+            "action": "library-read",
+            "label": "在图书馆读书并记几句"
+          },
+          {
+            "at": 1796750940000,
+            "serial": 69,
+            "action": "rest",
+            "label": "靠在沙发上休息"
+          },
+          {
+            "at": 1796752380000,
+            "serial": 70,
+            "action": "listen-music",
+            "label": "戴着耳机听音乐"
+          }
+        ]
+      }
+    ],
+    "offer": 4
+  },
+  {
+    "day": 3,
+    "to": 1796839200000,
+    "selected": [
+      {
+        "actor": "lead",
+        "rows": [
+          {
+            "at": 1796820120000,
+            "serial": 91,
+            "action": "staples",
+            "label": "到超市买基础食材"
+          },
+          {
+            "at": 1796822280000,
+            "serial": 93,
+            "action": "rest",
+            "label": "靠在沙发上休息"
+          },
+          {
+            "at": 1796834220000,
+            "serial": 97,
+            "action": "homework",
+            "label": "整理笔记和作业"
+          }
+        ]
+      },
+      {
+        "actor": "chinatsu",
+        "rows": [
+          {
+            "at": 1796834520000,
+            "serial": 97,
+            "action": "cook",
+            "label": "煮一顿简易家常饭"
+          },
+          {
+            "at": 1796835540000,
+            "serial": 98,
+            "action": "eat-home",
+            "label": "吃自己做的饭"
+          },
+          {
+            "at": 1796837100000,
+            "serial": 99,
+            "action": "rest",
+            "label": "靠在沙发上休息"
+          }
+        ]
+      },
+      {
+        "actor": "rina",
+        "rows": [
+          {
+            "at": 1796833320000,
+            "serial": 96,
+            "action": "rooftop",
+            "label": "在天台吹会儿风"
+          },
+          {
+            "at": 1796836320000,
+            "serial": 99,
+            "action": "rest",
+            "label": "靠在沙发上休息"
+          },
+          {
+            "at": 1796837460000,
+            "serial": 101,
+            "action": "staples",
+            "label": "到超市买基础食材"
+          }
+        ]
+      },
+      {
+        "actor": "shiori",
+        "rows": [
+          {
+            "at": 1796835720000,
+            "serial": 104,
+            "action": "eat-home",
+            "label": "吃自己做的饭"
+          },
+          {
+            "at": 1796837280000,
+            "serial": 105,
+            "action": "rest",
+            "label": "靠在沙发上休息"
+          },
+          {
+            "at": 1796838720000,
+            "serial": 106,
+            "action": "listen-music",
+            "label": "戴着耳机听音乐"
+          }
+        ]
+      }
+    ],
+    "offer": 2
+  },
+  {
+    "day": 4,
+    "to": 1796925600000,
+    "selected": [
+      {
+        "actor": "lead",
+        "rows": [
+          {
+            "at": 1796908485442,
+            "serial": 121,
+            "action": "staples",
+            "label": "到超市买基础食材"
+          },
+          {
+            "at": 1796911725442,
+            "serial": 124,
+            "action": "cook",
+            "label": "煮一顿简易家常饭"
+          },
+          {
+            "at": 1796912745442,
+            "serial": 125,
+            "action": "eat-home",
+            "label": "吃自己做的饭"
+          }
+        ]
+      },
+      {
+        "actor": "chinatsu",
+        "rows": [
+          {
+            "at": 1796907607895,
+            "serial": 129,
+            "action": "staples",
+            "label": "到超市买基础食材"
+          },
+          {
+            "at": 1796922840000,
+            "serial": 137,
+            "action": "rest",
+            "label": "靠在沙发上休息"
+          },
+          {
+            "at": 1796925060000,
+            "serial": 138,
+            "action": "homework",
+            "label": "整理笔记和作业"
+          }
+        ]
+      },
+      {
+        "actor": "rina",
+        "rows": [
+          {
+            "at": 1796907540000,
+            "serial": 123,
+            "action": "rest",
+            "label": "靠在沙发上休息"
+          },
+          {
+            "at": 1796922060000,
+            "serial": 133,
+            "action": "track",
+            "label": "在操场练习跑步"
+          },
+          {
+            "at": 1796923620000,
+            "serial": 135,
+            "action": "rooftop",
+            "label": "在天台吹会儿风"
+          }
+        ]
+      },
+      {
+        "actor": "shiori",
+        "rows": [
+          {
+            "at": 1796922720000,
+            "serial": 139,
+            "action": "listen-music",
+            "label": "戴着耳机听音乐"
+          },
+          {
+            "at": 1796923560000,
+            "serial": 140,
+            "action": "balcony-view",
+            "label": "在阳台看会儿天色"
+          },
+          {
+            "at": 1796924280000,
+            "serial": 141,
+            "action": "cups",
+            "label": "烧水并清洗餐具"
+          }
+        ]
+      }
+    ],
+    "offer": 2
+  },
+  {
+    "day": 5,
+    "to": 1797012000000,
+    "selected": [
+      {
+        "actor": "lead",
+        "rows": [
+          {
+            "at": 1797006060000,
+            "serial": 145,
+            "action": "buy-bento",
+            "label": "买一份便当"
+          },
+          {
+            "at": 1797010049675,
+            "serial": 153,
+            "action": "eat-bento",
+            "label": "吃便利店便当"
+          },
+          {
+            "at": 1797010649675,
+            "serial": 155,
+            "action": "staples",
+            "label": "到超市买基础食材"
+          }
+        ]
+      },
+      {
+        "actor": "chinatsu",
+        "rows": [
+          {
+            "at": 1797010680000,
+            "serial": 183,
+            "action": "fresh",
+            "label": "到超市挑点新鲜食材"
+          },
+          {
+            "at": 1797011400000,
+            "serial": 185,
+            "action": "milk",
+            "label": "买草莓牛奶"
+          },
+          {
+            "at": 1797011880000,
+            "serial": 186,
+            "action": "drink-milk",
+            "label": "喝草莓牛奶"
+          }
+        ]
+      },
+      {
+        "actor": "rina",
+        "rows": [
+          {
+            "at": 1797010560000,
+            "serial": 182,
+            "action": "cups",
+            "label": "烧水并清洗餐具"
+          },
+          {
+            "at": 1797011700000,
+            "serial": 184,
+            "action": "staples",
+            "label": "到超市买基础食材"
+          },
+          {
+            "at": 1797012000000,
+            "serial": 185,
+            "action": "fresh",
+            "label": "到超市挑点新鲜食材"
+          }
+        ]
+      },
+      {
+        "actor": "shiori",
+        "rows": [
+          {
+            "at": 1797006780000,
+            "serial": 179,
+            "action": "read",
+            "label": "读推理小说"
+          },
+          {
+            "at": 1797009660000,
+            "serial": 181,
+            "action": "rest",
+            "label": "靠在沙发上休息"
+          },
+          {
+            "at": 1797010860000,
+            "serial": 184,
+            "action": "staples",
+            "label": "到超市买基础食材"
+          }
+        ]
+      }
+    ],
+    "offer": 3
+  },
+  {
+    "day": 6,
+    "to": 1797098400000,
+    "selected": [
+      {
+        "actor": "lead",
+        "rows": [
+          {
+            "at": 1797095778644,
+            "serial": 204,
+            "action": "rest",
+            "label": "靠在沙发上休息"
+          },
+          {
+            "at": 1797096918644,
+            "serial": 205,
+            "action": "laundry",
+            "label": "把洗好的衣服晾到阳台"
+          },
+          {
+            "at": 1797098238644,
+            "serial": 207,
+            "action": "school-board",
+            "label": "看校门口的通知"
+          }
+        ]
+      },
+      {
+        "actor": "chinatsu",
+        "rows": [
+          {
+            "at": 1797085146306,
+            "serial": 214,
+            "action": "r3-chat",
+            "label": "和同学闲聊一会儿"
+          },
+          {
+            "at": 1797093486306,
+            "serial": 218,
+            "action": "park-run",
+            "label": "在公园绕一圈慢跑"
+          },
+          {
+            "at": 1797096306306,
+            "serial": 220,
+            "action": "track",
+            "label": "在操场练习跑步"
+          }
+        ]
+      },
+      {
+        "actor": "rina",
+        "rows": [
+          {
+            "at": 1797094146306,
+            "serial": 219,
+            "action": "eat-home",
+            "label": "吃自己做的饭"
+          },
+          {
+            "at": 1797096366306,
+            "serial": 220,
+            "action": "homework",
+            "label": "整理笔记和作业"
+          },
+          {
+            "at": 1797097506306,
+            "serial": 222,
+            "action": "staples",
+            "label": "到超市买基础食材"
+          }
+        ]
+      },
+      {
+        "actor": "shiori",
+        "rows": [
+          {
+            "at": 1797095303656,
+            "serial": 226,
+            "action": "listen-music",
+            "label": "戴着耳机听音乐"
+          },
+          {
+            "at": 1797096143656,
+            "serial": 227,
+            "action": "balcony-view",
+            "label": "在阳台看会儿天色"
+          },
+          {
+            "at": 1797097703656,
+            "serial": 228,
+            "action": "rest",
+            "label": "靠在沙发上休息"
+          }
+        ]
+      }
+    ],
+    "offer": 4
+  },
+  {
+    "day": 7,
+    "to": 1797184800000,
+    "selected": [
+      {
+        "actor": "lead",
+        "rows": [
+          {
+            "at": 1797182227816,
+            "serial": 245,
+            "action": "tidy",
+            "label": "收拾房间和书桌"
+          },
+          {
+            "at": 1797183787816,
+            "serial": 246,
+            "action": "sketch",
+            "label": "在速写本上画几笔"
+          },
+          {
+            "at": 1797184627816,
+            "serial": 247,
+            "action": "balcony-view",
+            "label": "在阳台看会儿天色"
+          }
+        ]
+      },
+      {
+        "actor": "chinatsu",
+        "rows": [
+          {
+            "at": 1797178518644,
+            "serial": 258,
+            "action": "cook",
+            "label": "煮一顿简易家常饭"
+          },
+          {
+            "at": 1797179538644,
+            "serial": 259,
+            "action": "eat-home",
+            "label": "吃自己做的饭"
+          },
+          {
+            "at": 1797182598644,
+            "serial": 261,
+            "action": "track",
+            "label": "在操场练习跑步"
+          }
+        ]
+      },
+      {
+        "actor": "rina",
+        "rows": [
+          {
+            "at": 1797178916952,
+            "serial": 258,
+            "action": "rooftop",
+            "label": "在天台吹会儿风"
+          },
+          {
+            "at": 1797181796952,
+            "serial": 260,
+            "action": "park-run",
+            "label": "在公园绕一圈慢跑"
+          },
+          {
+            "at": 1797184436952,
+            "serial": 262,
+            "action": "laundry",
+            "label": "把洗好的衣服晾到阳台"
+          }
+        ]
+      },
+      {
+        "actor": "shiori",
+        "rows": [
+          {
+            "at": 1797180228477,
+            "serial": 270,
+            "action": "browse-books",
+            "label": "在书架之间挑书"
+          },
+          {
+            "at": 1797182688477,
+            "serial": 272,
+            "action": "listen-music",
+            "label": "戴着耳机听音乐"
+          },
+          {
+            "at": 1797183528477,
+            "serial": 273,
+            "action": "balcony-view",
+            "label": "在阳台看会儿天色"
+          }
+        ]
+      }
+    ],
+    "offer": 2
+  },
+  {
+    "day": 8,
+    "to": 1797271200000,
+    "selected": [
+      {
+        "actor": "lead",
+        "rows": [
+          {
+            "at": 1797254770857,
+            "serial": 272,
+            "action": "eat-home",
+            "label": "吃自己做的饭"
+          },
+          {
+            "at": 1797266580000,
+            "serial": 276,
+            "action": "rest",
+            "label": "靠在沙发上休息"
+          },
+          {
+            "at": 1797268560000,
+            "serial": 277,
+            "action": "read",
+            "label": "读推理小说"
+          }
+        ]
+      },
+      {
+        "actor": "chinatsu",
+        "rows": [
+          {
+            "at": 1797266160000,
+            "serial": 293,
+            "action": "track",
+            "label": "在操场练习跑步"
+          },
+          {
+            "at": 1797268860000,
+            "serial": 295,
+            "action": "park-run",
+            "label": "在公园绕一圈慢跑"
+          },
+          {
+            "at": 1797269940000,
+            "serial": 297,
+            "action": "fresh",
+            "label": "到超市挑点新鲜食材"
+          }
+        ]
+      },
+      {
+        "actor": "rina",
+        "rows": [
+          {
+            "at": 1797266640000,
+            "serial": 291,
+            "action": "cook",
+            "label": "煮一顿简易家常饭"
+          },
+          {
+            "at": 1797268905673,
+            "serial": 293,
+            "action": "cook",
+            "label": "煮一顿简易家常饭"
+          },
+          {
+            "at": 1797269925673,
+            "serial": 294,
+            "action": "eat-home",
+            "label": "吃自己做的饭"
+          }
+        ]
+      },
+      {
+        "actor": "shiori",
+        "rows": [
+          {
+            "at": 1797268320000,
+            "serial": 309,
+            "action": "listen-music",
+            "label": "戴着耳机听音乐"
+          },
+          {
+            "at": 1797269160000,
+            "serial": 310,
+            "action": "balcony-view",
+            "label": "在阳台看会儿天色"
+          },
+          {
+            "at": 1797271080000,
+            "serial": 312,
+            "action": "browse-books",
+            "label": "在书架之间挑书"
+          }
+        ]
+      }
+    ],
+    "offer": 0
+  },
+  {
+    "day": 9,
+    "to": 1797357600000,
+    "selected": [
+      {
+        "actor": "lead",
+        "rows": [
+          {
+            "at": 1797337140000,
+            "serial": 297,
+            "action": "staples",
+            "label": "到超市买基础食材"
+          },
+          {
+            "at": 1797339300000,
+            "serial": 299,
+            "action": "rest",
+            "label": "靠在沙发上休息"
+          },
+          {
+            "at": 1797352380000,
+            "serial": 304,
+            "action": "read",
+            "label": "读推理小说"
+          }
+        ]
+      },
+      {
+        "actor": "chinatsu",
+        "rows": [
+          {
+            "at": 1797353940000,
+            "serial": 329,
+            "action": "eat-home",
+            "label": "吃自己做的饭"
+          },
+          {
+            "at": 1797354960000,
+            "serial": 331,
+            "action": "staples",
+            "label": "到超市买基础食材"
+          },
+          {
+            "at": 1797357540000,
+            "serial": 333,
+            "action": "park-run",
+            "label": "在公园绕一圈慢跑"
+          }
+        ]
+      },
+      {
+        "actor": "rina",
+        "rows": [
+          {
+            "at": 1797338820000,
+            "serial": 319,
+            "action": "rest",
+            "label": "靠在沙发上休息"
+          },
+          {
+            "at": 1797354300000,
+            "serial": 330,
+            "action": "team-project",
+            "label": "整理小组作业的分工记录"
+          },
+          {
+            "at": 1797356520000,
+            "serial": 332,
+            "action": "track",
+            "label": "在操场练习跑步"
+          }
+        ]
+      },
+      {
+        "actor": "shiori",
+        "rows": [
+          {
+            "at": 1797355560000,
+            "serial": 350,
+            "action": "balcony-view",
+            "label": "在阳台看会儿天色"
+          },
+          {
+            "at": 1797356880000,
+            "serial": 352,
+            "action": "street-walk",
+            "label": "沿着居民街道散步"
+          },
+          {
+            "at": 1797357600000,
+            "serial": 354,
+            "action": "staples",
+            "label": "到超市买基础食材"
+          }
+        ]
+      }
+    ],
+    "offer": 2
+  },
+  {
+    "day": 10,
+    "to": 1797444000000,
+    "selected": [
+      {
+        "actor": "lead",
+        "rows": [
+          {
+            "at": 1797383700000,
+            "serial": 309,
+            "action": "eat-home",
+            "label": "吃自己做的饭"
+          },
+          {
+            "at": 1797423000000,
+            "serial": 325,
+            "action": "buy-lunch",
+            "label": "在食堂买午餐"
+          },
+          {
+            "at": 1797426563595,
+            "serial": 328,
+            "action": "rest",
+            "label": "靠在沙发上休息"
+          }
+        ]
+      },
+      {
+        "actor": "chinatsu",
+        "rows": [
+          {
+            "at": 1797438420000,
+            "serial": 372,
+            "action": "staples",
+            "label": "到超市买基础食材"
+          },
+          {
+            "at": 1797440700000,
+            "serial": 374,
+            "action": "rest",
+            "label": "靠在沙发上休息"
+          },
+          {
+            "at": 1797443760000,
+            "serial": 376,
+            "action": "track",
+            "label": "在操场练习跑步"
+          }
+        ]
+      },
+      {
+        "actor": "rina",
+        "rows": [
+          {
+            "at": 1797440340000,
+            "serial": 363,
+            "action": "rest",
+            "label": "靠在沙发上休息"
+          },
+          {
+            "at": 1797442560000,
+            "serial": 364,
+            "action": "homework",
+            "label": "整理笔记和作业"
+          },
+          {
+            "at": 1797443280000,
+            "serial": 365,
+            "action": "cups",
+            "label": "烧水并清洗餐具"
+          }
+        ]
+      },
+      {
+        "actor": "shiori",
+        "rows": [
+          {
+            "at": 1797427980000,
+            "serial": 382,
+            "action": "read",
+            "label": "读推理小说"
+          },
+          {
+            "at": 1797439200000,
+            "serial": 387,
+            "action": "library-read",
+            "label": "在图书馆读书并记几句"
+          },
+          {
+            "at": 1797441300000,
+            "serial": 388,
+            "action": "library-read",
+            "label": "在图书馆读书并记几句"
+          }
+        ]
+      }
+    ],
+    "offer": 1
+  },
+  {
+    "day": 11,
+    "to": 1797530400000,
+    "selected": [
+      {
+        "actor": "lead",
+        "rows": [
+          {
+            "at": 1797526320000,
+            "serial": 353,
+            "action": "cook",
+            "label": "煮一顿简易家常饭"
+          },
+          {
+            "at": 1797527340000,
+            "serial": 355,
+            "action": "eat-home",
+            "label": "吃自己做的饭"
+          },
+          {
+            "at": 1797529320000,
+            "serial": 356,
+            "action": "read",
+            "label": "读推理小说"
+          }
+        ]
+      },
+      {
+        "actor": "chinatsu",
+        "rows": [
+          {
+            "at": 1797525420000,
+            "serial": 412,
+            "action": "homework",
+            "label": "整理笔记和作业"
+          },
+          {
+            "at": 1797527580000,
+            "serial": 414,
+            "action": "track",
+            "label": "在操场练习跑步"
+          },
+          {
+            "at": 1797530100000,
+            "serial": 416,
+            "action": "cook",
+            "label": "煮一顿简易家常饭"
+          }
+        ]
+      },
+      {
+        "actor": "rina",
+        "rows": [
+          {
+            "at": 1797527400000,
+            "serial": 399,
+            "action": "cook",
+            "label": "煮一顿简易家常饭"
+          },
+          {
+            "at": 1797528540000,
+            "serial": 401,
+            "action": "staples",
+            "label": "到超市买基础食材"
+          },
+          {
+            "at": 1797529860000,
+            "serial": 403,
+            "action": "eat-home",
+            "label": "吃自己做的饭"
+          }
+        ]
+      },
+      {
+        "actor": "shiori",
+        "rows": [
+          {
+            "at": 1797527520000,
+            "serial": 424,
+            "action": "listen-music",
+            "label": "戴着耳机听音乐"
+          },
+          {
+            "at": 1797528360000,
+            "serial": 425,
+            "action": "balcony-view",
+            "label": "在阳台看会儿天色"
+          },
+          {
+            "at": 1797530280000,
+            "serial": 427,
+            "action": "browse-books",
+            "label": "在书架之间挑书"
+          }
+        ]
+      }
+    ],
+    "offer": 2
+  },
+  {
+    "day": 12,
+    "to": 1797616800000,
+    "selected": [
+      {
+        "actor": "lead",
+        "rows": [
+          {
+            "at": 1797612600000,
+            "serial": 393,
+            "action": "rest",
+            "label": "靠在沙发上休息"
+          },
+          {
+            "at": 1797614820000,
+            "serial": 394,
+            "action": "homework",
+            "label": "整理笔记和作业"
+          },
+          {
+            "at": 1797615960000,
+            "serial": 395,
+            "action": "laundry",
+            "label": "把洗好的衣服晾到阳台"
+          }
+        ]
+      },
+      {
+        "actor": "chinatsu",
+        "rows": [
+          {
+            "at": 1797585420000,
+            "serial": 440,
+            "action": "restock-soap",
+            "label": "补买洗漱用品"
+          },
+          {
+            "at": 1797611760000,
+            "serial": 453,
+            "action": "track",
+            "label": "在操场练习跑步"
+          },
+          {
+            "at": 1797614460000,
+            "serial": 455,
+            "action": "park-run",
+            "label": "在公园绕一圈慢跑"
+          }
+        ]
+      },
+      {
+        "actor": "rina",
+        "rows": [
+          {
+            "at": 1797610920000,
+            "serial": 439,
+            "action": "rooftop",
+            "label": "在天台吹会儿风"
+          },
+          {
+            "at": 1797613800000,
+            "serial": 441,
+            "action": "park-run",
+            "label": "在公园绕一圈慢跑"
+          },
+          {
+            "at": 1797616620000,
+            "serial": 443,
+            "action": "track",
+            "label": "在操场练习跑步"
+          }
+        ]
+      },
+      {
+        "actor": "shiori",
+        "rows": [
+          {
+            "at": 1797612000000,
+            "serial": 464,
+            "action": "library-read",
+            "label": "在图书馆读书并记几句"
+          },
+          {
+            "at": 1797614760000,
+            "serial": 466,
+            "action": "cook",
+            "label": "煮一顿简易家常饭"
+          },
+          {
+            "at": 1797615780000,
+            "serial": 467,
+            "action": "eat-home",
+            "label": "吃自己做的饭"
+          }
+        ]
+      }
+    ],
+    "offer": 5
+  },
+  {
+    "day": 13,
+    "to": 1797703200000,
+    "selected": [
+      {
+        "actor": "lead",
+        "rows": [
+          {
+            "at": 1797698990964,
+            "serial": 425,
+            "action": "homework",
+            "label": "整理笔记和作业"
+          },
+          {
+            "at": 1797700550964,
+            "serial": 426,
+            "action": "rest",
+            "label": "靠在沙发上休息"
+          },
+          {
+            "at": 1797701870964,
+            "serial": 428,
+            "action": "school-board",
+            "label": "看校门口的通知"
+          }
+        ]
+      },
+      {
+        "actor": "chinatsu",
+        "rows": [
+          {
+            "at": 1797696929899,
+            "serial": 496,
+            "action": "sit-cafe",
+            "label": "坐在咖啡厅慢慢喝饮品"
+          },
+          {
+            "at": 1797699569899,
+            "serial": 498,
+            "action": "park-run",
+            "label": "在公园绕一圈慢跑"
+          },
+          {
+            "at": 1797702389899,
+            "serial": 500,
+            "action": "track",
+            "label": "在操场练习跑步"
+          }
+        ]
+      },
+      {
+        "actor": "rina",
+        "rows": [
+          {
+            "at": 1797694960857,
+            "serial": 479,
+            "action": "buy-coffee",
+            "label": "到咖啡厅点一杯饮品"
+          },
+          {
+            "at": 1797697060857,
+            "serial": 480,
+            "action": "sit-cafe",
+            "label": "坐在咖啡厅慢慢喝饮品"
+          },
+          {
+            "at": 1797699700857,
+            "serial": 482,
+            "action": "park-run",
+            "label": "在公园绕一圈慢跑"
+          }
+        ]
+      },
+      {
+        "actor": "shiori",
+        "rows": [
+          {
+            "at": 1797688120857,
+            "serial": 499,
+            "action": "library-read",
+            "label": "在图书馆读书并记几句"
+          },
+          {
+            "at": 1797698920857,
+            "serial": 505,
+            "action": "riverside",
+            "label": "沿河岸慢慢走一段"
+          },
+          {
+            "at": 1797701860857,
+            "serial": 507,
+            "action": "listen-music",
+            "label": "戴着耳机听音乐"
+          }
+        ]
+      }
+    ],
+    "offer": 2
+  },
+  {
+    "day": 14,
+    "to": 1797789600000,
+    "selected": [
+      {
+        "actor": "lead",
+        "rows": [
+          {
+            "at": 1797787390603,
+            "serial": 466,
+            "action": "cups",
+            "label": "烧水并清洗餐具"
+          },
+          {
+            "at": 1797788410603,
+            "serial": 468,
+            "action": "street-walk",
+            "label": "沿着居民街道散步"
+          },
+          {
+            "at": 1797789550603,
+            "serial": 470,
+            "action": "school-board",
+            "label": "看校门口的通知"
+          }
+        ]
+      },
+      {
+        "actor": "chinatsu",
+        "rows": [
+          {
+            "at": 1797785429899,
+            "serial": 537,
+            "action": "park-run",
+            "label": "在公园绕一圈慢跑"
+          },
+          {
+            "at": 1797786629899,
+            "serial": 540,
+            "action": "school-board",
+            "label": "看校门口的通知"
+          },
+          {
+            "at": 1797788669899,
+            "serial": 542,
+            "action": "track",
+            "label": "在操场练习跑步"
+          }
+        ]
+      },
+      {
+        "actor": "rina",
+        "rows": [
+          {
+            "at": 1797777137671,
+            "serial": 516,
+            "action": "staples",
+            "label": "到超市买基础食材"
+          },
+          {
+            "at": 1797777437671,
+            "serial": 517,
+            "action": "fresh",
+            "label": "到超市挑点新鲜食材"
+          },
+          {
+            "at": 1797785777671,
+            "serial": 521,
+            "action": "park-run",
+            "label": "在公园绕一圈慢跑"
+          }
+        ]
+      },
+      {
+        "actor": "shiori",
+        "rows": [
+          {
+            "at": 1797786017290,
+            "serial": 550,
+            "action": "browse-books",
+            "label": "在书架之间挑书"
+          },
+          {
+            "at": 1797788477290,
+            "serial": 552,
+            "action": "listen-music",
+            "label": "戴着耳机听音乐"
+          },
+          {
+            "at": 1797789317290,
+            "serial": 553,
+            "action": "balcony-view",
+            "label": "在阳台看会儿天色"
+          }
+        ]
+      }
+    ],
+    "offer": 1
+  },
+  {
+    "day": 15,
+    "to": 1797876000000,
+    "selected": [
+      {
+        "actor": "lead",
+        "rows": [
+          {
+            "at": 1797871380000,
+            "serial": 496,
+            "action": "rest",
+            "label": "靠在沙发上休息"
+          },
+          {
+            "at": 1797873600000,
+            "serial": 497,
+            "action": "homework",
+            "label": "整理笔记和作业"
+          },
+          {
+            "at": 1797874980000,
+            "serial": 498,
+            "action": "tidy",
+            "label": "收拾房间和书桌"
+          }
+        ]
+      },
+      {
+        "actor": "chinatsu",
+        "rows": [
+          {
+            "at": 1797858960000,
+            "serial": 566,
+            "action": "staples",
+            "label": "到超市买基础食材"
+          },
+          {
+            "at": 1797870960000,
+            "serial": 571,
+            "action": "track",
+            "label": "在操场练习跑步"
+          },
+          {
+            "at": 1797873660000,
+            "serial": 573,
+            "action": "rest",
+            "label": "靠在沙发上休息"
+          }
+        ]
+      },
+      {
+        "actor": "rina",
+        "rows": [
+          {
+            "at": 1797873840000,
+            "serial": 556,
+            "action": "homework",
+            "label": "整理笔记和作业"
+          },
+          {
+            "at": 1797874980000,
+            "serial": 558,
+            "action": "staples",
+            "label": "到超市买基础食材"
+          },
+          {
+            "at": 1797875280000,
+            "serial": 559,
+            "action": "fresh",
+            "label": "到超市挑点新鲜食材"
+          }
+        ]
+      },
+      {
+        "actor": "shiori",
+        "rows": [
+          {
+            "at": 1797873120000,
+            "serial": 591,
+            "action": "listen-music",
+            "label": "戴着耳机听音乐"
+          },
+          {
+            "at": 1797873960000,
+            "serial": 592,
+            "action": "balcony-view",
+            "label": "在阳台看会儿天色"
+          },
+          {
+            "at": 1797875100000,
+            "serial": 593,
+            "action": "laundry",
+            "label": "把洗好的衣服晾到阳台"
+          }
+        ]
+      }
+    ],
+    "offer": 2
+  },
+  {
+    "day": 16,
+    "to": 1797962400000,
+    "selected": [
+      {
+        "actor": "lead",
+        "rows": [
+          {
+            "at": 1797943380000,
+            "serial": 519,
+            "action": "rest",
+            "label": "靠在沙发上休息"
+          },
+          {
+            "at": 1797955740000,
+            "serial": 524,
+            "action": "school-board",
+            "label": "看校门口的通知"
+          },
+          {
+            "at": 1797960518073,
+            "serial": 528,
+            "action": "rest",
+            "label": "靠在沙发上休息"
+          }
+        ]
+      },
+      {
+        "actor": "chinatsu",
+        "rows": [
+          {
+            "at": 1797957360000,
+            "serial": 606,
+            "action": "track",
+            "label": "在操场练习跑步"
+          },
+          {
+            "at": 1797958500000,
+            "serial": 608,
+            "action": "staples",
+            "label": "到超市买基础食材"
+          },
+          {
+            "at": 1797961080000,
+            "serial": 610,
+            "action": "park-run",
+            "label": "在公园绕一圈慢跑"
+          }
+        ]
+      },
+      {
+        "actor": "rina",
+        "rows": [
+          {
+            "at": 1797957840000,
+            "serial": 587,
+            "action": "cook",
+            "label": "煮一顿简易家常饭"
+          },
+          {
+            "at": 1797958860000,
+            "serial": 588,
+            "action": "eat-home",
+            "label": "吃自己做的饭"
+          },
+          {
+            "at": 1797960420000,
+            "serial": 589,
+            "action": "rest",
+            "label": "靠在沙发上休息"
+          }
+        ]
+      },
+      {
+        "actor": "shiori",
+        "rows": [
+          {
+            "at": 1797959520000,
+            "serial": 628,
+            "action": "listen-music",
+            "label": "戴着耳机听音乐"
+          },
+          {
+            "at": 1797960540000,
+            "serial": 629,
+            "action": "eat-home",
+            "label": "吃自己做的饭"
+          },
+          {
+            "at": 1797961380000,
+            "serial": 630,
+            "action": "balcony-view",
+            "label": "在阳台看会儿天色"
+          }
+        ]
+      }
+    ],
+    "offer": 1
+  },
+  {
+    "day": 17,
+    "to": 1798048800000,
+    "selected": [
+      {
+        "actor": "lead",
+        "rows": [
+          {
+            "at": 1798043820000,
+            "serial": 552,
+            "action": "homework",
+            "label": "整理笔记和作业"
+          },
+          {
+            "at": 1798046400000,
+            "serial": 554,
+            "action": "rest",
+            "label": "靠在沙发上休息"
+          },
+          {
+            "at": 1798047780000,
+            "serial": 555,
+            "action": "tidy",
+            "label": "收拾房间和书桌"
+          }
+        ]
+      },
+      {
+        "actor": "chinatsu",
+        "rows": [
+          {
+            "at": 1798036020000,
+            "serial": 641,
+            "action": "eat-home",
+            "label": "吃自己做的饭"
+          },
+          {
+            "at": 1798044300000,
+            "serial": 646,
+            "action": "park-run",
+            "label": "在公园绕一圈慢跑"
+          },
+          {
+            "at": 1798047120000,
+            "serial": 648,
+            "action": "track",
+            "label": "在操场练习跑步"
+          }
+        ]
+      },
+      {
+        "actor": "rina",
+        "rows": [
+          {
+            "at": 1798044300000,
+            "serial": 623,
+            "action": "park-run",
+            "label": "在公园绕一圈慢跑"
+          },
+          {
+            "at": 1798047480000,
+            "serial": 626,
+            "action": "rest",
+            "label": "靠在沙发上休息"
+          },
+          {
+            "at": 1798048200000,
+            "serial": 627,
+            "action": "cups",
+            "label": "烧水并清洗餐具"
+          }
+        ]
+      },
+      {
+        "actor": "shiori",
+        "rows": [
+          {
+            "at": 1798031160000,
+            "serial": 661,
+            "action": "read",
+            "label": "读推理小说"
+          },
+          {
+            "at": 1798044000000,
+            "serial": 671,
+            "action": "library-read",
+            "label": "在图书馆读书并记几句"
+          },
+          {
+            "at": 1798046100000,
+            "serial": 672,
+            "action": "library-read",
+            "label": "在图书馆读书并记几句"
+          }
+        ]
+      }
+    ],
+    "offer": 1
+  },
+  {
+    "day": 18,
+    "to": 1798135200000,
+    "selected": [
+      {
+        "actor": "lead",
+        "rows": [
+          {
+            "at": 1798116180000,
+            "serial": 573,
+            "action": "rest",
+            "label": "靠在沙发上休息"
+          },
+          {
+            "at": 1798117140000,
+            "serial": 574,
+            "action": "listen-rain",
+            "label": "在窗边听雨"
+          }
+        ]
+      },
+      {
+        "actor": "chinatsu",
+        "rows": [
+          {
+            "at": 1798130520000,
+            "serial": 679,
+            "action": "cook",
+            "label": "煮一顿简易家常饭"
+          },
+          {
+            "at": 1798131540000,
+            "serial": 680,
+            "action": "eat-home",
+            "label": "吃自己做的饭"
+          },
+          {
+            "at": 1798134600000,
+            "serial": 682,
+            "action": "track",
+            "label": "在操场练习跑步"
+          }
+        ]
+      },
+      {
+        "actor": "rina",
+        "rows": [
+          {
+            "at": 1798129140000,
+            "serial": 660,
+            "action": "staples",
+            "label": "到超市买基础食材"
+          },
+          {
+            "at": 1798131900000,
+            "serial": 662,
+            "action": "track",
+            "label": "在操场练习跑步"
+          },
+          {
+            "at": 1798134720000,
+            "serial": 664,
+            "action": "rest",
+            "label": "靠在沙发上休息"
+          }
+        ]
+      },
+      {
+        "actor": "shiori",
+        "rows": [
+          {
+            "at": 1798131720000,
+            "serial": 708,
+            "action": "eat-home",
+            "label": "吃自己做的饭"
+          },
+          {
+            "at": 1798133280000,
+            "serial": 709,
+            "action": "rest",
+            "label": "靠在沙发上休息"
+          },
+          {
+            "at": 1798134480000,
+            "serial": 711,
+            "action": "staples",
+            "label": "到超市买基础食材"
+          }
+        ]
+      }
+    ],
+    "offer": 1
+  },
+  {
+    "day": 19,
+    "to": 1798221600000,
+    "selected": [
+      {
+        "actor": "lead",
+        "rows": [
+          {
+            "at": 1798217040000,
+            "serial": 598,
+            "action": "read",
+            "label": "读推理小说"
+          },
+          {
+            "at": 1798219260000,
+            "serial": 599,
+            "action": "homework",
+            "label": "整理笔记和作业"
+          },
+          {
+            "at": 1798220820000,
+            "serial": 601,
+            "action": "sketch",
+            "label": "在速写本上画几笔"
+          }
+        ]
+      },
+      {
+        "actor": "chinatsu",
+        "rows": [
+          {
+            "at": 1798204440000,
+            "serial": 713,
+            "action": "staples",
+            "label": "到超市买基础食材"
+          },
+          {
+            "at": 1798217100000,
+            "serial": 719,
+            "action": "rest",
+            "label": "靠在沙发上休息"
+          },
+          {
+            "at": 1798220160000,
+            "serial": 721,
+            "action": "track",
+            "label": "在操场练习跑步"
+          }
+        ]
+      },
+      {
+        "actor": "rina",
+        "rows": [
+          {
+            "at": 1798215540000,
+            "serial": 697,
+            "action": "staples",
+            "label": "到超市买基础食材"
+          },
+          {
+            "at": 1798218120000,
+            "serial": 699,
+            "action": "park-run",
+            "label": "在公园绕一圈慢跑"
+          },
+          {
+            "at": 1798221180000,
+            "serial": 701,
+            "action": "rest",
+            "label": "靠在沙发上休息"
+          }
+        ]
+      },
+      {
+        "actor": "shiori",
+        "rows": [
+          {
+            "at": 1798218720000,
+            "serial": 747,
+            "action": "listen-music",
+            "label": "戴着耳机听音乐"
+          },
+          {
+            "at": 1798220100000,
+            "serial": 748,
+            "action": "cook",
+            "label": "煮一顿简易家常饭"
+          },
+          {
+            "at": 1798221120000,
+            "serial": 749,
+            "action": "eat-home",
+            "label": "吃自己做的饭"
+          }
+        ]
+      }
+    ],
+    "offer": 0
+  },
+  {
+    "day": 20,
+    "to": 1798308000000,
+    "selected": [
+      {
+        "actor": "lead",
+        "rows": [
+          {
+            "at": 1798300450603,
+            "serial": 631,
+            "action": "sketch",
+            "label": "在速写本上画几笔"
+          },
+          {
+            "at": 1798303330603,
+            "serial": 635,
+            "action": "homework",
+            "label": "整理笔记和作业"
+          },
+          {
+            "at": 1798303870603,
+            "serial": 637,
+            "action": "school-board",
+            "label": "看校门口的通知"
+          }
+        ]
+      },
+      {
+        "actor": "chinatsu",
+        "rows": [
+          {
+            "at": 1798284895526,
+            "serial": 749,
+            "action": "staples",
+            "label": "到超市买基础食材"
+          },
+          {
+            "at": 1798301395526,
+            "serial": 756,
+            "action": "tidy",
+            "label": "收拾房间和书桌"
+          },
+          {
+            "at": 1798305564702,
+            "serial": 761,
+            "action": "school-board",
+            "label": "看校门口的通知"
+          }
+        ]
+      },
+      {
+        "actor": "rina",
+        "rows": [
+          {
+            "at": 1798302218034,
+            "serial": 739,
+            "action": "rooftop",
+            "label": "在天台吹会儿风"
+          },
+          {
+            "at": 1798304618034,
+            "serial": 741,
+            "action": "homework",
+            "label": "整理笔记和作业"
+          },
+          {
+            "at": 1798307318034,
+            "serial": 743,
+            "action": "park-run",
+            "label": "在公园绕一圈慢跑"
+          }
+        ]
+      },
+      {
+        "actor": "shiori",
+        "rows": [
+          {
+            "at": 1798303668003,
+            "serial": 791,
+            "action": "riverside",
+            "label": "沿河岸慢慢走一段"
+          },
+          {
+            "at": 1798306608003,
+            "serial": 793,
+            "action": "listen-music",
+            "label": "戴着耳机听音乐"
+          },
+          {
+            "at": 1798307988003,
+            "serial": 794,
+            "action": "cook",
+            "label": "煮一顿简易家常饭"
+          }
+        ]
+      }
+    ],
+    "offer": 2
+  },
+  {
+    "day": 21,
+    "to": 1798394400000,
+    "selected": [
+      {
+        "actor": "lead",
+        "rows": [
+          {
+            "at": 1798391408170,
+            "serial": 673,
+            "action": "rest",
+            "label": "靠在沙发上休息"
+          },
+          {
+            "at": 1798392788170,
+            "serial": 674,
+            "action": "tidy",
+            "label": "收拾房间和书桌"
+          },
+          {
+            "at": 1798394108170,
+            "serial": 676,
+            "action": "school-board",
+            "label": "看校门口的通知"
+          }
+        ]
+      },
+      {
+        "actor": "chinatsu",
+        "rows": [
+          {
+            "at": 1798371084702,
+            "serial": 786,
+            "action": "eat-home",
+            "label": "吃自己做的饭"
+          },
+          {
+            "at": 1798372104702,
+            "serial": 788,
+            "action": "staples",
+            "label": "到超市买基础食材"
+          },
+          {
+            "at": 1798391717787,
+            "serial": 798,
+            "action": "park-run",
+            "label": "在公园绕一圈慢跑"
+          }
+        ]
+      },
+      {
+        "actor": "rina",
+        "rows": [
+          {
+            "at": 1798364738034,
+            "serial": 762,
+            "action": "restock-soap",
+            "label": "补买洗漱用品"
+          },
+          {
+            "at": 1798390039730,
+            "serial": 774,
+            "action": "park-run",
+            "label": "在公园绕一圈慢跑"
+          },
+          {
+            "at": 1798393939730,
+            "serial": 777,
+            "action": "cook",
+            "label": "煮一顿简易家常饭"
+          }
+        ]
+      },
+      {
+        "actor": "shiori",
+        "rows": [
+          {
+            "at": 1798391508003,
+            "serial": 835,
+            "action": "listen-music",
+            "label": "戴着耳机听音乐"
+          },
+          {
+            "at": 1798392348003,
+            "serial": 836,
+            "action": "balcony-view",
+            "label": "在阳台看会儿天色"
+          },
+          {
+            "at": 1798394268003,
+            "serial": 838,
+            "action": "browse-books",
+            "label": "在书架之间挑书"
+          }
+        ]
+      }
+    ],
+    "offer": 2
+  },
+  {
+    "day": 22,
+    "to": 1798480800000,
+    "selected": [
+      {
+        "actor": "lead",
+        "rows": [
+          {
+            "at": 1798476180000,
+            "serial": 706,
+            "action": "rest",
+            "label": "靠在沙发上休息"
+          },
+          {
+            "at": 1798477740000,
+            "serial": 707,
+            "action": "sketch",
+            "label": "在速写本上画几笔"
+          },
+          {
+            "at": 1798479960000,
+            "serial": 708,
+            "action": "homework",
+            "label": "整理笔记和作业"
+          }
+        ]
+      },
+      {
+        "actor": "chinatsu",
+        "rows": [
+          {
+            "at": 1798462740000,
+            "serial": 822,
+            "action": "eat-home",
+            "label": "吃自己做的饭"
+          },
+          {
+            "at": 1798476187961,
+            "serial": 829,
+            "action": "laundry",
+            "label": "把洗好的衣服晾到阳台"
+          },
+          {
+            "at": 1798479367961,
+            "serial": 831,
+            "action": "park-run",
+            "label": "在公园绕一圈慢跑"
+          }
+        ]
+      },
+      {
+        "actor": "rina",
+        "rows": [
+          {
+            "at": 1798476960000,
+            "serial": 803,
+            "action": "cook",
+            "label": "煮一顿简易家常饭"
+          },
+          {
+            "at": 1798477980000,
+            "serial": 804,
+            "action": "eat-home",
+            "label": "吃自己做的饭"
+          },
+          {
+            "at": 1798479540000,
+            "serial": 805,
+            "action": "rest",
+            "label": "靠在沙发上休息"
+          }
+        ]
+      },
+      {
+        "actor": "shiori",
+        "rows": [
+          {
+            "at": 1798477920000,
+            "serial": 874,
+            "action": "listen-music",
+            "label": "戴着耳机听音乐"
+          },
+          {
+            "at": 1798478760000,
+            "serial": 875,
+            "action": "balcony-view",
+            "label": "在阳台看会儿天色"
+          },
+          {
+            "at": 1798480080000,
+            "serial": 877,
+            "action": "street-walk",
+            "label": "沿着居民街道散步"
+          }
+        ]
+      }
+    ],
+    "offer": 1
+  },
+  {
+    "day": 23,
+    "to": 1798567200000,
+    "selected": [
+      {
+        "actor": "lead",
+        "rows": [
+          {
+            "at": 1798560540000,
+            "serial": 733,
+            "action": "school-board",
+            "label": "看校门口的通知"
+          },
+          {
+            "at": 1798562220000,
+            "serial": 735,
+            "action": "sketch",
+            "label": "在速写本上画几笔"
+          },
+          {
+            "at": 1798565417618,
+            "serial": 738,
+            "action": "rest",
+            "label": "靠在沙发上休息"
+          }
+        ]
+      },
+      {
+        "actor": "chinatsu",
+        "rows": [
+          {
+            "at": 1798546440000,
+            "serial": 852,
+            "action": "r3-chat",
+            "label": "和同学闲聊一会儿"
+          },
+          {
+            "at": 1798562700000,
+            "serial": 858,
+            "action": "park-run",
+            "label": "在公园绕一圈慢跑"
+          },
+          {
+            "at": 1798565520000,
+            "serial": 860,
+            "action": "track",
+            "label": "在操场练习跑步"
+          }
+        ]
+      },
+      {
+        "actor": "rina",
+        "rows": [
+          {
+            "at": 1798482840000,
+            "serial": 807,
+            "action": "park-run",
+            "label": "在公园绕一圈慢跑"
+          },
+          {
+            "at": 1798490220000,
+            "serial": 812,
+            "action": "homework",
+            "label": "整理笔记和作业"
+          },
+          {
+            "at": 1798546440000,
+            "serial": 825,
+            "action": "r3-chat",
+            "label": "和同学闲聊一会儿"
+          }
+        ]
+      },
+      {
+        "actor": "shiori",
+        "rows": [
+          {
+            "at": 1798563600000,
+            "serial": 914,
+            "action": "rest",
+            "label": "靠在沙发上休息"
+          },
+          {
+            "at": 1798565040000,
+            "serial": 915,
+            "action": "listen-music",
+            "label": "戴着耳机听音乐"
+          },
+          {
+            "at": 1798565880000,
+            "serial": 916,
+            "action": "balcony-view",
+            "label": "在阳台看会儿天色"
+          }
+        ]
+      }
+    ],
+    "offer": 2
+  },
+  {
+    "day": 24,
+    "to": 1798653600000,
+    "selected": [
+      {
+        "actor": "lead",
+        "rows": [
+          {
+            "at": 1798648500000,
+            "serial": 763,
+            "action": "school-board",
+            "label": "看校门口的通知"
+          },
+          {
+            "at": 1798650840000,
+            "serial": 766,
+            "action": "homework",
+            "label": "整理笔记和作业"
+          },
+          {
+            "at": 1798653420000,
+            "serial": 768,
+            "action": "rest",
+            "label": "靠在沙发上休息"
+          }
+        ]
+      },
+      {
+        "actor": "chinatsu",
+        "rows": [
+          {
+            "at": 1798632840000,
+            "serial": 881,
+            "action": "r3-chat",
+            "label": "和同学闲聊一会儿"
+          },
+          {
+            "at": 1798649100000,
+            "serial": 886,
+            "action": "park-run",
+            "label": "在公园绕一圈慢跑"
+          },
+          {
+            "at": 1798651920000,
+            "serial": 888,
+            "action": "track",
+            "label": "在操场练习跑步"
+          }
+        ]
+      },
+      {
+        "actor": "rina",
+        "rows": [
+          {
+            "at": 1798632840000,
+            "serial": 857,
+            "action": "r3-chat",
+            "label": "和同学闲聊一会儿"
+          },
+          {
+            "at": 1798649100000,
+            "serial": 863,
+            "action": "park-run",
+            "label": "在公园绕一圈慢跑"
+          },
+          {
+            "at": 1798651920000,
+            "serial": 865,
+            "action": "track",
+            "label": "在操场练习跑步"
+          }
+        ]
+      },
+      {
+        "actor": "shiori",
+        "rows": [
+          {
+            "at": 1798636020000,
+            "serial": 943,
+            "action": "read",
+            "label": "读推理小说"
+          },
+          {
+            "at": 1798648800000,
+            "serial": 948,
+            "action": "library-read",
+            "label": "在图书馆读书并记几句"
+          },
+          {
+            "at": 1798650900000,
+            "serial": 949,
+            "action": "library-read",
+            "label": "在图书馆读书并记几句"
+          }
+        ]
+      }
+    ],
+    "offer": 1
+  },
+  {
+    "day": 25,
+    "to": 1798740000000,
+    "selected": [
+      {
+        "actor": "lead",
+        "rows": [
+          {
+            "at": 1798734360000,
+            "serial": 789,
+            "action": "sketch",
+            "label": "在速写本上画几笔"
+          },
+          {
+            "at": 1798736940000,
+            "serial": 791,
+            "action": "rest",
+            "label": "靠在沙发上休息"
+          },
+          {
+            "at": 1798739160000,
+            "serial": 792,
+            "action": "homework",
+            "label": "整理笔记和作业"
+          }
+        ]
+      },
+      {
+        "actor": "chinatsu",
+        "rows": [
+          {
+            "at": 1798659960000,
+            "serial": 896,
+            "action": "rest",
+            "label": "靠在沙发上休息"
+          },
+          {
+            "at": 1798735500000,
+            "serial": 914,
+            "action": "park-run",
+            "label": "在公园绕一圈慢跑"
+          },
+          {
+            "at": 1798738320000,
+            "serial": 916,
+            "action": "track",
+            "label": "在操场练习跑步"
+          }
+        ]
+      },
+      {
+        "actor": "rina",
+        "rows": [
+          {
+            "at": 1798656780000,
+            "serial": 869,
+            "action": "laundry",
+            "label": "把洗好的衣服晾到阳台"
+          },
+          {
+            "at": 1798735620000,
+            "serial": 891,
+            "action": "track",
+            "label": "在操场练习跑步"
+          },
+          {
+            "at": 1798737540000,
+            "serial": 892,
+            "action": "track",
+            "label": "在操场练习跑步"
+          }
+        ]
+      },
+      {
+        "actor": "shiori",
+        "rows": [
+          {
+            "at": 1798737120000,
+            "serial": 988,
+            "action": "listen-music",
+            "label": "戴着耳机听音乐"
+          },
+          {
+            "at": 1798737960000,
+            "serial": 989,
+            "action": "balcony-view",
+            "label": "在阳台看会儿天色"
+          },
+          {
+            "at": 1798739880000,
+            "serial": 991,
+            "action": "browse-books",
+            "label": "在书架之间挑书"
+          }
+        ]
+      }
+    ],
+    "offer": 1
+  },
+  {
+    "day": 26,
+    "to": 1798826400000,
+    "selected": [
+      {
+        "actor": "lead",
+        "rows": [
+          {
+            "at": 1798810810603,
+            "serial": 819,
+            "action": "rest",
+            "label": "靠在沙发上休息"
+          },
+          {
+            "at": 1798821180000,
+            "serial": 823,
+            "action": "read",
+            "label": "读推理小说"
+          },
+          {
+            "at": 1798822740000,
+            "serial": 824,
+            "action": "sketch",
+            "label": "在速写本上画几笔"
+          }
+        ]
+      },
+      {
+        "actor": "chinatsu",
+        "rows": [
+          {
+            "at": 1798822920000,
+            "serial": 954,
+            "action": "buy-bento",
+            "label": "买一份便当"
+          },
+          {
+            "at": 1798823940000,
+            "serial": 956,
+            "action": "eat-bento",
+            "label": "吃便利店便当"
+          },
+          {
+            "at": 1798824660000,
+            "serial": 958,
+            "action": "staples",
+            "label": "到超市买基础食材"
+          }
+        ]
+      },
+      {
+        "actor": "rina",
+        "rows": [
+          {
+            "at": 1798823580000,
+            "serial": 930,
+            "action": "eat-home",
+            "label": "吃自己做的饭"
+          },
+          {
+            "at": 1798825140000,
+            "serial": 931,
+            "action": "rest",
+            "label": "靠在沙发上休息"
+          },
+          {
+            "at": 1798826280000,
+            "serial": 933,
+            "action": "staples",
+            "label": "到超市买基础食材"
+          }
+        ]
+      },
+      {
+        "actor": "shiori",
+        "rows": [
+          {
+            "at": 1798821600000,
+            "serial": 1022,
+            "action": "library-read",
+            "label": "在图书馆读书并记几句"
+          },
+          {
+            "at": 1798824360000,
+            "serial": 1024,
+            "action": "cook",
+            "label": "煮一顿简易家常饭"
+          },
+          {
+            "at": 1798825380000,
+            "serial": 1025,
+            "action": "eat-home",
+            "label": "吃自己做的饭"
+          }
+        ]
+      }
+    ],
+    "offer": 1
+  },
+  {
+    "day": 27,
+    "to": 1798912800000,
+    "selected": [
+      {
+        "actor": "lead",
+        "rows": [
+          {
+            "at": 1798908753707,
+            "serial": 867,
+            "action": "homework",
+            "label": "整理笔记和作业"
+          },
+          {
+            "at": 1798910133707,
+            "serial": 868,
+            "action": "tidy",
+            "label": "收拾房间和书桌"
+          },
+          {
+            "at": 1798911273707,
+            "serial": 869,
+            "action": "laundry",
+            "label": "把洗好的衣服晾到阳台"
+          }
+        ]
+      },
+      {
+        "actor": "chinatsu",
+        "rows": [
+          {
+            "at": 1798898765695,
+            "serial": 996,
+            "action": "fresh",
+            "label": "到超市挑点新鲜食材"
+          },
+          {
+            "at": 1798908305695,
+            "serial": 1001,
+            "action": "track",
+            "label": "在操场练习跑步"
+          },
+          {
+            "at": 1798911005695,
+            "serial": 1003,
+            "action": "park-run",
+            "label": "在公园绕一圈慢跑"
+          }
+        ]
+      },
+      {
+        "actor": "rina",
+        "rows": [
+          {
+            "at": 1798897445695,
+            "serial": 967,
+            "action": "fresh",
+            "label": "到超市挑点新鲜食材"
+          },
+          {
+            "at": 1798908308136,
+            "serial": 974,
+            "action": "park-run",
+            "label": "在公园绕一圈慢跑"
+          },
+          {
+            "at": 1798908848136,
+            "serial": 976,
+            "action": "buy-ticket",
+            "label": "到电影院买一张电影票"
+          }
+        ]
+      },
+      {
+        "actor": "shiori",
+        "rows": [
+          {
+            "at": 1798909620000,
+            "serial": 1069,
+            "action": "listen-music",
+            "label": "戴着耳机听音乐"
+          },
+          {
+            "at": 1798910460000,
+            "serial": 1070,
+            "action": "balcony-view",
+            "label": "在阳台看会儿天色"
+          },
+          {
+            "at": 1798911600000,
+            "serial": 1071,
+            "action": "laundry",
+            "label": "把洗好的衣服晾到阳台"
+          }
+        ]
+      }
+    ],
+    "offer": 3
+  },
+  {
+    "day": 28,
+    "to": 1798999200000,
+    "selected": [
+      {
+        "actor": "lead",
+        "rows": [
+          {
+            "at": 1798994288684,
+            "serial": 905,
+            "action": "homework",
+            "label": "整理笔记和作业"
+          },
+          {
+            "at": 1798994888684,
+            "serial": 907,
+            "action": "school-board",
+            "label": "看校门口的通知"
+          },
+          {
+            "at": 1798997348684,
+            "serial": 909,
+            "action": "library-study",
+            "label": "在图书馆补笔记"
+          }
+        ]
+      },
+      {
+        "actor": "chinatsu",
+        "rows": [
+          {
+            "at": 1798986460144,
+            "serial": 1044,
+            "action": "staples",
+            "label": "到超市买基础食材"
+          },
+          {
+            "at": 1798994800144,
+            "serial": 1048,
+            "action": "park-run",
+            "label": "在公园绕一圈慢跑"
+          },
+          {
+            "at": 1798997620144,
+            "serial": 1050,
+            "action": "track",
+            "label": "在操场练习跑步"
+          }
+        ]
+      },
+      {
+        "actor": "rina",
+        "rows": [
+          {
+            "at": 1798983919535,
+            "serial": 1011,
+            "action": "fresh",
+            "label": "到超市挑点新鲜食材"
+          },
+          {
+            "at": 1798995139535,
+            "serial": 1016,
+            "action": "park-run",
+            "label": "在公园绕一圈慢跑"
+          },
+          {
+            "at": 1798997959535,
+            "serial": 1018,
+            "action": "track",
+            "label": "在操场练习跑步"
+          }
+        ]
+      },
+      {
+        "actor": "shiori",
+        "rows": [
+          {
+            "at": 1798995875329,
+            "serial": 1115,
+            "action": "eat-home",
+            "label": "吃自己做的饭"
+          },
+          {
+            "at": 1798997315329,
+            "serial": 1116,
+            "action": "listen-music",
+            "label": "戴着耳机听音乐"
+          },
+          {
+            "at": 1798998155329,
+            "serial": 1117,
+            "action": "balcony-view",
+            "label": "在阳台看会儿天色"
+          }
+        ]
+      }
+    ],
+    "offer": 3
+  },
+  {
+    "day": 29,
+    "to": 1799085600000,
+    "selected": [
+      {
+        "actor": "lead",
+        "rows": [
+          {
+            "at": 1799080380000,
+            "serial": 939,
+            "action": "read",
+            "label": "读推理小说"
+          },
+          {
+            "at": 1799082960000,
+            "serial": 941,
+            "action": "rest",
+            "label": "靠在沙发上休息"
+          },
+          {
+            "at": 1799084520000,
+            "serial": 942,
+            "action": "sketch",
+            "label": "在速写本上画几笔"
+          }
+        ]
+      },
+      {
+        "actor": "chinatsu",
+        "rows": [
+          {
+            "at": 1799080560000,
+            "serial": 1084,
+            "action": "track",
+            "label": "在操场练习跑步"
+          },
+          {
+            "at": 1799083260000,
+            "serial": 1087,
+            "action": "park-run",
+            "label": "在公园绕一圈慢跑"
+          },
+          {
+            "at": 1799085120000,
+            "serial": 1089,
+            "action": "eat-home",
+            "label": "吃自己做的饭"
+          }
+        ]
+      },
+      {
+        "actor": "rina",
+        "rows": [
+          {
+            "at": 1799067540000,
+            "serial": 1044,
+            "action": "rest",
+            "label": "靠在沙发上休息"
+          },
+          {
+            "at": 1799081100000,
+            "serial": 1050,
+            "action": "park-run",
+            "label": "在公园绕一圈慢跑"
+          },
+          {
+            "at": 1799083920000,
+            "serial": 1052,
+            "action": "track",
+            "label": "在操场练习跑步"
+          }
+        ]
+      },
+      {
+        "actor": "shiori",
+        "rows": [
+          {
+            "at": 1799080800000,
+            "serial": 1149,
+            "action": "library-read",
+            "label": "在图书馆读书并记几句"
+          },
+          {
+            "at": 1799082000000,
+            "serial": 1151,
+            "action": "staples",
+            "label": "到超市买基础食材"
+          },
+          {
+            "at": 1799084460000,
+            "serial": 1153,
+            "action": "rest",
+            "label": "靠在沙发上休息"
+          }
+        ]
+      }
+    ],
+    "offer": 1
+  },
+  {
+    "day": 30,
+    "to": 1799172000000,
+    "selected": [
+      {
+        "actor": "lead",
+        "rows": [
+          {
+            "at": 1799166780000,
+            "serial": 976,
+            "action": "read",
+            "label": "读推理小说"
+          },
+          {
+            "at": 1799169360000,
+            "serial": 978,
+            "action": "rest",
+            "label": "靠在沙发上休息"
+          },
+          {
+            "at": 1799170920000,
+            "serial": 979,
+            "action": "sketch",
+            "label": "在速写本上画几笔"
+          }
+        ]
+      },
+      {
+        "actor": "chinatsu",
+        "rows": [
+          {
+            "at": 1799166960000,
+            "serial": 1119,
+            "action": "track",
+            "label": "在操场练习跑步"
+          },
+          {
+            "at": 1799169660000,
+            "serial": 1121,
+            "action": "park-run",
+            "label": "在公园绕一圈慢跑"
+          },
+          {
+            "at": 1799170740000,
+            "serial": 1123,
+            "action": "fresh",
+            "label": "到超市挑点新鲜食材"
+          }
+        ]
+      },
+      {
+        "actor": "rina",
+        "rows": [
+          {
+            "at": 1799153220000,
+            "serial": 1078,
+            "action": "restock-soap",
+            "label": "补买洗漱用品"
+          },
+          {
+            "at": 1799169720000,
+            "serial": 1088,
+            "action": "team-project",
+            "label": "整理小组作业的分工记录"
+          },
+          {
+            "at": 1799171940000,
+            "serial": 1091,
+            "action": "track",
+            "label": "在操场练习跑步"
+          }
+        ]
+      },
+      {
+        "actor": "shiori",
+        "rows": [
+          {
+            "at": 1799168520000,
+            "serial": 1194,
+            "action": "eat-home",
+            "label": "吃自己做的饭"
+          },
+          {
+            "at": 1799169960000,
+            "serial": 1195,
+            "action": "listen-music",
+            "label": "戴着耳机听音乐"
+          },
+          {
+            "at": 1799171520000,
+            "serial": 1196,
+            "action": "rest",
+            "label": "靠在沙发上休息"
+          }
+        ]
+      }
+    ],
+    "offer": 2
+  }
+]

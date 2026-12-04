@@ -1,0 +1,1117 @@
+{
+  "ruleset": "r3-v2",
+  "seeds": [
+    19,
+    83,
+    149
+  ],
+  "results": [
+    {
+      "seed": 19,
+      "attempted": 1,
+      "matched": {
+        "seed": 19,
+        "actor": "lead",
+        "method": "cook-from-pantry",
+        "at": 1796910345442,
+        "source": {
+          "atMs": 1796865540000,
+          "kind": "note",
+          "id": "r3.skill",
+          "payload": {
+            "actor": "lead",
+            "id": "cook-from-pantry",
+            "phase": "success",
+            "evidence": "activity-lead-101",
+            "familiar": 54,
+            "expected": 15,
+            "measured": 38.886613195138914
+          }
+        },
+        "familiar": 54,
+        "trained": {
+          "before": {
+            "seed": 19,
+            "state": 455486411
+          },
+          "after": {
+            "seed": 19,
+            "state": 455486411
+          },
+          "decisions": [
+            {
+              "atMs": 1796910345442,
+              "kind": "note",
+              "id": "life.decision",
+              "payload": {
+                "actor": "lead",
+                "triggers": [
+                  "complete:walk"
+                ],
+                "chosen": [
+                  {
+                    "action": "cook",
+                    "source": "r3-skill:cook-from-pantry:r3-lead-31",
+                    "score": 53.9503541928607,
+                    "reason": "chosen"
+                  }
+                ],
+                "alternatives": [
+                  {
+                    "action": "walk",
+                    "source": "schedule:afternoon-class→afternoon-class",
+                    "score": 51.31,
+                    "reason": "protected-action"
+                  },
+                  {
+                    "action": "cook",
+                    "source": "autonomy:hunger",
+                    "score": 44.404833744676026,
+                    "reason": "already-running"
+                  }
+                ]
+              }
+            },
+            {
+              "atMs": 1796911725442,
+              "kind": "note",
+              "id": "life.decision",
+              "payload": {
+                "actor": "lead",
+                "triggers": [
+                  "complete:cook"
+                ],
+                "chosen": [
+                  {
+                    "action": "eat-home",
+                    "source": "r3-skill:cook-from-pantry:r3-lead-31",
+                    "score": 53.9503541928607,
+                    "reason": "chosen"
+                  }
+                ],
+                "alternatives": [
+                  {
+                    "action": "walk",
+                    "source": "schedule:afternoon-class→afternoon-class",
+                    "score": 51.31,
+                    "reason": "protected-action"
+                  },
+                  {
+                    "action": "eat-home",
+                    "source": "autonomy:hunger",
+                    "score": 48.447549022453806,
+                    "reason": "already-running"
+                  }
+                ]
+              }
+            },
+            {
+              "atMs": 1796912745442,
+              "kind": "note",
+              "id": "life.decision",
+              "payload": {
+                "actor": "lead",
+                "triggers": [
+                  "complete:eat-home"
+                ],
+                "chosen": [
+                  {
+                    "action": "walk",
+                    "source": "schedule:afternoon-class→afternoon-class",
+                    "score": 51.31,
+                    "reason": "chosen"
+                  }
+                ],
+                "alternatives": [
+                  {
+                    "action": "walk",
+                    "source": "autonomy:staples→staples",
+                    "score": 46.3,
+                    "reason": "already-running"
+                  },
+                  {
+                    "action": "read",
+                    "source": "resume:119",
+                    "score": 36,
+                    "reason": "protected-action"
+                  }
+                ]
+              }
+            },
+            {
+              "atMs": 1796913765442,
+              "kind": "note",
+              "id": "life.decision",
+              "payload": {
+                "actor": "lead",
+                "triggers": [
+                  "complete:walk"
+                ],
+                "chosen": [
+                  {
+                    "action": "afternoon-class",
+                    "source": "schedule:afternoon-class",
+                    "score": 61,
+                    "reason": "chosen"
+                  }
+                ],
+                "alternatives": [
+                  {
+                    "action": "walk",
+                    "source": "autonomy:staples→staples",
+                    "score": 44.02,
+                    "reason": "protected-action"
+                  },
+                  {
+                    "action": "walk",
+                    "source": "autonomy:sleep→sleep",
+                    "score": 35.630281045580446,
+                    "reason": "protected-action"
+                  }
+                ]
+              }
+            }
+          ],
+          "actions": [
+            [
+              1796910345442,
+              "walk",
+              "complete",
+              "room"
+            ],
+            [
+              1796910345442,
+              "cook",
+              "start",
+              null
+            ],
+            [
+              1796911725442,
+              "cook",
+              "complete",
+              null
+            ],
+            [
+              1796911725442,
+              "eat-home",
+              "start",
+              null
+            ],
+            [
+              1796912745442,
+              "eat-home",
+              "complete",
+              null
+            ],
+            [
+              1796912745442,
+              "walk",
+              "start",
+              "classroom"
+            ],
+            [
+              1796913765442,
+              "walk",
+              "complete",
+              "classroom"
+            ],
+            [
+              1796913765442,
+              "afternoon-class",
+              "start",
+              null
+            ]
+          ]
+        },
+        "novice": {
+          "before": {
+            "seed": 19,
+            "state": 455486411
+          },
+          "after": {
+            "seed": 19,
+            "state": 455486411
+          },
+          "decisions": [
+            {
+              "atMs": 1796910345442,
+              "kind": "note",
+              "id": "life.decision",
+              "payload": {
+                "actor": "lead",
+                "triggers": [
+                  "complete:walk"
+                ],
+                "chosen": [
+                  {
+                    "action": "walk",
+                    "source": "schedule:afternoon-class→afternoon-class",
+                    "score": 51.31,
+                    "reason": "chosen"
+                  }
+                ],
+                "alternatives": [
+                  {
+                    "action": "cook",
+                    "source": "autonomy:hunger",
+                    "score": 44.404833744676026,
+                    "reason": "protected-action"
+                  },
+                  {
+                    "action": "cook",
+                    "source": "r3-skill:cook-from-pantry:r3-lead-31",
+                    "score": 39.9503541928607,
+                    "reason": "protected-action"
+                  }
+                ]
+              }
+            },
+            {
+              "atMs": 1796911365442,
+              "kind": "note",
+              "id": "life.decision",
+              "payload": {
+                "actor": "lead",
+                "triggers": [
+                  "complete:walk"
+                ],
+                "chosen": [
+                  {
+                    "action": "afternoon-class",
+                    "source": "schedule:afternoon-class",
+                    "score": 61,
+                    "reason": "chosen"
+                  }
+                ],
+                "alternatives": [
+                  {
+                    "action": "walk",
+                    "source": "autonomy:hunger→cook",
+                    "score": 44.76336846689826,
+                    "reason": "protected-action"
+                  },
+                  {
+                    "action": "walk",
+                    "source": "autonomy:sleep→sleep",
+                    "score": 35.768235534653684,
+                    "reason": "protected-action"
+                  }
+                ]
+              }
+            }
+          ],
+          "actions": [
+            [
+              1796910345442,
+              "walk",
+              "complete",
+              "room"
+            ],
+            [
+              1796910345442,
+              "walk",
+              "start",
+              "classroom"
+            ],
+            [
+              1796911365442,
+              "walk",
+              "complete",
+              "classroom"
+            ],
+            [
+              1796911365442,
+              "afternoon-class",
+              "start",
+              null
+            ]
+          ]
+        },
+        "kind": "natural",
+        "negative": {
+          "input": {
+            "actor": "lead",
+            "attributes": {
+              "satiety": 84
+            }
+          },
+          "decisions": [
+            {
+              "atMs": 1796910345442,
+              "kind": "note",
+              "id": "life.decision",
+              "payload": {
+                "actor": "lead",
+                "triggers": [
+                  "complete:walk"
+                ],
+                "chosen": [
+                  {
+                    "action": "walk",
+                    "source": "schedule:afternoon-class→afternoon-class",
+                    "score": 51.31,
+                    "reason": "chosen"
+                  }
+                ],
+                "alternatives": [
+                  {
+                    "action": "read",
+                    "source": "resume:119",
+                    "score": 36,
+                    "reason": "protected-action"
+                  },
+                  {
+                    "action": "walk",
+                    "source": "autonomy:staples→staples",
+                    "score": 24.3,
+                    "reason": "already-running"
+                  }
+                ]
+              }
+            }
+          ],
+          "plannedFirst": "cook"
+        }
+      },
+      "scoreOnly": null
+    },
+    {
+      "seed": 83,
+      "attempted": 1,
+      "matched": {
+        "seed": 83,
+        "actor": "lead",
+        "method": "cook-from-pantry",
+        "at": 1796910345442,
+        "source": {
+          "atMs": 1796865540000,
+          "kind": "note",
+          "id": "r3.skill",
+          "payload": {
+            "actor": "lead",
+            "id": "cook-from-pantry",
+            "phase": "success",
+            "evidence": "activity-lead-101",
+            "familiar": 54,
+            "expected": 15,
+            "measured": 38.886613195138914
+          }
+        },
+        "familiar": 54,
+        "trained": {
+          "before": {
+            "seed": 83,
+            "state": 3705570315
+          },
+          "after": {
+            "seed": 83,
+            "state": 3705570315
+          },
+          "decisions": [
+            {
+              "atMs": 1796910345442,
+              "kind": "note",
+              "id": "life.decision",
+              "payload": {
+                "actor": "lead",
+                "triggers": [
+                  "complete:walk"
+                ],
+                "chosen": [
+                  {
+                    "action": "cook",
+                    "source": "r3-skill:cook-from-pantry:r3-lead-33",
+                    "score": 53.9503541928607,
+                    "reason": "chosen"
+                  }
+                ],
+                "alternatives": [
+                  {
+                    "action": "walk",
+                    "source": "schedule:afternoon-class→afternoon-class",
+                    "score": 51.31,
+                    "reason": "protected-action"
+                  },
+                  {
+                    "action": "cook",
+                    "source": "autonomy:hunger",
+                    "score": 44.404833744676026,
+                    "reason": "already-running"
+                  }
+                ]
+              }
+            },
+            {
+              "atMs": 1796911725442,
+              "kind": "note",
+              "id": "life.decision",
+              "payload": {
+                "actor": "lead",
+                "triggers": [
+                  "complete:cook"
+                ],
+                "chosen": [
+                  {
+                    "action": "eat-home",
+                    "source": "r3-skill:cook-from-pantry:r3-lead-33",
+                    "score": 53.9503541928607,
+                    "reason": "chosen"
+                  }
+                ],
+                "alternatives": [
+                  {
+                    "action": "walk",
+                    "source": "schedule:afternoon-class→afternoon-class",
+                    "score": 51.31,
+                    "reason": "protected-action"
+                  },
+                  {
+                    "action": "eat-home",
+                    "source": "autonomy:hunger",
+                    "score": 48.447549022453806,
+                    "reason": "already-running"
+                  }
+                ]
+              }
+            },
+            {
+              "atMs": 1796912745442,
+              "kind": "note",
+              "id": "life.decision",
+              "payload": {
+                "actor": "lead",
+                "triggers": [
+                  "complete:eat-home"
+                ],
+                "chosen": [
+                  {
+                    "action": "walk",
+                    "source": "schedule:afternoon-class→afternoon-class",
+                    "score": 51.31,
+                    "reason": "chosen"
+                  }
+                ],
+                "alternatives": [
+                  {
+                    "action": "walk",
+                    "source": "autonomy:staples→staples",
+                    "score": 46.3,
+                    "reason": "already-running"
+                  },
+                  {
+                    "action": "tutoring",
+                    "source": "r3-intent:r3-lead-27",
+                    "score": 37.435372776260394,
+                    "reason": "unreachable"
+                  }
+                ]
+              }
+            },
+            {
+              "atMs": 1796913765442,
+              "kind": "note",
+              "id": "life.decision",
+              "payload": {
+                "actor": "lead",
+                "triggers": [
+                  "complete:walk"
+                ],
+                "chosen": [
+                  {
+                    "action": "afternoon-class",
+                    "source": "schedule:afternoon-class",
+                    "score": 61,
+                    "reason": "chosen"
+                  }
+                ],
+                "alternatives": [
+                  {
+                    "action": "walk",
+                    "source": "autonomy:staples→staples",
+                    "score": 44.02,
+                    "reason": "protected-action"
+                  },
+                  {
+                    "action": "tutoring",
+                    "source": "r3-intent:r3-lead-27",
+                    "score": 37.1712535578786,
+                    "reason": "unreachable"
+                  }
+                ]
+              }
+            }
+          ],
+          "actions": [
+            [
+              1796910345442,
+              "walk",
+              "complete",
+              "room"
+            ],
+            [
+              1796910345442,
+              "cook",
+              "start",
+              null
+            ],
+            [
+              1796911725442,
+              "cook",
+              "complete",
+              null
+            ],
+            [
+              1796911725442,
+              "eat-home",
+              "start",
+              null
+            ],
+            [
+              1796912745442,
+              "eat-home",
+              "complete",
+              null
+            ],
+            [
+              1796912745442,
+              "walk",
+              "start",
+              "classroom"
+            ],
+            [
+              1796913765442,
+              "walk",
+              "complete",
+              "classroom"
+            ],
+            [
+              1796913765442,
+              "afternoon-class",
+              "start",
+              null
+            ]
+          ]
+        },
+        "novice": {
+          "before": {
+            "seed": 83,
+            "state": 3705570315
+          },
+          "after": {
+            "seed": 83,
+            "state": 3705570315
+          },
+          "decisions": [
+            {
+              "atMs": 1796910345442,
+              "kind": "note",
+              "id": "life.decision",
+              "payload": {
+                "actor": "lead",
+                "triggers": [
+                  "complete:walk"
+                ],
+                "chosen": [
+                  {
+                    "action": "walk",
+                    "source": "schedule:afternoon-class→afternoon-class",
+                    "score": 51.31,
+                    "reason": "chosen"
+                  }
+                ],
+                "alternatives": [
+                  {
+                    "action": "cook",
+                    "source": "autonomy:hunger",
+                    "score": 44.404833744676026,
+                    "reason": "protected-action"
+                  },
+                  {
+                    "action": "cook",
+                    "source": "r3-skill:cook-from-pantry:r3-lead-33",
+                    "score": 39.9503541928607,
+                    "reason": "protected-action"
+                  }
+                ]
+              }
+            },
+            {
+              "atMs": 1796911365442,
+              "kind": "note",
+              "id": "life.decision",
+              "payload": {
+                "actor": "lead",
+                "triggers": [
+                  "complete:walk"
+                ],
+                "chosen": [
+                  {
+                    "action": "afternoon-class",
+                    "source": "schedule:afternoon-class",
+                    "score": 61,
+                    "reason": "chosen"
+                  }
+                ],
+                "alternatives": [
+                  {
+                    "action": "walk",
+                    "source": "autonomy:hunger→cook",
+                    "score": 44.76336846689826,
+                    "reason": "protected-action"
+                  },
+                  {
+                    "action": "tutoring",
+                    "source": "r3-intent:r3-lead-27",
+                    "score": 37.17273958854625,
+                    "reason": "unreachable"
+                  }
+                ]
+              }
+            }
+          ],
+          "actions": [
+            [
+              1796910345442,
+              "walk",
+              "complete",
+              "room"
+            ],
+            [
+              1796910345442,
+              "walk",
+              "start",
+              "classroom"
+            ],
+            [
+              1796911365442,
+              "walk",
+              "complete",
+              "classroom"
+            ],
+            [
+              1796911365442,
+              "afternoon-class",
+              "start",
+              null
+            ]
+          ]
+        },
+        "kind": "natural",
+        "negative": {
+          "input": {
+            "actor": "lead",
+            "attributes": {
+              "satiety": 84
+            }
+          },
+          "decisions": [
+            {
+              "atMs": 1796910345442,
+              "kind": "note",
+              "id": "life.decision",
+              "payload": {
+                "actor": "lead",
+                "triggers": [
+                  "complete:walk"
+                ],
+                "chosen": [
+                  {
+                    "action": "walk",
+                    "source": "schedule:afternoon-class→afternoon-class",
+                    "score": 51.31,
+                    "reason": "chosen"
+                  }
+                ],
+                "alternatives": [
+                  {
+                    "action": "tutoring",
+                    "source": "r3-intent:r3-lead-27",
+                    "score": 37.58683518465516,
+                    "reason": "unreachable"
+                  },
+                  {
+                    "action": "read",
+                    "source": "resume:119",
+                    "score": 36,
+                    "reason": "protected-action"
+                  }
+                ]
+              }
+            }
+          ],
+          "plannedFirst": "cook"
+        }
+      },
+      "scoreOnly": null
+    },
+    {
+      "seed": 149,
+      "attempted": 1,
+      "matched": {
+        "seed": 149,
+        "actor": "lead",
+        "method": "cook-from-pantry",
+        "at": 1796910345442,
+        "source": {
+          "atMs": 1796865540000,
+          "kind": "note",
+          "id": "r3.skill",
+          "payload": {
+            "actor": "lead",
+            "id": "cook-from-pantry",
+            "phase": "success",
+            "evidence": "activity-lead-101",
+            "familiar": 54,
+            "expected": 15,
+            "measured": 38.886613195138914
+          }
+        },
+        "familiar": 54,
+        "trained": {
+          "before": {
+            "seed": 149,
+            "state": 614768397
+          },
+          "after": {
+            "seed": 149,
+            "state": 614768397
+          },
+          "decisions": [
+            {
+              "atMs": 1796910345442,
+              "kind": "note",
+              "id": "life.decision",
+              "payload": {
+                "actor": "lead",
+                "triggers": [
+                  "complete:walk"
+                ],
+                "chosen": [
+                  {
+                    "action": "cook",
+                    "source": "r3-skill:cook-from-pantry:r3-lead-31",
+                    "score": 53.9503541928607,
+                    "reason": "chosen"
+                  }
+                ],
+                "alternatives": [
+                  {
+                    "action": "walk",
+                    "source": "schedule:afternoon-class→afternoon-class",
+                    "score": 51.31,
+                    "reason": "protected-action"
+                  },
+                  {
+                    "action": "cook",
+                    "source": "autonomy:hunger",
+                    "score": 44.404833744676026,
+                    "reason": "already-running"
+                  }
+                ]
+              }
+            },
+            {
+              "atMs": 1796911725442,
+              "kind": "note",
+              "id": "life.decision",
+              "payload": {
+                "actor": "lead",
+                "triggers": [
+                  "complete:cook"
+                ],
+                "chosen": [
+                  {
+                    "action": "eat-home",
+                    "source": "r3-skill:cook-from-pantry:r3-lead-31",
+                    "score": 53.9503541928607,
+                    "reason": "chosen"
+                  }
+                ],
+                "alternatives": [
+                  {
+                    "action": "walk",
+                    "source": "schedule:afternoon-class→afternoon-class",
+                    "score": 51.31,
+                    "reason": "protected-action"
+                  },
+                  {
+                    "action": "eat-home",
+                    "source": "autonomy:hunger",
+                    "score": 48.447549022453806,
+                    "reason": "already-running"
+                  }
+                ]
+              }
+            },
+            {
+              "atMs": 1796912745442,
+              "kind": "note",
+              "id": "life.decision",
+              "payload": {
+                "actor": "lead",
+                "triggers": [
+                  "complete:eat-home"
+                ],
+                "chosen": [
+                  {
+                    "action": "walk",
+                    "source": "schedule:afternoon-class→afternoon-class",
+                    "score": 51.31,
+                    "reason": "chosen"
+                  }
+                ],
+                "alternatives": [
+                  {
+                    "action": "walk",
+                    "source": "autonomy:staples→staples",
+                    "score": 46.3,
+                    "reason": "already-running"
+                  },
+                  {
+                    "action": "read",
+                    "source": "resume:119",
+                    "score": 36,
+                    "reason": "protected-action"
+                  }
+                ]
+              }
+            },
+            {
+              "atMs": 1796913765442,
+              "kind": "note",
+              "id": "life.decision",
+              "payload": {
+                "actor": "lead",
+                "triggers": [
+                  "complete:walk"
+                ],
+                "chosen": [
+                  {
+                    "action": "afternoon-class",
+                    "source": "schedule:afternoon-class",
+                    "score": 61,
+                    "reason": "chosen"
+                  }
+                ],
+                "alternatives": [
+                  {
+                    "action": "walk",
+                    "source": "autonomy:staples→staples",
+                    "score": 44.02,
+                    "reason": "protected-action"
+                  },
+                  {
+                    "action": "walk",
+                    "source": "autonomy:sleep→sleep",
+                    "score": 35.630281045580446,
+                    "reason": "protected-action"
+                  }
+                ]
+              }
+            }
+          ],
+          "actions": [
+            [
+              1796910345442,
+              "walk",
+              "complete",
+              "room"
+            ],
+            [
+              1796910345442,
+              "cook",
+              "start",
+              null
+            ],
+            [
+              1796911725442,
+              "cook",
+              "complete",
+              null
+            ],
+            [
+              1796911725442,
+              "eat-home",
+              "start",
+              null
+            ],
+            [
+              1796912745442,
+              "eat-home",
+              "complete",
+              null
+            ],
+            [
+              1796912745442,
+              "walk",
+              "start",
+              "classroom"
+            ],
+            [
+              1796913765442,
+              "walk",
+              "complete",
+              "classroom"
+            ],
+            [
+              1796913765442,
+              "afternoon-class",
+              "start",
+              null
+            ]
+          ]
+        },
+        "novice": {
+          "before": {
+            "seed": 149,
+            "state": 614768397
+          },
+          "after": {
+            "seed": 149,
+            "state": 614768397
+          },
+          "decisions": [
+            {
+              "atMs": 1796910345442,
+              "kind": "note",
+              "id": "life.decision",
+              "payload": {
+                "actor": "lead",
+                "triggers": [
+                  "complete:walk"
+                ],
+                "chosen": [
+                  {
+                    "action": "walk",
+                    "source": "schedule:afternoon-class→afternoon-class",
+                    "score": 51.31,
+                    "reason": "chosen"
+                  }
+                ],
+                "alternatives": [
+                  {
+                    "action": "cook",
+                    "source": "autonomy:hunger",
+                    "score": 44.404833744676026,
+                    "reason": "protected-action"
+                  },
+                  {
+                    "action": "cook",
+                    "source": "r3-skill:cook-from-pantry:r3-lead-31",
+                    "score": 39.9503541928607,
+                    "reason": "protected-action"
+                  }
+                ]
+              }
+            },
+            {
+              "atMs": 1796911365442,
+              "kind": "note",
+              "id": "life.decision",
+              "payload": {
+                "actor": "lead",
+                "triggers": [
+                  "complete:walk"
+                ],
+                "chosen": [
+                  {
+                    "action": "afternoon-class",
+                    "source": "schedule:afternoon-class",
+                    "score": 61,
+                    "reason": "chosen"
+                  }
+                ],
+                "alternatives": [
+                  {
+                    "action": "walk",
+                    "source": "autonomy:hunger→cook",
+                    "score": 44.76336846689826,
+                    "reason": "protected-action"
+                  },
+                  {
+                    "action": "walk",
+                    "source": "autonomy:sleep→sleep",
+                    "score": 35.768235534653684,
+                    "reason": "protected-action"
+                  }
+                ]
+              }
+            }
+          ],
+          "actions": [
+            [
+              1796910345442,
+              "walk",
+              "complete",
+              "room"
+            ],
+            [
+              1796910345442,
+              "walk",
+              "start",
+              "classroom"
+            ],
+            [
+              1796911365442,
+              "walk",
+              "complete",
+              "classroom"
+            ],
+            [
+              1796911365442,
+              "afternoon-class",
+              "start",
+              null
+            ]
+          ]
+        },
+        "kind": "natural",
+        "negative": {
+          "input": {
+            "actor": "lead",
+            "attributes": {
+              "satiety": 84
+            }
+          },
+          "decisions": [
+            {
+              "atMs": 1796910345442,
+              "kind": "note",
+              "id": "life.decision",
+              "payload": {
+                "actor": "lead",
+                "triggers": [
+                  "complete:walk"
+                ],
+                "chosen": [
+                  {
+                    "action": "walk",
+                    "source": "schedule:afternoon-class→afternoon-class",
+                    "score": 51.31,
+                    "reason": "chosen"
+                  }
+                ],
+                "alternatives": [
+                  {
+                    "action": "read",
+                    "source": "resume:119",
+                    "score": 36,
+                    "reason": "protected-action"
+                  },
+                  {
+                    "action": "walk",
+                    "source": "autonomy:staples→staples",
+                    "score": 24.3,
+                    "reason": "already-running"
+                  }
+                ]
+              }
+            }
+          ],
+          "plannedFirst": "cook"
+        }
+      },
+      "scoreOnly": null
+    }
+  ]
+}

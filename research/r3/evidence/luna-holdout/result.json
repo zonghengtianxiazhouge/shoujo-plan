@@ -1,0 +1,136 @@
+{
+  "calls": 5,
+  "failures": 0,
+  "modelUntil": 1797274800000,
+  "programUntil": 1797274800000,
+  "records": [
+    {
+      "ticket": "think-lead-1797015600000",
+      "at": 1797015600000,
+      "actor": "lead",
+      "candidate": {
+        "ref": "o-29",
+        "motive": "rest",
+        "strength": "moderate",
+        "reason": "再次经历起哄和分组排斥可能让人疲惫，可以先给自己一点缓冲。",
+        "steps": [
+          "rest"
+        ]
+      },
+      "program": {
+        "actor": "lead",
+        "ticket": "think-lead-1797015600000",
+        "status": "accepted",
+        "candidate": {
+          "ref": "o-29",
+          "motive": "rest",
+          "strength": "moderate",
+          "reason": "再次经历起哄和分组排斥可能让人疲惫，可以先给自己一点缓冲。",
+          "steps": [
+            "rest"
+          ]
+        }
+      }
+    },
+    {
+      "ticket": "think-chinatsu-1797015600000",
+      "at": 1797015600000,
+      "actor": "chinatsu",
+      "candidate": {
+        "ref": "o-12",
+        "motive": "defer",
+        "strength": "low",
+        "reason": "同伴议论带来的顾虑尚有未明之处，先搁置对这段关系的判断更稳妥。",
+        "steps": []
+      },
+      "program": {
+        "actor": "chinatsu",
+        "ticket": "think-chinatsu-1797015600000",
+        "status": "accepted",
+        "candidate": {
+          "ref": "o-12",
+          "motive": "defer",
+          "strength": "low",
+          "reason": "同伴议论带来的顾虑尚有未明之处，先搁置对这段关系的判断更稳妥。",
+          "steps": []
+        }
+      }
+    },
+    {
+      "ticket": "think-lead-1797051600000",
+      "at": 1797051600000,
+      "actor": "lead",
+      "candidate": {
+        "ref": "o-17",
+        "motive": "rest",
+        "strength": "moderate",
+        "reason": "再次遇到起哄和分组排斥后，可以先缓一缓，等心情平稳些再考虑下一步。",
+        "steps": [
+          "rest"
+        ]
+      },
+      "program": {
+        "actor": "lead",
+        "ticket": "think-lead-1797051600000",
+        "status": "accepted",
+        "candidate": {
+          "ref": "o-17",
+          "motive": "rest",
+          "strength": "moderate",
+          "reason": "再次遇到起哄和分组排斥后，可以先缓一缓，等心情平稳些再考虑下一步。",
+          "steps": [
+            "rest"
+          ]
+        }
+      }
+    },
+    {
+      "ticket": "think-lead-1797156000000",
+      "at": 1797156000000,
+      "actor": "lead",
+      "candidate": {
+        "ref": "o-11",
+        "motive": "defer",
+        "strength": "moderate",
+        "reason": "对方曾提议保持一点距离，暂缓修复或许更稳妥，也给彼此留出空间。",
+        "steps": []
+      },
+      "program": {
+        "actor": "lead",
+        "ticket": "think-lead-1797156000000",
+        "status": "accepted",
+        "candidate": {
+          "ref": "o-11",
+          "motive": "defer",
+          "strength": "moderate",
+          "reason": "对方曾提议保持一点距离，暂缓修复或许更稳妥，也给彼此留出空间。",
+          "steps": []
+        }
+      }
+    },
+    {
+      "ticket": "think-lead-1797238800000",
+      "at": 1797238800000,
+      "actor": "lead",
+      "candidate": {
+        "ref": "o-67",
+        "motive": "defer",
+        "strength": "low",
+        "reason": "这件事再次发生可能让人不舒服，但目前没有足够信息判断该找谁或怎么处理，先不急着决定也可以。",
+        "steps": []
+      },
+      "program": {
+        "actor": "lead",
+        "ticket": "think-lead-1797238800000",
+        "status": "accepted",
+        "candidate": {
+          "ref": "o-67",
+          "motive": "defer",
+          "strength": "low",
+          "reason": "这件事再次发生可能让人不舒服，但目前没有足够信息判断该找谁或怎么处理，先不急着决定也可以。",
+          "steps": []
+        }
+      }
+    }
+  ]
+}

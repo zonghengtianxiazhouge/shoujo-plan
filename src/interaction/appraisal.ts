@@ -5,7 +5,8 @@ import { bound } from "../life/attributes.ts";
 export const experimentalAppraisal = "heard-appraisal.r1";
 export type AppraisalFallback = "invalid" | "unavailable" | "timeout";
 export type HearingSource = "program" | "model" | AppraisalFallback;
-type Identity = { event: string; actor: string; timeline: string; at: number };
+export type AppraisalIdentity = { event: string; actor: string; timeline: string; at: number };
+type Identity = AppraisalIdentity;
 type AppraisalEvidence = Meaning & {via:"semantic" | "direct-speech"};
 export type AppraisalSubject = { ease: number; trust: number; temperament: number; autonomy: number;
   goals: readonly string[] };
@@ -22,6 +23,14 @@ export type EventAppraisal = (Appraisal & { rules: "heard-appraisal.legacy" }) |
 const support = (kind: Meaning["kind"]) => kind === "care" || kind === "comfort" || kind === "praise";
 const directive = (kind: Meaning["kind"]) => kind === "request" || kind === "arrange" || kind === "suggest";
 const unit = (n: number) => Math.max(0,Math.min(1,n));
+
+/** An observation already scoped to this character may inform future decisions.
+ * The caller, not this projector, owns state changes and duplicate settlement. */
+export function evaluateLived(identity:AppraisalIdentity, observed:{magnitude:number;valence:-1|0|1},
+  subject:{sensitive:number;selfReliant:number;goalRelevance:number}) {
+  const importance=bound(observed.magnitude+(subject.sensitive-50)*.18-(subject.selfReliant-50)*.14+subject.goalRelevance);
+  return {...identity,importance,desirability:importance*observed.valence};
+}
 const signed = (n: number) => Math.max(-1,Math.min(1,n));
 const pressureWords = /^(?:(?:不过|但是|但|而且)[，、\s]*)?(?:你(?:现在|今天|这次)?(?:必须|非得|不许|不准|没得选|不想也得)|不许拒绝|不准拒绝|照我说的做)/u;
 const quoted = /“[^”]*(?:”|$)|「[^」]*(?:」|$)|『[^』]*(?:』|$)|"[^"]*(?:"|$)/gu;
