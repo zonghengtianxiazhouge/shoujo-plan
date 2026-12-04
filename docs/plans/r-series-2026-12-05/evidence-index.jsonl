@@ -1,0 +1,5 @@
+{"task_id":"BOOT-01","acceptance_id":"AC-01","gate":"engineering","status":"partial","evidence":"research/r-integrated/evidence/boot-01.json","coverage":"A、B、六句诊断实际运行、原登记邀约、29 项审计映射通过；规划基线原始文件待取得"}
+{"task_id":"BOOT-01","acceptance_id":"AC-28","gate":"engineering","status":"baseline_only","evidence":"research/r-integrated/evidence/boot-01.json","coverage":"B 普通入口读回 8 份本机真实旧试玩档；C 尚未接入"}
+{"task_id":"BOOT-01","acceptance_id":"AC-31","gate":"engineering","status":"partial","evidence":"docs/plans/r-series-2026-12-05/execution-baseline.json","coverage":"A/B 已锁；六句只作诊断，C 尚未冻结"}
+{"task_id":"BOOT-01","acceptance_id":"AC-32","gate":"engineering","status":"not_run","coverage":"未打开留出；尚未运行正式评测波次"}
+{"task_id":"BOOT-01","acceptance_id":"AC-39","gate":"engineering","status":"not_run","coverage":"本轮新增真实请求为 0；没有新模型原稿或真人记录待上传"}

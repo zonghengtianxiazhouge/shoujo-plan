@@ -1,0 +1,219 @@
+{
+  "schemaVersion": 1,
+  "status": "verified_execution_baseline",
+  "asOfDate": "2026-12-05",
+  "timeZone": "Asia/Hong_Kong",
+  "repo": "zonghengtianxiazhouge/shoujo-plan",
+  "executionBaseline": {
+    "main": {
+      "ref": "refs/heads/main",
+      "sha": "7dcba8e19500e06560dc995790d44dc0d766f1c0"
+    },
+    "pullRequests": [
+      {
+        "number": 56,
+        "head": "codex/r1-1-subjective-appraisal",
+        "headSha": "ba36d22826d6e6f2dc717706d815904105ca21d5",
+        "base": "main",
+        "reportedBaseSha": "fe82172cf88da7cb09325fc1068ff4a3626d049e",
+        "state": "open",
+        "merged": false
+      },
+      {
+        "number": 59,
+        "head": "codex/r3-autonomous-life",
+        "headSha": "d22df31427cff6aec3c8cd3f07a754606f5db426",
+        "base": "main",
+        "reportedBaseSha": "07ed6b017af31d3ca3dfedfb27340a9e7a85f43d",
+        "state": "open",
+        "merged": false
+      },
+      {
+        "number": 60,
+        "head": "codex/r2-3-persona-card",
+        "headSha": "1e2fdddbd7e757d41f4ffd723d5f488d8b5e8fda",
+        "base": "main",
+        "reportedBaseSha": "07ed6b017af31d3ca3dfedfb27340a9e7a85f43d",
+        "state": "open",
+        "merged": false
+      },
+      {
+        "number": 62,
+        "head": "codex/r2-4-natural-expression",
+        "headSha": "41af5dff9558e315ccf82d450450a642a427abba",
+        "base": "codex/r2-3-persona-card",
+        "reportedBaseSha": "1e2fdddbd7e757d41f4ffd723d5f488d8b5e8fda",
+        "state": "open",
+        "merged": false
+      },
+      {
+        "number": 63,
+        "head": "codex/r25-expression-reconstruction-research",
+        "headSha": "18185a590834abf0f20e2e7495a915edb59a11a9",
+        "base": "main",
+        "reportedBaseSha": "07ed6b017af31d3ca3dfedfb27340a9e7a85f43d",
+        "state": "open",
+        "merged": false
+      },
+      {
+        "number": 64,
+        "head": "codex/r2-5-shadow-study",
+        "headSha": "0716164adc08b8318f5fc2252434dfb6c8854485",
+        "base": "main",
+        "reportedBaseSha": "07ed6b017af31d3ca3dfedfb27340a9e7a85f43d",
+        "state": "open",
+        "merged": false
+      },
+      {
+        "number": 65,
+        "head": "codex/r2-5b-natural-conversation",
+        "headSha": "4bfb7da27ce8ed6472784d8c4b84d5fee546bc5c",
+        "base": "main",
+        "reportedBaseSha": "07ed6b017af31d3ca3dfedfb27340a9e7a85f43d",
+        "state": "open",
+        "merged": false
+      },
+      {
+        "number": 66,
+        "head": "codex/r2-6-language-research",
+        "headSha": "b640c43e57c9fc57410775b95e8ebbaf157a92b5",
+        "base": "main",
+        "reportedBaseSha": "07ed6b017af31d3ca3dfedfb27340a9e7a85f43d",
+        "state": "open",
+        "merged": false
+      },
+      {
+        "number": 67,
+        "head": "codex/r2-final-expression",
+        "headSha": "68bccf0a19fbb942a8787ae5068b1187d2c3f6e5",
+        "base": "main",
+        "reportedBaseSha": "07ed6b017af31d3ca3dfedfb27340a9e7a85f43d",
+        "state": "open",
+        "merged": false
+      },
+      {
+        "number": 68,
+        "head": "codex/integrate-four-character-3d",
+        "headSha": "33ce41e738a8318b6c0085e73096a9787c7adb9b",
+        "base": "main",
+        "reportedBaseSha": "07ed6b017af31d3ca3dfedfb27340a9e7a85f43d",
+        "state": "closed",
+        "merged": true
+      },
+      {
+        "number": 69,
+        "head": "codex/r2-polish",
+        "headSha": "260b2e0e1c4fab1fc8eb0666ac3882b80eae0f5a",
+        "base": "main",
+        "reportedBaseSha": "7dcba8e19500e06560dc995790d44dc0d766f1c0",
+        "state": "open",
+        "merged": false
+      },
+      {
+        "number": 70,
+        "head": "codex/g0-electron",
+        "headSha": "8df58a37feec57cff5ac0020c4aefb4c5a996980",
+        "base": "main",
+        "reportedBaseSha": "7dcba8e19500e06560dc995790d44dc0d766f1c0",
+        "state": "open",
+        "merged": false
+      },
+      {
+        "number": 71,
+        "head": "codex/mio-narrative-card",
+        "headSha": "41f0551bdd49430228e930f4f10c1525a3b61ed0",
+        "base": "main",
+        "reportedBaseSha": "7dcba8e19500e06560dc995790d44dc0d766f1c0",
+        "state": "open",
+        "merged": false
+      }
+    ],
+    "arms": {
+      "A": {
+        "sha": "7dcba8e19500e06560dc995790d44dc0d766f1c0",
+        "entry": "officialTown()"
+      },
+      "B": {
+        "sha": "41f0551bdd49430228e930f4f10c1525a3b61ed0",
+        "entry": "officialTown() with #71 normal free narrative card"
+      },
+      "C": null,
+      "libraryDiagnostic": {
+        "sha": "41f0551bdd49430228e930f4f10c1525a3b61ed0",
+        "entry": "officialTown({narrativeReadCandidate:true})",
+        "eligibleAsMainArm": false
+      }
+    }
+  },
+  "planningBaselineSource": {
+    "page": "https://chatgpt.com/space/page_963fe4d438108191a7ee199907bba838",
+    "archive": "shoujo-r-series-plan.zip",
+    "originalBaselineLockStatus": "attachment_pending"
+  },
+  "sources": {
+    "planPages": [
+      {
+        "title": "角色卡重构与 R 系列完整实施计划 20261205",
+        "pageId": "page_963fe4d438108191a7ee199907bba838",
+        "sequence": 2,
+        "url": "https://chatgpt.com/space/page_963fe4d438108191a7ee199907bba838"
+      },
+      {
+        "title": "交给 Codex 的完整执行提示词",
+        "pageId": "page_04d9cdcf4cf88191847496aee95a0712",
+        "sequence": 0,
+        "url": "https://chatgpt.com/space/page_04d9cdcf4cf88191847496aee95a0712"
+      },
+      {
+        "title": "共用契约 知情 意图 事务与演化",
+        "pageId": "page_d847869b099081918dc5dae32b31d634",
+        "sequence": 0,
+        "url": "https://chatgpt.com/space/page_d847869b099081918dc5dae32b31d634"
+      },
+      {
+        "title": "R1 与 R3 主观评价和四人自主生活",
+        "pageId": "page_40f8decd90408191ba1f7f4a746b9219",
+        "sequence": 0,
+        "url": "https://chatgpt.com/space/page_40f8decd90408191ba1f7f4a746b9219"
+      },
+      {
+        "title": "R2 语言人格 日记与效果验收",
+        "pageId": "page_1131f8a989cc819181a0553d5308ae9a",
+        "sequence": 0,
+        "url": "https://chatgpt.com/space/page_1131f8a989cc819181a0553d5308ae9a"
+      },
+      {
+        "title": "R4 至 R6 记忆 学习与长期演化",
+        "pageId": "page_fcdb93a56ad08191997817d9d41b9895",
+        "sequence": 0,
+        "url": "https://chatgpt.com/space/page_fcdb93a56ad08191997817d9d41b9895"
+      },
+      {
+        "title": "Codex 连续执行与证据交付手册",
+        "pageId": "page_7f485206c3dc8191ac17ce9448d0ada5",
+        "sequence": 1,
+        "url": "https://chatgpt.com/space/page_7f485206c3dc8191ac17ce9448d0ada5"
+      },
+      {
+        "title": "22 项实施任务与 40 项验收要求",
+        "pageId": "page_5eb004d60b00819195f2572c648c469f",
+        "sequence": 0,
+        "url": "https://chatgpt.com/space/page_5eb004d60b00819195f2572c648c469f"
+      },
+      {
+        "title": "隔离参考小样与契约验证结果",
+        "pageId": "page_50988188fa408191b11c613079b2673a",
+        "sequence": 1,
+        "url": "https://chatgpt.com/space/page_50988188fa408191b11c613079b2673a"
+      },
+      {
+        "title": "源码基线与原始决策索引",
+        "pageId": "page_1743b94d3d0081919b65986b74192c98",
+        "sequence": 0,
+        "url": "https://chatgpt.com/space/page_1743b94d3d0081919b65986b74192c98"
+      }
+    ],
+    "git": "ls-remote origin refs/heads/main and four pull heads; GitHub get_pr_info for the state and PR-reported base; compare frozen main vs main = identical",
+    "legacyAudit": "97c4c50b034f973e05265e704e233b46b2454b64:docs/research/design-conformance-audit-2026-12-04.md"
+  }
+}
