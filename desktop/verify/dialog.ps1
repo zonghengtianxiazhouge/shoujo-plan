@@ -15,7 +15,9 @@ if($Kind -eq 'grant' -and $Path -notmatch '^http://127\.0\.0\.1:[1-9]\d{0,4}/v1$
 if($Kind -in @('open','save') -and (![IO.Path]::IsPathRooted($Path) -or [IO.Path]::GetExtension($Path) -ne '.json' -or [IO.Path]::GetFileName($Path) -notmatch '^(load|save)-[a-f0-9-]{36}\.json$')){throw 'Not an isolated QA save'}
 if($Kind -in @('open','save')){
  $privateDir=[IO.Path]::GetDirectoryName([IO.Path]::GetFullPath($Path))
- if([IO.Path]::GetDirectoryName($privateDir).TrimEnd('\') -ine [IO.Path]::GetTempPath().TrimEnd('\') -or
+ $privateParent=[G0Owned]::LongExistingPath([IO.Path]::GetDirectoryName($privateDir))
+ $systemTemp=[G0Owned]::LongExistingPath([IO.Path]::GetTempPath())
+ if($privateParent -ine $systemTemp -or
     [IO.Path]::GetFileName($privateDir) -notmatch '^shoujo-g0-[a-z0-9]+$'){throw 'Refusing an unexpected QA destination'}
  if(($Kind -eq 'open') -ne [IO.File]::Exists($Path)){throw 'Unexpected QA file existence'}
 }

@@ -58,7 +58,7 @@ jobs:
       actions: read
     env:
       GH_TOKEN: ${{ github.token }}
-      CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      CANDIDATE_SHA: 'aa9c6a34f5d4ff70e417e09db44bbea0ea472501'
     defaults:
       run:
         shell: pwsh

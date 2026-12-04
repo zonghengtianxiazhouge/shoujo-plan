@@ -33,6 +33,10 @@ public static class G0Owned {
  [DllImport("user32.dll",EntryPoint="SendMessageTimeoutW",CharSet=CharSet.Unicode)] static extern IntPtr GetTxt(IntPtr h,uint msg,IntPtr max,StringBuilder s,uint flags,uint ms,out IntPtr r);
  [DllImport("user32.dll",EntryPoint="SendMessageTimeoutW",CharSet=CharSet.Unicode)] static extern IntPtr SetTxt(IntPtr h,uint msg,IntPtr w,string s,uint flags,uint ms,out IntPtr r);
  [DllImport("user32.dll")] public static extern bool PostMessageW(IntPtr h,uint msg,IntPtr w,IntPtr l);
+ [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true)] static extern uint GetLongPathNameW(string shortName,StringBuilder longName,uint capacity);
+ public static string LongExistingPath(string value){var b=new StringBuilder(32768);uint count=GetLongPathNameW(value,b,(uint)b.Capacity);
+  if(count==0||count>=b.Capacity)throw new InvalidOperationException("Unable to normalize an existing QA directory");
+  return b.ToString().TrimEnd(System.IO.Path.DirectorySeparatorChar);}
  public static uint Pid(IntPtr h){uint p;GetWindowThreadProcessId(h,out p);return p;}
  public static bool Owned(IntPtr h,int pid){if(Pid(h)==pid)return true;IntPtr top=GetAncestor(h,2);if(top!=IntPtr.Zero)h=top;for(int i=0; i<32 && h!=IntPtr.Zero;i++,h=GetWindow(h,4)) if(Pid(h)==pid)return true;return false;}
  public static IntPtr[] Roots(int pid){var a=new List<IntPtr>();EnumWindows((h,x)=>{if(IsWindowVisible(h)&&Owned(h,pid))a.Add(h);return true;},IntPtr.Zero);return a.ToArray();}
