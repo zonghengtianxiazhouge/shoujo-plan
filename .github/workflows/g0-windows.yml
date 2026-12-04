@@ -49,7 +49,10 @@ jobs:
           npm run typecheck
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           npm run test:desktop
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node --test tests/desktop-renderer.test.ts
       - name: Build the portable exe and the per-user installer
+        id: build
         run: npm run desktop:win
       - name: Hash native deliverables
         run: |
@@ -65,12 +68,23 @@ jobs:
           if-no-files-found: error
       - name: Build unmodified-method double-click HTML comparator
         run: npm run pack:3d
-      - name: Run the installed-game executable, compare against HTML on the same runner
+      - name: Exercise native installer, installed game, uninstaller and portable launcher
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: node desktop/verify/distributions.mjs --release desktop/release --out desktop/verify-output/distributions --graphics swiftshader
+      - name: Preserve direct proof for both distribution entry points before the long comparison
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: shoujo-G0-installed-portable-evidence
+          path: desktop/verify-output/distributions/
+          if-no-files-found: warn
+      - name: Same-runner HTML vs packaged runtime (explicit software GPU; not an RTX benchmark)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
-          $mode = if ('${{ inputs.full }}' -eq 'true') { 'full' } else { 'smoke' }
+          $mode = if ('${{ github.event_name }}' -eq 'pull_request' -or '${{ inputs.full }}' -eq 'true') { 'full' } else { 'smoke' }
           $exe = (Get-ChildItem desktop/release/win-unpacked/*.exe | Where-Object { $_.Name -eq '少女计划.exe' } | Select-Object -First 1).FullName
           if (-not $exe) { throw 'Packaged game executable missing' }
-          node desktop/verify/windows.mjs --exe "$exe" --html "dist/少女计划/打开3D.html" --out desktop/verify-output --mode $mode
+          node desktop/verify/windows.mjs --exe "$exe" --html "dist/少女计划/打开3D.html" --out desktop/verify-output --mode $mode --graphics swiftshader
       - name: Preserve measured evidence, including known failures
         if: always()
         uses: actions/upload-artifact@v6

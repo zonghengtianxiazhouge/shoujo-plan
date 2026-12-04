@@ -31,7 +31,7 @@ async function modelCheck(app,tmp){
   try{
     await settings(p,"models");await p.locator("#ordinary-provider").selectOption("custom");
     await p.locator("#ordinary-base").fill(m.url);await p.locator("#ordinary-key").fill(m.marker);
-    await Promise.all([ps("dialog.ps1",[app.cp.pid,"grant",""]),p.locator("#ordinary-fetch-models").click()]);
+    await Promise.all([ps("dialog.ps1",[app.cp.pid,"grant",m.url]),p.locator("#ordinary-fetch-models").click()]);
     await p.locator("#ordinary-model-list-note").filter({hasText:"找到 1 个模型"}).waitFor();
     await p.locator("#ordinary-model").fill(m.id);await p.locator("#ordinary-connect").click();
     await p.locator("#ordinary-status").filter({hasText:"真实模型已连接"}).waitFor();
@@ -45,24 +45,26 @@ async function modelCheck(app,tmp){
   }finally{await m.close();}
 }
 const isoDay=t=>new Date(t).toISOString().slice(0,10);
-export async function walkthrough(app,tmp,add){
+export async function walkthrough(app,tmp,add,{can3d=true}={}){
   const p=app.page,start=fixture(1);
+  const waitPaused=ms=>p.waitForFunction(t=>document.querySelector("#clock-pause")?.getAttribute("aria-pressed")==="true"&&Date.parse(document.querySelector("#time").dateTime)===t,ms,{polling:200,timeout:25_000});
   await add("offline-formal-3d",async()=>{const f=await p.evaluate(()=>window.g0Bench.last);
-    assert.ok(f.triangles>0&&f.drawCalls>0);return {place:f.place,action:f.action,drawCalls:f.drawCalls,triangles:f.triangles};});
+    assert.ok(f?.triangles>0&&f?.drawCalls>0,"Formal 3D did not render; text-only cases remain independent");return {place:f.place,action:f.action,drawCalls:f.drawCalls,triangles:f.triangles};});
+  await add("native-window-modes",async()=>JSON.parse(await ps("window-modes.ps1",[app.cp.pid],35_000)));
   await add("native-load-pause-text-export",async()=>{
-    await restore(app,start.data,tmp);await go(p,"observe");const f=await waitFrame(p,{time:start.nowMs,paused:true});
+    await restore(app,start.data,tmp);await go(p,"observe");await waitPaused(start.nowMs);const f=can3d?await waitFrame(p,{time:start.nowMs,paused:true}):null;
     await p.locator('[data-mode=text]').click();await p.locator("#text-view").waitFor();
     assert.ok(await p.locator("#life-canvas").isHidden()&&(await p.locator("#text-place").innerText()).trim());
     const before=await p.locator("#time").getAttribute("datetime");await sleep(1100);
     assert.equal(await p.locator("#time").getAttribute("datetime"),before);
-    await p.locator('[data-mode="3d"]').click();await waitFrame(p,{time:start.nowMs,paused:true});
+    if(can3d){await p.locator('[data-mode="3d"]').click();await waitFrame(p,{time:start.nowMs,paused:true});}
     const exportedSource=await exported(app,tmp);assert.deepEqual(readManualSave(exportedSource),readManualSave(start.data));
-    return {time:before,scene:f.place,fixtureSha256:start.sha256,engineSaveEqual:true};
+    return {time:before,scene:f?.place??null,switchedBackTo3D:can3d,fixtureSha256:start.sha256,engineSaveEqual:true};
   });
   await add("model-discovery-and-credential-isolation",()=>modelCheck(app,tmp));
   const midnight=fixture(1,359.75);
   await add("120x-real-rollover",async()=>{
-    await restore(app,midnight.data,tmp);await go(p,"observe");await waitFrame(p,{paused:true,time:midnight.nowMs});
+    await restore(app,midnight.data,tmp);await go(p,"observe");await waitPaused(midnight.nowMs);
     await p.locator("#speed").selectOption("custom");await p.locator("#speed-value").fill("120");await p.locator("#speed-value").press("Enter");
     await p.locator("#clock-pause").click();
     await p.waitForFunction(day=>document.querySelector("#time").dateTime.slice(0,10)!==day,isoDay(midnight.nowMs),{timeout:30_000});
@@ -72,7 +74,7 @@ export async function walkthrough(app,tmp,add){
   });
   // Separate the settled restart fixture from prior test failures. Genuine OS window-close
   // path (not page.reload / kill), then relaunch with the identical dedicated profile.
-  await restore(app,start.data,tmp);await go(p,"observe");await waitFrame(p,{paused:true,time:start.nowMs});
+  await restore(app,start.data,tmp);await go(p,"observe");await waitPaused(start.nowMs);
   return start;
 }
 export async function verifyRestart(app,opts,profile,tmp,start,add){
@@ -87,7 +89,23 @@ export async function verifyRestart(app,opts,profile,tmp,start,add){
     const raw=await exported(next,tmp);
     assert.deepEqual(readManualSave(raw),readManualSave(start.data));
     const cache=await checkpoint(next.page);assert.deepEqual(readRuntimeCache(cache).snapshot,readManualSave(start.data));
-    return {cleanOsWindowClose:true,sameProfile:true,restoredSeed:start.seed,restoredTimeMs:start.nowMs};
+    // Set a different offline multiplier via the genuine settings page. A same-seed fresh
+    // start or a missed shutdown checkpoint cannot explain >=60 virtual seconds in the idle gap.
+    await settings(next.page,"general");const off=next.page.locator("#offline-rate");
+    await off.fill("30");await off.press("Tab");await go(next.page,"observe");
+    const play=next.page.locator("#clock-pause");await play.click();
+    await next.page.waitForFunction(()=>document.querySelector("#clock-pause").getAttribute("aria-pressed")==="false");
+    const preClose=Date.parse(await next.page.locator("#time").getAttribute("datetime"));
+    assert.equal(await ps("close-window.ps1",[next.cp.pid],30_000),"closed");await next.close();
+    await sleep(2600);
+    const resumed=await launch("electron",opts,profile);
+    try{
+      await resumed.page.locator("#page-heading").waitFor({timeout:60_000});
+      await resumed.page.waitForFunction(t=>Date.parse(document.querySelector("#time").dateTime)>=t,preClose+60_000,{timeout:30_000});
+      const after=Date.parse(await resumed.page.locator("#time").getAttribute("datetime"));
+      return {cleanOsWindowClose:true,sameProfile:true,restoredSeed:start.seed,restoredTimeMs:start.nowMs,
+        offlineIdleWallMsAtLeast:2600,offlineRate:30,observedWorldAdvanceIncludingRestartMs:after-preClose};
+    }finally{await resumed.close();}
   }finally{await next.close();}
 }
 export async function missingAsset(opts,tmp){
@@ -106,4 +124,3 @@ export async function missingAsset(opts,tmp){
     return {missing:"life3d/mio.glb",actualHttpStatus:status,textStillPlayable:true,originalUnmodified:true};
   }finally{await app.close();}
 }
-

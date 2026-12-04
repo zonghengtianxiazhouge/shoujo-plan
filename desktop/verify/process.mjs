@@ -1,5 +1,5 @@
 import {spawn} from "node:child_process";
-import {access,mkdir,readFile} from "node:fs/promises";
+import {access,mkdir,readFile,unlink} from "node:fs/promises";
 import {resolve,join} from "node:path";
 import {pathToFileURL,fileURLToPath} from "node:url";
 import {setTimeout as sleep} from "node:timers/promises";
@@ -13,7 +13,7 @@ export async function edge() {
   throw Error("Edge not found. Pass --browser C:\\...\\chrome.exe");
 }
 export function ps(file,args,timeout=30_000){
-  const cp=spawn("powershell.exe",["-NoProfile","-NonInteractive","-ExecutionPolicy","RemoteSigned","-File",helper(file),...args.map(String)],{stdio:["ignore","pipe","pipe"],windowsHide:true});
+  const cp=spawn("powershell.exe",["-NoProfile","-NonInteractive","-File",helper(file),...args.map(String)],{stdio:["ignore","pipe","pipe"],windowsHide:true});
   return new Promise((ok,no)=>{let s="",e="";const t=setTimeout(()=>cp.kill(),timeout);
     cp.stdout.setEncoding("utf8").on("data",x=>s+=x);cp.stderr.setEncoding("utf8").on("data",x=>e+=x);
     cp.once("error",x=>{clearTimeout(t);no(x);});cp.once("close",n=>{clearTimeout(t);if(n!==0)no(Error("Windows helper failed: "+e.slice(-300)));else ok(s.trim());});
@@ -21,8 +21,13 @@ export function ps(file,args,timeout=30_000){
 }
 export async function launch(kind,opts,profile){
   await mkdir(profile,{recursive:true});
+  // Only our mkdtemp-owned profile: a clean relaunch must never attach to its previous endpoint.
+  await unlink(join(profile,"DevToolsActivePort")).catch(e=>{if(e.code!=="ENOENT")throw e;});
   const args=["--remote-debugging-address=127.0.0.1","--remote-debugging-port=0","--user-data-dir="+profile,
-    "--no-first-run","--no-default-browser-check","--disable-background-networking","--force-device-scale-factor=1","--use-angle=d3d11"];
+    "--no-first-run","--no-default-browser-check","--disable-background-networking","--force-device-scale-factor=1"];
+  const graphics=opts.graphics??"hardware";if(!["hardware","software","swiftshader"].includes(graphics))throw Error("Unknown graphics mode");
+  if(graphics==="swiftshader"&&!(process.env.GITHUB_ACTIONS==="true"&&process.env.RUNNER_ENVIRONMENT==="github-hosted"&&process.env.RUNNER_OS==="Windows"))throw Error("SwiftShader fallback is limited to disposable Windows QA");
+  if(graphics==="hardware")args.push("--use-angle=d3d11");else args.push("--use-gl=angle","--use-angle="+(graphics==="software"?"d3d11-warp":"swiftshader"),"--disable-features=CalculateNativeWinOcclusion","--disable-backgrounding-occluded-windows");
   if(kind==="html")args.push(pathToFileURL(resolve(opts.html)).href+"?meter");
   const spawnAt=Date.now(),startMono=performance.now();
   const cp=spawn(kind==="html"?opts.browser:opts.exe,args,{stdio:["ignore","ignore","pipe"],windowsHide:false});
@@ -33,11 +38,11 @@ export async function launch(kind,opts,profile){
   let browser,closed=false;
   const close=async()=>{
     if(closed)return;closed=true;
-    if(browser)try{const cdp=await browser.newBrowserCDPSession();await cdp.send("Browser.close").catch(()=>{});}catch{}
+    if(browser?.isConnected())try{await Promise.race([(async()=>{const cdp=await browser.newBrowserCDPSession();await cdp.send("Browser.close");})(),sleep(2500)]);}catch{}
     const waitUntil=Date.now()+4000;while(cp.pid&&cp.exitCode===null&&cp.signalCode===null&&Date.now()<waitUntil)await sleep(100);
     const forced=Boolean(cp.pid&&cp.exitCode===null&&cp.signalCode===null);
     if(forced)await new Promise(done=>{const p=spawn("taskkill",["/PID",String(cp.pid),"/T","/F"],{stdio:"ignore",windowsHide:true});p.once("error",done);p.once("exit",done);});
-    await browser?.close().catch(()=>{});return {forced};
+    if(browser?.isConnected())await Promise.race([browser.close().catch(()=>{}),sleep(2500)]);return {forced};
   };
   try{
     while(!endpoint){

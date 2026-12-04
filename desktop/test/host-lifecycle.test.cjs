@@ -59,6 +59,8 @@ test('main window has stable scheme, sandbox, denied permission defaults and fix
 test('close waits for renderer checkpoint; canceled close resumes, then retry flushes storage',async()=>{
   const {w,ipcMain,prompts}=await setup(),wc=w.webContents,e={sender:wc,senderFrame:wc.mainFrame};
   w.close();assert.equal(w.closed,false);assert.equal(w.messages[0][0],'shoujo:prepare-close');
+  assert.doesNotThrow(()=>ipcMain.handlers.get('shoujo:cancel-model')(e,'offline-checkpoint'));
+  assert.throws(()=>ipcMain.handlers.get('shoujo:model')(e,{}),/权限/);
   ipcMain.emit('shoujo:close-ready',e,'unrelated-nonce',true);await turn();
   assert.equal(w.closed,false);assert.equal(prompts.length,0);
   ipcMain.emit('shoujo:close-ready',e,w.messages[0][1],false);await turn();

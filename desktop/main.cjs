@@ -19,9 +19,9 @@ function isOurFrame(e) {
     !!e.senderFrame && e.senderFrame===win.webContents.mainFrame && gameDocument(e.senderFrame.url); }
   catch { return false; }
 }
-function handle(channel,fn) {
+function handle(channel,fn,allowDuringClose=false) {
   ipcMain.handle(channel,(e,...args)=>{
-    if (!isOurFrame(e) || closing) throw Error('当前页面未获此权限');
+    if (!isOurFrame(e) || (closing && !allowDuringClose)) throw Error('当前页面未获此权限');
     return fn(...args);
   });
 }
@@ -61,7 +61,7 @@ function installSessions() {
   });
   files=createFileHost(dialog,()=>win);
   handle('shoujo:model',p=>models.run(p));
-  handle('shoujo:cancel-model',id=>models.cancel(id));
+  handle('shoujo:cancel-model',id=>models.cancel(id),true); // suspend may abort an offline request during checkpoint flush
   handle('shoujo:export-json',p=>files.exportJson(p));
   handle('shoujo:import-json',()=>files.importJson());
   ipcMain.on('shoujo:close-ready',(e,nonce,ok)=>{

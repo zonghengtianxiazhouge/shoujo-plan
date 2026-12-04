@@ -27,3 +27,11 @@ node desktop/verify/windows.mjs --exe "desktop/release/win-unpacked/少女计划
 ## 限制
 
 未签名；面向 Windows x64，其他平台不是本轮正式交付。没有品牌证书、自动更新、Live2D 演出或迁移浏览器隐私数据。旧版 Web 与桌面持久化 origin 不同，现有存档用手动导出/导入互通。默认不引入后台服务、后台模型请求或自动正式存档。账号或云额度不是本地离线运行的条件。
+
+## 首轮实际发行产物
+
+[Windows 原生构建记录](https://github.com/zonghengtianxiazhouge/shoujo-plan/actions/runs/47356766727)（PR 首个提交 ee5e91b）：在 Windows 2025 runner 真实生成并上传两种 exe + SHA256，发行 ZIP 为 317,472,983 字节，SHA256 为 `83b0197686afefc0b3765b4cbdbb5a015f8c3265db9b8289ab956c49ac8cd644`。这是构建证据，不等于通过所有桌面体验和性能验收。独立 Linux 云机交叉构建便携版（NSIS 自解压外壳，内含 Windows x64 游戏）为 150,323,909 字节；Linux 本机无 Wine，不能用未完成的 NSIS 引导文件代替原生安装包。
+
+[Linux 补充记录](g0-evidence/linux-packaging.json)：真实打包成功并逐文件复验 23 份资源；云主机阻止 Unix 单实例 socket，正常沙箱客户端未抵达画面，所以没有 Linux FPS 或截图。不借禁用沙箱制造验收结果。Windows 结果另列。
+
+首轮 D3D11：[同机原始记录](g0-evidence/windows-first-run.json)。在同一 Windows runner，Edge 158 与打包 Electron（Chromium 156）均等候首个可观测 3D 帧 90 秒后超时，因而未获得可用帧率。移除一份真实角色资源的独立用例在打包客户端已观察到 404，文字观察仍可用。没有证据据此区分显卡路径与测量条件，更不能推断两者实际帧率或 RTX 结果。后续验证在临时隔离 profile 明确选择软件图形驱动；正常游戏不更改图形或安全配置。原生云机数据不会冒称玩家独显机数据。

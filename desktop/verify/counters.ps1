@@ -17,4 +17,3 @@ do {
  [console]::WriteLine(($v|ConvertTo-Json -Compress));[console]::Out.Flush()
  if([datetime]::UtcNow.AddSeconds(2) -ge $deadline){break};Start-Sleep -Seconds 2
 }while([datetime]::UtcNow -lt $deadline)
-

@@ -39,7 +39,19 @@ export async function openGame(app,{fresh=true,meter=true}={}){
   await p.locator("#page-heading").waitFor();
   const gameReadyMs=performance.now()-app.startMono;
   if(!meter)return {firstInteractiveMs,gameReadyMs};
-  await p.waitForFunction(()=>window.g0Bench?.last?.triangles>0,null,{timeout:90_000});
+  try{
+    await p.waitForFunction(()=>window.g0Bench?.last?.triangles>0 || Boolean(document.querySelector(".scene-notice:not([hidden]) button:not([hidden])")),null,{timeout:55_000,polling:200});
+    if(!await p.evaluate(()=>window.g0Bench?.last?.triangles>0))throw Error("3D scene offered text fallback");
+  }catch(cause){
+    const diag=await p.evaluate(()=>{
+      const c=document.querySelector("#life-canvas");let gl,renderer;
+      try{gl=c?.getContext("webgl2");const ext=gl?.getExtension("WEBGL_debug_renderer_info");if(ext)renderer=gl.getParameter(ext.UNMASKED_RENDERER_WEBGL);}catch{}
+      return {url:location.protocol==="file:"?"file://<isolated HTML>":location.href,visibility:document.visibilityState,focused:document.hasFocus(),notice:document.querySelector(".scene-notice p")?.textContent??null,
+        fallbackOffered:Boolean(document.querySelector(".scene-notice:not([hidden]) button:not([hidden])")),canvas:c?{width:c.width,height:c.height,css:[c.clientWidth,c.clientHeight],actorLoaded:!!c.dataset.actorInventory,sceneLoaded:!!c.dataset.inventory}:null,
+        meterRequested:new URLSearchParams(location.search).has("meter"),meterObserverInstalled:!!window.g0Bench,firstFrameSeen:!!window.g0Bench?.last,webgl2Probe:!!gl,probeRenderer:renderer??null,contextLost:gl?.isContextLost()??null};
+    }).catch(()=>({inspectionUnavailable:true}));
+    const e=Error("No real 3D frame: "+(diag.notice||cause.message));e.frameDiagnostic=diag;e.startupPartial={processToWelcomeObservedMs:firstInteractiveMs,processToGameObservedMs:gameReadyMs,processToFirstRenderSubmitMs:null};throw e;
+  }
   const first=await p.evaluate(()=>({epoch:window.g0Bench.firstEpoch,action:window.g0Bench.last.action,place:window.g0Bench.last.place}));
   return {processToWelcomeObservedMs:firstInteractiveMs,processToGameObservedMs:gameReadyMs,
     processToFirstRenderSubmitMs:first.epoch-app.spawnAt,firstScene:first.place,firstAction:first.action};
@@ -89,7 +101,8 @@ export async function measure(app,opts,fx,seconds,tmp){
   const samples=sampleWindows(before,seconds);
   const t=performance.now();
   // Open and close recording on renderer wall time; not the virtual clock, nor raw rAF.
-  const acquisition=await p.evaluate(async duration=>{
+  let watchdog;
+  const acquisition=await Promise.race([p.evaluate(async duration=>{
     const s=window.g0Bench;s.buffer=[];s.sceneChanges=[];s.hidden=document.hidden;
     const start=performance.now();
     document.querySelector("#clock-pause").click();
@@ -98,7 +111,7 @@ export async function measure(app,opts,fx,seconds,tmp){
     const worldAt=s.last?.time,sceneChanges=s.sceneChanges;
     document.querySelector("#clock-pause").click();
     return {start,end,ts,worldAt,sceneChanges,contextLost:s.lost,hidden:s.hidden};
-  },seconds*1000);
+  },seconds*1000),new Promise((_,reject)=>{watchdog=setTimeout(()=>reject(Error("No bounded renderer response at end of timed window")),seconds*1000+30_000);})]).finally(()=>clearTimeout(watchdog));
   const wall=performance.now()-t,after=await processInfo(app.cdp),counters=await samples;
   const render=frames(acquisition.ts,acquisition.start,acquisition.end);
   const r={durationRequestedSeconds:seconds,conditions:baseline,render,cpu:processCpu(before,after,wall,os.cpus().length),
