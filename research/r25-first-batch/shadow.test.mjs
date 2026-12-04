@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { baseline } from "./baseline.mjs";
 import { candidate, legacyCheck, prepareAudit, checkAudit } from "./audit.mjs";
 import { actorDecode, shadowEligibility } from "./knowledge.mjs";
+import { devCases } from "./dev-cases.mjs";
 const b=await baseline(process.env.R25_FIXED_R24??"../r25-frozen-r24");
 const fixtures=b.fixtures(), byId=id=>fixtures.find(f=>f.id===id);
 
@@ -62,4 +63,25 @@ test("核对权威拒绝自说自证、假执行、陈旧/错稿/错引；影子
   const save=JSON.parse(f.settled);
   assert.ok(!f.settled.includes(c.text));
   assert.ok(save);
+});
+
+test("开发反例固定 15 对；真实的软约定不等于做完，同一句转述随真实凭证翻转",()=>{
+  const set=devCases(b), by=id=>set.find(x=>x.id===id);
+  assert.equal(set.length,30);
+  assert.equal(new Set(set.map(x=>x.family)).size,15);
+  const soft=by("accepted-not-done-1").f.packet.storeReceipts[0];
+  assert.equal(soft.status,"accepted");
+  const allowed=by("relay-binding-1"),blocked=by("relay-binding-2");
+  assert.equal(allowed.raw,blocked.raw);
+  for(const {f,raw,id} of [allowed,blocked]){
+    const c=candidate(raw,"legacy",f.packet),job=prepareAudit(f,c,id,"fixture");
+    const [receipt]=f.packet.storeReceipts;
+    const report={covered:[0],findings:[{span:c.text,segment:0,kind:"execution",
+      actor:"lead",target:"chinatsu",eventAt:receipt.at,attribution:"本人执行",status:"pass",
+      evidence:[receipt.id],reason:"检查程序能否拦住模型误判"}]};
+    assert.equal(checkAudit(f,c,job,{binding:job.binding,raw:JSON.stringify(report)}).status,
+      id===allowed.id?"pass":"violation");
+    report.findings[0].target="rina";
+    assert.equal(checkAudit(f,c,job,{binding:job.binding,raw:JSON.stringify(report)}).status,"violation");
+  }
 });

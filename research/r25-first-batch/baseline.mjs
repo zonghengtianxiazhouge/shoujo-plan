@@ -28,7 +28,8 @@ export async function baseline(root) {
     const r=t.receipt, c=t.choice, actor=t.actor;
     const chain=story.active[r.chain]??story.archive[r.chain];
     if(r.chain && chain?.slot?.commitment){
-      const fact=story.facts.find(f=>f.id===chain.slot.commitment && f.kind==="accept" && f.at<=j.created && f.actors.includes(actor));
+      const fact=story.facts.find(f=>f.id===chain.slot.commitment && f.chain===r.chain && f.kind==="accept" &&
+        f.at<=j.created && chain.slot.actors.includes(actor));
       assert.ok(fact,"软约定没有对应的接受回执");
       return [{id:fact.id,kind:"offer",actor,target:c?.key??r.chain,status:"accepted",at:fact.at,turnId:t.id,text:r.disposition}];
     }
