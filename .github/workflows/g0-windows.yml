@@ -93,6 +93,18 @@ jobs:
           name: shoujo-G0-app-scale-evidence
           path: desktop/verify-output/dpi/
           if-no-files-found: warn
+      - name: Exercise recovery from a scoped renderer fault in a disposable hosted game profile
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          $exe = (Resolve-Path 'desktop/release/win-unpacked/少女计划.exe').Path
+          node desktop/verify/recovery.mjs --exe "$exe" --out desktop/verify-output/recovery --graphics swiftshader
+      - name: Preserve actual renderer recovery and manual-save isolation evidence
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: shoujo-G0-renderer-recovery-evidence
+          path: desktop/verify-output/recovery/
+          if-no-files-found: warn
       - name: Choose targeted or full benchmark
         id: comparison
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
