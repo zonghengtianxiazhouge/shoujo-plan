@@ -9,8 +9,8 @@ if($env:OS -ne 'Windows_NT' -or $env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_E
  [Console]::Error.WriteLine('Explorer extraction proof is limited to disposable hosted Windows');exit 2
 }
 $expectedHash='16e4e1b22d1befa48325d1d8ba6c4398cff2d3bc284348ba466537b1ec7882c8'
-$report=[ordered]@{schema=2;status='failed-or-unverified';phase='validate-input';startedUtc=[datetime]::UtcNow.ToString('o');archiveSha256=$null;action=$null;screenshot=$null;extractedGameRelativePath=$null;extractedAsarRelativePath=$null;wizardClosed=$false;targetFilesStable=$false;failure=$null;shell=[ordered]@{verbDisposition='not-started';verbCount=0;toolbarDisposition='not-attempted';elapsedMs=0};wizardProbe=[ordered]@{uniqueMatchFound=$false;ambiguousPolls=0;trustedCandidates=@()}}
-$exitCode=1;$worker=$null;$arena=$null;$verifiedDialog=[IntPtr]::Zero;$boundPid=0;$shellStart=$null;$wizardAction=$null;$openedSource=[IntPtr]::Zero
+$report=[ordered]@{schema=3;status='failed-or-unverified';phase='validate-input';startedUtc=[datetime]::UtcNow.ToString('o');archiveSha256=$null;action=$null;screenshot=$null;extractedGameRelativePath=$null;extractedAsarRelativePath=$null;wizardClosed=$false;targetFilesStable=$false;failure=$null;shell=[ordered]@{verbDisposition='not-started';verbCount=0;dispatch='independent-powershell-process';sourceVerified=$false;elapsedMs=0};wizardProbe=[ordered]@{uniqueMatchFound=$false;ambiguousPolls=0;trustedCandidates=@()}}
+$exitCode=1;$verbChild=$null;$arena=$null;$verifiedDialog=[IntPtr]::Zero;$boundPid=0;$shellStart=$null
 $utf8=New-Object Text.UTF8Encoding($false)
 New-Item -ItemType Directory -Path $OutDir -Force|Out-Null
 $OutDir=(Resolve-Path -LiteralPath $OutDir).ProviderPath
@@ -37,30 +37,15 @@ function samePath([string]$x,[string]$y){
 }
 function getNativeOwner([IntPtr]$h){
  try{
-  $pidFound=[G0Owned]::Pid($h);if(!$pidFound){return $null}
+  if(!$script:verbChild -or $script:verbChild.HasExited){return $null}
+  $pidFound=[G0Owned]::Pid($h)
+  if($pidFound -ne $script:verbChild.Id){return $null}
   $p=Get-Process -Id $pidFound -ErrorAction Stop
-  if($p.SessionId -ne $script:ownSession -or !$p.Path -or ![IO.Path]::IsPathRooted($p.Path)){return $null}
+  if($p.SessionId -ne $script:ownSession -or $p.StartTime -ne $script:verbChild.StartTime -or !$p.Path){return $null}
   $long=[G0ExtractWindows]::ParentLongPath([IO.Path]::GetFullPath($p.Path))
-  if(!$long){return $null}
-  if([int]$pidFound -eq $PID -and $long -ieq $script:ownExe){return @{pid=[int]$pidFound;kind='invoking-powershell'}}
-  if($script:allowedExecutables.ContainsKey($long)){return @{pid=[int]$pidFound;kind=$script:allowedExecutables[$long]}}
+  if($long -and $long -ieq $script:ownExe){return @{pid=[int]$pidFound;kind='independent-powershell-child'}}
  }catch{}
  return $null
-}
-function starts([scriptblock]$code,[object[]]$inputs){
- $rs=[runspacefactory]::CreateRunspace()
- $rs.ApartmentState='STA';$rs.ThreadOptions='ReuseThread';$rs.Open()
- $pw=[PowerShell]::Create();$pw.Runspace=$rs
- $null=$pw.AddScript($code.ToString())
- foreach($i in $inputs){$null=$pw.AddArgument($i)}
- $ar=$pw.BeginInvoke()
- return @{PowerShell=$pw;Async=$ar;Runspace=$rs}
-}
-function closeDone($job){
- if($job -and $job.Async.IsCompleted){
-  try{$null=$job.PowerShell.EndInvoke($job.Async)}catch{}
-  $job.PowerShell.Dispose();$job.Runspace.Dispose()
- }
 }
 function allowedWizardTitle([string]$title){
  return $title -match '^(?:Extract Compressed [(]Zipped[)] Folders|Select a Destination and Extract Files|Extract All|解压缩\s*[(（]ZIP\s*格式[)）]\s*文件夹|提取压缩\s*[(（](?:Zipped|ZIP\s*格式)[)）]\s*文件夹|提取压缩文件夹|选择目标并提取文件|全部提取|提取所有文件|解压缩文件夹|解压缩向导)$'
@@ -68,60 +53,116 @@ function allowedWizardTitle([string]$title){
 $actionExpr='^(?:Extract|提取|解压缩|解压)(?:[.…]+)?$'
 $toolbarExpr='^(?:Extract All|全部提取|提取全部|提取所有文件|解压全部|全部解压缩)(?:[.…]+)?$'
 $wizardClasses=@('#32770','NativeHWNDHost','Window','ApplicationFrameWindow','Xaml_WindowedPopupClass','Windows.UI.Core.CoreWindow','CabinetWClass','ExplorerWClass','DirectUIHWND','DUIViewWndClassName')
-# Retain only bounded classification, never Paths, edit values, PIDs, unrelated
-# window names, command lines, automation IDs, or screen content in failure logs.
+# Count only controls inside the positively bound, exact wizard title. Any field
+# value observed here is compared against private inputs and never reported.
 $observations=[ordered]@{}
+function rawControls($root){
+ $walker=[System.Windows.Automation.TreeWalker]::RawViewWalker
+ $q=New-Object 'System.Collections.Generic.Queue[System.Windows.Automation.AutomationElement]'
+ $q.Enqueue($root);$left=120
+ while($q.Count -and $left -gt 0){
+  $node=$q.Dequeue()
+  try{
+   for($next=$walker.GetFirstChild($node);$next -and $left -gt 0;$next=$walker.GetNextSibling($next)){
+    $left--
+    if($next.Current.ControlType -in @($ct::Edit,$ct::Button)){$next}
+    $q.Enqueue($next)
+   }
+  }catch{}
+ }
+}
+function boundWizard([IntPtr]$h) {
+ $owner=getNativeOwner $h
+ if(!$owner -or $baseline.Contains($h.ToInt64()) -or ![G0Owned]::IsWindowVisible($h)){return $null}
+ if([G0Owned]::Class($h) -notin $wizardClasses -or !(allowedWizardTitle ([G0Owned]::Title($h)))){return $null}
+ return $owner
+}
+function editValue($match){
+ if($match.nativeEdit){return [G0Owned]::ControlText($match.nativeEdit)}
+ return [string]$match.edit.Current.Value
+}
 function observeWizard([IntPtr]$h,[string]$class,$owner,[string]$expectedDefault,[string]$destination){
  $title=[G0Owned]::Title($h)
- $d=[ordered]@{owner=$owner.kind;class=$class;title=$(if(allowedWizardTitle $title){$title}else{'other'});knownTitle=[bool](allowedWizardTitle $title);
+ $d=[ordered]@{owner=$owner.kind;class=$class;title=$title;knownTitle=$true;
    uiAvailable=$false;visibleEditCount=0;writableEditCount=0;visibleButtonCount=0;extractButtonCount=0;
-   privateDefaultMatches=0;privateDestinationMatches=0;qualifies=$false}
+   privateDefaultMatches=0;privateDestinationMatches=0;qualifies=$false;rawControlCount=0;
+   nativeDescendants=0;nativeEditCount=0;nativeExtractCount=0;nativePrivateDefaultMatches=0;
+   nativePrivateDestinationMatches=0;nativeControls=@()}
  $match=$null
  try{
   $root=ownedView $h
   if($root -and $root.Current.ProcessId -eq $owner.pid){
    $d.uiAvailable=$true
    $all=@(knownButtons $root | Where-Object {$_.Current.IsEnabled -and !$_.Current.IsOffscreen})
-   $d.visibleButtonCount=$all.Count
-   $actions=@($all|Where-Object {(actionLabel $_.Current.Name) -match $actionExpr})
-   $d.extractButtonCount=$actions.Count
    $visible=@($root.FindAll($scope::Descendants,(prop $ae::ControlTypeProperty $ct::Edit))|Where-Object {$_.Current.IsEnabled -and !$_.Current.IsOffscreen -and !$_.Current.IsPassword})
-   $d.visibleEditCount=$visible.Count
-   # Do not inspect arbitrary edits in an unrelated window, even from a
-   # whitelisted host. Require an extraction-specific label or window title.
-   if($d.knownTitle -or $actions.Count){
-    $matched=@()
-    foreach($e in $visible){
-     try{
-      $pattern=$e.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern)
-      if($pattern.Current.IsReadOnly){continue}
-      $d.writableEditCount++
-      $value=[string]$pattern.Current.Value
-      if(samePath $value $expectedDefault){$d.privateDefaultMatches++;$matched+=@($pattern)}
-      if(samePath $value $destination){$d.privateDestinationMatches++}
-     }catch{}
-    }
-    # Multiple unrelated controls are normal. Require one exact private
-    # source-derived default and one exact action within the same fresh window.
-    if($matched.Count -eq 1 -and $actions.Count -eq 1){
-     $d.qualifies=$true
-     $match=@{root=$root;title=$d.title;titleKnown=$d.knownTitle;pid=$owner.pid;kind=$owner.kind;edit=$matched[0];button=$actions[0];hwnd=$h}
-    }
+   if(!$visible.Count -or !$all.Count) {
+    $raw=@(rawControls $root);$d.rawControlCount=$raw.Count
+    if(!$visible.Count){$visible=@($raw|Where-Object {$_.Current.ControlType -eq $ct::Edit -and $_.Current.IsEnabled -and !$_.Current.IsOffscreen -and !$_.Current.IsPassword})}
+    if(!$all.Count){$all=@($raw|Where-Object {$_.Current.ControlType -eq $ct::Button -and $_.Current.IsEnabled -and !$_.Current.IsOffscreen})}
+   }
+   $d.visibleButtonCount=$all.Count;$d.visibleEditCount=$visible.Count
+   $actions=@($all|Where-Object {(actionLabel $_.Current.Name) -match $actionExpr})
+   $d.extractButtonCount=$actions.Count;$matched=@()
+   foreach($e in $visible){
+    try{
+     $pattern=$e.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern)
+     if($pattern.Current.IsReadOnly){continue}
+     $d.writableEditCount++;$value=[string]$pattern.Current.Value
+     if(samePath $value $expectedDefault){$d.privateDefaultMatches++;$matched+=@($pattern)}
+     if(samePath $value $destination){$d.privateDestinationMatches++}
+    }catch{}
+   }
+   if($matched.Count -eq 1 -and $actions.Count -eq 1){
+    $match=@{root=$root;title=$title;titleKnown=$true;pid=$owner.pid;kind=$owner.kind;edit=$matched[0];button=$actions[0];
+      hwnd=$h;actionLabel=(actionLabel $actions[0].Current.Name);adapter='cross-process-uia'}
    }
   }
  }catch{}
+ # Legacy controls inside a UIA bridge can be absent from both views.
+ $nativeEdit=@();$nativeButton=@()
+ foreach($c in [G0Owned]::Children($h)){
+  if([G0Owned]::Pid($c) -ne $owner.pid){continue}
+  $d.nativeDescendants++
+  $type=[G0Owned]::Class($c);$shown=[G0Owned]::IsWindowVisible($c)
+  if($d.nativeControls.Count -lt 24){
+   $safe=if($type -in @('Button','Edit','ComboBox','ComboBoxEx32','Static','#32770','DirectUIHWND','DUIViewWndClassName','NativeHWNDHost','CtrlNotifySink','SysLink','ScrollBar')){$type}else{'other'}
+   $d.nativeControls+=@(@{class=$safe;id=[G0Owned]::GetDlgCtrlID($c);displayed=$shown})
+  }
+  if(!$shown -or ![G0Owned]::IsWindowEnabled($c)){continue}
+  if($type -eq 'Edit' -and !([G0Owned]::GetWindowLongW($c,-16) -band 0x20)){
+   $d.nativeEditCount++;$value=[G0Owned]::ControlText($c)
+   if(samePath $value $expectedDefault){$d.nativePrivateDefaultMatches++;$nativeEdit+=@($c)}
+   if(samePath $value $destination){$d.nativePrivateDestinationMatches++}
+  }
+  if($type -eq 'Button' -and (actionLabel ([G0Owned]::ControlText($c))) -match $actionExpr){$d.nativeExtractCount++;$nativeButton+=@($c)}
+ }
+ if(!$match -and $nativeEdit.Count -eq 1 -and $nativeButton.Count -eq 1){
+  $match=@{title=$title;titleKnown=$true;pid=$owner.pid;kind=$owner.kind;nativeEdit=$nativeEdit[0];nativeButton=$nativeButton[0];
+    hwnd=$h;actionLabel=(actionLabel ([G0Owned]::ControlText($nativeButton[0])));adapter='scoped-win32-descendants'}
+ }
+ $d.qualifies=[bool]$match
  $key=[string]$h.ToInt64()
  if($observations.Contains($key) -or $observations.Count -lt 20){
   $before=$observations[$key]
   if($before){
-   foreach($f in @('visibleEditCount','writableEditCount','visibleButtonCount','extractButtonCount','privateDefaultMatches','privateDestinationMatches')){
+   foreach($f in @('visibleEditCount','writableEditCount','visibleButtonCount','extractButtonCount','privateDefaultMatches','privateDestinationMatches',
+     'rawControlCount','nativeDescendants','nativeEditCount','nativeExtractCount','nativePrivateDefaultMatches','nativePrivateDestinationMatches')){
     $d[$f]=[Math]::Max([int]$before[$f],[int]$d[$f])
    }
+   if($before.nativeControls.Count -gt $d.nativeControls.Count){$d.nativeControls=$before.nativeControls}
    $d.uiAvailable=$d.uiAvailable -or $before.uiAvailable
   }
   $observations[$key]=$d
  }
  return $match
+}
+function snapshotWizard($boundHandles) {
+ # PrintWindow captures only this positively attributed wizard in the
+ # disposable test VM. Never copy the actual desktop or its other windows.
+ if($boundHandles.Count -ne 1){return $null}
+ $h=$boundHandles[0];$o=boundWizard $h
+ if(!$o -or !$report.shell.sourceVerified){return $null}
+ return titleProof $h $o.pid (Join-Path $OutDir 'explorer-private-wizard') 0 760
 }
 try {
  $base=(Resolve-Path -LiteralPath $env:RUNNER_TEMP).ProviderPath.TrimEnd([IO.Path]::DirectorySeparatorChar)
@@ -163,134 +204,92 @@ public static class G0ExtractWindows {
 '@
  $mine=Get-Process -Id $PID
  $script:ownExe=[G0ExtractWindows]::ParentLongPath([IO.Path]::GetFullPath($mine.Path));$script:ownSession=$mine.SessionId
- $script:allowedExecutables=@{}
- foreach($pair in @(
-  @('explorer.exe','explorer'),
-  @('System32/dllhost.exe','system32-dllhost'),
-  @('System32/rundll32.exe','system32-rundll32'),
-  @('SysWOW64/dllhost.exe','syswow64-dllhost'),
-  @('SysWOW64/rundll32.exe','syswow64-rundll32')
- )){
-  $full=[G0ExtractWindows]::ParentLongPath([IO.Path]::GetFullPath((Join-Path $env:SystemRoot $pair[0])))
-  if($full){$script:allowedExecutables[$full]=$pair[1]}
- }
  $baseline=New-Object 'System.Collections.Generic.HashSet[System.Int64]'
  foreach($w in [G0ExtractWindows]::Visible()){$null=$baseline.Add($w.ToInt64())}
  $report.phase='invoke-built-in-explorer-verb';$report.shell.verbDisposition='in-progress';flushReport
- # Separate STA: a native shell extension can wait until its dialog closes.
  $shellStart=[datetime]::UtcNow
- $worker=starts {
-  param($parent,$leaf,$wanted)
+ # Run Shell.Application in a separate STA process, avoiding UIA same-process reentry.
+ $cfg=@{parent=$arena;leaf=[IO.Path]::GetFileName($Zip);zip=$Zip;hash=$expectedHash;wanted=$toolbarExpr}|ConvertTo-Json -Compress
+ $encodedCfg=[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($cfg))
+ $prefix='$'+"cfg=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('$encodedCfg'))|ConvertFrom-Json"
+ $body={
   $ErrorActionPreference='Stop'
+  function emit($tag,$n,$verified){[Console]::Out.WriteLine((@{state=$tag;count=$n;sourceVerified=$verified}|ConvertTo-Json -Compress));[Console]::Out.Flush()}
   try{
+   if($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or $env:RUNNER_OS -ne 'Windows'){exit 2}
+   if((Get-FileHash -LiteralPath $cfg.zip -Algorithm SHA256).Hash -ine $cfg.hash){emit 'input-changed' 0 $false;exit 2}
    $sh=New-Object -ComObject Shell.Application
-   $folder=$sh.NameSpace([string]$parent);if(!$folder){return @{state='no-folder';count=0}}
-   $item=$folder.ParseName([string]$leaf);if(!$item){return @{state='no-archive';count=0}}
-   $verbs=@($item.Verbs());$buttons=@($verbs|Where-Object {([string]$_.Name).Replace('&','').Trim() -match $wanted})
-   if($buttons.Count -ne 1){return @{state=$(if($buttons.Count){'ambiguous-verb'}else{'no-verb'});count=$verbs.Count}}
-   $buttons[0].DoIt();return @{state='verb-returned';count=$verbs.Count}
-  }catch{return @{state='invoke-error';count=0}}
- } @($arena,[IO.Path]::GetFileName($Zip),$toolbarExpr)
- $dispatch='Shell.Application FolderItem Extract All verb'
- $deadline=$shellStart.AddSeconds(36)
- $fallbackAt=$shellStart.AddSeconds(9)
- $candidate=$null
+   $folder=$sh.NameSpace([string]$cfg.parent);if(!$folder){emit 'no-folder' 0 $false;exit 2}
+   $item=$folder.ParseName([string]$cfg.leaf)
+   if(!$item -or [IO.Path]::GetFullPath([string]$item.Path) -ine $cfg.zip){emit 'no-verified-archive' 0 $false;exit 2}
+   $verbs=@($item.Verbs());$buttons=@($verbs|Where-Object {([string]$_.Name).Replace('&','').Trim() -match $cfg.wanted})
+   if($buttons.Count -ne 1){emit $(if($buttons.Count){'ambiguous-verb'}else{'no-verb'}) $verbs.Count $true;exit 2}
+   emit 'dispatching-verified-archive-verb' $verbs.Count $true
+   $buttons[0].DoIt()
+   emit 'verb-returned' $verbs.Count $true
+   # Keep this process alive if DoIt returns before its native wizard closes.
+   Start-Sleep -Seconds 165
+  }catch{emit 'invoke-error' 0 $false;exit 2}
+ }
+ $command=[Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($prefix+[Environment]::NewLine+$body.ToString()))
+ $verbPipe=Join-Path $arena 'explorer-verb.private.log';$verbErrors=Join-Path $arena 'explorer-verb.private.stderr'
+ $script:verbChild=Start-Process -FilePath $mine.Path -ArgumentList @('-NoProfile','-NonInteractive','-STA','-EncodedCommand',$command) -NoNewWindow -RedirectStandardOutput $verbPipe -RedirectStandardError $verbErrors -PassThru
+ $dispatch='Shell.Application FolderItem Extract All verb (isolated child STA process)'
+ $deadline=$shellStart.AddSeconds(40)
+ $candidate=$null;$boundHandles=@()
  do{
-  if($worker -and $worker.Async.IsCompleted){
-   try{
-    $outcome=@($worker.PowerShell.EndInvoke($worker.Async))|Select-Object -Last 1
-    if($outcome.state -in @('no-folder','no-archive','no-verb','ambiguous-verb','invoke-error','verb-returned')){
-     $report.shell.verbDisposition=$outcome.state;$report.shell.verbCount=[Math]::Min([int]$outcome.count,500)
-    }else{$report.shell.verbDisposition='unexpected-return'}
-   }catch{$report.shell.verbDisposition='invoke-error'}
-   $worker.PowerShell.Dispose();$worker.Runspace.Dispose();$worker=$null
-  }
-  $matches=@()
-  foreach($w in [G0ExtractWindows]::Visible()){
-   if($baseline.Contains($w.ToInt64())){continue}
-   $class=[G0Owned]::Class($w)
-   $owner=getNativeOwner $w;if(!$owner){continue}
-   if($class -notin $wizardClasses){
-    $key=[string]$w.ToInt64()
-    if(!$observations.Contains($key) -and $observations.Count -lt 20){$observations[$key]=@{owner=$owner.kind;class='other';title='not-inspected';uiAvailable=$false}}
-    continue
+  try{
+   if(Test-Path -LiteralPath $verbPipe){
+    $last=Get-Content -LiteralPath $verbPipe -Tail 1 -ErrorAction Stop|ConvertFrom-Json
+    if($last.state -in @('input-changed','no-folder','no-verified-archive','no-verb','ambiguous-verb','invoke-error','dispatching-verified-archive-verb','verb-returned')){
+     $report.shell.verbDisposition=$last.state;$report.shell.verbCount=[Math]::Min([int]$last.count,500)
+     if($last.sourceVerified -and $last.state -in @('dispatching-verified-archive-verb','verb-returned')){$report.shell.sourceVerified=$true}
+    }
    }
-   $found=observeWizard $w $class $owner $expectedDefault $Destination
-   if($found){$matches+=@($found)}
+  }catch{}
+  $matches=@();$boundHandles=@()
+  if($report.shell.sourceVerified) {
+   foreach($w in [G0ExtractWindows]::Visible()){
+    $owner=boundWizard $w;if(!$owner){continue}
+    $boundHandles+=@($w)
+    $found=observeWizard $w ([G0Owned]::Class($w)) $owner $expectedDefault $Destination
+    if($found){$matches+=@($found)}
+   }
   }
-  if($matches.Count -eq 1){
+  if($boundHandles.Count -eq 1 -and $matches.Count -eq 1){
    $candidate=$matches[0];$verifiedDialog=$candidate.hwnd;$boundPid=$candidate.pid
    $report.wizardProbe.uniqueMatchFound=$true
-   if($report.shell.verbDisposition -eq 'in-progress'){$report.shell.verbDisposition='wizard-observed-before-return'}
    break
   }
-  if($matches.Count -gt 1){$report.wizardProbe.ambiguousPolls++}
-  $strongUnresolved=@($observations.Values|Where-Object {$_.privateDefaultMatches -gt 0 -or $_.knownTitle}).Count -gt 0
-  # Even a completed DoIt() only means dispatch returned, not that Explorer
-  # opened its wizard. Try the actual ZIP UI once when no wizard was attributable.
-  if(!$worker -and !$strongUnresolved -and $openedSource -eq [IntPtr]::Zero -and
-    ($report.shell.verbDisposition -ne 'verb-returned' -or [datetime]::UtcNow -ge $fallbackAt)){
-   $openedSource=[IntPtr](-1)
-   try{
-    $b=New-Object -ComObject Shell.Application;$b.Explore($Zip)
-    $report.shell.toolbarDisposition='private-zip-explore-requested'
-   }catch{$report.shell.toolbarDisposition='private-zip-explore-error';$openedSource=[IntPtr](-2)}
-   $report.phase='find-private-archive-toolbar';flushReport
-  }
-  if($openedSource -eq [IntPtr](-1)){
-   $matchingRoots=@()
-   foreach($itemWindow in $b.Windows()){
-    try{
-     $h=[IntPtr][long]$itemWindow.HWND
-     if($baseline.Contains($h.ToInt64()) -or [G0Owned]::Class($h) -ne 'CabinetWClass' -or (getNativeOwner $h).kind -ne 'explorer'){continue}
-     $isPrivate=$false
-     if($itemWindow.LocationURL){try{$isPrivate=samePath ([uri]$itemWindow.LocationURL).LocalPath $Zip}catch{}}
-     if(!$isPrivate){try{$isPrivate=samePath $itemWindow.Document.Folder.Self.Path $Zip}catch{}}
-     if(!$isPrivate){continue}
-     $view=ownedView $h
-     $buttons=@(knownButtons $view|Where-Object {$_.Current.IsEnabled -and !$_.Current.IsOffscreen -and (actionLabel $_.Current.Name) -match $toolbarExpr})
-     $report.shell.toolbarDisposition=$(if($buttons.Count -gt 1){'ambiguous-private-toolbar-action'}elseif(!$buttons.Count){'private-zip-no-extract-action'}else{'private-zip-action-found'})
-     if($buttons.Count -eq 1){$matchingRoots+=@(@{hwnd=$h;button=$buttons[0]})}
-    }catch{}
-   }
-   if($matchingRoots.Count -eq 1 -and !$strongUnresolved){
-    try{
-     $entry=$matchingRoots[0];$openedSource=$entry.hwnd
-     $entry.button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
-     $dispatch='Explorer private ZIP folder toolbar Extract All';$report.shell.toolbarDisposition='exact-native-action-invoked'
-    }catch{$report.shell.toolbarDisposition='private-toolbar-invoke-error'}
-   }elseif($matchingRoots.Count -gt 1){$report.shell.toolbarDisposition='ambiguous-private-archive-window'}
-  }
+  if($boundHandles.Count -gt 1 -or $matches.Count -gt 1){$report.wizardProbe.ambiguousPolls++}
+  if($script:verbChild.HasExited -and !$boundHandles.Count){break}
   Start-Sleep -Milliseconds 180
  }while([datetime]::UtcNow -lt $deadline)
  if(!$candidate){
+  $report.screenshot=snapshotWizard $boundHandles
   $report.status='gui-unavailable';$exitCode=2
   throw 'No newly visible Explorer extraction wizard matched the private archive default'
  }
- $report.phase='verify-wizard-destination';$report.action=[ordered]@{method=$dispatch;class=[G0Owned]::Class($verifiedDialog);title=$candidate.title;titleRecognized=$candidate.titleKnown;owner=$candidate.kind;defaultPathVerified=$true;actionLabel=(actionLabel $candidate.button.Current.Name);destinationReadBackVerified=$false;actionPosted=$false;privateNewWindow=$true;verifiedExplorerHost=$true;firstWizardMs=[int]([datetime]::UtcNow-$shellStart).TotalMilliseconds}
+ $report.phase='verify-wizard-destination';$report.action=[ordered]@{method=$dispatch;class=[G0Owned]::Class($verifiedDialog);title=$candidate.title;titleRecognized=$candidate.titleKnown;owner=$candidate.kind;defaultPathVerified=$true;actionLabel=$candidate.actionLabel;adapter=$candidate.adapter;destinationReadBackVerified=$false;actionPosted=$false;privateNewWindow=$true;verifiedExplorerHost=$true;firstWizardMs=[int]([datetime]::UtcNow-$shellStart).TotalMilliseconds}
  flushReport
  # Verify that only this matched wizard receives the destination change.
- if((getNativeOwner $verifiedDialog).pid -ne $boundPid -or !(samePath $candidate.edit.Current.Value $expectedDefault)){throw 'Matched extraction dialog no longer has the exact private default'}
- $report.screenshot=titleProof $verifiedDialog $boundPid (Join-Path $OutDir 'explorer-wizard') 0
- $candidate.edit.SetValue($Destination)
- if(!(samePath $candidate.edit.Current.Value $Destination)){throw 'The wizard did not retain the requested private target'}
+ if((boundWizard $verifiedDialog).pid -ne $boundPid -or !(samePath (editValue $candidate) $expectedDefault)){throw 'Matched extraction dialog no longer has the exact private default'}
+ $report.screenshot=snapshotWizard $boundHandles
+ if($candidate.nativeEdit){
+  if($candidate.nativeEdit -notin [G0Owned]::Children($verifiedDialog) -or ![G0Owned]::SetFileName($candidate.nativeEdit,$Destination)){throw 'The wizard did not retain the requested private target'}
+ }else{$candidate.edit.SetValue($Destination)}
+ if(!(samePath (editValue $candidate) $Destination)){throw 'The wizard did not retain the requested private target'}
  $report.action.destinationReadBackVerified=$true
  $report.phase='click-native-extract';flushReport
- $buttonHwnd=[IntPtr][int]$candidate.button.Current.NativeWindowHandle
- if($buttonHwnd -ne [IntPtr]::Zero -and [G0Owned]::Pid($buttonHwnd) -eq $boundPid -and [G0Owned]::Class($buttonHwnd) -eq 'Button' -and $buttonHwnd -in [G0Owned]::Children($verifiedDialog)){
+ if((boundWizard $verifiedDialog).pid -ne $boundPid){throw 'Matched extraction dialog owner changed after verification'}
+ $buttonHwnd=if($candidate.nativeButton){$candidate.nativeButton}else{[IntPtr][int]$candidate.button.Current.NativeWindowHandle}
+ if($buttonHwnd -ne [IntPtr]::Zero -and [G0Owned]::Pid($buttonHwnd) -eq $boundPid -and [G0Owned]::Class($buttonHwnd) -eq 'Button' -and $buttonHwnd -in [G0Owned]::Children($verifiedDialog) -and (actionLabel ([G0Owned]::ControlText($buttonHwnd))) -match $actionExpr){
   if(![G0Owned]::PostMessageW($buttonHwnd,0xF5,[IntPtr]::Zero,[IntPtr]::Zero)){throw 'Could not click the verified native Extract action'}
  }else{
-  $wizardAction=starts {
-   param($hwnd,$owner,$wanted)
-   Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
-   $ae=[System.Windows.Automation.AutomationElement];$ct=[System.Windows.Automation.ControlType];$scope=[System.Windows.Automation.TreeScope]
-   $window=$ae::FromHandle([IntPtr][long]$hwnd);if(!$window -or $window.Current.ProcessId -ne $owner){throw 'Wizard owner changed'}
-   $condition=New-Object System.Windows.Automation.PropertyCondition($ae::ControlTypeProperty,$ct::Button)
-   $action=@($window.FindAll($scope::Descendants,$condition)|Where-Object {$_.Current.IsEnabled -and !$_.Current.IsOffscreen -and $_.Current.Name.Replace('&','').Trim() -match $wanted})
-   if($action.Count -ne 1){throw 'No unique verified Extract action'}
-   $action[0].GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
-  } @($verifiedDialog.ToInt64(),$boundPid,$actionExpr)
+  if(!$candidate.button){throw 'Could not click the verified native Extract action'}
+  $candidate.button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
  }
+
  $report.action.actionPosted=$true
  $report.phase='observe-extraction';flushReport
  $exe=Join-Path $Destination '少女计划.exe';$asar=Join-Path $Destination 'resources/app.asar';$manifest=Join-Path $Destination 'resources/game-assets/manifest.json'
@@ -317,11 +316,11 @@ public static class G0ExtractWindows {
  try{
   if($exitCode -ne 0 -and $verifiedDialog -ne [IntPtr]::Zero -and (getNativeOwner $verifiedDialog).pid -eq $boundPid -and
      (allowedWizardTitle ([G0Owned]::Title($verifiedDialog))) -and $candidate -and
-     ((samePath $candidate.edit.Current.Value $expectedDefault) -or (samePath $candidate.edit.Current.Value $Destination))){
+     ((samePath (editValue $candidate) $expectedDefault) -or (samePath (editValue $candidate) $Destination))){
    $null=[G0Owned]::PostMessageW($verifiedDialog,0x10,[IntPtr]::Zero,[IntPtr]::Zero)
   }
  }catch{}
- closeDone $worker;closeDone $wizardAction
+ try{if($script:verbChild -and !$script:verbChild.HasExited){$script:verbChild.Kill();$null=$script:verbChild.WaitForExit(2000)}}catch{}
  if($shellStart){$report.shell.elapsedMs=[int]([datetime]::UtcNow-$shellStart).TotalMilliseconds}
  $report.wizardProbe.trustedCandidates=@($observations.Values)
  $report.finishedUtc=[datetime]::UtcNow.ToString('o');flushReport

@@ -38,6 +38,7 @@ jobs:
           Rename-Item -LiteralPath $zip.FullName -NewName '待测 少女计划.zip'
           "EXPLORER_QA_ROOT=$root" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
       - name: Use the Windows Explorer native Extract All dialog, not an alternate unzip engine
+        id: nativewizard
         run: |
           $out=New-Item -ItemType Directory -Path 'desktop/verify-output/explorer-extract'
           $zip=Join-Path $env:EXPLORER_QA_ROOT '待测 少女计划.zip'
@@ -72,6 +73,42 @@ jobs:
           foreach($name in @('少女计划','shoujo-plan')){if(Test-Path -LiteralPath (Join-Path $env:APPDATA $name)){throw 'Refusing to touch an existing game profile'}}
           powershell.exe -NoProfile -STA -NonInteractive -File desktop/verify/ordinary-window.ps1 -Exe $exe.FullName -Cwd $cwd -OutDir $out -HoldSeconds 10
           if ($LASTEXITCODE){throw 'Normal game first window unverified'}
+      - name: If the GUI could not be proven, test the actual Windows compressed-folder shell handler separately
+        if: ${{ !cancelled() && steps.nativewizard.outcome == 'failure' }}
+        run: |
+          $root=$env:EXPLORER_QA_ROOT
+          $zip=Join-Path $root '待测 少女计划.zip';$dest=Join-Path $root '内建压缩文件夹 独立验证'
+          $out=Join-Path (Resolve-Path -LiteralPath 'desktop/verify-output/explorer-extract').ProviderPath 'shell-namespace'
+          New-Item -ItemType Directory $out|Out-Null
+          if((Get-FileHash -LiteralPath $zip).Hash -ne '16e4e1b22d1befa48325d1d8ba6c4398cff2d3bc284348ba466537b1ec7882c8'){throw 'Unexpected archive, refusing extraction'}
+          if(Test-Path -LiteralPath $dest){throw 'Destination not empty and private'};New-Item -ItemType Directory $dest|Out-Null
+          $shell=New-Object -ComObject Shell.Application
+          $source=$shell.NameSpace([string]$zip);$target=$shell.NameSpace([string]$dest)
+          if(!$source -or !$target){throw 'The system compressed-folder namespace was unavailable'}
+          # Native Shell folder-copy API, not the graphical Extract All wizard. No credential/registry changes.
+          $target.CopyHere($source.Items(),16)
+          $until=[DateTime]::UtcNow.AddMinutes(4); $ok=$false
+          do{
+            $files=@(Get-ChildItem -LiteralPath $dest -File -Force -Recurse)
+            if($files.Count -eq 97 -and ($files |Measure-Object Length -Sum).Sum -eq 527558162){$ok=$true;break}
+            Start-Sleep -Milliseconds 700
+          }while([DateTime]::UtcNow -lt $until)
+          if(!$ok){throw 'Windows compressed folder copy did not produce the expected complete tree'}
+          $env:G0_SHELL_TREE=$dest;$env:G0_SHELL_EVIDENCE=$out
+          @'
+          const fs=require("node:fs"),p=require("node:path"),c=require("node:crypto");
+          const root=process.env.G0_SHELL_TREE,H=s=>c.createHash("sha256").update(s).digest("hex"),inventory=c.createHash("sha256");let files=0,total=0;
+          function visit(dir,rel=""){for(const e of fs.readdirSync(dir,{withFileTypes:true}).sort((a,b)=>a.name<b.name?-1:a.name>b.name?1:0)){
+            const name=rel+e.name,d=p.join(dir,e.name);if(e.isDirectory()){visit(d,name+"/");continue}if(!e.isFile())throw Error("special file in test folder");
+            const b=fs.readFileSync(d);inventory.update(name+"\0"+b.length+"\0"+H(b)+"\n");files++;total+=b.length;
+          }}visit(root);const sha=inventory.digest("hex");
+          if(sha!=="230fb645d09656e427020d99c20451bc5c6256776d3268da23531104c5908155"||files!==97||total!==527558162)throw Error("Independent complete Windows Shell extraction did not match published layout");
+          fs.writeFileSync(p.join(process.env.G0_SHELL_EVIDENCE,"shell-folder.json"),JSON.stringify({method:"Windows Shell.Application compressed folder CopyHere",nativeExtractAllWizard:false,files,bytes:total,hashOfAllRelativeNamesSizesAndFileHashes:sha},null,2));
+          '@ | node
+          if($LASTEXITCODE){throw 'Windows shell folder extraction failed integrity validation'}
+          $cwd=(New-Item -ItemType Directory -Path (Join-Path $root '后备 工作目录')).FullName
+          powershell.exe -NoProfile -STA -NonInteractive -File desktop/verify/ordinary-window.ps1 -Exe (Join-Path $dest '少女计划.exe') -Cwd $cwd -OutDir $out -HoldSeconds 10
+          if($LASTEXITCODE){throw 'Could not verify shell folder output ordinary startup'}
       - name: Preserve GUI evidence whether or not native extraction succeeded
         if: always()
         uses: actions/upload-artifact@v6

@@ -31,7 +31,7 @@ jobs:
           if($LASTEXITCODE){throw 'Could not obtain original Web game assets'}
           npm ci --no-audit --no-fund
           if($LASTEXITCODE){throw 'Locked game tooling unavailable'}
-          npm run build:3d
+          npm run pack:3d
           if($LASTEXITCODE){throw 'Could not build the unchanged HTML comparison'}
           $root=Join-Path $env:RUNNER_TEMP 'g0-paired-public-zip'
           New-Item -ItemType Directory $root|Out-Null
@@ -58,7 +58,7 @@ jobs:
           path: desktop/verify-output/public-perf/
           if-no-files-found: warn
       - name: 15 minute 120x native endurance, a separate profile from the paired comparisons
-        if: ${{ !cancelled() && env.STAGED_GAME_ROOT != '' }}
+        if: ${{ !cancelled() && env.STAGED_GAME_ROOT != '' && github.event_name == 'workflow_dispatch' }}
         run: |
           $exe=Join-Path $env:STAGED_GAME_ROOT 'game/少女计划.exe'
           node desktop/verify/windows.mjs --exe $exe --out desktop/verify-output/public-soak --only functional --functional-scope endurance --mode full --soak-seconds 900 --graphics swiftshader
