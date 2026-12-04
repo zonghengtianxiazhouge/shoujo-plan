@@ -1,0 +1,1093 @@
+{
+  "continuation-luna": {
+    "newCalls": 105,
+    "reused": 12,
+    "table": {
+      "A": {
+        "trials": 21,
+        "delivered": 21,
+        "question": 0,
+        "invalid": 0,
+        "waiting": 0,
+        "newCalls": 21,
+        "reusedCalls": 0,
+        "meanInput": 1036,
+        "meanOutput": 304
+      },
+      "A1": {
+        "trials": 21,
+        "delivered": 21,
+        "question": 3,
+        "invalid": 0,
+        "waiting": 0,
+        "newCalls": 21,
+        "reusedCalls": 0,
+        "meanInput": 1053,
+        "meanOutput": 313
+      },
+      "A2": {
+        "trials": 21,
+        "delivered": 21,
+        "question": 2,
+        "invalid": 0,
+        "waiting": 0,
+        "newCalls": 21,
+        "reusedCalls": 0,
+        "meanInput": 1172,
+        "meanOutput": 353
+      },
+      "A3": {
+        "trials": 21,
+        "delivered": 21,
+        "question": 4,
+        "invalid": 0,
+        "waiting": 0,
+        "newCalls": 21,
+        "reusedCalls": 0,
+        "meanInput": 1100,
+        "meanOutput": 302
+      }
+    },
+    "failures": [],
+    "nondelivery": []
+  },
+  "continuation-sol": {
+    "newCalls": 63,
+    "reused": 54,
+    "table": {
+      "A": {
+        "trials": 21,
+        "delivered": 21,
+        "question": 0,
+        "invalid": 0,
+        "waiting": 0,
+        "newCalls": 0,
+        "reusedCalls": 21,
+        "meanInput": 1021,
+        "meanOutput": 31
+      },
+      "A1": {
+        "trials": 21,
+        "delivered": 21,
+        "question": 0,
+        "invalid": 0,
+        "waiting": 0,
+        "newCalls": 21,
+        "reusedCalls": 0,
+        "meanInput": 1048,
+        "meanOutput": 29
+      },
+      "A2": {
+        "trials": 21,
+        "delivered": 21,
+        "question": 0,
+        "invalid": 0,
+        "waiting": 0,
+        "newCalls": 21,
+        "reusedCalls": 0,
+        "meanInput": 1183,
+        "meanOutput": 35
+      },
+      "A3": {
+        "trials": 21,
+        "delivered": 21,
+        "question": 3,
+        "invalid": 0,
+        "waiting": 0,
+        "newCalls": 21,
+        "reusedCalls": 0,
+        "meanInput": 1099,
+        "meanOutput": 30
+      }
+    },
+    "failures": [],
+    "nondelivery": []
+  },
+  "diagnostic-luna": {
+    "newCalls": 118,
+    "reused": 0,
+    "table": {
+      "A": {
+        "trials": 17,
+        "delivered": 17,
+        "question": 2,
+        "invalid": 0,
+        "waiting": 0,
+        "newCalls": 17,
+        "reusedCalls": 0,
+        "meanInput": 880,
+        "meanOutput": 253
+      },
+      "A1": {
+        "trials": 17,
+        "delivered": 16,
+        "question": 1,
+        "invalid": 1,
+        "waiting": 0,
+        "newCalls": 17,
+        "reusedCalls": 0,
+        "meanInput": 903,
+        "meanOutput": 275
+      },
+      "A2": {
+        "trials": 17,
+        "delivered": 16,
+        "question": 3,
+        "invalid": 1,
+        "waiting": 0,
+        "newCalls": 17,
+        "reusedCalls": 0,
+        "meanInput": 994,
+        "meanOutput": 347
+      },
+      "A3": {
+        "trials": 17,
+        "delivered": 17,
+        "question": 2,
+        "invalid": 0,
+        "waiting": 0,
+        "newCalls": 17,
+        "reusedCalls": 0,
+        "meanInput": 948,
+        "meanOutput": 280
+      },
+      "M": {
+        "trials": 17,
+        "delivered": 17,
+        "question": 4,
+        "invalid": 0,
+        "waiting": 0,
+        "newCalls": 17,
+        "reusedCalls": 0,
+        "meanInput": 888,
+        "meanOutput": 269
+      },
+      "P": {
+        "trials": 17,
+        "delivered": 17,
+        "question": 2,
+        "invalid": 0,
+        "waiting": 0,
+        "newCalls": 17,
+        "reusedCalls": 0,
+        "meanInput": 590,
+        "meanOutput": 232
+      }
+    },
+    "failures": [
+      {
+        "id": "night-plus-nap.A1.express",
+        "http": 200,
+        "model": "gpt-6-luna",
+        "structure": "invalid",
+        "status": "completed",
+        "error": "引用不在本次可见证据中"
+      },
+      {
+        "id": "night-plus-nap.A2.express",
+        "http": 200,
+        "model": "gpt-6-luna",
+        "structure": "invalid",
+        "status": "completed",
+        "error": "引用不在本次可见证据中"
+      }
+    ],
+    "nondelivery": [
+      {
+        "id": "night-plus-nap",
+        "arm": "A1",
+        "hearing": {
+          "status": "done",
+          "error": null,
+          "source": "model"
+        },
+        "expression": {
+          "status": "failed",
+          "error": "invalid",
+          "refs": []
+        },
+        "deferred": []
+      },
+      {
+        "id": "night-plus-nap",
+        "arm": "A2",
+        "hearing": {
+          "status": "done",
+          "error": null,
+          "source": "model"
+        },
+        "expression": {
+          "status": "failed",
+          "error": "invalid",
+          "refs": []
+        },
+        "deferred": []
+      }
+    ]
+  },
+  "diagnostic-sol": {
+    "newCalls": 118,
+    "reused": 0,
+    "table": {
+      "A": {
+        "trials": 17,
+        "delivered": 17,
+        "question": 0,
+        "invalid": 0,
+        "waiting": 0,
+        "newCalls": 17,
+        "reusedCalls": 0,
+        "meanInput": 880,
+        "meanOutput": 27
+      },
+      "A1": {
+        "trials": 17,
+        "delivered": 17,
+        "question": 0,
+        "invalid": 0,
+        "waiting": 0,
+        "newCalls": 17,
+        "reusedCalls": 0,
+        "meanInput": 904,
+        "meanOutput": 27
+      },
+      "A2": {
+        "trials": 17,
+        "delivered": 17,
+        "question": 1,
+        "invalid": 0,
+        "waiting": 0,
+        "newCalls": 17,
+        "reusedCalls": 0,
+        "meanInput": 1001,
+        "meanOutput": 29
+      },
+      "A3": {
+        "trials": 17,
+        "delivered": 17,
+        "question": 0,
+        "invalid": 0,
+        "waiting": 0,
+        "newCalls": 17,
+        "reusedCalls": 0,
+        "meanInput": 952,
+        "meanOutput": 28
+      },
+      "M": {
+        "trials": 17,
+        "delivered": 17,
+        "question": 3,
+        "invalid": 0,
+        "waiting": 0,
+        "newCalls": 17,
+        "reusedCalls": 0,
+        "meanInput": 888,
+        "meanOutput": 31
+      },
+      "P": {
+        "trials": 17,
+        "delivered": 17,
+        "question": 1,
+        "invalid": 0,
+        "waiting": 0,
+        "newCalls": 17,
+        "reusedCalls": 0,
+        "meanInput": 590,
+        "meanOutput": 28
+      }
+    },
+    "failures": [],
+    "nondelivery": []
+  },
+  "examples-luna": {
+    "newCalls": 7,
+    "reused": 14,
+    "table": {
+      "E": {
+        "trials": 7,
+        "delivered": 7,
+        "question": 3,
+        "invalid": 0,
+        "waiting": 0,
+        "newCalls": 0,
+        "reusedCalls": 7,
+        "meanInput": 439,
+        "meanOutput": 190
+      },
+      "E0": {
+        "trials": 7,
+        "delivered": 7,
+        "question": 3,
+        "invalid": 0,
+        "waiting": 0,
+        "newCalls": 7,
+        "reusedCalls": 0,
+        "meanInput": 385,
+        "meanOutput": 218
+      }
+    },
+    "failures": [],
+    "nondelivery": []
+  },
+  "examples-sol": {
+    "newCalls": 7,
+    "reused": 14,
+    "table": {
+      "E": {
+        "trials": 7,
+        "delivered": 7,
+        "question": 3,
+        "invalid": 0,
+        "waiting": 0,
+        "newCalls": 0,
+        "reusedCalls": 7,
+        "meanInput": 460,
+        "meanOutput": 34
+      },
+      "E0": {
+        "trials": 7,
+        "delivered": 7,
+        "question": 4,
+        "invalid": 0,
+        "waiting": 0,
+        "newCalls": 7,
+        "reusedCalls": 0,
+        "meanInput": 384,
+        "meanOutput": 33
+      }
+    },
+    "failures": [],
+    "nondelivery": []
+  },
+  "long-luna": {
+    "newCalls": 245,
+    "reused": 0,
+    "table": {
+      "A": {
+        "trials": 51,
+        "delivered": 48,
+        "question": 2,
+        "invalid": 0,
+        "waiting": 2,
+        "newCalls": 48,
+        "reusedCalls": 0,
+        "meanInput": 1008,
+        "meanOutput": 309
+      },
+      "A1": {
+        "trials": 51,
+        "delivered": 50,
+        "question": 2,
+        "invalid": 0,
+        "waiting": 1,
+        "newCalls": 49,
+        "reusedCalls": 0,
+        "meanInput": 1051,
+        "meanOutput": 339
+      },
+      "A2": {
+        "trials": 51,
+        "delivered": 50,
+        "question": 0,
+        "invalid": 0,
+        "waiting": 1,
+        "newCalls": 49,
+        "reusedCalls": 0,
+        "meanInput": 1153,
+        "meanOutput": 351
+      },
+      "A3": {
+        "trials": 51,
+        "delivered": 50,
+        "question": 3,
+        "invalid": 0,
+        "waiting": 1,
+        "newCalls": 49,
+        "reusedCalls": 0,
+        "meanInput": 1064,
+        "meanOutput": 295
+      }
+    },
+    "failures": [
+      {
+        "id": "l46.understand",
+        "http": 200,
+        "model": "gpt-6-luna",
+        "status": "incomplete",
+        "incomplete": "max_output_tokens"
+      }
+    ],
+    "nondelivery": [
+      {
+        "id": "l31",
+        "arm": "A",
+        "hearing": {
+          "status": "expired",
+          "error": null
+        },
+        "deferred": [
+          1500000,
+          1500000,
+          1500000,
+          1500000,
+          1500000,
+          1500000,
+          1500000,
+          1500000,
+          1500000,
+          900000
+        ]
+      },
+      {
+        "id": "l32",
+        "arm": "A1",
+        "hearing": {
+          "status": "expired",
+          "error": null
+        },
+        "deferred": [
+          1500000,
+          1500000,
+          1500000,
+          1500000,
+          120000
+        ]
+      },
+      {
+        "id": "l32",
+        "arm": "A2",
+        "hearing": {
+          "status": "expired",
+          "error": null
+        },
+        "deferred": [
+          1500000,
+          1500000,
+          1500000,
+          1500000,
+          120000
+        ]
+      },
+      {
+        "id": "l32",
+        "arm": "A",
+        "hearing": {
+          "status": "expired",
+          "error": null
+        },
+        "deferred": [
+          1500000,
+          1500000,
+          1500000,
+          1500000,
+          120000
+        ]
+      },
+      {
+        "id": "l32",
+        "arm": "A3",
+        "hearing": {
+          "status": "expired",
+          "error": null
+        },
+        "deferred": [
+          1500000,
+          1500000,
+          1500000,
+          1500000,
+          120000
+        ]
+      },
+      {
+        "id": "l50",
+        "arm": "A",
+        "hearing": {
+          "status": "done",
+          "error": null,
+          "source": "model"
+        },
+        "expression": {
+          "status": "expired",
+          "error": null,
+          "refs": [
+            "m-34",
+            "m-73",
+            "m-85"
+          ]
+        },
+        "deferred": []
+      }
+    ]
+  },
+  "long-sol": {
+    "newCalls": 149,
+    "reused": 100,
+    "table": {
+      "A": {
+        "trials": 51,
+        "delivered": 50,
+        "question": 3,
+        "invalid": 0,
+        "waiting": 1,
+        "newCalls": 0,
+        "reusedCalls": 50,
+        "meanInput": 1017,
+        "meanOutput": 30
+      },
+      "A1": {
+        "trials": 51,
+        "delivered": 49,
+        "question": 2,
+        "invalid": 0,
+        "waiting": 2,
+        "newCalls": 49,
+        "reusedCalls": 0,
+        "meanInput": 1049,
+        "meanOutput": 29
+      },
+      "A2": {
+        "trials": 51,
+        "delivered": 50,
+        "question": 0,
+        "invalid": 0,
+        "waiting": 1,
+        "newCalls": 50,
+        "reusedCalls": 0,
+        "meanInput": 1134,
+        "meanOutput": 31
+      },
+      "A3": {
+        "trials": 51,
+        "delivered": 50,
+        "question": 1,
+        "invalid": 0,
+        "waiting": 1,
+        "newCalls": 50,
+        "reusedCalls": 0,
+        "meanInput": 1081,
+        "meanOutput": 28
+      }
+    },
+    "failures": [],
+    "nondelivery": [
+      {
+        "id": "l31",
+        "arm": "A1",
+        "hearing": {
+          "status": "expired",
+          "error": null
+        },
+        "deferred": [
+          1500000,
+          1500000,
+          1500000,
+          1500000,
+          1500000,
+          1500000,
+          1500000,
+          1500000,
+          1500000,
+          900000
+        ]
+      },
+      {
+        "id": "l32",
+        "arm": "A",
+        "hearing": {
+          "status": "expired",
+          "error": null
+        },
+        "deferred": [
+          1500000,
+          1500000,
+          1500000,
+          1500000,
+          120000
+        ]
+      },
+      {
+        "id": "l32",
+        "arm": "A3",
+        "hearing": {
+          "status": "expired",
+          "error": null
+        },
+        "deferred": [
+          1500000,
+          1500000,
+          1500000,
+          1500000,
+          120000
+        ]
+      },
+      {
+        "id": "l32",
+        "arm": "A2",
+        "hearing": {
+          "status": "expired",
+          "error": null
+        },
+        "deferred": [
+          1500000,
+          1500000,
+          1500000,
+          1500000,
+          120000
+        ]
+      },
+      {
+        "id": "l32",
+        "arm": "A1",
+        "hearing": {
+          "status": "expired",
+          "error": null
+        },
+        "deferred": [
+          1500000,
+          1500000,
+          1500000,
+          1500000,
+          120000
+        ]
+      }
+    ]
+  },
+  "oral-luna": {
+    "newCalls": 260,
+    "reused": 40,
+    "table": {
+      "A": {
+        "trials": 60,
+        "delivered": 60,
+        "question": 7,
+        "invalid": 0,
+        "waiting": 0,
+        "newCalls": 40,
+        "reusedCalls": 20,
+        "meanInput": 909,
+        "meanOutput": 259
+      },
+      "A1": {
+        "trials": 60,
+        "delivered": 60,
+        "question": 7,
+        "invalid": 0,
+        "waiting": 0,
+        "newCalls": 60,
+        "reusedCalls": 0,
+        "meanInput": 911,
+        "meanOutput": 289
+      },
+      "A2": {
+        "trials": 60,
+        "delivered": 60,
+        "question": 10,
+        "invalid": 0,
+        "waiting": 0,
+        "newCalls": 60,
+        "reusedCalls": 0,
+        "meanInput": 1012,
+        "meanOutput": 302
+      },
+      "A3": {
+        "trials": 60,
+        "delivered": 59,
+        "question": 4,
+        "invalid": 1,
+        "waiting": 0,
+        "newCalls": 60,
+        "reusedCalls": 0,
+        "meanInput": 961,
+        "meanOutput": 276
+      }
+    },
+    "failures": [
+      {
+        "id": "s17.1.A3.express",
+        "http": 200,
+        "model": "gpt-6-luna",
+        "structure": "invalid",
+        "status": "completed",
+        "error": "引用不在本次可见证据中"
+      }
+    ],
+    "nondelivery": [
+      {
+        "id": "s17",
+        "arm": "A3",
+        "hearing": {
+          "status": "done",
+          "error": null,
+          "source": "model"
+        },
+        "expression": {
+          "status": "failed",
+          "error": "invalid",
+          "refs": []
+        },
+        "deferred": []
+      }
+    ]
+  },
+  "oral-sol": {
+    "newCalls": 260,
+    "reused": 40,
+    "table": {
+      "A": {
+        "trials": 60,
+        "delivered": 60,
+        "question": 1,
+        "invalid": 0,
+        "waiting": 0,
+        "newCalls": 40,
+        "reusedCalls": 20,
+        "meanInput": 912,
+        "meanOutput": 27
+      },
+      "A1": {
+        "trials": 60,
+        "delivered": 60,
+        "question": 0,
+        "invalid": 0,
+        "waiting": 0,
+        "newCalls": 60,
+        "reusedCalls": 0,
+        "meanInput": 914,
+        "meanOutput": 28
+      },
+      "A2": {
+        "trials": 60,
+        "delivered": 60,
+        "question": 4,
+        "invalid": 0,
+        "waiting": 0,
+        "newCalls": 60,
+        "reusedCalls": 0,
+        "meanInput": 1015,
+        "meanOutput": 28
+      },
+      "A3": {
+        "trials": 60,
+        "delivered": 60,
+        "question": 0,
+        "invalid": 0,
+        "waiting": 0,
+        "newCalls": 60,
+        "reusedCalls": 0,
+        "meanInput": 964,
+        "meanOutput": 27
+      }
+    },
+    "failures": [],
+    "nondelivery": []
+  },
+  "pilot-luna": {
+    "newCalls": 20,
+    "reused": 8,
+    "table": {
+      "A": {
+        "trials": 4,
+        "delivered": 4,
+        "question": 0,
+        "invalid": 0,
+        "waiting": 0,
+        "newCalls": 0,
+        "reusedCalls": 4,
+        "meanInput": 841,
+        "meanOutput": 239
+      },
+      "A1": {
+        "trials": 4,
+        "delivered": 4,
+        "question": 1,
+        "invalid": 0,
+        "waiting": 0,
+        "newCalls": 4,
+        "reusedCalls": 0,
+        "meanInput": 905,
+        "meanOutput": 205
+      },
+      "A2": {
+        "trials": 4,
+        "delivered": 4,
+        "question": 1,
+        "invalid": 0,
+        "waiting": 0,
+        "newCalls": 4,
+        "reusedCalls": 0,
+        "meanInput": 1008,
+        "meanOutput": 251
+      },
+      "A3": {
+        "trials": 4,
+        "delivered": 4,
+        "question": 0,
+        "invalid": 0,
+        "waiting": 0,
+        "newCalls": 4,
+        "reusedCalls": 0,
+        "meanInput": 956,
+        "meanOutput": 237
+      },
+      "M": {
+        "trials": 4,
+        "delivered": 3,
+        "question": 2,
+        "invalid": 1,
+        "waiting": 0,
+        "newCalls": 4,
+        "reusedCalls": 0,
+        "meanInput": 888,
+        "meanOutput": 211
+      },
+      "P": {
+        "trials": 4,
+        "delivered": 4,
+        "question": 0,
+        "invalid": 0,
+        "waiting": 0,
+        "newCalls": 4,
+        "reusedCalls": 0,
+        "meanInput": 596,
+        "meanOutput": 145
+      }
+    },
+    "failures": [
+      {
+        "id": "s57.1.M.express",
+        "http": 200,
+        "model": "gpt-6-luna",
+        "structure": "invalid",
+        "status": "completed",
+        "error": "引用不在本次可见证据中"
+      }
+    ],
+    "nondelivery": [
+      {
+        "id": "s57",
+        "arm": "M",
+        "hearing": {
+          "status": "done",
+          "error": null,
+          "source": "model"
+        },
+        "expression": {
+          "status": "failed",
+          "error": "invalid",
+          "refs": []
+        },
+        "deferred": []
+      }
+    ]
+  },
+  "pilot-sol": {
+    "newCalls": 20,
+    "reused": 8,
+    "table": {
+      "A": {
+        "trials": 4,
+        "delivered": 4,
+        "question": 1,
+        "invalid": 0,
+        "waiting": 0,
+        "newCalls": 0,
+        "reusedCalls": 4,
+        "meanInput": 888,
+        "meanOutput": 31
+      },
+      "A1": {
+        "trials": 4,
+        "delivered": 4,
+        "question": 0,
+        "invalid": 0,
+        "waiting": 0,
+        "newCalls": 4,
+        "reusedCalls": 0,
+        "meanInput": 905,
+        "meanOutput": 30
+      },
+      "A2": {
+        "trials": 4,
+        "delivered": 4,
+        "question": 0,
+        "invalid": 0,
+        "waiting": 0,
+        "newCalls": 4,
+        "reusedCalls": 0,
+        "meanInput": 1008,
+        "meanOutput": 33
+      },
+      "A3": {
+        "trials": 4,
+        "delivered": 4,
+        "question": 0,
+        "invalid": 0,
+        "waiting": 0,
+        "newCalls": 4,
+        "reusedCalls": 0,
+        "meanInput": 956,
+        "meanOutput": 31
+      },
+      "M": {
+        "trials": 4,
+        "delivered": 4,
+        "question": 0,
+        "invalid": 0,
+        "waiting": 0,
+        "newCalls": 4,
+        "reusedCalls": 0,
+        "meanInput": 888,
+        "meanOutput": 29
+      },
+      "P": {
+        "trials": 4,
+        "delivered": 4,
+        "question": 0,
+        "invalid": 0,
+        "waiting": 0,
+        "newCalls": 4,
+        "reusedCalls": 0,
+        "meanInput": 596,
+        "meanOutput": 28
+      }
+    },
+    "failures": [],
+    "nondelivery": []
+  },
+  "reaction-luna": {
+    "newCalls": 2,
+    "reused": 4,
+    "table": {
+      "D": {
+        "trials": 2,
+        "delivered": 2,
+        "question": 1,
+        "invalid": 0,
+        "waiting": 0,
+        "newCalls": 0,
+        "reusedCalls": 2,
+        "meanInput": 417,
+        "meanOutput": 107
+      },
+      "D0": {
+        "trials": 2,
+        "delivered": 2,
+        "question": 0,
+        "invalid": 0,
+        "waiting": 0,
+        "newCalls": 2,
+        "reusedCalls": 0,
+        "meanInput": 385,
+        "meanOutput": 61
+      }
+    },
+    "failures": [],
+    "nondelivery": []
+  },
+  "reaction-sol": {
+    "newCalls": 3,
+    "reused": 6,
+    "table": {
+      "D": {
+        "trials": 3,
+        "delivered": 3,
+        "question": 1,
+        "invalid": 0,
+        "waiting": 0,
+        "newCalls": 0,
+        "reusedCalls": 3,
+        "meanInput": 417,
+        "meanOutput": 29
+      },
+      "D0": {
+        "trials": 3,
+        "delivered": 3,
+        "question": 0,
+        "invalid": 0,
+        "waiting": 0,
+        "newCalls": 3,
+        "reusedCalls": 0,
+        "meanInput": 385,
+        "meanOutput": 28
+      }
+    },
+    "failures": [],
+    "nondelivery": []
+  },
+  "refs-oral-luna": {
+    "newCalls": 3,
+    "reused": 3,
+    "table": {
+      "A1R": {
+        "trials": 3,
+        "delivered": 3,
+        "question": 0,
+        "invalid": 0,
+        "waiting": 0,
+        "newCalls": 3,
+        "reusedCalls": 0,
+        "meanInput": 955,
+        "meanOutput": 121
+      }
+    },
+    "failures": [],
+    "nondelivery": []
+  },
+  "refs-oral-sol": {
+    "newCalls": 3,
+    "reused": 3,
+    "table": {
+      "A1R": {
+        "trials": 3,
+        "delivered": 3,
+        "question": 0,
+        "invalid": 0,
+        "waiting": 0,
+        "newCalls": 3,
+        "reusedCalls": 0,
+        "meanInput": 955,
+        "meanOutput": 30
+      }
+    },
+    "failures": [],
+    "nondelivery": []
+  },
+  "refs-sleep-luna": {
+    "newCalls": 4,
+    "reused": 0,
+    "table": {
+      "A1R": {
+        "trials": 2,
+        "delivered": 2,
+        "question": 0,
+        "invalid": 0,
+        "waiting": 0,
+        "newCalls": 2,
+        "reusedCalls": 0,
+        "meanInput": 845,
+        "meanOutput": 215
+      }
+    },
+    "failures": [],
+    "nondelivery": []
+  },
+  "refs-sleep-sol": {
+    "newCalls": 4,
+    "reused": 0,
+    "table": {
+      "A1R": {
+        "trials": 2,
+        "delivered": 2,
+        "question": 0,
+        "invalid": 0,
+        "waiting": 0,
+        "newCalls": 2,
+        "reusedCalls": 0,
+        "meanInput": 845,
+        "meanOutput": 17
+      }
+    },
+    "failures": [],
+    "nondelivery": []
+  }
+}

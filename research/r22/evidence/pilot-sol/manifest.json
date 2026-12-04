@@ -1,0 +1,106 @@
+{
+  "mode": "sol",
+  "suite": "oral",
+  "model": {
+    "model": "gpt-6.2-sol",
+    "reasoning": {
+      "effort": "low"
+    }
+  },
+  "arms": [
+    "A",
+    "A1",
+    "A2",
+    "A3",
+    "M",
+    "P"
+  ],
+  "pin": "656825124791fe4ecd4170e2d78a6623569e6752",
+  "original": "738017cf679fdd5f4981699afda38522db490b87",
+  "oral": "9d3f335f2d1cf739180f85a9f58d51cd8effdca5",
+  "seed": 20261206,
+  "cases": [
+    {
+      "id": "s07",
+      "number": 7,
+      "category": "初次接触",
+      "text": "我是神明哦",
+      "setup": {
+        "id": "s07",
+        "number": 7,
+        "category": "初次接触",
+        "title": "第 7 条",
+        "lines": [
+          "我是神明哦"
+        ],
+        "relation": "戒备",
+        "emotion": "平静",
+        "offsetMinutes": 58,
+        "ease": 31
+      },
+      "archived": true
+    },
+    {
+      "id": "s14",
+      "number": 14,
+      "category": "普通日常闲聊",
+      "text": "话说你平时都看啥小说啊",
+      "setup": {
+        "id": "s14",
+        "number": 14,
+        "category": "普通日常闲聊",
+        "title": "第 14 条",
+        "lines": [
+          "话说你平时都看啥小说啊"
+        ],
+        "relation": "熟悉",
+        "emotion": "轻松",
+        "offsetMinutes": 1561,
+        "ease": 73
+      },
+      "archived": true
+    },
+    {
+      "id": "s19",
+      "number": 19,
+      "category": "关心与日常陪伴",
+      "text": "吃饭了没",
+      "setup": {
+        "id": "s19",
+        "number": 19,
+        "category": "关心与日常陪伴",
+        "title": "第 19 条",
+        "lines": [
+          "吃饭了没"
+        ],
+        "relation": "熟悉",
+        "emotion": "平静",
+        "offsetMinutes": 1386,
+        "ease": 55,
+        "completed": "eat-home"
+      },
+      "archived": true
+    },
+    {
+      "id": "s57",
+      "number": 57,
+      "category": "真实语境中的记忆与认知",
+      "text": "你还记得我昨天跟你说的事吗",
+      "setup": {
+        "id": "s57",
+        "number": 57,
+        "category": "真实语境中的记忆与认知",
+        "title": "第 57 条",
+        "lines": [
+          "你还记得我昨天跟你说的事吗"
+        ],
+        "relation": "熟悉",
+        "emotion": "平静",
+        "offsetMinutes": 1500,
+        "ease": 57,
+        "history": "yesterday"
+      },
+      "archived": true
+    }
+  ]
+}
