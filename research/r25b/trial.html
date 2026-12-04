@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>少女计划 · R2.5-B 实验交流</title>
+<style>
+:root{font:16px/1.6 system-ui,sans-serif;color:#222e2b;background:#f3f3ec}
+main{max-width:810px;margin:auto;padding:32px 18px}
+h1,h2,p{margin:0}h1{font-size:clamp(26px,5vw,42px);line-height:1.15}h2{font-size:1rem;margin:18px 0 6px}
+.sub{margin:.75rem 0;color:#4c5f58}.meta{color:#435850;font-size:.91rem}
+.tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:12px 0}
+button,select,textarea{font:inherit;color:inherit;background:#fffefa;border:1px solid #859e93;border-radius:6px;padding:.38rem .68rem}
+button{cursor:pointer}button.primary{background:#244d40;border-color:#244d40;color:white}
+button:disabled{opacity:.65;cursor:default}button:focus-visible,textarea:focus-visible,select:focus-visible{outline:3px solid #ad7527;outline-offset:2px}
+textarea{box-sizing:border-box;width:100%;min-height:67px}label{display:block}
+.turn{margin:0 0 12px;padding:.65rem .8rem;background:#fffefa;border-left:3px solid #74938a;white-space:pre-wrap;overflow-wrap:anywhere}
+.preview{border-left-color:#977647}.world{padding:8px 0;border-block:1px solid #bac8be}
+</style>
+</head>
+<body><main>
+<div class="meta">少女计划 / 隔离试玩</div><h1>和朝仓澪说说话</h1>
+<p class="sub" id="mode"></p>
+<section class="world" aria-label="当前世界"><p id="world"></p><p class="meta" id="life"></p></section>
+<div class="tools">
+  <button id="advance">推进 30 分钟</button><button id="tomorrow">推进 1 天</button>
+  <button id="save">下载手动存档</button><button id="load">读取存档</button>
+  <input type="file" accept=".json" id="file" hidden>
+</div>
+<form id="conversation">
+  <label for="text">你想说的话</label><textarea id="text" required maxlength="500"></textarea>
+  <div class="tools"><select id="arm" aria-label="表达方案"><option value="C">C · 自由对白预览</option><option value="A">A · 旧版实际交付</option></select>
+  <button class="primary" type="submit">说给澪听</button><button id="invite" type="button">提出共读邀约</button></div>
+</form>
+<p class="meta" id="status" role="status"></p>
+<h2>往来</h2><section id="turns"></section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const stateText={no_findings:"未报出断言",reported_supported:"已报断言获支持",violation:"有缺据断言",uncertain:"存在不确定断言",
+  technical_failure:"核对请求失败",format_failure:"核对格式错误"};
+const failures={hearing_failure:"理解请求失败",hearing_format:"理解回包无效",actor_failure:"表达请求失败",actor_format:"表达回包无效",
+  program_failure:"程序处理失败",hearing_not_available:"此时无法交流",legacy_rejected:"旧校验没有送达",expired:"交流已过期"};
+const pending=new Map();
+async function api(path,data){
+  const res=await fetch(path,data===undefined?{}:{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(data)});
+  const value=await res.json();if(!res.ok)throw Error(value.error);return value;
+}
+function render(s){
+  $("mode").textContent=s.mode==="demo"?"离线演示：固定回包。C 是研究预览，不写游戏对白、记忆或关系。":
+    "Luna xhigh 实验。C 是研究预览，不写游戏对白、记忆或关系；A 使用原来的交付流程。";
+  $("world").textContent="虚拟 "+new Date(s.now).toISOString().slice(0,16).replace("T"," ")+" · "+({room:"澪的公寓",library:"学校图书馆",
+    classroom:"教室",canteen:"食堂",school:"学校",street:"街边"}[s.place]??"小镇");
+  $("life").textContent=s.life.join("；")||"这一刻没有额外生活细节记录。";
+  $("turns").replaceChildren();
+  const previews=new Map(s.previews.map(r=>[r.id,r]));
+  for(const t of s.turns.toReversed()){
+    const p=previews.get(t.id), note=pending.get(t.id), entry=document.createElement("article");
+    entry.className="turn"+(p?" preview":"");
+    entry.textContent="你："+t.player+"\n"+(t.receipt?t.receipt+"\n":"")+
+      (t.silence?"澪选择保持沉默。":t.text?"澪："+t.text:
+        p?.candidate&&p.status==="shadow_only"?"候选："+p.candidate+"\n影子核对："+(stateText[p.shadow?.status]??"没有裁定"):
+        note?.status&&failures[note.status]?failures[note.status]+(note.error?"："+note.error:""):
+        p?.status&&failures[p.status]?failures[p.status]+(p.error?"："+p.error:""):t.error?"未送达":"未有对白");
+    $("turns").append(entry);
+  }
+}
+async function run(fn,working="处理中……"){
+  const buttons=[...document.querySelectorAll("button")];
+  for(const b of buttons)b.disabled=true;$("status").textContent=working;
+  try{await fn();render(await api("/state"));}
+  catch(e){$("status").textContent=e.message;return;}
+  finally{for(const b of buttons)b.disabled=false;}
+  $("status").textContent="";
+}
+const speak=(choice)=>run(async()=>{
+  const t=await api("/speak",{arm:$("arm").value,choice,text:choice?"我想约你去图书馆一起读书。":$("text").value});
+  pending.set(t.id,t);$("text").value="";
+},"澪收到来话，正在处理……");
+$("conversation").onsubmit=e=>{e.preventDefault();speak()};
+$("invite").onclick=()=>speak("read");
+$("advance").onclick=()=>run(()=>api("/advance",{minutes:30}));
+$("tomorrow").onclick=()=>run(()=>api("/advance",{minutes:1440}));
+$("save").onclick=()=>run(async()=>{
+  const content=await api("/save"),url=URL.createObjectURL(new Blob([JSON.stringify(content)],{type:"application/json"}));
+  const link=document.createElement("a");link.href=url;link.download="shoujo-r25b-save.json";link.click();setTimeout(()=>URL.revokeObjectURL(url),500);
+});
+$("load").onclick=()=>$("file").click();
+$("file").onchange=()=>{const f=$("file").files[0];if(f)run(async()=>{await api("/restore",JSON.parse(await f.text()));pending.clear()});$("file").value=""};
+api("/state").then(render,e=>$("status").textContent=e.message);
+</script>
+</body></html>
