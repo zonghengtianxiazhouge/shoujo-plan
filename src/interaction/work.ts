@@ -24,6 +24,7 @@ import { appraisalCue, experimentalAppraisal } from "./appraisal.ts";
 import type { AppraisalFallback } from "./appraisal.ts";
 import { canKeepSilent, compileExpression, initiativeRefs } from "./expression-context.ts";
 import { recentDialogue } from "./recent-dialogue.ts";
+import { personaTaskView } from "./actor-dossier.ts";
 
 export function packet(s: InteractionState, config: InteractionOptions, j: Job, engine?: SimulationEngine): ModelInput {
   const task = j.task;
@@ -34,9 +35,12 @@ export function packet(s: InteractionState, config: InteractionOptions, j: Job, 
   }
   if (task === "daily") {
     const page = s.pages[j.owner]!;
-    const frame = config.actorClaimView ? speakerFrame(s,config,page.frame,page.actor,(page.day+1)*DAY_MS-1,engine) : page.frame;
+    const frame = config.actorClaimView ? speakerFrame(s,config,page.frame,page.actor,(page.day+1)*DAY_MS-1,engine,Boolean(page.frame.dossier)) : page.frame;
+    const persona=page.frame.dossier ? personaTaskView(config,page.frame,frame.profile,frame.evidence,"diary",s.since) : undefined;
+    const reflection=persona ? personaTaskView(config,page.frame,frame.profile,frame.evidence,"reflection",s.since) : undefined;
     return { task, data: { day: new Date(page.day * DAY_MS).toISOString().slice(0, 10),
       profile: frame.profile, evidence: frame.evidence, ...(config.actorClaimView ? {speakerKnowledge:1} : {}),
+      ...(persona ? {rSeriesPersona:persona,rSeriesReflection:reflection!.viewHash} : {}),
       ...(page.goalMenu ? {goalMenu:page.goalMenu} : {}) } };
   }
   const t = s.turns[j.owner]!;
@@ -63,8 +67,11 @@ export function packet(s: InteractionState, config: InteractionOptions, j: Job, 
         observed:history.current?observed:null },
       rSeriesRequiredEvidence:Boolean(t.choice || t.receipt?.chain || Object.hasOwn(input,"personalRemainder")) };
   })() : { ...visible, profile };
+  const persona=frame.dossier ? personaTaskView(config,frame,profile,view.evidence,
+    t.input===null ? "proactive_social" : "dialogue",s.since) : undefined;
   return { task, data: compileExpression(config,t,{ ...view,
     ...input,
+    ...(persona ? {rSeriesPersona:persona} : {}),
     ...(config.actorClaimView ? {speakerKnowledge:1} : {}),
     topic:config.actorClaimView ? conversationTopic(t.topic) : t.topic,
     receipt:t.receipt?.disposition ?? (config.actorClaimView ? "主动开口" : "主动与神明说话"),
@@ -166,7 +173,7 @@ function applyResult(life: LifeConfig, config: InteractionOptions, ctx: Simulati
 }
 
 export function changeWork(life: LifeConfig, config: InteractionOptions, ctx: SimulationContext, s: InteractionState, raw: Json) {
-  const o = row(raw, "op id task attempt timeline refs value error mode actor appraisalFallback historyFit", "任务回执");
+  const o = row(raw, "op id task attempt timeline refs value error mode actor appraisalFallback historyFit personaAudit", "任务回执");
   if (o.timeline !== s.timeline) return;
   if (o.op === "contact") {
     row(raw, "op actor timeline", "上线重判");
@@ -183,7 +190,7 @@ export function changeWork(life: LifeConfig, config: InteractionOptions, ctx: Si
     return;
   }
   if (o.op === "claim") {
-    row(raw, "op id task attempt timeline refs historyFit", "领取任务");
+    row(raw, "op id task attempt timeline refs historyFit personaAudit", "领取任务");
     if (!eligible(s,j,ctx.nowMs)) return;
     const allowed = allowedRefs(s,j);
     if (!Array.isArray(o.refs) || o.refs.some(r => typeof r !== "string" || !allowed.includes(r)) ||
@@ -191,6 +198,10 @@ export function changeWork(life: LifeConfig, config: InteractionOptions, ctx: Si
     if (o.historyFit !== undefined) {
       if (!config.rSeriesContext || j.task !== "express") throw new Error("该任务不使用近期交流窗口");
       ctx.note("r-series.history-fit",{ owner:j.owner,attempt:j.attempt+1,fit:o.historyFit });
+    }
+    if (o.personaAudit !== undefined) {
+      if (!config.personaDossiers || (j.task!=="express" && j.task!=="daily")) throw new Error("该任务不使用共享人格档案");
+      ctx.note("r-series.persona-view",{ owner:j.owner,attempt:j.attempt+1,view:o.personaAudit });
     }
     j.refs = o.refs as string[];
     j.attempt++;
@@ -202,7 +213,7 @@ export function changeWork(life: LifeConfig, config: InteractionOptions, ctx: Si
     row(raw, "op id task attempt timeline error", "任务失败");
     const reason = o.error as Job["error"];
     if (!reason || !(["invalid","unavailable","timeout","interrupted"].includes(reason) ||
-        reason === "context_insufficient" && config.rSeriesContext && j.task === "express")) throw new Error("无效失败类别");
+        reason === "context_insufficient" && (config.rSeriesContext && j.task === "express" || config.personaDossiers && j.task === "daily"))) throw new Error("无效失败类别");
     j.status = "failed"; j.error = reason;
   } else if (o.op === "result") {
     row(raw, "op id task attempt timeline value mode appraisalFallback", "提交结果");

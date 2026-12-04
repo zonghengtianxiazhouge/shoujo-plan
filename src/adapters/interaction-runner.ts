@@ -109,7 +109,8 @@ export class InteractionRunner {
     historyFit ??= request?.historyFit;
     const refs = ((request?.data.evidence ?? []) as Evidence[]).map(e => e.ref);
     command(engine, WORK, {op:"claim", ...stamp(s,j), refs,
-      ...(historyFit ? {historyFit:json(historyFit)} : {})});
+      ...(historyFit ? {historyFit:json(historyFit)} : {}),
+      ...(request?.personaAudit ? {personaAudit:json(request.personaAudit)} : {})});
     const ticket = { ...stamp(s,j), attempt:j.attempt+1 };
     const current = interactionView(engine).jobs[j.id]!;
     if (current.status !== "running" || current.attempt !== ticket.attempt) return;

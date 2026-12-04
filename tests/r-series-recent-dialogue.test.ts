@@ -188,7 +188,7 @@ test("候选实际出站：整轮用原生角色消息；代办不外送，超�
     assert.equal(tight.historyFit.retained,0);
     assert.equal(JSON.parse(tight.prompt).input,"记号后来还在吗？");
     assert.throws(()=>fitRequest({defaults:{...mockSettings,inputBudget:256}},input),error=>
-      error instanceof ContextInsufficient && error.fit.target===30 && error.fit.available===1 &&
+      error instanceof ContextInsufficient && error.fit?.target===30 && error.fit.available===1 &&
       error.fit.retained===0 && error.fit.cut==="context_insufficient");
     assert.deepEqual(town.restore(readManualSave(writeManualSave(engine.snapshot()))).snapshot(),engine.snapshot());
     assert.throws(()=>officialTown().restore(engine.snapshot()),/长对话试验存档/u);

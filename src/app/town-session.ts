@@ -20,12 +20,15 @@ import { assertGoalRestore } from "../story/goal-restore.ts";
 import { storyView } from "../story/runtime.ts";
 import type { InteractionOptions } from "../interaction/types.ts";
 import { mioCorpusV1, mioCorpusV2, mioDossierV1 } from "../content/town/mio-language.ts";
+import { townDossiers } from "../content/town/actor-dossiers.ts";
+import { registerMioNarrativeReview, withMioReviewSnapshot } from "../interaction/mio-narrative-review.ts";
 
-export function officialTown({languageRevision=2,...experiment}:
-  Pick<InteractionOptions,"appraisalRules"|"languageRules"|"rSeriesContext"> & {languageRevision?:1|2} = {}) {
+export function officialTown({languageRevision=2,rSeriesPersona=false,...experiment}:
+  Pick<InteractionOptions,"appraisalRules"|"languageRules"|"rSeriesContext"> & {languageRevision?:1|2;rSeriesPersona?:boolean} = {}) {
   const life = townLife();
   const options = {...interactionOptions(),...experiment};
   options.cards = townCards;
+  if (rSeriesPersona) options.personaDossiers=townDossiers;
   if (options.languageRules) {
     const contextVersion = options.languageRules==="profile" ? 1 : languageRevision;
     options.languageEditions = Object.freeze({lead:Object.freeze({version:`mio-language.v${contextVersion}`,contextVersion,
@@ -63,18 +66,22 @@ export function officialTown({languageRevision=2,...experiment}:
     },
   });
   installTown(def.registry,life,(ctx,story,first)=>def.bridge.observed(ctx,life,story,first));
+  if (rSeriesPersona) registerMioNarrativeReview(def.registry);
   return { ...def, start(seed=townStart.seed, modern=false) {
     const engine = startInteractionWorld(def.registry,{...townStart,seed});
     bootTown(engine,modern);
     return engine;
   }, restore(snapshot:EngineSnapshot) {
     if (snapshot.world.ruleset !== def.registry.id) {
-      if (snapshot.world.ruleset.endsWith("."+rSeriesContextEdition))
-        throw new TownSaveError("这是 R 系列长对话试验存档，请从长对话试验入口打开。");
+      if (snapshot.world.ruleset.includes("."+rSeriesContextEdition))
+        throw new TownSaveError("这是另一个版本的 R 系列长对话试验存档，请从相应试验入口打开。");
       if (options.rSeriesContext)
         throw new TownSaveError("长对话试验使用独立存档。已有的正式小镇存档请从正式入口打开。");
     }
-    if (snapshot.world.ruleset===def.registry.id) assertTownRestore(snapshot,life);
+    if (snapshot.world.ruleset===def.registry.id) {
+      assertTownRestore(snapshot,life);
+      if (rSeriesPersona) snapshot=withMioReviewSnapshot(snapshot);
+    }
     const engine=def.restore(snapshot);
     const ending=townEnding(engine);
     const story=storyView(engine);

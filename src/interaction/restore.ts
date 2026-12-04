@@ -22,6 +22,7 @@ import { assertStoryFrames } from "./story-planner.ts";
 import { evaluateHeard, experimentalAppraisal, heardImpact } from "./appraisal.ts";
 import type { AppraisalSubject, HearingSource } from "./appraisal.ts";
 import { canKeepSilent } from "./expression-context.ts";
+import { dossierBindingNote, materialFingerprint, validDossier } from "./actor-dossier.ts";
 
 // A v1 world contains no evidence of past reliance. Seed at import, retaining
 // original receipts, pending expressions, frozen profiles, journals and clocks.
@@ -44,6 +45,7 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
   const story = snapshot.world.attributes[STORY] as StoryState;
   const completed = new Map<string, {at: number; fact: Fact}>();
   const dependencyNotes = new Map<string,{at: number; payload: ReturnType<typeof row>}>();
+  const dossierBindings = new Map<string,{at:number;hash:string}>();
   const inputs = new Map<string, {at: number; payload: ReturnType<typeof row>}>();
   for (const h of snapshot.journal) if (h.kind === "behavior" && h.id === BEGIN) {
     const payload = row(h.payload,"id actor input choice","交流原话");
@@ -54,6 +56,11 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
     if (h.id === "life.action") {
       const f = h.payload as Fact;
       if (f.phase === "complete") completed.set(f.actor + "/a-" + f.serial, {at:h.atMs,fact:f});
+    } else if (h.id === dossierBindingNote && config.personaDossiers) {
+      const data=row(h.payload,"owner hash","人格视图冻结");
+      const id=identifier(data.owner);
+      check(typeof data.hash==="string" && !dossierBindings.has(id),"重复或无效的人格视图冻结");
+      dossierBindings.set(id,{at:h.atMs,hash:String(data.hash)});
     } else if (h.id === dependencyEvent) {
       const payload = row(h.payload,"actor turn kind source change","依赖结算日志");
       const key = identifier(payload.turn)+"/"+identifier(payload.kind);
@@ -89,7 +96,8 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
   }
   const required = new Set<string>();
   identifier(s.timeline); time(s.since);
-  row(json(s),"version timeline since memories turns pages jobs lastInitiated intents trust dependency dayProfiles closedAt storyBriefs storyFrames","交流状态");
+  row(json(s),"version timeline since memories turns pages jobs lastInitiated intents trust dependency dayProfiles dayDossiers closedAt storyBriefs storyFrames","交流状态");
+  check(Boolean(s.dayDossiers)===Boolean(config.personaDossiers && s.closedAt!==null),"日终人格档案范围");
   const dep = row(s.dependency,Object.keys(life.actors).join(" "),"角色依赖");
   for (const id of Object.keys(life.actors)) {
     const n = dep[id];
@@ -131,14 +139,23 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
     check(s.memories[id]!.filter(m => m.source === "claim").length === known.length, "可知主张索引不完整");
   }
   for (const id of Object.keys(s.memories)) actor(id);
-  const frame = (f: Frame, who: string, at: number, min: number) => {
-    row(json(f), "profile recent evidence", "冻结上下文");
+  const dossier = (f: Frame["dossier"], who:string, at:number, owner:string) => {
+    check(validDossier(config,s,story,f,who,at),"人格档案的本人、版本或知情范围无效");
+    if (f) {
+      const binding=dossierBindings.get(owner);
+      check(binding?.at===at && binding.hash===materialFingerprint(f),"人格档案与当时冻结记录不一致");
+    }
+  };
+  const frame = (f: Frame, who: string, at: number, min: number, owner:string) => {
+    row(json(f), "profile recent evidence dossier", "冻结上下文");
+    dossier(f.dossier,who,at,owner);
     check(validProfile(life,config,who,f.profile,at), "人物投影损坏");
     check(f.recent.length <= 2 && f.evidence.length <= 8, "上下文槽位超限");
     for (const e of f.evidence) {
       row(json(e),"ref text","证据片段");
       const m = s.memories[who]!.find(m => m.ref === e.ref);
       check(m && (!isImpressionExchange(s,m) || at < s.turns[m.original]!.reply!.at) &&
+        (!f.dossier || Number(m.ref.slice(2))<f.dossier.memoryCursor) &&
         m.at <= at && m.at >= min && evidence(m,Boolean(config.cards?.[who])).text === e.text, "证据跨日、跨角色或被替换");
     }
   };
@@ -219,7 +236,7 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
     if (t.frame) {
       const j = s.jobs["v-" + id]; required.add("v-" + id);
       check(j?.owner === id && j.actor === t.actor && j.task === "express" && (j.status === "done") === Boolean(t.reply || t.silence), "表达阶段损坏");
-      frame(t.frame, t.actor, j!.created, 0);
+      frame(t.frame, t.actor, j!.created, 0, "v-"+id);
       if (t.silence) check(time(t.silence.at)>=j!.created,"沉默时间损坏");
       for (const r of t.rolls) check(ratio(r.chance) && ratio(r.draw) && r.draw < 1 &&
         s.memories[t.actor]!.some(m => m.ref === r.ref && m.at <= j!.created &&
@@ -253,7 +270,7 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
       j.created === end && j.actor === p.actor && (j.status === "done") === Boolean(p.result), "日记身份或截止日");
     if (p.goalMenu !== undefined) check(life.personal?.[p.actor] && sameJson(p.goalMenu,
       life.personal[p.actor]!.goals.map(({key,label}) => ({key,label}))), "日记目标菜单越过本人范围");
-    frame(p.frame,p.actor,end-1,Math.max(p.day*DAY_MS,s.since));
+    frame(p.frame,p.actor,end-1,Math.max(p.day*DAY_MS,s.since),id);
     check(p.frame.recent.length === 0, "日记不应包含未冻结对话");
     if (p.result) {
       diary({diary:p.result.diary,refs:p.result.refs,summaries:p.result.summaries},j!.refs);
@@ -289,7 +306,10 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
   for (const [id,at] of Object.entries(s.lastInitiated)) { actor(id); time(at); }
   if (s.closedAt !== null) {
     check(time(s.closedAt) % DAY_MS === DAY_MS-1, "日终快照时刻");
-    for (const who of Object.keys(life.actors)) check(validProfile(life,config,who,s.dayProfiles[who]!,s.closedAt),"日终快照损坏");
+    for (const who of Object.keys(life.actors)) {
+      check(validProfile(life,config,who,s.dayProfiles[who]!,s.closedAt),"日终快照损坏");
+      dossier(s.dayDossiers?.[who],who,s.closedAt,`d-${who}-${Math.floor(s.closedAt/DAY_MS)}`);
+    }
   }
   for (const [id,intent] of Object.entries(s.intents)) { actor(id); time(intent.at); shortText(intent.topic,160); }
   const timers = snapshot.world.events.filter(e => e.id === CALENDAR);

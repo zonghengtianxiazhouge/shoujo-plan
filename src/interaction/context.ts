@@ -11,6 +11,7 @@ import { speechLines, tendencyLines, validTendencies, orderedSubset } from "./pe
 import type { CharacterCard, Tendency } from "./persona.ts";
 import type { PersonalRules } from "../life/goals.ts";
 import { isImpressionExchange, recall } from "./memory.ts";
+import { freezeDossier } from "./actor-dossier.ts";
 
 export const trustOf = (s: InteractionState, ctx: Pick<SimulationContext,"getAttribute">, actor: string) =>
   s.trust[actor] ?? lifeActor(ctx, actor).traits.trust ?? 0;
@@ -141,5 +142,6 @@ export function voiceFrame(life: LifeConfig, config: InteractionOptions, ctx: Si
     [turn.input ?? turn.topic, here[9], here[10]].join(" "), config.memory, () => ctx.random(), omit);
   turn.rolls = rolls;
   return { profile: here, evidence: found.map(m=>evidence(m,Boolean(config.cards?.[actor]))), recent: recent.map(t => ({
-    player: (t.input ?? "").slice(0, 90), reply: t.reply!.text.slice(0, 100) })) };
+    player: (t.input ?? "").slice(0, 90), reply: t.reply!.text.slice(0, 100) })),
+    ...(config.personaDossiers ? {dossier:freezeDossier(life,config,ctx,s,actor,"v-"+turn.id)} : {}) };
 }
