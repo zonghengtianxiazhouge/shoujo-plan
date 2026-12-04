@@ -1,0 +1,63 @@
+name: Publish approved G0 Windows preview (one time)
+on:
+  push:
+    branches: [codex/g0-electron]
+    paths: ['.github/workflows/g0-preview-release.yml']
+permissions: {}
+jobs:
+  publish-prerelease:
+    if: github.repository == 'zonghengtianxiazhouge/shoujo-plan' && github.ref == 'refs/heads/codex/g0-electron' && github.event.before == 'e988ca3ca31dbb20d835712d9066e8a84a8842ad'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: zonghengtianxiazhouge/shoujo-plan
+      TAG: v0.1.0-g0-preview.1
+      TARGET: f3d2791c882554441839c05cc5b149128300ffdd
+    steps:
+      - name: Publish only the two verified native Windows executables and their checksum file
+        shell: bash
+        run: |
+          set -euo pipefail
+          work=$(mktemp -d "$RUNNER_TEMP/g0-release.XXXXXXXX"); cd "$work"
+          api="https://api.github.com/repos/$REPO"
+          for path in "releases/tags/$TAG" "git/ref/tags/$TAG"; do
+            status=$(curl -sS -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $GH_TOKEN" "$api/$path")
+            test "$status" = 404 || { echo "Tag/release conflict or preflight error: HTTP $status"; exit 1; }
+          done
+          gh api "repos/$REPO/actions/runs/47362009194" | jq -e --arg target "$TARGET" '.head_sha == $target and .name == "G0 packaged Windows"' > /dev/null
+          gh api "repos/$REPO/actions/artifacts/15854592458" | jq -e --arg target "$TARGET" '.name == "shoujo-G0-windows-x64" and .expired == false and .workflow_run.id == 47362009194 and .workflow_run.head_sha == $target' > /dev/null
+          gh api "repos/$REPO/actions/artifacts/15854592458/zip" > candidate.zip
+          echo 'a8503b3e9641f2cde01b124668b1acb0bcea1030a34c2fc28ae333d34e2f6504  candidate.zip' | sha256sum -c
+          python3 - <<'PY'
+          from zipfile import ZipFile
+          from pathlib import Path
+          names={'SHA256.txt','Shoujo-Portable-0.1.0-x64.exe','Shoujo-Setup-0.1.0-x64.exe'}
+          with ZipFile('candidate.zip') as z:
+              assert len(z.infolist())==len(names) and set(z.namelist())==names
+              for n in names: Path(n).write_bytes(z.read(n))
+          PY
+          printf '%s\n' '51465dd0bcdb396a5119358dfe1e08fd6c6adefae45e370e9f462351a5292bec  Shoujo-Portable-0.1.0-x64.exe' '8310ad6e7adde42b6a602143147c3a7ba728096d1f6b4bb63b43fb3b455f9f95  Shoujo-Setup-0.1.0-x64.exe' > SHA256.txt
+          sha256sum -c SHA256.txt
+          cat > notes.md <<'TEXT'
+          **Windows x64 未签名试玩版。** 想先试游戏，请下载 `Shoujo-Portable-0.1.0-x64.exe`，双击即可；希望以后启动快一点，可以选 `Shoujo-Setup-0.1.0-x64.exe` 安装到当前用户。两个只需选一个，不必下载源码。不需要安装 Node.js。不建议关闭系统安全防护。
+
+          已在原生 Windows 实测两种发行形式进入正式 3D 游戏、正常退出，安装与卸载也已验证。性能、原生存读档与完整兼容性仍在验收；本版不代表最终版或物理独显性能。旧网页进度须手动导出、导入；未变更 main、默认模型或模拟规则。SHA256.txt 供校验。
+
+          试玩源码：f3d2791c882554441839c05cc5b149128300ffdd；独立迁移与验收跟踪：#70。
+          TEXT
+          jq -n --arg tag "$TAG" --arg sha "$TARGET" --rawfile notes notes.md '{tag_name:$tag,target_commitish:$sha,name:"少女计划 G0 · Windows 桌面试玩版",body:$notes,draft:true,prerelease:true,make_latest:"false"}' > draft.json
+          draft=$(gh api --method POST "repos/$REPO/releases" --input draft.json --jq '.id')
+          for f in Shoujo-Portable-0.1.0-x64.exe Shoujo-Setup-0.1.0-x64.exe SHA256.txt; do
+            curl -sS --fail-with-body -o asset.json -X POST -H "Authorization: Bearer $GH_TOKEN" -H 'Content-Type: application/octet-stream' --data-binary "@$f" "https://uploads.github.com/repos/$REPO/releases/$draft/assets?name=$f"
+            size=$(stat -c %s "$f"); sum="sha256:$(sha256sum "$f" | cut -d' ' -f1)"
+            jq -e --arg n "$f" --arg h "$sum" --argjson size "$size" '.name==$n and .state=="uploaded" and .size==$size and .digest==$h' asset.json >/dev/null
+          done
+          gh api "repos/$REPO/releases/$draft" | jq -e --arg tgt "$TARGET" '.draft and .prerelease and .target_commitish==$tgt and (.assets|length)==3' > /dev/null
+          printf '%s\n' '{"draft":false,"prerelease":true,"make_latest":"false"}' > publish.json
+          gh api --method PATCH "repos/$REPO/releases/$draft" --input publish.json | jq -e --arg tag "$TAG" '.tag_name==$tag and .draft==false and .prerelease==true and (.assets|length)==3' > /dev/null
+          gh api "repos/$REPO/git/ref/tags/$TAG" | jq -e --arg tgt "$TARGET" '.object.sha==$tgt' > /dev/null
+          printf '%s\n' "https://github.com/$REPO/releases/tag/$TAG" >> "$GITHUB_STEP_SUMMARY"

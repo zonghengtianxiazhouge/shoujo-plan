@@ -16,7 +16,7 @@ permissions:
   contents: read
 concurrency:
   group: g0-windows-qa-${{ github.head_ref || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 jobs:
   windows:
     runs-on: windows-2025
