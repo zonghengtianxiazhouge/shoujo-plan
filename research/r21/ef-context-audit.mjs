@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFile,writeFile } from "node:fs/promises";
+import { appendFile,readFile,writeFile } from "node:fs/promises";
 import { isDeepStrictEqual } from "node:util";
 import { officialTown } from "../../src/app/town-session.ts";
 import { experimentalAppraisal } from "../../src/interaction/appraisal.ts";
@@ -13,8 +13,8 @@ import { naturalVoice } from "../../src/model/natural-voice.ts";
 import { fitRequest,mockSettings } from "../../src/model/tasks.ts";
 import { readManualSave,writeManualSave } from "../../src/storage/schemas.ts";
 
-const out=process.argv[2];
-assert.ok(out,"用法：node research/r21/ef-context-audit.mjs <新 JSON 路径>");
+const [out,mode]=process.argv.slice(2);
+assert.ok(out&&(mode===undefined||mode==="sol-low"),"用法：node research/r21/ef-context-audit.mjs <新结果路径> [sol-low]");
 const source=new URL("./evidence/sol-continuation/",import.meta.url);
 const rows=async name=>(await readFile(new URL(name+".jsonl",source),"utf8")).trim().split("\n").map(s=>JSON.parse(s));
 const calls=new Map((await rows("calls")).map(x=>[x.id,x]));
@@ -31,13 +31,13 @@ const F=officialTown({appraisalRules:experimentalAppraisal,languageRules:"contex
 const A=officialTown({appraisalRules:experimentalAppraisal});
 const seed=20261206, model={defaults:mockSettings}, engine=E.start(seed,true);
 const wire=req=>[{role:"developer",content:req.system},{role:"user",content:req.prompt}];
-function commit(owner,task,refs,value){
-  const state=interactionView(engine), job=state.jobs[(task==="understand"?"u-":"v-")+owner];
+function commit(owner,task,refs,value,target=engine){
+  const state=interactionView(target), job=state.jobs[(task==="understand"?"u-":"v-")+owner];
   assert.equal(job.status,"ready");
   const fields={id:job.id,task,timeline:state.timeline};
-  command(engine,WORK,{...fields,op:"claim",attempt:0,refs});
-  command(engine,WORK,{...fields,op:"result",attempt:1,mode:"model",value});
-  assert.equal(interactionView(engine).jobs[job.id].status,"done");
+  command(target,WORK,{...fields,op:"claim",attempt:0,refs});
+  command(target,WORK,{...fields,op:"result",attempt:1,mode:"model",value});
+  assert.equal(interactionView(target).jobs[job.id].status,"done");
 }
 function expression(options,owner){
   const state=interactionView(engine),job=state.jobs["v-"+owner];
@@ -105,5 +105,48 @@ const result={scene:"c03",seed,at:fromE.context.job.created,requestsSent:0,heari
     delivered:{E:archived("c03","E").reply.text,F:archived("c03","F").reply.text}},
   sameStateOriginalCompilerDiff:sameStateDiff,controlledDiff:{data:["tendency"],system:["稳定偏好行"],examples:0,stableFact:tendency},
   requests:{staticPlacement:{...envelope,input:wire(stat)},compiledPlacement:{...envelope,input:wire(dyn)}}};
-await writeFile(out,JSON.stringify(result,null,2)+"\n",{flag:"wx"});
-console.log("c03：同一冻结世界与理解；两份出站材料只移动同一句稳定偏好。外发 0 次。");
+if(!mode){
+  await writeFile(out,JSON.stringify(result,null,2)+"\n",{flag:"wx"});
+  console.log("c03：同一冻结世界与理解；两份出站材料只移动同一句稳定偏好。外发 0 次。");
+}else{
+  const key=process.env.OPENAI_API_KEY;
+  assert.ok(key,"尚未配置 OPENAI_API_KEY");
+  const clean=s=>String(s??"").replaceAll(key,"[redacted]");
+  assert.equal(envelope.model,"gpt-6.2-sol");
+  assert.deepEqual(envelope.reasoning,{effort:"low"});
+  assert.equal(envelope.store,false);
+  await writeFile(out,JSON.stringify({scene:"c03",design:result.controlledDiff,seed,at:result.at,hearing,
+    evidence:"ef-context-audit.json",expectedExpressions:2,understandingCalls:0})+"\n",{flag:"wx"});
+  for(const [arm,compiled] of [["staticPlacement",stat],["compiledPlacement",dyn]]){
+    const payload=result.requests[arm], started=new Date().toISOString(), start=performance.now();
+    const row={arm,request:payload,started};
+    try{
+      const response=await fetch("https://api.openai.com/v1/responses",{method:"POST",redirect:"error",signal:AbortSignal.timeout(80_000),
+        headers:{Authorization:"Bearer "+key,"Content-Type":"application/json"},body:JSON.stringify(payload)});
+      row.http=response.status;
+      const j=await response.json();
+      Object.assign(row,{served:j.model,status:j.status,usage:j.usage,
+        raw:clean(j.output?.flatMap(x=>x.type==="message"?x.content:[]).filter(x=>x.type==="output_text").map(x=>x.text).join("")),
+        ...(j.error?{error:{type:j.error.type,code:j.error.code,message:clean(j.error.message)}}:{}),
+        incomplete:j.incomplete_details?.reason});
+    }catch(error){row.error={code:error.cause?.code??error.name,message:clean(error.message)};}
+    row.ms=Math.round(performance.now()-start);
+    if(row.http===200&&row.served===envelope.model&&row.status==="completed"&&row.raw){
+      try{
+        const restored=E.restore(readManualSave(writeManualSave(frozen)));
+        const refs=compiled.data.evidence.map(e=>e.ref);
+        const spoken=decodeTurnExpression(compiled,row.raw,refs);
+        row.structure="valid";
+        commit(owner,"express",refs,spoken,restored);
+        row.delivered=interactionView(restored).turns[owner].reply;
+        row.delivery="done";
+      }catch(error){row.error={stage:row.structure==="valid"?"delivery":"structure",message:clean(error.message)};}
+    }
+    await appendFile(out,JSON.stringify(row)+"\n");
+    console.log(arm,row.http??"无 HTTP",row.status??"未完成",row.delivery??"未送达");
+    if(!row.delivered){
+      process.exitCode=1;
+      if(!row.http||row.http>=400||row.served!==envelope.model)break;
+    }
+  }
+}

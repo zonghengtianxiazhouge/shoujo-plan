@@ -1,0 +1,12 @@
+{
+  "配对 42": {
+    "arm": "compiledPlacement",
+    "model": "gpt-6.2-sol",
+    "effort": "low"
+  },
+  "配对 79": {
+    "arm": "staticPlacement",
+    "model": "gpt-6.2-sol",
+    "effort": "low"
+  }
+}

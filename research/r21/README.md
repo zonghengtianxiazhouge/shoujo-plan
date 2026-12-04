@@ -6,6 +6,8 @@
 
 #57 追加离线验证：[餐别边界和 E/F 同条件请求材料](meal-and-ef-audit.md)。
 
+模型补测：[c03 同条件真实配对、匿名材料与 Sol medium / Nano 执行状态](model-followup.md)。
+
 ### 从实际送达开始盲评
 
 - [15 个独立留出场景](evidence/blind-holdout.md)：含陌生与熟悉的同一句调侃、冲突后同一句来话、真正在吃饭或阅读、以及一次主动开口机会。
