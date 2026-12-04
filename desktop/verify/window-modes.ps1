@@ -11,28 +11,68 @@ function state {
 }
 if($Operation -eq 'menus'){
  $null=[G0Owned]::ShowWindowAsync($h,3);Start-Sleep -Milliseconds 350
- $v=state;$labels=@{};$trace=@();$root=ownedView $h
- # Chromium Views does not have to export an HMENU. Search the game's
- # Views/desktop accessibility tree (not HTML content or other windows).
- $end=[datetime]::UtcNow.AddSeconds(4)
- do{
-  if($root){$walk=[System.Windows.Automation.TreeWalker]::RawViewWalker
-   $q=New-Object System.Collections.Queue;$q.Enqueue($root);$count=0
-   while($q.Count -gt 0 -and $count -lt 240){
-    $node=$q.Dequeue();$count++;try{
+ $v=state;$labels=@{};$trace=@();$searched=0;$errors=0;$passes=0
+ $watch=[Diagnostics.Stopwatch]::StartNew();$menuBudgetMs=7000
+ function fitsMenu([object[]]$r,[object[]]$m) {
+  if(!$r -or !$m -or $r.Count -ne 4 -or $m.Count -ne 4){return $false}
+  foreach($n in ($r+$m)){if([double]::IsNaN($n) -or [double]::IsInfinity($n)){return $false}}
+  return $r[2] -gt $r[0] -and $r[3] -gt $r[1] -and $r[0] -ge ($m[0]-2) -and $r[1] -ge ($m[1]-2) -and $r[2] -le ($m[2]+2) -and $r[3] -le ($m[3]+2)
+ }
+ function proof([string]$phase,$screenshot){
+  return [pscustomobject]@{dpi=$v.dpi;maximized=$v.maximized;monitor=$v.monitor;windowRect=$v.rect;ownerVerified=([G0Owned]::Pid($h) -eq $GamePid);menus=$labels;ownedMenuScreenshot=$screenshot;
+    ownedNativeRoles=@($trace|Select-Object -Unique);method='owned Chromium Views raw UI Automation';
+    menuSearch=@{phase=$phase;scanned=$searched;polls=$passes;uiaErrors=$errors;elapsedMs=$watch.ElapsedMilliseconds;budgetMs=$menuBudgetMs}}
+ }
+ function retainProof($data){
+  # This evidence is limited to the owned HWND, fixed menu labels and rectangles.
+  # Save it before the optional graphics capture, which can itself stall.
+  if($ProofStem){try{[IO.File]::WriteAllText(($ProofStem+'-probe.json'),($data|ConvertTo-Json -Depth 6 -Compress),(New-Object Text.UTF8Encoding($false)))}catch{}}
+ }
+ retainProof (proof 'starting-uia' $null)
+ # The Chromium Views menu is native accessibility, not a web document. Every
+ # poll and each sibling expansion share the same monotonic search budget.
+ $root=ownedView $h
+ $walk=[System.Windows.Automation.TreeWalker]::RawViewWalker
+ while($labels.Count -lt 2 -and $watch.ElapsedMilliseconds -lt $menuBudgetMs){
+  $passes++
+  if($root){
+   $q=New-Object System.Collections.Queue;$q.Enqueue(@{node=$root;menuBar=$false});$count=0
+   while($q.Count -gt 0 -and $count -lt 240 -and $labels.Count -lt 2 -and $watch.ElapsedMilliseconds -lt $menuBudgetMs){
+    $item=$q.Dequeue();$node=$item.node;$count++;$searched++
+    try{
      $cur=$node.Current;$role=$cur.ControlType.ProgrammaticName;$cl=$cur.ClassName
-     if($role -eq 'ControlType.Document' -or $cl -eq 'Chrome_RenderWidgetHostHWND'){continue}
-     $name=(actionLabel $cur.Name);foreach($k in @('游戏','窗口')){
-      if($name -match ('^'+$k+'(?:\s*[（(].*[)）])?$') -and !$cur.IsOffscreen){$bounds=uiBounds $node;if($bounds){$labels[$k]=$bounds}}
-     }
+     if($cur.ProcessId -ne $GamePid -or $role -eq 'ControlType.Document' -or $cl -eq 'Chrome_RenderWidgetHostHWND'){continue}
      if($trace.Count -lt 26){$trace+=@($role+':'+$cl)}
-     $child=$walk.GetFirstChild($node);while($child -and $q.Count -lt 240){$q.Enqueue($child);$child=$walk.GetNextSibling($child)}
-    }catch{}
+     $menuBar=$item.menuBar -or $role -eq 'ControlType.MenuBar'
+     if($menuBar -and ($role -eq 'ControlType.MenuItem' -or ($role -eq 'ControlType.Button' -and $cl -eq 'SubmenuButton')) -and !$cur.IsOffscreen){
+      $name=(actionLabel $cur.Name)
+      foreach($k in @('游戏','窗口')){
+       if(!$labels.ContainsKey($k) -and $name -match ('^'+$k+'(?:\s*[（(].*[)）])?$')){
+        $bounds=uiBounds $node
+        if(fitsMenu $bounds $v.monitor){$labels[$k]=$bounds}
+       }
+      }
+      if($labels.Count -eq 2){break} # Both real rectangles established; do not descend further.
+     }
+     if($watch.ElapsedMilliseconds -ge $menuBudgetMs){break}
+     $child=$walk.GetFirstChild($node)
+     while($child -and $count+$q.Count -lt 240 -and $watch.ElapsedMilliseconds -lt $menuBudgetMs){
+      $q.Enqueue(@{node=$child;menuBar=$menuBar})
+      if($count+$q.Count -ge 240 -or $watch.ElapsedMilliseconds -ge $menuBudgetMs){break}
+      $child=$walk.GetNextSibling($child)
+     }
+    }catch{$errors++}
    }
   }
-  if($labels.Count -eq 2){break};Start-Sleep -Milliseconds 150
- }while([datetime]::UtcNow -lt $end)
- [pscustomobject]@{dpi=$v.dpi;maximized=$v.maximized;monitor=$v.monitor;menus=$labels;ownedMenuScreenshot=(titleProof $h $GamePid $ProofStem 0 92);ownedNativeRoles=@($trace|Select-Object -Unique);method='owned Chromium Views raw UI Automation'}|ConvertTo-Json -Depth 5 -Compress;exit 0
+  if($labels.Count -eq 2){break}
+  $remaining=$menuBudgetMs-$watch.ElapsedMilliseconds
+  if($remaining -gt 0){Start-Sleep -Milliseconds ([Math]::Min(150,$remaining))}
+ }
+ $phase=if($labels.Count -eq 2){'two-visible-menus'}else{'menu-search-deadline'}
+ retainProof (proof $phase $null)
+ $result=proof $phase (titleProof $h $GamePid $ProofStem 0 92)
+ retainProof $result
+ $result|ConvertTo-Json -Depth 6 -Compress;exit 0
 }
 switch($Operation){
  'max'{$null=[G0Owned]::ShowWindowAsync($h,3)}

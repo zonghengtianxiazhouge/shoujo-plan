@@ -1,4 +1,5 @@
 import {test} from "node:test";
+import {readFile} from "node:fs/promises";
 import assert from "node:assert/strict";
 import {rectFits,scanImage} from "../verify/dpi.mjs";
 import {requireCleanExit} from "../verify/process.mjs";
@@ -21,4 +22,19 @@ test("normal process shutdown requires both real Win32 and observed Node game/wr
   const ok={native:{exited:true,closeDelivered:true,exitCode:0,hex:"0x00000000"},nodeExitCode:0,nodeSignal:null,wrapper:false};assert.equal(requireCleanExit(ok),ok);
   for(const changed of [{native:{...ok.native,exitCode:null}},{native:{...ok.native,exitCode:3221225477}},{nodeExitCode:null},{nodeExitCode:1,wrapper:true},{nodeSignal:"SIGTERM"}])
     assert.throws(()=>requireCleanExit({...ok,...changed}),/Normal exit is not verified/);
+});
+
+test("DPI: owned menu search stops before descendants and retains real UIA evidence before optional capture",async()=>{
+  const ps=await readFile(new URL("../verify/window-modes.ps1",import.meta.url),"utf8");
+  const runner=await readFile(new URL("../verify/dpi.mjs",import.meta.url),"utf8");
+  assert.match(ps,/while\(\$q\.Count[^\n]+\$labels\.Count -lt 2[^\n]+\$watch\.ElapsedMilliseconds -lt \$menuBudgetMs/);
+  assert.match(ps,/while\(\$child[^\n]+\$watch\.ElapsedMilliseconds -lt \$menuBudgetMs/);
+  const cap=ps.indexOf("if($labels.Count -eq 2){break} # Both real rectangles");
+  assert.ok(cap>=0&&cap<ps.indexOf("$walk.GetFirstChild($node)"));
+  assert.match(ps,/ControlType\.MenuBar/);
+  assert.match(ps,/\$cur\.ProcessId -ne \$GamePid -or \$role -eq 'ControlType\.Document'/);
+  const saved=ps.indexOf("retainProof (proof $phase $null)"),shot=ps.indexOf("(titleProof $h $GamePid $ProofStem");
+  assert.ok(saved>=0&&saved<shot);
+  assert.match(runner,/helperTimedOut:e\.timedOut===true,helperBudgetMs,partial/);
+  assert.match(runner,/v\.ownerVerified===true&&v\.maximized&&v\.dpi>0&&\["游戏","窗口"\]\.every\(k=>rectFits/);
 });
