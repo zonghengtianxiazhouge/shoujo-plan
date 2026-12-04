@@ -11,27 +11,27 @@ import {browserRun} from "./harness.mjs";
 const ids=["chinatsu","rina","shiori"];
 const files=["chinatsu","new_friend","rina"];
 const world=officialTown(), life=townLife();
-const initial=world.start(), room=writeManualSave(initial.snapshot());
+const pauseSave = snapshot => writeManualSave({...snapshot,clock:{...snapshot.clock,paused:true}});
+const initial=world.start(), room=pauseSave(initial.snapshot());
 initial.advanceVirtual(1180*60000);
 const moment=observeWorld(initial,life).town;
 assert.equal(moment.location,"classroom");
 assert.ok(ids.every(id=>moment.present.some(p=>p.id===id)));
-const classroom=writeManualSave(initial.snapshot());
+const classroom=pauseSave(initial.snapshot());
 const bath=world.start();bath.advanceVirtual(73*60000);
-const privateRoom=writeManualSave(bath.snapshot());
+const privateRoom=pauseSave(bath.snapshot());
 const packed=pathToFileURL(resolve(process.env.TEST_PACK??"dist/少女计划","打开3D.html")).href;
 await browserRun(async page=>{
   page.setDefaultTimeout(45000);
-  await page.clock.install();
-  await page.clock.pauseAt(new Date(Date.now()+1000));
+  console.log("Starting browser");
   await page.goto(packed+"?meter");
   await startTown(page);
   await page.locator('[aria-label="画质"]').selectOption("low");
   const settle=async (file,place,expected)=>{
+    console.log("Loading",place,expected);
     await loadFile(page,file);
     await go(page,"observe");
     for(let i=0;i<120;i++){
-      await page.clock.fastForward(33);
       const f=await page.evaluate(()=>window.current);
       if(f?.place===place&&Array.isArray(f.castAssets)&&JSON.stringify([...f.castAssets].sort())===JSON.stringify(expected))return;
       await page.waitForTimeout(60);
@@ -39,15 +39,12 @@ await browserRun(async page=>{
     throw Error("没有看到预期同场模型："+JSON.stringify(await page.evaluate(()=>window.current)));
   };
   await settle(classroom,"classroom",files);
-  const pause = page.locator("#clock-pause");
-  if(await pause.getAttribute("aria-pressed")!=="true")await pause.click();
-  const beforeLens = readManualSave(await manualSave(page));
-  await go(page,"observe");
+  assert.equal(await page.locator("#clock-pause").getAttribute("aria-pressed"),"true");
   await page.getByRole("button",{name:"同场镜头",exact:true}).click();
-  await page.clock.fastForward(85);
+  await page.waitForFunction(()=>window.current?.frame==="cast");
   assert.equal(await page.getByRole("button",{name:"同场镜头",exact:true}).getAttribute("aria-pressed"),"true");
   assert.equal(await page.evaluate(()=>window.current.frame),"cast");
-  assert.deepEqual(readManualSave(await manualSave(page)).world,beforeLens.world);
+  assert.deepEqual(readManualSave(await manualSave(page)).world,readManualSave(classroom).world);
   await settle(privateRoom,"room",[]);
   assert.ok(await page.locator(".scene-lenses").isHidden());
   await settle(room,"room",[]); // Characters cannot retain their previous models onscreen.
