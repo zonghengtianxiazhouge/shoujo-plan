@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>少女计划 R2.6 · 自由交流</title>
+<style>body{margin:0;background:#f7f4ed;color:#292c28;font:16px/1.65 system-ui,sans-serif}
+main{max-width:720px;padding:40px 18px;margin:auto}h1{font-size:clamp(30px,7vw,52px);line-height:1.1;margin:.25em 0}
+small,#meta,#status{color:#4f6354}button,select,textarea{font:inherit;border:1px solid #6d8173;border-radius:6px;background:#fffef8;color:inherit;padding:6px 9px}
+label{display:inline-flex;gap:8px;align-items:center}textarea{display:block;box-sizing:border-box;width:100%;margin:5px 0 10px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:12px 0}
+button{cursor:pointer}button:disabled{cursor:wait}#send{background:#294d3a;color:white;padding:7px 16px}
+article{background:#fffcf6;border-left:3px solid #7c8f7d;padding:10px 14px;margin:12px 0;white-space:pre-wrap;overflow-wrap:anywhere}
+article.shadow{border-left-color:#a38152}.secondary{font-size:.9em;color:#5c6057}</style></head>
+<body><main>
+<small>少女计划 · R2.6 隔离研究</small><h1>和澪说说话</h1>
+<p id="meta">载入中</p>
+<div class="row"><label>研究方案 <select id="arm">
+<option value="T0">T0 · 冻结 B</option><option value="T1">T1 · 四条作者文字</option>
+<option value="T2">T2 · 单轮示范</option><option value="T3">T3 · 连续示范</option>
+<option value="T4">T4 · 正反对照</option><option value="A">A · 旧方案实际送达</option></select></label>
+<button id="next" type="button">到明天</button></div>
+<form id="form"><label for="text">你想说的话</label><textarea id="text" rows="3" required maxlength="500"></textarea>
+<div class="row"><button id="send">说给澪听</button><label>示范主题
+<select id="topic"><option value="">不提供示范</option><option value="daily">日常</option><option value="listen">倾听</option>
+<option value="interest">兴趣</option><option value="help">明确求助</option><option value="boundary">关系边界</option></select></label></div></form>
+<p id="status" role="status"></p><section id="turns" aria-label="往来"></section>
+</main><script>
+const $=id=>document.getElementById(id),memory=new Map();
+async function api(route,data){const opt=data===undefined?{}:{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(data)};
+const res=await fetch(route,opt),p=await res.json();if(!res.ok)throw Error(p.error);return p;}
+function view(){
+  const state=memory.get($("arm").value);
+  $("turns").replaceChildren();
+  for(const t of (state?.turns??[]).toReversed()){
+    const a=document.createElement("article"),p=state.previews.find(p=>p.id===t.id);
+    if(p)a.className="shadow";
+    a.textContent="你："+t.player+"\n"+(t.text?"澪："+t.text:p?.candidate?"研究预览 · 未送达："+p.candidate:t.silence?"澪没开口。":"未送达");
+    $("turns").append(a);
+  }
+  $("status").textContent=state?"虚拟时间："+new Date(state.now).toISOString().slice(0,16).replace("T"," ")+"。"+(state.life[0]??""):"";
+}
+async function act(path,extra){
+  const arm=$("arm").value;
+  for(const id of ["send","next","arm"])$(id).disabled=true;
+  $("status").textContent="等澪接话……";
+  try{const r=await api(path,{arm,...extra});memory.set(arm,r.state??r);
+    if(!r.error&&path==="/turn")$("text").value="";
+    view();if(r.error)$("status").textContent=r.error;
+  }catch(e){$("status").textContent=e.message;}
+  finally{for(const id of ["send","next","arm"])$(id).disabled=false;}
+}
+$("arm").onchange=view;
+$("form").onsubmit=e=>{e.preventDefault();act("/turn",{text:$("text").value,topic:$("topic").value});};
+$("next").onclick=()=>act("/advance",{minutes:1440});
+api("/state").then(({mode})=>$("meta").textContent=(mode==="demo"?"离线固定回包，只检查流程。":"Luna xhigh。")+" 研究预览不写成游戏原话、记忆或关系；A 档沿用实际送达。");
+</script></body></html>
