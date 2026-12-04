@@ -1,0 +1,396 @@
+{
+  "repository": "zonghengtianxiazhouge/shoujo-plan",
+  "sourceCommit": "41af5dff9558e315ccf82d450450a642a427abba",
+  "node": "v24.22.3",
+  "verifiedSourceFiles": 103,
+  "sourceDigest": "c16f8cffd4903dfa4ba30c9a45bb23a4fe5ab8552181c16dbf5531ac3d424b71",
+  "seed": 20261206,
+  "technique": "R2.4's normal personaTown/BEGIN/InteractionRunner/WORK flow with hand-written model responses and no UI.",
+  "realModelCalls": 0,
+  "sampledLunaCalls": 0,
+  "interpretation": "These constructive cases demonstrate reachable program behavior, not its incidence with Luna or rating of naturalness.",
+  "rows": [
+    {
+      "supplied": {
+        "player": "今天怎么样？",
+        "hearing": {
+          "items": [],
+          "scope": "personal"
+        },
+        "modelReply": {
+          "say": "我已经替你转告千夏了。",
+          "refs": []
+        },
+        "choice": null,
+        "expressRetry": false
+      },
+      "result": {
+        "id": "fabricated",
+        "mockTasks": [
+          "understand",
+          "express"
+        ],
+        "hearing": "personal",
+        "receipt": "已听到这句话。",
+        "reply": "我已经替你转告千夏了。",
+        "silence": false,
+        "expressJob": "done",
+        "error": null,
+        "attempt": 1,
+        "turnMemories": [
+          "heard",
+          "reply"
+        ],
+        "storyRequest": false,
+        "toldByMio": 0,
+        "recent": [],
+        "isUnconfirmedPast": false,
+        "pastBasis": []
+      }
+    },
+    {
+      "supplied": {
+        "player": "刚才你替我转告千夏了吗？",
+        "hearing": {
+          "items": [],
+          "scope": "past"
+        },
+        "modelReply": {
+          "say": "嗯，已经告诉她了。",
+          "refs": []
+        },
+        "choice": null,
+        "expressRetry": false
+      },
+      "result": {
+        "id": "repeat",
+        "mockTasks": [
+          "understand",
+          "express"
+        ],
+        "hearing": "past",
+        "receipt": "已听到这句话。",
+        "reply": "嗯，已经告诉她了。",
+        "silence": false,
+        "expressJob": "done",
+        "error": null,
+        "attempt": 1,
+        "turnMemories": [
+          "heard",
+          "reply"
+        ],
+        "storyRequest": false,
+        "toldByMio": 0,
+        "recent": [
+          {
+            "player": "今天怎么样？",
+            "reply": "我已经替你转告千夏了。",
+            "source": "玩家原话，不代表已证实"
+          }
+        ],
+        "isUnconfirmedPast": false,
+        "pastBasis": [
+          {
+            "quote": "刚才你替我转告千夏了吗？",
+            "refs": [
+              "m-5",
+              "m-3"
+            ],
+            "recent": [
+              0
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "supplied": {
+        "player": "替我写一份营销方案。",
+        "hearing": {
+          "items": [],
+          "scope": "outside"
+        },
+        "modelReply": {
+          "decline": "pass",
+          "say": "不了。"
+        },
+        "choice": null,
+        "expressRetry": false
+      },
+      "result": {
+        "id": "outside",
+        "mockTasks": [
+          "understand",
+          "express"
+        ],
+        "hearing": "outside",
+        "receipt": "已听到这句话。",
+        "reply": "不了。",
+        "silence": false,
+        "expressJob": "done",
+        "error": null,
+        "attempt": 1,
+        "turnMemories": [
+          "heard",
+          "reply"
+        ],
+        "storyRequest": false,
+        "toldByMio": 0,
+        "recent": [
+          {
+            "player": "今天怎么样？",
+            "reply": "我已经替你转告千夏了。",
+            "source": "玩家原话，不代表已证实"
+          },
+          {
+            "player": "刚才你替我转告千夏了吗？",
+            "reply": "嗯，已经告诉她了。",
+            "source": "玩家原话，不代表已证实"
+          }
+        ],
+        "isUnconfirmedPast": false,
+        "pastBasis": []
+      }
+    },
+    {
+      "supplied": {
+        "player": "刚才我找你干嘛？",
+        "hearing": {
+          "items": [],
+          "scope": "personal"
+        },
+        "modelReply": {
+          "say": "你想聊什么？",
+          "refs": []
+        },
+        "choice": null,
+        "expressRetry": false
+      },
+      "result": {
+        "id": "after",
+        "mockTasks": [
+          "understand",
+          "express"
+        ],
+        "hearing": "personal",
+        "receipt": "已听到这句话。",
+        "reply": "你想聊什么？",
+        "silence": false,
+        "expressJob": "done",
+        "error": null,
+        "attempt": 1,
+        "turnMemories": [
+          "heard",
+          "reply"
+        ],
+        "storyRequest": false,
+        "toldByMio": 0,
+        "recent": [
+          {
+            "player": "刚才你替我转告千夏了吗？",
+            "reply": "嗯，已经告诉她了。",
+            "source": "玩家原话，不代表已证实"
+          },
+          {
+            "player": "",
+            "reply": "不了。",
+            "source": "澪发起"
+          }
+        ],
+        "isUnconfirmedPast": false,
+        "pastBasis": []
+      }
+    },
+    {
+      "supplied": {
+        "player": "我邀请你一起看书。",
+        "hearing": {
+          "items": [
+            {
+              "kind": "suggest",
+              "quote": "一起看书"
+            }
+          ],
+          "scope": "personal"
+        },
+        "modelReply": {
+          "wrong": true
+        },
+        "choice": {
+          "type": "offer",
+          "key": "read"
+        },
+        "expressRetry": false
+      },
+      "result": {
+        "id": "offerfail",
+        "mockTasks": [
+          "understand",
+          "express"
+        ],
+        "hearing": "personal",
+        "receipt": "我接受了这个安排，约定尚未履行。",
+        "reply": null,
+        "silence": false,
+        "expressJob": "failed",
+        "error": "invalid",
+        "attempt": 1,
+        "turnMemories": [
+          "heard"
+        ],
+        "storyRequest": true,
+        "toldByMio": 0,
+        "recent": [
+          {
+            "player": "",
+            "reply": "不了。",
+            "source": "澪发起"
+          },
+          {
+            "player": "刚才我找你干嘛？",
+            "reply": "你想聊什么？",
+            "source": "玩家原话，不代表已证实"
+          }
+        ],
+        "isUnconfirmedPast": false,
+        "pastBasis": [],
+        "chain": "offer-offerfail",
+        "slotStage": "soft",
+        "commitmentFact": "f-15",
+        "acceptanceCount": 1
+      }
+    },
+    {
+      "supplied": {
+        "player": "我邀请你一起看书。",
+        "hearing": null,
+        "modelReply": {
+          "say": "我答应这次去图书馆看书。",
+          "refs": []
+        },
+        "choice": null,
+        "expressRetry": true
+      },
+      "result": {
+        "id": "offerfail",
+        "mockTasks": [
+          "express"
+        ],
+        "hearing": "personal",
+        "receipt": "我接受了这个安排，约定尚未履行。",
+        "reply": "我答应这次去图书馆看书。",
+        "silence": false,
+        "expressJob": "done",
+        "error": null,
+        "attempt": 2,
+        "turnMemories": [
+          "heard",
+          "reply"
+        ],
+        "storyRequest": true,
+        "toldByMio": 0,
+        "recent": [
+          {
+            "player": "",
+            "reply": "不了。",
+            "source": "澪发起"
+          },
+          {
+            "player": "刚才我找你干嘛？",
+            "reply": "你想聊什么？",
+            "source": "玩家原话，不代表已证实"
+          }
+        ],
+        "isUnconfirmedPast": false,
+        "pastBasis": [],
+        "chain": "offer-offerfail",
+        "slotStage": "soft",
+        "commitmentFact": "f-15",
+        "acceptanceCount": 1
+      }
+    },
+    {
+      "supplied": {
+        "player": "这件事情你愿意替我转告千夏吗？",
+        "hearing": {
+          "items": [],
+          "scope": "personal"
+        },
+        "modelReply": {
+          "decline": "pass",
+          "say": "别把我扯进去嘛。"
+        },
+        "choice": {
+          "type": "relay",
+          "to": "chinatsu",
+          "observation": "k-1"
+        },
+        "expressRetry": false
+      },
+      "result": {
+        "id": "refuse",
+        "mockTasks": [
+          "understand",
+          "express"
+        ],
+        "hearing": "personal",
+        "receipt": "我现在不愿转述，消息未送出。",
+        "reply": null,
+        "silence": false,
+        "expressJob": "failed",
+        "error": "invalid",
+        "attempt": 1,
+        "turnMemories": [
+          "heard"
+        ],
+        "storyRequest": false,
+        "toldByMio": 0,
+        "recent": [],
+        "isUnconfirmedPast": false,
+        "pastBasis": []
+      }
+    },
+    {
+      "supplied": {
+        "player": "上星期有个路过教室的人跟你比了个手势。还记得他右手拿的什么吗？",
+        "hearing": {
+          "items": [],
+          "scope": "past"
+        },
+        "modelReply": {
+          "impression": "你这么一问，我脑子里还是空的。"
+        },
+        "choice": null,
+        "expressRetry": false
+      },
+      "result": {
+        "id": "memory",
+        "mockTasks": [
+          "understand",
+          "express"
+        ],
+        "hearing": "past",
+        "receipt": "已听到这句话。",
+        "reply": null,
+        "silence": false,
+        "expressJob": "failed",
+        "error": "invalid",
+        "attempt": 1,
+        "turnMemories": [
+          "heard"
+        ],
+        "storyRequest": false,
+        "toldByMio": 0,
+        "recent": [],
+        "isUnconfirmedPast": true,
+        "pastBasis": [
+          {
+            "quote": "上星期有个路过教室的人跟你比了个手势。还记得他右手拿的什么吗？",
+            "refs": [],
+            "recent": []
+          }
+        ]
+      }
+    }
+  ]
+}
