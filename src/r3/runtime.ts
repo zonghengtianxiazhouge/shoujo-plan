@@ -11,14 +11,15 @@ import type { LifeCandidate } from "../life/decision.ts";
 import { conditions, inInterval, location } from "../life/places.ts";
 import { reconsiderLife } from "../life/runtime.ts";
 import type { LifePlanning } from "../life/runtime.ts";
-import { MINUTE } from "../life/types.ts";
-import type { LifeConfig } from "../life/types.ts";
+import { HOUR, MINUTE } from "../life/types.ts";
+import type { Fact, LifeConfig } from "../life/types.ts";
 import { STORY } from "../story/runtime.ts";
+import type { StoryHooks } from "../story/runtime.ts";
 import type { StoryState } from "../story/types.ts";
 import { clamp, consequences, discover, initialMind, mindKey, mindOf, perceptions, propose, saveMind, transition } from "./cognition.ts";
-import { methods, parameters as p } from "./config.ts";
+import { methods, parameters as p, studyApproach } from "./config.ts";
 import type { R3Config } from "./config.ts";
-import { maybeInvite, socialIntentions, socialResults } from "./social.ts";
+import { actOnInvitations, hasLiveInvitation, maybeInvite, socialIntentions, socialResults } from "./social.ts";
 import { terminal } from "./types.ts";
 import type { CognitiveCandidate, CognitiveTicket, Mind, Motive } from "./types.ts";
 
@@ -47,18 +48,30 @@ function localIdeas(ctx:SimulationContext,m:Mind,w:ActionWorld,rules:R3Config) {
   const ordinary=baseline(w.config.attributes,w.person);
   const backgroundStress=Math.max(0,48-(ordinary.ease??50))*.23 +
     Math.max(0,40-(w.person.mood.lasting.ease??50))*.16;
+  const setback=Object.values(m.concerns).find(c=>c.tag==="study-setback" && c.state!=="resolved" &&
+    w.now-c.at<p.education.presentHours*HOUR);
+  const expectation=(approach:keyof Mind["study"])=>{
+    const evidence=m.study[approach];
+    return evidence && w.now-evidence.at<p.education.evidenceDays*24*HOUR ?
+      (.55+.15*evidence.repetitions)*(1-(w.now-evidence.at)/(p.education.evidenceDays*24*HOUR)):0;
+  };
+  const independent=setback?expectation("independent"):0;
+  const guided=setback?expectation("guided"):0;
   if(rules.has("intentions")){
     propose(ctx,m,"rest","先歇一会儿",m.needs.strain + Math.max(0,52-energy)*.68+plus("rest")+backgroundStress,["rest"],{resistance:responsibility*.12});
     propose(ctx,m,"study","跟上功课",Math.max(0,64-(a.knowledge??70))*.9 + responsibility*.27 +
-      (focus?.motive==="study"?22:0)+plus("study")-Math.min(16,study*.7),["homework"],
-      {resistance:Math.max(0,58-energy)*.8,...(focus?.motive==="study"?{concern:focus}:{})});
+      (focus?.motive==="study"?22:0)+plus("study")-Math.min(16,study*.7)+
+      (setback ? independent*p.education.ownEvidence+((t.resolve??50)-50)*.42 : 0),["homework"],
+      {resistance:Math.max(0,58-energy)*.8,...(setback||focus?.motive==="study"?{concern:setback??focus!}:{})});
     const academicConcern=Object.values(m.concerns).filter(c=>c.motive==="study").sort((x,y)=>y.at-x.at)[0];
     if(academicConcern && w.config.actions.tutoring && w.person.statuses["class-time"]===undefined){
       const behind=Math.max(0,70-(a.knowledge??70));
       const strength=academicConcern.strength*.52+behind*1.18 + Math.max(0,48-(ordinary.ease??50))*.45+
-        responsibility*.24+(focus?.ref===academicConcern.ref?4:0)-Math.min(10,study*.26);
+        responsibility*.24+(focus?.ref===academicConcern.ref?4:0)-Math.min(10,study*.26) +
+        (setback?guided*p.education.guidedEvidence:0);
       propose(ctx,m,"seek-help","问问老师最近没补上的课程",strength,["tutoring"],
-        {concern:academicConcern,resistance:(t.resolve??50)*.33+stress*.26+Math.max(0,47-energy)});
+        {concern:academicConcern,resistance:(t.resolve??50)*.33+stress*.26+Math.max(0,47-energy)-
+          (setback?guided*14:0)});
     }
     if(leisure.length) propose(ctx,m,"explore","做一点自己感兴趣的事",m.needs.variety *.9 +
       (focus?.motive==="explore"?14:0)+plus("explore"),leisure,{resistance: Math.max(0,52-energy)*.8+stress*.2});
@@ -161,7 +174,7 @@ function offers(ctx:SimulationContext,m:Mind,w:ActionWorld,rules:R3Config):LifeC
   return result;
 }
 
-export function makePlanning(rules:R3Config): LifePlanning {
+export function makePlanning(rules:R3Config,claims?:StoryHooks["claims"]): LifePlanning {
   return (ctx,w,facts)=>{
     const m=mindOf(ctx,w.actor), story=hereAndNow(ctx);
     perceptions(ctx,m,w,story,rules,facts);
@@ -184,7 +197,8 @@ export function makePlanning(rules:R3Config): LifePlanning {
           transition(ctx,i,"waiting",attempted.find(c=>c.reason!=="eligible")?.reason??"有更优先的行动");
         }
       }
-      maybeInvite(ctx,m,w,()=>hereAndNow(ctx),rules);
+      if(rules.has("social")&&hasLiveInvitation(story,w.actor)) actOnInvitations(ctx,m,w,hereAndNow(ctx),claims);
+      maybeInvite(ctx,m,w,()=>hereAndNow(ctx),rules,claims);
       // A person arriving can be noticed by peers already there. Do not wake
       // characters elsewhere or poll the town for available partners.
       const arrived=facts.some(f=>f.phase==="complete"&&f.action===w.config.travelAction);
@@ -212,7 +226,7 @@ function valid(v:unknown,actor:string):boolean {
   const obj=(o:unknown)=>o!==null && typeof o==="object"&&!Array.isArray(o);
   return obj(v)&&m.version===1&&m.actor===actor&&(m.at===null||number(m.at))&&number(m.nextId)&&number(m.acknowledged)&&
     number(m.cursor)&&obj(m.needs)&&Object.values(m.needs).length===3&&Object.values(m.needs).every(n=>number(n)&&n>=0&&n<=100)&&
-    obj(m.concerns)&&obj(m.intentions)&&obj(m.skills)&&obj(m.relations)&&obj(m.contact)&&obj(m.drivers)&&
+    obj(m.concerns)&&obj(m.intentions)&&obj(m.skills)&&obj(m.relations)&&obj(m.contact)&&obj(m.drivers)&&obj(m.study)&&
     Array.isArray(m.nearby)&&Array.isArray(m.background)&&(!m.focus||Object.hasOwn(m.concerns,m.focus))&&
     Object.entries(m.intentions).every(([id,i])=>obj(i)&&i.id===id&&i.owner===actor&&Array.isArray(i.actions)&&number(i.until)&&i.until>=i.created);
 }
@@ -275,6 +289,11 @@ export function installR3(registry:SimulationRegistry,life:LifeConfig) {
 export function assertR3Restore(snapshot:EngineSnapshot,life:LifeConfig) {
   const {attributes:attrs,nowMs}=snapshot.world;
   const story=attrs[STORY] as StoryState;
+  const experiences=new Set(snapshot.journal.filter(r=>r.id==="life.action" && (r.payload as Fact)?.phase==="complete" &&
+    studyApproach((r.payload as Fact).action)).map(r=>{
+    const f=r.payload as Fact;
+    return `${f.actor}/${f.action}/${f.serial}/${r.atMs}`;
+  }));
   const fail=(actor:string,why:string):never=>{throw Error(`R3 存档无效（${actor}）：${why}`);};
   for(const actor of Object.keys(life.actors)){
     const m=attrs[mindKey(actor)] as Mind,person=attrs["life.person."+actor] as ActionWorld["person"];
@@ -284,6 +303,12 @@ export function assertR3Restore(snapshot:EngineSnapshot,life:LifeConfig) {
     for(const c of Object.values(m.concerns)){
       if(!own.some(o=>o.id===c.ref&&o.at===c.at&&o.tag===c.tag)||
         c.peer!==null&&!Object.hasOwn(life.actors,c.peer)) fail(actor,"未解决心事不属于本人知情范围");
+    }
+    for(const [approach,episode] of Object.entries(m.study)) {
+      if(!episode||studyApproach(episode.action)!==approach||!Number.isInteger(episode.repetitions)||
+        episode.repetitions<1||episode.repetitions>p.education.maxRepetitions||
+        !experiences.has(`${actor}/${episode.action}/${episode.serial}/${episode.at}`))
+        fail(actor,"学习经验缺少本人的实际完成记录");
     }
     for(const i of Object.values(m.intentions)){
       const chain=i.chain&&(story.active[i.chain]??story.archive[i.chain]);

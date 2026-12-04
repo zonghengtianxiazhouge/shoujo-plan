@@ -27,7 +27,8 @@ let count=40;
 
 const stages:Record<string,string>={considering:"在考虑",waiting:"等机会",shelved:"先放一放",reopened:"重新考虑",
   committed:"已准备／约定",executing:"正在做",interrupted:"被打断",completed:"已完成",failed:"没做成",abandoned:"放弃",expired:"已过时"};
-const facts:Record<string,string>={"r3-invite-accepted":"同意邀约","r3-invite-declined":"拒绝邀约","r3-invite-expired":"邀约过期",
+const facts:Record<string,string>={"r3-invite-heard":"当面提出邀约","r3-invite-accepted":"同意邀约","r3-invite-declined":"拒绝邀约",
+  "r3-invite-expired":"没有等到答复","r3-invite-withdrawn":"当事人撤回邀约",
   "r3-social-completed":"双方完成活动","r3-social-blocked":"约定受阻","r3-social-expired":"约定过期"};
 const reasons:Record<string,string>={eligible:"有更优先的行动",inertia:"不值得中断眼前的事","already-running":"已经在做",
   "protected-action":"现有活动不能中断","wrong-place":"现在不在合适的地点","needs-item":"缺少物品",

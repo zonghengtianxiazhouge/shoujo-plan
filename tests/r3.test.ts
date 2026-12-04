@@ -112,6 +112,18 @@ test("相同事实的评价仅随人物原有价值取向而变，不需要随�
   assert.equal(new Set(value).size,4);
 });
 
+test("已建立的学习预期只能引用本人真实完成的动作",()=>{
+  const e=B.start(19);
+  e.advanceVirtual(3*DAY_MS);
+  const snapshot=e.snapshot();
+  const actor=castIds.find(id=>mind(e,id).study.independent);
+  assert.ok(actor);
+  const state=snapshot.world.attributes[mindKey(actor)] as Mind;
+  assert.ok(state.study.independent);
+  state.study.independent.serial+=100_000;
+  assert.throws(()=>B.restore(snapshot),/学习经验缺少本人的实际完成记录/);
+});
+
 test("离线推进没有产生玩家对白；新会话才核对当下意愿",async()=>{
   const e=B.start(19,true);
   let pending:ReturnType<typeof interactionView>["intents"]["lead"]|undefined;

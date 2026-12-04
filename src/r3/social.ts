@@ -2,11 +2,13 @@ import { json } from "../core/json.ts";
 import type { SimulationContext } from "../core/registry.ts";
 import type { ActionWorld } from "../life/actions.ts";
 import { location, minuteOfDay } from "../life/places.ts";
-import { lifeActor } from "../life/runtime.ts";
+import { lifeActor, reconsiderLife } from "../life/runtime.ts";
 import { MINUTE } from "../life/types.ts";
 import type { LifeConfig, Person } from "../life/types.ts";
-import { applyStoryInput } from "../story/runtime.ts";
-import type { StoryState } from "../story/types.ts";
+import { applyStoryInput, recordChainEvidence } from "../story/runtime.ts";
+import type { StoryHooks } from "../story/runtime.ts";
+import type { ChoiceRating } from "../story/graph.ts";
+import type { Chain, StoryState } from "../story/types.ts";
 import { clamp, mindOf, propose, transition } from "./cognition.ts";
 import { parameters as p } from "./config.ts";
 import type { R3Config } from "./config.ts";
@@ -28,6 +30,22 @@ const ownWilling = (person:Person,r:Relation,company:number,reading:boolean) =>
   Math.max(0,45-(person.attributes.satiety??50))*.42;
 const contactPrefix="r3-social-";
 const shared = (action:string|undefined) => action==="r3-browse"||action==="shared-reading";
+const replyTag="r3-invite-reply-ready";
+const heardTag="r3-invite-heard";
+const sleep = (life:LifeConfig,person:Person) => person.active.some(r=>life.actions[r.id]?.tags?.includes("sleep"));
+const inviteOf = (s:StoryState,c:Chain) => s.definitions[c.definition+"@"+c.version]?.nodes.invite?.offer;
+export const hasLiveInvitation=(s:StoryState,actor:string)=>Object.values(s.active).some(c=>
+  c.id.startsWith(contactPrefix)&&inviteOf(s,c)?.actors.includes(actor));
+const answer = (person:Person,m:Mind,story:StoryState,from:string,action:string,now:number) =>
+  ownWilling(person,direction(m,story,from),m.needs.company,shared(action)) -
+  Math.max(0,(person.traits.responsible??50)-50)*(minuteOfDay(now)>950?.55:.3) -
+  (m.focus?7:0) - (shared(action)?47:39);
+
+export const r3ChoiceRating:ChoiceRating = ({story,chain},rule) => {
+  if(!chain.id.startsWith(contactPrefix)||inviteOf(story,chain)?.actors[1]!==rule.actor) return undefined;
+  const ready=story.facts.findLast(f=>f.chain===chain.id && f.tag===replyTag && f.actors[0]===rule.actor);
+  return typeof ready?.data==="number"?ready.data:undefined;
+};
 
 export function socialIntentions(ctx:SimulationContext,m:Mind,w:ActionWorld,story:StoryState,rules:R3Config) {
   if(!rules.has("social")) return;
@@ -58,7 +76,7 @@ export function socialIntentions(ctx:SimulationContext,m:Mind,w:ActionWorld,stor
   }
 }
 
-export function maybeInvite(ctx:SimulationContext,m:Mind,w:ActionWorld,readStory:()=>StoryState,rules:R3Config) {
+export function maybeInvite(ctx:SimulationContext,m:Mind,w:ActionWorld,readStory:()=>StoryState,rules:R3Config,claims?:StoryHooks["claims"]) {
   if(!rules.has("social") || unavailable(w.config,w.person) || (w.person.attributes.energy??0)<24) return;
   const local=location(w.person);
   const minute=minuteOfDay(w.now);
@@ -72,19 +90,13 @@ export function maybeInvite(ctx:SimulationContext,m:Mind,w:ActionWorld,readStory
   if(!i?.target) return;
   const target=i.target;
   const other=lifeActor(ctx,target);
-  if(unavailable(w.config,other)) return;
+  if(sleep(w.config,other)||w.peerPlace(target)!==local) return;
   const story=readStory();
   if(Object.keys(story.active).length >= story.limits.active-1) return;
   if(Object.values(story.active).some(c=>c.id.startsWith(contactPrefix) &&
-    (c.slot?.actors.includes(m.actor) || c.slot?.actors.includes(target) ||
-      c.id.startsWith(contactPrefix+m.actor+"-") || c.id.startsWith(contactPrefix+target+"-")))) return;
+    inviteOf(story,c)?.actors.some(a=>a===m.actor||a===target))) return;
   const action=i.actions[0]!;
   const place=action==="r3-browse"?"bookstore":action==="shared-reading"?"library":local;
-  const returnMind=mindOf(ctx,target);
-  const reply=direction(returnMind,story,m.actor);
-  const score=ownWilling(other,reply,returnMind.needs.company,shared(action)) -
-    Math.max(0, (other.traits.responsible??50)-50) * (minute>950 ? .55:.3)
-    - (returnMind.focus?7:0);
   const initiator=i.strength-i.reservation*.47;
   const id=contactPrefix+m.actor+"-"+w.now+"-"+m.nextId;
   const latest=action==="r3-browse"?95:action==="shared-reading"?40:22;
@@ -94,8 +106,8 @@ export function maybeInvite(ctx:SimulationContext,m:Mind,w:ActionWorld,readStory
     ({on,next,tag,effects:[],observations:observed?observe(tag):[]});
   const acting=(actor:string,base:number)=>({actor,base,threshold:0,trait:"hobby",weight:0});
   const raw=json({id,version:1,size:"small",entry:"invite",deadline:latest+84,nodes:{
-    invite:{kind:"choice",start:0,end:1,importance:1,score:acting(m.actor,initiator-31),
-      consents:[acting(target,score-(shared(action)?47:39))],
+    invite:{kind:"choice",start:0,end:p.invitation.responseMinutes,importance:1,score:acting(m.actor,initiator-31),
+      conditions:[{type:"fact",tag:replyTag,withinChain:true}],consents:[acting(target,0)],
       offer:{actors:[m.actor,target],action,places:[place],earliest:2,latest},
       branches:[branch("accept","meet","r3-invite-accepted",true),branch("decline","failed","r3-invite-declined",true),
         branch("timeout","expired","r3-invite-expired",false)]},
@@ -104,11 +116,42 @@ export function maybeInvite(ctx:SimulationContext,m:Mind,w:ActionWorld,readStory
         branch("timeout","expired","r3-social-expired",false)]},
   }});
   applyStoryInput(w.config,ctx,{op:"register",request:id,id,definition:raw});
+  recordChainEvidence(w.config,ctx,id,m.actor,heardTag,{action,place},local,[m.actor,target],claims);
   i.chain=id; i.next=w.now+p.pause.considered*MINUTE;
   m.contact[target]=w.now+p.pause.offered*MINUTE;
   transition(ctx,i,"waiting","碰面时提出邀约，等对方作决定");
   ctx.note("r3.offer",{actor:m.actor,target,id,intention:i.id,place,action,own:initiator,
-    other:score,evidence:i.evidence,concern:i.reservation});
+    evidence:i.evidence,concern:i.reservation});
+  reconsiderLife(ctx,target,"r3-invitation-heard");
+}
+
+export function actOnInvitations(ctx:SimulationContext,m:Mind,w:ActionWorld,story:StoryState,claims?:StoryHooks["claims"]) {
+  for(const c of Object.values(story.active)){
+    if(!c.id.startsWith(contactPrefix)) continue;
+    const offer=inviteOf(story,c);
+    if(!offer?.actors.includes(w.actor)) continue;
+    const other=offer.actors.find(a=>a!==w.actor)!;
+    const here=location(w.person), facing=here!==null&&w.peerPlace(other)===here&&!sleep(w.config,lifeActor(ctx,other));
+    const notices=story.observations.filter(o=>o.observer===w.actor&&o.chain===c.id);
+    if(c.node==="invite" && offer.actors[1]===w.actor && w.now<c.origin+p.invitation.responseMinutes*MINUTE &&
+        notices.some(o=>o.tag===heardTag) && !story.facts.some(f=>f.tag===replyTag && f.chain===c.id)){
+      const score=answer(w.person,m,story,other,offer.action,w.now);
+      const divided=m.focus!==null && Math.abs(score)<p.invitation.hesitation;
+      if(facing&&!unavailable(w.config,w.person)&&!divided)
+        recordChainEvidence(w.config,ctx,c.id,w.actor,replyTag,score,here);
+      else if(w.now===c.origin) ctx.note("r3.reply-withheld",{actor:w.actor,chain:c.id,
+        reason:!facing?"没有当面答复的机会":divided?"还没有想好":"正在忙，先不答复"});
+    }else if(c.slot && c.slot.stage!=="actual" && notices.some(o=>o.tag==="r3-invite-accepted") &&
+      ((w.person.attributes.energy??50)<p.invitation.minimumEnergy || (w.person.attributes.satiety??50)<p.invitation.minimumSatiety)){
+      // The actor may withdraw before the visit starts. The partner only
+      // receives the withdrawal if they can actually hear it here.
+      const recipients=facing?[w.actor,other]:[w.actor];
+      recordChainEvidence(w.config,ctx,c.id,w.actor,"r3-invite-withdrawn",{by:w.actor},here,recipients,claims);
+      applyStoryInput(w.config,ctx,{op:"cancel",id:c.id,request:c.id+"-withdrawn"});
+      ctx.note("r3.withdrawal",{chain:c.id,actor:w.actor,notified:recipients,
+        reason:(w.person.attributes.energy??50)<p.invitation.minimumEnergy?"自己的精力已不足以赴约":"需要先解决吃饭"});
+    }
+  }
 }
 
 export function socialResults(ctx:SimulationContext,m:Mind,w:ActionWorld,story:StoryState,rules:R3Config) {
@@ -123,11 +166,12 @@ export function socialResults(ctx:SimulationContext,m:Mind,w:ActionWorld,story:S
     const peer=party.find(a=>a!==w.actor)!;
     if(observation.tag==="r3-invite-accepted"){
       const i=Object.values(m.intentions).find(i=>i.chain===c.id);
-      if(i) transition(ctx,i,"committed","双方接受，等待现场条件");
+      if(i) { i.agreedUntil=c.slot?.end??c.deadline; transition(ctx,i,"committed","双方接受，等待现场条件"); }
       else {
         const agreement=propose(ctx,m,"connect","自己同意赴约",66,[def!.nodes.invite!.offer!.action],
           {target:peer,evidence:observation.id});
-        if (agreement && !agreement.chain) { agreement.chain=c.id; transition(ctx,agreement,"committed","自己接受了对方的邀约"); }
+        if (agreement && !agreement.chain) { agreement.chain=c.id; agreement.agreedUntil=c.slot?.end??c.deadline;
+          transition(ctx,agreement,"committed","自己接受了对方的邀约"); }
       }
       continue;
     }
@@ -162,9 +206,14 @@ export function socialResults(ctx:SimulationContext,m:Mind,w:ActionWorld,story:S
     if(chain?.slot?.stage==="actual") transition(ctx,i,"executing","双方到场，活动实际开始");
     if(!chain && story.archive[i.chain]){
       const status=story.archive[i.chain]!.status;
+      const heard=story.observations.some(o=>o.observer===w.actor&&o.chain===i.chain&&o.tag==="r3-invite-withdrawn");
+      if(status==="canceled"&&!heard&&w.now<(i.agreedUntil??i.until)) continue;
       i.next=w.now+(status==="completed"?p.pause.met:p.pause.declined)*MINUTE;
-      transition(ctx,i,status==="completed"?"completed":status==="expired"?"expired":"failed",
-        status==="completed"?"双方实际完成了活动":"约定没有完成");
+      transition(ctx,i,status==="completed"?"completed":status==="expired"||status==="canceled"&&!heard?"expired":
+        status==="canceled"?"abandoned":"failed",
+        status==="completed"?"双方实际完成了活动":status==="canceled"?
+          (heard?"已得知取消，未赴约":"约定时段已过，没有见面"):
+          status==="expired"&&i.agreedUntil===undefined?"没有等到答复":"约定没有完成");
     }
   }
 }

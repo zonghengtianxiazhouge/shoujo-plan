@@ -5,21 +5,26 @@ import { castIds } from "../../src/content/town/cast.ts";
 import { mechanisms } from "../../src/r3/types.ts";
 import { decodeCandidate, submitCognitive, ticket } from "../../src/r3/runtime.ts";
 import { townStart } from "../../src/content/town/simulation.ts";
+import { installStudyFixture } from "./study-fixture.mjs";
 
-const [profile,output,countArg="8",seedArg=String(townStart.seed),offsetArg="0"] = process.argv.slice(2);
+const [profile,output,countArg="8",seedArg=String(townStart.seed),offsetArg="0",daysArg="3",scenario="natural"] = process.argv.slice(2);
 const models={luna:{model:"gpt-6-luna",effort:"high"}, sol:{model:"gpt-6.2-sol",effort:"low"}, medium:{model:"gpt-6.2-sol",effort:"medium"}};
-const preset=models[profile], count=Number(countArg), seed=Number(seedArg), offset=Number(offsetArg);
+const preset=models[profile], count=Number(countArg), seed=Number(seedArg), offset=Number(offsetArg), days=Number(daysArg);
 if(!preset || !output || !Number.isSafeInteger(count) || count<1 || count>16 ||
-  !Number.isSafeInteger(seed) || seed<0 || !Number.isSafeInteger(offset) || offset<0 || offset>7*24)
-  throw Error("用法：node research/r3/live.mjs <luna|sol|medium> <新目录> [1–16] [种子] [开始采样的虚拟小时]");
+  !Number.isSafeInteger(seed) || seed<0 || !Number.isSafeInteger(offset) || offset<0 || offset>7*24||
+  !Number.isSafeInteger(days)||days<1||days>14||!["natural","setback"].includes(scenario))
+  throw Error("用法：node research/r3/live.mjs <luna|sol|medium> <新目录> [1–16] [种子] [开始采样的虚拟小时] [天数 1–14] [natural|setback]");
 const key=process.env.OPENAI_API_KEY;
 if(!key) throw Error("缺少 OPENAI_API_KEY");
 const out=resolve(output);
 await mkdir(out);
-const def=officialTown({r3:mechanisms}), enhanced=def.start(seed,true), control=def.start(seed,true);
+const def=officialTown({r3:mechanisms});
+const deliver=scenario==="setback"?installStudyFixture(def):null;
+const enhanced=def.start(seed,true), control=def.start(seed,true);
 const HOUR=3600000, opening=enhanced.nowMs;
 enhanced.advanceVirtual(offset*HOUR);control.advanceVirtual(offset*HOUR);
-const start=enhanced.nowMs, end=start+72*HOUR;
+if(deliver){deliver(enhanced,61);deliver(control,61);}
+const start=enhanced.nowMs, end=start+24*days*HOUR;
 const considered=new Set();
 const records=[];
 const note=(file,x)=>appendFile(join(out,file),JSON.stringify(x)+"\n");
@@ -31,7 +36,8 @@ const schema={type:"json_schema",name:"r3_candidate",strict:true,schema:{
   properties:{ref:{type:"string"}, motive:{type:"string",enum:["repair","study","explore","rest","share","defer"]},
     strength:{type:"string",enum:["low","moderate","strong"]},reason:{type:"string"},steps:{type:"array",items:{type:"string"}}},
 }};
-await writeFile(join(out,"manifest.json"),JSON.stringify({preset,seed,opening,offset,start,until:end,budget:count}));
+await writeFile(join(out,"manifest.json"),JSON.stringify({preset,ruleset:enhanced.snapshot().world.ruleset,seed,opening,offset,start,until:end,budget:count,
+  ...(deliver?{assessment:61}:{})}));
 let failures=0, calls=0;
 while(!enhanced.ended && enhanced.nowMs<end){
   for(const actor of castIds){

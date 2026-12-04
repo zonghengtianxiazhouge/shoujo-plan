@@ -21,6 +21,8 @@ import type { InteractionOptions } from "../interaction/types.ts";
 import { mioCorpusV1, mioCorpusV2, mioDossierV1 } from "../content/town/mio-language.ts";
 import { configure, setup } from "../r3/config.ts";
 import { assertR3Restore, installR3, makePlanning, playerIntent } from "../r3/runtime.ts";
+import { r3ChoiceRating } from "../r3/social.ts";
+import { observeSchoolFeedback } from "../r3/education.ts";
 import type { Mechanism } from "../r3/types.ts";
 
 export function officialTown({languageRevision=2,r3,...experiment}:
@@ -47,6 +49,9 @@ export function officialTown({languageRevision=2,r3,...experiment}:
     shelf:{actor:"shiori",action:"shop-display",place:"bookstore"}, park:{actor:"chinatsu",action:"park-run",place:"park"}};
   options.storyPlanner = townStoryPlanner(life);
   Object.assign(options.claims,plannerClaims(options.storyPlanner));
+  if(rules) Object.assign(options.claims,{"r3-invite-heard":"碰面时听到了邀约","r3-invite-accepted":"双方都同意了",
+    "r3-invite-withdrawn":"得知约定已经取消","r3-invite-declined":"这次邀约没有应下",
+    "r3-social-completed":"与对方一起完成了约好的活动","study-setback":"练习反馈有几道题没有掌握"});
   options.stories = {
     "check-groceries":invite({id:"plan-groceries",action:"staples",place:"supermarket",actors:["lead"],
       start:965,latest:1200,interest:"budget",base:14}),
@@ -56,8 +61,13 @@ export function officialTown({languageRevision=2,r3,...experiment}:
   options.offers.read = invite({id:"read-with-player",action:"library-read",place:"library",actors:["lead"],
     start:0,latest:1350,interest:"detective",base:33});
   const def = createDivineInteraction({life,options,stories:{opening,initial,daily,review:reviewPersonalGoals,
-    ...(rules?{planning:makePlanning(rules)}:{}),
-    activity(ctx,life,change,publish) { observeTown(ctx,life,change,publish); observePersonalAction(ctx,life,change,publish); },
+    ...(rules?{planning:observer=>makePlanning(rules,observer)}:{}),
+    ...(rules?.has("social")?{choiceRating:r3ChoiceRating}:{}),
+    activity(ctx,life,change,publish) {
+      observeTown(ctx,life,change,publish);
+      observePersonalAction(ctx,life,change,publish);
+      if(rules?.has("attention")) observeSchoolFeedback(change,publish);
+    },
     externalDefinition(d) { guardPersonalDefinition(d); crisisInputGuards.externalDefinition?.(d); },
     externalInput(raw) {
       if (rules && typeof raw==="object" && raw && !Array.isArray(raw) &&

@@ -10,7 +10,7 @@ export type Concern = { ref: string; tag: string; label: string; at: number; str
 export type Intention = { id: string; owner: string; motive: Motive; goal: string; evidence: string | null;
   need: Axis | null; target: string | null; concern: string | null; actions: string[]; strength: number; reservation: number;
   created: number; until: number; updated: number; next: number; stage: Stage; reason: string; cursor: number;
-  skill: string | null; sequence: boolean; chain: string | null; started: number | null };
+  skill: string | null; sequence: boolean; chain: string | null; started: number | null; agreedUntil?: number };
 export type Skill = { id: string; source: "experience" | "observation" | "guidance" | "reflection"; evidence: string;
   attempts: number; successes: number; failures: number; consecutiveFailures: number; last: number;
   result: string; familiar: number; stage: "known" | "tried" | "mastered" | "fluent" | "retired";
@@ -23,11 +23,13 @@ export type CognitiveTicket = { actor: string; timeline: string; at: number; unt
   persona: string[]; setting: { place: string | null; energy: number; focus: string | null; observedPeer: string | null; actions:string[] };
   evidence: { ref: string; label: string; motive: Motive }[];
   components: {action:string;label:string}[] };
+export type StudyEvidence = { action:string; at:number; serial:number; repetitions:number };
 export type Mind = { version: 1; actor: string; at: number | null; nextId: number;
   needs: Record<Axis, number>; drivers: Record<Axis, string>;
   concerns: Record<string, Concern>; focus: string | null; focusAt: number; background: string[];
   acknowledged: number; cursor: number; appraisal: { evidence: string; value: number; motive: Motive; at: number } | null;
   intentions: Record<string, Intention>; skills: Record<string, Skill>; relations: Record<string, Relation>;
+  study: { independent?:StudyEvidence; guided?:StudyEvidence };
   contact: Record<string, number>; nearby: string[]; model: { ticket: CognitiveTicket; candidate: CognitiveCandidate; at: number; applyUntil:number } | null;
 };
 export const terminal = new Set<Stage>(["completed","failed","abandoned","expired"]);

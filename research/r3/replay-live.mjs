@@ -4,6 +4,7 @@ import { officialTown } from "../../src/app/town-session.ts";
 import { reconsiderLife } from "../../src/life/runtime.ts";
 import { mechanisms } from "../../src/r3/types.ts";
 import { decodeCandidate, submitCognitive, ticket } from "../../src/r3/runtime.ts";
+import { installStudyFixture } from "./study-fixture.mjs";
 
 const [dir,out]=process.argv.slice(2);
 if(!dir || !out) throw Error("用法：node research/r3/replay-live.mjs <实际调用目录> <对照输出文件>");
@@ -14,12 +15,15 @@ const decodeRows=x=>x.trim().split("\n").filter(Boolean).map(JSON.parse);
 const calls=decodeRows(await read("calls.jsonl"));
 const real=calls.filter(x=>x.program?.status==="accepted");
 const def=officialTown({r3:mechanisms});
+const deliver=manifest.assessment===undefined?null:installStudyFixture(def);
 def.registry.registerBehavior({id:"r3.lab-wake",run(ctx,actor){
   if(typeof actor!=="string"||!Object.hasOwn(def.config.life.actors,actor)) throw Error("留出实验唤醒角色不合法");
   reconsiderLife(ctx,actor,"r3-cognitive-candidate");
 }});
 const baseline=def.start(manifest.seed,true), matched=def.start(manifest.seed,true), replay=def.start(manifest.seed,true);
+if(manifest.ruleset&&manifest.ruleset!==replay.snapshot().world.ruleset) throw Error("请在记录所用的规则版本重放");
 const engines=[baseline,matched,replay];
+if(deliver) for(const e of engines){e.advanceVirtual(manifest.start-e.nowMs);deliver(e,manifest.assessment);}
 for(const x of real){
   for(const e of engines) if(!e.ended)e.advanceVirtual(x.at-e.nowMs);
   for(const e of [matched,replay]) if(e.ended) throw Error("模型时间线提前结束");

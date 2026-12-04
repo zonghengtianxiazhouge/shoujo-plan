@@ -7,7 +7,7 @@ import { stateOf } from "../interaction/state.ts";
 import { HOUR, MINUTE } from "../life/types.ts";
 import type { Fact } from "../life/types.ts";
 import type { StoryState } from "../story/types.ts";
-import { concernRules, methods, motiveNeed, parameters as p, resolutionTags } from "./config.ts";
+import { concernRules, methods, motiveNeed, parameters as p, resolutionTags, studyApproach } from "./config.ts";
 import type { R3Config } from "./config.ts";
 import { terminal } from "./types.ts";
 import type { Concern, Intention, Mind, Motive, Skill, Stage } from "./types.ts";
@@ -19,7 +19,7 @@ export const clamp = (n:number,low=0,high=100) => Math.min(high,Math.max(low,n))
 export const initialMind = (actor:string):Mind => ({
   version:1, actor, at:null, nextId:0, needs:{...p.baseline}, drivers:{company:"开局基准",variety:"开局基准",strain:"开局基准"},
   concerns:{}, focus:null, focusAt:0, background:[], acknowledged:0, cursor:0, appraisal:null,
-  intentions:{}, skills:{}, relations:{}, contact:{}, nearby:[], model:null,
+  intentions:{}, skills:{}, relations:{}, study:{}, contact:{}, nearby:[], model:null,
 });
 
 /** Travel, conversation or a future R4 retrieval may cue an already known concern.
@@ -162,6 +162,15 @@ export function discover(ctx:SimulationContext,m:Mind,w:ActionWorld,story:StoryS
 
 export function consequences(ctx:SimulationContext,m:Mind,w:ActionWorld,facts:readonly Fact[],rules:R3Config) {
   for(const fact of facts) {
+    if(rules.has("attention")&&fact.phase==="complete"){
+      const approach=studyApproach(fact.action);
+      if(approach){
+        const old=m.study[approach];
+        const repeated=old && w.now-old.at<p.education.evidenceDays*24*HOUR ? old.repetitions:0;
+        m.study[approach]={action:fact.action,at:w.now,serial:fact.serial,repetitions:Math.min(repeated+1,p.education.maxRepetitions)};
+        ctx.note("r3.study-experience",{actor:w.actor,approach,...m.study[approach]});
+      }
+    }
     if(rules.has("needs") && fact.phase==="complete"){
       const def=w.config.actions[fact.action]!;
       const relief=(def.phases??[]).reduce((sum,phase)=>sum+(phase.mood?.joy??0),0);

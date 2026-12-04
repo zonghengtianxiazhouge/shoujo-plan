@@ -11,6 +11,8 @@ export const parameters = {
   score: { intent: .41, skill: .41, maxSkillBonus: 14, maxPersonal: 56, spareCash: 80, modelHours: 3 },
   limits: { concerns: 9, intentions: 18 },
   attentionCue: { bonus:16, validMinutes:60 },
+  invitation: { responseMinutes:12, minimumEnergy:24, minimumSatiety:20, hesitation:5 },
+  education: { expectedKnowledge:66, presentHours:30, evidenceDays:18, ownEvidence:25, guidedEvidence:35, maxRepetitions:4 },
 } as const;
 export type R3Config = ReadonlySet<Mechanism>;
 export function configure(rules: readonly Mechanism[]): R3Config {
@@ -18,7 +20,7 @@ export function configure(rules: readonly Mechanism[]): R3Config {
   return new Set(rules);
 }
 export function setup(life: LifeConfig, rules: R3Config) {
-  life.id += ".r3-v1-" + mechanisms.map(k=>rules.has(k)?"1":"0").join("");
+  life.id += ".r3-v2-" + mechanisms.map(k=>rules.has(k)?"1":"0").join("");
   const social = {minutes:12,channels:["body","speech"],tags:["awake"],interrupt:{minMinutes:6,commitment:12}};
   life.actions["r3-chat"] = {...social,label:"和同学闲聊一会儿"};
   life.actions["r3-browse"] = {...social,label:"结伴逛书店",minutes:22,place:"bookstore",exact:true,facility:"shelves"};
@@ -46,6 +48,7 @@ export const concernRules: Record<string, {label:string; strength:number; motive
   "campus-incident":{label:"再次经历了起哄与分组排斥",strength:64,motive:"connect"},
   "opening-grades":{label:"老师反馈最近成绩下滑",strength:48,motive:"study"},
   "school-lag":{label:"发现积下的课与作业还没跟上",strength:52,motive:"study"},
+  "study-setback":{label:"练习反馈显示，还有几道题没有掌握",strength:61,motive:"study"},
   "project-chi":{label:"小组作业未交齐，在课上被问及分工",strength:37,motive:"study"},
   "project-rina":{label:"自己的分工没完成，小组受批评时被指出",strength:47,motive:"study"},
   "project-overload":{label:"自己承担了额外的小组作业",strength:45,motive:"study"},
@@ -56,3 +59,5 @@ export const concernRules: Record<string, {label:string; strength:number; motive
 export const resolutionTags: Record<string,Motive> = {
   "friend-heard":"repair","studies-steady":"study","budget-steady":"economize","campus-safe":"connect",
 };
+export const studyApproach=(action:string) => action==="tutoring" ? "guided" :
+  action==="homework"||action==="library-study" ? "independent" : null;

@@ -5,7 +5,9 @@ import { lifeActor } from "../life/runtime.ts";
 import { HOUR, MINUTE } from "../life/types.ts";
 import { chooseSlot, queryValue } from "./queries.ts";
 import type { QueryWorld } from "./queries.ts";
-import type { Appointment, Check, Lock, Node, Query, Slot } from "./types.ts";
+import type { Appointment, Check, Lock, Node, Query, Score, Slot } from "./types.ts";
+
+export type ChoiceRating = (world:QueryWorld, rule:Score) => number | undefined;
 
 export type Proposal = { kind: "wait"; at: number; reasons: string[] }
   | { kind: "branch"; on: string; reasons: string[]; evidence: string[]; score?: number; slot?: Slot }
@@ -50,7 +52,7 @@ function nextOffer(w:QueryWorld, offer:Appointment, perform:Node):Appointment {
   return {actors,action,places,earliest:earliest+shift,latest:Math.min(latest+shift,perform.end-1)};
 }
 
-export function evaluate(w: QueryWorld, node: Node): Proposal {
+export function evaluate(w: QueryWorld, node: Node, rating?:ChoiceRating): Proposal {
   const now = w.ctx.nowMs;
   const end = nodeEnd(w, node);
   const reasons: string[] = [];
@@ -84,9 +86,9 @@ export function evaluate(w: QueryWorld, node: Node): Proposal {
     const proposal = node.offer && target ? chooseSlot(w, nextOffer(w,node.offer,target), Math.max(now, time(w, target.start))) : null;
     const ratings = [s, ...(node.consents ?? [])].map((rule) => {
       const person = lifeActor(w.ctx, rule.actor);
-      const value = rule.base + (person.traits[rule.trait] ?? 0) * rule.weight +
-        (rule.other ? (w.story.relationships[rule.actor]?.[rule.other] ?? 0) * (rule.relationWeight ?? 0) : 0) -
-        (proposal?.slot?.cost ?? 0);
+      const raw = rating?.(w,rule) ?? (rule.base + (person.traits[rule.trait] ?? 0) * rule.weight +
+        (rule.other ? (w.story.relationships[rule.actor]?.[rule.other] ?? 0) * (rule.relationWeight ?? 0) : 0));
+      const value = raw - (proposal?.slot?.cost ?? 0);
       return { actor: rule.actor, value, willing: value >= rule.threshold };
     });
     const score = ratings[0]!.value;
