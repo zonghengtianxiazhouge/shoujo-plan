@@ -1,0 +1,53 @@
+<!doctype html><html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>少女计划 · 对白质量试玩</title>
+<style>
+body{margin:0;background:#f6f2e9;color:#24362e;font:16px/1.65 system-ui,sans-serif}main{max-width:750px;padding:38px 18px;margin:auto}
+small,p,.sub,summary{color:#4e6356}h1{font-size:clamp(30px,7vw,51px);line-height:1.1;margin:.21em 0}
+label{display:block}button,select,textarea{font:inherit;color:inherit;background:#fffdf7;border:1px solid #7b8e81;border-radius:6px;padding:6px 9px}
+button{cursor:pointer}button:disabled{opacity:.65;cursor:wait}textarea{display:block;width:100%;box-sizing:border-box;margin:6px 0 10px}
+button.primary{background:#28513d;color:white}.row{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:14px 0}
+article{border-left:3px solid #a08c65;background:#fffcf4;white-space:pre-wrap;overflow-wrap:anywhere;margin:10px 0;padding:.65em .9em}
+article.you{border-left-color:#849c89;background:#ecf0e7}summary{cursor:pointer}.sub,details{font-size:.9em}details{padding:.3rem 0}
+details p{white-space:pre-wrap;overflow-wrap:anywhere}
+</style></head><body><main>
+<small>少女计划 · R2-Polish 隔离试玩</small><h1>和澪说说话</h1><p id="guide">每档保留独立的来回。只把最后选用的对白写入实验小镇。</p>
+<div class="row"><label>表达 <select id="env"><option value="P">P · 直接角色扮演</option><option value="G">G · 游戏路径 B</option></select></label>
+<label>处理 <select id="quality"><option value="combo">按需润色</option><option value="none">只保留安全检查</option></select></label>
+<button type="button" id="next">到明天</button></div>
+<form id="chat"><label for="text">你想说的话</label><textarea id="text" rows="3" maxlength="500" required></textarea>
+<button class="primary" id="send">说给澪听</button></form><p id="status" role="status"></p>
+<section id="messages" aria-label="往来"></section>
+</main><script>
+const $=id=>document.getElementById(id),maps=new Map(),key=()=>$("env").value+"-"+$("quality").value;
+function block(tag,value,cls){const e=document.createElement(tag);e.textContent=value;if(cls)e.className=cls;return e;}
+function draw(){
+ $("messages").replaceChildren();
+ for(const row of (maps.get(key())??[]).toReversed()){
+   const group=block("section","");
+   group.append(block("article","你："+row.input,"you"));
+   group.append(block("article",row.text?"澪："+row.text:row.delivery==="silence"?"澪没开口。":"这句话未送达。"));
+   const d=block("details","");d.append(block("summary","看原稿与取舍"));
+   d.append(block("p","原稿："+(row.raw??"无原稿")+"\n润色："+(row.polished??"未生成")+"\n结果："+(row.reason??row.delivery),"sub"));
+   for(const f of (row.findings??[]).filter(f=>f.severity!=="offline"))
+    d.append(block("p",f.rule+"｜"+f.span+"："+f.evidence,"sub"));
+   group.append(d);$("messages").append(group);
+ }
+}
+async function act(path){
+ const input=$("text").value,id=key();
+ $("status").textContent=path==="/turn"?"等澪接话……":"在翻日历……";
+ for(const q of ["send","next","env","quality"])$(q).disabled=true;
+ try{
+  const res=await fetch(path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({text:input,env:$("env").value,quality:$("quality").value})});
+  const data=await res.json();if(!res.ok)throw Error(data.error);
+  if(path==="/turn"){maps.set(id,[...(maps.get(id)??[]),{...data,input}]);$("text").value="";draw();$("status").textContent="";}
+  else $("status").textContent="到了第二天。";
+ }catch(e){$("status").textContent=e.message;}
+ finally{for(const q of ["send","next","env","quality"])$(q).disabled=false;}
+}
+$("env").onchange=$("quality").onchange=draw;
+$("chat").onsubmit=e=>{e.preventDefault();act("/turn");};
+$("next").onclick=()=>act("/tomorrow");
+fetch("/mode").then(r=>r.json()).then(v=>{if(v.mode==="demo")$("guide").textContent="离线演示：固定回包，只检查润色和送达流程。";});
+</script></body></html>
