@@ -12,3 +12,10 @@ test("Save As helper identifies the official prefilled name and never commits be
  assert.match(script,/Exact QA file name did not round-trip; refusing commit/);
  assert.doesNotMatch(script,/\bSendKeys\b|\bSet-Clipboard\b|\bGet-Clipboard\b/);
 });
+test("native export cannot commit to an unverified directory or overwrite; diagnostics examine only controlled names",async()=>{
+ const [s,m]=await Promise.all([content("../verify/dialog.ps1"),content("../verify/manual-json-observation.mjs")]);
+ assert.ok(s.includes("navigatePrivate $h")&&s.includes("Private destination not confirmed; refusing to save")&&s.includes("refusing overwrite"));
+ assert.ok(s.indexOf("stage 'verified-private-directory-and-native-official-basename'")<s.indexOf("stage 'click-owned-idok'"));
+ assert.ok(m.includes("native-save-")&&m.includes("possibleDoubleExtension")&&m.includes("parseErrorType")&&m.includes("rendererSaveStatus"));
+ assert.doesNotMatch(m,/readdir|Get-ChildItem/);
+});

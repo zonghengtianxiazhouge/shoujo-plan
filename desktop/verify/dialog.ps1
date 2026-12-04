@@ -12,13 +12,18 @@ stage 'started'
 stage 'owner-probe-ready'
 $expected=switch($Kind){'grant'{'模型服务授权'} 'open'{'读取 JSON 文件'} default{'导出 JSON 文件'}}
 if($Kind -eq 'grant' -and $Path -notmatch '^http://127\.0\.0\.1:[1-9]\d{0,4}/v1$'){throw 'Invalid loopback QA model'}
-if($Kind -in @('open','save') -and (![IO.Path]::IsPathRooted($Path) -or [IO.Path]::GetExtension($Path) -ne '.json' -or [IO.Path]::GetFileName($Path) -notmatch '^(load|save)-[a-f0-9-]{36}\.json$')){throw 'Not an isolated QA save'}
 if($Kind -in @('open','save')){
- $privateDir=[IO.Path]::GetDirectoryName([IO.Path]::GetFullPath($Path))
- $privateParent=[G0Owned]::LongExistingPath([IO.Path]::GetDirectoryName($privateDir))
+ if(![IO.Path]::IsPathRooted($Path) -or [IO.Path]::GetExtension($Path) -ne '.json'){throw 'Refusing a non-local QA file'}
+ $privateDir=[IO.Path]::GetDirectoryName([IO.Path]::GetFullPath($Path));$leaf=[IO.Path]::GetFileName($Path)
+ $root=$privateDir
+ if($Kind -eq 'save'){
+  if($leaf -ceq '少女计划-朝仓澪存档.json' -and [IO.Path]::GetFileName($privateDir) -match '^native-save-[a-z0-9]+$'){
+   $root=[IO.Path]::GetDirectoryName($privateDir)
+  }elseif($leaf -notmatch '^save-[a-f0-9-]{36}\.json$'){throw 'Wrong private export target'}
+ }elseif($leaf -notmatch '^load-[a-f0-9-]{36}\.json$'){throw 'Wrong private import fixture'}
+ $privateParent=[G0Owned]::LongExistingPath([IO.Path]::GetDirectoryName($root))
  $systemTemp=[G0Owned]::LongExistingPath([IO.Path]::GetTempPath())
- if($privateParent -ine $systemTemp -or
-    [IO.Path]::GetFileName($privateDir) -notmatch '^shoujo-g0-[a-z0-9]+$'){throw 'Refusing an unexpected QA destination'}
+ if($privateParent -ine $systemTemp -or [IO.Path]::GetFileName($root) -notmatch '^shoujo-g0-[a-z0-9]+$'){throw 'Refusing an unexpected QA destination'}
  if(($Kind -eq 'open') -ne [IO.File]::Exists($Path)){throw 'Unexpected QA file existence'}
 }
 # The product supplies this precise default for manual export. Windows Save As
@@ -30,14 +35,6 @@ $saveDefaults=@('少女计划-朝仓澪存档.json','少女计划-朝仓澪存�
 function defaultNative($hw){
  foreach($name in $saveDefaults){if([G0Owned]::HasExactFileName($hw,$name)){return $true}}
  return $false
-}
-function prefilledUI($node){
- try{
-  $vp=$node.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern)
-  if(!$vp -or $vp.Current.IsReadOnly){return $false}
-  $name=$vp.Current.Value
-  return [bool]($saveDefaults -contains $name)
- }catch{return $false}
 }
 function nativeSaveEdit($children){
  foreach($cl in @('Edit','RichEdit','ComboBox','ComboBoxEx32')){
@@ -51,32 +48,79 @@ function nativeSaveEdit($children){
  }
  return [IntPtr]::Zero
 }
-function saveUiEdit($root){
- if(!$root){return $null}
- # One provider query for the exact controlled prefill, not repeated scans of
- # the potentially very large Shell namespace or individual UIA controls.
- $v=[System.Windows.Automation.ValuePattern]::ValueProperty
- $names=[System.Windows.Automation.OrCondition]::new((prop $v $saveDefaults[0]),(prop $v $saveDefaults[1]))
- $kinds=[System.Windows.Automation.OrCondition]::new((prop $ae::ControlTypeProperty $ct::Edit),(prop $ae::ControlTypeProperty $ct::ComboBox))
- $query=[System.Windows.Automation.AndCondition]::new($kinds,$names)
- $node=$root.FindFirst($scope::Descendants,$query)
- if($node -and (prefilledUI $node)){stage 'matched-uia-default-editable';return $node}
- return $null
+function addressAncestor($el,$dialog){
+ for($i=0;$i -lt 12 -and $el -ne [IntPtr]::Zero -and $el -ne $dialog;$i++){
+  if([G0Owned]::Class($el) -in @('Address Band Root','Breadcrumb Parent','AddressEditBox','TravelBand')){return $true}
+  $el=[G0Owned]::GetParent($el)
+ }
+ return $false
 }
-function focusKnownFilename($h,$children){
- if($script:triedNameMnemonic -or ![G0Owned]::Owned($h,$GamePid)){return}
- foreach($c in $children){
-  if([G0Owned]::Class($c) -ne 'Static'){continue}
-  $label=[G0Owned]::ControlText($c)
-  if($label -match '^(?:File &name|文件名\s*\([&]N\))\s*[:：]?$'){
-   $script:triedNameMnemonic=$true;stage 'focus-owned-filename-mnemonic'
-   $null=[G0Owned]::PostMessageW($h,0x106,[IntPtr]0x6e,[IntPtr]0x20310001);break
+function isPrivateDir([string]$value){
+ try{
+  if([string]::IsNullOrWhiteSpace($value) -or ![IO.Path]::IsPathRooted($value)){return $false}
+  return [G0Owned]::LongExistingPath($value) -ieq [G0Owned]::LongExistingPath($privateDir)
+ }catch{return $false}
+}
+function breadcrumbPrivate($dialog){
+ foreach($c in [G0Owned]::Children($dialog)){
+  if([G0Owned]::Class($c) -notin @('ToolbarWindow32','Breadcrumb Parent','Address Band Root') -or !(addressAncestor $c $dialog)){continue}
+  $hint=[G0Owned]::Title($c)
+  if($hint -match '^(?:Address|地址)\s*[:：]\s*(.+)$'){if(isPrivateDir $Matches[1]){return $true}}
+  if(isPrivateDir $hint){return $true}
+ }
+ return $false
+}
+function addressField($dialog){
+ $focused=[G0Owned]::FocusedChild($dialog)
+ if($focused -ne [IntPtr]::Zero -and [G0Owned]::Class($focused) -eq 'Edit' -and (addressAncestor $focused $dialog)){return $focused}
+ foreach($c in [G0Owned]::Children($dialog)){
+  if([G0Owned]::Class($c) -eq 'Edit' -and [G0Owned]::IsWindowVisible($c) -and (addressAncestor $c $dialog)){return $c}
+ }
+ return [IntPtr]::Zero
+}
+function activateAddress($dialog){
+ if(![G0Owned]::Owned($dialog,$GamePid) -or ![G0Owned]::IsWindowEnabled($dialog)){return [IntPtr]::Zero}
+ $a=addressField $dialog;if($a -ne [IntPtr]::Zero){return $a}
+ $null=[G0Owned]::AddressShortcut($dialog)
+ for($i=0;$i -lt 8;$i++){Start-Sleep -Milliseconds 85;$a=addressField $dialog;if($a -ne [IntPtr]::Zero){return $a}}
+ # The shell can ignore an accelerator posted to the system dialog. Activate
+ # this dialog's actual breadcrumb/address toolbar, never global coordinates.
+ foreach($bar in [G0Owned]::Children($dialog)){
+  if([G0Owned]::Class($bar) -ne 'ToolbarWindow32' -or !(addressAncestor $bar $dialog)){continue}
+  if([G0Owned]::ActivateAddressToolbar($dialog,$bar)){
+   stage 'activate-verified-address-toolbar'
+   for($i=0;$i -lt 8;$i++){Start-Sleep -Milliseconds 85;$a=addressField $dialog;if($a -ne [IntPtr]::Zero){return $a}}
   }
  }
+ return [IntPtr]::Zero
+}
+function navigatePrivate($dialog){
+ # Change the address bar, NEVER commit a Save action to navigate a folder. It
+ # may be a DOS 8.3 spelling on this runner. No unrelated HWND or global input.
+ if(breadcrumbPrivate $dialog){stage 'verified-current-private-folder-from-breadcrumb';return $true}
+ stage 'activate-owned-address-bar';$address=activateAddress $dialog
+ if($address -eq [IntPtr]::Zero){stage 'address-edit-unavailable';return $false}
+ if(!(isPrivateDir ([G0Owned]::ControlText($address)))){
+  if(![G0Owned]::TypeInEdit($address,$privateDir) -or !(isPrivateDir ([G0Owned]::ControlText($address)))){stage 'address-edit-did-not-roundtrip';return $false}
+  stage 'typed-private-address-with-edit-notifications'
+  if(![G0Owned]::ConfirmEdit($address)){stage 'address-enter-not-dispatched';return $false}
+  # Observe actual navigation: prior edit disappears/loses focus OR the
+  # independent breadcrumb exposes the requested Windows canonical location.
+  $navigated=$false
+  for($i=0;$i -lt 30;$i++){
+   Start-Sleep -Milliseconds 85
+   if(breadcrumbPrivate $dialog){stage 'verified-current-private-folder-from-breadcrumb';return $true}
+   if(![G0Owned]::IsWindowVisible($address) -or [G0Owned]::FocusedChild($dialog) -ne $address){$navigated=$true;break}
+  }
+  if(!$navigated){stage 'address-navigation-not-observed';return $false}
+ }
+ $check=activateAddress $dialog
+ if($check -ne [IntPtr]::Zero -and (isPrivateDir ([G0Owned]::ControlText($check)))){stage 'verified-selected-private-folder-by-reopened-address';return $true}
+ stage 'selected-private-folder-unverified';return $false
 }
 function noteControlShape($children){
  $bits=@(foreach($c in $children){$cl=[G0Owned]::Class($c)
-  if($cl -match '^(?:Edit|RichEdit[\w.]*|ComboBox(?:Ex32)?|DirectUIHWND)$' -and [G0Owned]::IsWindowVisible($c)){
+  if($cl -match '^(?:Edit|RichEdit[\w.]*|ComboBox(?:Ex32)?|DirectUIHWND|Breadcrumb Parent|Address Band Root|ToolbarWindow32)$' -and [G0Owned]::IsWindowVisible($c)){
    $id=[G0Owned]::GetDlgCtrlID($c);$parentId=[G0Owned]::GetDlgCtrlID([G0Owned]::GetParent($c));$cl+':'+$id+':p'+$parentId
   }
  })
@@ -117,26 +161,36 @@ do {
     foreach($c in $children){
      if([G0Owned]::Class($c) -eq 'Button' -and [G0Owned]::GetDlgCtrlID($c) -eq 1 -and [G0Owned]::IsWindowVisible($c) -and [G0Owned]::Owned($c,$GamePid)){$accept=$c;break}
     }
-    if($ne -ne [IntPtr]::Zero -and [G0Owned]::Owned($ne,$GamePid)){
-     stage 'file-name-edit-native'
-     $verified=[G0Owned]::SetFileName($ne,$Path)
-    }else{$verified=$false}
-    if(!$verified -and $Kind -eq 'save'){
-     # Native controls can be lazy. Prefer the label's real mnemonic and allow
-     # two native-only passes before our ONE bounded external UIA attempt.
-     focusKnownFilename $h $children
-     $script:savePasses++
-     if($script:savePasses -lt 3){$last='Waiting for native File name editor';continue}
+    if($Kind -eq 'save'){
+     if(!$script:selectedPrivate){
+      $script:selectedPrivate=navigatePrivate $h
+      if(!$script:selectedPrivate){$last='Private destination not confirmed; refusing to save';$deadline=[datetime]::UtcNow;break}
+     }
+     # Destination is now independently verified. Use the product's real suggested
+     # name, not WM_SETTEXT. If navigation cleared the edit, restore ONLY the known
+     # name using actual edit notifications in the exact validated filename widget.
+     $children=@([G0Owned]::Children($h));$named=nativeSaveEdit $children
+     if($named -eq [IntPtr]::Zero -and $ne -ne [IntPtr]::Zero -and [G0Owned]::Owned($ne,$GamePid) -and [G0Owned]::IsWindowVisible($ne)){
+      if([G0Owned]::FocusChild($h,$ne) -and [G0Owned]::TypeInEdit($ne,$leaf) -and (defaultNative $ne)){$named=$ne}
+     }
+     if($named -eq [IntPtr]::Zero -or [IO.File]::Exists($Path)){$last='Expected product filename or unused private destination not confirmed';continue}
+     $null=[G0Owned]::FocusChild($h,$named)
+     if($leaf -cne '少女计划-朝仓澪存档.json'){
+      if(![G0Owned]::TypeInEdit($named,$leaf) -or ![G0Owned]::HasExactFileName($named,$leaf)){$last='Exact QA file name did not round-trip; refusing commit';continue}
+     }elseif(!(defaultNative $named)){$last='Exact QA file name did not round-trip; refusing commit';continue}
+     if([IO.File]::Exists($Path)){$last='QA file is no longer new; refusing overwrite';continue}
+     stage 'verified-private-directory-and-native-official-basename'
+    }else{
+     $verified=$false
+     if($ne -ne [IntPtr]::Zero -and [G0Owned]::Owned($ne,$GamePid)){
+      stage 'file-name-edit-native';$verified=[G0Owned]::SetFileName($ne,$Path)
+     }
+     if(!$verified){
+      stage 'search-file-name-uia';$u=fileUiEdit (ownedView $h)
+      if($u){$pattern=$u.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern);$pattern.SetValue($Path);$verified=[string]::Equals($pattern.Current.Value,$Path,[StringComparison]::OrdinalIgnoreCase)}
+     }
+     if(!$verified){$last='Exact QA file name did not round-trip; refusing commit';continue}
     }
-    if(!$verified -and ($Kind -ne 'save' -or !$script:triedSaveUIA)){
-     stage 'search-file-name-uia'
-     if($Kind -eq 'save'){$script:triedSaveUIA=$true}
-     $view=ownedView $h
-     if($Kind -eq 'save'){$u=saveUiEdit $view}else{$u=fileUiEdit $view}
-     if($u){stage 'write-known-file-name-uia';$pattern=$u.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern)
-      $pattern.SetValue($Path);$verified=[string]::Equals($pattern.Current.Value,$Path,[StringComparison]::OrdinalIgnoreCase)}
-    }
-    if(!$verified){$last='Exact QA file name did not round-trip; refusing commit';continue}
     stage 'exact-qa-file-name-confirmed'
     if(![G0Owned]::Owned($h,$GamePid)){continue}
     if($accept -ne [IntPtr]::Zero -and [G0Owned]::IsWindowEnabled($accept)){

@@ -122,3 +122,21 @@ node desktop/verify/windows.mjs --exe "desktop/release/win-unpacked/少女计划
 在新 Windows 环境选取原生 Shell 的 **Extract All** 菜单项，看到「Extract Compressed (Zipped) Folders」向导；确认默认目录确由该私有 ZIP 派生，输入独立的带空格中文目标目录，读回一致后点击真实的 **Extract** 按钮。解压后的 97 个文件、527,558,162 字节、全部 23 项运行资产、EXE、app.asar、manifest 哈希全部匹配。直接使用实际产出的目录启动，不复制进另一目录、不更换图形参数：2.145 秒看到真实欢迎页；窗口保持 10.096 秒，两进程句柄退出码均为 0。没有降低操作系统安全设置。
 
 首轮验收只确认系统菜单存在，第二轮确认向导标题但无法辨认控件；保留[第一次](https://github.com/zonghengtianxiazhouge/shoujo-plan/actions/runs/47382644311/artifacts/15865127167)和[第二次](https://github.com/zonghengtianxiazhouge/shoujo-plan/actions/runs/47383763117/artifacts/15865600941)原始记录。最终用独立进程发起原生 Shell 动作，从外部观察准确归属的窗口，才接受解压结论。玩家反馈的那次瞬退仍无本机诊断记录；测试机不是玩家设备。
+
+
+## 公开目录版对照与耐久
+
+这次不是重新构建另一个 EXE：从 preview.2 公开下载同 SHA 的 ZIP，实际解压，核查游戏二进制、ASAR 和全部资源。对照 HTML 来自本项目独立构建的正式直开网页。
+
+[原始 16 次实际采样](https://github.com/zonghengtianxiazhouge/shoujo-plan/actions/runs/47384795801/artifacts/15866679912) / [已归档数值](g0-evidence/windows-staged-zip-paired.json)。同一 Windows 主机、同样设置与教室存档，4 组交替先后顺序，各测 1× 和 120×、每段 45 秒，8 对均可比。下面是各组中位数。启动到欢迎页 / 首个正式 3D 渲染提交：HTML **4.11s / 8.47s**；已解压桌面程序 **1.06s / 3.26s**。这是冷进程启动，不是清空系统缓存后的干净启动。没有把用户解压 ZIP 所需时间算作游戏启动时间。
+
+|版本 / 倍率|平均 FPS / 1% low|帧时 p50 / p95 / p99 (ms)|CPU 整机 / 进程工作集|
+|---|---:|---:|---:|
+|HTML 1×|0.444 / 0.415|2315 / 2406 / 2406|94.0% / 1270 MiB|
+|桌面 1×|0.467 / 0.439|2206 / 2261 / 2282|95.0% / 853 MiB|
+|HTML 120×|0.422 / 0.419|2320 / 2389 / 2389|93.6% / 1172 MiB|
+|桌面 120×|0.444 / 0.443|2203 / 2257 / 2257|95.6% / 785 MiB|
+
+软件渲染，每段只渲染 19～21 帧；1% low/p99 不能当作可靠的尾部分布。没有可用物理显卡负载、显存占用和玩家 RTX 基准；此处差值不能外推真实显卡流畅度。120× 时采样中的实际模拟时钟比目标速率在 95.64%～98.81%（HTML）和 97.31%～97.79%（桌面）。
+
+[同一公开 ZIP 的 120× 耐久原始数据](https://github.com/zonghengtianxiazhouge/shoujo-plan/actions/runs/47383751579/artifacts/15868786315) / [摘要](g0-evidence/windows-staged-zip-soak.json)：在独立进程与隔离配置中，连续 900.013 秒产生 414 次渲染提交、推进 29.9846 个虚拟小时（99.95% 目标倍率），无 WebGL 上下文丢失，窗口未隐藏，无外部 HTTP 请求或未捕获的渲染异常。该次工作流的首轮 HTML 准备错误导致配对步骤未运行，不能把它计为配对成功；上面另列的 16 次有效样本来自修正后、实际生成了独立 HTML 的运行。15 分钟有效，不等于数小时或物理 RTX 稳定性验收。

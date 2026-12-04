@@ -6,7 +6,8 @@ import {dirname,join,basename,resolve} from "node:path";
 import {setTimeout as sleep} from "node:timers/promises";
 import {go,settings,checkpoint} from "../../tools/frontend-browser.mjs";
 import {readManualSave,readRuntimeCache} from "../../src/storage/schemas.ts";
-import {fixture,restore,exported,openGame,waitFrame,hash,initializeBenchmarkFixture,requireBenchmarkProfile,benchmarkCheckpoint,runtimeFixtureProof} from "./game.mjs";
+import {fixture,restore,openGame,waitFrame,hash,initializeBenchmarkFixture,requireBenchmarkProfile,benchmarkCheckpoint,runtimeFixtureProof} from "./game.mjs";
+import {exportedNative as exported} from "./manual-json-observation.mjs";
 import {ownedDialog,windowTransitions} from "./native-ui.mjs";
 import {launch,ps,normalExit,requireCleanExit} from "./process.mjs";
 

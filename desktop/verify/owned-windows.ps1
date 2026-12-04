@@ -32,6 +32,12 @@ public static class G0Owned {
  [DllImport("user32.dll")] public static extern IntPtr GetParent(IntPtr h);
  [DllImport("user32.dll",EntryPoint="SendMessageTimeoutW",CharSet=CharSet.Unicode)] static extern IntPtr GetTxt(IntPtr h,uint msg,IntPtr max,StringBuilder s,uint flags,uint ms,out IntPtr r);
  [DllImport("user32.dll",EntryPoint="SendMessageTimeoutW",CharSet=CharSet.Unicode)] static extern IntPtr SetTxt(IntPtr h,uint msg,IntPtr w,string s,uint flags,uint ms,out IntPtr r);
+ [StructLayout(LayoutKind.Sequential)] struct GUIThread {
+  public uint size,flags; public IntPtr active,focus,capture,menuOwner,moveSize,caret; public Rect caretBounds;
+ }
+ [DllImport("user32.dll")] static extern bool GetGUIThreadInfo(uint thread,ref GUIThread result);
+ [DllImport("user32.dll")] static extern bool IsChild(IntPtr parent,IntPtr candidate);
+ [DllImport("user32.dll",EntryPoint="SendMessageTimeoutW",ExactSpelling=true)] static extern IntPtr SendBounded(IntPtr h,uint msg,IntPtr w,IntPtr l,uint flags,uint ms,out IntPtr result);
  [DllImport("user32.dll")] public static extern bool PostMessageW(IntPtr h,uint msg,IntPtr w,IntPtr l);
  [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true)] static extern uint GetLongPathNameW(string shortName,StringBuilder longName,uint capacity);
  public static string LongExistingPath(string value){var b=new StringBuilder(32768);uint count=GetLongPathNameW(value,b,(uint)b.Capacity);
@@ -49,6 +55,50 @@ public static class G0Owned {
   return SetTxt(h,12,IntPtr.Zero,name,2,1000,out n)!=IntPtr.Zero && n!=IntPtr.Zero && HasExactFileName(h,name);}
  public static bool HasExactFileName(IntPtr h,string name){
   return string.Equals(ControlText(h),name,StringComparison.OrdinalIgnoreCase);}
+
+ // Callers must verify the designated chooser and the precise target control.
+ static bool EditInput(IntPtr h){return h!=IntPtr.Zero&&Class(h)=="Edit"&&IsWindowVisible(h)&&IsWindowEnabled(h);}
+ static bool PostKey(IntPtr h,uint msg,int key,int packed){return PostMessageW(h,msg,(IntPtr)key,new IntPtr(packed));}
+ public static bool TypeInEdit(IntPtr h,string text){
+  if(!EditInput(h)||String.IsNullOrEmpty(text)||text.Length>1024||
+     text.IndexOfAny(new[]{(char)0,(char)10,(char)13})>=0)return false;
+  IntPtr r;
+  // EM_REPLACESEL (a marshaled system message) runs the native Edit operation,
+  // including its normal EN_UPDATE/EN_CHANGE parent notifications.
+  return SendBounded(h,0x00B1,IntPtr.Zero,new IntPtr(-1),0x23,500,out r)!=IntPtr.Zero &&
+    SetTxt(h,0x00C2,(IntPtr)1,text,0x23,1000,out r)!=IntPtr.Zero;
+ }
+ public static IntPtr FocusedChild(IntPtr h){
+  uint p;uint thread=GetWindowThreadProcessId(h,out p);
+  if(thread==0)return IntPtr.Zero;
+  var data=new GUIThread{size=(uint)Marshal.SizeOf(typeof(GUIThread))};
+  if(!GetGUIThreadInfo(thread,ref data)||data.focus==IntPtr.Zero)return IntPtr.Zero;
+  return data.focus==h||IsChild(h,data.focus)?data.focus:IntPtr.Zero;
+ }
+ public static bool FocusChild(IntPtr dialog,IntPtr child){
+  if(dialog==IntPtr.Zero||!EditInput(child)||!IsChild(dialog,child)||Pid(dialog)!=Pid(child))return false;
+  IntPtr r;
+  return SendBounded(dialog,0x0028,child,(IntPtr)1,0x23,700,out r)!=IntPtr.Zero && FocusedChild(dialog)==child;
+ }
+ public static bool AddressShortcut(IntPtr dialog){
+  if(dialog==IntPtr.Zero||Class(dialog)!="#32770"||!IsWindowVisible(dialog)||!IsWindowEnabled(dialog))return false;
+  // Win32 Alt+D address mnemonic, posted exclusively into the verified dialog's queue.
+  return PostKey(dialog,0x0104,0x44,0x20200001)&&PostKey(dialog,0x0106,0x64,0x20200001)
+    &&PostKey(dialog,0x0105,0x44,unchecked((int)0xE0200001));
+ }
+ public static bool ActivateAddressToolbar(IntPtr dlg,IntPtr toolbar){
+  if(dlg==IntPtr.Zero||Class(dlg)!="#32770"||!IsWindowEnabled(dlg)||Class(toolbar)!="ToolbarWindow32"||
+     !IsChild(dlg,toolbar)||Pid(dlg)!=Pid(toolbar)||!IsWindowVisible(toolbar))return false;
+  bool band=false;for(IntPtr p=GetParent(toolbar);p!=IntPtr.Zero&&p!=dlg;p=GetParent(p))
+   if(Class(p)=="Address Band Root"||Class(p)=="Breadcrumb Parent"){band=true;break;}
+  Rect r;if(!band||!GetWindowRect(toolbar,out r)||r.right-r.left<68||r.bottom-r.top<8)return false;
+  int pos=(r.right-r.left-19)|(((r.bottom-r.top)/2)<<16);
+  return PostMessageW(toolbar,0x0201,(IntPtr)1,(IntPtr)pos)&&PostMessageW(toolbar,0x0202,IntPtr.Zero,(IntPtr)pos);
+ }
+ public static bool ConfirmEdit(IntPtr edit){
+  if(!EditInput(edit)||FocusedChild(edit)!=edit)return false;
+  return PostKey(edit,0x0100,0x0D,0x001C0001)&&PostKey(edit,0x0101,0x0D,unchecked((int)0xC01C0001));
+ }
 
 }
 '@
