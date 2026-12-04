@@ -2,7 +2,7 @@
 
 角色设定：[朝仓澪](../../characters/asakura-mio.md)
 资产目录：[`assets/characters/asakura-mio/rig-v1/`](../../../assets/characters/asakura-mio/rig-v1/)
-原交付说明：[README_zh.txt](README_zh.txt)
+原交付说明：[README_zh.txt](../../../assets/characters/asakura-mio/rig-v1/README_zh.txt)
 
 ## 归档内容
 

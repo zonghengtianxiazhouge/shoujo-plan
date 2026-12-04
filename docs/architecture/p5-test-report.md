@@ -4,7 +4,7 @@
 
 ## 离线试玩
 
-下载 Actions 产物 `shoujo-p5-html`，保留解压后的目录结构。打开 `p5/index.html` 即可进入神权试玩。另一个文件 `index.html` 是原 P2/P3/P4 调试台。本地构建的对应路径为 `dist/p5/index.html` 和 `dist/index.html?mode=p4`。
+下载 Actions 产物 `shoujo-debug-html`，保留解压后的目录结构。打开 `p5/index.html` 即可进入神权试玩。另一个文件 `index.html` 是原 P2/P3/P4 调试台。本地构建的对应路径为 `dist/p5/index.html` 和 `dist/index.html?mode=p4`。
 
 固定实现提交的试玩包含两份自包含 HTML。GitHub runner 使用 Chromium 141.0.7390.37 在 `file://` 逐个页面验收，HTTP(S) 请求和页面错误均为 0。云电脑用回环 HTTP 和 Chromium 156.0.8078.79 也复跑了同一组设置、切档和双向导入操作。[下载含设置开关的离线试玩包](https://github.com/zonghengtianxiazhouge/shoujo-plan/actions/runs/46709314599/artifacts/15520935620)
 

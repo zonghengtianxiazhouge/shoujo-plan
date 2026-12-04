@@ -5,6 +5,8 @@ on:
       - 'desktop/**'
       - '.github/workflows/g0-windows.yml'
       - 'src/adapters/desktop-client.ts'
+      - 'src/player/**'
+      - 'src/life3d/**'
   workflow_dispatch:
     inputs:
       full:

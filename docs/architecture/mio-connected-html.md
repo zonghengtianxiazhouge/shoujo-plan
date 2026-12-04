@@ -1,4 +1,8 @@
-# 朝仓澪玩家首页与模型连接
+# 朝仓澪玩家首页与模型连接（历史实验）
+
+> 此页记录早期 DeepSeek 专用实验，并非现行接入说明。旧独立页面和脚本不再构建；[原实验源码](https://github.com/zonghengtianxiazhouge/shoujo-plan/blob/8df58a37feec57cff5ac0020c4aefb4c5a996980/src/app/mio-connected.ts)仍可复现。正式游戏统一从[项目首页](../../README.md)的桌面或 Web 入口启动。
+
+旧独立试玩页导出的同世界档不能直接当作正式小镇档读入。请在现行 Web 构建中打开 `dist/index.html?mode=mio-campus`，到「设置 → 手动存档」读入。若要复现原页面，在单独的源码副本检出 `8df58a37feec57cff5ac0020c4aefb4c5a996980`，以 Node.js 24 运行 `npm ci && npm run build`，打开 `dist/少女计划-朝仓澪.html`；不必更新正式版或覆盖现在的进度。
 
 普通玩家下载 CI 的 `shoujo-player-html`，解压并双击 `index.html`。Node 24 运行 `npm ci && npm run build` 会生成 `dist/index.html`。在文字首页可直接交流、干预、许愿、阅读日记及手动存读档。
 

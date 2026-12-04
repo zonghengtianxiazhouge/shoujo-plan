@@ -505,7 +505,6 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
     setText(button("pause-world"),view.paused ? "继续时间" : "暂停时间");
     for (const id of ["pause-world","advance-hour","advance-day"]) disable(button(id),locked || world.catchingUp);
     for (const channel of channels) {
-      const model = input(channel + "-model");
       const connected = game?.models[channel] ?? "";
       const frozen = world.ended || Boolean(connected) || connecting === channel || discovering === channel;
       for(const id of [channel,...taskRows[channel].map(([task])=>"task-"+task)]){

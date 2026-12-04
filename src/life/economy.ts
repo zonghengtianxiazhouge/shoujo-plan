@@ -1,4 +1,3 @@
-import { DAY_MS } from "../core/clock.ts";
 import type { SimulationContext } from "../core/registry.ts";
 import { dayNumber } from "./calendar.ts";
 import { weekDay } from "./places.ts";

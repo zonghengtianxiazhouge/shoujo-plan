@@ -8,7 +8,7 @@ import { applyInput } from "../src/core/input.ts";
 import type { EngineSnapshot } from "../src/core/world.ts";
 import { project, rates } from "../src/life/attributes.ts";
 import { createLifeRegistry, INPUT, lifeView, startLifeWorld, WAKE } from "../src/life/runtime.ts";
-import { HOUR, MINUTE } from "../src/life/types.ts";
+import { HOUR } from "../src/life/types.ts";
 import type { Command, Fact, LifeConfig, Person } from "../src/life/types.ts";
 import { readManualSave, writeManualSave, writeRuntimeCache } from "../src/storage/schemas.ts";
 
