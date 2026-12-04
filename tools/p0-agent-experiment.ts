@@ -39,7 +39,9 @@ const bridge = recordedAgentPort(dataDirectory,route,prepare);
 const reportPaths = <T extends {request:string;response:string}>(entry:T) => ({
   ...entry,request:entry.request.split(sep).join("/"),response:entry.response.split(sep).join("/"),
 });
-const definition = officialTown();
+// P0/P1 recordings predate the narrative protocol and the review slot in the saved world.
+// Keep both off here so exact archived requests and worlds remain replayable.
+const definition = officialTown({narrativeCard:false});
 // The recorded P1 actor projection is separate from the old system prompt copy.
 // Preparing a new packet continues to use the live actor projection and copy.
 if (recordedPromptRevision) delete definition.options.actorClaimView;

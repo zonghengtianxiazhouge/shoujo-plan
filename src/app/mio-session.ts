@@ -36,24 +36,30 @@ export function bindMioSession(engine: SimulationEngine, { config, options, brid
   let dayRunner: InteractionRunner | undefined;
   let ordinaryPort: TaskPort | undefined;
   let onlineStory = false;
+  let narrativeText = false;
   let deferredThrough = -1;
   let advancing = false;
   const lifetime = new AbortController();
   const isDaily = (j: Job) => j.task === "story" || j.task === "daily";
   const liveWork: WorkScope = {contact:true, accepts:j => !isDaily(j) || j.created > deferredThrough};
   function idle() { runner?.close(); runner = undefined; }
-  function ordinary(port?: TaskPort, story = false) {
+  function ordinary(port?: TaskPort, story = false, narrative = false) {
     if (lifetime.signal.aborted) throw Error("这一局已关闭。");
     idle(); dayRunner?.close();
     ordinaryPort = port;
     onlineStory = story;
+    narrativeText = narrative;
   }
   function worker(scope: WorkScope, concurrency = 2, localDiary = false) {
     if (lifetime.signal.aborted) throw Error("这一局已关闭。");
     const port = localDiary ? undefined : ordinaryPort;
     const fixture = town ? (localDiary ? townProgramDiary : townInteractionMock) : interactionMock;
     const defaults = port ? { ...flashSettings, timeoutMs: 45_000 } : mockSettings;
-    return new InteractionRunner(engine, options, { defaults, tasks: { story: onlineStory ? {maxOutput:1536} : mockSettings } },
+    const useNarrative=Boolean(port&&options.narrativeCard&&narrativeText);
+    return new InteractionRunner(engine, {...options,narrativeCard:useNarrative}, { defaults, tasks: {
+      story: onlineStory ? {maxOutput:1536} : mockSettings,
+      ...(useNarrative?{express:{inputBudget:32_000,maxOutput:4096}}:{}),
+    } },
       { mock: fixture, deepseek: port ?? fixture }, concurrency, scope);
   }
   function work(scope = liveWork) {

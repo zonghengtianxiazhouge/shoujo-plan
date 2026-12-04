@@ -19,11 +19,12 @@ import { assertGoalRestore } from "../story/goal-restore.ts";
 import { storyView } from "../story/runtime.ts";
 import type { InteractionOptions } from "../interaction/types.ts";
 import { mioCorpusV1, mioCorpusV2, mioDossierV1 } from "../content/town/mio-language.ts";
+import { registerMioNarrativeReview, withMioReviewSnapshot } from "../interaction/mio-narrative-review.ts";
 
 export function officialTown({languageRevision=2,...experiment}:
-  Pick<InteractionOptions,"appraisalRules"|"languageRules"> & {languageRevision?:1|2} = {}) {
+  Pick<InteractionOptions,"appraisalRules"|"languageRules"|"narrativeCard"|"narrativeReadCandidate"> & {languageRevision?:1|2} = {}) {
   const life = townLife();
-  const options = {...interactionOptions(),...experiment};
+  const options = {...interactionOptions(),narrativeCard:!experiment.appraisalRules&&!experiment.languageRules,...experiment};
   options.cards = townCards;
   if (options.languageRules) {
     const contextVersion = options.languageRules==="profile" ? 1 : languageRevision;
@@ -46,6 +47,7 @@ export function officialTown({languageRevision=2,...experiment}:
   };
   options.offers.read = invite({id:"read-with-player",action:"library-read",place:"library",actors:["lead"],
     start:0,latest:1350,interest:"detective",base:33});
+  options.narrativeReadInvite = /^(?:(?:要不要|想不想)去(?:学校)?图书馆(?:看|读)(?:一?会儿|一?下)?书[？?]|(?:我建议|我提议|我邀请你|请你|不妨)\s*去(?:学校)?图书馆(?:看|读)(?:一?会儿|一?下)?书[。！!]?)$/u;
   const def = createDivineInteraction({life,options,stories:{opening,initial,daily,review:reviewPersonalGoals,
     activity(ctx,life,change,publish) { observeTown(ctx,life,change,publish); observePersonalAction(ctx,life,change,publish); },
     externalDefinition(d) { guardPersonalDefinition(d); crisisInputGuards.externalDefinition?.(d); },
@@ -61,6 +63,7 @@ export function officialTown({languageRevision=2,...experiment}:
       encounters:{recognition:{attribute:"knowledge",base:.25,weight:.5}},
     },
   });
+  if(options.narrativeCard)registerMioNarrativeReview(def.registry);
   installTown(def.registry,life,(ctx,story,first)=>def.bridge.observed(ctx,life,story,first));
   return { ...def, start(seed=townStart.seed, modern=false) {
     const engine = startInteractionWorld(def.registry,{...townStart,seed});
@@ -68,7 +71,7 @@ export function officialTown({languageRevision=2,...experiment}:
     return engine;
   }, restore(snapshot:EngineSnapshot) {
     if (snapshot.world.ruleset===def.registry.id) assertTownRestore(snapshot,life);
-    const engine=def.restore(snapshot);
+    const engine=def.restore(options.narrativeCard&&snapshot.world.ruleset===def.registry.id?withMioReviewSnapshot(snapshot):snapshot);
     const ending=townEnding(engine);
     const story=storyView(engine);
     assertGoalRestore(snapshot,life,story);

@@ -6,6 +6,7 @@ export const BEGIN = "interaction.begin";
 export const WORK = "interaction.work";
 export const WAKE = "interaction.wake";
 export const PREPARE = "interaction.prepare";
+export const NARRATIVE_DELIVER = "interaction.narrative-deliver";
 export const CALENDAR = "interaction.calendar";
 export const INIT = "interaction.init";
 export const stateOf = (ctx: SimulationContext) => ctx.getAttribute(STATE) as InteractionState;

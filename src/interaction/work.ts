@@ -12,7 +12,7 @@ import type { ModelInput } from "../model/language.ts";
 import { applyStoryInput, STORY } from "../story/runtime.ts";
 import { row } from "../story/schema.ts";
 import type { StoryState } from "../story/types.ts";
-import { settleHeard, takeInitiative } from "./conversation.ts";
+import { settleHeard, takeInitiative, submitNarrativeRead, settleOfferReceipt } from "./conversation.ts";
 import { dialogueProfile, profile, sameProfileAtDelivery } from "./context.ts";
 import { expire } from "./daily.ts";
 import { remember } from "./memory.ts";
@@ -23,6 +23,9 @@ import type { InteractionOptions, InteractionState, Job, Mode } from "./types.ts
 import { appraisalCue, experimentalAppraisal } from "./appraisal.ts";
 import type { AppraisalFallback } from "./appraisal.ts";
 import { canKeepSilent, compileExpression, initiativeRefs } from "./expression-context.ts";
+import { NARRATIVE_DELIVER } from "./state.ts";
+import { canMioKeepSilent, matchesMioReadChoice, mioReadProtocol, mioTextProtocol } from "./mio-narrative-contract.ts";
+import type { Turn } from "./types.ts";
 
 export function packet(s: InteractionState, config: InteractionOptions, j: Job, engine?: SimulationEngine): ModelInput {
   const task = j.task;
@@ -110,13 +113,30 @@ function settleStory(life: LifeConfig, config: InteractionOptions, ctx: Simulati
   ctx.setAttribute(STORY, next);
 }
 
+function storeReply(ctx:SimulationContext,s:InteractionState,t:Turn,text:ReturnType<typeof voice>,mode:Mode) {
+  t.reply={...text,at:ctx.nowMs,mode};
+  remember(s,t.actor,ctx.nowMs,"reply",t.id,"我说："+text.text,.25);
+}
+export function finishNarrativeOffer(ctx:SimulationContext,s:InteractionState,raw:Json) {
+  const r=row(raw,"owner attempt reply","邀约表达送达");
+  const j=s.jobs["v-"+identifier(r.owner)], t=j&&s.turns[j.owner];
+  if(!j||!t||j.status!=="running"||j.attempt!==r.attempt||t.reply||t.receipt?.narrativeOffer!=="read")return;
+  settleOfferReceipt(ctx,t);
+  if(t.receipt.disposition==="我接受了这个安排，约定尚未履行。")storeReply(ctx,s,t,voice(r.reply!,j.refs),"model");
+  else {
+    t.receipt.disposition="这次没有排成约定。";
+    storeReply(ctx,s,t,{text:"这次没排上，先算了吧。",refs:[]},"mock");
+  }
+  j.status="done";j.error=null;
+}
 function applyResult(life: LifeConfig, config: InteractionOptions, ctx: SimulationContext, s: InteractionState, j: Job,
-  raw: Json, mode: Mode, fallback?: AppraisalFallback) {
+  raw: Json, mode: Mode, fallback?: AppraisalFallback,
+  narrative?:typeof mioReadProtocol|typeof mioTextProtocol) {
   if (j.task === "understand") {
     const turn = s.turns[j.owner]!;
     if (config.cards?.[turn.actor] && raw && typeof raw === "object" && Object.hasOwn(raw, "scope")) {
       const {items, scope} = recordedHearing(raw, turn.input!);
-      settleHeard(life, config, ctx, s, turn, items, mode === "model" ? "model" : "program", scope);
+      settleHeard(life, config, ctx, s, turn, items, mode === "model" ? "model" : "program", scope,narrative===mioReadProtocol);
       turn.receipt!.scope = scope;
     } else {
       // Recorded understand results from before the scope protocol still replay.
@@ -126,7 +146,26 @@ function applyResult(life: LifeConfig, config: InteractionOptions, ctx: Simulati
     const t = s.turns[j.owner]!;
     const current = profile(life, config, ctx, s, t.actor);
     if (!sameProfileAtDelivery(current,t.frame!.profile)) { j.status = "expired"; return; }
-    if (raw && typeof raw === "object" && !Array.isArray(raw) && Object.hasOwn(raw,"silence")) {
+    if(narrative&&raw&&typeof raw==="object"&&!Array.isArray(raw)&&Object.hasOwn(raw,"silence")){
+      if(row(raw,"silence","人物沉默").silence!==true||!canMioKeepSilent(t))throw Error("这轮不能沉默");
+      t.silence={at:ctx.nowMs,mode};
+    } else if(narrative){
+      const value=row(raw,"text refs narrativeChoice narrativeReaction","人物正文对白");
+      const choice=value.narrativeChoice;
+      if(t.receipt?.narrativeOffer ? narrative!==mioReadProtocol||!matchesMioReadChoice(choice,value.text) : choice!==undefined)
+        throw Error("对白判定不对应本轮邀约");
+      if(value.narrativeReaction!==undefined&&value.narrativeReaction!=="pressured")throw Error("对白感受无效");
+      const said=voice({text:value.text!,refs:value.refs!},j.refs);
+      if(choice==="accept"){
+        submitNarrativeRead(life,config,ctx,s,t);
+        ctx.scheduleAt(ctx.nowMs,NARRATIVE_DELIVER,{owner:t.id,attempt:j.attempt,reply:said});
+        return;
+      }
+      if(t.receipt&&choice)t.receipt.disposition=choice==="refuse"?"我不接受这次安排。":"这次还没有决定，不算约定。";
+      storeReply(ctx,s,t,said,mode);
+    } else if (t.receipt?.narrativeOffer) {
+      throw Error("这轮邀约需要接回人物正文的判定");
+    } else if (raw && typeof raw === "object" && !Array.isArray(raw) && Object.hasOwn(raw,"silence")) {
       if (row(raw,"silence","保持沉默").silence!==true || !canKeepSilent(config,t,s,j)) throw Error("本轮不能以沉默结算");
       t.silence = {at:ctx.nowMs,mode};
     } else if (raw && typeof raw === "object" && !Array.isArray(raw) && Object.hasOwn(raw,"perspective")) {
@@ -137,8 +176,7 @@ function applyResult(life: LifeConfig, config: InteractionOptions, ctx: Simulati
         throw Error("主观回忆超出本轮范围");
       t.reply = {...spoken,at:ctx.nowMs,mode,perspective:"self-impression"};
     } else {
-      t.reply = { ...voice(raw, j.refs), at: ctx.nowMs, mode };
-      remember(s, t.actor, ctx.nowMs, "reply", t.id, "我说：" + t.reply.text, .25);
+      storeReply(ctx,s,t,voice(raw,j.refs),mode);
     }
   } else if (j.task === "daily") {
     const page = s.pages[j.owner]!;
@@ -151,7 +189,7 @@ function applyResult(life: LifeConfig, config: InteractionOptions, ctx: Simulati
 }
 
 export function changeWork(life: LifeConfig, config: InteractionOptions, ctx: SimulationContext, s: InteractionState, raw: Json) {
-  const o = row(raw, "op id task attempt timeline refs value error mode actor appraisalFallback", "任务回执");
+  const o = row(raw, "op id task attempt timeline refs value error mode actor appraisalFallback narrative", "任务回执");
   if (o.timeline !== s.timeline) return;
   if (o.op === "contact") {
     row(raw, "op actor timeline", "上线重判");
@@ -185,13 +223,16 @@ export function changeWork(life: LifeConfig, config: InteractionOptions, ctx: Si
     if (!reason || !["invalid","unavailable","timeout","interrupted"].includes(reason)) throw new Error("无效失败类别");
     j.status = "failed"; j.error = reason;
   } else if (o.op === "result") {
-    row(raw, "op id task attempt timeline value mode appraisalFallback", "提交结果");
+    row(raw, "op id task attempt timeline value mode appraisalFallback narrative", "提交结果");
     if (o.value === undefined || (o.mode !== "mock" && o.mode !== "model")) throw new Error("返回结果无效");
     const fallback = o.appraisalFallback;
     if (fallback !== undefined && (config.appraisalRules !== experimentalAppraisal || j.task !== "understand" ||
         s.turns[j.owner]?.choice || o.mode !== "mock" ||
         (fallback !== "invalid" && fallback !== "unavailable" && fallback !== "timeout") ||
         !sameJson(o.value,{items:[]}))) throw new Error("事件评价降级回执无效");
-    applyResult(life, config, ctx, s, j, o.value, o.mode, fallback);
+    if(o.narrative!==undefined&&((o.narrative!==mioTextProtocol&&o.narrative!==mioReadProtocol)||
+      o.narrative===mioReadProtocol&&!config.narrativeReadCandidate||o.mode!=="model"||!config.narrativeCard||
+      j.actor!=="lead"||!(j.task==="understand"||j.task==="express")))throw Error("人物正文协议越过任务范围");
+    applyResult(life, config, ctx, s, j, o.value, o.mode, fallback,o.narrative);
   } else throw new Error("未知交流任务操作");
 }
