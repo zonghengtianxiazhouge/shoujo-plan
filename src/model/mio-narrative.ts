@@ -8,7 +8,7 @@ import { shortText, voice } from "./language.ts";
 import type { Evidence } from "./language.ts";
 import type { TaskRequest } from "./tasks.ts";
 import { mioReviewedBeliefAt } from "../interaction/mio-narrative-review.ts";
-import { canMioKeepSilent, mioChoice } from "../interaction/mio-narrative-contract.ts";
+import { canMioKeepSilent, matchesMioReadChoice, mioChoice, mioReadLines } from "../interaction/mio-narrative-contract.ts";
 import type { MioChoice } from "../interaction/mio-narrative-contract.ts";
 
 export const mioReplySeparator = "<<<判定>>>";
@@ -27,6 +27,7 @@ export function decodeMioReply(raw:string, refs:readonly string[], hasOffer:bool
   if(hasOffer ? !mioChoice(choice) : choice!==undefined) throw Error("本轮没有对应的邀约决定");
   if(Object.hasOwn(d,"reaction") && d.reaction!=="pressured") throw Error("无效的对白感受");
   const reply=voice({text:shortText(parts[0]!.trim(),1000),refs:Object.hasOwn(d,"refs")?d.refs!:[]},refs);
+  if(hasOffer&&!matchesMioReadChoice(choice,reply.text))throw Error("邀约对白与本轮决定不一致");
   return {...reply,...(mioChoice(choice)?{narrativeChoice:choice}:{}),
     ...(d.reaction==="pressured"?{narrativeReaction:"pressured" as const}:{})};
 }
@@ -112,6 +113,8 @@ const format = "只写澪说出口的话，不加名字、引号或旁白。对�
   "，再换行写一个 JSON 对象，不用代码围栏。只有本轮待你决定的邀约才填 choice（accept、refuse、undecided），且必须和对白一致。"+
   "若感到施压可附 reaction: pressured；只有用到编号证据才附 refs 数组。无判定写 {}。答应不等于排程成功或已经完成。"+
   "外界的声音没有实体，不在你身边共处，不能看见你手里的东西；不认领没有发生或没有获知的事。";
+const readMenu = Object.entries(mioReadLines).map(([decision,lines])=>
+  decision+"："+lines.map(line=>"「"+line+"」").join(" 或 ")).join("\n");
 
 export function fitMioNarrative(request:TaskRequest,engine:SimulationEngine,s:InteractionState,turn:Turn,at:number):TaskRequest {
   const d=request.data, profile=d.profile as string[];
@@ -127,7 +130,8 @@ export function fitMioNarrative(request:TaskRequest,engine:SimulationEngine,s:In
       age:String(currentAge(at,s.since)),relationships:host,now,helpBelief:belief,
       exactQuote:exact?"\n\n「"+mioExactPrivateLine+"」":"",
     }[k]!))+"\n\n"+format+
-      (invitation?"\n本轮的来话是一条待决定的邀约：请你有空去学校图书馆看一会儿书。还没排出约定；先表达愿不愿意。":"")+
+      (invitation?"\n本轮的来话是一条待决定的邀约：请你有空去学校图书馆看一会儿书。还没排出约定。"+
+        "依照你自己的意愿选择答应、拒绝或暂不决定。只从对应选项逐字选一句当作完整对白，不另加内容；判定中的 choice 写同一选项。\n"+readMenu:"")+
       (status?"\n"+status:"")+
       (canMioKeepSilent(turn)?'\n如果这轮确实不想开口，可以不写对白，只写分隔行，再写 {"silence":true}。':"")+
       (turn.input===null?"\n这次是你主动开口，不预设对方刚说过话。":"");

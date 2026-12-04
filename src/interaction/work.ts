@@ -24,7 +24,7 @@ import { appraisalCue, experimentalAppraisal } from "./appraisal.ts";
 import type { AppraisalFallback } from "./appraisal.ts";
 import { canKeepSilent, compileExpression, initiativeRefs } from "./expression-context.ts";
 import { NARRATIVE_DELIVER } from "./state.ts";
-import { canMioKeepSilent, mioChoice } from "./mio-narrative-contract.ts";
+import { canMioKeepSilent, matchesMioReadChoice } from "./mio-narrative-contract.ts";
 import type { Turn } from "./types.ts";
 
 export function packet(s: InteractionState, config: InteractionOptions, j: Job, engine?: SimulationEngine): ModelInput {
@@ -151,7 +151,8 @@ function applyResult(life: LifeConfig, config: InteractionOptions, ctx: Simulati
     } else if(narrative){
       const value=row(raw,"text refs narrativeChoice narrativeReaction","人物正文对白");
       const choice=value.narrativeChoice;
-      if(t.receipt?.narrativeOffer ? !mioChoice(choice) : choice!==undefined)throw Error("对白判定不对应本轮邀约");
+      if(t.receipt?.narrativeOffer ? !matchesMioReadChoice(choice,value.text) : choice!==undefined)
+        throw Error("对白判定不对应本轮邀约");
       if(value.narrativeReaction!==undefined&&value.narrativeReaction!=="pressured")throw Error("对白感受无效");
       const said=voice({text:value.text!,refs:value.refs!},j.refs);
       if(choice==="accept"){

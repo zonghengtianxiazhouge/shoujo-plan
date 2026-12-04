@@ -14,7 +14,7 @@ import type { StoryState } from "../story/types.ts";
 import { row } from "../story/schema.ts";
 import { BEGIN, CALENDAR, NARRATIVE_DELIVER, PREPARE, STATE, WAKE, WORK } from "./state.ts";
 import { narrativeReadOffer, playerChoice } from "./conversation.ts";
-import { canMioKeepSilent, mioChoice } from "./mio-narrative-contract.ts";
+import { canMioKeepSilent, matchesMioReadChoice } from "./mio-narrative-contract.ts";
 import type { Frame, InteractionState, InteractionOptions, Job } from "./types.ts";
 import { allowedRefs } from "./work.ts";
 import { evidence, validProfile } from "./context.ts";
@@ -216,7 +216,8 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
       check(r.narrativeOffer===(pending?"read":undefined),"邀约缺少本轮人物判定授权");
       if(pending){
         const decision=expressions.get(id)?.narrativeChoice;
-        if(t.reply)check(narrativeReplies.has(id)&&mioChoice(decision),"邀约缺少实送的选择");
+        if(t.reply)check(narrativeReplies.has(id)&&matchesMioReadChoice(decision,expressions.get(id)?.text),
+          "邀约缺少一致的实送选择");
         if(r.chain!==null)check(r.chain==="offer-"+id&&(decision==="accept"||(!t.reply&&snapshot.world.events.some(e=>
           e.id===NARRATIVE_DELIVER&&typeof e.payload==="object"&&e.payload!==null&&
           !Array.isArray(e.payload)&&e.payload.owner===id))),"未获答应的邀约不能入账");
