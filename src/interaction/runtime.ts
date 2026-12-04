@@ -20,13 +20,14 @@ import { validateOptions } from "./config.ts";
 import { initialDependency, settleCompletedSupport } from "./relationship.ts";
 import { experimentalAppraisal } from "./appraisal.ts";
 import { rSeriesContextEdition } from "./recent-dialogue.ts";
+import { dossierEdition } from "./actor-dossier.ts";
 
 export function createInteractionRegistry(life: LifeConfig, stories: StoryOptions, config: InteractionOptions) {
   validateOptions(life,config);
   const current = stories.presentationLife ?? stories.resolveLife ?? (() => life);
   const versions = [life.id,config.appraisalRules === experimentalAppraisal ? experimentalAppraisal : "",
     config.languageRules ? `r2.${Object.values(config.languageEditions!)[0]!.version}.${config.languageRules}` : "",
-    config.rSeriesContext ? rSeriesContextEdition : ""].filter(Boolean);
+    config.rSeriesContext ? rSeriesContextEdition : "",config.personaDossiers ? dossierEdition : ""].filter(Boolean);
   const ruleset = versions.length > 1 ? {...life,id:versions.join(".")} : life;
   const reg = createStoryRegistry(ruleset, stories, {
     activity(ctx, change) {

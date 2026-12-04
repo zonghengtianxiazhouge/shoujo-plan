@@ -5,11 +5,12 @@ import type { Diary, Evidence, Meaning, Task, Voice } from "../model/language.ts
 import type { Json } from "../core/json.ts";
 import type { EnhancedAppraisal, experimentalAppraisal } from "./appraisal.ts";
 import type { ExpressionMode, LanguageEdition } from "./expression-context.ts";
+import type { FrozenDossier, PersonaCatalog } from "./actor-dossier.ts";
 
 export type Memory = { ref: string; actor: string; timeline: string; at: number; source: "claim" | "activity" | "heard" | "reply" | "summary";
   original: string; text: string; importance: number; strength: number; lastRecall: number | null };
 export type Roll = { ref: string; chance: number; draw: number };
-export type Frame = { profile: string[]; recent: { player: string; reply: string }[]; evidence: Evidence[] };
+export type Frame = { profile: string[]; recent: { player: string; reply: string }[]; evidence: Evidence[]; dossier?:FrozenDossier };
 export type Choice = { type: "offer"; key: string } | { type: "relay"; to: string; observation: string };
 export type Receipt = { scope?: SpeechScope; appraisal?: EnhancedAppraisal; at: number; meanings: Meaning[]; disposition: string; moodChange: number; trustChange: number;
   dependencyChange?: number; chain: string | null };
@@ -26,13 +27,15 @@ export type Intent = { at: number; topic: string };
 export type InteractionState = { version: 2; timeline: string; since: number; memories: Record<string, Memory[]>;
   turns: Record<string, Turn>; pages: Record<string, Page>; jobs: Record<string, Job>;
   lastInitiated: Record<string, number>; intents: Record<string, Intent>; trust: Record<string, number>; dependency: Record<string, number>;
-  dayProfiles: Record<string, string[]>; closedAt: number | null; storyBriefs: Record<string, string[]>; storyFrames?: Record<string, StoryFrame> };
+  dayProfiles: Record<string, string[]>; dayDossiers?:Record<string,FrozenDossier>; closedAt: number | null;
+  storyBriefs: Record<string, string[]>; storyFrames?: Record<string, StoryFrame> };
 export type Persona = { identity: string; interests: string; habits: string; values: string };
 export type MemoryPolicy = { halfLifeDays: number; reinforcement: number; candidates: number; slots: number;
   aliases: string[][]; stopTerms: string[]; recentFraction: number; cueFloor: number; importanceWeight: number; lexicalScale: number;
   strengthWeight: number; relevanceWeight: number; maxChance: number };
 export type InteractionOptions = {
   readonly rSeriesContext?: { recentTurns: number };
+  personaDossiers?: PersonaCatalog;
   readonly appraisalRules?: typeof experimentalAppraisal;
   readonly languageRules?: ExpressionMode;
   languageEditions?: Readonly<Record<string,LanguageEdition>>;

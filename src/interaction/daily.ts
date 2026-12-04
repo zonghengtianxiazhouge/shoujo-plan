@@ -14,6 +14,7 @@ import { isImpressionExchange, remember } from "./memory.ts";
 import { confideTopic, shareTopic } from "./relationship.ts";
 import { freezeStoryFrame } from "./story-planner.ts";
 import { CALENDAR, stateOf, storeState } from "./state.ts";
+import { freezeDossier } from "./actor-dossier.ts";
 
 export function recordClaims(s: InteractionState, life: LifeConfig, config: InteractionOptions, story: StoryState, first: number) {
   const added = story.observations.slice(first);
@@ -37,12 +38,16 @@ export function closeDay(life: LifeConfig, config: InteractionOptions, ctx: Simu
   for (const actor of Object.keys(life.actors)) {
     const id = `d-${actor}-${day}`;
     if (s.pages[id]) continue;
-    const memories = s.memories[actor]!.filter(m => m.at >= Math.max(s.since, day * DAY_MS) && m.at < end && m.source !== "summary" && !isImpressionExchange(s,m));
+    const dossier=s.dayDossiers?.[actor];
+    const memories = s.memories[actor]!.filter((m,i) => (!dossier || i<dossier.memoryCursor) &&
+      m.at >= Math.max(s.since, day * DAY_MS) && m.at < end && m.source !== "summary" && !isImpressionExchange(s,m));
     const selected = new Set(report.characters[actor]?.flatMap(p => p.evidence) ?? []);
     const score = (m: typeof memories[number]) => (m.source === "claim" && selected.has(m.original) ? 2 : 0) + m.importance;
     const top = memories.sort((a,b) => score(b) - score(a) || b.at - a.at).slice(0, 8).sort((a,b) => a.at - b.at);
     const goals = life.personal?.[actor]?.goals;
-    s.pages[id] = { day, actor, result: null, ...(goals ? {goalMenu:goals.map(({key,label}) => ({key,label}))} : {}), frame: { profile: s.dayProfiles[actor]!, recent: [], evidence: top.map(m=>evidence(m,Boolean(config.cards?.[actor]))) } };
+    s.pages[id] = { day, actor, result: null, ...(goals ? {goalMenu:goals.map(({key,label}) => ({key,label}))} : {}),
+      frame: { profile: s.dayProfiles[actor]!, recent: [], evidence: top.map(m=>evidence(m,Boolean(config.cards?.[actor]))),
+        ...(dossier ? {dossier} : {}) } };
     s.jobs[id] = newJob(id, id, actor, "daily", end, null);
   }
   // A story draft is valid only for the next virtual day. P3 has already advanced its fixed templates.
@@ -80,7 +85,10 @@ export function initiative(life: LifeConfig, config: InteractionOptions, ctx: Si
 export function calendar(life: LifeConfig, config: InteractionOptions, ctx: SimulationContext, kind: string) {
   const s = stateOf(ctx);
   if (kind === "cutoff") {
-    for (const actor of Object.keys(life.actors)) s.dayProfiles[actor] = profile(life, config, ctx, s, actor);
+    for (const actor of Object.keys(life.actors)) {
+      s.dayProfiles[actor] = profile(life, config, ctx, s, actor);
+      if (config.personaDossiers) (s.dayDossiers??={})[actor]=freezeDossier(life,config,ctx,s,actor,`d-${actor}-${Math.floor(ctx.nowMs/DAY_MS)}`);
+    }
     s.closedAt = ctx.nowMs;
   } else if (kind === "initiative") {
     for (const actor of Object.keys(life.actors)) {

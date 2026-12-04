@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "planVersion": "1.0",
-  "branch": "codex/r2-01-context",
+  "branch": "codex/r2-02-persona",
   "baseSha": "3b73e1998fbb7baef7ccd3f2c9164487f1ca0e6c",
   "runBudget": { "stage": "local", "networkModelRequests": 0, "newPurchaseOrSubscription": false },
   "tasks": [
@@ -26,7 +26,7 @@
       "overall": "review_ready",
       "evidence_refs": ["docs/architecture/r-series-foundations.md", "research/r-integrated/commit-browser.mjs", "tests/r-series-call-budget.test.ts"],
       "downstream": ["R2-01 角色任务的证据和权限接入", "R3-01 真实邀约使用持久写入门", "R6-04 真实请求与虚拟日预算"],
-      "review_followup": "Dot 在前一版本检出旧页回执越过权威检查点；已实机复现并修复，待 Dot 复核新版。",
+      "review_followup": "Dot 独立复跑 9662171：跨分支切档、同 ID 换世界、三方竞争均通过；该复核不是 CI 或合并。",
       "next_action": "R2-01 完整历史投影；保留默认旧路径"
     },
     {
@@ -39,8 +39,28 @@
       "overall": "review_ready",
       "evidence_refs": ["docs/architecture/r-series-recent-dialogue.md", "tests/r-series-recent-dialogue.test.ts", "research/r-integrated/recent-dialogue-browser.mjs"],
       "downstream": ["R2-02 人格视图", "R2-04 真实模型与所有者长聊验收", "R4 窗口外提取", "R6-03 旧档迁移", "R6-04 真实容量与计量"],
+      "review_followup": "Dot 独立复跑 17 项通过；正常玩家入口目标 100，实际出站 7、配置 8192。上调内部夹具不代表玩家入口验收，发布前必须接 R6-04。",
       "next_action": "node research/r-integrated/plan.mjs R2-02"
+    },
+    {
+      "id": "R2-02",
+      "implementation": "implemented",
+      "engineering": "passed",
+      "model": "not_applicable",
+      "human": "not_applicable",
+      "review": "ready",
+      "overall": "review_ready",
+      "evidence_refs": ["docs/architecture/r-series-actor-dossier.md", "tests/r-series-actor-dossier.test.ts"],
+      "downstream": ["R2-03 表达与受限语义接入", "R2-04 真实文体及首个所有者体验门", "R6-02 通用人格审批与撤回", "R6-04 发行入口按真实容量选择上下文"],
+      "next_action": "node research/r-integrated/plan.mjs R1-01"
     }
   ],
-  "blockers": {}
+  "blockers": {
+    "candidate_publication_capacity": {
+      "owner": "R6-04",
+      "scope": "集成候选发布，不阻塞作者卡、语义和纯引擎工作",
+      "evidence": "#75 独立复跑，目标100、实际发7、inputBudget=8192",
+      "resume_when": "同一文字/3D/桌面出站入口按实际提供商容量、余量和未知容量规则组包，并有切换模型与容量收缩时10/30/50/100实际出站记录。"
+    }
+  }
 }

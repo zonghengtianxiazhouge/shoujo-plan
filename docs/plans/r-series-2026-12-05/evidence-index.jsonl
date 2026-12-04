@@ -12,3 +12,7 @@
 {"task_id":"R2-01","acceptance_id":"AC-03","gate":"engineering","status":"partial","evidence":"tests/r-series-recent-dialogue.test.ts","coverage":"超 160 字混合实听的必需分句、原始 Unicode 和来源实际编译，外部代办不出站；预算不足明记 0 实送。完整作者正文接入后再用同一测试补验。"}
 {"task_id":"R2-01","acceptance_id":"AC-04.long-chat","gate":"engineering","status":"partial","evidence":"docs/architecture/r-series-recent-dialogue.md","coverage":"10/30/50/100 完整投影、同语义整轮裁剪、跨日和重开及真实 Edge 测字/3D、模型与观察模式；未接旧档迁移和实际模型容量。"}
 {"task_id":"R2-01","acceptance_id":"AC-34.100-turn","gate":"engineering","status":"partial","evidence":"tests/r-series-recent-dialogue.test.ts","coverage":"同一程序世界三虚拟天 100 连续轮与 1/5/15/30/50/80 锚点；真实模型百分比、延迟和真人不在本证据中。"}
+{"task_id":"R2-01","acceptance_id":"AC-04.long-chat","gate":"review","status":"partial","evidence":"docs/plans/r-series-2026-12-05/progress.json","coverage":"#75 Dot 独立复测：常规入口目标100、实际送出7、配置8192；真实容量接入为候选发布条件。"}
+{"task_id":"R2-01","acceptance_id":"AC-03","gate":"engineering","status":"passed","evidence":"tests/r-series-actor-dossier.test.ts","coverage":"R2-02 补验完整 V1.0 正文与必需分句不可截；装不下的日记原页保留并明确失败，预算足后同页重试。"}
+{"task_id":"R2-02","acceptance_id":"AC-05","gate":"engineering","status":"partial","evidence":"tests/r-series-actor-dossier.test.ts","coverage":"四用途同一正文版本、各自用途摘要；两项本人依据审批后才变局部、他人无澪卡。通用演化接入留 R6-02。"}
+{"task_id":"R2-02","acceptance_id":"AC-06","gate":"engineering","status":"partial","evidence":"tests/r-series-actor-dossier.test.ts","coverage":"同毫秒晚于冻结的新主张、次日审批都不能进旧日记。重试同页，原版本未改，程序 no-op 不影响日记；模型和真人待验。"}

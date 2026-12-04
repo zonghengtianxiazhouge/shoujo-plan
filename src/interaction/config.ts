@@ -9,6 +9,8 @@ import { recentDialogueWindow } from "./recent-dialogue.ts";
 
 export function validateOptions(life: LifeConfig, c: InteractionOptions) {
   if(c.rSeriesContext) integer(c.rSeriesContext.recentTurns,"最近的交流轮数",recentDialogueWindow.min,recentDialogueWindow.max);
+  if(c.personaDossiers && (!c.rSeriesContext || !c.actorClaimView || Object.keys(c.personaDossiers).length!==Object.keys(life.actors).length ||
+      Object.keys(life.actors).some(actor=>!c.personaDossiers?.[actor]))) throw Error("人格档案需要全员的独立知情设定");
   if (c.appraisalRules !== undefined && c.appraisalRules !== experimentalAppraisal) throw Error("事件评价规则集无效");
   if (c.languageRules !== undefined && (!expressionModes.includes(c.languageRules) || !c.actorClaimView ||
       !c.languageEditions || Object.keys(c.languageEditions).length!==1 ||
