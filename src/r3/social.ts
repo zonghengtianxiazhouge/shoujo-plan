@@ -43,8 +43,12 @@ const answer = (person:Person,m:Mind,story:StoryState,from:string,action:string,
 
 export const r3ChoiceRating:ChoiceRating = ({story,chain},rule) => {
   if(!chain.id.startsWith(contactPrefix)||inviteOf(story,chain)?.actors[1]!==rule.actor) return undefined;
-  const ready=story.facts.findLast(f=>f.chain===chain.id && f.tag===replyTag && f.actors[0]===rule.actor);
-  return typeof ready?.data==="number"?ready.data:undefined;
+  for(let i=story.facts.length-1;i>=0;i--){
+    const ready=story.facts[i];
+    if(ready?.chain===chain.id && ready.tag===replyTag && ready.actors[0]===rule.actor)
+      return typeof ready.data==="number"?ready.data:undefined;
+  }
+  return undefined;
 };
 
 export function socialIntentions(ctx:SimulationContext,m:Mind,w:ActionWorld,story:StoryState,rules:R3Config) {
