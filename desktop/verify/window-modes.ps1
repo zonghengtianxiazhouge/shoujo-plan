@@ -1,56 +1,49 @@
-﻿param([int]$GamePid)
-$ErrorActionPreference='Stop'
-Add-Type -TypeDefinition @'
-using System;
-using System.Runtime.InteropServices;
-using System.Text;
-public static class G0Window {
- [StructLayout(LayoutKind.Sequential)] public struct Rect {public int left,top,right,bottom;}
- [StructLayout(LayoutKind.Sequential)] public struct MonitorInfo {public int cbSize;public Rect monitor,work;public int flags;}
- [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h,out uint id);
- [DllImport("user32.dll")] public static extern IntPtr GetMenu(IntPtr h);
- [DllImport("user32.dll")] public static extern IntPtr GetSubMenu(IntPtr h,int pos);
- [DllImport("user32.dll")] public static extern int GetMenuItemCount(IntPtr h);
- [DllImport("user32.dll")] public static extern uint GetMenuItemID(IntPtr h,int pos);
- [DllImport("user32.dll",CharSet=CharSet.Unicode)] public static extern int GetMenuStringW(IntPtr h,uint pos,StringBuilder text,int length,uint flags);
- [DllImport("user32.dll")] public static extern bool PostMessageW(IntPtr h,uint msg,IntPtr w,IntPtr l);
- [DllImport("user32.dll")] public static extern bool IsZoomed(IntPtr h);
- [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h,out Rect rect);
- [DllImport("user32.dll")] public static extern int GetWindowLongW(IntPtr h,int index);
- [DllImport("user32.dll")] public static extern IntPtr MonitorFromWindow(IntPtr h,uint flags);
- [DllImport("user32.dll",CharSet=CharSet.Unicode)] public static extern bool GetMonitorInfoW(IntPtr h,ref MonitorInfo mi);
-}
-'@
+﻿param([int]$GamePid,[ValidateSet('max','window','state','wait-full','wait-window','key-full','key-exit','menus')][string]$Operation='state',[string]$ProofStem='')
+$ErrorActionPreference='Stop';[Console]::OutputEncoding=New-Object Text.UTF8Encoding($false)
+. (Join-Path $PSScriptRoot 'owned-windows.ps1')
 $h=(Get-Process -Id $GamePid).MainWindowHandle
-[uint32]$owner=0
-if($h -eq [IntPtr]::Zero -or ![G0Window]::GetWindowThreadProcessId($h,[ref]$owner) -or $owner -ne $GamePid){throw 'No isolated native game window'}
-$all=[G0Window]::GetMenu($h);$ids=@{}
-for($i=0;$i -lt [G0Window]::GetMenuItemCount($all);$i++){
- $menu=[G0Window]::GetSubMenu($all,$i)
- for($j=0;$j -lt [G0Window]::GetMenuItemCount($menu);$j++){
-  $buf=New-Object Text.StringBuilder 200
-  $null=[G0Window]::GetMenuStringW($menu,$j,$buf,200,0x400)
-  $label=($buf.ToString().Replace('&','') -split [char]9)[0]
-  if($label -in @('窗口模式','最大化／还原','全屏／退出全屏')){$ids[$label]=[G0Window]::GetMenuItemID($menu,$j)}
- }
+if($h -eq [IntPtr]::Zero -or [G0Owned]::Pid($h) -ne $GamePid){throw 'No verified main game window'}
+function state {
+ $r=winRect $h;$m=screenBounds $h;$caption=([G0Owned]::GetWindowLongW($h,-16) -band 0x00C00000) -ne 0
+ $full=!$caption -and $r -and $m
+ if($full){foreach($i in @(0,1,2,3)){if([Math]::Abs($r[$i]-$m[$i]) -gt 2){$full=$false}}}
+ return [pscustomobject]@{dpi=[G0Owned]::GetDpiForWindow($h);maximized=[G0Owned]::IsZoomed($h);fullscreen=[bool]$full;rect=$r;monitor=$m}
 }
-if($ids.Count -ne 3){throw 'The three product Window menu commands were not available'}
-function Observe {
- $r=New-Object G0Window+Rect;$info=New-Object G0Window+MonitorInfo
- $info.cbSize=[Runtime.InteropServices.Marshal]::SizeOf($info)
- if(![G0Window]::GetWindowRect($h,[ref]$r) -or ![G0Window]::GetMonitorInfoW([G0Window]::MonitorFromWindow($h,2),[ref]$info)){throw 'Cannot inspect native window geometry'}
- $m=$info.monitor;$caption=([G0Window]::GetWindowLongW($h,-16) -band 0x00C00000) -ne 0
- $full=!$caption -and [Math]::Abs($m.left-$r.left) -le 2 -and [Math]::Abs($m.top-$r.top) -le 2 -and [Math]::Abs($m.right-$r.right) -le 2 -and [Math]::Abs($m.bottom-$r.bottom) -le 2
- return [pscustomobject]@{maximized=[G0Window]::IsZoomed($h);fullscreen=$full;width=$r.right-$r.left;height=$r.bottom-$r.top}
-}
-function RunMode($label,$target){
- if(![G0Window]::PostMessageW($h,0x111,[IntPtr]([int]$ids[$label]),[IntPtr]::Zero)){throw 'Cannot invoke game menu'}
- $until=[datetime]::UtcNow.AddSeconds(5)
+if($Operation -eq 'menus'){
+ $null=[G0Owned]::ShowWindowAsync($h,3);Start-Sleep -Milliseconds 350
+ $v=state;$labels=@{};$trace=@();$root=ownedView $h
+ # Chromium Views does not have to export an HMENU. Search the game's
+ # Views/desktop accessibility tree (not HTML content or other windows).
+ $end=[datetime]::UtcNow.AddSeconds(4)
  do{
-  Start-Sleep -Milliseconds 80;$s=Observe
-  if(($target -eq 'full' -and $s.fullscreen) -or ($target -eq 'max' -and $s.maximized -and !$s.fullscreen) -or ($target -eq 'normal' -and !$s.maximized -and !$s.fullscreen)){return $s}
- }while([datetime]::UtcNow -lt $until)
- throw "Expected native window state $target was not observed"
+  if($root){$walk=[System.Windows.Automation.TreeWalker]::RawViewWalker
+   $q=New-Object System.Collections.Queue;$q.Enqueue($root);$count=0
+   while($q.Count -gt 0 -and $count -lt 240){
+    $node=$q.Dequeue();$count++;try{
+     $cur=$node.Current;$role=$cur.ControlType.ProgrammaticName;$cl=$cur.ClassName
+     if($role -eq 'ControlType.Document' -or $cl -eq 'Chrome_RenderWidgetHostHWND'){continue}
+     $name=(actionLabel $cur.Name);foreach($k in @('游戏','窗口')){
+      if($name -match ('^'+$k+'(?:\s*[（(].*[)）])?$') -and !$cur.IsOffscreen){$bounds=uiBounds $node;if($bounds){$labels[$k]=$bounds}}
+     }
+     if($trace.Count -lt 26){$trace+=@($role+':'+$cl)}
+     $child=$walk.GetFirstChild($node);while($child -and $q.Count -lt 240){$q.Enqueue($child);$child=$walk.GetNextSibling($child)}
+    }catch{}
+   }
+  }
+  if($labels.Count -eq 2){break};Start-Sleep -Milliseconds 150
+ }while([datetime]::UtcNow -lt $end)
+ [pscustomobject]@{dpi=$v.dpi;maximized=$v.maximized;monitor=$v.monitor;menus=$labels;ownedMenuScreenshot=(titleProof $h $GamePid $ProofStem 0 92);ownedNativeRoles=@($trace|Select-Object -Unique);method='owned Chromium Views raw UI Automation'}|ConvertTo-Json -Depth 5 -Compress;exit 0
 }
-$proof=[ordered]@{normalBefore=(RunMode '窗口模式' 'normal');maximized=(RunMode '最大化／还原' 'max');restored=(RunMode '窗口模式' 'normal');fullscreen=(RunMode '全屏／退出全屏' 'full');normalAfter=(RunMode '全屏／退出全屏' 'normal')}
-$proof | ConvertTo-Json -Depth 4 -Compress
+switch($Operation){
+ 'max'{$null=[G0Owned]::ShowWindowAsync($h,3)}
+ 'window'{$null=[G0Owned]::ShowWindowAsync($h,9)}
+ 'key-full'{$null=[G0Owned]::PostMessageW($h,0x100,[IntPtr]0x7A,[IntPtr]0x00570001);$null=[G0Owned]::PostMessageW($h,0x101,[IntPtr]0x7A,[IntPtr]0x00570001)}
+ 'key-exit'{$null=[G0Owned]::PostMessageW($h,0x100,[IntPtr]0x1B,[IntPtr]0x00010001);$null=[G0Owned]::PostMessageW($h,0x101,[IntPtr]0x1B,[IntPtr]0x00010001)}
+}
+$until=[datetime]::UtcNow.AddSeconds(4)
+do{$s=state
+ $ok=switch($Operation){'state'{$true} 'max'{$s.maximized -and !$s.fullscreen} 'wait-full'{$s.fullscreen} 'key-full'{$s.fullscreen} default{!$s.maximized -and !$s.fullscreen}}
+ if($ok){break};Start-Sleep -Milliseconds 100
+}while([datetime]::UtcNow -lt $until)
+$s|Add-Member -NotePropertyName matched -NotePropertyValue ([bool]$ok)
+$s|ConvertTo-Json -Depth 4 -Compress

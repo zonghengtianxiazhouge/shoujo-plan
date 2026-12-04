@@ -29,7 +29,7 @@ const clean=e=>{
 };
 async function check(name,fn){const result={name};report.checks.push(result);console.log("Check:",name);
   try{result.detail=await fn();result.status="pass";return result.detail;}
-  catch(e){result.status="fail";result.error=clean(e);if(e.exitEvidence)result.exitEvidence=e.exitEvidence;report.failures.push(name);return null;}
+  catch(e){result.status="fail";result.error=clean(e);if(e.exitEvidence)result.exitEvidence=e.exitEvidence;if(e.nativeDiagnostic)result.nativeDiagnostic=e.nativeDiagnostic;report.failures.push(name);return null;}
   finally{await flush();}
 }
 async function fileHash(p){const h=createHash("sha256");for await(const chunk of createReadStream(p))h.update(chunk);return h.digest("hex");}
@@ -43,7 +43,7 @@ async function run(kind,number,wantsPerf,wantsFunctional){
   const r={kind,pair:number,phases:[],errors:[],outsideNetworkRequests:[]};report.runs.push(r);
   const profile=join(tmp,"profile-"+number+"-"+kind);let app;
   try{
-    app=await launch(kind,opts,profile);await blockRemote(app);
+    app=await launch(kind,{...opts,nativeAccessibility:wantsFunctional},profile);await blockRemote(app);
     app.page.on("pageerror",e=>r.errors.push(clean(e)));app.page.on("crash",()=>r.errors.push("renderer crashed"));
     app.page.on("request",req=>{if(/^https?:/.test(req.url()))r.outsideNetworkRequests.push(new URL(req.url()).origin);});
     r.gpuMessages=[];app.page.on("console",m=>{if(r.gpuMessages.length<12&&/webgl|gl_context|THREE\.|ANGLE|shader|场景|资源/i.test(m.text()))r.gpuMessages.push(clean(m.text()));});

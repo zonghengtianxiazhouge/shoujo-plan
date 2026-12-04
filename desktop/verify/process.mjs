@@ -16,7 +16,7 @@ export function ps(file,args,timeout=30_000){
   const cp=spawn("powershell.exe",["-NoProfile","-NonInteractive","-File",helper(file),...args.map(String)],{stdio:["ignore","pipe","pipe"],windowsHide:true});
   return new Promise((ok,no)=>{let s="",e="";const t=setTimeout(()=>cp.kill(),timeout);
     cp.stdout.setEncoding("utf8").on("data",x=>s+=x);cp.stderr.setEncoding("utf8").on("data",x=>e+=x);
-    cp.once("error",x=>{clearTimeout(t);no(x);});cp.once("close",n=>{clearTimeout(t);if(n!==0)no(Error("Windows helper failed: "+e.slice(-300)));else ok(s.trim());});
+    cp.once("error",x=>{clearTimeout(t);no(x);});cp.once("close",n=>{clearTimeout(t);if(n!==0){const marker=s.split(/\r?\n/).find(x=>x.startsWith("G0-DIAG:"));const err=Error("Windows helper failed: "+(marker?"verified native dialog action unavailable":e.slice(-450)));if(marker)try{err.nativeDiagnostic=JSON.parse(marker.slice(8));}catch{}no(err);}else ok(s.trim());});
   });
 }
 export async function launch(kind,opts,profile){
@@ -30,6 +30,7 @@ export async function launch(kind,opts,profile){
   const graphics=opts.graphics??"hardware";if(!["hardware","software","swiftshader"].includes(graphics))throw Error("Unknown graphics mode");
   if(graphics==="swiftshader"&&!(process.env.GITHUB_ACTIONS==="true"&&process.env.RUNNER_ENVIRONMENT==="github-hosted"&&process.env.RUNNER_OS==="Windows"))throw Error("SwiftShader fallback is limited to disposable Windows QA");
   if(graphics==="hardware")args.push("--use-angle=d3d11");else args.push("--use-gl=angle","--use-angle="+(graphics==="software"?"d3d11-warp":"swiftshader"),"--disable-features=CalculateNativeWinOcclusion","--disable-backgrounding-occluded-windows");
+  if(opts.nativeAccessibility)args.push("--force-renderer-accessibility");
   if(kind==="html")args.push(pathToFileURL(resolve(opts.html)).href+"?meter");
   const spawnAt=Date.now(),startMono=performance.now();
   const cp=spawn(kind==="html"?opts.browser:opts.exe,args,{stdio:["ignore","ignore","pipe"],windowsHide:false});
@@ -69,7 +70,7 @@ export async function launch(kind,opts,profile){
     if(!opts.nativeViewport)await session.send("Emulation.setDeviceMetricsOverride",{width:opts.width,height:opts.height,deviceScaleFactor:1,mobile:false});
     await session.send("Emulation.setEmulatedMedia",{features:[{name:"prefers-reduced-motion",value:"no-preference"}]});
     const cdp=await browser.newBrowserCDPSession();
-    return {kind,cp,page,context,session,cdp,spawnAt,startMono,close};
+    return {kind,cp,page,context,session,cdp,spawnAt,startMono,close,options:opts};
   }catch(e){await close();throw e;}
 }
 export const processInfo=async cdp=>(await cdp.send("SystemInfo.getProcessInfo").catch(()=>({processInfo:null}))).processInfo;

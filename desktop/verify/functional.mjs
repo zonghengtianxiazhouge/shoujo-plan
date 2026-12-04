@@ -6,7 +6,8 @@ import {dirname,join,basename,resolve} from "node:path";
 import {setTimeout as sleep} from "node:timers/promises";
 import {go,settings,checkpoint} from "../../tools/frontend-browser.mjs";
 import {readManualSave,readRuntimeCache} from "../../src/storage/schemas.ts";
-import {fixture,restore,exported,openGame,waitFrame,hash} from "./game.mjs";
+import {fixture,restore,exported,openGame,waitFrame,hash,initializeBenchmarkFixture,requireBenchmarkProfile,benchmarkCheckpoint,runtimeFixtureProof} from "./game.mjs";
+import {ownedDialog,windowTransitions} from "./native-ui.mjs";
 import {launch,ps,normalExit,requireCleanExit} from "./process.mjs";
 
 async function mock(){
@@ -31,7 +32,7 @@ async function modelCheck(app,tmp){
   try{
     await settings(p,"models");await p.locator("#ordinary-provider").selectOption("custom");
     await p.locator("#ordinary-base").fill(m.url);await p.locator("#ordinary-key").fill(m.marker);
-    await Promise.all([ps("dialog.ps1",[app.cp.pid,"grant",m.url]),p.locator("#ordinary-fetch-models").click()]);
+    await ownedDialog(app,"grant",m.url,()=>p.locator("#ordinary-fetch-models").click());
     await p.locator("#ordinary-model-list-note").filter({hasText:"找到 1 个模型"}).waitFor();
     await p.locator("#ordinary-model").fill(m.id);await p.locator("#ordinary-connect").click();
     await p.locator("#ordinary-status").filter({hasText:"真实模型已连接"}).waitFor();
@@ -42,7 +43,7 @@ async function modelCheck(app,tmp){
     assert.ok(typeof cache==="string"&&[save,cache,local].every(x=>!x.includes(m.marker)),"Test canary present in manual save or browser storage");
     await settings(p,"models");await p.locator("#ordinary-off").click();
     return {method:"local loopback model server; native first-use dialog; actual settings list and connect buttons",...m.seen,credentialScan:"manual save, runtime cache, localStorage, sessionStorage"};
-  }finally{await m.close();}
+  }catch(e){e.nativeDiagnostic={...e.nativeDiagnostic,localMockValidatedRequests:{...m.seen}};throw e;}finally{await m.close();}
 }
 const isoDay=t=>new Date(t).toISOString().slice(0,10);
 export async function walkthrough(app,tmp,add,{can3d=true}={}){
@@ -50,31 +51,41 @@ export async function walkthrough(app,tmp,add,{can3d=true}={}){
   const waitPaused=ms=>p.waitForFunction(t=>document.querySelector("#clock-pause")?.getAttribute("aria-pressed")==="true"&&Date.parse(document.querySelector("#time").dateTime)===t,ms,{polling:200,timeout:25_000});
   await add("offline-formal-3d",async()=>{const f=await p.evaluate(()=>window.g0Bench.last);
     assert.ok(f?.triangles>0&&f?.drawCalls>0,"Formal 3D did not render; text-only cases remain independent");return {place:f.place,action:f.action,drawCalls:f.drawCalls,triangles:f.triangles};});
-  await add("native-window-modes",async()=>JSON.parse(await ps("window-modes.ps1",[app.cp.pid],35_000)));
-  await add("native-load-pause-text-export",async()=>{
-    await restore(app,start.data,tmp);await go(p,"observe");await waitPaused(start.nowMs);const f=can3d?await waitFrame(p,{time:start.nowMs,paused:true}):null;
-    await p.locator('[data-mode=text]').click();await p.locator("#text-view").waitFor();
-    assert.ok(await p.locator("#life-canvas").isHidden()&&(await p.locator("#text-place").innerText()).trim());
-    const before=await p.locator("#time").getAttribute("datetime");await sleep(1100);
-    assert.equal(await p.locator("#time").getAttribute("datetime"),before);
-    if(can3d){await p.locator('[data-mode="3d"]').click();await waitFrame(p,{time:start.nowMs,paused:true});}
-    const exportedSource=await exported(app,tmp);assert.deepEqual(readManualSave(exportedSource),readManualSave(start.data));
-    return {time:before,scene:f?.place??null,switchedBackTo3D:can3d,fixtureSha256:start.sha256,engineSaveEqual:true};
-  });
-  await add("model-discovery-and-credential-isolation",()=>modelCheck(app,tmp));
+  const opts=app.options,setup=async fx=>{
+    if(can3d)return initializeBenchmarkFixture(app,{quality:opts.quality??"high"},fx,tmp);
+    // A broken 3D renderer must not block independent clock/IDB/restart behavior.
+    requireBenchmarkProfile(app,tmp);const seeded=benchmarkCheckpoint(fx);
+    await go(p,"observe");if(await p.locator("#clock-pause").getAttribute("aria-pressed")!=="true")await p.locator("#clock-pause").click();
+    await checkpoint(p,seeded.text);assert.equal(await checkpoint(p),seeded.text);await p.reload({waitUntil:"domcontentloaded"});
+    await p.locator("#page-heading").waitFor();await waitPaused(fx.nowMs);return runtimeFixtureProof(seeded,await checkpoint(p),fx.sha256);
+  };
+  async function isolated(tag,fn){const qa=await launch("electron",{...opts,nativeAccessibility:true},join(tmp,"qa-"+tag));try{await openGame(qa,{meter:false});return await fn(qa);}finally{await qa.close();}}
+  await add("native-window-modes",()=>windowTransitions(app));
+  await add("text-pause-without-file-picker",async()=>{
+    await go(p,"observe");const pause=p.locator("#clock-pause");if(await pause.getAttribute("aria-pressed")!=="true")await pause.click();
+    const before=await p.locator("#time").getAttribute("datetime");await p.locator('[data-mode=text]').click();await p.locator("#text-view").waitFor();
+    assert.ok(await p.locator("#life-canvas").isHidden()&&(await p.locator("#text-place").innerText()).trim());await sleep(1100);
+    assert.equal(await p.locator("#time").getAttribute("datetime"),before);if(can3d){await p.locator('[data-mode="3d"]').click();await waitFrame(p,{paused:true});}
+    return {time:before,switchedBackTo3D:can3d};});
+  // Isolate real native I/O and consent dialogs so a stuck, unrecognized modal cannot block clock or endurance.
+  await add("native-json-roundtrip",()=>isolated("manual",async qa=>{
+    await restore(qa,start.data,tmp);const saved=await exported(qa,tmp);
+    assert.deepEqual(readManualSave(saved),readManualSave(start.data));return {fixtureSha256:start.sha256,engineSaveEqual:true};
+  }));
+  await add("model-discovery-and-credential-isolation",()=>isolated("model",qa=>modelCheck(qa,tmp)));
   const midnight=fixture(1,359.75);
   await add("120x-real-rollover",async()=>{
-    await restore(app,midnight.data,tmp);await go(p,"observe");await waitPaused(midnight.nowMs);
+    await setup(midnight);await go(p,"observe");await waitPaused(midnight.nowMs);
     await p.locator("#speed").selectOption("custom");await p.locator("#speed-value").fill("120");await p.locator("#speed-value").press("Enter");
     await p.locator("#clock-pause").click();
     await p.waitForFunction(day=>document.querySelector("#time").dateTime.slice(0,10)!==day,isoDay(midnight.nowMs),{timeout:30_000});
     await p.locator("#clock-pause").click();
-    const s=readManualSave(await exported(app,tmp));assert.equal(s.clock.onlineRateUnits,120000);assert.equal(s.clock.paused,true);
+    const cutoff=Date.now()+9500;let s;do{s=readRuntimeCache(await checkpoint(p)).snapshot;if(s.clock.onlineRateUnits===120000&&s.clock.paused&&isoDay(s.world.nowMs)>isoDay(midnight.nowMs))break;await sleep(300);}while(Date.now()<cutoff);assert.equal(s.clock.onlineRateUnits,120000);assert.equal(s.clock.paused,true);
     assert.ok(isoDay(s.world.nowMs)>isoDay(midnight.nowMs));return {before:isoDay(midnight.nowMs),after:isoDay(s.world.nowMs),rate:120};
   });
   // Separate the settled restart fixture from prior test failures. Genuine OS window-close
   // path (not page.reload / kill), then relaunch with the identical dedicated profile.
-  await restore(app,start.data,tmp);await go(p,"observe");await waitPaused(start.nowMs);
+  await setup(start);await go(p,"observe");await waitPaused(start.nowMs);
   return start;
 }
 export async function verifyRestart(app,opts,profile,tmp,start,add){
@@ -85,8 +96,7 @@ export async function verifyRestart(app,opts,profile,tmp,start,add){
   try{
     await next.page.locator("#page-heading").waitFor({timeout:60_000});
     assert.ok(!await next.page.locator("#town-start").isVisible(),"Startup lost saved runtime and showed first-visit screen");
-    const raw=await exported(next,tmp);
-    assert.deepEqual(readManualSave(raw),readManualSave(start.data));
+    assert.equal(await next.page.locator("#clock-pause").getAttribute("aria-pressed"),"true");
     const cache=await checkpoint(next.page);assert.deepEqual(readRuntimeCache(cache).snapshot,readManualSave(start.data));
     // Set a different offline multiplier via the genuine settings page. A same-seed fresh
     // start or a missed shutdown checkpoint cannot explain >=60 virtual seconds in the idle gap.

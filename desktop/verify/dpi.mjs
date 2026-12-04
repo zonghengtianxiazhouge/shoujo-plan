@@ -2,86 +2,16 @@
 // node desktop/verify/dpi.mjs --exe <actual-game.exe> --graphics hardware --out dist/g0-dpi
 // --native measures the existing monitor without any forced scale; it is not a simulated-DPI result.
 import assert from "node:assert/strict";
-import {spawn} from "node:child_process";
 import {mkdir,mkdtemp,rm,writeFile} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join,resolve} from "node:path";
 import {pathToFileURL} from "node:url";
 import {parseArgs} from "node:util";
-import {launch} from "./process.mjs";
+import {launch,ps} from "./process.mjs";
+import {ownedDialog} from "./native-ui.mjs";
 import {openGame} from "./game.mjs";
 import {go,settings} from "../../tools/frontend-browser.mjs";
 
-export const dpiScript=String.raw`$ErrorActionPreference='Stop'
-[Console]::OutputEncoding=New-Object Text.UTF8Encoding($false)
-$pidTarget=[int]$env:G0_DPI_PID
-Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
-Add-Type -TypeDefinition @'
-using System;using System.Text;using System.Runtime.InteropServices;
-public static class DpiProbe {
- [StructLayout(LayoutKind.Sequential)]public struct Rect{public int l,t,r,b;}
- [StructLayout(LayoutKind.Sequential)]public struct Monitor{public int cb;public Rect screen,work;public int flags;}
- [DllImport("user32.dll")] public static extern IntPtr SetThreadDpiAwarenessContext(IntPtr x);
- [DllImport("user32.dll")] public static extern int GetDpiForWindow(IntPtr w);
- [DllImport("user32.dll")] public static extern IntPtr MonitorFromWindow(IntPtr w,uint nearest);
- [DllImport("user32.dll",CharSet=CharSet.Unicode)]public static extern bool GetMonitorInfoW(IntPtr m,ref Monitor n);
- [DllImport("user32.dll")]public static extern bool ShowWindowAsync(IntPtr h,int cmd);
- [DllImport("user32.dll")]public static extern bool IsZoomed(IntPtr h);
- [DllImport("user32.dll")]public static extern IntPtr GetMenu(IntPtr h);
- [DllImport("user32.dll")]public static extern int GetMenuItemCount(IntPtr m);
- [DllImport("user32.dll",CharSet=CharSet.Unicode)]public static extern int GetMenuStringW(IntPtr m,uint p,StringBuilder s,int n,uint f);
- [DllImport("user32.dll")]public static extern bool GetMenuItemRect(IntPtr h,IntPtr m,uint p,out Rect r);
- [DllImport("user32.dll")]public static extern uint GetWindowThreadProcessId(IntPtr w,out uint pid);
-}
-'@
-$null=[DpiProbe]::SetThreadDpiAwarenessContext([IntPtr](-4))
-$hw=(Get-Process -Id $pidTarget).MainWindowHandle
-[uint32]$owner=0
-if ($hw -eq [IntPtr]::Zero -or ![DpiProbe]::GetWindowThreadProcessId($hw,[ref]$owner) -or $owner -ne $pidTarget){throw 'No owned game HWND'}
-$ae=[System.Windows.Automation.AutomationElement];$scope=[System.Windows.Automation.TreeScope];$ct=[System.Windows.Automation.ControlType]
-function prop($k,$v){New-Object System.Windows.Automation.PropertyCondition($k,$v)}
-function uiRect($r){if($r.IsEmpty -or [double]::IsInfinity($r.Left)){return $null};return @($r.Left,$r.Top,$r.Right,$r.Bottom)}
-function rawRect($r){return @($r.l,$r.t,$r.r,$r.b)}
-function monitor($h){$info=New-Object DpiProbe+Monitor;$info.cb=[Runtime.InteropServices.Marshal]::SizeOf($info);if(![DpiProbe]::GetMonitorInfoW([DpiProbe]::MonitorFromWindow($h,2),[ref]$info)){throw 'No monitor'};return $info}
-if($env:G0_DPI_OP -eq 'window'){
- $null=[DpiProbe]::ShowWindowAsync($hw,3)
- for($i=0;$i -lt 30 -and ![DpiProbe]::IsZoomed($hw);$i++){Start-Sleep -Milliseconds 100}
- $m=monitor $hw;$labels=@{};$menu=[DpiProbe]::GetMenu($hw)
- for($i=0;$i -lt [DpiProbe]::GetMenuItemCount($menu);$i++){
-  $buf=New-Object Text.StringBuilder 180;$null=[DpiProbe]::GetMenuStringW($menu,$i,$buf,180,0x400);$name=($buf.ToString().Replace('&','') -split [char]9)[0]
-  $r=New-Object DpiProbe+Rect;if(($name -in @('游戏','窗口')) -and [DpiProbe]::GetMenuItemRect($hw,$menu,$i,[ref]$r)){$labels[$name]=rawRect $r}
- }
- if($labels.Count -lt 2){
-  $root=$ae::FromHandle($hw)
-  $items=$root.FindAll($scope::Descendants,(prop $ae::ControlTypeProperty $ct::MenuItem))
-  foreach($i in $items){$name=$i.Current.Name.Replace('&','');if(($name -in @('游戏','窗口')) -and !$i.Current.IsOffscreen){$labels[$name]=uiRect $i.Current.BoundingRectangle}}
- }
- [pscustomobject]@{dpi=[DpiProbe]::GetDpiForWindow($hw);maximized=[DpiProbe]::IsZoomed($hw);monitor=(rawRect $m.screen);menus=$labels}|ConvertTo-Json -Depth 6 -Compress;exit 0
-}
-$end=[datetime]::UtcNow.AddSeconds(20)
-do{
- $top=$ae::RootElement.FindAll($scope::Children,(prop $ae::ProcessIdProperty $pidTarget))
- $dialogs=@(foreach($t in $top){if($t.Current.ClassName -eq '#32770'){$t};foreach($d in $t.FindAll($scope::Children,(prop $ae::ClassNameProperty '#32770'))){if($d.Current.ProcessId -eq $pidTarget){$d}}})
- foreach($d in $dialogs){
-  if($d.Current.Name -ne '导出 JSON 文件'){continue}
-  $save=$null;$cancel=$null;$buttons=$d.FindAll($scope::Descendants,(prop $ae::ControlTypeProperty $ct::Button))
-  foreach($b in $buttons){$id=$b.Current.AutomationId;$name=$b.Current.Name.Replace('&','');if($id -eq '1' -or $name -match '^(Save|保存)(\s*\(|$)'){$save=$b};if($id -eq '2' -or $name -match '^(Cancel|取消)(\s*\(|$)'){$cancel=$b}}
-  if(!$cancel -or !$save){continue}
-  $h=[IntPtr]$d.Current.NativeWindowHandle;$m=monitor $h
-  $proof=[pscustomobject]@{dpi=[DpiProbe]::GetDpiForWindow($h);monitor=(rawRect $m.screen);dialog=(uiRect $d.Current.BoundingRectangle);save=(uiRect $save.Current.BoundingRectangle);cancel=(uiRect $cancel.Current.BoundingRectangle);buttonsVisible=(!$save.Current.IsOffscreen -and !$cancel.Current.IsOffscreen)}
-  $cancel.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke();$proof|ConvertTo-Json -Depth 6 -Compress;exit 0
- }
- Start-Sleep -Milliseconds 120
-}while([datetime]::UtcNow -lt $end)
-throw 'Expected owned native Save dialog was not inspectable; no unrelated window was accessed'
-`;
-
-function inspect(pid,op){
-  const p=spawn("powershell.exe",["-NoProfile","-NonInteractive","-EncodedCommand",Buffer.from(dpiScript,"utf16le").toString("base64")],{env:{...process.env,G0_DPI_PID:String(pid),G0_DPI_OP:op},windowsHide:true,stdio:["ignore","pipe","pipe"]});
-  let s="",e="";p.stdout.setEncoding("utf8").on("data",x=>s+=x);p.stderr.setEncoding("utf8").on("data",x=>e+=x);
-  return new Promise((ok,no)=>{const t=setTimeout(()=>p.kill(),28_000);p.once("error",x=>{clearTimeout(t);no(x);});
-    p.once("close",n=>{clearTimeout(t);if(n!==0)no(Error("Native DPI probe failed: "+e.trim().slice(-220)));else try{ok(JSON.parse(s));}catch{no(Error("Native DPI probe returned no usable JSON"));}});});
-}
 export function rectFits(r,b,tolerance=2){
   return Array.isArray(r)&&Array.isArray(b)&&r.length===4&&b.length===4&&[...r,...b].every(Number.isFinite)&&r[2]>r[0]&&r[3]>r[1]&&r[0]>=b[0]-tolerance&&r[1]>=b[1]-tolerance&&r[2]<=b[2]+tolerance&&r[3]<=b[3]+tolerance;
 }
@@ -117,10 +47,11 @@ export async function runDpi(argv){
     assert.equal(process.platform,"win32","Native DPI verification requires Windows");
     for(const scale of requested){
       const run={requestedScale:scale,checks:[]};report.runs.push(run);let app;
-      const check=async(n,fn)=>{try{const detail=await fn();run.checks.push({name:n,status:"pass",detail});return detail;}catch(e){run.checks.push({name:n,status:"fail",error:e.message?.split("\n")[0]});report.failures.push(scale+":"+n);return null;}finally{await flush();}};
+      const check=async(n,fn)=>{try{const detail=await fn();run.checks.push({name:n,status:"pass",detail});return detail;}catch(e){run.checks.push({name:n,status:"fail",error:e.message?.split("\n")[0],...(e.nativeDiagnostic?{nativeDiagnostic:e.nativeDiagnostic}:{})});report.failures.push(scale+":"+n);return null;}finally{await flush();}};
       try{
-        app=await launch("electron",{exe,graphics,scaleOverride:scale,nativeViewport:true},join(tmp,"profile-"+scale));const p=app.page;
-        const win=await check("native-maximized-window-and-menu",async()=>{const v=await inspect(app.cp.pid,"window");run.nativeWindow=v;
+        app=await launch("electron",{exe,graphics,scaleOverride:scale,nativeViewport:true,nativeAccessibility:true,out},join(tmp,"profile-"+scale));const p=app.page;
+        const win=await check("native-maximized-window-and-menu",async()=>{await p.bringToFront();await p.keyboard.press("F10");let v;
+          try{v=JSON.parse(await ps("window-modes.ps1",[app.cp.pid,"menus",join(out,"dpi-"+scale+"-menu")],18_000));}finally{await p.keyboard.press("Escape").catch(()=>{});}run.nativeWindow=v;
           assert.ok(v.maximized&&v.dpi>0&&["游戏","窗口"].every(k=>rectFits(v.menus[k],v.monitor)),"Expected both native menus within the monitor");return v;});
         await app.session.send("Network.enable");await app.session.send("Network.setBlockedURLs",{urls:["http://*","https://*"]});
         let three=true;try{run.startup=await openGame(app);}catch(e){if(!e.frameDiagnostic)throw e;run.firstFrameDiagnostic=e.frameDiagnostic;three=false;report.failures.push(scale+":first-3d");}
@@ -137,7 +68,7 @@ export async function runDpi(argv){
           await settings(p,"saves");controls.save=await hit(p,"#save-file");assert.equal((await layout(p)).overflow.length,0);return controls;
         });
         await check("real-save-dialog-visible-and-cancelled",async()=>{
-          await settings(p,"saves");const [d]=await Promise.all([inspect(app.cp.pid,"dialog"),p.locator("#save-file").click()]);
+          await settings(p,"saves");const d=await ownedDialog(app,"saveprobe","",()=>p.locator("#save-file").click());
           run.nativeDialog=d;assert.ok(d.buttonsVisible&&rectFits(d.save,d.monitor)&&rectFits(d.cancel,d.monitor)&&rectFits(d.save,d.dialog)&&rectFits(d.cancel,d.dialog),"Save and Cancel must be inside the physical dialog and screen");
           return d;
         });

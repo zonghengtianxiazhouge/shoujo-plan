@@ -44,4 +44,21 @@ node desktop/verify/windows.mjs --exe "desktop/release/win-unpacked/少女计划
 - 实际运行安装版及单文件便携启动器，两张 1280×720 抓图均呈现了澪在公寓写作业的 3D 观察画面和游戏控件；不是单个模型或独立调试页面。可下载[两张未经修改的实际截图和报告](https://github.com/zonghengtianxiazhouge/shoujo-plan/actions/runs/47359205638/artifacts/15854840509)，[退出失败原始记录](g0-evidence/windows-second-distributions.json)一并保留。该轮外部窗口脚本报告退出校验失败，但未保留整数退出码，不能断言是游戏崩溃或正常退出。后续测试在发出正常退出前打开进程句柄，区分 Windows 游戏进程与便携启动器，并先落盘启动证据。
 - 独立测试 `node --test tests/clock.test.ts tests/p0-offline.test.ts tests/storage.test.ts tests/desktop-renderer.test.ts` 27 项通过，包括相同输入与存档恢复后的确定性比较；不代替手动存档的原生界面测试。
 
-高 DPI 复现：`node desktop/verify/dpi.mjs --exe "desktop/release/win-unpacked/少女计划.exe" --out desktop/verify-output/dpi` 可分别在隔离进程模拟 100/125/150/200% 缩放；`--native` 仅测本机当下显示器缩放，从不改 Windows 设置。报告区分实际窗口和应用强制缩放，不把软件驱动或虚拟显示器当玩家的高 DPI 独显机器。日常 PR 跑原生短测；足量配对比较与 15 分钟 120× 耐久用手动工作流的 full，或前述的同机命令复现。本次已启动的独立 full 运行见上方 954b680e 的工作流，不能以其后短测冒充。
+高 DPI 复现：`node desktop/verify/dpi.mjs --exe "desktop/release/win-unpacked/少女计划.exe" --out desktop/verify-output/dpi` 可分别在隔离进程模拟 100/125/150/200% 缩放；`--native` 仅测本机当下显示器缩放，从不改 Windows 设置。报告区分实际窗口和应用强制缩放，不把软件驱动或虚拟显示器当玩家的高 DPI 独显机器。普通控件/说明变更跑原生短测；改动游戏宿主、3D、基准预置或帧率采集逻辑时自动执行完整配对与 15 分钟 120× 耐久，也可用手动工作流的 full 或前述同机命令复现。本次已启动的独立 full 运行见上方 954b680e 的工作流，不能以其后短测冒充。
+
+## 第三轮：可直接试玩的 Windows 包
+
+[安装、启动、退出与卸载实测报告](g0-evidence/windows-native-distributions-final.json) / [两张原始截图](https://github.com/zonghengtianxiazhouge/shoujo-plan/actions/runs/47362009194/artifacts/15856516181)。5 项均通过：普通用户安装、安装内容逐文件核验、安装版打开正式游戏、完整卸载测试安装、单文件便携版打开正式游戏。两个游戏进程和便携外层均为 `0x00000000` / Node 退出码 0。前一轮遗漏退出码是验收工具的缺陷，并不是已证实的游戏崩溃。测试使用隔离配置，没有更改用户的正式进度。
+
+|发行形态|压缩前 EXE|一次原生启动到欢迎页 / 第一次真实 3D 渲染提交|SHA256|
+|---|---:|---|---|
+|当前用户安装版|166,479,112 B|2.04 s / 4.97 s（从已安装游戏.exe运行，**不含安装时间**）|`8310ad6e7adde42b6a602143147c3a7ba728096d1f6b4bb63b43fb3b455f9f95`|
+|免安装、自解压便携版|150,927,055 B|14.00 s / 16.64 s（**含解压**）|`51465dd0bcdb396a5119358dfe1e08fd6c6adefae45e370e9f462351a5292bec`|
+
+两者均实际显示澪在公寓预习，首帧 46 draw calls / 448,355 个三角形。上述单次计时来自虚拟 Windows + 软件绘图，不是清空系统磁盘缓存后重复测得的物理独显成绩。[下载这份双包](https://github.com/zonghengtianxiazhouge/shoujo-plan/actions/runs/47362009194/artifacts/15854592458)（ZIP SHA256 `a8503b3e9641f2cde01b124668b1acb0bcea1030a34c2fc28ae333d34e2f6504`）。与 954b680e 相比，两个发行外壳的哈希不同，但真正运行的游戏二进制、app.asar、资源清单的 SHA 均相同，已取得上一份试玩包的人不必重复下载。
+
+[四档缩放的原始实际窗口截图与报告](https://github.com/zonghengtianxiazhouge/shoujo-plan/actions/runs/47362009194/artifacts/15855198439)：对同一打包客户端先后验证 100、125、150、200%。四档的 3D 实际绘制缓冲、窗口截图、HUD 点击及文字与场景双向切换均通过。该轮的原生菜单/存档对话框定位失败，不能连带声称其 DPI 已通过。这是进程级缩放模拟，不是物理显示器的 DPI 验收。
+
+[保留的完整对照失败轨迹](https://github.com/zonghengtianxiazhouge/shoujo-plan/actions/runs/47359205638/artifacts/15855962356)：同一 4 vCPU/约 16 GiB 云 Windows、SwiftShader、1280×720 高清，Web 版 4 轮×1/120 倍都真实测得；桌面 4 轮均到达正式 3D，现有弹窗脚本没能把正式测试存档载入同一处，因而 **没有任何有效的两版帧率差值**。此轮 HTML 两种倍率的平均 FPS 中位均约 0.43，显示了高画质软件渲染的局限，不应转述成显卡帧率。Web 4 轮到首帧中位 7.25 秒、桌面运行目录 3.35 秒，与便携自解压时长是不同定义。
+
+改正的方法：仅在随机隔离的测试配置，用现有引擎生成与恢复正式运行检查点；实际读回世界快照摘要、随机状态、虚拟时刻、上学场景与角色骨架一致后开始计时。真实的手动导入/导出与模型服务首次授权仍必须分别走原生界面，不能靠预置通过。

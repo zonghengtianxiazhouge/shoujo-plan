@@ -28,6 +28,8 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 2
       - uses: actions/setup-node@v6
         with:
           node-version: '24'
@@ -91,13 +93,40 @@ jobs:
           name: shoujo-G0-app-scale-evidence
           path: desktop/verify-output/dpi/
           if-no-files-found: warn
-      - name: Same-runner HTML vs packaged runtime (explicit software GPU; not an RTX benchmark)
+      - name: Choose targeted or full benchmark
+        id: comparison
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
-          $mode = if ('${{ inputs.full }}' -eq 'true') { 'full' } else { 'smoke' }
-          $exe = (Get-ChildItem desktop/release/win-unpacked/*.exe | Where-Object { $_.Name -eq '少女计划.exe' } | Select-Object -First 1).FullName
-          if (-not $exe) { throw 'Packaged game executable missing' }
-          node desktop/verify/windows.mjs --exe "$exe" --html "dist/少女计划/打开3D.html" --out desktop/verify-output --mode $mode --graphics swiftshader
+          $mode = 'smoke'
+          # A changed fixture/measurement or the formal desktop runtime requires fresh full evidence.
+          # Pure dialog/DPI/reporting changes keep the much shorter normal PR cycle.
+          if ('${{ inputs.full }}' -eq 'true' -or '${{ github.event.action }}' -eq 'opened') {
+            $mode = 'full'
+          } elseif ('${{ github.event_name }}' -eq 'pull_request') {
+            $parent = (git rev-parse 'HEAD^').Trim()
+            $before = '${{ github.event.before }}'
+            $changed = @(git diff --name-only 'HEAD^' HEAD)
+            if (($before -and $before -ne $parent) -or ($changed -match '^(desktop/(verify/(game|metrics|windows)\.mjs|main\.cjs|host-[^/]+\.cjs|preload\.cjs|resource-build\.mjs|stage\.mjs|builder\.cjs)|src/(adapters/desktop-client|life3d/))')) { $mode = 'full' }
+          }
+          Write-Host "Measured comparison mode: $mode"
+          "mode=$mode" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+      - name: Compare unchanged game assets and actual rendered frames on the same Windows host
+        if: ${{ !cancelled() && steps.comparison.outcome == 'success' }}
+        run: |
+          $exe = (Resolve-Path 'desktop/release/win-unpacked/少女计划.exe').Path
+          node desktop/verify/windows.mjs --exe "$exe" --html "dist/少女计划/打开3D.html" --out desktop/verify-output/perf --only perf --mode '${{ steps.comparison.outputs.mode }}' --graphics swiftshader
+      - name: Retain raw matched-pair evidence before long-running local-play checks
+        if: ${{ !cancelled() && steps.comparison.outcome == 'success' }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: shoujo-G0-paired-frame-evidence
+          path: desktop/verify-output/perf/
+          if-no-files-found: warn
+      - name: Exercise actual native game, restore, offline and 120x endurance
+        if: ${{ !cancelled() && steps.comparison.outcome == 'success' }}
+        run: |
+          $exe = (Resolve-Path 'desktop/release/win-unpacked/少女计划.exe').Path
+          node desktop/verify/windows.mjs --exe "$exe" --out desktop/verify-output/interaction --only functional --mode '${{ steps.comparison.outputs.mode }}' --graphics swiftshader
       - name: Preserve measured evidence, including known failures
         if: always()
         uses: actions/upload-artifact@v6

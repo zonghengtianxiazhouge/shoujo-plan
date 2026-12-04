@@ -1,13 +1,16 @@
 import assert from "node:assert/strict";
 import {createHash,randomUUID} from "node:crypto";
 import {writeFile,readFile} from "node:fs/promises";
-import {join} from "node:path";
+import {join,relative,isAbsolute,sep} from "node:path";
 import {setTimeout as sleep} from "node:timers/promises";
 import {officialTown} from "../../src/app/town-session.ts";
-import {readManualSave,writeManualSave} from "../../src/storage/schemas.ts";
-import {go,loadFile,settings} from "../../tools/frontend-browser.mjs";
+import {readManualSave,writeManualSave,readRuntimeCache,writeRuntimeCache} from "../../src/storage/schemas.ts";
+import {go,loadFile,settings,checkpoint} from "../../tools/frontend-browser.mjs";
+import {observeWorld} from "../../src/observation/adapter.ts";
+import {shotFor} from "../../src/life3d/catalog.ts";
 import {frames,counterSummary,processCpu} from "./metrics.mjs";
-import {ps,sampleWindows,processInfo} from "./process.mjs";
+import {sampleWindows,processInfo} from "./process.mjs";
+import {ownedDialog} from "./native-ui.mjs";
 import os from "node:os";
 
 export const hash=x=>createHash("sha256").update(x).digest("hex");
@@ -17,6 +20,7 @@ export function fixture(rate=1,minutes=865){
   const data=writeManualSave(e.snapshot());return {data,sha256:hash(data),nowMs:e.nowMs,rate,seed:e.snapshot().world.random.seed};
 }
 function tap(){
+  if(window.g0Bench)return;
   const state=window.g0Bench={last:null,firstEpoch:null,buffer:null,sceneChanges:[],lost:false,hidden:false};
   document.addEventListener("visibilitychange",()=>{if(state.buffer&&document.hidden)state.hidden=true;});
   document.addEventListener("webglcontextlost",()=>{state.lost=true;},true);
@@ -57,8 +61,7 @@ export async function openGame(app,{fresh=true,meter=true}={}){
     processToFirstRenderSubmitMs:first.epoch-app.spawnAt,firstScene:first.place,firstAction:first.action};
 }
 export async function nativeFile(app,kind,path,click){
-  const watch=ps("dialog.ps1",[app.cp.pid,kind,path],28_000);
-  await Promise.all([watch,click()]);
+  await ownedDialog(app,kind,path,click);
 }
 export async function restore(app,source,tmp){
   const p=app.page;if(app.kind==="html"){await loadFile(p,source);return;}
@@ -81,22 +84,99 @@ export async function waitFrame(p,match){
   await p.waitForFunction(m=>Object.entries(m).every(([k,v])=>window.g0Bench?.last?.[k]===v),match,{timeout:65_000});
   return p.evaluate(()=>window.g0Bench.last);
 }
-async function conditions(p,fx){
-  return p.evaluate(({sha,rate})=>{
+// Performance setup may only seed profiles owned by this harness; it never
+// uses the player profile, registers an IPC, or changes the import/export path.
+export function requireBenchmarkProfile(app,tmp) {
+  const prefix="--user-data-dir=";
+  const switches=app.cp?.spawnargs?.filter(arg=>arg.startsWith(prefix));
+  assert.ok(isAbsolute(tmp)&&switches?.length===1,"Benchmark needs an isolated launched profile");
+  const profile=switches[0].slice(prefix.length),child=relative(tmp,profile);
+  assert.ok(isAbsolute(profile)&&child&&child!==".."&&!child.startsWith(".."+sep)&&!isAbsolute(child),
+    "Benchmark will not write outside its isolated profile root");
+  const url=new URL(app.page.url());
+  assert.ok(app.kind==="electron"?url.protocol==="shoujo:"&&url.host==="game"&&url.pathname==="/index.html":
+    app.kind==="html"&&url.protocol==="file:","Benchmark needs the formal game origin");
+}
+
+export function benchmarkCheckpoint(fx) {
+  assert.equal(hash(fx.data),fx.sha256,"Benchmark fixture source digest mismatch");
+  const snapshot=readManualSave(fx.data),town=officialTown(),engine=town.restore(snapshot);
+  const observation=observeWorld(engine,town.config.life), moment=observation.town;
+  assert.ok(moment&&moment.id==="lead"&&!engine.ended,"Benchmark requires the official playable town");
+  assert.equal(snapshot.clock.onlineRateUnits,fx.rate*1000);
+  assert.equal(snapshot.clock.paused,true);
+  assert.equal(snapshot.world.nowMs,fx.nowMs);
+  assert.equal(snapshot.world.random.seed,fx.seed);
+  const shot=shotFor(moment);
+  // Its offline clock cannot advance while paused. Using a fixed anchor instead
+  // of the wall clock makes the seeded runtime file identical for both origins.
+  const text=writeRuntimeCache({snapshot,checkpointWallMs:fx.nowMs,offline:{mode:"program"}});
+  return {text,snapshot,scene:{place:shot.place,action:moment.action?.id??null,
+    rain:observation.weather==="rain",lead:observation.people[0].name,visible:!shot.private}};
+}
+
+export function runtimeFixtureProof(seeded,raw,fixtureSha256) {
+  assert.ok(typeof raw==="string"&&raw!==seeded.text,"No game-authored runtime write after reload");
+  const recovered=readRuntimeCache(raw);
+  assert.ok(recovered.timeline,"Restored town did not write its own timeline checkpoint");
+  const snapshotSha256=hash(writeManualSave(recovered.snapshot));
+  assert.equal(snapshotSha256,fixtureSha256,"Resumed engine snapshot digest mismatch");
+  assert.deepEqual(recovered.snapshot.world.random,seeded.snapshot.world.random,"Resumed random state differs");
+  return {fixtureSha256:snapshotSha256,seededCheckpointSha256:hash(seeded.text),
+    random:recovered.snapshot.world.random,atMs:recovered.snapshot.world.nowMs};
+}
+
+const meteredReloads=new WeakSet();
+export async function initializeBenchmarkFixture(app,opts,fx,tmp) {
+  requireBenchmarkProfile(app,tmp);
+  const p=app.page,seed=benchmarkCheckpoint(fx);
+  await go(p,"observe");
+  const clock=p.locator("#clock-pause");
+  if(await clock.getAttribute("aria-pressed")!=="true")await clock.click();
+  await p.waitForFunction(()=>document.querySelector("#clock-pause").getAttribute("aria-pressed")==="true");
+  if(!meteredReloads.has(p)){await p.addInitScript(tap);meteredReloads.add(p);}
+  // Electron launches without this query on purpose; openGame may already have
+  // set it, but a direct invocation to prepare another test is valid too.
+  await p.evaluate(()=>{
+    const u=new URL(location.href);
+    if(!u.searchParams.has("meter"))history.replaceState(null,"",u.href.split("#")[0]+"?meter");
+  });
+  await checkpoint(p,seed.text);
+  const stored=await checkpoint(p);
+  assert.equal(hash(stored??""),hash(seed.text),"Seeded runtime checkpoint read-back mismatch");
+  await p.reload({waitUntil:"domcontentloaded"});
+  await p.locator("#page-heading").waitFor();
+  assert.equal(await p.locator("#town-start").isVisible(),false,"Town did not restore the seeded runtime");
+  await p.locator('[aria-label="画质"]').selectOption(opts.quality);
+  // Wait for the first painted frame of the real 3D scene, not the loading label.
+  await p.waitForFunction(({at,rate,scene})=>{
+    const f=window.g0Bench?.last;
+    return f?.triangles>0&&f.paused===true&&f.time===at&&f.rate===rate&&f.place===scene.place&&
+      (f.action??null)===scene.action&&f.rain===scene.rain&&f.visible===scene.visible;
+  },{at:fx.nowMs,rate:fx.rate,scene:seed.scene},{timeout:65_000});
+  assert.equal(await p.locator("#text-person").textContent(),seed.scene.lead,"Wrong player character");
+  const frame=await p.evaluate(()=>window.g0Bench.last);
+  const latest=await checkpoint(p);
+  return {frame,proof:runtimeFixtureProof(seed,latest,fx.sha256)};
+}
+
+async function conditions(p,proof,rate){
+  return p.evaluate(({proof,rate})=>{
     const canvas=document.querySelector("#life-canvas"),gl=canvas.getContext("webgl2"),ext=gl?.getExtension("WEBGL_debug_renderer_info");
     const f=window.g0Bench.last;
-    return {fixtureSha256:sha,rate,viewport:[innerWidth,innerHeight],canvas:[canvas.width,canvas.height],dpr:devicePixelRatio,
+    return {...proof,rate,viewport:[innerWidth,innerHeight],canvas:[canvas.width,canvas.height],dpr:devicePixelRatio,
       quality:document.querySelector('[aria-label="画质"]').value,renderer:ext?gl.getParameter(ext.UNMASKED_RENDERER_WEBGL):null,
-      scene:{place:f.place,action:f.action,atMs:f.time,rain:f.rain,lens:f.frame,peers:f.peers},reducedMotion:matchMedia("(prefers-reduced-motion:reduce)").matches,visibility:document.visibilityState};
-  },{sha:fx.sha256,rate:fx.rate});
+      scene:{lead:document.querySelector("#text-person").textContent,place:f.place,action:f.action,atMs:f.time,rain:f.rain,lens:f.frame,
+        peers:f.peers,castAssets:([...f.castAssets]).sort(),visible:f.visible,leadSkinned:JSON.parse(canvas.dataset.actorInventory).skinned,
+        random:proof.random,seededCheckpointSha256:proof.seededCheckpointSha256},
+      reducedMotion:matchMedia("(prefers-reduced-motion:reduce)").matches,visibility:document.visibilityState};
+  },{proof,rate});
 }
 export async function measure(app,opts,fx,seconds,tmp){
-  const p=app.page;
-  await restore(app,fx.data,tmp);await go(p,"observe");
-  await p.locator('[aria-label="画质"]').selectOption(opts.quality);
-  await waitFrame(p,{paused:true,time:fx.nowMs,rate:fx.rate});
+  const p=app.page,{proof}=await initializeBenchmarkFixture(app,opts,fx,tmp);
   // Allow lazy classmates/materials and a short GPU warm-up to settle at the frozen start.
-  await sleep(1500);const baseline=await conditions(p,fx);
+  await sleep(1500);const baseline=await conditions(p,proof,fx.rate);
+  assert.ok(baseline.scene.leadSkinned>0&&baseline.scene.atMs===fx.nowMs,"Benchmark start lost its verified scene or actor");
   const before=await processInfo(app.cdp);
   const samples=sampleWindows(before,seconds);
   const t=performance.now();

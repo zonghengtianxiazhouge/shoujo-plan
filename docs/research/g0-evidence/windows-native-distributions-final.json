@@ -1,0 +1,190 @@
+{
+  "version": 1,
+  "graphics": "swiftshader",
+  "startedUtc": "2026-12-04T15:16:18.681Z",
+  "runId": "47362009194",
+  "platform": "win32",
+  "checks": [
+    {
+      "name": "install-NSIS-current-user",
+      "startedUtc": "2026-12-04T15:16:23.181Z",
+      "result": {
+        "freshPrivatePath": true,
+        "silent": true,
+        "perUser": true,
+        "exeSha256": "fd10e8a12c5967ae24fbe71c7a3be9822f7f5dd60c5b3323d16d029351d2e48a"
+      },
+      "status": "pass",
+      "elapsedMs": 27427,
+      "endedUtc": "2026-12-04T15:16:50.608Z"
+    },
+    {
+      "name": "exact-installed-payload",
+      "startedUtc": "2026-12-04T15:16:50.609Z",
+      "result": {
+        "sameAsarSha256": "d726864a73729b576e3ec73ebf6fd97156af1050749b101dbd4486e4a49142e8",
+        "sameManifestSha256": "041d41c85b9d4bbea3eeca1bf32ffcc18991d4ef804afc11aaf17d21a7c88643",
+        "identicalResourceFiles": 25,
+        "manifestAssets": 23
+      },
+      "status": "pass",
+      "elapsedMs": 566,
+      "endedUtc": "2026-12-04T15:16:51.175Z"
+    },
+    {
+      "name": "startup-installed-formal-game",
+      "startedUtc": "2026-12-04T15:16:51.176Z",
+      "result": {
+        "gameOrigin": "game",
+        "document": "shoujo://game/index.html?meter",
+        "scene": "room",
+        "action": "prepare",
+        "drawCalls": 46,
+        "triangles": 448355,
+        "proof": "installed-first-scene.jpg",
+        "timing": {
+          "processToWelcomeObservedMs": 2043.5233000000007,
+          "processToGameObservedMs": 3050.9811000000045,
+          "processToFirstRenderSubmitMs": 4972.60009765625,
+          "firstScene": "room",
+          "firstAction": "prepare"
+        },
+        "exit": {
+          "native": {
+            "closeDelivered": true,
+            "exited": true,
+            "exitCode": 0,
+            "hex": "0x00000000"
+          },
+          "nodeExitCode": 0,
+          "nodeSignal": null,
+          "wrapper": false
+        }
+      },
+      "status": "pass",
+      "elapsedMs": 39635,
+      "endedUtc": "2026-12-04T15:17:30.811Z"
+    },
+    {
+      "name": "uninstall-only-our-isolated-product",
+      "startedUtc": "2026-12-04T15:17:30.812Z",
+      "result": {
+        "registrationGone": true,
+        "installedGameRemoved": true
+      },
+      "status": "pass",
+      "elapsedMs": 3903,
+      "endedUtc": "2026-12-04T15:17:34.714Z"
+    },
+    {
+      "name": "startup-portable-wrapper-formal-game",
+      "startedUtc": "2026-12-04T15:17:34.715Z",
+      "result": {
+        "gameOrigin": "game",
+        "document": "shoujo://game/index.html?meter",
+        "scene": "room",
+        "action": "prepare",
+        "drawCalls": 46,
+        "triangles": 448355,
+        "proof": "portable-first-scene.jpg",
+        "timing": {
+          "processToWelcomeObservedMs": 14000.439800000007,
+          "processToGameObservedMs": 14471.106700000004,
+          "processToFirstRenderSubmitMs": 16641.300048828125,
+          "firstScene": "room",
+          "firstAction": "prepare"
+        },
+        "exit": {
+          "native": {
+            "closeDelivered": true,
+            "exited": true,
+            "exitCode": 0,
+            "hex": "0x00000000"
+          },
+          "nodeExitCode": 0,
+          "nodeSignal": null,
+          "wrapper": true
+        }
+      },
+      "status": "pass",
+      "elapsedMs": 45677,
+      "endedUtc": "2026-12-04T15:18:20.392Z"
+    }
+  ],
+  "artifacts": {
+    "setup": {
+      "name": "Shoujo-Setup-0.1.0-x64.exe",
+      "bytes": 166479112,
+      "sha256": "8310ad6e7adde42b6a602143147c3a7ba728096d1f6b4bb63b43fb3b455f9f95"
+    },
+    "portable": {
+      "name": "Shoujo-Portable-0.1.0-x64.exe",
+      "bytes": 150927055,
+      "sha256": "51465dd0bcdb396a5119358dfe1e08fd6c6adefae45e370e9f462351a5292bec"
+    },
+    "unpacked": {
+      "name": "少女计划.exe",
+      "bytes": 250806784,
+      "sha256": "fd10e8a12c5967ae24fbe71c7a3be9822f7f5dd60c5b3323d16d029351d2e48a"
+    }
+  },
+  "status": "pass",
+  "scope": "ephemeral GitHub-hosted Windows current user only; no change to SmartScreen or execution policies",
+  "installedStartup": {
+    "status": "pass",
+    "gameOrigin": "game",
+    "document": "shoujo://game/index.html?meter",
+    "scene": "room",
+    "action": "prepare",
+    "drawCalls": 46,
+    "triangles": 448355,
+    "proof": "installed-first-scene.jpg",
+    "timing": {
+      "processToWelcomeObservedMs": 2043.5233000000007,
+      "processToGameObservedMs": 3050.9811000000045,
+      "processToFirstRenderSubmitMs": 4972.60009765625,
+      "firstScene": "room",
+      "firstAction": "prepare"
+    }
+  },
+  "installedExit": {
+    "native": {
+      "closeDelivered": true,
+      "exited": true,
+      "exitCode": 0,
+      "hex": "0x00000000"
+    },
+    "nodeExitCode": 0,
+    "nodeSignal": null,
+    "wrapper": false
+  },
+  "portableStartup": {
+    "status": "pass",
+    "gameOrigin": "game",
+    "document": "shoujo://game/index.html?meter",
+    "scene": "room",
+    "action": "prepare",
+    "drawCalls": 46,
+    "triangles": 448355,
+    "proof": "portable-first-scene.jpg",
+    "timing": {
+      "processToWelcomeObservedMs": 14000.439800000007,
+      "processToGameObservedMs": 14471.106700000004,
+      "processToFirstRenderSubmitMs": 16641.300048828125,
+      "firstScene": "room",
+      "firstAction": "prepare"
+    }
+  },
+  "portableExit": {
+    "native": {
+      "closeDelivered": true,
+      "exited": true,
+      "exitCode": 0,
+      "hex": "0x00000000"
+    },
+    "nodeExitCode": 0,
+    "nodeSignal": null,
+    "wrapper": true
+  },
+  "endedUtc": "2026-12-04T15:18:20.416Z"
+}
