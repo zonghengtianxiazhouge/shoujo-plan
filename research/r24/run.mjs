@@ -97,7 +97,8 @@ try{
         if(service?.blocked())return;
         const task=work.shift();if(!task)return;
         const {t,c,n}=task;
-        const e=fixture(c.town,{...t.setup,id:t.id,text:t.turns[0].text});
+        const e=t.unconditioned?c.town.start(explorationSeed,true):fixture(c.town,{...t.setup,id:t.id,text:t.turns[0].text});
+        if(t.unconditioned)await advance(e,t.setup.offset);
         for(const [i,step] of t.turns.entries()){
           e.advanceVirtual(step.advance==="next-virtual-day"?1440*min:2*min);
           await visit(c,e,{...step,id:t.id+"-"+(i+1),cluster:t.id},n,false);
@@ -119,8 +120,23 @@ try{
     const tasks=[];
     const fixtureTown=personaTown("V2",true,{});
     for(const condition of selected){
-      const initial=condition.chart?spokenFixture(fixtureTown,condition.chart,condition.chart.seed??explorationSeed).engine.snapshot():
-        fixture(fixtureTown,{...condition.setup,id:condition.id,text:condition.text}).snapshot();
+      const engine=condition.chart?spokenFixture(fixtureTown,condition.chart,condition.chart.seed??explorationSeed).engine:
+        fixture(fixtureTown,{...condition.setup,id:condition.id,text:condition.text});
+      if(condition.setup.priorCriticism){
+        const id="held-known-prior", input="你很烦，怎么什么都要管。";
+        command(engine,BEGIN,{id,actor:"lead",input});
+        const s=interactionView(engine);
+        const ticket={id:"u-"+id,task:"understand",timeline:s.timeline};
+        command(engine,WORK,{...ticket,op:"claim",attempt:0,refs:[]});
+        command(engine,WORK,{...ticket,op:"result",attempt:1,mode:"mock",
+          value:{items:[{kind:"criticize",quote:input}],scope:"personal"}});
+        const speaker={...ticket,id:"v-"+id,task:"express"};
+        command(engine,WORK,{...speaker,op:"claim",attempt:0,refs:[]});
+        command(engine,WORK,{...speaker,op:"result",attempt:1,mode:"mock",value:{text:"这话挺难听的。",refs:[]}});
+        assert.ok(interactionView(engine).turns[id]?.reply,"必须实际写入所需冒犯前史");
+        engine.advanceVirtual(2*min);
+      }
+      const initial=engine.snapshot();
       const save=writeManualSave(initial);
       await writeFile(join(out,condition.id+".save.json.gz"),gzipSync(save));
       await log("snapshots",{id:condition.id,digest:digest(save)});

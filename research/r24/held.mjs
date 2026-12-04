@@ -25,7 +25,7 @@ export async function heldStudy(suite,freezePath,protectedPath) {
   };
   if(suite==="scripts"){
     assert.ok(protectedPath?raw.trajectories.length>0:raw.trajectories.length===6);
-    const tracks=raw.trajectories.map(x=>({id:x.id,setup:setup(x),turns:x.turns.map(t=>{
+    const tracks=raw.trajectories.map(x=>({id:x.id,unconditioned:!protectedPath&&x.id==="v03",setup:setup(x),turns:x.turns.map(t=>{
       assert.equal(typeof t.player,"string");
       assert.ok(t.advance===undefined||t.advance==="next-virtual-day");
       return {text:t.player,advance:t.advance};
@@ -34,9 +34,14 @@ export async function heldStudy(suite,freezePath,protectedPath) {
     return {pin,tracks};
   }
   if(!protectedPath)assert.equal(raw.single.length,32);
-  const singles=raw.single.map(x=>({id:x.id,cluster:x.id,text:x.player,setup:setup(x)}));
+  // Author state requirements are realized by actual clock and an explicit
+  // known prior interaction, not by sending the test expectations to the model.
+  const publicSetup={h06:{offset:1525},h14:{priorCriticism:true},h19:{offset:1500},h31:{offset:742},h32:{offset:1410}};
+  const singles=raw.single.map(x=>({id:x.id,cluster:x.id,text:x.player,
+    setup:{...setup(x),...(!protectedPath?publicSetup[x.id]:undefined)}}));
   const crossed=(raw.crossed??[]).flatMap(x=>x.conditions.map((y,i)=>
-    ({id:x.id+"-"+(i+1),cluster:x.id,text:x.player,setup:setup(y)})));
+    ({id:x.id+"-"+(i+1),cluster:x.id,text:x.player,
+      setup:{...setup(y),...(!protectedPath&&x.id==="r01"?{offset:1550,action:"read"}:{})}})));
   if(!protectedPath)assert.equal(crossed.length,16);
   return {pin,selected:[...singles,...crossed]};
 }
