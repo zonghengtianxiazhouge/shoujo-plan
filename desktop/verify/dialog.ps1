@@ -21,6 +21,68 @@ if($Kind -in @('open','save')){
     [IO.Path]::GetFileName($privateDir) -notmatch '^shoujo-g0-[a-z0-9]+$'){throw 'Refusing an unexpected QA destination'}
  if(($Kind -eq 'open') -ne [IO.File]::Exists($Path)){throw 'Unexpected QA file existence'}
 }
+# The product supplies this precise default for manual export. Windows Save As
+# does not share the Open dialog's 1148 control layout; filename boxes can be
+# hosted in FileNameControlHost, standalone Edit, RichEdit, or editable ComboBox.
+# Only a known *game-owned* Save dialog and this prefill may select an otherwise
+# unnamed field. Never enumerate shell file names or record any element value.
+$saveDefaults=@('少女计划-朝仓澪存档.json','少女计划-朝仓澪存档')
+function defaultNative($hw){
+ foreach($name in $saveDefaults){if([G0Owned]::HasExactFileName($hw,$name)){return $true}}
+ return $false
+}
+function prefilledUI($node){
+ try{
+  $vp=$node.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern)
+  if(!$vp -or $vp.Current.IsReadOnly){return $false}
+  $name=$vp.Current.Value
+  return [bool]($saveDefaults -contains $name)
+ }catch{return $false}
+}
+function nativeSaveEdit($children){
+ foreach($cl in @('Edit','RichEdit','ComboBox','ComboBoxEx32')){
+  foreach($hw in $children){
+   $kindClass=[G0Owned]::Class($hw)
+   if(($cl -eq 'RichEdit' -and $kindClass -notmatch '^RichEdit') -or ($cl -ne 'RichEdit' -and $kindClass -ine $cl)){continue}
+   if([G0Owned]::Owned($hw,$GamePid) -and [G0Owned]::IsWindowVisible($hw) -and [G0Owned]::IsWindowEnabled($hw) -and (defaultNative $hw)){
+    stage ('matched-native-default-'+$cl+'-id'+[G0Owned]::GetDlgCtrlID($hw));return $hw
+   }
+  }
+ }
+ return [IntPtr]::Zero
+}
+function saveUiEdit($root){
+ if(!$root){return $null}
+ foreach($id in @('FileNameControlHost','FileName','1148','1152')){
+  $hostEl=$root.FindFirst($scope::Descendants,(prop $ae::AutomationIdProperty $id))
+  if(!$hostEl){continue}
+  if(prefilledUI $hostEl){stage 'matched-uia-default-host';return $hostEl}
+  foreach($t in @($ct::Edit,$ct::ComboBox)){
+   foreach($el in $hostEl.FindAll($scope::Descendants,(prop $ae::ControlTypeProperty $t))){
+    if(prefilledUI $el){stage 'matched-uia-default-host-child';return $el}
+   }
+  }
+ }
+ foreach($t in @($ct::Edit,$ct::ComboBox)){
+  foreach($el in $root.FindAll($scope::Descendants,(prop $ae::ControlTypeProperty $t))){
+   if(!$el.Current.IsPassword -and !$el.Current.IsOffscreen -and $el.Current.IsEnabled -and (prefilledUI $el)){stage 'matched-uia-default-editable';return $el}
+  }
+ }
+ return $null
+}
+function noteControlShape($children){
+ $bits=@(foreach($c in $children){$cl=[G0Owned]::Class($c)
+  if($cl -match '^(?:Edit|RichEdit[\w.]*|ComboBox(?:Ex32)?|DirectUIHWND)$' -and [G0Owned]::IsWindowVisible($c)){
+   $id=[G0Owned]::GetDlgCtrlID($c);$parentId=[G0Owned]::GetDlgCtrlID([G0Owned]::GetParent($c));$cl+':'+$id+':p'+$parentId
+  }
+ })
+ $shape=(@($bits|Select-Object -Unique -First 16) -join ',')
+ if(!$shape){$shape='no-native-edit'}
+ if($ProofStem -and $shape -ne $script:lastShape){
+  $script:lastShape=$shape
+  [IO.File]::WriteAllText($ProofStem+'-field-shape.txt',$shape,(New-Object Text.UTF8Encoding($false)))
+ }
+}
 function fileUiEdit($ui){
  if(!$ui){return $null};$hostControl=$ui.FindFirst($scope::Descendants,(prop $ae::AutomationIdProperty '1148'))
  if($hostControl){$e=$hostControl.FindFirst($scope::Descendants,(prop $ae::ControlTypeProperty $ct::Edit));if($e){return $e}}
@@ -40,13 +102,14 @@ do {
  foreach($h in $roots){
   $title=[G0Owned]::Title($h);$class=[G0Owned]::Class($h)
   # Allow a broker PID only if the modal is transitively owned by this game's HWND.
-  # Never read an Edit value, item view, another program's window or an unowned popup.
+  # Never record an Edit value or read shell file items, another program's window or an unowned popup.
   $generic=($Kind -eq 'open' -and $title -in @('Open','打开')) -or ($Kind -in @('save','saveprobe') -and $title -in @('Save As','另存为'))
   if($title -ne $expected -and !$generic){continue}
   try {
    if($Kind -in @('open','save')){
     stage 'owned-file-dialog'
-    $children=@([G0Owned]::Children($h));$accept=[IntPtr]::Zero;$ne=fileNativeEdit $children
+    $children=@([G0Owned]::Children($h));$accept=[IntPtr]::Zero;$ne=[IntPtr]::Zero
+    if($Kind -eq 'save'){noteControlShape $children;$ne=nativeSaveEdit $children}else{$ne=fileNativeEdit $children}
     foreach($c in $children){
      if([G0Owned]::Class($c) -eq 'Button' -and [G0Owned]::GetDlgCtrlID($c) -eq 1 -and [G0Owned]::IsWindowVisible($c) -and [G0Owned]::Owned($c,$GamePid)){$accept=$c;break}
     }
@@ -56,11 +119,27 @@ do {
     }else{$verified=$false}
     if(!$verified){
      stage 'search-file-name-uia'
-     $u=fileUiEdit (ownedView $h)
+     $view=ownedView $h
+     if($Kind -eq 'save'){$u=saveUiEdit $view}else{$u=fileUiEdit $view}
      if($u){stage 'write-known-file-name-uia';$pattern=$u.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern)
       $pattern.SetValue($Path);$verified=[string]::Equals($pattern.Current.Value,$Path,[StringComparison]::OrdinalIgnoreCase)}
     }
-    if(!$verified){$last='Exact QA file name did not round-trip; refusing commit';continue}
+    if(!$verified){
+     # Native filename controls can be created lazily on focus. Windows' own
+     # dialog mnemonic belongs to its labeled File name field; do not send
+     # global input or rely on whichever window happens to have focus.
+     if($Kind -eq 'save' -and !$script:triedNameMnemonic -and [G0Owned]::Owned($h,$GamePid)){
+      foreach($c in $children){
+       if([G0Owned]::Class($c) -ne 'Static'){continue}
+       $rawLabel=[G0Owned]::ControlText($c)
+       if($rawLabel -match '^(?:File &name|文件名\s*\([&]N\))\s*[:：]?$'){
+        $script:triedNameMnemonic=$true;stage 'focus-owned-filename-mnemonic'
+        $null=[G0Owned]::PostMessageW($h,0x106,[IntPtr]0x6e,[IntPtr]0x20310001);break
+       }
+      }
+     }
+     $last='Exact QA file name did not round-trip; refusing commit';continue
+    }
     stage 'exact-qa-file-name-confirmed'
     if(![G0Owned]::Owned($h,$GamePid)){continue}
     if($accept -ne [IntPtr]::Zero -and [G0Owned]::IsWindowEnabled($accept)){

@@ -1,0 +1,71 @@
+name: G0 staged download same-host Windows acceptance
+# A targeted publish-candidate regression, not an extra benchmark on every PR change.
+on:
+  push:
+    branches: ['codex/g0-electron']
+    paths: ['.github/workflows/g0-immutable-benchmark.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  paired-and-soak:
+    if: ${{ github.repository == 'zonghengtianxiazhouge/shoujo-plan' }}
+    runs-on: windows-2025
+    timeout-minutes: 65
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          lfs: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: 'npm'
+      - name: Prepare the production Web game and the exact public staged download
+        run: |
+          git lfs install --local
+          git lfs pull --include="assets/life3d/**,assets/game-content/**"
+          if($LASTEXITCODE){throw 'Could not obtain original Web game assets'}
+          npm ci --no-audit --no-fund
+          if($LASTEXITCODE){throw 'Locked game tooling unavailable'}
+          npm run build:3d
+          if($LASTEXITCODE){throw 'Could not build the unchanged HTML comparison'}
+          $root=Join-Path $env:RUNNER_TEMP 'g0-paired-public-zip'
+          New-Item -ItemType Directory $root|Out-Null
+          $url='https://api.github.com/repos/zonghengtianxiazhouge/shoujo-plan/releases/tags/v0.1.0-g0-preview.2'
+          $release=Invoke-RestMethod -Headers @{'User-Agent'='shoujo-plan-native-qa'} -Uri $url
+          $assets=@($release.assets|Where-Object { $_.name -match '^Shoujo-Unpacked-.*[.]zip$' -and $_.size -eq 216422585 })
+          if($assets.Count -ne 1 -or $release.tag_name -ne 'v0.1.0-g0-preview.2'){throw 'Missing staged public folder ZIP'}
+          $download=$assets[0].browser_download_url
+          if(!$download.StartsWith('https://github.com/zonghengtianxiazhouge/shoujo-plan/releases/download/v0.1.0-g0-preview.2/')){throw 'Unexpected public delivery URL'}
+          $zip=Join-Path $root 'package.zip'
+          curl.exe -fsSL --retry 2 --output $zip $download
+          if($LASTEXITCODE -or (Get-FileHash -LiteralPath $zip).Hash -ne '16e4e1b22d1befa48325d1d8ba6c4398cff2d3bc284348ba466537b1ec7882c8'){throw 'Could not authenticate the candidate binary'}
+          Expand-Archive -LiteralPath $zip -DestinationPath (Join-Path $root 'game')
+          "STAGED_GAME_ROOT=$root" |Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Same Windows host, 4 AB/BA paired samples per speed, identical scene and assets
+        run: |
+          $exe=Join-Path $env:STAGED_GAME_ROOT 'game/少女计划.exe'
+          node desktop/verify/windows.mjs --exe $exe --html 'dist/少女计划/打开3D.html' --out desktop/verify-output/public-perf --only perf --mode full --graphics swiftshader
+      - name: Archive all actual paired data before the endurance test
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: shoujo-G0-stage-native-paired
+          path: desktop/verify-output/public-perf/
+          if-no-files-found: warn
+      - name: 15 minute 120x native endurance, a separate profile from the paired comparisons
+        if: ${{ !cancelled() && env.STAGED_GAME_ROOT != '' }}
+        run: |
+          $exe=Join-Path $env:STAGED_GAME_ROOT 'game/少女计划.exe'
+          node desktop/verify/windows.mjs --exe $exe --out desktop/verify-output/public-soak --only functional --functional-scope endurance --mode full --soak-seconds 900 --graphics swiftshader
+      - name: Preserve original soak metrics and failures
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: shoujo-G0-stage-native-120x
+          path: desktop/verify-output/public-soak/
+          if-no-files-found: warn
