@@ -75,11 +75,12 @@ export function createDateArchive(world:PlayerRuntime) {
   branch.onchange=()=>{selectedId=branch.value;selectedDate="";refresh();};
   date.onchange=()=>{if(date.value && date.validity.valid)chooseDay(date.value);};
   kind.onchange=refresh;
-  function exportFile(day?:number) {
+  async function exportFile(day?:number) {
     if (!book) return;
     try {
       const suffix=day===undefined?"时间线":isoDate(day*DAY_MS);
-      downloadFile("少女计划-"+suffix+".json",book.file(selectedId,day));
+      const exported=await downloadFile("少女计划-"+suffix+".json",book.file(selectedId,day));
+      message=exported?"":"已取消。";refresh();
     } catch{message="档案下载失败，请重试。";refresh();}
   }
   download.onclick=()=>exportFile();

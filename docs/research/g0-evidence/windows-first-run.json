@@ -1,0 +1,113 @@
+{
+  "version": 1,
+  "utc": "2026-12-04T14:46:55.304Z",
+  "platform": "win32",
+  "system": {
+    "os": "10.0.26100",
+    "arch": "x64",
+    "cpu": "AMD EPYC 9V74 80-Core Processor                ",
+    "logical": 4,
+    "ramBytes": 17174360064,
+    "powerNote": "unrecorded",
+    "graphicsNote": "unrecorded"
+  },
+  "config": {
+    "mode": "smoke",
+    "only": "both",
+    "width": 1280,
+    "height": 720,
+    "quality": "high",
+    "pairs": 1,
+    "seconds": 8,
+    "soakSeconds": 0
+  },
+  "runs": [
+    {
+      "kind": "html",
+      "pair": 1,
+      "phases": [],
+      "errors": [],
+      "outsideNetworkRequests": [],
+      "chromium": "Edg/158.0.4370.33",
+      "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0",
+      "failure": "page.waitForFunction: Timeout 90000ms exceeded.",
+      "exit": {
+        "forced": false
+      }
+    },
+    {
+      "kind": "electron",
+      "pair": 1,
+      "phases": [],
+      "errors": [],
+      "outsideNetworkRequests": [],
+      "chromium": "Chrome/156.0.8078.129",
+      "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) 少女计划/0.1.0 Chrome/156.0.8078.129 Electron/45.6.1 Safari/537.36",
+      "failure": "page.waitForFunction: Timeout 90000ms exceeded.",
+      "exit": {
+        "forced": false
+      }
+    }
+  ],
+  "checks": [
+    {
+      "name": "missing-real-asset-text-fallback",
+      "detail": {
+        "missing": "life3d/mio.glb",
+        "actualHttpStatus": 404,
+        "textStillPlayable": true,
+        "originalUnmodified": true
+      },
+      "status": "pass"
+    }
+  ],
+  "paired": [
+    {
+      "pair": 1,
+      "rate": 1,
+      "comparable": false,
+      "differences": [
+        "missing-phase"
+      ],
+      "desktopMinusHtmlFps": null,
+      "desktopMinusHtml1PercentLow": null
+    },
+    {
+      "pair": 1,
+      "rate": 120,
+      "comparable": false,
+      "differences": [
+        "missing-phase"
+      ],
+      "desktopMinusHtmlFps": null,
+      "desktopMinusHtml1PercentLow": null
+    }
+  ],
+  "failures": [
+    "html-1-launch-or-play",
+    "electron-1-launch-or-play"
+  ],
+  "verdict": "failed",
+  "package": {
+    "exeName": "少女计划.exe",
+    "exeSha256": "1599b0a06da83857406f80f051c04f376e723d211afc8dec48798e054d6f7091",
+    "asarSha256": "742b674d9e64d033c3c2526bba26bf6a8a97009c883f2a6d780b40c037704d85",
+    "manifestSha256": "041d41c85b9d4bbea3eeca1bf32ffcc18991d4ef804afc11aaf17d21a7c88643"
+  },
+  "html": {
+    "entry": "打开3D.html",
+    "sha256": "a9371fd47a7cf058f23710b1a26ad81c8f16da973a465ad4ecfac6ce26f27426"
+  },
+  "assetParity": {
+    "assetCount": 23,
+    "matching": true,
+    "missing": [],
+    "unexpected": [],
+    "mismatched": []
+  },
+  "comparisonStatus": "conditions-mismatched-or-unavailable",
+  "medianPairedFpsDelta": {
+    "1": null,
+    "120": null
+  }
+}

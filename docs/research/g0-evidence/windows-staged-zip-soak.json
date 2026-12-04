@@ -1,0 +1,34 @@
+{
+  "sourceRun": 47383751579,
+  "artifactId": 15868786315,
+  "fromPublicPrerelease": "v0.1.0-g0-preview.2",
+  "archiveSha256": "16e4e1b22d1befa48325d1d8ba6c4398cff2d3bc284348ba466537b1ec7882c8",
+  "package": {
+    "exeName": "少女计划.exe",
+    "exeSha256": "3ced484008c0b19af79a9e54065610f249b5e9071512c30e7b2d96dee2c9425e",
+    "asarSha256": "b006ee5bd5589aa9930e0a10950222e7598f59417ae60f53d29829c803256636",
+    "manifestSha256": "041d41c85b9d4bbea3eeca1bf32ffcc18991d4ef804afc11aaf17d21a7c88643"
+  },
+  "status": "completed",
+  "softwareGpuOnly": true,
+  "scope": "Native 120x endurance is independent of the separate failed path lookup for the HTML comparison in this run",
+  "world": {
+    "durationRequestedSeconds": 900,
+    "worldAdvancedMs": 107944560,
+    "contextLost": false,
+    "hidden": false,
+    "worldRateRatio": 0.9994725629982776,
+    "healthy": true
+  },
+  "render": {
+    "count": 414,
+    "durationMs": 900012.7,
+    "averageFps": 0.46,
+    "onePercentLowFps": 0.116,
+    "p50Ms": 2286.899999999907,
+    "p95Ms": 3923.5,
+    "p99Ms": 7821.700000000186
+  },
+  "rendererErrors": [],
+  "externalRequests": []
+}

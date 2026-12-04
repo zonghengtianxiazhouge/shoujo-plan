@@ -1,0 +1,219 @@
+import assert from "node:assert/strict";
+import os from "node:os";
+import {access,mkdir,mkdtemp,readFile,readdir,rm,stat,writeFile} from "node:fs/promises";
+import {resolve,join,basename,dirname} from "node:path";
+import {pathToFileURL} from "node:url";
+import {parseArgs} from "node:util";
+import {setTimeout as sleep} from "node:timers/promises";
+import {launch,processInfo,ps} from "./process.mjs";
+import {fixture,hash,openGame,requireBenchmarkProfile} from "./game.mjs";
+import {go,settings,checkpoint} from "../../tools/frontend-browser.mjs";
+import {readManualSave,readRuntimeCache,writeManualSave} from "../../src/storage/schemas.ts";
+import {TOWN_RUNTIME_KEY} from "../../src/player/runtime.ts";
+
+const home="shoujo://game/index.html";
+const isGame=url=>url===home || url===home+"?meter";
+const offlineRate=13.375,onlineRate=7.25,hour=3600000;
+export function hostedRecovery(platform=process.platform,env=process.env){
+  return platform==="win32"&&env.GITHUB_ACTIONS==="true"&&env.RUNNER_ENVIRONMENT==="github-hosted"&&env.RUNNER_OS==="Windows";
+}
+export function assertRecoveredCheckpoint(before,after,canary){
+  const expected=readRuntimeCache(before), actual=readRuntimeCache(after);
+  const manual=readManualSave(canary);
+  assert.ok(expected.timeline&&expected.snapshot.clock.paused,"Recovery sentinel is not a settled, paused runtime");
+  assert.notDeepEqual(manual,expected.snapshot,"Manual canary must encode a different world");
+  assert.deepEqual(actual.snapshot,expected.snapshot,"Recovered engine state differs from the last settled checkpoint");
+  assert.deepEqual(actual.timeline,expected.timeline,"Recovery forked or failed to preserve the live timeline");
+  assert.ok(actual.snapshot.clock.paused,"Recovery lost the paused clock");
+  assert.notDeepEqual(actual.snapshot,manual,"Recovery substituted the unrelated manual canary");
+  return {snapshotSha256:hash(writeManualSave(actual.snapshot)),timeMs:actual.snapshot.world.nowMs,
+    random:actual.snapshot.world.random,paused:actual.snapshot.clock.paused,
+    onlineRate:actual.snapshot.clock.onlineRateUnits/1000,offlineRate:actual.snapshot.clock.offlineRateUnits/1000,
+    unforkedTimeline:true,canaryMatchesRuntime:false};
+
+}
+function rendererIds(inventory){
+  return (inventory??[]).filter(p=>p.type==="renderer").map(p=>p.id).filter(Number.isSafeInteger).sort((a,b)=>a-b);
+}
+async function assertManualFiles(root){
+  // This scan is bounded and never follows links. Do not inspect anyone's own
+  // Documents, Downloads or application profiles. The fixture is the only valid
+  // manual game save we intentionally place inside the test root.
+  let visited=0;const saves=[];
+  async function visit(dir,prefix=""){
+    for(const e of await readdir(dir,{withFileTypes:true})){
+      if(++visited>10000)throw Error("Isolated test profile exceeds scan bound");
+      const child=join(dir,e.name),name=prefix+e.name;
+      if(e.isDirectory())await visit(child,name+"/");
+      else if(e.isFile()&&/\.json$/i.test(e.name)&&(await stat(child)).size<=64*1024*1024){
+        const text=await readFile(child,"utf8");
+        if(!text.includes("shoujo.debug.save"))continue;
+        try{readManualSave(text);saves.push([name,hash(text)]);}catch{/* not a valid manual save */}
+      }
+    }
+  }
+  await visit(root);return saves.sort(([a],[b])=>a.localeCompare(b));
+}
+async function prepare(app){
+  const p=app.page;await openGame(app,{meter:false});
+  const pause=p.locator("#clock-pause");
+  if(await pause.getAttribute("aria-pressed")!=="true")await pause.click();
+  await p.waitForFunction(()=>document.querySelector("#clock-pause").getAttribute("aria-pressed")==="true");
+  const at=Date.parse(await p.locator("#time").getAttribute("datetime"));
+  await settings(p,"general");
+  for(const [id,value] of [["offline-rate",offlineRate],["online-rate",onlineRate]]){
+    const control=p.locator("#"+id);await control.fill(String(value));await control.press("Tab");
+  }
+  await p.locator("#advance-hour").click();
+  await p.locator("#settings-note").filter({hasText:"已推进一小时"}).waitFor({timeout:20_000});
+  await go(p,"observe");
+  await p.waitForFunction(t=>Date.parse(document.querySelector("#time")?.dateTime)===t,at+hour,{timeout:15_000});
+  let raw;
+  const end=Date.now()+10_000;
+  do{
+    raw=await checkpoint(p); // read-only: all writes came from real product controls
+    try{
+      const {snapshot,timeline}=readRuntimeCache(raw);
+      if(timeline&&snapshot.world.nowMs===at+hour&&snapshot.clock.paused&&
+        snapshot.clock.onlineRateUnits===onlineRate*1000&&snapshot.clock.offlineRateUnits===offlineRate*1000)return raw;
+    }catch{/* initial commit can still be pending */}
+    await sleep(200);
+  }while(Date.now()<end);
+  throw Error("UI-authored pause/rate/hour actions did not settle into the official runtime checkpoint");
+}
+async function crashTarget(app){
+  assert.equal(app.kind,"electron");
+  const {targetInfo:mine}=await app.session.send("Target.getTargetInfo");
+  const {targetInfos}=await app.cdp.send("Target.getTargets");
+  const pages=targetInfos.filter(t=>t.type==="page");
+  assert.ok(isGame(mine.url)&&pages.length===1&&pages[0].targetId===mine.targetId,"Refusing to fault an unattributed or shared browser target");
+  const before=rendererIds(await processInfo(app.cdp));
+  await app.cdp.send("Target.setDiscoverTargets",{discover:true});
+  await app.session.send("Inspector.enable");
+  let resolveCrash;
+  const signal=new Promise(r=>resolveCrash=r);
+  const exact=event=>{if(event.targetId===mine.targetId)resolveCrash({source:"Target.targetCrashed",status:event.status,errorCode:event.errorCode});};
+  const scoped=()=>resolveCrash({source:"Inspector.targetCrashed"});
+  let timer;
+  try{
+    app.cdp.on("Target.targetCrashed",exact);app.session.on("Inspector.targetCrashed",scoped);
+    // Standard CDP fault injection affects only this freshly spawned page's
+    // renderer, not the browser host, GPU, other Windows programs or profiles.
+    const result=app.session.send("Page.crash").then(()=>new Promise(()=>{}),error=>{
+      if(/wasn.t found|not supported|not implemented|method not found/i.test(error.message)){
+        const e=Error("This Electron CDP build does not support target-scoped Page.crash");e.unsupported=true;throw e;
+      }
+      return new Promise(()=>{}); // closed transport is not evidence; wait for a crash event.
+    });
+    const event=await Promise.race([signal,result,new Promise((_,reject)=>{
+      timer=setTimeout(()=>reject(Error("No crash event for the dedicated game renderer")),17000);
+    })]);
+    assert.equal(app.cp.exitCode,null,"Main Electron process exited instead of offering recovery");
+    return {targetId:mine.targetId,rendererPidsBefore:before, event};
+  }finally{clearTimeout(timer);app.cdp.off("Target.targetCrashed",exact);app.session.off("Inspector.targetCrashed",scoped);}
+}
+async function liveSnapshot(key){
+  // Standalone read-only expression executed in the new renderer. It does not
+  // seed, initialize or modify the application's runtime storage.
+  const output={at:Date.parse(document.querySelector("#time")?.dateTime),paused:document.querySelector("#clock-pause")?.getAttribute("aria-pressed"),
+    appReady:!!document.querySelector("#page-heading"),opening:!!document.querySelector("#town-start"),
+    hasBridge:window.shoujoDesktop?.version===1,origin:location.href,docBornAt:performance.timeOrigin};
+  if(!output.appReady||output.opening)return output;
+  const db=await new Promise((resolve,reject)=>{
+    const req=indexedDB.open("shoujo-town",1);
+    req.onupgradeneeded=()=>req.transaction.abort();
+    req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);
+  });
+  try {
+    output.checkpoint=await new Promise((resolve,reject)=>{
+      const request=db.transaction("checkpoints").objectStore("checkpoints").get(key);
+      request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);
+    });
+  } finally {db.close();}
+  return output;
+}
+async function readAfterRecovery(app,crashed,beforeBornAt,expectedTime){
+  const until=Date.now()+40_000;
+  while(Date.now()<until){
+    let probe;
+    try{
+      // The Playwright Page object still remembers that it crashed; its newly
+      // attached raw CDP session can observe the fresh execution context without
+      // a test-side navigation, reload, app relaunch or injected product script.
+      probe=await app.context.newCDPSession(app.page);
+      const {targetInfo}=await probe.send("Target.getTargetInfo");
+      assert.ok(targetInfo.targetId===crashed.targetId&&isGame(targetInfo.url),"Target identity changed during recovery");
+      const reply=await probe.send("Runtime.evaluate",{expression:"("+liveSnapshot+")("+JSON.stringify(TOWN_RUNTIME_KEY)+")",
+        awaitPromise:true,returnByValue:true,timeout:4500});
+      const o=reply.result?.value;
+      if(o?.appReady&&!o.opening&&o.hasBridge&&isGame(o.origin)&&o.docBornAt>beforeBornAt&&
+          o.at===expectedTime&&o.paused==="true"&&typeof o.checkpoint==="string"){
+        const {data}=await probe.send("Page.captureScreenshot",{format:"jpeg",quality:70}).catch(()=>({}));
+        return {world:o,screenshot:data};
+      }
+    }catch{/* target/channel is usually briefly unavailable immediately after a crash */}
+    finally{await probe?.detach().catch(()=>{});}
+    await sleep(350);
+  }
+  throw Error("Native recovery did not restore the same target, original paused time, and fresh renderer document");
+}
+async function main(){
+  const {values}=parseArgs({options:{exe:{type:"string"},out:{type:"string"},graphics:{type:"string"}}});
+  if(!hostedRecovery())throw Error("Renderer fault probe is only supported in a disposable GitHub-hosted Windows worker");
+  const exe=resolve(values.exe??"desktop/release/win-unpacked/少女计划.exe"),out=resolve(values.out??"desktop/verify-output/recovery");
+  await access(exe);await access(join(dirname(exe),"resources","app.asar"));
+  const graphics=values.graphics??"swiftshader";
+  await mkdir(out,{recursive:true});
+  const tmp=await mkdtemp(join(os.tmpdir(),"shoujo-g0-recovery-")),profile=join(tmp,"profile");
+  let app;
+  const report={schema:1,status:"running",exe:basename(exe),graphics,inducedFault:"CDP Page.crash on one scoped renderer",
+    browserOrOsKilled:false,profileScope:"new, disposable and same profile on native recovery",startedAt:new Date().toISOString()};
+  try{
+    const canary=fixture(1,865).data;
+    const manual=join(tmp,"manual");await mkdir(manual);await writeFile(join(manual,"unopened-manual-canary.json"),canary,{flag:"wx"});
+    app=await launch("electron",{exe,graphics,width:1000,height:720,quality:"low",nativeAccessibility:true},profile);
+    requireBenchmarkProfile(app,tmp);
+    requireBenchmarkProfile(app,tmp);
+    await app.session.send("Network.enable");
+    await app.session.send("Network.setBlockedURLs",{urls:["http://*","https://*","ws://*","wss://*"]});
+    const before=await prepare(app),snapshot=readRuntimeCache(before).snapshot;
+    assert.notDeepEqual(snapshot,readManualSave(canary),"Manual canary must be observably different");
+    const birth=await app.page.evaluate(()=>performance.timeOrigin);
+    const manualBefore=await assertManualFiles(tmp);
+    assert.deepEqual(manualBefore,[["manual/unopened-manual-canary.json",hash(canary)]]);
+    report.before={worldMs:snapshot.world.nowMs,random:snapshot.world.random,paused:snapshot.clock.paused,
+      checkpointSha256:hash(before),manualFiles:manualBefore,docBornAt:birth};
+    const crash=await crashTarget(app);report.crash=crash;
+    // Only the owned product's real native recovery prompt may take this step.
+    const native=JSON.parse(await ps("recovery-dialog.ps1",[app.cp.pid,"reopen"],22000));report.native=native;
+    assert.ok(native.owned&&native.title==="游戏画面已停止"&&native.button==="重新打开",native.error??"Did not invoke owned native Reopen button");
+    const recovered=await readAfterRecovery(app,crash,birth,snapshot.world.nowMs);
+    const proof=assertRecoveredCheckpoint(before,recovered.world.checkpoint,canary);
+    assert.equal(app.cp.exitCode,null,"Expected recovery inside the same host process");
+    const manualAfter=await assertManualFiles(tmp);
+    assert.deepEqual(manualAfter,manualBefore,"Unexpected manual save or changed canary in the isolated profile");
+    const dialogs=JSON.parse(await ps("recovery-dialog.ps1",[app.cp.pid,"inspect"],12000));
+    assert.equal(dialogs.unexpected,null,"Unexpected owned file or recovery dialog after reopening");
+    const pids=rendererIds(await processInfo(app.cdp));
+    report.after={...proof,docBornAt:recovered.world.docBornAt,manualFiles:manualAfter,noUnexpectedOwnedFileDialog:true,
+      manualActionInvoked:false,pidUnchanged:true,rendererPidsAfter:pids,newRendererPids:pids.filter(p=>!crash.rendererPidsBefore.includes(p))};
+    if(recovered.screenshot){
+      await writeFile(join(out,"recovered.jpg"),Buffer.from(recovered.screenshot,"base64"));
+      report.screenshot="recovered.jpg";
+    }
+    report.status="pass";
+  }catch(e){
+    report.status=e.unsupported?"unsupported":"fail";
+    report.error=e.message.replaceAll(tmp,"[isolated profile]").replaceAll(os.homedir(),"[home]").slice(0,1200);
+    process.exitCode=e.unsupported?2:1;
+  }finally{
+    if(app)report.cleanup=await app.close().catch(error=>({error:error.message.slice(0,120)}));
+    report.finishedAt=new Date().toISOString();
+    await writeFile(join(out,"recovery.json"),JSON.stringify(report,null,2)+"\n");
+    await rm(tmp,{force:true,recursive:true}).catch(()=>{});
+    console.log(JSON.stringify(report,null,2));
+  }
+}
+if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.url){
+  main().catch(e=>{console.error(e.message);process.exitCode=1;});
+}

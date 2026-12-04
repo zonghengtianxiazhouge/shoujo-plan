@@ -1,0 +1,68 @@
+{
+  "sourceRun": 47391810075,
+  "artifactId": 15876949886,
+  "rawReportSha256": "662bae22fd8882d81d4c837e1ef8cfbdd22d04aefa7bdb8e9071a87ff15d6471",
+  "release": "v0.1.0-g0-preview.2",
+  "archiveSha256": "16e4e1b22d1befa48325d1d8ba6c4398cff2d3bc284348ba466537b1ec7882c8",
+  "package": {
+    "exeName": "少女计划.exe",
+    "exeSha256": "3ced484008c0b19af79a9e54065610f249b5e9071512c30e7b2d96dee2c9425e",
+    "asarSha256": "b006ee5bd5589aa9930e0a10950222e7598f59417ae60f53d29829c803256636",
+    "manifestSha256": "041d41c85b9d4bbea3eeca1bf32ffcc18991d4ef804afc11aaf17d21a7c88643"
+  },
+  "softwareGPUOnly": true,
+  "acceptedScope": "Continuous foreground packaged operation/clock for one measured wall-clock hour; NOT normal application exit after this long sample.",
+  "world": {
+    "durationRequestedSeconds": 3600,
+    "worldAdvancedMs": 431753760,
+    "worldRateRatio": 0.9994215882016326,
+    "contextLost": false,
+    "hidden": false,
+    "healthy": true
+  },
+  "render": {
+    "count": 1758,
+    "durationMs": 3600030.3,
+    "averageFps": 0.488,
+    "onePercentLowFps": 0.124,
+    "p50Ms": 2074.4000000003725,
+    "p95Ms": 2412.600000000093,
+    "p99Ms": 6989.700000000186,
+    "maxInteriorMs": 10329.5
+  },
+  "sceneMetadataChanges": 137,
+  "counters": {
+    "workingSetBytes": {
+      "samples": 1163,
+      "median": 554524672,
+      "peak": 1523429376
+    },
+    "privateBytes": {
+      "samples": 1163,
+      "median": 1767424000,
+      "peak": 1950892032
+    },
+    "gpu3dBusiestEnginePct": {
+      "samples": 0,
+      "unsupported": true
+    },
+    "gpuDedicatedBytes": {
+      "samples": 0,
+      "unsupported": true
+    },
+    "gpuSharedBytes": {
+      "samples": 0,
+      "unsupported": true
+    }
+  },
+  "rendererErrors": [],
+  "outsideNetworkRequests": [],
+  "afterSampleCleanup": {
+    "forced": true,
+    "treeKill": {
+      "code": 128,
+      "signal": null
+    }
+  },
+  "unverified": "Debugger Browser.close wait escalated to taskkill, exit code 128; no post-hour native exit code established. Normal shell launch/WM_CLOSE and checkpoint restore were tested independently. Hardware GPU load/VRAM unsupported."
+}

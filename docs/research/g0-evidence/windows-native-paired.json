@@ -1,0 +1,770 @@
+{
+  "source": "https://github.com/zonghengtianxiazhouge/shoujo-plan/actions/runs/47365843483/artifacts/15859324429",
+  "sourceBuild": "e988ca3ca31dbb20d835712d9066e8a84a8842ad",
+  "kind": "four counterbalanced software-rendered pairs, raw retained upstream",
+  "system": {
+    "os": "10.0.26100",
+    "arch": "x64",
+    "cpu": "AMD EPYC 7763 64-Core Processor                ",
+    "logical": 4,
+    "ramBytes": 17174360064,
+    "powerNote": "unrecorded",
+    "graphicsNote": "unrecorded"
+  },
+  "config": {
+    "mode": "full",
+    "only": "perf",
+    "width": 1280,
+    "height": 720,
+    "quality": "high",
+    "graphics": "swiftshader",
+    "pairs": 4,
+    "seconds": 45,
+    "soakSeconds": 900
+  },
+  "package": {
+    "exeName": "少女计划.exe",
+    "exeSha256": "fd10e8a12c5967ae24fbe71c7a3be9822f7f5dd60c5b3323d16d029351d2e48a",
+    "asarSha256": "d726864a73729b576e3ec73ebf6fd97156af1050749b101dbd4486e4a49142e8",
+    "manifestSha256": "041d41c85b9d4bbea3eeca1bf32ffcc18991d4ef804afc11aaf17d21a7c88643"
+  },
+  "html": {
+    "entry": "打开3D.html",
+    "sha256": "a9371fd47a7cf058f23710b1a26ad81c8f16da973a465ad4ecfac6ce26f27426"
+  },
+  "assetParity": {
+    "assetCount": 23,
+    "matching": true,
+    "missing": [],
+    "unexpected": [],
+    "mismatched": []
+  },
+  "comparisonStatus": "matched-software-only-no-hardware-verdict",
+  "verdict": "completed",
+  "paired": [
+    {
+      "pair": 1,
+      "rate": 1,
+      "comparable": true,
+      "scope": "matched-software-only",
+      "differences": [],
+      "desktopMinusHtmlFps": 0,
+      "desktopMinusHtml1PercentLow": 0.02200000000000002
+    },
+    {
+      "pair": 1,
+      "rate": 120,
+      "comparable": true,
+      "scope": "matched-software-only",
+      "differences": [],
+      "desktopMinusHtmlFps": 0,
+      "desktopMinusHtml1PercentLow": 0.020000000000000018
+    },
+    {
+      "pair": 2,
+      "rate": 1,
+      "comparable": true,
+      "scope": "matched-software-only",
+      "differences": [],
+      "desktopMinusHtmlFps": 0,
+      "desktopMinusHtml1PercentLow": 0.02200000000000002
+    },
+    {
+      "pair": 2,
+      "rate": 120,
+      "comparable": true,
+      "scope": "matched-software-only",
+      "differences": [],
+      "desktopMinusHtmlFps": 0.02200000000000002,
+      "desktopMinusHtml1PercentLow": 0.02100000000000002
+    },
+    {
+      "pair": 3,
+      "rate": 1,
+      "comparable": true,
+      "scope": "matched-software-only",
+      "differences": [],
+      "desktopMinusHtmlFps": 0.02300000000000002,
+      "desktopMinusHtml1PercentLow": 0.020000000000000018
+    },
+    {
+      "pair": 3,
+      "rate": 120,
+      "comparable": true,
+      "scope": "matched-software-only",
+      "differences": [],
+      "desktopMinusHtmlFps": 0,
+      "desktopMinusHtml1PercentLow": 0.017000000000000015
+    },
+    {
+      "pair": 4,
+      "rate": 1,
+      "comparable": true,
+      "scope": "matched-software-only",
+      "differences": [],
+      "desktopMinusHtmlFps": 0.02300000000000002,
+      "desktopMinusHtml1PercentLow": 0.014000000000000012
+    },
+    {
+      "pair": 4,
+      "rate": 120,
+      "comparable": true,
+      "scope": "matched-software-only",
+      "differences": [],
+      "desktopMinusHtmlFps": 0.02200000000000002,
+      "desktopMinusHtml1PercentLow": 0.006000000000000005
+    }
+  ],
+  "medianPairedFpsDelta": {
+    "1": 0.01150000000000001,
+    "120": 0.01100000000000001
+  },
+  "results": [
+    {
+      "kind": "html",
+      "pair": 1,
+      "browser": "Edg/158.0.4370.45",
+      "startup": {
+        "processToWelcomeObservedMs": 4043.4462,
+        "processToGameObservedMs": 6128.3261,
+        "processToFirstRenderSubmitMs": 8566,
+        "firstScene": "room",
+        "firstAction": "prepare"
+      },
+      "fixture": "bfd56de1ba8a09212a4a687f41d5f425cc07c9bd5ff04c75e0ef4666eb6a9be5",
+      "seededCheckpoint": "e2d60065f4d45bf4c2ef3dd91054df902bc8af45039fbce05521e9b3c2d936dc",
+      "place": "classroom",
+      "action": "morning-class",
+      "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+      "rate": 1,
+      "healthy": true,
+      "worldRateRatio": 0.9836040075636203,
+      "render": {
+        "count": 20,
+        "averageFps": 0.444,
+        "onePercentLowFps": 0.411,
+        "p50Ms": 2323.0999999999767,
+        "p95Ms": 2432.600000000093,
+        "p99Ms": 2432.600000000093,
+        "shortTail": true
+      },
+      "cpuPercent": 94.432,
+      "counters": {
+        "workingSetBytes": 1324589056,
+        "privateBytes": 1106845696,
+        "gpu3dBusiestEnginePct": null,
+        "gpuDedicatedBytes": null,
+        "gpuSharedBytes": null
+      }
+    },
+    {
+      "kind": "html",
+      "pair": 1,
+      "browser": "Edg/158.0.4370.45",
+      "startup": {
+        "processToWelcomeObservedMs": 4043.4462,
+        "processToGameObservedMs": 6128.3261,
+        "processToFirstRenderSubmitMs": 8566,
+        "firstScene": "room",
+        "firstAction": "prepare"
+      },
+      "fixture": "f8df296d3396c270fb3289204181e1e322d5b104a1ebec761042f45e81281539",
+      "seededCheckpoint": "e1cb24c1260ebbea2a2158ae30ffa8ce36eb45ea5d5d2d083d79613698ed4802",
+      "place": "classroom",
+      "action": "morning-class",
+      "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+      "rate": 120,
+      "healthy": true,
+      "worldRateRatio": 0.9821154828819622,
+      "render": {
+        "count": 20,
+        "averageFps": 0.444,
+        "onePercentLowFps": 0.418,
+        "p50Ms": 2313.5999999999767,
+        "p95Ms": 2392.9000000000233,
+        "p99Ms": 2392.9000000000233,
+        "shortTail": true
+      },
+      "cpuPercent": 94.528,
+      "counters": {
+        "workingSetBytes": 1268056064,
+        "privateBytes": 1103265792,
+        "gpu3dBusiestEnginePct": null,
+        "gpuDedicatedBytes": null,
+        "gpuSharedBytes": null
+      }
+    },
+    {
+      "kind": "electron",
+      "pair": 1,
+      "browser": "Chrome/156.0.8078.129",
+      "startup": {
+        "processToWelcomeObservedMs": 915.2356000000145,
+        "processToGameObservedMs": 1248.9222000000009,
+        "processToFirstRenderSubmitMs": 3328.5,
+        "firstScene": "room",
+        "firstAction": "prepare"
+      },
+      "fixture": "bfd56de1ba8a09212a4a687f41d5f425cc07c9bd5ff04c75e0ef4666eb6a9be5",
+      "seededCheckpoint": "e2d60065f4d45bf4c2ef3dd91054df902bc8af45039fbce05521e9b3c2d936dc",
+      "place": "classroom",
+      "action": "morning-class",
+      "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+      "rate": 1,
+      "healthy": true,
+      "worldRateRatio": 0.942468953754864,
+      "render": {
+        "count": 20,
+        "averageFps": 0.444,
+        "onePercentLowFps": 0.433,
+        "p50Ms": 2254.3000000000466,
+        "p95Ms": 2309.6999999999534,
+        "p99Ms": 2309.6999999999534,
+        "shortTail": true
+      },
+      "cpuPercent": 94.486,
+      "counters": {
+        "workingSetBytes": 922849280,
+        "privateBytes": 800059392,
+        "gpu3dBusiestEnginePct": null,
+        "gpuDedicatedBytes": null,
+        "gpuSharedBytes": null
+      }
+    },
+    {
+      "kind": "electron",
+      "pair": 1,
+      "browser": "Chrome/156.0.8078.129",
+      "startup": {
+        "processToWelcomeObservedMs": 915.2356000000145,
+        "processToGameObservedMs": 1248.9222000000009,
+        "processToFirstRenderSubmitMs": 3328.5,
+        "firstScene": "room",
+        "firstAction": "prepare"
+      },
+      "fixture": "f8df296d3396c270fb3289204181e1e322d5b104a1ebec761042f45e81281539",
+      "seededCheckpoint": "e1cb24c1260ebbea2a2158ae30ffa8ce36eb45ea5d5d2d083d79613698ed4802",
+      "place": "classroom",
+      "action": "morning-class",
+      "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+      "rate": 120,
+      "healthy": true,
+      "worldRateRatio": 0.9843933307262936,
+      "render": {
+        "count": 20,
+        "averageFps": 0.444,
+        "onePercentLowFps": 0.438,
+        "p50Ms": 2231.100000000093,
+        "p95Ms": 2284.5,
+        "p99Ms": 2284.5,
+        "shortTail": true
+      },
+      "cpuPercent": 95.482,
+      "counters": {
+        "workingSetBytes": 842432512,
+        "privateBytes": 759453696,
+        "gpu3dBusiestEnginePct": null,
+        "gpuDedicatedBytes": null,
+        "gpuSharedBytes": null
+      }
+    },
+    {
+      "kind": "electron",
+      "pair": 2,
+      "browser": "Chrome/156.0.8078.129",
+      "startup": {
+        "processToWelcomeObservedMs": 1291.21179999999,
+        "processToGameObservedMs": 1527.086399999971,
+        "processToFirstRenderSubmitMs": 3433.800048828125,
+        "firstScene": "room",
+        "firstAction": "prepare"
+      },
+      "fixture": "bfd56de1ba8a09212a4a687f41d5f425cc07c9bd5ff04c75e0ef4666eb6a9be5",
+      "seededCheckpoint": "e2d60065f4d45bf4c2ef3dd91054df902bc8af45039fbce05521e9b3c2d936dc",
+      "place": "classroom",
+      "action": "morning-class",
+      "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+      "rate": 1,
+      "healthy": true,
+      "worldRateRatio": 0.9818075977941642,
+      "render": {
+        "count": 21,
+        "averageFps": 0.467,
+        "onePercentLowFps": 0.444,
+        "p50Ms": 2213.2999999998137,
+        "p95Ms": 2240.8000000000466,
+        "p99Ms": 2253.1999999999534,
+        "shortTail": true
+      },
+      "cpuPercent": 95.495,
+      "counters": {
+        "workingSetBytes": 901296128,
+        "privateBytes": 795648000,
+        "gpu3dBusiestEnginePct": null,
+        "gpuDedicatedBytes": null,
+        "gpuSharedBytes": null
+      }
+    },
+    {
+      "kind": "electron",
+      "pair": 2,
+      "browser": "Chrome/156.0.8078.129",
+      "startup": {
+        "processToWelcomeObservedMs": 1291.21179999999,
+        "processToGameObservedMs": 1527.086399999971,
+        "processToFirstRenderSubmitMs": 3433.800048828125,
+        "firstScene": "room",
+        "firstAction": "prepare"
+      },
+      "fixture": "f8df296d3396c270fb3289204181e1e322d5b104a1ebec761042f45e81281539",
+      "seededCheckpoint": "e1cb24c1260ebbea2a2158ae30ffa8ce36eb45ea5d5d2d083d79613698ed4802",
+      "place": "classroom",
+      "action": "morning-class",
+      "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+      "rate": 120,
+      "healthy": true,
+      "worldRateRatio": 0.9746337930222339,
+      "render": {
+        "count": 20,
+        "averageFps": 0.444,
+        "onePercentLowFps": 0.446,
+        "p50Ms": 2211.7000000001863,
+        "p95Ms": 2242.5,
+        "p99Ms": 2242.5,
+        "shortTail": true
+      },
+      "cpuPercent": 95.512,
+      "counters": {
+        "workingSetBytes": 830230528,
+        "privateBytes": 756006912,
+        "gpu3dBusiestEnginePct": null,
+        "gpuDedicatedBytes": null,
+        "gpuSharedBytes": null
+      }
+    },
+    {
+      "kind": "html",
+      "pair": 2,
+      "browser": "Edg/158.0.4370.45",
+      "startup": {
+        "processToWelcomeObservedMs": 2884.4657000000007,
+        "processToGameObservedMs": 4690.656100000022,
+        "processToFirstRenderSubmitMs": 7219.60009765625,
+        "firstScene": "room",
+        "firstAction": "prepare"
+      },
+      "fixture": "bfd56de1ba8a09212a4a687f41d5f425cc07c9bd5ff04c75e0ef4666eb6a9be5",
+      "seededCheckpoint": "e2d60065f4d45bf4c2ef3dd91054df902bc8af45039fbce05521e9b3c2d936dc",
+      "place": "classroom",
+      "action": "morning-class",
+      "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+      "rate": 1,
+      "healthy": true,
+      "worldRateRatio": 0.9592604770198689,
+      "render": {
+        "count": 21,
+        "averageFps": 0.467,
+        "onePercentLowFps": 0.422,
+        "p50Ms": 2272.600000000093,
+        "p95Ms": 2342.5,
+        "p99Ms": 2372.4000000001397,
+        "shortTail": true
+      },
+      "cpuPercent": 95.415,
+      "counters": {
+        "workingSetBytes": 1342644224,
+        "privateBytes": 1106964480,
+        "gpu3dBusiestEnginePct": null,
+        "gpuDedicatedBytes": null,
+        "gpuSharedBytes": null
+      }
+    },
+    {
+      "kind": "html",
+      "pair": 2,
+      "browser": "Edg/158.0.4370.45",
+      "startup": {
+        "processToWelcomeObservedMs": 2884.4657000000007,
+        "processToGameObservedMs": 4690.656100000022,
+        "processToFirstRenderSubmitMs": 7219.60009765625,
+        "firstScene": "room",
+        "firstAction": "prepare"
+      },
+      "fixture": "f8df296d3396c270fb3289204181e1e322d5b104a1ebec761042f45e81281539",
+      "seededCheckpoint": "e1cb24c1260ebbea2a2158ae30ffa8ce36eb45ea5d5d2d083d79613698ed4802",
+      "place": "classroom",
+      "action": "morning-class",
+      "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+      "rate": 120,
+      "healthy": true,
+      "worldRateRatio": 0.9639469702524188,
+      "render": {
+        "count": 19,
+        "averageFps": 0.422,
+        "onePercentLowFps": 0.425,
+        "p50Ms": 2283.399999999907,
+        "p95Ms": 2353.5,
+        "p99Ms": 2353.5,
+        "shortTail": true
+      },
+      "cpuPercent": 95.874,
+      "counters": {
+        "workingSetBytes": 1299120128,
+        "privateBytes": 1090236416,
+        "gpu3dBusiestEnginePct": null,
+        "gpuDedicatedBytes": null,
+        "gpuSharedBytes": null
+      }
+    },
+    {
+      "kind": "html",
+      "pair": 3,
+      "browser": "Edg/158.0.4370.45",
+      "startup": {
+        "processToWelcomeObservedMs": 2900.0767000000924,
+        "processToGameObservedMs": 4727.238700000104,
+        "processToFirstRenderSubmitMs": 7067.599853515625,
+        "firstScene": "room",
+        "firstAction": "prepare"
+      },
+      "fixture": "bfd56de1ba8a09212a4a687f41d5f425cc07c9bd5ff04c75e0ef4666eb6a9be5",
+      "seededCheckpoint": "e2d60065f4d45bf4c2ef3dd91054df902bc8af45039fbce05521e9b3c2d936dc",
+      "place": "classroom",
+      "action": "morning-class",
+      "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+      "rate": 1,
+      "healthy": true,
+      "worldRateRatio": 0.9654959512821341,
+      "render": {
+        "count": 20,
+        "averageFps": 0.444,
+        "onePercentLowFps": 0.425,
+        "p50Ms": 2282,
+        "p95Ms": 2352.1999999999534,
+        "p99Ms": 2352.1999999999534,
+        "shortTail": true
+      },
+      "cpuPercent": 95.592,
+      "counters": {
+        "workingSetBytes": 1326254080,
+        "privateBytes": 1101647872,
+        "gpu3dBusiestEnginePct": null,
+        "gpuDedicatedBytes": null,
+        "gpuSharedBytes": null
+      }
+    },
+    {
+      "kind": "html",
+      "pair": 3,
+      "browser": "Edg/158.0.4370.45",
+      "startup": {
+        "processToWelcomeObservedMs": 2900.0767000000924,
+        "processToGameObservedMs": 4727.238700000104,
+        "processToFirstRenderSubmitMs": 7067.599853515625,
+        "firstScene": "room",
+        "firstAction": "prepare"
+      },
+      "fixture": "f8df296d3396c270fb3289204181e1e322d5b104a1ebec761042f45e81281539",
+      "seededCheckpoint": "e1cb24c1260ebbea2a2158ae30ffa8ce36eb45ea5d5d2d083d79613698ed4802",
+      "place": "classroom",
+      "action": "morning-class",
+      "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+      "rate": 120,
+      "healthy": true,
+      "worldRateRatio": 0.9651560282270165,
+      "render": {
+        "count": 20,
+        "averageFps": 0.444,
+        "onePercentLowFps": 0.427,
+        "p50Ms": 2276.5,
+        "p95Ms": 2341.3000000000466,
+        "p99Ms": 2341.3000000000466,
+        "shortTail": true
+      },
+      "cpuPercent": 95.616,
+      "counters": {
+        "workingSetBytes": 1306593280,
+        "privateBytes": 1105395712,
+        "gpu3dBusiestEnginePct": null,
+        "gpuDedicatedBytes": null,
+        "gpuSharedBytes": null
+      }
+    },
+    {
+      "kind": "electron",
+      "pair": 3,
+      "browser": "Chrome/156.0.8078.129",
+      "startup": {
+        "processToWelcomeObservedMs": 1287.1117000000086,
+        "processToGameObservedMs": 1490.1130999999586,
+        "processToFirstRenderSubmitMs": 3444.300048828125,
+        "firstScene": "room",
+        "firstAction": "prepare"
+      },
+      "fixture": "bfd56de1ba8a09212a4a687f41d5f425cc07c9bd5ff04c75e0ef4666eb6a9be5",
+      "seededCheckpoint": "e2d60065f4d45bf4c2ef3dd91054df902bc8af45039fbce05521e9b3c2d936dc",
+      "place": "classroom",
+      "action": "morning-class",
+      "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+      "rate": 1,
+      "healthy": true,
+      "worldRateRatio": 0.9826682072704649,
+      "render": {
+        "count": 21,
+        "averageFps": 0.467,
+        "onePercentLowFps": 0.445,
+        "p50Ms": 2207.5,
+        "p95Ms": 2245.899999999907,
+        "p99Ms": 2246.3000000000466,
+        "shortTail": true
+      },
+      "cpuPercent": 95.637,
+      "counters": {
+        "workingSetBytes": 914405376,
+        "privateBytes": 789473280,
+        "gpu3dBusiestEnginePct": null,
+        "gpuDedicatedBytes": null,
+        "gpuSharedBytes": null
+      }
+    },
+    {
+      "kind": "electron",
+      "pair": 3,
+      "browser": "Chrome/156.0.8078.129",
+      "startup": {
+        "processToWelcomeObservedMs": 1287.1117000000086,
+        "processToGameObservedMs": 1490.1130999999586,
+        "processToFirstRenderSubmitMs": 3444.300048828125,
+        "firstScene": "room",
+        "firstAction": "prepare"
+      },
+      "fixture": "f8df296d3396c270fb3289204181e1e322d5b104a1ebec761042f45e81281539",
+      "seededCheckpoint": "e1cb24c1260ebbea2a2158ae30ffa8ce36eb45ea5d5d2d083d79613698ed4802",
+      "place": "classroom",
+      "action": "morning-class",
+      "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+      "rate": 120,
+      "healthy": true,
+      "worldRateRatio": 0.9744164033649265,
+      "render": {
+        "count": 20,
+        "averageFps": 0.444,
+        "onePercentLowFps": 0.444,
+        "p50Ms": 2216.0999999998603,
+        "p95Ms": 2249.9000000001397,
+        "p99Ms": 2249.9000000001397,
+        "shortTail": true
+      },
+      "cpuPercent": 95.855,
+      "counters": {
+        "workingSetBytes": 845146112,
+        "privateBytes": 752005120,
+        "gpu3dBusiestEnginePct": null,
+        "gpuDedicatedBytes": null,
+        "gpuSharedBytes": null
+      }
+    },
+    {
+      "kind": "electron",
+      "pair": 4,
+      "browser": "Chrome/156.0.8078.129",
+      "startup": {
+        "processToWelcomeObservedMs": 1308.670299999998,
+        "processToGameObservedMs": 1527.1417000000365,
+        "processToFirstRenderSubmitMs": 3431,
+        "firstScene": "room",
+        "firstAction": "prepare"
+      },
+      "fixture": "bfd56de1ba8a09212a4a687f41d5f425cc07c9bd5ff04c75e0ef4666eb6a9be5",
+      "seededCheckpoint": "e2d60065f4d45bf4c2ef3dd91054df902bc8af45039fbce05521e9b3c2d936dc",
+      "place": "classroom",
+      "action": "morning-class",
+      "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+      "rate": 1,
+      "healthy": true,
+      "worldRateRatio": 0.9801838955821549,
+      "render": {
+        "count": 21,
+        "averageFps": 0.467,
+        "onePercentLowFps": 0.446,
+        "p50Ms": 2215.7000000001863,
+        "p95Ms": 2241.0999999998603,
+        "p99Ms": 2242,
+        "shortTail": true
+      },
+      "cpuPercent": 95.455,
+      "counters": {
+        "workingSetBytes": 914501632,
+        "privateBytes": 793626624,
+        "gpu3dBusiestEnginePct": null,
+        "gpuDedicatedBytes": null,
+        "gpuSharedBytes": null
+      }
+    },
+    {
+      "kind": "electron",
+      "pair": 4,
+      "browser": "Chrome/156.0.8078.129",
+      "startup": {
+        "processToWelcomeObservedMs": 1308.670299999998,
+        "processToGameObservedMs": 1527.1417000000365,
+        "processToFirstRenderSubmitMs": 3431,
+        "firstScene": "room",
+        "firstAction": "prepare"
+      },
+      "fixture": "f8df296d3396c270fb3289204181e1e322d5b104a1ebec761042f45e81281539",
+      "seededCheckpoint": "e1cb24c1260ebbea2a2158ae30ffa8ce36eb45ea5d5d2d083d79613698ed4802",
+      "place": "classroom",
+      "action": "morning-class",
+      "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+      "rate": 120,
+      "healthy": true,
+      "worldRateRatio": 0.9841182390328341,
+      "render": {
+        "count": 20,
+        "averageFps": 0.444,
+        "onePercentLowFps": 0.431,
+        "p50Ms": 2233.600000000093,
+        "p95Ms": 2319.5999999998603,
+        "p99Ms": 2319.5999999998603,
+        "shortTail": true
+      },
+      "cpuPercent": 94.671,
+      "counters": {
+        "workingSetBytes": 900198400,
+        "privateBytes": 818950144,
+        "gpu3dBusiestEnginePct": null,
+        "gpuDedicatedBytes": null,
+        "gpuSharedBytes": null
+      }
+    },
+    {
+      "kind": "html",
+      "pair": 4,
+      "browser": "Edg/158.0.4370.45",
+      "startup": {
+        "processToWelcomeObservedMs": 3427.1108999999706,
+        "processToGameObservedMs": 6231.480299999937,
+        "processToFirstRenderSubmitMs": 7182.800048828125,
+        "firstScene": "room",
+        "firstAction": "prepare"
+      },
+      "fixture": "bfd56de1ba8a09212a4a687f41d5f425cc07c9bd5ff04c75e0ef4666eb6a9be5",
+      "seededCheckpoint": "e2d60065f4d45bf4c2ef3dd91054df902bc8af45039fbce05521e9b3c2d936dc",
+      "place": "classroom",
+      "action": "morning-class",
+      "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+      "rate": 1,
+      "healthy": true,
+      "worldRateRatio": 0.9545984477532394,
+      "render": {
+        "count": 20,
+        "averageFps": 0.444,
+        "onePercentLowFps": 0.432,
+        "p50Ms": 2282.5999999998603,
+        "p95Ms": 2316.399999999907,
+        "p99Ms": 2316.399999999907,
+        "shortTail": true
+      },
+      "cpuPercent": 95.298,
+      "counters": {
+        "workingSetBytes": 1367814144,
+        "privateBytes": 1143775232,
+        "gpu3dBusiestEnginePct": null,
+        "gpuDedicatedBytes": null,
+        "gpuSharedBytes": null
+      }
+    },
+    {
+      "kind": "html",
+      "pair": 4,
+      "browser": "Edg/158.0.4370.45",
+      "startup": {
+        "processToWelcomeObservedMs": 3427.1108999999706,
+        "processToGameObservedMs": 6231.480299999937,
+        "processToFirstRenderSubmitMs": 7182.800048828125,
+        "firstScene": "room",
+        "firstAction": "prepare"
+      },
+      "fixture": "f8df296d3396c270fb3289204181e1e322d5b104a1ebec761042f45e81281539",
+      "seededCheckpoint": "e1cb24c1260ebbea2a2158ae30ffa8ce36eb45ea5d5d2d083d79613698ed4802",
+      "place": "classroom",
+      "action": "morning-class",
+      "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+      "rate": 120,
+      "healthy": true,
+      "worldRateRatio": 0.961743145563588,
+      "render": {
+        "count": 19,
+        "averageFps": 0.422,
+        "onePercentLowFps": 0.425,
+        "p50Ms": 2276.8000000000466,
+        "p95Ms": 2351.100000000093,
+        "p99Ms": 2351.100000000093,
+        "shortTail": true
+      },
+      "cpuPercent": 95.382,
+      "counters": {
+        "workingSetBytes": 1281994752,
+        "privateBytes": 1093029888,
+        "gpu3dBusiestEnginePct": null,
+        "gpuDedicatedBytes": null,
+        "gpuSharedBytes": null
+      }
+    }
+  ],
+  "dpi": {
+    "artifact": "https://github.com/zonghengtianxiazhouge/shoujo-plan/actions/runs/47365843483/artifacts/15858815499",
+    "kind": "per-process-simulated-dpi-not-OS-settings",
+    "runs": [
+      {
+        "requestedScale": 1,
+        "observedDpr": 1,
+        "osWindowDpi": 96,
+        "checks": {
+          "native-maximized-window-and-menu": "pass",
+          "same-formal-game-and-device-pixel-screenshot": "pass",
+          "HUD-text-mode-and-settings-controls": "pass",
+          "real-save-dialog-visible-and-cancelled": "pass",
+          "return-to-rendered-scene": "pass"
+        }
+      },
+      {
+        "requestedScale": 1.25,
+        "observedDpr": 1.25,
+        "osWindowDpi": 96,
+        "checks": {
+          "native-maximized-window-and-menu": "pass",
+          "same-formal-game-and-device-pixel-screenshot": "pass",
+          "HUD-text-mode-and-settings-controls": "pass",
+          "real-save-dialog-visible-and-cancelled": "pass",
+          "return-to-rendered-scene": "pass"
+        }
+      },
+      {
+        "requestedScale": 1.5,
+        "observedDpr": 1.5,
+        "osWindowDpi": 96,
+        "checks": {
+          "native-maximized-window-and-menu": "pass",
+          "same-formal-game-and-device-pixel-screenshot": "pass",
+          "HUD-text-mode-and-settings-controls": "pass",
+          "real-save-dialog-visible-and-cancelled": "pass",
+          "return-to-rendered-scene": "pass"
+        }
+      },
+      {
+        "requestedScale": 2,
+        "observedDpr": 2,
+        "osWindowDpi": 96,
+        "checks": {
+          "native-maximized-window-and-menu": "pass",
+          "same-formal-game-and-device-pixel-screenshot": "pass",
+          "HUD-text-mode-and-settings-controls": "pass",
+          "real-save-dialog-visible-and-cancelled": "pass",
+          "return-to-rendered-scene": "pass"
+        }
+      }
+    ]
+  }
+}

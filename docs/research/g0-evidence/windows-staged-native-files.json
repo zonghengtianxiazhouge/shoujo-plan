@@ -1,0 +1,102 @@
+{
+  "run": 47390157360,
+  "artifact": 15868149497,
+  "verificationHead": "5f8893ee08cac2be3d8548adcd710ea22fbc11e2",
+  "scope": "Two isolated Windows game processes, official product UI; ordinary text mode after the actual game welcome button. No test process shares another active native file picker.",
+  "asset": {
+    "distribution": "v0.1.0-g0-preview.2",
+    "archiveSha256": "16e4e1b22d1befa48325d1d8ba6c4398cff2d3bc284348ba466537b1ec7882c8",
+    "exeName": "少女计划.exe",
+    "exeSha256": "3ced484008c0b19af79a9e54065610f249b5e9071512c30e7b2d96dee2c9425e",
+    "asarSha256": "b006ee5bd5589aa9930e0a10950222e7598f59417ae60f53d29829c803256636",
+    "manifestSha256": "041d41c85b9d4bbea3eeca1bf32ffcc18991d4ef804afc11aaf17d21a7c88643"
+  },
+  "checks": [
+    {
+      "name": "native-json-roundtrip",
+      "detail": {
+        "startup": {
+          "firstInteractiveMs": 3663.1839,
+          "gameReadyMs": 4138.817
+        },
+        "textMode": true,
+        "fixtureSha256": "bfd56de1ba8a09212a4a687f41d5f425cc07c9bd5ff04c75e0ef4666eb6a9be5",
+        "engineSaveEqual": true,
+        "fixtureSource": "official town in existing native/web manual-save format"
+      },
+      "status": "pass"
+    },
+    {
+      "name": "model-discovery-and-credential-isolation",
+      "detail": {
+        "startup": {
+          "firstInteractiveMs": 3325.324199999999,
+          "gameReadyMs": 3521.019500000002
+        },
+        "textMode": true,
+        "method": "local loopback model server; native first-use dialog; actual settings list and connect buttons",
+        "lists": 1,
+        "queries": 1,
+        "wrongAuth": 0,
+        "other": 0,
+        "credential": {
+          "memoryInputCleared": true,
+          "runtimeAndWebStorageCanaryAbsent": true,
+          "manualExportCanaryAbsent": true
+        },
+        "credentialScan": "manual save, runtime cache, localStorage, sessionStorage"
+      },
+      "status": "pass"
+    }
+  ],
+  "observedNativeActions": {
+    "native-grant-32e4d8f5-stages.txt": [
+      "started",
+      "owner-probe-ready"
+    ],
+    "native-open-8728f247-stages.txt": [
+      "started",
+      "owner-probe-ready",
+      "owned-file-dialog",
+      "file-name-edit-native",
+      "exact-qa-file-name-confirmed",
+      "click-owned-idok",
+      "owned-dialog-closed"
+    ],
+    "native-save-222177b8-stages.txt": [
+      "started",
+      "owner-probe-ready",
+      "owned-file-dialog",
+      "native-control-shape-flushed",
+      "matched-native-default-Edit-id1001",
+      "activate-owned-address-bar",
+      "typed-private-address-with-edit-notifications",
+      "verified-current-private-folder-from-breadcrumb",
+      "matched-native-default-Edit-id1001",
+      "verified-private-directory-and-native-official-basename",
+      "exact-qa-file-name-confirmed",
+      "click-owned-idok",
+      "owned-dialog-closed"
+    ],
+    "native-save-919bea5d-stages.txt": [
+      "started",
+      "owner-probe-ready",
+      "owned-file-dialog",
+      "native-control-shape-flushed",
+      "matched-native-default-Edit-id1001",
+      "activate-owned-address-bar",
+      "typed-private-address-with-edit-notifications",
+      "verified-current-private-folder-from-breadcrumb",
+      "matched-native-default-Edit-id1001",
+      "verified-private-directory-and-native-official-basename",
+      "exact-qa-file-name-confirmed",
+      "click-owned-idok",
+      "owned-dialog-closed"
+    ]
+  },
+  "scopeLimits": [
+    "Programmed interactions with the actual Microsoft native file chooser, not a human usability score.",
+    "Controlled HTTP model service with synthetic canary only; this is not a live commercial provider or a statement about generated roleplay quality.",
+    "The published production executable was not changed for this verification."
+  ]
+}

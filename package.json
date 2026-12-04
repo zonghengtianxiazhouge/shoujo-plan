@@ -28,7 +28,11 @@
     "posttest:browser": "node tools/p5-browser.mjs && node tools/persona-browser.mjs && node tools/connected-browser.mjs && node tools/player-browser.mjs && node tools/town-browser.mjs && node tools/ui-glass-browser.mjs && node tools/provider-browser.mjs && node tools/provider-relay.mjs",
     "evaluate:persona": "node research/persona/run.mjs",
     "check": "npm run typecheck && npm test && npm run simulate && npm run simulate:life && npm run simulate:story && npm run simulate:p4 && npm run build && npm run evaluate:persona",
-    "test:browser": "node tools/browser-smoke.mjs && node tools/observation-smoke.mjs"
+    "test:browser": "node tools/browser-smoke.mjs && node tools/observation-smoke.mjs",
+    "desktop:stage": "npm --prefix desktop run prepare:client",
+    "desktop:dev": "npm --prefix desktop run dev",
+    "desktop:win": "npm --prefix desktop run package:win",
+    "test:desktop": "npm --prefix desktop test"
   },
   "devDependencies": {
     "@types/node": "24.10.1",

@@ -1,3 +1,4 @@
+import { desktopBridge, desktopDocument } from "../adapters/desktop-client.ts";
 import { maxClockRate } from "../core/clock.ts";
 import type { PlayerRuntime } from "./runtime.ts";
 import type { Observation } from "../observation/types.ts";
@@ -196,13 +197,27 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
   root.dataset.page="observe";refresh();world.checkpoint();
   const pulse=setInterval(()=>{world.tick();refresh();},500),checkpoint=setInterval(()=>world.checkpoint(),5000);
   const onPageHide=()=>{conversation.suspend();observer?.reset();world.suspend();};
-  const onPageShow=()=>{if (!document.hidden) void world.resume().then(refresh);};
+  let closing:AbortController|undefined;
+  const onPageShow=()=>{if (!closing && !document.hidden) void world.resume().then(refresh);};
   const onVisibility=()=>document.hidden ? onPageHide() : onPageShow();
   document.addEventListener("visibilitychange",onVisibility);
   window.addEventListener("pagehide",onPageHide);window.addEventListener("pageshow",onPageShow);
+  const desktop=desktopDocument() && window.shoujoDesktop ? desktopBridge() : undefined;
+  const removePrepare=desktop?.onPrepareClose(async()=>{
+    closing?.abort();
+    const attempt=closing=new AbortController();
+    root.inert=true;
+    onPageHide();
+    await settings.settled();
+    await world.settled(attempt.signal);
+  });
+  const removeCancel=desktop?.onCloseCancelled(()=>{
+    closing?.abort();closing=undefined;
+    root.inert=false;onPageShow();
+  });
   if (document.hidden) onPageHide();
   else if (world.catchingUp) onPageShow();
-  return {destroy(){discovery.destroy();conversation.destroy();observer?.destroy();clearInterval(pulse);clearInterval(checkpoint);document.removeEventListener("keydown",onEscape);
+  return {destroy(){removePrepare?.();removeCancel?.();closing?.abort();discovery.destroy();conversation.destroy();observer?.destroy();clearInterval(pulse);clearInterval(checkpoint);document.removeEventListener("keydown",onEscape);
     document.removeEventListener("visibilitychange",onVisibility);window.removeEventListener("pagehide",onPageHide);
     window.removeEventListener("pageshow",onPageShow);reading.destroy();world.close();host.destroy();glassNav.destroy();settings.destroy();}};
 }

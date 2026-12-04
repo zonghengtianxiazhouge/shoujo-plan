@@ -1,0 +1,204 @@
+import assert from "node:assert/strict";
+import {createHash,randomUUID} from "node:crypto";
+import {writeFile,readFile} from "node:fs/promises";
+import {join,relative,isAbsolute,sep} from "node:path";
+import {setTimeout as sleep} from "node:timers/promises";
+import {officialTown} from "../../src/app/town-session.ts";
+import {readManualSave,writeManualSave,readRuntimeCache,writeRuntimeCache} from "../../src/storage/schemas.ts";
+import {go,loadFile,settings,checkpoint} from "../../tools/frontend-browser.mjs";
+import {observeWorld} from "../../src/observation/adapter.ts";
+import {shotFor} from "../../src/life3d/catalog.ts";
+import {frames,counterSummary,processCpu} from "./metrics.mjs";
+import {sampleWindows,processInfo} from "./process.mjs";
+import {ownedDialog} from "./native-ui.mjs";
+import os from "node:os";
+
+export const hash=x=>createHash("sha256").update(x).digest("hex");
+export function fixture(rate=1,minutes=865){
+  // Same formal world and seed as the existing life3d regression fixture, not a stand-alone viewer.
+  const e=officialTown().start(); e.advanceVirtual(minutes*60000);e.setRate("online",rate);e.setPaused(true);
+  const data=writeManualSave(e.snapshot());return {data,sha256:hash(data),nowMs:e.nowMs,rate,seed:e.snapshot().world.random.seed};
+}
+function tap(){
+  if(window.g0Bench)return;
+  const state=window.g0Bench={last:null,firstEpoch:null,buffer:null,sceneChanges:[],lost:false,hidden:false};
+  document.addEventListener("visibilitychange",()=>{if(state.buffer&&document.hidden)state.hidden=true;});
+  document.addEventListener("webglcontextlost",()=>{state.lost=true;},true);
+  document.addEventListener("life-frame",({detail:f})=>{
+    const tick=performance.now();state.firstEpoch??=performance.timeOrigin+tick;state.last=f;
+    if(!state.buffer)return;
+    state.buffer.push(tick);
+    const key=[f.place,f.action,f.frame,f.rain].join("|");if(state.sceneChanges.at(-1)?.key!==key)state.sceneChanges.push({key,at:f.time,tick});
+  },true);
+}
+export async function openGame(app,{fresh=true,meter=true}={}){
+  const p=app.page;
+  if(fresh)await p.locator("#town-start").waitFor({state:"visible",timeout:90_000});
+  const firstInteractiveMs=performance.now()-app.startMono;
+  if(meter){
+    await p.evaluate(()=>{const u=new URL(location.href);u.searchParams.set("meter","");history.replaceState(null,"",u.href.replace("?meter=","?meter"));});
+    await p.evaluate(tap);
+  }
+  const start=p.locator("#town-start"); if(await start.isVisible())await start.click();
+  await p.locator("#page-heading").waitFor();
+  const gameReadyMs=performance.now()-app.startMono;
+  if(!meter)return {firstInteractiveMs,gameReadyMs};
+  try{
+    await p.waitForFunction(()=>window.g0Bench?.last?.triangles>0 || Boolean(document.querySelector(".scene-notice:not([hidden]) button:not([hidden])")),null,{timeout:55_000,polling:200});
+    if(!await p.evaluate(()=>window.g0Bench?.last?.triangles>0))throw Error("3D scene offered text fallback");
+  }catch(cause){
+    const diag=await p.evaluate(()=>{
+      const c=document.querySelector("#life-canvas");let gl,renderer;
+      try{gl=c?.getContext("webgl2");const ext=gl?.getExtension("WEBGL_debug_renderer_info");if(ext)renderer=gl.getParameter(ext.UNMASKED_RENDERER_WEBGL);}catch{}
+      return {url:location.protocol==="file:"?"file://<isolated HTML>":location.href,visibility:document.visibilityState,focused:document.hasFocus(),notice:document.querySelector(".scene-notice p")?.textContent??null,
+        fallbackOffered:Boolean(document.querySelector(".scene-notice:not([hidden]) button:not([hidden])")),canvas:c?{width:c.width,height:c.height,css:[c.clientWidth,c.clientHeight],actorLoaded:!!c.dataset.actorInventory,sceneLoaded:!!c.dataset.inventory}:null,
+        meterRequested:new URLSearchParams(location.search).has("meter"),meterObserverInstalled:!!window.g0Bench,firstFrameSeen:!!window.g0Bench?.last,webgl2Probe:!!gl,probeRenderer:renderer??null,contextLost:gl?.isContextLost()??null};
+    }).catch(()=>({inspectionUnavailable:true}));
+    const e=Error("No real 3D frame: "+(diag.notice||cause.message));e.frameDiagnostic=diag;e.startupPartial={processToWelcomeObservedMs:firstInteractiveMs,processToGameObservedMs:gameReadyMs,processToFirstRenderSubmitMs:null};throw e;
+  }
+  const first=await p.evaluate(()=>({epoch:window.g0Bench.firstEpoch,action:window.g0Bench.last.action,place:window.g0Bench.last.place}));
+  return {processToWelcomeObservedMs:firstInteractiveMs,processToGameObservedMs:gameReadyMs,
+    processToFirstRenderSubmitMs:first.epoch-app.spawnAt,firstScene:first.place,firstAction:first.action};
+}
+export async function nativeFile(app,kind,path,click){
+  await ownedDialog(app,kind,path,click);
+}
+export async function restore(app,source,tmp){
+  const p=app.page;if(app.kind==="html"){await loadFile(p,source);return;}
+  await settings(p,"saves");
+  const path=join(tmp,"load-"+randomUUID()+".json");await writeFile(path,source,{flag:"wx"});
+  // Desktop HTML may keep its accessibility label/input. Click the visible label/button,
+  // not setInputFiles: the packaged adapter actually opens a native dialog.
+  const pick=p.locator('#load-file-native:visible,#desktop-load-file:visible,button#load-file:visible,label.settings-file:visible,button[data-desktop-import]:visible').first();
+  await nativeFile(app,"open",path,()=>pick.click());
+  await p.locator("#settings-note").filter({hasText:"读档成功"}).waitFor();
+}
+export async function exported(app,tmp){
+  const p=app.page;await settings(p,"saves");
+  const path=join(tmp,"save-"+randomUUID()+".json");
+  await nativeFile(app,"save",path,()=>p.locator("#save-file").click());
+  for(let i=0;i<100;i++){try{const v=await readFile(path,"utf8");readManualSave(v);return v;}catch{await sleep(60);}}
+  throw Error("Native export did not write a valid manual save");
+}
+export async function waitFrame(p,match){
+  await p.waitForFunction(m=>Object.entries(m).every(([k,v])=>window.g0Bench?.last?.[k]===v),match,{timeout:65_000});
+  return p.evaluate(()=>window.g0Bench.last);
+}
+// Performance setup may only seed profiles owned by this harness; it never
+// uses the player profile, registers an IPC, or changes the import/export path.
+export function requireBenchmarkProfile(app,tmp) {
+  const prefix="--user-data-dir=";
+  const switches=app.cp?.spawnargs?.filter(arg=>arg.startsWith(prefix));
+  assert.ok(isAbsolute(tmp)&&switches?.length===1,"Benchmark needs an isolated launched profile");
+  const profile=switches[0].slice(prefix.length),child=relative(tmp,profile);
+  assert.ok(isAbsolute(profile)&&child&&child!==".."&&!child.startsWith(".."+sep)&&!isAbsolute(child),
+    "Benchmark will not write outside its isolated profile root");
+  const url=new URL(app.page.url());
+  assert.ok(app.kind==="electron"?url.protocol==="shoujo:"&&url.host==="game"&&url.pathname==="/index.html":
+    app.kind==="html"&&url.protocol==="file:","Benchmark needs the formal game origin");
+}
+
+export function benchmarkCheckpoint(fx) {
+  assert.equal(hash(fx.data),fx.sha256,"Benchmark fixture source digest mismatch");
+  const snapshot=readManualSave(fx.data),town=officialTown(),engine=town.restore(snapshot);
+  const observation=observeWorld(engine,town.config.life), moment=observation.town;
+  assert.ok(moment&&moment.id==="lead"&&!engine.ended,"Benchmark requires the official playable town");
+  assert.equal(snapshot.clock.onlineRateUnits,fx.rate*1000);
+  assert.equal(snapshot.clock.paused,true);
+  assert.equal(snapshot.world.nowMs,fx.nowMs);
+  assert.equal(snapshot.world.random.seed,fx.seed);
+  const shot=shotFor(moment);
+  // Its offline clock cannot advance while paused. Using a fixed anchor instead
+  // of the wall clock makes the seeded runtime file identical for both origins.
+  const text=writeRuntimeCache({snapshot,checkpointWallMs:fx.nowMs,offline:{mode:"program"}});
+  return {text,snapshot,scene:{place:shot.place,action:moment.action?.id??null,
+    rain:observation.weather==="rain",lead:observation.people[0].name,visible:!shot.private}};
+}
+
+export function runtimeFixtureProof(seeded,raw,fixtureSha256) {
+  assert.ok(typeof raw==="string"&&raw!==seeded.text,"No game-authored runtime write after reload");
+  const recovered=readRuntimeCache(raw);
+  assert.ok(recovered.timeline,"Restored town did not write its own timeline checkpoint");
+  const snapshotSha256=hash(writeManualSave(recovered.snapshot));
+  assert.equal(snapshotSha256,fixtureSha256,"Resumed engine snapshot digest mismatch");
+  assert.deepEqual(recovered.snapshot.world.random,seeded.snapshot.world.random,"Resumed random state differs");
+  return {fixtureSha256:snapshotSha256,seededCheckpointSha256:hash(seeded.text),
+    random:recovered.snapshot.world.random,atMs:recovered.snapshot.world.nowMs};
+}
+
+const meteredReloads=new WeakSet();
+export async function initializeBenchmarkFixture(app,opts,fx,tmp) {
+  requireBenchmarkProfile(app,tmp);
+  const p=app.page,seed=benchmarkCheckpoint(fx);
+  await go(p,"observe");
+  const clock=p.locator("#clock-pause");
+  if(await clock.getAttribute("aria-pressed")!=="true")await clock.click();
+  await p.waitForFunction(()=>document.querySelector("#clock-pause").getAttribute("aria-pressed")==="true");
+  if(!meteredReloads.has(p)){await p.addInitScript(tap);meteredReloads.add(p);}
+  // Electron launches without this query on purpose; openGame may already have
+  // set it, but a direct invocation to prepare another test is valid too.
+  await p.evaluate(()=>{
+    const u=new URL(location.href);
+    if(!u.searchParams.has("meter"))history.replaceState(null,"",u.href.split("#")[0]+"?meter");
+  });
+  await checkpoint(p,seed.text);
+  const stored=await checkpoint(p);
+  assert.equal(hash(stored??""),hash(seed.text),"Seeded runtime checkpoint read-back mismatch");
+  await p.reload({waitUntil:"domcontentloaded"});
+  await p.locator("#page-heading").waitFor();
+  assert.equal(await p.locator("#town-start").isVisible(),false,"Town did not restore the seeded runtime");
+  await p.locator('[aria-label="画质"]').selectOption(opts.quality);
+  // Wait for the first painted frame of the real 3D scene, not the loading label.
+  await p.waitForFunction(({at,rate,scene})=>{
+    const f=window.g0Bench?.last;
+    return f?.triangles>0&&f.paused===true&&f.time===at&&f.rate===rate&&f.place===scene.place&&
+      (f.action??null)===scene.action&&f.rain===scene.rain&&f.visible===scene.visible;
+  },{at:fx.nowMs,rate:fx.rate,scene:seed.scene},{timeout:65_000});
+  assert.equal(await p.locator("#text-person").textContent(),seed.scene.lead,"Wrong player character");
+  const frame=await p.evaluate(()=>window.g0Bench.last);
+  const latest=await checkpoint(p);
+  return {frame,proof:runtimeFixtureProof(seed,latest,fx.sha256)};
+}
+
+async function conditions(p,proof,rate){
+  return p.evaluate(({proof,rate})=>{
+    const canvas=document.querySelector("#life-canvas"),gl=canvas.getContext("webgl2"),ext=gl?.getExtension("WEBGL_debug_renderer_info");
+    const f=window.g0Bench.last;
+    return {...proof,rate,viewport:[innerWidth,innerHeight],canvas:[canvas.width,canvas.height],dpr:devicePixelRatio,
+      quality:document.querySelector('[aria-label="画质"]').value,renderer:ext?gl.getParameter(ext.UNMASKED_RENDERER_WEBGL):null,
+      scene:{lead:document.querySelector("#text-person").textContent,place:f.place,action:f.action,atMs:f.time,rain:f.rain,lens:f.frame,
+        peers:f.peers,castAssets:([...f.castAssets]).sort(),visible:f.visible,leadSkinned:JSON.parse(canvas.dataset.actorInventory).skinned,
+        random:proof.random,seededCheckpointSha256:proof.seededCheckpointSha256},
+      reducedMotion:matchMedia("(prefers-reduced-motion:reduce)").matches,visibility:document.visibilityState};
+  },{proof,rate});
+}
+export async function measure(app,opts,fx,seconds,tmp){
+  const p=app.page,{proof}=await initializeBenchmarkFixture(app,opts,fx,tmp);
+  // Allow lazy classmates/materials and a short GPU warm-up to settle at the frozen start.
+  await sleep(1500);const baseline=await conditions(p,proof,fx.rate);
+  assert.ok(baseline.scene.leadSkinned>0&&baseline.scene.atMs===fx.nowMs,"Benchmark start lost its verified scene or actor");
+  const before=await processInfo(app.cdp);
+  const samples=sampleWindows(before,seconds);
+  const t=performance.now();
+  // Open and close recording on renderer wall time; not the virtual clock, nor raw rAF.
+  let watchdog;
+  const acquisition=await Promise.race([p.evaluate(async duration=>{
+    const s=window.g0Bench;s.buffer=[];s.sceneChanges=[];s.hidden=document.hidden;
+    const start=performance.now();
+    document.querySelector("#clock-pause").click();
+    await new Promise(resolve=>setTimeout(resolve,duration));
+    const end=performance.now(),ts=s.buffer;s.buffer=null;
+    const worldAt=s.last?.time,sceneChanges=s.sceneChanges;
+    document.querySelector("#clock-pause").click();
+    return {start,end,ts,worldAt,sceneChanges,contextLost:s.lost,hidden:s.hidden};
+  },seconds*1000),new Promise((_,reject)=>{watchdog=setTimeout(()=>reject(Error("No bounded renderer response at end of timed window")),seconds*1000+30_000);})]).finally(()=>clearTimeout(watchdog));
+  const wall=performance.now()-t,after=await processInfo(app.cdp),counters=await samples;
+  const render=frames(acquisition.ts,acquisition.start,acquisition.end);
+  const r={durationRequestedSeconds:seconds,conditions:baseline,render,cpu:processCpu(before,after,wall,os.cpus().length),
+    counters: Object.fromEntries(["workingSetBytes","privateBytes","gpu3dBusiestEnginePct","gpuDedicatedBytes","gpuSharedBytes"].map(k=>[k,counterSummary(counters.samples,k)])),
+    rawCounterSamples:counters.samples,counterError:counters.error??null,worldAdvancedMs:acquisition.worldAt-fx.nowMs,
+    contextLost:acquisition.contextLost,hidden:acquisition.hidden,scenes:acquisition.sceneChanges.map(s=>({...s,tick:s.tick-acquisition.start}))};
+  r.worldRateRatio=r.worldAdvancedMs/((acquisition.end-acquisition.start)*fx.rate);
+  r.healthy=render.count>=2&&r.worldAdvancedMs>0&&!r.contextLost&&!r.hidden&&r.worldRateRatio>=.65&&r.worldRateRatio<=1.35;
+  return r;
+}
