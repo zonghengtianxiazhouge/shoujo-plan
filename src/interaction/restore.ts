@@ -293,6 +293,6 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
   }
   for (const [id,intent] of Object.entries(s.intents)) { actor(id); time(intent.at); shortText(intent.topic,160); }
   const timers = snapshot.world.events.filter(e => e.id === CALENDAR);
-  check(timers.length === 2 && timers.some(e => e.payload === "cutoff" && e.atMs % DAY_MS === DAY_MS-1) &&
-    timers.some(e => e.payload === "initiative" && e.atMs % DAY_MS === config.initiativeMinute*MINUTE), "逐日计时器损坏");
+  check(timers.length === (config.initiativeSource ? 1 : 2) && timers.some(e => e.payload === "cutoff" && e.atMs % DAY_MS === DAY_MS-1) &&
+    (config.initiativeSource || timers.some(e => e.payload === "initiative" && e.atMs % DAY_MS === config.initiativeMinute*MINUTE)), "逐日计时器损坏");
 }

@@ -9,6 +9,7 @@ import type { CandidateLog, Opportunity, Requirement } from "./types.ts";
 
 type Proposed = { choice: Choice; blocked?: string };
 type Readiness = ReturnType<typeof plansNear>[number];
+export type LifeCandidate = { action: string; source: string; score: number; intention: string };
 
 function autoScore(w: ActionWorld, id: string): number | null {
   const auto = w.config.actions[id]!.auto;
@@ -91,7 +92,7 @@ function inertia(w: ActionWorld, choice: Choice, justStarted: Set<number>): stri
     const actionCommitment = policy ? policy.commitment ?? 0 : 0;
     // Core NPCs give way on low-stakes activity; important commitments still weigh in.
     const actor = w.config.actors[w.actor]!;
-    const npcYield = actor.role === "core" && choice.counterpart &&
+    const npcYield = !w.planning && actor.role === "core" && choice.counterpart &&
       w.config.actors[choice.counterpart]?.role === "protagonist" && !activePlan?.entry.important ? model.npcYield : 0;
     if (choice.score <= floor + commitment + actionCommitment - npcYield) return "inertia";
   }
@@ -144,7 +145,8 @@ function fromOpportunity(w: ActionWorld, id: string, def: Opportunity): Proposed
   return { choice };
 }
 
-export function decide(w: ActionWorld, triggers: string[], result: (id: string, value: string, reason: string) => void): void {
+export function decide(w: ActionWorld, triggers: string[], result: (id: string, value: string, reason: string) => void,
+  candidates: readonly LifeCandidate[] = []): void {
   const log: CandidateLog[] = [];
   const chosen: string[] = [];
   const justStarted = new Set<number>();
@@ -167,6 +169,12 @@ export function decide(w: ActionWorld, triggers: string[], result: (id: string, 
   for (const id of Object.keys(w.config.actions)) {
     const score = autoScore(w, id);
     if (score !== null) proposals.push(proposal(w, id, `autonomy:${w.config.actions[id]!.auto?.need ?? id}`, score));
+  }
+  for (const candidate of candidates) {
+    const p = proposal(w, candidate.action, candidate.source, candidate.score);
+    // Travel is not successful performance of the method. Arrival reopens the decision.
+    if (!p.choice.route) p.choice.intention = candidate.intention;
+    proposals.push(p);
   }
   for (const run of w.person.suspended) {
     proposals.push({ choice: {

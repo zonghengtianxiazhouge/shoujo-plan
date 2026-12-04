@@ -39,6 +39,7 @@ export type StoryOptions = { limits?: Partial<Limit>; initial?: { id: string; de
   opening?: { history: (WorldFact & { agoMinutes: number })[]; relationships: StoryState["relationships"] };
   review?: (ctx: SimulationContext, life: LifeConfig) => void;
   activity?: (ctx: SimulationContext, life: LifeConfig, change: Extract<LifeChange, { kind: "actor" }>, publish: (fact: WorldFact) => void) => void;
+  planning?: import("../life/runtime.ts").LifePlanning;
   resolveLife?: ResolveLife; presentationLife?: ResolveLife; externalDefinition?: (d: Definition) => void; externalInput?: (raw: Json) => void };
 export type StoryHooks = {
   claims?: (ctx: SimulationContext, story: StoryState, first: number) => void;
@@ -394,7 +395,7 @@ export function createStoryRegistry(life: LifeConfig, options: StoryOptions = {}
     if (!rules) return new Set(Object.keys(active));
     return new Set(Object.values(active).filter(c => c.status !== "paused" &&
       (rules.opening.some(g => g.id === c.id) || rules.goals.some(g => c.definition === goalDefinition(actor,g.key)))).map(c => c.id));
-  } : undefined);
+  } : undefined, options.planning);
   const config = limits(options.limits ?? {});
   registry.registerSystem({ id: "story", register(r) {
     r.registerAttribute({ id: STORY, initial: initial(config), accepts: (v) =>

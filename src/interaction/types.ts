@@ -32,6 +32,8 @@ export type MemoryPolicy = { halfLifeDays: number; reinforcement: number; candid
   aliases: string[][]; stopTerms: string[]; recentFraction: number; cueFloor: number; importanceWeight: number; lexicalScale: number;
   strengthWeight: number; relevanceWeight: number; maxChance: number };
 export type InteractionOptions = {
+  initiativeSource?: (life:import("../life/types.ts").LifeConfig, ctx:import("../core/registry.ts").SimulationContext,
+    state:InteractionState, actor:string)=>Intent|null;
   readonly appraisalRules?: typeof experimentalAppraisal;
   readonly languageRules?: ExpressionMode;
   languageEditions?: Readonly<Record<string,LanguageEdition>>;

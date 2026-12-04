@@ -1,0 +1,112 @@
+{
+  "calls": 4,
+  "failures": 0,
+  "modelUntil": 1796839200000,
+  "programUntil": 1796839200000,
+  "records": [
+    {
+      "ticket": "think-lead-1796583600000",
+      "at": 1796583600000,
+      "actor": "lead",
+      "candidate": {
+        "ref": "o-11",
+        "motive": "repair",
+        "strength": "low",
+        "reason": "对方曾提出保持距离，可以先梳理自己对这段关系的期待与边界，不必把修复等同于立即联系。",
+        "steps": []
+      },
+      "program": {
+        "actor": "lead",
+        "ticket": "think-lead-1796583600000",
+        "status": "accepted",
+        "candidate": {
+          "ref": "o-11",
+          "motive": "repair",
+          "strength": "low",
+          "reason": "对方曾提出保持距离，可以先梳理自己对这段关系的期待与边界，不必把修复等同于立即联系。",
+          "steps": []
+        }
+      }
+    },
+    {
+      "ticket": "think-chinatsu-1796583600000",
+      "at": 1796583600000,
+      "actor": "chinatsu",
+      "candidate": {
+        "ref": "o-12",
+        "motive": "repair",
+        "strength": "moderate",
+        "reason": "你因顾虑同伴议论而提出保持距离，这份关系困扰值得重新斟酌；暂不推断同伴的真实想法。",
+        "steps": []
+      },
+      "program": {
+        "actor": "chinatsu",
+        "ticket": "think-chinatsu-1796583600000",
+        "status": "accepted",
+        "candidate": {
+          "ref": "o-12",
+          "motive": "repair",
+          "strength": "moderate",
+          "reason": "你因顾虑同伴议论而提出保持距离，这份关系困扰值得重新斟酌；暂不推断同伴的真实想法。",
+          "steps": []
+        }
+      }
+    },
+    {
+      "ticket": "think-lead-1796659200000",
+      "at": 1796659200000,
+      "actor": "lead",
+      "candidate": {
+        "ref": "o-17",
+        "motive": "rest",
+        "strength": "moderate",
+        "reason": "反复遭遇起哄和分组排斥可能让人消耗不少，先缓一缓再考虑如何应对。",
+        "steps": [
+          "rest"
+        ]
+      },
+      "program": {
+        "actor": "lead",
+        "ticket": "think-lead-1796659200000",
+        "status": "accepted",
+        "candidate": {
+          "ref": "o-17",
+          "motive": "rest",
+          "strength": "moderate",
+          "reason": "反复遭遇起哄和分组排斥可能让人消耗不少，先缓一缓再考虑如何应对。",
+          "steps": [
+            "rest"
+          ]
+        }
+      }
+    },
+    {
+      "ticket": "think-lead-1796817600000",
+      "at": 1796817600000,
+      "actor": "lead",
+      "candidate": {
+        "ref": "o-29",
+        "motive": "rest",
+        "strength": "moderate",
+        "reason": "再次经历起哄和分组排斥可能让人感到消耗，先给自己一点缓冲或许更合适。",
+        "steps": [
+          "rest"
+        ]
+      },
+      "program": {
+        "actor": "lead",
+        "ticket": "think-lead-1796817600000",
+        "status": "accepted",
+        "candidate": {
+          "ref": "o-29",
+          "motive": "rest",
+          "strength": "moderate",
+          "reason": "再次经历起哄和分组排斥可能让人感到消耗，先给自己一点缓冲或许更合适。",
+          "steps": [
+            "rest"
+          ]
+        }
+      }
+    }
+  ]
+}

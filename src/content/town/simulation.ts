@@ -323,8 +323,10 @@ export const observeTown: NonNullable<StoryOptions["activity"]> = (ctx,life,chan
         }
       } else if (f.action === "shared-reading") {
         if (both) s.noteExchanges++;
-        publishAction({ ...observe("shared-notes",pair,f.place), relationships:[
-          {from:pair[0]!,to:pair[1]!,delta:5},{from:pair[1]!,to:pair[0]!,delta:5}] });
+        // R3's version appraises both participants separately from the actual
+        // shared session. Authored routes retain their existing relation effects.
+        publishAction({ ...observe("shared-notes",pair,f.place), ...(f.origin?.startsWith("r3-social-")?{}:{relationships:[
+          {from:pair[0]!,to:pair[1]!,delta:5},{from:pair[1]!,to:pair[0]!,delta:5}]}) });
         if (s.crisisEdition===2 && both && s.noteExchanges===2) {
           const first=actionStory?.facts.find(row=>row.tag==="shared-notes" && row.actors.includes(lead));
           if (first) publishOnce("peer-study-circle",[lead],["shared-notes"],[first.id]);

@@ -63,6 +63,7 @@ export function expire(job: Job, now: number): boolean {
 }
 
 export function initiative(life: LifeConfig, config: InteractionOptions, ctx: SimulationContext, s: InteractionState, actor: string): Intent | null {
+  if(config.initiativeSource) return config.initiativeSource(life,ctx,s,actor);
   const p = lifeActor(ctx, actor), v = project(life, p, ctx.nowMs);
   if (inInterval(ctx.nowMs, config.quiet) || p.active.some(r => (life.actions[r.id]!.tags ?? []).includes("sleep") || r.plan) ||
       ctx.nowMs - (s.lastInitiated[actor] ?? -Infinity) < config.cooldownMin * MINUTE) return null;
@@ -95,6 +96,7 @@ export function calendar(life: LifeConfig, config: InteractionOptions, ctx: Simu
 export function startCalendar(config: InteractionOptions, ctx: SimulationContext) {
   const day = Math.floor(ctx.nowMs / DAY_MS) * DAY_MS;
   ctx.scheduleAt(day + DAY_MS - 1, CALENDAR, "cutoff");
+  if(config.initiativeSource) return;
   const time = day + config.initiativeMinute * MINUTE;
   ctx.scheduleAt(time < ctx.nowMs ? time + DAY_MS : time, CALENDAR, "initiative");
 }
