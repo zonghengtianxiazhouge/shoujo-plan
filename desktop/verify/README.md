@@ -39,3 +39,14 @@ node desktop/verify/distributions.mjs --release desktop/release --installed-chec
 `--installed-check smoke` 可在卸载前执行安装版与 HTML 对比，支持 `--html` / `--browser`。记录包大小/SHA、安装和退出时间、安装前后应用注册范围；逐文件比对安装版与未封装目录的 game-assets、资源清单、app.asar，再启动安装版和自解压 portable 文件，保存真实首帧证据。没有可用 GUI/驱动时不会冒称通过。即使游戏失败也会尝试仅卸载此次私有安装，并独立检查便携版。报告位于 `distribution-report.json`。
 
 图形后端：两套程序都显式使用同一 ANGLE 设置。默认 `--graphics hardware` 为 D3D11。无硬件的 Windows QA 使用 `--graphics software`（D3D11 WARP）或 GitHub 托管一次性 Windows 专用 `--graphics swiftshader`（ANGLE 的 SwiftShader 驱动，未关闭 sandbox 或启用不安全的 WebGL 回退）。只要软件条件完全匹配也保留配对差值，并显式标记 **matched-software-only**，不能代表真实独显。分发 CLI 同样支持 `--graphics`；连续 3D 失败将留存场景提示、可见性、实际 canvas/WebGL 探针、资源与 meter 就绪及 GPU/驱动诊断，不假设必然是硬件问题。独立文字、导入导出、模型发现、跨日、关闭/恢复测试不以首帧为前提。窗口模式通过该进程自身的原生菜单实际执行最大化、恢复、全屏、退出全屏并核对 Windows 窗口和显示器矩形，不用 CSS 模拟。
+
+### 独立复核实际重启
+
+```powershell
+$exe = (Resolve-Path 'desktop/release/win-unpacked/少女计划.exe').Path
+node desktop/verify/windows.mjs --exe "$exe" --out desktop/verify-output/restart --only functional --functional-scope restart --mode smoke --graphics hardware
+```
+
+仅在 GitHub 托管的临时 Windows runner 上可将 `hardware` 换成 `swiftshader`。该命令不会跑性能对照或 15 分钟耐久。它用新测试档启动正式 EXE，写入已核实的 1× 暂停世界；关闭真实游戏窗口后，以 Win32 进程句柄和 Node 退出码双重核实退出，重新启动并验证存档全量快照和时间线均未变。随后用游戏设置切换为 30× 离线速率，在运行态再次正常关闭/等待/重开，核对离线推进。只在两次关闭及两次恢复都成功后通过。查 `report.json` 的 `checks[name=restart-isolated-profile]` 及 `runs[].profileLabel`。
+
+`--functional-scope all`（默认）分别在新进程/独立临时档依次完成 `interaction`、`restart`、`endurance`、`assets`；单项失败不阻挡其他项。smoke 默认不做耐久，专跑耐久时须给 `--soak-seconds` 或选 full。功能验收用的重启档不再被 120× 的性能/耐久采样改变；请勿用旧 full 报告的串扰结果判定产品重启。

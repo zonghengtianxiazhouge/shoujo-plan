@@ -46,19 +46,20 @@ async function modelCheck(app,tmp){
   }catch(e){e.nativeDiagnostic={...e.nativeDiagnostic,localMockValidatedRequests:{...m.seen}};throw e;}finally{await m.close();}
 }
 const isoDay=t=>new Date(t).toISOString().slice(0,10);
+const waitPaused=(p,ms)=>p.waitForFunction(t=>document.querySelector("#clock-pause")?.getAttribute("aria-pressed")==="true"&&Date.parse(document.querySelector("#time").dateTime)===t,ms,{polling:200,timeout:25_000});
+async function prepareFunctionalFixture(app,tmp,fx,can3d){
+  const p=app.page;
+  if(can3d)return initializeBenchmarkFixture(app,{quality:app.options.quality??"high"},fx,tmp);
+  // A broken 3D renderer must not block independent clock/IDB/restart behavior.
+  requireBenchmarkProfile(app,tmp);const seeded=benchmarkCheckpoint(fx);
+  await go(p,"observe");if(await p.locator("#clock-pause").getAttribute("aria-pressed")!=="true")await p.locator("#clock-pause").click();
+  await checkpoint(p,seeded.text);assert.equal(await checkpoint(p),seeded.text);await p.reload({waitUntil:"domcontentloaded"});
+  await p.locator("#page-heading").waitFor();await waitPaused(p,fx.nowMs);return runtimeFixtureProof(seeded,await checkpoint(p),fx.sha256);
+}
 export async function walkthrough(app,tmp,add,{can3d=true}={}){
-  const p=app.page,start=fixture(1);
-  const waitPaused=ms=>p.waitForFunction(t=>document.querySelector("#clock-pause")?.getAttribute("aria-pressed")==="true"&&Date.parse(document.querySelector("#time").dateTime)===t,ms,{polling:200,timeout:25_000});
+  const p=app.page,opts=app.options,start=fixture(1);
   await add("offline-formal-3d",async()=>{const f=await p.evaluate(()=>window.g0Bench.last);
     assert.ok(f?.triangles>0&&f?.drawCalls>0,"Formal 3D did not render; text-only cases remain independent");return {place:f.place,action:f.action,drawCalls:f.drawCalls,triangles:f.triangles};});
-  const opts=app.options,setup=async fx=>{
-    if(can3d)return initializeBenchmarkFixture(app,{quality:opts.quality??"high"},fx,tmp);
-    // A broken 3D renderer must not block independent clock/IDB/restart behavior.
-    requireBenchmarkProfile(app,tmp);const seeded=benchmarkCheckpoint(fx);
-    await go(p,"observe");if(await p.locator("#clock-pause").getAttribute("aria-pressed")!=="true")await p.locator("#clock-pause").click();
-    await checkpoint(p,seeded.text);assert.equal(await checkpoint(p),seeded.text);await p.reload({waitUntil:"domcontentloaded"});
-    await p.locator("#page-heading").waitFor();await waitPaused(fx.nowMs);return runtimeFixtureProof(seeded,await checkpoint(p),fx.sha256);
-  };
   async function isolated(tag,fn){const qa=await launch("electron",{...opts,nativeAccessibility:true},join(tmp,"qa-"+tag));try{await openGame(qa,{meter:false});return await fn(qa);}finally{await qa.close();}}
   await add("native-window-modes",()=>windowTransitions(app));
   await add("text-pause-without-file-picker",async()=>{
@@ -75,7 +76,7 @@ export async function walkthrough(app,tmp,add,{can3d=true}={}){
   await add("model-discovery-and-credential-isolation",()=>isolated("model",qa=>modelCheck(qa,tmp)));
   const midnight=fixture(1,359.75);
   await add("120x-real-rollover",async()=>{
-    await setup(midnight);await go(p,"observe");await waitPaused(midnight.nowMs);
+    await prepareFunctionalFixture(app,tmp,midnight,can3d);await go(p,"observe");await waitPaused(p,midnight.nowMs);
     await p.locator("#speed").selectOption("custom");await p.locator("#speed-value").fill("120");await p.locator("#speed-value").press("Enter");
     await p.locator("#clock-pause").click();
     await p.waitForFunction(day=>document.querySelector("#time").dateTime.slice(0,10)!==day,isoDay(midnight.nowMs),{timeout:30_000});
@@ -83,13 +84,14 @@ export async function walkthrough(app,tmp,add,{can3d=true}={}){
     const cutoff=Date.now()+9500;let s;do{s=readRuntimeCache(await checkpoint(p)).snapshot;if(s.clock.onlineRateUnits===120000&&s.clock.paused&&isoDay(s.world.nowMs)>isoDay(midnight.nowMs))break;await sleep(300);}while(Date.now()<cutoff);assert.equal(s.clock.onlineRateUnits,120000);assert.equal(s.clock.paused,true);
     assert.ok(isoDay(s.world.nowMs)>isoDay(midnight.nowMs));return {before:isoDay(midnight.nowMs),after:isoDay(s.world.nowMs),rate:120};
   });
-  // Separate the settled restart fixture from prior test failures. Genuine OS window-close
-  // path (not page.reload / kill), then relaunch with the identical dedicated profile.
-  await setup(start);await go(p,"observe");await waitPaused(start.nowMs);
-  return start;
 }
-export async function verifyRestart(app,opts,profile,tmp,start,add){
-  if(!start)throw Error("Cannot verify restart without known persisted starting state");
+export async function verifyRestart(app,opts,profile,tmp,{can3d=true}={}){
+  // Dedicated profile seeded immediately before closing. No 120x sample, native
+  // chooser, or earlier failed test can change this checkpoint under our feet.
+  const start=fixture(1);await prepareFunctionalFixture(app,tmp,start,can3d);
+  await go(app.page,"observe");await waitPaused(app.page,start.nowMs);
+  const before=readRuntimeCache(await checkpoint(app.page)),expected=readManualSave(start.data);
+  assert.deepEqual(before.snapshot,expected);assert.ok(before.timeline?.id,"No pre-close game timeline");
   const close=requireCleanExit(await normalExit(app));
   await app.close();
   const next=await launch("electron",opts,profile);
@@ -97,7 +99,8 @@ export async function verifyRestart(app,opts,profile,tmp,start,add){
     await next.page.locator("#page-heading").waitFor({timeout:60_000});
     assert.ok(!await next.page.locator("#town-start").isVisible(),"Startup lost saved runtime and showed first-visit screen");
     assert.equal(await next.page.locator("#clock-pause").getAttribute("aria-pressed"),"true");
-    const cache=await checkpoint(next.page);assert.deepEqual(readRuntimeCache(cache).snapshot,readManualSave(start.data));
+    const reopened=readRuntimeCache(await checkpoint(next.page));assert.deepEqual(reopened.snapshot,expected);
+    assert.equal(reopened.timeline?.id,before.timeline.id,"Relaunch lost its timeline");
     // Set a different offline multiplier via the genuine settings page. A same-seed fresh
     // start or a missed shutdown checkpoint cannot explain >=60 virtual seconds in the idle gap.
     await settings(next.page,"general");const off=next.page.locator("#offline-rate");
@@ -112,7 +115,7 @@ export async function verifyRestart(app,opts,profile,tmp,start,add){
       await resumed.page.locator("#page-heading").waitFor({timeout:60_000});
       await resumed.page.waitForFunction(t=>Date.parse(document.querySelector("#time").dateTime)>=t,preClose+60_000,{timeout:30_000});
       const after=Date.parse(await resumed.page.locator("#time").getAttribute("datetime"));
-      return {cleanOsWindowClose:true,closeEvidence:[close,secondClose],sameProfile:true,restoredSeed:start.seed,restoredTimeMs:start.nowMs,
+      return {cleanOsWindowClose:true,closeEvidence:[close,secondClose],sameProfile:true,sameTimeline:true,fixtureSha256:start.sha256,restoredSnapshotEqual:true,restoredSeed:start.seed,restoredTimeMs:start.nowMs,
         offlineIdleWallMsAtLeast:2600,offlineRate:30,observedWorldAdvanceIncludingRestartMs:after-preClose};
     }finally{await resumed.close();}
   }finally{await next.close();}

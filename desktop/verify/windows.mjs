@@ -9,18 +9,21 @@ import {setTimeout as sleep} from "node:timers/promises";
 import {launch,edge} from "./process.mjs";
 import {compareEmbedded} from "./assets.mjs";
 import {fixture,openGame,measure} from "./game.mjs";
+import {functionalPlan,runFunctionalJobs} from "./functional-plan.mjs";
 import {walkthrough,verifyRestart,missingAsset} from "./functional.mjs";
 import {originChecks,median} from "./metrics.mjs";
 
-const values=parseArgs({options:Object.fromEntries(["exe","html","browser","out","mode","width","height","quality","seconds","pairs","soak-seconds","only","power-note","graphics-note","graphics"].map(k=>[k,{type:"string"}]))}).values;
+const values=parseArgs({options:Object.fromEntries(["exe","html","browser","out","mode","width","height","quality","seconds","pairs","soak-seconds","only","power-note","graphics-note","graphics","functional-scope"].map(k=>[k,{type:"string"}]))}).values;
 const opts={...values,exe:resolve(values.exe??"desktop/release/win-unpacked/少女计划.exe"),html:resolve(values.html??"dist/少女计划/打开3D.html"),
   out:resolve(values.out??"dist/desktop-g0-evidence"),mode:values.mode??"smoke",quality:values.quality??"high",graphics:values.graphics??"hardware",only:values.only??"both",
   width:+(values.width??1280),height:+(values.height??720)};
 assert.ok(["hardware","software","swiftshader"].includes(opts.graphics)&&["smoke","full"].includes(opts.mode)&&["both","functional","perf"].includes(opts.only)&&["low","high"].includes(opts.quality));
 const full=opts.mode==="full", pairs=+(values.pairs??(full?4:1)),secs=+(values.seconds??(full?45:8)),soak=+(values["soak-seconds"]??(full?900:0));
 for(const [n,min,max] of [[opts.width,640,7680],[opts.height,480,4320],[pairs,1,10],[secs,3,900],[soak,0,86400]])assert.ok(Number.isInteger(n)&&n>=min&&n<=max,"Unsupported numeric option");
+const scopes=functionalPlan(values["functional-scope"]??"all",soak);
+if(opts.only==="perf"&&values["functional-scope"])throw Error("--functional-scope requires functional execution");
 const report={version:1,utc:new Date().toISOString(),platform:process.platform,system:{os:os.release(),arch:os.arch(),cpu:os.cpus()[0]?.model,logical:os.cpus().length,ramBytes:os.totalmem(),powerNote:values["power-note"]??"unrecorded",graphicsNote:values["graphics-note"]??"unrecorded"},
-  config:{mode:opts.mode,only:opts.only,width:opts.width,height:opts.height,quality:opts.quality,graphics:opts.graphics,pairs,seconds:secs,soakSeconds:soak},runs:[],checks:[],paired:[],failures:[],verdict:"incomplete"};
+  config:{mode:opts.mode,only:opts.only,width:opts.width,height:opts.height,quality:opts.quality,graphics:opts.graphics,pairs,seconds:secs,soakSeconds:soak,functionalJobs:opts.only==="perf"?[]:scopes},runs:[],checks:[],paired:[],failures:[],verdict:"incomplete"};
 await mkdir(opts.out,{recursive:true});const tmp=await mkdtemp(join(os.tmpdir(),"shoujo-g0-"));
 const flush=()=>writeFile(join(opts.out,"report.json"),JSON.stringify(report,null,2)+"\n");
 const clean=e=>{
@@ -39,11 +42,11 @@ async function blockRemote(app){
   // This does not change Windows networking. Only app assets still resolve; the
   // intentionally separate main-process mock later talks to loopback exclusively.
 }
-async function run(kind,number,wantsPerf,wantsFunctional){
-  const r={kind,pair:number,phases:[],errors:[],outsideNetworkRequests:[]};report.runs.push(r);
+async function run(kind,number,wantsPerf,role=null){
+  const r={kind,pair:number,...(role?{functionalJob:role}:{}),profileLabel:"profile-"+number+"-"+kind,phases:[],errors:[],outsideNetworkRequests:[]};report.runs.push(r);
   const profile=join(tmp,"profile-"+number+"-"+kind);let app;
   try{
-    app=await launch(kind,{...opts,nativeAccessibility:wantsFunctional},profile);await blockRemote(app);
+    app=await launch(kind,{...opts,nativeAccessibility:role==="interaction"},profile);await blockRemote(app);
     app.page.on("pageerror",e=>r.errors.push(clean(e)));app.page.on("crash",()=>r.errors.push("renderer crashed"));
     app.page.on("request",req=>{if(/^https?:/.test(req.url()))r.outsideNetworkRequests.push(new URL(req.url()).origin);});
     r.gpuMessages=[];app.page.on("console",m=>{if(r.gpuMessages.length<12&&/webgl|gl_context|THREE\.|ANGLE|shader|场景|资源/i.test(m.text()))r.gpuMessages.push(clean(m.text()));});
@@ -61,13 +64,14 @@ async function run(kind,number,wantsPerf,wantsFunctional){
           assert.ok(result.healthy,"Missing frames, hidden tab, context loss or world clock did not progress at requested rate");return {fps:result.render.averageFps};});
       }
     }
-    if(wantsFunctional){
-      const start=await walkthrough(app,tmp,check,{can3d});
-      if(soak&&can3d)await check("packaged-120x-endurance",async()=>{
-        const result=await measure(app,opts,fixture(120),soak,tmp);r.endurance=result;assert.ok(result.healthy,"Timed enclosure lost visibility/context or stopped progressing");return {fps:result.render.averageFps,duration:result.render.durationMs};
-      });
-      await check("restart-isolated-profile",()=>verifyRestart(app,opts,profile,tmp,start,check));
-    }
+    if(role==="interaction")await walkthrough(app,tmp,check,{can3d});
+    if(role==="restart")await check("restart-isolated-profile",()=>verifyRestart(app,opts,profile,tmp,{can3d}));
+    if(role==="endurance")await check("packaged-120x-endurance",async()=>{
+      assert.ok(can3d,"No real first frame for endurance");
+      const result=await measure(app,opts,fixture(120),soak,tmp);r.endurance=result;
+      assert.ok(result.healthy,"Timed enclosure lost visibility/context or stopped progressing");
+      return {fps:result.render.averageFps,duration:result.render.durationMs,isolatedProcessAndProfile:true};
+    });
     assert.deepEqual(r.errors,[],"Uncaught renderer error or crash");assert.deepEqual(r.outsideNetworkRequests,[],"Offline player attempted outside HTTP");
   }catch(e){r.failure=clean(e);report.failures.push(kind+"-"+number+"-launch-or-play");}
   finally{if(app)r.exit=await app.close();await flush();}
@@ -83,7 +87,7 @@ try{
     assert.ok(report.assetParity.matching,"Original embedded HTML and packaged 3D resource bytes do not match");}
   if(perf)for(let i=1;i<=pairs;i++){
     const order=i%2?["html","electron"]:["electron","html"];
-    for(const kind of order){console.log("Launch",i,kind);await run(kind,i,true,false);}
+    for(const kind of order){console.log("Launch",i,kind);await run(kind,i,true);}
     const rr=report.runs.filter(r=>r.pair===i),html=rr.find(r=>r.kind==="html"),electron=rr.find(r=>r.kind==="electron");
     for(const rate of [1,120]){
       const a=html?.phases.find(x=>x.conditions.rate===rate),b=electron?.phases.find(x=>x.conditions.rate===rate);
@@ -95,8 +99,10 @@ try{
   }
   if(opts.only!=="perf"){
     // Never heat up the GPU with the dedicated 15-minute soak between A/B pairs.
-    await run("electron","functional",false,true);
-    await check("missing-real-asset-text-fallback",()=>missingAsset(opts,tmp));
+    await runFunctionalJobs(scopes,async role=>{
+      if(role==="assets")await check("missing-real-asset-text-fallback",()=>missingAsset(opts,tmp));
+      else await run("electron",role,false,role);
+    },(role,error)=>check("functional-"+role+"-unexpected",async()=>{throw error;}));
   }
   const allPaired=report.paired.length>0&&report.paired.every(p=>p.comparable);
   report.comparisonStatus=!perf?"not-requested":!allPaired?"conditions-mismatched-or-unavailable":opts.graphics!=="hardware"?"matched-software-only-no-hardware-verdict":full&&pairs>=2?"eligible-for-human-review":"smoke-only-no-performance-conclusion";

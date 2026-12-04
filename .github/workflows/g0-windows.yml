@@ -118,7 +118,13 @@ jobs:
             $parent = (git rev-parse 'HEAD^').Trim()
             $before = '${{ github.event.before }}'
             $changed = @(git diff --name-only 'HEAD^' HEAD)
-            if (($before -and $before -ne $parent) -or ($changed -match '^(desktop/(verify/(game|metrics|windows)\.mjs|main\.cjs|host-[^/]+\.cjs|preload\.cjs|resource-build\.mjs|stage\.mjs|builder\.cjs)|src/(adapters/desktop-client|life3d/))')) { $mode = 'full' }
+            # The Windows CLI orchestrates both functional and performance tests.
+            # Keep unrelated save/restart/CLI fixes to smoke, while changes in the actual
+            # matched-pair path or fixture still trigger the full counterbalanced comparison.
+            $pairingLines = @(git diff --unified=0 'HEAD^' HEAD -- desktop/verify/windows.mjs | Where-Object {
+              $_ -match '^[+-][^+-].*(originChecks\(a\.conditions|desktopMinusHtml|const order=i%2|fixture\(rate\)|measure\(app,opts,fx,secs|medianPairedFpsDelta|wantsPerf&&can3d)'
+            })
+            if (($before -and $before -ne $parent) -or $pairingLines.Count -or ($changed -match '^(desktop/(verify/(game|metrics|assets)\.mjs|main\.cjs|host-[^/]+\.cjs|preload\.cjs|resource-build\.mjs|stage\.mjs|builder\.cjs)|src/(adapters/desktop-client|life3d/))')) { $mode = 'full' }
           }
           Write-Host "Measured comparison mode: $mode"
           "mode=$mode" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
