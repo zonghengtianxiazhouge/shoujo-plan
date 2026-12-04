@@ -49,7 +49,7 @@ sha256sum tests/fixtures/p4-0cb9d5e.save.gz.b64
 
 ## Dot 的独立验收入口
 
-1. 从 PR 的 Actions 构建下载 `shoujo-observation-html`，解压打开 `index.html`。进入「设置 → 朝仓澪 · 交流与日记」。独立开局不会加载小弦缓存；原始 P4、P5 在各自入口可继续读旧档。
+1. 这是当时的实验步骤：从原 PR 工作流下载 `shoujo-observation-html`。当前正式文字入口改由 `shoujo-player-html` 提供，旧实验从同提交重建。进入「设置 → 朝仓澪 · 交流与日记」。独立开局不会加载小弦缓存；原始 P4、P5 在各自入口可继续读旧档。
 2. 重跑上表命令。查看 `dist/persona-eval/calls.json`，按同一 id 和轮次比对四臂共有的事实。核对 `refused` 条件的实际回执、`reading` 的真实亲历和 `sample` 的虚构购书；同地没有实际观察时不显示在场者名字。查阅 [对照与独立评审规程](../../research/persona/README.md)。
 3. 有本次任务授权的低成本服务后，按脚本上限运行 Flash 或当前已部署的本地弱模型。两名评审各领一份匿名表，按原话分别评事实和表现，再合并换位结果。记录失误、失效票与平局。本轮没有真实答卷，因此没有生成模型胜率或指定最佳方案。
 

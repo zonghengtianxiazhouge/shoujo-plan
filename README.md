@@ -29,34 +29,17 @@
 
 项目目前处于持续开发中的可玩原型阶段，尚非正式发行版本。
 
-### G0 Windows 桌面版（独立工程）
+### Windows 桌面版（推荐）
 
-同一套正式游戏 UI、文字/3D、模型设置和手动存档。桌面发行包含 Windows x64 便携版与安装版，资源随包离线提供。测试包暂未签名。源码打包：在 PowerShell 运行 `./desktop/build-win.ps1`。直接运行打包后的 EXE 即可，不需要安装 Node。旧网页版的进度不会被自动读取，请在旧版「设置 → 存档」导出，在桌面版手动导入。[桌面构建、资源与验收说明](docs/architecture/g0-desktop.md)。
+在 [GitHub Release](https://github.com/zonghengtianxiazhouge/shoujo-plan/releases/tag/v0.1.0-g0-preview.2) 选一个即可：**目录版 ZIP** 全部解压后双击「少女计划.exe」；**安装版**运行 Setup 后从开始菜单启动。两者都含同一套游戏、文字与 3D，离线可玩，无需安装 Node。当前构建未签名。
 
-### 3D 场景版（推荐）
+要迁移旧网页的正式进度，请先在旧网页的「设置 → 存档」导出手动档，再在桌面版导入。原网页的进度缓存不会自动迁移。
 
-取得完整 3D 试玩包后解压，双击 **`打开3D.html`**，使用支持 WebGL 2 的浏览器打开。不需要安装 Node.js，也不需要连接 AI 服务。
+### Web 开发与兼容入口
 
-如果从源码构建，请先安装 Node.js 24 和 Git LFS，然后在仓库目录运行：
+Electron 是主要开发与交付目标。Web 仍共用模拟引擎、正式游戏界面和手动存档，用于开发、回归，以及不方便安装桌面端时的文字试玩。
 
-```bash
-git lfs pull --include="assets/life3d/**"
-npm ci
-npm run pack:3d
-```
-
-完整试玩目录为 `dist/少女计划/`。如需使用原有本机网址的进度、动作检片室或本机模型转发服务，可以按[3D 使用说明](docs/architecture/life3d.md)启动 `启动3D.cmd`；不同入口之间可通过手动存档迁移。
-
-### 纯文字版
-
-从仓库 [Actions](https://github.com/zonghengtianxiazhouge/shoujo-plan/actions) 中取得成功构建的 `shoujo-player-html` 产物，解压后打开 `index.html`；或从源码构建：
-
-```bash
-npm ci
-npm run build
-```
-
-打开 `dist/index.html` 即可游玩。文字版不依赖 3D 资产，适合不支持 WebGL 2 的设备。
+从 [Actions](https://github.com/zonghengtianxiazhouge/shoujo-plan/actions) 下载 `shoujo-player-html` 并打开 `index.html`；从源码运行 `npm ci && npm run build` 可得到该文件。Web 3D 构建和动作检片入口见[独立开发说明](docs/architecture/life3d.md)，不再作为主下载路径。
 
 ### 可选：连接 AI 模型
 
@@ -114,6 +97,10 @@ npm run build
 优先保证人物自主性、确定性重放、存档兼容与可验证的因果关系，而不是一味堆叠功能。
 
 ### 构建与测试
+
+建议使用 Node.js 24 和 Git LFS。Windows 的一键打包为 PowerShell `./desktop/build-win.ps1`，首次开发启动说明见[桌面客户端文档](docs/architecture/g0-desktop.md)。
+
+独立的 Web 和模拟回归：
 
 ```bash
 npm ci

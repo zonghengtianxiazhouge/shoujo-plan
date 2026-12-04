@@ -13,9 +13,6 @@ function pageHeading(title:string,description?:string) {
   const header=element("header","page-heading");header.append(element("h2","",title));
   if(description)header.append(element("p","muted",description));return header;
 }
-function emptyState(title:string,body:string) {
-  const node=element("div","empty-state");node.append(element("h3","",title),element("p","muted",body));return node;
-}
 
 /** Read-only pages consume the existing player projections, never the save or the simulation internals. */
 export function createReadingPages(world:PlayerRuntime,view:()=>Observation,navigate?:(route:string)=>void,openLoad?:()=>void) {

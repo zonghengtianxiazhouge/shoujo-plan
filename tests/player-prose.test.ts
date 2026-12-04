@@ -180,7 +180,7 @@ test("只在真实行动续接、持续时间或跨时段的条件成立时使�
 
 test("承接句只读行动开始那一刻的公开已完成事实，不带出私密行为",async()=>{
   const {publicTransition}=await import("../src/observation/prose-transition.ts");
-  const t=officialTown(),e=t.start(),life=t.config.life;
+  const t=officialTown(),life=t.config.life;
   for(const [min,check] of [[0,null],[35,"预习"],[95,null],[1110,"走回了家"]] as const){
     const en=t.start();en.advanceVirtual(min*MINUTE);const frame=observeWorld(en,life).town!;
     const previous=publicTransition(en,life,frame,"澪");

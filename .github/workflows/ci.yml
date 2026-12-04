@@ -43,19 +43,6 @@ jobs:
           if-no-files-found: error
       - uses: actions/upload-artifact@v6
         with:
-          name: shoujo-observation-html
-          path: |
-            dist/index.html
-            dist/p5/index.html
-            dist/observation-evidence/
-          if-no-files-found: error
-      - uses: actions/upload-artifact@v6
-        with:
-          name: shoujo-p5-html
-          path: dist/debug/
-          if-no-files-found: error
-      - uses: actions/upload-artifact@v6
-        with:
           name: shoujo-debug-html
           path: dist/debug/
           if-no-files-found: error
@@ -76,11 +63,6 @@ jobs:
           if-no-files-found: error
       - uses: actions/upload-artifact@v6
         with:
-          name: shoujo-mio-connected-html
-          path: dist/少女计划-朝仓澪.html
-          if-no-files-found: error
-      - uses: actions/upload-artifact@v6
-        with:
           name: shoujo-player-html
           path: dist/index.html
           if-no-files-found: error
@@ -92,5 +74,7 @@ jobs:
       - uses: actions/upload-artifact@v6
         with:
           name: shoujo-frontend-evidence
-          path: dist/frontend-evidence/
+          path: |
+            dist/frontend-evidence/
+            dist/observation-evidence/
           if-no-files-found: error
