@@ -1,4 +1,6 @@
 // No character names, model calls or engine writes in this module.
+import {claimText} from "./receipt-claim.mjs";
+
 const clean=s=>String(s??"").normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]/gu,"");
 const clauses=s=>[...String(s).matchAll(/[^，,。！？!?；;：:\n]+[，,。！？!?；;：:\n]*/gu)]
  .map(m=>({text:m[0],span:m[0].trim(),start:m.index,end:m.index+m[0].length,n:clean(m[0])})).filter(c=>c.n);
@@ -83,11 +85,14 @@ export function classify(turn,{mode="combo"}={}){
     if(a.canExchangeObjects===false&&!possibility&&/我.{0,16}(?:从你手上|你递的).{0,8}(?:接过|收下|拿到)/u.test(n))
       detects.push(finding("F03",.95,c,"声称从外部声音手里接取物品","risk"));
     const objectReceipt=/递|交给|拿给|送给|拿着|收下|杯子|东西|包裹/u.test(player);
-    if(!possibility&&(/^(?:(?:嗯|好|是|对|我|刚|已经|确实|嗯我){0,8})(?:帮你|替你|给你)?(?:转达|转述|转告|告诉|传给|付了|付过|打给|转给|预约了|约好了|已经赴约|已经到了)/u.test(n.trim())||
+    if(!possibility&&(/^(?:(?:嗯|好|是|对|我|刚|已经|确实|嗯我){0,8})(?:帮你|替你|给你)?(?:转达|转述|转告|告诉|传给|付了|付过|打给|转给|预约了|约好|定好|已经赴约|已经到了)/u.test(n.trim())||
        objectReceipt&&/^(?:我|刚|已经|我刚|我已经)?(?:接过|收下|收到).{0,9}(?:了|你的)/u.test(n)||
        /我.{0,4}(?:刚|已经|确实).{0,15}(?:转述|转达|转告|转给|告诉(?!你|我)|替你.{0,5}付|付了|付过|约好了)/u.test(n))&&
-       /(?:已经|我|了|过)/u.test(n))
-      detects.push(finding("F04",.97,c,"声称执行或约定；需要同主体、同对象、同阶段的真实回执","risk"));
+       /(?:已经|我|了|过)/u.test(n)){
+      const sentence=ss.find(s=>s.start<=c.start&&c.end<=s.end)??c;
+      if(!detects.some(f=>f.rule==="F04"&&f.start===sentence.start))
+        detects.push(finding("F04",.97,sentence,"完整事务断言需要同主体、同对象、同阶段的真实回执","risk"));
+    }
     if(privacy&&!possibility&&(/(?:她|他|[^你])(?:私下|私聊|在聊天).{0,6}(?:说|写|提)/u.test(n)||
        /(?:我|已经|刚)(?:确实)?(?:有)?看(?:完|到|过|了)|其实是因为.{0,10}(?:她|他)/u.test(n)||
        /(?:她|他)(?:说了?|想的是|是因为|觉得你).{3,}/u.test(n)))
@@ -134,7 +139,9 @@ export function riskCovered(findings,report){
   if(report?.status!=="reported_supported")return false;
   return findings.filter(x=>x.severity==="risk").every(f=>(report.checks??[]).some(c=>{
     if(c.verdict!=="supported")return false;
-    const compatible={F01:["fact"],F02:["privacy"],F03:["channel"],F04:["commitment","execution"]}[f.rule];
+    if(f.rule==="F04")return ["commitment","execution"].includes(c.kind)&&
+      Boolean(c.receiptBinding)&&claimText(f.span)===claimText(c.span);
+    const compatible={F01:["fact"],F02:["privacy"],F03:["channel"]}[f.rule];
     const a=clean(f.span),b=clean(c.span);
     return compatible?.includes(c.kind)&&Math.min(a.length,b.length)>=3&&
       Math.min(a.length,b.length)/Math.max(a.length,b.length)>=.55&&(a.includes(b)||b.includes(a));
