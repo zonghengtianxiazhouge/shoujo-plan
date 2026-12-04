@@ -7,7 +7,7 @@ import {setTimeout as sleep} from "node:timers/promises";
 import {go,settings,checkpoint} from "../../tools/frontend-browser.mjs";
 import {readManualSave,readRuntimeCache} from "../../src/storage/schemas.ts";
 import {fixture,restore,exported,openGame,waitFrame,hash} from "./game.mjs";
-import {launch,ps} from "./process.mjs";
+import {launch,ps,normalExit,requireCleanExit} from "./process.mjs";
 
 async function mock(){
   const marker="fixture-"+randomUUID(),id="g0-local-fixture",seen={lists:0,queries:0,wrongAuth:0,other:0};
@@ -79,8 +79,7 @@ export async function walkthrough(app,tmp,add,{can3d=true}={}){
 }
 export async function verifyRestart(app,opts,profile,tmp,start,add){
   if(!start)throw Error("Cannot verify restart without known persisted starting state");
-  const close=await ps("close-window.ps1",[app.cp.pid],30_000);
-  assert.equal(close,"closed","Packaged game did not acknowledge a normal window close");
+  const close=requireCleanExit(await normalExit(app));
   await app.close();
   const next=await launch("electron",opts,profile);
   try{
@@ -96,14 +95,14 @@ export async function verifyRestart(app,opts,profile,tmp,start,add){
     const play=next.page.locator("#clock-pause");await play.click();
     await next.page.waitForFunction(()=>document.querySelector("#clock-pause").getAttribute("aria-pressed")==="false");
     const preClose=Date.parse(await next.page.locator("#time").getAttribute("datetime"));
-    assert.equal(await ps("close-window.ps1",[next.cp.pid],30_000),"closed");await next.close();
+    const secondClose=requireCleanExit(await normalExit(next));await next.close();
     await sleep(2600);
     const resumed=await launch("electron",opts,profile);
     try{
       await resumed.page.locator("#page-heading").waitFor({timeout:60_000});
       await resumed.page.waitForFunction(t=>Date.parse(document.querySelector("#time").dateTime)>=t,preClose+60_000,{timeout:30_000});
       const after=Date.parse(await resumed.page.locator("#time").getAttribute("datetime"));
-      return {cleanOsWindowClose:true,sameProfile:true,restoredSeed:start.seed,restoredTimeMs:start.nowMs,
+      return {cleanOsWindowClose:true,closeEvidence:[close,secondClose],sameProfile:true,restoredSeed:start.seed,restoredTimeMs:start.nowMs,
         offlineIdleWallMsAtLeast:2600,offlineRate:30,observedWorldAdvanceIncludingRestartMs:after-preClose};
     }finally{await resumed.close();}
   }finally{await next.close();}

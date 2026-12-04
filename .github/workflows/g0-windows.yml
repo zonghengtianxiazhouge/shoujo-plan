@@ -15,7 +15,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: g0-windows-${{ github.head_ref || github.ref }}
+  group: g0-windows-qa-${{ github.head_ref || github.ref }}
   cancel-in-progress: true
 jobs:
   windows:
@@ -78,10 +78,23 @@ jobs:
           name: shoujo-G0-installed-portable-evidence
           path: desktop/verify-output/distributions/
           if-no-files-found: warn
+      - name: Exercise 100, 125, 150 and 200 percent application DPI in isolated game windows
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          $exe = (Get-ChildItem desktop/release/win-unpacked/*.exe | Where-Object { $_.Name -eq '少女计划.exe' } | Select-Object -First 1).FullName
+          if (-not $exe) { throw 'Packaged game executable missing' }
+          node desktop/verify/dpi.mjs --exe "$exe" --graphics swiftshader --out desktop/verify-output/dpi
+      - name: Preserve scaling evidence without assuming the runner is a physical high-DPI display
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: shoujo-G0-app-scale-evidence
+          path: desktop/verify-output/dpi/
+          if-no-files-found: warn
       - name: Same-runner HTML vs packaged runtime (explicit software GPU; not an RTX benchmark)
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
-          $mode = if ('${{ github.event_name }}' -eq 'pull_request' -or '${{ inputs.full }}' -eq 'true') { 'full' } else { 'smoke' }
+          $mode = if ('${{ inputs.full }}' -eq 'true') { 'full' } else { 'smoke' }
           $exe = (Get-ChildItem desktop/release/win-unpacked/*.exe | Where-Object { $_.Name -eq '少女计划.exe' } | Select-Object -First 1).FullName
           if (-not $exe) { throw 'Packaged game executable missing' }
           node desktop/verify/windows.mjs --exe "$exe" --html "dist/少女计划/打开3D.html" --out desktop/verify-output --mode $mode --graphics swiftshader

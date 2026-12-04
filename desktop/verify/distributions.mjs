@@ -6,7 +6,7 @@ import {access,mkdir,mkdtemp,readdir,readFile,realpath,rm,stat,writeFile} from "
 import {basename,dirname,isAbsolute,join,resolve,relative,sep} from "node:path";
 import {parseArgs} from "node:util";
 import {setTimeout as sleep} from "node:timers/promises";
-import {launch,helper,processInfo,ps} from "./process.mjs";
+import {launch,helper,processInfo,normalExit,requireCleanExit} from "./process.mjs";
 import {openGame} from "./game.mjs";
 const opts=parseArgs({options:Object.fromEntries(["release","out","installed-check","html","browser","graphics"].map(k=>[k,{type:"string"}]))}).values;
 const release=resolve(opts.release??"desktop/release"),out=resolve(opts.out??"dist/g0-distributions");
@@ -63,12 +63,12 @@ async function actuallyPlay(exe,tag){
     assert.ok(f.triangles>0&&f.drawCalls>0);
     const proof=tag+"-first-scene.jpg";await app.page.screenshot({path:join(out,proof),quality:75,timeout:25000});
     const result={gameOrigin:new URL(app.page.url()).hostname,document:app.page.url(),scene:f.place,action:f.action,drawCalls:f.drawCalls,triangles:f.triangles,proof,timing};
+    report[tag+"Startup"]={status:"pass",...result};await flush(); // independent of later shutdown checks
     // Portable.exe is a self-extracting wrapper, not the process owning the game window.
     const tree=await processInfo(app.cdp);const owner=tree?.find(p=>String(p.type).toLowerCase()==="browser")?.id??(tag==="installed"?app.cp.pid:null);
     assert.ok(Number.isInteger(owner)&&owner>0,"Cannot identify the isolated game-window PID for normal close");
-    assert.equal(await ps("close-window.ps1",[owner],30_000),"closed");
-    const until=Date.now()+20_000;while(app.cp.exitCode===null&&Date.now()<until)await sleep(100);
-    assert.equal(app.cp.exitCode,0,"The installed/portable app did not exit normally");
+    const exit=await normalExit(app,owner);report[tag+"Exit"]=exit;await flush();
+    requireCleanExit(exit);result.exit=exit;
     return result;
   }finally{await app.close();}
 }

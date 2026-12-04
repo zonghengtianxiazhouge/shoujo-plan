@@ -35,3 +35,13 @@ node desktop/verify/windows.mjs --exe "desktop/release/win-unpacked/少女计划
 [Linux 补充记录](g0-evidence/linux-packaging.json)：真实打包成功并逐文件复验 23 份资源；云主机阻止 Unix 单实例 socket，正常沙箱客户端未抵达画面，所以没有 Linux FPS 或截图。不借禁用沙箱制造验收结果。Windows 结果另列。
 
 首轮 D3D11：[同机原始记录](g0-evidence/windows-first-run.json)。在同一 Windows runner，Edge 158 与打包 Electron（Chromium 156）均等候首个可观测 3D 帧 90 秒后超时，因而未获得可用帧率。移除一份真实角色资源的独立用例在打包客户端已观察到 404，文字观察仍可用。没有证据据此区分显卡路径与测量条件，更不能推断两者实际帧率或 RTX 结果。后续验证在临时隔离 profile 明确选择软件图形驱动；正常游戏不更改图形或安全配置。原生云机数据不会冒称玩家独显机数据。
+
+## 第二轮 Windows 实机工件与独立复核
+
+[954b680e 原生 Windows 工作流](https://github.com/zonghengtianxiazhouge/shoujo-plan/actions/runs/47359205638) 在相同的游戏资源与隔离配置下，使用指定软件图形驱动。安装包 **166,479,111 B**，便携版 **150,927,055 B**；包的 SHA256 分别是 `dc3e578e55aa2cea046998dca288502327d740fbcc02fe62c6cbd261522f2983`、`93a2bab2075004b9d2d8fc0e3f88f80fd316cc0d5092ed76345500fb72834e39`。这不是对物理独显的测试。
+
+- 在空的一次性 Windows 账户实际以当前用户安装（未写系统级安装记录），检查 23 个登记资源、安装目录 ASAR/清单，卸载后确认注册与游戏文件消失。
+- 实际运行安装版及单文件便携启动器，两张 1280×720 抓图均呈现了澪在公寓写作业的 3D 观察画面和游戏控件；不是单个模型或独立调试页面。可下载[两张未经修改的实际截图和报告](https://github.com/zonghengtianxiazhouge/shoujo-plan/actions/runs/47359205638/artifacts/15854840509)，[退出失败原始记录](g0-evidence/windows-second-distributions.json)一并保留。该轮外部窗口脚本报告退出校验失败，但未保留整数退出码，不能断言是游戏崩溃或正常退出。后续测试在发出正常退出前打开进程句柄，区分 Windows 游戏进程与便携启动器，并先落盘启动证据。
+- 独立测试 `node --test tests/clock.test.ts tests/p0-offline.test.ts tests/storage.test.ts tests/desktop-renderer.test.ts` 27 项通过，包括相同输入与存档恢复后的确定性比较；不代替手动存档的原生界面测试。
+
+高 DPI 复现：`node desktop/verify/dpi.mjs --exe "desktop/release/win-unpacked/少女计划.exe" --out desktop/verify-output/dpi` 可分别在隔离进程模拟 100/125/150/200% 缩放；`--native` 仅测本机当下显示器缩放，从不改 Windows 设置。报告区分实际窗口和应用强制缩放，不把软件驱动或虚拟显示器当玩家的高 DPI 独显机器。日常 PR 跑原生短测；足量配对比较与 15 分钟 120× 耐久用手动工作流的 full，或前述的同机命令复现。本次已启动的独立 full 运行见上方 954b680e 的工作流，不能以其后短测冒充。

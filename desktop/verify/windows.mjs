@@ -29,7 +29,7 @@ const clean=e=>{
 };
 async function check(name,fn){const result={name};report.checks.push(result);console.log("Check:",name);
   try{result.detail=await fn();result.status="pass";return result.detail;}
-  catch(e){result.status="fail";result.error=clean(e);report.failures.push(name);return null;}
+  catch(e){result.status="fail";result.error=clean(e);if(e.exitEvidence)result.exitEvidence=e.exitEvidence;report.failures.push(name);return null;}
   finally{await flush();}
 }
 async function fileHash(p){const h=createHash("sha256");for await(const chunk of createReadStream(p))h.update(chunk);return h.digest("hex");}

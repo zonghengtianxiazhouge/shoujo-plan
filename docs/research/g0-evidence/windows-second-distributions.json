@@ -1,0 +1,84 @@
+{
+  "version": 1,
+  "graphics": "swiftshader",
+  "startedUtc": "2026-12-04T15:00:42.892Z",
+  "runId": "47359205638",
+  "platform": "win32",
+  "checks": [
+    {
+      "name": "install-NSIS-current-user",
+      "startedUtc": "2026-12-04T15:00:45.574Z",
+      "result": {
+        "freshPrivatePath": true,
+        "silent": true,
+        "perUser": true,
+        "exeSha256": "fd10e8a12c5967ae24fbe71c7a3be9822f7f5dd60c5b3323d16d029351d2e48a"
+      },
+      "status": "pass",
+      "elapsedMs": 17489,
+      "endedUtc": "2026-12-04T15:01:03.063Z"
+    },
+    {
+      "name": "exact-installed-payload",
+      "startedUtc": "2026-12-04T15:01:03.065Z",
+      "result": {
+        "sameAsarSha256": "d726864a73729b576e3ec73ebf6fd97156af1050749b101dbd4486e4a49142e8",
+        "sameManifestSha256": "041d41c85b9d4bbea3eeca1bf32ffcc18991d4ef804afc11aaf17d21a7c88643",
+        "identicalResourceFiles": 25,
+        "manifestAssets": 23
+      },
+      "status": "pass",
+      "elapsedMs": 652,
+      "endedUtc": "2026-12-04T15:01:03.717Z"
+    },
+    {
+      "name": "startup-installed-formal-game",
+      "startedUtc": "2026-12-04T15:01:03.718Z",
+      "error": "Windows helper failed:  -ne 0){throw \"Game process did not exit cleanly\"}\r\n+                       ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~\r\n    + CategoryInfo          : OperationStopped: (Game process did not exit cleanly:String) [], RuntimeException\r\n    + FullyQualifiedErrorId : Game process did not exit cleanly\r",
+      "status": "unverified",
+      "elapsedMs": 53045,
+      "endedUtc": "2026-12-04T15:01:56.763Z"
+    },
+    {
+      "name": "uninstall-only-our-isolated-product",
+      "startedUtc": "2026-12-04T15:01:56.764Z",
+      "result": {
+        "registrationGone": true,
+        "installedGameRemoved": true
+      },
+      "status": "pass",
+      "elapsedMs": 4036,
+      "endedUtc": "2026-12-04T15:02:00.800Z"
+    },
+    {
+      "name": "startup-portable-wrapper-formal-game",
+      "startedUtc": "2026-12-04T15:02:00.801Z",
+      "error": "Windows helper failed:  -ne 0){throw \"Game process did not exit cleanly\"}\r\n+                       ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~\r\n    + CategoryInfo          : OperationStopped: (Game process did not exit cleanly:String) [], RuntimeException\r\n    + FullyQualifiedErrorId : Game process did not exit cleanly\r",
+      "status": "unverified",
+      "elapsedMs": 57164,
+      "endedUtc": "2026-12-04T15:02:57.966Z"
+    }
+  ],
+  "artifacts": {
+    "setup": {
+      "name": "Shoujo-Setup-0.1.0-x64.exe",
+      "bytes": 166479111,
+      "sha256": "dc3e578e55aa2cea046998dca288502327d740fbcc02fe62c6cbd261522f2983"
+    },
+    "portable": {
+      "name": "Shoujo-Portable-0.1.0-x64.exe",
+      "bytes": 150927055,
+      "sha256": "93a2bab2075004b9d2d8fc0e3f88f80fd316cc0d5092ed76345500fb72834e39"
+    },
+    "unpacked": {
+      "name": "少女计划.exe",
+      "bytes": 250806784,
+      "sha256": "fd10e8a12c5967ae24fbe71c7a3be9822f7f5dd60c5b3323d16d029351d2e48a"
+    }
+  },
+  "status": "failed-or-unverified",
+  "scope": "ephemeral GitHub-hosted Windows current user only; no change to SmartScreen or execution policies",
+  "error": "Windows helper failed:  -ne 0){throw \"Game process did not exit cleanly\"}\r\n+                       ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~\r\n    + CategoryInfo          : OperationStopped: (Game process did not exit cleanly:String) [], RuntimeException\r\n    + FullyQualifiedErrorId : Game process did not exit cleanly\r",
+  "portableError": "Windows helper failed:  -ne 0){throw \"Game process did not exit cleanly\"}\r\n+                       ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~\r\n    + CategoryInfo          : OperationStopped: (Game process did not exit cleanly:String) [], RuntimeException\r\n    + FullyQualifiedErrorId : Game process did not exit cleanly\r",
+  "endedUtc": "2026-12-04T15:02:57.996Z"
+}

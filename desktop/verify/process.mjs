@@ -24,7 +24,9 @@ export async function launch(kind,opts,profile){
   // Only our mkdtemp-owned profile: a clean relaunch must never attach to its previous endpoint.
   await unlink(join(profile,"DevToolsActivePort")).catch(e=>{if(e.code!=="ENOENT")throw e;});
   const args=["--remote-debugging-address=127.0.0.1","--remote-debugging-port=0","--user-data-dir="+profile,
-    "--no-first-run","--no-default-browser-check","--disable-background-networking","--force-device-scale-factor=1"];
+    "--no-first-run","--no-default-browser-check","--disable-background-networking"];
+  // DPI-only QA may exercise the real responsive window, never change the OS display.
+  const scale=opts.scaleOverride??1;if(scale!=="native"){if(![1,1.25,1.5,2].includes(scale))throw Error("Unsupported QA DPI scale");args.push("--force-device-scale-factor="+scale);}
   const graphics=opts.graphics??"hardware";if(!["hardware","software","swiftshader"].includes(graphics))throw Error("Unknown graphics mode");
   if(graphics==="swiftshader"&&!(process.env.GITHUB_ACTIONS==="true"&&process.env.RUNNER_ENVIRONMENT==="github-hosted"&&process.env.RUNNER_OS==="Windows"))throw Error("SwiftShader fallback is limited to disposable Windows QA");
   if(graphics==="hardware")args.push("--use-angle=d3d11");else args.push("--use-gl=angle","--use-angle="+(graphics==="software"?"d3d11-warp":"swiftshader"),"--disable-features=CalculateNativeWinOcclusion","--disable-backgrounding-occluded-windows");
@@ -64,7 +66,7 @@ export async function launch(kind,opts,profile){
     if(!page)throw Error("Formal game document not found in the launched process");
     const context=page.context();page.setDefaultTimeout(25_000);
     await page.bringToFront(); const session=await context.newCDPSession(page);
-    await session.send("Emulation.setDeviceMetricsOverride",{width:opts.width,height:opts.height,deviceScaleFactor:1,mobile:false});
+    if(!opts.nativeViewport)await session.send("Emulation.setDeviceMetricsOverride",{width:opts.width,height:opts.height,deviceScaleFactor:1,mobile:false});
     await session.send("Emulation.setEmulatedMedia",{features:[{name:"prefers-reduced-motion",value:"no-preference"}]});
     const cdp=await browser.newBrowserCDPSession();
     return {kind,cp,page,context,session,cdp,spawnAt,startMono,close};
@@ -75,4 +77,21 @@ export function sampleWindows(ids,seconds){
   if(!ids?.length)return Promise.resolve({samples:[],error:"CDP process inventory unavailable"});
   return ps("counters.ps1",[ids.map(x=>x.id).join(","),seconds],seconds*1000+20_000)
     .then(s=>({samples:s.split(/\r?\n/).filter(Boolean).map(line=>JSON.parse(line))}), e=>({samples:[],error:e.message}));
+}
+export function requireCleanExit(e) {
+  const n=e?.native?.exitCode;
+  if(!e?.native?.exited || !e?.native?.closeDelivered || !Number.isInteger(n) || n!==0 || !Number.isInteger(e.nodeExitCode) || e.nodeExitCode!==0 || e.nodeSignal!==null){
+    const error=Error("Normal exit is not verified: game/Win32="+(Number.isInteger(n)?n+" ("+e.native.hex+")":"unavailable")+", Node "+(e.wrapper?"wrapper":"game")+"="+String(e?.nodeExitCode)+", signal="+String(e?.nodeSignal)+(e.probeError?", "+e.probeError:""));
+    error.exitEvidence=e;throw error;
+  }
+  return e;
+}
+export async function normalExit(app,owner=app.cp.pid) {
+  const e={native:null,nodeExitCode:null,nodeSignal:null,wrapper:owner!==app.cp.pid};
+  try{e.native=JSON.parse(await ps("close-window.ps1",[owner],31_000));}
+  catch(error){e.probeError=error.message;}
+  const end=Date.now()+(e.native?.exited?22_000:1500);
+  while(app.cp.exitCode===null&&app.cp.signalCode===null&&Date.now()<end)await sleep(100);
+  e.nodeExitCode=app.cp.exitCode;e.nodeSignal=app.cp.signalCode;
+  return e; // caller records evidence before applying the strict assertion.
 }
