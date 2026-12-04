@@ -5,8 +5,11 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
-const [main, narrative] = process.argv.slice(2).map((path) => resolve(path));
-if (!main || !narrative) throw Error("用法：node research/r-integrated/boot-baseline.mjs <冻结 A 工作树> <冻结 #71 工作树>");
+const [mainPath, narrativePath, mode, legacyPath] = process.argv.slice(2);
+if (!mainPath || !narrativePath || (mode !== undefined &&
+  !(mode === "--git-only" && !legacyPath || mode === "--legacy-dir" && legacyPath)))
+  throw Error("用法：node research/r-integrated/boot-baseline.mjs <冻结 A 工作树> <冻结 #71 工作树> [--git-only | --legacy-dir <已授权的私有证据目录>]");
+const main=resolve(mainPath), narrative=resolve(narrativePath);
 const arms = [
   { id:"A", path:main, sha:"7dcba8e19500e06560dc995790d44dc0d766f1c0", args:["--test",
     "--test-name-pattern", "合法邀约|real baseline save restores|same diary prose|offline day one creates|登记契机不等于她知道",
@@ -30,16 +33,21 @@ for (const arm of arms) {
 }
 
 const moduleAt = (path) => pathToFileURL(resolve(narrative, path)).href;
+const expectedSaves = new Map(JSON.parse(readFileSync(new URL("./evidence/boot-01.json", import.meta.url), "utf8"))
+  .saves.map(({ file, sha256 }) => [file, sha256]));
 globalThis.fetch = () => { throw Error("基线旧档验证禁止联网"); };
 const { officialTown } = await import(moduleAt("src/app/town-session.ts"));
 const { readManualSave, writeManualSave } = await import(moduleAt("src/storage/schemas.ts"));
 const town = officialTown(); // 恢复使用普通入口，六句实验关闭。
 const saves = [];
-for (const set of ["real-01", "real-02", "review-gate-01", "review-v2-life"]) {
+for (const set of mode==="--git-only" ? [] : ["real-01", "real-02", "review-gate-01", "review-v2-life"]) {
   for (const phase of ["accepted", "completed"]) {
     const file = `dist/mio-narrative-${set}/${phase}.save.json`;
     try {
-      const bytes = readFileSync(resolve(narrative, file));
+      const path = legacyPath ? resolve(legacyPath,`mio-narrative-${set}-${phase}.save.json`) : resolve(narrative,file);
+      const bytes = readFileSync(path);
+      const sha256 = createHash("sha256").update(bytes).digest("hex");
+      assert.equal(sha256, expectedSaves.get(file), `${file} 不是已冻结的原档`);
       const raw = bytes.toString("utf8");
       const version = JSON.parse(raw).version;
       const before = readManualSave(raw);
@@ -63,13 +71,13 @@ for (const set of ["real-01", "real-02", "review-gate-01", "review-v2-life"]) {
       assert.equal(accepts, 1);
       assert.equal(completions, phase === "accepted" ? 0 : 1);
       assert.deepEqual(town.restore(readManualSave(writeManualSave(after))).snapshot(), after);
-      saves.push({ file, version, protocol, accepts, completions, passed:true,
-        sha256:createHash("sha256").update(bytes).digest("hex") });
+      saves.push({ file, version, protocol, accepts, completions, passed:true, sha256 });
     } catch (error) {
       saves.push({ file, passed:false, error:String(error.message).split("\n")[0] });
     }
   }
 }
-const report = { schemaVersion:1, stage:"local", networkModelRequests:0, results, saves };
+const report = { schemaVersion:1, stage:"local", networkModelRequests:0, results,
+  legacyMode:mode==="--git-only"?"not_run":legacyPath?"private_evidence_directory":"original_local_dist", saves };
 console.log(JSON.stringify(report, null, 2));
 if (results.some((r) => r.exitCode !== 0) || saves.some((s) => !s.passed)) process.exitCode = 1;

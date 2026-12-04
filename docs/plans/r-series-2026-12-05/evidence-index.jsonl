@@ -3,6 +3,7 @@
 {"task_id":"BOOT-01","acceptance_id":"AC-31","gate":"engineering","status":"partial","evidence":"docs/plans/r-series-2026-12-05/baseline-lock.json","coverage":"A/B 已锁；六句只作诊断，C 尚未冻结"}
 {"task_id":"BOOT-01","acceptance_id":"AC-32","gate":"engineering","status":"partial","evidence":"docs/plans/r-series-2026-12-05/run-manifest.example.json","coverage":"冻结、机会分母和归档模板；未打开任何留出，未跑正式评测"}
 {"task_id":"BOOT-01","acceptance_id":"AC-39","gate":"engineering","status":"not_run","coverage":"本轮新增真实请求为 0；没有新模型原稿或真人记录待上传"}
+{"task_id":"BOOT-01","acceptance_id":"AC-28","gate":"review","status":"partial","evidence":"docs/plans/r-series-2026-12-05/decision-log.md","coverage":"Dot 从冻结 Git 对象复验 19 项；8 份非 Git 原试玩档已在授权空间逐份读回，等待 Dot 使用原件复验。"}
 {"task_id":"R6-01","acceptance_id":"AC-02","gate":"engineering","status":"partial","evidence":"tests/r-series-knowledge.test.ts","coverage":"快照/知情投影；未接模型出站"}
 {"task_id":"R6-01","acceptance_id":"AC-08","gate":"engineering","status":"partial","evidence":"tests/r-series-commit.test.ts","coverage":"检查点里的唯一收据与重试；未接真实邀约"}
 {"task_id":"R6-01","acceptance_id":"AC-14","gate":"engineering","status":"partial","evidence":"research/r-integrated/commit-browser.mjs","coverage":"实际 IndexedDB 竞争和双页切换世界后重验（不同/相同时间线 ID）；保持同档重开幂等；未接正式 UI"}

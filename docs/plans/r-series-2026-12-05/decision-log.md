@@ -51,8 +51,8 @@ PR 详情接口的 `reportedBaseSha` 与当前目标分支尖端不是同一个�
 
 ## 证据与恢复
 
-- 冻结 A 5 项定向测试，B/专项共 14 项。#71 本机原试玩的四对“已接受/已履约”文件在普通入口恢复，复核整份既有快照、原话和预约事实。原始文件路径、版本和完整性校验见 [BOOT-01 实跑](../../../research/r-integrated/evidence/boot-01.json)。
-- C、冻结开发/留出分组、真实模型、真人和独立签收未运行。未预登记真实机会，因此 BOOT-01 没有新增要上传的真实请求/原稿；既有档案只记录复验结果，不发布存档正文。
+- 冻结 A 5 项定向测试，B/专项共 14 项；只凭两份 Git 检出复验时，运行 `node research/r-integrated/boot-baseline.mjs <A worktree> <#71 worktree> --git-only`。该命令不执行 8 份原档验收。原试玩档在 #71 工作树的未跟踪 `dist/mio-narrative-*/`，也已全部放在项目私有资料的「BOOT-01 旧试玩档复核原件」，八份真实附件都已逐一读回，与冻结摘要匹配。下载后以 `--legacy-dir <目录>` 读入并保留附件原名；复验先要求输入字节匹配已冻结摘要，再跑原整份快照、协议和履约断言。逐档结果见 [BOOT-01 实跑](../../../research/r-integrated/evidence/boot-01.json)。
+- Dot 已独立核对 ZIP 和 19 项 Git 可重放测试；8 份原档提供给 Dot 后仍需独立回执。C、留出分组、真实模型、真人未跑。本轮没有新增真实请求，原档正文仅在项目授权空间托管。
 - 所有者提供的 ZIP 与资料页 SHA-256 相符；清单中的 21 文件全匹配。原件保存在 [固定档](../../../research/reference/r-series-plan-v1/README.md)。旧 program/model 前台恢复和 #70 宿主路由复验见 [补验原始输出](../../../research/r-integrated/evidence/boot-01-followup.json)。
 
 ## 所有者追加：长对话与四层记忆
