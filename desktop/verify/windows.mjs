@@ -9,8 +9,8 @@ import {setTimeout as sleep} from "node:timers/promises";
 import {launch,edge} from "./process.mjs";
 import {compareEmbedded} from "./assets.mjs";
 import {fixture,openGame,measure} from "./game.mjs";
-import {functionalPlan,runFunctionalJobs} from "./functional-plan.mjs";
-import {walkthrough,verifyRestart,missingAsset} from "./functional.mjs";
+import {functionalPlan,runFunctionalJobs,nativeOnlyJob} from "./functional-plan.mjs";
+import {walkthrough,verifyRestart,missingAsset,runNativeRole} from "./functional.mjs";
 import {originChecks,median} from "./metrics.mjs";
 
 const values=parseArgs({options:Object.fromEntries(["exe","html","browser","out","mode","width","height","quality","seconds","pairs","soak-seconds","only","power-note","graphics-note","graphics","functional-scope"].map(k=>[k,{type:"string"}]))}).values;
@@ -46,10 +46,23 @@ async function run(kind,number,wantsPerf,role=null){
   const r={kind,pair:number,...(role?{functionalJob:role}:{}),profileLabel:"profile-"+number+"-"+kind,phases:[],errors:[],outsideNetworkRequests:[]};report.runs.push(r);
   const profile=join(tmp,"profile-"+number+"-"+kind);let app;
   try{
-    app=await launch(kind,{...opts,nativeAccessibility:role==="interaction"},profile);await blockRemote(app);
+    const nativeIO=nativeOnlyJob(role);
+    const mark=async stage=>{r.progress??=[];r.progress.push({stage,utc:new Date().toISOString()});console.log("Stage:",role,stage);await flush();};
+    if(nativeIO)await mark("launch-sole-native-game-process");
+    app=await launch(kind,{...opts,nativeAccessibility:role==="interaction"||nativeIO,...(nativeIO?{nativeViewport:true}:{})},profile);
+    if(nativeIO)await mark("attached-to-formal-game-window");
+    await blockRemote(app);
     app.page.on("pageerror",e=>r.errors.push(clean(e)));app.page.on("crash",()=>r.errors.push("renderer crashed"));
     app.page.on("request",req=>{if(/^https?:/.test(req.url()))r.outsideNetworkRequests.push(new URL(req.url()).origin);});
     r.gpuMessages=[];app.page.on("console",m=>{if(r.gpuMessages.length<12&&/webgl|gl_context|THREE\.|ANGLE|shader|场景|资源/i.test(m.text()))r.gpuMessages.push(clean(m.text()));});
+    if(nativeIO){
+      // No outer 3D job or nested launch, frame wait, metrics emulation, or GPU query. Checks
+      // are written independently even if the following native operation stops responding.
+      await check(role==="native-files"?"native-json-roundtrip":"model-discovery-and-credential-isolation",()=>runNativeRole(app,tmp,role,mark));
+      await mark("native-case-returned");
+      assert.deepEqual(r.errors,[],"Uncaught renderer error or crash");assert.deepEqual(r.outsideNetworkRequests,[],"Offline player attempted outside HTTP");
+      return;
+    }
     let can3d=true;try{r.startup=await openGame(app);}catch(e){if(!e.frameDiagnostic)throw e;
       can3d=false;r.firstFrameDiagnostic=e.frameDiagnostic;r.startup=e.startupPartial;r.startup3DError=clean(e);report.failures.push(kind+"-"+number+"-first-3d");}
     r.chromium=(await app.cdp.send("Browser.getVersion")).product;
@@ -74,7 +87,10 @@ async function run(kind,number,wantsPerf,role=null){
     });
     assert.deepEqual(r.errors,[],"Uncaught renderer error or crash");assert.deepEqual(r.outsideNetworkRequests,[],"Offline player attempted outside HTTP");
   }catch(e){r.failure=clean(e);report.failures.push(kind+"-"+number+"-launch-or-play");}
-  finally{if(app)r.exit=await app.close();await flush();}
+  finally{
+    if(nativeOnlyJob(role)&&app){r.progress.push({stage:"closing-sole-native-game-process",utc:new Date().toISOString()});await flush();}
+    if(app)r.exit=await app.close();await flush();
+  }
 }
 try{
   assert.equal(process.platform,"win32","Execute on Windows: actual packaged EXE + headed Edge/Chromium, not Linux emulation");

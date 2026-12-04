@@ -149,7 +149,7 @@ jobs:
         timeout-minutes: 6
         run: |
           $exe=Join-Path $env:RUNNER_TEMP 'g0-native-fixed/game/少女计划.exe'
-          node desktop/verify/windows.mjs --exe $exe --out desktop/verify-output/manual-repair --functional-scope interaction --only functional --mode smoke --graphics swiftshader
+          node desktop/verify/windows.mjs --exe $exe --out desktop/verify-output/manual-repair --functional-scope native-io --only functional --mode smoke --graphics swiftshader
       - name: Preserve scoped evidence even on failure
         if: always()
         uses: actions/upload-artifact@v6

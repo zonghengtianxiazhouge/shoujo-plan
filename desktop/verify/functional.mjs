@@ -27,21 +27,21 @@ async function mock(){
   });await new Promise((ok,no)=>s.once("error",no).listen(0,"127.0.0.1",ok));
   return {marker,id,seen,url:"http://127.0.0.1:"+s.address().port+"/v1",close:()=>new Promise(ok=>s.close(ok))};
 }
-async function modelCheck(app,tmp){
+async function modelCheck(app,tmp,mark){
   const m=await mock(),p=app.page,credential={};
   try{
-    await settings(p,"models");await p.locator("#ordinary-provider").selectOption("custom");
+    await mark("model-settings");await settings(p,"models");await p.locator("#ordinary-provider").selectOption("custom");
     await p.locator("#ordinary-base").fill(m.url);await p.locator("#ordinary-key").fill(m.marker);
-    await ownedDialog(app,"grant",m.url,()=>p.locator("#ordinary-fetch-models").click());
+    await mark("await-native-endpoint-consent");await ownedDialog(app,"grant",m.url,()=>p.locator("#ordinary-fetch-models").click());
     await p.locator("#ordinary-model-list-note").filter({hasText:"找到 1 个模型"}).waitFor();
-    await p.locator("#ordinary-model").fill(m.id);await p.locator("#ordinary-connect").click();
+    await mark("native-consent-and-model-list-confirmed");await p.locator("#ordinary-model").fill(m.id);await p.locator("#ordinary-connect").click();
     await p.locator("#ordinary-status").filter({hasText:"真实模型已连接"}).waitFor();
     assert.ok(m.seen.lists>=1&&m.seen.queries>=1&&m.seen.other===0&&m.seen.wrongAuth===0,"Local mock did not receive only authenticated expected requests");
     credential.memoryInputCleared=await p.locator("#ordinary-key").inputValue()==="";assert.ok(credential.memoryInputCleared);
     const cache=await checkpoint(p);const local=await p.evaluate(()=>JSON.stringify([Object.entries(localStorage),Object.entries(sessionStorage)]));
     credential.runtimeAndWebStorageCanaryAbsent=typeof cache==="string"&&[cache,local].every(x=>!x.includes(m.marker));assert.ok(credential.runtimeAndWebStorageCanaryAbsent,"Canary in game cache or local/session storage");
-    const save=await exported(app,tmp);credential.manualExportCanaryAbsent=!save.includes(m.marker);assert.ok(credential.manualExportCanaryAbsent,"Canary in manual save");
-    await settings(p,"models");await p.locator("#ordinary-off").click();
+    await mark("connected-and-memory-canary-checked");await mark("await-model-native-json-export");const save=await exported(app,tmp);credential.manualExportCanaryAbsent=!save.includes(m.marker);assert.ok(credential.manualExportCanaryAbsent,"Canary in manual save");
+    await mark("model-native-file-written-and-canary-absent");await settings(p,"models");await p.locator("#ordinary-off").click();
     return {method:"local loopback model server; native first-use dialog; actual settings list and connect buttons",...m.seen,credential,credentialScan:"manual save, runtime cache, localStorage, sessionStorage"};
   }catch(e){e.nativeDiagnostic={...e.nativeDiagnostic,credential,localMockValidatedRequests:{...m.seen}};throw e;}finally{await m.close();}
 }
@@ -56,11 +56,31 @@ async function prepareFunctionalFixture(app,tmp,fx,can3d){
   await checkpoint(p,seeded.text);assert.equal(await checkpoint(p),seeded.text);await p.reload({waitUntil:"domcontentloaded"});
   await p.locator("#page-heading").waitFor();await waitPaused(p,fx.nowMs);return runtimeFixtureProof(seeded,await checkpoint(p),fx.sha256);
 }
+// Executed in a top-level isolated launch. There must be no second game
+// behind its native modal. Text is selected with the public UI, not a renderer flag.
+export async function runNativeRole(app,tmp,role,mark){
+  const p=app.page;assert.equal(app.kind,"electron");
+  await mark("formal-start-via-welcome-button");const startup=await openGame(app,{meter:false});
+  await mark("formal-renderer-ready");await go(p,"observe");
+  await p.locator('[data-mode="text"]').click();await p.locator("#text-view").waitFor();
+  assert.ok(await p.locator("#life-canvas").isHidden());
+  assert.ok((await p.locator("#text-place").innerText()).trim());
+  const pause=p.locator("#clock-pause");if(await pause.getAttribute("aria-pressed")!=="true")await pause.click();
+  assert.equal(await pause.getAttribute("aria-pressed"),"true");
+  await mark("real-text-interface-active-and-paused");
+  if(role==="model")return {startup,textMode:true,...await modelCheck(app,tmp,mark)};
+  assert.equal(role,"native-files");const fx=fixture(1);
+  await mark("existing-manual-schema-fixture-ready");await mark("await-native-json-open-and-confirm");
+  await restore(app,fx.data,tmp);
+  await mark("real-open-closed-and-game-reported-loaded");await mark("await-native-json-save-and-confirm");
+  const saved=await exported(app,tmp);await mark("native-save-written-and-parsed");
+  assert.deepEqual(readManualSave(saved),readManualSave(fx.data));await mark("exact-world-roundtrip-verified");
+  return {startup,textMode:true,fixtureSha256:fx.sha256,engineSaveEqual:true,fixtureSource:"official town in existing native/web manual-save format"};
+}
 export async function walkthrough(app,tmp,add,{can3d=true}={}){
-  const p=app.page,opts=app.options,start=fixture(1);
+  const p=app.page;
   await add("offline-formal-3d",async()=>{const f=await p.evaluate(()=>window.g0Bench.last);
     assert.ok(f?.triangles>0&&f?.drawCalls>0,"Formal 3D did not render; text-only cases remain independent");return {place:f.place,action:f.action,drawCalls:f.drawCalls,triangles:f.triangles};});
-  async function isolated(tag,fn){const qa=await launch("electron",{...opts,nativeAccessibility:true,nativeViewport:true},join(tmp,"qa-"+tag));try{await openGame(qa,{meter:false});return await fn(qa);}finally{await qa.close();}}
   await add("native-window-modes",()=>windowTransitions(app));
   await add("text-pause-without-file-picker",async()=>{
     await go(p,"observe");const pause=p.locator("#clock-pause");if(await pause.getAttribute("aria-pressed")!=="true")await pause.click();
@@ -68,12 +88,6 @@ export async function walkthrough(app,tmp,add,{can3d=true}={}){
     assert.ok(await p.locator("#life-canvas").isHidden()&&(await p.locator("#text-place").innerText()).trim());await sleep(1100);
     assert.equal(await p.locator("#time").getAttribute("datetime"),before);if(can3d){await p.locator('[data-mode="3d"]').click();await waitFrame(p,{paused:true});}
     return {time:before,switchedBackTo3D:can3d};});
-  // Isolate real native I/O and consent dialogs so a stuck, unrecognized modal cannot block clock or endurance.
-  await add("native-json-roundtrip",()=>isolated("manual",async qa=>{
-    await restore(qa,start.data,tmp);const saved=await exported(qa,tmp);
-    assert.deepEqual(readManualSave(saved),readManualSave(start.data));return {fixtureSha256:start.sha256,engineSaveEqual:true};
-  }));
-  await add("model-discovery-and-credential-isolation",()=>isolated("model",qa=>modelCheck(qa,tmp)));
   const midnight=fixture(1,359.75);
   await add("120x-real-rollover",async()=>{
     await prepareFunctionalFixture(app,tmp,midnight,can3d);await go(p,"observe");await waitPaused(p,midnight.nowMs);
