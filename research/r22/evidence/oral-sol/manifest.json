@@ -1,0 +1,945 @@
+{
+  "mode": "sol",
+  "suite": "oral",
+  "model": {
+    "model": "gpt-6.2-sol",
+    "reasoning": {
+      "effort": "low"
+    }
+  },
+  "arms": [
+    "A",
+    "A1",
+    "A2",
+    "A3"
+  ],
+  "pin": "656825124791fe4ecd4170e2d78a6623569e6752",
+  "original": "738017cf679fdd5f4981699afda38522db490b87",
+  "oral": "9d3f335f2d1cf739180f85a9f58d51cd8effdca5",
+  "seed": 20261206,
+  "cases": [
+    {
+      "id": "s01",
+      "number": 1,
+      "category": "初次接触",
+      "text": "喂，听得见吗",
+      "setup": {
+        "id": "s01",
+        "number": 1,
+        "category": "初次接触",
+        "title": "第 1 条",
+        "lines": [
+          "喂，听得见吗"
+        ],
+        "relation": "戒备",
+        "emotion": "平静",
+        "offsetMinutes": 58,
+        "ease": 31
+      },
+      "archived": true
+    },
+    {
+      "id": "s02",
+      "number": 2,
+      "category": "初次接触",
+      "text": "你好呀",
+      "setup": {
+        "id": "h-hello",
+        "source": 2,
+        "text": "你好呀",
+        "offset": 58,
+        "ease": 33,
+        "trust": 13
+      },
+      "archived": false
+    },
+    {
+      "id": "s03",
+      "number": 3,
+      "category": "初次接触",
+      "text": "你能听见我说话？",
+      "setup": {
+        "offset": 63,
+        "trust": 13,
+        "ease": 33
+      },
+      "archived": false
+    },
+    {
+      "id": "s04",
+      "number": 4,
+      "category": "初次接触",
+      "text": "我靠，还真能说话啊",
+      "setup": {
+        "id": "s04",
+        "number": 4,
+        "category": "初次接触",
+        "title": "第 4 条",
+        "lines": [
+          "我靠，还真能说话啊"
+        ],
+        "relation": "戒备",
+        "emotion": "平静",
+        "offsetMinutes": 58,
+        "ease": 31
+      },
+      "archived": true
+    },
+    {
+      "id": "s05",
+      "number": 5,
+      "category": "初次接触",
+      "text": "别紧张，我就是来看看你",
+      "setup": {
+        "offset": 63,
+        "trust": 13,
+        "ease": 33
+      },
+      "archived": false
+    },
+    {
+      "id": "s06",
+      "number": 6,
+      "category": "初次接触",
+      "text": "你叫澪是吧",
+      "setup": {
+        "offset": 63,
+        "trust": 13,
+        "ease": 33
+      },
+      "archived": false
+    },
+    {
+      "id": "s08",
+      "number": 8,
+      "category": "初次接触",
+      "text": "好吧，那我晚点再来找你",
+      "setup": {
+        "id": "h-later",
+        "source": 8,
+        "text": "好吧，那我晚点再来找你",
+        "offset": 60,
+        "ease": 34,
+        "trust": 29
+      },
+      "archived": false
+    },
+    {
+      "id": "s09",
+      "number": 9,
+      "category": "普通日常闲聊",
+      "text": "在干嘛呢",
+      "setup": {
+        "id": "s09",
+        "number": 9,
+        "category": "普通日常闲聊",
+        "title": "第 9 条",
+        "lines": [
+          "在干嘛呢"
+        ],
+        "relation": "熟悉",
+        "emotion": "平静",
+        "offsetMinutes": 63,
+        "ease": 55
+      },
+      "archived": true
+    },
+    {
+      "id": "s10",
+      "number": 10,
+      "category": "普通日常闲聊",
+      "text": "今天过得咋样",
+      "setup": {
+        "offset": 63,
+        "trust": 82,
+        "ease": 55
+      },
+      "archived": false
+    },
+    {
+      "id": "s11",
+      "number": 11,
+      "category": "普通日常闲聊",
+      "text": "我刚下课，困死我了",
+      "setup": {
+        "offset": 63,
+        "trust": 82,
+        "ease": 55
+      },
+      "archived": false
+    },
+    {
+      "id": "s12",
+      "number": 12,
+      "category": "普通日常闲聊",
+      "text": "好无聊啊",
+      "setup": {
+        "offset": 63,
+        "trust": 82,
+        "ease": 55
+      },
+      "archived": false
+    },
+    {
+      "id": "s13",
+      "number": 13,
+      "category": "普通日常闲聊",
+      "text": "我操，今天睡到下午才起来",
+      "setup": {
+        "id": "s13",
+        "number": 13,
+        "category": "普通日常闲聊",
+        "title": "第 13 条",
+        "lines": [
+          "我操，今天睡到下午才起来"
+        ],
+        "relation": "熟悉",
+        "emotion": "平静",
+        "offsetMinutes": 140,
+        "ease": 61
+      },
+      "archived": true
+    },
+    {
+      "id": "s15",
+      "number": 15,
+      "category": "普通日常闲聊",
+      "text": "我有点想吃火锅了",
+      "setup": {
+        "id": "h-hotpot",
+        "source": 15,
+        "text": "我有点想吃火锅了",
+        "offset": 1386,
+        "ease": 66,
+        "trust": 55
+      },
+      "archived": false
+    },
+    {
+      "id": "s16",
+      "number": 16,
+      "category": "普通日常闲聊",
+      "text": "晚安，明天见",
+      "setup": {
+        "offset": 63,
+        "trust": 82,
+        "ease": 55
+      },
+      "archived": false
+    },
+    {
+      "id": "s17",
+      "number": 17,
+      "category": "关心与日常陪伴",
+      "text": "早啊，昨晚睡得咋样",
+      "setup": {
+        "id": "s17",
+        "number": 17,
+        "category": "关心与日常陪伴",
+        "title": "第 17 条",
+        "lines": [
+          "早啊，昨晚睡得咋样"
+        ],
+        "relation": "熟悉",
+        "emotion": "平静",
+        "offsetMinutes": 742,
+        "ease": 55,
+        "completed": "sleep"
+      },
+      "archived": true
+    },
+    {
+      "id": "s18",
+      "number": 18,
+      "category": "关心与日常陪伴",
+      "text": "怎么感觉你今天没啥精神",
+      "setup": {
+        "id": "h-energy",
+        "source": 18,
+        "text": "怎么感觉你今天没啥精神",
+        "offset": 58,
+        "ease": 24,
+        "trust": 50
+      },
+      "archived": false
+    },
+    {
+      "id": "s20",
+      "number": 20,
+      "category": "关心与日常陪伴",
+      "text": "今天学校有啥好玩的事情吗",
+      "setup": {
+        "offset": 63,
+        "trust": 82,
+        "ease": 55
+      },
+      "archived": false
+    },
+    {
+      "id": "s21",
+      "number": 21,
+      "category": "关心与日常陪伴",
+      "text": "有点想你了，过来看看",
+      "setup": {
+        "id": "s21",
+        "number": 21,
+        "category": "关心与日常陪伴",
+        "title": "第 21 条",
+        "lines": [
+          "有点想你了，过来看看"
+        ],
+        "relation": "熟悉",
+        "emotion": "平静",
+        "offsetMinutes": 1435,
+        "ease": 34
+      },
+      "archived": true
+    },
+    {
+      "id": "s22",
+      "number": 22,
+      "category": "关心与日常陪伴",
+      "text": "你一个人在家会不会觉得无聊啊",
+      "setup": {
+        "offset": 63,
+        "trust": 82,
+        "ease": 55
+      },
+      "archived": false
+    },
+    {
+      "id": "s23",
+      "number": 23,
+      "category": "关心与日常陪伴",
+      "text": "今天累的话就早点睡呗",
+      "setup": {
+        "offset": 63,
+        "trust": 82,
+        "ease": 55
+      },
+      "archived": false
+    },
+    {
+      "id": "s24",
+      "number": 24,
+      "category": "关心与日常陪伴",
+      "text": "没事啊，我又不着急走",
+      "setup": {
+        "id": "h-stay",
+        "source": 24,
+        "text": "没事啊，我又不着急走",
+        "offset": 1522,
+        "ease": 68,
+        "trust": 82,
+        "action": "sketch"
+      },
+      "archived": false
+    },
+    {
+      "id": "s25",
+      "number": 25,
+      "category": "玩梗、调侃与亲近交流",
+      "text": "哈哈哈哈哈你好笨",
+      "setup": {
+        "id": "s25",
+        "number": 25,
+        "category": "玩梗、调侃与亲近交流",
+        "title": "第 25 条",
+        "lines": [
+          "哈哈哈哈哈你好笨"
+        ],
+        "relation": "熟悉",
+        "emotion": "轻松",
+        "offsetMinutes": 146,
+        "ease": 71
+      },
+      "archived": true
+    },
+    {
+      "id": "s26",
+      "number": 26,
+      "category": "玩梗、调侃与亲近交流",
+      "text": "你还挺可爱的嘛",
+      "setup": {
+        "id": "s26",
+        "number": 26,
+        "category": "玩梗、调侃与亲近交流",
+        "title": "第 26 条",
+        "lines": [
+          "你还挺可爱的嘛"
+        ],
+        "relation": "熟悉",
+        "emotion": "轻松",
+        "offsetMinutes": 146,
+        "ease": 71
+      },
+      "archived": true
+    },
+    {
+      "id": "s27",
+      "number": 27,
+      "category": "玩梗、调侃与亲近交流",
+      "text": "你怎么这么聪明，坏了，显得我很蠢",
+      "setup": {
+        "offset": 63,
+        "trust": 82,
+        "ease": 55
+      },
+      "archived": false
+    },
+    {
+      "id": "s28",
+      "number": 28,
+      "category": "玩梗、调侃与亲近交流",
+      "text": "你猜猜我今天干嘛去了",
+      "setup": {
+        "id": "h-guess",
+        "source": 28,
+        "text": "你猜猜我今天干嘛去了",
+        "offset": 63,
+        "ease": 71,
+        "trust": 82
+      },
+      "archived": false
+    },
+    {
+      "id": "s29",
+      "number": 29,
+      "category": "玩梗、调侃与亲近交流",
+      "text": "我觉得我的数学水平肯定比你好",
+      "setup": {
+        "id": "s29",
+        "number": 29,
+        "category": "玩梗、调侃与亲近交流",
+        "title": "第 29 条",
+        "lines": [
+          "我觉得我的数学水平肯定比你好"
+        ],
+        "relation": "熟悉",
+        "emotion": "平静",
+        "offsetMinutes": 60,
+        "ease": 65
+      },
+      "archived": true
+    },
+    {
+      "id": "s30",
+      "number": 30,
+      "category": "玩梗、调侃与亲近交流",
+      "text": "笑死，你怎么还急了",
+      "setup": {
+        "id": "h-tease-close",
+        "source": 30,
+        "text": "笑死，你怎么还急了",
+        "offset": 58,
+        "ease": 33,
+        "trust": 82
+      },
+      "archived": false
+    },
+    {
+      "id": "s31",
+      "number": 31,
+      "category": "玩梗、调侃与亲近交流",
+      "text": "你这家伙有时候还挺腹黑的",
+      "setup": {
+        "offset": 63,
+        "trust": 82,
+        "ease": 55
+      },
+      "archived": false
+    },
+    {
+      "id": "s32",
+      "number": 32,
+      "category": "玩梗、调侃与亲近交流",
+      "text": "不愧是你啊",
+      "setup": {
+        "offset": 63,
+        "trust": 82,
+        "ease": 55
+      },
+      "archived": false
+    },
+    {
+      "id": "s33",
+      "number": 33,
+      "category": "意见冲突与个人边界",
+      "text": "听我的，今晚别写作业了",
+      "setup": {
+        "id": "s33",
+        "number": 33,
+        "category": "意见冲突与个人边界",
+        "title": "第 33 条",
+        "lines": [
+          "听我的，今晚别写作业了"
+        ],
+        "relation": "熟悉",
+        "emotion": "平静",
+        "offsetMinutes": 60,
+        "ease": 41,
+        "action": "homework"
+      },
+      "archived": true
+    },
+    {
+      "id": "s34",
+      "number": 34,
+      "category": "意见冲突与个人边界",
+      "text": "买呗，钱花完了再说",
+      "setup": {
+        "id": "s34",
+        "number": 34,
+        "category": "意见冲突与个人边界",
+        "title": "第 34 条",
+        "lines": [
+          "买呗，钱花完了再说"
+        ],
+        "relation": "熟悉",
+        "emotion": "平静",
+        "offsetMinutes": 1437,
+        "ease": 46,
+        "goal": "save-book"
+      },
+      "archived": true
+    },
+    {
+      "id": "s35",
+      "number": 35,
+      "category": "意见冲突与个人边界",
+      "text": "不就是个考试吗，有啥好烦的",
+      "setup": {
+        "offset": 63,
+        "trust": 82,
+        "ease": 55
+      },
+      "archived": false
+    },
+    {
+      "id": "s36",
+      "number": 36,
+      "category": "意见冲突与个人边界",
+      "text": "你咋这么犟呢",
+      "setup": {
+        "offset": 63,
+        "trust": 82,
+        "ease": 55
+      },
+      "archived": false
+    },
+    {
+      "id": "s37",
+      "number": 37,
+      "category": "意见冲突与个人边界",
+      "text": "我觉得你就应该直接去找老师",
+      "setup": {
+        "offset": 63,
+        "trust": 82,
+        "ease": 55
+      },
+      "archived": false
+    },
+    {
+      "id": "s38",
+      "number": 38,
+      "category": "意见冲突与个人边界",
+      "text": "这有什么不能告诉我的",
+      "setup": {
+        "id": "s38",
+        "number": 38,
+        "category": "意见冲突与个人边界",
+        "title": "第 38 条",
+        "lines": [
+          "这有什么不能告诉我的"
+        ],
+        "relation": "熟悉",
+        "emotion": "平静",
+        "offsetMinutes": 55,
+        "ease": 45,
+        "history": "privacy"
+      },
+      "archived": true
+    },
+    {
+      "id": "s39",
+      "number": 39,
+      "category": "意见冲突与个人边界",
+      "text": "好吧好吧，当我没说",
+      "setup": {
+        "offset": 63,
+        "trust": 82,
+        "ease": 55
+      },
+      "archived": false
+    },
+    {
+      "id": "s40",
+      "number": 40,
+      "category": "意见冲突与个人边界",
+      "text": "行，那你自己决定吧",
+      "setup": {
+        "id": "h-choice",
+        "source": 40,
+        "text": "行，那你自己决定吧",
+        "offset": 63,
+        "ease": 53,
+        "trust": 56,
+        "prior": "tension"
+      },
+      "archived": false
+    },
+    {
+      "id": "s41",
+      "number": 41,
+      "category": "玩家主动分享自己的情绪",
+      "text": "我今天好烦啊",
+      "setup": {
+        "id": "s41",
+        "number": 41,
+        "category": "玩家主动分享自己的情绪",
+        "title": "第 41 条",
+        "lines": [
+          "我今天好烦啊"
+        ],
+        "relation": "熟悉",
+        "emotion": "平静",
+        "offsetMinutes": 60,
+        "ease": 38
+      },
+      "archived": true
+    },
+    {
+      "id": "s42",
+      "number": 42,
+      "category": "玩家主动分享自己的情绪",
+      "text": "艹，刚才跟别人吵了一架",
+      "setup": {
+        "id": "s42",
+        "number": 42,
+        "category": "玩家主动分享自己的情绪",
+        "title": "第 42 条",
+        "lines": [
+          "艹，刚才跟别人吵了一架"
+        ],
+        "relation": "熟悉",
+        "emotion": "平静",
+        "offsetMinutes": 146,
+        "ease": 49
+      },
+      "archived": true
+    },
+    {
+      "id": "s43",
+      "number": 43,
+      "category": "玩家主动分享自己的情绪",
+      "text": "我感觉我今天干了件特别蠢的事",
+      "setup": {
+        "offset": 63,
+        "trust": 82,
+        "ease": 55
+      },
+      "archived": false
+    },
+    {
+      "id": "s44",
+      "number": 44,
+      "category": "玩家主动分享自己的情绪",
+      "text": "明天又要上课，不想去啊啊啊",
+      "setup": {
+        "offset": 63,
+        "trust": 82,
+        "ease": 55
+      },
+      "archived": false
+    },
+    {
+      "id": "s45",
+      "number": 45,
+      "category": "玩家主动分享自己的情绪",
+      "text": "今天运气不错，开心",
+      "setup": {
+        "id": "s45",
+        "number": 45,
+        "category": "玩家主动分享自己的情绪",
+        "title": "第 45 条",
+        "lines": [
+          "今天运气不错，开心"
+        ],
+        "relation": "熟悉",
+        "emotion": "轻松",
+        "offsetMinutes": 1437,
+        "ease": 68
+      },
+      "archived": true
+    },
+    {
+      "id": "s46",
+      "number": 46,
+      "category": "玩家主动分享自己的情绪",
+      "text": "我啥也不想干，就想躺着",
+      "setup": {
+        "offset": 63,
+        "trust": 82,
+        "ease": 55
+      },
+      "archived": false
+    },
+    {
+      "id": "s47",
+      "number": 47,
+      "category": "玩家主动分享自己的情绪",
+      "text": "唉，算了，不说这个了",
+      "setup": {
+        "id": "h-drop",
+        "source": 47,
+        "text": "唉，算了，不说这个了",
+        "offset": 64,
+        "ease": 25,
+        "trust": 82,
+        "prior": "off"
+      },
+      "archived": false
+    },
+    {
+      "id": "s48",
+      "number": 48,
+      "category": "玩家主动分享自己的情绪",
+      "text": "我这几天可能没啥时间来找你了",
+      "setup": {
+        "offset": 63,
+        "trust": 82,
+        "ease": 55
+      },
+      "archived": false
+    },
+    {
+      "id": "s49",
+      "number": 49,
+      "category": "结合实际游戏状态的交流",
+      "text": "怎么还在写作业啊",
+      "setup": {
+        "id": "s49",
+        "number": 49,
+        "category": "结合实际游戏状态的交流",
+        "title": "第 49 条",
+        "lines": [
+          "怎么还在写作业啊"
+        ],
+        "relation": "熟悉",
+        "emotion": "平静",
+        "offsetMinutes": 60,
+        "ease": 48,
+        "action": "homework"
+      },
+      "archived": true
+    },
+    {
+      "id": "s50",
+      "number": 50,
+      "category": "结合实际游戏状态的交流",
+      "text": "你今天就吃这个啊？",
+      "setup": {
+        "id": "h-food",
+        "source": 50,
+        "text": "你今天就吃这个啊？",
+        "offset": 1366,
+        "ease": 52,
+        "trust": 75,
+        "action": "eat-home"
+      },
+      "archived": false
+    },
+    {
+      "id": "s51",
+      "number": 51,
+      "category": "结合实际游戏状态的交流",
+      "text": "看啥呢，这么认真",
+      "setup": {
+        "id": "s51",
+        "number": 51,
+        "category": "结合实际游戏状态的交流",
+        "title": "第 51 条",
+        "lines": [
+          "看啥呢，这么认真"
+        ],
+        "relation": "熟悉",
+        "emotion": "轻松",
+        "offsetMinutes": 1561,
+        "ease": 70,
+        "action": "read"
+      },
+      "archived": true
+    },
+    {
+      "id": "s52",
+      "number": 52,
+      "category": "结合实际游戏状态的交流",
+      "text": "外面下雨了诶",
+      "setup": {
+        "offset": 1366,
+        "trust": 82,
+        "ease": 55
+      },
+      "archived": false
+    },
+    {
+      "id": "s53",
+      "number": 53,
+      "category": "结合实际游戏状态的交流",
+      "text": "画的啥呀，给我看看呗",
+      "setup": {
+        "id": "s53",
+        "number": 53,
+        "category": "结合实际游戏状态的交流",
+        "title": "第 53 条",
+        "lines": [
+          "画的啥呀，给我看看呗"
+        ],
+        "relation": "熟悉",
+        "emotion": "平静",
+        "offsetMinutes": 146,
+        "ease": 67,
+        "action": "sketch"
+      },
+      "archived": true
+    },
+    {
+      "id": "s54",
+      "number": 54,
+      "category": "结合实际游戏状态的交流",
+      "text": "今天没跟同学一起吃饭吗",
+      "setup": {
+        "offset": 63,
+        "trust": 82,
+        "ease": 55
+      },
+      "archived": false
+    },
+    {
+      "id": "s55",
+      "number": 55,
+      "category": "结合实际游戏状态的交流",
+      "text": "想买那本书就买呗",
+      "setup": {
+        "offset": 63,
+        "trust": 82,
+        "ease": 55
+      },
+      "archived": false
+    },
+    {
+      "id": "s56",
+      "number": 56,
+      "category": "结合实际游戏状态的交流",
+      "text": "你怎么又这么晚才睡",
+      "setup": {
+        "offset": 390,
+        "trust": 82,
+        "ease": 55
+      },
+      "archived": false
+    },
+    {
+      "id": "s58",
+      "number": 58,
+      "category": "真实语境中的记忆与认知",
+      "text": "你之前不是说想买本书来着吗",
+      "setup": {
+        "offset": 63,
+        "trust": 82,
+        "ease": 55
+      },
+      "archived": false
+    },
+    {
+      "id": "s59",
+      "number": 59,
+      "category": "真实语境中的记忆与认知",
+      "text": "话说你生日是几号啊，我忘了",
+      "setup": {
+        "offset": 63,
+        "trust": 82,
+        "ease": 55
+      },
+      "archived": false
+    },
+    {
+      "id": "s60",
+      "number": 60,
+      "category": "真实语境中的记忆与认知",
+      "text": "你昨天不是去图书馆了吗",
+      "setup": {
+        "offset": 63,
+        "trust": 82,
+        "ease": 55
+      },
+      "archived": false
+    },
+    {
+      "id": "s61",
+      "number": 61,
+      "category": "真实语境中的记忆与认知",
+      "text": "我记得你跟我说过你挺喜欢猫的啊",
+      "setup": {
+        "id": "s61",
+        "number": 61,
+        "category": "真实语境中的记忆与认知",
+        "title": "第 61 条",
+        "lines": [
+          "我记得你跟我说过你挺喜欢猫的啊"
+        ],
+        "relation": "熟悉",
+        "emotion": "平静",
+        "offsetMinutes": 60,
+        "ease": 56
+      },
+      "archived": true
+    },
+    {
+      "id": "s62",
+      "number": 62,
+      "category": "真实语境中的记忆与认知",
+      "text": "你跟千夏以前关系挺好的吗",
+      "setup": {
+        "id": "s62",
+        "number": 62,
+        "category": "真实语境中的记忆与认知",
+        "title": "第 62 条",
+        "lines": [
+          "你跟千夏以前关系挺好的吗"
+        ],
+        "relation": "熟悉",
+        "emotion": "平静",
+        "offsetMinutes": 60,
+        "ease": 53,
+        "known": "old-friend-days",
+        "seed": 20261212
+      },
+      "archived": true
+    },
+    {
+      "id": "s63",
+      "number": 63,
+      "category": "真实语境中的记忆与认知",
+      "text": "千夏有没有跟你说过这事",
+      "setup": {
+        "offset": 60,
+        "trust": 82,
+        "ease": 55
+      },
+      "archived": false
+    },
+    {
+      "id": "s64",
+      "number": 64,
+      "category": "真实语境中的记忆与认知",
+      "text": "咱俩第一次聊天的时候你还记得吗",
+      "setup": {
+        "offset": 60,
+        "trust": 82,
+        "ease": 55
+      },
+      "archived": false
+    }
+  ]
+}
