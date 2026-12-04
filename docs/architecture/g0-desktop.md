@@ -6,9 +6,10 @@ G0 把**现有正式游戏**迁到桌面，不重写模拟引擎。Web 开发入
 
 源码需要 Node.js 24、npm、Git LFS。Windows x64：PowerShell 进入仓库，运行 `./desktop/build-win.ps1`。日常开发：根目录 `npm ci`，`npm --prefix desktop ci`，还原运行时 LFS 后 `npm run desktop:dev`。某些 npm 配置不会自动下载 Electron 的开发二进制；首次运行会按官方流程下载；已有 exe 的玩家不需要 Node 或网络。发布打包只取锁定的运行时和工具。
 
+- **推荐** `desktop/release/Shoujo-Unpacked-0.1.0-x64.zip`：完整解压，保留 DLL、`locales` 和 `resources`，再双击里面的 **少女计划.exe**。不需要运行自解压外壳，详见[三种发行方式](../../desktop/WINDOWS-DISTRIBUTIONS.md)。
 - `desktop/release/Shoujo-Portable-0.1.0-x64.exe`：便携启动器，自解压后运行，可能比安装版首次启动慢。便携表示免安装，不表示把存档、密钥写在 exe 旁边。
-- `desktop/release/Shoujo-Setup-0.1.0-x64.exe`：当前用户安装，无需管理员权限，不删除运行记录。两个发行形式使用同一 appId。
-- 两个都是未签名的研发版本；不要关闭系统安全保护。来自 PR 的 Actions 产物有 SHA256 清单，无更新服务，也不自动安装任何软件。
+- `desktop/release/Shoujo-Setup-0.1.0-x64.exe`：当前用户安装，无需管理员权限，不删除运行记录。三种入口共用游戏持久化规则及相同 appId。
+- 三种发行方式都是未签名的研发版本；不要关闭系统安全保护。来自 PR 的 Actions 产物有 SHA256 清单，无更新服务，也不自动安装任何软件。
 - 导入旧进度：在原版「设置 → 存档」手动导出 JSON，再在桌面版手动读取。不会查找 Chrome/Edge 的用户目录，不会自动导入旧正式存档。窗口关闭后没有后台模拟；重新打开由原有运行缓存、虚拟时钟和离线补算机制处理。
 
 ## 边界和复用
@@ -25,4 +26,4 @@ G0 把**现有正式游戏**迁到桌面，不重写模拟引擎。Web 开发入
 
 ## 验收与性能
 
-发布验收以打包的 Windows EXE 为准，不以 Node 测试、开发模式或估算帧率代替。Windows CI 保留便携包、安装包、哈希与实际报告，具体可用范围以当次报告为准。当前分支不改变 main，不宣称 Windows 虚拟机等同于 RTX 5080 Laptop。详见 [对照报告、方法与已知限制](../research/g0-desktop-validation.md)。
+发布验收以打包的 Windows EXE 为准，不以 Node 测试、开发模式或估算帧率代替。Windows CI 保留解压即玩 ZIP、自解压便携包、安装包、哈希与实际报告，具体可用范围以当次报告为准。当前分支不改变 main，不宣称 Windows 虚拟机等同于 RTX 5080 Laptop。详见 [对照报告、方法与已知限制](../research/g0-desktop-validation.md)。
