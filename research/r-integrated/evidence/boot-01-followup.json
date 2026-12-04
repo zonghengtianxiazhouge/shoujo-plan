@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "archive": {
+    "file": "shoujo-r-series-plan.zip",
+    "bytes": 164187,
+    "verifiedEntries": 21,
+    "totalEntries": 22,
+    "sha256": "8e3408cb785cfe69177a7868cccaf80145065cf6c381884433837781585d6fb2"
+  },
+  "checks": [
+    {
+      "entry": "冻结 A",
+      "command": "node --test tests/p0-offline.test.ts",
+      "chunk_id": "317bde",
+      "wall_time_seconds": 2.2594654,
+      "exit_code": 0,
+      "original_token_count": 295,
+      "output": "7dcba8e19500e06560dc995790d44dc0d766f1c0\n✔ offline day one creates a voluntary appointment that is executed during day two of the same catch-up (326.1735ms)\n✔ fractional offline credit and a capped target survive an interrupted checkpoint without doubling the allowance (1.0777ms)\n✔ legacy and explicitly program-only operating caches advance with zero provider calls and write local diaries on each elapsed date (257.3185ms)\n✔ cold model restore waits at the first midnight; refresh retains its target and the player can finish without a model (123.4106ms)\n✔ the shipped runtime reconnects before advancing, and retains that connection across a hidden tab interval (209.2869ms)\n✔ a failed provider lets later days advance with pending diaries; a timed-out day cannot commit a late response (207.794ms)\n✔ loading a manual save during offline work discards the old ticket and target, including a late reply (33.4357ms)\n✔ after closing during a provider call, the restored target reclaims only unfinished work and ignores the old result (132.707ms)\nℹ tests 8\nℹ suites 0\nℹ pass 8\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 1989.5058\n"
+    },
+    {
+      "entry": "接入 #70 后候选基线",
+      "command": "node --test tests/p0-offline.test.ts tests/desktop-renderer.test.ts",
+      "chunk_id": "1a59e7",
+      "wall_time_seconds": 2.2322744,
+      "exit_code": 0,
+      "original_token_count": 450,
+      "output": "37fbb84e32704994190f7c1d69c4393c7daa568c\n✔ 正式桌面将三种原始协议与旧版官方请求交给宿主；分页和推理参数原样保留 (11.148ms)\n✔ 桌面请求取消/超时中止宿主任务；HTTP 错误不展示供应商原文 (16.5338ms)\n✔ 桌面 IPC 缺失时不能回退网页 fetch，其他站点也不获取桌面桥 (0.6896ms)\n✔ 原生手动导出：取消不报成功，文件写入失败不显示路径和具体系统错误 (0.2975ms)\n✔ 退出等到旧操作、时间线和运行记录落盘，不产生新的正式存档 (30.8446ms)\n✔ 缓存失败不能假报退出已保存；取消退出后恢复在线时钟 (8.7683ms)\n✔ offline day one creates a voluntary appointment that is executed during day two of the same catch-up (319.8904ms)\n✔ fractional offline credit and a capped target survive an interrupted checkpoint without doubling the allowance (0.9538ms)\n✔ legacy and explicitly program-only operating caches advance with zero provider calls and write local diaries on each elapsed date (259.9152ms)\n✔ cold model restore waits at the first midnight; refresh retains its target and the player can finish without a model (129.2984ms)\n✔ the shipped runtime reconnects before advancing, and retains that connection across a hidden tab interval (217.9542ms)\n✔ a failed provider lets later days advance with pending diaries; a timed-out day cannot commit a late response (214.7322ms)\n✔ loading a manual save during offline work discards the old ticket and target, including a late reply (33.9225ms)\n✔ after closing during a provider call, the restored target reclaims only unfinished work and ignores the old result (135.6213ms)\nℹ tests 14\nℹ suites 0\nℹ pass 14\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 1965.8182\n"
+    }
+  ],
+  "provider": {
+    "realRequests": 0,
+    "classification": "controlled_fixture"
+  },
+  "historicalReplay": {
+    "command": "node tools/p0-replay.mjs --integrity-only; node tools/p1-replay.mjs",
+    "p0": "25 historical outputs checked",
+    "p1": "6 exact routes; 21 recorded calls; 23 historical outputs checked",
+    "realRequests": 0
+  }
+}

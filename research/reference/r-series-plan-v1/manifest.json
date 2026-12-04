@@ -1,0 +1,115 @@
+{
+  "package": "shoujo-r-series-plan",
+  "version": "1.0",
+  "createdOn": "2026-12-05",
+  "timeZone": "Asia/Hong_Kong",
+  "scope": "Planning plus isolated fixture-only reference; not production implementation",
+  "manifestExcludesItself": true,
+  "files": [
+    {
+      "path": "00-master-plan.md",
+      "bytes": 19232,
+      "sha256": "37f9d5201cc05b8be3ab12e4bb7f6856e2d97889f848f3aeaccbf7a842293ea2"
+    },
+    {
+      "path": "01-contracts.md",
+      "bytes": 18283,
+      "sha256": "a75b79ae7b4cb28912f276be67ff583fd0bc983366f8e65bfb64cbbec8402910"
+    },
+    {
+      "path": "02-r1-r3.md",
+      "bytes": 32875,
+      "sha256": "703d5a68a8dd5f5f650529b68621f04797c864c1a7371a3958c81078e8f92a7e"
+    },
+    {
+      "path": "03-r2-evaluation.md",
+      "bytes": 41275,
+      "sha256": "465ca06af674903c75fd741257faad6bb5e9b30f1ad40fbf16492298afa27adf"
+    },
+    {
+      "path": "04-r4-r6.md",
+      "bytes": 34676,
+      "sha256": "0327e94ca05b934d857c0f528bec241642ac56fecd219a0e6cfcf69103864273"
+    },
+    {
+      "path": "05-codex-runbook.md",
+      "bytes": 12973,
+      "sha256": "90562c99f62e70aab1d3e57f754d7ec2000199de901a952feba80c770d931724"
+    },
+    {
+      "path": "06-codex-prompt.md",
+      "bytes": 4840,
+      "sha256": "7ccd31ebc1ce87d6cdc0bad975d72b0c16aa0f94da9b6aaf09f81e758f3bfa55"
+    },
+    {
+      "path": "07-execution-board.md",
+      "bytes": 48043,
+      "sha256": "88e71a8f20a373b1853354cf684a3568ae9749a29aa864a8e670ddf45df39ac6"
+    },
+    {
+      "path": "08-reference.md",
+      "bytes": 31380,
+      "sha256": "4cc42238d59d02d0822060df6e82a224b7acfe73c3fbae787e74330bb87dccb7"
+    },
+    {
+      "path": "README.md",
+      "bytes": 3361,
+      "sha256": "02bc4e2e6146b3700e0a416c77ab7f4580cebe0a99a363da4822fc717b173af1"
+    },
+    {
+      "path": "SOURCES.md",
+      "bytes": 18791,
+      "sha256": "21a962ff804f62d7f20846fe70acdbd95fdbfee7fcd3f2461ae7210c7dda8322"
+    },
+    {
+      "path": "acceptance-cases.json",
+      "bytes": 54736,
+      "sha256": "03db9ba326afb52d205dc66479f2587bbb66e548b0272d149cab2942b2120aa0"
+    },
+    {
+      "path": "backlog.json",
+      "bytes": 27414,
+      "sha256": "913fd8b125a3e5c2cf035ecdfd73e31503f04129f3511a6fc92fa522ea51cf77"
+    },
+    {
+      "path": "baseline-lock.json",
+      "bytes": 5811,
+      "sha256": "b4be9a0b80a634bb64955e323b8328966f033cf4256874c369b9c4644fc8868b"
+    },
+    {
+      "path": "decision-log.md",
+      "bytes": 2359,
+      "sha256": "316ceb978aedba8bbf0c9f79d3cd1c6f529210940cd5b421ec2dc3c73dd19526"
+    },
+    {
+      "path": "evidence/page-readback.json",
+      "bytes": 2475,
+      "sha256": "ce40886683149ab0db5ceaef4fd715222d54b77192cc27c2eaaaee1c6fdea486"
+    },
+    {
+      "path": "evidence/plan-structure-check.json",
+      "bytes": 476,
+      "sha256": "e9f0b453a6a4a9aeffabfa4939408ca2342e41e3cee82a997d1ab0c1174e9477"
+    },
+    {
+      "path": "reference/README.md",
+      "bytes": 4157,
+      "sha256": "a6e90f1d507b00d9e834c257f7be02fd0b1845dc412d652243101d672f674660"
+    },
+    {
+      "path": "reference/demo-result.json",
+      "bytes": 5300,
+      "sha256": "605b770d1aea09dd7636cbe0c7515b4a773a80d268e8a4e6f5d8a4aefd3a6123"
+    },
+    {
+      "path": "reference/demo.mjs",
+      "bytes": 21699,
+      "sha256": "d8eae4c141c7fc6017a1e33a59a60cd139baa7b2c539d98fdd504210711fb33a"
+    },
+    {
+      "path": "space-index.json",
+      "bytes": 2491,
+      "sha256": "4662fcc4695d56dbeb577b4e0b6618ed441b7e049959d83566ce983c9ae94b37"
+    }
+  ]
+}

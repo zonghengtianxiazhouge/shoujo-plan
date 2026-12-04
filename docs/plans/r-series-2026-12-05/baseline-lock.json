@@ -1,0 +1,358 @@
+{
+  "schemaVersion": 1,
+  "repository": "zonghengtianxiazhouge/shoujo-plan",
+  "checkedOn": "2026-12-05",
+  "timeZone": "Asia/Hong_Kong",
+  "refreshRequired": false,
+  "planningBaseline": {
+    "main": {
+      "branch": "main",
+      "state": "observed_default_branch_head",
+      "sha": "7dcba8e19500e06560dc995790d44dc0d766f1c0",
+      "commitUrl": "https://github.com/zonghengtianxiazhouge/shoujo-plan/commit/7dcba8e19500e06560dc995790d44dc0d766f1c0",
+      "observedFrom": "默认分支末次提交为合并 #68；同时核对该提交和 #68 merged 状态。"
+    },
+    "pullRequests": [
+      {
+        "number": 56,
+        "state": "open",
+        "merged": false,
+        "baseBranch": "main",
+        "baseSha": "fe82172cf88da7cb09325fc1068ff4a3626d049e",
+        "headBranch": "codex/r1-1-subjective-appraisal",
+        "headSha": "ba36d22826d6e6f2dc717706d815904105ca21d5",
+        "headCommitUrl": "https://github.com/zonghengtianxiazhouge/shoujo-plan/commit/ba36d22826d6e6f2dc717706d815904105ca21d5",
+        "usage": "R1.1 本人信念与主观评价试验"
+      },
+      {
+        "number": 59,
+        "state": "open",
+        "merged": false,
+        "baseBranch": "main",
+        "baseSha": "07ed6b017af31d3ca3dfedfb27340a9e7a85f43d",
+        "headBranch": "codex/r3-autonomous-life",
+        "headSha": "d22df31427cff6aec3c8cd3f07a754606f5db426",
+        "headCommitUrl": "https://github.com/zonghengtianxiazhouge/shoujo-plan/commit/d22df31427cff6aec3c8cd3f07a754606f5db426",
+        "usage": "R3 四人自主生活 v2、注意与独立社交试验"
+      },
+      {
+        "number": 60,
+        "state": "open",
+        "merged": false,
+        "baseBranch": "main",
+        "baseSha": "07ed6b017af31d3ca3dfedfb27340a9e7a85f43d",
+        "headBranch": "codex/r2-3-persona-card",
+        "headSha": "1e2fdddbd7e757d41f4ffd723d5f488d8b5e8fda",
+        "headCommitUrl": "https://github.com/zonghengtianxiazhouge/shoujo-plan/commit/1e2fdddbd7e757d41f4ffd723d5f488d8b5e8fda",
+        "usage": "R2.3 结构化卡、每世界版本及审查试验"
+      },
+      {
+        "number": 71,
+        "state": "open",
+        "merged": false,
+        "baseBranch": "main",
+        "baseSha": "7dcba8e19500e06560dc995790d44dc0d766f1c0",
+        "headBranch": "codex/mio-narrative-card",
+        "headSha": "41f0551bdd49430228e930f4f10c1525a3b61ed0",
+        "headCommitUrl": "https://github.com/zonghengtianxiazhouge/shoujo-plan/commit/41f0551bdd49430228e930f4f10c1525a3b61ed0",
+        "usage": "联网澪完整自然正文及隔离的图书馆实验"
+      }
+    ],
+    "additionalReferences": [
+      {
+        "number": 55,
+        "headSha": "97c4c50b034f973e05265e704e233b46b2454b64",
+        "state": "open",
+        "merged": false,
+        "usage": "历史审计及旧编号，工程编号以 #59 明示的归并为准。"
+      },
+      {
+        "number": 62,
+        "headSha": "41af5dff9558e315ccf82d450450a642a427abba",
+        "state": "open",
+        "merged": false,
+        "usage": "独立 R2 表达研究，须核对真实入口。"
+      },
+      {
+        "number": 63,
+        "headSha": "18185a590834abf0f20e2e7495a915edb59a11a9",
+        "state": "open",
+        "merged": false,
+        "usage": "R2.5 评测设计与历史研究。"
+      },
+      {
+        "number": 64,
+        "headSha": "0716164adc08b8318f5fc2252434dfb6c8854485",
+        "state": "open",
+        "merged": false,
+        "usage": "独立 R2 表达研究，须核对真实入口。"
+      },
+      {
+        "number": 65,
+        "headSha": "4bfb7da27ce8ed6472784d8c4b84d5fee546bc5c",
+        "state": "open",
+        "merged": false,
+        "usage": "独立 R2 表达研究，须核对真实入口。"
+      },
+      {
+        "number": 66,
+        "headSha": "b640c43e57c9fc57410775b95e8ebbaf157a92b5",
+        "state": "open",
+        "merged": false,
+        "usage": "独立 R2 表达研究，须核对真实入口。"
+      },
+      {
+        "number": 67,
+        "headSha": "68bccf0a19fbb942a8787ae5068b1187d2c3f6e5",
+        "state": "open",
+        "merged": false,
+        "usage": "独立 R2 表达研究，须核对真实入口。"
+      },
+      {
+        "number": 68,
+        "headSha": "33ce41e738a8318b6c0085e73096a9787c7adb9b",
+        "state": "closed",
+        "merged": true,
+        "mergeCommitSha": "7dcba8e19500e06560dc995790d44dc0d766f1c0",
+        "usage": "正式四人 3D 观察页，合并提交是本次 main。"
+      },
+      {
+        "number": 69,
+        "headSha": "260b2e0e1c4fab1fc8eb0666ac3882b80eae0f5a",
+        "state": "open",
+        "merged": false,
+        "usage": "独立 R2 表达研究，须核对真实入口。"
+      },
+      {
+        "number": 70,
+        "headSha": "5f8893ee08cac2be3d8548adcd710ea22fbc11e2",
+        "state": "open",
+        "merged": false,
+        "usage": "Electron 桌面客户端独立工作。"
+      }
+    ]
+  },
+  "executionBaseline": {
+    "checkedOn": "2026-12-05",
+    "timeZone": "Asia/Hong_Kong",
+    "branch": "codex/r-series-integration",
+    "checkoutAtRefresh": "37fbb84e32704994190f7c1d69c4393c7daa568c",
+    "main": {
+      "branch": "main",
+      "sha": "3b73e1998fbb7baef7ccd3f2c9164487f1ca0e6c",
+      "incorporatedPR": 70
+    },
+    "trackedPRs": [
+      {
+        "number": 55,
+        "state": "open",
+        "merged": false,
+        "baseBranch": "main",
+        "reportedBaseSha": "fe82172cf88da7cb09325fc1068ff4a3626d049e",
+        "headBranch": "chat/design-conformance-research-roadmap-20261204",
+        "headSha": "97c4c50b034f973e05265e704e233b46b2454b64",
+        "mergeBaseWithExecutionMain": null,
+        "actualMergeCommit": null
+      },
+      {
+        "number": 56,
+        "state": "open",
+        "merged": false,
+        "baseBranch": "main",
+        "reportedBaseSha": "fe82172cf88da7cb09325fc1068ff4a3626d049e",
+        "headBranch": "codex/r1-1-subjective-appraisal",
+        "headSha": "ba36d22826d6e6f2dc717706d815904105ca21d5",
+        "mergeBaseWithExecutionMain": "fe82172cf88da7cb09325fc1068ff4a3626d049e",
+        "actualMergeCommit": null
+      },
+      {
+        "number": 59,
+        "state": "open",
+        "merged": false,
+        "baseBranch": "main",
+        "reportedBaseSha": "07ed6b017af31d3ca3dfedfb27340a9e7a85f43d",
+        "headBranch": "codex/r3-autonomous-life",
+        "headSha": "d22df31427cff6aec3c8cd3f07a754606f5db426",
+        "mergeBaseWithExecutionMain": "07ed6b017af31d3ca3dfedfb27340a9e7a85f43d",
+        "actualMergeCommit": null
+      },
+      {
+        "number": 60,
+        "state": "open",
+        "merged": false,
+        "baseBranch": "main",
+        "reportedBaseSha": "07ed6b017af31d3ca3dfedfb27340a9e7a85f43d",
+        "headBranch": "codex/r2-3-persona-card",
+        "headSha": "1e2fdddbd7e757d41f4ffd723d5f488d8b5e8fda",
+        "mergeBaseWithExecutionMain": "07ed6b017af31d3ca3dfedfb27340a9e7a85f43d",
+        "actualMergeCommit": null
+      },
+      {
+        "number": 62,
+        "state": "open",
+        "merged": false,
+        "baseBranch": "codex/r2-3-persona-card",
+        "reportedBaseSha": "1e2fdddbd7e757d41f4ffd723d5f488d8b5e8fda",
+        "headBranch": "codex/r2-4-natural-expression",
+        "headSha": "41af5dff9558e315ccf82d450450a642a427abba",
+        "mergeBaseWithExecutionMain": null,
+        "actualMergeCommit": null
+      },
+      {
+        "number": 63,
+        "state": "open",
+        "merged": false,
+        "baseBranch": "main",
+        "reportedBaseSha": "07ed6b017af31d3ca3dfedfb27340a9e7a85f43d",
+        "headBranch": "codex/r25-expression-reconstruction-research",
+        "headSha": "18185a590834abf0f20e2e7495a915edb59a11a9",
+        "mergeBaseWithExecutionMain": null,
+        "actualMergeCommit": null
+      },
+      {
+        "number": 64,
+        "state": "open",
+        "merged": false,
+        "baseBranch": "main",
+        "reportedBaseSha": "07ed6b017af31d3ca3dfedfb27340a9e7a85f43d",
+        "headBranch": "codex/r2-5-shadow-study",
+        "headSha": "0716164adc08b8318f5fc2252434dfb6c8854485",
+        "mergeBaseWithExecutionMain": null,
+        "actualMergeCommit": null
+      },
+      {
+        "number": 65,
+        "state": "open",
+        "merged": false,
+        "baseBranch": "main",
+        "reportedBaseSha": "07ed6b017af31d3ca3dfedfb27340a9e7a85f43d",
+        "headBranch": "codex/r2-5b-natural-conversation",
+        "headSha": "4bfb7da27ce8ed6472784d8c4b84d5fee546bc5c",
+        "mergeBaseWithExecutionMain": null,
+        "actualMergeCommit": null
+      },
+      {
+        "number": 66,
+        "state": "open",
+        "merged": false,
+        "baseBranch": "main",
+        "reportedBaseSha": "07ed6b017af31d3ca3dfedfb27340a9e7a85f43d",
+        "headBranch": "codex/r2-6-language-research",
+        "headSha": "b640c43e57c9fc57410775b95e8ebbaf157a92b5",
+        "mergeBaseWithExecutionMain": null,
+        "actualMergeCommit": null
+      },
+      {
+        "number": 67,
+        "state": "open",
+        "merged": false,
+        "baseBranch": "main",
+        "reportedBaseSha": "07ed6b017af31d3ca3dfedfb27340a9e7a85f43d",
+        "headBranch": "codex/r2-final-expression",
+        "headSha": "68bccf0a19fbb942a8787ae5068b1187d2c3f6e5",
+        "mergeBaseWithExecutionMain": null,
+        "actualMergeCommit": null
+      },
+      {
+        "number": 68,
+        "state": "closed",
+        "merged": true,
+        "baseBranch": "main",
+        "reportedBaseSha": "07ed6b017af31d3ca3dfedfb27340a9e7a85f43d",
+        "headBranch": "codex/integrate-four-character-3d",
+        "headSha": "33ce41e738a8318b6c0085e73096a9787c7adb9b",
+        "mergeBaseWithExecutionMain": null,
+        "actualMergeCommit": "7dcba8e19500e06560dc995790d44dc0d766f1c0"
+      },
+      {
+        "number": 69,
+        "state": "open",
+        "merged": false,
+        "baseBranch": "main",
+        "reportedBaseSha": "7dcba8e19500e06560dc995790d44dc0d766f1c0",
+        "headBranch": "codex/r2-polish",
+        "headSha": "260b2e0e1c4fab1fc8eb0666ac3882b80eae0f5a",
+        "mergeBaseWithExecutionMain": null,
+        "actualMergeCommit": null
+      },
+      {
+        "number": 70,
+        "state": "closed",
+        "merged": true,
+        "baseBranch": "main",
+        "reportedBaseSha": "7dcba8e19500e06560dc995790d44dc0d766f1c0",
+        "headBranch": "codex/g0-electron",
+        "headSha": "8df58a37feec57cff5ac0020c4aefb4c5a996980",
+        "mergeBaseWithExecutionMain": null,
+        "actualMergeCommit": "3b73e1998fbb7baef7ccd3f2c9164487f1ca0e6c"
+      },
+      {
+        "number": 71,
+        "state": "open",
+        "merged": false,
+        "baseBranch": "main",
+        "reportedBaseSha": "7dcba8e19500e06560dc995790d44dc0d766f1c0",
+        "headBranch": "codex/mio-narrative-card",
+        "headSha": "41f0551bdd49430228e930f4f10c1525a3b61ed0",
+        "mergeBaseWithExecutionMain": "7dcba8e19500e06560dc995790d44dc0d766f1c0",
+        "actualMergeCommit": null
+      },
+      {
+        "number": 73,
+        "state": "open",
+        "merged": false,
+        "baseBranch": "main",
+        "reportedBaseSha": "3b73e1998fbb7baef7ccd3f2c9164487f1ca0e6c",
+        "headBranch": "codex/electron-project-cleanup",
+        "headSha": "1d4571e2c023760bc1f54bed479aaeb597d272ce",
+        "mergeBaseWithExecutionMain": null,
+        "actualMergeCommit": null
+      }
+    ],
+    "arms": {
+      "A": {
+        "sha": "7dcba8e19500e06560dc995790d44dc0d766f1c0",
+        "entry": "officialTown()",
+        "status": "frozen"
+      },
+      "B": {
+        "sha": "41f0551bdd49430228e930f4f10c1525a3b61ed0",
+        "entry": "officialTown() (free narrative card)",
+        "status": "frozen"
+      },
+      "C": {
+        "sha": null,
+        "candidateBase": "3b73e1998fbb7baef7ccd3f2c9164487f1ca0e6c",
+        "status": "not_frozen"
+      },
+      "sixLineDiagnostic": {
+        "sha": "41f0551bdd49430228e930f4f10c1525a3b61ed0",
+        "entry": "officialTown({narrativeReadCandidate:true})",
+        "eligibleAsMainArm": false
+      }
+    },
+    "drift": {
+      "from": "7dcba8e19500e06560dc995790d44dc0d766f1c0",
+      "to": "3b73e1998fbb7baef7ccd3f2c9164487f1ca0e6c",
+      "sourceChanges": [
+        "#70 Electron 正式壳、模型原生中转、存档对话及打包",
+        "尚未合并 #71 或 #56/#59/#60；不随 G0 将自由卡或研究逻辑设为默认"
+      ],
+      "decision": "实现分支接入新 main，冻结 A 与 B 继续作为计划对照；接真实传输需走 G0 原权限，不从渲染器绕行。"
+    },
+    "sourcePackage": {
+      "version": "1.0",
+      "verifiedEntries": 21,
+      "zipEntries": 22,
+      "zipSha256": "8e3408cb785cfe69177a7868cccaf80145065cf6c381884433837781585d6fb2",
+      "canonical": "research/reference/r-series-plan-v1/"
+    }
+  },
+  "refreshInstructions": [
+    "BOOT-01 在有仓库权限的实际执行环境获取最新默认分支、引用的 PR head/base、open/closed/merged、合并提交和仓库内容。",
+    "记录执行日期、时区、本机 checkout SHA、选用的基准/候选及三方差异到 executionBaseline；planningBaseline 留存不覆盖。",
+    "baseSha 是 GitHub PR 在本次读取时返回的 base 信息，不能代替本地 merge-base。仅凭 head 不同也不能认定功能缺失。核验当前主线入口、功能开关、存档规则与所需测试。",
+    "先复现正常自由对白、隔离邀约、旧协议/旧存档及旧 program/model 恢复。测试执行、付费模型、真人独立评读分别留证。"
+  ],
+  "verificationScope": "本次核对的是 GitHub 只读元数据与固定源码。已有作者报告单列，不作为本次执行结果。"
+}

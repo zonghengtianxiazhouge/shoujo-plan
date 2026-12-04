@@ -11,7 +11,7 @@
 | #59 R3 v2 `d22df31` | `officialTown({r3:[…]})`，`asakura-town.v1.r3-v2-*` 区分消融及存档；`node tools/build-r3.mjs`。 | 采用实际生活、意愿及社交接点，不移植旧镇总入口或开发注入。 |
 | #60 R2.3 `1e2fddd` | `personaTown(variant, appraisal)`，`persona-v2.revisions`，从冻结种子和审批恢复；独立构建 `dist/r23/index.html`。 | 参考作者数据权限和演化审计；#71 自然原文优先。 |
 
-PR 详情接口的 `reportedBaseSha` 与当前目标分支尖端不是同一个概念，分别记录。#62 基于 #60，不在 main；#68 已合，#70 的 Electron 保持另线。来源及 SHA 见 [execution-baseline.json](execution-baseline.json)。官方 ZIP 尚未取得，执行记录不覆盖规划基线原件。
+PR 详情接口的 `reportedBaseSha` 与当前目标分支尖端不是同一个概念，另外记录实际 merge-base。#62 基于 #60，不在 main；#68 已合。开工后 #70 的 Electron 合入 main，执行分支已跟进 `3b73e19`，新模型历史需通过原宿主，不旁路 IPC；A/B 冻结仍为原样。来源、两个时间点和规划原件见 [baseline-lock.json](baseline-lock.json)。[初始核对](execution-baseline.json) 仅保留首次所见，不用于当前 checkout。
 
 ## #55 原审计：29 个编号均保留
 
@@ -53,7 +53,7 @@ PR 详情接口的 `reportedBaseSha` 与当前目标分支尖端不是同一个�
 
 - 冻结 A 5 项定向测试，B/专项共 14 项。#71 本机原试玩的四对“已接受/已履约”文件在普通入口恢复，复核整份既有快照、原话和预约事实。原始文件路径、版本和完整性校验见 [BOOT-01 实跑](../../../research/r-integrated/evidence/boot-01.json)。
 - C、冻结开发/留出分组、真实模型、真人和独立签收未运行。未预登记真实机会，因此 BOOT-01 没有新增要上传的真实请求/原稿；既有档案只记录复验结果，不发布存档正文。
-- 原资料页可读，ZIP 链接只回到未登录页。取得 ZIP 后先按 `manifest.json` 验全部文件，再将其 `planningBaseline` 原样保留、合入已核对的 `executionBaseline`，补齐进度和验收索引。
+- 所有者提供的 ZIP 与资料页 SHA-256 相符；清单中的 21 文件全匹配。原件保存在 [固定档](../../../research/reference/r-series-plan-v1/README.md)。旧 program/model 前台恢复和 #70 宿主路由复验见 [补验原始输出](../../../research/r-integrated/evidence/boot-01-followup.json)。
 
 ## 所有者追加：长对话与四层记忆
 

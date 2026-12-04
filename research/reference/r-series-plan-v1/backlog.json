@@ -1,0 +1,912 @@
+{
+  "kind": "implementation_backlog",
+  "schema_version": "1.0",
+  "plan_version": "1.0",
+  "task_count": 22,
+  "state_at_delivery": "planned",
+  "statement": "这是实施与验收清单。任何目标、示例或资料锚点都不构成本次真人、模型、生产游戏或发布证据。",
+  "case_catalog": "acceptance-cases.json",
+  "source_documents": [
+    "00-master-plan.md",
+    "01-contracts.md",
+    "02-r1-r3.md",
+    "03-r2-evaluation.md",
+    "04-r4-r6.md",
+    "05-codex-runbook.md"
+  ],
+  "dependency_policy": {
+    "meaning": "depends_on 表示实现/验证所需上游接口和已证实的工程前置；上游缺少真人票、模型额度或独立签收时，可继续无依赖工作与隔离候选。不得让未验证的假设直接控制正式世界。",
+    "final_gate": "R6-05拥有所有其余节点的传递依赖；完整accepted必须对应全部适用效果证据、本人的真实体验及Dot独立审查。可选群体验证不阻塞个人版本。",
+    "promotion": "该任务所适用门与关联用例对应的维度取交集。同一用例可跨多任务，不把下游产品人评分派为上游纯工程前置。",
+    "states": "五维初值遵循05。planned、not_run、not_started和带理由的not_applicable均不等于passed/accepted。",
+    "budget": "R6-01先建根账，R6-04完善预算与性能；所有请求依既有授权，超额或无额度转离线工作。",
+    "case_application": {
+      "unit": "task_id + acceptance_id + gate + code_sha",
+      "rule": "共享用例在早期任务只检查其拥有的实现片段与已有上游契约；完整链路由R6-05重跑。不能把同一用例在早期局部通过写成全局通过，也不能把尚未实现的下游作为早期任务的循环前置。",
+      "final": "最终 accepted 需全部核心用例在完整候选的适用维度通过；只有明确 optional_human_expansion 的人群扩验可不参与个人版本签收。"
+    }
+  },
+  "tasks": [
+    {
+      "id": "BOOT-01",
+      "title": "核实版本、原入口和旧审计缺口",
+      "depends_on": [],
+      "implementation_logic": [
+        "核对 main、各研究 PR 与工作树",
+        "原样保留规划基线，另建执行基线",
+        "映射原29项并复现旧入口。"
+      ],
+      "deliverables": [
+        "两套基线与开关映射",
+        "旧审计ID到任务/另线的登记",
+        "独立证据目录和冻结模板"
+      ],
+      "acceptance_ids": [
+        "AC-01",
+        "AC-31",
+        "AC-32",
+        "AC-39"
+      ],
+      "applicable_gates": {
+        "engineering": true,
+        "model": false,
+        "human": false,
+        "review": true
+      },
+      "not_applicable_reasons": {
+        "model": "无新演员行为；真实模型效果由后续模块测量。",
+        "human": "基线锁与映射属工程文档，不产生可评玩的新体验。"
+      },
+      "initial": {
+        "implementation": "planned",
+        "engineering": "not_run",
+        "model": "not_applicable",
+        "human": "not_applicable",
+        "review": "not_started"
+      }
+    },
+    {
+      "id": "R6-01",
+      "title": "建立证据快照、业务键与事务追踪骨架",
+      "depends_on": [
+        "BOOT-01"
+      ],
+      "implementation_logic": [
+        "在现有引擎接入分支继承、角色可知时刻/游标、因果根、业务幂等和强承诺的持久化条件",
+        "先查成功键再验证新票。"
+      ],
+      "deliverables": [
+        "版本化快照、证据与事务契约",
+        "原子提交/崩溃重放夹具",
+        "运行清单与阶段预算根账"
+      ],
+      "acceptance_ids": [
+        "AC-02",
+        "AC-08",
+        "AC-14",
+        "AC-28",
+        "AC-30"
+      ],
+      "applicable_gates": {
+        "engineering": true,
+        "model": false,
+        "human": false,
+        "review": true
+      },
+      "not_applicable_reasons": {
+        "model": "此切片用确定性和故障重放验证，实际模型覆盖在R6-04/05。",
+        "human": "此切片无独立语言或行为展示，正式入口体验另验。"
+      },
+      "initial": {
+        "implementation": "planned",
+        "engineering": "not_run",
+        "model": "not_applicable",
+        "human": "not_applicable",
+        "review": "not_started"
+      }
+    },
+    {
+      "id": "R2-01",
+      "title": "恢复完整的本人实听分句与有出处近聊",
+      "depends_on": [
+        "R6-01"
+      ],
+      "implementation_logic": [
+        "从原 turn/收听/送达构建说者、实听时刻、精确引用和语义片段",
+        "当前可知分句完整保留，旧近聊按权限/预算选段。"
+      ],
+      "deliverables": [
+        "兼容已有Frame与旧档的角色视图",
+        "跨日/截断/误归属及越权回归",
+        "原始与编译输入差异表"
+      ],
+      "acceptance_ids": [
+        "AC-02",
+        "AC-03",
+        "AC-04",
+        "AC-28"
+      ],
+      "applicable_gates": {
+        "engineering": true,
+        "model": false,
+        "human": false,
+        "review": true
+      },
+      "not_applicable_reasons": {
+        "model": "输入契约使用可复现回包测；对语言的最终影响在R2-04验。",
+        "human": "原件/投影按可核验权限做判定，不用喜好投票。"
+      },
+      "initial": {
+        "implementation": "planned",
+        "engineering": "not_run",
+        "model": "not_applicable",
+        "human": "not_applicable",
+        "review": "not_started"
+      }
+    },
+    {
+      "id": "R2-02",
+      "title": "由同一有效人格编译多种角色视图",
+      "depends_on": [
+        "R2-01"
+      ],
+      "implementation_logic": [
+        "以本人/时间线/时刻选择所有者V1.0和批准修订，将状态、关系、目标与知识投影到对白、主动社交、日记和反思",
+        "每处保留来源和任务权限。"
+      ],
+      "deliverables": [
+        "版本化有效档案和视图哈希",
+        "作者保护段、日末冻结、另一人物隔离回归"
+      ],
+      "acceptance_ids": [
+        "AC-04",
+        "AC-05",
+        "AC-06"
+      ],
+      "applicable_gates": {
+        "engineering": true,
+        "model": false,
+        "human": false,
+        "review": true
+      },
+      "not_applicable_reasons": {
+        "model": "此处固定输入和版本；真实文体由R2-03/04检验。",
+        "human": "编译一致性由程序和来源校验，个人文体签收在R2-04。"
+      },
+      "initial": {
+        "implementation": "planned",
+        "engineering": "not_run",
+        "model": "not_applicable",
+        "human": "not_applicable",
+        "review": "not_started"
+      }
+    },
+    {
+      "id": "R1-01",
+      "title": "统一本人事件解释、评价及一次性结算",
+      "depends_on": [
+        "R6-01"
+      ],
+      "implementation_logic": [
+        "将真来话和生活事件映射到本人已获知的片段与当时状态",
+        "复用既有评价/数值规则，用独立入站业务键结算一次。"
+      ],
+      "deliverables": [
+        "带引用和本人生效时间的评价记录",
+        "混合感受/听错/重复事件控制与重放"
+      ],
+      "acceptance_ids": [
+        "AC-08",
+        "AC-09",
+        "AC-10"
+      ],
+      "applicable_gates": {
+        "engineering": true,
+        "model": false,
+        "human": false,
+        "review": true
+      },
+      "not_applicable_reasons": {
+        "model": "先用冻结解释隔离确定性结算；真实理解器在R1-02验。",
+        "human": "因果与唯一写入有客观真值，个人体验在R1-02验。"
+      },
+      "initial": {
+        "implementation": "planned",
+        "engineering": "not_run",
+        "model": "not_applicable",
+        "human": "not_applicable",
+        "review": "not_started"
+      }
+    },
+    {
+      "id": "R1-02",
+      "title": "接回有限模型理解、证据与程序回执",
+      "depends_on": [
+        "R1-01",
+        "R2-01"
+      ],
+      "implementation_logic": [
+        "L0覆盖熟悉事件，复杂或歧义来话可用受限模型候选",
+        "验证依据、主体和认知范围，接回真实世界回执，技术降级标来源。"
+      ],
+      "deliverables": [
+        "固定理解/端到端两类对照",
+        "按权限核对的判断及独立实玩/复核材料"
+      ],
+      "acceptance_ids": [
+        "AC-09",
+        "AC-10",
+        "AC-11",
+        "AC-12",
+        "AC-38"
+      ],
+      "applicable_gates": {
+        "engineering": true,
+        "model": true,
+        "human": true,
+        "review": true
+      },
+      "not_applicable_reasons": {},
+      "initial": {
+        "implementation": "planned",
+        "engineering": "not_run",
+        "model": "not_run",
+        "human": "not_run",
+        "review": "not_started"
+      }
+    },
+    {
+      "id": "R3-01",
+      "title": "把自愿决定、排程和强承诺连为一次交付",
+      "depends_on": [
+        "R1-02",
+        "R2-02",
+        "R6-01"
+      ],
+      "implementation_logic": [
+        "用程序签发意向信封",
+        "分开意愿、能力、时段、参与者和回复",
+        "核对三路语义后持久提交，先贯通单人图书馆全生命周期。"
+      ],
+      "deliverables": [
+        "自由对白与约定协议",
+        "能力/占用和恢复适配",
+        "同句换回执及失败注入证据"
+      ],
+      "acceptance_ids": [
+        "AC-08",
+        "AC-10",
+        "AC-11",
+        "AC-12",
+        "AC-13",
+        "AC-14",
+        "AC-15"
+      ],
+      "applicable_gates": {
+        "engineering": true,
+        "model": true,
+        "human": false,
+        "review": true
+      },
+      "not_applicable_reasons": {
+        "human": "本切片验证通路，角色声音及多人体验分别在R2-04/R3-04签收。"
+      },
+      "initial": {
+        "implementation": "planned",
+        "engineering": "not_run",
+        "model": "not_run",
+        "human": "not_applicable",
+        "review": "not_started"
+      }
+    },
+    {
+      "id": "R2-03",
+      "title": "接入自由对白、主动静默与本人日记",
+      "depends_on": [
+        "R2-02",
+        "R3-01"
+      ],
+      "implementation_logic": [
+        "同次生成自然原话与受限侧车，风险由入站/正文/侧车任一路触发",
+        "日记用日末有效版本和当日可知资料。错误最多一次有据修复。"
+      ],
+      "deliverables": [
+        "真实引擎表达/日记适配",
+        "文字/3D实送、合法沉默、日记回放、模型与程序来源对照"
+      ],
+      "acceptance_ids": [
+        "AC-05",
+        "AC-06",
+        "AC-07",
+        "AC-11",
+        "AC-12",
+        "AC-16",
+        "AC-34"
+      ],
+      "applicable_gates": {
+        "engineering": true,
+        "model": true,
+        "human": false,
+        "review": true
+      },
+      "not_applicable_reasons": {
+        "human": "语言质量统一在R2-04的个人盲测签收，不在本切片重复收票。"
+      },
+      "initial": {
+        "implementation": "planned",
+        "engineering": "not_run",
+        "model": "not_run",
+        "human": "not_applicable",
+        "review": "not_started"
+      }
+    },
+    {
+      "id": "R2-04",
+      "title": "冻结旧版、新卡、整合候选并验收个人体验",
+      "depends_on": [
+        "R2-03"
+      ],
+      "implementation_logic": [
+        "配对同状态、同模型，检查实际演员输入",
+        "冻结开发/留出/挑战和分母，运行长聊，交所有者匿名体验，不用模型票替代。"
+      ],
+      "deliverables": [
+        "三臂冻结清单、逐机会与延迟/成本报告",
+        "24个个人配对情境/轨迹原票",
+        "可选独立/群体验证与Space完整对白"
+      ],
+      "acceptance_ids": [
+        "AC-06",
+        "AC-07",
+        "AC-30",
+        "AC-31",
+        "AC-32",
+        "AC-33",
+        "AC-34",
+        "AC-35",
+        "AC-36",
+        "AC-38",
+        "AC-39"
+      ],
+      "applicable_gates": {
+        "engineering": true,
+        "model": true,
+        "human": true,
+        "review": true
+      },
+      "not_applicable_reasons": {},
+      "initial": {
+        "implementation": "planned",
+        "engineering": "not_run",
+        "model": "not_run",
+        "human": "not_run",
+        "review": "not_started"
+      }
+    },
+    {
+      "id": "R3-02",
+      "title": "让四人依需求、注意和目标独立选择行动",
+      "depends_on": [
+        "R6-01",
+        "R1-01"
+      ],
+      "implementation_logic": [
+        "复用生活动作、场地与原需求",
+        "将注意项和意愿置于各人局部状态，保留可中断目标和同刻唤醒对照，L0无需模型也能运转。"
+      ],
+      "deliverables": [
+        "L0需求/注意/意愿选择机制",
+        "四人未干预选择、动机和实际后果对照"
+      ],
+      "acceptance_ids": [
+        "AC-07",
+        "AC-17",
+        "AC-19",
+        "AC-29",
+        "AC-40"
+      ],
+      "applicable_gates": {
+        "engineering": true,
+        "model": false,
+        "human": false,
+        "review": true
+      },
+      "not_applicable_reasons": {
+        "model": "程序生活和同刻控制先单测；模型干预效果由R3-04/R6-04验证。",
+        "human": "能动性体验收口在R3-04，切片不以观感替代程序因果。"
+      },
+      "initial": {
+        "implementation": "planned",
+        "engineering": "not_run",
+        "model": "not_applicable",
+        "human": "not_applicable",
+        "review": "not_started"
+      }
+    },
+    {
+      "id": "R3-03",
+      "title": "多人自主社交、方向关系与约定变更",
+      "depends_on": [
+        "R3-01",
+        "R3-02"
+      ],
+      "implementation_logic": [
+        "双向知情、邀请、独立选择和占用分别登记",
+        "改期/撤回/失约/中断由各自获知及实际结果驱动，维护方向关系。"
+      ],
+      "deliverables": [
+        "非主角二人社交",
+        "带版本的改约/通知/恢复",
+        "有无实际相处及不同方向的结果"
+      ],
+      "acceptance_ids": [
+        "AC-13",
+        "AC-15",
+        "AC-18",
+        "AC-19"
+      ],
+      "applicable_gates": {
+        "engineering": true,
+        "model": true,
+        "human": false,
+        "review": true
+      },
+      "not_applicable_reasons": {
+        "human": "玩家读整段生活与人物关系在R3-04统一完成。"
+      },
+      "initial": {
+        "implementation": "planned",
+        "engineering": "not_run",
+        "model": "not_run",
+        "human": "not_applicable",
+        "review": "not_started"
+      }
+    },
+    {
+      "id": "R3-04",
+      "title": "验证四人无干预生活与受限模型的行为效应",
+      "depends_on": [
+        "R3-02",
+        "R3-03",
+        "R1-02"
+      ],
+      "implementation_logic": [
+        "用相同种子、唤醒、可行性配对正式/R3程序/受限模型",
+        "记录意愿、选择、开始、完成、反悔/未发生，并由真人读完整轨迹。"
+      ],
+      "deliverables": [
+        "无人/有限帮助/日程冲突轨迹",
+        "同刻及单因素对照",
+        "模型实用量与所有者匿名效果判读"
+      ],
+      "acceptance_ids": [
+        "AC-15",
+        "AC-16",
+        "AC-17",
+        "AC-18",
+        "AC-19",
+        "AC-22",
+        "AC-37",
+        "AC-38"
+      ],
+      "applicable_gates": {
+        "engineering": true,
+        "model": true,
+        "human": true,
+        "review": true
+      },
+      "not_applicable_reasons": {},
+      "initial": {
+        "implementation": "planned",
+        "engineering": "not_run",
+        "model": "not_run",
+        "human": "not_run",
+        "review": "not_started"
+      }
+    },
+    {
+      "id": "R4-01",
+      "title": "建立角色本地的记忆来源和引用资格",
+      "depends_on": [
+        "R6-01",
+        "R2-01"
+      ],
+      "implementation_logic": [
+        "以获知游标、授权任务、可引用等级及祖先边界索引亲历/转述/推断",
+        "派生摘要回溯其真实根。"
+      ],
+      "deliverables": [
+        "本人记忆资格索引",
+        "跨人/跨线/未来/同编号隔离夹具",
+        "来源与引语审计"
+      ],
+      "acceptance_ids": [
+        "AC-02",
+        "AC-04",
+        "AC-20",
+        "AC-23"
+      ],
+      "applicable_gates": {
+        "engineering": true,
+        "model": false,
+        "human": false,
+        "review": true
+      },
+      "not_applicable_reasons": {
+        "model": "权限是程序不变量；语义效果在R4-03测。",
+        "human": "此切片只验来源与权限，真人记忆连贯性在R4-03测。"
+      },
+      "initial": {
+        "implementation": "planned",
+        "engineering": "not_run",
+        "model": "not_applicable",
+        "human": "not_applicable",
+        "review": "not_started"
+      }
+    },
+    {
+      "id": "R4-02",
+      "title": "实现主动联想、概率提取及可复用回执",
+      "depends_on": [
+        "R4-01",
+        "R3-02"
+      ],
+      "implementation_logic": [
+        "在本人可提取集合内用当前情境/目标及相关度排序",
+        "分开预筛、概率提取、衰减和强化，同一触发仅抽一次。"
+      ],
+      "deliverables": [
+        "可回放召回回执",
+        "带预算/冷却的主动联想",
+        "相关性排名与遗忘概率对照"
+      ],
+      "acceptance_ids": [
+        "AC-20",
+        "AC-21"
+      ],
+      "applicable_gates": {
+        "engineering": true,
+        "model": false,
+        "human": false,
+        "review": true
+      },
+      "not_applicable_reasons": {
+        "model": "程序检索与概率重放不需真实模型评分；实际反馈在R4-03测。",
+        "human": "排名和抽样有客观判据；连贯性在R4-03用真人轨迹评。"
+      },
+      "initial": {
+        "implementation": "planned",
+        "engineering": "not_run",
+        "model": "not_applicable",
+        "human": "not_applicable",
+        "review": "not_started"
+      }
+    },
+    {
+      "id": "R4-03",
+      "title": "让记忆进入行动，并验证概括、纠正和遗忘",
+      "depends_on": [
+        "R4-02",
+        "R3-03"
+      ],
+      "implementation_logic": [
+        "让有来源的提取只改变可解释的注意/候选，原动作引擎决定结果",
+        "以同刻无回忆和错误/反证对照检查实际生活及表达。"
+      ],
+      "deliverables": [
+        "来源保真的概括/更正记录",
+        "分角色留出及同刻行为对照",
+        "真实窗口与所有者轨迹复核"
+      ],
+      "acceptance_ids": [
+        "AC-21",
+        "AC-22",
+        "AC-23",
+        "AC-38"
+      ],
+      "applicable_gates": {
+        "engineering": true,
+        "model": true,
+        "human": true,
+        "review": true
+      },
+      "not_applicable_reasons": {},
+      "initial": {
+        "implementation": "planned",
+        "engineering": "not_run",
+        "model": "not_run",
+        "human": "not_run",
+        "review": "not_started"
+      }
+    },
+    {
+      "id": "R5-01",
+      "title": "从多次独立实践提出有范围的规则",
+      "depends_on": [
+        "R4-03",
+        "R6-01"
+      ],
+      "implementation_logic": [
+        "限定条件、对应动作、成功指标、适用对象和反例",
+        "同源去重，熟悉途径用程序，复杂建议经受限候选审查。"
+      ],
+      "deliverables": [
+        "规则/技能候选及证据根",
+        "抽取与资格检查",
+        "失败实践和重复转述反例"
+      ],
+      "acceptance_ids": [
+        "AC-23",
+        "AC-24",
+        "AC-40"
+      ],
+      "applicable_gates": {
+        "engineering": true,
+        "model": true,
+        "human": false,
+        "review": true
+      },
+      "not_applicable_reasons": {
+        "human": "这里只产生候选；玩家可感受的迁移在R5-03验。"
+      },
+      "initial": {
+        "implementation": "planned",
+        "engineering": "not_run",
+        "model": "not_run",
+        "human": "not_applicable",
+        "review": "not_started"
+      }
+    },
+    {
+      "id": "R6-02",
+      "title": "接入统一的演化政策、版本和审批",
+      "depends_on": [
+        "R6-01",
+        "R5-01"
+      ],
+      "implementation_logic": [
+        "R5进入影子检验前接上统一演化信封",
+        "校验角色、允许域、版本、幅度、证据/反证和依赖，隔离影子，受限激活可撤回。"
+      ],
+      "deliverables": [
+        "跨域候选/影子/激活/撤回账本",
+        "保护段/冷却/继承及拒绝回归",
+        "按时刻恢复有效人格"
+      ],
+      "acceptance_ids": [
+        "AC-05",
+        "AC-23",
+        "AC-24",
+        "AC-25",
+        "AC-27"
+      ],
+      "applicable_gates": {
+        "engineering": true,
+        "model": false,
+        "human": false,
+        "review": true
+      },
+      "not_applicable_reasons": {
+        "model": "治理层用规范候选和确定性回执校验；真实候选与人格效果见R5-03/R6-05。",
+        "human": "政策签发正确性单测；成长感受由R5-03/R6-05签收。"
+      },
+      "initial": {
+        "implementation": "planned",
+        "engineering": "not_run",
+        "model": "not_applicable",
+        "human": "not_applicable",
+        "review": "not_started"
+      }
+    },
+    {
+      "id": "R5-02",
+      "title": "在真实结果之前登记影子预测并检验泛化",
+      "depends_on": [
+        "R5-01",
+        "R6-02"
+      ],
+      "implementation_logic": [
+        "把预测和适用范围先入影子账，之后对照独立生活结果，统计近似反例、能力限制、不采纳及覆盖，不改正式轨迹。"
+      ],
+      "deliverables": [
+        "影子预测和同刻程序对照",
+        "留出窗口、近邻和反证矩阵",
+        "实际模型提案/无预测/失败记录"
+      ],
+      "acceptance_ids": [
+        "AC-24",
+        "AC-26"
+      ],
+      "applicable_gates": {
+        "engineering": true,
+        "model": true,
+        "human": false,
+        "review": true
+      },
+      "not_applicable_reasons": {
+        "human": "适用真值与结果由冻结窗口核对；生活体验集中R5-03。"
+      },
+      "initial": {
+        "implementation": "planned",
+        "engineering": "not_run",
+        "model": "not_run",
+        "human": "not_applicable",
+        "review": "not_started"
+      }
+    },
+    {
+      "id": "R5-03",
+      "title": "有限激活、真实迁移和反证撤回",
+      "depends_on": [
+        "R5-02",
+        "R6-02",
+        "R3-03"
+      ],
+      "implementation_logic": [
+        "仅激活通过政策的局部规则，走原有动作/资源校验",
+        "新条件实践、反例与恢复能削弱/撤回，保留旧历史和实际代价。"
+      ],
+      "deliverables": [
+        "有限策略生效/停用",
+        "两角色多领域迁移与反例",
+        "真实后果、保守不变和所有者反馈"
+      ],
+      "acceptance_ids": [
+        "AC-25",
+        "AC-26",
+        "AC-27",
+        "AC-38"
+      ],
+      "applicable_gates": {
+        "engineering": true,
+        "model": true,
+        "human": true,
+        "review": true
+      },
+      "not_applicable_reasons": {},
+      "initial": {
+        "implementation": "planned",
+        "engineering": "not_run",
+        "model": "not_run",
+        "human": "not_run",
+        "review": "not_started"
+      }
+    },
+    {
+      "id": "R6-03",
+      "title": "迁移旧档与恢复、时间模式及回滚",
+      "depends_on": [
+        "R6-01",
+        "R6-02",
+        "R2-03"
+      ],
+      "implementation_logic": [
+        "保留旧协议/旧手动存档和既有program/model恢复政策",
+        "以CAS、耐久日志、补偿和规范化重放检验跨页、崩溃、日末及回滚。"
+      ],
+      "deliverables": [
+        "迁移/旧档黄金样例",
+        "暂停/重开/快进、双页竞态、补偿回放报告",
+        "两种正式UI验证"
+      ],
+      "acceptance_ids": [
+        "AC-06",
+        "AC-14",
+        "AC-16",
+        "AC-27",
+        "AC-28",
+        "AC-29"
+      ],
+      "applicable_gates": {
+        "engineering": true,
+        "model": false,
+        "human": false,
+        "review": true
+      },
+      "not_applicable_reasons": {
+        "model": "旧档/回放须零网络；旧model模式可用固定返回验证许可，真实模型覆盖在R6-04/05。",
+        "human": "恢复/回滚的不变量可程序核，玩家长程效果由R6-05签收。"
+      },
+      "initial": {
+        "implementation": "planned",
+        "engineering": "not_run",
+        "model": "not_applicable",
+        "human": "not_applicable",
+        "review": "not_started"
+      }
+    },
+    {
+      "id": "R6-04",
+      "title": "限制每虚拟日运算、预算并测量成本与性能",
+      "depends_on": [
+        "R6-01",
+        "R3-02"
+      ],
+      "implementation_logic": [
+        "分层路由L0–L3及有界队列",
+        "根机会、波次与虚拟日总账贯穿重试/重启",
+        "分列真实覆盖、迟到、token、等待和耗尽。"
+      ],
+      "deliverables": [
+        "版本化预算、干跑估算及停损",
+        "压力/快进/断网与回放",
+        "授权真实模型的成本/延迟明细"
+      ],
+      "acceptance_ids": [
+        "AC-29",
+        "AC-30",
+        "AC-32",
+        "AC-33",
+        "AC-37",
+        "AC-40"
+      ],
+      "applicable_gates": {
+        "engineering": true,
+        "model": true,
+        "human": false,
+        "review": true
+      },
+      "not_applicable_reasons": {
+        "human": "性能与开销使用实测，体验好坏在R2-04/R6-05由本人评。"
+      },
+      "initial": {
+        "implementation": "planned",
+        "engineering": "not_run",
+        "model": "not_run",
+        "human": "not_applicable",
+        "review": "not_started"
+      }
+    },
+    {
+      "id": "R6-05",
+      "title": "完成全 R 效果、长期生活与独立发布验收",
+      "depends_on": [
+        "R1-02",
+        "R2-04",
+        "R3-04",
+        "R4-03",
+        "R5-03",
+        "R6-02",
+        "R6-03",
+        "R6-04"
+      ],
+      "implementation_logic": [
+        "收齐各R适用结果，运行7/30/90日及跨R正反例，保留早停",
+        "检查本人体验、完整Space对白和Dot审查后，仅提出有证据范围的正式切换。"
+      ],
+      "deliverables": [
+        "长期全样本轨迹、真实模型短窗与回放分表",
+        "本人验收/可选群验分开",
+        "证据索引、独立审查与恢复/回退入口"
+      ],
+      "acceptance_ids": [
+        "AC-16",
+        "AC-25",
+        "AC-31",
+        "AC-32",
+        "AC-33",
+        "AC-34",
+        "AC-35",
+        "AC-36",
+        "AC-37",
+        "AC-38",
+        "AC-39",
+        "AC-40"
+      ],
+      "applicable_gates": {
+        "engineering": true,
+        "model": true,
+        "human": true,
+        "review": true
+      },
+      "not_applicable_reasons": {},
+      "initial": {
+        "implementation": "planned",
+        "engineering": "not_run",
+        "model": "not_run",
+        "human": "not_run",
+        "review": "not_started"
+      }
+    }
+  ]
+}
