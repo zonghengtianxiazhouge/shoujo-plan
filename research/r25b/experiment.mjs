@@ -6,7 +6,8 @@ import {randomUUID} from "node:crypto";
 import {pins,p62,p64} from "./pins.mjs";
 import {actorRequest,readActor} from "./actor.mjs";
 import {audit,auditVersion,hash} from "./audit.mjs";
-import {luna,logAt,model,effort,pool} from "./service.mjs";
+import {luna,logAt,model,effort,pool,msg} from "./service.mjs";
+import {draftMessage} from "./history.mjs";
 import {scenes,mainScenes,ablationIds,conversations} from "./scenes.mjs";
 
 const [suite,r24,r25,path]=process.argv.slice(2);
@@ -67,11 +68,15 @@ if(suite==="preflight"){
     const data=structuredClone(f.legacyData), p={...f.packet,recent:previous.slice(-6)};
     data.recent=p.recent.map(t=>{
       const at=t.player.heardAt, delta=Math.floor(p.at/86_400_000)-Math.floor(at/86_400_000);
-      return {player:t.player.text,reply:t.mio?.text??"",when:delta===0?"今天":delta===1?"昨天":new Date(at).toISOString().slice(0,10),
-        heardAt:new Date(at).toISOString(),source:"玩家原话，不代表已证实"};
+      return {player:t.player.text,reply:"",when:delta===0?"今天":delta===1?"昨天":new Date(at).toISOString().slice(0,10),
+        heardAt:new Date(at).toISOString(),source:"实验脚本，不是游戏原话"};
     });
-    return {...f,packet:p,legacyData:data,legacyRequest:{...f.legacyRequest,input:[f.legacyRequest.input[0],
-      {...f.legacyRequest.input[1],content:JSON.stringify(data)}]},newRequest:b.reference.request(b.freeRequest(p))};
+    const notes=p.recent.length?[msg("developer","这里的先前玩家来话是同轨实验脚本，不是游戏往来。"),
+      ...p.recent.map(draftMessage).filter(Boolean)]:[];
+    const newRequest=b.reference.request(b.freeRequest(p));
+    return {...f,packet:p,legacyData:data,legacyRequest:{...f.legacyRequest,input:[f.legacyRequest.input[0],...notes,
+      {...f.legacyRequest.input[1],content:JSON.stringify(data)}]},newRequest:{...newRequest,
+      input:[newRequest.input[0],...notes,...newRequest.input.slice(1)]}};
   }
   const queue=work.toSorted((a,b)=>hash(a.id+suite).localeCompare(hash(b.id+suite)));
   if(suite==="tracks"){
@@ -84,8 +89,8 @@ if(suite==="preflight"){
         const f=b.reference.make(scene);
         const card=b.cardAt(b.town.restore(b.readManualSave(f.settled)));
         const row=await one(id+"."+(k+1),arm,shadowTrack(f,history),card,{track:t.id,turn:k+1});
-        history.push({turnId:scene.id,initiator:"玩家",player:{text:f.packet.originalSpeech,heardAt:f.packet.heardAt},
-          mio:row.actorStatus==="speech"?{text:row.candidate.text,deliveredAt:f.packet.at,studyOnly:true}:null});
+        history.push({turnId:scene.id,initiator:"玩家",studyOnly:true,player:{text:f.packet.originalSpeech,heardAt:f.packet.heardAt},
+          ...(row.actorStatus==="speech"?{draft:{text:row.candidate.text,generatedAt:f.packet.at}}:{})});
       }
     });
   }else{

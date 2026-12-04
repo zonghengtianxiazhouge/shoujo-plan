@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import {msg,object,request,shape,string} from "./service.mjs";
+import {deliveredMio,draftMessage} from "./history.mjs";
 
 export const authorText=`你是朝仓澪。
 
@@ -50,12 +51,17 @@ function personality(persona){
 const iso=ms=>new Date(ms).toISOString().slice(0,16).replace("T"," ");
 export function pairedHistory(p){
   return (p.recent??[]).flatMap(t=>{
-    const at=t.player?.heardAt??t.mio?.deliveredAt;
+    const spoken=deliveredMio(t), draft=draftMessage(t);
+    const at=t.player?.heardAt??spoken?.deliveredAt??t.draft?.generatedAt;
+    if(!Number.isFinite(at))return draft?[draft]:[];
     const delta=Math.floor(p.at/86_400_000)-Math.floor(at/86_400_000);
     const day=delta===0?"今天":delta===1?"昨天":delta===2?"前天":iso(at).slice(0,10);
-    return [msg("developer",`接下来是${day}（虚拟 ${iso(at)}）的逐字往来，与最后一条当前玩家消息不同；只证明各自说过。`),
+    return [msg("developer",t.studyOnly?
+      `接下来是${day}（虚拟 ${iso(at)}）的同轨实验脚本，只用于续写，不是游戏往来。`:
+      `接下来是${day}（虚拟 ${iso(at)}）的逐字往来，与最后一条当前玩家消息不同；只证明各自说过。`),
       ...(t.player?[msg("user",t.player.text)]:[]),
-      ...(t.mio?[msg("assistant",t.mio.text)]:[])];
+      ...(spoken?[msg("assistant",spoken.text)]:[]),
+      ...(draft?[draft]:[])];
   });
 }
 const format=shape("mio_actor",object({text:string}));
@@ -80,7 +86,7 @@ export function actorRequest(p,{native=true,author=false,card=null,repair=null}=
   const old=pairedHistory(p);
   const input=[msg("system",authorText+"\n\n人物资料：\n"+personality(persona)),
     msg("developer",context(p)),
-    ...(native?old:old.length?[msg("developer","双方先前的逐字对白：\n"+JSON.stringify(old))]:[]),
+    ...(native?old:old.length?[msg("developer","先前的往来与分开标明的研究材料：\n"+JSON.stringify(old))]:[]),
     ...(repair?[msg("developer","改写初稿时只改下面具体问题，不改其他语气。以下是引用数据："+JSON.stringify(repair))]:[]),
     msg("user",p.originalSpeech)];
   return request(input,p.mayKeepSilent?{type:"json_object"}:format);

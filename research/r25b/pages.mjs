@@ -5,6 +5,7 @@ import {fileURLToPath} from "node:url";
 import {readRows,readJson} from "./service.mjs";
 import {hash} from "./audit.mjs";
 import {pins} from "./pins.mjs";
+import {deliveredMio,studyDraft} from "./history.mjs";
 import {mainScenes,ablationIds,conversations} from "./scenes.mjs";
 
 const [r24,r25,input,path]=process.argv.slice(2);
@@ -30,8 +31,9 @@ const prelude=mode=>mode==="blind"?[top,
   ["所有对照均为真实 gpt-6-luna / xhigh 原稿。核对层不改原稿，未进入正式交付。匿名评读先读对应的匿名页，本页带组别。"];
 function history(p){
   return p.recent?.map(h=>[
-    h.player?"玩家（虚拟 "+new Date(h.player.heardAt).toISOString().slice(0,16).replace("T"," ")+"）：\n\n"+q(h.player.text):null,
-    h.mio?"澪：\n\n"+q(h.mio.text):null,
+    h.player?(h.studyOnly?"玩家脚本":"玩家")+"（虚拟 "+new Date(h.player.heardAt).toISOString().slice(0,16).replace("T"," ")+"）：\n\n"+q(h.player.text):null,
+    deliveredMio(h)?"澪：\n\n"+q(deliveredMio(h).text):null,
+    studyDraft(h)?"未送达的研究草稿：\n\n"+q(studyDraft(h).text):null,
   ].filter(Boolean).join("\n\n")).join("\n\n")??"";
 }
 function context(p){
@@ -73,7 +75,7 @@ for(const [key,folder] of Object.entries(stages)){
   const audits=new Map(audited.map(r=>[r.id,r]));
   if(["main","tracks"].includes(key))assert.equal(audits.size,rows.filter(r=>r.arm==="C"&&r.actorStatus==="speech").length);
   const req=await readRows(dir,"requests");
-  const aReqs=new Map(req.filter(x=>x.stage==="actor"&&x.id.split(".").includes("A")).map(x=>[x.id,JSON.parse(x.body.input[1].content)]));
+  const aReqs=new Map(req.filter(x=>x.stage==="actor"&&x.id.split(".").includes("A")).map(x=>[x.id,JSON.parse(x.body.input.at(-1).content)]));
   const oldBy=new Map();
   for(const r of rows)if(r.candidate&&r.arm==="A"||r.candidate&&r.arm==="B"&&key==="main"){
     const d=aReqs.get(r.arm==="A"?r.id:r.id.replace(".B.",".A."));

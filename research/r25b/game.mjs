@@ -86,12 +86,12 @@ export function game(b,live,{seed=20261206,log=async()=>{},mock=false}={}){
       p=b.buildKnowledge({req:old,state:s,job:ex,version:town.bundle.card.card_id+"@"+b.cardAt(engine,town).revision,
         receipts:registeredReceipts(b.storyView(engine),t,ex.created,town.config.life.places)});
       p={...p,details:lifeContext(engine,ex.created)};
-      // The C preview sees its own earlier research replies as speech only.
+      // Carry prior C previews for continuity without making them delivered speech.
       // They are not added to the authoritative story, journal or memory.
       if(arm==="C"){
         const previous=new Map(previews.filter(v=>v.arm==="C"&&v.shadowUsable&&v.candidate&&v.at!==null).map(v=>[v.id,v]));
-        p.recent=p.recent.map(r=>previous.has(r.turnId)?{...r,mio:{text:previous.get(r.turnId).candidate,
-          deliveredAt:previous.get(r.turnId).at,studyOnly:true}}:r);
+        p.recent=p.recent.map(r=>previous.has(r.turnId)?{...r,draft:{text:previous.get(r.turnId).candidate,
+          generatedAt:previous.get(r.turnId).at}}:r);
       }
       j=claim(ex,old.data.evidence.map(e=>e.ref));
       const req=arm==="A"?b.reference.request(old):actorRequest(p);

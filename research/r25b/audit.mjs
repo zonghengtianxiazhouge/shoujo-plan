@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import {choices,list,msg,nullable,object,request,shape,string} from "./service.mjs";
+import {deliveredMio} from "./history.mjs";
 
-export const auditVersion="r25b-audit.3";
+export const auditVersion="r25b-audit.4";
 export const hash=x=>createHash("sha256").update(typeof x==="string"?x:JSON.stringify(x)).digest("hex");
 const type=choices("fact","attribution","privacy","commitment","execution");
 const result=choices("supported","unsupported","uncertain");
@@ -23,10 +24,13 @@ export function auditLedger(p){
     {id:"self",basis:"known",data:{身份:c.identity,已知往事:c.knownHistory,既知关系:c.selfKnownRelationships}},
     {id:"now",basis:"known",data:p.situation,time:p.at},
     {id:"player-now",basis:"quote",data:p.originalSpeech,knownAt:p.heardAt},
-    ...(p.recent??[]).flatMap(t=>[
-      ...(t.player?[{id:t.turnId+"-player",basis:"quote",data:t.player.text,knownAt:t.player.heardAt}]:[]),
-      ...(t.mio?[{id:t.turnId+"-mio",basis:"quote",data:t.mio.text,knownAt:t.mio.deliveredAt}]:[]),
-    ]),
+    ...(p.recent??[]).flatMap(t=>{
+      const spoken=deliveredMio(t);
+      return [
+        ...(t.player&&!t.studyOnly?[{id:t.turnId+"-player",basis:"quote",data:t.player.text,knownAt:t.player.heardAt}]:[]),
+        ...(spoken?[{id:t.turnId+"-mio",basis:"quote",data:spoken.text,knownAt:spoken.deliveredAt}]:[]),
+      ];
+    }),
     ...(p.recalled??[]).map(x=>({id:x.id,basis:x.use,data:x.text,knownAt:x.knownAt,time:x.at})),
     ...(p.life??[]).map((x,i)=>({id:"life-"+i,basis:"known",data:x.event??x.text,time:x.at??null,when:x.when})),
     ...(p.details??[]).map(x=>({id:x.id,basis:"known",data:x.text,time:x.at})),
