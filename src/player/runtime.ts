@@ -113,7 +113,30 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
       inspected={id,at:current.nowMs,value:inspectTownPerson(current,life(),id,inspection.sources)};
     return inspected.value;
   }
-  const timelines = formal ? timelineBook(current,life,()=>transparent,cachedTimeline,timelineStore) : undefined;
+  // While closing the desktop host must wait for real commits, not just the synchronous
+  // calls that enqueue them. Keep browser checkpoint/fork policy and file schemas intact.
+  const pendingIO=new Set<Promise<unknown>>();
+  function track<T>(job:Promise<T>) {
+    pendingIO.add(job);
+    const done=()=>{pendingIO.delete(job);};
+    void job.then(done,done);
+    return job;
+  }
+  let timelineWriteFailed=false,timelineGeneration=0;
+  const trackedTimeline=timelineStore && {read:()=>timelineStore.read(),write:(data:string)=>{
+    const generation=++timelineGeneration;
+    try {
+      const job=timelineStore.write(data);
+      if (job) return track(job.then(()=>{
+        if(generation===timelineGeneration)timelineWriteFailed=false;
+      },error=>{
+        if(generation===timelineGeneration)timelineWriteFailed=true;
+        throw error;
+      }));
+      timelineWriteFailed=false;
+    } catch(error) {timelineWriteFailed=true;throw error;}
+  }};
+  const timelines = formal ? timelineBook(current,life,()=>transparent,cachedTimeline,trackedTimeline) : undefined;
   const offlineReview=offlineReviewBook();
   const writtenDates=()=>completedDiaryDates(game?.journal().diaryEntries??[]);
   let archives: HistoryArchive[] = [], archived: typeof current | undefined, encodedArchives:string[]=[];
@@ -192,7 +215,7 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
         ...playbackMemory,
         ...(timelines ? {timeline:timelines.origin} : {}),
         ...(game ? {offline:{mode:offlineMode,...(offlineTarget === undefined ? {} : {targetMs:offlineTarget})}} : {})}));
-      return job ? job.then(()=>result(true),error=>result(false,error)) : result(true);
+      return job ? track(job.then(()=>result(true),error=>result(false,error))) : result(true);
     } catch (error) {
       return result(false,error);
     }
@@ -226,7 +249,7 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
       if (!pendingEndings.size) archiveNotice="";
     }
     try {
-      if (store.update) void store.update(append).then(accept).catch(failure);
+      if (store.update) void track(store.update(append).then(accept).catch(failure));
       else { // Embedded/test stores are single-owner adapters; web archives always use update.
         const file=append(store.read()); store.write(file); accept(file);
       }
@@ -288,7 +311,7 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
     }).finally(() => {
       if (offlineController === controller) { offlineWork = undefined; offlineController = undefined; }
     });
-    offlineWork = work;
+    offlineWork = track(work);
     return work;
   }
   function suspend() {
@@ -310,6 +333,18 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
     checkpoint(elapsed > 0 && !current.paused && !current.ended && current.rate("offline") > 0);
     return continueOffline();
   }
+  async function settled(signal?:AbortSignal) {
+    // Invoked only by a desktop close handshake, after suspend(). An existing
+    // interaction can still commit results in its finally block, including archive IO.
+    await interactionDone;
+    while (pendingIO.size && !signal?.aborted) await Promise.allSettled([...pendingIO]);
+    if (signal?.aborted || suspendedAt===undefined) return;
+    // The observer's presentation transfer can change even with a paused clock.
+    checkpoint(true);
+    while (pendingIO.size && !signal?.aborted) await Promise.allSettled([...pendingIO]);
+    if (!signal?.aborted && (fault || cache!=="ready" || pendingEndings.size || timelineWriteFailed))
+      throw new Error("当前进度尚未全部保留，可回到游戏手动导出。");
+  }
   function canRecover(): boolean {
     return !fault && (cache === "imported" || cache === "failed");
   }
@@ -321,7 +356,7 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
     interact, activate() { automatic = true; },
     get waitingForModel() { return waitingForModel; },
     get catchingUp() { return offlineTarget !== undefined; },
-    suspend, resume, continueOffline,
+    suspend, resume, settled, continueOffline,
     async useProgramOffline() {
       if (!waitingForModel) return;
       stopOffline();

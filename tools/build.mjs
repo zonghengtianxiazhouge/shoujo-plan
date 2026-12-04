@@ -1,9 +1,10 @@
+import { playerCSS } from "./player-theme.mjs";
 import { createHash } from "node:crypto";
 import { cp, mkdir, readFile, writeFile } from "node:fs/promises";
 import { build } from "esbuild";
 
 const read = path => readFile(new URL(path, import.meta.url), "utf8");
-const css = (await Promise.all(["tokens", "style", "text-shell", "town-map", "settings", "opening", "discovery", "powers"].map(name => read(`../src/player/${name}.css`)))).join("\n");
+const css = await playerCSS();
 const options = {
   loader: { ".html": "text" },
   bundle: true,

@@ -1,0 +1,80 @@
+name: G0 packaged Windows
+on:
+  pull_request:
+    paths:
+      - 'desktop/**'
+      - '.github/workflows/g0-windows.yml'
+      - 'src/adapters/desktop-client.ts'
+  workflow_dispatch:
+    inputs:
+      full:
+        description: 'Run repeated desktop/HTML comparisons and long soak (keep this machine free)'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+concurrency:
+  group: g0-windows-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 95
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: 'npm'
+          cache-dependency-path: |
+            package-lock.json
+            desktop/package-lock.json
+      - name: Restore runtime LFS objects only
+        run: |
+          git lfs install --local
+          git lfs pull --include="assets/life3d/**,assets/game-content/**"
+      - name: Install locked tooling
+        run: |
+          npm ci
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          npm --prefix desktop ci
+      - name: Test changed boundaries
+        run: |
+          npm run typecheck
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          npm run test:desktop
+      - name: Build the portable exe and the per-user installer
+        run: npm run desktop:win
+      - name: Hash native deliverables
+        run: |
+          Get-ChildItem desktop/release/*.exe | Get-FileHash -Algorithm SHA256 | Select-Object Hash,@{n='File';e={Split-Path $_.Path -Leaf}} | Format-Table -AutoSize | Out-String -Width 240 | Set-Content -Encoding utf8 desktop/release/SHA256.txt
+      - name: Preserve installable packages before acceptance
+        uses: actions/upload-artifact@v6
+        with:
+          name: shoujo-G0-windows-x64
+          path: |
+            desktop/release/Shoujo-Portable-*.exe
+            desktop/release/Shoujo-Setup-*.exe
+            desktop/release/SHA256.txt
+          if-no-files-found: error
+      - name: Build unmodified-method double-click HTML comparator
+        run: npm run pack:3d
+      - name: Run the installed-game executable, compare against HTML on the same runner
+        run: |
+          $mode = if ('${{ inputs.full }}' -eq 'true') { 'full' } else { 'smoke' }
+          $exe = (Get-ChildItem desktop/release/win-unpacked/*.exe | Where-Object { $_.Name -eq '少女计划.exe' } | Select-Object -First 1).FullName
+          if (-not $exe) { throw 'Packaged game executable missing' }
+          node desktop/verify/windows.mjs --exe "$exe" --html "dist/少女计划/打开3D.html" --out desktop/verify-output --mode $mode
+      - name: Preserve measured evidence, including known failures
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: shoujo-G0-windows-evidence
+          path: desktop/verify-output/
+          if-no-files-found: warn

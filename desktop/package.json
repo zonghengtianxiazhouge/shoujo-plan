@@ -1,0 +1,18 @@
+{
+  "name": "shoujo-desktop-tools",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Build tools for the Project Shoujo desktop distribution",
+  "type": "module",
+  "scripts": {
+    "prepare:client": "node stage.mjs",
+    "dev": "npm run prepare:client && electron .stage/app",
+    "package:win": "npm run prepare:client && electron-builder --config builder.cjs --win nsis portable --x64 --publish never",
+    "package:linux": "npm run prepare:client && electron-builder --config builder.cjs --linux dir --x64 --publish never",
+    "test": "node --test test/*.test.*"
+  },
+  "devDependencies": {
+    "electron": "45.6.1",
+    "electron-builder": "26.18.0"
+  }
+}
