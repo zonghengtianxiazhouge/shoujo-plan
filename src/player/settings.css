@@ -101,3 +101,15 @@
 @media (forced-colors: active) {
   .settings-menu [role="tab"][aria-selected="true"],.settings-segment input:checked + span { border-color: Highlight; color: Highlight; }
 }
+
+.model-trace-attempt { margin-block: 12px 4px; padding: 12px; border: 1px solid var(--ui-line); border-radius: 12px; min-width: 0; }
+.model-trace-attempt h4 { margin: 0 0 5px; }
+.model-trace-attempt p { white-space: pre-wrap; overflow-wrap: anywhere; margin: 7px 0; }
+.model-trace-attempt [hidden], .model-trace-inline[hidden] { display: none !important; }
+.model-trace-step, .model-trace-inline { margin-block: 7px; max-width: 100%; }
+.model-trace-step summary,.model-trace-inline > summary { cursor: pointer; padding-block: 3px; }
+.model-trace-step pre {
+  min-width: 0; max-height: 25rem; overflow: auto; overscroll-behavior: contain; white-space: pre-wrap; overflow-wrap: anywhere;
+  padding: 10px; margin: 5px 0 8px; background: var(--ui-workspace); border-radius: 8px; font-size: .85rem;
+  user-select: text;
+}

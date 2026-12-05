@@ -1,3 +1,5 @@
+import { modelDiagnosticsAvailable } from "../model/diagnostics.ts";
+import { createModelDiagnosticsPanel } from "./model-diagnostics-panel.ts";
 import { desktopBridge, desktopDocument } from "../adapters/desktop-client.ts";
 import { discoverProviderModels, providerPresets, protocolLabels, protocols } from "../adapters/provider-api.ts";
 import type { ModelEffort, ModelProtocol, ProviderConnection } from "../adapters/provider-api.ts";
@@ -143,6 +145,8 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
   const tabs = Array.from(node.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
   const radioInputs = Array.from(node.querySelectorAll<HTMLInputElement>(".settings-segment input"));
   const appearance = createAppearance();
+  const modelDebug=modelDiagnosticsAvailable?createModelDiagnosticsPanel(()=>world.game?.diagnostics):undefined;
+  if(modelDebug) el("settings-models").prepend(modelDebug.node);
   const narrow = matchMedia("(max-width: 760px)");
   const updateOrientation = () => el("settings-tab-general").parentElement!.setAttribute("aria-orientation", narrow.matches ? "horizontal" : "vertical");
   const notices: Partial<Record<Category,string>> = {};
@@ -490,6 +494,7 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
     if (disposed) return;
     const game = world.game;
     const view = getView();
+    modelDebug?.refresh();
     if (game !== currentGame) {
       currentGame = game;
       dirtyRates.clear();
@@ -564,6 +569,7 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
     ++wallpaperSequence;
     for (const id of [...channels,...allTasks.map(task=>"task-"+task)]) input(id + "-key").value = "";
     narrow.removeEventListener("change",updateOrientation);
+    modelDebug?.destroy();
     glassTabs.destroy();
     appearance.destroy();
     node.remove();

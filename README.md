@@ -113,6 +113,7 @@ npm run test:browser
 <details>
 <summary>开发者调试与历史入口</summary>
 
+- [模型调试](docs/architecture/model-diagnostics.md)：在正式玩家入口查看普通交流的实际请求、原始回复与程序判定；发版可隐藏。
 - 调试台：`dist/debug/index.html`，或 Actions 中的 `shoujo-debug-html`。
 - 权能试验：`dist/p5/index.html`，参见 [P5 验收说明](docs/architecture/p5-test-report.md)。
 - 旧阶段入口：`dist/index.html?mode=p1`、`?mode=p2`、`?mode=p3`、`?mode=p4`。

@@ -1,6 +1,7 @@
 import { desktopBridge, desktopDocument, desktopModelResponse } from "./desktop-client.ts";
 import { flashSettings, settingsFor } from "../model/tasks.ts";
 import type { ModelSettings, TaskPort, TaskRequest, TaskResult } from "../model/tasks.ts";
+import type { ModelWireTrace } from "../model/diagnostics.ts";
 import type { HistoryMessage } from "../model/history-messages.ts";
 
 async function boundedEnvelope(response: Response) {
@@ -26,17 +27,17 @@ export function completionPort(credential: (origin: string) => string | undefine
     const url = new URL(s.baseURL.replace(/\/?$/, "/") + "chat/completions");
     const key = credential(url.origin);
     if (!key && s.provider === "deepseek") throw new Error("缺少 DeepSeek 环境凭证");
-    return sendCompletion(s, url, key, request.system, request.prompt, request.signal, transport, request.history);
+    return sendCompletion(s, url, key, request.system, request.prompt, request.signal, transport, request.history,request.diagnostic);
   } };
 }
 
 // The browser's official-only entry pins the URL here; the model ID is body data.
 export function officialCompletion(model: string, key: string, system: string, prompt: string,
-  maxOutput: number, signal?: AbortSignal, relay?: URL, history?:readonly HistoryMessage[]): Promise<TaskResult> {
+  maxOutput: number, signal?: AbortSignal, relay?: URL, history?:readonly HistoryMessage[], diagnostic?:ModelWireTrace): Promise<TaskResult> {
   if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,95}$/.test(model)) throw new Error("模型 ID 格式无效");
   if (!key || /[^\x21-\x7e]/.test(key)) throw new Error("请输入有效的 API Key");
   const settings = { ...flashSettings, model, maxOutput, timeoutMs: 45_000 };
-  return sendCompletion(settings, (!desktopDocument() && relay) || new URL("https://api.deepseek.com/chat/completions"), key, system, prompt, signal, fetch, history);
+  return sendCompletion(settings, (!desktopDocument() && relay) || new URL("https://api.deepseek.com/chat/completions"), key, system, prompt, signal, fetch, history,diagnostic);
 }
 
 const chatBody = (s:ModelSettings,system:string,prompt:string,history:readonly HistoryMessage[])=>({
@@ -51,10 +52,11 @@ export const officialPayload = (model:string,system:string,prompt:string,maxOutp
 });
 
 async function sendCompletion(s: ModelSettings, url: URL, key: string | undefined, system: string, prompt: string,
-  signal: AbortSignal | undefined, transport: typeof fetch,history:readonly HistoryMessage[]=[]): Promise<TaskResult> {
+  signal: AbortSignal | undefined, transport: typeof fetch,history:readonly HistoryMessage[]=[],diagnostic?:ModelWireTrace): Promise<TaskResult> {
   let response: Response;
   try {
     const body = JSON.stringify(chatBody(s,system,prompt,history));
+    diagnostic?.request("Chat Completions",body,url.origin);
     const desktop=desktopBridge();
     if (desktop) {
       const deadline=AbortSignal.timeout(s.timeoutMs);
@@ -68,6 +70,8 @@ async function sendCompletion(s: ModelSettings, url: URL, key: string | undefine
   try {
     const result = await boundedEnvelope(response);
     const choice = result.choices?.[0];
+    if(diagnostic)diagnostic.response({finish:typeof choice?.finish_reason==="string"?choice.finish_reason:"unknown",
+      ...(typeof choice?.message?.content==="string"?{text:choice.message.content}:{})});
     if (choice?.finish_reason !== "stop" || typeof choice.message?.content !== "string" ||
         choice.message.content.length > 16_384 || choice.message.tool_calls?.length) throw new Error();
     const usage = result.usage;

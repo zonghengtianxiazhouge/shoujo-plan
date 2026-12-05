@@ -1,3 +1,5 @@
+import { prettyModelTrace } from "../model/diagnostics.ts";
+import type { BeginModelTrace, ModelWireTrace } from "../model/diagnostics.ts";
 import { routineHearing, scopedMeanings } from "../model/speech-scope.ts";
 import { DAY_MS } from "../core/clock.ts";
 import type { SimulationEngine } from "../core/engine.ts";
@@ -34,7 +36,7 @@ import type { PlanOption } from "../r3/local-plan.ts";
 const stamp = (s: InteractionState, j: Job) => ({ timeline: s.timeline, id: j.id, task: j.task, attempt: j.attempt });
 export type ServiceMap = Partial<Record<"mock" | "deepseek" | "compatible", TaskPort>>;
 type Foreground = { active(): boolean; isDeferred(job: Job): boolean };
-export type WorkScope = { accepts: (job: Job) => boolean; contact: boolean; unavailable?: (job: Job) => void; foreground?:Foreground };
+export type WorkScope = { accepts: (job: Job) => boolean; contact: boolean; unavailable?: (job: Job) => void; foreground?:Foreground; beginDiagnostic?:BeginModelTrace };
 const allWork: WorkScope = { accepts: () => true, contact: true };
 const canFallback = (reason: Job["error"]): reason is AppraisalFallback =>
   reason === "invalid" || reason === "unavailable" || reason === "timeout";
@@ -196,6 +198,29 @@ export class InteractionRunner {
     const ticket = { ...stamp(s,j), attempt:j.attempt+1 };
     const current = interactionView(engine).jobs[j.id]!;
     if (current.status !== "running" || current.attempt !== ticket.attempt) return;
+    const diagnostic = (j.task==="understand"||j.task==="express") ? this.#scope.beginDiagnostic?.({
+      turn:j.owner,job:j.id,actor:j.actor,task:j.task,attempt:ticket.attempt,input:turn?.input??null,at:engine.nowMs,
+    }) : undefined;
+    // An adapter may ignore cancellation and finish after the timeout, disconnect, or a retry.
+    // Its old request is still useful evidence, but its late bytes cannot amend that receipt.
+    const wireOpen=()=>{
+      if(this.#closed||controller.signal.aborted||engine.ended)return false;
+      const job=interactionView(engine).jobs[j.id];
+      return job?.attempt===ticket.attempt&&job.status==="running";
+    };
+    const wire:ModelWireTrace|undefined=diagnostic&&{
+      request(...args){if(wireOpen())diagnostic.wire.request(...args);},
+      response(meta){if(wireOpen())diagnostic.wire.response(meta);},
+      failure(reason){if(wireOpen())diagnostic.wire.failure(reason);},
+    };
+    const reasons:string[]=[];
+    let stage="请求准备", originalText:string|undefined, programWording=false;
+    if(diagnostic&&request)diagnostic.update({assembly:prettyModelTrace({
+      system:request.system,history:request.history??[],prompt:request.prompt,historyFit:request.historyFit,allowedReferences:refs,
+      source:request.settings.provider==="mock"?"离线示例":"真实模型",
+    })});
+    if(diagnostic&&historyFit&&!request)diagnostic.update({assembly:prettyModelTrace({historyFit,allowedReferences:refs})});
+    const renderReason=()=>reasons.join("\n");
     let error: Job["error"] = "unavailable";
     let timer: ReturnType<typeof setTimeout> | undefined;
     let beforeSettlement = true;
@@ -207,6 +232,7 @@ export class InteractionRunner {
     const experimentalHearing = this.#options.appraisalRules === experimentalAppraisal && j.task === "understand";
     try {
       if (local) {
+        if(diagnostic){reasons.push("来话命中本地理解规则；没有发送模型请求");diagnostic.update({parsed:prettyModelTrace(local)});}
         const semantic=this.#semantic ? await probeSemanticRecall(engine,this.#options,this.#semantic,j.owner,json(local),controller.signal) : undefined;
         if(this.#closed||engine.ended||controller.signal.aborted)return;
         beforeSettlement = false;
@@ -214,10 +240,11 @@ export class InteractionRunner {
         command(engine, WORK, {op:"result", ...ticket, value:local,mode:"mock",...(semantic?{semanticRecall:json(semantic)}:{})});
         return;
       }
-      if (!request) { error = fitFailure; throw new Error(); }
+      if (!request) { error = fitFailure; reasons.push(fitFailure==="context_insufficient"?"上下文容量不足，没有发送模型请求":"无法组装有效请求"); throw new Error(); }
       const appraisal = j.task === "express" ? s.turns[j.owner]?.receipt?.appraisal : undefined;
       if (appraisal && appraisal.source !== "program" && appraisal.source !== "model") {
         if (this.#options.rSeriesContext || this.#options.rSeriesAppraisals) { error=appraisal.source; throw Error(error); }
+        reasons.push("理解任务降级：本轮使用程序兜底，不调用表达模型");
         command(engine, WORK, {op:"result", ...ticket, value:{text:"我先想一想。",refs:[]},mode:"mock"});
         return;
       }
@@ -268,10 +295,13 @@ export class InteractionRunner {
           timer=setTimeout(()=>{error="timeout";controller.abort();},Math.min(r.settings.timeoutMs,remaining));
         });
         try {
-          const result=await Promise.race([service.respond({...r,signal:controller.signal}),deadline]);
+          stage="模型或离线服务";
+          const result=await Promise.race([service.respond({...r,signal:controller.signal,...(wire&&mode==="model"?{diagnostic:wire}:{})}),deadline]);
           if(Date.now()-now>=remaining){error="timeout";throw Error("本轮试验机会已超时");}
           error="invalid";
           controller.signal.throwIfAborted();
+          if(diagnostic&&mode==="mock")diagnostic.update({format:"离线示例（无网络请求）",response:result.text});
+          stage="解析与协议校验";
           return inspect(result);
         } finally {clearTimeout(timer);controller.signal.removeEventListener("abort",cancel);}
       });
@@ -298,23 +328,42 @@ export class InteractionRunner {
         timer = setTimeout(() => { error = "timeout"; controller.abort(); }, request.settings.timeoutMs);
       });
       if(request.historyFit && request.settings.provider!=="mock") started=performance.now();
-      const result = await Promise.race([service.respond({...request,signal:controller.signal}), timeout]);
+      stage="模型或离线服务";
+      const result = await Promise.race([service.respond({...request,signal:controller.signal,...(wire&&mode==="model"?{diagnostic:wire}:{})}), timeout]);
+      if(diagnostic&&mode==="mock")diagnostic.update({format:"离线示例（无网络请求）",response:result.text});
+      stage="解析与协议校验";
+      if(diagnostic&&j.task==="express")try{
+        const raw=modelJson(result.text);
+        if(raw&&typeof raw==="object"&&!Array.isArray(raw)){
+          const candidate=raw.say??raw.text??raw.impression;
+          if(typeof candidate==="string")originalText=candidate;
+        }else if(typeof raw==="string")originalText=raw;
+      }catch { /* The real parser below still establishes the decision. */ }
       usage=result.usage;
       if (this.#closed || engine.ended) return;
       error = "invalid";
       const marker=request.task==="express"&&request.data.naturalBoundary===1?readProgramRequest(modelJson(result.text),request.data.cognitiveShortReplies):undefined;
-      const value = marker?programAnswer(s,turn!,current,storyView(engine),marker,this.#options.rSeriesNaturalBoundary==="hybrid"):isPersonaExpression(request) ? decodeTurnExpression(request,result.text,refs) :
+      const value = marker?programAnswer(s,turn!,current,storyView(engine),marker,this.#options.rSeriesNaturalBoundary==="hybrid"):isPersonaExpression(request) ? decodeTurnExpression(request,result.text,refs,diagnostic?(reason,rewrote)=>{reasons.push(reason);programWording ||= rewrote===true;}:undefined) :
         request.task === "understand" && request.data.scopeVersion === 1 ?
           request.data.socialVersion===socialVersion ? readSubjectiveHearing(modelJson(result.text),String(request.data.original),
             request.data.socialContext as AppraisalOffer) : scopedMeanings(modelJson(result.text),String(request.data.original)) : modelJson(result.text);
+      if(diagnostic){
+        diagnostic.update({parsed:prettyModelTrace(value)});
+        if(marker)reasons.push("模型请求程序短答；已由当轮角色事实生成");
+      }
       if (experimentalHearing && request.data.scopeVersion !== 1) meanings(value,String(request.data.original));
       const semantic=this.#semantic&&j.task==="understand" ?
         await probeSemanticRecall(engine,this.#options,this.#semantic,j.owner,json(value),controller.signal) : undefined;
       if(this.#closed||engine.ended||controller.signal.aborted)return;
       beforeSettlement = false;
+      stage="程序结算与送达";
       command(engine, WORK, {op:"result", ...ticket, value, ...measure(),...(semantic?{semanticRecall:json(semantic)}:{}),
         mode:request.settings.provider === "mock" ? "mock" : "model"});
     } catch (cause) {
+      if(diagnostic) {
+        const detail=(stage==="解析与协议校验"||stage==="程序结算与送达")&&cause instanceof Error?cause.message:"";
+        reasons.push(stage+"失败"+(detail?"："+detail:""));
+      }
       if(managed||trialHearing||cognition) {
         if(cause instanceof IntentRejected) error=cause.reason==="infeasible"?"intention_infeasible":cause.reason==="unwilling"?"intention_unwilling":
           cause.reason==="stale"?"intention_stale":cause.reason==="storage"?"intention_storage":cause.reason;
@@ -325,6 +374,7 @@ export class InteractionRunner {
         if (experimentalHearing && !(trialHearing&&this.#intention?.budget) && beforeSettlement && !s.turns[j.owner]?.choice &&
             canFallback(error) &&
             interactionView(engine).jobs[j.id]?.status === "running") {
+          reasons.push("理解失败：用保守的程序评价降级");
           command(engine, WORK, {op:"result", ...ticket, value:{items:[]},mode:"mock",appraisalFallback:error});
           return;
         }
@@ -333,6 +383,35 @@ export class InteractionRunner {
       }
     } finally {
       clearTimeout(timer);
+      if(diagnostic){
+        const state=interactionView(engine), applied=state.turns[j.owner], job=state.jobs[j.id];
+        const sameAttempt=job?.attempt===ticket.attempt;
+        const timedOut=sameAttempt&&(job.error==="timeout"||error==="timeout");
+        const cancelled=sameAttempt&&job.status==="running"&&(controller.signal.aborted||this.#closed);
+        const status=sameAttempt?(timedOut?"timeout":cancelled?"cancelled":job.status):job?"superseded":"expired";
+        const settled=sameAttempt&&job.status==="done"?applied:undefined;
+        const final=j.task==="express"?settled?.reply:undefined;
+        const changedWords=!!final&&originalText!==undefined&&final.text!==originalText;
+        if(status==="superseded")reasons.push("本次尝试已被新的尝试取代，不归入后者的结果");
+        else if(status==="expired")reasons.push("回执已过期，没有送达");
+        else if(status==="timeout")reasons.push("等待模型超时；之后的迟到回复不记录、不结算");
+        else if(status==="cancelled")reasons.push("任务取消或连接已关闭；不记录或结算迟到回复");
+        if(j.task==="understand"&&settled?.receipt)reasons.push("结算："+settled.receipt.disposition);
+        if(j.task==="express"&&final){
+          if(final.programVoice)reasons.push("最终送达的来源是程序短答");
+          else if(changedWords)reasons.push("程序校验后的对白与模型候选不同");
+          else if(originalText!==undefined)reasons.push("通过校验，原样送达");
+          else reasons.push("程序已确认送达");
+        } else if(j.task==="express"&&settled?.silence)reasons.push("程序确认本轮保持沉默");
+        if(sameAttempt&&job.error)reasons.push("任务结果："+job.error);
+        diagnostic.update({
+          status,decision:renderReason()||"程序未返回额外判定原因",
+          ...(final?{finalText:final.text}:{}),
+          ...(j.task==="express"?{result:final?(final.programVoice?"程序短答":
+            final.mode!=="model"?"离线示例":programWording||changedWords?"模型候选 · 程序用语":"真实模型"):
+            settled?.silence?"沉默":"未送达"}:{...(settled?.receipt?{result:prettyModelTrace(settled.receipt)}:{})}),
+        });
+      }
       if(budgeted&&terminal!=="understood") {
         // Closure is for the evidence ledger. Even if that final write fails
         // it cannot revoke or repeat a speech/appointment already committed.

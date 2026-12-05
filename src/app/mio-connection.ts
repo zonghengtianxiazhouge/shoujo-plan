@@ -9,6 +9,8 @@ import type { bindMioSession } from "./mio-session.ts";
 import type { Task } from "../model/language.ts";
 import { compactHistoryEncoding } from "../model/history-messages.ts";
 import type { HistoryMessage } from "../model/history-messages.ts";
+import { redactConnectionKeys } from "../adapters/model-trace-boundary.ts";
+import type { ModelWireTrace } from "../model/diagnostics.ts";
 import type { HistoryRoute } from "../model/context-budget.ts";
 export type Channel = "ordinary" | "wish";
 export type TaskModels = Partial<Record<Task,string>>;
@@ -33,13 +35,16 @@ export async function connectOfficial(session: ReturnType<typeof bindMioSession>
   };
   const legacyOfficial=(target:ReturnType<typeof route>)=>!provider && !target.provider.effort &&
     target.provider.baseURL===rootProvider.baseURL && target.provider.protocol==="chat";
-  const call=async (target:ReturnType<typeof route>,system:string,prompt:string,max:number,signal?:AbortSignal,history?:readonly HistoryMessage[])=>{
+  const call=async (target:ReturnType<typeof route>,system:string,prompt:string,max:number,signal?:AbortSignal,history?:readonly HistoryMessage[],diagnostic?:ModelWireTrace)=>{
     try {
       if (legacyOfficial(target))
-        return await officialCompletion(target.model,target.key,system,prompt,max,signal,relay,history);
-      return await providerCompletion(target.provider,target.model,target.key,system,prompt,max,signal,undefined,history);
+        return await officialCompletion(target.model,target.key,system,prompt,max,signal,relay,history,diagnostic);
+      return await providerCompletion(target.provider,target.model,target.key,system,prompt,max,signal,undefined,history,diagnostic);
     } catch(e){
-      onFailure(e instanceof Error?e.message:"服务不可用");
+      // Both provider adapters expose an application error, not raw server bodies.
+      const reason=e instanceof Error?e.message:"服务不可用";
+      diagnostic?.failure(reason);
+      onFailure(reason);
       throw e;
     }
   };
@@ -54,6 +59,9 @@ export async function connectOfficial(session: ReturnType<typeof bindMioSession>
     try { ok=JSON.parse(result.text)?.ok===true;} catch { /* Keep provider output out of diagnostics. */ }
     if(!ok)throw new Error("模型没有返回要求的 JSON；请检查模型是否支持文本与结构化指令");
   }
+  // This uses the same active credential closure as routing, after validation succeeds.
+  // The recorder never receives keys; disconnecting drops this callback with the port.
+  const redactTrace=(value:string)=>redactConnectionKeys(value,[key,...Object.values(taskConnections).map(task=>task.key??"")]);
   if(channel==="ordinary") {
     const expression=route("express");
     let historyRoute:HistoryRoute|undefined;
@@ -67,8 +75,8 @@ export async function connectOfficial(session: ReturnType<typeof bindMioSession>
         return {bytes:new TextEncoder().encode(JSON.stringify(body)).length,outputTokens};
       }};
     }
-    session.ordinary({respond:r=>call(route(r.task),r.system,r.prompt,r.settings.maxOutput,r.signal,r.history)},
-      Boolean(taskModels.story||taskConnections.story?.model),historyRoute);
+    session.ordinary({respond:r=>call(route(r.task),r.system,r.prompt,r.settings.maxOutput,r.signal,r.history,r.diagnostic)},
+      Boolean(taskModels.story||taskConnections.story?.model),historyRoute,redactTrace);
     return historyRoute?.capacity;
   } else {
     const cast = Object.fromEntries(Object.entries(session.config.life.actors).map(([id, actor]) => [id, actor.label]));
@@ -86,6 +94,6 @@ export async function connectOfficial(session: ReturnType<typeof bindMioSession>
         return call(route("verify"),system, JSON.stringify({ wish: frame.wish, candidate: frame.candidate }),64,signal);
       }
       return call(route("plan"),names + "按许愿规划协议只返回 JSON 对象。",r.prompt,1536,signal);
-    }));
+    }),redactTrace);
   }
 }

@@ -11,7 +11,7 @@ const stage=join(desktop,".stage"),app=join(stage,"app"),renderer=join(app,"rend
 // Only delete our own generated work area. Never delete source assets or userData.
 await rm(stage,{force:true,recursive:true});
 await mkdir(renderer,{recursive:true});await mkdir(resources,{recursive:true});
-await build({absWorkingDir:root,entryPoints:["src/life3d/entry.ts"],outfile:join(renderer,"game.js"),bundle:true,format:"iife",platform:"browser",target:"es2022",loader:{".html":"text"},minify:true,legalComments:"inline",charset:"utf8"});
+await build({absWorkingDir:root,entryPoints:["src/life3d/entry.ts"],outfile:join(renderer,"game.js"),bundle:true,format:"iife",platform:"browser",target:"es2022",loader:{".html":"text"},define:{__SHOUJO_MODEL_DEBUG__:String(process.env.SHOUJO_HIDE_MODEL_DIAGNOSTICS!=="1")},minify:true,legalComments:"inline",charset:"utf8"});
 await writeFile(join(renderer,"game.css"),await playerCSS(true));
 const csp="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' blob:; media-src 'self' blob:; font-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'; frame-src 'none'";
 let html=await readFile(join(root,"src/player/index.html"),"utf8");

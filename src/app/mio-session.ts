@@ -1,3 +1,6 @@
+import { protectModelTrace } from "../adapters/model-trace-boundary.ts";
+import type { TraceRedactor } from "../adapters/model-trace-boundary.ts";
+import type { ModelDiagnostics } from "../model/diagnostics.ts";
 import type { SimulationEngine } from "../core/engine.ts";
 import type { EngineSnapshot } from "../core/world.ts";
 import { createDivineInteraction } from "../adapters/divine-p4-session.ts";
@@ -36,12 +39,13 @@ export function openMioSession(snapshot?: EngineSnapshot) {
 }
 
 export function bindMioSession(engine: SimulationEngine, { config, options, bridge }: ReturnType<typeof createDivineInteraction>,
-  trial?:PlayerIntentionFixture) {
+  trial?:PlayerIntentionFixture, diagnostics?:ModelDiagnostics) {
   const town = !!config.life.economy;
   let runner: InteractionRunner | undefined;
   let dayRunner: InteractionRunner | undefined;
   let ordinaryPort: TaskPort | undefined;
   let historyRoute:HistoryRoute|undefined;
+  let ordinaryRedactor:TraceRedactor|undefined, wishRedactor:TraceRedactor|undefined;
   let onlineStory = false;
   let deferredThrough = -1;
   const deferredAutonomy=new Set<string>();
@@ -59,15 +63,23 @@ export function bindMioSession(engine: SimulationEngine, { config, options, brid
   const isDaily = (j: Job) => j.task === "story" || j.task === "daily";
   const liveWork: WorkScope = {contact:true, accepts:j => !isDaily(j) || j.created > deferredThrough};
   function idle() { runner?.close(); runner = undefined; }
-  function ordinary(port?: TaskPort, story = false, history?:HistoryRoute) {
+  function ordinary(port?: TaskPort, story = false, history?:HistoryRoute, redact?:TraceRedactor) {
     if (lifetime.signal.aborted) throw Error("这一局已关闭。");
     if (options.rSeriesIntents && port) throw Error("本邀约试验还未开放联网调用。");
     idle(); dayRunner?.close();
     ordinaryPort = port;
+    ordinaryRedactor = port?redact:undefined;
     historyRoute = port&&options.rSeriesContext ? history : undefined;
     onlineStory = story;
   }
   function worker(scope: WorkScope, concurrency = 2, localDiary = false) {
+    const tracedScope:WorkScope=diagnostics?{...scope,beginDiagnostic:info=>{
+      if(!diagnostics.enabled)return;
+      return protectModelTrace(diagnostics.begin,info,value=>{
+        value=ordinaryRedactor?.(value)??value;
+        return wishRedactor?.(value)??value;
+      });
+    }}:scope;
     if (lifetime.signal.aborted) throw Error("这一局已关闭。");
     const port = localDiary ? undefined : ordinaryPort;
     const fixture = town ? (localDiary ? townProgramDiary : townInteractionMock) : interactionMock;
@@ -75,7 +87,7 @@ export function bindMioSession(engine: SimulationEngine, { config, options, brid
       const mock:TaskPort={respond:r=>r.task==="understand"||r.task==="express"||Array.isArray(r.data.reflectionOptions)||Array.isArray(r.data.planningOptions)?
         trial.service.respond(r):fixture.respond(r)};
       return new InteractionRunner(engine,options,{defaults:{...mockSettings,inputBudget:64_000,timeoutMs:45_000}},
-        {mock},1,trial.review?{...scope,foreground}:scope,trial.port,trial.semantic);
+        {mock},1,trial.review?{...tracedScope,foreground}:tracedScope,trial.port,trial.semantic);
     }
     // Older local diaries fit the legacy prompt limit. The explicitly
     // isolated persona fixture carries its full dossier even in program mode.
@@ -83,7 +95,7 @@ export function bindMioSession(engine: SimulationEngine, { config, options, brid
       trial&&localDiary ? {...mockSettings,inputBudget:64_000} : mockSettings;
     return new InteractionRunner(engine, options, { defaults, tasks: { story: onlineStory ? {maxOutput:1536} : mockSettings },
       ...(port&&historyRoute?{historyRoute}:{}) },
-      { mock: fixture, deepseek: port ?? fixture }, concurrency, scope);
+      { mock: fixture, deepseek: port ?? fixture }, concurrency, tracedScope);
   }
   function work(scope = liveWork) {
     if (runner) return runner;
@@ -143,7 +155,9 @@ export function bindMioSession(engine: SimulationEngine, { config, options, brid
       const s = interactionView(engine);
       return Object.keys(s.intents).length > 0 || Object.values(s.jobs).some(j => liveWork.accepts(j) && eligible(s,j,engine.nowMs));
     },
-    wish(port?: WishModel) { wishes.replaceWorld(engine); wishes = planner(port); },
+    wish(port?: WishModel, redact?:TraceRedactor) {
+      wishes.replaceWorld(engine); wishes=planner(port); wishRedactor=port?redact:undefined;
+    },
     submit: (id: string, text: string) => wishes.submit(id, text),
     async say(text: string) {
       if (!text.trim()) throw new Error("请先输入想说的话。");
@@ -174,6 +188,9 @@ export function bindMioSession(engine: SimulationEngine, { config, options, brid
       for (const job of Object.values(interactionView(engine).jobs)) if (job.status === "failed") active.retry(job.id);
       await active.run();
     },
-    close() { lifetime.abort(); idle(); dayRunner?.close(); wishes.replaceWorld(engine); }
+    close() {
+      lifetime.abort(); idle(); dayRunner?.close(); wishes.replaceWorld(engine);
+      ordinaryRedactor=wishRedactor=undefined;
+    }
   };
 }
