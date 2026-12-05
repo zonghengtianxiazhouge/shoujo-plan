@@ -21,7 +21,7 @@ function dailyBackground(life,person,at,occurrence,route,hm){
   return '你的固定日程\n'+schedule.join('\n')+'\n\n你的日常生活\n'+facts.filter(Boolean).join('\n');
 }
 export async function directNotebook(lib,town,engine){
-  const [{interactionView},{profile},{fitMioNarrative,decodeMioReply},{occurrence},{lifeActor},{route}]=await Promise.all(
+  const [{interactionView},{profile},{fitMioNarrative},{occurrence},{lifeActor},{route}]=await Promise.all(
     ['interaction/state.ts','interaction/context.ts','model/mio-narrative.ts','life/calendar.ts','life/runtime.ts','life/places.ts'].map(lib));
   const life=town.config.life, day=86400000, phases={start:'开始',resume:'继续',complete:'完成',interrupt:'中断',abandon:'放下',fail:'未能完成'};
   const hm=t=>new Date(t).toISOString().slice(11,16);
@@ -40,7 +40,10 @@ export async function directNotebook(lib,town,engine){
     const recent=turns.filter(t=>t.status==='delivered').slice(-12).map(t=>({player:t.input,reply:t.reply}));
     const fitted=fitMioNarrative({data:{profile:here,input,evidence:[],recent},settings:{inputBudget:32000}},
       engine,s,{actor:'lead',input,choice:null,receipt:null},at);
-    return {system:fitted.system,prompt:context+'\n\n'+log+'\n\n'+fitted.prompt,settings:{maxOutput:4096},task:'express'};
+    // The pinned #71 fitter appends the game protocol after the author card.
+    // Remove only that protocol; keep the world boundary and any known appointment facts.
+    const system=fitted.system.replace(/(只写澪说出口的话，不加名字、引号或旁白。)对白结束后，另起一行原样写 [^\n]+?(?=外界的声音没有实体)/u,'$1');
+    return {system,prompt:context+'\n\n'+log+'\n\n'+fitted.prompt,settings:{maxOutput:4096},task:'express'};
   }
-  return {prepare,decode:raw=>decodeMioReply(raw,[],false).text};
+  return {prepare};
 }
