@@ -11,7 +11,7 @@ stage 'started'
 . (Join-Path $PSScriptRoot 'owned-windows.ps1')
 stage 'owner-probe-ready'
 $expected=switch($Kind){'grant'{'模型服务授权'} 'open'{'读取 JSON 文件'} default{'导出 JSON 文件'}}
-if($Kind -eq 'grant' -and $Path -notmatch '^http://127\.0\.0\.1:[1-9]\d{0,4}/v1$'){throw 'Invalid loopback QA model'}
+if($Kind -eq 'grant' -and $Path -cnotmatch '\Ahttp://127\.0\.0\.1:[1-9][0-9]{0,4}(?:/v1|/wish/v1|/changed/v1)\z'){throw 'Invalid loopback QA model'}
 if($Kind -in @('open','save')){
  if(![IO.Path]::IsPathRooted($Path) -or [IO.Path]::GetExtension($Path) -ne '.json'){throw 'Refusing a non-local QA file'}
  $privateDir=[IO.Path]::GetDirectoryName([IO.Path]::GetFullPath($Path));$leaf=[IO.Path]::GetFileName($Path)
