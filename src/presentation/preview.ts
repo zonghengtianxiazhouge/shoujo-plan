@@ -71,9 +71,18 @@ export function mountStoryPreview(root: HTMLElement, scenes: readonly ResolvedSc
   const subtitle = part("subtitle"), branches = part<HTMLSelectElement>("branches"), seek = part<HTMLSelectElement>("seek");
   const dialogs = Array.from(root.querySelectorAll<HTMLDialogElement>("dialog"));
   const actions = new AbortController();
-  const channelSounds = new Map<string, HTMLAudioElement>();
+  type AudioFade = {from: number; to: number; duration: number; elapsed: number};
+  type AudioClip = {
+    element: HTMLAudioElement;
+    gain: number;
+    fade: AudioFade | undefined;
+    playGeneration: number;
+    resumeRetiring: boolean;
+    finish(): void;
+  };
+  const channelSounds = new Map<string, AudioClip>();
   const music = new Map<string, {key: string; signal: AbortSignal}>();
-  const retiring = new Map<HTMLAudioElement, number>();
+  const retiring = new Set<AudioClip>();
   const sound = part<HTMLInputElement>("volume");
   const speed = part<HTMLInputElement>("speed"), delay = part<HTMLInputElement>("delay");
   const reduced = part<HTMLInputElement>("reduced");
@@ -96,37 +105,50 @@ export function mountStoryPreview(root: HTMLElement, scenes: readonly ResolvedSc
     el.textContent = message;
     el.hidden = !message;
   }
-  function dropAudio(audio: HTMLAudioElement) {
-    audio.pause();
-    audio.removeAttribute("src");
-    audio.load();
+  function syncVolume(clip: AudioClip) {
+    // Master volume can change mid-fade; the envelope never owns that setting.
+    clip.element.volume = volume * clip.gain;
+  }
+  function pauseClip(clip: AudioClip) {
+    ++clip.playGeneration;
+    clip.element.pause();
+  }
+  function playClip(clip: AudioClip) {
+    if (!clip.element.paused || clip.element.ended) return;
+    const generation = ++clip.playGeneration;
+    void clip.element.play().catch(() => {
+      if (clip.playGeneration === generation) clip.finish();
+    });
+  }
+  function dropAudio(clip: AudioClip) {
+    pauseClip(clip);
+    clip.element.removeAttribute("src");
+    clip.element.load();
   }
   function clearAudio() {
-    for (const a of channelSounds.values()) dropAudio(a);
+    for (const clip of channelSounds.values()) dropAudio(clip);
+    for (const clip of retiring) dropAudio(clip);
     channelSounds.clear();
-    for (const [a, raf] of retiring) { cancelAnimationFrame(raf); dropAudio(a); }
     retiring.clear();
     music.clear();
   }
-  function fade(audio: HTMLAudioElement, target: number, ms: number, signal: AbortSignal, remove: boolean) {
-    const start = performance.now(), from = audio.volume;
-    const old = retiring.get(audio); if (old !== undefined) cancelAnimationFrame(old);
-    const frame = (now: number) => {
-      retiring.delete(audio);
-      if (signal.aborted) { dropAudio(audio); return; }
-      // The first RAF may carry a frame timestamp from before the cue's start.
-      const f = ms <= 0 ? 1 : Math.min(1, Math.max(0,(now - start) / ms));
-      audio.volume = Math.min(1,Math.max(0,from + (target - from)*f));
-      if (f < 1) retiring.set(audio, requestAnimationFrame(frame));
-      else if (remove) dropAudio(audio);
-    };
-    frame(start);
+  function tickFade(clip: AudioClip, elapsed: number): boolean {
+    const f = clip.fade;
+    if (!f) return true;
+    f.elapsed = Math.min(f.duration, f.elapsed + elapsed);
+    clip.gain = f.from + (f.to - f.from) * (f.elapsed / f.duration);
+    syncVolume(clip);
+    if (f.elapsed < f.duration) return false;
+    clip.fade = undefined;
+    return true;
   }
   function stopChannel(channel: string, ms: number, signal: AbortSignal) {
-    const old = channelSounds.get(channel);
-    if (!old) return;
+    const clip = channelSounds.get(channel);
+    if (!clip) return;
     channelSounds.delete(channel);
-    fade(old, 0, ms, signal, true);
+    if (!ms || !clip.gain || signal.aborted) { dropAudio(clip); return; }
+    clip.fade = {from: clip.gain, to: 0, duration: ms, elapsed: 0};
+    retiring.add(clip);
   }
   function playAudio(key: string, channel: string, signal: AbortSignal, fadeMs: number, lineId?: string) {
     const uri = asset(key);
@@ -135,21 +157,24 @@ export function mountStoryPreview(root: HTMLElement, scenes: readonly ResolvedSc
     if (!volume || !activatedAudio || signal.aborted) return;
     const element = new Audio(uri);
     element.loop = channel === "bgm" || channel === "ambience";
-    element.volume = fadeMs ? 0 : volume;
-    channelSounds.set(channel, element);
-    const finish = () => {
-      if (signal.aborted || channelSounds.get(channel) !== element) return;
-      channelSounds.delete(channel);
-      if (lineId) active?.setVoiceActive(lineId, false);
-      const raf = retiring.get(element);
-      if (raf !== undefined) { cancelAnimationFrame(raf); retiring.delete(element); }
-      dropAudio(element);
+    const clip: AudioClip = {
+      element, gain: fadeMs ? 0 : 1, fade: fadeMs ? {from: 0, to: 1, duration: fadeMs, elapsed: 0} : undefined,
+      playGeneration: 0, resumeRetiring: false,
+      finish() {
+        if (signal.aborted) return;
+        if (channelSounds.get(channel) === clip) {
+          channelSounds.delete(channel);
+          if (lineId) active?.setVoiceActive(lineId, false);
+        } else if (!retiring.delete(clip)) return;
+        dropAudio(clip);
+      },
     };
-    element.addEventListener("ended", finish, {once:true,signal});
-    element.addEventListener("error", finish, {once:true,signal});
+    syncVolume(clip);
+    channelSounds.set(channel, clip);
+    element.addEventListener("ended", clip.finish, {once:true,signal});
+    element.addEventListener("error", clip.finish, {once:true,signal});
     if (lineId) active?.setVoiceActive(lineId, true);
-    if (!pausedByDialog && !document.hidden) void element.play().catch(finish);
-    if (fadeMs) fade(element, volume, fadeMs, signal, false);
+    if (!pausedByDialog && !document.hidden) playClip(clip);
   }
   function stopTransitions() {
     for (const effect of cgFades) effect.cancel();
@@ -277,8 +302,18 @@ export function mountStoryPreview(root: HTMLElement, scenes: readonly ResolvedSc
   function updatePause() {
     const pause = pausedByDialog || document.hidden;
     active?.setPaused(pause);
-    for (const a of channelSounds.values()) if (!a.ended) {
-      if (pause) a.pause(); else void a.play().catch(() => {});
+    for (const clip of channelSounds.values()) {
+      if (pause) pauseClip(clip); else playClip(clip);
+    }
+    for (const clip of retiring) {
+      if (pause) {
+        if (!clip.element.paused) clip.resumeRetiring = true;
+        pauseClip(clip);
+      } else if (clip.resumeRetiring) {
+        // Only an outgoing clip that was playing before pausing may finish its fade.
+        clip.resumeRetiring = false;
+        playClip(clip);
+      }
     }
     last = 0;
   }
@@ -330,7 +365,8 @@ export function mountStoryPreview(root: HTMLElement, scenes: readonly ResolvedSc
   root.addEventListener("input",()=>{
     if (volume !== Number(sound.value)) {
       volume = Number(sound.value);
-      for (const a of channelSounds.values()) a.volume=volume;
+      for (const clip of channelSounds.values()) syncVolume(clip);
+      for (const clip of retiring) syncVolume(clip);
       if (volume>0) for (const [channel,{key,signal:s}] of music) {
         if (!channelSounds.has(channel)) playAudio(key,channel,s,0);
       }
@@ -346,7 +382,20 @@ export function mountStoryPreview(root: HTMLElement, scenes: readonly ResolvedSc
     if (e.code==="Escape") hide(false);
   },{signal});
   document.addEventListener("visibilitychange",updatePause,{signal});
-  const frame=(now:number)=>{ if(!signal.aborted){ activeFrame=requestAnimationFrame(frame); active?.tick(last ? now-last : 0); last=now; repaint(); } };
+  const frame=(now:number)=>{
+    if(signal.aborted) return;
+    activeFrame=requestAnimationFrame(frame);
+    const elapsed = last ? Math.max(0, Math.min(250, now-last)) : 0;
+    last=now;
+    if (!pausedByDialog && !document.hidden) {
+      for (const clip of channelSounds.values()) if (clip.fade) tickFade(clip,elapsed);
+      for (const clip of retiring) if (tickFade(clip,elapsed)) {
+        retiring.delete(clip);
+        dropAudio(clip);
+      }
+    }
+    active?.tick(elapsed); repaint();
+  };
   root.tabIndex=0; begin(0); activeFrame=requestAnimationFrame(frame);
   root.focus({preventScroll:true});
   return { dispose(){actions.abort(); cancelAnimationFrame(activeFrame); active?.stop(); stopTransitions(); cast?.dispose?.(); root.replaceChildren();} };

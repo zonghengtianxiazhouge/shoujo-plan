@@ -2,9 +2,10 @@
 import {strict as assert} from "node:assert";
 import {mkdir, readFile, writeFile} from "node:fs/promises";
 import {join, resolve} from "node:path";
-import {pathToFileURL} from "node:url";
+import {fileURLToPath, pathToFileURL} from "node:url";
 import {parseArgs} from "node:util";
 import {chromium} from "playwright-core";
+import {build} from "esbuild";
 
 const {values} = parseArgs({options:{html:{type:"string"},out:{type:"string"}, "with-assets":{type:"boolean"}}});
 if (!values.html || !values.out) throw Error("Use --html preview.html --out evidence [--with-assets].");
@@ -40,6 +41,111 @@ function viewportProof(page) {
     return {deck,dialogue,header,count,controls,stagePortraits,viewport:innerWidth,height:innerHeight,
       noOverflow:document.documentElement.scrollWidth<=innerWidth};
   });
+}
+// Synthetic tones keep this regression runnable against the public, art-free preview too.
+function testTone(frequency) {
+  const rate=8000, samples=2*rate;
+  const wav=Buffer.alloc(44+2*samples);
+  wav.write("RIFF",0); wav.writeUInt32LE(wav.length-8,4); wav.write("WAVEfmt ",8);
+  wav.writeUInt32LE(16,16); wav.writeUInt16LE(1,20); wav.writeUInt16LE(1,22);
+  wav.writeUInt32LE(rate,24); wav.writeUInt32LE(2*rate,28); wav.writeUInt16LE(2,32);
+  wav.writeUInt16LE(16,34); wav.write("data",36); wav.writeUInt32LE(2*samples,40);
+  for(let i=0;i<samples;i++) wav.writeInt16LE(Math.round(1200*Math.sin(2*Math.PI*frequency*i/rate)),44+2*i);
+  return "data:audio/wav;base64,"+wav.toString("base64");
+}
+async function overlapProof(ctx) {
+  const page=await ctx.newPage();
+  page.on("pageerror",e=>report.pageErrors.push(e.message));
+  page.on("console",m=>{if(m.type()==="error")report.consoleErrors.push(m.text());});
+  try {
+    await page.setContent('<main id="preview"></main>');
+    await page.evaluate(()=>{
+      const qa={clips:[],plays:new Map(),volumes:[],frames:new Set(),mutedAt:-1};
+      const play=HTMLMediaElement.prototype.play;
+      HTMLMediaElement.prototype.play=function() {
+        if(!qa.plays.has(this))qa.clips.push(this);
+        qa.plays.set(this,(qa.plays.get(this)??0)+1);
+        return play.call(this);
+      };
+      const volume=Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype,"volume");
+      Object.defineProperty(HTMLMediaElement.prototype,"volume",{
+        ...volume,set(value){qa.volumes.push(value);volume.set.call(this,value);},
+      });
+      const raf=requestAnimationFrame, cancel=cancelAnimationFrame;
+      window.requestAnimationFrame=fn=>{
+        const id=raf(now=>{qa.frames.delete(id);fn(now);}); qa.frames.add(id); return id;
+      };
+      window.cancelAnimationFrame=id=>{qa.frames.delete(id);cancel(id);};
+      window.audioQa=qa;
+    });
+    const {outputFiles}=await build({bundle:true,write:false,platform:"browser",format:"iife",
+      absWorkingDir:fileURLToPath(new URL("..",import.meta.url)),
+      stdin:{loader:"ts",resolveDir:fileURLToPath(new URL("..",import.meta.url)),contents:`
+        import {mountStoryPreview} from "./src/presentation/preview.ts";
+        const tones=${JSON.stringify({first:testTone(330),second:testTone(550)})};
+        const commands=[
+          {id:"bgm-a",kind:"audio",channel:"bgm",action:"play",assetKey:"first",fadeMs:0},
+          {id:"reading-a",kind:"line",style:"narration",text:"第一页"},
+          {id:"bgm-b",kind:"audio",channel:"bgm",action:"play",assetKey:"second",fadeMs:1600},
+          {id:"reading-b",kind:"line",style:"narration",text:"第二页"},
+          {id:"bgm-c",kind:"audio",channel:"bgm",action:"play",assetKey:"first",fadeMs:1600},
+          {id:"reading-c",kind:"line",style:"narration",text:"第三页"},
+        ] as const;
+        globalThis.disposeAudioQa=mountStoryPreview(document.querySelector("#preview")!,
+          [{mode:"preview",resolvedBranchId:"audio-test",contentSnapshot:{title:"声音测试",actors:[],commands}}],key=>tones[key]).dispose;
+      `},
+    });
+    await page.addScriptTag({content:outputFiles[0].text});
+    const settings=page.locator(part("settingsDialog"));
+    await page.locator(open("settings")).click();
+    await settings.locator(part("volume")).fill("0.5");
+    await settings.locator(open("close")).click();
+    await page.waitForFunction(()=>window.audioQa.clips[0]?.currentTime>0,undefined,timeout);
+    await page.locator(open("next")).click();
+    if(await page.locator(part("seek")).inputValue()==="reading-a") await page.locator(open("next")).click();
+    await page.waitForFunction(()=>{
+      const [a,b]=window.audioQa.clips;
+      return a?.currentTime>0 && b?.currentTime>0 && !a.paused && !b.paused && a.volume>0 && b.volume>0;
+    },undefined,timeout);
+
+    await page.locator(open("history")).click();
+    assert.deepEqual(await page.evaluate(()=>window.audioQa.clips.map(a=>a.paused)),[true,true],"history pauses both fading clips");
+    const historyTimes=await page.evaluate(()=>window.audioQa.clips.map(a=>a.currentTime));
+    await page.waitForTimeout(120);
+    assert.deepEqual(await page.evaluate(()=>window.audioQa.clips.map(a=>a.currentTime)),historyTimes);
+    await page.keyboard.press("Escape");
+    await page.waitForFunction(()=>window.audioQa.clips.every(a=>!a.paused),undefined,timeout);
+
+    await page.locator(open("settings")).click();
+    assert.deepEqual(await page.evaluate(()=>window.audioQa.clips.map(a=>a.paused)),[true,true],"settings pauses both fading clips");
+    await settings.locator(part("volume")).evaluate(input=>{
+      input.value="0"; input.dispatchEvent(new Event("input",{bubbles:true}));
+      window.audioQa.mutedAt=window.audioQa.volumes.length;
+    });
+    assert.deepEqual(await page.evaluate(()=>window.audioQa.clips.map(a=>a.volume)),[0,0],"mute applies to both endpoints immediately");
+    await settings.locator(open("close")).click();
+    await page.waitForFunction(()=>!window.audioQa.clips[0].getAttribute("src"),undefined,timeout);
+    assert.deepEqual(await page.evaluate(()=>{
+      const {clips,volumes,mutedAt}=window.audioQa;
+      return [clips[1].volume,volumes.slice(mutedAt).every(v=>v===0)];
+    }),[0,true],"every volume write remains zero through fade completion");
+    const retiredPlays=await page.evaluate(()=>window.audioQa.plays.get(window.audioQa.clips[0]));
+    await page.locator(open("settings")).click();
+    await settings.locator(part("volume")).fill("0.55");
+    await settings.locator(open("close")).click();
+    await page.waitForFunction(()=>!window.audioQa.clips[1].paused && window.audioQa.clips[1].volume===0.55,undefined,timeout);
+    assert.deepEqual(await page.evaluate(()=>{
+      const {clips,plays}=window.audioQa;return [clips[0].paused,clips[0].getAttribute("src"),plays.get(clips[0])];
+    }),[true,null,retiredPlays],"unpausing cannot play an evicted clip");
+
+    await page.locator(open("next")).click();
+    await page.waitForFunction(()=>window.audioQa.clips.length===3 && window.audioQa.clips[2].volume>0,undefined,timeout);
+    await page.evaluate(()=>window.disposeAudioQa());
+    await page.waitForTimeout(100);
+    assert.deepEqual(await page.evaluate(()=>{
+      const {clips,frames}=window.audioQa;return [clips.every(a=>a.paused && !a.getAttribute("src")),frames.size];
+    }),[true,0],"dispose releases current and retiring media with no queued animation callbacks");
+  } finally {await page.close();}
 }
 const checks=report.pages;
 try {
@@ -225,6 +331,9 @@ try {
   assert.equal(await page.locator(`${part("line")} img`).count(),0);
   assert.deepEqual(await page.evaluate(()=>[localStorage.length,sessionStorage.length]),[0,0]);
   checks.push("author loads fixed snapshot and long draft, reports bad hash, no executable HTML or storage writes");
+
+  await overlapProof(ctx);
+  checks.push("overlapping decoded audio stays muted, pauses behind both dialogs and releases evicted clips/frames");
 
   assert.deepEqual(report.externalRequests,[]);
   assert.deepEqual(report.pageErrors,[]);
