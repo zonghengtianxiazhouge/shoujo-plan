@@ -6,6 +6,7 @@ import { build } from "esbuild";
 const read = path => readFile(new URL(path, import.meta.url), "utf8");
 const css = await playerCSS();
 const options = {
+  define:{__SHOUJO_MODEL_DEBUG__:String(process.env.SHOUJO_HIDE_MODEL_DIAGNOSTICS!=="1")},
   loader: { ".html": "text" },
   bundle: true,
   write: false,

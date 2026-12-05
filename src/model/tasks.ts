@@ -56,8 +56,9 @@ export class ContextInsufficient extends Error {
 }
 type PersonaAudit = { actor:string; outlet:string; cutoff:number; authorVersion:string; beliefVersion:string|null; growthVersion?:string;
   viewHash:string; reflectionHash?:string; inputHash:string };
+import type { ModelWireTrace } from "./diagnostics.ts";
 export type TaskRequest = ModelInput & { prompt: string; system: string; settings: ModelSettings; signal?: AbortSignal;
-  history?: readonly HistoryMessage[]; historyFit?: HistoryFit; personaAudit?:PersonaAudit };
+  history?: readonly HistoryMessage[]; historyFit?: HistoryFit; personaAudit?:PersonaAudit; diagnostic?: ModelWireTrace };
 export type TaskResult = ModelResponse & { usage?: { input: number; output: number } };
 export interface TaskPort extends ModelPort<TaskRequest, TaskResult> {}
 

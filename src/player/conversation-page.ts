@@ -1,3 +1,6 @@
+import type { ModelDiagnostics } from "../model/diagnostics.ts";
+import { modelDiagnosticsAvailable } from "../model/diagnostics.ts";
+import { createTurnModelDiagnostics } from "./model-diagnostics-panel.ts";
 import type { PlayerRuntime } from "./runtime.ts";
 import { element, setText, timeLabel, dateLabel } from "./reading-elements.ts";
 import { icon } from "./icons.ts";
@@ -30,6 +33,13 @@ export function sceneConversation(world:PlayerRuntime,scene:HTMLElement,footer:H
   let previous:Turns|undefined,known=new Set<string>(),bubbleText="",sending=false,owner="",suppress=false;
   let rendered:Turns|undefined,disabledLast=false;
   const nodes=new Map<string,HTMLElement>();
+  const modelTraces=new Map<string,ReturnType<typeof createTurnModelDiagnostics>>();
+  let traceVersion=-1, activeTrace:ModelDiagnostics|undefined, unsubscribeTrace:()=>void=()=>{};
+  function purgeTrace(){
+    for(const view of modelTraces.values()){view.update([]);view.node.remove();}
+    modelTraces.clear();traceVersion=-1;
+  }
+  log.addEventListener("close",()=>{if(!log.open)purgeTrace();});
   const disabled=()=>world.busy||world.ended||world.catchingUp;
   const bottom=()=>{scroll.scrollTop=scroll.scrollHeight;jump.hidden=true;};
   const atBottom=()=>scroll.scrollHeight-scroll.scrollTop-scroll.clientHeight<48;
@@ -45,7 +55,16 @@ export function sceneConversation(world:PlayerRuntime,scene:HTMLElement,footer:H
     catch{setText(note,"暂时无法重试，请稍后再试。");}finally{redraw();}
   }
   function renderLog(turns:Turns){
-    const locked=disabled();if(!log.open||turns===rendered&&disabledLast===locked)return;
+    const trace=modelDiagnosticsAvailable?world.game?.diagnostics:undefined;
+    if(trace!==activeTrace){
+      unsubscribeTrace();purgeTrace();activeTrace=trace;
+      unsubscribeTrace=trace?.onClear(purgeTrace)??(()=>{});
+    }
+    const nextTraceVersion=trace?.enabled?trace.version:-1;
+    const locked=disabled();if(!log.open||turns===rendered&&disabledLast===locked&&traceVersion===nextTraceVersion)return;
+    traceVersion=nextTraceVersion;
+    const attempts=trace?.enabled?trace.entries().reverse():[];
+    const tracedOwners=new Set<string>();
     rendered=turns;disabledLast=locked;const pinned=atBottom(),top=scroll.scrollTop,rows:Message[]=[];
     for(const t of turns){
       if(t.input!==null||t.retry&&!t.reply)rows.push({id:t.id+"-input",owner:t.id,at:t.at,speaker:t.input!==null?"player":"status",text:t.input??"",delivery:t.delivery,retry:t.retry});
@@ -53,7 +72,7 @@ export function sceneConversation(world:PlayerRuntime,scene:HTMLElement,footer:H
     }
     rows.sort((a,b)=>a.at-b.at);empty.hidden=!!rows.length;
     const ids=new Set(rows.map(m=>m.id));
-    for(const [id,node] of nodes)if(!ids.has(id)){node.remove();nodes.delete(id);}
+    for(const [id,node] of nodes)if(!ids.has(id)){node.remove();nodes.delete(id);modelTraces.delete(id);}
     rows.forEach((m,i)=>{
       let row=nodes.get(m.id);
       if(!row){
@@ -64,6 +83,17 @@ export function sceneConversation(world:PlayerRuntime,scene:HTMLElement,footer:H
       const [meta,body,receipt,button]=Array.from(row.children) as [HTMLElement,HTMLElement,HTMLElement,HTMLButtonElement];
       setText(meta,`${m.speaker==="player"?"你":m.speaker==="mio"?"澪":"交流状态"}　${dateLabel(new Date(m.at).toISOString().slice(0,10))} ${timeLabel(m.at)}`);
       setText(body,m.text);body.hidden=!m.text;setText(receipt,m.delivery);receipt.hidden=!m.delivery;button.hidden=!m.retry;button.disabled=locked;
+      if(modelDiagnosticsAvailable&&!tracedOwners.has(m.owner)){
+        tracedOwners.add(m.owner);
+        const records=attempts.filter(entry=>entry.turn===m.owner);
+        let modelTrace=modelTraces.get(m.id);
+        if(!modelTrace&&records.length){
+          modelTrace=createTurnModelDiagnostics();
+          modelTraces.set(m.id,modelTrace);
+          row.append(modelTrace.node);
+        }
+        modelTrace?.update(records);
+      }
       if(thread.children[i]!==row)thread.insertBefore(row,thread.children[i]??null);
     });
     if(pinned)bottom();else scroll.scrollTop=top;
@@ -120,6 +150,8 @@ export function sceneConversation(world:PlayerRuntime,scene:HTMLElement,footer:H
   }
   return {refresh,reset(){
     previous=rendered=undefined;known.clear();dismiss();suppress=false;owner="";resend.hidden=true;
-    setText(status,"");setText(note,"");setText(announce,"");if(log.open)log.close();nodes.clear();thread.replaceChildren();jump.hidden=true;
-  },suspend(){suppress=true;dismiss();},destroy(){document.removeEventListener("fullscreenchange",fullscreen);}};
+    setText(status,"");setText(note,"");setText(announce,"");if(log.open)log.close();nodes.clear();purgeTrace();thread.replaceChildren();jump.hidden=true;
+  },suspend(){suppress=true;dismiss();},destroy(){
+    unsubscribeTrace();purgeTrace();document.removeEventListener("fullscreenchange",fullscreen);
+  }};
 }

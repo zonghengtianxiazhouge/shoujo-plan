@@ -32,46 +32,51 @@ export const personalBoundaryInstructions =
 
 // Decode at the transport boundary. P4 records only the delivered Voice, so
 // replaying old results never reclassifies dialogue or reruns a memory roll.
-export function deliveredVoice(input: ModelInput, raw: Json, allowed: readonly string[]): Voice | Impression {
+export function deliveredVoice(input: ModelInput, raw: Json, allowed: readonly string[], note?:(reason:string,usesProgramWording?:true)=>void): Voice | Impression {
   if (!isPersonaExpression(input)) return voice(raw, allowed);
   const bounded=knowingLine(raw,input,allowed);
-  if(bounded)return bounded;
+  if(bounded){note?.("认知边界校验：按本人可确认的范围处理");return bounded;}
   if (input.data.unconfirmedPast === true && input.data.outside !== true &&
-      input.data.receipt !== refusedOffer && input.data.receipt !== refusedRelay && !allowed.length)
+      input.data.receipt !== refusedOffer && input.data.receipt !== refusedRelay && !allowed.length){
+    note?.("本轮没有可用的往事引用：按角色当下的主观印象校验");
     return impressionFrom(raw, String(input.data.input));
+  }
   const result = row(raw, "decline unknown say refs", "人物对白");
   let answer: Voice;
   if (Object.hasOwn(result, "decline")) {
     row(raw, "decline", "人物拒答");
     if (result.decline !== "pass" && result.decline !== "private") throw Error("未知拒答选项");
+    note?.("模型返回拒谈标记；程序转换为对应角色对白",true);
     answer = {text: closedAnswers[result.decline], refs: []};
   } else if (Object.hasOwn(result, "unknown")) {
     row(raw, "unknown", "无法确认的事实");
     if (result.unknown !== true) throw Error("无法确认的事实标记无效");
+    note?.("模型返回无法确认标记；程序转换为不确定短答",true);
     answer = {text: closedAnswers.unknown, refs: []};
   } else {
     answer = voice({text: result.say!, refs: result.refs === undefined ? [] : result.refs}, allowed);
   }
   const receipt = input.data.receipt;
-  if (receipt === refusedOffer) return {text:"这次就算了。", refs:[]};
-  if (receipt === refusedRelay) return {text:"我不想替你说。", refs:[]};
-  if (input.data.outside === true) return {text:closedAnswers.pass, refs:[]};
+  if (receipt === refusedOffer) {note?.("本轮回执已拒绝安排；程序使用固定拒绝对白",true);return {text:"这次就算了。", refs:[]};}
+  if (receipt === refusedRelay) {note?.("本轮回执不允许转述；程序使用固定拒绝对白",true);return {text:"我不想替你说。", refs:[]};}
+  if (input.data.outside === true) {note?.("来话超出交流范围；程序使用范围外短答",true);return {text:closedAnswers.pass, refs:[]};}
   return answer;
 }
 
-export function decodeExpression(input: ModelInput, text: string, allowed: readonly string[]) {
+export function decodeExpression(input: ModelInput, text: string, allowed: readonly string[], note?:(reason:string,usesProgramWording?:true)=>void) {
   const raw = isPersonaExpression(input) && input.data.unconfirmedPast === true && input.data.naturalBoundary!==1 ?
     parseImpression(text) : modelJson(text);
-  return deliveredVoice(input,raw,allowed);
+  return deliveredVoice(input,raw,allowed,note);
 }
 
-export function decodeTurnExpression(input: ModelInput, text:string, allowed:readonly string[]) {
+export function decodeTurnExpression(input: ModelInput, text:string, allowed:readonly string[], note?:(reason:string,usesProgramWording?:true)=>void) {
   if ((input.data.r2Context !== 1 && input.data.r2Context !== 2 && input.data.withheldTopic!==true) || input.data.mayKeepSilent !== true)
-    return decodeExpression(input,text,allowed);
+    return decodeExpression(input,text,allowed,note);
   const raw = modelJson(text);
   if (raw && typeof raw === "object" && Object.hasOwn(raw,"silence")) {
     if (row(raw,"silence","人物沉默").silence !== true) throw Error("沉默标记无效");
+    note?.("模型返回沉默标记，交由程序校验本轮是否允许沉默");
     return {silence:true as const};
   }
-  return deliveredVoice(input,raw,allowed);
+  return deliveredVoice(input,raw,allowed,note);
 }

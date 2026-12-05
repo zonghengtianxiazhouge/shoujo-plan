@@ -1,3 +1,4 @@
+import { createModelDiagnostics } from "../model/diagnostics.ts";
 import type { ProviderConnection } from "../adapters/provider-api.ts";
 import { SimulationAdvanceError } from "../core/engine.ts";
 import type { SimulationEngine } from "../core/engine.ts";
@@ -82,7 +83,8 @@ export const conversationReply = (t:Pick<Turn,"reply">) => t.reply ?
 
 export function mioPlayer(engine: SimulationEngine, definition: ReturnType<typeof createDivineInteraction>,
   ordinaryChanged: (connected: boolean) => void = () => {}, trial?:PlayerIntentionFixture) {
-  const session = bindMioSession(engine, definition, trial);
+  const diagnostics=createModelDiagnostics();
+  const session = bindMioSession(engine, definition, trial,diagnostics);
   const formal = !!definition.config.life.economy;
   const models = { ordinary:"",wish:"" };
   const status = { ordinary:"离线示例",wish:"离线示例" };
@@ -157,7 +159,7 @@ export function mioPlayer(engine: SimulationEngine, definition: ReturnType<typeo
       retry:failed.length > 0 || jobs.some(j => j.status === "ready"),
       diaryRetry:jobs.some(j => (j.task === "daily" || j.task === "story") && ["ready","failed","running"].includes(j.status)) };
   }
-  return { formal, models,status,journal,close:session.close,idle:session.idle,drain:session.drain,retry:session.retry,advance:session.advance,
+  return { formal, models,status,journal,diagnostics,close(){diagnostics.close();session.close();},idle:session.idle,drain:session.drain,retry:session.retry,advance:session.advance,
     retryConversation:(owner:string)=>session.retry({kind:"conversation",owner}),
     retryDiary:()=>session.retry({kind:"diary"}),
     pendingDay:session.pendingDay, settleOfflineDay:session.settleOfflineDay, deferOfflineThrough:session.deferOfflineThrough,

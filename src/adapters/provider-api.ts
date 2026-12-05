@@ -1,3 +1,4 @@
+import type { ModelWireTrace } from "../model/diagnostics.ts";
 import type { TaskResult } from "../model/tasks.ts";
 import type { HistoryMessage } from "../model/history-messages.ts";
 import type { ModelCapacity } from "../model/context-budget.ts";
@@ -109,12 +110,12 @@ function browserRelay(url:URL) {
   if(!origin)return url;
   const local=new URL("/model/provider",origin);local.searchParams.set("target",url.href);return local;
 }
-async function request(url:URL,protocol:ModelProtocol,key:string,body?:unknown,signal?:AbortSignal,transport:typeof fetch=fetch) {
+async function request(url:URL,protocol:ModelProtocol,key:string,body?:string,signal?:AbortSignal,transport:typeof fetch=fetch) {
   const headers=auth(protocol,key);
   if(body!==undefined)headers["Content-Type"]="application/json";
   const deadline=AbortSignal.timeout(45_000), abort=signal?AbortSignal.any([signal,deadline]):deadline;
   const init:RequestInit={method:body===undefined?"GET":"POST",headers,credentials:"omit",redirect:"error",cache:"no-store",
-    referrerPolicy:"no-referrer",signal:abort,...(body===undefined?{}:{body:JSON.stringify(body)})};
+    referrerPolicy:"no-referrer",signal:abort,...(body===undefined?{}:{body})};
   let res:Response;
   try {
     const desktop=desktopBridge();
@@ -201,20 +202,34 @@ export function providerPayload(config:ProviderConnection,model:string,system:st
 }
 
 export async function providerCompletion(config:ProviderConnection,model:string,key:string,system:string,prompt:string,maxOutput:number,
-  signal?:AbortSignal,transport:typeof fetch=fetch,history:readonly HistoryMessage[]=[]):Promise<TaskResult> {
+  signal?:AbortSignal,transport:typeof fetch=fetch,history:readonly HistoryMessage[]=[],diagnostic?:ModelWireTrace):Promise<TaskResult> {
   const {url,body}=providerPayload(config,model,system,prompt,maxOutput,history),p=config.protocol;
-  const data=await request(url,p,key,body,signal,transport);
+  const wire=JSON.stringify(body);
+  diagnostic?.request(protocolLabels[p],wire,url.origin);
+  const data=await request(url,p,key,wire,signal,transport);
   let content:unknown,input:unknown,output:unknown;
   if(p==="chat"){
     const c=data?.choices?.[0];
+    if(diagnostic)diagnostic.response({finish:typeof c?.finish_reason==="string"?c.finish_reason:"unknown",
+      ...(typeof c?.message?.content==="string"?{text:c.message.content}:{}),
+      ...(typeof c?.message?.content!=="string"&&typeof c?.message?.refusal==="string"?{text:c.message.refusal}:{})});
     if(c?.finish_reason!=="stop" || c.message?.tool_calls?.length || c.message?.refusal) throw new Error("模型未返回完整文本");
     content=c.message?.content;input=data.usage?.prompt_tokens;output=data.usage?.completion_tokens;
   } else if(p==="anthropic") {
+    if(diagnostic)diagnostic.response({finish:typeof data?.stop_reason==="string"?data.stop_reason:"unknown",
+      parts:Array.isArray(data?.content)?data.content.flatMap((b:{type?:string;text?:unknown}|null)=>b?.type==="text"&&typeof b.text==="string"?[b.text]:[]):[]});
     if(!["end_turn","stop_sequence"].includes(data?.stop_reason) || !Array.isArray(data.content) ||
       data.content.some((b: {type?:string})=>b?.type==="tool_use"))throw new Error("模型未返回完整文本");
     content=data.content.filter((b:{type?:string})=>b?.type==="text").map((b:{text?:string})=>b.text).join("");
     input=data.usage?.input_tokens;output=data.usage?.output_tokens;
   } else {
+    if(diagnostic){
+      const output=Array.isArray(data?.output)?data.output:[];
+      const parts=output.flatMap((b:{type?:string;role?:string;content?:unknown}|null)=>b?.type==="message"&&b.role==="assistant"&&Array.isArray(b.content)?b.content:[])
+        .flatMap((b:{type?:string;text?:unknown;refusal?:unknown}|null)=>b?.type==="output_text"&&typeof b.text==="string"?[b.text]:
+          b?.type==="refusal"&&typeof b.refusal==="string"?[b.refusal]:[]);
+      diagnostic.response({finish:typeof data?.status==="string"?data.status:"unknown",parts});
+    }
     if(data?.status!=="completed" || !Array.isArray(data.output))throw new Error("模型未返回完整文本");
     const blocks=data.output.flatMap((b:{type?:string;role?:string;content?:unknown})=>b?.type==="message"&&b.role==="assistant"&&Array.isArray(b.content)?b.content:[]);
     if(blocks.some((b:{type?:string})=>b?.type==="refusal"))throw new Error("模型未返回完整文本");
