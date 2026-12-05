@@ -10,17 +10,17 @@ protocol.registerSchemesAsPrivileged([{scheme,privileges:{standard:true,secure:t
 // Disposable, independent profile, not the game application's userData.
 app.enableSandbox();
 const profile=ownPreviewProfile();
-for(const key of ['userData','sessionData']) app.setPath(key,profile.path);
-app.commandLine.appendSwitch('disable-background-networking');
-app.commandLine.appendSwitch('disable-component-update');
-let isolated;
 app.once('will-quit',profile.arm);
-app.once('window-all-closed',async()=>{
-  try { if(isolated){await isolated.closeAllConnections();await isolated.clearStorageData();} }
-  finally { app.quit(); }
-});
-
-app.whenReady().then(async()=>{
+let isolated;
+async function start(){
+  for(const key of ['userData','sessionData']) app.setPath(key,profile.path);
+  app.commandLine.appendSwitch('disable-background-networking');
+  app.commandLine.appendSwitch('disable-component-update');
+  app.once('window-all-closed',async()=>{
+    try { if(isolated){await isolated.closeAllConnections();await isolated.clearStorageData();} }
+    finally { app.quit(); }
+  });
+  await app.whenReady();
   isolated=session.fromPartition('g1-author-preview',{cache:false});
   isolated.setPermissionCheckHandler(()=>false);
   isolated.setPermissionRequestHandler((_contents,_permission,reply)=>reply(false));
@@ -48,4 +48,10 @@ app.whenReady().then(async()=>{
     contents.on(evt,event=>event.preventDefault());
   await win.loadURL(player?ORIGIN+(process.argv.includes('--g1-story-fixture-2')?'/play-alternate.html':'/play.html'):HOME);
   if(!win.isDestroyed())win.show();
-}).catch(error=>{console.error('G1 author preview could not start:',error.message);app.exit(1);});
+}
+void start().catch(()=>{
+  // app.exit() bypasses will-quit; this also handles failures before whenReady()
+  // without exposing profile paths or changing the normal game's quit policy.
+  console.error('G1 author preview could not start.');
+  try { profile.arm(); } finally { app.exit(1); }
+});
