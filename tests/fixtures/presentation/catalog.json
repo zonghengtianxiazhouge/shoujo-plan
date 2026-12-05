@@ -1,0 +1,76 @@
+{
+  "schemaVersion": 1,
+  "assetsRevision": "g1-fixture-v1",
+  "assets": [
+    {
+      "key": "content/backgrounds/g1-classroom.png",
+      "purpose": "background",
+      "sha256": "cd0fe9696ef5dd2a39d25a38116e5e7345e5aa0617700cf7e86345219d3bc9a7",
+      "sizeBytes": 79
+    },
+    {
+      "key": "content/bgm/g1-room-tone.ogg",
+      "purpose": "bgm",
+      "sha256": "396fa0c0bce674c0801b34d21d394166b5dd3277f5f8c0dd74dc03c0ef16eaa0",
+      "sizeBytes": 71
+    },
+    {
+      "key": "content/sound/g1-paper.ogg",
+      "purpose": "sfx",
+      "sha256": "634d7fc802851b7aec5de040acf05342d65f03f4a447f59646012498e03da03e",
+      "sizeBytes": 69
+    },
+    {
+      "key": "content/cg/g1-work-sheet.png",
+      "purpose": "cg",
+      "sha256": "06f7b320588d55324eb727bd9ccd726548af20ac00987ee556af28fc7d066282",
+      "sizeBytes": 71
+    },
+    {
+      "key": "content/portraits/g1-mio.png",
+      "purpose": "actor",
+      "sha256": "12593cc9d10ad24597837836d132ef138f67f1aef18a8c5a9efd64b74dcfc4c5",
+      "sizeBytes": 71,
+      "actorId": "mio"
+    },
+    {
+      "key": "content/portraits/g1-rina.png",
+      "purpose": "actor",
+      "sha256": "23f99bab112279efabc63671f530fc2c53a41c775b65be5dff75f26320ec949f",
+      "sizeBytes": 72,
+      "actorId": "rina"
+    }
+  ],
+  "actors": [
+    {
+      "actorId": "mio",
+      "displayName": "朝仓澪",
+      "appearanceKey": "content/portraits/g1-mio.png",
+      "renderer": "portrait",
+      "expressions": [
+        "neutral",
+        "hesitant",
+        "firm"
+      ],
+      "motions": [
+        "look_down",
+        "small_nod"
+      ],
+      "relatedKeys": []
+    },
+    {
+      "actorId": "rina",
+      "displayName": "水野莉奈",
+      "appearanceKey": "content/portraits/g1-rina.png",
+      "renderer": "portrait",
+      "expressions": [
+        "neutral",
+        "surprise"
+      ],
+      "motions": [
+        "turn_sheet"
+      ],
+      "relatedKeys": []
+    }
+  ]
+}

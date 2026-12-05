@@ -1,0 +1,172 @@
+{
+  "timelineId": "preview:g1",
+  "sceneInstanceId": "g1-agreed",
+  "sceneId": "g1-classroom-fixture",
+  "scriptVersion": "1",
+  "assetsRevision": "g1-fixture-v1",
+  "mode": "preview",
+  "sourceFactIds": [],
+  "resolvedBranchId": "agreed",
+  "contentSnapshot": {
+    "schemaVersion": 1,
+    "title": "放学后的分工（校验样例）",
+    "actors": [
+      {
+        "actorId": "mio",
+        "displayName": "朝仓澪",
+        "appearanceKey": "content/portraits/g1-mio.png",
+        "renderer": "portrait"
+      },
+      {
+        "actorId": "rina",
+        "displayName": "水野莉奈",
+        "appearanceKey": "content/portraits/g1-rina.png",
+        "renderer": "portrait"
+      }
+    ],
+    "commands": [
+      {
+        "id": "classroom",
+        "kind": "stage",
+        "backgroundKey": "content/backgrounds/g1-classroom.png",
+        "actors": [
+          {
+            "actorId": "mio",
+            "slot": "left",
+            "visible": true,
+            "expression": "neutral",
+            "facing": "front",
+            "emphasis": "none"
+          },
+          {
+            "actorId": "rina",
+            "slot": "right",
+            "visible": true,
+            "expression": "neutral",
+            "facing": "front",
+            "emphasis": "none"
+          }
+        ],
+        "framing": "medium"
+      },
+      {
+        "id": "ambient-start",
+        "kind": "audio",
+        "channel": "bgm",
+        "action": "play",
+        "assetKey": "content/bgm/g1-room-tone.ogg",
+        "fadeMs": 300
+      },
+      {
+        "id": "slate",
+        "kind": "line",
+        "style": "narration",
+        "text": "教室里只剩她们两人。窗边还有一点亮。"
+      },
+      {
+        "id": "what-remains",
+        "kind": "line",
+        "style": "dialogue",
+        "text": "还有哪一项没人填？",
+        "actorId": "rina"
+      },
+      {
+        "id": "turn-paper",
+        "kind": "audio",
+        "channel": "sfx",
+        "action": "play",
+        "assetKey": "content/sound/g1-paper.ogg",
+        "fadeMs": 0
+      },
+      {
+        "id": "no-entry",
+        "kind": "line",
+        "style": "dialogue",
+        "text": "最后两行。",
+        "actorId": "mio"
+      },
+      {
+        "id": "mio-paper",
+        "kind": "expression",
+        "actorId": "mio",
+        "expression": "hesitant",
+        "motion": "look_down"
+      },
+      {
+        "id": "look",
+        "kind": "wait",
+        "durationMs": 260
+      },
+      {
+        "id": "take-one",
+        "kind": "line",
+        "style": "dialogue",
+        "text": "我可以先列个提纲。剩下的，我们分开做。",
+        "actorId": "mio"
+      },
+      {
+        "id": "one-each",
+        "kind": "line",
+        "style": "dialogue",
+        "text": "一人一项？",
+        "actorId": "rina"
+      },
+      {
+        "id": "yes",
+        "kind": "line",
+        "style": "dialogue",
+        "text": "嗯。",
+        "actorId": "mio"
+      },
+      {
+        "id": "show-plan-sheet",
+        "kind": "cg",
+        "action": "show",
+        "assetKey": "content/cg/g1-work-sheet.png",
+        "transition": "fade",
+        "durationMs": 250
+      },
+      {
+        "id": "rina-mark",
+        "kind": "line",
+        "style": "dialogue",
+        "text": "那我先在这一栏写名字。",
+        "actorId": "rina"
+      },
+      {
+        "id": "mio-mark",
+        "kind": "line",
+        "style": "dialogue",
+        "text": "我写下面。字不好看，别笑。",
+        "actorId": "mio"
+      },
+      {
+        "id": "name-boxes",
+        "kind": "line",
+        "style": "narration",
+        "text": "莉奈把纸推回去，用笔尖点了两下并排的方框。"
+      },
+      {
+        "id": "hide-plan-sheet",
+        "kind": "cg",
+        "action": "hide",
+        "transition": "fade",
+        "durationMs": 250
+      },
+      {
+        "id": "tomorrow-check",
+        "kind": "line",
+        "style": "dialogue",
+        "text": "明天带来再对一下？",
+        "actorId": "rina"
+      },
+      {
+        "id": "tomorrow-ok",
+        "kind": "line",
+        "style": "dialogue",
+        "text": "行，我记一下。",
+        "actorId": "mio"
+      }
+    ]
+  }
+}
