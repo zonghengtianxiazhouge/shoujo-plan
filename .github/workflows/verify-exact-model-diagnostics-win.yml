@@ -2,6 +2,7 @@ name: G0 exact Windows diagnostic acceptance
 on:
   push:
     branches: [codex/verify-model-diagnostics-6995ad9]
+    paths: ['desktop/verify/exact-packaged-diagnostics-probe.mjs']
 permissions:
   actions: read
   contents: read

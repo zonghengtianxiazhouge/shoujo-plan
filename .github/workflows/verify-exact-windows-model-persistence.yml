@@ -1,0 +1,85 @@
+name: Exact Windows model settings persistence
+on:
+  push:
+    branches: [codex/verify-model-diagnostics-6995ad9]
+    paths: ['.github/workflows/verify-exact-windows-model-persistence.yml']
+permissions:
+  actions: read
+  contents: read
+jobs:
+  exact-dpapi:
+    runs-on: windows-2025
+    timeout-minutes: 14
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: 'af00c7f402ee933cd407d60227c8dc552b05f906'
+          persist-credentials: false
+          fetch-depth: 1
+          lfs: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - name: Install verification dependencies for the immutable app source
+        run: |
+          if ((git rev-parse HEAD).Trim() -ne 'af00c7f402ee933cd407d60227c8dc552b05f906') { throw 'Wrong verification checkout' }
+          if ((git rev-parse 'HEAD^{tree}').Trim() -ne 'ac0765d8905a2a59b3ac562bbf71ed8006b07247') { throw 'Wrong verified source tree' }
+          npm ci --ignore-scripts --no-fund --no-audit
+      - name: Wait for the exact stock run's verified player ZIP
+        id: artifact
+        env:
+          GH_READ_TOKEN: ${{ github.token }}
+        run: |
+          $headers = @{ Authorization = "Bearer $env:GH_READ_TOKEN"; Accept = 'application/vnd.github+json' }
+          $uri = 'https://api.github.com/repos/zonghengtianxiazhouge/shoujo-plan/actions/runs/47531561562/artifacts?name=shoujo-G0-unpacked-folder-zip'
+          $deadline = (Get-Date).AddMinutes(6)
+          do {
+            $data = Invoke-RestMethod -Headers $headers -Uri $uri
+            $items = @($data.artifacts | Where-Object { -not $_.expired })
+            if ($items.Count -gt 1) { throw 'Ambiguous player artifact provenance' }
+            if ($items.Count -eq 1) { break }
+            Start-Sleep -Seconds 15
+          } while ((Get-Date) -lt $deadline)
+          if ($items.Count -ne 1 -or $items[0].workflow_run.id -ne 47531561562 -or $items[0].workflow_run.head_sha -ne 'af00c7f402ee933cd407d60227c8dc552b05f906') { throw 'Exact stock run player artifact did not become available' }
+          "id=$($items[0].id)" >> $env:GITHUB_OUTPUT
+          Write-Host "Immutable source artifact id: $($items[0].id)"
+      - uses: actions/download-artifact@v6
+        with:
+          run-id: '47531561562'
+          artifact-ids: ${{ steps.artifact.outputs.id }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/model-persistence-download
+          merge-multiple: true
+      - name: Unpack exact player ZIP and prove native DPAPI close and relaunch
+        env:
+          PLAYER_ARTIFACT_ID: ${{ steps.artifact.outputs.id }}
+        run: |
+          $download = Join-Path $env:RUNNER_TEMP 'model-persistence-download'
+          $zips = @(Get-ChildItem -LiteralPath $download -Filter 'Shoujo-Unpacked-*.zip' -File -Recurse)
+          $sums = @(Get-ChildItem -LiteralPath $download -Filter 'SHA256.txt' -File -Recurse)
+          if ($zips.Count -ne 1 -or $sums.Count -ne 1) { throw 'Expected unique player ZIP and checksum' }
+          $sha = (Get-FileHash -LiteralPath $zips[0].FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          $line = (Get-Content -LiteralPath $sums[0].FullName -Raw).Trim()
+          if ($line -ne "$sha  $($zips[0].Name)") { throw 'Downloaded package does not match stock SHA256.txt' }
+          $expanded = Join-Path $env:RUNNER_TEMP 'model-persistence-actual-player'
+          Expand-Archive -LiteralPath $zips[0].FullName -DestinationPath $expanded
+          $exe = @(Get-ChildItem -LiteralPath $expanded -Filter '少女计划.exe' -Recurse -File)
+          if ($exe.Count -ne 1) { throw 'Expected unique extracted player executable' }
+          Write-Host "Verified original player artifact $env:PLAYER_ARTIFACT_ID ZIP SHA-256 $sha"
+          $out = Join-Path $env:RUNNER_TEMP 'model-persistence-targeted-report'
+          node desktop/verify/windows.mjs --exe "$($exe[0].FullName)" --out "$out" --only functional --functional-scope model-persistence --mode smoke --graphics swiftshader
+          $nativeExit = $LASTEXITCODE
+          $report = Get-Content -LiteralPath (Join-Path $out 'report.json') -Raw | ConvertFrom-Json
+          $result = @($report.checks | Where-Object name -eq 'remember-models-windows-relaunch')
+          if ($nativeExit -ne 0 -or $result.Count -ne 1 -or $result[0].status -ne 'pass') {
+            throw ('Real Windows only case failed: '+($result | ForEach-Object { $_.error }))
+          }
+          $d = $result[0].detail
+          $assertions = @('relaunchedWithoutCalls','manualLoadWithoutCalls','exactOrdinaryAndWishReuse','explicitTaskOverrideReused','forgettingOneLaneLeavesOtherConnected','encryptedFiles','webAndGameStorageCanaryAbsent','firstConnectionAndRelaunchBlockEcho','noOverwriteWithoutNewOptIn')
+          foreach($k in $assertions) { if($d.$k -ne $true){throw ('Missing real evidence for '+$k)} }
+          if($d.counters.unexpected -ne 0 -or $d.close.nodeExitCode -ne 0 -or $d.close.native.exitCode -ne 0) { throw 'Unexpected loopback traffic or actual process exit' }
+          $e = [ordered]@{branchHead='af00c7f402ee933cd407d60227c8dc552b05f906'; artifactId=$env:PLAYER_ARTIFACT_ID;zipSHA256=$sha;exeSHA256=$report.package.exeSha256;asarSHA256=$report.package.asarSha256;check=$result[0].name;status=$result[0].status; assertions=$assertions; loopbackOnly=$true;unexpectedCalls=$d.counters.unexpected;nativeExitCode=$d.close.native.exitCode}
+          Write-Host ('EXACT_WINDOWS_DPAPI_PASS '+($e | ConvertTo-Json -Compress))
