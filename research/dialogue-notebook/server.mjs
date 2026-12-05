@@ -1,3 +1,4 @@
+import { directNotebook, directVariant } from './direct.mjs';
 import http from 'node:http';
 import { existsSync, readFileSync, writeFileSync, renameSync, mkdirSync } from 'node:fs';
 import { resolve, join } from 'node:path';
@@ -17,14 +18,18 @@ mkdirSync(dir,{recursive:true});
 const book=existsSync(file)?JSON.parse(readFileSync(file,'utf8')):{version:1,id:randomUUID(),started:new Date().toISOString(),
  revision,model,effort,variant:'mio-v1-free-two-stage',turns:[],snapshot:null};
 if(book.version!==1||book.revision!==revision)throw Error('这份手记不是当前实验版本。');
+const legacy=process.argv.includes('--legacy'), baseline='mio-v1-free-two-stage';
+const route=legacy?baseline:directVariant;
+if(legacy&&book.turns.some(t=>t.variant===directVariant))throw Error('复现旧流程请使用独立的旧手记目录。');
 const engine=book.snapshot?town.restore(book.snapshot):town.start(undefined,true);
 if(!book.snapshot)engine.advanceVirtual(60*60_000);
 function save(){writeFileSync(file+'.tmp',JSON.stringify(book),'utf8');renameSync(file+'.tmp',file)}
 for(const t of book.turns)if(t.status==='pending'){t.status='failed';t.error='上次服务中断，这一轮未完成。'}
 book.snapshot=engine.snapshot();save();
-const session=bindMioSession(engine,town);
+const session=legacy?bindMioSession(engine,town):null;
+const direct=legacy?null:await directNotebook(lib,town,engine);
 let current=null;
-session.ordinary({async respond(r){
+async function respond(r){
  if(!['understand','express'].includes(r.task))return townInteractionMock.respond(r);
  const c={stage:r.task,started:new Date().toISOString()};current.calls.push(c);
  try{
@@ -39,13 +44,21 @@ session.ordinary({async respond(r){
    });
   c.result=result.text;c.usage=result.usage;return result;
  }catch(e){c.error=e.message;throw e}finally{c.finished=new Date().toISOString();save()}
-}},false,true);
-function view(){return {configured:Boolean(process.env.OPENAI_API_KEY),busy:!!current,model,effort,
+}
+if(legacy)session.ordinary({respond},false,true);
+function view(){return {configured:Boolean(process.env.OPENAI_API_KEY),busy:!!current,model,effort,route,
  turns:book.turns.map(({calls,receipt,jobs,...t})=>t)}}
 async function send(input){
- const t={id:randomUUID(),number:book.turns.length+1,input,at:new Date().toISOString(),gameTime:engine.nowMs,status:'pending',note:'',calls:[]};
+ const t={id:randomUUID(),variant:route,number:book.turns.length+1,input,at:new Date().toISOString(),gameTime:engine.nowMs,status:'pending',note:'',calls:[]};
  current=t;book.turns.push(t);const turnId='talk-'+engine.historySize;
- try{save();await session.say(input);
+ try{save();
+  if(direct){
+   const r=direct.prepare(input,book.turns);
+   const answer=await respond(r);
+   t.reply=direct.decode(answer.text);t.status='delivered';
+   return;
+  }
+  await session.say(input);
   const s=interactionView(engine),turn=s.turns[turnId];
   t.turnId=turnId;t.receipt=turn?.receipt;t.jobs=Object.values(s.jobs).filter(j=>j.owner===turnId);
   if(turn?.reply?.mode==='model'){t.reply=turn.reply.text;t.status='delivered'}
@@ -63,7 +76,7 @@ const server=http.createServer(async(req,res)=>{
   if(req.method==='GET'){
    if(req.url==='/')return reply(200,html,'text/html; charset=utf-8');
    if(req.url==='/state')return reply(200,view());
-   if(req.url==='/export'){res.setHeader('Content-Disposition','attachment; filename="mio-notebook.json"');const {snapshot,...data}=book;return reply(200,data)}
+   if(req.url==='/export'){res.setHeader('Content-Disposition','attachment; filename="mio-notebook.json"');const {snapshot,...data}=book;return reply(200,{...data,route,turns:data.turns.map(t=>({variant:baseline,...t}))})}
   }
   if(req.method!=='POST'||!['/say','/note'].includes(req.url))return reply(404,{error:'页面不存在'});
   if(req.headers.origin!==origin||req.headers['content-type']!=='application/json')return reply(403,{error:'请从手记页面操作。'});
