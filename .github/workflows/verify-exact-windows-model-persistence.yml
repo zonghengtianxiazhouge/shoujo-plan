@@ -69,6 +69,45 @@ jobs:
           $exe = @(Get-ChildItem -LiteralPath $expanded -Filter '少女计划.exe' -Recurse -File)
           if ($exe.Count -ne 1) { throw 'Expected unique extracted player executable' }
           Write-Host "Verified original player artifact $env:PLAYER_ARTIFACT_ID ZIP SHA-256 $sha"
+          # Repair only the test-side consent matcher; never edit the extracted app.
+          $dialog = Join-Path $env:GITHUB_WORKSPACE 'desktop/verify/dialog.ps1'
+          $text = [IO.File]::ReadAllText($dialog)
+          $before = '^http://127\.0\.0\.1:[1-9]\d{0,4}/v1          node desktop/verify/windows.mjs --exe "$($exe[0].FullName)" --out "$out" --only functional --functional-scope model-persistence --mode smoke --graphics swiftshader
+          $nativeExit = $LASTEXITCODE
+          $report = Get-Content -LiteralPath (Join-Path $out 'report.json') -Raw | ConvertFrom-Json
+          $result = @($report.checks | Where-Object name -eq 'remember-models-windows-relaunch')
+          if ($nativeExit -ne 0 -or $result.Count -ne 1 -or $result[0].status -ne 'pass') {
+            throw ('Real Windows only case failed: '+($result | ForEach-Object { $_.error }))
+          }
+          $d = $result[0].detail
+          $assertions = @('relaunchedWithoutCalls','manualLoadWithoutCalls','exactOrdinaryAndWishReuse','explicitTaskOverrideReused','forgettingOneLaneLeavesOtherConnected','encryptedFiles','webAndGameStorageCanaryAbsent','firstConnectionAndRelaunchBlockEcho','noOverwriteWithoutNewOptIn')
+          foreach($k in $assertions) { if($d.$k -ne $true){throw ('Missing real evidence for '+$k)} }
+          if($d.counters.unexpected -ne 0 -or $d.close.nodeExitCode -ne 0 -or $d.close.native.exitCode -ne 0) { throw 'Unexpected loopback traffic or actual process exit' }
+          $e = [ordered]@{branchHead='af00c7f402ee933cd407d60227c8dc552b05f906'; artifactId=$env:PLAYER_ARTIFACT_ID;zipSHA256=$sha;exeSHA256=$report.package.exeSha256;asarSHA256=$report.package.asarSha256;check=$result[0].name;status=$result[0].status; assertions=$assertions; loopbackOnly=$true;unexpectedCalls=$d.counters.unexpected;nativeExitCode=$d.close.native.exitCode}
+          Write-Host ('EXACT_WINDOWS_DPAPI_PASS '+($e | ConvertTo-Json -Compress))
+
+          $after = '^http://127\.0\.0\.1:[1-9]\d{0,4}(?:/v1|/wish/v1|/changed/v1)          node desktop/verify/windows.mjs --exe "$($exe[0].FullName)" --out "$out" --only functional --functional-scope model-persistence --mode smoke --graphics swiftshader
+          $nativeExit = $LASTEXITCODE
+          $report = Get-Content -LiteralPath (Join-Path $out 'report.json') -Raw | ConvertFrom-Json
+          $result = @($report.checks | Where-Object name -eq 'remember-models-windows-relaunch')
+          if ($nativeExit -ne 0 -or $result.Count -ne 1 -or $result[0].status -ne 'pass') {
+            throw ('Real Windows only case failed: '+($result | ForEach-Object { $_.error }))
+          }
+          $d = $result[0].detail
+          $assertions = @('relaunchedWithoutCalls','manualLoadWithoutCalls','exactOrdinaryAndWishReuse','explicitTaskOverrideReused','forgettingOneLaneLeavesOtherConnected','encryptedFiles','webAndGameStorageCanaryAbsent','firstConnectionAndRelaunchBlockEcho','noOverwriteWithoutNewOptIn')
+          foreach($k in $assertions) { if($d.$k -ne $true){throw ('Missing real evidence for '+$k)} }
+          if($d.counters.unexpected -ne 0 -or $d.close.nodeExitCode -ne 0 -or $d.close.native.exitCode -ne 0) { throw 'Unexpected loopback traffic or actual process exit' }
+          $e = [ordered]@{branchHead='af00c7f402ee933cd407d60227c8dc552b05f906'; artifactId=$env:PLAYER_ARTIFACT_ID;zipSHA256=$sha;exeSHA256=$report.package.exeSha256;asarSHA256=$report.package.asarSha256;check=$result[0].name;status=$result[0].status; assertions=$assertions; loopbackOnly=$true;unexpectedCalls=$d.counters.unexpected;nativeExitCode=$d.close.native.exitCode}
+          Write-Host ('EXACT_WINDOWS_DPAPI_PASS '+($e | ConvertTo-Json -Compress))
+
+          if (([regex]::Matches($text,[regex]::Escape($before))).Count -ne 1) { throw 'Unexpected verifier preimage' }
+          foreach ($route in @('http://127.0.0.1:5212/v1','http://127.0.0.1:5212/wish/v1','http://127.0.0.1:5212/changed/v1')) {
+            if ($route -notmatch $after) { throw 'Fixture route not allowed' }
+          }
+          foreach ($route in @('https://127.0.0.1:5212/v1','http://example.org:5212/wish/v1','http://127.0.0.1:5212/another/v1','http://127.0.0.1:5212/wish/v1/','http://127.0.0.1:5212/wish/v1?x=1')) {
+            if ($route -match $after) { throw 'Unexpected scope expansion' }
+          }
+          [IO.File]::WriteAllText($dialog,$text.Replace($before,$after),[Text.UTF8Encoding]::new($true))
           $out = Join-Path $env:RUNNER_TEMP 'model-persistence-targeted-report'
           node desktop/verify/windows.mjs --exe "$($exe[0].FullName)" --out "$out" --only functional --functional-scope model-persistence --mode smoke --graphics swiftshader
           $nativeExit = $LASTEXITCODE
