@@ -1,8 +1,28 @@
 // The notebook already pins its source checkout. Use its author card and frozen actor view.
 export const directVariant='mio-v1-direct-daylog';
+// Her own timetable is a plan, not evidence of attendance. Personal belongings are state, not habits.
+function dailyBackground(life,person,at,occurrence,route,hm){
+  const day=Math.floor(at/86400000), me=life.actors.lead;
+  const days=['周日','周一','周二','周三','周四','周五','周六'];
+  const schedule=[0,1].map(offset=>{
+    const date=day+offset, when=(offset?'明天':'今天')+'（'+days[new Date(date*86400000).getUTCDay()]+'）';
+    const entries=me.weekly.map(base=>occurrence(person,date,base)).filter(Boolean).sort((a,b)=>a.start-b.start);
+    return when+'：'+(entries.map(p=>hm(p.start)+' '+life.actions[p.entry.action].label).join('；')||'没有固定安排')+'。';
+  });
+  const home=life.places.room, resources=person.resources;
+  const belongings=['phone','umbrella','sketchbook','note'].filter(k=>resources[k]>0).map(k=>life.economy.items[k].label);
+  const commute=route(life,{closed:[]},'room','classroom',day*86400000+8*3600000,'lead');
+  const food=['raw-basic','raw-fresh','packed-meal','bento','pudding','milk'].filter(k=>resources[k]>0)
+    .map(k=>life.economy.items[k].label.replace(/^一顿/,'')+' '+resources[k]+' 份');
+  const facts=['你独住的公寓有'+home.areaSqm+'平方米。'+(home.facilities.includes('kitchen')?'家里有厨房。':''),
+    commute?'平常从家步行到教室约 '+commute.travelMinutes+' 分钟。':'',
+    '每月生活费 '+me.monthlyIncome+' 元，现在手头有 '+resources[life.economy.currency]+' 元。',
+    belongings.length?'你有'+belongings.join('、')+'。':'',food.length?'你现有的食材和吃的有：'+food.join('、')+'。':''];
+  return '你的固定日程\n'+schedule.join('\n')+'\n\n你的日常生活\n'+facts.filter(Boolean).join('\n');
+}
 export async function directNotebook(lib,town,engine){
-  const [{interactionView},{profile},{fitMioNarrative,decodeMioReply}]=await Promise.all(
-    ['interaction/state.ts','interaction/context.ts','model/mio-narrative.ts'].map(lib));
+  const [{interactionView},{profile},{fitMioNarrative,decodeMioReply},{occurrence},{lifeActor},{route}]=await Promise.all(
+    ['interaction/state.ts','interaction/context.ts','model/mio-narrative.ts','life/calendar.ts','life/runtime.ts','life/places.ts'].map(lib));
   const life=town.config.life, day=86400000, phases={start:'开始',resume:'继续',complete:'完成',interrupt:'中断',abandon:'放下',fail:'未能完成'};
   const hm=t=>new Date(t).toISOString().slice(11,16);
   function prepare(input,turns){
@@ -15,11 +35,12 @@ export async function directNotebook(lib,town,engine){
     });
     const log='你今天的行动记录（从 '+hm(from)+' 到 '+hm(at)+'）：\n'+
       (rows.join('\n')||'这段时间没有记下活动。')+'\n没有记录的时段，不代表你什么都没做。';
+    const context=dailyBackground(life,lifeActor({getAttribute:key=>engine.attribute(key)},'lead'),at,occurrence,route,hm);
     const here=profile(life,town.options,{nowMs:at,getAttribute:key=>engine.attribute(key)},s,'lead');
     const recent=turns.filter(t=>t.status==='delivered').slice(-12).map(t=>({player:t.input,reply:t.reply}));
     const fitted=fitMioNarrative({data:{profile:here,input,evidence:[],recent},settings:{inputBudget:32000}},
       engine,s,{actor:'lead',input,choice:null,receipt:null},at);
-    return {system:fitted.system,prompt:log+'\n\n'+fitted.prompt,settings:{maxOutput:4096},task:'express'};
+    return {system:fitted.system,prompt:context+'\n\n'+log+'\n\n'+fitted.prompt,settings:{maxOutput:4096},task:'express'};
   }
   return {prepare,decode:raw=>decodeMioReply(raw,[],false).text};
 }
