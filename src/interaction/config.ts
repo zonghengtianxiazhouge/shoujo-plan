@@ -5,9 +5,53 @@ import type { InteractionOptions } from "./types.ts";
 import { validateStoryPlanner } from "./story-planner.ts";
 import { experimentalAppraisal } from "./appraisal.ts";
 import { expressionModes } from "./expression-context.ts";
+import { recentDialogueWindow } from "./recent-dialogue.ts";
+import { offerOptions } from "./intention.ts";
+import { supportsLocalSocialRevisions } from "../story/runtime.ts";
 
 export function validateOptions(life: LifeConfig, c: InteractionOptions) {
+  if(c.rSeriesContext) integer(c.rSeriesContext.recentTurns,"最近的交流轮数",recentDialogueWindow.min,recentDialogueWindow.max);
+  if(c.rSeriesNaturalBoundary&&(!c.personaDossiers||!c.rSeriesContext||c.rSeriesHearing!==true))
+    throw Error("自然知情边界需要同版本的本人档案和已核验来话");
+  if(c.personaDossiers && (!c.rSeriesContext || !c.actorClaimView || Object.keys(c.personaDossiers).length!==Object.keys(life.actors).length ||
+      Object.keys(life.actors).some(actor=>!c.personaDossiers?.[actor]))) throw Error("人格档案需要全员的独立知情设定");
+  if(c.rSeriesMemoryRevisions&&(!c.rSeriesRecall||!c.personaDossiers||!supportsLocalSocialRevisions(life)))
+    throw Error("记忆更正需要本人档案、主动回想以及可核对的约定版本");
+  if(c.rSeriesRecallBias&&(c.rSeriesRecall!=="active"||!["apply","observe","ordinary-apply","ordinary-observe"].includes(c.rSeriesRecallBias)))
+    throw Error("注意力对照需要实际回想及其抽样记录");
+  if(c.rSeriesRecallBudget&&(c.rSeriesRecall!=="active"||c.rSeriesRecallBudget!=="afternoon_slot"))
+    throw Error("时段回想预算只适用于实际抽样的试验");
+  if(c.rSeriesRecallRandom!==undefined&&(c.rSeriesRecall!=="active"||c.rSeriesRecallRandom!=="episode"))
+    throw Error("独立回想随机流需要主动回想");
+  if(c.rSeriesRecallSemantic&&(c.rSeriesRecall!=="active"||!c.recallVocabulary||!c.rSeriesContext||c.memory.candidates<3))
+    throw Error("本地语义回想需要本人回想、词群和近期交流边界");
+  if(c.rSeriesReplyGist&&(c.rSeriesRecall!=="active"||!c.rSeriesContext))
+    throw Error("已送达旧对白的回想需启用近期交流和本人回想");
+  if(c.rSeriesReflection&&(!c.personaDossiers||!c.actorClaimView||!c.rSeriesIntents||!life.personal))
+    throw Error("独立反思需要冻结的本人档案、受限前台任务与登记的本地目标");
+  if(c.rSeriesPlanning&&(!c.personaDossiers||!c.actorClaimView||!c.rSeriesIntents||!life.personal))
+    throw Error("独立计划需要本人档案、前台任务和原有目标权限");
+  if(c.rSeriesEvolution&&(!c.rSeriesPractice||!c.rSeriesRecall||!c.personaDossiers))
+    throw Error("演化研究需要本人档案、分支记忆和已登记练习方法");
+  if(c.rSeriesPracticeShadow&&!c.rSeriesEvolution)throw Error("影子预报必须记录在统一演化版本下");
+  if(c.rSeriesPracticeLimits&&!c.rSeriesPracticeShadow)throw Error("收窄候选需要现有影子反例");
+  if(c.rSeriesPracticeFamilies&&!c.rSeriesPracticeShadow)throw Error("多类练习共用影子预测和本人证据");
+  if(c.rSeriesPracticeSequences&&(!c.rSeriesPracticeFamilies||!life.supplyProvenance))throw Error("两步练习需要四类亲历框架和实际批次结算");
+  if(c.rSeriesPracticeTrial&&!c.rSeriesPracticeSequences)throw Error("限幅练习需要已登记的两步本人影子");
+  if(c.personaGrowth&&(!c.rSeriesPracticeFamilies||Object.entries(c.personaGrowth).some(([actor,slots])=>
+    !Object.hasOwn(life.actors,actor)||Object.entries(slots).some(([id,slot])=>!/^persona\.[a-z][a-z0-9-]+$/u.test(id)||
+    !slot.text.trim()||slot.text.length>180||slot.domain==="relationship"&&(slot.peer===actor||!Object.hasOwn(life.actors,slot.peer))))))
+    throw Error("参照本人亲历的局部人格条目配置无效");
+  if(c.rSeriesHearing && (!c.personaDossiers || !c.rSeriesAppraisals)) throw Error("受限理解需要本人档案和评价规则");
+  if(c.rSeriesIntents) {
+    if(c.rSeriesHearing!==true || Object.keys(c.rSeriesIntents).some(id=>!Object.hasOwn(c.offers,id)))
+      throw Error("自由意愿需要当前本人规则和已登记活动");
+    offerOptions(life,c);
+  }
   if (c.appraisalRules !== undefined && c.appraisalRules !== experimentalAppraisal) throw Error("事件评价规则集无效");
+  if (c.rSeriesAppraisals && (c.appraisalRules!==experimentalAppraisal || !c.actorClaimView ||
+      Object.values(c.rSeriesAppraisals).some(r=>!Number.isFinite(r.magnitude)||r.magnitude<0||r.magnitude>100||
+        ![-1,0,1].includes(r.valence)))) throw Error("本人亲历评价配置无效");
   if (c.languageRules !== undefined && (!expressionModes.includes(c.languageRules) || !c.actorClaimView ||
       !c.languageEditions || Object.keys(c.languageEditions).length!==1 ||
       Object.entries(c.languageEditions).some(([who,e])=>c.cards?.[who]!==e.dossier.identity || ![1,2].includes(e.contextVersion) ||

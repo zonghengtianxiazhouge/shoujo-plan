@@ -1,3 +1,4 @@
+import type { SimulationContext } from "../core/registry.ts";
 import type { Development, PersonalRules } from "./goals.ts";
 
 export const MINUTE = 60_000;
@@ -67,13 +68,22 @@ export type LifeConfig = {
   experience: Record<string, Partial<Record<string, number>>>;
   economy?: Economy;
   appointmentArrivalHold?: boolean; personal?: Record<string, PersonalRules>;
+  auditActionStart?: (view:ActionAuditView,fact:Readonly<Fact>)=>void;
+  settleActionResult?: (view:ActionResultView,fact:Readonly<Fact>)=>void;
+  /** Optional provenance for perishable stock. Keys are items; values are allowed producing actions. */
+  supplyProvenance?: Readonly<Record<string,readonly string[]>>;
+  practiceSample?: (view:Pick<SimulationContext,"nowMs"|"getAttribute">,fact:Readonly<Fact>,
+    owner:Readonly<Pick<Person,"attributes"|"resources">&{nextLot?:(item:string)=>Readonly<Lot>|undefined}>)=>PracticeSample|undefined;
 };
+export type ActionAuditView=Pick<SimulationContext,"nowMs"|"journalCursor"|"getAttribute"|"note"|"historyBetween">;
+export type ActionResultView=ActionAuditView&Pick<SimulationContext,"setAttribute">;
 
 export type Item = { label: string; category: "consumable" | "functional" | "interest" | "keepsake"; shelfMinutes?: number };
 export type Offer = { place: string; item: string; price: number; delivery: number; target: number;
   shelfMinutes?: number; markdown?: { within: number; price: number }; promo?: { days: number[]; price: number } };
 export type Economy = { currency: string; items: Record<string, Item>; offers: Record<string, Offer> };
-export type Lot = { units: number; until: number | null };
+export type Maker = Readonly<{actor:string;serial:number}>;
+export type Lot = { units: number; until: number | null; maker?:Maker };
 export type Stock = Record<string, Lot[]>;
 
 export type Status = { from: number; until: number | null; source: string };
@@ -83,6 +93,7 @@ export type Override = { start: number; window: number; place: string } | null;
 export type Run = {
   serial: number; id: string; start: number; segmentStart: number; elapsed: number; duration: number;
   phase: number; reserved: Metrics; route?: Route; plan?: string; counterpart?: string; suspendedUntil?: number; origin?: string; venueUntil?: number;
+  intention?:string;
 };
 export type CandidateLog = { action: string; source: string; score: number | null; reason: string };
 export type Decision = { at: number; triggers: string[]; candidates: CandidateLog[]; chosen: string[] };
@@ -112,5 +123,12 @@ export type Command =
   | { type: "schedule"; actor: string; day: number; id: string; override: Override };
 export type Fact = {
   actor: string; action: string; serial: number; phase: "start" | "progress" | "complete" | "interrupt" | "resume" | "abandon" | "fail";
-  progress: number; place: string; reason?: string; destination?: string; counterpart?: string; route?: Route; origin?: string;
+  progress: number; place: string; reason?: string; destination?: string; counterpart?: string; route?: Route; origin?: string; intention?:string;
+  practice?:PracticeSample;
 };
+export const terminalAction=(f:Readonly<Fact>)=>f.phase==="complete"||f.phase==="fail"||f.phase==="abandon";
+export type PracticeSample=
+  | Readonly<{kind:"energy";value:number;capacity:number}>
+  | Readonly<{kind:"stock";item:string;free:number}>
+  | Readonly<{kind:"batch";item:string;until:number|null;maker:Maker|null}>
+  | Readonly<{kind:"joint";commitment:string;peer:string}>;

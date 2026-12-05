@@ -1,17 +1,21 @@
 import { identifier, json } from "./json.ts";
 import type { Json } from "./json.ts";
-import type { EngineSnapshot } from "./world.ts";
+import type { EngineSnapshot,HistoryEntry } from "./world.ts";
 
 export type AttributeReader = (id: string) => Json;
 
 export interface SimulationContext {
   readonly nowMs: number;
+  /** Position in the ordered log, including earlier notes in this transaction. */
+  readonly journalCursor: number;
   getAttribute(id: string): Json;
   setAttribute(id: string, value: Json): void;
   random(): number;
   scheduleAt(atMs: number, id: string, payload: Json): number;
   cancelEvent(sequence: number): void;
   note(id: string, payload: Json): void;
+  /** Read an ordered, owned slice of committed entries and this transaction's notes. */
+  historyBetween(from:number, through:number, ids:ReadonlySet<string>): HistoryEntry[];
 }
 
 interface Definition { readonly id: string }

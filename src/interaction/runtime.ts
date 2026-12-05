@@ -19,14 +19,53 @@ import { remember } from "./memory.ts";
 import { validateOptions } from "./config.ts";
 import { initialDependency, settleCompletedSupport } from "./relationship.ts";
 import { experimentalAppraisal } from "./appraisal.ts";
+import { rSeriesContextEdition } from "./recent-dialogue.ts";
+import { dossierEdition } from "./actor-dossier.ts";
+import { appraisalStart, rSeriesAppraisalEdition } from "./lived-appraisal.ts";
+import { hearingEdition } from "./hearing-frame.ts";
+import { intentionEdition } from "./intention.ts";
+import { registerIntentionWork } from "./intention-work.ts";
+import { attentionEdition,recallBudgetEdition,recallEdition,recallRandomEdition,registerRecollection } from "./recollection.ts";
+import { memoryRevisionEdition } from "./memory-revisions.ts";
+import { practiceCandidateEdition } from "./practice-candidate.ts";
+import { evolutionEdition,personaGrowthEdition,practiceTrialEdition } from "./evolution-ledger.ts";
+import { practiceShadowEdition } from "./practice-shadow.ts";
+import { practiceFamiliesEdition,practiceLimitsEdition } from "./practice-prediction.ts";
+import { practiceSequencesEdition } from "./practice-sequence.ts";
+import { prepareTarget,semanticRecallEdition } from "./semantic-recall.ts";
+import { ordinaryRecall,recallActionEdition } from "./recollection-action.ts";
+import { knowledgeBoundaryEdition } from "../model/knowledge-boundary.ts";
+import { replyGistEdition } from "./memory-sources.ts";
+import { reflectionEdition } from "./reflection.ts";
+import { planningEdition } from "../r3/local-plan.ts";
+import { notifySpokenAdjustment } from "./appointment-notice.ts";
 
 export function createInteractionRegistry(life: LifeConfig, stories: StoryOptions, config: InteractionOptions) {
   validateOptions(life,config);
   const current = stories.presentationLife ?? stories.resolveLife ?? (() => life);
   const versions = [life.id,config.appraisalRules === experimentalAppraisal ? experimentalAppraisal : "",
-    config.languageRules ? `r2.${Object.values(config.languageEditions!)[0]!.version}.${config.languageRules}` : ""].filter(Boolean);
+    config.languageRules ? `r2.${Object.values(config.languageEditions!)[0]!.version}.${config.languageRules}` : "",
+    config.rSeriesContext ? rSeriesContextEdition : "",config.personaDossiers ? dossierEdition : "",
+    config.rSeriesAppraisals ? rSeriesAppraisalEdition : "",config.rSeriesHearing ? hearingEdition(config.rSeriesHearing) : "",
+    config.rSeriesNaturalBoundary?knowledgeBoundaryEdition:"",
+    config.rSeriesIntents ? intentionEdition : "",
+    config.rSeriesRecall ? [recallEdition,config.rSeriesRecall,config.recallVocabulary?.id].filter(Boolean).join(".") : "",
+    config.rSeriesMemoryRevisions?memoryRevisionEdition:"",
+    config.rSeriesRecallBias?(ordinaryRecall(config.rSeriesRecallBias)?recallActionEdition:attentionEdition)+"."+config.rSeriesRecallBias:"",
+    config.rSeriesRecallBudget?recallBudgetEdition:"",
+    config.rSeriesRecallRandom?recallRandomEdition:"",
+    config.rSeriesRecallSemantic?semanticRecallEdition:"",
+    config.rSeriesReplyGist?replyGistEdition:"",
+    config.rSeriesReflection?reflectionEdition:"",
+    config.rSeriesPlanning?planningEdition:"",
+    config.rSeriesPractice?practiceCandidateEdition:"",config.rSeriesEvolution?evolutionEdition:"",
+    config.rSeriesPracticeShadow?practiceShadowEdition:"",config.rSeriesPracticeLimits?practiceLimitsEdition:"",
+    config.rSeriesPracticeFamilies?practiceFamiliesEdition:"",config.rSeriesPracticeSequences?practiceSequencesEdition:"",
+    config.rSeriesPracticeTrial?practiceTrialEdition:"",
+    config.personaGrowth?personaGrowthEdition:""].filter(Boolean);
   const ruleset = versions.length > 1 ? {...life,id:versions.join(".")} : life;
   const reg = createStoryRegistry(ruleset, stories, {
+    ...(config.rSeriesIntents?{appointmentAdjusted:(ctx,story,fact)=>notifySpokenAdjustment(stateOf(ctx),story,fact)}:{}),
     activity(ctx, change) {
       const life = current(ctx.getAttribute);
       const completed = change.facts.filter(f => f.phase === "complete" && (Object.hasOwn(life.experience,f.action) || f.origin?.startsWith("offer-")));
@@ -49,12 +88,14 @@ export function createInteractionRegistry(life: LifeConfig, stories: StoryOption
     claims(ctx, story, first) {
       const s = stateOf(ctx);
       if (!s.timeline) return;
-      recordClaims(s, current(ctx.getAttribute), config, story, first);
+      recordClaims(s, current(ctx.getAttribute), config, story, first,ctx);
       storeState(ctx,s);
     },
     day(ctx, story) { closeDay(current(ctx.getAttribute), config, ctx, story); },
   });
   reg.registerSystem({ id: "interaction", register(r) {
+    if(config.rSeriesIntents) registerIntentionWork(r,current,config);
+    if(config.rSeriesRecall)registerRecollection(reg,life);
     r.registerAttribute({ id: STATE, initial: emptyState(), accepts: v => Boolean(v && typeof v === "object" && !Array.isArray(v) && v.version === 2) });
     r.registerBehavior({ id: INIT, run(ctx, raw) {
       const s = stateOf(ctx);
@@ -62,7 +103,9 @@ export function createInteractionRegistry(life: LifeConfig, stories: StoryOption
       s.timeline = identifier(raw); s.since = ctx.nowMs;
       for (const actor of Object.keys(life.actors)) s.memories[actor] = [];
       s.dependency = initialDependency(life,config);
-      recordClaims(s, current(ctx.getAttribute), config, ctx.getAttribute(STORY) as StoryState, 0);
+      const story=ctx.getAttribute(STORY) as StoryState;
+      recordClaims(s, current(ctx.getAttribute), config, story, 0);
+      if (config.rSeriesAppraisals) ctx.note(appraisalStart,{observationCursor:story.nextObservation});
       startCalendar(config, ctx);
       storeState(ctx,s);
     } });
@@ -70,9 +113,10 @@ export function createInteractionRegistry(life: LifeConfig, stories: StoryOption
     r.registerBehavior({ id: WORK, run(ctx,raw) { const s = stateOf(ctx); changeWork(current(ctx.getAttribute),config,ctx,s,raw); storeState(ctx,s); } });
     r.registerEvent({ id: WAKE, handle(ctx,raw) { const s = stateOf(ctx); wakeTurn(current(ctx.getAttribute),config,ctx,s,identifier(raw)); storeState(ctx,s); } });
     r.registerEvent({ id: PREPARE, handle(ctx,raw) {
-      const s = stateOf(ctx), turn = s.turns[identifier(raw)];
+      const target=prepareTarget(raw), s = stateOf(ctx), turn = s.turns[target.turn];
       if (!turn?.receipt) throw new Error("表达缺少听取回执");
-      prepare(current(ctx.getAttribute), config, ctx, s, turn); storeState(ctx,s);
+      if(target.hint&&!config.rSeriesRecallSemantic)throw Error("本轮不接受本地语义检索回执");
+      prepare(current(ctx.getAttribute), config, ctx, s, turn,target.hint); storeState(ctx,s);
     } });
     r.registerEvent({ id: CALENDAR, handle(ctx, raw) { calendar(current(ctx.getAttribute), config, ctx, identifier(raw)); } });
   } });

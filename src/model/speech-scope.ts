@@ -9,8 +9,19 @@ export const scopeInstructions =
   '分享、当下感受、观点、偏好、玩笑、回顾对话或共同邀约属 personal。明确问本人过去的行为或感官属 past。' +
   '只有整句都在委托代写、代办或求无关知识时才选 outside。委托的客气话和办事缘由不单算分享。单类可直接写字符串。scope 不代替 items。';
 
+export const everydayHearingInstructions=' 问小镇生活里的街坊、商店、失物或日常传闻，即使省略「你知道吗」、本人很可能没见过，也是在跟本人闲聊：用 personal；如果问本人亲眼见到或当时听到了什么，用 past。分类只看交流意图，不把传闻当事实。不要把本人不知道的生活话题误判成委托查资料。';
+export const outsideConversationNotice="这条没有进入角色对话。";
+
 export const hearingPacket = (original: string): ModelInput =>
   ({task:"understand", data:{original, scopeVersion:1}});
+
+// A complete conventional phrase is enough for program understanding. A
+// compound, quoted, or ambiguous utterance stays on the normal model path.
+export function routineHearing(original:string) {
+  const kind = /^(?:早安|早上好|晚上好|你好(?:呀|啊)?)[。！!～~]?$/.test(original) ? "greeting" :
+    /^(?:今天)?(?:你)?辛苦了[。！!～~]?$/.test(original) ? "care" : undefined;
+  return kind ? {items:[{kind,quote:original}],scope:"personal",social:{signals:[],links:[]}} : undefined;
+}
 
 export function readScope(value: Json | undefined, original: string): SpeechScope {
   if (value === "personal" || value === "outside" || value === "past") return value;
@@ -91,11 +102,14 @@ export function speechInput(original: string | null, scope?: SpeechScope): Recor
 
 // Only the final outgoing evidence counts. The budget fitter may have removed
 // an item, and the full frozen frame must not become an alternate source.
-export function visibleSpeechInput(data: ModelInput["data"]): ModelInput["data"] {
+export function visibleSpeechInput(data: ModelInput["data"], preserveCompleteHearing = false): ModelInput["data"] {
   if (!Object.hasOwn(data, "personalRemainder")) return data;
   const {personalRemainder, ...visible} = data;
   if (Array.isArray(visible.evidence) && visible.evidence.length === 0) {
-    if (personalRemainder) visible.input = personalRemainder;
+    if (personalRemainder) {
+      if (preserveCompleteHearing) visible.unconfirmedMixedPast = true;
+      else visible.input = personalRemainder;
+    }
     else visible.unconfirmedPast = true;
   }
   return visible;

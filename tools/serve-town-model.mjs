@@ -27,11 +27,11 @@ for(const base of ["https://api.deepseek.com/v1",...Object.values(providerPreset
 createServer(async(req,res)=>{
   const end=(code,body="",hint={})=>{res.writeHead(code,{"Cache-Control":"no-store","Content-Type":"text/plain; charset=utf-8",...hint});res.end(body);};
   if(req.headers.host!=="127.0.0.1:"+port)return end(403);
-  if(req.method==="GET"&&req.url==="/town"){
+  let request;try{request=new URL(req.url,origin);}catch{return end(400);}
+  if(req.method==="GET"&&request.pathname==="/town"){
     res.writeHead(200,{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff"});
     return res.end(page);
   }
-  let request;try{request=new URL(req.url,origin);}catch{return end(400);}
   const file=request.pathname.slice(1);
   if(req.method==="GET" && (["life.html","studio.html","cast.html","inspector.js","stage.css"].includes(file) || /^life3d\/(?:[\w-]+\.json|(?:places\/)?[\w.-]+\.glb|characters\/(?:chinatsu|new_friend|rina)\/rigged\.glb)$/.test(file))){
     try {

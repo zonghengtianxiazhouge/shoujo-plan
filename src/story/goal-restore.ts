@@ -20,6 +20,7 @@ export function assertGoalRestore(snapshot: EngineSnapshot, life: LifeConfig, st
   const actors = Object.keys(life.personal);
   const practiced: Record<string, Development> = Object.fromEntries(actors.map(a => [a,emptyDevelopment(0)]));
   const actions = new Map<string,ActionProof>(), suggestions = new Map<string,unknown>();
+  const independent=new Map<string,{at:number;proposal:unknown}>();
   let lastDay: number | null = null;
   for (const h of snapshot.journal) {
     if (h.kind !== "note") continue;
@@ -34,8 +35,9 @@ export function assertGoalRestore(snapshot: EngineSnapshot, life: LifeConfig, st
       recordPractice(life.personal[f.actor]!,practiced[f.actor]!,action);
       actions.set(f.actor+"/"+f.serial,action);
     } else if (h.id === "intention.proposed") {
-      const {actor,...reflection} = h.payload as {actor:string;key:string;day:number;ref:string};
+      const {actor,...reflection} = h.payload as {actor:string;key:string;day:number;ref:string;outlet?:string};
       suggestions.set(actor,reflection);
+      if(reflection.outlet==="reflection")independent.set(actor+":"+reflection.day,{at:h.atMs,proposal:reflection});
     }
   }
   const chains = {...story.archive,...story.active};
@@ -79,7 +81,11 @@ export function assertGoalRestore(snapshot: EngineSnapshot, life: LifeConfig, st
     const {actor,goal} = owner, rows = events.get(id) ?? [], adopted = rows.filter(f => f.tag === goalTags.adopted);
     if (adopted.length !== 1 || !eq(adopted[0]!.actors,[actor]) || adopted[0]!.at !== c.origin ||
         data(adopted[0]!).key !== goal.key || data(adopted[0]!).trait !== goal.trait ||
-        !["自己的偏好","手头开支","近来亲自做过的事","日记里的打算"].includes(String(data(adopted[0]!).motive))) fail("目标形成来源不符");
+        !["自己的偏好","手头开支","近来亲自做过的事","日记里的打算","自己回想后的打算"].includes(String(data(adopted[0]!).motive))) fail("目标形成来源不符");
+    if(data(adopted[0]!).motive==="自己回想后的打算"){
+      const proposal=independent.get(actor+":"+(dayOf(c.origin)-2));
+      if(!proposal||proposal.at>=c.origin||!eq(proposal.proposal,data(adopted[0]!).reflection))fail("已采纳的独立反思缺少原候选");
+    }
     if (c.version !== 1 || !eq(story.definitions[c.definition+"@1"],definition(personalGoalGraph(actor,goal),life,defaultLimits)))
       fail("目标定义与实际条件不符");
     const steps = rows.filter(f => f.tag === goalTags.step || f.tag === goalTags.reached);

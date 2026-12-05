@@ -11,6 +11,9 @@ import { speechLines, tendencyLines, validTendencies, orderedSubset } from "./pe
 import type { CharacterCard, Tendency } from "./persona.ts";
 import type { PersonalRules } from "../life/goals.ts";
 import { isImpressionExchange, recall } from "./memory.ts";
+import { freezeDossier } from "./actor-dossier.ts";
+import { dialogueRecollection } from "./recollection.ts";
+import type { SemanticHint } from "./semantic-recall.ts";
 
 export const trustOf = (s: InteractionState, ctx: Pick<SimulationContext,"getAttribute">, actor: string) =>
   s.trust[actor] ?? lifeActor(ctx, actor).traits.trust ?? 0;
@@ -129,8 +132,14 @@ export function evidence(m: Memory, dated = false) {
   const sourceTime = dated ? new Date(m.at).toISOString().slice(0,16).replace("T"," ")+" " : "";
   return { ref: m.ref, text: sourceTime+m.text.slice(0,160) };
 }
-export function voiceFrame(life: LifeConfig, config: InteractionOptions, ctx: SimulationContext, s: InteractionState, turn: Turn): Frame {
+export function voiceFrame(life: LifeConfig, config: InteractionOptions, ctx: SimulationContext, s: InteractionState, turn: Turn,hint?:SemanticHint): Frame {
   const actor = turn.actor;
+  if(config.rSeriesRecall){
+    const here=profile(life,config,ctx,s,actor), p=lifeActor(ctx,actor), place=location(p);
+    const recalled=dialogueRecollection(ctx,life,config,s,turn,[here[9],here[10]].join(" "),place?{place}:{},hint);
+    return {profile:here,recent:[],...recalled,
+      ...(config.personaDossiers ? {dossier:freezeDossier(life,config,ctx,s,actor,"v-"+turn.id)} : {})};
+  }
   const recent = Object.values(s.turns).filter(t => t.id !== turn.id && t.actor === actor && t.reply && !t.reply.perspective &&
     t.reply.at <= ctx.nowMs && ctx.nowMs - t.reply.at < DAY_MS).sort((a,b) => a.reply!.at - b.reply!.at).slice(-2);
   const memories = s.memories[actor]!.filter(m=>!isImpressionExchange(s,m));
@@ -141,5 +150,6 @@ export function voiceFrame(life: LifeConfig, config: InteractionOptions, ctx: Si
     [turn.input ?? turn.topic, here[9], here[10]].join(" "), config.memory, () => ctx.random(), omit);
   turn.rolls = rolls;
   return { profile: here, evidence: found.map(m=>evidence(m,Boolean(config.cards?.[actor]))), recent: recent.map(t => ({
-    player: (t.input ?? "").slice(0, 90), reply: t.reply!.text.slice(0, 100) })) };
+    player: (t.input ?? "").slice(0, 90), reply: t.reply!.text.slice(0, 100) })),
+    ...(config.personaDossiers ? {dossier:freezeDossier(life,config,ctx,s,actor,"v-"+turn.id)} : {}) };
 }

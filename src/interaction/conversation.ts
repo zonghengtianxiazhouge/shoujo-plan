@@ -10,6 +10,8 @@ import { refusedOffer, refusedRelay } from "../model/persona-expression.ts";
 import { shortText } from "../model/language.ts";
 import type { Meaning } from "../model/language.ts";
 import type { SpeechScope } from "../model/speech-scope.ts";
+import { outsideConversationNotice } from "../model/speech-scope.ts";
+import type { SocialHearing } from "../model/social-hearing.ts";
 import { applyStoryInput, STORY } from "../story/runtime.ts";
 import type { StoryState } from "../story/types.ts";
 import { row } from "../story/schema.ts";
@@ -22,6 +24,10 @@ import { isListeningReply, recentConfidence, settleListening } from "./relations
 import { PREPARE, WAKE } from "./state.ts";
 import { newJob } from "./types.ts";
 import type { Choice, InteractionOptions, InteractionState, Turn } from "./types.ts";
+import { appraisalIdentity, assessedEvent } from "./lived-appraisal.ts";
+import { bindHearingFrame, usesBoundedHearing } from "./hearing-frame.ts";
+import { evaluateSubjective, subjectiveAppraisal, subjectiveImpact } from "./subjective-appraisal.ts";
+import type { SemanticHint } from "./semantic-recall.ts";
 
 const key = (v: unknown) => shortText(identifier(v), 80);
 export function playerChoice(life: LifeConfig, config: InteractionOptions, raw: Json | undefined, actor: string): Choice | null {
@@ -48,6 +54,7 @@ function defer(life: LifeConfig, config: InteractionOptions, ctx: SimulationCont
   const busy = p.active.some(r => r.plan || (life.actions[r.id]!.tags ?? []).includes("sleep"));
   job.status = trustOf(s, ctx, turn.actor) < config.trustThreshold && busy ? "waiting" : "ready";
   if (job.status === "waiting") ctx.scheduleAt(Math.min(job.until!, ctx.nowMs + config.deferMin * MINUTE), WAKE, turn.id);
+  else if (usesBoundedHearing(config,turn)) turn.hearing=bindHearingFrame(life,config,ctx,s,turn);
 }
 
 export function wakeTurn(life: LifeConfig, config: InteractionOptions, ctx: SimulationContext, s: InteractionState, id: string) {
@@ -86,7 +93,8 @@ function suggestedOffer(config: InteractionOptions, turn: Turn): Choice | null {
   return match ? {type:"offer",key:match[0]} : null;
 }
 function handleChoice(life: LifeConfig, config: InteractionOptions, ctx: SimulationContext, s: InteractionState, turn: Turn): string {
-  const pick = turn.choice ?? suggestedOffer(config,turn), who = turn.actor;
+  // An interpreted suggestion in the new hearing path isn't an action choice.
+  const pick = turn.choice ?? (turn.hearing?.subject ? null : suggestedOffer(config,turn)), who = turn.actor;
   if (!pick) return turn.receipt!.meanings.some(x => x.kind === "promise") ? "已听见并记录玩家的承诺，尚未履行。" :
     turn.receipt!.meanings.some(x => ["request","suggest","arrange"].includes(x.kind)) ? "听见了提议，目前没有确定安排。" : "已听到这句话。";
   const story = ctx.getAttribute(STORY) as StoryState;
@@ -98,14 +106,24 @@ function handleChoice(life: LifeConfig, config: InteractionOptions, ctx: Simulat
     applyStoryInput(life, ctx, { op: "tell", request, actor: who, to: pick.to, observation: known.id });
     const changed = ctx.getAttribute(STORY) as StoryState;
     if (changed.nextObservation === story.nextObservation) return "对方先前已收到，本次未重复送达。";
-    recordClaims(s, life, config, changed, story.nextObservation);
+    recordClaims(s, life, config, changed, story.nextObservation,ctx);
     return "这条消息已经转述给对方。";
   }
-  const draft = json(config.offers[pick.key]);
+  const {chain,disposition}=openRegisteredOffer(life,config,ctx,s,turn,pick.key);
+  turn.receipt!.chain=chain;
+  return disposition;
+}
+
+// The traditional choice and the isolated free-dialogue candidate both use
+// the same registered definition, willingness modifiers and P3 slot search.
+export function openRegisteredOffer(life:LifeConfig,config:InteractionOptions,ctx:SimulationContext,s:InteractionState,
+  turn:Turn,key:string): {chain:string|null;disposition:string} {
+  const who=turn.actor,story=ctx.getAttribute(STORY) as StoryState;
+  const draft = json(config.offers[key]);
   const declared = draft as { id: string; entry: string; nodes: Record<string,{ score?: { actor: string; base: number } }> };
   const score = declared.nodes[declared.entry]?.score;
-  if (score?.actor !== who) return "这个安排不适用于我。";
-  if (Object.keys(story.active).length >= story.limits.active) return "当下安排已满，未形成约定。";
+  if (score?.actor !== who) return {chain:null,disposition:"这个安排不适用于我。"};
+  if (Object.keys(story.active).length >= story.limits.active) return {chain:null,disposition:"当下安排已满，未形成约定。"};
   const trust = trustOf(s,ctx,who);
   const shift = trust < config.bands[0] ? -config.adviceTrustAdjustment : trust >= config.bands[1] ? config.adviceTrustAdjustment : 0;
   if (shift) {
@@ -116,13 +134,12 @@ function handleChoice(life: LifeConfig, config: InteractionOptions, ctx: Simulat
     score.base = Math.max(-100,Math.min(100,score.base+shift));
   }
   const chain = "offer-" + turn.id;
-  applyStoryInput(life, ctx, { op: "register", id: chain, request, definition: draft });
-  turn.receipt!.chain = chain;
-  return "已提出，等待角色决定。";
+  applyStoryInput(life, ctx, { op: "register", id: chain, request:"dialogue-"+turn.id, definition: draft });
+  return {chain,disposition:"已提出，等待角色决定。"};
 }
 
 export function settleHeard(life: LifeConfig, config: InteractionOptions, ctx: SimulationContext, s: InteractionState,
-  turn: Turn, items: Meaning[], source: HearingSource, scope?: SpeechScope) {
+  turn: Turn, items: Meaning[], source: HearingSource, scope?: SpeechScope, social?:SocialHearing,hint?:SemanticHint) {
   if (turn.receipt || turn.input === null) throw new Error("本轮已经结算");
   const p = lifeActor(ctx, turn.actor);
   const trust = trustOf(s, ctx, turn.actor);
@@ -130,26 +147,30 @@ export function settleHeard(life: LifeConfig, config: InteractionOptions, ctx: S
   const experimental = config.appraisalRules === experimentalAppraisal;
   const subject = {ease:before,trust,temperament:p.traits.ease ?? 50,autonomy:p.traits.resolve ?? 50,
     goals:experimental ? activeGoalLabels(life,config,ctx,turn.actor) : []};
-  const appraisal = evaluateHeard({event:turn.id,actor:turn.actor,timeline:s.timeline,at:ctx.nowMs,
-    original:turn.input,source,items,scope},subject,config.appraisalRules);
-  const {mood,trust:delta} = heardImpact(appraisal,subject,config);
+  const event={event:turn.id,actor:turn.actor,timeline:s.timeline,at:ctx.nowMs,original:turn.input,source,items,scope};
+  const appraisal=turn.hearing?.subject ? evaluateSubjective(event,turn.hearing.subject,trust,social) :
+    evaluateHeard(event,subject,config.appraisalRules);
+  const {mood,trust:delta}=appraisal.rules===subjectiveAppraisal ? subjectiveImpact(appraisal,config) : heardImpact(appraisal,subject,config);
   if (mood && Object.hasOwn(life.attributes.mood, "ease")) storyLifeEffects(life, ctx, turn.actor, "heard-" + turn.id, { mood: { ease: mood } });
   if (delta) s.trust[turn.actor] = trust + delta;
   const actual = (project(life, lifeActor(ctx, turn.actor), ctx.nowMs).immediate.ease ?? before) - before;
   const dependencyChange = settleListening(s,config,ctx,turn);
   turn.receipt = { at: ctx.nowMs, meanings: items, disposition: "", moodChange: actual, trustChange: delta, dependencyChange, chain: null };
-  if (appraisal.rules === experimentalAppraisal) turn.receipt.appraisal = appraisal;
+  if (appraisal.rules !== "heard-appraisal.legacy") turn.receipt.appraisal = appraisal;
   turn.receipt.disposition = handleChoice(life, config, ctx, s, turn);
   const moodWeight = Math.abs(actual) * .06, trustWeight = Math.abs(delta) * .08;
   const extra = items.some(x=>x.kind === "promise") || turn.choice ? .24 : 0;
   const importance = experimental ? .2 + Math.max(moodWeight+trustWeight,.45*appraisal.importance) + extra :
     .2 + moodWeight + trustWeight + extra;
   remember(s, turn.actor, ctx.nowMs, "heard", turn.id, "神明原话：" + turn.input, importance);
+  if (config.rSeriesAppraisals) ctx.note(assessedEvent,json({version:1,
+    key:appraisalIdentity(s.timeline,turn.actor,turn.id,"inbound"),stream:"inbound",actor:turn.actor,
+    learnedAt:ctx.nowMs,appliedAt:ctx.nowMs,source,ref:turn.id,appraisal,moodChange:actual,trustChange:delta}));
   // The P3 choice timer registered above precedes this event at the same instant.
-  ctx.scheduleAt(ctx.nowMs, PREPARE, turn.id);
+  ctx.scheduleAt(ctx.nowMs, PREPARE, hint ? json({turn:turn.id,hint}) : turn.id);
 }
 
-export function prepare(life: LifeConfig, config: InteractionOptions, ctx: SimulationContext, s: InteractionState, turn: Turn) {
+export function prepare(life: LifeConfig, config: InteractionOptions, ctx: SimulationContext, s: InteractionState, turn: Turn,hint?:SemanticHint) {
   if (turn.frame) return;
   const chainId = turn.receipt?.chain;
   if (chainId) {
@@ -158,10 +179,15 @@ export function prepare(life: LifeConfig, config: InteractionOptions, ctx: Simul
     turn.receipt!.disposition = chain?.slot ? "我接受了这个安排，约定尚未履行。" :
       chain?.status === "completed" ? refusedOffer : "我的安排尚未确定。";
   }
-  turn.frame = voiceFrame(life, config, ctx, s, turn);
+  turn.frame = voiceFrame(life, config, ctx, s, turn,hint);
   const id = "v-" + turn.id;
   s.jobs[id] = newJob(id, turn.id, turn.actor, "express", ctx.nowMs,
     Math.min(nextVirtualMidnight(ctx.nowMs), ctx.nowMs + config.replyWindowMin * MINUTE));
+  if(config.rSeriesNaturalBoundary&&!turn.choice&&turn.receipt?.scope==="outside"&&!chainId){
+    // An out-of-scope request doesn't require a character opinion or a model draft.
+    turn.receipt.disposition=outsideConversationNotice;
+    s.jobs[id]!.status="expired";
+  }
 }
 export function takeInitiative(life: LifeConfig, config: InteractionOptions, ctx: SimulationContext, s: InteractionState, actor: string) {
   const pending = s.intents[actor];

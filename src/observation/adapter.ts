@@ -4,7 +4,7 @@ import { lifeView } from "../life/runtime.ts";
 import type { LifeConfig } from "../life/types.ts";
 import { activities, lightNames, sceneKeys } from "./catalog.ts";
 import type { Light, Observation, VisiblePerson } from "./types.ts";
-import { primaryRun, townMoment } from "./town.ts";
+import { isTownLife, primaryRun, townMoment } from "./town.ts";
 import { shortActivity } from "./player-prose.ts";
 import { publicTransition } from "./prose-transition.ts";
 import { townParagraphs } from "./town-prose.ts";
@@ -12,7 +12,7 @@ import { townParagraphs } from "./town-prose.ts";
 type Person = ReturnType<typeof lifeView>["people"][number];
 export function currentActivity(person: Person, life: LifeConfig) {
   const active = person.active;
-  const official = life.id === "asakura-town.v1";
+  const official = isTownLife(life);
   const primary = primaryRun(person, life);
   const asset = !life.economy && primary ? activities[primary.id] : undefined;
   const destination = primary?.route && life.places[primary.route.nodes.at(-1)!]?.label;
@@ -34,7 +34,7 @@ export function observeWorld(engine: SimulationEngine, life: LifeConfig): Observ
   const hour = new Date(now).getUTCHours();
   const light: Light = hour < 6 || hour >= 19 ? "night" : hour < 10 ? "morning" : hour < 17 ? "day" : "evening";
   const rain = girl.statuses.rain;
-  const town = life.id === "asakura-town.v1" ? townMoment(life, view, girl) : undefined;
+  const town = isTownLife(life) ? townMoment(life, view, girl) : undefined;
   const weatherAt = (place:string)=>explicitWeatherAt(life,environment,place);
   const journey = town?.journey;
   const legStart = journey && weatherAt(journey.nodes[journey.leg]!);

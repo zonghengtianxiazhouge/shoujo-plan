@@ -12,9 +12,10 @@ import type { ActionWorld } from "./actions.ts";
 import { bound, markNeedChecks, nextNeed, project, settle } from "./attributes.ts";
 import { applyStatus, dayNumber, nextCalendar, occurrence, planKey, plansNear } from "./calendar.ts";
 import { decide } from "./decision.ts";
-import { expireSupplies, MARKET, marketDelivery, nextExpiry, provision, quote, stockUnits, takeFromMarket, transferItem, validateEconomy, validStock } from "./economy.ts";
+import type { LifeCandidate,LifePreference } from "./decision.ts";
+import { assertSupplyOrigins, expireSupplies, MARKET, marketDelivery, nextExpiry, provision, quote, stockUnits, takeFromMarket, transferItem, validateEconomy, validStock } from "./economy.ts";
 import { location, matches, open, ordinaryPlace, weekDay } from "./places.ts";
-import { MINUTE, weatherKinds } from "./types.ts";
+import { MINUTE, terminalAction,weatherKinds } from "./types.ts";
 import type { Actor, Command, Effects, Environment, Fact, LifeConfig, Metrics, Override, Person, Route, Run, Stock } from "./types.ts";
 
 const ENV = "life.environment";
@@ -31,13 +32,18 @@ export function firstDeliveryAfter(at: number): number {
 const actorKey = (id: string) => `life.person.${id}`;
 const fromJson = <T>(v: Json) => v as T;
 const actorOf = (ctx: Pick<SimulationContext, "getAttribute">, id: string) => fromJson<Person>(ctx.getAttribute(actorKey(id)));
-const envOf = (ctx: SimulationContext): Environment => fromJson<Environment>(ctx.getAttribute(ENV));
+const envOf = (ctx: Pick<SimulationContext,"getAttribute">): Environment => fromJson<Environment>(ctx.getAttribute(ENV));
 
 export type LifeChange =
   | { kind: "actor"; id: string; before: Person; after: Person; facts: Fact[] }
   | { kind: "environment"; place: string; closed: boolean }
   | { kind: "schedule"; actor: string; id: string };
 type ObserveLife = (ctx: SimulationContext, change: LifeChange) => void;
+export type LifePlanning=(ctx:SimulationContext,w:ActionWorld,finished:readonly Fact[])=>{
+  candidates:readonly LifeCandidate[];
+  preference?:LifePreference;
+  after(facts:readonly Fact[]):void;
+};
 export const lifeActor = actorOf;
 export const lifeEnvironment = envOf;
 export { peerPlace as lifePeerPlace };
@@ -57,7 +63,7 @@ const metric = (value: unknown, max: number): boolean => typeof value === "numbe
 const object = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === "object" && !Array.isArray(value);
 
-function validPerson(config: LifeConfig, actor: Actor, value: Json): boolean {
+function validPerson(config: LifeConfig, actor: Actor, value: Json, planning=false): boolean {
   if (!object(value)) return false;
   const p = fromJson<Person>(value);
   const attributes = (raw: unknown, keys: string[]) => object(raw) && keys.every((key) => metric(raw[key], 100)) &&
@@ -70,6 +76,7 @@ function validPerson(config: LifeConfig, actor: Actor, value: Json): boolean {
     natural(r.phase) && r.phase <= (config.actions[r.id]!.phases?.length ?? 0) && resources(r.reserved) &&
     (paused ? natural(r.suspendedUntil) : r.suspendedUntil === undefined) &&
     (r.plan === undefined || typeof r.plan === "string") &&
+    (r.intention===undefined || planning && typeof r.intention==="string" && /^r3-[a-z0-9-]+$/u.test(r.intention) && !r.route && !r.plan && !r.origin) &&
     (r.venueUntil === undefined || r.route && r.origin && natural(r.venueUntil)) &&
     (r.counterpart === undefined || Object.hasOwn(config.actors, r.counterpart) || Object.hasOwn(config.ordinary, r.counterpart)) &&
     (r.route === undefined ? r.id !== config.travelAction : r.id === config.travelAction && object(r.route) &&
@@ -78,7 +85,7 @@ function validPerson(config: LifeConfig, actor: Actor, value: Json): boolean {
       r.route.nodes.every((id) => Object.hasOwn(config.places, id)) && r.route.travelMinutes * MINUTE === r.duration);
   const strings = (v: unknown): v is string[] => Array.isArray(v) && v.every((s) => typeof s === "string");
   if (config.economy) {
-    if (!p.supplies || !validStock(p.supplies.held, config.economy.items) || !validStock(p.supplies.stored, config.economy.items) ||
+    if (!p.supplies || !validStock(p.supplies.held,config.economy.items,config) || !validStock(p.supplies.stored,config.economy.items,config) ||
       !object(p.recent) || Object.entries(p.recent).some(([id, at]) => !Object.hasOwn(config.actions, id) || !natural(at) || at > p.lastMs)) return false;
     for (const [id, def] of Object.entries(config.economy.items)) {
       const held = p.supplies.held[id] ?? [], stored = p.supplies.stored[id] ?? [];
@@ -122,6 +129,7 @@ function committedWake(journal: EngineSnapshot["journal"], at: number, actor: st
 }
 
 function validateLifeRestore(config: LifeConfig, { world, journal }: EngineSnapshot): void {
+  assertSupplyOrigins(config,journal,id=>world.attributes[actorKey(id)] as Person);
   const encounters = world.events.filter((event) => event.id === ENCOUNTER);
   const entries = config.encounters ?? [];
   const hasEncounters = world.attributes[BOOT] === true && entries.length > 0;
@@ -177,12 +185,25 @@ function wakeNow(ctx: SimulationContext, person: Person, id: string, trigger: st
   wakeAt(ctx, person, id, ctx.nowMs);
 }
 
-function peerPlace(config: LifeConfig, ctx: SimulationContext, id: string): string | null {
+function peerPlace(config: LifeConfig, ctx: Pick<SimulationContext,"nowMs"|"getAttribute">, id: string): string | null {
   return Object.hasOwn(config.actors, id) ? location(actorOf(ctx, id)) : ordinaryPlace(config, id, ctx.nowMs) ?? null;
 }
 
 function recordFact(config: LifeConfig, person: Person, ctx: SimulationContext, fact: Fact): void {
-  ctx.note("life.action", fact);
+  const sample=config.practiceSample&&(fact.phase==="start"||fact.phase==="complete")?
+    config.practiceSample({nowMs:ctx.nowMs,getAttribute:ctx.getAttribute},fact,{attributes:{...person.attributes},resources:{...person.resources},
+      ...(config.supplyProvenance?{nextLot:(item:string)=>{
+        const first=Object.hasOwn(config.supplyProvenance!,item)&&person.supplies?.held[item]?.[0];
+        if(first)return {...first,...(first.maker?{maker:{...first.maker}}:{})};
+      }}:{})}):undefined;
+  const recorded=sample?{...fact,practice:sample}:fact;
+  // A research observer can write a prediction before the start receipt. It
+  // cannot access the scheduler, RNG, running actor or attribute writes.
+  if(fact.phase==="start"&&config.auditActionStart)config.auditActionStart({nowMs:ctx.nowMs,journalCursor:ctx.journalCursor,
+    getAttribute:ctx.getAttribute,note:ctx.note,historyBetween:ctx.historyBetween},{...recorded});
+  ctx.note("life.action", recorded);
+  if(config.settleActionResult&&terminalAction(fact))config.settleActionResult({nowMs:ctx.nowMs,journalCursor:ctx.journalCursor,
+    getAttribute:ctx.getAttribute,note:ctx.note,historyBetween:ctx.historyBetween,setAttribute:ctx.setAttribute},recorded);
   if (fact.phase !== "complete") return;
   if (person.recent && config.actions[fact.action]!.auto?.cooldown) person.recent[fact.action] = ctx.nowMs;
   for (const [key, delta] of Object.entries(config.experience[fact.action] ?? {})) {
@@ -197,7 +218,8 @@ function actionWorld(config: LifeConfig, ctx: SimulationContext, id: string, per
     config, person, actor: id, now: ctx.nowMs, env: envOf(ctx),
     peerPlace: (key) => key === id ? location(person) : peerPlace(config, ctx, key),
     fact: (fact) => { recordFact(config, person, ctx, fact); facts?.push(fact); },
-    resource: (resource, delta, balance, source) => ctx.note("life.resource", { actor: id, resource, delta, balance, source }),
+    resource: (resource, delta, balance, source,run,lots) => ctx.note("life.resource", { actor: id, resource, delta, balance, source,
+      ...(config.practiceSample&&run?{action:run.id,serial:run.serial}:{}),...(config.supplyProvenance?.[resource]&&lots?{lots}:{}) }),
     ...(config.economy ? {
       quote: (offer: string, at: number) => quote(config.economy!, stock ??= ctx.getAttribute(MARKET) as Stock, offer, at),
       purchase: (offer: string, price: number) => { takeFromMarket(config.economy!, ctx, offer, price); stock = undefined; },
@@ -207,7 +229,7 @@ function actionWorld(config: LifeConfig, ctx: SimulationContext, id: string, per
 }
 
 function spoil(w: ActionWorld) {
-  expireSupplies(w.person, w.now, (item, units, balance) => w.resource(item, units, balance, "expired"));
+  expireSupplies(w.person,w.now,(item,units,balance,lots)=>w.resource(item,units,balance,"expired",undefined,lots));
 }
 function virtualMonth(day: number) { const d = new Date(day * DAY_MS); return 12 * d.getUTCFullYear() + d.getUTCMonth(); }
 
@@ -246,14 +268,14 @@ function refreshCalendar(w: ActionWorld, ctx: SimulationContext): string[] {
   return triggers;
 }
 
-function runWake(config: LifeConfig, ctx: SimulationContext, id: string, observe?: ObserveLife, goals?: CurrentGoals): void {
+function runWake(config: LifeConfig, ctx: SimulationContext, id: string, observe?: ObserveLife, goals?: CurrentGoals, planning?:LifePlanning): void {
   const person = actorOf(ctx, id);
   const original = observe ? actorOf(ctx, id) : null;
   const facts: Fact[] = [];
   if (person.timer?.at !== ctx.nowMs) throw new Error(`角色唤醒计时器不匹配：${id}`);
   person.timer = null;
   settle(config, person, ctx.nowMs);
-  const w = actionWorld(config, ctx, id, person, observe ? facts : undefined, goals);
+  const w = actionWorld(config, ctx, id, person, observe || planning ? facts : undefined, goals);
   spoil(w);
   if (person.venueHold && person.venueHold.until <= ctx.nowMs) delete person.venueHold;
   const expired: string[] = [];
@@ -266,10 +288,11 @@ function runWake(config: LifeConfig, ctx: SimulationContext, id: string, observe
   const triggers = [...person.triggers, ...expired, ...finishDue(w), ...refreshCalendar(w, ctx), ...markNeedChecks(config, person, ctx.nowMs)];
   person.triggers = [];
   const before = { ...person.plans };
+  const plan=planning?.(ctx,w,facts), first=facts.length;
 
   // Facts and external opportunities are processed before the weekly calendar supplies candidates.
   decide(w, [...new Set(triggers.length ? triggers : ["threshold-or-window"])], (opportunity, result, reason) =>
-    ctx.note("life.opportunity", { actor: id, opportunity, result, reason }));
+    ctx.note("life.opportunity", { actor: id, opportunity, result, reason }),plan?.candidates,plan?.preference);
   const decision = person.decision!;
   const alternatives = decision.candidates.filter((p) => p.reason !== "chosen")
     .sort((a, b) => (b.score ?? 0) - (a.score ?? 0)).slice(0, 2);
@@ -296,6 +319,7 @@ function runWake(config: LifeConfig, ctx: SimulationContext, id: string, observe
   wakeAt(ctx, person, id, next);
   ctx.setAttribute(actorKey(id), person);
   if (original) observe!(ctx, { kind: "actor", id, before: original, after: person, facts });
+  plan?.after(facts.slice(first));
 }
 
 function parseCommand(config: LifeConfig, raw: Json): Command {
@@ -424,9 +448,9 @@ export function giftItem(config: LifeConfig, ctx: SimulationContext, from: strin
   const a = actionWorld(config, ctx, from, giver), b = actionWorld(config, ctx, to, receiver);
   spoil(a); spoil(b);
   if (available(a, item) < 1 || (receiver.resources[item] ?? 0) >= config.inventoryCaps[item]!) return false;
-  transferItem(config.economy, giver, receiver, item, 1);
+  const lots=transferItem(config.economy,giver,receiver,item,1);
   for (const [world, delta] of [[a, -1], [b, 1]] as const) {
-    world.resource(item, delta, world.person.resources[item]!, `gift:${from}:${to}`);
+    world.resource(item,delta,world.person.resources[item]!,`gift:${from}:${to}`,undefined,lots);
     wakeNow(ctx, world.person, world.actor, "gift");
     ctx.setAttribute(actorKey(world.actor), world.person);
   }
@@ -457,6 +481,13 @@ export function holdVenue(ctx: SimulationContext, actor: string, origin: string,
   ctx.setAttribute(actorKey(actor), person);
 }
 
+/** A real incoming event can request one coalesced reconsideration. It cannot choose an action. */
+export function reconsiderLife(ctx:SimulationContext,actor:string,source:string) {
+  const p=actorOf(ctx,actor);
+  wakeNow(ctx,p,actor,source);
+  ctx.setAttribute(actorKey(actor),p);
+}
+
 export function cancelStoryLife(config: LifeConfig, ctx: SimulationContext, actor: string, origin: string): void {
   const person = actorOf(ctx, actor);
   const waiting = person.venueHold?.origin === origin;
@@ -471,7 +502,8 @@ export function cancelStoryLife(config: LifeConfig, ctx: SimulationContext, acto
 // Input events are enqueued before the coalesced decision at that instant.
 export type ResolveLife = (read: AttributeReader) => LifeConfig;
 type CurrentGoals = (read: AttributeReader, actor: string) => ReadonlySet<string>;
-export function createLifeRegistry(base: LifeConfig, observe?: ObserveLife, resolve: ResolveLife = () => base, goals?: CurrentGoals): SimulationRegistry {
+export function createLifeRegistry(base: LifeConfig, observe?: ObserveLife, resolve: ResolveLife = () => base, goals?: CurrentGoals,
+  planning?:LifePlanning): SimulationRegistry {
   const config = base;
   const conditioning=config.attributes.conditioning;
   if(conditioning){
@@ -509,7 +541,7 @@ export function createLifeRegistry(base: LifeConfig, observe?: ObserveLife, reso
     } });
     r.registerAttribute({ id: BOOT, initial: false, accepts: (v) => typeof v === "boolean" });
     for (const [id, actor] of Object.entries(config.actors)) {
-      r.registerAttribute({ id: actorKey(id), initial: initial(actor, !!config.economy), accepts: (v, read) => validPerson(read ? resolve(read) : base, actor, v) });
+      r.registerAttribute({ id: actorKey(id), initial: initial(actor, !!config.economy), accepts: (v, read) => validPerson(read ? resolve(read) : base, actor, v, Boolean(planning)) });
     }
     r.registerBehavior({ id: BOOT, run(ctx) {
       if (ctx.getAttribute(BOOT)) throw new Error("生命世界已初始化");
@@ -538,7 +570,7 @@ export function createLifeRegistry(base: LifeConfig, observe?: ObserveLife, reso
       ctx.scheduleAt(nextEncounter(config, ctx.nowMs), ENCOUNTER, null);
     } });
     r.registerEvent({ id: WAKE, handle(ctx, id) { ctx.scheduleAt(ctx.nowMs, DECIDE, id); } });
-    r.registerEvent({ id: DECIDE, handle(ctx, id) { runWake(resolve(ctx.getAttribute), ctx, identifier(id), observe, goals); } });
+    r.registerEvent({ id: DECIDE, handle(ctx, id) { runWake(resolve(ctx.getAttribute), ctx, identifier(id), observe, goals, planning); } });
   } });
   return registry;
 }

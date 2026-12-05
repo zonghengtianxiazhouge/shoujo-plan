@@ -1,6 +1,6 @@
 import { VirtualClock } from "./clock.ts";
 import type { ClockChannel, OfflineAdvance } from "./clock.ts";
-import { addTime, identifier, integer, json, MAX_TIME_MS } from "./json.ts";
+import { addTime, identifier, integer, json, MAX_TIME_MS, sameJson } from "./json.ts";
 import type { Json } from "./json.ts";
 import { SeededRandom } from "./random.ts";
 import type { AttributeReader, SimulationContext, SimulationRegistry } from "./registry.ts";
@@ -19,10 +19,10 @@ export class SimulationAdvanceError extends Error {}
 
 export class SimulationEngine {
   readonly #registry: SimulationRegistry;
-  readonly #queue = new EventQueue();
+  #queue = new EventQueue();
   #random: SeededRandom;
-  readonly #attributes = new Map<string, Json>();
-  readonly #history: HistoryEntry[];
+  #attributes = new Map<string, Json>();
+  #history: HistoryEntry[];
   #clock: VirtualClock;
   #nowMs = 0;
   #nextSequence = 0;
@@ -120,6 +120,27 @@ export class SimulationEngine {
     };
   }
 
+  /** Install only a persisted continuation of the same world, leaving the
+   * clock/observer handles to this engine intact. The caller holds its write
+   * window from taking `base` until the persistence transaction completes. */
+  installPersistedContinuation(base:EngineSnapshot, staged:SimulationEngine):void {
+    const end=staged.snapshot();
+    if(staged===this || staged.#registry!==this.#registry || !sameJson(json(this.snapshot()),json(base)) ||
+      end.world.nowMs!==base.world.nowMs || !sameJson(json(end.clock),json(base.clock)) ||
+      end.journal.length<=base.journal.length || !sameJson(json(end.journal.slice(0,base.journal.length)),json(base.journal)))
+      throw Error("不能应用已落盘的不同世界或非续行快照");
+    // The snapshot is an owned copy; the staged engine cannot mutate this one.
+    const queue=new EventQueue();
+    for(const event of end.world.events)queue.push(event);
+    this.#queue=queue;
+    this.#attributes=new Map(Object.entries(end.world.attributes));
+    this.#random=new SeededRandom(end.world.random.seed,end.world.random.state);
+    this.#nextSequence=end.world.nextSequence;
+    this.#history=[...end.journal];
+    for(const id of new Set(end.journal.slice(base.journal.length).map(entry=>entry.id)))
+      for(const wake of this.#listeners.get(id)??[]) void Promise.resolve().then(wake);
+  }
+
   scheduleAt(atMs: number, id: string, payload: Json): void {
     const event = this.#newEvent(atMs, id, payload, this.#nextSequence);
     this.#nextSequence = integer(event.sequence + 1, "事件序号");
@@ -213,8 +234,10 @@ export class SimulationEngine {
     const { seed, state } = this.#random.snapshot();
     const random = new SeededRandom(seed, state);
     const read: AttributeReader = (key) => attributes.has(key) ? json(attributes.get(key)) : this.attribute(key);
+    const journalStart = this.#history.length;
     const result = run({
       nowMs: atMs,
+      get journalCursor() { return journalStart + notes.length; },
       getAttribute: read,
       setAttribute: (key, value) => { attributes.set(key, this.#validatedAttribute(key, value, read)); },
       random: () => random.next(),
@@ -226,6 +249,10 @@ export class SimulationEngine {
       },
       cancelEvent: (key) => { canceled.add(integer(key, "事件序号")); },
       note: (key, data) => { notes.push({ atMs, kind: "note", id: identifier(key), payload: json(data) }); },
+      historyBetween: (from,through,ids) => [
+        ...this.historyBetween(from,Math.min(atMs,through),ids),
+        ...(from<=atMs&&atMs<=through?notes.filter(n=>ids.has(n.id)).map(n=>({...n,payload:json(n.payload)})):[]),
+      ],
     }, json(payload));
     if (result !== undefined) throw new Error(`${id} 必须同步结算且不返回值`);
     if (!commit) return;

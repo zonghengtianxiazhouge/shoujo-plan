@@ -32,7 +32,7 @@ function terms(text: string, aliases: string[][]): Set<string> {
 
 // Rank only memories the actor had already formed on this timeline. IDF is scoped too.
 export function rank(memories: Memory[], scope: { actor: string; timeline: string; at: number }, cue: string,
-  policy: MemoryPolicy, omit: readonly string[] = []) {
+  policy: MemoryPolicy, omit: readonly string[] = [], concept?: (m:Memory)=>number) {
   const query = terms(cue, policy.aliases);
   for (const term of policy.stopTerms) query.delete(term);
   const eligible = memories.filter(m => m.actor === scope.actor && m.timeline === scope.timeline && m.at <= scope.at &&
@@ -43,23 +43,28 @@ export function rank(memories: Memory[], scope: { actor: string; timeline: strin
   return rows.map(({ m, tokens }) => {
     let score = 0;
     for (const [t, weight] of weights) if (tokens.has(t)) score += weight;
-    const relevance = 1 - Math.exp(-score / policy.lexicalScale);
+    const relevance = 1 - Math.exp(-score / policy.lexicalScale) * (1 - (concept?.(m)??0));
     const strength = strengthAt(m, scope.at, policy);
     return { m, relevance, strength, score: relevance * (1 + policy.recentFraction * strength + policy.importanceWeight * m.importance) };
   }).filter(x => x.relevance > 0).sort((a, b) => b.score - a.score || b.m.at - a.m.at ||
     Number(a.m.ref.slice(2)) - Number(b.m.ref.slice(2))).slice(0, policy.candidates);
 }
 
+export const recallChance=(strength:number,relevance:number,policy:MemoryPolicy)=>
+  Math.min(policy.maxChance,strength*(policy.strengthWeight+policy.relevanceWeight*relevance)+policy.cueFloor*relevance);
+export const recalledStrength=(strength:number,policy:MemoryPolicy)=>
+  Math.min(1,strength+policy.reinforcement*(1-strength));
+
 export function recall(memories: Memory[], scope: { actor: string; timeline: string; at: number }, cue: string,
   policy: MemoryPolicy, random: () => number, omit: readonly string[]): { rolls: Roll[]; found: Memory[] } {
   const rolls: Roll[] = [], found: Memory[] = [];
   for (const { m, relevance, strength } of rank(memories, scope, cue, policy, omit)) {
     if (found.length >= policy.slots) break;
-    const chance = Math.min(policy.maxChance, strength * (policy.strengthWeight + policy.relevanceWeight * relevance) + policy.cueFloor * relevance);
+    const chance = recallChance(strength,relevance,policy);
     const draw = random();
     rolls.push({ ref: m.ref, chance, draw });
     if (draw >= chance) continue;
-    m.strength = Math.min(1, strength + policy.reinforcement * (1 - strength));
+    m.strength = recalledStrength(strength,policy);
     m.lastRecall = scope.at;
     found.push(m);
   }

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { discoverProviderModels, providerCompletion, providerPresets } from "../src/adapters/provider-api.ts";
+import { discoverProviderModels, providerCapacity, providerCompletion, providerPresets } from "../src/adapters/provider-api.ts";
 import type { ProviderConnection } from "../src/adapters/provider-api.ts";
 
 const json=(x:unknown)=>new Response(JSON.stringify(x),{headers:{"Content-Type":"application/json"}});
@@ -17,6 +17,28 @@ test("provider presets use unique service origins and only model discovery runs 
   };
   assert.deepEqual(await discoverProviderModels(preset,"test-token",undefined,transport),["team/model-1","x:free"]);
  }
+});
+
+test("上下文声明只认本路由的型号及已知字段，未知地址不发请求",async()=>{
+  const ds=providerPresets.deepseek;
+  const result=await providerCapacity(ds,"deepseek-flash","fixture-only",undefined,async(url,init)=>{
+    assert.equal(String(url),"https://api.deepseek.com/models");
+    assert.equal(init?.method,"GET");
+    assert.equal(init?.body,undefined);
+    return json({data:[{id:"other",context_window:2_000_000},{id:"deepseek-flash",context_window:1_048_576,max_output_tokens:393_216}]});
+  });
+  assert.deepEqual(result,{source:"deepseek_models",contextTokens:1_048_576,maxOutputTokens:393_216});
+  assert.deepEqual(await providerCapacity(providerPresets.openrouter,"team/right","fixture-only",undefined,async(url)=>{
+    assert.equal(String(url),"https://openrouter.ai/api/v1/models");
+    return json({data:[{id:"team/right",context_length:65536,top_provider:{context_length:16384,max_completion_tokens:1024}}]});
+  }),{source:"openrouter_models",contextTokens:16384,maxOutputTokens:1024});
+  assert.equal((await providerCapacity(ds,"not-listed","fixture-only",undefined,async()=>json({data:[{id:"other",context_window:1_048_576}]}))).source,"metadata_missing");
+  assert.equal((await providerCapacity(ds,"deepseek-flash","fixture-only",undefined,async()=>new Response("",{status:503}))).source,"metadata_unavailable");
+  const noProbe=async()=>assert.fail("公开规格和未知地址都不额外探询");
+  assert.deepEqual(await providerCapacity(providerPresets.openai,"gpt-6.2-sol","fixture-only",undefined,noProbe),{
+    source:"openai_published_gpt-6.2-sol",contextTokens:1_050_000,maxInputTokens:922_000,maxOutputTokens:128_000});
+  assert.equal((await providerCapacity({...providerPresets.openai,baseURL:"https://example.test/v1"},"gpt-6.2-sol","fixture-only",undefined,noProbe)).source,"metadata_unsupported");
+  assert.equal((await providerCapacity(providerPresets.openai,"whatever","fixture-only",undefined,async()=>assert.fail("未知服务不探询"))).source,"metadata_unsupported");
 });
 
 test("uses separate model protocols, credentials, routes and reasoning controls",async()=>{

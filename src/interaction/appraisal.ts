@@ -26,18 +26,19 @@ const signed = (n: number) => Math.max(-1,Math.min(1,n));
 const pressureWords = /^(?:(?:不过|但是|但|而且)[，、\s]*)?(?:你(?:现在|今天|这次)?(?:必须|非得|不许|不准|没得选|不想也得)|不许拒绝|不准拒绝|照我说的做)/u;
 const quoted = /“[^”]*(?:”|$)|「[^」]*(?:」|$)|『[^』]*(?:』|$)|"[^"]*(?:"|$)/gu;
 const readingIntro = /^(?:我(?:给你|来|想)?(?:念|读)(?:一句|一段)|(?:我(?:只是(?:在)?|在)?)?(?:转述|复述|引用))/u;
+const reportLead = /^我(?:来|想|给你|先)(?:转述|复述|引用)/u;
 const attributedIntro = /^(?:听说|据说|(?:他|她|他们|她们|有人|反派|(?:书|小说|剧)[里中].*)(?:说(?:过|道)?|写(?:着|道)?)(?:的(?:原)?话)?)$/u;
 const hide = (text: string) => "\0".repeat(text.length);
 
 // A reporting introduction also scopes an unquoted continuation after a
 // comma or colon. Reset at an independent sentence, not at every clause.
 // Keep offsets so a later literal match still refers to the exact original.
-function speakerText(original: string): string {
+export function speakerText(original: string, withReportLeads = false): string {
   return original.replace(quoted,text=>/[。！？!?；;][”」』"]$/u.test(text) ? hide(text.slice(1))+"\n" : hide(text))
     .replace(/[^。！？!?；;\n]+/gu,sentence=>{
       for (const part of sentence.matchAll(/[^，,：:\0]+/gu)) {
         const clause = part[0].trim();
-        if (readingIntro.test(clause) || attributedIntro.test(clause)) {
+        if (readingIntro.test(clause) || attributedIntro.test(clause) || withReportLeads && reportLead.test(clause)) {
           const rest=sentence.slice(part.index);
           return sentence.slice(0,part.index)+hide(rest);
         }

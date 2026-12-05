@@ -90,7 +90,7 @@ function reviewActor(life: LifeConfig, ctx: SimulationContext, actor: string, da
   } else if (!active && mayStart && Object.keys(story.active).length < story.limits.active) {
     const next = different ?? ranked[0];
     if (next) {
-      adopt(life,ctx,actor,p,next.goal,next.motive,previous || undefined,next.motive === "日记里的打算" ? d.reflection : null);
+      adopt(life,ctx,actor,p,next.goal,next.motive,previous || undefined,reflectionFor(next.motive,d.reflection));
       opened = true;
     }
   } else if (active && active.status !== "paused" && mayStart && Object.keys(story.active).length <= story.limits.active && current && d.focus && different) {
@@ -98,7 +98,7 @@ function reviewActor(life: LifeConfig, ctx: SimulationContext, actor: string, da
     const score = ranked.find(r => r.goal.key === current.key)?.score;
     if (stagnant >= growthTuning.reviewAfterDays && score !== undefined && different.score >= score + growthTuning.switchMargin) {
       recordChainEvidence(life,ctx,active.id,actor,goalTags.replaced,{reason:different.motive,next:different.goal.key,description:life.actors[actor]!.label+"想换个方向，决定先放下「"+current.label+"」。"});
-      adopt(life,ctx,actor,p,different.goal,different.motive,active,different.motive === "日记里的打算" ? d.reflection : null);
+      adopt(life,ctx,actor,p,different.goal,different.motive,active,reflectionFor(different.motive,d.reflection));
       opened = true;
     }
   }
@@ -106,6 +106,10 @@ function reviewActor(life: LifeConfig, ctx: SimulationContext, actor: string, da
   d.reflection = null;
   savePerson(ctx,actor,p);
   return opened;
+}
+
+function reflectionFor(motive:string,proposal:Reflection|null) {
+  return motive==="日记里的打算"||motive==="自己回想后的打算"?proposal:null;
 }
 
 /** Called by the existing P3 midnight transaction, after that day's report and frozen diaries. */

@@ -5,6 +5,7 @@ import type { Json } from "../core/json.ts";
 import { row } from "../story/schema.ts";
 import { voice } from "./language.ts";
 import type { ModelInput, Voice } from "./language.ts";
+import { knowingLine } from "./knowledge-boundary.ts";
 
 export const refusedOffer = "我决定不接受这次安排。";
 export const refusedRelay = "我现在不愿转述，消息未送出。";
@@ -16,17 +17,25 @@ export function isPersonaExpression(input: ModelInput) {
     input.data.profile.at(-2) === "人物投影 v1";
 }
 
-export const personaInstructions =
-  '你就是本人，只选一种 JSON。代办、无关知识或不愿谈，用 {"decline":"pass"} 或 {"decline":"private"}，不解释、不指路。' +
-  '整个事实无从确认用 {"unknown":true}。能答一部分就用 {"say":"中文对白","refs":[]}，答已知，缺的留白或说不清楚。' +
+export const personaVoiceRules =
   "保留出处：谁说、谁先提、是否兑现分别看证据。缺记录只表示不清楚，别用“没做、没留意”暗认事情发生过。活动记录只证明做过，当下动作不证明进度、动机、数量或整件作品已完成。问句的前提、戒备与习惯都不能证明往事。" +
   "喜好可以直说。玩笑和假设留在虚构情境里，别添现实中的人事细节或揣测对方心思。按当下心情和熟悉程度接话；可以只接半句、不同意、打趣或自然换话题。资料里已有沉默、拒绝或忙碌时照回执，不用热情补偿。别重复上轮句式、惯例安慰、总结或追问。" +
   "遵守回执。引用只取本次 evidence。虚构示例只供语气参考。";
+
+export const personaInstructions =
+  '你就是本人，只选一种 JSON。代办、无关知识或不愿谈，用 {"decline":"pass"} 或 {"decline":"private"}，不解释、不指路。' +
+  '整个事实无从确认用 {"unknown":true}。能答一部分就用 {"say":"中文对白","refs":[]}，答已知，缺的留白或说不清楚。' +
+  personaVoiceRules;
+export const personalBoundaryInstructions =
+  '你就是本人。普通交流用 {"say":"你的原话","refs":[]}；只按你知道的事接话。' +
+  personaVoiceRules;
 
 // Decode at the transport boundary. P4 records only the delivered Voice, so
 // replaying old results never reclassifies dialogue or reruns a memory roll.
 export function deliveredVoice(input: ModelInput, raw: Json, allowed: readonly string[]): Voice | Impression {
   if (!isPersonaExpression(input)) return voice(raw, allowed);
+  const bounded=knowingLine(raw,input,allowed);
+  if(bounded)return bounded;
   if (input.data.unconfirmedPast === true && input.data.outside !== true &&
       input.data.receipt !== refusedOffer && input.data.receipt !== refusedRelay && !allowed.length)
     return impressionFrom(raw, String(input.data.input));
@@ -51,12 +60,13 @@ export function deliveredVoice(input: ModelInput, raw: Json, allowed: readonly s
 }
 
 export function decodeExpression(input: ModelInput, text: string, allowed: readonly string[]) {
-  const raw = isPersonaExpression(input) && input.data.unconfirmedPast === true ? parseImpression(text) : modelJson(text);
+  const raw = isPersonaExpression(input) && input.data.unconfirmedPast === true && input.data.naturalBoundary!==1 ?
+    parseImpression(text) : modelJson(text);
   return deliveredVoice(input,raw,allowed);
 }
 
 export function decodeTurnExpression(input: ModelInput, text:string, allowed:readonly string[]) {
-  if ((input.data.r2Context !== 1 && input.data.r2Context !== 2) || input.data.mayKeepSilent !== true)
+  if ((input.data.r2Context !== 1 && input.data.r2Context !== 2 && input.data.withheldTopic!==true) || input.data.mayKeepSilent !== true)
     return decodeExpression(input,text,allowed);
   const raw = modelJson(text);
   if (raw && typeof raw === "object" && Object.hasOwn(raw,"silence")) {

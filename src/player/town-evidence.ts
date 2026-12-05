@@ -1,6 +1,11 @@
 import { crisisFactTitles } from "../content/town/crises.ts";
 import { townCards, castIds } from "../content/town/cast.ts";
 import { claims, opening } from "../content/town/stories.ts";
+import { townSocialRevisionWords } from "../content/town/autonomy.ts";
+import { places } from "../content/town/map.ts";
+import { socialTags } from "../r3/local-social.ts";
+import { localRevisionTags } from "../story/runtime.ts";
+import type { AppointmentRevision } from "../story/runtime.ts";
 import type { NarrativeFact, StoryState } from "../story/types.ts";
 import { archiveText } from "../storage/timeline.ts";
 
@@ -18,6 +23,28 @@ for (const f of opening.history) {
 export function factTitle(f:NarrativeFact):string|undefined {
   if (Object.hasOwn(crisisFactTitles,f.tag)) return crisisFactTitles[f.tag];
   if (Object.hasOwn(named,f.tag)) return named[f.tag];
+  if (f.tag===socialTags.arranged||f.tag===socialTags.withdrawn||Object.hasOwn(townSocialRevisionWords,f.tag)) {
+    const people=f.actors.flatMap(id=>{
+      const actor=castIds.find(actor=>actor===id);
+      return actor?[townCards[actor].name]:[];
+    });
+    if(f.tag===socialTags.withdrawn)return people.length===1?people[0]+"撤回了自己的约定":undefined;
+    if(f.tag===socialTags.arranged){
+      const place=f.place&&places[f.place]?.label;
+      return people.length===2&&place?people.join("和")+"约好了在"+place+"见面":undefined;
+    }
+    if(f.tag===localRevisionTags.revised) {
+      const r=(f.data as {revision?:AppointmentRevision}|null)?.revision;
+      const old=r&&places[r.oldPlace]?.label, next=f.place&&places[f.place]?.label;
+      if(r&&old&&next) {
+        const before=new Date(r.oldStart).toISOString(), after=new Date(r.start).toISOString();
+        const first=before.slice(5,16).replace("T"," "), second=after.slice(0,10)===before.slice(0,10)?after.slice(11,16):after.slice(5,16).replace("T"," ");
+        return (people.length===2?people.join("和"):"双方")+"改约："+first+" · "+old+" → "+second+" · "+next;
+      }
+    }
+    const decision=f.tag===localRevisionTags.revision||f.tag===localRevisionTags.revisionYes||f.tag===localRevisionTags.revisionNo;
+    return (decision&&people.length===1?people[0]!:"")+townSocialRevisionWords[f.tag]!;
+  }
   if (personal.has(f.tag) && f.data && typeof f.data==="object" && !Array.isArray(f.data) && typeof f.data.description==="string")
     return archiveText(f.data.description.slice(0,240));
   if (f.tag==="intention-unfinished") return "没能在预想的时间里做到";

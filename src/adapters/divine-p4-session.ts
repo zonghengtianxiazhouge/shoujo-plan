@@ -49,7 +49,7 @@ export function createDivineInteraction(campus?: { life: LifeConfig; options: In
   }
   const bridge = bindInteractionKnowledge({ view: interactionView, recordClaims(ctx, life, story, first) {
     const s = stateOf(ctx);
-    recordClaims(s, life, options, story, first);
+    recordClaims(s, life, options, story, first,ctx);
     storeState(ctx, s);
   } });
   config.observed = bridge.observed;

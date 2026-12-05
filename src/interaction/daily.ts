@@ -1,4 +1,5 @@
 import { DAY_MS } from "../core/clock.ts";
+import { json } from "../core/json.ts";
 import type { SimulationContext } from "../core/registry.ts";
 import { lifeActor } from "../life/runtime.ts";
 import { inInterval } from "../life/places.ts";
@@ -14,8 +15,16 @@ import { isImpressionExchange, remember } from "./memory.ts";
 import { confideTopic, shareTopic } from "./relationship.ts";
 import { freezeStoryFrame } from "./story-planner.ts";
 import { CALENDAR, stateOf, storeState } from "./state.ts";
+import { freezeDossier } from "./actor-dossier.ts";
+import { appraiseExperiences } from "./lived-appraisal.ts";
+import { diaryRecollection,recallBranchKey,scopeSources } from "./recollection.ts";
+import { memoryRevisionNote,receivedMemoryRevision } from "./memory-revisions.ts";
+import { appointmentMemoryEvidence } from "./memory-sources.ts";
+import { reflectionJobId,reflectionOptions } from "./reflection.ts";
+import { claimLabel } from "./appointment-notice.ts";
 
-export function recordClaims(s: InteractionState, life: LifeConfig, config: InteractionOptions, story: StoryState, first: number) {
+export function recordClaims(s: InteractionState, life: LifeConfig, config: InteractionOptions, story: StoryState, first: number,
+  ctx?:SimulationContext) {
   const added = story.observations.slice(first);
   const counts = new Map<string, number>();
   for (const o of story.observations.slice(0, first)) counts.set(o.observer, (counts.get(o.observer) ?? 0) + 1);
@@ -24,9 +33,14 @@ export function recordClaims(s: InteractionState, life: LifeConfig, config: Inte
     counts.set(o.observer, n + 1);
     const channel = o.channel === "told" ? `${life.actors[o.from!]!.label}转述` :
       ({ experienced:"亲历", witnessed:"目击", notified:"收到通知" } as const)[o.channel];
-    remember(s, o.observer, o.at, "claim", `k-${n}`, channel + "：" + (config.claims[o.tag] ?? o.tag),
+    remember(s, o.observer, o.at, "claim", `k-${n}`, channel + "：" + claimLabel(story,o,config.claims),
       o.channel === "experienced" ? .65 : .4);
+    if(ctx&&config.rSeriesMemoryRevisions){
+      const corrected=receivedMemoryRevision(story,o,(ctx.getAttribute(recallBranchKey) as string|null)??s.timeline,s.timeline);
+      if(corrected)ctx.note(memoryRevisionNote,json(corrected));
+    }
   }
+  if (ctx && config.rSeriesAppraisals) appraiseExperiences(s,life,config,ctx,story,first);
 }
 
 export function closeDay(life: LifeConfig, config: InteractionOptions, ctx: SimulationContext, story: StoryState) {
@@ -37,13 +51,37 @@ export function closeDay(life: LifeConfig, config: InteractionOptions, ctx: Simu
   for (const actor of Object.keys(life.actors)) {
     const id = `d-${actor}-${day}`;
     if (s.pages[id]) continue;
-    const memories = s.memories[actor]!.filter(m => m.at >= Math.max(s.since, day * DAY_MS) && m.at < end && m.source !== "summary" && !isImpressionExchange(s,m));
+    const dossier=s.dayDossiers?.[actor];
+    const index=config.rSeriesRecall?scopeSources(ctx,s,life,config,actor,"diary",end-1,story,
+      config.rSeriesMemoryRevisions?dossier:undefined).index:null;
+    const qualified=index&&new Map(index.items.filter(p=>!index.retired(p.ref.memory)).map(p=>[p.ref.memory,p]));
+    const memories = s.memories[actor]!.filter((m,i) => (!dossier || i<dossier.memoryCursor) &&
+      (!qualified||qualified.has(m.ref)) && m.at >= Math.max(s.since, day * DAY_MS) && m.at < end && m.source !== "summary" && !isImpressionExchange(s,m));
     const selected = new Set(report.characters[actor]?.flatMap(p => p.evidence) ?? []);
-    const score = (m: typeof memories[number]) => (m.source === "claim" && selected.has(m.original) ? 2 : 0) + m.importance;
-    const top = memories.sort((a,b) => score(b) - score(a) || b.at - a.at).slice(0, 8).sort((a,b) => a.at - b.at);
+    const score = (m: typeof memories[number]) => {
+      const state=qualified?.get(m.ref)?.appointment;
+      return (state==="replacement"||state==="withdrawal"?4:0)+(m.source==="claim"&&selected.has(m.original)?2:0)+m.importance;
+    };
+    const reuse=config.rSeriesRecall?diaryRecollection(ctx,actor,day):undefined;
+    const recalled=reuse&&!index?.retired(reuse.item.ref)?reuse:undefined;
+    const top = memories.sort((a,b) => score(b) - score(a) || b.at - a.at).slice(0, recalled?7:8).sort((a,b) => a.at - b.at);
+    const memoryRevisionRefs:string[]=[], items=top.map(m=>{
+      const source=qualified?.get(m.ref), current=source&&appointmentMemoryEvidence(source);
+      if(current){memoryRevisionRefs.push(current.ref);return current;}
+      return evidence(m,Boolean(config.cards?.[actor]));
+    });
+    if(recalled)items.push(recalled.item);
     const goals = life.personal?.[actor]?.goals;
-    s.pages[id] = { day, actor, result: null, ...(goals ? {goalMenu:goals.map(({key,label}) => ({key,label}))} : {}), frame: { profile: s.dayProfiles[actor]!, recent: [], evidence: top.map(m=>evidence(m,Boolean(config.cards?.[actor]))) } };
+    s.pages[id] = { day, actor, result: null, ...(goals ? {goalMenu:goals.map(({key,label}) => ({key,label}))} : {}),
+      frame: { profile: s.dayProfiles[actor]!, recent: [], evidence:items,
+        ...(recalled?{recalled:{episodes:[recalled.episode.id],refs:[recalled.item.ref]}}:{}),
+        ...(memoryRevisionRefs.length?{memoryRevisionRefs}:{}),
+        ...(dossier ? {dossier} : {}) } };
     s.jobs[id] = newJob(id, id, actor, "daily", end, null);
+    if(config.rSeriesReflection&&reflectionOptions(life,s,story,s.pages[id]!).length){
+      const reflect=reflectionJobId(id);
+      s.jobs[reflect]=newJob(reflect,id,actor,"reflection",end,end+DAY_MS);
+    }
   }
   // A story draft is valid only for the next virtual day. P3 has already advanced its fixed templates.
   const key = `s-${day}`;
@@ -80,7 +118,10 @@ export function initiative(life: LifeConfig, config: InteractionOptions, ctx: Si
 export function calendar(life: LifeConfig, config: InteractionOptions, ctx: SimulationContext, kind: string) {
   const s = stateOf(ctx);
   if (kind === "cutoff") {
-    for (const actor of Object.keys(life.actors)) s.dayProfiles[actor] = profile(life, config, ctx, s, actor);
+    for (const actor of Object.keys(life.actors)) {
+      s.dayProfiles[actor] = profile(life, config, ctx, s, actor);
+      if (config.personaDossiers) (s.dayDossiers??={})[actor]=freezeDossier(life,config,ctx,s,actor,`d-${actor}-${Math.floor(ctx.nowMs/DAY_MS)}`);
+    }
     s.closedAt = ctx.nowMs;
   } else if (kind === "initiative") {
     for (const actor of Object.keys(life.actors)) {

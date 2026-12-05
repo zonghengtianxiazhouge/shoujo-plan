@@ -7,6 +7,11 @@ import type { CorpusCue, LanguageSample, Motive } from "./language-corpus.ts";
 import { retrieveLanguageSamples } from "./language-corpus.ts";
 import { shareTopic } from "./relationship.ts";
 import type { InteractionOptions, InteractionState, Job, Turn } from "./types.ts";
+import { subjectiveAppraisal } from "./subjective-appraisal.ts";
+import { managedIntention } from "./intention.ts";
+import type { StoryState } from "../story/types.ts";
+import { actorKeepsTopic } from "./private-dialogue.ts";
+import { heardDialogue } from "./recent-dialogue.ts";
 
 export const expressionModes = ["profile","context","intent"] as const;
 export type ExpressionMode = typeof expressionModes[number];
@@ -25,7 +30,14 @@ export function initiativeRefs(s:InteractionState, turn:Turn, at:number) {
   return (turn.frame?.evidence ?? []).flatMap(e=>claims.has(e.ref)?[e.ref]:[]);
 }
 
-export function canKeepSilent(config: InteractionOptions, turn: Turn, s?:InteractionState, job?:Job) {
+export function canKeepSilent(config: InteractionOptions, turn: Turn, s?:InteractionState, job?:Job, story?:StoryState) {
+  if(config.rSeriesNaturalBoundary&&job&&story&&!turn.choice&&!turn.receipt?.chain&&
+    actorKeepsTopic(turn,story,heardDialogue(turn,job.created)))return true;
+  if(config.rSeriesIntents && managedIntention(config,turn)) {
+    const scope=turn.receipt?.scope;
+    return !turn.receipt?.chain && (turn.input===null || scope!==undefined &&
+      scope!=="outside" && scope!=="past" && (typeof scope==="string" || !scope.past?.length));
+  }
   const edition = config.languageEditions?.[turn.actor];
   if (config.languageRules!=="intent" || !edition) return false;
   if (turn.input===null) return edition.contextVersion===2 && Boolean(s && job &&
@@ -43,9 +55,12 @@ function reliableSignals(turn:Turn, data:ModelInput["data"]): Meaning[] {
   // A question relabeled "personal" can still be a recollection probe. Don't
   // retrieve fiction from ambiguous asking, unclassified input or a failed call.
   if (heard.some(m=>m.kind==="ask")) return [];
+  const eligible=appraisal.rules===subjectiveAppraisal ? appraisal.evidence.signals
+    .filter(m=>m.kind==="praise" || m.kind==="pressure")
+    .map(({kind,quote}):Meaning=>({kind:kind==="praise"?"praise":"request",quote})) :
+    appraisal.evidence.filter(m=>m.via==="direct-speech" || appraisal.source==="model" && m.kind==="praise");
   return [
-    ...appraisal.evidence.filter(m=>input.includes(m.quote) &&
-      (m.via==="direct-speech" || appraisal.source==="model" && m.kind==="praise")),
+    ...eligible.filter(m=>input.includes(m.quote)),
     ...(appraisal.source==="model" ? heard.filter(m=>m.kind==="chat" || m.kind==="share" || m.kind==="promise") : []),
   ];
 }
@@ -55,11 +70,13 @@ function cueFor(turn:Turn, data:ModelInput["data"], revision:1|2): CorpusCue {
   const original = typeof data.personalRemainder==="string" ? data.personalRemainder : data.input;
   const meanings = data.outside===true || typeof original!=="string" ? [] :
     (turn.receipt?.meanings ?? []).filter(m=>original.includes(m.quote));
-  const dimensions = turn.receipt?.appraisal?.dimensions;
+  const appraisal=turn.receipt?.appraisal;
+  const dimensions=appraisal?.dimensions;
   const pressure = (dimensions?.pressure ?? 0)>0;
   const disagreement = pressure || (revision===1 ?
     meanings.some(m=>["criticize","arrange","request","suggest"].includes(m.kind)) :
-    (turn.receipt?.appraisal?.evidence ?? []).some(m=>m.kind==="criticize" && typeof original==="string" && original.includes(m.quote)));
+    (appraisal?.rules===subjectiveAppraisal ? appraisal.evidence.signals : appraisal?.evidence??[])
+      .some(m=>m.kind==="criticize" && typeof original==="string" && original.includes(m.quote)));
   const warmth = meanings.some(m=>["care","praise","comfort","promise"].includes(m.kind));
   const curious = meanings.some(m=>m.kind==="ask");
   const initiative = turn.input===null;
