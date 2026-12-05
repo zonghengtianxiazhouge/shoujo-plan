@@ -1,0 +1,49 @@
+name: G0 exact Windows diagnostic acceptance
+on:
+  push:
+    branches: [codex/verify-model-diagnostics-6995ad9]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  exact-windows-diagnostics:
+    runs-on: windows-2025
+    timeout-minutes: 9
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+          lfs: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - name: Enforce the exact production parent and install only QA dependencies
+        run: |
+          if ((git rev-parse 'HEAD^').Trim() -ne '6995ad9b0bae457afdacad08aa581555f111757f') { throw 'Incorrect released source parent' }
+          npm ci --ignore-scripts --no-fund --no-audit
+      - uses: actions/download-artifact@v6
+        with:
+          run-id: '47526843156'
+          artifact-ids: '15934584929'
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/verified-diagnostics-download
+          merge-multiple: true
+      - name: Hash and extract the exact already-built player ZIP, not a rebuild
+        run: |
+          $download = Join-Path $env:RUNNER_TEMP 'verified-diagnostics-download'
+          $zips = @(Get-ChildItem -LiteralPath $download -Filter 'Shoujo-Unpacked-*.zip' -File -Recurse)
+          if ($zips.Count -ne 1) { throw 'Expected exact unique nested player ZIP' }
+          $sha = (Get-FileHash -LiteralPath $zips[0].FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($sha -ne 'b2c5a4e310b6a38e5297918c5acfa485037b073a6abb9dde37905977c54983b4') { throw 'Unexpected packaged ZIP bytes' }
+          Write-Host "Verified immutable player ZIP SHA-256 $sha"
+          $expanded = Join-Path $env:RUNNER_TEMP 'verified-diagnostics-actual-game'
+          Expand-Archive -LiteralPath $zips[0].FullName -DestinationPath $expanded
+          $exe = @(Get-ChildItem -LiteralPath $expanded -Filter '少女计划.exe' -Recurse -File)
+          if ($exe.Count -ne 1) { throw 'Expected one exact packaged executable' }
+          $env:SHOUJO_DIAGNOSTICS_PROBE_EXE = $exe[0].FullName
+          node desktop/verify/exact-packaged-diagnostics-probe.mjs
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
