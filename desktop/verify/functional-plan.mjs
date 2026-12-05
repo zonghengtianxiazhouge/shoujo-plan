@@ -1,6 +1,6 @@
 // Each listed job is sequential and has its own fresh game process and profile.
 // The one exception by design is the restart job relaunching its OWN profile.
-const io=["native-files","model"];
+const io=["native-files","model","model-persistence"];
 const cases=["interaction",...io,"restart","endurance","assets"];
 export const nativeOnlyJob=role=>io.includes(role);
 export function functionalPlan(scope="all",soakSeconds=0){

@@ -1,11 +1,15 @@
 // Only the installed game's local document receives this sandboxed preload. A website,
 // the HTML player and the two localhost relay pages never consume a similar global.
+import type { ModelCredential, ModelLane, ModelProfile, ModelProfileInput, ModelProfiles, SavedModelCredential } from "./model-profile.ts";
 export type DesktopModelRequest = {
   id:string; protocol:"chat"|"responses"|"anthropic"; operation:"completion"|"models";
-  baseURL:string; apiKey:string; body?:string; afterId?:string;
-};
+  baseURL:string; body?:string; afterId?:string;
+} & ({apiKey:string; savedCredential?:never}|{savedCredential:SavedModelCredential; apiKey?:never});
 export interface DesktopBridge {
   readonly version:1;
+  modelProfiles():Promise<ModelProfiles>;
+  rememberModel(lane:ModelLane,profile:ModelProfileInput):Promise<ModelProfile>;
+  forgetModel(lane:ModelLane):Promise<void>;
   modelRequest(request:DesktopModelRequest):Promise<{status:number;text:string}>;
   cancelModel(id:string):Promise<void>;
   exportJson(file:{name:string;text:string}):Promise<boolean>;
@@ -26,7 +30,7 @@ export function desktopBridge():DesktopBridge|undefined {
 // Model endpoints have already been checked and normalized by the provider. Only send
 // its base + a restricted operation, never a general-purpose URL, headers or fetch init.
 export function desktopModelResponse(bridge:DesktopBridge,protocol:DesktopModelRequest["protocol"],
-  url:URL,apiKey:string,body:string|undefined,signal:AbortSignal):Promise<Response> {
+  url:URL,credential:ModelCredential,body:string|undefined,signal:AbortSignal):Promise<Response> {
   const operation=body===undefined?"models":"completion";
   const ending=operation==="models"?"/models":protocol==="chat"?"/chat/completions":protocol==="responses"?"/responses":"/messages";
   if(!url.pathname.endsWith(ending)) throw new Error("模型端点格式无效");
@@ -42,7 +46,7 @@ export function desktopModelResponse(bridge:DesktopBridge,protocol:DesktopModelR
     };
     signal.addEventListener("abort",abort,{once:true});
     (async()=>{
-      const reply=await bridge.modelRequest({id,protocol,baseURL,operation,apiKey,
+      const reply=await bridge.modelRequest({id,protocol,baseURL,operation,...(typeof credential==="string"?{apiKey:credential}:{savedCredential:credential}),
         ...(body===undefined?{}:{body}),...(afterId===null?{}:{afterId})});
       if(!Number.isInteger(reply.status) || reply.status<200 || reply.status>599 || typeof reply.text!=="string")
         throw new Error("模型连接未返回有效状态");

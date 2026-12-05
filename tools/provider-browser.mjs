@@ -65,6 +65,7 @@ await c.route(/^https?:\/\//,async route=>{
  {choices:[{finish_reason:"stop",message:{content}}]}});
 });
 await settings(p,"models");
+assert.ok(await id("ordinary-local-settings").isHidden(),"Web settings cannot offer or retain desktop credentials");
 assert.equal(await id("ordinary-provider").locator("option").count(),Object.keys(providerPresets).length+1);
 // Nested details are deliberately opened through their controls.
 const openDetails=async prefix=>{

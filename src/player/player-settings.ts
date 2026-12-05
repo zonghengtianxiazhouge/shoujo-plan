@@ -1,6 +1,8 @@
 import { modelDiagnosticsAvailable } from "../model/diagnostics.ts";
 import { createModelDiagnosticsPanel } from "./model-diagnostics-panel.ts";
 import { desktopBridge, desktopDocument } from "../adapters/desktop-client.ts";
+import { matchesModelProfile, savedModelCredential } from "../adapters/model-profile.ts";
+import type { ModelCredential, ModelProfile, ModelProfileInput, ModelProfiles } from "../adapters/model-profile.ts";
 import { discoverProviderModels, providerPresets, protocolLabels, protocols } from "../adapters/provider-api.ts";
 import type { ModelEffort, ModelProtocol, ProviderConnection } from "../adapters/provider-api.ts";
 import type { Channel, ProviderTask, TaskConnections } from "../app/mio-connection.ts";
@@ -72,6 +74,14 @@ function modelSection(channel: Channel, title: string) {
     <details class="settings-tasks"><summary>单独配置各任务</summary>
       <p class="settings-help">各任务可单独选服务、模型和思考等级。等级选 default 时由服务商决定；未勾选单独设置时，使用本组的等级。候选故事留空时使用本地规则。</p>
       ${taskRows[channel].map(([task,label])=>taskFields(channel,task,label)).join("")}</details>
+    <div id="${channel}-local-settings" hidden>
+      <label class="settings-toggle"><input type="checkbox" id="${channel}-remember"><span>记住本机模型设置</span></label>
+      <p id="${channel}-remember-note" class="settings-help" role="status"></p>
+      <div class="settings-actions">
+        <button type="button" id="${channel}-restore">恢复已记住的设置</button>
+        <button type="button" id="${channel}-forget">忘记本机设置</button>
+      </div>
+    </div>
     <div class="settings-actions"><button type="button" class="settings-primary" id="${channel}-connect">验证并连接</button>
       <button type="button" id="${channel}-off">离线模式</button></div>
     <output id="${channel}-status" class="settings-model-status" role="status"></output></section>`;
@@ -94,7 +104,7 @@ const sections: Record<Category,string> = {
       <p class="settings-help">查看澪的身心状态、人际关系与相关记录。关闭后只显示能从外界看到的生活。</p></section>
     <section class="settings-group"><h3>推进时间</h3><div class="settings-actions">
       <button type="button" id="advance-hour">推进一小时</button><button type="button" id="advance-day">推进一天并写日记</button></div></section>`,
-  models: `<p class="settings-intro">默认离线模式。验证模型或实际调用可能产生费用。密钥与交流内容仅发往你选择的服务；密钥不保存，刷新或读档后需重新连接。</p>
+  models: `<p class="settings-intro" id="model-setting-intro">默认离线模式。验证模型或实际调用可能产生费用。密钥与交流内容仅发往你选择的服务；密钥不保存，刷新或读档后需重新连接。</p>
     ${modelSection("ordinary","交流与日记")}${modelSection("wish","神谕解析")}`,
   appearance: `<section class="settings-group"><h3>阅读外观</h3>
     ${appearanceChoices("theme","主题",[["light","浅色"],["dark","深色"],["system","跟随系统"]])}
@@ -157,6 +167,13 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
   let pendingRun: Promise<void> | undefined;
   let connecting: Channel | undefined;
   let discovering: Channel | undefined;
+  let profileVault: ModelProfiles | undefined;
+  const touchedProfiles = new Set<Channel>();
+  let profileBridge: ReturnType<typeof desktopBridge>;
+  if(desktopDocument()) {
+    try { profileBridge=desktopBridge(); }
+    catch { /* The player still works offline when the desktop bridge isn't available. */ }
+  }
   let currentGame = world.game;
   let disposed = false;
   let pickingWallpaper = false;
@@ -233,8 +250,8 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
   updateOrientation();
   narrow.addEventListener("change",updateOrientation);
 
-  async function run(where: Category, action: () => string | Promise<string|null>, running = "", kind: "load" | "update" = "update") {
-    if (disposed || (world.ended && where !== "saves")) return;
+  async function run(where: Category, action: () => string | Promise<string|null>, running = "", kind: "load" | "update" = "update", allowEnded=false) {
+    if (disposed || (world.ended && where !== "saves" && !allowEnded)) return;
     if (pending || world.busy) { notice(where,"请等当前操作结束后再试。"); return; }
     pending = where;
     let finish!:()=>void;
@@ -324,6 +341,62 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
     input(id+"-model").setAttribute("list",(task==="plan"||task==="verify"?"wish":"ordinary")+"-available");
     clearList(id);
   }
+  function readModelProfile(channel:Channel):ModelProfileInput {
+    const row=(id:string,separate:boolean)=>{
+      const level=id===channel||input(id+"-effort-override").checked?effort(id):undefined;
+      const {protocol,baseURL}=connection(id);
+      return {
+        model:input(id+"-model").value.trim(),
+        ...(level===undefined?{}:{effort:level}),
+        ...(separate?{provider:{preset:choices(id,"provider").value,protocol,baseURL},
+          key:input(id+"-key").value.trim()}:{}),
+      };
+    };
+    const root=row(channel,true);
+    const tasks:ModelProfileInput["tasks"]={};
+    for(const [task] of taskRows[channel]){
+      const id="task-"+task, data=row(id,choices(id,"provider").value!=="inherit");
+      if(data.provider||data.model||data.effort!==undefined)tasks[task]=data;
+    }
+    return {root:{...root,key:root.key!},tasks};
+  }
+  function applyModelProfile(channel:Channel,saved:ModelProfile) {
+    const apply=(id:string,row:ModelProfile["root"]|ModelProfile["tasks"][ProviderTask])=>{
+      if(!row)return;
+      const {provider}=row;
+      if(provider){
+        choices(id,"provider").value=provider.preset==="custom"||Object.hasOwn(providerPresets,provider.preset)?provider.preset:"custom";
+        choices(id,"protocol").value=provider.protocol;
+        input(id+"-base").value=provider.baseURL;
+      }
+      input(id+"-model").value=row.model;
+      choices(id,"effort").value=row.effort??"default";
+      if(id!==channel){
+        input(id+"-effort-override").checked=row.effort!==undefined;
+        el(id+"-effort-field").hidden=row.effort===undefined;
+        el(id+"-address").hidden=!provider;
+        input(id+"-model").setAttribute("list",(provider?id:channel)+"-available");
+      }
+      input(id+"-key").value="";
+      clearList(id);
+    };
+    for(const [task] of taskRows[channel])resetTask(task);
+    apply(channel,saved.root);
+    for(const [task] of taskRows[channel])apply("task-"+task,saved.tasks[task]);
+    input(channel+"-remember").checked=false;
+  }
+  function hasTypedKey(profile:ModelProfileInput) {
+    return Boolean(profile.root.key)||Object.values(profile.tasks).some(row=>Boolean(row.key));
+  }
+  function activeProfile(channel:Channel,input=readModelProfile(channel)) {
+    const saved=profileVault?.profiles[channel];
+    return saved && !hasTypedKey(input) && matchesModelProfile(input,saved)?saved:undefined;
+  }
+  function profileDiscoveryKey(channel:Channel,id:string):ModelCredential {
+    const typed=input(id+"-key").value.trim();
+    const saved=activeProfile(channel);
+    return saved?savedModelCredential(channel,saved,id===channel?"root":id.slice(5) as ProviderTask):typed;
+  }
   function bindProvider(id:string,channel:Channel) {
     const isTask=id!==channel;
     const listField=el<HTMLDataListElement>(id+"-available");
@@ -350,7 +423,7 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
     button(id+"-fetch-models").onclick=()=>{
       if(pending||world.busy||world.ended)return;
       const from=isTask&&select.value==="inherit"?channel:id;
-      const config=connection(from), key=input(from+"-key").value.trim(), gameAtStart=world.game;
+      const config=connection(from), key=profileDiscoveryKey(channel,from), gameAtStart=world.game;
       void run("models",async()=>{
         discovering=channel;
         setText(el(id+"-model-list-note"),"正在读取模型列表…");
@@ -373,10 +446,47 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
   for (const channel of channels) {
     bindProvider(channel,channel);
     for(const [task] of taskRows[channel])bindProvider("task-"+task,channel);
+    for(const id of [channel,...taskRows[channel].map(([task])=>"task-"+task)]){
+      for(const field of ["provider","protocol","base","model","key","effort",...(id===channel?["remember"]:["effort-override"])]){
+        const control=el(id+"-"+field);
+        for(const event of ["input","change"])control.addEventListener(event,()=>{
+          touchedProfiles.add(channel);
+          if(field!=="remember" && profileVault?.profiles[channel])input(channel+"-remember").checked=false;
+          queueMicrotask(refresh); // Wait until existing preset/address handlers finish.
+        });
+      }
+    }
+    button(channel+"-restore").onclick=()=>{
+      const saved=profileVault?.profiles[channel];
+      if(!saved || world.busy || pending || world.game?.models[channel])return;
+      applyModelProfile(channel,saved);refresh();
+      notice("models","已恢复本机设置。点击「验证并连接」才会联网。");
+    };
+    button(channel+"-forget").onclick=()=>{void run("models",async()=>{
+      if(!profileBridge||!profileVault)return null;
+      await profileBridge.forgetModel(channel);
+      delete profileVault.profiles[channel];
+      profileVault.unreadable=profileVault.unreadable.filter(lane=>lane!==channel);
+      applyProvider(channel,"deepseek");
+      for(const [task] of taskRows[channel])resetTask(task);
+      input(channel+"-remember").checked=false;
+      if(!world.ended && world.game?.models[channel])await world.interact(game=>{
+        game.disconnect(channel);
+        if(channel==="ordinary")world.activate();
+      });
+      return "已忘记这组设置和密钥。另一组不受影响。";
+    },"","update",true);};
     button(channel + "-connect").onclick = () => {
       if (world.busy || pending || world.ended) return;
       const keyField = input(channel + "-key");
-      const key = keyField.value.trim();
+      const details=readModelProfile(channel), saved=activeProfile(channel,details);
+      const retain=profileVault?.available && input(channel+"-remember").checked && !saved;
+      const existing=profileVault?.profiles[channel];
+      if(!saved && existing && (!details.root.key && existing.root.hasKey ||
+        taskRows[channel].some(([task])=>details.tasks[task]?.provider && existing.tasks[task]?.hasKey && !details.tasks[task]?.key))){
+        notice("models","这组设置有变化；请重新填写仍在用的密钥，或恢复已记住的设置。");return;
+      }
+      const key:ModelCredential=saved?savedModelCredential(channel,saved,"root"):details.root.key;
       const provider = connection(channel);
       const model = input(channel + "-model").value.trim();
       const overrides:TaskConnections={};
@@ -385,20 +495,33 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
         const selected=input(id+"-model").value.trim(), level=input(id+"-effort-override").checked?effort(id):undefined;
         if(separate||selected||level!==undefined)overrides[task]={
           ...(selected?{model:selected}:{}), ...(level===undefined?{}:{effort:level}),
-          ...(separate?{provider:connection(id),key:input(id+"-key").value.trim()}:{}),
+          ...(separate?{provider:connection(id),key:saved?savedModelCredential(channel,saved,task):details.tasks[task]?.key??""}:{}),
         };
       }
       void run("models", async () => {
         connecting = channel;
+        let settingNote="";
         try {
           await world.interact(async game => {
-            await game.connect(channel,model,key,undefined,provider,overrides);
+            await game.connect(channel,model,key,undefined,provider,overrides,retain?async()=>{
+              if(!profileVault||!profileBridge)return;
+              try {
+                const profile=await profileBridge.rememberModel(channel,details);
+                profileVault.profiles[channel]=profile;
+                profileVault.unreadable=profileVault.unreadable.filter(lane=>lane!==channel);
+                input(channel+"-remember").checked=false;
+                settingNote="已加密记住这组设置。";
+                return savedModelCredential(channel,profile,"root");
+              } catch {
+                settingNote="未能加密保存，本次仍可使用；请检查地址及其他字段是否误填了密钥。";
+              }
+            }:undefined);
             keyField.value = "";
             for(const [task] of taskRows[channel])input("task-"+task+"-key").value="";
             if (channel === "ordinary") world.activate();
           },channel === "ordinary");
         } finally { connecting = undefined; }
-        return "模型已连接。";
+        return "模型已连接。"+settingNote;
       },"正在验证模型服务…");
     };
     button(channel + "-off").onclick = () => { void run("models", async () => {
@@ -502,6 +625,12 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
         applyProvider(channel,"deepseek");
       }
       for (const task of allTasks)resetTask(task);
+      touchedProfiles.clear();
+      for(const channel of channels){
+        input(channel+"-remember").checked=false;
+        const saved=profileVault?.profiles[channel];
+        if(saved)applyModelProfile(channel,saved);
+      }
       for (const channel of rateChannels) input(channel + "-rate").removeAttribute("aria-invalid");
       for (const category of ["general","models","saves","advanced"] as const) delete notices[category];
       setText(el("settings-note"),notices[active] ?? "");
@@ -540,6 +669,22 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
       }
       disable(button(channel + "-connect"),locked || !game || Boolean(connected));
       disable(button(channel + "-off"),locked || !connected);
+      const saved=profileVault?.profiles[channel], damaged=profileVault?.unreadable.includes(channel);
+      const current=readModelProfile(channel);
+      const matching=Boolean(saved && matchesModelProfile(current,saved));
+      const savedInUse=matching && !hasTypedKey(current);
+      el(channel+"-local-settings").hidden=!profileVault?.available && !damaged;
+      disable(input(channel+"-remember"),locked || frozen || savedInUse || !profileVault?.available);
+      const restore=button(channel+"-restore"), forget=button(channel+"-forget");
+      restore.hidden=!saved;
+      forget.hidden=!saved && !damaged;
+      disable(restore,locked || Boolean(connected) || savedInUse);
+      disable(forget,working);
+      setText(el(channel+"-remember-note"),damaged?"无法读取旧设置。可先忘记，再重新连接。":
+        savedInUse?"已在本机记住，读档或重开后点连接即可，无需重填密钥。":
+        saved?"未沿用已记住的密钥。这次连接不会替换原设置，除非重新勾选「记住本机模型设置」。":
+        "验证成功后加密保存在本机，只在此 Windows 用户下可用，不写入存档。");
+      setText(button(channel+"-connect"),savedInUse?"验证并重新连接":"验证并连接");
       setText(el(channel + "-status"),game?.status[channel] ?? "离线示例");
     }
     const appearanceValue = appearance.value;
@@ -564,6 +709,19 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
 
   el("decision-debug").addEventListener("toggle",refresh);el("debug-actor").onchange=refresh;
   select("general");
+  if(profileBridge && typeof profileBridge.modelProfiles==="function"){
+    void profileBridge.modelProfiles().then(result=>{
+      if(disposed)return;
+      profileVault=result;
+      if(result.available)setText(el("model-setting-intro"),
+        "默认离线模式。验证模型或实际调用可能产生费用。可选择在本机记住模型设置，读档或重开时不会自动联网。");
+      for(const channel of channels){
+        const saved=result.profiles[channel];
+        if(saved && !touchedProfiles.has(channel) && !world.game?.models[channel])applyModelProfile(channel,saved);
+      }
+      refresh();
+    }).catch(()=>{ /* Do not fall back to browser storage. */ });
+  }
   return { node, refresh, select, settled:()=>pendingRun, destroy() {
     disposed = true;
     ++wallpaperSequence;

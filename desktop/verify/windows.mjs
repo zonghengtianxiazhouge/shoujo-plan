@@ -11,6 +11,7 @@ import {compareEmbedded} from "./assets.mjs";
 import {fixture,openGame,measure} from "./game.mjs";
 import {functionalPlan,runFunctionalJobs,nativeOnlyJob} from "./functional-plan.mjs";
 import {walkthrough,verifyRestart,missingAsset,runNativeRole} from "./functional.mjs";
+import {verifyModelPersistence} from "./model-persistence.mjs";
 import {originChecks,median} from "./metrics.mjs";
 
 const values=parseArgs({options:Object.fromEntries(["exe","html","browser","out","mode","width","height","quality","seconds","pairs","soak-seconds","only","power-note","graphics-note","graphics","functional-scope"].map(k=>[k,{type:"string"}]))}).values;
@@ -58,7 +59,8 @@ async function run(kind,number,wantsPerf,role=null){
     if(nativeIO){
       // No outer 3D job or nested launch, frame wait, metrics emulation, or GPU query. Checks
       // are written independently even if the following native operation stops responding.
-      await check(role==="native-files"?"native-json-roundtrip":"model-discovery-and-credential-isolation",()=>runNativeRole(app,tmp,role,mark));
+      if(role==="model-persistence")await check("remember-models-windows-relaunch",()=>verifyModelPersistence(app,tmp,profile,mark));
+      else await check(role==="native-files"?"native-json-roundtrip":"model-discovery-and-credential-isolation",()=>runNativeRole(app,tmp,role,mark));
       await mark("native-case-returned");
       assert.deepEqual(r.errors,[],"Uncaught renderer error or crash");assert.deepEqual(r.outsideNetworkRequests,[],"Offline player attempted outside HTTP");
       return;

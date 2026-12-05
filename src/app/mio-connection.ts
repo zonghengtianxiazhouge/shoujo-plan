@@ -1,3 +1,4 @@
+import type { ModelCredential, RememberVerifiedModel, SavedModelCredential } from "../adapters/model-profile.ts";
 import { playerRelayOrigin } from "../adapters/player-relay.ts";
 import { providerCapacity, providerCompletion, providerPayload, validateProviderEffort } from "../adapters/provider-api.ts";
 import type { ModelEffort, ProviderConnection } from "../adapters/provider-api.ts";
@@ -15,10 +16,10 @@ import type { HistoryRoute } from "../model/context-budget.ts";
 export type Channel = "ordinary" | "wish";
 export type TaskModels = Partial<Record<Task,string>>;
 export type ProviderTask=Task|"plan"|"verify";
-export type TaskConnections=Partial<Record<ProviderTask,{model?:string; provider?:ProviderConnection; key?:string; effort?:ModelEffort}>>;
+export type TaskConnections=Partial<Record<ProviderTask,{model?:string; provider?:ProviderConnection; key?:ModelCredential; effort?:ModelEffort}>>;
 
 export async function connectOfficial(session: ReturnType<typeof bindMioSession>, channel: Channel,
-  model: string, key: string, onFailure: (reason: string) => void, taskModels:TaskModels = {}, provider?:ProviderConnection, taskConnections:TaskConnections={}) {
+  model: string, key: ModelCredential, onFailure: (reason: string) => void, taskModels:TaskModels = {}, provider?:ProviderConnection, taskConnections:TaskConnections={},rememberVerified?:RememberVerifiedModel) {
   // Before probing anything, require the authorized durable research budget for this candidate.
   if(session.localIntentionOnly) throw Error("本邀约试验还未开放联网调用。");
   const origin=playerRelayOrigin();
@@ -30,14 +31,16 @@ export async function connectOfficial(session: ReturnType<typeof bindMioSession>
     const selected=override?.model || (task&&task!=="plan"&&task!=="verify"?taskModels[task]:undefined);
     if(override?.provider&&!selected)throw new Error("单独配置服务时，请填写该任务的模型 ID");
     const effort=override?.effort??override?.provider?.effort??rootProvider.effort;
+    const credential=override?.provider ? override.key??"" : key;
+    const use=(stored:SavedModelCredential):SavedModelCredential=>({...stored,slot:task??"root"});
     return {provider:{...target,...(effort===undefined?{}:{effort})},
-      key:override?.provider ? override.key??"" : key, model:selected||model};
+      key:typeof credential==="string"?credential:use(credential), model:selected||model};
   };
   const legacyOfficial=(target:ReturnType<typeof route>)=>!provider && !target.provider.effort &&
     target.provider.baseURL===rootProvider.baseURL && target.provider.protocol==="chat";
   const call=async (target:ReturnType<typeof route>,system:string,prompt:string,max:number,signal?:AbortSignal,history?:readonly HistoryMessage[],diagnostic?:ModelWireTrace)=>{
     try {
-      if (legacyOfficial(target))
+      if (legacyOfficial(target) && typeof target.key==="string")
         return await officialCompletion(target.model,target.key,system,prompt,max,signal,relay,history,diagnostic);
       return await providerCompletion(target.provider,target.model,target.key,system,prompt,max,signal,undefined,history,diagnostic);
     } catch(e){
@@ -52,16 +55,36 @@ export async function connectOfficial(session: ReturnType<typeof bindMioSession>
   const targets=kinds.map(route);
   for (const target of targets) validateProviderEffort(target.provider,target.model);
   // Keep authentication and endpoint pairs isolated. Probe identical routes only once.
-  const unique=new Map(targets.map(target=>[JSON.stringify(target),target]));
+  const unique=new Map(targets.map((target,i)=>{
+    const task=kinds[i]!;
+    // Different tasks may explicitly share the saved root secret. Keep the same
+    // single probe per provider, model and auth slot as for freshly typed keys.
+    const credential=typeof target.key==="string"?target.key:{
+      ...target.key, slot:taskConnections[task]?.provider?task:"root",
+    };
+    return [JSON.stringify({...target,key:credential}),target];
+  }));
   for(const target of unique.values()){
     const result=await call(target,"只返回 JSON 对象。","返回 {\"ok\":true}",32);
     let ok=false;
     try { ok=JSON.parse(result.text)?.ok===true;} catch { /* Keep provider output out of diagnostics. */ }
     if(!ok)throw new Error("模型没有返回要求的 JSON；请检查模型是否支持文本与结构化指令");
   }
-  // This uses the same active credential closure as routing, after validation succeeds.
-  // The recorder never receives keys; disconnecting drops this callback with the port.
-  const redactTrace=(value:string)=>redactConnectionKeys(value,[key,...Object.values(taskConnections).map(task=>task.key??"")]);
+  // The settings page persists only validated credentials. If that succeeds,
+  // promote the existing connection without repeating probes or retaining live
+  // raw credentials; replies now pass the host's saved-credential echo gate.
+  const promoted=await rememberVerified?.();
+  if(promoted){
+    key=promoted;
+    taskConnections=Object.fromEntries(Object.entries(taskConnections).map(([task,target])=>[
+      task,{...target,key:target.provider?promoted:undefined},
+    ]));
+  }
+  // The recorder never receives any credentials. For manually entered keys the
+  // existing observation boundary redacts credentials already held by the renderer.
+  // Remembered credentials never cross IPC; the desktop host rejects provider echoes.
+  const redactTrace=(value:string)=>redactConnectionKeys(value,[key,...Object.values(taskConnections).map(task=>task.key)]
+    .filter((entry):entry is string=>typeof entry==="string"));
   if(channel==="ordinary") {
     const expression=route("express");
     let historyRoute:HistoryRoute|undefined;
@@ -70,7 +93,7 @@ export async function connectOfficial(session: ReturnType<typeof bindMioSession>
       const transportLimitBytes=desktopDocument()?256*1024:origin?64*1024:null;
       historyRoute={capacity,transportLimitBytes,
         ...(capacity.source==="openai_published_gpt-6.2-sol"?{encoding:compactHistoryEncoding}:{}),measure(system,prompt,history,output){
-        const {body,outputTokens}=legacyOfficial(expression)?officialPayload(expression.model,system,prompt,output,history):
+        const {body,outputTokens}=legacyOfficial(expression) && typeof expression.key==="string"?officialPayload(expression.model,system,prompt,output,history):
           providerPayload(expression.provider,expression.model,system,prompt,output,history);
         return {bytes:new TextEncoder().encode(JSON.stringify(body)).length,outputTokens};
       }};

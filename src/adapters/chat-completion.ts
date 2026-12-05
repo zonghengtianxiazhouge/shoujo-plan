@@ -1,3 +1,4 @@
+import { diagnosticFinish } from "./model-finish-status.ts";
 import { desktopBridge, desktopDocument, desktopModelResponse } from "./desktop-client.ts";
 import { flashSettings, settingsFor } from "../model/tasks.ts";
 import type { ModelSettings, TaskPort, TaskRequest, TaskResult } from "../model/tasks.ts";
@@ -70,7 +71,7 @@ async function sendCompletion(s: ModelSettings, url: URL, key: string | undefine
   try {
     const result = await boundedEnvelope(response);
     const choice = result.choices?.[0];
-    if(diagnostic)diagnostic.response({finish:typeof choice?.finish_reason==="string"?choice.finish_reason:"unknown",
+    if(diagnostic)diagnostic.response({finish:diagnosticFinish("chat",choice?.finish_reason),
       ...(typeof choice?.message?.content==="string"?{text:choice.message.content}:{})});
     if (choice?.finish_reason !== "stop" || typeof choice.message?.content !== "string" ||
         choice.message.content.length > 16_384 || choice.message.tool_calls?.length) throw new Error();
