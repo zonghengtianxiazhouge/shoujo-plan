@@ -37,7 +37,7 @@ export async function directNotebook(lib,town,engine){
       (rows.join('\n')||'这段时间没有记下活动。')+'\n没有记录的时段，不代表你什么都没做。';
     const context=dailyBackground(life,lifeActor({getAttribute:key=>engine.attribute(key)},'lead'),at,occurrence,route,hm);
     const here=profile(life,town.options,{nowMs:at,getAttribute:key=>engine.attribute(key)},s,'lead');
-    const recent=turns.filter(t=>t.status==='delivered').slice(-12).map(t=>({player:t.input,reply:t.reply}));
+    const recent=turns.filter(t=>t.status==='delivered').slice(-12).map(t=>({player:'〔游戏时间 '+(Number.isFinite(t.gameTime)?new Date(t.gameTime).toISOString().slice(0,16).replace('T',' '):'未记录')+'〕'+t.input,reply:t.reply}));
     const fitted=fitMioNarrative({data:{profile:here,input,evidence:[],recent},settings:{inputBudget:32000}},
       engine,s,{actor:'lead',input,choice:null,receipt:null},at);
     // The pinned #71 fitter appends the game protocol after the author card.

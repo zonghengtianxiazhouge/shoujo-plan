@@ -18,11 +18,13 @@ test('跨轮承接、无变化、坏引文与后续恢复；不覆盖已送达�
    changes=[{id:'T1-1',status:'已说定',terms:'明天放学后去图书馆',why,evidence:refs}];
   }else if(n===16)refs=[e(n,'玩家','没说过的原话')];
   else if(n===17){assert.deepEqual(p.previousFailures,[16]);assert.equal(p.items[0].status,'已说定')}
-  return {text:JSON.stringify({why,evidence:refs,changes})};
+  for(const c of changes){c.core={what:'看书',where:'学校图书馆',start:null,conditions:[]};c.details=['书名未定'];}
+  assert.equal(p.lines.at(-1).游戏时间,'2026-12-06 19:00');return {text:JSON.stringify({why,evidence:refs,changes})};
  });
- for(let n=1;n<=17;n++)book.turns.push({number:n,input:n===1?'明天去图书馆吗？':n===15?'行。':'你好',reply:n===1?'放学以后呢？':'嗯。',status:'delivered',judgment:{status:'queued'}});
+ for(let n=1;n<=17;n++)book.turns.push({number:n,gameTime:Date.UTC(2026,11,6,19),input:n===1?'明天去图书馆吗？':n===15?'行。':'你好',reply:n===1?'放学以后呢？':'嗯。',status:'delivered',judgment:{status:'queued'}});
  for(const t of book.turns){run.kick();await run.waitForSlot();assert.equal(t.status,'delivered')}
  assert.equal(book.turns[14].judgment.result.changes[0].status,'已说定');
+ assert.deepEqual(book.turns[14].judgment.result.changes[0].details,['书名未定']);assert.equal(book.turns[14].judgment.result.changes[0].core.start,null);
  assert.equal(book.turns[15].judgment.status,'failed');assert.match(book.turns[15].judgment.error,/引文/);
  assert.equal(book.turns[16].judgment.status,'done');
 });

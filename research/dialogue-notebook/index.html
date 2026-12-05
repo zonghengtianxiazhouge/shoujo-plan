@@ -10,7 +10,7 @@ const el=(tag,cls,txt)=>{let e=document.createElement(tag);e.className=cls;e.tex
 async function api(url,data){const r=await fetch(url,data?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}:{});const v=await r.json();if(!r.ok)throw Error(v.error);return v}
 function info(text,error=false){status.textContent=text;status.classList.toggle('error',error)}
 function turn(t){const box=el('article','turn','');box.dataset.id=t.id;
-box.append(el('div','meta','第 '+t.number+' 轮'),el('span','speaker self','你'),el('p','msg',t.input),el('span','speaker','澪'));
+box.append(el('div','meta','第 '+t.number+' 轮'+(Number.isFinite(t.gameTime)?'　·　'+new Date(t.gameTime).toISOString().slice(0,16).replace('T',' '):'')),el('span','speaker self','你'),el('p','msg',t.input),el('span','speaker','澪'));
 box.append(el('p','msg'+(t.status==='failed'?' error':''),t.status==='failed'?'本轮未送达：'+t.error:t.status==='pending'?'正在等回复……':t.status==='silent'?'（这一轮她没有开口。）':t.reply));
 const note=el('div','note msg',t.note);note.hidden=!t.note;const edit=el('button','minor',t.note?'编辑批注':'记下这轮的问题');edit.type='button';
 edit.onclick=()=>{edit.hidden=true;const div=el('div','editor',''),a=el('textarea','',''),b=el('button','action','保存批注'),cancel=el('button','minor','取消');a.maxLength=4000;a.value=note.textContent;a.setAttribute('aria-label','第 '+t.number+' 轮批注');b.type=cancel.type='button';

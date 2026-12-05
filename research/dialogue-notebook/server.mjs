@@ -52,7 +52,7 @@ if(legacy)session.ordinary({respond},false,true);
 function view(){return {configured:local||Boolean(process.env.OPENAI_API_KEY),local,busy:!!current,shadowEnabled:!!shadow,judging:book.turns.some(t=>['running','queued'].includes(t.judgment?.status)),model,effort,route,
  turns:book.turns.map(({calls,receipt,jobs,judgment,...t})=>t)}}
 async function send(input){
- const t={id:randomUUID(),model,effort,variant:route,...(direct?{contextEdition:'own-life-v1',replyFormat:'speech-only'}:{}),number:book.turns.length+1,input,at:new Date().toISOString(),gameTime:engine.nowMs,status:'pending',note:'',calls:[]};
+ const t={id:randomUUID(),model,effort,variant:route,...(direct?{contextEdition:'dated-dialogue-v2',replyFormat:'speech-only'}:{}),number:book.turns.length+1,input,at:new Date().toISOString(),gameTime:engine.nowMs,status:'pending',note:'',calls:[]};
  current=t;book.turns.push(t);const turnId='talk-'+engine.historySize;
  try{save();
   if(direct){
@@ -60,7 +60,7 @@ async function send(input){
    if(shadow)await shadow.waitForSlot();
    const answer=await respond(r);
    t.reply=answer.text;t.status='delivered';
-   if(shadow)t.judgment={version:1,status:'queued'};
+   if(shadow)t.judgment={version:2,status:'queued'};
    return;
   }
   await session.say(input);
