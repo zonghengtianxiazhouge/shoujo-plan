@@ -9,6 +9,10 @@ import {assertPinnedCubismAppearance,cubismLocalResource} from "../../src/presen
 
 const shaderRoot="/g1-cubism-local/shaders/"; // No CDN or caller-supplied source URL.
 const own=(o,k)=>!!o&&Object.hasOwn(o,k)?o[k]:undefined;
+// The isolated four-cast rehearsal has ~42 MiB of MOC input in the main pair.
+// R5 documents explicit startup reservation for simultaneous models: growing its
+// default 16 MiB after the earlier actor opens can leave its drawn mesh frozen.
+const rehearsalCoreHeapBytes = 128 * 1024 * 1024;
 const sdkState={pendingOrOpen:0};
 async function waitForShaders(gl,signal){
   const shaders=CubismShaderManager_WebGL.getInstance().getShader(gl);
@@ -199,7 +203,7 @@ export const cubismR5Driver={
     if(!gl)throw Error("Live2D R5 需要 WebGL2");
     if(sdkState.pendingOrOpen===0){
       if(!CubismFramework.startUp())throw Error("Cubism Framework 初始化失败");
-      CubismFramework.initialize();
+      CubismFramework.initialize(rehearsalCoreHeapBytes);
     }
     ++sdkState.pendingOrOpen;
     const actor=new LocalActor(gl,canvas);

@@ -1,5 +1,6 @@
 // Native packaged EXE only. Automation travels on the child's private DevTools pipe, never a network port.
 // The shipped client contains no diagnostics switch or privileged renderer test bridge.
+import {verifyComposedCue} from "./verify-composed-cue.mjs";
 import {observeNativeActors} from "./electron-author/probe-instrument.mjs";
 import {spawn} from "node:child_process";
 import {stat,mkdir,readFile,readdir,writeFile} from "node:fs/promises";
@@ -7,12 +8,13 @@ import {createHash} from "node:crypto";
 import {dirname,join,resolve} from "node:path";
 import {parseArgs} from "node:util";
 import assert from "node:assert/strict";
-const{values}=parseArgs({options:{exe:{type:"string"},out:{type:"string"},player:{type:"string"},"game-default":{type:"boolean"},"cue-sheet":{type:"string"},"cue-only":{type:"boolean"},"linux-headless":{type:"boolean"}}});
+const{values}=parseArgs({options:{exe:{type:"string"},out:{type:"string"},player:{type:"string"},"game-default":{type:"boolean"},"cue-sheet":{type:"string"},"screen-cue":{type:"string"},"cue-only":{type:"boolean"},"linux-headless":{type:"boolean"}}});
 if(!values.exe||!values.out)throw Error("Use --exe <real packaged client> --out <private evidence dir> [--linux-headless]");
 const ordinary=!!values["game-default"];
 if(ordinary&&(values.player||values["cue-sheet"]))throw Error("Normal game verification must not request story or author inputs");
 const role=ordinary?"ordinary-game":values.player??"author";
 if(!["author","primary","alternate","ordinary-game"].includes(role))throw Error("--player must be primary or alternate");
+if(values["screen-cue"]&&(!values.player||ordinary||values["cue-sheet"]||values["cue-only"]))throw Error("--screen-cue requires an ordinary fixed player path only");
 if(values["cue-only"]&&(!values["cue-sheet"]||role!=="author"))throw Error("--cue-only requires an author timeline and explicit local cue sheet");
 const flag={author:"--g1-author-preview",primary:"--g1-story-demo",alternate:"--g1-story-fixture-2"}[role];
 const exe=resolve(values.exe),out=resolve(values.out),res=join(dirname(exe),"resources");
@@ -85,6 +87,12 @@ try{
     assert.deepEqual(await readFile(join(shadow,"reserved-normal-progress.txt")),shadowBefore);
     assert.deepEqual(report.errors,[]);assert.deepEqual(report.outsideStageRequests,[]);
     report.close=closed;report.accepted.push("Without a story flag, the same packaged executable entered its actual game with the normal trusted preload and native checkpoint close, using only the test-owned profile.");report.status="pass";
+  }else if(values["screen-cue"]){
+    report.scope="unmodified-player-composed-pixels";
+    await verifyComposedCue({file:values["screen-cue"],ev,click,until,wait,pack,role,out,report,headless:values["linux-headless"],command:(method,params)=>call(method,params,session)});
+    assert.deepEqual(report.errors,[]);assert.deepEqual(report.outsideStageRequests,[]);
+    await call("Page.close",{},session);const closed=await Promise.race([exited,wait(12000).then(()=>null)]);
+    assert.equal(closed?.code,0);report.close=closed;report.status="pass";
   }else{
   await until(()=>ev('document.readyState==="complete"&&!!document.querySelector("button[data-act=next]")'),"initial native load settled before probe reload");
   await call("Page.addScriptToEvaluateOnNewDocument",{source:observeNativeActors},session);
