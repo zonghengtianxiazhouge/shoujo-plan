@@ -1,4 +1,6 @@
+import { diagnosticFinish } from "./model-finish-status.ts";
 import type { ModelWireTrace } from "../model/diagnostics.ts";
+import type { ModelCredential } from "./model-profile.ts";
 import type { TaskResult } from "../model/tasks.ts";
 import type { HistoryMessage } from "../model/history-messages.ts";
 import type { ModelCapacity } from "../model/context-budget.ts";
@@ -110,8 +112,8 @@ function browserRelay(url:URL) {
   if(!origin)return url;
   const local=new URL("/model/provider",origin);local.searchParams.set("target",url.href);return local;
 }
-async function request(url:URL,protocol:ModelProtocol,key:string,body?:string,signal?:AbortSignal,transport:typeof fetch=fetch) {
-  const headers=auth(protocol,key);
+async function request(url:URL,protocol:ModelProtocol,key:ModelCredential,body?:string,signal?:AbortSignal,transport:typeof fetch=fetch) {
+  const headers=auth(protocol,typeof key==="string"?key:"");
   if(body!==undefined)headers["Content-Type"]="application/json";
   const deadline=AbortSignal.timeout(45_000), abort=signal?AbortSignal.any([signal,deadline]):deadline;
   const init:RequestInit={method:body===undefined?"GET":"POST",headers,credentials:"omit",redirect:"error",cache:"no-store",
@@ -119,8 +121,11 @@ async function request(url:URL,protocol:ModelProtocol,key:string,body?:string,si
   let res:Response;
   try {
     const desktop=desktopBridge();
-    res=desktop ? await desktopModelResponse(desktop,protocol,url,key,init.body as string|undefined,abort)
-      : await transport(browserRelay(url),init);
+    if(desktop)res=await desktopModelResponse(desktop,protocol,url,key,init.body as string|undefined,abort);
+    else {
+      if(typeof key!=="string")throw new Error("已记住的模型设置只能在 Windows 桌面版中使用");
+      res=await transport(browserRelay(url),init);
+    }
   } catch {
     throw new Error(abort.aborted?"模型请求已取消或超时":desktopDocument()?"无法连接桌面模型服务：请检查地址和网络":"无法连接服务：检查地址、网络和浏览器跨域权限");
   }
@@ -134,7 +139,7 @@ async function request(url:URL,protocol:ModelProtocol,key:string,body?:string,si
   catch { throw new Error(abort.aborted?"模型请求已取消或超时":"服务返回了无效、过大或截断的数据"); }
 }
 
-export async function discoverProviderModels(config:ProviderConnection,key:string,signal?:AbortSignal,transport:typeof fetch=fetch) {
+export async function discoverProviderModels(config:ProviderConnection,key:ModelCredential,signal?:AbortSignal,transport:typeof fetch=fetch) {
   const url=endpoint(config,"models"), list=new Set<string>(), seen=new Set<string>();
   if(config.protocol==="anthropic") url.searchParams.set("limit","100");
   for(let i=0;i<10;i++){
@@ -153,7 +158,7 @@ export async function discoverProviderModels(config:ProviderConnection,key:strin
   }
   return [...list].sort((a,b)=>a.localeCompare(b));
 }
-export async function providerCapacity(config:ProviderConnection,model:string,key:string,signal?:AbortSignal,
+export async function providerCapacity(config:ProviderConnection,model:string,key:ModelCredential,signal?:AbortSignal,
   transport:typeof fetch=fetch):Promise<ModelCapacity> {
   modelID(model);
   const url=endpoint(config,"models");
@@ -201,7 +206,7 @@ export function providerPayload(config:ProviderConnection,model:string,system:st
   return {url,body:{...body,...reasoning},outputTokens:maxOutput};
 }
 
-export async function providerCompletion(config:ProviderConnection,model:string,key:string,system:string,prompt:string,maxOutput:number,
+export async function providerCompletion(config:ProviderConnection,model:string,key:ModelCredential,system:string,prompt:string,maxOutput:number,
   signal?:AbortSignal,transport:typeof fetch=fetch,history:readonly HistoryMessage[]=[],diagnostic?:ModelWireTrace):Promise<TaskResult> {
   const {url,body}=providerPayload(config,model,system,prompt,maxOutput,history),p=config.protocol;
   const wire=JSON.stringify(body);
@@ -210,13 +215,13 @@ export async function providerCompletion(config:ProviderConnection,model:string,
   let content:unknown,input:unknown,output:unknown;
   if(p==="chat"){
     const c=data?.choices?.[0];
-    if(diagnostic)diagnostic.response({finish:typeof c?.finish_reason==="string"?c.finish_reason:"unknown",
+    if(diagnostic)diagnostic.response({finish:diagnosticFinish(p,c?.finish_reason),
       ...(typeof c?.message?.content==="string"?{text:c.message.content}:{}),
       ...(typeof c?.message?.content!=="string"&&typeof c?.message?.refusal==="string"?{text:c.message.refusal}:{})});
     if(c?.finish_reason!=="stop" || c.message?.tool_calls?.length || c.message?.refusal) throw new Error("模型未返回完整文本");
     content=c.message?.content;input=data.usage?.prompt_tokens;output=data.usage?.completion_tokens;
   } else if(p==="anthropic") {
-    if(diagnostic)diagnostic.response({finish:typeof data?.stop_reason==="string"?data.stop_reason:"unknown",
+    if(diagnostic)diagnostic.response({finish:diagnosticFinish(p,data?.stop_reason),
       parts:Array.isArray(data?.content)?data.content.flatMap((b:{type?:string;text?:unknown}|null)=>b?.type==="text"&&typeof b.text==="string"?[b.text]:[]):[]});
     if(!["end_turn","stop_sequence"].includes(data?.stop_reason) || !Array.isArray(data.content) ||
       data.content.some((b: {type?:string})=>b?.type==="tool_use"))throw new Error("模型未返回完整文本");
@@ -228,7 +233,7 @@ export async function providerCompletion(config:ProviderConnection,model:string,
       const parts=output.flatMap((b:{type?:string;role?:string;content?:unknown}|null)=>b?.type==="message"&&b.role==="assistant"&&Array.isArray(b.content)?b.content:[])
         .flatMap((b:{type?:string;text?:unknown;refusal?:unknown}|null)=>b?.type==="output_text"&&typeof b.text==="string"?[b.text]:
           b?.type==="refusal"&&typeof b.refusal==="string"?[b.refusal]:[]);
-      diagnostic.response({finish:typeof data?.status==="string"?data.status:"unknown",parts});
+      diagnostic.response({finish:diagnosticFinish(p,data?.status),parts});
     }
     if(data?.status!=="completed" || !Array.isArray(data.output))throw new Error("模型未返回完整文本");
     const blocks=data.output.flatMap((b:{type?:string;role?:string;content?:unknown})=>b?.type==="message"&&b.role==="assistant"&&Array.isArray(b.content)?b.content:[]);

@@ -89,7 +89,74 @@ function prepare(p) {
   return {url:url.href,base,protocol:p.protocol,init,limit:listing ? 1024*1024:256*1024};
 }
 
-async function boundedReply(res, limit) {
+// Saved keys often look like long opaque secrets, but custom local services
+// can legitimately accept short words (even "ok"). Short words need textual
+// equality or an explicit credential label; ordinary envelope keys and
+// substrings are not evidence of reflection.
+function rejectSavedEcho(reply,savedKey) {
+  const bytes=Buffer.from(savedKey), base64=bytes.toString('base64');
+  const spellings=[...new Set([savedKey,base64,base64.replace(/=+$/,''),bytes.toString('base64url')])];
+  const distinctive=savedKey.length>=12;
+  const bad=()=>{throw Error('服务意外返回凭证');};
+  const label=/\bbearer\s+|(?:\b(?:proxy[-_ ]?)?authorization|\b(?:x[-_ ]?)?api[-_ ]?key|\bcredential|密钥)["']?\s*[:=：]\s*["'`]?/gi;
+  const named=/^(?:authorization|proxyauthorization|apikey|xapikey|credential)$/i;
+  const candidates=value=>[value,value.replace(/\\u([0-9a-f]{4})/gi,(_m,b)=>String.fromCharCode(parseInt(b,16)))
+    .replace(/%([0-7][0-9a-f])/gi,(_m,b)=>String.fromCharCode(parseInt(b,16)))];
+  function contains(value,exact=false){
+    return candidates(value).some(text=>{
+      if(distinctive && spellings.some(key=>text.includes(key)) ||
+        exact && spellings.includes(text.trim()))return true;
+      for(const m of text.matchAll(label)){
+        const tail=text.slice(m.index+m[0].length);
+        if(spellings.some(key=>tail.startsWith(key) &&
+          (tail.length===key.length||/[\s"'\x60,;}.\])，。]/.test(tail[key.length]))))return true;
+      }
+      return false;
+    });
+  }
+  const nodes=[{value:reply,auth:false}];
+  while(nodes.length){
+    const {value,auth}=nodes.pop();
+    if(string(value)){if(contains(value,auth||value===reply))bad();}
+    else if(value&&typeof value==='object'){
+      for(const [field,child] of Object.entries(value)){
+        if(distinctive&&contains(field))bad();
+        nodes.push({value:child, auth:auth||named.test(field.replace(/[^a-z]/gi,''))});
+      }
+    }
+  }
+  // Check each public part individually, since diagnostics stores parts even
+  // for replies the provider adapter will reject (notably Responses refusals).
+  // Also check like-type parts joined as a defence against split echoes.
+  // Status, hidden reasoning and other structural strings aren't public text.
+  const fragments=(blocks,type,field)=>Array.isArray(blocks)?
+    blocks.flatMap(b=>b?.type===type&&string(b[field])?[b[field]]:[]):[];
+  const chat=reply?.choices?.[0]?.message;
+  const messages=[chat?.content,chat?.refusal];
+  const responseBlocks=Array.isArray(reply?.output)?reply.output.flatMap(b=>
+    b?.type==='message'&&b.role==='assistant'&&Array.isArray(b.content)?b.content:[]):[];
+  for(const parts of [fragments(reply?.content,'text','text'),fragments(responseBlocks,'output_text','text'),
+    fragments(responseBlocks,'refusal','refusal')]){
+    for(const part of parts)messages.push(part);
+    if(parts.length>1)messages.push(parts.join(''));
+  }
+  function dialogue(value) {
+    const text=value.trim().replace(/^```(?:json)?\s*([\s\S]*?)\s*```$/i,'$1');
+    if(contains(text,true))bad();
+    if(/^[{["]/.test(text)){
+      let payload;try{payload=JSON.parse(text);}catch{return;}
+      const todo=[payload];
+      while(todo.length){
+        const item=todo.pop();
+        if(string(item)){if(contains(item,true))bad();}
+        else if(item&&typeof item==='object')for(const child of Object.values(item))todo.push(child);
+      }
+    }
+  }
+  for(const message of messages)if(string(message)&&message)dialogue(message);
+}
+
+async function boundedReply(res, limit, savedKey) {
   if (!res.ok) {
     void res.body?.cancel().catch(()=>{});
     // Don't send a provider error document (or echoed credentials) back to the game.
@@ -107,12 +174,16 @@ async function boundedReply(res, limit) {
       parts.push(value);
     }
     const text = new TextDecoder('utf-8',{fatal:true}).decode(Buffer.concat(parts,n));
-    JSON.parse(text); // provider responses are consumed as JSON data, never markup.
+    // Do not let a saved credential echoed by a provider cross into the renderer.
+    // Decode JSON escapes and nested JSON values before comparison. The closed
+    // renderer does not receive any raw HTTP headers or vendor error document.
+    const reply=JSON.parse(text);
+    if(savedKey)rejectSavedEcho(reply,savedKey);
     return {status:res.status,text};
   } finally { reader.releaseLock(); }
 }
 
-function createModelHost({consent,fetcher,timeout=45_000}) {
+function createModelHost({consent,fetcher,resolveSaved,timeout=45_000}) {
   const approved = new Set(), running = new Map();
   let epoch = 0, pending, lastDenial;
   async function ensure(spec) {
@@ -134,32 +205,42 @@ function createModelHost({consent,fetcher,timeout=45_000}) {
   }
   return {
     async run(p) {
-      const spec = prepare(p), id = p.id;
+      const saved=record(p)&&has(p,'savedCredential');
+      const {savedCredential,...request}=p??{};
+      check(!saved || !has(p,'apiKey') && typeof resolveSaved==='function');
+      const spec=prepare(saved?{...request,apiKey:''}:p), id=p.id;
+      const binding=saved?{base:spec.base,protocol:spec.protocol,
+        ...(request.operation==='completion'?{model:JSON.parse(spec.init.body).model}:{})}:undefined;
       if (running.size >= 8 || running.has(id)) throw Error('模型请求过多或编号重复');
       const controller = new AbortController();
-      running.set(id,controller);
+      const active={controller,lane:saved?savedCredential?.lane:undefined};
+      running.set(id,active);
       // Start deadline on receipt, including time waiting for the local consent sheet.
       const timer = setTimeout(()=>controller.abort(),timeout);
       const {signal} = controller;
       const cancelled = new Promise((_,reject)=>signal.addEventListener('abort',()=>reject(Error('模型请求已取消或超时')),{once:true}));
       try {
+        const savedKey=saved?await Promise.race([resolveSaved(savedCredential,binding),cancelled]):undefined;
         await Promise.race([ensure(spec),cancelled]);
         signal.throwIfAborted();
         try {
-          return await Promise.race([fetcher(spec.url,{...spec.init,signal})
-            .then(res=>boundedReply(res,spec.limit)),cancelled]);
+          const actual=saved?prepare({...request,apiKey:savedKey}):spec;
+          signal.throwIfAborted();
+          return await Promise.race([fetcher(actual.url,{...actual.init,signal})
+            .then(res=>boundedReply(res,actual.limit,savedKey)),cancelled]);
         } catch { throw Error(signal.aborted ? '模型请求已取消或超时':'无法连接模型服务或返回的数据无效'); }
       } finally {
         clearTimeout(timer);
-        if (running.get(id) === controller) running.delete(id);
+        if (running.get(id) === active) running.delete(id);
       }
     },
-    cancel(id) { if (string(id) && requestId.test(id)) running.get(id)?.abort(); },
+    cancel(id) { if (string(id) && requestId.test(id)) running.get(id)?.controller.abort(); },
+    revokeLane(lane) { for (const item of running.values()) if(item.lane===lane) item.controller.abort(); },
     reset() {
       epoch++; pending=undefined; lastDenial=undefined; approved.clear();
-      for (const c of running.values()) c.abort();
+      for (const item of running.values()) item.controller.abort();
       running.clear();
     }
   };
 }
-module.exports = {prepare, createModelHost};
+module.exports = {prepare, createModelHost, providerAddress};

@@ -49,7 +49,16 @@ node desktop/verify/windows.mjs --exe "$exe" --out desktop/verify-output/restart
 
 仅在 GitHub 托管的临时 Windows runner 上可将 `hardware` 换成 `swiftshader`。该命令不会跑性能对照或 15 分钟耐久。它用新测试档启动正式 EXE，写入已核实的 1× 暂停世界；关闭真实游戏窗口后，以 Win32 进程句柄和 Node 退出码双重核实退出，重新启动并验证存档全量快照和时间线均未变。随后用游戏设置切换为 30× 离线速率，在运行态再次正常关闭/等待/重开，核对离线推进。只在两次关闭及两次恢复都成功后通过。查 `report.json` 的 `checks[name=restart-isolated-profile]` 及 `runs[].profileLabel`。
 
-`--functional-scope all`（默认）分别在新进程/独立临时档依次完成 `interaction`、`restart`、`endurance`、`assets`；单项失败不阻挡其他项。smoke 默认不做耐久，专跑耐久时须给 `--soak-seconds` 或选 full。功能验收用的重启档不再被 120× 的性能/耐久采样改变；请勿用旧 full 报告的串扰结果判定产品重启。
+`--functional-scope all`（默认）分别在新进程/独立临时档依次完成 `interaction`、`native-files`、`model`、`model-persistence`、`restart`、`endurance`、`assets`；单项失败不阻挡其他项。smoke 默认不做耐久，专跑耐久时须给 `--soak-seconds` 或选 full。功能验收用的重启档不再被 120× 的性能/耐久采样改变；请勿用旧 full 报告的串扰结果判定产品重启。
+
+模型连接和本机记忆可单独定向验收：
+
+```powershell
+node desktop/verify/windows.mjs --exe "$exe" --out desktop/verify-output/model-persistence --only functional --functional-scope model-persistence --mode smoke --graphics hardware
+```
+
+该用例在打包后的 Windows 客户端中使用真实 DPAPI 和隔离应用目录，两个进程复用同一目录，测试客户端冷启动、手动读档、两组配置、任务覆盖与单组忘记。全部模型流量仅发往测试创建的环回服务，不消耗真实 API 额度。
+
 
 ### 零参数普通启动（含“一闪就退出”）
 

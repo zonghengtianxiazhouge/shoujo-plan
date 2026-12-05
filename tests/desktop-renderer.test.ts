@@ -7,9 +7,17 @@ import type {DesktopBridge,DesktopModelRequest} from "../src/adapters/desktop-cl
 import type {HistoryMessage} from "../src/model/history-messages.ts";
 import {downloadFile} from "../src/player/reading-elements.ts";
 import {playerRuntime} from "../src/player/runtime.ts";
-import {readRuntimeCache,readManualRecord} from "../src/storage/schemas.ts";
+import {readRuntimeCache,readManualRecord,writeManualSave} from "../src/storage/schemas.ts";
+import {officialTown} from "../src/app/town-session.ts";
+import {mioPlayer} from "../src/player/mio.ts";
+import {interactionMock} from "../src/model/interaction-mock.ts";
+import {DAY_MS} from "../src/core/clock.ts";
+import {interactionView} from "../src/interaction/state.ts";
+import type {SavedModelCredential} from "../src/adapters/model-profile.ts";
+import {createModelDiagnostics} from "../src/model/diagnostics.ts";
+import {diagnosticFinish} from "../src/adapters/model-finish-status.ts";
 
-const {prepare}=createRequire(import.meta.url)("../desktop/host-model.cjs");
+const {prepare,createModelHost}=createRequire(import.meta.url)("../desktop/host-model.cjs");
 const chat={choices:[{finish_reason:"stop",message:{content:"fixture"}}]};
 const turn=()=>new Promise<void>(resolve=>setImmediate(resolve));
 const unavailable:typeof fetch=()=>{throw new Error("unexpected renderer network");};
@@ -53,6 +61,27 @@ test("正式桌面将三种原始协议与旧版官方请求交给宿主；分�
     assert.equal((await providerCompletion({protocol,baseURL,effort:"xhigh"},"unit","test-only","system","words",128,undefined,unavailable)).text,"fixture");
   assert.equal((await officialCompletion("unit","test-only","system","words",80,undefined,new URL("https://unused.invalid/chat/completions"))).text,"fixture");
   assert.equal(calls.length,6);assert.equal(new Set(calls.map(r=>r.id)).size,6);
+});
+test("已记住的请求只把对应任务引用发给宿主；离开正式桌面不能回退网络",async t=>{
+  const seen:DesktopModelRequest[]=[];
+  fixture(t,{modelRequest:async p=>{
+    seen.push(p);
+    return {status:200,text:JSON.stringify(p.operation==="models"?{data:[{id:"unit"}]}:chat)};
+  }});
+  const saved={lane:"ordinary",profile:"00000000-0000-4000-8000-000000000001",slot:"express"} as const;
+  const target={protocol:"chat",baseURL:"http://127.0.0.1:18000/v1"} as const;
+  assert.equal((await providerCompletion(target,"unit",saved,"system","words",64,undefined,unavailable)).text,"fixture");
+  assert.deepEqual(await discoverProviderModels(target,saved,undefined,unavailable),["unit"]);
+  assert.equal(seen.length,2);
+  for(const p of seen){
+    assert.equal("apiKey" in p,false);
+    assert.deepEqual(p.savedCredential,saved);
+    assert.equal(p.baseURL,target.baseURL);
+  }
+  Object.defineProperty(globalThis,"location",{value:new URL("https://fixture.invalid/index.html"),configurable:true});
+  let network=0;
+  await assert.rejects(discoverProviderModels(target,saved,undefined,async()=>{network++;return Response.json({});}));
+  assert.equal(network,0);
 });
 test("桌面请求取消/超时中止宿主任务；HTTP 错误不展示供应商原文", async t=>{
   let first="",cancelled="";
@@ -137,4 +166,161 @@ test("缓存失败不能假报退出已保存；取消退出后恢复在线时�
   runtime.suspend();await assert.rejects(runtime.settled(),/尚未全部保留/);
   const stopped=runtime.observe().time;mono+=5000;runtime.tick();assert.equal(runtime.observe().time,stopped);
   await runtime.resume();mono+=2000;wall+=2000;runtime.tick();assert.ok(runtime.observe().time>stopped);
+});
+
+
+test("保存的 Responses 短密钥不能借拒答流入调试、交流记录或存档；正常拒答仍可调试",async t=>{
+  const secret="qXz7", refusal="这件事我不想谈。";
+  const base="http://127.0.0.1:18000/v1", protocol="responses" as const;
+  const provider={baseURL:base,protocol};
+  const understood="refusal-test-understand", express="refusal-test-express";
+  const saved:SavedModelCredential={lane:"ordinary",profile:"00000000-0000-4000-8000-000000000001",slot:"root"};
+  let written=false,probes=0,expressRequests=0,clean=false,echoStatus=false,consents=0;
+  const recorded:DesktopModelRequest[]=[];
+  function host(){
+    return createModelHost({
+      consent:async()=>{consents++;return true;},
+      resolveSaved:(ref:SavedModelCredential,binding:{base:string;protocol:string;model:string})=>{
+        assert.ok(written);
+        assert.equal(ref.profile,saved.profile);
+        assert.equal(ref.lane,"ordinary");
+        assert.equal(binding.base,base);
+        assert.equal(binding.protocol,protocol);
+        return secret;
+      },
+      fetcher:async(url:string,init:RequestInit)=>{
+        assert.equal(url,base+"/responses");
+        assert.equal((init.headers as Record<string,string>).Authorization,"Bearer "+secret);
+        const body=JSON.parse(String(init.body)), input=Array.isArray(body.input)?body.input.at(-1).content:body.input;
+        let publicParts:{type:string;text?:string;refusal?:string}[];
+        if(input.startsWith("返回 {")){
+          probes++;
+          publicParts=[{type:"output_text",text:'{"ok":true}'}];
+        }else if(body.model===express){
+          expressRequests++;
+          publicParts=[{type:"refusal",refusal:clean?refusal:secret}];
+        }else{
+          const result=await interactionMock.respond({task:"understand",data:JSON.parse(input)} as Parameters<typeof interactionMock.respond>[0]);
+          publicParts=[{type:"output_text",text:result.text}];
+        }
+        return Response.json({status:echoStatus&&body.model===express?secret:"completed",output:[
+          {type:"reasoning",summary:[{type:"summary_text",text:"不应该送入诊断的内部说明"}]},
+          {type:"message",role:"assistant",content:publicParts},
+        ]});
+      },
+    });
+  }
+  let broker=host();
+  fixture(t,{modelRequest:async p=>{recorded.push(p);return broker.run(p);}});
+  const definition=officialTown();
+  let engine=definition.start(), game=mioPlayer(engine,definition);
+  t.after(()=>game.close());
+  const taskConnections={express:{model:express}};
+  const connect=async(auth:string|SavedModelCredential,reconnect=false)=>{
+    game.diagnostics.configure(true);
+    const before=probes;
+    await game.connect("ordinary",understood,auth,undefined,provider,taskConnections,reconnect?undefined:async()=>{
+      assert.equal(probes,before+2);
+      written=true;
+      return saved;
+    });
+    assert.equal(probes,before+2,"remembered credentials did not add extra model probes");
+  };
+  const attempt=async(text:string,exposed:string|undefined,finish?:string)=>{
+    const requestCount=recorded.length, before=expressRequests;
+    const feedback=await game.say(text);
+    if(expressRequests===before)await game.advance(DAY_MS/24);
+    assert.equal(expressRequests,before+1);
+    assert.ok(recorded.slice(requestCount).every(p=>!("apiKey" in p) && p.savedCredential?.profile===saved.profile));
+    const state=interactionView(engine), turn=Object.values(state.turns).find(turn=>turn.input===text)!;
+    assert.ok(turn);assert.equal(turn.reply,null);
+    const diagnostic=game.diagnostics.entries().find(item=>item.task==="express"&&item.turn===turn.id)!;
+    assert.equal(diagnostic.status,"failed");
+    assert.equal(diagnostic.response,exposed);
+    assert.equal(diagnostic.finish,finish);
+    assert.ok(diagnostic.transportFailure);
+    const surfaces=JSON.stringify([feedback,game.journal(),game.diagnostics.entries(),writeManualSave(engine.snapshot())]);
+    assert.ok(!surfaces.includes(secret));
+    assert.ok(!surfaces.includes("不应该送入诊断的内部说明"));
+  };
+  await connect(secret);
+  await attempt("我想和你分享一件事。",undefined);
+  game.close();broker.reset();broker=host();
+  engine=definition.start();game=mioPlayer(engine,definition);
+  await connect(saved,true);
+  await attempt("我今天还有件事想告诉你。",undefined);
+  clean=true;
+  await attempt("我今天看到一件挺新鲜的事。",refusal,"completed");
+  echoStatus=true;
+  await attempt("又有一件事情想和你说。",refusal,"unknown");
+  assert.equal(consents,2);
+  assert.equal(probes,4);
+});
+
+
+test("三种已记住的协议与旧版手填路线只记录已知状态，不记录上游私有值",async t=>{
+  const short="nQz7", base="http://127.0.0.1:18000/v1", responseText="fixture public text";
+  const internal="fixture hidden reasoning", http="fixture upstream HTTP response";
+  const saved:SavedModelCredential={lane:"ordinary",profile:"00000000-0000-4000-8000-000000000004",slot:"express"};
+  const trace=createModelDiagnostics();
+  trace.configure(true);
+  t.after(()=>trace.close());
+  let envelope:unknown, statusCode=200, index=0;
+  const submitted:DesktopModelRequest[]=[];
+  const host=createModelHost({
+    consent:async()=>true,
+    resolveSaved:()=>short,
+    fetcher:async()=>Response.json(envelope,{status:statusCode,statusText:http,headers:{"Retry-After":short}}),
+  });
+  fixture(t,{modelRequest:async p=>{submitted.push(p);return host.run(p);}});
+  const output=(type:"chat"|"responses"|"anthropic",finish:string)=>{
+    if(type==="chat")return {
+      choices:[{finish_reason:finish,message:{role:"assistant",content:responseText,reasoning_content:internal}}],native_finish_reason:short,
+    };
+    if(type==="responses")return {status:finish,output:[
+      {type:"reasoning",summary:[{type:"summary_text",text:internal}]},
+      {type:"message",role:"assistant",content:[{type:"output_text",text:responseText}]},
+    ]};
+    return {stop_reason:finish,content:[{type:"thinking",thinking:internal},{type:"text",text:responseText}]};
+  };
+  async function observe(protocol:"chat"|"responses"|"anthropic",raw:string,expected:string|undefined,
+    successful:boolean,legacy=false){
+    envelope=statusCode===200?output(protocol,raw):{error:{message:short+http}};
+    const job="privacy-"+index++;
+    const diagnostic=trace.begin({job,turn:job,actor:"lead",task:"express",at:0,input:"fixture words",attempt:1})!.wire;
+    const result=legacy?officialCompletion("fixture",short,"system","fixture words",80,undefined,undefined,[],diagnostic):
+      providerCompletion({baseURL:base,protocol},"fixture",saved,"system","fixture words",80,undefined,unavailable,[],diagnostic);
+    if(successful)assert.equal((await result).text,responseText);
+    else if(statusCode===200)await assert.rejects(result,legacy?/模型响应无效或被截断/:/模型未返回完整文本/);
+    else await assert.rejects(result,/HTTP 429/);
+    const observed=trace.entries().find(e=>e.job===job)!;
+    assert.equal(observed.finish,expected);
+    if(statusCode===200)assert.equal(observed.response,responseText);
+    else assert.equal(observed.response,undefined);
+    const allowedWithoutKeys=JSON.stringify(observed);
+    assert.ok(!allowedWithoutKeys.includes(short) && !allowedWithoutKeys.includes(internal) && !allowedWithoutKeys.includes(http));
+    const actual=submitted.at(-1)!;
+    assert.equal("apiKey" in actual,legacy);
+    assert.equal("savedCredential" in actual,!legacy);
+  }
+  for(const [protocol,complete,other] of [
+    ["chat","stop","length"],["responses","completed","incomplete"],["anthropic","end_turn","max_tokens"],
+  ] as const){
+    await observe(protocol,short,"unknown",false);
+    await observe(protocol,complete,complete,true);
+    await observe(protocol,other,other,false);
+  }
+  await observe("chat",short,"unknown",false,true);
+  await observe("chat","stop","stop",true,true);
+  await observe("chat","aborted","aborted",false,true);
+  await observe("chat","insufficient_system_resource","insufficient_system_resource",false,true);
+  await observe("chat","error","error",false);
+  await observe("anthropic","model_context_window_exceeded","model_context_window_exceeded",false);
+  statusCode=429;
+  await observe("responses",short,undefined,false);
+  await observe("chat",short,undefined,false,true);
+  for(const protocol of ["chat","responses","anthropic"] as const){
+    assert.equal(diagnosticFinish(protocol,null),"unknown");
+    assert.equal(diagnosticFinish(protocol,{toString:()=>short}),"unknown");
+  }
 });

@@ -11,7 +11,7 @@ const turn=()=>new Promise(r=>setImmediate(r));
 async function setup({lock=true,shellMissing=false,badLoad=false,stalled=false}={}) {
   const windows=[],sessions=[],dialogs=[],prompts=[],events=[],errors=[],timers=[];
   const app=Object.assign(new EventEmitter(),{enableSandbox(){},setAppUserModelId(){},
-    requestSingleInstanceLock:()=>lock,whenReady:()=>Promise.resolve(),isPackaged:true,
+    getPath:()=>path.join(require('node:os').tmpdir(),'shoujo-test-no-persistence'),requestSingleInstanceLock:()=>lock,whenReady:()=>Promise.resolve(),isPackaged:true,
     quit(){app.quitting=true;},exit(code){app.exitCode=code;}});
   const ipcMain=Object.assign(new EventEmitter(),{handlers:new Map(),handle(key,fn){this.handlers.set(key,fn);}});
   class Win extends EventEmitter {
@@ -61,6 +61,14 @@ test('main window has stable scheme, sandbox, denied permission defaults and fix
   assert.doesNotThrow(()=>cancel({sender:wc,senderFrame:wc.mainFrame},'absent'));
   assert.throws(()=>cancel({sender:wc,senderFrame:null},'absent'));
   assert.throws(()=>cancel({sender:null,senderFrame:wc.mainFrame},'absent'));
+  const foreign = [{sender:wc,senderFrame:{url:HOME}}, {sender:null,senderFrame:wc.mainFrame}];
+  for (const channel of ['model-profiles','remember-model','forget-model']) {
+    const handler=ipcMain.handlers.get('shoujo:'+channel);
+    for (const e of foreign) assert.throws(()=>handler(e),/权限/);
+    wc.mainFrame.url='https://model.example/';
+    assert.throws(()=>handler({sender:wc,senderFrame:wc.mainFrame}),/权限/);
+    wc.mainFrame.url=HOME;
+  }
   const buttons=menu[1].submenu;buttons[1].click();assert.equal(w.isMaximized(),true);
   buttons[2].click();assert.equal(w.isFullScreen(),true);buttons[0].click();assert.equal(w.isFullScreen(),false);assert.equal(w.isMaximized(),false);
 });

@@ -2,11 +2,11 @@
 const path = require('node:path');
 const fs = require('node:fs');
 const {randomUUID} = require('node:crypto');
-const {app,BrowserWindow,dialog,Menu,ipcMain,protocol,session} = require('electron');
+const {app,BrowserWindow,dialog,Menu,ipcMain,protocol,session,safeStorage} = require('electron');
 const {startupJournal,startupNotice} = require('./host-startup.cjs');
 const log = startupJournal(()=>app.getPath('userData'));
 log.write('main-enter',process.env?.PORTABLE_EXECUTABLE_FILE?'portable':app.isPackaged?'packaged':'dev');
-let HOME, gameDocument, createAssetHandler, createModelHost, createFileHost;
+let HOME, gameDocument, createAssetHandler, createModelHost, createModelProfiles, createFileHost;
 let win, gameSession, models, files, closeAttempt, canClose=false, closing=false, startupFailed=false;
 function isOurFrame(e) {
   try { return !!win && !win.isDestroyed() && e.sender===win.webContents &&
@@ -44,7 +44,9 @@ function installSessions() {
   });
   gameSession.protocol.handle('shoujo',createAssetHandler(path.join(__dirname,'renderer'),
     app.isPackaged?path.join(process.resourcesPath,'game-assets'):path.join(__dirname,'../game-assets')));
+  const profiles=createModelProfiles({directory:app.getPath('userData'),safeStorage});
   models=createModelHost({
+    resolveSaved:profiles.resolve,
     consent:async(base,protocol)=>{
       const {response}=await message({type:'question',title:'模型服务授权',message:'允许连接这个模型服务吗？',
         detail:'地址：'+base+'\n协议：'+protocol+'\n\n允许后，游戏可向此服务查询模型或发送游戏上下文和你填写的密钥。服务商可能收费。更改地址或协议需重新授权；关闭游戏后授权失效。',
@@ -55,6 +57,12 @@ function installSessions() {
   });
   files=createFileHost(dialog,()=>win);
   handle('shoujo:model',p=>models.run(p));
+  handle('shoujo:model-profiles',()=>profiles.list());
+  handle('shoujo:remember-model',(lane,profile)=>profiles.remember(lane,profile));
+  handle('shoujo:forget-model',async lane=>{
+    await profiles.forget(lane);
+    models.revokeLane(lane);
+  });
   handle('shoujo:cancel-model',id=>models.cancel(id),true); // suspend may abort an offline request during checkpoint flush
   handle('shoujo:export-json',p=>files.exportJson(p));
   handle('shoujo:import-json',()=>files.importJson());
@@ -209,6 +217,7 @@ function boot() {
     stage='bootstrap';
     ({HOME,gameDocument,createAssetHandler}=require('./host-assets.cjs'));
     ({createModelHost}=require('./host-model.cjs'));
+    ({createModelProfiles}=require('./host-model-profile.cjs'));
     ({createFileHost}=require('./host-files.cjs'));
     log.write('host-modules-loaded');
     stage='lock';
