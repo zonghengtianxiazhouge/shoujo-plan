@@ -26,8 +26,35 @@ import type { Command } from "../observation/types.ts";
 import { readManualRecord, readRuntimeCache, writeManualSave, writeRuntimeCache } from "../storage/schemas.ts";
 import type { PlaybackMemory } from "../storage/schemas.ts";
 import type { RuntimeCacheStore } from "../storage/port.ts";
+import { integer, json, sameJson } from "../core/json.ts";
+import { recentDialogueWindow } from "../interaction/recent-dialogue.ts";
+import { interactionView } from "../interaction/state.ts";
+import { IntentRejected } from "../interaction/intention.ts";
+import { bindIntention, bindIntentionPreview, commitIntention, previewIntention, previewOfferWindows } from "../adapters/r-series-intention.ts";
+import type { Checkpoint } from "../adapters/r-series-commit.ts";
+import type { IntentionTrialPort } from "../adapters/r-series-intention-turn.ts";
+import { IntentionBudgetFailure } from "../adapters/r-series-intention-budget.ts";
+import type { LocalIntentionBudget } from "../adapters/r-series-intention-budget.ts";
+import type { TaskPort } from "../model/tasks.ts";
+import { localLifeMechanisms } from "../r3/local-life.ts";
+import { bindRecollectionBranch,recallBranchKey } from "../interaction/recollection.ts";
+import type { SemanticTrialPort } from "../adapters/semantic-recall.ts";
+import { selectablePlanOptions } from "../r3/local-plan.ts";
 type EndingStore = RuntimeCacheStore & { update?(transform:(raw:string|null)=>string):Promise<string> };
-type CheckpointStore = Pick<RuntimeCacheStore,"read"> & { write(text:string): void | Promise<void> };
+type CheckpointStore = Pick<RuntimeCacheStore,"read"> & Partial<Checkpoint> & { write(text:string): void | Promise<void> };
+type RecentDialoguePreference = { turns:number; save(turns:number):boolean };
+type LocalIntentionFixture = { service:TaskPort; budget?:LocalIntentionBudget; socialRevisions?:true|"rebooking";
+  semanticRank?:SemanticTrialPort["rank"]; recallChoices?:true; replyGist?:true; naturalBoundary?:true|"hybrid";
+  world?:"r-series-review.v1"; independentReflection?:true; personalPlanning?:true };
+
+// Only explicit local callers can open the combined review world. The
+// shipped browser/desktop path supplies no fixture, including long chat only.
+const reviewWorldOptions = {
+  rSeriesNaturalBoundary:true,rSeriesSocial:"rebooking",rSeriesRecallDomains:true,rSeriesRecallRandom:"episode",
+  rSeriesReplyGist:true,rSeriesRecallBias:"ordinary-apply",rSeriesRecallBudget:"afternoon_slot",
+  rSeriesPractice:true,rSeriesEvolution:true,rSeriesPracticeShadow:true,rSeriesPracticeLimits:true,
+  rSeriesPracticeFamilies:true,rSeriesPracticeSequences:true,rSeriesPracticeTrial:true,rSeriesPersonaGrowth:true,
+} as const;
 
 export const CAMPUS_RUNTIME_KEY = "shoujo.observation.runtime.v1";
 export const RUNTIME_KEY = "shoujo.mio.player.runtime.v1";
@@ -43,9 +70,36 @@ const cacheNotices = {
   unavailable: "浏览器未开放运行缓存，自动保存不可用。请在设置中手动保存到文件。",
 };
 export function playerRuntime(wall: Date, monotonic: () => number, store?: CheckpointStore, campusPreview = false,
-  formal = false, archiveStore?: EndingStore, wallClock: () => number = Date.now, timelineStore?: TimelineStore) {
+  formal = false, archiveStore?: EndingStore, wallClock: () => number = Date.now, timelineStore?: TimelineStore,
+  recentDialogue?:RecentDialoguePreference, localIntentionFixture?:TaskPort|LocalIntentionFixture,
+  localRecollection:boolean|"domains"|"revisions"=false) {
   const startMs = initialVirtualTime(wall.valueOf(), -wall.getTimezoneOffset());
-  const town = formal ? officialTown() : undefined;
+  const trial:LocalIntentionFixture|undefined = formal&&localIntentionFixture ?
+    ("respond" in localIntentionFixture ? {service:localIntentionFixture} : localIntentionFixture) : undefined;
+  const review=trial?.world==="r-series-review.v1", recollection=review?"revisions":localRecollection;
+  const canCatchUp=!recollection||review;
+  if(trial?.independentReflection&&!review)throw Error("独立反思只随明确的整合试玩开启");
+  if(trial?.personalPlanning&&!review)throw Error("角色计划只随明确的整合试玩开启");
+  if(recollection&&!trial)throw Error("主动回想试玩需要显式本机夹具");
+  if(trial?.semanticRank&&recollection!=="domains"&&recollection!=="revisions")
+    throw Error("本机语义试玩只与带词群的本人回想对照开放");
+  if(trial?.recallChoices&&recollection!=="domains"&&recollection!=="revisions")
+    throw Error("本人回想的实际动作试验需要独立的词群回想入口");
+  if(trial?.replyGist&&!recollection)throw Error("旧对白回想需要本机试验的主动回想入口");
+  const rSeriesContext = formal && (recentDialogue || trial) ?
+    {recentTurns:recentDialogue?.turns??recentDialogueWindow.default} : undefined;
+  const town = formal ? officialTown(trial&&rSeriesContext ? {rSeriesContext,rSeriesPersona:true,rSeriesAppraisal:true,rSeriesHearing:true,rSeriesIntents:true,
+    ...(trial.naturalBoundary?{rSeriesNaturalBoundary:trial.naturalBoundary}:{}),
+    ...(recollection||trial.socialRevisions?
+      {rSeriesLife:localLifeMechanisms,rSeriesSocial:trial.socialRevisions==="rebooking"?"rebooking":
+        trial.socialRevisions||recollection==="revisions"?"revisions":true}:{}),
+    ...(recollection?{rSeriesRecall:"active",rSeriesRecallDomains:recollection==="domains"||Boolean(trial.semanticRank||trial.recallChoices)}:{}),
+    ...(trial.semanticRank?{rSeriesRecallSemantic:true}:{}),
+    ...(trial.replyGist?{rSeriesReplyGist:true}:{}),
+    ...(trial.recallChoices?{rSeriesRecallBias:"ordinary-apply",rSeriesRecallBudget:"afternoon_slot"}:{}),
+    ...(recollection==="revisions"?{rSeriesMemoryRevisions:true}:{}),...(review?reviewWorldOptions:{}),
+    ...(trial.independentReflection?{rSeriesReflection:true}:{}),...(trial.personalPlanning?{rSeriesPlanning:true}:{})} :
+    rSeriesContext ? { rSeriesContext } : {}) : undefined;
   const definition = town ?? (campusPreview ? undefined : createDivineInteraction(mioWorldConfig()));
   const world = town ? { ...town, life:town.config.life, start:()=>town.start(undefined,true) } : definition ? { life:definition.config.life, registry:definition.registry, restore:definition.restore,
     start:() => startInteractionWorld(definition.registry,{seed:19,startMs}) } : campusWorld(startMs);
@@ -61,13 +115,18 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
       if (source !== null) {
         const saved = readRuntimeCache(source);
         if (definition) {
-          engine = world.restore(saved.snapshot);
+          const loaded=world.restore(saved.snapshot);
+          if(recollection&&saved.timeline&&loaded.attribute(recallBranchKey)!==null&&loaded.attribute(recallBranchKey)!==saved.timeline.id)
+            throw new TownSaveError("主动回想档与运行缓存的活动分支不一致");
+          engine=loaded;
           if(saved.transfer)playbackMemory.transfer=saved.transfer;
           cachedTimeline = saved.timeline;
           resumeProgramDay = saved.offline?.targetMs !== undefined && engine.nowMs % DAY_MS === 0;
           offlineMode = formal ? saved.offline?.mode ?? "program" : "program";
-          const target = reserveOfflineTarget(engine,Math.max(0,wall.valueOf() - saved.checkpointWallMs),saved.offline?.targetMs);
-          if (!engine.ended && (target > engine.nowMs || saved.offline?.targetMs !== undefined)) offlineTarget = target;
+          if(canCatchUp){
+            const target = reserveOfflineTarget(engine,Math.max(0,wall.valueOf() - saved.checkpointWallMs),saved.offline?.targetMs);
+            if (!engine.ended && (target > engine.nowMs || saved.offline?.targetMs !== undefined)) offlineTarget = target;
+          }
         } else {
           const resumed = resumeCached(world.registry,saved,wall.valueOf(),world.restore);
           engine = resumed.engine;
@@ -84,6 +143,99 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
   }
   const restored = !!engine;
   let current = engine ?? world.start();
+  let intentionWriting=false;
+  let intentionWrite:Promise<void>|undefined;
+  const cas=store?.compareAndWrite && store.readAuthority ? {
+    read:()=>store.read(),readAuthority:store.readAuthority.bind(store),compareAndWrite:store.compareAndWrite.bind(store),
+  } : undefined;
+  function intentionPort(bound:typeof current, candidate:NonNullable<typeof town>):IntentionTrialPort {
+    const { life }=candidate.config;
+    const assertPlayer=()=>{
+      if(closed || suspendedAt!==undefined || current!==bound || bound.ended || fault || offlineTarget!==undefined)
+        throw new IntentRejected("stale");
+      if(!timelines || !cas || cache!=="ready")
+        throw new IntentRejected(cache==="conflict"?"stale":"storage");
+    };
+    const terms=(p:ReturnType<typeof previewIntention>)=>p.terms?
+      json({action:p.terms.action,place:p.terms.place,start:p.terms.start,end:p.terms.end,chain:p.terms.chain}):null;
+    const localBudget=trial?.budget;
+    return {life,...(localBudget?{budget:{track,async bind(job,attempt) {
+      assertPlayer();
+      const {ledger,purpose}=localBudget, opened=wallClock();
+      const s=interactionView(bound), turn=s.turns[job.owner], branch=timelines!.origin.id;
+      const page=job.task==="reflection"?s.pages[job.owner]:undefined;
+      const plan=job.task==="planning"?s.plans?.[job.owner]:undefined, independent=page??plan;
+      const actor=independent?.actor??turn?.actor;
+      if(!actor||job.actor!==actor||(job.task==="planning"?!plan:job.task==="reflection"?!page:!turn))throw new IntentRejected("stale");
+      const assertLive=async()=>{
+        assertPlayer();
+        const authoritative=await cas!.readAuthority().catch(cause=>{
+          throw new IntentionBudgetFailure("intention_storage","未能核对活动世界",cause);
+        });
+        assertPlayer();
+        const active=interactionView(bound).jobs[job.id];
+        if(authoritative===null || authoritative!==cas!.read() || readRuntimeCache(authoritative).timeline?.id!==branch ||
+          active?.status!=="running" || active.attempt!==attempt || active.until!==null&&bound.nowMs>=active.until)
+          throw new IntentRejected("stale");
+        if(plan&&selectablePlanOptions(life,{nowMs:bound.nowMs,getAttribute:bound.attribute.bind(bound)},plan).length<2)
+          throw new IntentRejected("stale");
+      };
+      // A brand-new trial can speak before its first periodic checkpoint.
+      if(cas!.read()===null && !await writeCurrent())throw new IntentRejected(cache==="conflict"?"stale":"storage");
+      await assertLive();
+      const root=await ledger.bind({world:s.timeline,branch,actor,source:independent?job.id:turn!.id,virtualAt:independent?job.created:turn!.at,
+        lane:plan?"plan":page?"reflection":turn!.input===null?"proactive":"player",purpose},opened).catch(cause=>{
+          throw new IntentionBudgetFailure("intention_storage","无法绑定本轮试验额度",cause);
+        });
+      return {ledger,root,assertLive,now:wallClock,...(localBudget.meter?{meter:localBudget.meter}:{})};
+    }}}:{}),bind(owner,attempt){
+      assertPlayer();
+      return bindIntentionPreview(bound,timelines!.origin,life,candidate.options,owner,attempt);
+    }, windows:ticket=>previewOfferWindows(candidate.restore,ticket), preview:(draft,raw)=>previewIntention(candidate.restore,draft,raw),
+    async publish(original,p,proof,mode,signal,checkTime) {
+      signal.throwIfAborted();
+      assertPlayer();
+      if(intentionWriting)throw new IntentRejected("stale");
+      intentionWriting=true;
+      const finalizing=(async()=>{
+        // Only the final write is fenced. Speech and independent verification
+        // above run while life continues. Don't overwrite that intervening life.
+        const base=bound.snapshot();
+        if(!await writeCurrent())throw new IntentRejected(cache==="conflict"?"stale":"storage");
+        signal.throwIfAborted();
+        assertPlayer();
+        const live=bindIntention(cas!,bound,life,candidate.options,original.ticket.identity.sourceId,original.work.attempt);
+        if(!sameJson(json(live.ticket.identity),json(original.ticket.identity)) || live.heard!==original.heard ||
+            !sameJson(json(live.offers),json(original.offers)))throw new IntentRejected("stale");
+        const available=previewIntention(candidate.restore,live,p.draft.voice ?
+          json({say:p.draft.voice.text,refs:p.draft.voice.refs,intention:p.draft.intention,
+            ...(p.draft.voice.programVoice?{programVoice:p.draft.voice.programVoice}:{})}) : {silence:true});
+        if(!sameJson(terms(p),terms(available)))throw new IntentRejected("stale");
+        checkTime?.();
+        const committed=await track(commitIntention(cas!,candidate.restore,live,available,proof,mode,wallClock()).catch(error=>{
+          if(error instanceof IntentRejected)throw error;
+          // A failed acknowledgement can also mean the write got through but
+          // wasn't observed. Keep this tab from writing its pre-commit world back.
+          cache=error instanceof TownCacheConflict?"conflict":"protected";
+          if(cache==="protected")cacheReason="约定写入的结果暂时未知，请重开核对";
+          stamp="";
+          throw new IntentRejected(cache==="conflict"?"stale":"storage");
+        }));
+        if(committed.status!=="committed")throw new IntentRejected("stale");
+        try {bound.installPersistedContinuation(base,committed.engine);}
+        catch {
+          cache="protected";
+          cacheReason="约定已写入，但没有应用到本页，请重开核对";
+          stamp="";
+          throw new IntentRejected("storage");
+        }
+        stamp=currentStamp();
+      })();
+      intentionWrite=track(finalizing);
+      try { await finalizing; }
+      finally { intentionWriting=false;intentionWrite=undefined; }
+    }};
+  }
   function bindGame() {
     const bound = current;
     return definition && mioPlayer(bound,definition,connected => {
@@ -94,7 +246,9 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
       checkedRevision = -1;
       checkpoint();
       void continueOffline();
-    });
+    },trial&&town?{service:trial.service,port:intentionPort(bound,town),
+      ...(review?{review:true}:{}),
+      ...(trial.semanticRank?{semantic:{life:town.config.life,rank:trial.semanticRank}}:{})}:undefined);
   }
   let game = bindGame();
   if (restored) game?.deferOfflineThrough(current.nowMs);
@@ -137,6 +291,7 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
     } catch(error) {timelineWriteFailed=true;throw error;}
   }};
   const timelines = formal ? timelineBook(current,life,()=>transparent,cachedTimeline,trackedTimeline) : undefined;
+  if(recollection&&timelines)bindRecollectionBranch(current,timelines.origin.id);
   const offlineReview=offlineReviewBook();
   const writtenDates=()=>completedDiaryDates(game?.journal().diaryEntries??[]);
   let archives: HistoryArchive[] = [], archived: typeof current | undefined, encodedArchives:string[]=[];
@@ -161,7 +316,7 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
   let interactionDone: Promise<void> | undefined;
   async function interact<T>(run: (active: NonNullable<typeof game>) => Promise<T> | T, configuring = false): Promise<T> {
     if (current.ended) throw new Error("这一段人生已结束。你可以读档，或回看人生档案。");
-    if (closed || fault || !game || busy || offlineTarget !== undefined && !(configuring && waitingForModel))
+    if (closed || fault || !game || busy || intentionWriting || offlineTarget !== undefined && !(configuring && waitingForModel))
       throw new Error(fault || (waitingForModel ? "请先选择如何继续离开期间的生活。" : "请等待当前操作结束。"));
     busy = true;
     let finish!: () => void;
@@ -179,7 +334,7 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
     }
   }
   function tick(): void {
-    if (closed || fault || suspendedAt !== undefined) return;
+    if (closed || fault || suspendedAt !== undefined || intentionWriting) return;
     if (offlineTarget !== undefined) {
       if (!waitingForModel) void continueOffline();
       return;
@@ -187,7 +342,8 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
     if (game?.advancing) { clock = new OnlineSession(current,monotonic()); return; }
     try {
       clock.pulse(monotonic());
-      if (!busy && automatic && game && (offlineMode === "program" || game.models.ordinary) && checkedRevision !== current.historySize) {
+      if (!busy && automatic && game && (!trial || !current.paused) &&
+          (offlineMode === "program" || game.models.ordinary) && checkedRevision !== current.historySize) {
         checkedRevision = current.historySize;
         if (game.ready()) void interact(g => g.drain()).catch(() => { batchError = "交流任务中断，可在交流记录中重试。"; });
       }
@@ -262,7 +418,7 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
     }
   }
   function checkpoint(force = false): void {
-    if (closed) return;
+    if (closed || intentionWriting) return;
     rememberEnding();
     if (cache === "ready" && (force || !formal || stamp!==currentStamp())) void writeCurrent();
   }
@@ -272,7 +428,7 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
   }
   function continueOffline(): Promise<void> {
     if (offlineWork) return offlineWork;
-    if (closed || fault || suspendedAt !== undefined || offlineTarget === undefined || !game) return Promise.resolve();
+    if (closed || fault || suspendedAt !== undefined || offlineTarget === undefined || !game || intentionWriting) return Promise.resolve();
     if (interactionDone) return interactionDone.then(continueOffline);
     const controller = new AbortController(), active = game, target = offlineTarget;
     if (timelines) offlineReview.begin(current.nowMs,writtenDates);
@@ -316,17 +472,19 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
   }
   function suspend() {
     if (closed || suspendedAt !== undefined) return;
-    if (!fault && offlineTarget === undefined && !game?.advancing) clock.pulse(monotonic());
+    if (!intentionWriting && !fault && offlineTarget === undefined && !game?.advancing) clock.pulse(monotonic());
     suspendedAt = wallClock();
+    if(trial)game?.idle();
     stopOffline();
-    checkpoint(!current.paused && !current.ended && current.rate("offline") > 0);
+    checkpoint(canCatchUp&&!current.paused && !current.ended && current.rate("offline") > 0);
   }
-  function resume() {
+  function resume():Promise<void> {
+    if(intentionWrite)return intentionWrite.then(resume,resume);
     if (closed || suspendedAt === undefined) return continueOffline();
     const elapsed = Math.max(0,wallClock() - suspendedAt);
     suspendedAt = undefined;
     clock = new OnlineSession(current,monotonic());
-    if (!fault && !current.ended && game) {
+    if (canCatchUp&&!fault && !current.ended && game) {
       const target = reserveOfflineTarget(current,elapsed,offlineTarget);
       if (target > current.nowMs || offlineTarget !== undefined) offlineTarget = target;
     }
@@ -346,13 +504,19 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
       throw new Error("当前进度尚未全部保留，可回到游戏手动导出。");
   }
   function canRecover(): boolean {
-    return !fault && (cache === "imported" || cache === "failed");
+    return !fault && !intentionWriting && (cache === "imported" || cache === "failed");
   }
   void continueOffline();
   return {
     playbackMemory,
+    get recentDialogueTurns(){return rSeriesContext?.recentTurns;},
+    setRecentDialogueTurns(turns:number) {
+      if (!rSeriesContext || !recentDialogue) throw Error("当前入口没有启用长对话试验");
+      rSeriesContext.recentTurns=integer(turns,"近期对话轮数",recentDialogueWindow.min,recentDialogueWindow.max);
+      return recentDialogue.save(turns);
+    },
     get returnReview(){return offlineReview.card;}, dismissReview:offlineReview.dismiss,
-    get game() { return game; }, get busy() { return busy || !!offlineWork && !waitingForModel; }, get ended() { return current.ended; }, formal,
+    get game() { return game; }, get busy() { return busy || intentionWriting || !!offlineWork && !waitingForModel; }, get ended() { return current.ended; }, formal,
     interact, activate() { automatic = true; },
     get waitingForModel() { return waitingForModel; },
     get catchingUp() { return offlineTarget !== undefined; },
@@ -409,9 +573,11 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
     submit(command: Command) {
       tick();
       if (fault) throw new Error(fault);
+      if(intentionWriting)throw new Error("正在确认这轮安排的写入。");
       if (closed || offlineTarget !== undefined) throw new Error("请等待离开期间的生活同步完成。");
       if (game && (command.type === "say" || command.type === "intervene")) throw new Error("请使用澪的交流或神权入口。");
       try {
+        if(trial && command.type==="pause" && command.paused)game?.idle();
         const result = perform(current, life(), command);
         if (result.accepted) checkpoint();
         return result;
@@ -422,10 +588,13 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
     },
     save() { tick(); return writeManualSave(current.snapshot(),timelines?.origin,playbackMemory.transfer); },
     load(source: string) {
-      if (busy) throw new Error("请等待当前操作结束后读档。");
+      if (busy || intentionWriting) throw new Error("请等待当前操作结束后读档。");
       const data = readManualRecord(source), loaded = world.restore(data.snapshot);
+      if(recollection&&data.timeline&&loaded.attribute(recallBranchKey)!==null&&loaded.attribute(recallBranchKey)!==data.timeline.id)
+        throw new TownSaveError("主动回想档不属于所声明的存档分支");
       rememberEnding();
       timelines?.fork(loaded,data.timeline);
+      if(recollection&&timelines)bindRecollectionBranch(loaded,timelines.origin.id);
       stopOffline();
       offlineReview.clear();
       game?.close(); current = loaded; game = bindGame();

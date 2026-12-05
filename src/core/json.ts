@@ -66,3 +66,10 @@ export function sameJson(a: Json | undefined, b: Json | undefined): boolean {
   const keys = Object.keys(a);
   return keys.length === Object.keys(b).length && keys.every((key) => Object.hasOwn(b, key) && sameJson(a[key], b[key]));
 }
+
+export function materialFingerprint(value:unknown) {
+  // Identity for audit/diff only: permissions and commits do not trust a hash.
+  let h=0xcbf29ce484222325n;
+  for (const symbol of JSON.stringify(value)) h=BigInt.asUintN(64,(h^BigInt(symbol.codePointAt(0)!))*0x100000001b3n);
+  return h.toString(16).padStart(16,"0");
+}

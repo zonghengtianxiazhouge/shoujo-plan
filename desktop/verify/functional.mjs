@@ -82,13 +82,25 @@ export async function walkthrough(app,tmp,add,{can3d=true}={}){
   const p=app.page;
   await add("offline-formal-3d",async()=>{const f=await p.evaluate(()=>window.g0Bench.last);
     assert.ok(f?.triangles>0&&f?.drawCalls>0,"Formal 3D did not render; text-only cases remain independent");return {place:f.place,action:f.action,drawCalls:f.drawCalls,triangles:f.triangles};});
-  await add("native-window-modes",()=>windowTransitions(app));
   await add("text-pause-without-file-picker",async()=>{
     await go(p,"observe");const pause=p.locator("#clock-pause");if(await pause.getAttribute("aria-pressed")!=="true")await pause.click();
     const before=await p.locator("#time").getAttribute("datetime");await p.locator('[data-mode=text]').click();await p.locator("#text-view").waitFor();
     assert.ok(await p.locator("#life-canvas").isHidden()&&(await p.locator("#text-place").innerText()).trim());await sleep(1100);
     assert.equal(await p.locator("#time").getAttribute("datetime"),before);if(can3d){await p.locator('[data-mode="3d"]').click();await waitFrame(p,{paused:true});}
     return {time:before,switchedBackTo3D:can3d};});
+  await add("native-window-modes",async()=>{
+    // Exercise the same native window without a concurrent software-rendered frame loop.
+    // The 3D frame, 3D/text switching and clock paths have separate checks.
+    await go(p,"observe");
+    const pause=p.locator("#clock-pause"),text=p.locator('[data-mode="text"]');
+    if(await pause.getAttribute("aria-pressed")!=="true")await pause.click();
+    await text.click();await p.locator("#text-view").waitFor();
+    assert.equal(await pause.getAttribute("aria-pressed"),"true");
+    assert.equal(await text.getAttribute("aria-pressed"),"true");
+    assert.ok(await p.locator("#life-canvas").isHidden()&&(await p.locator("#text-place").innerText()).trim(),
+      "Native window check needs the actual paused text observation");
+    return {observation:"paused-text",...await windowTransitions(app)};
+  });
   const midnight=fixture(1,359.75);
   await add("120x-real-rollover",async()=>{
     await prepareFunctionalFixture(app,tmp,midnight,can3d);await go(p,"observe");await waitPaused(p,midnight.nowMs);

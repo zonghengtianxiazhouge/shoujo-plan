@@ -1,17 +1,17 @@
 import { attributeLimit, bound, sum } from "./attributes.ts";
 import { ancestors, conditions, location, open, passageCheckpoint } from "./places.ts";
 import { MINUTE } from "./types.ts";
-import type { Action, Effects, Environment, Fact, LifeConfig, Metrics, Person, Route, Run } from "./types.ts";
+import type { Action, Effects, Environment, Fact, LifeConfig, Lot, Metrics, Person, Route, Run } from "./types.ts";
 import { adjustSupply, moveItem, storedUnits } from "./economy.ts";
 
 export type Choice = {
   id: string; source: string; score: number; route?: Route; destinationAction?: string;
-  resume?: Run; plan?: string; counterpart?: string; origin?: string; duration?: number; venueUntil?: number;
+  resume?: Run; plan?: string; counterpart?: string; origin?: string; duration?: number; venueUntil?: number; intention?:string;
 };
 export type ActionWorld = {
   config: LifeConfig; person: Person; env: Environment; now: number; actor: string;
   peerPlace: (id: string) => string | null; fact: (fact: Fact) => void;
-  resource: (id: string, delta: number, balance: number, source: string) => void;
+  resource: (id: string, delta: number, balance: number, source: string, run?:Pick<Run,"id"|"serial">,lots?:Lot[]) => void;
   quote?: (offer: string, at: number) => { item: string; price: number; until: number | null } | null;
   purchase?: (offer: string, price: number) => void;
   goal?: (id: string) => boolean;
@@ -41,18 +41,20 @@ function emit(w: ActionWorld, run: Run, phase: Fact["phase"], done: number, reas
     ...(run.route ? { destination: run.route.nodes.at(-1)!, route: run.route } : {}),
     ...(run.counterpart ? { counterpart: run.counterpart } : {}),
     ...(run.origin ? { origin: run.origin } : {}),
+    ...(run.intention ? { intention:run.intention } : {}),
   });
 }
 
-export function applyEffects(w: ActionWorld, effects: Effects, source: string, expiry?: number | null): void {
+export function applyEffects(w: ActionWorld, effects: Effects, source: string, expiry?: number | null, run?:Pick<Run,"id"|"serial">): void {
   const { config, person } = w;
   for (const [id, change] of Object.entries(effects.resources ?? {})) {
     const previous = sum(person.resources, id);
     const balance = Math.min(config.inventoryCaps[id]!, previous + change);
     if (!Number.isSafeInteger(balance) || balance < 0) throw new Error(`资源结算无效：${id} = ${balance}`);
     person.resources[id] = balance;
-    adjustSupply(config.economy, person, id, balance - previous, w.now, expiry);
-    if (balance !== previous) w.resource(id, balance - previous, balance, source);
+    const maker=run&&balance>previous&&config.supplyProvenance?.[id]?.includes(run.id)?{actor:w.actor,serial:run.serial}:undefined;
+    const lots=adjustSupply(config.economy,person,id,balance-previous,w.now,expiry,maker);
+    if (balance !== previous) w.resource(id,balance-previous,balance,source,run,lots);
   }
   for (const [id, delta] of Object.entries(effects.attributes ?? {})) {
     if (config.attributes.rates[id]?.enabled !== false) person.attributes[id] = Math.min(attributeLimit(config,person,id),bound(person.attributes[id]! + delta));
@@ -210,6 +212,7 @@ export function startAction(w: ActionWorld, choice: Choice): void {
     ...(choice.route ? { route: choice.route } : {}), ...(choice.plan ? { plan: choice.plan } : {}),
     ...(choice.counterpart ? { counterpart: choice.counterpart } : {}),
     ...(choice.origin ? { origin: choice.origin } : {}),
+    ...(choice.intention ? { intention:choice.intention } : {}),
     ...(choice.venueUntil === undefined ? {} : { venueUntil: choice.venueUntil }),
   };
   w.person.active.push(started);
@@ -259,7 +262,7 @@ export function finishDue(w: ActionWorld): string[] {
         triggers.push(`fail:${run.id}`);
         break;
       }
-      applyEffects(w, phase, `${run.id}:phase-${run.phase + 1}`);
+      applyEffects(w, phase, `${run.id}:phase-${run.phase + 1}`,undefined,run);
       run.phase++;
       run.reserved = reserves(def, run.phase);
       if (elapsed < run.duration) {
@@ -276,8 +279,8 @@ export function finishDue(w: ActionWorld): string[] {
       }
       if (def.transfer) {
         const { item, direction } = def.transfer;
-        moveItem(w.config.economy!, w.person, item, 1, direction);
-        w.resource(item, direction === "store" ? -1 : 1, sum(w.person.resources, item), `${direction}:${w.person.place}`);
+        const lots=moveItem(w.config.economy!,w.person,item,1,direction);
+        w.resource(item,direction==="store"?-1:1,sum(w.person.resources,item),`${direction}:${w.person.place}`,undefined,lots);
       }
       if (destination) {
         w.person.place = destination;

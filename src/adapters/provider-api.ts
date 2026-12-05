@@ -1,4 +1,6 @@
 import type { TaskResult } from "../model/tasks.ts";
+import type { HistoryMessage } from "../model/history-messages.ts";
+import type { ModelCapacity } from "../model/context-budget.ts";
 import { desktopBridge, desktopDocument, desktopModelResponse } from "./desktop-client.ts";
 import { playerRelayOrigin } from "./player-relay.ts";
 
@@ -150,19 +152,58 @@ export async function discoverProviderModels(config:ProviderConnection,key:strin
   }
   return [...list].sort((a,b)=>a.localeCompare(b));
 }
-export async function providerCompletion(config:ProviderConnection,model:string,key:string,system:string,prompt:string,maxOutput:number,
-  signal?:AbortSignal,transport:typeof fetch=fetch):Promise<TaskResult> {
+export async function providerCapacity(config:ProviderConnection,model:string,key:string,signal?:AbortSignal,
+  transport:typeof fetch=fetch):Promise<ModelCapacity> {
+  modelID(model);
+  const url=endpoint(config,"models");
+  const unknown=(source:"metadata_unsupported"|"metadata_unavailable"|"metadata_missing"):ModelCapacity=>
+    ({source,contextTokens:null,maxOutputTokens:null});
+  // The provider does not report these fields in /models. Only use the public
+  // specification for its exact official Responses model, never for relays.
+  // https://developers.openai.com/api/docs/models/gpt-6.2-sol (2026-12-05)
+  if(config.protocol==="responses" && url.origin==="https://api.openai.com" && url.pathname==="/v1/models" && model==="gpt-6.2-sol")
+    return {source:"openai_published_gpt-6.2-sol",contextTokens:1_050_000,maxInputTokens:922_000,maxOutputTokens:128_000};
+  const deepseek=config.protocol==="chat" && url.origin==="https://api.deepseek.com" && url.pathname==="/models";
+  const router=config.protocol==="chat" && url.origin==="https://openrouter.ai" && url.pathname==="/api/v1/models";
+  if(!deepseek && !router) return unknown("metadata_unsupported");
+  let data:unknown;
+  try {
+    const reply=await request(url,config.protocol,key,undefined,signal,transport);
+    data=reply?.data;
+  } catch { return unknown("metadata_unavailable"); }
+  const matches=Array.isArray(data)?data.filter(row=>row?.id===model):[];
+  if(matches.length!==1) return unknown("metadata_missing");
+  const limit=(v:unknown):number|null=>typeof v==="number"&&Number.isSafeInteger(v)&&v>0?v:null;
+  const meta=matches[0];
+  const reported=limit(deepseek?meta.context_window:meta.context_length);
+  if(reported===null) return unknown("metadata_missing");
+  const routed=deepseek?null:limit(meta.top_provider?.context_length);
+  return {source:deepseek?"deepseek_models":"openrouter_models",contextTokens:routed===null?reported:Math.min(reported,routed),
+    maxOutputTokens:limit(deepseek?meta.max_output_tokens:meta.top_provider?.max_completion_tokens)};
+}
+
+// This is also the size estimate used before fitting dialogue; changing the
+// provider envelope or output floor changes both the fitter and the actual wire.
+export function providerPayload(config:ProviderConnection,model:string,system:string,prompt:string,maxOutput:number,
+  history:readonly HistoryMessage[]=[]) {
   modelID(model);
   const p=config.protocol, url=completionEndpoint(config);
-  const messages=[{role:"user",content:prompt}];
+  const messages=[...history,{role:"user",content:prompt}];
   const reasoning=reasoningSettings(config,url,model);
   if(config.effort && !["default","none"].includes(config.effort))maxOutput=Math.max(maxOutput,config.effort==="high"||config.effort==="xhigh"||config.effort==="max"?4096:2048);
   if(url.hostname==="api.deepseek.com"&&(!config.effort||config.effort==="default"))maxOutput=Math.max(maxOutput,4096);
-  const body=p==="responses"? {model,instructions:system,input:prompt,max_output_tokens:Math.max(config.effort==="none"?64:1024,maxOutput),store:false} :
+  if(p==="responses")maxOutput=Math.max(config.effort==="none"?64:1024,maxOutput);
+  const body=p==="responses"? {model,instructions:system,input:history.length?messages:prompt,max_output_tokens:maxOutput,store:false} :
     p==="anthropic"? {model,system,messages,max_tokens:maxOutput} :
     {model,messages:[{role:"system",content:system},...messages],stream:false,
       ...(url.hostname==="api.openai.com"?{max_completion_tokens:maxOutput}:{max_tokens:maxOutput})};
-  const data=await request(url,p,key,{...body,...reasoning},signal,transport);
+  return {url,body:{...body,...reasoning},outputTokens:maxOutput};
+}
+
+export async function providerCompletion(config:ProviderConnection,model:string,key:string,system:string,prompt:string,maxOutput:number,
+  signal?:AbortSignal,transport:typeof fetch=fetch,history:readonly HistoryMessage[]=[]):Promise<TaskResult> {
+  const {url,body}=providerPayload(config,model,system,prompt,maxOutput,history),p=config.protocol;
+  const data=await request(url,p,key,body,signal,transport);
   let content:unknown,input:unknown,output:unknown;
   if(p==="chat"){
     const c=data?.choices?.[0];

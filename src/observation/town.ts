@@ -4,6 +4,9 @@ import { MINUTE, type LifeConfig, type Route } from "../life/types.ts";
 type Life = ReturnType<typeof lifeView>;
 type Person = Life["people"][number];
 
+// Rule suffixes isolate saves, not the town's observation/asset vocabulary.
+export const isTownLife=({id}:LifeConfig)=>id==="asakura-town.v1"||id.startsWith("asakura-town.v1.");
+
 export function primaryRun(p: Person, life: LifeConfig) {
   return p.active.find(r => r.id !== life.waitAction && life.actions[r.id]!.channels.includes("body"))
     ?? p.active.find(r => r.id !== life.waitAction) ?? p.active[0];

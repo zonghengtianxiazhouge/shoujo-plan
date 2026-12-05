@@ -31,13 +31,13 @@
 
 ### Windows 桌面版（推荐）
 
-在 [GitHub Release](https://github.com/zonghengtianxiazhouge/shoujo-plan/releases/tag/v0.1.0-g0-preview.2) 选一个即可：**目录版 ZIP** 全部解压后双击「少女计划.exe」；**安装版**运行 Setup 后从开始菜单启动。两者都含同一套游戏、文字与 3D，离线可玩，无需安装 Node。当前构建未签名。
+在 [GitHub Release](https://github.com/zonghengtianxiazhouge/shoujo-plan/releases/tag/v0.1.0-g0-preview.2) 的附件中下载 `Shoujo-Unpacked-…-x64.zip`，选择「全部解压」，再双击解压目录里的 `少女计划.exe`。请保留同目录的资源和 DLL。后续 Windows 版本只发布 ZIP，旧版本的安装包不必下载。ZIP 包含文字与 3D，离线可玩，无需安装 Node。当前构建未签名。
 
 要迁移旧网页的正式进度，请先在旧网页的「设置 → 存档」导出手动档，再在桌面版导入。原网页的进度缓存不会自动迁移。
 
 ### Web 开发与兼容入口
 
-Electron 是主要开发与交付目标。Web 仍共用模拟引擎、正式游戏界面和手动存档，用于开发、回归，以及不方便安装桌面端时的文字试玩。
+Electron 是主要开发与交付目标。Web 仍共用模拟引擎、正式游戏界面和手动存档，用于开发、回归，以及不方便运行桌面端时的文字试玩。
 
 从 [Actions](https://github.com/zonghengtianxiazhouge/shoujo-plan/actions) 下载 `shoujo-player-html` 并打开 `index.html`；从源码运行 `npm ci && npm run build` 可得到该文件。Web 3D 构建和动作检片入口见[独立开发说明](docs/architecture/life3d.md)，不再作为主下载路径。
 

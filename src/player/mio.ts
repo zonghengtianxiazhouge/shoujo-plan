@@ -3,6 +3,7 @@ import { SimulationAdvanceError } from "../core/engine.ts";
 import type { SimulationEngine } from "../core/engine.ts";
 import { DAY_MS } from "../core/clock.ts";
 import { bindMioSession } from "../app/mio-session.ts";
+import type { PlayerIntentionFixture } from "../app/mio-session.ts";
 import { connectOfficial } from "../app/mio-connection.ts";
 import type { Channel, TaskConnections, TaskModels } from "../app/mio-connection.ts";
 import type { createDivineInteraction } from "../adapters/divine-p4-session.ts";
@@ -22,6 +23,7 @@ import { townEnding } from "../content/town/simulation.ts";
 import { powerEdition } from "../content/town/power-rules.ts";
 import { location } from "../life/places.ts";
 import { townChronicle } from "./town-chronicle.ts";
+import { outsideConversationNotice } from "../model/speech-scope.ts";
 
 const legacyWishes: Record<WishStatus,string> = { applied:"愿望已执行",registered:"机会已登记",impossible:"当前无法满足这个愿望",
   invalid:"方案未通过校验",conflict:"世界已变化，本次未执行",busy:"规划服务繁忙",switched:"存档已切换",timeout:"规划超时",unavailable:"规划服务未能完成请求" };
@@ -32,13 +34,17 @@ export const oracleLabels: Readonly<Record<WishStatus,string>> = {
   timeout:"处理超时，请重试",unavailable:"服务暂不可用，请重试",
 };
 
-export function conversationDelivery(turn: Pick<Turn,"reply"|"receipt">, jobs: readonly Job[]) {
+export function conversationDelivery(turn: Pick<Turn,"reply"|"receipt"|"silence">, jobs: readonly Job[]) {
   if (turn.reply) return {text:"",retry:false};
+  if (turn.silence) return {text:"澪没有开口。",retry:false};
+  if (turn.receipt?.scope==="outside"&&turn.receipt.disposition===outsideConversationNotice)
+    return {text:outsideConversationNotice,retry:false};
   // An expired attempt may still retain evidence that the service failed. It was not a refusal.
   const failed = jobs.find(j => j.error !== null || j.status === "failed");
   if (failed) {
-    const text = failed.task === "understand" ? "消息处理失败" : "回复生成失败";
-    return {text,retry:failed.status === "failed" || failed.status === "running"};
+    const intentionError=failed.error && Object.hasOwn(intentNotices,failed.error) ? intentNotices[failed.error as keyof typeof intentNotices] : null;
+    const text = intentionError ?? (failed.task === "understand" ? "消息处理失败" : "回复生成失败");
+    return {text,retry:intentionError===null && (failed.status === "failed" || failed.status === "running")};
   }
   if (jobs.some(j => j.status === "expired"))
     return {text:turn.receipt ? "澪没有回应" : "这条消息未送达",retry:false};
@@ -64,12 +70,19 @@ type PlayerPower =
   | {kind:"gift";key:string;quantity:number}
   | {kind:"passage";place:string;closed:boolean;durationMinutes:number};
 
-const errors = { invalid:"模型格式或引用未通过校验",timeout:"超时",unavailable:"服务不可用",interrupted:"上次处理已中断" };
+const intentNotices = { semantic_conflict:"回复与实际安排不符，没有送达。",semantic_unknown:"回复的含义未能确认，没有送达。",
+  intention_infeasible:"这次没能排出可用时段。",intention_unwilling:"这次没有收到她的同意。",intention_stale:"情况已改变，这次没有发出回复。",
+  intention_limit:"这轮核对已到上限，没有发出回复。",intention_budget:"本轮没有可用的试验额度，没有发出回复。",
+  intention_storage:"没有确认写入，回复未发出。" };
+const errors = { invalid:"模型格式或引用未通过校验",timeout:"超时",unavailable:"服务不可用",interrupted:"上次处理已中断",
+  context_insufficient:"模型的上下文空间装不下这轮必需的内容",...intentNotices };
 const mode = (value: string) => value === "model" ? "真实模型" : "离线示例";
+export const conversationReply = (t:Pick<Turn,"reply">) => t.reply ?
+  {text:t.reply.text,at:t.reply.at,source:t.reply.programVoice?"程序短答":mode(t.reply.mode)}:null;
 
 export function mioPlayer(engine: SimulationEngine, definition: ReturnType<typeof createDivineInteraction>,
-  ordinaryChanged: (connected: boolean) => void = () => {}) {
-  const session = bindMioSession(engine, definition);
+  ordinaryChanged: (connected: boolean) => void = () => {}, trial?:PlayerIntentionFixture) {
+  const session = bindMioSession(engine, definition, trial);
   const formal = !!definition.config.life.economy;
   const models = { ordinary:"",wish:"" };
   const status = { ordinary:"离线示例",wish:"离线示例" };
@@ -127,7 +140,7 @@ export function mioPlayer(engine: SimulationEngine, definition: ReturnType<typeo
       const legacyError = related.find(j => j.error)?.error;
       const delivery = conversationDelivery(t,related);
       return { id:t.id, at:t.at, input:t.input,
-        reply:t.reply ? {text:t.reply.text, at:t.reply.at, source:mode(t.reply.mode)} : null,
+        reply:conversationReply(t),
         delivery:formal ? delivery.text : t.reply ? "" : legacyError ? errors[legacyError] + "，可以重试。" : related.some(j=>j.status==="expired") ?
           "这次没有收到回复。" : "已送达，等待澪回应。", retry:delivery.retry };
     });
@@ -135,7 +148,7 @@ export function mioPlayer(engine: SimulationEngine, definition: ReturnType<typeo
       text:p.result?.diary ?? (formal ? "尚无日记" : "这一天的日记还没有写入。"),source:p.result ? mode(p.result.mode) : "",complete:!!p.result}));
     const diaryPages = pages.map(p=>({date:new Date(p.day * DAY_MS).toISOString().slice(0,10),text:p.result ?
       p.result.diary + " 〔"+mode(p.result.mode)+"〕":"这一天的日记还没有写入。"}));
-    return { thread:turns.map(t => [t.input && "你　" + t.input, t.reply ? "澪　" + t.reply.text + " 〔" + mode(t.reply.mode) + "〕" :
+    return { thread:turns.map(t => [t.input && "你　" + t.input, t.reply ? "澪　" + t.reply.text + " 〔" + conversationReply(t)!.source + "〕" :
       (t.receipt?.disposition ?? "等待回应")].filter(Boolean).join("\n")).join("\n\n"),
       diary:pages.map(p => new Date(p.day * DAY_MS).toISOString().slice(0,10) + "　" + (p.result ? p.result.diary + " 〔" + mode(p.result.mode) + "〕" : "等待写入")).join("\n\n"),
       diaryPages, conversation, diaryEntries,
@@ -163,8 +176,9 @@ export function mioPlayer(engine: SimulationEngine, definition: ReturnType<typeo
       if (models[channel]) throw new Error("请先断开当前连接");
       status[channel] = "正在验证模型服务…";
       try {
-        await connectOfficial(session,channel,model,key,reason => { status[channel] = "请求失败 · " + reason; },taskModels,provider,taskConnections);
+        const capacity=await connectOfficial(session,channel,model,key,reason => { status[channel] = "请求失败 · " + reason; },taskModels,provider,taskConnections);
         models[channel] = model || "按任务配置"; status[channel] = "真实模型已连接 · " + models[channel];
+        if(capacity?.contextTokens===null) status[channel]+=" · 未查到上下文容量，按保守窗口发送";
         if (channel === "ordinary") ordinaryChanged(true);
       } catch (error) {
         status[channel] = "连接失败，仍为离线示例 · " + (error instanceof Error ? error.message : "服务不可用");

@@ -26,7 +26,7 @@ node desktop/verify/windows.mjs --mode full --power-note "AC, performance" --gra
 
 监控按已注册进程单独运行；配对器不改电源计划、驱动或 Windows 网络。公共 HTTP/WebSocket 在游戏渲染器被阻断，本地模型探针是唯一有意的主进程联网。不存在“本机已物理断网”的证明。对正式比较，请固定显示器刷新率、电源与 GPU 切换模式并填写备注；虚拟机/远程桌面的软件渲染数据仅供功能检查。发布前另在实际目标 GPU 重复完整采样。原始报告可能较大，每次独立输出目录。`failed` 返回退出码 1；不可比较的环境仍保留功能结果并标明 `comparisonStatus`。
 
-## NSIS 和单文件便携版单独验收
+## 旧 NSIS 和自解压单文件历史复查（不属于当前 ZIP 发行）
 
 这是会短暂安装应用的测试，**仅允许 GitHub 托管、一次性 Windows runner**。普通用户电脑/自托管 runner 即使传同样的参数也只写 unavailable 报告，不安装。先确认该 runner 当前用户和系统均没有项目的安装记录；只安装到本次随机私有目录。安装和卸载都用 /currentuser /S；不更改 SmartScreen/Gatekeeper 设置，也不从注册表里执行命令。
 
@@ -56,7 +56,7 @@ node desktop/verify/windows.mjs --exe "$exe" --out desktop/verify-output/restart
 仅在干净的 GitHub 托管 Windows runner 运行，不能在开发者或玩家账户运行。输入正式发布的原文件，或已从正式 ZIP 展开的目录；不要求 npm 依赖。例：
 
 ```powershell
-node desktop/verify/ordinary-launch.mjs --portable "$portable" --portable-sha256 "$portableHash" --setup "$setup" --setup-sha256 "$setupHash" --folder "$expanded" --out evidence-ordinary
+node desktop/verify/ordinary-launch.mjs --folder "$expanded" --out evidence-ordinary
 ```
 
-三个来源均可独立传入。安装器在新的临时中文路径选用静默安装到本用户，仅此安装会被卸载；游戏本身永远以 Windows Shell 的 open 动词、**零参数**启动，工作目录不同于程序目录，不提供 CDP、替换图形后端、改环境变量或答复安全提示。首次发行包测试建议先于其他游戏启动，或置于单独 runner。根报告记录下载与启动文件的 SHA-256、来源标记是否存在（不读取/清除），以及临时目录内逐文件比对的结果。各入口的 `launch-observation.json` 记录自己的进程树/是否闪退/Win32 退出码，`game.png` 仅截获归属本次启动的游戏窗口。通过要求出现有内容的真实窗口、持续至少 10 秒、正常关闭。**不等于进入了 3D，也不能替代玩家的实际 Windows、显卡、SmartScreen / 杀软和真实下载来源标记。**
+当前 CI 只传从正式 ZIP 解压出来的目录。历史程序仍可各自独立传入用于复查。安装器在新的临时中文路径选用静默安装到本用户，仅此安装会被卸载；游戏本身永远以 Windows Shell 的 open 动词、**零参数**启动，工作目录不同于程序目录，不提供 CDP、替换图形后端、改环境变量或答复安全提示。首次发行包测试建议先于其他游戏启动，或置于单独 runner。根报告记录下载与启动文件的 SHA-256、来源标记是否存在（不读取/清除），以及临时目录内逐文件比对的结果。各入口的 `launch-observation.json` 记录自己的进程树/是否闪退/Win32 退出码，`game.png` 仅截获归属本次启动的游戏窗口。通过要求出现有内容的真实窗口、持续至少 10 秒、正常关闭。**不等于进入了 3D，也不能替代玩家的实际 Windows、显卡、SmartScreen / 杀软和真实下载来源标记。**

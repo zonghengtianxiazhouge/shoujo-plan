@@ -21,6 +21,11 @@ import type { WishFrame } from "../divine/wish-contract.ts";
 import { canonical } from "../divine/protocol.ts";
 import { flashSettings, mockSettings } from "../model/tasks.ts";
 import type { TaskPort } from "../model/tasks.ts";
+import type { HistoryRoute } from "../model/context-budget.ts";
+import type { IntentionTrialPort } from "../adapters/r-series-intention-turn.ts";
+import type { SemanticTrialPort } from "../adapters/semantic-recall.ts";
+
+export type PlayerIntentionFixture=Readonly<{ service:TaskPort; port:IntentionTrialPort; semantic?:SemanticTrialPort; review?:true }>;
 
 export function openMioSession(snapshot?: EngineSnapshot) {
   const definition = createDivineInteraction(mioWorldConfig());
@@ -30,30 +35,54 @@ export function openMioSession(snapshot?: EngineSnapshot) {
   return bindMioSession(engine, definition);
 }
 
-export function bindMioSession(engine: SimulationEngine, { config, options, bridge }: ReturnType<typeof createDivineInteraction>) {
+export function bindMioSession(engine: SimulationEngine, { config, options, bridge }: ReturnType<typeof createDivineInteraction>,
+  trial?:PlayerIntentionFixture) {
   const town = !!config.life.economy;
   let runner: InteractionRunner | undefined;
   let dayRunner: InteractionRunner | undefined;
   let ordinaryPort: TaskPort | undefined;
+  let historyRoute:HistoryRoute|undefined;
   let onlineStory = false;
   let deferredThrough = -1;
+  const deferredAutonomy=new Set<string>();
   let advancing = false;
   const lifetime = new AbortController();
+  const foreground={active:()=>!engine.paused&&!advancing,isDeferred:(job:Job)=>deferredAutonomy.has(job.id)};
+  function deferAutonomy(){
+    if(!trial?.review)return;
+    deferredAutonomy.clear();
+    const s=interactionView(engine);
+    for(const j of Object.values(s.jobs))
+      if((j.task==="reflection"||j.task==="planning"||j.task==="express"&&s.turns[j.owner]?.input===null)&&
+        j.status!=="done"&&j.status!=="expired")deferredAutonomy.add(j.id);
+  }
   const isDaily = (j: Job) => j.task === "story" || j.task === "daily";
   const liveWork: WorkScope = {contact:true, accepts:j => !isDaily(j) || j.created > deferredThrough};
   function idle() { runner?.close(); runner = undefined; }
-  function ordinary(port?: TaskPort, story = false) {
+  function ordinary(port?: TaskPort, story = false, history?:HistoryRoute) {
     if (lifetime.signal.aborted) throw Error("这一局已关闭。");
+    if (options.rSeriesIntents && port) throw Error("本邀约试验还未开放联网调用。");
     idle(); dayRunner?.close();
     ordinaryPort = port;
+    historyRoute = port&&options.rSeriesContext ? history : undefined;
     onlineStory = story;
   }
   function worker(scope: WorkScope, concurrency = 2, localDiary = false) {
     if (lifetime.signal.aborted) throw Error("这一局已关闭。");
     const port = localDiary ? undefined : ordinaryPort;
     const fixture = town ? (localDiary ? townProgramDiary : townInteractionMock) : interactionMock;
-    const defaults = port ? { ...flashSettings, timeoutMs: 45_000 } : mockSettings;
-    return new InteractionRunner(engine, options, { defaults, tasks: { story: onlineStory ? {maxOutput:1536} : mockSettings } },
+    if(trial&&!localDiary) {
+      const mock:TaskPort={respond:r=>r.task==="understand"||r.task==="express"||Array.isArray(r.data.reflectionOptions)||Array.isArray(r.data.planningOptions)?
+        trial.service.respond(r):fixture.respond(r)};
+      return new InteractionRunner(engine,options,{defaults:{...mockSettings,inputBudget:64_000,timeoutMs:45_000}},
+        {mock},1,trial.review?{...scope,foreground}:scope,trial.port,trial.semantic);
+    }
+    // Older local diaries fit the legacy prompt limit. The explicitly
+    // isolated persona fixture carries its full dossier even in program mode.
+    const defaults = port ? { ...flashSettings, timeoutMs: 45_000 } :
+      trial&&localDiary ? {...mockSettings,inputBudget:64_000} : mockSettings;
+    return new InteractionRunner(engine, options, { defaults, tasks: { story: onlineStory ? {maxOutput:1536} : mockSettings },
+      ...(port&&historyRoute?{historyRoute}:{}) },
       { mock: fixture, deepseek: port ?? fixture }, concurrency, scope);
   }
   function work(scope = liveWork) {
@@ -100,11 +129,14 @@ export function bindMioSession(engine: SimulationEngine, { config, options, brid
       bridge.memories, exact, bridge.relations);
   }
   let wishes = planner();
-  return { config, engine, ordinary,
+  return { config, engine, ordinary, useHistoryCapacity:Boolean(options.rSeriesContext), localIntentionOnly:Boolean(options.rSeriesIntents),
     drain: () => work().run(),
     idle, pendingDay, settleOfflineDay: (midnightMs: number, unavailable = new Set<string>(), route: "model" | "program" = "model") => settleDay(midnightMs,route,unavailable),
     interruptOffline() { dayRunner?.close(); },
-    deferOfflineThrough(atMs: number) { deferredThrough = Math.max(deferredThrough,atMs); },
+    deferOfflineThrough(atMs: number) {
+      deferredThrough = Math.max(deferredThrough,atMs);
+      deferAutonomy();
+    },
     get advancing() { return advancing; },
     ready() {
       if (engine.ended) return false;
@@ -128,6 +160,7 @@ export function bindMioSession(engine: SimulationEngine, { config, options, brid
       try {
         await advanceByDay(engine,target,{signal:lifetime.signal,
           settleDay:at => at > deferredThrough ? settleDay(at,"live",unavailable) : undefined});
+        deferAutonomy();
         if (!engine.ended && !lifetime.signal.aborted) await work().run();
       } finally { advancing = false; }
     },

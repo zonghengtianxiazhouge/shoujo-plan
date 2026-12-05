@@ -9,19 +9,19 @@ import { dayNumber } from "../life/calendar.ts";
 import { goalDefinition } from "../life/goals.ts";
 import { location } from "../life/places.ts";
 import { createLifeRegistry, startLifeWorld } from "../life/runtime.ts";
-import type { LifeChange, ResolveLife } from "../life/runtime.ts";
+import type { LifeChange, LifePlanning, ResolveLife } from "../life/runtime.ts";
 import { MINUTE } from "../life/types.ts";
 import type { Fact, LifeConfig, Person } from "../life/types.ts";
 import { evaluate, nodeEnd, resolveRoll } from "./graph.ts";
 import { addFact, observe, sift, tell } from "./ledger.ts";
-import { actorDep, dependencies } from "./queries.ts";
+import { actorDep, chooseSlot, dependencies } from "./queries.ts";
 import type { QueryWorld } from "./queries.ts";
 import { assertStoryRestore } from "./restore.ts";
 import { definition, limits, row } from "./schema.ts";
 import { applyTraits, branchFact, closeSlot, effectsBlocked, fact, perform } from "./settlement.ts";
 import type { Notify } from "./settlement.ts";
 import { defaultLimits, terminal } from "./types.ts";
-import type { Chain, Definition, Limit, ObservationRule, StoryState, Status } from "./types.ts";
+import type { Chain, Definition, Limit, NarrativeFact, Observation, ObservationRule, StoryState, Status } from "./types.ts";
 
 export const STORY = "story.world";
 export const STORY_INPUT = "story.input";
@@ -31,6 +31,18 @@ const INIT = "story.init";
 const WATCH = "story.watch";
 const SIGNAL = "story.signal";
 const RESULT = "story.activity-result";
+export const localSocialPrefix="r3-social-";
+export const localSocialRules=".r3-social-v1";
+export const localSocialRevisionRules=".r3-social-v2";
+export const localSocialRebookingRules=".r3-social-v3";
+export const localSocialArranged=localSocialPrefix+"arranged";
+export const localRevisionTags={revision:"r3-social-revision",revisionYes:"r3-social-revision-yes",
+  revisionNo:"r3-social-revision-no",revisionFailed:"r3-social-revision-failed",revised:"r3-social-revised"} as const;
+export type AppointmentRevision=Readonly<{previous:string;oldStart:number;oldEnd:number;oldPlace:string;start:number;end:number}>;
+export const supportsLocalSocialRevisions=(life:LifeConfig)=>
+  life.id.endsWith(localSocialRevisionRules)||life.id.endsWith(localSocialRebookingRules);
+const hasLocalSocial=(life:LifeConfig)=>life.id.endsWith(localSocialRules)||supportsLocalSocialRevisions(life);
+const localSocialAuthority=Symbol("local social story");
 type Watch = Record<string, string[]>;
 type DailyTemplate = { key: string; days: number[]; afterTag?: string; definition: Json };
 export type WorldFact = { tag: string; place: string | null; actors: string[]; importance: number; data: Json; causes?: string[]; causeIds?: string[];
@@ -38,9 +50,11 @@ export type WorldFact = { tag: string; place: string | null; actors: string[]; i
 export type StoryOptions = { limits?: Partial<Limit>; initial?: { id: string; definition: Json; causes?: string[] }[]; daily?: DailyTemplate[];
   opening?: { history: (WorldFact & { agoMinutes: number })[]; relationships: StoryState["relationships"] };
   review?: (ctx: SimulationContext, life: LifeConfig) => void;
+  planning?: LifePlanning;
   activity?: (ctx: SimulationContext, life: LifeConfig, change: Extract<LifeChange, { kind: "actor" }>, publish: (fact: WorldFact) => void) => void;
   resolveLife?: ResolveLife; presentationLife?: ResolveLife; externalDefinition?: (d: Definition) => void; externalInput?: (raw: Json) => void };
 export type StoryHooks = {
+  appointmentAdjusted?: (ctx:SimulationContext,story:StoryState,fact:NarrativeFact)=>Observation|undefined;
   claims?: (ctx: SimulationContext, story: StoryState, first: number) => void;
   day?: (ctx: SimulationContext, story: StoryState) => void;
   activity?: (ctx: SimulationContext, change: Extract<LifeChange, { kind: "actor" }>) => void;
@@ -118,12 +132,18 @@ export function publishWorldFact(ctx: SimulationContext, life: LifeConfig, f: Wo
 
 /** Attach a trusted program observation to this exact running instance. External drafts cannot target its ledger. */
 export function recordChainEvidence(life: LifeConfig, ctx: SimulationContext, id: string, actor: string, tag: string,
-  data: Json, place: string | null = null) {
+  data: Json, place: string | null = null, heard?:{actors:readonly string[]; claims:NonNullable<StoryHooks["claims"]>}) {
   const state = get(ctx), chain = state.active[id];
   if (!chain || !Object.hasOwn(life.actors,actor)) throw new Error("个人经历缺少当前实例或人物");
+  const first=state.nextObservation;
   const mark = fact(wFor(life,ctx,state,chain),tag,"personal",data,1,[actor],place);
+  for(const listener of heard?.actors??[]){
+    if(!Object.hasOwn(life.actors,listener))throw Error("收到消息的人物未登记");
+    observe(state,mark,{actor:listener,tag,channel:"notified"});
+  }
   save(ctx,state);
-  signal(ctx,[`fact:${tag}`],mark.id);
+  signal(ctx,[`fact:${tag}`,...(heard?.actors??[]).map(listener=>`known:${listener}:${tag}`)],mark.id);
+  if(heard&&first<state.nextObservation)heard.claims(ctx,state,first);
   return mark.id;
 }
 
@@ -215,7 +235,7 @@ function end(w: QueryWorld, status: Status, reason: string, notify: Notify): voi
   notify([`fact:${mark.tag}`], mark.id);
 }
 
-function advanceBranch(w: QueryWorld, on: string, p: { reasons: string[]; evidence: string[]; score?: number; slot?: Chain["slot"] },
+function advanceBranch(w: QueryWorld, on: string, p: { reasons: string[]; evidence: string[]; score?: number; slot?: Chain["slot"]; revision?:AppointmentRevision },
   notify: Notify): void {
   const d = getDef(w.story, w.chain);
   const n = d.nodes[w.chain.node]!;
@@ -244,7 +264,8 @@ function advanceBranch(w: QueryWorld, on: string, p: { reasons: string[]; eviden
     notify([`fact:${invite.tag}`], invite.id);
   }
   const commitment = w.chain.slot?.commitment;
-  const mark = branchFact(w, b, { node: w.chain.node, score: p.score ?? null, reasons: p.reasons }, n.importance, notify);
+  const mark = branchFact(w, b, { node: w.chain.node, score: p.score ?? null, reasons: p.reasons,
+    ...(p.revision?{revision:p.revision}:{}) }, n.importance, notify);
   if (p.slot) p.slot.commitment = mark.id;
   if (n.perform && commitment && !mark.causes.some((ref) => ref.id === commitment)) {
     mark.causes.push({ id: commitment, reason: "original-appointment" });
@@ -294,8 +315,21 @@ function tick(life: LifeConfig, ctx: SimulationContext, state: StoryState, chain
   advanceBranch(w, result.on, p, notify);
 }
 
-export function applyStoryInput(life: LifeConfig, ctx: SimulationContext, raw: Json, hooks?: StoryHooks, check: (d: Definition) => void = authorize): void {
+export function applyStoryInput(life: LifeConfig, ctx: SimulationContext, raw: Json, hooks?: StoryHooks, check: (d: Definition) => void = authorize,
+  authority?:symbol): void {
   const o = row(raw, "op request id definition causes replaces freeze actor to observation limits", "剧情请求");
+  const foreign=hasLocalSocial(life)&&authority!==localSocialAuthority;
+  const checkDefinition=(d:Definition)=>{
+    if(foreign&&Object.values(d.nodes).some(n=>[...n.branches.flatMap(b=>[b.tag,...b.observations.map(o=>o.tag)]),
+      ...(n.routes??[]).map(r=>r.tag)].some(tag=>tag.startsWith(localSocialPrefix))))
+      throw Error("本人邀约事实只能由各自的生活选择生成");
+    check(d);
+  };
+  if(foreign){
+    const def=o.definition as {id?:unknown}|undefined;
+    const refs=[o.id,o.request,def?.id,...(Array.isArray(o.replaces)?o.replaces:[])];
+    if(refs.some(ref=>typeof ref==="string"&&ref.startsWith(localSocialPrefix)))throw Error("本人邀约由各自的生活选择办理");
+  }
   const request = identifier(o.request);
   const state = get(ctx);
   if (!state.day) throw new Error("故事世界尚未初始化");
@@ -314,7 +348,7 @@ export function applyStoryInput(life: LifeConfig, ctx: SimulationContext, raw: J
         proof.push(c.latest!);
       }
     }
-    register(life, ctx, state, identifier(o.id), o.definition!, proof, check);
+    register(life, ctx, state, identifier(o.id), o.definition!, proof, checkDefinition);
   } else if (o.op === "limits") {
     state.limits = limits({ ...state.limits, ...row(o.limits, Object.keys(defaultLimits).join(" "), "容量") });
   } else if (o.op === "tell") {
@@ -351,7 +385,7 @@ export function applyStoryInput(life: LifeConfig, ctx: SimulationContext, raw: J
     } else if (o.op === "revise") {
       const old = getDef(state, chain);
       const next = definition(o.definition!, life, state.limits);
-      check(next);
+      checkDefinition(next);
       if (next.id !== old.id || next.version !== chain.version + 1 || !next.nodes[chain.node] || next.entry !== old.entry)
         throw new Error("修订须递增定义版本并保留当前节点");
       const immutable = new Set([...Object.keys(chain.visits), ...(chain.entered || chain.slot ? [chain.node] : [])]);
@@ -378,6 +412,58 @@ export function applyStoryInput(life: LifeConfig, ctx: SimulationContext, raw: J
   if (first < state.nextObservation) hooks?.claims?.(ctx, state, first);
 }
 
+export function applyLocalInvitation(life:LifeConfig,ctx:SimulationContext,request:{op:"register";id:string;definition:Json}|
+  {op:"cancel";id:string;request:string}) {
+  if(!hasLocalSocial(life)||!request.id.startsWith(localSocialPrefix))throw Error("当前规则未启用本人邀约");
+  applyStoryInput(life,ctx,"request" in request?request:{...request,request:request.id},undefined,authorize,localSocialAuthority);
+}
+
+// Only called after the two participants have heard and chosen the new terms.
+// Probe the ordinary slot finder without the old reservation. A failed probe
+// does not release, pause or retime the old invitation or any life action.
+export function replaceLocalAppointment(life:LifeConfig,ctx:SimulationContext,previous:string,oldCommitment:string,
+  window:{start:number;end:number},raw:Json,proof:readonly [string,string],claims:NonNullable<StoryHooks["claims"]>) {
+  if(!supportsLocalSocialRevisions(life)||!previous.startsWith(localSocialPrefix))
+    throw Error("当前规则未启用双方改约");
+  const state=get(ctx), old=state.active[previous], before=old?.slot, next=definition(raw,life,state.limits);
+  if(!old || before?.stage!=="soft" || before.commitment!==oldCommitment ||
+    before.start!==window.start || before.end!==window.end || before.depart<=ctx.nowMs)return false;
+  if(next.id!==previous+"-v2"||state.active[next.id]||state.archive[next.id])return false;
+  authorize(next);
+  const node=next.nodes[next.entry]!, offer=node.offer;
+  if(node.kind!=="choice"||!offer||!sameJson(offer.actors,before.actors)||offer.action!==before.action)throw Error("改约不可替换当事方或活动");
+  const heard=(id:string)=>state.observations.filter(o=>o.fact===id&&o.channel==="notified").map(o=>o.observer);
+  const [proposed,affirmed]=proof.map(id=>state.facts.find(f=>f.id===id));
+  if(!proposed||!affirmed||proposed.chain!==previous||affirmed.chain!==previous||proposed.order>=affirmed.order||
+    proposed.tag!==localRevisionTags.revision||affirmed.tag!==localRevisionTags.revisionYes||
+    affirmed.at!==ctx.nowMs||proposed.actors.length!==1||affirmed.actors.length!==1||
+    proposed.actors[0]===affirmed.actors[0]||!before.actors.every(a=>[proposed.actors[0],affirmed.actors[0]].includes(a)&&
+      heard(proposed.id).includes(a)&&heard(affirmed.id).includes(a)))throw Error("改约缺少各方实际收到的承诺");
+  const origin=ctx.nowMs,deadline=origin+next.deadline*MINUTE;
+  const terms=row(proposed.data,"version action place from until replaces start end expiresAt","双方听到的改约条件"),
+    answer=row(affirmed.data,"version offer","改约同意");
+  if(answer.offer!==proposed.id||answer.version!==2||terms.version!==2||terms.replaces!==oldCommitment||
+    terms.action!==offer.action||offer.places.length!==1||terms.place!==offer.places[0]||
+    terms.start!==before.start||terms.end!==before.end||!(typeof terms.expiresAt==="number"&&origin<terms.expiresAt)||
+    typeof terms.from!=="number"||typeof terms.until!=="number"||
+    offer.earliest!==Math.ceil((terms.from-origin)/MINUTE)||offer.latest!==Math.floor((terms.until-origin)/MINUTE))
+    throw Error("改约同意和计划使用了不同条件");
+  const shadow={...state,active:{...state.active}};
+  delete shadow.active[previous];
+  const selected=chooseSlot(wFor(life,ctx,shadow,{...old,id:next.id,origin,deadline,slot:null}),offer);
+  if(!selected.slot)return false;
+
+  const first=state.nextObservation, notify:Notify=(keys,cause)=>signal(ctx,keys,cause);
+  end(wFor(life,ctx,state,old),"canceled","consented-replacement",notify);
+  register(life,ctx,state,next.id,raw,[...proof,old.latest!]);
+  advanceBranch(wFor(life,ctx,state,state.active[next.id]!),"accept",{slot:selected.slot,reasons:["consented-replacement"],evidence:[],
+    revision:{previous,oldStart:before.start,oldEnd:before.end,oldPlace:before.place,start:selected.slot.start,end:selected.slot.end}},notify);
+  ctx.note("r3.social-replaced",{previous,next:next.id,commitment:oldCommitment,proof:[...proof]});
+  save(ctx,state);
+  if(first<state.nextObservation)claims(ctx,state,first);
+  return true;
+}
+
 export function createStoryRegistry(life: LifeConfig, options: StoryOptions = {}, hooks?: StoryHooks) {
   const resolve = options.resolveLife ?? (() => life);
   const registry = createLifeRegistry(life, (ctx, change) => {
@@ -394,7 +480,7 @@ export function createStoryRegistry(life: LifeConfig, options: StoryOptions = {}
     if (!rules) return new Set(Object.keys(active));
     return new Set(Object.values(active).filter(c => c.status !== "paused" &&
       (rules.opening.some(g => g.id === c.id) || rules.goals.some(g => c.definition === goalDefinition(actor,g.key)))).map(c => c.id));
-  } : undefined);
+  } : undefined,options.planning);
   const config = limits(options.limits ?? {});
   registry.registerSystem({ id: "story", register(r) {
     r.registerAttribute({ id: STORY, initial: initial(config), accepts: (v) =>
@@ -430,7 +516,12 @@ export function createStoryRegistry(life: LifeConfig, options: StoryOptions = {}
       if (!chain || chain.timer?.at !== ctx.nowMs) return; // Canceled/obsolete chain cannot emit another result.
       chain.timer = null;
       const first = state.nextObservation;
+      const priorFact = state.nextFact;
       tick(resolve(ctx.getAttribute), ctx, state, chain, (deps, cause) => signal(ctx, deps, cause));
+      if(hooks?.appointmentAdjusted)for(const fact of state.facts.slice(priorFact))if(fact.tag==="appointment-adjusted"){
+        const notice=hooks.appointmentAdjusted(ctx,state,fact);
+        if(notice)signal(ctx,["known:"+notice.observer+":"+notice.tag],fact.id);
+      }
       save(ctx, state);
       if (first < state.nextObservation) hooks?.claims?.(ctx, state, first);
     } });

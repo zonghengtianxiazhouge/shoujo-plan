@@ -1,9 +1,12 @@
 import { isImpressionExchange } from "./memory.ts";
 import { acceptsImpression, solelyPersonalPast } from "../model/self-impression.ts";
-import { readScope, recordedHearing } from "../model/speech-scope.ts";
+import { outsideConversationNotice,readScope,recordedHearing } from "../model/speech-scope.ts";
 import { isClosedAnswer } from "../model/persona-expression.ts";
+import { readProgramVoice } from "../model/program-voice.ts";
+import { recordedProgramSituation } from "./program-voice.ts";
 import { DAY_MS } from "../core/clock.ts";
-import { identifier, integer, json, sameJson } from "../core/json.ts";
+import { identifier, integer, json, materialFingerprint, sameJson } from "../core/json.ts";
+import type { Json } from "../core/json.ts";
 import type { EngineSnapshot } from "../core/world.ts";
 import { MINUTE } from "../life/types.ts";
 import type { Fact, LifeConfig } from "../life/types.ts";
@@ -13,6 +16,7 @@ import { STORY } from "../story/runtime.ts";
 import type { StoryState } from "../story/types.ts";
 import { row } from "../story/schema.ts";
 import { BEGIN, CALENDAR, PREPARE, STATE, WAKE, WORK } from "./state.ts";
+import { prepareTarget } from "./semantic-recall.ts";
 import { playerChoice } from "./conversation.ts";
 import type { Frame, InteractionState, InteractionOptions, Job } from "./types.ts";
 import { allowedRefs } from "./work.ts";
@@ -22,6 +26,23 @@ import { assertStoryFrames } from "./story-planner.ts";
 import { evaluateHeard, experimentalAppraisal, heardImpact } from "./appraisal.ts";
 import type { AppraisalSubject, HearingSource } from "./appraisal.ts";
 import { canKeepSilent } from "./expression-context.ts";
+import { dossierBindingNote, validDossier } from "./actor-dossier.ts";
+import { assertAssessmentNotes } from "./lived-appraisal.ts";
+import { hearingBindNote, usesBoundedHearing, validHearingSubject } from "./hearing-frame.ts";
+import { readSubjectiveHearing } from "../model/social-hearing.ts";
+import { evaluateSubjective, subjectiveAppraisal, subjectiveImpact } from "./subjective-appraisal.ts";
+import { DELIVER_INTENTION } from "./intention.ts";
+import { claimLabel } from "./appointment-notice.ts";
+import { recallFrameEvidence,restoreRecollections } from "./recollection-restore.ts";
+import { recallBranchInput } from "./recollection.ts";
+import { verifyMemoryRevisions } from "./memory-revisions.ts";
+import { appointmentMemoryEvidence,authorizedSources,sourceNotes } from "./memory-sources.ts";
+import type { MemoryScope } from "./memory-sources.ts";
+import { currentPersonaRevision,evolutionNote } from "./evolution-ledger.ts";
+import type { EvolutionDecision } from "./evolution-ledger.ts";
+import { reflectionChoice,reflectionJobId,reflectionNote,reflectionOptions } from "./reflection.ts";
+import { assertPlanExecution,planChoice,planDue,planOfferNote,planResultNote } from "../r3/local-plan.ts";
+import { protectedObservation } from "./private-dialogue.ts";
 
 // A v1 world contains no evidence of past reliance. Seed at import, retaining
 // original receipts, pending expressions, frozen profiles, journals and clocks.
@@ -42,18 +63,56 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
   const actor = (id: string) => check(Object.hasOwn(life.actors,id), "未知角色");
   const ratio = (n: number) => Number.isFinite(n) && n >= 0 && n <= 1;
   const story = snapshot.world.attributes[STORY] as StoryState;
+  if (config.rSeriesAppraisals) assertAssessmentNotes(s,story,config.rSeriesAppraisals,snapshot.journal);
+  if(config.rSeriesMemoryRevisions)verifyMemoryRevisions(story,snapshot.journal,s.timeline,recallBranchInput);
+  const memoryJournal=config.rSeriesMemoryRevisions?snapshot.journal.filter(e=>e.kind==="note"&&sourceNotes.has(e.id)):[];
   const completed = new Map<string, {at: number; fact: Fact}>();
   const dependencyNotes = new Map<string,{at: number; payload: ReturnType<typeof row>}>();
+  const dossierBindings = new Map<string,{at:number;hash:string;cursor:number}>();
+  const hearingBindings = new Map<string,{at:number;hash:string;cursor:number}>();
+  const growthLog = new Map<string,{cursor:number;decision:EvolutionDecision}[]>();
+  const reflections=new Map<string,{at:number;actor:Json;goal:Json|undefined;cursor:number}>();
+  const proposals=new Set<number>();
+  const planOffers=new Map<string,{at:number;hash:Json}>();
+  const planResults=new Map<string,{at:number;actor:Json;result:Json}>();
   const inputs = new Map<string, {at: number; payload: ReturnType<typeof row>}>();
   for (const h of snapshot.journal) if (h.kind === "behavior" && h.id === BEGIN) {
     const payload = row(h.payload,"id actor input choice","交流原话");
     const id = identifier(payload.id);
     if (!inputs.has(id)) inputs.set(id,{at:h.atMs,payload});
   }
-  for (const h of snapshot.journal) if (h.kind === "note") {
-    if (h.id === "life.action") {
+  for (const [cursor,h] of snapshot.journal.entries()) if (h.kind === "note") {
+    if(h.id===planOfferNote&&config.rSeriesPlanning){
+      const {id,fingerprint}=row(h.payload,"id fingerprint","候选计划快照");
+      const key=identifier(id);
+      check(!planOffers.has(key),"重复计划快照");
+      planOffers.set(key,{at:h.atMs,hash:fingerprint!});
+    }else if(h.id===planResultNote&&config.rSeriesPlanning){
+      const {id,actor,result}=row(h.payload,"id actor result","计划提交回执");
+      const key=identifier(id);
+      check(!planResults.has(key),"重复计划提交回执");
+      planResults.set(key,{at:h.atMs,actor:actor!,result:result!});
+    }else if(h.id===reflectionNote&&config.rSeriesReflection){
+      const r=row(h.payload,"actor page goal","独立反思回执"),page=identifier(r.page);
+      check(!reflections.has(page),"重复反思回执");
+      reflections.set(page,{actor:r.actor!,goal:r.goal,at:h.atMs,cursor});
+    }else if(h.id==="intention.proposed"&&config.rSeriesReflection){
+      proposals.add(cursor);
+    }else if (h.id === "life.action") {
       const f = h.payload as Fact;
       if (f.phase === "complete") completed.set(f.actor + "/a-" + f.serial, {at:h.atMs,fact:f});
+    } else if ((h.id === dossierBindingNote && config.personaDossiers) || (h.id===hearingBindNote && config.rSeriesHearing)) {
+      const data=row(h.payload,"owner hash","人格视图冻结");
+      const id=identifier(data.owner);
+      const bindings=h.id===dossierBindingNote ? dossierBindings : hearingBindings;
+      check(typeof data.hash==="string" && !bindings.has(id),"重复或无效的角色视图冻结");
+      bindings.set(id,{at:h.atMs,hash:String(data.hash),cursor});
+    } else if (h.id===evolutionNote&&config.personaGrowth) {
+      const decision=h.payload as unknown as EvolutionDecision;
+      check(decision?.target&&typeof decision.actor==="string"&&typeof decision.target.id==="string","无效的人格变更来源");
+      const own=growthLog.get(decision.actor)??[];
+      own.push({cursor,decision});
+      growthLog.set(decision.actor,own);
     } else if (h.id === dependencyEvent) {
       const payload = row(h.payload,"actor turn kind source change","依赖结算日志");
       const key = identifier(payload.turn)+"/"+identifier(payload.kind);
@@ -65,8 +124,8 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
   const hearings = new Map<string, ReturnType<typeof row>>();
   const hearingSources = new Map<string, HearingSource>();
   for (const h of snapshot.journal) {
-    if (h.kind !== "behavior" || h.id !== WORK) continue;
-    const work = h.payload;
+    if (h.kind !== "behavior" || h.id !== WORK && !(config.rSeriesIntents && h.id===DELIVER_INTENTION)) continue;
+    const work = h.id===WORK ? h.payload : row(h.payload,"work intention terms admission","意愿交付").work;
     if (!work || typeof work !== "object" || Array.isArray(work) || work.op !== "result" ||
         (work.task !== "understand" && work.task !== "express") || work.timeline !== s.timeline || typeof work.id !== "string") continue;
     const job = s.jobs[work.id];
@@ -89,7 +148,9 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
   }
   const required = new Set<string>();
   identifier(s.timeline); time(s.since);
-  row(json(s),"version timeline since memories turns pages jobs lastInitiated intents trust dependency dayProfiles closedAt storyBriefs storyFrames","交流状态");
+  row(json(s),"version timeline since memories turns pages jobs lastInitiated intents trust dependency dayProfiles dayDossiers closedAt storyBriefs storyFrames"+
+    (config.rSeriesPlanning?" plans":""),"交流状态");
+  check(Boolean(s.dayDossiers)===Boolean(config.personaDossiers && s.closedAt!==null),"日终人格档案范围");
   const dep = row(s.dependency,Object.keys(life.actors).join(" "),"角色依赖");
   for (const id of Object.keys(life.actors)) {
     const n = dep[id];
@@ -98,6 +159,7 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
   for (const id of Object.keys(life.actors)) {
     check(Array.isArray(s.memories[id]), "缺少角色记忆索引");
     const known = knownBy(story, id, now);
+    const observations=story.observations.filter(o=>o.observer===id&&o.at<=now);
     for (const [index,m] of s.memories[id]!.entries()) {
       check(m.actor === id && m.timeline === s.timeline && m.ref === `m-${index}` &&
         ratio(m.importance) && ratio(m.strength), "记忆作用域或强度");
@@ -112,7 +174,7 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
         if (!k || k.learnedAt !== m.at) fail("缺少角色实际收到的主张");
         const label = k!.channel === "told" ? life.actors[k!.from!]!.label + "转述" :
           ({ experienced:"亲历", witnessed:"目击", notified:"收到通知" } as const)[k!.channel];
-        check(m.text === label + "：" + (config.claims[k!.tag] ?? k!.tag), "主张被替换");
+        check(m.text === label + "：" + claimLabel(story,observations[Number(m.original.slice(2))]!,config.claims), "主张被替换");
       } else if (m.source === "activity") {
         const f = completed.get(id+"/"+m.original);
         check(f && f.at === m.at && Object.hasOwn(life.actions,f.fact.action) && m.text === "亲历：完成了" + life.actions[f.fact.action]!.label,
@@ -131,23 +193,53 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
     check(s.memories[id]!.filter(m => m.source === "claim").length === known.length, "可知主张索引不完整");
   }
   for (const id of Object.keys(s.memories)) actor(id);
-  const frame = (f: Frame, who: string, at: number, min: number) => {
-    row(json(f), "profile recent evidence", "冻结上下文");
+  const dossier = (f: Frame["dossier"], who:string, at:number, owner:string) => {
+    check(validDossier(life,config,s,story,f,who,at),"人格档案的本人、版本或知情范围无效");
+    if (f) {
+      const binding=dossierBindings.get(owner);
+      check(binding?.at===at && binding.hash===materialFingerprint(f),"人格档案与当时冻结记录不一致");
+      if(config.personaGrowth){
+        const history=(growthLog.get(who)??[]).filter(h=>h.cursor<binding!.cursor);
+        const expected=currentPersonaRevision(Object.fromEntries(history.map(({decision:d})=>[d.target.id,d])));
+        check(sameJson(json(expected),json(f.growth)),"人格档案不是当时有效的本人演化版本");
+      }
+    }
+  };
+  const recallLedger=config.rSeriesRecall?restoreRecollections(snapshot,s,life,config):null;
+  const frame = (f: Frame, who: string, at: number, min: number, owner:string) => {
+    row(json(f), "profile recent evidence dossier"+(recallLedger?" recalled":"")+
+      (config.rSeriesMemoryRevisions&&owner.startsWith("d-")?" memoryRevisionRefs":""), "冻结上下文");
+    dossier(f.dossier,who,at,owner);
     check(validProfile(life,config,who,f.profile,at), "人物投影损坏");
     check(f.recent.length <= 2 && f.evidence.length <= 8, "上下文槽位超限");
+    const recalled=f.recalled&&recallLedger?recallFrameEvidence(f,who,at,min,owner,recallLedger):new Map<string,string>();
+    if(recallLedger)check(new Set(f.evidence.map(e=>e.ref)).size===f.evidence.length,"冻结证据不能重复引用");
+    const scope:MemoryScope|undefined=config.rSeriesMemoryRevisions&&f.dossier&&owner.startsWith("d-")?
+      {branch:s.timeline,purpose:"diary",actor:who,at,observationCursor:f.dossier.observationCursor,memoryCursor:f.dossier.memoryCursor}:undefined;
+    const projection=scope&&authorizedSources({branch:scope.branch,now,state:s,story,journal:memoryJournal},scope,life,config);
+    const revisionRefs:string[]=[];
     for (const e of f.evidence) {
       row(json(e),"ref text","证据片段");
       const m = s.memories[who]!.find(m => m.ref === e.ref);
+      const source=projection?.resolve({branch:s.timeline,actor:who,memory:e.ref});
+      const current=source&&!recalled.has(e.ref)?appointmentMemoryEvidence(source):undefined;
+      if(current)revisionRefs.push(e.ref);
+      const expected=current?.text??(m&&evidence(m,Boolean(config.cards?.[who])).text);
       check(m && (!isImpressionExchange(s,m) || at < s.turns[m.original]!.reply!.at) &&
-        m.at <= at && m.at >= min && evidence(m,Boolean(config.cards?.[who])).text === e.text, "证据跨日、跨角色或被替换");
+        !projection?.retired(e.ref) &&
+        (!f.dossier || Number(m.ref.slice(2))<f.dossier.memoryCursor) &&
+        m.at <= at && (recalled.has(e.ref)?recalled.get(e.ref)===e.text:m.at>=min&&expected===e.text),
+        "证据跨日、跨角色或被替换");
     }
+    check(sameJson(json(f.memoryRevisionRefs??[]),json(revisionRefs)),"日记更正未按本人当日视图冻结");
   };
   for (const [id,t] of Object.entries(s.turns)) {
     actor(t.actor); identifier(id); time(t.at);
+    check(!t.intentDelivery || config.rSeriesIntents,"旧规则集不能载入新版约定");
     check(id === t.id && t.at >= s.since, "交流编号或起点");
     if (t.silence !== undefined) {
       row(json(t.silence),"at mode","沉默回执");
-      check(t.frame && !t.reply && canKeepSilent(config,t,s,s.jobs["v-"+id]) && sameJson(expressions.get(id),{silence:true}) &&
+      check(t.frame && !t.reply && canKeepSilent(config,t,s,s.jobs["v-"+id],story) && sameJson(expressions.get(id),{silence:true}) &&
         ["mock","model"].includes(t.silence.mode), "沉默来源或范围无效");
     }
     if (t.input !== null) {
@@ -158,6 +250,13 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
         JSON.stringify(playerChoice(life,config,original.payload.choice,t.actor)) === JSON.stringify(t.choice), "交流输入或玩家授权与原记录不符");
       const j = s.jobs["u-" + id]; required.add("u-" + id);
       check(j?.owner === id && j?.actor === t.actor && j?.task === "understand" && (j.status === "done") === Boolean(t.receipt), "理解阶段损坏");
+      const binding=hearingBindings.get(id);
+      if (t.hearing) {
+        check(usesBoundedHearing(config,t) && t.hearing.actor===t.actor && t.hearing.author===config.personaDossiers?.[t.actor]?.version &&
+          time(t.hearing.at)>=t.at && t.hearing.at<=(t.receipt?.at??now) && binding?.at===t.hearing.at &&
+          binding.hash===materialFingerprint(t.hearing) && validHearingSubject(config,t.hearing),"理解菜单不是本人当时的冻结记录");
+        hearingBindings.delete(id);
+      } else check(!binding && (!usesBoundedHearing(config,t) || ["waiting","expired"].includes(j!.status)),"缺少本人理解菜单");
     } else check(id.startsWith("initiative-") && t.receipt === null && t.choice === null && t.frame &&
       [shareTopic,confideTopic,legacyChatTopic].includes(t.topic), "主动交流损坏");
     if (t.listeningTo !== undefined) {
@@ -183,20 +282,31 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
       }
       meanings({items:r.meanings}, t.input!);
       const recorded = hearings.get(id);
-      check(sameJson(r.scope, recorded?.scope === undefined ? undefined : recordedHearing(recorded, t.input!).scope), "意图分流与实际理解回执不符");
+      const social=t.hearing && recorded?.scope!==undefined ? readSubjectiveHearing(recorded,t.input!,t.hearing.offer,true) : undefined;
+      const understood=recorded?.scope===undefined ? undefined : social ?? recordedHearing(recorded,t.input!);
+      check(sameJson(r.scope,understood?.scope) && sameJson(r.social===undefined?undefined:json(r.social),
+        social===undefined?undefined:json(social.social)),"意图分流与实际理解回执不符");
       if (config.appraisalRules === experimentalAppraisal) {
         const a = r.appraisal, source = hearingSources.get(id);
-        const subject = a?.subject as AppraisalSubject | undefined;
-        const ownGoals = [...config.cards?.[t.actor]?.goals ?? [],...life.personal?.[t.actor]?.goals ?? []].map(g=>g.label);
-        if (!a || !subject || !source || !recorded ||
-            ![subject.ease,subject.trust,subject.temperament,subject.autonomy].every(n=>ratio(n/100) && typeof n === "number") ||
-            !Array.isArray(subject.goals) || subject.goals.length > 7 || !subject.goals.every(g=>ownGoals.includes(g)) ||
-            !sameJson(r.meanings,recorded.scope === undefined ? meanings(recorded,t.input!) : recordedHearing(recorded,t.input!).items))
+        if (!a || !source || !recorded || !sameJson(r.meanings,understood?.items??meanings(recorded,t.input!)))
           throw new Error("交流存档无效：事件评价缺少本人证据");
-        const expected = evaluateHeard({event:id,actor:t.actor,timeline:s.timeline,at:r.at,original:t.input!,
-          source,items:r.meanings,scope:r.scope},subject,experimentalAppraisal);
-        const impact = heardImpact(expected,subject,config);
-        check(sameJson(a,expected) && r.trustChange === impact.trust &&
+        const event={event:id,actor:t.actor,timeline:s.timeline,at:r.at,original:t.input!,source,items:r.meanings,scope:r.scope};
+        const expected=(() => {
+          if(t.hearing?.subject) {
+            if(a.rules!==subjectiveAppraisal || typeof a.currentTrust!=="number" || !ratio(a.currentTrust/100))
+              return fail("本人评价规则或结算信任值错误");
+            return evaluateSubjective(event,t.hearing.subject,a.currentTrust,social?.social);
+          }
+          const subject=a.subject as AppraisalSubject;
+          const ownGoals=[...config.cards?.[t.actor]?.goals ?? [],...life.personal?.[t.actor]?.goals ?? []].map(g=>g.label);
+          if(a.rules!==experimentalAppraisal || !subject ||
+            ![subject.ease,subject.trust,subject.temperament,subject.autonomy].every(n=>ratio(n/100) && typeof n==="number") ||
+            !Array.isArray(subject.goals) || subject.goals.length>7 || !subject.goals.every(g=>ownGoals.includes(g)))
+            return fail("事件评价缺少本人证据");
+          return evaluateHeard(event,subject,experimentalAppraisal);
+        })();
+        const impact=expected.rules===subjectiveAppraisal ? subjectiveImpact(expected,config) : heardImpact(expected,a.subject,config);
+        check(sameJson(json(a),json(expected)) && r.trustChange === impact.trust &&
           Math.abs(r.moodChange) <= Math.abs(impact.mood)+1e-9 && r.moodChange*impact.mood >= 0, "事件评价与结算不符");
       } else check(r.appraisal === undefined,"旧规则集不能载入试验评价");
       if (r.scope !== undefined) {
@@ -219,12 +329,19 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
     if (t.frame) {
       const j = s.jobs["v-" + id]; required.add("v-" + id);
       check(j?.owner === id && j.actor === t.actor && j.task === "express" && (j.status === "done") === Boolean(t.reply || t.silence), "表达阶段损坏");
-      frame(t.frame, t.actor, j!.created, 0);
+      if(t.receipt?.disposition===outsideConversationNotice)
+        check(config.rSeriesNaturalBoundary&&t.receipt.scope==="outside"&&!t.choice&&!t.receipt.chain&&
+          j!.status==="expired"&&j!.attempt===0&&j!.error===null&&!t.reply&&!t.silence,"未进入对话却留下了人物表达");
+      frame(t.frame, t.actor, j!.created, 0, "v-"+id);
       if (t.silence) check(time(t.silence.at)>=j!.created,"沉默时间损坏");
       for (const r of t.rolls) check(ratio(r.chance) && ratio(r.draw) && r.draw < 1 &&
         s.memories[t.actor]!.some(m => m.ref === r.ref && m.at <= j!.created &&
           (!isImpressionExchange(s,m) || j!.created < s.turns[m.original]!.reply!.at)), "召回检定损坏");
-      check(t.frame.evidence.every(e => t.rolls.some(r => r.ref === e.ref && r.draw < r.chance)), "没有成功召回记录");
+      if(recallLedger){
+        const episode=t.frame.recalled&&recallLedger.get(t.frame.recalled.episodes[0]!);
+        check(episode&&t.frame.recalled!.refs.length===t.frame.evidence.length&&
+          sameJson(json(t.rolls),json(episode.attempts.map(({ref,chance,draw})=>({ref,chance,draw})))),"没有本人回想回执");
+      }else check(t.frame.evidence.every(e => t.rolls.some(r => r.ref === e.ref && r.draw < r.chance)), "没有成功召回记录");
       for (const pair of t.frame.recent) {
         row(json(pair),"player reply","近期交流");
         check(Object.values(s.turns).some(old => old !== t && old.actor === t.actor &&
@@ -234,6 +351,12 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
       if (t.reply) {
         const archived = expressions.get(id);
         check(t.reply.perspective === archived?.perspective, "主观对白来源缺失");
+        check(sameJson(t.reply.programVoice?json(t.reply.programVoice):undefined,archived?.programVoice),"程序对白来源不一致");
+        if(t.reply.programVoice){
+          const origin=readProgramVoice(json(t.reply.programVoice),t.reply.text);
+          check(config.rSeriesNaturalBoundary&&archived?.text===t.reply.text&&!t.reply.refs.length&&!t.reply.perspective&&
+            recordedProgramSituation(s,t,j!,story,origin),"程序对白不是当时已送达的本人原话");
+        }
         if (t.reply.perspective !== undefined) {
           check(t.reply.perspective === "self-impression" && config.cards?.[t.actor] &&
             !t.choice && !t.receipt?.chain && solelyPersonalPast(t.receipt?.scope) &&
@@ -243,9 +366,14 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
         voice({text:t.reply.text,refs:t.reply.refs},j!.refs);
         check(time(t.reply.at) >= j!.created && ["mock","model"].includes(t.reply.mode), "送达时间或来源");
       }
-    } else if (t.receipt) check(snapshot.world.events.some(e => e.id === PREPARE && e.payload === id && e.atMs === now), "已结算但缺少表达任务");
+    } else if (t.receipt) check(snapshot.world.events.some(e => {
+      if(e.id!==PREPARE||e.atMs!==now)return false;
+      const p=prepareTarget(e.payload);
+      return p.turn===id&&(!p.hint||config.rSeriesRecallSemantic===true);
+    }), "已结算但缺少表达任务");
   }
   check(!dependencyNotes.size,"依赖结算日志缺少对应回执");
+  check(!hearingBindings.size,"存在没有本人交流的理解菜单");
   for (const [id,p] of Object.entries(s.pages)) {
     actor(p.actor); integer(p.day,"日记日期");
     const end = (p.day+1)*DAY_MS, j = s.jobs[id]; required.add(id);
@@ -253,13 +381,72 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
       j.created === end && j.actor === p.actor && (j.status === "done") === Boolean(p.result), "日记身份或截止日");
     if (p.goalMenu !== undefined) check(life.personal?.[p.actor] && sameJson(p.goalMenu,
       life.personal[p.actor]!.goals.map(({key,label}) => ({key,label}))), "日记目标菜单越过本人范围");
-    frame(p.frame,p.actor,end-1,Math.max(p.day*DAY_MS,s.since));
+    frame(p.frame,p.actor,end-1,Math.max(p.day*DAY_MS,s.since),id);
     check(p.frame.recent.length === 0, "日记不应包含未冻结对话");
     if (p.result) {
       diary({diary:p.result.diary,refs:p.result.refs,summaries:p.result.summaries},j!.refs);
       check(["mock","model"].includes(p.result.mode), "日记来源");
     }
+    if(config.rSeriesReflection){
+      const options=reflectionOptions(life,s,story,p), key=reflectionJobId(id), r=s.jobs[key], receipt=reflections.get(id);
+      if(options.length){
+        required.add(key);
+        check(r?.task==="reflection"&&r.actor===p.actor&&r.owner===id&&r.created===end&&r.until===end+DAY_MS&&
+          r.refs.every(ref=>options.some(o=>o.ref===ref))&&(r.status==="done")===Boolean(receipt),"反思机会与本人当日依据不符");
+        if(receipt){
+          check(receipt.actor===p.actor&&receipt.at>=end&&receipt.at<end+DAY_MS,"反思回执日期或身份不符");
+          const goal=reflectionChoice(json({goal:receipt.goal}),options.filter(o=>r!.refs.includes(o.ref)));
+          if(goal){
+            const before=snapshot.journal[receipt.cursor-1];
+            check(before?.atMs===receipt.at&&proposals.has(receipt.cursor-1)&&
+              sameJson(before.payload,json({actor:p.actor,...goal,day:p.day,outlet:"reflection"})),"独立反思遗漏或伪造候选");
+            proposals.delete(receipt.cursor-1);
+          }
+          reflections.delete(id);
+        }
+      }
+    }
   }
+  check(!reflections.size&&!proposals.size,"独立反思有无主回执");
+  for(const [id,p] of Object.entries(s.plans??{})){
+    actor(p.actor);time(p.at);required.add(id);
+    const prefix=`think-${p.actor}-${Math.floor(p.at/DAY_MS)}-`, j=s.jobs[id];
+    const {result,...frozen}=p, offer=planOffers.get(id), answer=planResults.get(id);
+    check(id.startsWith(prefix)&&["1","2"].includes(id.slice(prefix.length))&&p.until===planDue(p.at)&&
+      Object.hasOwn(life.places,p.place)&&offer?.at===p.at&&offer.hash===materialFingerprint(frozen),"计划没有对应的当时本人快照");
+    check(j?.id===id&&j.owner===id&&j.task==="planning"&&j.actor===p.actor&&j.created===p.at&&j.until===p.until&&
+      (j.status==="done")===Boolean(result),"计划任务与回执不匹配");
+    frame(p.frame,p.actor,p.at,s.since,id);
+    const own=story.observations.filter(o=>o.observer===p.actor&&o.at<=p.at);
+    check(p.options.length>=2&&p.options.length<=4&&new Set(p.options.map(o=>o.action)).size===p.options.length&&
+      new Set(p.options.map(o=>o.id)).size===p.options.length&&p.options.some(o=>o.ref||o.goal),"计划动作数量或来源无效");
+    if(p.anchor){
+      const base=p.options.find(o=>o.id===p.anchor!.id);
+      const started=completed.get(p.actor+"/a-"+p.anchor.serial);
+      check(base&&p.options.some(o=>o.intention!==base.intention)&&Number.isSafeInteger(p.anchor.serial)&&p.anchor.serial>0&&
+        (!started||started.at>=p.at),"计划借用不相关的原行动");
+    }
+    for(const o of p.options){
+      const act=life.actions[o.action];
+      check(/^a-[1-4]$/u.test(o.id)&&o.intention.startsWith("r3-"+p.actor+"-")&&act&&!act.purchase&&!act.transfer&&
+        !act.present&&!act.channels.includes("speech")&&!act.tags?.includes("sleep"),"计划动作越过本人范围");
+      if(o.ref){
+        const mem=s.memories[p.actor]!.find(m=>m.ref===o.ref);
+        const source=mem&&own[Number(mem.original.slice(2))];
+        check(source?.id===o.basis&&source?.channel!=="witnessed"&&!protectedObservation(story,source)&&
+          mem?.source==="claim"&&p.frame.evidence.some(e=>e.ref===o.ref),"计划没有对应本人当时获知的材料");
+      }else check(o.basis===null,"无授权证据不得进入计划");
+    }
+    if(result){
+      check(answer?.actor===p.actor&&answer?.at===result.at&&result.at>=p.at&&result.at<p.until&&
+        sameJson(answer.result,json(result))&&
+        (result.steps.length?["accepted","stale"].includes(result.status):result.status==="no_candidate"),"计划处理结果不可重放");
+      planChoice(json({steps:result.steps}),p.options.filter(o=>!o.ref||j!.refs.includes(o.ref)),p.anchor?.id);
+    }else check(!answer,"未派发计划带已完成回执");
+    planOffers.delete(id);planResults.delete(id);
+  }
+  check(!planOffers.size&&!planResults.size,"存在无主的计划回执");
+  if(config.rSeriesPlanning)assertPlanExecution(snapshot,s,life);
   for (const report of story.reports.filter(r => (r.day+1)*DAY_MS > s.since)) {
     for (const who of Object.keys(life.actors)) check(s.pages[`d-${who}-${report.day}`], "已结日遗漏日记任务");
     if (config.storyPlanner || Object.keys(config.stories).length || Object.keys(config.activities).length) {
@@ -289,7 +476,10 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
   for (const [id,at] of Object.entries(s.lastInitiated)) { actor(id); time(at); }
   if (s.closedAt !== null) {
     check(time(s.closedAt) % DAY_MS === DAY_MS-1, "日终快照时刻");
-    for (const who of Object.keys(life.actors)) check(validProfile(life,config,who,s.dayProfiles[who]!,s.closedAt),"日终快照损坏");
+    for (const who of Object.keys(life.actors)) {
+      check(validProfile(life,config,who,s.dayProfiles[who]!,s.closedAt),"日终快照损坏");
+      dossier(s.dayDossiers?.[who],who,s.closedAt,`d-${who}-${Math.floor(s.closedAt/DAY_MS)}`);
+    }
   }
   for (const [id,intent] of Object.entries(s.intents)) { actor(id); time(intent.at); shortText(intent.topic,160); }
   const timers = snapshot.world.events.filter(e => e.id === CALENDAR);

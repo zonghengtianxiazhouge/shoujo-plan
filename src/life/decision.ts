@@ -7,8 +7,14 @@ import { conditions, inInterval, location, matches, minuteOfDay, route, weatherA
 import { MINUTE } from "./types.ts";
 import type { CandidateLog, Opportunity, Requirement } from "./types.ts";
 
-type Proposed = { choice: Choice; blocked?: string };
+type Proposed = { choice: Choice; blocked?: string; intention?: string; onCompared?:LifeCandidate["onCompared"] };
 type Readiness = ReturnType<typeof plansNear>[number];
+export type LifeCandidate=Readonly<{action:string; source:string; score:number; intention:string;
+  onCompared?:(decision:CandidateLog)=>void}>;
+type Score=Readonly<{action:string;source:string;score:number}>;
+export type LifePreference=Readonly<{action:string;source?:string;delta:number;intentionCeiling?:number;
+  compared(result:{proposalSource:string;baseScore:number;without:Score;selected:Score;serial:number}):void}>;
+type Preference=Readonly<{proposal:Proposed;rule:LifePreference;delta:number}>;
 
 function autoScore(w: ActionWorld, id: string): number | null {
   const auto = w.config.actions[id]!.auto;
@@ -98,32 +104,60 @@ function inertia(w: ActionWorld, choice: Choice, justStarted: Set<number>): stri
   return null;
 }
 
-function choose(w: ActionWorld, proposals: Proposed[], logs: CandidateLog[], justStarted: Set<number>): Choice | null {
+/** Only local, single-person choices already admitted by the ordinary action rules. */
+export function localPlanOption(w:ActionWorld,action:string) {
+  const def=w.config.actions[action];
+  if(!def||!location(w.person)||def.purchase||def.transfer||def.present||def.tags?.includes("sleep")||
+    def.channels.includes("speech")||def.auto?.need&&def.auto.need!=="sleep"||
+    action===w.config.travelAction||action===w.config.waitAction)return false;
+  const p=proposal(w,action,"local-plan-check",0);
+  return !p.blocked&&!p.choice.route&&!actionBlock(w,p.choice)&&
+    !w.person.venueHold&&!(w.person.attributes.energy!<17||w.person.attributes.water!<21||w.person.attributes.satiety!<17);
+}
+
+function choose(w: ActionWorld, proposals: Proposed[], logs: CandidateLog[], justStarted: Set<number>, preference?:Preference): Choice | null {
   // Ties use fixed configuration order; seeded variation belongs to explicit world inputs.
   let best: Choice | undefined;
-  let bestLog: CandidateLog | undefined;
-  for (const { choice, blocked } of proposals) {
+  let bestLog:(CandidateLog&{score:number})|undefined;
+  let without:Score|undefined, baseScore:number|undefined;
+  const observed:{log:CandidateLog;notify:NonNullable<Proposed["onCompared"]>}[]=[];
+  for (const p of proposals) {
+    const {choice,blocked,onCompared}=p;
     const hold = w.person.venueHold;
     const leaving = hold && hold.until > w.now && w.config.actions[choice.id]!.channels.includes("body") && choice.id !== w.config.waitAction;
     const reason = blocked ?? (leaving ? "waiting-for-appointment" : actionBlock(w, choice)) ?? inertia(w, choice, justStarted);
-    const item = { action: choice.id, source: choice.source, score: choice.score, reason: reason ?? "eligible" };
+    if(!reason&&preference){
+      if(!without||choice.score>without.score)without={action:choice.id,source:choice.source,score:choice.score};
+      if(p===preference.proposal)baseScore=choice.score;
+    }
+    const score=!reason&&preference&&p===preference.proposal?choice.score+preference.delta:choice.score;
+    const item = { action: choice.id, source: choice.source, score, reason: reason ?? "eligible" };
+    if(onCompared)observed.push({log:item,notify:onCompared});
     const previous = logs.findIndex((l) => l.action === item.action && l.source === item.source);
     if (previous < 0) logs.push(item);
     else logs[previous] = item;
-    if (!reason && (!best || choice.score > best.score)) {
+    if (!reason && (!bestLog || score > bestLog.score)) {
       best = choice;
       bestLog = item;
     }
   }
-  if (!best) return null;
+  if (!best){
+    for(const o of observed)o.notify(o.log);
+    return null;
+  }
   startAction(w, best);
   if (best.plan && !best.resume) {
     const plan = plansNear(w.config.actors[w.actor]!, w.person, w.now).find((p) => p.key === best.plan);
     if (plan) w.person.plans[plan.key] = w.now === plan.start ? "on-time" : "late";
   }
   bestLog!.reason = "chosen";
+  // A later pass can label the same competitor just-chosen or already
+  // running. Report the comparison that actually happened before that pass.
+  for(const o of observed)o.notify(o.log);
   const run = w.person.active.at(-1)!;
   justStarted.add(run.serial);
+  if(baseScore!==undefined)preference!.rule.compared({proposalSource:preference!.proposal.choice.source,baseScore,without:without!,
+    selected:{action:best.id,source:best.source,score:bestLog!.score},serial:run.serial});
   return best;
 }
 
@@ -144,10 +178,12 @@ function fromOpportunity(w: ActionWorld, id: string, def: Opportunity): Proposed
   return { choice };
 }
 
-export function decide(w: ActionWorld, triggers: string[], result: (id: string, value: string, reason: string) => void): void {
+export function decide(w: ActionWorld, triggers: string[], result: (id: string, value: string, reason: string) => void,
+  candidates:readonly LifeCandidate[] = [],preference?:LifePreference): void {
   const log: CandidateLog[] = [];
   const chosen: string[] = [];
   const justStarted = new Set<number>();
+  const hadOpportunity=w.person.opportunities.length>0;
   for (const id of w.person.opportunities) {
     const proposed = fromOpportunity(w, id, w.config.opportunities[id]!);
     if (!proposed) {
@@ -160,13 +196,35 @@ export function decide(w: ActionWorld, triggers: string[], result: (id: string, 
   }
   w.person.opportunities.length = 0;
 
-  const plans = plansNear(w.config.actors[w.actor]!, w.person, w.now)
+  const nearby=plansNear(w.config.actors[w.actor]!,w.person,w.now);
+  const plans = nearby
     .filter((p) => p.lead <= w.now && w.now < p.end && !w.person.plans[p.key] &&
       (p.entry.minimumEnergy === undefined || w.person.attributes.energy! >= p.entry.minimumEnergy));
   const proposals = plans.map((p) => proposal(w, p.entry.action, `schedule:${p.id}`, p.entry.weight, {}, p));
+  let weighed:Preference|undefined;
+  const consider=(p:Proposed,id:string)=>{
+    if(!preference||preference.action!==id||preference.source!==undefined&&preference.source!==p.choice.source||
+      hadOpportunity||p.blocked||p.choice.route||conflicts(w,id).length||
+      nearby.some(slot=>!w.person.plans[slot.key]&&w.now<slot.end&&slot.lead<w.now+w.config.actions[id]!.minutes*MINUTE))return;
+    if(weighed&&weighed.proposal.choice.score>=p.choice.score)return;
+    const delta=p.intention?Math.min(preference.delta,Math.max(0,preference.intentionCeiling!-p.choice.score)):preference.delta;
+    weighed={proposal:p,rule:preference,delta};
+  };
   for (const id of Object.keys(w.config.actions)) {
     const score = autoScore(w, id);
-    if (score !== null) proposals.push(proposal(w, id, `autonomy:${w.config.actions[id]!.auto?.need ?? id}`, score));
+    if (score === null) continue;
+    const def=w.config.actions[id]!, p=proposal(w,id,`autonomy:${def.auto?.need ?? id}`,score);
+    consider(p,id);
+    proposals.push(p);
+  }
+  for(const c of candidates) {
+    const p=proposal(w,c.action,c.source,c.score);
+    p.intention=c.intention;
+    if(c.onCompared)p.onCompared=c.onCompared;
+    // Choosing to move toward an activity is not starting or completing it.
+    if(!p.choice.route)p.choice.intention=c.intention;
+    if(preference?.intentionCeiling!==undefined)consider(p,c.action);
+    proposals.push(p);
   }
   for (const run of w.person.suspended) {
     proposals.push({ choice: {
@@ -177,10 +235,13 @@ export function decide(w: ActionWorld, triggers: string[], result: (id: string, 
 
   // One reconsideration can start a primary and any independently compatible side actions.
   while (proposals.length > 0) {
-    const did = choose(w, proposals, log, justStarted);
+    const did = choose(w, proposals, log, justStarted,weighed);
+    weighed=undefined;
     if (!did) break;
     chosen.push(did.id);
-    proposals.splice(proposals.findIndex((p) => p.choice === did), 1);
+    const [selected]=proposals.splice(proposals.findIndex((p) => p.choice === did), 1);
+    if(selected?.intention)for(let i=proposals.length-1;i>=0;i--)
+      if(proposals[i]!.intention===selected.intention)proposals.splice(i,1);
   }
   w.person.decision = { at: w.now, triggers, candidates: log, chosen };
 }

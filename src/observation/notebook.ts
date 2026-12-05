@@ -4,11 +4,12 @@ import { activities, sharedWords } from "./catalog.ts";
 import { isPrivateAction, shortActivity } from "./player-prose.ts";
 import { SHARED } from "./interactions.ts";
 import type { Moment, Notebook } from "./types.ts";
+import { isTownLife } from "./town.ts";
 
 // Consume only committed, public actions and words. Never format an arbitrary log payload.
 export function notebookReader(engine: SimulationEngine, life: LifeConfig) {
   let cursor = 0;
-  const formal = life.id === "asakura-town.v1";
+  const formal = isTownLife(life);
   const memories: Moment[] = [], history: Moment[] = [];
   const lead = Object.keys(life.actors).find(id => life.actors[id]!.role === "protagonist");
   return (): Notebook => {

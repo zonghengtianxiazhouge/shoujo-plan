@@ -4,6 +4,7 @@ import test, {type TestContext} from "node:test";
 import {officialCompletion} from "../src/adapters/chat-completion.ts";
 import {discoverProviderModels,providerCompletion} from "../src/adapters/provider-api.ts";
 import type {DesktopBridge,DesktopModelRequest} from "../src/adapters/desktop-client.ts";
+import type {HistoryMessage} from "../src/model/history-messages.ts";
 import {downloadFile} from "../src/player/reading-elements.ts";
 import {playerRuntime} from "../src/player/runtime.ts";
 import {readRuntimeCache,readManualRecord} from "../src/storage/schemas.ts";
@@ -67,6 +68,29 @@ test("桌面请求取消/超时中止宿主任务；HTTP 错误不展示供应�
     assert.ok(first);assert.equal(cancelled,first);
     await assert.rejects(discoverProviderModels(cfg,"",undefined,unavailable),/^Error: 服务 HTTP 429$/);
   } finally {clearTimeout(hold);}
+});
+test("三种桌面原生协议使用有顺序的角色历史，凭证仍由已验证的宿主绑定", async t=>{
+  const seen:string[]=[];
+  const history:HistoryMessage[]=[{role:"user",content:"历史来话𠮷"},{role:"assistant",content:"实送原话"}];
+  fixture(t,{ modelRequest:async p=>{
+    const actual=prepare(p),body=JSON.parse(actual.init.body);
+    const expected=[...history,{role:"user",content:"本轮"}];
+    seen.push(p.protocol);
+    assert.doesNotMatch(actual.init.body,/test-only/);
+    if(p.protocol==="responses"){
+      assert.deepEqual(body.input,expected); assert.equal(body.store,false);
+      return {status:200,text:JSON.stringify({status:"completed",output:[{type:"message",role:"assistant",content:[{type:"output_text",text:"fixture"}]}]})};
+    }
+    if(p.protocol==="anthropic"){
+      assert.deepEqual(body.messages,expected);
+      return {status:200,text:JSON.stringify({stop_reason:"end_turn",content:[{type:"text",text:"fixture"}]})};
+    }
+    assert.deepEqual(body.messages,[{role:"system",content:"system"},...expected]);
+    return {status:200,text:JSON.stringify(chat)};
+  } });
+  for(const protocol of ["chat","responses","anthropic"] as const)
+    await providerCompletion({protocol,baseURL:"https://fixture.invalid/v1"},"unit","test-only","system","本轮",128,undefined,unavailable,history);
+  assert.deepEqual(seen,["chat","responses","anthropic"]);
 });
 test("桌面 IPC 缺失时不能回退网页 fetch，其他站点也不获取桌面桥",async t=>{
   let network=0,ipc=0;

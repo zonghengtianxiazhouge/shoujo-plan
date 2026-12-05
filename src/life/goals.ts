@@ -10,7 +10,7 @@ export type PersonalRules = { opening: {id:string;label:string}[]; traitLabels: 
 export type ActionProof = { at: number; action: string; serial: number; place: string };
 export type Practice = { strength: number; days: ActionProof[] };
 export type GoalFocus = { id: string; key: string; steps: string[]; lastDay: number | null };
-export type Reflection = { key: string; day: number; ref: string };
+export type Reflection = { key: string; day: number; ref: string; outlet?:"reflection" };
 export type Development = { version: 1; reviewed: number; practice: Record<string, Practice>; focus: GoalFocus | null; reflection: Reflection | null };
 
 export const growthTuning = {
@@ -76,7 +76,8 @@ export function goalRanking(rules: PersonalRules, p: Person, day: number, curren
     const reflection = d.reflection?.key === goal.key && d.reflection.day === day - 1;
     const score = (p.traits[goal.trait] ?? 0) * .4 + Math.min(4,practiceDays.size)*3 +
       (pressure ? 20 : 0) + (reflection ? growthTuning.reflectionBonus : 0);
-    const motive = reflection ? "日记里的打算" : pressure ? "手头开支" : practiceDays.size ? "近来亲自做过的事" : "自己的偏好";
+    const motive = reflection ? d.reflection?.outlet==="reflection"?"自己回想后的打算":"日记里的打算" :
+      pressure ? "手头开支" : practiceDays.size ? "近来亲自做过的事" : "自己的偏好";
     return {goal,score,motive};
   }).sort((a,b) => b.score - a.score);
 }

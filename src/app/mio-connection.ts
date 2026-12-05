@@ -1,11 +1,15 @@
 import { playerRelayOrigin } from "../adapters/player-relay.ts";
-import { providerCompletion, validateProviderEffort } from "../adapters/provider-api.ts";
+import { providerCapacity, providerCompletion, providerPayload, validateProviderEffort } from "../adapters/provider-api.ts";
 import type { ModelEffort, ProviderConnection } from "../adapters/provider-api.ts";
-import { officialCompletion } from "../adapters/chat-completion.ts";
+import { officialCompletion, officialPayload } from "../adapters/chat-completion.ts";
+import { desktopDocument } from "../adapters/desktop-client.ts";
 import { bindWishTask } from "../adapters/wish-task.ts";
 import type { WishFrame } from "../divine/wish-contract.ts";
 import type { bindMioSession } from "./mio-session.ts";
 import type { Task } from "../model/language.ts";
+import { compactHistoryEncoding } from "../model/history-messages.ts";
+import type { HistoryMessage } from "../model/history-messages.ts";
+import type { HistoryRoute } from "../model/context-budget.ts";
 export type Channel = "ordinary" | "wish";
 export type TaskModels = Partial<Record<Task,string>>;
 export type ProviderTask=Task|"plan"|"verify";
@@ -13,6 +17,8 @@ export type TaskConnections=Partial<Record<ProviderTask,{model?:string; provider
 
 export async function connectOfficial(session: ReturnType<typeof bindMioSession>, channel: Channel,
   model: string, key: string, onFailure: (reason: string) => void, taskModels:TaskModels = {}, provider?:ProviderConnection, taskConnections:TaskConnections={}) {
+  // Before probing anything, require the authorized durable research budget for this candidate.
+  if(session.localIntentionOnly) throw Error("本邀约试验还未开放联网调用。");
   const origin=playerRelayOrigin();
   const relay=origin ? new URL("/model/chat/completions",origin) : undefined;
   const rootProvider=provider??{protocol:"chat",baseURL:"https://api.deepseek.com"};
@@ -25,11 +31,13 @@ export async function connectOfficial(session: ReturnType<typeof bindMioSession>
     return {provider:{...target,...(effort===undefined?{}:{effort})},
       key:override?.provider ? override.key??"" : key, model:selected||model};
   };
-  const call=async (target:ReturnType<typeof route>,system:string,prompt:string,max:number,signal?:AbortSignal)=>{
+  const legacyOfficial=(target:ReturnType<typeof route>)=>!provider && !target.provider.effort &&
+    target.provider.baseURL===rootProvider.baseURL && target.provider.protocol==="chat";
+  const call=async (target:ReturnType<typeof route>,system:string,prompt:string,max:number,signal?:AbortSignal,history?:readonly HistoryMessage[])=>{
     try {
-      if (!provider && !target.provider.effort && target.provider.baseURL===rootProvider.baseURL && target.provider.protocol==="chat")
-        return await officialCompletion(target.model,target.key,system,prompt,max,signal,relay);
-      return await providerCompletion(target.provider,target.model,target.key,system,prompt,max,signal);
+      if (legacyOfficial(target))
+        return await officialCompletion(target.model,target.key,system,prompt,max,signal,relay,history);
+      return await providerCompletion(target.provider,target.model,target.key,system,prompt,max,signal,undefined,history);
     } catch(e){
       onFailure(e instanceof Error?e.message:"服务不可用");
       throw e;
@@ -46,9 +54,23 @@ export async function connectOfficial(session: ReturnType<typeof bindMioSession>
     try { ok=JSON.parse(result.text)?.ok===true;} catch { /* Keep provider output out of diagnostics. */ }
     if(!ok)throw new Error("模型没有返回要求的 JSON；请检查模型是否支持文本与结构化指令");
   }
-  if(channel==="ordinary") session.ordinary({respond:r=>call(route(r.task),r.system,r.prompt,r.settings.maxOutput,r.signal)},
-    Boolean(taskModels.story||taskConnections.story?.model));
-  else {
+  if(channel==="ordinary") {
+    const expression=route("express");
+    let historyRoute:HistoryRoute|undefined;
+    if(session.useHistoryCapacity) {
+      const capacity=await providerCapacity(expression.provider,expression.model,expression.key,AbortSignal.timeout(3_000));
+      const transportLimitBytes=desktopDocument()?256*1024:origin?64*1024:null;
+      historyRoute={capacity,transportLimitBytes,
+        ...(capacity.source==="openai_published_gpt-6.2-sol"?{encoding:compactHistoryEncoding}:{}),measure(system,prompt,history,output){
+        const {body,outputTokens}=legacyOfficial(expression)?officialPayload(expression.model,system,prompt,output,history):
+          providerPayload(expression.provider,expression.model,system,prompt,output,history);
+        return {bytes:new TextEncoder().encode(JSON.stringify(body)).length,outputTokens};
+      }};
+    }
+    session.ordinary({respond:r=>call(route(r.task),r.system,r.prompt,r.settings.maxOutput,r.signal,r.history)},
+      Boolean(taskModels.story||taskConnections.story?.model),historyRoute);
+    return historyRoute?.capacity;
+  } else {
     const cast = Object.fromEntries(Object.entries(session.config.life.actors).map(([id, actor]) => [id, actor.label]));
     const money = session.config.life.economy ? "cny 的单位是元（人民币）" : "coins 是硬币";
     const names = "当前主角的 ID 是 lead，澪是朝仓澪的简称。人物对应 " + JSON.stringify(cast) +

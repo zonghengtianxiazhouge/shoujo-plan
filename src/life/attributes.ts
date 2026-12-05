@@ -26,7 +26,7 @@ export function activity(actions: readonly Action[]): number {
   return actions.reduce((maximum, item) => Math.max(maximum, item.intensity ?? 0), 0);
 }
 
-export function attributeLimit(config: LifeConfig, person: Person, key: string) {
+export function attributeLimit(config: LifeConfig, person: Pick<Person,"attributes">, key: string) {
   const c = config.attributes.conditioning;
   if (!c || key!==c.energy) return 100;
   return c.minimumCapacity + (100-c.minimumCapacity)*sum(person.attributes,c.reserve)/100;
