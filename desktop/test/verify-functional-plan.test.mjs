@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {functionalPlan,runFunctionalJobs,nativeOnlyJob} from "../verify/functional-plan.mjs";
+import {windowTransitions} from "../verify/native-ui.mjs";
 test("a full soak never shares the restart job; smoke omits only the soak",()=>{
   assert.deepEqual(functionalPlan("all",900),["interaction","native-files","model","restart","endurance","assets"]);
   assert.deepEqual(functionalPlan("all",0),["interaction","native-files","model","restart","assets"]);
@@ -21,4 +22,24 @@ test("native-io opens exactly two distinct sequential top-level profiles and nev
  assert.deepEqual(functionalPlan("native-files"),["native-files"]);assert.deepEqual(functionalPlan("model"),["model"]);
  for(const f of io)assert.equal(functionalPlan().filter(s=>s===f).length,1);
  let active=0;const ran=[];await runFunctionalJobs(io,async n=>{assert.equal(active,0);active++;ran.push(n);await Promise.resolve();active--;},e=>{throw Error(e);});assert.deepEqual(ran,io);
+});
+test("window-transition helper reports the failed operation once, without treating timeout as success",async()=>{
+  const calls=[];
+  const app={cp:{pid:123},page:{keyboard:{press:async key=>calls.push(key)},bringToFront:async()=>calls.push("focus")}};
+  const timeout=Object.assign(Error("window helper deadline"),{timedOut:true});
+  await assert.rejects(windowTransitions(app,async(file,args,budget)=>{
+    calls.push(args[1]);assert.equal(file,"window-modes.ps1");assert.equal(args[0],123);assert.equal(budget,16_000);
+    throw timeout;
+  }),error=>error===timeout&&error.nativeDiagnostic.operation==="normalize:window"&&
+    error.nativeDiagnostic.helperTimedOut&&Number.isFinite(error.nativeDiagnostic.operationElapsedMs));
+  assert.deepEqual(calls,["window"]);
+  assert.deepEqual(timeout.nativeDiagnostic.checks,{});
+});
+
+test("window transitions still require actual helper states after maximize, F11 and Escape",async()=>{
+  const calls=[];
+  const app={cp:{pid:123},page:{keyboard:{press:async key=>calls.push(key)},bringToFront:async()=>calls.push("focus")}};
+  const passed=await windowTransitions(app,async(_file,args)=>{calls.push(args[1]);return '{"matched":true}';});
+  assert.deepEqual(calls,["window","max","window","focus","F11","wait-full","Escape","wait-window"]);
+  assert.deepEqual(Object.keys(passed.checks),["normal","maximized","restored","fullscreen","exited"]);
 });

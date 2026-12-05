@@ -40,18 +40,29 @@ export async function ownedDialog(app,kind,path,click){
     throw e;
   }
 }
-export async function windowTransitions(app){
-  const probe=async op=>JSON.parse(await ps("window-modes.ps1",[app.cp.pid,op],16_000));
-  const checks={};try{
-    checks.normal=await probe("window");checks.maximized=await probe("max");checks.restored=await probe("window");
+export async function windowTransitions(app,runHelper=ps){
+  const run=async op=>JSON.parse(await runHelper("window-modes.ps1",[app.cp.pid,op],16_000));
+  const checks={};let operation,started;
+  const step=(name,fn)=>{operation=name;started=performance.now();return fn();};
+  const probe=(name,op)=>step(name+":"+op,()=>run(op));
+  try{
+    checks.normal=await probe("normalize","window");checks.maximized=await probe("maximize","max");checks.restored=await probe("restore","window");
     assert.ok(checks.normal.matched&&checks.maximized.matched&&checks.restored.matched,"OS maximize/restore did not match the real window");
-    await app.page.bringToFront();await app.page.keyboard.press("F11");checks.fullscreen=await probe("wait-full");
-    if(!checks.fullscreen.matched)checks.fullscreen=await probe("key-full");
+    await step("focus-window",()=>app.page.bringToFront());
+    await step("F11",()=>app.page.keyboard.press("F11"));checks.fullscreen=await probe("fullscreen","wait-full");
+    if(!checks.fullscreen.matched)checks.fullscreen=await probe("fullscreen-key-fallback","key-full");
     assert.ok(checks.fullscreen.matched,"Product F11 accelerator did not produce an owned fullscreen window");
-    await app.page.keyboard.press("Escape");checks.exited=await probe("wait-window");
-    if(!checks.exited.matched)checks.exited=await probe("key-exit");
+    await step("Escape",()=>app.page.keyboard.press("Escape"));checks.exited=await probe("exit-fullscreen","wait-window");
+    if(!checks.exited.matched)checks.exited=await probe("exit-key-fallback","key-exit");
     assert.ok(checks.exited.matched,"Escape did not restore the owned game window");
     return {method:"OS window manager maximize/restore; game F11/Escape; HWND style and monitor bounds",checks};
-  }catch(e){e.nativeDiagnostic={checks};throw e;}
-  finally{await app.page.keyboard.press("Escape").catch(()=>{});await probe("window").catch(()=>{});}
+  }catch(e){
+    e.nativeDiagnostic={...e.nativeDiagnostic,checks,operation,operationElapsedMs:Math.round(performance.now()-started),helperTimedOut:e.timedOut===true};
+    throw e;
+  }finally{
+    // No repeated probe if initial normalization never returned or already restored.
+    if(checks.normal&&!checks.exited?.matched){
+      await app.page.keyboard.press("Escape").catch(()=>{});await run("window").catch(()=>{});
+    }
+  }
 }
