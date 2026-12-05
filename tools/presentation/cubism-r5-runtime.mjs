@@ -9,6 +9,10 @@ import {assertPinnedCubismAppearance,cubismLocalResource} from "../../src/presen
 
 const shaderRoot="/g1-cubism-local/shaders/"; // No CDN or caller-supplied source URL.
 const own=(o,k)=>!!o&&Object.hasOwn(o,k)?o[k]:undefined;
+// The isolated four-cast rehearsal has ~42 MiB of MOC input in the main pair.
+// R5 documents explicit startup reservation for simultaneous models: growing its
+// default 16 MiB after the earlier actor opens can leave its drawn mesh frozen.
+const rehearsalCoreHeapBytes = 128 * 1024 * 1024;
 const sdkState={pendingOrOpen:0};
 async function waitForShaders(gl,signal){
   const shaders=CubismShaderManager_WebGL.getInstance().getShader(gl);
@@ -62,11 +66,42 @@ class LocalActor extends CubismUserModel {
       motion.setLoop(false);motion.setEffectIds(blink,lip);
       this.motions.set(name,motion);
     }
+    // Scope decorative timing to this actor, not world time/RNG. Different actors do not blink in unison.
+    this.restPhase=Array.from(spec.modelKey).reduce((sum,c)=>(sum*31+c.codePointAt(0))>>>0,17)%997/997;
+    this.poseTime=0;this.nextBlink=2+2*this.restPhase;this.blinkCount=0;
+    this.idleBlink=spec.idleBlink&&this.motions.get(spec.idleBlink);
+    // Check the actual parameter array, not getParameterIndex (which can create a virtual ID).
+    const model=this.getModel();
+    // Pinned Framework 5-r.5 returns a primitive string, not the old csmString wrapper.
+    const indices=new Map(Array.from({length:model.getParameterCount()},(_,i)=>[model.getParameterId(i).getString(),i]));
+    // Jaw aperture is separate from the expressive mouth form. Clamp it after every layer
+    // for the no-voice preview, including motions that contain authored speaking cues.
+    // Do not mutate source expressions, frames, or the rig used in manual authoring.
+    if(spec.unvoiced)this.unvoicedJawIndex=indices.get("ParamMouthOpenY");
+    this.restParameters=new Map();
+    for(const [name,value] of Object.entries(spec.restParameters??{})){
+      const index=indices.get(name);
+      if(index===undefined||!Number.isFinite(value)||value<model.getParameterMinimumValue(index)||value>model.getParameterMaximumValue(index))throw Error("待机姿态不属于真实模型或超出范围："+name);
+      this.restParameters.set(index,value);model.setParameterValueByIndex(index,value);
+    }
+    if(this.restParameters.size)model.saveParameters();
+    if(spec.idleBreath)this.breathIndex=indices.get("ParamBreath");
     const pos=spec.position??{x:0,y:0,height:1.78};
     this.getModelMatrix().setHeight(pos.height);this.getModelMatrix().setPosition(pos.x,pos.y);
     renderer.loadShaders(shaderRoot);await waitForShaders(gl,signal);
   }
-  setReducedMotion(on){this.reduced=on;if(on)this._motionManager.stopAllMotions();}
+  setReducedMotion(on){
+    if(this.reduced===on)return;
+    this.reduced=on;
+    if(on){
+      this._motionManager.stopAllMotions();
+      const model=this.getModel();
+      // Do not freeze halfway through a blink or leave a half-raised hand in the neutral reading view.
+      for(let i=0;i<model.getParameterCount();i++)model.setParameterValueByIndex(i,this.restParameters.get(i)??model.getParameterDefaultValue(i));
+      model.saveParameters();
+      this.expressionPaint=true;
+    }
+  }
   setExpression(name){
     if(name===this.activeExpression)return true;
     const exp=name!==null?this.expressions.get(name):null;
@@ -88,11 +123,21 @@ class LocalActor extends CubismUserModel {
     if(gl.isContextLost())throw Error("Live2D GPU 图层丢失");
     const model=this.getModel(), renderer=this.getRenderer();
     const delta=this.reduced?0:dt;
+    this.poseTime+=delta;
+    if(delta&&this.idleBlink&&this.poseTime>=this.nextBlink&&this._motionManager.isFinished()){
+      this._motionManager.startMotionPriority(this.idleBlink,false,1);
+      this.nextBlink=this.poseTime+3.2+1.9*((this.restPhase+.381966*++this.blinkCount)%1);
+    }
     model.loadParameters();this._motionManager.updateMotion(model,delta);model.saveParameters();
+    if(!this.reduced&&this.breathIndex!==undefined)
+      model.setParameterValueByIndex(this.breathIndex,.23+.21*Math.sin(1.63*this.poseTime+6.28*this.restPhase));
+
     if(this.reduced&&this.expressionPaint){this._expressionManager.updateMotion(model,0);this._expressionManager.updateMotion(model,.32);}
     else this._expressionManager.updateMotion(model,delta);
     this.expressionPaint=false;
-    this._physics?.evaluate(model,delta);this._pose?.updateParameters(model,delta);model.update();
+    this._physics?.evaluate(model,delta);this._pose?.updateParameters(model,delta);
+    if(this.unvoicedJawIndex!==undefined)model.setParameterValueByIndex(this.unvoicedJawIndex,0);
+    model.update();
     const projection=new CubismMatrix44();
     const aspect=canvas.width/canvas.height;
     projection.scale(Math.min(1,1/aspect),Math.min(1,aspect));
@@ -158,7 +203,7 @@ export const cubismR5Driver={
     if(!gl)throw Error("Live2D R5 需要 WebGL2");
     if(sdkState.pendingOrOpen===0){
       if(!CubismFramework.startUp())throw Error("Cubism Framework 初始化失败");
-      CubismFramework.initialize();
+      CubismFramework.initialize(rehearsalCoreHeapBytes);
     }
     ++sdkState.pendingOrOpen;
     const actor=new LocalActor(gl,canvas);

@@ -3,9 +3,12 @@ import { mkdir,readFile,writeFile,copyFile,readdir,rm } from "node:fs/promises";
 import { join,resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { stageResources } from "./resource-build.mjs";
+import {parseArgs} from "node:util";
 import { gameIcon } from "./icon.mjs";
 import { playerCSS } from "../tools/player-theme.mjs";
 
+const {values}=parseArgs({options:{"g1-input":{type:"string"},"g1-fixtures":{type:"boolean"},"g1-sdk":{type:"string"},"g1-archive":{type:"string"}}});
+if(values["g1-input"]&&values["g1-fixtures"]||!values["g1-input"]&&(values["g1-sdk"]||values["g1-archive"]))throw Error("Choose a single independent author input; use SDK only with a private author file.");
 const desktop=fileURLToPath(new URL("./",import.meta.url)),root=resolve(desktop,"..");
 const stage=join(desktop,".stage"),app=join(stage,"app"),renderer=join(app,"renderer"),resources=join(stage,"game-assets");
 // Only delete our own generated work area. Never delete source assets or userData.
@@ -24,8 +27,12 @@ const manifest=await stageResources(root,resources);
 await writeFile(join(resources,"manifest.json"),JSON.stringify(manifest,null,2)+"\n");
 await copyFile(join(root,"node_modules/three/LICENSE"),join(resources,"Three-LICENSE.txt"));
 const helpers=(await readdir(desktop)).filter(n=>/^host(?:-[a-z0-9-]+)?\.cjs$/.test(n));
-for(const n of ["main.cjs","preload.cjs",...helpers])await copyFile(join(desktop,n),join(app,n));
+for(const n of ["entry.cjs","main.cjs","preload.cjs",...helpers])await copyFile(join(desktop,n),join(app,n));
+if(values["g1-input"]||values["g1-fixtures"]){
+  const {attachElectronAuthor}=await import("../tools/presentation/attach-electron-author.mjs");
+  await attachElectronAuthor({root,app,stage,input:values["g1-input"],fixtures:values["g1-fixtures"],sdk:values["g1-sdk"],archive:values["g1-archive"]});
+}
 const v=JSON.parse(await readFile(join(root,"package.json"),"utf8")).version;
-await writeFile(join(app,"package.json"),JSON.stringify({name:"shoujo-plan",productName:"少女计划",version:v,private:true,description:"少女计划 · 一座小镇，四段独立的生活。",author:"Project Shoujo",main:"main.cjs"}));
+await writeFile(join(app,"package.json"),JSON.stringify({name:"shoujo-plan",productName:"少女计划",version:v,private:true,description:"少女计划 · 一座小镇，四段独立的生活。",author:"Project Shoujo",main:"entry.cjs"}));
 await writeFile(join(stage,"icon.png"),gameIcon());
 console.log("Desktop renderer + "+Object.keys(manifest.files).length+" lazy assets ("+Object.values(manifest.files).reduce((s,x)=>s+x.size,0)+" bytes).");
