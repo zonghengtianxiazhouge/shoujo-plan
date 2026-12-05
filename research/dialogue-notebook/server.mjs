@@ -1,3 +1,4 @@
+import {shadowQueue} from './shadow.mjs';
 import { localCompletion, localModel, localEffort } from './local-model.mjs';
 import { directNotebook, directVariant } from './direct.mjs';
 import http from 'node:http';
@@ -30,6 +31,7 @@ book.snapshot=engine.snapshot();save();
 const session=legacy?bindMioSession(engine,town):null;
 const direct=legacy?null:await directNotebook(lib,town,engine);
 let current=null;
+const shadow=local&&direct?shadowQueue(book,save,()=>!!current):null;
 async function respond(r){
  if(!['understand','express'].includes(r.task))return townInteractionMock.respond(r);
  const c={stage:r.task,started:new Date().toISOString()};current.calls.push(c);
@@ -47,16 +49,18 @@ async function respond(r){
  }catch(e){c.error=e.message;throw e}finally{c.finished=new Date().toISOString();save()}
 }
 if(legacy)session.ordinary({respond},false,true);
-function view(){return {configured:local||Boolean(process.env.OPENAI_API_KEY),local,busy:!!current,model,effort,route,
- turns:book.turns.map(({calls,receipt,jobs,...t})=>t)}}
+function view(){return {configured:local||Boolean(process.env.OPENAI_API_KEY),local,busy:!!current,shadowEnabled:!!shadow,judging:book.turns.some(t=>['running','queued'].includes(t.judgment?.status)),model,effort,route,
+ turns:book.turns.map(({calls,receipt,jobs,judgment,...t})=>t)}}
 async function send(input){
  const t={id:randomUUID(),model,effort,variant:route,...(direct?{contextEdition:'own-life-v1',replyFormat:'speech-only'}:{}),number:book.turns.length+1,input,at:new Date().toISOString(),gameTime:engine.nowMs,status:'pending',note:'',calls:[]};
  current=t;book.turns.push(t);const turnId='talk-'+engine.historySize;
  try{save();
   if(direct){
    const r=direct.prepare(input,book.turns);
+   if(shadow)await shadow.waitForSlot();
    const answer=await respond(r);
    t.reply=answer.text;t.status='delivered';
+   if(shadow)t.judgment={version:1,status:'queued'};
    return;
   }
   await session.say(input);
@@ -94,6 +98,7 @@ const server=http.createServer(async(req,res)=>{
    await send(text);
   }
   reply(200,view());
+  if(shadow)setImmediate(shadow.kick);
  }catch(e){reply(500,{error:e.message})}
 });
-server.listen(port,'127.0.0.1',()=>console.log(origin));
+server.listen(port,'127.0.0.1',()=>{console.log(origin);if(shadow)setImmediate(shadow.kick)});

@@ -4,7 +4,7 @@ export const localModel='qwen4-35b-a3b-custom-sc117-qwen4-compact';
 export const localEffort='xhigh';
 export async function localCompletion(r,c,save){
  const body={model:localModel,messages:[{role:'system',content:r.system},{role:'user',content:r.prompt}],
-  reasoning_effort:localEffort,stream:false};
+  reasoning_effort:localEffort,stream:false,...(r.jsonObject?{response_format:{type:'json_object'}}:{})};
  c.request=body;c.endpoint=localBase+'/chat/completions';save();
  const res=await fetch(c.endpoint,{method:'POST',redirect:'error',headers:{'Content-Type':'application/json'},
   body:JSON.stringify(body),signal:r.signal});
