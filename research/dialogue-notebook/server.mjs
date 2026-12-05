@@ -1,3 +1,4 @@
+import { localCompletion, localModel, localEffort } from './local-model.mjs';
 import { directNotebook, directVariant } from './direct.mjs';
 import http from 'node:http';
 import { existsSync, readFileSync, writeFileSync, renameSync, mkdirSync } from 'node:fs';
@@ -13,7 +14,7 @@ if(revision!=='41f0551bdd49430228e930f4f10c1525a3b61ed0')throw Error('请选择 
 const lib=p=>import(pathToFileURL(join(source,'src',p)).href);
 const [{officialTown},{bindMioSession},{interactionView},{providerCompletion},{townInteractionMock}]=await Promise.all(
  ['app/town-session.ts','app/mio-session.ts','interaction/state.ts','adapters/provider-api.ts','model/town-mock.ts'].map(lib));
-const town=officialTown(),model='gpt-6.2-sol',effort='low';
+const local=process.argv.includes('--local'),town=officialTown(),model=local?localModel:'gpt-6.2-sol',effort=local?localEffort:'low';
 mkdirSync(dir,{recursive:true});
 const book=existsSync(file)?JSON.parse(readFileSync(file,'utf8')):{version:1,id:randomUUID(),started:new Date().toISOString(),
  revision,model,effort,variant:'mio-v1-free-two-stage',turns:[],snapshot:null};
@@ -33,7 +34,7 @@ async function respond(r){
  if(!['understand','express'].includes(r.task))return townInteractionMock.respond(r);
  const c={stage:r.task,started:new Date().toISOString()};current.calls.push(c);
  try{
-  const result=await providerCompletion({protocol:'responses',baseURL:'https://api.openai.com/v1',effort},model,
+  const result=local?await localCompletion(r,c,save):await providerCompletion({protocol:'responses',baseURL:'https://api.openai.com/v1',effort},model,
    process.env.OPENAI_API_KEY,r.system,r.prompt,r.settings.maxOutput,r.signal,async(url,init)=>{
     c.request=JSON.parse(init.body);save();
     const response=await fetch(url,init);c.http=response.status;
@@ -46,10 +47,10 @@ async function respond(r){
  }catch(e){c.error=e.message;throw e}finally{c.finished=new Date().toISOString();save()}
 }
 if(legacy)session.ordinary({respond},false,true);
-function view(){return {configured:Boolean(process.env.OPENAI_API_KEY),busy:!!current,model,effort,route,
+function view(){return {configured:local||Boolean(process.env.OPENAI_API_KEY),local,busy:!!current,model,effort,route,
  turns:book.turns.map(({calls,receipt,jobs,...t})=>t)}}
 async function send(input){
- const t={id:randomUUID(),variant:route,...(direct?{contextEdition:'own-life-v1'}:{}),number:book.turns.length+1,input,at:new Date().toISOString(),gameTime:engine.nowMs,status:'pending',note:'',calls:[]};
+ const t={id:randomUUID(),model,effort,variant:route,...(direct?{contextEdition:'own-life-v1'}:{}),number:book.turns.length+1,input,at:new Date().toISOString(),gameTime:engine.nowMs,status:'pending',note:'',calls:[]};
  current=t;book.turns.push(t);const turnId='talk-'+engine.historySize;
  try{save();
   if(direct){
@@ -76,7 +77,7 @@ const server=http.createServer(async(req,res)=>{
   if(req.method==='GET'){
    if(req.url==='/')return reply(200,html,'text/html; charset=utf-8');
    if(req.url==='/state')return reply(200,view());
-   if(req.url==='/export'){res.setHeader('Content-Disposition','attachment; filename="mio-notebook.json"');const {snapshot,...data}=book;return reply(200,{...data,route,turns:data.turns.map(t=>({variant:baseline,...t}))})}
+   if(req.url==='/export'){res.setHeader('Content-Disposition','attachment; filename="mio-notebook.json"');const {snapshot,...data}=book;return reply(200,{...data,route,activeModel:model,activeEffort:effort,turns:data.turns.map(t=>({model:data.model,effort:data.effort,variant:baseline,...t}))})}
   }
   if(req.method!=='POST'||!['/say','/note'].includes(req.url))return reply(404,{error:'页面不存在'});
   if(req.headers.origin!==origin||req.headers['content-type']!=='application/json')return reply(403,{error:'请从手记页面操作。'});
@@ -88,7 +89,7 @@ const server=http.createServer(async(req,res)=>{
    t.note=text;save();
   }else{
    if(current)return reply(409,{error:'上一轮还没结束。'});
-   if(!process.env.OPENAI_API_KEY)return reply(503,{error:'本机未配置模型连接。'});
+   if(!local&&!process.env.OPENAI_API_KEY)return reply(503,{error:'本机未配置模型连接。'});
    if(!text.trim()||text.length>480)return reply(400,{error:'消息需为 1 至 480 字。'});
    await send(text);
   }
