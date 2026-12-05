@@ -1,0 +1,6 @@
+{"task_id":"BOOT-01","acceptance_id":"AC-01","gate":"engineering","status":"passed","evidence":"research/r-integrated/evidence/boot-01.json","coverage":"A、B、六句诊断、原登记邀约和 29 项审计映射；完整原件和最新主线另详 baseline-lock.json"}
+{"task_id":"BOOT-01","acceptance_id":"AC-28","gate":"engineering","status":"baseline_only","evidence":"research/r-integrated/evidence/boot-01.json","coverage":"B 普通入口读回 8 份本机真实旧试玩档；C 尚未接入"}
+{"task_id":"BOOT-01","acceptance_id":"AC-31","gate":"engineering","status":"partial","evidence":"docs/plans/r-series-2026-12-05/baseline-lock.json","coverage":"A/B 已锁；六句只作诊断，C 尚未冻结"}
+{"task_id":"BOOT-01","acceptance_id":"AC-32","gate":"engineering","status":"partial","evidence":"docs/plans/r-series-2026-12-05/run-manifest.example.json","coverage":"冻结、机会分母和归档模板；未打开任何留出，未跑正式评测"}
+{"task_id":"BOOT-01","acceptance_id":"AC-39","gate":"engineering","status":"not_run","coverage":"本轮新增真实请求为 0；没有新模型原稿或真人记录待上传"}
+{"task_id":"BOOT-01","acceptance_id":"AC-28","gate":"review","status":"partial","evidence":"docs/plans/r-series-2026-12-05/decision-log.md","coverage":"Dot 从冻结 Git 对象复验 19 项；8 份非 Git 原试玩档已在授权空间逐份读回，等待 Dot 使用原件复验。"}

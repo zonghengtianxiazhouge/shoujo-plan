@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "planVersion": "1.0",
+  "branch": "codex/r-series-integration",
+  "baseSha": "7dcba8e19500e06560dc995790d44dc0d766f1c0",
+  "runBudget": { "stage": "local", "networkModelRequests": 0, "newPurchaseOrSubscription": false },
+  "tasks": [
+    {
+      "id": "BOOT-01",
+      "implementation": "implemented",
+      "engineering": "passed",
+      "model": "not_applicable",
+      "human": "not_applicable",
+      "review": "ready",
+      "overall": "review_ready",
+      "evidence_refs": ["research/r-integrated/evidence/boot-01.json", "research/r-integrated/evidence/boot-01-followup.json"],
+      "blocked_by": []
+    }
+  ],
+  "blockers": {}
+}
