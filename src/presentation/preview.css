@@ -53,3 +53,6 @@
 
 .story-author-controls button{align-self:end}
 @media(max-width:650px){.story-preview{place-items:start center}.story-deck{width:100%;height:100cqh}.story-header{top:4%;display:grid;gap:6px}.story-header h1{font-size:19px;margin:.25em 0}.story-author-controls{justify-content:start;gap:5px}.story-select{text-align:left}.story-select select{max-width:36vw;padding:5px}.story-controls>div{gap:3px}.story-controls button{padding:4px 7px}.story-cast-slot{bottom:31%;height:64%;width:48%}.story-cast-slot[data-slot=left]{left:1%}.story-cast-slot[data-slot=right]{right:1%}.story-preview[data-frame=close-left] .story-cast-slot[data-slot=left],.story-preview[data-frame=close-right] .story-cast-slot[data-slot=right]{width:57%;height:76%;bottom:27%}}
+
+/* Only mounted by the isolated native actor fixture. The normal preview remains unchanged. */
+.story-native-actor-layer{position:absolute;inset:0;pointer-events:none}

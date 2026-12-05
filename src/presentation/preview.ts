@@ -4,8 +4,11 @@ import type {ResolvedCommand, ResolvedScene, SceneContentSnapshot} from "./types
 /** Resource resolver is provided by the trusted preview host, not by dialogue data. */
 export type PreviewAssets = (resourceKey: string) => string | undefined;
 export type PreviewCast = {
+  setScene?(scene: ResolvedScene): void;
   setRoster?(actors: SceneContentSnapshot["actors"]): void;
   setSpeaker?(actorId?: string): void;
+  setPaused?(value: boolean): void;
+  setReducedMotion?(value: boolean): void;
   show(cue: Extract<ResolvedCommand, {kind: "stage" | "expression"}>, signal: AbortSignal): void;
   clear(): void;
   dispose?(): void;
@@ -285,6 +288,7 @@ export function mountStoryPreview(root: HTMLElement, scenes: readonly ResolvedSc
     const {contentSnapshot: scene} = scenes[selected]!;
     title = scene.title;
     names = new Map(scene.actors.map(a=>[a.actorId,a.displayName]));
+    cast?.setScene?.(scenes[selected]!);
     cast?.setRoster?.(scene.actors);
     const dialogue = scene.commands.filter(c => c.kind === "line");
     lineCommands = new Map(dialogue.map(c => [c.id,c]));
@@ -302,6 +306,7 @@ export function mountStoryPreview(root: HTMLElement, scenes: readonly ResolvedSc
   function updatePause() {
     const pause = pausedByDialog || document.hidden;
     active?.setPaused(pause);
+    cast?.setPaused?.(pause);
     for (const clip of channelSounds.values()) {
       if (pause) pauseClip(clip); else playClip(clip);
     }
@@ -341,6 +346,7 @@ export function mountStoryPreview(root: HTMLElement, scenes: readonly ResolvedSc
   const signal = actions.signal;
   for (const d of dialogs) d.addEventListener("close",()=>{pausedByDialog=false; updatePause(); restoreFocus?.focus();},{signal});
   root.classList.toggle("story-reduced", reduced.checked);
+  cast?.setReducedMotion?.(reduced.checked);
   branches.addEventListener("change",()=>begin(Number(branches.value)),{signal});
   seek.addEventListener("change",()=>{ if(seek.value) begin(selected,seek.value); },{signal});
   root.addEventListener("click",e=>{
@@ -373,6 +379,7 @@ export function mountStoryPreview(root: HTMLElement, scenes: readonly ResolvedSc
     }
     active?.setOptions({charsPerSecond:Number(speed.value),autoDelayMs:Number(delay.value)});
     root.classList.toggle("story-reduced",reduced.checked);
+    cast?.setReducedMotion?.(reduced.checked);
     root.classList.toggle("story-larger",larger.checked);
   },{signal});
   root.addEventListener("keydown",e=>{
