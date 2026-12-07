@@ -24,8 +24,8 @@ export function createReadingPages(world:PlayerRuntime,view:()=>Observation,navi
     <div id="prose" class="reading-prose"></div>
     </article>
     <aside class="observation-companion" aria-label="此刻的生活">
-      <section class="observation-card"><header>${icon("history")}<h3>最近的足迹</h3></header><ol id="observation-history"></ol><p id="observation-history-empty" class="muted">暂无记录</p></section>
-      <section class="observation-card observation-journal"><header>${icon("memory")}<h3>日记</h3></header><p id="observation-journal-preview"></p><p id="observation-journal-source" class="source-note" hidden></p><button type="button" class="text-button" id="observation-open-diary">翻开日记</button></section>
+      <details class="observation-card"><summary>最近的足迹</summary><ol id="observation-history"></ol><p id="observation-history-empty" class="muted">暂无记录</p></details>
+      <details class="observation-card observation-journal"><summary>日记</summary><p id="observation-journal-preview"></p><p id="observation-journal-source" class="source-note" hidden></p><button type="button" class="text-button" id="observation-open-diary">翻开日记</button></details>
     </aside></div>`;
   const obs=<T extends HTMLElement=HTMLElement>(id:string)=>observe.querySelector<T>("#"+id)!;
   const endCard=element("section","ending-note"),endTitle=element("h2"),endBody=element("p"),endActions=element("div","archive-actions");

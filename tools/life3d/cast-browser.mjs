@@ -1,3 +1,4 @@
+import { chooseQuality, withCameraControls } from "./camera-controls.mjs";
 import assert from "node:assert/strict";
 import {resolve} from "node:path";
 import {pathToFileURL} from "node:url";
@@ -26,7 +27,7 @@ await browserRun(async page=>{
   console.log("Starting browser");
   await page.goto(packed+"?meter");
   await startTown(page);
-  await page.locator('[aria-label="画质"]').selectOption("low");
+  await chooseQuality(page,"low");
   const settle=async (file,place,expected)=>{
     console.log("Loading",place,expected);
     await loadFile(page,file);
@@ -40,13 +41,13 @@ await browserRun(async page=>{
   };
   await settle(classroom,"classroom",files);
   assert.equal(await page.locator("#clock-pause").getAttribute("aria-pressed"),"true");
-  await page.getByRole("button",{name:"同场镜头",exact:true}).click();
+  await withCameraControls(page,()=>page.getByRole("button",{name:"同场镜头",exact:true}).click());
   await page.waitForFunction(()=>window.current?.frame==="cast");
-  assert.equal(await page.getByRole("button",{name:"同场镜头",exact:true}).getAttribute("aria-pressed"),"true");
+  assert.equal(await withCameraControls(page,()=>page.getByRole("button",{name:"同场镜头",exact:true}).getAttribute("aria-pressed")),"true");
   assert.equal(await page.evaluate(()=>window.current.frame),"cast");
   assert.deepEqual(readManualSave(await manualSave(page)).world,readManualSave(classroom).world);
   await settle(privateRoom,"room",[]);
-  assert.ok(await page.locator(".scene-lenses").isHidden());
+  assert.ok(await withCameraControls(page,()=>page.locator(".scene-lenses").isHidden()));
   await settle(room,"room",[]); // Characters cannot retain their previous models onscreen.
   await settle(classroom,"classroom",files);
   await page.locator("[data-mode=text]").click();

@@ -1,3 +1,4 @@
+import { chooseQuality, clickLens, withCameraControls } from "./camera-controls.mjs";
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import {samplesAt} from "./samples.mjs";
@@ -33,7 +34,7 @@ async function renderingProfile(page){
     if(url.includes("life.html"))await startTown(p);
     if(software){
       if(url.includes("studio.html"))await p.locator("#clip option").first().waitFor({state:"attached"});
-      await p.locator('[aria-label="画质"]').selectOption("low");
+      await chooseQuality(p,"low");
     }
   };
 }
@@ -132,11 +133,11 @@ await browserRun(async(page,base,context)=>{
   await go(page,"observe");
   await el("[data-mode=text]").click();
   assert.ok(await el("#text-view").isVisible());assert.ok(!await el("canvas").isVisible());
-  await el("[data-mode='3d']").click();await el("[data-lens=hands]").click();
+  await el("[data-mode='3d']").click();await clickLens(page,"hands");
   const still=await wait(page,{frame:"hands"});
   assert.equal(freeze.time,still.time);assert.equal(freeze.at,still.at);
   assert.equal(await manualSave(page),before);
-  await go(page,"observe");await el("[data-lens=life]").click();
+  await go(page,"observe");await clickLens(page,"life");
   await el("#words").fill("澪，今天过得怎么样？");await el("#words").press("Enter");
   await settings(page,"general");await el("#advance-hour").click();
   await el("#settings-note").filter({hasText:"已推进一小时"}).waitFor();
@@ -144,7 +145,7 @@ await browserRun(async(page,base,context)=>{
   await screenshot("02-conversation");
   const privateShot=await at(73,{action:"shower"});
   assert.equal(privateShot.visible,false);assert.deepEqual(privateShot.props,[]);
-  assert.ok(await el(".scene-lenses").isHidden());
+  assert.ok(await withCameraControls(page,()=>el(".scene-lenses").isHidden()));
   await screenshot("03-privacy");
   const lesson=await at(865,{action:"morning-class",family:"lesson"});
   assert.ok(lesson.peers>=1);await screenshot("07-lesson");
@@ -163,7 +164,7 @@ await browserRun(async(page,base,context)=>{
   assert.deepEqual(friend.partners,["chinatsu"]);await screenshot("13-park");
   const shared=await at(9839,{action:"shared-reading"});
   assert.deepEqual(shared.partners,["shiori"]);await screenshot("14-shared");
-  await el('[aria-label="画质"]').selectOption("low");
+  await chooseQuality(page,"low");
   const low=await wait(page,{files:1});
   const events=await page.evaluate(()=>window.events);
   await page.close();

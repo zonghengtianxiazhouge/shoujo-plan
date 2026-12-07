@@ -9,7 +9,7 @@ import { readManualSave, readRuntimeCache, writeManualSave, writeRuntimeCache } 
 import { readArchive, townArchive } from "../src/player/town-view.ts";
 import { playerEntries } from "../src/player/archive-presentation.ts";
 import { brokenTownSaves, townAfterGoodEnd } from "../tests/fixtures/town-save-cases.ts";
-import { checkpoint, createFixture, downloadText, go, history, loadFile, manualSave, openPower, settings, verifyFrontend } from "./frontend-browser.mjs";
+import { checkpoint, createFixture, downloadText, go, history, loadFile, manualSave, openComposer, openPower, settings, verifyFrontend } from "./frontend-browser.mjs";
 import { verifyPageHost } from "./page-host-browser.mjs";
 import { verifyTownDiscovery } from "./discovery-browser.mjs";
 import { verifyTownOpening } from "./opening-browser.mjs";
@@ -133,7 +133,7 @@ try {
   offline.on("page",page=>page.on("pageerror",e=>errors.push(e.message)));
   await offline.route(/^https?:/,route=>{requests.push(route.request().url());return route.abort();});
   const page=await createFixture(offline);
-  await wait(page,"text-place","澪的公寓");await wait(page,"text-action","预习");
+  await wait(page,"hud-place","澪的公寓");await wait(page,"hud-action","预习");
   assert.match(await id(page,"date").innerText(),/12月6日.*周日/);
   assert.equal(await id(page,"time").innerText(),"18:00");
   assert.equal(await page.locator("[data-mode],#scene-view").count(),0);
@@ -153,20 +153,24 @@ try {
   assert.equal(await id(page,"grant").count(),0);
   await close(page);
   await settings(page,"general");await id(page,"pause-world").click();const original=await manualSave(page);
-  await go(page, "observe");
+  await openComposer(page);
   const greeting = "你好，我想和你说件小事。";
   await id(page,"words").fill(greeting);await id(page,"words").press("Enter");
   await history(page);
   assert.equal(await page.locator("#thread .message-player .message-text").first().textContent(), greeting);
   assert.match(await page.locator("#thread .message-player .message-delivery").first().innerText(), /等待澪有空/);
   await advance(page,"hour");
+  const landed=readManualSave(await manualSave(page));
+  const expectedReply=Object.values(landed.world.attributes["interaction.world"].turns)
+    .find(turn=>turn.actor==="lead"&&turn.input===greeting)?.reply?.text;
+  assert.ok(expectedReply?.trim(),"the hour advance settles a real reply while settings are open");
   await go(page, "observe");
-  const preview = await page.locator("#reply-preview p").innerText();
-  assert.ok(preview.trim());
+  assert.ok(await page.locator("#reply-preview").isHidden(),"returning to observe does not replay an off-screen reply");
+  await openComposer(page);
   assert.ok(await page.locator("#conversation-history .talk-unread").isVisible());
   await history(page);
   assert.equal(await page.locator("#player").getAttribute("data-page"), "observe");
-  assert.equal(await page.locator("#thread .message-mio .message-text").last().textContent(), preview);
+  assert.equal(await page.locator("#thread .message-mio .message-text").last().textContent(), expectedReply);
   assert.ok(!await page.locator(".talk-unread").isVisible());
   for(let n=0;n<6;n++) await advance(page,"day");
   const before=readManualSave(await manualSave(page));
@@ -221,6 +225,7 @@ try {
   await loadFile(page,original);
   await go(page,"observe");
   assert.ok(!(await id(page,"life-ending").isVisible()));
+  await openComposer(page);
   assert.ok(await id(page,"words").isEnabled());
   await loadFile(page,archiveFile,/当前世界没有改变|当前进度已保留/);
   assert.deepEqual(readManualSave(await manualSave(page)),readManualSave(original));
@@ -302,7 +307,7 @@ try {
     await wait(api,ch+"-status","真实模型已连接");
     assert.equal(await id(api,ch+"-key").inputValue(),"");
   }
-  await go(api,"observe");
+  await openComposer(api);
   await id(api,"words").fill("我想分享一件日常小事。");await id(api,"words").press("Enter");
   await advance(api,"hour");
   await history(api);

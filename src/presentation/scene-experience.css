@@ -1,0 +1,16 @@
+/* The daily stage and its HUD remain mounted. The independent G1 director uses
+   the top layer only while a player explicitly watches an authored performance. */
+dialog.scene-performance {inset:0;width:100%;height:100%;max-width:none;max-height:none;border:0;padding:0;margin:0;overflow:hidden;background:#131824;color:#f9f6fb;color-scheme:dark}
+dialog.scene-performance::backdrop{background:#10151a}
+.scene-performance>.story-preview {width:100%;height:100%;grid-template-rows:1fr}
+.scene-performance .story-viewport{grid-row:1}
+.scene-return-observe{position:absolute;z-index:2;top:max(12px,env(safe-area-inset-top));right:max(14px,env(safe-area-inset-right));display:flex;align-items:center;gap:.4em;min-height:40px;border:1px solid #e1dfec66;border-radius:30px;padding:.4rem 1rem;background:#191f32c9;color:#fff;font:500 14px/1.4 system-ui;cursor:pointer}
+.scene-return-observe:focus-visible{outline:3px solid #f9efa4;outline-offset:3px}
+.scene-performance .scene-load{position:absolute;inset:0;display:grid;align-content:center;place-items:center;gap:14px;text-align:center;background:radial-gradient(ellipse at 68% 38%,#3c4656,#161c29 75%);font:15px/1.6 system-ui;color:#f9f7f8;padding:24px}
+.scene-performance .scene-load small{letter-spacing:.16em;color:#c6b6a3}
+.scene-performance .story-subtitle{background:linear-gradient(108deg,#222335ee,#353444e8 70%,#4a4554ed)}
+.scene-performance .story-header{right:22%}
+.scene-performance .story-header small{letter-spacing:.17em}
+.scene-performance .story-loading-badge{position:absolute;bottom:29%;left:50%;transform:translateX(-50%);padding:.4rem .8rem;border-radius:18px;background:#171e2ecc;color:white;font:12px system-ui}
+@media(max-width:550px){.scene-performance .story-subtitle{bottom:17%}.scene-performance .story-controls{bottom:max(20px,env(safe-area-inset-bottom))}.scene-return-observe{font-size:12px;right:8px;top:8px}.scene-performance .story-header small{font-size:10px}}
+.scene-failure{position:absolute;z-index:4;left:50%;bottom:15%;transform:translateX(-50%);border-radius:1rem;background:#263244ed;color:#fff;padding:.65rem 1rem;font:14px/1.4 system-ui;pointer-events:none}

@@ -1,3 +1,4 @@
+import { chooseQuality } from "./camera-controls.mjs";
 import assert from "node:assert/strict";
 import {resolve} from "node:path";
 import {pathToFileURL} from "node:url";
@@ -18,7 +19,7 @@ export async function verifyFileTransfers(pack){
     await page.goto(pathToFileURL(resolve(pack,"打开3D.html")).href+"?meter");
     await startTown(page);
     assert.equal(new URL(page.url()).protocol,"file:");
-    await el('[aria-label="画质"]').selectOption("low");
+    await chooseQuality(page,"low");
     await el("canvas[data-inventory]").waitFor();
     const show=async (file,verifySnapshot=false)=>{
       await loadFile(page,file);

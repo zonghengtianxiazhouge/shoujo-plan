@@ -160,7 +160,9 @@ export async function walkToSchool(page, screenshot) {
   assert.equal(await detail(page).locator("h2").innerText(), "在途中");
   assert.equal(await detail(page).locator(".town-map-detail-body").innerText(), "目的地：高二教室");
   await page.keyboard.press("Escape");
+  await go(page, "observe");
   await page.locator("#clock-pause").click();
+  await go(page, "town");
   const school = place(page, "school");
   await school.focus();
   const focused = await school.elementHandle();
@@ -171,13 +173,16 @@ export async function walkToSchool(page, screenshot) {
   assert.deepEqual(await camera(page), before);
   assert.ok(await focused.evaluate(n => n === document.activeElement), "连续刷新保留键盘焦点");
   assert.equal(Date.parse(await page.locator("#time").getAttribute("datetime")), simulation.nowMs + 6 * MINUTE);
+  await go(page, "observe");
   await page.locator("#clock-pause").click();
+  await go(page, "town");
   await page.clock.runFor(3_000);
   assert.deepEqual(await position(page), midpoint);
   await screenshot(page, "school-walk");
   const saved = await manualSave(page);
-  await go(page, "town");
+  await go(page, "observe");
   await page.locator("#clock-pause").click();
+  await go(page, "town");
   await page.clock.runFor(6_000);
   checkPosition(await position(page), TOWN_SITES.school.point, "路段交界处连续进入校门");
   await page.clock.fastForward(40_000);
@@ -256,7 +261,10 @@ async function touchMap(page, screenshot) {
     await go(page, "diary");
     const center = await visibleCenter(page.locator("#page-diary"));
     await swipe(center.x, center.y);
-    assert.equal(await page.locator("#player").getAttribute("data-page"), "archive", "地图外仍可正常横向翻页");
+    assert.equal(await page.locator("#player").getAttribute("data-page"), "diary", "场景版用明示入口，不把阅读手势误当作翻页");
+    await page.locator('#record-switch button[data-page="archive"]').tap();
+    await page.locator("#page-archive:not([inert])").waitFor();
+    assert.equal(await page.locator("#player").getAttribute("data-page"), "archive", "触屏仍能从日记进入档案");
   } finally { await session.detach(); }
 
   await page.setViewportSize({ width: 320, height: 568 });

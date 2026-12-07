@@ -1,4 +1,4 @@
-import {ScenePlayback} from "./playback.ts";
+import {ScenePlayback, type PlaybackEnd} from "./playback.ts";
 import type {ResolvedCommand, ResolvedScene, SceneContentSnapshot} from "./types.ts";
 
 /** Resource resolver is provided by the trusted preview host, not by dialogue data. */
@@ -64,8 +64,28 @@ const shell = `
 
 export function mountStoryPreview(root: HTMLElement, scenes: readonly ResolvedScene[], asset: PreviewAssets, createCast?: (host: HTMLElement) => PreviewCast) {
   if (!scenes.length || scenes.some(s => s.mode !== "preview")) throw Error("Only isolated preview fixtures may enter this surface");
+  return mountStage(root,scenes,asset,createCast);
+}
+
+/** A game stage reads one already resolved outcome. Author branches/seeking and missed-event replay
+ * don't belong here. It never receives a world, model or storage port. */
+export function mountResolvedStage(root: HTMLElement, scene: ResolvedScene, asset: PreviewAssets,
+  createCast:(host:HTMLElement)=>PreviewCast,onEnd:(reason:PlaybackEnd)=>void) {
+  if(scene.mode==="replay")throw Error("当前观察不播放错过的剧情");
+  return mountStage(root,[scene],asset,createCast,onEnd);
+}
+
+function mountStage(root:HTMLElement,scenes:readonly ResolvedScene[],asset:PreviewAssets,
+  createCast:((host:HTMLElement)=>PreviewCast)|undefined,onEnd?:(reason:PlaybackEnd)=>void) {
   root.classList.add("story-preview");
+  let disposed=false;
   root.innerHTML = shell;
+  if(onEnd){
+    const author=root.querySelector<HTMLElement>(".story-author-controls")!;
+    author.hidden=true; author.inert=true;root.dataset.storySurface="player";
+    root.querySelector(".story-header small")!.textContent=scenes[0]!.mode==="preview"?"剧情试演　/　独立样例":"剧情";
+    root.querySelector('[data-part="skipDialog"] p')!.textContent="跳过这段演出，回到观察。不会改变已经发生的事。";
+  }
   const get = <T extends Element>(selector: string) => root.querySelector<T>(selector)!;
   const part = <T extends HTMLElement>(name: string) => get<T>(`[data-part="${name}"]`);
   const btn = (name: string) => get<HTMLButtonElement>(`[data-act="${name}"]`);
@@ -91,9 +111,10 @@ export function mountStoryPreview(root: HTMLElement, scenes: readonly ResolvedSc
   const reduced = part<HTMLInputElement>("reduced");
   const larger = part<HTMLInputElement>("larger");
   reduced.checked = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  let volume = 0, lastAnnounced = "", restoreFocus: HTMLElement | null = null;
+  if(onEnd)sound.value="0.35";
+  let volume = Number(sound.value), lastAnnounced = "", restoreFocus: HTMLElement | null = null;
   let shownLineId = "";
-  let pausedByDialog = false, activatedAudio = false, activeFrame = 0, last = 0, stageCounter = 0, cgCounter = 0;
+  let pausedByDialog = false, activatedAudio = !!onEnd && navigator.userActivation.isActive, activeFrame = 0, last = 0, stageCounter = 0, cgCounter = 0;
   let currentCG: HTMLImageElement | undefined;
   const cgFades = new Set<Animation>();
   let active: ScenePlayback<ResolvedCommand> | undefined;
@@ -301,6 +322,8 @@ export function mountStoryPreview(root: HTMLElement, scenes: readonly ResolvedSc
       clear() { clearAudio(); stopTransitions(); },
       diagnostic() { notice("有演出素材暂不可用，仍可阅读。"); },
     }, { charsPerSecond: Number(speed.value), autoDelayMs: Number(delay.value) });
+    const instance=active;
+    if(onEnd)void instance.completion.then(reason=>{if(!disposed && active===instance)onEnd(reason);});
     active.start(lineId); updatePause(); repaint();
   }
   function updatePause() {
@@ -347,15 +370,18 @@ export function mountStoryPreview(root: HTMLElement, scenes: readonly ResolvedSc
   for (const d of dialogs) d.addEventListener("close",()=>{pausedByDialog=false; updatePause(); restoreFocus?.focus();},{signal});
   root.classList.toggle("story-reduced", reduced.checked);
   cast?.setReducedMotion?.(reduced.checked);
-  branches.addEventListener("change",()=>begin(Number(branches.value)),{signal});
-  seek.addEventListener("change",()=>{ if(seek.value) begin(selected,seek.value); },{signal});
+  branches.addEventListener("change",()=>{if(!onEnd)begin(Number(branches.value));},{signal});
+  seek.addEventListener("change",()=>{ if(!onEnd && seek.value) begin(selected,seek.value); },{signal});
   root.addEventListener("click",e=>{
-    activatedAudio = true;
+    if(!activatedAudio){
+      activatedAudio=true;
+      for(const [channel,{key,signal:s}] of music)if(!channelSounds.has(channel))playAudio(key,channel,s,0);
+    }
     const t=e.target;
     const b=t instanceof Element ? t.closest<HTMLButtonElement>("button[data-act]") : null;
     switch(b?.dataset.act) {
       case "next": active?.advance(); break;
-      case "restart": begin(selected); break;
+      case "restart": if(!onEnd)begin(selected); break;
       case "auto": active?.setAuto(!active.snapshot.auto); break;
       case "history": readHistory(); break;
       case "skip": open(part<HTMLDialogElement>("skipDialog")); break;
@@ -405,5 +431,5 @@ export function mountStoryPreview(root: HTMLElement, scenes: readonly ResolvedSc
   };
   root.tabIndex=0; begin(0); activeFrame=requestAnimationFrame(frame);
   root.focus({preventScroll:true});
-  return { dispose(){actions.abort(); cancelAnimationFrame(activeFrame); active?.stop(); stopTransitions(); cast?.dispose?.(); root.replaceChildren();} };
+  return { dispose(){if(disposed)return;disposed=true;actions.abort(); cancelAnimationFrame(activeFrame); active?.stop(); stopTransitions(); cast?.dispose?.(); root.replaceChildren();} };
 }

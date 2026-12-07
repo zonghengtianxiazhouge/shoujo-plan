@@ -1,3 +1,4 @@
+import { chooseQuality, toggleFullscreen } from "./camera-controls.mjs";
 import assert from "node:assert/strict";
 import {browserRun} from "./harness.mjs";
 import {go,settings,loadFile} from "../frontend-browser.mjs";
@@ -14,7 +15,7 @@ await browserRun(async p=>{
   await p.clock.install();await p.clock.pauseAt(new Date(Date.now()+1000));
   await p.goto(new URL("../../dist/少女计划/打开3D.html",import.meta.url).href+"?meter");
   const start=p.getByRole("button",{name:"开始",exact:true});if(await start.isVisible())await start.click();
-  await p.locator('[aria-label="画质"]').selectOption("low");await p.locator("canvas[data-inventory]").waitFor();
+  await chooseQuality(p,"low");await p.locator("canvas[data-inventory]").waitFor();
   for(let i=0;i<100&&!await p.evaluate(()=>!!window.current);i++){await p.clock.fastForward(17);await p.waitForTimeout(50);}
   assert.equal(await p.evaluate(()=>window.current?.place),"room");
   const inspect=p.locator("#inspect-observation"),summary=inspect.locator(":scope>summary");
@@ -22,9 +23,9 @@ await browserRun(async p=>{
   await settings(p,"general");await p.locator("#transparent-mode").check();await go(p,"observe");
   await summary.press("Enter");await p.locator("#inspector-person").selectOption("rina");
   await p.locator('button[data-mode="text"]').click();assert.equal(await p.locator("#inspector-person").inputValue(),"rina");
-  await p.locator("[data-mode=\"3d\"]").click();await p.locator("#scene-zoom").click();
-  await p.waitForFunction(()=>document.fullscreenElement?.id==="page-observe",undefined,{polling:100});
-  assert.ok(await summary.isVisible());await p.locator("#scene-zoom").click();
+  await p.locator("[data-mode=\"3d\"]").click();await toggleFullscreen(p);
+  await p.waitForFunction(()=>document.fullscreenElement?.id==="player",undefined,{polling:100});
+  assert.ok(await summary.isVisible());await toggleFullscreen(p);
   await settings(p,"general");await p.locator("#transparent-mode").uncheck();
   assert.equal(await p.locator("#inspector-person").count(),0);
   await loadFile(p,await readFile(source,"utf8"));

@@ -1,3 +1,5 @@
+import sceneCatalog from "../src/presentation/samples/after-school.catalog.json" with {type:"json"};
+import { dirname } from "node:path";
 import { playerCSS } from "./player-theme.mjs";
 import { createHash } from "node:crypto";
 import { cp, mkdir, readFile, writeFile } from "node:fs/promises";
@@ -31,7 +33,7 @@ for (const [entry, page, target] of [
   let shell=await read(page), style=css;
   if (target==="dist/life.html") {
     // Only the WebGL edition decodes embedded GLB textures via Blob URLs.
-    shell=shell.replace("img-src data:", "img-src blob: data:").replace("connect-src 'self'", "connect-src blob: 'self'");
+    shell=shell.replace("img-src data:", "img-src blob: data:; media-src blob:").replace("connect-src 'self'", "connect-src blob: 'self'");
     style+="\n"+await read("../src/life3d/view.css");
   }
   const html=shell.replace("/* INLINE_STYLE */", () => style)
@@ -45,5 +47,9 @@ if (life) {
   await cp("src/life3d/cast-inspector.html","dist/cast.html");
   await cp("src/life3d/cast-inspector.css","dist/stage.css");
   await cp("assets/life3d","dist/life3d",{recursive:true});
+  for(const {key} of sceneCatalog.assets)if(key.startsWith("content/")){
+    await mkdir(dirname("dist/"+key),{recursive:true});
+    await cp("assets/game-content/"+key.slice(8),"dist/"+key);
+  }
   await cp("node_modules/three/LICENSE","dist/life3d/Three-LICENSE.txt");
 }

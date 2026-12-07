@@ -1,0 +1,77 @@
+{
+  "schemaVersion": 1,
+  "assetsRevision": "g1-public-stage-v1",
+  "assets": [
+    {
+      "key": "life3d/mio.glb",
+      "purpose": "actor",
+      "actorId": "mio",
+      "sha256": "4982526c3605001dbf3777b1b138ae5338d1ddd78f8ae6c8168294ffae54cf0a",
+      "sizeBytes": 22726420
+    },
+    {
+      "key": "life3d/characters/rina/rigged.glb",
+      "purpose": "actor",
+      "actorId": "rina",
+      "sha256": "598b54653f886bd0aaee9937207ae4025266b5460c3d5fefade20d491ecdddfc",
+      "sizeBytes": 8088816
+    },
+    {
+      "key": "content/backgrounds/after-school.webp",
+      "purpose": "background",
+      "sha256": "2a945b50f906989f6a3ed41d263a385506681103e51631b8bcce141b9e537907",
+      "sizeBytes": 108206
+    },
+    {
+      "key": "content/cg/after-school-worksheet.webp",
+      "purpose": "cg",
+      "sha256": "8b81f9bba02c243f06e577310b87e1447dd44ab69fedf2d998c85ba7beecc4ac",
+      "sizeBytes": 76572
+    },
+    {
+      "key": "content/bgm/after-school.ogg",
+      "purpose": "bgm",
+      "sha256": "bcb8dc7949a27b71c2266d45e6ec492d9d698eb8711fbb9d6feeda4d09ece682",
+      "sizeBytes": 48680
+    },
+    {
+      "key": "content/sound/after-school-paper.ogg",
+      "purpose": "sfx",
+      "sha256": "101ee2e8ce814be08d2988b34277cf43a9caad65d4f245dd3ba67571819a73ad",
+      "sizeBytes": 7181
+    }
+  ],
+  "actors": [
+    {
+      "actorId": "mio",
+      "displayName": "朝仓澪",
+      "appearanceKey": "life3d/mio.glb",
+      "renderer": "gltf",
+      "expressions": [
+        "neutral",
+        "worried",
+        "relieved"
+      ],
+      "motions": [
+        "listen",
+        "small_nod",
+        "explain_small"
+      ],
+      "relatedKeys": []
+    },
+    {
+      "actorId": "rina",
+      "displayName": "水野莉奈",
+      "appearanceKey": "life3d/characters/rina/rigged.glb",
+      "renderer": "gltf",
+      "expressions": [
+        "neutral"
+      ],
+      "motions": [
+        "idle",
+        "explain_small"
+      ],
+      "relatedKeys": []
+    }
+  ]
+}

@@ -1,3 +1,4 @@
+import { chooseQuality } from "../../tools/life3d/camera-controls.mjs";
 import assert from "node:assert/strict";
 import {createHash,randomUUID} from "node:crypto";
 import {writeFile,readFile} from "node:fs/promises";
@@ -147,7 +148,7 @@ export async function initializeBenchmarkFixture(app,opts,fx,tmp) {
   await p.reload({waitUntil:"domcontentloaded"});
   await p.locator("#page-heading").waitFor();
   assert.equal(await p.locator("#town-start").isVisible(),false,"Town did not restore the seeded runtime");
-  await p.locator('[aria-label="画质"]').selectOption(opts.quality);
+  await chooseQuality(p,opts.quality);
   // Wait for the first painted frame of the real 3D scene, not the loading label.
   await p.waitForFunction(({at,rate,scene})=>{
     const f=window.g0Bench?.last;

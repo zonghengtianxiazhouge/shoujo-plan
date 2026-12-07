@@ -2,6 +2,8 @@ import { Mesh, PCFShadowMap, PlaneGeometry, Scene, ShaderMaterial, WebGLRenderer
 import { inventory, loadCatalog, loadMio, PlaceCache, release } from "./assets.ts";
 import { replyReactionKey } from "./reply-reaction.ts";
 import { Lens } from "./camera.ts";
+import { CameraBarriers } from "./camera-barriers.ts";
+import { ObservationCamera } from "./observation-camera.ts";
 import { familyOf, type Anchor, type Clips, type Locations } from "./catalog.ts";
 import { frameCast } from "./cast-shot.ts";
 import { Company } from "./company.ts";
@@ -49,6 +51,8 @@ export async function createStage(canvas:HTMLCanvasElement){
 // All inputs are detached public projections. No runtime, command, clock or save port.
 export class LifeStage {
   readonly lens=new Lens();
+  readonly observerCamera=new ObservationCamera();
+  private barriers=new CameraBarriers();
   readonly playback:Playback;
   private scene=new Scene();
   private lights=new LightRig(this.scene);
@@ -105,10 +109,16 @@ export class LifeStage {
     this.cache.trim(high?3:1);
   }
   reset(){
-    this.playback.reset();this.mio.reset();this.company.reset();this.castView=false;
+    this.playback.reset();this.mio.reset();this.company.reset();this.castView=false;this.observerCamera.reset();
     this.cut=true;this.seconds=0;
   }
   clearReply(){this.mio.clearReaction();}
+  storyFocus(active:boolean){
+    const moved=this.observerCamera.setStoryFocus(active);
+    const current=this.observation;
+    if(moved && active && this.reactionKey && this.ready && current && !current.shot.private)
+      this.mio.react(this.seconds);
+  }
   seek(seconds:number){
     this.playback.seek(seconds);this.seconds=seconds;this.scrub=true;
   }
@@ -128,6 +138,7 @@ export class LifeStage {
     this.observation=v;
     if(this.playback.update(v))this.scrub=true;
     const shot=this.playback.current, place=this.locations[shot.place]!;
+    this.observerCamera.guard(shot.private);
     const key=replyReactionKey(v.town,v.paused,shot.private);
     if(this.reactionKey!==key)this.mio.clearReaction();
     this.reactionKey=key;
@@ -145,7 +156,7 @@ export class LifeStage {
     const flight=pending.then(model=>{
       if(this.wanted!==file || this.loading!==flight)return;
       this.model?.removeFromParent();
-      this.model=model;this.scene.add(model);
+      this.model=model;this.scene.add(model);this.barriers.bind(model,place.indoors);
       this.removeMirrors();
       if(shot.place==="rina-home"){
         const mirror=this.mirror=new Reflector(new PlaneGeometry(.645,.893),
@@ -193,8 +204,8 @@ export class LifeStage {
       this.renderer.setDrawingBufferSize(w,h,this.high?Math.min(1.6,devicePixelRatio,1440/h):Math.min(.72,720/h));
       this.lens.camera.aspect=w/h;
     }
-    const delta=v.paused?0:dt;
-    this.seconds+=delta;
+    const delta=v.paused||v.presentationHeld?0:dt;
+    this.seconds+=v.paused?0:dt;
     const {shot,clip,elapsed,seconds,ink,glance}=this.playback.advance(delta);
     const family=familyOf(clip);
     // A transition can still be displaying the old seat/bed even after the public action changes.
@@ -255,13 +266,21 @@ export class LifeStage {
       }else this.steam.position.fromArray(kettle!);
       this.steam.material.uniforms.clock!.value=this.seconds;
     }
-    let frame:string=this.lens.set(anchor,this.mio,clip,meta,dt,cut || reduced);
+    let frame:string=this.lens.set(anchor,this.mio,clip,meta,dt,cut || reduced,
+      this.observerCamera.storyFocus?"life":this.lens.framing);
     let focusDistance=this.lens.distance;
-    if(this.castView && !shot.private){
+    if(this.castView && !shot.private && this.observerCamera.mode==="auto" && !this.observerCamera.storyFocus){
       const distance=frameCast(this.lens.camera,[actor,...this.company.castRoots()],shot.place==="classroom");
       if(distance){frame="cast";focusDistance=distance;}
     }
-    const cam=this.lens.camera.position;
+    const camera=this.observerCamera.update(this.lens.camera,focusDistance,shot.place,
+      this.locations[shot.place]!.indoors,anchor.position[1],shot.private,dt,cut,reduced,this.barriers.canTravel);
+    focusDistance=this.observerCamera.distance;
+    if(!shot.private){
+      if(this.observerCamera.storyFocus)frame="story";
+      else if(this.observerCamera.mode!=="auto")frame=this.observerCamera.mode;
+    }
+    const cam=camera.position;
     if(!shot.private){
       const toward=Math.atan2(cam.x-actor.position.x,cam.z-actor.position.z)-actor.rotation.y;
       const turn=Math.max(-.49,Math.min(.49,Math.atan2(Math.sin(toward),Math.cos(toward))));
@@ -278,16 +297,18 @@ export class LifeStage {
     if(this.mirror)this.mirror.visible=hdr && shot.anchor==="vanity";
     if(hdr){
       this.finish??=new Finish();
-      this.finish.draw(this.renderer,this.scene,this.lens.camera,focusDistance);
-    }else this.renderer.render(this.scene,this.lens.camera);
+      this.finish.draw(this.renderer,this.scene,camera,focusDistance);
+    }else this.renderer.render(this.scene,camera);
     if(this.meter){
       const {render,memory}=this.renderer.info;
       canvas.dispatchEvent(new CustomEvent("life-frame",{detail:{
         place:shot.place,anchor:shot.anchor,clip,family,elapsed,at:seconds,frame,visible:actor.visible,
+        camera:{mode:shot.private?"privacy":this.observerCamera.mode,eye:cam.toArray(),rotation:camera.quaternion.toArray(),
+          fov:camera.fov,aspect:camera.aspect,focusDistance},
         ink:shot.private?[]:this.mio.visibleInk(),
         action:town.action?.id,serial:town.action?.serial,progress:town.action?.progress,
         peers:this.company.group.children.length,castAssets:this.company.castAssets,partners:town.action?.partners,
-        position:actor.position.toArray(),time:v.time,rain:v.weather==="rain",rate:v.rate,paused:v.paused,
+        position:shot.private?null:actor.position.toArray(),time:v.time,rain:v.weather==="rain",rate:v.rate,paused:v.paused,
         drawCalls:render.calls,triangles:render.triangles,textures:memory.textures,geometries:memory.geometries,
         files:this.cache.count,props:shot.private?[]:this.mio.visibleProps(),
       }}));

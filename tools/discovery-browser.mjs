@@ -4,7 +4,7 @@ import { chromium } from "playwright-core";
 import { officialTown } from "../src/app/town-session.ts";
 import { DAY_MS } from "../src/core/clock.ts";
 import { readManualSave, readRuntimeCache, writeManualSave } from "../src/storage/schemas.ts";
-import { checkpoint,go,loadFile,manualSave,openPower,settings,startTown } from "./frontend-browser.mjs";
+import { checkpoint,go,loadFile,manualSave,openComposer,openPower,settings,startTown } from "./frontend-browser.mjs";
 
 const browserEntry = new URL("../dist/index.html",import.meta.url).href;
 const testTimeout=15_000;
@@ -71,15 +71,12 @@ export async function verifyTownDiscovery(browser) {
   };
   await run(async page=>{
     assert.equal(await hint(page).innerText(),"看看她正在做什么。");
-    // Drag through the hidden items; the next available route is settings, not a locked-page preview.
-    const available=await page.locator('nav button[data-page]:not([hidden]):not([data-page="observe"])').first().getAttribute("data-page");
-    const rect=await page.locator("#page-host").boundingBox();
-    await page.mouse.move(rect.x+rect.width*.93,rect.y+rect.height*.83);
-    await page.mouse.down();
-    await page.mouse.move(rect.x+rect.width*.25,rect.y+rect.height*.83,{steps:9});
-    await page.mouse.up();
-    assert.equal(await page.locator("#player").getAttribute("data-page"),available);
-    await go(page,"observe");
+    // Scene input must not swipe into any undiscovered page; the public Settings button still works.
+    const rect=await page.locator("#page-observe").boundingBox();
+    await page.mouse.move(rect.x+rect.width*.90,rect.y+rect.height*.80);await page.mouse.down();
+    await page.mouse.move(rect.x+rect.width*.25,rect.y+rect.height*.80,{steps:9});await page.mouse.up();
+    assert.equal(await page.locator("#player").getAttribute("data-page"),"observe");
+    await go(page,"settings");assert.ok(!await nav(page,"town").isVisible());await openComposer(page);
     const words=page.locator("#words"),text="你好，我就在这里。";
     await words.fill(text);
     await words.press("Enter");
@@ -87,7 +84,7 @@ export async function verifyTownDiscovery(browser) {
     await hint(page).filter({hasText:"看看她生活的地方。"}).waitFor();
     assert.ok(!await nav(page,"diary").isVisible());
     assert.ok(!await power(page).isVisible());
-    assert.ok(!await page.locator("#reply-preview").isVisible(),"不必等澪回复就有地图");
+    assert.equal(await page.locator("#reply-preview strong").textContent(),"你","自己的原话已送达，地图不必等澪回复");
     // This part checks restoration of committed progress, not the live unlock above.
     await waitForCommittedTurn(page,text);
     await page.reload();
@@ -105,7 +102,8 @@ export async function verifyTownDiscovery(browser) {
     assert.ok(!await hint(page).isVisible());
     assert.ok(!await nav(page,"town").isVisible(),"跳过与刷新不提前开放地图");
     await advance(page,"day");
-    for (const name of ["town","diary","archive"]) assert.ok(await nav(page,name).isVisible());
+    for (const name of ["town","diary"]) assert.ok(await nav(page,name).isVisible());
+    await go(page,"diary");assert.ok(await nav(page,"archive").isVisible());await go(page,"observe");
     assert.ok(await power(page).isVisible());
     const unlocked=await newPowerState(page);
     await openPower(page);
@@ -131,7 +129,8 @@ export async function verifyTownDiscovery(browser) {
     assert.ok(!await page.locator(".town-discovery-power").isVisible(),"刷新不能重报旧的权限");
     const old=officialTown().start();old.setPaused(true);
     await loadFile(page,writeManualSave(old.snapshot()),/已回到存档|读档成功/);
-    for (const name of ["town","diary","archive"]) assert.ok(await nav(page,name).isVisible(),"旧档保留既有导航");
+    for (const name of ["town","diary"]) assert.ok(await nav(page,name).isVisible(),"旧档保留既有导航");
+    await go(page,"diary");assert.ok(await nav(page,"archive").isVisible(),"旧档保留档案");await go(page,"observe");
     await openPower(page);
     assert.ok(!await page.locator("#wish-text").isVisible(),"旧档也需真实授权才能输入神谕");
     assert.ok(!await page.locator("#give-coins").isEnabled());
@@ -149,7 +148,7 @@ export async function verifyTownDiscovery(browser) {
     await openPower(page);
     assert.equal(await page.locator("#wish-text").isVisible(),unlocked.includes("oracle"));
   },{width:320,height:568});
-  console.log("循序发现 Chromium（桌面和 320px）：可跳过提示、真实发言前后、沉默跨日、可用菜单滑动、首次实际权限、旧档及刷新，不调用模型。");
+  console.log("循序发现 Chromium（桌面和 320px）：可跳过提示、真实发言前后、沉默跨日、观察手势不误开锁定菜单、首次实际权限、旧档及刷新，不调用模型。");
 }
 if(import.meta.main) {
   const browser=await chromium.launch({executablePath:process.env.BROWSER_EXECUTABLE});

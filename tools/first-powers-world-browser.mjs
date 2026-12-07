@@ -1,3 +1,4 @@
+import { chooseQuality } from "./life3d/camera-controls.mjs";
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { chromium } from "playwright-core";
@@ -36,7 +37,7 @@ async function play(kind) {
   if(kind==="3d"){
     await page.locator("#life-canvas").waitFor();
     const quality=page.locator('select[aria-label="画质"]');
-    if(await quality.count())await quality.selectOption("low");
+    if(await quality.count())await chooseQuality(page,"low");
     await page.locator("#scene-action").filter({hasText:/./}).waitFor();
     await page.locator(".scene-notice").waitFor({state:"hidden",timeout:60_000});
     assert.equal(await page.locator("#life-canvas").evaluate(canvas=>!!canvas.getContext("webgl2")),true);

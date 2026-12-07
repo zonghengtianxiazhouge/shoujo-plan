@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { chromium } from "playwright-core";
-import { checkpoint, createFixture, go, history, loadFile, manualSave, settings } from "./frontend-browser.mjs";
+import { checkpoint, createFixture, go, history, openComposer, loadFile, manualSave, settings } from "./frontend-browser.mjs";
 import { interactionMock } from "../src/model/interaction-mock.ts";
 
 const hidden=process.argv.includes("--hidden");
@@ -89,7 +89,7 @@ try{
     assert.deepEqual(probes.sort(),["fixture-express","fixture-understand"]);
     const play=async (state,sentence)=>{
       turnCase=state;
-      await go(page,"observe");
+      await openComposer(page);
       await id("words").fill(sentence);await id("words").press("Enter");
       await page.waitForFunction(()=>!document.querySelector("#words").value);
       await settings(page,"general");

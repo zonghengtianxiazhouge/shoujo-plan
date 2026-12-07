@@ -22,7 +22,7 @@ export class Lens {
   private lastPoint=new Vector3();
   get distance(){return this.camera.position.distanceTo(this.focus);}
 
-  set(anchor:Anchor,mio:Mio,id:string,meta:Clip|undefined,dt:number,cut:boolean){
+  set(anchor:Anchor,mio:Mio,id:string,meta:Clip|undefined,dt:number,cut:boolean,framing:Framing=this.framing){
     const clip=familyOf(id),posture=meta?.posture;
     // Character space faces +Z; her own right is -X.
     const propSide=id==="lesson__prop"?-1:id==="lesson__prop_left"?1:0;
@@ -30,7 +30,7 @@ export class Lens {
     const camera=this.camera, m=Math.max(0,1-camera.aspect);
     const local=(x:number,h:number,z:number)=>this.offset.set(x,h,z).applyAxisAngle(y,yaw).add(point);
     const kind=clip==="" || posture==="transition" ? "life" :
-      this.framing==="hands" && !hands.has(clip) ? "life" : this.framing;
+      framing==="hands" && !hands.has(clip) ? "life" : framing;
     let fov=anchor.fov;
     this.offset.copy(point).sub(this.centre.fromArray(anchor.position));
     this.eye.fromArray(anchor.camera).add(this.offset);
@@ -117,7 +117,7 @@ export class Lens {
       }
       fov=38+30*m;
     }
-    if(this.orbit || this.zoom!==1)
+    if(clip && (this.orbit || this.zoom!==1))
       this.eye.sub(this.target).applyAxisAngle(y,this.orbit).multiplyScalar(this.zoom).add(this.target);
     const alpha=cut?1:1-Math.exp(-dt*(kind==="life"&&posture==="sit"?3.4:10));
     // Tracking at fixed relative offset avoids velocity-dependent framing lag.

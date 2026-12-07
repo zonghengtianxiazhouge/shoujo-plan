@@ -1,3 +1,4 @@
+import { chooseQuality } from "./life3d/camera-controls.mjs";
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
@@ -10,7 +11,7 @@ import { checkpoint, loadFile, manualSave, settings } from "./frontend-browser.m
 const text = new URL("../dist/index.html", import.meta.url).href;
 const now = new Date("2026-12-20T06:00:00Z");
 const welcome = page => page.locator(".town-opening-card");
-const place = page => page.locator("#page-observe #text-place");
+const place = page => page.locator("#hud-place");
 const start = page => page.getByRole("button", { name: "开始", exact: true });
 const worldClock = async page => Date.parse(await page.locator("#time").getAttribute("datetime"));
 const output = "artifacts/opening";
@@ -66,7 +67,7 @@ export async function verifyTownOpening(browser, {file3d, screenshots=false}={})
       assert.equal(await worldClock(page),initial);
       assert.ok(await page.locator("#page-heading").evaluate(el=>document.activeElement===el));
       if (label==="3d") {
-        await page.locator('[aria-label="画质"]').selectOption("low");
+        await chooseQuality(page,"low");
         await page.locator("canvas[data-inventory]").waitFor();
       }
       await page.locator("#clock-pause").click();

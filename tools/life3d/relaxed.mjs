@@ -1,3 +1,4 @@
+import { clickLens } from "./camera-controls.mjs";
 // Find the first matching moment on the unmodified game's own timeline.
 // No forced action, mood or edited save. Load that moment in the formal player.
 import assert from "node:assert/strict";
@@ -35,7 +36,7 @@ export async function relaxed(page,take=(_name,run)=>run()){
   const samples=snapshots(),records=[];
   for(const clip of poses){
     const {id,minutes,save}=samples.get(clip);
-    const lens=name=>page.locator("[data-lens="+name+"]").click();
+    const lens=name=>clickLens(page,name);
     await loadFile(page,save);await page.evaluate(()=>window.current=null);await go(page,"observe");
     await lens("life");
     const start=await wait(page,{action:id,clip});

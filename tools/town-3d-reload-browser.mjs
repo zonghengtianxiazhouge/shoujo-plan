@@ -1,3 +1,4 @@
+import { chooseQuality } from "./life3d/camera-controls.mjs";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { once } from "node:events";
@@ -32,7 +33,7 @@ try{
   await page.locator(".scene-notice button").click();
   await page.locator("#text-view").waitFor();
   await page.locator('[data-mode="3d"]').click();
-  await page.locator('select[aria-label="画质"]').selectOption("low");
+  await chooseQuality(page,"low");
   await page.locator(".scene-notice").waitFor({state:"hidden",timeout:60_000});
   assert.equal(roomRequests,2);
   assert.equal(await page.locator("#life-canvas").evaluate(canvas=>!!canvas.getContext("webgl2")),true);

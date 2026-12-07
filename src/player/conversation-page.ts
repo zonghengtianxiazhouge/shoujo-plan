@@ -32,6 +32,14 @@ export function sceneConversation(world:PlayerRuntime,scene:HTMLElement,footer:H
   const jump=log.querySelector<HTMLButtonElement>(".new-reply-button")!,empty=log.querySelector<HTMLElement>("#talk-empty")!;
   let previous:Turns|undefined,known=new Set<string>(),bubbleText="",sending=false,owner="",suppress=false;
   let rendered:Turns|undefined,disabledLast=false;
+  let inputIds=new Set<string>(),bubbleSpeaker:"你"|"澪"="澪",bubbleUntil=0;
+  function showBubble(speaker:"你"|"澪",text:string){
+    bubbleSpeaker=speaker;bubbleText=text;
+    // Only presentation time; never advance simulation or replay old speech on return.
+    bubbleUntil=performance.now()+Math.min(16000,Math.max(5500,text.length*155));
+    setText(bubble.querySelector("strong")!,speaker);
+    bubble.dataset.speaker=speaker==="你"?"player":"mio";
+  }
   const nodes=new Map<string,HTMLElement>();
   const modelTraces=new Map<string,ReturnType<typeof createTurnModelDiagnostics>>();
   let traceVersion=-1, activeTrace:ModelDiagnostics|undefined, unsubscribeTrace:()=>void=()=>{};
@@ -44,8 +52,8 @@ export function sceneConversation(world:PlayerRuntime,scene:HTMLElement,footer:H
   const bottom=()=>{scroll.scrollTop=scroll.scrollHeight;jump.hidden=true;};
   const atBottom=()=>scroll.scrollHeight-scroll.scrollTop-scroll.clientHeight<48;
   const setUnread=(v:boolean)=>{dot.hidden=!v;openButton.setAttribute("aria-label",v?"交流记录，有新回复":"交流记录");};
-  function dismiss(){bubbleText="";setText(bubble.querySelector("p")!,"");bubble.hidden=true;setUnread(false);}
-  bubble.querySelector("button")!.onclick=()=>{dismiss();openButton.focus({preventScroll:true});};
+  function dismiss(){bubbleText="";bubbleUntil=0;setText(bubble.querySelector("p")!,"");bubble.hidden=true;setUnread(false);}
+  bubble.querySelector("button")!.onclick=()=>{dismiss();(footer.hidden?document.getElementById("scene-talk-toggle"):openButton)?.focus({preventScroll:true});};
   openButton.onclick=()=>{if(log.open)return;dismiss();log.showModal();rendered=undefined;renderLog(world.game!.journal().conversation);bottom();};
   log.querySelector<HTMLButtonElement>("#conversation-close")!.onclick=()=>log.close();
   jump.onclick=bottom;scroll.onscroll=()=>{if(atBottom())jump.hidden=true;};
@@ -129,19 +137,25 @@ export function sceneConversation(world:PlayerRuntime,scene:HTMLElement,footer:H
     const turns=world.game!.journal().conversation;
     if(world.catchingUp||document.hidden)suppress=true;
     const quiet=suppress;
-    let fresh:Turns[number]|undefined;
+    let fresh:Turns[number]|undefined,freshInput:Turns[number]|undefined;
     if(turns!==previous){
-      const ids=new Set<string>();
-      for(const t of turns)if(t.reply){ids.add(t.id);if(previous&&!quiet&&!known.has(t.id)&&(!fresh||t.reply.at>=fresh.reply!.at))fresh=t;}
-      previous=turns;known=ids;
+      const ids=new Set<string>(),inputs=new Set<string>();
+      for(const t of turns){
+        if(t.input!==null){inputs.add(t.id);if(previous&&!quiet&&!inputIds.has(t.id)&&(!freshInput||t.at>=freshInput.at))freshInput=t;}
+        if(t.reply){ids.add(t.id);if(previous&&!quiet&&!known.has(t.id)&&(!fresh||t.reply.at>=fresh.reply!.at))fresh=t;}
+      }
+      previous=turns;known=ids;inputIds=inputs;
     }
+    if(active&&!log.open&&freshInput?.input)showBubble("你",freshInput.input);
     if(fresh?.reply){
       if(log.open){if(!atBottom())jump.hidden=false;}
-      else{bubbleText=fresh.reply.text;setUnread(true);}
-      setText(announce,"澪："+fresh.reply.text);
+      else{if(active)showBubble("澪",fresh.reply.text);setUnread(true);}
+      if(active)setText(announce,"澪："+fresh.reply.text);
     }
     if(!world.catchingUp&&!document.hidden)suppress=false;
-    bubble.hidden=!bubbleText||!active||log.open||world.catchingUp;setText(bubble.querySelector("p")!,bubbleText);
+    if(!active||log.open||world.catchingUp||(bubbleUntil&&performance.now()>=bubbleUntil&&!bubble.matches(":hover,:focus-within"))){bubbleText="";bubbleUntil=0;}
+    bubble.setAttribute("aria-label",bubbleSpeaker+"的发言");
+    bubble.hidden=!bubbleText;setText(bubble.querySelector("p")!,bubbleText);
     if(owner&&!sending){const t=turns.find(t=>t.id===owner);setText(status,t?.delivery??"");}
     input.disabled=send.disabled=sending||disabled();resend.disabled=input.disabled;
     setText(send.querySelector("span")!,sending?"发送中":"发送");
@@ -149,7 +163,7 @@ export function sceneConversation(world:PlayerRuntime,scene:HTMLElement,footer:H
     return active&&!log.open&&!quiet?fresh?.reply?.at:undefined;
   }
   return {refresh,reset(){
-    previous=rendered=undefined;known.clear();dismiss();suppress=false;owner="";resend.hidden=true;
+    previous=rendered=undefined;known.clear();inputIds.clear();dismiss();suppress=false;owner="";resend.hidden=true;
     setText(status,"");setText(note,"");setText(announce,"");if(log.open)log.close();nodes.clear();purgeTrace();thread.replaceChildren();jump.hidden=true;
   },suspend(){suppress=true;dismiss();},destroy(){
     unsubscribeTrace();purgeTrace();document.removeEventListener("fullscreenchange",fullscreen);

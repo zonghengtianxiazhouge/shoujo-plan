@@ -1,3 +1,4 @@
+import { chooseQuality } from "./life3d/camera-controls.mjs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
 import { pathToFileURL } from "node:url";
@@ -15,7 +16,7 @@ try{
     await p.clock.install({time:date}); await p.clock.pauseAt(new Date(+date+1000));
     await p.goto(pathToFileURL(packed).href+"?meter");
     await startTown(p);
-    await p.getByLabel("画质").selectOption("low");
+    await chooseQuality(p,"low");
     await p.locator("canvas[data-inventory]").waitFor({timeout:30_000});
   }
   const card=p.locator("#offline-review");
@@ -23,14 +24,14 @@ try{
   await settings(p,"general");await p.locator("#offline-rate").fill("1");await p.locator("#offline-rate").press("Enter");
   const original=await manualSave(p);await go(p,"observe");
   const away=async n=>{
-    await p.evaluate(()=>dispatchEvent(new PageTransitionEvent("pagehide")));
+    await p.evaluate(()=>dispatchEvent(new PageTransitionEvent("pagehide",{persisted:true})));
     await p.clock.fastForward(n);
-    await p.evaluate(()=>dispatchEvent(new PageTransitionEvent("pageshow")));
+    await p.evaluate(()=>dispatchEvent(new PageTransitionEvent("pageshow",{persisted:true})));
   };
   await away(3*86400000);await card.waitFor();
   const t=await card.innerText();assert.match(t,/离开的这段时间/);assert.match(t,/分组/);
   assert.doesNotMatch(t,/对你的|现金|睡眠|饱腹|行动记录|待生成|增加了|喝水/);
-  await card.getByRole("button",{name:"继续观察"}).click();await p.evaluate(()=>dispatchEvent(new PageTransitionEvent("pageshow")));
+  await card.getByRole("button",{name:"继续观察"}).click();await p.evaluate(()=>dispatchEvent(new PageTransitionEvent("pageshow",{persisted:true})));
   assert.ok(!await card.isVisible());
   await p.locator("#clock-pause").click();await away(86400000);assert.ok(!await card.isVisible());
   await loadFile(p,original);await go(p,"observe");assert.ok(!await card.isVisible());assert.deepEqual(requests,[]);assert.deepEqual(errors,[]);

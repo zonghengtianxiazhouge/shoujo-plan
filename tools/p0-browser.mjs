@@ -131,16 +131,19 @@ try {
       await dialog.waitFor({state:"hidden"});
       assert.equal(await speed.locator("option:checked").textContent(),"119.999×");
       const layout=()=>p.evaluate(()=>{
-        const r=document.querySelector(".world-clock").getBoundingClientRect();
-        const head=document.querySelector("#page-heading").getBoundingClientRect();
-        const last=document.querySelector(".mobile-power").getBoundingClientRect();
-        return { titleRight:head.right, clockLeft:r.left, clockRight:r.right, lastRight:last.right, width:innerWidth };
+        const r=document.querySelector("#scene-transport").getBoundingClientRect();
+        const facts=document.querySelector("#scene-facts").getBoundingClientRect();
+        const nav=document.querySelector("#shell-nav").getBoundingClientRect();
+        const last=document.querySelector("#scene-bottom-right").getBoundingClientRect();
+        return { factsRight:facts.right, navLeft:nav.left, navRight:nav.right, clockLeft:r.left, clockRight:r.right,
+          lastLeft:last.left,lastRight:last.right,width:innerWidth };
       });
       // Browsers on different OSes use different font fallbacks for dates. Stress
       // the narrowing date column in addition to checking the normal clock.
       const fontStress=await p.addStyleTag({content:"#date { font-family: monospace; letter-spacing: 2px; }"});
       for(const bounds of [await layout(),await fontStress.evaluate(el=>el.remove()).then(layout)]){
-        assert.ok(bounds.titleRight<=bounds.clockLeft && bounds.lastRight<=bounds.clockRight && bounds.clockRight<=bounds.width,
+        assert.ok(bounds.factsRight<=bounds.navLeft && bounds.navRight<=bounds.width &&
+          bounds.clockLeft>=0 && bounds.clockRight<=bounds.lastLeft && bounds.lastRight<=bounds.width,
           "custom rate and controls fit at 320 px: "+JSON.stringify(bounds));
       }
       await speed.selectOption("custom");
@@ -155,7 +158,7 @@ try {
       assert.equal(await p.locator("#offline-rate").getAttribute("max"),"30");
       assert.equal(await p.locator("#offline-rate").inputValue(),"0");
       const source=await manualSave(p);
-      await speed.selectOption("1");
+      await go(p,"observe");await speed.selectOption("1");
       await loadFile(p,source);
       assert.equal(await speed.locator("option:checked").textContent(),"120×");
       await p.reload();
