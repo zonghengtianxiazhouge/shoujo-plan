@@ -1,4 +1,6 @@
+import sceneCatalog from "../../src/presentation/samples/after-school.catalog.json" with {type:"json"};
 import { build } from "esbuild";
+import { createHash } from "node:crypto";
 import { dirname } from "node:path";
 import { mkdir,copyFile,open,readFile,writeFile } from "node:fs/promises";
 const dir="dist/少女计划";
@@ -26,6 +28,12 @@ try{
   for(const file of ["places.json","motions.json",...files]){
     const data=await readFile("dist/life3d/"+file);
     await entry.writeFile('<script type="application/octet-stream" id="life3d:'+file+'">'+data.toString("base64")+'</script>\n');
+  }
+  for(const {key,sizeBytes,sha256} of sceneCatalog.assets)if(key.startsWith("content/")){
+    const data=await readFile("dist/"+key);
+    if(data.byteLength!==sizeBytes||createHash("sha256").update(data).digest("hex")!==sha256)throw Error("演出资源未就绪："+key);
+    await mkdir(dirname(dir+"/dist/"+key),{recursive:true});await copyFile("dist/"+key,dir+"/dist/"+key);
+    await entry.writeFile('<script type="application/octet-stream" id="content:'+key+'">'+data.toString("base64")+'</script>\n');
   }
   await entry.writeFile(html.slice(split));
 }finally{await entry.close();}

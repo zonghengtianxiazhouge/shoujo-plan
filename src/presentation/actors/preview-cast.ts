@@ -7,6 +7,8 @@ import {createLive2DPreviewCast,createPinnedActorReader,type CubismAppearance,ty
 type Options={
   readonly portrait:PreviewAssets;
   readonly gltf?:boolean;
+  /** Identity supplied by the authorized live observation host only; author previews cannot opt themselves in. */
+  readonly resolvedLiveScene?:ResolvedScene;
   readonly live2d?:{readonly driver:CubismDriver;readonly appearances:Readonly<Record<string,CubismAppearance>>;readonly catalog:SceneCatalog};
   readonly diagnostic?:(notice:GltfDiagnostic | {actorId:string;cueId:string;issue:string;detail:string})=>void;
 };
@@ -29,7 +31,7 @@ export function createNativePreviewCast(host:HTMLElement, options:Options):Previ
       :pin.fallbackKey&&resource(pin.fallbackKey)?options.portrait(pin.fallbackKey):undefined;
   };
   return {
-    setScene(value){close();scene=value.mode==="preview"?value:undefined;},
+    setScene(value){close();scene=value.mode==="preview" || (value.mode==="live" && value===options.resolvedLiveScene)?value:undefined;},
     setRoster(actors) {
       close();
       if(!scene)return;
