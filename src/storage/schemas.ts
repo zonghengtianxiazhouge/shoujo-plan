@@ -28,6 +28,8 @@ function readTransfer(raw:unknown,now:number):PlaybackMemory {
 }
 
 export interface RuntimeCache extends PlaybackMemory {
+  /** A crash during a presentation must not retrospectively charge the wait as offline life. */
+  readonly presentationBlocked?: true;
   readonly checkpointWallMs: number;
   readonly snapshot: EngineSnapshot;
   readonly timeline?: TimelineOrigin;
@@ -35,6 +37,7 @@ export interface RuntimeCache extends PlaybackMemory {
 }
 
 interface CacheDocument extends PlaybackMemory {
+  readonly presentationBlocked?: true;
   readonly checkpointWallMs: number;
   readonly snapshot: SnapshotDocument;
   readonly offline?: RuntimeCache["offline"];
@@ -111,7 +114,7 @@ const saveCodec = new VersionedCodec<ManualRecord,SnapshotDocument & PlaybackMem
 }, migrations);
 const cacheCodec = new VersionedCodec<RuntimeCache, CacheDocument>("shoujo.debug.cache", 3, (input) => {
   const data = record(input, "运行缓存"), snapshot = unpackSnapshot(data.snapshot);
-  const cache = {checkpointWallMs:integer(data.checkpointWallMs,"缓存时间"),snapshot,...readTransfer(data.transfer,snapshot.world.nowMs),
+  const cache = {...(data.presentationBlocked===true?{presentationBlocked:true as const}:{}),checkpointWallMs:integer(data.checkpointWallMs,"缓存时间"),snapshot,...readTransfer(data.transfer,snapshot.world.nowMs),
     ...(data.timeline === undefined ? {} : {timeline:parseOrigin(data.timeline,snapshot.world.nowMs)})};
   if (data.offline === undefined) return cache;
   const offline = record(data.offline, "离线补算");

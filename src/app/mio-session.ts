@@ -39,7 +39,7 @@ export function openMioSession(snapshot?: EngineSnapshot) {
 }
 
 export function bindMioSession(engine: SimulationEngine, { config, options, bridge }: ReturnType<typeof createDivineInteraction>,
-  trial?:PlayerIntentionFixture, diagnostics?:ModelDiagnostics) {
+  trial?:PlayerIntentionFixture, diagnostics?:ModelDiagnostics, holdGeneration?:()=>()=>void) {
   const town = !!config.life.economy;
   let runner: InteractionRunner | undefined;
   let dayRunner: InteractionRunner | undefined;
@@ -66,20 +66,21 @@ export function bindMioSession(engine: SimulationEngine, { config, options, brid
   function ordinary(port?: TaskPort, story = false, history?:HistoryRoute, redact?:TraceRedactor) {
     if (lifetime.signal.aborted) throw Error("这一局已关闭。");
     if (options.rSeriesIntents && port) throw Error("本邀约试验还未开放联网调用。");
-    idle(); dayRunner?.close();
+    runner?.cancelGeneration();runner=undefined;dayRunner?.cancelGeneration();
     ordinaryPort = port;
     ordinaryRedactor = port?redact:undefined;
     historyRoute = port&&options.rSeriesContext ? history : undefined;
     onlineStory = story;
   }
   function worker(scope: WorkScope, concurrency = 2, localDiary = false) {
-    const tracedScope:WorkScope=diagnostics?{...scope,beginDiagnostic:info=>{
+    const clockedScope=holdGeneration?{...scope,holdGeneration}:scope;
+    const tracedScope:WorkScope=diagnostics?{...clockedScope,beginDiagnostic:info=>{
       if(!diagnostics.enabled)return;
       return protectModelTrace(diagnostics.begin,info,value=>{
         value=ordinaryRedactor?.(value)??value;
         return wishRedactor?.(value)??value;
       });
-    }}:scope;
+    }}:clockedScope;
     if (lifetime.signal.aborted) throw Error("这一局已关闭。");
     const port = localDiary ? undefined : ordinaryPort;
     const fixture = town ? (localDiary ? townProgramDiary : townInteractionMock) : interactionMock;
@@ -140,10 +141,21 @@ export function bindMioSession(engine: SimulationEngine, { config, options, brid
     return new WishService(engine, config, { port: port ?? offline, acceptExactMatch: true, timeoutMs: 45_000 },
       bridge.memories, exact, bridge.relations);
   }
-  let wishes = planner();
+  let wishes = planner(), externalWish=false;
   return { config, engine, ordinary, useHistoryCapacity:Boolean(options.rSeriesContext), localIntentionOnly:Boolean(options.rSeriesIntents),
     drain: () => work().run(),
-    idle, pendingDay, settleOfflineDay: (midnightMs: number, unavailable = new Set<string>(), route: "model" | "program" = "model") => settleDay(midnightMs,route,unavailable),
+    idle, pendingDay,
+    cancelGeneration() {
+      runner?.cancelGeneration(); runner=undefined;
+      dayRunner?.cancelGeneration();
+      wishes.replaceWorld(engine);
+    },
+    recoverAbandonedGeneration() {
+      if (engine.ended || !Object.values(interactionView(engine).jobs).some(j=>j.status==="running"))return;
+      const recover=worker({contact:false,accepts:()=>true});
+      try {recover.recoverInterrupted();} finally {recover.close();}
+    },
+    settleOfflineDay: (midnightMs: number, unavailable = new Set<string>(), route: "model" | "program" = "model") => settleDay(midnightMs,route,unavailable),
     interruptOffline() { dayRunner?.close(); },
     deferOfflineThrough(atMs: number) {
       deferredThrough = Math.max(deferredThrough,atMs);
@@ -156,9 +168,12 @@ export function bindMioSession(engine: SimulationEngine, { config, options, brid
       return Object.keys(s.intents).length > 0 || Object.values(s.jobs).some(j => liveWork.accepts(j) && eligible(s,j,engine.nowMs));
     },
     wish(port?: WishModel, redact?:TraceRedactor) {
-      wishes.replaceWorld(engine); wishes=planner(port); wishRedactor=port?redact:undefined;
+      wishes.replaceWorld(engine); wishes=planner(port); externalWish=!!port; wishRedactor=port?redact:undefined;
     },
-    submit: (id: string, text: string) => wishes.submit(id, text),
+    async submit(id: string, text: string) {
+      const release=externalWish?holdGeneration?.():undefined;
+      try{return await wishes.submit(id,text);}finally{release?.();}
+    },
     async say(text: string) {
       if (!text.trim()) throw new Error("请先输入想说的话。");
       const id = "talk-" + engine.historySize;

@@ -36,7 +36,7 @@ import type { PlanOption } from "../r3/local-plan.ts";
 const stamp = (s: InteractionState, j: Job) => ({ timeline: s.timeline, id: j.id, task: j.task, attempt: j.attempt });
 export type ServiceMap = Partial<Record<"mock" | "deepseek" | "compatible", TaskPort>>;
 type Foreground = { active(): boolean; isDeferred(job: Job): boolean };
-export type WorkScope = { accepts: (job: Job) => boolean; contact: boolean; unavailable?: (job: Job) => void; foreground?:Foreground; beginDiagnostic?:BeginModelTrace };
+export type WorkScope = { accepts: (job: Job) => boolean; contact: boolean; unavailable?: (job: Job) => void; foreground?:Foreground; beginDiagnostic?:BeginModelTrace; holdGeneration?:()=>()=>void };
 const allWork: WorkScope = { accepts: () => true, contact: true };
 const canFallback = (reason: Job["error"]): reason is AppraisalFallback =>
   reason === "invalid" || reason === "unavailable" || reason === "timeout";
@@ -103,6 +103,16 @@ export class InteractionRunner {
     const s = interactionView(this.#engine), j = s.jobs[id];
     if (j?.status === "failed" && this.#scope.accepts(j)) command(this.#engine, WORK, {op:"retry", ...stamp(s,j)});
   }
+  cancelGeneration() {
+    // Close first: a provider that ignores cancellation cannot settle a late reply.
+    this.close();
+    if (this.#engine.ended) return;
+    const s=interactionView(this.#engine);
+    for (const id of this.#flights.keys()) {
+      const job=s.jobs[id];
+      if (job?.status==="running") command(this.#engine,WORK,{op:"fail",...stamp(s,job),error:"interrupted"});
+    }
+  }
   close() {
     this.#closed = true;
     this.#unsubscribe();
@@ -155,12 +165,16 @@ export class InteractionRunner {
       available--;
       const controller = new AbortController();
       this.#flights.set(j.id, controller);
-      const work=this.#perform(s,j,controller).finally(() => { this.#flights.delete(j.id); this.#schedule(); });
+      let release:(()=>void)|undefined;
+      const hold=()=>{release??=this.#scope.holdGeneration?.();};
+      const work=this.#perform(s,j,controller,hold).finally(() => {
+        release?.(); this.#flights.delete(j.id); this.#schedule();
+      });
       this.#intention?.budget?.track(work);
     }
     if (!this.#flights.size) { for (const done of this.#idle) done(); this.#idle.clear(); }
   }
-  async #perform(s: InteractionState, j: Job, controller: AbortController) {
+  async #perform(s: InteractionState, j: Job, controller: AbortController, hold:()=>void) {
     const engine = this.#engine;
     const turn=s.turns[j.owner];
     const managed=j.task==="express"&&managedIntention(this.#options,turn);
@@ -232,6 +246,7 @@ export class InteractionRunner {
     const experimentalHearing = this.#options.appraisalRules === experimentalAppraisal && j.task === "understand";
     try {
       if (local) {
+        if(this.#semantic)hold();
         if(diagnostic){reasons.push("来话命中本地理解规则；没有发送模型请求");diagnostic.update({parsed:prettyModelTrace(local)});}
         const semantic=this.#semantic ? await probeSemanticRecall(engine,this.#options,this.#semantic,j.owner,json(local),controller.signal) : undefined;
         if(this.#closed||engine.ended||controller.signal.aborted)return;
@@ -253,6 +268,9 @@ export class InteractionRunner {
       let mode:Mode=request.settings.provider==="mock" ? "mock" : "model";
       // Remote experiments require a separately verified route and fee grant.
       if((managed||trialHearing||cognition)&&(!this.#intention||mode!=="mock")) throw Error("试验调用需要本机核验入口");
+      // No lease for a simple local answer, an unready reply, or settings validation.
+      // Keep a real game request held through parsing AND the one authorized settlement.
+      if(mode==="model" || this.#intention)hold();
       const budget=this.#intention?.budget;
       if((managed||trialHearing||cognition)&&budget){
         const binding=await budget.bind(j,ticket.attempt);

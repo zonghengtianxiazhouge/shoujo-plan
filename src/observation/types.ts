@@ -21,6 +21,8 @@ export interface Observation {
   readonly rate: number;
   readonly offlineRate: number;
   readonly paused: boolean;
+  /** Visual hold is separate from the player's saved manual pause. */
+  readonly presentationHeld?: boolean;
   readonly place: string;
   readonly scene: SceneKey;
   readonly light: Light;
