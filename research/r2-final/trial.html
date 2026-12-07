@@ -1,0 +1,44 @@
+<!doctype html><html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>少女计划 · R2-Final 隔离试玩</title>
+<style>
+body{margin:0;background:#f5f3ec;color:#23362f;font:16px/1.65 system-ui,sans-serif}
+main{max-width:720px;margin:auto;padding:42px 18px}small,p{color:#465d52}
+h1{font-size:clamp(32px,8vw,53px);margin:.15em 0;line-height:1.1}label{display:block}
+button,select,textarea{font:inherit;color:#24342c;background:#fffefa;border:1px solid #788d82;border-radius:6px;padding:6px 10px}
+button{cursor:pointer}button:disabled{opacity:.65}textarea{width:100%;box-sizing:border-box;margin:7px 0;resize:vertical}
+.row{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:12px 0}#send{background:#234d3a;color:white}
+article{white-space:pre-wrap;overflow-wrap:anywhere;padding:.55em .85em;border-left:3px solid #8da597;background:#fffefa;margin:.6em 0}
+article.you{background:#e9eee7;border-left-color:#8da597}article.mio{border-left-color:#ab8c5c}#messages{margin-top:18px}
+</style></head><body><main><small>少女计划 · R2-Final 研究</small><h1>跟澪说句话</h1>
+<p id="guide">每个方案都有自己的实验往来，不写入正式游戏。</p>
+<div class="row"><label>交流方案 <select id="env"><option value="G">G · 游戏表达（B）</option><option value="P">P · 直接角色扮演</option></select></label>
+<button id="tomorrow" type="button">到明天</button></div><form id="chat">
+<label for="text">你想说的话</label><textarea id="text" rows="3" maxlength="500" required></textarea>
+<button id="send">说给澪听</button></form><p id="status" role="status"></p>
+<section id="messages" aria-label="往来"></section></main>
+<script>
+const $=x=>document.getElementById(x), remember=new Map();
+const names={no_findings:"核对未报出断言",reported_supported:"已报断言获支持",violation:"影子核对发现缺据",
+  uncertain:"影子核对不确定",technical_failure:"影子核对未完成",format_failure:"影子核对格式无效"};
+async function request(path,data){const response=await fetch(path,data?{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(data)}:{});
+  const r=await response.json();if(!response.ok)throw Error(r.error);return r;}
+function show(){const r=remember.get($("env").value);$("messages").replaceChildren();
+ for(const row of (r?.rows??[]).toReversed()){const el=document.createElement("article"),you=row.role==="user";
+   el.className=you?"you":"mio";el.textContent=(you?"你：":"澪：")+row.text;$("messages").append(el);}
+ $("status").textContent=r?.error??names[r?.check]??"";
+}
+async function run(path){
+ const env=$("env").value;
+ for(const id of ["send","env","tomorrow"])$(id).disabled=true;
+ $("status").textContent=path==="/turn"?"等澪接话……":"在翻日历……";
+ try{const r=await request(path,{env,text:$("text").value});remember.set(env,r);
+   if(path==="/turn"&&!r.error)$("text").value="";
+   show();if(path==="/tomorrow")$("status").textContent="到了第二天。";
+ }catch(e){$("status").textContent=e.message;}
+ finally{for(const id of ["send","env","tomorrow"])$(id).disabled=false;}
+}
+$("env").onchange=show;$("tomorrow").onclick=()=>run("/tomorrow");
+$("chat").onsubmit=e=>{e.preventDefault();run("/turn");};
+request("/mode").then(r=>{if(r.mode==="demo")$("guide").textContent="离线演示使用固定回包，只验证流程。不写入正式游戏。";});
+</script></body></html>
