@@ -8,7 +8,7 @@ import {chooseQuality} from "./life3d/camera-controls.mjs";
 
 const {run,fact}=workTableFixture(), out=process.env.SCENE_EVIDENCE??"dist/observation-live-evidence";
 await mkdir(out,{recursive:true});
-run.setRate("online",120);run.setPaused(true);
+run.setRate("online",30);run.setPaused(true);
 await browserRun(async (page,base)=>{
  const q=id=>page.locator(id);page.setDefaultTimeout(85000);
  await page.goto(base+"town?mode=campus");
@@ -27,6 +27,7 @@ await browserRun(async (page,base)=>{
  await q("#clock-pause").click();
  await cue.filter({hasText:"观看这一幕"}).waitFor();console.log("Real settlement opened manual performance");
  await q("#clock-pause").click();
+ await cue.filter({hasText:"观看这一幕"}).waitFor({timeout:10000});
  await cue.click();const story=q(".scene-performance[open]");await story.waitFor();
  await story.getByText("放学后，澪和莉奈留在教室核对分工。",{exact:true}).waitFor();
  console.log("Formal staging reads only the settled facts");
