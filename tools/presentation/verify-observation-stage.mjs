@@ -1,0 +1,82 @@
+// Targeted, offline Chromium verification of the actual G1 host, its real GLBs & original media.
+// No sim/mock dialogue. A counted hold port tests the binding; the integrated game test covers virtual time.
+import assert from "node:assert/strict";
+import {mkdir,readFile,writeFile} from "node:fs/promises";
+import {join,resolve} from "node:path";
+import {build} from "esbuild";
+import {chromium} from "playwright-core";
+import catalog from "../../src/presentation/samples/after-school.catalog.json" with {type:"json"};
+import original from "../../tests/fixtures/presentation/agreed.json" with {type:"json"};
+const [assets,executablePath,out]=process.argv.slice(2);
+if(!out)throw Error("Use: node tools/presentation/verify-observation-stage.mjs <staged game-assets (or life3d parent)> <Chromium> <evidence dir>");
+await mkdir(out,{recursive:true});
+const js=await build({bundle:true,write:false,minify:true,format:"iife",platform:"browser",target:"es2022",stdin:{resolveDir:resolve("."),contents:`
+import {mountSceneExperience} from './src/presentation/scene-experience.ts';
+import {installObservationCast} from './src/presentation/observation-cast.ts';
+import {createNativePreviewCast} from './src/presentation/actors/preview-cast.ts';
+import {afterSchoolSample} from './src/presentation/samples/after-school.ts';
+import catalog from './src/presentation/samples/after-school.catalog.json';
+installObservationCast((host,scene,media,note)=>createNativePreviewCast(host,{portrait:media,gltf:true,resolvedLiveScene:scene,diagnostic:info=>{window.proof.issues.push(info);note()}}));
+let holds=0,releases=0;const markers=[];window.proof={issues:[],markers,read:()=>({holds,releases})};
+localStorage.setItem("game-sentinel","original");
+const scene=document.querySelector("#observe"), host=mountSceneExperience(scene,()=>{holds++;let closed=false;return ()=>{if(closed)throw Error("double release");closed=true;holds--;releases++;};});
+document.querySelector("#start").onclick=()=>{window.started=host.playSample()};
+document.querySelector("#important").onclick=()=>{window.focused=host.important()};
+document.querySelector("#life-scene").addEventListener("shoujo-scene-story-focus",e=>markers.push(e.detail));
+Object.assign(window.proof,{dismiss:host.dismiss, dispose:host.dispose,live:async(current)=>{const record={...await afterSchoolSample(),timelineId:"observed",sceneInstanceId:"npc-meeting",mode:"live",sourceFactIds:["true-outcome"]};return host.present(record,catalog,()=>current);}});
+`}}); const css=(await Promise.all(["preview","scene-experience"].map(k=>readFile("src/presentation/"+k+".css","utf8")))).join("\n");
+const body='<!doctype html><html lang=zh-CN><meta charset=utf-8><link rel="stylesheet" href="/style.css"><button id=start>开始试演</button><button id=important>近景</button><main id=player data-page=observe><section id=observe><figure id=life-scene></figure></section></main><script src="/game.js"></script></html>';
+const local=new Map([["/",{contentType:"text/html",body}],["/game.js",{contentType:"text/javascript",body:Buffer.from(js.outputFiles[0].contents)}],["/style.css",{contentType:"text/css",body:css}]]);
+const pins=catalog.assets;
+for(const p of pins){const file=p.key.startsWith("life3d/")?join(assets,p.key):join("assets/game-content",p.key.slice(8));
+ const bytes=await readFile(file);assert.equal(bytes.length,p.sizeBytes,"hydrate actual bytes first: "+p.key);
+ local.set("/"+p.key,{contentType:p.key.endsWith(".glb")?"model/gltf-binary":p.key.endsWith(".webp")?"image/webp":"audio/ogg",body:bytes});}
+const browser=await chromium.launch({executablePath,headless:true,args:["--no-sandbox","--use-angle=swiftshader","--enable-unsafe-swiftshader","--autoplay-policy=no-user-gesture-required"]});
+const ctx=await browser.newContext({viewport:{width:1024,height:576},deviceScaleFactor:1,reducedMotion:"reduce"});const tracked=[], errors=[],checks=[];
+let damage=false,gate=null;const csp="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:;connect-src 'self' blob:; base-uri 'none'; frame-src 'none';";
+await ctx.route("**/*",async route=>{const url=new URL(route.request().url());if(url.protocol==="blob:")return route.continue();const key=url.pathname;tracked.push(key);if(process.env.TRACE_G1)console.log("fetch",key);
+ if(gate && key.endsWith("after-school-paper.ogg")){const {arrived,resume}=gate;arrived();await resume;}
+ const r=local.get(key);if(url.origin!=="http://observation.localhost"||!r)return route.abort();return route.fulfill({...r,body:damage&&key.endsWith("after-school.webp")?Buffer.from("wrong media"):r.body,headers:{"Content-Security-Policy":csp}});});
+await ctx.addInitScript(()=>{window.sounds=[];window.leases=new Set();const create=URL.createObjectURL.bind(URL), revoke=URL.revokeObjectURL.bind(URL);URL.createObjectURL=b=>{const u=create(b);if(b.type==="audio/ogg"||b.type==="image/webp")window.leases.add(u);return u;};URL.revokeObjectURL=u=>{window.leases.delete(u);revoke(u);};
+ const Native=window.Audio;window.Audio=class extends Native{constructor(src){super(src);this.addEventListener("playing",()=>window.sounds.push({loop:this.loop,readyState:this.readyState,volume:this.volume}));}};
+ const draw=WebGL2RenderingContext.prototype.drawElements;window.draws=0;WebGL2RenderingContext.prototype.drawElements=function(...a){window.draws++;return draw.apply(this,a);};});
+const page=await ctx.newPage();page.setDefaultTimeout(18000);page.on("pageerror",e=>{errors.push(String(e));console.error(String(e));});if(process.env.TRACE_G1)page.on("console",m=>console.log("browser",m.type(),m.text().slice(0,300)));
+function pass(s){checks.push(s);console.log(s);}
+const stat=()=>page.evaluate(()=>window.proof.read()), screenshots=[];
+const screen=async name=>{await page.screenshot({path:join(out,name+".png"),timeout:90000});screenshots.push(name+".png");};
+const next=page.locator("[data-act=next]");
+const show=()=>page.locator(".scene-performance[open]");
+try{
+ await page.goto("http://observation.localhost/");
+ assert.equal(tracked.some(x=>x.startsWith("/content/")||x.startsWith("/life3d/")),false);
+ await page.locator("#important").click();assert.deepEqual(await page.evaluate(()=>window.proof.markers),[true]);await page.evaluate(()=>window.proof.dismiss());assert.deepEqual(await page.evaluate(()=>window.proof.markers),[true,false]);
+ await page.locator("#life-scene").evaluate(el=>el.setAttribute("data-private",""));await page.locator("#important").click();assert.equal(await page.evaluate(()=>window.focused),false);
+ await page.locator("#start").click();assert.equal(await page.evaluate(()=>window.started),false);await page.locator("#life-scene").evaluate(el=>el.removeAttribute("data-private"));pass("Lazy assets; explicit focus restoration; private area refuses both staging and focus");
+ await page.locator("#start").click();await show().waitFor();assert.equal(await page.evaluate(()=>window.started),true);assert.deepEqual(await stat(),{holds:1,releases:0});console.log("Mounted stage");
+ await page.waitForFunction(()=>document.querySelectorAll(".story-actor-mark[hidden]").length===2 && window.draws>20);
+ assert.equal(await page.locator(".story-author-controls").isVisible(),false);assert.equal(await page.locator(".story-back").evaluate(el=>getComputedStyle(el).backgroundImage.includes("blob:")),true);
+ await page.waitForFunction(()=>window.sounds.some(s=>s.loop&&s.readyState>=2));await screen("01-two-original-actors");
+ const lines=original.contentSnapshot.commands.filter(c=>c.kind==="line");
+ for(const [index,c] of lines.entries()){
+   await page.waitForFunction(({text})=>document.querySelector('[data-part="line"]')?.textContent===text,c);
+   if(c.id==="take-one"){assert.equal(await page.locator(".story-preview").getAttribute("data-frame"),"close-left");await screen("02-mio-close");}
+   if(c.id==="rina-mark"){await page.locator("img.story-cg").waitFor();await screen("03-worksheet");}
+   if(index===3){await page.locator('[data-act=history]').click();const log=page.locator('[data-part=historyDialog]');await log.waitFor();assert.ok((await log.innerText()).includes(lines[1].text));await log.locator('[data-act=close]').click();}
+   await next.click();
+ }
+ await show().waitFor({state:"detached"});assert.deepEqual(await stat(),{holds:0,releases:1});
+ assert.ok(await page.evaluate(()=>window.sounds.some(s=>!s.loop&&s.readyState>=2)),"actual paper SFX playing");
+ pass("All 11 exact authorized lines, both decoded original GLBs, live draw calls, ranked framing, BG/CG, decoded ambient music and paper effect, history and ordinary ending");
+ await page.locator("#start").click();await next.waitFor();await page.locator('[data-act=skip]').click();await page.locator('[data-part=skipDialog] [data-act=close]').click();assert.equal((await stat()).holds,1);
+ await page.locator('[data-act=skip]').click();await page.locator('[data-act=confirm]').click();await show().waitFor({state:"detached"});
+ await page.locator("#start").click();await next.waitFor();await page.locator(".scene-return-observe").click();assert.deepEqual(await stat(),{holds:0,releases:3});assert.equal(await page.evaluate(()=>document.activeElement?.id),"start");pass("Skip-cancel, confirmed skip, exit, focus restore and unique pause-token releases");
+ assert.equal(await page.evaluate(()=>window.proof.live(false)),false);assert.equal(await page.evaluate(()=>window.proof.live(true)),true);await next.waitFor();await page.keyboard.press("Escape");await show().waitFor({state:"detached"});assert.equal(await page.evaluate(()=>window.proof.live(true)),false);pass("Registered, witnessed NPC–NPC result accepted once; stale and duplicate results ignored; Escape returns");
+ let arrived,unblock;const atGate=new Promise(r=>arrived=r),resume=new Promise(r=>unblock=r);gate={arrived,resume};
+ await page.locator("#start").click();await atGate;
+ assert.ok(await page.evaluate(()=>window.leases.size)>0);
+ await page.locator(".scene-return-observe").click();gate=null;unblock();assert.equal(await page.evaluate(()=>window.started),false);
+ assert.equal(await page.evaluate(()=>window.leases.size),0);assert.equal((await stat()).holds,0);pass("Exit during an in-flight read releases partial Blob URLs and never remounts");
+ damage=true;await page.locator("#start").click();assert.equal(await page.evaluate(()=>window.started),false);assert.equal((await stat()).holds,0);assert.equal(await page.locator(".scene-failure").count(),1);assert.equal(await page.evaluate(()=>localStorage.getItem("game-sentinel")),"original");pass("Corrupt resource does not render or freeze, sample never writes a game record");
+ const result={browser:browser.version(),checks,draws:await page.evaluate(()=>window.draws),sounds:await page.evaluate(()=>window.sounds),issues:await page.evaluate(()=>window.proof.issues),external:tracked.filter(x=>!local.has(x)),screenshots,errors,resources:pins.map(({key,sizeBytes})=>({key,sizeBytes})),limit:"Focused host test; not Windows, not Cubism, not an authored canonical event or QA of the virtual clock."};
+ assert.deepEqual(result.errors,[]);assert.deepEqual(result.issues,[]);assert.deepEqual(result.external,[]);await writeFile(join(out,"stage-proof.json"),JSON.stringify(result,null,2));
+}catch(e){console.log("failed stage",await page.evaluate(()=>({state:window.proof?.read(),issues:window.proof?.issues,body:document.body.innerText.slice(0,450),sounds:window.sounds,draws:window.draws})).catch(()=>null));await page.screenshot({path:join(out,"failure.png"),timeout:3500}).catch(()=>{});console.log("requests",tracked);throw e;}finally{await browser.close();}

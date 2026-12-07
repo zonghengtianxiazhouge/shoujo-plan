@@ -37,7 +37,10 @@ export function mountSceneExperience(scene:HTMLElement,acquireHold:()=>()=>void)
       if(p.dialog.open)p.dialog.close();
       p.dialog.remove();
     }finally{
-      try{p.release();}finally{if(p.restore?.isConnected && !document.hidden)p.restore.focus({preventScroll:true});}
+      try{p.release();}finally{
+        scene.dispatchEvent(new CustomEvent("shoujo-observation-performance",{detail:false}));
+        if(p.restore?.isConnected && !document.hidden)p.restore.focus({preventScroll:true});
+      }
     }
   }
   function dismiss(){unfocus();close();}
@@ -49,8 +52,9 @@ export function mountSceneExperience(scene:HTMLElement,acquireHold:()=>()=>void)
     loading.className="scene-load";loading.setAttribute("role","status");const title=document.createElement("small");title.textContent="少女计划　/　剧情";loading.append(title,"正在布置舞台…");
     const back=document.createElement("button");back.type="button";back.className="scene-return-observe";back.textContent="返回观察";back.setAttribute("aria-label","退出演出，返回观察");
     const p=session={abort:new AbortController(),release:acquireHold(),dialog,restore:document.activeElement instanceof HTMLElement?document.activeElement:null} as Presentation;
+    let lease:Awaited<ReturnType<typeof loadSceneMedia>>|undefined;
     try{
-      dialog.append(host,loading,back);scene.append(dialog);dialog.showModal();back.focus({preventScroll:true});
+      dialog.append(host,loading,back);scene.append(dialog);dialog.showModal();scene.dispatchEvent(new CustomEvent("shoujo-observation-performance",{detail:true}));back.focus({preventScroll:true});
       dialog.addEventListener("cancel",e=>{if(e.target===dialog){e.preventDefault();close(p);}},{signal:p.abort.signal});
       dialog.addEventListener("close",()=>{if(!dialog.open)close(p);},{signal:p.abort.signal});
       back.onclick=()=>close(p);
@@ -58,8 +62,9 @@ export function mountSceneExperience(scene:HTMLElement,acquireHold:()=>()=>void)
       p.abort.signal.throwIfAborted();
       if(sample?record.mode!=="preview":!current||!isLiveOutcome(record,current,shown)){close(p);return false;}
       const makeCast=observationCast();if(!makeCast)throw Error("没有注册角色画面");
-      const [{mountResolvedStage},media]=await Promise.all([
-        import("./preview.ts"),loadSceneMedia(record.resources,p.abort.signal)]);
+      const {mountResolvedStage}=await import("./preview.ts");
+      p.abort.signal.throwIfAborted();
+      const media=lease=await loadSceneMedia(record.resources,p.abort.signal);
       if(session!==p||p.abort.signal.aborted)return false;
       // Do not render a changed timeline or an event that is no longer observable during asynchronous reads.
       if(!available() || !sample && (!current||!isLiveOutcome(record,current,shown))){close(p);return false;}
@@ -70,6 +75,7 @@ export function mountSceneExperience(scene:HTMLElement,acquireHold:()=>()=>void)
           if(note){note.textContent="人物画面暂不可用，可继续阅读或返回观察。";note.hidden=false;}
         }),()=>close(p));
       p.stage={dispose(){try{mounted.dispose();}finally{media.dispose();}}};
+      lease=undefined; // Resource ownership transferred to the mounted stage.
       if(!sample)shown.add(sceneIdentity(record));
       return true;
     }catch(error){
@@ -82,7 +88,7 @@ export function mountSceneExperience(scene:HTMLElement,acquireHold:()=>()=>void)
         console.warn("G1 presentation unavailable",error instanceof Error?error.name:"error");
       }
       return false;
-    }
+    }finally{lease?.dispose();}
   }
   return {
     important,active:()=>!!session,dismiss,
