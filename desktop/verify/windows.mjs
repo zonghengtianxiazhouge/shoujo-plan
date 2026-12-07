@@ -19,7 +19,11 @@ const opts={...values,exe:resolve(values.exe??"desktop/release/win-unpacked/å°‘å
   out:resolve(values.out??"dist/desktop-g0-evidence"),mode:values.mode??"smoke",quality:values.quality??"high",graphics:values.graphics??"hardware",only:values.only??"both",
   width:+(values.width??1280),height:+(values.height??720)};
 assert.ok(["hardware","software","swiftshader"].includes(opts.graphics)&&["smoke","full"].includes(opts.mode)&&["both","functional","perf"].includes(opts.only)&&["low","high"].includes(opts.quality));
-const full=opts.mode==="full", pairs=+(values.pairs??(full?4:1)),secs=+(values.seconds??(full?45:8)),soak=+(values["soak-seconds"]??(full?900:0));
+// CPU-only hosted rendering can spend an entire eight-second interval with
+// no frame under load. Use the same longer observation window for both
+// origins and speeds; keep the same health and pairing assertions.
+const smokeSeconds=opts.graphics==="swiftshader"?30:8;
+const full=opts.mode==="full", pairs=+(values.pairs??(full?4:1)),secs=+(values.seconds??(full?45:smokeSeconds)),soak=+(values["soak-seconds"]??(full?900:0));
 for(const [n,min,max] of [[opts.width,640,7680],[opts.height,480,4320],[pairs,1,10],[secs,3,900],[soak,0,86400]])assert.ok(Number.isInteger(n)&&n>=min&&n<=max,"Unsupported numeric option");
 const scopes=functionalPlan(values["functional-scope"]??"all",soak);
 if(opts.only==="perf"&&values["functional-scope"])throw Error("--functional-scope requires functional execution");
