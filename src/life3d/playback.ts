@@ -5,7 +5,7 @@ import type { TownMoment } from "../observation/town.ts";
 import { compose, period, sample, setting, transfer, type Beat } from "./routine.ts";
 
 export type Frame = Pick<Observation, "time" | "rate" | "paused" | "weather"> &
-  { town: TownMoment; shot: Shot; memory?:PlaybackMemory };
+  { town: TownMoment; shot: Shot; memory?:PlaybackMemory; presentationHeld?:boolean };
 
 export interface Cue {
   clip: string;

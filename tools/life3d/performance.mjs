@@ -1,3 +1,4 @@
+import { chooseQuality, toggleFullscreen } from "./camera-controls.mjs";
 import {startTown} from "../frontend-browser.mjs";
 import assert from "node:assert/strict";
 import { cpus,totalmem } from "node:os";
@@ -49,7 +50,7 @@ await browserRun(async(page,base,context)=>{
   await startTown(page);
   await wait(page,{clip:"write"});
   const firstFrame=await page.evaluate(()=>window.firstMs);
-  await page.locator("#scene-zoom").click();
+  await toggleFullscreen(page);
   const measure=async label=>{
     const row=await timing(page);
     row.label=label;
@@ -66,7 +67,7 @@ await browserRun(async(page,base,context)=>{
   };
   const hi=await measure("game-high");
   assert.deepEqual([hi.width,hi.height],[1920,1080]);
-  await page.locator('[aria-label="画质"]').selectOption("low");
+  await chooseQuality(page,"low");
   await measure("game-low");
   await page.goto(base+"studio.html?meter&single");
   await wait(page,{clip:"write"});

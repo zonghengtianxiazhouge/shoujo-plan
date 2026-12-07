@@ -1,3 +1,4 @@
+import { chooseQuality, clickLens } from "./camera-controls.mjs";
 import assert from "node:assert/strict";
 import {resolve} from "node:path";
 import {pathToFileURL} from "node:url";
@@ -13,7 +14,7 @@ export async function verifyHud(pack){
     const el=s=>page.locator(s), rows=[];
     const url=file=>pathToFileURL(resolve(pack,file)).href;
     await page.goto(url("打开3D.html")+"?meter");
-    await page.getByLabel("画质").selectOption("low");
+    await chooseQuality(page,"low");
     const caption=el(".life-scene figcaption");
     async function check(action,lines,expected={}){
       const f=await wait(page,{action,...expected});
@@ -30,7 +31,7 @@ export async function verifyHud(pack){
     }
     await check("prepare",["澪的公寓","预习"],{family:"write"});
     assert.ok(await page.getByRole("button",{name:"场景",exact:true}).isVisible());
-    await page.getByRole("button",{name:"手部",exact:true}).click();
+    await clickLens(page,"hands");
     await wait(page,{frame:"hands"});
     for(const [m,id] of [[73,"shower"],[127,"wash"]]){
       await load(m);

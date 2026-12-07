@@ -1,3 +1,4 @@
+import { clickLens } from "./camera-controls.mjs";
 // Record the browser framebuffer; timestamps keep animations at real speed.
 import {spawn} from "node:child_process";
 import {once} from "node:events";
@@ -75,7 +76,7 @@ await browserRun(async(page,base,context)=>{
       }
     }else if(mode==="routine"){
       await take("正式游戏 · 原速准备课程与换页",async()=>{
-        const lens=key=>el("[data-lens="+key+"]").click();
+        const lens=key=>clickLens(page,key);
         const until=sec=>page.waitForFunction(t=>window.current.elapsed>=t,sec,{timeout:65000});
         await until(2);await lens("hands");
         await until(9);await lens("life");
@@ -99,7 +100,7 @@ await browserRun(async(page,base,context)=>{
         await go(page,"observe");await wait(page,{action});await hold(.38);
       };
       const rate=n=>el("#speed").selectOption(String(n));
-      const lens=key=>el("[data-lens="+key+"]").click();
+      const lens=key=>clickLens(page,key);
       await at(0,"prepare");
       await take("周日傍晚 · 写字和暂停切换",async()=>{
         await hold(3);await lens("hands");await hold(6);

@@ -60,3 +60,39 @@
   .life-scene {--inset:10px;}
   .text-shell .life-modes button {padding-inline:5px;font-size:13px;}
 }
+
+/* An unobtrusive viewfinder. The scene-first shell may reposition the single
+   launcher without inheriting a permanent row of lens / quality controls. */
+.life-scene .scene-tools {
+  position:absolute; inset:auto auto var(--inset) var(--inset); pointer-events:none;
+  display:flex; flex-direction:column; align-items:flex-start; z-index:3;
+}
+.text-shell .scene-tools #scene-camera-toggle,.scene-camera-panel {
+  pointer-events:auto; color:#fff; border:1px solid #fffa;
+  background:#243037d9; backdrop-filter:blur(16px); box-shadow:0 3px 13px #17292e2e;
+}
+.text-shell .scene-tools #scene-camera-toggle {
+  padding:0; width:38px; height:38px; display:grid; place-items:center; border-radius:50%;
+}
+#scene-camera-toggle svg {width:21px;height:21px;}
+.scene-camera-panel {
+  position:absolute; inset:auto auto calc(100% + 8px) 0; width:min(285px,calc(100vw - 32px));
+  padding:12px; border-radius:15px; max-height:calc(100dvh - 135px); overflow:auto;
+  box-sizing:border-box;
+}
+.scene-camera-panel[hidden],.scene-camera-panel [hidden]{display:none!important;}
+.scene-camera-panel .scene-lenses,.scene-camera-panel .scene-options {
+  border:0; box-shadow:none; border-radius:0; backdrop-filter:none; background:none; margin:0; padding:0;
+}
+.scene-camera-panel .scene-lenses{display:block;white-space:normal;}
+.camera-legend{font-size:.77rem;font-weight:650;letter-spacing:.1em; color:#efe7d7;}
+.camera-choices,.camera-framings,.scene-camera-panel .scene-options {display:flex;align-items:center;gap:3px;flex-wrap:wrap;}
+.camera-choices{margin-top:6px;}
+.text-shell .scene-camera-panel .camera-choices button{padding:6px 8px;font-size:13px;letter-spacing:0;}
+#scene-camera-hint{margin:7px 0 9px;font-size:12px;line-height:1.6;color:#e3e8e9;}
+.scene-camera-panel .scene-options{justify-content:space-between;}
+.scene-camera-panel .scene-lenses:not([hidden]) + .scene-options{margin-top:9px;border-top:1px solid #ffffff30;padding-top:5px;}
+.life-scene canvas[data-free]{touch-action:none;cursor:grab;}
+.life-scene canvas[data-free]:active{cursor:grabbing;}
+.life-scene canvas:focus-visible{outline:2px solid #f2d5a0;outline-offset:-3px;}
+.life-scene[data-awaiting-private] canvas{visibility:hidden;}
