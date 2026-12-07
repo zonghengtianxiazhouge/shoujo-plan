@@ -163,3 +163,60 @@ html[data-text-shell] #player.scene-first {
 
 .scene-first dialog>#model-waiting {position:sticky;align-self:flex-end;margin:6px;bottom:6px;right:6px}
 .scene-first[data-hud-hidden]>#model-waiting {display:none!important}
+
+/* Observation controls float on the scene, rather than inside a bottom sheet.
+   One transparent paint layer keeps glyphs readable without capturing the camera. */
+@media (forced-colors:none) {
+  .scene-first {
+    --scene-floor-left:rgb(98 83 56 / .24);
+    --scene-floor-right:rgb(45 73 77 / .26);
+  }
+  .scene-first:has(#weather[data-forecast="雨"]) {
+    --scene-floor-left:rgb(64 83 110 / .26);
+    --scene-floor-right:rgb(42 69 91 / .30);
+  }
+  .scene-first:has(#page-observe[data-3d]):not([data-hud-hidden]) .life-scene::after {
+    content:"";display:block;position:absolute;inset:auto 0 0;height:clamp(90px,18vh,170px);
+    z-index:1;pointer-events:none;box-shadow:none;
+    background:
+      linear-gradient(to top,rgb(10 15 20 / .77),rgb(12 18 24 / .38) 42%,transparent),
+      radial-gradient(ellipse 65% 90% at 0% 100%,var(--scene-floor-left),transparent 88%),
+      radial-gradient(ellipse 69% 92% at 100% 100%,var(--scene-floor-right),transparent 88%);
+  }
+  .scene-first:has(#page-observe[data-3d]):not([data-hud-hidden])
+    :is(#scene-transport,#scene-render-mode .life-modes,#scene-bottom-right > .hud-round,.scene-tools #scene-camera-toggle) {
+    background:transparent;border:0;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;
+  }
+  .scene-first:has(#page-observe[data-3d]):not([data-hud-hidden])
+    :is(#scene-transport,#scene-render-mode .life-modes) {padding:0}
+  .scene-first:has(#page-observe[data-3d]):not([data-hud-hidden])
+    :is(#scene-transport button,#speed,#scene-render-mode .life-modes button,#scene-hud-toggle) {
+    min-height:44px;min-width:44px;color:var(--hud-sub);text-shadow:0 1px 4px #080e15;
+  }
+  .scene-first:has(#page-observe[data-3d]):not([data-hud-hidden])
+    :is(#scene-transport button,#scene-render-mode button,#scene-hud-toggle):is(:hover,:focus-visible) {
+    color:var(--hud-ink);background:rgb(255 255 255 / .13);
+  }
+  .scene-first:has(#page-observe[data-3d]):not([data-hud-hidden])
+    #scene-render-mode .life-modes button[aria-pressed="true"] {
+    background:transparent;color:var(--hud-ink);box-shadow:none;
+    text-decoration:underline;text-underline-offset:5px;text-decoration-color:var(--hud-light);
+  }
+  .scene-first:has(#page-observe[data-3d]):not([data-hud-hidden]) .scene-tools #scene-camera-toggle {width:44px;height:44px}
+  .scene-first:has(#page-observe[data-3d]):not([data-hud-hidden])
+    .scene-tools #scene-camera-toggle:is(:hover,:focus-visible,[aria-expanded="true"]) {background:rgb(255 255 255 / .13)}
+  .scene-first:has(#page-observe[data-3d]):not([data-hud-hidden]) #scene-hud-toggle {width:44px}
+  .scene-first:has(#page-observe[data-3d]):not([data-hud-hidden]) #scene-talk-toggle {
+    min-width:44px;min-height:44px;color:#fbf6e9;background:rgb(239 226 200 / .16);
+  }
+  .scene-first:has(#page-observe[data-3d]):not([data-hud-hidden])
+    #scene-talk-toggle:is(:hover,:focus-visible,[aria-expanded="true"]) {background:rgb(239 226 200 / .28)}
+  .scene-first:has(#page-observe[data-3d]):not([data-hud-hidden]) #scene-live-cue {min-height:44px;color:var(--hud-light)}
+  .scene-first:has(#page-observe[data-3d]):not([data-hud-hidden])
+    #scene-live-cue:is(:hover,:focus-visible) {background:rgb(255 255 255 / .13)}
+}
+@media(max-width:360px) and (forced-colors:none) {
+  .scene-first:has(#page-observe[data-3d]):not([data-hud-hidden]) #scene-live-cue {
+    position:absolute;bottom:48px;right:0;
+  }
+}
