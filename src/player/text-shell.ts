@@ -246,7 +246,9 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
     // A reply that arrived during another action is history, not evidence of a reaction here.
     offeredCue=experience && active==="observe" && !hudHidden && !privateShot && !power.node.open &&
       scene.hasAttribute("data-3d") && !experience.active() ? world.observationCue(view) : undefined;
-    sceneCue.hidden=!offeredCue || offeredCue.kind==="performance" && shownCue===offeredCue.timelineId+":"+offeredCue.factId;
+    sceneCue.hidden=!offeredCue || (offeredCue.kind==="focus"
+      ? !scene.querySelector("#life-canvas[data-inventory][data-actor-inventory]")
+      : shownCue===offeredCue.timelineId+":"+offeredCue.factId);
     if(offeredCue)setText(sceneCue,offeredCue.kind==="focus"?"靠近看":"观看这一幕");
     const run=view.town?.action;
     observer?.update(view,!world.catchingUp&&!experience?.active(),replyAt!==undefined && !!run && run.segmentStart<=replyAt && replyAt<=view.time);
