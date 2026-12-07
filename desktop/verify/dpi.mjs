@@ -24,6 +24,20 @@ export function scanImage(buffer,data){
   const near=(x,y)=>x.every((k,i)=>Math.abs(k-y[i])<=2);
   return {screenshot,expectedScreen,screenMatches:near(screenshot,expectedScreen),expectedBuffer,bufferMatches:near(data.buffer,expectedBuffer)};
 }
+// A busy software compositor can miss a single capture deadline after the
+// first real frame was observed. Retry only that capture, never its assertions.
+export async function captureDeviceScene(page,path,attempts){
+  for(const timeout of [25_000,40_000]){
+    try{
+      const png=await page.screenshot({type:"png",scale:"device",path,timeout});
+      attempts.push({timeout,status:"captured"});return png;
+    }catch(error){
+      const timedOut=error?.name==="TimeoutError";
+      attempts.push({timeout,status:timedOut?"timeout":"error"});
+      if(!timedOut||timeout===40_000)throw error;
+    }
+  }
+}
 async function hit(p,sel){
   const el=p.locator(sel);await el.scrollIntoViewIfNeeded();
   const result=await el.evaluate(n=>{const r=n.getBoundingClientRect(),cover=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);
@@ -72,7 +86,8 @@ export async function runDpi(argv){
         await check("same-formal-game-and-device-pixel-screenshot",async()=>{
           assert.ok(three,"No rendered scene to inspect");run.layout=await layout(p);const d=run.layout;
           assert.equal(d.overflow.length,0);if(scale!=="native")assert.ok(Math.abs(d.dpr-scale)<.02,"Requested per-process scale was not observed");
-          const name="scene-"+scale+".png",png=await p.screenshot({type:"png",scale:"device",path:join(out,name),timeout:25_000});
+          const name="scene-"+scale+".png";run.sceneCaptureAttempts=[];
+          const png=await captureDeviceScene(p,join(out,name),run.sceneCaptureAttempts);
           const proof=scanImage(png,d);run.sceneProof={name,...proof};assert.ok(proof.screenMatches&&proof.bufferMatches,"Unexpected screenshot/Three.js drawing-buffer dimensions");return {file:name,place:await p.evaluate(()=>window.g0Bench.last.place)};
         });
         await check("HUD-text-mode-and-settings-controls",async()=>{

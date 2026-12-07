@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import {readFile} from "node:fs/promises";
 import assert from "node:assert/strict";
-import {rectFits,scanImage} from "../verify/dpi.mjs";
+import {captureDeviceScene,rectFits,scanImage} from "../verify/dpi.mjs";
 import {requireCleanExit} from "../verify/process.mjs";
 function header(w,h){const b=Buffer.alloc(24);Buffer.from([137,80,78,71,13,10,26,10]).copy(b);b.writeUInt32BE(w,16);b.writeUInt32BE(h,20);return b;}
 test("DPI: physical screenshot follows device scale; formal 3D intentionally caps high quality at 1.6 or 1440 lines",()=>{
@@ -37,4 +37,20 @@ test("DPI: owned menu search stops before descendants and retains real UIA evide
   assert.ok(saved>=0&&saved<shot);
   assert.match(runner,/helperTimedOut:e\.timedOut===true,helperBudgetMs,partial/);
   assert.match(runner,/v\.ownerVerified===true&&v\.maximized&&v\.dpi>0&&\["游戏","窗口"\]\.every\(k=>rectFits/);
+});
+
+test("DPI: retries only the capture deadline, retaining raw evidence and the real device-scale PNG",async()=>{
+  const timeout=Object.assign(new Error("playwright timed out"),{name:"TimeoutError"});
+  const png=header(1000,750),calls=[],attempts=[];
+  const page={screenshot:async options=>{calls.push(options);if(calls.length===1)throw timeout;return png;}};
+  assert.equal(await captureDeviceScene(page,"scene.png",attempts),png);
+  assert.deepEqual(calls,[25_000,40_000].map(timeout=>({type:"png",scale:"device",path:"scene.png",timeout})));
+  assert.deepEqual(attempts,[{timeout:25_000,status:"timeout"},{timeout:40_000,status:"captured"}]);
+
+  const failed=[];
+  await assert.rejects(captureDeviceScene({screenshot:async()=>{throw timeout;}},"scene.png",failed),e=>e===timeout);
+  assert.deepEqual(failed,[{timeout:25_000,status:"timeout"},{timeout:40_000,status:"timeout"}]);
+  const different=new Error("page closed"),closed=[];
+  await assert.rejects(captureDeviceScene({screenshot:async()=>{throw different;}},"scene.png",closed),e=>e===different);
+  assert.deepEqual(closed,[{timeout:25_000,status:"error"}]);
 });
