@@ -1,4 +1,5 @@
 import { PresentationClock } from "../app/presentation-clock.ts";
+import { observationLiveCue, witnessWorkTable, type WorkTableWitness } from "./observation-live-cue.ts";
 import { completedDiaryDates, offlineReviewBook } from "./offline-review.ts";
 import { playerEntries } from "./archive-presentation.ts";
 import { DAY_MS } from "../core/clock.ts";
@@ -238,6 +239,8 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
     }};
   }
   let suspendedAt:number|undefined, hiddenHoldStart:number|undefined;
+  let witnessedSince = current.nowMs, currentWitness: WorkTableWitness|undefined;
+  function dropObservationWitness(){witnessedSince=current.nowMs;currentWitness=undefined;}
   const presentation=new PresentationClock(monotonic,blocked=>{
     // A hidden window can still receive a model result. Only count the part of
     // its wall-clock absence NOT spent waiting (also across OS sleep).
@@ -478,6 +481,7 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
       resumeProgramDay = false;
       active.deferOfflineThrough(current.nowMs);
       offlineTarget = undefined;
+      dropObservationWitness();
       checkedRevision = -1;
       clock = new OnlineSession(current,eligibleNow());
       checkpoint();
@@ -495,6 +499,7 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
   function suspend() {
     if (closed || suspendedAt !== undefined) return;
     if (!presentation.reason && !intentionWriting && !fault && offlineTarget === undefined && !game?.advancing) tick(false);
+    dropObservationWitness();
     suspendedAt = wallClock();
     if (presentation.reason)hiddenHoldStart=suspendedAt;
     if(trial)game?.idle();
@@ -542,6 +547,12 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
       return presentation.hold(reason);
     },
     get presentationHold(){return presentation.reason;},
+    observationCue(view = observeWorld(current,life())){
+      if (!formal || suspendedAt !== undefined || offlineTarget !== undefined || view.time !== current.nowMs) return;
+      currentWitness=witnessWorkTable(view)??currentWitness;
+      return observationLiveCue(current,view,timelines?.origin.id ?? "online",witnessedSince,currentWitness);
+    },
+    dropObservationWitness,
     cancelModelGeneration() {
       if(closed || intentionWriting || !presentation.has("model"))return;
       game?.cancelGeneration();
@@ -643,7 +654,7 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
       if(recollection&&timelines)bindRecollectionBranch(loaded,timelines.origin.id);
       stopOffline();
       offlineReview.clear();
-      game?.close(); presentation.clear(); current = loaded; game = bindGame();
+      game?.close(); presentation.clear(); current = loaded; dropObservationWitness(); game = bindGame();
       game?.recoverAbandonedGeneration();
       if(data.transfer)playbackMemory.transfer=data.transfer;else delete playbackMemory.transfer;
       game?.deferOfflineThrough(current.nowMs);

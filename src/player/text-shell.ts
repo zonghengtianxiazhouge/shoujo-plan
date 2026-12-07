@@ -6,6 +6,7 @@ import { createPageHost } from "./page-host.ts";
 import { presetRates, sceneFrame, sceneRoutes, type SceneRoute as Route } from "./scene-frame.ts";
 import { shotFor } from "../life3d/catalog.ts";
 import type { mountSceneExperience } from "../presentation/scene-experience.ts";
+import type { ObservationCue } from "./observation-live-cue.ts";
 export type MountExperience = typeof mountSceneExperience;
 import { createSettingsPage } from "./player-settings.ts";
 import { createReadingPages, setText } from "./reading-pages.ts";
@@ -28,14 +29,15 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
   const nav=el("shell-nav"), sheet=el<HTMLDialogElement>("scene-sheet"), composer=el("scene-composer");
   const talkToggle=el<HTMLButtonElement>("scene-talk-toggle"), hudToggle=el<HTMLButtonElement>("scene-hud-toggle");
   let view=world.observe(),active:Route="observe",chatOpen=false,hudHidden=false;
-  let sheetFocus:HTMLElement|null=null;
+  let sheetFocus:HTMLElement|null=null, offeredCue:ObservationCue|undefined;
+  let shownCue:string|undefined;
   const reading=createReadingPages(world,()=>view,route=>navigate(route as Route,true),()=>{
     navigate("settings",true);settings.select("saves");el<HTMLInputElement>("load-file").click();
   });
   const conversation=sceneConversation(world,reading.pages.find(p=>p.id==="observe")!.node,composer,refresh);
   const settings=createSettingsPage(world,()=>view,kind=>{
     if(kind==="load"){
-      experience?.dismiss();observer?.reset();
+      shownCue=undefined;experience?.dismiss();observer?.reset();
       reading.reset();conversation.reset();power.reset();
     }refresh();
   });
@@ -47,7 +49,10 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
   el("page-host").append(...sheets.map(p=>p.node));
   const observer=mountObserver?.(scene,el("scene-render-mode"),world.playbackMemory);
   const experience=mountExperience?.(scene,()=>world.acquirePresentationHold("story"));
-  const modeWatcher=new MutationObserver(()=>{if(!scene.hasAttribute("data-3d"))experience?.dismiss();});
+  const modeWatcher=new MutationObserver(()=>{
+    if(!scene.hasAttribute("data-3d")){world.dropObservationWitness();experience?.dismiss();}
+    refresh();
+  });
   modeWatcher.observe(scene,{attributes:true,attributeFilter:["data-3d"]});
   const advanced=settings.node.querySelector<HTMLElement>("#settings-advanced")!;
   const screenTest=document.createElement("section");screenTest.className="settings-group scene-tryout";
@@ -68,6 +73,25 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
   };
   screenTest.querySelector<HTMLButtonElement>("#try-story-focus")!.onclick=()=>void playTryout("focus");
   screenTest.querySelector<HTMLButtonElement>("#try-story-scene")!.onclick=()=>void playTryout("scene");
+  const sceneCue=el<HTMLButtonElement>("scene-live-cue");
+  sceneCue.onclick=()=>{
+    const cue=offeredCue;
+    if (!experience || !cue || sceneCue.hidden) return;
+    const current=world.observationCue();
+    if (cue.kind === "focus") {
+      if(current?.kind==="focus" && current.actionSerial===cue.actionSerial)experience.important();
+      return;
+    }
+    if(current?.kind!=="performance" || current.factId!==cue.factId || current.timelineId!==cue.timelineId) return;
+    const same=(timelineId:string,ids:readonly string[])=>{
+      const now=world.observationCue();
+      return active==="observe" && !hudHidden && now?.kind==="performance" && now.timelineId===timelineId &&
+        ids.length===1 && now.factId===ids[0];
+    };
+    void experience.playWorkTable(cue.timelineId,cue.factId,same).then(played=>{
+      if(played){shownCue=cue.timelineId+":"+cue.factId;refresh();}
+    });
+  };
   const discovery=createDiscoveryView(root,world,fresh,refresh);
   const host=createPageHost(el("page-host"),sheets,"town",{axis:"y"});
   function showComposer(open:boolean,focus=false) {
@@ -91,7 +115,7 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
     if(!discovery.allows(route))return;
     const wasSheet=active!=="observe";
     if(route!=="observe"&&!wasSheet)sheetFocus=document.activeElement instanceof HTMLElement?document.activeElement:null;
-    if(route!=="observe"){showComposer(false);experience?.dismiss();}
+    if(route!=="observe"){world.dropObservationWitness();showComposer(false);experience?.dismiss();}
     active=route;root.dataset.page=route;
     if(route==="observe"){
       if(sheet.open)sheet.close();
@@ -220,6 +244,10 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
     reading.refresh("observe");if(active!=="observe")reading.refresh(active);settings.refresh();if(power.node.open)power.refresh(powers);
     const replyAt=conversation.refresh(active==="observe"&&!hudHidden&&!privateShot&&!power.node.open&&!speedDialog.open&&!experience?.active());
     // A reply that arrived during another action is history, not evidence of a reaction here.
+    offeredCue=experience && active==="observe" && !hudHidden && !privateShot && !power.node.open &&
+      scene.hasAttribute("data-3d") && !experience.active() ? world.observationCue(view) : undefined;
+    sceneCue.hidden=!offeredCue || offeredCue.kind==="performance" && shownCue===offeredCue.timelineId+":"+offeredCue.factId;
+    if(offeredCue)setText(sceneCue,offeredCue.kind==="focus"?"靠近看":"观看这一幕");
     const run=view.town?.action;
     observer?.update(view,!world.catchingUp&&!experience?.active(),replyAt!==undefined && !!run && run.segmentStart<=replyAt && replyAt<=view.time);
   }

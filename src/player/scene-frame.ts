@@ -32,6 +32,7 @@ export const sceneFrame = `<a class="skip-link" href="#page-observe">跳到观�
     <span id="speed-status" class="sr-only" role="status"></span></div><div id="scene-render-mode"></div></div>
   <div id="model-waiting" role="status" hidden>模型生成中，时间已暂停。<button type="button" id="cancel-model-wait">取消</button></div>
   <div id="scene-bottom-right">
+    <button id="scene-live-cue" class="scene-hud hud-round" type="button" hidden></button>
     <button id="scene-talk-toggle" class="scene-hud hud-round" type="button" aria-expanded="false" aria-controls="scene-composer" title="和澪说话">${icon("speech")}<span>和澪说话</span></button>
     <button id="scene-hud-toggle" class="hud-round" type="button" aria-pressed="false" aria-keyshortcuts="H" title="隐藏界面（H）">${icon("observe")}<span>隐藏界面</span></button>
   </div>

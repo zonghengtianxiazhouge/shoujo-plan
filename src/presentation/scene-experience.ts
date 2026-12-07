@@ -39,7 +39,11 @@ export function mountSceneExperience(scene:HTMLElement,acquireHold:()=>()=>void)
     }finally{
       try{p.release();}finally{
         scene.dispatchEvent(new CustomEvent("shoujo-observation-performance",{detail:false}));
-        if(p.restore?.isConnected && !document.hidden)p.restore.focus({preventScroll:true});
+        if(!document.hidden) {
+          const target=p.restore?.isConnected && p.restore.getClientRects().length
+            ? p.restore : scene.closest("#player")?.querySelector<HTMLElement>("#page-heading");
+          target?.focus({preventScroll:true});
+        }
       }
     }
   }
@@ -97,17 +101,23 @@ export function mountSceneExperience(scene:HTMLElement,acquireHold:()=>()=>void)
       return false;
     }finally{lease?.dispose();}
   }
+  /** For an explicit registered current outcome. No input inference or second settlement. */
+  async function present(record:unknown,catalog:unknown,current:CurrentOutcome){
+    const [{parseSceneCatalog},{resolveScene}]=await Promise.all([import("./catalog.ts"),import("./schema.ts")]);
+    let approved:ResolvedScene;
+    try{approved=await resolveScene(record,parseSceneCatalog(catalog),sceneDigest);}catch{return false;}
+    if(!isLiveOutcome(approved,current,shown))return false;
+    return stage(async()=>({scene:approved,current}),false);
+  }
   return {
-    important,active:()=>!!session,dismiss,
+    important,active:()=>!!session,dismiss,present,
     playSample:()=>stage(async()=>({scene:await (await import("./samples/after-school.ts")).afterSchoolSample()}),true),
-    /** For an explicit registered live event. Caller must attest to current, already-settled and
-     * observable source facts. No input inference, archives, offline queue, or second settlement. */
-    present:async(record:unknown,catalog:unknown,current:CurrentOutcome)=>{
-      const [{parseSceneCatalog},{resolveScene}]=await Promise.all([import("./catalog.ts"),import("./schema.ts")]);
-      let approved:ResolvedScene;
-      try{approved=await resolveScene(record,parseSceneCatalog(catalog),sceneDigest);}catch{return false;}
-      if(!isLiveOutcome(approved,current,shown))return false;
-      return stage(async()=>({scene:approved,current}),false);
+    async playWorkTable(timelineId:string,factId:string,current:CurrentOutcome){
+      if(!available()||!current(timelineId,[factId]))return false;
+      try{
+        const {scene:workTable,catalog}=await (await import("./samples/after-school.ts")).afterSchoolLive(timelineId,factId);
+        return await present(workTable,catalog,current);
+      }catch{reportFailure("这段演出未能载入，已回到观察。");return false;}
     },
     dispose(){if(disposed)return;disposed=true;dismiss();shown.clear();},
   };
