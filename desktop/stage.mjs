@@ -20,7 +20,7 @@ replaceOnce(html.match(/<meta http-equiv="Content-Security-Policy"[^>]+>/)?.[0]?
 replaceOnce('<style id="player-style">/* INLINE_STYLE */</style>','<link id="player-style" rel="stylesheet" href="./game.css">');
 replaceOnce('<script><!-- INLINE_SCRIPT --></script>','<script src="./game.js"></script>');
 await writeFile(join(renderer,"index.html"),html);
-const manifest=await stageResources(root,resources);
+const manifest=await stageResources(root,resources,{mode:process.env.SHOUJO_GLB_PACK??(process.argv.includes("--pack")?"balanced":"raw")});
 await writeFile(join(resources,"manifest.json"),JSON.stringify(manifest,null,2)+"\n");
 await copyFile(join(root,"node_modules/three/LICENSE"),join(resources,"Three-LICENSE.txt"));
 const helpers=(await readdir(desktop)).filter(n=>/^host(?:-[a-z0-9-]+)?\.cjs$/.test(n));

@@ -1,3 +1,4 @@
+import type { SimulationEngine } from "../core/engine.ts";
 import { OFFLINE_LIMIT_MS, parseClockState } from "../core/clock.ts";
 import { array, identifier, integer, json, MAX_TIME_MS, record } from "../core/json.ts";
 import { UINT32_MAX } from "../core/random.ts";
@@ -137,6 +138,18 @@ export function readManualRecord(text: string): ManualRecord {
 export function writeRuntimeCache(cache: RuntimeCache): string {
   const file=cacheCodec.encode({...cache,snapshot:packSnapshot(cache.snapshot)});
   return JSON.stringify(cache.timeline ? file : {...file,version:2});
+}
+
+/** The player's five-second progress checkpoint. Imports, manual saves and offline
+ * transactions still use their original snapshot APIs. Only this trusted, live path
+ * reuses the immutable committed prefix; no save format or recovery rules change. */
+export function writeLiveRuntimeCache(engine: SimulationEngine, metadata: Omit<RuntimeCache,"snapshot">): string {
+  const {checkpointWallMs,...rest} = metadata;
+  const {clock,world,journal} = engine.checkpointJSON();
+  const snapshot = `{"clock":${clock},"world":${worldCodec.encodeJSON(world)},"journal":${journal}}`;
+  const remaining = JSON.stringify(rest).slice(1,-1);
+  const data = `{"checkpointWallMs":${JSON.stringify(checkpointWallMs)},"snapshot":${snapshot}${remaining ? ","+remaining : ""}}`;
+  return cacheCodec.encodeJSON(data, metadata.timeline ? undefined : 2);
 }
 
 export function readRuntimeCache(text: string): RuntimeCache {

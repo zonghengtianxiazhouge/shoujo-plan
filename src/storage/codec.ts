@@ -28,6 +28,11 @@ export class VersionedCodec<T, Encoded = T> {
     return { kind: this.#kind, version: this.#version, data };
   }
 
+  /** Wrap already encoded, engine-owned JSON without parsing or traversing it again. */
+  encodeJSON(data: string, version = this.#version): string {
+    return `{"kind":${JSON.stringify(this.#kind)},"version":${version},"data":${data}}`;
+  }
+
   decode(input: unknown): T {
     const envelope = record(input, "数据封装");
     if (envelope.kind !== this.#kind) throw new TypeError(`需要 ${this.#kind} 格式`);

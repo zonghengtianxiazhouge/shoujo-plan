@@ -501,7 +501,7 @@ export function cancelStoryLife(config: LifeConfig, ctx: SimulationContext, acto
 
 // Input events are enqueued before the coalesced decision at that instant.
 export type ResolveLife = (read: AttributeReader) => LifeConfig;
-type CurrentGoals = (read: AttributeReader, actor: string) => ReadonlySet<string>;
+type CurrentGoals = (read: SimulationContext["getAttribute"], actor: string) => ReadonlySet<string>;
 export function createLifeRegistry(base: LifeConfig, observe?: ObserveLife, resolve: ResolveLife = () => base, goals?: CurrentGoals,
   planning?:LifePlanning): SimulationRegistry {
   const config = base;

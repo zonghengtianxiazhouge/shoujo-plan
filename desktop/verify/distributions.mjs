@@ -1,3 +1,4 @@
+import storagePack from "../host-asset-pack.cjs";
 import assert from "node:assert/strict";
 import {spawn} from "node:child_process";
 import {createHash} from "node:crypto";
@@ -50,8 +51,15 @@ async function assetParity(unpacked){
   const manifest=JSON.parse(await readFile(join(source,"manifest.json"),"utf8"));
   for(const name of all){const orig=await sha(join(source,name)),copy=await sha(join(dest,name));
     assert.equal(copy,orig,"Installed resource differs: "+name);
-    const expected=manifest.files[name.split(sep).join("/")];if(expected)assert.equal(copy,expected.sha256,"Manifest does not match resource: "+name);}
-  for(const key of Object.keys(manifest.files))assert.ok(all.includes(key.split("/").join(sep)),"Manifest points to missing file");
+  }
+  for(const [key,f] of Object.entries(manifest.files)){
+    const name=(key+(f.storage?storagePack.suffix:"")).split("/").join(sep);
+    assert.ok(all.includes(name),"Manifest points to missing file");
+    const filepath=join(dest,name),blob=await readFile(filepath);
+    assert.equal(blob.length,f.storage?.size??f.size);
+    assert.equal(createHash("sha256").update(blob).digest("hex"),f.storage?.sha256??f.sha256);
+    if(f.storage)assert.equal(createHash("sha256").update(await storagePack.decode(blob,f.size)).digest("hex"),f.sha256);
+  }
   const asar=await sha(join(unpacked,"resources","app.asar"));assert.equal(await sha(join(install,"resources","app.asar")),asar);
   return {sameAsarSha256:asar,sameManifestSha256:await sha(join(source,"manifest.json")),identicalResourceFiles:all.length,manifestAssets:Object.keys(manifest.files).length};
 }

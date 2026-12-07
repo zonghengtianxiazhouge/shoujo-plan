@@ -8,7 +8,8 @@ export interface SimulationContext {
   readonly nowMs: number;
   /** Position in the ordered log, including earlier notes in this transaction. */
   readonly journalCursor: number;
-  getAttribute(id: string): Json;
+  /** An optional own member is projected before copying; the returned JSON is always detached. */
+  getAttribute(id: string, member?: string): Json;
   setAttribute(id: string, value: Json): void;
   random(): number;
   scheduleAt(atMs: number, id: string, payload: Json): number;

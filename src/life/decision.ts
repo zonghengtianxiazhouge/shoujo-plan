@@ -3,9 +3,9 @@ import type { ActionWorld, Choice } from "./actions.ts";
 import { personalBias } from "./goals.ts";
 import { curve, sum } from "./attributes.ts";
 import { plansNear } from "./calendar.ts";
-import { conditions, inInterval, location, matches, minuteOfDay, route, weatherAt } from "./places.ts";
+import { conditions, inInterval, location, matches, minuteOfDay, placeRestriction, route, weatherAt } from "./places.ts";
 import { MINUTE } from "./types.ts";
-import type { CandidateLog, Opportunity, Requirement } from "./types.ts";
+import type { CandidateLog, Opportunity, Requirement, Route } from "./types.ts";
 
 type Proposed = { choice: Choice; blocked?: string; intention?: string; onCompared?:LifeCandidate["onCompared"] };
 type Readiness = ReturnType<typeof plansNear>[number];
@@ -47,7 +47,7 @@ function autoScore(w: ActionWorld, id: string): number | null {
 }
 
 function proposal(w: ActionWorld, id: string, source: string, score: number, need: Requirement = {},
-  plan?: Readiness): Proposed {
+  plan?: Readiness, routes?: Map<string, Route | null>): Proposed {
   const def = w.config.actions[id]!;
   const choice: Choice = { id, source, score, ...(plan ? { plan: plan.key } : {}) };
   const here = location(w.person);
@@ -68,8 +68,15 @@ function proposal(w: ActionWorld, id: string, source: string, score: number, nee
   if (!plan && def.auto?.localOnly) return { choice, blocked };
   if (!goal.place && !goal.facility) return { choice, blocked };
   const options = Object.keys(w.config.places).flatMap((place) => {
-    if (place === here || (goal.place && !matches(w.config, place, goal.place, goal.exact))) return [];
-    const path = route(w.config, w.env, here, place, w.now, w.actor);
+    if (place === here || (goal.place && !matches(w.config, place, goal.place, goal.exact)) ||
+        placeRestriction(w.config, place, goal.facility, id)) return [];
+    // Only share routes inside this single candidate comparison (same actor, source,
+    // clock and environment). No cross-tick caching of weather/permissions/gates.
+    let path = routes?.get(place);
+    if (path === undefined) {
+      path = route(w.config, w.env, here, place, w.now, w.actor);
+      routes?.set(place, path);
+    }
     if (!path) return [];
     const arrive = w.now + path.travelMinutes * MINUTE;
     if (plan && arrive >= plan.end || check(place, arrive)) return [];
@@ -200,7 +207,8 @@ export function decide(w: ActionWorld, triggers: string[], result: (id: string, 
   const plans = nearby
     .filter((p) => p.lead <= w.now && w.now < p.end && !w.person.plans[p.key] &&
       (p.entry.minimumEnergy === undefined || w.person.attributes.energy! >= p.entry.minimumEnergy));
-  const proposals = plans.map((p) => proposal(w, p.entry.action, `schedule:${p.id}`, p.entry.weight, {}, p));
+  const routes = new Map<string, Route | null>();
+  const proposals = plans.map((p) => proposal(w, p.entry.action, `schedule:${p.id}`, p.entry.weight, {}, p, routes));
   let weighed:Preference|undefined;
   const consider=(p:Proposed,id:string)=>{
     if(!preference||preference.action!==id||preference.source!==undefined&&preference.source!==p.choice.source||
@@ -213,12 +221,12 @@ export function decide(w: ActionWorld, triggers: string[], result: (id: string, 
   for (const id of Object.keys(w.config.actions)) {
     const score = autoScore(w, id);
     if (score === null) continue;
-    const def=w.config.actions[id]!, p=proposal(w,id,`autonomy:${def.auto?.need ?? id}`,score);
+    const def=w.config.actions[id]!, p=proposal(w,id,`autonomy:${def.auto?.need ?? id}`,score,{},undefined,routes);
     consider(p,id);
     proposals.push(p);
   }
   for(const c of candidates) {
-    const p=proposal(w,c.action,c.source,c.score);
+    const p=proposal(w,c.action,c.source,c.score,{},undefined,routes);
     p.intention=c.intention;
     if(c.onCompared)p.onCompared=c.onCompared;
     // Choosing to move toward an activity is not starting or completing it.

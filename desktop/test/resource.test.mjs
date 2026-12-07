@@ -21,3 +21,21 @@ test("renderer resolves old 3D paths unchanged and accepts only data asset ident
   assert.equal(gameAssetURL("life3d/mio.glb"),"./life3d/mio.glb");
   assert.equal(gameAssetURL(contentAsset("portraits","朝仓/澪.png")),"./content/portraits/%E6%9C%9D%E4%BB%93/%E6%BE%AA.png");
   for(const s of ["","../x","/x","x\\y","http:x","a#b","a?b","bad%20key"])assert.throws(()=>contentAsset("story",s));});
+test("dev is fast/unpacked; balanced preserves opening assets, all packs them and does not duplicate originals",async t=>{
+  const {root,dir}=await fixture(t),data=Buffer.alloc(512*1024);
+  const desc=Buffer.from(JSON.stringify({asset:{version:"2.0"},buffers:[{byteLength:data.length}]})),j=(desc.length+3)&~3;
+  const b=Buffer.alloc(28+j+data.length);b.write("glTF");b.writeUInt32LE(2,4);b.writeUInt32LE(b.length,8);
+  b.writeUInt32LE(j,12);b.write("JSON",16);b.fill(32,20,20+j);desc.copy(b,20);b.writeUInt32LE(data.length,20+j);b.writeUInt32LE(0x004e4942,24+j);
+  await mkdir(join(dir,"places"),{recursive:true});await writeFile(join(dir,"mio.glb"),b);
+  for(const loc of ["room","park"])await writeFile(join(dir,"places",loc+".glb"),b);
+  await writeFile(join(dir,"places.json"),JSON.stringify({places:{room:{file:"places/room.glb"},park:{file:"places/park.glb"}}}));
+  for(const mode of ["raw","balanced","all"]){
+    const dest=join(root,"mode-"+mode),manifest=await stageResources(root,dest,mode==="raw"?{}:{mode});
+    for(const key of ["life3d/mio.glb","life3d/places/room.glb","life3d/places/park.glb"]){
+      const packed=mode==="all"||(mode==="balanced"&&key.includes("park"));
+      assert.equal(Boolean(manifest.files[key].storage),packed);
+      assert.ok((await readFile(join(dest,key+(packed?".sgz":"")))).length>0);
+      await assert.rejects(readFile(join(dest,key+(packed?"":".sgz"))),{code:"ENOENT"});
+    }
+  }
+});

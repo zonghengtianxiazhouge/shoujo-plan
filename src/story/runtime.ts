@@ -476,7 +476,7 @@ export function createStoryRegistry(life: LifeConfig, options: StoryOptions = {}
       }
     }
   }, resolve, life.economy ? (read, actor) => {
-    const active = (read(STORY) as StoryState).active, rules = life.personal?.[actor];
+    const active = read(STORY, "active") as StoryState["active"], rules = life.personal?.[actor];
     if (!rules) return new Set(Object.keys(active));
     return new Set(Object.values(active).filter(c => c.status !== "paused" &&
       (rules.opening.some(g => g.id === c.id) || rules.goals.some(g => c.definition === goalDefinition(actor,g.key)))).map(c => c.id));
@@ -527,13 +527,17 @@ export function createStoryRegistry(life: LifeConfig, options: StoryOptions = {}
     } });
     r.registerEvent({ id: SIGNAL, handle(ctx, raw) {
       const { keys } = from<{ keys: string[]; cause: string | null }>(raw);
+      // WATCH is the index committed atomically by save(). Multiple life changes can
+      // signal the same active chains at the same instant; an already-set timer is a no-op.
+      const watch = from<Watch>(ctx.getAttribute(WATCH));
+      const ids = new Set(keys.flatMap(key => watch[key] ?? []));
+      if (!ids.size) return;
+      const active = ctx.getAttribute(STORY, "active") as StoryState["active"];
+      if (![...ids].some(id => active[id]!.timer?.at !== ctx.nowMs)) return;
       const state = get(ctx);
-      const watch = watchOf(state);
-      for (const id of new Set(keys.flatMap((key) => watch[key] ?? []))) {
-        const chain = state.active[id]!;
-        setTimer(ctx, chain, ctx.nowMs);
-      }
-      save(ctx, state);
+      for (const id of ids) setTimer(ctx, state.active[id]!, ctx.nowMs);
+      // Only timers changed, not the guards/branches on which WATCH depends.
+      ctx.setAttribute(STORY, state);
     } });
     r.registerEvent({ id: RESULT, handle(ctx, raw) {
       const life = resolve(ctx.getAttribute);

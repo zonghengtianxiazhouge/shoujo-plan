@@ -178,3 +178,14 @@ test("explicit weather at a Mio location or its parent supersedes an unexpired p
     assert.equal(observed(),"dry");
   } finally { session.close(); }
 });
+
+test("reopening a long notebook keeps early shared memories but only the latest 30 public actions", () => {
+  const w=campusWorld(Date.UTC(2026,11,7,7)), e=w.start();
+  const incremental=notebookReader(e,w.life);e.advanceVirtual(122*MINUTE);
+  perform(e,w.life,{type:"say",text:"最近记得什么？"});const early=incremental().memories[0]!;
+  for(let i=0;i<8;i++){e.advanceVirtual(12*60*MINUTE);incremental();}
+  const expected=incremental();
+  assert.equal(expected.history.length,30);assert.deepEqual(expected.memories.at(-1),early);
+  assert.ok(expected.history.every(m=>m.at>early.at));
+  assert.deepEqual(notebookReader(e,w.life)(),expected);
+});

@@ -41,9 +41,15 @@ function plume(){
   }));
 }
 
-export async function createStage(canvas:HTMLCanvasElement){
-  const [{locations,clips}, gltf]=await Promise.all([loadCatalog(),loadMio()]);
-  return new LifeStage(canvas,new Mio(gltf,clips),locations,clips);
+export async function createStage(canvas:HTMLCanvasElement, firstPlace?:string){
+  const cache=new PlaceCache();
+  const catalog=loadCatalog().then(data=>{
+    const file=firstPlace && data.locations[firstPlace]?.file;
+    if(file)cache.preload(file);
+    return data;
+  });
+  const [{locations,clips}, gltf]=await Promise.all([catalog,loadMio()]);
+  return new LifeStage(canvas,new Mio(gltf,clips),locations,clips,cache);
 }
 
 // All inputs are detached public projections. No runtime, command, clock or save port.
@@ -61,7 +67,7 @@ export class LifeStage {
   private contact=shadow();
   private steam=plume();
   private company=new Company(root=>this.lights.paint(root,true,false));
-  private cache=new PlaceCache();
+  private readonly cache:PlaceCache;
   private renderer:WebGLRenderer;
   readonly locations:Locations;
   readonly clips:Clips;
@@ -86,8 +92,8 @@ export class LifeStage {
   private reduced=window.matchMedia("(prefers-reduced-motion: reduce)");
   private meter=new URLSearchParams(location.search).has("meter");
 
-  constructor(canvas:HTMLCanvasElement,mio:Mio,locations:Locations,clips:Clips){
-    this.mio=mio;this.clips=clips;this.locations=locations;
+  constructor(canvas:HTMLCanvasElement,mio:Mio,locations:Locations,clips:Clips,cache=new PlaceCache()){
+    this.mio=mio;this.clips=clips;this.locations=locations;this.cache=cache;
     this.renderer=new WebGLRenderer({canvas,antialias:true,powerPreference:"high-performance"});
     this.renderer.shadowMap.type=PCFShadowMap;
     this.renderer.shadowMap.enabled=true;

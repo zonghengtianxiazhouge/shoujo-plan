@@ -8,8 +8,9 @@ const base = "./life3d/";
 const loader = new GLTFLoader();
 
 const resource = (file:string) => fetchGameAsset("life3d/"+file);
-async function glb(file:string):Promise<GLTF> {
-  const data = await (await resource(file)).arrayBuffer();
+const modelBytes = async (file:string) => (await resource(file)).arrayBuffer();
+async function glb(file:string, bytes?:Promise<ArrayBuffer>):Promise<GLTF> {
+  const data = await (bytes ?? modelBytes(file));
   if (new TextDecoder().decode(data.slice(0,4))!=="glTF")
     throw new Error(file+" 不是完整模型，请下载完整试玩包或执行 git lfs pull。");
   return loader.parseAsync(data, base);
@@ -65,13 +66,23 @@ export function inventory(root:Object3D) {
 /** Entries are keyed by file, not map id (e.g. the gate and the track share one GLB). */
 export class PlaceCache {
   private files=new Map<string,Promise<Object3D>>();
+  private warm: {file:string, bytes:Promise<ArrayBuffer>}|undefined;
   get count() { return this.files.size; }
 
+  preload(file:string) {
+    const bytes=modelBytes(file);
+    this.warm={file,bytes};
+    // The real load owns errors. An unused preload must not produce an unhandled rejection.
+    void bytes.catch(()=>{});
+  }
+
   load(file:string, prepare:(root:Object3D)=>void) {
+    const warm=this.warm;
+    this.warm=undefined;
     let entry=this.files.get(file);
     if(entry) this.files.delete(file);
     else {
-      const pending=glb(file).then(({scene})=>{prepare(scene);return scene;});
+      const pending=glb(file,warm?.file===file?warm.bytes:undefined).then(({scene})=>{prepare(scene);return scene;});
       entry=pending.catch(error=>{
         if(this.files.get(file)===entry)this.files.delete(file);
         throw error;
