@@ -44,6 +44,19 @@ try {
   });
   const idle=await measure();console.log("idle",width,idle.uncovered);assert.deepEqual(idle.canvas,[0,0,width,height]);assert(idle.uncovered>=.90);
   assert.equal(await q("#scene-composer").isVisible(),false);
+  const compactLabels=await page.evaluate(()=>{
+   const nodes=[...document.querySelectorAll("#scene-nav-home .scene-nav button:not([hidden]),#scene-talk-toggle")];
+   const nav=document.querySelector("#scene-nav-home").getBoundingClientRect();
+   return {room:nav.left-document.querySelector("#scene-facts").getBoundingClientRect().right,
+    facts:["#time","#hud-place","#hud-action"].map(id=>document.querySelector(id).innerText.trim()),
+    controls:nodes.map(n=>{const r=n.getBoundingClientRect();return {isTalk:n.id==="scene-talk-toggle",name:n.getAttribute("aria-label")??n.textContent.trim(),title:n.title,clip:getComputedStyle(n.querySelector("span")).clipPath,w:r.width,h:r.height};})};
+  });
+  assert.ok(compactLabels.room>=0,"scene facts do not collide with the icon menu");
+  assert.ok(compactLabels.facts.every(Boolean),"scene still says where she is and what she is doing");
+  assert.ok(compactLabels.controls.length>1&&compactLabels.controls.every(n=>n.name&&n.title&&n.clip==="inset(50%)"&&n.w>=(width>640||n.isTalk?44:32)&&n.h>=(width>640||n.isTalk?44:34)),"icon-first scene still has named controls and retains its hit targets");
+  await page.getByRole("button",{name:"和澪说话",exact:true}).focus();
+  assert.equal(await q("#scene-talk-toggle").evaluate(n=>n===document.activeElement),true);
+  await page.evaluate(()=>document.activeElement.blur());
   await page.mouse.move(width/2,height/2);
   const underside=await page.evaluate(()=>{
    const fade=getComputedStyle(document.querySelector(".life-scene"),"::after");
@@ -74,6 +87,7 @@ try {
   await page.keyboard.press("Escape");assert.equal(await q("#scene-sheet").isVisible(),false);
   await q("#power").click();await q("#panel[open]").waitFor();await q("#dismiss").click();assert.equal(await q("#scene-composer").isVisible(),false);
   await q('[data-mode="text"]').click();await q("#text-view").waitFor();assert.ok((await q("#prose").innerText()).trim());
+  if(width>640)assert.equal(await q("#scene-nav-home [data-page=town] > span").evaluate(n=>getComputedStyle(n).clipPath),"none");
   await q('[data-mode="3d"]').click();await q("#life-canvas").waitFor();assert.equal(await q("#time").getAttribute("datetime"),virtualTime);
   if(width===1280){
     // Exercise the same menu shipped in Electron, not a separately mounted story player.
@@ -92,7 +106,7 @@ try {
     assert.equal(await q("#time").getAttribute("datetime"),virtualTime);
     assert.equal(await q("#scene-facts").isVisible(),true);
   }
-  assert.deepEqual(errors,[]);assert.deepEqual(blocked,[]);results.push({idle,mapCanvas:map.canvas,checks:["usable full-bleed scene", "closed idle composer / preserved draft", "pure observation + H restore", "modal map / diary / archive / settings saves", "power separate from speech","text mode / 3D return", "manual pause unchanged", "no external requests"],errors});
+  assert.deepEqual(errors,[]);assert.deepEqual(blocked,[]);results.push({idle,compactLabels,mapCanvas:map.canvas,checks:["usable full-bleed scene", "closed idle composer / preserved draft", "pure observation + H restore", "modal map / diary / archive / settings saves", "power separate from speech","text mode / 3D return", "manual pause unchanged", "no external requests"],errors});
   await writeFile(resolve(out,"scene-"+width+".json"),JSON.stringify(results.at(-1),null,2)+"\n");await context.close();
  }
 }finally{await browser?.close();server.kill();}

@@ -222,3 +222,21 @@ html[data-text-shell] #player.scene-first {
     position:absolute;bottom:48px;right:0;
   }
 }
+
+/* Leave the operator labels to the controls' accessible names and hover hints.
+   Sheets, typed dialogue and text observation still have their reading labels. */
+.scene-first:has(#page-observe[data-3d]) :is(
+  #scene-nav-home .scene-nav button > span:not(.unread-dot),
+  #scene-talk-toggle > span
+) {
+  position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;
+}
+.scene-first:has(#page-observe[data-3d]) #scene-talk-toggle {padding-inline:0}
+@media(min-width:641px) {
+  .scene-first:has(#page-observe[data-3d]) #scene-nav-home .scene-nav button {
+    min-width:44px;min-height:44px;padding-inline:0;
+  }
+}
+.scene-first:has(#page-observe[data-3d]) #hud-place {
+  font-size:clamp(16px,1.35vw,19px);letter-spacing:.02em;
+}
