@@ -5,6 +5,7 @@ import {mkdir,writeFile} from "node:fs/promises";
 import {resolve} from "node:path";
 import {chromium} from "playwright-core";
 import {checkpoint} from "./frontend-browser.mjs";
+import {chooseQuality} from "./life3d/camera-controls.mjs";
 import {officialTown} from "../src/app/town-session.ts";
 import {writeRuntimeCache} from "../src/storage/schemas.ts";
 
@@ -20,7 +21,7 @@ try {
   const context=await browser.newContext({viewport:{width,height},deviceScaleFactor,reducedMotion:"reduce"});
   const blocked=[],errors=[];
   await context.route(/^https?:/,r=>r.request().url().startsWith(base)?r.continue():(blocked.push(r.request().url()),r.abort()));
-  const page=await context.newPage();page.setDefaultTimeout(40000);page.on("pageerror",e=>errors.push(e.message));
+  const page=await context.newPage();page.setDefaultTimeout(90000);page.on("pageerror",e=>errors.push(e.message));
   await page.addInitScript(()=>document.addEventListener("life-frame",e=>{window.sceneFrame=e.detail},true));
   // A real formal town snapshot already visited; progressive discovery itself is not disabled or bypassed.
   await page.goto(base+"town?mode=campus",{waitUntil:"domcontentloaded"});
@@ -28,6 +29,8 @@ try {
   await page.goto(base+"life.html?meter",{waitUntil:"domcontentloaded"});
   const q=s=>page.locator(s);await q("#clock-pause").waitFor();if(await q("#clock-pause").getAttribute("aria-pressed")!=="true")await q("#clock-pause").click();
   await page.waitForFunction(()=>window.sceneFrame?.triangles>0&&window.sceneFrame?.visible,undefined,{timeout:90000});
+  // On HiDPI the low quality control limits software raster cost, not the real scene or camera.
+  if(deviceScaleFactor>1)await chooseQuality(page,"low");
   // Keep the same frame throughout; never infer camera visibility from the canvas CSS box alone.
   const measure=()=>page.evaluate(()=>{
    const toRect=e=>{const r=e.getBoundingClientRect();return [r.x,r.y,r.width,r.height]};
@@ -37,18 +40,18 @@ try {
    const clip=r=>[Math.max(0,r[0]),Math.max(0,r[1]),Math.min(innerWidth,r[0]+r[2]),Math.min(innerHeight,r[1]+r[3])];
    const boxes=rectangles.map(i=>clip(i.rect));const xs=[...new Set(boxes.flatMap(b=>[b[0],b[2]]))].sort((a,b)=>a-b);let area=0;
    for(let i=1;i<xs.length;i++){const left=xs[i-1],right=xs[i];const ys=boxes.filter(b=>b[0]<right&&b[2]>left).map(b=>[b[1],b[3]]).sort((a,b)=>a[0]-b[0]);let prior=0,h=0;for(const [a,b] of ys){h+=Math.max(0,b-Math.max(a,prior));prior=Math.max(prior,b);}area+=h*(right-left);}
-   const x=window.sceneFrame;return {viewport:[innerWidth,innerHeight],dpr:devicePixelRatio,canvas:toRect(c),buffer:[c.width,c.height],place:x.place,action:x.action,drawCalls:x.drawCalls,triangles:x.triangles,rectangles,uncovered:1-area/(innerWidth*innerHeight)};
+   const x=window.sceneFrame;return {viewport:[innerWidth,innerHeight],dpr:devicePixelRatio,canvas:toRect(c),buffer:[c.width,c.height],quality:document.querySelector("#life-scene select[aria-label=画质]")?.value??"default",place:x.place,action:x.action,drawCalls:x.drawCalls,triangles:x.triangles,rectangles,uncovered:1-area/(innerWidth*innerHeight)};
   });
   const idle=await measure();console.log("idle",width,idle.uncovered);assert.deepEqual(idle.canvas,[0,0,width,height]);assert(idle.uncovered>=.90);
   assert.equal(await q("#scene-composer").isVisible(),false);
   const virtualTime=await q("#time").getAttribute("datetime");
-  await page.screenshot({path:resolve(out,"room-"+width+".png")});
+  await page.screenshot({timeout:150000,path:resolve(out,"room-"+width+".png")});
   await q("#scene-talk-toggle").click();await q("#words").fill("草稿，不发送");await q("#words").press("Escape");
   await q("#scene-talk-toggle").click();assert.equal(await q("#words").inputValue(),"草稿，不发送");await q("#words").press("Escape");
   await q("#scene-hud-toggle").click();assert.equal(await q("#scene-facts").isVisible(),false);
   assert.equal(await q("#scene-hud-toggle").innerText(),"显示界面");assert.equal(await q(".scene-tools").isVisible(),false);
   await page.keyboard.press("h");assert.equal(await q("#scene-facts").isVisible(),true);
-  await q('[data-page="town"]').click();await q("#town-map-svg").waitFor();await page.screenshot({path:resolve(out,"map-"+width+".png")});
+  await q('[data-page="town"]').click();await q("#town-map-svg").waitFor();await page.screenshot({timeout:150000,path:resolve(out,"map-"+width+".png")});
   const map=await measure();assert.deepEqual(map.canvas,idle.canvas);assert.equal(await q("#life-canvas").isVisible(),true);
   assert.equal(await q("#scene-sheet").evaluate(x=>x.matches(":modal")),true);assert.equal(await q("#page-observe").evaluate(x=>x.inert),true);
   await q('[data-page="diary"]').click();await q(".diary-title").waitFor();await q('[data-page="archive"]').click();await q("#page-archive").waitFor();
@@ -57,6 +60,23 @@ try {
   await q("#power").click();await q("#panel[open]").waitFor();await q("#dismiss").click();assert.equal(await q("#scene-composer").isVisible(),false);
   await q('[data-mode="text"]').click();await q("#text-view").waitFor();assert.ok((await q("#prose").innerText()).trim());
   await q('[data-mode="3d"]').click();await q("#life-canvas").waitFor();assert.equal(await q("#time").getAttribute("datetime"),virtualTime);
+  if(width===1280){
+    // Exercise the same menu shipped in Electron, not a separately mounted story player.
+    const openStory=async id=>{await q('[data-page="settings"]').click();await q('[data-settings-category="advanced"]').click();await q(id).click();};
+    await chooseQuality(page,"low");
+    await openStory("#try-story-focus");
+    assert.equal(await q("#scene-sheet").isVisible(),false);
+    await openStory("#try-story-scene");
+    const story=q(".scene-performance[open]");
+    await story.waitFor({timeout:90000});await story.locator('[data-act="next"]').waitFor({timeout:90000});
+    await page.waitForFunction(()=>document.querySelectorAll(".story-actor-mark[hidden]").length===2,undefined,{timeout:90000});
+    assert.equal(await q("#time").getAttribute("datetime"),virtualTime);
+    await page.screenshot({timeout:150000,path:resolve(out,"mounted-story.png")});
+    await q(".scene-return-observe").click();await story.waitFor({state:"detached"});
+    assert.equal(await q("#clock-pause").getAttribute("aria-pressed"),"true");
+    assert.equal(await q("#time").getAttribute("datetime"),virtualTime);
+    assert.equal(await q("#scene-facts").isVisible(),true);
+  }
   assert.deepEqual(errors,[]);assert.deepEqual(blocked,[]);results.push({idle,mapCanvas:map.canvas,checks:["usable full-bleed scene", "closed idle composer / preserved draft", "pure observation + H restore", "modal map / diary / archive / settings saves", "power separate from speech","text mode / 3D return", "manual pause unchanged", "no external requests"],errors});
   await writeFile(resolve(out,"scene-"+width+".json"),JSON.stringify(results.at(-1),null,2)+"\n");await context.close();
  }

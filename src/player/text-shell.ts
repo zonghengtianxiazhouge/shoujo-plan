@@ -221,8 +221,9 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
     const replyAt=conversation.refresh(active==="observe"&&!hudHidden&&!privateShot&&!power.node.open&&!speedDialog.open&&!experience?.active());
     // A reply that arrived during another action is history, not evidence of a reaction here.
     const run=view.town?.action;
-    observer?.update(view,!world.catchingUp,replyAt!==undefined && !!run && run.segmentStart<=replyAt && replyAt<=view.time);
+    observer?.update(view,!world.catchingUp&&!experience?.active(),replyAt!==undefined && !!run && run.segmentStart<=replyAt && replyAt<=view.time);
   }
+  scene.addEventListener("shoujo-observation-performance",refresh);
   root.dataset.page="observe";refresh();world.checkpoint();
   const pulse=setInterval(()=>{world.tick();refresh();},500),checkpoint=setInterval(()=>world.checkpoint(),5000);
   const onPageHide=()=>{experience?.dismiss();conversation.suspend();observer?.reset();world.suspend();};

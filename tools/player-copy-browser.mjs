@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
-import { createFixture,go,openPower,settings } from "./frontend-browser.mjs";
+import { createFixture,go,openComposer,openPower,settings } from "./frontend-browser.mjs";
 
 const browser = await chromium.launch(process.env.BROWSER_EXECUTABLE?{executablePath:process.env.BROWSER_EXECUTABLE}:{});
 try {
@@ -13,7 +13,7 @@ try {
   assert.equal(await el("text-action").innerText(),"预习");assert.equal(await el("text-person").innerText(),"澪");
   assert.equal(await el("weather").isVisible(),false);
   const prose=await el("prose").innerText();assert.match(prose,/澪/);assert.equal(await el("words").getAttribute("placeholder"),"和澪说点什么…");
-  await go(p,"observe");assert.equal(await p.locator('[data-page="conversation"]').count(),0);
+  await openComposer(p);assert.equal(await p.locator('[data-page="conversation"]').count(),0);
   // A pasted control character is rejected before recording: a retry cannot duplicate a turn.
   await el("words").fill("坏\u0001字");await el("dialogue").locator('button[type=submit]').click();
   await el("retry-send").waitFor({state:"visible"});assert.equal(await el("words").inputValue(),"坏\u0001字");

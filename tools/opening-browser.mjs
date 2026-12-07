@@ -11,7 +11,7 @@ import { checkpoint, loadFile, manualSave, settings } from "./frontend-browser.m
 const text = new URL("../dist/index.html", import.meta.url).href;
 const now = new Date("2026-12-20T06:00:00Z");
 const welcome = page => page.locator(".town-opening-card");
-const place = page => page.locator("#page-observe #text-place");
+const place = page => page.locator("#hud-place");
 const start = page => page.getByRole("button", { name: "开始", exact: true });
 const worldClock = async page => Date.parse(await page.locator("#time").getAttribute("datetime"));
 const output = "artifacts/opening";
