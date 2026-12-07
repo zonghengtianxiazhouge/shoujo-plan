@@ -13,7 +13,7 @@ export function createDiscoveryView(root:HTMLElement, world:PlayerRuntime, fresh
   const town = search<HTMLButtonElement>('[data-page="town"]');
   const diary = search<HTMLButtonElement>('[data-page="diary"]');
   const archive = search<HTMLButtonElement>('[data-page="archive"]');
-  const powerButtons = [search<HTMLButtonElement>("#power"),search<HTMLButtonElement>(".mobile-power")];
+  const powerButton = search<HTMLButtonElement>("#power");
   const dot = element("span","unread-dot");
   dot.setAttribute("aria-hidden","true");dot.hidden = true;
   diary.append(dot);
@@ -56,7 +56,7 @@ export function createDiscoveryView(root:HTMLElement, world:PlayerRuntime, fresh
       const changed = available.town !== result.town || available.records !== result.records;
       available = result;
       town.hidden = !result.town;diary.hidden = archive.hidden = !result.records;
-      for (const button of powerButtons) button.hidden = !result.power;
+      powerButton.hidden = !result.power;
       dot.hidden = !result.records || !result.unread;
       if (result.records && result.unread) diary.setAttribute("aria-label","日记，有新日记");
       else diary.removeAttribute("aria-label");

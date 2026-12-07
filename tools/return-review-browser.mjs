@@ -1,3 +1,4 @@
+import { chooseQuality } from "./life3d/camera-controls.mjs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
 import { pathToFileURL } from "node:url";
@@ -15,7 +16,7 @@ try{
     await p.clock.install({time:date}); await p.clock.pauseAt(new Date(+date+1000));
     await p.goto(pathToFileURL(packed).href+"?meter");
     await startTown(p);
-    await p.getByLabel("画质").selectOption("low");
+    await chooseQuality(p,"low");
     await p.locator("canvas[data-inventory]").waitFor({timeout:30_000});
   }
   const card=p.locator("#offline-review");

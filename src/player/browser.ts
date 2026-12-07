@@ -8,7 +8,7 @@ import type { Panel } from "./panels.ts";
 import { playerRuntime, RUNTIME_KEY, CAMPUS_RUNTIME_KEY, TOWN_RUNTIME_KEY, TOWN_ARCHIVE_KEY, TOWN_TIMELINES_KEY } from "./runtime.ts";
 import { isFirstTownVisit, showTownOpening } from "./opening.ts";
 import { textRenderer } from "./text-renderer.ts";
-import { startTextPlayer, type MountObserver } from "./text-shell.ts";
+import { startTextPlayer, type MountObserver, type MountExperience } from "./text-shell.ts";
 import { recentDialogueWindow } from "../interaction/recent-dialogue.ts";
 
 const recentTurnsKey = "shoujo.r-series.recent-dialogue.v1";
@@ -24,7 +24,7 @@ function recentDialoguePreference() {
   } };
 }
 
-export async function startPlayer(mountObserver?:MountObserver) {
+export async function startPlayer(mountObserver?:MountObserver,mountExperience?:MountExperience) {
 const el=<T extends HTMLElement=HTMLElement>(id:string)=>document.getElementById(id) as T;
 for(const elem of document.querySelectorAll<HTMLElement>("[data-icon]")) elem.innerHTML=icon(elem.dataset.icon as Icon);
 let store:Parameters<typeof playerRuntime>[2], archiveStore:WebCache|undefined, timelineStore:Parameters<typeof playerRuntime>[7];
@@ -62,7 +62,7 @@ const world=playerRuntime(new Date(),()=>Math.floor(performance.now()),store,cam
   longDialoguePreview ? recentDialoguePreference() : undefined);
 if(formal){
   const showedOpening=root.classList.contains("town-opening");
-  startTextPlayer(world,mountObserver,freshTown);
+  startTextPlayer(world,mountObserver,freshTown,mountExperience);
   if(showedOpening) el("page-heading").focus({preventScroll:true});
   return;
 }

@@ -4,7 +4,7 @@ import {randomUUID} from "node:crypto";
 import {access,readFile} from "node:fs/promises";
 import {join} from "node:path";
 import {setTimeout as sleep} from "node:timers/promises";
-import {checkpoint,go,history,settings} from "../../tools/frontend-browser.mjs";
+import {checkpoint,go,history,openComposer,settings} from "../../tools/frontend-browser.mjs";
 import {interactionMock} from "../../src/model/interaction-mock.ts";
 import {openGame,restore} from "./game.mjs";
 import {exportedNative} from "./manual-json-observation.mjs";
@@ -60,7 +60,7 @@ export async function verifyModelPersistence(app,tmp,profile,mark){
     const debug=p.locator("#model-diagnostics-enabled");
     if(await debug.count() && !await debug.isChecked())await debug.check();
     const expected=echoAttempts+1;
-    await go(p,"observe");
+    await openComposer(p);
     await p.locator("#words").fill(message);
     await p.locator("#words").press("Enter");
     await p.waitForFunction(()=>!document.querySelector("#words").value);

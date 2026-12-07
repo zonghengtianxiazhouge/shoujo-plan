@@ -1,3 +1,4 @@
+import { chooseQuality } from "./life3d/camera-controls.mjs";
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
@@ -66,7 +67,7 @@ export async function verifyTownOpening(browser, {file3d, screenshots=false}={})
       assert.equal(await worldClock(page),initial);
       assert.ok(await page.locator("#page-heading").evaluate(el=>document.activeElement===el));
       if (label==="3d") {
-        await page.locator('[aria-label="画质"]').selectOption("low");
+        await chooseQuality(page,"low");
         await page.locator("canvas[data-inventory]").waitFor();
       }
       await page.locator("#clock-pause").click();
