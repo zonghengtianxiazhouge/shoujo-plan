@@ -2,7 +2,7 @@
 
 **保留 B 作为表达研究底稿，正式默认继续用 A。** 不再增加提示词、人格条目或语料。把直接角色扮演 P 留作诊断对照：Luna 同模型的 P 有领先信号，现有证据更支持先简化游戏输入／输出包装，而不是更换模型或继续改写人格。
 
-依据：[R2.6 固定实验](https://github.com/zonghengtianxiazhouge/shoujo-plan/pull/66) · [原资料](https://chatgpt.com/space/page_39c4e3fad5a48191800a903f7a43f34d)。Chat 对 R2.6 复评为 T0 54/72、T1 51/71（另 1 次沉默）；配对 10 胜、11 负、38 相当、12 都不好。T1 与其他语料方向不晋级。模型复评不是人评。
+依据：[R2.6 固定实验](https://github.com/zonghengtianxiazhouge/shoujo-plan/pull/66) · 原资料保留在授权复核空间，不随本仓库公开。Chat 对 R2.6 复评为 T0 54/72、T1 51/71（另 1 次沉默）；配对 10 胜、11 负、38 相当、12 都不好。T1 与其他语料方向不晋级。模型复评不是人评。
 
 ## 模型对照结论
 
@@ -38,4 +38,6 @@ node --test research/r2-final/engineering.test.mjs
 node research/r2-final/trial.mjs ../r26 ../r25b ../r25-frozen-r24 ../r25-reconstruction demo research/r2-final/local/my-demo 42763
 ~~~
 
-实验入口 `run.mjs full|tracks|probes|channel` 加上述四个固定目录与新的 `local` 路径；`reaudit.mjs` 则接四个固定目录、新输出目录和原稿目录，不会重新生成对白。完全匿名、解盲、角色/玩家分拆复评、工程复测与联调见[资料空间 R2 总归档](https://chatgpt.com/space/page_859c866b9a8c81918b07c461e7b02f61)。原始请求、回包、用量和障碍保存在本机忽略目录，不提交凭证或原始回包。
+四个复现入口按运行时实际锁定的提交：#66 `b640c43e57c9fc57410775b95e8ebbaf157a92b5`、#65 `4bfb7da27ce8ed6472784d8c4b84d5fee546bc5c`、#62 `41af5dff9558e315ccf82d450450a642a427abba`、#64 `0716164adc08b8318f5fc2252434dfb6c8854485`。完整历史样本仅在获准范围内复算；本次归档清理不重跑模型。
+
+实验入口 `run.mjs full|tracks|probes|channel` 加上述四个固定目录与新的 `local` 路径；`reaudit.mjs` 则接四个固定目录、新输出目录和原稿目录，不会重新生成对白，但会真实发送新核对请求、需要 API 且可能产生费用；它不是历史结果的离线复算工具。完全匿名、解盲、角色/玩家分拆复评、工程复测与联调见项目授权的 R2 私有复核档案。原始请求、回包、用量和障碍保存在本机忽略目录，不提交凭证或原始回包。
