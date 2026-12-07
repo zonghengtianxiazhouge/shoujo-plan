@@ -44,15 +44,18 @@ try {
   });
   const idle=await measure();console.log("idle",width,idle.uncovered);assert.deepEqual(idle.canvas,[0,0,width,height]);assert(idle.uncovered>=.90);
   assert.equal(await q("#scene-composer").isVisible(),false);
+  await page.mouse.move(width/2,height/2);
   const underside=await page.evaluate(()=>{
    const fade=getComputedStyle(document.querySelector(".life-scene"),"::after");
    return {fade:fade.display==="block"&&fade.backgroundImage.includes("linear-gradient"),hits:fade.pointerEvents,
+    pausePaint:getComputedStyle(document.querySelector("#clock-pause")).backgroundColor,
     controls:["#scene-transport","#scene-render-mode .life-modes","#scene-camera-toggle","#scene-talk-toggle","#scene-hud-toggle"].map(id=>{
      const n=document.querySelector(id),style=getComputedStyle(n),box=n.getBoundingClientRect();
      return {id,border:style.borderTopWidth,blur:style.backdropFilter,w:box.width,h:box.height};
     })};
   });
   assert.equal(underside.fade,true);assert.equal(underside.hits,"none");
+  assert.equal(underside.pausePaint,"rgba(0, 0, 0, 0)","paused light glyph has no idle fill");
   assert.ok(underside.controls.every(n=>n.border==="0px"&&n.blur==="none"),"outlined groups do not creep back into observation");
   assert.ok(underside.controls.filter(n=>n.id.endsWith("-toggle")).every(n=>n.w>=44&&n.h>=44),"small glyphs retain proper hit targets");
   const virtualTime=await q("#time").getAttribute("datetime");

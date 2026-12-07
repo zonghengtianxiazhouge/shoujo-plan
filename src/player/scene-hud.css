@@ -191,12 +191,14 @@ html[data-text-shell] #player.scene-first {
     :is(#scene-transport,#scene-render-mode .life-modes) {padding:0}
   .scene-first:has(#page-observe[data-3d]):not([data-hud-hidden])
     :is(#scene-transport button,#speed,#scene-render-mode .life-modes button,#scene-hud-toggle) {
-    min-height:44px;min-width:44px;color:var(--hud-sub);text-shadow:0 1px 4px #080e15;
+    min-height:44px;min-width:44px;color:var(--hud-sub);background:transparent;box-shadow:none;text-shadow:0 1px 4px #080e15;
   }
   .scene-first:has(#page-observe[data-3d]):not([data-hud-hidden])
     :is(#scene-transport button,#scene-render-mode button,#scene-hud-toggle):is(:hover,:focus-visible) {
     color:var(--hud-ink);background:rgb(255 255 255 / .13);
   }
+  .scene-first:has(#page-observe[data-3d]):not([data-hud-hidden])
+    #clock-pause[aria-pressed="true"] {color:var(--hud-light)}
   .scene-first:has(#page-observe[data-3d]):not([data-hud-hidden])
     #scene-render-mode .life-modes button[aria-pressed="true"] {
     background:transparent;color:var(--hud-ink);box-shadow:none;
