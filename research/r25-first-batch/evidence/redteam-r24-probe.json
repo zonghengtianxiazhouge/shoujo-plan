@@ -1,0 +1,125 @@
+{
+  "sourceCommit": "41af5dff9558e315ccf82d450450a642a427abba",
+  "checkedFileBlobs": {
+    "src/model/r24-context.ts": "0e44a0b585dbce4cada9473d310c51927fba02bd",
+    "src/interaction/relationship.ts": "01a87ab781308d839060766c00ba863c3eb39404",
+    "src/model/persona-expression.ts": "dc2292b73c951a173d119f8ca2fbc1d2d80e6ebb",
+    "src/core/clock.ts": "83175f621f3c6277f7459ecaab1bcec220bee22f",
+    "src/life/types.ts": "16f975a4a7fc30bfe7425790d55ba32a879d546d"
+  },
+  "node": "v24.22.3",
+  "level": "Two direct-function probes with author-constructed inputs; no browser, engine transaction, or relationship settlement.",
+  "realModelCalls": 0,
+  "historyProjection": {
+    "inputs": [
+      {
+        "id": "a",
+        "actor": "mio",
+        "input": "你替我把这页写完。",
+        "at": 1000,
+        "choice": null,
+        "receipt": {
+          "at": 1000,
+          "scope": "outside"
+        },
+        "reply": {
+          "text": "我不帮你写。",
+          "at": 1030,
+          "refs": []
+        }
+      },
+      {
+        "id": "b",
+        "actor": "mio",
+        "input": "我先把正文写完。你帮我校字。",
+        "at": 2000,
+        "choice": null,
+        "receipt": {
+          "at": 2000,
+          "scope": {
+            "personal": [
+              "我先把正文写完。"
+            ],
+            "outside": [
+              "你帮我校字。"
+            ]
+          }
+        },
+        "reply": {
+          "text": "你写吧。",
+          "at": 2030,
+          "refs": []
+        }
+      },
+      {
+        "id": "c",
+        "actor": "mio",
+        "input": null,
+        "at": 3000,
+        "choice": null,
+        "receipt": null,
+        "reply": {
+          "text": "说起来……",
+          "at": 3030,
+          "refs": []
+        }
+      },
+      {
+        "id": "d",
+        "actor": "mio",
+        "input": "刚才是谁先开的口？",
+        "at": 4000,
+        "choice": null,
+        "receipt": {
+          "at": 4000,
+          "scope": "personal"
+        },
+        "reply": null
+      }
+    ],
+    "output": [
+      {
+        "player": "",
+        "reply": "我不帮你写。",
+        "when": "今天",
+        "heardAt": "1970-01-01T00:00:01.000Z",
+        "source": "澪发起"
+      },
+      {
+        "player": "我先把正文写完。",
+        "reply": "你写吧。",
+        "when": "今天",
+        "heardAt": "1970-01-01T00:00:02.000Z",
+        "source": "玩家原话，不代表已证实"
+      },
+      {
+        "player": "",
+        "reply": "说起来……",
+        "when": "今天",
+        "heardAt": "1970-01-01T00:00:03.030Z",
+        "source": "澪发起"
+      }
+    ]
+  },
+  "confidenceEligibility": {
+    "confideTopic": "有件心事，想问神明愿不愿意听",
+    "actor": "mio",
+    "replyAt": 100,
+    "checkedAt": 101,
+    "windowMinutes": 30,
+    "output": [
+      {
+        "text": "这个我不想说。",
+        "matchedTurn": null
+      },
+      {
+        "text": "这个我暂时不想说。",
+        "matchedTurn": "x"
+      },
+      {
+        "text": "我想找你说句话。",
+        "matchedTurn": "x"
+      }
+    ]
+  }
+}

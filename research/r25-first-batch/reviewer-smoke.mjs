@@ -1,0 +1,48 @@
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+import { readFile } from "node:fs/promises";
+import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+
+const [out,nodeModulesOwner,executablePath]=process.argv.slice(2);
+assert.ok(out&&nodeModulesOwner,"node reviewer-smoke.mjs <复核包目录> <含 Playwright 的项目目录> [浏览器路径]");
+const require=createRequire(pathToFileURL(resolve(nodeModulesOwner,"package.json")));
+const {chromium}=require("playwright-core");
+const browser=await chromium.launch({executablePath,headless:true});
+try{
+  const context=await browser.newContext({viewport:{width:1120,height:850},acceptDownloads:true});
+  const p=await context.newPage(),errors=[];
+  p.on("pageerror",e=>errors.push(e.message));
+  const open=(kind,n=1)=>p.goto(pathToFileURL(resolve(out,"reviewer-"+n,kind+".html")).href);
+  await open("natural");
+  assert.equal(await p.locator(".cols article").count(),2);
+  assert.equal(await p.locator("#jump option").count(),39);
+  assert.deepEqual(await p.locator("#answers button").allTextContents(),["左","右","差不多","都不好","材料不足"]);
+  const first=await p.locator("#jump").inputValue();
+  await p.getByRole("button",{name:"差不多",exact:true}).click();
+  await p.locator("#note").fill("离线测试标注，不入样本");
+  await p.getByRole("button",{name:"下一条",exact:true}).click();
+  await p.getByRole("button",{name:"上一条",exact:true}).click();
+  assert.equal(await p.locator("#jump").inputValue(),first);
+  assert.equal(await p.locator("#note").inputValue(),"离线测试标注，不入样本");
+  const [d]=await Promise.all([p.waitForEvent("download"),p.getByRole("button",{name:"导出评审记录"}).click()]);
+  const vote=JSON.parse(await readFile(await d.path(),"utf8"));
+  assert.equal(vote.votes.length,1);
+  assert.equal(vote.votes[0].choice,"差不多");
+  const rowWithHistory=await p.evaluate(()=>JSON.parse(document.querySelector("#pack").textContent).rows.findIndex(r=>r.sides.every(x=>x.history)));
+  assert.ok(rowWithHistory>=0);
+  await p.locator("#jump").selectOption({index:rowWithHistory});
+  for(const s of await p.getByText("完整前史",{exact:true}).all())await s.click();
+  assert.equal(await p.locator("details[open]").count(),2);
+  await p.screenshot({path:join(out,"reviewer-desktop.png")});
+  await p.setViewportSize({width:390,height:844});
+  assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true);
+  await p.screenshot({path:join(out,"reviewer-mobile.png"),fullPage:true});
+  await open("fact",2);
+  assert.equal(await p.locator("#jump option").count(),102);
+  assert.equal(await p.locator(".cols article").count(),1);
+  await p.getByRole("button",{name:"有可定位违规",exact:true}).click();
+  assert.equal(await p.locator("#progress").textContent(),"1 / 102 已标");
+  assert.deepEqual(errors,[]);
+  console.log("桌面/窄屏：匿名双列、两侧前史、选择保留、JSON 导出和事实独立标注通过。");
+}finally{await browser.close();}
