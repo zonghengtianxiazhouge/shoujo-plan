@@ -86,11 +86,22 @@ export function conditions(config: MapConfig, env: Environment, place: string, g
   present: (id: string) => boolean, action?: string, actor?: string): string | null {
   if (goal.place && !matches(config, place, goal.place, goal.exact)) return "wrong-place";
   if (!open(config, env, place, at, actor)) return "closed";
-  const definitions = ancestors(config, place).map((id) => config.places[id]!);
-  if (goal.facility && !definitions.some((p) => p.facilities?.includes(goal.facility!))) return "missing-facility";
-  if (action && definitions.some((p) => p.actions && !p.actions.includes(action))) return "action-not-allowed";
+  const restriction = placeRestriction(config, place, goal.facility, action);
+  if (restriction) return restriction;
   if (goal.present && !present(goal.present)) return "not-present";
   return null;
+}
+
+/** These two conditions depend only on the location, not on arrival time, path or peers. */
+export function placeRestriction(config: MapConfig, place: string, facility?: string, action?: string): string | null {
+  let hasFacility = !facility, actionAllowed = true;
+  for (let id: string | undefined = place; id !== undefined;) {
+    const p: LifeConfig["places"][string] = config.places[id]!;
+    if (facility && p.facilities?.includes(facility)) hasFacility = true;
+    if (action && p.actions && !p.actions.includes(action)) actionAllowed = false;
+    id = p.parent;
+  }
+  return !hasFacility ? "missing-facility" : !actionAllowed ? "action-not-allowed" : null;
 }
 
 export function route(config: MapConfig, env: Environment, from: string, to: string, now: number, actor?: string): Route | null {

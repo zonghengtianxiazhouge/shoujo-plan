@@ -16,6 +16,16 @@ node desktop/verify/windows.mjs --mode full --power-note "AC, performance" --gra
 - `--only perf`：仅测两侧，进行相同的原生/HTML真实存档导入。`smoke` 默认一对，每侧 1×、120× 各 8 秒，只测工具链，不能下性能结论。`full` 默认四对，顺序 AB/BA/AB/BA，每个速率 45 秒；另外在首个桌面功能运行中单独做 900 秒 120× 耐久采样。`--only perf` 不含耐久或功能；可调整 `--pairs N --seconds N --soak-seconds N`。
 - 独立 Node 计算/证据守卫测试：`node --test desktop/test/verify*.test.mjs`。结果不等同于 GUI 验收。
 
+### 两个 Windows 交付包做同机对照
+
+先将基线 ZIP 和候选 ZIP 分别完整解压到两个独立目录。记录原 ZIP 的字节数及 SHA-256，用解压出来的两个正式游戏 EXE 运行：
+
+```powershell
+node desktop/verify/windows.mjs --baseline-exe 'C:/Before/少女计划.exe' --exe 'C:/After/少女计划.exe' --only perf --mode full --out dist/g0-paired-exes
+```
+
+该模式不要求 HTML，也不会使用真实玩家进度。对照保留两份 EXE、ASAR 和资源清单的摘要，沿用相同图形参数和正式存档，交替启动顺序。只有所有配对条件匹配才输出启动时长与帧率倍数。资源清单摘要不同（例如无损转码）时，还须另查对应资源等价性，以及两包的原生功能回归；该工具不把内容改变算作提速。
+
 ## 指标怎么读
 
 `report.json` 包含运行环境、软件版本与产物摘要、逐项失败、每次原始帧间隔、场景变化以及系统样本。启动是**冷进程/新 profile**，不声称清过 Windows 文件缓存；分别记录创建进程到观察到欢迎、到进入游戏、到首个实际游戏 draw 提交，包含自动点击开始的时延；不是首个显示器实际 present。玩家等待时间与解包/安装耗时不同。

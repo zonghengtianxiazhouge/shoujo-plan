@@ -9,6 +9,17 @@ import type { ScheduledEvent } from "./scheduler.ts";
 import type { EngineSnapshot, HistoryEntry } from "./world.ts";
 
 const MAX_EVENTS_AT_ONE_INSTANT = 10_000;
+// Cache at most 8 Mi UTF-16 code units (<16 MiB of retained text). A longer
+// history is still written in full; only its tail falls back to fresh encoding.
+const MAX_JOURNAL_PREFIX = 8 * 1024 * 1024;
+const JOURNAL_BLOCK = 256;
+
+function ownedRead(value: Json, member?: string): Json {
+  if (member === undefined) return json(value);
+  if (value === null || typeof value !== "object" || Array.isArray(value) || !Object.hasOwn(value, member))
+    throw new Error(`缺少属性字段：${member}`);
+  return json(value[member]);
+}
 
 export interface WorldStart {
   readonly seed: number;
@@ -23,6 +34,12 @@ export class SimulationEngine {
   #random: SeededRandom;
   #attributes = new Map<string, Json>();
   #history: HistoryEntry[];
+  // Only allocated by a real checkpoint. Committed history is append-only between
+  // continuation installs. Strings cannot expose mutable engine-owned references.
+  #encodedJournal = "";
+  #encodedCount = 0;
+  #prefixFull = false;
+  readonly #encodedAttributes = new WeakMap<object, string>();
   #clock: VirtualClock;
   #nowMs = 0;
   #nextSequence = 0;
@@ -77,15 +94,25 @@ export class SimulationEngine {
   setRate(channel: ClockChannel, rate: number): void { this.#clock.setRate(channel, rate); }
   setPaused(paused: boolean): void { this.#clock.setPaused(paused); }
 
-  attribute(id: string): Json {
+  attribute(id: string, member?: string): Json {
     if (!this.#attributes.has(id)) throw new Error(`未注册的属性：${id}`);
-    return json(this.#attributes.get(id));
+    return ownedRead(this.#attributes.get(id)!, member);
   }
 
   historyTail(count: number): HistoryEntry[] {
     integer(count, "日志条数");
     return this.#history.slice(Math.max(0, this.#history.length - count))
       .map((entry) => ({ ...entry, payload: json(entry.payload) }));
+  }
+
+  /** Newest first, down to (and including) the supplied journal index. Check the
+   * selector before copying each entry; callers may narrow it once a window fills. */
+  *recentHistorySince(index: number, ids: ReadonlySet<string>): Generator<HistoryEntry> {
+    integer(index, "日志位置", 0, this.#history.length);
+    for (let i = this.#history.length - 1; i >= index; --i) {
+      const entry = this.#history[i]!;
+      if (ids.has(entry.id)) yield { ...entry, payload: json(entry.payload) };
+    }
   }
 
   /** Copy only selected committed entries from an inclusive virtual-time interval. */
@@ -103,6 +130,39 @@ export class SimulationEngine {
       if (ids.has(entry.id)) result.push({ ...entry, payload: json(entry.payload) });
     }
     return result;
+  }
+
+  /** Synchronous compact JSON for a checkpoint; same data/field order as snapshot().
+   * Retains only a serialized history prefix and weakly held immutable attribute values.
+   * No disk access or storage version decisions belong to the simulation. */
+  checkpointJSON(): {clock: string; world: string; journal: string} {
+    const attributes: string[] = [];
+    for (const [id, value] of this.#attributes) {
+      let encoded: string;
+      if (value !== null && typeof value === "object") {
+        const cached = this.#encodedAttributes.get(value);
+        encoded = cached ?? JSON.stringify(value);
+        if (cached === undefined) this.#encodedAttributes.set(value, encoded);
+      } else encoded = JSON.stringify(value);
+      attributes.push(JSON.stringify(id) + ":" + encoded);
+    }
+    const world = `{"ruleset":${JSON.stringify(this.#registry.id)},"nowMs":${this.#nowMs},` +
+      `"random":${JSON.stringify(this.#random.snapshot())},"attributes":{${attributes.join(",")}},` +
+      `"events":${JSON.stringify(this.#queue.ordered())},"nextSequence":${this.#nextSequence}}`;
+    while (!this.#prefixFull && this.#encodedCount < this.#history.length) {
+      const end = Math.min(this.#history.length, this.#encodedCount + JOURNAL_BLOCK);
+      const block = JSON.stringify(this.#history.slice(this.#encodedCount,end)).slice(1,-1);
+      const comma = this.#encodedCount === 0 ? "" : ",";
+      if (this.#encodedJournal.length + comma.length + block.length > MAX_JOURNAL_PREFIX) {
+        this.#prefixFull = true;
+        break;
+      }
+      this.#encodedJournal += comma + block;
+      this.#encodedCount = end;
+    }
+    const suffix = this.#encodedCount === this.#history.length ? "" :
+      (this.#encodedCount ? "," : "") + JSON.stringify(this.#history.slice(this.#encodedCount)).slice(1,-1);
+    return { clock: JSON.stringify(this.#clock.snapshot()), world, journal: "[" + this.#encodedJournal + suffix + "]" };
   }
 
   snapshot(): EngineSnapshot {
@@ -137,6 +197,10 @@ export class SimulationEngine {
     this.#random=new SeededRandom(end.world.random.seed,end.world.random.state);
     this.#nextSequence=end.world.nextSequence;
     this.#history=[...end.journal];
+    // A restored branch can have identical values but different object key insertion order.
+    this.#encodedCount=0;
+    this.#encodedJournal="";
+    this.#prefixFull=false;
     for(const id of new Set(end.journal.slice(base.journal.length).map(entry=>entry.id)))
       for(const wake of this.#listeners.get(id)??[]) void Promise.resolve().then(wake);
   }
@@ -233,7 +297,8 @@ export class SimulationEngine {
     let sequence = this.#nextSequence;
     const { seed, state } = this.#random.snapshot();
     const random = new SeededRandom(seed, state);
-    const read: AttributeReader = (key) => attributes.has(key) ? json(attributes.get(key)) : this.attribute(key);
+    const read: SimulationContext["getAttribute"] = (key, member) =>
+      attributes.has(key) ? ownedRead(attributes.get(key)!, member) : this.attribute(key, member);
     const journalStart = this.#history.length;
     const result = run({
       nowMs: atMs,

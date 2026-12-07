@@ -14,17 +14,21 @@ import {walkthrough,verifyRestart,missingAsset,runNativeRole} from "./functional
 import {verifyModelPersistence} from "./model-persistence.mjs";
 import {originChecks,median} from "./metrics.mjs";
 
-const values=parseArgs({options:Object.fromEntries(["exe","html","browser","out","mode","width","height","quality","seconds","pairs","soak-seconds","only","power-note","graphics-note","graphics","functional-scope"].map(k=>[k,{type:"string"}]))}).values;
+const values=parseArgs({options:Object.fromEntries(["exe","baseline-exe","html","browser","out","mode","width","height","quality","seconds","pairs","soak-seconds","only","power-note","graphics-note","graphics","functional-scope"].map(k=>[k,{type:"string"}]))}).values;
 const opts={...values,exe:resolve(values.exe??"desktop/release/win-unpacked/少女计划.exe"),html:resolve(values.html??"dist/少女计划/打开3D.html"),
   out:resolve(values.out??"dist/desktop-g0-evidence"),mode:values.mode??"smoke",quality:values.quality??"high",graphics:values.graphics??"hardware",only:values.only??"both",
   width:+(values.width??1280),height:+(values.height??720)};
+const baselineExe=values["baseline-exe"] ? resolve(values["baseline-exe"]) : null;
+assert.ok(!baselineExe||baselineExe!==opts.exe,"Compare separate extracted installations");
+assert.ok(!baselineExe||opts.only!=="functional","--baseline-exe requires performance comparisons");
+const referenceKind=baselineExe?"baseline-exe":"html";
 assert.ok(["hardware","software","swiftshader"].includes(opts.graphics)&&["smoke","full"].includes(opts.mode)&&["both","functional","perf"].includes(opts.only)&&["low","high"].includes(opts.quality));
 const full=opts.mode==="full", pairs=+(values.pairs??(full?4:1)),secs=+(values.seconds??(full?45:8)),soak=+(values["soak-seconds"]??(full?900:0));
 for(const [n,min,max] of [[opts.width,640,7680],[opts.height,480,4320],[pairs,1,10],[secs,3,900],[soak,0,86400]])assert.ok(Number.isInteger(n)&&n>=min&&n<=max,"Unsupported numeric option");
 const scopes=functionalPlan(values["functional-scope"]??"all",soak);
 if(opts.only==="perf"&&values["functional-scope"])throw Error("--functional-scope requires functional execution");
 const report={version:1,utc:new Date().toISOString(),platform:process.platform,system:{os:os.release(),arch:os.arch(),cpu:os.cpus()[0]?.model,logical:os.cpus().length,ramBytes:os.totalmem(),powerNote:values["power-note"]??"unrecorded",graphicsNote:values["graphics-note"]??"unrecorded"},
-  config:{mode:opts.mode,only:opts.only,width:opts.width,height:opts.height,quality:opts.quality,graphics:opts.graphics,pairs,seconds:secs,soakSeconds:soak,functionalJobs:opts.only==="perf"?[]:scopes},runs:[],checks:[],paired:[],failures:[],verdict:"incomplete"};
+  config:{mode:opts.mode,only:opts.only,reference:referenceKind,width:opts.width,height:opts.height,quality:opts.quality,graphics:opts.graphics,pairs,seconds:secs,soakSeconds:soak,functionalJobs:opts.only==="perf"?[]:scopes},runs:[],checks:[],paired:[],failures:[],verdict:"incomplete"};
 await mkdir(opts.out,{recursive:true});const tmp=await mkdtemp(join(os.tmpdir(),"shoujo-g0-"));
 const flush=()=>writeFile(join(opts.out,"report.json"),JSON.stringify(report,null,2)+"\n");
 const clean=e=>{
@@ -50,7 +54,7 @@ async function run(kind,number,wantsPerf,role=null){
     const nativeIO=nativeOnlyJob(role);
     const mark=async stage=>{r.progress??=[];r.progress.push({stage,utc:new Date().toISOString()});console.log("Stage:",role,stage);await flush();};
     if(nativeIO)await mark("launch-sole-native-game-process");
-    app=await launch(kind,{...opts,nativeAccessibility:role==="interaction"||nativeIO,...(nativeIO?{nativeViewport:true}:{})},profile);
+    app=await launch(kind==="html"?"html":"electron",{...opts,...(kind==="baseline-exe"?{exe:baselineExe}:{}),nativeAccessibility:role==="interaction"||nativeIO,...(nativeIO?{nativeViewport:true}:{})},profile);
     if(nativeIO)await mark("attached-to-formal-game-window");
     await blockRemote(app);
     app.page.on("pageerror",e=>r.errors.push(clean(e)));app.page.on("crash",()=>r.errors.push("renderer crashed"));
@@ -96,23 +100,36 @@ async function run(kind,number,wantsPerf,role=null){
 }
 try{
   assert.equal(process.platform,"win32","Execute on Windows: actual packaged EXE + headed Edge/Chromium, not Linux emulation");
-  await access(opts.exe);assert.ok(basename(dirname(opts.exe))!=="release","Pass the extracted/unpacked game binary, not the setup/portable launcher");
-  report.package={exeName:basename(opts.exe),exeSha256:await fileHash(opts.exe),asarSha256:await fileHash(join(dirname(opts.exe),"resources","app.asar")),
-    manifestSha256:await fileHash(join(dirname(opts.exe),"resources","game-assets","manifest.json"))};
+  async function inspectExe(exe){
+    await access(exe);
+    assert.ok(basename(dirname(exe))!=="release","Pass the extracted/unpacked game binary, not the setup/portable launcher");
+    return {exeName:basename(exe),exeSha256:await fileHash(exe),
+      asarSha256:await fileHash(join(dirname(exe),"resources","app.asar")),
+      manifestSha256:await fileHash(join(dirname(exe),"resources","game-assets","manifest.json"))};
+  }
+  report.package=await inspectExe(opts.exe);
   const perf=opts.only!=="functional";
-  if(perf){await access(opts.html);opts.browser=resolve(opts.browser??await edge());report.html={entry:basename(opts.html),sha256:await fileHash(opts.html)};
+  if(perf && baselineExe) report.baselinePackage=await inspectExe(baselineExe);
+  else if(perf){
+    await access(opts.html);opts.browser=resolve(opts.browser??await edge());
+    report.html={entry:basename(opts.html),sha256:await fileHash(opts.html)};
     report.assetParity=await compareEmbedded(opts.html,JSON.parse(await readFile(join(dirname(opts.exe),"resources","game-assets","manifest.json"),"utf8")));
-    assert.ok(report.assetParity.matching,"Original embedded HTML and packaged 3D resource bytes do not match");}
+    assert.ok(report.assetParity.matching,"Original embedded HTML and packaged 3D resource bytes do not match");
+  }
   if(perf)for(let i=1;i<=pairs;i++){
-    const order=i%2?["html","electron"]:["electron","html"];
+    const order=i%2?[referenceKind,"electron"]:["electron",referenceKind];
     for(const kind of order){console.log("Launch",i,kind);await run(kind,i,true);}
-    const rr=report.runs.filter(r=>r.pair===i),html=rr.find(r=>r.kind==="html"),electron=rr.find(r=>r.kind==="electron");
+    const rr=report.runs.filter(r=>r.pair===i),reference=rr.find(r=>r.kind===referenceKind),electron=rr.find(r=>r.kind==="electron");
     for(const rate of [1,120]){
-      const a=html?.phases.find(x=>x.conditions.rate===rate),b=electron?.phases.find(x=>x.conditions.rate===rate);
+      const a=reference?.phases.find(x=>x.conditions.rate===rate),b=electron?.phases.find(x=>x.conditions.rate===rate);
       const differences=a&&b?originChecks(a.conditions,b.conditions,{allowSoftware:opts.graphics!=="hardware"}):["missing-phase"];
       const comparable=!differences.length&&a.healthy&&b.healthy;
-      report.paired.push({pair:i,rate,comparable,scope:opts.graphics==="hardware"?"hardware":"matched-software-only",differences,desktopMinusHtmlFps:comparable?b.render.averageFps-a.render.averageFps:null,
-        desktopMinusHtml1PercentLow:comparable&&a.render.onePercentLowFps!=null&&b.render.onePercentLowFps!=null?b.render.onePercentLowFps-a.render.onePercentLowFps:null});
+      const fpsDelta=comparable?b.render.averageFps-a.render.averageFps:null;
+      const lowDelta=comparable&&a.render.onePercentLowFps!=null&&b.render.onePercentLowFps!=null?b.render.onePercentLowFps-a.render.onePercentLowFps:null;
+      report.paired.push({pair:i,rate,comparable,scope:opts.graphics==="hardware"?"hardware":"matched-software-only",differences,
+        ...(baselineExe?{candidateMinusBaselineFps:fpsDelta,candidateMinusBaseline1PercentLow:lowDelta,
+          candidateFpsOverBaseline:comparable&&a.render.averageFps>0?b.render.averageFps/a.render.averageFps:null}
+          :{desktopMinusHtmlFps:fpsDelta,desktopMinusHtml1PercentLow:lowDelta})});
     }
   }
   if(opts.only!=="perf"){
@@ -124,7 +141,18 @@ try{
   }
   const allPaired=report.paired.length>0&&report.paired.every(p=>p.comparable);
   report.comparisonStatus=!perf?"not-requested":!allPaired?"conditions-mismatched-or-unavailable":opts.graphics!=="hardware"?"matched-software-only-no-hardware-verdict":full&&pairs>=2?"eligible-for-human-review":"smoke-only-no-performance-conclusion";
-  report.medianPairedFpsDelta=Object.fromEntries([1,120].map(rate=>[rate,median(report.paired.filter(p=>p.comparable&&p.rate===rate).map(p=>p.desktopMinusHtmlFps))]));
+  report.medianPairedFpsDelta=Object.fromEntries([1,120].map(rate=>[rate,median(report.paired.filter(p=>p.comparable&&p.rate===rate).map(p=>baselineExe?p.candidateMinusBaselineFps:p.desktopMinusHtmlFps))]));
+  if(baselineExe && !allPaired)report.failures.push("Executable comparison conditions differ or one run is unhealthy");
+  if(baselineExe && allPaired){
+    const startMetrics=["processToWelcomeObservedMs","processToGameObservedMs","processToFirstRenderSubmitMs"];
+    const medians=kind=>Object.fromEntries(startMetrics.map(k=>[k,median(report.runs
+      .filter(r=>r.kind===kind&&!r.functionalJob).map(r=>r.startup?.[k]).filter(v=>typeof v==="number"&&v>0))]));
+    const before=medians(referenceKind),after=medians("electron");
+    report.executableStartup={before,after,beforeOverAfter:Object.fromEntries(startMetrics.map(k=>
+      [k,before[k]&&after[k]?before[k]/after[k]:null]))};
+    report.executableFpsRatio=Object.fromEntries([1,120].map(rate=>
+      [rate,median(report.paired.filter(p=>p.rate===rate).map(p=>p.candidateFpsOverBaseline).filter(v=>v!==null))]));
+  }
   report.verdict=report.failures.length?"failed":"completed";
 }catch(e){report.failures.push(clean(e));report.verdict="failed";}
 finally{await flush();await rm(tmp,{recursive:true,force:true,maxRetries:3,retryDelay:150}).catch(()=>{});}

@@ -1,6 +1,8 @@
+import { encodeGLB } from './asset-pack.mjs';
+import pack from './host-asset-pack.cjs';
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
-import { copyFile, lstat, mkdir, open, readdir, readFile } from "node:fs/promises";
+import { copyFile, lstat, mkdir, open, readdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, extname, join } from "node:path";
 
 // New resources are opt-in and non-executable. No source blend, raw ZIP, debug,
@@ -40,7 +42,11 @@ export async function inventory(root) {
   }
   return planned;
 }
-export async function stageResources(root,destination){
+// All three modes preserve the same logical bytes. Balanced avoids decompressing
+// the protagonist and opening room on the player's critical first-scene path.
+export async function stageResources(root,destination,{mode="raw"}={}){
+  if(!["raw","balanced","all"].includes(mode))throw Error("Unsupported SHOUJO_GLB_PACK");
+  const opening=new Set(["life3d/mio.glb","life3d/places/room.glb"]);
   const manifest={version:1,files:{}};
   for(const [key,{source,kind}] of await inventory(root)){
     const stat=await lstat(source);
@@ -51,9 +57,19 @@ export async function stageResources(root,destination){
       (key.endsWith(".glb")&&(head.toString("ascii",0,4)!=="glTF"||head.readUInt32LE(4)!==2||head.readUInt32LE(8)!==stat.size)))
       throw Error("Missing/incomplete real asset "+key+"; run git lfs pull --include=\"assets/life3d/**,assets/game-content/**\"");
     if(key.endsWith(".json"))JSON.parse(await readFile(source,"utf8"));
+    const target=join(destination,key);await mkdir(dirname(target),{recursive:true});
+    if(mode!=="raw"&&(mode==="all"||!opening.has(key))&&key.endsWith(".glb")&&stat.size>=256*1024&&stat.size<=pack.maxRaw){
+      const raw=await readFile(source),stored=await encodeGLB(raw);
+      if(stored){
+        manifest.version=2;
+        manifest.files[key]={kind,size:raw.length,sha256:createHash("sha256").update(raw).digest("hex"),
+          storage:{codec:pack.codec,size:stored.length,sha256:createHash("sha256").update(stored).digest("hex")}};
+        await writeFile(target+pack.suffix,stored);continue;
+      }
+    }
     const hash=createHash("sha256");for await(const block of createReadStream(source))hash.update(block);
     manifest.files[key]={kind,size:stat.size,sha256:hash.digest("hex")};
-    await mkdir(dirname(join(destination,key)),{recursive:true});await copyFile(source,join(destination,key));
+    await copyFile(source,target);
   }
   return manifest;
 }

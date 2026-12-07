@@ -152,3 +152,20 @@ test("失败的事件或行为不会留下半笔属性、随机数、日志或�
   assert.throws(() => engine.advanceOnline(9), /事件 broken（10 ms）结算失败：无效的交易/);
   assert.deepEqual(engine.snapshot(), before);
 });
+
+test("projected attribute reads always detach the current transaction's own member", () => {
+  const registry=new SimulationRegistry("member-test");
+  registry.registerAttribute({id:"entry",initial:{active:{n:1},archive:["history"]},accepts:()=>true});
+  registry.registerBehavior({id:"update",run(ctx){
+    const a = ctx.getAttribute("entry","active") as {n:number};a.n=50;
+    assert.deepEqual(ctx.getAttribute("entry","active"),{n:1});
+    ctx.setAttribute("entry",JSON.parse('{"active":{"n":2},"__proto__":{"label":"own"}}'));
+    assert.deepEqual(ctx.getAttribute("entry","active"),{n:2});
+    assert.deepEqual(ctx.getAttribute("entry","__proto__"),{label:"own"});
+    assert.throws(()=>ctx.getAttribute("entry","toString"));
+  }});
+  const engine=new SimulationEngine(registry,{seed:0,startMs:0});engine.runBehavior("update",null);
+  const field=engine.attribute("entry","active") as {n:number};field.n++;
+  assert.deepEqual(engine.attribute("entry","active"),{n:2});
+  assert.throws(()=>engine.attribute("entry","archive"));
+});

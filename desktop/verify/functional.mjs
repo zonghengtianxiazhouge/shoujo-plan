@@ -4,6 +4,7 @@ import {randomUUID} from "node:crypto";
 import {mkdir,cp,access,readFile} from "node:fs/promises";
 import {dirname,join,basename,resolve} from "node:path";
 import {setTimeout as sleep} from "node:timers/promises";
+import storagePack from '../host-asset-pack.cjs';
 import {go,settings,checkpoint} from "../../tools/frontend-browser.mjs";
 import {readManualSave,readRuntimeCache} from "../../src/storage/schemas.ts";
 import {fixture,restore,openGame,waitFrame,hash,initializeBenchmarkFixture,requireBenchmarkProfile,benchmarkCheckpoint,runtimeFixtureProof} from "./game.mjs";
@@ -149,7 +150,9 @@ export async function verifyRestart(app,opts,profile,tmp,{can3d=true}={}){
 }
 export async function missingAsset(opts,tmp){
   const original=dirname(resolve(opts.exe));
-  const missing=join("resources","game-assets","life3d","mio.glb"),src=join(original,missing);
+  const assetRoot=join(original,"resources","game-assets"),key="life3d/mio.glb";
+  const manifest=JSON.parse(await readFile(join(assetRoot,"manifest.json"),"utf8"));
+  const src=join(assetRoot,key+(manifest.files[key]?.storage?storagePack.suffix:""));
   await access(src);const clone=join(tmp,"missing-copy");await mkdir(clone,{recursive:true});
   await cp(original,clone,{recursive:true,filter:p=>resolve(p)!==src});
   const app=await launch("electron",{...opts,exe:join(clone,basename(opts.exe))},join(tmp,"profile-missing"));

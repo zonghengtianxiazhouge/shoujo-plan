@@ -23,7 +23,7 @@ import { startInteractionWorld } from "../interaction/runtime.ts";
 import { mioPlayer } from "./mio.ts";
 import { campusWorld } from "../observation/world.ts";
 import type { Command } from "../observation/types.ts";
-import { readManualRecord, readRuntimeCache, writeManualSave, writeRuntimeCache } from "../storage/schemas.ts";
+import { readManualRecord, readRuntimeCache, writeManualSave, writeLiveRuntimeCache } from "../storage/schemas.ts";
 import type { PlaybackMemory } from "../storage/schemas.ts";
 import type { RuntimeCacheStore } from "../storage/port.ts";
 import { integer, json, sameJson } from "../core/json.ts";
@@ -367,7 +367,7 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
     };
     try {
       stamp=target;
-      const job=store.write(writeRuntimeCache({checkpointWallMs:suspendedAt ?? wallClock(), snapshot:current.snapshot(),
+      const job=store.write(writeLiveRuntimeCache(current, {checkpointWallMs:suspendedAt ?? wallClock(),
         ...playbackMemory,
         ...(timelines ? {timeline:timelines.origin} : {}),
         ...(game ? {offline:{mode:offlineMode,...(offlineTarget === undefined ? {} : {targetMs:offlineTarget})}} : {})}));
