@@ -1,5 +1,7 @@
 # R2 后续：人物自然度与正式入口验收 · 2026-12-04
 
+> **归档说明（2026-12-07）：** 本文保留 2026-12-04 的审查或研究计划快照，不是当前开发优先级或验收结论。下文“当前优先”等措辞均指当时。[#54 的真实口语 A/D 补测](https://github.com/zonghengtianxiazhouge/shoujo-plan/pull/54)此后已合并；[#78](https://github.com/zonghengtianxiazhouge/shoujo-plan/pull/78)仅纳入暂停前已验收的工程成果，不表示研究重启，也未切换游戏正式默认。
+
 状态：当前优先研究。基于 [R2 #53](https://github.com/zonghengtianxiazhouge/shoujo-plan/pull/53) 已合并的 main@fe82172。既有 R1/R1.1 不被覆盖。此次是已存实验材料的独立定性复核及下一轮任务设计，未新增 API 请求或执行测试。
 
 ## 已有成果及边界
@@ -19,9 +21,9 @@ R2 具备 A/B/C/D 对照，分层档案、按任务编译、候选例句、表�
 
 暂时倾向 C v2 作为成本和自然表达的后续比较基线，而不是已经证明优胜的正式选择；D 的自主表达机制值得保留研究，但不能因为多一个意图字段就默认 D 更好。真正的判断应来自重复、跨日、不同模型的盲评和实际游戏体验。
 
-## 新增核查：PR #54 已有真实口语补测（审查中）
+## 新增核查：PR #54 已有真实口语补测（后来合并）
 
-[PR #54](https://github.com/zonghengtianxiazhouge/shoujo-plan/pull/54) 已提供 24 条真实口语独立场景、Luna high 与 Sol low 的 A/D 对照（144 次请求、96 条实际送达），覆盖 64 条输入中的 24 条。未串为多轮，也未测试 C。故不应重复这批已有 Sol low v2 A/D 实验；先复用其记录，补 C、剩余必要留出场景及长程测试。PR #54 尚未合并，须核对最终状态后再接续。
+[PR #54](https://github.com/zonghengtianxiazhouge/shoujo-plan/pull/54) 已提供 24 条真实口语独立场景、Luna high 与 Sol low 的 A/D 对照（144 次请求、96 条实际送达），覆盖 64 条输入中的 24 条。未串为多轮，也未测试 C。故不应重复这批已有 Sol low v2 A/D 实验；先复用其记录，补 C、剩余必要留出场景及长程测试。PR #54 现已合并入 main，仍属实验材料，不代表游戏正式默认发生改变。
 
 此次 Chat 阅读了其 [匿名送达对白](https://github.com/zonghengtianxiazhouge/shoujo-plan/blob/9d3f335f2d1cf739180f85a9f58d51cd8effdca5/research/r2/evidence/spoken-v01/blind.md)，随后查看索引和报告；以下为定性诊断，不是正式量化盲评或实际新请求。
 

@@ -1,5 +1,7 @@
 # 全模块设计符合性审查 · 2026-12-04
 
+> **归档说明（2026-12-07）：** 本文保留 2026-12-04 的审查或研究计划快照，不是当前开发优先级或验收结论。下文“当前优先”等措辞均指当时。[#54 的真实口语 A/D 补测](https://github.com/zonghengtianxiazhouge/shoujo-plan/pull/54)此后已合并；[#78](https://github.com/zonghengtianxiazhouge/shoujo-plan/pull/78)仅纳入暂停前已验收的工程成果，不表示研究重启，也未切换游戏正式默认。
+
 状态：静态审查与后续研究清单。用户确认所有研究事项后续均须完成，当前优先 R2。不是已修复报告。
 审查基线： [main@de081b5](https://github.com/zonghengtianxiazhouge/shoujo-plan/commit/de081b5a09d219f936e65f54040be407fc3e4edf)。归档时主分支已更新为 [fe82172](https://github.com/zonghengtianxiazhouge/shoujo-plan/commit/fe82172cf88da7cb09325fc1068ff4a3626d049e)，R2 #53 已合并但仍为实验。以下除明确说明外均是原基线的源码观察；未在新基线上复跑所有测试。P0/P1/P2 是本报告的重要程度，不是历史开发阶段。
 
