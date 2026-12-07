@@ -44,6 +44,12 @@ export function mountSceneExperience(scene:HTMLElement,acquireHold:()=>()=>void)
     }
   }
   function dismiss(){unfocus();close();}
+  function reportFailure(message:string){
+    const existing=scene.querySelector(".scene-failure");
+    existing?.remove();
+    const note=document.createElement("span");note.className="scene-failure";note.setAttribute("role","status");
+    note.textContent=message;scene.append(note);setTimeout(()=>note.remove(),4500);
+  }
   async function stage(get:()=>Promise<ReadyScene>,sample:boolean):Promise<boolean>{
     if(session||!available())return false;
     unfocus();
@@ -51,7 +57,10 @@ export function mountSceneExperience(scene:HTMLElement,acquireHold:()=>()=>void)
     const host=document.createElement("div"), loading=document.createElement("div");
     loading.className="scene-load";loading.setAttribute("role","status");const title=document.createElement("small");title.textContent="少女计划　/　剧情";loading.append(title,"正在布置舞台…");
     const back=document.createElement("button");back.type="button";back.className="scene-return-observe";back.textContent="返回观察";back.setAttribute("aria-label","退出演出，返回观察");
-    const p=session={abort:new AbortController(),release:acquireHold(),dialog,restore:document.activeElement instanceof HTMLElement?document.activeElement:null} as Presentation;
+    let release:()=>void;
+    try{release=acquireHold();}
+    catch{reportFailure("此刻不能开始演出，已回到观察。");return false;}
+    const p=session={abort:new AbortController(),release,dialog,restore:document.activeElement instanceof HTMLElement?document.activeElement:null} as Presentation;
     let lease:Awaited<ReturnType<typeof loadSceneMedia>>|undefined;
     try{
       dialog.append(host,loading,back);scene.append(dialog);dialog.showModal();scene.dispatchEvent(new CustomEvent("shoujo-observation-performance",{detail:true}));back.focus({preventScroll:true});
@@ -82,9 +91,7 @@ export function mountSceneExperience(scene:HTMLElement,acquireHold:()=>()=>void)
       if(!p.abort.signal.aborted && session===p){
         close(p);
         // Non-modal, transient diagnostic: a damaged asset must not leave time frozen.
-        const note=document.createElement("span");note.className="scene-failure";note.setAttribute("role","status");
-        note.textContent="这段演出未能载入，已回到观察。";scene.append(note);
-        const remove=()=>note.remove();setTimeout(remove,4500);
+        reportFailure("这段演出未能载入，已回到观察。");
         console.warn("G1 presentation unavailable",error instanceof Error?error.name:"error");
       }
       return false;
