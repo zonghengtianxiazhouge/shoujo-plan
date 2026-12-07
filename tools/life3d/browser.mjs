@@ -1,4 +1,4 @@
-import { chooseQuality, clickLens } from "./camera-controls.mjs";
+import { chooseQuality, clickLens, withCameraControls } from "./camera-controls.mjs";
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import {samplesAt} from "./samples.mjs";
@@ -145,7 +145,7 @@ await browserRun(async(page,base,context)=>{
   await screenshot("02-conversation");
   const privateShot=await at(73,{action:"shower"});
   assert.equal(privateShot.visible,false);assert.deepEqual(privateShot.props,[]);
-  assert.ok(await el(".scene-lenses").isHidden());
+  assert.ok(await withCameraControls(page,()=>el(".scene-lenses").isHidden()));
   await screenshot("03-privacy");
   const lesson=await at(865,{action:"morning-class",family:"lesson"});
   assert.ok(lesson.peers>=1);await screenshot("07-lesson");

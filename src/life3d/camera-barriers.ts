@@ -20,7 +20,7 @@ export class CameraBarriers {
     const ray=this.ray;ray.near=.001;ray.far=length+.035;
     this.hits.length=0;ray.set(from,delta);ray.intersectObjects(this.meshes,false,this.hits);
     if(this.hits.length)return false;
-    ray.set(to,delta.negate());ray.intersectObjects(this.meshes,false,this.hits);
+    ray.far=length;ray.set(to,delta.negate());ray.intersectObjects(this.meshes,false,this.hits);
     return !this.hits.length;
   };
 }

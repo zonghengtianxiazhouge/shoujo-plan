@@ -24,7 +24,7 @@ await browserRun(async p=>{
   await summary.press("Enter");await p.locator("#inspector-person").selectOption("rina");
   await p.locator('button[data-mode="text"]').click();assert.equal(await p.locator("#inspector-person").inputValue(),"rina");
   await p.locator("[data-mode=\"3d\"]").click();await toggleFullscreen(p);
-  await p.waitForFunction(()=>document.fullscreenElement?.id==="page-observe",undefined,{polling:100});
+  await p.waitForFunction(()=>document.fullscreenElement?.id==="player",undefined,{polling:100});
   assert.ok(await summary.isVisible());await toggleFullscreen(p);
   await settings(p,"general");await p.locator("#transparent-mode").uncheck();
   assert.equal(await p.locator("#inspector-person").count(),0);

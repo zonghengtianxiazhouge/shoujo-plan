@@ -6,6 +6,8 @@ export function bindCameraInput(canvas:HTMLCanvasElement,get:()=>ObservationCame
   const points=new Map<number,Point>();
   const active=()=>{const rig=get();return rig?.mode==="free" && !rig.private && !rig.storyFocus?rig:undefined;};
   const clear=()=>{for(const id of points.keys())if(canvas.hasPointerCapture(id))canvas.releasePointerCapture(id);points.clear();};
+  window.addEventListener("blur",clear,opts);
+  document.addEventListener("visibilitychange",()=>{if(document.hidden)clear();},opts);
   const pair=()=>{const [a,b]=[...points.values()];return a&&b?{x:(a.x+b.x)/2,y:(a.y+b.y)/2,d:Math.hypot(a.x-b.x,a.y-b.y)}:null;};
   canvas.addEventListener("pointerdown",e=>{
     if(!active() || (e.pointerType==="mouse"&&![0,1,2].includes(e.button)))return;

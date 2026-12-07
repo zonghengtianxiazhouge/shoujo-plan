@@ -47,7 +47,7 @@ await browserRun(async page=>{
   assert.equal(await page.evaluate(()=>window.current.frame),"cast");
   assert.deepEqual(readManualSave(await manualSave(page)).world,readManualSave(classroom).world);
   await settle(privateRoom,"room",[]);
-  assert.ok(await page.locator(".scene-lenses").isHidden());
+  assert.ok(await withCameraControls(page,()=>page.locator(".scene-lenses").isHidden()));
   await settle(room,"room",[]); // Characters cannot retain their previous models onscreen.
   await settle(classroom,"classroom",files);
   await page.locator("[data-mode=text]").click();

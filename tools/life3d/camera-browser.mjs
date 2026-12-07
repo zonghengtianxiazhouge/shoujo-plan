@@ -21,16 +21,16 @@ await browserRun(async(page,base)=>{
   const settled=async(source,fn)=>{
     await loadFile(page,source);await page.evaluate(()=>window.current=null);await go(page,"observe");return seen(fn);
   };
-  const snap=name=>page.screenshot({path:out+"/camera-"+name+".png"});
+  const snap=async name=>{console.log("capture",name);await page.screenshot({path:out+"/camera-"+name+".png"});};
   const shots={};
   const initial=await seen(()=>window.current?.action==="prepare" && window.current.camera.mode==="auto");
   console.log("real main observer",initial.place,initial.action);
   await settled(save(0,true),()=>window.current?.action==="prepare"&&window.current.paused);
   await snap("01-auto");shots.auto=(await current()).camera;
-  const baseline=await manualSave(page);await go(page,"observe");
-  await mode("free");await seen(()=>window.current?.camera.mode==="free");
+  console.log("before save");const baseline=await manualSave(page);console.log("saved");await go(page,"observe");
+  console.log("free input");await mode("free");await seen(()=>window.current?.camera.mode==="free");
   const canvas=q("#life-canvas");await canvas.focus();
-  await canvas.press("ArrowLeft");await canvas.press("Shift+ArrowRight");await canvas.press("-");
+  console.log("free mode active");await canvas.press("ArrowLeft");await canvas.press("Shift+ArrowRight");await canvas.press("-");
   await page.waitForFunction(start=>(window.current?.camera?.eye??[]).some((v,i)=>Math.abs(v-start[i])>.01),shots.auto.eye);
   shots.free=(await current()).camera;await snap("02-free");
   await mode("fixed");await seen(()=>window.current?.camera.mode==="fixed");shots.fixed=(await current()).camera;
@@ -42,7 +42,7 @@ await browserRun(async(page,base)=>{
   await page.waitForFunction(before=>window.current?.frame==="fixed"&&Math.abs(window.current.camera.fov-before.fov)<.015&&
     window.current.camera.eye.every((v,i)=>Math.abs(v-before.eye[i])<.002),shots.fixed,{timeout:60000});
   assert.equal(await manualSave(page),baseline);await go(page,"observe");
-  const bath=await settled(save(73,true),()=>window.current?.action==="shower"&&window.current.camera.mode==="privacy");
+  console.log("verify private");const bath=await settled(save(73,true),()=>window.current?.action==="shower"&&window.current.camera.mode==="privacy");
   assert.equal(bath.visible,false);assert.deepEqual(bath.props,[]);assert.equal(bath.position,null);
   await panel();assert.ok(await q(".scene-lenses").isHidden());await panel(false);
   await story(true);await snap("04-privacy");assert.equal((await current()).frame,"life");
