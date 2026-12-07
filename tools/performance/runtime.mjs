@@ -28,16 +28,19 @@ if(mode==='fixture'){
   const e=game.start(seed,true);let t=performance.now();e.advanceVirtual(7*DAY);
   const result={version:1,node:process.version,seed,simulation7d:performance.now()-t,simulationSHA:digest(JSON.stringify(e.snapshot())),fixtures:[]};
   for(const day of days){
-    let wall=wallBase, mono=0, value=readFileSync(f(day),'utf8'), ioMs=0, writes=0;
+    let wall=wallBase, mono=0, value=readFileSync(f(day),'utf8'), ioMs=0, utf8Ms=0, writes=0;
     const file=join(dir,'checkpoint-'+process.pid+'.tmp');
     const store={read:()=>value,write(text){
-      const ts=performance.now(),fd=openSync(file,'w');
-      try{writeFileSync(fd,text);fsyncSync(fd);} finally {closeSync(fd);}
+      const ts=performance.now(), bytes=Buffer.from(text,'utf8');utf8Ms=performance.now()-ts;
+      const fd=openSync(file,'w');
+      try{writeFileSync(fd,bytes);fsyncSync(fd);} finally {closeSync(fd);}
       ioMs=performance.now()-ts; writes++; value=text;
     }};
     const world=playerRuntime(new Date(wall),()=>mono,store,false,true,undefined,()=>wall);
     assert.ok(!world.notice,world.notice);
-    const seen=[],frames=[],whole=[],io=[],encode=[];
+    const seen=[],frames=[],whole=[],io=[],encode=[],materialized=[];
+    assert.equal(writes,0,'unexpected checkpoint before cold measurement');
+    const coldStart=performance.now();world.checkpoint(true);const firstCheckpoint=performance.now()-coldStart;assert.equal(writes,1);
     const openBook=performance.now();const book=world.notebook(), notebookStartupMs=performance.now()-openBook;
     for(let i=0;i<11;i++){
       mono+=5000;wall+=5000;world.tick();await world.settled();
@@ -48,7 +51,7 @@ if(mode==='fixture'){
       const before=writes;ts=performance.now();world.checkpoint(true);
       const ms=performance.now()-ts;assert.equal(writes,before+1,'real player progress write did not happen');
       // io includes materializing UTF-8, a real file write and fsync. Not the Electron IPC backend.
-      whole.push(ms);io.push(ioMs);encode.push(ms-ioMs);
+      whole.push(ms);io.push(ioMs);encode.push(ms-ioMs);materialized.push(ms-ioMs+utf8Ms);
     }
     const bytes=statSync(file).size, disk=readFileSync(file,'utf8');assert.equal(disk,value);
     assert.deepEqual(readRuntimeCache(disk),readRuntimeCache(value));
@@ -59,8 +62,8 @@ if(mode==='fixture'){
     world.checkpoint(true);const after=readFileSync(file,'utf8');assert.equal(after,value);
     const back=readRuntimeCache(after);
     result.fixtures.push({day,notebookStartupMs,notebookSHA:digest(JSON.stringify(book)),initialSHA:digest(readFileSync(f(day))),observeDataSHA:digest(JSON.stringify(seen)),
-      checkpointSHA:digest(disk),bytes,history:readRuntimeCache(disk).snapshot.journal.length,firstCheckpoint:whole[0],
-      checkpointMs:whole.slice(1),encodingMs:encode.slice(1),utf8WriteFsyncMs:io.slice(1),observationDataMs:frames,
+      checkpointSHA:digest(disk),bytes,history:readRuntimeCache(disk).snapshot.journal.length,firstCheckpoint,
+      checkpointMs:whole.slice(1),encodingMs:encode.slice(1),materializedUtf8Ms:materialized.slice(1),utf8WriteFsyncMs:io.slice(1),observationDataMs:frames,
       returnOneDayMs:backMs,returnHistory:back.snapshot.journal.length,returnStateSHA:digest(JSON.stringify(back.snapshot)),returnNow:through});
     world.close();
   }

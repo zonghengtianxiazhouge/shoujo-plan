@@ -9,8 +9,9 @@ import type { ScheduledEvent } from "./scheduler.ts";
 import type { EngineSnapshot, HistoryEntry } from "./world.ts";
 
 const MAX_EVENTS_AT_ONE_INSTANT = 10_000;
-// Cache at most 8 Mi UTF-16 code units (<16 MiB of retained text). A longer
-// history is still written in full; only its tail falls back to fresh encoding.
+// Cache short journals only. Once either bound is reached, release retained strings
+// and encode owned records directly. These are cache limits, never history limits.
+const MAX_CACHED_ENTRIES = 32_768;
 const MAX_JOURNAL_PREFIX = 8 * 1024 * 1024;
 const JOURNAL_BLOCK = 256;
 
@@ -38,8 +39,8 @@ export class SimulationEngine {
   // continuation installs. Strings cannot expose mutable engine-owned references.
   #encodedJournal = "";
   #encodedCount = 0;
-  #prefixFull = false;
-  readonly #encodedAttributes = new WeakMap<object, string>();
+  #checkpointCacheDisabled = false;
+  #encodedAttributes = new WeakMap<object, string>();
   #clock: VirtualClock;
   #nowMs = 0;
   #nextSequence = 0;
@@ -132,14 +133,22 @@ export class SimulationEngine {
     return result;
   }
 
+  #releaseCheckpointCache(): void {
+    this.#checkpointCacheDisabled = true;
+    this.#encodedJournal = "";
+    this.#encodedCount = 0;
+    this.#encodedAttributes = new WeakMap();
+  }
+
   /** Synchronous compact JSON for a checkpoint; same data/field order as snapshot().
    * Retains only a serialized history prefix and weakly held immutable attribute values.
    * No disk access or storage version decisions belong to the simulation. */
   checkpointJSON(): {clock: string; world: string; journal: string} {
+    if (!this.#checkpointCacheDisabled && this.#history.length >= MAX_CACHED_ENTRIES) this.#releaseCheckpointCache();
     const attributes: string[] = [];
     for (const [id, value] of this.#attributes) {
       let encoded: string;
-      if (value !== null && typeof value === "object") {
+      if (!this.#checkpointCacheDisabled && value !== null && typeof value === "object") {
         const cached = this.#encodedAttributes.get(value);
         encoded = cached ?? JSON.stringify(value);
         if (cached === undefined) this.#encodedAttributes.set(value, encoded);
@@ -149,20 +158,19 @@ export class SimulationEngine {
     const world = `{"ruleset":${JSON.stringify(this.#registry.id)},"nowMs":${this.#nowMs},` +
       `"random":${JSON.stringify(this.#random.snapshot())},"attributes":{${attributes.join(",")}},` +
       `"events":${JSON.stringify(this.#queue.ordered())},"nextSequence":${this.#nextSequence}}`;
-    while (!this.#prefixFull && this.#encodedCount < this.#history.length) {
+    while (!this.#checkpointCacheDisabled && this.#encodedCount < this.#history.length) {
       const end = Math.min(this.#history.length, this.#encodedCount + JOURNAL_BLOCK);
       const block = JSON.stringify(this.#history.slice(this.#encodedCount,end)).slice(1,-1);
       const comma = this.#encodedCount === 0 ? "" : ",";
       if (this.#encodedJournal.length + comma.length + block.length > MAX_JOURNAL_PREFIX) {
-        this.#prefixFull = true;
+        this.#releaseCheckpointCache();
         break;
       }
       this.#encodedJournal += comma + block;
       this.#encodedCount = end;
     }
-    const suffix = this.#encodedCount === this.#history.length ? "" :
-      (this.#encodedCount ? "," : "") + JSON.stringify(this.#history.slice(this.#encodedCount)).slice(1,-1);
-    return { clock: JSON.stringify(this.#clock.snapshot()), world, journal: "[" + this.#encodedJournal + suffix + "]" };
+    const journal = this.#checkpointCacheDisabled ? JSON.stringify(this.#history) : "[" + this.#encodedJournal + "]";
+    return { clock: JSON.stringify(this.#clock.snapshot()), world, journal };
   }
 
   snapshot(): EngineSnapshot {
@@ -200,7 +208,8 @@ export class SimulationEngine {
     // A restored branch can have identical values but different object key insertion order.
     this.#encodedCount=0;
     this.#encodedJournal="";
-    this.#prefixFull=false;
+    this.#checkpointCacheDisabled=false;
+    this.#encodedAttributes=new WeakMap();
     for(const id of new Set(end.journal.slice(base.journal.length).map(entry=>entry.id)))
       for(const wake of this.#listeners.get(id)??[]) void Promise.resolve().then(wake);
   }

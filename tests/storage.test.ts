@@ -119,3 +119,16 @@ test("a cache larger than the retained journal budget never loses a character", 
     writeRuntimeCache({checkpointWallMs:0,snapshot:engine.snapshot()}));
   check();engine.runBehavior(ENQUEUE_TEST,"after the cap");check();
 });
+
+test("crossing the journal entry cache bound preserves every entry and later appends", () => {
+  const registry = createDebugRegistry();
+  registry.registerBehavior({ id: "marker", run() {} });
+  const engine = new SimulationEngine(registry, { seed: 61, startMs: 0 });
+  for (let n = 0; n < 32_767; n++) engine.runBehavior("marker", n);
+  for (const expectedSize of [32_767, 32_768, 32_769]) {
+    assert.equal(engine.historySize, expectedSize);
+    const meta = { checkpointWallMs: expectedSize };
+    assert.equal(writeLiveRuntimeCache(engine, meta), writeRuntimeCache({ ...meta, snapshot: engine.snapshot() }));
+    engine.runBehavior("marker", expectedSize);
+  }
+});
