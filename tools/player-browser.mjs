@@ -62,9 +62,14 @@ try {
     await id(ch+"-key").fill(keys[ch]);await click(ch+"-connect");await has(ch+"-status","真实模型已连接");}
   await id("online-rate").fill("30");await id("online-rate").press("Tab");
   await close();await id("words").fill(privateTalk);await id("words").press("Enter");await delayed;
-  await page.clock.runFor(2500);assert.equal(await id("time").innerText(),"12:01");assert.ok(await id("words").isDisabled());
+  const posted=await id("time").innerText();
+  await page.clock.runFor(2500);assert.equal(await id("time").innerText(),posted,
+    "an active provider call holds the clock");assert.ok(await id("words").isDisabled());
   release();await has("feedback","真实模型");
-  await page.clock.runFor(2000);await has("time","12:02");assert.equal(calls.filter(x=>x==="understand").length,1);
+  await page.clock.runFor(2000);
+  assert.equal(posted,"12:00");
+  assert.equal(await id("time").innerText(),"12:01","30× resumes without backfilling the model wait");
+  assert.equal(calls.filter(x=>x==="understand").length,1);
   await panel("settings");await click("pause-world");await has("speed","已暂停");await close();
   await panel("memory");await has("thread",privateTalk);await close();
   await click("power");assert.ok(await id("give-coins").isDisabled());
@@ -91,8 +96,11 @@ try {
   invalid=false;await close();await panel("settings");await click("pause-world");await close();await click("power");
   attempts.length=0;delayWish=true;const planned=wish("我想给澪三枚硬币。","愿望已执行");await pendingWish;
   const at=await id("time").innerText();await page.clock.runFor(12000);
-  assert.notEqual(await id("time").innerText(),at);wishRelease();await planned;
-  assert.ok(attempts.includes(1),"stale wish must replan");await has("holdings","19 枚");await close();
+  assert.equal(await id("time").innerText(),at,"real wish planning holds the same clock");
+  wishRelease();await planned;
+  assert.ok(attempts.length>0&&attempts.every(attempt=>attempt===0),
+    "wall time spent waiting must not manufacture a stale world");
+  await has("holdings","19 枚");await close();
   await panel("settings");await click("pause-world");await close();
   await panel("settings");await click("advance-day");await has("panel-note","已推进一天");await has("speed","已暂停");await close();
   await panel("memory");await has("diary","今天想把这一刻记下来");await has("thread",privateTalk);await close();
@@ -115,5 +123,5 @@ try {
   assert.equal(calls.length,before);assert.ok(await page.evaluate(k=>localStorage.getItem(k)===null,CAMPUS_RUNTIME_KEY));
   assert.equal(page.url(),url);assert.deepEqual(errors,[]);
   assert.ok(["understand","express","daily","plan","verify"].every(t=>calls.includes(t)));
-  console.log("默认 file:// 首页：同一澪世界，两路认证、等待时继续走时及过期重规划、交流/日记、手记对实际天气的响应、权限和事务、精确恢复、旧澪档及离线交流通过。");
+  console.log("默认 file:// 首页：同一澪世界，两路认证、模型等待冻结、完成后续走、交流/日记、手记对实际天气的响应、权限和事务、精确恢复、旧澪档及离线交流通过。");
 } finally {await browser.close();}
