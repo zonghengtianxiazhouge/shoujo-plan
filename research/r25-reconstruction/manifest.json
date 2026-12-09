@@ -1,0 +1,86 @@
+{
+  "schemaVersion": 1,
+  "package": "shoujo-r25-reconstruction",
+  "date": "2026-12-04",
+  "status": "research-proposal-and-author-materials",
+  "repository": "zonghengtianxiazhouge/shoujo-plan",
+  "sourceCommit": "41af5dff9558e315ccf82d450450a642a427abba",
+  "reportedR24HoldoutCommit": "b1e67b3759a6cab97c40a8540348d0bb710e6dc1",
+  "baseMainCommit": "07ed6b017af31d3ca3dfedfb27340a9e7a85f43d",
+  "realRuntimeModelCalls": 0,
+  "browserUITested": false,
+  "humanBlindEvaluationPerformed": false,
+  "productionCodeChanged": false,
+  "files": [
+    {
+      "path": "README.md",
+      "bytes": 4665,
+      "sha256": "02179f0216b1a7569ee84543f645aae38dbbd2f96160b93dc13fe8b0c72824e0"
+    },
+    {
+      "path": "actor-materials.md",
+      "bytes": 32377,
+      "sha256": "b97b5ccbbb7d20819adc39e46eee294dcbfb51fd09a048df260e6cbcb307e68b"
+    },
+    {
+      "path": "architecture.md",
+      "bytes": 24629,
+      "sha256": "a9a47143726763e74b7b7d36a0e77b01accc19b78e6c5c39a2534451cbc79886"
+    },
+    {
+      "path": "codex-prompt.md",
+      "bytes": 9413,
+      "sha256": "3c4e0e7b22371cc43470d70568e28dbfbe4d06f947a1a00431d999647546b8d5"
+    },
+    {
+      "path": "evaluation.md",
+      "bytes": 23441,
+      "sha256": "021ec821d72fc6321899215d8fd4ea1e1b7867a7b60dd42b35ee9fcd90ee8e63"
+    },
+    {
+      "path": "evidence/README.md",
+      "bytes": 3955,
+      "sha256": "5b214a18fe60a8cab344d36c7cc4c98096081c8b11aa291d8a9d1f4aa8dd57a5"
+    },
+    {
+      "path": "evidence/authority-r24-probe.json",
+      "bytes": 10136,
+      "sha256": "442fe75541a37589ac3f7463f78c2295da88670119f77d2b67035d09fa34ef7b"
+    },
+    {
+      "path": "evidence/authority-r24-probe.mjs",
+      "bytes": 8389,
+      "sha256": "8eebb873180fb547c6a0d1e990066924d0d7bfac08e1192af421309e90549709"
+    },
+    {
+      "path": "evidence/legacy-gate-probe.mjs",
+      "bytes": 5213,
+      "sha256": "b8c7146cf47f07899a647bb996c9dc8c0d61b065f87e97e4aad000ca7fc4d46b"
+    },
+    {
+      "path": "evidence/legacy-gate-results.json",
+      "bytes": 8460,
+      "sha256": "03396cf3834bbd9d3b219ed23a16624e137d68b18abf15980e53d72bb2407897"
+    },
+    {
+      "path": "evidence/redteam-r24-probe.json",
+      "bytes": 3161,
+      "sha256": "4a430942a7105c6daa7c2c13f23f162c8d2bbf20791604defa55110bdf60de1f"
+    },
+    {
+      "path": "evidence/redteam-r24-probe.mjs",
+      "bytes": 3444,
+      "sha256": "af80a37300e8c9cb9545f43d188a5e5b12637dff312c909573f1daff74856e85"
+    },
+    {
+      "path": "research-sources.md",
+      "bytes": 6604,
+      "sha256": "f98b330611d965301390b5004d6dab141cc18196885f9a8981e42aae1cc90390"
+    },
+    {
+      "path": "review-resolutions.md",
+      "bytes": 4673,
+      "sha256": "5a58646fc922578613dc99becabc54443235096dbb39f73bd48f4125dc2d35fc"
+    }
+  ]
+}
