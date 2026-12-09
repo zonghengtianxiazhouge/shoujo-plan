@@ -1,0 +1,57 @@
+{
+  "mode": "sol",
+  "suite": "diagnostic",
+  "model": {
+    "model": "gpt-6.2-sol",
+    "reasoning": {
+      "effort": "low"
+    }
+  },
+  "arms": [
+    "D",
+    "D0"
+  ],
+  "pin": "656825124791fe4ecd4170e2d78a6623569e6752",
+  "original": "738017cf679fdd5f4981699afda38522db490b87",
+  "oral": "9d3f335f2d1cf739180f85a9f58d51cd8effdca5",
+  "seed": 20261206,
+  "cases": [
+    {
+      "id": "h-energy",
+      "text": "怎么感觉你今天没啥精神",
+      "setup": {
+        "id": "h-energy",
+        "source": 18,
+        "text": "怎么感觉你今天没啥精神",
+        "offset": 58,
+        "ease": 24,
+        "trust": 50
+      }
+    },
+    {
+      "id": "h-stay",
+      "text": "没事啊，我又不着急走",
+      "setup": {
+        "id": "h-stay",
+        "source": 24,
+        "text": "没事啊，我又不着急走",
+        "offset": 1522,
+        "ease": 68,
+        "trust": 82,
+        "action": "sketch"
+      }
+    },
+    {
+      "id": "h-quiet",
+      "text": "我等会儿还在，你忙你的就行",
+      "setup": {
+        "id": "h-quiet",
+        "text": "我等会儿还在，你忙你的就行",
+        "offset": 61,
+        "ease": 25,
+        "trust": 54,
+        "action": "homework"
+      }
+    }
+  ]
+}

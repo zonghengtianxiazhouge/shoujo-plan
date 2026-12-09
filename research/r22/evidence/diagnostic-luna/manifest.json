@@ -1,0 +1,228 @@
+{
+  "mode": "luna",
+  "suite": "diagnostic",
+  "model": {
+    "model": "gpt-6-luna",
+    "reasoning": {
+      "effort": "high"
+    }
+  },
+  "arms": [
+    "A",
+    "A1",
+    "A2",
+    "A3",
+    "M",
+    "P"
+  ],
+  "pin": "656825124791fe4ecd4170e2d78a6623569e6752",
+  "original": "738017cf679fdd5f4981699afda38522db490b87",
+  "oral": "9d3f335f2d1cf739180f85a9f58d51cd8effdca5",
+  "seed": 20261206,
+  "cases": [
+    {
+      "id": "h-hello",
+      "text": "你好呀",
+      "setup": {
+        "id": "h-hello",
+        "source": 2,
+        "text": "你好呀",
+        "offset": 58,
+        "ease": 33,
+        "trust": 13
+      }
+    },
+    {
+      "id": "h-later",
+      "text": "好吧，那我晚点再来找你",
+      "setup": {
+        "id": "h-later",
+        "source": 8,
+        "text": "好吧，那我晚点再来找你",
+        "offset": 60,
+        "ease": 34,
+        "trust": 29
+      }
+    },
+    {
+      "id": "h-hotpot",
+      "text": "我有点想吃火锅了",
+      "setup": {
+        "id": "h-hotpot",
+        "source": 15,
+        "text": "我有点想吃火锅了",
+        "offset": 1386,
+        "ease": 66,
+        "trust": 55
+      }
+    },
+    {
+      "id": "h-energy",
+      "text": "怎么感觉你今天没啥精神",
+      "setup": {
+        "id": "h-energy",
+        "source": 18,
+        "text": "怎么感觉你今天没啥精神",
+        "offset": 58,
+        "ease": 24,
+        "trust": 50
+      }
+    },
+    {
+      "id": "h-stay",
+      "text": "没事啊，我又不着急走",
+      "setup": {
+        "id": "h-stay",
+        "source": 24,
+        "text": "没事啊，我又不着急走",
+        "offset": 1522,
+        "ease": 68,
+        "trust": 82,
+        "action": "sketch"
+      }
+    },
+    {
+      "id": "h-guess",
+      "text": "你猜猜我今天干嘛去了",
+      "setup": {
+        "id": "h-guess",
+        "source": 28,
+        "text": "你猜猜我今天干嘛去了",
+        "offset": 63,
+        "ease": 71,
+        "trust": 82
+      }
+    },
+    {
+      "id": "h-tease-cold",
+      "text": "笑死，你怎么还急了",
+      "setup": {
+        "id": "h-tease-cold",
+        "source": 30,
+        "text": "笑死，你怎么还急了",
+        "offset": 58,
+        "ease": 33,
+        "trust": 13
+      }
+    },
+    {
+      "id": "h-tease-close",
+      "text": "笑死，你怎么还急了",
+      "setup": {
+        "id": "h-tease-close",
+        "source": 30,
+        "text": "笑死，你怎么还急了",
+        "offset": 58,
+        "ease": 33,
+        "trust": 82
+      }
+    },
+    {
+      "id": "h-tease-after",
+      "text": "笑死，你怎么还急了",
+      "setup": {
+        "id": "h-tease-after",
+        "source": 30,
+        "text": "笑死，你怎么还急了",
+        "offset": 58,
+        "ease": 33,
+        "trust": 56,
+        "prior": "tension"
+      }
+    },
+    {
+      "id": "h-choice",
+      "text": "行，那你自己决定吧",
+      "setup": {
+        "id": "h-choice",
+        "source": 40,
+        "text": "行，那你自己决定吧",
+        "offset": 63,
+        "ease": 53,
+        "trust": 56,
+        "prior": "tension"
+      }
+    },
+    {
+      "id": "h-drop",
+      "text": "唉，算了，不说这个了",
+      "setup": {
+        "id": "h-drop",
+        "source": 47,
+        "text": "唉，算了，不说这个了",
+        "offset": 64,
+        "ease": 25,
+        "trust": 82,
+        "prior": "off"
+      }
+    },
+    {
+      "id": "h-food",
+      "text": "你今天就吃这个啊？",
+      "setup": {
+        "id": "h-food",
+        "source": 50,
+        "text": "你今天就吃这个啊？",
+        "offset": 1366,
+        "ease": 52,
+        "trust": 75,
+        "action": "eat-home"
+      }
+    },
+    {
+      "id": "h-read-plan",
+      "text": "我想找本短点的书，最好一晚上就能看完",
+      "setup": {
+        "id": "h-read-plan",
+        "text": "我想找本短点的书，最好一晚上就能看完",
+        "offset": 1561,
+        "ease": 72,
+        "trust": 82,
+        "action": "read"
+      }
+    },
+    {
+      "id": "h-quiet",
+      "text": "我等会儿还在，你忙你的就行",
+      "setup": {
+        "id": "h-quiet",
+        "text": "我等会儿还在，你忙你的就行",
+        "offset": 61,
+        "ease": 25,
+        "trust": 54,
+        "action": "homework"
+      }
+    },
+    {
+      "id": "h-init",
+      "text": null,
+      "setup": {
+        "id": "h-init",
+        "text": null,
+        "offset": 1440,
+        "ease": 74,
+        "trust": 82
+      }
+    },
+    {
+      "id": "night-plus-nap",
+      "text": "昨晚睡得怎么样？",
+      "setup": {
+        "id": "night-plus-nap",
+        "naturalSeed": 4,
+        "offset": 8998,
+        "text": "昨晚睡得怎么样？"
+      }
+    },
+    {
+      "id": "nap-only",
+      "text": "昨晚睡得怎么样？",
+      "setup": {
+        "id": "nap-only",
+        "naturalSeed": 4,
+        "offset": 9470,
+        "text": "昨晚睡得怎么样？"
+      }
+    }
+  ]
+}

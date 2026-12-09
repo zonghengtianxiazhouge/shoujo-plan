@@ -1,0 +1,8 @@
+{
+  "batch": "first Luna continuation attempt",
+  "checkpoint": "after six reused Sol prehistory turns, first new hearing c01",
+  "originalError": "Error: c01.understand: 旧材料不等值：c01.understand",
+  "cause": "The original comparison tried to reuse Sol low's archived c01 request in a Luna high run; the request assertion stopped it before sending.",
+  "newExternalCalls": 0,
+  "resolution": "Reused only the common six Sol prehistory turns; see continuation-luna for the completed actual Luna high continuation."
+}
