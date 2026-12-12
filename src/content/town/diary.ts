@@ -83,7 +83,8 @@ put("收到通知："+claims["teacher-notice"],"teacher-notice",7,"接到通知�
 
 // Some crisis observations already ARE authored first-person writing. Explicit keys
 // only: never pass through unknown text (including third-person or terminal labels).
-for(const key of ["class-pact-held","class-roster-held","class-peer-held","friend-own-time","friend-contact-chosen",
+experience("class-peer-held",7,"这几次分组，没再只剩我一个人。\n一开始只是换着看笔记，没想到慢慢就熟了。");
+for(const key of ["class-pact-held","class-roster-held","friend-own-time","friend-contact-chosen",
   "study-tutor-return","study-independent","meal-from-plan","budget-list-short","budget-week-planned","budget-week-family",
   "budget-week-reserve","peer-study-circle","friend-distance-kept","mutual-confidence-established","study-help","budget-steady"]) {
   const text=claims[key]!;

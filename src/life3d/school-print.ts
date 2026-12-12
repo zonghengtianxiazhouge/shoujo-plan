@@ -46,6 +46,39 @@ export function workTable(root:Object3D){
   };
 }
 
+// Two open copies at the actual library table. When the rig lifts one,
+// leave only the other on the wood. The markings are decorative, not text
+// the player can read out of another character's private notebook.
+export function readingPair(root:Object3D){
+  function notebook(x:number,z:number,rotation:number,cover:string,mark:string){
+    const {m,box}=sheet(root,[x,.722,z],Math.PI,.316,.216,cover,1400);
+    m.rotation.x=Math.PI/2;m.rotation.z=rotation;
+    box(.005,.004,.306,.206,"#fcf7e6");
+    box(.155,.004,.006,.206,"#d1c5ad");
+    for(const offset of [.017,.171]){
+      box(offset,.027,.052,.004,cover);
+      for(let k=0;k<9;k++){
+        const y=.05+k*.017;
+        box(offset,y,.125,.0012,"#bdc8c4");
+        if(k===3)box(offset+.014,y-.008,.078,.01,mark);
+        let u=0;
+        for(let j=0;j<(k%3===2?6:11);j++){
+          const width=.005+(7*j+3*k)%5*.001;
+          box(offset+u,y-.006,width,.0025,cover);u+=width+.0031;
+        }
+      }
+    }
+    box(.27,0,.021,.036,mark);box(.022,.194,.012,.022,cover);
+    return m;
+  }
+  const near=notebook(.065,.538,.09,"#744856","#ea9b90");
+  const far=notebook(-.025,1.016,Math.PI-.14,"#2d5d66","#d9b962");
+  return (together:boolean,holding:boolean)=>{
+    near.visible=together&&!holding;
+    far.visible=together;
+  };
+}
+
 function blackboard(root:Object3D) {
   const {g,ink,box}=sheet(root,[4.471,1.779,0],-Math.PI/2,4.55,1.13,"#355454");
   for(let i=0;i<1600;i++)box(i*.753%4.55,i*.2987%1.13,.23,.024,"#f5f5fc03");

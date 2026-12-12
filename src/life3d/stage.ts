@@ -10,7 +10,7 @@ import { Company } from "./company.ts";
 import { LightRig } from "./lighting.ts";
 import { Finish } from "./finish.ts";
 import { Mio, smooth } from "./mio.ts";
-import { schoolPrint, workTable } from "./school-print.ts";
+import { readingPair, schoolPrint, workTable } from "./school-print.ts";
 import { River } from "./river.ts";
 import { Reflector } from "three/addons/objects/Reflector.js";
 import { along, Playback, type Frame } from "./playback.ts";
@@ -81,6 +81,7 @@ export class LifeStage {
   physics=true;
   castView:boolean|readonly string[]=false;
   private paper:ReturnType<typeof workTable>|undefined;
+  private notebooks:ReturnType<typeof readingPair>|undefined;
   private lap=0;
   private seconds=0;
   private reactionKey:string|null=null;
@@ -260,6 +261,10 @@ export class LifeStage {
     const comparing=sharing&&(!meta.props.includes("prop_notes")||!!v.showingSheetTo);
     if(comparing)this.paper??=workTable(actor);
     this.paper?.(comparing,!!v.showingSheetTo);
+    const exchanging=shot.place==="library"&&shot.anchor==="table"&&meta?.posture==="sit"&&
+      town.action?.id==="shared-reading"&&town.action.partners.includes("shiori")&&town.present.some(p=>p.id==="shiori");
+    if(exchanging)this.notebooks??=readingPair(actor);
+    this.notebooks?.(exchanging,!!meta?.props.includes("prop_novel"));
     this.scrub=false;
     const t=meta?seconds/meta.seconds:0;
     const lift=["make_bed","make_bed__align","make_bed__fold"].includes(clip) ? .094*(smooth((t-.26)/.14)-smooth((t-.40)/.16)) : 0;
@@ -278,7 +283,9 @@ export class LifeStage {
     let focusDistance=this.lens.distance;
     if(this.castView && !shot.private && this.observerCamera.mode==="auto" && !this.observerCamera.storyFocus){
       const peers=this.company.castRoots(this.castView===true?undefined:this.castView);
-      const distance=frameCast(this.lens.camera,[actor,...peers],shot.place==="classroom");
+      // The bookcase faces this table. Stay on the aisle side of the authored shot.
+      const aisle=exchanging&&peers.length===1?anchor.camera[0]-anchor.position[0]:undefined;
+      const distance=frameCast(this.lens.camera,[actor,...peers],shot.place==="classroom",aisle);
       if(distance){frame="cast";focusDistance=distance;}
     }
     const camera=this.observerCamera.update(this.lens.camera,focusDistance,shot.place,

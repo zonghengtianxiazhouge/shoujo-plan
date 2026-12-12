@@ -131,6 +131,7 @@ export const mountLife:MountObserver=(page,heading,memory)=>{
     castButton.hidden=!present;
     const action=last?.town?.action;
     const joint=action?.id==="compare-roles"&&action.partners.includes("rina")||
+      action?.id==="shared-reading"&&action.partners.includes("shiori")||
       action?.id==="lunch-seat"&&action.partners.includes("chinatsu");
     const pair=focusPeer?[focusPeer]:joint?action.partners:false;
     stage.castView=present && mode==="auto" && (groupView??pair);

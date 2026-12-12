@@ -3,7 +3,8 @@ import { mkdir,writeFile } from "node:fs/promises";
 import type { SimulationEngine } from "../src/core/engine.ts";
 import { bindMioSession } from "../src/app/mio-session.ts";
 import { readManualSave,writeManualSave } from "../src/storage/schemas.ts";
-import { at,moment,playUntil,suggestion,town } from "../tests/fixtures/lived-stories.ts";
+import { at,latestTurn,moment,playUntil,suggestion,town } from "../tests/fixtures/lived-stories.ts";
+import { diaryPapers,publicBeats } from "../src/player/town-moments.ts";
 
 const target="dist/lived-stories";
 await mkdir(target,{recursive:true});
@@ -39,6 +40,12 @@ async function save(e:SimulationEngine,name:string) {
   assert.ok(moment(recheck,"episode-recheck")&&!moment(recheck,"work-split-signed"));
   await save(recheck,"06 再约莉奈的放学后（另一种选择）");
   await later.advance(20*60000);assert.ok(moment(recheck,"work-split-signed"));
+  await later.say("莉奈那栏写的什么？");
+  await later.say("有进展再跟我说吧。");
+  await later.advance(at(21,15,52)-recheck.nowMs);
+  assert.ok(!moment(recheck,"pact-in-class"));
+  await save(recheck,"18 又翻到了分工表（周一）");
+  await later.advance(12*60000);assert.ok(moment(recheck,"pact-in-class"));
   later.close();
 }
 {
@@ -84,5 +91,67 @@ async function save(e:SimulationEngine,name:string) {
   await s.advance(at(7,18,20)-e.nowMs);
   assert.ok(moment(e,"book-window")&&!moment(e,"book-bought"));
   await save(e,"10 还没进书店（买书之前）");
+  s.close();
+}
+{
+  const e=town.start(20261206,true),s=bindMioSession(e,town);
+  const until=(to:number)=>s.advance(to-e.nowMs);
+  await until(at(6,20,48));
+  await s.say("刚才在画画呀？");
+  await s.say("明天给画画留点时间吧。");
+  await s.say("几点画画？");
+  await s.say("给下次留张便签，写上「画今天想记住的东西」吧。");
+  await s.say("下次画了再告诉我吧。");
+  await until(at(7,15,53));
+  assert.ok(moment(e,"episode-time")&&!moment(e,"happening-changed-sketch"));
+  await save(e,"13 留给速写的时间");
+  await until(at(7,16,5));assert.ok(moment(e,"happening-changed-sketch"));
+  await s.say("画画改到几点了？");
+  await until(at(7,16,45));assert.ok(moment(e,"happening-done-sketch"));
+  s.close();
+}
+{
+  const e=town.start(20261206,true),s=bindMioSession(e,town);
+  const until=(to:number)=>s.advance(to-e.nowMs);
+  await until(at(10,7,20));
+  assert.ok(moment(e,"happening-later-read"));
+  await save(e,"14 想不想和诗织换笔记");
+  await s.say("要不约诗织交换一下读书笔记吧。");
+  assert.equal(latestTurn(e).receipt?.scene?.idea,"exchange");
+  await s.say("你们约的几点？");
+  await s.say("给下次留张便签，写上「一起挑一句」吧。");
+  await s.say("有进展再跟我说吧。");
+  await until(at(11,16,59));assert.ok(moment(e,"shared-notes"));
+  await s.say("和诗织交换笔记了吗？");
+  await until(at(12,14,6));
+  await save(e,"15 这回是诗织先开口");
+  await until(at(12,14,20));
+  assert.ok(publicBeats(e,at(12,14),e.nowMs).some(b=>b.line.includes("诗织先")));
+  await s.say("诗织又约你了吗？");
+  await s.say("那下次约的几点？");
+  await until(at(13,16,49));
+  assert.ok(!moment(e,"peer-study-circle"));
+  await save(e,"16 两本读书笔记（第二次见面）");
+  await until(at(13,17,15));
+  assert.ok(moment(e,"peer-study-circle"));
+  await s.say("和诗织最近怎么样？");
+  await s.say("给下次留张便签，写上「这回我先开口」吧。");
+  await s.say("有进展再跟我说吧。");
+  await until(at(17,22,3));assert.ok(!moment(e,"class-peer-held"));
+  await save(e,"17 这几次分组（四个上学日后）");
+  await until(at(18,7,20));
+  assert.deepEqual(diaryPapers(e,at(17,0)),[{yourWords:"这回我先开口",myLine:"最近分组，我没有再落单。"}]);
+  s.close();
+}
+{
+  const e=town.start(20261206,true),s=bindMioSession(e,town);
+  await s.advance(at(7,12,25)-e.nowMs);
+  await s.say("食材买来了吗？");
+  await s.say("给下次留张便签，写上「少切一点」吧。");
+  await s.say("有进展再跟我说吧。");
+  await s.advance(at(7,16,33)-e.nowMs);
+  await save(e,"19 买过菜的下午");
+  await s.advance(12*60000);
+  assert.ok(publicBeats(e,at(7,16,33),e.nowMs).some(b=>b.tag==="happening-tried-cook"));
   s.close();
 }
