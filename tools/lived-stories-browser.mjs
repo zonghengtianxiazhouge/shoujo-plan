@@ -139,6 +139,50 @@ await browserRun(async(page,base)=>{
     const filled=["查资料、整理出处","画图表、排版"];
     assert.deepEqual(await q('#player > .episode-paper[data-kind="both"] td').allTextContents(),filled);
     await shot("11-two-hands");
+    {
+      const t=await q("#time").getAttribute("datetime");
+      await q("#scene-live-cue").filter({hasText:"观看这一幕"}).click();
+      const story=q(".scene-performance[open]");
+      await story.getByText("放学后，澪和莉奈留在教室核对分工。",{exact:true}).waitFor();
+      await page.waitForFunction(()=>document.querySelectorAll(".story-actor-mark[hidden]").length===2);
+      const act=name=>story.locator("[data-act="+name+"]");
+      const line=story.locator("[data-part=line]"),prop=story.locator(".episode-paper");
+      const size=()=>line.evaluate(el=>parseFloat(getComputedStyle(el).fontSize));
+      assert.equal(await prop.isVisible(),false,"wait until the page turns");
+      assert.equal(await story.locator(".story-count").textContent(),"1 / 2");
+      await act("settings").hover();
+      assert.equal(await act("settings").evaluate(el=>getComputedStyle(el).backgroundColor),"rgba(0, 0, 0, 0)","no pale page button behind pale stage text");
+      const initial=await size();
+      await act("settings").click();
+      const options=story.locator("[data-part=settingsDialog]");
+      await options.locator("[data-part=larger]").check();
+      await options.locator("[data-part=reduced]").check();
+      await options.locator("[data-act=close]").click();
+      assert.ok(await size()>initial);
+      await act("history").click();
+      const history=story.locator("[data-part=historyDialog]");
+      assert.match(await history.innerText(),/留在教室核对分工/);
+      await history.locator("[data-act=close]").click();
+      assert.equal(await q("#time").getAttribute("datetime"),t);
+      await act("next").click();
+      await story.getByText("两人各自把负责的部分写在同一页上。",{exact:true}).waitFor();
+      assert.deepEqual(await prop.locator("td").allTextContents(),filled);
+      await act("hide").click();assert.ok(await line.isHidden()&&await prop.isHidden());
+      await act("reveal").click();
+      for(const [width,height] of [[390,844],[844,390],[668,318],[1366,768]]){
+        await page.setViewportSize({width,height});
+        for(const el of [prop,line,act("settings")]){
+          const box=await el.boundingBox();
+          assert.ok(box&&box.x>=0&&box.y>=0&&box.x+box.width<=width+.5&&box.y+box.height<=height+.5,"visible at "+width);
+        }
+        assert.ok(await line.evaluate(el=>el.scrollWidth<=el.clientWidth&&el.scrollHeight<=el.clientHeight&&
+          el.getBoundingClientRect().bottom<=document.querySelector(".story-controls").getBoundingClientRect().top));
+        await shot("11-paper-"+width);
+      }
+      await act("next").click();await story.waitFor({state:"detached"});
+      assert.equal(await pause.getAttribute("aria-pressed"),"true");
+      assert.equal(await q("#time").getAttribute("datetime"),t);
+    }
     await say("莉奈那栏写的什么？","画图表、排版");
     await settings(page,"general");await q("#advance-day").click();
     await q("#settings-note").filter({hasText:"已推进一天"}).waitFor();

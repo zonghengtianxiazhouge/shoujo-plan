@@ -556,6 +556,12 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
     diaryPapers(date:string){
       return formal?diaryPapers(current,Date.parse(date+"T00:00:00Z")):[];
     },
+    // Read the public prop of this witnessed fact once, when opening the scene.
+    // The current HUD might instead be showing the player's private pencil note.
+    witnessedPaper(factId:string) {
+      if(!formal||!currentWitness)return;
+      return publicBeats(current,currentWitness.due,currentWitness.due).find(beat=>beat.point===factId)?.paper;
+    },
     replySlip(id:string){
       if(formal)return replySlip(current,id);
     },

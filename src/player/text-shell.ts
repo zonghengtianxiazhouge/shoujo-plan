@@ -100,7 +100,9 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
       return active==="observe" && !hudHidden && now?.kind==="performance" && now.timelineId===timelineId &&
         ids.length===1 && now.factId===ids[0];
     };
-    void experience.playWorkTable(cue.timelineId,cue.factId,same).then(played=>{
+    const result=paperDetail();
+    result.show(world.witnessedPaper(cue.factId));
+    void experience.playWorkTable(cue.timelineId,cue.factId,same,result.node.hidden?undefined:result.node).then(played=>{
       if(played){shownCue=cue.timelineId+":"+cue.factId;refresh();}
     });
   };
