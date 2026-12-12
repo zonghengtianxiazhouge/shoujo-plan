@@ -198,6 +198,7 @@ export function takeInitiative(life: LifeConfig, config: InteractionOptions, ctx
   const id = `initiative-${actor}-${pending.at}`;
   if (Object.hasOwn(s.turns,id)) return;
   const turn: Turn = { id, actor, at: ctx.nowMs, input: null, choice: null, topic: valid.topic,
+    ...(valid.opening?{opening:valid.opening}:{}),
     receipt: null, frame: null, reply: null, rolls: [] };
   s.turns[id] = turn;
   s.lastInitiated[actor] = ctx.nowMs;

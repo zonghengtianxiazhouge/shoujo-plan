@@ -1,0 +1,111 @@
+import { townLife } from "./life.ts";
+import { townStoryPlanner } from "./story-planner.ts";
+import { plannerClaims } from "../../interaction/story-planner.ts";
+import { proposalTag } from "../../interaction/story-graph.ts";
+import type { Thread } from "./moments.ts";
+
+// The graph provides verbs, participants and evidence. Never use the name,
+// description or branch tag of a submitted graph as dialogue or as a caption.
+const life=townLife();
+const planner=townStoryPlanner(life);
+export const proposedWords=plannerClaims(planner);
+export const readingWords:Record<string,string>={
+  "reading-promised":"和神明约好读一会儿书","reading-declined":"这次没有应下读书的建议",
+  "reading-done":"读了一会儿书","reading-blocked":"想读书但当时没能展开","reading-missed":"错过了之前的读书时间",
+};
+
+const families={
+  sheet:"team-project compare-roles teacher-talk",
+  book:"read buy-novel browse-books library-read",
+  lunch:"lunch-seat talk-old-friend",
+  friends:"shared-reading",
+  study:"prepare morning-reading morning-class afternoon-class homework library-study tutoring",
+  exam:"school-exam",school:"school-board",
+  money:"make-budget family-call cook cook-fresh staples fresh eat-home buy-bento buy-lunch eat-bento eat-lunch restock-soap",
+};
+const byAction=new Map<string,Thread>();
+for(const [thread,actions] of Object.entries(families))
+  for(const a of actions.split(" "))byAction.set(a,thread as Thread);
+export const activityThread=(id:string):Thread=>byAction.get(id)??`life:${id}`;
+export const activityName=(id:string)=>Object.hasOwn(life.actions,id)?life.actions[id]!.label:undefined;
+// Intimate care and system movement don't become invitations, interruptions
+// or something the player can surveil. Ordinary passing time stays quiet.
+export const narratable=(id:string)=>!!activityName(id)&&!["walk","idle","sleep","wash","shower","drink"].includes(id)
+  &&life.actions[id]!.facility!=="bath";
+
+const words:Record<string,[string,string]>={
+  "make-budget":["理一理下周的饭钱","把下周吃饭的钱算过一遍了。"],
+  "family-call":["给家里打电话","跟家里通完电话了。"],
+  "school-exam":["去参加测验","把测验卷交了。"],
+  "library-study":["去图书馆补笔记","在图书馆把笔记补了几页。"],
+  "library-read":["去图书馆读书","在图书馆看了会儿书，记了几句。"],
+  "browse-books":["去书店挑书","在书架间转了一会儿。"],
+  "homework":["整理作业","理完了手头的笔记和作业。"],
+  "tutoring":["去找老师补课","跟老师一道把落下的课补了补。"],
+  "staples":["去买食材","拎着买好的食材出了超市。"],
+  "cook":["做饭","做了一顿饭。"],"cook-fresh":["做饭","用新鲜食材做了一顿饭。"],
+  "read":["读小说","又读了几页推理小说。"],
+  "sketch":["画画","在速写本上添了几笔。"],
+  "listen-music":["听音乐","摘下了耳机，听完了这一段。"],
+  "listen-rain":["听雨","在窗边听了会儿雨。"],
+  "balcony-view":["去阳台看看","在阳台上看了会儿天色。"],
+  "riverside":["去河边走走","沿河岸慢慢走了一段。"],
+  "park-run":["去公园跑步","在公园慢跑了一圈。"],
+  "shared-reading":["一起交换读书笔记","交换了读书笔记。"],
+  "talk-old-friend":["一起聊聊那次疏远","坐在一起，谈了谈上回的事。"],
+  "lunch-seat":["一起过午休","在食堂坐了一会儿。"],
+  "teacher-talk":["去找班主任谈分组","跟班主任谈了分组的事。"],
+  "compare-roles":["一起核对分工","一起对完了分工表。"],
+  "rest":["休息一会儿","在沙发上歇了一会儿。"],
+};
+const names:Record<string,string>={rina:"莉奈",chinatsu:"千夏",shiori:"诗织",lead:"澪"};
+export const phases=["agreed","passed","changed","missed","stopped","done","tried","back"] as const;
+export type Phase=typeof phases[number];
+export const labelFor=(id:string)=>words[id]?.[0]??activityName(id)!;
+export const voiceKey=(action:string,phase:Phase,peer?:string)=>"happening-"+phase+"-"+action+(peer?"-"+peer:"");
+export type Wording={thread:Thread;own:string;line:string;action:string;phase:Phase;peer?:string};
+export function wording(action:string,phase:Phase,peer?:string):Wording {
+  const who=peer&&names[peer]?"和"+names[peer]:"", verb=labelFor(action);
+  const tell=(me:string)=>{
+    if(action==="make-budget"){
+      if(phase==="agreed")return me+"打算抽空算一算，下周吃饭得花多少钱。";
+      if(phase==="changed")return me+"把算饭钱的事往后挪了挪。";
+      if(phase==="missed")return me+"原本留了时间算饭钱，到头来连账本都没翻开。";
+      if(phase==="stopped")return me+"算了几笔饭钱，还没算完就停下来了。";
+    }
+    if(action==="school-exam"&&phase==="stopped")return me+"参加了测验，卷子没做完就停下了。";
+    switch(phase){
+      case "agreed":return me+who+(who?"约好了，":"留了时间，打算")+verb+"。";
+      case "passed":return who?me+who+"没能约好"+verb+"。":me+"这次没定下来要不要"+verb+"。";
+      case "changed":return me+who+"原定要"+verb+"，时间往后挪了挪。";
+      case "missed":return me+who+"原本要"+verb+"，这回没能腾出时间。";
+      case "stopped":return me+who+verb.replace(/^去/,"")+"，中途停了下来。";
+      case "back":return "上回半途停下的事，"+me+"这次接着做完了。"+(words[action]?.[1]??verb+"的事办好了。");
+      case "tried":case "done":return me+who+(words[action]?.[1]??("刚忙完"+verb+"的事。"));
+    }
+  };
+  return {thread:activityThread(action),action,phase,...(peer?{peer}:{}),own:tell("我"),line:tell("澪")};
+}
+// Build the same vocabulary for the memory writer and for rendering. Only
+// these approved sentences can be replayed into a sealed first-person page.
+export const eventWords:Record<string,string>={};
+const registry=new Map<string,Wording>();
+for(const id of Object.keys(life.actions).filter(narratable)){
+  for(const phase of phases){
+    const peers=phase==="tried"||phase==="back"?[undefined]:[undefined,"rina","chinatsu","shiori","lead"];
+    for(const peer of peers){
+      const tag=voiceKey(id,phase,peer), text=wording(id,phase,peer);
+      registry.set(tag,text);
+      eventWords[tag]=text.own;
+    }
+  }
+}
+export const activityWords=(tag:string)=>registry.get(tag);
+export const plannerActivities=new Map<string,string>();
+for(const [key,a] of Object.entries(planner.activities))
+  for(const phase of ["accept","decline","done"])
+    plannerActivities.set(proposalTag("activity",key,phase),a.action);
+export const encounters=new Map<string,Thread>();
+for(const key of Object.keys(planner.encounters))
+  for(const outcome of ["pass","fail"])
+    encounters.set(proposalTag("encounter",key,outcome),key==="reading-focus"?"book":`story:${key}`);

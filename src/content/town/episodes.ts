@@ -12,8 +12,9 @@ import type { TownLife } from "./simulation.ts";
 import { moments } from "./moments.ts";
 import type { Moment, MomentTag } from "./moments.ts";
 
-export const storyEnabled=(read:(id:string)=>Json)=>(read("town.life") as TownLife).storyEdition===1;
-function latest(s:StoryState,match:(f:NarrativeFact)=>boolean) {
+export const storyEnabled=(read:(id:string)=>Json)=>!!(read("town.life") as TownLife).storyEdition;
+export const linkedStories=(read:(id:string)=>Json)=>(read("town.life") as TownLife).storyEdition===2;
+export function latest(s:StoryState,match:(f:NarrativeFact)=>boolean) {
   for(let i=s.facts.length-1;i>=0;i--)if(match(s.facts[i]!))return s.facts[i]!;
 }
 export const lastOf=(s:StoryState,...tags:string[])=>latest(s,f=>

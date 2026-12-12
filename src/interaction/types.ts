@@ -25,6 +25,7 @@ export type SceneLink = { fact:string; idea?:string };
 export type Receipt = { scene?:SceneLink; scope?: SpeechScope; appraisal?: EnhancedAppraisal | SubjectiveAppraisal; social?:SocialHearing; at: number; meanings: Meaning[]; disposition: string; moodChange: number; trustChange: number;
   dependencyChange?: number; chain: string | null };
 export type Turn = { id: string; actor: string; at: number; input: string | null; choice: Choice | null;
+  opening?:string;
   hearing?:HearingFrame;
   intentDelivery?:IntentDelivery;
   listeningTo?: string; completedSupport?: { at: number; actionRef: string; dependencyChange: number };
@@ -36,7 +37,7 @@ export type Job = { id: string; owner: string; actor: string | null; task: Task|
   status: "waiting" | "ready" | "running" | "failed" | "done" | "expired"; attempt: number; refs: string[];
   error: "invalid" | "unavailable" | "timeout" | "interrupted" | "context_insufficient" | "semantic_conflict" | "semantic_unknown" |
     "intention_infeasible" | "intention_unwilling" | "intention_stale" | "intention_limit" | "intention_budget" | "intention_storage" | null };
-export type Intent = { at: number; topic: string };
+export type Intent = { at: number; topic: string; opening?:string };
 export type InteractionState = { version: 2; timeline: string; since: number; memories: Record<string, Memory[]>;
   turns: Record<string, Turn>; pages: Record<string, Page>; jobs: Record<string, Job>;
   lastInitiated: Record<string, number>; intents: Record<string, Intent>; trust: Record<string, number>; dependency: Record<string, number>;
@@ -49,6 +50,7 @@ export type MemoryPolicy = { halfLifeDays: number; reinforcement: number; candid
   strengthWeight: number; relevanceWeight: number; maxChance: number };
 export type InteractionOptions = {
   scenes?: {
+    opening(read:AttributeReader,s:InteractionState,actor:string,at:number):string|false|undefined;
     menu(read:AttributeReader,t:Turn,at:number):Record<string,string>;
     link(ctx:SimulationContext,s:InteractionState,t:Turn,idea?:{key:string;quote:string}):SceneLink|undefined;
     view(read:AttributeReader,t:Turn,at:number):Record<string,Json>|undefined;

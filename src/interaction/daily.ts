@@ -111,7 +111,11 @@ export function initiative(life: LifeConfig, config: InteractionOptions, ctx: Si
     return { at: ctx.nowMs, topic: confideTopic };
   const recent = s.memories[actor]!.filter(m => m.at <= ctx.nowMs && ctx.nowMs - m.at < DAY_MS && m.source === "claim").at(-1);
   const trust = trustOf(s, ctx, actor);
-  if (recent && trust + (p.traits.hobby ?? 0) >= config.trustThreshold) return { at: ctx.nowMs, topic: shareTopic };
+  if (trust + (p.traits.hobby ?? 0) >= config.trustThreshold) {
+    const opening=config.scenes?.opening(ctx.getAttribute,s,actor,ctx.nowMs);
+    if(opening)return {at:ctx.nowMs,topic:shareTopic,opening};
+    if(recent&&opening!==false)return {at:ctx.nowMs,topic:shareTopic};
+  }
   return null;
 }
 

@@ -2,7 +2,8 @@ import type { NarrativeFact } from "../../story/types.ts";
 
 // Public sentences describe what a bystander could have seen. The two private
 // readings are separate: neither participant inherits the other's explanation.
-export type Thread = "sheet" | "book" | "lunch";
+export type Thread = "sheet" | "book" | "lunch" | "study" | "money" | "exam" | "school" | "friends"
+  | `life:${string}` | `story:${string}`;
 export type Paper = "draft"|"own"|"both"|"bookmark";
 export const mioPart="查资料、整理出处";
 export const rinaPart="画图表、排版";

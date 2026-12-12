@@ -1,26 +1,32 @@
 import type { SimulationEngine } from "../core/engine.ts";
 import type { HistoryEntry } from "../core/world.ts";
 import type { Thread,Paper } from "../content/town/moments.ts";
-import { publicMoment } from "../content/town/moments.ts";
+import { experiences } from "../content/town/experiences.ts";
 import { townStats } from "../content/town/simulation.ts";
 import { storyView } from "../story/runtime.ts";
 import type { Observation } from "../observation/types.ts";
 import { archiveFactTitle } from "./town-evidence.ts";
 
 const facts=new Set(["story.fact"]);
-export type Beat={at:number;tag:string;thread:Thread;line:string;archive:string;paper?:Paper};
+export type Beat={at:number;tag:string;thread:Thread;line:string;archive:string;paper?:Paper;weight?:number;decision?:string;phase?:string};
 type LiveLine=Pick<Beat,"line"|"paper">&{peer?:string};
 function decode(engine:SimulationEngine,entries:HistoryEntry[]):Beat[]{
-  if(!entries.length||townStats(engine).storyEdition!==1)return [];
+  if(!entries.length)return [];
+  const edition=townStats(engine).storyEdition;
+  if(!edition)return [];
   const story=storyView(engine);
+  const index=new Map(experiences(story,engine.nowMs,edition===2).map(r=>[r.fact.id,r]));
   const result:Beat[]=[];
   for(const e of entries){
     const p=e.payload;
-    if(e.kind!=="note"||!p||typeof p!=="object"||Array.isArray(p)||typeof p.id!=="string"||p.kind!=="objective")continue;
+    if(e.kind!=="note"||!p||typeof p!=="object"||Array.isArray(p)||typeof p.id!=="string")continue;
     const f=story.facts[Number(p.id.slice(2))];
     if(!f||f.id!==p.id||f.at!==e.atMs||f.tag!==p.tag)continue;
-    const moment=publicMoment(f);
-    if(moment)result.push({at:f.at,tag:f.tag,...moment,archive:archiveFactTitle(f,moment.line)!});
+    const moment=index.get(f.id);
+    if(!moment?.line||moment.weight<1||(edition===2&&moment.weight<2))continue;
+    const {thread,line,paper,decision,phase,weight}=moment;
+    result.push({at:f.at,tag:f.tag,thread,line,archive:archiveFactTitle(f,line)!,
+      ...(paper?{paper}:{}),...(decision?{decision}:{}),...(phase?{phase}:{}),...(edition===2?{weight}:{})});
   }
   return result;
 }
@@ -39,7 +45,7 @@ export function liveMoments(engine:SimulationEngine) {
       const rows=engine.historyBetween(time,now,facts);
       if(visible){
         const recent=rows.slice(skips).filter(row=>now-row.atMs<=20*60000);
-        next=decode(engine,recent).at(-1);
+        next=decode(engine,recent).sort((a,b)=>(a.weight??1)-(b.weight??1)).at(-1);
       }
       skips=rows.filter(row=>row.atMs===now).length;
       revision=engine.historySize;
@@ -68,7 +74,8 @@ export function episodeHighlights(beats:readonly Beat[]) {
     groups.get(beat.thread)!.push(beat);
   }
   return [...groups.values()].map(rows=>{
-    const last=rows.filter(b=>b.tag!=="campus-incident").at(-1)??rows.at(-1)!;
+    const relevant=rows.filter(b=>b.tag!=="campus-incident"&&b.phase!=="tried");
+    const last=relevant.at(-1)??rows.at(-1)!;
     const prior=(tag:string)=>rows.some(b=>b.tag===tag);
     let line=last.line;
     if(last.tag==="sheet-shown"&&prior("sheet-own"))
@@ -83,6 +90,7 @@ export function episodeHighlights(beats:readonly Beat[]) {
       line="书店买来的小说里，多了张标着阅读进度的便签。";
     else if(last.tag==="book-opened"&&prior("book-bought"))
       line="澪买下了那本小说，后来坐下来读了好一会儿。";
-    return {at:last.at,line};
-  });
+    const weight=Math.max(...rows.map(b=>b.weight??1));
+    return {at:last.at,line,weight};
+  }).sort((a,b)=>b.weight-a.weight||b.at-a.at).slice(0,3).sort((a,b)=>a.at-b.at).map(({at,line})=>({at,line}));
 }

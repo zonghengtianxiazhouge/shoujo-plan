@@ -14,7 +14,9 @@ import { assertTownRestore, bootTown, contextualGrant, installTown, observeTown,
 import { rSeriesContextEdition } from "../interaction/recent-dialogue.ts";
 import { claims, daily, initial, invite, opening } from "../content/town/stories.ts";
 import { townStoryPlanner } from "../content/town/story-planner.ts";
-import { afterEpisodeStep, observeEpisodes,storyEnabled } from "../content/town/episodes.ts";
+import { afterEpisodeStep, linkedStories, observeEpisodes,storyEnabled } from "../content/town/episodes.ts";
+import { observeMeetings, observeLifeEvents } from "../content/town/event-flow.ts";
+import { eventWords, readingWords } from "../content/town/event-language.ts";
 import { assertSceneReplies, townScenes } from "../content/town/scene-conversation.ts";
 import { interactionView } from "../interaction/state.ts";
 import { plannerClaims } from "../interaction/story-planner.ts";
@@ -85,8 +87,7 @@ export function officialTown({languageRevision=2,rSeriesPersona=false,rSeriesApp
       dossier:mioDossierV1,samples:contextVersion===1 ? mioCorpusV1 : mioCorpusV2})});
   }
   options.personas = Object.fromEntries(castIds.map(id => [id,{identity:cardIdentity(townCards[id]),interests:"",habits:"",values:""}]));
-  options.claims = {...claims,"reading-promised":"和神明约好读一会儿书","reading-declined":"这次没有应下读书的建议",
-    "reading-done":"读了一会儿书","reading-blocked":"想读书但当时没能展开","reading-missed":"错过了之前的读书时间"};
+  options.claims = {...claims,...readingWords,...(options.scenes?eventWords:{})};
   if(rSeriesSocial)Object.assign(options.claims,{
     [socialTags.heard]:"当面提到一起活动，还没有约好",
     [socialTags.yes]:"当面应下这次邀请，还要看时段是否合适",
@@ -122,10 +123,14 @@ export function officialTown({languageRevision=2,rSeriesPersona=false,rSeriesApp
   const planning=socialPlan&&options.rSeriesPracticeTrial?withPracticeChoice(socialPlan):socialPlan;
   const def = createDivineInteraction({life,options,stories:{opening,initial,daily,review:reviewPersonalGoals,
     ...(planning?{planning}:{}),
-    afterStep:afterEpisodeStep,
+    afterStep(...args){
+      afterEpisodeStep(...args);
+      observeMeetings(...args);
+    },
     activity(ctx,life,change,publish) {
       observeTown(ctx,life,change,publish);
       observeEpisodes(ctx,life,change,publish);
+      observeLifeEvents(ctx,life,change,publish);
       observePersonalAction(ctx,life,change,publish);
     },
     externalDefinition(d) { guardPersonalDefinition(d); crisisInputGuards.externalDefinition?.(d); },
@@ -174,7 +179,7 @@ export function officialTown({languageRevision=2,rSeriesPersona=false,rSeriesApp
     if(options.rSeriesPracticeShadow)readPracticeShadows(snapshot);
     const ending=townEnding(engine);
     const story=storyView(engine);
-    if(options.scenes&&storyEnabled(engine.attribute.bind(engine)))assertSceneReplies(interactionView(engine),story);
+    if(options.scenes&&storyEnabled(engine.attribute.bind(engine)))assertSceneReplies(interactionView(engine),story,linkedStories(engine.attribute.bind(engine)));
     assertGoalRestore(snapshot,life,story);
     const mark=story.facts.filter(f=>f.tag==="mio-good" || f.tag==="mio-bad").at(-1);
     if (ending && (mark?.tag!=="mio-"+ending.kind || ending.at!==mark.at ||

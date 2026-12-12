@@ -1,0 +1,174 @@
+import { DAY_MS } from "../../core/clock.ts";
+import type { Json } from "../../core/json.ts";
+import type { InteractionState, Turn } from "../../interaction/types.ts";
+import type { NarrativeFact, Observation, StoryState } from "../../story/types.ts";
+import { claims } from "./stories.ts";
+import { publicMoment } from "./moments.ts";
+import type { Paper, Thread } from "./moments.ts";
+import { activityWords, encounters, plannerActivities, proposedWords, readingWords, wording } from "./event-language.ts";
+import type { Phase } from "./event-language.ts";
+import { factById, meeting } from "./event-flow.ts";
+
+// The two lenses share an identity, never a sentence. No caption is inferred
+// from a private claim; no character can read the narrator or a debug payload.
+export type Experience={
+  fact:NarrativeFact; thread:Thread; own:string; weight:number; label:string;
+  line?:string; paper?:Paper; action?:string; phase?:Phase; decision?:string;
+  fromPlayer?:string; promised?:string;
+};
+const topics=new Map<string,Thread>();
+for(const [thread,keys] of Object.entries({
+  sheet:"project-overload private-chat-mio rumour-in-class opening-exclusion campus-incident campus-repeated class-pact-held class-roster-held class-peer-held campus-safe teacher-listened work-split-mio",
+  lunch:"old-friend-days chi-distance-mio lunch-apart friend-heard friend-own-time friend-returned friend-contact-chosen friend-distance-kept",
+  money:"parent-transfer opening-budget budget-plan family-help budget-tight budget-steady meal-from-plan budget-list-short budget-week-planned budget-week-family budget-week-reserve",
+  study:"opening-grades studies-steady school-lag study-outline study-interrupted study-retried study-help study-tutor-return study-independent",
+  friends:"shared-notes peer-study-circle mutual-confidence-established",
+  book:"real-book-gift real-book-given",exam:"exam-notice exam-finished",school:"teacher-notice",
+}))for(const key of keys.split(" "))topics.set(key,thread as Thread);
+const visible:Record<string,string>={
+  "shared-notes":"澪和同学交换了读书笔记。",
+  "peer-study-circle":"澪又和同学摊开了各自的笔记。",
+  "friend-returned":"隔了几天，澪和千夏又在公园见了一面。",
+  "study-outline":"合上作业本前，澪在一道题旁边画了个小记号。",
+  "study-interrupted":"今天，那页没做完的练习又被合上了。",
+  "study-retried":"老师讲过的那道题，澪又自己算了一遍。",
+  "study-help":"澪跟着老师补了补最近的课。",
+  "exam-notice":"老师通知，下周有一次阶段测验。",
+  "exam-finished":"澪做完了这次阶段测验。",
+  "teacher-notice":"校舍要检查，今天上午的课取消了。",
+  "budget-plan":"澪在桌前算了算下周吃饭要花的钱。",
+  "family-help":"澪跟家里通了电话。家里又给她转了一笔伙食费。",
+  "meal-from-plan":"算过一周的伙食费，澪把自己做的饭吃完了。",
+};
+const emphasis:Record<string,number>={
+  "sheet-left":9,"sheet-shown":9,"sheet-draft":7,"sheet-own":9,"work-split-signed":10,"lunch-sat":8,
+  "book-marked":9,"lunch-apart":5,"book-bought":6,"book-opened":5,"campus-incident":3,"campus-repeated":7,
+  "study-interrupted":7,"study-outline":5,"study-retried":7,"exam-notice":5,"budget-tight":8,"friend-returned":8,
+};
+const hardToMiss=new Set(["sketch","listen-rain","riverside","movie","park-run","library-read","browse-books","listen-music","rooftop","track"]);
+const asText=(table:Record<string,string>,key:string)=>Object.hasOwn(table,key)?table[key]:undefined;
+const data=(f:NarrativeFact)=>f.data as Record<string,Json>|null;
+const successActions:Record<string,string>={
+  "budget-plan":"make-budget","family-help":"family-call","study-help":"tutoring","exam-finished":"school-exam",
+  "teacher-listened":"teacher-talk","shared-notes":"shared-reading","friend-heard":"talk-old-friend","work-split-signed":"compare-roles",
+  "lunch-sat":"lunch-seat","book-opened":"read","book-marked":"read","book-bought":"buy-novel",
+};
+
+function experience(s:StoryState,f:NarrativeFact,o:Observation,linked:boolean):Experience|undefined {
+  if(o.channel==="told"||o.observer!=="lead")return;
+  const m=publicMoment(f),label=o.tag;
+  const own=asText(claims,label);
+  if(!linked){
+    if(o.channel!=="experienced"||f.kind!=="objective"||f.chain!==null||!f.actors.includes("lead")||!own)return;
+    const thread=m?.thread??(f.tag==="campus-repeated"?"sheet":undefined);
+    if(thread)return {fact:f,thread,own,weight:1,label,...m};
+    return;
+  }
+  const activity=activityWords(label);
+  if(activity&&f.chain===null&&f.kind==="objective"&&f.tag===label&&f.actors.includes("lead")){
+    const {phase,action}=activity, d=data(f)?.decision;
+    const weight=phase==="tried"?(hardToMiss.has(action)?3:0):phase==="changed"?2:
+      typeof d==="string"?(phase==="agreed"?4:6):hardToMiss.has(action)?4:1;
+    return {fact:f,label,weight,...activity,...(typeof d==="string"?{decision:d}:{})};
+  }
+  if(f.chain!==null){
+    const act=plannerActivities.get(label), proposed=asText(proposedWords,label);
+    if(act&&proposed){
+      const result=meeting(s,f);
+      if(!result||result.offer.action!==act)return;
+      const {phase,offer,decision}=result;
+      const peer=offer.actors.find(a=>a!=="lead");
+      return {fact:f,label,weight:phase==="agreed"?4:6,...wording(act,phase,peer),decision:decision.id};
+    }
+    const encounter=encounters.get(label);
+    if(encounter&&proposed&&o.channel==="experienced"&&["pass","fail"].includes(f.kind))
+      return {fact:f,label,thread:encounter,own:proposed,weight:6,line:"澪"+proposed+"。"};
+    const reading=asText(readingWords,label);
+    if(reading)return {fact:f,label,thread:"book",own:reading,weight:4,action:"library-read"};
+    if(label!=="exam-notice"&&label!=="teacher-notice")return;
+  }
+  if(!own)return;
+  const thread=m?.thread??topics.get(label)??`story:${label}`;
+  const line=m?.line??asText(visible,label);
+  const weight=f.kind==="history"?0:emphasis[f.tag]??(m||line?5:Math.min(6,f.importance+1));
+  const action=asText(successActions,f.tag);
+  return {fact:f,thread,own,label,weight,...(line?{line}:{}),...(m?.paper?{paper:m.paper}:{}),...(action?{action}:{})};
+}
+
+// A follow-up is about the particular undertaking, not any event involving
+// the same student. An interruption cannot be "resolved" by an unrelated meal.
+export function develops(prior:Experience,next:Experience){
+  if(prior.fact.order>=next.fact.order||next.thread!==prior.thread)return false;
+  if(next.phase==="changed"||next.phase==="agreed"||next.phase==="passed")return false;
+  if(prior.decision&&next.decision)return prior.decision===next.decision;
+  if(prior.action&&next.action)return prior.action===next.action;
+  return next.weight>1&&next.label!==prior.label;
+}
+
+export function experiences(s:StoryState,at:number,linked=true):Experience[]{
+  const rows:Experience[]=[], index=new Map<string,Experience>();
+  for(const o of s.observations){
+    if(o.observer!=="lead"||o.at>at||!o.fact||index.has(o.fact))continue;
+    const fact=factById(s,o.fact);
+    if(!fact||fact.at>at)continue;
+    const r=experience(s,fact,o,linked);
+    if(!r)continue;
+    // A successful planned activity can also have a richer town consequence
+    // (e.g. actually writing the budget). Join only on this slot's start.
+    if(r.phase==="done"&&r.decision){
+      const richer=rows.find(a=>a.action===r.action&&a.fact.at===fact.at&&a.fact.causes.some(c=>{
+        const start=factById(s,c.id);
+        return start?.chain===fact.chain&&start.tag==="appointment-started";
+      }));
+      if(richer){
+        richer.decision=r.decision;
+        richer.phase="done";
+        continue;
+      }
+    }
+    rows.push(r);
+    index.set(fact.id,r);
+  }
+  if(!linked)return rows;
+  for(const f of s.facts){
+    if(f.at>at||f.chain!==null||!f.tag.startsWith("episode-"))continue;
+    const prior=index.get(f.causes[0]?.id??"");
+    if(!prior)continue;
+    if(f.tag==="episode-follow"){
+      const next=rows.find(r=>r.fact.order>f.order&&develops(prior,r));
+      if(next){next.promised=f.id;next.weight+=6;}
+      continue;
+    }
+    for(const r of rows){
+      if(r.fact.order<=f.order||r.thread!==prior.thread)continue;
+      if(r.fact.causes.some(c=>c.id===f.id)||r.decision&&factById(s,r.decision)?.chain==="episode-"+f.id||
+        r.fact.causes.some(c=>factById(s,c.id)?.chain===f.tag)){
+        r.fromPlayer=f.id;r.weight+=4;
+      }
+    }
+  }
+  return rows;
+}
+
+export const reference=(t?:Turn)=>t?.receipt?.scene?.fact??t?.opening;
+export function nextConversation(rows:Experience[],state:InteractionState,at:number) {
+  const known=new Set<string>(),recent=new Set<string>();
+  for(const t of Object.values(state.turns)){
+    if(t.actor!=="lead"||!t.reply||t.reply.at>at)continue;
+    const key=reference(t);
+    if(key){
+      known.add(key);
+      if(at-t.reply.at<3*DAY_MS)recent.add(key);
+    }
+  }
+  const repeated=new Set(rows.filter(r=>recent.has(r.fact.id)).map(r=>r.label));
+  let best=0,pick:Experience|undefined;
+  for(const r of rows){
+    if(known.has(r.fact.id)||!r.weight||r.fact.kind==="history"||repeated.has(r.label)&&!r.promised&&!r.fromPlayer)continue;
+    const age=(at-r.fact.at)/DAY_MS;
+    if(age<0||age>=(r.promised?5:1))continue;
+    const score=r.weight-Math.min(1,age)*2;
+    if(score>=best&&score>=2){pick=r;best=score;}
+  }
+  return pick;
+}

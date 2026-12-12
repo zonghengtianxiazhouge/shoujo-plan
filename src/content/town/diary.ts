@@ -1,5 +1,6 @@
 import { claims } from "./stories.ts";
 import { moments } from "./moments.ts";
+import { activityWords,eventWords,proposedWords } from "./event-language.ts";
 import type { Diary, Evidence } from "../../model/language.ts";
 
 // Only exact, authored readings of the person's own frozen evidence are accepted.
@@ -14,6 +15,15 @@ function experience(tag:string, weight:number, ...lines:string[]) {
 }
 function activity(label:string,key:string,weight:number,...lines:string[]) {
   put("亲历：完成了"+label,key,weight,...lines);
+}
+for(const [key,text] of Object.entries(eventWords)){
+  const {phase}=activityWords(key)!;
+  if(phase==="tried"||phase==="changed")continue;
+  put("亲历："+text,key,phase==="done"||phase==="back"?6:phase==="stopped"||phase==="missed"?5:3,text);
+}
+for(const [key,text] of Object.entries(proposedWords)){
+  const informed=key.endsWith("-accept")||key.endsWith("-decline");
+  put((informed?"收到通知：":"亲历：")+text,key,informed?3:5,text+"。");
 }
 activity("在速写本上画几笔","sketch",4,"在速写本上画了几笔。","今天在速写本上添了几笔。","我给画画留了点时间。");
 activity("读推理小说","novel",4,"今天读了会儿推理小说。","看了一会儿推理小说。","我把推理小说拿出来读了一会儿。");

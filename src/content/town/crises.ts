@@ -223,7 +223,7 @@ export const crisisFactTitles: Readonly<Record<string,string>> = titles;
 // The raw P3 debug input is distinct from the ordinary model compiler. Neither may write authored evidence.
 export const crisisInputGuards: Pick<StoryOptions,"externalDefinition"|"externalInput"> = {
   externalDefinition(d) {
-    const reserved=(s:string)=>s.startsWith("episode-")||Object.hasOwn(momentClaims,s);
+    const reserved=(s:string)=>s.startsWith("episode-")||s.startsWith("happening-")||Object.hasOwn(momentClaims,s);
     if (reserved(d.id)||Object.values(d.nodes).some(n=>n.branches.some(b=>protectedTags.has(b.tag)||reserved(b.tag)||b.observations.some(o=>reserved(o.tag)))))
       throw new Error("外来故事不能写入正式危机的事实");
   },
