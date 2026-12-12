@@ -30,6 +30,13 @@ test("你先写，澪答疑之后再写，自己算过才有第三笔。翻回�
   assert.deepEqual(replySlip(live,open.id),{yourWords,myLine});
   assert.match(open.reply!.text,/下回把解法遮住/);
   assert.deepEqual(diaryPapers(live,at(8,0)),[{yourWords,myLine}]);
+  const page=Object.values(interactionView(live).pages).filter(p=>p.actor==="lead").at(-1)!.result!;
+  assert.match(page.diary,/问问老师/);assert.equal(page.refs.length,2);
+  const again=town.restore(live.snapshot()),second=bindMioSession(again,town);
+  await second.say("那道题问过老师了？");
+  await second.say("再给下次留张便签，写上「做完记得检查」吧。");
+  assert.deepEqual(diaryPapers(again,at(8,0)),[{yourWords,myLine},{yourWords:"做完记得检查"}]);
+  second.close();
   await resume.advance(at(8,18,35)-live.nowMs);
   await justWrite.advance(live.nowMs-alone.nowMs);
   assert.ok(!moment(alone,"study-help")&&!moment(alone,"study-retried"));
@@ -59,6 +66,8 @@ test("陌生约定也有便签。引号里的话不执行，改时间不是结�
   assert.match(latestTurn(e).reply!.text,/下面还空着/);
   await until(at(7,18,15));
   assert.ok(moment(e,"happening-changed-listen-music"));
+  await s.say("听音乐的事再留张便签，写上「记得耳机」吧。");
+  assert.equal(latestTurn(e).reply?.takeIdea,undefined);
   assert.deepEqual(diaryPapers(e,at(7,0)),[{yourWords}]);
   await until(at(7,19,5));
   await s.say("咱们那张便签，你补了什么？");
@@ -80,5 +89,19 @@ test("排练、转述、不同意和不完整的句子不产生便签",async()=>
   assert.ok(!moment(e,"episode-memo"));
   assert.deepEqual(diaryPapers(e,at(7,0)),[]);
   town.restore(e.snapshot());
+  s.close();
+});
+
+test("晨读和家务不挤掉下午被落单和后来买到书。同一次速写不从两个来源写两遍",async()=>{
+  const e=town.start(20261206,true),s=bindMioSession(e,town);
+  await s.advance(at(8,3)-e.nowMs);
+  const [sun,mon]=Object.values(interactionView(e).pages).filter(p=>p.actor==="lead");
+  assert.equal(sun!.result!.refs.length,1);
+  assert.match(sun!.result!.diary,/画|速写/);
+  const {diary,refs}=mon!.result!;
+  assert.match(diary,/分组[\s\S]*推理小说.*翻开/);
+  assert.equal(refs.length,3);
+  assert.match(refs.map(id=>mon!.frame.evidence.find(item=>item.ref===id)!.text).join(" "),/分组.*书店买.*读了/);
+  assert.ok(mon!.frame.evidence.length<=8);
   s.close();
 });

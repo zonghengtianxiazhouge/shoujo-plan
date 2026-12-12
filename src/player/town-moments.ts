@@ -56,24 +56,26 @@ export function diaryPapers(engine:SimulationEngine,start:number):(Paper|Slip)[]
   const edition=townStats(engine).storyEdition;
   if(!edition)return [];
   const end=Math.min(engine.nowMs,start+DAY_MS-1),story=storyView(engine);
-  const keepsakes=new Map<string,Paper|Slip>();
+  const keepsakes=new Map<string,{order:number;paper:Paper|Slip}>();
   if(edition===2){
     const state=interactionView(engine);
     for(const f of story.facts){
       if(f.at<start||f.at>end||f.tag!=="episode-memo")continue;
       const yourWords=noteWords(state,f);
-      if(yourWords)keepsakes.set(f.id,{yourWords});
+      if(yourWords)keepsakes.set(f.id,{order:f.order,paper:{yourWords}});
     }
   }
   for(const r of experiences(story,end,edition===2)){
     if(r.fact.at<start)continue;
-    if(r.paper)keepsakes.set(r.paper==="budget"?"budget":r.thread,r.paper);
+    if(r.paper)keepsakes.set(r.paper==="budget"?"budget":r.thread,{order:r.fact.order,paper:r.paper});
     if(r.note){
-      const slip=sharedNote(interactionView(engine),r);
-      if(slip)keepsakes.set(r.note.id,slip);
+      // A second note started during this conversation has its own blank
+      // line above. Don't let it replace the one she just finished.
+      const slip=sharedNote(interactionView(engine),r,r.note);
+      if(slip)keepsakes.set(r.note.id,{order:r.fact.order,paper:slip});
     }
   }
-  return [...keepsakes.values()];
+  return [...keepsakes.values()].sort((a,b)=>a.order-b.order).map(k=>k.paper);
 }
 
 /** Only a visible crossing can introduce a caption. Pausing, loading a

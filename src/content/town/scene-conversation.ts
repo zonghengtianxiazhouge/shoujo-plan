@@ -107,7 +107,8 @@ function options(read:AttributeReader,t:Turn,at:number,subject?:string) {
       const actor=lifeActor({getAttribute:read},"lead"),inventory=actor.resources;
       if((r.thread==="money"||r.fact.tag==="book-window")&&!actor.statuses["meals-first"]&&
         !actor.active.some(a=>a.id==="buy-novel"))choices.set("reserve",r);
-      if(quotedNote(t.input)&&!s.facts.some(f=>f.chain===null&&f.tag==="episode-memo"&&f.causes[0]?.id===r.fact.id))
+      if(quotedNote(t.input)&&!rows.some(a=>a.pendingNote&&a.decision&&a.decision===r.decision)&&
+        !s.facts.some(f=>f.chain===null&&f.tag==="episode-memo"&&f.causes[0]?.id===r.fact.id))
         choices.set("memo",r);
       for(const key of possibilities(s,r,at,inventory))choices.set(key,r);
     }
@@ -165,6 +166,19 @@ function referent(rows:Experience[],words:string,previous:string|undefined,at:nu
 
 export const townScenes:NonNullable<InteractionOptions["scenes"]>={
   topicKey,
+  // The day's report can start with three ordinary activities. Its order
+  // must not squeeze a later, personal development out of her page.
+  // Rank existing memories only; the cutoff, source checks and cap stay.
+  diaryWeights(read,story,actor,start,end){
+    if(actor!=="lead"||!linkedStories(read))return;
+    const rows=new Map(experiences(story,end-1).filter(r=>r.fact.at>=start).map(r=>[r.fact.id,r.weight]));
+    const weights=new Map<string,number>();
+    story.observations.filter(o=>o.observer===actor).forEach((o,i)=>{
+      const importance=o.fact&&rows.get(o.fact);
+      if(typeof importance==="number")weights.set("k-"+i,importance<2?-1:importance);
+    });
+    return weights;
+  },
   opening(read,state,actor,at){
     if(actor!=="lead"||!linkedStories(read))return;
     return nextConversation(lived(read,at),state,at)?.fact.id??false;

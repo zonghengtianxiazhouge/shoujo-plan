@@ -16,10 +16,24 @@ function experience(tag:string, weight:number, ...lines:string[]) {
 function activity(label:string,key:string,weight:number,...lines:string[]) {
   put("亲历：完成了"+label,key,weight,...lines);
 }
+const smallPleasures=new Set(["read","library-read","sketch","listen-music","listen-rain","riverside","movie","park-run","track","rooftop","sit-cafe","browse-books","park-bench"]);
+const diarySubject:Record<string,string>={sketch:"sketch",read:"novel","library-read":"library",riverside:"river",
+  "park-run":"run","sit-cafe":"cafe","eat-home":"meal","eat-lunch":"lunch"};
 for(const [key,text] of Object.entries(eventWords)){
-  const {phase}=activityWords(key)!;
+  const {phase,action,peer}=activityWords(key)!;
   if(phase==="tried"||phase==="changed")continue;
-  put("亲历："+text,key,phase==="done"||phase==="back"?6:phase==="stopped"||phase==="missed"?5:3,text);
+  // A first everyday action and a successful solo appointment can have
+  // identical wording. Never infer a promise just from that sentence.
+  const weight=action==="school-exam"&&phase==="stopped"||action==="make-budget"&&phase==="missed"?9:
+    peer?6:phase==="back"||phase==="later"?(smallPleasures.has(action)?6:2):phase==="missed"?5:
+    phase==="stopped"?(smallPleasures.has(action)?5:1):
+    phase==="done"?(smallPleasures.has(action)?4:2):3;
+  const subject=!peer&&phase==="done"?diarySubject[action]??key:key;
+  const line=action==="school-exam"&&phase==="stopped"?"今天的测验，卷子没写完。就先记到这儿吧。":
+    action==="make-budget"&&phase==="missed"?"明明要算饭钱的，结果连账本都没翻开。":
+    action==="riverside"&&phase==="stopped"?"河边那条路，今天只走了一小段。":
+    action==="read"&&phase==="later"?"上回读到一半就合上了。今天又往下读了几页。":text;
+  put("亲历："+text,subject,weight,line);
 }
 for(const [key,text] of Object.entries(proposedWords)){
   const informed=key.endsWith("-accept")||key.endsWith("-decline");
@@ -108,6 +122,22 @@ export function townDiary(date:string, profile:readonly string[], evidence:reado
     refs:[left.ref,own.ref],summaries:[]};
   if(left&&draft&&left.minute<draft.minute)return {diary:"分工表还没对完，莉奈就走了。怕下次说不清，我把自己的几项抄在了草稿上。",
     refs:[left.ref,draft.ref],summaries:[]};
+  const together=[
+    ["sheet-shown","sheet-return","把那张表递给莉奈时，她那一栏还空着。后来她问我，能不能再把表带来一次。"],
+    ["lunch-sat","lunch-return","午饭时千夏坐在我对面。我还在想下次怎么开口，她倒先问了。"],
+    ["study-outline","happening-agreed-tutoring","那道题，还是想带去问问老师。\n在页边画了个圈。翻到这里就知道该从哪儿讲起了。"],
+  ] as const;
+  for(const [first,second,diary] of together){
+    const a=found.get(first),b=found.get(second);
+    if(a&&b&&a.minute<b.minute)return {diary,refs:[a.ref,b.ref],summaries:[]};
+  }
+  const alone=found.get("campus-incident"),bought=found.get("book-bought"),opened=found.get("book-opened");
+  if(bought&&opened&&bought.minute<opened.minute){
+    if(alone&&alone.minute<bought.minute)
+      return {diary:"分组的时候，还是没人叫我。\n\n……也有件高兴的事。那本推理小说买回来了，今天就翻开看了。",
+        refs:[alone.ref,bought.ref,opened.ref],summaries:[]};
+    return {diary:"今天在书店买了本推理小说。写日记之前，已经忍不住翻开来看了。",refs:[bought.ref,opened.ref],summaries:[]};
+  }
   const ranked=[...found.values()].sort((a,b)=>b.motif.weight-a.motif.weight ||
     variant(date+a.motif.key)-variant(date+b.motif.key));
   const main=ranked[0];
@@ -118,8 +148,14 @@ export function townDiary(date:string, profile:readonly string[], evidence:reado
   }
   // A single telling moment beats a checklist. Pair two hobbies only when
   // distinct and actually experienced, and narrate them in recorded order.
-  const other=main.motif.weight>=4 && main.motif.weight<=5 ? ranked.find(c=>c!==main && c.motif.weight>=4 &&
-    c.motif.weight<=5 && ![main.motif.key,c.motif.key].every(k=>["library","novel"].includes(k))) : undefined;
+  const sketch=found.get("sketch");
+  if(main.motif.key==="campus-incident"&&sketch&&sketch.minute>main.minute)
+    return {diary:pick("after-class",["分组时，又没听见谁喊我的名字。\n\n后来画了几笔。还是想把今天这页留给速写。",
+      "分组的事，今天不想多写。\n倒是在速写本上，想多画两笔。"]),refs:[main.ref,sketch.ref],summaries:[]};
+  const hobby=(m:typeof main)=>m.motif.weight>=4&&m.motif.weight<=5&&
+    (!activityWords(m.motif.key)||activityWords(m.motif.key)?.phase==="done");
+  const other=hobby(main)?ranked.find(c=>c!==main&&hobby(c)&&
+    ![main.motif.key,c.motif.key].every(k=>["library","novel"].includes(k))):undefined;
   const moments=other?[main,other].sort((a,b)=>a.minute.localeCompare(b.minute)):[main];
   let diary=moments.map((m,i)=> {
     const line=pick(m.motif.key,m.motif.lines);

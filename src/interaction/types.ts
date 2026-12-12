@@ -54,6 +54,7 @@ export type InteractionOptions = {
     opening(read:AttributeReader,s:InteractionState,actor:string,at:number):string|false|undefined;
     menu(read:AttributeReader,t:Turn,at:number):Record<string,string>;
     topics(read:AttributeReader,s:InteractionState,t:Turn):Record<string,string>|undefined;
+    diaryWeights(read:AttributeReader,story:StoryState,actor:string,start:number,end:number):ReadonlyMap<string,number>|undefined;
     topicKey(story:StoryState,actor:string,fact:string):string;
     link(ctx:SimulationContext,s:InteractionState,t:Turn,idea?:{key:string;quote:string},about?:string):SceneLink|undefined;
     view(read:AttributeReader,t:Turn,at:number):Record<string,Json>|undefined;

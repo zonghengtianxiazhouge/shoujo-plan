@@ -117,7 +117,7 @@ export function wording(action:string,phase:Phase,peer?:string):Wording {
       case "passed":return who?me+who+"没能约好"+verb+"。":me+"这次没定下来要不要"+verb+"。";
       case "changed":return me+who+"原定要"+verb+"，时间往后挪了挪。";
       case "missed":return me+who+"原本要"+verb+"，这回没能腾出时间。";
-      case "stopped":return me+who+verb.replace(/^去/,"")+"，中途停了下来。";
+      case "stopped":return me+who+verb+"，中途停了下来。";
       case "back":return "上回半途停下的事，"+me+"这次接着做完了。"+(words[action]?.[1]??verb+"的事办好了。");
       case "later":return "上回没做完。这次"+me+(words[action]?.[1]??verb+"的事办好了。");
       case "tried":case "done":return me+who+(words[action]?.[1]??("刚忙完"+verb+"的事。"));

@@ -54,10 +54,10 @@ export function secondLine(r:Experience){
 }
 
 export type Slip={yourWords:string;myLine?:string;postscript?:string};
-export function sharedNote(state:InteractionState,r:Experience):Slip|undefined{
-  const yourWords=noteWords(state,r.pendingNote??r.note);
+export function sharedNote(state:InteractionState,r:Experience,plan=r.pendingNote??r.note):Slip|undefined{
+  const yourWords=noteWords(state,plan);
   if(!yourWords)return;
-  if(r.pendingNote)return {yourWords};
+  if(plan===r.pendingNote)return {yourWords};
   if(r.usedNote)return {yourWords,myLine:secondLine(r.usedNote),postscript:"卡住的地方，找到了！"};
   return {yourWords,myLine:secondLine(r)};
 }
