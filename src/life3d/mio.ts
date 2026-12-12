@@ -1,5 +1,5 @@
 import {
-  AnimationMixer, Bone, LoopOnce, Mesh, Quaternion, Vector3,
+  AnimationMixer, Bone, LoopOnce, Mesh,
   type AnimationAction, type AnimationClip, type Object3D,
 } from "three";
 import type { GLTF } from "three/addons/loaders/GLTFLoader.js";
@@ -7,10 +7,10 @@ import type { Expression } from "../observation/town.ts";
 import { familyOf, type Clips } from "./catalog.ts";
 import { marks } from "./ink.ts";
 import { Drape } from "./drape.ts";
+import { Attention } from "./attention.ts";
 
 const faceKeys = ["BlinkL","BlinkR","LookLeft","LookRight","LookUp","LookDown",
   "MouthA","MouthI","MouthU","MouthE","MouthO","Smile","Tired","Sad","Surprise","Upset"];
-const up=new Vector3(0,1,0);
 const sin=Math.sin;
 const faceContact=new Set(["lesson__recall","music","music__adjust","music__chorus","stand__tuck","bench__drift",
   "bench__breeze","sit__think","window__shade","browse__near","movie__react","write__rest","draw__rest"]);
@@ -37,10 +37,7 @@ export class Mio {
   private action:AnimationAction|undefined;
   private props:Object3D[]=[];
   private faces:Mesh[]=[];
-  private attention:{bone:Object3D;rest:Quaternion;ratio:number}[];
-  private yawRotation=new Quaternion();
-  private parentRotation=new Quaternion();
-  private axis=new Vector3();
+  private attention:Attention;
   private name="";
   private marks:Map<string,Mesh>;
   private previous:AnimationAction|undefined;
@@ -58,8 +55,7 @@ export class Mio {
     for(const mesh of this.marks.values())this.root.add(mesh);
     this.head=this.root.getObjectByName("head")!;
     this.hands=["handL","handR"].map(id=>this.root.getObjectByName(id)!);
-    this.attention=[this.root.getObjectByName("neck")!,this.head].map((bone,i)=>
-      ({bone,rest:bone.quaternion.clone(),ratio:i?.52:.48}));
+    this.attention=new Attention(this.root);
     this.mixer=new AnimationMixer(this.root);
     this.animations=new Map(gltf.animations.map(a=>[a.name,a]));
     for(const key in clips)if(!this.animations.has(key))throw new Error("模型里没有动作 "+key);
@@ -84,7 +80,7 @@ export class Mio {
     const meta=this.clips[clip]!,paper=meta.props.includes("prop_notes")||meta.props.includes("prop_sketch");
     for(const [name,mesh] of this.marks)
       mesh.visible=!!ink&&paper&&(ink.includes(name)||name===clip&&at>=meta.seconds*.94);
-    for(const {bone,rest} of this.attention)bone.quaternion.copy(rest);
+    this.attention.restore();
     if(clip!==this.name){
       this.previous?.stop();
       const old=this.action;
@@ -112,10 +108,9 @@ export class Mio {
     action.setEffectiveWeight(smooth(this.blend));
     action.time=Math.min(at,action.getClip().duration);
     this.mixer.update(0);
-    for(const {bone,rest} of this.attention)rest.copy(bone.quaternion);
   }
 
-  express(time:number, mood:Expression, partnerYaw:number, cameraYaw:number, at:number, glance=0) {
+  express(time:number, mood:Expression, partnerYaw:number, cameraYaw:number, at:number, glance=0,sharing=false) {
     const ease=this.lastExpression<0 || time<=this.lastExpression?1:1-Math.exp(-9*(time-this.lastExpression));
     this.lastExpression=time;
     const moods=this.moods;
@@ -132,17 +127,11 @@ export class Mio {
     const pinned=asleep||clip==="call"||clip==="wash"||this.name.endsWith("__wipe")||faceContact.has(this.name)||meta.lockHead;
     const replyAge=time-this.replyAt;
     const reply=asleep?0:free*(1-shut)*smooth(replyAge/.35)*smooth((4.6-replyAge)/.52);
-    const turning=clip==="talk_sit"||clip==="listen_sit"||clip==="gaze_sit";
+    const turning=clip==="talk_sit"||clip==="listen_sit"||clip==="gaze_sit"||(sharing&&clip==="lesson");
     const talk=clip==="talk"||clip==="talk_sit"||clip==="call"&&!["call__listen","call__ponder"].includes(this.name);
     const across=clip==="walk"?.23:clip==="jog"?.11:bookish(clip)?.025:.06;
     const gaze=pinned?0:((turning?partnerYaw:0)+across*glance*free)*(1-reply)+cameraYaw*reply;
-    if(Math.abs(gaze)>.001) {
-      for(const {bone,ratio} of this.attention) {
-        bone.parent!.getWorldQuaternion(this.parentRotation);
-        this.axis.copy(up).applyQuaternion(this.parentRotation.invert());
-        bone.quaternion.premultiply(this.yawRotation.setFromAxisAngle(this.axis,ratio*gaze));
-      }
-    }
+    this.attention.look(gaze);
     const beat=(time+.52*sin(time*.49)+.81*sin(time*.217))%4.65;
     let blink=asleep?1:Math.max(shut,smooth((beat-3.4)/.066)*smooth((3.61-beat)/.12));
     if(clip==="lie_down")blink=Math.max(blink,smooth((at-this.clips[clip]!.seconds+.6)/.6));

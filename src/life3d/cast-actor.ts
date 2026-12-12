@@ -1,6 +1,7 @@
 import { AnimationMixer, Bone, Mesh, Quaternion, SkinnedMesh, Vector3, type Object3D } from "three";
 import type { GLTF } from "three/addons/loaders/GLTFLoader.js";
 import { Drape } from "./drape.ts";
+import { Attention } from "./attention.ts";
 import { Wardrobe } from "./wardrobe.ts";
 import wardrobeSlots from "./cast-wardrobe.json" with { type:"json" };
 
@@ -100,6 +101,7 @@ export class CastActor {
   readonly alternate:Object3D[]=[];
   readonly mioWardrobe?:Wardrobe;
   private mixer:AnimationMixer;
+  private attention:Attention;
   private active?:ReturnType<AnimationMixer["clipAction"]>;
   clip=""; alternateOn=false;
   readonly id:CastId;
@@ -124,6 +126,7 @@ export class CastActor {
     if(!count)throw Error("没有蒙皮网格 "+id);
     if(id==="mio")this.mioWardrobe=new Wardrobe(this.root);
     this.mixer=new AnimationMixer(this.root);
+    this.attention=new Attention(this.root);
     for(const c of data.animations)this.clips.set(c.name,c);
     if(id==="mio" && !this.clips.has("idle") && this.clips.has("stand"))this.clips.set("idle",this.clips.get("stand")!);
     for(const name of ["idle","walk","sit"])if(!this.clips.has(name))throw Error(id+" 缺少共享动作 "+name);
@@ -140,10 +143,11 @@ export class CastActor {
     }
     return true;
   }
-  pose(name:string,time:number,dt:number,dynamic:boolean,air=.023,hardCut=false) {
+  pose(name:string,time:number,dt:number,dynamic:boolean,air=.023,hardCut=false,turn=0) {
     const clip=this.clips.get(name);
     if(!clip)throw Error(this.id+" 缺少动作 "+name);
     this.dynamics.restore();
+    this.attention.restore();
     const change=this.clip!==name;
     if(change){
       this.dynamics.clear();
@@ -153,6 +157,7 @@ export class CastActor {
     }
     this.active!.time=((time%clip.duration)+clip.duration)%clip.duration;
     this.mixer.update(0);
+    this.attention.look(turn);
     if(dynamic && name!=="sit_down" && name!=="rise")this.dynamics.step(Math.min(Math.max(dt,0),.1),time,name==="sit",air,name,change||hardCut);
     else this.dynamics.clear();
   }

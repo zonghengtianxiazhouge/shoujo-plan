@@ -161,7 +161,7 @@ export const mountLife:MountObserver=(page,heading,memory)=>{
     }
     try{
       const {time,rate,paused,weather}=last, town=last.town!;
-      const pending=stage.update({time,rate,paused,weather,town,shot,memory,
+      const pending=stage.update({time,rate,paused,weather,town,shot,memory,...(focusPeer?{showingSheetTo:focusPeer}:{}),
         presentationHeld:(last as Observation & {presentationHeld?:boolean}).presentationHeld===true},replied);
       if(!stage.ready){
         message("正在载入…");prev=0;

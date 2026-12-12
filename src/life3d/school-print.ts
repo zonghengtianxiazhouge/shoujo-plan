@@ -1,11 +1,12 @@
 import {CanvasTexture, Mesh, MeshStandardMaterial, PlaneGeometry, SRGBColorSpace, type Object3D} from "three";
 import type {Vec3} from "./catalog.ts";
+import { mioPart } from "../content/town/moments.ts";
 
 // Replaceable classroom lettering. Coordinates are in metres at the board face.
 // Rasterise only when opening the scene. All graphics are drawn here.
-function sheet(root:Object3D,p:Vec3,yaw:number,w:number,h:number,bg:string) {
+function sheet(root:Object3D,p:Vec3,yaw:number,w:number,h:number,bg:string,density=352) {
   const c=document.createElement("canvas");
-  c.width=Math.ceil(w*352);c.height=Math.ceil(h*352);
+  c.width=Math.ceil(w*density);c.height=Math.ceil(h*density);
   const g=c.getContext("2d")!;
   g.scale(c.width/w,c.height/h);
   const box=(x:number,y:number,b:number,a:number,color:string)=>{
@@ -24,14 +25,25 @@ function sheet(root:Object3D,p:Vec3,yaw:number,w:number,h:number,bg:string) {
 
 // Same local desktop and page centre as the existing pen animation.
 export function workTable(root:Object3D){
-  const {m,ink,box}=sheet(root,[0,.7386,.456],Math.PI,.25,.18,"#fffdf2");
+  const {m,ink,box}=sheet(root,[0,.7386,.456],Math.PI,.25,.18,"#fffdf2",1600);
   m.rotation.x=Math.PI/2;
   ink("小组分工",.086,.035,.019,"#454b56");
   for(const y of [.053,.102,.151])box(.016,y,.218,.003,"#8799a1");
   box(.071,.053,.003,.1,"#8799a1");
   ink("澪",.03,.086,.019,"#2d4155");
   ink("莉奈",.021,.137,.019,"#2d4155");
-  return m;
+  let filled=false;
+  return (visible:boolean,showing:boolean)=>{
+    m.visible=visible;
+    if(!visible||filled===showing)return;
+    filled=showing;
+    // The returned page lies next to the lesson notebook, toward her classmate.
+    m.position.x=showing?-.246:0;
+    m.rotation.z=showing?-.15:0;
+    box(.075,.058,.156,.039,"#fffdf2");
+    if(showing)ink(mioPart,.077,.085,.017,"#634050");
+    m.material.map!.needsUpdate=true;
+  };
 }
 
 function blackboard(root:Object3D) {

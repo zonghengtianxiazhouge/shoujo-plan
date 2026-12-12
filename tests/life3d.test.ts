@@ -6,11 +6,24 @@ import {along,Playback,type Frame} from "../src/life3d/playback.ts";
 import {main,previewPose} from "../src/life3d/preview.ts";
 import {clips,places,config,moment,coverage} from "../tools/life3d/coverage.ts";
 import {contexts} from "../tools/life3d/decks.ts";
-import {Vector3} from "three";
+import {Group,Quaternion,Vector3} from "three";
+import {Attention} from "../src/life3d/attention.ts";
 import {Spring} from "../src/life3d/drape.ts";
 import {officialTown} from "../src/app/town-session.ts";
 import {observeWorld} from "../src/observation/adapter.ts";
 import {readManualRecord,readManualSave,readRuntimeCache,writeManualSave,writeRuntimeCache,type PlaybackMemory} from "../src/storage/schemas.ts";
+
+test("同桌转向对方：按世界竖轴转头，暂停逐帧不叠加，转开后还原原动作",()=>{
+  const root=new Group(),neck=new Group(),head=new Group();
+  neck.name="neck";head.name="head";root.add(neck);neck.add(head);
+  root.rotation.y=.71;neck.rotation.x=.1;head.rotation.z=-.15;
+  const look=new Attention(root),pose=()=>head.getWorldQuaternion(new Quaternion());
+  const base=pose(),aim=new Quaternion().setFromAxisAngle(new Vector3(0,1,0),-.87).multiply(base);
+  for(let i=0;i<12;i++){
+    look.restore();look.look(-.87);assert.ok(pose().angleTo(aim)<1e-6);
+  }
+  look.restore();look.look(0);assert.ok(pose().angleTo(base)<1e-6);
+});
 
 function trajectory(rate:number) {
   const game=officialTown();

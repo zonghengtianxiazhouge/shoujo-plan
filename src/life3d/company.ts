@@ -81,7 +81,7 @@ export class Company {
   private actors:{head:Group;turn:number;partner:boolean}[]=[];
   private models=new Map<CastId,Promise<CastActor>>();
   private loaded=new Map<CastId,CastActor>();
-  private visibleCast:{actor:CastActor;clip:string}[]=[];
+  private visibleCast:{actor:CastActor;clip:string;turn:number}[]=[];
   private disposed=false;
   gaze=0;
   private readonly paint:(root:Object3D)=>void;
@@ -115,9 +115,10 @@ export class Company {
     for(const actor of this.loaded.values()){actor.free();release(actor.root);}
     this.loaded.clear();this.models.clear();
   }
-  update(town:TownMoment, place:Location, anchor:Anchor, clips:Clips){
+  update(town:TownMoment, place:Location, anchor:Anchor, clips:Clips,showingSheetTo?:string){
     const partners=town.action?.partners??[];
-    const key=JSON.stringify([town.location,anchor.position,partners,town.present]);
+    const comparing=town.action?.id==="compare-roles";
+    const key=JSON.stringify([town.location,anchor.position,partners,town.present,comparing,showingSheetTo]);
     if(key===this.key)return;
     this.key=key;
     this.clear();this.gaze=0;
@@ -142,9 +143,14 @@ export class Company {
       root.position.fromArray(pos);
       root.rotation.y=seatedPeer ? anchor.peerYaw! : deskSeat ? deskSeat.yaw :
         !student && !partner ? place.attendantYaw??toMio : toMio;
-      const angle=(n:number)=>Math.max(-.62,Math.min(.62,Math.atan2(Math.sin(n),Math.cos(n))));
-      this.actors.push({head,turn:partner ? angle(toMio-root.rotation.y) : 0,partner});
-      if(partner)this.gaze=angle(toMio+Math.PI-anchor.yaw);
+      // A shared page is visible from their existing seats. A glance must not
+      // move a classmate, create a meeting or turn other students toward Mio.
+      const sharing=seated&&(p.id===showingSheetTo||comparing&&partner);
+      const limit=sharing?.87:.62;
+      const angle=(n:number)=>Math.max(-limit,Math.min(limit,Math.atan2(Math.sin(n),Math.cos(n))));
+      const turn=partner||sharing?angle(toMio-root.rotation.y):0;
+      this.actors.push({head,turn,partner});
+      if(partner||sharing)this.gaze=angle(toMio+Math.PI-anchor.yaw);
       this.group.add(root);
       const id=companionAsset(p.id);
       if(id){
@@ -155,7 +161,7 @@ export class Company {
           this.actors=this.actors.filter(a=>a.head!==head);
           placeholder.root.removeFromParent();release(placeholder.root);
           root.add(actor.root);actor.dynamics.clear();
-          this.visibleCast.push({actor,clip});
+          this.visibleCast.push({actor,clip,turn:sharing?turn:0});
         };
         const loaded=this.loaded.get(id);
         if(loaded)attach(loaded);
@@ -164,7 +170,7 @@ export class Company {
     }
   }
   tick(seconds:number,delta:number,physics:boolean){
-    this.visibleCast.forEach(({actor,clip})=>actor.pose(clip,seconds,delta,physics,.008));
+    this.visibleCast.forEach(({actor,clip,turn})=>actor.pose(clip,seconds,delta,physics,.008,false,turn));
     this.actors.forEach(({head,turn,partner},i)=>{
       head.rotation.y=turn+.065*Math.sin(.67*seconds+i*7.5);
       head.rotation.x=(partner?.09:.04)*Math.sin((partner?3.15:.85)*seconds+i);
