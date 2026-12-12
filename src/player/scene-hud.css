@@ -458,6 +458,7 @@ html[data-text-shell] #player.scene-first {
 .scene-first .episode-paper table {width:100%;margin:9px 0 0;border-collapse:collapse;color:#5e3851}
 .scene-first .episode-paper :is(th,td) {padding:4px 9px;text-align:left;border:1px solid #9fa7a3}
 .scene-first .episode-paper th {width:3.7rem;color:#454e50;font:500 15px var(--serif);white-space:nowrap}
+.scene-first .episode-paper[data-kind="both"] tr:last-child td {color:#24635b;letter-spacing:.04em}
 .scene-first .episode-paper p {margin:.7rem 0 .1rem;border-bottom:1px solid #9fa7a3;color:#5e3851}
 .scene-first .episode-paper[data-kind="bookmark"] {background:#fff0c9;transform:rotate(2.5deg)}
 .scene-first > .episode-paper {

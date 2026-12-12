@@ -1,4 +1,4 @@
-import { bookmarkClue,mioPart,type Paper } from "../content/town/moments.ts";
+import { bookmarkClue,mioPart,rinaPart,type Paper } from "../content/town/moments.ts";
 import { element } from "./reading-elements.ts";
 
 // A detail of the actual page, not another menu. The unfilled cell is
@@ -18,7 +18,7 @@ export function paperDetail(){
       node.append(element("figcaption","","分工草稿"),element("p","","我这边："+mioPart));
     }else{
       const table=element("table");
-      for(const [name,text] of [["澪",mioPart],["莉奈",""]] as const){
+      for(const [name,text] of [["澪",mioPart],["莉奈",kind==="both"?rinaPart:""]] as const){
         const row=table.insertRow(),head=element("th","",name);
         head.scope="row";row.append(head);
         const cell=row.insertCell();

@@ -3,8 +3,9 @@ import type { NarrativeFact } from "../../story/types.ts";
 // Public sentences describe what a bystander could have seen. The two private
 // readings are separate: neither participant inherits the other's explanation.
 export type Thread = "sheet" | "book" | "lunch";
-export type Paper = "draft"|"own"|"bookmark";
+export type Paper = "draft"|"own"|"both"|"bookmark";
 export const mioPart="查资料、整理出处";
+export const rinaPart="画图表、排版";
 export const bookmarkClue="停电以后，门铃怎么还会响？";
 export type Moment = {
   thread:Thread; line:string; own:string; diary:string; paper?:Paper;
@@ -76,7 +77,8 @@ export function publicMoment(f:NarrativeFact) {
   if(f.tag==="campus-incident")return {thread:"sheet" as const,line:"班里再次分组时，澪落了单。"};
   if(f.tag==="teacher-listened")return {thread:"sheet" as const,line:"澪和班主任谈完了最近的分组。"};
   if(f.tag==="friend-heard")return {thread:"lunch" as const,line:"澪和千夏坐下来聊了一次。"};
-  if(f.tag==="work-split-signed")return {thread:"sheet" as const,line:"澪和莉奈写下了各自负责的部分。"};
+  if(f.tag==="work-split-signed"&&f.actors.includes("rina"))
+    return {thread:"sheet" as const,paper:"both" as const,line:"澪和莉奈写下了各自负责的部分。"};
   if(f.tag==="lunch-apart")return {thread:"lunch" as const,line:"澪在食堂吃完了午饭。这回，千夏没在旁边。"};
   if(f.tag==="book-gift")return {thread:"book" as const,line:"同学把一本小说送给了澪。"};
 }

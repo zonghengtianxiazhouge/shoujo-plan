@@ -28,7 +28,7 @@ export function localSceneHearing(data:ModelInput["data"]){
 }
 export function localSceneVoice(data:ModelInput["data"]){
   if(!data.episode||data.outside)return;
-  const {own,earlier,agreedToTry}=data.episode as {own:string;earlier?:string;agreedToTry?:string};
+  const {own,earlier,agreedToTry,sheet}=data.episode as {own:string;earlier?:string;agreedToTry?:string;sheet?:{澪:string;莉奈:string}};
   const input=String(data.input??"");
   const speaks=(say:string)=>result({say,refs:[]});
   const proposal=data.proposal as {key:string}|undefined;
@@ -50,6 +50,8 @@ export function localSceneVoice(data:ModelInput["data"]){
   if(own===claims["sheet-own"])return speaks("写了。"+mioPart+"，我填了这两项。旁边的还是空的。");
   if(own===claims["sheet-shown"])return speaks("给莉奈看过了。她那栏我没动，得她自己来。");
   if(own===claims["sheet-agreed"])return speaks("我跟莉奈约好了。放学后一起把那张表对一遍。");
+  if(sheet&&/负责|那一?栏|写的?是?什么|填的?是?什么|做什么|干什么|怎么分/.test(input))
+    return speaks("她写的是「"+sheet.莉奈+"」。我这边是"+sheet.澪+"。");
   if(own===claims["work-split-mio"])return speaks("写完啦。她填她的，我填我的，这回一眼就能分清了。");
   if(own===claims["book-bought"])return speaks("是推理小说。买回来了，还没想好要不要一口气看完。");
   if(own===claims["book-opened"])return speaks("读了一会儿。你看推理小说，会不会先去翻最后一页？");

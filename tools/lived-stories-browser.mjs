@@ -109,6 +109,24 @@ await browserRun(async(page,base)=>{
     await shot("09-lunch");
     await see("同一张餐桌旁");
     await shot("10-together");
+    await load(6);
+    await caption.filter({hasText:"一项一项"}).waitFor();
+    assert.ok(await q('#player > [data-kind="both"]').isHidden());
+    await see("写下了各自负责的部分");
+    const filled=["查资料、整理出处","画图表、排版"];
+    assert.deepEqual(await q('#player > .episode-paper[data-kind="both"] td').allTextContents(),filled);
+    await shot("11-two-hands");
+    await say("莉奈那栏写的什么？","画图表、排版");
+    await settings(page,"general");await q("#advance-day").click();
+    await q("#settings-note").filter({hasText:"已推进一天"}).waitFor();
+    await go(page,"diary");
+    await picker.selectOption("2026-12-18");
+    assert.deepEqual(await paper.locator("td").allTextContents(),filled);
+    await shot("12-both");
+    await picker.selectOption("2026-12-16");
+    assert.equal(await paper.getAttribute("data-kind"),"draft");
+    assert.doesNotMatch(await paper.innerText(),/画图表、排版/);
+    await shot("13-first-draft");
     console.log("Verified scheduled scenes, words, real outcomes, diary, loading, desktop and narrow text.");
   }catch(e){
     console.error(await q("body").innerText().then(s=>s.slice(0,430)));

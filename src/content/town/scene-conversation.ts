@@ -8,7 +8,7 @@ import { speechInput } from "../../model/speech-scope.ts";
 import { STORY, publishWorldFact } from "../../story/runtime.ts";
 import type { NarrativeFact, StoryState } from "../../story/types.ts";
 import { canInvite, inviteAgain, lastOf, storyEnabled } from "./episodes.ts";
-import { publicMoment } from "./moments.ts";
+import { mioPart, publicMoment, rinaPart } from "./moments.ts";
 import type { Thread } from "./moments.ts";
 import { claims } from "./stories.ts";
 
@@ -110,6 +110,7 @@ export const townScenes:NonNullable<InteractionOptions["scenes"]>={
     if(!row||(!link&&at-row.fact.at>90*60000))return;
     const before=rows.filter(r=>r.thread===row.thread&&r.fact.order<row.fact.order).at(-1);
     const episode:Record<string,Json>={own:row.own,daysAgo:Math.floor(at/DAY_MS)-Math.floor(row.fact.at/DAY_MS)};
+    if(publicMoment(row.fact)?.paper==="both")episode.sheet={澪:mioPart,莉奈:rinaPart};
     if(before)episode.earlier=before.own;
     const pending=row.thread==="sheet"?lastOf(story,"episode-own","sheet-own","work-split-signed"):
       row.thread==="book"?lastOf(story,"episode-bookmark","book-marked"):undefined;

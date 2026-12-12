@@ -556,7 +556,7 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
     diaryPaper(date:string){
       if(!formal)return;
       const start=Date.parse(date+"T00:00:00Z");
-      const item=publicBeats(current,start,start+DAY_MS-1).filter(b=>b.paper||b.tag==="work-split-signed").at(-1);
+      const item=publicBeats(current,start,start+DAY_MS-1).filter(b=>b.paper).at(-1);
       return item?.paper;
     },
     observationCue(view = observeWorld(current,life())){

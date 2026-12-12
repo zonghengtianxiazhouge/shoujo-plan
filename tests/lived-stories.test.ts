@@ -140,11 +140,16 @@ test("再约莉奈须经两人答应并完成第二次核对，才有共同填�
   const action=observeWorld(e,life).town?.action;
   assert.equal(action?.id,"compare-roles");
   assert.ok(action.partners.includes("rina"));
+  assert.ok(!publicBeats(e,at(16,16),e.nowMs).some(b=>b.paper==="both"));
   await s.advance(20*60000);
   const done=moment(e,"work-split-signed")!;
   assert.ok(done.actors.includes("lead")&&done.actors.includes("rina"));
   assert.equal(storyView(e).archive["episode-recheck"]?.status,"completed");
-  town.restore(e.snapshot());
+  assert.equal(publicBeats(e,done.at,done.at).find(b=>b.tag===done.tag)?.paper,"both");
+  await s.say("莉奈那栏写的什么？");
+  assert.match(latestTurn(e).reply!.text,/画图表、排版/);
+  const restored=town.restore(readManualSave(writeManualSave(e.snapshot())));
+  assert.deepEqual(publicBeats(restored,at(16,16),restored.nowMs).filter(b=>b.paper).map(b=>b.paper),["draft","both"]);
   s.close();
 });
 test("角色请求只带本人经历；拒绝、缺少意愿或伪造原句不会产生行动",async()=>{
