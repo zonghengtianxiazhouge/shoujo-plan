@@ -1,6 +1,6 @@
 import { claims } from "./stories.ts";
 import { moments } from "./moments.ts";
-import { activityWords,eventWords,proposedWords } from "./event-language.ts";
+import { activityWords,eventWords,proposedWords,voiceKey } from "./event-language.ts";
 import type { Diary, Evidence } from "../../model/language.ts";
 
 // Only exact, authored readings of the person's own frozen evidence are accepted.
@@ -19,9 +19,26 @@ function activity(label:string,key:string,weight:number,...lines:string[]) {
 const smallPleasures=new Set(["read","library-read","sketch","listen-music","listen-rain","riverside","movie","park-run","track","rooftop","sit-cafe","browse-books","park-bench"]);
 const diarySubject:Record<string,string>={sketch:"sketch",read:"novel","library-read":"library",riverside:"river",
   "park-run":"run","sit-cafe":"cafe","eat-home":"meal","eat-lunch":"lunch"};
+// A change of time can colour a meeting she actually attended, but is
+// neither an encounter nor a reason to fill an otherwise empty page.
+const movedVisit=voiceKey("talk-old-friend","changed","chinatsu");
+put("亲历："+eventWords[movedVisit],movedVisit,0);
+const shortEntries:Record<string,readonly string[]>={
+  "happening-stopped-school-exam":["测验没写完。\n……算了，先不想它。","今天的测验，卷子上还空着一截。","测验卷没做完，先停下来了。"],
+  "happening-missed-make-budget":["明明要算饭钱的，结果连账本都没翻开。"],
+  "happening-passed-make-budget":["要不要先算算下周的饭钱呢。还没想好。"],
+  "happening-stopped-riverside":["河边那条路，今天只走了一小段。"],
+  "happening-stopped-read":["推理小说看到一半，合上了。","那本小说，下次就从停下来的地方看吧。","小说先看到这里。底下那段，留着下回看。"],
+  "happening-later-read":["上回读到一半就合上了。今天又往下读了几页。","接着上回的地方，把那本推理小说往后翻了几页。"],
+  "happening-stopped-library-read":["在图书馆没看完。先停在这里吧。","去图书馆看书，看了一半。","图书馆那本书还没看完。想接着看。"],
+  "happening-later-library-read":["又在图书馆读了会儿书。这回还记下了几句。","去图书馆接着看了。想记下来的话，有好几句。"],
+};
 for(const [key,text] of Object.entries(eventWords)){
   const {phase,action,peer}=activityWords(key)!;
   if(phase==="tried"||phase==="changed")continue;
+  // Some activities have no partner in the sentence. A generated peer
+  // variant must not overwrite the solo entry with a fictitious witness.
+  if(peer&&text===eventWords[voiceKey(action,phase)])continue;
   // A first everyday action and a successful solo appointment can have
   // identical wording. Never infer a promise just from that sentence.
   const weight=action==="school-exam"&&phase==="stopped"||action==="make-budget"&&phase==="missed"?9:
@@ -29,11 +46,7 @@ for(const [key,text] of Object.entries(eventWords)){
     phase==="stopped"?(smallPleasures.has(action)?5:1):
     phase==="done"?(smallPleasures.has(action)?4:2):3;
   const subject=!peer&&phase==="done"?diarySubject[action]??key:key;
-  const line=action==="school-exam"&&phase==="stopped"?"今天的测验，卷子没写完。就先记到这儿吧。":
-    action==="make-budget"&&phase==="missed"?"明明要算饭钱的，结果连账本都没翻开。":
-    action==="riverside"&&phase==="stopped"?"河边那条路，今天只走了一小段。":
-    action==="read"&&phase==="later"?"上回读到一半就合上了。今天又往下读了几页。":text;
-  put("亲历："+text,subject,weight,line);
+  put("亲历："+text,subject,weight,...(shortEntries[key]??[text]));
 }
 for(const [key,text] of Object.entries(proposedWords)){
   const informed=key.endsWith("-accept")||key.endsWith("-decline");
@@ -60,10 +73,12 @@ for(const [tag,item] of Object.entries(moments)){
     tag==="book-window"?2:tag==="book-marked"||tag==="book-wait"||tag==="lunch-sat"?10:6;
   experience(tag,weight,item.diary);
 }
-experience("shared-notes",8,"今天和同学换着看了读书笔记。我挑了自己觉得有意思的地方，对方也是。");
+experience("shared-notes",8,"今天和同学换着看了读书笔记。我挑了自己觉得有意思的地方，对方也是。",
+  "读书笔记换着看了。原来别人觉得有意思的地方，是这些啊。","今天最想留下来的，是和同学换着看读书笔记的那一会儿。");
 experience("real-book-gift",10,"同学把带来的书送给我了。这件事我想在这里记一笔。");
 experience("real-book-given",10,"我把手边那本书送给了同学。");
-experience("friend-heard",9,"今天总算和千夏把话说完了。以后会怎么样，我还不知道。");
+experience("friend-heard",9,"今天和千夏把没说完的话说完了。以后呢，先不想那么远。",
+  "见了千夏。那件事，我说完了。","有些话，还是想和千夏当面讲。今天讲完了。");
 experience("friend-heard-chi",9,"今天听澪讲完了她是怎么看那次疏远的。");
 experience("friend-returned",10,"后来我们又在公园见了一回。第二次开口，确实比头一回容易些。");
 experience("friend-returned-chi",10,"又在公园和澪说上话了。我想跟她慢慢来。");
@@ -77,8 +92,8 @@ experience("studies-steady",8,"这几天翻笔记，总算能跟眼下的课接�
 experience("budget-tight",7,"这几天伙食费和日用品得一笔笔算。已经有一顿没好好吃了。");
 experience("budget-plan",7,"我把下周吃饭的钱算了一遍，哪几顿自己做更省，这下心里有数了。");
 experience("family-help",8,"电话里谈过开支，家里又给了我一点伙食钱。");
-experience("exam-finished",8,"今天做了阶段测验。");
-put("收到通知："+claims["exam-notice"],"exam-notice",7,"老师说下周有测验。先把这件事记着。","今天听老师说，下周有一次测验。");
+experience("exam-finished",8,"今天的测验写完了。","测验考完了。先不想那张卷子了。","今天做完了阶段测验。");
+put("收到通知："+claims["exam-notice"],"exam-notice",7,"老师说下周有测验。先把这件事记着。","下周，测验。","今天听老师说，下周有一次测验。");
 put("收到通知："+claims["teacher-notice"],"teacher-notice",7,"接到通知，说校舍要检查，上午的课取消了。");
 
 // Some crisis observations already ARE authored first-person writing. Explicit keys
@@ -97,6 +112,13 @@ const fallbacks = {
   easy:["这会儿心情挺轻松的。","今天写到这里，心里倒挺松快。","我现在心情还不错。"],
   calm:["这会儿心里挺平静的。","现在心情还算平静，就记这么一句。","这会儿心里没那么多起伏。"],
   neutral:["今天就写这么一行。","这一页，写到这儿就好。","不多写了。"],
+};
+const recurring=new Set(["exam-notice","exam-finished","happening-stopped-school-exam","campus-incident","friend-heard","shared-notes"]);
+const asides:Record<string,readonly string[]>={
+  sketch:["画了几笔。还是想把这页留给速写。","速写本上又添了几笔。","后来翻开速写本，画了一会儿。"],
+  novel:["后来读了会儿推理小说。","把那本推理小说拿出来，又往下看了一点。","还有，那本推理小说。我往后读了几页。"],
+  library:["在图书馆看了会儿书，写了几句笔记。","在图书馆，边读边记。","后来在图书馆读到几句话，记了下来。"],
+  "happening-stopped-read":["小说看了一半，先合上了。","推理小说只读到一半。剩下的，下次再看。"],
 };
 function variant(s:string) {
   let h=0; for(const c of s) h=(Math.imul(h,31)+c.charCodeAt(0))>>>0;
@@ -142,7 +164,7 @@ export function townDiary(date:string, profile:readonly string[], evidence:reado
         refs:[alone.ref,bought.ref,opened.ref],summaries:[]};
     return {diary:"今天在书店买了本推理小说。写日记之前，已经忍不住翻开来看了。",refs:[bought.ref,opened.ref],summaries:[]};
   }
-  const ranked=[...found.values()].sort((a,b)=>b.motif.weight-a.motif.weight ||
+  const ranked=[...found.values()].filter(m=>m.motif.weight>0).sort((a,b)=>b.motif.weight-a.motif.weight ||
     variant(date+a.motif.key)-variant(date+b.motif.key));
   const main=ranked[0];
   if(!main) {
@@ -150,19 +172,54 @@ export function townDiary(date:string, profile:readonly string[], evidence:reado
       profile[7]==="这会儿心情轻松，有兴致聊聊"?"easy":profile[7]==="这会儿心情还算平静"?"calm":"neutral";
     return {diary:pick(band,fallbacks[band]),refs:[],summaries:[]};
   }
-  // A single telling moment beats a checklist. Pair two hobbies only when
-  // distinct and actually experienced, and narrate them in recorded order.
+  // A conversation isn't the same discovery every week. Her own next
+  // choice, when present, says more than a generic "we finally talked".
+  const key=main.motif.key;
+  const lesson=found.get("happening-agreed-tutoring");
+  if(key==="happening-stopped-school-exam"&&lesson&&lesson.minute>main.minute)
+    return {diary:"今天的测验没写完。\n留了点时间，想去找老师补一补。",refs:[main.ref,lesson.ref],summaries:[]};
+  if(key==="friend-heard"){
+    const lunch=found.get("lunch-agreed"),time=found.get("friend-contact-chosen"),moved=found.get(movedVisit);
+    if(lunch&&lunch.minute>=main.minute)
+      return {diary:"跟千夏把那件事聊完了。\n还有，午休。约好在食堂见。",refs:[main.ref,lunch.ref],summaries:[]};
+    if(time&&time.minute>=main.minute)
+      return {diary:"和千夏说开了。下次碰到再聊吧。\n我也想留几个下午给自己。",refs:[main.ref,time.ref],summaries:[]};
+    if(moved&&moved.minute<main.minute)
+      return {diary:pick("moved"+moved.minute,["跟千夏约的时间往后挪了。还好，想说的话都说完了。","和千夏晚了一点才见到。\n没说完的那段话，今天接着讲完了。"]),refs:[moved.ref,main.ref],summaries:[]};
+  }
+  const event=activityWords(key);
+  if(event?.phase==="later"&&!event.peer){
+    const stopped=found.get(voiceKey(event.action,"stopped"));
+    if(stopped&&stopped.minute<main.minute){
+      if(event.action==="read")return {diary:"今天合上过一次那本小说。\n……还是翻开了。又往下读了几页。",refs:[stopped.ref,main.ref],summaries:[]};
+      if(event.action==="library-read")return {diary:pick("back-to-library"+main.minute,[
+        "在图书馆，头一回没读下去。后来又看了一会儿，还记了几句。",
+        "读到一半停了下来。\n后来又在图书馆读了一会儿。这次倒有几句想记下来的。",
+        "今天在图书馆看书，停过一回。\n接着读的时候，记下了几句。"]),refs:[stopped.ref,main.ref],summaries:[]};
+    }
+  }
+  // Give a recurring event one small, dated counterpoint from the same
+  // page. No random draws, no reading earlier pages or guessing a cause.
   const sketch=found.get("sketch");
-  if(main.motif.key==="campus-incident"&&sketch&&sketch.minute>main.minute)
-    return {diary:pick("after-class",["分组时，又没听见谁喊我的名字。\n\n后来画了几笔。还是想把今天这页留给速写。",
-      "分组的事，今天不想多写。\n倒是在速写本上，想多画两笔。"]),refs:[main.ref,sketch.ref],summaries:[]};
+  if(key==="campus-incident"&&sketch&&sketch.minute>main.minute)
+    return {diary:pick("after-class"+sketch.minute,["分组时，又没听见谁喊我的名字。\n\n后来画了几笔。还是想把今天这页留给速写。",
+      "分组的事，今天不想多写。\n倒是在速写本上，想多画两笔。","分组的时候，又剩我一个。\n写到这里就好。后来画的那几笔，我想留着。"]),refs:[main.ref,sketch.ref],summaries:[]};
+  const write=(m:typeof main,lines=m.motif.lines)=>pick(m.motif.key+":"+m.minute,lines);
+  if(recurring.has(key)||event?.phase==="stopped"&&smallPleasures.has(event.action)){
+    const bit=ranked.filter(({minute,motif})=>{
+      if(minute<=main.minute||!asides[motif.key])return false;
+      return motif.key==="sketch"?event?.action!=="sketch":event?.action!=="read"&&event?.action!=="library-read";
+    }).sort((a,b)=>b.minute.localeCompare(a.minute))[0];
+    if(bit)return {diary:write(main)+"\n\n"+write(bit,asides[bit.motif.key]),refs:[main.ref,bit.ref],summaries:[]};
+  }
+  // Pair two hobbies only when distinct and actually experienced.
   const hobby=(m:typeof main)=>m.motif.weight>=4&&m.motif.weight<=5&&
     (!activityWords(m.motif.key)||activityWords(m.motif.key)?.phase==="done");
   const other=hobby(main)?ranked.find(c=>c!==main&&hobby(c)&&
     ![main.motif.key,c.motif.key].every(k=>["library","novel"].includes(k))):undefined;
   const moments=other?[main,other].sort((a,b)=>a.minute.localeCompare(b.minute)):[main];
   let diary=moments.map((m,i)=> {
-    const line=pick(m.motif.key,m.motif.lines);
+    const line=write(m);
     return i===0?line:"后来"+line.replace(/^(?:今天)?(?:我)?/u,"");
   }).join("");
   if(!other && main.motif.weight<=5 && profile[5]==="身体容易累，想省点力气") diary+="这会儿有点累，不多写了。";

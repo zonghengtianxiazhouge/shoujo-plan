@@ -137,6 +137,7 @@ export function wording(action:string,phase:Phase,peer?:string):Wording {
   const tell=(me:string)=>{
     if(action==="make-budget"){
       if(phase==="agreed")return me+"打算抽空算一算，下周吃饭得花多少钱。";
+      if(phase==="passed"&&me==="澪"&&!who)return "要不要先算算下周的饭钱，澪还没拿定主意。";
       if(phase==="changed")return me+"把算饭钱的事往后挪了挪。";
       if(phase==="missed")return me+"原本留了时间算饭钱，到头来连账本都没翻开。";
       if(phase==="stopped")return me+"算了几笔饭钱，还没算完就停下来了。";
