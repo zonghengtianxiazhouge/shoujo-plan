@@ -11,7 +11,7 @@ import type { Observation } from "../observation/types.ts";
 import { archiveFactTitle } from "./town-evidence.ts";
 
 const facts=new Set(["story.fact"]);
-export type Beat={at:number;tag:string;thread:Thread;line:string;archive:string;paper?:Paper;weight?:number;decision?:string;phase?:string;point?:string};
+export type Beat={at:number;tag:string;thread:Thread;line:string;archive:string;paper?:Paper;weight?:number;decision?:string;phase?:string;point?:string;answered?:true};
 type LiveLine={line:string;paper?:Paper|Slip|Arrangement;peer?:string;point?:string};
 type SceneBeat=Beat&{slip?:Slip|Arrangement};
 function decode(engine:SimulationEngine,entries:HistoryEntry[],privateView=false):SceneBeat[]{
@@ -31,6 +31,7 @@ function decode(engine:SimulationEngine,entries:HistoryEntry[],privateView=false
     const {thread,line,paper,decision,phase,weight}=moment;
     const slip=privateView?(moment.note?sharedNote(interactionView(engine),moment):planned(story,moment)):undefined;
     result.push({at:f.at,tag:f.tag,thread,line,archive:archiveFactTitle(f,line)!,...(slip?{slip}:{}),
+      ...(moment.promised||moment.note?{answered:true as const}:{}),
       ...(edition===2?{point:f.id}:{}),
       ...(paper?{paper}:{}),...(decision?{decision}:{}),...(phase?{phase}:{}),...(edition===2?{weight}:{})});
   }
@@ -134,11 +135,16 @@ export function episodeHighlights(beats:readonly Beat[]) {
     if(!groups.has(beat.thread))groups.set(beat.thread,[]);
     groups.get(beat.thread)!.push(beat);
   }
-  return [...groups.values()].map(rows=>{
+  return [...groups.values()].map(group=>{
+    // An answer to "tell me later" or a shared note belongs to that event.
+    // Another unfinished exercise next week must not inherit its priority,
+    // its question target, or become a supposed cause of the earlier result.
+    const answer=group.filter(b=>b.answered).at(-1);
+    const rows=answer?group.slice(0,group.indexOf(answer)+1):group;
     const relevant=rows.filter(b=>b.tag!=="campus-incident"&&(b.phase!=="tried"||(b.weight??1)>=6)&&
       !(b.phase==="later"&&!b.decision&&(b.weight??1)<4&&rows.some(n=>(n.weight??1)>=5)));
-    const last=relevant.at(-1)??rows.at(-1)!;
-    const prior=(tag:string)=>rows.some(b=>b.tag===tag);
+    const last=answer??relevant.at(-1)??rows.at(-1)!;
+    const prior=(tag:string)=>rows.some(b=>b.at<=last.at&&b.tag===tag);
     let line=last.line;
     if(last.tag==="work-split-signed"&&prior("sheet-return"))
       line="莉奈主动约澪再看一次。那张分工表上，终于有了两个人的笔迹。";
@@ -149,7 +155,7 @@ export function episodeHighlights(beats:readonly Beat[]) {
     else if(last.tag==="study-retried"&&prior("study-help"))
       line="澪跟着老师补了课。后来，她又自己算了一遍。";
     else if(last.tag==="meal-from-plan"&&prior("budget-plan"))
-      line="澪算过下周的饭钱，后来有一顿吃的是自己做的饭。";
+      line="澪算了算下周的饭钱。这一顿，吃的是她自己做的饭。";
     else if(last.tag==="lunch-twice"&&prior("lunch-return"))
       line="这回是千夏先开口。下一次午休，两人又坐到了一起。";
     else if(last.tag==="sheet-shown"&&prior("sheet-own"))
@@ -170,6 +176,7 @@ export function episodeHighlights(beats:readonly Beat[]) {
       rows.some(b=>b.phase==="changed"&&b.decision===last.decision))
       line="时间往后挪过一次。"+last.line;
     const weight=Math.max(...rows.map(b=>b.weight??1));
-    return {at:last.at,line,weight,...(last.point?{point:last.point}:{})};
-  }).sort((a,b)=>b.weight-a.weight||b.at-a.at).slice(0,3).sort((a,b)=>a.at-b.at).map(({weight,...entry})=>entry);
+    return {at:last.at,line,weight,answered:!!answer,...(last.point?{point:last.point}:{})};
+  }).sort((a,b)=>Number(b.answered)-Number(a.answered)||b.weight-a.weight||b.at-a.at)
+    .slice(0,3).sort((a,b)=>a.at-b.at).map(({weight,...entry})=>entry);
 }

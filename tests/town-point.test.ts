@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { bindMioSession } from "../src/app/mio-session.ts";
 import { townScenes } from "../src/content/town/scene-conversation.ts";
-import { STATE } from "../src/interaction/state.ts";
+import { STATE,interactionView } from "../src/interaction/state.ts";
+import { DAY_MS } from "../src/core/clock.ts";
 import type { InteractionState } from "../src/interaction/types.ts";
 import { offlineReviewBook } from "../src/player/offline-review.ts";
 import { diaryPapers, notePoint, publicBeats } from "../src/player/town-moments.ts";
@@ -71,6 +72,35 @@ test("打字时生活还在继续，同一次没去成的约定会更新；离�
   assert.equal(t.receipt?.scene?.fact,last.point);
   assert.match(t.reply!.text,/没能|没听/);
   town.restore(e.snapshot());
+  s.close();
+});
+
+test("离开几天，后来的另一次中断不盖掉便签的回音；能翻到当时那一页，也能问那道题",async()=>{
+  const e=town.start(20261206,true),s=bindMioSession(e,town),review=offlineReviewBook();
+  const written=()=>Object.values(interactionView(e).pages).filter(p=>p.actor==="lead"&&p.result)
+    .map(p=>new Date(p.day*DAY_MS).toISOString().slice(0,10));
+  await s.advance(at(7,17,40)-e.nowMs);
+  await s.say("那道题怎么了？");
+  await s.say("给下次留张便签，写上「别急着翻答案」吧。");
+  await s.say("明天带着那道题去问老师吧。");
+  await s.advance(at(8,16,58)-e.nowMs);
+  review.begin(e.nowMs,written);
+  await s.advance(at(11,9)-e.nowMs);
+  const result=moment(e,"study-retried")!;
+  assert.ok(moment(e,"study-interrupted")!.at>result.at);
+  review.complete(e.nowMs,written,()=>[],(a,b)=>publicBeats(e,a,b));
+  const card=review.card!,line=card.moments.find(m=>m.includes("自己算了一遍"))!;
+  assert.ok(line&&card.diaries===3);
+  assert.equal(card.days?.get(line),"2026-12-08");
+  assert.equal(card.openAt,"2026-12-08");
+  assert.equal(review.point(line),result.id);
+  assert.doesNotMatch(card.moments.join(""),/别急着翻答案/);
+  await s.say("后来用上了吗？",review.point(line));
+  // It's still morning class. Pointing at a moment doesn't interrupt her.
+  assert.equal(interactionView(e).jobs["u-"+latestTurn(e).id]!.status,"waiting");
+  await s.advance(at(11,12,30)-e.nowMs);
+  assert.equal(latestTurn(e).receipt?.scene?.fact,result.id);
+  assert.match(latestTurn(e).reply!.text,/自己算|盖住解法/);
   s.close();
 });
 

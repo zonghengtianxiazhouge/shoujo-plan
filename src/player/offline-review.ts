@@ -5,7 +5,11 @@ export function completedDiaryDates(entries:readonly {date:string;complete:boole
   return entries.filter(entry=>entry.complete).map(entry=>entry.date);
 }
 
-export type OfflineReview = { from:number; through:number; moments:readonly string[]; diaries:number; jump?:true };
+export type OfflineReview = {
+  from:number;through:number;moments:readonly string[];diaries:number;jump?:true;
+  days?:ReadonlyMap<string,string>;openAt?:string;
+};
+const day=(at:number)=>new Date(at).toISOString().slice(0,10);
 /** A transient receipt for a completed catch-up, never a save field or a new simulation event. */
 export function offlineReviewBook() {
   let pending:{from:number;written:Set<string>}|undefined, card:OfflineReview|undefined;
@@ -34,6 +38,12 @@ export function offlineReviewBook() {
       const dates=new Set(written().filter(d=>!started.written.has(d)));
       card={from:started.from,through,moments:[...moments].sort((a,b)=>a[1]-b[1]).map(([line])=>line),diaries:dates.size,
         ...(jump?{jump:true as const}:{})};
+      if(day(started.from)!==day(through)){
+        card.days=new Map([...moments].map(([line,at])=>[line,day(at)]));
+        const answer=selected.filter(m=>m.answered&&dates.has(day(m.at))).at(-1);
+        const openAt=answer?day(answer.at):[...dates].sort()[0];
+        if(openAt)card.openAt=openAt;
+      }
     },
     get card(){return card;},
     point(line:string){return references.get(line);},

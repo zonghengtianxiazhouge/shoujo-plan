@@ -76,6 +76,13 @@ await browserRun(async(page,base)=>{
     await go(page,"observe");
     await q("#offline-review").filter({hasText:"给莉奈看了"}).waitFor();
     await shot("04-next");
+    assert.equal(await q("#offline-review time[datetime='2026-12-17']").first().innerText(),"17日");
+    await page.setViewportSize({width:390,height:844});
+    await shot("04-next-narrow");
+    await q("#offline-review .review-diary").click();
+    assert.equal(await q("#diary-date").inputValue(),"2026-12-16");
+    await page.setViewportSize({width:1366,height:768});
+    await go(page,"observe");
     await q("#offline-review .review-ask").filter({hasText:"给莉奈看了"}).click();
     assert.ok(await q("#offline-review").isHidden());
     await q("#talk-subject").filter({hasText:"给莉奈看了"}).waitFor();
@@ -156,6 +163,7 @@ await browserRun(async(page,base)=>{
     assert.ok(await send.isDisabled());
     await entry.fill("别急着翻答案");await write.click();
     assert.equal(await entry.inputValue(),"别急着翻答案");
+    assert.equal(await entry.evaluate(el=>el.offsetWidth-el.clientWidth),0);
     await write.click();
     await shot("14-write");
     await page.setViewportSize({width:390,height:844});
@@ -167,6 +175,7 @@ await browserRun(async(page,base)=>{
     await send.click();
     await q("#reply-preview").filter({hasText:"下面空一行"}).waitFor({timeout:12000});
     assert.ok(await write.isHidden());
+    assert.equal(await entry.evaluate(el=>el.offsetWidth-el.clientWidth),0);
     assert.equal(await note.locator(".first-hand").textContent(),"别急着翻答案");
     assert.equal(await note.locator(".second-hand").textContent(),"");
     await shot("15-note");

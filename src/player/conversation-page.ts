@@ -40,7 +40,12 @@ export function sceneConversation(world:PlayerRuntime,scene:HTMLElement,footer:H
   const count=heading.querySelector("span")!,label=form.querySelector<HTMLElement>("#speech-label")!;
   type Point={id:string;line:string};
   let pointedAt:string|undefined,writable:Point|undefined,lastReply:Point|undefined,writing=false;
-  const fit=()=>{input.style.height="auto";input.style.height=Math.min(input.scrollHeight,130)+"px";};
+  // Preserve the intrinsic line height (e.g. 41.2 CSS px at 125% on Windows).
+  // Re-applying rounded scrollHeight to a single line forces a scrollbar.
+  const fit=()=>{
+    input.style.height="";
+    if(input.scrollHeight>input.clientHeight)input.style.height=Math.min(input.scrollHeight+2,130)+"px";
+  };
   function changePaper(on:boolean){
     writing=on;
     form.toggleAttribute("data-writing",on);

@@ -45,7 +45,10 @@ export function createReadingPages(world:PlayerRuntime,view:()=>Observation,navi
     recapDiaries=element("p"),recapEmpty=element("p","","这段时间没有新的重要记录。"),recapClose=element("button","ui-button","继续观察");
   recap.id="offline-review";recap.hidden=true;recapTitle.id="offline-review-title";recap.setAttribute("aria-labelledby",recapTitle.id);
   recapClose.type="button";recapClose.onclick=()=>{world.dismissReview();recap.hidden=true;observe.focus({preventScroll:true});};
-  recap.append(recapTitle,recapDates,recapMoments,recapDiaries,recapEmpty,recapClose);reviews.append(recap);
+  const recapFoot=element("div","review-foot"),turnPage=element("button","review-diary");
+  turnPage.type="button";turnPage.innerHTML=icon("memory");turnPage.append(element("span"));
+  recapFoot.append(recapDiaries,turnPage,recapClose);
+  recap.append(recapTitle,recapDates,recapMoments,recapEmpty,recapFoot);reviews.append(recap);
   let seenReview:PlayerRuntime["returnReview"];
   function renderRecap(){
     const r=world.returnReview;recap.hidden=!r;
@@ -56,12 +59,20 @@ export function createReadingPages(world:PlayerRuntime,view:()=>Observation,navi
     const from=stamp(r.from),to=stamp(r.through);
     const format=from.slice(0,4)===to.slice(0,4)?dateLabel:(d:string)=>d.slice(0,4)+"年"+dateLabel(d);
     setText(recapDates,from===to?format(from):format(from)+" 至 "+format(to));
-    recapMoments.replaceChildren(...r.moments.map(line=>{
-      const id=world.reviewPoint(line);
-      if(!ask||!id||world.ended)return element("li","",line);
-      const item=element("li"),button=element("button","review-ask");
+    recapMoments.replaceChildren(...r.moments.map(raw=>{
+      const id=world.reviewPoint(raw),date=r.days?.get(raw);
+      // Time references in the live caption describe the day of the event.
+      const text=date&&date!==to&&id?raw.replace(/^今天，/,"").replace("今天","那天")
+        .replace("明天","第二天").replace("下周","下一周"):raw;
+      const item=element("li"),line=date?format(date)+"　"+text:text;
+      if(date){
+        const mark=element("time","",from.slice(0,7)===to.slice(0,7)?Number(date.slice(8))+"日":dateLabel(date));
+        mark.dateTime=date;item.append(mark);
+      }
+      if(!ask||!id||world.ended){item.append(element("span","",text));return item;}
+      const button=element("button","review-ask");
       button.type="button";button.title="就这件事问澪";button.setAttribute("aria-label","问问澪："+line);
-      button.innerHTML=icon("speech");button.prepend(element("span","",line));
+      button.innerHTML=icon("speech");button.prepend(element("span","",text));
       button.onclick=()=>{
         if(world.returnReview!==r||world.ended)return;
         world.dismissReview();recap.hidden=true;ask({id,line});
@@ -69,7 +80,14 @@ export function createReadingPages(world:PlayerRuntime,view:()=>Observation,navi
       item.append(button);
       return item;
     }));recapMoments.hidden=!r.moments.length;
-    recapDiaries.hidden=!r.diaries;setText(recapDiaries,r.diaries?"澪写了 "+r.diaries+" 篇日记。":"");
+    const page=r.openAt;
+    turnPage.hidden=!page||!navigate;
+    if(page&&navigate){
+      setText(turnPage.querySelector("span")!,r.diaries>1?"翻开日记（"+r.diaries+" 篇）":"翻开日记");
+      turnPage.title="翻到"+format(page)+"的日记";
+      turnPage.onclick=()=>{if(world.returnReview===r){chooseDate(page);navigate("diary");}};
+    }
+    recapDiaries.hidden=!r.diaries||!turnPage.hidden;setText(recapDiaries,r.diaries?"澪写了 "+r.diaries+" 篇日记。":"");
     recapEmpty.hidden=!!(r.moments.length||r.diaries);
   }
   let proseKey="",recentKey="";

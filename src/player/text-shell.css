@@ -318,6 +318,7 @@ html[data-text-shell] #player.text-shell {
 .text-shell #dialogue:focus-within { border-color: var(--ui-accent); box-shadow: var(--ui-card-shadow), 0 0 0 2px var(--ui-tint); }
 .text-shell #words {
   flex: 1; display: block; width: 0; min-width: 0; min-height: 41px; max-height: 130px; resize: none;
+  scrollbar-width: thin; scrollbar-color: currentColor transparent;
   border: none; outline: none; padding: 7px 0; background: transparent; font-size: max(16px, var(--ui-body-size)); line-height: 1.6;
 }
 .text-shell .send-button { flex: none; min-height: 41px; padding: 8px 17px; white-space: nowrap; }
@@ -661,7 +662,15 @@ html[data-text-shell][data-motion="reduced"] .text-shell button:enabled:is(:hove
 #offline-review p {margin:.45em 0;font-size:15px;color:var(--ui-muted)}
 #offline-review p:first-of-type {display:inline-block;font-size:14px}
 #offline-review ul {list-style:none;margin:.5em 0 0;padding:0;border-top:1px dashed var(--ui-line)}
-#offline-review li {margin:.5em 0}
+#offline-review li {margin:.5em 0;display:flex;align-items:baseline;gap:10px}
+#offline-review li time {flex:none;font:500 15px/1.5 var(--serif);color:var(--ui-accent)}
+#offline-review .review-foot {display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px}
+#offline-review .review-diary {
+  display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:4px 0;
+  color:var(--ui-accent);border:0;background:none;box-shadow:none;font:600 16px/1.6 KaiTi,STKaiti,var(--serif)
+}
+#offline-review .review-diary .icon {width:18px;height:18px}
+#offline-review .review-diary:is(:hover,:focus-visible) {text-decoration:underline;text-underline-offset:.2em}
 #offline-review .ui-button {display:block;margin-left:auto;min-height:36px;box-shadow:none;border:0;padding:4px;font:600 16px/1.6 KaiTi,STKaiti,var(--serif);color:var(--ui-strong);background:none}
 #offline-review .ui-button::after {content:"  ›"}
 #offline-review .ui-button:hover {text-decoration:underline;text-underline-offset:.22em}
