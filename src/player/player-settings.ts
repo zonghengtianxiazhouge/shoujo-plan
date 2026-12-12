@@ -301,7 +301,7 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
     ["advance-day",DAY_MS,"已推进一天，可在「日记」按日期阅读。"],
   ] as const) {
     button(id).onclick = () => { void run("general", async () => {
-      await world.interact(game => { world.activate(); return game.advance(delta); });
+      await world.advanceTime(delta);
       return done;
     },"正在推进时间…"); };
   }

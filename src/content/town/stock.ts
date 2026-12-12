@@ -26,5 +26,9 @@ export const economy: Economy = {currency:"cny",items,offers:{
   coffee:offer("cafe","coffee",20,12),
   ticket:offer("cinema","movie-ticket",40,16),
 }};
+// What she sets aside, at list prices: a school lunch and basic ingredients
+// per day. This is a spending rule, not a purchase or an inventory hold.
+export const weekEnvelope=7*(economy.offers.lunch!.price+economy.offers.staples!.price);
+export const bookPrice=economy.offers.novel!.price;
 export const inventoryCaps = { cny:1_000_000, "raw-basic":4,"raw-fresh":3,"packed-meal":3,"hot-lunch":2,bento:2,milk:2,pudding:2,coffee:2,
   "movie-ticket":2,soap:8,phone:1,cookware:1,umbrella:1,headphones:1,novel:5,sketchbook:2,note:3,photo:4 };

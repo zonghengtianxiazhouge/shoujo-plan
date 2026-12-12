@@ -5,7 +5,8 @@ const {createHash} = require('node:crypto');
 const {Readable} = require('node:stream');
 
 const HOME = 'shoujo://game/index.html';
-const SHELL = new Map([['index.html','text/html; charset=utf-8'],['game.js','text/javascript; charset=utf-8'],['game.css','text/css; charset=utf-8']]);
+const SHELL = new Map([['index.html','text/html; charset=utf-8'],['game.js','text/javascript; charset=utf-8'],
+  ['game.css','text/css; charset=utf-8'],['JasonHandwriting1.woff2','font/woff2']]);
 const TYPES = new Map(Object.entries({
   '.json':'application/json', '.glb':'model/gltf-binary', '.gltf':'model/gltf+json',
   '.bin':'application/octet-stream','.moc3':'application/octet-stream','.ktx2':'image/ktx2',

@@ -31,6 +31,10 @@ try{
   await away(3*86400000);await card.waitFor();
   const t=await card.innerText();assert.match(t,/离开的这段时间/);assert.match(t,/分组/);
   assert.doesNotMatch(t,/对你的|现金|睡眠|饱腹|行动记录|待生成|增加了|喝水/);
+  assert.ok(await card.locator("time[datetime]").count()>0);
+  await card.getByRole("button",{name:/翻开日记/}).click();
+  assert.equal(await p.locator("#diary-date").inputValue(),"2026-12-06");
+  await go(p,"observe");
   await card.getByRole("button",{name:"继续观察"}).click();await p.evaluate(()=>dispatchEvent(new PageTransitionEvent("pageshow",{persisted:true})));
   assert.ok(!await card.isVisible());
   await p.locator("#clock-pause").click();await away(86400000);assert.ok(!await card.isVisible());

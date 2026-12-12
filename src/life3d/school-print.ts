@@ -1,11 +1,12 @@
 import {CanvasTexture, Mesh, MeshStandardMaterial, PlaneGeometry, SRGBColorSpace, type Object3D} from "three";
 import type {Vec3} from "./catalog.ts";
+import { mioPart } from "../content/town/moments.ts";
 
 // Replaceable classroom lettering. Coordinates are in metres at the board face.
 // Rasterise only when opening the scene. All graphics are drawn here.
-function sheet(root:Object3D,p:Vec3,yaw:number,w:number,h:number,bg:string) {
+function sheet(root:Object3D,p:Vec3,yaw:number,w:number,h:number,bg:string,density=352) {
   const c=document.createElement("canvas");
-  c.width=Math.ceil(w*352);c.height=Math.ceil(h*352);
+  c.width=Math.ceil(w*density);c.height=Math.ceil(h*density);
   const g=c.getContext("2d")!;
   g.scale(c.width/w,c.height/h);
   const box=(x:number,y:number,b:number,a:number,color:string)=>{
@@ -19,7 +20,63 @@ function sheet(root:Object3D,p:Vec3,yaw:number,w:number,h:number,bg:string) {
   const map=new CanvasTexture(c);map.colorSpace=SRGBColorSpace;map.anisotropy=4;
   const m=new Mesh(new PlaneGeometry(w,h),new MeshStandardMaterial({map}));
   m.position.fromArray(p);m.rotation.y=yaw;root.add(m);
-  return {g,box,ink};
+  return {g,box,ink,m};
+}
+
+// Same local desktop and page centre as the existing pen animation.
+export function workTable(root:Object3D){
+  const {m,ink,box}=sheet(root,[0,.7386,.456],Math.PI,.25,.18,"#fffdf2",1600);
+  m.rotation.x=Math.PI/2;
+  ink("小组分工",.086,.035,.019,"#454b56");
+  for(const y of [.053,.102,.151])box(.016,y,.218,.003,"#8799a1");
+  box(.071,.053,.003,.1,"#8799a1");
+  ink("澪",.03,.086,.019,"#2d4155");
+  ink("莉奈",.021,.137,.019,"#2d4155");
+  let filled=false;
+  return (visible:boolean,showing:boolean)=>{
+    m.visible=visible;
+    if(!visible||filled===showing)return;
+    filled=showing;
+    // The returned page lies next to the lesson notebook, toward her classmate.
+    m.position.x=showing?-.246:0;
+    m.rotation.z=showing?-.15:0;
+    box(.075,.058,.156,.039,"#fffdf2");
+    if(showing)ink(mioPart,.077,.085,.017,"#634050");
+    m.material.map!.needsUpdate=true;
+  };
+}
+
+// Two open copies at the actual library table. When the rig lifts one,
+// leave only the other on the wood. The markings are decorative, not text
+// the player can read out of another character's private notebook.
+export function readingPair(root:Object3D){
+  function notebook(x:number,z:number,rotation:number,cover:string,mark:string){
+    const {m,box}=sheet(root,[x,.722,z],Math.PI,.316,.216,cover,1400);
+    m.rotation.x=Math.PI/2;m.rotation.z=rotation;
+    box(.005,.004,.306,.206,"#fcf7e6");
+    box(.155,.004,.006,.206,"#d1c5ad");
+    for(const offset of [.017,.171]){
+      box(offset,.027,.052,.004,cover);
+      for(let k=0;k<9;k++){
+        const y=.05+k*.017;
+        box(offset,y,.125,.0012,"#bdc8c4");
+        if(k===3)box(offset+.014,y-.008,.078,.01,mark);
+        let u=0;
+        for(let j=0;j<(k%3===2?6:11);j++){
+          const width=.005+(7*j+3*k)%5*.001;
+          box(offset+u,y-.006,width,.0025,cover);u+=width+.0031;
+        }
+      }
+    }
+    box(.27,0,.021,.036,mark);box(.022,.194,.012,.022,cover);
+    return m;
+  }
+  const near=notebook(.065,.538,.09,"#744856","#ea9b90");
+  const far=notebook(-.025,1.016,Math.PI-.14,"#2d5d66","#d9b962");
+  return (together:boolean,holding:boolean)=>{
+    near.visible=together&&!holding;
+    far.visible=together;
+  };
 }
 
 function blackboard(root:Object3D) {

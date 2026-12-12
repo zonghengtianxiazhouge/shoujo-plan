@@ -174,11 +174,11 @@ export function bindMioSession(engine: SimulationEngine, { config, options, brid
       const release=externalWish?holdGeneration?.():undefined;
       try{return await wishes.submit(id,text);}finally{release?.();}
     },
-    async say(text: string) {
+    async say(text: string,pointedAt?:string) {
       if (!text.trim()) throw new Error("请先输入想说的话。");
       const id = "talk-" + engine.historySize;
       const active = work();
-      command(engine, BEGIN, { id, actor: "lead", input: text, choice: null });
+      command(engine, BEGIN, { id, actor: "lead", input: text, choice: null,...(pointedAt?{pointedAt}:{}) });
       await active.run();
     },
     async advance(delta: number) {

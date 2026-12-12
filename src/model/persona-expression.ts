@@ -70,6 +70,12 @@ export function decodeExpression(input: ModelInput, text: string, allowed: reado
 }
 
 export function decodeTurnExpression(input: ModelInput, text:string, allowed:readonly string[], note?:(reason:string,usesProgramWording?:true)=>void) {
+  if(input.data.proposal){
+    const {takeIdea,...raw}=row(modelJson(text),"say refs decline unknown takeIdea","事件对白");
+    if(Object.hasOwn(raw,"say")&&typeof takeIdea!=="boolean"||takeIdea===true&&!Object.hasOwn(raw,"say"))
+      throw Error("事件对白缺少一致的意愿");
+    return {...deliveredVoice(input,raw,allowed,note),takeIdea:takeIdea===true};
+  }
   if ((input.data.r2Context !== 1 && input.data.r2Context !== 2 && input.data.withheldTopic!==true) || input.data.mayKeepSilent !== true)
     return decodeExpression(input,text,allowed,note);
   const raw = modelJson(text);

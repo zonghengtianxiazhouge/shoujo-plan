@@ -10,7 +10,8 @@ export function isFirstTownVisit(...stores: (CacheReader | undefined)[]) {
 
 export function showTownOpening(root: HTMLElement): Promise<void> {
   const title = element("h1", "", "少女计划");
-  const intro = element("p", "", "在一座平凡的小镇里，生活着一名叫作朝仓澪的少女。");
+  const intro = element("p", "", "在一座平凡的小镇里，");
+  intro.append(element("span", "", "生活着一名叫作朝仓澪的少女。"));
   const start = element("button", "", "开始");
   title.id = "town-opening-title";
   start.id = "town-start";

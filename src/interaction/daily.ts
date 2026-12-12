@@ -58,9 +58,11 @@ export function closeDay(life: LifeConfig, config: InteractionOptions, ctx: Simu
     const memories = s.memories[actor]!.filter((m,i) => (!dossier || i<dossier.memoryCursor) &&
       (!qualified||qualified.has(m.ref)) && m.at >= Math.max(s.since, day * DAY_MS) && m.at < end && m.source !== "summary" && !isImpressionExchange(s,m));
     const selected = new Set(report.characters[actor]?.flatMap(p => p.evidence) ?? []);
+    const emphasis=config.scenes?.diaryWeights(ctx.getAttribute,story,actor,day*DAY_MS,end);
     const score = (m: typeof memories[number]) => {
       const state=qualified?.get(m.ref)?.appointment;
-      return (state==="replacement"||state==="withdrawal"?4:0)+(m.source==="claim"&&selected.has(m.original)?2:0)+m.importance;
+      const weight=m.source==="claim"?(emphasis?.get(m.original)??(selected.has(m.original)?2:0)):0;
+      return (state==="replacement"||state==="withdrawal"?4:0)+weight+m.importance;
     };
     const reuse=config.rSeriesRecall?diaryRecollection(ctx,actor,day):undefined;
     const recalled=reuse&&!index?.retired(reuse.item.ref)?reuse:undefined;
@@ -111,7 +113,11 @@ export function initiative(life: LifeConfig, config: InteractionOptions, ctx: Si
     return { at: ctx.nowMs, topic: confideTopic };
   const recent = s.memories[actor]!.filter(m => m.at <= ctx.nowMs && ctx.nowMs - m.at < DAY_MS && m.source === "claim").at(-1);
   const trust = trustOf(s, ctx, actor);
-  if (recent && trust + (p.traits.hobby ?? 0) >= config.trustThreshold) return { at: ctx.nowMs, topic: shareTopic };
+  if (trust + (p.traits.hobby ?? 0) >= config.trustThreshold) {
+    const opening=config.scenes?.opening(ctx.getAttribute,s,actor,ctx.nowMs);
+    if(opening)return {at:ctx.nowMs,topic:shareTopic,opening};
+    if(recent&&opening!==false)return {at:ctx.nowMs,topic:shareTopic};
+  }
   return null;
 }
 

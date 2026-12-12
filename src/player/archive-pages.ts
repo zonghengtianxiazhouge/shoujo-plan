@@ -2,7 +2,7 @@ import { publicArchiveKinds, fullArchiveKinds } from "./archive-presentation.ts"
 import { DAY_MS } from "../core/clock.ts";
 import { maxImportChars } from "../storage/timeline.ts";
 import type { PlayerRuntime } from "./runtime.ts";
-import { downloadFile, element, setText, timeLabel } from "./reading-elements.ts";
+import { dateLabel, downloadFile, element, setText, timeLabel } from "./reading-elements.ts";
 
 const isoDate=(at:number)=>new Date(at).toISOString().slice(0,10);
 function labeled(label:string,field:HTMLElement) {
@@ -25,7 +25,12 @@ export function createDateArchive(world:PlayerRuntime) {
   const upload=element("input");upload.type="file";upload.accept=".json,application/json";upload.id="import-timeline";
   const open=element("label","settings-file","打开只读档案");open.append(upload);actions.append(download,downloadDay,open);
   const notice=element("p","settings-help");notice.id="archive-import-note";notice.setAttribute("role","status");
-  node.append(fields,info,dateButtons,entries,empty,actions,notice);
+  const index=element("aside","archive-index"),page=element("article","archive-leaf");
+  const heading=element("h3"),reader=element("header","archive-date-heading");
+  reader.append(heading,dateButtons);
+  index.append(fields,info);
+  page.append(reader,entries,empty);
+  node.append(index,page,actions,notice);
   let selectedId="",selectedDate="",choicesKey="",entriesKey="",message="";
   const book=world.timelines;
   node.hidden=!book;
@@ -47,12 +52,13 @@ export function createDateArchive(world:PlayerRuntime) {
     date.min=isoDate(selected.from);date.max=isoDate(selected.through);
     if (selectedDate && (selectedDate<date.min || selectedDate>date.max)) selectedDate="";
     const chosen=selectedDate||date.max;
+    setText(heading,dateLabel(chosen));
     if (document.activeElement!==date || !date.value) date.value=chosen;
     earlier.disabled=chosen===date.min;later.disabled=chosen===date.max;latest.disabled=!selectedDate;
     const origin=selected.origin;
     const lineage=origin.forkAt===null ? "这条时间线从开局开始。" :
-      (origin.parent?"从 "+label(origin.parent)+" 的手动存档":"从没有来源编号的手动存档")+"继续，分支时刻为 "+isoDate(origin.forkAt)+" "+timeLabel(origin.forkAt)+"。";
-    setText(info,lineage+" 本机保留最近的历史时间线，可下载长期保存。");
+      (origin.parent?"从 "+label(origin.parent)+" 的存档":"从手动存档")+"继续，起点是 "+isoDate(origin.forkAt)+" "+timeLabel(origin.forkAt)+"。";
+    setText(info,lineage+" 本机只保留最近的时间线，下载后可长期保存。");
     const day=Math.floor(Date.parse(chosen+"T00:00:00Z")/DAY_MS);
     const rows=book.day(selectedId,day).filter(e=>!kind.value || e.id===kind.value);
     const content=JSON.stringify([selectedId,chosen,kind.value,rows]);
@@ -66,7 +72,7 @@ export function createDateArchive(world:PlayerRuntime) {
       }));
     }
     empty.hidden=rows.length>0;
-    setText(empty,"暂无记录");
+    setText(empty,kind.value?"这一天没有这一类记录。":"这一天还没有留下记录。");
     setText(notice,[message,world.archiveNotice].filter(Boolean).join(" "));
   }
   const chooseDay=(day:string)=>{selectedDate=day;date.value=day;refresh();};

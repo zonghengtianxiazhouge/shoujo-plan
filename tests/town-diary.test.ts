@@ -5,6 +5,9 @@ import { gunzipSync } from "node:zlib";
 import { bindMioSession } from "../src/app/mio-session.ts";
 import { officialTown } from "../src/app/town-session.ts";
 import { townDiary } from "../src/content/town/diary.ts";
+import { eventWords,voiceKey } from "../src/content/town/event-language.ts";
+import { claims } from "../src/content/town/stories.ts";
+import { moments } from "../src/content/town/moments.ts";
 import { supportPlan } from "../src/content/town/interventions.ts";
 import { DAY_MS, nextVirtualMidnight } from "../src/core/clock.ts";
 import type { EngineSnapshot } from "../src/core/world.ts";
@@ -70,6 +73,41 @@ test("an actual two-person encounter uses the right names on each side, not the 
   const mio=cited(sheet(pages,"2026-12-26")),chi=cited(sheet(pages,"2026-12-26","chinatsu"));
   assert.match(mio.text,/千夏/);assert.doesNotMatch(mio.text,/同伴压力|班里的人怎么看/);
   assert.match(chi.text,/澪/);assert.match(mio.refs,/我和千夏/);assert.match(chi.refs,/我和澪/);
+});
+
+test("和千夏说完以后：另约午休、留时间给自己、改过时间，必须各有当天本人凭据",()=>{
+  const date="2027-01-02";
+  const mark=(ref:string,when:string,words:string)=>({ref,text:date+" "+when+" 亲历："+words});
+  const moved=mark("a","16:09",eventWords[voiceKey("talk-old-friend","changed","chinatsu")]!);
+  const heard=mark("b","17:17",claims["friend-heard"]!);
+  const lunch=mark("c","17:17",moments["lunch-agreed"]!.own);
+  const time=mark("d","22:10",claims["friend-contact-chosen"]!);
+  const page=(...items:typeof heard[])=>townDiary(date,[],items);
+  const plan=page(moved,heard,lunch);
+  assert.match(plan.diary,/千夏[\s\S]*约好在食堂见/);
+  assert.doesNotMatch(plan.diary,/坐在|一起吃了/);
+  assert.deepEqual(plan.refs,["b","c"]);
+  assert.deepEqual(page(heard,time).refs,["b","d"]);assert.match(page(heard,time).diary,/留几个下午/);
+  assert.deepEqual(page(moved,heard).refs,["a","b"]);assert.match(page(moved,heard).diary,/挪了|晚了一点/);
+  assert.deepEqual(page(moved),page());
+  assert.deepEqual(page(heard,{...lunch,text:lunch.text.replace(date,"2027-01-03")},
+    {...time,text:time.text.replace("亲历","听到")}),page(heard));
+});
+
+test("卷子没写完只写停笔，真给补课留了时间才能写打算；没读完和再次翻开也分两笔",()=>{
+  const date="2026-12-14";
+  const mark=(key:string,when:string)=>({ref:key,text:date+" "+when+" 亲历："+eventWords["happening-"+key]});
+  const exam=mark("stopped-school-exam","12:26"),lesson=mark("agreed-tutoring","19:52");
+  const page=(...items:typeof exam[])=>townDiary(date,[],items);
+  assert.match(page(exam).diary,/测验/);
+  assert.doesNotMatch(page(exam).diary,/老师|补课|缺考/);
+  assert.match(page(exam,lesson).diary,/没写完[\s\S]+想去找老师/);
+  assert.deepEqual(page(exam,lesson).refs,[exam.ref,lesson.ref]);
+  const stop=mark("stopped-read","13:14"),back=mark("later-read","17:13");
+  assert.doesNotMatch(page(stop).diary,/又往下读|翻开了/);
+  assert.match(page(stop,back).diary,/合上[\s\S]*翻开/);
+  assert.deepEqual(page(stop,back).refs,[stop.ref,back.ref]);
+  assert.deepEqual(page(back,mark("stopped-read","18:30")),page(back));
 });
 
 test("same diary prose in foreground and pure catch-up; existing memory consolidation stays on its original path",async()=>{

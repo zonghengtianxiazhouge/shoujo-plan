@@ -17,6 +17,11 @@ test('shell independent of resource availability; missing and non-inventory file
   const h=createAssetHandler(root,path.join(root,'absent'));
   const res=await h(new Request(HOME));assert.equal(res.status,200);assert.match(await res.text(),/Fixture/);
   assert.doesNotMatch(res.headers.get('Content-Security-Policy'),/script-src[^;]*unsafe-inline/);
+  assert.match(res.headers.get('Content-Security-Policy'),/font-src 'self';/);
+  await fs.writeFile(path.join(root,'JasonHandwriting1.woff2'),'wOF2');
+  const ink=await h(new Request('shoujo://game/JasonHandwriting1.woff2'));
+  assert.equal(ink.headers.get('Content-Type'),'font/woff2');assert.equal(await ink.text(),'wOF2');
+  assert.equal((await h(new Request('shoujo://game/other.woff2'))).status,404);
   assert.equal((await h(new Request('shoujo://game/life3d/mio.glb'))).status,404);
   assert.equal((await h(new Request('shoujo://game/main.cjs'))).status,404);
   assert.equal((await h(new Request(HOME,{method:'POST'}))).status,405);

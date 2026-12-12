@@ -13,6 +13,7 @@ const play=document.querySelector<HTMLButtonElement>("#play")!,canvas=document.q
 const compound:Record<string,[string,string]>={
   "library-read":["阅读与摘记","library/desk"],"shared-reading":["交流阅读笔记","library/table"],
   tutoring:["补课","library/table"],"compare-roles":["讨论与记录","classroom/desk"],
+  "lunch-seat":["一起过午休","canteen/table"],
   "talk-old-friend":["公园谈心","park/bench"],"browse-books":["在书店挑书","bookstore/shelves"],
 };
 const seek=document.querySelector<HTMLInputElement>("#seek")!,rain=document.querySelector<HTMLInputElement>("#rain")!;

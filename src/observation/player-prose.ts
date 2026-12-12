@@ -22,6 +22,7 @@ const entries:Readonly<Record<string,Entry>>={
   "school-board":a("查看通知","{人}在看学校的通知","校门口的通知栏前，{人}读着公告","学校正门口，{人}在读通知","开始看通知","{人}还在读通知栏上的消息"),
   "team-project":a("整理分工","{人}在整理小组作业的分工","书桌前，{人}理着小组里各人的分工记录","图书馆里，{人}在整理小组作业","开始整理分工记录","那份分工记录还在{人}手头"),
   "compare-roles":a("核对分工","{人}在核对小组作业的分工","课桌前，{人}核对着那张分工表","高二教室里，{人}正在对小组的分工记录","开始核对分工表","{人}还在核对小组分工"),
+  "lunch-seat":a("一起过午休","{人}在餐桌旁坐着","食堂里，{人}在桌边歇了一会儿","午休时分，{人}坐在食堂的餐桌旁","在餐桌旁坐下","{人}还在餐桌旁坐着"),
   "school-exam":a("测验","{人}在做阶段测验","课桌前，{人}正在答题","教室里正在测验，{人}也在其中","开始答题","{人}还在做题"),
   "listen-rain":a("听雨","{人}在窗边听雨","雨下在外面，{人}隔着窗听","{处}里，{人}在窗边听着雨声","开始在窗边听雨","{人}还在窗边听雨"),
   "balcony-view":a("看天色","{人}在阳台上看天色","{人}从阳台向外望天","{处}的阳台上，{人}望着天色","开始在阳台上看天","{人}仍在阳台上望着天"),
@@ -130,8 +131,8 @@ export function actionReadings(id:string,name:string,location:string|null,partne
       if(leg.last)add("last-leg",`这一程只剩最后一段。{人}正往${prosePlace(leg.to)}走`);
     }
   }
-  if(partner && ["teacher-talk","tutoring","talk-old-friend","shared-reading","compare-roles"].includes(id)){
-    const what=id==="tutoring"?"补课":id==="shared-reading"?"交流读书笔记":id==="compare-roles"?"核对分工表":"说着话";
+  if(partner && ["teacher-talk","tutoring","talk-old-friend","shared-reading","compare-roles","lunch-seat"].includes(id)){
+    const what=id==="tutoring"?"补课":id==="shared-reading"?"交流读书笔记":id==="compare-roles"?"核对分工表":id==="lunch-seat"?"坐在同一张餐桌旁":"说着话";
     add("partner",`{人}和${partner}${what}`);
   }
   return readings;

@@ -1,44 +1,70 @@
+/* Title scene. The room is the very first playable shot, before the clock begins. */
 #player.town-opening {
-  height: auto;
-  min-height: 100svh;
-  padding: clamp(18px, 6vw, 80px);
-  display: grid;
-  grid-template: minmax(min-content, 1fr) / minmax(0, 1fr);
-  gap: 0;
-  place-items: center;
-  color: var(--ui-ink);
-  background: radial-gradient(ellipse at 100% 0, var(--ui-haze), transparent 52%),
-    radial-gradient(ellipse at 0 100%, var(--ui-sky), transparent 66%), var(--ui-bg);
+  display:grid;place-items:center start;grid-template:minmax(min-content,1fr)/minmax(0,1fr);
+  height:auto;min-height:100svh;isolation:isolate;position:relative;overflow:hidden;
+  padding:20px 0 20px 5vw;gap:0;color:#fff9ea;
+  background:#49303d url(opening-room.jpg) 55% 42% /cover no-repeat;
+}
+#player.town-opening::before {
+  content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;
+  background:radial-gradient(ellipse 48% 70% at 18% 58%,#2b1a33c7,#31203759 65%,transparent),
+    linear-gradient(0deg,#30162d38,transparent 25%);
 }
 .town-opening-card {
-  width: min(100%, 520px);
-  padding: clamp(24px, 6vw, 58px);
-  background: var(--ui-rail);
-  border: 1px solid var(--ui-line);
-  border-radius: 30px;
-  box-shadow: var(--ui-frame-shadow);
-  text-align: center;
+  width:min(41vw,80svh,46rem);max-width:100%;
+  display:flex;align-items:center;flex-direction:column;text-align:center;
 }
 .town-opening-card h1 {
-  margin: 0;
-  font: 650 clamp(2rem, 6vw, 3.25rem)/1.3 var(--serif);
-  letter-spacing: .09em;
-  outline: none;
+  width:100%;aspect-ratio:710 / 270;margin:0;
+  font:600 clamp(38px,5vw,88px)/1.25 var(--serif);
+  overflow:hidden;text-indent:-200%;white-space:nowrap;outline:none;
+  background:url(title-ink.svg) center / contain no-repeat;
+  filter:drop-shadow(0 2px 0 #8346507d) drop-shadow(0 5px 8px #3016328c);
 }
 .town-opening-card p {
-  margin: clamp(18px, 3.2vw, 28px) 0 clamp(26px, 4vw, 36px);
-  color: var(--ui-muted);
-  font: clamp(1rem, 2.5vw, 1.2rem)/1.9 var(--serif);
-  text-wrap: pretty;
+  margin:clamp(9px,1.8vw,28px) 0 clamp(22px,5.7vh,74px);
+  text-shadow:0 1px 3px #241827,0 1px 9px #251e2a;
+  font:500 clamp(16px,1.25vw,24px)/1.95 var(--serif);letter-spacing:.11em;
 }
+.town-opening-card p span {display:inline-block}
 #town-start {
-  min-width: 120px;
-  min-height: 44px;
-  padding: 8px 20px;
-  border: 1px solid transparent;
-  border-radius: var(--ui-control-radius);
-  background: var(--ui-button);
-  color: var(--ui-on-button);
-  box-shadow: var(--ui-control-shadow);
+  position:relative;color:#fff7df;
+  display:inline-flex;align-items:center;justify-content:center;
+  min-width:11em;min-height:48px;padding:.5em 1em .55em 1.55em;
+  background:linear-gradient(95deg,transparent,#4c2c42a8 26%,#4b2b44b5 72%,transparent);
+  font:600 clamp(21px,1.75vw,30px)/1.4 var(--serif);letter-spacing:.55em;
+  text-shadow:0 2px 4px #461f34;transition:color .2s,letter-spacing .25s;
 }
-#town-start:hover { background: color-mix(in srgb, var(--ui-button) 91%, var(--ui-ink)); }
+#town-start::before {
+  content:"";position:absolute;inset:0;pointer-events:none;
+  background:linear-gradient(90deg,transparent,#ffdbb3,transparent) top/100% 1px no-repeat,
+    linear-gradient(90deg,transparent,#ffdbb3,transparent) bottom/100% 1px no-repeat;
+}
+#town-start::after {
+  content:"";position:absolute;left:20%;top:calc(50% - .28em);width:.7em;height:.62em;
+  background:linear-gradient(17deg,#deb4a4 0 52%,#fff5c8 52%);
+  clip-path:polygon(0 0,100% 50%,0 100%,22% 50%);
+}
+#town-start:is(:hover,:focus-visible) {color:#fff;letter-spacing:.72em}
+#town-start:focus-visible {outline:2px solid currentColor;outline-offset:4px}
+@media(max-aspect-ratio:1/1) {
+  #player.town-opening {place-items:center;padding:0;background-position:63% 0}
+  #player.town-opening::before {background:linear-gradient(0deg,#231729f2,#371c3699 37%,transparent 63%)}
+  .town-opening-card {height:100svh;width:min(88vw,49svh);justify-content:flex-end;padding-bottom:max(38px,6svh)}
+  .town-opening-card p {font-size:clamp(15px,3vw,19px);margin:1.4svh 0 3.6svh;line-height:1.7}
+}
+@media(max-height:560px) {
+  .town-opening-card p {font-size:14px;line-height:1.6;margin:6px 0 14px}
+  .town-opening-card {padding-bottom:15px}
+}
+@media(prefers-reduced-motion:no-preference) {
+  .town-opening-card h1 {animation:title-appear .85s ease-out}
+  #town-start::after {animation:glide 1.6s ease-in-out alternate infinite}
+  @keyframes glide {to {translate:.32em 0}}
+  @keyframes title-appear {from{opacity:.25;translate:0 .16em}}
+}
+@media(forced-colors:active) {
+  #player.town-opening,#player.town-opening::before,.town-opening-card h1 {background:none}
+  .town-opening-card h1 {text-indent:0;color:CanvasText;filter:none;aspect-ratio:auto}
+  #town-start {border:1px solid ButtonText}
+}

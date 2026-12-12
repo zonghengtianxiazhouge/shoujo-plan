@@ -194,9 +194,9 @@ export function mioPlayer(engine: SimulationEngine, definition: ReturnType<typeo
       models[channel] = ""; status[channel] = "离线示例";
       if (channel === "ordinary") ordinaryChanged(false);
     },
-    async say(text:string):Promise<Feedback> {
+    async say(text:string,pointedAt?:string):Promise<Feedback> {
       const id = "talk-" + engine.historySize;
-      try { await session.say(text); }
+      try { await session.say(text,pointedAt); }
       catch (cause) {
         if (!formal || cause instanceof SimulationAdvanceError) throw cause;
         const state=interactionView(engine);

@@ -77,7 +77,7 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
   const planResults=new Map<string,{at:number;actor:Json;result:Json}>();
   const inputs = new Map<string, {at: number; payload: ReturnType<typeof row>}>();
   for (const h of snapshot.journal) if (h.kind === "behavior" && h.id === BEGIN) {
-    const payload = row(h.payload,"id actor input choice","交流原话");
+    const payload = row(h.payload,"id actor input choice pointedAt","交流原话");
     const id = identifier(payload.id);
     if (!inputs.has(id)) inputs.set(id,{at:h.atMs,payload});
   }
@@ -237,6 +237,11 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
     actor(t.actor); identifier(id); time(t.at);
     check(!t.intentDelivery || config.rSeriesIntents,"旧规则集不能载入新版约定");
     check(id === t.id && t.at >= s.since, "交流编号或起点");
+    if(t.opening!==undefined)check(t.input===null&&t.topic===shareTopic&&
+      config.scenes?.topicKey(story,t.actor,t.opening,t.at),"主动提起的不是当时已知的事");
+    if(t.pointedAt!==undefined)check(t.input!==null&&!t.choice&&
+      config.scenes?.canPoint(id=>snapshot.world.attributes[id]!,t.actor,identifier(t.pointedAt),t.at),
+      "所指的一幕不属于当时的公开见闻");
     if (t.silence !== undefined) {
       row(json(t.silence),"at mode","沉默回执");
       check(t.frame && !t.reply && canKeepSilent(config,t,s,s.jobs["v-"+id],story) && sameJson(expressions.get(id),{silence:true}) &&
@@ -246,7 +251,7 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
       shortText(t.input,480);
       const original = inputs.get(id);
       check(original && original.at === t.at && original.payload.actor === t.actor && t.topic === "" &&
-        shortText(original.payload.input,480) === t.input &&
+        shortText(original.payload.input,480) === t.input && original.payload.pointedAt===t.pointedAt &&
         JSON.stringify(playerChoice(life,config,original.payload.choice,t.actor)) === JSON.stringify(t.choice), "交流输入或玩家授权与原记录不符");
       const j = s.jobs["u-" + id]; required.add("u-" + id);
       check(j?.owner === id && j?.actor === t.actor && j?.task === "understand" && (j.status === "done") === Boolean(t.receipt), "理解阶段损坏");
@@ -284,6 +289,15 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
       const recorded = hearings.get(id);
       const social=t.hearing && recorded?.scope!==undefined ? readSubjectiveHearing(recorded,t.input!,t.hearing.offer,true) : undefined;
       const understood=recorded?.scope===undefined ? undefined : social ?? recordedHearing(recorded,t.input!);
+      const idea=understood?.idea,about=understood?.about;
+      const topic=r.scene&&config.scenes?.topicKey(story,t.actor,r.scene.fact,t.at);
+      if(about)check(topic===about.key,
+        "所指经历与当时的见闻不符");
+      check(r.scene?.idea===idea?.key,"提议与实际听取的原话不符");
+      if(r.scene){
+        row(json(r.scene),"fact idea","本人经历");
+        check(topic&&!t.choice&&!r.chain&&r.scope!=="outside","提议不是本人当时经历");
+      }
       check(sameJson(r.scope,understood?.scope) && sameJson(r.social===undefined?undefined:json(r.social),
         social===undefined?undefined:json(social.social)),"意图分流与实际理解回执不符");
       if (config.appraisalRules === experimentalAppraisal) {
@@ -350,6 +364,8 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
       }
       if (t.reply) {
         const archived = expressions.get(id);
+        check(t.reply.takeIdea===archived?.takeIdea&&Boolean(t.receipt?.scene?.idea)===(typeof t.reply.takeIdea==="boolean"),
+          "是否采纳与送达回执不符");
         check(t.reply.perspective === archived?.perspective, "主观对白来源缺失");
         check(sameJson(t.reply.programVoice?json(t.reply.programVoice):undefined,archived?.programVoice),"程序对白来源不一致");
         if(t.reply.programVoice){

@@ -37,6 +37,7 @@ await browserRun(async (page,base)=>{
  assert.equal(await q("#time").getAttribute("datetime"),t);
  await story.locator("[data-act=next]").click();
  await story.getByText("两人各自把负责的部分写在同一页上。",{exact:true}).waitFor();
+ assert.equal(await story.locator(".episode-paper").count(),0,"pre-journal saves must not gain new handwriting");
  await story.locator("[data-act=next]").click();await story.waitFor({state:"detached"});
  assert.equal(await q("#clock-pause").getAttribute("aria-pressed"),"true");assert.equal(await q("#time").getAttribute("datetime"),t);
  assert.equal(await cue.isVisible(),false,"an already played scene is not offered again");

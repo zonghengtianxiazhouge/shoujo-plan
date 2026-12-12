@@ -3,6 +3,7 @@ import {setSceneStoryFocus} from "../life3d/story-focus.ts";
 import {isLiveOutcome,sceneIdentity,type CurrentOutcome} from "./observation-cues.ts";
 import type {ResolvedScene} from "./types.ts";
 import {sceneDigest,loadSceneMedia} from "./scene-media.ts";
+import type {LineDetail} from "./preview.ts";
 
 type Presentation = {abort:AbortController;release:()=>void;dialog:HTMLDialogElement;restore:HTMLElement|null;stage?:{dispose():void}};
 type ReadyScene={readonly scene:ResolvedScene;readonly current?:CurrentOutcome};
@@ -54,7 +55,7 @@ export function mountSceneExperience(scene:HTMLElement,acquireHold:()=>()=>void)
     const note=document.createElement("span");note.className="scene-failure";note.setAttribute("role","status");
     note.textContent=message;scene.append(note);setTimeout(()=>note.remove(),4500);
   }
-  async function stage(get:()=>Promise<ReadyScene>,sample:boolean):Promise<boolean>{
+  async function stage(get:()=>Promise<ReadyScene>,sample:boolean,detail?:LineDetail):Promise<boolean>{
     if(session||!available())return false;
     unfocus();
     const dialog=document.createElement("dialog");dialog.className="scene-performance";dialog.setAttribute("aria-label",sample?"独立剧情试演":"剧情演出");
@@ -86,7 +87,7 @@ export function mountSceneExperience(scene:HTMLElement,acquireHold:()=>()=>void)
           if(session!==p)return;
           const note=host.querySelector<HTMLElement>('[data-part="warning"]');
           if(note){note.textContent="人物画面暂不可用，可继续阅读或返回观察。";note.hidden=false;}
-        }),()=>close(p));
+        }),()=>close(p),detail);
       p.stage={dispose(){try{mounted.dispose();}finally{media.dispose();}}};
       lease=undefined; // Resource ownership transferred to the mounted stage.
       if(!sample)shown.add(sceneIdentity(record));
@@ -102,21 +103,21 @@ export function mountSceneExperience(scene:HTMLElement,acquireHold:()=>()=>void)
     }finally{lease?.dispose();}
   }
   /** For an explicit registered current outcome. No input inference or second settlement. */
-  async function present(record:unknown,catalog:unknown,current:CurrentOutcome){
+  async function present(record:unknown,catalog:unknown,current:CurrentOutcome,detail?:LineDetail){
     const [{parseSceneCatalog},{resolveScene}]=await Promise.all([import("./catalog.ts"),import("./schema.ts")]);
     let approved:ResolvedScene;
     try{approved=await resolveScene(record,parseSceneCatalog(catalog),sceneDigest);}catch{return false;}
     if(!isLiveOutcome(approved,current,shown))return false;
-    return stage(async()=>({scene:approved,current}),false);
+    return stage(async()=>({scene:approved,current}),false,detail);
   }
   return {
     important,active:()=>!!session,dismiss,present,
     playSample:()=>stage(async()=>({scene:await (await import("./samples/after-school.ts")).afterSchoolSample()}),true),
-    async playWorkTable(timelineId:string,factId:string,current:CurrentOutcome){
+    async playWorkTable(timelineId:string,factId:string,current:CurrentOutcome,sheet?:HTMLElement){
       if(!available()||!current(timelineId,[factId]))return false;
       try{
-        const {scene:workTable,catalog}=await (await import("./samples/after-school.ts")).afterSchoolLive(timelineId,factId);
-        return await present(workTable,catalog,current);
+        const {scene:workTable,catalog,resultLine}=await (await import("./samples/after-school.ts")).afterSchoolLive(timelineId,factId);
+        return await present(workTable,catalog,current,sheet?{line:resultLine,node:sheet}:undefined);
       }catch{reportFailure("这段演出未能载入，已回到观察。");return false;}
     },
     dispose(){if(disposed)return;disposed=true;dismiss();shown.clear();},

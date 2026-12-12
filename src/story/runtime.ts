@@ -51,6 +51,8 @@ export type StoryOptions = { limits?: Partial<Limit>; initial?: { id: string; de
   opening?: { history: (WorldFact & { agoMinutes: number })[]; relationships: StoryState["relationships"] };
   review?: (ctx: SimulationContext, life: LifeConfig) => void;
   planning?: LifePlanning;
+  // Content may publish a witnessed consequence only after the original step is committed.
+  afterStep?: (ctx:SimulationContext, life:LifeConfig, story:StoryState, first:number, publish:(fact:WorldFact)=>void)=>void;
   activity?: (ctx: SimulationContext, life: LifeConfig, change: Extract<LifeChange, { kind: "actor" }>, publish: (fact: WorldFact) => void) => void;
   resolveLife?: ResolveLife; presentationLife?: ResolveLife; externalDefinition?: (d: Definition) => void; externalInput?: (raw: Json) => void };
 export type StoryHooks = {
@@ -517,13 +519,15 @@ export function createStoryRegistry(life: LifeConfig, options: StoryOptions = {}
       chain.timer = null;
       const first = state.nextObservation;
       const priorFact = state.nextFact;
-      tick(resolve(ctx.getAttribute), ctx, state, chain, (deps, cause) => signal(ctx, deps, cause));
+      const current=resolve(ctx.getAttribute);
+      tick(current, ctx, state, chain, (deps, cause) => signal(ctx, deps, cause));
       if(hooks?.appointmentAdjusted)for(const fact of state.facts.slice(priorFact))if(fact.tag==="appointment-adjusted"){
         const notice=hooks.appointmentAdjusted(ctx,state,fact);
         if(notice)signal(ctx,["known:"+notice.observer+":"+notice.tag],fact.id);
       }
       save(ctx, state);
       if (first < state.nextObservation) hooks?.claims?.(ctx, state, first);
+      if (state.nextFact>priorFact) options.afterStep?.(ctx,current,state,priorFact,f=>publishWorldFact(ctx,current,f,hooks?.claims));
     } });
     r.registerEvent({ id: SIGNAL, handle(ctx, raw) {
       const { keys } = from<{ keys: string[]; cause: string | null }>(raw);

@@ -206,11 +206,14 @@ export function createGltfPreviewCast(host:HTMLElement, options:Options={}) {
     const targeted=framing==="close-left" ? "left" : framing==="close-right" ? "right" : undefined;
     const entries=[...actors.values()];
     const focus=targeted ? entries.find(a=>a.pose.slot===targeted) : undefined;
+    // In portrait a two-shot needs room for both faces and their outer shoulders.
+    // Keep the authored close-ups independent of this minimum width.
+    const pair=!targeted&&entries.length===2&&entries.every(a=>a.pose.slot!=="center");
     const fit=Math.max(.85,Math.min(1,aspect/1.6));
-    const spacing=Math.min(.65,Math.max(.32,aspect*.39));
+    const spacing=Math.min(.65,Math.max(pair ? .26 : .32,aspect*.39));
     const x=focus ? spacing*slotFactor[focus.pose.slot]*.94 : 0;
     const y=focus?.spec?.closeY ?? 1.02;
-    const h=(focus?1.08:framing==="wide"?1.64:1.42)/fit;
+    const h=(focus?1.08:framing==="wide"?1.64:1.42)/(pair ? Math.min(fit,aspect*1.4) : fit);
     camera.left=-h*aspect/2; camera.right=-camera.left; camera.top=h/2; camera.bottom=-camera.top;
     camera.position.set(x,y,5); camera.lookAt(x,y,0); camera.updateProjectionMatrix();
     for (const actor of entries) if (actor.model) {

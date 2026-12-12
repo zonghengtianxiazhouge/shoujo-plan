@@ -3,6 +3,8 @@ import type {ResolvedCommand, ResolvedScene, SceneContentSnapshot} from "./types
 
 /** Resource resolver is provided by the trusted preview host, not by dialogue data. */
 export type PreviewAssets = (resourceKey: string) => string | undefined;
+/** The player may pair a read-only prop with a line. Never supplied by script text. */
+export type LineDetail = Readonly<{line:string;node:HTMLElement}>;
 export type PreviewCast = {
   setScene?(scene: ResolvedScene): void;
   setRoster?(actors: SceneContentSnapshot["actors"]): void;
@@ -70,20 +72,22 @@ export function mountStoryPreview(root: HTMLElement, scenes: readonly ResolvedSc
 /** A game stage reads one already resolved outcome. Author branches/seeking and missed-event replay
  * don't belong here. It never receives a world, model or storage port. */
 export function mountResolvedStage(root: HTMLElement, scene: ResolvedScene, asset: PreviewAssets,
-  createCast:(host:HTMLElement)=>PreviewCast,onEnd:(reason:PlaybackEnd)=>void) {
+  createCast:(host:HTMLElement)=>PreviewCast,onEnd:(reason:PlaybackEnd)=>void,detail?:LineDetail) {
   if(scene.mode==="replay")throw Error("当前观察不播放错过的剧情");
-  return mountStage(root,[scene],asset,createCast,onEnd);
+  return mountStage(root,[scene],asset,createCast,onEnd,detail);
 }
 
 function mountStage(root:HTMLElement,scenes:readonly ResolvedScene[],asset:PreviewAssets,
-  createCast:((host:HTMLElement)=>PreviewCast)|undefined,onEnd?:(reason:PlaybackEnd)=>void) {
+  createCast:((host:HTMLElement)=>PreviewCast)|undefined,onEnd?:(reason:PlaybackEnd)=>void,detail?:LineDetail) {
   root.classList.add("story-preview");
   let disposed=false;
   root.innerHTML = shell;
   if(onEnd){
     const author=root.querySelector<HTMLElement>(".story-author-controls")!;
     author.hidden=true; author.inert=true;root.dataset.storySurface="player";
-    root.querySelector(".story-header small")!.textContent=scenes[0]!.mode==="preview"?"剧情试演　/　独立样例":"剧情";
+    const label=root.querySelector<HTMLElement>(".story-header small")!;
+    label.hidden=scenes[0]!.mode!=="preview";
+    if(!label.hidden)label.textContent="剧情试演　/　独立样例";
     root.querySelector('[data-part="skipDialog"] p')!.textContent="跳过这段演出，回到观察。不会改变已经发生的事。";
   }
   const get = <T extends Element>(selector: string) => root.querySelector<T>(selector)!;
@@ -92,6 +96,7 @@ function mountStage(root:HTMLElement,scenes:readonly ResolvedScene[],asset:Previ
   const back = get<HTMLElement>(".story-back"), actors = get<HTMLDivElement>(".story-actors"), cgLayer = get<HTMLDivElement>(".story-cg-layer");
   const cast = createCast?.(actors);
   const subtitle = part("subtitle"), branches = part<HTMLSelectElement>("branches"), seek = part<HTMLSelectElement>("seek");
+  if(detail){detail.node.hidden=true;subtitle.append(detail.node);}
   const dialogs = Array.from(root.querySelectorAll<HTMLDialogElement>("dialog"));
   const actions = new AbortController();
   type AudioFade = {from: number; to: number; duration: number; elapsed: number};
@@ -284,10 +289,14 @@ function mountStage(root:HTMLElement,scenes:readonly ResolvedScene[],asset:Previ
     setText(part("speaker"),speaker?.actorId ? names.get(speaker.actorId) ?? "旁白" : "旁白");
     const rendered=part("line");
     setText(rendered,s.text);
-    if (shownLineId!==(line?.id??"")) { shownLineId=line?.id??""; rendered.scrollTop=0; }
+    if (shownLineId!==(line?.id??"")) {
+      shownLineId=line?.id??""; rendered.scrollTop=0;
+      if(detail)detail.node.hidden=shownLineId!==detail.line;
+    }
     part("end").hidden = !s.end;
     setText(part("end"),s.end === "skipped" ? "已跳过这一幕。" : "这一幕结束了。");
-    setText(part("count"),`${line ? (playedLines.indexOf(line.id)+1) : s.end ? playedLines.length : 0} / ${playedLines.length}  ·  ${title}`);
+    const position=`${line ? (playedLines.indexOf(line.id)+1) : s.end ? playedLines.length : 0} / ${playedLines.length}`;
+    setText(part("count"),onEnd ? position : `${position}  ·  ${title}`);
     btn("next").disabled = s.waiting || !!s.end;
     btn("skip").disabled = !!s.end;
     btn("auto").setAttribute("aria-pressed", String(s.auto));

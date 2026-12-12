@@ -1,0 +1,146 @@
+import { supportsIdea } from "../content/town/scene-conversation.ts";
+import { whenAsked } from "../content/town/event-references.ts";
+import { claims } from "../content/town/stories.ts";
+import { bookPrice, weekEnvelope } from "../content/town/stock.ts";
+import { quotedNote,type Slip } from "../content/town/notebook.ts";
+import { bookmarkClue,mioPart } from "../content/town/moments.ts";
+import type { ModelInput } from "./language.ts";
+
+// Local mode speaks the same protocol as a provider. It has no access to actors,
+// schedules, private explanations or story flags beyond the prepared request.
+const attempts:[string,RegExp,string][]=[
+  ["memo",/便签|纸条|页边|便笺|小纸片/,"好。我先抄这一句，下面空一行……等有下文了，我来接着写。"],
+  ["reserve",/(留|预留).{0,12}(饭钱|伙食|吃饭|生活费)|(饭钱|伙食|吃饭|生活费).{0,8}(留|搁着|放一边)/,
+    "嗯。午饭加上晚饭的材料，一周先留 "+weekEnvelope+" 元。剩下的才拿来花。"],
+  ["follow",/(有了?|下次|之后|以后|再|等|回头|到时候|后来|进展|结果).{0,22}(告诉我|跟我说|和我说|让我知道|说给我听|跟我讲|和我讲|跟我聊|报个信|来找我)/,
+    "好。等有了下文我来找你。没成也说。"],
+  ["again",/再试(一试|一次|试|下)|改天再|再找.{0,4}时间|另找.{0,4}时间|换个时间|再来一[遍次]|再约一次|重新(来|约|试)/,
+    "那我换个时间再试试。这次先看看排不排得开。"],
+  ["time",/(明天|改天|要不|不如|给|为|试着|可以|下次).{0,12}(留|腾|抽|安排).{0,6}(时间|空|一会儿?)/,
+    "好呀。明天给自己留一小段时间。先看看能不能排开。"],
+  ["exchange",/(约|邀|问|找|跟|和).{0,6}诗织.{0,12}笔记/,
+    "我去问问诗织吧。让她也挑一段喜欢的，我们换着看。"],
+  ["review",/(先|不如|要不|试试|抽|找|留).{0,15}(补|理|看|翻|对|整理|复习).{0,7}(笔记|功课|作业|课本|练习册)|先复习一(下|会)|(把|先).{0,4}笔记.{0,3}(补一补|补上|理一理)/,
+    "我把本子翻回去，先看看是从哪儿开始跟不上的。"],
+  ["tutor",/(拿|带|[那这]道?).{0,8}(题|本子|笔记).{0,8}(问|找|请教)老师|(找|问问|请教|去问).{0,3}老师.{0,10}(题|答疑|补课|功课|讲|问)/,
+    "我想拿着本子去问。光说没听懂，老师也不知道从哪讲起。"],
+  ["count",/(先|抽|找|一起|留|要不|不如).{0,10}(算|理|记|列|做).{0,12}(饭钱|开支|吃饭|伙食|预算|生活费)|(饭钱|开支|预算|伙食|生活费).{0,7}(算一下|算一算|理一理|记下来)/,
+    "我先算吃饭要用掉多少。剩下的再说。"],
+  ["meal",/(用|拿|要不|自己|不如|今天|明天|先).{0,12}(做饭|做顿|做一顿|煮饭|煮一顿)/,
+    "那我看看厨房里还剩什么。够的话，就自己做一顿。"],
+  ["rest",/(先|今天|回家|要不|不如|抽空).{0,6}(歇|休息|缓一缓)/,
+    "嗯……给自己留一会儿，坐下来缓口气也好。"],
+  ["own",/((先|只|就|不妨|可以|不如).{0,9}(写|填|做|整理|记).{0,9}(你|自己|那栏|你的部分)|(先|只|就|不妨|可以|不如).{0,5}(自己|你那|你负责|你的).{0,8}(写|填|记|做)|留空|留给莉奈|莉奈.{0,7}留给她|只管.{0,6}(自己|你的))/,
+    "嗯。我的我先写，写到她那一栏就停。"],
+  ["recheck",/再.{0,5}(约|找|问).{0,6}(她|莉奈)|另找.{0,6}时间.{0,8}(分工|对一遍)|明天.{0,8}(和|跟|找)莉奈.{0,6}(核对|分工)/,
+    "我再问她一次吧。这回先问她哪天有空。"],
+  ["seat",/(约|问|邀请|喊|叫|找).{0,4}千夏.{0,12}(午饭|午餐|吃饭|坐|食堂|午休)|跟千夏.{0,6}(吃午饭|一起坐)|午休.{0,6}(约|找|叫)千夏/,
+    "那我先问问千夏。就问她午休要不要一起坐会儿。"],
+  ["teacher",/(跟|找|和|告诉|去问|请).{0,6}(班主任|老师).{0,12}(说|聊|谈|分组|分工)|单独.{0,4}(去找|问).{0,2}(老师|班主任)/,
+    "我想单独跟老师说。在班上说，可能又要被打断了。"],
+  ["bookmark",/(夹|放|做|留|插|加|折|标).{0,6}(书签|便签|纸条|记号|一页)|标.{0,4}(读到|那一?页)|把.{0,8}(那页|读到的).{0,6}(记|标|夹)/,
+    "好呀，等我读到喜欢的地方，就夹张纸条。下次你来猜。"],
+];
+const result=(obj:object)=>({text:JSON.stringify(obj)});
+export function localSceneHearing(data:ModelInput["data"]){
+  const quote=String(data.original);
+  const memo=quotedNote(quote);
+  const request=memo?quote.split(/[「“"]/u)[0]!:quote;
+  if(!data.ideas||/^(你)?(别|没|难道|到底|会不会|能不能告诉我)|[吗么呢][？?。]?$|你有没有|你已经|没有让|不是让|不准/.test(request))return;
+  const menu=data.ideas;
+  if(typeof menu!=="object")return;
+  const hits=attempts.filter(([key,re])=>Object.hasOwn(menu,key)&&re.test(quote)&&supportsIdea(key,quote,quote)&&
+    (!memo||key==="memo"));
+  if(hits.length>1&&hits.some(a=>a[0]==="follow"))hits.splice(hits.findIndex(a=>a[0]==="follow"),1);
+  if(hits.length===1)return result({items:[{kind:"suggest",quote}],scope:"personal",idea:{key:hits[0]![0],quote}});
+}
+export function localSceneVoice(data:ModelInput["data"]){
+  if(!data.episode||data.outside)return;
+  const {own,earlier,agreedToTry,sheet}=data.episode as {own:string;earlier?:string;agreedToTry?:string;sheet?:{澪:string;莉奈:string}};
+  const {cameToTalk,ourIdea,reportBack,stage,activity,stillWaiting,daysAgo}=data.episode as {
+    cameToTalk?:boolean;ourIdea?:boolean;reportBack?:boolean;stage?:string;activity?:string;stillWaiting?:boolean;daysAgo:number;
+  };
+  const input=String(data.input??"");
+  const paper=(data.episode as {paper?:Slip}).paper;
+  const date=(data.episode as {arrangement?:{when:string;where:string;what:string;who?:string;previous?:string}}).arrangement;
+  const speaks=(say:string)=>result({say:reportBack&&cameToTalk?"上回说好要告诉你的。"+say:say,refs:[]});
+  const proposal=data.proposal as {key:string}|undefined;
+  if(proposal){
+    const request=proposal.key==="memo"?input.split(/[「“"]/u)[0]!:input;
+    const takeIdea=!/(必须|照我说的|听我的|就这么定了|不许拒绝|命令你)/.test(request);
+    return result({say:takeIdea?attempts.find(a=>a[0]===proposal.key)![2]:"等一下。怎么就替我定好了？",refs:[],takeIdea});
+  }
+  if(date&&whenAsked(input)){
+    const when=date.previous?"时间挪过了，改到 "+date.when+"。":date.when+"。";
+    return speaks(date.who?when+"我跟"+date.who+"说好在"+date.where+"见，"+date.what+"。":
+      when+(date.where==="澪的公寓"?"那时我在家，打算":"我把这段时间空出来了，打算")+date.what+"。");
+  }
+  if(paper&&!paper.myLine&&/便签|纸条|续|写的|写了|补了|留的/.test(input))
+    return speaks("第一行是「"+paper.yourWords+"」。下面还空着呢，等我有进展再写。");
+  if(paper?.postscript&&(cameToTalk||/便签|纸条|那道题|后来|结果|自己算/.test(input)))
+    return speaks("你猜我拿什么盖住解法的？就你那张「"+paper.yourWords+"」。我自己算了一遍，找到卡住的地方了。");
+  if(paper?.myLine&&(cameToTalk||/便签|便笺|纸条|续|写的|写了|补了|留的/.test(input)))
+    return speaks("你写的是「"+paper.yourWords+"」。我在下面添了句：「"+paper.myLine+"」");
+  if(stillWaiting&&/后来|下文|结果|进展|消息|怎么样|变化/.test(input))return speaks("还没呢。有下文我会告诉你的。");
+  const motive=(data.episode as {motive?:string}).motive;
+  if(motive&&/为什么|怎么想的|怎么突然|什么让你|是因为/.test(input))return speaks(motive);
+  if(agreedToTry?.includes("莉奈")&&!input)return speaks("刚才说的那一栏，还是留给莉奈自己写吧。");
+  if(agreedToTry?.includes("莉奈")&&/写|填|分工表|那张表|试了吗/.test(input))return speaks("我记着呢。等我坐下来写，就先填自己那一栏。");
+  if(agreedToTry?.includes("小说")&&/书签|小说|纸条|便签/.test(input))return speaks("记得呀。等我再读一会儿，挑一页给你。");
+  if(own===claims["sheet-left"]){
+    if(/练|试着说|演一遍/.test(input))return speaks("那我试试。……莉奈，你先看看这几行，是不是跟你记的一样？");
+    if(/原因|怎么|为什|因为|是不是|饿|故意/.test(input))return speaks("不知道。她走的时候，我还在看那张表，没来得及问。");
+    if(/难受|不好受|心疼|担心|还好|辛苦|我在|陪你|没事|别急/.test(input))return speaks("嗯。就是……又只剩我对着那张表了。");
+    if(cameToTalk)return speaks("表还没对完，她就先走了。……你说，我要是只写自己那一栏呢？");
+    return speaks("跟莉奈对分工来着。表还没对完，她就先走了。");
+  }
+  if(own===claims["sheet-draft"]&&earlier===claims["sheet-left"])
+    return speaks("她走以后，我把自己那几项抄在草稿上了。省得下次又说不清。");
+  if(own===claims["sheet-own"])return speaks("写了。"+mioPart+"，我填了这两项。旁边的还是空的。");
+  if(own===claims["sheet-shown"])return speaks("给莉奈看过了。她那栏我没动，得她自己来。");
+  if(own===claims["sheet-return"])return speaks("我以为还得再问她一次呢。结果莉奈先问我，放学能不能把表再带过去。");
+  if(own===claims["sheet-agreed"])return speaks("我跟莉奈约好了。放学后一起把那张表对一遍。");
+  if(sheet&&/负责|那一?栏|写的?是?什么|填的?是?什么|做什么|干什么|怎么分/.test(input))
+    return speaks("她写的是「"+sheet.莉奈+"」。我这边是"+sheet.澪+"。");
+  if(own===claims["work-split-mio"])return speaks("写完啦。她填她的，我填我的，这回一眼就能分清了。");
+  if(own===claims["pact-in-class"])return speaks("用上啦。课上我先看了自己写的「"+mioPart+"」。……看到旁边也有字，才反应过来，图表不用我画了。");
+  if(own===claims["class-pact-held"])return speaks("那张表？一直在用啊。这几次上课，我把自己那栏做完就可以停了。");
+  if(own===claims["class-roster-held"])return speaks("老师核过名单以后，分组都有我了。连着好几次呢。");
+  if(own===claims["class-peer-held"])return speaks("和我换笔记的同学，慢慢也熟了。最近好几次分组，我都没落单。");
+  if(own===claims["book-window"])return speaks("那本要 "+bookPrice+" 元。我正想去看看……买完还得够吃饭才行。");
+  if(own===claims["book-wait"])return speaks("没买。把咱们说好的 "+weekEnvelope+" 元饭钱留出来，就不够了。下次再去看吧。");
+  if(own===claims["book-bought"]&&earlier===claims["book-wait"])return speaks("上回在书店没买的那本？这次我带回来了。");
+  if(own===claims["book-bought"])return speaks("是推理小说。买回来了，还没想好要不要一口气看完。");
+  if(own===claims["book-opened"])return speaks("读了一会儿。你看推理小说，会不会先去翻最后一页？");
+  if(own===claims["book-marked"]){
+    if(/电池|备用电源/.test(input))return speaks("那倒是……我光顾着怀疑按门铃的那个人了。先不翻后面，等我读到那儿。");
+    return speaks("我把问题写在纸条上了。"+bookmarkClue+"……你先猜。");
+  }
+  if(own===claims["lunch-apart"])return speaks("以前我吃完了，千夏还在挑最后那一口。今天一看，旁边都没她了。");
+  if(own===claims["lunch-agreed"])return speaks("约上了。嗯，就是一起坐坐。");
+  if(own===claims["lunch-sat"])return speaks("这回千夏就坐在我对面。以后啊……还没说到那么远。");
+  if(own===claims["lunch-return"])return speaks("你猜这次谁先问的？……千夏。她问午休还坐不坐一起。");
+  if(own===claims["lunch-twice"])return speaks("又坐到一起了。这次是千夏叫的我。下次嘛，碰上了我再问她。");
+  if(own===claims["study-outline"])return speaks(cameToTalk?"这道题我圈起来了。你说，先自己再算一遍，还是拿去问老师？":"有道题卡住了，我在旁边画了个圈。下回翻到就能看见。");
+  if(own===claims["study-interrupted"])return speaks("那页没做完就合上了。圈的地方还在，翻回去倒是不难。");
+  if(own===claims["study-help"])return speaks("我去问老师了。跟着讲的能听懂……等自己再做一遍才知道。");
+  if(own===claims["exam-notice"])return speaks("老师通知要测验了。还好，没说是今天。");
+  if(own===claims["budget-plan"])return speaks(ourIdea?"你说先算饭钱，我真去算了。哪几顿自己做会省一点，我也标了。":"我把下周的伙食开支比了一下，有几顿自己做划算。");
+  if(own===claims["budget-tight"])return speaks(cameToTalk?"我拿着钱算了两遍。要顾着吃饭，想买的东西就得再等等。":"这几天吃饭的钱有点紧。有一顿没怎么好好吃。");
+  if(stage==="missed"&&activity==="理一理下周的饭钱")return speaks("说好要算的，最后连账本都没翻开。还没算。");
+  if(stage==="passed"&&activity==="一起交换读书笔记")return speaks("这回没约成。想给她看的那段，我先留着。");
+  if(stage==="done"&&activity==="一起交换读书笔记"&&own.includes("两回笔记"))return speaks(own);
+  if(stage==="done"&&activity==="一起交换读书笔记"&&own.includes("诗织"))
+    return speaks("换过啦。各自挑一段喜欢的，给对方看。要是你，会挑哪一段？");
+  if(stage==="done"&&ourIdea&&activity==="画画")return speaks("你说留点时间画画，我还真留出来了。……下次想试试只画影子。");
+  if(stage==="stopped"&&activity==="去参加测验")return speaks("去了，没做完。卷子写到一半就停下来了。");
+  if(stage==="agreed"&&ourIdea)return speaks("时间留出来了。不过还没做呢。");
+  if(stage==="changed")return speaks("原来的时间不合适，往后推了一点。还没开始。");
+  if(stage==="passed")return speaks(own+"算啦，这次先不勉强。");
+  if(stage==="missed"&&ourIdea)return speaks("咱们商量的那次没成。"+own);
+  if(stage==="stopped"&&ourIdea)return speaks("我有去试。"+own);
+  if(stage==="done"&&ourIdea)return speaks("这次倒是照咱们说的做到了。"+own);
+  const line=(daysAgo?own.replace(/^今天/,"那天"):own).replace(/([^。！？])$/,"$1。");
+  if(daysAgo&&/今天|刚才|刚刚/.test(input)&&stage)return speaks("我记得的是"+(daysAgo===1?"昨天":"前些天")+"那次。"+line);
+  return speaks(line);
+}

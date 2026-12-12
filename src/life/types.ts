@@ -34,6 +34,7 @@ export type Action = Requirement & {
   interrupt?: false | { resume?: boolean; cost?: Metrics; minMinutes?: number; expiresMin?: number; commitment?: number };
   auto?: {
     window?: Interval; state?: string; minimumResource?: { key: string; minimum: number }; need?: string; base?: number; trait?: string; resourceBelow?: { key: string; value: number; weight: number };
+    keepAfterPurchase?: { state:string; amount:number };
     minimum?: number; localOnly?: boolean; restTime?: { dayStartMinute: number; nightStartMinute: number; dayPenalty: number };
     cooldown?: number; goal?: { id: string; bonus: number }; minimumEnergy?: number; weather?: Weather;
     stateBias?: { state: string; delta: number };

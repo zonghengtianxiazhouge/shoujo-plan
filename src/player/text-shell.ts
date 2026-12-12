@@ -4,6 +4,7 @@ import type { Observation } from "../observation/types.ts";
 import { icon } from "./icons.ts";
 import { createPageHost } from "./page-host.ts";
 import { presetRates, sceneFrame, sceneRoutes, type SceneRoute as Route } from "./scene-frame.ts";
+import { paperDetail } from "./episode-paper.ts";
 import { shotFor } from "../life3d/catalog.ts";
 import type { mountSceneExperience } from "../presentation/scene-experience.ts";
 import type { ObservationCue } from "./observation-live-cue.ts";
@@ -15,7 +16,7 @@ import { createPowerPanel } from "./power-panel.ts";
 import { createDiscoveryView } from "./discovery-view.ts";
 
 export type MountObserver = (page:HTMLElement, heading:HTMLElement, memory:PlayerRuntime["playbackMemory"]) => {
-  update(view:Observation, active:boolean, replied:boolean):void;
+  update(view:Observation, active:boolean, replied:boolean,peer?:string):void;
   reset():void;
   destroy():void;
 };
@@ -33,7 +34,7 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
   let shownCue:string|undefined;
   const reading=createReadingPages(world,()=>view,route=>navigate(route as Route,true),()=>{
     navigate("settings",true);settings.select("saves");el<HTMLInputElement>("load-file").click();
-  });
+  },askAbout);
   const conversation=sceneConversation(world,reading.pages.find(p=>p.id==="observe")!.node,composer,refresh);
   const settings=createSettingsPage(world,()=>view,kind=>{
     if(kind==="load"){
@@ -74,6 +75,17 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
   screenTest.querySelector<HTMLButtonElement>("#try-story-focus")!.onclick=()=>void playTryout("focus");
   screenTest.querySelector<HTMLButtonElement>("#try-story-scene")!.onclick=()=>void playTryout("scene");
   const sceneCue=el<HTMLButtonElement>("scene-live-cue");
+  const episode=el("episode-line"),caption=el("episode-text"),ask=el<HTMLButtonElement>("ask-about-this");
+  let eventAtHand:{id:string;line:string}|undefined;
+  function askAbout(point:{id:string;line:string}){
+    conversation.pointAt(point);
+    showComposer(true,true);
+    refresh();
+  }
+  ask.onclick=()=>{
+    if(eventAtHand&&!episode.hidden&&!ask.hidden&&active==="observe"&&!hudHidden)askAbout(eventAtHand);
+  };
+  const detail=paperDetail();
   sceneCue.onclick=()=>{
     const cue=offeredCue;
     if (!experience || !cue || sceneCue.hidden) return;
@@ -88,7 +100,9 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
       return active==="observe" && !hudHidden && now?.kind==="performance" && now.timelineId===timelineId &&
         ids.length===1 && now.factId===ids[0];
     };
-    void experience.playWorkTable(cue.timelineId,cue.factId,same).then(played=>{
+    const result=paperDetail();
+    result.show(world.witnessedPaper(cue.factId));
+    void experience.playWorkTable(cue.timelineId,cue.factId,same,result.node.hidden?undefined:result.node).then(played=>{
       if(played){shownCue=cue.timelineId+":"+cue.factId;refresh();}
     });
   };
@@ -96,6 +110,7 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
   const host=createPageHost(el("page-host"),sheets,"town",{axis:"y"});
   function showComposer(open:boolean,focus=false) {
     chatOpen=open && active==="observe" && !hudHidden;
+    if(!chatOpen&&!el<HTMLTextAreaElement>("words").value.trim())conversation.pointAt();
     composer.hidden=!chatOpen;root.toggleAttribute("data-chat-open",chatOpen);
     talkToggle.setAttribute("aria-expanded",String(chatOpen));
     talkToggle.title=chatOpen?"收起交流":"和澪说话";
@@ -250,8 +265,17 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
       ? !scene.querySelector("#life-canvas[data-inventory][data-actor-inventory]")
       : shownCue===offeredCue.timelineId+":"+offeredCue.factId);
     if(offeredCue)setText(sceneCue,offeredCue.kind==="focus"?"靠近看":"观看这一幕");
+    const line=world.sceneLine(view,active==="observe"&&!hudHidden&&!privateShot&&!document.hidden&&
+      !root.querySelector("dialog[open]")&&!world.returnReview&&!experience?.active()&&el("reply-preview").hidden&&!world.ended);
+    const container=scene.hasAttribute("data-3d")?root:el("prose").parentElement!;
+    if(episode.parentElement!==container||detail.node.parentElement!==container)container.append(episode,detail.node);
+    episode.hidden=!line||chatOpen&&conversation.pointing;
+    setText(caption,line?.line??"");
+    eventAtHand=line?.point?{id:line.point,line:line.line}:undefined;
+    ask.hidden=!eventAtHand||conversation.pointing||world.busy;
+    detail.show(conversation.paper??line?.paper);
     const run=view.town?.action;
-    observer?.update(view,!world.catchingUp&&!experience?.active(),replyAt!==undefined && !!run && run.segmentStart<=replyAt && replyAt<=view.time);
+    observer?.update(view,!world.catchingUp&&!experience?.active(),replyAt!==undefined && !!run && run.segmentStart<=replyAt && replyAt<=view.time,line?.peer);
   }
   scene.addEventListener("shoujo-observation-performance",refresh);
   root.dataset.page="observe";refresh();world.checkpoint();
