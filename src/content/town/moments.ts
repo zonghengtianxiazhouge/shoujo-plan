@@ -5,7 +5,7 @@ import { bookPrice,weekEnvelope } from "./stock.ts";
 // readings are separate: neither participant inherits the other's explanation.
 export type Thread = "sheet" | "book" | "lunch" | "study" | "money" | "exam" | "school" | "friends"
   | `life:${string}` | `story:${string}`;
-export type Paper = "draft"|"own"|"both"|"bookmark";
+export type Paper = "draft"|"own"|"both"|"bookmark"|"budget";
 export const mioPart="查资料、整理出处";
 export const rinaPart="画图表、排版";
 export const bookmarkClue="停电以后，门铃怎么还会响？";
@@ -46,7 +46,7 @@ export const moments = {
     peer:rina("是我先问的，能不能把那张表再带来一次。和澪约好了。")},
   "book-window":{thread:"book",line:"澪出门往书店走去。那本推理小说标价 "+bookPrice+" 元。",
     own:"我想买的那本推理小说要 "+bookPrice+" 元。正往书店去，还没买。",diary:"那本推理小说要 "+bookPrice+" 元。"},
-  "book-wait":{thread:"book",line:"澪到了书店。这一趟，她没买那本小说。",
+  "book-wait":{thread:"book",paper:"budget",line:"澪到了书店。这一趟，她没买那本小说。",
     own:"我在书店算了一遍，买完就留不够说好的 "+weekEnvelope+" 元饭钱了。这次没买。",diary:"在书店算了一遍。饭钱先留好，书下次再说。"},
   "book-bought": {thread:"book",line:"澪在书店买下了一本小说。",
     own:"我在书店买了本小说。",diary:"买了一本小说。带回去慢慢看。"},

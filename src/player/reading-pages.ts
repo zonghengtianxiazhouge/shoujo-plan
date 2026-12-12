@@ -110,11 +110,11 @@ export function createReadingPages(world:PlayerRuntime,view:()=>Observation,navi
   const diarySheet=element("article","diary-sheet"),diaryDate=element("h3","diary-title"),diaryText=element("div","diary-prose");diaryText.id="diary";
   const diaryRetry=element("button","ui-button","重试");diaryRetry.type="button";diaryRetry.id="diary-retry";diaryRetry.setAttribute("aria-label","重试日记");diaryRetry.hidden=true;
   const diaryNotice=element("p","inline-notice");diaryNotice.setAttribute("role","status");
-  const keepsake=paperDetail();
+  const keepsakes=element("div","diary-keepsakes");
   const dayName=element("span","diary-weekday"),dateline=element("header","diary-dateline");
   dateline.append(diaryDate,dayName);
   const ink=element("div","diary-lines");
-  ink.append(diaryText,keepsake.node,diaryRetry,diaryNotice);
+  ink.append(diaryText,keepsakes,diaryRetry,diaryNotice);
   diarySheet.append(dateline,ink,calendar.pages);
   diaryLayout.append(calendar.index,diarySheet);diary.append(diaryLayout);
   let selectedDate:string|null=null,diaryKey="";
@@ -148,7 +148,8 @@ export function createReadingPages(world:PlayerRuntime,view:()=>Observation,navi
     diarySheet.classList.toggle("is-empty",!entry);
     setText(diaryDate,entry?dateLabel(entry.date):"今日尚未记录");
     setText(diaryText,entry?.text??"");
-    keepsake.show(entry?.complete?world.diaryPaper(entry.date):undefined);
+    const papers=entry?.complete?world.diaryPapers(entry.date):[];
+    keepsakes.replaceChildren(...papers.map(p=>{const slip=paperDetail();slip.show(p);return slip.node;}));
   }
 
   const archive=pageSection("archive");archive.append(pageHeading("档案"));

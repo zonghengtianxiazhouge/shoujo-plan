@@ -97,7 +97,7 @@ export const observeLifeEvents:NonNullable<StoryOptions["activity"]>=(ctx,_life,
     const resumed=recent&&earlier?.phase==="stopped"&&detail(recent)?.serial===f.serial;
     const returned=recent&&earlier&&!earlier.peer&&["missed","stopped"].includes(earlier.phase)&&
       f.phase==="complete"&&ctx.nowMs>recent.at&&ctx.nowMs-recent.at<=7*DAY_MS;
-    const asked=latest(s,a=>a.chain===null&&a.tag==="episode-follow"&&detail(a)?.action===f.action);
+    const asked=latest(s,a=>a.chain===null&&["episode-follow","episode-memo"].includes(a.tag)&&detail(a)?.action===f.action);
     if(f.phase==="complete"&&completedBy[f.action]&&s.facts.some(a=>
       a.at===ctx.nowMs&&a.chain===null&&completedBy[f.action]!.includes(a.tag)))continue;
     if(recent&&!resumed&&!returned&&(!asked||asked.order<recent.order)&&

@@ -33,8 +33,10 @@ export function sceneConversation(world:PlayerRuntime,scene:HTMLElement,footer:H
   let previous:Turns|undefined,known=new Set<string>(),bubbleText="",sending=false,owner="",suppress=false;
   let rendered:Turns|undefined,disabledLast=false;
   let inputIds=new Set<string>(),bubbleSpeaker:"你"|"澪"="澪",bubbleUntil=0;
-  function showBubble(speaker:"你"|"澪",text:string){
+  let paper:ReturnType<PlayerRuntime["replySlip"]>;
+  function showBubble(speaker:"你"|"澪",text:string,id?:string){
     bubbleSpeaker=speaker;bubbleText=text;
+    paper=id?world.replySlip(id):undefined;
     // Only presentation time; never advance simulation or replay old speech on return.
     bubbleUntil=performance.now()+Math.min(16000,Math.max(5500,text.length*155));
     setText(bubble.querySelector("strong")!,speaker);
@@ -155,7 +157,7 @@ export function sceneConversation(world:PlayerRuntime,scene:HTMLElement,footer:H
     if(active&&!log.open&&freshInput?.input)showBubble("你",freshInput.input);
     if(fresh?.reply){
       if(log.open){if(!atBottom())jump.hidden=false;}
-      else{if(active)showBubble("澪",fresh.reply.text);setUnread(true);}
+      else{if(active)showBubble("澪",fresh.reply.text,fresh.id);setUnread(true);}
       if(active)setText(announce,"澪："+fresh.reply.text);
     }
     if(!world.catchingUp&&!document.hidden)suppress=false;
@@ -168,7 +170,7 @@ export function sceneConversation(world:PlayerRuntime,scene:HTMLElement,footer:H
     renderLog(turns);
     return active&&!log.open&&!quiet?fresh?.reply?.at:undefined;
   }
-  return {refresh,reset(){
+  return {refresh,get paper(){return bubble.hidden?undefined:paper;},reset(){
     previous=rendered=undefined;known.clear();inputIds.clear();dismiss();suppress=false;owner="";resend.hidden=true;
     setText(status,"");setText(note,"");setText(announce,"");if(log.open)log.close();nodes.clear();purgeTrace();thread.replaceChildren();jump.hidden=true;
   },suspend(){suppress=true;dismiss();},destroy(){

@@ -259,7 +259,7 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
     if(episode.parentElement!==container||detail.node.parentElement!==container)container.append(episode,detail.node);
     episode.hidden=!line;
     setText(episode,line?.line??"");
-    detail.show(line?.paper);
+    detail.show(conversation.paper??line?.paper);
     const run=view.town?.action;
     observer?.update(view,!world.catchingUp&&!experience?.active(),replyAt!==undefined && !!run && run.segmentStart<=replyAt && replyAt<=view.time,line?.peer);
   }

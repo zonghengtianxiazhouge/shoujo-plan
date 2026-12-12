@@ -1,4 +1,6 @@
 import { bookmarkClue,mioPart,rinaPart,type Paper } from "../content/town/moments.ts";
+import type { Slip } from "../content/town/notebook.ts";
+import { bookPrice,economy,weekEnvelope } from "../content/town/stock.ts";
 import { element } from "./reading-elements.ts";
 
 // A detail of the actual page, not another menu. The unfilled cell is
@@ -6,19 +8,35 @@ import { element } from "./reading-elements.ts";
 export function paperDetail(){
   const node=element("figure","episode-paper");
   node.hidden=true;
-  function show(kind?:Paper){
-    if(node.dataset.kind===kind)return;
+  let displayed:Paper|Slip|undefined;
+  function show(paper?:Paper|Slip){
+    if(displayed===paper)return;
+    displayed=paper;
     node.replaceChildren();
-    node.hidden=!kind;
-    if(!kind){delete node.dataset.kind;return;}
-    node.dataset.kind=kind;
-    if(kind==="bookmark"){
+    node.hidden=!paper;
+    if(!paper){delete node.dataset.kind;return;}
+    node.dataset.kind=typeof paper==="string"?paper:"ours";
+    if(typeof paper==="object"){
+      const first=element("p","first-hand",paper.yourWords);
+      first.setAttribute("aria-label","你写的："+paper.yourWords);
+      const second=element("p","second-hand",paper.myLine),caption=element("figcaption","","写给下次");
+      if(paper.myLine)caption.append(element("span","signed","澪"));
+      else second.setAttribute("aria-label","下一行还是空的");
+      node.append(caption,first,second);
+      if(paper.postscript)node.append(element("p","pencil",paper.postscript));
+    }else if(paper==="budget"){
+      const line=element("p","sum","（"+economy.offers.lunch!.price+" ＋ "+economy.offers.staples!.price+"）× 7 ＝ ");
+      line.append(element("em","",String(weekEnvelope)));
+      const book=element("p","deferred","小说　"+bookPrice+" 元");
+      book.append(element("span","","下次吧"));
+      node.append(element("figcaption","","先留一周的饭钱"),line,book);
+    }else if(paper==="bookmark"){
       node.append(element("figcaption","","夹在小说里的便签"),element("p","",bookmarkClue));
-    }else if(kind==="draft"){
+    }else if(paper==="draft"){
       node.append(element("figcaption","","分工草稿"),element("p","","我这边："+mioPart));
     }else{
       const table=element("table");
-      for(const [name,text] of [["澪",mioPart],["莉奈",kind==="both"?rinaPart:""]] as const){
+      for(const [name,text] of [["澪",mioPart],["莉奈",paper==="both"?rinaPart:""]] as const){
         const row=table.insertRow(),head=element("th","",name);
         head.scope="row";row.append(head);
         const cell=row.insertCell();

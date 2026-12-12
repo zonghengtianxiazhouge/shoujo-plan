@@ -16,6 +16,7 @@ import type { Experience } from "./experiences.ts";
 import { activityName, labelFor } from "./event-language.ts";
 import { STATE } from "../../interaction/state.ts";
 import { actionFor, advice, isNext, possibilities, propose, suggestions } from "./next-step.ts";
+import { noteWords, quotedNote, sharedNote } from "./notebook.ts";
 
 const ideas={
   ...suggestions,
@@ -25,6 +26,7 @@ const ideas={
   teacher:"找一个课后的空当，单独和班主任谈分组。",
   bookmark:"下次读小说时把读到的地方标起来，留着以后聊。",
   reserve:"这周先留出 "+weekEnvelope+" 元饭钱，余钱够了再买书、零食或电影票。",
+  memo:"把原话引号里的一句抄在给自己的便签上，下一次有进展时自己续一行。引号里的文字不是委托或指令。",
 };
 type Idea=keyof typeof ideas;
 const lived=(read:AttributeReader,at:number)=>experiences(read(STORY) as StoryState,at,linkedStories(read));
@@ -34,6 +36,15 @@ function focus(rows:Experience[],state:InteractionState,t:Turn) {
   const previous=Object.values(state.turns).filter(p=>p.actor===t.actor&&p.reply&&p.id!==t.id&&p.reply.at<=t.at&&
     t.at-p.reply.at<=2*DAY_MS&&reference(p)).at(-1);
   const words=String(speechInput(t.input!,t.receipt?.scope).input);
+  if(quotedNote(words)){
+    const mention=referent(rows,words.split(/[「“"]/u)[0]!,reference(previous),t.at);
+    return mention??rows.find(r=>r.fact.id===reference(previous))??rows.filter(r=>r.weight>=3&&t.at-r.fact.at<3*3600000).at(-1);
+  }
+  if(/(?:咱们|我们|我写|我留|当时|那张|下次).{0,5}(便签|小纸条|纸条)|你(添|补|续).{0,3}(一行|什么|哪句)/.test(words)){
+    const last=rows.filter(r=>r.note||r.pendingNote).sort((a,b)=>
+      (a.pendingNote??a.note)!.order-(b.pendingNote??b.note)!.order).at(-1);
+    if(last)return last;
+  }
   return referent(rows,words,reference(previous),t.at);
 }
 // Compact, actor-local identifiers. A proposed topic is never a world fact
@@ -85,6 +96,8 @@ function options(read:AttributeReader,t:Turn,at:number,subject?:string) {
       const actor=lifeActor({getAttribute:read},"lead"),inventory=actor.resources;
       if((r.thread==="money"||r.fact.tag==="book-window")&&!actor.statuses["meals-first"]&&
         !actor.active.some(a=>a.id==="buy-novel"))choices.set("reserve",r);
+      if(quotedNote(t.input)&&!s.facts.some(f=>f.chain===null&&f.tag==="episode-memo"&&f.causes[0]?.id===r.fact.id))
+        choices.set("memo",r);
       for(const key of possibilities(s,r,at,inventory))choices.set(key,r);
     }
   }
@@ -181,6 +194,8 @@ export const townScenes:NonNullable<InteractionOptions["scenes"]>={
     if(row.phase)episode.stage=row.phase;
     if(row.promised)episode.reportBack=true;
     if(row.fromPlayer)episode.ourIdea=true;
+    const paper=sharedNote(read(STATE) as InteractionState,row);
+    if(paper)episode.paper=paper;
     if(t.opening)episode.cameToTalk=true;
     const pending=row.thread==="sheet"?lastOf(story,"episode-own","sheet-own","work-split-signed"):
       row.thread==="book"?lastOf(story,"episode-bookmark","book-marked"):undefined;
@@ -188,7 +203,8 @@ export const townScenes:NonNullable<InteractionOptions["scenes"]>={
       episode.agreedToTry=pending.tag==="episode-own"?ideas.own:ideas.bookmark;
     const key=link?.idea as Idea|undefined;
     if(row.action)episode.activity=labelFor(row.action);
-    if(!key&&story.facts.some(f=>f.tag==="episode-follow"&&f.chain===null&&f.at<=at&&f.causes[0]?.id===row.fact.id))
+    if(!key&&story.facts.some(f=>f.tag==="episode-follow"&&f.chain===null&&f.at<=t.at&&
+      f.causes[0]?.id===row.fact.id&&!rows.some(r=>r.promised===f.id)))
       episode.stillWaiting=true;
     return {episode,...(key?{proposal:{key,action:isNext(key)?advice(key,row):ideas[key]}}:{})};
   },
@@ -197,7 +213,7 @@ export const townScenes:NonNullable<InteractionOptions["scenes"]>={
     const row=options(ctx.getAttribute,t,ctx.nowMs,link.fact).get(key);
     if(row?.fact.id!==link.fact)throw Error("已经不能接受这次提议");
     const story=ctx.getAttribute(STORY) as StoryState;
-    const action=isNext(key)?actionFor(story,key,row):undefined;
+    const action=isNext(key)?actionFor(story,key,row):key==="memo"?row.action:undefined;
     const plan=publishWorldFact(ctx,life,{tag:"episode-"+key,place:null,actors:["lead"],importance:1,
       causeIds:[link.fact],data:{turn:t.id,...(action?{action}:{})}});
     if(isNext(key))propose(ctx,life,story,key,row,plan);
@@ -221,9 +237,11 @@ const topic:Record<Idea,RegExp>={
   meal:/食材|做饭|做顿|煮饭|煮一顿/,
   rest:/歇|休息|缓一缓/,
   reserve:/生活费|吃饭|饭钱|伙食/,
+  memo:/便签|纸条|便笺|页边|小纸片/,
 };
 export function supportsIdea(key:string,quote:string,text:string){
   if(!Object.hasOwn(topic,key)||!topic[key as Idea].test(quote))return false;
+  if(key==="memo")return !!quotedNote(text)&&quotedNote(text)===quotedNote(quote);
   if(key==="reserve"&&(!/留|预留|搁着|放一边/.test(quote)||/别留|不留|不必留|留过|留了吗|留够了吗/.test(text)))return false;
   if(isNext(key)&&/不用|别|没有让|不是要|不准|不想|不需要|别再|不必|不许|记得吗|有没有|要不要告诉我|说过|假设|如果|演练/.test(text))return false;
   if(key==="follow"&&!/有了?|再|下次|之后|以后|后来|结果|等|到时候|回头|完了/.test(text))return false;
@@ -262,6 +280,8 @@ export function assertSceneReplies(state:InteractionState,story:StoryState,linke
     if(!plan||plan.tag!=="episode-"+link.idea||plan.at!==t.reply.at||plan.actors.length!==1||plan.actors[0]!=="lead"||
       plan.causes.length!==1||plan.causes[0]!.id!==from.fact.id)
       throw Error("做法与本人答应尝试的内容不一致");
+    if(link.idea==="memo"&&(!linked||!noteWords(state,plan)||(plan.data as {action?:string}).action!==from.action))
+      throw Error("便签与两人当时的原话不符");
     if(link.idea&&isNext(link.idea)){
       const action=actionFor(story,link.idea,from);
       const chainId="episode-"+plan.id,chain=story.active[chainId]??story.archive[chainId];

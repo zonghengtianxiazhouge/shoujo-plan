@@ -1,7 +1,7 @@
 import { PresentationClock } from "../app/presentation-clock.ts";
 import { observationLiveCue, witnessWorkTable, type WorkTableWitness } from "./observation-live-cue.ts";
 import { completedDiaryDates, offlineReviewBook } from "./offline-review.ts";
-import { liveMoments,publicBeats } from "./town-moments.ts";
+import { diaryPapers,liveMoments,publicBeats,replySlip } from "./town-moments.ts";
 import { playerEntries } from "./archive-presentation.ts";
 import { DAY_MS } from "../core/clock.ts";
 import { initialVirtualTime, OnlineSession, reserveOfflineTarget, resumeCached } from "../app/session.ts";
@@ -553,11 +553,11 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
       if(!formal||suspendedAt!==undefined||offlineTarget!==undefined||view.time!==current.nowMs)return;
       return live(view,visible,monotonic());
     },
-    diaryPaper(date:string){
-      if(!formal)return;
-      const start=Date.parse(date+"T00:00:00Z");
-      const item=publicBeats(current,start,start+DAY_MS-1).filter(b=>b.paper).at(-1);
-      return item?.paper;
+    diaryPapers(date:string){
+      return formal?diaryPapers(current,Date.parse(date+"T00:00:00Z")):[];
+    },
+    replySlip(id:string){
+      if(formal)return replySlip(current,id);
     },
     observationCue(view = observeWorld(current,life())){
       if (!formal || suspendedAt !== undefined || offlineTarget !== undefined || view.time !== current.nowMs) return;

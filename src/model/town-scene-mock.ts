@@ -1,12 +1,14 @@
 import { supportsIdea } from "../content/town/scene-conversation.ts";
 import { claims } from "../content/town/stories.ts";
 import { bookPrice, weekEnvelope } from "../content/town/stock.ts";
+import { quotedNote,type Slip } from "../content/town/notebook.ts";
 import { bookmarkClue,mioPart } from "../content/town/moments.ts";
 import type { ModelInput } from "./language.ts";
 
 // Local mode speaks the same protocol as a provider. It has no access to actors,
 // schedules, private explanations or story flags beyond the prepared request.
 const attempts:[string,RegExp,string][]=[
+  ["memo",/便签|纸条|页边|便笺|小纸片/,"好。我先抄这一句，下面空一行……等有下文了，我来接着写。"],
   ["reserve",/(留|预留).{0,12}(饭钱|伙食|吃饭|生活费)|(饭钱|伙食|吃饭|生活费).{0,8}(留|搁着|放一边)/,
     "嗯。午饭加上晚饭的材料，一周先留 "+weekEnvelope+" 元。剩下的才拿来花。"],
   ["follow",/(有了?|下次|之后|以后|再|等|回头|到时候|后来|进展|结果).{0,22}(告诉我|跟我说|和我说|让我知道|说给我听|跟我讲|和我讲|跟我聊|报个信|来找我)/,
@@ -40,7 +42,8 @@ export function localSceneHearing(data:ModelInput["data"]){
   if(!data.ideas||/^(你)?(别|没|难道|到底|会不会|能不能告诉我)|[吗么呢][？?。]?$|你有没有|你已经|没有让|不是让|不准/.test(quote))return;
   const menu=data.ideas;
   if(typeof menu!=="object")return;
-  const hits=attempts.filter(([key,re])=>Object.hasOwn(menu,key)&&re.test(quote)&&supportsIdea(key,quote,quote));
+  const hits=attempts.filter(([key,re])=>Object.hasOwn(menu,key)&&re.test(quote)&&supportsIdea(key,quote,quote)&&
+    (!quotedNote(quote)||key==="memo"));
   if(hits.length>1&&hits.some(a=>a[0]==="follow"))hits.splice(hits.findIndex(a=>a[0]==="follow"),1);
   if(hits.length===1)return result({items:[{kind:"suggest",quote}],scope:"personal",idea:{key:hits[0]![0],quote}});
 }
@@ -51,12 +54,20 @@ export function localSceneVoice(data:ModelInput["data"]){
     cameToTalk?:boolean;ourIdea?:boolean;reportBack?:boolean;stage?:string;activity?:string;stillWaiting?:boolean;daysAgo:number;
   };
   const input=String(data.input??"");
+  const paper=(data.episode as {paper?:Slip}).paper;
   const speaks=(say:string)=>result({say:reportBack&&cameToTalk?"上回说好要告诉你的。"+say:say,refs:[]});
   const proposal=data.proposal as {key:string}|undefined;
   if(proposal){
-    const takeIdea=!/(必须|照我说的|听我的|就这么定了|不许拒绝|命令你)/.test(input);
+    const request=proposal.key==="memo"?input.split(/[「“"]/u)[0]!:input;
+    const takeIdea=!/(必须|照我说的|听我的|就这么定了|不许拒绝|命令你)/.test(request);
     return result({say:takeIdea?attempts.find(a=>a[0]===proposal.key)![2]:"等一下。怎么就替我定好了？",refs:[],takeIdea});
   }
+  if(paper&&!paper.myLine&&/便签|纸条|续|写的|写了|补了|留的/.test(input))
+    return speaks("第一行是「"+paper.yourWords+"」。下面还空着呢，等我有进展再写。");
+  if(paper?.postscript&&(cameToTalk||/便签|纸条|那道题|后来|结果|自己算/.test(input)))
+    return speaks("你猜我拿什么盖住解法的？就你那张「"+paper.yourWords+"」。我自己算了一遍，找到卡住的地方了。");
+  if(paper?.myLine&&(cameToTalk||/便签|纸条|续|写的|写了|补了|留的/.test(input)))
+    return speaks("你写的是「"+paper.yourWords+"」。我在下面添了句：「"+paper.myLine+"」");
   if(stillWaiting&&/后来|下文|结果|进展|消息|怎么样|变化/.test(input))return speaks("还没呢。有下文我会告诉你的。");
   if(agreedToTry?.includes("莉奈")&&!input)return speaks("刚才说的那一栏，还是留给莉奈自己写吧。");
   if(agreedToTry?.includes("莉奈")&&/写|填|分工表|那张表|试了吗/.test(input))return speaks("我记着呢。等我坐下来写，就先填自己那一栏。");

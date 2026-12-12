@@ -28,6 +28,9 @@ async function save(e:SimulationEngine,name:string) {
   assert.ok(moment(e,"sheet-own")&&!moment(e,"sheet-shown"));
   await save(e,"02 留空的那一栏（次日示例）");
   await until(at(17,8,21));assert.ok(moment(e,"sheet-shown"));
+  await until(at(17,11,55));assert.ok(!moment(e,"sheet-return"));
+  await save(e,"11 莉奈的空栏（午间）");
+  await until(at(17,12,10));assert.ok(moment(e,"sheet-return"));
   s.close();
 
   const later=bindMioSession(recheck,town);
@@ -53,5 +56,33 @@ async function save(e:SimulationEngine,name:string) {
   assert.ok(moment(e,"lunch-agreed")&&!moment(e,"lunch-sat"));
   await save(e,"05 重新坐在一起的午餐（次日示例）");
   await until(at(17,13,10));assert.ok(moment(e,"lunch-sat"));
+  await until(at(17,15,55));assert.ok(!moment(e,"lunch-return"));
+  await save(e,"12 千夏放学时（午餐之后）");
+  await until(at(17,16,10));assert.ok(moment(e,"lunch-return"));
+  s.close();
+}
+{
+  const e=town.start(20261206,true),s=bindMioSession(e,town);
+  const until=(to:number)=>s.advance(to-e.nowMs);
+  await until(at(7,17,30));assert.ok(!moment(e,"study-outline"));
+  await save(e,"07 作业本上那个圈");
+  await until(at(7,17,40));assert.ok(moment(e,"study-outline"));
+  await s.say("那道题怎么了？");
+  await s.say("给下次留张便签，写上「别急着翻答案」吧。");
+  await s.say("明天带着那道题去问老师吧。");
+  assert.ok(moment(e,"episode-memo")&&moment(e,"episode-tutor"));
+  await until(at(8,16,58));assert.ok(!moment(e,"study-help"));
+  await save(e,"08 便签的第二行（答疑快结束了）");
+  await until(at(8,17,10));assert.ok(moment(e,"study-help"));
+  await until(at(8,18,20));assert.ok(!moment(e,"study-retried"));
+  await save(e,"09 她自己想的办法（傍晚）");
+  await until(at(8,18,30));assert.ok(moment(e,"study-retried"));
+  s.close();
+}
+{
+  const e=town.start(20261206,true),s=bindMioSession(e,town);
+  await s.advance(at(7,18,20)-e.nowMs);
+  assert.ok(moment(e,"book-window")&&!moment(e,"book-bought"));
+  await save(e,"10 还没进书店（买书之前）");
   s.close();
 }

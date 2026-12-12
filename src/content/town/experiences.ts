@@ -14,7 +14,7 @@ import { factById, meeting } from "./event-flow.ts";
 export type Experience={
   fact:NarrativeFact; thread:Thread; own:string; weight:number; label:string;
   line?:string; paper?:Paper; action?:string; phase?:Phase; decision?:string;
-  fromPlayer?:string; promised?:string; missing?:string;
+  fromPlayer?:string; promised?:string; missing?:string; note?:NarrativeFact; pendingNote?:NarrativeFact; usedNote?:Experience;
 };
 const topics=new Map<string,Thread>();
 for(const [thread,keys] of Object.entries({
@@ -115,10 +115,19 @@ function experience(s:StoryState,f:NarrativeFact,o:Observation,linked:boolean):E
 
 // A follow-up is about the particular undertaking, not any event involving
 // the same student. An interruption cannot be "resolved" by an unrelated meal.
-export function develops(prior:Experience,next:Experience){
+export function develops(prior:Experience,next:Experience,s:StoryState){
   if(prior.fact.order>=next.fact.order||next.thread!==prior.thread)return false;
   if(next.phase==="changed"||next.phase==="agreed"||next.phase==="passed")return false;
-  if(prior.decision&&next.decision)return prior.decision===next.decision;
+  if(next.fact.causes.some(c=>c.id===prior.fact.id))return true;
+  if(prior.decision&&next.decision){
+    if(prior.decision===next.decision)return true;
+    // A second invitation has its own decision. Only the specific reattempt
+    // that she agreed to can close a promise about the missed one.
+    const chain=factById(s,next.decision)?.chain;
+    if(!chain?.startsWith("episode-f-"))return false;
+    const retry=factById(s,chain.slice(8));
+    return retry?.tag==="episode-again"&&retry.causes[0]?.id===prior.fact.id;
+  }
   if(prior.action&&next.action)return prior.action===next.action;
   return next.weight>1&&next.label!==prior.label;
 }
@@ -164,9 +173,13 @@ export function experiences(s:StoryState,at:number,linked=true):Experience[]{
     if(f.at>at||f.chain!==null||!f.tag.startsWith("episode-"))continue;
     const prior=index.get(f.causes[0]?.id??"");
     if(!prior)continue;
-    if(f.tag==="episode-follow"){
-      const next=rows.find(r=>r.fact.order>f.order&&develops(prior,r));
-      if(next){next.promised=f.id;next.weight+=6;}
+    if(f.tag==="episode-follow"||f.tag==="episode-memo"){
+      const next=rows.find(r=>r.fact.order>f.order&&develops(prior,r,s));
+      if(next){
+        if(f.tag==="episode-follow")next.promised=f.id;
+        else next.note=f;
+        next.weight+=6;
+      }else if(f.tag==="episode-memo")prior.pendingNote=f;
       continue;
     }
     for(const r of rows){
@@ -176,6 +189,13 @@ export function experiences(s:StoryState,at:number,linked=true):Experience[]{
         r.fromPlayer=f.id;r.weight+=r.phase==="agreed"||r.phase==="changed"?1:4;
       }
     }
+  }
+  // She can physically use that page only after adding the line about
+  // covering the solution, and only on the exercise this lesson led to.
+  for(const r of rows){
+    if(r.label!=="study-retried"||r.note)continue;
+    const earlier=r.fact.causes.map(c=>index.get(c.id)).find(a=>a?.label==="study-help"&&a.note);
+    if(earlier?.note){r.note=earlier.note;r.usedNote=earlier;r.weight+=3;}
   }
   return rows;
 }
@@ -194,7 +214,7 @@ export function nextConversation(rows:Experience[],state:InteractionState,at:num
   const repeated=new Set(rows.filter(r=>recent.has(r.fact.id)).map(r=>r.label));
   let best=0,pick:Experience|undefined;
   for(const r of rows){
-    if(known.has(r.fact.id)||!r.weight||r.fact.kind==="history"||repeated.has(r.label)&&!r.promised&&!r.fromPlayer)continue;
+    if(known.has(r.fact.id)||!r.weight||r.fact.kind==="history"||repeated.has(r.label)&&!r.promised&&!r.fromPlayer&&!r.note)continue;
     if(rows.some(n=>n.fact.order>r.fact.order&&(r.decision?n.decision===r.decision:
       n.thread===r.thread&&n.weight>1&&n.phase!=="tried"&&n.fact.tag!=="campus-incident")))continue;
     const age=(at-r.fact.at)/DAY_MS;

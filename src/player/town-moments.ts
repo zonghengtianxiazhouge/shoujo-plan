@@ -1,7 +1,10 @@
 import type { SimulationEngine } from "../core/engine.ts";
+import { DAY_MS } from "../core/clock.ts";
 import type { HistoryEntry } from "../core/world.ts";
 import type { Thread,Paper } from "../content/town/moments.ts";
-import { experiences } from "../content/town/experiences.ts";
+import { experiences,reference } from "../content/town/experiences.ts";
+import { noteWords, sharedNote, type Slip } from "../content/town/notebook.ts";
+import { interactionView } from "../interaction/state.ts";
 import { townStats } from "../content/town/simulation.ts";
 import { storyView } from "../story/runtime.ts";
 import type { Observation } from "../observation/types.ts";
@@ -9,14 +12,15 @@ import { archiveFactTitle } from "./town-evidence.ts";
 
 const facts=new Set(["story.fact"]);
 export type Beat={at:number;tag:string;thread:Thread;line:string;archive:string;paper?:Paper;weight?:number;decision?:string;phase?:string};
-type LiveLine=Pick<Beat,"line"|"paper">&{peer?:string};
-function decode(engine:SimulationEngine,entries:HistoryEntry[]):Beat[]{
+type LiveLine={line:string;paper?:Paper|Slip;peer?:string};
+type SceneBeat=Beat&{slip?:Slip};
+function decode(engine:SimulationEngine,entries:HistoryEntry[],privateView=false):SceneBeat[]{
   if(!entries.length)return [];
   const edition=townStats(engine).storyEdition;
   if(!edition)return [];
   const story=storyView(engine);
   const index=new Map(experiences(story,engine.nowMs,edition===2).map(r=>[r.fact.id,r]));
-  const result:Beat[]=[];
+  const result:SceneBeat[]=[];
   for(const e of entries){
     const p=e.payload;
     if(e.kind!=="note"||!p||typeof p!=="object"||Array.isArray(p)||typeof p.id!=="string")continue;
@@ -25,27 +29,67 @@ function decode(engine:SimulationEngine,entries:HistoryEntry[]):Beat[]{
     const moment=index.get(f.id);
     if(!moment?.line||moment.weight<1||(edition===2&&moment.weight<2))continue;
     const {thread,line,paper,decision,phase,weight}=moment;
-    result.push({at:f.at,tag:f.tag,thread,line,archive:archiveFactTitle(f,line)!,
+    const slip=privateView&&moment.note?sharedNote(interactionView(engine),moment):undefined;
+    result.push({at:f.at,tag:f.tag,thread,line,archive:archiveFactTitle(f,line)!,...(slip?{slip}:{}),
       ...(paper?{paper}:{}),...(decision?{decision}:{}),...(phase?{phase}:{}),...(edition===2?{weight}:{})});
   }
   return result;
 }
-export const publicBeats=(engine:SimulationEngine,from:number,to:number)=>decode(engine,engine.historyBetween(from,to,facts));
+export const publicBeats=(engine:SimulationEngine,from:number,to:number):Beat[]=>decode(engine,engine.historyBetween(from,to,facts));
+
+// These handwritten words belong only in the player's conversation and on
+// the right page. The shared history and return summaries get publicBeats.
+export function replySlip(engine:SimulationEngine,turnId:string):Slip|undefined{
+  if(townStats(engine).storyEdition!==2)return;
+  const state=interactionView(engine),t=state.turns[turnId],id=reference(t);
+  if(!t?.reply||!id||t.actor!=="lead")return;
+  const story=storyView(engine);
+  if(t.receipt?.scene?.idea==="memo"&&t.reply.takeIdea){
+    const plan=story.facts.find(f=>f.chain===null&&f.tag==="episode-memo"&&(f.data as {turn:string}).turn===turnId);
+    const yourWords=noteWords(state,plan);
+    if(yourWords)return {yourWords};
+  }
+  const r=experiences(story,t.at).find(a=>a.fact.id===id);
+  if((r?.note||r?.pendingNote)&&!t.receipt?.scene?.idea)return sharedNote(state,r);
+}
+export function diaryPapers(engine:SimulationEngine,start:number):(Paper|Slip)[]{
+  const edition=townStats(engine).storyEdition;
+  if(!edition)return [];
+  const end=Math.min(engine.nowMs,start+DAY_MS-1),story=storyView(engine);
+  const keepsakes=new Map<string,Paper|Slip>();
+  if(edition===2){
+    const state=interactionView(engine);
+    for(const f of story.facts){
+      if(f.at<start||f.at>end||f.tag!=="episode-memo")continue;
+      const yourWords=noteWords(state,f);
+      if(yourWords)keepsakes.set(f.id,{yourWords});
+    }
+  }
+  for(const r of experiences(story,end,edition===2)){
+    if(r.fact.at<start)continue;
+    if(r.paper)keepsakes.set(r.paper==="budget"?"budget":r.thread,r.paper);
+    if(r.note){
+      const slip=sharedNote(interactionView(engine),r);
+      if(slip)keepsakes.set(r.note.id,slip);
+    }
+  }
+  return [...keepsakes.values()];
+}
 
 /** Only a visible crossing can introduce a caption. Pausing, loading a
  * timeline, reopening the HUD or returning from sleep cannot replay the result. */
 export function liveMoments(engine:SimulationEngine) {
   let time=engine.nowMs,revision=engine.historySize;
   let skips=engine.historyBetween(time,time,facts).length;
-  let line:Beat|undefined,expires=0;
+  let line:SceneBeat|undefined,expires=0;
   return (view:Observation,visible:boolean,wall:number):LiveLine|undefined=>{
-    let next:Beat|undefined;
+    let next:SceneBeat|undefined;
     const now=view.time;
     if(engine.historySize!==revision){
       const rows=engine.historyBetween(time,now,facts);
       if(visible){
         const recent=rows.slice(skips).filter(row=>now-row.atMs<=20*60000);
-        next=decode(engine,recent).sort((a,b)=>(a.weight??1)-(b.weight??1)).at(-1);
+        next=decode(engine,recent,true).sort((a,b)=>(a.weight??1)-(b.weight??1)).at(-1);
       }
       skips=rows.filter(row=>row.atMs===now).length;
       revision=engine.historySize;
@@ -60,7 +104,7 @@ export function liveMoments(engine:SimulationEngine) {
       if(a?.id==="lunch-seat"&&together("chinatsu"))return {line:"午休的食堂里，千夏坐在澪对面。"};
     }
     if(line&&wall<expires&&now-line.at<35*60000)return {
-      line:line.line,...(line.paper?{paper:line.paper}:{}),
+      line:line.line,...(line.slip||line.paper?{paper:line.slip??line.paper}:{}),
       ...(line.tag==="sheet-shown"&&m?.location==="classroom"&&m.present.some(p=>p.id==="rina")?{peer:"rina"}:{})};
   };
 }
