@@ -32,6 +32,8 @@ export const activityName=(id:string)=>Object.hasOwn(life.actions,id)?life.actio
 // or something the player can surveil. Ordinary passing time stays quiet.
 export const narratable=(id:string)=>!!activityName(id)&&!["walk","idle","sleep","wash","shower","drink"].includes(id)
   &&life.actions[id]!.facility!=="bath";
+export const repeatable=(id:string)=>narratable(id)&&!life.actions[id]!.purchase&&!life.actions[id]!.transfer;
+export const missingFor=(id:string,item:string)=>Object.hasOwn(life.actions[id]?.requires??{},item)?life.economy!.items[item]?.label:undefined;
 
 const words:Record<string,[string,string]>={
   "make-budget":["理一理下周的饭钱","把下周吃饭的钱算过一遍了。"],
@@ -46,7 +48,7 @@ const words:Record<string,[string,string]>={
   "cook":["做饭","做了一顿饭。"],"cook-fresh":["做饭","用新鲜食材做了一顿饭。"],
   "read":["读小说","又读了几页推理小说。"],
   "sketch":["画画","在速写本上添了几笔。"],
-  "listen-music":["听音乐","摘下了耳机，听完了这一段。"],
+  "listen-music":["听音乐","戴着耳机听完了一段音乐。"],
   "listen-rain":["听雨","在窗边听了会儿雨。"],
   "balcony-view":["去阳台看看","在阳台上看了会儿天色。"],
   "riverside":["去河边走走","沿河岸慢慢走了一段。"],
@@ -74,6 +76,8 @@ export function wording(action:string,phase:Phase,peer?:string):Wording {
       if(phase==="stopped")return me+"算了几笔饭钱，还没算完就停下来了。";
     }
     if(action==="school-exam"&&phase==="stopped")return me+"参加了测验，卷子没做完就停下了。";
+    if(action==="sketch"&&phase==="stopped")return me+"画到一半，先把笔搁下了。";
+    if(action==="read"&&phase==="stopped")return me+"读到一半就合上了小说。";
     switch(phase){
       case "agreed":return me+who+(who?"约好了，":"留了时间，打算")+verb+"。";
       case "passed":return who?me+who+"没能约好"+verb+"。":me+"这次没定下来要不要"+verb+"。";

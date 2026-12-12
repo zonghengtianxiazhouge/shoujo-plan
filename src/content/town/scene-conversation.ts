@@ -13,8 +13,11 @@ import type { Thread } from "./moments.ts";
 import { experiences, nextConversation, reference } from "./experiences.ts";
 import type { Experience } from "./experiences.ts";
 import { activityName, labelFor } from "./event-language.ts";
+import { STATE } from "../../interaction/state.ts";
+import { actionFor, advice, isNext, possibilities, propose, suggestions } from "./next-step.ts";
 
 const ideas={
+  ...suggestions,
   own:"先填自己负责的部分，把莉奈那一栏留给她自己。",
   recheck:"再问问莉奈，能否另找一个放学时间一起核对。",
   seat:"问问千夏，愿不愿意找个午休一起坐坐。",
@@ -25,7 +28,35 @@ type Idea=keyof typeof ideas;
 const lived=(read:AttributeReader,at:number)=>experiences(read(STORY) as StoryState,at,linkedStories(read));
 const current=(rows:Experience[],thread:Thread)=>rows.filter(r=>r.thread===thread&&r.phase!=="tried").at(-1)
   ??rows.filter(r=>r.thread===thread).at(-1);
-function options(read:AttributeReader,t:Turn,at:number) {
+function focus(rows:Experience[],state:InteractionState,t:Turn) {
+  const previous=Object.values(state.turns).filter(p=>p.actor===t.actor&&p.reply&&p.id!==t.id&&p.reply.at<=t.at&&
+    t.at-p.reply.at<=2*DAY_MS&&reference(p)).at(-1);
+  const words=String(speechInput(t.input!,t.receipt?.scope).input);
+  return referent(rows,words,reference(previous),t.at);
+}
+// Compact, actor-local identifiers. A proposed topic is never a world fact
+// reference, nor permission to find more evidence on behalf of the model.
+const topicKey=(story:StoryState,actor:string,fact:string)=>"s"+story.observations
+  .filter(o=>o.observer===actor&&o.channel!=="told").findIndex(o=>o.fact===fact);
+function subjects(read:AttributeReader,state:InteractionState,t:Turn){
+  const result=new Map<string,Experience>();
+  if(!t.input||t.actor!=="lead"||t.choice||!linkedStories(read))return result;
+  const rows=lived(read,t.at),hit=focus(rows,state,t);
+  const story=read(STORY) as StoryState;
+  const chosen=new Set<Thread>();
+  const add=(r:Experience)=>{
+    if(chosen.has(r.thread))return;
+    chosen.add(r.thread);
+    result.set(topicKey(story,t.actor,r.fact.id),r);
+  };
+  if(hit)add(hit);
+  for(let i=rows.length-1;i>=0&&result.size<4;i--){
+    const r=rows[i]!;
+    if(r.weight>=3&&t.at-r.fact.at<5*DAY_MS)add(r);
+  }
+  return result;
+}
+function options(read:AttributeReader,t:Turn,at:number,subject?:string) {
   const choices=new Map<Idea,Experience>();
   if(t.actor!=="lead"||!t.input||t.choice||!storyEnabled(read))return choices;
   const s=read(STORY) as StoryState, rows=lived(read,Math.min(at,t.at));
@@ -46,6 +77,13 @@ function options(read:AttributeReader,t:Turn,at:number) {
   }
   if(lunch&&canInvite(s,"seat")&&["lunch-apart","friend-heard"].includes(lunch.fact.tag))add("seat",lunch);
   if(book&&!lastOf(s,"book-marked")&&(lifeActor({getAttribute:read},"lead").resources.novel??0)>0)add("bookmark",book);
+  if(linkedStories(read)){
+    const r=subject?rows.find(r=>r.fact.id===subject):focus(rows,read(STATE) as InteractionState,t);
+    if(r){
+      const inventory=lifeActor({getAttribute:read},"lead").resources;
+      for(const key of possibilities(s,r,at,inventory))choices.set(key,r);
+    }
+  }
   return choices;
 }
 
@@ -56,11 +94,13 @@ function referent(rows:Experience[],words:string,previous:string|undefined,at:nu
   if(/考试|考卷|测验|小测|试卷/.test(words))return recent("exam");
   if(/检查校舍|校舍|停课|取消了课/.test(words))return recent("school");
   if(/生活费|伙食费?|开支|省钱|手头|饭钱|记账|账本|预算|给家里|食材|买菜|做饭|煮饭|便当/.test(words))return recent("money");
-  if(/复习|功课|补习|补课|落下的课|成绩|作业本|那道题|习题|练习册|补笔记|答疑/.test(words))return recent("study");
+  if(/复习|功课|补习|补课|落下的课|成绩|作业本|[那这]道?题|习题|练习册|补笔记|笔记.{0,3}补|答疑|去问老师|课本/.test(words))return recent("study");
   if(/交换.{0,2}笔记|诗织|读书笔记/.test(words))return recent("friends");
   if(/速写|画画|画了|画的|素描/.test(words))return recent("life:sketch");
   if(/听.{0,4}歌|耳机|音乐/.test(words))return recent("life:listen-music");
   if(/雨声|听雨/.test(words))return recent("life:listen-rain");
+  if(/天气|变天|下雨/.test(words))return recent("life:weather");
+  if(/开门|关门|营业/.test(words))return recent("life:venue");
   if(/河边|河岸/.test(words))return recent("life:riverside");
   if(/跑步|慢跑/.test(words))return rows.filter(r=>r.action==="park-run"||r.action==="track").at(-1);
   if(/图书馆/.test(words))return rows.filter(r=>r.action==="library-read"||r.action==="library-study").at(-1);
@@ -78,6 +118,12 @@ function referent(rows:Experience[],words:string,previous:string|undefined,at:nu
   if(/今天.{0,3}(发生|怎么样)|有什么事|发生什么|最近.{0,3}(还好|怎么样|有什么)/.test(words)){
     return rows.filter(r=>at-r.fact.at<=2*DAY_MS&&r.weight>1).sort((a,b)=>a.weight-b.weight).at(-1);
   }
+  if(/^(?:那[就你]?|你|你就|以后|到时候|要不|这件事|那件事|到时|下次|记得|回头|等|好[呀啊的]?[,，]?)?(?:有了?.{0,3}(消息|下文|进展|变化|结果|新动静)|再告诉我|跟我说一声|改天再|再试一次|换个时间|没成也|先歇|先休息)|^(?:今天|今晚|回家|要不|你).{0,4}(?:歇一会|休息|缓一缓)/.test(words)){
+    const prior=rows.find(r=>r.fact.id===previous);
+    if(prior)return prior;
+    const fresh=rows.filter(r=>r.weight>=2&&at-r.fact.at<3*3600000);
+    return fresh.at(-1);
+  }
   if(/^(这件|有了|下回|下次|再试|回头|有消息|有进展|有下文|记得|那|然后|后来|结果|她呢|怎么办|怎么样|再后来|之后|所以|还没|要不|先写|咱们练|我陪你练|我们练|你还好|现在呢|还好吗|你会试|试了吗|还记得吗)/.test(words)){
     const prior=rows.find(r=>r.fact.id===previous);
     if(prior)return rows.filter(r=>r.thread===prior.thread&&r.fact.order>=prior.fact.order&&(!r.action||!prior.action||r.action===prior.action)).at(-1);
@@ -87,24 +133,30 @@ function referent(rows:Experience[],words:string,previous:string|undefined,at:nu
 }
 
 export const townScenes:NonNullable<InteractionOptions["scenes"]>={
+  topicKey,
   opening(read,state,actor,at){
     if(actor!=="lead"||!linkedStories(read))return;
     return nextConversation(lived(read,at),state,at)?.fact.id??false;
   },
   menu(read,t,at){
-    return Object.fromEntries([...options(read,t,at).keys()].map(key=>[key,ideas[key]]));
+    const choices=options(read,t,at);
+    return Object.fromEntries([...choices].map(([key,r])=>[key,isNext(key)?advice(key,r):ideas[key]]));
   },
-  link(ctx,state,t,idea){
+  topics(read,state,t){
+    const menu=subjects(read,state,t);
+    if(menu.size)return Object.fromEntries([...menu].map(([key,r])=>[key,r.own]));
+  },
+  link(ctx,state,t,idea,about){
     if(t.actor!=="lead"||t.choice||!t.input||t.receipt?.scope==="outside"||t.receipt?.chain||
       !storyEnabled(ctx.getAttribute))return;
+    const subject=about?subjects(ctx.getAttribute,state,t).get(about):undefined;
+    if(about&&!subject)return;
     if(idea){
-      const match=options(ctx.getAttribute,t,ctx.nowMs).get(idea.key as Idea);
-      if(!match||!supportsIdea(idea.key,idea.quote,t.input))return;
+      const match=options(ctx.getAttribute,t,ctx.nowMs,subject?.fact.id).get(idea.key as Idea);
+      if(!match||subject&&subject.fact.id!==match.fact.id||!supportsIdea(idea.key,idea.quote,t.input))return;
       return {fact:match.fact.id,idea:idea.key};
     }
-    const previous=Object.values(state.turns).filter(p=>p.actor===t.actor&&p.reply&&p.reply.at<=t.at&&t.at-p.reply.at<6*3600000).at(-1);
-    const words=String(speechInput(t.input,t.receipt?.scope).input);
-    const hit=referent(lived(ctx.getAttribute,t.at),words,reference(previous),t.at);
+    const hit=subject??focus(lived(ctx.getAttribute,t.at),state,t);
     if(hit)return {fact:hit.fact.id};
   },
   view(read,t,at){
@@ -128,13 +180,20 @@ export const townScenes:NonNullable<InteractionOptions["scenes"]>={
     if(pending&&pending.at<=at&&pending.tag.startsWith("episode-"))
       episode.agreedToTry=pending.tag==="episode-own"?ideas.own:ideas.bookmark;
     const key=link?.idea as Idea|undefined;
-    return {episode,...(key?{proposal:{key,action:ideas[key]}}:{})};
+    if(row.action)episode.activity=labelFor(row.action);
+    if(!key&&story.facts.some(f=>f.tag==="episode-follow"&&f.chain===null&&f.at<=at&&f.causes[0]?.id===row.fact.id))
+      episode.stillWaiting=true;
+    return {episode,...(key?{proposal:{key,action:isNext(key)?advice(key,row):ideas[key]}}:{})};
   },
   adopt(ctx,life,t){
     const link=t.receipt!.scene!,key=link.idea as Idea;
-    if(options(ctx.getAttribute,t,ctx.nowMs).get(key)?.fact.id!==link.fact)throw Error("已经不能接受这次提议");
+    const row=options(ctx.getAttribute,t,ctx.nowMs,link.fact).get(key);
+    if(row?.fact.id!==link.fact)throw Error("已经不能接受这次提议");
+    const story=ctx.getAttribute(STORY) as StoryState;
+    const action=isNext(key)?actionFor(story,key,row):undefined;
     const plan=publishWorldFact(ctx,life,{tag:"episode-"+key,place:null,actors:["lead"],importance:1,
-      causeIds:[link.fact],data:{turn:t.id}});
+      causeIds:[link.fact],data:{turn:t.id,...(action?{action}:{})}});
+    if(isNext(key))propose(ctx,life,story,key,row,plan);
     if(key==="teacher"||key==="seat"||key==="recheck")inviteAgain(ctx,life,key,plan.id);
   },
 };
@@ -146,9 +205,19 @@ const topic:Record<Idea,RegExp>={
   recheck:/莉奈|她|核对|分工/,
   teacher:/班主任|老师/,
   seat:/千夏|午饭|午休|午餐|食堂/,
+  follow:/告诉我|跟我说|和我说|让我知道|说给我听|跟我讲|和我讲|跟我聊|报个信|来找我/,
+  again:/再|另|改天|换个|重来|重约|挪到|重新/,
+  review:/笔记|复习|功课|作业|补一补|课本|练习册/,
+  tutor:/问|请教|答疑|补习|补课|找老师/,
+  count:/饭钱|开支|吃饭|伙食|预算|生活费|记账|算账/,
+  meal:/食材|做饭|做顿|煮饭|煮一顿/,
+  rest:/歇|休息|缓一缓/,
 };
 export function supportsIdea(key:string,quote:string,text:string){
   if(!Object.hasOwn(topic,key)||!topic[key as Idea].test(quote))return false;
+  if(isNext(key)&&/不用|别|没有让|不是要|不准|不想|不需要|别再|不必|不许|记得吗|有没有|要不要告诉我|说过|假设|如果|演练/.test(text))return false;
+  if(key==="follow"&&!/有了?|再|下次|之后|以后|后来|结果|等|到时候|回头|完了/.test(text))return false;
+  if(key==="again"&&!/再试|再去|再来|再做|再约|再听|再算|改天|换个时间|再找|另找|重约|重新/.test(text))return false;
   if(key==="own"&&/作文|作业|日记|小说|信封|申请书/.test(quote)&&!/分工|那栏|那一栏|表格/.test(quote))return false;
   // “别替她填” limits a positive suggestion to one's own column; it isn't
   // a refusal to write one's own part. It cannot be the sole instruction.
@@ -176,13 +245,20 @@ export function assertSceneReplies(state:InteractionState,story:StoryState,linke
     const link=t.receipt?.scene;
     if(!link)continue;
     const from=seen.get(link.fact);
-    if(!from||from.fact.at>t.at||t.actor!=="lead"||link.idea&&!Object.hasOwn(ideas,link.idea))
+    if(!from||from.fact.at>t.at||t.actor!=="lead"||link.idea&&(!Object.hasOwn(ideas,link.idea)||!linked&&isNext(link.idea)))
       throw Error("来话引用了不属于当时的经历");
     if(!t.reply?.takeIdea)continue;
     const plan=plans.get(t.id);
     if(!plan||plan.tag!=="episode-"+link.idea||plan.at!==t.reply.at||plan.actors.length!==1||plan.actors[0]!=="lead"||
       plan.causes.length!==1||plan.causes[0]!.id!==from.fact.id)
       throw Error("做法与本人答应尝试的内容不一致");
+    if(link.idea&&isNext(link.idea)){
+      const action=actionFor(story,link.idea,from);
+      const chainId="episode-"+plan.id,chain=story.active[chainId]??story.archive[chainId];
+      if(action!==(plan.data as {action?:string}).action|| (link.idea==="follow"?!!chain:
+        !chain||story.definitions[chain.definition+"@"+chain.version]?.nodes.ask?.offer?.action!==action))
+        throw Error("商量过的做法没有对应的真实安排");
+    }
     plans.delete(t.id);
   }
   if(plans.size)throw Error("存在未经本人同意的做法");

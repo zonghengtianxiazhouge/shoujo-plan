@@ -5,7 +5,7 @@ import type { NarrativeFact, Observation, StoryState } from "../../story/types.t
 import { claims } from "./stories.ts";
 import { publicMoment } from "./moments.ts";
 import type { Paper, Thread } from "./moments.ts";
-import { activityWords, encounters, plannerActivities, proposedWords, readingWords, wording } from "./event-language.ts";
+import { activityWords, encounters, labelFor, missingFor, plannerActivities, proposedWords, readingWords, wording } from "./event-language.ts";
 import type { Phase } from "./event-language.ts";
 import { factById, meeting } from "./event-flow.ts";
 
@@ -14,7 +14,7 @@ import { factById, meeting } from "./event-flow.ts";
 export type Experience={
   fact:NarrativeFact; thread:Thread; own:string; weight:number; label:string;
   line?:string; paper?:Paper; action?:string; phase?:Phase; decision?:string;
-  fromPlayer?:string; promised?:string;
+  fromPlayer?:string; promised?:string; missing?:string;
 };
 const topics=new Map<string,Thread>();
 for(const [thread,keys] of Object.entries({
@@ -69,7 +69,24 @@ function experience(s:StoryState,f:NarrativeFact,o:Observation,linked:boolean):E
     const {phase,action}=activity, d=data(f)?.decision;
     const weight=phase==="tried"?(hardToMiss.has(action)?3:0):phase==="changed"?2:
       typeof d==="string"?(phase==="agreed"?4:6):hardToMiss.has(action)?4:1;
-    return {fact:f,label,weight,...activity,...(typeof d==="string"?{decision:d}:{})};
+    const result:Experience={fact:f,label,weight,...activity,...(typeof d==="string"?{decision:d}:{})};
+    if(phase==="missed"&&f.causes.length===1){
+      const source=factById(s,f.causes[0]!.id);
+      const reasons=source&&data(source)?.reasons;
+      const reason=Array.isArray(reasons)&&reasons[0];
+      const key=typeof reason==="string"&&/^lead:needs-item:([a-z-]+)$/.exec(reason)?.[1];
+      const item=key&&missingFor(action,key);
+      if(item&&key){
+        result.missing=key;
+        result.own="我手边没有"+item+"，没能"+labelFor(action)+"。";
+        result.line="澪没能按原来的打算"+labelFor(action)+"。";
+      }
+    }
+    return result;
+  }
+  if(f.kind==="intervention"&&o.channel==="witnessed"&&f.tag===label&&f.place){
+    if(label==="divine-weather")return {fact:f,label,thread:"life:weather",own:"我注意到那边的天气变了。",weight:1};
+    if(label==="divine-environment")return {fact:f,label,thread:"life:venue",own:"我看到那边的开放情况变了。",weight:1};
   }
   if(f.chain!==null){
     const act=plannerActivities.get(label), proposed=asText(proposedWords,label);
@@ -113,6 +130,18 @@ export function experiences(s:StoryState,at:number,linked=true):Experience[]{
     if(!fact||fact.at>at)continue;
     const r=experience(s,fact,o,linked);
     if(!r)continue;
+    if(linked&&r.action&&fact.chain===null&&!r.phase){
+      const start=fact.causes.map(c=>factById(s,c.id)).find(f=>
+        f?.kind==="activity"&&f.tag==="appointment-started"&&data(f)?.action===r.action);
+      if(start){
+        const prior=rows.filter(a=>a.decision&&a.action===r.action&&
+          factById(s,a.decision)?.chain===start.chain&&a.fact.order<start.order).at(-1);
+        if(prior?.decision){
+          r.decision=prior.decision;
+          r.phase="done";
+        }
+      }
+    }
     // A successful planned activity can also have a richer town consequence
     // (e.g. actually writing the budget). Join only on this slot's start.
     if(r.phase==="done"&&r.decision){
@@ -140,10 +169,10 @@ export function experiences(s:StoryState,at:number,linked=true):Experience[]{
       continue;
     }
     for(const r of rows){
-      if(r.fact.order<=f.order||r.thread!==prior.thread)continue;
+      if(r.fact.order<=f.order)continue;
       if(r.fact.causes.some(c=>c.id===f.id)||r.decision&&factById(s,r.decision)?.chain==="episode-"+f.id||
         r.fact.causes.some(c=>factById(s,c.id)?.chain===f.tag)){
-        r.fromPlayer=f.id;r.weight+=4;
+        r.fromPlayer=f.id;r.weight+=r.phase==="agreed"||r.phase==="changed"?1:4;
       }
     }
   }
@@ -165,6 +194,8 @@ export function nextConversation(rows:Experience[],state:InteractionState,at:num
   let best=0,pick:Experience|undefined;
   for(const r of rows){
     if(known.has(r.fact.id)||!r.weight||r.fact.kind==="history"||repeated.has(r.label)&&!r.promised&&!r.fromPlayer)continue;
+    if(rows.some(n=>n.fact.order>r.fact.order&&(r.decision?n.decision===r.decision:
+      n.thread===r.thread&&n.weight>1&&n.phase!=="tried"&&n.fact.tag!=="campus-incident")))continue;
     const age=(at-r.fact.at)/DAY_MS;
     if(age<0||age>=(r.promised?5:1))continue;
     const score=r.weight-Math.min(1,age)*2;

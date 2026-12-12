@@ -89,6 +89,8 @@ export function packet(s: InteractionState, config: InteractionOptions, j: Job, 
     const packet:ModelInput=config.cards?.[t.actor] ? hearingPacket(t.input!) : {task, data:{original:t.input}};
     const menu=engine&&config.scenes?.menu(engine.attribute.bind(engine),t,engine.nowMs);
     if(menu&&Object.keys(menu).length)packet.data.ideas=menu;
+    const topics=engine&&config.scenes?.topics(engine.attribute.bind(engine),s,t);
+    if(topics)packet.data.topics=topics;
     return packet;
   }
   const frame = t.frame!;
@@ -206,8 +208,9 @@ function applyResult(life: LifeConfig, config: InteractionOptions, ctx: Simulati
       settleHeard(life, config, ctx, s, turn, items, mode === "model" ? "model" : "program", scope,social?.social,hint);
       turn.receipt!.scope = scope;
       if (social) turn.receipt!.social=social.social;
-      const idea="idea" in heard?heard.idea:undefined;
-      const scene=config.scenes?.link(ctx,s,turn,idea);
+      const {idea,about}=heard;
+      const scene=config.scenes?.link(ctx,s,turn,idea,about?.key);
+      if(about&&!scene)throw Error("这句话没有对应的本人见闻");
       if(scene)turn.receipt!.scene=scene;
       if(idea&&!scene?.idea)throw Error("这条提议没有对应的本人经历");
     } else {

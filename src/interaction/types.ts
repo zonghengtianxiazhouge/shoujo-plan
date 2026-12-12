@@ -1,6 +1,7 @@
 import type { SpeechScope } from "../model/speech-scope.ts";
 import type { AttributeReader, SimulationContext } from "../core/registry.ts";
 import type { LifeConfig } from "../life/types.ts";
+import type { StoryState } from "../story/types.ts";
 import type { CharacterCard } from "./persona.ts";
 import type { StoryFrame, StoryPlanner } from "./story-planner.ts";
 import type { Diary, Evidence, Meaning, Task, Voice } from "../model/language.ts";
@@ -52,7 +53,9 @@ export type InteractionOptions = {
   scenes?: {
     opening(read:AttributeReader,s:InteractionState,actor:string,at:number):string|false|undefined;
     menu(read:AttributeReader,t:Turn,at:number):Record<string,string>;
-    link(ctx:SimulationContext,s:InteractionState,t:Turn,idea?:{key:string;quote:string}):SceneLink|undefined;
+    topics(read:AttributeReader,s:InteractionState,t:Turn):Record<string,string>|undefined;
+    topicKey(story:StoryState,actor:string,fact:string):string;
+    link(ctx:SimulationContext,s:InteractionState,t:Turn,idea?:{key:string;quote:string},about?:string):SceneLink|undefined;
     view(read:AttributeReader,t:Turn,at:number):Record<string,Json>|undefined;
     adopt(ctx:SimulationContext,life:LifeConfig,t:Turn):void;
   };

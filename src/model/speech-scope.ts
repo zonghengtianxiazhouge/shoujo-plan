@@ -71,16 +71,29 @@ function independentPersonal(items: Meaning[], original: string): string[] {
 
 // Settlement and restore validate the recorded interpretation without applying
 // today's provider-side disagreement policy to an older in-flight turn.
-export function recordedHearing(raw: Json, original: string) {
-  const result = row(raw, "items scope idea", "正式人物理解");
+type HeardReference={key:string;quote:string};
+export function recordedHearing(raw: Json, original: string):{
+  items:Meaning[];scope:SpeechScope;idea?:HeardReference;about?:HeardReference;
+} {
+  const result = row(raw, "items scope idea about", "正式人物理解");
   const items=meanings({items:result.items!},original), scope=readScope(result.scope,original);
-  if(result.idea==null)return {items,scope};
+  let about:HeardReference|undefined;
+  if(result.about!=null){
+    const ref=row(result.about,"key quote","经历指代");
+    const quote=shortText(ref.quote,480);
+    if(!items.some(m=>m.quote===quote)||scope==="outside"||
+      typeof scope==="object"&&![...scope.personal,...(scope.past??[])].some(p=>p.includes(quote)))
+      throw Error("指代经历缺少对应原话");
+    about={key:shortText(ref.key,32),quote};
+  }
+  const heard={items,scope,...(about?{about}:{})};
+  if(result.idea==null)return heard;
   const candidate=row(result.idea,"key quote","事件提议");
   const key=shortText(candidate.key,40),quote=shortText(candidate.quote,480);
   if(!items.some(m=>["suggest","request","arrange"].includes(m.kind)&&m.quote===quote)||
     !(scope==="personal"||typeof scope==="object"&&scope.personal.some(p=>p.includes(quote))))
     throw Error("事件提议缺少对应的本人原话");
-  return {items,scope,idea:{key,quote}};
+  return {...heard,idea:{key,quote}};
 }
 
 export function scopedMeanings(raw: Json, original: string) {

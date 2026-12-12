@@ -286,7 +286,9 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
       const recorded = hearings.get(id);
       const social=t.hearing && recorded?.scope!==undefined ? readSubjectiveHearing(recorded,t.input!,t.hearing.offer,true) : undefined;
       const understood=recorded?.scope===undefined ? undefined : social ?? recordedHearing(recorded,t.input!);
-      const idea=understood&&"idea" in understood?understood.idea:undefined;
+      const idea=understood?.idea,about=understood?.about;
+      if(about)check(config.scenes&&r.scene&&config.scenes.topicKey(story,t.actor,r.scene.fact)===about.key,
+        "所指经历与当时的见闻不符");
       check(r.scene?.idea===idea?.key,"提议与实际听取的原话不符");
       if(r.scene){
         row(json(r.scene),"fact idea","本人经历");
