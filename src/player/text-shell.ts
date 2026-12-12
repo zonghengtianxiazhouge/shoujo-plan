@@ -34,7 +34,7 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
   let shownCue:string|undefined;
   const reading=createReadingPages(world,()=>view,route=>navigate(route as Route,true),()=>{
     navigate("settings",true);settings.select("saves");el<HTMLInputElement>("load-file").click();
-  });
+  },askAbout);
   const conversation=sceneConversation(world,reading.pages.find(p=>p.id==="observe")!.node,composer,refresh);
   const settings=createSettingsPage(world,()=>view,kind=>{
     if(kind==="load"){
@@ -75,7 +75,16 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
   screenTest.querySelector<HTMLButtonElement>("#try-story-focus")!.onclick=()=>void playTryout("focus");
   screenTest.querySelector<HTMLButtonElement>("#try-story-scene")!.onclick=()=>void playTryout("scene");
   const sceneCue=el<HTMLButtonElement>("scene-live-cue");
-  const episode=el("episode-line");
+  const episode=el("episode-line"),caption=el("episode-text"),ask=el<HTMLButtonElement>("ask-about-this");
+  let eventAtHand:{id:string;line:string}|undefined;
+  function askAbout(point:{id:string;line:string}){
+    conversation.pointAt(point);
+    showComposer(true,true);
+    refresh();
+  }
+  ask.onclick=()=>{
+    if(eventAtHand&&!episode.hidden&&!ask.hidden&&active==="observe"&&!hudHidden)askAbout(eventAtHand);
+  };
   const detail=paperDetail();
   sceneCue.onclick=()=>{
     const cue=offeredCue;
@@ -99,6 +108,7 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
   const host=createPageHost(el("page-host"),sheets,"town",{axis:"y"});
   function showComposer(open:boolean,focus=false) {
     chatOpen=open && active==="observe" && !hudHidden;
+    if(!chatOpen&&!el<HTMLTextAreaElement>("words").value.trim())conversation.pointAt();
     composer.hidden=!chatOpen;root.toggleAttribute("data-chat-open",chatOpen);
     talkToggle.setAttribute("aria-expanded",String(chatOpen));
     talkToggle.title=chatOpen?"收起交流":"和澪说话";
@@ -257,8 +267,10 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
       !root.querySelector("dialog[open]")&&!world.returnReview&&!experience?.active()&&el("reply-preview").hidden&&!world.ended);
     const container=scene.hasAttribute("data-3d")?root:el("prose").parentElement!;
     if(episode.parentElement!==container||detail.node.parentElement!==container)container.append(episode,detail.node);
-    episode.hidden=!line;
-    setText(episode,line?.line??"");
+    episode.hidden=!line||chatOpen&&conversation.pointing;
+    setText(caption,line?.line??"");
+    eventAtHand=line?.point?{id:line.point,line:line.line}:undefined;
+    ask.hidden=!eventAtHand||conversation.pointing||world.busy;
     detail.show(conversation.paper??line?.paper);
     const run=view.town?.action;
     observer?.update(view,!world.catchingUp&&!experience?.active(),replyAt!==undefined && !!run && run.segmentStart<=replyAt && replyAt<=view.time,line?.peer);

@@ -26,7 +26,7 @@ export type SceneLink = { fact:string; idea?:string };
 export type Receipt = { scene?:SceneLink; scope?: SpeechScope; appraisal?: EnhancedAppraisal | SubjectiveAppraisal; social?:SocialHearing; at: number; meanings: Meaning[]; disposition: string; moodChange: number; trustChange: number;
   dependencyChange?: number; chain: string | null };
 export type Turn = { id: string; actor: string; at: number; input: string | null; choice: Choice | null;
-  opening?:string;
+  opening?:string; pointedAt?:string;
   hearing?:HearingFrame;
   intentDelivery?:IntentDelivery;
   listeningTo?: string; completedSupport?: { at: number; actionRef: string; dependencyChange: number };
@@ -56,6 +56,7 @@ export type InteractionOptions = {
     topics(read:AttributeReader,s:InteractionState,t:Turn):Record<string,string>|undefined;
     diaryWeights(read:AttributeReader,story:StoryState,actor:string,start:number,end:number):ReadonlyMap<string,number>|undefined;
     topicKey(story:StoryState,actor:string,fact:string,at:number):string|undefined;
+    canPoint(read:AttributeReader,actor:string,fact:string,at:number):boolean;
     link(ctx:SimulationContext,s:InteractionState,t:Turn,idea?:{key:string;quote:string},about?:string):SceneLink|undefined;
     view(read:AttributeReader,t:Turn,at:number):Record<string,Json>|undefined;
     adopt(ctx:SimulationContext,life:LifeConfig,t:Turn):void;

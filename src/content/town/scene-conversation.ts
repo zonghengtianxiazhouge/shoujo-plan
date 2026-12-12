@@ -54,6 +54,7 @@ function subjects(read:AttributeReader,state:InteractionState,t:Turn){
     if(key)result.set(key,r);
   };
   if(hit)add(hit);
+  if(t.pointedAt)return result;
   for(let i=rows.length-1;i>=0&&result.size<4;i--){
     const r=rows[i]!;
     if(r.weight>=3&&t.at-r.fact.at<5*DAY_MS)add(r);
@@ -92,12 +93,17 @@ function options(read:AttributeReader,t:Turn,at:number,subject?:string) {
         choices.set("memo",r);
       for(const key of possibilities(s,r,at,inventory))choices.set(key,r);
     }
+    if(t.pointedAt)for(const [key,option] of choices)if(option.fact.id!==r?.fact.id)choices.delete(key);
   }
   return choices;
 }
 
 export const townScenes:NonNullable<InteractionOptions["scenes"]>={
   topicKey,
+  canPoint(read,actor,fact,at){
+    if(actor!=="lead"||!linkedStories(read))return false;
+    return lived(read,at).some(r=>r.fact.id===fact&&r.line&&r.weight>=2);
+  },
   // The day's report can start with three ordinary activities. Its order
   // must not squeeze a later, personal development out of her page.
   // Rank existing memories only; the cutoff, source checks and cap stay.
@@ -138,7 +144,7 @@ export const townScenes:NonNullable<InteractionOptions["scenes"]>={
   },
   view(read,t,at){
     const link=t.receipt?.scene;
-    if(!link&&t.actor==="lead"&&linkedStories(read)){
+    if(!link&&!t.pointedAt&&t.actor==="lead"&&linkedStories(read)){
       const meal=recentMeal(read(STATE) as InteractionState,t);
       if(meal)return {episode:meal};
     }
@@ -150,6 +156,7 @@ export const townScenes:NonNullable<InteractionOptions["scenes"]>={
     if(!row||(!id&&at-row.fact.at>90*60000))return;
     const before=rows.filter(r=>r.thread===row.thread&&r.fact.order<row.fact.order&&r.weight>0&&r.label!==row.label).at(-1);
     const episode:Record<string,Json>={own:row.own,daysAgo:Math.floor(at/DAY_MS)-Math.floor(row.fact.at/DAY_MS)};
+    if(t.pointedAt)episode.askedAboutThis=true;
     const date=planned(story,row);
     if(date)episode.arrangement={when:dateText(date.start),where:date.where,what:date.what,
       ...(date.who?{who:date.who}:{}),...(date.was?{previous:dateText(date.was)}:{})};
@@ -242,6 +249,8 @@ export function assertSceneReplies(state:InteractionState,story:StoryState,linke
     const link=t.receipt?.scene;
     if(!link)continue;
     const from=seen.get(link.fact);
+    if(t.pointedAt&&focus(experiences(story,t.at,linked),state,t)?.fact.id!==link.fact)
+      throw Error("这次交流与玩家指出的那一幕不符");
     if(!from||from.fact.at>t.at||t.actor!=="lead"||link.idea&&(!Object.hasOwn(ideas,link.idea)||!linked&&isNext(link.idea)))
       throw Error("来话引用了不属于当时的经历");
     if(!t.reply?.takeIdea)continue;

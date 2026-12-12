@@ -18,7 +18,8 @@ function pageHeading(title:string,description?:string) {
 }
 
 /** Read-only pages consume the existing player projections, never the save or the simulation internals. */
-export function createReadingPages(world:PlayerRuntime,view:()=>Observation,navigate?:(route:string)=>void,openLoad?:()=>void) {
+export function createReadingPages(world:PlayerRuntime,view:()=>Observation,navigate?:(route:string)=>void,openLoad?:()=>void,
+  ask?:(about:{id:string;line:string})=>void) {
   const observe=pageSection("observe");observe.classList.add("observe-page");
   observe.setAttribute("aria-label","生活观察");
   observe.innerHTML=`<div id="text-view" class="observation-layout"><article class="observation-reading">
@@ -55,7 +56,19 @@ export function createReadingPages(world:PlayerRuntime,view:()=>Observation,navi
     const from=stamp(r.from),to=stamp(r.through);
     const format=from.slice(0,4)===to.slice(0,4)?dateLabel:(d:string)=>d.slice(0,4)+"年"+dateLabel(d);
     setText(recapDates,from===to?format(from):format(from)+" 至 "+format(to));
-    recapMoments.replaceChildren(...r.moments.map(m=>element("li","",m)));recapMoments.hidden=!r.moments.length;
+    recapMoments.replaceChildren(...r.moments.map(line=>{
+      const id=world.reviewPoint(line);
+      if(!ask||!id||world.ended)return element("li","",line);
+      const item=element("li"),button=element("button","review-ask");
+      button.type="button";button.title="就这件事问澪";button.setAttribute("aria-label","问问澪："+line);
+      button.innerHTML=icon("speech");button.prepend(element("span","",line));
+      button.onclick=()=>{
+        if(world.returnReview!==r||world.ended)return;
+        world.dismissReview();recap.hidden=true;ask({id,line});
+      };
+      item.append(button);
+      return item;
+    }));recapMoments.hidden=!r.moments.length;
     recapDiaries.hidden=!r.diaries;setText(recapDiaries,r.diaries?"澪写了 "+r.diaries+" 篇日记。":"");
     recapEmpty.hidden=!!(r.moments.length||r.diaries);
   }

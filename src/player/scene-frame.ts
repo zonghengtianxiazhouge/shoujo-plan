@@ -13,7 +13,7 @@ function pageButton(id:SceneRoute, label:string, glyph:Icon) {
 export const sceneFrame = `<a class="skip-link" href="#page-observe">跳到观察</a>
   <h1 id="page-heading" class="scene-visually-hidden" tabindex="-1">观察</h1>
   <div id="scene-stage"></div>
-  <p id="episode-line" role="status" hidden></p>
+  <p id="episode-line" hidden><span role="status" id="episode-text"></span><button type="button" id="ask-about-this" aria-controls="scene-composer" data-no-swipe hidden>${icon("speech")}问问她</button></p>
   <header id="scene-facts" class="scene-hud" aria-label="此刻的生活">
     <div class="scene-dateline"><time id="time"></time><span id="date"></span><span id="weather" hidden></span></div>
     <h2 id="hud-place"></h2><p id="hud-action"></p>

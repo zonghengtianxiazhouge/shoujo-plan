@@ -4,6 +4,7 @@ import { browserRun } from "./life3d/harness.mjs";
 import { chooseQuality } from "./life3d/camera-controls.mjs";
 import { checkpoint,go,loadFile,manualSave,openComposer,settings } from "./frontend-browser.mjs";
 import { readManualSave,writeRuntimeCache } from "../src/storage/schemas.ts";
+import { interactionView } from "../src/interaction/state.ts";
 import { latestTurn,moment,suggestion,town } from "../tests/fixtures/lived-stories.ts";
 
 const source="dist/lived-stories",out="dist/lived-evidence";
@@ -50,7 +51,15 @@ await browserRun(async(page,base)=>{
     await see("莉奈就先走了");
     await shot("02-leaving");
     assert.ok(await q("#scene-live-cue").isHidden());
+    await q("#ask-about-this").click();
+    assert.equal(await q("#words").inputValue(),"");
+    await q("#talk-subject").filter({hasText:"莉奈就先走了"}).waitFor();
+    await q("#words").fill("她怎么走了？");
+    await q(".talk-about button").click();
+    assert.equal(await q("#words").inputValue(),"她怎么走了？");
+    await q("#ask-about-this").click();
     await say("她怎么走了？","不知道");
+    assert.ok(await q("#talk-subject").isHidden());
     await shot("03-conversation");
     await q("#words").fill("先等等。\n话多了点，\n别挡住她的回答。");
     await page.waitForFunction(()=>document.querySelector("#reply-preview").getBoundingClientRect().bottom<
@@ -58,13 +67,19 @@ await browserRun(async(page,base)=>{
     assert.ok(await q("#reply-preview").isVisible());
     await say(suggestion,"她那一栏");
     const accepted=town.restore(readManualSave(await manualSave(page)));
+    const pointed=Object.values(interactionView(accepted).turns).find(t=>t.pointedAt);
+    assert.equal(pointed?.input,"她怎么走了？");
+    assert.equal(pointed.pointedAt,moment(accepted,"sheet-left").id);
     assert.ok(latestTurn(accepted).reply.takeIdea&&moment(accepted,"episode-own")&&!moment(accepted,"sheet-own"));
     await settings(page,"general");await q("#advance-day").click();
     await q("#settings-note").filter({hasText:"已推进一天"}).waitFor();
     await go(page,"observe");
     await q("#offline-review").filter({hasText:"给莉奈看了"}).waitFor();
     await shot("04-next");
-    await q("#offline-review button").click();
+    await q("#offline-review .review-ask").filter({hasText:"给莉奈看了"}).click();
+    assert.ok(await q("#offline-review").isHidden());
+    await q("#talk-subject").filter({hasText:"给莉奈看了"}).waitFor();
+    await say("后来呢？","莉奈先问");
     await go(page,"diary");
     await q("#diary").filter({hasText:"留给她自己写"}).waitFor();
     assert.deepEqual(await q(".diary-sheet .episode-paper td").allTextContents(),["查资料、整理出处",""]);
@@ -82,6 +97,7 @@ await browserRun(async(page,base)=>{
     assert.ok(await q(".diary-flip").last().isDisabled());
     assert.equal(await q('[data-diary-date="2026-12-16"]').getAttribute("aria-pressed"),"true");
     const next=town.restore(readManualSave(await manualSave(page)));
+    assert.equal(latestTurn(next).pointedAt,moment(next,"sheet-return").id);
     assert.ok(moment(next,"sheet-own")&&moment(next,"sheet-shown")&&!moment(next,"work-split-signed"));
     await load(2);
     await see("分工表给莉奈");

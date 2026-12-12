@@ -77,7 +77,7 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
   const planResults=new Map<string,{at:number;actor:Json;result:Json}>();
   const inputs = new Map<string, {at: number; payload: ReturnType<typeof row>}>();
   for (const h of snapshot.journal) if (h.kind === "behavior" && h.id === BEGIN) {
-    const payload = row(h.payload,"id actor input choice","交流原话");
+    const payload = row(h.payload,"id actor input choice pointedAt","交流原话");
     const id = identifier(payload.id);
     if (!inputs.has(id)) inputs.set(id,{at:h.atMs,payload});
   }
@@ -239,6 +239,9 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
     check(id === t.id && t.at >= s.since, "交流编号或起点");
     if(t.opening!==undefined)check(t.input===null&&t.topic===shareTopic&&
       config.scenes?.topicKey(story,t.actor,t.opening,t.at),"主动提起的不是当时已知的事");
+    if(t.pointedAt!==undefined)check(t.input!==null&&!t.choice&&
+      config.scenes?.canPoint(id=>snapshot.world.attributes[id]!,t.actor,identifier(t.pointedAt),t.at),
+      "所指的一幕不属于当时的公开见闻");
     if (t.silence !== undefined) {
       row(json(t.silence),"at mode","沉默回执");
       check(t.frame && !t.reply && canKeepSilent(config,t,s,s.jobs["v-"+id],story) && sameJson(expressions.get(id),{silence:true}) &&
@@ -248,7 +251,7 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
       shortText(t.input,480);
       const original = inputs.get(id);
       check(original && original.at === t.at && original.payload.actor === t.actor && t.topic === "" &&
-        shortText(original.payload.input,480) === t.input &&
+        shortText(original.payload.input,480) === t.input && original.payload.pointedAt===t.pointedAt &&
         JSON.stringify(playerChoice(life,config,original.payload.choice,t.actor)) === JSON.stringify(t.choice), "交流输入或玩家授权与原记录不符");
       const j = s.jobs["u-" + id]; required.add("u-" + id);
       check(j?.owner === id && j?.actor === t.actor && j?.task === "understand" && (j.status === "done") === Boolean(t.receipt), "理解阶段损坏");

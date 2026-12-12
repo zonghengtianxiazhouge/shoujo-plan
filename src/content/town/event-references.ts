@@ -57,6 +57,12 @@ export const whenAsked=(words:string)=>/几点|几号|哪天|哪一天|在哪[�
 export const current=(rows:Experience[],thread:Thread)=>rows.filter(r=>r.thread===thread&&r.phase!=="tried").at(-1)
   ??rows.filter(r=>r.thread===thread).at(-1);
 export function focus(rows:Experience[],state:InteractionState,t:Turn) {
+  // While the player was typing, the same appointment may have moved,
+  // failed or finished. Only its own newer receipt can carry the focus on.
+  if(t.pointedAt){
+    const selected=rows.find(r=>r.fact.id===t.pointedAt);
+    return selected?.decision?rows.filter(r=>r.decision===selected.decision).at(-1):selected;
+  }
   const previous=Object.values(state.turns).filter(p=>p.actor===t.actor&&p.reply&&p.id!==t.id&&p.reply.at<=t.at&&
     t.at-p.reply.at<=2*DAY_MS&&reference(p)).at(-1);
   const words=String(speechInput(t.input!,t.receipt?.scope).input);

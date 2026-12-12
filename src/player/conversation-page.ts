@@ -11,7 +11,9 @@ type Message={id:string;owner:string;at:number;speaker:"player"|"mio"|"status";t
 /** Session-local presentation: only a committed reply can create a bubble. Boot, restore and
  * offline catch-up establish baselines. No view event submits or settles a world input. */
 export function sceneConversation(world:PlayerRuntime,scene:HTMLElement,footer:HTMLElement,redraw:()=>void) {
-  footer.innerHTML=`<form id="dialogue" class="dialogue-composer" autocomplete="off">
+  footer.innerHTML=`<div class="talk-about" hidden><span id="talk-subject"></span>
+    <button type="button" aria-label="取消这件事，保留输入" title="换个话题">${icon("close")}</button></div>
+    <form id="dialogue" class="dialogue-composer" autocomplete="off">
     <button type="button" id="conversation-history" class="icon-button" title="交流记录" aria-label="交流记录" aria-haspopup="dialog" aria-controls="conversation-log">${icon("history")}<span class="talk-unread" hidden></span></button>
     <label for="words" class="sr-only">和澪说句话</label><textarea id="words" rows="1" placeholder="和澪说点什么…" maxlength="240"></textarea>
     <button type="submit" class="send-button">${icon("send")}<span>发送</span></button></form>
@@ -26,6 +28,15 @@ export function sceneConversation(world:PlayerRuntime,scene:HTMLElement,footer:H
   const announce=element("span","sr-only");announce.setAttribute("role","status");
   scene.prepend(bubble);scene.append(log,announce);
   const form=footer.querySelector<HTMLFormElement>("#dialogue")!,input=form.querySelector("textarea")!,send=form.querySelector<HTMLButtonElement>(".send-button")!;
+  const about=footer.querySelector<HTMLElement>(".talk-about")!,subject=about.querySelector("span")!,cancel=about.querySelector("button")!;
+  let pointedAt:string|undefined;
+  function pointAt(selected?:{id:string;line:string}){
+    pointedAt=selected?.id;about.hidden=!selected;
+    setText(subject,selected?.line??"");
+    if(selected)input.setAttribute("aria-describedby",subject.id);
+    else input.removeAttribute("aria-describedby");
+  }
+  cancel.onclick=()=>{pointAt();input.focus({preventScroll:true});redraw();};
   const openButton=form.querySelector<HTMLButtonElement>("#conversation-history")!,dot=openButton.querySelector<HTMLElement>("span.talk-unread")!;
   const status=footer.querySelector<HTMLElement>("#composer-status")!,resend=footer.querySelector<HTMLButtonElement>("#retry-send")!;
   const scroll=log.querySelector<HTMLElement>("#talk-scroll")!,thread=log.querySelector<HTMLElement>("#thread")!,note=log.querySelector<HTMLElement>("#conversation-note")!;
@@ -111,9 +122,10 @@ export function sceneConversation(world:PlayerRuntime,scene:HTMLElement,footer:H
   // Multiline drafts push the subtitles up, but never resize the camera.
   const stage=footer.parentElement!;
   const draftSize=new ResizeObserver(()=>{
-    stage.style.setProperty("--extra-lines",Math.max(0,input.offsetHeight-41)+"px");
+    stage.style.setProperty("--extra-lines",(Math.max(0,input.offsetHeight-41)+about.offsetHeight)+"px");
   });
   draftSize.observe(input);
+  draftSize.observe(about);
   input.oninput=()=>{resend.hidden=true;input.style.height="auto";input.style.height=Math.min(input.scrollHeight,130)+"px";};
   input.onkeydown=e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing&&e.keyCode!==229){e.preventDefault();form.requestSubmit();}};
   resend.onclick=()=>form.requestSubmit();
@@ -121,12 +133,13 @@ export function sceneConversation(world:PlayerRuntime,scene:HTMLElement,footer:H
     e.preventDefault();const words=input.value.trim();if(!words||sending||disabled())return;
     const game=world.game!,before=new Set(game.journal().conversation.map(t=>t.id));
     sending=true;owner="";resend.hidden=true;setText(status,"发送中…");
-    try{world.activate();const job=world.interact(g=>g.say(words));redraw();await job;}
+    const selected=pointedAt;
+    try{world.activate();const job=world.interact(g=>g.say(words,selected));redraw();await job;}
     catch{/* An exception after recording still belongs to that original turn. */}
     finally{
       if(world.game===game){
         const turn=game.journal().conversation.find(t=>!before.has(t.id)&&t.input===words);
-        if(turn){owner=turn.id;input.value="";input.style.height="";setText(status,turn.delivery);}
+        if(turn){owner=turn.id;input.value="";input.style.height="";pointAt();setText(status,turn.delivery);}
         else{setText(status,"");resend.hidden=false;}
       }
       sending=false;redraw();
@@ -165,12 +178,13 @@ export function sceneConversation(world:PlayerRuntime,scene:HTMLElement,footer:H
     bubble.setAttribute("aria-label",bubbleSpeaker+"的发言");
     bubble.hidden=!bubbleText;setText(bubble.querySelector("p")!,bubbleText);
     if(owner&&!sending){const t=turns.find(t=>t.id===owner);setText(status,t?.delivery??"");}
-    input.disabled=send.disabled=sending||disabled();resend.disabled=input.disabled;
+    input.disabled=send.disabled=sending||disabled();resend.disabled=input.disabled;cancel.disabled=sending;
     setText(send.querySelector("span")!,sending?"发送中":"发送");
     renderLog(turns);
     return active&&!log.open&&!quiet?fresh?.reply?.at:undefined;
   }
-  return {refresh,get paper(){return bubble.hidden?undefined:paper;},reset(){
+  return {refresh,pointAt,get pointing(){return !!pointedAt;},get paper(){return bubble.hidden?undefined:paper;},reset(){
+    pointAt();
     previous=rendered=undefined;known.clear();inputIds.clear();dismiss();suppress=false;owner="";resend.hidden=true;
     setText(status,"");setText(note,"");setText(announce,"");if(log.open)log.close();nodes.clear();purgeTrace();thread.replaceChildren();jump.hidden=true;
   },suspend(){suppress=true;dismiss();},destroy(){

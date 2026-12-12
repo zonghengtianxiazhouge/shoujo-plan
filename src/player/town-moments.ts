@@ -11,8 +11,8 @@ import type { Observation } from "../observation/types.ts";
 import { archiveFactTitle } from "./town-evidence.ts";
 
 const facts=new Set(["story.fact"]);
-export type Beat={at:number;tag:string;thread:Thread;line:string;archive:string;paper?:Paper;weight?:number;decision?:string;phase?:string};
-type LiveLine={line:string;paper?:Paper|Slip|Arrangement;peer?:string};
+export type Beat={at:number;tag:string;thread:Thread;line:string;archive:string;paper?:Paper;weight?:number;decision?:string;phase?:string;point?:string};
+type LiveLine={line:string;paper?:Paper|Slip|Arrangement;peer?:string;point?:string};
 type SceneBeat=Beat&{slip?:Slip|Arrangement};
 function decode(engine:SimulationEngine,entries:HistoryEntry[],privateView=false):SceneBeat[]{
   if(!entries.length)return [];
@@ -31,6 +31,7 @@ function decode(engine:SimulationEngine,entries:HistoryEntry[],privateView=false
     const {thread,line,paper,decision,phase,weight}=moment;
     const slip=privateView?(moment.note?sharedNote(interactionView(engine),moment):planned(story,moment)):undefined;
     result.push({at:f.at,tag:f.tag,thread,line,archive:archiveFactTitle(f,line)!,...(slip?{slip}:{}),
+      ...(edition===2?{point:f.id}:{}),
       ...(paper?{paper}:{}),...(decision?{decision}:{}),...(phase?{phase}:{}),...(edition===2?{weight}:{})});
   }
   return result;
@@ -108,7 +109,7 @@ export function liveMoments(engine:SimulationEngine) {
     }
     if(line&&wall<expires&&now-line.at<35*60000&&
       (!line.slip||!("start" in line.slip)||now<line.slip.start))return {
-      line:line.line,...(line.slip||line.paper?{paper:line.slip??line.paper}:{}),
+      line:line.line,...(line.point?{point:line.point}:{}),...(line.slip||line.paper?{paper:line.slip??line.paper}:{}),
       ...(line.tag==="sheet-shown"&&m?.location==="classroom"&&m.present.some(p=>p.id==="rina")?{peer:"rina"}:{})};
   };
 }
@@ -157,6 +158,6 @@ export function episodeHighlights(beats:readonly Beat[]) {
       rows.some(b=>b.phase==="changed"&&b.decision===last.decision))
       line="时间往后挪过一次。"+last.line;
     const weight=Math.max(...rows.map(b=>b.weight??1));
-    return {at:last.at,line,weight};
-  }).sort((a,b)=>b.weight-a.weight||b.at-a.at).slice(0,3).sort((a,b)=>a.at-b.at).map(({at,line})=>({at,line}));
+    return {at:last.at,line,weight,...(last.point?{point:last.point}:{})};
+  }).sort((a,b)=>b.weight-a.weight||b.at-a.at).slice(0,3).sort((a,b)=>a.at-b.at).map(({weight,...entry})=>entry);
 }

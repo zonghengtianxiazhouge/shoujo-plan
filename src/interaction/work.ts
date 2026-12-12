@@ -91,6 +91,7 @@ export function packet(s: InteractionState, config: InteractionOptions, j: Job, 
     if(menu&&Object.keys(menu).length)packet.data.ideas=menu;
     const topics=engine&&config.scenes?.topics(engine.attribute.bind(engine),s,t);
     if(topics)packet.data.topics=topics;
+    if(topics&&t.pointedAt)packet.data.askedAboutThis=true;
     return packet;
   }
   const frame = t.frame!;

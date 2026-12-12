@@ -579,7 +579,7 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
       rSeriesContext.recentTurns=integer(turns,"近期对话轮数",recentDialogueWindow.min,recentDialogueWindow.max);
       return recentDialogue.save(turns);
     },
-    get returnReview(){return offlineReview.card;}, dismissReview:offlineReview.dismiss,
+    get returnReview(){return offlineReview.card;}, dismissReview:offlineReview.dismiss,reviewPoint:offlineReview.point,
     get game() { return game; }, get busy() { return busy || intentionWriting || !!offlineWork && !waitingForModel; }, get ended() { return current.ended; }, formal,
     interact, activate() { automatic = true; },
     advanceTime(delta:number) {

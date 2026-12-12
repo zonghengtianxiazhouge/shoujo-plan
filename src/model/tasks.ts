@@ -159,6 +159,7 @@ export function requestFor(config: ModelConfig, input: ModelInput): TaskRequest 
   const hearingBase=input.task==="understand"&&data.everydayHearing===1?voiceBase+everydayHearingInstructions:
     input.task==="understand" && (data.ideas||data.topics) ? voiceBase+
       (data.topics?' topics 是她亲历或收到的近况。只有能明确判断原话在指其中一件事时，才可附 "about":{"key":"对应键","quote":"items 中的原句"}。不清楚就省略，不把猜测当事实。':'')+
+      (data.askedAboutThis?' 对方正指着 topics 里这件事和她说话。“咦？”“后来呢？”这样的短句也可以接着这件事聊。指出来不表示建议采取行动，不把 topics 当作对方原话。':'')+
       (data.ideas?
       ' ideas 列出她自己生活中的可行做法。判断对方有没有提议她做其中一件，不判断她同不同意。'+
       '若有，必须在 items 和 scope 同级给出 "idea":{"key":"对应键","quote":"建议原文"}。这是 personal，不是委托她替玩家办事；有多句时引用 items 中最能说明做法的一条 suggest/request/arrange 原句。'+
