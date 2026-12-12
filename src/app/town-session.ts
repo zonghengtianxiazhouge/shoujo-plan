@@ -16,6 +16,7 @@ import { claims, daily, initial, invite, opening } from "../content/town/stories
 import { townStoryPlanner } from "../content/town/story-planner.ts";
 import { afterEpisodeStep, linkedStories, observeEpisodes,storyEnabled } from "../content/town/episodes.ts";
 import { observeMeetings, observeLifeEvents } from "../content/town/event-flow.ts";
+import { afterReading } from "../content/town/next-step.ts";
 import { eventWords, readingWords } from "../content/town/event-language.ts";
 import { assertSceneReplies, townScenes } from "../content/town/scene-conversation.ts";
 import { interactionView } from "../interaction/state.ts";
@@ -132,6 +133,7 @@ export function officialTown({languageRevision=2,rSeriesPersona=false,rSeriesApp
       observeEpisodes(ctx,life,change,publish);
       observeLifeEvents(ctx,life,change,publish);
       observePersonalAction(ctx,life,change,publish);
+      afterReading(ctx,life,change,publish);
     },
     externalDefinition(d) { guardPersonalDefinition(d); crisisInputGuards.externalDefinition?.(d); },
     externalInput(raw) { guardPersonalInput(raw); crisisInputGuards.externalInput?.(raw); },

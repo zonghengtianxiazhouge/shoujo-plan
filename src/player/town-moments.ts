@@ -104,6 +104,7 @@ export function liveMoments(engine:SimulationEngine) {
     if(m?.id==="lead"&&!m.journey){
       if(a?.id==="compare-roles"&&together("rina"))return {line:"分工表摊在课桌上。澪和莉奈正一项一项地对。"};
       if(a?.id==="lunch-seat"&&together("chinatsu"))return {line:"午休的食堂里，千夏坐在澪对面。"};
+      if(a?.id==="shared-reading"&&together("shiori"))return {line:"澪和诗织坐在同一张桌子前，正翻着彼此的读书笔记。"};
     }
     if(line&&wall<expires&&now-line.at<35*60000&&
       (!line.slip||!("start" in line.slip)||now<line.slip.start))return {

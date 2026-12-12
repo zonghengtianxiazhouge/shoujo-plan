@@ -3,15 +3,19 @@ import type { SimulationContext } from "../../core/registry.ts";
 import { weekDay } from "../../life/places.ts";
 import { MINUTE } from "../../life/types.ts";
 import type { LifeConfig } from "../../life/types.ts";
-import { applyStoryInput } from "../../story/runtime.ts";
+import { applyStoryInput, STORY, type StoryOptions } from "../../story/runtime.ts";
 import type { NarrativeFact, Query, Score, StoryState } from "../../story/types.ts";
 import { factById, nodeFor } from "./event-flow.ts";
-import { activityName, labelFor, repeatable } from "./event-language.ts";
+import { activityName, labelFor, leisure, repeatable } from "./event-language.ts";
+import { townStoryPlanner } from "./story-planner.ts";
+import { linkedStories, lastOf } from "./episodes.ts";
 import type { Experience } from "./experiences.ts";
 
 export const suggestions={
   follow:"这件事有了新变化再告诉我。没办成也可以说，不必专门去做。",
   again:"另找时间再试刚才没做成的事。如果是两个人的事，得重新问过对方。",
+  time:"明天留一段时间，做自己喜欢的事。",
+  exchange:"问问诗织，愿不愿意找个时间一起交换读书笔记。要分别问两个人，不替她答应。",
   review:"自己留一段时间补笔记，先从停下来的地方看起。",
   tutor:"找个老师在图书馆的时间，带着题去问一问。",
   count:"单独留点时间，把下周吃饭的钱算清楚。",
@@ -39,12 +43,21 @@ function original(s:StoryState,r:Experience){
     ["school-exam","compare-roles","lunch-seat","buy-novel","family-call","talk-old-friend"].includes(a.action))return;
   return {node,a,score:node.score};
 }
+function hobby(r:Experience){
+  if(r.goal?.key==="sketch-pages")return "sketch";
+  if(r.goal?.key==="book-notes")return "read";
+  if(!r.action||r.decision&&r.phase!=="done"||!leisure(r.action))return;
+  return r.action;
+}
 export function actionFor(s:StoryState,key:Next,r:Experience){
   if(key==="follow")return r.action;
+  if(key==="time")return hobby(r);
+  if(key==="exchange")return "shared-reading";
   if(key==="again")return original(s,r)?.a.action;
   return schedule[key][0];
 }
 export function advice(key:Next,r:Experience){
+  if(key==="time")return "明天给自己留点时间，"+labelFor(hobby(r)!)+"。先看看能不能排开。";
   return key==="again"&&r.action?suggestions.again+"上次想"+labelFor(r.action)+"。":suggestions[key];
 }
 export function possibilities(s:StoryState,r:Experience,at:number,inventory:Record<string,number>){
@@ -61,6 +74,11 @@ export function possibilities(s:StoryState,r:Experience,at:number,inventory:Reco
     keys.push(key);
   };
   if(at-r.fact.at<7*DAY_MS&&original(s,r)&&(!r.missing||(inventory[r.missing]??0)>0))available("again");
+  const id=hobby(r),slot=id&&leisure(id);
+  if(slot&&Object.entries(slot.requires).every(([key,n])=>(inventory[key]??0)>=n))available("time");
+  if(r.action&&["read","library-read","shared-reading"].includes(r.action)&&
+    (!r.phase||["done","tried","back","later"].includes(r.phase)))available("exchange");
+  if(r.goal?.key==="home-meals"&&(inventory["raw-basic"]??0)>0)available("meal");
   if(["study","exam","school"].includes(r.thread)){available("review");available("tutor");}
   if(["money","book"].includes(r.thread)){
     if(!keys.includes("again")||r.action!=="make-budget")available("count");
@@ -72,9 +90,39 @@ export function possibilities(s:StoryState,r:Experience,at:number,inventory:Reco
 
 type Terms={action:string;places:string[];actors:string[];earliest:number;latest:number;
   score:Score;consents:Score[];conditions:Query[]};
-function terms(life:LifeConfig,s:StoryState,r:Experience,key:Exclude<Next,"follow">,at:number):Terms{
+function exchange(life:LifeConfig,at:number,initiator:"lead"|"shiori"):Terms{
+  const {action,place,scores}=townStoryPlanner(life).activities["book-mates"]!;
+  const score=scores.find(v=>v.actor===initiator)!,consents=scores.filter(v=>v.actor!==initiator);
+  const start=Math.ceil((DAY_MS-at%DAY_MS)/MINUTE);
+  return {action,places:[place],actors:[score,...consents].map(v=>v.actor),earliest:start+966,latest:start+1050,
+    score,consents,conditions:[]};
+}
+// Her next invitation needs her own experience of both reading together
+// and finding time on a later day to take new notes. Neither score is waived.
+export const afterReading:NonNullable<StoryOptions["activity"]>=(ctx,life,change)=>{
+  if(change.id!=="shiori"||!linkedStories(ctx.getAttribute)||
+    !change.facts.some(f=>f.action==="library-read"&&f.phase==="complete"))return;
+  const s=ctx.getAttribute(STORY) as StoryState,id="episode-return-notes";
+  if(s.active[id]||s.archive[id]||Object.keys(s.active).length>=s.limits.active||
+    Object.values(s.active).some(c=>c.slot?.action==="shared-reading"))return;
+  const earlier=lastOf(s,"shared-notes");
+  if(!earlier||!earlier.actors.includes("lead")||!earlier.actors.includes("shiori")||
+    Math.floor(earlier.at/DAY_MS)>=Math.floor(ctx.nowMs/DAY_MS)||ctx.nowMs-earlier.at>7*DAY_MS||
+    !s.observations.some(o=>o.observer==="shiori"&&o.fact===earlier.id&&o.channel==="experienced"))return;
+  arrange(ctx,life,id,earlier.id,exchange(life,ctx.nowMs,"shiori"));
+};
+function terms(life:LifeConfig,s:StoryState,r:Experience,key:Exclude<Next,"follow">,at:number,tomorrow:boolean):Terms{
   let day=Math.floor(at/DAY_MS);
   const offset=()=>Math.ceil((day*DAY_MS-at)/MINUTE);
+  if(key==="time"){
+    const action=hobby(r)!;
+    const {place,start,end,trait,requires}=leisure(action)!;
+    day++;
+    return {action,places:[place],actors:["lead"],earliest:offset()+start,latest:offset()+end,consents:[],
+      score:{actor:"lead",trait,weight:.65,base:2,threshold:22},
+      conditions:Object.entries(requires).map(([key,value])=>({type:"resource",actor:"lead",op:"gte",key,value}))};
+  }
+  if(key==="exchange")return exchange(life,at,"lead");
   if(key==="again"){
     const {node,a,score}=original(s,r)!;
     const action=life.actions[a.action]!;
@@ -91,7 +139,7 @@ function terms(life:LifeConfig,s:StoryState,r:Experience,key:Exclude<Next,"follo
   }
   const [action,place,open,end,trait]=schedule[key];
   const duration=life.actions[action]!.minutes;
-  if(offset()+end<duration+20)day++;
+  if(tomorrow||offset()+end<duration+20)day++;
   if(key==="tutor")while(weekDay(day)===6||weekDay(day)===0)day++;
   const earliest=Math.max(15,offset()+open), latest=offset()+end;
   return {action,places:[place],actors:["lead"],earliest,latest,consents:[],
@@ -102,13 +150,15 @@ function terms(life:LifeConfig,s:StoryState,r:Experience,key:Exclude<Next,"follo
 // This is a request to schedule work, not permission to settle it. The same
 // scores, other participants' consent, travel, stock and competing duties
 // still run. No graph effects are copied from a previous attempt.
-export function propose(ctx:SimulationContext,life:LifeConfig,s:StoryState,key:Next,r:Experience,plan:NarrativeFact){
+export function propose(ctx:SimulationContext,life:LifeConfig,s:StoryState,key:Next,r:Experience,plan:NarrativeFact,input:string){
   if(key==="follow")return;
-  const {score,conditions,consents,...offer}=terms(life,s,r,key,ctx.nowMs);
+  arrange(ctx,life,"episode-"+plan.id,plan.id,terms(life,s,r,key,ctx.nowMs,/明天|明早|明晚/.test(input)));
+}
+function arrange(ctx:SimulationContext,life:LifeConfig,id:string,cause:string,proposal:Terms){
+  const {score,conditions,consents,...offer}=proposal;
   if(!activityName(offer.action))throw Error("要商量的事没有登记过");
-  const id="episode-"+plan.id;
   const branch=(on:string,next:string)=>({on,next,tag:"arrangement-"+on});
-  applyStoryInput(life,ctx,{op:"register",id,request:id+"-ask",causes:[plan.id],
+  applyStoryInput(life,ctx,{op:"register",id,request:id+"-ask",causes:[cause],
     definition:{id,version:1,entry:"ask",deadline:offer.latest+30,size:"small",nodes:{
       ask:{kind:"choice",start:0,end:12,importance:2,score,conditions,consents,offer,
         branches:[branch("accept","meet"),branch("decline","failed"),branch("timeout","expired")]},

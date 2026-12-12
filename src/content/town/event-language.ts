@@ -33,6 +33,19 @@ export const activityName=(id:string)=>Object.hasOwn(life.actions,id)?life.actio
 export const narratable=(id:string)=>!!activityName(id)&&!["walk","idle","sleep","wash","shower","drink"].includes(id)
   &&life.actions[id]!.facility!=="bath";
 export const repeatable=(id:string)=>narratable(id)&&!life.actions[id]!.purchase&&!life.actions[id]!.transfer;
+// A solo interest may borrow its own window and preferred place. An
+// errand, class, weather condition or purchase cannot be turned into one.
+export function leisure(id:string){
+  const a=life.actions[id],auto=a?.auto;
+  if(!a||!auto?.trait||!auto.window||!repeatable(id)||a.present||auto.need||auto.weather||auto.state||
+    auto.minimumResource||auto.trait==="responsible"||a.phases?.some(p=>p.resources))return;
+  const place=a.place??"room",venue=life.places[place];
+  if(!venue||a.facility&&!venue.facilities?.includes(a.facility))return;
+  const start=Math.max(960,auto.window[0],venue.opens?.[0]??0);
+  const end=Math.min(auto.window[1],venue.opens?.[1]??1440);
+  if(end-start<a.minutes)return;
+  return {place,start,end,trait:auto.trait,requires:a.requires??{}};
+}
 export const missingFor=(id:string,item:string)=>Object.hasOwn(life.actions[id]?.requires??{},item)?life.economy!.items[item]?.label:undefined;
 
 const words:Record<string,[string,string]>={

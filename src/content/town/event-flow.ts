@@ -66,6 +66,8 @@ export const observeMeetings:NonNullable<StoryOptions["afterStep"]>=(ctx,_life,s
     const m=meeting(s,f);
     if(!m)continue;
     const {phase,decision,offer:{action,actors}}=m;
+    if(f.chain==="episode-return-notes"&&phase==="passed"&&
+      (detail(decision)?.reasons as string[]|undefined)?.includes("willingness:shiori"))continue;
     // Specific performances already wrote the scene (or a more precise
     // object) and the two observations. Do not narrate the same act twice.
     if(phase!=="changed"&&(

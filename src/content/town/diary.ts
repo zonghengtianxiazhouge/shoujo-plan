@@ -118,6 +118,9 @@ export function townDiary(date:string, profile:readonly string[], evidence:reado
   // A later choice changes what the unfinished page meant that evening.
   // Both ends must be in this person's actual, same-day evidence.
   const left=found.get("sheet-left"),own=found.get("sheet-own"),draft=found.get("sheet-draft");
+  const shared=found.get("shared-notes"),again=found.get("peer-study-circle");
+  if(shared&&again&&shared.minute===again.minute&&![...found.values()].some(x=>x.motif.weight>shared.motif.weight))
+    return {diary:"两本读书笔记又摊在同一张桌子上了。\n下次分组，想先问问她。",refs:[shared.ref,again.ref],summaries:[]};
   if(left&&own&&left.minute<own.minute)return {diary:"莉奈走的时候，表还没对完。后来写到她那一栏，我就停了。留给她自己写吧。",
     refs:[left.ref,own.ref],summaries:[]};
   if(left&&draft&&left.minute<draft.minute)return {diary:"分工表还没对完，莉奈就走了。怕下次说不清，我把自己的几项抄在了草稿上。",

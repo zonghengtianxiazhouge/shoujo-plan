@@ -15,7 +15,7 @@ import { personalScenes, type Aim } from "./personal-scenes.ts";
 export type Experience={
   fact:NarrativeFact; thread:Thread; own:string; weight:number; label:string;
   line?:string; paper?:Paper; action?:string; phase?:Phase; decision?:string; date?:Arrangement; goal?:Aim;
-  fromPlayer?:string; promised?:string; missing?:string; note?:NarrativeFact; pendingNote?:NarrativeFact; usedNote?:Experience;
+  fromPlayer?:string; planTurn?:string; promised?:string; missing?:string; note?:NarrativeFact; pendingNote?:NarrativeFact; usedNote?:Experience;
 };
 export type Arrangement={start:number;was?:number;who?:string;where:string;what:string};
 // Use the time agreed then, not today's current/final slot. A correction
@@ -103,6 +103,16 @@ function experience(s:StoryState,f:NarrativeFact,o:Observation,linked:boolean):E
     const weight=phase==="tried"?(hardToMiss.has(action)?3:0):phase==="changed"?2:phase==="later"?(hardToMiss.has(action)?3:1):
       typeof d==="string"?(phase==="agreed"?4:6):hardToMiss.has(action)?4:1;
     const result:Experience={fact:f,label,weight,...activity,...(typeof d==="string"?{decision:d}:{})};
+    if(phase==="agreed"&&action==="shared-reading"&&activity.peer==="shiori"&&typeof d==="string"&&
+      factById(s,d)?.chain==="episode-return-notes"){
+      result.own="诗织问下次还要不要换笔记。我说好呀，还是图书馆见。";
+      result.line="这回诗织先开了口。她和澪约好，再去图书馆换一次读书笔记。";
+      result.weight=8;
+    }
+    if(phase==="passed"&&action==="shared-reading"&&activity.peer==="shiori"){
+      result.own="跟诗织换笔记的事，这次没约成。";
+      result.line="澪和诗织这次没约成。";
+    }
     if(phase==="missed"&&f.causes.length===1){
       const source=factById(s,f.causes[0]!.id);
       const reasons=source&&data(source)?.reasons;
@@ -139,6 +149,10 @@ function experience(s:StoryState,f:NarrativeFact,o:Observation,linked:boolean):E
   }
   if(!own)return;
   const thread=m?.thread??topics.get(label)??`story:${label}`;
+  if(label==="shared-notes"&&f.actors.includes("shiori")&&f.actors.includes("lead"))
+    return {fact:f,thread:"friends",label,action:"shared-reading",weight:7,
+      own:"我和诗织换了读书笔记。我们各自挑了觉得有意思的地方，给对方看。",
+      line:"澪和诗织把各自的读书笔记换了过来。"};
   const line=m?.line??asText(visible,label);
   const weight=f.kind==="history"?0:emphasis[f.tag]??(m||line?5:Math.min(6,f.importance+1));
   const action=asText(successActions,f.tag);
@@ -148,19 +162,21 @@ function experience(s:StoryState,f:NarrativeFact,o:Observation,linked:boolean):E
 // A follow-up is about the particular undertaking, not any event involving
 // the same student. An interruption cannot be "resolved" by an unrelated meal.
 export function develops(prior:Experience,next:Experience,s:StoryState){
-  if(prior.fact.order>=next.fact.order||next.thread!==prior.thread)return false;
-  if(prior.goal)return !!next.goal&&!prior.goal.finished;
-  if(next.phase==="changed"||next.phase==="agreed"||next.phase==="passed")return false;
-  if(next.fact.causes.some(c=>c.id===prior.fact.id))return true;
-  if(prior.decision&&next.decision){
-    if(prior.decision===next.decision)return true;
-    // A second invitation has its own decision. Only the specific reattempt
-    // that she agreed to can close a promise about the missed one.
+  if(prior.fact.order>=next.fact.order)return false;
+  if(prior.goal)return !!next.goal&&prior.thread===next.thread&&!prior.goal.finished;
+  if(next.phase==="changed"||next.phase==="agreed")return false;
+  // A plan can take a story somewhere else (her book -> a classmate's
+  // notes). Its actual outcome, including a refusal, still answers her
+  // promise when it was made about that exact earlier conversation.
+  if(next.decision){
     const chain=factById(s,next.decision)?.chain;
-    if(!chain?.startsWith("episode-f-"))return false;
-    const retry=factById(s,chain.slice(8));
-    return retry?.tag==="episode-again"&&retry.causes[0]?.id===prior.fact.id;
+    const plan=chain?.startsWith("episode-f-")&&factById(s,chain.slice(8));
+    if(plan&&plan.causes[0]?.id===prior.fact.id&&
+      (prior.thread===next.thread||plan.tag==="episode-exchange"))return true;
   }
+  if(next.thread!==prior.thread||next.phase==="passed")return false;
+  if(next.fact.causes.some(c=>c.id===prior.fact.id))return true;
+  if(prior.decision&&next.decision)return prior.decision===next.decision;
   if(prior.action&&next.action)return prior.action===next.action;
   return next.weight>1&&next.label!==prior.label;
 }
@@ -173,6 +189,16 @@ export function experiences(s:StoryState,at:number,linked=true):Experience[]{
     if(!fact||fact.at>at)continue;
     const r=experience(s,fact,o,linked);
     if(!r)continue;
+    if(linked&&r.label==="peer-study-circle"){
+      const exchange=fact.causes.map(c=>index.get(c.id)).find(a=>a?.label==="shared-notes"&&
+        a.fact.at===fact.at&&a.fact.actors.includes("shiori"));
+      if(exchange){
+        exchange.own="我和诗织已经换过两回笔记啦。下次分组，我想先问问她。";
+        exchange.line="这是第二回了。澪和诗织又把两本读书笔记并排放在了一起。";
+        exchange.weight=9;
+        continue;
+      }
+    }
     if(linked)dateOf(s,r);
     if(linked&&r.action&&fact.chain===null&&!r.phase){
       const start=fact.causes.map(c=>factById(s,c.id)).find(f=>
@@ -225,6 +251,8 @@ export function experiences(s:StoryState,at:number,linked=true):Experience[]{
       if(r.fact.order<=f.order)continue;
       if(r.fact.causes.some(c=>c.id===f.id)||r.decision&&factById(s,r.decision)?.chain==="episode-"+f.id||
         r.fact.causes.some(c=>factById(s,c.id)?.chain===f.tag)){
+        const turn=data(f)?.turn;
+        if(typeof turn==="string")r.planTurn=turn;
         r.fromPlayer=f.id;r.weight+=r.phase==="agreed"||r.phase==="changed"?1:4;
       }
     }

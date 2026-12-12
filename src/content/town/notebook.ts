@@ -48,7 +48,7 @@ export function secondLine(r:Experience){
     if(r.goal.key==="sketch-pages")return "画了一点。下回接着画。";
   }
   if(r.missing)return "先看看东西带齐了没有。";
-  if(r.phase==="missed"||r.phase==="passed")return "没成。下回先问问时间合不合适。";
+  if(r.phase==="missed"||r.phase==="passed")return r.action==="shared-reading"?"没约成。先把喜欢的那段留着。":"没成。下回先问问时间合不合适。";
   if(r.phase==="stopped")return "先记下停在哪里。下次从这儿接。";
   if(r.phase==="back"||r.phase==="later")return "上次没做完的，今天接上了。";
   if(r.action==="sketch")return "添了几笔。下次试试只画影子。";
