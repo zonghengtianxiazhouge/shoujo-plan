@@ -52,6 +52,10 @@ await browserRun(async(page,base)=>{
     assert.ok(await q("#scene-live-cue").isHidden());
     await say("她怎么走了？","不知道");
     await shot("03-conversation");
+    await q("#words").fill("先等等。\n话多了点，\n别挡住她的回答。");
+    await page.waitForFunction(()=>document.querySelector("#reply-preview").getBoundingClientRect().bottom<
+      document.querySelector("#words").getBoundingClientRect().top);
+    assert.ok(await q("#reply-preview").isVisible());
     await say(suggestion,"她那一栏");
     const accepted=town.restore(readManualSave(await manualSave(page)));
     assert.ok(latestTurn(accepted).reply.takeIdea&&moment(accepted,"episode-own")&&!moment(accepted,"sheet-own"));
@@ -65,6 +69,18 @@ await browserRun(async(page,base)=>{
     await q("#diary").filter({hasText:"留给她自己写"}).waitFor();
     assert.deepEqual(await q(".diary-sheet .episode-paper td").allTextContents(),["查资料、整理出处",""]);
     await shot("05-diary");
+    const paper=q(".diary-sheet .episode-paper"),picker=q("#diary-date");
+    await q(".diary-flip").first().click();
+    assert.equal(await picker.inputValue(),"2026-12-15");
+    assert.ok(await paper.isHidden());
+    await q('[data-diary-date="2026-12-16"]').click();
+    assert.ok(await paper.isVisible());
+    await picker.selectOption("2026-12-15");
+    assert.ok(await paper.isHidden());
+    await q(".diary-flip").last().click();
+    assert.ok(await paper.isVisible());
+    assert.ok(await q(".diary-flip").last().isDisabled());
+    assert.equal(await q('[data-diary-date="2026-12-16"]').getAttribute("aria-pressed"),"true");
     const next=town.restore(readManualSave(await manualSave(page)));
     assert.ok(moment(next,"sheet-own")&&moment(next,"sheet-shown")&&!moment(next,"work-split-signed"));
     await load(2);

@@ -1,8 +1,8 @@
 :root {
-  --paper:#f1f6f6; --ink:#203e50; --ink-soft:#4c6875; --blue:#246f90; --sea:#4c969e;
-  --tint:#dcecef; --line:#c3d6d9; --surface:#fafefff2; --white:#fff; --button:#286d8a;
+  --paper:#f6efe6; --ink:#3f3441; --ink-soft:#736268; --blue:#74405a; --sea:#ad7745;
+  --tint:#f2dfdf; --line:#decec1; --surface:#fffcf6f2; --white:#fffcf6; --button:#774660;
   --s1:4px; --s2:8px; --s3:12px; --s4:16px; --s6:24px; --s8:32px; --s12:48px; --s16:64px;
-  --radius:10px; --radius-small:6px; --shadow:0 4px 16px #315e6910;
+  --radius:10px; --radius-small:6px; --shadow:0 4px 16px #532a4410;
   --small:14px; --body:16px; --main:clamp(18px,1.2vw,22px); --heading:22px; --title:clamp(24px,1.5vw,28px);
   --edge:clamp(24px,3vw,64px); --font:"Segoe UI","Microsoft YaHei","Noto Sans CJK SC",system-ui,sans-serif;
   --serif:"Noto Serif CJK SC","Source Han Serif SC","Songti SC",SimSun,serif;

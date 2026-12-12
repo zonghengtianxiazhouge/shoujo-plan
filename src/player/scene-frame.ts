@@ -9,7 +9,7 @@ function pageButton(id:SceneRoute, label:string, glyph:Icon) {
   return `<button type="button" data-page="${id}" title="${sceneRoutes[id]}" aria-label="${sceneRoutes[id]}">${icon(glyph)}<span>${label}</span></button>`;
 }
 
-/** One persistent stage; only the glass HUD and the paper folios sit above it. */
+/** One persistent stage; only the HUD and the paper folios sit above it. */
 export const sceneFrame = `<a class="skip-link" href="#page-observe">跳到观察</a>
   <h1 id="page-heading" class="scene-visually-hidden" tabindex="-1">观察</h1>
   <div id="scene-stage"></div>
@@ -40,9 +40,9 @@ export const sceneFrame = `<a class="skip-link" href="#page-observe">跳到观�
   <footer id="scene-composer" class="shell-compose" hidden></footer>
   <dialog id="scene-sheet" class="scene-sheet" aria-labelledby="sheet-title">
     <header class="sheet-bar"><div class="sheet-heading"><h2 id="sheet-title" tabindex="-1">小镇地图</h2></div>
+      <nav id="record-switch" aria-label="记录类型" hidden><button type="button" id="record-diary">日记</button>${pageButton("archive","生活档案","history")}</nav>
       <div id="sheet-nav-slot"></div><nav class="sheet-exit" aria-label="返回">
       ${pageButton("observe","回到观察","close")}</nav></header>
-    <nav id="record-switch" aria-label="记录类型" hidden><button type="button" id="record-diary">日记</button>${pageButton("archive","生活档案","history")}</nav>
     <div id="page-host" class="page-host"></div>
   </dialog>
   <dialog id="custom-speed" class="speed-dialog" aria-labelledby="speed-heading"><form novalidate>
