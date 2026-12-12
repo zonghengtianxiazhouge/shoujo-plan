@@ -44,11 +44,13 @@ const attempts:[string,RegExp,string][]=[
 const result=(obj:object)=>({text:JSON.stringify(obj)});
 export function localSceneHearing(data:ModelInput["data"]){
   const quote=String(data.original);
-  if(!data.ideas||/^(你)?(别|没|难道|到底|会不会|能不能告诉我)|[吗么呢][？?。]?$|你有没有|你已经|没有让|不是让|不准/.test(quote))return;
+  const memo=quotedNote(quote);
+  const request=memo?quote.split(/[「“"]/u)[0]!:quote;
+  if(!data.ideas||/^(你)?(别|没|难道|到底|会不会|能不能告诉我)|[吗么呢][？?。]?$|你有没有|你已经|没有让|不是让|不准/.test(request))return;
   const menu=data.ideas;
   if(typeof menu!=="object")return;
   const hits=attempts.filter(([key,re])=>Object.hasOwn(menu,key)&&re.test(quote)&&supportsIdea(key,quote,quote)&&
-    (!quotedNote(quote)||key==="memo"));
+    (!memo||key==="memo"));
   if(hits.length>1&&hits.some(a=>a[0]==="follow"))hits.splice(hits.findIndex(a=>a[0]==="follow"),1);
   if(hits.length===1)return result({items:[{kind:"suggest",quote}],scope:"personal",idea:{key:hits[0]![0],quote}});
 }

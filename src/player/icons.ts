@@ -1,5 +1,6 @@
 // Original 24 px monoline glyphs. Maps, panels and both views share one vocabulary.
 const paths = {
+  pencil:'<path d="M4 20l1.1-4.7L17 3.4a1.6 1.6 0 0 1 2.2 0l1.4 1.4a1.6 1.6 0 0 1 0 2.2L8.7 18.9ZM14.8 5.6l3.6 3.6M5.5 15l3.5 3.5M13 20h7"/>',
   menu:'<path d="M4 6h16M4 12h16M4 18h16"/>',
   observe:'<path d="M2 12s3.8-6.5 10-6.5S22 12 22 12s-3.8 6.5-10 6.5S2 12 2 12Z"/><circle cx="12" cy="12" r="2.8"/>',
   town:'<path d="m2.5 6 6-2 7 2 6-2v14l-6 2-7-2-6 2ZM8.5 4v4m0 7v3m7-12v3m0 6v5"/><path stroke-dasharray="1 2.4" d="M5 14q5-6 10-2l4-3"/><circle cx="18.5" cy="9.5" r="1"/>',

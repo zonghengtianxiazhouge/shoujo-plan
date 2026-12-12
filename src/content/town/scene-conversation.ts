@@ -16,7 +16,7 @@ import type { Experience } from "./experiences.ts";
 import { labelFor } from "./event-language.ts";
 import { STATE } from "../../interaction/state.ts";
 import { actionFor, advice, isNext, possibilities, propose, suggestions } from "./next-step.ts";
-import { noteWords, quotedNote, sharedNote } from "./notebook.ts";
+import { canWriteNote, noteWords, quotedNote, sharedNote } from "./notebook.ts";
 import { personalScenes } from "./personal-scenes.ts";
 
 const ideas={
@@ -88,9 +88,7 @@ function options(read:AttributeReader,t:Turn,at:number,subject?:string) {
       const actor=lifeActor({getAttribute:read},"lead"),inventory=actor.resources;
       if((r.thread==="money"||r.fact.tag==="book-window")&&!actor.statuses["meals-first"]&&
         !actor.active.some(a=>a.id==="buy-novel"))choices.set("reserve",r);
-      if(!r.goal?.finished&&quotedNote(t.input)&&!rows.some(a=>a.pendingNote&&a.decision&&a.decision===r.decision)&&
-        !s.facts.some(f=>f.chain===null&&f.tag==="episode-memo"&&f.causes[0]?.id===r.fact.id))
-        choices.set("memo",r);
+      if(quotedNote(t.input)&&canWriteNote(s,rows,r))choices.set("memo",r);
       for(const key of possibilities(s,r,at,inventory))choices.set(key,r);
     }
     if(t.pointedAt)for(const [key,option] of choices)if(option.fact.id!==r?.fact.id)choices.delete(key);

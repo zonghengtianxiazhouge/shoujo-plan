@@ -3,7 +3,7 @@ import { DAY_MS } from "../core/clock.ts";
 import type { HistoryEntry } from "../core/world.ts";
 import type { Thread,Paper } from "../content/town/moments.ts";
 import { experiences,planned,reference,type Arrangement } from "../content/town/experiences.ts";
-import { noteWords, sharedNote, type Slip } from "../content/town/notebook.ts";
+import { canWriteNote, noteWords, sharedNote, type Slip } from "../content/town/notebook.ts";
 import { interactionView } from "../interaction/state.ts";
 import { townStats } from "../content/town/simulation.ts";
 import { storyView } from "../story/runtime.ts";
@@ -37,6 +37,18 @@ function decode(engine:SimulationEngine,entries:HistoryEntry[],privateView=false
   return result;
 }
 export const publicBeats=(engine:SimulationEngine,from:number,to:number):Beat[]=>decode(engine,engine.historyBetween(from,to,facts));
+
+// A pencil beside the conversation is just an input aid. It must not
+// disclose a private thought, turn a refusal into a note, or write a fact.
+export function notePoint(engine:SimulationEngine,source:{id:string}|{turn:string}){
+  if(townStats(engine).storyEdition!==2)return;
+  const turn="turn" in source?interactionView(engine).turns[source.turn]:undefined;
+  const id="id" in source?source.id:turn?.reply&&turn.actor==="lead"?reference(turn):undefined;
+  if(!id)return;
+  const story=storyView(engine),rows=experiences(story,engine.nowMs);
+  const r=rows.find(a=>a.fact.id===id);
+  if(r?.line&&r.weight>=2&&canWriteNote(story,rows,r))return {id,line:r.line};
+}
 
 // These handwritten words belong only in the player's conversation and on
 // the right page. The shared history and return summaries get publicBeats.

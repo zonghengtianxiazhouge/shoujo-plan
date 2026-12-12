@@ -394,23 +394,23 @@ html[data-text-shell] #player.scene-first {
   }
   .scene-first #page-observe[data-3d] .scene-reply button:hover {color:white;text-decoration:underline}
   .scene-first:has(#page-observe[data-3d]) .shell-compose {width:var(--dialogue-width);overflow:visible}
-  .scene-first:has(#page-observe[data-3d]) #dialogue.dialogue-composer {
+  .scene-first:has(#page-observe[data-3d]) #dialogue.dialogue-composer:where(:not([data-writing])) {
     background:none;color:#fff9ef;border:none;border-bottom:1px solid #ffe5be91;
     box-shadow:none;border-radius:0;padding:0 0 3px;gap:10px;
   }
-  .scene-first:has(#page-observe[data-3d]) #dialogue.dialogue-composer:focus-within {border-color:#ffe3b9}
+  .scene-first:has(#page-observe[data-3d]) #dialogue.dialogue-composer:where(:not([data-writing])):focus-within {border-color:#ffe3b9}
   .scene-first:has(#page-observe[data-3d]) #words {
     max-height:min(12vh,6rem);color:#fff8ed;caret-color:#ffce85;border-radius:0;
     font-family:var(--serif);font-size:max(17px,var(--ui-body-size));letter-spacing:.05em;
   }
   .scene-first:has(#page-observe[data-3d]) #words::placeholder {color:#ede1d5;opacity:.9}
-  .scene-first:has(#page-observe[data-3d]) #dialogue button {
+  .scene-first:has(#page-observe[data-3d]) #dialogue:where(:not([data-writing])) button {
     border:0;background:none;box-shadow:none;color:#ffe1b6;padding-inline:6px;
     font:550 16px var(--serif);letter-spacing:.12em;
   }
   .scene-first:has(#page-observe[data-3d]) #dialogue .talk-unread {background:#ffae9a}
   .scene-first:has(#page-observe[data-3d]) #dialogue .icon {width:21px;height:21px}
-  .scene-first:has(#page-observe[data-3d]) #dialogue button:is(:hover,:focus-visible) {color:#fff;outline-color:#ffe1b6}
+  .scene-first:has(#page-observe[data-3d]) #dialogue:where(:not([data-writing])) button:is(:hover,:focus-visible) {color:#fff;outline-color:#ffe1b6}
   @media(max-width:960px) {
     .scene-first:has(#page-observe[data-3d]) {--dialogue-width:min(39rem,calc(100vw - 34px))}
     .scene-first:has(#page-observe[data-3d]) .shell-compose {bottom:calc(var(--edge-b) + 56px)}
@@ -445,6 +445,48 @@ html[data-text-shell] #player.scene-first {
 }
 .scene-first .talk-about span {padding-inline-start:.75em;border-inline-start:2px solid var(--ui-brass);text-wrap:balance}
 .scene-first .talk-about button {flex:none;width:34px;height:34px}
+.scene-first #write-note:not([hidden]) {
+  display:inline-flex;align-items:center;justify-content:center;gap:.35em;min-height:41px;white-space:nowrap;
+  color:var(--ui-accent);font:500 16px var(--serif);background:none;border:0;box-shadow:none;cursor:pointer;
+}
+.scene-first #dialogue .note-quote {display:none}
+#player #dialogue[data-writing] {
+  position:relative;display:grid;grid-template-columns:1.15rem minmax(0,1fr) 1.15rem auto auto;
+  padding:13px 16px 13px 21px;align-items:center;gap:.15rem .25rem;
+  background:linear-gradient(90deg,transparent 12px,#bd615234 12px 13px,transparent 13px),
+    linear-gradient(166deg,#fff8d8,#ffedb2);color:#654451;text-shadow:none;
+  border:0;border-radius:1px;box-shadow:0 4px 12px #1d102333;
+}
+#player #dialogue[data-writing]::after {
+  content:"";position:absolute;right:0;bottom:0;width:12px;height:12px;pointer-events:none;
+  background:linear-gradient(-45deg,#6e494a44 49%,#fffbdc 51%);box-shadow:-1px -1px 2px #95735845;
+}
+#player #dialogue[data-writing] #conversation-history {display:none}
+#note-heading:not([hidden]) {
+  grid-column:1/-1;display:flex;align-items:baseline;justify-content:space-between;
+  font:600 16px/1.65 var(--serif);letter-spacing:.07em;color:#734454;
+}
+#note-count {font:500 14px/1.7 var(--serif);color:#775a51;letter-spacing:.01em}
+#note-heading:has(~ #words[aria-invalid="true"]) #note-count {color:#9a2037}
+#player #dialogue[data-writing] .note-quote {display:block;font:500 20px var(--serif);color:#8e6157;align-self:start;padding-block:7px}
+#player #dialogue[data-writing] #words + .note-quote {align-self:end}
+#player #dialogue[data-writing] #words {
+  width:100%;padding:6px 0 4px;font:500 18px/1.6 var(--serif);text-shadow:none;
+  letter-spacing:.05em;color:#5e3851;caret-color:#872647;border-bottom:1px solid #90655061;
+}
+#player #dialogue[data-writing] #words::placeholder {color:#876f68}
+#player #dialogue[data-writing] button {
+  font:550 16px var(--serif);padding:5px 9px;min-width:36px;min-height:39px;gap:6px;letter-spacing:.05em;
+  background:none;box-shadow:none;color:#70484b;border:0;border-radius:0;text-shadow:none;
+}
+#player #dialogue[data-writing] .send-button {color:#952c49}
+#player #dialogue[data-writing] button:enabled:is(:hover,:focus-visible) {outline-color:#862940;text-decoration:underline;text-underline-offset:.24em}
+#player #dialogue[data-writing] button:disabled {opacity:.56}
+@media(max-width:960px){
+  .scene-first #dialogue #write-note span {position:absolute;clip-path:inset(50%);width:1px;height:1px}
+  #player #dialogue[data-writing] {padding-right:10px;gap:3px}
+  #player #dialogue[data-writing] button {padding:4px}
+}
 .scene-first:has(#page-observe[data-3d]) .talk-about {color:#fff0d4;text-shadow:0 1px 4px #211427,0 1px 9px #211427}
 .scene-first:has(#page-observe[data-3d]) .talk-about span {border-color:#f9d593}
 .scene-first :is(#ask-about-this,.talk-about button):is(:hover,:focus-visible) {outline-offset:4px;filter:brightness(1.18)}

@@ -1,5 +1,5 @@
 import type { InteractionState } from "../../interaction/types.ts";
-import type { NarrativeFact } from "../../story/types.ts";
+import type { NarrativeFact,StoryState } from "../../story/types.ts";
 import type { Experience } from "./experiences.ts";
 
 // The player supplies a line, not a command to be extracted from inside the
@@ -17,6 +17,11 @@ export function noteWords(state:InteractionState,plan?:NarrativeFact) {
   const t=state.turns[(plan.data as {turn:string}).turn];
   if(t?.actor!=="lead"||!t.input||t.receipt?.scene?.idea!=="memo"||!t.reply?.takeIdea)return;
   return quotedNote(t.input);
+}
+
+export function canWriteNote(s:StoryState,rows:Experience[],r:Experience){
+  return !r.goal?.finished&&!rows.some(a=>a.pendingNote&&a.decision&&a.decision===r.decision)&&
+    !s.facts.some(f=>f.chain===null&&f.tag==="episode-memo"&&f.causes[0]?.id===r.fact.id);
 }
 
 // A second line is hers to add. The first one can never prove that the

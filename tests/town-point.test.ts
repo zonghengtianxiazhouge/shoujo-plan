@@ -5,7 +5,7 @@ import { townScenes } from "../src/content/town/scene-conversation.ts";
 import { STATE } from "../src/interaction/state.ts";
 import type { InteractionState } from "../src/interaction/types.ts";
 import { offlineReviewBook } from "../src/player/offline-review.ts";
-import { publicBeats } from "../src/player/town-moments.ts";
+import { diaryPapers, notePoint, publicBeats } from "../src/player/town-moments.ts";
 import { readManualSave,writeManualSave } from "../src/storage/schemas.ts";
 import { storyView } from "../src/story/runtime.ts";
 import { musicGraph } from "./fixtures/linked-stories.ts";
@@ -84,6 +84,26 @@ test("没有露面的心事、其他人的见闻和还没发生的事都不能�
   assert.ok(!townScenes.canPoint(read,"lead",seen.id,seen.at-1));
   assert.ok(!townScenes.canPoint(read,"rina",seen.id,e.nowMs));
   assert.ok(!townScenes.canPoint(read,"lead",privateFact.id,e.nowMs));
+  assert.equal(notePoint(e,{id:privateFact.id}),undefined);
   await assert.rejects(s.say("什么？",privateFact.id),/当时公开/);
+  s.close();
+});
+
+test("拿起笔不会替玩家开口；递出的字只写一次，引号里的不准不是拒绝写便签",async()=>{
+  const e=town.start(20261206,true),s=bindMioSession(e,town);
+  await s.advance(at(7,17,40)-e.nowMs);
+  await s.say("那道题怎么了？");
+  const turn=latestTurn(e).id,id=moment(e,"study-outline")!.id,before=e.historySize;
+  const selected=notePoint(e,{turn});
+  assert.equal(selected?.id,id);
+  assert.deepEqual(notePoint(e,{id}),selected);
+  assert.equal(e.historySize,before);
+  const yourWords="不准偷看答案";
+  await s.say("给下次留张便签「"+yourWords+"」",id);
+  assert.equal(latestTurn(e).reply?.takeIdea,true);
+  assert.equal(notePoint(e,{turn}),undefined);
+  const restored=town.restore(e.snapshot());
+  assert.equal(notePoint(restored,{id}),undefined);
+  assert.deepEqual(diaryPapers(restored,at(7,0)),[{yourWords}]);
   s.close();
 });

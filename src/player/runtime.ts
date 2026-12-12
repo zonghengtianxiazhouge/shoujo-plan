@@ -1,7 +1,7 @@
 import { PresentationClock } from "../app/presentation-clock.ts";
 import { observationLiveCue, witnessWorkTable, type WorkTableWitness } from "./observation-live-cue.ts";
 import { completedDiaryDates, offlineReviewBook } from "./offline-review.ts";
-import { diaryPapers,liveMoments,publicBeats,replySlip } from "./town-moments.ts";
+import { diaryPapers,liveMoments,notePoint,publicBeats,replySlip } from "./town-moments.ts";
 import { playerEntries } from "./archive-presentation.ts";
 import { DAY_MS } from "../core/clock.ts";
 import { initialVirtualTime, OnlineSession, reserveOfflineTarget, resumeCached } from "../app/session.ts";
@@ -558,6 +558,9 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
     },
     replySlip(id:string){
       if(formal)return replySlip(current,id);
+    },
+    notePoint(source:{id:string}|{turn:string}){
+      if(formal)return notePoint(current,source);
     },
     observationCue(view = observeWorld(current,life())){
       if (!formal || suspendedAt !== undefined || offlineTarget !== undefined || view.time !== current.nowMs) return;
