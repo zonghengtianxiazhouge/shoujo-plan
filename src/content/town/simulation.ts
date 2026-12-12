@@ -457,5 +457,5 @@ export function installTown(registry:SimulationRegistry, life:LifeConfig, claims
     }});
   }});
 }
-export const bootTown = (engine:SimulationEngine, modern=false, stories=false) =>
-  engine.runBehavior(START,modern?(stories?LINKED_STORIES:TOWN_POWER_EDITION):null);
+export const bootTown = (engine:SimulationEngine, modern=false, edition?:TownLife["storyEdition"]) =>
+  engine.runBehavior(START,!modern?null:edition===2?LINKED_STORIES:edition===1?LIVED_STORIES:TOWN_POWER_EDITION);

@@ -47,7 +47,7 @@ import { annotatePracticeStart,readPracticeShadows } from "../interaction/practi
 import { withPracticeChoice } from "../interaction/practice-choice.ts";
 import { settleTrialOutcome } from "../interaction/practice-isolation.ts";
 
-export function officialTown({languageRevision=2,rSeriesPersona=false,rSeriesAppraisal=false,rSeriesHearing=false,rSeriesIntents=false,rSeriesLife,
+export function officialTown({languageRevision,rSeriesPersona=false,rSeriesAppraisal=false,rSeriesHearing=false,rSeriesIntents=false,rSeriesLife,
   rSeriesSocial=false,rSeriesLifeIntentions,rSeriesRecallDomains=false,rSeriesPersonaGrowth=false,...experiment}:
   Pick<InteractionOptions,"appraisalRules"|"languageRules"|"rSeriesContext"|"rSeriesNaturalBoundary"|"rSeriesRecall"|"rSeriesMemoryRevisions"|"rSeriesRecallBias"|"rSeriesRecallBudget"|"rSeriesRecallSemantic"|"rSeriesRecallRandom"|"rSeriesReplyGist"|"rSeriesReflection"|"rSeriesPlanning"|
     "rSeriesPractice"|"rSeriesEvolution"|"rSeriesPracticeShadow"|"rSeriesPracticeLimits"|"rSeriesPracticeFamilies"|"rSeriesPracticeSequences"|"rSeriesPracticeTrial"> &
@@ -79,11 +79,15 @@ export function officialTown({languageRevision=2,rSeriesPersona=false,rSeriesApp
   if(rSeriesRecallDomains)options.recallVocabulary=townRecallDomains;
   options.cards = townCards;
   if(!options.rSeriesContext)options.scenes=townScenes;
+  // The expression comparison also supplies a revision to its control arm,
+  // which has no language rules. Keep both on their original observation pool.
+  const languageTrial=languageRevision!==undefined||options.languageRules!==undefined;
+  const storyEdition=options.rSeriesContext?undefined:languageTrial?1:2;
   if (rSeriesPersona) options.personaDossiers=townDossiers;
   if(rSeriesPersonaGrowth)options.personaGrowth=townPersonaGrowth;
   if (rSeriesHearing) options.rSeriesHearing=rSeriesHearing;
   if (options.languageRules) {
-    const contextVersion = options.languageRules==="profile" ? 1 : languageRevision;
+    const contextVersion = options.languageRules==="profile" ? 1 : languageRevision??2;
     options.languageEditions = Object.freeze({lead:Object.freeze({version:`mio-language.v${contextVersion}`,contextVersion,
       dossier:mioDossierV1,samples:contextVersion===1 ? mioCorpusV1 : mioCorpusV2})});
   }
@@ -158,7 +162,7 @@ export function officialTown({languageRevision=2,rSeriesPersona=false,rSeriesApp
   if (rSeriesSocial) registerLocalSocial(def.registry,life);
   return { ...def, start(seed=townStart.seed, modern=false) {
     const engine = startInteractionWorld(def.registry,{...townStart,seed});
-    bootTown(engine,modern,!options.rSeriesContext);
+    bootTown(engine,modern,storyEdition);
     return engine;
   }, restore(snapshot:EngineSnapshot) {
     if (snapshot.world.ruleset.endsWith(".r-series-appraisal.v1"))

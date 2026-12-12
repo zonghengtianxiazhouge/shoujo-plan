@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { bindMioSession } from "../src/app/mio-session.ts";
+import { officialTown } from "../src/app/town-session.ts";
+import { experimentalAppraisal } from "../src/interaction/appraisal.ts";
 import { townStart, townStats } from "../src/content/town/simulation.ts";
 import { experiences } from "../src/content/town/experiences.ts";
 import { startInteractionWorld } from "../src/interaction/runtime.ts";
@@ -95,6 +97,25 @@ test("莉奈自己的偶遇和没送到的邀约不变成澪的经历；校方�
   assert.match(latestTurn(e).reply!.text,/通知|老师/);
   assert.ok(!Object.values(interactionView(e).turns).some(t=>t.opening&&st.facts.some(f=>f.id===t.opening&&f.tag.includes("project-question"))));
   town.restore(e.snapshot());s.close();
+});
+
+test("表达对照各组保持同一份见闻，正式新局仍能记得去超市的事",()=>{
+  const trial={languageRevision:2,appraisalRules:experimentalAppraisal} as const;
+  const memories=(game:typeof town,edition:number)=>{
+    const e=game.start(20261206,true);
+    e.advanceVirtual(86_400_000);
+    assert.equal(townStats(e).storyEdition,edition);
+    return interactionView(e).memories.lead;
+  };
+  const control=memories(officialTown(trial),1);
+  assert.deepEqual(memories(officialTown({...trial,languageRules:"intent"}),1),control);
+  assert.deepEqual(memories(officialTown({languageRules:"context",appraisalRules:experimentalAppraisal}),1),control);
+  const e=town.start(20261206,true);
+  e.advanceVirtual(86_400_000);
+  const mine=storyView(e).observations.filter(o=>o.observer==="lead");
+  const bought=mine.findIndex(o=>o.tag==="happening-tried-staples");
+  assert.ok(bought>=0);
+  assert.ok(interactionView(e).memories.lead!.some(m=>m.source==="claim"&&m.original==="k-"+bought));
 });
 
 test("第一版手动档继续原来的三条经历，不重算当天见闻，也不改开局记录",async()=>{
