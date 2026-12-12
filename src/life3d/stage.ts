@@ -10,7 +10,7 @@ import { Company } from "./company.ts";
 import { LightRig } from "./lighting.ts";
 import { Finish } from "./finish.ts";
 import { Mio, smooth } from "./mio.ts";
-import { schoolPrint } from "./school-print.ts";
+import { schoolPrint, workTable } from "./school-print.ts";
 import { River } from "./river.ts";
 import { Reflector } from "three/addons/objects/Reflector.js";
 import { along, Playback, type Frame } from "./playback.ts";
@@ -79,7 +79,8 @@ export class LifeStage {
   private scrub=false;
   caption="";
   physics=true;
-  castView=false;
+  castView:boolean|readonly string[]=false;
+  private paper:ReturnType<typeof workTable>|undefined;
   private lap=0;
   private seconds=0;
   private reactionKey:string|null=null;
@@ -145,7 +146,7 @@ export class LifeStage {
     if(replied && key && this.ready && this.activeFile===place.file)this.mio.react(this.seconds);
     this.lights.set(v.time,v.weather==="rain",place,shot.anchor);
     if(shot.private)this.company.reset();
-    else this.company.update(v.town!,place,place.anchors[shot.anchor]!,this.clips);
+    else this.company.update(v.town!,place,place.anchors[shot.anchor]!,this.clips,v.showingSheetTo);
     if(place.file===this.wanted)return this.loading;
     const file=this.wanted=place.file;
     const started=performance.now();
@@ -253,6 +254,12 @@ export class LifeStage {
     this.contact.position.copy(actor.position);this.contact.position.y+=.006;
     const snap=cut||this.scrub;
     if(!shot.private)this.mio.pose(clip,seconds,delta,snap,ink);
+    // Keep the same sheet on the desk between the rig's writing/reading poses.
+    const sharing=shot.place==="classroom"&&shot.anchor==="desk"&&meta?.posture==="sit"&&
+      (town.action?.id==="compare-roles"||!!v.showingSheetTo);
+    const comparing=sharing&&(!meta.props.includes("prop_notes")||!!v.showingSheetTo);
+    if(comparing)this.paper??=workTable(actor);
+    this.paper?.(comparing,!!v.showingSheetTo);
     this.scrub=false;
     const t=meta?seconds/meta.seconds:0;
     const lift=["make_bed","make_bed__align","make_bed__fold"].includes(clip) ? .094*(smooth((t-.26)/.14)-smooth((t-.40)/.16)) : 0;
@@ -270,7 +277,8 @@ export class LifeStage {
       this.observerCamera.storyFocus?"life":this.lens.framing);
     let focusDistance=this.lens.distance;
     if(this.castView && !shot.private && this.observerCamera.mode==="auto" && !this.observerCamera.storyFocus){
-      const distance=frameCast(this.lens.camera,[actor,...this.company.castRoots()],shot.place==="classroom");
+      const peers=this.company.castRoots(this.castView===true?undefined:this.castView);
+      const distance=frameCast(this.lens.camera,[actor,...peers],shot.place==="classroom");
       if(distance){frame="cast";focusDistance=distance;}
     }
     const camera=this.observerCamera.update(this.lens.camera,focusDistance,shot.place,
@@ -284,7 +292,7 @@ export class LifeStage {
     if(!shot.private){
       const toward=Math.atan2(cam.x-actor.position.x,cam.z-actor.position.z)-actor.rotation.y;
       const turn=Math.max(-.49,Math.min(.49,Math.atan2(Math.sin(toward),Math.cos(toward))));
-      this.mio.express(this.seconds,town.expression,this.company.gaze,turn,seconds,glance);
+      this.mio.express(this.seconds,town.expression,this.company.gaze,turn,seconds,glance,sharing);
       const outside=!this.locations[shot.place]!.indoors||shot.anchor==="balcony";
       const air=outside?(v.weather==="rain"?.057:.046):shot.anchor==="window"?.014:.003;
       this.mio.drape.apply(delta,this.seconds,meta!.posture,reduced?0:air,clip,snap);

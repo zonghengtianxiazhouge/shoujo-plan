@@ -1,6 +1,7 @@
 import type { Json } from "../../core/json.ts";
 import type { StoryOptions } from "../../story/runtime.ts";
 import type { Score } from "../../story/types.ts";
+import { momentClaims } from "./moments.ts";
 
 const day = 1440;
 const year = 365 * day;
@@ -222,13 +223,14 @@ export const crisisFactTitles: Readonly<Record<string,string>> = titles;
 // The raw P3 debug input is distinct from the ordinary model compiler. Neither may write authored evidence.
 export const crisisInputGuards: Pick<StoryOptions,"externalDefinition"|"externalInput"> = {
   externalDefinition(d) {
-    if (Object.values(d.nodes).some(n=>n.branches.some(b=>protectedTags.has(b.tag))))
+    const reserved=(s:string)=>s.startsWith("episode-")||Object.hasOwn(momentClaims,s);
+    if (reserved(d.id)||Object.values(d.nodes).some(n=>n.branches.some(b=>protectedTags.has(b.tag)||reserved(b.tag)||b.observations.some(o=>reserved(o.tag)))))
       throw new Error("外来故事不能写入正式危机的事实");
   },
   externalInput(raw) {
     if (!raw || Array.isArray(raw) || typeof raw !== "object") return;
     const targets = [raw.id,...(Array.isArray(raw.replaces)?raw.replaces:[])];
-    if (targets.some(id=>typeof id==="string" && Object.hasOwn(crisisTitles,id)))
+    if (targets.some(id=>typeof id==="string" && (id.startsWith("episode-")||Object.hasOwn(crisisTitles,id))))
       throw new Error("外来故事不能改写正式危机");
   },
 };

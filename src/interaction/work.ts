@@ -86,7 +86,10 @@ export function packet(s: InteractionState, config: InteractionOptions, j: Job, 
   if (task === "understand") {
     if (t.hearing) return {task,data:{...hearingPacket(t.input!).data,socialVersion,socialContext:t.hearing.offer,
       ...(config.rSeriesNaturalBoundary?{everydayHearing:1}:{})}};
-    return config.cards?.[t.actor] ? hearingPacket(t.input!) : {task, data:{original:t.input}};
+    const packet:ModelInput=config.cards?.[t.actor] ? hearingPacket(t.input!) : {task, data:{original:t.input}};
+    const menu=engine&&config.scenes?.menu(engine.attribute.bind(engine),t,engine.nowMs);
+    if(menu&&Object.keys(menu).length)packet.data.ideas=menu;
+    return packet;
   }
   const frame = t.frame!;
   const card = config.cards?.[t.actor];
@@ -120,7 +123,9 @@ export function packet(s: InteractionState, config: InteractionOptions, j: Job, 
   const withheld=story&&actorKeepsTopic(t,story,heardDialogue(t,j.created));
   const choices=story&&!withheld&&config.rSeriesNaturalBoundary==="hybrid" ?
     programMenu(s,t,{...j,refs:view.evidence.map(e=>e.ref)},story):undefined;
+  const scene=engine&&config.scenes?.view(engine.attribute.bind(engine),t,j.created);
   return { task, data: compileExpression(config,t,{ ...view,
+    ...scene,
     ...input,
     ...(persona ? {rSeriesPersona:persona} : {}),
     ...(config.actorClaimView ? {speakerKnowledge:1} : {}),
@@ -201,6 +206,10 @@ function applyResult(life: LifeConfig, config: InteractionOptions, ctx: Simulati
       settleHeard(life, config, ctx, s, turn, items, mode === "model" ? "model" : "program", scope,social?.social,hint);
       turn.receipt!.scope = scope;
       if (social) turn.receipt!.social=social.social;
+      const idea="idea" in heard?heard.idea:undefined;
+      const scene=config.scenes?.link(ctx,s,turn,idea);
+      if(scene)turn.receipt!.scene=scene;
+      if(idea&&!scene?.idea)throw Error("这条提议没有对应的本人经历");
     } else {
       if(hint)throw Error("本地语义检索必须听取已校验分句");
       if (turn.hearing && !fallback) throw Error("受限理解请求缺少已校验的分句");
@@ -231,7 +240,15 @@ function applyResult(life: LifeConfig, config: InteractionOptions, ctx: Simulati
         throw Error("主观回忆超出本轮范围");
       t.reply = {...spoken,at:ctx.nowMs,mode,perspective:"self-impression"};
     } else {
-      t.reply = { ...voice(raw, j.refs), at: ctx.nowMs, mode };
+      let spoken=raw,takeIdea:boolean|undefined;
+      if(t.receipt?.scene?.idea){
+        const v=row(raw,"text refs takeIdea","事件回应");
+        if(!config.scenes||typeof v.takeIdea!=="boolean")throw Error("事件回应缺少本人选择");
+        spoken={text:v.text!,refs:v.refs!};
+        takeIdea=v.takeIdea;
+        if(v.takeIdea)config.scenes.adopt(ctx,life,t);
+      }
+      t.reply = { ...voice(spoken, j.refs), at: ctx.nowMs, mode,...(takeIdea!==undefined?{takeIdea}:{}) };
       remember(s, t.actor, ctx.nowMs, "reply", t.id, "我说：" + t.reply.text, .25);
     }
   } else if(j.task==="planning"){

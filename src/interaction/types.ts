@@ -1,4 +1,6 @@
 import type { SpeechScope } from "../model/speech-scope.ts";
+import type { AttributeReader, SimulationContext } from "../core/registry.ts";
+import type { LifeConfig } from "../life/types.ts";
 import type { CharacterCard } from "./persona.ts";
 import type { StoryFrame, StoryPlanner } from "./story-planner.ts";
 import type { Diary, Evidence, Meaning, Task, Voice } from "../model/language.ts";
@@ -19,14 +21,15 @@ export type Roll = { ref: string; chance: number; draw: number };
 export type Frame = { profile: string[]; recent: { player: string; reply: string }[]; evidence: Evidence[]; dossier?:FrozenDossier;
   recalled?: { episodes:string[]; refs:string[] }; memoryRevisionRefs?:string[] };
 export type Choice = { type: "offer"; key: string } | { type: "relay"; to: string; observation: string };
-export type Receipt = { scope?: SpeechScope; appraisal?: EnhancedAppraisal | SubjectiveAppraisal; social?:SocialHearing; at: number; meanings: Meaning[]; disposition: string; moodChange: number; trustChange: number;
+export type SceneLink = { fact:string; idea?:string };
+export type Receipt = { scene?:SceneLink; scope?: SpeechScope; appraisal?: EnhancedAppraisal | SubjectiveAppraisal; social?:SocialHearing; at: number; meanings: Meaning[]; disposition: string; moodChange: number; trustChange: number;
   dependencyChange?: number; chain: string | null };
 export type Turn = { id: string; actor: string; at: number; input: string | null; choice: Choice | null;
   hearing?:HearingFrame;
   intentDelivery?:IntentDelivery;
   listeningTo?: string; completedSupport?: { at: number; actionRef: string; dependencyChange: number };
   silence?: { at:number; mode:Mode };
-  topic: string; receipt: Receipt | null; rolls: Roll[]; frame: Frame | null; reply: (Voice & { at: number; mode: Mode; perspective?: "self-impression" }) | null };
+  topic: string; receipt: Receipt | null; rolls: Roll[]; frame: Frame | null; reply: (Voice & { at: number; mode: Mode; perspective?: "self-impression"; takeIdea?:boolean }) | null };
 export type Page = { goalMenu?: {key:string;label:string}[]; day: number; actor: string; frame: Frame; result: (Diary & { mode: Mode }) | null };
 export type Mode = "mock" | "model";
 export type Job = { id: string; owner: string; actor: string | null; task: Task|"reflection"|"planning"; created: number; until: number | null;
@@ -45,6 +48,12 @@ export type MemoryPolicy = { halfLifeDays: number; reinforcement: number; candid
   aliases: string[][]; stopTerms: string[]; recentFraction: number; cueFloor: number; importanceWeight: number; lexicalScale: number;
   strengthWeight: number; relevanceWeight: number; maxChance: number };
 export type InteractionOptions = {
+  scenes?: {
+    menu(read:AttributeReader,t:Turn,at:number):Record<string,string>;
+    link(ctx:SimulationContext,s:InteractionState,t:Turn,idea?:{key:string;quote:string}):SceneLink|undefined;
+    view(read:AttributeReader,t:Turn,at:number):Record<string,Json>|undefined;
+    adopt(ctx:SimulationContext,life:LifeConfig,t:Turn):void;
+  };
   readonly rSeriesContext?: { recentTurns: number };
   readonly rSeriesNaturalBoundary?: true|"hybrid";
   readonly rSeriesRecall?: "active"|"same_wake";

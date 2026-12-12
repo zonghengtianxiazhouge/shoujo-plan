@@ -67,7 +67,8 @@ export const mountLife:MountObserver=(page,heading,memory)=>{
   const hints={auto:"镜头跟随澪，在不同地点使用各自的取景。",
     free:"拖动旋转，Shift＋拖动或双指平移，滚轮或捏合缩放。键盘：方向键旋转，Shift＋方向键平移，＋ / − 缩放，Home 归位。",
     fixed:"镜头留在这里。想换位置，可以先用自由观察取景，再固定。"};
-  let groupView=false, mode:CameraMode="auto",privateShot=false;
+  let groupView:boolean|undefined, mode:CameraMode="auto",privateShot=false;
+  let focusPeer:string|undefined;
   const lensButtons=figure.querySelectorAll<HTMLButtonElement>("[data-lens]");
   let is3d=true, active=false, request=0, prev=0, loading=false, failed=false, destroyed=false;
   let stage:LifeStage|undefined, last:Observation, requestedLens:Framing="life";
@@ -128,8 +129,12 @@ export const mountLife:MountObserver=(page,heading,memory)=>{
     stage.lens.framing=shot.private || requestedLens==="hands" && !canInspect(shot.sequence) ? "life" : requestedLens;
     const present=!!last?.town?.present.some(p=>companionAsset(p.id)) && !shot.private;
     castButton.hidden=!present;
-    stage.castView=present && groupView && mode==="auto";
-    castButton.setAttribute("aria-pressed",String(stage.castView));
+    const action=last?.town?.action;
+    const joint=action?.id==="compare-roles"&&action.partners.includes("rina")||
+      action?.id==="lunch-seat"&&action.partners.includes("chinatsu");
+    const pair=focusPeer?[focusPeer]:joint?action.partners:false;
+    stage.castView=present && mode==="auto" && (groupView??pair);
+    castButton.setAttribute("aria-pressed",String(!!stage.castView));
     for(const b of lensButtons)b.setAttribute("aria-pressed",String(!stage.castView && b.dataset.lens===stage.lens.framing));
   }
   function paint(replied=false) {
@@ -156,7 +161,7 @@ export const mountLife:MountObserver=(page,heading,memory)=>{
     }
     try{
       const {time,rate,paused,weather}=last, town=last.town!;
-      const pending=stage.update({time,rate,paused,weather,town,shot,memory,
+      const pending=stage.update({time,rate,paused,weather,town,shot,memory,...(focusPeer?{showingSheetTo:focusPeer}:{}),
         presentationHeld:(last as Observation & {presentationHeld?:boolean}).presentationHeld===true},replied);
       if(!stage.ready){
         message("正在载入…");prev=0;
@@ -190,7 +195,7 @@ export const mountLife:MountObserver=(page,heading,memory)=>{
     mode=b.dataset.cameraMode as CameraMode;inputs.cancel();frameChoice();
     openPanel(false,mode!=="free");if(mode==="free")canvas.focus({preventScroll:true});
   };
-  castButton.onclick=()=>{groupView=!groupView;frameChoice();};
+  castButton.onclick=()=>{groupView=!stage?.castView;frameChoice();};
   for(const b of lensButtons)b.onclick=()=>{groupView=false;requestedLens=b.dataset.lens as Framing;frameChoice();};
   quality.onchange=()=>stage?.quality(quality.value==="high");
   const zoom=by<HTMLButtonElement>("#scene-zoom");zoom.hidden=!document.fullscreenEnabled;
@@ -209,11 +214,11 @@ export const mountLife:MountObserver=(page,heading,memory)=>{
   };
   select(true);
   return {
-    update(view,show,replied){
-      last=view;active=show;modes.hidden=!show;
+    update(view,show,replied,peer){
+      last=view;active=show;modes.hidden=!show;focusPeer=peer;
       if(show)paint(replied);else stop();
     },
-    reset(){stop();groupView=false;mode="auto";requestedLens="life";stage?.reset();frameChoice();},
+    reset(){stop();groupView=undefined;focusPeer=undefined;mode="auto";requestedLens="life";stage?.reset();frameChoice();},
     destroy(){stop();destroyed=true;listeners.abort();inputs.dispose();stage?.dispose();modes.remove();figure.remove();},
   };
 };

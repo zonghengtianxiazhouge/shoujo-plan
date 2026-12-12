@@ -73,6 +73,7 @@ export const bindings: Readonly<Record<string,Binding>> = {
   sleep:use("bed","sleep"), rest:use("living-room","sit"),
   prepare:notes, homework:notes, "library-study":notes, "team-project":notes,
   "compare-roles":use("desk","lesson","talk_sit","listen_sit","write"),
+  "lunch-seat":use("table",...discussion),
   "make-budget":notes, "school-exam":use("desk","write"),
   "morning-reading":reading, "morning-class":lesson, "afternoon-class":lesson,
   "school-board":use("notice-board","gaze"), "library-read":use("desk","read","flip","write"),

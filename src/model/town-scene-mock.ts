@@ -1,0 +1,66 @@
+import { supportsIdea } from "../content/town/scene-conversation.ts";
+import { claims } from "../content/town/stories.ts";
+import { bookmarkClue,mioPart } from "../content/town/moments.ts";
+import type { ModelInput } from "./language.ts";
+
+// Local mode speaks the same protocol as a provider. It has no access to actors,
+// schedules, private explanations or story flags beyond the prepared request.
+const attempts:[string,RegExp,string][]=[
+  ["own",/((先|只|就|不妨|可以|不如).{0,9}(写|填|做|整理|记).{0,9}(你|自己|那栏|你的部分)|(先|只|就|不妨|可以|不如).{0,5}(自己|你那|你负责|你的).{0,8}(写|填|记|做)|留空|留给莉奈|莉奈.{0,7}留给她|只管.{0,6}(自己|你的))/,
+    "嗯。我的我先写，写到她那一栏就停。"],
+  ["recheck",/再.{0,5}(约|找|问).{0,6}(她|莉奈)|另找.{0,6}时间.{0,8}(分工|对一遍)|明天.{0,8}(和|跟|找)莉奈.{0,6}(核对|分工)/,
+    "我再问她一次吧。这回先问她哪天有空。"],
+  ["seat",/(约|问|邀请|喊|叫|找).{0,4}千夏.{0,12}(午饭|午餐|吃饭|坐|食堂|午休)|跟千夏.{0,6}(吃午饭|一起坐)|午休.{0,6}(约|找|叫)千夏/,
+    "那我先问问千夏。就问她午休要不要一起坐会儿。"],
+  ["teacher",/(跟|找|和|告诉|去问|请).{0,6}(班主任|老师).{0,12}(说|聊|谈|分组|分工)|单独.{0,4}(去找|问).{0,2}(老师|班主任)/,
+    "我想单独跟老师说。在班上说，可能又要被打断了。"],
+  ["bookmark",/(夹|放|做|留|插|加|折|标).{0,6}(书签|便签|纸条|记号|一页)|标.{0,4}(读到|那一?页)|把.{0,8}(那页|读到的).{0,6}(记|标|夹)/,
+    "好呀，等我读到喜欢的地方，就夹张纸条。下次你来猜。"],
+];
+const result=(obj:object)=>({text:JSON.stringify(obj)});
+export function localSceneHearing(data:ModelInput["data"]){
+  const quote=String(data.original);
+  if(!data.ideas||/^(你)?(别|没|难道|到底|会不会|能不能告诉我)|[吗么呢][？?。]?$|你有没有|你已经|没有让|不是让|不准/.test(quote))return;
+  const menu=data.ideas;
+  if(typeof menu!=="object")return;
+  const hits=attempts.filter(([key,re])=>Object.hasOwn(menu,key)&&re.test(quote)&&supportsIdea(key,quote,quote));
+  if(hits.length===1)return result({items:[{kind:"suggest",quote}],scope:"personal",idea:{key:hits[0]![0],quote}});
+}
+export function localSceneVoice(data:ModelInput["data"]){
+  if(!data.episode||data.outside)return;
+  const {own,earlier,agreedToTry,sheet}=data.episode as {own:string;earlier?:string;agreedToTry?:string;sheet?:{澪:string;莉奈:string}};
+  const input=String(data.input??"");
+  const speaks=(say:string)=>result({say,refs:[]});
+  const proposal=data.proposal as {key:string}|undefined;
+  if(proposal){
+    const takeIdea=!/(必须|照我说的|听我的|就这么定了|不许拒绝|命令你)/.test(input);
+    return result({say:takeIdea?attempts.find(a=>a[0]===proposal.key)![2]:"等一下。怎么就替我定好了？",refs:[],takeIdea});
+  }
+  if(agreedToTry?.includes("莉奈")&&!input)return speaks("刚才说的那一栏，还是留给莉奈自己写吧。");
+  if(agreedToTry?.includes("莉奈")&&/写|填|分工表|那张表|试了吗/.test(input))return speaks("我记着呢。等我坐下来写，就先填自己那一栏。");
+  if(agreedToTry?.includes("小说")&&/书签|小说|纸条|便签/.test(input))return speaks("记得呀。等我再读一会儿，挑一页给你。");
+  if(own===claims["sheet-left"]){
+    if(/练|试着说|演一遍/.test(input))return speaks("那我试试。……莉奈，你先看看这几行，是不是跟你记的一样？");
+    if(/原因|怎么|为什|因为|是不是|饿|故意/.test(input))return speaks("不知道。她走的时候，我还在看那张表，没来得及问。");
+    if(/难受|不好受|心疼|担心|还好|辛苦|我在|陪你|没事|别急/.test(input))return speaks("嗯。就是……又只剩我对着那张表了。");
+    return speaks("跟莉奈对分工来着。表还没对完，她就先走了。");
+  }
+  if(own===claims["sheet-draft"]&&earlier===claims["sheet-left"])
+    return speaks("她走以后，我把自己那几项抄在草稿上了。省得下次又说不清。");
+  if(own===claims["sheet-own"])return speaks("写了。"+mioPart+"，我填了这两项。旁边的还是空的。");
+  if(own===claims["sheet-shown"])return speaks("给莉奈看过了。她那栏我没动，得她自己来。");
+  if(own===claims["sheet-agreed"])return speaks("我跟莉奈约好了。放学后一起把那张表对一遍。");
+  if(sheet&&/负责|那一?栏|写的?是?什么|填的?是?什么|做什么|干什么|怎么分/.test(input))
+    return speaks("她写的是「"+sheet.莉奈+"」。我这边是"+sheet.澪+"。");
+  if(own===claims["work-split-mio"])return speaks("写完啦。她填她的，我填我的，这回一眼就能分清了。");
+  if(own===claims["book-bought"])return speaks("是推理小说。买回来了，还没想好要不要一口气看完。");
+  if(own===claims["book-opened"])return speaks("读了一会儿。你看推理小说，会不会先去翻最后一页？");
+  if(own===claims["book-marked"]){
+    if(/电池|备用电源/.test(input))return speaks("那倒是……我光顾着怀疑按门铃的那个人了。先不翻后面，等我读到那儿。");
+    return speaks("我把问题写在纸条上了。"+bookmarkClue+"……你先猜。");
+  }
+  if(own===claims["lunch-apart"])return speaks("以前我吃完了，千夏还在挑最后那一口。今天一看，旁边都没她了。");
+  if(own===claims["lunch-agreed"])return speaks("约上了。嗯，就是一起坐坐。");
+  if(own===claims["lunch-sat"])return speaks("这回千夏就坐在我对面。以后啊……还没说到那么远。");
+  return speaks(own.replace(/([^。！？])$/,"$1。"));
+}

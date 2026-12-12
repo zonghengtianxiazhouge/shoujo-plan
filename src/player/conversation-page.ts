@@ -106,6 +106,12 @@ export function sceneConversation(world:PlayerRuntime,scene:HTMLElement,footer:H
     });
     if(pinned)bottom();else scroll.scrollTop=top;
   }
+  // Multiline drafts push the subtitles up, but never resize the camera.
+  const stage=footer.parentElement!;
+  const draftSize=new ResizeObserver(()=>{
+    stage.style.setProperty("--extra-lines",Math.max(0,input.offsetHeight-41)+"px");
+  });
+  draftSize.observe(input);
   input.oninput=()=>{resend.hidden=true;input.style.height="auto";input.style.height=Math.min(input.scrollHeight,130)+"px";};
   input.onkeydown=e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing&&e.keyCode!==229){e.preventDefault();form.requestSubmit();}};
   resend.onclick=()=>form.requestSubmit();
@@ -166,6 +172,6 @@ export function sceneConversation(world:PlayerRuntime,scene:HTMLElement,footer:H
     previous=rendered=undefined;known.clear();inputIds.clear();dismiss();suppress=false;owner="";resend.hidden=true;
     setText(status,"");setText(note,"");setText(announce,"");if(log.open)log.close();nodes.clear();purgeTrace();thread.replaceChildren();jump.hidden=true;
   },suspend(){suppress=true;dismiss();},destroy(){
-    unsubscribeTrace();purgeTrace();document.removeEventListener("fullscreenchange",fullscreen);
+    draftSize.disconnect();unsubscribeTrace();purgeTrace();document.removeEventListener("fullscreenchange",fullscreen);
   }};
 }

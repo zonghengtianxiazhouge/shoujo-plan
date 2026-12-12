@@ -72,8 +72,15 @@ function independentPersonal(items: Meaning[], original: string): string[] {
 // Settlement and restore validate the recorded interpretation without applying
 // today's provider-side disagreement policy to an older in-flight turn.
 export function recordedHearing(raw: Json, original: string) {
-  const result = row(raw, "items scope", "正式人物理解");
-  return {items:meanings({items:result.items!},original),scope:readScope(result.scope,original)};
+  const result = row(raw, "items scope idea", "正式人物理解");
+  const items=meanings({items:result.items!},original), scope=readScope(result.scope,original);
+  if(result.idea==null)return {items,scope};
+  const candidate=row(result.idea,"key quote","事件提议");
+  const key=shortText(candidate.key,40),quote=shortText(candidate.quote,480);
+  if(!items.some(m=>["suggest","request","arrange"].includes(m.kind)&&m.quote===quote)||
+    !(scope==="personal"||typeof scope==="object"&&scope.personal.some(p=>p.includes(quote))))
+    throw Error("事件提议缺少对应的本人原话");
+  return {items,scope,idea:{key,quote}};
 }
 
 export function scopedMeanings(raw: Json, original: string) {
@@ -84,7 +91,7 @@ export function scopedMeanings(raw: Json, original: string) {
     const personal = independentPersonal(items,original);
     if (personal.length) scope = {personal};
   }
-  return {items,scope};
+  return {...heard,scope};
 }
 
 // The settlement and frozen frame retain the whole utterance. A mixed turn's
@@ -105,7 +112,7 @@ export function speechInput(original: string | null, scope?: SpeechScope): Recor
 export function visibleSpeechInput(data: ModelInput["data"], preserveCompleteHearing = false): ModelInput["data"] {
   if (!Object.hasOwn(data, "personalRemainder")) return data;
   const {personalRemainder, ...visible} = data;
-  if (Array.isArray(visible.evidence) && visible.evidence.length === 0) {
+  if (!visible.episode && Array.isArray(visible.evidence) && visible.evidence.length === 0) {
     if (personalRemainder) {
       if (preserveCompleteHearing) visible.unconfirmedMixedPast = true;
       else visible.input = personalRemainder;

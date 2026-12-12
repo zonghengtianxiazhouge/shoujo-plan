@@ -14,6 +14,9 @@ import { assertTownRestore, bootTown, contextualGrant, installTown, observeTown,
 import { rSeriesContextEdition } from "../interaction/recent-dialogue.ts";
 import { claims, daily, initial, invite, opening } from "../content/town/stories.ts";
 import { townStoryPlanner } from "../content/town/story-planner.ts";
+import { afterEpisodeStep, observeEpisodes,storyEnabled } from "../content/town/episodes.ts";
+import { assertSceneReplies, townScenes } from "../content/town/scene-conversation.ts";
+import { interactionView } from "../interaction/state.ts";
 import { plannerClaims } from "../interaction/story-planner.ts";
 import { guardPersonalDefinition, guardPersonalInput, observePersonalAction, reviewPersonalGoals } from "../story/personal-goals.ts";
 import { assertGoalRestore } from "../story/goal-restore.ts";
@@ -72,6 +75,7 @@ export function officialTown({languageRevision=2,rSeriesPersona=false,rSeriesApp
     throw Error("独立计划只在现有本人行动选择中可用");
   if(rSeriesRecallDomains)options.recallVocabulary=townRecallDomains;
   options.cards = townCards;
+  if(!options.rSeriesContext)options.scenes=townScenes;
   if (rSeriesPersona) options.personaDossiers=townDossiers;
   if(rSeriesPersonaGrowth)options.personaGrowth=townPersonaGrowth;
   if (rSeriesHearing) options.rSeriesHearing=rSeriesHearing;
@@ -118,7 +122,12 @@ export function officialTown({languageRevision=2,rSeriesPersona=false,rSeriesApp
   const planning=socialPlan&&options.rSeriesPracticeTrial?withPracticeChoice(socialPlan):socialPlan;
   const def = createDivineInteraction({life,options,stories:{opening,initial,daily,review:reviewPersonalGoals,
     ...(planning?{planning}:{}),
-    activity(ctx,life,change,publish) { observeTown(ctx,life,change,publish); observePersonalAction(ctx,life,change,publish); },
+    afterStep:afterEpisodeStep,
+    activity(ctx,life,change,publish) {
+      observeTown(ctx,life,change,publish);
+      observeEpisodes(ctx,life,change,publish);
+      observePersonalAction(ctx,life,change,publish);
+    },
     externalDefinition(d) { guardPersonalDefinition(d); crisisInputGuards.externalDefinition?.(d); },
     externalInput(raw) { guardPersonalInput(raw); crisisInputGuards.externalInput?.(raw); },
     limits:{active:22,maxMinutes:366*1440,importantPerDay:6}}},{
@@ -142,7 +151,7 @@ export function officialTown({languageRevision=2,rSeriesPersona=false,rSeriesApp
   if (rSeriesSocial) registerLocalSocial(def.registry,life);
   return { ...def, start(seed=townStart.seed, modern=false) {
     const engine = startInteractionWorld(def.registry,{...townStart,seed});
-    bootTown(engine,modern);
+    bootTown(engine,modern,!options.rSeriesContext);
     return engine;
   }, restore(snapshot:EngineSnapshot) {
     if (snapshot.world.ruleset.endsWith(".r-series-appraisal.v1"))
@@ -165,6 +174,7 @@ export function officialTown({languageRevision=2,rSeriesPersona=false,rSeriesApp
     if(options.rSeriesPracticeShadow)readPracticeShadows(snapshot);
     const ending=townEnding(engine);
     const story=storyView(engine);
+    if(options.scenes&&storyEnabled(engine.attribute.bind(engine)))assertSceneReplies(interactionView(engine),story);
     assertGoalRestore(snapshot,life,story);
     const mark=story.facts.filter(f=>f.tag==="mio-good" || f.tag==="mio-bad").at(-1);
     if (ending && (mark?.tag!=="mio-"+ending.kind || ending.at!==mark.at ||
