@@ -1,0 +1,82 @@
+import type { NarrativeFact } from "../../story/types.ts";
+
+// Public sentences describe what a bystander could have seen. The two private
+// readings are separate: neither participant inherits the other's explanation.
+export type Thread = "sheet" | "book" | "lunch";
+export type Paper = "draft"|"own"|"bookmark";
+export const mioPart="查资料、整理出处";
+export const bookmarkClue="停电以后，门铃怎么还会响？";
+export type Moment = {
+  thread:Thread; line:string; own:string; diary:string; paper?:Paper;
+  peer?: {actor:"rina"|"chinatsu"; own:string};
+};
+const rina=(own:string)=>({actor:"rina",own} as const);
+const chinatsu=(own:string)=>({actor:"chinatsu",own} as const);
+
+export const moments = {
+  "teacher-agreed":{thread:"sheet",line:"澪决定找个课后的空当，单独跟班主任谈谈分组。",
+    own:"我打算放学后和班主任谈分组的事。",diary:"想把分组的事单独跟班主任说说。"},
+  "teacher-missed":{thread:"sheet",line:"澪这次没能和班主任谈上分组的事。",
+    own:"这次没能跟班主任谈分组。",diary:"想说的那件事，今天没跟老师说成。"},
+  "sheet-agreed": {thread:"sheet",line:"澪和莉奈约好了，放学后一起核对分工表。",
+    own:"我和莉奈约好放学后一起核对分工表。",diary:"跟莉奈约好了，放学后一起把分工对一遍。",
+    peer:rina("我和澪约了放学后一起核对分工。")},
+  "sheet-passed": {thread:"sheet",line:"这回，澪和莉奈没约成。",
+    own:"我和莉奈没约成一起核对分工。",diary:"本来想跟莉奈一起对分工的，没约成。"},
+  "sheet-missed": {thread:"sheet",line:"约好的时间过了，两人没能坐下来核对分工。",
+    own:"约好核对分工表的那次没能见成。",diary:"约倒是约好了。到头来还是没能一起看那张表。"},
+  "sheet-left": {thread:"sheet",line:"分工表还没对完，莉奈就先走了。",
+    own:"我和莉奈在教室对分工表。还没对完，她就先走了。我没听到她说为什么。",diary:"分工表还没对完，莉奈就走了。我也没问她为什么。",
+    peer:rina("在教室和澪核对分工表的时候，我先走了。表还没核对完。")},
+  "sheet-stopped": {thread:"sheet",line:"澪和莉奈在教室对了会儿分工，没能对完。",
+    own:"和莉奈核对分工表时，中途停了下来。",diary:"今天跟莉奈一起看了分工表。没对完。",
+    peer:rina("我和澪在教室没能核对完分工表。")},
+  "sheet-draft": {thread:"sheet",paper:"draft",line:"做完作业，澪把自己的几项另记在了草稿上。",
+    own:"做完作业，我把自己负责的几项记在了草稿上："+mioPart+"。还没和莉奈对完。",diary:"怕明天又说不清楚，我先把自己做的那几项记下来了。"},
+  "sheet-own": {thread:"sheet",paper:"own",line:"澪写完自己负责的几项，把莉奈那一栏留空了。",
+    own:"照我们商量的，我只填了自己那一栏："+mioPart+"。莉奈的留给她自己写。",diary:"写到莉奈那一栏就停笔了。空着也没关系。"},
+  "sheet-shown": {thread:"sheet",paper:"own",line:"课上，澪把分工表给莉奈看了。她那一栏还空着。",
+    own:"课上我把分工表给莉奈看了。我的部分是"+mioPart+"。她还没填。",diary:"把那张表递给莉奈看了。空着的那一栏，我到底没替她写。",
+    peer:rina("课上澪给我看了分工表。她填了自己的部分，我的那一栏还空着。")},
+  "book-bought": {thread:"book",line:"澪在书店买下了一本小说。",
+    own:"我在书店买了本小说。",diary:"买了一本小说。带回去慢慢看。"},
+  "book-opened": {thread:"book",line:"澪翻开小说，读了好一会儿。",
+    own:"我读了一会儿手边的推理小说。",diary:"今天总算能坐下来读一会儿小说了。"},
+  "book-marked": {thread:"book",paper:"bookmark",line:"合上书前，澪在读到的那页夹了张便签。",
+    own:"照我们说好的，我在推理小说里夹了张便签，写着「"+bookmarkClue+"」我还没读到答案。",diary:"夹了张便签。说好了，下次从这页聊起。"},
+  "lunch-agreed": {thread:"lunch",line:"澪和千夏约好了，午休时在食堂坐一会儿。",
+    own:"我和千夏约好了午休在食堂见。",diary:"跟千夏约了在食堂见。上次一起坐是什么时候来着？",
+    peer:chinatsu("我和澪约好午休在食堂见。")},
+  "lunch-passed": {thread:"lunch",line:"这次午休，澪和千夏没能约到一起。",
+    own:"这次没和千夏约成一起过午休。",diary:"想和千夏一起坐坐，没约成。"},
+  "lunch-missed": {thread:"lunch",line:"午休的约定没能成行。",
+    own:"约了千夏在食堂见，这次没见成。",diary:"说好在食堂碰面的，结果没见着。"},
+  "lunch-short": {thread:"lunch",line:"澪和千夏在食堂坐了一小会儿，就散了。",
+    own:"我和千夏在食堂坐了一小会儿，中途就散了。",diary:"跟千夏在食堂只坐了一小会儿。",
+    peer:chinatsu("我和澪在食堂坐了一会儿，中途就散了。")},
+  "lunch-sat": {thread:"lunch",line:"午休时，澪和千夏又坐在了同一张餐桌旁。",
+    own:"午休时又和千夏坐在食堂的同一张桌子旁了。",diary:"今天午休，坐在我对面的又是千夏了。",
+    peer:chinatsu("今天午休和澪在食堂坐了一会儿。")},
+} satisfies Record<string,Moment>;
+export type MomentTag=keyof typeof moments;
+export function moment(tag:string):Moment|undefined {
+  return Object.hasOwn(moments,tag)?moments[tag as MomentTag]:undefined;
+}
+export const momentClaims:Record<string,string>={};
+for(const [tag,item] of Object.entries<Moment>(moments)){
+  momentClaims[tag]=item.own;
+  if(item.peer)momentClaims[tag+"-peer"]=item.peer.own;
+}
+
+// A tag on an external graph is not evidence of a witnessed event.
+export function publicMoment(f:NarrativeFact) {
+  if(f.chain!==null||f.kind!=="objective"||!f.actors.includes("lead"))return;
+  const m=moment(f.tag);
+  if(m)return {thread:m.thread,line:m.line,...(m.paper?{paper:m.paper}:{})};
+  if(f.tag==="campus-incident")return {thread:"sheet" as const,line:"班里再次分组时，澪落了单。"};
+  if(f.tag==="teacher-listened")return {thread:"sheet" as const,line:"澪和班主任谈完了最近的分组。"};
+  if(f.tag==="friend-heard")return {thread:"lunch" as const,line:"澪和千夏坐下来聊了一次。"};
+  if(f.tag==="work-split-signed")return {thread:"sheet" as const,line:"澪和莉奈写下了各自负责的部分。"};
+  if(f.tag==="lunch-apart")return {thread:"lunch" as const,line:"澪在食堂吃完了午饭。这回，千夏没在旁边。"};
+  if(f.tag==="book-gift")return {thread:"book" as const,line:"同学把一本小说送给了澪。"};
+}

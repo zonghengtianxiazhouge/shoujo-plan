@@ -10,7 +10,7 @@ import { Company } from "./company.ts";
 import { LightRig } from "./lighting.ts";
 import { Finish } from "./finish.ts";
 import { Mio, smooth } from "./mio.ts";
-import { schoolPrint } from "./school-print.ts";
+import { schoolPrint, workTable } from "./school-print.ts";
 import { River } from "./river.ts";
 import { Reflector } from "three/addons/objects/Reflector.js";
 import { along, Playback, type Frame } from "./playback.ts";
@@ -79,7 +79,8 @@ export class LifeStage {
   private scrub=false;
   caption="";
   physics=true;
-  castView=false;
+  castView:boolean|readonly string[]=false;
+  private paper:Mesh|undefined;
   private lap=0;
   private seconds=0;
   private reactionKey:string|null=null;
@@ -253,6 +254,11 @@ export class LifeStage {
     this.contact.position.copy(actor.position);this.contact.position.y+=.006;
     const snap=cut||this.scrub;
     if(!shot.private)this.mio.pose(clip,seconds,delta,snap,ink);
+    // Keep the same sheet on the desk between the rig's writing/reading poses.
+    const comparing=shot.place==="classroom"&&shot.anchor==="desk"&&town.action?.id==="compare-roles"&&
+      meta?.posture==="sit"&&!meta.props.includes("prop_notes");
+    if(comparing)this.paper??=workTable(actor);
+    if(this.paper)this.paper.visible=comparing;
     this.scrub=false;
     const t=meta?seconds/meta.seconds:0;
     const lift=["make_bed","make_bed__align","make_bed__fold"].includes(clip) ? .094*(smooth((t-.26)/.14)-smooth((t-.40)/.16)) : 0;
@@ -270,7 +276,8 @@ export class LifeStage {
       this.observerCamera.storyFocus?"life":this.lens.framing);
     let focusDistance=this.lens.distance;
     if(this.castView && !shot.private && this.observerCamera.mode==="auto" && !this.observerCamera.storyFocus){
-      const distance=frameCast(this.lens.camera,[actor,...this.company.castRoots()],shot.place==="classroom");
+      const peers=this.company.castRoots(this.castView===true?undefined:this.castView);
+      const distance=frameCast(this.lens.camera,[actor,...peers],shot.place==="classroom");
       if(distance){frame="cast";focusDistance=distance;}
     }
     const camera=this.observerCamera.update(this.lens.camera,focusDistance,shot.place,

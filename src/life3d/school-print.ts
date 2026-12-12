@@ -19,7 +19,19 @@ function sheet(root:Object3D,p:Vec3,yaw:number,w:number,h:number,bg:string) {
   const map=new CanvasTexture(c);map.colorSpace=SRGBColorSpace;map.anisotropy=4;
   const m=new Mesh(new PlaneGeometry(w,h),new MeshStandardMaterial({map}));
   m.position.fromArray(p);m.rotation.y=yaw;root.add(m);
-  return {g,box,ink};
+  return {g,box,ink,m};
+}
+
+// Same local desktop and page centre as the existing pen animation.
+export function workTable(root:Object3D){
+  const {m,ink,box}=sheet(root,[0,.7386,.456],Math.PI,.25,.18,"#fffdf2");
+  m.rotation.x=Math.PI/2;
+  ink("小组分工",.086,.035,.019,"#454b56");
+  for(const y of [.053,.102,.151])box(.016,y,.218,.003,"#8799a1");
+  box(.071,.053,.003,.1,"#8799a1");
+  ink("澪",.03,.086,.019,"#2d4155");
+  ink("莉奈",.021,.137,.019,"#2d4155");
+  return m;
 }
 
 function blackboard(root:Object3D) {

@@ -87,7 +87,9 @@ export class Company {
   private readonly paint:(root:Object3D)=>void;
   constructor(paint:(root:Object3D)=>void){this.paint=paint;}
   get castAssets(){return this.visibleCast.map(v=>v.actor.id);}
-  castRoots(){return this.visibleCast.map(v=>v.actor.root);}
+  castRoots(partners?:readonly string[]){
+    return this.visibleCast.filter(v=>!partners||partners.some(id=>companionAsset(id)===v.actor.id)).map(v=>v.actor.root);
+  }
   private model(id:CastId){
     let pending=this.models.get(id);
     if(!pending){

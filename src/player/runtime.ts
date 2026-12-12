@@ -1,6 +1,7 @@
 import { PresentationClock } from "../app/presentation-clock.ts";
 import { observationLiveCue, witnessWorkTable, type WorkTableWitness } from "./observation-live-cue.ts";
 import { completedDiaryDates, offlineReviewBook } from "./offline-review.ts";
+import { liveMoments,publicBeats } from "./town-moments.ts";
 import { playerEntries } from "./archive-presentation.ts";
 import { DAY_MS } from "../core/clock.ts";
 import { initialVirtualTime, OnlineSession, reserveOfflineTarget, resumeCached } from "../app/session.ts";
@@ -240,7 +241,8 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
   }
   let suspendedAt:number|undefined, hiddenHoldStart:number|undefined;
   let witnessedSince = current.nowMs, currentWitness: WorkTableWitness|undefined;
-  function dropObservationWitness(){witnessedSince=current.nowMs;currentWitness=undefined;}
+  let live=liveMoments(current);
+  function dropObservationWitness(){witnessedSince=current.nowMs;currentWitness=undefined;live=liveMoments(current);}
   const presentation=new PresentationClock(monotonic,blocked=>{
     // A hidden window can still receive a model result. Only count the part of
     // its wall-clock absence NOT spent waiting (also across OS sleep).
@@ -477,7 +479,7 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
       }} : {})
     }).then(result => {
       if (controller.signal.aborted || result !== "complete") return;
-      if (timelines) offlineReview.complete(current.nowMs,writtenDates,timelines.publicRange);
+      if (timelines) offlineReview.complete(current.nowMs,writtenDates,timelines.publicRange,(from,to)=>publicBeats(current,from,to));
       resumeProgramDay = false;
       active.deferOfflineThrough(current.nowMs);
       offlineTarget = undefined;
@@ -547,6 +549,16 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
       return presentation.hold(reason);
     },
     get presentationHold(){return presentation.reason;},
+    sceneLine(view:ReturnType<typeof observeWorld>,visible:boolean){
+      if(!formal||suspendedAt!==undefined||offlineTarget!==undefined||view.time!==current.nowMs)return;
+      return live(view,visible,monotonic());
+    },
+    diaryPaper(date:string){
+      if(!formal)return;
+      const start=Date.parse(date+"T00:00:00Z");
+      const item=publicBeats(current,start,start+DAY_MS-1).filter(b=>b.paper||b.tag==="work-split-signed").at(-1);
+      return item?.paper;
+    },
     observationCue(view = observeWorld(current,life())){
       if (!formal || suspendedAt !== undefined || offlineTarget !== undefined || view.time !== current.nowMs) return;
       currentWitness=witnessWorkTable(view)??currentWitness;
@@ -570,6 +582,17 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
     get returnReview(){return offlineReview.card;}, dismissReview:offlineReview.dismiss,
     get game() { return game; }, get busy() { return busy || intentionWriting || !!offlineWork && !waitingForModel; }, get ended() { return current.ended; }, formal,
     interact, activate() { automatic = true; },
+    advanceTime(delta:number) {
+      return interact(async g=>{
+        automatic=true;
+        const from=current.nowMs,before=writtenDates();
+        await g.advance(delta);
+        if(!timelines||current.ended)return;
+        offlineReview.begin(from,()=>before);
+        offlineReview.complete(current.nowMs,writtenDates,timelines.publicRange,(a,b)=>publicBeats(current,a,b),true);
+        dropObservationWitness();
+      });
+    },
     get waitingForModel() { return waitingForModel; },
     get catchingUp() { return offlineTarget !== undefined; },
     suspend, resume, settled, continueOffline,

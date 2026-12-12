@@ -1,4 +1,5 @@
 import { claims } from "./stories.ts";
+import { moments } from "./moments.ts";
 import type { Diary, Evidence } from "../../model/language.ts";
 
 // Only exact, authored readings of the person's own frozen evidence are accepted.
@@ -30,6 +31,11 @@ experience("campus-repeated",9,"站在分组名单旁边，又没找到我的名
 experience("campus-safe",8,"这几次分组都有我一份了。也真的有人肯听我把话说完。");
 experience("work-split-mio",9,"今天我把自己负责的那几行写了出来，莉奈也填了她那栏。");
 experience("work-split-rina",9,"分工表上，我把自己的那部分填好了。澪也写了她那份。");
+for(const [tag,item] of Object.entries(moments)){
+  const weight=tag.startsWith("sheet-") ? tag==="sheet-draft"?6:tag==="sheet-agreed"?7:11 :
+    tag==="book-marked"||tag==="lunch-sat"?10:6;
+  experience(tag,weight,item.diary);
+}
 experience("shared-notes",8,"今天和同学换着看了读书笔记。我挑了自己觉得有意思的地方，对方也是。");
 experience("real-book-gift",10,"同学把带来的书送给我了。这件事我想在这里记一笔。");
 experience("real-book-given",10,"我把手边那本书送给了同学。");
@@ -85,6 +91,13 @@ export function townDiary(date:string, profile:readonly string[], evidence:reado
     const motif=library.get(parts[3]!);
     if(motif && !found.has(motif.key)) found.set(motif.key,{motif,ref:e.ref,minute:parts[2]!});
   }
+  // A later choice changes what the unfinished page meant that evening.
+  // Both ends must be in this person's actual, same-day evidence.
+  const left=found.get("sheet-left"),own=found.get("sheet-own"),draft=found.get("sheet-draft");
+  if(left&&own&&left.minute<own.minute)return {diary:"莉奈走的时候，表还没对完。后来写到她那一栏，我就停了。留给她自己写吧。",
+    refs:[left.ref,own.ref],summaries:[]};
+  if(left&&draft&&left.minute<draft.minute)return {diary:"分工表还没对完，莉奈就走了。怕下次说不清，我把自己的几项抄在了草稿上。",
+    refs:[left.ref,draft.ref],summaries:[]};
   const ranked=[...found.values()].sort((a,b)=>b.motif.weight-a.motif.weight ||
     variant(date+a.motif.key)-variant(date+b.motif.key));
   const main=ranked[0];

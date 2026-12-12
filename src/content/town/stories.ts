@@ -3,6 +3,7 @@ import type { StoryOptions } from "../../story/runtime.ts";
 import type { DeclaredEffect, ObservationRule, Query } from "../../story/types.ts";
 import { castIds } from "./cast.ts";
 import { authoredCrises, crisisClaims } from "./crises.ts";
+import { momentClaims } from "./moments.ts";
 export { crisisIds } from "./crises.ts";
 
 const day = 1440;
@@ -16,6 +17,7 @@ const ends = (on:string,next:string,tag:string,observations:ObservationRule[]=[]
 
 export const claims: Record<string, string> = {
   ...crisisClaims,
+  ...momentClaims,
   "old-friend-days":"我和千夏常结伴吃午饭、逛书店，她也来过我家",
   "old-friend-for-chi":"我和澪以前会一起吃午饭、逛书店，也去过她家",
   "parent-transfer":"父母分开后去了外地，房租、水电和学费另外付，生活费由我自己安排",

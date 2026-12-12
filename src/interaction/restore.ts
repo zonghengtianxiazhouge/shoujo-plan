@@ -284,6 +284,13 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
       const recorded = hearings.get(id);
       const social=t.hearing && recorded?.scope!==undefined ? readSubjectiveHearing(recorded,t.input!,t.hearing.offer,true) : undefined;
       const understood=recorded?.scope===undefined ? undefined : social ?? recordedHearing(recorded,t.input!);
+      const idea=understood&&"idea" in understood?understood.idea:undefined;
+      check(r.scene?.idea===idea?.key,"提议与实际听取的原话不符");
+      if(r.scene){
+        row(json(r.scene),"fact idea","本人经历");
+        check(config.scenes&&!t.choice&&!r.chain&&r.scope!=="outside"&&story.observations.some(o=>
+          o.observer===t.actor&&o.channel==="experienced"&&o.fact===r.scene!.fact&&o.at<=t.at),"提议不是本人当时经历");
+      }
       check(sameJson(r.scope,understood?.scope) && sameJson(r.social===undefined?undefined:json(r.social),
         social===undefined?undefined:json(social.social)),"意图分流与实际理解回执不符");
       if (config.appraisalRules === experimentalAppraisal) {
@@ -350,6 +357,8 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
       }
       if (t.reply) {
         const archived = expressions.get(id);
+        check(t.reply.takeIdea===archived?.takeIdea&&Boolean(t.receipt?.scene?.idea)===(typeof t.reply.takeIdea==="boolean"),
+          "是否采纳与送达回执不符");
         check(t.reply.perspective === archived?.perspective, "主观对白来源缺失");
         check(sameJson(t.reply.programVoice?json(t.reply.programVoice):undefined,archived?.programVoice),"程序对白来源不一致");
         if(t.reply.programVoice){
