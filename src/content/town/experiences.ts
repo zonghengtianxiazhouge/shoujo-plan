@@ -8,12 +8,13 @@ import type { Paper, Thread } from "./moments.ts";
 import { activityWords, classmateName, encounters, labelFor, missingFor, placeName, plannerActivities, proposedWords, readingWords, wording } from "./event-language.ts";
 import type { Phase } from "./event-language.ts";
 import { factById, meeting } from "./event-flow.ts";
+import { personalScenes, type Aim } from "./personal-scenes.ts";
 
 // The two lenses share an identity, never a sentence. No caption is inferred
 // from a private claim; no character can read the narrator or a debug payload.
 export type Experience={
   fact:NarrativeFact; thread:Thread; own:string; weight:number; label:string;
-  line?:string; paper?:Paper; action?:string; phase?:Phase; decision?:string; date?:Arrangement;
+  line?:string; paper?:Paper; action?:string; phase?:Phase; decision?:string; date?:Arrangement; goal?:Aim;
   fromPlayer?:string; promised?:string; missing?:string; note?:NarrativeFact; pendingNote?:NarrativeFact; usedNote?:Experience;
 };
 export type Arrangement={start:number;was?:number;who?:string;where:string;what:string};
@@ -148,6 +149,7 @@ function experience(s:StoryState,f:NarrativeFact,o:Observation,linked:boolean):E
 // the same student. An interruption cannot be "resolved" by an unrelated meal.
 export function develops(prior:Experience,next:Experience,s:StoryState){
   if(prior.fact.order>=next.fact.order||next.thread!==prior.thread)return false;
+  if(prior.goal)return !!next.goal&&!prior.goal.finished;
   if(next.phase==="changed"||next.phase==="agreed"||next.phase==="passed")return false;
   if(next.fact.causes.some(c=>c.id===prior.fact.id))return true;
   if(prior.decision&&next.decision){
@@ -201,6 +203,11 @@ export function experiences(s:StoryState,at:number,linked=true):Experience[]{
     index.set(fact.id,r);
   }
   if(!linked)return rows;
+  const personal=personalScenes(s,at);
+  if(personal.length){
+    for(const r of personal){rows.push(r);index.set(r.fact.id,r);}
+    rows.sort((a,b)=>a.fact.order-b.fact.order);
+  }
   for(const f of s.facts){
     if(f.at>at||f.chain!==null||!f.tag.startsWith("episode-"))continue;
     const prior=index.get(f.causes[0]?.id??"");

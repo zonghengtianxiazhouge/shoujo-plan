@@ -49,6 +49,7 @@ export function advice(key:Next,r:Experience){
 }
 export function possibilities(s:StoryState,r:Experience,at:number,inventory:Record<string,number>){
   const keys:Next[]=[];
+  if(r.goal?.finished)return keys;
   const tried=(key:Next)=>s.facts.some(f=>f.chain===null&&f.tag==="episode-"+key&&f.causes[0]?.id===r.fact.id);
   if(!tried("follow"))keys.push("follow");
   if(Object.keys(s.active).length>=s.limits.active)return keys;

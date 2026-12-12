@@ -42,6 +42,11 @@ const additions:Record<string,string>={
 };
 export function secondLine(r:Experience){
   if(Object.hasOwn(additions,r.label))return additions[r.label]!;
+  if(r.goal&&!r.goal.finished){
+    if(r.goal.key==="home-meals")return "不用连着做。有空再开火。";
+    if(r.goal.key==="book-notes")return "不用等空出一整个下午。";
+    if(r.goal.key==="sketch-pages")return "画了一点。下回接着画。";
+  }
   if(r.missing)return "先看看东西带齐了没有。";
   if(r.phase==="missed"||r.phase==="passed")return "没成。下回先问问时间合不合适。";
   if(r.phase==="stopped")return "先记下停在哪里。下次从这儿接。";

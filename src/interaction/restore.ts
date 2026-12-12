@@ -237,8 +237,8 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
     actor(t.actor); identifier(id); time(t.at);
     check(!t.intentDelivery || config.rSeriesIntents,"旧规则集不能载入新版约定");
     check(id === t.id && t.at >= s.since, "交流编号或起点");
-    if(t.opening!==undefined)check(config.scenes&&t.input===null&&t.topic===shareTopic&&story.observations.some(o=>
-      o.fact===t.opening&&o.observer===t.actor&&o.at<=t.at&&o.channel!=="told"),"主动提起的不是当时已知的事");
+    if(t.opening!==undefined)check(t.input===null&&t.topic===shareTopic&&
+      config.scenes?.topicKey(story,t.actor,t.opening,t.at),"主动提起的不是当时已知的事");
     if (t.silence !== undefined) {
       row(json(t.silence),"at mode","沉默回执");
       check(t.frame && !t.reply && canKeepSilent(config,t,s,s.jobs["v-"+id],story) && sameJson(expressions.get(id),{silence:true}) &&
@@ -287,13 +287,13 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
       const social=t.hearing && recorded?.scope!==undefined ? readSubjectiveHearing(recorded,t.input!,t.hearing.offer,true) : undefined;
       const understood=recorded?.scope===undefined ? undefined : social ?? recordedHearing(recorded,t.input!);
       const idea=understood?.idea,about=understood?.about;
-      if(about)check(config.scenes&&r.scene&&config.scenes.topicKey(story,t.actor,r.scene.fact)===about.key,
+      const topic=r.scene&&config.scenes?.topicKey(story,t.actor,r.scene.fact,t.at);
+      if(about)check(topic===about.key,
         "所指经历与当时的见闻不符");
       check(r.scene?.idea===idea?.key,"提议与实际听取的原话不符");
       if(r.scene){
         row(json(r.scene),"fact idea","本人经历");
-        check(config.scenes&&!t.choice&&!r.chain&&r.scope!=="outside"&&story.observations.some(o=>
-          o.observer===t.actor&&o.channel!=="told"&&o.fact===r.scene!.fact&&o.at<=t.at),"提议不是本人当时经历");
+        check(topic&&!t.choice&&!r.chain&&r.scope!=="outside","提议不是本人当时经历");
       }
       check(sameJson(r.scope,understood?.scope) && sameJson(r.social===undefined?undefined:json(r.social),
         social===undefined?undefined:json(social.social)),"意图分流与实际理解回执不符");

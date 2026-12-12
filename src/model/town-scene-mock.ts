@@ -75,6 +75,8 @@ export function localSceneVoice(data:ModelInput["data"]){
   if(paper?.myLine&&(cameToTalk||/便签|纸条|续|写的|写了|补了|留的/.test(input)))
     return speaks("你写的是「"+paper.yourWords+"」。我在下面添了句：「"+paper.myLine+"」");
   if(stillWaiting&&/后来|下文|结果|进展|消息|怎么样|变化/.test(input))return speaks("还没呢。有下文我会告诉你的。");
+  const motive=(data.episode as {motive?:string}).motive;
+  if(motive&&/为什么|怎么想的|怎么突然|什么让你|是因为/.test(input))return speaks(motive);
   if(agreedToTry?.includes("莉奈")&&!input)return speaks("刚才说的那一栏，还是留给莉奈自己写吧。");
   if(agreedToTry?.includes("莉奈")&&/写|填|分工表|那张表|试了吗/.test(input))return speaks("我记着呢。等我坐下来写，就先填自己那一栏。");
   if(agreedToTry?.includes("小说")&&/书签|小说|纸条|便签/.test(input))return speaks("记得呀。等我再读一会儿，挑一页给你。");

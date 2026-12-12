@@ -17,6 +17,7 @@ import { activityName, labelFor } from "./event-language.ts";
 import { STATE } from "../../interaction/state.ts";
 import { actionFor, advice, isNext, possibilities, propose, suggestions } from "./next-step.ts";
 import { noteWords, quotedNote, sharedNote } from "./notebook.ts";
+import { personalScenes } from "./personal-scenes.ts";
 
 const ideas={
   ...suggestions,
@@ -60,8 +61,14 @@ function focus(rows:Experience[],state:InteractionState,t:Turn) {
 }
 // Compact, actor-local identifiers. A proposed topic is never a world fact
 // reference, nor permission to find more evidence on behalf of the model.
-const topicKey=(story:StoryState,actor:string,fact:string)=>"s"+story.observations
-  .filter(o=>o.observer===actor&&o.channel!=="told").findIndex(o=>o.fact===fact);
+function topicKey(story:StoryState,actor:string,fact:string,at:number){
+  const i=story.observations.filter(o=>o.observer===actor&&o.channel!=="told")
+    .findIndex(o=>o.fact===fact&&o.at<=at);
+  if(i>=0)return "s"+i;
+  if(actor!=="lead")return;
+  const j=personalScenes(story,at).findIndex(r=>r.fact.id===fact);
+  if(j>=0)return "p"+j;
+}
 function subjects(read:AttributeReader,state:InteractionState,t:Turn){
   const result=new Map<string,Experience>();
   if(!t.input||t.actor!=="lead"||t.choice||!linkedStories(read))return result;
@@ -71,7 +78,8 @@ function subjects(read:AttributeReader,state:InteractionState,t:Turn){
   const add=(r:Experience)=>{
     if(chosen.has(r.thread))return;
     chosen.add(r.thread);
-    result.set(topicKey(story,t.actor,r.fact.id),r);
+    const key=topicKey(story,t.actor,r.fact.id,t.at);
+    if(key)result.set(key,r);
   };
   if(hit)add(hit);
   for(let i=rows.length-1;i>=0&&result.size<4;i--){
@@ -107,7 +115,7 @@ function options(read:AttributeReader,t:Turn,at:number,subject?:string) {
       const actor=lifeActor({getAttribute:read},"lead"),inventory=actor.resources;
       if((r.thread==="money"||r.fact.tag==="book-window")&&!actor.statuses["meals-first"]&&
         !actor.active.some(a=>a.id==="buy-novel"))choices.set("reserve",r);
-      if(quotedNote(t.input)&&!rows.some(a=>a.pendingNote&&a.decision&&a.decision===r.decision)&&
+      if(!r.goal?.finished&&quotedNote(t.input)&&!rows.some(a=>a.pendingNote&&a.decision&&a.decision===r.decision)&&
         !s.facts.some(f=>f.chain===null&&f.tag==="episode-memo"&&f.causes[0]?.id===r.fact.id))
         choices.set("memo",r);
       for(const key of possibilities(s,r,at,inventory))choices.set(key,r);
@@ -119,6 +127,16 @@ function options(read:AttributeReader,t:Turn,at:number,subject?:string) {
 function referent(rows:Experience[],words:string,previous:string|undefined,at:number){
   const recent=(topic:Thread)=>current(rows,topic);
   const detail=(label:string)=>rows.filter(r=>r.label===label).at(-1);
+  if(!/千夏|诗织|莉奈|她们|同学/.test(words)){
+    if(/给自己定|小目标|最近.{0,5}(打算|坚持|想做什么|在试什么)|这几天.{0,4}(想做|坚持)|你的目标|自己想做的事/.test(words)){
+      const which=/做饭|开火|热饭/.test(words)?"home-meals":/速写|画画/.test(words)?"sketch-pages":
+        /读书|看书|小说/.test(words)?"book-notes":undefined;
+      return rows.filter(r=>r.goal&&(!which||which===r.goal.key)).at(-1);
+    }
+    const prior=rows.find(r=>r.fact.id===previous);
+    if(prior?.goal&&/^(为什么|怎么想的|怎么突然|什么让你|后来|这件事|然后呢|再后来|是因为|那坚持|坚持下来|还差|做到了|做到哪|怎么样了|接着呢)/.test(words))
+      return recent(prior.thread);
+  }
   if(/买.{0,6}书|书.{0,8}买|买.{0,4}小说|那本|书店/.test(words))return recent("book");
   if(/(饭钱|伙食|生活费)/.test(words)&&/(留|放一边|搁着)/.test(words)&&recent("book")?.fact.tag==="book-window")
     return recent("book");
@@ -210,7 +228,7 @@ export const townScenes:NonNullable<InteractionOptions["scenes"]>={
     const story=read(STORY) as StoryState;
     const rows=lived(read,Math.min(t.at,at));
     const id=reference(t);
-    const row=id?rows.find(r=>r.fact.id===id):rows.at(-1);
+    const row=id?rows.find(r=>r.fact.id===id):rows.filter(r=>!r.goal).at(-1);
     if(!row||(!id&&at-row.fact.at>90*60000))return;
     const before=rows.filter(r=>r.thread===row.thread&&r.fact.order<row.fact.order&&r.weight>0&&r.label!==row.label).at(-1);
     const episode:Record<string,Json>={own:row.own,daysAgo:Math.floor(at/DAY_MS)-Math.floor(row.fact.at/DAY_MS)};
@@ -220,6 +238,7 @@ export const townScenes:NonNullable<InteractionOptions["scenes"]>={
     if(publicMoment(row.fact)?.paper==="both")episode.sheet={澪:mioPart,莉奈:rinaPart};
     if(before)episode.earlier=before.own;
     if(row.phase)episode.stage=row.phase;
+    if(row.goal?.why)episode.motive=row.goal.why;
     if(row.promised)episode.reportBack=true;
     if(row.fromPlayer)episode.ourIdea=true;
     const paper=sharedNote(read(STATE) as InteractionState,row);
