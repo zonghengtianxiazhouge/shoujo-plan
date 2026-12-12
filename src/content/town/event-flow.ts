@@ -3,7 +3,7 @@ import { DAY_MS } from "../../core/clock.ts";
 import type { StoryOptions, WorldFact } from "../../story/runtime.ts";
 import { STORY } from "../../story/runtime.ts";
 import type { NarrativeFact, StoryState } from "../../story/types.ts";
-import { activityWords, narratable, plannerActivities, voiceKey } from "./event-language.ts";
+import { activityWords, narratable, plannerActivities, usesResult, voiceKey } from "./event-language.ts";
 import type { Phase } from "./event-language.ts";
 import { latest, linkedStories } from "./episodes.ts";
 
@@ -99,7 +99,14 @@ export const observeLifeEvents:NonNullable<StoryOptions["activity"]>=(ctx,_life,
     const resumed=recent&&earlier?.phase==="stopped"&&detail(recent)?.serial===f.serial;
     const returned=recent&&earlier&&!earlier.peer&&["missed","stopped"].includes(earlier.phase)&&
       f.phase==="complete"&&ctx.nowMs>recent.at&&ctx.nowMs-recent.at<=7*DAY_MS;
-    const asked=latest(s,a=>a.chain===null&&["episode-follow","episode-memo"].includes(a.tag)&&detail(a)?.action===f.action);
+    const asked=latest(s,a=>{
+      if(a.chain!==null||!["episode-follow","episode-memo"].includes(a.tag))return false;
+      const from=detail(a)?.action;
+      if(from===f.action)return true;
+      if(typeof from!=="string"||f.phase!=="complete")return false;
+      const prior=factById(s,a.causes[0]!.id);
+      return !!prior&&usesResult(from,f.action,ctx.nowMs-prior.at);
+    });
     if(f.phase==="complete"&&completedBy[f.action]&&s.facts.some(a=>
       a.at===ctx.nowMs&&a.chain===null&&completedBy[f.action]!.includes(a.tag)))continue;
     if(recent&&!resumed&&!returned&&(!asked||asked.order<recent.order)&&

@@ -123,7 +123,7 @@ export function episodeHighlights(beats:readonly Beat[]) {
     groups.get(beat.thread)!.push(beat);
   }
   return [...groups.values()].map(rows=>{
-    const relevant=rows.filter(b=>b.tag!=="campus-incident"&&b.phase!=="tried"&&
+    const relevant=rows.filter(b=>b.tag!=="campus-incident"&&(b.phase!=="tried"||(b.weight??1)>=6)&&
       !(b.phase==="later"&&!b.decision&&(b.weight??1)<4&&rows.some(n=>(n.weight??1)>=5)));
     const last=relevant.at(-1)??rows.at(-1)!;
     const prior=(tag:string)=>rows.some(b=>b.tag===tag);

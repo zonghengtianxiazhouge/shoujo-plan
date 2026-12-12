@@ -9,7 +9,7 @@ import { current, focus, recentMeal } from "./event-references.ts";
 import { STORY, publishWorldFact } from "../../story/runtime.ts";
 import type { NarrativeFact, StoryState } from "../../story/types.ts";
 import { canInvite, inviteAgain, lastOf, linkedStories, storyEnabled } from "./episodes.ts";
-import { mioPart, publicMoment, rinaPart } from "./moments.ts";
+import { mioPart, rinaPart } from "./moments.ts";
 import type { Thread } from "./moments.ts";
 import { dateText, experiences, nextConversation, planned, reference } from "./experiences.ts";
 import type { Experience } from "./experiences.ts";
@@ -154,13 +154,14 @@ export const townScenes:NonNullable<InteractionOptions["scenes"]>={
     const id=reference(t);
     const row=id?rows.find(r=>r.fact.id===id):rows.filter(r=>!r.goal).at(-1);
     if(!row||(!id&&at-row.fact.at>90*60000))return;
-    const before=rows.filter(r=>r.thread===row.thread&&r.fact.order<row.fact.order&&r.weight>0&&r.label!==row.label).at(-1);
+    const before=rows.filter(r=>row.earlier?.includes(r.fact.id)&&r.weight>0).at(-1)??
+      rows.filter(r=>r.thread===row.thread&&r.fact.order<row.fact.order&&r.weight>0&&r.label!==row.label).at(-1);
     const episode:Record<string,Json>={own:row.own,daysAgo:Math.floor(at/DAY_MS)-Math.floor(row.fact.at/DAY_MS)};
     if(t.pointedAt)episode.askedAboutThis=true;
     const date=planned(story,row);
     if(date)episode.arrangement={when:dateText(date.start),where:date.where,what:date.what,
       ...(date.who?{who:date.who}:{}),...(date.was?{previous:dateText(date.was)}:{})};
-    if(publicMoment(row.fact)?.paper==="both")episode.sheet={澪:mioPart,莉奈:rinaPart};
+    if(row.paper==="both")episode.sheet={澪:mioPart,莉奈:rinaPart};
     if(before)episode.earlier=before.own;
     if(row.phase)episode.stage=row.phase;
     if(row.goal?.why)episode.motive=row.goal.why;
@@ -216,6 +217,8 @@ const topic:Record<Idea,RegExp>={
 export function supportsIdea(key:string,quote:string,text:string){
   if(!Object.hasOwn(topic,key)||!topic[key as Idea].test(quote))return false;
   if(key==="memo")return !!quotedNote(text)&&quotedNote(text)===quotedNote(quote);
+  // “要不，用手边的食材做饭” vs “不用做饭”. The comma is often left out.
+  if(key==="meal")text=text.replace(/要不用(?=(?:手边的?|刚买的?|这些|现成的?|家里的?)?食材)/g,"要不，用");
   if(key==="reserve"&&(!/留|预留|搁着|放一边/.test(quote)||/别留|不留|不必留|留过|留了吗|留够了吗/.test(text)))return false;
   if(isNext(key)&&/不用|别|没有让|不是要|不准|不想|不需要|别再|不必|不许|记得吗|有没有|要不要告诉我|说过|假设|如果|演练/.test(text))return false;
   if(key==="follow"&&!/有了?|再|下次|之后|以后|后来|结果|等|到时候|回头|完了/.test(text))return false;

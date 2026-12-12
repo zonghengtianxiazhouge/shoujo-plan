@@ -2,6 +2,7 @@ import { townLife } from "./life.ts";
 import { townStoryPlanner } from "./story-planner.ts";
 import { plannerClaims } from "../../interaction/story-planner.ts";
 import { proposalTag } from "../../interaction/story-graph.ts";
+import { MINUTE } from "../../life/types.ts";
 import type { Thread } from "./moments.ts";
 
 // The graph provides verbs, participants and evidence. Never use the name,
@@ -16,7 +17,7 @@ export const readingWords:Record<string,string>={
 
 const families={
   sheet:"team-project compare-roles teacher-talk",
-  book:"read buy-novel browse-books library-read",
+  book:"read buy-novel",
   lunch:"lunch-seat talk-old-friend",
   friends:"shared-reading",
   study:"prepare morning-reading morning-class afternoon-class homework library-study tutoring",
@@ -33,6 +34,24 @@ export const activityName=(id:string)=>Object.hasOwn(life.actions,id)?life.actio
 export const narratable=(id:string)=>!!activityName(id)&&!["walk","idle","sleep","wash","shower","drink"].includes(id)
   &&life.actions[id]!.facility!=="bath";
 export const repeatable=(id:string)=>narratable(id)&&!life.actions[id]!.purchase&&!life.actions[id]!.transfer;
+
+// "Bought groceries, then cooked" needs a real output and a real use.
+// The store may have mixed lots: never claim it was that particular item.
+// Use the expiry window to keep last week's food out of this week's story.
+export function usesResult(from:string,to:string,elapsed:number){
+  const first=life.actions[from],next=life.actions[to];
+  if(!first||!next||elapsed<=0||!narratable(to))return false;
+  if(first.transfer?.direction==="store")
+    return next.transfer?.direction==="retrieve"&&first.transfer.item===next.transfer.item;
+  const offer=first.purchase?life.economy!.offers[first.purchase]:undefined;
+  return next.phases?.some(p=>Object.entries(p.resources??{}).some(([key,n])=>{
+    if(n>=0||key===life.economy!.currency)return false;
+    const bought=offer?.item===key;
+    if(!bought&&!first.phases?.some(a=>(a.resources?.[key]??0)>0))return false;
+    const minutes=(bought&&offer.shelfMinutes)||life.economy!.items[key]?.shelfMinutes;
+    return !minutes||elapsed<=minutes*MINUTE;
+  }))??false;
+}
 // A solo interest may borrow its own window and preferred place. An
 // errand, class, weather condition or purchase cannot be turned into one.
 export function leisure(id:string){
@@ -160,4 +179,4 @@ for(const [key,a] of Object.entries(planner.activities))
 export const encounters=new Map<string,Thread>();
 for(const key of Object.keys(planner.encounters))
   for(const outcome of ["pass","fail"])
-    encounters.set(proposalTag("encounter",key,outcome),key==="reading-focus"?"book":`story:${key}`);
+    encounters.set(proposalTag("encounter",key,outcome),`story:${key}`);

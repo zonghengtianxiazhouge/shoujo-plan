@@ -241,7 +241,10 @@ export const observeTown: NonNullable<StoryOptions["activity"]> = (ctx,life,chan
         const support=schoolSupport(s,ctx.nowMs);
         if (support) {
           s.day.supportFrom=support;
-          publishOnce(classSupport[support].used,[],[support],[],1);
+          // She can use the filled page in a later lesson even if the
+          // teacher had already found her a group before it was signed.
+          const usedHerSheet=s.storyEdition===2&&support==="work-split-signed";
+          publishOnce(classSupport[support].used,usedHerSheet?[lead]:[],[support],[],1);
         }
       }
       if (f.action==="eat-lunch" && location(lifeActor(ctx,"chinatsu"))!==f.place)

@@ -5,16 +5,18 @@ import type { NarrativeFact, Observation, StoryState } from "../../story/types.t
 import { claims } from "./stories.ts";
 import { publicMoment } from "./moments.ts";
 import type { Paper, Thread } from "./moments.ts";
-import { activityWords, classmateName, encounters, labelFor, missingFor, placeName, plannerActivities, proposedWords, readingWords, wording } from "./event-language.ts";
+import { activityWords, classmateName, encounters, labelFor, missingFor, placeName, plannerActivities, proposedWords, readingWords, usesResult, wording } from "./event-language.ts";
 import type { Phase } from "./event-language.ts";
 import { factById, meeting } from "./event-flow.ts";
 import { personalScenes, type Aim } from "./personal-scenes.ts";
+import { classSupport } from "./crisis-review.ts";
 
 // The two lenses share an identity, never a sentence. No caption is inferred
 // from a private claim; no character can read the narrator or a debug payload.
 export type Experience={
   fact:NarrativeFact; thread:Thread; own:string; weight:number; label:string;
   line?:string; paper?:Paper; action?:string; phase?:Phase; decision?:string; date?:Arrangement; goal?:Aim;
+  earlier?:string[];
   fromPlayer?:string; planTurn?:string; promised?:string; missing?:string; note?:NarrativeFact; pendingNote?:NarrativeFact; usedNote?:Experience;
 };
 export type Arrangement={start:number;was?:number;who?:string;where:string;what:string};
@@ -58,6 +60,11 @@ for(const [thread,keys] of Object.entries({
   book:"real-book-gift real-book-given",exam:"exam-notice exam-finished",school:"teacher-notice",
 }))for(const key of keys.split(" "))topics.set(key,thread as Thread);
 const visible:Record<string,string>={
+  "class-pact-held":"一起填好的那张表，接连几堂课都派上了用场。",
+  "class-roster-held":"班主任核过名单后，接连几次分组都有了澪的位置。",
+  "class-peer-held":"交换笔记之后，接连几次分组，澪都没再落单。",
+  "study-tutor-return":"那回问过老师的几步，澪自己做题时也用上了。",
+  "study-independent":"课后补过的几页笔记，终于和课上讲的接上了。",
   "shared-notes":"澪和同学交换了读书笔记。",
   "peer-study-circle":"澪又和同学摊开了各自的笔记。",
   "friend-returned":"隔了几天，澪和千夏又在公园见了一面。",
@@ -73,6 +80,8 @@ const visible:Record<string,string>={
   "meal-from-plan":"算过一周的伙食费，澪把自己做的饭吃完了。",
 };
 const emphasis:Record<string,number>={
+  "pact-in-class":10,
+  "class-pact-held":10,"class-roster-held":9,"class-peer-held":10,"study-tutor-return":9,"study-independent":8,
   "sheet-left":9,"sheet-shown":9,"sheet-draft":7,"sheet-own":9,"work-split-signed":10,"lunch-sat":8,
   "book-marked":9,"lunch-apart":5,"book-bought":6,"book-opened":5,"campus-incident":3,"campus-repeated":7,
   "study-interrupted":7,"study-outline":5,"study-retried":7,"exam-notice":5,"budget-tight":8,"friend-returned":8,
@@ -84,7 +93,7 @@ const data=(f:NarrativeFact)=>f.data as Record<string,Json>|null;
 const successActions:Record<string,string>={
   "budget-plan":"make-budget","family-help":"family-call","study-help":"tutoring","exam-finished":"school-exam",
   "teacher-listened":"teacher-talk","shared-notes":"shared-reading","friend-heard":"talk-old-friend","work-split-signed":"compare-roles",
-  "lunch-sat":"lunch-seat","book-opened":"read","book-marked":"read","book-bought":"buy-novel",
+  "lunch-sat":"lunch-seat","book-opened":"read","book-marked":"read","book-bought":"buy-novel","meal-from-plan":"eat-home",
 };
 
 function experience(s:StoryState,f:NarrativeFact,o:Observation,linked:boolean):Experience|undefined {
@@ -144,7 +153,7 @@ function experience(s:StoryState,f:NarrativeFact,o:Observation,linked:boolean):E
     if(encounter&&proposed&&o.channel==="experienced"&&["pass","fail"].includes(f.kind))
       return {fact:f,label,thread:encounter,own:proposed,weight:6,line:"澪"+proposed+"。"};
     const reading=label==="reading-promised"?"和对方约好读一会儿书":asText(readingWords,label);
-    if(reading)return {fact:f,label,thread:"book",own:reading,weight:4,action:"library-read"};
+    if(reading)return {fact:f,label,thread:"life:library-read",own:reading,weight:4,action:"library-read"};
     if(label!=="exam-notice"&&label!=="teacher-notice")return;
   }
   if(!own)return;
@@ -158,6 +167,20 @@ function experience(s:StoryState,f:NarrativeFact,o:Observation,linked:boolean):E
   const action=asText(successActions,f.tag);
   return {fact:f,thread,own,label,weight,...(line?{line}:{}),...(m?.paper?{paper:m.paper}:{}),...(action?{action}:{})};
 }
+
+// Some town outcomes require several real days. The intermediate counters
+// are never subjects of conversation. Traverse only those bookkeeping facts,
+// stopping at the first experience Mio actually had on each path.
+const bridges=new Set<string>([...Object.values(classSupport).map(c=>c.used),"peer-study-circle",
+  "pantry-cooked","meal-after-call","meal-with-reserve"]);
+function antecedents(s:StoryState,f:NarrativeFact,seen:Map<string,Experience>):string[]{
+  return f.causes.flatMap(({id})=>{
+    if(seen.has(id))return [id];
+    const c=factById(s,id);
+    return c?.chain===null&&c.kind==="objective"&&c.order<f.order&&bridges.has(c.tag)?antecedents(s,c,seen):[];
+  });
+}
+const finished=(r:Experience)=>!!r.action&&(!r.phase||["tried","done","back","later"].includes(r.phase));
 
 // A follow-up is about the particular undertaking, not any event involving
 // the same student. An interruption cannot be "resolved" by an unrelated meal.
@@ -174,8 +197,9 @@ export function develops(prior:Experience,next:Experience,s:StoryState){
     if(plan&&plan.causes[0]?.id===prior.fact.id&&
       (prior.thread===next.thread||plan.tag==="episode-exchange"))return true;
   }
+  if(next.earlier?.includes(prior.fact.id))return true;
+  if(finished(prior)&&finished(next)&&usesResult(prior.action!,next.action!,next.fact.at-prior.fact.at))return true;
   if(next.thread!==prior.thread||next.phase==="passed")return false;
-  if(next.fact.causes.some(c=>c.id===prior.fact.id))return true;
   if(prior.decision&&next.decision)return prior.decision===next.decision;
   if(prior.action&&next.action)return prior.action===next.action;
   return next.weight>1&&next.label!==prior.label;
@@ -199,7 +223,13 @@ export function experiences(s:StoryState,at:number,linked=true):Experience[]{
         continue;
       }
     }
-    if(linked)dateOf(s,r);
+    if(linked){
+      const earlier=antecedents(s,fact,index);
+      if(earlier.length)r.earlier=earlier;
+      if(r.label==="class-pact-held"&&earlier.some(id=>index.get(id)?.paper==="both"))r.paper="both";
+      if(r.label==="mutual-confidence-established"&&earlier.some(id=>index.get(id)?.label==="friend-heard"))r.thread="lunch";
+      dateOf(s,r);
+    }
     if(linked&&r.action&&fact.chain===null&&!r.phase){
       const start=fact.causes.map(c=>factById(s,c.id)).find(f=>
         f?.kind==="activity"&&f.tag==="appointment-started"&&data(f)?.action===r.action);
@@ -241,6 +271,7 @@ export function experiences(s:StoryState,at:number,linked=true):Experience[]{
     if(f.tag==="episode-follow"||f.tag==="episode-memo"){
       const next=rows.find(r=>r.fact.order>f.order&&develops(prior,r,s));
       if(next){
+        if(!next.earlier?.includes(prior.fact.id))(next.earlier??=[]).push(prior.fact.id);
         if(f.tag==="episode-follow")next.promised=f.id;
         else next.note=f;
         next.weight+=6;
@@ -282,7 +313,7 @@ export function nextConversation(rows:Experience[],state:InteractionState,at:num
   let best=0,pick:Experience|undefined;
   for(const r of rows){
     if(known.has(r.fact.id)||!r.weight||r.fact.kind==="history"||repeated.has(r.label)&&!r.promised&&!r.fromPlayer&&!r.note)continue;
-    if(rows.some(n=>n.fact.order>r.fact.order&&(r.decision?n.decision===r.decision:
+    if(!r.note&&!r.promised&&rows.some(n=>n.fact.order>r.fact.order&&(r.decision?n.decision===r.decision:
       n.thread===r.thread&&n.weight>1&&n.phase!=="tried"&&n.fact.tag!=="campus-incident")))continue;
     const age=(at-r.fact.at)/DAY_MS;
     if(age<0||age>=(r.promised?5:1))continue;

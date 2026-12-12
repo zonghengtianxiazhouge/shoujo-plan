@@ -101,6 +101,10 @@ export function localSceneVoice(data:ModelInput["data"]){
   if(sheet&&/负责|那一?栏|写的?是?什么|填的?是?什么|做什么|干什么|怎么分/.test(input))
     return speaks("她写的是「"+sheet.莉奈+"」。我这边是"+sheet.澪+"。");
   if(own===claims["work-split-mio"])return speaks("写完啦。她填她的，我填我的，这回一眼就能分清了。");
+  if(own===claims["pact-in-class"])return speaks("用上啦。课上我先看了自己写的「"+mioPart+"」。……看到旁边也有字，才反应过来，图表不用我画了。");
+  if(own===claims["class-pact-held"])return speaks("那张表？一直在用啊。这几次上课，我把自己那栏做完就可以停了。");
+  if(own===claims["class-roster-held"])return speaks("老师核过名单以后，分组都有我了。连着好几次呢。");
+  if(own===claims["class-peer-held"])return speaks("和我换笔记的同学，慢慢也熟了。最近好几次分组，我都没落单。");
   if(own===claims["book-window"])return speaks("那本要 "+bookPrice+" 元。我正想去看看……买完还得够吃饭才行。");
   if(own===claims["book-wait"])return speaks("没买。把咱们说好的 "+weekEnvelope+" 元饭钱留出来，就不够了。下次再去看吧。");
   if(own===claims["book-bought"]&&earlier===claims["book-wait"])return speaks("上回在书店没买的那本？这次我带回来了。");

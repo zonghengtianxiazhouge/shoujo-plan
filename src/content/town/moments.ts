@@ -17,6 +17,8 @@ const rina=(own:string)=>({actor:"rina",own} as const);
 const chinatsu=(own:string)=>({actor:"chinatsu",own} as const);
 
 export const moments = {
+  "pact-in-class":{thread:"sheet",paper:"both",line:"上课时，澪把那张有两种笔迹的分工表摊开了。",
+    own:"课上我照着那张表，先看自己写的那一栏。",diary:"今天上课，把那张表拿出来了。\n这次，看自己那一栏就好。"},
   "teacher-agreed":{thread:"sheet",line:"澪决定找个课后的空当，单独跟班主任谈谈分组。",
     own:"我打算放学后和班主任谈分组的事。",diary:"想把分组的事单独跟班主任说说。"},
   "teacher-missed":{thread:"sheet",line:"澪这次没能和班主任谈上分组的事。",

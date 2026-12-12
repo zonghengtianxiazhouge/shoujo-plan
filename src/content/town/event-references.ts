@@ -96,6 +96,12 @@ function referent(rows:Experience[],words:string,previous:string|undefined,at:nu
   const recent=(topic:Thread)=>current(rows,topic);
   const detail=(label:string)=>rows.filter(r=>r.label===label).at(-1);
   if(mealQuestion(words))return;
+  if(/书谜|图书馆.{0,8}(谜|线索)/.test(words))return recent("story:reading-focus");
+  if(previous&&/^(后来呢|然后呢|结果呢|有消息|有进展|有下文|那后来|上次说的|那件事)/.test(words)){
+    const answer=rows.filter(r=>r.earlier?.includes(previous)&&(r.note||r.promised||r.label.startsWith("class-"))).at(-1);
+    if(answer)return answer;
+  }
+  if(/分组|进组|一组|落单/.test(words)&&/诗织|换笔记/.test(words)&&detail("class-peer-held"))return detail("class-peer-held");
   if(!/千夏|诗织|莉奈|她们|同学/.test(words)){
     if(/给自己定|小目标|最近.{0,5}(打算|坚持|想做什么|在试什么)|这几天.{0,4}(想做|坚持)|你的目标|自己想做的事/.test(words)){
       const which=/做饭|开火|热饭/.test(words)?"home-meals":/速写|画画/.test(words)?"sketch-pages":
@@ -108,6 +114,10 @@ function referent(rows:Experience[],words:string,previous:string|undefined,at:nu
       return recent(prior.thread);
   }
   if(/(约|找|邀|问).{0,7}诗织.{0,10}(读书|换|看|笔记)|和诗织.{0,6}(交换|读书)|交换.{0,4}(读书|阅读)笔记/.test(words)){
+    if(/换过|换完|换好|换了|了吗|怎么样|后来|那次/.test(words)){
+      const meeting=rows.filter(r=>r.action==="shared-reading").at(-1);
+      if(meeting)return meeting;
+    }
     const latest=rows.filter(r=>r.action==="shared-reading"||r.action==="read"||r.action==="library-read").at(-1);
     if(latest)return latest;
   }
@@ -115,7 +125,7 @@ function referent(rows:Experience[],words:string,previous:string|undefined,at:nu
     const detail=namedAction(rows,words);
     if(detail)return detail;
   }
-  if(/买.{0,6}书|书.{0,8}买|买.{0,4}小说|那本|书店/.test(words))return recent("book");
+  if(/买.{0,6}书|书.{0,8}买|买.{0,4}小说|那本|书店/.test(words))return recent("book")??recent("life:browse-books");
   if(/(饭钱|伙食|生活费)/.test(words)&&/(留|放一边|搁着)/.test(words)&&recent("book")?.fact.tag==="book-window")
     return recent("book");
   if(/截图|传言|流言|谣言|断章取义|聊天记录|起哄/.test(words))return detail("rumour-in-class");
@@ -139,7 +149,8 @@ function referent(rows:Experience[],words:string,previous:string|undefined,at:nu
   }
   if(/莉奈|分工|分组|班主任|那一?栏|表格|那张表|草稿|小组/.test(words))return recent("sheet");
   if(/午饭|午餐|午休|千夏|食堂|同桌/.test(words))return recent("lunch");
-  if(/小说|那本书|翻了几页|书签|读到哪|看书|读书|书店|夹.{0,3}便签/.test(words))return recent("book");
+  if(/小说|那本书|书签|夹.{0,3}便签/.test(words))return recent("book");
+  if(/翻了几页|读到哪|看书|读书/.test(words))return rows.filter(r=>r.action==="read"||r.action==="library-read").at(-1)??recent("book");
   if(/门铃|停电|电池|备用电源/.test(words)&&recent("book")?.fact.tag==="book-marked")return recent("book");
   if(/今天.{0,3}(发生|怎么样)|有什么事|发生什么|最近.{0,3}(还好|怎么样|有什么)/.test(words)){
     return rows.filter(r=>at-r.fact.at<=2*DAY_MS&&r.weight>1).sort((a,b)=>a.weight-b.weight).at(-1);

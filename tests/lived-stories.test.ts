@@ -150,6 +150,22 @@ test("再约莉奈须经两人答应并完成第二次核对，才有共同填�
   assert.match(latestTurn(e).reply!.text,/画图表、排版/);
   const restored=town.restore(readManualSave(writeManualSave(e.snapshot())));
   assert.deepEqual(publicBeats(restored,at(16,16),restored.nowMs).filter(b=>b.paper).map(b=>b.paper),["draft","both"]);
+  // A teacher had already helped. Signing and actually using the page in
+  // a later lesson are still different occasions in this branch.
+  assert.ok(moment(e,"class-roster-held")&&!moment(e,"pact-in-class"));
+  await s.say("给下次留张便签，写上「下回照着它来」吧。");
+  await s.say("有进展再跟我说吧。");
+  await s.advance(at(21,15,59)-e.nowMs);
+  assert.equal(moment(e,"pact-in-class"),undefined);
+  await s.advance(at(22,7,20)-e.nowMs);
+  const used=moment(e,"pact-in-class")!;
+  assert.equal(used.causes[0]!.id,done.id);
+  assert.ok(publicBeats(e,used.at,used.at).some(b=>b.paper==="both"&&b.point===used.id));
+  await s.say("那张分工表后来用上了吗？");
+  assert.match(latestTurn(e).reply!.text,/图表不用我画了/);
+  await s.say("那张便签呢？");
+  assert.match(latestTurn(e).reply!.text,/下回照着它来.*先看自己那一栏/);
+  town.restore(e.snapshot());
   s.close();
 });
 test("角色请求只带本人经历；拒绝、缺少意愿或伪造原句不会产生行动",async()=>{
