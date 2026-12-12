@@ -70,7 +70,7 @@ export const observeMeetings:NonNullable<StoryOptions["afterStep"]>=(ctx,_life,s
     // object) and the two observations. Do not narrate the same act twice.
     if(phase!=="changed"&&(
       (f.chain==="campus-crisis"||f.chain==="episode-recheck")&&action==="compare-roles"||
-      f.chain==="episode-teacher"||f.chain==="episode-seat"))continue;
+      f.chain==="episode-teacher"||f.chain==="episode-seat"||f.chain==="episode-return-form"||f.chain==="episode-return-seat"))continue;
     if(s.observations.some(o=>o.fact===f.id&&o.observer==="lead"&&plannerActivities.get(o.tag)===action))continue;
     if(phase==="done"&&s.facts.slice(decision.order+1,f.order).some(a=>a.chain===null&&a.at===f.at&&
       a.actors.includes("lead")&&completedBy[action]?.includes(a.tag)))continue;
@@ -93,14 +93,16 @@ export const observeLifeEvents:NonNullable<StoryOptions["activity"]>=(ctx,_life,
     if(f.origin&&s.active[f.origin]?.slot?.action===f.action)continue;
     const recent=latest(s,a=>a.chain===null&&a.actors.includes("lead")&&
       activityWords(a.tag)?.action===f.action);
-    const stopped=recent&&activityWords(recent.tag)?.phase==="stopped";
-    const resumed=stopped&&detail(recent!)?.serial===f.serial;
+    const earlier=recent&&activityWords(recent.tag);
+    const resumed=recent&&earlier?.phase==="stopped"&&detail(recent)?.serial===f.serial;
+    const returned=recent&&earlier&&!earlier.peer&&["missed","stopped"].includes(earlier.phase)&&
+      f.phase==="complete"&&ctx.nowMs>recent.at&&ctx.nowMs-recent.at<=7*DAY_MS;
     const asked=latest(s,a=>a.chain===null&&a.tag==="episode-follow"&&detail(a)?.action===f.action);
     if(f.phase==="complete"&&completedBy[f.action]&&s.facts.some(a=>
       a.at===ctx.nowMs&&a.chain===null&&completedBy[f.action]!.includes(a.tag)))continue;
-    if(recent&&!resumed&&(!asked||asked.order<recent.order)&&
+    if(recent&&!resumed&&!returned&&(!asked||asked.order<recent.order)&&
       (f.phase==="complete"||ctx.nowMs-recent.at<DAY_MS))continue;
-    const phase=f.phase==="interrupt"?"stopped":resumed?"back":"tried";
-    publish(happening(f.action,phase,["lead"],f.place,resumed?[recent!.id]:[],{action:f.action,serial:f.serial}));
+    const phase=f.phase==="interrupt"?"stopped":resumed?"back":returned?"later":"tried";
+    publish(happening(f.action,phase,["lead"],f.place,resumed||returned?[recent!.id]:[],{action:f.action,serial:f.serial}));
   }
 };

@@ -78,7 +78,11 @@ export function episodeHighlights(beats:readonly Beat[]) {
     const last=relevant.at(-1)??rows.at(-1)!;
     const prior=(tag:string)=>rows.some(b=>b.tag===tag);
     let line=last.line;
-    if(last.tag==="sheet-shown"&&prior("sheet-own"))
+    if(last.tag==="work-split-signed"&&prior("sheet-return"))
+      line="莉奈主动约澪再看一次。那张分工表上，终于有了两个人的笔迹。";
+    else if(last.tag==="lunch-twice"&&prior("lunch-return"))
+      line="这回是千夏先开口。下一次午休，两人又坐到了一起。";
+    else if(last.tag==="sheet-shown"&&prior("sheet-own"))
       line="澪只填了自己的部分。后来，她把那张留着空栏的表给莉奈看了。";
     else if(last.tag==="work-split-signed"&&prior("sheet-left"))
       line="上次莉奈先走了。这一回，她们终于一起填完了分工表。";
@@ -86,6 +90,8 @@ export function episodeHighlights(beats:readonly Beat[]) {
       line="分工没对完，莉奈先走了。"+line;
     else if(last.tag==="lunch-sat"&&prior("lunch-apart"))
       line="上回澪吃午饭时，千夏不在旁边。后来两人又坐到了一起。";
+    else if(["book-bought","book-opened"].includes(last.tag)&&prior("book-wait"))
+      line="上一趟为留饭钱没买的书，澪这次带回来了。";
     else if(last.tag==="book-marked"&&prior("book-bought"))
       line="书店买来的小说里，多了张标着阅读进度的便签。";
     else if(last.tag==="book-opened"&&prior("book-bought"))

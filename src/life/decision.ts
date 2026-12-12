@@ -22,6 +22,12 @@ function autoScore(w: ActionWorld, id: string): number | null {
   if (auto.window && !inInterval(w.now,auto.window) || auto.state && !w.person.statuses[auto.state]) return null;
   if (auto.weather && weatherAt(w.config,w.env,w.person.place) !== auto.weather) return null;
   if (auto.minimumResource && available(w,auto.minimumResource.key)<auto.minimumResource.minimum) return null;
+  const saved=auto.keepAfterPurchase,offer=w.config.actions[id]!.purchase;
+  if(saved&&offer&&w.person.statuses[saved.state]){
+    const market=w.config.economy!;
+    const price=w.quote?.(offer,w.now)?.price??market.offers[offer]!.price;
+    if(available(w,market.currency)-price<saved.amount)return null;
+  }
   if (auto.minimumEnergy !== undefined && w.person.attributes.energy! < auto.minimumEnergy) return null;
   const last = w.person.recent?.[id];
   if (auto.cooldown !== undefined && last !== undefined && w.now - last < auto.cooldown * MINUTE) return null;

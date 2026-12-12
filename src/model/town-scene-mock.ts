@@ -1,11 +1,14 @@
 import { supportsIdea } from "../content/town/scene-conversation.ts";
 import { claims } from "../content/town/stories.ts";
+import { bookPrice, weekEnvelope } from "../content/town/stock.ts";
 import { bookmarkClue,mioPart } from "../content/town/moments.ts";
 import type { ModelInput } from "./language.ts";
 
 // Local mode speaks the same protocol as a provider. It has no access to actors,
 // schedules, private explanations or story flags beyond the prepared request.
 const attempts:[string,RegExp,string][]=[
+  ["reserve",/(留|预留).{0,12}(饭钱|伙食|吃饭|生活费)|(饭钱|伙食|吃饭|生活费).{0,8}(留|搁着|放一边)/,
+    "嗯。午饭加上晚饭的材料，一周先留 "+weekEnvelope+" 元。剩下的才拿来花。"],
   ["follow",/(有了?|下次|之后|以后|再|等|回头|到时候|后来|进展|结果).{0,22}(告诉我|跟我说|和我说|让我知道|说给我听|跟我讲|和我讲|跟我聊|报个信|来找我)/,
     "好。等有了下文我来找你。没成也说。"],
   ["again",/再试(一试|一次|试|下)|改天再|再找.{0,4}时间|另找.{0,4}时间|换个时间|再来一[遍次]|再约一次|重新(来|约|试)/,
@@ -69,10 +72,14 @@ export function localSceneVoice(data:ModelInput["data"]){
     return speaks("她走以后，我把自己那几项抄在草稿上了。省得下次又说不清。");
   if(own===claims["sheet-own"])return speaks("写了。"+mioPart+"，我填了这两项。旁边的还是空的。");
   if(own===claims["sheet-shown"])return speaks("给莉奈看过了。她那栏我没动，得她自己来。");
+  if(own===claims["sheet-return"])return speaks("我以为还得再问她一次呢。结果莉奈先问我，放学能不能把表再带过去。");
   if(own===claims["sheet-agreed"])return speaks("我跟莉奈约好了。放学后一起把那张表对一遍。");
   if(sheet&&/负责|那一?栏|写的?是?什么|填的?是?什么|做什么|干什么|怎么分/.test(input))
     return speaks("她写的是「"+sheet.莉奈+"」。我这边是"+sheet.澪+"。");
   if(own===claims["work-split-mio"])return speaks("写完啦。她填她的，我填我的，这回一眼就能分清了。");
+  if(own===claims["book-window"])return speaks("那本要 "+bookPrice+" 元。我正想去看看……买完还得够吃饭才行。");
+  if(own===claims["book-wait"])return speaks("没买。把咱们说好的 "+weekEnvelope+" 元饭钱留出来，就不够了。下次再去看吧。");
+  if(own===claims["book-bought"]&&earlier===claims["book-wait"])return speaks("上回在书店没买的那本？这次我带回来了。");
   if(own===claims["book-bought"])return speaks("是推理小说。买回来了，还没想好要不要一口气看完。");
   if(own===claims["book-opened"])return speaks("读了一会儿。你看推理小说，会不会先去翻最后一页？");
   if(own===claims["book-marked"]){
@@ -82,6 +89,8 @@ export function localSceneVoice(data:ModelInput["data"]){
   if(own===claims["lunch-apart"])return speaks("以前我吃完了，千夏还在挑最后那一口。今天一看，旁边都没她了。");
   if(own===claims["lunch-agreed"])return speaks("约上了。嗯，就是一起坐坐。");
   if(own===claims["lunch-sat"])return speaks("这回千夏就坐在我对面。以后啊……还没说到那么远。");
+  if(own===claims["lunch-return"])return speaks("你猜这次谁先问的？……千夏。她问午休还坐不坐一起。");
+  if(own===claims["lunch-twice"])return speaks("又坐到一起了。这次是千夏叫的我。下次嘛，碰上了我再问她。");
   if(own===claims["study-outline"])return speaks(cameToTalk?"这道题我圈起来了。你说，先自己再算一遍，还是拿去问老师？":"有道题卡住了，我在旁边画了个圈。下回翻到就能看见。");
   if(own===claims["study-interrupted"])return speaks("那页没做完就合上了。圈的地方还在，翻回去倒是不难。");
   if(own===claims["study-help"])return speaks("我去问老师了。跟着讲的能听懂……等自己再做一遍才知道。");

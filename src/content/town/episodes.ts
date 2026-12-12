@@ -11,6 +11,7 @@ import type { NarrativeFact, StoryState } from "../../story/types.ts";
 import type { TownLife } from "./simulation.ts";
 import { moments } from "./moments.ts";
 import type { Moment, MomentTag } from "./moments.ts";
+import { bookPrice, weekEnvelope } from "./stock.ts";
 
 export const storyEnabled=(read:(id:string)=>Json)=>!!(read("town.life") as TownLife).storyEdition;
 export const linkedStories=(read:(id:string)=>Json)=>(read("town.life") as TownLife).storyEdition===2;
@@ -32,9 +33,11 @@ function witnessed(tag:MomentTag,place:string|null,causes:NarrativeFact[],data:J
 // never started, a departure and a failure for another reason aren't synonyms.
 function meetingResult(ctx:SimulationContext,s:StoryState,f:NarrativeFact,lunch:boolean):WorldFact|undefined {
   const prefix=lunch?"seat":"work-table";
+  const returned=f.chain==="episode-return-form"||f.chain==="episode-return-seat";
+  if(returned&&f.tag===prefix+"-yes")return witnessed(lunch?"lunch-return":"sheet-return",null,[f]);
   if(f.tag===prefix+"-yes")return witnessed(lunch?"lunch-agreed":"sheet-agreed",null,[f]);
   if(f.tag===prefix+"-declined"||f.tag===prefix+"-past")return witnessed(lunch?"lunch-passed":"sheet-passed",null,[f]);
-  if(f.tag===prefix+"-done"&&lunch)return witnessed("lunch-sat",f.place,[f]);
+  if(f.tag===prefix+"-done"&&lunch)return witnessed(returned?"lunch-twice":"lunch-sat",f.place,[f]);
   if(f.tag!==prefix+"-blocked" && f.tag!==prefix+"-late")return;
   const start=latest(s,p=>p.chain===f.chain&&p.tag==="appointment-started"&&p.order<f.order&&
     detail(p)?.action===(lunch?"lunch-seat":"compare-roles"));
@@ -53,13 +56,25 @@ export const afterEpisodeStep:NonNullable<StoryOptions["afterStep"]>=(ctx,_life,
       if(["visit-past","visit-declined","visit-late","visit-blocked"].includes(f.tag))publish(witnessed("teacher-missed",null,[f]));
       continue;
     }
-    if(f.chain!=="campus-crisis"&&f.chain!=="episode-seat"&&f.chain!=="episode-recheck")continue;
-    const result=meetingResult(ctx,state,f,f.chain==="episode-seat");
+    if(!f.chain||!["campus-crisis","episode-seat","episode-recheck","episode-return-seat","episode-return-form"].includes(f.chain))continue;
+    const result=meetingResult(ctx,state,f,f.chain==="episode-seat"||f.chain==="episode-return-seat");
     if(result)publish(result);
   }
 };
 
 export const observeEpisodes:NonNullable<StoryOptions["activity"]>=(ctx,life,change,publish)=>{
+  // Only something the other person actually experienced can prompt a
+  // return invitation. A blank sheet in Mio's drawer is not a message.
+  if((change.id==="rina"||change.id==="chinatsu")&&linkedStories(ctx.getAttribute)&&
+    change.facts.some(f=>f.phase==="complete"&&["morning-class","afternoon-class"].includes(f.action))){
+    const s=ctx.getAttribute(STORY) as StoryState;
+    const form=change.id==="rina",key=form?"return-form":"return-seat";
+    const prior=lastOf(s,form?"sheet-shown":"lunch-sat");
+    if(prior&&ctx.nowMs>prior.at&&ctx.nowMs-prior.at<=3*DAY_MS&&canInvite(s,key)&&
+      (!form||!lastOf(s,"work-split-signed")&&!s.active["episode-recheck"])&&
+      s.observations.some(o=>o.fact===prior.id&&o.observer===change.id&&o.channel==="experienced"))
+      inviteAgain(ctx,life,key,prior.id);
+  }
   // Check overlap when the second student actually sits down. At lesson end,
   // one of their same-millisecond departures may already have been processed.
   if((change.id==="lead"||change.id==="rina")&&change.facts.some(f=>f.phase==="start"&&
@@ -82,11 +97,24 @@ export const observeEpisodes:NonNullable<StoryOptions["activity"]>=(ctx,life,cha
   }
   if(change.id!=="lead"||!storyEnabled(ctx.getAttribute))return;
   for(const f of change.facts){
+    if(f.action===life.travelAction&&f.phase==="start"&&linkedStories(ctx.getAttribute)){
+      const s=ctx.getAttribute(STORY) as StoryState;
+      if(f.destination==="bookstore"&&!lastOf(s,"book-window","book-bought","book-gift")&&
+        !change.after.resources.novel&&change.after.decision?.candidates.some(c=>c.reason==="chosen"&&c.source.endsWith("→buy-novel")))
+        publish(witnessed("book-window",f.place,[],{serial:f.serial}));
+      const window=lastOf(s,"book-window"),promise=lastOf(s,"episode-reserve");
+      if(f.place==="bookstore"&&window&&promise&&!lastOf(s,"book-bought","book-wait","book-gift")&&
+        change.after.statuses["meals-first"]&&(change.after.resources.cny??0)-bookPrice<weekEnvelope)
+        publish(witnessed("book-wait",f.place,[window,promise],{serial:f.serial}));
+    }
     if(f.phase!=="complete"||!["buy-novel","read","homework","morning-class","afternoon-class"].includes(f.action))continue;
     const s=ctx.getAttribute(STORY) as StoryState;
     const finish=(tag:MomentTag,...causes:NarrativeFact[])=>publish(witnessed(tag,f.place,causes,{action:f.action,serial:f.serial}));
     if(f.action==="buy-novel"){
-      if(f.place==="bookstore"&&(change.after.resources.novel??0)>0&&!lastOf(s,"book-bought"))finish("book-bought");
+      if(f.place==="bookstore"&&(change.after.resources.novel??0)>0&&!lastOf(s,"book-bought")){
+        const prior=lastOf(s,"book-wait","book-window");
+        finish("book-bought",...(prior?[prior]:[]));
+      }
       continue;
     }
     if(f.action==="read"){
@@ -108,16 +136,16 @@ export const observeEpisodes:NonNullable<StoryOptions["activity"]>=(ctx,life,cha
   }
 };
 
-export type Visit = "seat"|"recheck"|"teacher";
+export type Visit = "seat"|"recheck"|"teacher"|"return-form"|"return-seat";
 export function canInvite(s:StoryState,key:Visit){
   return Object.keys(s.active).length<s.limits.active&&!s.active["episode-"+key]&&!s.archive["episode-"+key];
 }
 // Only tomorrow or a later school day. Participation never teleports either
 // student or supplies a meal, a signature, or a teacher's approval.
 export function inviteAgain(ctx:SimulationContext,life:LifeConfig,key:Visit,cause:string){
-  const seat=key==="seat",teacher=key==="teacher";
+  const seat=key==="seat"||key==="return-seat",teacher=key==="teacher",returned=key.startsWith("return-");
   let day=Math.floor(ctx.nowMs/DAY_MS)+1;
-  const club=key==="recheck"&&life.actors.rina!.weekly.find(plan=>plan.id==="club");
+  const club=!seat&&!teacher&&life.actors.rina!.weekly.find(plan=>plan.id==="club");
   while(weekDay(day)===0||weekDay(day)===6||club&&club.days.includes(weekDay(day)))day++;
   const from=Math.ceil((day*DAY_MS-ctx.nowMs)/MINUTE);
   // Leave time for lunch or homework first. Both travel and the remaining
@@ -125,15 +153,15 @@ export function inviteAgain(ctx:SimulationContext,life:LifeConfig,key:Visit,caus
   const earliest=from+(seat?765:teacher?1015:959), latest=from+(seat?788:teacher?1050:1030);
   const id="episode-"+key,tag=seat?"seat":teacher?"visit":"work-table";
   const friend=seat?"chinatsu":"rina";
+  const self={actor:"lead",trait:"sincere",weight:.7,base:-7,threshold:20,...(teacher?{}:{other:friend,relationWeight:.2})};
+  const peer={actor:friend,other:"lead",trait:seat?"sincere":"responsible",
+    weight:seat?.75:.8,base:seat?-12:-4,threshold:seat?20:19,relationWeight:.25};
   const branch=(on:string,next:string,suffix:string)=>({on,next,tag:tag+"-"+suffix});
   applyStoryInput(life,ctx,{op:"register",id,request:id+"-ask",causes:[cause],
     definition:{id,version:1,entry:"ask",deadline:latest+30,size:"small",nodes:{
       ask:{kind:"choice",start:0,end:15,importance:2,
-        score:{actor:"lead",trait:"sincere",weight:.7,base:-7,threshold:20,
-          ...(teacher?{}:{other:friend,relationWeight:.2})},
-        ...(teacher?{}:{consents:[{actor:friend,other:"lead",trait:seat?"sincere":"responsible",
-          weight:seat?.75:.8,base:seat?-12:-4,threshold:seat?20:19,relationWeight:.25}]}),
-        offer:{actors:teacher?["lead"]:["lead",friend],action:seat?"lunch-seat":teacher?"teacher-talk":"compare-roles",
+        score:returned?peer:self,...(teacher?{}:{consents:[returned?self:peer]}),
+        offer:{actors:teacher?["lead"]:returned?[friend,"lead"]:["lead",friend],action:seat?"lunch-seat":teacher?"teacher-talk":"compare-roles",
           places:[seat?"canteen":teacher?"library":"classroom"],earliest,latest},
         branches:[branch("accept","meet","yes"),branch("decline","failed","declined"),branch("timeout","expired","past")]},
       meet:{kind:"objective",start:1,end:latest+30,importance:2,perform:true,

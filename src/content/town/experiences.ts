@@ -44,6 +44,7 @@ const emphasis:Record<string,number>={
   "sheet-left":9,"sheet-shown":9,"sheet-draft":7,"sheet-own":9,"work-split-signed":10,"lunch-sat":8,
   "book-marked":9,"lunch-apart":5,"book-bought":6,"book-opened":5,"campus-incident":3,"campus-repeated":7,
   "study-interrupted":7,"study-outline":5,"study-retried":7,"exam-notice":5,"budget-tight":8,"friend-returned":8,
+  "sheet-return":9,"lunch-return":8,"lunch-twice":9,"book-wait":8,
 };
 const hardToMiss=new Set(["sketch","listen-rain","riverside","movie","park-run","library-read","browse-books","listen-music","rooftop","track"]);
 const asText=(table:Record<string,string>,key:string)=>Object.hasOwn(table,key)?table[key]:undefined;
@@ -67,7 +68,7 @@ function experience(s:StoryState,f:NarrativeFact,o:Observation,linked:boolean):E
   const activity=activityWords(label);
   if(activity&&f.chain===null&&f.kind==="objective"&&f.tag===label&&f.actors.includes("lead")){
     const {phase,action}=activity, d=data(f)?.decision;
-    const weight=phase==="tried"?(hardToMiss.has(action)?3:0):phase==="changed"?2:
+    const weight=phase==="tried"?(hardToMiss.has(action)?3:0):phase==="changed"?2:phase==="later"?3:
       typeof d==="string"?(phase==="agreed"?4:6):hardToMiss.has(action)?4:1;
     const result:Experience={fact:f,label,weight,...activity,...(typeof d==="string"?{decision:d}:{})};
     if(phase==="missed"&&f.causes.length===1){

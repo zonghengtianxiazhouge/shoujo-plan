@@ -61,7 +61,7 @@ const words:Record<string,[string,string]>={
   "rest":["休息一会儿","在沙发上歇了一会儿。"],
 };
 const names:Record<string,string>={rina:"莉奈",chinatsu:"千夏",shiori:"诗织",lead:"澪"};
-export const phases=["agreed","passed","changed","missed","stopped","done","tried","back"] as const;
+export const phases=["agreed","passed","changed","missed","stopped","done","tried","back","later"] as const;
 export type Phase=typeof phases[number];
 export const labelFor=(id:string)=>words[id]?.[0]??activityName(id)!;
 export const voiceKey=(action:string,phase:Phase,peer?:string)=>"happening-"+phase+"-"+action+(peer?"-"+peer:"");
@@ -85,6 +85,7 @@ export function wording(action:string,phase:Phase,peer?:string):Wording {
       case "missed":return me+who+"原本要"+verb+"，这回没能腾出时间。";
       case "stopped":return me+who+verb.replace(/^去/,"")+"，中途停了下来。";
       case "back":return "上回半途停下的事，"+me+"这次接着做完了。"+(words[action]?.[1]??verb+"的事办好了。");
+      case "later":return "上回没能"+verb+"。这次"+me+(words[action]?.[1]??"把这件事做完了。");
       case "tried":case "done":return me+who+(words[action]?.[1]??("刚忙完"+verb+"的事。"));
     }
   };
@@ -96,7 +97,7 @@ export const eventWords:Record<string,string>={};
 const registry=new Map<string,Wording>();
 for(const id of Object.keys(life.actions).filter(narratable)){
   for(const phase of phases){
-    const peers=phase==="tried"||phase==="back"?[undefined]:[undefined,"rina","chinatsu","shiori","lead"];
+    const peers=["tried","back","later"].includes(phase)?[undefined]:[undefined,"rina","chinatsu","shiori","lead"];
     for(const peer of peers){
       const tag=voiceKey(id,phase,peer), text=wording(id,phase,peer);
       registry.set(tag,text);

@@ -292,7 +292,8 @@ export const observeTown: NonNullable<StoryOptions["activity"]> = (ctx,life,chan
     if (f.action === "school-exam") publishAction(observe("exam-finished",[lead],f.place,["exam-notice"]));
   }
   if (f.origin && (["talk-old-friend","shared-reading"].includes(f.action) ||
-      s.crisisEdition===2 && (f.origin==="campus-crisis"||s.storyEdition&&f.origin==="episode-recheck") && f.action==="compare-roles")) {
+      s.crisisEdition===2 && (f.origin==="campus-crisis"||s.storyEdition&&f.origin==="episode-recheck"||
+        s.storyEdition===2&&f.origin==="episode-return-form") && f.action==="compare-roles")) {
     // Failed meetings in a multi-step model proposal may share a chain ID with a later invitation.
     // Match both completions against the same accepted slot before writing a shared memory.
     if (s.crisisEdition===2 && (!occasion || !slot || slot.actors.length!==2 ||

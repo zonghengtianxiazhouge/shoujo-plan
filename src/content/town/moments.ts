@@ -1,4 +1,5 @@
 import type { NarrativeFact } from "../../story/types.ts";
+import { bookPrice,weekEnvelope } from "./stock.ts";
 
 // Public sentences describe what a bystander could have seen. The two private
 // readings are separate: neither participant inherits the other's explanation.
@@ -40,6 +41,13 @@ export const moments = {
   "sheet-shown": {thread:"sheet",paper:"own",line:"课上，澪把分工表给莉奈看了。她那一栏还空着。",
     own:"课上我把分工表给莉奈看了。我的部分是"+mioPart+"。她还没填。",diary:"把那张表递给莉奈看了。空着的那一栏，我到底没替她写。",
     peer:rina("课上澪给我看了分工表。她填了自己的部分，我的那一栏还空着。")},
+  "sheet-return": {thread:"sheet",line:"这次是莉奈来约澪。两人说好再一起看那张表。",
+    own:"莉奈问我，能不能把表再带来一次。我们约好找个放学时间一起看。",diary:"莉奈问我，能不能把那张表再带来一次。空着的那一栏，还真有人惦着。",
+    peer:rina("是我先问的，能不能把那张表再带来一次。和澪约好了。")},
+  "book-window":{thread:"book",line:"澪出门往书店走去。那本推理小说标价 "+bookPrice+" 元。",
+    own:"我想买的那本推理小说要 "+bookPrice+" 元。正往书店去，还没买。",diary:"那本推理小说要 "+bookPrice+" 元。"},
+  "book-wait":{thread:"book",line:"澪到了书店。这一趟，她没买那本小说。",
+    own:"我在书店算了一遍，买完就留不够说好的 "+weekEnvelope+" 元饭钱了。这次没买。",diary:"在书店算了一遍。饭钱先留好，书下次再说。"},
   "book-bought": {thread:"book",line:"澪在书店买下了一本小说。",
     own:"我在书店买了本小说。",diary:"买了一本小说。带回去慢慢看。"},
   "book-opened": {thread:"book",line:"澪翻开小说，读了好一会儿。",
@@ -59,6 +67,12 @@ export const moments = {
   "lunch-sat": {thread:"lunch",line:"午休时，澪和千夏又坐在了同一张餐桌旁。",
     own:"午休时又和千夏坐在食堂的同一张桌子旁了。",diary:"今天午休，坐在我对面的又是千夏了。",
     peer:chinatsu("今天午休和澪在食堂坐了一会儿。")},
+  "lunch-return": {thread:"lunch",line:"千夏先问起下一次午休。两人又约了食堂的那张桌子。",
+    own:"这回是千夏先问的，午休还坐一起吗？我说好。",diary:"我还在想下次怎么开口，千夏倒先问了。就说好了再一起坐坐。",
+    peer:chinatsu("我问澪，午休还一起坐吗。她答应了。")},
+  "lunch-twice": {thread:"lunch",line:"又一次午休，千夏和澪照约坐到了一起。",
+    own:"上次是我问的，这次是千夏。我们今天又坐到了一起。",diary:"又在一起坐了一会儿。两次了。好像没那么怕问下一次了。",
+    peer:chinatsu("我约的那一次，澪也来了。")},
 } satisfies Record<string,Moment>;
 export type MomentTag=keyof typeof moments;
 export function moment(tag:string):Moment|undefined {

@@ -3,7 +3,8 @@ import { DAY_MS } from "../../core/clock.ts";
 import type { Json } from "../../core/json.ts";
 import type { InteractionOptions, InteractionState, Turn } from "../../interaction/types.ts";
 import { shareTopic } from "../../interaction/relationship.ts";
-import { lifeActor } from "../../life/runtime.ts";
+import { lifeActor, storyLifeCommand } from "../../life/runtime.ts";
+import { weekEnvelope } from "./stock.ts";
 import { speechInput } from "../../model/speech-scope.ts";
 import { STORY, publishWorldFact } from "../../story/runtime.ts";
 import type { NarrativeFact, StoryState } from "../../story/types.ts";
@@ -23,6 +24,7 @@ const ideas={
   seat:"问问千夏，愿不愿意找个午休一起坐坐。",
   teacher:"找一个课后的空当，单独和班主任谈分组。",
   bookmark:"下次读小说时把读到的地方标起来，留着以后聊。",
+  reserve:"这周先留出 "+weekEnvelope+" 元饭钱，余钱够了再买书、零食或电影票。",
 };
 type Idea=keyof typeof ideas;
 const lived=(read:AttributeReader,at:number)=>experiences(read(STORY) as StoryState,at,linkedStories(read));
@@ -70,7 +72,7 @@ function options(read:AttributeReader,t:Turn,at:number,subject?:string) {
       add("teacher",sheet);
     const interruption=lastOf(s,"sheet-left","sheet-stopped","sheet-passed","sheet-missed");
     if(interruption&&interruption.at<=t.at&&at-interruption.at<=3*DAY_MS&&
-      !s.active["episode-recheck"]){
+      !s.active["episode-recheck"]&&!s.active["episode-return-form"]){
       if(!lastOf(s,"sheet-own"))add("own",sheet);
       if(canInvite(s,"recheck"))add("recheck",sheet);
     }
@@ -80,7 +82,9 @@ function options(read:AttributeReader,t:Turn,at:number,subject?:string) {
   if(linkedStories(read)){
     const r=subject?rows.find(r=>r.fact.id===subject):focus(rows,read(STATE) as InteractionState,t);
     if(r){
-      const inventory=lifeActor({getAttribute:read},"lead").resources;
+      const actor=lifeActor({getAttribute:read},"lead"),inventory=actor.resources;
+      if((r.thread==="money"||r.fact.tag==="book-window")&&!actor.statuses["meals-first"]&&
+        !actor.active.some(a=>a.id==="buy-novel"))choices.set("reserve",r);
       for(const key of possibilities(s,r,at,inventory))choices.set(key,r);
     }
   }
@@ -90,6 +94,9 @@ function options(read:AttributeReader,t:Turn,at:number,subject?:string) {
 function referent(rows:Experience[],words:string,previous:string|undefined,at:number){
   const recent=(topic:Thread)=>current(rows,topic);
   const detail=(label:string)=>rows.filter(r=>r.label===label).at(-1);
+  if(/买.{0,6}书|书.{0,8}买|买.{0,4}小说|那本|书店/.test(words))return recent("book");
+  if(/(饭钱|伙食|生活费)/.test(words)&&/(留|放一边|搁着)/.test(words)&&recent("book")?.fact.tag==="book-window")
+    return recent("book");
   if(/截图|传言|流言|谣言|断章取义|聊天记录|起哄/.test(words))return detail("rumour-in-class");
   if(/考试|考卷|测验|小测|试卷/.test(words))return recent("exam");
   if(/检查校舍|校舍|停课|取消了课/.test(words))return recent("school");
@@ -194,6 +201,7 @@ export const townScenes:NonNullable<InteractionOptions["scenes"]>={
     const plan=publishWorldFact(ctx,life,{tag:"episode-"+key,place:null,actors:["lead"],importance:1,
       causeIds:[link.fact],data:{turn:t.id,...(action?{action}:{})}});
     if(isNext(key))propose(ctx,life,story,key,row,plan);
+    if(key==="reserve")storyLifeCommand(life,ctx,{type:"opportunity",id:"set-aside",actor:"lead"});
     if(key==="teacher"||key==="seat"||key==="recheck")inviteAgain(ctx,life,key,plan.id);
   },
 };
@@ -212,9 +220,11 @@ const topic:Record<Idea,RegExp>={
   count:/饭钱|开支|吃饭|伙食|预算|生活费|记账|算账/,
   meal:/食材|做饭|做顿|煮饭|煮一顿/,
   rest:/歇|休息|缓一缓/,
+  reserve:/生活费|吃饭|饭钱|伙食/,
 };
 export function supportsIdea(key:string,quote:string,text:string){
   if(!Object.hasOwn(topic,key)||!topic[key as Idea].test(quote))return false;
+  if(key==="reserve"&&(!/留|预留|搁着|放一边/.test(quote)||/别留|不留|不必留|留过|留了吗|留够了吗/.test(text)))return false;
   if(isNext(key)&&/不用|别|没有让|不是要|不准|不想|不需要|别再|不必|不许|记得吗|有没有|要不要告诉我|说过|假设|如果|演练/.test(text))return false;
   if(key==="follow"&&!/有了?|再|下次|之后|以后|后来|结果|等|到时候|回头|完了/.test(text))return false;
   if(key==="again"&&!/再试|再去|再来|再做|再约|再听|再算|改天|换个时间|再找|另找|重约|重新/.test(text))return false;
