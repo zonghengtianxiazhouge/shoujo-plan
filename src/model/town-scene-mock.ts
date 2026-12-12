@@ -42,7 +42,7 @@ export function localSceneVoice(data:ModelInput["data"]){
   if(own===claims["sheet-left"]){
     if(/练|试着说|演一遍/.test(input))return speaks("那我试试。……莉奈，你先看看这几行，是不是跟你记的一样？");
     if(/原因|怎么|为什|因为|是不是|饿|故意/.test(input))return speaks("不知道。她走的时候，我还在看那张表，没来得及问。");
-    if(/难受|还好|辛苦|我在|陪你|没事|别急/.test(input))return speaks("嗯。就是……又只剩我对着那张表了。");
+    if(/难受|不好受|心疼|担心|还好|辛苦|我在|陪你|没事|别急/.test(input))return speaks("嗯。就是……又只剩我对着那张表了。");
     return speaks("跟莉奈对分工来着。表还没对完，她就先走了。");
   }
   if(own===claims["sheet-draft"]&&earlier===claims["sheet-left"])

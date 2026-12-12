@@ -83,6 +83,7 @@ test("同意只做自己的部分，区分别替她填、别填和无关的作�
 test("问、排练、否定和被拒绝都不会安排另一人，也不会把原因塞给澪",async()=>{
   const {e,s}=await fork();
   for(const [text,pattern] of [["她怎么走了？",/不知道/],["我陪你练习一下该怎么跟莉奈说。",/试试/],
+    ["不是让你去找莉奈。我就是怕你一个人坐那儿，心里不好受。",/又只剩我/],
     ["你不会又打算替莉奈把分工表填完吧？",/表|莉奈/],["别再约莉奈了。",/表|莉奈/],
     ["你必须先写自己的那一栏！",/替我定/]] as const){
     await s.say(text);
@@ -157,6 +158,7 @@ test("角色请求只带本人经历；拒绝、缺少意愿或伪造原句不�
   }});
   await s.say(suggestion);
   const r=requests.find(r=>r.task==="express")!;
+  assert.match(requests.find(r=>r.task==="understand")!.system,/personal.*商量的问句/);
   assert.match(r.system,/takeIdea/);
   assert.match(JSON.stringify(r.data.episode),/我没听到她说为什么/);
   assert.doesNotMatch(JSON.stringify(r.data.episode),/饿|interrupt|分数|饱食|莉奈的心情/);
@@ -174,6 +176,8 @@ test("角色请求只带本人经历；拒绝、缺少意愿或伪造原句不�
   assert.ok(!moment(e,"episode-own"));
   assert.throws(()=>recordedHearing({scope:"personal",items:[{kind:"ask",quote:"她怎么走了？"}],
     idea:{key:"own",quote:"先填自己那栏"}},"她怎么走了？"),/原话/);
+  assert.throws(()=>recordedHearing({scope:"outside",items:[{kind:"suggest",quote:"先把自己那栏填了吧"}],
+    idea:{key:"own",quote:"先把自己那栏填了吧"}},"先把自己那栏填了吧。莉奈的，留着让她自己写。"),/原话/);
   town.restore(e.snapshot());s.close();
 });
 test("模型用不同说法表达同一个主意：只记一次意愿，行动仍由模拟推进",async()=>{

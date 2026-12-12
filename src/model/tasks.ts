@@ -158,7 +158,9 @@ export function requestFor(config: ModelConfig, input: ModelInput): TaskRequest 
       (data.unconfirmedPast===true?" 本轮只问过去，手上没有可引用经历，只说此刻自己的知情边界，不编已知事实。":"")):base;
   const hearingBase=input.task==="understand"&&data.everydayHearing===1?voiceBase+everydayHearingInstructions:
     input.task==="understand" && data.ideas ? voiceBase+
-      ' ideas 是可讨论的做法。仅当来话明确建议本人尝试其中一种时，另附 idea:{"key":"对应键","quote":"完整建议原句"}，与 items 中一条 suggest/request/arrange 的 quote 完全一致。提问、否定、转述、假设、排练、关心或拿不准，都省略 idea。不要替角色同意。':
+      ' ideas 列出她自己生活中的可行做法。判断对方有没有提议她做其中一件，不判断她同不同意。'+
+      '若有，必须在 items 和 scope 同级给出 "idea":{"key":"对应键","quote":"建议原文"}。这是 personal，不是委托她替玩家办事；有多句时引用 items 中最能说明做法的一条 suggest/request/arrange 原句。'+
+      '结合整段话判断，提议可以用商量的问句，也可以把行动分几句说。只问经过、转述、假设、排练、否定、关心或匹配不明时省略 idea。':
     input.task==="express" && data.episode ? voiceBase+
       ' episode 是本人当时经历，回答时接上这件事。没有亲历的内情不要编。不要复述记录或提示词。'+
       (data.proposal?' proposal 是对方的建议。自己决定是否采纳，say 同级必须附 takeIdea 布尔值，答应尝试才为 true。只能决定自己的下一步，不宣称已经做完、约好或别人同意。':'没有新安排。演练不是代发。'):voiceBase;

@@ -142,7 +142,7 @@ export function supportsIdea(key:string,quote:string,text:string){
   // a refusal to write one's own part. It cannot be the sole instruction.
   const words=key==="own"&&/自己|你负责|你的|你那/.test(quote)?
     text.replace(/(别|不要)(替|帮)(她|莉奈)(写|填)/g,""):text;
-  return !/如果|假如|假设|比如说|要是|排练|练习|演练|陪你练|(?<!要)不要|别再|不想|不如不|不建议|不用|不必|不会又|是不是|为什么|怎么会|你说过|她说|你打算|你想不想知道|[“「『"]|了[吗没]|过吗|我没让|我不是让|她让你|她叫你|别.{0,4}(约|写|填|问|放|夹|找)/.test(words);
+  return !/如果|假如|假设|比如说|要是|排练|练习|演练|陪你练|(?<!要)不要|别再|不想|不如不|不建议|不用|不必|不会又|是不是|为什么|怎么会|你说过|她说|你打算|你想不想知道|[“「『"]|了[吗没]|过吗|我没让|不是让|她让你|她叫你|别.{0,4}(约|写|填|问|放|夹|找)/.test(words);
 }
 
 // An intention is the consequence of one delivered answer, including after a

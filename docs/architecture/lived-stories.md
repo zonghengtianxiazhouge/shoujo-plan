@@ -25,3 +25,11 @@
 `node --test tests/lived-stories.test.ts` 覆盖不干预、主动分享、边界、拒绝、采纳、爽约、第二次核对、隔日可见后果、旧档、手动恢复和回顾。可控的对话服务回包用来验证采纳协议，不能据此评价真实模型的口吻。
 
 实际画面检查：先运行 `npm run build:3d` 和上面的造档命令，指定本机 Chromium 的 `BROWSER_EXECUTABLE`，运行 `node tools/lived-stories-browser.mjs`。脚本在独立档案走真实界面，截图在 `dist/lived-evidence/`。
+
+## 2026-12-13 · 听懂建议和答应去做是两步
+
+同样的场景和玩家原句经正式会话接口，分别走理解和表达。首轮六组中，Sol 曾把处理自己分工的提议同时标为外部委托和个人做法，校验拒绝；另有「再约一次也行」却没留下建议的情况。保留原校验，在有做法可供讨论时澄清个人提议、商量式问句和分句引用。是否采纳仍由澪独立决定。
+
+实测使用 OpenAI Responses，固定 `gpt-6.2-sol` / `medium` 和 `gpt-6.3-astra` / `low`，对照实际返回型号与档位。调整后的四组复测加三组新情景，两边都完整回答七轮，识别了五条建议，也都没把两条非建议变成行动。Sol 同意两条，Astra 三条。整轮中位耗时分别 3.96 秒、5.52 秒，按[标准价](https://developers.openai.com/api/docs/pricing/)及实际用量估算分别每轮 $0.00495、$0.01853。每组只测一次，使用合成来话，不能代替玩家试听。保留离线默认。
+
+复现：`node tools/lived-stories-api.mjs` 默认只跑本地，不加载凭证。仅在另获计费许可且根目录有受忽略的专用 `.env.local`（`OPENAI_API_KEY`）时，显式加 `--live own recheck seat concern after-class mark guess` 才执行这七组收费对照。两款都从相同存档开始，按案例轮换先后，禁用服务端存储，不重试，不改用其他模型。每轮最多两次请求，原答和用量仅写入 `dist/lived-models/`。
