@@ -59,8 +59,42 @@ const words:Record<string,[string,string]>={
   "teacher-talk":["去找班主任谈分组","跟班主任谈了分组的事。"],
   "compare-roles":["一起核对分工","一起对完了分工表。"],
   "rest":["休息一会儿","在沙发上歇了一会儿。"],
+  "prepare":["准备明天的课","把明天的课准备好了。"],
+  "morning-reading":["参加晨读","读完了今天的晨读。"],
+  "morning-class":["上上午的课","上完了上午的课。"],
+  "afternoon-class":["上下午的课","上完了下午的课。"],
+  "school-board":["看校门口的通知","在校门口看了通知。"],
+  "team-project":["整理小组分工","把手头的分工记录理了一遍。"],
+  "buy-novel":["买本小说","买下了一本小说。"],
+  "tidy":["收拾房间","把房间和书桌收拾好了。"],
+  "laundry":["晾衣服","把洗好的衣服晾到了阳台。"],
+  "cups":["烧水洗餐具","烧了水，把餐具也洗了。"],
+  "eat-home":["吃自己做的饭","吃完了自己做的饭。"],
+  "eat-lunch":["在食堂吃午饭","在食堂吃过午饭了。"],
+  "eat-bento":["吃便当","吃完了便利店的便当。"],
+  "buy-lunch":["去食堂买午饭","在食堂买了午饭。"],
+  "buy-bento":["买便当","在便利店买了份便当。"],
+  "fresh":["挑新鲜食材","买了些新鲜食材。"],
+  "restock-soap":["补点洗漱用品","补齐了洗漱用品。"],
+  "milk":["买草莓牛奶","买了盒草莓牛奶。"],
+  "pudding":["买布丁","买了个布丁。"],
+  "drink-milk":["喝草莓牛奶","喝完了草莓牛奶。"],
+  "eat-pudding":["吃布丁","吃完了布丁。"],
+  "buy-coffee":["点杯喝的","在咖啡厅点了杯喝的。"],
+  "sit-cafe":["在咖啡厅坐坐","在咖啡厅慢慢喝完了饮料。"],
+  "buy-ticket":["买电影票","买到了电影票。"],
+  "movie":["去看电影","看完了一场电影。"],
+  "street-walk":["出去散步","在家附近散了会儿步。"],
+  "track":["去操场跑步","在操场跑了几圈。"],
+  "rooftop":["去天台吹吹风","在天台吹了会儿风。"],
+  "park-bench":["去公园坐会儿","在公园的长椅上坐了一会儿。"],
+  "store-note":["收好旧便笺","把旧便笺收进了柜子。"],
+  "read-note":["取出旧便笺","从柜子里取出了旧便笺。"],
+  "shop-display":["帮忙摆书","帮忙把几本新书摆好了。"],
 };
 const names:Record<string,string>={rina:"莉奈",chinatsu:"千夏",shiori:"诗织",lead:"澪"};
+export const classmateName=(actor:string)=>Object.hasOwn(names,actor)?names[actor]:undefined;
+export const placeName=(id:string)=>Object.hasOwn(life.places,id)?life.places[id]!.label:undefined;
 export const phases=["agreed","passed","changed","missed","stopped","done","tried","back","later"] as const;
 export type Phase=typeof phases[number];
 export const labelFor=(id:string)=>words[id]?.[0]??activityName(id)!;
@@ -85,7 +119,7 @@ export function wording(action:string,phase:Phase,peer?:string):Wording {
       case "missed":return me+who+"原本要"+verb+"，这回没能腾出时间。";
       case "stopped":return me+who+verb.replace(/^去/,"")+"，中途停了下来。";
       case "back":return "上回半途停下的事，"+me+"这次接着做完了。"+(words[action]?.[1]??verb+"的事办好了。");
-      case "later":return "上回没能"+verb+"。这次"+me+(words[action]?.[1]??"把这件事做完了。");
+      case "later":return "上回没做完。这次"+me+(words[action]?.[1]??verb+"的事办好了。");
       case "tried":case "done":return me+who+(words[action]?.[1]??("刚忙完"+verb+"的事。"));
     }
   };

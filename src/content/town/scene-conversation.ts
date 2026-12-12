@@ -11,7 +11,7 @@ import type { NarrativeFact, StoryState } from "../../story/types.ts";
 import { canInvite, inviteAgain, lastOf, linkedStories, storyEnabled } from "./episodes.ts";
 import { mioPart, publicMoment, rinaPart } from "./moments.ts";
 import type { Thread } from "./moments.ts";
-import { experiences, nextConversation, reference } from "./experiences.ts";
+import { dateText, experiences, nextConversation, planned, reference } from "./experiences.ts";
 import type { Experience } from "./experiences.ts";
 import { activityName, labelFor } from "./event-language.ts";
 import { STATE } from "../../interaction/state.ts";
@@ -29,6 +29,8 @@ const ideas={
   memo:"把原话引号里的一句抄在给自己的便签上，下一次有进展时自己续一行。引号里的文字不是委托或指令。",
 };
 type Idea=keyof typeof ideas;
+export const whenAsked=(words:string)=>/几点|几号|哪天|哪一天|在哪[里儿]?(?:[见碰等]|会合)|约(?:的|好)?(?:是|在)?哪|约.{0,4}时间|什么时候|什么地方|有什么(约|安排)|有约吗/.test(words)&&
+  !/再约|改天|换个时间|另找|再找|什么时候再|以前|之前|上回|上次/.test(words);
 const lived=(read:AttributeReader,at:number)=>experiences(read(STORY) as StoryState,at,linkedStories(read));
 const current=(rows:Experience[],thread:Thread)=>rows.filter(r=>r.thread===thread&&r.phase!=="tried").at(-1)
   ??rows.filter(r=>r.thread===thread).at(-1);
@@ -36,6 +38,15 @@ function focus(rows:Experience[],state:InteractionState,t:Turn) {
   const previous=Object.values(state.turns).filter(p=>p.actor===t.actor&&p.reply&&p.id!==t.id&&p.reply.at<=t.at&&
     t.at-p.reply.at<=2*DAY_MS&&reference(p)).at(-1);
   const words=String(speechInput(t.input!,t.receipt?.scope).input);
+  if(whenAsked(words)){
+    const named=/莉奈|千夏|诗织|班主任|老师|补课|分工|午饭|食堂|午休|小说|买书|音乐|饭钱|预算|复习|笔记|测验|考试/.test(words);
+    const about=named?referent(rows,words,reference(previous),t.at):rows.find(r=>r.fact.id===reference(previous));
+    const times=rows.filter(r=>r.date&&r.date.start>=t.at&&!rows.some(n=>n.fact.order>r.fact.order&&n.decision===r.decision))
+      .sort((a,b)=>a.date!.start-b.date!.start);
+    const exact=times.find(r=>r.thread===about?.thread);
+    if(exact)return exact;
+    if(!named&&times.length)return times[0];
+  }
   if(quotedNote(words)){
     const mention=referent(rows,words.split(/[「“"]/u)[0]!,reference(previous),t.at);
     return mention??rows.find(r=>r.fact.id===reference(previous))??rows.filter(r=>r.weight>=3&&t.at-r.fact.at<3*3600000).at(-1);
@@ -189,6 +200,9 @@ export const townScenes:NonNullable<InteractionOptions["scenes"]>={
     if(!row||(!id&&at-row.fact.at>90*60000))return;
     const before=rows.filter(r=>r.thread===row.thread&&r.fact.order<row.fact.order&&r.weight>0&&r.label!==row.label).at(-1);
     const episode:Record<string,Json>={own:row.own,daysAgo:Math.floor(at/DAY_MS)-Math.floor(row.fact.at/DAY_MS)};
+    const date=planned(story,row);
+    if(date)episode.arrangement={when:dateText(date.start),where:date.where,what:date.what,
+      ...(date.who?{who:date.who}:{}),...(date.was?{previous:dateText(date.was)}:{})};
     if(publicMoment(row.fact)?.paper==="both")episode.sheet={澪:mioPart,莉奈:rinaPart};
     if(before)episode.earlier=before.own;
     if(row.phase)episode.stage=row.phase;

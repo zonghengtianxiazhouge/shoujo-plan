@@ -5,7 +5,7 @@ import type { NarrativeFact, Observation, StoryState } from "../../story/types.t
 import { claims } from "./stories.ts";
 import { publicMoment } from "./moments.ts";
 import type { Paper, Thread } from "./moments.ts";
-import { activityWords, encounters, labelFor, missingFor, plannerActivities, proposedWords, readingWords, wording } from "./event-language.ts";
+import { activityWords, classmateName, encounters, labelFor, missingFor, placeName, plannerActivities, proposedWords, readingWords, wording } from "./event-language.ts";
 import type { Phase } from "./event-language.ts";
 import { factById, meeting } from "./event-flow.ts";
 
@@ -13,9 +13,40 @@ import { factById, meeting } from "./event-flow.ts";
 // from a private claim; no character can read the narrator or a debug payload.
 export type Experience={
   fact:NarrativeFact; thread:Thread; own:string; weight:number; label:string;
-  line?:string; paper?:Paper; action?:string; phase?:Phase; decision?:string;
+  line?:string; paper?:Paper; action?:string; phase?:Phase; decision?:string; date?:Arrangement;
   fromPlayer?:string; promised?:string; missing?:string; note?:NarrativeFact; pendingNote?:NarrativeFact; usedNote?:Experience;
 };
+export type Arrangement={start:number;was?:number;who?:string;where:string;what:string};
+// Use the time agreed then, not today's current/final slot. A correction
+// has its own receipt. A mere offer has neither a date nor a peer.
+function dateOf(s:StoryState,r:Experience){
+  if(r.phase&&r.phase!=="agreed"&&r.phase!=="changed")return;
+  const source=r.fact.chain?r.fact:factById(s,r.fact.causes[0]?.id??"");
+  if(!source||(source.kind!=="accept"&&source.kind!=="revised"))return;
+  const d=source.kind==="accept"?source:r.decision&&factById(s,r.decision);
+  if(!d||d.kind!=="accept"||d.chain!==source.chain||!d.place)return;
+  const m=meeting(s,d);
+  if(!m)return;
+  const change=source.kind==="revised"?data(source):undefined;
+  const start=change?change.start:data(s.facts[d.order-1]!)?.proposedSlot;
+  const where=placeName(source.place??d.place),other=m.offer.actors.find(a=>a!=="lead");
+  if(typeof start!=="number"||!where)return;
+  const who=other&&classmateName(other);
+  r.decision=d.id;
+  r.phase=change?"changed":"agreed";
+  r.action=m.offer.action;
+  r.date={start,where,what:labelFor(r.action),...(who?{who}:{}),...(typeof change?.old==="number"?{was:change.old}:{})};
+}
+export function planned(s:StoryState,r:Experience){
+  if(!r.date||!r.decision)return;
+  const chain=factById(s,r.decision)?.chain;
+  const slot=chain&&s.active[chain]?.slot;
+  if(slot&&slot.commitment===r.decision&&slot.start===r.date.start&&slot.stage!=="actual")return r.date;
+}
+export function dateText(at:number){
+  const d=new Date(at);
+  return (d.getUTCMonth()+1)+"月"+d.getUTCDate()+"日 "+d.toISOString().slice(11,16);
+}
 const topics=new Map<string,Thread>();
 for(const [thread,keys] of Object.entries({
   sheet:"project-overload private-chat-mio rumour-in-class opening-exclusion campus-incident campus-repeated class-pact-held class-roster-held class-peer-held campus-safe teacher-listened work-split-mio",
@@ -68,7 +99,7 @@ function experience(s:StoryState,f:NarrativeFact,o:Observation,linked:boolean):E
   const activity=activityWords(label);
   if(activity&&f.chain===null&&f.kind==="objective"&&f.tag===label&&f.actors.includes("lead")){
     const {phase,action}=activity, d=data(f)?.decision;
-    const weight=phase==="tried"?(hardToMiss.has(action)?3:0):phase==="changed"?2:phase==="later"?3:
+    const weight=phase==="tried"?(hardToMiss.has(action)?3:0):phase==="changed"?2:phase==="later"?(hardToMiss.has(action)?3:1):
       typeof d==="string"?(phase==="agreed"?4:6):hardToMiss.has(action)?4:1;
     const result:Experience={fact:f,label,weight,...activity,...(typeof d==="string"?{decision:d}:{})};
     if(phase==="missed"&&f.causes.length===1){
@@ -101,7 +132,7 @@ function experience(s:StoryState,f:NarrativeFact,o:Observation,linked:boolean):E
     const encounter=encounters.get(label);
     if(encounter&&proposed&&o.channel==="experienced"&&["pass","fail"].includes(f.kind))
       return {fact:f,label,thread:encounter,own:proposed,weight:6,line:"澪"+proposed+"。"};
-    const reading=asText(readingWords,label);
+    const reading=label==="reading-promised"?"和对方约好读一会儿书":asText(readingWords,label);
     if(reading)return {fact:f,label,thread:"book",own:reading,weight:4,action:"library-read"};
     if(label!=="exam-notice"&&label!=="teacher-notice")return;
   }
@@ -140,6 +171,7 @@ export function experiences(s:StoryState,at:number,linked=true):Experience[]{
     if(!fact||fact.at>at)continue;
     const r=experience(s,fact,o,linked);
     if(!r)continue;
+    if(linked)dateOf(s,r);
     if(linked&&r.action&&fact.chain===null&&!r.phase){
       const start=fact.causes.map(c=>factById(s,c.id)).find(f=>
         f?.kind==="activity"&&f.tag==="appointment-started"&&data(f)?.action===r.action);

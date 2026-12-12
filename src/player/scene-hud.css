@@ -492,6 +492,23 @@ html[data-text-shell] #player.scene-first {
   border:1.5px solid #bd5363;border-radius:44% 52% 45% 50%;
 }
 .scene-first .episode-paper .deferred span {display:inline-block;margin-left:1em;color:#24635b;transform:rotate(4deg)}
+.scene-first .episode-paper[data-kind="date"] {
+  background:linear-gradient(169deg,#fff9e8,#f8eed9);padding:1.05rem 1.25rem 1.05rem 1.6rem;
+  border-left:4px solid #9b425b;transform:rotate(-2.7deg);
+}
+.scene-first .episode-paper[data-kind="date"]::before {
+  left:6px;top:0;height:100%;width:11px;transform:none;
+  background:radial-gradient(circle at center,#63484970 1px,#fffbee 2.6px,transparent 3px) center 2px/10px 15px;
+}
+.scene-first .episode-paper[data-kind="date"] figcaption {
+  display:flex;gap:.55rem;align-items:baseline;border-bottom:3px double #97576069;
+  font:600 19px/1.6 var(--serif);letter-spacing:.02em;color:#973d56;font-variant-numeric:tabular-nums;
+}
+.scene-first .episode-paper[data-kind="date"] s {font-size:15px;color:#916f6d;transform:rotate(-4deg)}
+.scene-first .episode-paper .date-day {margin-right:auto}
+.scene-first .episode-paper[data-kind="date"] p {margin:.24rem 0 0;line-height:1.52;border:0}
+.scene-first .episode-paper[data-kind="date"] .where {font-size:16px;color:#536264}
+.scene-first .episode-paper[data-kind="date"] .what {font-size:19px;color:#36554e;text-wrap:balance}
 .scene-first > .episode-paper {
   position:absolute;bottom:calc(var(--edge-b) + 102px);right:var(--edge-r);margin:0;z-index:3;
 }

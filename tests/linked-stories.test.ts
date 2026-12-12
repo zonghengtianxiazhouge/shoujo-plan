@@ -7,7 +7,7 @@ import { startInteractionWorld } from "../src/interaction/runtime.ts";
 import { interactionView } from "../src/interaction/state.ts";
 import { storyView } from "../src/story/runtime.ts";
 import { readManualSave, writeManualSave } from "../src/storage/schemas.ts";
-import { publicBeats, episodeHighlights } from "../src/player/town-moments.ts";
+import { publicBeats, episodeHighlights, replySlip } from "../src/player/town-moments.ts";
 import { townChronicle } from "../src/player/town-chronicle.ts";
 import { at, latestTurn, town } from "./fixtures/lived-stories.ts";
 import { budgetGraph, musicGraph, withProposal } from "./fixtures/linked-stories.ts";
@@ -60,6 +60,28 @@ test("提案完成和她实际算账共用一处镜头，不能多算一件事",
   await s.say("伙食费呢？");
   assert.match(latestTurn(e).reply!.text,/伙食开支/);
   town.restore(e.snapshot());
+  s.close();
+});
+
+test("约定用当时商量的时间，改约后能接着问；事后不把已错过的时间当新约",async()=>{
+  const {town,e,s,until}=musicGraph();
+  await until(at(7,16,12));
+  await s.say("几点听音乐？");
+  assert.match(latestTurn(e).reply!.text,/18:11/);
+  const first=experiences(storyView(e),e.nowMs).find(r=>r.action==="listen-music")!;
+  assert.deepEqual(first.date,{start:at(7,18,11),what:"听音乐",where:"澪的公寓"});
+  await until(at(7,18,15));await s.say("那几点呢？");
+  const second=latestTurn(e);
+  assert.match(second.reply!.text,/改到.*18:19/);
+  assert.deepEqual(replySlip(e,second.id),{...first.date,start:at(7,18,19),was:at(7,18,11)});
+  await until(at(7,19,3));await s.say("几点听音乐？");
+  assert.doesNotMatch(latestTurn(e).reply!.text,/18:19/);
+  assert.match(latestTurn(e).reply!.text,/耳机/);
+  const past=town.restore(readManualSave(writeManualSave(e.snapshot())));
+  assert.equal(replySlip(past,latestTurn(past).id),undefined);
+  const original=experiences(storyView(past),at(7,16,12)).find(r=>r.action==="listen-music");
+  assert.deepEqual(original?.date,first.date);
+  assert.ok(episodeHighlights(publicBeats(past,at(7,16),past.nowMs)).some(r=>/挪过.*没能/.test(r.line)));
   s.close();
 });
 

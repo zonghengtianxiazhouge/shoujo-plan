@@ -1,4 +1,4 @@
-import { supportsIdea } from "../content/town/scene-conversation.ts";
+import { supportsIdea,whenAsked } from "../content/town/scene-conversation.ts";
 import { claims } from "../content/town/stories.ts";
 import { bookPrice, weekEnvelope } from "../content/town/stock.ts";
 import { quotedNote,type Slip } from "../content/town/notebook.ts";
@@ -55,12 +55,18 @@ export function localSceneVoice(data:ModelInput["data"]){
   };
   const input=String(data.input??"");
   const paper=(data.episode as {paper?:Slip}).paper;
+  const date=(data.episode as {arrangement?:{when:string;where:string;what:string;who?:string;previous?:string}}).arrangement;
   const speaks=(say:string)=>result({say:reportBack&&cameToTalk?"上回说好要告诉你的。"+say:say,refs:[]});
   const proposal=data.proposal as {key:string}|undefined;
   if(proposal){
     const request=proposal.key==="memo"?input.split(/[「“"]/u)[0]!:input;
     const takeIdea=!/(必须|照我说的|听我的|就这么定了|不许拒绝|命令你)/.test(request);
     return result({say:takeIdea?attempts.find(a=>a[0]===proposal.key)![2]:"等一下。怎么就替我定好了？",refs:[],takeIdea});
+  }
+  if(date&&whenAsked(input)){
+    const when=date.previous?"时间挪过了，改到 "+date.when+"。":date.when+"。";
+    return speaks(date.who?when+"我跟"+date.who+"说好在"+date.where+"见，"+date.what+"。":
+      when+(date.where==="澪的公寓"?"那时我在家，打算":"我把这段时间空出来了，打算")+date.what+"。");
   }
   if(paper&&!paper.myLine&&/便签|纸条|续|写的|写了|补了|留的/.test(input))
     return speaks("第一行是「"+paper.yourWords+"」。下面还空着呢，等我有进展再写。");

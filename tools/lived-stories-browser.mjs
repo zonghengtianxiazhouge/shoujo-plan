@@ -168,8 +168,14 @@ await browserRun(async(page,base)=>{
     await see("她没买那本小说");
     assert.ok(await q('#player > [data-kind="budget"]').filter({hasText:"133"}).isVisible());
     await shot("21-book");
-    await load(11);await see("莉奈来约澪");await shot("22-rina");
-    await load(12);await see("千夏先问起");await shot("23-chinatsu");
+    const date=q('#player > [data-kind="date"]');
+    await load(11);await see("莉奈来约澪");
+    assert.match(await date.innerText(),/16:14[\s\S]*高二教室[\s\S]*莉奈/);
+    await shot("22-rina");
+    await say("你们俩约的几点？","16:14");
+    await load(12);await see("千夏先问起");
+    assert.match(await date.innerText(),/12:45[\s\S]*学校食堂[\s\S]*千夏/);
+    await shot("23-chinatsu");
     console.log("Verified scenes, conversation, changing notes, purchases, returning invitations, diary, loading and narrow text.");
   }catch(e){
     console.error(await q("body").innerText().then(s=>s.slice(0,430)));

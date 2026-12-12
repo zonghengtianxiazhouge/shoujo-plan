@@ -65,6 +65,12 @@ for(const scenario of ["sheet","lunch"] as const)test(scenario==="sheet"?
   assert.ok(st.facts.find(f=>f.chain===id&&f.kind==="invitation")!.causes.some(c=>c.id===first.id));
   assert.ok(moment(e,invitation)&&!moment(e,done));
   assert.equal(pending.slot!.stage,"soft");
+  const account=episodeHighlights(publicBeats(e,first.at,e.nowMs));
+  assert.ok(account.some(r=>(form?/给莉奈看了.*主动约/:/又坐在一起.*千夏先问/).test(r.line)));
+  const questions=town.restore(e.snapshot()),ask=bindMioSession(questions,town);
+  await ask.say(form?"你跟莉奈约的几点？":"你们俩约的几点？");
+  assert.match(latestTurn(questions).reply!.text,form?/16:14.*莉奈.*教室/:/12:45.*千夏.*食堂/);
+  ask.close();
   town.restore(e.snapshot());
   await until(at(18,17,10));
   await other.advance(e.nowMs-solo.nowMs);

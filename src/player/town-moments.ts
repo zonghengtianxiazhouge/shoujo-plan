@@ -2,7 +2,7 @@ import type { SimulationEngine } from "../core/engine.ts";
 import { DAY_MS } from "../core/clock.ts";
 import type { HistoryEntry } from "../core/world.ts";
 import type { Thread,Paper } from "../content/town/moments.ts";
-import { experiences,reference } from "../content/town/experiences.ts";
+import { experiences,planned,reference,type Arrangement } from "../content/town/experiences.ts";
 import { noteWords, sharedNote, type Slip } from "../content/town/notebook.ts";
 import { interactionView } from "../interaction/state.ts";
 import { townStats } from "../content/town/simulation.ts";
@@ -12,8 +12,8 @@ import { archiveFactTitle } from "./town-evidence.ts";
 
 const facts=new Set(["story.fact"]);
 export type Beat={at:number;tag:string;thread:Thread;line:string;archive:string;paper?:Paper;weight?:number;decision?:string;phase?:string};
-type LiveLine={line:string;paper?:Paper|Slip;peer?:string};
-type SceneBeat=Beat&{slip?:Slip};
+type LiveLine={line:string;paper?:Paper|Slip|Arrangement;peer?:string};
+type SceneBeat=Beat&{slip?:Slip|Arrangement};
 function decode(engine:SimulationEngine,entries:HistoryEntry[],privateView=false):SceneBeat[]{
   if(!entries.length)return [];
   const edition=townStats(engine).storyEdition;
@@ -29,7 +29,7 @@ function decode(engine:SimulationEngine,entries:HistoryEntry[],privateView=false
     const moment=index.get(f.id);
     if(!moment?.line||moment.weight<1||(edition===2&&moment.weight<2))continue;
     const {thread,line,paper,decision,phase,weight}=moment;
-    const slip=privateView&&moment.note?sharedNote(interactionView(engine),moment):undefined;
+    const slip=privateView?(moment.note?sharedNote(interactionView(engine),moment):planned(story,moment)):undefined;
     result.push({at:f.at,tag:f.tag,thread,line,archive:archiveFactTitle(f,line)!,...(slip?{slip}:{}),
       ...(paper?{paper}:{}),...(decision?{decision}:{}),...(phase?{phase}:{}),...(edition===2?{weight}:{})});
   }
@@ -39,7 +39,7 @@ export const publicBeats=(engine:SimulationEngine,from:number,to:number):Beat[]=
 
 // These handwritten words belong only in the player's conversation and on
 // the right page. The shared history and return summaries get publicBeats.
-export function replySlip(engine:SimulationEngine,turnId:string):Slip|undefined{
+export function replySlip(engine:SimulationEngine,turnId:string):Slip|Arrangement|undefined{
   if(townStats(engine).storyEdition!==2)return;
   const state=interactionView(engine),t=state.turns[turnId],id=reference(t);
   if(!t?.reply||!id||t.actor!=="lead")return;
@@ -50,7 +50,7 @@ export function replySlip(engine:SimulationEngine,turnId:string):Slip|undefined{
     if(yourWords)return {yourWords};
   }
   const r=experiences(story,t.at).find(a=>a.fact.id===id);
-  if((r?.note||r?.pendingNote)&&!t.receipt?.scene?.idea)return sharedNote(state,r);
+  if(r&&!t.receipt?.scene?.idea)return r.note||r.pendingNote?sharedNote(state,r):planned(story,r);
 }
 export function diaryPapers(engine:SimulationEngine,start:number):(Paper|Slip)[]{
   const edition=townStats(engine).storyEdition;
@@ -103,7 +103,8 @@ export function liveMoments(engine:SimulationEngine) {
       if(a?.id==="compare-roles"&&together("rina"))return {line:"分工表摊在课桌上。澪和莉奈正一项一项地对。"};
       if(a?.id==="lunch-seat"&&together("chinatsu"))return {line:"午休的食堂里，千夏坐在澪对面。"};
     }
-    if(line&&wall<expires&&now-line.at<35*60000)return {
+    if(line&&wall<expires&&now-line.at<35*60000&&
+      (!line.slip||!("start" in line.slip)||now<line.slip.start))return {
       line:line.line,...(line.slip||line.paper?{paper:line.slip??line.paper}:{}),
       ...(line.tag==="sheet-shown"&&m?.location==="classroom"&&m.present.some(p=>p.id==="rina")?{peer:"rina"}:{})};
   };
@@ -118,12 +119,21 @@ export function episodeHighlights(beats:readonly Beat[]) {
     groups.get(beat.thread)!.push(beat);
   }
   return [...groups.values()].map(rows=>{
-    const relevant=rows.filter(b=>b.tag!=="campus-incident"&&b.phase!=="tried");
+    const relevant=rows.filter(b=>b.tag!=="campus-incident"&&b.phase!=="tried"&&
+      !(b.phase==="later"&&!b.decision&&(b.weight??1)<4&&rows.some(n=>(n.weight??1)>=5)));
     const last=relevant.at(-1)??rows.at(-1)!;
     const prior=(tag:string)=>rows.some(b=>b.tag===tag);
     let line=last.line;
     if(last.tag==="work-split-signed"&&prior("sheet-return"))
       line="莉奈主动约澪再看一次。那张分工表上，终于有了两个人的笔迹。";
+    else if(last.tag==="sheet-return"&&prior("sheet-shown"))
+      line="澪把还空着一栏的表给莉奈看了。后来，莉奈主动约她再一起对一遍。";
+    else if(last.tag==="lunch-return"&&prior("lunch-sat"))
+      line="这次午饭，两人又坐在一起。后来，千夏先问起了下一次。";
+    else if(last.tag==="study-retried"&&prior("study-help"))
+      line="澪跟着老师补了课。后来，她又自己算了一遍。";
+    else if(last.tag==="meal-from-plan"&&prior("budget-plan"))
+      line="澪算过下周的饭钱，后来有一顿吃的是自己做的饭。";
     else if(last.tag==="lunch-twice"&&prior("lunch-return"))
       line="这回是千夏先开口。下一次午休，两人又坐到了一起。";
     else if(last.tag==="sheet-shown"&&prior("sheet-own"))
@@ -140,6 +150,9 @@ export function episodeHighlights(beats:readonly Beat[]) {
       line="书店买来的小说里，多了张标着阅读进度的便签。";
     else if(last.tag==="book-opened"&&prior("book-bought"))
       line="澪买下了那本小说，后来坐下来读了好一会儿。";
+    else if(last.decision&&["stopped","missed","done"].includes(last.phase??"")&&
+      rows.some(b=>b.phase==="changed"&&b.decision===last.decision))
+      line="时间往后挪过一次。"+last.line;
     const weight=Math.max(...rows.map(b=>b.weight??1));
     return {at:last.at,line,weight};
   }).sort((a,b)=>b.weight-a.weight||b.at-a.at).slice(0,3).sort((a,b)=>a.at-b.at).map(({at,line})=>({at,line}));
