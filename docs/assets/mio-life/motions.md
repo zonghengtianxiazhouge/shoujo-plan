@@ -6,7 +6,7 @@
 
 ## 使用与编辑
 
-打开 [Blender 源文件](../../../assets/source/mio.blend)，在下方的动作编辑器选 `write`，播放第 0–167 帧。看右手如何三点握笔、在不相连的笔画间抬笔，左手如何压住纸面。以下取自运行模型，画面中的数字是秒。
+打开 [Blender 源文件](../../../assets/source/mio.blend)，在下方的动作编辑器选 `write`，播放第 0–167 帧。看右手如何三点握笔、在不相连的笔画间抬笔，左手如何压住纸面。本页图片取自 V1 运行模型，画面中的数字是秒。
 
 ![圆珠笔随笔迹移动](motion-write.jpg)
 ![用铅笔加完速写](motion-draw.jpg)
@@ -43,7 +43,7 @@
 - 74 根人物骨骼外有 30 根道具挂点、10 根笔画骨和 15 根书页骨。手持物、耳机分别挂在手和头下；书桌上的文具、餐食等随座位而非身体。所有道具均为本项目制作。
 - 清单第 2 版的 `strokes` 记录每笔的起终点：以对开页中心为原点，向执笔者右侧、朝执笔者分别为正，单位毫米。当前动作里的笔迹随笔尖生长；[游戏](../../../src/life3d/ink.ts)把同页已写完的笔迹留在纸上，翻页动作走到 74%、旧纸面被遮住后再清除。`lookDown` 记录眼睛向下看多少，格式为 `[动作进度, 强度]`，均为 0 到 1。
 - 眼睛、口型和情绪单独控制，身体动画不写面部形态键。`eyesClosed` 从 0 到 1 表示睁眼到闭眼，`lookAcross` 从 −1 到 1 表示向右到向左。`lockHead` 阻止额外转头，以免托腮和打盹时头离开支撑点。独立播放睡眠动作时可手动合眼，游戏会自动合眼。见[面部与手指编辑](rig.md)。
-- GLB 的身体贴图缩至 4096²，眼唇和手指图集为 1024²。Blender 源文件内仍有 8192² 原图。运行端用清单的 `props` 显示当前 `prop_*` 节点，隐藏其他道具以免白画；挂点缩放也已插键，独立播放时仍能显示道具。清单的骨名保留原拼写，Three.js 导入后会去掉骨名里的句点。
+- 圆眼版的 GLB 和 Blender 源文件都内嵌两张 4096² 图集。运行端用清单的 `props` 显示当前 `prop_*` 节点，隐藏其他道具以免白画；挂点缩放也已插键，独立播放时仍能显示道具。清单的骨名保留原拼写，Three.js 导入后会去掉骨名里的句点。
 
 ### 对齐场景
 
@@ -56,18 +56,37 @@ GLB 朝 +Z，左侧为 +X，高度用 Y，单位米。
 - `make_bed` 朝床站立，床边 Z = 0.38，手接触的被面高约 0.43。6 秒内屈膝、弯腰、抬起被面、向两侧抚平、起身。被面属于场景，随动作进度上升至多 0.094；见[实机画面](../town-v3/export.md#四处住宅)。
 - 擦桌处高 0.72，近侧边 Z = 0.23。晾衣杆高 1.62、Z = 0.34；收放便笺的搁板高 1.05、Z = 0.40。
 
-## 重建与检查
+## 检查圆眼版
 
-在仓库根目录先[生成升级骨架](rig.md#从基础绑定重建)，再执行：
+2026-12-13 的运行文件约 45.34 MB。沿用 296 个动作 ID、时长和道具清单。写字、画画时调坐姿不移动纸张和笔迹；看书时垂眼，托腮和打盹时保留原有头部支点。打开 [动作检片室](http://127.0.0.1:4176/studio.html)，切到「单个动作」，建议依次看 `write`、`write__rest`、`write__page`、`lesson__prop_left`、`lesson__doze`、`sleep`。
+
+在仓库根目录备齐 Git LFS 资源、依赖和浏览器后执行。使用系统浏览器时把 `BROWSER_EXECUTABLE` 设为 Chromium 或 Edge 的路径。
 
 ```powershell
-blender -b --factory-startup dist/rig/mio_life_rig.blend --python-exit-code 1 -P tools/mio-motion/build.py
-node tools/mio-motion/review.mjs walk jog sit_down
+npm run build:3d
+node tools/life3d/mio-browser.mjs
 $env:METRICS=1
 node tools/mio-motion/review.mjs
 ```
 
-第一条会重写成品。只试几段时，在末尾加 `-- --preview --out dist/motion --only write write__count`；要试全部学习片段加原动作，则用 `-- --preview --out dist/motion --module poses study casual`。后两条用 Playwright 和 Three.js 加载运行模型，产物在 `dist/motion/review`；若用系统的浏览器，设置 `BROWSER_EXECUTABLE`。检查预览模型时设置 `MODEL=dist/motion`。
+第一项浏览器检查读取 GLB 的动作时长和表情键，在四人同屏的 13 段动作中切换校服和睡衣。第二项在 `dist/motion/review/metrics.json` 输出各段测量值。圆眼版的下颌在头部网格上，V1 在表情网格上，两者分别按各自的静止姿势选点；托腮仍要求衣袖、同侧掌根间距各小于 3 毫米，所有指尖留在同侧。
+
+本次按 48 Hz 采样 296 段，行笔时笔尖距生长中笔画的末端最多 0.36 毫米；左右托腮时掌根距同侧下颌最多 1.78 毫米，衣袖距桌面最多 1.27 毫米。床和被子按平面估算，`sleep` 的发丝最多低于枕面 5.15 毫米。发束和衣领仍有局部搭接，不含全身实时碰撞。
+
+如果替换 `mio.glb`，要同步 [演出资源清单](../../../src/presentation/samples/after-school.catalog.json) 的文件长度和 SHA-256；清单及[演出草稿](../../../src/presentation/samples/after-school.draft.json) 的 `assetsRevision` 须一起更新。
+
+## V1 重建与历史测量
+
+`tools/mio-rig/build.py` 和 `tools/mio-motion/build.py` 依赖旧拓扑。原打包命令会覆盖正式 GLB 和 Blender 源文件，不能重建圆眼版。若需复看 V1，先[生成旧版骨架](rig.md#从基础绑定重建)，仅输出预览：
+
+```powershell
+blender -b --factory-startup dist/rig/mio_life_rig.blend --python-exit-code 1 -P tools/mio-motion/build.py -- --preview --out dist/motion --only write write__count
+$env:METRICS=$null
+$env:MODEL="dist/motion"
+node tools/mio-motion/review.mjs write write__count
+```
+
+预览结束后清除当前终端的 `MODEL` 环境变量，再检查正式资产。
 
 ### 实测 · 2026-12-03
 

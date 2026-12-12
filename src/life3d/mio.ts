@@ -9,7 +9,7 @@ import { marks } from "./ink.ts";
 import { Drape } from "./drape.ts";
 
 const faceKeys = ["BlinkL","BlinkR","LookLeft","LookRight","LookUp","LookDown",
-  "MouthA","MouthI","MouthU","MouthE","MouthO","Smile","Tired","Sad","Surprise","Upset"];
+  "MouthA","MouthI","MouthU","MouthE","MouthO","Smile","Tired","Sad","Surprise","Upset","Shy"];
 const up=new Vector3(0,1,0);
 const sin=Math.sin;
 const faceContact=new Set(["lesson__recall","music","music__adjust","music__chorus","stand__tuck","bench__drift",
@@ -152,6 +152,10 @@ export class Mio {
       ? smooth(fraction/.065)*smooth((.92-fraction)/.12)
       : clip==="lesson"?smooth((fraction-.33)/.15)*smooth((.92-fraction)/.16):book?1:0;
     if(meta.lookDown)lookingDown=curve(meta.lookDown,fraction);
+    // Follow the page with the new, rounder eyes. Keep hand-to-face poses fixed.
+    const focus=book?lookingDown*(1-reply):0;
+    if(focus&&!pinned&&(clip==="read"||clip==="flip"))this.head.rotateX(.15*focus);
+    blink+=.18*focus*(1-blink);
     const side=meta.lookAcross ? .65*curve(meta.lookAcross,fraction)*(1-reply) + gaze*.4 :
       .11*sin(time*(book?1.43:.51))+gaze*.4+.08*glance*free;
     const phrase=smooth(fraction/.08)*smooth((.94-fraction)/.08);
@@ -164,7 +168,7 @@ export class Mio {
       set("BlinkL",blink);set("BlinkR",blink);
       if(asleep)continue;
       set(side>0?"LookLeft":"LookRight",Math.abs(side));
-      set("LookDown",(.03+.58*lookingDown)*(1-reply));
+      set("LookDown",(.03+.58*lookingDown)*(1-reply)+.34*focus);
       for(const key of ["Tired","Sad","Upset"] as const)set(key,.68*moods[key]);
       set("Surprise",.68*moods.Surprise+.46*moods.Calm*reply*smooth((1.05-replyAge)/.54));
       set("Smile",.74*moods.Smile+moods.Calm*(.53*reply*smooth((replyAge-.75)/.7)+(clip==="music"?.23:0)));
@@ -175,7 +179,8 @@ export class Mio {
       set("MouthU",drink?lips:0);
       set(sin(time*9)>0?"MouthI":"MouthO",voice*(1-lips)*Math.abs(sin(time*9))*.28);
       const weight=(name:string)=>weights[dict[name]!]??0;
-      const close=blink*(1-.095*weight("Smile")-.32*weight("Sad")-.425*weight("Tired")-.19*weight("Upset"));
+      set("Shy",.36*weight("Smile")*reply);
+      const close=blink*(1-.095*weight("Smile")-.32*weight("Sad")-.425*weight("Tired")-.19*weight("Upset")-.22*weight("Shy"));
       set("BlinkL",close);set("BlinkR",close);
     }
   }
