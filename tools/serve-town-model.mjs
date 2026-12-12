@@ -34,6 +34,8 @@ createServer(async(req,res)=>{
     res.writeHead(200,{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff"});
     return res.end(page);
   }
+  // Chromium also requests the origin icon when opening a JSON asset directly.
+  if(req.method==="GET"&&request.pathname==="/favicon.ico")return end(204);
   const file=request.pathname.slice(1);
   if(req.method==="GET" && (sceneMedia.has(file) || ["life.html","studio.html","cast.html","inspector.js","stage.css"].includes(file) || /^life3d\/(?:[\w-]+\.json|(?:places\/)?[\w.-]+\.glb|characters\/(?:chinatsu|new_friend|rina)\/rigged\.glb)$/.test(file))){
     try {
