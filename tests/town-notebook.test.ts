@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { bindMioSession } from "../src/app/mio-session.ts";
+import { townDiary } from "../src/content/town/diary.ts";
 import { experiences } from "../src/content/town/experiences.ts";
 import { quotedNote } from "../src/content/town/notebook.ts";
 import { interactionView } from "../src/interaction/state.ts";
@@ -9,6 +10,31 @@ import { storyView } from "../src/story/runtime.ts";
 import { readManualSave, writeManualSave } from "../src/storage/schemas.ts";
 import { at,latestTurn,moment,town } from "./fixtures/lived-stories.ts";
 import { musicGraph } from "./fixtures/linked-stories.ts";
+
+test("画圈的那一刻就暂停商量：按本人记下来的先后写同一分钟，不把便签贴在小说的答案旁边",async()=>{
+  const e=town.start(20261206,true),s=bindMioSession(e,town);
+  await s.advance(at(7,17,34)-e.nowMs);
+  const outline=moment(e,"study-outline")!;
+  assert.equal(outline.at,e.nowMs);
+  e.setPaused(true);
+  await s.say("那道题怎么了？",outline.id);
+  await s.say("给下次留张便签，写上「别急着翻答案」吧。",outline.id);
+  await s.say("明天带着那道题去问老师吧。");
+  assert.equal(moment(e,"happening-agreed-tutoring")!.at,outline.at);
+  await s.advance(at(8,17,34)-e.nowMs);
+  const page=Object.values(interactionView(e).pages).filter(p=>p.actor==="lead").at(-1)!;
+  const {diary,refs}=page.result!;
+  assert.match(diary,/那道题.*老师[\s\S]*圈/);assert.doesNotMatch(diary,/推理小说|别急着翻答案/);
+  const both=refs.map(id=>page.frame.evidence.find(e=>e.ref===id)!);
+  assert.equal(both.length,2);assert.ok(both.every(x=>x.text.startsWith("2026-12-07 17:34 ")));
+  const write=(a:string,b:string)=>townDiary("2026-12-07",page.frame.profile,[
+    {...both[1]!,ref:b},{...both[0]!,ref:a}]);
+  assert.deepEqual(write("m-9","m-10").refs,["m-9","m-10"]);
+  for(const [a,b] of [["m-10","m-9"],["unknown","m-9"]] as const)
+    assert.equal(write(a,b).refs.length,1);
+  assert.deepEqual(diaryPapers(e,at(7,0)),[{yourWords:"别急着翻答案"}]);
+  s.close();
+});
 
 test("你先写，澪答疑之后再写，自己算过才有第三笔。翻回旧日记，仍然只看得到当时的那一行",async()=>{
   const e=town.start(20261206,true),s=bindMioSession(e,town);

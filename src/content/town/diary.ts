@@ -6,6 +6,14 @@ import type { Diary, Evidence } from "../../model/language.ts";
 // Only exact, authored readings of the person's own frozen evidence are accepted.
 // Nothing is interpolated from player speech, planner output, the live world or other diaries.
 type Motif = { key:string; weight:number; lines:readonly string[] };
+type Entry = {motif:Motif;ref:string;minute:string};
+// Display times stop at the minute. While paused, two different facts
+// can have even the same millisecond. remember() appends m-N in order;
+// the sealed evidence array itself may have been ranked by importance.
+function before(a:Entry,b:Entry) {
+  if(a.minute!==b.minute)return a.minute<b.minute;
+  return /^m-\d+$/.test(a.ref)&&/^m-\d+$/.test(b.ref)&&Number(a.ref.slice(2))<Number(b.ref.slice(2));
+}
 const library = new Map<string,Motif>();
 function put(gate:string, key:string, weight:number, ...lines:string[]) {
   library.set(gate,{key,weight,lines});
@@ -131,7 +139,7 @@ export function townDiary(date:string, profile:readonly string[], evidence:reado
   const epoch=Date.parse(date+"T00:00:00Z");
   const day=Number.isFinite(epoch)?Math.floor(epoch/86400000):0;
   const pick=(key:string,lines:readonly string[])=>lines[((day+variant((profile[0]??"")+":"+key))>>>0)%lines.length]!;
-  const found=new Map<string,{motif:Motif;ref:string;minute:string}>();
+  const found=new Map<string,Entry>();
   for(const e of evidence){
     const parts=/^(\d{4}-\d{2}-\d{2}) (\d\d:\d\d) ([^\r\n]+)$/u.exec(e.text);
     if(!parts || parts[1]!==date) continue;
@@ -144,9 +152,9 @@ export function townDiary(date:string, profile:readonly string[], evidence:reado
   const shared=found.get("shared-notes"),again=found.get("peer-study-circle");
   if(shared&&again&&shared.minute===again.minute&&![...found.values()].some(x=>x.motif.weight>shared.motif.weight))
     return {diary:"两本读书笔记又摊在同一张桌子上了。\n下次分组，想先问问她。",refs:[shared.ref,again.ref],summaries:[]};
-  if(left&&own&&left.minute<own.minute)return {diary:"莉奈走的时候，表还没对完。后来写到她那一栏，我就停了。留给她自己写吧。",
+  if(left&&own&&before(left,own))return {diary:"莉奈走的时候，表还没对完。后来写到她那一栏，我就停了。留给她自己写吧。",
     refs:[left.ref,own.ref],summaries:[]};
-  if(left&&draft&&left.minute<draft.minute)return {diary:"分工表还没对完，莉奈就走了。怕下次说不清，我把自己的几项抄在了草稿上。",
+  if(left&&draft&&before(left,draft))return {diary:"分工表还没对完，莉奈就走了。怕下次说不清，我把自己的几项抄在了草稿上。",
     refs:[left.ref,draft.ref],summaries:[]};
   const together=[
     ["sheet-shown","sheet-return","把那张表递给莉奈时，她那一栏还空着。后来她问我，能不能再把表带来一次。"],
@@ -155,11 +163,11 @@ export function townDiary(date:string, profile:readonly string[], evidence:reado
   ] as const;
   for(const [first,second,diary] of together){
     const a=found.get(first),b=found.get(second);
-    if(a&&b&&a.minute<b.minute)return {diary,refs:[a.ref,b.ref],summaries:[]};
+    if(a&&b&&before(a,b))return {diary,refs:[a.ref,b.ref],summaries:[]};
   }
   const alone=found.get("campus-incident"),bought=found.get("book-bought"),opened=found.get("book-opened");
-  if(bought&&opened&&bought.minute<opened.minute){
-    if(alone&&alone.minute<bought.minute)
+  if(bought&&opened&&before(bought,opened)){
+    if(alone&&before(alone,bought))
       return {diary:"分组的时候，还是没人叫我。\n\n……也有件高兴的事。那本推理小说买回来了，今天就翻开看了。",
         refs:[alone.ref,bought.ref,opened.ref],summaries:[]};
     return {diary:"今天在书店买了本推理小说。写日记之前，已经忍不住翻开来看了。",refs:[bought.ref,opened.ref],summaries:[]};
@@ -176,7 +184,7 @@ export function townDiary(date:string, profile:readonly string[], evidence:reado
   // choice, when present, says more than a generic "we finally talked".
   const key=main.motif.key;
   const lesson=found.get("happening-agreed-tutoring");
-  if(key==="happening-stopped-school-exam"&&lesson&&lesson.minute>main.minute)
+  if(key==="happening-stopped-school-exam"&&lesson&&before(main,lesson))
     return {diary:"今天的测验没写完。\n留了点时间，想去找老师补一补。",refs:[main.ref,lesson.ref],summaries:[]};
   if(key==="friend-heard"){
     const lunch=found.get("lunch-agreed"),time=found.get("friend-contact-chosen"),moved=found.get(movedVisit);
@@ -184,13 +192,13 @@ export function townDiary(date:string, profile:readonly string[], evidence:reado
       return {diary:"跟千夏把那件事聊完了。\n还有，午休。约好在食堂见。",refs:[main.ref,lunch.ref],summaries:[]};
     if(time&&time.minute>=main.minute)
       return {diary:"和千夏说开了。下次碰到再聊吧。\n我也想留几个下午给自己。",refs:[main.ref,time.ref],summaries:[]};
-    if(moved&&moved.minute<main.minute)
+    if(moved&&before(moved,main))
       return {diary:pick("moved"+moved.minute,["跟千夏约的时间往后挪了。还好，想说的话都说完了。","和千夏晚了一点才见到。\n没说完的那段话，今天接着讲完了。"]),refs:[moved.ref,main.ref],summaries:[]};
   }
   const event=activityWords(key);
   if(event?.phase==="later"&&!event.peer){
     const stopped=found.get(voiceKey(event.action,"stopped"));
-    if(stopped&&stopped.minute<main.minute){
+    if(stopped&&before(stopped,main)){
       if(event.action==="read")return {diary:"今天合上过一次那本小说。\n……还是翻开了。又往下读了几页。",refs:[stopped.ref,main.ref],summaries:[]};
       if(event.action==="library-read")return {diary:pick("back-to-library"+main.minute,[
         "在图书馆，头一回没读下去。后来又看了一会儿，还记了几句。",
@@ -201,13 +209,14 @@ export function townDiary(date:string, profile:readonly string[], evidence:reado
   // Give a recurring event one small, dated counterpoint from the same
   // page. No random draws, no reading earlier pages or guessing a cause.
   const sketch=found.get("sketch");
-  if(key==="campus-incident"&&sketch&&sketch.minute>main.minute)
+  if(key==="campus-incident"&&sketch&&before(main,sketch))
     return {diary:pick("after-class"+sketch.minute,["分组时，又没听见谁喊我的名字。\n\n后来画了几笔。还是想把今天这页留给速写。",
       "分组的事，今天不想多写。\n倒是在速写本上，想多画两笔。","分组的时候，又剩我一个。\n写到这里就好。后来画的那几笔，我想留着。"]),refs:[main.ref,sketch.ref],summaries:[]};
   const write=(m:typeof main,lines=m.motif.lines)=>pick(m.motif.key+":"+m.minute,lines);
   if(recurring.has(key)||event?.phase==="stopped"&&smallPleasures.has(event.action)){
-    const bit=ranked.filter(({minute,motif})=>{
-      if(minute<=main.minute||!asides[motif.key])return false;
+    const bit=ranked.filter(item=>{
+      const {motif}=item;
+      if(!before(main,item)||!asides[motif.key])return false;
       return motif.key==="sketch"?event?.action!=="sketch":event?.action!=="read"&&event?.action!=="library-read";
     }).sort((a,b)=>b.minute.localeCompare(a.minute))[0];
     if(bit)return {diary:write(main)+"\n\n"+write(bit,asides[bit.motif.key]),refs:[main.ref,bit.ref],summaries:[]};
