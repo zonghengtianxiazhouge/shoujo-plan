@@ -1,3 +1,10 @@
+/* Her writing, not the print on the calendar or the player's note. */
+@font-face {
+  font-family:JasonHandwriting1;
+  src:url(JasonHandwriting1.woff2) format("woff2");
+  font-weight:400;font-style:normal;font-display:swap;
+}
+.scene-first {--mio-pen:JasonHandwriting1,KaiTi,STKaiti,"Kaiti SC",var(--serif)}
 /* Only dated pages turn. The calendar and the spine stay put. */
 .scene-first #page-diary {
   --ink-hand:KaiTi,STKaiti,"Kaiti SC",var(--serif);
@@ -75,8 +82,8 @@
   clip-path:polygon(2% 4%,36% 2%,57% 3%,86% 1%,98% 4%,100% 89%,98% 98%,72% 99%,30% 98%,1% 100%,0 33%);
 }
 .diary-dateline {display:flex;align-items:baseline;gap:1.4em;flex-wrap:wrap;padding:0 1.75rem 12px 0;border-bottom:1px solid var(--rule)}
-.diary-title,.diary-weekday {margin:0;font:600 clamp(23px,2.2vw,32px)/1.45 var(--ink-hand);color:var(--ui-strong);letter-spacing:.04em}
-.diary-weekday {font-size:19px;font-weight:500;color:var(--ui-muted)}
+.diary-title,.diary-weekday {margin:0;font:400 clamp(26px,2.35vw,35px)/1.4 var(--mio-pen);color:var(--ui-strong);letter-spacing:.04em}
+.diary-weekday {font-size:21px;color:var(--ui-muted)}
 .diary-dateline::after {
   content:"";position:absolute;top:0;right:8%;width:1.28rem;height:clamp(46px,8vh,78px);filter:drop-shadow(2px 3px 2px #722a3647);
   background:linear-gradient(90deg,#a24959 0 12%,#fcc198 12% 17%,#aa5262 17% 83%,#fcc198 83% 88%,#9c4051 88%);
@@ -84,7 +91,7 @@
 }
 .diary-lines {
   flex:1 0 auto;margin:6px 0 12px;transform-origin:0 50%;overflow-wrap:anywhere;
-  font:500 calc(var(--ui-prose-size) + 2px)/1.86 var(--ink-hand);letter-spacing:.045em;
+  font:400 calc(var(--ui-prose-size) + 5px)/1.68 var(--mio-pen);letter-spacing:.04em;line-break:strict;
   background:repeating-linear-gradient(transparent 0 calc(1lh - 1px),var(--rule) calc(1lh - 1px) 1lh);
 }
 .diary-prose {white-space:pre-wrap;text-wrap:pretty;color:var(--ui-ink)}
@@ -106,8 +113,8 @@
   [data-theme="dark"] .diary-sketch {width:60px;height:74px;top:8px;right:12px}
   .diary-dateline {gap:.55em;padding-right:42px}
   .diary-dateline::after {display:none}
-  .diary-weekday {font-size:16px}
-  .diary-lines {font-size:calc(var(--ui-prose-size) - 1px)}
+  .diary-weekday {font-size:18px}
+  .diary-lines {font-size:calc(var(--ui-prose-size) + 3px)}
   .diary-lines .episode-paper {margin-inline:auto}
 }
 @media(forced-colors:active){

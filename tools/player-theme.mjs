@@ -12,5 +12,12 @@ export async function playerCSS(with3D=false) {
     const asset=await readFile(new URL("../src/player/"+name,import.meta.url));
     css=css.replace("url("+name+")","url(data:image/"+type+";base64,"+asset.toString("base64")+")");
   }
+  // The portable Web edition is one file. The desktop host serves the same
+  // unmodified font on first use; no network or system installation.
+  if(!with3D){
+    const font=await readFile(new URL("../src/player/JasonHandwriting1.woff2",import.meta.url));
+    const notice=await readFile(new URL("../src/player/JasonHandwriting1-OFL.txt",import.meta.url),"utf8");
+    css="/*! "+notice+" */\n"+css.replace("url(JasonHandwriting1.woff2)","url(data:font/woff2;base64,"+font.toString("base64")+")");
+  }
   return css;
 }

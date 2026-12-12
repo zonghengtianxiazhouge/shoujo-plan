@@ -158,6 +158,13 @@ await browserRun(async(page,base)=>{
     await go(page,"diary");
     await picker.selectOption("2026-12-08");
     await paper.filter({hasText:"卡住的地方"}).waitFor();
+    const ink=await page.evaluate(async()=>{
+      await document.fonts.ready;
+      const family=selector=>getComputedStyle(document.querySelector(selector)).fontFamily.split(",")[0];
+      return {loaded:[...document.fonts].some(f=>f.family==="JasonHandwriting1"&&f.status==="loaded"),
+        page:family("#diary"),first:family(".diary-lines .first-hand"),second:family(".diary-lines .second-hand")};
+    });
+    assert.ok(ink.loaded&&ink.page==="JasonHandwriting1"&&ink.page===ink.second&&ink.first!==ink.second);
     await shot("19-postscript");
     await picker.selectOption("2026-12-07");
     assert.equal(await paper.locator(".first-hand").textContent(),"别急着翻答案");
