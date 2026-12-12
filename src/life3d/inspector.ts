@@ -73,7 +73,8 @@ function info(){
     return {id,world:cast[id].world,ready:true,skinCount:a.skinCount,boneCount:a.bones.size,clip:a.clip,
       clipCount:a.clips.size,source:actorFile(id),heightCm:cast[id].height,outfit:a.alternateOn?"alternate":"default",
       canChange:a.canChange,defaultVisible:visible(a.original),alternateVisible:visible(a.alternate),
-      mioOutfit:a.mioWardrobe?.outfit,hips:qp("hips"),thigh:qp("thighl"),drape:snapshots,
+      mioOutfit:id==="mio"?(a.alternateOn?"pajamas":"uniform"):undefined,
+      hips:qp("hips"),thigh:qp("thighl"),drape:snapshots,
       dynamicAngle:a.dynamics.maxAngle,collisionLimits:a.dynamics.contacts};
   });
   return {ready:started,error,scene:locationSelect.value,clip:motion.value,time,paused,dynamics:dynamic.checked,

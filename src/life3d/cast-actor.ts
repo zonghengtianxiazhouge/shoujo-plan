@@ -2,7 +2,7 @@ import { AnimationMixer, Bone, Mesh, Quaternion, SkinnedMesh, Vector3, type Obje
 import type { GLTF } from "three/addons/loaders/GLTFLoader.js";
 import { Drape } from "./drape.ts";
 import { Attention } from "./attention.ts";
-import { Wardrobe } from "./wardrobe.ts";
+import { mioOutfits } from "./wardrobe.ts";
 import wardrobeSlots from "./cast-wardrobe.json" with { type:"json" };
 
 export const cast = {
@@ -99,7 +99,6 @@ export class CastActor {
   readonly skinCount:number;
   readonly original:Object3D[]=[];
   readonly alternate:Object3D[]=[];
-  readonly mioWardrobe?:Wardrobe;
   private mixer:AnimationMixer;
   private attention:Attention;
   private active?:ReturnType<AnimationMixer["clipAction"]>;
@@ -124,7 +123,10 @@ export class CastActor {
     });
     this.skinCount=count;
     if(!count)throw Error("没有蒙皮网格 "+id);
-    if(id==="mio")this.mioWardrobe=new Wardrobe(this.root);
+    if(id==="mio"){
+      const {uniform,pajamas}=mioOutfits(data);
+      this.original.push(uniform);this.alternate.push(pajamas);
+    }
     this.mixer=new AnimationMixer(this.root);
     this.attention=new Attention(this.root);
     for(const c of data.animations)this.clips.set(c.name,c);
@@ -132,15 +134,12 @@ export class CastActor {
     for(const name of ["idle","walk","sit"])if(!this.clips.has(name))throw Error(id+" 缺少共享动作 "+name);
     this.dynamics=new ContactDrape(this.root,cast[id].height/100);
   }
-  get canChange(){return this.mioWardrobe?.available??(this.original.length>0 && this.alternate.length>0);}
+  get canChange(){return this.original.length>0 && this.alternate.length>0;}
   wear(alternate:boolean) {
     if(!this.canChange)return false;
     this.alternateOn=alternate;
-    if(this.mioWardrobe)this.mioWardrobe.set(alternate?"pajamas":"uniform");
-    else {
-      for(const o of this.original)o.visible=!alternate;
-      for(const o of this.alternate)o.visible=alternate;
-    }
+    for(const o of this.original)o.visible=!alternate;
+    for(const o of this.alternate)o.visible=alternate;
     return true;
   }
   pose(name:string,time:number,dt:number,dynamic:boolean,air=.023,hardCut=false,turn=0) {

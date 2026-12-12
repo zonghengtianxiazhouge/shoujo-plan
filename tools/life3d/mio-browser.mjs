@@ -1,0 +1,61 @@
+// Run after build:3d. Exercise the actual GLTFLoader, wardrobe control and shared poses.
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { browserRun } from "./harness.mjs";
+
+const bytes=await readFile("assets/life3d/mio.glb");
+const gltf=JSON.parse(bytes.toString("utf8",20,20+bytes.readUInt32LE(12)));
+const {clips}=JSON.parse(await readFile("assets/life3d/motions.json","utf8"));
+assert.deepEqual(gltf.animations.map(a=>a.name).sort(),Object.keys(clips).sort());
+for(const a of gltf.animations){
+  assert(!a.channels.some(c=>c.target.path==="weights"),a.name+" 占用了表情轨");
+  const end=Math.max(...a.samplers.map(s=>gltf.accessors[s.input].max[0]));
+  assert(Math.abs(end-clips[a.name].seconds)<.0001,a.name+" 时长不符");
+}
+const face=gltf.meshes[gltf.nodes.find(n=>n.name==="Mio_Face").mesh];
+const names=face.extras.targetNames;
+assert.equal(new Set(names).size,30);
+for(const key of ["BlinkL","BlinkR","LookLeft","LookRight","LookDown","Smile","Sad","Tired",
+                 "Surprise","Upset","Shy","MouthA","MouthI","MouthU","MouthE","MouthO"])
+  assert(names.includes(key),key);
+
+await browserRun(async (page,base)=>{
+  await page.goto(base+"cast.html");
+  await page.waitForFunction(()=>{const s=window.castStudio?.snapshot();return s?.ready||s?.error;});
+  const snapshot=()=>page.evaluate(()=>window.castStudio.snapshot());
+  const initial=await snapshot();
+  assert(!initial.error,initial.error);
+  assert.equal(initial.selected,"mio");
+  assert.equal(initial.actors.length,4);
+  const mio=s=>s.actors.find(a=>a.id==="mio");
+  assert.equal(mio(initial).source,"mio.glb");
+  assert.equal(mio(initial).heightCm,151);
+  const poses=await page.locator("#motion option").evaluateAll(options=>options.map(o=>o.value));
+  assert.equal(poses.length,13);
+  const outfit=page.locator("#outfit");
+  function check(s,alternate){
+    const m=mio(s);
+    assert.equal(m.mioOutfit,alternate?"pajamas":"uniform");
+    assert.deepEqual(m.defaultVisible,alternate?[]:["Mio_Uniform"]);
+    assert.deepEqual(m.alternateVisible,alternate?["Mio_Pajamas"]:[]);
+    assert(s.actors.every(a=>a.ready&&a.canChange&&a.clip===s.clip));
+    for(const a of s.actors)if(a.id!=="mio")assert.equal(a.outfit,"default");
+  }
+  check(initial,false);
+  for(const name of poses){
+    await page.evaluate(name=>window.castStudio.poseAt(name,.48),name);
+    const before=await snapshot();
+    assert.equal(before.clip,name);
+    assert(before.paused && mio(before).hips && mio(before).thigh);
+    for(const on of [true,false]){
+      await outfit.setChecked(on);
+      const after=await snapshot();
+      check(after,on);
+      assert.equal(after.clip,name);
+      assert.equal(after.time,before.time);
+      assert.deepEqual(mio(after).hips,mio(before).hips);
+      assert.deepEqual(mio(after).thigh,mio(before).thigh);
+    }
+  }
+  console.log("澪："+gltf.animations.length+" 段动作、"+names.length+" 个表情；四人同屏 "+poses.length+" 段动作换装通过");
+},{width:1024,height:670});
