@@ -13,16 +13,24 @@ export function measure(T,model,clips){
   function at(n){return new V().setFromMatrixPosition(find(n).matrixWorld);}
   const feet={L:[],R:[]},body=[],hands={L:[],R:[]};
   const sleeves={L:[],R:[]},heels={L:[],R:[]},tips={L:[],R:[]},lowerJaw={L:[],R:[]};
-  const cheeks=[],jaw=[],hair=[],midX=.00335;
+  // Bind-space landmarks (metres). In the new mesh the chin belongs to the
+  // textured head. V1 previews from build.py use the old animated face mesh.
+  const separateUniform=nodes.has("Mio_Uniform");
+  const {midX,chin,cheekY,jawY,tipY,ankle,heelZ,toeZ,footZ}=separateUniform
+    ? {midX:.00175,chin:1.2541,cheekY:1.3201,jawY:1.2771,tipY:1.2701,ankle:.079,heelZ:-.035,toeZ:.144,footZ:-.0095}
+    : {midX:.00335,chin:1.2142,cheekY:1.28,jawY:1.245,tipY:1.23,ankle:.084,heelZ:-.031,toeZ:.145,footZ:-.014};
+  const cheeks=[],jaw=[],hair=[];
   scene.traverse(o=>{
     if(!o.isSkinnedMesh||o.name.startsWith("prop_"))return;
     const attr=o.geometry.attributes.position;
     for(let i=0;i<attr.count;i++){
       const x=attr.getX(i),y=attr.getY(i);
-      const side=x>.003?"L":"R";
-      if(y<.052)feet[side].push([o,i]);
-      if(Math.abs(x)>.329&&y<.757)hands[side].push([o,i]);
       const bone=o.skeleton.bones[o.geometry.attributes.skinIndex.getX(i)].name;
+      const side=x>(separateUniform?midX:.003)?"L":"R";
+      const footSide=separateUniform?(bone.endsWith("L")?"L":"R"):side;
+      if(y<.052)feet[footSide].push([o,i]);
+      const hand=separateUniform?/^(hand|thumb|index|middle|ring|little)/.test(bone):Math.abs(x)>.329&&y<.757;
+      if(hand)hands[side].push([o,i]);
       if(/forearm|upper_arm/.test(bone))sleeves[side].push([o,i]);
       if(bone.startsWith("hand")){
         const joint=o.skeleton.boneInverses[o.geometry.attributes.skinIndex.getX(i)];
@@ -30,14 +38,17 @@ export function measure(T,model,clips){
           heels[side].push([o,i]);
       }
       if(/^(thumb|index|middle|ring|little)03[LR]$/.test(bone))tips[side].push([o,i,bone]);
-      if(o.morphTargetDictionary?.BlinkL!==undefined){
-        if(y<1.28)cheeks.push([o,i]);
+      const face=separateUniform
+        ? o.material.name==="Mio | Face and hair"&&y>=chin-.001&&attr.getZ(i)>.057&&Math.abs(x-midX)<.065
+        : o.morphTargetDictionary?.BlinkL!==undefined;
+      if(face){
+        if(y<cheekY)cheeks.push([o,i]);
         // Distinguish weight on one half of the lower jaw from a light
         // fingertip touch at the centre of the chin.
         const lateral=Math.abs(x-midX);
-        if(y<1.245&&lateral>=.024&&lateral<=.052&&attr.getZ(i)>.078)lowerJaw[side].push([o,i]);
-        if(y<1.23&&lateral<.03)jaw.push([o,i]);
-      }else if(/^(head|hair)/.test(bone))hair.push([o,i]);
+        if(y<jawY&&lateral>=.024&&lateral<=.052&&(separateUniform||attr.getZ(i)>.078))lowerJaw[side].push([o,i]);
+        if(y<tipY&&lateral<.03)jaw.push([o,i]);
+      }else if(/^(head|hair)/.test(bone)&&(!separateUniform||!o.morphTargetDictionary))hair.push([o,i]);
       body.push([o,i]);
     }
   });
@@ -57,6 +68,7 @@ export function measure(T,model,clips){
   // Face triangles are several millimetres wide. For weight-bearing palm
   // contact, measure to their surface rather than their three corners.
   function jawFaces(points){
+    if(!points.length)throw Error("Missing jaw landmarks on Mio's head");
     const index=points[0][0].geometry.index.array;
     const region=new Map(points.map(pt=>[pt[1],pt]));
     const faces=[];
@@ -64,6 +76,7 @@ export function measure(T,model,clips){
       const a=region.get(index[j]),b=region.get(index[j+1]),c=region.get(index[j+2]);
       if(a&&b&&c)faces.push([a,b,c]);
     }
+    if(!faces.length)throw Error("Missing lower jaw triangles");
     return faces;
   }
   const facets={L:jawFaces(lowerJaw.L),R:jawFaces(lowerJaw.R)};
@@ -130,13 +143,13 @@ export function measure(T,model,clips){
             const foot=at("foot."+side);
             const contact=family==="walk"?.60:.36;
             const heel=phase/contact<.5;
-            const rest=new V(0,-.084,heel?-.031:.145);
+            const rest=new V(0,-ankle,heel?heelZ:toeZ);
             const [mesh]=feet[side][0];
             const d=mesh.skeleton.boneInverses[mesh.skeleton.bones.indexOf(bone)];
             const q=new T.Matrix4().multiplyMatrices(bone.matrixWorld,d);
             const motion=rest.clone().applyMatrix3(new T.Matrix3().setFromMatrix4(q)).sub(rest);
             const plantedZ=foot.z+motion.z+c.stride/cycles*(phase-.47*contact);
-            max("slide",Math.abs(plantedZ+.014)*1e3,f,side);
+            max("slide",Math.abs(plantedZ-footZ)*1e3,f,side);
           }
         }
         if(n==="cook_prep"){
@@ -236,7 +249,7 @@ export function measure(T,model,clips){
               vertex(pt,p);
               p.applyMatrix4(undo);
               max("tipAcrossMidline",(side==="L"?-1:1)*(p.x-midX)*1e3,f,pt[2]);
-              max("tipRise",(p.y-1.2142)*1e3,f,pt[2]);
+              max("tipRise",(p.y-chin)*1e3,f,pt[2]);
             }
           }
           if(nap&&side==="R")max("cheekGap",separation(cheeks,sleeves.R),f,side);

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import {samplesAt} from "./samples.mjs";
 import {writeRuntimeCache} from "../../src/storage/schemas.ts";
-import {go,manualSave,loadFile,settings,checkpoint,startTown} from "../frontend-browser.mjs";
+import {go,manualSave,loadFile,settings,checkpoint,startTown,openComposer,history} from "../frontend-browser.mjs";
 import {browserRun,wait,out,report} from "./harness.mjs";
 import {verifyFileTransfers} from "./file-browser.mjs";
 
@@ -138,11 +138,18 @@ await browserRun(async(page,base,context)=>{
   assert.equal(freeze.time,still.time);assert.equal(freeze.at,still.at);
   assert.equal(await manualSave(page),before);
   await go(page,"observe");await clickLens(page,"life");
-  await el("#words").fill("澪，今天过得怎么样？");await el("#words").press("Enter");
+  const question="澪，今天过得怎么样？";
+  await openComposer(page);
+  await el("#words").fill(question);await el("#words").press("Enter");
+  assert.equal(await el("#reply-preview p").innerText(),question);
   await settings(page,"general");await el("#advance-hour").click();
   await el("#settings-note").filter({hasText:"已推进一小时"}).waitFor();
-  await go(page,"observe");assert.ok((await el("#reply-preview p").innerText()).length);
+  // A reply received in settings goes to history, not a replayed preview.
+  await history(page);
+  const replies=await el("#thread .message-text").allTextContents();
+  assert.equal(replies.length,2);assert.equal(replies[0],question);assert.ok(replies[1].trim().length);
   await screenshot("02-conversation");
+  await el("#conversation-close").click();
   const privateShot=await at(73,{action:"shower"});
   assert.equal(privateShot.visible,false);assert.deepEqual(privateShot.props,[]);
   assert.ok(await withCameraControls(page,()=>el(".scene-lenses").isHidden()));
