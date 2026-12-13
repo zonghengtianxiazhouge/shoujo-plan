@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {bindings,shotFor,familyOf} from "../src/life3d/catalog.ts";
-import {compose,period,sample,transfer} from "../src/life3d/routine.ts";
+import {compose,period,sample,setting,transfer} from "../src/life3d/routine.ts";
 import {along,Playback,type Frame} from "../src/life3d/playback.ts";
 import {main,previewPose} from "../src/life3d/preview.ts";
 import {clips,places,config,moment,coverage} from "../tools/life3d/coverage.ts";
@@ -104,6 +104,24 @@ test("正式晚饭到睡觉：30× 连续起身躺下，三秒慢帧、读档和
   p.reset();p.update(fast.at(264));
   assert.equal(p.update(fast.at(265)),false);
   assert.equal(familyOf(p.advance(0).clip),"sleep");
+});
+
+test("正式速写：坐下再拿笔，正常收尾保留纸上痕迹，放下铅笔起身后才切水池",()=>{
+  const game=trajectory(30),p=new Playback(clips,places);
+  p.update(game.at(138.8));p.advance(.2);
+  p.update(game.at(139));
+  assert.equal(p.advance(.1).clip,"arrive_sketch");
+  assert.equal(familyOf(p.advance(4.5).clip),"draw");
+  for(let i=1;i<52;i++){
+    p.update(game.at(139+i*.5));p.advance(1);
+  }
+  const page=p.advance(0);assert.ok(page.ink?.length);
+  p.update(game.at(165));
+  const leave=p.advance(.3);
+  assert.equal(leave.clip,"leave_sketch");
+  assert.equal(leave.shot.anchor,"desk");
+  assert.deepEqual(leave.ink,page.ink);
+  assert.equal(p.advance(4).shot.anchor,"sink");
 });
 
 test("同一动作已播的位置随档携带；换速、暂停或打开新播放器都不会重付",()=>{
@@ -263,6 +281,25 @@ test("备课和速写逐笔累计，换页才擦掉，下一页内容不同；�
     const next=sample(clips,b,119).ink;
     assert.equal(next.length,4);
     for(const name of next)assert.ok(name.startsWith(id+"__alt_"));
+  }
+});
+
+test("家中写作业：隔页交替长停顿，托腮在前半页，舒展在后半页；考试不套用",()=>{
+  const pauses=["write__support","write__stretch"];
+  for(const place of ["room","classroom","library"]){
+    const venue=setting(place,"desk",["write"]);
+    const seen=[];
+    for(let round=0;round<2;round++){
+      const beats=compose(clips,["write"],"homework",round,0,venue);
+      const rest=beats.filter(b=>pauses.includes(b.clip));
+      assert.equal(rest.length,place==="room"?1:0);
+      for(const b of rest){
+        assert.equal(b.ink.length<=2,b.clip==="write__support");
+        assert.deepEqual(sample(clips,beats,(b.start+b.end)/2).ink,b.ink);
+        seen.push(b.clip);
+      }
+    }
+    if(place==="room")assert.deepEqual(seen.sort(),[...pauses].sort());
   }
 });
 

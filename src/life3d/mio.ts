@@ -89,9 +89,14 @@ export class Mio {
       action.setLoop(LoopOnce,1);action.clampWhenFinished=true;
       const prev=this.clips[this.name];
       // Do not interpolate the global transforms of a pen and a different prop.
+      // Pen and paper keep their mounts during the hand-off. The extra
+      // ink mesh for a live stroke must not cause a hard cut in the arm.
+      const sameTool=prev && (clip.startsWith("leave_")||this.name.startsWith("arrive_")) &&
+        ["prop_pen","prop_pencil"].some(p=>
+        prev.props.includes(p)&&meta.props.includes(p));
       const blend=old && !cut && !meta.stride && (prev!.posture===meta.posture ||
         prev!.posture==="transition" || meta.posture==="transition") &&
-        (!prev!.props.length && !meta.props.length || prev!.props.join()===meta.props.join());
+        (sameTool || prev!.props.join()===meta.props.join());
       if(!blend)old?.stop();
       this.previous=blend?old:undefined;
       this.blend=blend?0:1;
@@ -100,7 +105,8 @@ export class Mio {
       for(const o of this.props)o.visible=meta.props.includes(o.name);
     }
     if(this.previous){
-      this.blend=cut?1:Math.min(1,this.blend+dt/.22);
+      const seconds=clip.startsWith("leave_")?.52:.22;
+      this.blend=cut?1:Math.min(1,this.blend+dt/seconds);
       this.previous.setEffectiveWeight(1-smooth(this.blend));
       if(this.blend>=1){this.previous.stop();this.previous=undefined;}
     }

@@ -16,6 +16,7 @@ from build import components
 from mio_pose import SIDES, DIGITS, fingers, correct
 from portrait import FACE_KEYS
 import poses
+import articulation
 import props
 
 
@@ -95,6 +96,7 @@ def main():
             for side in SIDES:
                 fingers(rig,side,motion.hands[side])
             correct(rig)
+            articulation.finish(motion,name,frame/frames,seconds)
             if name in ("write","draw"):
                 v = vertices(body)
                 at,q,_ = motion.props["pen" if name=="write" else "pencil"]

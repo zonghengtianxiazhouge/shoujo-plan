@@ -5,6 +5,8 @@ import {
 import { projection, rainGlass, skyDome, skyUniforms } from "./sky.ts";
 import type { Location, Vec3 } from "./catalog.ts";
 import { finishSurface } from "./surface.ts";
+import { Pressure } from "./pressure.ts";
+import { Tailoring } from "./tailoring.ts";
 
 type Key = [hour:number, top:number, bottom:number, sun:number, sky:number, dark:number];
 const night:Key = [0, 0x192849,0x675f8c,0x97baff,0xa5b9fc,1];
@@ -47,6 +49,8 @@ function fallingRain(clock:{value:number}) {
 }
 
 export class LightRig {
+  readonly tailoring=new Tailoring();
+  readonly pressure=new Pressure();
   private u=skyUniforms();
   private sky=skyDome(this.u);
   private rain=fallingRain(this.u.clock);
@@ -73,7 +77,7 @@ export class LightRig {
 
   /** V2 meshes carry color/AO; the skinned model also carries its painted shading. */
   paint(root:Object3D,person:boolean,indoors:boolean){
-    const convert=(base:MeshStandardMaterial, name:string)=>{
+    const convert=(base:MeshStandardMaterial, name:string, tailored:boolean, page:boolean)=>{
       const kind=person ? "actor" : /^Lamp(?!City)/.test(name)?"light":name.startsWith("Outside")?"outside":"town";
       if(name.startsWith("RainWindow"))return rainGlass(this.u);
       if(name.startsWith("Screen"))return projection(this.u);
@@ -86,7 +90,8 @@ export class LightRig {
       if(name.startsWith("Glass")){
         material.transparent=true;material.depthWrite=false;material.opacity=.19;
       }
-      material.customProgramCacheKey=()=>kind;
+      const support=kind==="town" && /^(Wood|Fabric|Studio)/.test(name);
+      material.customProgramCacheKey=()=>tailored?"mio-garment":page?"mio-page":support?"support":kind;
       material.onBeforeCompile=s=>{
         s.uniforms.night=this.u.night;
         s.uniforms.wet=this.u.wet;
@@ -112,13 +117,21 @@ export class LightRig {
           outgoingLight+=mix(.53,2.2,night)*diffuseColor.rgb*vec3(1.,.73,.44);
         ` : "";
         s.fragmentShader=s.fragmentShader.replace("#include <opaque_fragment>", finish+"\n#include <opaque_fragment>");
-        if(kind==="town")finishSurface(s,name,this.u);
+        if(kind==="town"){
+          finishSurface(s,name,this.u);
+          if(support)this.pressure.paint(s,"furniture");
+        }else if(tailored){
+          this.tailoring.paint(s);
+          this.pressure.paint(s,"clothes");
+        }else if(page)this.pressure.paint(s,"page");
       };
       return material;
     };
     root.traverse(o=>{
       if(!(o instanceof Mesh))return;
-      const wrap=(m:MeshStandardMaterial)=>convert(m,m.name || o.name);
+      const tailored=person && o.geometry.hasAttribute("_mio_panel");
+      const page=person && /^prop_(notes|sketch)/.test(o.name);
+      const wrap=(m:MeshStandardMaterial)=>convert(m,m.name || o.name,tailored,page);
       o.material=Array.isArray(o.material)?o.material.map(wrap):wrap(o.material);
       const name=o.material.name ?? o.name;
       o.castShadow=person || (!(o.material instanceof ShaderMaterial) && !/^(Ceiling|Glass|Lamp|Display)/.test(name)
