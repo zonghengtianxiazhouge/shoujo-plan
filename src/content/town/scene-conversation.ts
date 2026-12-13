@@ -1,11 +1,12 @@
 import type { AttributeReader } from "../../core/registry.ts";
 import { DAY_MS } from "../../core/clock.ts";
 import type { Json } from "../../core/json.ts";
-import type { InteractionOptions, InteractionState, Turn } from "../../interaction/types.ts";
+import type { Frame, InteractionOptions, InteractionState, Turn } from "../../interaction/types.ts";
+import { heardDialogue } from "../../interaction/recent-dialogue.ts";
 import { shareTopic } from "../../interaction/relationship.ts";
 import { lifeActor, storyLifeCommand } from "../../life/runtime.ts";
 import { weekEnvelope } from "./stock.ts";
-import { askingBack, continuation, current, focus, previousTurn, recentMeal } from "./event-references.ts";
+import { askingBack, continuation, current, focus, guessed, occasion, previousTurn, recallingWords, recentMeal } from "./event-references.ts";
 import { speechInput } from "../../model/speech-scope.ts";
 import type { Evidence } from "../../model/language.ts";
 import { STORY, publishWorldFact } from "../../story/runtime.ts";
@@ -36,17 +37,26 @@ const lived=(read:AttributeReader,at:number)=>experiences(read(STORY) as StorySt
 // A recalled dinner from yesterday is not the outcome of today's cooking.
 // Intersect the existing, speaker-projected shortlist with receipt identities.
 // No extra memories, re-rolls, unprojected text or sources from another actor.
-function matchingEvidence(s:InteractionState,story:StoryState,row:Experience,items:readonly Evidence[]){
-  if(!items.length)return [];
+function sameExperience(s:InteractionState,story:StoryState,row:Experience,at:number,items:readonly Evidence[],
+  recent?:readonly Frame["recent"][number][]){
   const ids=new Set([row.fact.id,...row.earlier??[]]);
   const facts=story.observations.filter(o=>o.observer==="lead");
   const refs=new Set<string>();
-  for(const m of s.memories.lead!){
+  if(items.length)for(const m of s.memories.lead!){
     const source=m.source==="claim"?facts[Number(m.original.slice(2))]?.fact:
       m.source==="heard"||m.source==="reply"?reference(s.turns[m.original]):undefined;
     if(source&&ids.has(source))refs.add(m.ref);
   }
-  return items.filter(e=>refs.has(e.ref));
+  const evidence=items.filter(e=>refs.has(e.ref));
+  if(!recent?.length)return {evidence};
+  // The legacy frame stores snippets rather than turn ids. Keep only pairs
+  // already visible to the speaker and unambiguous about this experience.
+  const prior=Object.values(s.turns).filter(t=>t.actor==="lead"&&t.reply&&!t.reply.perspective&&
+    t.reply.at<=at&&at-t.reply.at<DAY_MS);
+  return {evidence,recent:recent.filter(pair=>{
+    const matches=prior.filter(t=>pair.reply===t.reply!.text.slice(0,100)&&pair.player===heardDialogue(t,at).slice(0,90));
+    return matches.length>0&&matches.every(t=>ids.has(reference(t)??""));
+  })};
 }
 // Compact, actor-local identifiers. A proposed topic is never a world fact
 // reference, nor permission to find more evidence on behalf of the model.
@@ -118,6 +128,25 @@ function options(read:AttributeReader,t:Turn,at:number,subject?:string) {
 
 export const townScenes:NonNullable<InteractionOptions["scenes"]>={
   topicKey,
+  // A direct question about our own words cues one exchange. This only
+  // affects relevance, not memory decay, the draw, snippet limits or access.
+  dialogueCue(read,s,t,at){
+    const id=t.receipt?.scene?.fact;
+    if(!id||t.actor!=="lead"||!t.input||!linkedStories(read)||typeof t.receipt?.scope==="object")return;
+    const which=recallingWords(heardDialogue(t,at));
+    if(!which)return;
+    const r=lived(read,t.at).find(row=>row.fact.id===id);
+    if(!r)return;
+    const ids=new Set([id,...r.earlier??[]]);
+    return s.memories.lead!.filter(m=>{
+      if(m.at>at||m.original===t.id||m.source!==(which==="reply"?"reply":"heard"))return false;
+      const prior=s.turns[m.original];
+      if(!prior||prior.actor!==t.actor||prior.reply?.perspective||!ids.has(reference(prior)??""))return false;
+      if(which==="reply")return true;
+      const line=heardDialogue(prior,at);
+      return !!line&&!recallingWords(line)&&(which!=="guess"||guessed(line));
+    }).at(-1)?.ref;
+  },
   canPoint(read,actor,fact,at){
     if(actor!=="lead"||!linkedStories(read))return false;
     return lived(read,at).some(r=>r.fact.id===fact&&r.line&&r.weight>=2);
@@ -160,7 +189,7 @@ export const townScenes:NonNullable<InteractionOptions["scenes"]>={
     const hit=subject??focus(lived(ctx.getAttribute,t.at),state,t);
     if(hit)return {fact:hit.fact.id};
   },
-  view(read,t,at,evidence){
+  view(read,t,at,evidence,recent){
     const link=t.receipt?.scene;
     if(!link&&!t.pointedAt&&t.actor==="lead"&&linkedStories(read)){
       const meal=recentMeal(read(STATE) as InteractionState,t);
@@ -180,6 +209,7 @@ export const townScenes:NonNullable<InteractionOptions["scenes"]>={
     const before=subject!==row?subject:rows.filter(r=>linked?row.earlier?.includes(r.fact.id)&&r.fact.kind!=="history":
       r.thread===row.thread&&r.fact.order<row.fact.order&&r.weight>0&&r.label!==row.label).at(-1);
     const episode:Record<string,Json>={own:row.own,daysAgo:Math.floor(at/DAY_MS)-Math.floor(row.fact.at/DAY_MS)};
+    if(linked&&!key&&t.input&&link)Object.assign(episode,occasion(state,t,row));
     if(linked&&t.input&&reference(previousTurn(state,t))===row.fact.id)episode.sameMoment=true;
     if(t.pointedAt)episode.askedAboutThis=true;
     const date=planned(story,row);
@@ -201,7 +231,7 @@ export const townScenes:NonNullable<InteractionOptions["scenes"]>={
     if(row.action)episode.activity=labelFor(row.action);
     if(!key&&row.waiting)episode.stillWaiting=true;
     const focused=linked&&t.input&&link&&typeof t.receipt?.scope!=="object";
-    return {episode,...(focused?{evidence:matchingEvidence(state,story,row,evidence)}:{}),
+    return {episode,...(focused?sameExperience(state,story,row,at,evidence,recent):{}),
       ...(key?{proposal:{key,action:isNext(key)?advice(key,row):ideas[key]}}:{})};
   },
   adopt(ctx,life,t){

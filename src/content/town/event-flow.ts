@@ -85,26 +85,25 @@ const completedBy:Record<string,string[]>={
   "buy-novel":["book-bought"],read:["book-opened","book-marked"],
 };
 
-// A meal prepared following a shopping note can itself be eaten. Keep that
-// next quiet use even if she has already eaten at home on a previous day.
-// Follow completed production, never a request, interrupted task or planned
-// purchase. Supplies can mix; this links the steps, not a particular lot.
-function productUsed(s:StoryState,at:number,action:string,since:number,request:NarrativeFact|undefined){
+// Each first purchase or deposit gets its first witnessed use, even when
+// nobody asked ahead of time. A stop in between isn't a use. A routine
+// second step (cook -> eat) only earns its own new entry if we were
+// following this undertaking. These are successive acts, not a lot number.
+function productUsed(s:StoryState,at:number,action:string,alreadyVisible:boolean,request:NarrativeFact|undefined){
   if(!consumesProduct(action))return;
-  const produces=(f:NarrativeFact,to:string,time:number)=>{
-    if(f.chain!==null||!f.actors.includes("lead"))return false;
-    const v=activityWords(f.tag);
-    return v&&["tried","back","later","done"].includes(v.phase)&&usesResult(v.action,to,time-f.at);
-  };
-  for(let i=s.facts.length-1;i>since;i--){
+  for(let i=s.facts.length-1;i>=0;i--){
     const source=s.facts[i]!;
-    if(!produces(source,action,at))continue;
-    if(request?.causes[0]?.id===source.id)return source;
+    if(source.chain!==null||source.kind!=="objective"||!source.actors.includes("lead"))continue;
+    const v=activityWords(source.tag);
+    if(!v||!["tried","back","later","done"].includes(v.phase))continue;
+    if(v.action===action)return;
+    if(!usesResult(v.action,action,at-source.at))continue;
+    if(alreadyVisible||!consumesProduct(v.action)||request?.causes[0]?.id===source.id)return source;
     const decision=detail(source)?.decision;
     if(typeof decision==="string"&&factById(s,decision)?.chain?.startsWith("episode-f-"))return source;
-    const verb=activityWords(source.tag)!.action;
-    if(source.causes.some(c=>{const p=factById(s,c.id);return p&&produces(p,verb,source.at);}))return source;
-    break;
+    if(source.causes.length&&s.facts.some(f=>f.chain===null&&f.order<source.order&&
+      (f.tag==="episode-memo"||f.tag==="episode-follow")&&source.causes.some(c=>c.id===f.causes[0]?.id)))return source;
+    return;
   }
 }
 
@@ -132,9 +131,10 @@ export const observeLifeEvents:NonNullable<StoryOptions["activity"]>=(ctx,_life,
     });
     if(f.phase==="complete"&&completedBy[f.action]&&s.facts.some(a=>
       a.at===ctx.nowMs&&a.chain===null&&completedBy[f.action]!.includes(a.tag)))continue;
-    const product=f.phase==="complete"&&productUsed(s,ctx.nowMs,f.action,recent?.order??-1,asked);
-    if(!product&&recent&&!resumed&&!returned&&(!asked||asked.order<recent.order)&&
-      (f.phase==="complete"||ctx.nowMs-recent.at<DAY_MS))continue;
+    const alreadyVisible=!recent||!!resumed||!!returned||!!asked&&asked.order>recent.order||
+      f.phase==="interrupt"&&ctx.nowMs-recent.at>=DAY_MS;
+    const product=f.phase==="complete"&&productUsed(s,ctx.nowMs,f.action,alreadyVisible,asked);
+    if(!alreadyVisible&&!product)continue;
     const phase=f.phase==="interrupt"?"stopped":resumed?"back":returned?"later":"tried";
     const causes=resumed||returned?[recent!.id]:[];
     if(product)causes.push(product.id);

@@ -1,8 +1,8 @@
 import { DAY_MS } from "../../core/clock.ts";
 import type { InteractionState, Turn } from "../../interaction/types.ts";
 import { speechInput } from "../../model/speech-scope.ts";
-import { reference, type Experience } from "./experiences.ts";
-import { activityName, labelFor, usesResult, wording } from "./event-language.ts";
+import { dateText, reference, type Experience } from "./experiences.ts";
+import { activityName, bought, labelFor, placeName, usesResult, wording } from "./event-language.ts";
 import { quotedNote } from "./notebook.ts";
 import type { Thread } from "./moments.ts";
 
@@ -23,25 +23,36 @@ const cues:[RegExp,string[]][]=[
   [/煮饭|做饭|做的饭|开火|做了饭|做过饭/,["cook","cook-fresh","eat-home"]],
   [/电话|家里人/,["family-call"]],[/看书架|挑书|逛书店/,["browse-books"]],
 ];
+const acquiring=(w:string)=>/买|结账|付款/.test(w)&&!/后来|之后|然后|用上|读到|做了|煮了|吃完|喝完|看完|再看|在看|读完|说好/.test(w);
+const stopping=(w:string)=>/中途|半路|到一半|停(?:笔|手|下)|被打断/.test(w);
 const namedAction=(rows:Experience[],words:string)=>{
   const match=cues.find(([cue])=>cue.test(words));
-  if(match)return rows.filter(r=>r.action&&match[1].includes(r.action)).at(-1);
-  return rows.filter(r=>r.action&&[labelFor(r.action),activityName(r.action)].some(w=>w&&words.includes(w))).at(-1);
+  const hits=rows.filter(r=>r.action&&(match?match[1].includes(r.action):
+    [labelFor(r.action),activityName(r.action)].some(w=>w&&words.includes(w))));
+  if(stopping(words))return hits.filter(r=>r.phase==="stopped").at(-1)??hits.at(-1);
+  if(acquiring(words))return hits.filter(r=>bought(r.action!)).at(-1)??hits.at(-1);
+  return hits.at(-1);
 };
 
 // A meal is not the same as an invitation to sit together. A quiet repeat
 // can be in her ordinary action memories without a second story event.
 const mealQuestion=(words:string)=>!/(千夏|莉奈|诗织|一起|约|旁边|坐|打算|明天|想吃|要不|饭钱|伙食|便签|纸条)/.test(words)&&
   /((早饭|早餐|午饭|午餐|中午|晚饭|晚餐).{0,9}(吃|哪|什么)|吃.{0,5}(早饭|早餐|午饭|午餐|晚饭|晚餐))/.test(words);
+const mealActions=["eat-lunch","eat-bento","eat-home"];
+function mealsOf(s:InteractionState,t:Turn){
+  return s.memories[t.actor]!.filter(m=>m.source==="activity"&&m.at<=t.at&&m.timeline===s.timeline)
+    .flatMap(m=>{
+      const action=mealActions.find(id=>m.text==="亲历：完成了"+activityName(id));
+      return action?[{at:m.at,action}]:[];
+    });
+}
 export function recentMeal(s:InteractionState,t:Turn){
   if(!t.input||t.choice||!t.receipt||t.receipt.scope==="outside"||t.receipt.chain)return;
   const words=String(speechInput(t.input,t.receipt.scope).input);
   if(!mealQuestion(words))return;
   const day=Math.floor(t.at/DAY_MS)-(/昨天|昨晚/.test(words)?1:0);
   const hour=/早饭|早餐/.test(words)?8:/晚饭|晚餐/.test(words)?19:12;
-  const ate=["eat-lunch","eat-bento","eat-home"];
-  const meals=s.memories[t.actor]!.filter(m=>m.source==="activity"&&m.at<=t.at&&Math.floor(m.at/DAY_MS)===day)
-    .map(m=>({at:m.at,action:ate.find(id=>m.text==="亲历：完成了"+activityName(id))})).filter(m=>m.action);
+  const meals=mealsOf(s,t).filter(m=>Math.floor(m.at/DAY_MS)===day);
   const time=(at:number)=>Math.floor(at%DAY_MS/3600000);
   const meal=meals.sort((a,b)=>Math.abs(time(a.at)-hour)-Math.abs(time(b.at)-hour))[0];
   if(!meal?.action||Math.abs(time(meal.at)-hour)>5)return {own:"那一顿呀……我一时想不起来了。",daysAgo:0};
@@ -50,6 +61,29 @@ export function recentMeal(s:InteractionState,t:Turn){
   const where=/(哪里|哪儿|在哪)/.test(words)&&meal.action!=="eat-lunch"?"在哪儿我倒记不清了。":"";
   const line=wording(meal.action,"tried").own.replace(/^我/,"");
   return {own:where+"我记得是"+clock+"，"+line,daysAgo:Math.floor(t.at/DAY_MS)-day};
+}
+
+const askingTime=(w:string)=>/几点|几号|哪天|哪一天|什么时候|什么时间/.test(w);
+const askingPlace=(w:string)=>/在哪里|在哪儿|什么地方|是在哪|在哪[做吃喝买读看写画听跑停完]/.test(w)&&
+  !/写在|夹在|放在|藏在|卡在|约|见面|碰头|住在/.test(w);
+// This is the place and end (or interruption) of a witnessed activity,
+// not the scheduled start, her current location or another person's plans.
+export function occasion(s:InteractionState,t:Turn,r:Experience){
+  const f=r.fact,action=r.action;
+  if(!action||!f.actors.includes(t.actor)||!["objective","activity"].includes(f.kind)||
+    r.phase&&!["tried","back","later","done","stopped"].includes(r.phase))return;
+  const w=String(speechInput(t.input,t.receipt?.scope).input??"");
+  if(!w||/明天|下次|改天|打算|预约|约的|约好|几(?:点|号)再/.test(w))return;
+  if(r.phase!=="stopped"&&/吃了|吃过|吃完|在吃/.test(w)&&["cook","cook-fresh"].includes(action)){
+    // A repeat dinner doesn't make a second story row. Her own completion
+    // memory can still place it after cooking. Never assert a specific lot.
+    const after=mealsOf(s,t).find(m=>usesResult(action,m.action,m.at-f.at));
+    if(after)return {afterCooking:{when:dateText(after.at),own:wording(after.action,"tried").own}};
+    return;
+  }
+  if(!askingTime(w)&&!askingPlace(w))return;
+  const where=f.place&&placeName(f.place);
+  return {happened:{when:dateText(f.at),...(where?{where}:{})}};
 }
 
 export const checkingTime=(words:string)=>/(不是说|[之以]前说|原[本来]|刚才说).{0,6}(?:[两一二三四五六七八九十\d]+点|\d\d?:\d\d)/.test(words);
@@ -64,10 +98,27 @@ export const previousTurn=(state:InteractionState,t:Turn)=>Object.values(state.t
 const aboutNow=(words:string)=>/后来|然后呢|再后来|之后呢|有消息|有进展|有下文|结果呢|现在呢|用上|怎么样了|谁先|轮到谁|这(?:次|回)|自己.{0,3}(做|算|写)|做到了吗|成了没|有回音|还记得吗/.test(words);
 const shortReply=(words:string)=>/^(?:[哎诶欸嗯噢哦咦唔啊呀哈…，,。\s]*)(?:这次|这回|那(?![本张个道])|后来|然后呢|再然后|所以|她呢|你呢|怎么样|轻松|好多了|松了口气|还好|还成|有结果|有消息|有进展|有下文|有回音|谁先|你俩|你们俩|还差多少|现在呢|成了没|是不是好|试过没|自己算|上次说的)/.test(words);
 export const askingBack=(words:string)=>/(?:上次|上回|之前|不是|答应|说好|说要).{0,13}(?:告诉我|跟我说|和我说|报个信|回音|有消息|有结果|有下文)|答应我(?:的|那).{0,6}(?:呢|怎么样)/.test(words);
+// Remembering a sentence is distinct from confirming its content, asking
+// what somebody wrote on a form, or asking for the outcome of a promise.
+export function recallingWords(words:string){
+  const match=/(我|你)(?:刚才|刚刚|方才|刚|之前|前面|当时|上回|上次|那时|原来|最初|一开始)?(?:怎么)?(说|讲|猜|回|答|问)(?:过|了|的|我|你|是|来着|道)?(?:的|是|过|了)?(?:哪句|什么|啥|哪个|哪一个)/.exec(words)
+    ??/(我|你)(?:刚才|刚刚|之前|当时|上回|上次|那时|原来|一开始)(?:是)?怎么(说|讲|猜|回|答|问)(?:的|来着)/.exec(words);
+  if(!match||/帮我|让(?:你|我)|要(?:你|我)|想(?:你|我)|要不|不如|建议|别人|她说|跟她|对她|转告|代我|演一遍|排练/.test(words))return;
+  if(!/记得|记不记得|刚|方才|之前|前面|当时|上回|上次|那时|原来|最初|一开始|来着/.test(words))return;
+  return match[1]==="你"?"reply":match[2]==="猜"?"guess":"player";
+}
+export const guessed=(line:string)=>/我猜|电池|电源|门铃|停电|按铃|可能|估计|没准|说不定|兴许|会不会|也许|我押|我觉得/.test(line)&&
+  !/你猜|先猜|猜猜|猜呢|猜对|谜底|答案|告诉我|怎么还会|谁按的|提醒我|记得吗|便签|纸条/.test(line);
 export function continuation(rows:Experience[],from:Experience,words:string){
+  if(acquiring(words)||stopping(words)){
+    const exact=(r:Experience)=>stopping(words)?r.phase==="stopped":r.action&&bought(r.action);
+    if(exact(from))return from;
+    const before=rows.filter(r=>from.earlier?.includes(r.fact.id)&&exact(r));
+    if(before.length===1)return before[0]!;
+  }
   // A specific question can mean the use of a purchase, not the purchase
   // itself. Follow only the actual consumption receipts, in order.
-  if(/吃了|吃过|吃完|在吃|喝完|喝了|看完|用掉|用上|用过|取出来/.test(words)){
+  if(/吃了|吃过|吃完|在吃|喝完|喝了|看完|用掉|用上|用过|(?:取|拿|翻)出(?:来|去)/.test(words)){
     let item=from;
     for(const r of rows){
       if(!r.action||!item.action||!r.earlier?.includes(item.fact.id)||
@@ -84,7 +135,8 @@ export function continuation(rows:Experience[],from:Experience,words:string){
   // Only receipt-linked observations count. If a lead reaches two different
   // undertakings, keep it on the named one rather than choosing at random.
   const next=rows.filter(r=>r.earlier?.includes(from.fact.id)&&r.fact.order>from.fact.order&&!quietUse(r)&&
-    (r.thread===from.thread||r.promised||r.note||r.fromPlayer&&r.action!=="rest"||r.label.startsWith("class-")));
+    (r.thread===from.thread||r.promised||r.note||r.fromPlayer&&r.action!=="rest"||r.label.startsWith("class-")||
+      from.action&&r.action&&usesResult(from.action,r.action,r.fact.at-from.fact.at)));
   if(!next.length)return from;
   const marked=next.filter(r=>r.note||r.promised);
   const pick=marked.at(-1)??next.at(-1)!;
@@ -106,6 +158,13 @@ export function focus(rows:Experience[],state:InteractionState,t:Turn) {
   const words=String(speechInput(t.input!,t.receipt?.scope).input).trim();
   const result=previous?.reply?.takeIdea?rows.filter(r=>r.planTurn===previous.id).at(-1):undefined;
   const referenceId=result?.fact.id??reference(previous);
+  if(recallingWords(words))return referent(rows,words,referenceId,t.at)??rows.find(r=>r.fact.id===referenceId);
+  if((askingTime(words)||askingPlace(words))&&!checkingTime(words)&&/刚才|昨天|昨晚|前天|那天|上次|那回|那会儿|当时|完的|做完|画完|读完|停下|吃完|喝完|买的|买到|结束/.test(words)){
+    const day=Math.floor(t.at/DAY_MS)-(/前天/.test(words)?2:/昨天|昨晚/.test(words)?1:0);
+    const then=/昨天|前天|昨晚|今天|刚才/.test(words)?rows.filter(r=>Math.floor(r.fact.at/DAY_MS)===day):rows;
+    const hit=referent(then,words,referenceId,t.at)??then.find(r=>r.fact.id===referenceId);
+    if(hit)return continuation(then,hit,words);
+  }
   if(whenAsked(words)){
     const named=/莉奈|千夏|诗织|班主任|老师|补课|分工|午饭|食堂|午休|小说|买书|音乐|饭钱|预算|复习|笔记|测验|考试|速写|画画|跑步|河边|看书|图书馆/.test(words)||!!namedAction(rows,words);
     const about=named?referent(rows,words,referenceId,t.at):rows.find(r=>r.fact.id===referenceId);
@@ -142,7 +201,7 @@ export function focus(rows:Experience[],state:InteractionState,t:Turn) {
   const prior=rows.find(r=>r.fact.id===referenceId);
   const found=referent(rows,words,referenceId,t.at);
   if(found)return continuation(rows,found,words);
-  if(shortReply(words)&&!mealQuestion(words)){
+  if((shortReply(words)||askingTime(words)||askingPlace(words))&&!mealQuestion(words)){
     if(prior)return continuation(rows,prior,words);
     // Her new report can arrive days after the last question. From that
     // scene, before either has spoken again, "这回…" can mean this one.
@@ -181,7 +240,10 @@ function referent(rows:Experience[],words:string,previous:string|undefined,at:nu
     const detail=namedAction(rows,words);
     if(detail)return detail;
   }
-  if(/买.{0,6}书|书.{0,8}买|买.{0,4}小说|那本|书店/.test(words))return recent("book")??recent("life:browse-books");
+  if(/买.{0,6}书|书.{0,8}买|买.{0,4}小说|小说.{0,8}买|那本|书店/.test(words)){
+    if(acquiring(words)&&detail("book-bought"))return detail("book-bought");
+    return recent("book")??recent("life:browse-books");
+  }
   if(/(饭钱|伙食|生活费)/.test(words)&&/(留|放一边|搁着)/.test(words)&&recent("book")?.fact.tag==="book-window")
     return recent("book");
   if(/截图|传言|流言|谣言|断章取义|聊天记录|起哄/.test(words))return detail("rumour-in-class");
@@ -190,7 +252,7 @@ function referent(rows:Experience[],words:string,previous:string|undefined,at:nu
   if(/生活费|伙食费?|开支|省钱|手头|饭钱|记账|账本|预算|给家里|食材|买菜|做饭|煮饭|便当|做顿|做一顿/.test(words))return recent("money");
   if(/复习|功课|补习|补课|落下的课|成绩|作业本|[那这]道?题|习题|练习册|补笔记|笔记.{0,3}补|答疑|去问老师|课本/.test(words))return recent("study");
   if(/交换.{0,2}笔记|诗织|读书笔记/.test(words))return recent("friends");
-  if(/速写|画画|画了|画的|画一会|画几笔|素描/.test(words))return recent("life:sketch");
+  if(/速写|画画|画了|画的|画完|画一会|画几笔|素描/.test(words))return recent("life:sketch");
   if(/听.{0,4}歌|耳机|音乐|听歌/.test(words))return recent("life:listen-music");
   if(/雨声|听雨/.test(words))return recent("life:listen-rain");
   if(/天气|变天|下雨/.test(words))return recent("life:weather");

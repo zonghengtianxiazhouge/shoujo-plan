@@ -34,6 +34,7 @@ export const activityName=(id:string)=>Object.hasOwn(life.actions,id)?life.actio
 export const narratable=(id:string)=>!!activityName(id)&&!["walk","idle","sleep","wash","shower","drink"].includes(id)
   &&life.actions[id]!.facility!=="bath";
 export const repeatable=(id:string)=>narratable(id)&&!life.actions[id]!.purchase&&!life.actions[id]!.transfer;
+export const bought=(id:string)=>!!life.actions[id]?.purchase;
 const consumers=new Set(Object.keys(life.actions).filter(id=>{
   const a=life.actions[id]!;
   return a.transfer?.direction==="retrieve"||a.phases?.some(p=>Object.entries(p.resources??{})
@@ -55,7 +56,7 @@ export function usesResult(from:string,to:string,elapsed:number){
     const bought=offer?.item===key;
     if(!bought&&!first.phases?.some(a=>(a.resources?.[key]??0)>0))return false;
     const minutes=(bought&&offer.shelfMinutes)||life.economy!.items[key]?.shelfMinutes;
-    return !minutes||elapsed<=minutes*MINUTE;
+    return !minutes||elapsed<minutes*MINUTE;
   }))??false;
 }
 // A solo interest may borrow its own window and preferred place. An

@@ -1,5 +1,5 @@
 import { supportsIdea } from "../content/town/scene-conversation.ts";
-import { askingBack, checkingTime, whenAsked } from "../content/town/event-references.ts";
+import { askingBack, checkingTime, guessed, recallingWords, whenAsked } from "../content/town/event-references.ts";
 import { claims } from "../content/town/stories.ts";
 import { bookPrice, weekEnvelope } from "../content/town/stock.ts";
 import { quotedNote,type Slip } from "../content/town/notebook.ts";
@@ -42,6 +42,28 @@ const attempts:[string,RegExp,string][]=[
     "好呀，等我读到喜欢的地方，就夹张纸条。下次你来猜。"],
 ];
 const result=(obj:object)=>({text:JSON.stringify(obj)});
+// Quote only short, complete turns in the final speaker packet, after the
+// provider budget cut. Never promote a guess (or a quoted request) to fact.
+function recallLine(data:ModelInput["data"],which:NonNullable<ReturnType<typeof recallingWords>>){
+  const self=which==="reply";
+  const quote=(line:string,ref?:string)=>{
+    if(!line||line.length>48||/[\r\n]/.test(line)||recallingWords(line))return;
+    if(which==="guess"&&!guessed(line))return;
+    return result({say:(self?"我说的是「":"你说的是「")+line+"」",refs:ref?[ref]:[]});
+  };
+  if(Array.isArray(data.recent))for(const pair of [...data.recent].reverse() as {player:string;reply:string}[]){
+    const found=quote(self?pair.reply:pair.player);
+    if(found)return found;
+  }
+  const prefix=self?"我当时说过（不代表事实已证实）：":"来话（是对方的说法）：";
+  if(Array.isArray(data.evidence))for(const e of data.evidence as {text:string;ref:string}[]){
+    const content=e.text.replace(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2} /,"");
+    if(!content.startsWith(prefix))continue;
+    const found=quote(content.slice(prefix.length),e.ref);
+    if(found)return found;
+  }
+  return result({say:"唔……原话我一下子想不起来了。",refs:[]});
+}
 export function localSceneHearing(data:ModelInput["data"]){
   const quote=String(data.original);
   const memo=quotedNote(quote);
@@ -80,6 +102,20 @@ export function localSceneVoice(data:ModelInput["data"]){
     const request=proposal.key==="memo"?input.split(/[「“"]/u)[0]!:input;
     const takeIdea=!/(必须|照我说的|听我的|就这么定了|不许拒绝|命令你)/.test(request);
     return result({say:takeIdea?attempts.find(a=>a[0]===proposal.key)![2]:"等一下。怎么就替我定好了？",refs:[],takeIdea});
+  }
+  const recall=recallingWords(input);
+  if(recall)return recallLine(data,recall);
+  const {happened,afterCooking}=data.episode as {happened?:{when:string;where?:string};afterCooking?:{when:string;own:string}};
+  if(afterCooking)return speaks("嗯，"+afterCooking.own+"那时是 "+afterCooking.when+"。");
+  if(happened){
+    const where=happened.where==="澪的公寓"?"家":happened.where;
+    const place=where?"在"+where+"。":"";
+    const begin=/开始|几点去|几点到/.test(input)?"几点开始的我没记。":"";
+    const end=stage==="stopped"?"停下来":activity==="画画"?"放下笔":activity==="读小说"?"合上书":
+      activity?.startsWith("买")?"付完钱":activity?.startsWith("喝")?"喝完":activity?.startsWith("吃")?"吃完":"忙完";
+    const when=daysAgo===0?happened.when.slice(-5):daysAgo===1?"昨天 "+happened.when.slice(-5):happened.when;
+    if(!/几点|几号|哪天|哪一天|什么时候|什么时间/.test(input)&&place)return speaks(place);
+    return speaks(begin+place+end+"的时候是 "+when+"。");
   }
   if(date&&whenAsked(input)){
     if(date.previous&&checkingTime(input))
@@ -147,7 +183,11 @@ export function localSceneVoice(data:ModelInput["data"]){
   if(own===claims["book-bought"])return speaks("是推理小说。买回来了，还没想好要不要一口气看完。");
   if(own===claims["book-opened"])return speaks("读了一会儿。你看推理小说，会不会先去翻最后一页？");
   if(own===claims["book-marked"]){
+    if(/你.{0,4}(猜|觉得|认为|押|想的)|你呢|谁按的|换你|轮到你|你的猜法/.test(input))
+      return speaks("我猜根本没人按。那声「叮咚」，说不定是从屋里传出来的。");
     if(/电池|备用电源/.test(input))return speaks("那倒是……我光顾着怀疑按门铃的那个人了。先不翻后面，等我读到那儿。");
+    if(/我猜|也许|兴许|会不会|可能|我觉得|肯定|说不定|没准/.test(input))
+      return speaks("先记你这一票。……可不许等我翻到后面了再改口呀。");
     return speaks("我把问题写在纸条上了。"+bookmarkClue+"……你先猜。");
   }
   if(own===claims["lunch-apart"])return speaks("以前我吃完了，千夏还在挑最后那一口。今天一看，旁边都没她了。");

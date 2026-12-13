@@ -56,9 +56,9 @@ export const recalledStrength=(strength:number,policy:MemoryPolicy)=>
   Math.min(1,strength+policy.reinforcement*(1-strength));
 
 export function recall(memories: Memory[], scope: { actor: string; timeline: string; at: number }, cue: string,
-  policy: MemoryPolicy, random: () => number, omit: readonly string[]): { rolls: Roll[]; found: Memory[] } {
+  policy: MemoryPolicy, random: () => number, omit: readonly string[],concept?:(m:Memory)=>number): { rolls: Roll[]; found: Memory[] } {
   const rolls: Roll[] = [], found: Memory[] = [];
-  for (const { m, relevance, strength } of rank(memories, scope, cue, policy, omit)) {
+  for (const { m, relevance, strength } of rank(memories, scope, cue, policy, omit,concept)) {
     if (found.length >= policy.slots) break;
     const chance = recallChance(strength,relevance,policy);
     const draw = random();
