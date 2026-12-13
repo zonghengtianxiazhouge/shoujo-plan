@@ -116,8 +116,13 @@ test("隔天她先提昨晚的饭，我又问起前一顿：相同文字仍分�
   const fork=town.restore(readManualSave(writeManualSave(e.snapshot()))),later=bindMioSession(fork,town);
   await later.advance(at(8,18,30)-fork.nowMs);
   const book=scrapbook(fork),meals=book.filter(l=>l.subject==="一日三餐");
-  const old=meals.flatMap(l=>l.items).filter(i=>i.line==="澪做了一顿饭。");
-  assert.equal(old.length,2);
+  // Today's breakfast can have its own clipping. It must not displace
+  // either of the two earlier meals, or get credit for yesterday's note.
+  const cooked=meals.flatMap(l=>l.items).filter(i=>i.line==="澪做了一顿饭。");
+  const witnessed=experiences(storyView(fork),fork.nowMs).filter(r=>r.line==="澪做了一顿饭。");
+  assert.deepEqual(cooked.map(i=>i.point),witnessed.map(r=>r.fact.id));
+  const old=cooked.filter(i=>i.at<at(8,0));
+  assert.deepEqual(old.map(i=>i.at),[at(6,22,8),at(7,16,40)]);
   const opening=Object.values(interactionView(fork).turns).find(t=>t.opening===old[1]!.id)!;
   const spoken=meals.flatMap(l=>l.items).find(i=>i.revisit==="mio")!;
   assert.equal(spoken.past?.id,old[1]!.id);
