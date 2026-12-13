@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { bindMioSession } from "../src/app/mio-session.ts";
-import { counterSlip } from "../src/content/town/counter-slip.ts";
+import { counterSlip, recentPayments } from "../src/content/town/counter-slip.ts";
 import { experiences } from "../src/content/town/experiences.ts";
 import { economy } from "../src/content/town/stock.ts";
 import { readManualSave,writeManualSave } from "../src/storage/schemas.ts";
@@ -48,4 +48,25 @@ test("进书店前先留饭钱，没有成交就没有书店小票；从同一�
   assert.deepEqual(books(e),[{shop:"镇上书店",item:"推理小说",paid:35}]);
   assert.deepEqual(books(fork),[]);
   s.close();wait.close();
+});
+
+test("同一种牛奶只上过一次手账：下次付钱后才有差价，旧票不变，缺一笔也不能往前凑",async()=>{
+  const e=town.start(20261206,true),s=bindMioSession(e,town);
+  await s.advance(at(12,14,6)-e.nowMs);
+  const read=town.restore(readManualSave(writeManualSave(e.snapshot()))),history=read.historyBetween.bind(read);
+  const rows=experiences(storyView(read),read.nowMs);
+  const milk=rows.filter(r=>r.action==="milk");
+  assert.equal(milk.length,1);
+  const first=milk[0]!,before={at:first.fact.at,paid:4};
+  const second=history(at(12,13),read.nowMs,new Set(["life.stock"])).find(e=>{
+    const p=e.payload;
+    return p&&typeof p==="object"&&!Array.isArray(p)&&p.id==="milk"&&p.source==="sale";
+  })!.atMs;
+  assert.equal(recentPayments(history,first,first.fact.at-1),undefined);
+  assert.deepEqual(recentPayments(history,first,second-1),{latest:before,previous:undefined});
+  assert.deepEqual(recentPayments(history,first,second),{latest:{at:second,paid:5},previous:before});
+  assert.equal(recentPayments((...args)=>history(...args).filter(e=>e.atMs!==second||e.id!=="life.resource"),
+    first,read.nowMs),undefined);
+  assert.deepEqual(counterSlip(history,first),{shop:"街角便利店",item:"草莓牛奶",paid:4});
+  s.close();
 });
