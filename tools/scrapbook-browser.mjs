@@ -146,6 +146,10 @@ await browserRun(async page=>{
   await go(page,"scrapbook");await choose("一日三餐");
   const voice=q(".scrap-voice .scrap-reply");
   assert.match(await voice.innerText(),/少切一点/);
+  assert.ok(await voice.evaluate(el=>{
+    const page=el.closest(".scrap-entry").parentElement.getBoundingClientRect(),box=el.getBoundingClientRect();
+    return box.top>=page.top-1&&box.bottom<=page.bottom+1;
+  }),"打开时能直接读到她的回话，不让同日的其他日常挤出屏幕");
   assert.equal(await q(".scrap-sticker").getAttribute("data-first"),"mio");
   await see("19-reply");
   await q(".scrap-echo").click();

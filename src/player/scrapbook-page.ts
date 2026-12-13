@@ -18,8 +18,10 @@ const weekday=(day:string)=>"星期"+"日一二三四五六"[new Date(day+"T00:0
 const important=(l:Leaf)=>l.items.some(i=>!i.quiet);
 function featured(l:Leaf){
   const pick=(fn:(i:Clipping)=>boolean)=>l.items.filter(fn).at(-1);
+  // A revisit carries the actual conversation, not a narrator line. It
+  // still deserves the cover ahead of a quiet errand on that same day.
   return pick(i=>!!i.art)??pick(i=>!!i.note?.myLine)??pick(i=>!!i.paper&&typeof i.paper==="string")
-    ??pick(i=>!i.quiet&&!!i.line)??pick(i=>!!i.line)??l.items.at(-1)!;
+    ??pick(i=>!i.quiet&&!!(i.line||i.revisit))??pick(i=>!!i.line)??l.items.at(-1)!;
 }
 
 // A small clipping of the real atlas at the recorded location, never a
