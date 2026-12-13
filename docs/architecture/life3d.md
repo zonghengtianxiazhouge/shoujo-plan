@@ -36,4 +36,4 @@ npm run pack:3d
 
 [游戏与动作录像、测试记录](../assets/life3d/validation.md) · [17 个场景逐项检查](../assets/life3d/scenes.md) · [行动覆盖与回退](../assets/life3d/coverage.md) · [帧率、载入和内存](../assets/life3d/performance.md)
 
-资产供项目内部非商业使用。圆眼版澪由项目所有者提供的 Tripo 全身和独立头部模型加工，沿用项目的生活动作和道具。[初版角色](https://github.com/zonghengtianxiazhouge/shoujo-plan/pull/25)的历史记录单独保留。动作、道具、视频银幕、纸物、招牌和商品包装为项目制作；没有使用第三方动作包、品牌图或商业影片，也没有分发字体文件。
+资产供项目内部非商业使用。角色来源于 [PR #25](https://github.com/zonghengtianxiazhouge/shoujo-plan/pull/25) 的用户 Tripo 模型，后续加工未改变原授权边界。动作、道具、视频银幕、纸物、招牌和商品包装为项目制作；没有使用第三方动作包、品牌图或商业影片，也没有分发字体文件。

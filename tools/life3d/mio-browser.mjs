@@ -14,10 +14,11 @@ for(const a of gltf.animations){
 }
 const face=gltf.meshes[gltf.nodes.find(n=>n.name==="Mio_Face").mesh];
 const names=face.extras.targetNames;
-assert.equal(new Set(names).size,30);
-for(const key of ["BlinkL","BlinkR","LookLeft","LookRight","LookDown","Smile","Sad","Tired",
-                 "Surprise","Upset","Shy","MouthA","MouthI","MouthU","MouthE","MouthO"])
-  assert(names.includes(key),key);
+assert.deepEqual([...names].sort(),["BlinkL","BlinkR","LookLeft","LookRight","LookUp","LookDown",
+  "Smile","Sad","Tired","Surprise","Upset","MouthA","MouthI","MouthU","MouthE","MouthO"].sort());
+const body=gltf.meshes[gltf.nodes.find(n=>n.name==="Mio_Mesh").mesh];
+assert.equal(body.name,"Mio_OriginalGeometry");
+assert.equal(gltf.accessors[body.primitives[0].attributes.POSITION].count,35771);
 
 await browserRun(async (page,base)=>{
   await page.goto(base+"cast.html");
@@ -36,8 +37,9 @@ await browserRun(async (page,base)=>{
   function check(s,alternate){
     const m=mio(s);
     assert.equal(m.mioOutfit,alternate?"pajamas":"uniform");
-    assert.deepEqual(m.defaultVisible,alternate?[]:["Mio_Uniform"]);
-    assert.deepEqual(m.alternateVisible,alternate?["Mio_Pajamas"]:[]);
+    assert.deepEqual(m.defaultVisible,alternate?[]:[body.name]);
+    assert.deepEqual(m.alternateVisible,alternate?["pajama_preserved_head_hair","pajama_top",
+      "pajama_trousers","pajama_slippers","pajama_buttons"]:[]);
     assert(s.actors.every(a=>a.ready&&a.canChange&&a.clip===s.clip));
     for(const a of s.actors)if(a.id!=="mio")assert.equal(a.outfit,"default");
   }
