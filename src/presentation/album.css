@@ -29,7 +29,10 @@
 }
 .album-stage header span {font:400 clamp(22px,2vw,34px) var(--mio-pen);margin-right:auto;letter-spacing:.07em}
 .album-stage button {min-height:42px;min-width:44px;font:inherit;color:inherit;text-shadow:inherit;letter-spacing:.08em;padding:4px}
-.album-stage button:hover {color:var(--album-cue)}
+/* The shell's usual ivory hover fill would erase light stage lettering. */
+dialog.album-stage button:enabled:hover {
+  background:transparent;color:var(--album-cue);text-decoration:underline;text-underline-offset:.32em
+}
 .album-stage button:focus-visible {outline:2px dashed currentColor;outline-offset:2px}
 .album-stage[data-clear] :is(.album-caption,header span) {visibility:hidden}
 .album-stage[data-clear] header {opacity:.3;background:none}

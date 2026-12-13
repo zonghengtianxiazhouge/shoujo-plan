@@ -126,6 +126,10 @@ await browserRun(async page=>{
     await q("button.scrap-photo").click();assert.equal(await stage.getAttribute("data-art"),art);
     await page.keyboard.press("ArrowRight");
     assert.match(await stage.locator(".album-caption p").textContent(),line);
+    if(art==="book-wait"){
+      const next=stage.locator(".album-next");await next.hover();
+      assert.equal(await next.evaluate(n=>getComputedStyle(n).backgroundColor),"rgba(0, 0, 0, 0)");
+    }
     await see(id+"-"+art);
     await page.keyboard.press("Escape");
   }
