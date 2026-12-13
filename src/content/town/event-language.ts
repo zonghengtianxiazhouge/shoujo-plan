@@ -173,6 +173,7 @@ for(const id of Object.keys(life.actions).filter(narratable)){
   }
 }
 export const activityWords=(tag:string)=>registry.get(tag);
+export const purchaseOffer=(action:string)=>life.actions[action]?.purchase;
 export const plannerActivities=new Map<string,string>();
 for(const [key,a] of Object.entries(planner.activities))
   for(const phase of ["accept","decline","done"])
