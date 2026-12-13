@@ -18,6 +18,13 @@ function picture(key:keyof typeof albumMedia){
 }
 
 export const playLabel=(art:Illustration)=>prints[art].button;
+// A printed index sticker, never a depiction of where the reply took place.
+export function conversationSticker(first:NonNullable<Clipping["revisit"]>){
+  const frame=element("span","scrap-sticker");
+  frame.dataset.first=first;
+  frame.append(picture("conversation"));
+  return frame;
+}
 export function print(art:Illustration){
   const frame=element("span","album-print");
   frame.dataset.art=art;

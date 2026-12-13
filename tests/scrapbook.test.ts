@@ -106,6 +106,39 @@ test("同一分钟的便签按落笔顺序，新的结果不抹掉最初的空�
   s.close();
 });
 
+test("隔天她先提昨晚的饭，我又问起前一顿：相同文字仍分得清纸页与哪次开口",async()=>{
+  const e=town.start(20261206,true),s=bindMioSession(e,town);
+  await s.advance(at(7,12,25)-e.nowMs);
+  await s.say("食材买来了吗？");
+  await s.say("给下次留张便签，写上「少切一点」吧。");
+  await s.say("有进展再跟我说吧。");
+  await s.advance(at(7,16,33)-e.nowMs);
+  const fork=town.restore(readManualSave(writeManualSave(e.snapshot()))),later=bindMioSession(fork,town);
+  await later.advance(at(8,18,30)-fork.nowMs);
+  const book=scrapbook(fork),meals=book.filter(l=>l.subject==="一日三餐");
+  const old=meals.flatMap(l=>l.items).filter(i=>i.line==="澪做了一顿饭。");
+  assert.equal(old.length,2);
+  const opening=Object.values(interactionView(fork).turns).find(t=>t.opening===old[1]!.id)!;
+  const spoken=meals.flatMap(l=>l.items).find(i=>i.revisit==="mio")!;
+  assert.equal(spoken.past?.id,old[1]!.id);
+  assert.equal(spoken.at,opening.reply!.at);
+  assert.equal(spoken.conversations[0]?.reply,opening.reply!.text);
+  assert.ok(!spoken.paper&&!spoken.art&&!spoken.point);
+  const then=meals.find(l=>l.key===spoken.past?.leaf)!;
+  assert.equal(then.day,"2026-12-07");
+  assert.doesNotMatch(JSON.stringify(then.items),/上回说好要告诉你的/);
+  for(const words of ["这顿呢？","那天做的是什么？"])await later.say(words,old[0]!.point);
+  const today=scrapbook(fork).find(l=>l.subject==="一日三餐"&&l.day==="2026-12-08")!;
+  const again=today.items.filter(i=>i.revisit);
+  assert.deepEqual(again.map(i=>[i.revisit,i.past?.id,i.conversations.length]),[
+    ["mio",old[1]!.id,1],["player",old[0]!.id,2],
+  ]);
+  assert.equal(again[1]!.conversations.at(-1)?.reply,latestTurn(fork).reply!.text);
+  assert.deepEqual(scrapbook(town.restore(readManualSave(writeManualSave(fork.snapshot())))),scrapbook(fork));
+  assert.ok(!scrapbook(e).some(l=>l.items.some(i=>i.revisit)));
+  s.close();later.close();
+});
+
 test("先留饭钱、买回家、夹了书签是三种不同的记忆；平常看书不会多一条谜面",async()=>{
   const e=town.start(20261206,true),s=bindMioSession(e,town);
   const book=(game:typeof e)=>scrapbook(game).filter(l=>l.subject==="推理小说").flatMap(l=>l.items).filter(i=>i.art);

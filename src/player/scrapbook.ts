@@ -19,6 +19,7 @@ export type Illustration = "after-school"|"in-class"|"book-bought"|"book-wait"|"
 export type Clipping = {
   id:string; at:number; title:string; line:string; site?:string; place?:string;
   paper?:Paper|Arrangement; note?:Slip; art?:Illustration;
+  revisit?:"mio"|"player";
   past?:{leaf:string; id?:string; at:number; text:string; speaker:"你"|"当时"};
   conversations:Recollection[]; point?:string; quiet:boolean;
 };
@@ -63,6 +64,7 @@ const titles:Record<string,string>={
   "friend-heard":"坐下来聊了聊","friend-returned":"公园里见面","shared-notes":"两本笔记",
   "book-window":"去书店的路上","book-wait":"这次先不买了","book-bought":"把书买回来了",
   "book-opened":"读了一会儿","book-marked":"夹在书里的便签","book-gift":"同学递来的小说",
+  "book-hint":"问号下多了一行","book-answer":"折起来的书签",
   "study-outline":"题目旁的记号","study-interrupted":"没写完的练习","study-help":"跟着老师补课",
   "study-retried":"自己再算一次","study-independent":"跟上了课堂","study-tutor-return":"用上了老师讲的那几步",
   "exam-notice":"下周要测验","exam-finished":"交卷了","teacher-notice":"上午停课",
@@ -187,15 +189,26 @@ export function scrapbook(engine:SimulationEngine):Leaf[]{
     leaf.items.push(item);join(parent.leaf,leaf);
     memos.set(t.id,item);
   }
+  const revisits=new Map<string,Clipping>();
   for(const t of Object.values(state.turns)){
     const ref=reference(t),source=ref&&byFact.get(ref);
     if(!source||t.actor!=="lead"||!t.reply||t.reply.at>engine.nowMs||t.at<source.item.at)continue;
     const at=t.reply.at,leaf=page(source.leaf.subject,at);
     let item=memos.get(t.id)??source.item;
     if(dayOf(item.at)!==leaf.day){
-      // Do not paste tomorrow's answer onto today's page.
-      item={id:t.id,at,title:"又说起了这件事",line:"",conversations:[],quiet:false};
-      leaf.items.push(item);join(source.leaf,leaf);
+      // Keep the later conversation on the day it arrived. A return
+      // link points to one specific receipt, not just its subject or day.
+      const key=leaf.day+"/"+source.item.id;
+      const earlier=revisits.get(key);
+      if(earlier)item=earlier;
+      else{
+        const first=t.input===null;
+        item={id:t.id,at,title:first?"澪先开了口":"我又提了一句",line:"",conversations:[],quiet:false,
+          revisit:first?"mio":"player",
+          past:{leaf:source.leaf.key,at:source.item.at,text:source.item.line,speaker:"当时",
+            ...(source.item.point?{id:source.item.point}:{})}};
+        revisits.set(key,item);leaf.items.push(item);join(source.leaf,leaf);
+      }
     }
     item.quiet=false;
     item.conversations.push({at,question:t.input,reply:t.reply.text});

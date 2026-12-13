@@ -133,6 +133,27 @@ await browserRun(async page=>{
     await see(id+"-"+art);
     await page.keyboard.press("Escape");
   }
+  const supper=town.restore(readManualSave(await file(19))),later=bindMioSession(supper,town);
+  await later.advance(at(8,18,30)-supper.nowMs);later.close();
+  await loadFile(page,writeManualSave(supper.snapshot()));
+  await go(page,"scrapbook");await choose("一日三餐");
+  const voice=q(".scrap-voice .scrap-reply");
+  assert.match(await voice.innerText(),/少切一点/);
+  assert.equal(await q(".scrap-sticker").getAttribute("data-first"),"mio");
+  await see("19-reply");
+  await q(".scrap-echo").click();
+  assert.match(await current.innerText(),/12月7日[\s\S]*少切一点/);
+  await q(".scrap-page footer button").last().click();
+  await q(".scrap-ask").filter({hasText:"接着聊"}).click();
+  await q("#talk-subject").filter({hasText:/12月7日.*做了一顿饭/}).waitFor();
+  assert.equal(await q("#words").inputValue(),"");
+  await open(15);await go(page,"scrapbook");await choose("推理小说");
+  await q(".scrap-timeline button").filter({hasText:"12.10"}).click();
+  assert.equal(await q(".scrap-sticker").getAttribute("data-first"),"player");
+  assert.match(await current.locator(".scrap-question").innerText(),/交换.*笔记/);
+  await see("15-reply");
+  await page.setViewportSize({width:390,height:844});await see("15-reply-narrow");
+  await page.setViewportSize({width:1280,height:720});
   const mystery=await file(21);
   await loadFile(page,mystery);await go(page,"scrapbook");await choose("推理小说");
   await current.locator(".scrap-other-art").click();

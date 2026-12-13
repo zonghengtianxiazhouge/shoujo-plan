@@ -1,6 +1,6 @@
 import type { PlayerRuntime } from "./runtime.ts";
 import { bookmark, promises, type Clipping, type Leaf } from "./scrapbook.ts";
-import { playLabel, print } from "./album.ts";
+import { conversationSticker, playLabel, print } from "./album.ts";
 import { dateLabel, dayLabel, element, pageSection, timeLabel } from "./reading-elements.ts";
 import { paperDetail } from "./episode-paper.ts";
 import { icon } from "./icons.ts";
@@ -117,7 +117,7 @@ export function createScrapbook(world:PlayerRuntime,play:(item:Clipping)=>void,a
         choose(dest?byKey.get(dest.leaf):leaf,id);
         const entry=[...body.querySelectorAll<HTMLElement>(".scrap-entry")].find(n=>n.dataset.entry===id);
         if(!dest&&!r.memo){
-          const talk=entry?.querySelector("details");
+          const talk=entry?.querySelector<HTMLDetailsElement>(".scrap-talk");
           if(talk)talk.open=true;
         }
         entry?.focus({preventScroll:true});
@@ -130,6 +130,10 @@ export function createScrapbook(world:PlayerRuntime,play:(item:Clipping)=>void,a
   }
 
   function photo(l:Leaf,item:Clipping){
+    if(item.revisit){
+      visual.replaceChildren(conversationSticker(item.revisit));
+      return;
+    }
     const label=element("span","scrap-place",compact(l.day)+"　"+(item.place??"小镇"));
     if(item.art){
       const open=button("",()=>play(item),"scrap-photo");
@@ -152,6 +156,13 @@ export function createScrapbook(world:PlayerRuntime,play:(item:Clipping)=>void,a
     entry.dataset.entry=item.id;entry.tabIndex=-1;
     if(!single)entry.append(element("time","",timeLabel(item.at)));
     if(item.line)entry.append(element("p","scrap-line",item.line));
+    const first=item.revisit&&item.conversations[0];
+    if(first){
+      const quote=element("blockquote","scrap-voice");
+      if(first.question)quote.append(element("p","scrap-question","你　"+first.question));
+      quote.append(element("p","scrap-reply","澪　"+first.reply));
+      entry.append(quote);
+    }
     for(const paper of [item.paper,item.note])if(paper){
       const prop=paperDetail();prop.show(paper);entry.append(prop.node);
     }
@@ -164,11 +175,12 @@ export function createScrapbook(world:PlayerRuntime,play:(item:Clipping)=>void,a
     }
     const end=element("div","scrap-entry-foot");
     if(item.art&&item!==cover)end.append(button(playLabel(item.art)+"　↗",()=>play(item),"scrap-other-art"));
-    if(item.conversations.length){
+    const more=first?item.conversations.slice(1):item.conversations;
+    if(more.length){
       const history=element("details","scrap-talk");
-      const label=item.conversations.length>1?"翻看当时的对话":"翻看澪当时的话";
+      const label=first?"再往下读":more.length>1||more[0]?.question?"翻看当时的对话":"翻看澪当时的话";
       history.append(element("summary","",label));
-      for(const t of item.conversations){
+      for(const t of more){
         const reply=element("blockquote");
         reply.append(element("time","",timeLabel(t.at)));
         if(t.question)reply.append(element("p","scrap-question","你　"+t.question));
@@ -177,12 +189,15 @@ export function createScrapbook(world:PlayerRuntime,play:(item:Clipping)=>void,a
       }
       end.append(history);
     }
-    const id=item.point;
-    if(id&&!world.ended){
+    const point=item.revisit?past:{id:item.point,text:item.line,at:item.at};
+    const id=point?.id;
+    if(point&&id&&!world.ended){
       const draft=hasDraft();
-      const talk=button(draft?"接着写草稿":"问问澪",()=>ask({id,line:dayLabel(item.at)+"　"+item.line}),"scrap-ask");
+      const text=point.text;
+      const verb=item.revisit?"接着聊":"问问澪";
+      const talk=button(draft?"接着写草稿":verb,()=>ask({id,line:dayLabel(point.at)+"　"+text}),"scrap-ask");
       talk.insertAdjacentHTML("afterbegin",icon("speech"));
-      if(!draft)talk.setAttribute("aria-label","问问澪："+item.line);
+      if(!draft)talk.setAttribute("aria-label",verb+"："+text);
       talk.title=draft?"先写完刚才的话，再换话题":"回到观察，和她聊这件事";end.append(talk);
     }
     if(end.childElementCount)entry.append(end);
@@ -207,21 +222,23 @@ export function createScrapbook(world:PlayerRuntime,play:(item:Clipping)=>void,a
       if(l===leaf)line.setAttribute("aria-current","true");
       return line;
     }));
-    list.scrollTop=offset;
-    const marked=list.children[position] as HTMLElement;
-    if(marked.offsetTop<list.scrollTop||marked.offsetTop+marked.offsetHeight>list.scrollTop+list.clientHeight)
-      list.scrollTop=Math.max(0,marked.offsetTop-(list.clientHeight-marked.offsetHeight)/2);
     title.textContent=byDay?leaf.subject:dateLabel(leaf.day);
     const single=leaf.items.length===1;
     stamp.textContent=weekday(leaf.day)+(single?"　·　"+timeLabel(leaf.items[0]!.at):"");
     count.textContent=(position+1)+"　/　"+sequence.length;
     prev.disabled=position===0;next.disabled=position===sequence.length-1;
     const id=JSON.stringify([leaf,world.ended,hasDraft(),target]);
+    const focus=leaf.items.find(i=>i.id===target)??featured(leaf);
+    const cover=focus.art||focus.revisit?focus:featured(leaf);
+    if(signature!==id||jump)photo(leaf,cover);
+    // The picture takes a different amount of space than a sticker.
+    // Measure the date index only after its cover has been installed.
+    list.scrollTop=offset;
+    const marked=list.children[position] as HTMLElement;
+    if(marked.offsetTop<list.scrollTop||marked.offsetTop+marked.offsetHeight>list.scrollTop+list.clientHeight)
+      list.scrollTop=Math.max(0,marked.offsetTop-(list.clientHeight-marked.offsetHeight)/2);
     if(signature===id&&!jump)return;
     signature=id;
-    const focus=leaf.items.find(i=>i.id===target)??featured(leaf);
-    const cover=focus.art?focus:featured(leaf);
-    photo(leaf,cover);
     const keep=old?.key===key&&!jump;
     const scroll=keep?body.scrollTop:0;
     const opened=keep?[...body.querySelectorAll("details")].map(d=>d.open):[];
@@ -232,7 +249,8 @@ export function createScrapbook(world:PlayerRuntime,play:(item:Clipping)=>void,a
       for(const target of keys){
         const other=byKey.get(target);
         if(!other||leaf.items.some(i=>!i.note&&i.past?.leaf===target))continue;
-        const label=other.subject===leaf.subject?featured(other).title:other.subject;
+        const title=featured(other).title;
+        const label=other.subject===leaf.subject||title.includes(other.subject)?title:other.subject+"　"+title;
         links.append(button(prefix+"　"+dateLabel(other.day)+" · "+label,()=>choose(other)));
       }
     };

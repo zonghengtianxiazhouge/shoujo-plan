@@ -13,4 +13,5 @@ export const albumMedia={
   retake:contentAsset("cg","mio-covers-solution.png"),
   lunch:contentAsset("cg","across-from-chinatsu.png"),
   library:contentAsset("cg","pages-with-shiori.png"),
+  conversation:contentAsset("portraits","mio-conversation.png"),
 };
