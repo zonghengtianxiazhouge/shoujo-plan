@@ -2,40 +2,13 @@ import { DAY_MS } from "../../core/clock.ts";
 import type { InteractionState, Turn } from "../../interaction/types.ts";
 import { speechInput } from "../../model/speech-scope.ts";
 import { dateText, reference, type Experience } from "./experiences.ts";
-import { activityName, bought, labelFor, placeName, usesResult, wording } from "./event-language.ts";
+import { activityName, bought, placeName, usesResult, wording } from "./event-language.ts";
+import { acquiring, activityQuestion, activitySource, askingPlace, askingTime, namedAction, stopping, wrongDay } from "./event-occasion.ts";
 import { quotedNote } from "./notebook.ts";
 import type { Thread } from "./moments.ts";
 import { asksPuzzle, isBookmark, nextPage } from "./bookmark.ts";
 import { namesResult } from "./return-word.ts";
 import { askForReceipt, paymentQuestion, purchaseFor } from "./payment.ts";
-
-// A precise object in a question ("牛奶", "阳台") is more useful than
-// the broader subject. Only choose among activities she actually knows.
-const cues:[RegExp,string[]][]=[
-  [/牛奶|草莓奶/,["milk","drink-milk"]],[/布丁/,["pudding","eat-pudding"]],
-  [/电影|影院|影票/,["buy-ticket","movie"]],[/咖啡|饮料/,["buy-coffee","sit-cafe"]],
-  [/洗漱用品|香皂|肥皂/,["restock-soap"]],
-  [/洗碗|餐具|烧水|杯子/,["cups"]],[/晾|晒衣|衣服/,["laundry"]],
-  [/收拾|房间|整理桌|书桌/,["tidy"]],[/阳台|天色/,["balcony-view"]],
-  [/家门口|街道|街上|散步/,["street-walk"]],[/天台|吹风/,["rooftop"]],
-  [/长椅|公园.{0,4}坐/,["park-bench"]],[/操场/,["track"]],
-  [/公园.{0,6}跑/,["park-run"]],[/旧便[笺签]|柜子/,["store-note","read-note"]],
-  [/校门|公告|通知栏/,["school-board"]],[/明天的课|预习/,["prepare"]],
-  [/晨读|早读/,["morning-reading"]],[/上午的?课/,["morning-class"]],[/下午的?课/,["afternoon-class"]],
-  [/买(?:来|到|回|回来的?|的|了)?菜|刚买的.{0,12}(?:做|煮).{0,4}饭|食材|超市/,["fresh","staples"]],[/便当|便利店/,["buy-bento","eat-bento"]],
-  [/煮饭|做饭|做的饭|开火|做了饭|做过饭/,["cook","cook-fresh","eat-home"]],
-  [/电话|家里人/,["family-call"]],[/看书架|挑书|逛书店/,["browse-books"]],
-];
-const acquiring=(w:string)=>/买|结账|付款/.test(w)&&!/后来|之后|然后|用上|读到|做了|煮了|吃完|喝完|看完|再看|在看|读完|说好/.test(w);
-const stopping=(w:string)=>/中途|半路|到一半|停(?:笔|手|下)|被打断/.test(w);
-const namedAction=(rows:Experience[],words:string)=>{
-  const match=cues.find(([cue])=>cue.test(words));
-  const hits=rows.filter(r=>r.action&&(match?match[1].includes(r.action):
-    [labelFor(r.action),activityName(r.action)].some(w=>w&&words.includes(w))));
-  if(stopping(words))return hits.filter(r=>r.phase==="stopped").at(-1)??hits.at(-1);
-  if(acquiring(words))return hits.filter(r=>bought(r.action!)).at(-1)??hits.at(-1);
-  return hits.at(-1);
-};
 
 // A meal is not the same as an invitation to sit together. A quiet repeat
 // can be in her ordinary action memories without a second story event.
@@ -66,9 +39,6 @@ export function recentMeal(s:InteractionState,t:Turn){
   return {own:where+"我记得是"+clock+"，"+line,daysAgo:Math.floor(t.at/DAY_MS)-day};
 }
 
-const askingTime=(w:string)=>/几点|几号|哪天|哪一天|什么时候|什么时间/.test(w);
-const askingPlace=(w:string)=>/在哪里|在哪儿|什么地方|是在哪|在哪[做吃喝买读看写画听跑停完]/.test(w)&&
-  !/写在|夹在|放在|藏在|卡在|约|见面|碰头|住在/.test(w);
 // This is the place and end (or interruption) of a witnessed activity,
 // not the scheduled start, her current location or another person's plans.
 export function occasion(s:InteractionState,t:Turn,r:Experience){
@@ -85,6 +55,7 @@ export function occasion(s:InteractionState,t:Turn,r:Experience){
     return;
   }
   if(!askingTime(w)&&!askingPlace(w))return;
+  if(wrongDay(w,t.at,f.at))return {happened:null};
   const where=f.place&&placeName(f.place);
   return {happened:{when:dateText(f.at),...(where?{where}:{})}};
 }
@@ -177,6 +148,8 @@ export function focus(rows:Experience[],state:InteractionState,t:Turn) {
   }
   if(payment)return purchaseFor(rows,payment,t.at,referenceId);
   if(askForReceipt(words))return purchaseFor(rows,words,t.at,referenceId);
+  const activity=activityQuestion(t,state,previous);
+  if(activity)return activitySource(rows,activity);
   const pastDay=/昨天|昨晚|前天/.test(words);
   if(!checkingTime(words)&&(pastDay||(askingTime(words)||askingPlace(words))&&
     /刚才|那天|上次|那回|那会儿|当时|完的|做完|画完|读完|停下|吃完|喝完|买的|买到|结束/.test(words))){

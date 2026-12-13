@@ -8,6 +8,7 @@ import { lifeActor, storyLifeCommand } from "../../life/runtime.ts";
 import { weekEnvelope } from "./stock.ts";
 import { askForReceipt, comparing, paymentAt, paymentQuestion, purchaseFor, receiptMatches } from "./payment.ts";
 import { factById } from "./event-flow.ts";
+import { activityAt, activityQuestion } from "./event-occasion.ts";
 import { askingBack, continuation, current, focus, guessed, occasion, previousTurn, recallingWords, recentMeal } from "./event-references.ts";
 import { speechInput } from "../../model/speech-scope.ts";
 import type { Evidence } from "../../model/language.ts";
@@ -91,7 +92,8 @@ function subjects(read:AttributeReader,state:InteractionState,t:Turn){
     if(key)result.set(key,r);
   };
   if(hit)add(hit);
-  if(t.pointedAt||paymentQuestion(t,previousTurn(state,t)))return result;
+  const prior=previousTurn(state,t);
+  if(t.pointedAt||paymentQuestion(t,prior)||activityQuestion(t,state,prior))return result;
   for(let i=rows.length-1;i>=0&&result.size<4;i--){
     const r=rows[i]!;
     if(r.weight>=3&&t.at-r.fact.at<5*DAY_MS)add(r);
@@ -203,7 +205,15 @@ export const townScenes:NonNullable<InteractionOptions["scenes"]>={
       if(!match||subject&&subject.fact.id!==match.fact.id||!supportsIdea(idea.key,idea.quote,t.input))return;
       return {fact:match.fact.id,idea:idea.key};
     }
-    const hit=subject??focus(lived(ctx.getAttribute,t.at),state,t);
+    const rows=lived(ctx.getAttribute,t.at);
+    const hit=subject??focus(rows,state,t);
+    if(hit&&!hit.date&&linkedStories(ctx.getAttribute)&&!t.pointedAt){
+      // A topic offered for understanding isn't proof that the requested
+      // occurrence exists. Don't file an unanswered date on an older page.
+      const prior=previousTurn(state,t);
+      const query=!paymentQuestion(t,prior)&&!recallingWords(heardDialogue(t,ctx.nowMs))&&activityQuestion(t,state,prior);
+      if(query&&!activityAt(ctx.historyBetween,rows,hit,query,t.at))return;
+    }
     if(hit)return {fact:hit.fact.id};
   },
   view(read,t,at,evidence,recent,history){
@@ -214,6 +224,14 @@ export const townScenes:NonNullable<InteractionOptions["scenes"]>={
       &&paymentQuestion(t,prior);
     const noPayment={episode:{payment:null,own:"这笔钱我说不准。",daysAgo:0},evidence:[],recent:[]};
     if(payment&&!link)return noPayment;
+    const query=!payment&&!link?.idea&&linkedStories(read)&&!recallingWords(heardDialogue(t,at))&&activityQuestion(t,state,prior);
+    if(query){
+      const rows=lived(read,t.at),source=rows.find(r=>r.fact.id===link?.fact);
+      if(!source?.date){
+        const answer=source&&history?activityAt(history,rows,source,query,at):undefined;
+        return {episode:answer??{happened:null,own:"那次我记不清了。",daysAgo:0},evidence:[],recent:[]};
+      }
+    }
     if(!link&&!t.pointedAt&&t.actor==="lead"&&linkedStories(read)){
       const meal=recentMeal(state,t);
       if(meal)return {episode:meal};

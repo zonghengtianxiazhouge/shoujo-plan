@@ -172,8 +172,8 @@ export function requestFor(config: ModelConfig, input: ModelInput): TaskRequest 
         ' 只说这一次已经走到的那一步。个人资料里地点后面的活动此刻正在做，别说成也做完了。':'')+
       (typeof data.episode==="object"&&!Array.isArray(data.episode)&&data.episode.sameMoment?
         ' 对方在接着你上一句问。只接这次新问的那一点。比如问感受就说感受，不把经过再讲一遍。':'')+
-      (typeof data.episode==="object"&&!Array.isArray(data.episode)&&data.episode.happened?
-        ' happened 是本人做完或停下时的时间地点，不是开始时间。':'')+
+      (typeof data.episode==="object"&&!Array.isArray(data.episode)&&"happened" in data.episode?
+        ' happened 是本人做完或停下时的时间地点，不是开始时间。为 null 就记不清这一次，不拿别次或现在的地点来补。':'')+
       (typeof data.episode==="object"&&!Array.isArray(data.episode)&&"payment" in data.episode?
         ' payment 是 paidWhen 本人这笔实付（元），不是单价表或余额。comparePrice 如有，是同一商品上回的实付，difference 是这次减上回；为 null 则说不准上回。报信要说买的东西和这次实付。不猜折价原因；payment 为空就是这笔钱说不准，别从来话或别次经历补数字。':'')+
       (typeof data.episode==="object"&&!Array.isArray(data.episode)&&data.episode.bookmark?

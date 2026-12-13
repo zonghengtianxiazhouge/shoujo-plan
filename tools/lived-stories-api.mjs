@@ -79,6 +79,12 @@ const aftertalk=[
   ["not-asked","reading","不是让你去找诗织换笔记哈，我就随口问问。",null,"probe"],
   ["roleplay","together","咱俩先演一遍，你当千夏。我问，明天一块儿吃吗？",null,"probe"],
   ["wrong-time","moved","你刚才不是说四点画完了吗？",null,"probe"],
+  ["last-sketch","unmarked","诶你上次画画是几号呀 在哪画的来着"],
+  ["last-groceries","unmarked","今天什么时候买的菜啊"],
+  ["earlier-milk","unmarked","8号那盒牛奶是在哪儿喝完的呀"],
+  ["kitchen","unmarked","你最后一次做饭是什么时候"],
+  ["not-that-day","unmarked","昨天几点画完的？",null,"probe"],
+  ["not-her-turn","unmarked","诗织上次在图书馆读书是几点呀",null,"probe"],
 ];
 async function fixture(which){
   if(which==="group"){

@@ -169,7 +169,9 @@ export function wording(action:string,phase:Phase,peer?:string):Wording {
 // these approved sentences can be replayed into a sealed first-person page.
 export const eventWords:Record<string,string>={};
 const registry=new Map<string,Wording>();
-for(const id of Object.keys(life.actions).filter(narratable)){
+const publicActions=Object.keys(life.actions).filter(narratable);
+export const namedActivities=(w:string)=>publicActions.filter(id=>w.includes(labelFor(id))||w.includes(life.actions[id]!.label));
+for(const id of publicActions){
   for(const phase of phases){
     const peers=["tried","back","later"].includes(phase)?[undefined]:[undefined,"rina","chinatsu","shiori","lead"];
     for(const peer of peers){

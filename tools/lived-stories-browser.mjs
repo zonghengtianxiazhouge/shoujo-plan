@@ -363,6 +363,16 @@ await browserRun(async(page,base)=>{
     await load(27);await say("诶这回的草莓牛奶 和上次差多少钱来着","多花了 1 块");
     await loadFile(page,paid);await go(page,"observe");
     await say("这盒草莓牛奶多少钱呀？","5 块");
+    await load(15);await say("你上次画画是几号呀？","12月8日 18:41");
+    await say("那在哪画的？","教室");
+    const recalled=await manualSave(page);
+    await load(27);await say("上次画画是几号呀？","今天 16:04");
+    await loadFile(page,recalled);await go(page,"observe");
+    await say("再往前一次呢？","12月7日 19:34");
+    await shot("39-before-that");
+    await say("昨天几点画完的？","记不清");
+    await say("今天什么时候买的菜？","10:11");
+    await say("再往前一次呢？","09:18");
     console.log("Verified 01–19 and 22–27: live conversations, changed plans, evolving notes, two-person shots, diary, folded bookmark, personal receipts and the wait for another purchase.");
   }catch(e){
     console.error(await q("body").innerText().then(s=>s.slice(0,430)));

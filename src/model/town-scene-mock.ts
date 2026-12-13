@@ -150,17 +150,19 @@ export function localSceneVoice(data:ModelInput["data"]){
     if(item==="草莓牛奶")return speaks("那盒草莓牛奶，我买的时候是 "+money+"。");
     return speaks(item+"？那次花了 "+money+"。");
   }
-  const {happened,afterCooking}=data.episode as {happened?:{when:string;where?:string};afterCooking?:{when:string;own:string}};
+  const {happened,afterCooking}=data.episode as {happened?:{when:string;where?:string}|null;afterCooking?:{when:string;own:string}};
+  if(happened===null)return speaks("唔，那次我记不清了。");
   if(afterCooking)return speaks("嗯，"+afterCooking.own+"那时是 "+afterCooking.when+"。");
   if(happened){
     const where=happened.where==="澪的公寓"?"家":happened.where;
-    const place=where?"在"+where+"。":"";
+    const place=where?"在"+where:"";
     const begin=/开始|几点去|几点到/.test(input)?"几点开始的我没记。":"";
-    const end=stage==="stopped"?"停下来":activity==="画画"?"放下笔":activity==="读小说"?"合上书":
-      activity?.startsWith("买")?"付完钱":activity?.startsWith("喝")?"喝完":activity?.startsWith("吃")?"吃完":"忙完";
-    const when=daysAgo===0?happened.when.slice(-5):daysAgo===1?"昨天 "+happened.when.slice(-5):happened.when;
-    if(!/几点|几号|哪天|哪一天|什么时候|什么时间/.test(input)&&place)return speaks(place);
-    return speaks(begin+place+end+"的时候是 "+when+"。");
+    const end=stage==="stopped"?"停下来的":activity==="画画"?"放下的笔":activity==="读小说"?"合上的书":
+      activity==="做饭"?"关的火":activity?.includes("买")?"结的账":activity?.startsWith("喝")?"喝完的":activity?.startsWith("吃")?"吃完的":"忙完的";
+    const when=daysAgo===0?"今天 "+happened.when.slice(-5):daysAgo===1?"昨天 "+happened.when.slice(-5):happened.when;
+    if(/在哪|哪儿|什么地方/.test(input)&&!/几点|几号|哪天|哪一天|什么时候|什么时间/.test(input)&&place)return speaks(place+"。");
+    const back=/再往前|前一次|再上一次/.test(input)?"再往前那回":"";
+    return speaks(begin+back+(place?place+"，":"")+when+" "+end+"。");
   }
   if(date&&whenAsked(input)){
     if(date.previous&&checkingTime(input))
