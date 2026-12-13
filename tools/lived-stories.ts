@@ -6,6 +6,7 @@ import { readManualSave,writeManualSave } from "../src/storage/schemas.ts";
 import { at,latestTurn,moment,playUntil,suggestion,town } from "../tests/fixtures/lived-stories.ts";
 import { diaryPapers,publicBeats } from "../src/player/town-moments.ts";
 import { bookmarkPages } from "../tests/fixtures/bookmark.ts";
+import { aftertalkFixture } from "../tests/fixtures/aftertalk.ts";
 
 const target="dist/lived-stories";
 await mkdir(target,{recursive:true});
@@ -158,3 +159,5 @@ async function save(e:SimulationEngine,name:string) {
 }
 // Numbers 20–21 are the scrapbook's separate gallery entries.
 for await(const page of bookmarkPages())await save(town.restore(page.snapshot),page.name);
+await save(town.restore(await aftertalkFixture("beforeSecond")),"26 那一盒还是四块吗（结账前）");
+await save(town.restore(await aftertalkFixture("heardPrice")),"27 又一张草莓牛奶的小票");

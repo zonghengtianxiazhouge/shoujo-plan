@@ -265,8 +265,11 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
       ? !scene.querySelector("#life-canvas[data-inventory][data-actor-inventory]")
       : shownCue===offeredCue.timelineId+":"+offeredCue.factId);
     if(offeredCue)setText(sceneCue,offeredCue.kind==="focus"?"靠近看":"观看这一幕");
-    const line=world.sceneLine(view,active==="observe"&&!hudHidden&&!privateShot&&!document.hidden&&
-      !root.querySelector("dialog[open]")&&!world.returnReview&&!experience?.active()&&el("reply-preview").hidden&&!world.ended);
+    // A reply occupies the caption space, not the view. Keep witnessing
+    // changes behind it without restarting the real-time caption window.
+    const witnessed=world.sceneLine(view,active==="observe"&&!hudHidden&&!privateShot&&!document.hidden&&
+      !root.querySelector("dialog[open]")&&!world.returnReview&&!experience?.active()&&!world.ended);
+    const line=el("reply-preview").hidden?witnessed:undefined;
     const container=scene.hasAttribute("data-3d")?root:el("prose").parentElement!;
     if(episode.parentElement!==container||detail.node.parentElement!==container)container.append(episode,detail.node);
     episode.hidden=!line||chatOpen&&conversation.pointing;

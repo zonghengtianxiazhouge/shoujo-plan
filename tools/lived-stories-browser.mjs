@@ -353,7 +353,17 @@ await browserRun(async(page,base)=>{
     await say("不是五块吗？","收的是 4 块");
     await shot("37-checkout");
     await say("诗织买的牛奶也是四块吗？","不知道");
-    console.log("Verified 01–19 and 22–25: live conversations, changed plans, evolving notes, two-person shots, diary, folded bookmark and personal receipts.");
+    await load(26);await say("牛奶又买了吗？","还没呢");
+    await go(page,"observe");await see("买了盒草莓牛奶");
+    assert.ok(await q("#reply-preview").isHidden());
+    await say("上回说买牛奶就告诉我的，怎么样啦？","多花了 1 块");
+    await shot("38-second-slip");
+    const paid=await manualSave(page);
+    await load(26);await say("上次那盒牛奶花了多少钱？","4 块");
+    await load(27);await say("诶这回的草莓牛奶 和上次差多少钱来着","多花了 1 块");
+    await loadFile(page,paid);await go(page,"observe");
+    await say("这盒草莓牛奶多少钱呀？","5 块");
+    console.log("Verified 01–19 and 22–27: live conversations, changed plans, evolving notes, two-person shots, diary, folded bookmark, personal receipts and the wait for another purchase.");
   }catch(e){
     console.error(await q("body").innerText().then(s=>s.slice(0,430)));
     await shot("failure");throw e;

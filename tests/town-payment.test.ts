@@ -2,8 +2,11 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { bindMioSession } from "../src/app/mio-session.ts";
 import { townInteractionMock } from "../src/model/town-mock.ts";
+import { experiences } from "../src/content/town/experiences.ts";
+import { interactionView } from "../src/interaction/state.ts";
+import { storyView } from "../src/story/runtime.ts";
 import { readManualSave, writeManualSave } from "../src/storage/schemas.ts";
-import { aftertalkFixture } from "./fixtures/aftertalk.ts";
+import { aftertalkFixture,milkReport } from "./fixtures/aftertalk.ts";
 import { at,latestTurn,moment,town } from "./fixtures/lived-stories.ts";
 
 async function checkout(which:string){
@@ -104,4 +107,84 @@ test("标价、预留饭钱、没买的书都不是实付",async()=>{
   await s.say("这本花了多少钱？");
   assert.match(latestTurn(e).reply!.text,/标的是 35 元.*没买/);
   s.close();
+});
+
+test("没特意等她报信也能区分最近两次，按问到的日期截止，不拿最早那笔覆盖昨天",async()=>{
+  const {e,s,ask}=await checkout("unmarked");
+  const milk=()=>experiences(storyView(e),e.nowMs).filter(r=>r.action==="milk");
+  assert.equal(milk().length,1);
+  const now=await ask("这回草莓牛奶是多少钱呀？");
+  assert.equal(now.episode.paidWhen,"12月12日 13:55");
+  assert.equal(now.episode.daysAgo,0);
+  assert.match(now.answer,/5 块/);
+  const then=await ask("那上一次呢？");
+  assert.deepEqual(then.episode.comparePrice,{when:"12月8日 13:10",paid:4,difference:1});
+  assert.match(then.answer,/4 块.*5 块.*多花了 1 块/);
+  assert.match((await ask("诶这回的草莓牛奶 和上次差多少钱来着")).answer,/多花了 1 块/);
+  assert.match((await ask("买菜跟上次差多少钱？")).answer,/都是 7 块/);
+  const lower=await ask("前天买的菜比上回便宜了吗？");
+  assert.deepEqual(lower.episode.comparePrice,{when:"12月9日 18:01",paid:6,difference:-1});
+  assert.match(lower.answer,/少花了 1 块/);
+  for(const w of ["昨天牛奶花了几块？","昨天买新鲜食材花了多少钱？","诗织买牛奶比上次贵了吗？"]){
+    const x=await ask(w);assert.equal(x.episode.payment,null);assert.ok(!x.episode.comparePrice);
+  }
+  assert.equal(milk().length,1);
+  s.close();
+});
+
+test("问下回小票不是催她去买。不能许下降价、别人买、别的东西或不必要的条件",async()=>{
+  const {e,s,ask}=await checkout("ordinary");
+  const one=await ask("买草莓牛奶跟上次差了多少钱啊");
+  assert.equal(one.episode.comparePrice,null);assert.match(one.answer,/就这一张/);
+  for(const w of ["下次只要草莓牛奶降价才告诉我。","下回买牛奶低于三块才告诉我。","下次再买的时候不用告诉我价格。",
+    "下回你买冰淇淋，告诉我多少钱。","下回诗织买牛奶，记得告诉我花了多少钱。"]){
+    await ask(w);
+    assert.ok(!latestTurn(e).reply!.takeIdea&&!moment(e,"episode-follow"));
+  }
+  await ask("这盒草莓牛奶多少钱？");
+  await ask("下回再买的时候，记得告诉我花了多少钱。");
+  assert.equal(latestTurn(e).reply!.takeIdea,true);
+  const plan=moment(e,"episode-follow")!;
+  assert.deepEqual(plan.data,{action:"milk",turn:latestTurn(e).id,until:"finish"});
+  assert.equal(storyView(e).active["episode-"+plan.id],undefined);
+  assert.equal(town.restore(readManualSave(writeManualSave(e.snapshot()))).nowMs,e.nowMs);
+  s.close();
+});
+
+test("上次答应的是再买一盒的实付，走到店里、喝完或买菜都不算。读回后她自己来报信，两个分支不串",async()=>{
+  const {e,s,ask}=await checkout("beforeSecond");
+  const plan=moment(e,"episode-follow")!;
+  const old=readManualSave(writeManualSave(e.snapshot()));
+  const waiting=experiences(storyView(e),e.nowMs).find(r=>r.waiting===plan.id)!;
+  assert.equal(waiting.action,"milk");
+  assert.equal(interactionView(e).turns[(plan.data as {turn:string}).turn]!.input,milkReport);
+  assert.match((await ask("你上次说好买牛奶要告诉我的 怎么样啦")).answer,/还没/);
+  for(const w of ["你答应告诉我买牛奶多少钱的，还记得吗？","牛奶又买了吗？","说好告诉我是多少钱来着"]){
+    const response=await ask(w);assert.match(response.answer,/还没/);
+    assert.equal(response.episode.waitingForReceipt,true);assert.ok(!response.episode.payment);
+    assert.equal(response.episode.promisedAt,"12月8日 18:14");
+  }
+  s.close();
+  const next=town.restore(old),run=bindMioSession(next,town);
+  await run.advance(at(12,14,6)-next.nowMs);
+  const rows=experiences(storyView(next),next.nowMs);
+  const reports=rows.filter(r=>r.promised===plan.id);
+  assert.equal(reports.length,1);
+  const row=reports[0]!;
+  assert.equal(row.action,"milk");assert.ok(row.earlier?.includes(waiting.fact.id));
+  assert.ok(!rows.some(r=>r.waiting===plan.id));
+  const question=await checkout("returned");
+  const ans=await question.ask("你上次说好买牛奶要告诉我的 怎么样啦");
+  assert.equal(ans.episode.promisedAt,"12月8日 18:14");
+  assert.equal(ans.episode.reportBack,true);
+  assert.equal(ans.episode.paidWhen,"12月12日 13:49");
+  question.s.close();
+  await run.advance(at(12,18,20)-next.nowMs);
+  const read=town.restore(readManualSave(writeManualSave(next.snapshot())));
+  const news=Object.values(interactionView(read).turns).filter(t=>t.opening===row.fact.id);
+  assert.equal(news.length,1);
+  assert.ok(news[0]!.at>row.fact.at);
+  assert.match(news[0]!.reply!.text,/草莓牛奶.*4 块.*5 块.*多花了 1 块/);
+  assert.equal(experiences(storyView(e),e.nowMs).filter(r=>r.promised===plan.id).length,0);
+  run.close();
 });

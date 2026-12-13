@@ -5,6 +5,8 @@ import { bindMioSession } from "../../src/app/mio-session.ts";
 import { at,latestTurn,moment,playUntil,town } from "./lived-stories.ts";
 import { bookmarkPages } from "./bookmark.ts";
 
+export const milkReport="下回再买草莓牛奶，记得告诉我花了多少钱。";
+
 export async function aftertalkFixture(which:string){
   if(["guesses","interrupted","clue","folded"].includes(which)){
     for await(const page of bookmarkPages())if(page.id===which)return page.snapshot;
@@ -26,6 +28,22 @@ export async function aftertalkFixture(which:string){
   const must=(tag:string)=>assert.ok(moment(e,tag),tag);
   try{
     switch(which){
+      case "unmarked":
+        await until(at(12,14,6));must("happening-tried-milk");
+        break;
+      case "beforeSecond":
+      case "returned":
+      case "heardPrice":
+        await until(at(8,18,14));
+        await s.say("你买的草莓牛奶多少钱？");
+        assert.match(latestTurn(e).reply!.text,/4 块/);
+        await s.say(milkReport);
+        assert.equal(latestTurn(e).reply?.takeIdea,true);
+        await until(at(12,13,44));
+        if(which==="beforeSecond")break;
+        await until(at(12,14,6));
+        if(which==="heardPrice")await until(at(12,18,20));
+        break;
       case "ordinary":
         await until(at(8,18,14));must("happening-later-drink-milk");
         break;

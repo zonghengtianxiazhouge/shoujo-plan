@@ -6,8 +6,8 @@ import { heardDialogue } from "../../interaction/recent-dialogue.ts";
 import { shareTopic } from "../../interaction/relationship.ts";
 import { lifeActor, storyLifeCommand } from "../../life/runtime.ts";
 import { weekEnvelope } from "./stock.ts";
-import { paymentQuestion, purchaseFor } from "./payment.ts";
-import { counterSlip } from "./counter-slip.ts";
+import { askForReceipt, comparing, paymentAt, paymentQuestion, purchaseFor, receiptMatches } from "./payment.ts";
+import { factById } from "./event-flow.ts";
 import { askingBack, continuation, current, focus, guessed, occasion, previousTurn, recallingWords, recentMeal } from "./event-references.ts";
 import { speechInput } from "../../model/speech-scope.ts";
 import type { Evidence } from "../../model/language.ts";
@@ -39,6 +39,8 @@ const ideas={
 type Idea=keyof typeof ideas;
 function offer(key:Idea,r:Experience,t:Turn){
   const until=key==="follow"&&requestedReport(r,t.input!,t.at);
+  if(until==="finish"&&askForReceipt(t.input!))return {key,until,receipt:true,
+    action:"下回自己又买了这件东西，再来告诉对方实付多少钱。不必为了报信去买，也不承诺价格。"};
   return until?{key,action:reportAdvice[until],until}:{key,action:isNext(key)?advice(key,r):ideas[key]};
 }
 const lived=(read:AttributeReader,at:number)=>experiences(read(STORY) as StoryState,at,linkedStories(read));
@@ -128,6 +130,7 @@ function options(read:AttributeReader,t:Turn,at:number,subject?:string) {
         if(key==="follow"){
           if(askingBack(t.input))continue;
           const until=requestedReport(r,t.input,t.at);
+          if(askForReceipt(t.input)&&(until!=="finish"||!receiptMatches(r,t.input)))continue;
           if(until===false||until&&rows.some(n=>develops(r,n,s)&&reported(until,r,n)))continue;
           if((until==="answer"||until==="clue")&&s.facts.some(f=>f.chain===null&&f.tag==="episode-follow"&&
             (f.data as {until?:string}).until===until))continue;
@@ -206,8 +209,9 @@ export const townScenes:NonNullable<InteractionOptions["scenes"]>={
   view(read,t,at,evidence,recent,history){
     const link=t.receipt?.scene;
     const state=read(STATE) as InteractionState;
+    const prior=previousTurn(state,t);
     const payment=t.actor==="lead"&&linkedStories(read)&&!link?.idea&&t.input&&!recallingWords(heardDialogue(t,at))
-      &&paymentQuestion(t,previousTurn(state,t));
+      &&paymentQuestion(t,prior);
     const noPayment={episode:{payment:null,own:"这笔钱我说不准。",daysAgo:0},evidence:[],recent:[]};
     if(payment&&!link)return noPayment;
     if(!link&&!t.pointedAt&&t.actor==="lead"&&linkedStories(read)){
@@ -230,17 +234,36 @@ export const townScenes:NonNullable<InteractionOptions["scenes"]>={
     const before=subject!==row?subject:rows.filter(r=>linked?row.earlier?.includes(r.fact.id)&&r.fact.kind!=="history":
       r.thread===row.thread&&r.fact.order<row.fact.order&&r.weight>0&&r.label!==row.label).at(-1);
     const episode:Record<string,Json>={own:row.own,daysAgo:Math.floor(at/DAY_MS)-Math.floor(row.fact.at/DAY_MS)};
-    if(payment){
-      const slip=history&&counterSlip(history,row);
-      if(slip)episode.payment=slip;
-      else if(!["book-wait","book-window","book-gift"].includes(row.label))return noPayment;
+    const plan=row.promised??row.waiting;
+    const agreed=plan?factById(story,plan):undefined;
+    const promise=agreed?.data as {turn?:string;until?:string}|undefined;
+    const asking=t.opening||askingBack(t.input??"")||/(又买|还有买|有再买).{0,8}(了|过|吗|没)/.test(t.input??"");
+    const report=!key&&asking&&promise?.until==="finish"&&promise.turn&&askForReceipt(state.turns[promise.turn]?.input??"");
+    if(agreed&&report&&row.waiting)return {episode:{stillWaiting:true,waitingForReceipt:true,promisedAt:dateText(agreed.at),daysAgo:episode.daysAgo!,
+      own:"说好等我下次买了，再告诉对方实付多少钱。我还没买下一份。"},evidence:[],recent:[]};
+    if(payment||report){
+      const words=payment||"";
+      const pinned=!!(report||t.pointedAt||(prior?.pointedAt||prior?.opening)&&reference(prior)===subject.fact.id);
+      const compare=!!report||comparing(words);
+      const sale=history&&paymentAt(history,rows,row,words,t.at,pinned,compare);
+      if(sale){
+        const {slip,at:when,previous}=sale;
+        episode.payment=slip;
+        episode.paidWhen=dateText(when);
+        if(compare)episode.comparePrice=previous?{when:dateText(previous.at),paid:previous.paid,difference:slip.paid-previous.paid}:null;
+        if(when!==row.fact.at){
+          episode.own="我在"+slip.shop+"买了"+slip.item+"。";
+          episode.daysAgo=Math.floor(at/DAY_MS)-Math.floor(when/DAY_MS);
+          return {episode,evidence:[],recent:[]};
+        }
+      }else if(!["book-wait","book-window","book-gift"].includes(row.label))return noPayment;
     }
     if(linked&&!key&&t.input&&link)Object.assign(episode,occasion(state,t,row));
     if(linked){
       const page=bookmarkPage(row,!key&&t.input&&link?heardDialogue(t,at):"");
       if(page)episode.bookmark=page;
     }
-    if(linked&&t.input&&reference(previousTurn(state,t))===row.fact.id)episode.sameMoment=true;
+    if(linked&&t.input&&reference(prior)===row.fact.id)episode.sameMoment=true;
     if(t.pointedAt)episode.askedAboutThis=true;
     const date=planned(story,row);
     if(date)episode.arrangement={when:dateText(date.start),where:date.where,what:date.what,
@@ -250,6 +273,7 @@ export const townScenes:NonNullable<InteractionOptions["scenes"]>={
     if(row.phase)episode.stage=row.phase;
     if(row.goal?.why)episode.motive=row.goal.why;
     if(row.promised)episode.reportBack=true;
+    if(agreed&&!key)episode.promisedAt=dateText(agreed.at);
     if(row.fromPlayer)episode.ourIdea=true;
     const paper=sharedNote(state,row);
     if(paper)episode.paper=paper;
@@ -306,7 +330,7 @@ export function supportsIdea(key:string,quote:string,text:string){
   if(key==="meal")text=text.replace(/要不用(?=(?:手边的?|刚买的?|这些|现成的?|家里的?)?食材)/g,"要不，用");
   if(key==="reserve"&&(!/留|预留|搁着|放一边/.test(quote)||/别留|不留|不必留|留过|留了吗|留够了吗/.test(text)))return false;
   if(isNext(key)&&/不用|别|没有让|不是要|不准|不想|不需要|别再|不必|不许|记得吗|有没有|要不要告诉我|说过|假设|如果|演练/.test(text))return false;
-  if(key==="follow"&&(askingBack(text)||!namesResult(text)&&!/有了?|再|下次|之后|以后|后来|结果|等|到时候|回头|完了/.test(text)))return false;
+  if(key==="follow"&&(askingBack(text)||!namesResult(text)&&!/有了?|再|下[次回]|下一[次回]|之后|以后|后来|结果|等|到时候|回头|完了/.test(text)))return false;
   if(key==="again"&&!/再试|再去|再来|再做|再约|再听|再算|改天|换个时间|再找|另找|重约|重新/.test(text))return false;
   if((key==="time"||key==="exchange")&&/今天|今晚|现在|后天|明早|明天早|上周|昨天|刚才|已经|还是|或者|用不着|不想|不要|没打算|不打算|(?<!要)不(留|约|换|再|去|给|用|画|做|看|抽|听|读|跑|安排|交换|找|问|想)|吗[？?。]?$/.test(text))return false;
   if(key==="exchange"&&(!/诗织/.test(text)||!/(约|邀|问|找|一起|要不|不如)/.test(text)||!/笔记/.test(text)))return false;

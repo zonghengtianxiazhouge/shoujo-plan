@@ -4,6 +4,7 @@ import { claims } from "../content/town/stories.ts";
 import { bookPrice, weekEnvelope } from "../content/town/stock.ts";
 import { quotedNote,type Slip } from "../content/town/notebook.ts";
 import type { CounterSlip } from "../content/town/counter-slip.ts";
+import { askForReceipt } from "../content/town/payment.ts";
 import { bookmarkClue,mioPart } from "../content/town/moments.ts";
 import type { bookmarkPage } from "../content/town/bookmark.ts";
 import type { Gate } from "../content/town/return-word.ts";
@@ -15,7 +16,7 @@ const attempts:[string,RegExp,string][]=[
   ["memo",/便签|纸条|页边|便笺|小纸片/,"好。我先抄这一句，下面空一行……等有下文了，我来接着写。"],
   ["reserve",/(留|预留).{0,12}(饭钱|伙食|吃饭|生活费)|(饭钱|伙食|吃饭|生活费).{0,8}(留|搁着|放一边)/,
     "嗯。午饭加上晚饭的材料，一周先留 "+weekEnvelope+" 元。剩下的才拿来花。"],
-  ["follow",/(有了?|下次|之后|以后|再|等|回头|到时候|后来|进展|结果|读到|看到|翻到|找到|知道|完).{0,22}(告诉我|跟我说|和我说|让我知道|说给我听|跟我讲|和我讲|跟我聊|报个信|来找我)/,
+  ["follow",/(有了?|下[次回]|下一[次回]|之后|以后|再|等|回头|到时候|后来|进展|结果|读到|看到|翻到|找到|知道|完).{0,22}(告诉我|跟我说|和我说|让我知道|说给我听|跟我讲|和我讲|跟我聊|报个信|来找我)/,
     "好。等有了下文我来找你。没成也说。"],
   ["again",/再试(一试|一次|试|下)|改天再|再找.{0,4}时间|另找.{0,4}时间|换个时间|再来一[遍次]|再约一次|重新(来|约|试)/,
     "那我换个时间再试试。这次先看看排不排得开。"],
@@ -88,7 +89,7 @@ export function localSceneVoice(data:ModelInput["data"]){
   const input=String(data.input??"");
   const paper=(data.episode as {paper?:Slip}).paper;
   const date=(data.episode as {arrangement?:{when:string;where:string;what:string;who?:string;previous?:string}}).arrangement;
-  const {payment}=data.episode as {payment?:CounterSlip|null};
+  const {payment,comparePrice}=data.episode as {payment?:CounterSlip|null;comparePrice?:{paid:number;difference:number}|null};
   const last=sameMoment&&Array.isArray(data.recent)?data.recent.at(-1) as {player?:string;reply?:string}|undefined:undefined;
   const speaks=(say:string)=>{
     if(last?.reply===say){
@@ -100,13 +101,13 @@ export function localSceneVoice(data:ModelInput["data"]){
       else if(own!==say&&own.length>4)say=own;
       else say="嗯？你还想问哪儿？";
     }
-    return result({say:reportBack&&cameToTalk?"上回说好要告诉你的。"+say:say,refs:[]});
+    return result({say:reportBack&&cameToTalk&&!payment?"上回说好要告诉你的。"+say:say,refs:[]});
   };
-  const proposal=data.proposal as {key:string;until?:Gate}|undefined;
+  const proposal=data.proposal as {key:string;until?:Gate;receipt?:boolean}|undefined;
   if(proposal){
     const request=proposal.key==="memo"?input.split(/[「“"]/u)[0]!:input;
     const takeIdea=!/(必须|照我说的|听我的|就这么定了|不许拒绝|命令你)/.test(request);
-    const accepted=proposal.until?{
+    const accepted=proposal.receipt?"嗯，下回我再买的时候，记着看一眼小票，回来告诉你。":proposal.until?{
       answer:"嗯，等我读到谜底就叫你。……不准催我翻到最后哦。",
       clue:"好呀。等我再找到一条线索，就拿来给你看。",
       finish:activity==="画画"?"好。等我画完这张，就来叫你。":"好。等我做完了，再来跟你说。",
@@ -116,6 +117,12 @@ export function localSceneVoice(data:ModelInput["data"]){
   }
   const recall=recallingWords(input);
   if(recall)return recallLine(data,recall);
+  if((data.episode as {waitingForReceipt?:boolean}).waitingForReceipt)
+    return speaks("还没呢。小票的事我记着的，等我再买了就告诉你。");
+  if(askForReceipt(input)&&!askingBack(input)&&!stillWaiting){
+    if(/降价|涨价|打折|便宜|几块才|低于|高于/.test(input))return speaks("下回什么价，我也得到了店里才知道。");
+    return speaks("嗯？你想让我留意哪一笔呀？");
+  }
   if(payment===null){
     if(/她|同学|莉奈|千夏|诗织/.test(input))return speaks("她付了多少，我就不知道啦。");
     if(/一共|总共|合计/.test(input))return speaks("加起来多少？唔……得把几笔账翻出来算算。");
@@ -124,6 +131,15 @@ export function localSceneVoice(data:ModelInput["data"]){
   if(payment){
     const {item,shop,paid}=payment;
     const money=paid+" 块";
+    if(comparePrice){
+      const d=comparePrice.difference;
+      const name=cameToTalk?"你上回问的"+(item.includes("食材")?"菜钱":item)+"，我记着呢。":"";
+      const diff=(d>0?"多":"少")+"花了 "+Math.abs(d)+" 块。";
+      if(!d)return speaks(name+"两次都是 "+money+"，没变。");
+      const answer=name+"上回 "+comparePrice.paid+" 块，这回 "+money+"。"+diff;
+      return speaks(last?.reply===answer?"比上次"+diff+"这回是 "+money+"。":answer);
+    }
+    if(comparePrice===null)return speaks("这次是 "+money+"。上回的？我手上就这一张。");
     if(/刚才.*说|再说一遍/.test(input))return speaks("嗯，"+money+"。");
     if(/为啥|为什么|怎么才|怎么只/.test(input))return speaks("我付了 "+money+"。怎么定的价，我就不清楚了。");
     if(/哪里|在哪|哪儿|小票/.test(input))return speaks("在"+shop+"买的。小票上写的是 "+money+"。");

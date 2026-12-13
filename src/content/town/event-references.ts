@@ -7,7 +7,7 @@ import { quotedNote } from "./notebook.ts";
 import type { Thread } from "./moments.ts";
 import { asksPuzzle, isBookmark, nextPage } from "./bookmark.ts";
 import { namesResult } from "./return-word.ts";
-import { paymentQuestion, purchaseFor } from "./payment.ts";
+import { askForReceipt, paymentQuestion, purchaseFor } from "./payment.ts";
 
 // A precise object in a question ("牛奶", "阳台") is more useful than
 // the broader subject. Only choose among activities she actually knows.
@@ -169,7 +169,14 @@ export function focus(rows:Experience[],state:InteractionState,t:Turn) {
   const referenceId=result?.fact.id??reference(previous);
   if(recallingWords(words))return referent(rows,words,referenceId,t.at)??rows.find(r=>r.fact.id===referenceId);
   const payment=paymentQuestion(t,previous);
+  if(payment&&askingBack(words)){
+    const reports=rows.filter(r=>r.waiting||r.promised);
+    const id=reports.length===1?reports[0]!.fact.id:referenceId;
+    const due=purchaseFor(reports,payment,t.at,id);
+    if(due)return due;
+  }
   if(payment)return purchaseFor(rows,payment,t.at,referenceId);
+  if(askForReceipt(words))return purchaseFor(rows,words,t.at,referenceId);
   const pastDay=/昨天|昨晚|前天/.test(words);
   if(!checkingTime(words)&&(pastDay||(askingTime(words)||askingPlace(words))&&
     /刚才|那天|上次|那回|那会儿|当时|完的|做完|画完|读完|停下|吃完|喝完|买的|买到|结束/.test(words))){

@@ -1,5 +1,6 @@
 import type { Experience } from "./experiences.ts";
 import { activityName, labelFor, usesResult } from "./event-language.ts";
+import { askForReceipt, receiptMatches } from "./payment.ts";
 
 // A promise to bring news can mean "even if it didn't work", or it
 // can name a particular result. Neither one schedules an activity.
@@ -23,6 +24,9 @@ export function requestedReport(r:Experience,words:string,at:number):Gate|false|
   if(/等(?:我|她|他|莉奈|千夏|诗织)/.test(words))return false;
   if(solution.test(words))return r.paper==="bookmark"||r.paper==="clue"?"answer":false;
   if(clue.test(words))return r.paper==="bookmark"?"clue":false;
+  // A receipt is news about another completed purchase, not about using
+  // the item she just bought. It needs no shopping order or new plan type.
+  if(askForReceipt(words)&&finished(r)&&receiptMatches(r,words))return "finish";
   const verb=result.exec(words)?.[1];
   if(!verb)return;
   const a=r.action;

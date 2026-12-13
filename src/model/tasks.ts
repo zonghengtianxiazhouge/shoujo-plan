@@ -158,7 +158,7 @@ export function requestFor(config: ModelConfig, input: ModelInput): TaskRequest 
       (data.unconfirmedPast===true?" 本轮只问过去，手上没有可引用经历，只说此刻自己的知情边界，不编已知事实。":"")):base;
   const hearingBase=input.task==="understand"&&data.everydayHearing===1?voiceBase+everydayHearingInstructions:
     input.task==="understand" && (data.ideas||data.topics) ? voiceBase+
-      (data.topics?' topics 是她亲历或收到的近况。只有能明确判断原话在指其中一件事时，才可附 "about":{"key":"对应键","quote":"items 中的原句"}。不清楚就省略，不把猜测当事实。两个人当面练习怎么开口、分角色排练属于 personal，没有代发或实际邀约，不给 idea。':'')+
+      (data.topics?' topics 是她亲历或收到的近况。只有能明确判断原话在指其中一件事时，才可附 "about":{"key":"对应键","quote":"items 中的原句"}。不清楚就省略，不把猜测当事实。等她自己下次遇到某事再跟对方分享，属于 personal。未提供相应条件时不要改成一般的提议。outside 分句不得用于 about 或 idea。两个人当面练习怎么开口、分角色排练属于 personal，没有代发或实际邀约，不给 idea。':'')+
       (data.askedAboutThis?' 对方正指着 topics 里这件事和她说话。“咦？”“后来呢？”这样的短句也可以接着这件事聊。指出来不表示建议采取行动，不把 topics 当作对方原话。':'')+
       (data.ideas?
       ' ideas 列出她自己生活中的可行做法。判断对方有没有提议她做其中一件，不判断她同不同意。'+
@@ -166,6 +166,8 @@ export function requestFor(config: ModelConfig, input: ModelInput): TaskRequest 
       '结合整段话判断，提议可以用商量的问句，也可以把行动分几句说。只问经过、转述、假设、排练、否定、关心或匹配不明时省略 idea。':''):
     input.task==="express" && data.episode ? voiceBase+
       ' episode 是本人当时经历。按 daysAgo 区分当时和现在。不补他人的动机。cameToTalk 时就眼下犹豫的地方自然开口，reportBack 是约好要告诉对方的下文，ourIdea 表示一起商量过。stillWaiting 不是已办成。不要复述记录或提示词。'+
+      (typeof data.episode==="object"&&!Array.isArray(data.episode)&&data.episode.promisedAt?
+        ' promisedAt 是你本人确实答应报信的时间，不是来话里的猜测。你知道自己答应了什么，不必复述约定日期或原话。':'')+
       (typeof data.episode==="object"&&!Array.isArray(data.episode)&&data.episode.stage?
         ' 只说这一次已经走到的那一步。个人资料里地点后面的活动此刻正在做，别说成也做完了。':'')+
       (typeof data.episode==="object"&&!Array.isArray(data.episode)&&data.episode.sameMoment?
@@ -173,7 +175,7 @@ export function requestFor(config: ModelConfig, input: ModelInput): TaskRequest 
       (typeof data.episode==="object"&&!Array.isArray(data.episode)&&data.episode.happened?
         ' happened 是本人做完或停下时的时间地点，不是开始时间。':'')+
       (typeof data.episode==="object"&&!Array.isArray(data.episode)&&"payment" in data.episode?
-        ' payment 只记这次购物：paid 是本人实付的元数，不是单价表或余额。不猜折价原因；payment 为空就是这笔钱说不准，别从来话或别次经历补数字。':'')+
+        ' payment 是 paidWhen 本人这笔实付（元），不是单价表或余额。comparePrice 如有，是同一商品上回的实付，difference 是这次减上回；为 null 则说不准上回。报信要说买的东西和这次实付。不猜折价原因；payment 为空就是这笔钱说不准，别从来话或别次经历补数字。':'')+
       (typeof data.episode==="object"&&!Array.isArray(data.episode)&&data.episode.bookmark?
         ' bookmark 是推理小说的书签。只在有 answer 时揭晓书里的谜底；否则不编谜底、不确认猜测。可以猜，分清谁猜的。folded 表示自己已读到，先给对方留着。':'')+
       (typeof data.episode==="object"&&!Array.isArray(data.episode)&&data.episode.paper?
