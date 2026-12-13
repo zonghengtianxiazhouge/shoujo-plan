@@ -34,6 +34,12 @@ export const activityName=(id:string)=>Object.hasOwn(life.actions,id)?life.actio
 export const narratable=(id:string)=>!!activityName(id)&&!["walk","idle","sleep","wash","shower","drink"].includes(id)
   &&life.actions[id]!.facility!=="bath";
 export const repeatable=(id:string)=>narratable(id)&&!life.actions[id]!.purchase&&!life.actions[id]!.transfer;
+const consumers=new Set(Object.keys(life.actions).filter(id=>{
+  const a=life.actions[id]!;
+  return a.transfer?.direction==="retrieve"||a.phases?.some(p=>Object.entries(p.resources??{})
+    .some(([key,n])=>key!==life.economy!.currency&&n<0));
+}));
+export const consumesProduct=(id:string)=>consumers.has(id);
 
 // "Bought groceries, then cooked" needs a real output and a real use.
 // The store may have mixed lots: never claim it was that particular item.

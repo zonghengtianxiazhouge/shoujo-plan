@@ -17,7 +17,7 @@ export type Experience={
   fact:NarrativeFact; thread:Thread; own:string; weight:number; label:string;
   line?:string; paper?:Paper; action?:string; phase?:Phase; decision?:string; date?:Arrangement; goal?:Aim;
   earlier?:string[];
-  fromPlayer?:string; planTurn?:string; promised?:string; missing?:string; note?:NarrativeFact; pendingNote?:NarrativeFact; usedNote?:Experience;
+  fromPlayer?:string; planTurn?:string; promised?:string; waiting?:string; missing?:string; note?:NarrativeFact; pendingNote?:NarrativeFact; usedNote?:Experience;
 };
 export type Arrangement={start:number;was?:number;who?:string;where:string;what:string};
 // Use the time agreed then, not today's current/final slot. A correction
@@ -180,6 +180,40 @@ function antecedents(s:StoryState,f:NarrativeFact,seen:Map<string,Experience>):s
     return c?.chain===null&&c.kind==="objective"&&c.order<f.order&&bridges.has(c.tag)?antecedents(s,c,seen):[];
   });
 }
+function connect(r:Experience,from:Experience|undefined){
+  if(from&&from.fact.order<r.fact.order&&!r.earlier?.includes(from.fact.id))
+    (r.earlier??=[]).push(from.fact.id);
+}
+// A return invitation, a revised time and a town-specific ending sometimes
+// have one or two scheduling receipts between the visible moments. Follow
+// those receipts only, never an arbitrary earlier event with the same verb.
+function connectMeetings(s:StoryState,rows:Experience[],seen:Map<string,Experience>){
+  const slots=new Map<string,Experience>();
+  const originals=new Map<string,Experience>();
+  for(const row of rows){
+    let decision=row.decision;
+    if(!decision)for(const c of row.fact.causes){
+      const end=factById(s,c.id);
+      if(!end?.chain||!["blocked","timeout","done","decline"].includes(end.kind))continue;
+      const start=end.causes.find(a=>slots.has(a.id)&&factById(s,a.id)?.chain===end.chain);
+      if(start){decision=start.id;break;}
+    }
+    if(!decision)continue;
+    const prior=slots.get(decision);
+    if(prior){
+      const first=originals.get(decision)!;
+      connect(row,first);connect(row,prior);
+      for(const cause of first.earlier??[])connect(row,seen.get(cause));
+    }else{
+      originals.set(decision,row);
+      const accepted=factById(s,decision);
+      const invitation=accepted&&s.facts[accepted.order-1];
+      if(invitation?.kind==="invitation"&&invitation.chain===accepted?.chain)
+        for(const cause of invitation.causes)connect(row,seen.get(cause.id));
+    }
+    slots.set(decision,row);
+  }
+}
 const finished=(r:Experience)=>!!r.action&&(!r.phase||["tried","done","back","later"].includes(r.phase));
 
 // A follow-up is about the particular undertaking, not any event involving
@@ -198,10 +232,14 @@ export function develops(prior:Experience,next:Experience,s:StoryState){
       (prior.thread===next.thread||plan.tag==="episode-exchange"))return true;
   }
   if(next.earlier?.includes(prior.fact.id))return true;
+  // A time was agreed: a separate draft, a different appointment or a
+  // chance encounter cannot settle it. A specific town ending (e.g. a
+  // seat at lunch) has already been joined through the actual decision.
+  if(prior.decision&&(prior.phase==="agreed"||prior.phase==="changed"))return next.decision===prior.decision;
   if(finished(prior)&&finished(next)&&usesResult(prior.action!,next.action!,next.fact.at-prior.fact.at))return true;
   if(next.thread!==prior.thread||next.phase==="passed")return false;
   if(prior.decision&&next.decision)return prior.decision===next.decision;
-  if(prior.action&&next.action)return prior.action===next.action;
+  if(prior.action)return prior.action===next.action;
   return next.weight>1&&next.label!==prior.label;
 }
 
@@ -264,6 +302,7 @@ export function experiences(s:StoryState,at:number,linked=true):Experience[]{
     for(const r of personal){rows.push(r);index.set(r.fact.id,r);}
     rows.sort((a,b)=>a.fact.order-b.fact.order);
   }
+  connectMeetings(s,rows,index);
   for(const f of s.facts){
     if(f.at>at||f.chain!==null||!f.tag.startsWith("episode-"))continue;
     const prior=index.get(f.causes[0]?.id??"");
@@ -271,11 +310,12 @@ export function experiences(s:StoryState,at:number,linked=true):Experience[]{
     if(f.tag==="episode-follow"||f.tag==="episode-memo"){
       const next=rows.find(r=>r.fact.order>f.order&&develops(prior,r,s));
       if(next){
-        if(!next.earlier?.includes(prior.fact.id))(next.earlier??=[]).push(prior.fact.id);
+        connect(next,prior);
         if(f.tag==="episode-follow")next.promised=f.id;
         else next.note=f;
         next.weight+=6;
       }else if(f.tag==="episode-memo")prior.pendingNote=f;
+      else prior.waiting=f.id;
       continue;
     }
     for(const r of rows){
@@ -288,9 +328,11 @@ export function experiences(s:StoryState,at:number,linked=true):Experience[]{
       }
     }
   }
-  // She can physically use that page only after adding the line about
-  // covering the solution, and only on the exercise this lesson led to.
   for(const r of rows){
+    // Saying "take a break" during a study conversation links the two
+    // pages. Resting is not, by itself, an answer to a promise about study.
+    if(r.fromPlayer)connect(r,index.get(factById(s,r.fromPlayer)?.causes[0]?.id??""));
+    // Only this lesson's next exercise can pick up the annotated page.
     if(r.label!=="study-retried"||r.note)continue;
     const earlier=r.fact.causes.map(c=>index.get(c.id)).find(a=>a?.label==="study-help"&&a.note);
     if(earlier?.note){r.note=earlier.note;r.usedNote=earlier;r.weight+=3;}

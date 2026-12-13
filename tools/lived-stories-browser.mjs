@@ -319,10 +319,15 @@ await browserRun(async(page,base)=>{
     await load(18);await see("有两种笔迹");
     assert.deepEqual(await q('#player > .episode-paper[data-kind="both"] td').allTextContents(),filled);
     await shot("33-in-class");
+    await say("这回轻松点了吗？","轻松不少");
+    await say("那她呢？","不知道她怎么想");
+    await say("所以她写的啥来着","画图表、排版");
     await say("那张分工表后来用上了吗？","图表不用我画了");
     await load(19);await see("做了一顿饭");
     assert.match(await note.innerText(),/少切一点[\s\S]*厨房还剩什么/);
     await shot("34-cooked");
+    await say("中午买的菜后来呢","少切一点");
+    await say("那这顿吃完了吗？","还没吃完");
     console.log("Verified 19 playable saves, live conversations, changed plans, evolving notes, two-person shots and diary history.");
   }catch(e){
     console.error(await q("body").innerText().then(s=>s.slice(0,430)));

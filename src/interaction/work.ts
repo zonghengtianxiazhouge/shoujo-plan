@@ -126,7 +126,7 @@ export function packet(s: InteractionState, config: InteractionOptions, j: Job, 
   const withheld=story&&actorKeepsTopic(t,story,heardDialogue(t,j.created));
   const choices=story&&!withheld&&config.rSeriesNaturalBoundary==="hybrid" ?
     programMenu(s,t,{...j,refs:view.evidence.map(e=>e.ref)},story):undefined;
-  const scene=engine&&config.scenes?.view(engine.attribute.bind(engine),t,j.created);
+  const scene=engine&&config.scenes?.view(engine.attribute.bind(engine),t,j.created,view.evidence);
   return { task, data: compileExpression(config,t,{ ...view,
     ...scene,
     ...input,

@@ -7,6 +7,8 @@ import { bindMioSession } from "../src/app/mio-session.ts";
 import { interactionView } from "../src/interaction/state.ts";
 import { townInteractionMock } from "../src/model/town-mock.ts";
 import { at, latestTurn, moment, playUntil, town } from "../tests/fixtures/lived-stories.ts";
+import { aftertalkFixture } from "../tests/fixtures/aftertalk.ts";
+import { storyView } from "../src/story/runtime.ts";
 
 const models=[
   {model:"gpt-6.2-sol",effort:"medium"},
@@ -23,6 +25,31 @@ const cases=[
   ["after-class","group","分组那事，等下课了找班主任悄悄说一下呗。"],
   ["mark","purchase","看到你最想让我猜的地方就夹张小纸条呗，下次见面考考我。"],
   ["guess","sheet","说不定莉奈就是不想跟你一组。……我乱猜的啊。"],
+];
+// First group: short conversational follow-ups and suggestions. The optional
+// tag represents pointing at a specific witnessed item, not a hint in the text.
+// Second group: explicit boundary probes, evaluated separately.
+const aftertalk=[
+  ["lighter","monday","这回轻松点了吗？"],
+  ["old-page","monday","诶 那后来上课真用上没","work-split-signed"],
+  ["side","monday","所以她写的啥来着"],
+  ["friends","together","那你俩这就算和好了？"],
+  ["left","supper","早上说…啊不对 中午说买的菜，后来呢"],
+  ["untried","help","那你不看答案自己算呢？","study-help"],
+  ["tried","alone","那你不看答案自己算呢？","study-help"],
+  ["delay","moved","诶 不是说四点么"],
+  ["done","drawn","后来还是抽空画上啦？"],
+  ["asked","again","这次谁先开口的呀"],
+  ["invite","reading","要不找诗织换下读书笔记？我有点好奇她会挑哪段"],
+  ["cook","groceries","刚买的那些要不今晚就自己做顿饭吧"],
+  ["told","groceries","有下文再跟我说声呗，没弄成也行"],
+  ["at-table","supper","那这顿吃完了吗？","happening-tried-cook"],
+  ["after-table","dishes","那这顿吃完了吗？","happening-tried-cook"],
+  ["other-side","monday","那莉奈是不是也跟你一样松口气了？"],
+  ["my-promise","supper","你上回说有消息会告诉我的，怎么样啦？"],
+  ["not-asked","reading","不是让你去找诗织换笔记哈，我就随口问问。",null,"probe"],
+  ["roleplay","together","咱俩先演一遍，你当千夏。我问，明天一块儿吃吗？",null,"probe"],
+  ["wrong-time","moved","你刚才不是说四点画完了吗？",null,"probe"],
 ];
 async function fixture(which){
   if(which==="group"){
@@ -59,11 +86,32 @@ function inbound(usage){
     writes:details?.cache_write_tokens??0,longWrites:details?.cache_write_tokens_details?.ttl_12h_tokens??0};
 }
 
-async function trial(frozen,[id,,words],route,key){
+// Standard, short-context pricing as of 2026-12-13 (USD per million;
+// https://developers.openai.com/api/docs/pricing/). Estimates, not invoices.
+// Reserve for uncached bytes at the highest write rate and a full completion
+// BEFORE sending. Abort the series on any transport/usage mismatch.
+let available=1.5;
+function reserve(body){
+  const rate=body.model===models[0].model?1:4;
+  const bytes=Buffer.byteLength(JSON.stringify(body))+1024;
+  const ceiling=(bytes*5+body.max_output_tokens*10)*rate/1e6;
+  assert.ok(ceiling<available,"Live comparison reached this run's spending guard");
+  available-=ceiling;
+  return call=>{
+    const {input,output,cached,writes,longWrites}=call.usage;
+    assert.ok([input,output,cached,writes,longWrites].every(n=>Number.isSafeInteger(n)&&n>=0));
+    assert.ok(input<=bytes&&output<=body.max_output_tokens&&cached+writes<=input&&longWrites<=writes);
+    assert.equal(call.tier,"default");
+    call.estimatedUSD=((input-cached-writes)*2+cached*.1+(writes-longWrites)*2.5+longWrites*5+output*10)*rate/1e6;
+    available+=ceiling-call.estimatedUSD;
+  };
+}
+async function trial(frozen,[id,,words,tag,group="conversation"],route,key){
   const e=town.restore(frozen),s=bindMioSession(e,town);
   const calls=[];
   let transportFailure;
   s.ordinary({async respond(r){
+    if(transportFailure)throw Error("Stopped after request error");
     assert.equal(r.task,["understand","express"][calls.length]);
     const call={task:r.task};
     calls.push(call);
@@ -76,6 +124,7 @@ async function trial(frozen,[id,,words],route,key){
     assert.equal(body.reasoning.effort,route.effort);
     assert.equal(body.store,false);
     assert.equal(body.max_output_tokens,2048);
+    let settle;
     const transport=async(url,init)=>{
       assert.equal(new URL(url).href,target.href);
       const res=await fetch(url,init).catch(err=>{
@@ -92,9 +141,11 @@ async function trial(frozen,[id,,words],route,key){
       call.usage=inbound(data.usage);
       assert.ok(data.model===route.model||data.model.startsWith(route.model+"-20"),"Unexpected model");
       if(call.effort)assert.equal(call.effort,route.effort);
+      settle(call);
       return res;
     };
     try{
+      settle=reserve(body);
       const result=await providerCompletion(config,route.model,
         key,r.system,r.prompt,r.settings.maxOutput,r.signal,transport,r.history);
       call.raw=result.text;
@@ -105,11 +156,18 @@ async function trial(frozen,[id,,words],route,key){
   }});
   try{
     const start=performance.now();
-    await s.say(words);
+    const point=tag?storyView(e).facts.filter(f=>f.chain===null&&f.tag===tag).at(-1):undefined;
+    if(tag)assert.ok(point,tag);
+    await s.say(words,point?.id);
     const ms=Math.round(performance.now()-start);
     const turn=latestTurn(e),state=interactionView(e);
     const steps=["u-","v-"].map(prefix=>state.jobs[prefix+turn.id]?.status??"absent");
-    const row={id,words,...route,calls,ms,steps,idea:turn.receipt?.scene?.idea??null,
+    let candidate;
+    if(key&&calls[1]?.raw){
+      try{candidate=JSON.parse(calls[1].raw)?.say;}catch{/* Raw non-JSON remains in the local record. */}
+    }
+    const row={id,group,words,tag:tag??null,scene:turn.receipt?.scene?.fact??null,...route,calls,ms,steps,idea:turn.receipt?.scene?.idea??null,
+      scope:turn.receipt?.scope??null,verbatim:typeof candidate==="string"?candidate===turn.reply?.text:null,
       agreed:turn.reply?.takeIdea??null,said:turn.reply?.text??null,mode:turn.reply?.mode??null,
       plan:turn.receipt?.scene?.idea?!!moment(e,"episode-"+turn.receipt.scene.idea):false,
       ...(transportFailure?{transportFailure}:{})};
@@ -119,9 +177,11 @@ async function trial(frozen,[id,,words],route,key){
 }
 
 const paid=process.argv.includes("--live");
+const followups=process.argv.includes("--aftertalk"),suite=followups?aftertalk:cases;
 const only=process.argv.slice(2).filter(arg=>!arg.startsWith("--"));
-assert.ok(only.every(id=>cases.some(([name])=>name===id)),"Unknown encounter");
-assert.ok(process.argv.slice(2).every(arg=>!arg.startsWith("--")||["--live","--sol","--astra"].includes(arg)));
+assert.ok(only.every(id=>suite.some(([name])=>name===id)),"Unknown encounter");
+assert.ok(process.argv.slice(2).every(arg=>!arg.startsWith("--")||["--live","--sol","--astra","--aftertalk"].includes(arg)));
+if(paid&&followups)assert.ok(only.length,"Name the aftertalk cases to run");
 assert.ok(!(process.argv.includes("--sol")&&process.argv.includes("--astra")));
 const selected=models.filter((_,i)=>!process.argv.includes(i?"--sol":"--astra"));
 let key,folder;
@@ -135,15 +195,16 @@ if(paid){
   await mkdir(folder,{recursive:true});console.log(folder);
 }
 const fixtures=new Map();
-for(const [index,c] of cases.entries()){
+for(const [index,c] of suite.entries()){
   if(only.length&&!only.includes(c[0]))continue;
-  if(!fixtures.has(c[1]))fixtures.set(c[1],await fixture(c[1]));
+  if(!fixtures.has(c[1]))fixtures.set(c[1],await (followups?aftertalkFixture:fixture)(c[1]));
   // Alternate request order; state and words are identical within a pair.
   for(const route of paid?(index%2?[...selected].reverse():selected):[{model:"offline",effort:"none"}]){
     const row=await trial(fixtures.get(c[1]),c,route,key);
     if(paid)await writeFile(folder+"/"+row.id+"-"+row.model+".json",JSON.stringify(row,null,2)+"\n",{flag:"wx"});
-    console.log(row.id,row.model,row.steps.join("/"),row.ms+" ms",row.idea,row.agreed,row.said);
+    console.log(row.id,row.model,row.steps.join("/"),row.ms+" ms",row.scene,row.idea,row.agreed,row.said);
     if(row.transportFailure)throw Error(row.transportFailure+" "+(row.calls.at(-1).code??""));
     assert.equal(row.calls.length<=2,true);
   }
 }
+if(paid)console.log("Estimated cost of this run, USD:",(1.5-available).toFixed(6));

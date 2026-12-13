@@ -58,7 +58,7 @@ export type InteractionOptions = {
     topicKey(story:StoryState,actor:string,fact:string,at:number):string|undefined;
     canPoint(read:AttributeReader,actor:string,fact:string,at:number):boolean;
     link(ctx:SimulationContext,s:InteractionState,t:Turn,idea?:{key:string;quote:string},about?:string):SceneLink|undefined;
-    view(read:AttributeReader,t:Turn,at:number):Record<string,Json>|undefined;
+    view(read:AttributeReader,t:Turn,at:number,evidence:readonly Evidence[]):Record<string,Json>|undefined;
     adopt(ctx:SimulationContext,life:LifeConfig,t:Turn):void;
   };
   readonly rSeriesContext?: { recentTurns: number };

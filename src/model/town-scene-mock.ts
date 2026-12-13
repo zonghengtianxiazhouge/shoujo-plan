@@ -1,5 +1,5 @@
 import { supportsIdea } from "../content/town/scene-conversation.ts";
-import { whenAsked } from "../content/town/event-references.ts";
+import { askingBack, checkingTime, whenAsked } from "../content/town/event-references.ts";
 import { claims } from "../content/town/stories.ts";
 import { bookPrice, weekEnvelope } from "../content/town/stock.ts";
 import { quotedNote,type Slip } from "../content/town/notebook.ts";
@@ -57,13 +57,24 @@ export function localSceneHearing(data:ModelInput["data"]){
 export function localSceneVoice(data:ModelInput["data"]){
   if(!data.episode||data.outside)return;
   const {own,earlier,agreedToTry,sheet}=data.episode as {own:string;earlier?:string;agreedToTry?:string;sheet?:{澪:string;莉奈:string}};
-  const {cameToTalk,ourIdea,reportBack,stage,activity,stillWaiting,daysAgo}=data.episode as {
-    cameToTalk?:boolean;ourIdea?:boolean;reportBack?:boolean;stage?:string;activity?:string;stillWaiting?:boolean;daysAgo:number;
+  const {cameToTalk,ourIdea,reportBack,stage,activity,stillWaiting,daysAgo,sameMoment}=data.episode as {
+    cameToTalk?:boolean;ourIdea?:boolean;reportBack?:boolean;stage?:string;activity?:string;stillWaiting?:boolean;daysAgo:number;sameMoment?:boolean;
   };
   const input=String(data.input??"");
   const paper=(data.episode as {paper?:Slip}).paper;
   const date=(data.episode as {arrangement?:{when:string;where:string;what:string;who?:string;previous?:string}}).arrangement;
-  const speaks=(say:string)=>result({say:reportBack&&cameToTalk?"上回说好要告诉你的。"+say:say,refs:[]});
+  const last=sameMoment&&Array.isArray(data.recent)?data.recent.at(-1) as {player?:string;reply?:string}|undefined:undefined;
+  const speaks=(say:string)=>{
+    if(last?.reply===say){
+      if(date&&whenAsked(input))say=date.when+"，"+date.where+"。";
+      else if(paper?.myLine&&/便签|纸条|续写/.test(input))say="我添的那行？「"+paper.myLine+"」";
+      else if(stillWaiting)say="我还记得。等有消息，我会来找你的。";
+      else if(stage==="missed"||stage==="stopped")say="唔……我倒是还想再试一次。";
+      else if(own!==say&&own.length>4)say=own;
+      else say="嗯？你还想问哪儿？";
+    }
+    return result({say:reportBack&&cameToTalk?"上回说好要告诉你的。"+say:say,refs:[]});
+  };
   const proposal=data.proposal as {key:string}|undefined;
   if(proposal){
     const request=proposal.key==="memo"?input.split(/[「“"]/u)[0]!:input;
@@ -71,17 +82,42 @@ export function localSceneVoice(data:ModelInput["data"]){
     return result({say:takeIdea?attempts.find(a=>a[0]===proposal.key)![2]:"等一下。怎么就替我定好了？",refs:[],takeIdea});
   }
   if(date&&whenAsked(input)){
+    if(date.previous&&checkingTime(input))
+      return speaks("嗯，原来是 "+date.previous.slice(-5)+" 开始"+(/完|结束/.test(input)?"，不是做完":"")+"。后来挪到 "+date.when.slice(-5)+" 了。");
     const when=date.previous?"时间挪过了，改到 "+date.when+"。":date.when+"。";
     return speaks(date.who?when+"我跟"+date.who+"说好在"+date.where+"见，"+date.what+"。":
       when+(date.where==="澪的公寓"?"那时我在家，打算":"我把这段时间空出来了，打算")+date.what+"。");
   }
+  // A sheet and a player memo can be on the same page. Name the writer
+  // before answering a vague “写的什么”; don't read out the wrong paper.
+  if(sheet&&!/纸条|便签|便笺/.test(input)){
+    if(/(她|莉奈).{0,13}(轻松|松.{0,2}口气|累不累|心情|紧张|怎么想|开心|高兴)/.test(input))
+      return speaks("莉奈怎么想的，我还不知道。……我自己倒是松了口气。");
+    if(/^(那|所以)?她呢[?？。！!]*$/.test(input))
+      return speaks(/轻松|松.{0,2}口气|累|担心|心情|紧张/.test(last?.player??"")?"莉奈呀？我倒不知道她怎么想。这个得听她自己说。":"莉奈管"+sheet.莉奈+"。");
+    if(/负责|那一?栏|[写填]的?是?(什么|啥)|做什么|干什么|怎么分/.test(input))
+      return speaks("她写的是「"+sheet.莉奈+"」。我这边是"+sheet.澪+"。");
+    if(/轻松|松.{0,2}口气|好点|累不累|没那么累/.test(input))
+      return speaks("嗯。光是不用一直惦记着另一栏，就轻松不少。");
+  }
+  if(own===claims["lunch-sat"]){
+    if(/和好|没事了|没矛盾|跟以前一样/.test(input))return speaks("还不太敢这么说。……不过，她坐到我对面的时候，我挺高兴的。");
+    if(/你当千夏|你来演千夏/.test(input)&&/演|练/.test(input))return speaks("好，我演千夏哦。……「嗯，那还是坐上回那桌？」");
+  }
+  if(activity==="做饭"&&/吃完|吃了|在吃|吃过/.test(input)&&daysAgo===0&&
+    Array.isArray(data.profile)&&data.profile[10]==="吃自己做的饭")return speaks("正吃着呢。还没吃完。");
+  if(activity==="做饭"&&paper?.myLine&&["tried","done","back","later"].includes(stage??"")&&
+    (/后来|然后|买的菜|食材/.test(input)||reportBack&&askingBack(input)))
+    return speaks("开火啦。……你写的「"+paper.yourWords+"」，下面那行我也补上了。");
+  if(/不是让你|没让你/.test(input)&&/诗织/.test(input)&&activity==="读小说")
+    return speaks("噢。那我有点好奇了，你会挑哪段给她看？");
   if(paper&&!paper.myLine&&/便签|纸条|续|写的|写了|补了|留的/.test(input))
     return speaks("第一行是「"+paper.yourWords+"」。下面还空着呢，等我有进展再写。");
   if(paper?.postscript&&(cameToTalk||/便签|纸条|那道题|后来|结果|自己算/.test(input)))
     return speaks("你猜我拿什么盖住解法的？就你那张「"+paper.yourWords+"」。我自己算了一遍，找到卡住的地方了。");
   if(paper?.myLine&&(cameToTalk||/便签|便笺|纸条|续|写的|写了|补了|留的/.test(input)))
     return speaks("你写的是「"+paper.yourWords+"」。我在下面添了句：「"+paper.myLine+"」");
-  if(stillWaiting&&/后来|下文|结果|进展|消息|怎么样|变化/.test(input))return speaks("还没呢。有下文我会告诉你的。");
+  if(stillWaiting&&/后来|下文|结果|进展|消息|怎么样|变化|答应我|回音|告诉我|跟我说/.test(input))return speaks("还没呢。有下文我会告诉你的。");
   const motive=(data.episode as {motive?:string}).motive;
   if(motive&&/为什么|怎么想的|怎么突然|什么让你|是因为/.test(input))return speaks(motive);
   if(agreedToTry?.includes("莉奈")&&!input)return speaks("刚才说的那一栏，还是留给莉奈自己写吧。");
@@ -100,8 +136,6 @@ export function localSceneVoice(data:ModelInput["data"]){
   if(own===claims["sheet-shown"])return speaks("给莉奈看过了。她那栏我没动，得她自己来。");
   if(own===claims["sheet-return"])return speaks("我以为还得再问她一次呢。结果莉奈先问我，放学能不能把表再带过去。");
   if(own===claims["sheet-agreed"])return speaks("我跟莉奈约好了。放学后一起把那张表对一遍。");
-  if(sheet&&/负责|那一?栏|写的?是?什么|填的?是?什么|做什么|干什么|怎么分/.test(input))
-    return speaks("她写的是「"+sheet.莉奈+"」。我这边是"+sheet.澪+"。");
   if(own===claims["work-split-mio"])return speaks("写完啦。她填她的，我填我的，这回一眼就能分清了。");
   if(own===claims["pact-in-class"])return speaks("用上啦。课上我先看了自己写的「"+mioPart+"」。……看到旁边也有字，才反应过来，图表不用我画了。");
   if(own===claims["class-pact-held"])return speaks("那张表？一直在用啊。这几次上课，我把自己那栏做完就可以停了。");

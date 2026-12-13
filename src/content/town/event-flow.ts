@@ -3,7 +3,7 @@ import { DAY_MS } from "../../core/clock.ts";
 import type { StoryOptions, WorldFact } from "../../story/runtime.ts";
 import { STORY } from "../../story/runtime.ts";
 import type { NarrativeFact, StoryState } from "../../story/types.ts";
-import { activityWords, narratable, plannerActivities, usesResult, voiceKey } from "./event-language.ts";
+import { activityWords, consumesProduct, narratable, plannerActivities, usesResult, voiceKey } from "./event-language.ts";
 import type { Phase } from "./event-language.ts";
 import { latest, linkedStories } from "./episodes.ts";
 
@@ -85,6 +85,29 @@ const completedBy:Record<string,string[]>={
   "buy-novel":["book-bought"],read:["book-opened","book-marked"],
 };
 
+// A meal prepared following a shopping note can itself be eaten. Keep that
+// next quiet use even if she has already eaten at home on a previous day.
+// Follow completed production, never a request, interrupted task or planned
+// purchase. Supplies can mix; this links the steps, not a particular lot.
+function productUsed(s:StoryState,at:number,action:string,since:number,request:NarrativeFact|undefined){
+  if(!consumesProduct(action))return;
+  const produces=(f:NarrativeFact,to:string,time:number)=>{
+    if(f.chain!==null||!f.actors.includes("lead"))return false;
+    const v=activityWords(f.tag);
+    return v&&["tried","back","later","done"].includes(v.phase)&&usesResult(v.action,to,time-f.at);
+  };
+  for(let i=s.facts.length-1;i>since;i--){
+    const source=s.facts[i]!;
+    if(!produces(source,action,at))continue;
+    if(request?.causes[0]?.id===source.id)return source;
+    const decision=detail(source)?.decision;
+    if(typeof decision==="string"&&factById(s,decision)?.chain?.startsWith("episode-f-"))return source;
+    const verb=activityWords(source.tag)!.action;
+    if(source.causes.some(c=>{const p=factById(s,c.id);return p&&produces(p,verb,source.at);}))return source;
+    break;
+  }
+}
+
 // Daily life is not a second quest log. Keep a first occasion, a real
 // interruption and its resumption. Routine repetitions are not headlines.
 export const observeLifeEvents:NonNullable<StoryOptions["activity"]>=(ctx,_life,change,publish)=>{
@@ -109,9 +132,12 @@ export const observeLifeEvents:NonNullable<StoryOptions["activity"]>=(ctx,_life,
     });
     if(f.phase==="complete"&&completedBy[f.action]&&s.facts.some(a=>
       a.at===ctx.nowMs&&a.chain===null&&completedBy[f.action]!.includes(a.tag)))continue;
-    if(recent&&!resumed&&!returned&&(!asked||asked.order<recent.order)&&
+    const product=f.phase==="complete"&&productUsed(s,ctx.nowMs,f.action,recent?.order??-1,asked);
+    if(!product&&recent&&!resumed&&!returned&&(!asked||asked.order<recent.order)&&
       (f.phase==="complete"||ctx.nowMs-recent.at<DAY_MS))continue;
     const phase=f.phase==="interrupt"?"stopped":resumed?"back":returned?"later":"tried";
-    publish(happening(f.action,phase,["lead"],f.place,resumed||returned?[recent!.id]:[],{action:f.action,serial:f.serial}));
+    const causes=resumed||returned?[recent!.id]:[];
+    if(product)causes.push(product.id);
+    publish(happening(f.action,phase,["lead"],f.place,causes,{action:f.action,serial:f.serial}));
   }
 };

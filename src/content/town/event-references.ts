@@ -2,7 +2,7 @@ import { DAY_MS } from "../../core/clock.ts";
 import type { InteractionState, Turn } from "../../interaction/types.ts";
 import { speechInput } from "../../model/speech-scope.ts";
 import { reference, type Experience } from "./experiences.ts";
-import { activityName, labelFor, wording } from "./event-language.ts";
+import { activityName, labelFor, usesResult, wording } from "./event-language.ts";
 import { quotedNote } from "./notebook.ts";
 import type { Thread } from "./moments.ts";
 
@@ -19,7 +19,7 @@ const cues:[RegExp,string[]][]=[
   [/公园.{0,6}跑/,["park-run"]],[/旧便[笺签]|柜子/,["store-note","read-note"]],
   [/校门|公告|通知栏/,["school-board"]],[/明天的课|预习/,["prepare"]],
   [/晨读|早读/,["morning-reading"]],[/上午的?课/,["morning-class"]],[/下午的?课/,["afternoon-class"]],
-  [/买菜|食材|超市/,["fresh","staples"]],[/便当|便利店/,["buy-bento","eat-bento"]],
+  [/买(?:来|到|回|回来的?|的|了)?菜|刚买的.{0,12}(?:做|煮).{0,4}饭|食材|超市/,["fresh","staples"]],[/便当|便利店/,["buy-bento","eat-bento"]],
   [/煮饭|做饭|做的饭|开火|做了饭|做过饭/,["cook","cook-fresh","eat-home"]],
   [/电话|家里人/,["family-call"]],[/看书架|挑书|逛书店/,["browse-books"]],
 ];
@@ -52,10 +52,49 @@ export function recentMeal(s:InteractionState,t:Turn){
   return {own:where+"我记得是"+clock+"，"+line,daysAgo:Math.floor(t.at/DAY_MS)-day};
 }
 
-export const whenAsked=(words:string)=>/几点|几号|哪天|哪一天|在哪[里儿]?(?:[见碰等]|会合)|约(?:的|好)?(?:是|在)?哪|约.{0,4}时间|什么时候|什么地方|有什么(约|安排)|有约吗/.test(words)&&
+export const checkingTime=(words:string)=>/(不是说|[之以]前说|原[本来]|刚才说).{0,6}(?:[两一二三四五六七八九十\d]+点|\d\d?:\d\d)/.test(words);
+export const whenAsked=(words:string)=>(checkingTime(words)||/几点|几号|哪天|哪一天|在哪[里儿]?(?:[见碰等]|会合)|约(?:的|好)?(?:是|在)?哪|约.{0,4}时间|什么时候|什么地方|有什么(约|安排)|有约吗/.test(words))&&
   !/再约|改天|换个时间|另找|再找|什么时候再|以前|之前|上回|上次/.test(words);
 export const current=(rows:Experience[],thread:Thread)=>rows.filter(r=>r.thread===thread&&r.phase!=="tried").at(-1)
   ??rows.filter(r=>r.thread===thread).at(-1);
+// A pronoun can refer to a conversation, never to the most recent
+// unrelated item in a diary. A new, unrelated exchange ends this shortcut.
+export const previousTurn=(state:InteractionState,t:Turn)=>Object.values(state.turns)
+  .filter(p=>p.actor===t.actor&&p.reply&&p.id!==t.id&&p.reply.at<=t.at&&t.at-p.reply.at<=2*DAY_MS).at(-1);
+const aboutNow=(words:string)=>/后来|然后呢|再后来|之后呢|有消息|有进展|有下文|结果呢|现在呢|用上|怎么样了|谁先|轮到谁|这(?:次|回)|自己.{0,3}(做|算|写)|做到了吗|成了没|有回音|还记得吗/.test(words);
+const shortReply=(words:string)=>/^(?:[哎诶欸嗯噢哦咦唔啊呀哈…，,。\s]*)(?:这次|这回|那(?![本张个道])|后来|然后呢|再然后|所以|她呢|你呢|怎么样|轻松|好多了|松了口气|还好|还成|有结果|有消息|有进展|有下文|有回音|谁先|你俩|你们俩|还差多少|现在呢|成了没|是不是好|试过没|自己算|上次说的)/.test(words);
+export const askingBack=(words:string)=>/(?:上次|上回|之前|不是|答应|说好|说要).{0,13}(?:告诉我|跟我说|和我说|报个信|回音|有消息|有结果|有下文)|答应我(?:的|那).{0,6}(?:呢|怎么样)/.test(words);
+export function continuation(rows:Experience[],from:Experience,words:string){
+  // A specific question can mean the use of a purchase, not the purchase
+  // itself. Follow only the actual consumption receipts, in order.
+  if(/吃了|吃过|吃完|在吃|喝完|喝了|看完|用掉|用上|用过|取出来/.test(words)){
+    let item=from;
+    for(const r of rows){
+      if(!r.action||!item.action||!r.earlier?.includes(item.fact.id)||
+        !usesResult(item.action,r.action,r.fact.at-item.fact.at))continue;
+      item=r;
+    }
+    if(item!==from)return item;
+  }
+  if(!(aboutNow(words)||checkingTime(words)))return from;
+  // An unqualified "后来呢？" just after her promised report is still
+  // about that report. A quieter use can be requested explicitly above.
+  const quietUse=(r:Experience)=>from.promised&&!r.promised&&!r.note&&from.action&&r.action&&
+    usesResult(from.action,r.action,r.fact.at-from.fact.at);
+  // Only receipt-linked observations count. If a lead reaches two different
+  // undertakings, keep it on the named one rather than choosing at random.
+  const next=rows.filter(r=>r.earlier?.includes(from.fact.id)&&r.fact.order>from.fact.order&&!quietUse(r)&&
+    (r.thread===from.thread||r.promised||r.note||r.fromPlayer&&r.action!=="rest"||r.label.startsWith("class-")));
+  if(!next.length)return from;
+  const marked=next.filter(r=>r.note||r.promised);
+  const pick=marked.at(-1)??next.at(-1)!;
+  if(from.decision&&next.some(r=>r.decision===from.decision)){
+    const status=rows.filter(r=>r.decision===from.decision).at(-1)!;
+    if(!status.date||status.fact.order>=pick.fact.order)return status;
+  }
+  if(!marked.length&&next.some(r=>r.thread!==pick.thread&&r.action!==pick.action))return from;
+  return pick.decision?rows.filter(r=>r.decision===pick.decision).at(-1)!:pick;
+}
 export function focus(rows:Experience[],state:InteractionState,t:Turn) {
   // While the player was typing, the same appointment may have moved,
   // failed or finished. Only its own newer receipt can carry the focus on.
@@ -63,9 +102,8 @@ export function focus(rows:Experience[],state:InteractionState,t:Turn) {
     const selected=rows.find(r=>r.fact.id===t.pointedAt);
     return selected?.decision?rows.filter(r=>r.decision===selected.decision).at(-1):selected;
   }
-  const previous=Object.values(state.turns).filter(p=>p.actor===t.actor&&p.reply&&p.id!==t.id&&p.reply.at<=t.at&&
-    t.at-p.reply.at<=2*DAY_MS&&reference(p)).at(-1);
-  const words=String(speechInput(t.input!,t.receipt?.scope).input);
+  const previous=previousTurn(state,t);
+  const words=String(speechInput(t.input!,t.receipt?.scope).input).trim();
   const result=previous?.reply?.takeIdea?rows.filter(r=>r.planTurn===previous.id).at(-1):undefined;
   const referenceId=result?.fact.id??reference(previous);
   if(whenAsked(words)){
@@ -76,7 +114,8 @@ export function focus(rows:Experience[],state:InteractionState,t:Turn) {
     const exact=times.find(r=>about?.decision?r.decision===about.decision:r.thread===about?.thread);
     if(exact)return exact;
     if(about?.phase==="passed"||about?.phase==="missed")return about;
-    if(!named&&times.length)return times[0];
+    if(about?.decision)return rows.filter(r=>r.decision===about.decision).at(-1);
+    if(!named&&times.length&&!checkingTime(words))return times[0];
   }
   if(quotedNote(words)){
     const mention=referent(rows,words.split(/[「“"]/u)[0]!,referenceId,t.at);
@@ -90,17 +129,34 @@ export function focus(rows:Experience[],state:InteractionState,t:Turn) {
       (a.pendingNote??a.note)!.order-(b.pendingNote??b.note)!.order).at(-1);
     if(last)return last;
   }
-  return referent(rows,words,referenceId,t.at);
+  // An explicit reminder survives a longer absence than a pronoun. A
+  // promise to report back is different from a proposal to go and do it.
+  if(askingBack(words)){
+    const reports=rows.filter(r=>r.promised||r.waiting);
+    const named=referent(reports,words,undefined,t.at);
+    if(named)return named;
+    const active=reports.find(r=>r.fact.id===referenceId||referenceId&&r.earlier?.includes(referenceId));
+    if(active)return active;
+    if(reports.length===1)return reports[0];
+  }
+  const prior=rows.find(r=>r.fact.id===referenceId);
+  const found=referent(rows,words,referenceId,t.at);
+  if(found)return continuation(rows,found,words);
+  if(shortReply(words)&&!mealQuestion(words)){
+    if(prior)return continuation(rows,prior,words);
+    // Her new report can arrive days after the last question. From that
+    // scene, before either has spoken again, "这回…" can mean this one.
+    if(!previous){
+      const fresh=rows.filter(r=>r.promised&&t.at-r.fact.at<3*3600000);
+      if(fresh.length===1)return fresh[0];
+    }
+  }
 }
 function referent(rows:Experience[],words:string,previous:string|undefined,at:number){
   const recent=(topic:Thread)=>current(rows,topic);
   const detail=(label:string)=>rows.filter(r=>r.label===label).at(-1);
   if(mealQuestion(words))return;
   if(/书谜|图书馆.{0,8}(谜|线索)/.test(words))return recent("story:reading-focus");
-  if(previous&&/^(后来呢|然后呢|结果呢|有消息|有进展|有下文|那后来|上次说的|那件事)/.test(words)){
-    const answer=rows.filter(r=>r.earlier?.includes(previous)&&(r.note||r.promised||r.label.startsWith("class-"))).at(-1);
-    if(answer)return answer;
-  }
   if(/分组|进组|一组|落单/.test(words)&&/诗织|换笔记/.test(words)&&detail("class-peer-held"))return detail("class-peer-held");
   if(!/千夏|诗织|莉奈|她们|同学/.test(words)){
     if(/给自己定|小目标|最近.{0,5}(打算|坚持|想做什么|在试什么)|这几天.{0,4}(想做|坚持)|你的目标|自己想做的事/.test(words)){
@@ -163,7 +219,7 @@ function referent(rows:Experience[],words:string,previous:string|undefined,at:nu
   }
   if(/^(这件|有了|下回|下次|再试|回头|有消息|有进展|有下文|记得|那|然后|后来|结果|她呢|怎么办|怎么样|再后来|之后|所以|还没|要不|先写|咱们练|我陪你练|我们练|你还好|现在呢|还好吗|你会试|试了吗|还记得吗)/.test(words)){
     const prior=rows.find(r=>r.fact.id===previous);
-    if(prior)return rows.filter(r=>r.thread===prior.thread&&r.fact.order>=prior.fact.order&&(!r.action||!prior.action||r.action===prior.action)).at(-1);
+    if(prior)return prior;
     const r=rows.filter(r=>r.weight>=2).at(-1);
     if(r&&at-r.fact.at<3*3600000)return r;
   }

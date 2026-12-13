@@ -5,7 +5,9 @@ import type { InteractionOptions, InteractionState, Turn } from "../../interacti
 import { shareTopic } from "../../interaction/relationship.ts";
 import { lifeActor, storyLifeCommand } from "../../life/runtime.ts";
 import { weekEnvelope } from "./stock.ts";
-import { current, focus, recentMeal } from "./event-references.ts";
+import { askingBack, continuation, current, focus, previousTurn, recentMeal } from "./event-references.ts";
+import { speechInput } from "../../model/speech-scope.ts";
+import type { Evidence } from "../../model/language.ts";
 import { STORY, publishWorldFact } from "../../story/runtime.ts";
 import type { NarrativeFact, StoryState } from "../../story/types.ts";
 import { canInvite, inviteAgain, lastOf, linkedStories, storyEnabled } from "./episodes.ts";
@@ -31,6 +33,21 @@ const ideas={
 };
 type Idea=keyof typeof ideas;
 const lived=(read:AttributeReader,at:number)=>experiences(read(STORY) as StoryState,at,linkedStories(read));
+// A recalled dinner from yesterday is not the outcome of today's cooking.
+// Intersect the existing, speaker-projected shortlist with receipt identities.
+// No extra memories, re-rolls, unprojected text or sources from another actor.
+function matchingEvidence(s:InteractionState,story:StoryState,row:Experience,items:readonly Evidence[]){
+  if(!items.length)return [];
+  const ids=new Set([row.fact.id,...row.earlier??[]]);
+  const facts=story.observations.filter(o=>o.observer==="lead");
+  const refs=new Set<string>();
+  for(const m of s.memories.lead!){
+    const source=m.source==="claim"?facts[Number(m.original.slice(2))]?.fact:
+      m.source==="heard"||m.source==="reply"?reference(s.turns[m.original]):undefined;
+    if(source&&ids.has(source))refs.add(m.ref);
+  }
+  return items.filter(e=>refs.has(e.ref));
+}
 // Compact, actor-local identifiers. A proposed topic is never a world fact
 // reference, nor permission to find more evidence on behalf of the model.
 function topicKey(story:StoryState,actor:string,fact:string,at:number){
@@ -89,7 +106,10 @@ function options(read:AttributeReader,t:Turn,at:number,subject?:string) {
       if((r.thread==="money"||r.fact.tag==="book-window")&&!actor.statuses["meals-first"]&&
         !actor.active.some(a=>a.id==="buy-novel"))choices.set("reserve",r);
       if(quotedNote(t.input)&&canWriteNote(s,rows,r))choices.set("memo",r);
-      for(const key of possibilities(s,r,at,inventory))choices.set(key,r);
+      for(const key of possibilities(s,r,at,inventory)){
+        if(key==="follow"&&askingBack(t.input))continue;
+        choices.set(key,r);
+      }
     }
     if(t.pointedAt)for(const [key,option] of choices)if(option.fact.id!==r?.fact.id)choices.delete(key);
   }
@@ -140,7 +160,7 @@ export const townScenes:NonNullable<InteractionOptions["scenes"]>={
     const hit=subject??focus(lived(ctx.getAttribute,t.at),state,t);
     if(hit)return {fact:hit.fact.id};
   },
-  view(read,t,at){
+  view(read,t,at,evidence){
     const link=t.receipt?.scene;
     if(!link&&!t.pointedAt&&t.actor==="lead"&&linkedStories(read)){
       const meal=recentMeal(read(STATE) as InteractionState,t);
@@ -150,11 +170,17 @@ export const townScenes:NonNullable<InteractionOptions["scenes"]>={
     const story=read(STORY) as StoryState;
     const rows=lived(read,Math.min(t.at,at));
     const id=reference(t);
-    const row=id?rows.find(r=>r.fact.id===id):rows.filter(r=>!r.goal).at(-1);
-    if(!row||(!id&&at-row.fact.at>90*60000))return;
-    const before=rows.filter(r=>row.earlier?.includes(r.fact.id)&&r.weight>0).at(-1)??
-      rows.filter(r=>r.thread===row.thread&&r.fact.order<row.fact.order&&r.weight>0&&r.label!==row.label).at(-1);
+    const subject=id?rows.find(r=>r.fact.id===id):rows.filter(r=>!r.goal).at(-1);
+    if(!subject||(!id&&at-subject.fact.at>90*60000))return;
+    const key=link?.idea as Idea|undefined;
+    const linked=linkedStories(read),state=read(STATE) as InteractionState;
+    // Asking "what happened after this?" while pointing to an older page
+    // keeps the pointer (and any proposal) attached to its actual source.
+    const row=linked&&t.pointedAt&&!key?continuation(rows,subject,String(speechInput(t.input,t.receipt?.scope).input)):subject;
+    const before=subject!==row?subject:rows.filter(r=>linked?row.earlier?.includes(r.fact.id)&&r.fact.kind!=="history":
+      r.thread===row.thread&&r.fact.order<row.fact.order&&r.weight>0&&r.label!==row.label).at(-1);
     const episode:Record<string,Json>={own:row.own,daysAgo:Math.floor(at/DAY_MS)-Math.floor(row.fact.at/DAY_MS)};
+    if(linked&&t.input&&reference(previousTurn(state,t))===row.fact.id)episode.sameMoment=true;
     if(t.pointedAt)episode.askedAboutThis=true;
     const date=planned(story,row);
     if(date)episode.arrangement={when:dateText(date.start),where:date.where,what:date.what,
@@ -165,19 +191,18 @@ export const townScenes:NonNullable<InteractionOptions["scenes"]>={
     if(row.goal?.why)episode.motive=row.goal.why;
     if(row.promised)episode.reportBack=true;
     if(row.fromPlayer)episode.ourIdea=true;
-    const paper=sharedNote(read(STATE) as InteractionState,row);
+    const paper=sharedNote(state,row);
     if(paper)episode.paper=paper;
     if(t.opening)episode.cameToTalk=true;
     const pending=row.thread==="sheet"?lastOf(story,"episode-own","sheet-own","work-split-signed"):
       row.thread==="book"?lastOf(story,"episode-bookmark","book-marked"):undefined;
     if(pending&&pending.at<=at&&pending.tag.startsWith("episode-"))
       episode.agreedToTry=pending.tag==="episode-own"?ideas.own:ideas.bookmark;
-    const key=link?.idea as Idea|undefined;
     if(row.action)episode.activity=labelFor(row.action);
-    if(!key&&story.facts.some(f=>f.tag==="episode-follow"&&f.chain===null&&f.at<=t.at&&
-      f.causes[0]?.id===row.fact.id&&!rows.some(r=>r.promised===f.id)))
-      episode.stillWaiting=true;
-    return {episode,...(key?{proposal:{key,action:isNext(key)?advice(key,row):ideas[key]}}:{})};
+    if(!key&&row.waiting)episode.stillWaiting=true;
+    const focused=linked&&t.input&&link&&typeof t.receipt?.scope!=="object";
+    return {episode,...(focused?{evidence:matchingEvidence(state,story,row,evidence)}:{}),
+      ...(key?{proposal:{key,action:isNext(key)?advice(key,row):ideas[key]}}:{})};
   },
   adopt(ctx,life,t){
     const link=t.receipt!.scene!,key=link.idea as Idea;
@@ -215,11 +240,12 @@ const topic:Record<Idea,RegExp>={
 export function supportsIdea(key:string,quote:string,text:string){
   if(!Object.hasOwn(topic,key)||!topic[key as Idea].test(quote))return false;
   if(key==="memo")return !!quotedNote(text)&&quotedNote(text)===quotedNote(quote);
+  if(/排练|演一遍|扮演|我来演|你来演|你(?:来)?当(?:莉奈|千夏|诗织)/.test(text))return false;
   // “要不，用手边的食材做饭” vs “不用做饭”. The comma is often left out.
   if(key==="meal")text=text.replace(/要不用(?=(?:手边的?|刚买的?|这些|现成的?|家里的?)?食材)/g,"要不，用");
   if(key==="reserve"&&(!/留|预留|搁着|放一边/.test(quote)||/别留|不留|不必留|留过|留了吗|留够了吗/.test(text)))return false;
   if(isNext(key)&&/不用|别|没有让|不是要|不准|不想|不需要|别再|不必|不许|记得吗|有没有|要不要告诉我|说过|假设|如果|演练/.test(text))return false;
-  if(key==="follow"&&!/有了?|再|下次|之后|以后|后来|结果|等|到时候|回头|完了/.test(text))return false;
+  if(key==="follow"&&(askingBack(text)||!/有了?|再|下次|之后|以后|后来|结果|等|到时候|回头|完了/.test(text)))return false;
   if(key==="again"&&!/再试|再去|再来|再做|再约|再听|再算|改天|换个时间|再找|另找|重约|重新/.test(text))return false;
   if((key==="time"||key==="exchange")&&/今天|今晚|现在|后天|明早|明天早|上周|昨天|刚才|已经|还是|或者|用不着|不想|不要|没打算|不打算|(?<!要)不(留|约|换|再|去|给|用|画|做|看|抽|听|读|跑|安排|交换|找|问|想)|吗[？?。]?$/.test(text))return false;
   if(key==="exchange"&&(!/诗织/.test(text)||!/(约|邀|问|找|一起|要不|不如)/.test(text)||!/笔记/.test(text)))return false;
