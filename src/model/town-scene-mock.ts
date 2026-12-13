@@ -1,5 +1,5 @@
 import { supportsIdea } from "../content/town/scene-conversation.ts";
-import { askingBack, checkingTime, guessed, recallingWords, whenAsked } from "../content/town/event-references.ts";
+import { askingBack, askingMealStatus, checkingTime, guessed, recallingWords, whenAsked } from "../content/town/event-references.ts";
 import { claims } from "../content/town/stories.ts";
 import { bookPrice, weekEnvelope } from "../content/town/stock.ts";
 import { quotedNote,type Slip } from "../content/town/notebook.ts";
@@ -152,7 +152,11 @@ export function localSceneVoice(data:ModelInput["data"]){
   }
   const {happened,afterCooking}=data.episode as {happened?:{when:string;where?:string}|null;afterCooking?:{when:string;own:string}};
   if(happened===null)return speaks("唔，那次我记不清了。");
-  if(afterCooking)return speaks("嗯，"+afterCooking.own+"那时是 "+afterCooking.when+"。");
+  // A repeated question can change the phrasing, never the meal's state.
+  // Choose from the current evidence first, before generic de-duplication.
+  const mealStatus=(answer:string,again:string)=>speaks(last?.reply===answer?again:answer);
+  if(afterCooking)return mealStatus("嗯，"+afterCooking.own+"那时是 "+afterCooking.when+"。",
+    "嗯，那顿是 "+afterCooking.when+" 吃完的。");
   if(happened){
     const where=happened.where==="澪的公寓"?"家":happened.where;
     const place=where?"在"+where:"";
@@ -187,8 +191,12 @@ export function localSceneVoice(data:ModelInput["data"]){
     if(/和好|没事了|没矛盾|跟以前一样/.test(input))return speaks("还不太敢这么说。……不过，她坐到我对面的时候，我挺高兴的。");
     if(/你当千夏|你来演千夏/.test(input)&&/演|练/.test(input))return speaks("好，我演千夏哦。……「嗯，那还是坐上回那桌？」");
   }
-  if(activity==="做饭"&&/吃完|吃了|在吃|吃过/.test(input)&&daysAgo===0&&
-    Array.isArray(data.profile)&&data.profile[10]==="吃自己做的饭")return speaks("正吃着呢。还没吃完。");
+  if(askingMealStatus(input)){
+    if(activity==="做饭"&&daysAgo===0&&Array.isArray(data.profile)&&data.profile[10]==="吃自己做的饭")
+      return mealStatus("正吃着呢。还没吃完。","还没吃完呀。让我慢慢吃嘛。");
+    if(activity==="吃自己做的饭"&&["tried","done","back","later"].includes(stage??""))
+      return mealStatus("我吃完了自己做的饭。","嗯，自己做的那顿，我已经吃完了。");
+  }
   if(activity==="做饭"&&paper?.myLine&&["tried","done","back","later"].includes(stage??"")&&
     (/后来|然后|买的菜|食材/.test(input)||reportBack&&askingBack(input)))
     return speaks("开火啦。……你写的「"+paper.yourWords+"」，下面那行我也补上了。");

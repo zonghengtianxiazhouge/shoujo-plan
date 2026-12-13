@@ -99,6 +99,48 @@ test("买菜的便签只续写一次，读档后从做饭那一刻追问要等�
   quiet.s.close();
 });
 
+test("同一刻追问这顿吃完没有：不走时、换个说法、手动存读，都只按当时的进度回答",async()=>{
+  const base=await open("groceries");
+  await base.ask("给下次留张便签，写上「少切一点」吧。");
+  await base.ask("有下文再跟我说吧。");
+  for(const when of [at(7,16,41),at(7,17,5)]){
+    await base.s.advance(when-base.e.nowMs);
+    const rows=experiences(storyView(base.e),when),done=when>=at(7,16,57);
+    const cook=rows.filter(r=>r.action==="cook").at(-1)!;
+    const ate=rows.find(r=>r.action==="eat-home"&&r.earlier?.includes(cook.fact.id));
+    assert.equal(cook.fact.at,at(7,16,40));
+    assert.equal(ate?.fact.at,done?at(7,16,57):undefined);
+    const check=(text:string)=>{
+      assert.match(text,done?/吃完了/:/还没吃完/);
+      assert.doesNotMatch(text,done?/正吃|没吃完|想问哪儿/:/已经吃完|吃完了自己|想问哪儿/);
+    };
+    for(const reload of [false,true])for(const again of ["吃完了吗？","那这顿吃完了吗？","那你吃好了没呀？"]){
+      let e=town.restore(base.e.snapshot()),s=bindMioSession(e,town);
+      try{
+        await s.say("中午买的菜后来呢");
+        assert.equal(latestTurn(e).receipt?.scene?.fact,cook.fact.id);
+        await s.say("吃完了吗？");
+        const first=latestTurn(e);
+        check(first.reply!.text);
+        if(reload){
+          s.close();e=town.restore(readManualSave(writeManualSave(e.snapshot())));s=bindMioSession(e,town);
+        }
+        await s.say(again);
+        const second=latestTurn(e);
+        assert.notEqual(second.id,first.id);
+        assert.equal(second.at,when);assert.equal(first.at,when);assert.equal(e.nowMs,when);
+        assert.equal(second.receipt?.scene?.fact,ate?.fact.id??cook.fact.id);
+        check(second.reply!.text);
+        assert.notEqual(second.reply!.text,first.reply!.text);
+        await s.say("吃完了吗？");
+        check(latestTurn(e).reply!.text);
+        assert.equal(e.nowMs,when);
+      }finally{s.close();}
+    }
+  }
+  base.s.close();
+});
+
 test("同一张旧便签追问，只有她亲自重算之后才接到那次答疑的下文",async()=>{
   for(const which of ["help","alone"]){
     const {e,s,ask}=await open(which);

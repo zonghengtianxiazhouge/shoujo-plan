@@ -12,6 +12,7 @@ import { askForReceipt, paymentQuestion, purchaseFor } from "./payment.ts";
 
 // A meal is not the same as an invitation to sit together. A quiet repeat
 // can be in her ordinary action memories without a second story event.
+export const askingMealStatus=(w:string)=>/吃了|吃过|吃完|在吃|吃好(?:了|没|吗|嘛|呀|呢|[？?]|$)/.test(w);
 const mealQuestion=(words:string)=>!/(千夏|莉奈|诗织|一起|约|旁边|坐|打算|明天|想吃|要不|饭钱|伙食|便签|纸条)/.test(words)&&
   /((早饭|早餐|午饭|午餐|中午|晚饭|晚餐).{0,9}(吃|哪|什么)|吃.{0,5}(早饭|早餐|午饭|午餐|晚饭|晚餐))/.test(words);
 const mealActions=["eat-lunch","eat-bento","eat-home"];
@@ -47,7 +48,7 @@ export function occasion(s:InteractionState,t:Turn,r:Experience){
     r.phase&&!["tried","back","later","done","stopped"].includes(r.phase))return;
   const w=String(speechInput(t.input,t.receipt?.scope).input??"");
   if(!w||/明天|下次|改天|打算|预约|约的|约好|几(?:点|号)再/.test(w))return;
-  if(r.phase!=="stopped"&&/吃了|吃过|吃完|在吃/.test(w)&&["cook","cook-fresh"].includes(action)){
+  if(r.phase!=="stopped"&&askingMealStatus(w)&&["cook","cook-fresh"].includes(action)){
     // A repeat dinner doesn't make a second story row. Her own completion
     // memory can still place it after cooking. Never assert a specific lot.
     const after=mealsOf(s,t).find(m=>usesResult(action,m.action,m.at-f.at));
@@ -98,7 +99,7 @@ export function continuation(rows:Experience[],from:Experience,words:string){
   }
   // A specific question can mean the use of a purchase, not the purchase
   // itself. Follow only the actual consumption receipts, in order.
-  if(/吃了|吃过|吃完|在吃|喝完|喝了|看完|用掉|用上|用过|(?:取|拿|翻)出(?:来|去)/.test(words)){
+  if(askingMealStatus(words)||/喝完|喝了|看完|用掉|用上|用过|(?:取|拿|翻)出(?:来|去)/.test(words)){
     let item=from;
     for(const r of rows){
       if(!r.action||!item.action||!r.earlier?.includes(item.fact.id)||
