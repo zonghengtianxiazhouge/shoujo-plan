@@ -1,4 +1,5 @@
 import { DAY_MS } from "../../core/clock.ts";
+import { heardText } from "../../interaction/recent-dialogue.ts";
 import type { InteractionState, Turn } from "../../interaction/types.ts";
 import { speechInput } from "../../model/speech-scope.ts";
 import { dateText, reference, type Experience } from "./experiences.ts";
@@ -12,7 +13,16 @@ import { askForReceipt, paymentQuestion, purchaseFor } from "./payment.ts";
 
 // A meal is not the same as an invitation to sit together. A quiet repeat
 // can be in her ordinary action memories without a second story event.
-export const askingMealStatus=(w:string)=>/吃了|吃过|吃完|在吃|吃好(?:了|没|吗|嘛|呀|呢|[？?]|$)/.test(w);
+export const askingMealStatus=(w:string)=>/吃了|吃过|吃完|在吃|吃着|吃饭[了没过]|吃好(?:了|没|吗|嘛|呀|呢|[？?]|$)/.test(w);
+// Only a short status question inherits the meal. A named food, an
+// invitation or "吃完了再告诉我" must keep its own subject and intent.
+export function mealDiner(t:Turn){
+  if(!t.input||t.choice||t.receipt?.chain)return;
+  const words=heardText(t.input,t.receipt?.scope).replace(/[\s，,。！？!?…]/g,"");
+  if(!askingMealStatus(words))return;
+  const match=/^(?:那|所以)?(你|澪|她们?|千夏|莉奈|诗织)?(?:现在|[那这]顿|已经|是不是|[呢饭还也都正没在有]){0,6}吃[过着完好了饭没有吗么呢嘛呀啊啦吧]*$/.exec(words);
+  if(match)return !match[1]||match[1]==="你"||match[1]==="澪"?"self":"other";
+}
 const mealQuestion=(words:string)=>!/(千夏|莉奈|诗织|一起|约|旁边|坐|打算|明天|想吃|要不|饭钱|伙食|便签|纸条)/.test(words)&&
   /((早饭|早餐|午饭|午餐|中午|晚饭|晚餐).{0,9}(吃|哪|什么)|吃.{0,5}(早饭|早餐|午饭|午餐|晚饭|晚餐))/.test(words);
 const mealActions=["eat-lunch","eat-bento","eat-home"];
@@ -26,6 +36,16 @@ function mealsOf(s:InteractionState,t:Turn){
 export function recentMeal(s:InteractionState,t:Turn){
   if(!t.input||t.choice||!t.receipt||t.receipt.scope==="outside"||t.receipt.chain)return;
   const words=String(speechInput(t.input,t.receipt.scope).input);
+  // She needn't have talked about her groceries for the player to see
+  // her eating. A quiet meal has no page: use her frozen action, then her
+  // own completion memory within the same 90-minute scene window.
+  if(mealDiner(t)==="self"){
+    if(mealActions.some(id=>activityName(id)===t.frame?.profile[10]))return {own:"正吃着呢。还没吃完。",daysAgo:0};
+    const last=mealsOf(s,t).at(-1);
+    if(last&&t.at-last.at<=90*60000&&Math.floor(last.at/DAY_MS)===Math.floor(t.at/DAY_MS))
+      return {own:wording(last.action,"tried").own,daysAgo:0};
+    return {own:"你说的是哪一顿呀？",daysAgo:0};
+  }
   if(!mealQuestion(words))return;
   const day=Math.floor(t.at/DAY_MS)-(/昨天|昨晚/.test(words)?1:0);
   const hour=/早饭|早餐/.test(words)?8:/晚饭|晚餐/.test(words)?19:12;
@@ -139,6 +159,15 @@ export function focus(rows:Experience[],state:InteractionState,t:Turn) {
   const words=String(speechInput(t.input!,t.receipt?.scope).input).trim();
   const result=previous?.reply?.takeIdea?rows.filter(r=>r.planTurn===previous.id).at(-1):undefined;
   const referenceId=result?.fact.id??reference(previous);
+  const prior=rows.find(r=>r.fact.id===referenceId);
+  const diner=mealDiner(t);
+  if(diner){
+    if(diner==="other"||!prior)return;
+    const meal=continuation(rows,prior,words);
+    if(meal.action&&(mealActions.includes(meal.action)||["cook","cook-fresh","eat-pudding"].includes(meal.action))&&
+      Math.floor(meal.fact.at/DAY_MS)===Math.floor(t.at/DAY_MS))return meal;
+    return;
+  }
   if(recallingWords(words))return referent(rows,words,referenceId,t.at)??rows.find(r=>r.fact.id===referenceId);
   const payment=paymentQuestion(t,previous);
   if(payment&&askingBack(words)){
@@ -192,9 +221,12 @@ export function focus(rows:Experience[],state:InteractionState,t:Turn) {
     if(active)return active;
     if(reports.length===1)return reports[0];
   }
-  const prior=rows.find(r=>r.fact.id===referenceId);
   if(prior&&isBookmark(prior)&&nextPage(words)&&!/图书馆|功课|题目|作业|老师|那道题/.test(words))
     return continuation(rows,prior,words);
+  if(askingMealStatus(words)&&/布丁|便当/.test(words)){
+    const food=namedAction(rows,words);
+    return food&&continuation(rows,food,words);
+  }
   const found=referent(rows,words,referenceId,t.at);
   if(found)return continuation(rows,found,words);
   if((shortReply(words)||askingTime(words)||askingPlace(words)||namesResult(words))&&!mealQuestion(words)){

@@ -331,13 +331,16 @@ await browserRun(async(page,base)=>{
     const atTable=await manualSave(page);
     await loadFile(page,atTable);await go(page,"observe");
     await say("吃完了吗？","还没吃完");
+    await say("还在吃吗？","正吃着呢");
     await shot("34-still-eating");
     await pause.click();
     await q("#time").filter({hasText:/17:0/}).waitFor({timeout:26000});
     await pause.click();
     await say("吃完了吗？","吃完了");
     await say("那你吃好了没呀？","已经吃完了");
+    await say("你现在还在吃饭吗？","我吃完了");
     await shot("34-finished");
+    await say("那她吃完了吗？","不知道");
     await load(22);await say("你还记得我猜的是什么吗？","电池");
     await say("读到谜底就告诉我。","读到谜底就叫你");
     await load(23);await say("门铃的谜底读到了吗？","还没读到");

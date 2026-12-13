@@ -9,7 +9,7 @@ import { weekEnvelope } from "./stock.ts";
 import { askForReceipt, comparing, paymentAt, paymentQuestion, purchaseFor, receiptMatches } from "./payment.ts";
 import { factById } from "./event-flow.ts";
 import { activityAt, activityQuestion } from "./event-occasion.ts";
-import { askingBack, continuation, current, focus, guessed, occasion, previousTurn, recallingWords, recentMeal } from "./event-references.ts";
+import { askingBack, continuation, current, focus, guessed, mealDiner, occasion, previousTurn, recallingWords, recentMeal } from "./event-references.ts";
 import { speechInput } from "../../model/speech-scope.ts";
 import type { Evidence } from "../../model/language.ts";
 import { STORY, publishWorldFact } from "../../story/runtime.ts";
@@ -93,7 +93,7 @@ function subjects(read:AttributeReader,state:InteractionState,t:Turn){
   };
   if(hit)add(hit);
   const prior=previousTurn(state,t);
-  if(t.pointedAt||paymentQuestion(t,prior)||activityQuestion(t,state,prior))return result;
+  if(t.pointedAt||mealDiner(t)||paymentQuestion(t,prior)||activityQuestion(t,state,prior))return result;
   for(let i=rows.length-1;i>=0&&result.size<4;i--){
     const r=rows[i]!;
     if(r.weight>=3&&t.at-r.fact.at<5*DAY_MS)add(r);
@@ -220,6 +220,8 @@ export const townScenes:NonNullable<InteractionOptions["scenes"]>={
     const link=t.receipt?.scene;
     const state=read(STATE) as InteractionState;
     const prior=previousTurn(state,t);
+    if(t.actor==="lead"&&linkedStories(read)&&!link?.idea&&mealDiner(t)==="other")
+      return {episode:{own:"她吃完没有，我还真不知道。",daysAgo:0},evidence:[],recent:[]};
     const payment=t.actor==="lead"&&linkedStories(read)&&!link?.idea&&t.input&&!recallingWords(heardDialogue(t,at))
       &&paymentQuestion(t,prior);
     const noPayment={episode:{payment:null,own:"这笔钱我说不准。",daysAgo:0},evidence:[],recent:[]};

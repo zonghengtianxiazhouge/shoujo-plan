@@ -114,7 +114,8 @@ test("同一刻追问这顿吃完没有：不走时、换个说法、手动存�
       assert.match(text,done?/吃完了/:/还没吃完/);
       assert.doesNotMatch(text,done?/正吃|没吃完|想问哪儿/:/已经吃完|吃完了自己|想问哪儿/);
     };
-    for(const reload of [false,true])for(const again of ["吃完了吗？","那这顿吃完了吗？","那你吃好了没呀？"]){
+    const variants=["吃完了吗？","那这顿吃完了吗？","那你吃好了没呀？","还在吃吗？","你现在还在吃饭吗？","你吃过了吗？","吃饭了没？"];
+    for(const reload of [false,true])for(const again of variants){
       let e=town.restore(base.e.snapshot()),s=bindMioSession(e,town);
       try{
         await s.say("中午买的菜后来呢");
@@ -139,6 +140,35 @@ test("同一刻追问这顿吃完没有：不走时、换个说法、手动存�
     }
   }
   base.s.close();
+});
+
+test("没聊过买菜也能直接问眼前这顿，安静重复的进餐不另造剧情，过后不借用旧饭",async()=>{
+  const e=town.start(20261206,true),s=bindMioSession(e,town);
+  for(const [when,reply] of [[at(7,16,41),/还没吃完/],[at(7,17,5),/吃完了自己做的饭/],[at(7,20,25),/哪一顿/]] as const){
+    await s.advance(when-e.nowMs);
+    await s.say("还在吃吗？");
+    assert.match(latestTurn(e).reply!.text,reply);
+    assert.equal(latestTurn(e).receipt?.scene,undefined);
+  }
+  s.close();
+});
+
+test("问的是谁、吃的什么：别人的进度和没见过的布丁都不拿这顿饭作答",async()=>{
+  const {e,s,ask}=await open("supper");
+  const cook=experiences(storyView(e),e.nowMs).filter(r=>r.action==="cook").at(-1)!;
+  assert.match(await ask("还在吃吗？"),/还没吃完/);
+  for(const words of ["她吃完了吗？","那她呢，吃完了吗？","莉奈还在吃么","千夏也吃完了？","诗织吃饭了没？"]){
+    assert.match(await ask(words),/不知道|不清楚/);
+    assert.equal(latestTurn(e).receipt?.scene,undefined);
+  }
+  // Pointing chooses a page; it doesn't make her a witness to somebody else's meal.
+  await s.say("那她吃完了吗？",cook.fact.id);
+  assert.match(latestTurn(e).reply!.text,/不知道|不清楚/);
+  assert.equal(latestTurn(e).receipt?.scene?.fact,cook.fact.id);
+  assert.doesNotMatch(await ask("那你吃完了布丁没有？"),/我做了|还没吃完|正吃着|自己做的饭/);
+  assert.equal(latestTurn(e).receipt?.scene,undefined);
+  town.restore(readManualSave(writeManualSave(e.snapshot())));
+  s.close();
 });
 
 test("同一张旧便签追问，只有她亲自重算之后才接到那次答疑的下文",async()=>{
