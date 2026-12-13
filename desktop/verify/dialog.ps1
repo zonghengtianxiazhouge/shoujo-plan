@@ -7,6 +7,7 @@ function stage([string]$next){
   if($ProofStem){[IO.File]::AppendAllText($ProofStem+'-stages.txt',$next+[Environment]::NewLine,(New-Object Text.UTF8Encoding($false)))}
  }
 }
+if($Kind -eq 'saveprobe'){$probeClock=[Diagnostics.Stopwatch]::StartNew()}
 stage 'started'
 . (Join-Path $PSScriptRoot 'owned-windows.ps1')
 stage 'owner-probe-ready'
@@ -143,16 +144,25 @@ function fileNativeEdit($children){
  }
  return [IntPtr]::Zero
 }
+if($Kind -eq 'saveprobe'){
+ # Monotonic offsets in this helper, without recording shell contents, paths,
+ # or titles. A disabled game window alone never proves a visible chooser.
+ $probe=@{readyMs=$probeClock.ElapsedMilliseconds;polls=0;peakOwned=0;disabledAtMs=$null;matchedAtMs=$null}
+}
 $last='no owned matching dialog';$seen=@();$deadline=[datetime]::UtcNow.AddSeconds(20)
 do {
  $top=@([G0Owned]::Roots($GamePid));$roots=@($top)
  foreach($r in $top){foreach($c in [G0Owned]::Children($r)){if([G0Owned]::IsWindowVisible($c) -and [G0Owned]::Class($c) -in @('#32770','NativeHWNDHost','Chrome_WidgetWin_1','Window','ApplicationFrameWindow') -and [G0Owned]::Owned($c,$GamePid)){$roots+=@($c)}}};$seen=$roots
+ if($Kind -eq 'saveprobe'){$probe.polls++;$probe.peakOwned=[Math]::Max($probe.peakOwned,$roots.Count)}
  foreach($h in $roots){
   $title=[G0Owned]::Title($h);$class=[G0Owned]::Class($h)
+  if($Kind -eq 'saveprobe' -and $null -eq $probe.disabledAtMs -and $class -eq 'Chrome_WidgetWin_1' -and
+     [G0Owned]::Pid($h) -eq $GamePid -and ![G0Owned]::IsWindowEnabled($h)){$probe.disabledAtMs=$probeClock.ElapsedMilliseconds}
   # Allow a broker PID only if the modal is transitively owned by this game's HWND.
   # Never record an Edit value or read shell file items, another program's window or an unowned popup.
   $generic=($Kind -eq 'open' -and $title -in @('Open','打开')) -or ($Kind -in @('save','saveprobe') -and $title -in @('Save As','另存为'))
   if($title -ne $expected -and !$generic){continue}
+  if($Kind -eq 'saveprobe' -and $null -eq $probe.matchedAtMs){$probe.matchedAtMs=$probeClock.ElapsedMilliseconds}
   try {
    if($Kind -in @('open','save')){
     stage 'owned-file-dialog'
@@ -230,7 +240,8 @@ do {
     $save=$null;$cancel=$null
     foreach($c in $children){if([G0Owned]::Class($c) -eq 'Button' -and [G0Owned]::IsWindowVisible($c)){switch([G0Owned]::GetDlgCtrlID($c)){1{$save=winRect $c} 2{$cancel=winRect $c}}}}
     foreach($b in (knownButtons $ui)){if(!$b.Current.IsOffscreen){switch($b.Current.AutomationId){'1'{$save=uiBounds $b} '2'{$cancel=uiBounds $b}}}}
-    $proof=[pscustomobject]@{dpi=[G0Owned]::GetDpiForWindow($h);monitor=(screenBounds $h);dialog=(winRect $h);save=$save;cancel=$cancel;buttonsVisible=[bool]($save -and $cancel);class=$class;title=(cleanTitle $title)}|ConvertTo-Json -Depth 5 -Compress
+    $probe.inspectedAtMs=$probeClock.ElapsedMilliseconds
+    $proof=[pscustomobject]@{dpi=[G0Owned]::GetDpiForWindow($h);monitor=(screenBounds $h);dialog=(winRect $h);save=$save;cancel=$cancel;buttonsVisible=[bool]($save -and $cancel);class=$class;title=(cleanTitle $title);dialogSearch=$probe}|ConvertTo-Json -Depth 5 -Compress
    }
    if(![G0Owned]::Owned($h,$GamePid)){continue}
    if($uiButton){try{$uiButton.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke();Write-Output $proof;exit 0}catch{}}
@@ -240,8 +251,10 @@ do {
  }
  Start-Sleep -Milliseconds 140
 }while([datetime]::UtcNow -lt $deadline)
+if($Kind -eq 'saveprobe'){$probe.searchEndMs=$probeClock.ElapsedMilliseconds}
 $found=evidence $seen $GamePid
 $screens=@();$idx=0;foreach($hw in $seen){if($idx -ge 3){break};$p=titleProof $hw $GamePid $ProofStem $idx;if($p){$screens+=@($p)};$idx++}
 foreach($h in $seen){if([G0Owned]::Owned($h,$GamePid) -and [G0Owned]::Title($h) -eq $expected){$null=[G0Owned]::PostMessageW($h,0x10,[IntPtr]::Zero,[IntPtr]::Zero)}}
 $proof=[pscustomobject]@{titlebarScreenshots=$screens;operation=$Kind;reason=$last;ownedWindows=@($found)}
+if($Kind -eq 'saveprobe'){$proof | Add-Member -NotePropertyName dialogSearch -NotePropertyValue $probe}
 [Console]::Out.WriteLine('G0-DIAG:'+($proof|ConvertTo-Json -Depth 5 -Compress));exit 3

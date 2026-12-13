@@ -12,7 +12,7 @@ function state {
 if($Operation -eq 'menus'){
  $null=[G0Owned]::ShowWindowAsync($h,3);Start-Sleep -Milliseconds 350
  $v=state;$labels=@{};$trace=@();$searched=0;$errors=0;$passes=0
- $watch=[Diagnostics.Stopwatch]::StartNew();$menuBudgetMs=7000
+ $timing=@{};$watch=[Diagnostics.Stopwatch]::StartNew();$menuBudgetMs=7000
  function fitsMenu([object[]]$r,[object[]]$m) {
   if(!$r -or !$m -or $r.Count -ne 4 -or $m.Count -ne 4){return $false}
   foreach($n in ($r+$m)){if([double]::IsNaN($n) -or [double]::IsInfinity($n)){return $false}}
@@ -21,7 +21,7 @@ if($Operation -eq 'menus'){
  function proof([string]$phase,$screenshot){
   return [pscustomobject]@{dpi=$v.dpi;maximized=$v.maximized;monitor=$v.monitor;windowRect=$v.rect;ownerVerified=([G0Owned]::Pid($h) -eq $GamePid);menus=$labels;ownedMenuScreenshot=$screenshot;
     ownedNativeRoles=@($trace|Select-Object -Unique);method='owned Chromium Views raw UI Automation';
-    menuSearch=@{phase=$phase;scanned=$searched;polls=$passes;uiaErrors=$errors;elapsedMs=$watch.ElapsedMilliseconds;budgetMs=$menuBudgetMs}}
+    menuSearch=@{phase=$phase;scanned=$searched;polls=$passes;uiaErrors=$errors;elapsedMs=$watch.ElapsedMilliseconds;budgetMs=$menuBudgetMs;timing=$timing}}
  }
  function retainProof($data){
   # This evidence is limited to the owned HWND, fixed menu labels and rectangles.
@@ -31,8 +31,13 @@ if($Operation -eq 'menus'){
  retainProof (proof 'starting-uia' $null)
  # The Chromium Views menu is native accessibility, not a web document. Every
  # poll and each sibling expansion share the same monotonic search budget.
+ # All offsets share the original budget. Distinguish zero polls before the
+ # first UIA element from a completed walk that really found no menu labels.
+ $timing.beforeAttachMs=$watch.ElapsedMilliseconds
  $root=ownedView $h
+ $timing.afterAttachMs=$watch.ElapsedMilliseconds;$timing.rootAvailable=($null -ne $root)
  $walk=[System.Windows.Automation.TreeWalker]::RawViewWalker
+ $timing.walkerReadyMs=$watch.ElapsedMilliseconds
  while($labels.Count -lt 2 -and $watch.ElapsedMilliseconds -lt $menuBudgetMs){
   $passes++
   if($root){
@@ -68,6 +73,7 @@ if($Operation -eq 'menus'){
   $remaining=$menuBudgetMs-$watch.ElapsedMilliseconds
   if($remaining -gt 0){Start-Sleep -Milliseconds ([Math]::Min(150,$remaining))}
  }
+ $timing.searchEndMs=$watch.ElapsedMilliseconds
  $phase=if($labels.Count -eq 2){'two-visible-menus'}else{'menu-search-deadline'}
  retainProof (proof $phase $null)
  $result=proof $phase (titleProof $h $GamePid $ProofStem 0 92)
