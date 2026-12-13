@@ -82,7 +82,7 @@ export const observeMeetings:NonNullable<StoryOptions["afterStep"]>=(ctx,_life,s
 const completedBy:Record<string,string[]>={
   "talk-old-friend":["friend-heard"],"shared-reading":["shared-notes"],"teacher-talk":["teacher-listened"],
   tutoring:["study-help"],"make-budget":["budget-plan"],"family-call":["family-help"],"school-exam":["exam-finished"],
-  "buy-novel":["book-bought"],read:["book-opened","book-marked"],
+  "buy-novel":["book-bought"],read:["book-opened","book-marked","book-hint","book-answer"],
 };
 
 // Each first purchase or deposit gets its first witnessed use, even when
@@ -120,7 +120,9 @@ export const observeLifeEvents:NonNullable<StoryOptions["activity"]>=(ctx,_life,
     const earlier=recent&&activityWords(recent.tag);
     const resumed=recent&&earlier?.phase==="stopped"&&detail(recent)?.serial===f.serial;
     const returned=recent&&earlier&&!earlier.peer&&["missed","stopped"].includes(earlier.phase)&&
-      f.phase==="complete"&&ctx.nowMs>recent.at&&ctx.nowMs-recent.at<=7*DAY_MS;
+      f.phase==="complete"&&ctx.nowMs>recent.at&&ctx.nowMs-recent.at<=7*DAY_MS&&
+      !s.facts.some(a=>a.chain===null&&a.order>recent.order&&a.causes.some(c=>c.id===recent.id)&&
+        completedBy[f.action]?.includes(a.tag));
     const asked=latest(s,a=>{
       if(a.chain!==null||!["episode-follow","episode-memo"].includes(a.tag))return false;
       const from=detail(a)?.action;

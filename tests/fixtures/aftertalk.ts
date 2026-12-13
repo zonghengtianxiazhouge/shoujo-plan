@@ -3,8 +3,21 @@
 import assert from "node:assert/strict";
 import { bindMioSession } from "../../src/app/mio-session.ts";
 import { at,latestTurn,moment,playUntil,town } from "./lived-stories.ts";
+import { bookmarkPages } from "./bookmark.ts";
 
 export async function aftertalkFixture(which:string){
+  if(["guesses","interrupted","clue","folded"].includes(which)){
+    for await(const page of bookmarkPages())if(page.id===which)return page.snapshot;
+    throw Error("Missing bookmark page: "+which);
+  }
+  if(which==="battery"){
+    const {e,s,until}=await playUntil("book");
+    try{
+      await until(at(7,18,39));await s.say("夹张书签，下次和我讲讲。");
+      await until(at(7,20,25));await s.say("也许门铃是用电池的。",moment(e,"book-marked")!.id);
+      return e.snapshot();
+    }finally{s.close();}
+  }
   const {e,s}=which==="monday"?await playUntil("sheet"):
     which==="together"?await playUntil("lunch"):(()=>{
       const e=town.start(20261206,true);return {e,s:bindMioSession(e,town)};
@@ -13,6 +26,9 @@ export async function aftertalkFixture(which:string){
   const must=(tag:string)=>assert.ok(moment(e,tag),tag);
   try{
     switch(which){
+      case "ordinary":
+        await until(at(8,18,14));must("happening-later-drink-milk");
+        break;
       case "monday":
         await until(at(16,16,32));must("sheet-left");
         await s.say("她怎么走了？");

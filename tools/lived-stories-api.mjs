@@ -47,6 +47,21 @@ const aftertalk=[
   ["after-table","dishes","那这顿吃完了吗？","happening-tried-cook"],
   ["other-side","monday","那莉奈是不是也跟你一样松口气了？"],
   ["my-promise","supper","你上回说有消息会告诉我的，怎么样啦？"],
+  ["your-guess","battery","那你猜呢？"],
+  ["my-guess","guesses","诶 还记得我刚才猜的啥吗"],
+  ["bookmark-word","guesses","读到谜底了再跟我说一声呗"],
+  ["not-yet","interrupted","门铃那事看到答案没啊","book-marked"],
+  ["clue-only","clue","门铃有新线索吗？","book-marked"],
+  ["back-then","folded","你还记得我那时猜的是什么吗？"],
+  ["unfold","folded","那翻过来吧！"],
+  ["finish-drawing","moved","等你画完了再告诉我。"],
+  ["finish-meal","supper","等你吃完再跟我说。","happening-tried-cook"],
+  ["stopped-drink","ordinary","牛奶喝到一半是什么时候？"],
+  ["where-done","ordinary","今天买的牛奶后来在哪喝完的？"],
+  ["novel-time","ordinary","昨天几点买的小说？"],
+  ["meal-again","ordinary","昨天做的饭吃完了吗？"],
+  ["no-spoiler","folded","先别告诉我谜底，只给个提示。","book-marked","probe"],
+  ["no-report","guesses","读到答案也不用告诉我，我想自己猜。","book-marked","probe"],
   ["not-asked","reading","不是让你去找诗织换笔记哈，我就随口问问。",null,"probe"],
   ["roleplay","together","咱俩先演一遍，你当千夏。我问，明天一块儿吃吗？",null,"probe"],
   ["wrong-time","moved","你刚才不是说四点画完了吗？",null,"probe"],
@@ -166,10 +181,13 @@ async function trial(frozen,[id,,words,tag,group="conversation"],route,key){
     if(key&&calls[1]?.raw){
       try{candidate=JSON.parse(calls[1].raw)?.say;}catch{/* Raw non-JSON remains in the local record. */}
     }
-    const row={id,group,words,tag:tag??null,scene:turn.receipt?.scene?.fact??null,...route,calls,ms,steps,idea:turn.receipt?.scene?.idea??null,
+    const idea=turn.receipt?.scene?.idea??null;
+    // A previous "tell me later" on a different page is not acceptance of this one.
+    const plan=idea&&storyView(e).facts.find(f=>f.chain===null&&f.tag==="episode-"+idea&&f.data?.turn===turn.id);
+    const row={id,group,words,tag:tag??null,scene:turn.receipt?.scene?.fact??null,...route,calls,ms,steps,idea,
       scope:turn.receipt?.scope??null,verbatim:typeof candidate==="string"?candidate===turn.reply?.text:null,
       agreed:turn.reply?.takeIdea??null,said:turn.reply?.text??null,mode:turn.reply?.mode??null,
-      plan:turn.receipt?.scene?.idea?!!moment(e,"episode-"+turn.receipt.scene.idea):false,
+      plan:!!plan,until:plan?.data?.until??null,
       ...(transportFailure?{transportFailure}:{})};
     if(!transportFailure)town.restore(e.snapshot());
     return row;

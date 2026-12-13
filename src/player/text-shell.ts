@@ -85,7 +85,7 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
   ask.onclick=()=>{
     if(eventAtHand&&!episode.hidden&&!ask.hidden&&active==="observe"&&!hudHidden)askAbout(eventAtHand);
   };
-  const detail=paperDetail();
+  const detail=paperDetail("stage");
   sceneCue.onclick=()=>{
     const cue=offeredCue;
     if (!experience || !cue || sceneCue.hidden) return;
@@ -100,7 +100,7 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
       return active==="observe" && !hudHidden && now?.kind==="performance" && now.timelineId===timelineId &&
         ids.length===1 && now.factId===ids[0];
     };
-    const result=paperDetail();
+    const result=paperDetail("stage");
     result.show(world.witnessedPaper(cue.factId));
     void experience.playWorkTable(cue.timelineId,cue.factId,same,result.node.hidden?undefined:result.node).then(played=>{
       if(played){shownCue=cue.timelineId+":"+cue.factId;refresh();}

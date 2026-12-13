@@ -10,7 +10,7 @@ import { latestTurn,moment,suggestion,town } from "../tests/fixtures/lived-stori
 const source="dist/lived-stories",out="dist/lived-evidence";
 await mkdir(out,{recursive:true});
 const files=(await readdir(source)).filter(n=>n.endsWith(".json")).sort();
-const sample=i=>readFile(source+"/"+files[i-1],"utf8");
+const sample=i=>readFile(source+"/"+files.find(name=>name.startsWith(String(i).padStart(2,"0")+" ")),"utf8");
 await browserRun(async(page,base)=>{
   const q=s=>page.locator(s),caption=q("#episode-line"),pause=q("#clock-pause");
   const shot=async name=>{
@@ -328,7 +328,25 @@ await browserRun(async(page,base)=>{
     await shot("34-cooked");
     await say("中午买的菜后来呢","少切一点");
     await say("那这顿吃完了吗？","还没吃完");
-    console.log("Verified 19 playable saves, live conversations, changed plans, evolving notes, two-person shots and diary history.");
+    await load(22);await say("你还记得我猜的是什么吗？","电池");
+    await say("读到谜底就告诉我。","读到谜底就叫你");
+    await load(23);await say("门铃的谜底读到了吗？","还没读到");
+    await load(24);await say("门铃有新线索吗？","连头都没抬");
+    await say("谜底是什么？","还没读到");
+    await load(25);await say("先别剧透，给个提示。","小狗");
+    await go(page,"diary");await picker.selectOption("2026-12-12");
+    const folded=paper.locator("details.bookmark-fold");
+    await folded.waitFor();assert.doesNotMatch(await paper.allTextContents().then(a=>a.join("")),/八哥/);
+    await shot("35-folded");
+    await folded.locator("summary").click();await folded.locator(".reverse").filter({hasText:"八哥"}).waitFor();
+    await shot("36-turn-over");
+    await folded.locator("summary").press("Enter");
+    await page.waitForFunction(()=>document.querySelector(".bookmark-fold .reverse")?.textContent==="");
+    await picker.selectOption("2026-12-07");
+    assert.equal(await folded.count(),0);assert.doesNotMatch((await paper.allTextContents()).join(""),/八哥|小狗/);
+    await go(page,"observe");await say("那翻过来吧！","八哥");
+    await load(23);await say("我想听门铃的谜底。","还没读到");
+    console.log("Verified 01–19 and 22–25: live conversations, changed plans, evolving notes, two-person shots, diary and folded bookmark.");
   }catch(e){
     console.error(await q("body").innerText().then(s=>s.slice(0,430)));
     await shot("failure");throw e;

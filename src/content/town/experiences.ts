@@ -10,6 +10,7 @@ import type { Phase } from "./event-language.ts";
 import { factById, meeting } from "./event-flow.ts";
 import { personalScenes, type Aim } from "./personal-scenes.ts";
 import { classSupport } from "./crisis-review.ts";
+import { finished, reported } from "./return-word.ts";
 
 // The two lenses share an identity, never a sentence. No caption is inferred
 // from a private claim; no character can read the narrator or a debug payload.
@@ -83,7 +84,7 @@ const emphasis:Record<string,number>={
   "pact-in-class":10,
   "class-pact-held":10,"class-roster-held":9,"class-peer-held":10,"study-tutor-return":9,"study-independent":8,
   "sheet-left":9,"sheet-shown":9,"sheet-draft":7,"sheet-own":9,"work-split-signed":10,"lunch-sat":8,
-  "book-marked":9,"lunch-apart":5,"book-bought":6,"book-opened":5,"campus-incident":3,"campus-repeated":7,
+  "book-marked":9,"book-hint":8,"book-answer":9,"lunch-apart":5,"book-bought":6,"book-opened":5,"campus-incident":3,"campus-repeated":7,
   "study-interrupted":7,"study-outline":5,"study-retried":7,"exam-notice":5,"budget-tight":8,"friend-returned":8,
   "sheet-return":9,"lunch-return":8,"lunch-twice":9,"book-wait":8,
 };
@@ -93,7 +94,8 @@ const data=(f:NarrativeFact)=>f.data as Record<string,Json>|null;
 const successActions:Record<string,string>={
   "budget-plan":"make-budget","family-help":"family-call","study-help":"tutoring","exam-finished":"school-exam",
   "teacher-listened":"teacher-talk","shared-notes":"shared-reading","friend-heard":"talk-old-friend","work-split-signed":"compare-roles",
-  "lunch-sat":"lunch-seat","book-opened":"read","book-marked":"read","book-bought":"buy-novel","meal-from-plan":"eat-home",
+  "lunch-sat":"lunch-seat","book-opened":"read","book-marked":"read","book-hint":"read","book-answer":"read",
+  "book-bought":"buy-novel","meal-from-plan":"eat-home",
 };
 
 function experience(s:StoryState,f:NarrativeFact,o:Observation,linked:boolean):Experience|undefined {
@@ -214,8 +216,6 @@ function connectMeetings(s:StoryState,rows:Experience[],seen:Map<string,Experien
     slots.set(decision,row);
   }
 }
-const finished=(r:Experience)=>!!r.action&&(!r.phase||["tried","done","back","later"].includes(r.phase));
-
 // A follow-up is about the particular undertaking, not any event involving
 // the same student. An interruption cannot be "resolved" by an unrelated meal.
 export function develops(prior:Experience,next:Experience,s:StoryState){
@@ -308,7 +308,7 @@ export function experiences(s:StoryState,at:number,linked=true):Experience[]{
     const prior=index.get(f.causes[0]?.id??"");
     if(!prior)continue;
     if(f.tag==="episode-follow"||f.tag==="episode-memo"){
-      const next=rows.find(r=>r.fact.order>f.order&&develops(prior,r,s));
+      const next=rows.find(r=>r.fact.order>f.order&&develops(prior,r,s)&&reported(data(f)?.until,prior,r));
       if(next){
         connect(next,prior);
         if(f.tag==="episode-follow")next.promised=f.id;

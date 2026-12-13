@@ -1,4 +1,4 @@
-import { bookmarkClue,mioPart,rinaPart,type Paper } from "../content/town/moments.ts";
+import { bookmarkBack,bookmarkClue,bookmarkHint,mioPart,rinaPart,type Paper } from "../content/town/moments.ts";
 import type { Slip } from "../content/town/notebook.ts";
 import { dateText,type Arrangement } from "../content/town/experiences.ts";
 import { bookPrice,economy,weekEnvelope } from "../content/town/stock.ts";
@@ -6,7 +6,7 @@ import { element } from "./reading-elements.ts";
 
 // A detail of the actual page, not another menu. The unfilled cell is
 // deliberately empty: it is not a prediction, a refusal or somebody's task.
-export function paperDetail(){
+export function paperDetail(mode:"reading"|"stage"="reading"){
   const node=element("figure","episode-paper");
   node.hidden=true;
   let displayed:Paper|Slip|Arrangement|undefined;
@@ -40,8 +40,20 @@ export function paperDetail(){
       const book=element("p","deferred","小说　"+bookPrice+" 元");
       book.append(element("span","","下次吧"));
       node.append(element("figcaption","","先留一周的饭钱"),line,book);
-    }else if(paper==="bookmark"){
-      node.append(element("figcaption","","夹在小说里的便签"),element("p","",bookmarkClue));
+    }else if(paper==="bookmark"||paper==="clue"||paper==="folded"){
+      const title=paper==="bookmark"?"夹在小说里的便签":paper==="clue"?"问号底下又多了一行":"向里折了一折";
+      node.append(element("figcaption","",title),element("p","",bookmarkClue));
+      if(paper!=="bookmark")node.append(element("p","pencil",bookmarkHint));
+      if(paper==="folded"&&mode==="reading"){
+        // No answer in the live cue, other dates, or the closed page.
+        const fold=element("details","bookmark-fold"),turn=element("summary","","翻到背面，看看谜底");
+        const answer=element("p","reverse");
+        fold.ontoggle=()=>{
+          turn.textContent=fold.open?"把书签折回去":"翻到背面，看看谜底";
+          answer.textContent=fold.open?bookmarkBack:"";
+        };
+        fold.append(turn,answer);node.append(fold);
+      }
     }else if(paper==="draft"){
       node.append(element("figcaption","","分工草稿"),element("p","","我这边："+mioPart));
     }else{

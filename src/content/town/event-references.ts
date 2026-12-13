@@ -5,6 +5,8 @@ import { dateText, reference, type Experience } from "./experiences.ts";
 import { activityName, bought, labelFor, placeName, usesResult, wording } from "./event-language.ts";
 import { quotedNote } from "./notebook.ts";
 import type { Thread } from "./moments.ts";
+import { asksPuzzle, isBookmark, nextPage } from "./bookmark.ts";
+import { namesResult } from "./return-word.ts";
 
 // A precise object in a question ("牛奶", "阳台") is more useful than
 // the broader subject. Only choose among activities she actually knows.
@@ -110,6 +112,12 @@ export function recallingWords(words:string){
 export const guessed=(line:string)=>/我猜|电池|电源|门铃|停电|按铃|可能|估计|没准|说不定|兴许|会不会|也许|我押|我觉得/.test(line)&&
   !/你猜|先猜|猜猜|猜呢|猜对|谜底|答案|告诉我|怎么还会|谁按的|提醒我|记得吗|便签|纸条/.test(line);
 export function continuation(rows:Experience[],from:Experience,words:string){
+  if(from.thread==="book"&&(aboutNow(words)||nextPage(words))&&!recallingWords(words)&&
+    !/当时|那时候|那时|原来|当初|一开始|那天|以前|几点|时候买/.test(words)){
+    let page=from;
+    for(const r of rows)if(isBookmark(r)&&r.earlier?.includes(page.fact.id))page=r;
+    if(page!==from)return page;
+  }
   if(acquiring(words)||stopping(words)){
     const exact=(r:Experience)=>stopping(words)?r.phase==="stopped":r.action&&bought(r.action);
     if(exact(from))return from;
@@ -159,11 +167,13 @@ export function focus(rows:Experience[],state:InteractionState,t:Turn) {
   const result=previous?.reply?.takeIdea?rows.filter(r=>r.planTurn===previous.id).at(-1):undefined;
   const referenceId=result?.fact.id??reference(previous);
   if(recallingWords(words))return referent(rows,words,referenceId,t.at)??rows.find(r=>r.fact.id===referenceId);
-  if((askingTime(words)||askingPlace(words))&&!checkingTime(words)&&/刚才|昨天|昨晚|前天|那天|上次|那回|那会儿|当时|完的|做完|画完|读完|停下|吃完|喝完|买的|买到|结束/.test(words)){
+  const pastDay=/昨天|昨晚|前天/.test(words);
+  if(!checkingTime(words)&&(pastDay||(askingTime(words)||askingPlace(words))&&
+    /刚才|那天|上次|那回|那会儿|当时|完的|做完|画完|读完|停下|吃完|喝完|买的|买到|结束/.test(words))){
     const day=Math.floor(t.at/DAY_MS)-(/前天/.test(words)?2:/昨天|昨晚/.test(words)?1:0);
-    const then=/昨天|前天|昨晚|今天|刚才/.test(words)?rows.filter(r=>Math.floor(r.fact.at/DAY_MS)===day):rows;
-    const hit=referent(then,words,referenceId,t.at)??then.find(r=>r.fact.id===referenceId);
-    if(hit)return continuation(then,hit,words);
+    const then=pastDay||/今天|刚才/.test(words)?rows.filter(r=>Math.floor(r.fact.at/DAY_MS)===day):rows;
+    const hit=referent(then,words,referenceId,t.at)??(!pastDay&&then.find(r=>r.fact.id===referenceId));
+    if(hit)return continuation(rows,hit,words);
   }
   if(whenAsked(words)){
     const named=/莉奈|千夏|诗织|班主任|老师|补课|分工|午饭|食堂|午休|小说|买书|音乐|饭钱|预算|复习|笔记|测验|考试|速写|画画|跑步|河边|看书|图书馆/.test(words)||!!namedAction(rows,words);
@@ -199,9 +209,11 @@ export function focus(rows:Experience[],state:InteractionState,t:Turn) {
     if(reports.length===1)return reports[0];
   }
   const prior=rows.find(r=>r.fact.id===referenceId);
+  if(prior&&isBookmark(prior)&&nextPage(words)&&!/图书馆|功课|题目|作业|老师|那道题/.test(words))
+    return continuation(rows,prior,words);
   const found=referent(rows,words,referenceId,t.at);
   if(found)return continuation(rows,found,words);
-  if((shortReply(words)||askingTime(words)||askingPlace(words))&&!mealQuestion(words)){
+  if((shortReply(words)||askingTime(words)||askingPlace(words)||namesResult(words))&&!mealQuestion(words)){
     if(prior)return continuation(rows,prior,words);
     // Her new report can arrive days after the last question. From that
     // scene, before either has spoken again, "这回…" can mean this one.
@@ -216,6 +228,10 @@ function referent(rows:Experience[],words:string,previous:string|undefined,at:nu
   const detail=(label:string)=>rows.filter(r=>r.label===label).at(-1);
   if(mealQuestion(words))return;
   if(/书谜|图书馆.{0,8}(谜|线索)/.test(words))return recent("story:reading-focus");
+  if(asksPuzzle(words)){
+    const bookmark=rows.filter(isBookmark).at(-1);
+    if(bookmark)return bookmark;
+  }
   if(/分组|进组|一组|落单/.test(words)&&/诗织|换笔记/.test(words)&&detail("class-peer-held"))return detail("class-peer-held");
   if(!/千夏|诗织|莉奈|她们|同学/.test(words)){
     if(/给自己定|小目标|最近.{0,5}(打算|坚持|想做什么|在试什么)|这几天.{0,4}(想做|坚持)|你的目标|自己想做的事/.test(words)){
@@ -269,7 +285,6 @@ function referent(rows:Experience[],words:string,previous:string|undefined,at:nu
   if(/午饭|午餐|午休|千夏|食堂|同桌/.test(words))return recent("lunch");
   if(/小说|那本书|书签|夹.{0,3}便签/.test(words))return recent("book");
   if(/翻了几页|读到哪|看书|读书/.test(words))return rows.filter(r=>r.action==="read"||r.action==="library-read").at(-1)??recent("book");
-  if(/门铃|停电|电池|备用电源/.test(words)&&recent("book")?.fact.tag==="book-marked")return recent("book");
   if(/今天.{0,3}(发生|怎么样)|有什么事|发生什么|最近.{0,3}(还好|怎么样|有什么)/.test(words)){
     return rows.filter(r=>at-r.fact.at<=2*DAY_MS&&r.weight>1).sort((a,b)=>a.weight-b.weight).at(-1);
   }

@@ -529,7 +529,27 @@ html[data-text-shell] #player.scene-first {
 .scene-first .episode-paper th {width:3.7rem;color:#454e50;font:500 15px var(--serif);white-space:nowrap}
 .scene-first .episode-paper[data-kind="both"] tr:last-child td {color:#24635b;font:500 17px/1.6 KaiTi,STKaiti,var(--serif);letter-spacing:.04em}
 .scene-first .episode-paper p {margin:.7rem 0 .1rem;border-bottom:1px solid #9fa7a3;color:#5e3851}
-.scene-first .episode-paper[data-kind="bookmark"] {background:#fff0c9;transform:rotate(2.5deg)}
+.scene-first .episode-paper:is([data-kind="bookmark"],[data-kind="clue"],[data-kind="folded"]) {background:#fff0c9;transform:rotate(2.5deg)}
+.scene-first .episode-paper:is([data-kind="clue"],[data-kind="folded"]) .pencil {
+  margin-top:.25em;color:#435a54;line-height:1.55;letter-spacing:.02em;
+}
+.scene-first .episode-paper[data-kind="folded"] {
+  background:linear-gradient(135deg,transparent 11px,#d6ad67 11.5px,#f8daa0 16px,transparent 17px) bottom right/24px 24px no-repeat,
+    linear-gradient(135deg,#fff0c9 calc(100% - 12px),transparent 0);transform:rotate(-1deg);
+}
+.scene-first .bookmark-fold {pointer-events:auto;position:relative;margin:10px 0 -6px;border-top:1px dashed #b68651}
+.scene-first .bookmark-fold summary {
+  display:flex;align-items:center;justify-content:center;gap:.6em;min-height:40px;cursor:pointer;
+  color:#754128;font:600 16px/1.5 var(--serif);letter-spacing:.05em;list-style:none;
+}
+.scene-first .bookmark-fold summary::before {content:"↶";font:22px/1 Georgia,serif}
+.scene-first .bookmark-fold[open] summary::before {content:"↷"}
+.scene-first .bookmark-fold summary:is(:hover,:focus-visible) {color:#572516;text-decoration:underline;text-underline-offset:.28em}
+.scene-first .bookmark-fold .reverse {margin:0;padding:.3em 0 .5em;border:0;line-height:1.55;text-wrap:pretty}
+@media(prefers-reduced-motion:no-preference) {
+  :root:not([data-motion="reduced"]) .bookmark-fold[open] .reverse {transform-origin:top;animation:turn-bookmark .23s ease-out}
+  @keyframes turn-bookmark {from{opacity:0;transform:perspective(26rem) rotateX(-55deg)}}
+}
 .scene-first .episode-paper[data-kind="ours"] {
   transform:rotate(2deg);background:linear-gradient(90deg,transparent 0 13px,#ce7d6640 13px 14px,transparent 14px),
     linear-gradient(103deg,#ffefbd,#fff2c8 76%,#ffedb7);padding:1rem 1rem 1.15rem 1.55rem;

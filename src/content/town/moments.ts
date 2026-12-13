@@ -5,10 +5,12 @@ import { bookPrice,weekEnvelope } from "./stock.ts";
 // readings are separate: neither participant inherits the other's explanation.
 export type Thread = "sheet" | "book" | "lunch" | "study" | "money" | "exam" | "school" | "friends"
   | `life:${string}` | `story:${string}` | `goal:${string}`;
-export type Paper = "draft"|"own"|"both"|"bookmark"|"budget";
+export type Paper = "draft"|"own"|"both"|"bookmark"|"clue"|"folded"|"budget";
 export const mioPart="查资料、整理出处";
 export const rinaPart="画图表、排版";
 export const bookmarkClue="停电以后，门铃怎么还会响？";
+export const bookmarkHint="每次一响就扑向门口的小狗，这回连头都没抬。";
+export const bookmarkBack="门铃根本没响。窗边的八哥学了声「叮咚」，又自己接了句「来啦」！";
 export type Moment = {
   thread:Thread; line:string; own:string; diary:string; paper?:Paper;
   peer?: {actor:"rina"|"chinatsu"; own:string};
@@ -56,6 +58,12 @@ export const moments = {
     own:"我读了一会儿手边的推理小说。",diary:"今天总算能坐下来读一会儿小说了。"},
   "book-marked": {thread:"book",paper:"bookmark",line:"合上书前，澪在读到的那页夹了张便签。",
     own:"照我们说好的，我在推理小说里夹了张便签，写着「"+bookmarkClue+"」我还没读到答案。",diary:"夹了张便签。说好了，下次从这页聊起。"},
+  "book-hint": {thread:"book",paper:"clue",line:"读到小狗那一段，澪把书签抽出来，在问号底下添了一行。",
+    own:"又读了几页，书里那声门铃有个地方很奇怪。"+bookmarkHint+"我还没读到谜底。",
+    diary:"看到小狗那一句，特地往回翻了两页。前两次门铃响，它明明都跑去门口了。"},
+  "book-answer": {thread:"book",paper:"folded",line:"读到门铃那一段的谜底，澪把答案写在书签背面，向里折了一折。",
+    own:"我读到门铃的谜底啦。写在书签背面了，你要是还想猜，我就先不翻。",
+    diary:"看到谜底，差点就说出来了。\n还是先把纸折起来吧。万一人家还想猜呢。"},
   "lunch-agreed": {thread:"lunch",line:"澪和千夏约好了，午休时在食堂坐一会儿。",
     own:"我和千夏约好了午休在食堂见。",diary:"跟千夏约了在食堂见。上次一起坐是什么时候来着？",
     peer:chinatsu("我和澪约好午休在食堂见。")},

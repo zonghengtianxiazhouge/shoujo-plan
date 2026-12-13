@@ -5,6 +5,7 @@ import { bindMioSession } from "../src/app/mio-session.ts";
 import { readManualSave,writeManualSave } from "../src/storage/schemas.ts";
 import { at,latestTurn,moment,playUntil,suggestion,town } from "../tests/fixtures/lived-stories.ts";
 import { diaryPapers,publicBeats } from "../src/player/town-moments.ts";
+import { bookmarkPages } from "../tests/fixtures/bookmark.ts";
 
 const target="dist/lived-stories";
 await mkdir(target,{recursive:true});
@@ -155,3 +156,5 @@ async function save(e:SimulationEngine,name:string) {
   assert.ok(publicBeats(e,at(7,16,33),e.nowMs).some(b=>b.tag==="happening-tried-cook"));
   s.close();
 }
+// Numbers 20–21 are the scrapbook's separate gallery entries.
+for await(const page of bookmarkPages())await save(town.restore(page.snapshot),page.name);

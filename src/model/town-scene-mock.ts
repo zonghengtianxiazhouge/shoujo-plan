@@ -4,6 +4,8 @@ import { claims } from "../content/town/stories.ts";
 import { bookPrice, weekEnvelope } from "../content/town/stock.ts";
 import { quotedNote,type Slip } from "../content/town/notebook.ts";
 import { bookmarkClue,mioPart } from "../content/town/moments.ts";
+import type { bookmarkPage } from "../content/town/bookmark.ts";
+import type { Gate } from "../content/town/return-word.ts";
 import type { ModelInput } from "./language.ts";
 
 // Local mode speaks the same protocol as a provider. It has no access to actors,
@@ -12,7 +14,7 @@ const attempts:[string,RegExp,string][]=[
   ["memo",/便签|纸条|页边|便笺|小纸片/,"好。我先抄这一句，下面空一行……等有下文了，我来接着写。"],
   ["reserve",/(留|预留).{0,12}(饭钱|伙食|吃饭|生活费)|(饭钱|伙食|吃饭|生活费).{0,8}(留|搁着|放一边)/,
     "嗯。午饭加上晚饭的材料，一周先留 "+weekEnvelope+" 元。剩下的才拿来花。"],
-  ["follow",/(有了?|下次|之后|以后|再|等|回头|到时候|后来|进展|结果).{0,22}(告诉我|跟我说|和我说|让我知道|说给我听|跟我讲|和我讲|跟我聊|报个信|来找我)/,
+  ["follow",/(有了?|下次|之后|以后|再|等|回头|到时候|后来|进展|结果|读到|看到|翻到|找到|知道|完).{0,22}(告诉我|跟我说|和我说|让我知道|说给我听|跟我讲|和我讲|跟我聊|报个信|来找我)/,
     "好。等有了下文我来找你。没成也说。"],
   ["again",/再试(一试|一次|试|下)|改天再|再找.{0,4}时间|另找.{0,4}时间|换个时间|再来一[遍次]|再约一次|重新(来|约|试)/,
     "那我换个时间再试试。这次先看看排不排得开。"],
@@ -97,11 +99,17 @@ export function localSceneVoice(data:ModelInput["data"]){
     }
     return result({say:reportBack&&cameToTalk?"上回说好要告诉你的。"+say:say,refs:[]});
   };
-  const proposal=data.proposal as {key:string}|undefined;
+  const proposal=data.proposal as {key:string;until?:Gate}|undefined;
   if(proposal){
     const request=proposal.key==="memo"?input.split(/[「“"]/u)[0]!:input;
     const takeIdea=!/(必须|照我说的|听我的|就这么定了|不许拒绝|命令你)/.test(request);
-    return result({say:takeIdea?attempts.find(a=>a[0]===proposal.key)![2]:"等一下。怎么就替我定好了？",refs:[],takeIdea});
+    const accepted=proposal.until?{
+      answer:"嗯，等我读到谜底就叫你。……不准催我翻到最后哦。",
+      clue:"好呀。等我再找到一条线索，就拿来给你看。",
+      finish:activity==="画画"?"好。等我画完这张，就来叫你。":"好。等我做完了，再来跟你说。",
+      use:/吃完/.test(input)?"嗯，等我吃完就跟你说。":/喝完/.test(input)?"好，我喝完再跟你说。":"嗯。等用上了我再来跟你说一声。",
+    }[proposal.until]:attempts.find(a=>a[0]===proposal.key)![2];
+    return result({say:takeIdea?accepted:"等一下。怎么就替我定好了？",refs:[],takeIdea});
   }
   const recall=recallingWords(input);
   if(recall)return recallLine(data,recall);
@@ -182,7 +190,22 @@ export function localSceneVoice(data:ModelInput["data"]){
   if(own===claims["book-bought"]&&earlier===claims["book-wait"])return speaks("上回在书店没买的那本？这次我带回来了。");
   if(own===claims["book-bought"])return speaks("是推理小说。买回来了，还没想好要不要一口气看完。");
   if(own===claims["book-opened"])return speaks("读了一会儿。你看推理小说，会不会先去翻最后一页？");
+  const page=(data.episode as {bookmark?:ReturnType<typeof bookmarkPage>}).bookmark;
+  if(page?.answer)return result({say:page.answer,refs:[]});
+  if(page?.hint){
+    if(/提示|线索|小狗/.test(input))return speaks("留意一下门铃响的时候。"+page.hint);
+    if(page.keepFolded)return speaks(page.folded?"嗯，纸条我折起来啦。你想再猜就慢慢猜。":"我自己还没读到呢。咱俩再猜一回？");
+    if(page.folded){
+      if(/我猜|说不定|会不会|也许|电池|八哥|猜对/.test(input))return speaks("真的就押这个啦？那……要不要我把纸条翻过来？");
+      return speaks("门铃的谜底我读到了！你还想再猜一回，还是现在就听？");
+    }
+    if(/答案|谜底|谁按|真相/.test(input))return speaks("还没读到。可那只小狗连头都没抬，这就有点奇怪了。");
+    if(/你猜|你觉得|你呢/.test(input))return speaks("我倒觉得，那声「叮咚」根本不在门外。");
+    if(/电池|我猜|会不会|也许/.test(input))return speaks("嗯……那小狗为什么没跑去门口呢？");
+    return speaks("还记得停电那晚的门铃吗？"+page.hint);
+  }
   if(own===claims["book-marked"]){
+    if(/答案|谜底|剧透|线索|提示/.test(input))return speaks("还没读到呢。先不往后翻，咱俩各猜一个？");
     if(/你.{0,4}(猜|觉得|认为|押|想的)|你呢|谁按的|换你|轮到你|你的猜法/.test(input))
       return speaks("我猜根本没人按。那声「叮咚」，说不定是从屋里传出来的。");
     if(/电池|备用电源/.test(input))return speaks("那倒是……我光顾着怀疑按门铃的那个人了。先不翻后面，等我读到那儿。");
