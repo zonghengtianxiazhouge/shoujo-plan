@@ -78,7 +78,7 @@ experience("work-split-mio",9,"今天我把自己负责的那几行写了出来�
 experience("work-split-rina",9,"分工表上，我把自己的那部分填好了。澪也写了她那份。");
 for(const [tag,item] of Object.entries(moments)){
   const weight=tag==="pact-in-class"?11:tag.startsWith("sheet-") ? tag==="sheet-draft"?6:tag==="sheet-agreed"?7:11 :
-    tag==="book-window"?2:tag==="book-marked"||tag==="book-wait"||tag==="lunch-sat"?10:6;
+    tag==="book-window"?2:["book-marked","book-hint","book-answer","book-wait","lunch-sat"].includes(tag)?10:6;
   experience(tag,weight,item.diary);
 }
 experience("shared-notes",8,"今天和同学换着看了读书笔记。我挑了自己觉得有意思的地方，对方也是。",

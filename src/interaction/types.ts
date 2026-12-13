@@ -55,10 +55,12 @@ export type InteractionOptions = {
     menu(read:AttributeReader,t:Turn,at:number):Record<string,string>;
     topics(read:AttributeReader,s:InteractionState,t:Turn):Record<string,string>|undefined;
     diaryWeights(read:AttributeReader,story:StoryState,actor:string,start:number,end:number):ReadonlyMap<string,number>|undefined;
+    dialogueCue?(read:AttributeReader,s:InteractionState,t:Turn,at:number):string|undefined;
     topicKey(story:StoryState,actor:string,fact:string,at:number):string|undefined;
     canPoint(read:AttributeReader,actor:string,fact:string,at:number):boolean;
     link(ctx:SimulationContext,s:InteractionState,t:Turn,idea?:{key:string;quote:string},about?:string):SceneLink|undefined;
-    view(read:AttributeReader,t:Turn,at:number):Record<string,Json>|undefined;
+    view(read:AttributeReader,t:Turn,at:number,evidence:readonly Evidence[],recent?:readonly Frame["recent"][number][],
+      history?:SimulationContext["historyBetween"]):Record<string,Json>|undefined;
     adopt(ctx:SimulationContext,life:LifeConfig,t:Turn):void;
   };
   readonly rSeriesContext?: { recentTurns: number };

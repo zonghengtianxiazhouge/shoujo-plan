@@ -146,8 +146,10 @@ export function voiceFrame(life: LifeConfig, config: InteractionOptions, ctx: Si
   const omit = memories.filter(m => (m.source === "heard" || m.source === "reply") &&
     (m.original === turn.id || recent.some(t => t.id === m.original))).map(m => m.ref);
   const here = profile(life, config, ctx, s, actor);
+  const cue=config.scenes?.dialogueCue?.(ctx.getAttribute,s,turn,ctx.nowMs);
   const { found, rolls } = recall(memories, { actor, timeline: s.timeline, at: ctx.nowMs },
-    [turn.input ?? turn.topic, here[9], here[10]].join(" "), config.memory, () => ctx.random(), omit);
+    [turn.input ?? turn.topic, here[9], here[10]].join(" "), config.memory, () => ctx.random(), omit,
+    cue ? m=>m.ref===cue?1:0 : undefined);
   turn.rolls = rolls;
   return { profile: here, evidence: found.map(m=>evidence(m,Boolean(config.cards?.[actor]))), recent: recent.map(t => ({
     player: (t.input ?? "").slice(0, 90), reply: t.reply!.text.slice(0, 100) })),
