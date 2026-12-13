@@ -6,6 +6,8 @@ import { heardDialogue } from "../../interaction/recent-dialogue.ts";
 import { shareTopic } from "../../interaction/relationship.ts";
 import { lifeActor, storyLifeCommand } from "../../life/runtime.ts";
 import { weekEnvelope } from "./stock.ts";
+import { paymentQuestion, purchaseFor } from "./payment.ts";
+import { counterSlip } from "./counter-slip.ts";
 import { askingBack, continuation, current, focus, guessed, occasion, previousTurn, recallingWords, recentMeal } from "./event-references.ts";
 import { speechInput } from "../../model/speech-scope.ts";
 import type { Evidence } from "../../model/language.ts";
@@ -87,7 +89,7 @@ function subjects(read:AttributeReader,state:InteractionState,t:Turn){
     if(key)result.set(key,r);
   };
   if(hit)add(hit);
-  if(t.pointedAt)return result;
+  if(t.pointedAt||paymentQuestion(t,previousTurn(state,t)))return result;
   for(let i=rows.length-1;i>=0&&result.size<4;i--){
     const r=rows[i]!;
     if(r.weight>=3&&t.at-r.fact.at<5*DAY_MS)add(r);
@@ -201,10 +203,15 @@ export const townScenes:NonNullable<InteractionOptions["scenes"]>={
     const hit=subject??focus(lived(ctx.getAttribute,t.at),state,t);
     if(hit)return {fact:hit.fact.id};
   },
-  view(read,t,at,evidence,recent){
+  view(read,t,at,evidence,recent,history){
     const link=t.receipt?.scene;
+    const state=read(STATE) as InteractionState;
+    const payment=t.actor==="lead"&&linkedStories(read)&&!link?.idea&&t.input&&!recallingWords(heardDialogue(t,at))
+      &&paymentQuestion(t,previousTurn(state,t));
+    const noPayment={episode:{payment:null,own:"这笔钱我说不准。",daysAgo:0},evidence:[],recent:[]};
+    if(payment&&!link)return noPayment;
     if(!link&&!t.pointedAt&&t.actor==="lead"&&linkedStories(read)){
-      const meal=recentMeal(read(STATE) as InteractionState,t);
+      const meal=recentMeal(state,t);
       if(meal)return {episode:meal};
     }
     if(t.actor!=="lead"||(!link&&(t.input!==null||t.topic!==shareTopic))||!storyEnabled(read))return;
@@ -214,13 +221,20 @@ export const townScenes:NonNullable<InteractionOptions["scenes"]>={
     const subject=id?rows.find(r=>r.fact.id===id):rows.filter(r=>!r.goal).at(-1);
     if(!subject||(!id&&at-subject.fact.at>90*60000))return;
     const key=link?.idea as Idea|undefined;
-    const linked=linkedStories(read),state=read(STATE) as InteractionState;
+    const linked=linkedStories(read);
     // Asking "what happened after this?" while pointing to an older page
     // keeps the pointer (and any proposal) attached to its actual source.
-    const row=linked&&t.pointedAt&&!key?continuation(rows,subject,String(speechInput(t.input,t.receipt?.scope).input)):subject;
+    const row=payment?purchaseFor(rows,payment,t.at,subject.fact.id,true):
+      linked&&t.pointedAt&&!key?continuation(rows,subject,String(speechInput(t.input,t.receipt?.scope).input)):subject;
+    if(!row)return noPayment;
     const before=subject!==row?subject:rows.filter(r=>linked?row.earlier?.includes(r.fact.id)&&r.fact.kind!=="history":
       r.thread===row.thread&&r.fact.order<row.fact.order&&r.weight>0&&r.label!==row.label).at(-1);
     const episode:Record<string,Json>={own:row.own,daysAgo:Math.floor(at/DAY_MS)-Math.floor(row.fact.at/DAY_MS)};
+    if(payment){
+      const slip=history&&counterSlip(history,row);
+      if(slip)episode.payment=slip;
+      else if(!["book-wait","book-window","book-gift"].includes(row.label))return noPayment;
+    }
     if(linked&&!key&&t.input&&link)Object.assign(episode,occasion(state,t,row));
     if(linked){
       const page=bookmarkPage(row,!key&&t.input&&link?heardDialogue(t,at):"");

@@ -7,6 +7,16 @@ import { speakerConfideTopic } from "../interaction/speaker-knowledge.ts";
 import { confideTopic, shareTopic } from "../interaction/relationship.ts";
 
 const plain=(value:string)=>value.replace(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2} /,"");
+// Attribution belongs in the spoken line; the memory channel belongs in
+// the evidence. Preserve quotes (including words that look like labels).
+function remembered(line:string){
+  const heard="来话（是对方的说法）：",said="我当时说过（不代表事实已证实）：";
+  if(line.startsWith(heard))return "我记得你说过："+line.slice(heard.length);
+  if(line.startsWith(said))return "我记得自己当时这么说："+line.slice(said.length);
+  if(line.startsWith("亲历："))return line.slice(3).replace(/^完成了(.+)$/,"嗯，那次我做的是$1。");
+  return line.replace(/^目击：/,"我那时看见，").replace(/^收到通知：/,"我收到的通知是，")
+    .replace(/^([^：]+)转述：/,"$1跟我说，");
+}
 function localPage(data:ModelInput["data"], preserveMemory:boolean) {
   const evidence=(data.evidence??[]) as Evidence[];
   const page=townDiary(String(data.day),(data.profile??[]) as string[],evidence);
@@ -32,11 +42,8 @@ export const townInteractionMock:TaskPort = { async respond(request) {
     const profile=data.profile as string[];
     const matching=evidence.find(e=>["千夏","莉奈","诗织","作业","流言","开支","小说"].some(word=>input.includes(word)&&e.text.includes(word)));
     const recollection = matching && plain(matching.text);
-    const recalled = recollection && data.speakerKnowledge===1 ? (
-      recollection.startsWith("来话（是对方的说法）：") ? "我记得你说过："+recollection.slice("来话（是对方的说法）：".length) :
-      recollection.startsWith("我当时说过（不代表事实已证实）：") ? "我记得自己当时这么说："+recollection.slice("我当时说过（不代表事实已证实）：".length) :
-      "我记得的是："+recollection
-    ) : recollection && "我记得的是："+recollection.replace(/^.*?：/,"");
+    const recalled = recollection && (data.speakerKnowledge===1 ?
+      remembered(recollection) : "我记得的是："+recollection.replace(/^.*?：/,""));
     const receipt=String(data.receipt??"");
     if(receipt!=="已听到这句话。" && data.input!==null)return interactionMock.respond(request);
     const say=data.input===null ? ((data.topic===confideTopic || data.topic===speakerConfideTopic)?"我有件心事，你现在方便听一会儿吗？":

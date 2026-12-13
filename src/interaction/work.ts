@@ -127,7 +127,7 @@ export function packet(s: InteractionState, config: InteractionOptions, j: Job, 
   const choices=story&&!withheld&&config.rSeriesNaturalBoundary==="hybrid" ?
     programMenu(s,t,{...j,refs:view.evidence.map(e=>e.ref)},story):undefined;
   const scene=engine&&config.scenes?.view(engine.attribute.bind(engine),t,j.created,view.evidence,
-    "recent" in view?view.recent:undefined);
+    "recent" in view?view.recent:undefined,engine.historyBetween.bind(engine));
   return { task, data: compileExpression(config,t,{ ...view,
     ...scene,
     ...input,

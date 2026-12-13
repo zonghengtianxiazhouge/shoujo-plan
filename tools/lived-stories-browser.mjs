@@ -346,7 +346,14 @@ await browserRun(async(page,base)=>{
     assert.equal(await folded.count(),0);assert.doesNotMatch((await paper.allTextContents()).join(""),/八哥|小狗/);
     await go(page,"observe");await say("那翻过来吧！","八哥");
     await load(23);await say("我想听门铃的谜底。","还没读到");
-    console.log("Verified 01–19 and 22–25: live conversations, changed plans, evolving notes, two-person shots, diary and folded bookmark.");
+    await load(25);await say("我再猜一次。","折起来");
+    await say("好啊，要听","八哥");
+    await say("那本书多少钱啊？","35 块");
+    await load(15);await say("你买的草莓牛奶多少钱？","4 块");
+    await say("不是五块吗？","收的是 4 块");
+    await shot("37-checkout");
+    await say("诗织买的牛奶也是四块吗？","不知道");
+    console.log("Verified 01–19 and 22–25: live conversations, changed plans, evolving notes, two-person shots, diary, folded bookmark and personal receipts.");
   }catch(e){
     console.error(await q("body").innerText().then(s=>s.slice(0,430)));
     await shot("failure");throw e;

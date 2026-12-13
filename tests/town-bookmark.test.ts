@@ -68,8 +68,13 @@ test("停电那一晚：读到一半不揭谜，线索不替代约好的答案�
         assert.match(await ask("你还记得我那时猜的是什么吗？"),/电池/);
         assert.match(await ask("先别告诉我谜底，只给个提示。",prior.id),/小狗/);
         assert.doesNotMatch(await ask("读到谜底了吗？"),/八哥/);
+        assert.match(await ask("先不翻了，过会再说。"),/折起/);
+        assert.match(await ask("我再猜一次。"),/猜/);
+        for(const w of ["那答案是不是有什么机关？","「说吧」是她的台词。","嗯","好"])
+          assert.doesNotMatch(await ask(w,answer.id),/八哥/);
         assert.doesNotMatch(packets.join(""),/八哥/);
-        assert.equal(await ask("那翻过来吧！"),bookmarkBack);
+        for(const w of ["好啊，要听","那翻过来吧！","还是告诉我吧"])
+          assert.equal(await ask(w),bookmarkBack);
         assert.match(packets.at(-1)!,/八哥/);
         const altered=e.snapshot();
         const plan=(altered.world.attributes[STORY] as StoryState).facts[request.order]!;

@@ -3,6 +3,7 @@ import { askingBack, checkingTime, guessed, recallingWords, whenAsked } from "..
 import { claims } from "../content/town/stories.ts";
 import { bookPrice, weekEnvelope } from "../content/town/stock.ts";
 import { quotedNote,type Slip } from "../content/town/notebook.ts";
+import type { CounterSlip } from "../content/town/counter-slip.ts";
 import { bookmarkClue,mioPart } from "../content/town/moments.ts";
 import type { bookmarkPage } from "../content/town/bookmark.ts";
 import type { Gate } from "../content/town/return-word.ts";
@@ -87,10 +88,12 @@ export function localSceneVoice(data:ModelInput["data"]){
   const input=String(data.input??"");
   const paper=(data.episode as {paper?:Slip}).paper;
   const date=(data.episode as {arrangement?:{when:string;where:string;what:string;who?:string;previous?:string}}).arrangement;
+  const {payment}=data.episode as {payment?:CounterSlip|null};
   const last=sameMoment&&Array.isArray(data.recent)?data.recent.at(-1) as {player?:string;reply?:string}|undefined:undefined;
   const speaks=(say:string)=>{
     if(last?.reply===say){
-      if(date&&whenAsked(input))say=date.when+"，"+date.where+"。";
+      if(payment)say=say==="嗯，"+payment.paid+" 块。"?payment.paid+" 块，没记错。":"嗯，"+payment.paid+" 块。";
+      else if(date&&whenAsked(input))say=date.when+"，"+date.where+"。";
       else if(paper?.myLine&&/便签|纸条|续写/.test(input))say="我添的那行？「"+paper.myLine+"」";
       else if(stillWaiting)say="我还记得。等有消息，我会来找你的。";
       else if(stage==="missed"||stage==="stopped")say="唔……我倒是还想再试一次。";
@@ -113,6 +116,24 @@ export function localSceneVoice(data:ModelInput["data"]){
   }
   const recall=recallingWords(input);
   if(recall)return recallLine(data,recall);
+  if(payment===null){
+    if(/她|同学|莉奈|千夏|诗织/.test(input))return speaks("她付了多少，我就不知道啦。");
+    if(/一共|总共|合计/.test(input))return speaks("加起来多少？唔……得把几笔账翻出来算算。");
+    return speaks("这笔我说不准。你问的是哪一次呀？");
+  }
+  if(payment){
+    const {item,shop,paid}=payment;
+    const money=paid+" 块";
+    if(/刚才.*说|再说一遍/.test(input))return speaks("嗯，"+money+"。");
+    if(/为啥|为什么|怎么才|怎么只/.test(input))return speaks("我付了 "+money+"。怎么定的价，我就不清楚了。");
+    if(/哪里|在哪|哪儿|小票/.test(input))return speaks("在"+shop+"买的。小票上写的是 "+money+"。");
+    if(/不是|难道|记得|标价|便宜|贵了/.test(input))
+      return speaks("咦？那天收的是 "+money+"，小票上也是这个数。");
+    if(item.includes("食材"))return speaks("买菜花了 "+money+"，就买了一顿的量。");
+    if(item==="推理小说")return speaks("那本呀，"+money+"。");
+    if(item==="草莓牛奶")return speaks("那盒草莓牛奶，我买的时候是 "+money+"。");
+    return speaks(item+"？那次花了 "+money+"。");
+  }
   const {happened,afterCooking}=data.episode as {happened?:{when:string;where?:string};afterCooking?:{when:string;own:string}};
   if(afterCooking)return speaks("嗯，"+afterCooking.own+"那时是 "+afterCooking.when+"。");
   if(happened){
@@ -186,7 +207,11 @@ export function localSceneVoice(data:ModelInput["data"]){
   if(own===claims["class-roster-held"])return speaks("老师核过名单以后，分组都有我了。连着好几次呢。");
   if(own===claims["class-peer-held"])return speaks("和我换笔记的同学，慢慢也熟了。最近好几次分组，我都没落单。");
   if(own===claims["book-window"])return speaks("那本要 "+bookPrice+" 元。我正想去看看……买完还得够吃饭才行。");
-  if(own===claims["book-wait"])return speaks("没买。把咱们说好的 "+weekEnvelope+" 元饭钱留出来，就不够了。下次再去看吧。");
+  if(own===claims["book-wait"]){
+    if(earlier===claims["book-window"]&&/多少钱|几块|花了|付了|小票|价格/.test(input))
+      return speaks("标的是 "+bookPrice+" 元。那趟没买，书钱没花出去。");
+    return speaks("没买。把咱们说好的 "+weekEnvelope+" 元饭钱留出来，就不够了。下次再去看吧。");
+  }
   if(own===claims["book-bought"]&&earlier===claims["book-wait"])return speaks("上回在书店没买的那本？这次我带回来了。");
   if(own===claims["book-bought"])return speaks("是推理小说。买回来了，还没想好要不要一口气看完。");
   if(own===claims["book-opened"])return speaks("读了一会儿。你看推理小说，会不会先去翻最后一页？");
@@ -196,7 +221,7 @@ export function localSceneVoice(data:ModelInput["data"]){
     if(/提示|线索|小狗/.test(input))return speaks("留意一下门铃响的时候。"+page.hint);
     if(page.keepFolded)return speaks(page.folded?"嗯，纸条我折起来啦。你想再猜就慢慢猜。":"我自己还没读到呢。咱俩再猜一回？");
     if(page.folded){
-      if(/我猜|说不定|会不会|也许|电池|八哥|猜对/.test(input))return speaks("真的就押这个啦？那……要不要我把纸条翻过来？");
+      if(/我猜|说不定|会不会|是不是|也许|电池|八哥|猜对/.test(input))return speaks("真的就押这个啦？那……要不要我把纸条翻过来？");
       return speaks("门铃的谜底我读到了！你还想再猜一回，还是现在就听？");
     }
     if(/答案|谜底|谁按|真相/.test(input))return speaks("还没读到。可那只小狗连头都没抬，这就有点奇怪了。");

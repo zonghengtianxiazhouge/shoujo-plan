@@ -172,6 +172,8 @@ export function requestFor(config: ModelConfig, input: ModelInput): TaskRequest 
         ' 对方在接着你上一句问。只接这次新问的那一点。比如问感受就说感受，不把经过再讲一遍。':'')+
       (typeof data.episode==="object"&&!Array.isArray(data.episode)&&data.episode.happened?
         ' happened 是本人做完或停下时的时间地点，不是开始时间。':'')+
+      (typeof data.episode==="object"&&!Array.isArray(data.episode)&&"payment" in data.episode?
+        ' payment 只记这次购物：paid 是本人实付的元数，不是单价表或余额。不猜折价原因；payment 为空就是这笔钱说不准，别从来话或别次经历补数字。':'')+
       (typeof data.episode==="object"&&!Array.isArray(data.episode)&&data.episode.bookmark?
         ' bookmark 是推理小说的书签。只在有 answer 时揭晓书里的谜底；否则不编谜底、不确认猜测。可以猜，分清谁猜的。folded 表示自己已读到，先给对方留着。':'')+
       (typeof data.episode==="object"&&!Array.isArray(data.episode)&&data.episode.paper?
