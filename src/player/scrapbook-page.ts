@@ -283,7 +283,10 @@ export function createScrapbook(world:PlayerRuntime,play:(item:Clipping)=>void,a
         // Don't leave just the preceding ask / transcript buttons at
         // the top of this page, detached from their event.
         const gap=top+body.clientHeight-body.scrollHeight;
-        if(gap>0&&gap<110)body.style.setProperty("--turn-space",gap+"px");
+        // The handwriting can reflow by a line as the page opens. Size
+        // the final entry against the page, not that transient line count.
+        if(entry===body.lastElementChild&&gap<110)entry.style.minBlockSize="calc(100% + .6em)";
+        else if(gap>0&&gap<110)body.style.setProperty("--turn-space",gap+"px");
         if(!keep)body.scrollTop=top;
       }else if(!keep)body.scrollTop=0;
     }
