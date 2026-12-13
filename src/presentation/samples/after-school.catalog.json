@@ -1,13 +1,13 @@
 {
   "schemaVersion": 1,
-  "assetsRevision": "g1-public-stage-v1",
+  "assetsRevision": "g1-public-stage-mio-touch-v1",
   "assets": [
     {
       "key": "life3d/mio.glb",
       "purpose": "actor",
       "actorId": "mio",
-      "sha256": "4982526c3605001dbf3777b1b138ae5338d1ddd78f8ae6c8168294ffae54cf0a",
-      "sizeBytes": 22726420
+      "sha256": "d53816b5fbd8817ac5d64fca6e4b8299dec4fb7fa27848d75f45efc28b2c6a91",
+      "sizeBytes": 27379780
     },
     {
       "key": "life3d/characters/rina/rigged.glb",

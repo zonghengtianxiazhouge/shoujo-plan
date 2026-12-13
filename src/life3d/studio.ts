@@ -21,6 +21,7 @@ const output=document.querySelector("output")!,hour=select("hour");
 const shots:Record<string,string>={
   walk:"street/walkway",jog:"park/track",sit_down:"park/bench",rise:"park/bench",bench:"park/bench",
   sleep:"room/bed",lie_down:"room/bed",get_up:"room/bed",
+  arrive_notes:"room/desk",leave_notes:"room/desk",arrive_sketch:"room/desk",leave_sketch:"room/desk",
   cook_prep:"room/prep",make_bed:"room/bedding",
   lesson:"classroom/desk",write:"room/desk",draw:"room/desk",read:"library/desk",flip:"library/desk",
   eat:"canteen/table",sip:"cafe/table",drink:"room/water",cook:"room/kitchen",dishes:"room/sink",tidy:"room/tidy",

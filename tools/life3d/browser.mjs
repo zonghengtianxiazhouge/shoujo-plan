@@ -195,20 +195,21 @@ await browserRun(async(page,base,context)=>{
   for(const [id,m] of Object.entries(clips).sort(([a],[b])=>a.localeCompare(b))){
     // Listen before selecting. Both samples must be rendered frames of this
     // clip, not stale samples collected between separate driver round trips.
-    const props=await restart.evaluate(id=>new Promise((resolve,reject)=>{
+    const {props,place,anchor}=await restart.evaluate(id=>new Promise((resolve,reject)=>{
       const select=document.querySelector("#clip");
       let first;
       const done=()=>{clearTimeout(timer);document.removeEventListener("life-frame",frame,true)};
       const frame=({detail:f})=>{
         if(f.clip!==id)return;
         if(!first)first=f;
-        else if(Math.abs(f.at-first.at)>.045){done();resolve(first.props)}
+        else if(Math.abs(f.at-first.at)>.045){done();resolve(first)}
       };
       const timer=setTimeout(()=>{done();reject(Error("未看到动作连续播放："+id))},20000);
       document.addEventListener("life-frame",frame,true);
       select.value=id;select.dispatchEvent(new Event("change",{bubbles:true}));
     }),id);
     assert.deepEqual([...props].sort(),[...m.props].sort(),id);
+    if(/^(arrive|leave)_(notes|sketch)$/.test(id))assert.deepEqual([place,anchor],["room","desk"],id);
     tested.push(id);
     if(tested.length%50===0)console.log("已播放",tested.length,"个动作");
   }

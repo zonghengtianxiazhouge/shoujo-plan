@@ -94,28 +94,33 @@ def iris(u,v,sign):
     z = (v-.875)/.11
     r = np.hypot(x,z)
     if sign > 0:  # her left eye, by the clips
-        rim, dusk, middle, pool = (50,43,68), (66,71,106), (124,151,195), (202,225,255)
+        rim, dusk, middle, pool = (51,42,70), (63,62,106), (109,148,211), (150,213,246)
+        halo, glimmer = (173,173,251), (216,248,255)
     else:
-        rim, dusk, middle, pool = (95,54,44), (135,81,37), (225,166,65), (255,233,155)
-    c = mix(dusk,middle,soft(.35,-.24,z))
-    c = mix(c,pool,soft(-.1,-.91,z))
+        rim, dusk, middle, pool = (86,46,47), (122,68,44), (229,149,50), (255,219,106)
+        halo, glimmer = (255,175,103), (255,249,206)
+    # The upper lid shades a dark, round pupil; the bounced colour is a
+    # crescent rather than a second full disk. Keep it legible at desk scale.
+    c = mix(dusk,middle,soft(.34,-.27,z))
+    c = mix(c,pool,soft(-.1,-.74,z))
     phi = np.arctan2(z,x)
-    rays = 4*np.sin(32*phi+.81*np.sin(10*phi)) + 2*np.cos(53*phi)
+    rays = 5*np.sin(28*phi+.81*np.sin(10*phi)) + 3*np.cos(53*phi)
     c += (rays*np.exp(-((r-.69)/.16)**2))[...,None]
-    inner = ellipse(x,z,0,.075,.60,.58)
-    c = mix(c,rim,.18*soft(1.0,.95,inner))
-    c = mix(c,pool,.43*np.exp(-((inner-1.04)/.052)**2)*soft(.3,-.55,z))
-    pupil = ellipse(x,z,0,.054,.193,.274)
-    c = mix(c,rim,soft(1.10,.93,pupil))
-    c = mix(c,(40,31,50),.66*soft(1.01,.89,pupil))
-    c = mix(c,rim,.91*soft(.86,1.0,r))
+    inner = ellipse(x,z,0,.04,.59,.62)
+    c = mix(c,rim,.31*soft(1.0,.91,inner))
+    c = mix(c,halo,.72*np.exp(-((inner-1.016)/.071)**2)*soft(.34,-.26,z))
+    pupil = ellipse(x,z,0,.016,.319,.372)
+    c = mix(c,rim,soft(1.16,.95,pupil))
+    c = mix(c,(37,26,46),.89*soft(1.02,.94,pupil))
+    c = mix(c,glimmer,.66*np.exp(-((r-.735)/.083)**2)*soft(-.15,-.71,z))
+    c = mix(c,rim,soft(.793,.982,r))
     for dx,dy,rx,ry,opacity in [
-        (-.37,.43,.17,.125,.96),(-.58,.27,.052,.044,.9),
-        (.48,-.37,.057,.065,.93),(.38,-.51,.028,.035,.84),
-        (-.13,-.73,.24,.105,.45)
+        (-.352,.316,.228,.175,1.),(-.602,.072,.063,.059,.97),
+        (.458,-.223,.097,.100,.99),(.595,-.37,.048,.044,.95),
+        (-.216,-.631,.173,.049,.71)
     ]:
-        e = ellipse(x+.27*(z-dy),z,dx,dy,rx,ry)
-        c = mix(c,(255,255,252),opacity*soft(1.03,.91,e))
+        e = ellipse(x+.29*(z-dy),z,dx,dy,rx,ry)
+        c = mix(c,(255,255,254),opacity*(.84*soft(1.04,.91,e)+.16*soft(1.8,1.,e)))
     return c
 
 

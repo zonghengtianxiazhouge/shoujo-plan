@@ -51,6 +51,7 @@ export class Drape {
   private hair:{side:number;top:Link;end:Link}[]=[];
   private pleats:{side:number;dir:number;panel:Link}[]=[];
   private sleeves:{joints:Object3D[];points:Vector3[]}[]=[];
+  private trim:{tip:Link;fall:Link;ribbon:Link;cuff:Link}[]=[];
   private hem:Link;
   private applied=false;
   private wind=new Vector3();
@@ -82,11 +83,16 @@ export class Drape {
     for(const id of ["back","frontL","frontR"])
       this.hair.push({side:id==="back"?0:id==="frontL"?1:-1,
         top:link("hair"+id+"upper"),end:link("hair"+id+"lower")});
+    const detailed=!!root.getObjectByName("fallL");
     for(const s of sides){
       for(const half of ["front","back"])
         this.pleats.push({side:s==="L"?1:-1,dir:half==="front"?1:-1,panel:link("skirt"+half+s)});
       const joints=["upper_arm","forearm","hand"].map(k=>bone(k+s));
       this.sleeves.push({joints,points:joints.map(()=>new Vector3())});
+      // Only Mio has the extra four pairs of deformers. Companions keep
+      // their original chains and their existing capsule pass.
+      if(detailed)this.trim.push({tip:link("tip"+s),fall:link("fall"+s),
+        ribbon:link("ribbon"+s),cuff:link("cuff"+s)});
     }
   }
   // Three's mixer can skip writing a constant channel. Remove our offsets
@@ -119,8 +125,29 @@ export class Drape {
       const inward=d.dot(n);
       // Do not spend more than the free gap toward the forearm or sleeve.
       const gap=Math.max(0,len-.074);
-      if(inward < -gap)d.multiplyScalar(gap / -inward);
+      if(inward < -gap){
+        // Friction removes part of the tangential travel, not all of it.
+        // Never add energy by projecting a point inside the baked garment.
+        d.addScaledVector(n,-gap-inward).multiplyScalar(.76);
+      }
     }
+  }
+
+  private trail(l:Link,dt:number,length:number,hz:number,back:boolean,seated:boolean,gain:number) {
+    // Integrate the *moving end* of the parent, after its secondary swing.
+    // The two rear corners do not receive the same world-space impulse.
+    l.bone.localToWorld(this.p.set(0,length,0));
+    this.rest.copy(this.wind).multiplyScalar(gain).addScaledVector(this.flow,back?.004:.001);
+    const d=l.spring.step(this.p,this.rest,dt,hz,.24);
+    const v=this.local.copy(d).applyQuaternion(this.inverse);
+    const depth=back?(seated?.0025:.014):.012;
+    const dir=back?-1:1;
+    const x=soft(v.x,length*.15),z=dir*soft(Math.max(0,v.z*dir),depth);
+    this.delta.set(x,0,z).applyQuaternion(this.turn);
+    this.avoidSleeve(this.p,this.delta);
+    this.delta.applyQuaternion(this.inverse);
+    // A collision normal cannot push the free tip through the torso.
+    this.swing(l,this.delta.x/length,dir*Math.max(0,this.delta.z*dir)/length);
   }
 
   apply(dt:number,time:number,posture:Posture,air:number,clip:string,cut:boolean){
@@ -163,7 +190,10 @@ export class Drape {
         .addScaledVector(this.up,back?.14:.17)
         .addScaledVector(this.pull,back?.86:.51);
       this.rest.y=0;
-      const boundX=back?.067:.023, boundZ=back?(seated?.006:.11):.041;
+      // Reserve part of the travel for the two independently trailing ends.
+      // Without this the extra links add their full throw to both parents.
+      const reach=this.trim.length?.086:.11;
+      const boundX=back?.067:.023, boundZ=back?(seated?.006:reach):.041;
       for(const l of [top,end]){
         const upper=l===top, hz=back?(upper?11:8.3):(upper?14.2:10.6);
         const displacement=l.spring.step(this.p,this.rest,dt,hz,.22);
@@ -182,6 +212,19 @@ export class Drape {
         const length=upper?(back?.42:.33):(back?.20:.136);
         this.swing(l,this.delta.x/length,this.delta.z/length);
       }
+    }
+
+    for(const {tip,fall,ribbon,cuff} of this.trim){
+      this.trail(tip,dt,.061,13.5,false,seated,.26);
+      this.trail(fall,dt,.114,9.4,true,seated,.37);
+      this.trail(ribbon,dt,.060,19,false,seated,.13);
+      // Slide on the forearm only. Gravity/gather are already part of the
+      // Blender pose, so inertia must give the original cuff back at rest.
+      cuff.bone.getWorldPosition(this.p);
+      const v=cuff.spring.step(this.p,this.rest.setScalar(0),dt,23,.21);
+      cuff.bone.parent!.getWorldQuaternion(this.parent);
+      const slide=this.local.copy(v).applyQuaternion(this.parent.invert()).y;
+      cuff.bone.position.y+=soft(slide,.0045);
     }
 
     for(const {panel,side,dir} of this.pleats){

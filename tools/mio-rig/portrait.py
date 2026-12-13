@@ -6,7 +6,7 @@ from math import cos, sin, tau
 import bpy
 import numpy as np
 
-from pigments import CX, iris_uv, skin_uv, swatch
+from pigments import CX, iris_uv, skin_uv, soft, swatch
 
 EYES = {
     1: [18580,18581,18610,18609,18613,18608,20794,20793,20878,20902,
@@ -122,8 +122,8 @@ def eye(p,s):
 
     def lid(theta):
         u,h = s*cos(theta),sin(theta)
-        arch = .0012*u
-        edge = arch + (.0103 if h>=0 else .0126)*h*abs(h)**.35*(1-.075*u)
+        arch = .0004*u
+        edge = arch + (.01165 if h>=0 else .01305)*h*abs(h)**.20*(1-.058*u)
         sealed = arch - .0056*h*h
         delta = sealed - edge
         shifts = {
@@ -168,7 +168,7 @@ def eye(p,s):
         high.append(p.point(xyz+[0,0,width],moves=moves))
     p.strip(low,high,"crease",False)
 
-    for k,width,rise in [(2,.0068,.0015),(5,.0052,.0024),(8,.0031,.0026)]:
+    for k,width,rise in [(2,.0056,.0013),(5,.0048,.0022),(8,.0031,.0026)]:
         j = k if s>0 else n//2-k
         a,b = (ridge[j-s],outer[j+s]) if k==2 else (ridge[j],outer[j+s])
         tip = p.verts[outer[j]] + [s*width,-.0010,rise]
@@ -203,8 +203,8 @@ def eye(p,s):
         rows.append(row)
 
     def iris_point(u,h):
-        x = .01425*u - s*.0021
-        z = .01475*h
+        x = .01555*u - s*.0021
+        z = .01575*h
         def location(dx,dz):
             return np.array((x0+x+dx,depth(s*(x+dx)/.0233,z+dz)+.0034,z0+z+dz))
         base = location(0,0)
@@ -297,6 +297,16 @@ def lips(p):
 def model(rig,obj,v,edges,parts,components,material):
     patch = parts[1]
     x,y,z = v[patch].T
+    # Follow only the connected lower face, not the locks in front of it.
+    # Move shared seam vertices before splitting the portrait from the head.
+    jaw = components(edges,patch[(y<-.043)&(z>1.201)&(z<1.294)&(abs(x-CX)<.10)])[0]
+    assert set(LIPS).issubset(jaw)
+    dx,depth,height = (v[jaw] - (CX,0,0)).T
+    taper = soft(1.211,1.236,height) * soft(1.294,1.247,height)
+    taper *= soft(.016,.053,abs(dx)) * soft(-.043,-.077,depth)
+    v[jaw,0] -= .0028*np.sign(dx)*taper
+    for i in jaw[taper>0]:
+        obj.data.vertices[int(i)].co.x = v[i,0]
     skin = set(components(edges,patch[(y<-.072)&(z>1.20)&(z<1.410)])[0])
     discard = set()
     for ring,size in ((EYES[1],555),(EYES[-1],555),(LIPS,238)):
