@@ -5,7 +5,7 @@ import { storyView } from "../story/runtime.ts";
 import { townStats } from "../content/town/simulation.ts";
 import { labelFor, placeName } from "../content/town/event-language.ts";
 import { factById } from "../content/town/event-flow.ts";
-import { counterSlip, type CounterSlip } from "../content/town/counter-slip.ts";
+import { counterSlip, recentPayments, type CounterSlip } from "../content/town/counter-slip.ts";
 import { reference, type Arrangement, type Experience } from "../content/town/experiences.ts";
 import { noteWords, sharedNote, type Slip } from "../content/town/notebook.ts";
 import type { Paper } from "../content/town/moments.ts";
@@ -16,11 +16,12 @@ import { witnessed } from "./town-moments.ts";
 export type Recollection = {
   at:number; question:string|null; reply:string;
 };
-export type Illustration = "after-school"|"in-class"|"book-bought"|"book-wait"|"mystery"|"retake"|"lunch"|"library";
+export type Illustration = "after-school"|"in-class"|"book-bought"|"book-wait"|"mystery"|"retake"|"lunch"|"library"|"checkout";
 export type Clipping = {
   id:string; at:number; title:string; line:string; site?:string; place?:string;
   paper?:Paper|Arrangement; note?:Slip; art?:Illustration;
   revisit?:"mio"|"player"; purchase?:CounterSlip;
+  previousPurchase?:{at:number;paid:number;leaf:string;id:string};
   past?:{leaf:string; id?:string; at:number; text:string; speaker:"你"|"当时"};
   conversations:Recollection[]; point?:string; quiet:boolean;
 };
@@ -86,8 +87,9 @@ const dayOf=(at:number)=>new Date(at).toISOString().slice(0,10);
 const facts=new Set(["story.fact"]);
 // Illustrate the observed act, never the topic, intention, time slot or
 // current location. An unillustrated receipt still gets an ordinary page.
-function illustration(r:Experience,note:Slip|undefined,previous:(id:string)=>Clipping|undefined):Illustration|undefined{
+function illustration(r:Experience,item:Clipping,previous:(id:string)=>Clipping|undefined):Illustration|undefined{
   const f=r.fact;
+  const {note}=item;
   if(f.kind!=="objective"||f.chain!==null||!f.actors.includes("lead"))return;
   const hour=(f.at%DAY_MS)/3600000;
   if(f.place==="classroom"&&r.paper==="both"){
@@ -103,6 +105,7 @@ function illustration(r:Experience,note:Slip|undefined,previous:(id:string)=>Cli
   if(f.place==="room"&&f.tag==="study-retried"&&hour>=17&&hour<23&&r.usedNote&&note?.postscript)return "retake";
   if(f.place==="canteen"&&f.tag==="lunch-sat"&&hour>=11&&hour<14&&f.actors.includes("chinatsu"))return "lunch";
   if(f.place==="library"&&f.tag==="shared-notes"&&hour>=15&&hour<18&&f.actors.includes("shiori"))return "library";
+  if(f.place==="convenience"&&r.action==="milk"&&r.promised&&item.previousPurchase&&hour>=9&&hour<17)return "checkout";
 }
 // Open near the latest development, preferring a reply, an agreed idea or
 // a keepsake over a routine errand. Never let an old high score pin the book.
@@ -136,12 +139,27 @@ export function scrapbook(engine:SimulationEngine):Leaf[]{
   }
   const entries=engine.historyBetween(state.since,engine.nowMs,facts);
   const history=engine.historyBetween.bind(engine);
+  const lastReceipt=new Map<string,Experience>();
   for(const {moment:r,line} of witnessed(story,entries,engine.nowMs,linked)){
     const f=r.fact,leaf=page(subjectOf(r),f.at);
     const item:Clipping={id:f.id,at:f.at,title:heading(r,line),line,conversations:[],quiet:linked&&r.weight<2};
     if(linked)item.point=f.id;
     const slip=linked&&counterSlip(history,r);
-    if(slip)item.purchase=slip;
+    if(slip&&r.action){
+      item.purchase=slip;
+      const last=lastReceipt.get(r.action);
+      lastReceipt.set(r.action,r);
+      if(last){
+        // No automatic peek into unrecorded errands: both slips must be
+        // in this book and adjacent at the till, not just on the page.
+        const pair=recentPayments(history,last,f.at),source=byFact.get(last.fact.id);
+        if(source&&pair?.latest.at===f.at&&pair.previous?.at===last.fact.at){
+          item.previousPurchase={...pair.previous,leaf:source.leaf.key,id:last.fact.id};
+          if(r.action==="milk")item.title="又一张草莓牛奶的小票";
+          join(source.leaf,leaf);
+        }
+      }
+    }
     const where=f.place&&placeName(f.place);
     if(where&&f.place){item.place=where;item.site=f.place;}
     if(r.paper||r.date)item.paper=r.paper??r.date!;
@@ -174,7 +192,7 @@ export function scrapbook(engine:SimulationEngine):Leaf[]{
         if(origin!==leaf)item.past={leaf:origin.key,at:t.at,text:t.input,speaker:"你"};
       }
     }
-    const art=illustration(r,item.note,id=>byFact.get(id)?.item);
+    const art=illustration(r,item,id=>byFact.get(id)?.item);
     if(art)item.art=art;
     leaf.items.push(item);
     byFact.set(f.id,{leaf,item});

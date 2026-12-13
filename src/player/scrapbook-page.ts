@@ -155,6 +155,8 @@ export function createScrapbook(world:PlayerRuntime,play:(item:Clipping)=>void,a
   }
   function detail(item:Clipping,single:boolean,cover:Clipping){
     const entry=element("section","scrap-entry");
+    const leadIn=!!(item.revisit&&item.past?.id&&item.past.id===cover.previousPurchase?.id);
+    if(leadIn)entry.classList.add("scrap-lead-in");
     entry.dataset.entry=item.id;entry.tabIndex=-1;
     const when=element("div","scrap-when");
     if(!single){
@@ -171,6 +173,15 @@ export function createScrapbook(world:PlayerRuntime,play:(item:Clipping)=>void,a
       const line=element("p","",name);
       line.append(element("span","","实付"),element("b","",paid+" 元"));
       bill.append(head,line);entry.append(bill);
+      const old=item.previousPurchase;
+      if(old){
+        const diff=paid-old.paid;
+        const change=diff===0?"这回也一样":(diff>0?"这回多":"这回少")+"了 "+Math.abs(diff)+" 元";
+        const back=button(dayLabel(old.at)+"　"+old.paid+" 元　↖",()=>choose(byKey.get(old.leaf),old.id),"scrap-compare");
+        back.setAttribute("aria-label","翻看"+dayLabel(old.at)+" "+timeLabel(old.at)+" 的"+name+"小票，实付 "+old.paid+" 元");
+        const margin=element("div","scrap-difference");
+        margin.append(back,element("span","",change));entry.append(margin);
+      }
     }
     const first=item.revisit&&item.conversations[0];
     if(first){
@@ -183,7 +194,7 @@ export function createScrapbook(world:PlayerRuntime,play:(item:Clipping)=>void,a
       const prop=paperDetail();prop.show(paper);entry.append(prop.node);
     }
     const past=item.past;
-    if(past&&!item.note){
+    if(past&&!leadIn&&!item.note&&!(item.previousPurchase&&past.speaker==="当时"&&past.id===item.previousPurchase.id)){
       const back=button("",()=>choose(byKey.get(past.leaf),past.id),"scrap-echo");
       back.append(element("span","",dayLabel(past.at)+(past.speaker==="你"?"　你那天说":"　翻到那天")+"　↖"),
         element("span","",past.text));
@@ -215,7 +226,7 @@ export function createScrapbook(world:PlayerRuntime,play:(item:Clipping)=>void,a
       talk.insertAdjacentHTML("afterbegin",icon("speech"));
       if(!draft)talk.setAttribute("aria-label",verb+"："+text);
       talk.title=draft?"先写完刚才的话，再换话题":"回到观察，和她聊这件事";
-      if(!single&&!end.childElementCount&&!item.paper&&!item.note&&!item.past)when.append(talk);
+      if(!single&&!end.childElementCount&&!item.paper&&!item.note&&(!item.past||leadIn))when.append(talk);
       else end.append(talk);
     }
     if(end.childElementCount)entry.append(end);
@@ -266,7 +277,7 @@ export function createScrapbook(world:PlayerRuntime,play:(item:Clipping)=>void,a
     const related=(keys:string[],prefix:string)=>{
       for(const target of keys){
         const other=byKey.get(target);
-        if(!other||leaf.items.some(i=>!i.note&&i.past?.leaf===target))continue;
+        if(!other||leaf.items.some(i=>!i.note&&i.past?.leaf===target||i.previousPurchase?.leaf===target))continue;
         const label=featured(other).title;
         links.append(button(prefix+"　"+dateLabel(other.day)+" · "+label,()=>choose(other)));
       }
@@ -285,7 +296,7 @@ export function createScrapbook(world:PlayerRuntime,play:(item:Clipping)=>void,a
         const gap=top+body.clientHeight-body.scrollHeight;
         // The handwriting can reflow by a line as the page opens. Size
         // the final entry against the page, not that transient line count.
-        if(entry===body.lastElementChild&&gap<110)entry.style.minBlockSize="calc(100% + .6em)";
+        if(entry===body.lastElementChild&&(gap<110||focus.previousPurchase))entry.style.minBlockSize="calc(100% + .6em)";
         else if(gap>0&&gap<110)body.style.setProperty("--turn-space",gap+"px");
         if(!keep)body.scrollTop=top;
       }else if(!keep)body.scrollTop=0;

@@ -17,6 +17,7 @@ export const prints:Record<Illustration,Print>={
   retake:{button:"看小剧场",stamp:"澪的书桌",still:"retake"},
   lunch:{button:"看午休",stamp:"学校食堂",still:"lunch"},
   library:{button:"看换笔记",stamp:"学校图书馆",still:"library"},
+  checkout:{button:"看小剧场",stamp:"街角便利店",still:"checkout"},
 };
 
 export type AlbumLine={speaker:string;text:string};
@@ -57,6 +58,11 @@ export function albumLines(art:Illustration,item:Clipping):AlbumLine[]{
     case "lunch":return [
       scene("桌上放着两只白杯子。澪抬起头。"),
       recall(/坐在我对面|坐在一起|坐到我对面/,scene("今天，坐在她对面的是千夏。")),
+    ];
+    case "checkout":return [
+      scene("牛奶盒还没拆。澪先把卷起来的小票举到眼前。"),
+      recall(/草莓牛奶.*[块元]|上回.*[块元].*这回/,item.previousPurchase&&item.purchase?
+        scene("上次那盒是 "+item.previousPurchase.paid+" 元。今天这张小票上，印着 "+item.purchase.paid+" 元。"):scene(item.line)),
     ];
     case "library":return [
       scene("诗织把本子转了半圈，手指停在画了线的那一行。"),

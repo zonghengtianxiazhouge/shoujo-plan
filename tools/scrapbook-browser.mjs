@@ -178,6 +178,31 @@ await browserRun(async page=>{
     return n.querySelector(".scrap-bill").getBoundingClientRect().top>=box.top&&
       [...n.querySelectorAll(".scrap-ask")].at(-1).getBoundingClientRect().bottom<=box.bottom;
   }));
+  assert.equal(await q("button.scrap-photo").count(),0);
+  await current.locator(".scrap-entry").filter({has:q(".scrap-bill")}).locator(".scrap-ask").click();
+  await q("#talk-subject").filter({hasText:"买了盒草莓牛奶"}).waitFor();
+  await q("#words").fill("下回再买草莓牛奶，记得告诉我花了多少钱。");await q("#dialogue .send-button").click();
+  await q("#reply-preview").filter({hasText:/有了下文|小票/}).waitFor();
+  await q("#reply-preview button").click();
+  await pause.click();await still.filter({hasText:"小剧场"}).click();
+  assert.equal(await stage.getAttribute("data-art"),"checkout");
+  await page.keyboard.press("ArrowRight");
+  assert.match(await stage.locator(".album-caption p").textContent(),/4 元.*5 元/);
+  await see("15-checkout");
+  await page.setViewportSize({width:390,height:844});await see("15-checkout-narrow");
+  await page.keyboard.press("Escape");await pause.click();
+  await go(page,"scrapbook");await choose("草莓牛奶");
+  await see("15-comparison-narrow");
+  await page.setViewportSize({width:1280,height:720});await see("15-comparison");
+  assert.match(await bill.innerText(),/实付\s*5 元/);
+  assert.match(await current.locator(".scrap-difference").innerText(),/4 元[\s\S]*多了 1 元/);
+  await current.locator(".scrap-compare").click();
+  assert.match(await bill.innerText(),/实付\s*4 元/);
+  assert.equal(await current.locator(".scrap-compare").count(),0);
+  const two=await manualSave(page);
+  await open(two);await go(page,"scrapbook");await choose("草莓牛奶");
+  await q("button.scrap-photo").click();
+  assert.equal(await stage.getAttribute("data-art"),"checkout");await page.keyboard.press("Escape");
   const mystery=await file(21);
   await loadFile(page,mystery);await go(page,"scrapbook");await choose("推理小说");
   assert.match(await bill.innerText(),/镇上书店[\s\S]*推理小说[\s\S]*35 元/);
@@ -198,5 +223,5 @@ await browserRun(async page=>{
   assert.equal(latestTurn(guessed).pointedAt,moment(guessed,"book-marked").id);
   await open(original);await book();await turn("说好的事");
   assert.doesNotMatch(await marks.innerText(),/下回照着它来|书签/);
-  console.log("Offline: 8 scenes, separate saves and promises, time hold, actual speech, narrow screen, diary/archive, protected draft, point at a clue and guess.");
+  console.log("Offline: 9 scenes, separate saves and promises, time hold, actual speech, narrow screen, diary/archive, protected draft, compare receipts, point at a clue and guess.");
 },{width:1440,height:900},{fileOnly:true});

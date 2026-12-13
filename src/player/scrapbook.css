@@ -187,6 +187,9 @@
 .scrap-voice {position:relative;margin:1.55em .1em 1.7em;overflow-wrap:anywhere;white-space:pre-wrap}
 .scrap-voice p {margin:.35em 0 .8em;padding-inline:.25em}
 .scrap-voice .scrap-question {color:var(--soft)}
+.scrap-entry.scrap-lead-in .scrap-voice {margin:.36em .1em .1em}
+.scrap-lead-in .scrap-voice p {margin:.16em 0}
+.scrap-lead-in .scrap-voice .scrap-reply {font-size:1.26em;line-height:1.42}
 .scrap-voice .scrap-reply {
   font-size:1.38em;line-height:1.82;letter-spacing:.04em;
   background:linear-gradient(transparent calc(100% - 1px),var(--rule) 1px) 0 0/100% 1.82em
@@ -208,6 +211,15 @@
 .scrap-bill p {margin:.42em 0 0}
 .scrap-bill span {margin-left:auto;color:#9d4040;font-size:.92em;letter-spacing:.08em}
 .scrap-bill b {color:#933b3e;font:600 1.13em/1.5 Georgia,var(--serif);letter-spacing:.04em}
+.scrap-difference {
+  display:flex;align-items:baseline;justify-content:center;gap:.1em .8em;flex-wrap:wrap;
+  margin:.25em 0 .6em;color:#863646;font:400 clamp(20px,1.4vw,25px)/1.45 var(--mio-pen)
+}
+#page-scrapbook .scrap-compare {
+  font:inherit;letter-spacing:0;padding:0 .1em;color:#475844;min-height:36px;
+  text-decoration:dashed underline #768063;text-underline-offset:.26em
+}
+#page-scrapbook .scrap-compare:is(:hover,:focus-visible) {color:var(--berry);text-decoration-style:solid}
 #page-scrapbook .scrap-echo {
   display:block;position:relative;padding:.65em 1.1em .85em;margin:1.3em auto 1em;width:93%;text-align:left;
   background:linear-gradient(125deg,#eee6d255,#cfaf791e);box-shadow:0 2px 0 var(--rule);transform:rotate(.65deg)

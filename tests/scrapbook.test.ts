@@ -199,6 +199,31 @@ test("餐桌和图书馆只在两人真的见过面后才有合照，错开、�
   visit.close();
 });
 
+test("对白等着的是下一张票。小剧场和差价只出现在真买到的那一页，翻回去还是四块",async()=>{
+  const e=town.start(20261206,true),s=bindMioSession(e,town);
+  await s.advance(at(8,18,14)-e.nowMs);
+  const old=moment(e,"happening-tried-milk")!;
+  await s.say("下回再买草莓牛奶，记得告诉我花了多少钱。",old.id);
+  const before=readManualSave(writeManualSave(e.snapshot()));
+  assert.equal(latestTurn(e).reply?.takeIdea,true);
+  const items=()=>scrapbook(e).flatMap(leaf=>leaf.items);
+  assert.equal(items().find(i=>i.id===old.id)?.purchase?.paid,4);
+  assert.ok(!items().some(i=>i.art==="checkout"||i.previousPurchase));
+  await s.advance(at(12,14,16)-e.nowMs);
+  const pictures=items().filter(i=>i.art==="checkout");
+  assert.equal(pictures.length,1);
+  const second=pictures[0]!;
+  assert.equal(second.purchase?.paid,5);
+  assert.deepEqual(second.previousPurchase,{at:old.at,paid:4,id:old.id,leaf:"2026-12-08/草莓牛奶"});
+  assert.equal(promises(scrapbook(e)).find(i=>i.ribbon.origin===old.id)?.ribbon.next?.id,second.id);
+  assert.equal(items().find(i=>i.id===old.id)?.art,undefined);
+  assert.match(albumLines("checkout",second)[1]!.text,/4 元.*5 元/);
+  const read=town.restore(readManualSave(writeManualSave(e.snapshot())));
+  assert.deepEqual(scrapbook(read).flatMap(l=>l.items).find(i=>i.id===second.id),second);
+  assert.ok(!scrapbook(town.restore(before)).flatMap(l=>l.items).some(i=>i.previousPurchase||i.art==="checkout"));
+  s.close();
+});
+
 test("安静的小事可以从手账指给她看；所有能公开叙述的事实都在，私下的目标、旁人的见闻不在",async()=>{
   const e=town.start(20261206,true),s=bindMioSession(e,town);
   await s.advance(at(7,17,40)-e.nowMs);

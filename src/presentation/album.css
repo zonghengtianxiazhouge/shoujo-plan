@@ -108,6 +108,13 @@ dialog.album-stage button:enabled:hover {
   .album-stage[data-art=retake]:not([data-clear]) .print-wash {width:285%}
   .album-stage[data-art=mystery]:not([data-clear]) .print-wash {width:385%;left:0}
   .album-stage[data-art=library]:not([data-clear]) .print-wash {width:220%}
+  /* Close on the milk and the curled receipt, then her face below. */
+  .album-stage[data-art=checkout]:not([data-clear]) .print-wash {
+    inset:0 auto auto 0;width:210%;height:calc(100% - 80vw - 3px);object-position:left bottom;transform:none
+  }
+  .album-stage[data-art=checkout]:not([data-clear]) .print-checkout {
+    top:auto;bottom:0;height:80vw;object-fit:cover;object-position:80% bottom
+  }
   .album-stage[data-panel]:not([data-clear]) header {
     background:linear-gradient(#352031bf,#35203168 50%,transparent)
   }
