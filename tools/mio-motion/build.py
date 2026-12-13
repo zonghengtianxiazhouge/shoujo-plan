@@ -16,6 +16,7 @@ sys.dont_write_bytecode = True
 sys.path[:0] = [str(HERE),str(HERE.parent / 'mio-rig')]
 import poses
 import props
+import articulation
 from mio_pose import correct, fingers
 
 FPS = 24
@@ -45,7 +46,8 @@ def reduce_keys(points, tolerance):
 def capture(r,spec,pose,finish=None):
     name,label,seconds,posture,facilities = spec
     family = name.split("__")[0]
-    density = 2 if family in ("walk","jog") else 1
+    handoff = name.startswith(("arrive_","leave_"))
+    density = 2 if family in ("walk","jog") or handoff else 1
     frames = round(seconds*FPS*density)
     data = np.zeros((len(r.bones),frames+1,10),dtype=np.float32)
     reach = {}
@@ -60,6 +62,7 @@ def capture(r,spec,pose,finish=None):
                 joint.rotation_quaternion=joint.rotation_quaternion.slerp(Quaternion(),amount)
         correct(r.rig)
         if finish:finish(r,name,f/frames)
+        articulation.finish(r,name,f/frames,seconds)
         for n in r.mounts:
             mount = 'mount_'+n
             if n in r.props:
@@ -86,7 +89,8 @@ def capture(r,spec,pose,finish=None):
             if np.max(np.abs(vals-np.array(rest))) < .00001:
                 continue
             tolerance = (.0002,.00055,.0005)[j]
-            keys = reduce_keys(vals,tolerance * (.25 if family in ("write","draw","read","lesson","flip","cook_prep","make_bed") else 1.))
+            precise = family in ("write","draw","read","lesson","flip","cook_prep","make_bed")
+            keys = reduce_keys(vals,tolerance * (.095 if handoff else .25 if precise else 1.))
             tracks[b.name,channel] = np.array(keys)/density,vals[keys]
     return tracks,dict(label=label,posture=posture,loop=family not in poses.ONCE,
         seconds=seconds,stride=poses.STRIDE[family]*seconds/BASE_SECONDS[family] if family in poses.STRIDE else 0,
@@ -255,7 +259,14 @@ def main(args):
         source = ROOT / 'assets/source/mio.blend'
         source.parent.mkdir(parents=True,exist_ok=True)
         default_view(rig)
-        bpy.ops.wm.save_as_mainfile(filepath=str(source), compress=True)
+        # Keep the packed source portable. Do not ship the workstation's
+        # absolute path in either the image or its internal packed copy.
+        for im in bpy.data.images:
+            if im.packed_file:
+                im.filepath_raw = '//' + bpy.path.basename(im.filepath)
+                for packed in im.packed_files:
+                    packed.filepath = im.filepath_raw
+        bpy.ops.wm.save_as_mainfile(filepath=str(source), compress=True,relative_remap=False)
     for im in bpy.data.images:
         if im.size[0] > 4096:
             im.scale(4096,4096)
@@ -269,7 +280,7 @@ def main(args):
         export_animations=True,export_force_sampling=False,export_animation_mode='ACTIONS',
         export_anim_single_armature=True,export_optimize_animation_size=False,
         export_morph_animation=False,export_frame_range=False,export_rest_position_armature=True,
-        export_jpeg_quality=94)
+        export_attributes=True,export_jpeg_quality=94)
     pack_animation(out/'mio.glb',primary)
     manifest = json.dumps(dict(version=2,clips=infos),ensure_ascii=False,indent=2)
     (out / 'motions.json').write_text(manifest+'\n',encoding='utf-8')
@@ -277,7 +288,7 @@ def main(args):
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
-    modules=["poses","study","daily","quiet","notes","strides","casual","lounge"]
+    modules=["poses","study","daily","quiet","notes","strides","casual","lounge","desk"]
     p.add_argument("--module",nargs="+",choices=modules,default=modules)
     p.add_argument("--only",nargs="+")
     p.add_argument("--out",default="assets/life3d")

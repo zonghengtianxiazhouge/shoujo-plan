@@ -1,7 +1,7 @@
 """Cushion-supported sitting. Coordinates relative to the common sofa anchor:
 -Y forward, +Z up, seat Z=.420 m. Never use on a straight-backed desk chair.
 """
-from math import sin, pi, tau
+from math import sin, cos, pi, tau, radians
 
 import poses
 from poses import V, X, Y, SIDES, keyed, bump, rot, smooth
@@ -60,12 +60,15 @@ def arc(r,side,w,wrist,hand,finger,amount,via,pole=None,lift=0):
     r.arm(side,at,hand,pole,fingers,lift*w)
 
 
-def plant(r,side,w,x,y,z,lift):
+def plant(r,side,w,x,y,fan,lift):
+    # Point fingers out to the side rather than forwards under a
+    # nearly vertical forearm. Keep the pads planted as she exhales.
     s=1 if side=="L" else -1
-    end=r.hand_rot(side,(s*.29,-1,-.053),(-s,-.29,0))
-    back=V((.34 if s==1 else -.18,.8,-.12))
+    a=radians(fan)
+    end=r.hand_rot(side,(s*sin(a),-cos(a),-.30),(-s*cos(a),-sin(a),0))
+    back=V((s*.12,.8,-.12))
     pole=(r.rot["chest"]@V((.42*s,.60,-1))).lerp(back,w)
-    arc(r,side,w,(x,y,z),end,"press",1,(s*(.149-.094*w),-.089,.094),pole,lift)
+    arc(r,side,w,(x,y,.4552),end,"plant",1,(s*(.149-.094*w),-.089,.094),pole,lift)
 
 
 def arch(r,t):
@@ -82,7 +85,7 @@ def arch(r,t):
         foot=bump(t,.105-.057*s,.278-.051*s,.76+.04*s,.885+.04*s)
         step(r,side,foot,.034-.010*s,-.294-.007*s,2*s,-21+11*lift,(1-4.6*s)*out)
         pressure=bump(t,.044+.023*s,.308+.012*s,.718+.011*s,.957+.018*s)
-        plant(r,side,pressure,.055+s*.18,.166,.4435,-18)
+        plant(r,side,pressure,.055+s*.18,.166,57,-18)
 
 
 def lean(r,t):
@@ -97,7 +100,7 @@ def lean(r,t):
         foot=bump(t,.103+.059*s,.222+.056*s,.771-.057*s,.891-.057*s)
         step(r,side,foot,-.152-.011*s,-.022-.017*s,-18,5,(-16-3.5*s)*w)
     u=bump(t,.031,.339,.735,.92)
-    plant(r,"L",u,.295,.088,.443,-8)
+    plant(r,"L",u,.295,.088,30,-8)
     h=r.hand_rot("R",(.62,-.72,-.31),(.71,.56,.13))
     off=bump(t,.676,.738,.802,.92)
     arc(r,"R",w,(-.065+.024*down,-.227,.64+.030*off),h,"open",.27,(-.006,-.029,.07))

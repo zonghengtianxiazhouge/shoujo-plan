@@ -12,6 +12,7 @@ OUT = HERE.parents[1] / "dist" / "rig"
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(HERE))
 
+import garment
 import pigments
 import portrait
 from mio_pose import DIGITS, JOINTS, SIDES, finger_name, palm
@@ -306,7 +307,8 @@ def main():
     bm.to_mesh(obj.data)
     bm.free()
     obj.data.update()
-    rig["secondary_motion"] = "FK + keyed skirt, cardigan, joint arc and hair offsets"
+    garment.install(rig, obj, components)
+    rig["secondary_motion"] = "FK + lumbar, ribs, blades, sleeve rolls, palms, cuffs, skirt, hair and ribbons"
     rig["source"] = "Tripo V1; Mio Life retopologised eyes, lips and fingers"
     for area in bpy.context.screen.areas:
         if area.type == "VIEW_3D":

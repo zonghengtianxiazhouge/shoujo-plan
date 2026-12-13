@@ -11,6 +11,7 @@ import { LightRig } from "./lighting.ts";
 import { Finish } from "./finish.ts";
 import { Mio, smooth } from "./mio.ts";
 import { readingPair, schoolPrint, workTable } from "./school-print.ts";
+import { refineSeat } from "./pressure.ts";
 import { River } from "./river.ts";
 import { Reflector } from "three/addons/objects/Reflector.js";
 import { along, Playback, type Frame } from "./playback.ts";
@@ -153,6 +154,7 @@ export class LifeStage {
     const started=performance.now();
     const pending=this.cache.load(file,model=>{
       schoolPrint(model,shot.place);
+      refineSeat(model,place.anchors["living-room"]);
       this.lights.paint(model,false,place.indoors);
     });
     const flight=pending.then(model=>{
@@ -278,8 +280,8 @@ export class LifeStage {
       }else this.steam.position.fromArray(kettle!);
       this.steam.material.uniforms.clock!.value=this.seconds;
     }
-    let frame:string=this.lens.set(anchor,this.mio,clip,meta,dt,cut || reduced,
-      this.observerCamera.storyFocus?"life":this.lens.framing);
+    let frame:string=this.lens.set(anchor,this.mio,clip,meta,dt,snap || reduced,
+      this.observerCamera.storyFocus?"life":this.lens.framing,t);
     let focusDistance=this.lens.distance;
     if(this.castView && !shot.private && this.observerCamera.mode==="auto" && !this.observerCamera.storyFocus){
       const peers=this.company.castRoots(this.castView===true?undefined:this.castView);
@@ -304,7 +306,11 @@ export class LifeStage {
       const air=outside?(v.weather==="rain"?.057:.046):shot.anchor==="window"?.014:.003;
       this.mio.drape.apply(delta,this.seconds,meta!.posture,reduced?0:air,clip,snap);
       if(!this.physics)this.mio.drape.restore();
+      const paper=meta!.props.find(p=>p==="prop_notes"||p==="prop_sketch");
+      const table=this.physics && (meta!.posture==="sit"||!!paper) && (shot.anchor==="desk"||shot.anchor==="table");
+      this.lights.tailoring.pose(this.mio,table,paper,shot.place==="room" && shot.anchor==="desk");
     }
+    this.lights.pressure.update(this.mio,this.physics&&!shot.private?shot.anchor:"",delta,snap);
     this.lights.tick(this.seconds,actor.position);this.company.tick(this.seconds,delta,this.physics && !reduced);
     this.renderer.info.reset();
     const hdr=this.high&&this.renderer.extensions.has("EXT_color_buffer_float");
