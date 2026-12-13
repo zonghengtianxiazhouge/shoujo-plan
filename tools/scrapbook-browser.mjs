@@ -94,6 +94,12 @@ await browserRun(async page=>{
   await q("button.scrap-photo").click();await see("20-stage-narrow");await page.keyboard.press("Escape");
   await go(page,"diary");await q(".diary-title").waitFor();
   await go(page,"archive");await q("#archive-kind").waitFor();
+  await go(page,"scrapbook");await choose("草莓牛奶");
+  const bill=current.locator(".scrap-bill");
+  assert.equal(await bill.count(),1);
+  assert.match(await bill.innerText(),/街角便利店[\s\S]*实付\s*5 元/);
+  await see("20-milk");
+  await choose("那张分工表");
   await go(page,"observe");
   await openComposer(page);await q("#words").fill("我还有半句话");
   await go(page,"scrapbook");await q("button.scrap-photo").click();await page.keyboard.press("ArrowRight");
@@ -127,6 +133,7 @@ await browserRun(async page=>{
     await page.keyboard.press("ArrowRight");
     assert.match(await stage.locator(".album-caption p").textContent(),line);
     if(art==="book-wait"){
+      assert.equal(await bill.count(),0);
       const next=stage.locator(".album-next");await next.hover();
       assert.equal(await next.evaluate(n=>getComputedStyle(n).backgroundColor),"rgba(0, 0, 0, 0)");
     }
@@ -153,9 +160,21 @@ await browserRun(async page=>{
   assert.match(await current.locator(".scrap-question").innerText(),/交换.*笔记/);
   await see("15-reply");
   await page.setViewportSize({width:390,height:844});await see("15-reply-narrow");
+  await choose("草莓牛奶");
+  assert.match(await bill.innerText(),/街角便利店[\s\S]*13:10[\s\S]*草莓牛奶[\s\S]*实付\s*4 元/);
+  assert.doesNotMatch(await bill.innerText(),/余额|库存|5 元/);
+  assert.match(await current.innerText(),/13:14[\s\S]*还没喝完[\s\S]*16:45[\s\S]*高二教室/);
+  await see("15-milk");
   await page.setViewportSize({width:1280,height:720});
+  await see("15-milk-wide");
+  assert.ok(await current.locator(".scrap-writing").evaluate(n=>{
+    const box=n.getBoundingClientRect();
+    return n.querySelector(".scrap-bill").getBoundingClientRect().top>=box.top&&
+      [...n.querySelectorAll(".scrap-ask")].at(-1).getBoundingClientRect().bottom<=box.bottom;
+  }));
   const mystery=await file(21);
   await loadFile(page,mystery);await go(page,"scrapbook");await choose("推理小说");
+  assert.match(await bill.innerText(),/镇上书店[\s\S]*推理小说[\s\S]*35 元/);
   await current.locator(".scrap-other-art").click();
   assert.equal(await stage.getAttribute("data-art"),"book-bought");await see("21-bookshop");
   await page.keyboard.press("Escape");await q("button.scrap-photo").click();

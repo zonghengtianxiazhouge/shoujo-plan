@@ -163,6 +163,8 @@
 .scrap-entry {position:relative;padding:.15em 0 .5em}
 .scrap-entry + .scrap-entry {margin-top:.35em;padding-top:.65em;border-top:1px dashed var(--rule)}
 .scrap-entry time {font:italic 16px/1.55 Georgia,serif;color:var(--soft);letter-spacing:.04em}
+.scrap-when {display:flex;align-items:center;gap:0 .87em;flex-wrap:wrap;color:var(--berry);font-size:.92em}
+.scrap-when > span {color:var(--soft);letter-spacing:.06em}
 .scrap-line {
   font-size:1.1em;line-height:1.86;margin:0;letter-spacing:.05em;text-wrap:pretty;
   background:linear-gradient(transparent calc(100% - 1px),var(--rule) 1px) 0 0/100% 1.86em
@@ -189,6 +191,23 @@
   font-size:1.38em;line-height:1.82;letter-spacing:.04em;
   background:linear-gradient(transparent calc(100% - 1px),var(--rule) 1px) 0 0/100% 1.82em
 }
+.scrap-bill {
+  position:relative;transform:rotate(-1.6deg);width:min(93%,20em);margin:1.15em auto .8em;
+  color:#4c4843;background:linear-gradient(95deg,#faf8ef,#fffef9 46%,#f4f1ea 49%,#fffef9 53%,#fffef9);
+  padding:.73em 1.15em .78em;box-shadow:1px 3px 6px #533b252b;
+  font:500 max(15px,.93em)/1.65 var(--serif);letter-spacing:.05em
+}
+.scrap-bill::before,.scrap-bill::after {
+  content:"";position:absolute;left:0;width:100%;height:4px;top:-3px;
+  background:conic-gradient(from 135deg at 50% 0,#faf9f3 90deg,transparent 0) 0 0/8px 4px
+}
+.scrap-bill::after {top:auto;bottom:-3px;transform:rotate(180deg)}
+.scrap-bill figcaption,.scrap-bill p {display:flex;align-items:center;gap:.3em .5em;flex-wrap:wrap}
+.scrap-bill figcaption {padding-bottom:.35em;border-bottom:1px dashed #b7b0a0}
+.scrap-bill time {margin-left:auto;color:#685f55;font:400 .94em/1.5 ui-monospace,Consolas,monospace;letter-spacing:0}
+.scrap-bill p {margin:.42em 0 0}
+.scrap-bill span {margin-left:auto;color:#9d4040;font-size:.92em;letter-spacing:.08em}
+.scrap-bill b {color:#933b3e;font:600 1.13em/1.5 Georgia,var(--serif);letter-spacing:.04em}
 #page-scrapbook .scrap-echo {
   display:block;position:relative;padding:.65em 1.1em .85em;margin:1.3em auto 1em;width:93%;text-align:left;
   background:linear-gradient(125deg,#eee6d255,#cfaf791e);box-shadow:0 2px 0 var(--rule);transform:rotate(.65deg)

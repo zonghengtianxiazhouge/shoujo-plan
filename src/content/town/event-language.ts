@@ -145,6 +145,10 @@ export function wording(action:string,phase:Phase,peer?:string):Wording {
     if(action==="school-exam"&&phase==="stopped")return me+"参加了测验，卷子没做完就停下了。";
     if(action==="sketch"&&phase==="stopped")return me+"画到一半，先把笔搁下了。";
     if(action==="read"&&phase==="stopped")return me+"读到一半就合上了小说。";
+    if(me==="澪"){
+      if(phase==="stopped"&&action==="drink-milk")return "草莓牛奶还没喝完，澪就放下了。";
+      if(phase==="later"&&words[action])return (action==="read"?"":"这回，")+me+words[action][1];
+    }
     switch(phase){
       case "agreed":return me+who+(who?"约好了，":"留了时间，打算")+verb+"。";
       case "passed":return who?me+who+"没能约好"+verb+"。":me+"这次没定下来要不要"+verb+"。";

@@ -5,6 +5,7 @@ import { storyView } from "../story/runtime.ts";
 import { townStats } from "../content/town/simulation.ts";
 import { labelFor, placeName } from "../content/town/event-language.ts";
 import { factById } from "../content/town/event-flow.ts";
+import { counterSlip, type CounterSlip } from "../content/town/counter-slip.ts";
 import { reference, type Arrangement, type Experience } from "../content/town/experiences.ts";
 import { noteWords, sharedNote, type Slip } from "../content/town/notebook.ts";
 import type { Paper } from "../content/town/moments.ts";
@@ -19,7 +20,7 @@ export type Illustration = "after-school"|"in-class"|"book-bought"|"book-wait"|"
 export type Clipping = {
   id:string; at:number; title:string; line:string; site?:string; place?:string;
   paper?:Paper|Arrangement; note?:Slip; art?:Illustration;
-  revisit?:"mio"|"player";
+  revisit?:"mio"|"player"; purchase?:CounterSlip;
   past?:{leaf:string; id?:string; at:number; text:string; speaker:"你"|"当时"};
   conversations:Recollection[]; point?:string; quiet:boolean;
 };
@@ -75,6 +76,9 @@ const phaseNames:Record<string,string>={changed:"换了时间",missed:"错过了
 function heading(r:Experience,line:string){
   if(Object.hasOwn(titles,r.fact.tag)&&r.fact.chain===null)return titles[r.fact.tag]!;
   if(Object.hasOwn(titles,r.label))return titles[r.label]!;
+  if(r.phase==="agreed"&&r.action==="shared-reading"&&r.date?.who)return "约好和"+r.date.who+"换笔记";
+  if(r.phase==="later"&&r.action==="read")return "又读了几页";
+  if(r.phase==="later"&&r.action==="drink-milk")return "这次喝完了";
   if(r.phase&&phaseNames[r.phase]&&r.action)return labelFor(r.action)+" · "+phaseNames[r.phase];
   return line.replace(/[。！]$/,"");
 }
@@ -131,10 +135,13 @@ export function scrapbook(engine:SimulationEngine):Leaf[]{
     next.before.push(old.key);old.after.push(next.key);
   }
   const entries=engine.historyBetween(state.since,engine.nowMs,facts);
+  const history=engine.historyBetween.bind(engine);
   for(const {moment:r,line} of witnessed(story,entries,engine.nowMs,linked)){
     const f=r.fact,leaf=page(subjectOf(r),f.at);
     const item:Clipping={id:f.id,at:f.at,title:heading(r,line),line,conversations:[],quiet:linked&&r.weight<2};
     if(linked)item.point=f.id;
+    const slip=linked&&counterSlip(history,r);
+    if(slip)item.purchase=slip;
     const where=f.place&&placeName(f.place);
     if(where&&f.place){item.place=where;item.site=f.place;}
     if(r.paper||r.date)item.paper=r.paper??r.date!;
