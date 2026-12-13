@@ -14,6 +14,7 @@ import type { ObservationCue } from "./observation-live-cue.ts";
 export type MountExperience = typeof mountSceneExperience;
 import { createSettingsPage } from "./player-settings.ts";
 import { createReadingPages, setText } from "./reading-pages.ts";
+import { dayLabel } from "./reading-elements.ts";
 import { sceneConversation } from "./conversation-page.ts";
 import { createPowerPanel } from "./power-panel.ts";
 import { createDiscoveryView } from "./discovery-view.ts";
@@ -39,7 +40,7 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
   let shownCue:string|undefined;
   const album=createAlbum(root,()=>world.ended?()=>{}:world.acquirePresentationHold("story"),refresh);
   const hasDraft=()=>!!el<HTMLTextAreaElement>("words").value.trim();
-  const scrapbook=createScrapbook(world,item=>album.play(item,true),askAbout,hasDraft);
+  const scrapbook=createScrapbook(world,item=>play(item,true),askAbout,hasDraft);
   const reading=createReadingPages(world,()=>view,route=>navigate(route as Route,true),()=>{
     navigate("settings",true);settings.select("saves");el<HTMLInputElement>("load-file").click();
   },askAbout);
@@ -87,8 +88,14 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
   let eventAtHand:{id:string;line:string}|undefined;
   const still=el<HTMLButtonElement>("open-still");
   let illustration:Clipping|undefined;
+  function play(item:Clipping,fromBook:boolean){
+    const id=item.point;
+    const ask=id&&!world.ended&&!hasDraft()&&!world.busy&&!world.catchingUp?
+      ()=>askAbout({id,line:dayLabel(item.at)+"　"+item.line}):undefined;
+    album.play(item,fromBook,ask);
+  }
   still.onclick=()=>{
-    if(illustration&&illustration.point===eventAtHand?.id&&!episode.hidden&&!still.hidden&&active==="observe")album.play(illustration,false);
+    if(illustration&&illustration.point===eventAtHand?.id&&!episode.hidden&&!still.hidden&&active==="observe")play(illustration,false);
   };
   function askAbout(point:{id:string;line:string}){
     if(active==="scrapbook"){

@@ -3,8 +3,9 @@ import assert from "node:assert/strict";
 import { mkdir,readFile,readdir } from "node:fs/promises";
 import { browserRun } from "./life3d/harness.mjs";
 import { checkpoint,go,loadFile,manualSave,openComposer,startTown } from "./frontend-browser.mjs";
-import { readManualSave,writeRuntimeCache } from "../src/storage/schemas.ts";
-import { latestTurn,town } from "../tests/fixtures/lived-stories.ts";
+import { readManualSave,writeManualSave,writeRuntimeCache } from "../src/storage/schemas.ts";
+import { at,latestTurn,moment,town } from "../tests/fixtures/lived-stories.ts";
+import { bindMioSession } from "../src/app/mio-session.ts";
 
 const dir="dist/lived-stories",out="dist/scrapbook-evidence";
 await mkdir(out,{recursive:true});
@@ -66,6 +67,14 @@ await browserRun(async page=>{
   assert.equal(await current.locator(".scrap-reply").count(),0);
   await open(20);await book();await see("20-monday");
   assert.match(await current.innerText(),/下回照着它来[\s\S]*先看自己那一栏/);
+  const marks=q("#scrap-marks:popover-open");
+  await turn("说好的事");await see("20-promises");
+  assert.equal(await marks.locator(".scrap-mark-words").count(),3);
+  await marks.getByText(/再约莉奈/).click();
+  assert.equal(await sheet.innerText(),"画图表、排版");
+  assert.equal(await current.locator(".second-hand").textContent(),"");
+  await turn("说好的事");await marks.getByText(/下回照着它来/).click();
+  assert.match(await current.innerText(),/12月21日[\s\S]*先看自己那一栏/);
   await q("button.scrap-photo").click();await see("20-pause");
   await page.keyboard.press("ArrowRight");await see("20-relieved");
   const spoken=await stage.locator(".album-caption p").textContent();
@@ -87,7 +96,9 @@ await browserRun(async page=>{
   await go(page,"archive");await q("#archive-kind").waitFor();
   await go(page,"observe");
   await openComposer(page);await q("#words").fill("我还有半句话");
-  await go(page,"scrapbook");await current.locator(".scrap-ask").click();
+  await go(page,"scrapbook");await q("button.scrap-photo").click();await page.keyboard.press("ArrowRight");
+  assert.ok(await stage.locator(".album-talk").isHidden());await page.keyboard.press("Escape");
+  await current.locator(".scrap-ask").click();
   assert.equal(await q("#words").inputValue(),"我还有半句话");
   assert.ok(await q("#talk-subject").isHidden());
   await q("#words").fill("");await go(page,"scrapbook");
@@ -98,5 +109,44 @@ await browserRun(async page=>{
   await page.waitForFunction(()=>!document.querySelector("#words").value);
   const save=await manualSave(page);
   assert.equal(latestTurn(town.restore(readManualSave(save))).pointedAt,latestTurn(town.restore(readManualSave(await file(20)))).pointedAt);
-  console.log("Offline: single-sided / both / reload, live hold, Monday SD and exact speech, both indexes, 390px, diary/archive, protect draft and ask.");
+  await page.setViewportSize({width:1280,height:720});
+  // Use only the actual session and manual save interface to play out
+  // each fork. Do not inject unlocked pictures or jump the world clock.
+  for(const [id,t,art,topic,line] of [
+    [10,at(7,18,35),"book-wait","推理小说",/留在了店里/],
+    [9,at(8,18,30),"retake","练习本上",/卡住的地方/],
+    [5,at(17,13,10),"lunch","澪和千夏",/千夏/],
+    [16,at(13,17,1),"library","读书笔记",/笔记/],
+  ]){
+    const e=town.restore(readManualSave(await file(id))),s=bindMioSession(e,town);
+    if(id===10)await s.say("先把一周的饭钱留出来，剩下够了再买书吧。");
+    await s.advance(t-e.nowMs);s.close();
+    await loadFile(page,writeManualSave(e.snapshot()));
+    await go(page,"scrapbook");await choose(topic);
+    await q("button.scrap-photo").click();assert.equal(await stage.getAttribute("data-art"),art);
+    await page.keyboard.press("ArrowRight");
+    assert.match(await stage.locator(".album-caption p").textContent(),line);
+    await see(id+"-"+art);
+    await page.keyboard.press("Escape");
+  }
+  const mystery=await file(21);
+  await loadFile(page,mystery);await go(page,"scrapbook");await choose("推理小说");
+  await current.locator(".scrap-other-art").click();
+  assert.equal(await stage.getAttribute("data-art"),"book-bought");await see("21-bookshop");
+  await page.keyboard.press("Escape");await q("button.scrap-photo").click();
+  assert.equal(await stage.getAttribute("data-art"),"mystery");
+  assert.ok(await stage.locator(".album-talk").isHidden());await page.keyboard.press("ArrowRight");
+  assert.match(await stage.locator(".album-caption p").innerText(),/停电.*门铃/);
+  await see("21-mystery");
+  await page.setViewportSize({width:390,height:844});await see("21-narrow");
+  await stage.locator(".album-talk").filter({hasText:"我来猜"}).click();
+  await q("#talk-subject").filter({hasText:"夹了张便签"}).waitFor();
+  assert.equal(await q("#words").inputValue(),"");
+  await q("#words").fill("也许门铃是用电池的。");await q("#dialogue .send-button").click();
+  await q("#reply-preview").filter({hasText:"按门铃"}).waitFor();
+  const guessed=town.restore(readManualSave(await manualSave(page)));
+  assert.equal(latestTurn(guessed).pointedAt,moment(guessed,"book-marked").id);
+  await open(original);await book();await turn("说好的事");
+  assert.doesNotMatch(await marks.innerText(),/下回照着它来|书签/);
+  console.log("Offline: 8 scenes, separate saves and promises, time hold, actual speech, narrow screen, diary/archive, protected draft, point at a clue and guess.");
 },{width:1440,height:900},{fileOnly:true});

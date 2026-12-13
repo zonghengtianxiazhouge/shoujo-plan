@@ -61,6 +61,10 @@ async function save(e:SimulationEngine,name:string) {
   const {e,s,until}=await playUntil("book");
   await save(e,"03 书店里的那本小说");
   await until(at(7,18,39));assert.ok(moment(e,"book-bought"));
+  await s.say("夹张书签，下次和我讲讲。");
+  assert.ok(moment(e,"episode-bookmark")&&!moment(e,"book-marked"));
+  await until(at(7,20,25));assert.ok(moment(e,"book-marked"));
+  await save(e,"21 书签上的谜面");
   s.close();
 }
 {

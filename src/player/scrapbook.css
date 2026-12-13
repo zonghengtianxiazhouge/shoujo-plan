@@ -64,6 +64,32 @@
 .scrap-index header button[aria-pressed=true]::after {
   content:"";position:absolute;height:3px;left:4%;right:4%;bottom:0;background:currentColor;border-radius:90% 7%;transform:rotate(-2deg)
 }
+#page-scrapbook .scrap-ribbons {
+  color:var(--berry);margin-left:auto;letter-spacing:.02em;white-space:nowrap
+}
+.scrap-ribbons::before {
+  content:"";display:inline-block;vertical-align:-.12em;width:.68em;height:1em;margin-right:.45em;
+  background:currentColor;clip-path:polygon(0 0,100% 0,100% 100%,50% 78%,0 100%)
+}
+#page-scrapbook .scrap-ribbons:is(:hover,[aria-expanded=true]) {text-decoration:underline;text-underline-offset:.25em}
+.scrap-marks {
+  width:min(490px,91vw);max-height:min(675px,84dvh);margin:auto;box-sizing:border-box;
+  padding:1.45em 1.65em;color:var(--ink);background:var(--page);border:0;border-block:4px double var(--rule);
+  font:inherit;box-shadow:0 5px 35px #36132755;overscroll-behavior:contain;scrollbar-width:thin
+}
+.scrap-marks::backdrop {background:#29172561}
+.scrap-marks header {display:flex;align-items:center;justify-content:space-between;color:var(--berry);margin-bottom:.7em}
+.scrap-marks h3 {font:400 32px/1.3 var(--mio-pen);margin:0;letter-spacing:.09em}
+#page-scrapbook .scrap-marks header button {min-height:40px;min-width:44px}
+#page-scrapbook .scrap-marks div>button {
+  border-top:1px dashed var(--rule);display:block;text-align:left;width:100%;padding:.8em 0;line-height:1.5
+}
+.scrap-mark-head {display:flex;align-items:baseline;gap:.85em;font-size:.9em;color:var(--soft)}
+.scrap-mark-head em {color:var(--berry);font-style:normal;margin-left:auto;white-space:nowrap}
+.scrap-mark-words {display:block;margin:.22em 0 .16em;font:400 1.28em/1.5 var(--mio-pen);overflow-wrap:anywhere}
+.scrap-mark-go {display:block;color:var(--berry);font-size:.87em}
+#page-scrapbook .scrap-entry:focus {outline:none}
+.scrap-entry:focus-visible {box-shadow:inset 2px 0 var(--berry);padding-inline-start:.6em}
 .scrap-picker {
   position:relative;display:flex;align-items:center;margin:.21em 0 .65em;
   font:400 clamp(30px,3.1vw,48px)/1.35 var(--mio-pen);max-width:100%;width:fit-content
@@ -126,6 +152,7 @@
 .scrap-page footer span {color:var(--soft);font:italic 16px Georgia,serif}
 #page-scrapbook .scrap-page footer button {min-height:36px;padding:.15em .05em;letter-spacing:.05em}
 .scrap-writing {margin-inline:-1em;padding:.6em 1em 1em;overflow-x:hidden}
+.scrap-writing::after {content:"";display:block;height:var(--turn-space,0)}
 .scrap-entry {position:relative;padding:.15em 0 .5em}
 .scrap-entry + .scrap-entry {margin-top:.35em;padding-top:.65em;border-top:1px dashed var(--rule)}
 .scrap-entry time {font:italic 16px/1.55 Georgia,serif;color:var(--soft);letter-spacing:.04em}
@@ -174,7 +201,10 @@
   .scrap-index {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 10px;padding:12px var(--pad) 5px;
     border-radius:13px 13px 0 0;box-shadow:none}
   .scrap-picker {font-size:clamp(22px,6.3vw,30px);margin:0;grid-area:1/1}
-  .scrap-index header {grid-area:2/1;font-size:15px}
+  .scrap-index header {grid-area:2/1;font-size:15px;gap:1em}
+  #page-scrapbook .scrap-index header button {letter-spacing:0;white-space:nowrap}
+  .scrap-marks {padding:1em 1.25em}
+  .scrap-ribbons::before {display:none}
   .scrap-visual {grid-area:1/2/3/3;width:clamp(108px,26vw,153px);margin:0}
   .scrap-visual:has(.scrap-map) {display:none}
   .scrap-visual:has(.scrap-map) + .scrap-timeline + .scrap-quick {grid-column:1/-1}
@@ -201,6 +231,14 @@
   .scene-first #record-switch button {padding-inline:5px;font-size:13px}
   .scene-first #scene-nav-home button,.scene-first #sheet-nav-slot .scene-nav button {min-width:30px;padding-inline:3px}
   .scene-first #scene-facts {max-width:calc(100vw - 180px)}
+}
+@media(max-width:400px) {
+  .scrap-index header {gap:.6em}
+  .scrap-index {column-gap:5px}
+}
+@media(max-width:345px) {
+  .scrap-index header {grid-column:1/-1;gap:1.3em}
+  .scrap-visual {grid-row:1;width:98px}
 }
 @media(max-height:510px) {
   .scrap-spread {overflow:auto;grid-template-rows:auto;align-items:start}

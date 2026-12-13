@@ -15,18 +15,24 @@ import { witnessed } from "./town-moments.ts";
 export type Recollection = {
   at:number; question:string|null; reply:string;
 };
-export type Illustration = "after-school"|"in-class";
+export type Illustration = "after-school"|"in-class"|"book-bought"|"book-wait"|"mystery"|"retake"|"lunch"|"library";
 export type Clipping = {
   id:string; at:number; title:string; line:string; site?:string; place?:string;
   paper?:Paper|Arrangement; note?:Slip; art?:Illustration;
-  past?:{leaf:string; at:number; text:string; speaker:"你"|"当时"};
+  past?:{leaf:string; id?:string; at:number; text:string; speaker:"你"|"当时"};
   conversations:Recollection[]; point?:string; quiet:boolean;
+};
+export type Ribbon={
+  origin:string; id:string; at:number; words:string; memo?:string; report?:true;
+  kind:"有了下文"|"约了时间"|"等回音"|"那天说好";
+  next?:{leaf:string;id:string;at:number;title:string};
 };
 export type Leaf = {
   key:string; subject:string; day:string; items:Clipping[];
   // Only real receipts connect separate pages. A shared topic is an
   // index entry, not evidence that one occasion led to the next.
   before:string[]; after:string[];
+  ribbons?:Ribbon[];
 };
 const subjects:Record<string,string>={
   sheet:"班里的分组",lunch:"澪和千夏",money:"生活费",book:"推理小说",
@@ -72,6 +78,26 @@ function heading(r:Experience,line:string){
 }
 const dayOf=(at:number)=>new Date(at).toISOString().slice(0,10);
 const facts=new Set(["story.fact"]);
+// Illustrate the observed act, never the topic, intention, time slot or
+// current location. An unillustrated receipt still gets an ordinary page.
+function illustration(r:Experience,note:Slip|undefined,previous:(id:string)=>Clipping|undefined):Illustration|undefined{
+  const f=r.fact;
+  if(f.kind!=="objective"||f.chain!==null||!f.actors.includes("lead"))return;
+  const hour=(f.at%DAY_MS)/3600000;
+  if(f.place==="classroom"&&r.paper==="both"){
+    if(f.tag==="work-split-signed"&&f.actors.includes("rina")&&hour>=15&&hour<19)return "after-school";
+    if(f.tag==="pact-in-class"&&f.causes.some(c=>previous(c.id)?.paper==="both"))return "in-class";
+  }
+  if(f.place==="bookstore"&&hour>=17&&hour<21){
+    if(f.tag==="book-bought"&&r.action==="buy-novel")return "book-bought";
+    if(f.tag==="book-wait"&&r.paper==="budget")return "book-wait";
+  }
+  if(f.place==="room"&&f.tag==="book-marked"&&hour>=19&&hour<24&&r.paper==="bookmark"&&
+    f.causes.some(c=>previous(c.id)?.art==="book-bought"))return "mystery";
+  if(f.place==="room"&&f.tag==="study-retried"&&hour>=17&&hour<23&&r.usedNote&&note?.postscript)return "retake";
+  if(f.place==="canteen"&&f.tag==="lunch-sat"&&hour>=11&&hour<14&&f.actors.includes("chinatsu"))return "lunch";
+  if(f.place==="library"&&f.tag==="shared-notes"&&hour>=15&&hour<18&&f.actors.includes("shiori"))return "library";
+}
 // Open near the latest development, preferring a reply, an agreed idea or
 // a keepsake over a routine errand. Never let an old high score pin the book.
 export function bookmark(book:Leaf[]){
@@ -91,6 +117,7 @@ export function scrapbook(engine:SimulationEngine):Leaf[]{
   if(!edition)return [];
   const linked=edition===2,story=storyView(engine),state=interactionView(engine);
   const pages=new Map<string,Leaf>(),byFact=new Map<string,{leaf:Leaf;item:Clipping}>(),slots=new Map<string,Leaf>();
+  const progress=new Map<string,{next:NonNullable<Ribbon["next"]>;scheduled:boolean}>();
   function page(subject:string,at:number){
     const day=dayOf(at),key=day+"/"+subject;
     let leaf=pages.get(key);
@@ -118,7 +145,12 @@ export function scrapbook(engine:SimulationEngine):Leaf[]{
       const source=byFact.get(id);
       if(!source)continue;
       join(source.leaf,leaf);
-      if(source.leaf!==leaf)item.past={leaf:source.leaf.key,at:source.item.at,text:source.item.line,speaker:"当时"};
+      if(source.leaf!==leaf)item.past={leaf:source.leaf.key,id,at:source.item.at,text:source.item.line,speaker:"当时"};
+    }
+    for(const plan of [r.fromPlayer,r.promised,r.note?.id]){
+      if(!plan)continue;
+      progress.set(plan,{next:{leaf:leaf.key,id:f.id,at:f.at,title:item.title},
+        scheduled:r.phase==="agreed"||r.phase==="changed"});
     }
     // The player's exact line belongs here only through an accepted plan.
     // "We talked about school yesterday" isn't a participation receipt.
@@ -133,25 +165,27 @@ export function scrapbook(engine:SimulationEngine):Leaf[]{
         if(origin!==leaf)item.past={leaf:origin.key,at:t.at,text:t.input,speaker:"你"};
       }
     }
-    if(f.kind==="objective"&&f.chain===null&&f.place==="classroom"&&r.paper==="both"&&f.actors.includes("lead")){
-      if(f.tag==="work-split-signed"&&f.actors.includes("rina")&&f.at%DAY_MS>=15*3600000&&f.at%DAY_MS<19*3600000)
-        item.art="after-school";
-      if(f.tag==="pact-in-class"&&f.causes.some(c=>byFact.get(c.id)?.item.paper==="both"))item.art="in-class";
-    }
+    const art=illustration(r,item.note,id=>byFact.get(id)?.item);
+    if(art)item.art=art;
     leaf.items.push(item);
     byFact.set(f.id,{leaf,item});
   }
   // A memo is a new sheet at the time of writing. Completing it next
   // week must never fill in that first blank, even when revisiting a save.
-  const memos=new Map<string,Clipping>();
+  const memos=new Map<string,Clipping>(),accepted=new Map<string,string>();
   if(linked)for(const f of story.facts){
-    if(f.tag!=="episode-memo"||f.at>engine.nowMs||f.chain!==null)continue;
+    if(!f.tag.startsWith("episode-")||f.at>engine.nowMs||f.chain!==null)continue;
+    const turn=(f.data as {turn?:string}|null)?.turn,t=turn&&state.turns[turn];
+    if(!t||!t.reply?.takeIdea||!t.receipt?.scene?.idea||t.reply.at!==f.at||
+      f.tag!=="episode-"+t.receipt.scene.idea||reference(t)!==f.causes[0]?.id)continue;
+    accepted.set(t.id,f.id);
+    if(f.tag!=="episode-memo")continue;
     const parent=byFact.get(f.causes[0]?.id??""),yourWords=noteWords(state,f);
     if(!parent||!yourWords)continue;
     const leaf=page(parent.leaf.subject,f.at),item:Clipping={id:f.id,at:f.at,title:"写给下次",line:"",
       note:{yourWords},conversations:[],quiet:false};
     leaf.items.push(item);join(parent.leaf,leaf);
-    memos.set((f.data as {turn:string}).turn,item);
+    memos.set(t.id,item);
   }
   for(const t of Object.values(state.turns)){
     const ref=reference(t),source=ref&&byFact.get(ref);
@@ -165,11 +199,33 @@ export function scrapbook(engine:SimulationEngine):Leaf[]{
     }
     item.quiet=false;
     item.conversations.push({at,question:t.input,reply:t.reply.text});
+    const plan=accepted.get(t.id);
+    if(plan&&t.input){
+      const step=progress.get(plan),memo=memos.get(t.id)?.note?.yourWords;
+      const ribbon:Ribbon={origin:source.item.id,id:item.id,at,words:t.input,
+        kind:step?step.scheduled?"约了时间":"有了下文":memo||t.receipt?.scene?.idea==="follow"?"等回音":"那天说好"};
+      if(step)ribbon.next=step.next;
+      if(memo)ribbon.memo=memo;
+      if(t.receipt?.scene?.idea==="follow")ribbon.report=true;
+      (leaf.ribbons??=[]).push(ribbon);
+    }
   }
   const result=[...pages.values()];
   const order=(i:Clipping)=>factById(story,i.id)?.order??Infinity;
   for(const leaf of result)leaf.items.sort((a,b)=>a.at-b.at||order(a)-order(b));
   return result.sort((a,b)=>a.items.at(-1)!.at-b.items.at(-1)!.at);
+}
+
+// The bookmark is a live index, not a change to yesterday's paper. Coalesce
+// writing a note and asking to hear back only if both point to the very
+// same occurrence and result. Prefer the player's handwritten line.
+export function promises(book:Leaf[]){
+  const picks=new Map<string,{leaf:Leaf;ribbon:Ribbon}>();
+  for(const leaf of book)for(const ribbon of leaf.ribbons??[]){
+    const key=JSON.stringify([leaf.key,ribbon.origin,ribbon.kind,ribbon.next?.id,ribbon.memo||ribbon.report?"":ribbon.words]);
+    if(!picks.get(key)?.ribbon.memo)picks.set(key,{leaf,ribbon});
+  }
+  return [...picks.values()].sort((a,b)=>(b.ribbon.next?.at??b.ribbon.at)-(a.ribbon.next?.at??a.ribbon.at));
 }
 
 // A reader belongs to one loaded engine. No cache lookup by fact number,
