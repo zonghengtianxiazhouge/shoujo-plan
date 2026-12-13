@@ -55,6 +55,7 @@ for name, label, seconds in SOCIAL:
     SPECS.extend([(name,label,seconds,"stand",""),
                   (name + "_sit", "坐着" + label,seconds,"sit","seat")])
 ONCE = {"sit_down","rise","lie_down","get_up","put","take","flip","turn","wave","wave_sit"}
+ONCE.update(("arrive_notes","leave_notes","arrive_sketch","leave_sketch"))
 STRIDE = {"walk": .94, "jog": 1.36}
 
 
@@ -105,11 +106,16 @@ class Skeleton:
         self.parent = {b.name:b.parent.name if b.parent else None for b in self.bones}
         self.hand_rest = {}
         self.soles = {}
+        self.forefoot = {}
         for side,s in SIDES:
             h = V((s*.49,.05,-.79)).normalized()
             self.hand_rest[side] = frame(h,s*h.cross(Y))
             self.soles[side] = [v.co - self.rest['foot.'+side] for v in mesh.data.vertices
                                 if v.co.z < .044 and s*(v.co.x-.00335)>0]
+            joint = mesh.vertex_groups['toe.'+side].index
+            self.forefoot[side] = [(v.co-self.rest['foot.'+side],
+                                     next((g.weight for g in v.groups if g.group==joint),0))
+                                    for v in mesh.data.vertices if v.co.z<.044 and s*(v.co.x-.00335)>0]
         self.reset()
 
     def reset(self):
@@ -117,6 +123,8 @@ class Skeleton:
         self.rot = {None:Q()}
         self.hands = {}
         self.open_digits = {}
+        self.pen_contact = None
+        self.toe_flex = {}
         self.props = {}
         self.misses = {}
         for b in self.bones:
@@ -190,6 +198,7 @@ class Skeleton:
         self.bone(a,absolute=frame(knee-base,across) @ frame(u,X).inverted())
         self.bone(b,absolute=frame(end-knee,across) @ frame(v,X).inverted())
         self.bone(c,absolute=foot)
+        self.bone("toe."+side,self.toe_flex.get(side,Q()))
 
     def foot(self,side,phase,motion=None,offset=0):
         base = self.rest['foot.'+side].copy()
@@ -211,8 +220,19 @@ class Skeleton:
         q = rot(pitch)
         # Heel/toe roll about a fixed point, not about the ankle in mid-air.
         pivot = V((0,-.145 if pitch > 0 else .031,-.084))
-        base.y += (pivot - q@pivot).y
-        base.z = hop-min((q@p).z for p in self.soles[side])
+        if motion and pitch>0:
+            # Roll the heel over a flexible ball of the foot. Plant the end
+            # of the shoe, not the ankle. Recompute the lowest skinned point
+            # after the bend so a rising heel never lifts the whole shoe.
+            flex=rot(-min(17,pitch*.49)*smooth(0,14,pitch))
+            self.toe_flex[side]=flex
+            ball=self.rest["toe."+side]-self.rest["foot."+side]
+            def tip(p):return ball+flex@(p-ball)
+            base.y += (pivot - q@tip(pivot)).y
+            base.z = hop-min((q@(p.lerp(tip(p),w) if w else p)).z for p,w in self.forefoot[side])
+        else:
+            base.y += (pivot - q@pivot).y
+            base.z = hop-min((q@p).z for p in self.soles[side])
         return base,q
 
     def hold(self,prop,at,q=Q(),scale=1):
@@ -228,7 +248,7 @@ class Skeleton:
         return center+(self.pos['hand.'+side]-wrist)
 
 
-def pose(r,name,posture,t,*,head=None,hands=None):
+def pose(r,name,posture,t,*,head=None,hands=None,desk_clearance=0):
     r.reset()
     a = TAU*t
     wind = sin(a)
@@ -242,6 +262,7 @@ def pose(r,name,posture,t,*,head=None,hands=None):
         offset = .24
         sit = smooth(.06,.8,progress*(2.5 if bed else 1))
     hips = V((0,.011*sit-(1-sit)*offset,-.010-.173*sit))
+    hips.y += desk_clearance*smooth(.03,.96,1-sit)
     lean = 1.6+.65*wind + 22*sin(pi*sit)
     pitch, tilt, yaw = 2+.9*wind, 1.3*sin(a), 1.6*sin(a)
     twist = pelvis_yaw = pelvis_pitch = 0
@@ -253,6 +274,17 @@ def pose(r,name,posture,t,*,head=None,hands=None):
         yaw = -twist-pelvis_yaw
         lean = (9 if run else 3) + sin(2*a)
         pitch = -lean+3
+    elif name in ("rise","sit_down"):
+        # Before leaving the seat the face leads, the pelvis follows, then
+        # the shoulders uncurl. Landing has its own softer recovery.
+        up = name=="rise"
+        load = bump(t,.012,.209,.28,.76) if up else bump(t,.13,.54,.73,.97)
+        settle = bump(t,.66,.81,.84,.99)
+        hips.x += (.011 if up else -.008)*load
+        lean += (16 if up else 9)*load + (-3 if up else 2.2)*settle
+        pitch += (-11 if up else -7)*load + (4 if up else -2)*settle
+        tilt += 2.6*load
+        twist += (-3.4 if up else 2.7)*load
     elif name == 'breathe':
         lean -= 2.7*wind
         pitch -= 4*wind
@@ -314,6 +346,12 @@ def pose(r,name,posture,t,*,head=None,hands=None):
             wrist = shoulder+V((.103*s,swing_y-.040,-.423+.031*swing*swing))
             lap = V((.122*s,-.179,.637))
             wrist = wrist.lerp(lap,sit)
+            if name in ("rise","sit_down"):
+                # Slide off the lap in an arc, leading with the right hand.
+                release = bump(progress,.11,.40+s*.04,.55+s*.036,.99)
+                wrist += V((s*.059,-.056,.069))*release
+                # The right corner of the home desktop is closer to her.
+                wrist.y += desk_clearance*(1.21 if side=="R" else .34)*smooth(.08,.61,1-sit)
             hang = r.hand_rot(side,(0,swing*.34-.19,-1),(s*.24,-1,.2))
             rest = r.hand_rot(side,(-s*.68,-1,-.23),(-s,.55,.15))
             h=hang.slerp(rest,sit)
@@ -562,6 +600,11 @@ def study(r,n,t):
 def hold_pen(r,n,pt,d,thumb):
     # Three fingertip pads cradle an 8.6 mm nib; the upper barrel rests
     # at the base of the thumb. Frame axes: toward thumb, fingers, palm.
+    # A small roll around the nib on the upstroke. The pen tip retains
+    # the exact paper-space path, rather than inheriting a wrist offset.
+    lift=smooth(.73846,.757,pt.z)
+    roll=rot(1.6*lift,1.4*lift,1.1*lift)
+    d,thumb=roll@d,roll@thumb
     axis=frame(d,thumb) @ BARREL
     pinch=pt+.028*axis
     hold=r.grip("R",pinch,d,thumb,"write",TRIPOD)

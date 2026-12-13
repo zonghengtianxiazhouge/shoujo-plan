@@ -99,9 +99,21 @@ try {
   if(process.env.METRICS){
     const measured=await page.evaluate(()=>window.metrics());
     await writeFile(path+"/metrics.json",JSON.stringify(measured,null,2));
+    for(const [id,values] of Object.entries(measured)){
+      for(const [metric,limit] of Object.entries({
+        traceError:.55,pressGap:.5,deskDepth:1,groundError:.4,slide:1,
+        entryGap:.1,endpointPos:.1,sofaPadError:3,
+        penDepth:.5,barrelRest:.5,barrelSlide:.5,edgeDepth:1,paperDepth:.6,sleeveToCheek:1.2,
+      })){
+        if(metric in values && !(values[metric][0]<limit))
+          throw Error(id+" "+metric+" (mm, frame): "+JSON.stringify(values[metric]));
+      }
+      if(values.sofaPadError && !(values.wristBend[0]<87))
+        throw Error(id+" 撑坐时手腕弯折过大 (deg, frame): "+JSON.stringify(values.wristBend));
+    }
     // A hand can touch the chin yet reach across to the wrong cheek.
     // Check the supporting elbow, same-side jaw and all five tips together.
-    for(const id of ["lesson__prop","lesson__prop_left"]){
+    for(const id of ["lesson__prop","lesson__prop_left","write__support"]){
       if(!clips[id])continue;
       const {supportGap,sameJawGap,tipAcrossMidline}=measured[id];
       if(!(supportGap[0]<3 && sameJawGap[0]<3 && tipAcrossMidline[0]<0))

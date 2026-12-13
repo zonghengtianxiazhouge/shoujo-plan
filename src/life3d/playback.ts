@@ -11,6 +11,13 @@ export interface Cue {
   clip: string;
   seconds: number;
   shot: Shot;
+  ink?: readonly string[];
+}
+function paper(shot:Shot){
+  if(shot.place==="room"&&shot.anchor==="desk"){
+    if(shot.sequence[0]==="write")return "notes";
+    if(shot.sequence[0]==="draw")return "sketch";
+  }
 }
 const posture = (shot:Shot, clips:Clips):Posture =>
   shot.private ? "stand" : clips[shot.sequence[0]!]!.posture;
@@ -29,10 +36,11 @@ export class Playback {
   private seed="";
   private round=-1;
   private beats:Beat[]=[];
+  private ink:readonly string[]=[];
   private interrupted:{seed:string;elapsed:number}|undefined;
   constructor(clips:Clips,places:Locations){this.clips=clips;this.places=places;}
 
-  reset(){this.key="";this.bridges=[];this.time=0;this.interrupted=undefined;}
+  reset(){this.key="";this.bridges=[];this.ink=[];this.time=0;this.interrupted=undefined;}
   update(v:Frame) {
     const {town,shot}=v, action=town.action, prev=this.moment;
     const old=this.shot;
@@ -55,6 +63,8 @@ export class Playback {
     const resume=this.interrupted;
     const played=this.key===key && prev && v.time>=prev.time ? this.time+this.initial : 0;
     this.interrupted=jump||!old||this.bridges.length?undefined:{seed:this.seed,elapsed:this.time+this.initial};
+    const sheet=this.ink;
+    this.ink=[];
     this.seed=seed;this.round=-1;
     this.bridges=[];
     this.time=0;this.initial=0;
@@ -62,17 +72,30 @@ export class Playback {
       const from=posture(old,this.clips), to=posture(shot,this.clips);
       // Never carry an old shot across a map boundary or into privacy.
       let budget=(action.due-v.time)/(1000*Math.max(1,v.rate));
-      const cue=(clip:string,s:Shot)=>{
+      const cue=(clip:string,s:Shot,ink?:readonly string[])=>{
         const seconds=this.clips[clip]!.seconds;
         if(budget<seconds+1)return;
-        this.bridges.push({clip,shot:s,seconds});budget-=seconds;
+        this.bridges.push({clip,shot:s,seconds,...(ink?{ink}:{})});budget-=seconds;
       };
       if(old.place===shot.place && !old.private) {
         if(from==="lie")cue("get_up",old);
-        else if(from==="sit")cue("rise",old);
+        else if(from==="sit"){
+          // An interruption still leaves immediately. For a completed page,
+          // make time to set down the pen, without crowding out the next seat.
+          const pad=paper(old);
+          const leave=pad&&"leave_"+pad;
+          const reserve=to==="lie"?this.clips.lie_down!.seconds:to==="sit"?this.clips.sit_down!.seconds:0;
+          if(leave && prev?.town.action && prev.town.action.due<=v.time &&
+              budget>=this.clips[leave]!.seconds+reserve+1)cue(leave,old,sheet);
+          else cue("rise",old);
+        }
       }
       if(to==="lie")cue("lie_down",shot);
-      else if(to==="sit")cue("sit_down",shot);
+      else if(to==="sit"){
+        const pad=paper(shot);
+        const enter=pad&&"arrive_"+pad;
+        cue(enter&&budget>=this.clips[enter]!.seconds+1?enter:"sit_down",shot);
+      }
     }
     if (!jump && resume?.seed===seed)this.initial=resume.elapsed;
     else if (jump || run && run.started!==run.segmentStart) {
@@ -114,7 +137,7 @@ export class Playback {
     const cue=this.bridges[0], shot=cue?.shot ?? this.shot!;
     const elapsed=this.time+this.initial;
     const clip=shot.sequence[0];
-    if(cue||!clip)return {shot,clip:cue?.clip??"",seconds:this.time,elapsed};
+    if(cue||!clip)return {shot,clip:cue?.clip??"",seconds:this.time,elapsed,...(cue?.ink?{ink:cue.ink}:{})};
     const m=this.clips[clip]!;
     if(!this.moment!.town.action)return {shot,clip,seconds:elapsed%m.seconds,elapsed};
     const memory=this.moment!.memory;
@@ -122,7 +145,9 @@ export class Playback {
     if(!m.loop&&!transfer(clip))return {shot,clip,seconds:Math.min(elapsed,m.seconds),elapsed};
     const round=Math.floor(elapsed/period);
     if(round!==this.round)this.plan(shot,round);
-    return {shot,elapsed,...sample(this.clips,this.beats,elapsed%period)};
+    const pose=sample(this.clips,this.beats,elapsed%period);
+    this.ink=pose.ink;
+    return {shot,elapsed,...pose};
   }
 }
 

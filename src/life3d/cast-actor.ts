@@ -48,7 +48,7 @@ class ContactDrape {
     const arms=["L","R"].flatMap(s=>[capsule("upper_arm"+s,"forearm"+s,.054),capsule("forearm"+s,"hand"+s,.046)]);
     const thighs=["L","R"].map(s=>capsule("thigh"+s,"shin"+s,.070));
     const add=(name:string,length:number,capsules:Capsule[],maxAngle:number)=>{
-      const b=bone(name), child=b.children.find((o):o is Bone=>o instanceof Bone);
+      const b=bone(name), child=b.children.find((o):o is Bone=>o instanceof Bone && o.name.endsWith("lower"));
       // In the project armature local +Y runs down each lock and each panel.
       const tip=child ? child.position.clone() : new Vector3(0,length*height/1.51,0);
       this.probes.push({bone:b,tip,rest:new Quaternion(),final:new Quaternion(),allowed:[],capsules,maxAngle});

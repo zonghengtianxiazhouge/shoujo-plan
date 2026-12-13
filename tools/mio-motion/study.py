@@ -4,6 +4,7 @@ The motion and the manifest share the same pen path and gaze cues.
 """
 from math import sin, pi
 import poses
+import casual
 from poses import V, Z, SIDES, TAU, rot, smooth, bump, keyed
 
 # A cue is (time fraction, forward lean, total nod, turn, tilt, gaze down).
@@ -14,6 +15,13 @@ REST={
     "read":(4,13,0,0,1), "lesson":(6,-2,0,0,0),
 }
 CUES={
+    "write__support":("停笔托腮，想一想",15,[
+        (.055,9,12,-3,2,.95),(.12,10,8,-1,4,.48),(.24,9,2,7,6,.15),
+        (.41,8,1,8,7,.04),(.61,10,4,7,6,.33),(.72,9,9,1,4,.86),(.9,8,12,-3,1,.98)]),
+    "write__stretch":("抬起左臂，舒展肩背",12,[
+        (.08,9,13,-4,0,.97),(.17,6,5,0,2,.61),(.28,-2,-6,2,-3,.04),
+        (.435,-9,-13,7,-9,0),(.54,-8,-9,7,-6,.04),(.65,-5,-3,3,-2,.21),
+        (.78,3,8,2,3,.85),(.91,10,14,-5,0,.97)]),
     "write__count":("掰指心算",14,[
         (.09,9,13,-6,0,1),(.22,4,5,16,3,.49),(.39,3,7,13,6,.63),
         (.56,5,4,18,4,.58),(.69,6,11,-3,-4,.93),(.83,9,14,-5,-1,1)]),
@@ -179,6 +187,11 @@ for name,path in PATHS.items():
 
 def meta(name):
     info={}
+    if name=="write__support":
+        info.update(lockHead=True,lookAcross=[(0,0),(.125,-.21),(.23,.57),(.417,.73),
+            (.52,.33),(.58,.52),(.71,-.23),(.9,-.11),(1,0)])
+    if name=="write__stretch":
+        info.update(eyesClosed=[(0,0),(.237,.13),(.31,1),(.52,1),(.58,.38),(.69,0),(1,0)])
     if name in CUES:info["lookDown"]=[[t,g] for t,l,p,y,b,g in CUES[name][2]]
     if name in PATHS:info["strokes"]=PATHS[name]
     return info
@@ -196,6 +209,36 @@ def head(name,t,lean,twist,pitch,tilt,yaw):
 
 def pose(r,name,posture,t):
     poses.pose(r,name,posture,t,head=head,hands=hands)
+
+
+def finish(r,name,t):
+    if name=="write__support":
+        # Same jaw geometry and hair clearance as the supported classroom
+        # pose. Keep the writing hand and the current page independent.
+        casual.finish(r,name,t)
+    elif name=="write__stretch":
+        # Let the upper back clear the raised sleeve and the chair back.
+        k="hair.back.upper"
+        r.bones[k].location+=(r.rot["chest"]@r.axes[k]).inverted()@V((0,.026,0))*bump(t,.18,.36,.6,.78)
+
+
+def shoulder_break(r,t):
+    lift=bump(t,.102,.381,.562,.872)
+    reach=bump(t,.321,.458,.512,.654)
+    k="hand.L"
+    # Let the elbow clear the book before opening the palm above her head.
+    r.bone("clavicle.L",rot(y=-26*lift))
+    top=r.origin("upper_arm.L")+V((.50-.18*reach,.035,1)).normalized()*(.387+.046*reach)
+    wrist=r.pos[k].lerp(top,lift)+V((.175,-.144,.041))*sin(pi*lift)
+    mid=r.hand_rot("L",(.04,-.88,.44),(-.69,.19,.70))
+    high=r.hand_rot("L",(.31+.38*reach,-.22,1),(-.88,.32,.41))
+    palm=r.rot[k].slerp(mid,lift).slerp(mid.slerp(high,lift),lift)
+    pole=(r.rot['chest']@V((.42,.6,-1))).lerp(V((1.21,.162,-.74)),lift)
+    curl=lift*(.52-.39*reach)
+    r.arm("L",wrist,palm,pole,{"press":1-lift,"relaxed":lift-curl,"grip":curl},lift=4*lift)
+    for j,digit in enumerate(("index","middle","ring","little")):
+        delay=.011*j
+        r.open_digits[digit,"L"]=(.74-.068*j)*bump(t,.274+delay,.409+delay,.514+delay,.683+delay)
 
 
 def hands(r,name,t,seated):
@@ -221,7 +264,19 @@ def hands(r,name,t,seated):
     else:
         pen=surface+V((-.001*origin[0],.001*origin[1],.009))
         u=bump(t,.06,.31,.64,.91)
-        if kind in ("gesture","count","rest"):
+        if kind=="support":
+            casual.supported(r,1,t,casual.fold(name,t),writing=True)
+            hover=bump(t,.025,.161,.738,.914)
+            trace=bump(t,.38,.52,.59,.74)
+            pen=pen.lerp(V((-.105+.027*trace,-.419+.012*trace,.746+.004*sin(TAU*3*t))),hover)
+            turn=rot((4+5*trace)*hover,-8*hover,(5-8*trace)*hover)
+        elif kind=="stretch":
+            shoulder_break(r,t)
+            # Elbow bends first; the nib lifts before the weight moves back.
+            hover=bump(t,.074,.25,.676,.897)
+            pen=pen.lerp(V((-.129,-.313,.812+.004*sin(TAU*2*t))),hover)
+            turn=rot(-5*hover,7*hover,-8*hover)
+        elif kind in ("gesture","count","rest"):
             pen,turn=pause(r,base,kind,t,pen)
         elif kind=="page":
             u=bump(t,.025,.24,.774,.977)

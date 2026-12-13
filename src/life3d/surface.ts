@@ -2,7 +2,7 @@ import type { MeshToonMaterial } from "three";
 import type { skyUniforms } from "./sky.ts";
 
 const effects=["WoodX","WoodY","WoodZ","Stucco","Fabric","Metal","Glass","Leaf","Curtain",
-  "Asphalt","Water","LampCity","Cloth","Jet","Grass","Display","SleepingDuvet","BeddingCover"];
+  "Asphalt","Water","LampCity","Cloth","Jet","Grass","Display","SleepingDuvet","BeddingCover","Studio"];
 const common=`
 uniform int surface;
 uniform float clock;

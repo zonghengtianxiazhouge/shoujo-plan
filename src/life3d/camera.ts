@@ -1,4 +1,4 @@
-import { PerspectiveCamera, Vector3 } from "three";
+import { MathUtils, PerspectiveCamera, Vector3 } from "three";
 import { familyOf, type Anchor, type Clip } from "./catalog.ts";
 import type { Mio } from "./mio.ts";
 
@@ -22,7 +22,7 @@ export class Lens {
   private lastPoint=new Vector3();
   get distance(){return this.camera.position.distanceTo(this.focus);}
 
-  set(anchor:Anchor,mio:Mio,id:string,meta:Clip|undefined,dt:number,cut:boolean,framing:Framing=this.framing){
+  set(anchor:Anchor,mio:Mio,id:string,meta:Clip|undefined,dt:number,cut:boolean,framing:Framing=this.framing,t=0){
     const clip=familyOf(id),posture=meta?.posture;
     // Character space faces +Z; her own right is -X.
     const propSide=id==="lesson__prop"?-1:id==="lesson__prop_left"?1:0;
@@ -81,7 +81,7 @@ export class Lens {
         this.eye.copy(local(-.33,1.29,.07));
       }
       fov=37+m*15;
-      if(meta?.sofaOnly||meta?.classroomOnly){
+      if(meta?.sofaOnly||meta?.classroomOnly||id==="write__support"){
         mio.head.getWorldPosition(this.target);
         if(id==="lesson__doze"){
           this.target.add(this.offset.set(0,-.012,.08).applyAxisAngle(y,yaw));
@@ -116,6 +116,37 @@ export class Lens {
         this.eye.copy(this.target).add(this.offset.set(right?-.62:-.505,right?.22:.394,.111).applyAxisAngle(y,yaw));
       }
       fov=38+30*m;
+      // A page close-up loses the hand when it leaves the paper. Widen
+      // towards the jaw before the pencil or the knuckles exit the frame.
+      if((clip==="write"||clip==="draw")&&!meta?.strokes&&id!=="write__stretch"){
+        const page=id.endsWith("__page");
+        const reach=MathUtils.smoothstep(t,.01,.195)-MathUtils.smoothstep(t,.797,.987);
+        const raised=id.endsWith("__review")?0:reach;
+        this.target.lerp(local(.022,page?.834:.927,page?.36:.286),raised);
+        this.eye.lerp(local(page?.504:.514,page?1.223:1.012,page?.68:.95),raised);
+        fov+=(page?12:7)*raised;
+      }
+    }
+    // Lead the wrist slightly so the hand stays inside the frame even on
+    // the way up. Keep the writing shot at both ends and on a paused seek.
+    if(id==="write__stretch"){
+      if(kind==="hands"){
+        const open=MathUtils.smoothstep(t,.007,.184)-MathUtils.smoothstep(t,.78,.977);
+        const lift=MathUtils.smoothstep(t,.143,.334)-MathUtils.smoothstep(t,.62,.827);
+        this.target.lerp(local(.099,.917+.217*lift,.218),open);
+        this.eye.lerp(local(.344,1.142,1.089),open);
+        fov+=(19+8*lift)*open;
+      }else{
+        const reach=MathUtils.smoothstep(t,.12,.288)-MathUtils.smoothstep(t,.68,.864);
+        this.target.y+=.155*reach;
+        this.eye.y+=.12*reach;
+        fov+=(kind==="life"?13:22)*reach;
+      }
+    }else if(id==="rise"||id==="sit_down"||/^(arrive|leave)_/.test(id)){
+      const up=MathUtils.smoothstep(mio.head.getWorldPosition(this.wrist).y-point.y,.993,1.20);
+      this.target.y+=.128*up;
+      this.eye.y+=.095*up;
+      fov+=5*up;
     }
     if(clip && (this.orbit || this.zoom!==1))
       this.eye.sub(this.target).applyAxisAngle(y,this.orbit).multiplyScalar(this.zoom).add(this.target);

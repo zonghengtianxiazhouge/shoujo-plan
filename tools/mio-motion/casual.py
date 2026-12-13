@@ -69,13 +69,14 @@ def drift(r,t):
         r.open_digits[digit,"R"]=.34*sum(bump(t-k-lag,0,.009,.013,.022)for k in (.337,.371,.5,.646))
 
 
-def supported(r,s,t,w):
+def supported(r,s,t,w,*,writing=False):
     breathing=.36*sin(10*pi*t)
     head=rot(-2.96,11,11) if s==1 else rot(-3.14,-13,-14)
     # Tip the upper and lower ribs in opposite directions on each breath
     # so the receiving palm and the planted elbow barely move.
     bend(r,w,(s*.022,-.052,0),rot(20+breathing,s*16),rot(39-.56*breathing,s*13),head)
     for side,sign in SIDES:
+        if writing and sign!=s:continue  # right hand is solved against the pen
         h="hand."+side
         wrist=r.pos[h]
         hand=r.rot[h]
@@ -83,7 +84,8 @@ def supported(r,s,t,w):
             q=r.rot['head']
             # Plant the thenar pad below her own left/right jaw. The
             # fingers fan out along that cheek, not across the chin.
-            at=r.point('head',(.00335+s*.024,-.117,1.2034))
+            heel=.02194 if s==1 else -.02248
+            at=r.point('head',(.00335+heel,-.117,1.2034))
             hold=q@rot(y=2*s)@r.hand_rot(side,(s*.471,-.485,1),(s*.975,1,0))
             facing=hand.slerp(hold,w)
             elbow=V((s*.042,-.59,-1))
@@ -110,7 +112,7 @@ def doze(r,t,w):
     r.rot['neck'] @= rot(.41*nod)
     r.rot['head'] @= rot(nod)
     breath=.66*sin(10*pi*(t-.271))
-    bend(r,w,(0,-.016,0),rot(41+breath),rot(62-.55*breath),rot(61.43)@rot(0,0,-56.85))
+    bend(r,w,(0,-.016,0),rot(41+breath),rot(62.23-.55*breath),rot(62.32)@rot(0,0,-56.85))
     # Push the workbook ahead with the left fingertips before crossing
     # the forearms. Pull it back only once she has sat up.
     slide=bump(t,.097,.167,.882,.946)
@@ -135,6 +137,7 @@ def doze(r,t,w):
 
 def fold(name,t):
     if name.endswith("doze"):return bump(t,.087,.271,.80,.985)
+    if name=="write__support":return bump(t,.068,.234,.737,.894)
     if name.endswith("left"):return bump(t,.062,.234,.737,.958)
     return bump(t,.035,.224,.806,.963)
 
@@ -148,24 +151,27 @@ def pose(r,name,posture,t):
 
 def finish(r,name,t):
     nap=name.endswith("doze")
+    left=name in ("lesson__prop_left","write__support")
     if name.endswith("drift"):return
     w=fold(name,t)
     # The upper curtain lies along the shoulder blades. Below the
     # mid-back it hangs under its own weight instead of following the ribs.
     back="hair.back."
-    offset=rot(59 if nap else 41,0 if nap else (1 if name.endswith('left') else -1)*11)
+    offset=rot(59 if nap else 17,0 if nap else (1 if left else -1)*10)
     flutter=.35*sin(2*pi*t-.66)
     basis=r.axes[back+"upper"]
     upper=r.rot['chest']@basis@r.bones[back+"upper"].rotation_quaternion@basis.inverted()
-    at=r.origin(back+"upper")+w*V((0,.030,.013))
+    # Carry the bind point down as well as back. A pure shoulder rotation
+    # makes a shelf where the locks change from skull to spine weights.
+    at=r.origin(back+"upper")+w*V((0,.042,.024) if nap else (0,.151,-.026))
     r.bone(back+"upper",at=at,absolute=upper.slerp(offset,w))
-    r.bone(back+"lower",absolute=(r.rot[back+"upper"]@rot(0,.71*flutter)).slerp(rot(37 if nap else 21),w))
+    r.bone(back+"lower",absolute=(r.rot[back+"upper"]@rot(0,.71*flutter)).slerp(rot(37 if nap else 19),w))
     if nap:
         for side,s in SIDES:
             lock="hair.front."+side+".lower"
             r.bone(lock,rot(-17*w,.71*flutter))
     else:
-        side,s=SIDES[0 if name.endswith("left") else 1]
+        side,s=SIDES[0 if left else 1]
         # Uncurl at the knuckles but keep the tips rounded below the eye.
         # The two thumb roots in the scan have different resting postures.
         palm=r.rot["head"].inverted()@r.rot["hand."+side]

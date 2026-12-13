@@ -23,9 +23,9 @@ export function measure(T,model,clips){
       if(y<.052)feet[side].push([o,i]);
       if(Math.abs(x)>.329&&y<.757)hands[side].push([o,i]);
       const bone=o.skeleton.bones[o.geometry.attributes.skinIndex.getX(i)].name;
-      if(/forearm|upper_arm/.test(bone))sleeves[side].push([o,i]);
-      if(bone.startsWith("hand")){
-        const joint=o.skeleton.boneInverses[o.geometry.attributes.skinIndex.getX(i)];
+      if(/forearm|upper_arm|^cuff/.test(bone))sleeves[side].push([o,i]);
+      if(/^(hand|palm)/.test(bone)){
+        const joint=o.skeleton.boneInverses[o.skeleton.bones.indexOf(find("hand"+side))];
         if(new V().fromBufferAttribute(attr,i).applyMatrix4(joint).length()<.043)
           heels[side].push([o,i]);
       }
@@ -37,7 +37,7 @@ export function measure(T,model,clips){
         const lateral=Math.abs(x-midX);
         if(y<1.245&&lateral>=.024&&lateral<=.052&&attr.getZ(i)>.078)lowerJaw[side].push([o,i]);
         if(y<1.23&&lateral<.03)jaw.push([o,i]);
-      }else if(/^(head|hair)/.test(bone))hair.push([o,i]);
+      }else if(/^(head|hair|tip|fall)/.test(bone))hair.push([o,i]);
       body.push([o,i]);
     }
   });
@@ -66,14 +66,18 @@ export function measure(T,model,clips){
     }
     return faces;
   }
-  const facets={L:jawFaces(lowerJaw.L),R:jawFaces(lowerJaw.R)};
-  function jawContact(side){
-    const points=heels[side].map(v=>{const p=new V();vertex(v,p);return p;});
-    const tri=new T.Triangle(),q=new V();
+  const facets={L:jawFaces(lowerJaw.L),R:jawFaces(lowerJaw.R),cheeks:jawFaces(cheeks)};
+  function contact(region,limb){
+    const points=limb.map(v=>{const p=new V();vertex(v,p);return p;});
+    const tri=new T.Triangle(),q=new V(),box=new T.Box3();
     let d=Infinity;
-    for(const [a,b,c] of facets[side]){
+    for(const [a,b,c] of region){
       vertex(a,tri.a);vertex(b,tri.b);vertex(c,tri.c);
-      for(const p of points)d=Math.min(d,p.distanceToSquared(tri.closestPointToPoint(p,q)));
+      box.makeEmpty().expandByPoint(tri.a).expandByPoint(tri.b).expandByPoint(tri.c);
+      for(const p of points){
+        if(p.distanceToSquared(box.clampPoint(p,q))>=d)continue;
+        d=Math.min(d,p.distanceToSquared(tri.closestPointToPoint(p,q)));
+      }
     }
     return 1e3*Math.sqrt(d);
   }
@@ -82,6 +86,8 @@ export function measure(T,model,clips){
     const n=clip.name,c=clips[n];
     const family=n.split("__")[0], writing=family==="write"||family==="draw";
     const read=family==="read"||n==="flip";
+    const desk=/^(arrive|leave)_(notes|sketch)$/.test(n);
+    const arriving=n.startsWith("arrive_");
     if(!c || Math.abs(clip.duration-c.seconds)>1e-5)throw Error(n+" mismatch");
     for(const name of c.props.concat(c.bones))if(!find(name))throw Error(name);
     if(clip.tracks.some(t=>t.name.includes("morphTarget")))throw Error(n+" baked expression");
@@ -98,7 +104,7 @@ export function measure(T,model,clips){
     for(let f=0;f<=frames;f++){
       mixer.setTime(f*c.seconds/frames);
       scene.updateMatrixWorld(true);
-      if(f===(n==="put"||n==="take"?frames:0)){
+      if(f===(n==="put"||n==="take"||arriving?frames:0)){
         edges.set(n,actor.map(o=>[at(o.name),o.quaternion.clone().normalize()]));
       }
       for(const o of bones){
@@ -111,6 +117,29 @@ export function measure(T,model,clips){
         if(f===frames && c.loop){
           max("endpointAngle",q.angleTo(first.get(o)[0])*180/Math.PI,f,o.name);
           max("endpointPos",o.position.distanceTo(first.get(o)[1])*1000,f,o.name);
+        }
+      }
+      if(desk){
+        const t=(arriving?frames-f:f)/48;
+        const tool=find(n.endsWith("notes")?"prop_pen":"prop_pencil");
+        const nib=at(tool.name);
+        const end=new V(0,.145,0);
+        // The nib is the object origin. Local +Z along the Blender barrel
+        // becomes +Y in the exported mesh (including the mount transform).
+        end.applyMatrix4(tool.matrixWorld);
+        max("penDepth",(.738-Math.min(nib.y,end.y))*1000,f);
+        if(t>=1.34){
+          max("barrelRest",1000*Math.max(Math.abs(nib.y-.7428),Math.abs(end.y-.7428)),f);
+          max("barrelSlide",1000*nib.distanceTo(new V(-.089,.7428,.516)),f);
+        }
+        if(f%2===0)for(const pt of body){
+          vertex(pt,p);
+          // Actual slant and thickness of the home desktop, not a
+          // horizontal half-space that would also count legs underneath.
+          const lip=.3506+.1405*p.x;
+          if(p.z>=lip && p.y>=.692)max("edgeDepth",Math.min(p.z-lip,.72-p.y)*1e3,f);
+          if(p.y>=.72&&Math.abs(p.x)<.138&&p.z>.366&&p.z<.545)
+            max("paperDepth",(.738-p.y)*1e3,f);
         }
       }
       for(const side of ["L","R"]){
@@ -126,18 +155,25 @@ export function measure(T,model,clips){
           if(!c.sofaOnly&&!c.facilities.includes("bed")&&phase<(family==="walk"?.6:family==="jog"?.36:1))
             max("groundError",Math.abs(low)*1e3,f,side);
           if(c.stride&&phase<(family==="walk"?.6:.36)){
-            const bone=find("foot."+side);
-            const foot=at("foot."+side);
+            const foot=find("foot."+side);
             const contact=family==="walk"?.60:.36;
             const heel=phase/contact<.5;
             const rest=new V(0,-.084,heel?-.031:.145);
             const [mesh]=feet[side][0];
-            const d=mesh.skeleton.boneInverses[mesh.skeleton.bones.indexOf(bone)];
-            const q=new T.Matrix4().multiplyMatrices(bone.matrixWorld,d);
-            const motion=rest.clone().applyMatrix3(new T.Matrix3().setFromMatrix4(q)).sub(rest);
-            const plantedZ=foot.z+motion.z+c.stride/cycles*(phase-.47*contact);
+            // Keep tracking the same bind-space points as before. On toe-off
+            // the tip now flexes independently, so apply its own matrix.
+            const inv=o=>mesh.skeleton.boneInverses[mesh.skeleton.bones.indexOf(o)];
+            const bone=heel?foot:find("toe."+side);
+            const point=new V().setFromMatrixPosition(inv(foot).clone().invert()).add(rest);
+            point.applyMatrix4(inv(bone)).applyMatrix4(bone.matrixWorld);
+            const plantedZ=point.z-rest.z+c.stride/cycles*(phase-.47*contact);
             max("slide",Math.abs(plantedZ+.014)*1e3,f,side);
           }
+        }
+        if((n==="sit__arch"||n==="sit__lean"&&side==="L")&&f%4===0&&f/frames>=.35&&f/frames<=.70){
+          let low=1;
+          for(const pt of tips[side]){vertex(pt,p);low=Math.min(low,p.y);}
+          max("sofaPadError",Math.abs(low-.42)*1e3,f,side);
         }
         if(n==="cook_prep"){
           const edge=at("prop_chopper");
@@ -194,7 +230,7 @@ export function measure(T,model,clips){
               if(Math.abs(p.x)<.138&&p.z>.366)contact=Math.min(contact,p.y);
             }
             max("fingerBelow"+side,(.738-contact)*1e3,f);
-            const lifted=/__(page|shift|count|gesture|rest)$/.test(n);
+            const lifted=/__(page|shift|count|gesture|rest|support|stretch)$/.test(n);
             if(side==="L"&&(!lifted||f/frames<=.05||f/frames>=.90))
               max("pressGap",(contact-.738)*1e3,f);
             if((n==="lesson__recall"&&side==="R"||n==="write__rest"&&side==="L")&&
@@ -202,10 +238,10 @@ export function measure(T,model,clips){
               max("jawTouch",separation(jaw,hands[side]),f,side);
           }
         }
-        if(c.classroomOnly&&f%4===0){
+        if((c.classroomOnly||n==="write__support"||n==="write__stretch")&&f%4===0){
           const t=f/frames, paper=at("prop_notes").z;
           const nap=n==="lesson__doze"&&t>=.271&&t<=.8;
-          const propped=side==="L"?n==="lesson__prop_left"&&t>=.234&&t<=.737:
+          const propped=side==="L"?(n==="lesson__prop_left"||n==="write__support")&&t>=.234&&t<=.737:
             n==="lesson__prop"&&t>=.224&&t<=.806;
           let gap=1,press=1;
           for(const points of [hands[side],sleeves[side],...(side==="L"?[hair]:[])]){
@@ -224,7 +260,7 @@ export function measure(T,model,clips){
           if(side==="L"&&n==="lesson__doze"&&((t>=.097&&t<=.167)||(t>=.882&&t<=.946)))
             max("slidingPageGap",press*1e3,f);
           if(propped){
-            max("sameJawGap",jawContact(side),f,side);
+            max("sameJawGap",contact(facets[side],heels[side]),f,side);
             const shaft=wrist.clone().sub(at("forearm."+side));
             max("forearmTilt",shaft.angleTo(new V(0,1,0))*180/Math.PI,f,side);
             // Undo head translation, roll and turn before testing sidedness.
@@ -239,7 +275,10 @@ export function measure(T,model,clips){
               max("tipRise",(p.y-1.2142)*1e3,f,pt[2]);
             }
           }
-          if(nap&&side==="R")max("cheekGap",separation(cheeks,sleeves.R),f,side);
+          if(nap&&side==="R"){
+            max("cheekGap",separation(cheeks,sleeves.R),f,side);
+            max("sleeveToCheek",contact(facets.cheeks,sleeves.R),f,side);
+          }
         }
         if(read&&f%2===0){
           const sign=side==="L"?1:-1;
@@ -288,7 +327,8 @@ export function measure(T,model,clips){
   // The same-family splice should be invisible. put/take start the next
   // phrase from the END of their one-time exchange, not the start.
   for(const [n,entries] of edges){
-    const base=edges.get(n.split("__")[0]);
+    const desk=/^(arrive|leave)_(notes|sketch)$/.test(n);
+    const base=edges.get(desk?(n.endsWith("notes")?"write":"draw"):n.split("__")[0]);
     if(!base||base===entries)continue;
     const stats=summary[n];
     entries.forEach(([p,q],i)=>{

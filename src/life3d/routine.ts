@@ -4,6 +4,7 @@ export const period=120;
 // Enter exactly once, then vary only what happens AFTER the exchange.
 export const transfer=(id:string)=>id==="buy"||id==="put"||id==="take";
 export function setting(place:string,anchor:string,sequence:readonly string[]){
+  if(place==="room"&&anchor==="desk"&&sequence[0]==="write")return "home";
   if(anchor==="living-room"&&sequence[0]==="sit")return "sofa";
   if(place==="classroom"&&anchor==="desk"&&sequence.join()==="lesson,write")return "class";
   return "";
@@ -66,7 +67,12 @@ export function compose(clips:Clips, sequence:readonly string[], key:string, rou
   let restart=base;
 
   if(base==="write"||base==="draw"){
-    const breaks=deck(family(base).filter(c=>!clips[c]!.strokes&&!c.endsWith("__page")));
+    // A longer break is natural at her own desk, not in the middle of an
+    // exam. Alternate which one she takes on successive pages.
+    const home=["write__support","write__stretch"];
+    const rest=venue==="home"?home[(Number(randomFor(key+"/rest")()>.5)+round)%2]:"";
+    const pauseAfter=rest?(rest==="write__support"?0:2)+Math.floor(rand()*2):-1;
+    const breaks=deck(family(base).filter(c=>!clips[c]!.strokes&&!c.endsWith("__page")&&!home.includes(c)));
     const labels=base==="write"?["base","origin","result"]:["base","moon","stars"];
     labels.splice(1+Math.floor(rand()*3),0,base==="write"?"axes":"feather");
     const sheet=(r:number)=>labels.map(n=>alternate(r)?base+"__alt_"+n:n==="base"?base:base+"__"+n);
@@ -76,7 +82,10 @@ export function compose(clips:Clips, sequence:readonly string[], key:string, rou
       ink=[];
     }
     // Each mark is made once, with a different held-pen gesture afterwards.
-    for(const name of sheet(round)){ add(name); breaks(); }
+    for(const [i,name] of sheet(round).entries()){
+      add(name);
+      if(rest&&i===pauseAfter)add(rest);else breaks();
+    }
   }else if(base==="read"){
     const openings=["read","read__margin","read__detail"];
     add(open(openings,round));restart=open(openings,round+1);
