@@ -100,7 +100,9 @@ export const townScenes:NonNullable<InteractionOptions["scenes"]>={
   topicKey,
   canPoint(read,actor,fact,at){
     if(actor!=="lead"||!linkedStories(read))return false;
-    return lived(read,at).some(r=>r.fact.id===fact&&r.line&&r.weight>=2);
+    // The weight decides what interrupts observation, not which public
+    // happening the player may deliberately point at in their scrapbook.
+    return lived(read,at).some(r=>r.fact.id===fact&&!!r.line);
   },
   // The day's report can start with three ordinary activities. Its order
   // must not squeeze a later, personal development out of her page.

@@ -1,7 +1,7 @@
 import { maxClockRate } from "../core/clock.ts";
 import { icon, type Icon } from "./icons.ts";
 
-export const sceneRoutes = {observe:"观察",town:"小镇地图",diary:"澪的日记",archive:"生活档案",settings:"设置"} as const;
+export const sceneRoutes = {observe:"观察",town:"小镇地图",diary:"澪的日记",scrapbook:"我的手账",archive:"生活档案",settings:"设置"} as const;
 export type SceneRoute = keyof typeof sceneRoutes;
 export const presetRates = [1,6,12,24,30,60];
 
@@ -13,13 +13,13 @@ function pageButton(id:SceneRoute, label:string, glyph:Icon) {
 export const sceneFrame = `<a class="skip-link" href="#page-observe">跳到观察</a>
   <h1 id="page-heading" class="scene-visually-hidden" tabindex="-1">观察</h1>
   <div id="scene-stage"></div>
-  <p id="episode-line" hidden><span role="status" id="episode-text"></span><button type="button" id="ask-about-this" aria-controls="scene-composer" data-no-swipe hidden>${icon("speech")}问问她</button></p>
+  <p id="episode-line" hidden><span role="status" id="episode-text"></span><button type="button" id="open-still" data-no-swipe hidden></button><button type="button" id="ask-about-this" aria-controls="scene-composer" data-no-swipe hidden>${icon("speech")}问问她</button></p>
   <header id="scene-facts" class="scene-hud" aria-label="此刻的生活">
     <div class="scene-dateline"><time id="time"></time><span id="date"></span><span id="weather" hidden></span></div>
     <h2 id="hud-place"></h2><p id="hud-action"></p>
   </header>
   <div id="scene-nav-home" class="scene-hud"><nav id="shell-nav" class="scene-nav" aria-label="游戏菜单">
-    ${pageButton("town","地图","town")}${pageButton("diary","日记","memory")}
+    ${pageButton("town","地图","town")}${pageButton("diary","日记","memory")}${pageButton("scrapbook","手账","pencil")}
     <button type="button" id="power" class="mobile-power" title="神谕与权能" aria-label="神谕与权能">${icon("divine")}<span>神谕</span></button>
     ${pageButton("settings","设置","settings")}
   </nav></div>
@@ -40,7 +40,7 @@ export const sceneFrame = `<a class="skip-link" href="#page-observe">跳到观�
   <footer id="scene-composer" class="shell-compose" hidden></footer>
   <dialog id="scene-sheet" class="scene-sheet" aria-labelledby="sheet-title">
     <header class="sheet-bar"><div class="sheet-heading"><h2 id="sheet-title" tabindex="-1">小镇地图</h2></div>
-      <nav id="record-switch" aria-label="记录类型" hidden><button type="button" id="record-diary">日记</button>${pageButton("archive","生活档案","history")}</nav>
+      <nav id="record-switch" aria-label="记录类型" hidden>${pageButton("archive","档案","history")}</nav>
       <div id="sheet-nav-slot"></div><nav class="sheet-exit" aria-label="返回">
       ${pageButton("observe","回到观察","close")}</nav></header>
     <div id="page-host" class="page-host"></div>

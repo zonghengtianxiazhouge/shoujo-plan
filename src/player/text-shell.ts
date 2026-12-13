@@ -5,6 +5,9 @@ import { icon } from "./icons.ts";
 import { createPageHost } from "./page-host.ts";
 import { presetRates, sceneFrame, sceneRoutes, type SceneRoute as Route } from "./scene-frame.ts";
 import { paperDetail } from "./episode-paper.ts";
+import { createAlbum,playLabel } from "./album.ts";
+import { createScrapbook } from "./scrapbook-page.ts";
+import type { Clipping } from "./scrapbook.ts";
 import { shotFor } from "../life3d/catalog.ts";
 import type { mountSceneExperience } from "../presentation/scene-experience.ts";
 import type { ObservationCue } from "./observation-live-cue.ts";
@@ -28,25 +31,30 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
   root.innerHTML=sceneFrame;
   const el=<T extends HTMLElement=HTMLElement>(id:string)=>root.querySelector<T>("#"+id)!;
   const nav=el("shell-nav"), sheet=el<HTMLDialogElement>("scene-sheet"), composer=el("scene-composer");
+  const records=el("record-switch"),diaryTab=nav.querySelector<HTMLElement>('[data-page="diary"]')!;
+  const bookTab=nav.querySelector<HTMLElement>('[data-page="scrapbook"]')!;
   const talkToggle=el<HTMLButtonElement>("scene-talk-toggle"), hudToggle=el<HTMLButtonElement>("scene-hud-toggle");
   let view=world.observe(),active:Route="observe",chatOpen=false,hudHidden=false;
   let sheetFocus:HTMLElement|null=null, offeredCue:ObservationCue|undefined;
   let shownCue:string|undefined;
+  const album=createAlbum(root,()=>world.ended?()=>{}:world.acquirePresentationHold("story"),refresh);
+  const hasDraft=()=>!!el<HTMLTextAreaElement>("words").value.trim();
+  const scrapbook=createScrapbook(world,item=>album.play(item,true),askAbout,hasDraft);
   const reading=createReadingPages(world,()=>view,route=>navigate(route as Route,true),()=>{
     navigate("settings",true);settings.select("saves");el<HTMLInputElement>("load-file").click();
   },askAbout);
   const conversation=sceneConversation(world,reading.pages.find(p=>p.id==="observe")!.node,composer,refresh);
   const settings=createSettingsPage(world,()=>view,kind=>{
     if(kind==="load"){
-      shownCue=undefined;experience?.dismiss();observer?.reset();
-      reading.reset();conversation.reset();power.reset();
+      shownCue=undefined;experience?.dismiss();observer?.reset();album.close();
+      reading.reset();conversation.reset();power.reset();scrapbook.reset();
     }refresh();
   });
   const power=createPowerPanel(world,refresh);root.append(power.node);
-  const pageMap=new Map([...reading.pages,{id:"settings",node:settings.node}].map(p=>[p.id,p.node]));
+  const pageMap=new Map([...reading.pages,{id:"scrapbook",node:scrapbook.node},{id:"settings",node:settings.node}].map(p=>[p.id,p.node]));
   const scene=pageMap.get("observe")!;
   el("scene-stage").append(scene);
-  const sheets=["town","diary","archive","settings"].map(id=>({id,node:pageMap.get(id)!}));
+  const sheets=["town","diary","scrapbook","archive","settings"].map(id=>({id,node:pageMap.get(id)!}));
   el("page-host").append(...sheets.map(p=>p.node));
   const observer=mountObserver?.(scene,el("scene-render-mode"),world.playbackMemory);
   const experience=mountExperience?.(scene,()=>world.acquirePresentationHold("story"));
@@ -77,7 +85,17 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
   const sceneCue=el<HTMLButtonElement>("scene-live-cue");
   const episode=el("episode-line"),caption=el("episode-text"),ask=el<HTMLButtonElement>("ask-about-this");
   let eventAtHand:{id:string;line:string}|undefined;
+  const still=el<HTMLButtonElement>("open-still");
+  let illustration:Clipping|undefined;
+  still.onclick=()=>{
+    if(illustration&&illustration.point===eventAtHand?.id&&!episode.hidden&&!still.hidden&&active==="observe")album.play(illustration,false);
+  };
   function askAbout(point:{id:string;line:string}){
+    if(active==="scrapbook"){
+      navigate("observe",true);
+      // Never change the subject or type of an unfinished note.
+      if(hasDraft()){showComposer(true,true);refresh();return;}
+    }
     conversation.pointAt(point);
     showComposer(true,true);
     refresh();
@@ -132,15 +150,14 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
     if(route!=="observe"&&!wasSheet)sheetFocus=document.activeElement instanceof HTMLElement?document.activeElement:null;
     if(route!=="observe"){world.dropObservationWitness();showComposer(false);experience?.dismiss();}
     active=route;root.dataset.page=route;
+    records.hidden=route!=="diary"&&route!=="scrapbook"&&route!=="archive";
+    if(records.hidden)el("power").before(diaryTab,bookTab);
+    else records.prepend(diaryTab,bookTab);
     if(route==="observe"){
       if(sheet.open)sheet.close();
       el("scene-nav-home").append(nav);scene.inert=false;
     }else{
       el("sheet-nav-slot").append(nav);
-      el("record-switch").hidden=route!=="diary"&&route!=="archive";
-      el("record-diary").setAttribute("aria-pressed",String(route==="diary"));
-      const inRecords=route==="diary"||route==="archive";
-      nav.querySelector('[data-page="diary"]')!.toggleAttribute("data-active",inRecords);
       setText(el("sheet-title"),sceneRoutes[route]);host.show(route);
       if(!sheet.open)sheet.showModal();
       scene.inert=true;
@@ -148,7 +165,6 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
     for(const b of root.querySelectorAll<HTMLButtonElement>("button[data-page]")){
       if(b.dataset.page===route)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current");
     }
-    nav.querySelector('[data-page="diary"]')!.toggleAttribute("data-active",route==="diary"||route==="archive");
     setText(el("page-heading"),sceneRoutes[route]);document.title=`少女计划 · ${sceneRoutes[route]}`;
     refresh();
     if(focus){
@@ -158,7 +174,6 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
   }
   for(const b of root.querySelectorAll<HTMLButtonElement>("button[data-page]"))
     b.onclick=()=>navigate(b.dataset.page as Route,true);
-  el("record-diary").onclick=()=>navigate("diary",true);
   sheet.addEventListener("cancel",e=>{e.preventDefault();navigate("observe",true);});
   sheet.addEventListener("click",e=>{if(e.target!==sheet)return;const r=sheet.getBoundingClientRect();
     if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)navigate("observe",true);});
@@ -256,10 +271,12 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
     const powers=world.game?.powers();
     discovery.refresh(view.time,active,powers);
     if(!discovery.allows(active)){navigate("observe",true);return;}
-    reading.refresh("observe");if(active!=="observe")reading.refresh(active);settings.refresh();if(power.node.open)power.refresh(powers);
-    const replyAt=conversation.refresh(active==="observe"&&!hudHidden&&!privateShot&&!power.node.open&&!speedDialog.open&&!experience?.active());
+    reading.refresh("observe");
+    if(active==="scrapbook")scrapbook.refresh();else if(active!=="observe")reading.refresh(active);
+    settings.refresh();if(power.node.open)power.refresh(powers);
+    const replyAt=conversation.refresh(active==="observe"&&!hudHidden&&!privateShot&&!power.node.open&&!speedDialog.open&&!experience?.active()&&!album.active());
     // A reply that arrived during another action is history, not evidence of a reaction here.
-    offeredCue=experience && active==="observe" && !hudHidden && !privateShot && !power.node.open &&
+    offeredCue=experience && active==="observe" && !hudHidden && !privateShot && !power.node.open && !album.active() &&
       scene.hasAttribute("data-3d") && !experience.active() ? world.observationCue(view) : undefined;
     sceneCue.hidden=!offeredCue || (offeredCue.kind==="focus"
       ? !scene.querySelector("#life-canvas[data-inventory][data-actor-inventory]")
@@ -273,9 +290,12 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
     setText(caption,line?.line??"");
     eventAtHand=line?.point?{id:line.point,line:line.line}:undefined;
     ask.hidden=!eventAtHand||conversation.pointing||world.busy;
+    illustration=eventAtHand&&!ask.hidden?world.scrapbook().flatMap(p=>p.items).find(i=>i.point===eventAtHand?.id&&i.art):undefined;
+    still.hidden=!illustration?.art;
+    if(illustration?.art)setText(still,playLabel(illustration.art));
     detail.show(conversation.paper??line?.paper);
     const run=view.town?.action;
-    observer?.update(view,!world.catchingUp&&!experience?.active(),replyAt!==undefined && !!run && run.segmentStart<=replyAt && replyAt<=view.time,line?.peer);
+    observer?.update(view,!world.catchingUp&&!experience?.active()&&!album.active(),replyAt!==undefined && !!run && run.segmentStart<=replyAt && replyAt<=view.time,line?.peer);
   }
   scene.addEventListener("shoujo-observation-performance",refresh);
   root.dataset.page="observe";refresh();world.checkpoint();
@@ -302,7 +322,7 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
   });
   if (document.hidden) onPageHide();
   else if (world.catchingUp) onPageShow();
-  return {destroy(){removePrepare?.();removeCancel?.();closing?.abort();modeWatcher.disconnect();experience?.dispose();discovery.destroy();conversation.destroy();observer?.destroy();clearInterval(pulse);clearInterval(checkpoint);document.removeEventListener("keydown",onEscape);
+  return {destroy(){removePrepare?.();removeCancel?.();closing?.abort();modeWatcher.disconnect();album.destroy();experience?.dispose();discovery.destroy();conversation.destroy();observer?.destroy();clearInterval(pulse);clearInterval(checkpoint);document.removeEventListener("keydown",onEscape);
     document.removeEventListener("visibilitychange",onVisibility);window.removeEventListener("pagehide",onDocumentHide);
     window.removeEventListener("pageshow",onPageShow);reading.destroy();world.close();host.destroy();settings.destroy();}};
 }

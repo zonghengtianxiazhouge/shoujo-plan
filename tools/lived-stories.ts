@@ -41,6 +41,15 @@ async function save(e:SimulationEngine,name:string) {
   await save(recheck,"06 再约莉奈的放学后（另一种选择）");
   await later.advance(20*60000);assert.ok(moment(recheck,"work-split-signed"));
   await later.say("莉奈那栏写的什么？");
+  const written=town.restore(recheck.snapshot()),book=bindMioSession(written,town);
+  await book.say("给下次留张便签，写上「下回照着它来」吧。",moment(written,"work-split-signed")!.id);
+  await book.say("有进展再跟我说吧。");
+  await book.advance(at(21,16,1)-written.nowMs);
+  await book.say("表用上了吗？",moment(written,"pact-in-class")!.id);
+  assert.match(latestTurn(written).reply!.text,/图表不用我画了/);
+  assert.deepEqual(diaryPapers(written,at(21,0)),["both",{yourWords:"下回照着它来",myLine:"摊开表。先看自己那一栏就好。"}]);
+  await save(written,"20 周一的手账（两个人的笔迹）");
+  book.close();
   await later.say("有进展再跟我说吧。");
   await later.advance(at(21,15,52)-recheck.nowMs);
   assert.ok(!moment(recheck,"pact-in-class"));

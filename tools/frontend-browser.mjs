@@ -10,7 +10,7 @@ import { TOWN_RUNTIME_KEY } from "../src/player/runtime.ts";
 const entry = new URL("../dist/index.html", import.meta.url).href;
 const fixtureClock = new Date("2026-12-20T06:00:00Z");
 const output = "dist/frontend-evidence";
-const pages = ["observe", "town", "diary", "archive", "settings"];
+const pages = ["observe", "town", "diary", "scrapbook", "archive", "settings"];
 const categories = ["general", "models", "appearance", "saves", "advanced"];
 const sizes = [[1920, 1080], [1440, 900], [1280, 720], [390, 844]];
 
@@ -362,7 +362,7 @@ export async function verifyFrontend(browser) {
     await checkPreferences(page);
     assert.deepEqual(errors, []);
     assert.deepEqual(requests, []);
-    console.log("Formal frontend Chromium: 4 viewports, 5 formal routes, 5 settings tabs, keyboard/IME, draft and map viewport retention, running clock, transitions, local imagery, appearance/save isolation, invalid files.");
+    console.log("Formal frontend Chromium: 4 viewports, 6 formal routes, 5 settings tabs, keyboard/IME, draft and map viewport retention, running clock, transitions, local imagery, appearance/save isolation, invalid files.");
   } finally {
     await context.close();
   }

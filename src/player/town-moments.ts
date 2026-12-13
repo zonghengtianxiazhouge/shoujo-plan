@@ -1,6 +1,7 @@
 import type { SimulationEngine } from "../core/engine.ts";
 import { DAY_MS } from "../core/clock.ts";
 import type { HistoryEntry } from "../core/world.ts";
+import type { StoryState } from "../story/types.ts";
 import type { Thread,Paper } from "../content/town/moments.ts";
 import { experiences,planned,reference,type Arrangement } from "../content/town/experiences.ts";
 import { canWriteNote, noteWords, sharedNote, type Slip } from "../content/town/notebook.ts";
@@ -14,21 +15,27 @@ const facts=new Set(["story.fact"]);
 export type Beat={at:number;tag:string;thread:Thread;line:string;archive:string;paper?:Paper;weight?:number;decision?:string;phase?:string;point?:string;answered?:true};
 type LiveLine={line:string;paper?:Paper|Slip|Arrangement;peer?:string;point?:string};
 type SceneBeat=Beat&{slip?:Slip|Arrangement};
+// Same receipt check for the live caption and the player's book. A quiet
+// afternoon can have a page without warranting an interruption on screen.
+export function* witnessed(story:StoryState,entries:HistoryEntry[],at:number,linked:boolean){
+  const index=new Map(experiences(story,at,linked).map(r=>[r.fact.id,r]));
+  for(const e of entries){
+    const p=e.payload;
+    if(e.id!=="story.fact"||e.kind!=="note"||!p||typeof p!=="object"||Array.isArray(p)||typeof p.id!=="string")continue;
+    const f=story.facts[Number(p.id.slice(2))];
+    if(!f||f.id!==p.id||f.at!==e.atMs||f.tag!==p.tag)continue;
+    const moment=index.get(f.id);
+    if(moment?.line)yield {moment,line:moment.line};
+  }
+}
 function decode(engine:SimulationEngine,entries:HistoryEntry[],privateView=false):SceneBeat[]{
   if(!entries.length)return [];
   const edition=townStats(engine).storyEdition;
   if(!edition)return [];
-  const story=storyView(engine);
-  const index=new Map(experiences(story,engine.nowMs,edition===2).map(r=>[r.fact.id,r]));
-  const result:SceneBeat[]=[];
-  for(const e of entries){
-    const p=e.payload;
-    if(e.kind!=="note"||!p||typeof p!=="object"||Array.isArray(p)||typeof p.id!=="string")continue;
-    const f=story.facts[Number(p.id.slice(2))];
-    if(!f||f.id!==p.id||f.at!==e.atMs||f.tag!==p.tag)continue;
-    const moment=index.get(f.id);
-    if(!moment?.line||moment.weight<1||(edition===2&&moment.weight<2))continue;
-    const {thread,line,paper,decision,phase,weight}=moment;
+  const story=storyView(engine),result:SceneBeat[]=[];
+  for(const {moment,line} of witnessed(story,entries,engine.nowMs,edition===2)){
+    if(moment.weight<(edition===2?2:1))continue;
+    const {fact:f,thread,paper,decision,phase,weight}=moment;
     const slip=privateView?(moment.note?sharedNote(interactionView(engine),moment):planned(story,moment)):undefined;
     result.push({at:f.at,tag:f.tag,thread,line,archive:archiveFactTitle(f,line)!,...(slip?{slip}:{}),
       ...(moment.promised||moment.note?{answered:true as const}:{}),
@@ -48,7 +55,7 @@ export function notePoint(engine:SimulationEngine,source:{id:string}|{turn:strin
   if(!id)return;
   const story=storyView(engine),rows=experiences(story,engine.nowMs);
   const r=rows.find(a=>a.fact.id===id);
-  if(r?.line&&r.weight>=2&&canWriteNote(story,rows,r))return {id,line:r.line};
+  if(r?.line&&canWriteNote(story,rows,r))return {id,line:r.line};
 }
 
 // These handwritten words belong only in the player's conversation and on

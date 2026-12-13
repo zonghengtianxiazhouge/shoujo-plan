@@ -7,6 +7,7 @@ import { supportsIdea } from "../src/content/town/scene-conversation.ts";
 import { daily,initial } from "../src/content/town/stories.ts";
 import { DAY_MS } from "../src/core/clock.ts";
 import { diaryPapers, publicBeats } from "../src/player/town-moments.ts";
+import { scrapbook } from "../src/player/scrapbook.ts";
 import { storyView } from "../src/story/runtime.ts";
 import { definition } from "../src/story/schema.ts";
 import { withProposal } from "./fixtures/linked-stories.ts";
@@ -48,6 +49,9 @@ test("每个正式活动提案走一次真实受理，能看见的结果能追�
     const st=storyView(e),decision=st.facts.find(f=>f.tag==="proposal-activity-"+use+"-accept"||f.tag==="proposal-activity-"+use+"-decline");
     assert.ok(decision,use);
     const visible=publicBeats(e,at(7,16),e.nowMs).filter(b=>b.decision===decision.id);
+    const pages=scrapbook(e),printed=pages.flatMap(p=>p.items);
+    for(const beat of visible)assert.equal(printed.find(i=>i.point===beat.point)?.line,beat.line,use);
+    assert.doesNotMatch(JSON.stringify(pages),/private-title/);
     const known=experiences(st,e.nowMs).filter(r=>r.decision===decision.id);
     if(plan.scores.some(a=>a.actor==="lead")){
       assert.ok(known.length,use);
