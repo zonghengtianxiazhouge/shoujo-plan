@@ -40,9 +40,12 @@ const reportPaths = <T extends {request:string;response:string}>(entry:T) => ({
   ...entry,request:entry.request.split(sep).join("/"),response:entry.response.split(sep).join("/"),
 });
 const definition = officialTown();
-// The recorded P1 actor projection is separate from the old system prompt copy.
-// Preparing a new packet continues to use the live actor projection and copy.
-if (recordedPromptRevision) delete definition.options.actorClaimView;
+// P1 predates both the actor projection and the voice encounter journal.
+// Only exact archival replay uses this snapshot of the old configuration.
+if (recordedPromptRevision) {
+  delete definition.options.actorClaimView;
+  delete definition.options.voiceBook;
+}
 const settings = {...mockSettings,provider:"compatible" as const,baseURL:"http://127.0.0.1:1",model:"recorded-isolated-subagent",
   maxOutput:4096,inputBudget:16000,timeoutMs:120000};
 const modelConfig = recordedPromptRevision ? {defaults:settings,recordedPromptRevision} : {defaults:settings};

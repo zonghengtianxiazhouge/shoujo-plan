@@ -4,7 +4,7 @@ import type { Fact } from "../life/types.ts";
 import { storyView } from "../story/runtime.ts";
 import type { Evidence } from "../model/language.ts";
 import { confideTopic, legacyChatTopic } from "./relationship.ts";
-import type { Frame, InteractionOptions, InteractionState, Memory } from "./types.ts";
+import type { Frame, InteractionOptions, InteractionState, Memory, Turn } from "./types.ts";
 import { heardDialogue as heard } from "./recent-dialogue.ts";
 import { protectedObservation } from "./private-dialogue.ts";
 
@@ -19,7 +19,7 @@ export function speakerProfile(config: InteractionOptions, frozen: readonly stri
   // This exact slot is authored by the engine, not by a player or a model.
   const [trust, seeking] = lines[8]!.split("；");
   const neutral: Record<string,string> = {
-    "对神明的话有些戒备，还不太相信承诺":heardBefore ? "对这道声音有些戒备，还不太相信承诺" : "面对陌生来话，还不太相信承诺",
+    "对神明的话有些戒备，还不太相信承诺":heardBefore ? "对这道声音有些戒备，还不太相信承诺" : "面对陌生的声音，还不太相信承诺",
     "对神明有所了解，仍会自己判断":heardBefore ? "对这道声音有所了解，仍会自己判断" : "愿意听对方说，仍会自己判断",
     "通常相信神明的承诺，愿意考虑建议，也能说不同意":"通常相信承诺，愿意考虑建议，也能说不同意",
     "愿意和神明谈心，也能说不同意":"愿意谈心，也能说不同意",
@@ -61,8 +61,12 @@ function observedAwake(engine: SimulationEngine | undefined, actor: string) {
 }
 
 export function speakerFrame(s: InteractionState, config: InteractionOptions, frame: Frame, actor: string, at: number,
-  engine?: SimulationEngine, completeEvidence = false) {
-  const turns = Object.values(s.turns).filter(t=>t.actor===actor && t.at<=at);
+  engine?: SimulationEngine, completeEvidence = false, current?:string) {
+  const turns:Turn[]=[];
+  for(const t of Object.values(s.turns)){
+    if(t.id===current)break;
+    if(t.actor===actor&&t.at<=at)turns.push(t);
+  }
   const memories = new Map(s.memories[actor]!.map(m=>[m.ref,m]));
   const labels = config.actorClaimView!, witnessed = observedAwake(engine,actor);
   let underlying: ReturnType<typeof storyView> | undefined, own:ReturnType<typeof storyView>["observations"]|undefined;
@@ -125,6 +129,6 @@ export function speakerFrame(s: InteractionState, config: InteractionOptions, fr
     const quotations = new Set(matches.map(t=>heard(t,at).slice(0,90)));
     return [{player:quotations.size===1 ? [...quotations][0]! : "",reply:pair.reply}];
   });
-  return {profile:speakerProfile(config,frame.profile,turns.some(t=>t.receipt && t.receipt.at<=at)),
+  return {profile:speakerProfile(config,frame.profile,turns.some(t=>heard(t,at))),
     evidence:frame.evidence.flatMap(item),recent};
 }

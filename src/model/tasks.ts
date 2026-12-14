@@ -5,6 +5,8 @@ import { boundedHearingInstructions, instructions as currentInstructions, tasks 
 import type { Task, ModelInput } from "./language.ts";
 import type { Json } from "../core/json.ts";
 import { isPersonaExpression, personalBoundaryInstructions, personaInstructions as currentPersonaInstructions } from "./persona-expression.ts";
+import { encounterInstructions, voiceDialogue } from "./voice-context.ts";
+import type { VoicePrompt } from "../interaction/voice-book.ts";
 import { knowledgeBoundaryInstructions,pastKnowledgeInstructions } from "./knowledge-boundary.ts";
 import { everydayHearingInstructions,scopeInstructions,visibleSpeechInput } from "./speech-scope.ts";
 import { row } from "../story/schema.ts";
@@ -136,6 +138,7 @@ export function requestFor(config: ModelConfig, input: ModelInput): TaskRequest 
     data=visible;
   }
   const personalLimit=data.naturalBoundary===1;
+  const encounter=isPersonaExpression(input)?data.voiceBook as VoicePrompt|undefined:undefined;
   const base = Array.isArray(data.planningOptions) ?
     '替这位角色想一想自己的下一步。planningOptions 只列她本人眼下可以考虑的活动。同一个 intention 中的选项互相替代。只返回 {"steps":[]} 或用其中的 id 给出一到两步顺序。如果 planningAnchor 不为空，那是她已经在做的活动；给出后续计划时，必须把它列为第一步，再提一个她做完后可以考虑的活动。没有合适的就留空。不要写对白、给别人安排、增添地点或说已经做完。实际可行性、是否开始与完成都由生活系统判断。' :
     Array.isArray(data.reflectionOptions) ?
@@ -148,7 +151,8 @@ export function requestFor(config: ModelConfig, input: ModelInput): TaskRequest 
     input.task === "story" && data.planner ? storyPlannerInstructions :
     input.task === "understand" && input.data.scopeVersion === 1 ?
       (data.socialVersion===socialVersion ? boundedHearingInstructions+scopeInstructions+socialInstructions : instructions.understand+scopeInstructions) :
-    isPersonaExpression(input) ? (personalLimit?personalBoundaryInstructions:
+    isPersonaExpression(input) ? (encounter?.menu ?
+      encounterInstructions(encounter):personalLimit?personalBoundaryInstructions:
       data.unconfirmedPast === true ? impressionInstructions : personaInstructions) : instructions[input.task];
   const voiceBase=personalLimit?base+knowledgeBoundaryInstructions+
     (data.withheldTopic===true?
@@ -192,7 +196,9 @@ export function requestFor(config: ModelConfig, input: ModelInput): TaskRequest 
         ' 这一天对不上明确的一次约定。只说不确定，不要拿别的日期或其他人的约定来答。':'')+
       (data.proposal?' proposal 是对方的建议，when 是对方提的时间。自己决定是否采纳，say 同级必须附 takeIdea 布尔值，答应尝试才为 true。若有 timeIssue，这个时间不能安排，须为 false；用自己的话说明并商量，不另定时间。只能决定自己的下一步，不宣称已经做完、约好或别人同意。':'没有新安排。演练不是代发。'):voiceBase;
   const scoped = data.speakerKnowledge === 1 && (input.task === "daily" || input.task === "express") ?
-    hearingBase + " 不预设对方是谁。对方自称或声称做过什么、我先前的对白都只是说法；可相信、怀疑或不置评，不能据此认定身份或因果。资料只足以说明所感知的变化时，不补施加者、方式、天气种类或金额。" : hearingBase;
+    hearingBase + (encounter?.menu?
+      " 对方的自称和你说过的话都只是说法，不能据此认定身份或因果。只知道变化就不补施加者、方式、天气种类或金额。":
+      " 不预设对方是谁。对方自称或声称做过什么、我先前的对白都只是说法；可相信、怀疑或不置评，不能据此认定身份或因果。资料只足以说明所感知的变化时，不补施加者、方式、天气种类或金额。") : hearingBase;
   const recalled=data.rSeriesRecallEvidence===1 ? scoped +
     " 标着只记得大意的资料不能还原成逐字对白；清楚记得的原话也只是当时的话，不是世界事实。日记里今天想起的旧事不等于今天又发生了。没有想起就不补写。" : scoped;
   const informed=data.rSeriesMemoryRevisions===1 ? recalled +
@@ -253,13 +259,13 @@ export function requestFor(config: ModelConfig, input: ModelInput): TaskRequest 
     } };
   }
   const system = systemForTask;
-  const prompt = promptFor(data);
+  const {prompt,history} = encounter?voiceDialogue(data,encounter):{prompt:promptFor(data),history:[]};
   // UTF-8 bytes conservatively bound content tokens. Reserve an envelope allowance.
-  if (new TextEncoder().encode(system + prompt).length + 64 > settings.inputBudget) {
+  if (new TextEncoder().encode(system + prompt + (history.length?JSON.stringify(history):"")).length + 64 > settings.inputBudget) {
     if (persona) throw new ContextInsufficient();
     throw new Error("输入超过上下文预算");
   }
-  return { ...input, data, system, prompt, settings, ...audit(system,prompt) };
+  return { ...input, data, system, prompt, settings, ...(history.length?{history}:{}), ...audit(system,prompt,history) };
 }
 
 /** Fit the outgoing copy only. A frozen frame remains byte-for-byte replayable. */

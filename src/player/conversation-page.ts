@@ -5,6 +5,12 @@ import type { PlayerRuntime } from "./runtime.ts";
 import { element, setText, timeLabel, dateLabel } from "./reading-elements.ts";
 import { icon } from "./icons.ts";
 import { quotedNote } from "../content/town/notebook.ts";
+import type { Gesture } from "../interaction/voice-book.ts";
+
+const actionLines:Record<Gesture,string>={
+  look:"澪抬起头，往四周看了看。",wave:"澪抬起手，轻轻挥了挥。",
+  nod:"澪点了点头。",shake:"澪摇了摇头。",heart:"澪弯起手指，比了个心。"
+};
 
 type Turns=ReturnType<NonNullable<PlayerRuntime["game"]>["journal"]>["conversation"];
 type Message={id:string;owner:string;at:number;speaker:"player"|"mio"|"status";text:string;delivery:string;retry:boolean};
@@ -27,6 +33,26 @@ export function sceneConversation(world:PlayerRuntime,scene:HTMLElement,footer:H
     <p id="composer-status" class="composer-status" role="status"></p><button type="button" class="text-button" id="retry-send" hidden>发送失败，点击重试</button>`;
   const bubble=element("aside","scene-reply");bubble.id="reply-preview";bubble.hidden=true;bubble.dataset.noSwipe="";
   bubble.innerHTML='<strong>澪</strong><p tabindex="0"></p><button type="button" class="text-button" aria-label="收起这条回复">收起</button>';
+  const pose=element("span","voice-pose"), answers=element("div","voice-answers");
+  answers.setAttribute("role","group");answers.setAttribute("aria-label","回答澪");
+  bubble.append(pose,answers);
+  let trialId="",dismissed="",replay:Turns[number]|undefined,described=false;
+  for(const [label,words] of [["挥手","你挥手了。"],["点头","你点头了。"],["摇头","你摇头了。"],["没看清","我没看清。"]] as const){
+    const button=element("button","voice-answer",label);button.type="button";
+    button.onclick=()=>{
+      if(trialId&&trialId===world.game?.currentTrial()?.id)void sendLine(words,true);
+    };
+    answers.append(button);
+  }
+  const again=element("button","voice-again","再看一次");
+  again.type="button";
+  again.onclick=()=>{
+    const current=world.game?.currentTrial();
+    if(current&&trialId===current.id){replay=current;redraw();}
+  };
+  const describe=element("button","voice-caption","动作描述");
+  describe.type="button";describe.onclick=()=>{described=!described;redraw();};
+  answers.append(again,describe);
   const log=element("dialog","scene-talk-log");log.id="conversation-log";log.dataset.noSwipe="";log.setAttribute("aria-labelledby","conversation-title");
   log.innerHTML=`<header><h2 id="conversation-title">交流记录</h2><button type="button" id="conversation-close" class="ui-button" autofocus>关闭</button></header>
     <div id="talk-scroll" tabindex="0" role="region" aria-label="消息列表"><p id="talk-empty" class="muted">还没有交流记录。</p>
@@ -89,6 +115,8 @@ export function sceneConversation(world:PlayerRuntime,scene:HTMLElement,footer:H
   let paper:ReturnType<PlayerRuntime["replySlip"]>;
   function showBubble(speaker:"你"|"澪",text:string,id?:string){
     bubbleSpeaker=speaker;bubbleText=text;
+    pose.hidden=answers.hidden=true;trialId="";described=false;
+    bubble.removeAttribute("data-silent");
     lastReply=id?world.notePoint({turn:id}):undefined;
     paper=id?world.replySlip(id):undefined;
     // Only presentation time; never advance simulation or replay old speech on return.
@@ -109,7 +137,7 @@ export function sceneConversation(world:PlayerRuntime,scene:HTMLElement,footer:H
   const atBottom=()=>scroll.scrollHeight-scroll.scrollTop-scroll.clientHeight<48;
   const setUnread=(v:boolean)=>{dot.hidden=!v;openButton.setAttribute("aria-label",v?"交流记录，有新回复":"交流记录");};
   function dismiss(){bubbleText="";bubbleUntil=0;setText(bubble.querySelector("p")!,"");bubble.hidden=true;setUnread(false);}
-  bubble.querySelector("button")!.onclick=()=>{dismiss();(footer.hidden?document.getElementById("scene-talk-toggle"):openButton)?.focus({preventScroll:true});};
+  bubble.querySelector("button")!.onclick=()=>{dismissed=trialId;dismiss();(footer.hidden?document.getElementById("scene-talk-toggle"):openButton)?.focus({preventScroll:true});};
   openButton.onclick=()=>{if(log.open)return;dismiss();log.showModal();rendered=undefined;renderLog(world.game!.journal().conversation);bottom();};
   log.querySelector<HTMLButtonElement>("#conversation-close")!.onclick=()=>log.close();
   jump.onclick=bottom;scroll.onscroll=()=>{if(atBottom())jump.hidden=true;};
@@ -131,8 +159,9 @@ export function sceneConversation(world:PlayerRuntime,scene:HTMLElement,footer:H
     const tracedOwners=new Set<string>();
     rendered=turns;disabledLast=locked;const pinned=atBottom(),top=scroll.scrollTop,rows:Message[]=[];
     for(const t of turns){
-      if(t.input!==null||t.retry&&!t.reply)rows.push({id:t.id+"-input",owner:t.id,at:t.at,speaker:t.input!==null?"player":"status",text:t.input??"",delivery:t.delivery,retry:t.retry});
-      if(t.reply)rows.push({id:t.id+"-reply",owner:t.id,at:t.reply.at,speaker:"mio",text:t.reply.text,delivery:"",retry:false});
+      const movement=t.motion?actionLines[t.motion.gesture]:"";
+      if(t.input!==null||t.retry&&!t.reply||t.motion?.silent)rows.push({id:t.id+"-input",owner:t.id,at:t.at,speaker:t.input!==null?"player":"status",text:t.input??"",delivery:t.motion?.silent?movement:t.delivery,retry:t.retry});
+      if(t.reply)rows.push({id:t.id+"-reply",owner:t.id,at:t.reply.at,speaker:"mio",text:t.reply.text,delivery:movement,retry:false});
     }
     rows.sort((a,b)=>a.at-b.at);empty.hidden=!!rows.length;
     const ids=new Set(rows.map(m=>m.id));
@@ -177,20 +206,28 @@ export function sceneConversation(world:PlayerRuntime,scene:HTMLElement,footer:H
     e.preventDefault();const line=input.value.trim();if(!line||sending||disabled())return;
     const words=writing?requestNote(line):line;
     if(writing&&(!pointedAt||!quotedNote(words)))return;
+    await sendLine(words,false);
+  };
+  async function sendLine(words:string,quick:boolean){
+    if(sending||disabled())return;
     const game=world.game!,before=new Set(game.journal().conversation.map(t=>t.id));
     sending=true;owner="";resend.hidden=true;setText(status,"发送中…");
-    const selected=pointedAt;
+    const selected=quick?undefined:pointedAt;
     try{world.activate();const job=world.interact(g=>g.say(words,selected));redraw();await job;}
     catch{/* An exception after recording still belongs to that original turn. */}
     finally{
       if(world.game===game){
         const turn=game.journal().conversation.find(t=>!before.has(t.id)&&t.input===words);
-        if(turn){owner=turn.id;input.value="";input.style.height="";pointAt();setText(status,turn.delivery);}
+        if(turn){
+          owner=turn.id;
+          if(!quick){input.value="";input.style.height="";pointAt();}
+          setText(status,turn.motion?"":turn.delivery);
+        }else if(quick)setText(status,"没能送达，请重新选择。");
         else{setText(status,"");resend.hidden=false;}
       }
       sending=false;redraw();
     }
-  };
+  }
   // The fullscreen target (scene or its figure) excludes the workspace footer. Move the same controls
   // (not a duplicate form or a second session) so fullscreen works without losing drafts.
   const home=document.createComment("scene composer");footer.before(home);
@@ -224,26 +261,52 @@ export function sceneConversation(world:PlayerRuntime,scene:HTMLElement,footer:H
       const ids=new Set<string>(),inputs=new Set<string>();
       for(const t of turns){
         if(t.input!==null){inputs.add(t.id);if(previous&&!quiet&&!inputIds.has(t.id)&&(!freshInput||t.at>=freshInput.at))freshInput=t;}
-        if(t.reply){ids.add(t.id);if(previous&&!quiet&&!known.has(t.id)&&(!fresh||t.reply.at>=fresh.reply!.at))fresh=t;}
+        const at=t.reply?.at??t.motion?.at;
+        if(at!==undefined){ids.add(t.id);if(previous&&!quiet&&!known.has(t.id)&&at>=(fresh?.reply?.at??fresh?.motion?.at??0))fresh=t;}
       }
       previous=turns;known=ids;inputIds=inputs;
     }
     if(active&&!log.open&&freshInput?.input)showBubble("你",freshInput.input);
-    if(fresh?.reply){
+    if(fresh){
+      const movement=fresh.motion?actionLines[fresh.motion.gesture]:"";
+      const body=fresh.reply?.text??movement;
       if(log.open){if(!atBottom())jump.hidden=false;}
-      else{if(active)showBubble("澪",fresh.reply.text,fresh.id);setUnread(true);}
-      if(active)setText(announce,"澪："+fresh.reply.text);
+      else{
+        if(active){
+          showBubble("澪",body,fresh.reply?fresh.id:undefined);
+          bubble.toggleAttribute("data-silent",!fresh.reply);
+          if(fresh.reply&&movement&&!fresh.until){pose.hidden=false;setText(pose,movement);}
+        }
+        setUnread(true);
+      }
+      if(active)setText(announce,movement+(fresh.reply?"澪："+body:""));
     }
+    const current=active&&!log.open&&!quiet?world.game!.currentTrial():undefined;
+    const retryMove=replay&&replay.id===current?.id?replay:undefined;
+    replay=undefined;
+    if(current?.motion&&current.reply&&current.id!==dismissed){
+      if(trialId!==current.id||!bubbleText)showBubble("澪",current.reply.text,current.id);
+      trialId=current.id;answers.hidden=false;bubbleUntil=0;
+      const visual=scene.hasAttribute("data-3d")&&!!scene.querySelector("#life-canvas[data-life-ready]");
+      again.hidden=describe.hidden=!visual;
+      pose.hidden=visual&&!described;
+      setText(pose,pose.hidden?"":actionLines[current.motion.gesture]);
+      setText(describe,described?"收起描述":"动作描述");
+      for(const b of answers.querySelectorAll("button"))b.disabled=sending||disabled();
+    }else if(trialId){trialId="";answers.hidden=true;dismiss();}
     if(!world.catchingUp&&!document.hidden)suppress=false;
     if(!active||log.open||world.catchingUp||(bubbleUntil&&performance.now()>=bubbleUntil&&!bubble.matches(":hover,:focus-within"))){bubbleText="";bubbleUntil=0;}
-    bubble.setAttribute("aria-label",bubbleSpeaker+"的发言");
+    bubble.setAttribute("aria-label",bubble.hasAttribute("data-silent")?"澪的动作":bubbleSpeaker+"的发言");
     bubble.hidden=!bubbleText;setText(bubble.querySelector("p")!,bubbleText);
-    if(owner&&!sending){const t=turns.find(t=>t.id===owner);setText(status,t?.delivery??"");}
+    if(owner&&!sending){const t=turns.find(t=>t.id===owner);setText(status,t?.motion?"":t?.delivery??"");}
     updateButtons();
     renderLog(turns);
-    return active&&!log.open&&!quiet?fresh?.reply?.at:undefined;
+    const shown=retryMove??fresh, at=shown?.reply?.at??shown?.motion?.at;
+    const motion=retryMove?.motion?{...retryMove.motion,silent:true}:shown?.motion;
+    return active&&!log.open&&!quiet&&at!==undefined?{at,motion}:undefined;
   }
   return {refresh,pointAt,get pointing(){return !!pointedAt;},get paper(){return bubble.hidden?undefined:paper;},reset(){
+    dismissed=trialId="";replay=undefined;
     lastReply=undefined;
     pointAt();
     previous=rendered=undefined;known.clear();inputIds.clear();dismiss();suppress=false;owner="";resend.hidden=true;

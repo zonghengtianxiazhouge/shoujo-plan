@@ -1,4 +1,5 @@
 import { prettyModelTrace } from "../model/diagnostics.ts";
+import { voiceView } from "../interaction/voice-book.ts";
 import type { BeginModelTrace, ModelWireTrace } from "../model/diagnostics.ts";
 import { routineHearing, scopedMeanings } from "../model/speech-scope.ts";
 import { DAY_MS } from "../core/clock.ts";
@@ -422,6 +423,13 @@ export class InteractionRunner {
           else reasons.push("程序已确认送达");
         } else if(j.task==="express"&&settled?.silence)reasons.push("程序确认本轮保持沉默");
         if(sameAttempt&&job.error)reasons.push("任务结果："+job.error);
+        if(j.task==="express"&&applied?.encounter&&this.#options.voiceBook){
+          const v=voiceView(this.#options.voiceBook,state,applied,j.created);
+          reasons.push("世界书："+v.selected.map(e=>e.id).join("、"));
+          if(v.sources.size)reasons.push("依据："+[...v.sources].map(([event,id])=>event+" → "+id).join("；"));
+          if(v.prompt.lastTest?.now)reasons.push("试探："+({right:"说中",wrong:"没对上",pass:"没猜"})[v.prompt.lastTest.result]);
+          if(settled?.reaction)reasons.push("本人选择："+prettyModelTrace(settled.reaction));
+        }
         diagnostic.update({
           status,decision:renderReason()||"程序未返回额外判定原因",
           ...(final?{finalText:final.text}:{}),

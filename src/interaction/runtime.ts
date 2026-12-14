@@ -9,7 +9,7 @@ import { createStoryRegistry, restoreStoryWorld, startStoryWorld, STORY } from "
 import type { StoryOptions } from "../story/runtime.ts";
 import type { StoryState } from "../story/types.ts";
 import { begin, prepare, wakeTurn } from "./conversation.ts";
-import { calendar, closeDay, recordClaims, startCalendar } from "./daily.ts";
+import { calendar, closeDay, initiative, recordClaims, startCalendar } from "./daily.ts";
 import { BEGIN, CALENDAR, INIT, interactionView, PREPARE, STATE, stateOf, storeState, WAKE, WORK } from "./state.ts";
 import { emptyState } from "./types.ts";
 import type { InteractionOptions } from "./types.ts";
@@ -69,10 +69,18 @@ export function createInteractionRegistry(life: LifeConfig, stories: StoryOption
     activity(ctx, change) {
       const life = current(ctx.getAttribute);
       const completed = change.facts.filter(f => f.phase === "complete" && (Object.hasOwn(life.experience,f.action) || f.origin?.startsWith("offer-")));
-      if (!completed.length) return;
+      const actor = change.id, book = config.voiceBook;
+      const solo = book?.actor===actor && change.facts.some(f=>f.phase==="start"&&Object.hasOwn(book.actions,f.action));
+      if (!completed.length && !solo) return;
       const s = stateOf(ctx);
       if (!s.timeline) return;
-      const actor = change.id;
+      // Offer once on an ordinary activity boundary, not on each clock tick.
+      // Delivery uses the existing contact path and never displaces a pending invitation.
+      if(solo&&!s.intents[actor]){
+        const intent=initiative(life,config,ctx,s,actor,true);
+        if(intent)s.intents[actor]=intent;
+        else if(!completed.length)return;
+      }else if(!completed.length)return;
       const impact = Math.abs((change.after.mood.immediate.ease ?? 0) - (change.before.mood.immediate.ease ?? 0));
       for (const f of completed) {
         if (Object.hasOwn(life.experience,f.action)) remember(s,actor,ctx.nowMs,"activity","a-"+f.serial,

@@ -16,12 +16,13 @@ import { createSettingsPage } from "./player-settings.ts";
 import { createReadingPages, setText } from "./reading-pages.ts";
 import { dayLabel } from "./reading-elements.ts";
 import { sceneConversation } from "./conversation-page.ts";
+import type { VisualReply } from "../interaction/voice-book.ts";
 import { createPowerPanel } from "./power-panel.ts";
 import { createDiscoveryView } from "./discovery-view.ts";
 
 export type MountObserver = (page:HTMLElement, heading:HTMLElement, memory:PlayerRuntime["playbackMemory"],
   setSceneAction:(label:string|undefined)=>void) => {
-  update(view:Observation, active:boolean, replied:boolean,peer?:string):void;
+  update(view:Observation, active:boolean, replied:VisualReply,peer?:string):void;
   reset():void;
   destroy():void;
 };
@@ -302,7 +303,7 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
     reading.refresh("observe");
     if(active==="scrapbook")scrapbook.refresh();else if(active!=="observe")reading.refresh(active);
     settings.refresh();if(power.node.open)power.refresh(powers);
-    const replyAt=conversation.refresh(active==="observe"&&!hudHidden&&!privateShot&&!power.node.open&&!speedDialog.open&&!experience?.active()&&!album.active());
+    const response=conversation.refresh(active==="observe"&&!hudHidden&&!privateShot&&!power.node.open&&!speedDialog.open&&!experience?.active()&&!album.active());
     // A reply that arrived during another action is history, not evidence of a reaction here.
     offeredCue=experience && active==="observe" && !hudHidden && !privateShot && !power.node.open && !album.active() &&
       scene.hasAttribute("data-3d") && !experience.active() ? world.observationCue(view) : undefined;
@@ -329,7 +330,8 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
     else if(illustration?.opportunityAt!==undefined)setText(still,"你留的机会 ↗");
     detail.show(conversation.paper??line?.paper);
     const run=view.town?.action;
-    observer?.update(view,!world.catchingUp&&!experience?.active()&&!album.active(),replyAt!==undefined && !!run && run.segmentStart<=replyAt && replyAt<=view.time,line?.peer);
+    const recent=response&&run&&run.segmentStart<=response.at&&response.at<=view.time;
+    observer?.update(view,!world.catchingUp&&!experience?.active()&&!album.active(),recent?(response.motion??true):false,line?.peer);
   }
   scene.addEventListener("shoujo-observation-performance",refresh);
   root.dataset.page="observe";refresh();world.checkpoint();

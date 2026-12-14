@@ -20,6 +20,7 @@ import { prepareTarget } from "./semantic-recall.ts";
 import { playerChoice } from "./conversation.ts";
 import type { Frame, InteractionState, InteractionOptions, Job } from "./types.ts";
 import { allowedRefs } from "./work.ts";
+import { encounter, encounterNote, parseReaction, voiceTopic, voiceView } from "./voice-book.ts";
 import { evidence, validProfile } from "./context.ts";
 import { confideTopic, dependencyEvent, initialDependency, isListeningReply, legacyChatTopic, shareTopic, supportedAction } from "./relationship.ts";
 import { assertStoryFrames } from "./story-planner.ts";
@@ -76,12 +77,18 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
   const planOffers=new Map<string,{at:number;hash:Json}>();
   const planResults=new Map<string,{at:number;actor:Json;result:Json}>();
   const inputs = new Map<string, {at: number; payload: ReturnType<typeof row>}>();
+  const encounters = new Map<string,{at:number;setting:Json}>();
   for (const h of snapshot.journal) if (h.kind === "behavior" && h.id === BEGIN) {
     const payload = row(h.payload,"id actor input choice pointedAt","交流原话");
     const id = identifier(payload.id);
     if (!inputs.has(id)) inputs.set(id,{at:h.atMs,payload});
   }
   for (const [cursor,h] of snapshot.journal.entries()) if (h.kind === "note") {
+    if(h.id===encounterNote){
+      const data=row(h.payload,"owner setting","声音场景"), id=identifier(data.owner);
+      check(!encounters.has(id)&&data.setting,"重复或空白的声音场景");
+      encounters.set(id,{at:h.atMs,setting:data.setting!});
+    }
     if(h.id===planOfferNote&&config.rSeriesPlanning){
       const {id,fingerprint}=row(h.payload,"id fingerprint","候选计划快照");
       const key=identifier(id);
@@ -235,6 +242,21 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
   };
   for (const [id,t] of Object.entries(s.turns)) {
     actor(t.actor); identifier(id); time(t.at);
+    const note=encounters.get(id), archivedVoice=expressions.get(id);
+    check(sameJson(t.encounter,note?.setting)&&sameJson(t.reaction,archivedVoice?.reaction),"声音场景或判断与原记录不符");
+    if(t.encounter){
+      const book=config.voiceBook, job=s.jobs["v-"+id];
+      if(!book||book.actor!==t.actor||!job||!t.frame||note?.at!==job.created)fail("声音场景没有当时的本人表达");
+      const stage=t.encounter.stage;
+      if(stage){
+        row(stage,"action serial start","试探时的活动");
+        check(Object.hasOwn(book!.actions,stage.action)&&time(stage.start)<=job!.created,"错误的动作环境");
+        integer(stage.serial,"活动编号");
+      }
+      check(sameJson(t.encounter,encounter(book!,s,t,stage,job!.created)),"没有对应的试探或明确回答");
+      if(t.reaction)parseReaction(t.reaction,voiceView(book!,s,t,job!.created).prompt.menu,t.reply?.text);
+      encounters.delete(id);
+    }else check(!t.reaction,"没有当时的动作选择");
     check(!t.intentDelivery || config.rSeriesIntents,"旧规则集不能载入新版约定");
     check(id === t.id && t.at >= s.since, "交流编号或起点");
     if(t.opening!==undefined)check(t.input===null&&t.topic===shareTopic&&
@@ -244,7 +266,8 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
       "所指的一幕不属于当时的公开见闻");
     if (t.silence !== undefined) {
       row(json(t.silence),"at mode","沉默回执");
-      check(t.frame && !t.reply && canKeepSilent(config,t,s,s.jobs["v-"+id],story) && sameJson(expressions.get(id),{silence:true}) &&
+      check(t.frame && !t.reply && canKeepSilent(config,t,s,s.jobs["v-"+id],story) &&
+        sameJson(expressions.get(id),{silence:true,...(t.reaction?{reaction:t.reaction}:{})}) &&
         ["mock","model"].includes(t.silence.mode), "沉默来源或范围无效");
     }
     if (t.input !== null) {
@@ -263,7 +286,7 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
         hearingBindings.delete(id);
       } else check(!binding && (!usesBoundedHearing(config,t) || ["waiting","expired"].includes(j!.status)),"缺少本人理解菜单");
     } else check(id.startsWith("initiative-") && t.receipt === null && t.choice === null && t.frame &&
-      [shareTopic,confideTopic,legacyChatTopic].includes(t.topic), "主动交流损坏");
+      ([shareTopic,confideTopic,legacyChatTopic].includes(t.topic)||t.encounter&&t.topic===voiceTopic), "主动交流损坏");
     if (t.listeningTo !== undefined) {
       const source = s.turns[t.listeningTo];
       check(t.input && !t.choice && isListeningReply(config,t.input) && source?.actor === t.actor && source.input === null &&
@@ -389,6 +412,7 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
     }), "已结算但缺少表达任务");
   }
   check(!dependencyNotes.size,"依赖结算日志缺少对应回执");
+  check(!encounters.size,"声音场景缺少本人交流");
   check(!hearingBindings.size,"存在没有本人交流的理解菜单");
   for (const [id,p] of Object.entries(s.pages)) {
     actor(p.actor); integer(p.day,"日记日期");

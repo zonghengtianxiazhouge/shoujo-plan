@@ -1,6 +1,7 @@
 import { Mesh, PCFShadowMap, PlaneGeometry, Scene, ShaderMaterial, WebGLRenderer, type Object3D } from "three";
 import { inventory, loadCatalog, loadMio, PlaceCache, release } from "./assets.ts";
 import { replyReactionKey } from "./reply-reaction.ts";
+import type { VisualReply } from "../interaction/voice-book.ts";
 import { Lens } from "./camera.ts";
 import { CameraBarriers } from "./camera-barriers.ts";
 import { ObservationCamera } from "./observation-camera.ts";
@@ -90,6 +91,7 @@ export class LifeStage {
   private pivotFeet:PivotFeet|undefined;
   private seconds=0;
   private reactionKey:string|null=null;
+  private pendingGesture:Exclude<VisualReply,boolean>|undefined;
   private high=true;
   private shape="";
   private loading:Promise<void>|undefined;
@@ -118,9 +120,10 @@ export class LifeStage {
   }
   reset(){
     this.playback.reset();this.mio.reset();this.company.reset();this.castView=false;this.observerCamera.reset();
+    this.pendingGesture=undefined;this.reactionKey=null;
     this.cut=true;this.seconds=0;this.arrivedFrame=false;
   }
-  clearReply(){this.mio.clearReaction();}
+  clearReply(){this.pendingGesture=undefined;this.mio.clearReaction();}
   storyFocus(active:boolean){
     const moved=this.observerCamera.setStoryFocus(active);
     const current=this.observation;
@@ -142,15 +145,18 @@ export class LifeStage {
     this.next=(now-this.next>interval ? now : this.next)+interval;
     return true;
   }
-  update(v:Frame, replied=false) {
+  update(v:Frame, replied:VisualReply=false) {
     this.observation=v;
     if(this.playback.update(v))this.scrub=true;
     const shot=this.playback.current, place=this.locations[shot.place]!;
     this.observerCamera.guard(shot.private||v.shot.private);
-    const key=replyReactionKey(v.town,v.paused,shot.private);
-    if(this.reactionKey!==key)this.mio.clearReaction();
+    const key=replyReactionKey(v.town,v.paused&&!this.mio.gesture&&!this.pendingGesture&&typeof replied!=="object",shot.private||v.shot.private);
+    if(this.reactionKey!==key)this.clearReply();
     this.reactionKey=key;
-    if(replied && key && this.ready && this.activeFile===place.file)this.mio.react(this.seconds);
+    if(replied&&key){
+      this.pendingGesture=typeof replied==="object"?replied:undefined;
+      if(replied===true&&this.ready&&this.activeFile===place.file)this.mio.react(this.seconds);
+    }
     this.lights.set(v.time,v.weather==="rain",place,shot.anchor);
     if(shot.private||v.shot.private)this.company.reset();
     else this.company.update(v.town!,place,place.anchors[shot.anchor]!,this.clips,v.showingSheetTo);
@@ -214,11 +220,18 @@ export class LifeStage {
       this.lens.camera.aspect=w/h;
     }
     const delta=v.paused||v.presentationHeld?0:dt;
+    this.mio.advanceGesture(dt);
     this.seconds+=v.paused?0:dt;
-    const {shot,clip,elapsed,seconds,ink,glance,arrival}=this.playback.advance(delta);
+    const arriving=!!this.pendingGesture&&v.paused&&!v.presentationHeld;
+    const {shot,clip,elapsed,seconds,ink,glance,arrival}=this.playback.advance(arriving?dt:delta,arriving);
     const family=familyOf(clip);
     // A transition can still be displaying the old seat/bed even after the public action changes.
-    if(shot.private || this.clips[clip]?.posture==="transition" || shot!==this.playback.current)this.clearReply();
+    if(shot.private||v.shot.private)this.clearReply();
+    else if(arrival||this.clips[clip]?.posture==="transition"||shot!==this.playback.current)this.mio.clearReaction();
+    else if(this.pendingGesture){
+      this.mio.react(this.seconds,this.pendingGesture);
+      this.pendingGesture=undefined;
+    }
     const actor=this.mio.root, anchor=this.locations[shot.place]!.anchors[shot.anchor]!;
     const meta=this.clips[clip];
     this.caption=meta?.label??"浴室门外";
@@ -342,6 +355,7 @@ export class LifeStage {
       const {render,memory}=this.renderer.info;
       canvas.dispatchEvent(new CustomEvent("life-frame",{detail:{
         place:shot.place,anchor:shot.anchor,clip,family,elapsed,at:seconds,frame,visible:actor.visible,
+        ...(this.mio.gesture?{gesture:{...this.mio.gesture}}:{}),
         camera:{mode:shot.private?"privacy":this.observerCamera.mode,eye:cam.toArray(),rotation:camera.quaternion.toArray(),
           fov:camera.fov,aspect:camera.aspect,focusDistance},
         ink:shot.private?[]:this.mio.visibleInk(),

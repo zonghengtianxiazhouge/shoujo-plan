@@ -35,6 +35,8 @@ import { programVoiceEdition,readProgramVoice } from "../model/program-voice.ts"
 import { programAnswer,programMenu } from "./program-voice.ts";
 import { actorKeepsTopic } from "./private-dialogue.ts";
 import { planSkipNote,selectablePlanOptions,settleLocalPlan } from "../r3/local-plan.ts";
+import { parseReaction, stageFor, voiceView } from "./voice-book.ts";
+import { lifeActor } from "../life/runtime.ts";
 
 export const initiativeSkipNote="r-series.initiative-skipped";
 
@@ -97,7 +99,7 @@ export function packet(s: InteractionState, config: InteractionOptions, j: Job, 
   const frame = t.frame!;
   const card = config.cards?.[t.actor];
   const history = config.rSeriesContext && recentDialogue(s,t.id,j.created,config.rSeriesContext.recentTurns);
-  const visible = config.actorClaimView ? speakerFrame(s,config,frame,t.actor,j.created,engine,Boolean(history)) : frame;
+  const visible = config.actorClaimView ? speakerFrame(s,config,frame,t.actor,j.created,engine,Boolean(history),t.encounter?t.id:undefined) : frame;
   // Derive tone from the original freeze; the projected relationship vocabulary
   // does not alter trust or the expression clause available at the time.
   const profile = card ? dialogueProfile(card,frame.profile) : [...frame.profile];
@@ -128,7 +130,9 @@ export function packet(s: InteractionState, config: InteractionOptions, j: Job, 
     programMenu(s,t,{...j,refs:view.evidence.map(e=>e.ref)},story):undefined;
   const scene=engine&&config.scenes?.view(engine.attribute.bind(engine),t,j.created,view.evidence,
     "recent" in view?view.recent:undefined,engine.historyBetween.bind(engine));
+  const book=t.encounter&&config.voiceBook&&voiceView(config.voiceBook,s,t,j.created).prompt;
   return { task, data: compileExpression(config,t,{ ...view,
+    ...(book?{voiceBook:book}:{}),
     ...scene,
     ...input,
     ...(persona ? {rSeriesPersona:persona} : {}),
@@ -225,6 +229,15 @@ function applyResult(life: LifeConfig, config: InteractionOptions, ctx: Simulati
     const t = s.turns[j.owner]!;
     const current = profile(life, config, ctx, s, t.actor);
     if (!sameProfileAtDelivery(current,t.frame!.profile)) { j.status = "expired"; return; }
+    if(raw&&typeof raw==="object"&&!Array.isArray(raw)&&Object.hasOwn(raw,"reaction")){
+      const book=config.voiceBook;
+      if(!book||!t.encounter||book.actor!==t.actor)throw Error("本轮没有声音认知上下文");
+      const {reaction,...spoken}=raw;
+      const choice=parseReaction(reaction!,voiceView(book,s,t,j.created).prompt.menu,spoken.text);
+      if(choice.move&&!sameJson(t.encounter.stage,stageFor(book,lifeActor(ctx,t.actor)))){j.status="expired";return;}
+      t.reaction=choice;
+      raw=spoken;
+    }
     if (raw && typeof raw === "object" && !Array.isArray(raw) && Object.hasOwn(raw,"silence")) {
       if (row(raw,"silence","保持沉默").silence!==true || !canKeepSilent(config,t,s,j,ctx.getAttribute(STORY) as StoryState)) throw Error("本轮不能以沉默结算");
       t.silence = {at:ctx.nowMs,mode};

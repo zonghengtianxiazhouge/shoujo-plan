@@ -13,6 +13,29 @@ import { readManualSave, writeManualSave } from "../src/storage/schemas.ts";
 import { at, latestTurn, moment, playUntil, town } from "../tests/fixtures/lived-stories.ts";
 import { aftertalkFixture } from "../tests/fixtures/aftertalk.ts";
 import { storyView } from "../src/story/runtime.ts";
+import { beforeIdle, firstVersionHistory, latest, voiceFixture, sightQuestion } from "../tests/fixtures/voice-line.ts";
+import { attempts, voiceView } from "../src/interaction/voice-book.ts";
+
+// The first pair is live and sequential per model. The last two use identical,
+// fully offline histories across models, differing only from the guess onward.
+const voiceCases=[
+  ["first-call","first","澪？"],
+  ["claim-sight","first","我能看见你。"],
+  ["matched","right",sightQuestion],
+  ["missed","wrong",sightQuestion],
+];
+// Opt in by name only. A quiet activity uses the normal initiative path:
+// no invented incoming line, and only the expression call may be billable.
+const quietCases=[
+  ["alone","idle",null],
+  ["goodbye","right","啊，那我不打扰你了。"],
+];
+const banter="嘿嘿，吓到你了吧。";
+const conversationCases=[
+  ["matched","same-right",sightQuestion],["missed","same-wrong",sightQuestion],
+  ["tease-right","right",banter],["tease-wrong","wrong",banter],
+];
+const sent=new Map();
 
 const models=[
   {model:"gpt-6.2-sol",effort:"medium"},
@@ -167,11 +190,11 @@ async function trial(frozen,[id,scene,words,tag,group="conversation",advance],ro
   // Time passes in the usual offline town. Only the actual player turn
   // may use the two billable requests, never the intervening diaries.
   if(advance)await s.advance(advance-e.nowMs);
-  const calls=[];
+  const calls=[],initiative=voice&&words===null;
   let transportFailure;
-  s.ordinary({async respond(r){
+  if(!voice||key)s.ordinary({async respond(r){
     if(transportFailure)throw Error("Stopped after request error");
-    assert.equal(r.task,["understand","express"][calls.length]);
+    assert.equal(r.task,(initiative?["express"]:["understand","express"])[calls.length]);
     const call={task:r.task};
     calls.push(call);
     const start=performance.now();
@@ -186,6 +209,11 @@ async function trial(frozen,[id,scene,words,tag,group="conversation",advance],ro
     let settle;
     const transport=async(url,init)=>{
       assert.equal(new URL(url).href,target.href);
+      if(voice){
+        const count=sent.get(route.model)??0;
+        assert.ok(count<(story?20:8)&&!call.sent,"Voice request cap or duplicate request");
+        sent.set(route.model,count+1);call.sent=true;
+      }
       const res=await fetch(url,init).catch(err=>{
         call.code=err.cause?.code??err.name;throw err;
       });
@@ -218,13 +246,16 @@ async function trial(frozen,[id,scene,words,tag,group="conversation",advance],ro
     const point=tag==="@missed"?promises(scrapbookReader(e)()).find(m=>m.ribbon.kind==="没能成行")?.ribbon.next:
       tag?storyView(e).facts.filter(f=>f.chain===null&&f.tag===tag).at(-1):undefined;
     if(tag)assert.ok(point,tag);
-    await s.say(words,point?.id);
+    if(initiative)await s.advance(4000);
+    else await s.say(words,point?.id);
     const ms=Math.round(performance.now()-start);
-    const turn=latestTurn(e),state=interactionView(e);
-    const steps=["u-","v-"].map(prefix=>state.jobs[prefix+turn.id]?.status??"absent");
+    const turn=initiative?latest(e):latestTurn(e),state=interactionView(e);
+    if(initiative)assert.equal(turn.input,null);
+    const steps=(initiative?["v-"]:["u-","v-"]).map(prefix=>state.jobs[prefix+turn.id]?.status??"absent");
     let candidate;
-    if(key&&calls[1]?.raw){
-      try{candidate=JSON.parse(calls[1].raw)?.say;}catch{/* Raw non-JSON remains in the local record. */}
+    const expressed=calls.find(c=>c.task==="express");
+    if(key&&expressed?.raw){
+      try{candidate=JSON.parse(expressed.raw)?.say;}catch{/* Raw non-JSON remains in the local record. */}
     }
     const idea=turn.receipt?.scene?.idea??null;
     // A previous "tell me later" on a different page is not acceptance of this one.
@@ -234,6 +265,11 @@ async function trial(frozen,[id,scene,words,tag,group="conversation",advance],ro
       agreed:turn.reply?.takeIdea??null,said:turn.reply?.text??null,mode:turn.reply?.mode??null,
       plan:!!plan,until:plan?.data?.until??null,
       ...(transportFailure?{transportFailure}:{})};
+    if(voice){
+      const frame=turn.encounter&&voiceView(town.options.voiceBook,state,turn,state.jobs["v-"+turn.id].created);
+      Object.assign(row,{silent:!!turn.silence,mode:turn.reply?.mode??turn.silence?.mode??null,
+        reaction:turn.reaction??null,notes:frame?.selected.map(e=>e.id),basis:frame?.prompt.lastTest});
+    }
     if(sequential){
       const action=scene==="reading"?"shared-reading":"teacher-talk";
       row.events=experiences(storyView(e),e.nowMs).filter(r=>r.action===action).map(r=>
@@ -246,13 +282,22 @@ async function trial(frozen,[id,scene,words,tag,group="conversation",advance],ro
 }
 
 const paid=process.argv.includes("--live");
+const conversation=process.argv.includes("--voice-conversation"),story=process.argv.includes("--voice-story");
+const introduce=process.argv.includes("--introduce");
+const voice=conversation||story||process.argv.includes("--voice");
 const sequential=process.argv.includes("--appointments");
-const followups=process.argv.includes("--aftertalk"),suite=sequential?appointments:followups?aftertalk:cases;
+const followups=process.argv.includes("--aftertalk");
 assert.ok(!sequential||!followups);
 const only=process.argv.slice(2).filter(arg=>!arg.startsWith("--"));
+const quiet=voice&&only.some(id=>quietCases.some(c=>c[0]===id));
+const suite=conversation?conversationCases:quiet?quietCases:voice?voiceCases:sequential?appointments:followups?aftertalk:cases;
 const choice=sequential?1:0;
 assert.ok(only.every(id=>suite.some(c=>c[choice]===id)),"Unknown encounter");
-assert.ok(process.argv.slice(2).every(arg=>!arg.startsWith("--")||["--live","--sol","--astra","--aftertalk","--appointments"].includes(arg)));
+assert.ok(process.argv.slice(2).every(arg=>!arg.startsWith("--")||["--live","--sol","--astra","--aftertalk","--appointments","--voice","--voice-conversation","--voice-story","--introduce"].includes(arg)));
+assert.ok(!introduce||story);
+assert.ok([conversation,story,process.argv.includes("--voice")].filter(Boolean).length<=1);
+if(story)assert.equal(only.length,0);
+if(voice)assert.ok(!followups&&!sequential&&(!only.includes("claim-sight")||only.includes("first-call")));
 if(paid&&(followups||sequential))assert.ok(only.length,"Name the episodes to run");
 assert.ok(!(process.argv.includes("--sol")&&process.argv.includes("--astra")));
 const selected=models.filter((_,i)=>!process.argv.includes(i?"--sol":"--astra"));
@@ -268,19 +313,65 @@ if(paid){
   folder=fileURLToPath(new URL("../dist/lived-models/",import.meta.url))+new Date().toISOString().replace(/[:.]/g,"-");
   await mkdir(folder,{recursive:true});console.log(folder);
 }
-const fixtures=new Map(),continuations=new Map();
-for(const [index,c] of suite.entries()){
+async function play(frozen,c,route){
+  const {row,snapshot}=await trial(frozen,c,route,key);
+  assert.ok(row.calls.length<=2);
+  const file=folder+"/"+row.id+"-"+row.model;
+  if(paid)await writeFile(file+".json",JSON.stringify(row,null,2)+"\n",{flag:"wx"});
+  console.log(row.id,row.model,row.steps.join("/"),row.ms+" ms",row.scene,row.idea,row.agreed,row.said);
+  if(row.transportFailure)throw Error(row.transportFailure+" "+(row.calls.at(-1).code??""));
+  if(voice){
+    console.log("Voice",row.reaction,row.basis?.result??"",row.mode);
+    if(paid&&row.steps.every(step=>step==="done")){
+      assert.equal(row.mode,"model");
+      await writeFile(file+".save.json",writeManualSave(snapshot),{flag:"wx"});
+    }
+  }
+  return {row,snapshot};
+}
+
+// Each route owns every line after the first call. If she chooses to ask,
+// branch from her actual move, not a prescribed wave. Never force a trial.
+async function conversationFromScratch(route){
+  let current=await voiceFixture("first"),did;
+  for(const [id,words] of [["call","澪？"],["hear",introduce?"叫我晚风就好。":"咦，真能听见啊。"],
+    ["see",introduce?"我是神明，我能看见你。":"别找啦，我能看见你。"],
+    ["invite","那你随便做个动作，我猜猜。"]]){
+    const step=await play(current,[id,"start",words],route);
+    if(!step.row.steps.every(s=>s==="done"))return;
+    current=step.snapshot;
+    did=attempts[step.row.reaction?.move];
+    if(did)break;
+  }
+  if(!did){
+    if(introduce)await play(current,["leave","start","好啦，以后想找我就喊我一声。"],route);
+    return;
+  }
+  const answers={wave:"你挥手了。",nod:"你点头了。",shake:"你摇头了。"};
+  for(const [branch,guess,close] of [["right",did,"那，给我比个心嘛。"],
+    ["wrong",did==="wave"?"nod":"wave",introduce?"好啦，以后想找我就喊我一声。":"好啦，我不闹你了。"]]){
+    let save=current;
+    for(const [id,words] of [["guess",answers[guess]],["ask",sightQuestion],["close",close]]){
+      const step=await play(save,[branch+"-"+id,branch,words],route);
+      if(!step.row.steps.every(s=>s==="done"))break;
+      if(id==="guess")assert.equal(step.row.basis?.result,branch);
+      save=step.snapshot;
+    }
+  }
+}
+
+const fixtures=new Map(),continuations=new Map(),offline={model:"offline",effort:"none"};
+if(story)for(const route of paid?selected:[offline])await conversationFromScratch(route);
+else for(const [index,c] of suite.entries()){
   if(only.length&&!only.includes(c[choice]))continue;
-  if(!fixtures.has(c[1]))fixtures.set(c[1],await (followups||sequential?aftertalkFixture:fixture)(c[1]));
+  if(!fixtures.has(c[1]))fixtures.set(c[1],quiet&&c[1]==="idle"?(await beforeIdle()).snapshot():
+    conversation&&c[1].startsWith("same-")?await firstVersionHistory(c[1]==="same-right"):
+    await (voice?voiceFixture:followups||sequential?aftertalkFixture:fixture)(c[1]));
   // Alternate request order. In a sequence never borrow the other route's answer.
-  for(const route of paid?(index%2?[...selected].reverse():selected):[{model:"offline",effort:"none"}]){
+  for(const route of paid?(index%2?[...selected].reverse():selected):[offline]){
     const track=c[1]+":"+route.model;
-    const {row,snapshot}=await trial(continuations.get(track)??fixtures.get(c[1]),c,route,key);
-    if(sequential)continuations.set(track,snapshot);
-    if(paid)await writeFile(folder+"/"+row.id+"-"+row.model+".json",JSON.stringify(row,null,2)+"\n",{flag:"wx"});
-    console.log(row.id,row.model,row.steps.join("/"),row.ms+" ms",row.scene,row.idea,row.agreed,row.said);
-    if(row.transportFailure)throw Error(row.transportFailure+" "+(row.calls.at(-1).code??""));
-    assert.equal(row.calls.length<=2,true);
+    const {snapshot}=await play(continuations.get(track)??fixtures.get(c[1]),c,route);
+    if(sequential||voice)continuations.set(track,snapshot);
   }
 }
 if(paid)console.log("Estimated cost of this run, USD:",(1.5-available).toFixed(6));

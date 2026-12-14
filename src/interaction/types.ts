@@ -15,6 +15,7 @@ import type { HearingFrame } from "./hearing-frame.ts";
 import type { SocialHearing } from "../model/social-hearing.ts";
 import type { SubjectiveAppraisal } from "./subjective-appraisal.ts";
 import type { IntentDelivery } from "./intention.ts";
+import type { VoiceBook, Encounter, Reaction } from "./voice-book.ts";
 
 export type Memory = { ref: string; actor: string; timeline: string; at: number; source: "claim" | "activity" | "heard" | "reply" | "summary";
   original: string; text: string; importance: number; strength: number; lastRecall: number | null };
@@ -26,6 +27,7 @@ export type SceneLink = { fact:string; idea?:string };
 export type Receipt = { scene?:SceneLink; scope?: SpeechScope; appraisal?: EnhancedAppraisal | SubjectiveAppraisal; social?:SocialHearing; at: number; meanings: Meaning[]; disposition: string; moodChange: number; trustChange: number;
   dependencyChange?: number; chain: string | null };
 export type Turn = { id: string; actor: string; at: number; input: string | null; choice: Choice | null;
+  encounter?:Encounter; reaction?:Reaction;
   opening?:string; pointedAt?:string;
   hearing?:HearingFrame;
   intentDelivery?:IntentDelivery;
@@ -50,6 +52,7 @@ export type MemoryPolicy = { halfLifeDays: number; reinforcement: number; candid
   aliases: string[][]; stopTerms: string[]; recentFraction: number; cueFloor: number; importanceWeight: number; lexicalScale: number;
   strengthWeight: number; relevanceWeight: number; maxChance: number };
 export type InteractionOptions = {
+  voiceBook?:VoiceBook;
   scenes?: {
     opening(read:AttributeReader,s:InteractionState,actor:string,at:number):string|false|undefined;
     menu(read:AttributeReader,t:Turn,at:number):Record<string,string>;

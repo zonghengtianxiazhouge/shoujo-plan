@@ -616,3 +616,36 @@ html[data-text-shell] #player.scene-first {
   .scene-first .episode-paper :is(th,td){padding-inline:6px}
   .scene-first .episode-paper th{width:3rem}
 }
+
+/* A transient exchange, anchored to the same subtitle as the question. */
+#reply-preview .voice-pose,#reply-preview .voice-answers {grid-column:1/-1}
+#reply-preview .voice-pose,#reply-preview[data-silent] p {font:500 17px/1.55 var(--serif);letter-spacing:.055em}
+.scene-first #page-observe #reply-preview[data-silent] strong {display:none}
+.scene-first #page-observe #reply-preview[data-silent] p {
+  grid-column:1;grid-row:1;align-self:center;font:500 18px/1.6 var(--serif);letter-spacing:.055em
+}
+.scene-first #page-observe[data-3d] #reply-preview[data-silent] p {color:#ffebce}
+#reply-preview .voice-answers {display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:4px 0}
+#reply-preview .voice-answers[hidden],#reply-preview .voice-answers button[hidden] {display:none}
+.scene-first #page-observe #reply-preview .voice-answers button {
+  font:600 16px/1.4 var(--serif);letter-spacing:.06em;min-height:40px;padding:6px 15px;
+  border:1px solid var(--ui-brass);border-radius:8px;color:var(--ui-strong);background:transparent
+}
+.scene-first #reply-preview .voice-answers button:hover {background:#ac6e2021;text-decoration:none}
+.scene-first #page-observe[data-3d] #reply-preview .voice-answers button {
+  border-color:#ffddb380;color:#ffedd5;background:#281b29b8;backdrop-filter:blur(8px);text-shadow:none
+}
+.scene-first #page-observe[data-3d] #reply-preview .voice-answers .voice-answer:is(:hover,:focus-visible) {
+  background:#ffebc9;color:#4c2831;border-color:#ffebc9;text-decoration:none
+}
+.scene-first #page-observe[data-3d] #reply-preview .voice-answers :is(.voice-again,.voice-caption) {
+  border-color:transparent;background:none;backdrop-filter:none;font-size:14px;padding-inline:5px;text-shadow:0 1px 4px #211223
+}
+.scene-first #reply-preview .voice-again {margin-left:auto}
+.scene-first #page-observe[data-3d] #reply-preview .voice-answers :is(.voice-again,.voice-caption):hover {text-decoration:underline}
+@media (max-width:660px) {
+  .scene-first #reply-preview .voice-answers:not([hidden]) {display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) minmax(4em,1.2fr);gap:4px}
+  .scene-first #page-observe #reply-preview .voice-answers button {grid-area:auto;padding:4px 2px;font-size:15px}
+  .scene-first #page-observe #reply-preview .voice-answers :is(.voice-again,.voice-caption) {grid-column:span 2;margin:0}
+  .scene-first #reply-preview:has(.voice-answers:not([hidden])) p {max-height:15dvh}
+}
