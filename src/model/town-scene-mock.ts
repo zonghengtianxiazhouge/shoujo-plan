@@ -272,6 +272,8 @@ export function localSceneVoice(data:ModelInput["data"]){
     }
     if((activity==="在咖啡厅坐坐"||activity==="喝草莓牛奶")&&/喝完|喝了|后来|那杯|那盒/.test(input)){
       if(paused)return statusAnswer("还没喝完呢。喝到一半就放下了。","那回没把它喝完。");
+      if(finished&&activity==="喝草莓牛奶")
+        return statusAnswer(stage==="later"||stage==="back"?"嗯，后来我喝完了草莓牛奶。":own,"那盒草莓牛奶呀，喝完啦。");
       if(finished)return statusAnswer(stage==="later"?"嗯。上回没喝完，这回慢慢喝完啦。":"嗯，喝完了。","喝完啦，一口也没剩。");
     }
     if(activity==="做饭"&&/用上|用掉|做完|做好|煮好|煮完|开火|关火/.test(input)){

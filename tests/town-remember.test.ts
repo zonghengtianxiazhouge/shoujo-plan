@@ -75,6 +75,9 @@ test("没嘱咐过也能问下文：取出便笺、做饭和吃完、买牛奶�
   assert.match(await ask("草莓奶几点买的？"),/便利店.*13:10/);
   assert.match(await ask("牛奶喝到一半是什么时候？"),/便利店.*13:14/);
   assert.match(await ask("买的那盒牛奶后来喝完了吗"),/喝完了草莓牛奶/);
+  assert.equal(latestTurn(e).receipt!.scene!.fact,pick("drink-milk").fact.id);
+  assert.match(await ask("那盒牛奶喝完了吗？"),/草莓牛奶.*喝完|喝完.*草莓牛奶/);
+  assert.equal(latestTurn(e).receipt!.scene!.fact,pick("drink-milk").fact.id);
   assert.match(await ask("今天买的牛奶后来在哪喝完的？"),/教室/);
   assert.equal(latestTurn(e).receipt!.scene!.fact,pick("drink-milk").fact.id);
   assert.ok(!moment(e,"episode-follow"));
