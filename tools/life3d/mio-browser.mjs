@@ -2,7 +2,12 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { browserRun } from "./harness.mjs";
+import {MeshBasicMaterial} from "three";
+import {GLTFLoader} from "three/addons/loaders/GLTFLoader.js";
+import {Mio} from "../../src/life3d/mio.ts";
+import {mioOutfits} from "../../src/life3d/wardrobe.ts";
 import { checkHair } from "./hair-check.mjs";
+import { checkClothing } from "./cloth-check.mjs";
 
 const bytes=await readFile("assets/life3d/mio.glb");
 const gltf=JSON.parse(bytes.toString("utf8",20,20+bytes.readUInt32LE(12)));
@@ -27,7 +32,19 @@ const body=gltf.meshes[gltf.nodes.find(n=>n.name==="Mio_Mesh").mesh];
 assert.equal(body.name,"Mio_OriginalGeometry");
 assert.equal(gltf.accessors[body.primitives[0].attributes.POSITION].count,35771);
 
-await checkHair(bytes,clips);
+async function checkSurfaces(bytes,clips){
+  // Same GLTF skeleton, weights and animation tracks as the WebGL pass.
+  // Omit texture decoding, which needs a DOM; render that in the browser.
+  const loader=new GLTFLoader();
+  loader.register(()=>({name:"geometry-only",loadMaterial:async()=>new MeshBasicMaterial()}));
+  const data=await loader.parseAsync(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.length),"");
+  const m=new Mio(data,clips),outfits=mioOutfits(m.root);
+  try{
+    checkClothing(m,clips,outfits);
+    checkHair(m,clips,outfits);
+  }finally{m.dispose();}
+}
+await checkSurfaces(bytes,clips);
 
 await browserRun(async (page,base)=>{
   await page.goto(base+"cast.html");

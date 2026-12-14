@@ -17,8 +17,12 @@ class Sample {
   readonly id:number;
   constructor(id:number,m:SkinnedMesh,matrices:Matrix4[]){
     this.id=id;
-    const a=m.geometry.attributes;
-    this.bind.fromBufferAttribute(a.position!,id);
+    this.bind.fromBufferAttribute(m.geometry.attributes.position!,id);
+    this.fit(m,matrices);
+  }
+  fit(m:SkinnedMesh,matrices:Matrix4[]){
+    const a=m.geometry.attributes,id=this.id;
+    this.joints.length=this.weights.length=0;
     for(let k=0;k<4;k++){
       const w=a.skinWeight!.getComponent(id,k);
       if(w>0){
@@ -29,8 +33,10 @@ class Sample {
   }
   // Clothing samples only need a point. Avoid building and inverting a
   // skinning matrix per cloth vertex.
-  sample(){
-    const {x,y,z}=this.bind;
+  sample(coat:SkinnedMesh){
+    // Clothing has already been solved. Sample the moved knit, not the
+    // reference mesh from before it took the same gust.
+    const {x,y,z}=this.bind.fromBufferAttribute(coat.geometry.attributes.position!,this.id);
     let a=0,b=0,c=0;
     for(let i=0;i<this.weights.length;i++){
       const e=this.joints[i]!.elements,w=this.weights[i]!;
@@ -115,6 +121,7 @@ export class Strands {
   private mesh:SkinnedMesh|undefined;
   enabled=true;
   private applied:SkinnedMesh|undefined;
+  private fitted:SkinnedMesh|undefined;
   private coat:Sample[]=[];
   private shirt:Sample[]=[];
   private sides:StrandVertex[]=[];
@@ -249,7 +256,7 @@ export class Strands {
       const sub=p.clone().sub(a.bind.clone().lerp(b.bind,t));
       this.spine.push({a,b,v,t,sub,goal:new Vector3(),k:.62*smooth((p.y-1.093)/.088)*v.mobility});
     }
-    this.mesh=m;
+    this.mesh=m;this.fitted=m;
   }
   private restore(){
     if(!this.applied)return;
@@ -400,8 +407,15 @@ export class Strands {
     const weight=clip==="lie_down"||clip==="get_up"?smooth((f.up.y-.60)/.34):1;
     if(weight===0){this.clear();return;}
     this.tilt=smooth((f.back.y-.08)/.43);
-    for(const c of this.coat)f.add(c.sample());
-    for(const c of this.shirt)f.addFront(c.sample());
+    const top=m.visible?m:m.parent!.getObjectByName("pajama_top");
+    if(top instanceof SkinnedMesh&&top!==this.fitted){
+      // The sleepwear hem has a different fit and different hip weights.
+      for(const v of this.coat)v.fit(top,this.matrices);
+      for(const v of this.shirt)v.fit(top,this.matrices);
+      this.fitted=top;
+    }
+    for(const c of this.coat)f.add(c.sample(this.fitted!));
+    for(const c of this.shirt)f.addFront(c.sample(this.fitted!));
     f.bridge();
     for(const l of this.locks)for(const a of l.points){a.mass=0;a.p.setScalar(0);}
     for(const v of this.vertices){v.pose();this.drape(v);v.end.n.setScalar(0);}

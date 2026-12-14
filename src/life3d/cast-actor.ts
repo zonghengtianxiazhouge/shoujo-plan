@@ -1,6 +1,7 @@
 import { AnimationMixer, Bone, Mesh, Quaternion, SkinnedMesh, Vector3, type Object3D } from "three";
 import type { GLTF } from "three/addons/loaders/GLTFLoader.js";
 import { Drape } from "./drape.ts";
+import { Clothing } from "./clothing.ts";
 import { Strands } from "./strands.ts";
 import { Attention } from "./attention.ts";
 import { mioOutfits } from "./wardrobe.ts";
@@ -102,6 +103,7 @@ export class CastActor {
   readonly alternate:Object3D[]=[];
   private mixer:AnimationMixer;
   private strands:Strands|undefined;
+  private clothing:Clothing|undefined;
   private attention:Attention;
   private active?:ReturnType<AnimationMixer["clipAction"]>;
   clip=""; alternateOn=false;
@@ -128,6 +130,7 @@ export class CastActor {
     if(id==="mio"){
       const {uniform,pajamas}=mioOutfits(this.root);
       this.strands=new Strands(this.root);
+      this.clothing=new Clothing(this.root);
       this.original.push(uniform);this.alternate.push(...pajamas);
     }
     this.mixer=new AnimationMixer(this.root);
@@ -162,7 +165,8 @@ export class CastActor {
     this.attention.look(turn);
     if(dynamic && name!=="sit_down" && name!=="rise")this.dynamics.step(Math.min(Math.max(dt,0),.1),time,name==="sit",air,name,change||hardCut);
     else this.dynamics.clear();
+    this.clothing?.update(dt,time,name==="sit"?"sit":"stand",air,change||hardCut,dynamic);
     this.strands?.update(dt,time,name==="sit"?"sit":"stand",air,name,change||hardCut,dynamic);
   }
-  free(){this.strands?.clear();this.dynamics.clear();this.mixer.stopAllAction();this.mixer.uncacheRoot(this.root);}
+  free(){this.clothing?.clear();this.strands?.clear();this.dynamics.clear();this.mixer.stopAllAction();this.mixer.uncacheRoot(this.root);}
 }

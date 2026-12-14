@@ -96,9 +96,10 @@ function render(dt:number){
   const distance=school ? .81 : 4.4;
   goTo.set(-Math.cos(azimuth)*distance,tilt*distance,Math.sin(azimuth)*distance);
   camera.position.copy(focus).add(goTo);camera.lookAt(focus);camera.updateProjectionMatrix();
-  for(const actor of actorMap.values())actor.pose(motion.value,time,dt,dynamic.checked,school?.021:.037,cut);
+  const air=dynamic.checked?(school?.021:.037):0;
+  for(const actor of actorMap.values())actor.pose(motion.value,time,dt,dynamic.checked,air,cut);
   cut=false;
-  lights.tick(time,focus);
+  lights.tick(time,focus,air);
   renderer.render(scene,camera);
   drawCalls=renderer.info.render.calls;triangles=renderer.info.render.triangles;rendered++;
   const frame=Math.floor(time*12);

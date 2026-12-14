@@ -1,18 +1,7 @@
-// Exercise the shipped LFS mesh. npm test can run without 3D assets, so this
-// accompanies the asset-dependent cast/wardrobe check, not the core suite.
-import {Vector3,MeshBasicMaterial} from "three";
-import {GLTFLoader} from "three/addons/loaders/GLTFLoader.js";
-import {Mio} from "../../src/life3d/mio.ts";
-import {mioOutfits} from "../../src/life3d/wardrobe.ts";
+import {Vector3} from "three";
 import assert from "node:assert/strict";
 
-export async function checkHair(bytes,clips){
-  // Same GLTF skeleton, weights and animation tracks as the WebGL pass.
-  // Omit texture decoding, which needs a DOM; render that in the browser.
-  const loader=new GLTFLoader();
-  loader.register(()=>({name:"geometry-only",loadMaterial:async()=>new MeshBasicMaterial()}));
-  const data=await loader.parseAsync(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.length),"");
-  const m=new Mio(data,clips),{uniform:body,pajamas}=mioOutfits(m.root);
+export function checkHair(m,clips,{uniform:body,pajamas}){
   const {position,normal,_mio_panel:panel}=body.geometry.attributes;
   const saved=position.array.slice(),savedNormals=normal.array.slice();
   let clock=14.27;
@@ -102,6 +91,5 @@ export async function checkHair(bytes,clips){
   const abrupt=Math.max(...frames[2].map((v,i)=>v.add(frames[0][i]).addScaledVector(frames[1][i],-2).length()));
   assert.ok(tips.length>10&&abrupt<.012,"停步时后发跳动 "+abrupt);
   console.log("澪・后仰发片边长比 "+min.toFixed(2)+"–"+max.toFixed(2)+"；停步发梢相邻帧位移差上限 "+(abrupt*1000).toFixed(1)+" mm");
-  m.dispose();
   console.log("澪・趴睡 14.27 s，后发中段到衣面的间隙："+(before*1000).toFixed(1)+" → "+(after*1000).toFixed(1)+" mm；暂停、换装与还原通过");
 }

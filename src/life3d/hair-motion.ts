@@ -1,3 +1,4 @@
+import { breeze } from "./wind.ts";
 import { Vector3 } from "three";
 
 export type ContactSurface={
@@ -49,6 +50,7 @@ export class HairMotion {
   private q=new Vector3();
   private p=new Vector3();
   private tangent=new Vector3();
+  private wind=new Vector3();
   contacts=0;
   pairs=0;
 
@@ -68,6 +70,7 @@ export class HairMotion {
     if(initial)dt=18/96;
     if(dt<=0)return;
     const steps=Math.ceil(dt*96),h=dt/steps;
+    breeze(this.wind,time,surface.o,air);
     for(let j=0;j<guides.length;j++){
       const g=guides[j]!;
       for(let i=0;i<samples;i++){
@@ -83,9 +86,8 @@ export class HairMotion {
         // transverse load pulls the free sections down and round the back.
         const pull=9.81*(.32+.43*a.freedom);
         a.force.set(0,-pull,0).addScaledVector(axis,axis.y*pull);
-        const gust=air*(.72+.28*Math.sin(2.3*time+j*2.4-i*.23));
-        a.force.addScaledVector(surface.x,gust*124*Math.sin(time*1.81+.42*Math.cos(j*1.34)-i*.15))
-          .addScaledVector(surface.back,gust*42);
+        const response=79+17*Math.sin(2.3*time+j*2.4-i*.23);
+        a.force.addScaledVector(this.wind,response);
       }
     }
     for(let k=0;k<steps;k++){

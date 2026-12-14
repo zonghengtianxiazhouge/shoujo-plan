@@ -7,6 +7,7 @@ import type { Expression } from "../observation/town.ts";
 import { familyOf, type Clips } from "./catalog.ts";
 import { marks } from "./ink.ts";
 import { Drape } from "./drape.ts";
+import { Clothing } from "./clothing.ts";
 import { Strands } from "./strands.ts";
 import { Attention } from "./attention.ts";
 
@@ -34,6 +35,7 @@ export class Mio {
   readonly hands:Object3D[];
   readonly drape:Drape;
   readonly strands:Strands;
+  readonly clothing:Clothing;
   private mixer:AnimationMixer;
   private animations:Map<string,AnimationClip>;
   private action:AnimationAction|undefined;
@@ -54,6 +56,7 @@ export class Mio {
     this.root=gltf.scene;
     this.drape=new Drape(this.root);
     this.strands=new Strands(this.root);
+    this.clothing=new Clothing(this.root);
     this.marks=marks(clips);
     for(const mesh of this.marks.values())this.root.add(mesh);
     this.head=this.root.getObjectByName("head")!;
@@ -72,7 +75,7 @@ export class Mio {
   visibleProps(){return this.props.filter(o=>o.visible).map(o=>o.name);}
   reset(){
     this.drape.clear();
-    this.strands.clear();
+    this.strands.clear();this.clothing.clear();
     this.replyAt=-10;this.lastExpression=-1;
     this.name="";this.blend=1;this.action=this.previous=undefined;
     this.mixer.stopAllAction();
@@ -102,8 +105,8 @@ export class Mio {
         prev!.posture==="transition" || meta.posture==="transition") &&
         (sameTool || prev!.props.join()===meta.props.join());
       // A blended stop still carries the previous step's momentum. Only
-      // detach the hair solver when the skeleton itself changes abruptly.
-      if(!blend){old?.stop();this.strands.clear();}
+      // detach the secondary motion solvers when the skeleton itself changes abruptly.
+      if(!blend){old?.stop();this.strands.clear();this.clothing.clear();}
       this.previous=blend?old:undefined;
       this.blend=blend?0:1;
       action.reset().play();action.paused=true;
@@ -183,5 +186,5 @@ export class Mio {
       set("BlinkL",close);set("BlinkR",close);
     }
   }
-  dispose(){this.mixer.stopAllAction();this.mixer.uncacheRoot(this.root);}
+  dispose(){this.strands.clear();this.clothing.clear();this.mixer.stopAllAction();this.mixer.uncacheRoot(this.root);}
 }

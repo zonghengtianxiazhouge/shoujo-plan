@@ -6,7 +6,7 @@ const effects=["WoodX","WoodY","WoodZ","Stucco","Fabric","Metal","Glass","Leaf",
 const common=`
 uniform int surface;
 uniform float clock;
-uniform vec3 folds;
+uniform vec3 folds, gust, drift;
 varying vec3 site;
 `;
 const wind=`
@@ -18,12 +18,25 @@ const wind=`
     transformed+=inverse(mat3(modelMatrix))*vec3(0.,lift,0.);
   }
   float sway=0.;
-  if(surface==7 || surface==14)sway=.012;
-  if(surface==8)sway=clamp(2.28-site.y,0.,2.)*.028;
-  if(surface==12)sway=clamp(1.6-site.y,0.,1.)*.08;
-  if(surface==13)sway=.024;
+  if(surface==7)sway=.016;
+  if(surface==14)sway=.015*smoothstep(.01,.19,site.y);
+  if(surface==8)sway=clamp(2.28-site.y,0.,2.)*.033;
+  if(surface==12)sway=clamp(1.6-site.y,0.,1.)*.085;
   if(sway>0.) {
-    vec3 v=vec3(.46,.07,1.)*sway*(.61*sin(.93*clock+site.x*3.+site.y*2.)+.39*sin(2.2*clock+site.z*4.));
+    // Keep the rod, clothesline and ground fixed. The broad impulse is
+    // shared with the character; neighbouring folds flutter out of phase.
+    bool hanging=surface==8 || surface==12;
+    vec3 flow=mix(gust,drift,hanging ? .82 : .23);
+    float phase=site.x*2.7+site.y*1.9+site.z*3.6;
+    float ripple=.68*sin(clock*2.3+phase)+.32*sin(clock*4.6-phase*1.6);
+    vec3 side=vec3(-flow.z,.26*length(flow.xz),flow.x);
+    vec3 v=flow*(.72+.33*ripple)+side*.38*ripple;
+    transformed+=inverse(mat3(modelMatrix))*v*sway;
+  }
+  if(surface==13){
+    // The fountain still sprays in calm air.
+    float jet=.61*sin(.93*clock+site.x*3.+site.y*2.)+.39*sin(2.2*clock+site.z*4.);
+    vec3 v=vec3(.46,.07,1.)*.024*jet+gust*.021*smoothstep(.5,1.45,site.y);
     transformed+=inverse(mat3(modelMatrix))*v;
   }`;
 const noise=`
@@ -105,6 +118,7 @@ export function finishSurface(shader:Parameters<MeshToonMaterial["onBeforeCompil
   name:string,u:ReturnType<typeof skyUniforms>){
   shader.uniforms.surface={value:effects.findIndex(prefix=>name.startsWith(prefix))};
   shader.uniforms.folds=u.folds;
+  shader.uniforms.gust=u.gust;shader.uniforms.drift=u.drift;
   shader.uniforms.clock=u.clock;shader.uniforms.horizon=u.horizon;shader.uniforms.zenith=u.zenith;
   shader.vertexShader=common+shader.vertexShader.replace("#include <project_vertex>",wind+"\n#include <project_vertex>");
   shader.fragmentShader=common+noise+shader.fragmentShader.replace("#include <opaque_fragment>",texture+"\n#include <opaque_fragment>");

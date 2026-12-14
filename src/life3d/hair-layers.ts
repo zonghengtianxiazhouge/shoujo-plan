@@ -109,6 +109,7 @@ export class Layers {
     this.pos=new BufferAttribute(new Float32Array(count*3),3).setUsage(DynamicDrawUsage);
     this.normals=new BufferAttribute(new Float32Array(count*3),3).setUsage(DynamicDrawUsage);
     g.setAttribute("position",this.pos);
+    g.setAttribute("_mio_rest",this.pos);
     g.setAttribute("normal",this.normals);
     g.setAttribute("uv",new BufferAttribute(new Float32Array(uv),2));
     g.setAttribute("_mio_panel",new BufferAttribute(new Float32Array(count).fill(5),1));

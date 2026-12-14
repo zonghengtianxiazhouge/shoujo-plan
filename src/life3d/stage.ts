@@ -1,3 +1,4 @@
+import { airLevel } from "./wind.ts";
 import { Mesh, PCFShadowMap, PlaneGeometry, Scene, ShaderMaterial, WebGLRenderer, type Object3D } from "three";
 import { inventory, loadCatalog, loadMio, PlaceCache, release } from "./assets.ts";
 import { replyReactionKey } from "./reply-reaction.ts";
@@ -316,21 +317,21 @@ export class LifeStage {
       else if(this.observerCamera.mode!=="auto")frame=this.observerCamera.mode;
     }
     const cam=camera.position;
+    const air=reduced?0:airLevel(this.locations[shot.place]!.indoors,shot.anchor,v.weather==="rain");
     if(!shot.private){
       const toward=Math.atan2(cam.x-actor.position.x,cam.z-actor.position.z)-actor.rotation.y;
       const turn=Math.max(-.49,Math.min(.49,Math.atan2(Math.sin(toward),Math.cos(toward))));
       this.mio.express(this.seconds,town.expression,this.company.gaze,turn,seconds,glance,sharing);
-      const outside=!this.locations[shot.place]!.indoors||shot.anchor==="balcony";
-      const air=outside?(v.weather==="rain"?.057:.046):shot.anchor==="window"?.014:.003;
-      this.mio.drape.apply(delta,this.seconds,meta!.posture,reduced?0:air,clip,snap);
+      this.mio.drape.apply(delta,this.seconds,meta!.posture,air,clip,snap);
       if(!this.physics)this.mio.drape.restore();
-      this.mio.strands.update(delta,this.seconds,meta!.posture,reduced?0:air,clip,snap,this.physics);
       const paper=meta!.props.find(p=>p==="prop_notes"||p==="prop_sketch");
       const table=this.physics && (meta!.posture==="sit"||!!paper) && (shot.anchor==="desk"||shot.anchor==="table");
-      this.lights.tailoring.pose(this.mio,table,paper,shot.place==="room" && shot.anchor==="desk");
+      const desk=this.lights.tailoring.pose(this.mio,table,paper,shot.place==="room" && shot.anchor==="desk");
+      this.mio.clothing.update(delta,this.seconds,meta!.posture,air,snap,this.physics&&!reduced,desk);
+      this.mio.strands.update(delta,this.seconds,meta!.posture,air,clip,snap,this.physics);
     }
     this.lights.pressure.update(this.mio,this.physics&&!shot.private?shot.anchor:"",delta,snap);
-    this.lights.tick(this.seconds,actor.position);this.company.tick(this.seconds,delta,this.physics && !reduced);
+    this.lights.tick(this.seconds,actor.position,air);this.company.tick(this.seconds,delta,this.physics && !reduced);
     this.renderer.info.reset();
     const hdr=this.high&&this.renderer.extensions.has("EXT_color_buffer_float");
     this.river?.update(hdr,this.seconds,v.weather==="rain");
