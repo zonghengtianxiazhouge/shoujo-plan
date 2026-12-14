@@ -1,8 +1,9 @@
 import type { Observation } from "../observation/types.ts";
 import type { PlaybackMemory } from "../storage/schemas.ts";
-import type { Anchor, Clips, Locations, Posture, Shot } from "./catalog.ts";
+import type { Anchor, Clips, Locations, Posture, Shot, Vec3 } from "./catalog.ts";
 import type { TownMoment } from "../observation/town.ts";
 import { compose, period, sample, setting, transfer, type Beat } from "./routine.ts";
+import { IndoorArrival, type ArrivalPose } from "./indoor-arrival.ts";
 
 export type Frame = Pick<Observation, "time" | "rate" | "paused" | "weather"> &
   { town: TownMoment; shot: Shot; memory?:PlaybackMemory; presentationHeld?:boolean; showingSheetTo?:string };
@@ -12,6 +13,7 @@ export interface Cue {
   seconds: number;
   shot: Shot;
   ink?: readonly string[];
+  arrival?:ArrivalPose;
 }
 function paper(shot:Shot){
   if(shot.place==="room"&&shot.anchor==="desk"){
@@ -38,10 +40,22 @@ export class Playback {
   private beats:Beat[]=[];
   private ink:readonly string[]=[];
   private interrupted:{seed:string;elapsed:number}|undefined;
-  constructor(clips:Clips,places:Locations){this.clips=clips;this.places=places;}
+  private arrival:IndoorArrival;
+  private entranceFrame:Frame|undefined;
+  constructor(clips:Clips,places:Locations){
+    this.clips=clips;this.places=places;
+    this.arrival=new IndoorArrival(places,clips);
+  }
 
-  reset(){this.key="";this.bridges=[];this.ink=[];this.time=0;this.interrupted=undefined;}
+  reset(){this.key="";this.bridges=[];this.ink=[];this.time=0;this.interrupted=undefined;
+    this.entranceFrame=undefined;this.arrival.reset();}
+  rendered(shot:Shot,position:Vec3,yaw:number,clip:string){this.arrival.rendered(shot,position,yaw,clip);}
   update(v:Frame) {
+    this.entranceFrame=v;
+    if(this.arrival.update(v))return false;
+    return this.updateShot(v);
+  }
+  private updateShot(v:Frame,arrived=false) {
     const {town,shot}=v, action=town.action, prev=this.moment;
     const old=this.shot;
     const run=shot.sequence[0]==="drink_sit"?town.concurrent.find(a=>a.id==="drink")??action:action;
@@ -52,7 +66,7 @@ export class Playback {
     const saved=v.memory?.transfer;
     if(v.memory && saved && ![action,...town.concurrent].some(a=>a &&
       saved.key.startsWith([town.id,a.id,a.serial,a.started,""].join(":"))))delete v.memory.transfer;
-    const jump=!this.key || !prev || v.time<prev.time || v.time-prev.time>Math.max(prev.rate,v.rate)*2000;
+    const jump=!arrived&&(!this.key || !prev || v.time<prev.time || v.time-prev.time>Math.max(prev.rate,v.rate)*2000);
     this.moment=v;
     if(v.rate>=60 && this.bridges.length){this.bridges=[];this.time=0;}
     if(this.key===key && !jump)return false;
@@ -77,7 +91,7 @@ export class Playback {
         if(budget<seconds+1)return;
         this.bridges.push({clip,shot:s,seconds,...(ink?{ink}:{})});budget-=seconds;
       };
-      if(old.place===shot.place && !old.private) {
+      if(!arrived && old.place===shot.place && !old.private) {
         if(from==="lie")cue("get_up",old);
         else if(from==="sit"){
           // An interruption still leaves immediately. For a completed page,
@@ -122,7 +136,7 @@ export class Playback {
     this.key=key;this.shot=shot;
     return jump;
   }
-  get current(){return this.shot!;}
+  get current(){return this.arrival.shot??this.shot!;}
   seek(seconds:number) {this.initial=0;this.time=seconds;this.bridges=[];}
   private plan(shot:Shot,round:number) {
     const town=this.moment!.town;
@@ -131,6 +145,10 @@ export class Playback {
     this.round=round;
   }
   advance(dt:number):Cue & {elapsed:number;glance?:number;ink?:readonly string[]} {
+    const frame=this.entranceFrame;
+    const next=frame?this.arrival.frame(frame,dt):undefined;
+    if(next)return {shot:next.shot,clip:next.clip,seconds:next.seconds,elapsed:next.seconds,arrival:next.pose};
+    if(next===null&&frame){this.updateShot(frame,true);dt=0;}
     if(!this.moment!.paused)this.time+=dt;
     while(this.bridges[0] && this.time>=this.bridges[0].seconds)
       this.time-=this.bridges.shift()!.seconds;

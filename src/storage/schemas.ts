@@ -17,7 +17,23 @@ export interface SnapshotDocument {
 
 // Optional visual cursor, outside the engine snapshot. Old readers ignore it.
 export interface TransferCursor { key:string; at:number; elapsed:number }
-export interface PlaybackMemory { transfer?:TransferCursor }
+/** Optional public camera/locomotion cursor; no indoor movement enters the engine. */
+export interface RoomArrivalCursor {
+  key:string; target:string; source:string; from:[number,number,number]; yaw:number;
+  exit:"rise"|"get_up"|null; at:number; elapsed:number;
+}
+export interface PlaybackMemory { transfer?:TransferCursor; arrival?:RoomArrivalCursor }
+function readArrival(raw:unknown,now:number):PlaybackMemory {
+  if(!raw||typeof raw!=="object"||Array.isArray(raw))return {};
+  const {key,target,source,from,yaw,exit,at,elapsed}=raw as Partial<RoomArrivalCursor>;
+  const anchor=(s:unknown):s is string=>typeof s==="string" && /^[a-z][a-z0-9-]{0,31}$/u.test(s);
+  if(typeof key!=="string"||!key.length||key.length>180||!anchor(target)||!anchor(source)||
+    !Array.isArray(from)||from.length!==3||!from.every(x=>typeof x==="number"&&Number.isFinite(x)&&Math.abs(x)<=4)||
+    typeof yaw!=="number"||!Number.isFinite(yaw)||Math.abs(yaw)>8||
+    exit!==null&&exit!=="rise"&&exit!=="get_up"||typeof at!=="number"||!Number.isSafeInteger(at)||at<0||at>now||
+    typeof elapsed!=="number"||!Number.isFinite(elapsed)||elapsed<0||elapsed>25_000)return {};
+  return {arrival:{key,target,source,from:[...from],yaw,exit,at,elapsed}};
+}
 function readTransfer(raw:unknown,now:number):PlaybackMemory {
   if(!raw||typeof raw!=="object")return {};
   const {key,at,elapsed}=raw as Partial<TransferCursor>;
@@ -110,11 +126,11 @@ type ManualRecord = PlaybackMemory & { snapshot: EngineSnapshot; timeline?: Time
 const migrations = new Map<number,(data:unknown)=>unknown>([[1, data => data],[2, data => data]]);
 const saveCodec = new VersionedCodec<ManualRecord,SnapshotDocument & PlaybackMemory & {timeline?:TimelineOrigin}>("shoujo.debug.save",2, raw => {
   const data = record(raw,"手动存档"), snapshot = unpackSnapshot(data);
-  return {snapshot,...readTransfer(data.transfer,snapshot.world.nowMs),...(data.timeline === undefined ? {} : {timeline:parseOrigin(data.timeline,snapshot.world.nowMs)})};
+  return {snapshot,...readTransfer(data.transfer,snapshot.world.nowMs),...readArrival(data.arrival,snapshot.world.nowMs),...(data.timeline === undefined ? {} : {timeline:parseOrigin(data.timeline,snapshot.world.nowMs)})};
 }, migrations);
 const cacheCodec = new VersionedCodec<RuntimeCache, CacheDocument>("shoujo.debug.cache", 3, (input) => {
   const data = record(input, "运行缓存"), snapshot = unpackSnapshot(data.snapshot);
-  const cache = {...(data.presentationBlocked===true?{presentationBlocked:true as const}:{}),checkpointWallMs:integer(data.checkpointWallMs,"缓存时间"),snapshot,...readTransfer(data.transfer,snapshot.world.nowMs),
+  const cache = {...(data.presentationBlocked===true?{presentationBlocked:true as const}:{}),checkpointWallMs:integer(data.checkpointWallMs,"缓存时间"),snapshot,...readTransfer(data.transfer,snapshot.world.nowMs),...readArrival(data.arrival,snapshot.world.nowMs),
     ...(data.timeline === undefined ? {} : {timeline:parseOrigin(data.timeline,snapshot.world.nowMs)})};
   if (data.offline === undefined) return cache;
   const offline = record(data.offline, "离线补算");
@@ -124,8 +140,8 @@ const cacheCodec = new VersionedCodec<RuntimeCache, CacheDocument>("shoujo.debug
     {targetMs:integer(offline.targetMs, "剩余离线目标", now, Math.min(MAX_TIME_MS, now + OFFLINE_LIMIT_MS))})}};
 }, migrations);
 
-export function writeManualSave(snapshot: EngineSnapshot, timeline?: TimelineOrigin, transfer?:TransferCursor): string {
-  const file=saveCodec.encode({...packSnapshot(snapshot),...(timeline ? {timeline} : {}),...(transfer?{transfer}:{})});
+export function writeManualSave(snapshot: EngineSnapshot, timeline?: TimelineOrigin, transfer?:TransferCursor, arrival?:RoomArrivalCursor): string {
+  const file=saveCodec.encode({...packSnapshot(snapshot),...(timeline ? {timeline} : {}),...(transfer?{transfer}:{}),...readArrival(arrival,snapshot.world.nowMs)});
   return JSON.stringify(timeline ? file : {...file,version:1},null,2)+"\n";
 }
 

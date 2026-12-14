@@ -19,7 +19,8 @@ import { sceneConversation } from "./conversation-page.ts";
 import { createPowerPanel } from "./power-panel.ts";
 import { createDiscoveryView } from "./discovery-view.ts";
 
-export type MountObserver = (page:HTMLElement, heading:HTMLElement, memory:PlayerRuntime["playbackMemory"]) => {
+export type MountObserver = (page:HTMLElement, heading:HTMLElement, memory:PlayerRuntime["playbackMemory"],
+  setSceneAction:(label:string|undefined)=>void) => {
   update(view:Observation, active:boolean, replied:boolean,peer?:string):void;
   reset():void;
   destroy():void;
@@ -60,7 +61,11 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
   el("scene-stage").append(scene);
   const sheets=["town","diary","scrapbook","archive","settings"].map(id=>({id,node:pageMap.get(id)!}));
   el("page-host").append(...sheets.map(p=>p.node));
-  const observer=mountObserver?.(scene,el("scene-render-mode"),world.playbackMemory);
+  let drawnAction:string|undefined;
+  const observer=mountObserver?.(scene,el("scene-render-mode"),world.playbackMemory,label=>{
+    if(drawnAction===label)return;
+    drawnAction=label;updateHudAction();
+  });
   const experience=mountExperience?.(scene,()=>world.acquirePresentationHold("story"));
   const modeWatcher=new MutationObserver(()=>{
     if(!scene.hasAttribute("data-3d")){world.dropObservationWitness();experience?.dismiss();}
@@ -252,6 +257,12 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
   document.addEventListener("keydown",onEscape);
   const days=["日","一","二","三","四","五","六"];
   let visibleMode=world.transparent;
+  function updateHudAction(privateShot=!!view.town&&shotFor(view.town).private){
+    // Keep the last actually rendered caption until the next 3D frame.
+    // A world pulse must not label a visible outside approach as behind a door.
+    const shown=scene.hasAttribute("data-3d")?drawnAction:undefined;
+    setText(el("hud-action"),shown ?? (privateShot?"浴室门关着":view.people[0].activity));
+  }
   function refresh(){
     if(visibleMode!==world.transparent){visibleMode=world.transparent;reading.modeChanged();}
     view=world.observe();const date=new Date(view.time);
@@ -260,7 +271,7 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
     const journey=view.town?.journey;
     setText(el("hud-place"),journey?journey.labels[journey.leg]+" → "+journey.labels[journey.leg+1]:view.place);
     const privateShot=!!view.town&&shotFor(view.town).private;
-    setText(el("hud-action"),privateShot?"浴室门关着":view.people[0].activity);
+    updateHudAction(privateShot);
     const weather=el("weather"),forecast=view.weatherLabel;
     weather.hidden=!forecast;
     if(weather.dataset.forecast!==(forecast??"")){
