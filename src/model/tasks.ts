@@ -169,7 +169,7 @@ export function requestFor(config: ModelConfig, input: ModelInput): TaskRequest 
       (typeof data.episode==="object"&&!Array.isArray(data.episode)&&data.episode.promisedAt?
         ' promisedAt 是你本人确实答应报信的时间，不是来话里的猜测。你知道自己答应了什么，不必复述约定日期或原话。':'')+
       (typeof data.episode==="object"&&!Array.isArray(data.episode)&&data.episode.stage?
-        ' 只说这一次已经走到的那一步。个人资料里地点后面的活动此刻正在做，别说成也做完了。':'')+
+        ' 只说这一次已经走到的那一步。个人资料里地点后面的活动此刻正在做，别说成也做完了。用过一件东西不等于知道谁送的，没听说过来源就别认领或道谢。':'')+
       (typeof data.episode==="object"&&!Array.isArray(data.episode)&&data.episode.sameMoment?
         ' 对方在接着你上一句问。只接这次新问的那一点。比如问感受就说感受，不把经过再讲一遍。':'')+
       (typeof data.episode==="object"&&!Array.isArray(data.episode)&&"happened" in data.episode?

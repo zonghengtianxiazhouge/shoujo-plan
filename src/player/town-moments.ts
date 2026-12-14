@@ -28,13 +28,15 @@ export function* witnessed(story:StoryState,entries:HistoryEntry[],at:number,lin
     if(moment?.line)yield {moment,line:moment.line};
   }
 }
-function decode(engine:SimulationEngine,entries:HistoryEntry[],privateView=false):SceneBeat[]{
+function decode(engine:SimulationEngine,entries:HistoryEntry[],privateView=false,fromMe?:(id:string)=>boolean):SceneBeat[]{
   if(!entries.length)return [];
   const edition=townStats(engine).storyEdition;
   if(!edition)return [];
   const story=storyView(engine),result:SceneBeat[]=[];
   for(const {moment,line} of witnessed(story,entries,engine.nowMs,edition===2)){
-    if(moment.weight<(edition===2?2:1))continue;
+    // A small moment can matter to the player without becoming a public
+    // highlight, or a reason for the character to speak out of turn.
+    if(moment.weight<(edition===2?2:1)&&!(moment.action&&fromMe?.(moment.fact.id)))continue;
     const {fact:f,thread,paper,decision,phase,weight}=moment;
     const slip=privateView?(moment.note?sharedNote(interactionView(engine),moment):planned(story,moment)):undefined;
     result.push({at:f.at,tag:f.tag,thread,line,archive:archiveFactTitle(f,line)!,...(slip?{slip}:{}),
@@ -105,14 +107,14 @@ export function liveMoments(engine:SimulationEngine) {
   let time=engine.nowMs,revision=engine.historySize;
   let skips=engine.historyBetween(time,time,facts).length;
   let line:SceneBeat|undefined,expires=0;
-  return (view:Observation,visible:boolean,wall:number):LiveLine|undefined=>{
+  return (view:Observation,visible:boolean,wall:number,fromMe?:(id:string)=>boolean):LiveLine|undefined=>{
     let next:SceneBeat|undefined;
     const now=view.time;
     if(engine.historySize!==revision){
       const rows=engine.historyBetween(time,now,facts);
       if(visible){
         const recent=rows.slice(skips).filter(row=>now-row.atMs<=20*60000);
-        next=decode(engine,recent,true).sort((a,b)=>(a.weight??1)-(b.weight??1)).at(-1);
+        next=decode(engine,recent,true,fromMe).sort((a,b)=>(a.weight??1)-(b.weight??1)).at(-1);
       }
       skips=rows.filter(row=>row.atMs===now).length;
       revision=engine.historySize;

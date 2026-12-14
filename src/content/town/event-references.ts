@@ -105,6 +105,13 @@ export function recallingWords(words:string){
 export const guessed=(line:string)=>/我猜|电池|电源|门铃|停电|按铃|可能|估计|没准|说不定|兴许|会不会|也许|我押|我觉得/.test(line)&&
   !/你猜|先猜|猜猜|猜呢|猜对|谜底|答案|告诉我|怎么还会|谁按的|提醒我|记得吗|便签|纸条/.test(line);
 export function continuation(rows:Experience[],from:Experience,words:string){
+  // On an unfinished entry, “喝完了吗” follows its own resumption, not
+  // the newest drink in town. “当时” and “停下” still mean the earlier page.
+  if(from.phase==="stopped"&&from.action&&(namesResult(words)||/用上|用掉|散场/.test(words))&&
+    !/当时|那时候|停下|打断|中断/.test(words)){
+    const later=rows.find(r=>r.phase==="later"&&r.action===from.action&&r.earlier?.includes(from.fact.id));
+    if(later)return later;
+  }
   if(from.thread==="book"&&(aboutNow(words)||nextPage(words))&&!recallingWords(words)&&
     !/当时|那时候|那时|原来|当初|一开始|那天|以前|几点|时候买/.test(words)){
     let page=from;

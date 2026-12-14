@@ -7,6 +7,7 @@ import { bindMioSession } from "../src/app/mio-session.ts";
 import { readManualSave,writeManualSave } from "../src/storage/schemas.ts";
 import { at,latestTurn,moment,playUntil,suggestion,town } from "../tests/fixtures/lived-stories.ts";
 import { diaryPapers,publicBeats } from "../src/player/town-moments.ts";
+import { mioPlayer } from "../src/player/mio.ts";
 import { bookmarkPages } from "../tests/fixtures/bookmark.ts";
 import { aftertalkFixture } from "../tests/fixtures/aftertalk.ts";
 
@@ -210,4 +211,23 @@ for(const [seed,name] of [[19,"28 想和家里说说吗"],[20261206,"29 同一�
     if(day===27)await save(e,"32 元旦那天读的书");
   }
   s.close();
+}
+
+// A free choice, plus three points just before an actual use. The item
+// arrives via the same player control as a manual gift, never a purchase.
+{
+  const e=town.start(20261206,true),s=bindMioSession(e,town);
+  await s.advance(at(12,12,20)-e.nowMs);s.close();
+  await save(e,"33 周六中午（送什么由你）");
+  for(const [key,time,name] of [
+    ["movie-ticket",at(12,15,12),"34 电影还没散场"],
+    ["coffee",at(12,14,18),"35 刚才没喝完的那杯"],
+    ["raw-fresh",at(14,14,1),"36 厨房里又忙起来了"],
+  ] as const){
+    const game=town.restore(e.snapshot()),player=mioPlayer(game,town);
+    assert.ok(player.performPower({kind:"gift",key,quantity:1}).accepted);
+    await player.advance(time-game.nowMs);
+    await save(game,name);
+    player.close();
+  }
 }

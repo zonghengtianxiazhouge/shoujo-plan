@@ -20,7 +20,7 @@ function featured(l:Leaf){
   const pick=(fn:(i:Clipping)=>boolean)=>l.items.filter(fn).at(-1);
   // A revisit carries the actual conversation, not a narrator line. It
   // still deserves the cover ahead of a quiet errand on that same day.
-  return pick(i=>!!i.art)??pick(i=>!!i.note?.myLine)??pick(i=>!!i.paper&&typeof i.paper==="string")
+  return pick(i=>!!i.art)??pick(i=>!!i.note?.myLine)??pick(i=>!!i.paper&&typeof i.paper==="string")??pick(i=>!!i.gift)
     ??pick(i=>!i.quiet&&!!(i.line||i.revisit))??pick(i=>!!i.line)??l.items.at(-1)!;
 }
 
@@ -52,7 +52,15 @@ export function createScrapbook(world:PlayerRuntime,play:(item:Clipping)=>void,a
   marks.ontoggle=()=>openMarks.setAttribute("aria-expanded",String(marks.matches(":popover-open")));
   const cap=element("header");
   cap.append(element("h3","","说好的事"),button("收起",()=>marks.hidePopover()));
-  marks.append(cap,choices);index.append(subject,day,openMarks);
+  const pocket=element("section","scrap-marks scrap-pocket"),gifts=element("div");
+  pocket.id="scrap-gifts";pocket.popover="auto";pocket.setAttribute("aria-label","留给澪的");
+  const openGifts=button("留给澪的",()=>showGifts(),"scrap-gifts");
+  openGifts.setAttribute("aria-haspopup","true");openGifts.setAttribute("aria-controls",pocket.id);
+  pocket.ontoggle=()=>openGifts.setAttribute("aria-expanded",String(pocket.matches(":popover-open")));
+  const head=element("header");
+  head.append(element("h3","","留给澪的"),button("收起",()=>pocket.hidePopover()));
+  pocket.append(head,gifts);
+  marks.append(cap,choices);index.append(subject,day,openMarks,openGifts);
   picker.append(group);
   left.append(index,picker,visual,list,quick);
   const binding=element("div","scrap-binding");
@@ -64,7 +72,7 @@ export function createScrapbook(world:PlayerRuntime,play:(item:Clipping)=>void,a
   const count=element("span");
   count.setAttribute("aria-live","polite");
   heading.append(title,stamp);footer.append(prev,count,next);right.append(heading,body,footer);
-  spread.append(left,binding,right);node.append(spread,marks);
+  spread.append(left,binding,right);node.append(spread,marks,pocket);
   const blank=element("section","scrap-blank");
   blank.innerHTML=icon("memory");
   blank.append(element("h2","","我的手账"),element("p","","等澪遇到点什么，就从这里记起。"));
@@ -131,6 +139,36 @@ export function createScrapbook(world:PlayerRuntime,play:(item:Clipping)=>void,a
     }));
   }
 
+  // The player can look up a gift immediately. Only a witnessed use gets
+  // a link. A blank margin means nothing has been seen, not "still owns it".
+  function indexGifts(){
+    const parcels=world.parcels();
+    openGifts.hidden=!parcels.length;
+    const date=(at:number)=>new Date(at).toISOString().slice(0,10).replaceAll("-",".");
+    gifts.replaceChildren(...parcels.slice().reverse().map(({item,quantity,at,uses})=>{
+      const slip=element("section","scrap-parcel"),top=element("div");
+      const stamp=date(at)+"　"+timeLabel(at);
+      top.append(element("strong","",item+(quantity>1?" × "+quantity:"")),element("time","",stamp));
+      slip.append(top);
+      for(const use of uses){
+        const link=button("",()=>{pocket.hidePopover();choose(byKey.get(use.leaf),use.id);},"scrap-gift-link");
+        const when=date(use.at).slice(0,4)===stamp.slice(0,4)?dayLabel(use.at):date(use.at);
+        link.append(element("time","",when+" "+timeLabel(use.at)),element("span","",use.title+" ↗"));
+        slip.append(link);
+      }
+      return slip;
+    }));
+    if(parcels.length&&!parcels.some(p=>p.uses.length))gifts.append(element("p","","有了下文，再记在这里。"));
+  }
+  function showGifts(){
+    if(openGifts.hidden)return;
+    pocket.showPopover();pocket.scrollTop=0;
+  }
+  function openEntry(id:string){
+    const leaf=book?.find(l=>l.items.some(i=>i.id===id));
+    if(leaf)choose(leaf,id);
+  }
+
   function photo(l:Leaf,item:Clipping){
     if(item.revisit){
       visual.replaceChildren(conversationSticker(item.revisit));
@@ -166,6 +204,13 @@ export function createScrapbook(world:PlayerRuntime,play:(item:Clipping)=>void,a
       entry.append(when);
     }
     if(item.line)entry.append(element("p","scrap-line",item.line));
+    if(item.gift){
+      const {at,item:name}=item.gift,tag=element("figure","scrap-gift");
+      const label=element("figcaption","","我留给澪的");
+      label.append(element("time","",compact(new Date(at).toISOString().slice(0,10))+"　"+timeLabel(at)));
+      tag.append(label,element("strong","",name),element("span","","用上了"));
+      entry.append(tag);
+    }
     if(item.purchase){
       const {shop,item:name,paid}=item.purchase;
       const bill=element("figure","scrap-bill"),head=element("figcaption","",shop);
@@ -317,16 +362,17 @@ export function createScrapbook(world:PlayerRuntime,play:(item:Clipping)=>void,a
     if(next!==book){
       book=next;
       blank.hidden=!!book.length;spread.hidden=!book.length;
-      indexBook();indexMarks();draw();
+      indexBook();indexMarks();indexGifts();draw();
     }else if(current&&signature!==JSON.stringify([current,world.ended,hasDraft(),target]))draw();
     for(const b of body.querySelectorAll<HTMLButtonElement>(".scrap-ask"))b.disabled=world.busy||world.catchingUp;
   }
   function reset(){
     if(marks.matches(":popover-open"))marks.hidePopover();
+    if(pocket.matches(":popover-open"))pocket.hidePopover();
     current=book=undefined;mode="subject";key=signature=target="";sequence=[];
     indexed.clear();byKey.clear();
-    for(const el of [choices,list,visual,quick,group,title,stamp,count,body])el.replaceChildren();
+    for(const el of [choices,gifts,list,visual,quick,group,title,stamp,count,body])el.replaceChildren();
     spread.hidden=blank.hidden=true;
   }
-  return {node,refresh,reset};
+  return {node,refresh,reset,showGifts,openEntry};
 }

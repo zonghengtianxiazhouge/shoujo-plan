@@ -51,7 +51,10 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
       reading.reset();conversation.reset();power.reset();scrapbook.reset();
     }refresh();
   });
-  const power=createPowerPanel(world,refresh);root.append(power.node);
+  const power=createPowerPanel(world,refresh,()=>{
+    navigate("scrapbook",true);
+    if(active==="scrapbook")scrapbook.showGifts();
+  });root.append(power.node);
   const pageMap=new Map([...reading.pages,{id:"scrapbook",node:scrapbook.node},{id:"settings",node:settings.node}].map(p=>[p.id,p.node]));
   const scene=pageMap.get("observe")!;
   el("scene-stage").append(scene);
@@ -95,7 +98,10 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
     album.play(item,fromBook,ask);
   }
   still.onclick=()=>{
-    if(illustration&&illustration.point===eventAtHand?.id&&!episode.hidden&&!still.hidden&&active==="observe")play(illustration,false);
+    const item=illustration;
+    if(!item||item.point!==eventAtHand?.id||episode.hidden||still.hidden||active!=="observe")return;
+    if(item.art)play(item,false);
+    else if(item.gift){navigate("scrapbook",true);scrapbook.openEntry(item.id);}
   };
   function askAbout(point:{id:string;line:string}){
     if(active==="scrapbook"){
@@ -300,9 +306,10 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
     setText(caption,line?.line??"");
     eventAtHand=line?.point?{id:line.point,line:line.line}:undefined;
     ask.hidden=!eventAtHand||conversation.pointing||world.busy;
-    illustration=eventAtHand&&!ask.hidden?world.scrapbook().flatMap(p=>p.items).find(i=>i.point===eventAtHand?.id&&i.art):undefined;
-    still.hidden=!illustration?.art;
+    illustration=eventAtHand&&!ask.hidden?world.scrapbook().flatMap(p=>p.items).find(i=>i.point===eventAtHand?.id&&(i.art||i.gift)):undefined;
+    still.hidden=!illustration;
     if(illustration?.art)setText(still,playLabel(illustration.art));
+    else if(illustration?.gift)setText(still,"你留下的"+illustration.gift.item+" ↗");
     detail.show(conversation.paper??line?.paper);
     const run=view.town?.action;
     observer?.update(view,!world.catchingUp&&!experience?.active()&&!album.active(),replyAt!==undefined && !!run && run.segmentStart<=replyAt && replyAt<=view.time,line?.peer);

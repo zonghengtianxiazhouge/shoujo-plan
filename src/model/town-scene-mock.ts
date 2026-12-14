@@ -154,14 +154,15 @@ export function localSceneVoice(data:ModelInput["data"]){
   if(happened===null)return speaks("唔，那次我记不清了。");
   // A repeated question can change the phrasing, never the meal's state.
   // Choose from the current evidence first, before generic de-duplication.
-  const mealStatus=(answer:string,again:string)=>speaks(last?.reply===answer?again:answer);
-  if(afterCooking)return mealStatus("嗯，"+afterCooking.own+"那时是 "+afterCooking.when+"。",
+  const statusAnswer=(answer:string,again:string)=>speaks(last?.reply===answer?again:answer);
+  if(afterCooking)return statusAnswer("嗯，"+afterCooking.own+"那时是 "+afterCooking.when+"。",
     "嗯，那顿是 "+afterCooking.when+" 吃完的。");
   if(happened){
     const where=happened.where==="澪的公寓"?"家":happened.where;
     const place=where?"在"+where:"";
     const begin=/开始|几点去|几点到/.test(input)?"几点开始的我没记。":"";
     const end=stage==="stopped"?"停下来的":activity==="画画"?"放下的笔":activity==="读小说"?"合上的书":
+      activity==="去看电影"?"散的场":activity==="在咖啡厅坐坐"?"喝完的":
       activity==="做饭"?"关的火":activity?.includes("买")?"结的账":activity?.startsWith("喝")?"喝完的":activity?.startsWith("吃")?"吃完的":"忙完的";
     const when=daysAgo===0?"今天 "+happened.when.slice(-5):daysAgo===1?"昨天 "+happened.when.slice(-5):happened.when;
     if(/在哪|哪儿|什么地方/.test(input)&&!/几点|几号|哪天|哪一天|什么时候|什么时间/.test(input)&&place)return speaks(place+"。");
@@ -193,13 +194,34 @@ export function localSceneVoice(data:ModelInput["data"]){
   }
   if(askingMealStatus(input)){
     if(activity==="做饭"&&daysAgo===0&&Array.isArray(data.profile)&&data.profile[10]==="吃自己做的饭")
-      return mealStatus("正吃着呢。还没吃完。","还没吃完呀。让我慢慢吃嘛。");
+      return statusAnswer("正吃着呢。还没吃完。","还没吃完呀。让我慢慢吃嘛。");
     if(activity==="吃自己做的饭"&&["tried","done","back","later"].includes(stage??""))
-      return mealStatus("我吃完了自己做的饭。","嗯，自己做的那顿，我已经吃完了。");
+      return statusAnswer("我吃完了自己做的饭。","嗯，自己做的那顿，我已经吃完了。");
   }
   if(activity==="做饭"&&paper?.myLine&&["tried","done","back","later"].includes(stage??"")&&
     (/后来|然后|买的菜|食材/.test(input)||reportBack&&askingBack(input)))
     return speaks("开火啦。……你写的「"+paper.yourWords+"」，下面那行我也补上了。");
+  // Only use what she experienced. The tag inside the player's book is
+  // neither a message to her nor evidence that she knows who left it.
+  if(activity&&stage&&!/她|同学|莉奈|千夏|诗织|下次|明天|打算|如果/.test(input)){
+    const finished=["tried","done","back","later"].includes(stage);
+    const paused=stage==="stopped";
+    if((finished||paused)&&/谁.{0,5}[送给留]|[送给留].{0,5}谁|知道.{0,6}我.{0,3}[送给留]/.test(input)&&
+       /电影|咖啡厅|做饭|牛奶|布丁|便当/.test(activity)&&!earlier?.includes("买"))
+      return statusAnswer("谁留的呀？这个我还真不知道。","我不知道是谁。你知道吗？");
+    if(activity==="去看电影"&&/看完|看了|散场|用上|怎么样了|后来|去了吗/.test(input)){
+      if(paused)return statusAnswer("没看完呢。中途就停了。","那回没看到最后。");
+      if(finished)return statusAnswer("看完啦，一直看到散场。","嗯，看到最后了。");
+    }
+    if((activity==="在咖啡厅坐坐"||activity==="喝草莓牛奶")&&/喝完|喝了|后来|那杯|那盒/.test(input)){
+      if(paused)return statusAnswer("还没喝完呢。喝到一半就放下了。","那回没把它喝完。");
+      if(finished)return statusAnswer(stage==="later"?"嗯。上回没喝完，这回慢慢喝完啦。":"嗯，喝完了。","喝完啦，一口也没剩。");
+    }
+    if(activity==="做饭"&&/用上|用掉|做完|做好|煮好|煮完|开火|关火/.test(input)){
+      if(paused)return statusAnswer("还没做好呢。做到一半停了。","那顿没做完。");
+      if(finished)return statusAnswer(own.includes("新鲜食材")?"做好啦。那份新鲜食材，我拿来做饭了。":"嗯，饭做好了。","做好了，已经关火啦。");
+    }
+  }
   if(/不是让你|没让你/.test(input)&&/诗织/.test(input)&&activity==="读小说")
     return speaks("噢。那我有点好奇了，你会挑哪段给她看？");
   if(paper&&!paper.myLine&&/便签|纸条|续|写的|写了|补了|留的/.test(input))

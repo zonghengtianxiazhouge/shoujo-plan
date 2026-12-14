@@ -1,4 +1,5 @@
 import type { SimulationEngine } from "../core/engine.ts";
+import { COMMIT } from "../divine/protocol.ts";
 import { DAY_MS } from "../core/clock.ts";
 import { interactionView, WORK } from "../interaction/state.ts";
 import { storyView } from "../story/runtime.ts";
@@ -10,6 +11,7 @@ import { reference, type Arrangement, type Experience } from "../content/town/ex
 import { noteWords, sharedNote, type Slip } from "../content/town/notebook.ts";
 import type { Paper } from "../content/town/moments.ts";
 import { witnessed } from "./town-moments.ts";
+import { keepsakes, type Keepsake, type Parcel } from "./scrapbook-gifts.ts";
 
 // A player's book, never a timeline export or material for a model. Only
 // completed, explicitly linked conversations belong alongside an event.
@@ -20,7 +22,7 @@ export type Illustration = "after-school"|"in-class"|"book-bought"|"book-wait"|"
 export type Clipping = {
   id:string; at:number; title:string; line:string; site?:string; place?:string;
   paper?:Paper|Arrangement; note?:Slip; art?:Illustration;
-  revisit?:"mio"|"player"; purchase?:CounterSlip;
+  revisit?:"mio"|"player"; purchase?:CounterSlip; gift?:Keepsake;
   previousPurchase?:{at:number;paid:number;leaf:string;id:string};
   past?:{leaf:string; id?:string; at:number; text:string; speaker:"你"|"当时"};
   conversations:Recollection[]; point?:string; quiet:boolean;
@@ -87,7 +89,7 @@ function heading(r:Experience,line:string){
   return line.replace(/[。！]$/,"");
 }
 const dayOf=(at:number)=>new Date(at).toISOString().slice(0,10);
-const facts=new Set(["story.fact"]);
+const facts=new Set(["story.fact",COMMIT]);
 // Illustrate the observed act, never the topic, intention, time slot or
 // current location. An unillustrated receipt still gets an ordinary page.
 function illustration(r:Experience,item:Clipping,previous:(id:string)=>Clipping|undefined):Illustration|undefined{
@@ -118,7 +120,7 @@ export function bookmark(book:Leaf[]){
   let best=-Infinity,pick:Leaf|undefined;
   for(const leaf of book)for(const item of leaf.items){
     const age=(end-item.at)/DAY_MS;
-    const value=(item.quiet?0:item.note?.myLine||item.art?5:item.conversations.length||item.past?.speaker==="你"?4:
+    const value=(item.quiet?0:item.note?.myLine||item.art?5:item.gift||item.conversations.length||item.past?.speaker==="你"?4:
       item.note||item.paper?3:2)-age*4;
     if(value>=best){pick=leaf;best=value;}
   }
@@ -134,6 +136,11 @@ function join(from:Placed|undefined,to:Placed){
   add(from.leaf.after,to);add(to.leaf.before,from);
 }
 export function scrapbook(engine:SimulationEngine):Leaf[]{
+  return collect(engine,[]);
+}
+// The player's own gifts sit in a separate pocket. They never stand in
+// for a witnessed experience, even on a day when she hasn't used one.
+function collect(engine:SimulationEngine,parcels:Parcel[]):Leaf[]{
   const edition=townStats(engine).storyEdition;
   if(!edition)return [];
   const linked=edition===2,story=storyView(engine),state=interactionView(engine);
@@ -148,12 +155,18 @@ export function scrapbook(engine:SimulationEngine):Leaf[]{
   }
   const entries=engine.historyBetween(state.since,engine.nowMs,facts);
   const history=engine.historyBetween.bind(engine);
+  const fromMe=linked?keepsakes(history,entries,engine.nowMs,parcels):undefined;
   const lastReceipt=new Map<string,Experience>();
   for(const {moment:r,line} of witnessed(story,entries,engine.nowMs,linked)){
     const f=r.fact,leaf=page(subjectOf(r),f.at);
     const item:Clipping={id:f.id,at:f.at,title:heading(r,line),line,conversations:[],quiet:linked&&r.weight<2};
     const here={leaf,item};
     if(linked)item.point=f.id;
+    const gift=fromMe?.(r);
+    if(gift){
+      item.gift={at:gift.at,item:gift.item};item.quiet=false;
+      gift.uses.push({leaf:leaf.key,id:item.id,at:item.at,title:item.line});
+    }
     const slip=linked&&counterSlip(history,r);
     if(slip&&r.action){
       item.purchase=slip;
@@ -278,12 +291,16 @@ export function promises(book:Leaf[]){
 // A reader belongs to one loaded engine. No cache lookup by fact number,
 // which a different game or another save branch can legitimately reuse.
 export function scrapbookReader(engine:SimulationEngine){
-  let size=-1,book:Leaf[]=[];
-  return ()=>{
+  let size=-1,book:Leaf[]=[],parcels:Parcel[]=[];
+  function read(){
     const delta=engine.historySize-size;
     if(!delta)return book;
-    if(size===-1||delta>64||engine.historyTail(delta).some(e=>e.id==="story.fact"||e.id===WORK))book=scrapbook(engine);
+    if(size===-1||delta>64||engine.historyTail(delta).some(e=>e.id==="story.fact"||e.id===WORK||e.id===COMMIT)){
+      parcels=[];book=collect(engine,parcels);
+    }
     size=engine.historySize;
     return book;
-  };
+  }
+  read.parcels=()=>{read();return parcels;};
+  return read;
 }
