@@ -303,6 +303,41 @@ test("家中写作业：隔页交替长停顿，托腮在前半页，舒展在�
   }
 });
 
+test("书桌按实际节拍落笔和挥手，停顿时仍向前走；考试和图书馆不挥手",()=>{
+  let waves=0;
+  for(const [base,place] of [["write","room"],["write","classroom"],["write","library"],["draw","room"]] as const){
+    const venue=setting(place,"desk",[base]);
+    for(let round=0;round<12;round++){
+      const beats=compose(clips,[base],"desk",round,0,venue);
+      for(const b of beats){
+        const meta=clips[b.clip]!, length=b.end-b.start;
+        const at=(seconds:number)=>sample(clips,beats,b.start+seconds);
+        if(b.clip==="write__gesture"){
+          assert.equal(place,"room");
+          assert.ok(length>3.95&&length<4.46);
+          assert.deepEqual(at(length/2).ink,b.ink);
+          waves++;
+        }
+        if(meta.strokes||b.clip==="write__gesture"){
+          // The first 70% contains the live strokes. Stretch reading, never these.
+          const fraction=at(.7*meta.seconds).seconds/meta.seconds;
+          assert.ok(fraction>.64&&fraction<.74,b.clip+" "+fraction);
+        }
+        if(!b.reading)continue;
+        const [start,end]=b.reading;
+        let prev=0;
+        for(const t of [start-.2,start,(start+end)/2,end,end+.2,length-.001]){
+          const local=at(t).seconds;
+          assert.ok(local>prev&&local<meta.seconds,b.clip+" "+local);
+          prev=local;
+        }
+        assert.ok(meta.seconds-prev<.002);
+      }
+    }
+  }
+  assert.ok(waves>0);
+});
+
 test("困时更容易伏桌打盹；不连续两轮睡，不在考试、讨论或直背椅上套用沙发动作",()=>{
   const count=(tired:boolean)=>{
     let naps=0;
@@ -324,6 +359,26 @@ test("困时更容易伏桌打盹；不连续两轮睡，不在考试、讨论�
     const s=shotFor(moment(a,"classroom"));
     const poses=compose(clips,s.sequence,a,0);
     assert.ok(!poses.some(b=>clips[b.clip]!.sofaOnly||clips[b.clip]!.classroomOnly));
+  }
+});
+
+test("进食和喝水：嘴型跟餐具到达和离开的时点，不在端详、分餐或暂停时张嘴",()=>{
+  const meal=/^(eat|pudding|drink|drink_sit|drink_milk|sip)($|__)/;
+  for(const [id,c] of Object.entries(clips)){
+    const touches=meal.test(id)&&!/__(pause|check|portion|roll)$/.test(id);
+    assert.equal(!!c.mouthContact,touches,id);
+    if(!c.mouthContact)continue;
+    assert.deepEqual(c.mouthContact.map(([,value])=>value),[0,1,1,0]);
+    let last=0;
+    for(const [phase] of c.mouthContact){
+      assert.ok(phase>last&&phase<1,id);
+      last=phase;
+    }
+  }
+  // Measured contact intervals from the hand/prop tracks, in milliseconds.
+  for(const [id,from,to] of [["sip",1606,3289],["drink__wipe",2646,4237],["eat__admire",4742,5325]] as const){
+    const c=clips[id]!;
+    assert.deepEqual(c.mouthContact!.slice(1,3).map(([t])=>Math.round(t*c.seconds*1000)),[from,to]);
   }
 });
 

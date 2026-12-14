@@ -150,6 +150,11 @@ export class Mio {
     const side=meta.lookAcross ? .65*curve(meta.lookAcross,fraction)*(1-reply) + gaze*.4 :
       .11*sin(time*(book?1.43:.51))+gaze*.4+.08*glance*free;
     const phrase=smooth(fraction/.08)*smooth((.94-fraction)/.08);
+    // The cup, straw or spoon follows the retimed hands, not a fixed fraction
+    // of the clip. Original (unretimed) previews use the authored fractions.
+    const lips=meta.mouthContact?curve(meta.mouthContact,fraction):
+      bite?smooth((fraction-.36)/.056)*smooth((.50-fraction)/.06):
+      drink?smooth((fraction-.30)/.07)*smooth((.70-fraction)/.08):0;
     const voice=asleep?0:Math.max(reply,talk?.68*phrase:0);
     const pulse=voice*(.23+.18*sin(time*18)+.04*sin(time*43));
     for (const face of this.faces) {
@@ -164,8 +169,6 @@ export class Mio {
       set("Surprise",.68*moods.Surprise+.46*moods.Calm*reply*smooth((1.05-replyAge)/.54));
       set("Smile",.74*moods.Smile+moods.Calm*(.53*reply*smooth((replyAge-.75)/.7)+(clip==="music"?.23:0)));
 
-      const lips=bite?smooth((fraction-.36)/.056)*smooth((.50-fraction)/.06):
-        drink?smooth((fraction-.30)/.07)*smooth((.70-fraction)/.08):0;
       set("MouthA",pulse*(1-lips)+(bite?.66*lips:0));
       set("MouthU",drink?lips:0);
       set(sin(time*9)>0?"MouthI":"MouthO",voice*(1-lips)*Math.abs(sin(time*9))*.28);

@@ -12,6 +12,12 @@ for(const a of gltf.animations){
   const end=Math.max(...a.samplers.map(s=>gltf.accessors[s.input].max[0]));
   assert(Math.abs(end-clips[a.name].seconds)<.0001,a.name+" 时长不符");
 }
+const joints=new Set(gltf.skins[0].joints.map(i=>gltf.nodes[i].name));
+for(const side of ["L","R"])for(const name of ["palm.thenar","forearm.press","arc.carpus.in","forearm.sleeve.out",
+  "upper_arm.cap.in","shin.patella.out","hair.cascade","bow.wing","pleat.front","knit.side"])
+  assert.ok(joints.has(name+"."+side),"精绑缺骨："+name+"."+side);
+assert.equal(clips.stand__heart.seconds,3.5);
+assert.equal(clips.write__gesture.seconds,4.125);
 const face=gltf.meshes[gltf.nodes.find(n=>n.name==="Mio_Face").mesh];
 const names=face.extras.targetNames;
 assert.deepEqual([...names].sort(),["BlinkL","BlinkR","LookLeft","LookRight","LookUp","LookDown",
