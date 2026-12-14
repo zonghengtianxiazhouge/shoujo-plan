@@ -553,13 +553,15 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
     get presentationHold(){return presentation.reason;},
     sceneLine(view:ReturnType<typeof observeWorld>,visible:boolean){
       if(!formal||suspendedAt!==undefined||offlineTarget!==undefined||view.time!==current.nowMs)return;
-      return live(view,visible,monotonic(),id=>readBook.parcels().some(g=>g.uses.some(u=>u.id===id)));
+      return live(view,visible,monotonic(),id=>readBook.parcels().some(g=>g.uses.some(u=>u.id===id))||
+        readBook.opportunities().some(o=>o.steps.some(step=>step.id===id)));
     },
     diaryPapers(date:string){
       return formal?diaryPapers(current,Date.parse(date+"T00:00:00Z")):[];
     },
     scrapbook(){return formal?readBook():[];},
     parcels(){return formal?readBook.parcels():[];},
+    opportunities(){return formal?readBook.opportunities():[];},
     // Read the public prop of this witnessed fact once, when opening the scene.
     // The current HUD might instead be showing the player's private pencil note.
     witnessedPaper(factId:string) {

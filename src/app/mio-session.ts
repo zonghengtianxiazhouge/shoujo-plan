@@ -18,8 +18,7 @@ import type { Job } from "../interaction/types.ts";
 import { interactionMock } from "../model/interaction-mock.ts";
 import { townInteractionMock, townProgramDiary } from "../model/town-mock.ts";
 import { exactLabIntent, mockWishPlanner } from "../model/wish-mock.ts";
-import { exactTownIntent, supportActions, supportPlan } from "../content/town/interventions.ts";
-import type { Support } from "../content/town/interventions.ts";
+import { exactTownIntent, supportIdea, supportPlan } from "../content/town/interventions.ts";
 import type { WishFrame } from "../divine/wish-contract.ts";
 import { canonical } from "../divine/protocol.ts";
 import { flashSettings, mockSettings } from "../model/tasks.ts";
@@ -130,7 +129,7 @@ export function bindMioSession(engine: SimulationEngine, { config, options, brid
     const exact = town ? exactTownIntent : exactLabIntent;
     const offline: WishModel = town ? { async respond({ prompt }) {
       const frame = JSON.parse(prompt) as WishFrame;
-      const idea = Object.keys(supportActions).find(id=>supportActions[id as Support].label===frame.wish.trim()) as Support|undefined;
+      const idea = supportIdea(frame.wish);
       const plan = exact(frame.wish) ?? (idea ? supportPlan(idea,engine.nowMs,"wish-"+engine.historySize) : undefined);
       if (!plan) return { text:'{"kind":"impossible"}' };
       const result = frame.phase === "verify" ? {kind: frame.candidate && canonical(frame.candidate)===canonical(plan) ? "match" : "mismatch"} :

@@ -11,7 +11,7 @@ import { reference, type Arrangement, type Experience } from "../content/town/ex
 import { noteWords, sharedNote, type Slip } from "../content/town/notebook.ts";
 import type { Paper } from "../content/town/moments.ts";
 import { witnessed } from "./town-moments.ts";
-import { keepsakes, type Keepsake, type Parcel } from "./scrapbook-gifts.ts";
+import { keepsakes, opportunities, type Keepsake, type Parcel, type Opportunity } from "./scrapbook-gifts.ts";
 
 // A player's book, never a timeline export or material for a model. Only
 // completed, explicitly linked conversations belong alongside an event.
@@ -22,7 +22,7 @@ export type Illustration = "after-school"|"in-class"|"book-bought"|"book-wait"|"
 export type Clipping = {
   id:string; at:number; title:string; line:string; site?:string; place?:string;
   paper?:Paper|Arrangement; note?:Slip; art?:Illustration;
-  revisit?:"mio"|"player"; purchase?:CounterSlip; gift?:Keepsake;
+  revisit?:"mio"|"player"; purchase?:CounterSlip; gift?:Keepsake; opportunityAt?:number;
   previousPurchase?:{at:number;paid:number;leaf:string;id:string};
   past?:{leaf:string; id?:string; at:number; text:string; speaker:"你"|"当时"};
   conversations:Recollection[]; point?:string; quiet:boolean;
@@ -120,7 +120,7 @@ export function bookmark(book:Leaf[]){
   let best=-Infinity,pick:Leaf|undefined;
   for(const leaf of book)for(const item of leaf.items){
     const age=(end-item.at)/DAY_MS;
-    const value=(item.quiet?0:item.note?.myLine||item.art?5:item.gift||item.conversations.length||item.past?.speaker==="你"?4:
+    const value=(item.quiet?0:item.note?.myLine||item.art?5:item.gift||item.opportunityAt!==undefined||item.conversations.length||item.past?.speaker==="你"?4:
       item.note||item.paper?3:2)-age*4;
     if(value>=best){pick=leaf;best=value;}
   }
@@ -136,11 +136,11 @@ function join(from:Placed|undefined,to:Placed){
   add(from.leaf.after,to);add(to.leaf.before,from);
 }
 export function scrapbook(engine:SimulationEngine):Leaf[]{
-  return collect(engine,[]);
+  return collect(engine,[],[]);
 }
 // The player's own gifts sit in a separate pocket. They never stand in
 // for a witnessed experience, even on a day when she hasn't used one.
-function collect(engine:SimulationEngine,parcels:Parcel[]):Leaf[]{
+function collect(engine:SimulationEngine,parcels:Parcel[],offers:Opportunity[]):Leaf[]{
   const edition=townStats(engine).storyEdition;
   if(!edition)return [];
   const linked=edition===2,story=storyView(engine),state=interactionView(engine);
@@ -156,6 +156,8 @@ function collect(engine:SimulationEngine,parcels:Parcel[]):Leaf[]{
   const entries=engine.historyBetween(state.since,engine.nowMs,facts);
   const history=engine.historyBetween.bind(engine);
   const fromMe=linked?keepsakes(history,entries,engine.nowMs,parcels):undefined;
+  const offered=linked&&entries.some(e=>e.id===COMMIT)?opportunities(engine,story,offers):undefined;
+  const completed=new Map<string,Parcel|Opportunity>();
   const lastReceipt=new Map<string,Experience>();
   for(const {moment:r,line} of witnessed(story,entries,engine.nowMs,linked)){
     const f=r.fact,leaf=page(subjectOf(r),f.at);
@@ -163,9 +165,25 @@ function collect(engine:SimulationEngine,parcels:Parcel[]):Leaf[]{
     const here={leaf,item};
     if(linked)item.point=f.id;
     const gift=fromMe?.(r);
-    if(gift){
-      item.gift={at:gift.at,item:gift.item};item.quiet=false;
-      gift.uses.push({leaf:leaf.key,id:item.id,at:item.at,title:item.line});
+    const chance=offered?.(r);
+    const step={leaf:leaf.key,id:item.id,at:item.at,title:item.line};
+    if(gift||chance){
+      item.quiet=false;
+      if(chance){item.opportunityAt=chance.at;chance.steps.push(step);}
+      if(gift){
+        item.gift={at:gift.at,item:gift.item};gift.uses.push(step);
+        completed.set(item.id,gift);
+      }else if(chance&&r.phase==="done")completed.set(item.id,chance);
+    }else if(completed.size&&r.earlier){
+      // A later lesson she practised on her own is not another lesson
+      // the player gave her. Only follow an explicit link one step out.
+      const sources=new Set<Parcel|Opportunity>();
+      for(const id of r.earlier){
+        const source=completed.get(id);
+        if(source)sources.add(source);
+      }
+      const [only]=sources;
+      if(only&&sources.size===1)(only.later??=[]).push(step);
     }
     const slip=linked&&counterSlip(history,r);
     if(slip&&r.action){
@@ -291,16 +309,17 @@ export function promises(book:Leaf[]){
 // A reader belongs to one loaded engine. No cache lookup by fact number,
 // which a different game or another save branch can legitimately reuse.
 export function scrapbookReader(engine:SimulationEngine){
-  let size=-1,book:Leaf[]=[],parcels:Parcel[]=[];
+  let size=-1,book:Leaf[]=[],parcels:Parcel[]=[],offers:Opportunity[]=[];
   function read(){
     const delta=engine.historySize-size;
     if(!delta)return book;
     if(size===-1||delta>64||engine.historyTail(delta).some(e=>e.id==="story.fact"||e.id===WORK||e.id===COMMIT)){
-      parcels=[];book=collect(engine,parcels);
+      parcels=[];offers=[];book=collect(engine,parcels,offers);
     }
     size=engine.historySize;
     return book;
   }
   read.parcels=()=>{read();return parcels;};
+  read.opportunities=()=>{read();return offers;};
   return read;
 }

@@ -101,7 +101,7 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
     const item=illustration;
     if(!item||item.point!==eventAtHand?.id||episode.hidden||still.hidden||active!=="observe")return;
     if(item.art)play(item,false);
-    else if(item.gift){navigate("scrapbook",true);scrapbook.openEntry(item.id);}
+    else if(item.gift||item.opportunityAt!==undefined){navigate("scrapbook",true);scrapbook.openEntry(item.id);}
   };
   function askAbout(point:{id:string;line:string}){
     if(active==="scrapbook"){
@@ -306,10 +306,11 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
     setText(caption,line?.line??"");
     eventAtHand=line?.point?{id:line.point,line:line.line}:undefined;
     ask.hidden=!eventAtHand||conversation.pointing||world.busy;
-    illustration=eventAtHand&&!ask.hidden?world.scrapbook().flatMap(p=>p.items).find(i=>i.point===eventAtHand?.id&&(i.art||i.gift)):undefined;
+    illustration=eventAtHand&&!ask.hidden?world.scrapbook().flatMap(p=>p.items).find(i=>i.point===eventAtHand?.id&&(i.art||i.gift||i.opportunityAt!==undefined)):undefined;
     still.hidden=!illustration;
     if(illustration?.art)setText(still,playLabel(illustration.art));
     else if(illustration?.gift)setText(still,"你留下的"+illustration.gift.item+" ↗");
+    else if(illustration?.opportunityAt!==undefined)setText(still,"你留的机会 ↗");
     detail.show(conversation.paper??line?.paper);
     const run=view.town?.action;
     observer?.update(view,!world.catchingUp&&!experience?.active()&&!album.active(),replyAt!==undefined && !!run && run.segmentStart<=replyAt && replyAt<=view.time,line?.peer);

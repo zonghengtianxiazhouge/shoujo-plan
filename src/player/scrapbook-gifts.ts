@@ -1,17 +1,48 @@
 import type { Json } from "../core/json.ts";
 import type { SimulationContext } from "../core/registry.ts";
+import type { SimulationEngine } from "../core/engine.ts";
 import type { HistoryEntry } from "../core/world.ts";
 import { COMMIT } from "../divine/protocol.ts";
+import { divineView } from "../divine/runtime.ts";
+import type { StoryState } from "../story/types.ts";
+import { factById } from "../content/town/event-flow.ts";
+import { labelFor } from "../content/town/event-language.ts";
 import { economy } from "../content/town/stock.ts";
 import type { Experience } from "../content/town/experiences.ts";
 
 // A keepsake for the player. Nothing here becomes a character's observation,
 // a payment, an acknowledgement or a forecast of what she will do.
 export type Keepsake={at:number;item:string};
-export type Parcel=Keepsake&{quantity:number;uses:{id:string;at:number;title:string;leaf:string}[]};
+type Step={id:string;at:number;title:string;leaf:string};
+export type Parcel=Keepsake&{quantity:number;uses:Step[];later?:Step[]};
+export type Opportunity={at:number;title:string;steps:Step[];later?:Step[]};
 type History=SimulationContext["historyBetween"];
 const movements=new Set(["life.resource",COMMIT]),actions=new Set(["life.action"]);
 const object=(x:Json|undefined):x is Record<string,Json>=>!!x&&typeof x==="object"&&!Array.isArray(x);
+
+// A wish can open several doors. Don't show the plan: wait until an
+// observed decision identifies the invitation. A revised time belongs
+// under that same decision, not a second "offer" from the player.
+export function opportunities(engine:SimulationEngine,story:StoryState,offers:Opportunity[]){
+  const {receipts,recipes}=divineView(engine);
+  const issued=new Map<string,number>(),known=new Map<string,Opportunity>();
+  for(const receipt of Object.values(receipts))for(const chain of receipt.chains){
+    if(Object.hasOwn(recipes,chain+"@1")&&receipt.at<(issued.get(chain)??Infinity))issued.set(chain,receipt.at);
+  }
+  return (r:Experience)=>{
+    if(!r.decision||!r.action)return;
+    const decision=factById(story,r.decision);
+    if(!decision?.chain||decision.kind!=="accept"&&decision.kind!=="decline")return;
+    const at=issued.get(decision.chain);
+    if(at===undefined||at>decision.at)return;
+    let offer=known.get(r.decision);
+    if(!offer){
+      offer={at,title:labelFor(r.action),steps:[]};
+      known.set(r.decision,offer);offers.push(offer);
+    }
+    return offer;
+  };
+}
 
 function offered(e:HistoryEntry|undefined){
   const p=e?.payload;

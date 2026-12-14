@@ -162,7 +162,7 @@ export function localSceneVoice(data:ModelInput["data"]){
     const place=where?"在"+where:"";
     const begin=/开始|几点去|几点到/.test(input)?"几点开始的我没记。":"";
     const end=stage==="stopped"?"停下来的":activity==="画画"?"放下的笔":activity==="读小说"?"合上的书":
-      activity==="去看电影"?"散的场":activity==="在咖啡厅坐坐"?"喝完的":
+      activity==="去看电影"?"散的场":activity==="在咖啡厅坐坐"?"喝完的":activity==="给家里打电话"?"挂的电话":
       activity==="做饭"?"关的火":activity?.includes("买")?"结的账":activity?.startsWith("喝")?"喝完的":activity?.startsWith("吃")?"吃完的":"忙完的";
     const when=daysAgo===0?"今天 "+happened.when.slice(-5):daysAgo===1?"昨天 "+happened.when.slice(-5):happened.when;
     if(/在哪|哪儿|什么地方/.test(input)&&!/几点|几号|哪天|哪一天|什么时候|什么时间/.test(input)&&place)return speaks(place+"。");
@@ -297,6 +297,18 @@ export function localSceneVoice(data:ModelInput["data"]){
   if(own===claims["exam-notice"])return speaks("老师通知要测验了。还好，没说是今天。");
   if(own===claims["budget-plan"])return speaks(ourIdea?"你说先算饭钱，我真去算了。哪几顿自己做会省一点，我也标了。":"我把下周的伙食开支比了一下，有几顿自己做划算。");
   if(own===claims["budget-tight"])return speaks(cameToTalk?"我拿着钱算了两遍。要顾着吃饭，想买的东西就得再等等。":"这几天吃饭的钱有点紧。有一顿没怎么好好吃。");
+  // She can describe her own choice and the call, never its origin in the
+  // player's pocket. Finishing a call alone doesn't imply a transfer.
+  if(activity==="给家里打电话"&&/电话|打了|打过|打没|打完|家里|后来|结果|怎么样了|饭钱|伙食费/.test(input)){
+    if(own===claims["family-help"])return statusAnswer("嗯，打过啦。跟家里说了说，这回又给我转了点伙食费。",
+      "打了呀。饭钱的事说过了，钱也收到了。");
+    if(stage==="passed")return statusAnswer("我还没想好要不要打。……这回先算啦。","那通电话？这次没定下来。");
+    if(stage==="agreed"&&date)return statusAnswer("还没呢。我把时间空出来了，想跟家里说说。",
+      "嗯，打算打。还没跟家里说呢。");
+    if(stage==="missed")return statusAnswer("本来想打的，结果没腾出时间。","那回没打成。");
+    if(stage==="stopped")return statusAnswer("打了，没说完就挂了。","那回电话没打完。");
+    if(stage==="done")return statusAnswer("嗯，跟家里通过电话了。","打过了呀。");
+  }
   if(stage==="missed"&&activity==="理一理下周的饭钱")return speaks("说好要算的，最后连账本都没翻开。还没算。");
   if(stage==="passed"&&activity==="一起交换读书笔记")return speaks("这回没约成。想给她看的那段，我先留着。");
   if(stage==="done"&&activity==="一起交换读书笔记"&&own.includes("两回笔记"))return speaks(own);
