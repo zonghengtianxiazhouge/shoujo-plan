@@ -6,7 +6,7 @@ import { heardDialogue } from "../../interaction/recent-dialogue.ts";
 import { shareTopic } from "../../interaction/relationship.ts";
 import { lifeActor, storyLifeCommand } from "../../life/runtime.ts";
 import { weekEnvelope } from "./stock.ts";
-import { askForReceipt, comparing, paymentAt, paymentQuestion, purchaseFor, receiptMatches } from "./payment.ts";
+import { askForReceipt, comparing, paymentAt, paymentDay, paymentQuestion, purchaseFor, receiptMatches } from "./payment.ts";
 import { factById } from "./event-flow.ts";
 import { activityAt, activityQuestion } from "./event-occasion.ts";
 import { askingBack, continuation, current, focus, guessed, mealDiner, occasion, previousTurn, recallingWords, recentMeal } from "./event-references.ts";
@@ -213,7 +213,11 @@ export const townScenes:NonNullable<InteractionOptions["scenes"]>={
       // A topic offered for understanding isn't proof that the requested
       // occurrence exists. Don't file an unanswered date on an older page.
       const prior=previousTurn(state,t);
-      const query=!paymentQuestion(t,prior)&&!recallingWords(heardDialogue(t,ctx.nowMs))&&activityQuestion(t,state,prior);
+      const payment=paymentQuestion(t,prior);
+      const on=payment?paymentDay(payment,t.at):undefined;
+      if(payment&&on!==undefined&&on!==Math.floor(hit.fact.at/DAY_MS)&&
+        !paymentAt(ctx.historyBetween,rows,hit,payment,t.at,false,false))return;
+      const query=!payment&&!recallingWords(heardDialogue(t,ctx.nowMs))&&activityQuestion(t,state,prior);
       if(query&&!activityAt(ctx.historyBetween,rows,hit,query,t.at))return;
     }
     if(hit)return {fact:hit.fact.id};
