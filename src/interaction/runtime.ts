@@ -9,6 +9,7 @@ import { createStoryRegistry, restoreStoryWorld, startStoryWorld, STORY } from "
 import type { StoryOptions } from "../story/runtime.ts";
 import type { StoryState } from "../story/types.ts";
 import { begin, prepare, wakeTurn } from "./conversation.ts";
+import { voiceTopic } from "./voice-book.ts";
 import { calendar, closeDay, initiative, recordClaims, startCalendar } from "./daily.ts";
 import { BEGIN, CALENDAR, INIT, interactionView, PREPARE, STATE, stateOf, storeState, WAKE, WORK } from "./state.ts";
 import { emptyState } from "./types.ts";
@@ -17,7 +18,7 @@ import { changeWork } from "./work.ts";
 import { assertInteractionRestore, migrateInteractionSnapshot } from "./restore.ts";
 import { remember } from "./memory.ts";
 import { validateOptions } from "./config.ts";
-import { initialDependency, settleCompletedSupport } from "./relationship.ts";
+import { initialDependency, settleCompletedSupport, shareTopic } from "./relationship.ts";
 import { experimentalAppraisal } from "./appraisal.ts";
 import { rSeriesContextEdition } from "./recent-dialogue.ts";
 import { dossierEdition } from "./actor-dossier.ts";
@@ -75,10 +76,13 @@ export function createInteractionRegistry(life: LifeConfig, stories: StoryOption
       const s = stateOf(ctx);
       if (!s.timeline) return;
       // Offer once on an ordinary activity boundary, not on each clock tick.
-      // Delivery uses the existing contact path and never displaces a pending invitation.
-      if(solo&&!s.intents[actor]){
+      // Delivery uses the existing contact path. A pending request to confide
+      // holds its place even when several hours are advanced in a single step.
+      const pending=s.intents[actor];
+      if(solo&&(!pending||pending.topic===shareTopic||pending.topic===voiceTopic&&pending.at<ctx.nowMs)){
         const intent=initiative(life,config,ctx,s,actor,true);
         if(intent)s.intents[actor]=intent;
+        else if(s.intents[actor]?.topic===voiceTopic)delete s.intents[actor];
         else if(!completed.length)return;
       }else if(!completed.length)return;
       const impact = Math.abs((change.after.mood.immediate.ease ?? 0) - (change.before.mood.immediate.ease ?? 0));

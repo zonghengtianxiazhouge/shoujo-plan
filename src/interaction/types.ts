@@ -27,7 +27,7 @@ export type SceneLink = { fact:string; idea?:string };
 export type Receipt = { scene?:SceneLink; scope?: SpeechScope; appraisal?: EnhancedAppraisal | SubjectiveAppraisal; social?:SocialHearing; at: number; meanings: Meaning[]; disposition: string; moodChange: number; trustChange: number;
   dependencyChange?: number; chain: string | null };
 export type Turn = { id: string; actor: string; at: number; input: string | null; choice: Choice | null;
-  encounter?:Encounter; reaction?:Reaction;
+  encounter?:Encounter; reaction?:Reaction; hand?:import("./voice-scenes.ts").Hand;
   opening?:string; pointedAt?:string;
   hearing?:HearingFrame;
   intentDelivery?:IntentDelivery;

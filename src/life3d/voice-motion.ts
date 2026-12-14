@@ -28,10 +28,13 @@ export class VoiceMotion {
     this.changed.length=this.hidden.length=0;
   }
   apply(move:Gesture,age:number,props:readonly Object3D[]){
-    const hands=move==="heart"||move==="wave";
+    const throwHand=move==="rock"||move==="paper"||move==="scissors";
+    const hands=move==="heart"||move==="wave"||throwHand;
     const weight=ease(age/.42)*ease((4.25-age)/.48);
     if(!weight)return;
-    const ms=move==="heart"?Math.min(3500,age*850):hands?age*980:1400;
+    // Hold the left hand still for the reveal. Fingers bend in their own
+    // local axes over the existing take, never on the shared skeleton at rest.
+    const ms=throwHand?Math.min(1550,age*1400):move==="heart"?Math.min(3500,age*850):hands?age*980:1400;
     for(const track of this.tracks[move==="heart"?"heart":"wave"]){
       const {bone,pose,keys}=track;
       if(!hands&&bone.name!=="head"&&bone.name!=="neck")continue;
@@ -42,6 +45,20 @@ export class VoiceMotion {
       read(this.a,keys,i);
       if(i+5<keys.length)this.a.slerp(read(this.b,keys,i+5),Math.max(0,(ms-keys[i]!)/(keys[i+5]!-keys[i]!)));
       bone.quaternion.slerp(this.a,weight);
+      if(throwHand&&bone.name.endsWith("L")){
+        const finger=/^(index|middle|ring|little|thumb)0([123])L$/.exec(bone.name);
+        if(!finger)continue;
+        const part=finger[1],segment=Number(finger[2]);
+        const curl=move==="rock"||move==="scissors"&&(part==="little"||part==="ring");
+        const closeBy=weight*ease((age-.44)/.47);
+        if(part==="thumb"){
+          if(move!=="paper")bone.rotateX(.5*closeBy);
+        }else if(curl)bone.rotateX((segment===1?.94:segment===2?1.35:1.02)*closeBy);
+        else{
+          bone.rotateX(-.12*closeBy);
+          if(move==="scissors"&&segment===1)bone.rotateZ((part==="index"?.21:-.18)*closeBy);
+        }
+      }
     }
     if(hands&&weight>.12)for(const mesh of props){
       if(mesh.visible&&(move==="heart"&&mesh.name==="prop_pen"||mesh.name==="prop_novel")){

@@ -6,13 +6,16 @@ import { element, setText, timeLabel, dateLabel } from "./reading-elements.ts";
 import { icon } from "./icons.ts";
 import { quotedNote } from "../content/town/notebook.ts";
 import type { Gesture } from "../interaction/voice-book.ts";
+import { drawing, makeKeepsakes } from "./voice-keepsakes.ts";
 
 const actionLines:Record<Gesture,string>={
   look:"澪抬起头，往四周看了看。",wave:"澪抬起手，轻轻挥了挥。",
-  nod:"澪点了点头。",shake:"澪摇了摇头。",heart:"澪弯起手指，比了个心。"
+  nod:"澪点了点头。",shake:"澪摇了摇头。",heart:"澪弯起手指，比了个心。",
+  rock:"澪出了石头。",paper:"澪出了布。",scissors:"澪出了剪刀。"
 };
 
 type Turns=ReturnType<NonNullable<PlayerRuntime["game"]>["journal"]>["conversation"];
+const happening=(t:Turns[number])=>t.result??(t.motion?actionLines[t.motion.gesture]:"");
 type Message={id:string;owner:string;at:number;speaker:"player"|"mio"|"status";text:string;delivery:string;retry:boolean};
 const noteTitle="给下次留张便签";
 const requestNote=(line:string)=>noteTitle+"「"+line+"」";
@@ -37,13 +40,14 @@ export function sceneConversation(world:PlayerRuntime,scene:HTMLElement,footer:H
   answers.setAttribute("role","group");answers.setAttribute("aria-label","回答澪");
   bubble.append(pose,answers);
   let trialId="",dismissed="",replay:Turns[number]|undefined,described=false;
-  for(const [label,words] of [["挥手","你挥手了。"],["点头","你点头了。"],["摇头","你摇头了。"],["没看清","我没看清。"]] as const){
+  function option(label:string,words:string){
     const button=element("button","voice-answer",label);button.type="button";
     button.onclick=()=>{
       if(trialId&&trialId===world.game?.currentTrial()?.id)void sendLine(words,true);
     };
-    answers.append(button);
+    return button;
   }
+  const guesses=[option("挥手","你挥手了。"),option("点头","你点头了。"),option("摇头","你摇头了。"),option("没看清","我没看清。")];
   const again=element("button","voice-again","再看一次");
   again.type="button";
   again.onclick=()=>{
@@ -52,7 +56,7 @@ export function sceneConversation(world:PlayerRuntime,scene:HTMLElement,footer:H
   };
   const describe=element("button","voice-caption","动作描述");
   describe.type="button";describe.onclick=()=>{described=!described;redraw();};
-  answers.append(again,describe);
+  answers.hidden=true;
   const log=element("dialog","scene-talk-log");log.id="conversation-log";log.dataset.noSwipe="";log.setAttribute("aria-labelledby","conversation-title");
   log.innerHTML=`<header><h2 id="conversation-title">交流记录</h2><button type="button" id="conversation-close" class="ui-button" autofocus>关闭</button></header>
     <div id="talk-scroll" tabindex="0" role="region" aria-label="消息列表"><p id="talk-empty" class="muted">还没有交流记录。</p>
@@ -115,6 +119,7 @@ export function sceneConversation(world:PlayerRuntime,scene:HTMLElement,footer:H
   let paper:ReturnType<PlayerRuntime["replySlip"]>;
   function showBubble(speaker:"你"|"澪",text:string,id?:string){
     bubbleSpeaker=speaker;bubbleText=text;
+    bubble.querySelector(".voice-sketch")?.remove();
     pose.hidden=answers.hidden=true;trialId="";described=false;
     bubble.removeAttribute("data-silent");
     lastReply=id?world.notePoint({turn:id}):undefined;
@@ -125,9 +130,15 @@ export function sceneConversation(world:PlayerRuntime,scene:HTMLElement,footer:H
     bubble.dataset.speaker=speaker==="你"?"player":"mio";
   }
   const nodes=new Map<string,HTMLElement>();
+  const keepsakes=makeKeepsakes(log,world,scroll,id=>{
+    const node=nodes.get(id+"-reply")??nodes.get(id+"-input");
+    if(!node)return;
+    node.tabIndex=-1;node.focus({preventScroll:true});node.scrollIntoView({block:"center"});
+  });
   const modelTraces=new Map<string,ReturnType<typeof createTurnModelDiagnostics>>();
   let traceVersion=-1, activeTrace:ModelDiagnostics|undefined, unsubscribeTrace:()=>void=()=>{};
   function purgeTrace(){
+    keepsakes.reset();
     for(const view of modelTraces.values()){view.update([]);view.node.remove();}
     modelTraces.clear();traceVersion=-1;
   }
@@ -155,12 +166,13 @@ export function sceneConversation(world:PlayerRuntime,scene:HTMLElement,footer:H
     const nextTraceVersion=trace?.enabled?trace.version:-1;
     const locked=disabled();if(!log.open||turns===rendered&&disabledLast===locked&&traceVersion===nextTraceVersion)return;
     traceVersion=nextTraceVersion;
+    keepsakes.render(turns);
     const attempts=trace?.enabled?trace.entries().reverse():[];
     const tracedOwners=new Set<string>();
     rendered=turns;disabledLast=locked;const pinned=atBottom(),top=scroll.scrollTop,rows:Message[]=[];
     for(const t of turns){
-      const movement=t.motion?actionLines[t.motion.gesture]:"";
-      if(t.input!==null||t.retry&&!t.reply||t.motion?.silent)rows.push({id:t.id+"-input",owner:t.id,at:t.at,speaker:t.input!==null?"player":"status",text:t.input??"",delivery:t.motion?.silent?movement:t.delivery,retry:t.retry});
+      const movement=happening(t);
+      if(t.input!==null||t.retry&&!t.reply||t.motion?.silent||t.shownAt!==undefined&&!t.reply)rows.push({id:t.id+"-input",owner:t.id,at:t.at,speaker:t.input!==null?"player":"status",text:t.input??"",delivery:movement&&!t.reply?[movement,t.retry?t.delivery:""].filter(Boolean).join(" "):t.delivery,retry:t.retry});
       if(t.reply)rows.push({id:t.id+"-reply",owner:t.id,at:t.reply.at,speaker:"mio",text:t.reply.text,delivery:movement,retry:false});
     }
     rows.sort((a,b)=>a.at-b.at);empty.hidden=!!rows.length;
@@ -261,14 +273,14 @@ export function sceneConversation(world:PlayerRuntime,scene:HTMLElement,footer:H
       const ids=new Set<string>(),inputs=new Set<string>();
       for(const t of turns){
         if(t.input!==null){inputs.add(t.id);if(previous&&!quiet&&!inputIds.has(t.id)&&(!freshInput||t.at>=freshInput.at))freshInput=t;}
-        const at=t.reply?.at??t.motion?.at;
-        if(at!==undefined){ids.add(t.id);if(previous&&!quiet&&!known.has(t.id)&&at>=(fresh?.reply?.at??fresh?.motion?.at??0))fresh=t;}
+        const at=t.reply?.at??t.motion?.at??t.shownAt;
+        if(at!==undefined){ids.add(t.id);if(previous&&!quiet&&!known.has(t.id)&&at>=(fresh?.reply?.at??fresh?.motion?.at??fresh?.shownAt??0))fresh=t;}
       }
       previous=turns;known=ids;inputIds=inputs;
     }
     if(active&&!log.open&&freshInput?.input)showBubble("你",freshInput.input);
     if(fresh){
-      const movement=fresh.motion?actionLines[fresh.motion.gesture]:"";
+      const movement=happening(fresh);
       const body=fresh.reply?.text??movement;
       if(log.open){if(!atBottom())jump.hidden=false;}
       else{
@@ -276,6 +288,7 @@ export function sceneConversation(world:PlayerRuntime,scene:HTMLElement,footer:H
           showBubble("澪",body,fresh.reply?fresh.id:undefined);
           bubble.toggleAttribute("data-silent",!fresh.reply);
           if(fresh.reply&&movement&&!fresh.until){pose.hidden=false;setText(pose,movement);}
+          if(fresh.drawing){bubble.append(drawing(fresh.drawing));bubbleUntil=performance.now()+18000;}
         }
         setUnread(true);
       }
@@ -284,13 +297,20 @@ export function sceneConversation(world:PlayerRuntime,scene:HTMLElement,footer:H
     const current=active&&!log.open&&!quiet?world.game!.currentTrial():undefined;
     const retryMove=replay&&replay.id===current?.id?replay:undefined;
     replay=undefined;
-    if(current?.motion&&current.reply&&current.id!==dismissed){
-      if(trialId!==current.id||!bubbleText)showBubble("澪",current.reply.text,current.id);
+    if(current?.reply&&(current.motion||current.invitation)&&current.id!==dismissed){
+      const play=current.invitation;
+      if(trialId!==current.id||!bubbleText){
+        showBubble("澪",current.reply.text,current.id);
+        answers.dataset.game=play?.game||"sight";
+        answers.setAttribute("aria-label",play?.title??"回答澪");
+        if(play)answers.replaceChildren(...play.options.map(o=>option(o.label,o.words)));
+        else answers.replaceChildren(...guesses,again,describe);
+      }
       trialId=current.id;answers.hidden=false;bubbleUntil=0;
       const visual=scene.hasAttribute("data-3d")&&!!scene.querySelector("#life-canvas[data-life-ready]");
       again.hidden=describe.hidden=!visual;
-      pose.hidden=visual&&!described;
-      setText(pose,pose.hidden?"":actionLines[current.motion.gesture]);
+      pose.hidden=play?!current.result:visual&&!described;
+      setText(pose,pose.hidden?"":happening(current));
       setText(describe,described?"收起描述":"动作描述");
       for(const b of answers.querySelectorAll("button"))b.disabled=sending||disabled();
     }else if(trialId){trialId="";answers.hidden=true;dismiss();}

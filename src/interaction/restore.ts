@@ -21,6 +21,7 @@ import { playerChoice } from "./conversation.ts";
 import type { Frame, InteractionState, InteractionOptions, Job } from "./types.ts";
 import { allowedRefs } from "./work.ts";
 import { encounter, encounterNote, parseReaction, voiceTopic, voiceView } from "./voice-book.ts";
+import { hands, throwNote } from "./voice-scenes.ts";
 import { evidence, validProfile } from "./context.ts";
 import { confideTopic, dependencyEvent, initialDependency, isListeningReply, legacyChatTopic, shareTopic, supportedAction } from "./relationship.ts";
 import { assertStoryFrames } from "./story-planner.ts";
@@ -78,12 +79,18 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
   const planResults=new Map<string,{at:number;actor:Json;result:Json}>();
   const inputs = new Map<string, {at: number; payload: ReturnType<typeof row>}>();
   const encounters = new Map<string,{at:number;setting:Json}>();
+  const throws = new Map<string,{at:number;hand:Json}>();
   for (const h of snapshot.journal) if (h.kind === "behavior" && h.id === BEGIN) {
     const payload = row(h.payload,"id actor input choice pointedAt","交流原话");
     const id = identifier(payload.id);
     if (!inputs.has(id)) inputs.set(id,{at:h.atMs,payload});
   }
   for (const [cursor,h] of snapshot.journal.entries()) if (h.kind === "note") {
+    if(h.id===throwNote){
+      const data=row(h.payload,"owner hand","猜拳"),owner=identifier(data.owner);
+      check(!throws.has(owner)&&data.hand,"重复或空白的出拳");
+      throws.set(owner,{at:h.atMs,hand:data.hand!});
+    }
     if(h.id===encounterNote){
       const data=row(h.payload,"owner setting","声音场景"), id=identifier(data.owner);
       check(!encounters.has(id)&&data.setting,"重复或空白的声音场景");
@@ -253,10 +260,21 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
         check(Object.hasOwn(book!.actions,stage.action)&&time(stage.start)<=job!.created,"错误的动作环境");
         integer(stage.serial,"活动编号");
       }
-      check(sameJson(t.encounter,encounter(book!,s,t,stage,job!.created)),"没有对应的试探或明确回答");
+      const modern=t.encounter.v===2;
+      if(modern){
+        const through=integer(t.encounter.through,"当时可知的记忆",0,s.memories[t.actor]!.length);
+        const last=s.memories[t.actor]![through-1];
+        check(!last||last.at<=job!.created,"不能想起未来");
+      }
+      check(sameJson(t.encounter,encounter(book!,s,t,stage,job!.created,modern?story:undefined,t.encounter.through)),"没有对应的试探或明确回答");
       if(t.reaction)parseReaction(t.reaction,voiceView(book!,s,t,job!.created).prompt.menu,t.reply?.text);
       encounters.delete(id);
     }else check(!t.reaction,"没有当时的动作选择");
+    if(t.reaction?.offer==="duel"){
+      const draw=throws.get(id);
+      check(t.hand&&hands.includes(t.hand)&&t.hand===draw?.hand&&draw.at===t.reply?.at,"出拳与记录不符");
+      throws.delete(id);
+    }else check(t.hand===undefined,"没有邀请就不能出拳");
     check(!t.intentDelivery || config.rSeriesIntents,"旧规则集不能载入新版约定");
     check(id === t.id && t.at >= s.since, "交流编号或起点");
     if(t.opening!==undefined)check(t.input===null&&t.topic===shareTopic&&
@@ -413,6 +431,7 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
   }
   check(!dependencyNotes.size,"依赖结算日志缺少对应回执");
   check(!encounters.size,"声音场景缺少本人交流");
+  check(!throws.size,"出拳缺少相应邀请");
   check(!hearingBindings.size,"存在没有本人交流的理解菜单");
   for (const [id,p] of Object.entries(s.pages)) {
     actor(p.actor); integer(p.day,"日记日期");

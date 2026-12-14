@@ -36,6 +36,7 @@ import { programAnswer,programMenu } from "./program-voice.ts";
 import { actorKeepsTopic } from "./private-dialogue.ts";
 import { planSkipNote,selectablePlanOptions,settleLocalPlan } from "../r3/local-plan.ts";
 import { parseReaction, stageFor, voiceView } from "./voice-book.ts";
+import { hands, throwNote } from "./voice-scenes.ts";
 import { lifeActor } from "../life/runtime.ts";
 
 export const initiativeSkipNote="r-series.initiative-skipped";
@@ -99,7 +100,9 @@ export function packet(s: InteractionState, config: InteractionOptions, j: Job, 
   const frame = t.frame!;
   const card = config.cards?.[t.actor];
   const history = config.rSeriesContext && recentDialogue(s,t.id,j.created,config.rSeriesContext.recentTurns);
-  const visible = config.actorClaimView ? speakerFrame(s,config,frame,t.actor,j.created,engine,Boolean(history),t.encounter?t.id:undefined) : frame;
+  const book=t.encounter&&config.voiceBook&&voiceView(config.voiceBook,s,t,j.created).prompt;
+  const visible = config.actorClaimView ? speakerFrame(s,config,frame,t.actor,j.created,engine,Boolean(history),
+    t.encounter?t.id:undefined,!!book?.life&&!!book.menu) : frame;
   // Derive tone from the original freeze; the projected relationship vocabulary
   // does not alter trust or the expression clause available at the time.
   const profile = card ? dialogueProfile(card,frame.profile) : [...frame.profile];
@@ -107,7 +110,8 @@ export function packet(s: InteractionState, config: InteractionOptions, j: Job, 
   const read=t.receipt?.appraisal;
   const reaction=read?.rules===subjectiveAppraisal ? subjectiveCue(read) : read && (config.rSeriesAppraisals && read.dimensions.conflicting && read.dimensions.pressure>0
     ? "听出了一点关心，也不喜欢被替自己决定。" : appraisalCue(read));
-  const input = history && t.receipt?.scope === "outside" ? { input:null, outside:true } :
+  const input = book?.life?.readback ? {input:heardDialogue(t,j.created)} :
+    history && t.receipt?.scope === "outside" ? { input:null, outside:true } :
     speechInput(t.input, !history && (t.choice || t.receipt?.chain) ? undefined : t.receipt?.scope);
   const view = history ? (() => {
     const ids = new Set([t.id,...history.exchanges.map(e => e.turnId)]);
@@ -130,7 +134,9 @@ export function packet(s: InteractionState, config: InteractionOptions, j: Job, 
     programMenu(s,t,{...j,refs:view.evidence.map(e=>e.ref)},story):undefined;
   const scene=engine&&config.scenes?.view(engine.attribute.bind(engine),t,j.created,view.evidence,
     "recent" in view?view.recent:undefined,engine.historyBetween.bind(engine));
-  const book=t.encounter&&config.voiceBook&&voiceView(config.voiceBook,s,t,j.created).prompt;
+  // Only an explicitly scoped town scene uses the old two-pair buffer.
+  // Don't hand a port a second, stale copy of a withdrawn private exchange.
+  if(book?.life&&book.menu&&"recent" in view)view.recent=[];
   return { task, data: compileExpression(config,t,{ ...view,
     ...(book?{voiceBook:book}:{}),
     ...scene,
@@ -234,8 +240,14 @@ function applyResult(life: LifeConfig, config: InteractionOptions, ctx: Simulati
       if(!book||!t.encounter||book.actor!==t.actor)throw Error("本轮没有声音认知上下文");
       const {reaction,...spoken}=raw;
       const choice=parseReaction(reaction!,voiceView(book,s,t,j.created).prompt.menu,spoken.text);
-      if(choice.move&&!sameJson(t.encounter.stage,stageFor(book,lifeActor(ctx,t.actor)))){j.status="expired";return;}
+      if((choice.move||choice.offer||choice.show)&&!sameJson(t.encounter.stage,stageFor(book,lifeActor(ctx,t.actor)))){j.status="expired";return;}
       t.reaction=choice;
+      if(choice.offer==="duel"){
+        // Commit before the player can answer. Hidden from both prompt and UI
+        // until an unambiguous response is received in the same activity.
+        t.hand=hands[Math.floor(ctx.random()*hands.length)]!;
+        ctx.note(throwNote,{owner:t.id,hand:t.hand});
+      }
       raw=spoken;
     }
     if (raw && typeof raw === "object" && !Array.isArray(raw) && Object.hasOwn(raw,"silence")) {
@@ -372,7 +384,7 @@ export function changeWork(life: LifeConfig, config: InteractionOptions, ctx: Si
     const reason = o.error as Job["error"];
     if (!reason || !(["invalid","unavailable","timeout","interrupted"].includes(reason) ||
         config.rSeriesIntents && ["semantic_conflict","semantic_unknown","intention_infeasible","intention_unwilling","intention_stale","intention_limit","intention_budget","intention_storage"].includes(reason) ||
-        reason === "context_insufficient" && (config.rSeriesContext && j.task === "express" ||
+        reason === "context_insufficient" && ((config.rSeriesContext||config.voiceBook&&s.turns[j.owner]?.encounter?.v===2) && j.task === "express" ||
           config.personaDossiers && (j.task === "daily"||j.task==="reflection"||j.task==="planning")))) throw new Error("无效失败类别");
     j.status = "failed"; j.error = reason;
   } else if (o.op === "result") {

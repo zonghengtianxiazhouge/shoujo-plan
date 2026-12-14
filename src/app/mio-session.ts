@@ -68,7 +68,7 @@ export function bindMioSession(engine: SimulationEngine, { config, options, brid
     runner?.cancelGeneration();runner=undefined;dayRunner?.cancelGeneration();
     ordinaryPort = port;
     ordinaryRedactor = port?redact:undefined;
-    historyRoute = port&&options.rSeriesContext ? history : undefined;
+    historyRoute = port&&(options.rSeriesContext||options.voiceBook) ? history : undefined;
     onlineStory = story;
   }
   function worker(scope: WorkScope, concurrency = 2, localDiary = false) {
@@ -93,7 +93,8 @@ export function bindMioSession(engine: SimulationEngine, { config, options, brid
     // isolated persona fixture carries its full dossier even in program mode.
     const defaults = port ? { ...flashSettings, timeoutMs: 45_000 } :
       trial&&localDiary ? {...mockSettings,inputBudget:64_000} : mockSettings;
-    return new InteractionRunner(engine, options, { defaults, tasks: { story: onlineStory ? {maxOutput:1536} : mockSettings },
+    return new InteractionRunner(engine, options, { defaults, tasks: { story: onlineStory ? {maxOutput:1536} : mockSettings,
+      ...(options.voiceBook?{express:{inputBudget:64_000}}:{}) },
       ...(port&&historyRoute?{historyRoute}:{}) },
       { mock: fixture, deepseek: port ?? fixture }, concurrency, tracedScope);
   }
@@ -141,7 +142,7 @@ export function bindMioSession(engine: SimulationEngine, { config, options, brid
       bridge.memories, exact, bridge.relations);
   }
   let wishes = planner(), externalWish=false;
-  return { config, engine, ordinary, useHistoryCapacity:Boolean(options.rSeriesContext), localIntentionOnly:Boolean(options.rSeriesIntents),
+  return { config, engine, ordinary, useHistoryCapacity:Boolean(options.rSeriesContext||options.voiceBook), localIntentionOnly:Boolean(options.rSeriesIntents),
     drain: () => work().run(),
     idle, pendingDay,
     cancelGeneration() {

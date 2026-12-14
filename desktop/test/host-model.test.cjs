@@ -43,6 +43,22 @@ test('authorized history stays bounded text, with a final current user entry',()
     assert.throws(()=>prepare(completion({...byProtocol.responses,input:[user,...tail]},{protocol:'responses'})));
   }
 });
+test('official voice cache boundaries are bounded text, never tools, remote stores or an alternate host',()=>{
+  const marked=text=>[{type:'input_text',text,prompt_cache_breakpoint:{mode:'explicit'}}];
+  const dev={role:'developer',content:marked('角色')}, old={role:'user',content:marked('原话')};
+  const answer={role:'assistant',content:'回答'}, current={role:'user',content:'现在'};
+  const target={protocol:'responses',baseURL:'https://api.openai.com/v1'};
+  const payload={model:'gpt-6.2-sol',input:[dev,old,answer,current],store:false,max_output_tokens:2048,
+    prompt_cache_options:{mode:'explicit'},reasoning:{effort:'medium'}};
+  assert.deepEqual(JSON.parse(prepare(completion(payload,target)).init.body),payload);
+  assert.throws(()=>prepare(completion(payload,{...target,baseURL:'https://relay.example/v1'})));
+  for(const override of [{store:true},{model:'other'},{instructions:'a'},{tools:[]},
+    {prompt_cache_options:{mode:'explicit',ttl:'12h'}},{input:[dev,dev,current]},{input:[dev,old]},
+    {input:[dev,old,old,old,current]},{input:[dev,old,{...answer,content:marked('a')},current]},
+    {input:[dev,{...old,content:[{...marked('a')[0],type:'input_image'}]},current]},
+    {input:[dev,{...old,content:[{...marked('a')[0],extra:'b'}]},current]}])
+    assert.throws(()=>prepare(completion({...payload,...override},target)));
+});
 test('only exact provider+protocol sessions are approved; reset drops them',async()=>{
   const prompts=[],requests=[];
   const host=createModelHost({consent:async(base,p)=>{prompts.push([base,p]);return true;},

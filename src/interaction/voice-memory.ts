@@ -1,0 +1,258 @@
+import { DAY_MS } from "../core/clock.ts";
+import { MINUTE } from "../life/types.ts";
+import type { StoryState } from "../story/types.ts";
+import { heardDialogue } from "./recent-dialogue.ts";
+import type { InteractionState, Turn } from "./types.ts";
+import type { Stage, VoiceBook } from "./voice-book.ts";
+import { gestureNames, pickLine, motifNames, trialOf, type Motif, type Offer } from "./voice-scenes.ts";
+import { sharesSubject, tasteSubject } from "./voice-recall.ts";
+import { voiceWindowMs } from "./voice-window.ts";
+
+export type Sky="starts"|"stops"|"bright";
+export type SkyMemory={promise:string;observation:string;at:number;expected:Sky;seen:Sky};
+export const skyWord:Record<Sky,string>={starts:"下起了雨",stops:"雨停了",bright:"天放晴了"};
+export type Occasion={why:"sight"|"return"|"visit"|"picture"|"weather"|"play"|"hello"|"draw"|"revisit";from:string};
+export type Sketch={from:string;motif:Motif;completed:string;at:number};
+export type Memento={kind:Offer|"weather"|"words"|"reply"|"firstHeard"|"sight"|"taste"|"later"|"picture";from:string;at:number;text:string;
+  quote?:string;subject?:string;old?:true;chosen?:true;first?:true};
+export type LifeWords={
+  sky:Record<Sky,RegExp>; retractSky:RegExp; sketch:string;busy:readonly string[];
+  preference:RegExp; dislike:RegExp; cancel:RegExp; quiet:RegExp; resume:RegExp;
+  care:RegExp; press:RegExp; boundary:RegExp; askToLook:RegExp; ownBoundary:RegExp;
+  play:RegExp; next:RegExp; sign:RegExp;
+  forget:RegExp; recall:RegExp; activityCue:Readonly<Record<string,RegExp>>;
+  tastes:Readonly<Record<string,RegExp>>;
+  memory:Record<Memento["kind"],RegExp>;
+};
+const atOf=(t:Turn)=>t.reply?.at??t.silence?.at;
+export const dayOf=(at:number)=>Math.floor(at/DAY_MS);
+export const stamp=(at:number)=>new Date(at).toISOString().slice(0,16).replace("T"," ");
+export function lastWhere<T>(rows:T[],match:(row:T)=>boolean){
+  for(let i=rows.length-1;i>=0;i--)if(match(rows[i]!))return rows[i]!;
+}
+const personal=(t:Turn)=>!!t.encounter&&!!t.input&&!t.choice&&!t.pointedAt&&!t.receipt?.chain&&!t.receipt?.scene&&
+  (t.receipt?.scope==="personal"||typeof t.receipt?.scope==="object"&&!t.receipt.scope.past?.length);
+
+// "Leave me alone for now" also covers the ordinary town's daily chat,
+// not just invitations. It does not suspend world events, mail or powers.
+export function quietRequested(book:VoiceBook,turns:Turn[],at:number){
+  const w=book.life;
+  const latest=lastWhere(turns,t=>{
+    if(t.actor!==book.actor||!personal(t))return false;
+    const line=heardDialogue(t,at);
+    return w.quiet.test(line)||w.resume.test(line);
+  });
+  return latest!==undefined&&w.quiet.test(heardDialogue(latest,at));
+}
+
+// The actor's ordered receipts disambiguate two effects at the same paused
+// instant. Neither the player's intent nor the technical weather operation is
+// an observation. Read just the visible transition of a witnessed fact.
+export function seenSince(book:VoiceBook,s:InteractionState,prior:Turn[],story:StoryState,at:number,through:number):SkyMemory|undefined{
+  const words=book.life, list=s.memories[book.actor]!;
+  let expected:Sky|undefined, source:Turn|undefined;
+  for(let i=prior.length-1;i>=0;i--){
+    const p=prior[i]!;
+    if(!p.receipt||!personal(p))continue;
+    if(at-p.receipt.at>DAY_MS)break;
+    const line=heardDialogue(p,at);
+    if(words.retractSky.test(line))return;
+    expected=(Object.keys(words.sky) as Sky[]).find(k=>words.sky[k].test(line));
+    if(expected){source=p;break;}
+  }
+  if(!source||!expected||prior.some(p=>p.encounter?.sky?.promise===source!.id))return;
+  const cursor=list.findIndex(m=>m.source==="heard"&&m.original===source!.id);
+  if(cursor<0||cursor>=through)return;
+  const own=story.observations.filter(o=>o.observer===book.actor);
+  for(let i=cursor+1;i<through;i++){
+    const m=list[i]!;
+    if(m.at>at||m.at-source.receipt!.at>60*MINUTE)break;
+    if(m.source!=="claim")continue;
+    const o=own[Number(m.original.slice(2))];
+    if(o?.channel!=="witnessed"||o.tag!=="divine-weather"||o.at!==m.at)continue;
+    const f=story.facts.find(f=>f.id===o.fact);
+    if(f?.kind!=="intervention"||f.tag!==o.tag||f.at!==o.at||!f.data||typeof f.data!=="object"||Array.isArray(f.data))continue;
+    const seen=f.data.sky;
+    if(seen==="starts"||seen==="stops"||seen==="bright")
+      return {promise:source.id,observation:o.id,at:o.at,expected,seen};
+  }
+}
+export const skyLine=(sky:SkyMemory)=>"那头先说"+({starts:"会让天下雨",stops:"会让雨停下来",bright:"能让天放晴"})[sky.expected]+
+  "，后来你自己注意到"+skyWord[sky.seen]+"。";
+
+export function pictureFor(book:VoiceBook,s:InteractionState,turns:Turn[],at:number,through:number){
+  const page=lastWhere(turns,p=>p.encounter?.pick?.game==="sketch"&&p.encounter.pick.answer!=="pass");
+  const pick=page?.encounter?.pick, stage=page?.encounter?.stage;
+  if(!page?.receipt||!stage||stage.action!==book.life.sketch||pick?.game!=="sketch"||pick.answer==="pass")return;
+  const m=s.memories[book.actor]!.find((m,i)=>i<through&&m.at>=page.receipt!.at&&m.at<=at&&
+    m.source==="activity"&&m.original==="a-"+stage.serial);
+  return m?{motif:pick.answer,from:page.id,completed:m.ref,at:m.at} satisfies Sketch:undefined;
+}
+
+export type Appointment={from:string;after:number;state:"planned"|"now"|"met"|"passed"|"cancelled";by?:string};
+export function meeting(turns:Turn[],at:number):Appointment|undefined{
+  const made=lastWhere(turns,t=>t.encounter?.pick?.game==="visit"&&t.encounter.pick.answer!=="pass");
+  const pick=made?.encounter?.pick;
+  if(!made||pick?.game!=="visit"||pick.answer==="pass")return;
+  const after=pick.after, end=dayOf(after)*DAY_MS+22*60*MINUTE;
+  const base={from:made.id,after};
+  for(let i=turns.indexOf(made)+1;i<turns.length;i++){
+    const t=turns[i]!;
+    if(!t.receipt||t.receipt.at>at||t.receipt.at>=end)continue;
+    if(t.encounter?.cancel===made.id)return {...base,state:"cancelled",by:t.id};
+    if(t.receipt.at>=after&&heardDialogue(t,at))return {...base,state:"met",by:t.id};
+  }
+  return {...base,state:at<after?"planned":at<end?"now":"passed"};
+}
+
+// Reconstruct only from this branch, from accepted experience and this
+// person's speech. Keep attribution even for an attractive interpretation.
+export function sharedMemory(book:VoiceBook,turns:Turn[],at:number){
+  const words=book.life, episodes:Memento[]=[], days=new Set<number>();
+  const firstReply=turns.find(t=>t.reply&&t.reply.at<=at);
+  const firstHeard=turns.find(t=>heardDialogue(t,at));
+  const retired=new Set<string>(),withdrawn=new Set<string>(),tasteHistory:Memento[]=[];
+  const attributions=new Map<string,string>();
+  let pause:Turn|undefined,lastContact:Turn|undefined,currentSignal:Turn|undefined;
+  let deferred:Turn|undefined,preferenceChange:Turn|undefined,previous:Turn|undefined;
+  for(const t of turns){
+    const done=atOf(t), line=heardDialogue(t,at);
+    // A bare answer can name something BOTH people like. Preserve who
+    // originally said it alongside that answer, even after the topic turns.
+    if(done!==undefined&&done<=at&&t.reply&&!t.reply.perspective&&line&&words.memory.taste.test(line)&&
+        (personal(t)||t.receipt?.scope==="past"&&!t.receipt.scene&&!t.pointedAt&&!t.choice&&!t.receipt.chain)){
+      const heard=lastWhere(tasteHistory,e=>!e.old&&!withdrawn.has(e.from)&&t.reply!.text.includes(e.quote!));
+      if(heard&&done-heard.at>voiceWindowMs)attributions.set(t.id,stamp(heard.at)+" · "+heard.text);
+    }
+    if(line&&personal(t)){
+      if(t===firstHeard){
+        const quote=line.slice(0,90)+(line.length>90?"……":"");
+        episodes.push({kind:"firstHeard",from:t.id,at:t.receipt!.at,quote,text:"你头一回听见的是：「"+quote+"」"});
+      }
+      const what=words.preference.exec(line)?.[1], no=words.dislike.exec(line)?.[1];
+      const subject=tasteSubject(line);
+      if(what||no){
+        const old=lastWhere(tasteHistory,e=>!e.old&&(!no||e.quote===no)&&(!subject||!e.subject||e.subject===subject));
+        if(old){
+          old.old=true;retired.add(old.from);
+          old.text="那头以前说过喜欢「"+old.quote+"」，后来改了口。";
+        }
+        if(what||old)preferenceChange=t;
+        const category=subject??Object.keys(words.tastes).find(k=>words.tastes[k]!.test(what??""));
+        if(what)tasteHistory.push({kind:"taste",from:t.id,at:t.receipt!.at,quote:what,...category?{subject:category}:{},
+          text:"那头当时的原话：「"+line+"」"});
+      }
+      const forget=words.forget.exec(line);
+      if(forget){
+        const candidates=new Map([...episodes,...tasteHistory].filter(e=>(e.kind==="words"||e.kind==="taste")&&
+          !retired.has(e.from)&&(!forget[1]||sharesSubject(e.quote!,forget[1]))).map(e=>[e.from,e]));
+        const subject=lastWhere(turns,p=>candidates.has(p.id));
+        const last=subject&&candidates.get(subject.id);
+        if(last){
+          // Do not immediately reintroduce the subject via an intervening
+          // "do you remember …?" / quoted answer. Never erase the save log.
+          withdrawn.add(last.from);retired.add(last.from);
+          for(const other of turns){
+            if(other.id===t.id)break;
+            if(!personal(other)&&!attributions.has(other.id)||other.at<last.at)continue;
+            const asked=heardDialogue(other,at);
+            if((attributions.has(other.id)||words.recall.test(asked)||/[?？]/u.test(asked))&&
+                sharesSubject(last.quote!,asked+" "+(other.reply?.text??""))){
+              withdrawn.add(other.id);retired.add(other.id);
+            }
+          }
+        }
+      }
+      if(words.quiet.test(line))pause=t;
+      else if(words.resume.test(line))pause=undefined;
+      if(pause||book.stop.test(line)||forget)deferred=undefined;
+      if(t.reply&&done!==undefined&&done<=at){
+        days.add(dayOf(done));lastContact=t;
+      }
+    }
+    if(t.encounter?.occasion?.why==="return")deferred=undefined;
+    const p=t.encounter?.pick, sky=t.encounter?.sky,answer=t.encounter?.answer;
+    if(p&&t.receipt&&t.receipt.at<=at&&p.answer!=="pass"){
+      episodes.push({kind:p.game,from:t.id,at:t.receipt.at,text:pickLine(p,true)});
+      if(p.game==="signal")currentSignal=t;
+    }
+    if(answer&&answer.guess!=="pass"&&t.receipt&&t.receipt.at<=at&&previous?.id===answer.to){
+      const did=trialOf(previous);
+      if(did)episodes.push({kind:"sight",from:t.id,at:t.receipt.at,
+        text:"我"+gestureNames[did]+"。那头说我"+gestureNames[answer.guess]+"。"});
+    }
+    previous=t;
+    if(sky&&sky.at<=at)episodes.push({kind:"weather",from:t.id,at:sky.at,text:skyLine(sky)});
+    if(t.encounter?.cancel)episodes.push({kind:"visit",from:t.id,at:t.receipt!.at,text:"那头后来取消了这次碰头。"});
+    if(done===undefined||done>at)continue;
+    // Her own words can be remembered as speech, not as proof about the
+    // other person or a silent change of permissions.
+    if(t.reply&&!t.reply.perspective&&((line&&personal(t)&&!words.forget.test(line))||t.encounter?.occasion)){
+      const quote=t.reply.text.slice(0,90)+(t.reply.text.length>90?"……":"");
+      const first=t===firstReply;
+      episodes.push({kind:"reply",from:t.id,at:done,quote,...first?{first:true}:{},
+        text:(first?"你头一回开口对那头说":"你当时自己说过")+"：「"+quote+"」"});
+    }
+    if(t.reaction?.show&&t.encounter?.picture)episodes.push({kind:"picture",from:t.id,at:done,text:"你给那头看过自己画的"+motifNames[t.encounter.picture.motif]+"。"});
+    if(line&&personal(t)&&t.reaction?.remember){
+      // The only durable text is their actual exchange. No model-authored
+      // synopsis, inferred player trait, or additional copy of the transcript.
+      const own=t.reply?"你当时答：「"+t.reply.text.slice(0,90)+"」":"你当时没出声。";
+      episodes.push({kind:"words",from:t.id,at:done,quote:line,chosen:true,text:"你特意记过那头的话：「"+line+"」"+own});
+    }else if(line&&personal(t)&&!p&&!answer&&!words.forget.test(line)&&
+        !book.callMe.test(line)&&!book.dropName.test(line)&&!book.introduction.test(line)&&!book.retract.test(line)&&
+        !words.preference.test(line)&&!words.dislike.test(line)&&!/[?？]/u.test(line)){
+      // Use an extract only if the subject comes up later. The complete
+      // exchange is already available while it is in the short-term window.
+      const quote=line.slice(0,90);
+      episodes.push({kind:"words",from:t.id,at:done,quote,text:"那头当时说过：「"+quote+(line.length>90?"……":"")+"」"});
+    }
+    if(line&&personal(t)&&t.reaction?.later){
+      deferred=t;
+      episodes.push({kind:"later",from:t.id,at:done,text:"你想晚点再接这句话：「"+line.slice(0,90)+"」"});
+    }
+  }
+  const taste=lastWhere(tasteHistory,e=>!e.old&&!withdrawn.has(e.from));
+  episodes.push(...tasteHistory);
+  const appointment=meeting(turns,at);
+  if(appointment?.state==="met")episodes.push({kind:"visit",from:appointment.by!,at:turns.find(t=>t.id===appointment.by)!.receipt!.at,text:"你们说好晚上碰头，那头后来真的来了。"});
+  return {episodes,days,taste,preferenceChange,pause,lastContact,retired,withdrawn,attributions,appointment,currentSignal,deferred};
+}
+
+export function nextOccasion(book:VoiceBook,s:InteractionState,prior:Turn[],stage:Stage,at:number,through:number,sky?:SkyMemory):Occasion|undefined{
+  const last=prior.at(-1), done=last&&atOf(last);
+  if(!last||done===undefined||done>=stage.start||!last.encounter||book.life.busy.includes(stage.action))return;
+  const past=sharedMemory(book,prior,at);
+  if(past.pause)return;
+  const opened=(id:string,why:Occasion["why"])=>prior.some(t=>t.encounter?.occasion?.from===id&&t.encounter.occasion.why===why);
+  const appointment=past.appointment;
+  if(appointment?.state==="now"&&!opened(appointment.from,"visit"))return {why:"visit",from:appointment.from};
+  const held=past.deferred;
+  if(held&&at-atOf(held)!<DAY_MS&&!past.retired.has(held.id))return {why:"return",from:held.id};
+  if(sky)return {why:"weather",from:sky.promise};
+  const picture=pictureFor(book,s,prior,at,through);
+  if(picture&&!opened(picture.from,"picture")&&at-picture.at<2*DAY_MS&&!prior.some(t=>t.reaction?.show&&t.encounter?.picture?.from===picture.from))
+    return {why:"picture",from:picture.from};
+  const line=heardDialogue(last,at), old=last.encounter.stage;
+  if(stage.action!==book.life.sketch&&at-done<DAY_MS&&personal(last)&&!last.encounter.answer&&!last.reaction?.offer&&
+      !last.reaction?.move?.startsWith("test")&&!book.stop.test(line)&&
+      (book.claim.test(line)||old&&book.actions[old.action]?.test(line)))return {why:"sight",from:last.id};
+  // One new opening per shared experience. Absence never counts as rejection.
+  if(!last.input||!past.lastContact||at-done>5*DAY_MS||book.stop.test(line))return;
+  const connection=lastWhere(prior,t=>["someone","uncertain"].includes(t.reaction?.reading??""))?.reaction?.reading;
+  const boundary=lastWhere(prior,t=>["space","comfortable"].includes(t.reaction?.reading??""))?.reaction?.reading;
+  if(boundary==="space"||(!past.currentSignal&&connection!=="someone"&&past.days.size<2))return;
+  const cue=book.life.activityCue[stage.action];
+  if(cue){
+    const reminder=lastWhere(past.episodes,e=>e.kind==="words"&&!!e.chosen&&!!e.quote&&cue.test(e.quote)&&
+      at-e.at>voiceWindowMs&&at-e.at<=5*DAY_MS&&!past.retired.has(e.from)&&!opened(e.from,"revisit"));
+    if(reminder)return {why:"revisit",from:reminder.from};
+  }
+  if(stage.action===book.life.sketch)return {why:"draw",from:last.id};
+  const game=lastWhere(past.episodes,e=>e.kind==="duel"||e.kind==="signal");
+  if(game){
+    const why=game.kind==="duel"?"play":"hello";
+    if(!opened(game.from,why))return {why,from:game.from};
+  }
+  if(dayOf(done)<dayOf(at)&&past.days.size>=2)return {why:"hello",from:last.id};
+}

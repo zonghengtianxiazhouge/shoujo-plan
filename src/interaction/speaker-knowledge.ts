@@ -61,7 +61,7 @@ function observedAwake(engine: SimulationEngine | undefined, actor: string) {
 }
 
 export function speakerFrame(s: InteractionState, config: InteractionOptions, frame: Frame, actor: string, at: number,
-  engine?: SimulationEngine, completeEvidence = false, current?:string) {
+  engine?: SimulationEngine, completeEvidence = false, current?:string, dialogueInWindow=false) {
   const turns:Turn[]=[];
   for(const t of Object.values(s.turns)){
     if(t.id===current)break;
@@ -78,6 +78,9 @@ export function speakerFrame(s: InteractionState, config: InteractionOptions, fr
   }
   function source(m: Memory): string {
     if (m.at > at || hidden(m)) return "";
+    // The voice window already supplies heard exchanges, and older fragments
+    // have their own topic/correction rules. Diary anchors cannot bypass them.
+    if(dialogueInWindow&&(m.source==="heard"||m.source==="reply"))return "";
     if (m.source === "heard") {
       const t = s.turns[m.original];
       const quote = t?.actor === actor ? heard(t,at) : "";

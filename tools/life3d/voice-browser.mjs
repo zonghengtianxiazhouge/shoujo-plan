@@ -112,6 +112,11 @@ await browserRun(async(page,base)=>{
   await answers.getByText("没看清",{exact:true}).click();
   await frame(4);
   assert(!await answers.isVisible());
+  await send("那你随便做个动作，我猜猜。");
+  assert(await answers.isVisible(),"提出做动作让我猜时也可以真正开始试探");
+  assert(!await get(".voice-pose").isVisible(),"猜之前不能用动作描述泄底");
+  await frame(12);
+  await capture("requested");
   const idle=await beforeIdle();
   idle.setPaused(true);
   await loadFile(page,writeManualSave(idle.snapshot()));

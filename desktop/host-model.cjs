@@ -26,7 +26,7 @@ function providerAddress(raw, protocol) {
   return u.origin + prefix;
 }
 
-function completionBody(protocol, raw) {
+function completionBody(protocol, raw, base) {
   check(string(raw) && raw.length <= 256*1024 && Buffer.byteLength(raw) <= 256*1024);
   let b;
   try { b = JSON.parse(raw); } catch { throw Error(BAD); }
@@ -38,7 +38,24 @@ function completionBody(protocol, raw) {
     rows[Number(system)]?.role === 'user' && rows.at(-1)?.role === 'user' &&
     rows.every((m,i) => keys(m,['role','content']) && string(m.content) &&
       (system && i === 0 ? m.role === 'system' : ['user','assistant'].includes(m.role)));
-  if (protocol === 'responses') {
+  if (protocol === 'responses' && has(b,'prompt_cache_options')) {
+    // Text only. One initial developer prefix, up to two historical user
+    // boundaries, no tools, retention override, cache identifier or extra roles.
+    check(base==='https://api.openai.com/v1' && ['gpt-6.2-sol','gpt-6.3-astra'].includes(b.model));
+    check(keys(b,['model','input','max_output_tokens','store','reasoning','prompt_cache_options']) &&
+      keys(b.prompt_cache_options,['mode']) && b.prompt_cache_options.mode==='explicit' &&
+      tokens(b.max_output_tokens) && b.store===false && Array.isArray(b.input) && b.input.length>=2 && b.input.length<=202);
+    const block=content=>Array.isArray(content) && content.length===1 &&
+      keys(content[0],['type','text','prompt_cache_breakpoint']) && content[0].type==='input_text' &&
+      string(content[0].text) && keys(content[0].prompt_cache_breakpoint,['mode']) &&
+      content[0].prompt_cache_breakpoint.mode==='explicit';
+    const [first,...messages]=b.input;
+    check(keys(first,['role','content']) && first.role==='developer' && block(first.content) &&
+      messages[0]?.role==='user' && messages.at(-1)?.role==='user' && string(messages.at(-1).content));
+    let marks=0;
+    for(const m of messages)check(keys(m,['role','content']) && ['user','assistant'].includes(m.role) &&
+      (string(m.content) || m.role==='user' && block(m.content) && ++marks<=2));
+  } else if (protocol === 'responses') {
     check(keys(b,['model','instructions','input','max_output_tokens','store','reasoning']) &&
       (string(b.input) || validMessages(b.input)) && string(b.instructions) && tokens(b.max_output_tokens) && b.store === false);
   } else if (protocol === 'anthropic') {
@@ -84,7 +101,7 @@ function prepare(p) {
   }
   if (!listing) {
     init.headers['Content-Type'] = 'application/json';
-    init.body = completionBody(p.protocol,p.body);
+    init.body = completionBody(p.protocol,p.body,base);
   }
   return {url:url.href,base,protocol:p.protocol,init,limit:listing ? 1024*1024:256*1024};
 }

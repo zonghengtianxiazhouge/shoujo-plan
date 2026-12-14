@@ -51,11 +51,11 @@ export function grantContextualPower(ctx:SimulationContext, config:NonNullable<D
 
 
 function intervention(config: DivineConfig, ctx: SimulationContext, life: LifeConfig, power: string, place: string | null = null,
-  recipient?: string, value?: string, anonymous=false): void {
+  recipient?: string, value?: string, anonymous=false, sky?:string): void {
   const story = ctx.getAttribute(STORY) as StoryState;
   const tag = "divine-" + power.replaceAll(".", "-");
   const mark = addFact(story, ctx.nowMs, { kind: "intervention", chain: null, tag, place, actors: recipient ? [recipient] : [],
-    causes: [], related: [], importance: 1, data: { source: "divine", power, ...(value === undefined ? {} : { value }) } });
+    causes: [], related: [], importance: 1, data: { source: "divine", power, ...(value === undefined ? {} : { value }), ...(sky?{sky}:{}) } });
   const first = story.nextObservation;
   const deps = ["fact:" + tag];
   for (const actor of Object.keys(life.actors)) {
@@ -86,7 +86,7 @@ function settle(config: DivineConfig, ctx: SimulationContext, state: DivineState
   if (op==="weather.override") {
     const result=applyWeatherOverride(life,ctx,formal!.protagonist,raw);
     signal(ctx,["environment"]);
-    intervention(config,ctx,life,"weather",result.place,undefined,result.selection,true);
+    intervention(config,ctx,life,"weather",result.place,undefined,result.selection,true,result.sky);
   } else if (op==="passage") {
     const place=applyPassage(ctx,life,formal!.passage,raw);
     signal(ctx,["environment"]);

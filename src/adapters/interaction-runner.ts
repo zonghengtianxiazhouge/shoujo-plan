@@ -186,6 +186,7 @@ export class InteractionRunner {
     let request: TaskRequest | undefined;
     let fitFailure: Job["error"] = "invalid";
     let historyFit: TaskRequest["historyFit"];
+    let voiceFit: TaskRequest["voiceFit"];
     try {
       if(!local) {
         context=packet(s,this.#options,j,engine,this.#intention?.life);
@@ -202,10 +203,11 @@ export class InteractionRunner {
       }
     }
     catch (error) {
-      if (error instanceof ContextInsufficient) { fitFailure="context_insufficient";historyFit=error.fit; }
+      if (error instanceof ContextInsufficient) { fitFailure="context_insufficient";historyFit=error.fit;voiceFit=error.voiceFit; }
       else if(planning&&error instanceof IntentRejected)fitFailure="intention_stale";
     }
     historyFit ??= request?.historyFit;
+    voiceFit ??= request?.voiceFit;
     const refs = ((request?.data.evidence ?? []) as Evidence[]).map(e => e.ref);
     command(engine, WORK, {op:"claim", ...stamp(s,j), refs,
       ...(historyFit ? {historyFit:json(historyFit)} : {}),
@@ -231,11 +233,14 @@ export class InteractionRunner {
     const reasons:string[]=[];
     let stage="请求准备", originalText:string|undefined, programWording=false;
     if(diagnostic&&request)diagnostic.update({assembly:prettyModelTrace({
-      system:request.system,history:request.history??[],prompt:request.prompt,historyFit:request.historyFit,allowedReferences:refs,
+      system:request.system,history:request.history??[],prompt:request.prompt,historyFit:request.historyFit,voiceFit,allowedReferences:refs,
       source:request.settings.provider==="mock"?"离线示例":"真实模型",
     })});
-    if(diagnostic&&historyFit&&!request)diagnostic.update({assembly:prettyModelTrace({historyFit,allowedReferences:refs})});
+    if(diagnostic&&(historyFit||voiceFit)&&!request)diagnostic.update({assembly:prettyModelTrace({historyFit,voiceFit,allowedReferences:refs})});
     const renderReason=()=>reasons.join("\n");
+    if(diagnostic&&voiceFit)reasons.push("最近 "+voiceFit.hours+" 小时 · "+(request?"保留 ":"未发送 ")+
+      voiceFit.retained+" / "+voiceFit.available+" 轮"+(voiceFit.cut==="transport"?"（传输上限）":voiceFit.cut?"（上下文上限）":""));
+    if(diagnostic&&voiceFit?.profileOnly)reasons.push("窗口放不下完整人格段落，仅保留当前人物投影。");
     let error: Job["error"] = "unavailable";
     let timer: ReturnType<typeof setTimeout> | undefined;
     let beforeSettlement = true;
@@ -359,6 +364,8 @@ export class InteractionRunner {
         }else if(typeof raw==="string")originalText=raw;
       }catch { /* The real parser below still establishes the decision. */ }
       usage=result.usage;
+      if(diagnostic&&mode==="model"&&usage)reasons.push("服务回执（token） · 输入 "+usage.input+" · 输出 "+usage.output+
+        " · 缓存读取 "+(usage.cacheRead??"未报告")+" · 写入 "+(usage.cacheWrite??"未报告"));
       if (this.#closed || engine.ended) return;
       error = "invalid";
       const marker=request.task==="express"&&request.data.naturalBoundary===1?readProgramRequest(modelJson(result.text),request.data.cognitiveShortReplies):undefined;

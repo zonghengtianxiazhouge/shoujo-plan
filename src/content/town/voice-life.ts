@@ -1,0 +1,78 @@
+import type { LifeWords } from "../../interaction/voice-memory.ts";
+import type { VoiceEntry } from "../../interaction/voice-book.ts";
+
+// Only direct first-person assertions make durable claims. A topic match can
+// recall an episode, but can't create a commitment, a perception or a belief.
+export const lifeWords:LifeWords={
+  sketch:"sketch",busy:["drink-milk"],
+  tastes:{喝:/牛奶|饮料|奶茶|咖啡|果汁|茶水/u,吃:/布丁|面包|便当|蛋糕|巧克力/u,看:/小说|电影|绘本/u},
+  sky:{
+    starts:/(?:^|[，。！,\s])(?:那|等着|好|不信)?(?:我(?:这就|现在|马上|可以|能|会|来|一会儿|要|就|给你)*)让(?:你那边|这儿|外面|天|窗外|这里)?下(?:一场|点|起)?雨(?:来|给你看|试试)?[吧啊呀。！!]*$/u,
+    stops:/(?:^|[，。！,\s])(?:那)?我(?:现在|这就|能|可以|会|来|马上|就)*(?:让(?:这场|外面的)?雨停(?:下来|一会儿)?|把雨停掉)[吧啊呀。！!]*$/u,
+    bright:/(?:^|[，。！,\s])(?:那)?我(?:现在|这就|能|会|来|马上|就)*让(?:天|外面|这里)?放晴[吧啊呀。！!]*$/u,
+  },
+  retractSky:/不(?:能|会|打算|想|再)?让.*(?:雨|放晴)|刚才说着玩|天气不是我/u,
+  preference:/^(?:其实|现在|最近|不过|可是|等一下)?[，, ]*我(?:现在|其实|一直|最近|还是|也|最|比较|更|特别|很)*喜欢(?:的是)?(?:吃|喝|看|听|玩)?[「“]?(?!你|我|他|她|谁|啥|什么|哪|的)([\p{Script=Han}]{1,12}?)[」”]?(?:啦|了|呀|哦)?[。！!]*$/u,
+  dislike:/^我(?:现在|已经|其实|真的)?不(?:再|怎么|太)?喜欢(?:吃|喝|看|听|玩)?[「“]?([\p{Script=Han}]{1,12}?)[」”]?(?:了|啦)?[。！!]*$/u,
+  forget:/^(?:刚才|刚刚|上次|我说的|让你记的|我让你记的)*(?:那|这)(?:件事|句话|句|个秘密)[，, ]*(?:你)?(?:以后)?(?:就)?(?:别再提|不要再提|别记|不用记|不要记|不必记|忘了|忘掉)|^(?:关于)?(.{2,18}?)(?:的事|那句|那句话)[，, ]*(?:你)?(?:以后)?(?:就)?(?:别再提|不要再提|不用记|忘了|忘掉)/u,
+  recall:/还记得|记不记得|你记得|我.{0,4}说过|我.{0,4}告诉过?你|我让你记|当时|上次|上回|第一回|第一次|上把|哪天|我.{0,4}喜欢什么/u,
+  activityCue:{
+    sketch:/猫|小狗|画画|照片|铅笔|颜料|插画|速写/u,
+    read:/看书|故事|推理|书店|小说|读书|书签/u,
+    "listen-rain":/下雨|雨天|听雨|打雷|雨伞/u,
+    homework:/考试|功课|作业|自习|上学/u,
+  },
+  cancel:/(?:今晚|明晚|明天晚上|今天晚上|这次)(?:我)?(?:来不了|不能来|不来|没空|不约了)|取消(?:今晚|明晚|那个|这次)?(?:的)?约定/u,
+  quiet:/(?:别|不要|不用)(?:再|主动|来|主动来)*(?:喊我|找我|叫我|打扰我)|先让我(?:安静|静静)/u,
+  resume:/(?:有事|有空|以后|想我|想聊|随时|现在|你)?(?:就|可以|再|来|主动)*(?:喊我|找我聊|来找我)|(?:我回来了|我又来啦|可以打扰我了)/u,
+  care:/我(?:在听|陪你|会等|等你|先不看|不看了|不催你|就不打扰)|随你|听你的|不用勉强|你自己决定|慢慢来|不想说就/u,
+  press:/必须|不许拒绝|别废话|快点|由不得你|我就要看|我偏要|不听话|听我的|我命令/u,
+  boundary:/一直看|偷看|隐私|监视|不看了|先不看|不看你|看不见|不(?:愿意|想)?让.{0,4}看|别看|我就要看|尊重你|避开/u,
+  askToLook:/(?:能不能|可以|能|想|愿意)(?:让)?(?:我)?(?:先|再|现在)?看(?:一下|看|你|那边|一眼)|介意我看|愿不愿意让我看/u,
+  ownBoundary:/不想被看|不想让你看|别(?:一直|再|偷偷)?看|先问(?:过)?我|看我之前|同意.{0,3}再看|我没说可以|等我叫你.{0,5}再看|可以看(?:了|啦)|给你看一眼/u,
+  play:/猜拳|石头剪刀布|剪刀石头布|划拳|来一局|再来一局|再玩一局|玩一把/u,
+  next:/约个时间|约个时候|明晚|明天晚上|明天再聊|明天再见|明天还来/u,
+  sign:/暗号|打个招呼|想找我|叫我一声|喊我一声/u,
+  memory:{
+    duel:/猜拳|出了什么|出的是|上局|上把|赢|输|平手|那一局|上一局|再来一局/u,
+    visit:/约定|碰头|那天晚上|来没来|说好的|赴约|爽约|守约|明晚|今晚|几点|我来了/u,
+    signal:/暗号|约好的动作|怎么喊我|怎么叫我|打招呼/u,
+    sketch:/画什么|画完|画了什么|速写|画的|那幅画|那张画|小猫|热茶|月亮/u,
+    picture:/给我看过|画完|那张画|看过你的画|上回画|速写/u,
+    weather:/雨|天晴|天气|放晴|能力|神明|巧合|那天窗外/u,
+    words:/那句(?:话)?[，。？?呢吗呀啊]|让你记(?:着|住)?的(?:那句|话|事|秘密)|(?:我|我们)(?:当时|上次|之前)?(?:跟你)?说过什么|只告诉你(?:的)?(?:那|这个)秘密/u,
+    reply:/(?<![跟和对向同给让]|告诉)你(?:自己|第一次|头一回|头一次|当时|那会儿?|那天|上次|之前|最早|最初|刚才|跟我|对我|是|怎么|第一句|还记得自己)*(?:说|回我|回了|答我|问我|问了|跟我讲|叫我)|你(?:的)?第一句话/u,
+    firstHeard:/我(?:第一次|最早|头一回|头一次|最初|第一句|刚开始|跟你|对你|是|怎么|那天|的)*(?:说|喊|叫|问|讲)|我(?:的)?第一句话/u,
+    sight:/看得见|能看[到见]|动作|当时做了|看错了|猜(?:的|对|错)什么/u,
+    taste:/我爱|我(?:当时|之前|以前|原来|现在|最近|最|更)*喜欢|我不喜欢|我(?:爱|想)(?:吃|喝|看)|我的口味|给我挑|偏爱|给我买|给我留哪个|换口味/u,
+    later:/刚才的话|刚刚想说|刚才想说|等会儿|晚点再说/u,
+  }
+};
+
+export const lifeEntries:VoiceEntry[]=[
+  {id:"约好的那个人",slot:"topic",priority:53,need:["selfReported","metBefore"],words:/神明|神仙|我是神/u,
+    text:"你们还特意约了晚上聊天，到时候你真听见那头的声音了。"},
+  {id:"同一个约定",slot:"time",priority:92,need:["due"],text:"到你们说好的那一晚了。约的是有空说说话，没约谁得候在这里。"},
+  {id:"如约出现",slot:"time",priority:91,need:["kept"],text:"你们说好碰头，那头在说好的时间真的来了。"},
+  {id:"约定改了",slot:"time",priority:90,need:["calledOff"],text:"那头后来跟你说来不了了。那一次不必等了。"},
+  {id:"雨声",slot:"wonder",priority:89,need:["changedSky"],text:"那头说过的话和你刚才留意到的变化挨得很近。原因是谁，你没看见。"},
+  {id:"未解",slot:"ability",priority:69,need:["odd"],text:"想起那回天气的事，还是觉得蹊跷。"},
+  {id:"像是巧合",slot:"ability",priority:69,need:["natural"],text:"那回天象的事，你自己倒觉得赶巧了。"},
+  {id:"也许有本事",slot:"ability",priority:69,need:["power"],text:"你私下有点相信那头确实能让天气有变化，别的本事你可没见识过。"},
+  {id:"有些相信自称",slot:"identity",priority:67,need:["divine","selfReported"],text:"你自己渐渐有点信了：那头没准真是神明。"},
+  {id:"不靠自称",slot:"identity",priority:67,need:["doubt"],text:"就算发生过些怪事，你也不大相信那头自称的身份。"},
+  {id:"熟悉的人",slot:"company",priority:66,need:["familiar"],text:"这声音你已经听熟了，不必每次都从对方是谁说起。"},
+  {id:"朋友",slot:"company",priority:66,need:["friend"],text:"你私下已经把那头当朋友了。愿意分享小事，不等于什么都得说。"},
+  {id:"还想留点距离",slot:"company",priority:66,need:["guarded"],text:"你没想跟那头走得太近。有些事自己留着就好。"},
+  {id:"隔天又来了",slot:"time",priority:63,need:["days"],exclude:["familiar","friend"],text:"已经不止一天和那头搭过话了。"},
+  {id:"想自己待会儿",slot:"privacy",priority:65,need:["space"],text:"你想留一点不被注视的时间。你自己决定要不要再让对方看。"},
+  {id:"自己决定给谁看",slot:"privacy",priority:65,need:["comfortable"],text:"愿意让那头看什么，这会儿你自己拿主意。"},
+  {id:"对方在听",slot:"intent",priority:60,need:["kind"],text:"你觉得那头有把你的意愿放在心上。"},
+  {id:"不想被摆布",slot:"intent",priority:60,need:["pushy"],text:"你有时觉得那头管得太多。"},
+  {id:"约好暗号",slot:"game",priority:63,need:["canPlay","shown"],exclude:["space","guarded","paused"],text:"你们已经有过不用说话也能让对方明白的瞬间。",offers:["signal"]},
+  {id:"歇一小会",slot:"fun",priority:56,need:["canPlay","company"],exclude:["space","paused","guarded"],text:"手头可以稍微歇一歇。",offers:["duel"]},
+  {id:"明天再见",slot:"again",priority:56,need:["canPlay","company"],exclude:["paused","reserved","guarded"],text:"以后有空也可以再接着聊。",offers:["visit"]},
+  {id:"画几笔",slot:"paper",priority:76,need:["sketching","company"],exclude:["space","paused","guarded"],text:"手边是你正在画的这页速写，画些什么还来得及改。",offers:["sketch"]},
+  {id:"画好了",slot:"paper",priority:75,need:["picture"],exclude:["sketching"],text:"那一页已经画过了。给不给那头看，由你。"},
+  {id:"先不打扰",slot:"pace",priority:87,need:["paused"],text:"那头想安静一阵，先别主动找人家。"},
+];

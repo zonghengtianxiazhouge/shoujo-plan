@@ -114,6 +114,25 @@ test("称呼、自称和实际能力互不替代，改口后不沿用撤回的�
   assert(!view(e).prompt.notes["自称神明"]);
 });
 
+test("听到能看见但没当场试探：对方另起一句邀她做动作，才重新提供不报答案的机会",async t=>{
+  const e=evening(),s=bindMioSession(e,town);
+  t.after(()=>s.close());
+  await s.say("澪？");
+  s.ordinary({async respond(r){
+    return r.task==="understand"?townInteractionMock.respond(r):{text:JSON.stringify({say:"你在哪儿？",refs:[]})};
+  }});
+  await s.say("我是神明，我能看见你。");
+  assert(!pending(e));
+  s.ordinary();
+  await s.say("那你随便做个动作，我猜猜。");
+  assert(view(e).prompt.menu?.moves.includes("testWave"));
+  assert.equal(trialOf(latest(e)),"wave");
+  assert(pending(roundTrip(e)));
+  await s.say("我不想猜了。");
+  assert(!pending(e));
+  assert(!latest(e).encounter?.answer);
+});
+
 test("同一邀请分叉：动作和明确答案形成经历，同一句话、同一时刻出现不同判断",async t=>{
   const save=await voiceFixture("open");
   const voices=new Set<string>();
@@ -159,16 +178,18 @@ test("追问不发判断题：只给澪亲历的动作、可听的来话与日�
       return {text:JSON.stringify({say:"……你怎么又问。",refs:[]})};
     }});
     await s.say(sightQuestion);
-    const {input}=JSON.parse(prompt);
-    assert.deepEqual(history.map(h=>h.role),["user","assistant","user","assistant"]);
-    const {voiceBook}=JSON.parse(history[0]!.content).now;
+    const {input,voiceBook}=JSON.parse(prompt);
+    assert.deepEqual(history.map(h=>h.role),Array(5).fill(["user","assistant"]).flat());
+    assert.equal(JSON.parse(history[0]!.content).input,"澪？");
+    assert.equal(JSON.parse(history[1]!.content).silence,true);
+    assert(history.every(m=>!Object.hasOwn(JSON.parse(m.content),"now")));
     assert(!view(e).prompt.notes["连问"]);
     assert.equal(input,sightQuestion);
     assert.equal(typeof voiceBook,"string");
     assert.match(voiceBook,/你挥了挥手/);
-    assert.equal(JSON.parse(history[2]!.content).input,scene==="right"?"你挥手了。":"你点头了。");
+    assert.equal(JSON.parse(history.at(-2)!.content).input,scene==="right"?"你挥手了。":"你点头了。");
     const previous=Object.values(interactionView(e).turns).at(-2)!;
-    assert.equal(JSON.parse(history[3]!.content).say,previous.reply?.text);
+    assert.equal(JSON.parse(history.at(-1)!.content).say,previous.reply?.text);
     assert.doesNotMatch(system+prompt+history.map(h=>h.content).join(""),/lastTest|lastMove|"result"|"guess"|"reading"|testWave|说中了|没猜中|正确|错误|还不信|我不可能信你的/);
     assert.equal(latest(e).reply?.text,"……你怎么又问。");
     const trace=d.entries().find(r=>r.task==="express")!;

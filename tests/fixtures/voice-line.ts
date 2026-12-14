@@ -58,7 +58,7 @@ export async function firstVersionHistory(success:boolean){
       ["你点头了。","咦？我刚刚挥的是手。",{reading:"chance"}] as const,
   ] as const;
   let i=0;
-  const runner=new InteractionRunner(engine,voiceTown.options,{defaults:mockSettings},{mock:{async respond(r){
+  const runner=new InteractionRunner(engine,voiceTown.options,{defaults:mockSettings,tasks:{express:{inputBudget:64_000}}},{mock:{async respond(r){
     if(r.task==="understand")return townInteractionMock.respond(r);
     const [line,say,reaction]=fixed[i++]!;
     if(r.task!=="express"||line!==r.data.input)throw Error("对照历史错位");

@@ -5,7 +5,7 @@ import { boundedHearingInstructions, instructions as currentInstructions, tasks 
 import type { Task, ModelInput } from "./language.ts";
 import type { Json } from "../core/json.ts";
 import { isPersonaExpression, personalBoundaryInstructions, personaInstructions as currentPersonaInstructions } from "./persona-expression.ts";
-import { encounterInstructions, voiceDialogue } from "./voice-context.ts";
+import { encounterInstructions, fitVoiceHistory, voiceDialogue, type VoiceFit } from "./voice-context.ts";
 import type { VoicePrompt } from "../interaction/voice-book.ts";
 import { knowledgeBoundaryInstructions,pastKnowledgeInstructions } from "./knowledge-boundary.ts";
 import { everydayHearingInstructions,scopeInstructions,visibleSpeechInput } from "./speech-scope.ts";
@@ -54,14 +54,15 @@ type HistoryFit = Readonly<{ target:number; available:number; retained:number; k
   route?:ReturnType<typeof routeLimits>; limit?:"context"|"transport" }>;
 export class ContextInsufficient extends Error {
   readonly fit:HistoryFit|undefined;
-  constructor(fit?:HistoryFit) { super("context_insufficient"); this.fit=fit; }
+  readonly voiceFit:VoiceFit|undefined;
+  constructor(fit?:HistoryFit,voiceFit?:VoiceFit) { super("context_insufficient"); this.fit=fit;this.voiceFit=voiceFit; }
 }
 type PersonaAudit = { actor:string; outlet:string; cutoff:number; authorVersion:string; beliefVersion:string|null; growthVersion?:string;
   viewHash:string; reflectionHash?:string; inputHash:string };
 import type { ModelWireTrace } from "./diagnostics.ts";
 export type TaskRequest = ModelInput & { prompt: string; system: string; settings: ModelSettings; signal?: AbortSignal;
-  history?: readonly HistoryMessage[]; historyFit?: HistoryFit; personaAudit?:PersonaAudit; diagnostic?: ModelWireTrace };
-export type TaskResult = ModelResponse & { usage?: { input: number; output: number } };
+  history?: readonly HistoryMessage[]; historyFit?: HistoryFit; voiceFit?: VoiceFit; personaAudit?:PersonaAudit; diagnostic?: ModelWireTrace };
+export type TaskResult = ModelResponse & { usage?: { input: number; output: number; cacheRead?:number; cacheWrite?:number } };
 export interface TaskPort extends ModelPort<TaskRequest, TaskResult> {}
 
 export function settingsFor(config: ModelConfig, task: Task): ModelSettings {
@@ -260,6 +261,19 @@ export function requestFor(config: ModelConfig, input: ModelInput): TaskRequest 
   }
   const system = systemForTask;
   const {prompt,history} = encounter?voiceDialogue(data,encounter):{prompt:promptFor(data),history:[]};
+  if(encounter?.life&&encounter.menu){
+    let guide=system;
+    let fit=fitVoiceHistory(encounter,guide,prompt,history,settings,config.historyRoute);
+    // Older 8 KiB callers can have less room than the author text alone.
+    // Keep their full town profile and all action/knowledge constraints.
+    if("blocked" in fit&&encounter.self&&guide.startsWith(encounter.self)){
+      guide=guide.slice(encounter.self.length).trimStart();
+      fit=fitVoiceHistory(encounter,guide,prompt,history,settings,config.historyRoute);
+      fit.voiceFit.profileOnly=true;
+    }
+    if("blocked" in fit)throw new ContextInsufficient(undefined,fit.voiceFit);
+    return {...input,data,system:guide,prompt,settings,history:fit.history,voiceFit:fit.voiceFit,...audit(guide,prompt,fit.history)};
+  }
   // UTF-8 bytes conservatively bound content tokens. Reserve an envelope allowance.
   if (new TextEncoder().encode(system + prompt + (history.length?JSON.stringify(history):"")).length + 64 > settings.inputBudget) {
     if (persona) throw new ContextInsufficient();

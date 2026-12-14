@@ -38,11 +38,11 @@ export async function connectOfficial(session: ReturnType<typeof bindMioSession>
   };
   const legacyOfficial=(target:ReturnType<typeof route>)=>!provider && !target.provider.effort &&
     target.provider.baseURL===rootProvider.baseURL && target.provider.protocol==="chat";
-  const call=async (target:ReturnType<typeof route>,system:string,prompt:string,max:number,signal?:AbortSignal,history?:readonly HistoryMessage[],diagnostic?:ModelWireTrace)=>{
+  const call=async (target:ReturnType<typeof route>,system:string,prompt:string,max:number,signal?:AbortSignal,history?:readonly HistoryMessage[],diagnostic?:ModelWireTrace,voicePrefix=false)=>{
     try {
       if (legacyOfficial(target) && typeof target.key==="string")
         return await officialCompletion(target.model,target.key,system,prompt,max,signal,relay,history,diagnostic);
-      return await providerCompletion(target.provider,target.model,target.key,system,prompt,max,signal,undefined,history,diagnostic);
+      return await providerCompletion(target.provider,target.model,target.key,system,prompt,max,signal,undefined,history,diagnostic,voicePrefix);
     } catch(e){
       // Both provider adapters expose an application error, not raw server bodies.
       const reason=e instanceof Error?e.message:"服务不可用";
@@ -92,13 +92,13 @@ export async function connectOfficial(session: ReturnType<typeof bindMioSession>
       const capacity=await providerCapacity(expression.provider,expression.model,expression.key,AbortSignal.timeout(3_000));
       const transportLimitBytes=desktopDocument()?256*1024:origin?64*1024:null;
       historyRoute={capacity,transportLimitBytes,
-        ...(capacity.source==="openai_published_gpt-6.2-sol"?{encoding:compactHistoryEncoding}:{}),measure(system,prompt,history,output){
+        ...(capacity.source==="openai_published_gpt-6.2-sol"?{encoding:compactHistoryEncoding}:{}),measure(system,prompt,history,output,voicePrefix){
         const {body,outputTokens}=legacyOfficial(expression) && typeof expression.key==="string"?officialPayload(expression.model,system,prompt,output,history):
-          providerPayload(expression.provider,expression.model,system,prompt,output,history);
+          providerPayload(expression.provider,expression.model,system,prompt,output,history,voicePrefix);
         return {bytes:new TextEncoder().encode(JSON.stringify(body)).length,outputTokens};
       }};
     }
-    session.ordinary({respond:r=>call(route(r.task),r.system,r.prompt,r.settings.maxOutput,r.signal,r.history,r.diagnostic)},
+    session.ordinary({respond:r=>call(route(r.task),r.system,r.prompt,r.settings.maxOutput,r.signal,r.history,r.diagnostic,r.voiceFit?.prefix)},
       Boolean(taskModels.story||taskConnections.story?.model),historyRoute,redactTrace);
     return historyRoute?.capacity;
   } else {

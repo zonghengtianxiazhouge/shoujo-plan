@@ -189,7 +189,7 @@ export function prepare(life: LifeConfig, config: InteractionOptions, ctx: Simul
   turn.frame = voiceFrame(life, config, ctx, s, turn,hint);
   const book=config.voiceBook;
   if(book?.actor===turn.actor){
-    turn.encounter=encounter(book,s,turn,stageFor(book,lifeActor(ctx,turn.actor)),ctx.nowMs);
+    turn.encounter=encounter(book,s,turn,stageFor(book,lifeActor(ctx,turn.actor)),ctx.nowMs,ctx.getAttribute(STORY) as StoryState);
     ctx.note(encounterNote,{owner:turn.id,setting:turn.encounter});
   }
   const id = "v-" + turn.id;

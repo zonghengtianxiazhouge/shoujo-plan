@@ -10,6 +10,8 @@ import type { Thread } from "./moments.ts";
 import { asksPuzzle, isBookmark, nextPage } from "./bookmark.ts";
 import { namesResult } from "./return-word.ts";
 import { askForReceipt, paymentQuery, purchaseFor } from "./payment.ts";
+import { lifeWords } from "./voice-life.ts";
+import { voiceWindowMs } from "../../interaction/voice-window.ts";
 
 // A meal is not the same as an invitation to sit together. A quiet repeat
 // can be in her ordinary action memories without a second story event.
@@ -181,6 +183,9 @@ export function focus(rows:Experience[],state:InteractionState,t:Turn) {
   }
   const previous=previousTurn(state,t);
   const words=String(speechInput(t.input!,t.receipt?.scope).input).trim();
+  // A preference of the speaker is not a query about her own most recent
+  // purchase of that item. A deliberately pointed-at event above still wins.
+  if(lifeWords.preference.test(words)||lifeWords.dislike.test(words)||lifeWords.forget.test(words))return;
   const result=previous?.reply?.takeIdea?rows.filter(r=>r.planTurn===previous.id).at(-1):undefined;
   const referenceId=result?.fact.id??reference(previous);
   const prior=rows.find(r=>r.fact.id===referenceId);
@@ -251,7 +256,8 @@ export function focus(rows:Experience[],state:InteractionState,t:Turn) {
     const food=namedAction(rows,words);
     return food&&continuation(rows,food,words);
   }
-  const found=referent(rows,words,referenceId,t.at);
+  const chatting=previous?.encounter?.v===2&&!referenceId&&t.at-previous.reply!.at<=voiceWindowMs;
+  const found=referent(rows,words,referenceId,t.at,!chatting);
   if(found)return continuation(rows,found,words);
   if((shortReply(words)||askingTime(words)||askingPlace(words)||namesResult(words)||
     prior?.retryOf&&/当时|原来|最初|第一次|头一回|上回|上次/.test(words))&&!mealQuestion(words)){
@@ -264,7 +270,7 @@ export function focus(rows:Experience[],state:InteractionState,t:Turn) {
     }
   }
 }
-function referent(rows:Experience[],words:string,previous:string|undefined,at:number){
+function referent(rows:Experience[],words:string,previous:string|undefined,at:number,allowFresh=true){
   const recent=(topic:Thread)=>current(rows,topic);
   const detail=(label:string)=>rows.filter(r=>r.label===label).at(-1);
   if(mealQuestion(words))return;
@@ -331,6 +337,9 @@ function referent(rows:Experience[],words:string,previous:string|undefined,at:nu
   if(/今天.{0,3}(发生|怎么样)|有什么事|发生什么|最近.{0,3}(还好|怎么样|有什么)/.test(words)){
     return rows.filter(r=>at-r.fact.at<=2*DAY_MS&&r.weight>1).sort((a,b)=>a.weight-b.weight).at(-1);
   }
+  // “那你信我是神明了吗” and “那再来一局” address the listener.
+  // The initial 那 alone must not point at an unrelated recent town event.
+  if(/神明|我是谁|看得见你|能看见你|猜拳|再来一局|暗号|比个?心|我(?:以前|现在|更|最)*喜欢|我让你记|那句话|明晚.{0,6}聊天/u.test(words))return;
   if(/^(?:那[就你]?|你|你就|以后|到时候|要不|这件事|那件事|到时|下次|记得|回头|等|好[呀啊的]?[,，]?)?(?:有了?.{0,3}(消息|下文|进展|变化|结果|新动静)|再告诉我|跟我说一声|改天再|再试一次|换个时间|没成也|先歇|先休息)|^(?:今天|今晚|回家|要不|你).{0,4}(?:歇一会|休息|缓一缓)/.test(words)){
     const prior=rows.find(r=>r.fact.id===previous);
     if(prior)return prior;
@@ -340,6 +349,7 @@ function referent(rows:Experience[],words:string,previous:string|undefined,at:nu
   if(/^(这件|有了|下回|下次|再试|回头|有消息|有进展|有下文|记得|那|然后|后来|结果|她呢|怎么办|怎么样|再后来|之后|所以|还没|要不|先写|咱们练|我陪你练|我们练|你还好|现在呢|还好吗|你会试|试了吗|还记得吗)/.test(words)){
     const prior=rows.find(r=>r.fact.id===previous);
     if(prior)return prior;
+    if(!allowFresh)return;
     const r=rows.filter(r=>r.weight>=2).at(-1);
     if(r&&at-r.fact.at<3*3600000)return r;
   }

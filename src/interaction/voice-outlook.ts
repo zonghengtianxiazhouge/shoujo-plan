@@ -1,0 +1,168 @@
+import { DAY_MS } from "../core/clock.ts";
+import { MINUTE } from "../life/types.ts";
+import { heardDialogue } from "./recent-dialogue.ts";
+import type { Turn } from "./types.ts";
+import type { Reading, Tag, VoiceBook } from "./voice-book.ts";
+import { dayOf, lastWhere, sharedMemory, skyLine, stamp, type Memento } from "./voice-memory.ts";
+import { recallShared } from "./voice-recall.ts";
+import { dialogueWindow, type VoiceExchange } from "./voice-window.ts";
+import { motifNames, pickLine, signNames, type Pick } from "./voice-scenes.ts";
+
+// Authorable hypotheses are not relationship points or world facts. One
+// reading replaces only the previous interpretation in its own dimension.
+export const outlook:Record<Reading,{axis:string;thought:string}>={
+  uncertain:{axis:"交流",thought:"还拿不准声音的来处"},someone:{axis:"交流",thought:"那头有人听得见"},
+  chance:{axis:"视野",thought:"也许是蒙的"},limited:{axis:"视野",thought:"那头有时看得见"},
+  odd:{axis:"能力",thought:"那次变化蹊跷"},natural:{axis:"能力",thought:"天象只是巧合"},
+  power:{axis:"能力",thought:"也许真能影响天气"},
+  divine:{axis:"身份",thought:"有点相信那头自称的身份"},doubt:{axis:"身份",thought:"不相信那头自称的身份"},
+  familiar:{axis:"相处",thought:"已经有些熟了"},friend:{axis:"相处",thought:"私下当朋友了"},
+  guarded:{axis:"相处",thought:"想保持距离"},space:{axis:"隐私",thought:"暂时不想被看"},
+  comfortable:{axis:"隐私",thought:"自己决定什么时候给对方看"},
+  kind:{axis:"用意",thought:"觉得对方有体谅我"},pushy:{axis:"用意",thought:"觉得对方在摆布我"},
+};
+export const reasons={
+  sight:"独处时忽然又想起那头说能看见你。",
+  return:"现在换了件事做，你想起先前搁下的那句话。",
+  visit:"你们说好的时间到了。你可以试着叫一声；不知道那头在不在。",
+  picture:"上次选的那页画，你已经画过了。忽然想让那头也看看。",
+  weather:"安静下来时，先前天气的变化又浮上心头。",
+  play:"手里有了一点空，又想起上次跟那头猜拳的情形。",
+  hello:"忽然想到那头，不知道这会儿在不在。没事也可以只打个招呼。",
+  draw:"你正在画画。要不要叫那头帮你出个主意？",
+  revisit:"手头正在做的事，让你想起那头曾特意说过的一句话。想起就好，说不说都由你。",
+};
+export type Lived={
+  facts:string[]; recall:Memento[]; possible:Reading[];canRemember:boolean;canShow:boolean;
+  occasion?:keyof typeof reasons; choice?:Pick; sign?:"nod"|"wave";taste?:string;
+  exchanges:VoiceExchange[]; outlook:Partial<Record<Reading,string>>; forgotten?:true; missing?:true; readback?:true;
+};
+function currentReadings(prior:Turn[],at:number){
+  const current=new Map<string,{id:string;reading:Reading}>();
+  for(const p of prior){
+    const reading=p.reaction?.reading, done=p.reply?.at??p.silence?.at;
+    if(reading&&done!==undefined&&done<=at)current.set(outlook[reading].axis,{id:p.id,reading});
+  }
+  return current;
+}
+export function livedView(book:VoiceBook,prior:Turn[],t:Turn,at:number,tags:Set<Tag>,sources:Map<string,string>,line:string,ordinary:boolean):Lived {
+  const w=book.life, setting=t.encounter!, occasion=setting.occasion, p=setting.pick;
+  // While restoring an old request do not let the answer it received into the input.
+  const now:Turn={...t,reply:null};delete now.silence;delete now.reaction;
+  const state=sharedMemory(book,[...prior,now],at), current=currentReadings(prior,at);
+  const view:Lived={facts:[],recall:[],possible:[],canRemember:false,canShow:false,exchanges:[],outlook:{}};
+  for(const [axis,{reading,id}] of current){
+    if(axis==="身份"&&!tags.has("selfReported"))continue;
+    tags.add(reading);view.outlook[reading]=id;
+    sources.set(axis+"印象",id);
+  }
+  const add=(...rs:Reading[])=>{for(const r of rs)if(!tags.has(r)&&!view.possible.includes(r))view.possible.push(r);};
+  if(state.pause)tags.add("paused");
+  if(state.days.size>=2||state.days.size&&ordinary&&line&&!state.days.has(dayOf(at)))tags.add("days");
+  const time=state.appointment;
+  if(time){
+    const recent=dayOf(at)<=dayOf(time.after)+1;
+    const related=w.memory.visit.test(line);
+    if(time.state==="planned"||time.state==="now"){
+      tags.add("reserved");
+      if(time.state==="now")tags.add("due");
+      if(!p&&ordinary&&(related||recent||occasion?.why==="visit"))
+        view.facts.push("你们约的是 "+stamp(time.after)+" 以后都有空的时候。");
+    }
+    if(time.state==="met"&&(time.by===t.id||related))tags.add("kept");
+    if(time.state==="met"&&time.by!==t.id)tags.add("metBefore");
+    if(time.state==="cancelled"&&(time.by===t.id||related))tags.add("calledOff");
+    if(time.state==="passed"&&related)view.facts.push("约的那晚过去了。那时没听见那头说话，原因不清楚。");
+    sources.set("约好的时间",time.from);
+    if(time.by)sources.set("约定后来",time.by);
+  }
+  if(p){
+    view.choice=p;
+    sources.set("上一份邀请",p.to);
+    view.facts.push(pickLine(p,true));
+  }
+  if(occasion){
+    view.occasion=occasion.why;view.facts.push(reasons[occasion.why]);
+    sources.set("想到那次",occasion.from);
+  }
+  const rememberedSky=setting.sky??lastWhere(prior,p=>!!p.encounter?.sky)?.encounter?.sky;
+  if(rememberedSky){
+    sources.set("先前预告",rememberedSky.promise);sources.set("当场目击",rememberedSky.observation);
+    if(setting.sky){
+      tags.add("changedSky");view.facts.push(skyLine(rememberedSky));
+      add("odd","natural");
+      if(rememberedSky.expected===rememberedSky.seen)add("power");
+    }
+    if(tags.has("selfReported")&&(setting.sky||book.introduction.test(line))){
+      add("doubt");
+      if(tags.has("power")||rememberedSky.expected===rememberedSky.seen)add("divine");
+    }
+  }
+  if(!rememberedSky&&book.introduction.test(line)&&!tags.has("first")&&!tags.has("selfReported"))add("doubt");
+  const signal=state.currentSignal?.encounter?.pick;
+  if(signal?.game==="signal"&&signal.answer!=="pass"&&state.currentSignal){
+    view.sign=signal.answer;
+    if(p!==signal&&(occasion||w.memory.signal.test(line)))view.facts.push("你们说好了，想叫那头时可以"+signNames[signal.answer]+"。");
+    sources.set("暗号",state.currentSignal.id);
+  }
+  if(state.taste){
+    view.taste=state.taste.quote!;sources.set("对方说过的喜好",state.taste.from);
+  }
+  if(state.preferenceChange&&state.retired.size)sources.set("偏好更新",state.preferenceChange.id);
+  const pictures=setting.picture;
+  if(pictures){
+    const shown=prior.some(turn=>turn.reaction?.show&&turn.encounter?.picture?.from===pictures.from);
+    if(!shown)tags.add("picture");
+    view.canShow=!shown||w.memory.picture.test(line);
+    if(w.memory.picture.test(line)||occasion?.why==="picture"||!shown&&at-pictures.at<60*MINUTE)
+      view.facts.push("一起挑的题材是"+motifNames[pictures.motif]+"，你已经在本子上画过。"+(shown?"之前给那头看过。":"还没给那头看过。"));
+    sources.set("画的题材",pictures.from);sources.set("实际画过",pictures.completed);
+  }
+  const together=state.episodes.some(e=>e.kind==="signal"||e.kind==="duel"||e.kind==="picture");
+  const company=tags.has("someone")||tags.has("exchange")||tags.has("days")||together;
+  if(company)tags.add("company");
+  if(setting.stage&&!w.busy.includes(setting.stage.action)&&ordinary&&!tags.has("first")&&p?.answer!=="pass"){
+    tags.add("canPlay");
+    if(setting.stage.action===w.sketch&&!prior.some(x=>x.encounter?.pick?.game==="sketch"&&
+        x.encounter.stage?.serial===setting.stage!.serial))tags.add("sketching");
+    if(tags.has("matched")&&!tags.has("chance")&&!tags.has("nowWrong"))tags.add("shown");
+  }
+  if(w.boundary.test(line)||w.askToLook.test(line)||tags.has("nowRight")||w.press.test(line)){
+    add("space");
+    if(w.care.test(line)||tags.has("nowRight")||w.resume.test(line)||w.askToLook.test(line)&&!w.press.test(line))add("comfortable");
+  }
+  if(w.care.test(line)||time?.state==="met"&&time.by===t.id)add("kind");
+  if(w.press.test(line))add("pushy","guarded");
+  if(together&&p&&p.answer!=="pass"||time?.state==="met"&&time.by===t.id||tags.has("days")&&tags.has("return")){
+    add("familiar","guarded");
+    if(tags.has("days")&&(together||tags.has("kept")))add("friend");
+  }
+  if((tags.has("space")||tags.has("guarded"))&&w.care.test(line))add("comfortable","familiar");
+  // Some listeners classify "yesterday, when WE played..." as a past
+  // question. Reopen the shared record, not a new game or a wider scope.
+  const reviewing=t.receipt?.scope==="past"&&!t.receipt.scene&&!t.pointedAt&&!t.receipt.chain&&!t.choice&&
+    (w.memory.reply.test(line)||/咱俩|我俩|咱们|我们|猜拳|暗号|你记得我|我跟你|我说过|我告诉你|我让你记|我最喜欢|我(?:的)?第一句|我第一次/u.test(line));
+  if(ordinary||reviewing){
+    if(w.forget.test(line)){
+      view.forgotten=true;
+      view.facts.push("那头不想再提那句话。给人家留一点余地。");
+    }
+    view.canRemember=ordinary&&!!line&&line.length<=90&&!p&&!setting.answer&&!/[?？]/u.test(line)&&!view.forgotten&&
+      !book.callMe.test(line)&&!book.dropName.test(line)&&!w.preference.test(line)&&!w.dislike.test(line)&&
+      !book.introduction.test(line)&&!book.retract.test(line)&&!w.quiet.test(line)&&!w.press.test(line)&&line.length>=5;
+    const usable=state.episodes.filter(e=>e.from!==t.id&&!state.withdrawn.has(e.from)&&(!state.retired.has(e.from)||e.old)&&
+      (e.kind!=="later"||(state.deferred?.id===e.from||occasion?.why==="return"&&occasion.from===e.from)&&at-e.at<DAY_MS));
+    if(!view.forgotten)view.recall=recallShared(book,usable,at,line,occasion?.from);
+    if(reviewing&&view.recall.length)view.readback=true;
+    if(ordinary||view.readback)view.exchanges=dialogueWindow(prior,at,state.withdrawn,state.attributions);
+    if(w.recall.test(line)&&!view.recall.length&&!view.forgotten)view.missing=true;
+    if(view.recall.some(e=>e.kind==="taste"&&e.old)&&state.taste)
+      view.facts.push("后来那头改口说喜欢「"+state.taste.quote+"」。");
+    for(const e of view.recall)sources.set("想起："+e.kind,e.from);
+    if(occasion?.why==="return"&&!view.recall.some(e=>e.kind==="later")){
+      const turn=prior.find(p=>p.id===occasion.from);
+      if(turn)view.facts.push("那头当时说：「"+heardDialogue(turn,at).slice(0,90)+"」。");
+    }
+  }
+  return view;
+}

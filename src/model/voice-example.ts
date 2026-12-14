@@ -1,5 +1,6 @@
 import { townVoiceBook } from "../content/town/voice-book.ts";
 import { SeededRandom } from "../core/random.ts";
+import { livedExample } from "./voice-life-example.ts";
 import type { Move, Reading, VoicePrompt } from "../interaction/voice-book.ts";
 import type { ModelInput } from "./language.ts";
 
@@ -28,6 +29,8 @@ export function voiceExample(data:ModelInput["data"]){
     if(notes["有时看得见"])return choose("那我以后叫你，是不是招招手就行了？",undefined,"limited");
     return choose("……等等。你到底在哪儿啊？",undefined,"limited");
   }
+  const lived=livedExample(book,line);
+  if(lived)return lived;
   if(notes["头一声"]){
     if(calling)return choose(null,"look","uncertain");
     if(notes["身份话题"]||townVoiceBook.claim.test(line))return choose("等一下……谁在说话？","look","uncertain");
@@ -44,7 +47,7 @@ export function voiceExample(data:ModelInput["data"]){
     return choose(notes["隔了一阵"]?"……又是你？":"刚才叫我的……也是你？","look");
   const repeat=townVoiceBook.repeat.test(line);
   if(townVoiceBook.stop.test(line)&&(lastTest||notes["声称看得见"]||notes["话题转开"]))return choose(null);
-  if(menu.moves.includes("testWave")&&(data.input===null||repeat||
+  if(menu.moves.includes("testWave")&&(data.input===null||repeat||townVoiceBook.inviteTest.test(line)||
       !lastTest&&!notes["话题转开"]&&(townVoiceBook.claim.test(line)||
         notes["说中眼前的事"]&&Object.values(townVoiceBook.actions).some(re=>re.test(line))))){
     // Keep the example replayable without consuming any of the world's draws.

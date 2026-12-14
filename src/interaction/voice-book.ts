@@ -1,32 +1,39 @@
 import { sameJson } from "../core/json.ts";
-import { DAY_MS } from "../core/clock.ts";
 import type { Json } from "../core/json.ts";
 import { MINUTE, type Person } from "../life/types.ts";
 import { row } from "../story/schema.ts";
 import { heardDialogue } from "./recent-dialogue.ts";
+import type { StoryState } from "../story/types.ts";
+import { attempts, openOffer, pickFor, trialOf, type Games, type Offer, type Pick, type Hand } from "./voice-scenes.ts";
+import { meeting, nextOccasion, pictureFor, seenSince, type LifeWords, type Occasion, type SkyMemory, type Sketch } from "./voice-memory.ts";
+import { livedView, type Lived } from "./voice-outlook.ts";
 import type { InteractionState, Turn } from "./types.ts";
 
 // The entries are authored prose, not save data. A save keeps only the observed
 // setting, the answer source, and what the actor actually chose in this timeline.
-export type Gesture = "look" | "wave" | "nod" | "shake" | "heart";
+export type Gesture = "look" | "wave" | "nod" | "shake" | "heart" | Hand;
 export type VisualReply = boolean|{gesture:Gesture;silent:boolean};
-export const attempts = {testWave:"wave",testNod:"nod",testShake:"shake"} as const;
-export type Move = Gesture | keyof typeof attempts;
+export { attempts,trialOf };
+export type Move = Exclude<Gesture,Hand> | keyof typeof attempts;
 export type Guess = typeof attempts[keyof typeof attempts] | "pass";
-export type Reading = "uncertain" | "someone" | "chance" | "limited";
-export type Reaction = {move?:Move; reading?:Reading};
-type Stage = {action:string;serial:number;start:number};
-export type Encounter = {v:1; stage:Stage|null; answer?:{to:string;guess:Guess}};
-type Tag = "first"|"again"|"exchange"|"unanswered"|"claim"|"selfReported"|"observed"|"matched"|"missed"|"varied"|
-  "nowRight"|"nowWrong"|"passed"|"initiative"|"return"|"leftOpen"|"twice"|Reading;
+export type Reading = "uncertain"|"someone"|"chance"|"limited"|"odd"|"natural"|"power"|"divine"|"doubt"|
+  "familiar"|"friend"|"guarded"|"space"|"comfortable"|"kind"|"pushy";
+export type Reaction = {move?:Move; reading?:Reading;offer?:Offer;later?:true;remember?:true;show?:true};
+export type Stage = {action:string;serial:number;start:number};
+export type Encounter = {v:1|2; stage:Stage|null; answer?:{to:string;guess:Guess};
+  through?:number;sky?:SkyMemory;occasion?:Occasion;pick?:Pick;cancel?:string;picture?:Sketch};
+export type Tag = "first"|"again"|"exchange"|"unanswered"|"claim"|"selfReported"|"observed"|"matched"|"missed"|"varied"|
+  "days"|"canPlay"|"company"|"shown"|"paused"|"reserved"|"kept"|"due"|"calledOff"|"sketching"|"picture"|"changedSky"|
+  "nowRight"|"nowWrong"|"passed"|"initiative"|"return"|"leftOpen"|"twice"|"metBefore"|Reading;
 export type VoiceEntry = {
   id:string; slot:string; priority:number; text:string;
-  need?:readonly Tag[]; exclude?:readonly Tag[]; words?:RegExp;
+  need?:readonly Tag[]; exclude?:readonly Tag[]; words?:RegExp; offers?:readonly Offer[];
 };
 export type VoiceBook = {
   actor:string; place:string; actions:Readonly<Record<string,RegExp>>; entries:readonly VoiceEntry[];
+  life:LifeWords; games:Games;self:string;
   introduction:RegExp; retract:RegExp; callMe:RegExp; dropName:RegExp;
-  claim:RegExp; repeat:RegExp; stop:RegExp; guesses:Readonly<Record<Guess,RegExp>>;
+  claim:RegExp; inviteTest:RegExp; repeat:RegExp; stop:RegExp; guesses:Readonly<Record<Guess,RegExp>>;
 };
 export const encounterNote="voice.encounter.v1";
 export const voiceTopic="想弄清那道声音看得见什么";
@@ -34,10 +41,6 @@ export const trialWindow=4*MINUTE;
 const completion=(t:Turn)=>t.reply?.at??t.silence?.at;
 export function gestureOf(move?:Move):Gesture|undefined {
   return move && Object.hasOwn(attempts,move) ? attempts[move as keyof typeof attempts] : move as Gesture|undefined;
-}
-export function trialOf(t:Turn) {
-  const move=t.reaction?.move;
-  return move && Object.hasOwn(attempts,move) ? attempts[move as keyof typeof attempts] : undefined;
 }
 export function stageFor(book:VoiceBook,p:Person):Stage|null {
   if(p.place!==book.place||p.active.length!==1)return null;
@@ -61,6 +64,9 @@ function open(previous:Turn|undefined,stage:Stage|null,at:number) {
 export function liveTrial(s:InteractionState,book:VoiceBook,p:Person,at:number) {
   return open(before(s,book.actor).at(-1),stageFor(book,p),at);
 }
+export function liveOffer(s:InteractionState,book:VoiceBook,p:Person,at:number){
+  return openOffer(before(s,book.actor).at(-1),stageFor(book,p),at);
+}
 export function ordinaryVoice(t:Turn) {
   if(t.input===null)return t.topic===voiceTopic;
   const scope=t.receipt?.scope;
@@ -69,22 +75,40 @@ export function ordinaryVoice(t:Turn) {
 }
 // A later, quiet activity can bring the last unresolved observation back to
 // mind. A change of subject, refusal or previous test closes that opportunity.
-export function curiousAboutVoice(book:VoiceBook,s:InteractionState,p:Person,at:number) {
-  const stage=stageFor(book,p), last=before(s,book.actor).at(-1);
-  if(!stage||!last?.input||!last.encounter||!ordinaryVoice(last)||trialOf(last)||last.encounter.answer)return false;
-  const done=completion(last);
-  if(done===undefined||done>=stage.start||at-done>=DAY_MS)return false;
-  const line=heardDialogue(last,at), observed=last.encounter.stage;
-  return book.claim.test(line)||!!observed&&book.actions[observed.action]!.test(line);
+export function voiceOccasion(book:VoiceBook,s:InteractionState,p:Person,at:number,story:StoryState) {
+  const stage=stageFor(book,p), prior=before(s,book.actor);
+  if(!stage||!prior.length)return;
+  const through=s.memories[book.actor]!.length;
+  return nextOccasion(book,s,prior,stage,at,through,seenSince(book,s,prior,story,at,through));
 }
-export function encounter(book:VoiceBook,s:InteractionState,t:Turn,stage:Stage|null,at:number):Encounter {
-  const previous=open(before(s,t.actor,t).at(-1),stage,at);
+export function encounter(book:VoiceBook,s:InteractionState,t:Turn,stage:Stage|null,at:number,story?:StoryState,
+  through=s.memories[t.actor]!.length):Encounter {
+  const prior=before(s,t.actor,t), last=prior.at(-1);
+  const previous=open(last,stage,at);
+  const setting:Encounter=story?{v:2,stage,through}:{v:1,stage};
+  if(story){
+    const sky=seenSince(book,s,prior,story,at,through);
+    if(sky)setting.sky=sky;
+    if(t.topic===voiceTopic&&t.input===null&&stage){
+      const occasion=nextOccasion(book,s,prior,stage,at,through,sky);
+      if(!occasion)throw Error("没有主动交流的经历");
+      setting.occasion=occasion;
+    }
+    if(ordinaryVoice(t)&&t.input){
+      const line=heardDialogue(t,at),pick=pickFor(book.games,last,stage,t.at,at,line);
+      if(pick)setting.pick=pick;
+      const planned=meeting(prior,at);
+      if(planned&&["planned","now"].includes(planned.state)&&book.life.cancel.test(line))setting.cancel=planned.from;
+    }
+    const picture=pictureFor(book,s,prior,at,through);
+    if(picture)setting.picture=picture;
+  }
   if(previous&&ordinaryVoice(t)&&t.input&&previous.reply!.at<=t.at){
     const words=heardDialogue(t,at).trim();
     const guess=(Object.keys(book.guesses) as Guess[]).find(k=>book.guesses[k].test(words));
-    if(guess)return {v:1,stage,answer:{to:previous.id,guess}};
+    if(guess)setting.answer={to:previous.id,guess};
   }
-  return {v:1,stage};
+  return setting;
 }
 
 export function selectEntries(entries:readonly VoiceEntry[],tags:ReadonlySet<Tag>,words:string) {
@@ -98,10 +122,10 @@ export function selectEntries(entries:readonly VoiceEntry[],tags:ReadonlySet<Tag
     });
 }
 
-export type VoiceMenu={moves:Move[];readings:Reading[]};
+export type VoiceMenu={moves:Move[];readings:Reading[];offers?:Offer[];later?:boolean;remember?:boolean;show?:boolean};
 export type VoicePrompt={
   notes:Record<string,string>; menu?:VoiceMenu;
-  requestedName?:string;
+  requestedName?:string;life?:Lived;self?:string; invitations?:Partial<Record<Offer,string>>;
   // Only a new observation can invite an optional change of mind. A question
   // about a prior encounter is ordinary conversation, never another vote.
   newImpression?:Reading[];
@@ -170,7 +194,7 @@ export function voiceView(book:VoiceBook,s:InteractionState,t:Turn,at:number) {
   if(follows)tags.add("exchange");
   if(contact)tags.add(contact);
   if(sight)tags.add(sight);
-  if(t.input===null)tags.add("initiative");
+  if(t.topic===voiceTopic&&(!t.encounter?.occasion||t.encounter.occasion.why==="sight"))tags.add("initiative");
   // Two fresh questions are a cue about her own speech, not a finding that
   // the other person evaded either one. Never count a request to guess.
   if(t.input&&prior.length>=2&&prior.slice(-2).every(p=>ordinaryVoice(p)&&p.input&&!trialOf(p)&&
@@ -182,10 +206,16 @@ export function voiceView(book:VoiceBook,s:InteractionState,t:Turn,at:number) {
   if(lastHeard!==undefined&&at-lastHeard>=6*60*MINUTE)tags.add("return");
   if(matched.size>1)tags.add("varied");
   if(lastAsk&&lastAsk.id!==sources.get("试探"))tags.add("leftOpen");
+  const life=t.encounter?.v===2?livedView(book,prior,t,at,tags,sources,words,ordinaryVoice(t)):undefined;
   const selected=selectEntries(book.entries,tags,words);
   const prompt:VoicePrompt={notes:Object.fromEntries(selected.map(e=>[e.id,e.text])),
+    ...(life?{life}:{}),
     ...(requestedName?{requestedName}:{}),
     ...(lastMove?{lastMove}:{}),...(lastTest?{lastTest}:{})};
+  if(life?.readback){
+    prompt.self=book.self;
+    prompt.menu={moves:[],readings:[]};
+  }
   if(ordinaryVoice(t)){
     const moves:Move[]=[],readings:Reading[]=["uncertain"];
     if(follows)readings.push("someone");
@@ -194,25 +224,64 @@ export function voiceView(book:VoiceBook,s:InteractionState,t:Turn,at:number) {
     if(lastTest?.now&&lastTest.result!=="pass")prompt.newImpression=readings.filter(k=>k==="chance"||k==="limited");
     else if(firstExchange)prompt.newImpression=["uncertain","someone"];
     else if(tags.has("first"))prompt.newImpression=["uncertain"];
-    if(t.encounter?.stage){
+    if(t.encounter?.stage&&!book.life.busy.includes(t.encounter.stage.action)){
       moves.push("look","nod","shake");
       if(heard)moves.push("wave");
       if(matched.size&&lastTest?.result==="right"&&!lastTest.now&&sight!=="chance")moves.push("heart");
-      const ready=!lastAsk||at-lastAsk.reply!.at>=10*MINUTE||book.repeat.test(words);
-      if(ready&&heard&&!lastTest?.now&&!book.stop.test(words)&&(tags.has("claim")||tags.has("observed")||!!lastAsk))
+      const invitation=!!life&&book.inviteTest.test(words);
+      const ready=!lastAsk||at-lastAsk.reply!.at>=10*MINUTE||book.repeat.test(words)||invitation;
+      const interested=invitation||!life||tags.has("initiative")||book.repeat.test(words)||book.claim.test(words)||
+        book.actions[t.encounter.stage.action]?.test(words);
+      if(interested&&ready&&heard&&!lastTest?.now&&!book.stop.test(words)&&
+          (invitation||tags.has("claim")||tags.has("observed")||!!lastAsk))
         moves.push("testWave","testNod","testShake");
     }
     prompt.menu={moves,readings};
+    if(life){
+      prompt.self=book.self;
+      const extra=life.possible.filter(k=>!readings.includes(k));
+      readings.push(...extra);
+      if(extra.length)prompt.newImpression=[...prompt.newImpression??[],...extra];
+      const allowed=selected.flatMap(e=>e.offers??[]).filter(k=>k==="sketch"&&!life.choice&&
+          (life.occasion==="draw"||/画|题材|速写|帮你选/u.test(words))||
+        k==="duel"&&(book.life.play.test(words)&&!/上次|上回|以前|还记得|谁赢|谁输|第一次|那局/u.test(words)||life.occasion==="play"||life.choice?.game==="duel"&&life.choice.answer!=="pass")||
+        k==="visit"&&(book.life.next.test(words)||!!prompt.notes["收声"]||life.occasion==="hello")||
+        k==="signal"&&!life.choice&&(!life.sign||/换个|重新约|改一下|另一个/u.test(words))&&
+          (book.life.sign.test(words)||life.occasion==="visit"));
+      if(allowed.length&&!book.stop.test(words)&&!t.encounter?.answer&&!t.encounter?.cancel){
+        prompt.menu.offers=[...new Set(allowed)];
+        prompt.invitations=Object.fromEntries(prompt.menu.offers.map(k=>[k,book.games[k].help]));
+      }
+      if(t.input&&!t.encounter?.pick&&!t.encounter?.answer&&!tags.has("paused")&&!life.forgotten&&!book.stop.test(words)){
+        prompt.menu.later=true;
+        if(life.canRemember)prompt.menu.remember=true;
+      }
+      if(life.canShow&&moves.length&&!tags.has("space"))prompt.menu.show=true;
+      if(tags.has("space")||tags.has("paused")||tags.has("guarded"))
+        prompt.menu.moves=moves.filter(m=>m==="look"||m==="shake"||m==="nod");
+    }
   }
-  return {tags,sources,selected,prompt};
+  const active=selected.filter(e=>!e.offers||e.offers.some(k=>prompt.menu?.offers?.includes(k)));
+  if(active.length!==selected.length)prompt.notes=Object.fromEntries(active.map(e=>[e.id,e.text]));
+  return {tags,sources,selected:active,prompt};
 }
 
 export function parseReaction(raw:Json,menu:VoiceMenu|undefined,spoken:Json|undefined):Reaction {
-  const r=row(raw,"move reading","声音反应");
-  if(!menu||r.move===undefined&&r.reading===undefined||
+  const r=row(raw,"move reading offer later remember show","声音反应");
+  if(!menu||!Object.keys(r).length||
+      r.offer!==undefined&&!menu.offers?.includes(r.offer as Offer)||
+      r.later!==undefined&&(!menu.later||r.later!==true)||
+      r.remember!==undefined&&(!menu.remember||r.remember!==true)||
+      r.show!==undefined&&(!menu.show||r.show!==true)||
       r.move!==undefined&&!menu.moves.includes(r.move as Move)||
       r.reading!==undefined&&!menu.readings.includes(r.reading as Reading))
     throw Error("当下没有这个动作或认知依据");
+  const trial=r.move&&Object.hasOwn(attempts,String(r.move));
+  if([r.offer,r.later,r.show,trial].filter(Boolean).length>1)throw Error("一次只能发起一件事");
+  if(r.offer&&(typeof spoken!=="string"||!spoken.trim()))throw Error("邀请需要说给对方听");
+  if(r.offer==="duel"&&/我(?:就|会|要)?出(?:的是|了)?(?:石头|剪刀|布)/u.test(String(spoken)))throw Error("猜拳不能提前报出手势");
+  if((r.reading==="space"||r.reading==="guarded")&&(r.offer||r.show||trial||r.move==="heart"))
+    throw Error("选择保留距离时不能同时发起亲近互动");
   if(r.move&&Object.hasOwn(attempts,String(r.move))){
     if(typeof spoken!=="string"||!spoken.trim())throw Error("试探需要本人开口询问");
     if(/(?:挥|招|摆).{0,3}手|(?:点|摇).{0,3}头|test(?:Wave|Nod|Shake)/iu.test(spoken))

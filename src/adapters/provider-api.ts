@@ -188,10 +188,21 @@ export async function providerCapacity(config:ProviderConnection,model:string,ke
     maxOutputTokens:limit(deepseek?meta.max_output_tokens:meta.top_provider?.max_completion_tokens)};
 }
 
+// Official Responses supports explicit text breakpoints on these routes.
+// End before the changing world. The preceding user boundary stays in the
+// next request for lookup even as a new exchange is appended.
+function voiceInput(system:string,history:readonly HistoryMessage[],prompt:string){
+  const block=(text:string)=>[{type:"input_text",text,prompt_cache_breakpoint:{mode:"explicit"}}];
+  const breaks=new Set(history.flatMap((m,i)=>m.role==="user"?[i]:[]).slice(-2));
+  return [{role:"developer",content:block(system)},
+    ...history.map((m,i)=>breaks.has(i)?{role:m.role,content:block(m.content)}:m),
+    {role:"user",content:prompt}];
+}
+
 // This is also the size estimate used before fitting dialogue; changing the
 // provider envelope or output floor changes both the fitter and the actual wire.
 export function providerPayload(config:ProviderConnection,model:string,system:string,prompt:string,maxOutput:number,
-  history:readonly HistoryMessage[]=[]) {
+  history:readonly HistoryMessage[]=[],voicePrefix=false) {
   modelID(model);
   const p=config.protocol, url=completionEndpoint(config);
   const messages=[...history,{role:"user",content:prompt}];
@@ -199,7 +210,11 @@ export function providerPayload(config:ProviderConnection,model:string,system:st
   if(config.effort && !["default","none"].includes(config.effort))maxOutput=Math.max(maxOutput,config.effort==="high"||config.effort==="xhigh"||config.effort==="max"?4096:2048);
   if(url.hostname==="api.deepseek.com"&&(!config.effort||config.effort==="default"))maxOutput=Math.max(maxOutput,4096);
   if(p==="responses")maxOutput=Math.max(config.effort==="none"?64:1024,maxOutput);
-  const body=p==="responses"? {model,instructions:system,input:history.length?messages:prompt,max_output_tokens:maxOutput,store:false} :
+  const caching=voicePrefix&&url.href==="https://api.openai.com/v1/responses"&&
+    (model==="gpt-6.2-sol"||model==="gpt-6.3-astra");
+  const body=p==="responses"&&caching?{model,input:voiceInput(system,history,prompt),prompt_cache_options:{mode:"explicit"},
+      max_output_tokens:maxOutput,store:false}:
+    p==="responses"? {model,instructions:system,input:history.length?messages:prompt,max_output_tokens:maxOutput,store:false} :
     p==="anthropic"? {model,system,messages,max_tokens:maxOutput} :
     {model,messages:[{role:"system",content:system},...messages],stream:false,
       ...(url.hostname==="api.openai.com"?{max_completion_tokens:maxOutput}:{max_tokens:maxOutput})};
@@ -207,8 +222,8 @@ export function providerPayload(config:ProviderConnection,model:string,system:st
 }
 
 export async function providerCompletion(config:ProviderConnection,model:string,key:ModelCredential,system:string,prompt:string,maxOutput:number,
-  signal?:AbortSignal,transport:typeof fetch=fetch,history:readonly HistoryMessage[]=[],diagnostic?:ModelWireTrace):Promise<TaskResult> {
-  const {url,body}=providerPayload(config,model,system,prompt,maxOutput,history),p=config.protocol;
+  signal?:AbortSignal,transport:typeof fetch=fetch,history:readonly HistoryMessage[]=[],diagnostic?:ModelWireTrace,voicePrefix=false):Promise<TaskResult> {
+  const {url,body}=providerPayload(config,model,system,prompt,maxOutput,history,voicePrefix),p=config.protocol;
   const wire=JSON.stringify(body);
   diagnostic?.request(protocolLabels[p],wire,url.origin);
   const data=await request(url,p,key,wire,signal,transport);
@@ -243,7 +258,15 @@ export async function providerCompletion(config:ProviderConnection,model:string,
   }
   if(typeof content!=="string" || !content.trim() || content.length>16_384)throw new Error("模型返回的文本无效或过长");
   const usage=typeof input==="number"&&Number.isSafeInteger(input)&&input>=0&&typeof output==="number"&&Number.isSafeInteger(output)&&output>=0
-    ?{input,output}:undefined;
+    ?{input,output,...observedCache(data.usage,input)}:undefined;
   const fenced=/^\s*```(?:json)?\s*([\s\S]*?)\s*```\s*$/i.exec(content);
   return {text:fenced?.[1]??content,...(usage?{usage}:{})};
+}
+
+export function observedCache(usage:{prompt_cache_hit_tokens?:number;prompt_tokens_details?:{cached_tokens?:number};
+  input_tokens_details?:{cached_tokens?:number;cache_write_tokens?:number}},input:number){
+  const read=usage.input_tokens_details?.cached_tokens??usage.prompt_cache_hit_tokens??usage.prompt_tokens_details?.cached_tokens;
+  const write=usage.input_tokens_details?.cache_write_tokens;
+  const valid=(n:unknown):n is number=>typeof n==="number"&&Number.isSafeInteger(n)&&n>=0&&n<=input;
+  return {...valid(read)?{cacheRead:read}:{},...valid(write)?{cacheWrite:write}:{}};
 }
