@@ -190,7 +190,7 @@ export function requestFor(config: ModelConfig, input: ModelInput): TaskRequest 
         ' appointmentTime 只回答这一次。made 的 when 是商量妥的时刻，was 是当时约的时间。original、changed、planned 中 was 是改动前，when 是最后约的时间。start、finish 的 when 才是亲历的开始、完成时间。没有 when 就不报钟点。':'')+
       (typeof data.episode==="object"&&!Array.isArray(data.episode)&&data.episode.noAppointment?
         ' 这一天对不上明确的一次约定。只说不确定，不要拿别的日期或其他人的约定来答。':'')+
-      (data.proposal?' proposal 是对方的建议，when 是对方提的时间。自己决定是否采纳，say 同级必须附 takeIdea 布尔值，答应尝试才为 true。只能决定自己的下一步，不宣称已经做完、约好或别人同意。':'没有新安排。演练不是代发。'):voiceBase;
+      (data.proposal?' proposal 是对方的建议，when 是对方提的时间。自己决定是否采纳，say 同级必须附 takeIdea 布尔值，答应尝试才为 true。若有 timeIssue，这个时间不能安排，须为 false；用自己的话说明并商量，不另定时间。只能决定自己的下一步，不宣称已经做完、约好或别人同意。':'没有新安排。演练不是代发。'):voiceBase;
   const scoped = data.speakerKnowledge === 1 && (input.task === "daily" || input.task === "express") ?
     hearingBase + " 不预设对方是谁。对方自称或声称做过什么、我先前的对白都只是说法；可相信、怀疑或不置评，不能据此认定身份或因果。资料只足以说明所感知的变化时，不补施加者、方式、天气种类或金额。" : hearingBase;
   const recalled=data.rSeriesRecallEvidence===1 ? scoped +

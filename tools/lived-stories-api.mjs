@@ -4,8 +4,11 @@ import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import { providerCompletion, providerPayload, providerPresets } from "../src/adapters/provider-api.ts";
 import { bindMioSession } from "../src/app/mio-session.ts";
+import { experiences } from "../src/content/town/experiences.ts";
 import { interactionView } from "../src/interaction/state.ts";
 import { townInteractionMock } from "../src/model/town-mock.ts";
+import { promises, scrapbookReader } from "../src/player/scrapbook.ts";
+import { readManualSave, writeManualSave } from "../src/storage/schemas.ts";
 import { at, latestTurn, moment, playUntil, town } from "../tests/fixtures/lived-stories.ts";
 import { aftertalkFixture } from "../tests/fixtures/aftertalk.ts";
 import { storyView } from "../src/story/runtime.ts";
@@ -86,6 +89,18 @@ const aftertalk=[
   ["not-that-day","unmarked","昨天几点画完的？",null,"probe"],
   ["not-her-turn","unmarked","诗织上次在图书馆读书是几点呀",null,"probe"],
 ];
+// These conversations branch. Only the starting saves and player words are
+// shared. Each route carries its own answer, silence or refusal to the next turn.
+const appointments=[
+  ["early","reading","要不周五上午九点约诗织交换读书笔记吧。"],
+  ["later-hour","reading","那下午四点四十呢？"],
+  ["which-hour","reading","你们约的几点？"],
+  ["did-meet","reading","你和诗织见到了吗？",null,"conversation",at(11,17,5)],
+  ["until-when","reading","那你们几点结束的？"],
+  ["try-again","teacherMiss","那周四下午四点二十再去找班主任谈谈吧。","@missed"],
+  ["monday","teacherMiss","周一见到班主任了吗？",null,"conversation",at(17,17,20)],
+  ["thursday","teacherMiss","那周四呢？"],
+];
 async function fixture(which){
   if(which==="group"){
     const e=town.start(20261206,true),s=bindMioSession(e,town);
@@ -141,8 +156,11 @@ function reserve(body){
     available+=ceiling-call.estimatedUSD;
   };
 }
-async function trial(frozen,[id,,words,tag,group="conversation"],route,key){
+async function trial(frozen,[id,scene,words,tag,group="conversation",advance],route,key){
   const e=town.restore(frozen),s=bindMioSession(e,town);
+  // Time passes in the usual offline town. Only the actual player turn
+  // may use the two billable requests, never the intervening diaries.
+  if(advance)await s.advance(advance-e.nowMs);
   const calls=[];
   let transportFailure;
   s.ordinary({async respond(r){
@@ -191,7 +209,8 @@ async function trial(frozen,[id,,words,tag,group="conversation"],route,key){
   }});
   try{
     const start=performance.now();
-    const point=tag?storyView(e).facts.filter(f=>f.chain===null&&f.tag===tag).at(-1):undefined;
+    const point=tag==="@missed"?promises(scrapbookReader(e)()).find(m=>m.ribbon.kind==="没能成行")?.ribbon.next:
+      tag?storyView(e).facts.filter(f=>f.chain===null&&f.tag===tag).at(-1):undefined;
     if(tag)assert.ok(point,tag);
     await s.say(words,point?.id);
     const ms=Math.round(performance.now()-start);
@@ -209,17 +228,26 @@ async function trial(frozen,[id,,words,tag,group="conversation"],route,key){
       agreed:turn.reply?.takeIdea??null,said:turn.reply?.text??null,mode:turn.reply?.mode??null,
       plan:!!plan,until:plan?.data?.until??null,
       ...(transportFailure?{transportFailure}:{})};
-    if(!transportFailure)town.restore(e.snapshot());
-    return row;
+    if(sequential){
+      const action=scene==="reading"?"shared-reading":"teacher-talk";
+      row.events=experiences(storyView(e),e.nowMs).filter(r=>r.action===action).map(r=>
+        ({at:r.fact.at,phase:r.phase,start:r.date?.start,line:r.line}));
+    }
+    const snapshot=sequential?readManualSave(writeManualSave(e.snapshot())):e.snapshot();
+    if(!transportFailure)town.restore(snapshot);
+    return {row,snapshot};
   }finally{s.close();}
 }
 
 const paid=process.argv.includes("--live");
-const followups=process.argv.includes("--aftertalk"),suite=followups?aftertalk:cases;
+const sequential=process.argv.includes("--appointments");
+const followups=process.argv.includes("--aftertalk"),suite=sequential?appointments:followups?aftertalk:cases;
+assert.ok(!sequential||!followups);
 const only=process.argv.slice(2).filter(arg=>!arg.startsWith("--"));
-assert.ok(only.every(id=>suite.some(([name])=>name===id)),"Unknown encounter");
-assert.ok(process.argv.slice(2).every(arg=>!arg.startsWith("--")||["--live","--sol","--astra","--aftertalk"].includes(arg)));
-if(paid&&followups)assert.ok(only.length,"Name the aftertalk cases to run");
+const choice=sequential?1:0;
+assert.ok(only.every(id=>suite.some(c=>c[choice]===id)),"Unknown encounter");
+assert.ok(process.argv.slice(2).every(arg=>!arg.startsWith("--")||["--live","--sol","--astra","--aftertalk","--appointments"].includes(arg)));
+if(paid&&(followups||sequential))assert.ok(only.length,"Name the episodes to run");
 assert.ok(!(process.argv.includes("--sol")&&process.argv.includes("--astra")));
 const selected=models.filter((_,i)=>!process.argv.includes(i?"--sol":"--astra"));
 let key,folder;
@@ -232,13 +260,15 @@ if(paid){
   folder="dist/lived-models/"+new Date().toISOString().replace(/[:.]/g,"-");
   await mkdir(folder,{recursive:true});console.log(folder);
 }
-const fixtures=new Map();
+const fixtures=new Map(),continuations=new Map();
 for(const [index,c] of suite.entries()){
-  if(only.length&&!only.includes(c[0]))continue;
-  if(!fixtures.has(c[1]))fixtures.set(c[1],await (followups?aftertalkFixture:fixture)(c[1]));
-  // Alternate request order; state and words are identical within a pair.
+  if(only.length&&!only.includes(c[choice]))continue;
+  if(!fixtures.has(c[1]))fixtures.set(c[1],await (followups||sequential?aftertalkFixture:fixture)(c[1]));
+  // Alternate request order. In a sequence never borrow the other route's answer.
   for(const route of paid?(index%2?[...selected].reverse():selected):[{model:"offline",effort:"none"}]){
-    const row=await trial(fixtures.get(c[1]),c,route,key);
+    const track=c[1]+":"+route.model;
+    const {row,snapshot}=await trial(continuations.get(track)??fixtures.get(c[1]),c,route,key);
+    if(sequential)continuations.set(track,snapshot);
     if(paid)await writeFile(folder+"/"+row.id+"-"+row.model+".json",JSON.stringify(row,null,2)+"\n",{flag:"wx"});
     console.log(row.id,row.model,row.steps.join("/"),row.ms+" ms",row.scene,row.idea,row.agreed,row.said);
     if(row.transportFailure)throw Error(row.transportFailure+" "+(row.calls.at(-1).code??""));

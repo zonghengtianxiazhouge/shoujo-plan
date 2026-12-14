@@ -2,6 +2,9 @@
 // sees one frozen town including the same last (offline) utterance.
 import assert from "node:assert/strict";
 import { bindMioSession } from "../../src/app/mio-session.ts";
+import { DAY_MS } from "../../src/core/clock.ts";
+import { supportActions } from "../../src/content/town/interventions.ts";
+import { promises, scrapbookReader } from "../../src/player/scrapbook.ts";
 import { at,latestTurn,moment,playUntil,town } from "./lived-stories.ts";
 import { bookmarkPages } from "./bookmark.ts";
 
@@ -28,6 +31,24 @@ export async function aftertalkFixture(which:string){
   const must=(tag:string)=>assert.ok(moment(e,tag),tag);
   try{
     switch(which){
+      case "teacherMiss":{
+        const read=scrapbookReader(e);
+        const wish=(text:string)=>s.submit("player-"+e.historySize,text);
+        for(let day=1;day<=6;day++){
+          await s.advance(DAY_MS);
+          if(day===4)assert.equal((await wish("给澪 205 元")).status,"applied");
+        }
+        for(const key of ["teacher","family"] as const)
+          assert.equal((await wish(supportActions[key].label)).status,"registered");
+        await s.advance(60000);
+        const point=(what:string)=>read.opportunities().find(o=>o.title===what)!.steps[0]!.id;
+        await s.say("电话打完告诉我一声。",point("给家里打电话"));
+        await s.say("等你和班主任聊完了再告诉我。",point("去找班主任谈分组"));
+        await until(at(12,19,37));
+        await until(at(15,18));
+        assert.deepEqual(promises(read()).map(m=>m.ribbon.kind),["没能成行","有了下文"]);
+        break;
+      }
       case "unmarked":
         await until(at(12,14,6));must("happening-tried-milk");
         break;

@@ -16,6 +16,12 @@ const compact=(day:string)=>day.slice(5).replace("-",".");
 const fullDate=(day:string)=>day.slice(0,4)+"年"+dateLabel(day);
 const weekday=(day:string)=>"星期"+"日一二三四五六"[new Date(day+"T00:00:00Z").getUTCDay()];
 const important=(l:Leaf)=>l.items.some(i=>!i.quiet);
+function span(item:Clipping){
+  const {began,at}=item;
+  if(began===undefined)return timeLabel(at);
+  const prefix=dayLabel(began)===dayLabel(at)?"":dayLabel(began)+" ";
+  return prefix+timeLabel(began)+" – "+timeLabel(at);
+}
 function featured(l:Leaf){
   const pick=(fn:(i:Clipping)=>boolean)=>l.items.filter(fn).at(-1);
   // A revisit carries the actual conversation, not a narrator line. It
@@ -228,7 +234,7 @@ export function createScrapbook(world:PlayerRuntime,play:(item:Clipping)=>void,a
     const when=element("div","scrap-when");
     if(!single){
       if(item.id===target)entry.setAttribute("aria-current","true");
-      when.append(element("time","",timeLabel(item.at)));
+      when.append(element("time","",span(item)));
       if(item.place&&!item.purchase)when.append(element("span","",item.place));
       entry.append(when);
     }
@@ -278,8 +284,10 @@ export function createScrapbook(world:PlayerRuntime,play:(item:Clipping)=>void,a
     const past=item.past;
     if(past&&!leadIn&&!item.note&&!(item.previousPurchase&&past.speaker==="当时"&&past.id===item.previousPurchase.id)){
       const back=button("",()=>choose(byKey.get(past.leaf),past.id),"scrap-echo");
-      back.append(element("span","",dayLabel(past.at)+(past.speaker==="你"?"　你那天说":"　翻到那天")+"　↖"),
-        element("span","",past.text));
+      const caption=past.leadIn?"　商量时间":past.speaker==="你"?"　你那天说":"　翻到那天";
+      back.append(element("span","",dayLabel(past.at)+caption+"　↖"));
+      if(past.leadIn)back.append(element("span","scrap-echo-mio","澪　"+past.leadIn));
+      back.append(element("span","",(past.leadIn?"你　":"")+past.text));
       entry.append(back);
     }
     const end=element("div","scrap-entry-foot");
@@ -337,7 +345,7 @@ export function createScrapbook(world:PlayerRuntime,play:(item:Clipping)=>void,a
     }));
     title.textContent=byDay?leaf.subject:dateLabel(leaf.day);
     const single=leaf.items.length===1;
-    stamp.textContent=weekday(leaf.day)+(single?"　·　"+timeLabel(leaf.items[0]!.at):"");
+    stamp.textContent=weekday(leaf.day)+(single?"　·　"+span(leaf.items[0]!):"");
     count.textContent=(position+1)+"　/　"+sequence.length;
     prev.disabled=position===0;next.disabled=position===sequence.length-1;
     const id=JSON.stringify([leaf,world.ended,hasDraft(),target]);

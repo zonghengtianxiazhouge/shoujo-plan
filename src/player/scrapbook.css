@@ -289,6 +289,10 @@
   background:linear-gradient(125deg,#eee6d255,#cfaf791e);box-shadow:0 2px 0 var(--rule);transform:rotate(.65deg)
 }
 .scrap-echo span:first-child {display:block;color:var(--soft);font-size:.86em;letter-spacing:.06em;margin-bottom:.32em}
+.scrap-echo-mio {
+  display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;
+  font:400 1.28em/1.52 var(--mio-pen);color:#823a47;margin:.28em 0 .2em
+}
 .scrap-echo span:last-child {display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
 .scrap-echo::before {content:"";position:absolute;inset:-6px 10% auto auto;width:25%;height:16px;transform:rotate(4deg);
   background:repeating-linear-gradient(45deg,#9da88877 0 5px,#e0ddb870 5px 12px)}

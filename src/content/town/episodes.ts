@@ -2,8 +2,7 @@ import type { SimulationContext } from "../../core/registry.ts";
 import type { Json } from "../../core/json.ts";
 import { DAY_MS } from "../../core/clock.ts";
 import { lifeActor } from "../../life/runtime.ts";
-import { location,weekDay } from "../../life/places.ts";
-import { MINUTE } from "../../life/types.ts";
+import { location } from "../../life/places.ts";
 import type { LifeConfig } from "../../life/types.ts";
 import { STORY,applyStoryInput } from "../../story/runtime.ts";
 import type { StoryOptions, WorldFact } from "../../story/runtime.ts";
@@ -12,6 +11,7 @@ import type { TownLife } from "./simulation.ts";
 import { moments } from "./moments.ts";
 import type { Moment, MomentTag } from "./moments.ts";
 import { bookPrice, weekEnvelope } from "./stock.ts";
+import { windowFor } from "./retry-time.ts";
 
 export const storyEnabled=(read:(id:string)=>Json)=>!!(read("town.life") as TownLife).storyEdition;
 export const linkedStories=(read:(id:string)=>Json)=>(read("town.life") as TownLife).storyEdition===2;
@@ -151,17 +151,20 @@ export type Visit = "seat"|"recheck"|"teacher"|"return-form"|"return-seat";
 export function canInvite(s:StoryState,key:Visit){
   return Object.keys(s.active).length<s.limits.active&&!s.active["episode-"+key]&&!s.archive["episode-"+key];
 }
-// Only tomorrow or a later school day. Participation never teleports either
-// student or supplies a meal, a signature, or a teacher's approval.
-export function inviteAgain(ctx:SimulationContext,life:LifeConfig,key:Visit,cause:string){
-  const seat=key==="seat"||key==="return-seat",teacher=key==="teacher",returned=key.startsWith("return-");
-  let day=Math.floor(ctx.nowMs/DAY_MS)+1;
-  const club=!seat&&!teacher&&life.actors.rina!.weekly.find(plan=>plan.id==="club");
-  while(weekDay(day)===0||weekDay(day)===6||club&&club.days.includes(weekDay(day)))day++;
-  const from=Math.ceil((day*DAY_MS-ctx.nowMs)/MINUTE);
+export function visitWindow(key:Visit,input:string,sent:number,now:number,life?:LifeConfig){
+  const seat=key==="seat"||key==="return-seat",teacher=key==="teacher";
   // Leave time for lunch or homework first. Both travel and the remaining
   // school day still have to fit at the moment they actually leave.
-  const earliest=from+(seat?765:teacher?1015:959), latest=from+(seat?788:teacher?1050:1030);
+  return windowFor({action:seat?"lunch-seat":teacher?"teacher-talk":"compare-roles",
+    school:true,day:"tomorrow",avoidClub:!seat&&!teacher,start:seat?765:teacher?1015:959,end:seat?788:teacher?1050:1030},input,sent,now,life);
+}
+// Only tomorrow or a later school day. Participation never teleports either
+// student or supplies a meal, a signature, or a teacher's approval.
+export function inviteAgain(ctx:SimulationContext,life:LifeConfig,key:Visit,cause:string,input="",sent=ctx.nowMs){
+  const seat=key==="seat"||key==="return-seat",teacher=key==="teacher",returned=key.startsWith("return-");
+  const slot=visitWindow(key,input,sent,ctx.nowMs,life);
+  if("issue" in slot)throw Error(slot.issue);
+  const {earliest,latest}=slot;
   const id="episode-"+key,tag=seat?"seat":teacher?"visit":"work-table";
   const friend=seat?"chinatsu":"rina";
   const self={actor:"lead",trait:"sincere",weight:.7,base:-7,threshold:20,...(teacher?{}:{other:friend,relationWeight:.2})};

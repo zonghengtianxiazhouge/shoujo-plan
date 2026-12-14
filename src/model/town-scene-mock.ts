@@ -1,5 +1,5 @@
 import { supportsIdea } from "../content/town/scene-conversation.ts";
-import { newDay } from "../content/town/retry-time.ts";
+import { shortTime } from "../content/town/retry-time.ts";
 import type { RecalledTime } from "../content/town/appointment-question.ts";
 import { askingBack, askingMealStatus, checkingTime, guessed, recallingWords, whenAsked } from "../content/town/event-references.ts";
 import { claims } from "../content/town/stories.ts";
@@ -81,8 +81,11 @@ function recallLine(data:ModelInput["data"],which:NonNullable<ReturnType<typeof 
 }
 export function localSceneHearing(data:ModelInput["data"]){
   const quote=String(data.original);
-  if(data.ideas&&typeof data.ideas==="object"&&Object.hasOwn(data.ideas,"again")&&newDay(quote))
-    return result({items:[{kind:"suggest",quote}],scope:"personal",idea:{key:"again",quote}});
+  if(data.ideas&&typeof data.ideas==="object"&&shortTime(quote)){
+    const keys=Object.keys(data.ideas);
+    if(keys.length===1)return result({items:[{kind:"suggest",quote}],scope:"personal",idea:{key:keys[0]!,quote}});
+    return;
+  }
   const memo=quotedNote(quote);
   const request=memo?quote.split(/[「“"]/u)[0]!:quote;
   if(!data.ideas||/^(你)?(别|没|难道|到底|会不会|能不能告诉我)|你有没有|你已经|没有让|不是让|不准/.test(request))return;
@@ -118,22 +121,30 @@ export function localSceneVoice(data:ModelInput["data"]){
   };
   const {retry,retryIssue}=data.episode as {retry?:boolean;retryIssue?:string};
   if(retryIssue)return result({say:retryIssue,refs:[]});
-  const proposal=data.proposal as {key:string;until?:Gate;receipt?:boolean;when?:string}|undefined;
+  const proposal=data.proposal as {key:string;until?:Gate;receipt?:boolean;when?:string;timeIssue?:string}|undefined;
   if(proposal){
     const request=proposal.key==="memo"?input.split(/[「“"]/u)[0]!:input;
     const takeIdea=!/(必须|照我说的|听我的|就这么定了|不许拒绝|命令你)/.test(request);
-    const accepted=proposal.key==="again"&&proposal.when?proposal.when+"呀……那我再试试，看那会儿能不能腾出空来。":
+    if(!takeIdea)return result({say:"等一下。怎么就替我定好了？",refs:[],takeIdea});
+    if(proposal.timeIssue)return result({say:proposal.timeIssue,refs:[],takeIdea:false});
+    const usual=attempts.find(a=>a[0]===proposal.key)![2];
+    const choice=proposal.when&&shortTime(input)==="clock"?
+      proposal.when.slice(-5):proposal.when;
+    const accepted=choice?choice+"？"+(proposal.key==="again"?"那我再试试，看那会儿能不能腾出空来。":
+      proposal.key==="time"?"好啊，我看看能不能把那一小段空出来。":
+      proposal.key==="recheck"?"我再问问莉奈，那会儿能不能一起把分工表对一遍。":usual):
       proposal.receipt?"嗯，下回我再买的时候，记着看一眼小票，回来告诉你。":proposal.until?{
       answer:"嗯，等我读到谜底就叫你。……不准催我翻到最后哦。",
       clue:"好呀。等我再找到一条线索，就拿来给你看。",
       finish:whenFinished[activity??""]??"好。等我做完了，再来跟你说。",
       use:/吃完/.test(input)?"嗯，等我吃完就跟你说。":/喝完/.test(input)?"好，我喝完再跟你说。":"嗯。等用上了我再来跟你说一声。",
-    }[proposal.until]:attempts.find(a=>a[0]===proposal.key)![2];
-    return result({say:takeIdea?accepted:"等一下。怎么就替我定好了？",refs:[],takeIdea});
+    }[proposal.until]:usual;
+    return result({say:accepted,refs:[],takeIdea});
   }
   const recall=recallingWords(input);
   if(recall)return recallLine(data,recall);
   const {appointmentTime:clock,noAppointment}=data.episode as {appointmentTime?:RecalledTime;noAppointment?:boolean};
+  const {inProgress}=data.episode as {inProgress?:"onWay"|"started"};
   if(noAppointment)return result({say:own,refs:[]});
   if(clock){
     const {kind,when,was,where}=clock;
@@ -142,9 +153,10 @@ export function localSceneVoice(data:ModelInput["data"]){
       if(when)return result({say:(where?"在"+where+"，":"")+when+(kind==="start"?" 开始的。":" 结束的。"),refs:[]});
       if(stage==="missed"||stage==="stopped"||stage==="passed")return result({say:own,refs:[]});
       if(stage==="done")return result({say:"那次是办完了。具体几点我记不清了。",refs:[]});
-      if(date)return result({say:"还没开始呢。约的是 "+date.when+"。",refs:[]});
+      if(date&&!inProgress)return result({say:"还没开始呢。约的是 "+date.when+"。",refs:[]});
     }else if(when){
-      const change=was?"原来说好的是 "+was+"，后来改到 "+(was.slice(0,-5)===when.slice(0,-5)?when.slice(-5):when)+" 了。":
+      const change=was&&kind==="changed"&&stage==="changed"?"时间改到 "+when+" 了。":
+        was?"原来说好的是 "+was+"，后来改到 "+(was.slice(0,-5)===when.slice(0,-5)?when.slice(-5):when)+" 了。":
         (kind==="changed"?"那次没改时间，说好的是 ":"说好的是 ")+when+"。";
       const end=stage==="missed"?"不过那次没去成。":stage==="stopped"?"后来没做完。":"";
       return result({say:change+end,refs:[]});
@@ -188,8 +200,7 @@ export function localSceneVoice(data:ModelInput["data"]){
   // A repeated question can change the phrasing, never the meal's state.
   // Choose from the current evidence first, before generic de-duplication.
   const statusAnswer=(answer:string,again:string)=>speaks(last?.reply===answer?again:answer);
-  const {inProgress}=data.episode as {inProgress?:"onWay"|"started"};
-  if(inProgress==="onWay"&&!whenAsked(input))return statusAnswer("正往"+(date?.where??"那边")+"去呢。还没到。","还在路上呢。");
+  if(inProgress==="onWay"&&(!whenAsked(input)||clock))return statusAnswer("正往"+(date?.where??"那边")+"去呢。还没到。","还在路上呢。");
   if(inProgress==="started"){
     const now:Record<string,string>={
       "去找班主任谈分组":"正跟班主任说呢。等我讲完呀。",

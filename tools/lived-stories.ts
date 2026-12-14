@@ -135,6 +135,20 @@ async function save(e:SimulationEngine,name:string) {
   await until(at(10,7,20));
   assert.ok(moment(e,"happening-later-read"));
   await save(e,"14 想不想和诗织换笔记");
+  {
+    const friday=town.restore(e.snapshot()),chat=bindMioSession(friday,town);
+    await chat.say("要不周五上午九点约诗织交换读书笔记吧。");
+    assert.equal(latestTurn(friday).reply?.takeIdea,false);
+    assert.ok(!moment(friday,"episode-exchange"));
+    await save(friday,"41 那就换个时间");
+    await chat.say("那下午四点四十呢？");
+    assert.ok(moment(friday,"episode-exchange"));
+    await chat.say("你们约的几点？");
+    await chat.advance(at(11,17,5)-friday.nowMs);
+    assert.equal(moment(friday,"shared-notes")?.at,at(11,17,2));
+    await save(friday,"42 她们各挑了一段");
+    chat.close();
+  }
   await s.say("要不约诗织交换一下读书笔记吧。");
   assert.equal(latestTurn(e).receipt?.scene?.idea,"exchange");
   await s.say("你们约的几点？");

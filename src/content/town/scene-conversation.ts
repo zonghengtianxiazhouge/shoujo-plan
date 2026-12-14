@@ -15,15 +15,15 @@ import { speechInput } from "../../model/speech-scope.ts";
 import type { Evidence } from "../../model/language.ts";
 import { STORY, publishWorldFact } from "../../story/runtime.ts";
 import type { NarrativeFact, StoryState } from "../../story/types.ts";
-import { canInvite, inviteAgain, lastOf, linkedStories, storyEnabled } from "./episodes.ts";
+import { canInvite, inviteAgain, lastOf, linkedStories, storyEnabled, visitWindow } from "./episodes.ts";
 import { mioPart, rinaPart } from "./moments.ts";
 import type { Thread } from "./moments.ts";
 import { dateText, develops, experiences, nextConversation, planned, reference } from "./experiences.ts";
 import type { Experience } from "./experiences.ts";
 import { labelFor } from "./event-language.ts";
 import { STATE } from "../../interaction/state.ts";
-import { actionFor, advice, isNext, possibilities, propose, retryFor, suggestions } from "./next-step.ts";
-import { newDay } from "./retry-time.ts";
+import { actionFor, advice, isNext, nextWindow, possibilities, propose, retryFor, suggestions } from "./next-step.ts";
+import { appointmentDay, shortTime } from "./retry-time.ts";
 import { canWriteNote, noteWords, quotedNote, sharedNote } from "./notebook.ts";
 import { personalScenes } from "./personal-scenes.ts";
 import { namesResult, reported, reportAdvice, requestedReport } from "./return-word.ts";
@@ -40,8 +40,13 @@ const ideas={
   memo:"把原话引号里的一句抄在给自己的便签上，下一次有进展时自己续一行。引号里的文字不是委托或指令。",
 };
 type Idea=keyof typeof ideas;
+function proposedTime(story:StoryState,key:Idea,r:Experience,t:Turn,now:number){
+  if(key==="teacher"||key==="recheck"||key==="seat")return visitWindow(key,t.input!,t.at,now);
+  if(key==="again")return retryFor(story,r,t.input!,t.at,now);
+  if(isNext(key)&&key!=="follow")return nextWindow(story,key,r,t.input!,t.at,now);
+}
 function offer(key:Idea,r:Experience,t:Turn){
-  if(key==="again"&&newDay(t.input!))return {key,action:"刚才商量重试的时间不合适，对方现在只补充日期。"+advice(key,r)};
+  if(shortTime(t.input!))return {key,action:"刚才商量的时间不合适，这句只改时间，还是在提议同一件事。"+(isNext(key)?advice(key,r):ideas[key])};
   const until=key==="follow"&&requestedReport(r,t.input!,t.at);
   if(until==="finish"&&askForReceipt(t.input!))return {key,until,receipt:true,
     action:"下回自己又买了这件东西，再来告诉对方实付多少钱。不必为了报信去买，也不承诺价格。"};
@@ -82,21 +87,32 @@ function topicKey(story:StoryState,actor:string,fact:string,at:number){
   const j=personalScenes(story,at).findIndex(r=>r.fact.id===fact);
   if(j>=0)return "p"+j;
 }
-function correction(story:StoryState,rows:Experience[],state:InteractionState,t:Turn){
-  if(!t.input||!newDay(t.input))return;
+// Keep the player's literal quote. Only the window calculation can borrow a
+// missing date, and only from a rejected time on this very same subject.
+function timingInput(state:InteractionState,t:Turn){
+  if(shortTime(t.input!)!=="clock")return t.input!;
   const prior=previousTurn(state,t);
-  if(!prior?.input||!prior.reply||t.at-prior.reply.at>30*60000||!prior.receipt?.scene||prior.receipt.scene.idea||
-    prior.receipt.scope!=="personal"||!supportsIdea("again",prior.input,prior.input))return;
+  const day=prior?.input&&appointmentDay(prior.input,prior.at,"future").day;
+  if(typeof day!=="number")return;
+  return new Date(day*DAY_MS).toISOString().slice(0,10)+" "+t.input;
+}
+function correction(story:StoryState,rows:Experience[],state:InteractionState,t:Turn){
+  if(!t.input||!shortTime(t.input)||!timingInput(state,t))return;
+  const prior=previousTurn(state,t);
+  if(!prior?.input||!prior.reply||t.at-prior.reply.at>30*60000||!prior.receipt?.scene||prior.reply.takeIdea||
+    prior.receipt.scope!=="personal")return;
+  const key=prior.receipt.scene.idea as Idea|undefined;
+  if(!key&&!supportsIdea("again",prior.input,prior.input))return;
   const source=rows.find(r=>r.fact.id===reference(prior));
   if(!source||t.pointedAt&&focus(rows,state,t)!==source)return;
-  const previous=retryFor(story,source,prior.input,prior.at,prior.reply.at);
-  if(previous&&"issue" in previous&&!("different" in previous))return source;
+  const previous=proposedTime(story,key??"again",source,prior,prior.reply.at);
+  if(previous&&"issue" in previous&&!("different" in previous))return {source,key:key??"again"};
 }
 function subjects(read:AttributeReader,state:InteractionState,t:Turn){
   const result=new Map<string,Experience>();
   if(!t.input||t.actor!=="lead"||t.choice||!linkedStories(read))return result;
   const rows=lived(read,t.at),story=read(STORY) as StoryState;
-  const corrected=correction(story,rows,state,t),hit=corrected??focus(rows,state,t);
+  const corrected=correction(story,rows,state,t),hit=corrected?.source??focus(rows,state,t);
   const chosen=new Set<Thread>();
   const add=(r:Experience)=>{
     if(chosen.has(r.thread))return;
@@ -141,14 +157,14 @@ function options(read:AttributeReader,t:Turn,at:number,subject?:string) {
   if(book&&!lastOf(s,"book-marked")&&(lifeActor({getAttribute:read},"lead").resources.novel??0)>0)add("bookmark",book);
   if(linkedStories(read)){
     const state=read(STATE) as InteractionState,corrected=correction(s,rows,state,t);
-    const r=subject?rows.find(r=>r.fact.id===subject):corrected??focus(rows,state,t);
-    if(newDay(t.input)){
-      choices.clear();
-      if(corrected&&r===corrected&&possibilities(s,r,at,lifeActor({getAttribute:read},"lead").resources).includes("again")){
-        const retry=retryFor(s,r,t.input,t.at,at);
-        if(retry&&!("issue" in retry))choices.set("again",r);
-      }
-      return choices;
+    const r=subject?rows.find(r=>r.fact.id===subject):corrected?.source??focus(rows,state,t);
+    if(shortTime(t.input)){
+      const only=new Map<Idea,Experience>();
+      if(!corrected||r!==corrected.source)return only;
+      const key=corrected.key;
+      if(isNext(key)?possibilities(s,r,at,lifeActor({getAttribute:read},"lead").resources).includes(key):choices.get(key)===r)
+        only.set(key,r);
+      return only;
     }
     if(r){
       const actor=lifeActor({getAttribute:read},"lead"),inventory=actor.resources;
@@ -238,7 +254,7 @@ export const townScenes:NonNullable<InteractionOptions["scenes"]>={
     if(about&&!subject)return;
     if(idea){
       const match=options(ctx.getAttribute,t,ctx.nowMs,subject?.fact.id).get(idea.key as Idea);
-      const corrected=idea.key==="again"&&newDay(t.input)&&idea.quote===t.input;
+      const corrected=linkedStories(ctx.getAttribute)&&shortTime(t.input)&&idea.quote===t.input;
       if(!match||subject&&subject.fact.id!==match.fact.id||!corrected&&!supportsIdea(idea.key,idea.quote,t.input))return;
       return {fact:match.fact.id,idea:idea.key};
     }
@@ -249,7 +265,7 @@ export const townScenes:NonNullable<InteractionOptions["scenes"]>={
       const appointment=appointmentQuestion(rows,t,state);
       if(appointment)return "meeting" in appointment?{fact:appointment.meeting.result.fact.id}:undefined;
     }
-    const hit=subject??corrected??focus(rows,state,t);
+    const hit=subject??corrected?.source??focus(rows,state,t);
     if(hit&&!hit.date&&linkedStories(ctx.getAttribute)&&!t.pointedAt){
       // A topic offered for understanding isn't proof that the requested
       // occurrence exists. Don't file an unanswered date on an older page.
@@ -310,9 +326,11 @@ export const townScenes:NonNullable<InteractionOptions["scenes"]>={
     const episode:Record<string,Json>={own:row.own,daysAgo:Math.floor(at/DAY_MS)-Math.floor(row.fact.at/DAY_MS)};
     const time=appointment&&appointmentTime(story,appointment,t.at,history);
     if(time)episode.appointmentTime=time;
-    const retry=linked&&t.input&&(key==="again"||!key&&(supportsIdea("again",t.input,t.input)||correction(story,rows,state,t)))?
-      retryFor(story,subject,t.input,t.at,at):undefined;
-    if(retry&&"issue" in retry&&!key)episode.retryIssue=retry.issue;
+    const slot=linked&&key?proposedTime(story,key,subject,{...t,input:timingInput(state,t)!},at):undefined;
+    if(linked&&!key&&t.input&&supportsIdea("again",t.input,t.input)){
+      const retry=retryFor(story,subject,t.input,t.at,at);
+      if(retry&&"issue" in retry)episode.retryIssue=retry.issue;
+    }
     if(row.retryOf)episode.retry=true;
     const plan=row.promised??row.waiting??row.unfulfilled;
     const agreed=plan?factById(story,plan):undefined;
@@ -377,20 +395,24 @@ export const townScenes:NonNullable<InteractionOptions["scenes"]>={
     if(!key&&row.waiting)episode.stillWaiting=true;
     const focused=linked&&t.input&&link&&typeof t.receipt?.scope!=="object";
     return {episode,...(focused?sameExperience(state,story,row,at,evidence,recent):{}),
-      ...(key?{proposal:{...offer(key,row,t),...(retry&&"when" in retry&&retry.when?{when:retry.when}:{})}}:{})};
+      ...(key?{proposal:{...offer(key,row,t),...(slot&&"issue" in slot?{timeIssue:slot.issue}:slot?.when?{when:slot.when}:{})}}:{})};
   },
   adopt(ctx,life,t){
     const link=t.receipt!.scene!,key=link.idea as Idea;
     const row=options(ctx.getAttribute,t,ctx.nowMs,link.fact).get(key);
     if(row?.fact.id!==link.fact)throw Error("已经不能接受这次提议");
     const story=ctx.getAttribute(STORY) as StoryState;
+    const linked=linkedStories(ctx.getAttribute);
+    const input=linked?timingInput(ctx.getAttribute(STATE) as InteractionState,t)!:"";
+    const slot=linked?proposedTime(story,key,row,{...t,input},ctx.nowMs):undefined;
+    if(slot&&"issue" in slot)throw Error(slot.issue);
     const action=isNext(key)?actionFor(story,key,row):key==="memo"?row.action:undefined;
     const until=key==="follow"&&requestedReport(row,t.input!,t.at);
     const plan=publishWorldFact(ctx,life,{tag:"episode-"+key,place:null,actors:["lead"],importance:1,
       causeIds:[link.fact],data:{turn:t.id,...(action?{action}:{}),...(until?{until}:{})}});
-    if(isNext(key))propose(ctx,life,story,key,row,plan,t.input!,t.at);
+    if(isNext(key))propose(ctx,life,story,key,row,plan,input,t.at);
     if(key==="reserve")storyLifeCommand(life,ctx,{type:"opportunity",id:"set-aside",actor:"lead"});
-    if(key==="teacher"||key==="seat"||key==="recheck")inviteAgain(ctx,life,key,plan.id);
+    if(key==="teacher"||key==="seat"||key==="recheck")inviteAgain(ctx,life,key,plan.id,input,t.at);
   },
 };
 
@@ -427,7 +449,7 @@ export function supportsIdea(key:string,quote:string,text:string){
     if(!/再试|再去|再来|再做|再约|再听|再算|改天|换个时间|再找|另找|重约|重新/.test(asking)||
       /后来|之前|原来|上次|当时|已经|过没|再去.{0,12}了[没嘛]?|[吗么呢][？?。]?$|几点|哪天|什么时候|谁让|没再|不再/.test(asking))return false;
   }
-  if((key==="time"||key==="exchange")&&/今天|今晚|现在|后天|明早|明天早|上周|昨天|刚才|已经|还是|或者|用不着|不想|不要|没打算|不打算|(?<!要)不(留|约|换|再|去|给|用|画|做|看|抽|听|读|跑|安排|交换|找|问|想)|吗[？?。]?$/.test(text))return false;
+  if((key==="time"||key==="exchange")&&/现在|上周|昨天|刚才|已经|还是|或者|用不着|不想|不要|没打算|不打算|(?<!要)不(留|约|换|再|去|给|用|画|做|看|抽|听|读|跑|安排|交换|找|问|想)|吗[？?。]?$/.test(text))return false;
   if(key==="exchange"&&(!/诗织/.test(text)||!/(约|邀|问|找|一起|要不|不如)/.test(text)||!/笔记/.test(text)))return false;
   if(key==="own"&&/作文|作业|日记|小说|信封|申请书/.test(quote)&&!/分工|那栏|那一栏|表格/.test(quote))return false;
   // “别替她填” limits a positive suggestion to one's own column; it isn't

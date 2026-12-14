@@ -122,18 +122,25 @@ export function appointmentTime(story:StoryState,q:Question,at:number,history?:H
   }
   if(kind==="finish")return result.phase==="done"?
     {kind,when:dateText(result.fact.at),where:last.date.where}:{kind};
+  const start=actualStart(story,last,result,at,history);
+  return start!==undefined?{kind,when:dateText(start),where:last.date.where}:{kind};
+}
+
+export function actualStart(story:StoryState,last:Experience,result:Experience,at:number,history?:History){
   // A scheduled start isn't proof of presence. Match both the start of
   // her own appointment and the start of her action, up to this question.
-  const decision=factById(story,first.decision);
-  if(!decision?.chain||result.date&&story.active[decision.chain]?.slot?.commitment!==decision.id)return {kind};
+  const {decision:id,date,action}=last;
+  if(!id||!date||!action||!history||(result.decision??result.endOf)!==id)return;
+  const decision=factById(story,id);
+  if(!decision?.chain||result.date&&story.active[decision.chain]?.slot?.commitment!==decision.id)return;
   const stop=result.date?story.facts.length:result.fact.order;
   const start=story.facts.slice(decision.order+1,stop).find(f=>f.kind==="activity"&&f.tag==="appointment-started"&&
     f.chain===decision.chain&&f.at<=at&&f.actors.includes("lead")&&
-    f.at>=last.date.start&&(f.data as {action?:string})?.action===first.action);
-  if(!start||!history)return {kind};
+    f.at>=date.start&&(f.data as {action?:string})?.action===action);
+  if(!start)return;
   const began=history(start.at,start.at,actions).some(e=>{
     const p=e.payload;
-    return e.kind==="note"&&p&&typeof p==="object"&&!Array.isArray(p)&&p.actor==="lead"&&p.phase==="start"&&p.action===first.action;
+    return e.kind==="note"&&p&&typeof p==="object"&&!Array.isArray(p)&&p.actor==="lead"&&p.phase==="start"&&p.action===action;
   });
-  return began?{kind,when:dateText(start.at),where:last.date.where}:{kind};
+  if(began)return start.at;
 }

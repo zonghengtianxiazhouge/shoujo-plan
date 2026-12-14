@@ -1,8 +1,6 @@
 import { DAY_MS } from "../../core/clock.ts";
 import type { SimulationContext } from "../../core/registry.ts";
-import { weekDay } from "../../life/places.ts";
-import { MINUTE } from "../../life/types.ts";
-import type { LifeConfig } from "../../life/types.ts";
+import { MINUTE, type LifeConfig } from "../../life/types.ts";
 import { applyStoryInput, STORY, type StoryOptions } from "../../story/runtime.ts";
 import type { NarrativeFact, Query, Score, StoryState } from "../../story/types.ts";
 import { factById, nodeFor } from "./event-flow.ts";
@@ -11,12 +9,12 @@ import { namesOtherActivity } from "./event-occasion.ts";
 import { townStoryPlanner } from "./story-planner.ts";
 import { linkedStories, lastOf } from "./episodes.ts";
 import type { Experience } from "./experiences.ts";
-import { retryWindow } from "./retry-time.ts";
+import { retryWindow, windowFor } from "./retry-time.ts";
 
 export const suggestions={
   follow:"这件事有了新变化再告诉我。没办成也可以说，不必专门去做。",
   again:"另找时间再试刚才没做成的事。如果是两个人的事，得重新问过对方。",
-  time:"明天留一段时间，做自己喜欢的事。",
+  time:"给自己留一段时间，做自己喜欢的事。",
   exchange:"问问诗织，愿不愿意找个时间一起交换读书笔记。要分别问两个人，不替她答应。",
   review:"自己留一段时间补笔记，先从停下来的地方看起。",
   tutor:"找个老师在图书馆的时间，带着题去问一问。",
@@ -70,7 +68,7 @@ export function actionFor(s:StoryState,key:Next,r:Experience){
   return schedule[key][0];
 }
 export function advice(key:Next,r:Experience){
-  if(key==="time")return "明天给自己留点时间，"+labelFor(hobby(r)!)+"。先看看能不能排开。";
+  if(key==="time")return "给自己留点时间，"+labelFor(hobby(r)!)+"。先看看能不能排开。";
   return key==="again"&&r.action?suggestions.again+"上次想"+labelFor(r.action)+"。":suggestions[key];
 }
 export function possibilities(s:StoryState,r:Experience,at:number,inventory:Record<string,number>){
@@ -103,11 +101,22 @@ export function possibilities(s:StoryState,r:Experience,at:number,inventory:Reco
 
 type Terms={action:string;places:string[];actors:string[];earliest:number;latest:number;
   score:Score;consents:Score[];conditions:Query[]};
-function exchange(life:LifeConfig,at:number,initiator:"lead"|"shiori"):Terms{
+const bookTime={action:"shared-reading",start:966,end:1050,day:"tomorrow"} as const;
+export function nextWindow(s:StoryState,key:Exclude<Next,"follow">,r:Experience,input:string,sent:number,now:number,life?:LifeConfig){
+  if(key==="again")return retryWindow(original(s,r)!.a,input,sent,now,life);
+  if(key==="exchange")return windowFor(bookTime,input,sent,now,life);
+  if(key==="time"){
+    const action=hobby(r)!;
+    const {start,end}=leisure(action)!;
+    return windowFor({action,start,end,day:"tomorrow"},input,sent,now,life);
+  }
+  const [action,,start,end]=schedule[key];
+  return windowFor({action,start,end,day:"today-if-free",school:key==="tutor"},input,sent,now,life);
+}
+function exchange(life:LifeConfig,initiator:"lead"|"shiori",earliest:number,latest:number):Terms{
   const {action,place,scores}=townStoryPlanner(life).activities["book-mates"]!;
   const score=scores.find(v=>v.actor===initiator)!,consents=scores.filter(v=>v.actor!==initiator);
-  const start=Math.ceil((DAY_MS-at%DAY_MS)/MINUTE);
-  return {action,places:[place],actors:[score,...consents].map(v=>v.actor),earliest:start+966,latest:start+1050,
+  return {action,places:[place],actors:[score,...consents].map(v=>v.actor),earliest,latest,
     score,consents,conditions:[]};
 }
 // Her next invitation needs her own experience of both reading together
@@ -122,33 +131,27 @@ export const afterReading:NonNullable<StoryOptions["activity"]>=(ctx,life,change
   if(!earlier||!earlier.actors.includes("lead")||!earlier.actors.includes("shiori")||
     Math.floor(earlier.at/DAY_MS)>=Math.floor(ctx.nowMs/DAY_MS)||ctx.nowMs-earlier.at>7*DAY_MS||
     !s.observations.some(o=>o.observer==="shiori"&&o.fact===earlier.id&&o.channel==="experienced"))return;
-  arrange(ctx,life,id,earlier.id,exchange(life,ctx.nowMs,"shiori"));
+  const slot=windowFor(bookTime,"",ctx.nowMs,ctx.nowMs,life);
+  if(!("issue" in slot))arrange(ctx,life,id,earlier.id,exchange(life,"shiori",slot.earliest,slot.latest));
 };
 function terms(life:LifeConfig,s:StoryState,r:Experience,key:Exclude<Next,"follow">,at:number,input:string,sent:number):Terms{
-  let day=Math.floor(at/DAY_MS);
-  const offset=()=>Math.ceil((day*DAY_MS-at)/MINUTE);
+  const slot=nextWindow(s,key,r,input,sent,at,life);
+  if("issue" in slot)throw Error(slot.issue);
+  const {earliest,latest}=slot;
   if(key==="time"){
     const action=hobby(r)!;
-    const {place,start,end,trait,requires}=leisure(action)!;
-    day++;
-    return {action,places:[place],actors:["lead"],earliest:offset()+start,latest:offset()+end,consents:[],
+    const {place,trait,requires}=leisure(action)!;
+    return {action,places:[place],actors:["lead"],earliest,latest,consents:[],
       score:{actor:"lead",trait,weight:.65,base:2,threshold:22},
       conditions:Object.entries(requires).map(([key,value])=>({type:"resource",actor:"lead",op:"gte",key,value}))};
   }
-  if(key==="exchange")return exchange(life,at,"lead");
+  if(key==="exchange")return exchange(life,"lead",earliest,latest);
   if(key==="again"){
     const {node,a,score}=original(s,r)!;
-    const window=retryWindow(a,input,sent,at,life);
-    if("issue" in window)throw Error("这件事不能按这个时间重排");
-    const {earliest,latest}=window;
     return {action:a.action,actors:a.actors,places:a.places,earliest,latest,score,
       consents:node.consents??[],conditions:node.conditions};
   }
-  const [action,place,open,end,trait]=schedule[key];
-  const duration=life.actions[action]!.minutes;
-  if(/明天|明早|明晚/.test(input)||offset()+end<duration+20)day++;
-  if(key==="tutor")while(weekDay(day)===6||weekDay(day)===0)day++;
-  const earliest=Math.max(15,offset()+open), latest=offset()+end;
+  const [action,place,,,trait]=schedule[key];
   return {action,places:[place],actors:["lead"],earliest,latest,consents:[],
     score:{actor:"lead",trait,weight:.65,base:2,threshold:22},
     conditions:key==="meal"?[{type:"resource",actor:"lead",key:"raw-basic",op:"gte",value:1}]:[]};

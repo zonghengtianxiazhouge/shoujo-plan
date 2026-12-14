@@ -2,10 +2,13 @@ import type { SimulationEngine } from "../core/engine.ts";
 import { COMMIT } from "../divine/protocol.ts";
 import { DAY_MS } from "../core/clock.ts";
 import { interactionView, WORK } from "../interaction/state.ts";
+import type { Turn } from "../interaction/types.ts";
 import { storyView } from "../story/runtime.ts";
 import { townStats } from "../content/town/simulation.ts";
 import { labelFor, placeName } from "../content/town/event-language.ts";
 import { factById } from "../content/town/event-flow.ts";
+import { actualStart } from "../content/town/appointment-question.ts";
+import { shortTime } from "../content/town/retry-time.ts";
 import { counterSlip, recentPayments, type CounterSlip } from "../content/town/counter-slip.ts";
 import { reference, type Arrangement, type Experience } from "../content/town/experiences.ts";
 import { noteWords, sharedNote, type Slip } from "../content/town/notebook.ts";
@@ -20,11 +23,11 @@ export type Recollection = {
 };
 export type Illustration = "after-school"|"in-class"|"book-bought"|"book-wait"|"mystery"|"retake"|"lunch"|"library"|"checkout";
 export type Clipping = {
-  id:string; at:number; title:string; line:string; site?:string; place?:string;
+  id:string; at:number; began?:number; title:string; line:string; site?:string; place?:string;
   paper?:Paper|Arrangement; note?:Slip; art?:Illustration;
   revisit?:"mio"|"player"; purchase?:CounterSlip; gift?:Keepsake; opportunityAt?:number; retry?:true;
   previousPurchase?:{at:number;paid:number;leaf:string;id:string};
-  past?:{leaf:string; id?:string; at:number; text:string; speaker:"你"|"当时"};
+  past?:{leaf:string; id?:string; at:number; text:string; speaker:"你"|"当时"; leadIn?:string};
   conversations:Recollection[]; point?:string; quiet:boolean;
 };
 export type Ribbon={
@@ -145,7 +148,7 @@ function collect(engine:SimulationEngine,parcels:Parcel[],offers:Opportunity[]):
   const edition=townStats(engine).storyEdition;
   if(!edition)return [];
   const linked=edition===2,story=storyView(engine),state=interactionView(engine);
-  const pages=new Map<string,Leaf>(),byFact=new Map<string,Placed>(),slots=new Map<string,Placed>();
+  const pages=new Map<string,Leaf>(),byFact=new Map<string,Placed>(),slots=new Map<string,Placed&{moment:Experience}>();
   const followUps=new Map<string,Placed[]>();
   const progress=new Map<string,{next:NonNullable<Ribbon["next"]>;kind:Ribbon["kind"]}>();
   function page(subject:string,at:number){
@@ -226,7 +229,13 @@ function collect(engine:SimulationEngine,parcels:Parcel[],offers:Opportunity[]):
       const note=sharedNote(state,r,r.note);
       if(note)item.note=note;
     }
-    if(r.decision){join(slots.get(r.decision),here);slots.set(r.decision,here);}
+    const decision=r.decision??r.endOf;
+    if(linked&&decision&&r.phase==="done"){
+      const last=slots.get(decision);
+      const start=last&&actualStart(story,last.moment,r,f.at,history);
+      if(start!==undefined&&start<f.at)item.began=start;
+    }
+    if(r.decision){join(slots.get(r.decision),here);slots.set(r.decision,{...here,moment:r});}
     for(const id of r.earlier??[]){
       const source=byFact.get(id);
       if(!source)continue;
@@ -271,7 +280,10 @@ function collect(engine:SimulationEngine,parcels:Parcel[],offers:Opportunity[]):
     memos.set(t.id,item);
   }
   const revisits=new Map<string,Clipping>();
+  let previous:Turn|undefined;
   for(const t of Object.values(state.turns)){
+    const prior=previous;
+    if(t.actor==="lead"&&t.reply)previous=t;
     const ref=reference(t),source=ref&&byFact.get(ref);
     if(!source||t.actor!=="lead"||!t.reply||t.reply.at>engine.nowMs||t.at<source.item.at)continue;
     const at=t.reply.at,leaf=page(source.leaf.subject,at);
@@ -295,10 +307,14 @@ function collect(engine:SimulationEngine,parcels:Parcel[],offers:Opportunity[]):
     item.conversations.push({at,question:t.input,reply:t.reply.text});
     const plan=accepted.get(t.id);
     if(plan&&t.input){
+      // “那四点四十呢？” only makes sense beside the preceding answer.
+      // Preserve the two actual voices, even when other turns share the minute.
+      const leadIn=shortTime(t.input)&&prior?.reply&&prior.input&&reference(prior)===ref&&
+        prior.reply.at<=t.at&&t.at-prior.reply.at<=30*60000&&!prior.reply.takeIdea?prior.reply.text:undefined;
       for(const result of followUps.get(plan)??[]){
         if(result.leaf===leaf||result.item.at<at)continue;
         join({leaf,item},result);
-        result.item.past={leaf:leaf.key,id:item.id,at:t.at,text:t.input,speaker:"你"};
+        result.item.past={leaf:leaf.key,id:item.id,at:t.at,text:t.input,speaker:"你",...(leadIn?{leadIn}:{})};
       }
       const step=progress.get(plan),memo=memos.get(t.id)?.note?.yourWords;
       const ribbon:Ribbon={origin:source.item.id,id:item.id,at,words:t.input,
