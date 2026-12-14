@@ -37,6 +37,7 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
   const bookTab=nav.querySelector<HTMLElement>('[data-page="scrapbook"]')!;
   const talkToggle=el<HTMLButtonElement>("scene-talk-toggle"), hudToggle=el<HTMLButtonElement>("scene-hud-toggle");
   let view=world.observe(),active:Route="observe",chatOpen=false,hudHidden=false;
+  let closing:AbortController|undefined;
   let sheetFocus:HTMLElement|null=null, offeredCue:ObservationCue|undefined;
   let shownCue:string|undefined;
   const album=createAlbum(root,()=>world.ended?()=>{}:world.acquirePresentationHold("story"),refresh);
@@ -264,6 +265,9 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
     setText(el("hud-action"),shown ?? (privateShot?"浴室门关着":view.people[0].activity));
   }
   function refresh(){
+    // While the desktop flushes its last save, neither a UI pulse nor
+    // an arriving reply should restart the observer we just stopped.
+    if(closing)return;
     if(visibleMode!==world.transparent){visibleMode=world.transparent;reading.modeChanged();}
     view=world.observe();const date=new Date(view.time);
     setText(el("date"),`${date.getUTCMonth()+1}月${date.getUTCDate()}日 周${days[date.getUTCDay()]}`);
@@ -332,7 +336,6 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
   const pulse=setInterval(()=>{world.tick();refresh();},500),checkpoint=setInterval(()=>world.checkpoint(),5000);
   const onPageHide=()=>{experience?.dismiss();conversation.suspend();observer?.reset();world.suspend();};
   const onDocumentHide=(event:PageTransitionEvent)=>{onPageHide();if(!event.persisted)world.close();};
-  let closing:AbortController|undefined;
   const onPageShow=()=>{if (!closing && !document.hidden) void world.resume().then(refresh);};
   const onVisibility=()=>document.hidden ? onPageHide() : onPageShow();
   document.addEventListener("visibilitychange",onVisibility);
