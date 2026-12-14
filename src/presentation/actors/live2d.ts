@@ -25,6 +25,13 @@ export type CubismAppearance={
   readonly related:Readonly<Record<string,string>>;
   readonly expressionNames:Readonly<Record<string,string|null>>;
   readonly motions:Readonly<Record<string,{readonly group:string;readonly index:number}>>;
+  /** Optional authored blink; never synthesize speech from the text. */
+  readonly idleBlink?:string;
+  readonly idleBreath?:boolean;
+  /** This authoring slate has no recorded voices. Close jaw opening without flattening a smile/frown. */
+  readonly unvoiced?:true;
+  /** Artist-selected unanimated resting pose. Applies at first paint/reset only, never atop a gesture. */
+  readonly restParameters?:Readonly<Record<string,number>>;
   readonly position?:{readonly x:number;readonly y:number;readonly height:number};
 };
 export function createPinnedActorReader(resources:readonly SceneResourceReference[]):ReadPinnedAsset {
@@ -46,7 +53,7 @@ export function createPinnedActorReader(resources:readonly SceneResourceReferenc
 type Cue=Extract<ResolvedCommand,{kind:"stage"|"expression"}>;
 type Entry={
   appearance?:CubismAppearance|undefined; role:ResolvedActor; box:HTMLDivElement; surface:HTMLCanvasElement;
-  fallback:HTMLElement; controller:AbortController; driver?:CubismActor|undefined; lastMotionCue?:string;
+  fallback:HTMLElement; still?:HTMLImageElement|undefined; controller:AbortController; driver?:CubismActor|undefined; lastMotionCue?:string;
   cueId:string; pose:ActorPose;
 };
 type Warning={readonly actorId:string;readonly cueId:string;readonly issue:"missing-appearance"|"load-or-render-failed"|"expression-unavailable"|"motion-unavailable";readonly detail:string};
@@ -96,7 +103,7 @@ export function assertPinnedCubismAppearance(spec:CubismAppearance, scope:Cubism
 export function createLive2DPreviewCast(host:HTMLElement, options:{
   driver?:CubismDriver; assets:Readonly<Record<string,CubismAppearance>>;
   catalog:SceneCatalog; resources:readonly SceneResourceReference[];
-  read:ReadPinnedAsset; diagnostic?:(value:Warning)=>void;
+  read:ReadPinnedAsset; fallback?:(modelKey:string)=>string|undefined; diagnostic?:(value:Warning)=>void;
 }) {
   let roster=new Map<string,ResolvedActor>(), scope:AbortSignal|undefined;
   const entries=new Map<string,Entry>(), seen=new Set<string>();
@@ -114,10 +121,18 @@ export function createLive2DPreviewCast(host:HTMLElement, options:{
     if (d) {try {d.close();} catch(e) {warn(a,"load-or-render-failed",String(e));}}
     a.surface.hidden=true;
     a.fallback.hidden=false;
+    a.box.dataset.renderState="name";
   }
   function fail(a:Entry,error:unknown) {
     a.controller.abort();
     dropVisual(a);
+    const fallback=options.fallback?.(a.role.appearanceKey);
+    if(fallback&&!a.still){
+      const still=document.createElement("img");still.className="story-portrait";still.alt="";still.hidden=true;a.still=still;a.box.prepend(still);
+      still.onload=()=>{if(disposed||entries.get(a.role.actorId)!==a||!a.box.isConnected)return;
+        still.hidden=false;a.fallback.hidden=true;a.box.dataset.renderState="fallback-portrait";};
+      still.src=fallback;
+    }
     warn(a,"load-or-render-failed",error instanceof Error?error.message:String(error));
   }
   function repaint(dt:number) {
@@ -143,7 +158,7 @@ export function createLive2DPreviewCast(host:HTMLElement, options:{
     else stopFrame();
     repaint(0);
   }
-  function remove(a:Entry){a.controller.abort();ob.unobserve(a.box);dropVisual(a);a.box.remove();}
+  function remove(a:Entry){a.controller.abort();ob.unobserve(a.box);dropVisual(a);if(a.still){a.still.onload=null;a.still.removeAttribute("src");}a.box.remove();}
   function clear(){
     scope?.removeEventListener("abort",clear);scope=undefined;
     for(const a of entries.values())remove(a);
@@ -164,7 +179,7 @@ export function createLive2DPreviewCast(host:HTMLElement, options:{
     } catch(e){fail(a,e);}
   }
   function add(role:ResolvedActor,pose:ActorPose,cueId:string) {
-    const box=document.createElement("div");box.className="story-cast-slot";box.dataset.actor=role.actorId;
+    const box=document.createElement("div");box.className="story-cast-slot";box.dataset.actor=role.actorId;box.dataset.renderState="loading";
     const surface=document.createElement("canvas");surface.className="story-portrait story-cubism-surface";
     surface.setAttribute("aria-hidden","true");surface.hidden=true;surface.style.width="100%";surface.style.height="100%";
     const fallback=document.createElement("span");fallback.className="story-portrait-placeholder";fallback.textContent=role.displayName;
@@ -173,14 +188,14 @@ export function createLive2DPreviewCast(host:HTMLElement, options:{
     const entry:Entry={appearance,role,box,surface,fallback,controller:new AbortController(),cueId,pose};
     entries.set(role.actorId,entry);ob.observe(box);
     if(!appearance||!options.driver) {
-      warn(entry,"missing-appearance",appearance?"未配置本地 Cubism 运行时":role.appearanceKey);
+      box.dataset.renderState="name";warn(entry,"missing-appearance",appearance?"未配置本地 Cubism 运行时":role.appearanceKey);
       return entry;
     }
     const {signal}=entry.controller;
     void Promise.resolve().then(()=>options.driver!.open(surface,appearance,options.read,signal,{actor:role,catalog:options.catalog,resources:options.resources})).then(driver=>{
       if(disposed||signal.aborted||entries.get(role.actorId)!==entry){driver.close();return;}
       entry.driver=driver;driver.setReducedMotion?.(reduced);act(entry);
-      if(entry.driver){surface.hidden=false;fallback.hidden=true;refresh();}
+      if(entry.driver){surface.hidden=false;fallback.hidden=true;box.dataset.renderState="live2d";refresh();}
     }).catch((e:unknown)=>{if(!signal.aborted&&!disposed)fail(entry,e);});
     surface.addEventListener("webglcontextlost",()=>fail(entry,Error("Live2D 加速画面中断，仍可阅读对白。")),{signal,once:true});
     return entry;

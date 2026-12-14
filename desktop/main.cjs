@@ -99,10 +99,26 @@ async function requestClose(w) {
     if (!w.isDestroyed()) { gameSession.flushStorageData(); canClose=true; w.close(); }
   } finally {closing=false;}
 }
+const activePreviewChildren=new Map();
 function windowMenu() {
   const target=()=>win&&!win.isDestroyed()?win:null;
+  const standalone=fs.existsSync(path.join(__dirname,'g1-author','package.json'));
+  const openStage=flag=>{
+    // Flags are constants below; nothing supplied by a renderer, script, URL or file path.
+    if(activePreviewChildren.has(flag))return;
+    const args=app.isPackaged?[]:[app.getAppPath()];
+    const child=require('node:child_process').spawn(process.execPath,[...args,flag],{stdio:'ignore',windowsHide:true});
+    activePreviewChildren.set(flag,child);
+    const release=()=>{if(activePreviewChildren.get(flag)===child)activePreviewChildren.delete(flag);};
+    child.once('exit',release);
+    child.once('error',()=>{release();void dialog.showMessageBox({type:'error',title:'剧情演出',message:'未能打开独立演出，游戏进度没有改变。'});});
+    child.unref();
+  };
   Menu.setApplicationMenu(Menu.buildFromTemplate([
-    {label:'游戏',submenu:[{label:'退出',accelerator:'CommandOrControl+Q',click:()=>target()?.close()}]},
+    {label:'游戏',submenu:[...(standalone?[
+      {label:'独立剧情试玩',click:()=>openStage('--g1-story-demo')},
+      {label:'演出作者验镜',click:()=>openStage('--g1-author-preview')}
+    ]:[]),{label:'退出',accelerator:'CommandOrControl+Q',click:()=>target()?.close()}]},
     {label:'窗口',submenu:[
       {label:'窗口模式',click:()=>{const w=target();if(w){w.setFullScreen(false);w.unmaximize();}}},
       {label:'最大化／还原',click:()=>{const w=target();if(w){w.setFullScreen(false);w.isMaximized()?w.unmaximize():w.maximize();}}},

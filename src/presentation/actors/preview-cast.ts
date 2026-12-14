@@ -55,7 +55,7 @@ export function createNativePreviewCast(host:HTMLElement, options:Options):Previ
         const layer=document.createElement("div");
         layer.className="story-native-actor-layer";layer.dataset.renderer=kind;host.append(layer);
         const cast=kind==="gltf"?createGltfPreviewCast(layer,{...diagnostic,loadAsset:read})
-          :kind==="live2d"?createLive2DPreviewCast(layer,{...diagnostic,driver:options.live2d!.driver,assets:options.live2d!.appearances,catalog:options.live2d!.catalog,resources:scene.resources,read})
+          :kind==="live2d"?createLive2DPreviewCast(layer,{...diagnostic,driver:options.live2d!.driver,assets:options.live2d!.appearances,catalog:options.live2d!.catalog,resources:scene.resources,read,fallback})
           :portraitCast(layer,fallback);
         ports.set(kind,{layer,cast});
         cast.setPaused?.(paused);cast.setReducedMotion?.(reduced);cast.setRoster?.(list);

@@ -8,8 +8,8 @@ const turn=()=>new Promise(r=>setImmediate(r));
 
 // The mock exercises wiring without starting Chromium, displaying a dialog or
 // touching a user's storage. Packaged UI smoke is a separate acceptance step.
-async function setup({lock=true,shellMissing=false,badLoad=false,stalled=false}={}) {
-  const windows=[],sessions=[],dialogs=[],prompts=[],events=[],errors=[],timers=[];
+async function setup({lock=true,shellMissing=false,badLoad=false,stalled=false,authorAssets=false}={}) {
+  const windows=[],sessions=[],dialogs=[],prompts=[],events=[],errors=[],timers=[],launches=[];
   const app=Object.assign(new EventEmitter(),{enableSandbox(){},setAppUserModelId(){},
     getPath:()=>path.join(require('node:os').tmpdir(),'shoujo-test-no-persistence'),requestSingleInstanceLock:()=>lock,whenReady:()=>Promise.resolve(),isPackaged:true,
     quit(){app.quitting=true;},exit(code){app.exitCode=code;}});
@@ -40,16 +40,24 @@ async function setup({lock=true,shellMissing=false,badLoad=false,stalled=false}=
     ipcMain,protocol:{registerSchemesAsPrivileged(x){scheme=x;}}};
   const file=path.join(__dirname,'../main.cjs');
   vm.runInNewContext(fs.readFileSync(file,'utf8'),{require:n=>n==='electron'?electron:
-    n==='node:fs'?{statSync(name){if(shellMissing&&name.endsWith('index.html'))throw Error('fixture private path');return {isFile:()=>true,size:1};}}:
+    n==='node:fs'?{existsSync(name){return authorAssets&&name===path.join(path.dirname(file),'g1-author','package.json');},statSync(name){if(shellMissing&&name.endsWith('index.html'))throw Error('fixture private path');return {isFile:()=>true,size:1};}}:
+    n==='node:child_process'?{spawn(exe,args,opts){const child=Object.assign(new EventEmitter(),{unref(){}});launches.push({exe,args:[...args],opts,child});return child;}}:
     n==='./host-startup.cjs'?{...require('../host-startup.cjs'),startupJournal:()=>({id:'fixture-id',name:'startup-fixture.jsonl',write(...a){events.push(a);}})}:
     n.startsWith('./')?require(path.resolve(path.dirname(file),n)):require(n),__dirname:path.dirname(file),
-    process:{resourcesPath:'fixture',env:{}},
+    process:{resourcesPath:'fixture',execPath:'isolated-game.exe',env:{}},
     setTimeout(fn,ms){if(ms===1800||ms===25000){const entry={fn,ms};timers.push(entry);return entry;}return setTimeout(fn,ms);},
     clearTimeout(id){if(id?.fn)id.cancelled=true;else clearTimeout(id);}
   },{filename:file});
   await turn();
-  return {w:windows[0],ipcMain,sessions,dialogs,prompts,menu,scheme,app,events,errors,timers};
+  return {w:windows[0],ipcMain,sessions,dialogs,prompts,menu,scheme,app,events,errors,timers,launches};
 }
+test('independent story and author entries are opt-in; both launch only the same packaged executable with one fixed flag',async()=>{
+  const base=await setup();assert.deepEqual([...base.menu[0].submenu].map(i=>i.label),['退出']);
+  const opt=await setup({authorAssets:true});assert.equal(opt.w.url,HOME);assert.equal(opt.launches.length,0);
+  const entries=[...opt.menu[0].submenu];assert.deepEqual(entries.map(i=>i.label),['独立剧情试玩','演出作者验镜','退出']);
+  entries[0].click();entries[0].click();entries[1].click();assert.deepEqual(opt.launches.map(x=>[x.exe,...x.args]),[['isolated-game.exe','--g1-story-demo'],['isolated-game.exe','--g1-author-preview']]);assert.equal(opt.w.url,HOME);
+  opt.launches[0].child.emit('exit',0);entries[0].click();assert.equal(opt.launches.length,3);
+});
 test('main window has stable scheme, sandbox, denied permission defaults and fixed commands',async()=>{
   const {w,ipcMain,sessions,menu,scheme}=await setup(),wc=w.webContents,p=w.options.webPreferences;
   assert.equal(w.url,HOME);assert.equal(scheme[0].privileges.secure,true);
