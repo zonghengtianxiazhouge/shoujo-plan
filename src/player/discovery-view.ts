@@ -12,6 +12,7 @@ export function createDiscoveryView(root:HTMLElement, world:PlayerRuntime, fresh
   const search = <T extends HTMLElement = HTMLElement>(selector:string) => root.querySelector<T>(selector)!;
   const town = search<HTMLButtonElement>('[data-page="town"]');
   const diary = search<HTMLButtonElement>('[data-page="diary"]');
+  const book = search<HTMLButtonElement>('[data-page="scrapbook"]');
   const archive = search<HTMLButtonElement>('[data-page="archive"]');
   const powerButton = search<HTMLButtonElement>("#power");
   const dot = element("span","unread-dot");
@@ -37,7 +38,7 @@ export function createDiscoveryView(root:HTMLElement, world:PlayerRuntime, fresh
   dismiss.onclick = () => { guide.dismissPower();redraw();search("#page-heading").focus({preventScroll:true}); };
   let id:string|undefined, guided=false, available = {town:true,records:true,power:true}, initial = fresh;
   const allows = (route:string) => route === "town" ? available.town :
-    route === "diary" || route === "archive" ? available.records : true;
+    route === "diary" || route === "scrapbook" || route === "archive" ? available.records : true;
 
   return {
     allows,
@@ -55,7 +56,7 @@ export function createDiscoveryView(root:HTMLElement, world:PlayerRuntime, fresh
         powers}, active, prefs.skipped);
       const changed = available.town !== result.town || available.records !== result.records;
       available = result;
-      town.hidden = !result.town;diary.hidden = archive.hidden = !result.records;
+      town.hidden = !result.town;diary.hidden = book.hidden = archive.hidden = !result.records;
       powerButton.hidden = !result.power;
       dot.hidden = !result.records || !result.unread;
       if (result.records && result.unread) diary.setAttribute("aria-label","日记，有新日记");

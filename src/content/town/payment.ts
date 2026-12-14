@@ -40,13 +40,22 @@ const omitted=/^(?:它|买[它的时]|[那这][笔个盒次天回趟]|付|花|�
 // A price comparison may be personal, the actual question past. Keep both
 // in source order after understanding; never put outside text back in.
 const wordsOf=(t:Turn)=>String(speechInput(t.input!,t.receipt?.scope).input).trim().replaceAll("\n"," ");
+// Accept the scrapbook's 12.08 / 2026.12.08 labels as well as spoken
+// dates. An amount such as "4.50 元" is not a second date.
+const calendarWords=(w:string)=>w.replace(/\s/g,"").replace(
+  /(?<![\d.])(?:(\d{4})[./-])?(\d{1,2})[./-](\d{1,2})(?![\d.元块])/g,
+  (_,y,m,d)=>(y?y+"年":"")+m+"月"+d+"日");
+const literalDate=/(?:(\d+|去|今|明)年)?(?:(\d+)月)?(\d+)[日号]/g;
+const dateOnly=new RegExp("^那?"+literalDate.source+"的?呢[？?。]*$");
 export function paymentQuestion(t:Turn,previous?:Turn){
   if(!t.input||t.choice||t.receipt?.chain||t.receipt?.scope==="outside")return;
   const w=wordsOf(t);
   if(!w||future.test(w)||/余额|还剩|生活费|饭钱|伙食费|借钱|给你|送你|还差|留出|预算|打算|假如|如果|明天|要不要|要不|便签|纸条|「|“/.test(w))return;
   if(quantity.test(w)||/差多少/.test(w)&&!comparing(w))return;
   const prior=previous?.input?wordsOf(previous):"";
-  const aboutPrice=price.test(prior)||comparing(prior)||previous?.opening&&/\d+ ?块/.test(previous.reply?.text??"");
+  const aboutPrice=price.test(prior)||comparing(prior)||
+    (previous?.opening||dateOnly.test(calendarWords(prior)))&&/\d+ ?[块元]/.test(previous?.reply?.text??"");
+  if(aboutPrice&&dateOnly.test(calendarWords(w)))return w;
   if(lastOne.test(w)&&!aboutPrice)return;
   if(price.test(w)||comparing(w)&&(lastOne.test(w)||items.some(([re])=>re.test(w))||
     aboutPrice||t.pointedAt))return w;
@@ -54,7 +63,26 @@ export function paymentQuestion(t:Turn,previous?:Turn){
     /^(?:那|还有|那还有)?.{1,7}呢[?？。]*$/.test(w)&&items.some(([re])=>re.test(w))&&price.test(wordsOf(previous)))return w;
 }
 
-const dayOf=(w:string)=>/前天/.test(w)?2:/昨天|昨晚/.test(w)?1:/今天|刚才(?:买|付)|今早/.test(w)?0:undefined;
+const day=(at:number)=>Math.floor(at/DAY_MS);
+// A missing date permits the latest receipt. An impossible or ambiguous
+// date does not. Use the town's calendar, never the host's local year.
+export function paymentDay(w:string,at:number){
+  const today=day(at);
+  const dates=[...calendarWords(w).matchAll(literalDate)];
+  if(!dates.length)return /前天/.test(w)?today-2:/昨天|昨晚/.test(w)?today-1:/今天|刚才(?:买|付)|今早/.test(w)?today:undefined;
+  if(dates.length!==1)return null;
+  const [,year,month,date]=dates[0]!,now=new Date(at);
+  const m=month?Number(month)-1:now.getUTCMonth(),d=Number(date);
+  let y=now.getUTCFullYear();
+  // In January, “12月8日” means the December just past. Never move
+  // an explicitly named year, or search older years for a missing sale.
+  if(year==="明")return null;
+  if(year==="去"||!year&&month&&Date.UTC(y,m,d)>at)y--;
+  else if(year&&year!=="今")y=Number(year);
+  const when=new Date(Date.UTC(y,m,d));
+  if(when.getUTCFullYear()!==y||when.getUTCMonth()!==m||when.getUTCDate()!==d||when.getTime()>at)return null;
+  return day(when.getTime());
+}
 // Follow only the requested item and date. A pointing gesture is stricter:
 // starting from a later result, only an unambiguous earlier receipt counts.
 export function purchaseFor(rows:Experience[],w:string,at:number,prior:string|undefined,pointed=false){
@@ -62,14 +90,17 @@ export function purchaseFor(rows:Experience[],w:string,at:number,prior:string|un
   const products=productWords(w);
   if(products.length>1)return;
   const ids=products[0];
-  if(!ids&&!omitted.test(w.replace(opening,""))&&!lastOne.test(w)&&!askForReceipt(w))return;
-  const day=dayOf(w);
+  const on=paymentDay(w,at);
+  if(on===null)return;
+  if(!ids&&!lastOne.test(w)&&!askForReceipt(w)){
+    const words=on===undefined?w:calendarWords(w);
+    const rest=words.replace(/^那(?=\d)/,"").replace(literalDate,"");
+    if(!dateOnly.test(words)&&!omitted.test(rest.replace(opening,"")))return;
+  }
   const matches=(r:Experience)=>{
     const offer=r.action&&purchaseOffer(r.action);
-    if(day!==undefined){
-      const ago=Math.floor(at/DAY_MS)-Math.floor(r.fact.at/DAY_MS);
-      if(ago<day||!offer&&ago!==day)return false;
-    }
+    // An earlier page can anchor an ordinary repeat, not prove its date.
+    if(on!==undefined&&(offer?day(r.fact.at)>on:day(r.fact.at)!==on))return false;
     if(offer)return !ids||ids.includes(offer);
     return (ids?ids.includes("novel"):r.fact.id===prior)&&["book-wait","book-window","book-gift"].includes(r.label);
   };
@@ -78,6 +109,9 @@ export function purchaseFor(rows:Experience[],w:string,at:number,prior:string|un
   const byId=new Map(rows.map(r=>[r.fact.id,r]));
   const origin=byId.get(prior);
   if(!origin)return;
+  // “那12月8日呢？” inherits the item, not the previous receipt's date.
+  if(!pointed&&on!==undefined&&origin.action&&purchaseOffer(origin.action))
+    return rows.filter(r=>r.action===origin.action&&matches(r)).at(-1);
   if(matches(origin))return origin;
   const sources=new Set([prior]);
   for(let i=rows.length-1;i>=0;i--){
@@ -103,11 +137,12 @@ export function paymentAt(history:SimulationContext["historyBetween"],rows:Exper
   words:string,at:number,pinned:boolean,compare:boolean){
   const slip=counterSlip(history,row);
   if(!slip)return;
-  const day=dayOf(words),today=Math.floor(at/DAY_MS);
-  const through=pinned?row.fact.at:day===undefined?at:Math.min(at,(today-day+1)*DAY_MS-1);
-  if(pinned&&!compare)return day===undefined||today-Math.floor(through/DAY_MS)===day?{slip,at:through}:undefined;
+  const on=paymentDay(words,at);
+  if(on===null)return;
+  const through=pinned?row.fact.at:on===undefined?at:Math.min(at,(on+1)*DAY_MS-1);
+  if(pinned&&!compare)return on===undefined||day(through)===on?{slip,at:through}:undefined;
   const first=compare?rows.find(r=>r.action===row.action&&counterSlip(history,r)):row;
   const paid=first&&recentPayments(history,first,through);
-  if(!paid||pinned&&paid.latest.at!==through||day!==undefined&&today-Math.floor(paid.latest.at/DAY_MS)!==day)return;
+  if(!paid||pinned&&paid.latest.at!==through||on!==undefined&&day(paid.latest.at)!==on)return;
   return {slip:{...slip,paid:paid.latest.paid},at:paid.latest.at,previous:compare?paid.previous:undefined};
 }

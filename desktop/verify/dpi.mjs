@@ -51,6 +51,15 @@ async function layout(p){
     canvasCss:[document.querySelector("#life-canvas").clientWidth,document.querySelector("#life-canvas").clientHeight],
     buffer:[document.querySelector("#life-canvas").width,document.querySelector("#life-canvas").height]}));
 }
+export async function verifySaveProbe(p,d,remainingMs){
+  assert.ok(d.buttonsVisible&&rectFits(d.save,d.monitor)&&rectFits(d.cancel,d.monitor)&&rectFits(d.save,d.dialog)&&rectFits(d.cancel,d.dialog),"Save and Cancel must be inside the physical dialog and screen");
+  // Dispatching a click to the native control is not proof that the modal
+  // closed. Require the game's own completion signal within the same budget.
+  assert.ok(remainingMs>0,"No time left for native cancellation");
+  await p.locator("#settings-note").filter({hasText:/^已取消。$/}).waitFor({timeout:remainingMs});
+  assert.ok(await p.locator("#save-file").isEnabled(),"Save is still pending after Cancel");
+  return {...d,cancelled:true};
+}
 export async function runDpi(argv){
   const options=parseArgs({args:argv,options:{exe:{type:"string"},out:{type:"string"},graphics:{type:"string"},native:{type:"boolean"}}}).values;
   const exe=resolve(options.exe??"desktop/release/win-unpacked/少女计划.exe"),out=resolve(options.out??"dist/g0-dpi"),graphics=options.graphics??"hardware";
@@ -97,9 +106,11 @@ export async function runDpi(argv){
           await settings(p,"saves");controls.save=await hit(p,"#save-file");assert.equal((await layout(p)).overflow.length,0);return controls;
         });
         await check("real-save-dialog-visible-and-cancelled",async()=>{
-          await settings(p,"saves");const d=await ownedDialog(app,"saveprobe","",()=>p.locator("#save-file").click());
-          run.nativeDialog=d;assert.ok(d.buttonsVisible&&rectFits(d.save,d.monitor)&&rectFits(d.cancel,d.monitor)&&rectFits(d.save,d.dialog)&&rectFits(d.cancel,d.dialog),"Save and Cancel must be inside the physical dialog and screen");
-          return d;
+          await settings(p,"saves");
+          const start=performance.now();
+          run.nativeDialog=await ownedDialog(app,"saveprobe","",()=>p.locator("#save-file").click());
+          run.nativeDialog=await verifySaveProbe(p,run.nativeDialog,Math.floor(36_000-(performance.now()-start)));
+          return run.nativeDialog;
         });
         if(three)await check("return-to-rendered-scene",async()=>{await go(p,"observe");await hit(p,'[data-mode="3d"]');await p.evaluate(()=>{window.g0Bench.last=null;});
           await p.locator('[data-mode="3d"]').click();await p.waitForFunction(()=>window.g0Bench?.last?.triangles>0,null,{polling:200,timeout:24_000});return {rendered:true};});

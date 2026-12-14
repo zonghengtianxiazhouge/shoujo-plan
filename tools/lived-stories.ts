@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { mkdir,writeFile } from "node:fs/promises";
 import type { SimulationEngine } from "../src/core/engine.ts";
+import { DAY_MS } from "../src/core/clock.ts";
+import { supportActions, type Support } from "../src/content/town/interventions.ts";
 import { bindMioSession } from "../src/app/mio-session.ts";
 import { readManualSave,writeManualSave } from "../src/storage/schemas.ts";
 import { at,latestTurn,moment,playUntil,suggestion,town } from "../tests/fixtures/lived-stories.ts";
@@ -43,6 +45,15 @@ async function save(e:SimulationEngine,name:string) {
   await save(recheck,"06 再约莉奈的放学后（另一种选择）");
   await later.advance(20*60000);assert.ok(moment(recheck,"work-split-signed"));
   await later.say("莉奈那栏写的什么？");
+  const written=town.restore(recheck.snapshot()),book=bindMioSession(written,town);
+  await book.say("给下次留张便签，写上「下回照着它来」吧。",moment(written,"work-split-signed")!.id);
+  await book.say("有进展再跟我说吧。");
+  await book.advance(at(21,16,1)-written.nowMs);
+  await book.say("表用上了吗？",moment(written,"pact-in-class")!.id);
+  assert.match(latestTurn(written).reply!.text,/图表不用我画了/);
+  assert.deepEqual(diaryPapers(written,at(21,0)),["both",{yourWords:"下回照着它来",myLine:"摊开表。先看自己那一栏就好。"}]);
+  await save(written,"20 周一的手账（两个人的笔迹）");
+  book.close();
   await later.say("有进展再跟我说吧。");
   await later.advance(at(21,15,52)-recheck.nowMs);
   assert.ok(!moment(recheck,"pact-in-class"));
@@ -54,6 +65,10 @@ async function save(e:SimulationEngine,name:string) {
   const {e,s,until}=await playUntil("book");
   await save(e,"03 书店里的那本小说");
   await until(at(7,18,39));assert.ok(moment(e,"book-bought"));
+  await s.say("夹张书签，下次和我讲讲。");
+  assert.ok(moment(e,"episode-bookmark")&&!moment(e,"book-marked"));
+  await until(at(7,20,25));assert.ok(moment(e,"book-marked"));
+  await save(e,"21 书签上的谜面");
   s.close();
 }
 {
@@ -161,3 +176,38 @@ async function save(e:SimulationEngine,name:string) {
 for await(const page of bookmarkPages())await save(town.restore(page.snapshot),page.name);
 await save(town.restore(await aftertalkFixture("beforeSecond")),"26 那一盒还是四块吗（结账前）");
 await save(town.restore(await aftertalkFixture("heardPrice")),"27 又一张草莓牛奶的小票");
+
+// Two different lives, just before the player can offer the same phone
+// call. Only submit public wishes: an opportunity is not an agreement.
+for(const [seed,name] of [[19,"28 想和家里说说吗"],[20261206,"29 同一晚，另一种生活"]] as const){
+  const e=town.start(seed,true),s=bindMioSession(e,town);
+  const request=(text:string)=>s.submit("player-"+e.historySize,text);
+  const visits:Record<number,Support>={8:"lesson",9:"reading",10:"friend",14:"reading",17:"lesson",19:"friend",22:"teacher"};
+  const offer=async(key:Support)=>assert.equal((await request(supportActions[key].label)).status,"registered");
+  for(let day=1;day<=27;day++){
+    await s.advance(DAY_MS);
+    if(day===4)assert.equal((await request("给澪 205 元")).status,"applied");
+    if(day===6){
+      await offer("teacher");
+      await save(e,name);
+      await offer("family");
+    }
+    if(day===7){
+      if(seed===20261206){assert.ok(moment(e,"family-help"));break;}
+      assert.ok(moment(e,"happening-passed-family-call")&&!moment(e,"family-help"));
+    }
+    const visit=visits[day];
+    if(visit)await offer(visit);
+    if(day===4||day===6||visit)await s.advance(0);
+    if(day===21){
+      assert.ok(!moment(e,"happening-tried-pudding"));
+      await save(e,"30 便利店里还没结账");
+    }
+    if(day===22){
+      assert.ok(moment(e,"happening-stopped-eat-pudding")&&moment(e,"happening-later-eat-pudding"));
+      await save(e,"31 昨晚剩下的布丁");
+    }
+    if(day===27)await save(e,"32 元旦那天读的书");
+  }
+  s.close();
+}

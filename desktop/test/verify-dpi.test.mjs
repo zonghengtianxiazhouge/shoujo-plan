@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import {readFile} from "node:fs/promises";
 import assert from "node:assert/strict";
-import {captureDeviceScene,rectFits,scanImage} from "../verify/dpi.mjs";
+import {captureDeviceScene,rectFits,scanImage,verifySaveProbe} from "../verify/dpi.mjs";
 import {requireCleanExit} from "../verify/process.mjs";
 function header(w,h){const b=Buffer.alloc(24);Buffer.from([137,80,78,71,13,10,26,10]).copy(b);b.writeUInt32BE(w,16);b.writeUInt32BE(h,20);return b;}
 test("DPI: physical screenshot follows device scale; formal 3D intentionally caps high quality at 1.6 or 1440 lines",()=>{
@@ -17,6 +17,21 @@ test("DPI: physical screenshot follows device scale; formal 3D intentionally cap
 test("DPI: missing/offscreen/zero native control rectangles do not pass",()=>{
   const screen=[-1000,0,0,700];assert.ok(rectFits([-900,40,-800,70],screen));
   for(const bad of [null,[0,0,1,0],[-1100,12,-800,50],[0,1,10,10]])assert.equal(rectFits(bad,screen),false);
+});
+test("DPI: a visible dialog and a posted Cancel are insufficient until this export really finishes",async()=>{
+  const box={buttonsVisible:true,monitor:[0,0,800,600],dialog:[20,20,600,500],save:[390,400,440,420],cancel:[450,400,510,420]};
+  const page=(text,enabled=true)=>({locator:sel=>{
+    if(sel==="#save-file")return {isEnabled:async()=>enabled};
+    assert.equal(sel,"#settings-note");
+    return {filter:({hasText})=>({waitFor:async({timeout})=>{
+      assert.equal(timeout,870);if(!hasText.test(text))throw Error("No cancellation notice");
+    }})};
+  }});
+  await assert.rejects(verifySaveProbe(page("已取消。"),{...box,cancel:null},870),/inside the physical dialog/);
+  await assert.rejects(verifySaveProbe(page("已取消。"),box,0),/No time left/);
+  await assert.rejects(verifySaveProbe(page("已导出这一刻的存档。"),box,870),/No cancellation/);
+  await assert.rejects(verifySaveProbe(page("已取消。",false),box,870),/still pending/);
+  assert.deepEqual(await verifySaveProbe(page("已取消。"),box,870),{...box,cancelled:true});
 });
 test("normal process shutdown requires both real Win32 and observed Node game/wrapper success",()=>{
   const ok={native:{exited:true,closeDelivered:true,exitCode:0,hex:"0x00000000"},nodeExitCode:0,nodeSignal:null,wrapper:false};assert.equal(requireCleanExit(ok),ok);

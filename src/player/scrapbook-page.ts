@@ -1,0 +1,332 @@
+import type { PlayerRuntime } from "./runtime.ts";
+import { bookmark, promises, type Clipping, type Leaf } from "./scrapbook.ts";
+import { conversationSticker, playLabel, print } from "./album.ts";
+import { dateLabel, dayLabel, element, pageSection, timeLabel } from "./reading-elements.ts";
+import { paperDetail } from "./episode-paper.ts";
+import { icon } from "./icons.ts";
+import { TOWN_TERRAIN_SVG, TOWN_ROADS_SVG, TOWN_BUILDINGS_SVG } from "./town-map-art.ts";
+import { TOWN_SITES } from "./town-map-layout.ts";
+
+type Ask=(point:{id:string;line:string})=>void;
+type View="subject"|"day";
+const button=(text:string,act:()=>void,style="")=>{
+  const b=element("button",style,text);b.type="button";b.onclick=act;return b;
+};
+const compact=(day:string)=>day.slice(5).replace("-",".");
+const fullDate=(day:string)=>day.slice(0,4)+"年"+dateLabel(day);
+const weekday=(day:string)=>"星期"+"日一二三四五六"[new Date(day+"T00:00:00Z").getUTCDay()];
+const important=(l:Leaf)=>l.items.some(i=>!i.quiet);
+function featured(l:Leaf){
+  const pick=(fn:(i:Clipping)=>boolean)=>l.items.filter(fn).at(-1);
+  // A revisit carries the actual conversation, not a narrator line. It
+  // still deserves the cover ahead of a quiet errand on that same day.
+  return pick(i=>!!i.art)??pick(i=>!!i.note?.myLine)??pick(i=>!!i.paper&&typeof i.paper==="string")
+    ??pick(i=>!i.quiet&&!!(i.line||i.revisit))??pick(i=>!!i.line)??l.items.at(-1)!;
+}
+
+// A small clipping of the real atlas at the recorded location, never a
+// screenshot of the current scene passed off as a picture of the past.
+function postcard(){
+  const image=element("img","scrap-map");image.alt="";image.draggable=false;
+  let map:string|undefined;
+  return (site?:string)=>{
+    map??=encodeURIComponent(TOWN_TERRAIN_SVG+TOWN_ROADS_SVG+TOWN_BUILDINGS_SVG);
+    const pos=site&&TOWN_SITES[site]?.point;
+    const box=pos?[Math.max(0,Math.min(1240,pos.x-180)),Math.max(0,Math.min(700,pos.y-135)),360,200]:[0,0,1600,900];
+    image.src='data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="'+box.join(" ")+'">'+map+'</svg>';
+    return image;
+  };
+}
+
+export function createScrapbook(world:PlayerRuntime,play:(item:Clipping)=>void,ask:Ask,hasDraft:()=>boolean){
+  const node=pageSection("scrapbook"),map=postcard(),spread=element("div","scrap-spread");
+  node.setAttribute("aria-label","我的手账");
+  const left=element("section","scrap-index"),index=element("header"),picker=element("label","scrap-picker");
+  const subject=button("按事情",()=>switchTo("subject")),day=button("按日子",()=>switchTo("day"));
+  const group=element("select"),quick=element("select","scrap-quick"),list=element("nav","scrap-timeline");
+  const visual=element("div","scrap-visual");
+  const marks=element("section","scrap-marks"),choices=element("div");
+  marks.id="scrap-marks";marks.popover="auto";marks.setAttribute("aria-label","说好的事");
+  const openMarks=button("说好的事",()=>marks.showPopover(),"scrap-ribbons");
+  openMarks.setAttribute("aria-haspopup","true");openMarks.setAttribute("aria-controls",marks.id);
+  marks.ontoggle=()=>openMarks.setAttribute("aria-expanded",String(marks.matches(":popover-open")));
+  const cap=element("header");
+  cap.append(element("h3","","说好的事"),button("收起",()=>marks.hidePopover()));
+  marks.append(cap,choices);index.append(subject,day,openMarks);
+  picker.append(group);
+  left.append(index,picker,visual,list,quick);
+  const binding=element("div","scrap-binding");
+  binding.setAttribute("aria-hidden","true");
+  for(let i=0;i<5;i++)binding.append(element("i"));
+  const right=element("section","scrap-page"),heading=element("header"),title=element("h2"),stamp=element("span");
+  const body=element("div","scrap-writing"),footer=element("footer");
+  const prev=button("‹　上一页",()=>choose(sequence[position-1])),next=button("下一页　›",()=>choose(sequence[position+1]));
+  const count=element("span");
+  count.setAttribute("aria-live","polite");
+  heading.append(title,stamp);footer.append(prev,count,next);right.append(heading,body,footer);
+  spread.append(left,binding,right);node.append(spread,marks);
+  const blank=element("section","scrap-blank");
+  blank.innerHTML=icon("memory");
+  blank.append(element("h2","","我的手账"),element("p","","等澪遇到点什么，就从这里记起。"));
+  node.append(blank);
+  let book:Leaf[]|undefined,current:Leaf|undefined,mode:View="subject",sequence:Leaf[]=[],position=0;
+  let key="",signature="",target="";
+  const indexed=new Map<string,Leaf[]>(),byKey=new Map<string,Leaf>();
+  function choose(leaf?:Leaf,point=""){
+    if(!leaf)return;
+    key=leaf.key;target=point;draw(true);
+  }
+  function switchTo(view:View){
+    if(view===mode)return;
+    mode=view;indexBook();draw();
+  }
+  function indexBook(){
+    indexed.clear();byKey.clear();
+    for(const l of book??[]){
+      const value=l[mode];
+      if(!indexed.has(value))indexed.set(value,[]);
+      indexed.get(value)!.push(l);
+      byKey.set(l.key,l);
+    }
+    const byDay=mode==="day";
+    subject.setAttribute("aria-pressed",String(!byDay));day.setAttribute("aria-pressed",String(byDay));
+    const name=byDay?"选择日子":"选择事情";
+    group.setAttribute("aria-label",name);picker.title=name;
+    const entries=[...indexed].sort((a,b)=>b[1].at(-1)!.items.at(-1)!.at-a[1].at(-1)!.items.at(-1)!.at);
+    group.replaceChildren();
+    const everyday=element("optgroup");
+    everyday.label="日常小事";
+    for(const [value,leaves] of entries){
+      const destination=byDay||leaves.some(important)?group:everyday;
+      destination.append(new Option(byDay?fullDate(value):value,value));
+    }
+    if(everyday.childElementCount)group.append(everyday);
+    list.setAttribute("aria-label",byDay?"这一天的事情":"这件事的前后");
+    quick.setAttribute("aria-label",byDay?"翻到哪件事":"翻到哪一天");
+  }
+  group.onchange=()=>choose(indexed.get(group.value)?.at(-1));
+  quick.onchange=()=>choose(byKey.get(quick.value));
+
+  function indexMarks(){
+    const items=promises(book??[]);
+    openMarks.hidden=!items.length;
+    choices.replaceChildren(...items.map(({leaf,ribbon:r})=>{
+      const dest=r.next,heading=element("span","scrap-mark-head");
+      heading.append(element("time","",dayLabel(r.at)),element("strong","",leaf.subject),element("em","",r.kind));
+      const link=button("",()=>{
+        marks.hidePopover();
+        const id=dest?.id??r.id;
+        choose(dest?byKey.get(dest.leaf):leaf,id);
+        const entry=[...body.querySelectorAll<HTMLElement>(".scrap-entry")].find(n=>n.dataset.entry===id);
+        if(!dest&&!r.memo){
+          const talk=entry?.querySelector<HTMLDetailsElement>(".scrap-talk");
+          if(talk)talk.open=true;
+        }
+        entry?.focus({preventScroll:true});
+      });
+      const words=element("span","scrap-mark-words",r.memo?"「"+r.memo+"」":r.words);
+      link.append(heading,words,element("span","scrap-mark-go",dest?
+        dayLabel(dest.at)+"　"+dest.title+"　↗":"翻到那一页　↗"));
+      return link;
+    }));
+  }
+
+  function photo(l:Leaf,item:Clipping){
+    if(item.revisit){
+      visual.replaceChildren(conversationSticker(item.revisit));
+      return;
+    }
+    const label=element("span","scrap-place",compact(l.day)+"　"+(item.place??"小镇"));
+    if(item.art){
+      const open=button("",()=>play(item),"scrap-photo");
+      const art=print(item.art);
+      const link=element("span","scrap-play",playLabel(item.art)+"　↗");
+      label.append(link);
+      art.addEventListener("error",()=>{
+        if(!art.isConnected)return;
+        const frame=element("div","scrap-photo");
+        link.remove();frame.append(map(item.site),label);open.replaceWith(frame);
+      },{capture:true,once:true});
+      open.append(art,label);visual.replaceChildren(open);
+    }else{
+      const frame=element("div","scrap-photo");
+      frame.append(map(item.site),label);visual.replaceChildren(frame);
+    }
+  }
+  function detail(item:Clipping,single:boolean,cover:Clipping){
+    const entry=element("section","scrap-entry");
+    const leadIn=!!(item.revisit&&item.past?.id&&item.past.id===cover.previousPurchase?.id);
+    if(leadIn)entry.classList.add("scrap-lead-in");
+    entry.dataset.entry=item.id;entry.tabIndex=-1;
+    const when=element("div","scrap-when");
+    if(!single){
+      if(item.id===target)entry.setAttribute("aria-current","true");
+      when.append(element("time","",timeLabel(item.at)));
+      if(item.place&&!item.purchase)when.append(element("span","",item.place));
+      entry.append(when);
+    }
+    if(item.line)entry.append(element("p","scrap-line",item.line));
+    if(item.purchase){
+      const {shop,item:name,paid}=item.purchase;
+      const bill=element("figure","scrap-bill"),head=element("figcaption","",shop);
+      bill.setAttribute("aria-label","购物小票");
+      head.append(element("time","",compact(new Date(item.at).toISOString().slice(0,10))+"　"+timeLabel(item.at)));
+      const line=element("p","",name);
+      line.append(element("span","","实付"),element("b","",paid+" 元"));
+      bill.append(head,line);entry.append(bill);
+      const old=item.previousPurchase;
+      if(old){
+        const diff=paid-old.paid;
+        const change=diff===0?"这回也一样":(diff>0?"这回多":"这回少")+"了 "+Math.abs(diff)+" 元";
+        const back=button(dayLabel(old.at)+"　"+old.paid+" 元　↖",()=>choose(byKey.get(old.leaf),old.id),"scrap-compare");
+        back.setAttribute("aria-label","翻看"+dayLabel(old.at)+" "+timeLabel(old.at)+" 的"+name+"小票，实付 "+old.paid+" 元");
+        const margin=element("div","scrap-difference");
+        margin.append(back,element("span","",change));entry.append(margin);
+      }
+    }
+    const first=item.revisit&&item.conversations[0];
+    if(first){
+      const quote=element("blockquote","scrap-voice");
+      if(first.question)quote.append(element("p","scrap-question","你　"+first.question));
+      quote.append(element("p","scrap-reply","澪　"+first.reply));
+      entry.append(quote);
+    }
+    for(const paper of [item.paper,item.note])if(paper){
+      const prop=paperDetail();prop.show(paper);entry.append(prop.node);
+    }
+    const past=item.past;
+    if(past&&!leadIn&&!item.note&&!(item.previousPurchase&&past.speaker==="当时"&&past.id===item.previousPurchase.id)){
+      const back=button("",()=>choose(byKey.get(past.leaf),past.id),"scrap-echo");
+      back.append(element("span","",dayLabel(past.at)+(past.speaker==="你"?"　你那天说":"　翻到那天")+"　↖"),
+        element("span","",past.text));
+      entry.append(back);
+    }
+    const end=element("div","scrap-entry-foot");
+    if(item.art&&item!==cover)end.append(button(playLabel(item.art)+"　↗",()=>play(item),"scrap-other-art"));
+    const more=first?item.conversations.slice(1):item.conversations;
+    if(more.length){
+      const history=element("details","scrap-talk");
+      const label=first?"再往下读":more.length>1||more[0]?.question?"翻看当时的对话":"翻看澪当时的话";
+      history.append(element("summary","",label));
+      for(const t of more){
+        const reply=element("blockquote");
+        reply.append(element("time","",timeLabel(t.at)));
+        if(t.question)reply.append(element("p","scrap-question","你　"+t.question));
+        reply.append(element("p","scrap-reply","澪　"+t.reply));
+        history.append(reply);
+      }
+      end.append(history);
+    }
+    const point=item.revisit?past:{id:item.point,text:item.line,at:item.at};
+    const id=point?.id;
+    if(point&&id&&!world.ended){
+      const draft=hasDraft();
+      const text=point.text;
+      const verb=item.revisit?"接着聊":"问问澪";
+      const talk=button(draft?"接着写草稿":verb,()=>ask({id,line:dayLabel(point.at)+"　"+text}),"scrap-ask");
+      talk.insertAdjacentHTML("afterbegin",icon("speech"));
+      if(!draft)talk.setAttribute("aria-label",verb+"："+text);
+      talk.title=draft?"先写完刚才的话，再换话题":"回到观察，和她聊这件事";
+      if(!single&&!end.childElementCount&&!item.paper&&!item.note&&(!item.past||leadIn))when.append(talk);
+      else end.append(talk);
+    }
+    if(end.childElementCount)entry.append(end);
+    return entry;
+  }
+  function draw(jump=false){
+    if(!book?.length)return;
+    const leaf=byKey.get(key)??bookmark(book)!;
+    const old=current;current=leaf;key=leaf.key;
+    sequence=indexed.get(leaf[mode])!;position=sequence.indexOf(leaf);
+    group.value=leaf[mode];
+    const byDay=mode==="day";
+    const multipleYears=sequence[0]!.day.slice(0,4)!==sequence.at(-1)!.day.slice(0,4);
+    const date=(l:Leaf)=>multipleYears?l.day.replaceAll("-","."):compact(l.day);
+    const focus=leaf.items.find(i=>i.id===target)??featured(leaf);
+    const headline=(l:Leaf)=>l===leaf?focus:featured(l);
+    quick.replaceChildren(...sequence.map(l=>new Option(byDay?l.subject:date(l)+"　"+headline(l).title,l.key)));
+    quick.value=key;
+    const offset=list.scrollTop;
+    list.replaceChildren(...sequence.map(l=>{
+      const feature=headline(l),line=button("",()=>choose(l));
+      const head=byDay?timeLabel(l.items[0]!.at):date(l);
+      line.append(element("time","",head),element("span","",byDay?l.subject:feature.title));
+      if(l===leaf)line.setAttribute("aria-current","true");
+      return line;
+    }));
+    title.textContent=byDay?leaf.subject:dateLabel(leaf.day);
+    const single=leaf.items.length===1;
+    stamp.textContent=weekday(leaf.day)+(single?"　·　"+timeLabel(leaf.items[0]!.at):"");
+    count.textContent=(position+1)+"　/　"+sequence.length;
+    prev.disabled=position===0;next.disabled=position===sequence.length-1;
+    const id=JSON.stringify([leaf,world.ended,hasDraft(),target]);
+    if(signature!==id||jump)photo(leaf,focus);
+    // The picture takes a different amount of space than a sticker.
+    // Measure the date index only after its cover has been installed.
+    list.scrollTop=offset;
+    const marked=list.children[position] as HTMLElement;
+    if(marked.offsetTop<list.scrollTop||marked.offsetTop+marked.offsetHeight>list.scrollTop+list.clientHeight)
+      list.scrollTop=Math.max(0,marked.offsetTop-(list.clientHeight-marked.offsetHeight)/2);
+    if(signature===id&&!jump)return;
+    signature=id;
+    const keep=old?.key===key&&!jump;
+    const scroll=keep?body.scrollTop:0;
+    const opened=keep?[...body.querySelectorAll("details")].map(d=>d.open):[];
+    body.replaceChildren(...leaf.items.map(i=>detail(i,single,focus)));
+    body.querySelectorAll("details").forEach((d,i)=>d.open=!!opened[i]);
+    const links=element("aside","scrap-links");
+    const related=(destinations:Leaf["before"],prefix:string)=>{
+      for(const dest of destinations){
+        const other=byKey.get(dest.leaf),item=other?.items.find(i=>i.id===dest.id);
+        if(!other||!item||leaf.items.some(i=>!i.note&&i.past?.id===dest.id||i.previousPurchase?.id===dest.id))continue;
+        const when=dateLabel(other.day)+(other.items.length>1?" "+timeLabel(item.at):"");
+        links.append(button(prefix+"　"+when+" · "+item.title,()=>choose(other,dest.id)));
+      }
+    };
+    related(leaf.before,"翻回");related(leaf.after,"后来");
+    if(links.childElementCount)body.append(links);
+    // A result can share its date with a long appointment slip. Land on
+    // the actual result; preserve the reader's place on subsequent ticks.
+    body.style.removeProperty("--turn-space");
+    if(!single){
+      const entry=body.children[leaf.items.indexOf(focus)] as HTMLElement;
+      if(target||entry.offsetTop+entry.offsetHeight>body.clientHeight){
+        const top=Math.max(0,entry.offsetTop-6);
+        // Don't leave just the preceding ask / transcript buttons at
+        // the top of this page, detached from their event.
+        const gap=top+body.clientHeight-body.scrollHeight;
+        // The handwriting can reflow by a line as the page opens. Size
+        // the final entry against the page, not that transient line count.
+        if(entry===body.lastElementChild&&(gap<110||focus.previousPurchase))entry.style.minBlockSize="calc(100% + .6em)";
+        else if(gap>0&&gap<110)body.style.setProperty("--turn-space",gap+"px");
+        if(!keep)body.scrollTop=top;
+      }else if(!keep)body.scrollTop=0;
+    }
+    if(keep||single)body.scrollTop=scroll;
+    if(jump&&target){
+      const entry=body.children[leaf.items.indexOf(focus)] as HTMLElement;
+      entry.focus({preventScroll:true});
+    }
+    if(!keep&&old&&document.documentElement.dataset.motion!=="reduced"&&!matchMedia("(prefers-reduced-motion:reduce)").matches){
+      const shift=old.day>leaf.day?-10:10;
+      body.animate([{opacity:.25,transform:"translateX("+shift+"px)"},{opacity:1,transform:"none"}],{duration:200,easing:"ease-out"});
+    }
+  }
+  function refresh(){
+    const next=world.scrapbook();
+    if(next!==book){
+      book=next;
+      blank.hidden=!!book.length;spread.hidden=!book.length;
+      indexBook();indexMarks();draw();
+    }else if(current&&signature!==JSON.stringify([current,world.ended,hasDraft(),target]))draw();
+    for(const b of body.querySelectorAll<HTMLButtonElement>(".scrap-ask"))b.disabled=world.busy||world.catchingUp;
+  }
+  function reset(){
+    if(marks.matches(":popover-open"))marks.hidePopover();
+    current=book=undefined;mode="subject";key=signature=target="";sequence=[];
+    indexed.clear();byKey.clear();
+    for(const el of [choices,list,visual,quick,group,title,stamp,count,body])el.replaceChildren();
+    spread.hidden=blank.hidden=true;
+  }
+  return {node,refresh,reset};
+}

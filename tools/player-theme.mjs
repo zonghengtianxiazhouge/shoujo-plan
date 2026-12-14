@@ -1,7 +1,8 @@
 // Shared by the single-file Web and packaged Electron game; no extra renderer.
 import { readFile } from "node:fs/promises";
 export async function playerCSS(with3D=false) {
-  const sheets=["tokens","style","text-shell","town-map","settings","opening","discovery","powers","scene-hud","diary"].map(n=>new URL("../src/player/"+n+".css",import.meta.url));
+  const sheets=["tokens","style","text-shell","town-map","settings","opening","discovery","powers","scene-hud","diary","scrapbook"].map(n=>new URL("../src/player/"+n+".css",import.meta.url));
+  sheets.push(new URL("../src/presentation/album.css",import.meta.url));
   sheets.push(...["preview","scene-experience"].map(n=>new URL("../src/presentation/"+n+".css",import.meta.url)));
   if(with3D)sheets.push(new URL("../src/life3d/view.css",import.meta.url));
   // A still of the actual first scene. The title stays offline; opening it

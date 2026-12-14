@@ -1,0 +1,133 @@
+/* The thumbnail and stage use the very same artwork. Keep the nib and
+   both columns in frame. On phones the text sits outside the print. */
+.album-print {display:block;position:relative;isolation:isolate;overflow:hidden}
+.album-print img {display:block;position:absolute;width:100%;height:100%;inset:0;object-fit:contain;user-select:none}
+.album-print :is(.print-classroom,.print-shop) {object-fit:cover}
+.album-portrait {display:block;position:absolute;inset:0}
+.album-print .print-pair {height:96%;top:auto;object-position:center top;filter:drop-shadow(0 3px 8px #56253333)}
+/* The two poses share one transparent sheet; only the witnessed outcome
+   can occupy its window. Don't rescale the full sheet into a narrow box. */
+.album-print[data-art^="book-"] .album-portrait {
+  inset:auto auto 0 50%;transform:translateX(-50%);height:96%;aspect-ratio:3/4;overflow:hidden
+}
+.album-print .print-variants {width:200%;max-width:none;object-fit:fill}
+.album-print[data-art=book-wait] .print-variants {left:-100%}
+.album-print .print-relief {opacity:0}
+.album-print .print-wash {object-fit:cover;filter:blur(30px) brightness(.64);transform:scale(1.25)}
+.album-stage[data-second] .print-relief {opacity:1}
+.album-stage {
+  --album-text:#fff7e9;--album-cue:#ffdfa6;--foot:calc(4.1vh + 52px + clamp(66px,5.9vw,98px));
+  position:fixed;inset:0;margin:0;padding:0;border:none;width:100vw;max-width:none;height:100dvh;max-height:none;
+  isolation:isolate;overflow:hidden;background:radial-gradient(ellipse,#dfb393,#523340);
+  color:var(--album-text);text-shadow:0 2px 5px #2d0f22;font:500 18px/1.5 var(--serif)
+}
+.album-stage::backdrop {background:#352234}
+.album-stage-picture,.album-stage .album-print {position:absolute;inset:0;cursor:pointer}
+.album-stage header {
+  position:absolute;display:flex;align-items:center;gap:1.5em;inset:0 0 auto;
+  background:linear-gradient(#34192799,transparent);padding:1.3vh 3vw 5.2vh;color:var(--album-text)
+}
+.album-stage header span {font:400 clamp(22px,2vw,34px) var(--mio-pen);margin-right:auto;letter-spacing:.07em}
+.album-stage button {min-height:42px;min-width:44px;font:inherit;color:inherit;text-shadow:inherit;letter-spacing:.08em;padding:4px}
+/* The shell's usual ivory hover fill would erase light stage lettering. */
+dialog.album-stage button:enabled:hover {
+  background:transparent;color:var(--album-cue);text-decoration:underline;text-underline-offset:.32em
+}
+.album-stage button:focus-visible {outline:2px dashed currentColor;outline-offset:2px}
+.album-stage[data-clear] :is(.album-caption,header span) {visibility:hidden}
+.album-stage[data-clear] header {opacity:.3;background:none}
+.album-stage[data-clear] header:is(:hover,:focus-within) {opacity:1}
+.album-stage-picture::after {
+  content:"";position:absolute;inset:55% 0 0;background:linear-gradient(transparent,#28172746 28%,#281727de 68%,#281727f2)
+}
+.album-stage[data-clear] .album-stage-picture::after {display:none}
+.album-caption {
+  position:absolute;inset:auto 0 0;padding:2vh 10% 5vh;text-align:left;
+  display:grid;grid-template-columns:1fr auto;gap:.25em 1em;align-items:center
+}
+.album-caption span {font:400 clamp(21px,2vw,34px)/1.38 var(--mio-pen);color:var(--album-cue);display:flex;align-items:center;gap:1em}
+.album-caption span::after {content:"";height:1px;flex:1;background:linear-gradient(90deg,currentColor,transparent);opacity:.6}
+.album-caption p {grid-column:1;font:500 clamp(20px,1.8vw,30px)/1.62 var(--serif);margin:0;letter-spacing:.045em;
+  overflow:auto;max-height:24vh;overflow-wrap:anywhere;white-space:pre-wrap;text-wrap:pretty}
+.album-caption button {color:var(--album-cue);white-space:nowrap}
+.album-caption .album-previous {grid-column:2;grid-row:1;justify-self:end;font-size:.9em}
+.album-actions {grid-column:2;grid-row:2;align-self:end;justify-self:end;display:flex;gap:1.4em}
+.album-talk {display:inline-flex;align-items:center;gap:.45em}
+.album-talk .icon {width:1.08em;height:1.08em}
+.album-stage[data-panel] .album-stage-picture::after {display:none}
+.album-stage[data-panel]:not([data-clear]) .album-stage-picture {bottom:var(--foot)}
+.album-stage[data-panel] .album-caption {
+  --album-cue:#933552;
+  min-height:var(--foot);padding:1.7vh 8% 2.4vh;text-shadow:none;color:#49323e;
+  background:#fff6e6 radial-gradient(#d6b79262 .8px,transparent 1.1px) 0 0/15px 15px;
+  border-top:4px solid #953f55;box-shadow:0 -3px 13px #35132831
+}
+.album-stage[data-panel] .album-caption p {max-height:calc(var(--foot) - 4.1vh - 52px)}
+.album-notice {
+  position:fixed;inset:auto 8vw 16vh;width:fit-content;margin:auto;z-index:10;padding:.6em 1em;
+  color:#fff4df;background:#492e3d;font:500 17px/1.6 var(--serif);box-shadow:0 3px 12px #2b192b55
+}
+@media(max-aspect-ratio:7/5){
+  .album-stage .print-pair {object-position:center bottom;bottom:8%;height:auto;max-height:90%;mask-image:linear-gradient(black 82%,transparent)}
+}
+@media(max-aspect-ratio:1/1){
+  .album-stage {--foot:min(30dvh,4.1vh + 220px)}
+  .album-stage .print-pair {width:120%;left:-10%;bottom:20%}
+  .album-stage .album-print[data-art^="book-"] .album-portrait {
+    width:min(108vw,62dvh);height:auto;bottom:10%;mask-image:linear-gradient(black 78%,transparent)
+  }
+  .album-stage:not([data-clear]) :is(.print-pause,.print-relief,.print-retake,.print-library,.print-mystery) {
+    top:auto;bottom:0;height:min(80vw,100% - 48px);object-fit:cover;object-position:center bottom
+  }
+  .album-stage:not([data-clear]) .print-library {object-position:36% bottom}
+  .album-stage .album-caption {padding:1.5vh 5% 6vh;gap:0 .5em}
+  .album-stage .album-caption p {grid-column:1/-1;grid-row:2;align-self:start;font-size:18px;max-height:24dvh}
+  .album-stage .album-actions {grid-row:3;grid-column:1/-1;width:100%;align-items:center}
+  .album-actions .album-next {margin-left:auto}
+  .album-stage .album-caption span {font-size:clamp(17px,5vw,22px);white-space:nowrap;gap:.5em}
+  .album-stage[data-panel] .album-caption p {max-height:calc(var(--foot) - 4.1vh - 96px)}
+  .album-stage header {font-size:16px;gap:.45em}
+  .album-stage header button {white-space:nowrap}
+  .album-stage header span {font-size:clamp(16px,5vw,22px);letter-spacing:.035em}
+}
+@media(max-aspect-ratio:3/5){
+  .album-stage[data-art=lunch]:not([data-clear]) .album-print {background:#fff6e6}
+  .album-stage[data-art=lunch]:not([data-clear]) :is(.print-lunch,.print-wash) {
+    transform:none;filter:none;inset:0 auto auto 0;object-fit:cover;object-position:left 40%;height:calc(50% - 3px);width:170%
+  }
+  .album-stage[data-art=lunch]:not([data-clear]) .print-lunch {inset:auto 0 0 auto;object-position:right 40%}
+}
+/* A tall phone has space for a strip of the same print: start on the
+   pencil and the two colours of ink, then read her face below. */
+@media(max-aspect-ratio:3/5) and (min-height:610px){
+  .album-stage[data-panel]:not([data-clear]) .album-print {background:#fff6e6}
+  .album-stage[data-panel]:not([data-clear],[data-art=lunch]) .print-wash {
+    inset:auto auto min(82vw,100% - 48px) 50%;transform:translateX(-50%);
+    width:420%;height:auto;filter:none
+  }
+  .album-stage[data-art=retake]:not([data-clear]) .print-wash {width:285%}
+  .album-stage[data-art=mystery]:not([data-clear]) .print-wash {width:385%;left:0}
+  .album-stage[data-art=library]:not([data-clear]) .print-wash {width:220%}
+  /* Close on the milk and the curled receipt, then her face below. */
+  .album-stage[data-art=checkout]:not([data-clear]) .print-wash {
+    inset:0 auto auto 0;width:210%;height:calc(100% - 80vw - 3px);object-position:left bottom;transform:none
+  }
+  .album-stage[data-art=checkout]:not([data-clear]) .print-checkout {
+    top:auto;bottom:0;height:80vw;object-fit:cover;object-position:80% bottom
+  }
+  .album-stage[data-panel]:not([data-clear]) header {
+    background:linear-gradient(#352031bf,#35203168 50%,transparent)
+  }
+}
+@media(max-height:550px){
+  .album-stage {--foot:115px}
+  .album-stage header {padding:0 2vw 10px}
+  .album-stage .album-caption {padding:4px 6% 10px;font-size:16px}
+  .album-stage .album-caption p {font-size:17px}
+  .album-stage[data-panel] .album-caption p {max-height:56px}
+  .album-stage .album-caption button {min-height:32px}
+}
+@media (prefers-reduced-motion:no-preference){
+  html:not([data-motion=reduced]) .album-stage[open] {animation:folio-in .22s ease-out}
+  html:not([data-motion=reduced]) .album-stage .print-relief {transition:opacity .15s ease}
+}

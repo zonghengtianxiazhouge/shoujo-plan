@@ -1,12 +1,18 @@
 import sceneCatalog from "../src/presentation/samples/after-school.catalog.json" with {type:"json"};
 import { dirname } from "node:path";
 import { playerCSS } from "./player-theme.mjs";
+import { albumMedia } from "../src/presentation/album-media.ts";
 import { createHash } from "node:crypto";
 import { cp, mkdir, readFile, writeFile } from "node:fs/promises";
 import { build } from "esbuild";
 
 const read = path => readFile(new URL(path, import.meta.url), "utf8");
 const css = await playerCSS();
+const prints=(await Promise.all(Object.values(albumMedia).map(async key=>{
+  const data=await readFile("assets/game-content/"+key.slice(8));
+    if(data.toString("ascii",1,4)!=="PNG")throw Error(key+' 缺少游戏插画，请先执行 git lfs pull --include="assets/game-content/**"。');
+  return '<script type="application/octet-stream" id="content:'+key+'">'+data.toString("base64")+'</script>';
+}))).join("");
 const options = {
   define:{__SHOUJO_MODEL_DEBUG__:String(process.env.SHOUJO_HIDE_MODEL_DIAGNOSTICS!=="1")},
   loader: { ".html": "text" },
@@ -31,6 +37,7 @@ for (const [entry, page, target] of [
 ]) {
   const {outputFiles:[bundle]}=await build({...options, entryPoints:[entry]});
   let shell=await read(page), style=css;
+  if(page==="../src/player/index.html")shell=shell.replace("</head>",()=>prints+"</head>");
   if (target==="dist/life.html") {
     // Only the WebGL edition decodes embedded GLB textures via Blob URLs.
     shell=shell.replace("img-src data:", "img-src blob: data:; media-src blob:").replace("connect-src 'self'", "connect-src blob: 'self'");

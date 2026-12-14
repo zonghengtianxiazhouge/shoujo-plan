@@ -21,6 +21,10 @@ jobs:
         with:
           node-version: 24
           cache: npm
+      - name: Restore the offline player's illustrations
+        run: |
+          git lfs install --local
+          git lfs pull --include="assets/game-content/**"
       - run: npm ci
       - run: npm run check
       - run: node tools/p5-joint.mjs

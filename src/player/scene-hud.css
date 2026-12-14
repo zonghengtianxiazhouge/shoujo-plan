@@ -194,7 +194,7 @@ html[data-text-shell] #player.scene-first {
 .scene-first :is(.sheet-exit,#record-switch) button {display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:4px 9px}
 .scene-first .sheet-exit button {color:#fff6e5}
 .scene-first :is(.sheet-exit,.sheet-bar) .icon {width:20px;height:20px}
-.scene-first:is([data-page=diary],[data-page=archive]) .sheet-heading {
+.scene-first:is([data-page=diary],[data-page=archive],[data-page=scrapbook]) .sheet-heading {
   position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap
 }
 .scene-first #record-switch {display:flex;align-self:stretch;align-items:flex-end;gap:7px;margin-right:auto;padding-left:12px}
@@ -213,7 +213,7 @@ html[data-text-shell] #player.scene-first {
 }
 .scene-first #record-switch button:hover {color:white;text-decoration:underline;text-underline-offset:.25em}
 .scene-first #record-switch .icon {display:none}
-.scene-first .scene-sheet .shell-page:not(#page-diary) {
+.scene-first .scene-sheet .shell-page:not(#page-diary,#page-scrapbook) {
   margin:0 10px 16px;border-radius:4px 9px 6px 4px;box-shadow:0 2px #b29c7a,0 4px var(--ui-surface),0 6px #784558,0 10px #462332;
   background:linear-gradient(110deg,var(--ui-surface),var(--ui-workspace));padding:clamp(12px,2vw,24px)
 }
@@ -222,7 +222,7 @@ html[data-text-shell] #player.scene-first {
  .scene-first .sheet-bar {padding-inline:8px;gap:1px}
  .scene-first #record-switch {gap:4px;padding-left:6px}
  .scene-first #record-switch button {font-size:14px;padding:5px 9px;letter-spacing:.02em}
- .scene-first .scene-sheet .shell-page:not(#page-diary) {margin:0 4px 12px}
+ .scene-first .scene-sheet .shell-page:not(#page-diary,#page-scrapbook) {margin:0 4px 12px}
 }
 @media (max-width:640px) {
  .scene-first .sheet-exit button {padding:4px;min-width:31px}
@@ -428,16 +428,16 @@ html[data-text-shell] #player.scene-first {
 /* One line in the scene, not a notification stack. In text mode it belongs
    to the paragraph the player is reading, not to the camera. */
 .scene-first #episode-line {pointer-events:none;font:550 clamp(17px,1.45vw,23px)/1.7 var(--serif);letter-spacing:.04em;text-wrap:balance}
-.scene-first #ask-about-this,.scene-first .talk-about button {
+.scene-first :is(#ask-about-this,#open-still),.scene-first .talk-about button {
   pointer-events:auto;background:none;box-shadow:none;border:0;border-radius:0;color:inherit;font:inherit;
   display:inline-flex;align-items:center;justify-content:center;gap:.4em;padding:0 .4em;
   vertical-align:middle;cursor:pointer;text-shadow:inherit;
 }
-.scene-first #ask-about-this {
+.scene-first :is(#ask-about-this,#open-still) {
   min-height:34px;margin-inline-start:.6em;font-size:max(.86em,16px);letter-spacing:.07em;
   color:var(--ui-accent);border-bottom:1px solid currentColor;white-space:nowrap;
 }
-.scene-first > #episode-line #ask-about-this {color:#ffdfa4}
+.scene-first > #episode-line :is(#ask-about-this,#open-still) {color:#ffdfa4}
 .scene-first #ask-about-this .icon {width:1.05em;height:1.05em;filter:drop-shadow(0 1px 2px #33192a80)}
 .scene-first .talk-about:not([hidden]) {
   display:flex;align-items:center;justify-content:space-between;gap:.6rem;padding:0 .25em 6px .8em;
@@ -489,7 +489,7 @@ html[data-text-shell] #player.scene-first {
 }
 .scene-first:has(#page-observe[data-3d]) .talk-about {color:#fff0d4;text-shadow:0 1px 4px #211427,0 1px 9px #211427}
 .scene-first:has(#page-observe[data-3d]) .talk-about span {border-color:#f9d593}
-.scene-first :is(#ask-about-this,.talk-about button):is(:hover,:focus-visible) {outline-offset:4px;filter:brightness(1.18)}
+.scene-first :is(#ask-about-this,#open-still,.talk-about button):is(:hover,:focus-visible) {outline-offset:4px;filter:brightness(1.18)}
 #offline-review .review-ask {
   display:flex;width:100%;align-items:center;justify-content:space-between;gap:10px;min-height:36px;cursor:pointer;
   background:none;border:0;border-radius:0;box-shadow:none;text-align:start;padding:0;
