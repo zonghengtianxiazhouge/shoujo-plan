@@ -90,6 +90,22 @@ export function createScrapbook(world:PlayerRuntime,play:(item:Clipping)=>void,a
     if(!leaf)return;
     key=leaf.key;target=point;draw(true);
   }
+  function turnBack(past:NonNullable<Clipping["past"]>){
+    const leaf=byKey.get(past.leaf);
+    if(!leaf)return;
+    choose(leaf,past.id);
+    if(past.exchange===undefined)return;
+    // The first exchange of a revisit is already unfolded. Index both
+    // kinds in reading order, not by a timestamp several replies can share.
+    const entry=body.children[leaf.items.findIndex(i=>i.id===past.id)];
+    const pair=entry?.querySelectorAll<HTMLElement>(".scrap-voice, .scrap-talk > blockquote")[past.exchange];
+    if(!pair)return;
+    const history=pair.closest("details");
+    if(history)history.open=true;
+    pair.tabIndex=-1;
+    pair.focus({preventScroll:true});
+    pair.scrollIntoView({block:"center"});
+  }
   function switchTo(view:View){
     if(view===mode)return;
     mode=view;indexBook();draw();
@@ -314,9 +330,11 @@ export function createScrapbook(world:PlayerRuntime,play:(item:Clipping)=>void,a
     }
     const past=item.past;
     if(past&&!leadIn&&!item.note&&!(item.previousPurchase&&past.speaker==="当时"&&past.id===item.previousPurchase.id)){
-      const back=button("",()=>choose(byKey.get(past.leaf),past.id),"scrap-echo");
-      const caption=past.leadIn?"　商量时间":past.speaker==="你"?"　你那天说":"　翻到那天";
-      back.append(element("span","",dayLabel(past.at)+caption+"　↖"));
+      const samePage=past.leaf===current?.key;
+      const back=button("",()=>turnBack(past),samePage?"scrap-echo scrap-here":"scrap-echo");
+      const caption=past.leadIn?"商量时间":samePage?"你说":past.speaker==="你"?"你那天说":"翻到那天";
+      const when=samePage?timeLabel(past.at):dayLabel(past.at);
+      back.append(element("span","",when+"　"+caption+"　↖"));
       if(past.leadIn)back.append(element("span","scrap-echo-mio","澪　"+past.leadIn));
       back.append(element("span","",(past.leadIn?"你　":"")+past.text));
       entry.append(back);

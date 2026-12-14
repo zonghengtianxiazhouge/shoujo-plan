@@ -27,7 +27,14 @@ test("同一天下午分成两条生活，哪一页有两种笔迹、哪一幕�
   const agreed=moment(e,"sheet-agreed")!,left=moment(e,"sheet-left")!;
   const start=own.find(l=>l.items.some(i=>i.id===agreed.id))!;
   const afternoon=own.find(l=>l.items.some(i=>i.id===left.id))!;
-  assert.ok(afternoon.items.some(i=>i.at>left.at&&i.paper==="own"));
+  const written=afternoon.items.find(i=>i.at>left.at&&i.paper==="own")!;
+  assert.equal(written.past?.leaf,afternoon.key);
+  assert.equal(written.past.id,left.id);
+  assert.equal(written.past.exchange,1);
+  const earlier=afternoon.items.find(i=>i.id===left.id)!;
+  assert.equal(earlier.conversations[written.past.exchange]?.question,suggestion);
+  assert.equal(earlier.conversations[0]?.at,earlier.conversations[1]?.at);
+  assert.equal(earlier.past?.id,agreed.id);
   assert.deepEqual(start.after,[{leaf:afternoon.key,id:left.id}]);
   assert.deepEqual(afternoon.before,[{leaf:start.key,id:agreed.id}]);
   const invitation="找个时间再约莉奈一起核对分工吧。";

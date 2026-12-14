@@ -25,10 +25,9 @@ export type Illustration = "after-school"|"in-class"|"book-bought"|"book-wait"|"
 export type Clipping = {
   id:string; at:number; began?:number; title:string; line:string; site?:string; place?:string;
   paper?:Paper|Arrangement; note?:Slip; art?:Illustration;
-  appointment?:"later"|"now";
   revisit?:"mio"|"player"; purchase?:CounterSlip; gift?:Keepsake; opportunityAt?:number; retry?:true;
   previousPurchase?:{at:number;paid:number;leaf:string;id:string};
-  past?:{leaf:string; id?:string; at:number; text:string; speaker:"你"|"当时"; leadIn?:string};
+  past?:{leaf:string; id?:string; at:number; text:string; speaker:"你"|"当时"; exchange?:number; leadIn?:string};
   conversations:Recollection[]; point?:string; quiet:boolean;
 };
 export type Ribbon={
@@ -43,6 +42,8 @@ export type Leaf = {
   // Only real receipts connect separate pages. A shared topic is an
   // index entry, not evidence that one occasion led to the next.
   before:Destination[]; after:Destination[];
+  // Like the bookmark, this live index can change after the paper was written.
+  agenda?:Record<string,"later"|"now">;
   ribbons?:Ribbon[];
   retries?:{origin:string;next:NonNullable<Ribbon["next"]>}[];
 };
@@ -265,13 +266,13 @@ function collect(engine:SimulationEngine,parcels:Parcel[],offers:Opportunity[]):
   }
   // Index only the latest public slip for a still-live commitment. A
   // calendar entry is not a promise to the player, nor proof of attendance.
-  if(linked&&!engine.ended)for(const [decision,{item,moment:r}] of slots){
+  if(linked&&!engine.ended)for(const [decision,{leaf,item,moment:r}] of slots){
     if(!r.date||typeof item.paper!=="object")continue;
-    if(planned(story,r)){item.appointment="later";continue;}
+    if(planned(story,r)){(leaf.agenda??={})[item.id]="later";continue;}
     const chain=factById(story,decision)?.chain;
     const slot=chain&&story.active[chain]?.slot;
     if(slot&&slot.stage==="actual"&&slot.commitment===decision&&slot.start===r.date.start&&
-      !slot.done.includes("lead")&&actualStart(story,r,r,engine.nowMs,history)!==undefined)item.appointment="now";
+      !slot.done.includes("lead")&&actualStart(story,r,r,engine.nowMs,history)!==undefined)(leaf.agenda??={})[item.id]="now";
   }
   // A memo is a new sheet at the time of writing. Completing it next
   // week must never fill in that first blank, even when revisiting a save.
@@ -323,9 +324,13 @@ function collect(engine:SimulationEngine,parcels:Parcel[],offers:Opportunity[]):
       const leadIn=shortTime(t.input)&&prior?.reply&&prior.input&&reference(prior)===ref&&
         prior.reply.at<=t.at&&t.at-prior.reply.at<=30*60000&&!prior.reply.takeIdea?prior.reply.text:undefined;
       for(const result of followUps.get(plan)??[]){
-        if(result.leaf===leaf||result.item.at<at)continue;
+        if(result.item===item||result.item.at<at)continue;
+        // No second copy on the slip just made, or over an existing
+        // keepsake. A later outcome can sit further down this very page.
+        if(result.leaf===leaf&&(result.item.at===at||result.item.past||result.item.note))continue;
         join({leaf,item},result);
-        result.item.past={leaf:leaf.key,id:item.id,at:t.at,text:t.input,speaker:"你",...(leadIn?{leadIn}:{})};
+        result.item.past={leaf:leaf.key,id:item.id,at:t.at,text:t.input,speaker:"你",
+          exchange:item.conversations.length-1,...(leadIn?{leadIn}:{})};
       }
       const step=progress.get(plan),memo=memos.get(t.id)?.note?.yourWords;
       const ribbon:Ribbon={origin:source.item.id,id:item.id,at,words:t.input,
@@ -357,9 +362,10 @@ export function promises(book:Leaf[]){
 }
 
 export function appointments(book:Leaf[]){
-  return book.flatMap(leaf=>leaf.items.flatMap(item=>
-    item.appointment&&typeof item.paper==="object"?[{leaf,item,date:item.paper}]:[]
-  )).sort((a,b)=>a.date.start-b.date.start);
+  return book.flatMap(leaf=>leaf.items.flatMap(item=>{
+    const appointment=leaf.agenda?.[item.id];
+    return appointment&&typeof item.paper==="object"?[{leaf,item:{...item,appointment},date:item.paper}]:[];
+  })).sort((a,b)=>a.date.start-b.date.start);
 }
 
 // A reader belongs to one loaded engine. No cache lookup by fact number,

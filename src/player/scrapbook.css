@@ -317,6 +317,15 @@
 .scrap-echo span:last-child {display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
 .scrap-echo::before {content:"";position:absolute;inset:-6px 10% auto auto;width:25%;height:16px;transform:rotate(4deg);
   background:repeating-linear-gradient(45deg,#9da88877 0 5px,#e0ddb870 5px 12px)}
+#page-scrapbook .scrap-echo.scrap-here {
+  margin:.65em 0 .45em .35em;padding:.12em .8em .2em;width:97%;background:none;box-shadow:none;
+  border-left:2px solid var(--rule);transform:none
+}
+.scrap-echo.scrap-here::before {content:none}
+.scrap-here span:first-child {color:var(--berry);margin-bottom:.1em}
+.scrap-entry blockquote:focus {
+  outline:none;border-color:var(--berry);background:linear-gradient(95deg,#efb85330,transparent 96%)
+}
 .scrap-links {display:flex;flex-direction:column;align-items:flex-start;gap:.25em;color:var(--soft)}
 #page-scrapbook .scrap-links button {min-height:36px;text-align:left;font-size:.91em;letter-spacing:.03em;text-wrap:pretty}
 .scrap-blank {
