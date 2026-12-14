@@ -10,7 +10,7 @@ import { factById } from "../content/town/event-flow.ts";
 import { actualStart } from "../content/town/appointment-question.ts";
 import { shortTime } from "../content/town/retry-time.ts";
 import { counterSlip, recentPayments, type CounterSlip } from "../content/town/counter-slip.ts";
-import { reference, type Arrangement, type Experience } from "../content/town/experiences.ts";
+import { planned, reference, type Arrangement, type Experience } from "../content/town/experiences.ts";
 import { noteWords, sharedNote, type Slip } from "../content/town/notebook.ts";
 import type { Paper } from "../content/town/moments.ts";
 import { witnessed } from "./town-moments.ts";
@@ -25,6 +25,7 @@ export type Illustration = "after-school"|"in-class"|"book-bought"|"book-wait"|"
 export type Clipping = {
   id:string; at:number; began?:number; title:string; line:string; site?:string; place?:string;
   paper?:Paper|Arrangement; note?:Slip; art?:Illustration;
+  appointment?:"later"|"now";
   revisit?:"mio"|"player"; purchase?:CounterSlip; gift?:Keepsake; opportunityAt?:number; retry?:true;
   previousPurchase?:{at:number;paid:number;leaf:string;id:string};
   past?:{leaf:string; id?:string; at:number; text:string; speaker:"你"|"当时"; leadIn?:string};
@@ -262,6 +263,16 @@ function collect(engine:SimulationEngine,parcels:Parcel[],offers:Opportunity[]):
     leaf.items.push(item);
     byFact.set(f.id,here);
   }
+  // Index only the latest public slip for a still-live commitment. A
+  // calendar entry is not a promise to the player, nor proof of attendance.
+  if(linked&&!engine.ended)for(const [decision,{item,moment:r}] of slots){
+    if(!r.date||typeof item.paper!=="object")continue;
+    if(planned(story,r)){item.appointment="later";continue;}
+    const chain=factById(story,decision)?.chain;
+    const slot=chain&&story.active[chain]?.slot;
+    if(slot&&slot.stage==="actual"&&slot.commitment===decision&&slot.start===r.date.start&&
+      !slot.done.includes("lead")&&actualStart(story,r,r,engine.nowMs,history)!==undefined)item.appointment="now";
+  }
   // A memo is a new sheet at the time of writing. Completing it next
   // week must never fill in that first blank, even when revisiting a save.
   const memos=new Map<string,Clipping>(),accepted=new Map<string,string>();
@@ -343,6 +354,12 @@ export function promises(book:Leaf[]){
     if(!picks.get(key)?.ribbon.memo)picks.set(key,{leaf,ribbon});
   }
   return [...picks.values()].sort((a,b)=>(b.ribbon.next?.at??b.ribbon.at)-(a.ribbon.next?.at??a.ribbon.at));
+}
+
+export function appointments(book:Leaf[]){
+  return book.flatMap(leaf=>leaf.items.flatMap(item=>
+    item.appointment&&typeof item.paper==="object"?[{leaf,item,date:item.paper}]:[]
+  )).sort((a,b)=>a.date.start-b.date.start);
 }
 
 // A reader belongs to one loaded engine. No cache lookup by fact number,

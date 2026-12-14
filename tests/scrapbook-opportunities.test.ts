@@ -8,7 +8,7 @@ import { storyView } from "../src/story/runtime.ts";
 import { mioPlayer } from "../src/player/mio.ts";
 import { observeWorld } from "../src/observation/adapter.ts";
 import { liveMoments } from "../src/player/town-moments.ts";
-import { promises, scrapbookReader } from "../src/player/scrapbook.ts";
+import { appointments, promises, scrapbookReader } from "../src/player/scrapbook.ts";
 import { readManualSave, writeManualSave } from "../src/storage/schemas.ts";
 import { at, town } from "./fixtures/lived-stories.ts";
 
@@ -112,6 +112,7 @@ test("打完电话再报信，没谈成的那次仍能翻回去，但不是履�
   await p.say("电话打完不用告诉我。",first);
   await p.say("跟家里商量好了再告诉我。",first);
   assert.equal(promises(read()).length,0);
+  assert.deepEqual(appointments(read()).map(a=>a.item.point),[first,teacher]);
   const phoneWords="电话打完告诉我一声。",teacherWords="等你和班主任聊完了再告诉我。";
   assert.match((await p.say(phoneWords,first)).text,/打完电话/);
   assert.match((await p.say(teacherWords,teacher)).text,/跟班主任谈完/);
@@ -121,7 +122,9 @@ test("打完电话再报信，没谈成的那次仍能翻回去，但不是履�
   const rows=()=>experiences(storyView(a.e),a.e.nowMs);
   await a.p.advance(at(12,19,38)-a.e.nowMs);
   assert.equal(mark(phoneWords).next,undefined);
+  assert.deepEqual(appointments(a.read()).map(a=>a.item.appointment),["now","later"]);
   await a.p.advance(2*60000);
+  assert.deepEqual(appointments(a.read()).map(a=>a.item.point),[teacher]);
   assert.equal(mark(phoneWords).kind,"有了下文");
   assert.equal(mark(phoneWords).next!.at,at(12,19,39));
   assert.equal(mark(teacherWords).kind,"等回音");
@@ -194,15 +197,18 @@ test("没赶上以后另约：原来的事、再试的结果和两份存档分�
   const next=load(waiting);
   const live=liveMoments(next.e);
   await next.p.advance(at(17,16,16)-next.e.nowMs);
+  assert.equal(appointments(next.read()).find(a=>a.item.id===t.steps[0]!.id)?.item.appointment,"later");
   assert.match((await next.p.say("后来跟班主任谈上了吗？",miss)).text,/还没到/);
   await next.p.advance(at(17,16,23)-next.e.nowMs);
   const scene=live(observeWorld(next.e,town.config.life),true,100)!;
   assert.equal(scene.point,t.steps[0]!.id);
+  assert.equal(appointments(next.read()).find(a=>a.item.appointment==="now")?.item.point,scene.point);
   assert.match(scene.line,/正和班主任/);
   assert.match((await next.p.say("谈完了吗？",scene.point)).text,/正跟班主任说/);
   assert.equal(teacher(next.read).retries![0]!.steps.length,1);
   await next.p.advance(at(17,17,20)-next.e.nowMs);
   const done=teacher(next.read),result=done.retries![0]!.steps.at(-1)!;
+  assert.ok(!appointments(next.read()).some(a=>a.item.id===scene.point));
   assert.deepEqual(done.steps,initial.steps);
   assert.equal(done.retries!.length,1);
   assert.equal(result.at,at(17,16,44));

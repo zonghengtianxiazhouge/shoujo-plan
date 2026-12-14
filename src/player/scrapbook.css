@@ -94,6 +94,27 @@
 .scrap-mark-head em {color:var(--berry);font-style:normal;margin-left:auto;white-space:nowrap}
 .scrap-mark-words {display:block;margin:.22em 0 .16em;font:400 1.28em/1.5 var(--mio-pen);overflow-wrap:anywhere}
 .scrap-mark-go {display:block;color:var(--berry);font-size:.87em}
+.scrap-dates h4 {
+  color:var(--soft);font:inherit;letter-spacing:.1em;margin:1.3em 0 .45em;
+  width:fit-content;background:linear-gradient(-2deg,transparent 9%,#f4bd5450 10% 40%,transparent 41%)
+}
+.scrap-dates h4:first-child {margin-top:.25em}
+.scrap-dates article {display:flex;align-items:center;border-top:1px dashed var(--rule)}
+#page-scrapbook .scrap-date {
+  display:grid;grid-template-columns:8.05em 1fr;gap:.65em;min-width:0;flex:1;
+  align-items:center;text-align:left;padding:.78em 0;line-height:1.5
+}
+.scrap-date-clock>span,.scrap-date-action>span {display:block;color:var(--soft);font-size:.85em}
+.scrap-date-clock time {font:italic 1.3em/1.4 Georgia,serif;color:var(--berry)}
+.scrap-date-clock s {font:italic 1em Georgia,serif;margin-right:.4em;color:var(--soft)}
+.scrap-date-action strong {font:400 1.3em/1.4 var(--mio-pen);text-wrap:balance}
+#page-scrapbook .scrap-date-now {flex:none;display:grid;gap:.25em;justify-items:center;padding:.6em .16em;color:var(--berry)}
+.scrap-date-now span:first-child {font-size:.82em}
+.scrap-date-now span:last-child {text-decoration:underline;text-underline-offset:.27em}
+@media(max-width:510px) {
+  #page-scrapbook .scrap-date {grid-template-columns:1fr;gap:.15em}
+  .scrap-date-clock>span {display:inline-block;margin-right:.7em}
+}
 .scrap-pocket {
   width:min(34em,92vw);padding-top:1.25em;
   background:linear-gradient(115deg,#d79e5915,transparent 50%),var(--page);
