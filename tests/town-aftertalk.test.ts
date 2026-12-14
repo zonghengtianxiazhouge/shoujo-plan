@@ -218,6 +218,21 @@ test("提起改过的时间、自己发起的约和对方先约的另一次，�
   again.s.close();
 });
 
+test("两次交换笔记：约好那一天、改过的钟点、真的坐下和结束是四件事",async()=>{
+  const {e,s,ask}=await open("again");
+  await s.advance(at(13,17,15)-e.nowMs);
+  assert.match(await ask("你12月11日和诗织几点开始换笔记的？"),/12月11日 16:29 开始/);
+  assert.match(await ask("那12月12日呢？"),/说不准/);
+  assert.equal(latestTurn(e).receipt?.scene,undefined);
+  assert.match(await ask("那13日呢？"),/12月13日 16:35 开始/);
+  assert.match(await ask("你们什么时候约好的？"),/12月12日 14:13.*12月13日 16:06/);
+  assert.match(await ask("后来改到几点了？"),/16:06.*改到 16:35/);
+  assert.match(await ask("那什么时候结束的？"),/16:57 结束/);
+  assert.match(await ask("诗织自己昨天和别人约了几点？"),/不知道/);
+  assert.equal(latestTurn(e).receipt?.scene,undefined);
+  s.close();
+});
+
 test("刚买的菜不是开局生活费；同桌午餐不是和好，演一遍不产生新约定",async()=>{
   const food=await open("groceries");
   await food.ask("刚买的那些要不今晚就自己做顿饭吧");

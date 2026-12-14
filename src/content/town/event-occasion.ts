@@ -66,7 +66,7 @@ export function wrongDay(w:string,at:number,then:number){
   const target=askedDay(w,at);
   return target!==undefined&&day(then)!==target;
 }
-const idsFor=(w:string)=>{
+export const idsFor=(w:string)=>{
   const direct=namedActivities(w);
   const match=specific.find(([cue])=>cue.test(w))??cues.find(([cue])=>cue.test(w));
   let ids=direct.length?direct:match?.[1];

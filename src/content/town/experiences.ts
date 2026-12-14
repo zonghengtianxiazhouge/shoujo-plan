@@ -17,7 +17,7 @@ import { finished, reported } from "./return-word.ts";
 export type Experience={
   fact:NarrativeFact; thread:Thread; own:string; weight:number; label:string;
   line?:string; paper?:Paper; action?:string; phase?:Phase; decision?:string; date?:Arrangement; goal?:Aim;
-  earlier?:string[]; retryOf?:string;
+  earlier?:string[]; retryOf?:string; endOf?:string;
   fromPlayer?:string; planTurn?:string; promised?:string; waiting?:string; unfulfilled?:string; missing?:string; note?:NarrativeFact; pendingNote?:NarrativeFact; usedNote?:Experience;
 };
 export type Arrangement={start:number;was?:number;who?:string;where:string;what:string};
@@ -201,7 +201,7 @@ function connectMeetings(s:StoryState,rows:Experience[],seen:Map<string,Experien
       const end=factById(s,c.id);
       if(!end?.chain||!["blocked","timeout","done","decline"].includes(end.kind))continue;
       const start=end.causes.find(a=>slots.has(a.id)&&factById(s,a.id)?.chain===end.chain);
-      if(start){decision=start.id;break;}
+      if(start){decision=start.id;row.endOf=decision;break;}
     }
     if(!decision)continue;
     const prior=slots.get(decision);

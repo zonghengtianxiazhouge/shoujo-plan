@@ -3,7 +3,7 @@ import test from "node:test";
 import { DAY_MS } from "../src/core/clock.ts";
 import { supportActions, supportIdea } from "../src/content/town/interventions.ts";
 import { experiences } from "../src/content/town/experiences.ts";
-import { retryWindow } from "../src/content/town/retry-time.ts";
+import { appointmentDay, retryWindow } from "../src/content/town/retry-time.ts";
 import { storyView } from "../src/story/runtime.ts";
 import { mioPlayer } from "../src/player/mio.ts";
 import { observeWorld } from "../src/observation/adapter.ts";
@@ -150,6 +150,10 @@ test("重约的时间从开口那天算，保留窄到一分钟的选择，不�
   const following=retryWindow(a,"周三下午",sent,now);
   assert.ok(!("issue" in following));
   assert.equal(now+following.earliest*60000,at(37,16));
+  assert.equal(appointmentDay("周三见了吗",now,"past").day,at(30,0)/DAY_MS);
+  assert.equal(appointmentDay("12月31日",now,"past").day,at(31,0)/DAY_MS);
+  assert.equal(appointmentDay("2027年12月31日",now,"past").day,Date.UTC(2027,11,31)/DAY_MS);
+  assert.equal(appointmentDay("2月30日",now,"past").day,null);
   for(const text of ["周六","周五或周六","1月35日","昨天","本周三下午","明天16:70","明天五点半","明天上午四点","明天十七点前"])
     assert.ok("issue" in retryWindow(a,text,sent,now),text);
 });
@@ -211,6 +215,16 @@ test("没赶上以后另约：原来的事、再试的结果和两份存档分�
   assert.match((await next.p.say("那次为什么没成？",first)).text,/来不及|没来得及/);
   assert.match((await next.p.say("后来呢？",first)).text,/老师.*记录|老师.*记下来/);
   assert.match((await next.p.say("第一次呢？",result.id)).text,/来不及|没来得及/);
+  assert.match((await next.p.say("周一你见到班主任了吗？")).text,/来不及|没来得及/);
+  assert.match((await next.p.say("后来改到几点了？")).text,/16:17.*16:35.*没去成/);
+  assert.match((await next.p.say("12月14日跟班主任谈了吗？")).text,/来不及|没来得及/);
+  assert.match((await next.p.say("那12月16日呢？")).text,/说不准/);
+  const dateAgain=load(writeManualSave(next.e.snapshot()));
+  assert.match((await dateAgain.p.say("那周四呢？")).text,/老师.*记录|老师.*记下来/);
+  assert.match((await dateAgain.p.say("周一那次为什么没赶上？",result.id)).text,/来不及|没来得及/);
+  assert.match((await dateAgain.p.say("周四几点开始的？",first)).text,/16:20 开始/);
+  assert.match((await dateAgain.p.say("谈完是什么时候？",result.id)).text,/16:44 结束/);
+  dateAgain.p.close();
   next.p.close();
   const other=load(saved);
   assert.equal(teacher(other.read).retries,undefined);

@@ -9,6 +9,7 @@ import { weekEnvelope } from "./stock.ts";
 import { askForReceipt, comparing, paymentAt, paymentDay, paymentQuestion, purchaseFor, receiptMatches } from "./payment.ts";
 import { factById } from "./event-flow.ts";
 import { activityAt, activityQuestion } from "./event-occasion.ts";
+import { appointmentQuestion, appointmentTime } from "./appointment-question.ts";
 import { askingBack, continuation, current, focus, guessed, mealDiner, occasion, previousTurn, recallingWords, recentMeal } from "./event-references.ts";
 import { speechInput } from "../../model/speech-scope.ts";
 import type { Evidence } from "../../model/language.ts";
@@ -103,8 +104,13 @@ function subjects(read:AttributeReader,state:InteractionState,t:Turn){
     const key=topicKey(story,t.actor,r.fact.id,t.at);
     if(key)result.set(key,r);
   };
-  if(hit)add(hit);
   const prior=previousTurn(state,t);
+  const appointment=!corrected&&!t.pointedAt&&!paymentQuestion(t,prior)&&appointmentQuestion(rows,t,state);
+  if(appointment){
+    if("meeting" in appointment)add(appointment.meeting.result);
+    return result;
+  }
+  if(hit)add(hit);
   if(corrected||t.pointedAt||mealDiner(t)||paymentQuestion(t,prior)||activityQuestion(t,state,prior))return result;
   for(let i=rows.length-1;i>=0&&result.size<4;i--){
     const r=rows[i]!;
@@ -237,11 +243,16 @@ export const townScenes:NonNullable<InteractionOptions["scenes"]>={
       return {fact:match.fact.id,idea:idea.key};
     }
     const rows=lived(ctx.getAttribute,t.at);
-    const hit=subject??correction(ctx.getAttribute(STORY) as StoryState,rows,state,t)??focus(rows,state,t);
+    const corrected=correction(ctx.getAttribute(STORY) as StoryState,rows,state,t);
+    const prior=previousTurn(state,t);
+    if(!t.pointedAt&&!corrected&&linkedStories(ctx.getAttribute)&&!paymentQuestion(t,prior)){
+      const appointment=appointmentQuestion(rows,t,state);
+      if(appointment)return "meeting" in appointment?{fact:appointment.meeting.result.fact.id}:undefined;
+    }
+    const hit=subject??corrected??focus(rows,state,t);
     if(hit&&!hit.date&&linkedStories(ctx.getAttribute)&&!t.pointedAt){
       // A topic offered for understanding isn't proof that the requested
       // occurrence exists. Don't file an unanswered date on an older page.
-      const prior=previousTurn(state,t);
       const payment=paymentQuestion(t,prior);
       const on=payment?paymentDay(payment,t.at):undefined;
       if(payment&&on!==undefined&&on!==Math.floor(hit.fact.at/DAY_MS)&&
@@ -261,9 +272,18 @@ export const townScenes:NonNullable<InteractionOptions["scenes"]>={
       &&paymentQuestion(t,prior);
     const noPayment={episode:{payment:null,own:"这笔钱我说不准。",daysAgo:0},evidence:[],recent:[]};
     if(payment&&!link)return noPayment;
-    const query=!payment&&!link?.idea&&linkedStories(read)&&!recallingWords(heardDialogue(t,at))&&activityQuestion(t,state,prior);
+    const linked=linkedStories(read);
+    const asking=!payment&&!link?.idea&&linked&&!!t.input&&!recallingWords(heardDialogue(t,at));
+    const seen=asking?lived(read,Math.min(t.at,at)):undefined;
+    const appointment=seen&&appointmentQuestion(seen,t,state);
+    if(appointment&&"missing" in appointment){
+      const own=appointment.missing==="other"?"别人私下怎么约的，我就不知道啦。":
+        appointment.missing==="which"?"那天不止一次。你问的是哪一次呀？":"那天的事我说不准。你记得是哪一次吗？";
+      return {episode:{own,daysAgo:0,noAppointment:true},evidence:[],recent:[]};
+    }
+    const query=asking&&!appointment&&activityQuestion(t,state,prior);
     if(query){
-      const rows=lived(read,t.at),source=rows.find(r=>r.fact.id===link?.fact);
+      const rows=seen!,source=rows.find(r=>r.fact.id===link?.fact);
       if(!source?.date){
         const answer=source&&history?activityAt(history,rows,source,query,at):undefined;
         return {episode:answer??{happened:null,own:"那次我记不清了。",daysAgo:0},evidence:[],recent:[]};
@@ -275,20 +295,21 @@ export const townScenes:NonNullable<InteractionOptions["scenes"]>={
     }
     if(t.actor!=="lead"||(!link&&(t.input!==null||t.topic!==shareTopic))||!storyEnabled(read))return;
     const story=read(STORY) as StoryState;
-    const rows=lived(read,Math.min(t.at,at));
+    const rows=seen??lived(read,Math.min(t.at,at));
     const id=reference(t);
     const subject=id?rows.find(r=>r.fact.id===id):rows.filter(r=>!r.goal).at(-1);
     if(!subject||(!id&&at-subject.fact.at>90*60000))return;
     const key=link?.idea as Idea|undefined;
-    const linked=linkedStories(read);
     // Asking "what happened after this?" while pointing to an older page
     // keeps the pointer (and any proposal) attached to its actual source.
-    const row=payment?purchaseFor(rows,payment,t.at,subject.fact.id,true):
+    const row=appointment?appointment.meeting.result:payment?purchaseFor(rows,payment,t.at,subject.fact.id,true):
       linked&&t.pointedAt&&!key?continuation(rows,subject,String(speechInput(t.input,t.receipt?.scope).input)):subject;
     if(!row)return noPayment;
-    const before=subject!==row?subject:rows.filter(r=>linked?row.earlier?.includes(r.fact.id)&&r.fact.kind!=="history":
+    const before=!appointment&&subject!==row&&subject.fact.order<row.fact.order?subject:rows.filter(r=>linked?row.earlier?.includes(r.fact.id)&&r.fact.kind!=="history":
       r.thread===row.thread&&r.fact.order<row.fact.order&&r.weight>0&&r.label!==row.label).at(-1);
     const episode:Record<string,Json>={own:row.own,daysAgo:Math.floor(at/DAY_MS)-Math.floor(row.fact.at/DAY_MS)};
+    const time=appointment&&appointmentTime(story,appointment,t.at,history);
+    if(time)episode.appointmentTime=time;
     const retry=linked&&t.input&&(key==="again"||!key&&(supportsIdea("again",t.input,t.input)||correction(story,rows,state,t)))?
       retryFor(story,subject,t.input,t.at,at):undefined;
     if(retry&&"issue" in retry&&!key)episode.retryIssue=retry.issue;
@@ -296,8 +317,8 @@ export const townScenes:NonNullable<InteractionOptions["scenes"]>={
     const plan=row.promised??row.waiting??row.unfulfilled;
     const agreed=plan?factById(story,plan):undefined;
     const promise=agreed?.data as {turn?:string;until?:string}|undefined;
-    const asking=t.opening||askingBack(t.input??"")||/(又买|还有买|有再买).{0,8}(了|过|吗|没)/.test(t.input??"");
-    const report=!key&&asking&&promise?.until==="finish"&&promise.turn&&askForReceipt(state.turns[promise.turn]?.input??"");
+    const askingReport=t.opening||askingBack(t.input??"")||/(又买|还有买|有再买).{0,8}(了|过|吗|没)/.test(t.input??"");
+    const report=!key&&askingReport&&promise?.until==="finish"&&promise.turn&&askForReceipt(state.turns[promise.turn]?.input??"");
     if(agreed&&report&&row.waiting)return {episode:{stillWaiting:true,waitingForReceipt:true,promisedAt:dateText(agreed.at),daysAgo:episode.daysAgo!,
       own:"说好等我下次买了，再告诉对方实付多少钱。我还没买下一份。"},evidence:[],recent:[]};
     if(payment||report){
@@ -317,7 +338,7 @@ export const townScenes:NonNullable<InteractionOptions["scenes"]>={
         }
       }else if(!["book-wait","book-window","book-gift"].includes(row.label))return noPayment;
     }
-    if(linked&&!key&&t.input&&link)Object.assign(episode,occasion(state,t,row));
+    if(linked&&!key&&t.input&&link&&!time)Object.assign(episode,occasion(state,t,row));
     if(linked){
       const page=bookmarkPage(row,!key&&t.input&&link?heardDialogue(t,at):"");
       if(page)episode.bookmark=page;

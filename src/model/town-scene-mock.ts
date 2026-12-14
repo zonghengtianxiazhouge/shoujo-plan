@@ -1,5 +1,6 @@
 import { supportsIdea } from "../content/town/scene-conversation.ts";
 import { newDay } from "../content/town/retry-time.ts";
+import type { RecalledTime } from "../content/town/appointment-question.ts";
 import { askingBack, askingMealStatus, checkingTime, guessed, recallingWords, whenAsked } from "../content/town/event-references.ts";
 import { claims } from "../content/town/stories.ts";
 import { bookPrice, weekEnvelope } from "../content/town/stock.ts";
@@ -132,6 +133,23 @@ export function localSceneVoice(data:ModelInput["data"]){
   }
   const recall=recallingWords(input);
   if(recall)return recallLine(data,recall);
+  const {appointmentTime:clock,noAppointment}=data.episode as {appointmentTime?:RecalledTime;noAppointment?:boolean};
+  if(noAppointment)return result({say:own,refs:[]});
+  if(clock){
+    const {kind,when,was,where}=clock;
+    if(kind==="made")return result({say:"是 "+when+" 说好的。当时定的是 "+was+"。",refs:[]});
+    if(kind==="start"||kind==="finish"){
+      if(when)return result({say:(where?"在"+where+"，":"")+when+(kind==="start"?" 开始的。":" 结束的。"),refs:[]});
+      if(stage==="missed"||stage==="stopped"||stage==="passed")return result({say:own,refs:[]});
+      if(stage==="done")return result({say:"那次是办完了。具体几点我记不清了。",refs:[]});
+      if(date)return result({say:"还没开始呢。约的是 "+date.when+"。",refs:[]});
+    }else if(when){
+      const change=was?"原来说好的是 "+was+"，后来改到 "+(was.slice(0,-5)===when.slice(0,-5)?when.slice(-5):when)+" 了。":
+        (kind==="changed"?"那次没改时间，说好的是 ":"说好的是 ")+when+"。";
+      const end=stage==="missed"?"不过那次没去成。":stage==="stopped"?"后来没做完。":"";
+      return result({say:change+end,refs:[]});
+    }
+  }
   if((data.episode as {waitingForReceipt?:boolean}).waitingForReceipt)
     return speaks("还没呢。小票的事我记着的，等我再买了就告诉你。");
   if(askForReceipt(input)&&!askingBack(input)&&!stillWaiting){
