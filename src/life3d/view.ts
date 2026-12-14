@@ -16,7 +16,7 @@ function lensButton(id:Framing,label:string,shape:string) {
       stroke-linecap="round" stroke-linejoin="round">${shape}</svg></button>`;
 }
 
-export const mountLife:MountObserver=(page,heading,memory)=>{
+export const mountLife:MountObserver=(page,heading,memory,setSceneAction)=>{
   const modes=element("div","life-modes");
   modes.setAttribute("role","group");modes.setAttribute("aria-label","观察方式");
   modes.innerHTML=`<button type="button" data-mode="3d">场景</button><button type="button" data-mode="text">文字</button>`;
@@ -98,7 +98,7 @@ export const mountLife:MountObserver=(page,heading,memory)=>{
     cancelAnimationFrame(request);request=0;prev=0;stage?.clearReply();stage?.storyFocus(false);inputs.cancel();openPanel(false);
   }
   function failure(error:unknown, help="场景暂时无法显示，可以切到文字继续。", retry=false) {
-    stop();failed=true;retryable=retry;
+    stop();setSceneAction(undefined);failed=true;retryable=retry;
     message(help);
     if(error)console.error(error);
   }
@@ -107,10 +107,16 @@ export const mountLife:MountObserver=(page,heading,memory)=>{
     if(!active || !is3d || document.hidden || failed || !stage)return;
     try {
       if(stage.ready && stage.due(timestamp)) {
-        stage.frame(prev ? Math.min(.1,(timestamp-prev)/1000) : 0);
-        if(privateShot)figure.removeAttribute("data-awaiting-private");
-        if(!notice.hidden)message("");
-        prev=timestamp;
+        const shown=stage.frame(prev ? Math.min(.1,(timestamp-prev)/1000) : 0);
+        if(shown){
+          const line=shown==="bath-approach"?"走向浴室门口":shown==="room-approach"?"在房间里走过去":
+            shown==="private"||privateShot?"浴室门关着":last.people[0].activity;
+          setText(by("#scene-action"),line);
+          setSceneAction(line);
+          if(privateShot)figure.removeAttribute("data-awaiting-private");
+          if(!notice.hidden)message("");
+          prev=timestamp;
+        }
       }
       request=requestAnimationFrame(render);
     }catch(e){failure(e);}
@@ -174,8 +180,6 @@ export const mountLife:MountObserver=(page,heading,memory)=>{
       frameChoice();
       const journey=town.journey;
       setText(by(".scene-location span"),journey ? journey.labels[journey.leg]+" → "+journey.labels[journey.leg+1] : last.place);
-      // The observation names the actual activity, not an approximate animation.
-      setText(by("#scene-action"),shot.private ? "浴室门关着" : last.people[0].activity);
       if(!request)request=requestAnimationFrame(render);
     }catch(e){failure(e);}
   }
@@ -217,9 +221,9 @@ export const mountLife:MountObserver=(page,heading,memory)=>{
   return {
     update(view,show,replied,peer){
       last=view;active=show;modes.hidden=!show;focusPeer=peer;
-      if(show)paint(replied);else stop();
+      if(show)paint(replied);else{stop();setSceneAction(undefined);}
     },
-    reset(){stop();groupView=undefined;focusPeer=undefined;mode="auto";requestedLens="life";stage?.reset();frameChoice();},
-    destroy(){stop();destroyed=true;listeners.abort();inputs.dispose();stage?.dispose();modes.remove();figure.remove();},
+    reset(){stop();setSceneAction(undefined);groupView=undefined;focusPeer=undefined;mode="auto";requestedLens="life";stage?.reset();frameChoice();},
+    destroy(){stop();setSceneAction(undefined);destroyed=true;listeners.abort();inputs.dispose();stage?.dispose();modes.remove();figure.remove();},
   };
 };

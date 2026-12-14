@@ -75,7 +75,7 @@ export class Mio {
   }
 
   visibleInk(){return [...this.marks].filter(([,mesh])=>mesh.visible).map(([id])=>id);}
-  pose(clip:string, at:number, dt:number, cut:boolean, ink?:readonly string[]) {
+  pose(clip:string, at:number, dt:number, cut:boolean, ink?:readonly string[], softenedWalkEntry=false) {
     this.drape.restore();
     const meta=this.clips[clip]!,paper=meta.props.includes("prop_notes")||meta.props.includes("prop_sketch");
     for(const [name,mesh] of this.marks)
@@ -94,7 +94,7 @@ export class Mio {
       const sameTool=prev && (clip.startsWith("leave_")||this.name.startsWith("arrive_")) &&
         ["prop_pen","prop_pencil"].some(p=>
         prev.props.includes(p)&&meta.props.includes(p));
-      const blend=old && !cut && !meta.stride && (prev!.posture===meta.posture ||
+      const blend=old && !cut && (!meta.stride||softenedWalkEntry) && (prev!.posture===meta.posture ||
         prev!.posture==="transition" || meta.posture==="transition") &&
         (sameTool || prev!.props.join()===meta.props.join());
       if(!blend)old?.stop();
