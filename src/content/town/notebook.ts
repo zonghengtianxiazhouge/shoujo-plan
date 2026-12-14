@@ -45,6 +45,8 @@ const additions:Record<string,string>={
   "book-bought":"带回来了。可以慢慢读了。",
   "book-opened":"先不翻到最后。我想自己猜一次。",
   "book-marked":"先让你猜，等我读到答案再对。",
+  "book-hint":"这次连小狗都没去门口。为什么呀？",
+  "book-answer":"猜到没有？先别翻背面。",
   "budget-plan":"先算一顿，再算一周。",
   "lunch-sat":"只问一起坐吗，不问以后。",
   "lunch-twice":"原来下一次，也可以是她约我。",

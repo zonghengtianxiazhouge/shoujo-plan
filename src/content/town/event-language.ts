@@ -34,6 +34,13 @@ export const activityName=(id:string)=>Object.hasOwn(life.actions,id)?life.actio
 export const narratable=(id:string)=>!!activityName(id)&&!["walk","idle","sleep","wash","shower","drink"].includes(id)
   &&life.actions[id]!.facility!=="bath";
 export const repeatable=(id:string)=>narratable(id)&&!life.actions[id]!.purchase&&!life.actions[id]!.transfer;
+export const bought=(id:string)=>!!life.actions[id]?.purchase;
+const consumers=new Set(Object.keys(life.actions).filter(id=>{
+  const a=life.actions[id]!;
+  return a.transfer?.direction==="retrieve"||a.phases?.some(p=>Object.entries(p.resources??{})
+    .some(([key,n])=>key!==life.economy!.currency&&n<0));
+}));
+export const consumesProduct=(id:string)=>consumers.has(id);
 
 // "Bought groceries, then cooked" needs a real output and a real use.
 // The store may have mixed lots: never claim it was that particular item.
@@ -49,7 +56,7 @@ export function usesResult(from:string,to:string,elapsed:number){
     const bought=offer?.item===key;
     if(!bought&&!first.phases?.some(a=>(a.resources?.[key]??0)>0))return false;
     const minutes=(bought&&offer.shelfMinutes)||life.economy!.items[key]?.shelfMinutes;
-    return !minutes||elapsed<=minutes*MINUTE;
+    return !minutes||elapsed<minutes*MINUTE;
   }))??false;
 }
 // A solo interest may borrow its own window and preferred place. An
@@ -166,7 +173,9 @@ export function wording(action:string,phase:Phase,peer?:string):Wording {
 // these approved sentences can be replayed into a sealed first-person page.
 export const eventWords:Record<string,string>={};
 const registry=new Map<string,Wording>();
-for(const id of Object.keys(life.actions).filter(narratable)){
+const publicActions=Object.keys(life.actions).filter(narratable);
+export const namedActivities=(w:string)=>publicActions.filter(id=>w.includes(labelFor(id))||w.includes(life.actions[id]!.label));
+for(const id of publicActions){
   for(const phase of phases){
     const peers=["tried","back","later"].includes(phase)?[undefined]:[undefined,"rina","chinatsu","shiori","lead"];
     for(const peer of peers){

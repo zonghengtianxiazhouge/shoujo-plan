@@ -150,3 +150,7 @@
 实测使用 OpenAI Responses，固定 `gpt-6.2-sol` / `medium` 和 `gpt-6.3-astra` / `low`，对照实际返回型号与档位。调整后的四组复测加三组新情景，两边都完整回答七轮，识别了五条建议，也都没把两条非建议变成行动。Sol 同意两条，Astra 三条。整轮中位耗时分别 3.96 秒、5.52 秒，按[标准价](https://developers.openai.com/api/docs/pricing/)及实际用量估算分别每轮 $0.00495、$0.01853。每组只测一次，使用合成来话，不能代替玩家试听。保留离线默认。
 
 复现：`node tools/lived-stories-api.mjs` 默认只跑本地，不加载凭证。仅在另获计费许可且根目录有受忽略的专用 `.env.local`（`OPENAI_API_KEY`）时，显式加 `--live own recheck seat concern after-class mark guess` 才执行这七组收费对照。两款都从相同存档开始，按案例轮换先后，禁用服务端存储，不重试，不改用其他模型。每轮最多两次请求，原答和用量仅写入 `dist/lived-models/`。
+
+## 2026-12-13 · 上一件事有下文了吗？
+
+[接着上次那件事聊](event-aftertalk.md)记录了从本人见闻里接住追问、改约、答疑、报信与购物后续的规则，附实际存读路径和两路模型的原答与玩家所见之别。

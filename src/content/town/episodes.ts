@@ -121,8 +121,19 @@ export const observeEpisodes:NonNullable<StoryOptions["activity"]>=(ctx,life,cha
       const origin=lastOf(s,"book-bought","book-gift");
       if(!origin||(change.after.resources.novel??0)<1)continue;
       const note=lastOf(s,"episode-bookmark");
-      if(note&&!lastOf(s,"book-marked"))finish("book-marked",origin,note);
-      else if(!lastOf(s,"book-opened","book-marked"))finish("book-opened",origin);
+      const mark=lastOf(s,"book-marked");
+      if(note&&!mark)finish("book-marked",origin,note);
+      else if(!mark&&!lastOf(s,"book-opened"))finish("book-opened",origin);
+      else if(mark&&linkedStories(ctx.getAttribute)&&mark.causes[0]?.id===origin.id&&!lastOf(s,"book-answer")){
+        // One further completed reading per side of this slip. A library
+        // visit, starting a book or putting it down early turns no page.
+        const hint=lastOf(s,"book-hint"),prior=hint??mark;
+        if(ctx.nowMs<=prior.at||hint&&!hint.causes.some(c=>c.id===mark.id))continue;
+        const stop=lastOf(s,"happening-stopped-read");
+        const paused=stop&&stop.order>prior.order?[stop]:[];
+        if(hint)finish("book-answer",hint,mark,...paused);
+        else finish("book-hint",mark,...paused);
+      }
       continue;
     }
     const halt=lastOf(s,"sheet-left","sheet-stopped","sheet-missed","sheet-passed","work-split-signed");

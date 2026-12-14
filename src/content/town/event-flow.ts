@@ -3,7 +3,7 @@ import { DAY_MS } from "../../core/clock.ts";
 import type { StoryOptions, WorldFact } from "../../story/runtime.ts";
 import { STORY } from "../../story/runtime.ts";
 import type { NarrativeFact, StoryState } from "../../story/types.ts";
-import { activityWords, narratable, plannerActivities, usesResult, voiceKey } from "./event-language.ts";
+import { activityWords, consumesProduct, narratable, plannerActivities, usesResult, voiceKey } from "./event-language.ts";
 import type { Phase } from "./event-language.ts";
 import { latest, linkedStories } from "./episodes.ts";
 
@@ -82,8 +82,30 @@ export const observeMeetings:NonNullable<StoryOptions["afterStep"]>=(ctx,_life,s
 const completedBy:Record<string,string[]>={
   "talk-old-friend":["friend-heard"],"shared-reading":["shared-notes"],"teacher-talk":["teacher-listened"],
   tutoring:["study-help"],"make-budget":["budget-plan"],"family-call":["family-help"],"school-exam":["exam-finished"],
-  "buy-novel":["book-bought"],read:["book-opened","book-marked"],
+  "buy-novel":["book-bought"],read:["book-opened","book-marked","book-hint","book-answer"],
 };
+
+// Each first purchase or deposit gets its first witnessed use, even when
+// nobody asked ahead of time. A stop in between isn't a use. A routine
+// second step (cook -> eat) only earns its own new entry if we were
+// following this undertaking. These are successive acts, not a lot number.
+function productUsed(s:StoryState,at:number,action:string,alreadyVisible:boolean,request:NarrativeFact|undefined){
+  if(!consumesProduct(action))return;
+  for(let i=s.facts.length-1;i>=0;i--){
+    const source=s.facts[i]!;
+    if(source.chain!==null||source.kind!=="objective"||!source.actors.includes("lead"))continue;
+    const v=activityWords(source.tag);
+    if(!v||!["tried","back","later","done"].includes(v.phase))continue;
+    if(v.action===action)return;
+    if(!usesResult(v.action,action,at-source.at))continue;
+    if(alreadyVisible||!consumesProduct(v.action)||request?.causes[0]?.id===source.id)return source;
+    const decision=detail(source)?.decision;
+    if(typeof decision==="string"&&factById(s,decision)?.chain?.startsWith("episode-f-"))return source;
+    if(source.causes.length&&s.facts.some(f=>f.chain===null&&f.order<source.order&&
+      (f.tag==="episode-memo"||f.tag==="episode-follow")&&source.causes.some(c=>c.id===f.causes[0]?.id)))return source;
+    return;
+  }
+}
 
 // Daily life is not a second quest log. Keep a first occasion, a real
 // interruption and its resumption. Routine repetitions are not headlines.
@@ -98,7 +120,9 @@ export const observeLifeEvents:NonNullable<StoryOptions["activity"]>=(ctx,_life,
     const earlier=recent&&activityWords(recent.tag);
     const resumed=recent&&earlier?.phase==="stopped"&&detail(recent)?.serial===f.serial;
     const returned=recent&&earlier&&!earlier.peer&&["missed","stopped"].includes(earlier.phase)&&
-      f.phase==="complete"&&ctx.nowMs>recent.at&&ctx.nowMs-recent.at<=7*DAY_MS;
+      f.phase==="complete"&&ctx.nowMs>recent.at&&ctx.nowMs-recent.at<=7*DAY_MS&&
+      !s.facts.some(a=>a.chain===null&&a.order>recent.order&&a.causes.some(c=>c.id===recent.id)&&
+        completedBy[f.action]?.includes(a.tag));
     const asked=latest(s,a=>{
       if(a.chain!==null||!["episode-follow","episode-memo"].includes(a.tag))return false;
       const from=detail(a)?.action;
@@ -109,9 +133,13 @@ export const observeLifeEvents:NonNullable<StoryOptions["activity"]>=(ctx,_life,
     });
     if(f.phase==="complete"&&completedBy[f.action]&&s.facts.some(a=>
       a.at===ctx.nowMs&&a.chain===null&&completedBy[f.action]!.includes(a.tag)))continue;
-    if(recent&&!resumed&&!returned&&(!asked||asked.order<recent.order)&&
-      (f.phase==="complete"||ctx.nowMs-recent.at<DAY_MS))continue;
+    const alreadyVisible=!recent||!!resumed||!!returned||!!asked&&asked.order>recent.order||
+      f.phase==="interrupt"&&ctx.nowMs-recent.at>=DAY_MS;
+    const product=f.phase==="complete"&&productUsed(s,ctx.nowMs,f.action,alreadyVisible,asked);
+    if(!alreadyVisible&&!product)continue;
     const phase=f.phase==="interrupt"?"stopped":resumed?"back":returned?"later":"tried";
-    publish(happening(f.action,phase,["lead"],f.place,resumed||returned?[recent!.id]:[],{action:f.action,serial:f.serial}));
+    const causes=resumed||returned?[recent!.id]:[];
+    if(product)causes.push(product.id);
+    publish(happening(f.action,phase,["lead"],f.place,causes,{action:f.action,serial:f.serial}));
   }
 };
