@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { mkdir,writeFile } from "node:fs/promises";
 import type { SimulationEngine } from "../src/core/engine.ts";
+import { DAY_MS } from "../src/core/clock.ts";
+import { supportActions, type Support } from "../src/content/town/interventions.ts";
 import { bindMioSession } from "../src/app/mio-session.ts";
 import { readManualSave,writeManualSave } from "../src/storage/schemas.ts";
 import { at,latestTurn,moment,playUntil,suggestion,town } from "../tests/fixtures/lived-stories.ts";
@@ -174,3 +176,38 @@ async function save(e:SimulationEngine,name:string) {
 for await(const page of bookmarkPages())await save(town.restore(page.snapshot),page.name);
 await save(town.restore(await aftertalkFixture("beforeSecond")),"26 那一盒还是四块吗（结账前）");
 await save(town.restore(await aftertalkFixture("heardPrice")),"27 又一张草莓牛奶的小票");
+
+// Two different lives, just before the player can offer the same phone
+// call. Only submit public wishes: an opportunity is not an agreement.
+for(const [seed,name] of [[19,"28 想和家里说说吗"],[20261206,"29 同一晚，另一种生活"]] as const){
+  const e=town.start(seed,true),s=bindMioSession(e,town);
+  const request=(text:string)=>s.submit("player-"+e.historySize,text);
+  const visits:Record<number,Support>={8:"lesson",9:"reading",10:"friend",14:"reading",17:"lesson",19:"friend",22:"teacher"};
+  const offer=async(key:Support)=>assert.equal((await request(supportActions[key].label)).status,"registered");
+  for(let day=1;day<=27;day++){
+    await s.advance(DAY_MS);
+    if(day===4)assert.equal((await request("给澪 205 元")).status,"applied");
+    if(day===6){
+      await offer("teacher");
+      await save(e,name);
+      await offer("family");
+    }
+    if(day===7){
+      if(seed===20261206){assert.ok(moment(e,"family-help"));break;}
+      assert.ok(moment(e,"happening-passed-family-call")&&!moment(e,"family-help"));
+    }
+    const visit=visits[day];
+    if(visit)await offer(visit);
+    if(day===4||day===6||visit)await s.advance(0);
+    if(day===21){
+      assert.ok(!moment(e,"happening-tried-pudding"));
+      await save(e,"30 便利店里还没结账");
+    }
+    if(day===22){
+      assert.ok(moment(e,"happening-stopped-eat-pudding")&&moment(e,"happening-later-eat-pudding"));
+      await save(e,"31 昨晚剩下的布丁");
+    }
+    if(day===27)await save(e,"32 元旦那天读的书");
+  }
+  s.close();
+}

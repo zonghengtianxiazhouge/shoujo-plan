@@ -30,11 +30,13 @@ export type Ribbon={
   kind:"有了下文"|"约了时间"|"等回音"|"那天说好";
   next?:{leaf:string;id:string;at:number;title:string};
 };
+type Destination={leaf:string;id:string};
+type Placed={leaf:Leaf;item:Clipping};
 export type Leaf = {
   key:string; subject:string; day:string; items:Clipping[];
   // Only real receipts connect separate pages. A shared topic is an
   // index entry, not evidence that one occasion led to the next.
-  before:string[]; after:string[];
+  before:Destination[]; after:Destination[];
   ribbons?:Ribbon[];
 };
 const subjects:Record<string,string>={
@@ -44,6 +46,7 @@ const subjects:Record<string,string>={
   "life:library-read":"在图书馆","life:rooftop":"天台的风","life:riverside":"沿着河走",
   "life:park-bench":"公园长椅","life:track":"操场上","life:street-walk":"家附近的小路",
   "life:milk":"草莓牛奶","life:drink-milk":"草莓牛奶","life:read-note":"旧便笺","life:store-note":"旧便笺",
+  "life:pudding":"布丁","life:eat-pudding":"布丁",
   "life:buy-ticket":"电影院","life:movie":"电影院","life:sit-cafe":"咖啡厅","life:buy-coffee":"咖啡厅",
 };
 function subjectOf(r:Experience){
@@ -121,11 +124,21 @@ export function bookmark(book:Leaf[]){
   }
   return pick;
 }
+// A single afternoon can have two identical meetings or a purchase after
+// a reading. Never substitute that day's cover for the actual destination.
+function join(from:Placed|undefined,to:Placed){
+  if(!from||from.leaf===to.leaf)return;
+  function add(links:Destination[],{leaf,item}:Placed){
+    if(!links.some(link=>link.id===item.id))links.push({leaf:leaf.key,id:item.id});
+  }
+  add(from.leaf.after,to);add(to.leaf.before,from);
+}
 export function scrapbook(engine:SimulationEngine):Leaf[]{
   const edition=townStats(engine).storyEdition;
   if(!edition)return [];
   const linked=edition===2,story=storyView(engine),state=interactionView(engine);
-  const pages=new Map<string,Leaf>(),byFact=new Map<string,{leaf:Leaf;item:Clipping}>(),slots=new Map<string,Leaf>();
+  const pages=new Map<string,Leaf>(),byFact=new Map<string,Placed>(),slots=new Map<string,Placed>();
+  const followUps=new Map<string,Placed[]>();
   const progress=new Map<string,{next:NonNullable<Ribbon["next"]>;scheduled:boolean}>();
   function page(subject:string,at:number){
     const day=dayOf(at),key=day+"/"+subject;
@@ -133,16 +146,13 @@ export function scrapbook(engine:SimulationEngine):Leaf[]{
     if(!leaf){leaf={key,subject,day,items:[],before:[],after:[]};pages.set(key,leaf);}
     return leaf;
   }
-  function join(old:Leaf|undefined,next:Leaf){
-    if(!old||old===next||next.before.includes(old.key))return;
-    next.before.push(old.key);old.after.push(next.key);
-  }
   const entries=engine.historyBetween(state.since,engine.nowMs,facts);
   const history=engine.historyBetween.bind(engine);
   const lastReceipt=new Map<string,Experience>();
   for(const {moment:r,line} of witnessed(story,entries,engine.nowMs,linked)){
     const f=r.fact,leaf=page(subjectOf(r),f.at);
     const item:Clipping={id:f.id,at:f.at,title:heading(r,line),line,conversations:[],quiet:linked&&r.weight<2};
+    const here={leaf,item};
     if(linked)item.point=f.id;
     const slip=linked&&counterSlip(history,r);
     if(slip&&r.action){
@@ -156,7 +166,7 @@ export function scrapbook(engine:SimulationEngine):Leaf[]{
         if(source&&pair?.latest.at===f.at&&pair.previous?.at===last.fact.at){
           item.previousPurchase={...pair.previous,leaf:source.leaf.key,id:last.fact.id};
           if(r.action==="milk")item.title="又一张草莓牛奶的小票";
-          join(source.leaf,leaf);
+          join(source,here);
         }
       }
     }
@@ -167,11 +177,11 @@ export function scrapbook(engine:SimulationEngine):Leaf[]{
       const note=sharedNote(state,r,r.note);
       if(note)item.note=note;
     }
-    if(r.decision){join(slots.get(r.decision),leaf);slots.set(r.decision,leaf);}
+    if(r.decision){join(slots.get(r.decision),here);slots.set(r.decision,here);}
     for(const id of r.earlier??[]){
       const source=byFact.get(id);
       if(!source)continue;
-      join(source.leaf,leaf);
+      join(source,here);
       if(source.leaf!==leaf)item.past={leaf:source.leaf.key,id,at:source.item.at,text:source.item.line,speaker:"当时"};
     }
     for(const plan of [r.fromPlayer,r.promised,r.note?.id]){
@@ -179,23 +189,17 @@ export function scrapbook(engine:SimulationEngine):Leaf[]{
       progress.set(plan,{next:{leaf:leaf.key,id:f.id,at:f.at,title:item.title},
         scheduled:r.phase==="agreed"||r.phase==="changed"});
     }
-    // The player's exact line belongs here only through an accepted plan.
-    // "We talked about school yesterday" isn't a participation receipt.
+    // The invitation can live on a later conversation slip. Resolve it
+    // once that slip exists and the corresponding plan is verified.
     const planId=r.fromPlayer??r.promised;
     if(planId){
-      const plan=factById(story,planId),id=plan?.causes[0]?.id;
-      const source=id&&byFact.get(id),turn=plan?.data as {turn?:string}|null;
-      const t=turn?.turn&&state.turns[turn.turn];
-      if(source&&t&&t.input&&t.reply?.takeIdea&&reference(t)===id&&t.reply.at<=f.at){
-        const origin=page(source.leaf.subject,t.reply.at);
-        join(origin,leaf);
-        if(origin!==leaf)item.past={leaf:origin.key,at:t.at,text:t.input,speaker:"你"};
-      }
+      if(!followUps.has(planId))followUps.set(planId,[]);
+      followUps.get(planId)!.push(here);
     }
     const art=illustration(r,item,id=>byFact.get(id)?.item);
     if(art)item.art=art;
     leaf.items.push(item);
-    byFact.set(f.id,{leaf,item});
+    byFact.set(f.id,here);
   }
   // A memo is a new sheet at the time of writing. Completing it next
   // week must never fill in that first blank, even when revisiting a save.
@@ -211,7 +215,7 @@ export function scrapbook(engine:SimulationEngine):Leaf[]{
     if(!parent||!yourWords)continue;
     const leaf=page(parent.leaf.subject,f.at),item:Clipping={id:f.id,at:f.at,title:"写给下次",line:"",
       note:{yourWords},conversations:[],quiet:false};
-    leaf.items.push(item);join(parent.leaf,leaf);
+    leaf.items.push(item);join(parent,{leaf,item});
     memos.set(t.id,item);
   }
   const revisits=new Map<string,Clipping>();
@@ -232,13 +236,18 @@ export function scrapbook(engine:SimulationEngine):Leaf[]{
           revisit:first?"mio":"player",
           past:{leaf:source.leaf.key,at:source.item.at,text:source.item.line,speaker:"当时",
             ...(source.item.point?{id:source.item.point}:{})}};
-        revisits.set(key,item);leaf.items.push(item);join(source.leaf,leaf);
+        revisits.set(key,item);leaf.items.push(item);join(source,{leaf,item});
       }
     }
     item.quiet=false;
     item.conversations.push({at,question:t.input,reply:t.reply.text});
     const plan=accepted.get(t.id);
     if(plan&&t.input){
+      for(const result of followUps.get(plan)??[]){
+        if(result.leaf===leaf||result.item.at<at)continue;
+        join({leaf,item},result);
+        result.item.past={leaf:leaf.key,id:item.id,at:t.at,text:t.input,speaker:"你"};
+      }
       const step=progress.get(plan),memo=memos.get(t.id)?.note?.yourWords;
       const ribbon:Ribbon={origin:source.item.id,id:item.id,at,words:t.input,
         kind:step?step.scheduled?"约了时间":"有了下文":memo||t.receipt?.scene?.idea==="follow"?"等回音":"那天说好"};

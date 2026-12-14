@@ -22,6 +22,14 @@ test("同一天下午分成两条生活，哪一页有两种笔迹、哪一幕�
   assert.deepEqual(own.flatMap(l=>l.items).filter(i=>i.paper).map(i=>i.paper).slice(-2),["own","own"]);
   assert.ok(own.every(l=>l.items.every(i=>!i.art)));
   assert.doesNotMatch(JSON.stringify(own),/画图表|两个人的笔迹/);
+  // The cover is the sheet she filled out later, not the outcome of the
+  // appointment. Only the earlier moment should be the forward pointer.
+  const agreed=moment(e,"sheet-agreed")!,left=moment(e,"sheet-left")!;
+  const start=own.find(l=>l.items.some(i=>i.id===agreed.id))!;
+  const afternoon=own.find(l=>l.items.some(i=>i.id===left.id))!;
+  assert.ok(afternoon.items.some(i=>i.at>left.at&&i.paper==="own"));
+  assert.deepEqual(start.after,[{leaf:afternoon.key,id:left.id}]);
+  assert.deepEqual(afternoon.before,[{leaf:start.key,id:agreed.id}]);
   const invitation="找个时间再约莉奈一起核对分工吧。";
   await other.say(invitation);
   await other.advance(at(18,16,25)-again.nowMs);
@@ -34,7 +42,8 @@ test("同一天下午分成两条生活，哪一页有两种笔迹、哪一幕�
   const done=moment(again,"work-split-signed")!;
   const signed=read().flatMap(l=>l.items).find(i=>i.id===done.id)!;
   assert.equal(signed.paper,"both");assert.equal(signed.art,"after-school");
-  assert.equal(signed.past?.text,invitation);assert.equal(signed.conversations.length,0);
+  assert.equal(signed.past?.text,invitation);assert.equal(signed.past.id,left.id);
+  assert.equal(signed.conversations.length,0);
   await other.say("莉奈那栏写的什么？");
   const answer=latestTurn(again).reply!.text;
   assert.equal(read().flatMap(l=>l.items).find(i=>i.id===done.id)!.conversations[0]?.reply,answer);
@@ -67,7 +76,8 @@ test("同一天下午分成两条生活，哪一页有两种笔迹、哪一幕�
   assert.equal(pending[0]!.ribbon.next,undefined);
   assert.deepEqual(used.note,{yourWords:words,myLine:"摊开表。先看自己那一栏就好。"});
   const friday=book.find(l=>l.day==="2026-12-18"&&l.subject===monday.subject)!;
-  assert.ok(monday.before.includes(friday.key)&&friday.after.includes(monday.key));
+  assert.ok(monday.before.some(p=>p.leaf===friday.key&&p.id===signed.id));
+  assert.ok(friday.after.some(p=>p.leaf===monday.key&&p.id===used.id));
   assert.deepEqual(friday.items.find(i=>i.note)!.note,{yourWords:words});
   assert.deepEqual(scrapbook(town.restore(readManualSave(writeManualSave(again.snapshot())))),book);
   assert.deepEqual(scrapbook(e).filter(l=>l.subject==="那张分工表"),own);
@@ -133,13 +143,18 @@ test("隔天她先提昨晚的饭，我又问起前一顿：相同文字仍分�
   assert.equal(then.day,"2026-12-07");
   assert.doesNotMatch(JSON.stringify(then.items),/上回说好要告诉你的/);
   for(const words of ["这顿呢？","那天做的是什么？"])await later.say(words,old[0]!.point);
-  const today=scrapbook(fork).find(l=>l.subject==="一日三餐"&&l.day==="2026-12-08")!;
+  const updated=scrapbook(fork),today=updated.find(l=>l.subject==="一日三餐"&&l.day==="2026-12-08")!;
   const again=today.items.filter(i=>i.revisit);
   assert.deepEqual(again.map(i=>[i.revisit,i.past?.id,i.conversations.length]),[
     ["mio",old[1]!.id,1],["player",old[0]!.id,2],
   ]);
   assert.equal(again[1]!.conversations.at(-1)?.reply,latestTurn(fork).reply!.text);
-  assert.deepEqual(scrapbook(town.restore(readManualSave(writeManualSave(fork.snapshot())))),scrapbook(fork));
+  for(const revisit of again){
+    const original=updated.find(l=>l.key===revisit.past!.leaf)!;
+    assert.ok(today.before.some(p=>p.leaf===original.key&&p.id===revisit.past!.id));
+    assert.deepEqual(original.after.filter(p=>p.id===revisit.id),[{leaf:today.key,id:revisit.id}]);
+  }
+  assert.deepEqual(scrapbook(town.restore(readManualSave(writeManualSave(fork.snapshot())))),updated);
   assert.ok(!scrapbook(e).some(l=>l.items.some(i=>i.revisit)));
   s.close();later.close();
 });
@@ -215,6 +230,8 @@ test("对白等着的是下一张票。小剧场和差价只出现在真买到�
   const second=pictures[0]!;
   assert.equal(second.purchase?.paid,5);
   assert.deepEqual(second.previousPurchase,{at:old.at,paid:4,id:old.id,leaf:"2026-12-08/草莓牛奶"});
+  const previous=scrapbook(e).find(l=>l.key===second.previousPurchase!.leaf)!;
+  assert.equal(previous.after.filter(p=>p.id===second.id).length,1);
   assert.equal(promises(scrapbook(e)).find(i=>i.ribbon.origin===old.id)?.ribbon.next?.id,second.id);
   assert.equal(items().find(i=>i.id===old.id)?.art,undefined);
   assert.match(albumLines("checkout",second)[1]!.text,/4 元.*5 元/);

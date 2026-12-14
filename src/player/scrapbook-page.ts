@@ -160,6 +160,7 @@ export function createScrapbook(world:PlayerRuntime,play:(item:Clipping)=>void,a
     entry.dataset.entry=item.id;entry.tabIndex=-1;
     const when=element("div","scrap-when");
     if(!single){
+      if(item.id===target)entry.setAttribute("aria-current","true");
       when.append(element("time","",timeLabel(item.at)));
       if(item.place&&!item.purchase)when.append(element("span","",item.place));
       entry.append(when);
@@ -241,11 +242,13 @@ export function createScrapbook(world:PlayerRuntime,play:(item:Clipping)=>void,a
     const byDay=mode==="day";
     const multipleYears=sequence[0]!.day.slice(0,4)!==sequence.at(-1)!.day.slice(0,4);
     const date=(l:Leaf)=>multipleYears?l.day.replaceAll("-","."):compact(l.day);
-    quick.replaceChildren(...sequence.map(l=>new Option(byDay?l.subject:date(l)+"　"+featured(l).title,l.key)));
+    const focus=leaf.items.find(i=>i.id===target)??featured(leaf);
+    const headline=(l:Leaf)=>l===leaf?focus:featured(l);
+    quick.replaceChildren(...sequence.map(l=>new Option(byDay?l.subject:date(l)+"　"+headline(l).title,l.key)));
     quick.value=key;
     const offset=list.scrollTop;
     list.replaceChildren(...sequence.map(l=>{
-      const feature=featured(l),line=button("",()=>choose(l));
+      const feature=headline(l),line=button("",()=>choose(l));
       const head=byDay?timeLabel(l.items[0]!.at):date(l);
       line.append(element("time","",head),element("span","",byDay?l.subject:feature.title));
       if(l===leaf)line.setAttribute("aria-current","true");
@@ -257,9 +260,7 @@ export function createScrapbook(world:PlayerRuntime,play:(item:Clipping)=>void,a
     count.textContent=(position+1)+"　/　"+sequence.length;
     prev.disabled=position===0;next.disabled=position===sequence.length-1;
     const id=JSON.stringify([leaf,world.ended,hasDraft(),target]);
-    const focus=leaf.items.find(i=>i.id===target)??featured(leaf);
-    const cover=focus.art||focus.revisit?focus:featured(leaf);
-    if(signature!==id||jump)photo(leaf,cover);
+    if(signature!==id||jump)photo(leaf,focus);
     // The picture takes a different amount of space than a sticker.
     // Measure the date index only after its cover has been installed.
     list.scrollTop=offset;
@@ -271,15 +272,15 @@ export function createScrapbook(world:PlayerRuntime,play:(item:Clipping)=>void,a
     const keep=old?.key===key&&!jump;
     const scroll=keep?body.scrollTop:0;
     const opened=keep?[...body.querySelectorAll("details")].map(d=>d.open):[];
-    body.replaceChildren(...leaf.items.map(i=>detail(i,single,cover)));
+    body.replaceChildren(...leaf.items.map(i=>detail(i,single,focus)));
     body.querySelectorAll("details").forEach((d,i)=>d.open=!!opened[i]);
     const links=element("aside","scrap-links");
-    const related=(keys:string[],prefix:string)=>{
-      for(const target of keys){
-        const other=byKey.get(target);
-        if(!other||leaf.items.some(i=>!i.note&&i.past?.leaf===target||i.previousPurchase?.leaf===target))continue;
-        const label=featured(other).title;
-        links.append(button(prefix+"　"+dateLabel(other.day)+" · "+label,()=>choose(other)));
+    const related=(destinations:Leaf["before"],prefix:string)=>{
+      for(const dest of destinations){
+        const other=byKey.get(dest.leaf),item=other?.items.find(i=>i.id===dest.id);
+        if(!other||!item||leaf.items.some(i=>!i.note&&i.past?.id===dest.id||i.previousPurchase?.id===dest.id))continue;
+        const when=dateLabel(other.day)+(other.items.length>1?" "+timeLabel(item.at):"");
+        links.append(button(prefix+"　"+when+" · "+item.title,()=>choose(other,dest.id)));
       }
     };
     related(leaf.before,"翻回");related(leaf.after,"后来");
@@ -302,6 +303,10 @@ export function createScrapbook(world:PlayerRuntime,play:(item:Clipping)=>void,a
       }else if(!keep)body.scrollTop=0;
     }
     if(keep||single)body.scrollTop=scroll;
+    if(jump&&target){
+      const entry=body.children[leaf.items.indexOf(focus)] as HTMLElement;
+      entry.focus({preventScroll:true});
+    }
     if(!keep&&old&&document.documentElement.dataset.motion!=="reduced"&&!matchMedia("(prefers-reduced-motion:reduce)").matches){
       const shift=old.day>leaf.day?-10:10;
       body.animate([{opacity:.25,transform:"translateX("+shift+"px)"},{opacity:1,transform:"none"}],{duration:200,easing:"ease-out"});

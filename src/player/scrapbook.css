@@ -163,6 +163,9 @@
 .scrap-entry {position:relative;padding:.15em 0 .5em}
 .scrap-entry + .scrap-entry {margin-top:.35em;padding-top:.65em;border-top:1px dashed var(--rule)}
 .scrap-entry time {font:italic 16px/1.55 Georgia,serif;color:var(--soft);letter-spacing:.04em}
+.scrap-entry[aria-current] .scrap-when time {
+  color:var(--berry);background:linear-gradient(-3deg,transparent 12%,#f4bd5485 13% 35%,transparent 36%)
+}
 .scrap-when {display:flex;align-items:center;gap:0 .87em;flex-wrap:wrap;color:var(--berry);font-size:.92em}
 .scrap-when > span {color:var(--soft);letter-spacing:.06em}
 .scrap-line {

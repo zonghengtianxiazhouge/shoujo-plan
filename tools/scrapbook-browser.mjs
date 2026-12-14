@@ -47,6 +47,21 @@ await browserRun(async page=>{
   await book();await see("02-one");
   assert.equal(await sheet.textContent(),"");
   assert.equal(await q("button.scrap-photo").count(),0);
+  // A later sheet on the same page must not hide why she wrote it alone.
+  await q(".scrap-timeline button").filter({hasText:"12.08"}).click();
+  const laterLink=q(".scrap-links button").filter({hasText:"后来"});
+  assert.match(await laterLink.innerText(),/12月16日 16:31 · 莉奈先走了/);
+  await laterLink.click();await see("02-departure");
+  const pointed=current.locator(".scrap-entry[aria-current]");
+  assert.match(await pointed.innerText(),/分工表还没对完，莉奈就先走了/);
+  assert.match(await q(".scrap-place").innerText(),/高二教室/);
+  assert.ok(await pointed.locator(".scrap-line").evaluate(el=>{
+    const page=el.closest(".scrap-writing").getBoundingClientRect(),box=el.getBoundingClientRect();
+    return box.top>=page.top&&box.bottom<=page.bottom;
+  }));
+  await pointed.locator(".scrap-ask").click();
+  await q("#talk-subject").filter({hasText:"莉奈就先走了"}).waitFor();
+  assert.equal(await q("#words").inputValue(),"");
   await open(6);await pause.click();
   await still.filter({hasText:"放学后"}).click();
   await stage.waitFor();
@@ -254,6 +269,29 @@ await browserRun(async page=>{
   await q("#reply-preview").filter({hasText:"按门铃"}).waitFor();
   const guessed=town.restore(readManualSave(await manualSave(page)));
   assert.equal(latestTurn(guessed).pointedAt,moment(guessed,"book-marked").id);
+  await open(32);await go(page,"scrapbook");await choose("推理小说");
+  await q(".scrap-quick").selectOption("2026-12-30/推理小说");
+  assert.match(await laterLink.innerText(),/1月1日 14:02 · 又读了几页/);
+  await laterLink.click();await see("32-resume");
+  assert.match(await pointed.innerText(),/澪又读了几页推理小说/);
+  assert.equal(await pointed.locator(".scrap-bill").count(),0);
+  assert.match(await bill.innerText(),/19:26[\s\S]*35 元/);
+  const readId=await pointed.getAttribute("data-entry");
+  await pointed.locator(".scrap-ask").click();
+  await q("#words").fill("这次呢？");await q("#dialogue .send-button").click();
+  await q("#reply-preview").filter({hasText:"读了几页"}).waitFor();
+  const read=latestTurn(town.restore(readManualSave(await manualSave(page))));
+  assert.equal(read.pointedAt,readId);assert.equal(read.receipt.scene.fact,readId);
+  // The same day holds both buying and stopping. Both are real sources,
+  // but the link back from the price is not the link to the interruption.
+  await open(31);await go(page,"scrapbook");await choose("布丁");
+  await current.locator(".scrap-echo").filter({hasText:"买了个布丁"}).click();
+  assert.match(await pointed.innerText(),/买了个布丁[\s\S]*5 元/);
+  await laterLink.click();
+  await q(".scrap-links button").filter({hasText:"中途停下了"}).click();
+  assert.match(await pointed.innerText(),/澪吃布丁，中途停了下来/);
+  await open(30);await go(page,"scrapbook");
+  assert.equal(await q(".scrap-picker option[value='布丁']").count(),0);
   await open(original);await book();await turn("说好的事");
   assert.doesNotMatch(await marks.innerText(),/下回照着它来|书签/);
   console.log("Offline: 9 scenes, separate saves and promises, time hold, actual speech, narrow screen, diary/archive, protected draft, compare receipts, point at a clue and guess.");
