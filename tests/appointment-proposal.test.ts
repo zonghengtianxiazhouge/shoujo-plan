@@ -44,6 +44,8 @@ test("只补钟点也能接上原来的星期五，存读后从本人同意走�
   assert.equal(page.at,at(11,17,2));
   assert.equal(page.past?.text,instead);
   assert.equal(page.past?.leadIn,offer.reply!.text);
+  await s.say("你和诗织见到了吗？");
+  assert.match(latestTurn(b).reply!.text,/图书馆.*见了面/);
   await s.say("你和诗织几点结束的？");
   assert.match(latestTurn(b).reply!.text,/17:02/);
   s.close();

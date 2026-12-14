@@ -385,7 +385,7 @@ export function localSceneVoice(data:ModelInput["data"]){
   }
   if(stage==="missed"&&activity==="理一理下周的饭钱")return speaks("说好要算的，最后连账本都没翻开。还没算。");
   if(stage==="passed"&&activity==="一起交换读书笔记")return speaks("这回没约成。想给她看的那段，我先留着。");
-  if(stage==="done"&&activity==="一起交换读书笔记"&&own.includes("两回笔记"))return speaks(own);
+  if(stage==="done"&&activity==="一起交换读书笔记"&&(own.includes("两回笔记")||/见到|见面|碰面|当面/.test(input)))return speaks(own);
   if(stage==="done"&&activity==="一起交换读书笔记"&&own.includes("诗织"))
     return speaks("换过啦。各自挑一段喜欢的，给对方看。要是你，会挑哪一段？");
   if(stage==="done"&&ourIdea&&activity==="画画")return speaks("你说留点时间画画，我还真留出来了。……下次想试试只画影子。");

@@ -9,7 +9,7 @@ import { quotedNote } from "./notebook.ts";
 import type { Thread } from "./moments.ts";
 import { asksPuzzle, isBookmark, nextPage } from "./bookmark.ts";
 import { namesResult } from "./return-word.ts";
-import { askForReceipt, paymentQuestion, purchaseFor } from "./payment.ts";
+import { askForReceipt, paymentQuery, purchaseFor } from "./payment.ts";
 
 // A meal is not the same as an invitation to sit together. A quiet repeat
 // can be in her ordinary action memories without a second story event.
@@ -193,14 +193,14 @@ export function focus(rows:Experience[],state:InteractionState,t:Turn) {
     return;
   }
   if(recallingWords(words))return referent(rows,words,referenceId,t.at)??rows.find(r=>r.fact.id===referenceId);
-  const payment=paymentQuestion(t,previous);
+  const inquiry=paymentQuery(t,previous,state),payment=inquiry?.words;
   if(payment&&askingBack(words)){
     const reports=rows.filter(r=>r.waiting||r.promised);
     const id=reports.length===1?reports[0]!.fact.id:referenceId;
     const due=purchaseFor(reports,payment,t.at,id);
     if(due)return due;
   }
-  if(payment)return purchaseFor(rows,payment,t.at,referenceId);
+  if(inquiry)return purchaseFor(rows,inquiry.words,t.at,inquiry.source?reference(inquiry.source):referenceId,false,inquiry.items);
   if(askForReceipt(words))return purchaseFor(rows,words,t.at,referenceId);
   const activity=activityQuestion(t,state,previous);
   if(activity)return activitySource(rows,activity);

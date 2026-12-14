@@ -6,7 +6,7 @@ import { heardDialogue } from "../../interaction/recent-dialogue.ts";
 import { shareTopic } from "../../interaction/relationship.ts";
 import { lifeActor, storyLifeCommand } from "../../life/runtime.ts";
 import { weekEnvelope } from "./stock.ts";
-import { askForReceipt, comparing, paymentAt, paymentDay, paymentQuestion, purchaseFor, receiptMatches } from "./payment.ts";
+import { askForReceipt, comparing, paymentAt, paymentDay, paymentQuery, purchaseFor, receiptMatches } from "./payment.ts";
 import { factById } from "./event-flow.ts";
 import { activityAt, activityQuestion } from "./event-occasion.ts";
 import { appointmentQuestion, appointmentTime } from "./appointment-question.ts";
@@ -121,13 +121,23 @@ function subjects(read:AttributeReader,state:InteractionState,t:Turn){
     if(key)result.set(key,r);
   };
   const prior=previousTurn(state,t);
-  const appointment=!corrected&&!t.pointedAt&&!paymentQuestion(t,prior)&&appointmentQuestion(rows,t,state);
+  const payment=paymentQuery(t,prior,state)?.words;
+  // The first receipt may anchor a later, unmarked sale in the ledger.
+  // It is not a topic for the model to select as proof of a different day.
+  if(payment&&!t.pointedAt){
+    const on=paymentDay(payment,t.at);
+    if(hit&&(on===undefined||on===Math.floor(hit.fact.at/DAY_MS)))add(hit);
+    return result;
+  }
+  const appointment=!corrected&&!t.pointedAt&&!payment&&appointmentQuestion(rows,t,state);
   if(appointment){
     if("meeting" in appointment)add(appointment.meeting.result);
     return result;
   }
+  const query=activityQuestion(t,state,prior);
+  if(query&&hit&&!hit.date&&(query.after||query.skip||query.place||query.on!==undefined&&query.on!==Math.floor(hit.fact.at/DAY_MS)))return result;
   if(hit)add(hit);
-  if(corrected||t.pointedAt||mealDiner(t)||paymentQuestion(t,prior)||activityQuestion(t,state,prior))return result;
+  if(corrected||t.pointedAt||mealDiner(t)||query)return result;
   for(let i=rows.length-1;i>=0&&result.size<4;i--){
     const r=rows[i]!;
     if(r.weight>=3&&t.at-r.fact.at<5*DAY_MS)add(r);
@@ -264,7 +274,8 @@ export const townScenes:NonNullable<InteractionOptions["scenes"]>={
     const rows=lived(ctx.getAttribute,t.at);
     const corrected=correction(ctx.getAttribute(STORY) as StoryState,rows,state,t);
     const prior=previousTurn(state,t);
-    if(!t.pointedAt&&!corrected&&linkedStories(ctx.getAttribute)&&!paymentQuestion(t,prior)){
+    const payment=paymentQuery(t,prior,state)?.words;
+    if(!t.pointedAt&&!corrected&&linkedStories(ctx.getAttribute)&&!payment){
       const appointment=appointmentQuestion(rows,t,state);
       if(appointment)return "meeting" in appointment?{fact:appointment.meeting.result.fact.id}:undefined;
     }
@@ -272,7 +283,6 @@ export const townScenes:NonNullable<InteractionOptions["scenes"]>={
     if(hit&&!hit.date&&linkedStories(ctx.getAttribute)&&!t.pointedAt){
       // A topic offered for understanding isn't proof that the requested
       // occurrence exists. Don't file an unanswered date on an older page.
-      const payment=paymentQuestion(t,prior);
       const on=payment?paymentDay(payment,t.at):undefined;
       if(payment&&on!==undefined&&on!==Math.floor(hit.fact.at/DAY_MS)&&
         !paymentAt(ctx.historyBetween,rows,hit,payment,t.at,false,false))return;
@@ -288,7 +298,7 @@ export const townScenes:NonNullable<InteractionOptions["scenes"]>={
     if(t.actor==="lead"&&linkedStories(read)&&!link?.idea&&mealDiner(t)==="other")
       return {episode:{own:"她吃完没有，我还真不知道。",daysAgo:0},evidence:[],recent:[]};
     const payment=t.actor==="lead"&&linkedStories(read)&&!link?.idea&&t.input&&!recallingWords(heardDialogue(t,at))
-      &&paymentQuestion(t,prior);
+      &&paymentQuery(t,prior,state)?.words;
     const noPayment={episode:{payment:null,own:"这笔钱我说不准。",daysAgo:0},evidence:[],recent:[]};
     if(payment&&!link)return noPayment;
     const linked=linkedStories(read);

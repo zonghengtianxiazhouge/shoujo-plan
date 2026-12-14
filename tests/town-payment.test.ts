@@ -14,7 +14,9 @@ async function checkout(which:string|Parameters<typeof town.restore>[0]){
   const snapshot=typeof which==="string"?await aftertalkFixture(which):which;
   const e=town.restore(readManualSave(writeManualSave(snapshot))),s=bindMioSession(e,town);
   const heard:Record<string,unknown>[]=[];
+  let topics:unknown;
   s.ordinary({async respond(q){
+    if(q.task==="understand")topics=q.data.topics;
     if(q.task==="express")heard.push(q.data);
     return townInteractionMock.respond(q);
   }});
@@ -25,7 +27,7 @@ async function checkout(which:string|Parameters<typeof town.restore>[0]){
     const t=latestTurn(e);
     assert.equal(t.input,words);
     if(point)assert.equal(t.pointedAt,point);
-    return {id:t.receipt?.scene?.fact,answer:t.reply!.text,episode:heard.at(-1)!.episode as Record<string,unknown>};
+    return {id:t.receipt?.scene?.fact,answer:t.reply!.text,topics,episode:heard.at(-1)!.episode as Record<string,unknown>};
   }
   return {e,s,ask};
 }
@@ -117,6 +119,7 @@ test("示例 27 按日问价：两张票各归其日，存读后不把没买的�
   assert.equal(milk.length,2);
   const first=await a.ask("12月8日买的草莓牛奶多少钱？");
   assert.equal(first.id,milk[0]!.fact.id);
+  assert.ok(first.topics);
   assert.equal(first.episode.paidWhen,"12月8日 13:10");
   assert.equal(first.episode.daysAgo,4);
   assert.match(first.answer,/4 块/);
@@ -133,13 +136,21 @@ test("示例 27 按日问价：两张票各归其日，存读后不把没买的�
     const miss=await b.ask(day+"买的草莓牛奶多少钱？");
     assert.equal(miss.episode.payment,null,day);
     assert.equal(miss.id,undefined,day);
+    assert.equal(miss.topics,undefined,day);
     assert.doesNotMatch(miss.answer,/\d/);
   }
   const c=await checkout(b.e.snapshot());b.s.close();
   assert.match((await c.ask("2026年12月08号那盒牛奶多少钱？")).answer,/4 块/);
   assert.equal((await c.ask("那12月12日呢？")).id,milk[1]!.fact.id);
   assert.match((await c.ask("那12.08呢？")).answer,/4 块/);
-  assert.equal((await c.ask("12月9日呢？")).episode.payment,null);
+  const gap=await c.ask("12月9日呢？");
+  assert.equal(gap.episode.payment,null);
+  assert.equal(gap.topics,undefined);
+  const resumed=await checkout(c.e.snapshot());
+  assert.equal((await resumed.ask("那12月12日呢？")).id,milk[1]!.fact.id);
+  await resumed.ask("今天画画了吗？");
+  assert.ok(!(await resumed.ask("那12月8日呢？")).episode?.payment);
+  resumed.s.close();
   assert.match((await c.ask("12月12日那盒牛奶不是4.50元吗？")).answer,/5 块/);
   assert.equal((await c.ask("12月8日冰淇淋多少钱？")).episode.payment,null);
   assert.equal((await c.ask("12月12日牛奶多少钱？","happening-tried-milk")).episode.payment,null);
@@ -169,6 +180,9 @@ test("没特意等她报信也能区分最近两次，按问到的日期截止�
   const {e,s,ask}=await checkout("unmarked");
   const milk=()=>experiences(storyView(e),e.nowMs).filter(r=>r.action==="milk");
   assert.equal(milk().length,1);
+  const unmarked=await ask("12月12日买的草莓牛奶多少钱？");
+  assert.equal(unmarked.topics,undefined);
+  assert.match(unmarked.answer,/5 块/);
   const now=await ask("这回草莓牛奶是多少钱呀？");
   assert.equal(now.episode.paidWhen,"12月12日 13:55");
   assert.equal(now.episode.daysAgo,0);

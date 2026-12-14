@@ -163,10 +163,13 @@ function experience(s:StoryState,f:NarrativeFact,o:Observation,linked:boolean):E
   }
   if(!own)return;
   const thread=m?.thread??topics.get(label)??`story:${label}`;
-  if(label==="shared-notes"&&f.actors.includes("shiori")&&f.actors.includes("lead"))
+  if(label==="shared-notes"&&f.actors.includes("shiori")&&f.actors.includes("lead")){
+    const where=f.kind==="objective"&&f.place&&placeName(f.place);
+    const who=where?"我在"+where+"和诗织见了面，":"我和诗织";
     return {fact:f,thread:"friends",label,action:"shared-reading",weight:7,
-      own:"我和诗织换了读书笔记。我们各自挑了觉得有意思的地方，给对方看。",
+      own:who+"换了读书笔记。我们各自挑了觉得有意思的地方，给对方看。",
       line:"澪和诗织把各自的读书笔记换了过来。"};
+  }
   const line=m?.line??asText(visible,label);
   const weight=f.kind==="history"?0:emphasis[f.tag]??(m||line?5:Math.min(6,f.importance+1));
   const action=asText(successActions,f.tag);
@@ -258,7 +261,8 @@ export function experiences(s:StoryState,at:number,linked=true):Experience[]{
       const exchange=fact.causes.map(c=>index.get(c.id)).find(a=>a?.label==="shared-notes"&&
         a.fact.at===fact.at&&a.fact.actors.includes("shiori"));
       if(exchange){
-        exchange.own="我和诗织已经换过两回笔记啦。下次分组，我想先问问她。";
+        const where=exchange.fact.kind==="objective"&&exchange.fact.place&&placeName(exchange.fact.place);
+        exchange.own=(where?"这回又在"+where+"见到了诗织。":"")+"我和诗织已经换过两回笔记啦。下次分组，我想先问问她。";
         exchange.line="这是第二回了。澪和诗织又把两本读书笔记并排放在了一起。";
         exchange.weight=9;
         continue;

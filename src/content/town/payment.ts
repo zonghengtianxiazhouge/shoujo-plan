@@ -1,6 +1,6 @@
 import { DAY_MS } from "../../core/clock.ts";
 import type { SimulationContext } from "../../core/registry.ts";
-import type { Turn } from "../../interaction/types.ts";
+import type { InteractionState, Turn } from "../../interaction/types.ts";
 import { speechInput } from "../../model/speech-scope.ts";
 import { counterSlip, recentPayments } from "./counter-slip.ts";
 import { purchaseOffer, usesResult } from "./event-language.ts";
@@ -63,6 +63,29 @@ export function paymentQuestion(t:Turn,previous?:Turn){
     /^(?:那|还有|那还有)?.{1,7}呢[?？。]*$/.test(w)&&items.some(([re])=>re.test(w))&&price.test(wordsOf(previous)))return w;
 }
 
+// A date-only follow-up can cross a day with no receipt. Carry just the
+// item from the last price question, never a prior amount or an old date.
+export function paymentQuery(t:Turn,prior:Turn|undefined,state:InteractionState){
+  if(!t.input||t.receipt?.scope==="outside")return;
+  const dated=!t.pointedAt&&dateOnly.test(calendarWords(wordsOf(t)));
+  if(dated&&prior?.input&&!prior.pointedAt&&dateOnly.test(calendarWords(wordsOf(prior)))){
+    prior=undefined;
+    for(const p of Object.values(state.turns)){
+      if(p.id===t.id)break;
+      if(p.actor!==t.actor||!p.reply||p.reply.at>t.at||t.at-p.reply.at>2*DAY_MS)continue;
+      if(!p.pointedAt&&p.input&&p.receipt?.scope!=="outside"&&dateOnly.test(calendarWords(wordsOf(p))))continue;
+      prior=p;
+    }
+  }
+  if(dated&&prior?.receipt?.scope==="outside")return;
+  const words=paymentQuestion(t,prior);
+  if(!words)return;
+  if(!dated||!prior?.input)return {words};
+  const before=wordsOf(prior);
+  if(other.test(before))return {words};
+  return {words,source:prior,items:productWords(before)};
+}
+
 const day=(at:number)=>Math.floor(at/DAY_MS);
 // A missing date permits the latest receipt. An impossible or ambiguous
 // date does not. Use the town's calendar, never the host's local year.
@@ -85,9 +108,8 @@ export function paymentDay(w:string,at:number){
 }
 // Follow only the requested item and date. A pointing gesture is stricter:
 // starting from a later result, only an unambiguous earlier receipt counts.
-export function purchaseFor(rows:Experience[],w:string,at:number,prior:string|undefined,pointed=false){
+export function purchaseFor(rows:Experience[],w:string,at:number,prior:string|undefined,pointed=false,products=productWords(w)){
   if(other.test(w))return;
-  const products=productWords(w);
   if(products.length>1)return;
   const ids=products[0];
   const on=paymentDay(w,at);
