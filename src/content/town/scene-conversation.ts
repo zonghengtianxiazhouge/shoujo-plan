@@ -254,7 +254,10 @@ export const townScenes:NonNullable<InteractionOptions["scenes"]>={
     if(about&&!subject)return;
     if(idea){
       const match=options(ctx.getAttribute,t,ctx.nowMs,subject?.fact.id).get(idea.key as Idea);
-      const corrected=linkedStories(ctx.getAttribute)&&shortTime(t.input)&&idea.quote===t.input;
+      // A hearing may omit the final question mark. Still require the
+      // whole correction: “四点” alone cannot stand for “下午四点四十”.
+      const corrected=linkedStories(ctx.getAttribute)&&shortTime(t.input)&&
+        (idea.quote===t.input||idea.quote===t.input.replace(/[。！？!?]+$/u,"").trimEnd());
       if(!match||subject&&subject.fact.id!==match.fact.id||!corrected&&!supportsIdea(idea.key,idea.quote,t.input))return;
       return {fact:match.fact.id,idea:idea.key};
     }

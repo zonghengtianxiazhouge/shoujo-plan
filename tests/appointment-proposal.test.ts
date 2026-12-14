@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { bindMioSession } from "../src/app/mio-session.ts";
+import { townInteractionMock } from "../src/model/town-mock.ts";
 import { scrapbook } from "../src/player/scrapbook.ts";
 import { readManualSave, writeManualSave } from "../src/storage/schemas.ts";
 import { storyView } from "../src/story/runtime.ts";
@@ -52,6 +53,29 @@ test("只补钟点也能接上原来的星期五，存读后从本人同意走�
   await q.say(instead);
   assert.ok(!moment(other,"episode-exchange"));
   q.close();
+});
+
+test("改时间时，理解引文可以省略句末问号，但不能只截取半个时间",async()=>{
+  const e=town.restore(await aftertalkFixture("reading")),s=bindMioSession(e,town);
+  await s.say(tooEarly);
+  const save=writeManualSave(e.snapshot());
+  s.close();
+  for(const [quote,complete] of [[instead.slice(0,-1),true],["那下午四点",false]] as const){
+    const b=town.restore(readManualSave(save)),chat=bindMioSession(b,town);
+    chat.ordinary({async respond(r){
+      if(r.task!=="understand")return townInteractionMock.respond(r);
+      return {text:JSON.stringify({items:[{kind:"arrange",quote}],scope:"personal",idea:{key:"exchange",quote}})};
+    }});
+    await chat.say(instead);
+    const saved=town.restore(readManualSave(writeManualSave(b.snapshot())));
+    const plan=moment(saved,"episode-exchange");
+    assert.equal(latestTurn(saved).input,instead);
+    if(complete){
+      assert.ok(plan);
+      assert.equal(storyView(saved).active["episode-"+plan.id]?.slot?.start,at(11,16,40));
+    }else assert.equal(plan,undefined);
+    chat.close();
+  }
 });
 
 test("没说过日期不借别的时间；周六可以换笔记，不能约班主任上课",async()=>{
