@@ -158,17 +158,25 @@ export async function discoverProviderModels(config:ProviderConnection,key:Model
   }
   return [...list].sort((a,b)=>a.localeCompare(b));
 }
-export async function providerCapacity(config:ProviderConnection,model:string,key:ModelCredential,signal?:AbortSignal,
-  transport:typeof fetch=fetch):Promise<ModelCapacity> {
+// Ordinary town connections measure their own requests without acquiring
+// permission to call the provider's catalogue in the background.
+export function localCapacity(config:ProviderConnection,model:string):ModelCapacity {
   modelID(model);
   const url=endpoint(config,"models");
-  const unknown=(source:"metadata_unsupported"|"metadata_unavailable"|"metadata_missing"):ModelCapacity=>
-    ({source,contextTokens:null,maxOutputTokens:null});
   // The provider does not report these fields in /models. Only use the public
   // specification for its exact official Responses model, never for relays.
   // https://developers.openai.com/api/docs/models/gpt-6.2-sol (2026-12-05)
   if(config.protocol==="responses" && url.origin==="https://api.openai.com" && url.pathname==="/v1/models" && model==="gpt-6.2-sol")
     return {source:"openai_published_gpt-6.2-sol",contextTokens:1_050_000,maxInputTokens:922_000,maxOutputTokens:128_000};
+  return {source:"metadata_missing",contextTokens:null,maxOutputTokens:null};
+}
+export async function providerCapacity(config:ProviderConnection,model:string,key:ModelCredential,signal?:AbortSignal,
+  transport:typeof fetch=fetch):Promise<ModelCapacity> {
+  const published=localCapacity(config,model);
+  if(published.contextTokens!==null)return published;
+  const url=endpoint(config,"models");
+  const unknown=(source:"metadata_unsupported"|"metadata_unavailable"|"metadata_missing"):ModelCapacity=>
+    ({source,contextTokens:null,maxOutputTokens:null});
   const deepseek=config.protocol==="chat" && url.origin==="https://api.deepseek.com" && url.pathname==="/models";
   const router=config.protocol==="chat" && url.origin==="https://openrouter.ai" && url.pathname==="/api/v1/models";
   if(!deepseek && !router) return unknown("metadata_unsupported");

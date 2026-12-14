@@ -142,7 +142,8 @@ export function bindMioSession(engine: SimulationEngine, { config, options, brid
       bridge.memories, exact, bridge.relations);
   }
   let wishes = planner(), externalWish=false;
-  return { config, engine, ordinary, useHistoryCapacity:Boolean(options.rSeriesContext||options.voiceBook), localIntentionOnly:Boolean(options.rSeriesIntents),
+  return { config, engine, ordinary, useHistoryCapacity:Boolean(options.rSeriesContext), useVoiceWindow:Boolean(options.voiceBook),
+    localIntentionOnly:Boolean(options.rSeriesIntents),
     drain: () => work().run(),
     idle, pendingDay,
     cancelGeneration() {

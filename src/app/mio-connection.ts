@@ -1,6 +1,6 @@
 import type { ModelCredential, RememberVerifiedModel, SavedModelCredential } from "../adapters/model-profile.ts";
 import { playerRelayOrigin } from "../adapters/player-relay.ts";
-import { providerCapacity, providerCompletion, providerPayload, validateProviderEffort } from "../adapters/provider-api.ts";
+import { localCapacity, providerCapacity, providerCompletion, providerPayload, validateProviderEffort } from "../adapters/provider-api.ts";
 import type { ModelEffort, ProviderConnection } from "../adapters/provider-api.ts";
 import { officialCompletion, officialPayload } from "../adapters/chat-completion.ts";
 import { desktopDocument } from "../adapters/desktop-client.ts";
@@ -88,8 +88,10 @@ export async function connectOfficial(session: ReturnType<typeof bindMioSession>
   if(channel==="ordinary") {
     const expression=route("express");
     let historyRoute:HistoryRoute|undefined;
-    if(session.useHistoryCapacity) {
-      const capacity=await providerCapacity(expression.provider,expression.model,expression.key,AbortSignal.timeout(3_000));
+    if(session.useHistoryCapacity||session.useVoiceWindow) {
+      const capacity=session.useHistoryCapacity?
+        await providerCapacity(expression.provider,expression.model,expression.key,AbortSignal.timeout(3_000)):
+        localCapacity(expression.provider,expression.model);
       const transportLimitBytes=desktopDocument()?256*1024:origin?64*1024:null;
       historyRoute={capacity,transportLimitBytes,
         ...(capacity.source==="openai_published_gpt-6.2-sol"?{encoding:compactHistoryEncoding}:{}),measure(system,prompt,history,output,voicePrefix){
@@ -100,7 +102,7 @@ export async function connectOfficial(session: ReturnType<typeof bindMioSession>
     }
     session.ordinary({respond:r=>call(route(r.task),r.system,r.prompt,r.settings.maxOutput,r.signal,r.history,r.diagnostic,r.voiceFit?.prefix)},
       Boolean(taskModels.story||taskConnections.story?.model),historyRoute,redactTrace);
-    return historyRoute?.capacity;
+    return session.useHistoryCapacity?historyRoute?.capacity:undefined;
   } else {
     const cast = Object.fromEntries(Object.entries(session.config.life.actors).map(([id, actor]) => [id, actor.label]));
     const money = session.config.life.economy ? "cny 的单位是元（人民币）" : "coins 是硬币";
