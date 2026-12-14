@@ -34,6 +34,9 @@ export function voiceExample(data:ModelInput["data"]){
   if(notes["头一声"]){
     if(calling)return choose(null,"look","uncertain");
     if(notes["身份话题"]||townVoiceBook.claim.test(line))return choose("等一下……谁在说话？","look","uncertain");
+    // An ordinary salutation still belongs to the town's offline greeting.
+    // The display layer has its own copy, separate from the original reply.
+    if(/^(?:你好|早安|晚上好)/u.test(line))return;
     if(greet)return choose("……谁？你在哪儿？","look","uncertain");
   }
   if(notes["留点距离"])return choose("一直？……我让你别看的时候，你能不看吗？");

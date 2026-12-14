@@ -30,6 +30,10 @@ async function advance(page, unit) {
   assert.equal(Date.parse(await id(page, "time").getAttribute("datetime")) - start, unit === "hour" ? DAY_MS / 24 : DAY_MS);
 }
 
+const offlineGreeting = "你好，我想和你说件小事。";
+const spokenGreeting = "你好。怎么了？";
+const canonicalGreeting = "嗯，你好。你想说什么？";
+
 async function assertThread(page, snapshot) {
   await history(page);
   const turns = Object.values(snapshot.world.attributes["interaction.world"].turns).filter(turn => turn.actor === "lead");
@@ -37,7 +41,8 @@ async function assertThread(page, snapshot) {
   for (const turn of turns) {
     if (turn.input !== null) expected.push({ id: turn.id + "-input", speaker: "player", at: turn.at, words: turn.input });
     if (turn.reply) expected.push({ id: turn.id + "-reply", speaker: "mio", at: turn.reply.at,
-      words: turn.reply.text });
+      words: turn.input === offlineGreeting && turn.reply.mode === "mock" && turn.reply.text === canonicalGreeting
+        ? spokenGreeting : turn.reply.text });
   }
   expected.sort((a,b) => a.at - b.at);
   const entries = page.locator("#thread > .message");
@@ -154,23 +159,24 @@ try {
   await close(page);
   await settings(page,"general");await id(page,"pause-world").click();const original=await manualSave(page);
   await openComposer(page);
-  const greeting = "你好，我想和你说件小事。";
+  const greeting = offlineGreeting;
   await id(page,"words").fill(greeting);await id(page,"words").press("Enter");
   await history(page);
   assert.equal(await page.locator("#thread .message-player .message-text").first().textContent(), greeting);
   assert.match(await page.locator("#thread .message-player .message-delivery").first().innerText(), /等待澪有空/);
   await advance(page,"hour");
   const landed=readManualSave(await manualSave(page));
-  const expectedReply=Object.values(landed.world.attributes["interaction.world"].turns)
-    .find(turn=>turn.actor==="lead"&&turn.input===greeting)?.reply?.text;
-  assert.ok(expectedReply?.trim(),"the hour advance settles a real reply while settings are open");
+  const savedReply=Object.values(landed.world.attributes["interaction.world"].turns)
+    .find(turn=>turn.actor==="lead"&&turn.input===greeting)?.reply;
+  assert.equal(savedReply?.mode,"mock");
+  assert.equal(savedReply.text,canonicalGreeting,"the actual reply lands while settings are open and keeps its canonical save text");
   await go(page, "observe");
   assert.ok(await page.locator("#reply-preview").isHidden(),"returning to observe does not replay an off-screen reply");
   await openComposer(page);
   assert.ok(await page.locator("#conversation-history .talk-unread").isVisible());
   await history(page);
   assert.equal(await page.locator("#player").getAttribute("data-page"), "observe");
-  assert.equal(await page.locator("#thread .message-mio .message-text").last().textContent(), expectedReply);
+  assert.equal(await page.locator("#thread .message-mio .message-text").last().textContent(), spokenGreeting);
   assert.ok(!await page.locator(".talk-unread").isVisible());
   for(let n=0;n<6;n++) await advance(page,"day");
   const before=readManualSave(await manualSave(page));

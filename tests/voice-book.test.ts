@@ -22,6 +22,18 @@ function view(e:Engine,t=latest(e)){
 const pending=(e:Engine)=>liveTrial(interactionView(e),book,e.attribute("life.person.lead") as Person,e.nowMs);
 const roundTrip=(e:Engine)=>town.restore(readManualSave(writeManualSave(e.snapshot())));
 
+test("普通问候沿用小镇原话；听见这句仍可成为后来认出声音的经历",async t=>{
+  const e=evening(),s=bindMioSession(e,town);
+  t.after(()=>s.close());
+  await s.say("晚上好。");
+  const first=latest(e);
+  assert.equal(first.reply?.text,"嗯，你好。你想说什么？");
+  assert(!first.reaction);
+  await s.say("是我。");
+  assert.equal(view(e).sources.get("上次听见"),first.id);
+  assert.equal(latest(e).reaction?.reading,"someone");
+});
+
 test("忙时尚未听到；初遇可以只有动作，同刻下一句才认出声音，存读不重演",async t=>{
   const e=town.start(undefined,true),s=bindMioSession(e,town);
   t.after(()=>s.close());
