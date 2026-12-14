@@ -72,6 +72,12 @@
   background:currentColor;clip-path:polygon(0 0,100% 0,100% 100%,50% 78%,0 100%)
 }
 #page-scrapbook .scrap-ribbons:is(:hover,[aria-expanded=true]) {text-decoration:underline;text-underline-offset:.25em}
+#page-scrapbook .scrap-index header:has(.scrap-gifts:not([hidden])) {gap:clamp(10px,1.5vw,24px)}
+#page-scrapbook .scrap-gifts {
+  color:var(--berry);white-space:nowrap;letter-spacing:.02em;
+  text-decoration:underline dashed;text-underline-offset:.28em
+}
+#page-scrapbook .scrap-ribbons[hidden]+.scrap-gifts {margin-left:auto}
 .scrap-marks {
   width:min(490px,91vw);max-height:min(675px,84dvh);margin:auto;box-sizing:border-box;
   padding:1.45em 1.65em;color:var(--ink);background:var(--page);border:0;border-block:4px double var(--rule);
@@ -88,6 +94,61 @@
 .scrap-mark-head em {color:var(--berry);font-style:normal;margin-left:auto;white-space:nowrap}
 .scrap-mark-words {display:block;margin:.22em 0 .16em;font:400 1.28em/1.5 var(--mio-pen);overflow-wrap:anywhere}
 .scrap-mark-go {display:block;color:var(--berry);font-size:.87em}
+.scrap-dates h4 {
+  color:var(--soft);font:inherit;letter-spacing:.1em;margin:1.3em 0 .45em;
+  width:fit-content;background:linear-gradient(-2deg,transparent 9%,#f4bd5450 10% 40%,transparent 41%)
+}
+.scrap-dates h4:first-child {margin-top:.25em}
+.scrap-dates article {display:flex;align-items:center;border-top:1px dashed var(--rule)}
+#page-scrapbook .scrap-date {
+  display:grid;grid-template-columns:8.05em 1fr;gap:.65em;min-width:0;flex:1;
+  align-items:center;text-align:left;padding:.78em 0;line-height:1.5
+}
+.scrap-date-clock>span,.scrap-date-action>span {display:block;color:var(--soft);font-size:.85em}
+.scrap-date-clock time {font:italic 1.3em/1.4 Georgia,serif;color:var(--berry)}
+.scrap-date-clock s {font:italic 1em Georgia,serif;margin-right:.4em;color:var(--soft)}
+.scrap-date-action strong {font:400 1.3em/1.4 var(--mio-pen);text-wrap:balance}
+#page-scrapbook .scrap-date-now {flex:none;display:grid;gap:.25em;justify-items:center;padding:.6em .16em;color:var(--berry)}
+.scrap-date-now span:first-child {font-size:.82em}
+.scrap-date-now span:last-child {text-decoration:underline;text-underline-offset:.27em}
+@media(max-width:510px) {
+  #page-scrapbook .scrap-date {grid-template-columns:1fr;gap:.15em}
+  .scrap-date-clock>span {display:inline-block;margin-right:.7em}
+}
+.scrap-pocket {
+  width:min(34em,92vw);padding-top:1.25em;
+  background:linear-gradient(115deg,#d79e5915,transparent 50%),var(--page);
+}
+.scrap-parcel {padding:1.05em 0 .95em;border-top:1px dashed var(--rule);break-inside:avoid}
+.scrap-parcel>div {display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:.2em .7em}
+.scrap-parcel strong {font:400 1.45em/1.4 var(--mio-pen);letter-spacing:.04em}
+.scrap-parcel time,.scrap-pocket p {color:var(--soft);font-size:.92em}
+.scrap-pocket p {margin:.25em 0 0}
+.scrap-pocket .scrap-postscript {font:400 1.2em/1.35 var(--mio-pen);color:var(--soft)}
+.scrap-pocket .scrap-retry-words {
+  margin:.6em 0;padding:.35em .7em;color:var(--ink);font:400 1.25em/1.48 var(--mio-pen);overflow-wrap:anywhere;
+  background:linear-gradient(95deg,#dfb26327,#dfb2630f);border-inline-start:2px solid var(--rule)
+}
+#page-scrapbook .scrap-gift-link {
+  display:grid;grid-template-columns:6.4em 1fr 1.2em;gap:.65em;align-items:baseline;text-align:left;min-height:40px;width:100%;
+  padding:.5em 0;line-height:1.5;font-variant-numeric:tabular-nums
+}
+#page-scrapbook .scrap-gift-link+.scrap-gift-link {border-top:1px dotted var(--rule)}
+.scrap-gift-link::after {content:"↗";color:var(--berry)}
+.scrap-gift-link small {display:block;font-size:.92em;color:var(--soft)}
+@media(max-width:520px) {
+  #page-scrapbook .scrap-gift-link {grid-template-columns:3.5em 1fr 1em;gap:.54em}
+  .scrap-gift-link time {overflow-wrap:anywhere}
+}
+.scrap-chance-label {
+  display:inline-block;margin-right:.65em;padding:0 .32em;color:var(--berry);border:1px solid;
+  font-size:.76em;line-height:1.25;transform:rotate(-4deg);border-radius:3px;white-space:nowrap
+}
+#page-scrapbook .scrap-chance,#page-scrapbook .scrap-retry {
+  display:block;color:var(--berry);font:400 clamp(18px,1.35vw,23px)/1.5 var(--mio-pen);
+  padding:0 .1em;min-height:36px;border-bottom:1px dashed var(--rule);margin:.35em 0 .65em
+}
+#page-scrapbook .scrap-retry {text-align:left}
 #page-scrapbook .scrap-entry:focus {outline:none}
 .scrap-entry:focus-visible {box-shadow:inset 2px 0 var(--berry);padding-inline-start:.6em}
 .scrap-picker {
@@ -197,6 +258,27 @@
   font-size:1.38em;line-height:1.82;letter-spacing:.04em;
   background:linear-gradient(transparent calc(100% - 1px),var(--rule) 1px) 0 0/100% 1.82em
 }
+.scrap-gift {
+  width:min(94%,23rem);position:relative;margin:1.35em auto .8em;padding:.68em 5.1em .7em 2.65em;
+  background:linear-gradient(107deg,#ece8ce,#f8f4db 56%,#efe6c8);color:#4c5036;
+  box-shadow:1px 3px 6px #55391e2b;transform:rotate(-1.2deg);letter-spacing:.04em;
+  border-radius:1.5em 2px 2px 1.5em;outline:1px solid #8d81445c;outline-offset:-5px
+}
+.scrap-gift::before {
+  content:"";position:absolute;inset:calc(50% - .43em) auto auto .76em;
+  width:.86em;height:.86em;border-radius:50%;background:var(--page);border:2px solid #b59763;box-shadow:inset 1px 2px 2px #64452a48
+}
+.scrap-gift::after {
+  content:"";position:absolute;top:50%;left:-1.1em;width:2.42em;height:5px;
+  transform:rotate(14deg);background:repeating-linear-gradient(-45deg,#9d4845 0 4px,#eedcb4 4px 7px);box-shadow:0 1px 2px #55391e52
+}
+.scrap-gift figcaption {display:flex;flex-wrap:wrap;column-gap:.8em;align-items:baseline;font-size:.93em}
+.scrap-gift time {color:#675941;font-size:15px}
+.scrap-gift strong {font:400 clamp(22px,1.72vw,28px)/1.45 var(--mio-pen);letter-spacing:.08em}
+.scrap-gift span {
+  position:absolute;inset:50% .84em auto auto;transform:translateY(-50%) rotate(-11deg);color:#a14037;
+  padding:.31em .22em;border:3px double;border-radius:4px;font:600 16px/1.2 var(--serif);letter-spacing:.05em
+}
 .scrap-bill {
   position:relative;transform:rotate(-1.6deg);width:min(93%,20em);margin:1.15em auto .8em;
   color:#4c4843;background:linear-gradient(95deg,#faf8ef,#fffef9 46%,#f4f1ea 49%,#fffef9 53%,#fffef9);
@@ -228,9 +310,22 @@
   background:linear-gradient(125deg,#eee6d255,#cfaf791e);box-shadow:0 2px 0 var(--rule);transform:rotate(.65deg)
 }
 .scrap-echo span:first-child {display:block;color:var(--soft);font-size:.86em;letter-spacing:.06em;margin-bottom:.32em}
+.scrap-echo-mio {
+  display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;
+  font:400 1.28em/1.52 var(--mio-pen);color:#823a47;margin:.28em 0 .2em
+}
 .scrap-echo span:last-child {display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
 .scrap-echo::before {content:"";position:absolute;inset:-6px 10% auto auto;width:25%;height:16px;transform:rotate(4deg);
   background:repeating-linear-gradient(45deg,#9da88877 0 5px,#e0ddb870 5px 12px)}
+#page-scrapbook .scrap-echo.scrap-here {
+  margin:.65em 0 .45em .35em;padding:.12em .8em .2em;width:97%;background:none;box-shadow:none;
+  border-left:2px solid var(--rule);transform:none
+}
+.scrap-echo.scrap-here::before {content:none}
+.scrap-here span:first-child {color:var(--berry);margin-bottom:.1em}
+.scrap-entry blockquote:focus {
+  outline:none;border-color:var(--berry);background:linear-gradient(95deg,#efb85330,transparent 96%)
+}
 .scrap-links {display:flex;flex-direction:column;align-items:flex-start;gap:.25em;color:var(--soft)}
 #page-scrapbook .scrap-links button {min-height:36px;text-align:left;font-size:.91em;letter-spacing:.03em;text-wrap:pretty}
 .scrap-blank {
@@ -250,6 +345,8 @@
     border-radius:13px 13px 0 0;box-shadow:none}
   .scrap-picker {font-size:clamp(22px,6.3vw,30px);margin:0;grid-area:1/1}
   .scrap-index header {grid-area:2/1;font-size:15px;gap:1em}
+  .scrap-index:has(.scrap-gifts:not([hidden])) header {grid-column:1/-1}
+  .scrap-index:has(.scrap-gifts:not([hidden])) .scrap-visual {grid-row:1;width:86px}
   #page-scrapbook .scrap-index header button {letter-spacing:0;white-space:nowrap}
   .scrap-marks {padding:1em 1.25em}
   .scrap-ribbons::before {display:none}

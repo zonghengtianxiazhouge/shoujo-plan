@@ -4,6 +4,7 @@ import type { HistoryEntry } from "../core/world.ts";
 import type { StoryState } from "../story/types.ts";
 import type { Thread,Paper } from "../content/town/moments.ts";
 import { experiences,planned,reference,type Arrangement } from "../content/town/experiences.ts";
+import { activityName } from "../content/town/event-language.ts";
 import { canWriteNote, noteWords, sharedNote, type Slip } from "../content/town/notebook.ts";
 import { interactionView } from "../interaction/state.ts";
 import { townStats } from "../content/town/simulation.ts";
@@ -28,13 +29,15 @@ export function* witnessed(story:StoryState,entries:HistoryEntry[],at:number,lin
     if(moment?.line)yield {moment,line:moment.line};
   }
 }
-function decode(engine:SimulationEngine,entries:HistoryEntry[],privateView=false):SceneBeat[]{
+function decode(engine:SimulationEngine,entries:HistoryEntry[],privateView=false,fromMe?:(id:string)=>boolean):SceneBeat[]{
   if(!entries.length)return [];
   const edition=townStats(engine).storyEdition;
   if(!edition)return [];
   const story=storyView(engine),result:SceneBeat[]=[];
   for(const {moment,line} of witnessed(story,entries,engine.nowMs,edition===2)){
-    if(moment.weight<(edition===2?2:1))continue;
+    // A small moment can matter to the player without becoming a public
+    // highlight, or a reason for the character to speak out of turn.
+    if(moment.weight<(edition===2?2:1)&&!(moment.action&&fromMe?.(moment.fact.id)))continue;
     const {fact:f,thread,paper,decision,phase,weight}=moment;
     const slip=privateView?(moment.note?sharedNote(interactionView(engine),moment):planned(story,moment)):undefined;
     result.push({at:f.at,tag:f.tag,thread,line,archive:archiveFactTitle(f,line)!,...(slip?{slip}:{}),
@@ -99,20 +102,40 @@ export function diaryPapers(engine:SimulationEngine,start:number):(Paper|Slip)[]
   return [...keepsakes.values()].sort((a,b)=>a.order-b.order).map(k=>k.paper);
 }
 
+// A live action can point back to the public agreement it belongs to.
+// The start is not a new page and must never be mistaken for the outcome.
+function ongoing(engine:SimulationEngine,a:NonNullable<NonNullable<Observation["town"]>["action"]>,place:string|null){
+  const start=engine.historyBetween(a.started,a.started,facts).find(e=>{
+    const p=e.payload;
+    return e.kind==="note"&&p&&typeof p==="object"&&!Array.isArray(p)&&p.tag==="appointment-started";
+  });
+  if(!start||townStats(engine).storyEdition!==2)return;
+  const story=storyView(engine);
+  for(const f of story.facts){
+    if(f.at!==a.started||f.kind!=="activity"||f.tag!=="appointment-started"||!f.chain||
+      f.place!==place||!f.actors.includes("lead"))continue;
+    const slot=story.active[f.chain]?.slot;
+    if(!slot?.commitment||slot.action!==a.id||slot.stage!=="actual")continue;
+    const row=experiences(story,engine.nowMs).filter(r=>r.line&&r.decision===slot.commitment).at(-1);
+    if(row?.date&&row.date.start===slot.start)return row;
+  }
+}
+
 /** Only a visible crossing can introduce a caption. Pausing, loading a
  * timeline, reopening the HUD or returning from sleep cannot replay the result. */
 export function liveMoments(engine:SimulationEngine) {
   let time=engine.nowMs,revision=engine.historySize;
   let skips=engine.historyBetween(time,time,facts).length;
   let line:SceneBeat|undefined,expires=0;
-  return (view:Observation,visible:boolean,wall:number):LiveLine|undefined=>{
+  let serial:number|undefined,meeting:ReturnType<typeof ongoing>;
+  return (view:Observation,visible:boolean,wall:number,fromMe?:(id:string)=>boolean):LiveLine|undefined=>{
     let next:SceneBeat|undefined;
     const now=view.time;
     if(engine.historySize!==revision){
       const rows=engine.historyBetween(time,now,facts);
       if(visible){
         const recent=rows.slice(skips).filter(row=>now-row.atMs<=20*60000);
-        next=decode(engine,recent,true).sort((a,b)=>(a.weight??1)-(b.weight??1)).at(-1);
+        next=decode(engine,recent,true,fromMe).sort((a,b)=>(a.weight??1)-(b.weight??1)).at(-1);
       }
       skips=rows.filter(row=>row.atMs===now).length;
       revision=engine.historySize;
@@ -122,10 +145,19 @@ export function liveMoments(engine:SimulationEngine) {
     if(next){line=next;expires=wall+12500;}
     const m=view.town,a=m?.action;
     const together=(person:string)=>a?.partners.includes(person)&&m?.present.some(p=>p.id===person);
-    if(m?.id==="lead"&&!m.journey){
-      if(a?.id==="compare-roles"&&together("rina"))return {line:"分工表摊在课桌上。澪和莉奈正一项一项地对。"};
-      if(a?.id==="lunch-seat"&&together("chinatsu"))return {line:"午休的食堂里，千夏坐在澪对面。"};
-      if(a?.id==="shared-reading"&&together("shiori"))return {line:"澪和诗织坐在同一张桌子前，正翻着彼此的读书笔记。"};
+    if(m?.id==="lead"&&a&&!m.journey){
+      if(serial!==a.serial){serial=a.serial;meeting=ongoing(engine,a,m.location);}
+      const point=meeting?{point:meeting.fact.id}:{};
+      if(a.id==="compare-roles"&&together("rina"))return {...point,line:"分工表摊在课桌上。澪和莉奈正一项一项地对。"};
+      if(a.id==="lunch-seat"&&together("chinatsu"))return {...point,line:"午休的食堂里，千夏坐在澪对面。"};
+      if(a.id==="shared-reading"&&together("shiori"))return {...point,line:"澪和诗织坐在同一张桌子前，正翻着彼此的读书笔记。"};
+      if(meeting){
+        if(a.id==="teacher-talk"&&together("teacher"))return {...point,line:"在图书馆，澪正和班主任说起班里分组的事。"};
+        if(a.id==="tutoring"&&together("teacher"))return {...point,line:"澪翻开练习本，正跟着老师过那道题。"};
+        if(a.id==="family-call")return {...point,line:"澪正跟家里通电话，话题转到了伙食费上。"};
+        if(a.id==="make-budget")return {...point,line:"澪在算下周的饭钱。"};
+        if(meeting.retryOf&&!meeting.date?.who&&activityName(a.id))return {...point,line:"这回，澪正"+activityName(a.id)+"。"};
+      }
     }
     if(line&&wall<expires&&now-line.at<35*60000&&
       (!line.slip||!("start" in line.slip)||now<line.slip.start))return {

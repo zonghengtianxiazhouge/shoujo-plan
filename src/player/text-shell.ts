@@ -37,6 +37,7 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
   const bookTab=nav.querySelector<HTMLElement>('[data-page="scrapbook"]')!;
   const talkToggle=el<HTMLButtonElement>("scene-talk-toggle"), hudToggle=el<HTMLButtonElement>("scene-hud-toggle");
   let view=world.observe(),active:Route="observe",chatOpen=false,hudHidden=false;
+  let closing:AbortController|undefined;
   let sheetFocus:HTMLElement|null=null, offeredCue:ObservationCue|undefined;
   let shownCue:string|undefined;
   const album=createAlbum(root,()=>world.ended?()=>{}:world.acquirePresentationHold("story"),refresh);
@@ -52,7 +53,10 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
       reading.reset();conversation.reset();power.reset();scrapbook.reset();
     }refresh();
   });
-  const power=createPowerPanel(world,refresh);root.append(power.node);
+  const power=createPowerPanel(world,refresh,()=>{
+    navigate("scrapbook",true);
+    if(active==="scrapbook")scrapbook.showGifts();
+  });root.append(power.node);
   const pageMap=new Map([...reading.pages,{id:"scrapbook",node:scrapbook.node},{id:"settings",node:settings.node}].map(p=>[p.id,p.node]));
   const scene=pageMap.get("observe")!;
   el("scene-stage").append(scene);
@@ -100,7 +104,10 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
     album.play(item,fromBook,ask);
   }
   still.onclick=()=>{
-    if(illustration&&illustration.point===eventAtHand?.id&&!episode.hidden&&!still.hidden&&active==="observe")play(illustration,false);
+    const item=illustration;
+    if(!item||item.point!==eventAtHand?.id||episode.hidden||still.hidden||active!=="observe")return;
+    if(item.art)play(item,false);
+    else if(item.gift||item.retry||item.opportunityAt!==undefined){navigate("scrapbook",true);scrapbook.openEntry(item.id);}
   };
   function askAbout(point:{id:string;line:string}){
     if(active==="scrapbook"){
@@ -258,6 +265,9 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
     setText(el("hud-action"),shown ?? (privateShot?"浴室门关着":view.people[0].activity));
   }
   function refresh(){
+    // While the desktop flushes its last save, neither a UI pulse nor
+    // an arriving reply should restart the observer we just stopped.
+    if(closing)return;
     if(visibleMode!==world.transparent){visibleMode=world.transparent;reading.modeChanged();}
     view=world.observe();const date=new Date(view.time);
     setText(el("date"),`${date.getUTCMonth()+1}月${date.getUTCDate()}日 周${days[date.getUTCDay()]}`);
@@ -311,9 +321,12 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
     setText(caption,line?.line??"");
     eventAtHand=line?.point?{id:line.point,line:line.line}:undefined;
     ask.hidden=!eventAtHand||conversation.pointing||world.busy;
-    illustration=eventAtHand&&!ask.hidden?world.scrapbook().flatMap(p=>p.items).find(i=>i.point===eventAtHand?.id&&i.art):undefined;
-    still.hidden=!illustration?.art;
+    illustration=eventAtHand&&!ask.hidden?world.scrapbook().flatMap(p=>p.items).find(i=>i.point===eventAtHand?.id&&(i.art||i.gift||i.retry||i.opportunityAt!==undefined)):undefined;
+    still.hidden=!illustration;
     if(illustration?.art)setText(still,playLabel(illustration.art));
+    else if(illustration?.gift)setText(still,"你留下的"+illustration.gift.item+" ↗");
+    else if(illustration?.retry)setText(still,"再试的那次 ↗");
+    else if(illustration?.opportunityAt!==undefined)setText(still,"你留的机会 ↗");
     detail.show(conversation.paper??line?.paper);
     const run=view.town?.action;
     observer?.update(view,!world.catchingUp&&!experience?.active()&&!album.active(),replyAt!==undefined && !!run && run.segmentStart<=replyAt && replyAt<=view.time,line?.peer);
@@ -323,7 +336,6 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
   const pulse=setInterval(()=>{world.tick();refresh();},500),checkpoint=setInterval(()=>world.checkpoint(),5000);
   const onPageHide=()=>{experience?.dismiss();conversation.suspend();observer?.reset();world.suspend();};
   const onDocumentHide=(event:PageTransitionEvent)=>{onPageHide();if(!event.persisted)world.close();};
-  let closing:AbortController|undefined;
   const onPageShow=()=>{if (!closing && !document.hidden) void world.resume().then(refresh);};
   const onVisibility=()=>document.hidden ? onPageHide() : onPageShow();
   document.addEventListener("visibilitychange",onVisibility);

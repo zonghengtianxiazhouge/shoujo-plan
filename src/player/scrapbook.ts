@@ -1,15 +1,20 @@
 import type { SimulationEngine } from "../core/engine.ts";
+import { COMMIT } from "../divine/protocol.ts";
 import { DAY_MS } from "../core/clock.ts";
 import { interactionView, WORK } from "../interaction/state.ts";
+import type { Turn } from "../interaction/types.ts";
 import { storyView } from "../story/runtime.ts";
 import { townStats } from "../content/town/simulation.ts";
 import { labelFor, placeName } from "../content/town/event-language.ts";
 import { factById } from "../content/town/event-flow.ts";
+import { actualStart } from "../content/town/appointment-question.ts";
+import { shortTime } from "../content/town/retry-time.ts";
 import { counterSlip, recentPayments, type CounterSlip } from "../content/town/counter-slip.ts";
-import { reference, type Arrangement, type Experience } from "../content/town/experiences.ts";
+import { planned, reference, type Arrangement, type Experience } from "../content/town/experiences.ts";
 import { noteWords, sharedNote, type Slip } from "../content/town/notebook.ts";
 import type { Paper } from "../content/town/moments.ts";
 import { witnessed } from "./town-moments.ts";
+import { keepsakes, opportunities, type Keepsake, type Parcel, type Opportunity, type Retry } from "./scrapbook-gifts.ts";
 
 // A player's book, never a timeline export or material for a model. Only
 // completed, explicitly linked conversations belong alongside an event.
@@ -18,16 +23,16 @@ export type Recollection = {
 };
 export type Illustration = "after-school"|"in-class"|"book-bought"|"book-wait"|"mystery"|"retake"|"lunch"|"library"|"checkout";
 export type Clipping = {
-  id:string; at:number; title:string; line:string; site?:string; place?:string;
+  id:string; at:number; began?:number; title:string; line:string; site?:string; place?:string;
   paper?:Paper|Arrangement; note?:Slip; art?:Illustration;
-  revisit?:"mio"|"player"; purchase?:CounterSlip;
+  revisit?:"mio"|"player"; purchase?:CounterSlip; gift?:Keepsake; opportunityAt?:number; retry?:true;
   previousPurchase?:{at:number;paid:number;leaf:string;id:string};
-  past?:{leaf:string; id?:string; at:number; text:string; speaker:"你"|"当时"};
+  past?:{leaf:string; id?:string; at:number; text:string; speaker:"你"|"当时"; exchange?:number; leadIn?:string};
   conversations:Recollection[]; point?:string; quiet:boolean;
 };
 export type Ribbon={
   origin:string; id:string; at:number; words:string; memo?:string; report?:true;
-  kind:"有了下文"|"约了时间"|"等回音"|"那天说好";
+  kind:"有了下文"|"约了时间"|"等回音"|"那天说好"|"没能成行"|"中途停了"|"没约成";
   next?:{leaf:string;id:string;at:number;title:string};
 };
 type Destination={leaf:string;id:string};
@@ -37,7 +42,10 @@ export type Leaf = {
   // Only real receipts connect separate pages. A shared topic is an
   // index entry, not evidence that one occasion led to the next.
   before:Destination[]; after:Destination[];
+  // Like the bookmark, this live index can change after the paper was written.
+  agenda?:Record<string,"later"|"now">;
   ribbons?:Ribbon[];
+  retries?:{origin:string;next:NonNullable<Ribbon["next"]>}[];
 };
 const subjects:Record<string,string>={
   sheet:"班里的分组",lunch:"澪和千夏",money:"生活费",book:"推理小说",
@@ -87,7 +95,7 @@ function heading(r:Experience,line:string){
   return line.replace(/[。！]$/,"");
 }
 const dayOf=(at:number)=>new Date(at).toISOString().slice(0,10);
-const facts=new Set(["story.fact"]);
+const facts=new Set(["story.fact",COMMIT]);
 // Illustrate the observed act, never the topic, intention, time slot or
 // current location. An unillustrated receipt still gets an ordinary page.
 function illustration(r:Experience,item:Clipping,previous:(id:string)=>Clipping|undefined):Illustration|undefined{
@@ -118,7 +126,7 @@ export function bookmark(book:Leaf[]){
   let best=-Infinity,pick:Leaf|undefined;
   for(const leaf of book)for(const item of leaf.items){
     const age=(end-item.at)/DAY_MS;
-    const value=(item.quiet?0:item.note?.myLine||item.art?5:item.conversations.length||item.past?.speaker==="你"?4:
+    const value=(item.quiet?0:item.note?.myLine||item.art?5:item.gift||item.opportunityAt!==undefined||item.conversations.length||item.past?.speaker==="你"?4:
       item.note||item.paper?3:2)-age*4;
     if(value>=best){pick=leaf;best=value;}
   }
@@ -134,12 +142,17 @@ function join(from:Placed|undefined,to:Placed){
   add(from.leaf.after,to);add(to.leaf.before,from);
 }
 export function scrapbook(engine:SimulationEngine):Leaf[]{
+  return collect(engine,[],[]);
+}
+// The player's own gifts sit in a separate pocket. They never stand in
+// for a witnessed experience, even on a day when she hasn't used one.
+function collect(engine:SimulationEngine,parcels:Parcel[],offers:Opportunity[]):Leaf[]{
   const edition=townStats(engine).storyEdition;
   if(!edition)return [];
   const linked=edition===2,story=storyView(engine),state=interactionView(engine);
-  const pages=new Map<string,Leaf>(),byFact=new Map<string,Placed>(),slots=new Map<string,Placed>();
+  const pages=new Map<string,Leaf>(),byFact=new Map<string,Placed>(),slots=new Map<string,Placed&{moment:Experience}>();
   const followUps=new Map<string,Placed[]>();
-  const progress=new Map<string,{next:NonNullable<Ribbon["next"]>;scheduled:boolean}>();
+  const progress=new Map<string,{next:NonNullable<Ribbon["next"]>;kind:Ribbon["kind"]}>();
   function page(subject:string,at:number){
     const day=dayOf(at),key=day+"/"+subject;
     let leaf=pages.get(key);
@@ -148,12 +161,53 @@ export function scrapbook(engine:SimulationEngine):Leaf[]{
   }
   const entries=engine.historyBetween(state.since,engine.nowMs,facts);
   const history=engine.historyBetween.bind(engine);
+  const fromMe=linked?keepsakes(history,entries,engine.nowMs,parcels):undefined;
+  const offered=linked&&entries.some(e=>e.id===COMMIT)?opportunities(engine,story,offers):undefined;
+  const completed=new Map<string,Parcel|Opportunity>();
+  const missed=new Map<string,Opportunity>(),retries=new Map<string,Retry>();
   const lastReceipt=new Map<string,Experience>();
   for(const {moment:r,line} of witnessed(story,entries,engine.nowMs,linked)){
     const f=r.fact,leaf=page(subjectOf(r),f.at);
     const item:Clipping={id:f.id,at:f.at,title:heading(r,line),line,conversations:[],quiet:linked&&r.weight<2};
     const here={leaf,item};
     if(linked)item.point=f.id;
+    const gift=fromMe?.(r);
+    const chance=offered?.(r),retry=r.retryOf&&missed.get(r.retryOf);
+    const step={leaf:leaf.key,id:item.id,at:item.at,title:item.line};
+    if(r.retryOf&&byFact.has(r.retryOf))item.retry=true;
+    if(gift||chance||retry){
+      item.quiet=false;
+      if(chance){item.opportunityAt=chance.at;chance.steps.push(step);}
+      if(retry&&r.fromPlayer){
+        let attempt=retries.get(r.fromPlayer);
+        if(!attempt){
+          const t=r.planTurn&&state.turns[r.planTurn];
+          if(t&&t.input&&t.reply?.takeIdea&&t.receipt?.scene?.idea==="again"&&reference(t)===r.retryOf&&
+            t.reply.at===factById(story,r.fromPlayer)?.at){
+            attempt={at:t.at,words:t.input,steps:[]};
+            (retry.retries??=[]).push(attempt);
+            retries.set(r.fromPlayer,attempt);
+          }
+        }
+        attempt?.steps.push(step);
+      }
+      const source=chance||retry;
+      if(source&&(r.phase==="missed"||r.phase==="stopped"))missed.set(item.id,source);
+      if(gift){
+        item.gift={at:gift.at,item:gift.item};gift.uses.push(step);
+        completed.set(item.id,gift);
+      }else if(source&&r.phase==="done")completed.set(item.id,source);
+    }else if(completed.size&&r.earlier){
+      // A later lesson she practised on her own is not another lesson
+      // the player gave her. Only follow an explicit link one step out.
+      const sources=new Set<Parcel|Opportunity>();
+      for(const id of r.earlier){
+        const source=completed.get(id);
+        if(source)sources.add(source);
+      }
+      const [only]=sources;
+      if(only&&sources.size===1)(only.later??=[]).push(step);
+    }
     const slip=linked&&counterSlip(history,r);
     if(slip&&r.action){
       item.purchase=slip;
@@ -177,17 +231,26 @@ export function scrapbook(engine:SimulationEngine):Leaf[]{
       const note=sharedNote(state,r,r.note);
       if(note)item.note=note;
     }
-    if(r.decision){join(slots.get(r.decision),here);slots.set(r.decision,here);}
+    const decision=r.decision??r.endOf;
+    if(linked&&decision&&r.phase==="done"){
+      const last=slots.get(decision);
+      const start=last&&actualStart(story,last.moment,r,f.at,history);
+      if(start!==undefined&&start<f.at)item.began=start;
+    }
+    if(r.decision){join(slots.get(r.decision),here);slots.set(r.decision,{...here,moment:r});}
     for(const id of r.earlier??[]){
       const source=byFact.get(id);
       if(!source)continue;
       join(source,here);
       if(source.leaf!==leaf)item.past={leaf:source.leaf.key,id,at:source.item.at,text:source.item.line,speaker:"当时"};
     }
-    for(const plan of [r.fromPlayer,r.promised,r.note?.id]){
+    for(const plan of [r.fromPlayer,r.promised,r.note?.id,r.unfulfilled]){
       if(!plan)continue;
-      progress.set(plan,{next:{leaf:leaf.key,id:f.id,at:f.at,title:item.title},
-        scheduled:r.phase==="agreed"||r.phase==="changed"});
+      const again=plan===r.fromPlayer&&r.retryOf;
+      const kind=again&&r.phase==="passed"?"没约成":
+        plan===r.unfulfilled||again&&(r.phase==="missed"||r.phase==="stopped")?(r.phase==="stopped"?"中途停了":"没能成行"):
+        r.phase==="agreed"||r.phase==="changed"?"约了时间":"有了下文";
+      progress.set(plan,{next:{leaf:leaf.key,id:f.id,at:f.at,title:item.title},kind});
     }
     // The invitation can live on a later conversation slip. Resolve it
     // once that slip exists and the corresponding plan is verified.
@@ -200,6 +263,16 @@ export function scrapbook(engine:SimulationEngine):Leaf[]{
     if(art)item.art=art;
     leaf.items.push(item);
     byFact.set(f.id,here);
+  }
+  // Index only the latest public slip for a still-live commitment. A
+  // calendar entry is not a promise to the player, nor proof of attendance.
+  if(linked&&!engine.ended)for(const [decision,{leaf,item,moment:r}] of slots){
+    if(!r.date||typeof item.paper!=="object")continue;
+    if(planned(story,r)){(leaf.agenda??={})[item.id]="later";continue;}
+    const chain=factById(story,decision)?.chain;
+    const slot=chain&&story.active[chain]?.slot;
+    if(slot&&slot.stage==="actual"&&slot.commitment===decision&&slot.start===r.date.start&&
+      !slot.done.includes("lead")&&actualStart(story,r,r,engine.nowMs,history)!==undefined)(leaf.agenda??={})[item.id]="now";
   }
   // A memo is a new sheet at the time of writing. Completing it next
   // week must never fill in that first blank, even when revisiting a save.
@@ -219,7 +292,10 @@ export function scrapbook(engine:SimulationEngine):Leaf[]{
     memos.set(t.id,item);
   }
   const revisits=new Map<string,Clipping>();
+  let previous:Turn|undefined;
   for(const t of Object.values(state.turns)){
+    const prior=previous;
+    if(t.actor==="lead"&&t.reply)previous=t;
     const ref=reference(t),source=ref&&byFact.get(ref);
     if(!source||t.actor!=="lead"||!t.reply||t.reply.at>engine.nowMs||t.at<source.item.at)continue;
     const at=t.reply.at,leaf=page(source.leaf.subject,at);
@@ -243,17 +319,27 @@ export function scrapbook(engine:SimulationEngine):Leaf[]{
     item.conversations.push({at,question:t.input,reply:t.reply.text});
     const plan=accepted.get(t.id);
     if(plan&&t.input){
+      // “那四点四十呢？” only makes sense beside the preceding answer.
+      // Preserve the two actual voices, even when other turns share the minute.
+      const leadIn=shortTime(t.input)&&prior?.reply&&prior.input&&reference(prior)===ref&&
+        prior.reply.at<=t.at&&t.at-prior.reply.at<=30*60000&&!prior.reply.takeIdea?prior.reply.text:undefined;
       for(const result of followUps.get(plan)??[]){
-        if(result.leaf===leaf||result.item.at<at)continue;
+        if(result.item===item||result.item.at<at)continue;
+        // No second copy on the slip just made, or over an existing
+        // keepsake. A later outcome can sit further down this very page.
+        if(result.leaf===leaf&&(result.item.at===at||result.item.past||result.item.note))continue;
         join({leaf,item},result);
-        result.item.past={leaf:leaf.key,id:item.id,at:t.at,text:t.input,speaker:"你"};
+        result.item.past={leaf:leaf.key,id:item.id,at:t.at,text:t.input,speaker:"你",
+          exchange:item.conversations.length-1,...(leadIn?{leadIn}:{})};
       }
       const step=progress.get(plan),memo=memos.get(t.id)?.note?.yourWords;
       const ribbon:Ribbon={origin:source.item.id,id:item.id,at,words:t.input,
-        kind:step?step.scheduled?"约了时间":"有了下文":memo||t.receipt?.scene?.idea==="follow"?"等回音":"那天说好"};
+        kind:step?.kind??(memo||t.receipt?.scene?.idea==="follow"?"等回音":"那天说好")};
       if(step)ribbon.next=step.next;
       if(memo)ribbon.memo=memo;
       if(t.receipt?.scene?.idea==="follow")ribbon.report=true;
+      if(t.receipt?.scene?.idea==="again"&&step)
+        (source.leaf.retries??=[]).push({origin:source.item.id,next:step.next});
       (leaf.ribbons??=[]).push(ribbon);
     }
   }
@@ -275,15 +361,27 @@ export function promises(book:Leaf[]){
   return [...picks.values()].sort((a,b)=>(b.ribbon.next?.at??b.ribbon.at)-(a.ribbon.next?.at??a.ribbon.at));
 }
 
+export function appointments(book:Leaf[]){
+  return book.flatMap(leaf=>leaf.items.flatMap(item=>{
+    const appointment=leaf.agenda?.[item.id];
+    return appointment&&typeof item.paper==="object"?[{leaf,item:{...item,appointment},date:item.paper}]:[];
+  })).sort((a,b)=>a.date.start-b.date.start);
+}
+
 // A reader belongs to one loaded engine. No cache lookup by fact number,
 // which a different game or another save branch can legitimately reuse.
 export function scrapbookReader(engine:SimulationEngine){
-  let size=-1,book:Leaf[]=[];
-  return ()=>{
+  let size=-1,book:Leaf[]=[],parcels:Parcel[]=[],offers:Opportunity[]=[];
+  function read(){
     const delta=engine.historySize-size;
     if(!delta)return book;
-    if(size===-1||delta>64||engine.historyTail(delta).some(e=>e.id==="story.fact"||e.id===WORK))book=scrapbook(engine);
+    if(size===-1||delta>64||engine.historyTail(delta).some(e=>e.id==="story.fact"||e.id===WORK||e.id===COMMIT)){
+      parcels=[];offers=[];book=collect(engine,parcels,offers);
+    }
     size=engine.historySize;
     return book;
-  };
+  }
+  read.parcels=()=>{read();return parcels;};
+  read.opportunities=()=>{read();return offers;};
+  return read;
 }

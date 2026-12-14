@@ -66,7 +66,7 @@ export function wrongDay(w:string,at:number,then:number){
   const target=askedDay(w,at);
   return target!==undefined&&day(then)!==target;
 }
-const idsFor=(w:string)=>{
+export const idsFor=(w:string)=>{
   const direct=namedActivities(w);
   const match=specific.find(([cue])=>cue.test(w))??cues.find(([cue])=>cue.test(w));
   let ids=direct.length?direct:match?.[1];
@@ -78,6 +78,12 @@ const idsFor=(w:string)=>{
   }
   return ids;
 };
+// Pointing at a previous plan does not turn a different named activity
+// into permission to repeat it. Use the same vocabulary as a question.
+export function namesOtherActivity(action:string,words:string){
+  const ids=idsFor(words);
+  return !!ids&&!ids.includes(action);
+}
 type Window={ids:string[];on?:number;through:number;skip:number;place?:string;pin?:string};
 type Question=Window&{after?:Window;maybePlan?:boolean};
 const locations:[RegExp,string][]=[

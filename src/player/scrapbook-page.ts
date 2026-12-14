@@ -1,5 +1,5 @@
 import type { PlayerRuntime } from "./runtime.ts";
-import { bookmark, promises, type Clipping, type Leaf } from "./scrapbook.ts";
+import { appointments, bookmark, promises, type Clipping, type Leaf } from "./scrapbook.ts";
 import { conversationSticker, playLabel, print } from "./album.ts";
 import { dateLabel, dayLabel, element, pageSection, timeLabel } from "./reading-elements.ts";
 import { paperDetail } from "./episode-paper.ts";
@@ -16,11 +16,17 @@ const compact=(day:string)=>day.slice(5).replace("-",".");
 const fullDate=(day:string)=>day.slice(0,4)+"年"+dateLabel(day);
 const weekday=(day:string)=>"星期"+"日一二三四五六"[new Date(day+"T00:00:00Z").getUTCDay()];
 const important=(l:Leaf)=>l.items.some(i=>!i.quiet);
+function span(item:Clipping){
+  const {began,at}=item;
+  if(began===undefined)return timeLabel(at);
+  const prefix=dayLabel(began)===dayLabel(at)?"":dayLabel(began)+" ";
+  return prefix+timeLabel(began)+" – "+timeLabel(at);
+}
 function featured(l:Leaf){
   const pick=(fn:(i:Clipping)=>boolean)=>l.items.filter(fn).at(-1);
   // A revisit carries the actual conversation, not a narrator line. It
   // still deserves the cover ahead of a quiet errand on that same day.
-  return pick(i=>!!i.art)??pick(i=>!!i.note?.myLine)??pick(i=>!!i.paper&&typeof i.paper==="string")
+  return pick(i=>!!i.art)??pick(i=>!!i.note?.myLine)??pick(i=>!!i.paper&&typeof i.paper==="string")??pick(i=>!!i.gift||i.opportunityAt!==undefined)
     ??pick(i=>!i.quiet&&!!(i.line||i.revisit))??pick(i=>!!i.line)??l.items.at(-1)!;
 }
 
@@ -50,9 +56,17 @@ export function createScrapbook(world:PlayerRuntime,play:(item:Clipping)=>void,a
   const openMarks=button("说好的事",()=>marks.showPopover(),"scrap-ribbons");
   openMarks.setAttribute("aria-haspopup","true");openMarks.setAttribute("aria-controls",marks.id);
   marks.ontoggle=()=>openMarks.setAttribute("aria-expanded",String(marks.matches(":popover-open")));
-  const cap=element("header");
-  cap.append(element("h3","","说好的事"),button("收起",()=>marks.hidePopover()));
-  marks.append(cap,choices);index.append(subject,day,openMarks);
+  const cap=element("header"),marksTitle=element("h3"),calendar=element("section","scrap-dates");
+  cap.append(marksTitle,button("收起",()=>marks.hidePopover()));
+  const pocket=element("section","scrap-marks scrap-pocket"),gifts=element("div");
+  pocket.id="scrap-gifts";pocket.popover="auto";pocket.setAttribute("aria-label","留给澪的");
+  const openGifts=button("留给澪的",()=>showGifts(),"scrap-gifts");
+  openGifts.setAttribute("aria-haspopup","true");openGifts.setAttribute("aria-controls",pocket.id);
+  pocket.ontoggle=()=>openGifts.setAttribute("aria-expanded",String(pocket.matches(":popover-open")));
+  const head=element("header");
+  head.append(element("h3","","留给澪的"),button("收起",()=>pocket.hidePopover()));
+  pocket.append(head,gifts);
+  marks.append(cap,calendar,choices);index.append(subject,day,openMarks,openGifts);
   picker.append(group);
   left.append(index,picker,visual,list,quick);
   const binding=element("div","scrap-binding");
@@ -64,7 +78,7 @@ export function createScrapbook(world:PlayerRuntime,play:(item:Clipping)=>void,a
   const count=element("span");
   count.setAttribute("aria-live","polite");
   heading.append(title,stamp);footer.append(prev,count,next);right.append(heading,body,footer);
-  spread.append(left,binding,right);node.append(spread,marks);
+  spread.append(left,binding,right);node.append(spread,marks,pocket);
   const blank=element("section","scrap-blank");
   blank.innerHTML=icon("memory");
   blank.append(element("h2","","我的手账"),element("p","","等澪遇到点什么，就从这里记起。"));
@@ -75,6 +89,22 @@ export function createScrapbook(world:PlayerRuntime,play:(item:Clipping)=>void,a
   function choose(leaf?:Leaf,point=""){
     if(!leaf)return;
     key=leaf.key;target=point;draw(true);
+  }
+  function turnBack(past:NonNullable<Clipping["past"]>){
+    const leaf=byKey.get(past.leaf);
+    if(!leaf)return;
+    choose(leaf,past.id);
+    if(past.exchange===undefined)return;
+    // The first exchange of a revisit is already unfolded. Index both
+    // kinds in reading order, not by a timestamp several replies can share.
+    const entry=body.children[leaf.items.findIndex(i=>i.id===past.id)];
+    const pair=entry?.querySelectorAll<HTMLElement>(".scrap-voice, .scrap-talk > blockquote")[past.exchange];
+    if(!pair)return;
+    const history=pair.closest("details");
+    if(history)history.open=true;
+    pair.tabIndex=-1;
+    pair.focus({preventScroll:true});
+    pair.scrollIntoView({block:"center"});
   }
   function switchTo(view:View){
     if(view===mode)return;
@@ -108,8 +138,39 @@ export function createScrapbook(world:PlayerRuntime,play:(item:Clipping)=>void,a
   quick.onchange=()=>choose(byKey.get(quick.value));
 
   function indexMarks(){
-    const items=promises(book??[]);
-    openMarks.hidden=!items.length;
+    const items=promises(book??[]),dates=appointments(book??[]);
+    openMarks.hidden=!items.length&&!dates.length;
+    const name=items.length?"说好的事":"澪的安排";
+    marks.setAttribute("aria-label",name);
+    openMarks.textContent=marksTitle.textContent=name;
+    calendar.hidden=!dates.length;
+    calendar.replaceChildren();
+    if(dates.length&&items.length)calendar.append(element("h4","","澪的安排"));
+    for(const {leaf,item,date} of dates){
+      const row=element("article"),now=item.appointment==="now";
+      const day=new Date(date.start).toISOString().slice(0,10);
+      const label=date.who?"和"+date.who+date.what.replace(/^一起/,""):date.what;
+      const entry=button("",()=>{marks.hidePopover();choose(leaf,item.id);},"scrap-date");
+      const clock=element("span","scrap-date-clock");
+      clock.append(element("span","",dayLabel(date.start)+"　"+weekday(day)));
+      if(date.was){
+        const before=element("s","",timeLabel(date.was));
+        before.setAttribute("aria-label","原先 "+dayLabel(date.was)+" "+timeLabel(date.was)+"，改到");
+        clock.append(before);
+      }
+      clock.append(element("time","",timeLabel(date.start)));
+      const action=element("span","scrap-date-action");
+      action.append(element("strong","",label),element("span","",date.where+"　↗"));
+      entry.append(clock,action);row.append(entry);
+      if(now&&item.point){
+        const point={id:item.point,line:timeLabel(date.start)+"　"+label};
+        const visit=button("",()=>{marks.hidePopover();ask(point);},"scrap-date-now");
+        visit.append(element("span","","这会儿"),element("span","",hasDraft()?"接着写":"问问她"));
+        row.append(visit);
+      }
+      calendar.append(row);
+    }
+    if(dates.length&&items.length)calendar.append(element("h4","","我留下的话"));
     choices.replaceChildren(...items.map(({leaf,ribbon:r})=>{
       const dest=r.next,heading=element("span","scrap-mark-head");
       heading.append(element("time","",dayLabel(r.at)),element("strong","",leaf.subject),element("em","",r.kind));
@@ -129,6 +190,65 @@ export function createScrapbook(world:PlayerRuntime,play:(item:Clipping)=>void,a
         dayLabel(dest.at)+"　"+dest.title+"　↗":"翻到那一页　↗"));
       return link;
     }));
+  }
+
+  // A gift can be looked up immediately. A wish first gets a place
+  // here when a decision is visible, not on submission of a private plan.
+  const pocketLinks=new Map<string,HTMLButtonElement>();
+  function indexGifts(){
+    const papers=[
+      ...world.parcels().map(({at,item,quantity,uses,later})=>({at,title:item+(quantity>1?" × "+quantity:""),steps:uses,later,retries:undefined,offer:false})),
+      ...world.opportunities().map(o=>({...o,offer:true})),
+    ];
+    const updated=(p:typeof papers[number])=>Math.max(p.steps.at(-1)?.at??p.at,
+      p.retries?.at(-1)?.steps.at(-1)?.at??p.at,p.later?.at(-1)?.at??p.at);
+    papers.reverse().sort((a,b)=>updated(b)-updated(a));
+    openGifts.hidden=!papers.length;
+    pocketLinks.clear();
+    const date=(at:number)=>new Date(at).toISOString().slice(0,10).replaceAll("-",".");
+    gifts.replaceChildren(...papers.map(({title,at,steps,retries,later,offer})=>{
+      const slip=element("section","scrap-parcel"),top=element("div");
+      const stamp=date(at)+"　"+timeLabel(at);
+      const name=element("strong","",title);
+      if(offer)name.prepend(element("span","scrap-chance-label","机会"));
+      top.append(name,element("time","",stamp));
+      slip.append(top);
+      const short=(time:number)=>date(time).slice(0,4)===stamp.slice(0,4)?dayLabel(time):date(time);
+      const linkTo=(step:typeof steps[number])=>{
+        const link=button("",()=>{pocket.hidePopover();choose(byKey.get(step.leaf),step.id);},"scrap-gift-link");
+        const day=date(step.at),when=day.slice(0,4)===stamp.slice(0,4)?day.slice(5):day;
+        const time=element("time","",when+" "+timeLabel(step.at));
+        const paper=byKey.get(step.leaf)?.items.find(i=>i.id===step.id)?.paper;
+        const body=element("span","",step.title);
+        if(paper&&typeof paper!=="string"){
+          // The moment she set time aside and the time she chose are
+          // different. Only quote the slip that existed on that page.
+          const what=paper.was!==undefined?"改到 ":paper.who?"约在 ":"留了时间　";
+          body.textContent=what+short(paper.start)+" "+timeLabel(paper.start);
+          body.append(element("small","",paper.where+(paper.who?" · "+paper.who:"")));
+        }
+        link.append(time,body);
+        pocketLinks.set(step.id,link);
+        return link;
+      };
+      slip.append(...steps.map(linkTo));
+      for(const attempt of retries??[]){
+        slip.append(element("p","scrap-retry-words",short(attempt.at)+"　我说：「"+attempt.words+"」"),
+          ...attempt.steps.map(linkTo));
+      }
+      if(later)slip.append(element("p","scrap-postscript","后来"),...later.map(linkTo));
+      return slip;
+    }));
+    if(papers.length&&!papers.some(p=>p.steps.length))gifts.append(element("p","","有了下文，再记在这里。"));
+  }
+  function showGifts(point?:string){
+    if(openGifts.hidden)return;
+    pocket.showPopover();pocket.scrollTop=0;
+    if(point)pocketLinks.get(point)?.focus();
+  }
+  function openEntry(id:string){
+    const leaf=book?.find(l=>l.items.some(i=>i.id===id));
+    if(leaf)choose(leaf,id);
   }
 
   function photo(l:Leaf,item:Clipping){
@@ -161,11 +281,25 @@ export function createScrapbook(world:PlayerRuntime,play:(item:Clipping)=>void,a
     const when=element("div","scrap-when");
     if(!single){
       if(item.id===target)entry.setAttribute("aria-current","true");
-      when.append(element("time","",timeLabel(item.at)));
+      when.append(element("time","",span(item)));
       if(item.place&&!item.purchase)when.append(element("span","",item.place));
       entry.append(when);
     }
     if(item.line)entry.append(element("p","scrap-line",item.line));
+    if(item.opportunityAt!==undefined){
+      const when=compact(new Date(item.opportunityAt).toISOString().slice(0,10))+" "+timeLabel(item.opportunityAt);
+      entry.append(button(when+"　我留的机会　↗",()=>showGifts(item.id),"scrap-chance"));
+    }
+    const retry=current?.retries?.find(r=>r.origin===item.id)?.next;
+    if(retry)entry.append(button("再试的那次　"+dayLabel(retry.at)+" · "+retry.title+"　↗",
+      ()=>choose(byKey.get(retry.leaf),retry.id),"scrap-retry"));
+    if(item.gift){
+      const {at,item:name}=item.gift,tag=element("figure","scrap-gift");
+      const label=element("figcaption","","我留给澪的");
+      label.append(element("time","",compact(new Date(at).toISOString().slice(0,10))+"　"+timeLabel(at)));
+      tag.append(label,element("strong","",name),element("span","","用上了"));
+      entry.append(tag);
+    }
     if(item.purchase){
       const {shop,item:name,paid}=item.purchase;
       const bill=element("figure","scrap-bill"),head=element("figcaption","",shop);
@@ -196,9 +330,13 @@ export function createScrapbook(world:PlayerRuntime,play:(item:Clipping)=>void,a
     }
     const past=item.past;
     if(past&&!leadIn&&!item.note&&!(item.previousPurchase&&past.speaker==="当时"&&past.id===item.previousPurchase.id)){
-      const back=button("",()=>choose(byKey.get(past.leaf),past.id),"scrap-echo");
-      back.append(element("span","",dayLabel(past.at)+(past.speaker==="你"?"　你那天说":"　翻到那天")+"　↖"),
-        element("span","",past.text));
+      const samePage=past.leaf===current?.key;
+      const back=button("",()=>turnBack(past),samePage?"scrap-echo scrap-here":"scrap-echo");
+      const caption=past.leadIn?"商量时间":samePage?"你说":past.speaker==="你"?"你那天说":"翻到那天";
+      const when=samePage?timeLabel(past.at):dayLabel(past.at);
+      back.append(element("span","",when+"　"+caption+"　↖"));
+      if(past.leadIn)back.append(element("span","scrap-echo-mio","澪　"+past.leadIn));
+      back.append(element("span","",(past.leadIn?"你　":"")+past.text));
       entry.append(back);
     }
     const end=element("div","scrap-entry-foot");
@@ -256,7 +394,7 @@ export function createScrapbook(world:PlayerRuntime,play:(item:Clipping)=>void,a
     }));
     title.textContent=byDay?leaf.subject:dateLabel(leaf.day);
     const single=leaf.items.length===1;
-    stamp.textContent=weekday(leaf.day)+(single?"　·　"+timeLabel(leaf.items[0]!.at):"");
+    stamp.textContent=weekday(leaf.day)+(single?"　·　"+span(leaf.items[0]!):"");
     count.textContent=(position+1)+"　/　"+sequence.length;
     prev.disabled=position===0;next.disabled=position===sequence.length-1;
     const id=JSON.stringify([leaf,world.ended,hasDraft(),target]);
@@ -278,7 +416,8 @@ export function createScrapbook(world:PlayerRuntime,play:(item:Clipping)=>void,a
     const related=(destinations:Leaf["before"],prefix:string)=>{
       for(const dest of destinations){
         const other=byKey.get(dest.leaf),item=other?.items.find(i=>i.id===dest.id);
-        if(!other||!item||leaf.items.some(i=>!i.note&&i.past?.id===dest.id||i.previousPurchase?.id===dest.id))continue;
+        if(!other||!item||leaf.retries?.some(r=>r.next.id===dest.id)||
+          leaf.items.some(i=>!i.note&&i.past?.id===dest.id||i.previousPurchase?.id===dest.id))continue;
         const when=dateLabel(other.day)+(other.items.length>1?" "+timeLabel(item.at):"");
         links.append(button(prefix+"　"+when+" · "+item.title,()=>choose(other,dest.id)));
       }
@@ -317,16 +456,22 @@ export function createScrapbook(world:PlayerRuntime,play:(item:Clipping)=>void,a
     if(next!==book){
       book=next;
       blank.hidden=!!book.length;spread.hidden=!book.length;
-      indexBook();indexMarks();draw();
+      indexBook();indexMarks();indexGifts();draw();
     }else if(current&&signature!==JSON.stringify([current,world.ended,hasDraft(),target]))draw();
     for(const b of body.querySelectorAll<HTMLButtonElement>(".scrap-ask"))b.disabled=world.busy||world.catchingUp;
+    for(const b of calendar.querySelectorAll<HTMLButtonElement>(".scrap-date-now")){
+      b.disabled=world.busy||world.catchingUp;
+      const label=hasDraft()?"接着写":"问问她";
+      if(b.lastElementChild!.textContent!==label)b.lastElementChild!.textContent=label;
+    }
   }
   function reset(){
     if(marks.matches(":popover-open"))marks.hidePopover();
+    if(pocket.matches(":popover-open"))pocket.hidePopover();
     current=book=undefined;mode="subject";key=signature=target="";sequence=[];
-    indexed.clear();byKey.clear();
-    for(const el of [choices,list,visual,quick,group,title,stamp,count,body])el.replaceChildren();
+    indexed.clear();byKey.clear();pocketLinks.clear();
+    for(const el of [calendar,choices,gifts,list,visual,quick,group,title,stamp,count,body])el.replaceChildren();
     spread.hidden=blank.hidden=true;
   }
-  return {node,refresh,reset};
+  return {node,refresh,reset,showGifts,openEntry};
 }

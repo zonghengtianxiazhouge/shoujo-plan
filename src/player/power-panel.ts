@@ -22,7 +22,7 @@ const entry = (key:string,title:string,glyph:Icon,content:string) => `
     <div class="power-controls" id="${key}-controls" hidden>${content}</div>
   </section>`;
 
-export function createPowerPanel(world:PlayerRuntime,redraw:()=>void) {
+export function createPowerPanel(world:PlayerRuntime,redraw:()=>void,showGifts?:()=>void) {
   const node=element("dialog","power-dialog");node.id="panel";node.setAttribute("aria-labelledby","power-title");
   node.innerHTML=`<header class="power-heading"><div><h2 id="power-title">权能</h2><p id="holdings" class="muted" hidden></p></div>
     <button type="button" id="dismiss" class="icon-button" aria-label="关闭权能">${icon("close")}</button></header>
@@ -37,7 +37,8 @@ export function createPowerPanel(world:PlayerRuntime,redraw:()=>void) {
       <details id="gift-custom"><summary>选择物品或金额</summary>
         <form id="gift-form" class="power-fields"><label>赠予内容<select id="gift-key" required></select></label>
         <label><span id="gift-unit">数量</span><input id="gift-quantity" aria-describedby="gift-hint" type="number" min="1" step="1" inputmode="numeric" value="1" required></label>
-        <p id="gift-hint" class="muted" hidden></p><button type="submit" class="ui-button" id="give-selected">赠予澪</button></form></details>`)}
+        <p id="gift-hint" class="muted" hidden></p><button type="submit" class="ui-button" id="give-selected">赠予澪</button></form></details>
+      <button type="button" id="gift-pocket" hidden>翻开手账 · 留给澪的　↗</button>`)}
     ${entry("passage","通行","place",`
       <form id="passage-form" class="power-fields"><label>公共地点<select id="passage-place" required></select></label>
       <label>通行状态<select id="passage-action"><option value="open">临时开放</option><option value="close">临时关闭</option></select></label>
@@ -46,7 +47,8 @@ export function createPowerPanel(world:PlayerRuntime,redraw:()=>void) {
     ${entry("oracle","神谕","speech",`
       <div class="wish-section"><form id="wish-form"><label for="wish-text">你希望发生什么？</label>
       <textarea id="wish-text" rows="2" maxlength="2048" required placeholder="写下你的愿望…" autocomplete="off"></textarea>
-      <button type="submit" class="ui-button ui-primary">降下神谕</button></form><p id="wish-outcome" class="muted"></p></div>`)}
+      <button type="submit" class="ui-button ui-primary">降下神谕</button></form><p id="wish-outcome" class="muted"></p></div>
+      <button type="button" id="chance-pocket" hidden>翻开手账 · 留给澪的　↗</button>`)}
     </div><p id="panel-note" class="inline-notice" role="status" aria-atomic="true"></p>`;
   const el=<T extends HTMLElement=HTMLElement>(id:string)=>node.querySelector<T>("#"+id)!;
   const btn=(id:string)=>el<HTMLButtonElement>(id);
@@ -92,6 +94,7 @@ export function createPowerPanel(world:PlayerRuntime,redraw:()=>void) {
   btn("call-clear").onclick=()=>weather("clear");
   btn("release-rain").onclick=()=>weather("release");
   btn("give-coins").onclick=()=>give("cny",60);
+  btn("gift-pocket").onclick=btn("chance-pocket").onclick=()=>{node.close();showGifts?.();};
   el<HTMLFormElement>("gift-form").onsubmit=e=>{e.preventDefault();give(giftKey.value,qty.valueAsNumber);};
   el<HTMLFormElement>("passage-form").onsubmit=e=>{
     e.preventDefault();const game=world.game;
@@ -120,6 +123,8 @@ export function createPowerPanel(world:PlayerRuntime,redraw:()=>void) {
     const money=options?.gifts.find(g=>g.id==="cny");
     const quick=btn("give-coins");quick.disabled=busy||!p.grantCoins||(modern&&(money?.max??0)<60);
     el("gift-custom").hidden=!modern;
+    el("gift-pocket").hidden=!showGifts||!modern||!p.grantCoins||!world.parcels().length;
+    el("chance-pocket").hidden=!showGifts||!modern||!oracle||!world.opportunities().length;
     const gifts=options?.gifts??[];syncChoices(giftKey,gifts);
     const item=gifts.find(g=>g.id===giftKey.value),isMoney=item?.id==="cny";
     setText(el("gift-unit"),isMoney?"金额（元）":"数量");

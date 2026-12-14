@@ -7,6 +7,8 @@ import { bindMioSession } from "../src/app/mio-session.ts";
 import { readManualSave,writeManualSave } from "../src/storage/schemas.ts";
 import { at,latestTurn,moment,playUntil,suggestion,town } from "../tests/fixtures/lived-stories.ts";
 import { diaryPapers,publicBeats } from "../src/player/town-moments.ts";
+import { promises,scrapbookReader } from "../src/player/scrapbook.ts";
+import { mioPlayer } from "../src/player/mio.ts";
 import { bookmarkPages } from "../tests/fixtures/bookmark.ts";
 import { aftertalkFixture } from "../tests/fixtures/aftertalk.ts";
 
@@ -133,6 +135,20 @@ async function save(e:SimulationEngine,name:string) {
   await until(at(10,7,20));
   assert.ok(moment(e,"happening-later-read"));
   await save(e,"14 想不想和诗织换笔记");
+  {
+    const friday=town.restore(e.snapshot()),chat=bindMioSession(friday,town);
+    await chat.say("要不周五上午九点约诗织交换读书笔记吧。");
+    assert.equal(latestTurn(friday).reply?.takeIdea,false);
+    assert.ok(!moment(friday,"episode-exchange"));
+    await save(friday,"41 那就换个时间");
+    await chat.say("那下午四点四十呢？");
+    assert.ok(moment(friday,"episode-exchange"));
+    await chat.say("你们约的几点？");
+    await chat.advance(at(11,17,5)-friday.nowMs);
+    assert.equal(moment(friday,"shared-notes")?.at,at(11,17,2));
+    await save(friday,"42 她们各挑了一段");
+    chat.close();
+  }
   await s.say("要不约诗织交换一下读书笔记吧。");
   assert.equal(latestTurn(e).receipt?.scene?.idea,"exchange");
   await s.say("你们约的几点？");
@@ -191,6 +207,32 @@ for(const [seed,name] of [[19,"28 想和家里说说吗"],[20261206,"29 同一�
       await offer("teacher");
       await save(e,name);
       await offer("family");
+      if(seed===20261206){
+        // Branch from the two real offers. Only her own decisions give
+        // us something we can point to and ask to hear about.
+        const branch=town.restore(e.snapshot()),p=mioPlayer(branch,town),read=scrapbookReader(branch);
+        await p.advance(60000);
+        const point=(what:string)=>read.opportunities().find(o=>o.title===what)!.steps[0]!.id;
+        await p.say("电话打完告诉我一声。",point("给家里打电话"));
+        await p.say("等你和班主任聊完了再告诉我。",point("去找班主任谈分组"));
+        await p.advance(at(12,19,37)-branch.nowMs);
+        assert.deepEqual(promises(read()).map(m=>m.ribbon.kind),["等回音","等回音"]);
+        await save(branch,"37 等她打完电话");
+        await p.advance(at(15,18)-branch.nowMs);
+        assert.deepEqual(promises(read()).map(m=>m.ribbon.kind),["没能成行","有了下文"]);
+        await save(branch,"38 说好的两件事");
+        const missed=promises(read()).find(m=>m.ribbon.kind==="没能成行")!.ribbon.next!.id;
+        await p.say("周四16:20再去找班主任谈谈吧。",missed);
+        await p.advance(at(17,16,14)-branch.nowMs);
+        const later=()=>read.opportunities().find(o=>o.title.includes("班主任"))!.retries![0]!.steps;
+        assert.equal(later().length,1);
+        await save(branch,"39 这回约在四点二十");
+        await p.advance(at(17,17,20)-branch.nowMs);
+        assert.equal(later().at(-1)!.at,at(17,16,44));
+        assert.ok(moment(branch,"teacher-listened"));
+        await save(branch,"40 再后来呢");
+        p.close();
+      }
     }
     if(day===7){
       if(seed===20261206){assert.ok(moment(e,"family-help"));break;}
@@ -210,4 +252,23 @@ for(const [seed,name] of [[19,"28 想和家里说说吗"],[20261206,"29 同一�
     if(day===27)await save(e,"32 元旦那天读的书");
   }
   s.close();
+}
+
+// A free choice, plus three points just before an actual use. The item
+// arrives via the same player control as a manual gift, never a purchase.
+{
+  const e=town.start(20261206,true),s=bindMioSession(e,town);
+  await s.advance(at(12,12,20)-e.nowMs);s.close();
+  await save(e,"33 周六中午（送什么由你）");
+  for(const [key,time,name] of [
+    ["movie-ticket",at(12,15,12),"34 电影还没散场"],
+    ["coffee",at(12,14,18),"35 刚才没喝完的那杯"],
+    ["raw-fresh",at(14,14,1),"36 厨房里又忙起来了"],
+  ] as const){
+    const game=town.restore(e.snapshot()),player=mioPlayer(game,town);
+    assert.ok(player.performPower({kind:"gift",key,quantity:1}).accepted);
+    await player.advance(time-game.nowMs);
+    await save(game,name);
+    player.close();
+  }
 }

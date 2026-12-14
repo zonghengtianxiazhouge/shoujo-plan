@@ -9,7 +9,7 @@ import { quotedNote } from "./notebook.ts";
 import type { Thread } from "./moments.ts";
 import { asksPuzzle, isBookmark, nextPage } from "./bookmark.ts";
 import { namesResult } from "./return-word.ts";
-import { askForReceipt, paymentQuestion, purchaseFor } from "./payment.ts";
+import { askForReceipt, paymentQuery, purchaseFor } from "./payment.ts";
 
 // A meal is not the same as an invitation to sit together. A quiet repeat
 // can be in her ordinary action memories without a second story event.
@@ -105,6 +105,30 @@ export function recallingWords(words:string){
 export const guessed=(line:string)=>/我猜|电池|电源|门铃|停电|按铃|可能|估计|没准|说不定|兴许|会不会|也许|我押|我觉得/.test(line)&&
   !/你猜|先猜|猜猜|猜呢|猜对|谜底|答案|告诉我|怎么还会|谁按的|提醒我|记得吗|便签|纸条/.test(line);
 export function continuation(rows:Experience[],from:Experience,words:string){
+  if(from.retryOf||from.phase==="missed"||from.phase==="stopped"){
+    // An agreed retry has its own decision and its own possible failure.
+    // Keep a question about the original promise on the original attempt.
+    if(askingBack(words)||recallingWords(words))return from;
+    if(!/后来|之后呢|然后呢/.test(words)&&/当时|那时候|原来|最初|第一次|头一回|一开始|上回为|上次为/.test(words)){
+      let first=from;
+      for(let i=rows.length-1;i>=0&&first.retryOf;i--)if(rows[i]!.fact.id===first.retryOf)first=rows[i]!;
+      return first;
+    }
+    if(aboutNow(words)||/再约|重约|重新约|再去.{0,10}[了吗没]|谈上|聊上/.test(words)){
+      let attempt=from;
+      for(const row of rows){
+        if(row.retryOf===attempt.fact.id||attempt!==from&&row.decision===attempt.decision)attempt=row;
+      }
+      if(attempt!==from)return attempt;
+    }
+  }
+  // On an unfinished entry, “喝完了吗” follows its own resumption, not
+  // the newest drink in town. “当时” and “停下” still mean the earlier page.
+  if(from.phase==="stopped"&&from.action&&(namesResult(words)||/用上|用掉|散场/.test(words))&&
+    !/当时|那时候|停下|打断|中断/.test(words)){
+    const later=rows.find(r=>r.phase==="later"&&r.action===from.action&&r.earlier?.includes(from.fact.id));
+    if(later)return later;
+  }
   if(from.thread==="book"&&(aboutNow(words)||nextPage(words))&&!recallingWords(words)&&
     !/当时|那时候|那时|原来|当初|一开始|那天|以前|几点|时候买/.test(words)){
     let page=from;
@@ -169,14 +193,14 @@ export function focus(rows:Experience[],state:InteractionState,t:Turn) {
     return;
   }
   if(recallingWords(words))return referent(rows,words,referenceId,t.at)??rows.find(r=>r.fact.id===referenceId);
-  const payment=paymentQuestion(t,previous);
+  const inquiry=paymentQuery(t,previous,state),payment=inquiry?.words;
   if(payment&&askingBack(words)){
     const reports=rows.filter(r=>r.waiting||r.promised);
     const id=reports.length===1?reports[0]!.fact.id:referenceId;
     const due=purchaseFor(reports,payment,t.at,id);
     if(due)return due;
   }
-  if(payment)return purchaseFor(rows,payment,t.at,referenceId);
+  if(inquiry)return purchaseFor(rows,inquiry.words,t.at,inquiry.source?reference(inquiry.source):referenceId,false,inquiry.items);
   if(askForReceipt(words))return purchaseFor(rows,words,t.at,referenceId);
   const activity=activityQuestion(t,state,previous);
   if(activity)return activitySource(rows,activity);
@@ -214,7 +238,7 @@ export function focus(rows:Experience[],state:InteractionState,t:Turn) {
   // An explicit reminder survives a longer absence than a pronoun. A
   // promise to report back is different from a proposal to go and do it.
   if(askingBack(words)){
-    const reports=rows.filter(r=>r.promised||r.waiting);
+    const reports=rows.filter(r=>r.promised||r.waiting||r.unfulfilled);
     const named=referent(reports,words,undefined,t.at);
     if(named)return named;
     const active=reports.find(r=>r.fact.id===referenceId||referenceId&&r.earlier?.includes(referenceId));
@@ -229,7 +253,8 @@ export function focus(rows:Experience[],state:InteractionState,t:Turn) {
   }
   const found=referent(rows,words,referenceId,t.at);
   if(found)return continuation(rows,found,words);
-  if((shortReply(words)||askingTime(words)||askingPlace(words)||namesResult(words))&&!mealQuestion(words)){
+  if((shortReply(words)||askingTime(words)||askingPlace(words)||namesResult(words)||
+    prior?.retryOf&&/当时|原来|最初|第一次|头一回|上回|上次/.test(words))&&!mealQuestion(words)){
     if(prior)return continuation(rows,prior,words);
     // Her new report can arrive days after the last question. From that
     // scene, before either has spoken again, "这回…" can mean this one.
@@ -284,6 +309,8 @@ function referent(rows:Experience[],words:string,previous:string|undefined,at:nu
   if(/生活费|伙食费?|开支|省钱|手头|饭钱|记账|账本|预算|给家里|食材|买菜|做饭|煮饭|便当|做顿|做一顿/.test(words))return recent("money");
   if(/复习|功课|补习|补课|落下的课|成绩|作业本|[那这]道?题|习题|练习册|补笔记|笔记.{0,3}补|答疑|去问老师|课本/.test(words))return recent("study");
   if(/交换.{0,2}笔记|诗织|读书笔记/.test(words))return recent("friends");
+  if(/班主任/.test(words)&&!/莉奈|千夏|诗织|停课|通知|核对名单/.test(words))
+    return rows.filter(r=>r.action==="teacher-talk").at(-1)??recent("sheet");
   if(/速写|画画|画了|画的|画完|画一会|画几笔|素描/.test(words))return recent("life:sketch");
   if(/听.{0,4}歌|耳机|音乐|听歌/.test(words))return recent("life:listen-music");
   if(/雨声|听雨/.test(words))return recent("life:listen-rain");

@@ -17,8 +17,8 @@ import { finished, reported } from "./return-word.ts";
 export type Experience={
   fact:NarrativeFact; thread:Thread; own:string; weight:number; label:string;
   line?:string; paper?:Paper; action?:string; phase?:Phase; decision?:string; date?:Arrangement; goal?:Aim;
-  earlier?:string[];
-  fromPlayer?:string; planTurn?:string; promised?:string; waiting?:string; missing?:string; note?:NarrativeFact; pendingNote?:NarrativeFact; usedNote?:Experience;
+  earlier?:string[]; retryOf?:string; endOf?:string;
+  fromPlayer?:string; planTurn?:string; promised?:string; waiting?:string; unfulfilled?:string; missing?:string; note?:NarrativeFact; pendingNote?:NarrativeFact; usedNote?:Experience;
 };
 export type Arrangement={start:number;was?:number;who?:string;where:string;what:string};
 // Use the time agreed then, not today's current/final slot. A correction
@@ -130,7 +130,10 @@ function experience(s:StoryState,f:NarrativeFact,o:Observation,linked:boolean):E
       const reason=Array.isArray(reasons)&&reasons[0];
       const key=typeof reason==="string"&&/^lead:needs-item:([a-z-]+)$/.exec(reason)?.[1];
       const item=key&&missingFor(action,key);
-      if(item&&key){
+      if(reason==="travel:lead"){
+        result.own="我没来得及赶过去，没能"+labelFor(action)+"。";
+        result.line="澪原本要"+labelFor(action)+"，没来得及赶过去。";
+      }else if(item&&key){
         result.missing=key;
         result.own="我手边没有"+item+"，没能"+labelFor(action)+"。";
         result.line="澪没能按原来的打算"+labelFor(action)+"。";
@@ -160,10 +163,13 @@ function experience(s:StoryState,f:NarrativeFact,o:Observation,linked:boolean):E
   }
   if(!own)return;
   const thread=m?.thread??topics.get(label)??`story:${label}`;
-  if(label==="shared-notes"&&f.actors.includes("shiori")&&f.actors.includes("lead"))
+  if(label==="shared-notes"&&f.actors.includes("shiori")&&f.actors.includes("lead")){
+    const where=f.kind==="objective"&&f.place&&placeName(f.place);
+    const who=where?"我在"+where+"和诗织见了面，":"我和诗织";
     return {fact:f,thread:"friends",label,action:"shared-reading",weight:7,
-      own:"我和诗织换了读书笔记。我们各自挑了觉得有意思的地方，给对方看。",
+      own:who+"换了读书笔记。我们各自挑了觉得有意思的地方，给对方看。",
       line:"澪和诗织把各自的读书笔记换了过来。"};
+  }
   const line=m?.line??asText(visible,label);
   const weight=f.kind==="history"?0:emphasis[f.tag]??(m||line?5:Math.min(6,f.importance+1));
   const action=asText(successActions,f.tag);
@@ -198,7 +204,7 @@ function connectMeetings(s:StoryState,rows:Experience[],seen:Map<string,Experien
       const end=factById(s,c.id);
       if(!end?.chain||!["blocked","timeout","done","decline"].includes(end.kind))continue;
       const start=end.causes.find(a=>slots.has(a.id)&&factById(s,a.id)?.chain===end.chain);
-      if(start){decision=start.id;break;}
+      if(start){decision=start.id;row.endOf=decision;break;}
     }
     if(!decision)continue;
     const prior=slots.get(decision);
@@ -255,7 +261,8 @@ export function experiences(s:StoryState,at:number,linked=true):Experience[]{
       const exchange=fact.causes.map(c=>index.get(c.id)).find(a=>a?.label==="shared-notes"&&
         a.fact.at===fact.at&&a.fact.actors.includes("shiori"));
       if(exchange){
-        exchange.own="我和诗织已经换过两回笔记啦。下次分组，我想先问问她。";
+        const where=exchange.fact.kind==="objective"&&exchange.fact.place&&placeName(exchange.fact.place);
+        exchange.own=(where?"这回又在"+where+"见到了诗织。":"")+"我和诗织已经换过两回笔记啦。下次分组，我想先问问她。";
         exchange.line="这是第二回了。澪和诗织又把两本读书笔记并排放在了一起。";
         exchange.weight=9;
         continue;
@@ -308,14 +315,23 @@ export function experiences(s:StoryState,at:number,linked=true):Experience[]{
     const prior=index.get(f.causes[0]?.id??"");
     if(!prior)continue;
     if(f.tag==="episode-follow"||f.tag==="episode-memo"){
-      const next=rows.find(r=>r.fact.order>f.order&&develops(prior,r,s)&&reported(data(f)?.until,prior,r));
+      const until=data(f)?.until;
+      // "When you're done" follows this appointment through changes of
+      // time. A missed meeting closes the bookmark without sending news
+      // that it happened, or borrowing a different meeting next week.
+      const appointment=until==="finish"&&prior.decision&&(prior.phase==="agreed"||prior.phase==="changed");
+      const next=rows.find(r=>r.fact.order>f.order&&(appointment?r.decision===prior.decision:develops(prior,r,s))&&reported(until,prior,r));
       if(next){
         connect(next,prior);
         if(f.tag==="episode-follow")next.promised=f.id;
         else next.note=f;
         next.weight+=6;
       }else if(f.tag==="episode-memo")prior.pendingNote=f;
-      else prior.waiting=f.id;
+      else if(appointment){
+        const current=rows.filter(r=>r.decision===prior.decision).at(-1)!;
+        if(current.phase==="missed"||current.phase==="stopped")current.unfulfilled=f.id;
+        else current.waiting=f.id;
+      }else prior.waiting=f.id;
       continue;
     }
     for(const r of rows){
@@ -331,7 +347,15 @@ export function experiences(s:StoryState,at:number,linked=true):Experience[]{
   for(const r of rows){
     // Saying "take a break" during a study conversation links the two
     // pages. Resting is not, by itself, an answer to a promise about study.
-    if(r.fromPlayer)connect(r,index.get(factById(s,r.fromPlayer)?.causes[0]?.id??""));
+    if(r.fromPlayer){
+      const plan=factById(s,r.fromPlayer),prior=index.get(plan?.causes[0]?.id??"");
+      connect(r,prior);
+      // A retry makes a new appointment. Don't mistake a revision of the
+      // first one (or a later, unrelated outing) for a second attempt.
+      if(plan?.tag==="episode-again"&&prior&&r.decision&&r.action===prior.action&&
+        (prior.phase==="missed"||prior.phase==="stopped")&&factById(s,r.decision)?.chain==="episode-"+plan.id)
+        r.retryOf=prior.fact.id;
+    }
     // Only this lesson's next exercise can pick up the annotated page.
     if(r.label!=="study-retried"||r.note)continue;
     const earlier=r.fact.causes.map(c=>index.get(c.id)).find(a=>a?.label==="study-help"&&a.note);
@@ -354,6 +378,7 @@ export function nextConversation(rows:Experience[],state:InteractionState,at:num
   const repeated=new Set(rows.filter(r=>recent.has(r.fact.id)).map(r=>r.label));
   let best=0,pick:Experience|undefined;
   for(const r of rows){
+    if(r.unfulfilled&&!r.promised&&!r.note)continue;
     if(known.has(r.fact.id)||!r.weight||r.fact.kind==="history"||repeated.has(r.label)&&!r.promised&&!r.fromPlayer&&!r.note)continue;
     if(!r.note&&!r.promised&&rows.some(n=>n.fact.order>r.fact.order&&(r.decision?n.decision===r.decision:
       n.thread===r.thread&&n.weight>1&&n.phase!=="tried"&&n.fact.tag!=="campus-incident")))continue;
