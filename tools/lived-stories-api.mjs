@@ -15,6 +15,8 @@ import { aftertalkFixture } from "../tests/fixtures/aftertalk.ts";
 import { storyView } from "../src/story/runtime.ts";
 import { beforeIdle, firstVersionHistory, latest, voiceFixture, sightQuestion } from "../tests/fixtures/voice-line.ts";
 import { attempts, voiceView } from "../src/interaction/voice-book.ts";
+import { journeyFromScratch } from "./voice-journey.mjs";
+import { aWeekLater, lifeSamples, oneThing } from "../tests/fixtures/voice-life.ts";
 
 // The first pair is live and sequential per model. The last two use identical,
 // fully offline histories across models, differing only from the guess onward.
@@ -36,6 +38,24 @@ const conversationCases=[
   ["tease-right","right",banter],["tease-wrong","wrong",banter],
 ];
 const sent=new Map();
+
+// Within a group, each model continues its own previous save. Separate
+// groups share only the same synthetic offline lead-in.
+const lifeCases=[
+  ["arrive","tomorrow",null],["here","tomorrow","来了来了，我刚差点没赶上。"],
+  ["yesterday","tomorrow","你还记得昨晚咱俩猜拳谁赢了吗？"],
+  ["taste","tomorrow","诶，你还记得我最喜欢什么吗？"],
+  ["change","tomorrow","其实我最近更喜欢布丁。"],
+  ["treat","tomorrow","那下次给我留哪个？"],
+  ["signal","tomorrow","对了，咱俩的暗号你没忘吧？"],
+  ["pick","play","我出剪刀。"],
+  ["pencil","drawing",null],["page","paper",null],
+  ["dry","promise","你听。"],["wet","witnessed","你听。"],
+  ["who","witnessed","那你现在信我是神明了吗？"],
+  ["tell","together",oneThing],
+  ["week","together","我跟你说过的那只小狗叫什么来着？"],
+  ["birthday","together","你还记得我生日是哪天吗？"],
+];
 
 const models=[
   {model:"gpt-6.2-sol",effort:"medium"},
@@ -200,7 +220,8 @@ async function trial(frozen,[id,scene,words,tag,group="conversation",advance],ro
     const start=performance.now();
     if(!key)return townInteractionMock.respond(r);
     const config={...providerPresets.openai,effort:route.effort};
-    const {body,url:target}=providerPayload(config,route.model,r.system,r.prompt,r.settings.maxOutput,r.history);
+    const {body,url:target}=providerPayload(config,route.model,r.system,r.prompt,r.settings.maxOutput,r.history,r.voiceFit?.prefix);
+    if(r.voiceFit)call.window=r.voiceFit;
     assert.equal(target.href,"https://api.openai.com/v1/responses");
     assert.equal(body.model,route.model);
     assert.equal(body.reasoning.effort,route.effort);
@@ -211,7 +232,7 @@ async function trial(frozen,[id,scene,words,tag,group="conversation",advance],ro
       assert.equal(new URL(url).href,target.href);
       if(voice){
         const count=sent.get(route.model)??0;
-        assert.ok(count<(story?20:8)&&!call.sent,"Voice request cap or duplicate request");
+        assert.ok(count<(journey?48:story?20:life?lifeCases.length*2:8)&&!call.sent,"Voice request cap or duplicate request");
         sent.set(route.model,count+1);call.sent=true;
       }
       const res=await fetch(url,init).catch(err=>{
@@ -234,7 +255,7 @@ async function trial(frozen,[id,scene,words,tag,group="conversation",advance],ro
     try{
       settle=reserve(body);
       const result=await providerCompletion(config,route.model,
-        key,r.system,r.prompt,r.settings.maxOutput,r.signal,transport,r.history);
+        key,r.system,r.prompt,r.settings.maxOutput,r.signal,transport,r.history,undefined,r.voiceFit?.prefix);
       call.raw=result.text;
       return result;
     }catch(err){
@@ -268,7 +289,8 @@ async function trial(frozen,[id,scene,words,tag,group="conversation",advance],ro
     if(voice){
       const frame=turn.encounter&&voiceView(town.options.voiceBook,state,turn,state.jobs["v-"+turn.id].created);
       Object.assign(row,{silent:!!turn.silence,mode:turn.reply?.mode??turn.silence?.mode??null,
-        reaction:turn.reaction??null,notes:frame?.selected.map(e=>e.id),basis:frame?.prompt.lastTest});
+        reaction:turn.reaction??null,notes:frame?.selected.map(e=>e.id),basis:frame?.prompt.lastTest,
+        memory:frame?.prompt.life?.recall.map(e=>[e.kind,e.from]),occasion:frame?.prompt.life?.occasion});
     }
     if(sequential){
       const action=scene==="reading"?"shared-reading":"teacher-talk";
@@ -284,19 +306,26 @@ async function trial(frozen,[id,scene,words,tag,group="conversation",advance],ro
 const paid=process.argv.includes("--live");
 const conversation=process.argv.includes("--voice-conversation"),story=process.argv.includes("--voice-story");
 const introduce=process.argv.includes("--introduce");
-const voice=conversation||story||process.argv.includes("--voice");
+const life=process.argv.includes("--voice-life");
+const journey=process.argv.includes("--voice-journey");
+const voice=journey||conversation||story||life||process.argv.includes("--voice");
 const sequential=process.argv.includes("--appointments");
 const followups=process.argv.includes("--aftertalk");
 assert.ok(!sequential||!followups);
 const only=process.argv.slice(2).filter(arg=>!arg.startsWith("--"));
 const quiet=voice&&only.some(id=>quietCases.some(c=>c[0]===id));
-const suite=conversation?conversationCases:quiet?quietCases:voice?voiceCases:sequential?appointments:followups?aftertalk:cases;
+const suite=life?lifeCases:conversation?conversationCases:quiet?quietCases:voice?voiceCases:sequential?appointments:followups?aftertalk:cases;
 const choice=sequential?1:0;
 assert.ok(only.every(id=>suite.some(c=>c[choice]===id)),"Unknown encounter");
-assert.ok(process.argv.slice(2).every(arg=>!arg.startsWith("--")||["--live","--sol","--astra","--aftertalk","--appointments","--voice","--voice-conversation","--voice-story","--introduce"].includes(arg)));
+assert.ok(process.argv.slice(2).every(arg=>!arg.startsWith("--")||["--live","--sol","--astra","--aftertalk","--appointments","--voice","--voice-conversation","--voice-story","--introduce","--voice-life","--voice-journey"].includes(arg)));
 assert.ok(!introduce||story);
-assert.ok([conversation,story,process.argv.includes("--voice")].filter(Boolean).length<=1);
-if(story)assert.equal(only.length,0);
+assert.ok([conversation,story,journey,life,process.argv.includes("--voice")].filter(Boolean).length<=1);
+if(life&&only.length)for(const id of only){
+  const row=lifeCases.find(c=>c[0]===id);
+  assert.ok(lifeCases.slice(0,lifeCases.indexOf(row)).filter(c=>c[1]===row[1]).every(c=>only.includes(c[0])),
+    "Choose the earlier turns too, to keep the conversation continuous.");
+}
+if(story||journey)assert.equal(only.length,0);
 if(voice)assert.ok(!followups&&!sequential&&(!only.includes("claim-sight")||only.includes("first-call")));
 if(paid&&(followups||sequential))assert.ok(only.length,"Name the episodes to run");
 assert.ok(!(process.argv.includes("--sol")&&process.argv.includes("--astra")));
@@ -361,7 +390,9 @@ async function conversationFromScratch(route){
 }
 
 const fixtures=new Map(),continuations=new Map(),offline={model:"offline",effort:"none"};
-if(story)for(const route of paid?selected:[offline])await conversationFromScratch(route);
+if(life)for(const [id,snapshot] of Object.entries(await lifeSamples()))fixtures.set(id,snapshot);
+if(journey)for(const route of paid?selected:[offline])await journeyFromScratch(play,route);
+else if(story)for(const route of paid?selected:[offline])await conversationFromScratch(route);
 else for(const [index,c] of suite.entries()){
   if(only.length&&!only.includes(c[choice]))continue;
   if(!fixtures.has(c[1]))fixtures.set(c[1],quiet&&c[1]==="idle"?(await beforeIdle()).snapshot():
@@ -370,7 +401,9 @@ else for(const [index,c] of suite.entries()){
   // Alternate request order. In a sequence never borrow the other route's answer.
   for(const route of paid?(index%2?[...selected].reverse():selected):[offline]){
     const track=c[1]+":"+route.model;
-    const {snapshot}=await play(continuations.get(track)??fixtures.get(c[1]),c,route);
+    const start=continuations.get(track)??fixtures.get(c[1]);
+    const {row,snapshot}=await play(life&&c[0]==="week"?await aWeekLater(start):start,c,route);
+    if(life)assert.ok(row.steps.every(step=>step==="done"),"Stop at first undelivered expression");
     if(sequential||voice)continuations.set(track,snapshot);
   }
 }
