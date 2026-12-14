@@ -29,7 +29,7 @@ export type Clipping = {
 };
 export type Ribbon={
   origin:string; id:string; at:number; words:string; memo?:string; report?:true;
-  kind:"有了下文"|"约了时间"|"等回音"|"那天说好";
+  kind:"有了下文"|"约了时间"|"等回音"|"那天说好"|"没能成行"|"中途停了";
   next?:{leaf:string;id:string;at:number;title:string};
 };
 type Destination={leaf:string;id:string};
@@ -146,7 +146,7 @@ function collect(engine:SimulationEngine,parcels:Parcel[],offers:Opportunity[]):
   const linked=edition===2,story=storyView(engine),state=interactionView(engine);
   const pages=new Map<string,Leaf>(),byFact=new Map<string,Placed>(),slots=new Map<string,Placed>();
   const followUps=new Map<string,Placed[]>();
-  const progress=new Map<string,{next:NonNullable<Ribbon["next"]>;scheduled:boolean}>();
+  const progress=new Map<string,{next:NonNullable<Ribbon["next"]>;kind:Ribbon["kind"]}>();
   function page(subject:string,at:number){
     const day=dayOf(at),key=day+"/"+subject;
     let leaf=pages.get(key);
@@ -215,10 +215,11 @@ function collect(engine:SimulationEngine,parcels:Parcel[],offers:Opportunity[]):
       join(source,here);
       if(source.leaf!==leaf)item.past={leaf:source.leaf.key,id,at:source.item.at,text:source.item.line,speaker:"当时"};
     }
-    for(const plan of [r.fromPlayer,r.promised,r.note?.id]){
+    for(const plan of [r.fromPlayer,r.promised,r.note?.id,r.unfulfilled]){
       if(!plan)continue;
-      progress.set(plan,{next:{leaf:leaf.key,id:f.id,at:f.at,title:item.title},
-        scheduled:r.phase==="agreed"||r.phase==="changed"});
+      const kind=plan===r.unfulfilled?(r.phase==="stopped"?"中途停了":"没能成行"):
+        r.phase==="agreed"||r.phase==="changed"?"约了时间":"有了下文";
+      progress.set(plan,{next:{leaf:leaf.key,id:f.id,at:f.at,title:item.title},kind});
     }
     // The invitation can live on a later conversation slip. Resolve it
     // once that slip exists and the corresponding plan is verified.
@@ -281,7 +282,7 @@ function collect(engine:SimulationEngine,parcels:Parcel[],offers:Opportunity[]):
       }
       const step=progress.get(plan),memo=memos.get(t.id)?.note?.yourWords;
       const ribbon:Ribbon={origin:source.item.id,id:item.id,at,words:t.input,
-        kind:step?step.scheduled?"约了时间":"有了下文":memo||t.receipt?.scene?.idea==="follow"?"等回音":"那天说好"};
+        kind:step?.kind??(memo||t.receipt?.scene?.idea==="follow"?"等回音":"那天说好")};
       if(step)ribbon.next=step.next;
       if(memo)ribbon.memo=memo;
       if(t.receipt?.scene?.idea==="follow")ribbon.report=true;

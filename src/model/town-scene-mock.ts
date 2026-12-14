@@ -16,7 +16,7 @@ const attempts:[string,RegExp,string][]=[
   ["memo",/便签|纸条|页边|便笺|小纸片/,"好。我先抄这一句，下面空一行……等有下文了，我来接着写。"],
   ["reserve",/(留|预留).{0,12}(饭钱|伙食|吃饭|生活费)|(饭钱|伙食|吃饭|生活费).{0,8}(留|搁着|放一边)/,
     "嗯。午饭加上晚饭的材料，一周先留 "+weekEnvelope+" 元。剩下的才拿来花。"],
-  ["follow",/(有了?|下[次回]|下一[次回]|之后|以后|再|等|回头|到时候|后来|进展|结果|读到|看到|翻到|找到|知道|完).{0,22}(告诉我|跟我说|和我说|让我知道|说给我听|跟我讲|和我讲|跟我聊|报个信|来找我)/,
+  ["follow",/(有了?|下[次回]|下一[次回]|之后|以后|再|等|回头|到时候|后来|进展|结果|读到|看到|翻到|找到|知道|完|结束|挂断).{0,22}(告诉我|跟我说|和我说|让我知道|说给我听|跟我讲|和我讲|跟我聊|报个信|来找我)/,
     "好。等有了下文我来找你。没成也说。"],
   ["again",/再试(一试|一次|试|下)|改天再|再找.{0,4}时间|另找.{0,4}时间|换个时间|再来一[遍次]|再约一次|重新(来|约|试)/,
     "那我换个时间再试试。这次先看看排不排得开。"],
@@ -45,6 +45,15 @@ const attempts:[string,RegExp,string][]=[
   ["bookmark",/(夹|放|做|留|插|加|折|标).{0,6}(书签|便签|纸条|记号|一页)|标.{0,4}(读到|那一?页)|把.{0,8}(那页|读到的).{0,6}(记|标|夹)/,
     "好呀，等我读到喜欢的地方，就夹张纸条。下次你来猜。"],
 ];
+const whenFinished:Record<string,string>={
+  "画画":"好。等我画完这张，就来叫你。",
+  "给家里打电话":"嗯，等我打完电话就跟你说。",
+  "去找班主任谈分组":"好呀。跟班主任谈完，我再来找你。",
+  "去找老师补课":"好。补完课我就告诉你。",
+  "一起聊聊那次疏远":"嗯。等我们聊完，我再来找你。",
+  "一起交换读书笔记":"好呀。等我们换完笔记就跟你说。",
+  "理一理下周的饭钱":"嗯，算完了我就来找你。",
+};
 const result=(obj:object)=>({text:JSON.stringify(obj)});
 // Quote only short, complete turns in the final speaker packet, after the
 // provider budget cut. Never promote a guess (or a quoted request) to fact.
@@ -110,7 +119,7 @@ export function localSceneVoice(data:ModelInput["data"]){
     const accepted=proposal.receipt?"嗯，下回我再买的时候，记着看一眼小票，回来告诉你。":proposal.until?{
       answer:"嗯，等我读到谜底就叫你。……不准催我翻到最后哦。",
       clue:"好呀。等我再找到一条线索，就拿来给你看。",
-      finish:activity==="画画"?"好。等我画完这张，就来叫你。":"好。等我做完了，再来跟你说。",
+      finish:whenFinished[activity??""]??"好。等我做完了，再来跟你说。",
       use:/吃完/.test(input)?"嗯，等我吃完就跟你说。":/喝完/.test(input)?"好，我喝完再跟你说。":"嗯。等用上了我再来跟你说一声。",
     }[proposal.until]:attempts.find(a=>a[0]===proposal.key)![2];
     return result({say:takeIdea?accepted:"等一下。怎么就替我定好了？",refs:[],takeIdea});
@@ -230,7 +239,12 @@ export function localSceneVoice(data:ModelInput["data"]){
     return speaks("你猜我拿什么盖住解法的？就你那张「"+paper.yourWords+"」。我自己算了一遍，找到卡住的地方了。");
   if(paper?.myLine&&(cameToTalk||/便签|便笺|纸条|续|写的|写了|补了|留的/.test(input)))
     return speaks("你写的是「"+paper.yourWords+"」。我在下面添了句：「"+paper.myLine+"」");
-  if(stillWaiting&&/后来|下文|结果|进展|消息|怎么样|变化|答应我|回音|告诉我|跟我说/.test(input))return speaks("还没呢。有下文我会告诉你的。");
+  if(activity==="去找班主任谈分组"&&stage==="missed"&&/班主任|谈|聊|后来|结果|约好|告诉我/.test(input))
+    return statusAnswer("没能去成。那回没跟班主任谈上。","那次时间没腾出来，没谈成。");
+  if(stillWaiting&&/后来|下文|结果|进展|消息|怎么样|变化|答应我|回音|告诉我|跟我说/.test(input)){
+    if(stage==="changed"&&date)return speaks("时间往后挪了，还没做完。说好要告诉你的，我记着呢。");
+    return speaks("还没呢。有下文我会告诉你的。");
+  }
   const motive=(data.episode as {motive?:string}).motive;
   if(motive&&/为什么|怎么想的|怎么突然|什么让你|是因为/.test(input))return speaks(motive);
   if(agreedToTry?.includes("莉奈")&&!input)return speaks("刚才说的那一栏，还是留给莉奈自己写吧。");
@@ -299,7 +313,7 @@ export function localSceneVoice(data:ModelInput["data"]){
   if(own===claims["budget-tight"])return speaks(cameToTalk?"我拿着钱算了两遍。要顾着吃饭，想买的东西就得再等等。":"这几天吃饭的钱有点紧。有一顿没怎么好好吃。");
   // She can describe her own choice and the call, never its origin in the
   // player's pocket. Finishing a call alone doesn't imply a transfer.
-  if(activity==="给家里打电话"&&/电话|打了|打过|打没|打完|家里|后来|结果|怎么样了|饭钱|伙食费/.test(input)){
+  if(activity==="给家里打电话"&&(reportBack||/电话|打了|打过|打没|打完|家里|后来|结果|怎么样了|饭钱|伙食费/.test(input))){
     if(own===claims["family-help"])return statusAnswer("嗯，打过啦。跟家里说了说，这回又给我转了点伙食费。",
       "打了呀。饭钱的事说过了，钱也收到了。");
     if(stage==="passed")return statusAnswer("我还没想好要不要打。……这回先算啦。","那通电话？这次没定下来。");

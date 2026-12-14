@@ -2,8 +2,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { DAY_MS } from "../src/core/clock.ts";
 import { supportActions, supportIdea } from "../src/content/town/interventions.ts";
+import { experiences } from "../src/content/town/experiences.ts";
+import { storyView } from "../src/story/runtime.ts";
 import { mioPlayer } from "../src/player/mio.ts";
-import { scrapbookReader } from "../src/player/scrapbook.ts";
+import { promises, scrapbookReader } from "../src/player/scrapbook.ts";
 import { readManualSave, writeManualSave } from "../src/storage/schemas.ts";
 import { at, town } from "./fixtures/lived-stories.ts";
 
@@ -27,19 +29,24 @@ function load(save:string){
 }
 const call=(read:ReturnType<typeof scrapbookReader>)=>read.opportunities().find(o=>o.title==="给家里打电话");
 
+async function saturday(seed:number){
+  const e=town.start(seed,true),p=mioPlayer(e,town),read=scrapbookReader(e);
+  for(let day=1;day<=6;day++){
+    await p.advance(DAY_MS);
+    if(day===4)assert.equal(await p.wish("给澪 205 元"),"神谕已生效");
+  }
+  assert.equal(e.nowMs,at(12,18));
+  assert.equal(await p.wish(supportActions.teacher.label),"契机已创造");
+  const untouched=writeManualSave(e.snapshot());
+  assert.equal(await p.wish(phone),"契机已创造");
+  assert.deepEqual(read.opportunities(),[]);
+  await p.advance(60000);
+  return {e,p,read,untouched};
+}
+
 test("同一刻两次神谕：没决定、留时间、真通话各自成笔，读档不带入另一条路",async()=>{
   for(const seed of [19,20261206]){
-    const e=town.start(seed,true),p=mioPlayer(e,town),read=scrapbookReader(e);
-    for(let day=1;day<=6;day++){
-      await p.advance(DAY_MS);
-      if(day===4)assert.equal(await p.wish("给澪 205 元"),"神谕已生效");
-    }
-    assert.equal(e.nowMs,at(12,18));
-    assert.equal(await p.wish(supportActions.teacher.label),"契机已创造");
-    const untouched=writeManualSave(e.snapshot());
-    assert.equal(await p.wish(phone),"契机已创造");
-    assert.deepEqual(read.opportunities(),[]);
-    await p.advance(60000);
+    const {e,p,read,untouched}=await saturday(seed);
     const first=call(read)!;
     assert.equal(first.at,at(12,18));
     assert.equal(first.steps.length,1);
@@ -92,4 +99,38 @@ test("同一刻两次神谕：没决定、留时间、真通话各自成笔，�
     assert.equal(call(other.read),undefined);
     other.p.close();
   }
+});
+
+test("打完电话再报信，没谈成的那次仍能翻回去，但不是履约",async()=>{
+  const {e,p,read}=await saturday(20261206);
+  const first=call(read)!.steps[0]!.id;
+  const teacher=read.opportunities().find(o=>o.title.includes("班主任"))!.steps[0]!.id;
+  await p.say("等你和千夏聊完了再告诉我。",teacher);
+  await p.say("电话打完不用告诉我。",first);
+  await p.say("跟家里商量好了再告诉我。",first);
+  assert.equal(promises(read()).length,0);
+  const phoneWords="电话打完告诉我一声。",teacherWords="等你和班主任聊完了再告诉我。";
+  assert.match((await p.say(phoneWords,first)).text,/打完电话/);
+  assert.match((await p.say(teacherWords,teacher)).text,/跟班主任谈完/);
+  assert.deepEqual(promises(read()).map(p=>p.ribbon.kind),["等回音","等回音"]);
+  const a=load(writeManualSave(e.snapshot()));p.close();
+  const mark=(words:string)=>promises(a.read()).find(p=>p.ribbon.words===words)!.ribbon;
+  const rows=()=>experiences(storyView(a.e),a.e.nowMs);
+  await a.p.advance(at(12,19,38)-a.e.nowMs);
+  assert.equal(mark(phoneWords).next,undefined);
+  await a.p.advance(2*60000);
+  assert.equal(mark(phoneWords).kind,"有了下文");
+  assert.equal(mark(phoneWords).next!.at,at(12,19,39));
+  assert.equal(mark(teacherWords).kind,"等回音");
+  await a.p.advance(at(15,18)-a.e.nowMs);
+  const closed=mark(teacherWords);
+  assert.equal(closed.kind,"没能成行");
+  const missed=rows().find(r=>r.fact.id===closed.next!.id)!;
+  assert.equal(missed.phase,"missed");
+  assert.ok(missed.unfulfilled&&!missed.promised&&!missed.waiting);
+  assert.ok(rows().some(r=>r.phase==="changed"&&r.decision===missed.decision&&!r.promised));
+  const back=load(writeManualSave(a.e.snapshot()));a.p.close();
+  assert.deepEqual(promises(back.read()).find(p=>p.ribbon.origin===teacher)?.ribbon,closed);
+  assert.match((await back.p.say("跟班主任谈得怎么样了？",teacher)).text,/没能去成|没谈成/);
+  back.p.close();
 });

@@ -7,6 +7,7 @@ import { bindMioSession } from "../src/app/mio-session.ts";
 import { readManualSave,writeManualSave } from "../src/storage/schemas.ts";
 import { at,latestTurn,moment,playUntil,suggestion,town } from "../tests/fixtures/lived-stories.ts";
 import { diaryPapers,publicBeats } from "../src/player/town-moments.ts";
+import { promises,scrapbookReader } from "../src/player/scrapbook.ts";
 import { mioPlayer } from "../src/player/mio.ts";
 import { bookmarkPages } from "../tests/fixtures/bookmark.ts";
 import { aftertalkFixture } from "../tests/fixtures/aftertalk.ts";
@@ -192,6 +193,22 @@ for(const [seed,name] of [[19,"28 想和家里说说吗"],[20261206,"29 同一�
       await offer("teacher");
       await save(e,name);
       await offer("family");
+      if(seed===20261206){
+        // Branch from the two real offers. Only her own decisions give
+        // us something we can point to and ask to hear about.
+        const branch=town.restore(e.snapshot()),p=mioPlayer(branch,town),read=scrapbookReader(branch);
+        await p.advance(60000);
+        const point=(what:string)=>read.opportunities().find(o=>o.title===what)!.steps[0]!.id;
+        await p.say("电话打完告诉我一声。",point("给家里打电话"));
+        await p.say("等你和班主任聊完了再告诉我。",point("去找班主任谈分组"));
+        await p.advance(at(12,19,37)-branch.nowMs);
+        assert.deepEqual(promises(read()).map(m=>m.ribbon.kind),["等回音","等回音"]);
+        await save(branch,"37 等她打完电话");
+        await p.advance(at(15,18)-branch.nowMs);
+        assert.deepEqual(promises(read()).map(m=>m.ribbon.kind),["没能成行","有了下文"]);
+        await save(branch,"38 说好的两件事");
+        p.close();
+      }
     }
     if(day===7){
       if(seed===20261206){assert.ok(moment(e,"family-help"));break;}

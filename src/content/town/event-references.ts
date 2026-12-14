@@ -221,7 +221,7 @@ export function focus(rows:Experience[],state:InteractionState,t:Turn) {
   // An explicit reminder survives a longer absence than a pronoun. A
   // promise to report back is different from a proposal to go and do it.
   if(askingBack(words)){
-    const reports=rows.filter(r=>r.promised||r.waiting);
+    const reports=rows.filter(r=>r.promised||r.waiting||r.unfulfilled);
     const named=referent(reports,words,undefined,t.at);
     if(named)return named;
     const active=reports.find(r=>r.fact.id===referenceId||referenceId&&r.earlier?.includes(referenceId));

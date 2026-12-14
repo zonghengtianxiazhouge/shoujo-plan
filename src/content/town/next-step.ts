@@ -64,7 +64,7 @@ export function possibilities(s:StoryState,r:Experience,at:number,inventory:Reco
   const keys:Next[]=[];
   if(r.goal?.finished)return keys;
   const tried=(key:Next)=>s.facts.some(f=>f.chain===null&&f.tag==="episode-"+key&&f.causes[0]?.id===r.fact.id);
-  if(!tried("follow"))keys.push("follow");
+  if(!r.waiting&&!tried("follow"))keys.push("follow");
   if(Object.keys(s.active).length>=s.limits.active)return keys;
   const available=(key:Next)=>{
     const action=actionFor(s,key,r);

@@ -260,7 +260,7 @@ export const townScenes:NonNullable<InteractionOptions["scenes"]>={
     const before=subject!==row?subject:rows.filter(r=>linked?row.earlier?.includes(r.fact.id)&&r.fact.kind!=="history":
       r.thread===row.thread&&r.fact.order<row.fact.order&&r.weight>0&&r.label!==row.label).at(-1);
     const episode:Record<string,Json>={own:row.own,daysAgo:Math.floor(at/DAY_MS)-Math.floor(row.fact.at/DAY_MS)};
-    const plan=row.promised??row.waiting;
+    const plan=row.promised??row.waiting??row.unfulfilled;
     const agreed=plan?factById(story,plan):undefined;
     const promise=agreed?.data as {turn?:string;until?:string}|undefined;
     const asking=t.opening||askingBack(t.input??"")||/(又买|还有买|有再买).{0,8}(了|过|吗|没)/.test(t.input??"");

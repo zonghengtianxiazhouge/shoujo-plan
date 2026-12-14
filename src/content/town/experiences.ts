@@ -18,7 +18,7 @@ export type Experience={
   fact:NarrativeFact; thread:Thread; own:string; weight:number; label:string;
   line?:string; paper?:Paper; action?:string; phase?:Phase; decision?:string; date?:Arrangement; goal?:Aim;
   earlier?:string[];
-  fromPlayer?:string; planTurn?:string; promised?:string; waiting?:string; missing?:string; note?:NarrativeFact; pendingNote?:NarrativeFact; usedNote?:Experience;
+  fromPlayer?:string; planTurn?:string; promised?:string; waiting?:string; unfulfilled?:string; missing?:string; note?:NarrativeFact; pendingNote?:NarrativeFact; usedNote?:Experience;
 };
 export type Arrangement={start:number;was?:number;who?:string;where:string;what:string};
 // Use the time agreed then, not today's current/final slot. A correction
@@ -308,14 +308,23 @@ export function experiences(s:StoryState,at:number,linked=true):Experience[]{
     const prior=index.get(f.causes[0]?.id??"");
     if(!prior)continue;
     if(f.tag==="episode-follow"||f.tag==="episode-memo"){
-      const next=rows.find(r=>r.fact.order>f.order&&develops(prior,r,s)&&reported(data(f)?.until,prior,r));
+      const until=data(f)?.until;
+      // "When you're done" follows this appointment through changes of
+      // time. A missed meeting closes the bookmark without sending news
+      // that it happened, or borrowing a different meeting next week.
+      const appointment=until==="finish"&&prior.decision&&(prior.phase==="agreed"||prior.phase==="changed");
+      const next=rows.find(r=>r.fact.order>f.order&&(appointment?r.decision===prior.decision:develops(prior,r,s))&&reported(until,prior,r));
       if(next){
         connect(next,prior);
         if(f.tag==="episode-follow")next.promised=f.id;
         else next.note=f;
         next.weight+=6;
       }else if(f.tag==="episode-memo")prior.pendingNote=f;
-      else prior.waiting=f.id;
+      else if(appointment){
+        const current=rows.filter(r=>r.decision===prior.decision).at(-1)!;
+        if(current.phase==="missed"||current.phase==="stopped")current.unfulfilled=f.id;
+        else current.waiting=f.id;
+      }else prior.waiting=f.id;
       continue;
     }
     for(const r of rows){
@@ -354,6 +363,7 @@ export function nextConversation(rows:Experience[],state:InteractionState,at:num
   const repeated=new Set(rows.filter(r=>recent.has(r.fact.id)).map(r=>r.label));
   let best=0,pick:Experience|undefined;
   for(const r of rows){
+    if(r.unfulfilled&&!r.promised&&!r.note)continue;
     if(known.has(r.fact.id)||!r.weight||r.fact.kind==="history"||repeated.has(r.label)&&!r.promised&&!r.fromPlayer&&!r.note)continue;
     if(!r.note&&!r.promised&&rows.some(n=>n.fact.order>r.fact.order&&(r.decision?n.decision===r.decision:
       n.thread===r.thread&&n.weight>1&&n.phase!=="tried"&&n.fact.tag!=="campus-incident")))continue;
