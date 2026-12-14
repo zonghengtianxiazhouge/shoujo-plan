@@ -17,7 +17,7 @@ import { finished, reported } from "./return-word.ts";
 export type Experience={
   fact:NarrativeFact; thread:Thread; own:string; weight:number; label:string;
   line?:string; paper?:Paper; action?:string; phase?:Phase; decision?:string; date?:Arrangement; goal?:Aim;
-  earlier?:string[];
+  earlier?:string[]; retryOf?:string;
   fromPlayer?:string; planTurn?:string; promised?:string; waiting?:string; unfulfilled?:string; missing?:string; note?:NarrativeFact; pendingNote?:NarrativeFact; usedNote?:Experience;
 };
 export type Arrangement={start:number;was?:number;who?:string;where:string;what:string};
@@ -130,7 +130,10 @@ function experience(s:StoryState,f:NarrativeFact,o:Observation,linked:boolean):E
       const reason=Array.isArray(reasons)&&reasons[0];
       const key=typeof reason==="string"&&/^lead:needs-item:([a-z-]+)$/.exec(reason)?.[1];
       const item=key&&missingFor(action,key);
-      if(item&&key){
+      if(reason==="travel:lead"){
+        result.own="我没来得及赶过去，没能"+labelFor(action)+"。";
+        result.line="澪原本要"+labelFor(action)+"，没来得及赶过去。";
+      }else if(item&&key){
         result.missing=key;
         result.own="我手边没有"+item+"，没能"+labelFor(action)+"。";
         result.line="澪没能按原来的打算"+labelFor(action)+"。";
@@ -340,7 +343,15 @@ export function experiences(s:StoryState,at:number,linked=true):Experience[]{
   for(const r of rows){
     // Saying "take a break" during a study conversation links the two
     // pages. Resting is not, by itself, an answer to a promise about study.
-    if(r.fromPlayer)connect(r,index.get(factById(s,r.fromPlayer)?.causes[0]?.id??""));
+    if(r.fromPlayer){
+      const plan=factById(s,r.fromPlayer),prior=index.get(plan?.causes[0]?.id??"");
+      connect(r,prior);
+      // A retry makes a new appointment. Don't mistake a revision of the
+      // first one (or a later, unrelated outing) for a second attempt.
+      if(plan?.tag==="episode-again"&&prior&&r.decision&&r.action===prior.action&&
+        (prior.phase==="missed"||prior.phase==="stopped")&&factById(s,r.decision)?.chain==="episode-"+plan.id)
+        r.retryOf=prior.fact.id;
+    }
     // Only this lesson's next exercise can pick up the annotated page.
     if(r.label!=="study-retried"||r.note)continue;
     const earlier=r.fact.causes.map(c=>index.get(c.id)).find(a=>a?.label==="study-help"&&a.note);

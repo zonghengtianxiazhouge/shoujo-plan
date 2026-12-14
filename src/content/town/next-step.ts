@@ -6,10 +6,12 @@ import type { LifeConfig } from "../../life/types.ts";
 import { applyStoryInput, STORY, type StoryOptions } from "../../story/runtime.ts";
 import type { NarrativeFact, Query, Score, StoryState } from "../../story/types.ts";
 import { factById, nodeFor } from "./event-flow.ts";
-import { activityName, labelFor, leisure, repeatable } from "./event-language.ts";
+import { activityName, classmateName, labelFor, leisure, repeatable } from "./event-language.ts";
+import { namesOtherActivity } from "./event-occasion.ts";
 import { townStoryPlanner } from "./story-planner.ts";
 import { linkedStories, lastOf } from "./episodes.ts";
 import type { Experience } from "./experiences.ts";
+import { retryWindow } from "./retry-time.ts";
 
 export const suggestions={
   follow:"这件事有了新变化再告诉我。没办成也可以说，不必专门去做。",
@@ -42,6 +44,17 @@ function original(s:StoryState,r:Experience){
   if(!node?.score||!a||!a.actors.includes("lead")||a.action!==r.action||!repeatable(a.action)||
     ["school-exam","compare-roles","lunch-seat","buy-novel","family-call","talk-old-friend"].includes(a.action))return;
   return {node,a,score:node.score};
+}
+export function retryFor(s:StoryState,r:Experience,input:string,sent:number,now:number){
+  const prev=original(s,r);
+  if(!prev)return;
+  const {action,actors}=prev.a;
+  const names=actors.map(classmateName);
+  if((input.match(/莉奈|诗织|千夏/g)??[]).some(name=>!names.includes(name))||
+    /班主任|老师/.test(input)&&action!=="teacher-talk"&&action!=="tutoring"||
+    /补课|答疑/.test(input)&&action!=="tutoring"||namesOtherActivity(action,input))
+    return {issue:"咦，你说的是另一件事吧？我那次是想"+labelFor(action)+"。",different:true};
+  return retryWindow(prev.a,input,sent,now);
 }
 function hobby(r:Experience){
   if(r.goal?.key==="sketch-pages")return "sketch";
@@ -111,7 +124,7 @@ export const afterReading:NonNullable<StoryOptions["activity"]>=(ctx,life,change
     !s.observations.some(o=>o.observer==="shiori"&&o.fact===earlier.id&&o.channel==="experienced"))return;
   arrange(ctx,life,id,earlier.id,exchange(life,ctx.nowMs,"shiori"));
 };
-function terms(life:LifeConfig,s:StoryState,r:Experience,key:Exclude<Next,"follow">,at:number,tomorrow:boolean):Terms{
+function terms(life:LifeConfig,s:StoryState,r:Experience,key:Exclude<Next,"follow">,at:number,input:string,sent:number):Terms{
   let day=Math.floor(at/DAY_MS);
   const offset=()=>Math.ceil((day*DAY_MS-at)/MINUTE);
   if(key==="time"){
@@ -125,21 +138,15 @@ function terms(life:LifeConfig,s:StoryState,r:Experience,key:Exclude<Next,"follo
   if(key==="exchange")return exchange(life,at,"lead");
   if(key==="again"){
     const {node,a,score}=original(s,r)!;
-    const action=life.actions[a.action]!;
-    const opens=life.places[a.places[0]!]!.opens;
-    const start=Math.max(opens?.[0]??0,a.action==="tutoring"?971:a.places.includes("room")?1090:960);
-    const end=Math.min(opens?.[1]??1300,a.action==="tutoring"?1050:1290);
-    day++;
-    if(a.places.includes("library")||a.places.includes("classroom"))
-      while(weekDay(day)===6||weekDay(day)===0)day++;
-    const earliest=offset()+start,latest=offset()+end;
-    if(action.purchase||action.transfer||latest-earliest<action.minutes)throw Error("这件事不能作为普通约定重排");
+    const window=retryWindow(a,input,sent,at,life);
+    if("issue" in window)throw Error("这件事不能按这个时间重排");
+    const {earliest,latest}=window;
     return {action:a.action,actors:a.actors,places:a.places,earliest,latest,score,
       consents:node.consents??[],conditions:node.conditions};
   }
   const [action,place,open,end,trait]=schedule[key];
   const duration=life.actions[action]!.minutes;
-  if(tomorrow||offset()+end<duration+20)day++;
+  if(/明天|明早|明晚/.test(input)||offset()+end<duration+20)day++;
   if(key==="tutor")while(weekDay(day)===6||weekDay(day)===0)day++;
   const earliest=Math.max(15,offset()+open), latest=offset()+end;
   return {action,places:[place],actors:["lead"],earliest,latest,consents:[],
@@ -150,9 +157,9 @@ function terms(life:LifeConfig,s:StoryState,r:Experience,key:Exclude<Next,"follo
 // This is a request to schedule work, not permission to settle it. The same
 // scores, other participants' consent, travel, stock and competing duties
 // still run. No graph effects are copied from a previous attempt.
-export function propose(ctx:SimulationContext,life:LifeConfig,s:StoryState,key:Next,r:Experience,plan:NarrativeFact,input:string){
+export function propose(ctx:SimulationContext,life:LifeConfig,s:StoryState,key:Next,r:Experience,plan:NarrativeFact,input:string,sent:number){
   if(key==="follow")return;
-  arrange(ctx,life,"episode-"+plan.id,plan.id,terms(life,s,r,key,ctx.nowMs,/明天|明早|明晚/.test(input)));
+  arrange(ctx,life,"episode-"+plan.id,plan.id,terms(life,s,r,key,ctx.nowMs,input,sent));
 }
 function arrange(ctx:SimulationContext,life:LifeConfig,id:string,cause:string,proposal:Terms){
   const {score,conditions,consents,...offer}=proposal;

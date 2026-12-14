@@ -1,4 +1,5 @@
 import { supportsIdea } from "../content/town/scene-conversation.ts";
+import { newDay } from "../content/town/retry-time.ts";
 import { askingBack, askingMealStatus, checkingTime, guessed, recallingWords, whenAsked } from "../content/town/event-references.ts";
 import { claims } from "../content/town/stories.ts";
 import { bookPrice, weekEnvelope } from "../content/town/stock.ts";
@@ -18,7 +19,7 @@ const attempts:[string,RegExp,string][]=[
     "嗯。午饭加上晚饭的材料，一周先留 "+weekEnvelope+" 元。剩下的才拿来花。"],
   ["follow",/(有了?|下[次回]|下一[次回]|之后|以后|再|等|回头|到时候|后来|进展|结果|读到|看到|翻到|找到|知道|完|结束|挂断).{0,22}(告诉我|跟我说|和我说|让我知道|说给我听|跟我讲|和我讲|跟我聊|报个信|来找我)/,
     "好。等有了下文我来找你。没成也说。"],
-  ["again",/再试(一试|一次|试|下)|改天再|再找.{0,4}时间|另找.{0,4}时间|换个时间|再来一[遍次]|再约一次|重新(来|约|试)/,
+  ["again",/再试(一试|一次|试|下)|改天再|再找.{0,4}时间|另找.{0,4}时间|换个时间|再来一[遍次]|再去(找|问|谈|试|一趟|一次)|再约一次|重约|重新(来|约|试)/,
     "那我换个时间再试试。这次先看看排不排得开。"],
   ["time",/(明天|改天|要不|不如|给|为|试着|可以|下次).{0,12}(留|腾|抽|安排).{0,6}(时间|空|一会儿?)/,
     "好呀。明天给自己留一小段时间。先看看能不能排开。"],
@@ -79,13 +80,15 @@ function recallLine(data:ModelInput["data"],which:NonNullable<ReturnType<typeof 
 }
 export function localSceneHearing(data:ModelInput["data"]){
   const quote=String(data.original);
+  if(data.ideas&&typeof data.ideas==="object"&&Object.hasOwn(data.ideas,"again")&&newDay(quote))
+    return result({items:[{kind:"suggest",quote}],scope:"personal",idea:{key:"again",quote}});
   const memo=quotedNote(quote);
   const request=memo?quote.split(/[「“"]/u)[0]!:quote;
-  if(!data.ideas||/^(你)?(别|没|难道|到底|会不会|能不能告诉我)|[吗么呢][？?。]?$|你有没有|你已经|没有让|不是让|不准/.test(request))return;
+  if(!data.ideas||/^(你)?(别|没|难道|到底|会不会|能不能告诉我)|你有没有|你已经|没有让|不是让|不准/.test(request))return;
   const menu=data.ideas;
   if(typeof menu!=="object")return;
   const hits=attempts.filter(([key,re])=>Object.hasOwn(menu,key)&&re.test(quote)&&supportsIdea(key,quote,quote)&&
-    (!memo||key==="memo"));
+    (!memo||key==="memo")&&(key==="again"||!/[吗么呢][？?。]?$/.test(request)));
   if(hits.length>1&&hits.some(a=>a[0]==="follow"))hits.splice(hits.findIndex(a=>a[0]==="follow"),1);
   if(hits.length===1)return result({items:[{kind:"suggest",quote}],scope:"personal",idea:{key:hits[0]![0],quote}});
 }
@@ -112,11 +115,14 @@ export function localSceneVoice(data:ModelInput["data"]){
     }
     return result({say:reportBack&&cameToTalk&&!payment?"上回说好要告诉你的。"+say:say,refs:[]});
   };
-  const proposal=data.proposal as {key:string;until?:Gate;receipt?:boolean}|undefined;
+  const {retry,retryIssue}=data.episode as {retry?:boolean;retryIssue?:string};
+  if(retryIssue)return result({say:retryIssue,refs:[]});
+  const proposal=data.proposal as {key:string;until?:Gate;receipt?:boolean;when?:string}|undefined;
   if(proposal){
     const request=proposal.key==="memo"?input.split(/[「“"]/u)[0]!:input;
     const takeIdea=!/(必须|照我说的|听我的|就这么定了|不许拒绝|命令你)/.test(request);
-    const accepted=proposal.receipt?"嗯，下回我再买的时候，记着看一眼小票，回来告诉你。":proposal.until?{
+    const accepted=proposal.key==="again"&&proposal.when?proposal.when+"呀……那我再试试，看那会儿能不能腾出空来。":
+      proposal.receipt?"嗯，下回我再买的时候，记着看一眼小票，回来告诉你。":proposal.until?{
       answer:"嗯，等我读到谜底就叫你。……不准催我翻到最后哦。",
       clue:"好呀。等我再找到一条线索，就拿来给你看。",
       finish:whenFinished[activity??""]??"好。等我做完了，再来跟你说。",
@@ -164,6 +170,19 @@ export function localSceneVoice(data:ModelInput["data"]){
   // A repeated question can change the phrasing, never the meal's state.
   // Choose from the current evidence first, before generic de-duplication.
   const statusAnswer=(answer:string,again:string)=>speaks(last?.reply===answer?again:answer);
+  const {inProgress}=data.episode as {inProgress?:"onWay"|"started"};
+  if(inProgress==="onWay"&&!whenAsked(input))return statusAnswer("正往"+(date?.where??"那边")+"去呢。还没到。","还在路上呢。");
+  if(inProgress==="started"){
+    const now:Record<string,string>={
+      "去找班主任谈分组":"正跟班主任说呢。等我讲完呀。",
+      "给家里打电话":"电话还没挂呢。等一下哦。",
+      "去找老师补课":"老师还在讲呢，等我一下。",
+      "一起交换读书笔记":"正看她写的那一页呢。还没看完。",
+      "理一理下周的饭钱":"正算着呢。再等我一下。",
+      "做饭":"还在做呢。没出锅呀。",
+    };
+    return statusAnswer(now[activity??""]??"已经开始啦。还没结束呢。","还没完呢。等一下哦。");
+  }
   if(afterCooking)return statusAnswer("嗯，"+afterCooking.own+"那时是 "+afterCooking.when+"。",
     "嗯，那顿是 "+afterCooking.when+" 吃完的。");
   if(happened){
@@ -239,8 +258,20 @@ export function localSceneVoice(data:ModelInput["data"]){
     return speaks("你猜我拿什么盖住解法的？就你那张「"+paper.yourWords+"」。我自己算了一遍，找到卡住的地方了。");
   if(paper?.myLine&&(cameToTalk||/便签|便笺|纸条|续|写的|写了|补了|留的/.test(input)))
     return speaks("你写的是「"+paper.yourWords+"」。我在下面添了句：「"+paper.myLine+"」");
-  if(activity==="去找班主任谈分组"&&stage==="missed"&&/班主任|谈|聊|后来|结果|约好|告诉我/.test(input))
-    return statusAnswer("没能去成。那回没跟班主任谈上。","那次时间没腾出来，没谈成。");
+  if(activity==="去找班主任谈分组"){
+    if(stage==="missed"&&own.includes("没来得及赶过去"))return statusAnswer(
+      retry?"这次也没赶上，没谈成。":"那天我没来得及赶过去，没能去成。",
+      retry?"又晚了一步，还是没谈成。":"等我想赶过去，已经来不及了。没谈成。");
+    if(stage==="missed")return statusAnswer(retry?"这回也没能赶上，还是没跟班主任谈成。":"那回没腾出时间，没谈成。",
+      retry?"嗯，又错过了。":"那次没能去成，时间没腾出来。");
+    if(own===claims["teacher-listened"])return statusAnswer("谈过啦。老师听我说完，让我先把分工的记录留好。",
+      "嗯，谈上啦。老师让我把做过的事一件件记下来。");
+    if(stage==="done")return statusAnswer("嗯，跟班主任谈过分组的事了。","这回谈上了呀。");
+    if(stage==="passed")return statusAnswer("没定下来呢。找老师的事，先缓一缓吧。","还没约好时间。");
+  }
+  if(retry&&date)return statusAnswer((date.previous?"又改了时间，换到 ":"这回我留的是 ")+date.when+"。还没去呢。",
+    "还没呢。打算 "+date.when+" 再试一次。");
+  if(stage==="missed"&&own.includes("没来得及赶过去"))return statusAnswer(own,"那天没赶上。"+own);
   if(stillWaiting&&/后来|下文|结果|进展|消息|怎么样|变化|答应我|回音|告诉我|跟我说/.test(input)){
     if(stage==="changed"&&date)return speaks("时间往后挪了，还没做完。说好要告诉你的，我记着呢。");
     return speaks("还没呢。有下文我会告诉你的。");

@@ -11,7 +11,7 @@ import { reference, type Arrangement, type Experience } from "../content/town/ex
 import { noteWords, sharedNote, type Slip } from "../content/town/notebook.ts";
 import type { Paper } from "../content/town/moments.ts";
 import { witnessed } from "./town-moments.ts";
-import { keepsakes, opportunities, type Keepsake, type Parcel, type Opportunity } from "./scrapbook-gifts.ts";
+import { keepsakes, opportunities, type Keepsake, type Parcel, type Opportunity, type Retry } from "./scrapbook-gifts.ts";
 
 // A player's book, never a timeline export or material for a model. Only
 // completed, explicitly linked conversations belong alongside an event.
@@ -22,14 +22,14 @@ export type Illustration = "after-school"|"in-class"|"book-bought"|"book-wait"|"
 export type Clipping = {
   id:string; at:number; title:string; line:string; site?:string; place?:string;
   paper?:Paper|Arrangement; note?:Slip; art?:Illustration;
-  revisit?:"mio"|"player"; purchase?:CounterSlip; gift?:Keepsake; opportunityAt?:number;
+  revisit?:"mio"|"player"; purchase?:CounterSlip; gift?:Keepsake; opportunityAt?:number; retry?:true;
   previousPurchase?:{at:number;paid:number;leaf:string;id:string};
   past?:{leaf:string; id?:string; at:number; text:string; speaker:"你"|"当时"};
   conversations:Recollection[]; point?:string; quiet:boolean;
 };
 export type Ribbon={
   origin:string; id:string; at:number; words:string; memo?:string; report?:true;
-  kind:"有了下文"|"约了时间"|"等回音"|"那天说好"|"没能成行"|"中途停了";
+  kind:"有了下文"|"约了时间"|"等回音"|"那天说好"|"没能成行"|"中途停了"|"没约成";
   next?:{leaf:string;id:string;at:number;title:string};
 };
 type Destination={leaf:string;id:string};
@@ -40,6 +40,7 @@ export type Leaf = {
   // index entry, not evidence that one occasion led to the next.
   before:Destination[]; after:Destination[];
   ribbons?:Ribbon[];
+  retries?:{origin:string;next:NonNullable<Ribbon["next"]>}[];
 };
 const subjects:Record<string,string>={
   sheet:"班里的分组",lunch:"澪和千夏",money:"生活费",book:"推理小说",
@@ -158,6 +159,7 @@ function collect(engine:SimulationEngine,parcels:Parcel[],offers:Opportunity[]):
   const fromMe=linked?keepsakes(history,entries,engine.nowMs,parcels):undefined;
   const offered=linked&&entries.some(e=>e.id===COMMIT)?opportunities(engine,story,offers):undefined;
   const completed=new Map<string,Parcel|Opportunity>();
+  const missed=new Map<string,Opportunity>(),retries=new Map<string,Retry>();
   const lastReceipt=new Map<string,Experience>();
   for(const {moment:r,line} of witnessed(story,entries,engine.nowMs,linked)){
     const f=r.fact,leaf=page(subjectOf(r),f.at);
@@ -165,15 +167,31 @@ function collect(engine:SimulationEngine,parcels:Parcel[],offers:Opportunity[]):
     const here={leaf,item};
     if(linked)item.point=f.id;
     const gift=fromMe?.(r);
-    const chance=offered?.(r);
+    const chance=offered?.(r),retry=r.retryOf&&missed.get(r.retryOf);
     const step={leaf:leaf.key,id:item.id,at:item.at,title:item.line};
-    if(gift||chance){
+    if(r.retryOf&&byFact.has(r.retryOf))item.retry=true;
+    if(gift||chance||retry){
       item.quiet=false;
       if(chance){item.opportunityAt=chance.at;chance.steps.push(step);}
+      if(retry&&r.fromPlayer){
+        let attempt=retries.get(r.fromPlayer);
+        if(!attempt){
+          const t=r.planTurn&&state.turns[r.planTurn];
+          if(t&&t.input&&t.reply?.takeIdea&&t.receipt?.scene?.idea==="again"&&reference(t)===r.retryOf&&
+            t.reply.at===factById(story,r.fromPlayer)?.at){
+            attempt={at:t.at,words:t.input,steps:[]};
+            (retry.retries??=[]).push(attempt);
+            retries.set(r.fromPlayer,attempt);
+          }
+        }
+        attempt?.steps.push(step);
+      }
+      const source=chance||retry;
+      if(source&&(r.phase==="missed"||r.phase==="stopped"))missed.set(item.id,source);
       if(gift){
         item.gift={at:gift.at,item:gift.item};gift.uses.push(step);
         completed.set(item.id,gift);
-      }else if(chance&&r.phase==="done")completed.set(item.id,chance);
+      }else if(source&&r.phase==="done")completed.set(item.id,source);
     }else if(completed.size&&r.earlier){
       // A later lesson she practised on her own is not another lesson
       // the player gave her. Only follow an explicit link one step out.
@@ -217,7 +235,9 @@ function collect(engine:SimulationEngine,parcels:Parcel[],offers:Opportunity[]):
     }
     for(const plan of [r.fromPlayer,r.promised,r.note?.id,r.unfulfilled]){
       if(!plan)continue;
-      const kind=plan===r.unfulfilled?(r.phase==="stopped"?"中途停了":"没能成行"):
+      const again=plan===r.fromPlayer&&r.retryOf;
+      const kind=again&&r.phase==="passed"?"没约成":
+        plan===r.unfulfilled||again&&(r.phase==="missed"||r.phase==="stopped")?(r.phase==="stopped"?"中途停了":"没能成行"):
         r.phase==="agreed"||r.phase==="changed"?"约了时间":"有了下文";
       progress.set(plan,{next:{leaf:leaf.key,id:f.id,at:f.at,title:item.title},kind});
     }
@@ -286,6 +306,8 @@ function collect(engine:SimulationEngine,parcels:Parcel[],offers:Opportunity[]):
       if(step)ribbon.next=step.next;
       if(memo)ribbon.memo=memo;
       if(t.receipt?.scene?.idea==="follow")ribbon.report=true;
+      if(t.receipt?.scene?.idea==="again"&&step)
+        (source.leaf.retries??=[]).push({origin:source.item.id,next:step.next});
       (leaf.ribbons??=[]).push(ribbon);
     }
   }

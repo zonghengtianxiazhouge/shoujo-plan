@@ -207,6 +207,16 @@ for(const [seed,name] of [[19,"28 想和家里说说吗"],[20261206,"29 同一�
         await p.advance(at(15,18)-branch.nowMs);
         assert.deepEqual(promises(read()).map(m=>m.ribbon.kind),["没能成行","有了下文"]);
         await save(branch,"38 说好的两件事");
+        const missed=promises(read()).find(m=>m.ribbon.kind==="没能成行")!.ribbon.next!.id;
+        await p.say("周四16:20再去找班主任谈谈吧。",missed);
+        await p.advance(at(17,16,14)-branch.nowMs);
+        const later=()=>read.opportunities().find(o=>o.title.includes("班主任"))!.retries![0]!.steps;
+        assert.equal(later().length,1);
+        await save(branch,"39 这回约在四点二十");
+        await p.advance(at(17,17,20)-branch.nowMs);
+        assert.equal(later().at(-1)!.at,at(17,16,44));
+        assert.ok(moment(branch,"teacher-listened"));
+        await save(branch,"40 再后来呢");
         p.close();
       }
     }

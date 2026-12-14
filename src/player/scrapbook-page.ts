@@ -144,29 +144,45 @@ export function createScrapbook(world:PlayerRuntime,play:(item:Clipping)=>void,a
   const pocketLinks=new Map<string,HTMLButtonElement>();
   function indexGifts(){
     const papers=[
-      ...world.parcels().map(({at,item,quantity,uses,later})=>({at,title:item+(quantity>1?" × "+quantity:""),steps:uses,later,offer:false})),
+      ...world.parcels().map(({at,item,quantity,uses,later})=>({at,title:item+(quantity>1?" × "+quantity:""),steps:uses,later,retries:undefined,offer:false})),
       ...world.opportunities().map(o=>({...o,offer:true})),
     ];
-    const updated=(p:typeof papers[number])=>Math.max(p.steps.at(-1)?.at??p.at,p.later?.at(-1)?.at??p.at);
+    const updated=(p:typeof papers[number])=>Math.max(p.steps.at(-1)?.at??p.at,
+      p.retries?.at(-1)?.steps.at(-1)?.at??p.at,p.later?.at(-1)?.at??p.at);
     papers.reverse().sort((a,b)=>updated(b)-updated(a));
     openGifts.hidden=!papers.length;
     pocketLinks.clear();
     const date=(at:number)=>new Date(at).toISOString().slice(0,10).replaceAll("-",".");
-    gifts.replaceChildren(...papers.map(({title,at,steps,later,offer})=>{
+    gifts.replaceChildren(...papers.map(({title,at,steps,retries,later,offer})=>{
       const slip=element("section","scrap-parcel"),top=element("div");
       const stamp=date(at)+"　"+timeLabel(at);
       const name=element("strong","",title);
       if(offer)name.prepend(element("span","scrap-chance-label","机会"));
       top.append(name,element("time","",stamp));
       slip.append(top);
+      const short=(time:number)=>date(time).slice(0,4)===stamp.slice(0,4)?dayLabel(time):date(time);
       const linkTo=(step:typeof steps[number])=>{
         const link=button("",()=>{pocket.hidePopover();choose(byKey.get(step.leaf),step.id);},"scrap-gift-link");
-        const day=date(step.at),when=day===date(at)?"":(day.slice(0,4)===stamp.slice(0,4)?dayLabel(step.at):day)+" ";
-        link.append(element("time","",when+timeLabel(step.at)),element("span","",step.title+" ↗"));
+        const day=date(step.at),when=day.slice(0,4)===stamp.slice(0,4)?day.slice(5):day;
+        const time=element("time","",when+" "+timeLabel(step.at));
+        const paper=byKey.get(step.leaf)?.items.find(i=>i.id===step.id)?.paper;
+        const body=element("span","",step.title);
+        if(paper&&typeof paper!=="string"){
+          // The moment she set time aside and the time she chose are
+          // different. Only quote the slip that existed on that page.
+          const what=paper.was!==undefined?"改到 ":paper.who?"约在 ":"留了时间　";
+          body.textContent=what+short(paper.start)+" "+timeLabel(paper.start);
+          body.append(element("small","",paper.where+(paper.who?" · "+paper.who:"")));
+        }
+        link.append(time,body);
         pocketLinks.set(step.id,link);
         return link;
       };
       slip.append(...steps.map(linkTo));
+      for(const attempt of retries??[]){
+        slip.append(element("p","scrap-retry-words",short(attempt.at)+"　我说：「"+attempt.words+"」"),
+          ...attempt.steps.map(linkTo));
+      }
       if(later)slip.append(element("p","scrap-postscript","后来"),...later.map(linkTo));
       return slip;
     }));
@@ -221,6 +237,9 @@ export function createScrapbook(world:PlayerRuntime,play:(item:Clipping)=>void,a
       const when=compact(new Date(item.opportunityAt).toISOString().slice(0,10))+" "+timeLabel(item.opportunityAt);
       entry.append(button(when+"　我留的机会　↗",()=>showGifts(item.id),"scrap-chance"));
     }
+    const retry=current?.retries?.find(r=>r.origin===item.id)?.next;
+    if(retry)entry.append(button("再试的那次　"+dayLabel(retry.at)+" · "+retry.title+"　↗",
+      ()=>choose(byKey.get(retry.leaf),retry.id),"scrap-retry"));
     if(item.gift){
       const {at,item:name}=item.gift,tag=element("figure","scrap-gift");
       const label=element("figcaption","","我留给澪的");
@@ -340,7 +359,8 @@ export function createScrapbook(world:PlayerRuntime,play:(item:Clipping)=>void,a
     const related=(destinations:Leaf["before"],prefix:string)=>{
       for(const dest of destinations){
         const other=byKey.get(dest.leaf),item=other?.items.find(i=>i.id===dest.id);
-        if(!other||!item||leaf.items.some(i=>!i.note&&i.past?.id===dest.id||i.previousPurchase?.id===dest.id))continue;
+        if(!other||!item||leaf.retries?.some(r=>r.next.id===dest.id)||
+          leaf.items.some(i=>!i.note&&i.past?.id===dest.id||i.previousPurchase?.id===dest.id))continue;
         const when=dateLabel(other.day)+(other.items.length>1?" "+timeLabel(item.at):"");
         links.append(button(prefix+"　"+when+" · "+item.title,()=>choose(other,dest.id)));
       }
