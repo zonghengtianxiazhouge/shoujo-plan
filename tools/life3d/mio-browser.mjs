@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { browserRun } from "./harness.mjs";
+import { checkHair } from "./hair-check.mjs";
 
 const bytes=await readFile("assets/life3d/mio.glb");
 const gltf=JSON.parse(bytes.toString("utf8",20,20+bytes.readUInt32LE(12)));
@@ -25,6 +26,8 @@ assert.deepEqual([...names].sort(),["BlinkL","BlinkR","LookLeft","LookRight","Lo
 const body=gltf.meshes[gltf.nodes.find(n=>n.name==="Mio_Mesh").mesh];
 assert.equal(body.name,"Mio_OriginalGeometry");
 assert.equal(gltf.accessors[body.primitives[0].attributes.POSITION].count,35771);
+
+await checkHair(bytes,clips);
 
 await browserRun(async (page,base)=>{
   await page.goto(base+"cast.html");

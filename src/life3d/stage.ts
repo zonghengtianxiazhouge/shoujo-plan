@@ -324,6 +324,7 @@ export class LifeStage {
       const air=outside?(v.weather==="rain"?.057:.046):shot.anchor==="window"?.014:.003;
       this.mio.drape.apply(delta,this.seconds,meta!.posture,reduced?0:air,clip,snap);
       if(!this.physics)this.mio.drape.restore();
+      this.mio.strands.update(delta,this.seconds,meta!.posture,reduced?0:air,clip,snap,this.physics);
       const paper=meta!.props.find(p=>p==="prop_notes"||p==="prop_sketch");
       const table=this.physics && (meta!.posture==="sit"||!!paper) && (shot.anchor==="desk"||shot.anchor==="table");
       this.lights.tailoring.pose(this.mio,table,paper,shot.place==="room" && shot.anchor==="desk");
