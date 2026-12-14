@@ -15,6 +15,8 @@ import { refineSeat } from "./pressure.ts";
 import { River } from "./river.ts";
 import { Reflector } from "three/addons/objects/Reflector.js";
 import { along, Playback, type Frame } from "./playback.ts";
+import { PivotFeet } from "./pivot-feet.ts";
+import { doorOutside, indoorAnchor, indoorFrame } from "./indoor-route.ts";
 
 function shadow() {
   const contact=new Mesh(new PlaneGeometry(.84,.68),new ShaderMaterial({
@@ -84,6 +86,8 @@ export class LifeStage {
   private paper:ReturnType<typeof workTable>|undefined;
   private notebooks:ReturnType<typeof readingPair>|undefined;
   private lap=0;
+  private arrivedFrame=false;
+  private pivotFeet:PivotFeet|undefined;
   private seconds=0;
   private reactionKey:string|null=null;
   private high=true;
@@ -95,6 +99,7 @@ export class LifeStage {
 
   constructor(canvas:HTMLCanvasElement,mio:Mio,locations:Locations,clips:Clips){
     this.mio=mio;this.clips=clips;this.locations=locations;
+    if(locations.room)locations.room.anchors[indoorAnchor]=indoorFrame;
     this.renderer=new WebGLRenderer({canvas,antialias:true,powerPreference:"high-performance"});
     this.renderer.shadowMap.type=PCFShadowMap;
     this.renderer.shadowMap.enabled=true;
@@ -113,7 +118,7 @@ export class LifeStage {
   }
   reset(){
     this.playback.reset();this.mio.reset();this.company.reset();this.castView=false;this.observerCamera.reset();
-    this.cut=true;this.seconds=0;
+    this.cut=true;this.seconds=0;this.arrivedFrame=false;
   }
   clearReply(){this.mio.clearReaction();}
   storyFocus(active:boolean){
@@ -141,13 +146,13 @@ export class LifeStage {
     this.observation=v;
     if(this.playback.update(v))this.scrub=true;
     const shot=this.playback.current, place=this.locations[shot.place]!;
-    this.observerCamera.guard(shot.private);
+    this.observerCamera.guard(shot.private||v.shot.private);
     const key=replyReactionKey(v.town,v.paused,shot.private);
     if(this.reactionKey!==key)this.mio.clearReaction();
     this.reactionKey=key;
     if(replied && key && this.ready && this.activeFile===place.file)this.mio.react(this.seconds);
     this.lights.set(v.time,v.weather==="rain",place,shot.anchor);
-    if(shot.private)this.company.reset();
+    if(shot.private||v.shot.private)this.company.reset();
     else this.company.update(v.town!,place,place.anchors[shot.anchor]!,this.clips,v.showingSheetTo);
     if(place.file===this.wanted)return this.loading;
     const file=this.wanted=place.file;
@@ -210,7 +215,7 @@ export class LifeStage {
     }
     const delta=v.paused||v.presentationHeld?0:dt;
     this.seconds+=v.paused?0:dt;
-    const {shot,clip,elapsed,seconds,ink,glance}=this.playback.advance(delta);
+    const {shot,clip,elapsed,seconds,ink,glance,arrival}=this.playback.advance(delta);
     const family=familyOf(clip);
     // A transition can still be displaying the old seat/bed even after the public action changes.
     if(shot.private || this.clips[clip]?.posture==="transition" || shot!==this.playback.current)this.clearReply();
@@ -224,14 +229,20 @@ export class LifeStage {
       if(shot.place==="classroom")hand.rotation.x=angle;
       else hand.rotation.z=-angle;
     }
-    actor.position.fromArray(anchor.position);actor.rotation.y=anchor.yaw;
+    actor.position.fromArray(shot.place==="room"&&shot.private?doorOutside:anchor.position);
+    actor.rotation.y=anchor.yaw;
     let lap=0;
-    if(meta?.stride && anchor.path) {
+    if(arrival) {
+      actor.position.set(...arrival.position);actor.rotation.y=arrival.yaw;
+    }else if(meta?.stride && anchor.path) {
       const sample=along(anchor,elapsed/meta.seconds*meta.stride,shot.reverse);
       actor.position.set(...sample.position);
       actor.rotation.y=sample.yaw;lap=sample.lap;
     }
-    const cut=this.cut || anchor!==this.anchor || lap!==this.lap;
+    this.playback.rendered(shot,actor.position.toArray(),actor.rotation.y,clip);
+    const indoorEdge=shot.place==="room"&&(!!arrival||this.arrivedFrame);
+    const cut=this.cut || !indoorEdge&&anchor!==this.anchor || lap!==this.lap;
+    this.arrivedFrame=!!arrival;
     for(const door of this.doors){
       if(door.name.startsWith("CampusGate")){
         const hour=v.time%86400000/3600000;
@@ -256,7 +267,11 @@ export class LifeStage {
     this.contact.visible=!shot.private && meta?.posture!=="lie";
     this.contact.position.copy(actor.position);this.contact.position.y+=.006;
     const snap=cut||this.scrub;
-    if(!shot.private)this.mio.pose(clip,seconds,delta,snap,ink);
+    this.pivotFeet?.restore();
+    if(!shot.private){
+      this.mio.pose(clip,seconds,delta,snap,ink,arrival?.phase==="walk");
+      if(arrival?.pivot)(this.pivotFeet??=new PivotFeet(actor)).step(arrival.pivot,arrival.yaw);
+    }
     // Keep the same sheet on the desk between the rig's writing/reading poses.
     const sharing=shot.place==="classroom"&&shot.anchor==="desk"&&meta?.posture==="sit"&&
       (town.action?.id==="compare-roles"||!!v.showingSheetTo);
@@ -280,8 +295,11 @@ export class LifeStage {
       }else this.steam.position.fromArray(kettle!);
       this.steam.material.uniforms.clock!.value=this.seconds;
     }
-    let frame:string=this.lens.set(anchor,this.mio,clip,meta,dt,snap || reduced,
-      this.observerCamera.storyFocus?"life":this.lens.framing,t);
+    // Fixed public-room walking view; do not drag its eye through a wall
+    // with the actor's world translation. The arrival itself is physical.
+    const walkView=arrival&&arrival.phase!=="release"?{...anchor,position:arrival.position}:anchor;
+    let frame:string=this.lens.set(walkView,this.mio,clip,meta,dt,snap || reduced,
+      arrival || this.observerCamera.storyFocus?"life":this.lens.framing,t);
     let focusDistance=this.lens.distance;
     if(this.castView && !shot.private && this.observerCamera.mode==="auto" && !this.observerCamera.storyFocus){
       const peers=this.company.castRoots(this.castView===true?undefined:this.castView);
@@ -291,7 +309,7 @@ export class LifeStage {
       if(distance){frame="cast";focusDistance=distance;}
     }
     const camera=this.observerCamera.update(this.lens.camera,focusDistance,shot.place,
-      this.locations[shot.place]!.indoors,anchor.position[1],shot.private,dt,cut,reduced,this.barriers.canTravel);
+      this.locations[shot.place]!.indoors,anchor.position[1],shot.private||v.shot.private,dt,cut,reduced,this.barriers.canTravel);
     focusDistance=this.observerCamera.distance;
     if(!shot.private){
       if(this.observerCamera.storyFocus)frame="story";
@@ -329,11 +347,17 @@ export class LifeStage {
         ink:shot.private?[]:this.mio.visibleInk(),
         action:town.action?.id,serial:town.action?.serial,progress:town.action?.progress,
         peers:this.company.group.children.length,castAssets:this.company.castAssets,partners:town.action?.partners,
-        position:shot.private?null:actor.position.toArray(),time:v.time,rain:v.weather==="rain",rate:v.rate,paused:v.paused,
+        position:shot.private?null:actor.position.toArray(),yaw:shot.private?null:actor.rotation.y,time:v.time,rain:v.weather==="rain",rate:v.rate,paused:v.paused,
+        ...(arrival?{arrival:{phase:arrival.phase,target:arrival.target,metres:arrival.metres,length:arrival.length}}:{}),
+        ...(shot.private&&shot.place==="room"?{doorOutside}:{}),
         drawCalls:render.calls,triangles:render.triangles,textures:memory.textures,geometries:memory.geometries,
         files:this.cache.count,props:shot.private?[]:this.mio.visibleProps(),
       }}));
     }
+    // Report only the visual state from this completed frame, never the
+    // simulation's desired private destination while still walking outside.
+    return arrival?(arrival.target==="privacy"?"bath-approach":"room-approach"):
+      shot.private?"private":"ordinary";
   }
   dispose(){
     this.wanted="";this.removeMirrors();this.model?.removeFromParent();

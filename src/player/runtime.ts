@@ -124,6 +124,7 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
             throw new TownSaveError("主动回想档与运行缓存的活动分支不一致");
           engine=loaded;
           if(saved.transfer)playbackMemory.transfer=saved.transfer;
+          if(saved.arrival)playbackMemory.arrival=saved.arrival;
           cachedTimeline = saved.timeline;
           resumeProgramDay = saved.offline?.targetMs !== undefined && engine.nowMs % DAY_MS === 0;
           offlineMode = formal ? saved.offline?.mode ?? "program" : "program";
@@ -678,7 +679,7 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
       }
     },
     // Export/read is not a request to start an autonomous or paid interaction.
-    save() { tick(false); return writeManualSave(current.snapshot(),timelines?.origin,playbackMemory.transfer); },
+    save() { tick(false); return writeManualSave(current.snapshot(),timelines?.origin,playbackMemory.transfer,playbackMemory.arrival); },
     load(source: string) {
       if (busy || intentionWriting) throw new Error("请等待当前操作结束后读档。");
       const data = readManualRecord(source), loaded = world.restore(data.snapshot);
@@ -692,6 +693,7 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
       game?.close(); presentation.clear(); current = loaded; dropObservationWitness(); game = bindGame();
       game?.recoverAbandonedGeneration();
       if(data.transfer)playbackMemory.transfer=data.transfer;else delete playbackMemory.transfer;
+      if(data.arrival)playbackMemory.arrival=data.arrival;else delete playbackMemory.arrival;
       game?.deferOfflineThrough(current.nowMs);
       resumeProgramDay = false;
       offlineTarget = undefined; offlineMode = "program"; waitingForModel = false;
