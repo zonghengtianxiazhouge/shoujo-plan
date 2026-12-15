@@ -20,6 +20,7 @@ import { journeyFromScratch } from "./voice-journey.mjs";
 import { chapterJourney, settle } from "./voice-chapter-journey.mjs";
 import { hearOnly, mixedVoices, recallTrials } from "./voice-recall-trials.mjs";
 import { decisionTrials } from "./voice-hearing-trials.mjs";
+import { confidences, listeningTrials } from "./voice-confidences.mjs";
 import { aWeekLater, lifeSamples, oneThing } from "../tests/fixtures/voice-life.ts";
 
 // The first pair is live and sequential per model. The last two use identical,
@@ -281,7 +282,7 @@ async function trial(frozen,[id,scene,words,tag,group="conversation",advance],ro
     if(transportFailure)throw Error("Stopped after request error");
     const answering=assisted&&story&&id.endsWith("-guess");
     assert.equal(r.task,(initiative||answering?["express"]:["understand","express"])[calls.length]);
-    if(initiative&&chapters)assert.equal(r.data.voiceBook?.life?.occasion,id==="school-opening"?"break":"revisit");
+    if(initiative&&chapters&&scene!=="confide")assert.equal(r.data.voiceBook?.life?.occasion,id==="school-opening"?"break":"revisit");
     const call={task:r.task};
     calls.push(call);
     try{return await send(r,assisted&&r.task==="understand"?listener:route,key,call);}catch(err){transportFailure=err.message;throw err;}
@@ -292,7 +293,8 @@ async function trial(frozen,[id,scene,words,tag,group="conversation",advance],ro
     const point=tag==="@missed"?promises(scrapbookReader(e)()).find(m=>m.ribbon.kind==="没能成行")?.ribbon.next:
       tag?storyView(e).facts.filter(f=>f.chain===null&&f.tag===tag).at(-1):undefined;
     if(tag)assert.ok(point,tag);
-    if(chapters&&initiative&&id==="school-opening"){
+    if(chapters&&initiative&&scene==="confide")await settle(e,latest(e).id,key?port:undefined);
+    else if(chapters&&initiative&&id==="school-opening"){
       // Use the normal contact check but only dispatch her own foreground job.
       command(e,WORK,{op:"contact",actor:"lead",timeline:interactionView(e).timeline});
       const opening=latest(e);
@@ -320,6 +322,8 @@ async function trial(frozen,[id,scene,words,tag,group="conversation",advance],ro
       agreed:turn.reply?.takeIdea??null,said:turn.reply?.text??null,mode:turn.reply?.mode??null,
       plan:!!plan,until:plan?.data?.until??null,
       ...(transportFailure?{transportFailure}:{})};
+    if(scene==="confide")Object.assign(row,{listened:!!turn.listeningTo,change:turn.receipt?.dependencyChange,
+      trust:turn.receipt?.trustChange,dependency:state.dependency.lead});
     if(voice){
       const frame=turn.encounter&&voiceView(town.options.voiceBook,state,turn,state.jobs["v-"+turn.id].created);
       if(chapters)Object.assign(row,{phase:frame?.prompt.chapter?.phase,path:frame?.prompt.chapter?.path,
@@ -355,9 +359,9 @@ const only=process.argv.slice(2).filter(arg=>!arg.startsWith("--"));
 const quiet=voice&&only.some(id=>quietCases.some(c=>c[0]===id));
 const suite=life?lifeCases:conversation?conversationCases:quiet?quietCases:voice?voiceCases:sequential?appointments:followups?aftertalk:cases;
 const choice=sequential?1:0;
-if(decisions)assert.ok((!only.length||only.length===1&&["transfer","occasion"].includes(only[0]))&&(!paid||assisted)&&!process.argv.includes("--sol")&&!process.argv.includes("--astra"));
-else if(recall)assert.ok(!only.length||only.length===1&&["transfer","fresh"].includes(only[0]));
-else if(chapters)assert.ok(only.length===1&&["pilot","week","long","mixed","quiet","names","nickname","school","sunshine","shower","break","weather-pair","next-break"].includes(only[0]),"Choose one chapter fixture");
+if(decisions)assert.ok((!only.length||only.length===1&&["transfer","occasion","listening"].includes(only[0]))&&(!paid||assisted)&&!process.argv.includes("--sol")&&!process.argv.includes("--astra"));
+else if(recall)assert.ok(!only.length||only.length===1&&["transfer","fresh","dated"].includes(only[0]));
+else if(chapters)assert.ok(only.length===1&&["pilot","week","long","mixed","quiet","names","nickname","confide","confide-later","platform","school","sunshine","shower","break","weather-pair","next-break"].includes(only[0]),"Choose one chapter fixture");
 else assert.ok(only.every(id=>suite.some(c=>c[choice]===id)),"Unknown encounter");
 assert.ok(process.argv.slice(2).every(arg=>!arg.startsWith("--")||["--live","--sol","--astra","--aftertalk","--appointments","--voice","--voice-conversation","--voice-story","--introduce","--voice-life","--voice-journey","--voice-chapters","--voice-recall","--voice-decisions",...Object.keys(listeners)].includes(arg)));
 assert.ok(!introduce||story);
@@ -460,7 +464,8 @@ const fixtures=new Map(),continuations=new Map(),offline={model:"offline",effort
 if(life)for(const [id,snapshot] of Object.entries(await lifeSamples()))fixtures.set(id,snapshot);
 if(decisions){
   let matched=0,count=0;
-  await decisionTrials(async(test,probe)=>{
+  const suite=only[0]==="listening"?listeningTrials:decisionTrials;
+  await suite(async(test,probe)=>{
     const call={task:"understand"},record={...test,...paid?listener:offline,calls:paid?[call]:[]};
     try{
       const result=await probe(paid?{voiceAssociations:true,respond:r=>send(r,listener,key,call)}:undefined);
@@ -492,6 +497,7 @@ if(decisions){
   console.log("Exact memory set:",matched,count);
 }else if(chapters)for(const route of paid?selected:[offline]){
   if(only[0]==="mixed")await mixedVoices(play,route);
+  else if(only[0].startsWith("confide"))await confidences(play,route,(e,page,id)=>finishDay(e,page,id,route),only[0]);
   else await chapterJourney(play,route,only[0],(e,page,id)=>finishDay(e,page,id,route));
 }
 else if(journey)for(const route of paid?selected:[offline])await journeyFromScratch(play,route);

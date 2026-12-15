@@ -40,7 +40,7 @@ import { planSkipNote,selectablePlanOptions,settleLocalPlan } from "../r3/local-
 import { parseReaction, stageFor, voiceView } from "./voice-book.ts";
 import { reviewCount, reviewForDay, settleReview } from "./voice-review.ts";
 import { hands, offerWindow, throwNote } from "./voice-scenes.ts";
-import { shareTopic } from "./relationship.ts";
+import { listeningSource, shareTopic } from "./relationship.ts";
 import { lifeActor } from "../life/runtime.ts";
 
 export const initiativeSkipNote="r-series.initiative-skipped";
@@ -237,6 +237,11 @@ function applyResult(life: LifeConfig, config: InteractionOptions, ctx: Simulati
       const social=turn.hearing ? readSubjectiveHearing(raw,turn.input!,turn.hearing.offer,true) : undefined;
       const listener=Object.hasOwn(raw,"association")?voiceReceipt(raw,turn.input!):undefined;
       if(listener)checkAssociation(s,config.voiceBook,turn,listener.association);
+      if(listener?.association?.listening!==undefined){
+        const source=listeningSource(s,config,turn,listener.association,mode==="model",ctx);
+        if(source)turn.listeningTo=source;
+        else delete turn.listeningTo;
+      }
       const heard=social??listener??recordedHearing(raw,turn.input!);
       const {items,scope}=heard;
       settleHeard(life, config, ctx, s, turn, items, mode === "model" ? "model" : "program", scope,social?.social,hint);

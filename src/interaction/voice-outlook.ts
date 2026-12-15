@@ -150,7 +150,9 @@ export function livedView(book:VoiceBook,prior:Turn[],t:Turn,at:number,tags:Set<
   // question. Reopen the shared record, not a new game or a wider scope.
   const reviewing=t.receipt?.scope==="past"&&!t.receipt.scene&&!t.pointedAt&&!t.receipt.chain&&!t.choice&&
     (choice?.recall.length||w.memory.reply.test(line)||/咱俩|我俩|咱们|我们|猜拳|暗号|你记得我|我跟你|我说过|我告诉你|我让你记|我最喜欢|我(?:的)?第一句|我第一次|我小时候/u.test(line));
-  if(ordinary||reviewing){
+  if(ordinary||reviewing||setting.confiding){
+    if(setting.confiding)
+      view.facts.push("心里压了点事，忽然想找个人听一听。那头这会儿在不在，你也不知道。跟这个人，你想说到哪儿？也可以先不说。");
     const last=lastWhere(prior,p=>!!heardDialogue(p,at));
     if(last?.receipt&&at-last.receipt.at>=voiceWindowMs){
       const ago=dayOf(at)-dayOf(last.receipt.at);
@@ -163,20 +165,26 @@ export function livedView(book:VoiceBook,prior:Turn[],t:Turn,at:number,tags:Set<
     }
     view.canRemember=ordinary&&!!line&&line.length<=90&&!p&&!setting.answer&&!/[?？]/u.test(line)&&!view.forgotten&&
       !said.statement&&!said.quiet&&!said.press&&line.length>=5;
-    const {projection,canQuote}=personalRecall(s,book,prior,at,line,state,occasion?.from,choice);
-    // When a gap rolled the dialogue off the window, a reflection can
-    // remember curiosity but not that she already voiced it. Carry the
-    // speech act, not the discarded wording or a presumed answer.
-    if(!view.forgotten&&last?.reply&&at-last.reply.at>voiceWindowMs&&/[?？]/u.test(last.reply.text)&&
-        projection.echoes.some(e=>e.from.includes(last.id)))
-      view.facts.push("上回聊到这件事，你临了已经问过一句了。听听那头这会儿在说什么，不必照着回忆再问一遍。");
+    const {projection,canQuote}=personalRecall(s,book,prior,at,line,state,occasion?.from,choice,setting.confiding);
+    // The conversation may have moved on before midnight. Carry the
+    // fact that she asked, not any discarded text, assumed evasion or
+    // supposed answer. Only the roots of thoughts actually in this turn.
+    if(!view.forgotten){
+      const roots=new Set(projection.echoes.flatMap(e=>e.from));
+      const asked=[...roots].filter(id=>{
+        const reply=s.turns[id]?.reply;
+        return reply&&at-reply.at>voiceWindowMs&&/[?？]/u.test(reply.text);
+      });
+      if(asked.length)view.facts.push("想起这些时，你记得自己已经问过"+(asked.length===1?"一句":"好几回")+
+        "。有些话聊到一半就岔开了也挺平常的。没听到下文，你就还不知道结果，留给人家想讲的时候自己讲吧。");
+    }
     const usable=state.episodes.filter(e=>e.from!==t.id&&!state.withdrawn.has(e.from)&&(!state.retired.has(e.from)||e.old)&&
       (e.kind!=="words"&&e.kind!=="reply"||e.first||canQuote(e.from))&&
       (e.kind!=="later"||(state.deferred?.id===e.from||occasion?.why==="return"&&occasion.from===e.from)&&at-e.at<DAY_MS));
     if(!view.forgotten)view.recall=choice?selectedEpisodes(prior,usable,choice):recallShared(book,usable,at,line,occasion?.from);
     if(!view.forgotten&&(projection.impression||projection.echoes.length))view.personal=projection;
     if(reviewing&&(view.recall.length||view.personal?.echoes.length))view.readback=true;
-    if(ordinary||view.readback)view.exchanges=dialogueWindow(prior,at,state.withdrawn,state.attributions);
+    if(ordinary||view.readback||setting.confiding)view.exchanges=dialogueWindow(prior,at,state.withdrawn,state.attributions);
     if((choice?.askingBack??w.recall.test(line))&&!view.recall.length&&!view.forgotten&&!view.personal?.echoes.length)view.missing=true;
     if(view.recall.some(e=>e.kind==="taste"&&e.old)&&state.taste)
       view.facts.push("后来那头改口说喜欢「"+state.taste.quote+"」。");

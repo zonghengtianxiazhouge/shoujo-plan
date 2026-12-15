@@ -115,6 +115,22 @@ test("换到具体事件问答，旧两轮缓冲和日记依据也不能重新�
   assert.doesNotMatch(latestFrame(e).wire,/橘色的雨伞/);
 });
 
+test("同一段往事，跨天时按小镇说话的当日算，不按现实时间或最后发言日",async()=>{
+  const e=evening();
+  await say(e,"澪？",dog);
+  const t=latest(e);
+  const date=(ms:number)=>new Date(ms).toISOString().slice(0,10);
+  await night(e,()=>({keep:[{text:remembered,from:[t.id]}],impression:null}));
+  const first=menu(reloaded(e));
+  assert.equal(first.now.slice(0,10),date(e.nowMs));
+  assert.equal(first.memories[0]?.when,date(t.at)+"（昨天）");
+  await night(e);
+  const second=menu(reloaded(e));
+  assert.equal(second.memories[0]?.key,first.memories[0]!.key);
+  assert.equal(second.memories[0]?.when,date(t.at)+"（前天）");
+  assert.notEqual(first.now,second.now);
+});
+
 test("一周回望可以重写、合并或丢下旧事；保留根出处，当事人撤回后后续请求不再携带",async()=>{
   let e=evening();
   await say(e,"澪？","叫我晚风就好。",dog);
@@ -147,6 +163,8 @@ test("一周回望可以重写、合并或丢下旧事；保留根出处，当�
   }
   e=reloaded(e);
   assert.equal(menu(e).memories[0]?.theirWords,dog);
+  const dateOf=(id:string)=>new Date(view(e).turns[id]!.at).toISOString().slice(0,10);
+  assert.equal(menu(e).memories[0]?.when,"谈起于"+dateOf(origin)+"、"+dateOf(second)+"；原话在"+dateOf(origin));
   assert.ok(!JSON.stringify(menu(e)).includes(remembered));
   assert.ok(JSON.stringify(menu(e)).includes("我没再追问栗子"));
   afternoon(e);

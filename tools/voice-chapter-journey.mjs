@@ -31,7 +31,7 @@ export async function settle(e,owner,port,words,onlyHearing=false){
   }finally{runner.close();}
 }
 
-async function tomorrow(previous,id,review,boundary=false){
+export async function tomorrow(previous,id,review,boundary=false){
   const e=town.restore(previous),midnight=nextVirtualMidnight(e.nowMs);
   e.advanceVirtual(midnight-e.nowMs);
   const page="d-lead-"+(midnight/DAY_MS-1);
@@ -117,6 +117,23 @@ export async function chapterJourney(play,route,mode,review){
     if(route.model!=="offline")assert.ok(row.mode==="model"&&(row.verbatim||row.silent),id);
     current=readManualSave(writeManualSave(snapshot));
   };
+  if(mode==="platform"){
+    const visits=[
+      ["喂，能听见吗？","我叫晚风。今天在车站捡到只粉手套，举着它追了半条街的公交车，想想就好傻。"],
+      ["又是在那个车站，今天我居然又捡到东西了。一张没写完的明信片。","这回没追车，交给服务台了。"],
+      ["今天两手空空回来的。哎，前天我说在车站捡了个啥来着？","那昨天呢？"],
+      ["站台今天贴了张寻物启事。","有人丢了只手套。可照片上那只是蓝的。"],
+      ["我今天就想找个人说说话。","你呢，有什么想跟我说的吗？"],
+      ["要是你捡了张明信片，会不会忍不住看看上面写了什么啊？"],
+      [],
+      ["我又路过那个车站了。","你还记得我头一回追着车跑是为了什么吗？","我跟你讲过那张明信片上写的是什么吗？"]
+    ];
+    for(const [d,lines] of visits.entries()){
+      if(d)current=await tomorrow(current,"platform-"+d+"-review",review);
+      for(const [i,line] of lines.entries())await step("platform-"+(d+1)+"-"+(i+1),line);
+    }
+    return;
+  }
   if(school){
     const go=(minute,weather,day=8)=>{
       const e=town.restore(current);

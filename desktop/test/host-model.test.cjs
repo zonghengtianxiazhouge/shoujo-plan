@@ -36,6 +36,16 @@ test('Luna and Terra listening accept only the shipped text schema on OpenAI Res
     assert.throws(()=>prepare(completion({...body,...invalid},route)));
   assert.throws(()=>prepare(completion(body,{protocol:'responses'})));
 });
+test('the listening quote is available only on the matching hearing packet',()=>{
+  const hearing=require('../host-voice-hearing.cjs');
+  const data={original:'你慢慢说。',associations:{memories:[],recent:[{input:null,say:'能听我说几句吗？'}]}};
+  const input=JSON.stringify({...data,listeningNow:true}),other=JSON.stringify(data);
+  const route={protocol:'responses',baseURL:'https://api.openai.com/v1'};
+  const body={model:'gpt-6.1-terra',input,instructions:'s',store:false,max_output_tokens:2048,text:hearing(input)};
+  assert.ok(prepare(completion(body,route)));
+  assert.throws(()=>prepare(completion({...body,input:other},route)));
+  assert.throws(()=>prepare(completion({...body,text:hearing(other)},route)));
+});
 test('a lead review scopes diary references separately from its private sources',()=>{
   const input=JSON.stringify({evidence:[{ref:'m-23'}],goalMenu:[{key:'read'}],
     voiceReview:{period:'week',today:[{id:'t-4'}],earlier:[{id:'k1'}],quoteChoices:['t-4','p1','other'],
