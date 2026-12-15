@@ -247,9 +247,22 @@ test("跨周、跨手动档，只提取有关的片段；初次动作、共同�
   const prompt=view(later).prompt;
   assert.equal(prompt.life?.recall[0]?.from,id);
   assert(!prompt.life?.exchanges.some(x=>x.input===oneThing));
-  await session.say("你还记得我生日是哪天吗？");
+  const noSource=async(line:string)=>{
+    await session.say(line);
+    const reply=latest(later).reply!;
+    assert.equal(reply.mode,"mock");
+    assert.doesNotMatch(reply.text,/你.{0,6}(?:说过|告诉过|提过|讲过|上次说|那天说)|我记得|你那天|跟我说了|以前听过|上回你/u,line);
+    assert.doesNotMatch(reply.text,/(?:[0-9一二三四五六七八九十廿]+[年月号日]|\d+[-./]\d+)|栗子|草莓牛奶|你挑的是/u,line);
+    assert.match(reply.text,/想不起来|不清楚|不太?确定|不知道|没把握/u,line);
+  };
+  await noSource("你还记得我生日是哪天吗？");
   assert.equal(view(later).prompt.life?.recall.length,0);
   assert.match(latest(later).reply!.text,/想不起来/);
+  for(const q of ["我生日几号？","我说过我生日是哪一天，还记得吗？","我告诉过你我生日的，几月几号？",
+    "我告诉过你我的老家在哪吧？","你还记得我妹妹叫什么吗？","我跟你说过的那只小猫叫什么来着？",
+    "我第一次告诉你我的生日是什么时候？","你记得我最喜欢的颜色是什么吗？"])await noSource(q);
+  await session.say("你还记得我叫什么吗？");
+  assert.match(latest(later).reply!.text,/晚风/);
   await session.say("还记得我们的暗号吗？");
   assert.equal(latest(later).reaction?.move,"nod");
   assert(!offered(later));
@@ -258,5 +271,11 @@ test("跨周、跨手动档，只提取有关的片段；初次动作、共同�
   await session.say("上次猜拳谁赢了？");
   assert.match(latest(later).reply!.text,/平手/);
   assert.equal(view(later).prompt.life?.recall[0]?.kind,"duel");
+  await session.say("只告诉你，我的生日是三月二日。");
+  const told=latest(later).id;
+  assert(latest(later).reaction?.remember);
+  await session.say("你还记得我生日是哪天吗？");
+  assert.equal(view(later).prompt.life?.recall[0]?.from,told);
+  assert.match(latest(later).reply!.text,/三月二日/);
   assert.deepEqual(latest(save(later)),latest(later));
 });

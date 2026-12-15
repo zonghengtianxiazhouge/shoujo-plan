@@ -73,6 +73,15 @@ export function livedExample(v:VoicePrompt,line:string){
     return make("你倒是先跟我说说，那次窗外是怎么回事呀？");
   if(notes["有些相信自称"]&&/神明|谁|身份/u.test(line))return make(name?"我还是想叫你"+name+"。":"那也得让我自己慢慢想啊。");
   if(notes["也许有本事"]&&w.memory.weather.test(line))return make("你一说完，外头就变了……我到现在还会想这件事。");
+  // A leading question isn't evidence. The offline examples must also
+  // decline a nearby but unrelated memory (a pet's name isn't its birthday).
+  const question=/[？?]|几月|几号|哪天|什么时候|叫什么|叫啥|记得|来着/u.test(line);
+  const detail=question&&/生日|颜色/u.exec(line)?.[0];
+  const unsure=()=>make(detail==="生日"?"唔……我想不起来。几月几号呀？":"这个我不太确定……你愿意告诉我吗？");
+  if(detail){
+    const source=h.recall.find(e=>e.kind==="words"&&e.quote?.includes(detail));
+    return source?make("你那天说的那句……「"+source.quote+"」"):unsure();
+  }
   if(w.preference.test(line)&&h.taste)return make(h.taste==="草莓牛奶"?"诶，我也喜欢。尤其是冰过的。":h.taste+"？我记住了。");
   if(w.dislike.test(line))return make("啊，那我不照以前的给你挑啦。");
   if(menu.remember&&/记住|记着|别忘|只告诉你|你要记得/u.test(line))return make("好。这句我会记着的。",{remember:true});
@@ -81,18 +90,24 @@ export function livedExample(v:VoicePrompt,line:string){
     const taste=h.recall.find(e=>e.kind==="taste");
     if(taste&&/给我留/u.test(line))return make(taste.quote+"呗。……那我吃什么呀？");
     if(taste?.old)return make("那会儿你说的是"+taste.quote+"。后来不是改口了嘛。");
-    return make(taste?"你上次说的是"+taste.quote+"。怎么，换口味啦？":"你说过吗？……我怕给你挑错。");
+    return make(taste?"你上次说的是"+taste.quote+"。怎么，换口味啦？":"……我没把握，怕给你挑错。");
   }
   if(v.statedName&&/(?:我|自己)叫(?:什么|啥)|我的名字/u.test(line))return make("你说你叫"+v.statedName+"呀。");
+  if(name&&/怎么叫我|我叫(?:什么|啥)|怎么称呼我/u.test(line))return; // ordinary nickname answer
+  const askName=/叫什么|叫啥|名字/u.test(line);
+  if(askName&&question){
+    for(const e of h.recall){
+      if(e.kind!=="words")continue;
+      const pet=/小(狗|猫)叫([\p{Script=Han}]{1,6})[。！!]*$/u.exec(e.quote!);
+      if(pet&&line.includes(pet[1]!))return make(pet[2]+"呀。……我没叫错吧？");
+    }
+    return unsure();
+  }
   for(const e of h.recall){
     if(e.kind==="reply"&&w.memory.reply.test(line))return make((e.first?"第一句啊……":"我那天说的是……")+"「"+e.quote+"」");
     if(e.kind==="firstHeard")return make("我头一次听见的？「"+e.quote+"」");
     if(e.kind==="duel"&&/上次|那局|上一局|谁赢|出的是|第一次/u.test(line))return make(e.text.replace("那头","你"));
-    if(e.kind==="words"&&(w.recall.test(line)||/叫什么|名字/u.test(line))){
-      const pet=/小狗叫([\p{Script=Han}]{1,6})[。！!]*$/u.exec(e.quote!)?.[1];
-      if(pet&&/叫什么|名字/u.test(line))return make(pet+"呀。……我没叫错吧？");
-      return make("你那天说的那句……「"+e.quote+"」");
-    }
+    if(e.kind==="words"&&w.recall.test(line))return make("你那天说的那句……「"+e.quote+"」");
     if(e.kind==="sight"&&/第一次|上次|当时|上回/u.test(line))return make(e.text.replace("那头","你"));
     if(e.kind==="sketch"&&w.memory.sketch.test(line)){
       const what=Object.values(motifNames).find(x=>e.text.includes(x));
@@ -104,7 +119,7 @@ export function livedExample(v:VoicePrompt,line:string){
       return make(e.text.replace("说好","我们说好"));
     }
   }
-  if(h.missing&&/我说过|我告诉过你|我让你记|我.{0,2}生日/u.test(line))return make("你跟我说过呀？……我一时想不起来。");
+  if(h.missing&&question&&/记得|说过|告诉过你|我让你记/u.test(line))return unsure();
   if(notes["朋友"]&&/今天怎么样|过得怎么样|澪[。？?！!]*$/u.test(line))return make(name?name+"，你听我说。":"嗯？你来得倒巧。",{move:h.sign??"wave"});
   if(h.sign&&/暗号/u.test(line))return make(signNames[h.sign]+"，还记得吧？");
 }
