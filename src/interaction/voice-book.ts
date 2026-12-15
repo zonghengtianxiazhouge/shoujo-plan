@@ -3,6 +3,7 @@ import type { Json } from "../core/json.ts";
 import { MINUTE, type Person } from "../life/types.ts";
 import { row } from "../story/schema.ts";
 import { heardDialogue } from "./recent-dialogue.ts";
+import { confideTopic } from "./relationship.ts";
 import type { StoryState } from "../story/types.ts";
 import { attempts, openOffer, pickFor, trialOf, type Games, type Offer, type Pick, type Hand } from "./voice-scenes.ts";
 import { meeting, nextOccasion, pictureFor, seenSince, type LifeWords, type Occasion, type SkyMemory, type Sketch } from "./voice-memory.ts";
@@ -23,7 +24,7 @@ export type Reading = "uncertain"|"someone"|"chance"|"limited"|"odd"|"natural"|"
 export type Reaction = {move?:Move; reading?:Reading;offer?:Offer;later?:true;remember?:true;show?:true};
 export type Stage = {action:string;serial:number;start:number};
 export type Encounter = {v:1|2; stage:Stage|null; answer?:{to:string;guess:Guess};
-  through?:number;sky?:SkyMemory;occasion?:Occasion;pick?:Pick;cancel?:string;picture?:Sketch};
+  through?:number;sky?:SkyMemory;occasion?:Occasion;pick?:Pick;cancel?:string;picture?:Sketch;confiding?:true};
 export type Tag = "first"|"again"|"exchange"|"unanswered"|"claim"|"selfReported"|"observed"|"matched"|"missed"|"varied"|
   "days"|"canPlay"|"company"|"shown"|"paused"|"reserved"|"kept"|"due"|"calledOff"|"sketching"|"picture"|"changedSky"|
   "nowRight"|"nowWrong"|"passed"|"initiative"|"return"|"leftOpen"|"twice"|"metBefore"|Reading;
@@ -105,6 +106,10 @@ export function encounter(book:VoiceBook,s:InteractionState,t:Turn,stage:Stage|n
   if(story){
     const sky=seenSince(book,s,prior,story,at,through);
     if(sky)setting.sky=sky;
+    // Keep old openings and their already-reviewed days intact. Only a
+    // voice she's actually heard can bring their shared history to mind.
+    if(t.topic===confideTopic&&t.input===null&&(!t.encounter||t.encounter.confiding)&&prior.some(p=>heardDialogue(p,at)))
+      setting.confiding=true;
     if(t.topic===voiceTopic&&t.input===null&&stage){
       const occasion=nextOccasion(book,s,prior,stage,at,through,sky);
       if(!occasion)throw Error("没有主动交流的经历");
@@ -231,7 +236,7 @@ export function voiceView(book:VoiceBook,s:InteractionState,t:Turn,at:number) {
     ...(address.requested?{requestedName:address.requested.name}:{}),
     ...(address.stated?{statedName:address.stated.name}:{}),
     ...(lastMove?{lastMove}:{}),...(lastTest?{lastTest}:{})};
-  if(life?.readback){
+  if(life?.readback||t.encounter?.confiding){
     prompt.self=book.self;
     prompt.menu={moves:[],readings:[]};
   }

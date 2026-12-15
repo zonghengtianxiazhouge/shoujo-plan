@@ -72,7 +72,7 @@ export function reviewForDay(s:InteractionState,book:VoiceBook,day:number){
   for(const f of papers)if(f.quoteFrom&&f.theirWords)quotes.set(f.id,f.quoteFrom);
   const excerpt=(f:Fragment)=>{
     refs.set(f.id,f.from);
-    return {id:f.id,date:stamp(f.day*DAY_MS).slice(0,10),text:remembered(f),...f.who?{who:f.who}:{},
+    return {id:f.id,date:stamp(f.day*DAY_MS).slice(0,10),...f.discussed?{discussed:f.discussed}:{},text:remembered(f),...f.who?{who:f.who}:{},
       ...f.theirWords?{theirWords:f.theirWords}:{},...f.remind?{remind:f.remind}:{}};
   };
   const packet={period:cycle?"week":"day",today:shown,activities:book.life.reminders,

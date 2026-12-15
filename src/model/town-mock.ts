@@ -38,7 +38,7 @@ export const townInteractionMock:TaskPort = { async respond(request) {
   if(task==="daily") return localPage(data,true);
   const episode=task==="understand"?localSceneHearing(data):task==="express"?localSceneVoice(data):undefined;
   if(episode)return episode;
-  if(task==="express"&&data.voiceBook){
+  if(task==="express"&&data.voiceBook&&data.topic!==speakerConfideTopic&&data.topic!==confideTopic){
     const result=voiceExample(data);
     if(result)return result;
   }

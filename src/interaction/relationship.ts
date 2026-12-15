@@ -1,4 +1,7 @@
 import { bound } from "../life/attributes.ts";
+import type { Association } from "../model/voice-hearing.ts";
+import type { EngineSnapshot } from "../core/world.ts";
+import { BEGIN, WORK } from "./state.ts";
 import { MINUTE } from "../life/types.ts";
 import type { Fact, LifeConfig } from "../life/types.ts";
 import type { InteractionOptions, InteractionState, Turn } from "./types.ts";
@@ -29,9 +32,10 @@ export function isListeningReply(config: InteractionOptions, input: string) {
   return config.dependency.listeningReplies.some(reply => utterance(reply) === utterance(input));
 }
 
-export function recentConfidence(s: InteractionState, actor: string, at: number, windowMin: number) {
+export function recentConfidence(s: InteractionState, actor: string, at: number, windowMin: number, before?:string) {
   const memories = s.memories[actor]!;
-  for (let i = memories.length - 1; i >= 0; i--) {
+  const end=before===undefined?memories.length:memories.findIndex(m=>m.source==="heard"&&m.original===before);
+  for (let i = end - 1; i >= 0; i--) {
     const last = memories[i]!;
     if (last.source !== "heard" && last.source !== "reply") continue;
     const turn = s.turns[last.original];
@@ -40,6 +44,34 @@ export function recentConfidence(s: InteractionState, actor: string, at: number,
     break;
   }
   return undefined;
+}
+
+type Log=Pick<SimulationContext,"historyBetween">|Pick<EngineSnapshot,"journal">;
+// A paused clock can put the player's input and the arriving invitation
+// at the same millisecond. Only the order of delivery distinguishes them.
+export function offeredConfidence(s:InteractionState,turn:Turn,windowMin:number,log:Log){
+  if(turn.pointedAt||turn.choice)return;
+  const id=recentConfidence(s,turn.actor,turn.at,windowMin,turn.receipt?turn.id:undefined);
+  if(!id||s.turns[id]!.reply!.at<turn.at)return id;
+  const events="journal" in log?log.journal:log.historyBetween(turn.at,turn.at,new Set([BEGIN,WORK]));
+  const job=s.jobs["v-"+id];
+  for(const entry of events){
+    if(entry.atMs!==turn.at||entry.kind!=="behavior")continue;
+    const p=entry.payload;
+    if(!p||typeof p!=="object"||Array.isArray(p))continue;
+    if(entry.id===BEGIN&&p.id===turn.id)return;
+    if(entry.id===WORK&&job&&p.id===job.id&&p.op==="result"&&p.timeline===s.timeline&&
+       p.task==="express"&&p.attempt===job.attempt)return id;
+  }
+}
+
+// An interpretation can resolve the answer, never supply an actor, source,
+// amount or time. On restore replay the same boundary just before hearing.
+export function listeningSource(s:InteractionState,config:InteractionOptions,turn:Turn,a:Association,model:boolean,log:Log) {
+  const source=offeredConfidence(s,turn,config.replyWindowMin,log);
+  if(!model||!source)throw Error("没有对应的倾听机会");
+  if(a.listening!==turn.input||a.signals?.some(x=>["press","quiet","stop"].includes(x.kind)))return;
+  return source;
 }
 
 export function settleListening(s: InteractionState, config: InteractionOptions, ctx: SimulationContext, turn: Turn) {

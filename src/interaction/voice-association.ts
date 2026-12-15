@@ -35,18 +35,21 @@ export function associationMenu(s:InteractionState,book:VoiceBook,t:Turn){
     const {input,say,silent}=row;
     // Recognize a game in progress without leaking which gesture to choose.
     const action=trialOf(p)&&say?"我做了一个动作，让那头猜。":row.action;
-    return [{input,...say?{say}:{},...action?{action}:{},...silent?{silent}:{}}];
+    return [{when:stamp(row.heardAt??row.at),input,...say?{say}:{},...action?{action}:{},...silent?{silent}:{}}];
   }).slice(-4);
   const memories:Cue[]=[];
   let room=7600;
-  const add=(cue:Cue)=>{
+  const add=(cue:Cue,day:number,discussed?:string)=>{
     const size=JSON.stringify(cue).length;
     if(memories.length===48||room<size)return;
     room-=size;
-    memories.push(cue);
+    // Annotate after the cutoff so the same keys remain valid on reload.
+    const age=dayOf(t.at)-day;
+    const relative=["今天","昨天","前天","大前天"][age]??age+"天前";
+    memories.push({...cue,when:discussed?"谈起于"+discussed:cue.when+"（"+relative+"）"});
   };
   for(const leaf of [...leaves].reverse())add({key:leaf.id,when:stamp(leaf.day*DAY_MS).slice(0,10),
-    who:leaf.who??"unclear",memory:"我回想："+remembered(leaf),...leaf.theirWords?{theirWords:leaf.theirWords}:{}});
+    who:leaf.who??"unclear",memory:"我回想："+remembered(leaf),...leaf.theirWords?{theirWords:leaf.theirWords}:{}},leaf.day,leaf.discussed);
   const seen=new Set<string>();
   const entries=memory.episodes.filter(e=>{
     if(memory.withdrawn.has(e.from)||!e.old&&memory.retired.has(e.from)||e.kind==="later")return false;
@@ -63,14 +66,14 @@ export function associationMenu(s:InteractionState,book:VoiceBook,t:Turn){
     // Telling a story does not make the teller its subject.
     const who=e.kind==="words"||e.kind==="firstHeard"?s.turns[e.from]?.receipt?.association?.who??"unclear":
       e.kind==="reply"?"mio":e.kind==="taste"?"speaker":"pair";
-    add({key,when:stamp(e.at),memory:e.text,who,...e.old?{old:true}:{}});
+    add({key,when:stamp(e.at),memory:e.text,who,...e.old?{old:true}:{}},dayOf(e.at));
   }
   const visit=memory.appointment;
   const meeting=visit&&(visit.state==="planned"||visit.state==="now")?
     (dayOf(visit.after)===dayOf(t.at)?"今晚":"明晚")+stamp(visit.after).slice(-5)+"以后":undefined;
   return {speaker:memory.nickname??"那道声音",listener:"女孩本人",
     ...memory.statedName?{statedName:memory.statedName}:{},...memory.pause?{quiet:true}:{},
-    ...meeting?{meeting}:{},recent,memories};
+    ...meeting?{meeting}:{},recent,memories,now:stamp(t.at)};
 }
 
 export function checkAssociation(s:InteractionState,book:VoiceBook|undefined,t:Turn,choice:Association|null){

@@ -26,7 +26,7 @@ import { encounter, encounterNote, parseReaction, voiceTopic, voiceView } from "
 import { reviewForDay, settleReview, type ReviewOutcome } from "./voice-review.ts";
 import { hands, throwNote } from "./voice-scenes.ts";
 import { evidence, validProfile } from "./context.ts";
-import { confideTopic, dependencyEvent, initialDependency, isListeningReply, legacyChatTopic, shareTopic, supportedAction } from "./relationship.ts";
+import { confideTopic, dependencyEvent, initialDependency, isListeningReply, legacyChatTopic, listeningSource, shareTopic, supportedAction } from "./relationship.ts";
 import { assertStoryFrames } from "./story-planner.ts";
 import { evaluateHeard, experimentalAppraisal, heardImpact } from "./appraisal.ts";
 import type { AppraisalSubject, HearingSource } from "./appraisal.ts";
@@ -165,7 +165,7 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
     const value = work.value;
     if (value && typeof value === "object" && !Array.isArray(value)) {
       results.set(job.owner,value);
-      if (config.appraisalRules === experimentalAppraisal && work.task === "understand" &&
+      if (work.task === "understand" &&
           (work.mode === "mock" || work.mode === "model")) {
         const f = work.appraisalFallback;
         if (f === undefined) hearingSources.set(job.owner,work.mode === "model" ? "model" : "program");
@@ -322,7 +322,8 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
       ([shareTopic,confideTopic,legacyChatTopic].includes(t.topic)||t.encounter&&t.topic===voiceTopic), "主动交流损坏");
     if (t.listeningTo !== undefined) {
       const source = s.turns[t.listeningTo];
-      check(t.input && !t.choice && isListeningReply(config,t.input) && source?.actor === t.actor && source.input === null &&
+      check(t.input && !t.choice && (t.receipt?.association?.listening!==undefined||isListeningReply(config,t.input)) &&
+        source?.actor === t.actor && source.input === null &&
         source.topic === confideTopic && source.reply && !isClosedAnswer(source.reply.text) && source.reply.at <= t.at &&
         t.at - source.reply.at < config.replyWindowMin * MINUTE, "倾听没有对应的主动交流");
     }
@@ -347,6 +348,9 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
       const listener=recorded?.association!==undefined?voiceReceipt(recorded,t.input!):undefined;
       if(listener)checkAssociation(s,config.voiceBook,t,listener.association);
       check(sameJson(r.association,listener?.association),"联想与本人当时的理解回执不符");
+      if(listener?.association?.listening!==undefined)
+        check(t.listeningTo===listeningSource(s,config,t,listener.association,hearingSources.get(id)==="model",snapshot),
+          "倾听与实际听取不符");
       const understood=recorded?.scope===undefined ? undefined : social ?? listener ?? recordedHearing(recorded,t.input!);
       const idea=understood?.idea,about=understood?.about;
       const topic=r.scene&&config.scenes?.topicKey(story,t.actor,r.scene.fact,t.at);
