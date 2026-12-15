@@ -13,6 +13,60 @@ export interface Beat {
   clip:string; start:number; end:number;
   bend:number; glance:number;
   ink:readonly string[];
+  reading?:readonly [start:number,end:number,extra:number];
+}
+
+// A page lasts two minutes. Spend spare seconds on checking the work or
+// thinking, not on moving the hand. Windows are in the authored clip clock.
+// The nib has cleared the last stroke before any extra reading time begins.
+type Window = readonly [from:number,to:number,weight:number];
+const pauses:Record<string,Window>={
+  write__think:[.34,.63,2.35],write__review:[.41,.49,1.25],
+  write__count:[.53,.63,1],write__support:[.21,.76,2.5],write__rest:[.22,.68,2.4],
+  draw__observe:[.425,.58,2.2],draw__frame:[.415,.52,1.65],draw__rest:[.21,.68,2.3],
+  draw__gesture:[.50,.60,1],
+};
+function fitPage(beats:Beat[],clips:Clips,spare:number) {
+  // A short page can otherwise leave half a minute on a single pose.
+  // Insert a quiet, unused check after a quick gesture, on the same sheet.
+  // The strokes, their order, the home-only beats and RNG are untouched.
+  if(beats.some(b=>familyOf(b.clip)==="write")){
+    const quiet=["write__review","write__think","write__rest"]
+      .filter(k=>clips[k]&&!beats.some(b=>b.clip===k));
+    for(let i=0;i<beats.length&&quiet.length&&spare>39;i++){
+      const b=beats[i]!;
+      if(!["write__gesture","write__count","write__stretch"].includes(b.clip))continue;
+      const clip=quiet.shift()!, play=clips[clip]!.seconds;
+      beats.splice(++i,0,{clip,start:0,end:play,bend:0,glance:0,ink:b.ink});
+      spare-=play;
+    }
+  }
+  const rests=beats.map(({clip})=>clips[clip]!.strokes ? [.852,.887,1] as const : pauses[clip]);
+  const sum=rests.reduce((w,r)=>w+(r?.[2]??0),0);
+  if(!sum)return false;
+  let cursor=0;
+  for(const [i,b] of beats.entries()){
+    const play=b.end-b.start, rest=rests[i];
+    b.start=cursor;
+    b.bend=0; // Keep the artist's approach and release speeds on both sides.
+    if(rest){
+      const [from,to,w]=rest, extra=spare*w/sum;
+      b.reading=[play*from,play*to+extra,extra];
+      cursor+=extra;
+    }
+    cursor+=play;
+    b.end=cursor;
+  }
+  beats.at(-1)!.end=period;
+  return true;
+}
+
+// Integral of a gently eased rate change. The clock keeps running throughout
+// the rest. This is a function of elapsed time only, including after a seek.
+function pagePhase(time:number,duration:number,[start,end,extra]:NonNullable<Beat["reading"]>){
+  const h=Math.min(.20,start*.75,(duration-end)*.75,(end-start)/3);
+  const ramp=(s:number)=>s<=-h?0:s>=h?s:(s+h)**2/(4*h);
+  return (time-extra*(ramp(time-start)-ramp(time-end))/(end-start))/(duration-extra);
 }
 
 // A visual deck has no access to the town's RNG. Rebuild any round directly,
@@ -72,7 +126,9 @@ export function compose(clips:Clips, sequence:readonly string[], key:string, rou
     const home=["write__support","write__stretch"];
     const rest=venue==="home"?home[(Number(randomFor(key+"/rest")()>.5)+round)%2]:"";
     const pauseAfter=rest?(rest==="write__support"?0:2)+Math.floor(rand()*2):-1;
-    const breaks=deck(family(base).filter(c=>!clips[c]!.strokes&&!c.endsWith("__page")&&!home.includes(c)));
+    // A wave to the viewer belongs at home, never in a study hall or exam.
+    const breaks=deck(family(base).filter(c=>!clips[c]!.strokes&&!c.endsWith("__page")&&!home.includes(c)
+      &&(c!=="write__gesture"||venue==="home")));
     const labels=base==="write"?["base","origin","result"]:["base","moon","stars"];
     labels.splice(1+Math.floor(rand()*3),0,base==="write"?"axes":"feather");
     const sheet=(r:number)=>labels.map(n=>alternate(r)?base+"__alt_"+n:n==="base"?base:base+"__"+n);
@@ -144,6 +200,7 @@ export function compose(clips:Clips, sequence:readonly string[], key:string, rou
     total=old.start;
     if(other.length)add(other[Math.floor(rand()*other.length)]!);
   }
+  if((base==="write"||base==="draw")&&total<period&&fitPage(beats,clips,period-total))return beats;
   // With jitter, fitting the last gesture into two minutes can push a
   // second draw just inside the first minute. Keep that first pass intact.
   const seen=new Set<string>();
@@ -164,7 +221,7 @@ export function compose(clips:Clips, sequence:readonly string[], key:string, rou
 export function sample(clips:Clips, beats:Beat[],seconds:number) {
   const b=beats.find(beat=>seconds<beat.end)!;
   const m=clips[b.clip]!, t=(seconds-b.start)/(b.end-b.start);
-  const phase=t+b.bend*Math.sin(t*Math.PI)/Math.PI;
+  const phase=b.reading?pagePhase(seconds-b.start,b.end-b.start,b.reading):t+b.bend*Math.sin(t*Math.PI)/Math.PI;
   return {clip:b.clip,seconds:m.stride?(seconds-b.start)%m.seconds:phase*m.seconds,
     glance:b.glance*Math.sin(Math.PI*t)**2,ink:b.clip.endsWith("__page")&&phase>=.74?[]:b.ink};
 }

@@ -2,7 +2,7 @@ import { chooseQuality, clickLens, withCameraControls } from "./camera-controls.
 import assert from "node:assert/strict";
 import {resolve} from "node:path";
 import {pathToFileURL} from "node:url";
-import {go,loadFile} from "../frontend-browser.mjs";
+import {go,loadFile,startTown} from "../frontend-browser.mjs";
 import {browserRun,out,report,wait} from "./harness.mjs";
 import {samplesAt} from "./samples.mjs";
 
@@ -14,6 +14,7 @@ export async function verifyHud(pack){
     const el=s=>page.locator(s), rows=[];
     const url=file=>pathToFileURL(resolve(pack,file)).href;
     await page.goto(url("打开3D.html")+"?meter");
+    await startTown(page);
     await chooseQuality(page,"low");
     const caption=el(".life-scene figcaption");
     async function check(action,lines,expected={}){
@@ -58,6 +59,7 @@ export async function verifyHud(pack){
     await check("afternoon-class",["高二教室","上课"],{family:"drink_sit"});
     // Real fallback: double-clicking the unpacked server-only HTML cannot fetch its GLBs.
     await page.goto(url("dist/life.html"));
+    await startTown(page);
     await el(".scene-notice button").waitFor();
     assert.match(await el(".scene-notice p").innerText(),/打开3D\.html/);
     await el(".scene-notice button").click();

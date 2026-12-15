@@ -37,6 +37,7 @@ export interface Clip {
   lookDown?: [number,number][];
   lookAcross?: [number,number][];
   eyesClosed?: [number,number][];
+  mouthContact?: [number,number][];
   lockHead?: boolean;
   classroomOnly?: boolean;
   sofaOnly?: boolean;

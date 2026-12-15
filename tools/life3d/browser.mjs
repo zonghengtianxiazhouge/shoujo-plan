@@ -28,10 +28,14 @@ async function renderingProfile(page){
   });
   const software=/swiftshader|llvmpipe|software rasterizer|basic render driver/i.test(renderer);
   console.log("3D renderer:",renderer,software?"(流畅)":"(高清)");
-  return async (p,url)=>{
+  return async (p,url,clockPaused=false)=>{
     if(software)await p.setViewportSize(url.includes("studio.html")?{width:640,height:480}:{width:960,height:640});
     await p.goto(url);
     if(url.includes("life.html"))await startTown(p);
+    if(clockPaused){
+      await p.locator("canvas[data-inventory]").waitFor();
+      await p.clock.fastForward(17); // render under the frozen clock before opening the camera menu
+    }
     if(software){
       if(url.includes("studio.html"))await p.locator("#clip option").first().waitFor({state:"attached"});
       await chooseQuality(p,"low");
@@ -45,8 +49,7 @@ await browserRun(async(page,base)=>{
   // together so GPU speed cannot turn the continuous case into a >2 s seek.
   await page.clock.install();
   await page.clock.pauseAt(new Date(Date.now()+1000));
-  await open(page,base+"life.html?meter");
-  await el("canvas[data-inventory]").waitFor();
+  await open(page,base+"life.html?meter",true);
   const frames=async n=>{
     for(let i=0;i<n;i++)await page.clock.fastForward(100);
     return page.evaluate(()=>window.current);
