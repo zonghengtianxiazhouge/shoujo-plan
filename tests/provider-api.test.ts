@@ -37,6 +37,10 @@ test("上下文声明只认本路由的型号及已知字段，未知地址不�
   const noProbe=async()=>assert.fail("公开规格和未知地址都不额外探询");
   assert.deepEqual(await providerCapacity(providerPresets.openai,"gpt-6.2-sol","fixture-only",undefined,noProbe),{
     source:"openai_published_gpt-6.2-sol",contextTokens:1_050_000,maxInputTokens:922_000,maxOutputTokens:128_000});
+  assert.deepEqual(await providerCapacity(providerPresets.openai,"gpt-6.3-astra","fixture-only",undefined,noProbe),{
+    source:"openai_published_gpt-6.3-astra",contextTokens:1_050_000,maxInputTokens:922_000,maxOutputTokens:128_000});
+  assert.equal((await providerCapacity({...providerPresets.openai,baseURL:"https://example.test/v1"},"gpt-6.3-astra","fixture-only",undefined,noProbe)).source,"metadata_unsupported");
+  assert.equal((await providerCapacity(providerPresets.openai,"gpt-6.3-astra-preview","fixture-only",undefined,noProbe)).source,"metadata_unsupported");
   assert.equal((await providerCapacity({...providerPresets.openai,baseURL:"https://example.test/v1"},"gpt-6.2-sol","fixture-only",undefined,noProbe)).source,"metadata_unsupported");
   assert.equal((await providerCapacity(providerPresets.openai,"whatever","fixture-only",undefined,async()=>assert.fail("未知服务不探询"))).source,"metadata_unsupported");
 });
