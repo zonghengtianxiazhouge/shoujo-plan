@@ -323,3 +323,54 @@ test("离线回问按主体和属性取值，不把那头的生日或喜欢的�
     assert.match(latest(both).reply!.text,/栗子/);
   }finally{thread.close();}
 });
+
+test("离线同名猫狗先分清是哪只，再答她实际听过的那项",async t=>{
+  const {e,s}=load(t,"together");
+  await s.say(oneThing);
+  const week=await aWeekLater(e.snapshot());
+  const cat="我家小猫糖球的生日是八月九日";
+  const dogColor="我家小狗糖球的颜色是棕色";
+  const dogSameDate="我家小狗糖球的生日是八月九日";
+  const dogName="我家小狗也叫糖球。";
+  const bare="糖球的生日是哪天？";
+  const askCat="小猫糖球的生日是哪天？",askDog="小狗糖球的生日是哪天？";
+  const scenarios=[
+    {lines:[cat,dogColor],bare:/哪一只/,dog:/想不起来|不确定/},
+    {lines:[dogColor,cat],bare:/哪一只/,dog:/想不起来|不确定/},
+    {lines:[cat,dogSameDate],bare:/哪一只/,dog:/八月九日/},
+    {lines:[cat,dogName],bare:/哪一只/,dog:/想不起来|不确定/},
+    {lines:[cat,"我家小狗花花的颜色是棕色"],bare:/八月九日/,dog:/想不起来|不确定/},
+    {lines:[cat,cat,"我家小狗叫糖球吗？"],bare:/八月九日/,dog:/想不起来|不确定/},
+  ];
+  for(const sample of scenarios){
+    const fresh=town.restore(week),record=bindMioSession(fresh,town);
+    try{for(const line of sample.lines)await record.say(line);}finally{record.close();}
+    const e=save(fresh),reply=bindMioSession(e,town);
+    try{
+      for(const [q,expected] of [[bare,sample.bare],[askCat,/八月九日/],[askDog,sample.dog]] as const){
+        await reply.say(q);
+        const text=latest(e).reply!.text;
+        assert.match(text,expected,sample.lines.join(" / ")+" → "+q);
+        if(expected.source!=="八月九日")assert.doesNotMatch(text,/八月九日|你(?:跟我)?说过/u);
+      }
+      assert.deepEqual(latest(save(e)),latest(e));
+    }finally{reply.close();}
+  }
+  const withdrawn=town.restore(week),thread=bindMioSession(withdrawn,town);
+  try{
+    const secret="只告诉你，我家小猫糖球的生日是八月九日。";
+    await thread.say(secret);
+    assert(latest(withdrawn).reaction?.remember);
+    await thread.say(bare);
+    assert.match(latest(withdrawn).reply!.text,/八月九日/u);
+    await thread.say("关于糖球的事别再提了。");
+    const after=save(withdrawn),resumed=bindMioSession(after,town);
+    try{
+      await resumed.say(bare);
+      assert.doesNotMatch(latest(after).reply!.text,/八月九日|哪一只/u);
+      const visible=view(after).prompt.life!;
+      assert.ok(!visible.exchanges.some(x=>x.input===secret));
+      assert.ok(!visible.recall.some(x=>x.quote===secret));
+    }finally{resumed.close();}
+  }finally{thread.close();}
+});

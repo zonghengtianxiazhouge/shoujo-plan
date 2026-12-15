@@ -29,8 +29,18 @@ function statedDetail(h:Lived,line:string,detail:string){
   const asked=subject(line.slice(0,line.indexOf(detail))
     .replace(/^(?:那|诶，)?(?:你?(?:还?记得|记不记得|知道))?/u,"").replace(/(?:是)?(?:什么|哪种)$/u,""));
   const favourite=(s:string)=>/^我最?喜欢$/u.test(s);
+  const words=visibleWords(h);
+  // Resolve which pet the bare name could refer to before choosing a field.
+  // A heard name or any supported fact can identify a pet, even without this field.
+  const species=new Set<string>();
+  for(const text of words){
+    if(!text)continue;
+    const pet=statedFact(text)?.pet ?? /^(?:(?:只告诉你|记住啦?|你记着)[，,：:])?(?:我(?:家|的|(?:小时候|以前)?养过?的?)?)?(?:那|一)?只?小([狗猫])(?:也)?叫([\p{Script=Han}]{1,6})[。！!]*$/u.exec(text);
+    if(pet&&pet[2]===asked)species.add(pet[1]!);
+  }
+  if(species.size>1)return null;
   const answers=new Set<string>();
-  for(const text of visibleWords(h)){
+  for(const text of words){
     const fact=text&&statedFact(text);
     if(!fact||fact.field!==detail)continue;
     const {pet,owner,value}=fact;
@@ -119,6 +129,7 @@ export function livedExample(v:VoicePrompt,line:string){
   const unsure=()=>make(detail==="生日"?"唔……我想不起来。几月几号呀？":"这个我不太确定……你愿意告诉我吗？");
   if(detail){
     const value=statedDetail(h,line,detail);
+    if(value===null)return make("你说的是哪一只呀？");
     return value?make(value+"呀。"):unsure();
   }
   if(w.preference.test(line)&&h.taste)return make(h.taste==="草莓牛奶"?"诶，我也喜欢。尤其是冰过的。":h.taste+"？我记住了。");
