@@ -59,6 +59,9 @@ export function voiceReading(book:VoiceBook,state:InteractionState,now:number){
     parts.push(o.impression?(o.impression.text||"收回先前的看法")+"　"+o.impression.from.join("、"):"没有改变看法");
     rows.set(when+(o.cycle?" 一周回顾":" 私下记得"),parts.join("\n\n"));
   }
+  const stated=v.sources.get("对方自报的名字"),requested=v.sources.get("对方希望的称呼");
+  if(stated)rows.set("那头自报的名字",v.prompt.statedName+"　"+source(stated));
+  if(requested)rows.set("那头希望怎么称呼",v.prompt.requestedName+"　"+source(requested));
   const claim=v.sources.get("对方的自称");
   if(claim)rows.set("身份说法","那头自称神明　"+source(claim));
   for(const [key,id] of Object.entries(belief)){

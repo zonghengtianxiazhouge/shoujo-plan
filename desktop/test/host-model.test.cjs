@@ -19,13 +19,18 @@ test('derive endpoints and auth for all three shipped protocols',()=>{
   const d=prepare(completion({model:'m',input:'p',instructions:'s',store:false,max_output_tokens:2048,reasoning:{effort:'low'}},{protocol:'responses'}));
   assert.ok(d.url.endsWith('/responses'));
 });
-test('Luna listening accepts only the shipped text schema on OpenAI Responses',()=>{
+test('Luna and Terra listening accept only the shipped text schema on OpenAI Responses',()=>{
   const input=JSON.stringify({original:'早',associations:{memories:[{key:'k1'}]},topics:{s1:'q'}});
   const text=require('../host-voice-hearing.cjs')(input);
   const route={protocol:'responses',baseURL:'https://api.openai.com/v1'};
   const body={model:'gpt-6-luna',input,instructions:'s',store:false,max_output_tokens:2048,text};
-  const request=prepare(completion(body,route));
-  assert.deepEqual(JSON.parse(request.init.body).text,text);
+  for(const model of ['gpt-6-luna','gpt-6.1-terra']){
+    const request=prepare(completion({...body,model},route));
+    assert.deepEqual(JSON.parse(request.init.body).text,text);
+    const spoof=structuredClone(text);
+    spoof.format.schema.properties.association.properties.signals.items.properties.kind.enum.push('grant');
+    assert.throws(()=>prepare(completion({...body,model,text:spoof},route)));
+  }
   for(const invalid of [{model:'other'},{text:{format:{type:'json_schema',strict:true}}},
     {text:{...text,other:1}},{input:[{role:'user',content:'p'}]},{input:input.replace('k1','k2')},{store:true},{tools:[]}])
     assert.throws(()=>prepare(completion({...body,...invalid},route)));

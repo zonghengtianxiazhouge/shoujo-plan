@@ -1,7 +1,7 @@
 import { isImpressionExchange } from "./memory.ts";
 import { acceptsImpression, solelyPersonalPast } from "../model/self-impression.ts";
 import { outsideConversationNotice,readScope,recordedHearing } from "../model/speech-scope.ts";
-import { associatedHearing } from "../model/voice-hearing.ts";
+import { voiceReceipt } from "../model/voice-hearing.ts";
 import { checkAssociation } from "./voice-association.ts";
 import { isClosedAnswer } from "../model/persona-expression.ts";
 import { readProgramVoice } from "../model/program-voice.ts";
@@ -344,7 +344,7 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
       meanings({items:r.meanings}, t.input!);
       const recorded = hearings.get(id);
       const social=t.hearing && recorded?.scope!==undefined ? readSubjectiveHearing(recorded,t.input!,t.hearing.offer,true) : undefined;
-      const listener=recorded?.association!==undefined?associatedHearing(recorded,t.input!,true):undefined;
+      const listener=recorded?.association!==undefined?voiceReceipt(recorded,t.input!):undefined;
       if(listener)checkAssociation(s,config.voiceBook,t,listener.association);
       check(sameJson(r.association,listener?.association),"联想与本人当时的理解回执不符");
       const understood=recorded?.scope===undefined ? undefined : social ?? listener ?? recordedHearing(recorded,t.input!);

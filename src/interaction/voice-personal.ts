@@ -13,7 +13,9 @@ export type ReviewResult={
 };
 export type ReviewOutcome=ReviewResult|{skipped:"invalid"|"late"};
 export type ReviewPage={v:1;outcome?:ReviewOutcome};
-export type Fragment=Thought&{id:string;day:number;at:number};
+export type Fragment=Thought&{id:string;day:number;at:number;formerHandle?:true};
+// Project context without rewriting a private note or an original utterance.
+export const remembered=(f:Fragment)=>f.formerHandle?"（称呼后来换过）"+f.text:f.text;
 export type PersonalRecall={impression?:Fragment;echoes:Fragment[]};
 
 export const belongs=(t:Turn,book:VoiceBook)=>t.actor===book.actor&&t.encounter?.v===2&&!t.pointedAt&&!t.choice&&
@@ -23,7 +25,8 @@ export const count=(turns:Turn[])=>turns.reduce((n,t)=>n+Number(!!t.encounter),0
 
 // Rebuild the personal book in date order. A week replaces the *selected*
 // earlier pages, never the source history, a factual game receipt or the diary.
-export function shelf(s:InteractionState,actor:string,at:number,before:number,hidden:ReadonlySet<string>){
+export function shelf(s:InteractionState,actor:string,at:number,before:number,
+  {hidden,replacedHandles}:Pick<ReturnType<typeof sharedMemory>,"hidden"|"replacedHandles">){
   const days=new Set<number>();
   const partial=new Set<string>();
   let leaves:Fragment[]=[],changes:Fragment[]=[],impression:Fragment|undefined,lastCycle=-1;
@@ -37,12 +40,13 @@ export function shelf(s:InteractionState,actor:string,at:number,before:number,hi
       leaves=[];changes=[];
     }
     const visible=(t:Thought)=>!t.from.some(id=>hidden.has(id));
+    const fragment=(t:Thought,id:string):Fragment=>({...t,id,day:page.day,at:r.at,
+      ...t.from.some(k=>replacedHandles.has(k))?{formerHandle:true}:{}});
     r.keep.forEach((t,i)=>{
-      if(visible(t))leaves.push({...t,id:"k"+page.day+"-"+i,day:page.day,at:r.at});
+      if(visible(t))leaves.push(fragment(t,"k"+page.day+"-"+i));
     });
     if(r.impression){
-      impression=r.impression.text&&visible(r.impression)?
-        {...r.impression,id:"v"+page.day,day:page.day,at:r.at}:undefined;
+      impression=r.impression.text&&visible(r.impression)?fragment(r.impression,"v"+page.day):undefined;
       if(impression)changes.push(impression);
       else changes=[];
     }
@@ -51,13 +55,14 @@ export function shelf(s:InteractionState,actor:string,at:number,before:number,hi
 }
 
 export function personalBook(s:InteractionState,book:VoiceBook,prior:Turn[],at:number,memory:ReturnType<typeof sharedMemory>){
-  const hidden=new Set([...memory.withdrawn,...memory.retired]);
-  const {days,partial,leaves,impression}=shelf(s,book.actor,at,count(prior),hidden);
+  const {days,partial,leaves,impression}=shelf(s,book.actor,at,count(prior),memory);
   const kept=new Set(leaves.flatMap(e=>e.from));
   const reviewed=(id:string)=>{
     const turn=s.turns[id];
     return !!turn&&belongs(turn,book)&&(partial.has(id)||days.has(Math.floor((turn.receipt?.at??turn.at)/DAY_MS)));
   };
+  // The general evidence channel still must not quote a superseded name.
+  const hidden=new Set([...memory.withdrawn,...memory.retired]);
   return {hidden,reviewed,leaves,impression,kept};
 }
 

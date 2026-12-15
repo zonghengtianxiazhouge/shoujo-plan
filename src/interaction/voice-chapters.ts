@@ -2,6 +2,7 @@ import type { Tag, VoiceBook, VoiceEntry } from "./voice-book.ts";
 import { heardDialogue } from "./recent-dialogue.ts";
 import { dayOf } from "./voice-memory.ts";
 import { trialOf } from "./voice-scenes.ts";
+import { speech } from "./voice-speech.ts";
 import type { Turn } from "./types.ts";
 
 type Phase="M0"|"M1"|"M2"|"M3"|"M4"|"M5"|"M6";
@@ -68,11 +69,11 @@ export function readChapter(book:VoiceBook,prior:Turn[],now:Turn,at:number,tags:
   reflected=false){
   const progress=historyOfVoice(prior,now,at);
   const {phase}=progress, volume=book.chapters, w=book.life;
-  const topic=now.receipt?.association?.topic;
+  const topic=now.receipt?.association?.topic,said=speech(book,now,words);
   const identity=topic?topic==="identity":/神明|神仙|上帝|身份|你是谁|我是谁|我叫什么|你信我|我的来历|你觉得我是什么/u.test(words);
   const weather=tags.has("changedSky")||now.encounter?.occasion?.why==="weather"||
     (topic?topic==="weather":w.memory.weather.test(words))&&prior.some(t=>t.encounter?.sky);
-  const sight=tags.has("initiative")||!!now.encounter?.answer||book.claim.test(words)||book.inviteTest.test(words)||
+  const sight=tags.has("initiative")||!!now.encounter?.answer||said.claimSight||said.inviteTest||
     (topic?topic==="sight"||topic==="privacy":
     w.boundary.test(words)||w.askToLook.test(words)||w.memory.sight.test(words)||
     /你信不信|你信我|你现在信|看见我|看我|挥手|点头|摇头|比心|再试|再猜|你猜|蒙的/u.test(words)||
@@ -87,7 +88,7 @@ export function readChapter(book:VoiceBook,prior:Turn[],now:Turn,at:number,tags:
       case "view":case "sight":return sight;
       case "privacy":return sight;
       case "company":return !reflected;
-      case "intent":return !reflected&&(w.care.test(words)||w.press.test(words)||/觉得我|对我|讨厌我/u.test(words));
+      case "intent":return !reflected&&(said.care||said.press||/觉得我|对我|讨厌我/u.test(words));
       // The precise last contact is in the lived facts. A second, vague
       // suggestion of a long absence can contradict an ordinary yesterday.
       case "return":return false;

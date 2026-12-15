@@ -8,6 +8,7 @@ import { recallShared } from "./voice-recall.ts";
 import { dialogueWindow, voiceWindowMs, type VoiceExchange } from "./voice-window.ts";
 import { personalRecall, type PersonalRecall } from "./voice-personal.ts";
 import { selectedEpisodes } from "./voice-association.ts";
+import { speech } from "./voice-speech.ts";
 import type { InteractionState } from "./types.ts";
 import { motifNames, pickLine, signNames, type Pick } from "./voice-scenes.ts";
 
@@ -51,6 +52,7 @@ function currentReadings(prior:Turn[],at:number){
 }
 export function livedView(book:VoiceBook,prior:Turn[],t:Turn,at:number,tags:Set<Tag>,sources:Map<string,string>,line:string,ordinary:boolean,s:InteractionState):Lived {
   const w=book.life, setting=t.encounter!, occasion=setting.occasion, p=setting.pick;
+  const choice=t.receipt?.association??undefined,said=speech(book,t,line);
   // While restoring an old request do not let the answer it received into the input.
   const now:Turn={...t,reply:null};delete now.silence;delete now.reaction;
   const state=sharedMemory(book,[...prior,now],at), current=currentReadings(prior,at);
@@ -97,12 +99,12 @@ export function livedView(book:VoiceBook,prior:Turn[],t:Turn,at:number,tags:Set<
       add("odd","natural");
       if(rememberedSky.expected===rememberedSky.seen)add("power");
     }
-    if(tags.has("selfReported")&&(setting.sky||book.introduction.test(line))){
+    if(tags.has("selfReported")&&(setting.sky||said.divine)){
       add("doubt");
       if(tags.has("power")||rememberedSky.expected===rememberedSky.seen)add("divine");
     }
   }
-  if(!rememberedSky&&book.introduction.test(line)&&!tags.has("first")&&!tags.has("selfReported"))add("doubt");
+  if(!rememberedSky&&said.divine&&!tags.has("first")&&!tags.has("selfReported"))add("doubt");
   const signal=state.currentSignal?.encounter?.pick;
   if(signal?.game==="signal"&&signal.answer!=="pass"&&state.currentSignal){
     view.sign=signal.answer;
@@ -131,19 +133,18 @@ export function livedView(book:VoiceBook,prior:Turn[],t:Turn,at:number,tags:Set<
         x.encounter.stage?.serial===setting.stage!.serial))tags.add("sketching");
     if(tags.has("matched")&&!tags.has("chance")&&!tags.has("nowWrong"))tags.add("shown");
   }
-  const choice=t.receipt?.association;
-  const looking=choice?choice.topic==="privacy"||choice.topic==="sight":w.boundary.test(line)||w.askToLook.test(line);
-  if(looking||tags.has("nowRight")||w.press.test(line)){
+  const looking=choice?choice.topic==="privacy"||choice.topic==="sight":w.boundary.test(line)||said.askToLook;
+  if(looking||tags.has("nowRight")||said.press){
     add("space");
-    if(w.care.test(line)||tags.has("nowRight")||w.resume.test(line)||w.askToLook.test(line)&&!w.press.test(line))add("comfortable");
+    if(said.care||tags.has("nowRight")||said.resume||said.askToLook&&!said.press)add("comfortable");
   }
-  if(w.care.test(line)||time?.state==="met"&&time.by===t.id)add("kind");
-  if(w.press.test(line))add("pushy","guarded");
+  if(said.care||time?.state==="met"&&time.by===t.id)add("kind");
+  if(said.press)add("pushy","guarded");
   if(together&&p&&p.answer!=="pass"||time?.state==="met"&&time.by===t.id||tags.has("days")&&tags.has("return")){
     add("familiar","guarded");
     if(tags.has("days")&&(together||tags.has("kept")))add("friend");
   }
-  if((tags.has("space")||tags.has("guarded"))&&w.care.test(line))add("comfortable","familiar");
+  if((tags.has("space")||tags.has("guarded"))&&said.care)add("comfortable","familiar");
   // Some listeners classify "yesterday, when WE played..." as a past
   // question. Reopen the shared record, not a new game or a wider scope.
   const reviewing=t.receipt?.scope==="past"&&!t.receipt.scene&&!t.pointedAt&&!t.receipt.chain&&!t.choice&&
@@ -160,8 +161,7 @@ export function livedView(book:VoiceBook,prior:Turn[],t:Turn,at:number,tags:Set<
       view.facts.push("那头不想再提那句话。给人家留一点余地。");
     }
     view.canRemember=ordinary&&!!line&&line.length<=90&&!p&&!setting.answer&&!/[?？]/u.test(line)&&!view.forgotten&&
-      !book.callMe.test(line)&&!book.dropName.test(line)&&!w.preference.test(line)&&!w.dislike.test(line)&&
-      !book.introduction.test(line)&&!book.retract.test(line)&&!w.quiet.test(line)&&!w.press.test(line)&&line.length>=5;
+      !said.statement&&!said.quiet&&!said.press&&line.length>=5;
     const {projection,canQuote}=personalRecall(s,book,prior,at,line,state,occasion?.from,choice);
     // When a gap rolled the dialogue off the window, a reflection can
     // remember curiosity but not that she already voiced it. Carry the

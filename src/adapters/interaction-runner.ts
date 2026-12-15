@@ -185,10 +185,10 @@ export class InteractionRunner {
     const planning=j.task==="planning", cognition=planning||j.task==="reflection";
     const trialHearing=Boolean(this.#options.rSeriesIntents&&j.task==="understand"&&turn?.hearing?.subject&&!turn.choice);
     const book=this.#options.voiceBook;
-    const assisted=j.task==="understand"&&this.#config.voiceAssociations&&book&&turn?.actor===book.actor&&
-      !turn.choice&&!turn.hearing;
+    const withVoice=j.task==="understand"&&book&&turn?.actor===book.actor&&!turn.choice&&!turn.hearing;
+    const assisted=withVoice&&this.#config.voiceAssociations;
     const direct=assisted&&directGameAnswer(book,s,turn,lifeActor({getAttribute:engine.attribute.bind(engine)},turn.actor),engine.nowMs);
-    const local = direct?{scope:"personal",items:[]}:
+    const local = direct?{scope:"personal",items:[],association:null}:
       j.task === "understand" && turn?.hearing?.subject && !turn.choice ? routineHearing(turn.input!) : undefined;
     let context:ModelInput|undefined;
     let request: TaskRequest | undefined;
@@ -385,7 +385,9 @@ export class InteractionRunner {
         request.task === "understand" && request.data.scopeVersion === 1 ?
           request.data.associations?associatedHearing(modelJson(result.text),String(request.data.original)):
           request.data.socialVersion===socialVersion ? readSubjectiveHearing(modelJson(result.text),String(request.data.original),
-            request.data.socialContext as AppraisalOffer) : scopedMeanings(modelJson(result.text),String(request.data.original)) : modelJson(result.text);
+            request.data.socialContext as AppraisalOffer) :
+          {...scopedMeanings(modelJson(result.text),String(request.data.original)),...withVoice?{association:null}:{}} :
+          modelJson(result.text);
       if(diagnostic){
         diagnostic.update({parsed:prettyModelTrace(value)});
         if(marker)reasons.push("模型请求程序短答；已由当轮角色事实生成");

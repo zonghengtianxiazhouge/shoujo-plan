@@ -8,6 +8,7 @@ import { attempts, openOffer, pickFor, trialOf, type Games, type Offer, type Pic
 import { meeting, nextOccasion, pictureFor, seenSince, type LifeWords, type Occasion, type SkyMemory, type Sketch } from "./voice-memory.ts";
 import { livedView, type Lived } from "./voice-outlook.ts";
 import { readChapter, type Chapter, type Chapters } from "./voice-chapters.ts";
+import { cancelsVisit, separateStatement, speech, updateAddress, type Address } from "./voice-speech.ts";
 import type { InteractionState, Turn } from "./types.ts";
 
 // The entries are authored prose, not save data. A save keeps only the observed
@@ -33,6 +34,7 @@ export type VoiceEntry = {
 export type VoiceBook = {
   actor:string; place:string; actions:Readonly<Record<string,RegExp>>; entries:readonly VoiceEntry[];
   life:LifeWords; games:Games;self:string; chapters:Chapters;
+  literal:Record<"name"|"call"|"drop"|"ambiguous"|"quiet"|"resume"|"cancel"|"decline"|"demand"|"today"|"tomorrow",RegExp>;
   introduction:RegExp; retract:RegExp; callMe:RegExp; dropName:RegExp;
   claim:RegExp; inviteTest:RegExp; repeat:RegExp; stop:RegExp; guesses:Readonly<Record<Guess,RegExp>>;
 };
@@ -111,8 +113,11 @@ export function encounter(book:VoiceBook,s:InteractionState,t:Turn,stage:Stage|n
     if(ordinaryVoice(t)&&t.input){
       const line=heardDialogue(t,at),pick=pickFor(book.games,last,stage,t.at,at,line);
       if(pick)setting.pick=pick;
+    }
+    if(t.input&&(ordinaryVoice(t)||separateStatement(t))){
       const planned=meeting(prior,at);
-      if(planned&&["planned","now"].includes(planned.state)&&book.life.cancel.test(line))setting.cancel=planned.from;
+      if(planned&&["planned","now"].includes(planned.state)&&cancelsVisit(book,t,heardDialogue(t,at),planned.after))
+        setting.cancel=planned.from;
     }
     const picture=pictureFor(book,s,prior,at,through);
     if(picture)setting.picture=picture;
@@ -139,7 +144,7 @@ export type VoiceMenu={moves:Move[];readings:Reading[];offers?:Offer[];later?:bo
 export type VoicePrompt={
   chapter?:Chapter;
   notes:Record<string,string>; menu?:VoiceMenu;
-  requestedName?:string;life?:Lived;self?:string; invitations?:Partial<Record<Offer,string>>;
+  requestedName?:string;statedName?:string;life?:Lived;self?:string; invitations?:Partial<Record<Offer,string>>;
   // Only a new observation can invite an optional change of mind. A question
   // about a prior encounter is ordinary conversation, never another vote.
   newImpression?:Reading[];
@@ -153,7 +158,7 @@ export function voiceView(book:VoiceBook,s:InteractionState,t:Turn,at:number) {
   const matched=new Set<Gesture>();
   let heard=0, lastHeard:number|undefined, replied=false, follows=false,firstExchange=false;
   let contact:Reading|undefined, sight:Reading|undefined;
-  let requestedName:string|undefined;
+  const address:Address={};
   let lastMove:VoicePrompt["lastMove"];
   let lastTest:VoicePrompt["lastTest"], lastAsk:Turn|undefined;
   const words=heardDialogue(t,at);
@@ -166,16 +171,13 @@ export function voiceView(book:VoiceBook,s:InteractionState,t:Turn,at:number) {
         sources.set("上次听见",turn.id);
       }
       if(replied&&!follows){follows=true;firstExchange=turn===t;}
-      // Only explicit requests for a form of address. A handle is not a true
-      // name, nor proof of the identity that the speaker claims.
-      if(ordinaryVoice(turn)){
-        const name=book.callMe.exec(line)?.[1], drop=book.dropName.exec(line)?.[1];
-        if(drop===""||drop&&drop===requestedName){requestedName=undefined;sources.delete("对方希望的称呼");}
-        else if(name){requestedName=name;sources.set("对方希望的称呼",turn.id);}
-        if(book.retract.test(line)){tags.delete("selfReported");sources.delete("对方的自称");}
-        else if(turn!==t&&book.introduction.test(line)){tags.add("selfReported");sources.set("对方的自称",turn.id);}
+      const own=separateStatement(turn),heardLine=speech(book,turn,own||line);
+      if(ordinaryVoice(turn)||own){
+        updateAddress(address,heardLine,turn.id);
+        if(heardLine.denyDivine){tags.delete("selfReported");sources.delete("对方的自称");}
+        else if(turn!==t&&heardLine.divine){tags.add("selfReported");sources.set("对方的自称",turn.id);}
       }
-      if(book.claim.test(line)){tags.add("claim");sources.set("对方的说法",turn.id);}
+      if(heardLine.claimSight){tags.add("claim");sources.set("对方的说法",turn.id);}
       const stage=turn.encounter?.stage;
       if(stage&&book.actions[stage.action]?.test(line)){tags.add("observed");sources.set("说中当时活动",turn.id);}
     }
@@ -202,6 +204,8 @@ export function voiceView(book:VoiceBook,s:InteractionState,t:Turn,at:number) {
     if(reading==="someone"||reading==="uncertain"){contact=reading;sources.set("声音判断",turn.id);}
     if(reading==="chance"||reading==="limited"){sight=reading;sources.set("视野判断",turn.id);}
   }
+  if(address.requested)sources.set("对方希望的称呼",address.requested.id);
+  if(address.stated)sources.set("对方自报的名字",address.stated.id);
   if(!heard&&words)tags.add("first");
   if(heard)tags.add("again");
   if(heard&&!replied)tags.add("unanswered");
@@ -224,13 +228,15 @@ export function voiceView(book:VoiceBook,s:InteractionState,t:Turn,at:number) {
   const selected=selectEntries(book.entries,tags,words);
   const prompt:VoicePrompt={notes:Object.fromEntries(selected.map(e=>[e.id,e.text])),
     ...(life?{life}:{}),
-    ...(requestedName?{requestedName}:{}),
+    ...(address.requested?{requestedName:address.requested.name}:{}),
+    ...(address.stated?{statedName:address.stated.name}:{}),
     ...(lastMove?{lastMove}:{}),...(lastTest?{lastTest}:{})};
   if(life?.readback){
     prompt.self=book.self;
     prompt.menu={moves:[],readings:[]};
   }
   if(ordinaryVoice(t)){
+    const said=speech(book,t,words);
     const moves:Move[]=[],readings:Reading[]=["uncertain"];
     if(follows)readings.push("someone");
     if(lastTest&&lastTest.result!=="pass"||tags.has("observed"))readings.push("chance");
@@ -242,11 +248,11 @@ export function voiceView(book:VoiceBook,s:InteractionState,t:Turn,at:number) {
       moves.push("look","nod","shake");
       if(heard)moves.push("wave");
       if(matched.size&&lastTest?.result==="right"&&!lastTest.now&&sight!=="chance")moves.push("heart");
-      const invitation=!!life&&book.inviteTest.test(words);
-      const ready=!lastAsk||at-lastAsk.reply!.at>=10*MINUTE||book.repeat.test(words)||invitation;
-      const interested=invitation||!life||tags.has("initiative")||book.repeat.test(words)||book.claim.test(words)||
+      const invitation=!!life&&said.inviteTest;
+      const ready=!lastAsk||at-lastAsk.reply!.at>=10*MINUTE||said.repeatTest||invitation;
+      const interested=invitation||!life||tags.has("initiative")||said.repeatTest||said.claimSight||
         book.actions[t.encounter.stage.action]?.test(words);
-      if(interested&&ready&&heard&&!lastTest?.now&&!book.stop.test(words)&&
+      if(interested&&ready&&heard&&!lastTest?.now&&!said.stop&&
           (invitation||tags.has("claim")||tags.has("observed")||!!lastAsk))
         moves.push("testWave","testNod","testShake");
     }
@@ -257,16 +263,16 @@ export function voiceView(book:VoiceBook,s:InteractionState,t:Turn,at:number) {
       readings.push(...extra);
       if(extra.length)prompt.newImpression=[...prompt.newImpression??[],...extra];
       const allowed=selected.flatMap(e=>e.offers??[]).filter(k=>k==="sketch"&&!life.choice&&
-          (life.occasion==="draw"||/画|题材|速写|帮你选/u.test(words))||
-        k==="duel"&&(book.life.play.test(words)&&!/上次|上回|以前|还记得|谁赢|谁输|第一次|那局/u.test(words)||life.occasion==="play"||life.choice?.game==="duel"&&life.choice.answer!=="pass")||
-        k==="visit"&&(book.life.next.test(words)||!!prompt.notes["收声"]||life.occasion==="hello")||
-        k==="signal"&&!life.choice&&(!life.sign||/换个|重新约|改一下|另一个/u.test(words))&&
-          (book.life.sign.test(words)||life.occasion==="visit"));
-      if(allowed.length&&!book.stop.test(words)&&!t.encounter?.answer&&!t.encounter?.cancel){
+          (life.occasion==="draw"||said.draw)||
+        k==="duel"&&(said.play||life.occasion==="play"||life.choice?.game==="duel"&&life.choice.answer!=="pass")||
+        k==="visit"&&(said.next||!!prompt.notes["收声"]||life.occasion==="hello")||
+        k==="signal"&&!life.choice&&(!life.sign||said.changeSign)&&
+          (said.sign||life.occasion==="visit"));
+      if(allowed.length&&!said.stop&&!t.encounter?.answer&&!t.encounter?.cancel){
         prompt.menu.offers=[...new Set(allowed)];
         prompt.invitations=Object.fromEntries(prompt.menu.offers.map(k=>[k,book.games[k].help]));
       }
-      if(t.input&&!t.encounter?.pick&&!t.encounter?.answer&&!tags.has("paused")&&!life.forgotten&&!book.stop.test(words)){
+      if(t.input&&!t.encounter?.pick&&!t.encounter?.answer&&!tags.has("paused")&&!life.forgotten&&!said.stop){
         prompt.menu.later=true;
         if(life.canRemember)prompt.menu.remember=true;
       }

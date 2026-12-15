@@ -8,6 +8,7 @@ import { gestureNames, pickLine, motifNames, trialOf, type Motif, type Offer } f
 import { sharesSubject, tasteSubject } from "./voice-recall.ts";
 import { voiceWindowMs } from "./voice-window.ts";
 import { personalRecall } from "./voice-personal.ts";
+import { separateStatement, speech, updateAddress, type Address } from "./voice-speech.ts";
 
 export type Sky="starts"|"stops"|"bright";
 export type SkyMemory={promise:string;observation:string;at:number;expected:Sky;seen:Sky};
@@ -38,28 +39,32 @@ const personal=(t:Turn)=>!!t.encounter&&!!t.input&&!t.choice&&!t.pointedAt&&!t.r
 // "Leave me alone for now" also covers the ordinary town's daily chat,
 // not just invitations. It does not suspend world events, mail or powers.
 export function quietRequested(book:VoiceBook,turns:Turn[],at:number){
-  const w=book.life;
-  const latest=lastWhere(turns,t=>{
-    if(t.actor!==book.actor||!personal(t))return false;
+  for(let i=turns.length-1;i>=0;i--){
+    const t=turns[i]!;
+    if(t.actor!==book.actor||!personal(t)&&!separateStatement(t))continue;
     const line=heardDialogue(t,at);
-    return w.quiet.test(line)||w.resume.test(line);
-  });
-  return latest!==undefined&&w.quiet.test(heardDialogue(latest,at));
+    if(!line)continue;
+    const {quiet,resume}=speech(book,t,line);
+    if(quiet||resume)return quiet;
+  }
+  return false;
 }
 
 // The actor's ordered receipts disambiguate two effects at the same paused
 // instant. Neither the player's intent nor the technical weather operation is
 // an observation. Read just the visible transition of a witnessed fact.
 export function seenSince(book:VoiceBook,s:InteractionState,prior:Turn[],story:StoryState,at:number,through:number):SkyMemory|undefined{
-  const words=book.life, list=s.memories[book.actor]!;
+  const list=s.memories[book.actor]!;
   let expected:Sky|undefined, source:Turn|undefined;
   for(let i=prior.length-1;i>=0;i--){
     const p=prior[i]!;
-    if(!p.receipt||!personal(p))continue;
+    if(!p.receipt||!personal(p)&&!separateStatement(p))continue;
     if(at-p.receipt.at>DAY_MS)break;
     const line=heardDialogue(p,at);
-    if(words.retractSky.test(line))return;
-    expected=(Object.keys(words.sky) as Sky[]).find(k=>words.sky[k].test(line));
+    if(!line)continue;
+    const said=speech(book,p,line);
+    if(said.retractSky)return;
+    expected=said.sky;
     if(expected){source=p;break;}
   }
   if(!source||!expected||prior.some(p=>p.encounter?.sky?.promise===source!.id))return;
@@ -117,7 +122,8 @@ export function sharedMemory(book:VoiceBook,turns:Turn[],at:number){
   const attributions=new Map<string,string>();
   let pause:Turn|undefined,lastContact:Turn|undefined,currentSignal:Turn|undefined;
   let deferred:Turn|undefined,preferenceChange:Turn|undefined,previous:Turn|undefined;
-  let nickname:{name:string;id:string}|undefined,claimed:string|undefined;
+  const address:Address={},replacedHandles=new Set<string>();
+  let claimed:string|undefined;
   for(const t of turns){
     const done=atOf(t), line=heardDialogue(t,at);
     // A bare answer can name something BOTH people like. Preserve who
@@ -127,23 +133,25 @@ export function sharedMemory(book:VoiceBook,turns:Turn[],at:number){
       const heard=lastWhere(tasteHistory,e=>!e.old&&!withdrawn.has(e.from)&&t.reply!.text.includes(e.quote!));
       if(heard&&done-heard.at>voiceWindowMs)attributions.set(t.id,stamp(heard.at)+" · "+heard.text);
     }
-    if(line&&personal(t)){
-      const name=book.callMe.exec(line)?.[1],drop=book.dropName.exec(line)?.[1];
-      if(nickname&&(name&&name!==nickname.name||drop===""||drop===nickname.name)){
-        retired.add(nickname.id);
-        nickname=undefined;
-      }
-      if(name)nickname={name,id:t.id};
-      if(book.retract.test(line)){
+    const own=line&&separateStatement(t);
+    const said=line&&(personal(t)||own)?speech(book,t,own||line):undefined;
+    if(said){
+      updateAddress(address,said,t.id,(id,replaced)=>{
+        // Replacing a handle ends its use, not the whole memory of that
+        // evening. Explicit removals and legacy tapes keep the old boundary.
+        if(replaced&&t.receipt?.association!==undefined)replacedHandles.add(id);
+        else retired.add(id);
+      });
+      if(said.denyDivine){
         if(claimed)retired.add(claimed);
         claimed=undefined;
-      }else if(book.introduction.test(line))claimed=t.id;
-      if(t===firstHeard){
+      }else if(said.divine)claimed=t.id;
+      if(!own&&t===firstHeard){
         const quote=line.slice(0,90)+(line.length>90?"……":"");
         episodes.push({kind:"firstHeard",from:t.id,at:t.receipt!.at,quote,text:"你头一回听见的是：「"+quote+"」"});
       }
-      const what=words.preference.exec(line)?.[1], no=words.dislike.exec(line)?.[1];
-      const subject=tasteSubject(line);
+      const {like:what,unlike:no}=said;
+      const subject=tasteSubject(own||line);
       if(what||no){
         const old=lastWhere(tasteHistory,e=>!e.old&&(!no||e.quote===no)&&(!subject||!e.subject||e.subject===subject));
         if(old){
@@ -153,9 +161,9 @@ export function sharedMemory(book:VoiceBook,turns:Turn[],at:number){
         if(what||old)preferenceChange=t;
         const category=subject??Object.keys(words.tastes).find(k=>words.tastes[k]!.test(what??""));
         if(what)tasteHistory.push({kind:"taste",from:t.id,at:t.receipt!.at,quote:what,...category?{subject:category}:{},
-          text:"那头当时的原话：「"+line+"」"});
+          text:"那头当时的原话：「"+(own||line)+"」"});
       }
-      const forget=words.forget.exec(line);
+      const forget=!own&&words.forget.exec(line);
       if(forget){
         // Hiding the original but replaying “don't bring up X” would still
         // disclose X on the next turn. The current input itself is heard.
@@ -179,10 +187,10 @@ export function sharedMemory(book:VoiceBook,turns:Turn[],at:number){
           }
         }
       }
-      if(words.quiet.test(line))pause=t;
-      else if(words.resume.test(line))pause=undefined;
-      if(pause||book.stop.test(line)||forget)deferred=undefined;
-      if(t.reply&&done!==undefined&&done<=at){
+      if(said.quiet)pause=t;
+      else if(said.resume)pause=undefined;
+      if(pause||said.stop||forget)deferred=undefined;
+      if(!own&&t.reply&&done!==undefined&&done<=at){
         days.add(dayOf(done));lastContact=t;
       }
     }
@@ -214,9 +222,7 @@ export function sharedMemory(book:VoiceBook,turns:Turn[],at:number){
       // Exact wording stays a separate source from the private reflection.
       const own=t.reply?"你当时答：「"+t.reply.text.slice(0,90)+"」":"你当时没出声。";
       episodes.push({kind:"words",from:t.id,at:done,quote:line,chosen:true,text:"你特意记过那头的话：「"+line+"」"+own});
-    }else if(line&&personal(t)&&!p&&!answer&&!words.forget.test(line)&&
-        !book.callMe.test(line)&&!book.dropName.test(line)&&!book.introduction.test(line)&&!book.retract.test(line)&&
-        !words.preference.test(line)&&!words.dislike.test(line)&&!/[?？]/u.test(line)){
+    }else if(!own&&said&&!p&&!answer&&!words.forget.test(line)&&!said.statement&&!/[?？]/u.test(line)){
       // Use an extract only if the subject comes up later. The complete
       // exchange is already available while it is in the short-term window.
       const quote=line.slice(0,90);
@@ -231,8 +237,10 @@ export function sharedMemory(book:VoiceBook,turns:Turn[],at:number){
   episodes.push(...tasteHistory);
   const appointment=meeting(turns,at);
   if(appointment?.state==="met")episodes.push({kind:"visit",from:appointment.by!,at:turns.find(t=>t.id===appointment.by)!.receipt!.at,text:"你们说好晚上碰头，那头后来真的来了。"});
-  return {episodes,days,taste,preferenceChange,pause,lastContact,retired,withdrawn,attributions,appointment,currentSignal,deferred,
-    nickname:nickname?.name};
+  const hidden=new Set([...withdrawn,...retired]);
+  for(const id of replacedHandles)retired.add(id); // No longer a current claim or raw quote.
+  return {episodes,days,taste,preferenceChange,pause,lastContact,retired,withdrawn,hidden,replacedHandles,
+    attributions,appointment,currentSignal,deferred,nickname:address.requested?.name,statedName:address.stated?.name};
 }
 
 export function nextOccasion(book:VoiceBook,s:InteractionState,prior:Turn[],stage:Stage,at:number,through:number,sky?:SkyMemory):Occasion|undefined{
@@ -249,12 +257,12 @@ export function nextOccasion(book:VoiceBook,s:InteractionState,prior:Turn[],stag
   const picture=pictureFor(book,s,prior,at,through);
   if(picture&&!opened(picture.from,"picture")&&at-picture.at<2*DAY_MS&&!prior.some(t=>t.reaction?.show&&t.encounter?.picture?.from===picture.from))
     return {why:"picture",from:picture.from};
-  const line=heardDialogue(last,at), old=last.encounter.stage;
+  const line=heardDialogue(last,at), old=last.encounter.stage, said=speech(book,last,line);
   if(stage.action!==book.life.sketch&&at-done<DAY_MS&&personal(last)&&!last.encounter.answer&&!last.reaction?.offer&&
-      !last.reaction?.move?.startsWith("test")&&!book.stop.test(line)&&
-      (book.claim.test(line)||old&&book.actions[old.action]?.test(line)))return {why:"sight",from:last.id};
+      !last.reaction?.move?.startsWith("test")&&!said.stop&&
+      (said.claimSight||old&&book.actions[old.action]?.test(line)))return {why:"sight",from:last.id};
   // One new opening per shared experience. Absence never counts as rejection.
-  if(!last.input||!past.lastContact||at-done>5*DAY_MS||book.stop.test(line))return;
+  if(!last.input||!past.lastContact||at-done>5*DAY_MS||said.stop)return;
   const connection=lastWhere(prior,t=>["someone","uncertain"].includes(t.reaction?.reading??""))?.reaction?.reading;
   const boundary=lastWhere(prior,t=>["space","comfortable"].includes(t.reaction?.reading??""))?.reaction?.reading;
   if(boundary==="space"||(!past.currentSignal&&connection!=="someone"&&past.days.size<2))return;

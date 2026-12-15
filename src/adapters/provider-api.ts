@@ -210,7 +210,8 @@ function voiceInput(system:string,history:readonly HistoryMessage[],prompt:strin
 }
 
 export function structuredHearing(config:ProviderConnection,model:string){
-  return model==="gpt-6-luna"&&config.protocol==="responses"&&completionEndpoint(config).href==="https://api.openai.com/v1/responses";
+  return (model==="gpt-6-luna"||model==="gpt-6.1-terra")&&config.protocol==="responses"&&
+    completionEndpoint(config).href==="https://api.openai.com/v1/responses";
 }
 export function structuredReview(config:ProviderConnection,model:string){
   return (model==="gpt-6.2-sol"||model==="gpt-6.3-astra")&&config.protocol==="responses"&&

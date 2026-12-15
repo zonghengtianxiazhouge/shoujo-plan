@@ -10,7 +10,7 @@ import { STATE } from "../src/interaction/state.ts";
 import type { InteractionState } from "../src/interaction/types.ts";
 import { voiceView } from "../src/interaction/voice-book.ts";
 import { associationMenu, checkAssociation } from "../src/interaction/voice-association.ts";
-import { associatedHearing,subjects,topics,type Association } from "../src/model/voice-hearing.ts";
+import { associatedHearing,signalKinds,subjects,topics,type Association } from "../src/model/voice-hearing.ts";
 import { kinds } from "../src/model/language.ts";
 import { townInteractionMock } from "../src/model/town-mock.ts";
 import { evening,latest,voiceFixture,voiceTown as town } from "./fixtures/voice-line.ts";
@@ -19,7 +19,7 @@ import { recalledTown,reloaded,say,view } from "./fixtures/voice-reviews.ts";
 const require=createRequire(import.meta.url);
 const {prepare}=require("../desktop/host-model.cjs");
 const template=require("../desktop/voice-hearing.json");
-const base:Association={who:"speaker",topic:"ordinary",askingBack:true,recall:[]};
+const base:Association={who:"speaker",topic:"ordinary",askingBack:true,recall:[],signals:[]};
 const config={...providerPresets.openai,effort:"low" as const};
 const format=(data:object)=>providerPayload(config,"gpt-6-luna","s",JSON.stringify(data),1024,[],"hearing").body.text!.format;
 test("理解格式随实际菜单收紧。没有事件键不准作答，没有候选只能不选",()=>{
@@ -27,6 +27,7 @@ test("理解格式随实际菜单收紧。没有事件键不准作答，没有�
   assert.deepEqual(fields.items.items.properties.kind.enum,kinds);
   assert.deepEqual(fields.association.properties.who.enum,subjects);
   assert.deepEqual(fields.association.properties.topic.enum,topics);
+  assert.deepEqual(fields.association.properties.signals.items.properties.kind.enum,signalKinds);
   const empty=JSON.parse(JSON.stringify(format({associations:{memories:[]}}))).schema.properties;
   assert.equal(empty.about.type,"null");assert.equal(empty.idea.type,"null");
   assert.equal(empty.association.properties.recall.maxItems,0);
@@ -103,6 +104,45 @@ test("实际连接按任务分流；两次探测后每轮只有听话和表达�
   assert.equal(both.length,2);
   assert.ok(both.some((x:string)=>/那头自己的事.*衣服/.test(x)));
   assert.ok(both.some((x:string)=>/我和那头之间的事.*推理小说/.test(x)));
+});
+
+test("理解显式选择 Terra 中档或 Luna xhigh；仅把 Terra 当主模型不扩大发送范围",async t=>{
+  const original=globalThis.fetch;
+  t.after(()=>{globalThis.fetch=original;});
+  for(const [model,effort,explicit] of [
+    ["gpt-6.1-terra","medium",true],["gpt-6-luna","xhigh",true],["gpt-6.1-terra","medium",false]
+  ] as const){
+    const e=evening(),s=bindMioSession(e,town);
+    let checked=0;
+    globalThis.fetch=async (_url,init)=>{
+      const body=String(init!.body),b=JSON.parse(body);
+      const accepted=prepare({id:"fixture",protocol:"responses",operation:"completion",baseURL:config.baseURL,apiKey:"",body});
+      assert.deepEqual(JSON.parse(accepted.init.body),b);
+      let text='{"ok":true}';
+      if(Array.isArray(b.input))text=JSON.stringify({say:"嗯。",refs:[]});
+      else if(b.input.startsWith("{")){
+        const input=JSON.parse(b.input);
+        if(input.original){
+          checked++;
+          assert.equal(b.model,model);assert.equal(b.reasoning.effort,effort);
+          assert.equal(b.max_output_tokens,effort==="xhigh"?4096:2048);
+          assert.equal(!!b.text,explicit);
+          assert.equal(!!input.associations,explicit);
+          text=JSON.stringify({items:[],scope:"personal",...explicit?{association:base}:{},about:null,idea:null});
+        }else text=JSON.stringify({say:"嗯。",refs:[]});
+      }
+      return Response.json({status:"completed",output:[{type:"message",role:"assistant",content:[{type:"output_text",text}]}]});
+    };
+    try{
+      await connectOfficial(s,"ordinary",explicit?"gpt-6.2-sol":model,"",reason=>assert.fail(reason),{},
+        {...config,effort:"medium"},explicit?{understand:{model,effort}}:{});
+      await s.say("你在那边吗？");
+      assert.equal(checked,1);
+      const t=latest(reloaded(e));
+      assert.deepEqual(t.receipt?.association,explicit?base:null);
+      assert.equal(t.reply?.text,"嗯。");
+    }finally{s.close();}
+  }
 });
 
 test("联网日结走选择的日记模型；只有澪的一次请求有私人材料和受限回顾，读档不重复整理",async t=>{

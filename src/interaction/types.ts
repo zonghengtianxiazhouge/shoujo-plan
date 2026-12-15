@@ -25,7 +25,8 @@ export type Frame = { profile: string[]; recent: { player: string; reply: string
 export type Choice = { type: "offer"; key: string } | { type: "relay"; to: string; observation: string };
 export type SceneLink = { fact:string; idea?:string };
 export type Receipt = { scene?:SceneLink; scope?: SpeechScope; appraisal?: EnhancedAppraisal | SubjectiveAppraisal; social?:SocialHearing; at: number; meanings: Meaning[]; disposition: string; moodChange: number; trustChange: number;
-  association?:import("../model/voice-hearing.ts").Association;
+  // null: current literal listener; absent: historical unassisted receipt.
+  association?:import("../model/voice-hearing.ts").Association|null;
   dependencyChange?: number; chain: string | null };
 export type Turn = { id: string; actor: string; at: number; input: string | null; choice: Choice | null;
   encounter?:Encounter; reaction?:Reaction; hand?:import("./voice-scenes.ts").Hand;

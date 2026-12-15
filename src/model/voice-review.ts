@@ -14,7 +14,8 @@ export function reviewInstructions(author:string,daily:string){
 区分心里想问和当时已经问出口。不必把没等到回答的问句抄给明天的自己。再记起同一件事，想想这次多知道了什么，什么已经不那么在意了。
 
 格式："review":{"keep":[{"text":"一段我的回忆","who":"pair","from":["实际条目的id"]}],"impression":null}
-每段 keep 的 who 写这件事是谁的：那头自己的事 speaker，我自己的事 mio，我们之间的事 pair，第三人 other，分不清 unclear。给未来的自己留够辨认这件事的细节，尤其是人名和前后有变化的地方。
+每段 keep 的 who 写这件事是谁的：那头自己的事 speaker，我自己的事 mio，我们之间的事 pair，第三人 other，分不清 unclear。
+只把自己惦记的事留下。若记住一个人、一只动物或一样东西，想想下回那头没提名字，只提那件趣事时，你凭什么认得出来？把名字和有辨识度的细节记在一起，别只留个名字。改称呼之类容易变的事，尽量和无关的经历分开记，各自列自己的出处。旧称呼只属于当时。
 如果某一段会让你在做某件事时想起，甚至有点想自己找对方聊，可以在那一段 keep 里加 remind，取 activities 中最贴切的一个键。不想特意再提就省略。不是安排活动或约好一定开口。
 impression 有内容时也用 {"text":"我现在的想法","from":["实际条目的id"]}。每段不超过 120 字，from 取 1 至 6 个不同 id，仅取 voiceReview 内真正支撑这段的出处。每日每段至少包含一个 today 的 id；每周至少含一个 today 或 earlier 的 id，只有重看印象时也可用 changes。keep 每天最多三段、每周最多五段，可以为空数组。不要写内部编号到正文、不要输出评分或指令。`;
 }

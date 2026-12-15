@@ -37,10 +37,10 @@ function providerOptions(inherit=false) {
 function protocolOptions() {
   return protocols.map(id=>`<option value="${id}">${protocolLabels[id]}</option>`).join("");
 }
-const selectableEfforts = ["default","low","high","xhigh","max"] as const satisfies readonly ModelEffort[];
+const selectableEfforts = ["default","low","medium","high","xhigh","max"] as const satisfies readonly ModelEffort[];
 function effortField(id:string,task=false) {
   const field=`<label class="settings-field"><span>思考等级</span><select id="${id}-effort">
-    ${selectableEfforts.map(value=>`<option value="${value}">${value}</option>`).join("")}</select></label>`;
+    ${selectableEfforts.filter(v=>v!=="medium"||id==="task-understand").map(value=>`<option value="${value}">${value}</option>`).join("")}</select></label>`;
   return task?`<label class="settings-toggle"><input type="checkbox" id="${id}-effort-override"><span>单独设置思考等级</span></label>
     <div id="${id}-effort-field" hidden>${field}</div>`:field;
 }
@@ -52,13 +52,15 @@ function addressFields(id:string,initial="") {
 }
 function listFields(id:string) {
   return `<datalist id="${id}-available"></datalist>
-    <div class="settings-actions"><button type="button" id="${id}-fetch-models">获取模型列表</button></div>
+    <div class="settings-actions">
+      ${id==="task-understand"?'<button type="button" id="fill-terra" hidden>填入 Terra 中档</button>':""}
+      <button type="button" id="${id}-fetch-models">获取模型列表</button></div>
     <p id="${id}-model-list-note" class="settings-help" role="status">也可以直接填写模型 ID。</p>`;
 }
 function taskFields(channel:Channel,task:ProviderTask,label:string) {
   const id="task-"+task;
   return `<details class="settings-tasks"><summary>${label}</summary>
-    ${task==="understand"?'<p class="settings-help">小镇的理解任务选用 OpenAI 官方 Responses 的 gpt-6-luna 时，会结合最近几句和个人回忆挑选相关片段，仍由表达模型接话。</p>':""}
+    ${task==="understand"?'<p class="settings-help">推荐 Terra 中档。在这里选用 OpenAI 官方的 gpt-6.1-terra 或 gpt-6-luna，会把最近几句对话和候选回忆发给它，帮澪听懂你的意思。怎么接话仍由表达模型决定。</p>':""}
     <label class="settings-field"><span>服务商</span><select id="${id}-provider">${providerOptions(true)}</select></label>
     <div id="${id}-address" hidden>${addressFields(id)}</div>
     <label class="settings-field"><span>模型 ID</span><input id="${id}-model" data-task="${task}"
@@ -398,6 +400,23 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
     const saved=activeProfile(channel);
     return saved?savedModelCredential(channel,saved,id===channel?"root":id.slice(5) as ProviderTask):typed;
   }
+  function openAIListener(){
+    const preset=choices("task-understand","provider").value;
+    return (preset==="inherit"?choices("ordinary","provider").value:preset)==="openai";
+  }
+  // Populate two fields, never switch an endpoint, carry a key to another
+  // service, connect, or change a running profile on behalf of the player.
+  button("fill-terra").onclick=()=>{
+    const id="task-understand",model=input(id+"-model");
+    if(model.disabled||!openAIListener())return;
+    model.value="gpt-6.1-terra";
+    const override=input(id+"-effort-override");
+    override.checked=true;
+    choices(id,"effort").value="medium";
+    override.dispatchEvent(new Event("change",{bubbles:true}));
+    model.dispatchEvent(new Event("input",{bubbles:true}));
+    setText(el(id+"-model-list-note"),"仅填写设置不会联网。验证并连接后才会生效。");
+  };
   function bindProvider(id:string,channel:Channel) {
     const isTask=id!==channel;
     const listField=el<HTMLDataListElement>(id+"-available");
@@ -666,6 +685,11 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
         for(const field of ["provider","protocol","effort"] as const)choices(id,field).disabled=frozen;
         for(const field of ["base","key","model"])disable(input(id+"-"+field),frozen);
         if(id!==channel)disable(input(id+"-effort-override"),frozen);
+        if(id==="task-understand"){
+          const fill=button("fill-terra");
+          fill.hidden=!openAIListener();
+          disable(fill,frozen||locked||!game);
+        }
         disable(button(id+"-fetch-models"),locked || !game || Boolean(connected));
       }
       disable(button(channel + "-connect"),locked || !game || Boolean(connected));

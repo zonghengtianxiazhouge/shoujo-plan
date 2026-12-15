@@ -1,6 +1,6 @@
 import { acceptsImpression, solelyPersonalPast } from "../model/self-impression.ts";
 import { hearingPacket, recordedHearing, speechInput } from "../model/speech-scope.ts";
-import { associatedHearing } from "../model/voice-hearing.ts";
+import { voiceReceipt } from "../model/voice-hearing.ts";
 import { checkAssociation } from "./voice-association.ts";
 import { dailyReflection,reflectionOptions,reflectionSkipNote,settleReflection,withoutDiaryProposal } from "./reflection.ts";
 import type { SimulationEngine } from "../core/engine.ts";
@@ -235,7 +235,7 @@ function applyResult(life: LifeConfig, config: InteractionOptions, ctx: Simulati
     const turn = s.turns[j.owner]!;
     if (config.cards?.[turn.actor] && raw && typeof raw === "object" && Object.hasOwn(raw, "scope")) {
       const social=turn.hearing ? readSubjectiveHearing(raw,turn.input!,turn.hearing.offer,true) : undefined;
-      const listener=Object.hasOwn(raw,"association")?associatedHearing(raw,turn.input!,true):undefined;
+      const listener=Object.hasOwn(raw,"association")?voiceReceipt(raw,turn.input!):undefined;
       if(listener)checkAssociation(s,config.voiceBook,turn,listener.association);
       const heard=social??listener??recordedHearing(raw,turn.input!);
       const {items,scope}=heard;

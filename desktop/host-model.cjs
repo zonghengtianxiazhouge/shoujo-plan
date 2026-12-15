@@ -62,7 +62,7 @@ function completionBody(protocol, raw, base) {
     if(has(b,'text')){
       check(base==='https://api.openai.com/v1' && string(b.input));
       const hearing=b.text?.format?.name==='voice_hearing_v1';
-      check(hearing?b.model==='gpt-6-luna':['gpt-6.2-sol','gpt-6.3-astra'].includes(b.model));
+      check((hearing?['gpt-6-luna','gpt-6.1-terra']:['gpt-6.2-sol','gpt-6.3-astra']).includes(b.model));
       const format=hearing?require('./host-voice-hearing.cjs'):require('./host-voice-review.cjs');
       try {check(require('node:util').isDeepStrictEqual(b.text,format(b.input)));}
       catch {throw Error(BAD);}

@@ -2,8 +2,8 @@ import type { Association } from "../model/voice-hearing.ts";
 import { DAY_MS } from "../core/clock.ts";
 import type { InteractionState, Turn } from "./types.ts";
 import type { VoiceBook } from "./voice-book.ts";
-import { sharedMemory, stamp, type Memento } from "./voice-memory.ts";
-import { personalRecall } from "./voice-personal.ts";
+import { dayOf, sharedMemory, stamp, type Memento } from "./voice-memory.ts";
+import { personalRecall, remembered } from "./voice-personal.ts";
 import { exchangeAt, voiceWindowMs } from "./voice-window.ts";
 import { trialOf } from "./voice-scenes.ts";
 
@@ -46,7 +46,7 @@ export function associationMenu(s:InteractionState,book:VoiceBook,t:Turn){
     memories.push(cue);
   };
   for(const leaf of [...leaves].reverse())add({key:leaf.id,when:stamp(leaf.day*DAY_MS).slice(0,10),
-    who:leaf.who??"unclear",memory:"我回想："+leaf.text});
+    who:leaf.who??"unclear",memory:"我回想："+remembered(leaf)});
   const seen=new Set<string>();
   const entries=memory.episodes.filter(e=>{
     if(memory.withdrawn.has(e.from)||!e.old&&memory.retired.has(e.from)||e.kind==="later")return false;
@@ -63,12 +63,17 @@ export function associationMenu(s:InteractionState,book:VoiceBook,t:Turn){
     const who=e.kind==="reply"?"mio":["taste","words","firstHeard"].includes(e.kind)?"speaker":"pair";
     add({key,when:stamp(e.at),memory:e.text,who,...e.old?{old:true}:{}});
   }
-  return {speaker:memory.nickname??"那道声音",listener:"女孩本人",recent,memories};
+  const visit=memory.appointment;
+  const meeting=visit&&(visit.state==="planned"||visit.state==="now")?
+    (dayOf(visit.after)===dayOf(t.at)?"今晚":"明晚")+stamp(visit.after).slice(-5)+"以后":undefined;
+  return {speaker:memory.nickname??"那道声音",listener:"女孩本人",
+    ...memory.statedName?{statedName:memory.statedName}:{},...memory.pause?{quiet:true}:{},
+    ...meeting?{meeting}:{},recent,memories};
 }
 
-export function checkAssociation(s:InteractionState,book:VoiceBook|undefined,t:Turn,choice:Association){
+export function checkAssociation(s:InteractionState,book:VoiceBook|undefined,t:Turn,choice:Association|null){
   if(!book||book.actor!==t.actor||!t.input||t.choice||t.hearing)throw Error("这次交流没有私人联想");
-  if(!choice.recall.length)return;
+  if(!choice?.recall.length)return;
   const {memories}=associationMenu(s,book,t);
   if(choice.recall.some(key=>!memories.some(m=>m.key===key)))throw Error("没有这条可用回忆");
 }

@@ -51,8 +51,9 @@ export function livedExample(v:VoicePrompt,line:string){
   if(notes["如约出现"]&&/我来了|来了来了|在吗|澪|还记得|晚上好|到了/u.test(line)){
     return make(name?name+"！我还以为你忘了呢。":"真来了啊。……我才没一直等你。",{reading:menu.readings.includes("friend")?"friend":"kind",move:h.sign??"wave"});
   }
-  if(w.quiet.test(line))return make("嗯。你想说话了再叫我。",{move:"nod"});
-  if(w.press.test(line))return make(notes["想自己待会儿"]?"我刚才说了不想让你看。":"我又不是非得听你的。",{reading:w.boundary.test(line)?"space":"pushy",move:"shake"});
+  if(notes["先不打扰"]&&book.literal.quiet.test(line))return make("嗯。你想说话了再叫我。",{move:"nod"});
+  if(w.press.test(line)&&(menu.readings.includes("pushy")||notes["不想被摆布"]))
+    return make(notes["想自己待会儿"]?"我刚才说了不想让你看。":"我又不是非得听你的。",{reading:w.boundary.test(line)?"space":"pushy",move:"shake"});
   if(w.care.test(line)&&w.boundary.test(line))return make("那等我叫你了，你再看。",{reading:"comfortable"});
   if(w.askToLook.test(line)&&h.recall.some(e=>e.kind==="reply"&&w.ownBoundary.test(e.quote!)))
     return notes["想自己待会儿"]?make("等我叫你吧。",{move:"shake"}):
@@ -82,6 +83,7 @@ export function livedExample(v:VoicePrompt,line:string){
     if(taste?.old)return make("那会儿你说的是"+taste.quote+"。后来不是改口了嘛。");
     return make(taste?"你上次说的是"+taste.quote+"。怎么，换口味啦？":"你说过吗？……我怕给你挑错。");
   }
+  if(v.statedName&&/(?:我|自己)叫(?:什么|啥)|我的名字/u.test(line))return make("你说你叫"+v.statedName+"呀。");
   for(const e of h.recall){
     if(e.kind==="reply"&&w.memory.reply.test(line))return make((e.first?"第一句啊……":"我那天说的是……")+"「"+e.quote+"」");
     if(e.kind==="firstHeard")return make("我头一次听见的？「"+e.quote+"」");

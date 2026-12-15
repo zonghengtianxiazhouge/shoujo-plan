@@ -8,7 +8,7 @@ import type { InteractionState } from "./types.ts";
 import type { VoiceBook } from "./voice-book.ts";
 import { dayOf, sharedMemory, skyLine, stamp } from "./voice-memory.ts";
 import { exchangeAt } from "./voice-window.ts";
-import { belongs, count, shelf, type Fragment, type ReviewOutcome, type Thought } from "./voice-personal.ts";
+import { belongs, count, remembered, shelf, type Fragment, type ReviewOutcome, type Thought } from "./voice-personal.ts";
 export type { ReviewPage, ReviewOutcome } from "./voice-personal.ts";
 const week=7;
 const isCycle=(s:InteractionState,day:number)=>(day-dayOf(s.since)+1)%week===0;
@@ -31,8 +31,7 @@ export function reviewForDay(s:InteractionState,book:VoiceBook,day:number){
   const start=day*DAY_MS,at=start+DAY_MS-1;
   const turns=Object.values(s.turns).filter(t=>t.actor===book.actor&&t.at<=at);
   const memory=sharedMemory(book,turns,at);
-  const hidden=new Set([...memory.withdrawn,...memory.retired]);
-  const old=shelf(s,book.actor,at,count(turns),hidden);
+  const old=shelf(s,book.actor,at,count(turns),memory);
   const today=turns.flatMap(t=>{
     if(!belongs(t,book)||!t.encounter||s.jobs["v-"+t.id]!.created>at)return [];
     const x=exchangeAt(t,at,start,memory.withdrawn);
@@ -66,7 +65,7 @@ export function reviewForDay(s:InteractionState,book:VoiceBook,day:number){
   for(const id of sent)refs.set(id,[id]);
   const excerpt=(f:Fragment)=>{
     refs.set(f.id,f.from);
-    return {id:f.id,date:stamp(f.day*DAY_MS).slice(0,10),text:f.text,...f.who?{who:f.who}:{},
+    return {id:f.id,date:stamp(f.day*DAY_MS).slice(0,10),text:remembered(f),...f.who?{who:f.who}:{},
       ...f.remind?{remind:f.remind}:{}};
   };
   const packet={period:cycle?"week":"day",today:today.filter(t=>sent.has(t.id)),activities:book.life.reminders,

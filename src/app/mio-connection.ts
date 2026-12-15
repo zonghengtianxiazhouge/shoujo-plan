@@ -101,8 +101,11 @@ export async function connectOfficial(session: ReturnType<typeof bindMioSession>
       }};
     }
     const listener=route("understand"),diary=route("daily");
+    // Existing profiles with a general Terra speaker did not opt into
+    // transmitting private memory candidates. Require an explicit listener.
+    const useListener=listener.model==="gpt-6-luna"||taskModels.understand||taskConnections.understand?.model;
     session.ordinary({
-      ...(session.useVoiceWindow&&structuredHearing(listener.provider,listener.model)?{voiceAssociations:true}:{}),
+      ...(session.useVoiceWindow&&useListener&&structuredHearing(listener.provider,listener.model)?{voiceAssociations:true}:{}),
       respond:r=>call(route(r.task),r.system,r.prompt,r.settings.maxOutput,r.signal,r.history,r.diagnostic,
         r.task==="understand"&&r.data.associations?"hearing":
           r.task==="daily"&&r.data.voiceReview&&structuredReview(diary.provider,diary.model)?"review":r.voiceFit?.prefix)},

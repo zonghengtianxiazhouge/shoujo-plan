@@ -1,6 +1,7 @@
 import type { Gesture, Move, VoicePrompt } from "../interaction/voice-book.ts";
 import { outlook } from "../interaction/voice-outlook.ts";
 import { stamp } from "../interaction/voice-memory.ts";
+import { remembered } from "../interaction/voice-personal.ts";
 import { DAY_MS } from "../core/clock.ts";
 import type { ModelInput } from "./language.ts";
 import type { HistoryMessage } from "./history-messages.ts";
@@ -96,6 +97,7 @@ export function voiceDialogue(data:ModelInput["data"],book:VoicePrompt) {
   const chapter=book.chapter;
   if(chapter)rest.together=chapter.body;
   let moment=(chapter?chapter.notes.map(id=>book.notes[id]):Object.values(book.notes)).join("");
+  if(book.statedName)moment+="那头说自己叫「"+book.statedName+"」。这是自我介绍，不等于让你这么喊。";
   if(book.requestedName)moment+="那头让你叫自己「"+book.requestedName+"」。这只是一个称呼。";
   if(memory&&(!chapter||chapter.sight)&&(memory.recent||!life||!life.recall.some(e=>e.kind==="sight")&&/挥手|点头|摇头|动作|看得见|能看见/u.test(String(input)))){
     moment+=(memory.recent?"刚才":"上回")+"你"+moved[memory.did]+"。";
@@ -110,9 +112,9 @@ export function voiceDialogue(data:ModelInput["data"],book:VoicePrompt) {
     moment+=life.facts.join("");
     if(life.personal){
       const {impression,echoes}=life.personal;
-      rest.privateThoughts={...impression?{aboutYou:impression.text}:{},
+      rest.privateThoughts={...impression?{aboutYou:remembered(impression)}:{},
         ...echoes.length?{remembered:echoes.map(e=>stamp(e.day*DAY_MS).slice(0,10)+" 回想"+
-          (e.who?"（"+experience[e.who]+"）":"")+" · "+e.text)}:{}};
+          (e.who?"（"+experience[e.who]+"）":"")+" · "+remembered(e))}:{}};
     }
     if(life.recall.length)rest.memories=life.recall.map(e=>stamp(e.at)+" · "+e.text);
     else if(life.missing)moment+="这会儿没想起别的相关往事。";
