@@ -119,7 +119,10 @@ export function requestFor(config: ModelConfig, input: ModelInput): TaskRequest 
   }} : {};
   // Re-project after every attempted budget cut; the optional clue is only
   // available if the evidence row will actually reach the service.
-  let data = isPersonaExpression(input) ? visibleInitiative(visibleSpeechInput(taskData,longContext)) : taskData;
+  // A witnessed event can be live even when random recall brought up no
+  // older evidence. Keep the question alongside the greeting in that case.
+  const nearby=(taskData.voiceBook as VoicePrompt|undefined)?.nearby;
+  let data = isPersonaExpression(input) ? visibleInitiative(visibleSpeechInput(taskData,longContext||!!nearby)) : taskData;
   if (Array.isArray(data.experienceCues)) {
     const {experienceCues,...visible}=data;
     const allowed=new Set((visible.evidence as {ref:string;text:string}[]).map(e=>e.ref));

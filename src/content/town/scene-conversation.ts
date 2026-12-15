@@ -117,15 +117,19 @@ function talkingBetweenUs(t:Turn){
   return a.who==="speaker"||a.who==="pair"||a.who==="other"||
     t.receipt?.scope==="personal"&&!a.askingBack;
 }
+const topicText=(r:Experience)=>r.thread==="life:pe"?"上午最后一节课："+r.own:r.own;
 function subjects(read:AttributeReader,state:InteractionState,t:Turn){
   const result=new Map<string,Experience>();
   if(!t.input||t.actor!=="lead"||t.choice||!linkedStories(read))return result;
   const rows=lived(read,t.at),story=read(STORY) as StoryState;
   const corrected=correction(story,rows,state,t),hit=corrected?.source??focus(rows,state,t);
-  const chosen=new Set<Thread>();
+  const chosen=new Set<string>();
   const add=(r:Experience)=>{
-    if(chosen.has(r.thread))return;
-    chosen.add(r.thread);
+    // Two lessons on different dates are two occurrences, not updates to
+    // the same appointment. The notice and its outcome still share one slot.
+    const id=r.thread==="life:pe"?r.thread+":"+Math.floor(r.fact.at/DAY_MS):r.thread;
+    if(chosen.has(id))return;
+    chosen.add(id);
     const key=topicKey(story,t.actor,r.fact.id,t.at);
     if(key)result.set(key,r);
   };
@@ -149,7 +153,9 @@ function subjects(read:AttributeReader,state:InteractionState,t:Turn){
   if(corrected||t.pointedAt||mealDiner(t)||query)return result;
   for(let i=rows.length-1;i>=0&&result.size<4;i--){
     const r=rows[i]!;
-    if(r.weight>=3&&t.at-r.fact.at<5*DAY_MS)add(r);
+    // Whether an event interrupts observation is not how long she can
+    // recognise it when asked. A normal lesson can be yesterday's subject.
+    if((r.weight>=3||r.thread==="life:pe")&&t.at-r.fact.at<5*DAY_MS)add(r);
   }
   return result;
 }
@@ -264,7 +270,13 @@ export const townScenes:NonNullable<InteractionOptions["scenes"]>={
   },
   topics(read,state,t){
     const menu=subjects(read,state,t);
-    if(menu.size)return Object.fromEntries([...menu].map(([key,r])=>[key,r.own]));
+    if(menu.size)return Object.fromEntries([...menu].map(([key,r])=>{
+      // Leave the identity and the shortlist intact. Temporal references are
+      // for the listener to resolve, not a keyword test on the new sentence.
+      const days=Math.floor(t.at/DAY_MS)-Math.floor(r.fact.at/DAY_MS);
+      const date=["今天","昨天","前天"][days]??days+"天前";
+      return [key,date+" "+dateText(r.fact.at).slice(-5)+"："+topicText(r)];
+    }));
   },
   link(ctx,state,t,idea,about){
     if(t.actor!=="lead"||t.choice||!t.input||t.receipt?.scope==="outside"||t.receipt?.chain||
@@ -347,7 +359,7 @@ export const townScenes:NonNullable<InteractionOptions["scenes"]>={
     if(!row)return noPayment;
     const before=!appointment&&subject!==row&&subject.fact.order<row.fact.order?subject:rows.filter(r=>linked?row.earlier?.includes(r.fact.id)&&r.fact.kind!=="history":
       r.thread===row.thread&&r.fact.order<row.fact.order&&r.weight>0&&r.label!==row.label).at(-1);
-    const episode:Record<string,Json>={own:row.own,daysAgo:Math.floor(at/DAY_MS)-Math.floor(row.fact.at/DAY_MS)};
+    const episode:Record<string,Json>={own:topicText(row),daysAgo:Math.floor(at/DAY_MS)-Math.floor(row.fact.at/DAY_MS)};
     const time=appointment&&appointmentTime(story,appointment,t.at,history);
     if(time)episode.appointmentTime=time;
     const slot=linked&&key?proposedTime(story,key,subject,{...t,input:timingInput(state,t)!},at):undefined;

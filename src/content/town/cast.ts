@@ -35,6 +35,8 @@ export const townCards: Record<(typeof castIds)[number], CharacterCard> = {
 };
 
 const weekdays = [1,2,3,4,5];
+export const fieldPeriod:Weekly={id:"pe",days:[2,4],start:670,lead:4,window:40,place:"field",action:"track",
+  weight:78,minimumEnergy:24,untilEnd:true,context:"class-time",important:true,onNotice:true};
 export const weekdayClasses: Weekly[] = [
   {id:"morning-reading",days:weekdays,start:480,window:20,lead:30,action:"morning-reading",place:"classroom",weight:54,untilEnd:true,minimumEnergy:14},
   {id:"morning-class",days:weekdays,start:500,window:220,lead:28,action:"morning-class",place:"classroom",weight:64,untilEnd:true,minimumEnergy:12,
@@ -52,7 +54,7 @@ const owner: Record<string, { place: string; bank: number; constitution: number;
 export function townActors(): Record<string, Actor> {
   return Object.fromEntries(castIds.map(id => {
     const p = owner[id]!, card = townCards[id];
-    const weekly = [...weekdayClasses];
+    const weekly = [...weekdayClasses,fieldPeriod];
     if (id === "lead") weekly.push({id:"opening-prep",days:[0],start:1080,window:40,action:"prepare",place:"room",weight:105});
     if (id === "rina" || id === "chinatsu") weekly.push({id:"club",days:id === "rina" ? [2,4] : [3],start:980,window:70,lead:12,
       action:"track",place:"field",weight:id === "rina" ? 48 : 42,minimumEnergy:30});

@@ -9,7 +9,7 @@ import { dayNumber } from "../life/calendar.ts";
 import { goalDefinition } from "../life/goals.ts";
 import { location } from "../life/places.ts";
 import { createLifeRegistry, startLifeWorld } from "../life/runtime.ts";
-import type { LifeChange, LifePlanning, ResolveLife } from "../life/runtime.ts";
+import type { LifeAlternatives, LifeChange, LifePlanning, ResolveLife } from "../life/runtime.ts";
 import { MINUTE } from "../life/types.ts";
 import type { Fact, LifeConfig, Person } from "../life/types.ts";
 import { evaluate, nodeEnd, resolveRoll } from "./graph.ts";
@@ -51,6 +51,7 @@ export type StoryOptions = { limits?: Partial<Limit>; initial?: { id: string; de
   opening?: { history: (WorldFact & { agoMinutes: number })[]; relationships: StoryState["relationships"] };
   review?: (ctx: SimulationContext, life: LifeConfig) => void;
   planning?: LifePlanning;
+  alternatives?:LifeAlternatives;
   // Content may publish a witnessed consequence only after the original step is committed.
   afterStep?: (ctx:SimulationContext, life:LifeConfig, story:StoryState, first:number, publish:(fact:WorldFact)=>void)=>void;
   activity?: (ctx: SimulationContext, life: LifeConfig, change: Extract<LifeChange, { kind: "actor" }>, publish: (fact: WorldFact) => void) => void;
@@ -482,7 +483,7 @@ export function createStoryRegistry(life: LifeConfig, options: StoryOptions = {}
     if (!rules) return new Set(Object.keys(active));
     return new Set(Object.values(active).filter(c => c.status !== "paused" &&
       (rules.opening.some(g => g.id === c.id) || rules.goals.some(g => c.definition === goalDefinition(actor,g.key)))).map(c => c.id));
-  } : undefined,options.planning);
+  } : undefined,options.planning,options.alternatives);
   const config = limits(options.limits ?? {});
   registry.registerSystem({ id: "story", register(r) {
     r.registerAttribute({ id: STORY, initial: initial(config), accepts: (v) =>

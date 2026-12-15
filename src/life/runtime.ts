@@ -7,12 +7,12 @@ import { SimulationRegistry } from "../core/registry.ts";
 import type { AttributeReader, SimulationContext } from "../core/registry.ts";
 import type { ScheduledEvent } from "../core/scheduler.ts";
 import type { EngineSnapshot } from "../core/world.ts";
-import { actionBlock, applyEffects, available, cancelOrigin, finishDue, nextAction, progress, reserves, startAction } from "./actions.ts";
+import { actionBlock, applyEffects, available, cancelOrigin, dismissPlan, finishDue, nextAction, progress, reserves, startAction } from "./actions.ts";
 import type { ActionWorld } from "./actions.ts";
 import { bound, markNeedChecks, nextNeed, project, settle } from "./attributes.ts";
 import { applyStatus, dayNumber, nextCalendar, occurrence, planKey, plansNear } from "./calendar.ts";
 import { decide } from "./decision.ts";
-import type { LifeCandidate,LifePreference } from "./decision.ts";
+import type { LifeCandidate,LifePreference,Score } from "./decision.ts";
 import { assertSupplyOrigins, expireSupplies, MARKET, marketDelivery, nextExpiry, provision, quote, stockUnits, takeFromMarket, transferItem, validateEconomy, validStock } from "./economy.ts";
 import { location, matches, open, ordinaryPlace, weekDay } from "./places.ts";
 import { MINUTE, terminalAction,weatherKinds } from "./types.ts";
@@ -39,6 +39,8 @@ export type LifeChange =
   | { kind: "environment"; place: string; closed: boolean }
   | { kind: "schedule"; actor: string; id: string };
 type ObserveLife = (ctx: SimulationContext, change: LifeChange) => void;
+/** Short-lived alternatives still compete with needs, routes and commitments. No command or persistent goal. */
+export type LifeAlternatives=(read:AttributeReader,world:Readonly<ActionWorld>)=>readonly Score[];
 export type LifePlanning=(ctx:SimulationContext,w:ActionWorld,finished:readonly Fact[])=>{
   candidates:readonly LifeCandidate[];
   preference?:LifePreference;
@@ -268,7 +270,7 @@ function refreshCalendar(w: ActionWorld, ctx: SimulationContext): string[] {
   return triggers;
 }
 
-function runWake(config: LifeConfig, ctx: SimulationContext, id: string, observe?: ObserveLife, goals?: CurrentGoals, planning?:LifePlanning): void {
+function runWake(config: LifeConfig, ctx: SimulationContext, id: string, observe?: ObserveLife, goals?: CurrentGoals, planning?:LifePlanning, situations?:LifeAlternatives): void {
   const person = actorOf(ctx, id);
   const original = observe ? actorOf(ctx, id) : null;
   const facts: Fact[] = [];
@@ -292,7 +294,7 @@ function runWake(config: LifeConfig, ctx: SimulationContext, id: string, observe
 
   // Facts and external opportunities are processed before the weekly calendar supplies candidates.
   decide(w, [...new Set(triggers.length ? triggers : ["threshold-or-window"])], (opportunity, result, reason) =>
-    ctx.note("life.opportunity", { actor: id, opportunity, result, reason }),plan?.candidates,plan?.preference);
+    ctx.note("life.opportunity", { actor: id, opportunity, result, reason }),plan?.candidates,plan?.preference,situations?.(ctx.getAttribute,w));
   const decision = person.decision!;
   const alternatives = decision.candidates.filter((p) => p.reason !== "chosen")
     .sort((a, b) => (b.score ?? 0) - (a.score ?? 0)).slice(0, 2);
@@ -413,6 +415,20 @@ export function storyLifeCommand(config: LifeConfig, ctx: SimulationContext, com
   applyCommand(config, ctx, parseCommand(config, command));
 }
 
+/** Trusted timetable changes can also dismiss a period already in progress.
+ * Keep its attendance: stopping midway is not the same as never showing up. */
+export function dismissPeriod(config:LifeConfig,ctx:SimulationContext,actor:string,id:string) {
+  const day=dayNumber(ctx.nowMs),key=planKey(day,id),p=actorOf(ctx,actor);
+  if(!p.plans[key])return storyLifeCommand(config,ctx,{type:"schedule",actor,id,day,override:null});
+  if(![...p.active,...p.suspended].some(run=>run.plan===key))return;
+  settle(config,p,ctx.nowMs);
+  dismissPlan(actionWorld(config,ctx,actor,p),key);
+  for(const [name,s] of Object.entries(p.statuses))if(s.source===key)delete p.statuses[name];
+  p.overrides[key]=null;
+  wakeNow(ctx,p,actor,"dismissed:"+id);
+  ctx.setAttribute(actorKey(actor),p);
+}
+
 /** Reconsider actual movements without forcing a decision, moving an actor or settling unrelated effects here. */
 export function wakeLifePlaceChange(ctx: SimulationContext, life: LifeConfig, place: string) {
   if (!ctx.getAttribute(BOOT)) return;
@@ -503,7 +519,7 @@ export function cancelStoryLife(config: LifeConfig, ctx: SimulationContext, acto
 export type ResolveLife = (read: AttributeReader) => LifeConfig;
 type CurrentGoals = (read: AttributeReader, actor: string) => ReadonlySet<string>;
 export function createLifeRegistry(base: LifeConfig, observe?: ObserveLife, resolve: ResolveLife = () => base, goals?: CurrentGoals,
-  planning?:LifePlanning): SimulationRegistry {
+  planning?:LifePlanning,alternatives?:LifeAlternatives): SimulationRegistry {
   const config = base;
   const conditioning=config.attributes.conditioning;
   if(conditioning){
@@ -570,7 +586,7 @@ export function createLifeRegistry(base: LifeConfig, observe?: ObserveLife, reso
       ctx.scheduleAt(nextEncounter(config, ctx.nowMs), ENCOUNTER, null);
     } });
     r.registerEvent({ id: WAKE, handle(ctx, id) { ctx.scheduleAt(ctx.nowMs, DECIDE, id); } });
-    r.registerEvent({ id: DECIDE, handle(ctx, id) { runWake(resolve(ctx.getAttribute), ctx, identifier(id), observe, goals, planning); } });
+    r.registerEvent({ id: DECIDE, handle(ctx, id) { runWake(resolve(ctx.getAttribute), ctx, identifier(id), observe, goals, planning,alternatives); } });
   } });
   return registry;
 }

@@ -4,7 +4,7 @@ import type { Json } from "../core/json.ts";
 import type { SimulationContext } from "../core/registry.ts";
 import { project } from "../life/attributes.ts";
 import { lifeActor, storyLifeEffects } from "../life/runtime.ts";
-import { encounter, encounterNote, stageFor, voiceTopic } from "./voice-book.ts";
+import { encounter, encounterNote, freeMoment, stageFor, voiceTopic } from "./voice-book.ts";
 import type { LifeConfig } from "../life/types.ts";
 import { MINUTE } from "../life/types.ts";
 import { refusedOffer, refusedRelay } from "../model/persona-expression.ts";
@@ -206,7 +206,12 @@ export function takeInitiative(life: LifeConfig, config: InteractionOptions, ctx
   if (!pending) return;
   delete s.intents[actor];
   const solo=pending.topic===voiceTopic;
-  if(solo&&(!config.voiceBook||stageFor(config.voiceBook,lifeActor(ctx,actor))?.start!==pending.at))return;
+  if(solo){
+    const book=config.voiceBook;
+    if(!book)return;
+    const when=stageFor(book,lifeActor(ctx,actor))?.start??freeMoment(book,s,ctx.nowMs,ctx.getAttribute(STORY) as StoryState)?.at;
+    if(when!==pending.at)return;
+  }
   const valid = initiative(life, config, ctx, s, actor,solo);
   if (!valid || valid.topic !== pending.topic || ctx.nowMs - pending.at >= config.replyWindowMin * MINUTE) return;
   const id = `initiative-${actor}-${pending.at}`;

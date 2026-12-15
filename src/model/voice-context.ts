@@ -90,6 +90,8 @@ function currentChoices(book:VoicePrompt){
   if(menu.show)options.push('"show":true 翻给对方看这页速写。');
   if(menu.later)options.push('"later":true 换件事做时再接这句话。');
   if(menu.remember)options.push('"remember":true 这句话你特别想留在心里。');
+  if(menu.useTime)options.push('现在是课间。等上课铃响，你自己想怎样过这节自习？把铃响后的打算放进 reaction 的 "useTime"：'+
+    Object.entries(menu.useTime).map(([key,what])=>key+" "+what).join("、")+"。课间先做什么不算。可以改主意、也可以不出声，没定就不填。别把选项念给那头听。");
   return options;
 }
 
@@ -101,6 +103,8 @@ export function voiceDialogue(data:ModelInput["data"],book:VoicePrompt) {
   const chapter=book.chapter;
   if(chapter)rest.together=chapter.body;
   let moment=(chapter?chapter.notes.map(id=>book.notes[id]):Object.values(book.notes)).join("");
+  if(book.nearby)moment+=book.nearby;
+  if(book.nearby&&data.unconfirmedMixedPast)moment+="来话里也问到了之前的事。只接得上自己亲历的部分，问题里的猜测不算经历。";
   if(book.statedName)moment+="那头说自己叫「"+book.statedName+"」。这是自我介绍，不等于让你这么喊。";
   if(book.requestedName)moment+="那头让你叫自己「"+book.requestedName+"」。这只是一个称呼。";
   if(memory&&(!chapter||chapter.sight)&&(memory.recent||!life||!life.recall.some(e=>e.kind==="sight")&&/挥手|点头|摇头|动作|看得见|能看见/u.test(String(input)))){
