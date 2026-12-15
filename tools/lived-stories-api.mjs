@@ -16,6 +16,8 @@ import { storyView } from "../src/story/runtime.ts";
 import { beforeIdle, firstVersionHistory, latest, voiceFixture, sightQuestion } from "../tests/fixtures/voice-line.ts";
 import { attempts, voiceView } from "../src/interaction/voice-book.ts";
 import { journeyFromScratch } from "./voice-journey.mjs";
+import { chapterJourney, settle } from "./voice-chapter-journey.mjs";
+import { hearOnly, mixedVoices, recallTrials } from "./voice-recall-trials.mjs";
 import { aWeekLater, lifeSamples, oneThing } from "../tests/fixtures/voice-life.ts";
 
 // The first pair is live and sequential per model. The last two use identical,
@@ -189,9 +191,14 @@ function inbound(usage){
 // https://developers.openai.com/api/docs/pricing/). Estimates, not invoices.
 // Reserve for uncached bytes at the highest write rate and a full completion
 // BEFORE sending. Abort the series on any transport/usage mismatch.
-let available=1.5;
+const chapters=process.argv.includes("--voice-chapters");
+const recall=process.argv.includes("--voice-recall"),assisted=process.argv.includes("--luna");
+const luna={model:"gpt-6-luna",effort:"low"};
+const allowance=chapters?4:1.5;
+let available=allowance;
 function reserve(body){
-  const rate=body.model===models[0].model?1:4;
+  const compact=body.model===luna.model;
+  const rate=compact ? .05 : body.model===models[0].model ? 1 : 4;
   const bytes=Buffer.byteLength(JSON.stringify(body))+1024;
   const ceiling=(bytes*5+body.max_output_tokens*10)*rate/1e6;
   assert.ok(ceiling<available,"Live comparison reached this run's spending guard");
@@ -201,9 +208,57 @@ function reserve(body){
     assert.ok([input,output,cached,writes,longWrites].every(n=>Number.isSafeInteger(n)&&n>=0));
     assert.ok(input<=bytes&&output<=body.max_output_tokens&&cached+writes<=input&&longWrites<=writes);
     assert.equal(call.tier,"default");
-    call.estimatedUSD=((input-cached-writes)*2+cached*.1+(writes-longWrites)*2.5+longWrites*5+output*10)*rate/1e6;
+    call.estimatedUSD=((input-cached-writes)*2+cached*(compact ? .2 : .1)+(writes-longWrites)*2.5+longWrites*5+output*10)*rate/1e6;
     available+=ceiling-call.estimatedUSD;
   };
+}
+async function send(r,route,key,call){
+  const start=performance.now();
+  if(!key)return townInteractionMock.respond(r);
+  const config={...providerPresets.openai,effort:route.effort};
+  const format=r.task==="understand"&&r.data.associations?"hearing":
+    r.task==="daily"&&r.data.voiceReview?"review":r.voiceFit?.prefix;
+  assert.equal(route.model===luna.model,format==="hearing");
+  if(format==="hearing")call.menu=r.data.associations;
+  const {body,url:target}=providerPayload(config,route.model,r.system,r.prompt,r.settings.maxOutput,r.history,format);
+  if(r.voiceFit)call.window=r.voiceFit;
+  assert.equal(target.href,"https://api.openai.com/v1/responses");
+  assert.equal(body.model,route.model);
+  assert.equal(body.reasoning.effort,route.effort);
+  assert.equal(body.store,false);
+  assert.equal(body.max_output_tokens,2048);
+  let settle;
+  const transport=async(url,init)=>{
+    assert.equal(new URL(url).href,target.href);
+    if(voice){
+      const count=sent.get(route.model)??0;
+      assert.ok(count<(recall?20:chapters?112:journey?48:story?20:life?lifeCases.length*2:8)&&!call.sent,"Voice request cap or duplicate request");
+      sent.set(route.model,count+1);call.sent=true;
+    }
+    const res=await fetch(url,init).catch(err=>{
+      call.code=err.cause?.code??err.name;throw err;
+    });
+    call.http=res.status;
+    const data=await res.clone().json();
+    if(!res.ok){
+      call.code=String(data.error?.code??data.error?.type??"unknown").slice(0,80);
+      return res;
+    }
+    call.returned=data.model;call.effort=data.reasoning?.effort;
+    call.tier=data.service_tier;call.finish=data.status;
+    call.usage=inbound(data.usage);
+    assert.ok(data.model===route.model||data.model.startsWith(route.model+"-20"),"Unexpected model");
+    if(call.effort)assert.equal(call.effort,route.effort);
+    settle(call);
+    return res;
+  };
+  try{
+    settle=reserve(body);
+    const result=await providerCompletion(config,route.model,
+      key,r.system,r.prompt,r.settings.maxOutput,r.signal,transport,r.history,undefined,format);
+    call.raw=result.text;
+    return result;
+  }finally{call.ms=Math.round(performance.now()-start);}
 }
 async function trial(frozen,[id,scene,words,tag,group="conversation",advance],route,key){
   const e=town.restore(frozen),s=bindMioSession(e,town);
@@ -212,62 +267,24 @@ async function trial(frozen,[id,scene,words,tag,group="conversation",advance],ro
   if(advance)await s.advance(advance-e.nowMs);
   const calls=[],initiative=voice&&words===null;
   let transportFailure;
-  if(!voice||key)s.ordinary({async respond(r){
+  const port={voiceAssociations:assisted,async respond(r){
     if(transportFailure)throw Error("Stopped after request error");
-    assert.equal(r.task,(initiative?["express"]:["understand","express"])[calls.length]);
+    const answering=assisted&&story&&id.endsWith("-guess");
+    assert.equal(r.task,(initiative||answering?["express"]:["understand","express"])[calls.length]);
+    if(initiative&&chapters)assert.equal(r.data.voiceBook?.life?.occasion,"revisit");
     const call={task:r.task};
     calls.push(call);
-    const start=performance.now();
-    if(!key)return townInteractionMock.respond(r);
-    const config={...providerPresets.openai,effort:route.effort};
-    const {body,url:target}=providerPayload(config,route.model,r.system,r.prompt,r.settings.maxOutput,r.history,r.voiceFit?.prefix);
-    if(r.voiceFit)call.window=r.voiceFit;
-    assert.equal(target.href,"https://api.openai.com/v1/responses");
-    assert.equal(body.model,route.model);
-    assert.equal(body.reasoning.effort,route.effort);
-    assert.equal(body.store,false);
-    assert.equal(body.max_output_tokens,2048);
-    let settle;
-    const transport=async(url,init)=>{
-      assert.equal(new URL(url).href,target.href);
-      if(voice){
-        const count=sent.get(route.model)??0;
-        assert.ok(count<(journey?48:story?20:life?lifeCases.length*2:8)&&!call.sent,"Voice request cap or duplicate request");
-        sent.set(route.model,count+1);call.sent=true;
-      }
-      const res=await fetch(url,init).catch(err=>{
-        call.code=err.cause?.code??err.name;throw err;
-      });
-      call.http=res.status;
-      const data=await res.clone().json();
-      if(!res.ok){
-        call.code=String(data.error?.code??data.error?.type??"unknown").slice(0,80);
-        return res;
-      }
-      call.returned=data.model;call.effort=data.reasoning?.effort;
-      call.tier=data.service_tier;call.finish=data.status;
-      call.usage=inbound(data.usage);
-      assert.ok(data.model===route.model||data.model.startsWith(route.model+"-20"),"Unexpected model");
-      if(call.effort)assert.equal(call.effort,route.effort);
-      settle(call);
-      return res;
-    };
-    try{
-      settle=reserve(body);
-      const result=await providerCompletion(config,route.model,
-        key,r.system,r.prompt,r.settings.maxOutput,r.signal,transport,r.history,undefined,r.voiceFit?.prefix);
-      call.raw=result.text;
-      return result;
-    }catch(err){
-      transportFailure=err.message;throw err;
-    }finally{call.ms=Math.round(performance.now()-start);}
-  }});
+    try{return await send(r,assisted&&r.task==="understand"?luna:route,key,call);}catch(err){transportFailure=err.message;throw err;}
+  }};
+  if((!chapters||initiative)&&(!voice||key))s.ordinary(port);
   try{
     const start=performance.now();
     const point=tag==="@missed"?promises(scrapbookReader(e)()).find(m=>m.ribbon.kind==="没能成行")?.ribbon.next:
       tag?storyView(e).facts.filter(f=>f.chain===null&&f.tag===tag).at(-1):undefined;
     if(tag)assert.ok(point,tag);
-    if(initiative)await s.advance(4000);
+    if(chapters&&initiative)await s.drain();
+    else if(chapters)await settle(e,"talk-"+e.historySize,key?port:undefined,words);
+    else if(initiative)await s.advance(4000);
     else await s.say(words,point?.id);
     const ms=Math.round(performance.now()-start);
     const turn=initiative?latest(e):latestTurn(e),state=interactionView(e);
@@ -288,6 +305,9 @@ async function trial(frozen,[id,scene,words,tag,group="conversation",advance],ro
       ...(transportFailure?{transportFailure}:{})};
     if(voice){
       const frame=turn.encounter&&voiceView(town.options.voiceBook,state,turn,state.jobs["v-"+turn.id].created);
+      if(chapters)Object.assign(row,{phase:frame?.prompt.chapter?.phase,path:frame?.prompt.chapter?.path,
+        place:e.attribute("life.person.lead").place,doing:e.attribute("life.person.lead").active.map(a=>a.id),
+        association:turn.receipt?.association,personal:frame?.prompt.life?.personal});
       Object.assign(row,{silent:!!turn.silence,mode:turn.reply?.mode??turn.silence?.mode??null,
         reaction:turn.reaction??null,notes:frame?.selected.map(e=>e.id),basis:frame?.prompt.lastTest,
         memory:frame?.prompt.life?.recall.map(e=>[e.kind,e.from]),occasion:frame?.prompt.life?.occasion});
@@ -308,7 +328,7 @@ const conversation=process.argv.includes("--voice-conversation"),story=process.a
 const introduce=process.argv.includes("--introduce");
 const life=process.argv.includes("--voice-life");
 const journey=process.argv.includes("--voice-journey");
-const voice=journey||conversation||story||life||process.argv.includes("--voice");
+const voice=recall||chapters||journey||conversation||story||life||process.argv.includes("--voice");
 const sequential=process.argv.includes("--appointments");
 const followups=process.argv.includes("--aftertalk");
 assert.ok(!sequential||!followups);
@@ -316,10 +336,15 @@ const only=process.argv.slice(2).filter(arg=>!arg.startsWith("--"));
 const quiet=voice&&only.some(id=>quietCases.some(c=>c[0]===id));
 const suite=life?lifeCases:conversation?conversationCases:quiet?quietCases:voice?voiceCases:sequential?appointments:followups?aftertalk:cases;
 const choice=sequential?1:0;
-assert.ok(only.every(id=>suite.some(c=>c[choice]===id)),"Unknown encounter");
-assert.ok(process.argv.slice(2).every(arg=>!arg.startsWith("--")||["--live","--sol","--astra","--aftertalk","--appointments","--voice","--voice-conversation","--voice-story","--introduce","--voice-life","--voice-journey"].includes(arg)));
+if(recall)assert.ok(!only.length||only.length===1&&["transfer","fresh"].includes(only[0]));
+else if(chapters)assert.ok(only.length===1&&["pilot","week","long","mixed","quiet"].includes(only[0]),"Choose pilot, week, long, mixed or quiet");
+else assert.ok(only.every(id=>suite.some(c=>c[choice]===id)),"Unknown encounter");
+assert.ok(process.argv.slice(2).every(arg=>!arg.startsWith("--")||["--live","--sol","--astra","--aftertalk","--appointments","--voice","--voice-conversation","--voice-story","--introduce","--voice-life","--voice-journey","--voice-chapters","--voice-recall","--luna"].includes(arg)));
 assert.ok(!introduce||story);
-assert.ok([conversation,story,journey,life,process.argv.includes("--voice")].filter(Boolean).length<=1);
+assert.ok([recall,chapters,conversation,story,journey,life,process.argv.includes("--voice")].filter(Boolean).length<=1);
+if(assisted)assert.ok((chapters||recall||story)&&paid,"Luna is only used on the live, synthetic hearing route");
+if(paid&&(chapters||assisted&&!recall))assert.ok(process.argv.includes("--sol")||process.argv.includes("--astra"),"Choose one speaker");
+if(recall)assert.ok(!paid||["--sol","--astra","--luna"].filter(f=>process.argv.includes(f)).length===1);
 if(life&&only.length)for(const id of only){
   const row=lifeCases.find(c=>c[0]===id);
   assert.ok(lifeCases.slice(0,lifeCases.indexOf(row)).filter(c=>c[1]===row[1]).every(c=>only.includes(c[0])),
@@ -347,12 +372,14 @@ async function play(frozen,c,route){
   assert.ok(row.calls.length<=2);
   const file=folder+"/"+row.id+"-"+row.model;
   if(paid)await writeFile(file+".json",JSON.stringify(row,null,2)+"\n",{flag:"wx"});
-  console.log(row.id,row.model,row.steps.join("/"),row.ms+" ms",row.scene,row.idea,row.agreed,row.said);
+  if(chapters)console.log(row.id,row.phase,row.path??"",row.said??(row.silent?"(silent)":row.steps));
+  else console.log(row.id,row.model,row.steps.join("/"),row.ms+" ms",row.scene,row.idea,row.agreed,row.said);
   if(row.transportFailure)throw Error(row.transportFailure+" "+(row.calls.at(-1).code??""));
   if(voice){
-    console.log("Voice",row.reaction,row.basis?.result??"",row.mode);
+    if(!chapters)console.log("Voice",row.reaction,row.basis?.result??"",row.mode);
     if(paid&&row.steps.every(step=>step==="done")){
       assert.equal(row.mode,"model");
+      if(chapters&&row.occasion==="revisit")await writeFile(file+"-before.save.json",writeManualSave(frozen),{flag:"wx"});
       await writeFile(file+".save.json",writeManualSave(snapshot),{flag:"wx"});
     }
   }
@@ -389,9 +416,50 @@ async function conversationFromScratch(route){
   }
 }
 
+async function finishDay(e,page,id,route){
+  if(!paid)return;
+  const call={task:"daily"};
+  let requested=false;
+  await settle(e,page,{async respond(r){
+    assert.ok(!requested&&r.task==="daily"&&r.data.voiceReview,"One personal review only");
+    requested=true;
+    call.material=r.data.voiceReview;
+    return send(r,route,key,call);
+  }});
+  const state=interactionView(e),job=state.jobs[page];
+  const outcome=state.pages[page].review?.outcome;
+  const record={id,...route,calls:[call],status:job.status,error:job.error,outcome};
+  await writeFile(folder+"/"+id+"-"+route.model+".json",JSON.stringify(record,null,2)+"\n",{flag:"wx"});
+  console.log(id,job.status,outcome?.keep?.length,outcome?.impression?.text??outcome?.skipped??"");
+  assert.ok(requested&&job.status==="done"&&outcome&&!("skipped" in outcome),
+    "Stopped at undelivered review: "+(call.code??job.error??outcome?.skipped??id));
+}
+
 const fixtures=new Map(),continuations=new Map(),offline={model:"offline",effort:"none"};
 if(life)for(const [id,snapshot] of Object.entries(await lifeSamples()))fixtures.set(id,snapshot);
-if(journey)for(const route of paid?selected:[offline])await journeyFromScratch(play,route);
+if(recall){
+  const route=paid?assisted?luna:selected[0]:offline;
+  let count=0,matched=0;
+  await recallTrials(async({e,records,...test})=>{
+    const call={task:"understand"};
+    const record={...test,...route,calls:paid?[call]:[]};
+    try{
+      const port=paid?{voiceAssociations:assisted,respond:r=>send(r,route,key,call)}:undefined;
+      const result=await hearOnly(e,test.words,port,records);
+      const exact=!result.other?.length&&test.expected.length===result.actual.length&&test.expected.every(i=>result.actual.includes(i));
+      Object.assign(record,result,{exact});
+      matched+=Number(exact);count++;
+      console.log(test.id,result.actual,result.other,result.association?.topic??"",exact?"ok":"miss");
+    }finally{
+      if(paid)await writeFile(folder+"/"+test.id+"-"+route.model+".json",JSON.stringify(record,null,2)+"\n",{flag:"wx"});
+    }
+  },only[0]);
+  console.log("Exact memory set:",matched,count);
+}else if(chapters)for(const route of paid?selected:[offline]){
+  if(only[0]==="mixed")await mixedVoices(play,route);
+  else await chapterJourney(play,route,only[0],(e,page,id)=>finishDay(e,page,id,route));
+}
+else if(journey)for(const route of paid?selected:[offline])await journeyFromScratch(play,route);
 else if(story)for(const route of paid?selected:[offline])await conversationFromScratch(route);
 else for(const [index,c] of suite.entries()){
   if(only.length&&!only.includes(c[choice]))continue;
@@ -407,4 +475,4 @@ else for(const [index,c] of suite.entries()){
     if(sequential||voice)continuations.set(track,snapshot);
   }
 }
-if(paid)console.log("Estimated cost of this run, USD:",(1.5-available).toFixed(6));
+if(paid)console.log("Estimated cost of this run, USD:",(allowance-available).toFixed(6));

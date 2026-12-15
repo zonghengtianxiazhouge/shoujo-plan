@@ -11,6 +11,8 @@
 
 预设：DeepSeek、OpenAI、Anthropic / Claude、Kimi、GLM、通义千问、Gemini（OpenAI 兼容接口）、OpenRouter、硅基流动、火山方舟、Ollama 和 LM Studio。预设是地址和协议模板，不承诺可用账户、余额或模型权限。OpenAI 预设使用 API Key，不接入 ChatGPT 订阅登录。
 
+小镇可选[语义联想与个人回顾](voice-chapters.md)。例如「交流与日记」用官方 OpenAI Responses 的 `gpt-6.3-astra` / `low`，在「单独配置各任务」把**理解**改为同一服务的 `gpt-6-luna` / `low`，表达和日记继续继承。理解会收到澪可知的近期对话和候选旧事；日记可同时整理她未公开的片段。请按这些数据的实际去向决定是否连接。没有另加一个常驻服务或每轮额外请求。桌面只接受对应官方端点、型号与固定的结构；不能自行提交任意输出模式。实测用的 Sol 中档由独立对照工具指定，界面上的 `default` 不代表中档。
+
 ## 跨域与本机转发
 
 有些服务拒绝浏览器发出的跨域请求。项目内先运行 `npm run build`，再运行 `npm run serve:town`，打开 [本机入口](http://127.0.0.1:4176/town)。官方预设允许使用本机转发；自定义基础地址须由操作者在启动前显式放进 `SHOUJO_MODEL_BASES`，逗号分隔。不同地区的服务可选「自定义」，不要把 API Key 放进 URL。
