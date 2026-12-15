@@ -77,6 +77,8 @@ function modelSection(channel: Channel, title: string) {
     <details class="settings-tasks"><summary>单独配置各任务</summary>
       <p class="settings-help">各任务可单独选服务、模型和思考等级。等级选 default 时由服务商决定；未勾选单独设置时，使用本组的等级。候选故事留空时使用本地规则。</p>
       ${taskRows[channel].map(([task,label])=>taskFields(channel,task,label)).join("")}</details>
+    ${channel==="ordinary"?`<label class="settings-toggle"><input type="checkbox" id="pair-online"><span>同学生活 · 四人试读</span></label>
+    <p class="settings-help">普通学校局。连接后，观察和快进会额外调用表达模型，每人每天至多五次。会发送本人的见闻、人格与私人思绪。读档后，已开启过的局仍会在联网交流与日记中使用这些材料；重新勾选才会继续自主思考。</p>`:""}
     <div id="${channel}-local-settings" hidden>
       <label class="settings-toggle"><input type="checkbox" id="${channel}-remember"><span>记住本机模型设置</span></label>
       <p id="${channel}-remember-note" class="settings-help" role="status"></p>
@@ -538,7 +540,10 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
             }:undefined);
             keyField.value = "";
             for(const [task] of taskRows[channel])input("task-"+task+"-key").value="";
-            if (channel === "ordinary") world.activate();
+            if (channel === "ordinary") {
+              if(input("pair-online").checked){game.enablePairs();input("pair-online").checked=false;settingNote+="同学生活已启用。";}
+              world.activate();
+            }
           },channel === "ordinary");
         } finally { connecting = undefined; }
         return "模型已连接。"+settingNote;
@@ -681,6 +686,11 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
     for (const channel of channels) {
       const connected = game?.models[channel] ?? "";
       const frozen = world.ended || Boolean(connected) || connecting === channel || discovering === channel;
+      if(channel==="ordinary"){
+        const optIn=input("pair-online");
+        if(!game?.canEnablePairs)optIn.checked=false;
+        disable(optIn,frozen||!game?.canEnablePairs);
+      }
       for(const id of [channel,...taskRows[channel].map(([task])=>"task-"+task)]){
         for(const field of ["provider","protocol","effort"] as const)choices(id,field).disabled=frozen;
         for(const field of ["base","key","model"])disable(input(id+"-"+field),frozen);

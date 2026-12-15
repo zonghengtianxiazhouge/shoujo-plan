@@ -105,7 +105,7 @@ export function requestFor(config: ModelConfig, input: ModelInput): TaskRequest 
   const instructions = revision ? {...currentInstructions,daily:revision.daily} : currentInstructions;
   const personaInstructions = revision?.persona ?? currentPersonaInstructions;
   const longContext = input.task === "express" && typeof input.data.rSeriesHistoryTarget === "number";
-  const {rSeriesPersona,rSeriesReflection,reviewAuthor,voiceReview,...taskData}=input.data;
+  const {rSeriesPersona,rSeriesReflection,reviewAuthor,voiceReview,currentSelf,...taskData}=input.data;
   const settings = settingsFor(config, input.task, !!voiceReview&&typeof reviewAuthor==="string");
   const review=input.task==="daily"&&voiceReview&&typeof reviewAuthor==="string"&&settings.provider!=="mock";
   if(review)taskData.voiceReview=voiceReview;
@@ -270,7 +270,7 @@ export function requestFor(config: ModelConfig, input: ModelInput): TaskRequest 
       ...(route?{route}:{}),
     } };
   }
-  const system = review?reviewInstructions(reviewAuthor as string,systemForTask):
+  const system = typeof currentSelf==="string"?currentSelf+"\n\n"+systemForTask:review?reviewInstructions(reviewAuthor as string,systemForTask):
     encounter?.chapter&&!encounter.menu&&encounter.self&&settings.inputBudget>=64_000?
       encounter.self+"\n\n"+systemForTask+" together 只影响此刻的口气，不是对这件事的证明。":systemForTask;
   const {prompt,history} = encounter?voiceDialogue(data,encounter):{prompt:promptFor(data),history:[]};
@@ -279,7 +279,7 @@ export function requestFor(config: ModelConfig, input: ModelInput): TaskRequest 
     let fit=fitVoiceHistory(encounter,guide,prompt,history,settings,config.historyRoute);
     // Older 8 KiB callers can have less room than the author text alone.
     // Keep their full town profile and all action/knowledge constraints.
-    if("blocked" in fit&&encounter.self&&guide.startsWith(encounter.self)){
+    if("blocked" in fit&&!data.classmates&&encounter.self&&guide.startsWith(encounter.self)){
       guide=guide.slice(encounter.self.length).trimStart();
       fit=fitVoiceHistory(encounter,guide,prompt,history,settings,config.historyRoute);
       fit.voiceFit.profileOnly=true;

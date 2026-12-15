@@ -4,6 +4,8 @@ import type { ProviderConnection } from "../adapters/provider-api.ts";
 import { SimulationAdvanceError } from "../core/engine.ts";
 import type { SimulationEngine } from "../core/engine.ts";
 import { DAY_MS } from "../core/clock.ts";
+import { records,scenes } from "../interaction/school-days.ts";
+import { storyView as currentStories } from "../story/runtime.ts";
 import { bindMioSession } from "../app/mio-session.ts";
 import type { PlayerIntentionFixture } from "../app/mio-session.ts";
 import { connectOfficial } from "../app/mio-connection.ts";
@@ -90,6 +92,30 @@ export function mioPlayer(engine: SimulationEngine, definition: ReturnType<typeo
   ordinaryChanged: (connected: boolean) => void = () => {}, trial?:PlayerIntentionFixture, holdGeneration?:()=>()=>void) {
   const diagnostics=createModelDiagnostics();
   const session = bindMioSession(engine, definition, trial,diagnostics,holdGeneration);
+  let observedAt=-1;
+  let moments:{at:number;text:string;place:string;speech:boolean}[]=[];
+  function classmates(){
+    const policy=definition.options.schoolPair;
+    if(!policy)return [];
+    if(observedAt===engine.historySize)return moments;
+    observedAt=engine.historySize;
+    const rows=records(engine);
+    if(!rows.length)return moments=[];
+    const life=definition.config.life;
+    const publicLines=scenes(rows,life,currentStories(engine),engine.nowMs);
+    moments=publicLines.map(x=>({at:x.at,text:x.text,place:life.places[x.place]!.label,speech:x.channel==="speech"}));
+    // Show ordinary outings by the people we actually saw in conversation.
+    // This observation is for the reader, never another character's memory.
+    const seen=new Set(publicLines.filter(x=>x.channel==="speech").flatMap(x=>x.who));
+    for(const h of engine.historyBetween(Math.max(rows[0]!.at,engine.nowMs-3*DAY_MS),engine.nowMs,new Set(["life.action"]))){
+      const f=h.payload as import("../life/types.ts").Fact;
+      if(f.phase!=="complete"||f.origin||!seen.has(f.actor)||!policy.activities.includes(f.action))continue;
+      const place=life.places[f.place];
+      if(!place||place.category==="home")continue;
+      moments.push({at:h.atMs,place:place.label,text:life.actors[f.actor]!.label+"刚刚结束了「"+life.actions[f.action]!.label+"」。",speech:false});
+    }
+    return moments=moments.sort((a,b)=>a.at-b.at).slice(-48);
+  }
   const formal = !!definition.config.life.economy;
   const models = { ordinary:"",wish:"" };
   const status = { ordinary:"离线示例",wish:"离线示例" };
@@ -181,6 +207,10 @@ export function mioPlayer(engine: SimulationEngine, definition: ReturnType<typeo
       diaryRetry:jobs.some(j => (j.task === "daily" || j.task === "story") && ["ready","failed","running"].includes(j.status)) };
   }
   return { formal, models,status,journal,diagnostics,cancelGeneration:session.cancelGeneration,
+    canEnablePairs:!!definition.options.schoolPair?.supports(engine.attribute.bind(engine)),
+    enablePairs:session.enablePairs,
+    get pairProblem(){return session.pairProblem;},
+    classmates,
     voiceReading(){
       const b=definition.options.voiceBook;
       return diagnostics.enabled&&b?voiceReading(b,interactionView(engine),engine.nowMs):[];

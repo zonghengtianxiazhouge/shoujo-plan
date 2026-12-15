@@ -558,9 +558,13 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
   for (const [id,j] of Object.entries(s.jobs)) {
     check(id === j.id && required.has(id), "任务无来源");
     integer(j.attempt,"代次"); time(j.created);
+    const refs=allowedRefs(s,j,config.schoolPair&&j.task==="daily"&&j.refs.some(ref=>!ref.startsWith("m-"))?{
+      story,life,reader:{nowMs:now,historyBetween:(from,through,ids)=>
+        snapshot.journal.filter(h=>h.atMs>=from&&h.atMs<=through&&ids.has(h.id))}
+    }:undefined);
     check(["ready","running","waiting","failed","done","expired"].includes(j.status) &&
       (j.until === null || Number.isSafeInteger(j.until) && j.until > j.created) &&
-      (!["running","done","failed"].includes(j.status) || j.attempt > 0) && j.refs.every(r => allowedRefs(s,j).includes(r)), "任务阶段或证据索引");
+      (!["running","done","failed"].includes(j.status) || j.attempt > 0) && j.refs.every(r => refs.includes(r)), "任务阶段或证据索引");
     if (id.startsWith("s-")) check(j.task === "story" && id === "s-" + j.owner && j.actor === null &&
       j.created === (Number(j.owner)+1)*DAY_MS && j.until === j.created+DAY_MS, "故事日结关联");
     if (j.status === "waiting") check(snapshot.world.events.filter(e => e.id === WAKE && e.payload === j.owner).length === 1, "等待交流缺少唤醒");

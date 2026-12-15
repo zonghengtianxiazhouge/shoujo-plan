@@ -223,6 +223,15 @@ function register(life: LifeConfig, ctx: SimulationContext, state: StoryState, i
   setTimer(ctx, chain, ctx.nowMs + d.nodes[d.entry]!.start * MINUTE);
 }
 
+// Recalculate only the time to set out. Neither the promise nor its participants change.
+export function leaveForSlot(ctx:SimulationContext,chainId:string,depart:number){
+  const state=get(ctx),c=state.active[chainId];
+  if(!c?.slot||c.slot.stage!=="soft"||c.status!=="active"||depart<ctx.nowMs||depart>c.slot.start)return;
+  c.slot.depart=depart;
+  setTimer(ctx,c,depart);
+  save(ctx,state);
+}
+
 function wFor(life: LifeConfig, ctx: SimulationContext, state: StoryState, chain: Chain): QueryWorld {
   return { life, ctx, story: state, chain };
 }

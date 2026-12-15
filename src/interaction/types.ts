@@ -56,6 +56,7 @@ export type MemoryPolicy = { halfLifeDays: number; reinforcement: number; candid
   strengthWeight: number; relevanceWeight: number; maxChance: number };
 export type InteractionOptions = {
   voiceBook?:VoiceBook;
+  schoolPair?:import("./school-days.ts").SchoolPolicy & {life:LifeConfig};
   scenes?: {
     opening(read:AttributeReader,s:InteractionState,actor:string,at:number):string|false|undefined;
     menu(read:AttributeReader,t:Turn,at:number):Record<string,string>;

@@ -118,6 +118,7 @@ export function expire(job: Job, now: number): boolean {
 
 export function initiative(life: LifeConfig, config: InteractionOptions, ctx: SimulationContext, s: InteractionState,
   actor: string, solo=false): Intent | null {
+  if(config.schoolPair&&actor!==config.voiceBook?.actor&&config.schoolPair.supports(ctx.getAttribute))return null;
   const p = lifeActor(ctx, actor), v = project(life, p, ctx.nowMs);
   if (inInterval(ctx.nowMs, config.quiet) || p.active.some(r => (life.actions[r.id]!.tags ?? []).includes("sleep") || r.plan))return null;
   const moment=solo&&config.voiceBook?.actor===actor?

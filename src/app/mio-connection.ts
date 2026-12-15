@@ -108,7 +108,8 @@ export async function connectOfficial(session: ReturnType<typeof bindMioSession>
       ...(session.useVoiceWindow&&useListener&&structuredHearing(listener.provider,listener.model)?{voiceAssociations:true}:{}),
       respond:r=>call(route(r.task),r.system,r.prompt,r.settings.maxOutput,r.signal,r.history,r.diagnostic,
         r.task==="understand"&&r.data.associations?"hearing":
-          r.task==="daily"&&r.data.voiceReview&&structuredReview(diary.provider,diary.model)?"review":r.voiceFit?.prefix)},
+          r.task==="daily"&&r.data.voiceReview&&structuredReview(diary.provider,diary.model)?"review":
+            r.data.pair||r.task==="daily"&&r.data.pastThoughts?true:r.voiceFit?.prefix)},
       Boolean(taskModels.story||taskConnections.story?.model),historyRoute,redactTrace);
     return session.useHistoryCapacity?historyRoute?.capacity:undefined;
   } else {

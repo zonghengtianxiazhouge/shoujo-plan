@@ -26,6 +26,10 @@ export function createReadingPages(world:PlayerRuntime,view:()=>Observation,navi
     <div class="observation-heading"><span class="location-symbol">${icon("place")}</span><h2 id="text-place"></h2></div>
     <div class="observation-activity"><span id="text-person"></span><span class="activity-dot" aria-hidden="true"></span><strong id="text-action"></strong></div>
     <div id="prose" class="reading-prose"></div>
+    <section id="pair-notes" hidden aria-label="同学之间">
+      <header><h3>同学之间</h3><div id="pair-days" role="group" aria-label="查看日期"></div></header>
+      <div id="pair-lines" tabindex="0" aria-label="当天的交流和活动"></div>
+    </section>
     </article>
     <aside class="observation-companion" aria-label="此刻的生活">
       <details class="observation-card"><summary>最近的足迹</summary><ol id="observation-history"></ol><p id="observation-history-empty" class="muted">暂无记录</p></details>
@@ -90,7 +94,7 @@ export function createReadingPages(world:PlayerRuntime,view:()=>Observation,navi
     recapDiaries.hidden=!r.diaries||!turnPage.hidden;setText(recapDiaries,r.diaries?"澪写了 "+r.diaries+" 篇日记。":"");
     recapEmpty.hidden=!!(r.moments.length||r.diaries);
   }
-  let proseKey="",recentKey="";
+  let proseKey="",recentKey="",pairKey="";
   obs<HTMLButtonElement>("observation-open-diary").onclick=()=>navigate?.("diary");
   function renderObserve() {
     renderRecap();renderInspector();
@@ -105,6 +109,36 @@ export function createReadingPages(world:PlayerRuntime,view:()=>Observation,navi
         const row=element("li","observation-event"),time=element("time","",timeLabel(moment.at));
         time.dateTime=new Date(moment.at).toISOString();row.append(time,element("p","",moment.text));return row;
       }));
+    }
+    const lines=world.game?.classmates()??[],newKey=JSON.stringify(lines);
+    if(pairKey!==newKey){
+      pairKey=newKey;
+      obs("pair-notes").hidden=!lines.length;
+      const day=(t:number)=>new Date(t).toISOString().slice(0,10);
+      const days=[...new Set(lines.map(x=>day(x.at)))];
+      const list=obs("pair-lines");
+      const controls=days.map(date=>{
+        const button=element("button","text-button",dateLabel(date));
+        button.type="button";button.onclick=()=>show(date);
+        return button;
+      });
+      function show(date:string){
+        controls.forEach((b,i)=>b.setAttribute("aria-pressed",String(days[i]===date)));
+        const groups:HTMLElement[]=[];
+        let group:HTMLElement|undefined,last="";
+        for(const line of lines){
+          if(day(line.at)!==date)continue;
+          const caption=timeLabel(line.at)+"　"+line.place;
+          if(!group||caption!==last){
+            group=element("section","pair-scene");last=caption;
+            group.append(element("time","",caption));groups.push(group);
+          }
+          group.append(element("p",line.speech?"pair-quote":"",line.text));
+        }
+        list.replaceChildren(...groups);list.scrollTop=0;
+      }
+      obs("pair-days").replaceChildren(...controls);
+      if(days.length)show(days.at(-1)!);
     }
     const diaryEntries=world.game?.journal().diaryEntries??[];
     let latest=diaryEntries[0];

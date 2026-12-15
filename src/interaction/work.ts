@@ -1,3 +1,4 @@
+import { enrolled,records,personalScenes,selfAt,stamp,socialEvidence,type Reader } from "./school-days.ts";
 import { acceptsImpression, solelyPersonalPast } from "../model/self-impression.ts";
 import { hearingPacket, recordedHearing, speechInput } from "../model/speech-scope.ts";
 import { voiceReceipt } from "../model/voice-hearing.ts";
@@ -48,6 +49,37 @@ import { lifeActor } from "../life/runtime.ts";
 export const initiativeSkipNote="r-series.initiative-skipped";
 
 export function packet(s: InteractionState, config: InteractionOptions, j: Job, engine?: SimulationEngine, life?:LifeConfig): ModelInput {
+  const input=frozenPacket(s,config,j,engine,life);
+  const policy=config.schoolPair;
+  if(!policy||!engine||!j.actor||!(j.task==="express"||j.task==="daily"))return input;
+  const at=j.task==="daily"?j.created-1:j.created,actor=j.actor;
+  if(!enrolled(engine,at))return input;
+  const rows=records(engine,at);
+  const story=storyView(engine),profile=[...input.data.profile as string[]];
+  const goals=profile[15]!.slice(5).split("；");
+  const current=selfAt(policy,rows,story,actor,at,s.since,goals);
+  // Replace the identity, inclinations and the voice-book excerpt together.
+  // Frozen body, mood and active goals retain their original coordinates.
+  profile.splice(0,5,config.cards![actor]!.name,"","","","");
+  if(actor!==config.voiceBook?.actor)profile[8]="";
+  const data=input.data;
+  data.profile=profile;
+  if(data.voiceBook){
+    const book=data.voiceBook as import("./voice-book.ts").VoicePrompt;
+    if(book.menu&&book.life)book.self=current.body;
+    else {delete book.self;data.currentSelf=current.body;}
+  }else if(data.reviewAuthor)data.reviewAuthor=current.body;
+  else data.currentSelf=current.body;
+  if(j.task==="daily"){
+    data.evidence=json([...(data.evidence as Json[]),...socialEvidence(rows,policy.life,story,at,actor)]);
+  }else data.classmates=json(personalScenes(rows,policy.life,story,at,actor).map(({time,source,text})=>({time,source,text})));
+  const thoughts=rows.filter(e=>e.actor===actor&&e.thought);
+  const relevant=j.task==="daily"?thoughts.filter(e=>e.at>=j.created-DAY_MS):thoughts.slice(-2);
+  data.pastThoughts=json(relevant.map(e=>({when:stamp(e.at),thought:e.thought!.mind})));
+  return input;
+}
+
+function frozenPacket(s: InteractionState, config: InteractionOptions, j: Job, engine?: SimulationEngine, life?:LifeConfig): ModelInput {
   const task = j.task;
   if(task==="planning"){
     if(!engine||!life||!config.rSeriesPlanning)throw Error("独立计划缺少当前世界");
@@ -172,10 +204,15 @@ export function packet(s: InteractionState, config: InteractionOptions, j: Job, 
     ...(reaction ? {appraisalCue:reaction} : {}) },
     config.languageEditions?.[t.actor]?.contextVersion===2 ? initiativeRefs(s,t,j.created) : []) };
 }
-export function allowedRefs(s: InteractionState, j: Job) {
+export function allowedRefs(s: InteractionState, j: Job, social?:{reader:Reader;story:StoryState;life:LifeConfig}) {
   const frame = j.task === "express" ? s.turns[j.owner]?.frame : j.task === "daily"||j.task==="reflection" ? s.pages[j.owner]?.frame :
     j.task==="planning"?s.plans?.[j.owner]?.frame:null;
-  return frame?.evidence.map(e => e.ref) ?? [];
+  const refs=frame?.evidence.map(e=>e.ref)??[];
+  if(social&&j.task==="daily"&&j.actor&&enrolled(social.reader,j.created-1)){
+    const cutoff=j.created-1;
+    refs.push(...socialEvidence(records(social.reader,cutoff),social.life,social.story,cutoff,j.actor).map(x=>x.ref));
+  }
+  return refs;
 }
 
 function obsolete(s: InteractionState, job: Job, now: number): boolean {
@@ -396,7 +433,7 @@ export function changeWork(life: LifeConfig, config: InteractionOptions, ctx: Si
   if (o.op === "claim") {
     row(raw, "op id task attempt timeline refs historyFit personaAudit", "领取任务");
     if (!eligible(s,j,ctx.nowMs)) return;
-    const allowed = allowedRefs(s,j);
+    const allowed = allowedRefs(s,j,config.schoolPair&&j.task==="daily"?{reader:ctx,story:ctx.getAttribute(STORY) as StoryState,life}:undefined);
     if (!Array.isArray(o.refs) || o.refs.some(r => typeof r !== "string" || !allowed.includes(r)) ||
         o.refs.length !== new Set(o.refs).size) throw new Error("非法证据范围");
     if (o.historyFit !== undefined) {

@@ -1,3 +1,5 @@
+import { schoolPair } from "../content/town/school-pair.ts";
+import { registerPair,checkPairSave } from "../interaction/pair-life.ts";
 import { townVoiceBook } from "../content/town/voice-book.ts";
 import { ownTimePlanning } from "../interaction/voice-plans.ts";
 import type { EngineSnapshot } from "../core/world.ts";
@@ -86,6 +88,7 @@ export function officialTown({languageRevision,rSeriesPersona=false,rSeriesAppra
   // which has no language rules. Keep both on their original observation pool.
   const languageTrial=languageRevision!==undefined||options.languageRules!==undefined;
   if(!options.rSeriesContext&&!languageTrial)options.voiceBook=townVoiceBook;
+  if(options.voiceBook&&!rSeriesPersona&&!local&&!rSeriesAppraisal)options.schoolPair={...schoolPair,life};
   const storyEdition=options.rSeriesContext?undefined:languageTrial?1:2;
   if (rSeriesPersona) options.personaDossiers=townDossiers;
   if(rSeriesPersonaGrowth)options.personaGrowth=townPersonaGrowth;
@@ -160,6 +163,7 @@ export function officialTown({languageRevision,rSeriesPersona=false,rSeriesAppra
   });
   observed=(ctx,s,first)=>def.bridge.observed(ctx,life,s,first);
   installTown(def.registry,life,observed);
+  if(options.schoolPair)registerPair(def.registry,life,options);
   if (rSeriesPersona) registerMioNarrativeReview(def.registry);
   if (rSeriesIntents||options.rSeriesPractice) registerRSeriesReceipts(def.registry);
   const evolution=options.rSeriesEvolution?practiceEvolutionPolicy(life,options,options.rSeriesPracticeFamilies?townPracticeFamilies:townEvolutionTargets,def.registry.id):undefined;
@@ -184,6 +188,7 @@ export function officialTown({languageRevision,rSeriesPersona=false,rSeriesAppra
       if (rSeriesPersona) snapshot=withMioReviewSnapshot(snapshot);
     }
     const engine=def.restore(snapshot);
+    if(options.schoolPair)checkPairSave(snapshot,options.schoolPair,life);
     if(local)assertLocalLife(snapshot,life,townAutonomy);
     if(rSeriesSocial)assertLocalSocial(snapshot,life,townSocial);
     if(rSeriesIntents) assertDurableIntention(snapshot,options,life);

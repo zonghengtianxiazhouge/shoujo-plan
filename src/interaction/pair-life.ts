@@ -1,0 +1,369 @@
+import type { SimulationContext,SimulationRegistry } from "../core/registry.ts";
+import type { EngineSnapshot } from "../core/world.ts";
+import { json,sameJson,type Json } from "../core/json.ts";
+import { DAY_MS } from "../core/clock.ts";
+import { project } from "../life/attributes.ts";
+import { available } from "../life/actions.ts";
+import { inInterval,location,minuteOfDay,open,route } from "../life/places.ts";
+import { plansNear } from "../life/calendar.ts";
+import { holdVenue,lifeActor,lifeEnvironment } from "../life/runtime.ts";
+import { MINUTE,type LifeConfig,type Person } from "../life/types.ts";
+import { STORY,applyStoryInput,leaveForSlot } from "../story/runtime.ts";
+import type { StoryState } from "../story/types.ts";
+import { stateOf } from "./state.ts";
+import type { InteractionOptions } from "./types.ts";
+import { activeGoalLabels } from "./context.ts";
+import { observedAwake } from "./speaker-knowledge.ts";
+import { protectedObservation } from "./private-dialogue.ts";
+import { START,enrolled,ANSWER,ARRIVE,ISSUE,dateOf,edition,note,personalScenes,records,revisions,selfAt,stamp,acceptEdit,
+  type Cue,type Entry,type Reader,type SchoolPolicy,type Slot,type Thought,type Delivery,type RecordPart } from "./school-days.ts";
+
+export type View=Reader & Pick<SimulationContext,"getAttribute">;
+const PREPARE="pair.departure";
+const storyAt=(r:View)=>r.getAttribute(STORY) as StoryState;
+const last=(r:Entry[],condition:(e:Entry)=>boolean)=>r.filter(condition).at(-1);
+const pair=(e:Entry)=>e.delivery?.status==="heard";
+const occupied=(p:Person)=>p.active.some(run=>run.plan||run.route||run.origin||run.counterpart)||!!p.venueHold;
+const together=(p:Person,policy:SchoolPolicy)=>!occupied(p)&&p.active.length>0&&p.active.every(run=>policy.leisure.includes(run.id));
+const atHome=(life:LifeConfig,p:Person)=>life.places[p.place]!.category==="home";
+function cueFor(actor:string,at:number,p:Person,peers:string[],why:Cue["why"],rows:Entry[],parent?:Entry,reminder?:Entry):Cue{
+  return {actor,at,place:p.place,peers,why,reply:parent?.id??null,depth:parent?parent.depth+1:0,
+    reminder:reminder?.id??null,id:"step-"+rows.length,version:edition};
+}
+
+// Examine the actual activity, not camera selection or an advance target.
+// A pair gets one encounter per person per day, at most four delivered turns.
+export function opportunity(r:View,life:LifeConfig,policy:SchoolPolicy){
+  const at=r.nowMs,minute=minuteOfDay(at);
+  if(minute<410||minute>=1290)return;
+  const rows=records(r),today=rows.filter(e=>dateOf(e.at)===dateOf(at));
+  const peers=policy.actors.map(actor=>({actor,p:lifeActor(r,actor)})).filter(({p})=>together(p,policy));
+  const near=(p:Person)=>peers.filter(x=>x.p.place===p.place&&x.p!==p&&!atHome(life,p)).map(x=>x.actor);
+  if(rows.some(e=>e.thought&&!e.delivery))return;
+  for(const e of today){
+    if(!pair(e)||e.depth>=3||!e.thought?.say||e.thought.choice==="decline"||
+        at-e.delivery!.at>4*MINUTE||today.some(c=>c.reply===e.id))continue;
+    const target=peers.find(x=>x.actor===e.thought!.peer);
+    if(target&&target.p.place===e.place&&near(target.p).includes(e.actor))
+      return cueFor(target.actor,at,target.p,[e.actor],"reply",rows,e,reminder(target.actor,[e.actor]));
+  }
+  function reminder(actor:string,seen:string[]){
+    const prev=last(rows,e=>e.actor===actor&&(!!e.thought?.remind||!!e.reminder));
+    const when=prev?.thought?.remind;
+    if(!prev||!when||dateOf(prev.at)>=dateOf(at)||at-prev.at>3*DAY_MS)return;
+    if(when==="tomorrow"?dateOf(at)===dateOf(prev.at)+1:seen.includes(when))return prev;
+  }
+  for(const {p,actor} of peers){
+    if(atHome(life,p)||today.some(e=>e.actor===actor&&e.why!=="quiet"||e.thought?.peer===actor))continue;
+    const seen=near(p).filter(id=>!today.some(e=>e.actor===id&&e.why!=="quiet"&&e.thought?.choice!=="pass"||e.thought?.peer===id));
+    if(!seen.length)continue;
+    const recall=reminder(actor,seen);
+    return cueFor(actor,at,p,seen,recall?"remind":"meet",rows,undefined,recall);
+  }
+  for(const {actor,p} of peers){
+    if(today.some(e=>e.actor===actor))continue;
+    const recall=reminder(actor,[]);
+    if(recall||minute>=1120||minute>=705&&minute<795)
+      return cueFor(actor,at,p,[],recall?"remind":"quiet",rows,undefined,recall);
+  }
+}
+
+function unavailable(life:LifeConfig,story:StoryState,p:Person,actor:string,slot:Slot){
+  const lead=slot.time-30*MINUTE,end=slot.time+life.actions[slot.action]!.minutes*MINUTE;
+  const clash=plansNear(life.actors[actor]!,p,slot.time).find(x=>x.start<end&&x.end>lead);
+  if(clash)return clash.entry.untilEnd?"class":"unavailable";
+  if(Object.values(story.active).some(x=>x.slot?.actors.includes(actor)&&x.slot.depart<end&&x.slot.end>lead))
+    return "unavailable";
+  return null;
+}
+
+function options(r:View,life:LifeConfig,policy:SchoolPolicy,c:Cue){
+  const p=lifeActor(r,c.actor),env=lifeEnvironment(r),now=r.nowMs;
+  const free=Math.max(now,...p.active.map(a=>a.segmentStart+a.duration-a.elapsed));
+  const choices:Slot[]=[];
+  for(const action of policy.activities){
+    const a=life.actions[action]!,place=a.place!;
+    const path=route(life,env,c.place,place,now,c.actor);
+    if(!path||!fitBody(life,p,action,now))continue;
+    const start=Math.ceil((free+path.travelMinutes*MINUTE+6*MINUTE)/(5*MINUTE))*5*MINUTE;
+    const tomorrow=(dateOf(now)+1)*DAY_MS+990*MINUTE;
+    for(const time of [start,tomorrow]){
+      if(!open(life,env,place,time+a.minutes*MINUTE-1,c.actor)||minuteOfDay(time)>1210||
+          !inInterval(time,a.auto?.window)&&(a.intensity??0)>1)continue;
+      choices.push({action,place,time});
+    }
+  }
+  return choices;
+}
+function fitBody(life:LifeConfig,p:Person,id:string,at:number){
+  const a=life.actions[id]!,v=project(life,p,at).attributes;
+  return v.energy!>=(a.auto?.minimumEnergy??20)&&v.satiety!>10&&v.water!>10&&
+    Object.entries(a.requires??{}).every(([item,n])=>available({person:p},item)>=n);
+}
+export const gestures=["点点头","摇摇头","笑了一下","摆摆手","往旁边挪了挪","低头看了看手边"];
+export const directions=`只演你自己。按当下切身的需要和兴趣过这几分钟。个人经历中听到的是说法，早先的想法不是事实。留白、拒绝、反悔都可以。
+写一段第一人称的私人独白 mind。像沉浸式角色扮演里没有说出口的内心戏，让念头顺着眼前的细节和记忆自己走；简单时几句，复杂时容许犹豫和转念。不是分析、指令或报告。想象不等于发生。不替别人写反应。
+只输出一个 JSON 对象。字段：
+mind 私人独白；concern 还惦记的事或 null；remind 明天有空再想用 "tomorrow"，下个日子再次看到某人再想用她的 id，否则 null。提醒不是约定。
+earlier 是你当时的内心，不是现在的安排；evidence 都是注明日期的旧记录，可能已过时；classmates 中注明了实际说话人。信息不全时不要补齐。只在你真的有事想做或想接近某人的时候采取行动。
+choice 取 pass（不行动）、solo（给自己排一次活动）、talk（只说话，可接话）、invite（向对方提议一起做一件事）、accept 或 decline（仅回答刚听见的具体邀请）、cancel（取消自己已有的安排）。
+peer 只填眼前交谈对象的 id，没有就 null。say 是实际说出口的口语原话或 null，不夹动作、引号、独白，不解释数据。第一次主动说话要走过去，等走到才说。gesture 从 ${gestures.join("、")} 中选一句或 null。
+plan 只有 solo 或 invite 填 choices 中的数字 index（不加引号）。其他情况写 null。没有 choices 就不提具体安排。邀请要在原话里说清同一活动和时间，不能一边拒绝一边答应。accept 须口头答应，程序仍要检查日程。普通寒暄不用约。cancel 仅限标示可取消的安排，另填 cancel 为安排编号；若是双人约定，必须当面向对方说明（peer、say）。不能命令他人，没确定的东西不能当已拿到。
+edit 可省略。只有你确实想修订一小处看法时才从 revisions 选 {slot,version,pick,refs}，pick 是 options 下标（从0起），refs 是促成转变的 sources 编号数组。习惯变化至少要不同日的两次亲历。同一件事不要重复改。`;
+
+export function materials(r:View,life:LifeConfig,config:InteractionOptions,c:Cue){
+  const policy=config.schoolPair!,s=stateOf(r),p=lifeActor(r,c.actor),story=storyAt(r);
+  const rows=records(r),me=c.actor,v=project(life,p,r.nowMs);
+  const goals=activeGoalLabels(life,config,r,me);
+  const self=selfAt(policy,rows,story,me,c.at,s.since,goals);
+  const menu=revisions(r,life,me,rows,self);
+  const parent=rows.find(e=>e.id===c.reply);
+  const invitation=parent?.thought?.choice==="invite"?parent.thought.plan:null;
+  const own=rows.filter(e=>e.actor===me&&e.thought);
+  const remind=own.find(e=>e.id===c.reminder)?.thought?.concern??null;
+  const seen=story.observations.filter(o=>o.observer===me);
+  const awake=observedAwake(r,me,()=>story);
+  const practice=menu.offers.some(x=>x.slot==="habit")?menu.practice:[];
+  const recent=r.historyBetween(c.at-4*3600000,c.at,new Set(["life.action"])).flatMap(x=>{
+    const f=x.payload as import("../life/types.ts").Fact;
+    return f.actor===me&&f.phase==="complete"&&!practice.some(p=>p.id==="run-"+f.serial)?
+      [{serial:f.serial,time:stamp(x.atMs),finished:life.actions[f.action]!.label}]:[];
+  }).slice(-5);
+  const evidence=s.memories[me]!.flatMap(m=>{
+    if(m.at>c.at||m.actor!==me)return [];
+    if(m.source==="activity"){
+      if(recent.some(x=>m.original==="a-"+x.serial)||practice.some(p=>p.id==="run-"+m.original.slice(2)))return [];
+      return [{at:stamp(m.at),text:m.text}];
+    }
+    if(m.source!=="claim")return [];
+    const o=seen[Number(m.original.slice(2))];
+    if(!o||o.at!==m.at||protectedObservation(story,o)||m.at<s.since&&policy.covered.has(o.tag))return [];
+    const cut=m.text.indexOf("：")+1,key=m.text.slice(cut),labels=config.actorClaimView;
+    if(labels&&Object.hasOwn(labels,key)){
+      const projected=labels[key];
+      if(!projected||projected.witness&&!awake(m))return [];
+      return [{at:stamp(m.at),text:m.text.slice(0,cut)+projected.text}];
+    }
+    return key.startsWith("divine-")?[]:[{at:stamp(m.at),text:m.text}];
+  }).slice(-9);
+  const label=(slot:Slot)=>({time:stamp(slot.time),minutes:life.actions[slot.action]!.minutes,activity:life.actions[slot.action]!.label,place:life.places[slot.place]!.label});
+  const choices=c.depth===3||invitation||parent?.thought?.choice==="accept"?[]:options(r,life,policy,c);
+  const booked=Object.values(story.active).filter(x=>x.slot?.actors.includes(me)).map(x=>({
+    id:x.id,...label({action:x.slot!.action,time:x.slot!.start,place:x.slot!.place}),
+    with:x.slot!.actors.find(a=>a!==me)??null,
+    cancel:x.id.startsWith("pair-")&&x.slot!.stage==="soft"&&
+      (x.slot!.actors.length===1||!!c.reply&&x.slot!.actors.includes(c.peers[0]!))
+  }));
+  const schedule=plansNear(life.actors[me]!,p,c.at).filter(x=>x.end>c.at&&x.start<c.at+DAY_MS)
+    .map(x=>({start:stamp(x.start),end:stamp(x.end),activity:life.actions[x.entry.action]!.label}));
+  const data={
+    evidence,recent:recent.map(({time,finished})=>({time,finished})),
+    earlier:own.slice(-3).map(e=>({time:stamp(e.at),mind:e.thought!.mind,...(e.id===c.reminder?{}:{concern:e.thought!.concern})})),
+    classmates:personalScenes(rows,life,story,c.at,me),
+    home:life.places[life.actors[me]!.place]!.label,goals,booked,schedule,
+    holding:Object.entries(p.resources).filter(([,n])=>n>0).map(([i,n])=>[life.economy?.items[i]?.label??i,n]),
+    time:stamp(c.at),place:life.places[c.place]!.label,doing:p.active.map(a=>life.actions[a.id]!.label),
+    energy:Math.round(v.attributes.energy!),ease:Math.round(v.immediate.ease!),satiety:Math.round(v.attributes.satiety!),
+    now:c.why==="reply"?"对方刚对你说了话，你自己决定要不要回应。":c.why==="remind"?"你又想起了先前在意的事，按今天的情况重新决定。":
+      c.peers.length?"碰见同学，有机会走过去说话，也可以继续忙自己的。":"有一点自己的时间。",
+    remind,peers:c.peers.map(id=>({id,name:life.actors[id]!.label,doing:lifeActor(r,id).active.map(a=>life.actions[a.id]!.label)})),
+    invitation:invitation?label(invitation):null,
+    // Preserve stable slot numbers even as this person's calendar rules out
+    // times. A late/conflicting proposal can be heard but can never be booked.
+    choices:choices.flatMap((slot,index)=>unavailable(life,story,p,me,slot)?[]:[{index,...label(slot)}]),
+    revisions:menu.offers.map(({before:_,...proposal})=>proposal),practice:practice.map(x=>({id:x.id,when:stamp(x.at),did:life.actions[x.action]!.label}))
+  };
+  return {self,menu,choices,invitation,booked,data,system:directions+"\n\n"+self.body};
+}
+
+function parse(raw:Json,c:Cue,m:ReturnType<typeof materials>,policy:SchoolPolicy):Thought|null{
+  if(!raw||typeof raw!=="object"||Array.isArray(raw))return null;
+  const {mind,concern=null,remind=null,gesture=null}=raw;
+  if(typeof mind!=="string"||!mind.trim()||mind.length>3000)return null;
+  const ignored:string[]=[];
+  const keep=typeof concern==="string"&&concern.length<=250?concern:null;
+  const when=keep&&typeof remind==="string"&&(remind==="tomorrow"||policy.actors.includes(remind)&&remind!==c.actor)?remind:null;
+  const move=typeof gesture==="string"&&gestures.includes(gesture)?gesture:null;
+  const edit=acceptEdit(raw.edit,m.menu);
+  if(concern!==keep||remind!==when)ignored.push("reminder");
+  if(move!==gesture)ignored.push("gesture");
+  if(!edit&&raw.edit!=null)ignored.push("edit");
+  const action=proposal(raw,c,m);
+  if(!action)ignored.push("action");
+  return {mind,concern:keep,remind:when,gesture:move,edit,...(ignored.length?{ignored}:{}),
+    ...action??{peer:null,say:null,choice:"pass",plan:null,cancel:null}};
+}
+
+function proposal(raw:Record<string,Json>,c:Cue,m:ReturnType<typeof materials>){
+  const {peer=null,say=null,choice,plan=null,cancel=null}=raw;
+  if(say!==null&&(typeof say!=="string"||!say.trim()||say.length>500)||
+    peer!==null&&(typeof peer!=="string"||!c.peers.includes(peer))||
+    typeof choice!=="string"||!["pass","solo","talk","invite","accept","decline","cancel"].includes(choice))return null;
+  const dropping=choice==="cancel"&&m.booked.find(x=>x.id===cancel&&x.cancel);
+  if(choice==="cancel"&&!dropping||choice!=="cancel"&&cancel!==null)return null;
+  if(dropping&&dropping.with!==peer)return null;
+  const speaks=["talk","invite","accept","decline"].includes(choice)||!!(dropping&&dropping.with);
+  if(speaks?(!peer||!say&&choice!=="decline"):!!say||!!peer&&(!c.reply||choice!=="pass"))return null;
+  if((choice==="accept"||choice==="decline")&&!m.invitation)return null;
+  const selected=choice==="invite"||choice==="solo";
+  if(selected?typeof plan!=="number"||!Number.isInteger(plan)||!m.choices[plan]:plan!==null)return null;
+  if(cancel!==null&&typeof cancel!=="string")return null;
+  return {peer:peer??(c.reply?c.peers[0]!:null),say,choice:choice as Thought["choice"],
+    plan:choice==="accept"?m.invitation:selected?m.choices[plan as number]!:null,cancel};
+}
+
+// Consent is already settled before this graph exists. The ordinary slot
+// finder, travel, availability, resource checks and both completions still run.
+function book(ctx:SimulationContext,life:LifeConfig,e:Entry,t:Thought,d:Delivery){
+  if(t.choice==="cancel"&&t.cancel){
+    applyStoryInput(life,ctx,{op:"cancel",id:t.cancel,request:"pair-drop-"+e.id});return;
+  }
+  if(!t.plan||t.choice!=="accept"&&t.choice!=="solo")return;
+  const actors=t.choice==="accept"?[t.peer!,e.actor]:[e.actor];
+  const {time,action,place}=t.plan,id="pair-"+e.id;
+  if(actors.some(a=>!fitBody(life,lifeActor(ctx,a),action,ctx.nowMs))||time<=ctx.nowMs){d.reason="unavailable";return;}
+  const state=storyAt(ctx);
+  for(const actor of actors){
+    const problem=unavailable(life,state,lifeActor(ctx,actor),actor,t.plan);
+    if(problem){d.reason=problem;return;}
+  }
+  if(Object.keys(state.active).length>=state.limits.active){d.reason="capacity";return;}
+  const earliest=Math.ceil((time-ctx.nowMs)/MINUTE),latest=earliest+life.actions[action]!.minutes;
+  const branch=(on:string,next:string,tag:string)=>({on,next,tag,effects:[],observations:[]});
+  const score=(actor:string)=>({actor,trait:"hobby",weight:0,base:0,threshold:-500});
+  const definition={id,version:1,size:"small",entry:"agreed",deadline:latest+3,nodes:{
+    agreed:{kind:"choice",start:0,end:1,importance:1,score:score(e.actor),...(actors.length>1?{consents:[score(t.peer!)]}:{}),
+      offer:{actors,action,places:[place],earliest,latest},branches:[
+        branch("accept","meet","pair-arranged"),branch("decline","failed","pair-full"),branch("timeout","expired","pair-timeout")]},
+    meet:{kind:"objective",start:0,end:latest+2,perform:true,importance:1,branches:[
+      branch("done","completed","pair-done"),branch("blocked","failed","pair-missed"),branch("timeout","expired","pair-timeout")]}
+  }};
+  applyStoryInput(life,ctx,json({op:"register",id,request:id,definition}));
+  // Recheck from where each participant really is shortly before leaving.
+  ctx.scheduleAt(Math.max(ctx.nowMs,time-31*MINUTE),PREPARE,id);
+  d.booking=id;
+}
+function record(ctx:SimulationContext,part:RecordPart){ctx.note(note,json(part));}
+function deliver(ctx:SimulationContext,life:LifeConfig,policy:SchoolPolicy,e:Entry,t:Thought){
+  const here=(actor:string)=>{
+    const p=lifeActor(ctx,actor);
+    return location(p)===e.place&&together(p,policy);
+  };
+  const heard=t.peer&&here(e.actor)&&here(t.peer);
+  const d:Delivery={at:ctx.nowMs,status:t.peer?heard?"heard":"missed":"quiet",booking:null,reason:null};
+  if(d.status==="missed")d.reason="left-or-busy";
+  else book(ctx,life,e,t,d);
+  record(ctx,{id:e.id,delivery:d});
+}
+export function registerPair(registry:SimulationRegistry,life:LifeConfig,config:InteractionOptions){
+  const policy=config.schoolPair!;
+  registry.registerBehavior({id:START,run(ctx,raw){
+    if(raw!==edition||!policy.supports(ctx.getAttribute)||enrolled(ctx))throw Error("这条时间线不能重置同学生活");
+  }});
+  registry.registerBehavior({id:ISSUE,run(ctx,raw){
+    if(!enrolled(ctx))throw Error("这局尚未开启同学生活");
+    const cue=opportunity(ctx,life,policy);
+    if(!cue||!sameJson(json(cue),raw))throw Error("这次机会不在眼前");
+    record(ctx,{id:cue.id,cue});
+  }});
+  registry.registerBehavior({id:ANSWER,run(ctx,raw){
+    const e=records(ctx).at(-1);
+    if(!e||e.at!==ctx.nowMs||e.thought||e.error||!raw||typeof raw!=="object"||Array.isArray(raw)||raw.id!==e.id||
+        raw.cursor!==ctx.journalCursor||raw.actor!==e.actor||raw.timeline!==stateOf(ctx).timeline)throw Error("这份选择已过时");
+    const t=raw.result&&parse(raw.result,e,materials(ctx,life,config,e),policy);
+    if(!t){record(ctx,{id:e.id,error:raw.result?"invalid":"unavailable"});return;}
+    record(ctx,{id:e.id,thought:t});
+    if(t.peer&&!e.reply)ctx.scheduleAt(ctx.nowMs+MINUTE,ARRIVE,e.id);
+    else deliver(ctx,life,policy,e,t);
+  }});
+  registry.registerEvent({id:PREPARE,handle(ctx,raw){
+    const id=String(raw),c=storyAt(ctx).active[id],s=c?.slot;
+    if(!s||c?.status!=="active"||s.stage!=="soft"||!id.startsWith("pair-"))return;
+    const people=s.actors.map(a=>lifeActor(ctx,a));
+    if(people.some(p=>p.venueHold||p.active.some(a=>a.route||a.origin)||!fitBody(life,p,s.action,ctx.nowMs))){
+      applyStoryInput(life,ctx,{op:"cancel",id,request:"unable-"+id});return;
+    }
+    let depart=s.start;
+    for(const [i,p] of people.entries()){
+      const path=route(life,lifeEnvironment(ctx),p.place,s.place,ctx.nowMs,s.actors[i]);
+      if(!path)return;
+      depart=Math.min(depart,s.start-path.travelMinutes*MINUTE);
+    }
+    if(depart<ctx.nowMs)return;
+    leaveForSlot(ctx,id,depart);
+    for(const a of s.actors)holdVenue(ctx,a,id,depart+1);
+  }});
+  registry.registerEvent({id:ARRIVE,handle(ctx,id){
+    const e=records(ctx).find(e=>e.id===id);
+    if(e?.thought&&!e.delivery&&e.at+MINUTE===ctx.nowMs)deliver(ctx,life,policy,e,e.thought);
+  }});
+}
+
+// The ledger is a projection of the recorded requests and timed deliveries.
+// No in-memory turn, credential or pending HTTP promise is resumed on load.
+export function checkPairSave(snapshot:EngineSnapshot,policy:SchoolPolicy,life:LifeConfig){
+  const rows:Entry[]=[],pending=new Set<string>();
+  const fail=()=>{throw Error("同学交流的来源、版本或接收人不符");};
+  const story=snapshot.world.attributes[STORY] as StoryState;
+  const s=snapshot.world.attributes["interaction.world"] as import("./types.ts").InteractionState;
+  const actor=(key:string)=>policy.actors.includes(key);
+  let started=false;
+  for(const [index,h] of snapshot.journal.entries()){
+    if(h.id===START){
+      if(started||h.kind!=="behavior"||h.payload!==edition||!policy.supports(key=>snapshot.world.attributes[key]!))fail();
+      started=true;
+    }
+    if(h.id!==note)continue;
+    const part=h.payload as RecordPart;
+    const {id,cue,thought,delivery,error}=part;
+    if(!started||h.kind!=="note"||h.atMs>snapshot.world.nowMs||!id||[cue,thought,delivery,error].filter(Boolean).length!==1)fail();
+    if(cue){
+      const source=snapshot.journal[index+1],parent=rows.find(e=>e.id===cue.reply);
+      if(cue.version!==edition||cue.at!==h.atMs||cue.id!==id||id!=="step-"+rows.length||!actor(cue.actor)||
+        !Object.hasOwn(life.places,cue.place)||!cue.peers.every(a=>actor(a)&&a!==cue.actor)||
+        source?.id!==ISSUE||!sameJson(source.payload,json(cue))||
+        cue.reply&&(!parent||!pair(parent)||parent.thought?.peer!==cue.actor||parent.actor!==cue.peers[0]||
+          parent.place!==cue.place||rows.some(e=>e.reply===cue.reply)))fail();
+      rows.push({...cue});continue;
+    }
+    const e=rows.at(-1)!;
+    if(!e||id!==e.id||e.delivery||e.error)fail();
+    if(thought||error){
+      const receipt=snapshot.journal.slice(index+1,index+10).find(x=>x.id===ANSWER);
+      const a=receipt?.payload as {actor:string;id:string;timeline:string;cursor:number;result:Json};
+      if(!a||a.actor!==e.actor||a.timeline!==s.timeline||a.id!==e.id||a.cursor!==index||h.atMs!==e.at||e.thought)fail();
+      if(thought){
+        const input=a.result as Record<string,Json>;
+        const invalid=thought.ignored?.includes("action");
+        if(!input||thought.mind!==input.mind||
+          (invalid?!!(thought.peer||thought.say||thought.cancel||thought.plan||thought.choice!=="pass"):
+            thought.say!==(input.say??null)||thought.choice!==input.choice||thought.peer!==(input.peer??(e.reply?e.peers[0]:null)))||
+          thought.peer&&!e.peers.includes(thought.peer)||thought.plan&&(!policy.activities.includes(thought.plan.action)||
+            life.actions[thought.plan.action]?.place!==thought.plan.place))fail();
+        const reader={nowMs:h.atMs,historyBetween:(from:number,through:number,ids:ReadonlySet<string>)=>
+          snapshot.journal.slice(0,index).filter(x=>x.atMs>=from&&x.atMs<=through&&ids.has(x.id))};
+        const self=selfAt(policy,rows,story,e.actor,e.at,s.since,[]);
+        if(!sameJson(json(thought.edit),json(acceptEdit(input.edit,revisions(reader,life,e.actor,rows,self)))))fail();
+        e.thought=thought;
+        if(thought.peer&&!e.reply)pending.add(id);
+      }else if(error)e.error=error;
+    }else if(delivery){
+      const delayed=pending.delete(id);
+      if(!e.thought||delivery.at!==h.atMs||delivery.at!==e.at+(delayed?MINUTE:0)||
+        delayed&&snapshot.journal[index+1]?.id!==ARRIVE||
+        (e.thought.peer?!["heard","missed"].includes(delivery.status):delivery.status!=="quiet")||
+        (delivery.status==="missed")!==(delivery.reason==="left-or-busy")||
+        delivery.booking&&(!["accept","solo"].includes(e.thought.choice)||!e.thought.plan||delivery.reason!==null||
+          delivery.status==="missed"||
+          delivery.booking!=="pair-"+e.id||!story.inputs.includes(delivery.booking)))fail();
+      e.delivery=delivery;
+    }
+  }
+  const departures=snapshot.world.events.filter(e=>e.id===PREPARE);
+  const future=rows.filter(e=>e.delivery?.booking&&e.thought?.plan&&e.thought.plan.time-31*MINUTE>snapshot.world.nowMs);
+  if(departures.length!==future.length||future.some(e=>!departures.some(event=>
+    event.payload===e.delivery!.booking&&event.atMs===e.thought!.plan!.time-31*MINUTE)))fail();
+  const events=snapshot.world.events.filter(e=>e.id===ARRIVE);
+  if(events.length!==pending.size||events.some(e=>typeof e.payload!=="string"||!pending.has(e.payload)||
+    e.atMs!==rows.at(-1)!.at+MINUTE))fail();
+}
