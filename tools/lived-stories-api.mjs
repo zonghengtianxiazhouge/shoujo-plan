@@ -18,6 +18,7 @@ import { attempts, voiceView } from "../src/interaction/voice-book.ts";
 import { journeyFromScratch } from "./voice-journey.mjs";
 import { chapterJourney, settle } from "./voice-chapter-journey.mjs";
 import { hearOnly, mixedVoices, recallTrials } from "./voice-recall-trials.mjs";
+import { decisionTrials } from "./voice-hearing-trials.mjs";
 import { aWeekLater, lifeSamples, oneThing } from "../tests/fixtures/voice-life.ts";
 
 // The first pair is live and sequential per model. The last two use identical,
@@ -187,18 +188,26 @@ function inbound(usage){
     writes:details?.cache_write_tokens??0,longWrites:details?.cache_write_tokens_details?.ttl_12h_tokens??0};
 }
 
-// Standard, short-context pricing as of 2026-12-13 (USD per million;
+// Standard, short-context pricing as of 2026-12-15 (USD per million;
 // https://developers.openai.com/api/docs/pricing/). Estimates, not invoices.
 // Reserve for uncached bytes at the highest write rate and a full completion
 // BEFORE sending. Abort the series on any transport/usage mismatch.
+const decisions=process.argv.includes("--voice-decisions");
 const chapters=process.argv.includes("--voice-chapters");
-const recall=process.argv.includes("--voice-recall"),assisted=process.argv.includes("--luna");
-const luna={model:"gpt-6-luna",effort:"low"};
+const recall=process.argv.includes("--voice-recall");
+const listeners={
+  "--luna":{model:"gpt-6-luna",effort:"low"},
+  "--luna-xhigh":{model:"gpt-6-luna",effort:"xhigh"},
+  "--terra":{model:"gpt-6.1-terra",effort:"medium"}
+};
+const selection=Object.keys(listeners).filter(flag=>process.argv.includes(flag));
+assert.ok(selection.length<=1,"Choose one listener");
+const listener=listeners[selection[0]],assisted=!!listener;
 const allowance=chapters?4:1.5;
 let available=allowance;
 function reserve(body){
-  const compact=body.model===luna.model;
-  const rate=compact ? .05 : body.model===models[0].model ? 1 : 4;
+  const compact=body.model==="gpt-6-luna";
+  const rate=compact ? .05 : body.model==="gpt-6.1-terra" ? .5 : body.model===models[0].model ? 1 : 4;
   const bytes=Buffer.byteLength(JSON.stringify(body))+1024;
   const ceiling=(bytes*5+body.max_output_tokens*10)*rate/1e6;
   assert.ok(ceiling<available,"Live comparison reached this run's spending guard");
@@ -218,7 +227,7 @@ async function send(r,route,key,call){
   const config={...providerPresets.openai,effort:route.effort};
   const format=r.task==="understand"&&r.data.associations?"hearing":
     r.task==="daily"&&r.data.voiceReview?"review":r.voiceFit?.prefix;
-  assert.equal(route.model===luna.model,format==="hearing");
+  assert.equal(route===listener,format==="hearing");
   if(format==="hearing")call.menu=r.data.associations;
   const {body,url:target}=providerPayload(config,route.model,r.system,r.prompt,r.settings.maxOutput,r.history,format);
   if(r.voiceFit)call.window=r.voiceFit;
@@ -226,13 +235,13 @@ async function send(r,route,key,call){
   assert.equal(body.model,route.model);
   assert.equal(body.reasoning.effort,route.effort);
   assert.equal(body.store,false);
-  assert.equal(body.max_output_tokens,2048);
+  assert.equal(body.max_output_tokens,route.effort==="xhigh"?4096:2048);
   let settle;
   const transport=async(url,init)=>{
     assert.equal(new URL(url).href,target.href);
     if(voice){
       const count=sent.get(route.model)??0;
-      assert.ok(count<(recall?20:chapters?112:journey?48:story?20:life?lifeCases.length*2:8)&&!call.sent,"Voice request cap or duplicate request");
+      assert.ok(count<(decisions?64:recall?20:chapters?112:journey?48:story?20:life?lifeCases.length*2:8)&&!call.sent,"Voice request cap or duplicate request");
       sent.set(route.model,count+1);call.sent=true;
     }
     const res=await fetch(url,init).catch(err=>{
@@ -274,7 +283,7 @@ async function trial(frozen,[id,scene,words,tag,group="conversation",advance],ro
     if(initiative&&chapters)assert.equal(r.data.voiceBook?.life?.occasion,"revisit");
     const call={task:r.task};
     calls.push(call);
-    try{return await send(r,assisted&&r.task==="understand"?luna:route,key,call);}catch(err){transportFailure=err.message;throw err;}
+    try{return await send(r,assisted&&r.task==="understand"?listener:route,key,call);}catch(err){transportFailure=err.message;throw err;}
   }};
   if((!chapters||initiative)&&(!voice||key))s.ordinary(port);
   try{
@@ -307,6 +316,7 @@ async function trial(frozen,[id,scene,words,tag,group="conversation",advance],ro
       const frame=turn.encounter&&voiceView(town.options.voiceBook,state,turn,state.jobs["v-"+turn.id].created);
       if(chapters)Object.assign(row,{phase:frame?.prompt.chapter?.phase,path:frame?.prompt.chapter?.path,
         place:e.attribute("life.person.lead").place,doing:e.attribute("life.person.lead").active.map(a=>a.id),
+        statedName:frame?.prompt.statedName,requestedName:frame?.prompt.requestedName,quiet:frame?.tags.has("paused"),
         association:turn.receipt?.association,personal:frame?.prompt.life?.personal});
       Object.assign(row,{silent:!!turn.silence,mode:turn.reply?.mode??turn.silence?.mode??null,
         reaction:turn.reaction??null,notes:frame?.selected.map(e=>e.id),basis:frame?.prompt.lastTest,
@@ -328,7 +338,7 @@ const conversation=process.argv.includes("--voice-conversation"),story=process.a
 const introduce=process.argv.includes("--introduce");
 const life=process.argv.includes("--voice-life");
 const journey=process.argv.includes("--voice-journey");
-const voice=recall||chapters||journey||conversation||story||life||process.argv.includes("--voice");
+const voice=decisions||recall||chapters||journey||conversation||story||life||process.argv.includes("--voice");
 const sequential=process.argv.includes("--appointments");
 const followups=process.argv.includes("--aftertalk");
 assert.ok(!sequential||!followups);
@@ -336,15 +346,16 @@ const only=process.argv.slice(2).filter(arg=>!arg.startsWith("--"));
 const quiet=voice&&only.some(id=>quietCases.some(c=>c[0]===id));
 const suite=life?lifeCases:conversation?conversationCases:quiet?quietCases:voice?voiceCases:sequential?appointments:followups?aftertalk:cases;
 const choice=sequential?1:0;
-if(recall)assert.ok(!only.length||only.length===1&&["transfer","fresh"].includes(only[0]));
-else if(chapters)assert.ok(only.length===1&&["pilot","week","long","mixed","quiet"].includes(only[0]),"Choose pilot, week, long, mixed or quiet");
+if(decisions)assert.ok((!only.length||only.length===1&&only[0]==="transfer")&&(!paid||assisted)&&!process.argv.includes("--sol")&&!process.argv.includes("--astra"));
+else if(recall)assert.ok(!only.length||only.length===1&&["transfer","fresh"].includes(only[0]));
+else if(chapters)assert.ok(only.length===1&&["pilot","week","long","mixed","quiet","names","nickname"].includes(only[0]),"Choose one chapter fixture");
 else assert.ok(only.every(id=>suite.some(c=>c[choice]===id)),"Unknown encounter");
-assert.ok(process.argv.slice(2).every(arg=>!arg.startsWith("--")||["--live","--sol","--astra","--aftertalk","--appointments","--voice","--voice-conversation","--voice-story","--introduce","--voice-life","--voice-journey","--voice-chapters","--voice-recall","--luna"].includes(arg)));
+assert.ok(process.argv.slice(2).every(arg=>!arg.startsWith("--")||["--live","--sol","--astra","--aftertalk","--appointments","--voice","--voice-conversation","--voice-story","--introduce","--voice-life","--voice-journey","--voice-chapters","--voice-recall","--voice-decisions",...Object.keys(listeners)].includes(arg)));
 assert.ok(!introduce||story);
-assert.ok([recall,chapters,conversation,story,journey,life,process.argv.includes("--voice")].filter(Boolean).length<=1);
-if(assisted)assert.ok((chapters||recall||story)&&paid,"Luna is only used on the live, synthetic hearing route");
-if(paid&&(chapters||assisted&&!recall))assert.ok(process.argv.includes("--sol")||process.argv.includes("--astra"),"Choose one speaker");
-if(recall)assert.ok(!paid||["--sol","--astra","--luna"].filter(f=>process.argv.includes(f)).length===1);
+assert.ok([decisions,recall,chapters,conversation,story,journey,life,process.argv.includes("--voice")].filter(Boolean).length<=1);
+if(assisted)assert.ok((decisions||chapters||recall||story)&&paid,"Listeners are only used on the live, synthetic hearing route");
+if(paid&&(chapters||assisted&&!recall&&!decisions))assert.ok(process.argv.includes("--sol")||process.argv.includes("--astra"),"Choose one speaker");
+if(recall)assert.ok(!paid||["--sol","--astra",...selection].filter(f=>process.argv.includes(f)).length===1);
 if(life&&only.length)for(const id of only){
   const row=lifeCases.find(c=>c[0]===id);
   assert.ok(lifeCases.slice(0,lifeCases.indexOf(row)).filter(c=>c[1]===row[1]).every(c=>only.includes(c[0])),
@@ -437,8 +448,22 @@ async function finishDay(e,page,id,route){
 
 const fixtures=new Map(),continuations=new Map(),offline={model:"offline",effort:"none"};
 if(life)for(const [id,snapshot] of Object.entries(await lifeSamples()))fixtures.set(id,snapshot);
-if(recall){
-  const route=paid?assisted?luna:selected[0]:offline;
+if(decisions){
+  let matched=0,count=0;
+  await decisionTrials(async(test,probe)=>{
+    const call={task:"understand"},record={...test,...paid?listener:offline,calls:paid?[call]:[]};
+    try{
+      const result=await probe(paid?{voiceAssociations:true,respond:r=>send(r,listener,key,call)}:undefined);
+      Object.assign(record,result);
+      console.log(test.group,test.id,result.exact?"ok":"miss "+JSON.stringify(result.actual));
+      matched+=Number(result.exact);count++;
+    }finally{
+      if(paid)await writeFile(folder+"/"+test.id+"-"+listener.model+".json",JSON.stringify(record,null,2)+"\n",{flag:"wx"});
+    }
+  },only[0]);
+  console.log("Expected decisions:",matched,count);
+}else if(recall){
+  const route=paid?assisted?listener:selected[0]:offline;
   let count=0,matched=0;
   await recallTrials(async({e,records,...test})=>{
     const call={task:"understand"};

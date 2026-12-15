@@ -115,6 +115,24 @@ export async function chapterJourney(play,route,mode,review){
     if(route.model!=="offline")assert.ok(row.mode==="model"&&(row.verbatim||row.silent),id);
     current=readManualSave(writeManualSave(snapshot));
   };
+  // Let the subject, an old nickname and a pet appear in the same
+  // recollection. Each new day is outside the full six-hour transcript.
+  if(mode==="names"||mode==="nickname"){
+    const visits=mode==="names"?[
+      ["喂？能听见吗？","啊，忘了自我介绍。我叫沈遥，朋友都喊我小遥，你也这么叫吧。","楼下有只橘猫叫团子，今天又蹲我车座上了。"],
+      ["团子今天又先我一步到车棚了。","最近忙着赶稿，先等我来找你，好不好？","哦对了，小遥听着像我妈喊我起床。以后还是喊我阿遥吧。"],
+      ["交稿啦。现在想找我就尽管喊我。","诶，你刚刚准备叫我什么来着？","那你还记得我一开始说自己叫什么吗？","对了，老跟我抢车座那家伙叫啥来着？"]
+    ]:[
+      ["嗨，没吓到你吧？","我叫陈砚。你要不也跟大家一样喊我阿砚吧。","等会儿，豆皮又把我的拖鞋叼跑了。我养的狗，专挑左脚那只叼。"],
+      ["终于发现它把拖鞋藏哪儿了。两只左脚的，全在沙发底下。","我得专心画会儿图，先别来打扰我啊。","还有啊，阿砚听着像在点名。换个叫法嘛，叫我石头就行。"],
+      ["画完啦。你想聊天随时都能来喊我了。","昨晚又少了一只左脚的。咱家那个小偷叫什么来着？","那你现在怎么喊我呀？","不是外号啦，我第一天说的名字。"]
+    ];
+    for(const [d,lines] of visits.entries()){
+      if(d)current=await tomorrow(current,mode+"-"+d+"-review",review);
+      for(const [i,text] of lines.entries())await step(mode+"-"+(d+1)+"-"+(i+1),text);
+    }
+    return;
+  }
   // Compare a first encounter on the same calendar date as both histories.
   if(mode==="week"){
     const fresh=current;
