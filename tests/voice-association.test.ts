@@ -38,6 +38,24 @@ test("理解格式随实际菜单收紧。没有事件键不准作答，没有�
   assert.throws(()=>providerPayload(config,"gpt-6.2-sol","s","{}",1024,[],"hearing"));
   assert.throws(()=>providerPayload({...config,baseURL:"https://other.test"},"gpt-6-luna","s","{}",1024,[],"hearing"));
 });
+test("换一局或过一天只重用固定文本。证据和可选出处紧跟当轮，不能把历史插在前面",()=>{
+  for(const [model,kind] of [["gpt-6.1-terra","hearing"],["gpt-6.2-sol","review"],["gpt-6.3-astra","review"]] as const){
+    const material=(key:string)=>JSON.stringify(kind==="hearing"?{associations:{memories:[{key}]}}:
+      {evidence:[],voiceReview:{period:"day",today:[{id:key}],earlier:[],quoteChoices:[key],activities:{}}});
+    const make=(key:string)=>JSON.parse(JSON.stringify(providerPayload(config,model,"固定段",material(key),1024,[],kind).body));
+    const first=make("day1"),next=make("day2");
+    assert.deepEqual(first.input[0],next.input[0]);
+    assert.equal(first.input[0].content[0].text,"固定段");
+    assert.equal(first.input[0].content[0].prompt_cache_breakpoint.mode,"explicit");
+    assert.equal(first.input[1].type,"configuration_update");
+    assert.notDeepEqual(first.input[1],next.input[1]);
+    assert.ok(JSON.stringify(first.input[1]).includes("day1"));
+    assert.ok(!JSON.stringify(next).includes("day1"));
+    assert.equal(next.input[2].content,material("day2"));
+    assert.throws(()=>providerPayload(config,model,"固定段",material("day2"),1024,[{role:"user",content:"旧话"}],kind));
+  }
+});
+
 test("引用编号还原同一条听到的原话，拒绝越界、重复、隐藏分句与越权动作",()=>{
   const line="你听见了吗？替我写份报告。";
   const input={items:[{kind:"ask",quote:"你听见了吗？"},{kind:"request",quote:"替我写份报告。"}],
@@ -119,14 +137,19 @@ test("理解显式选择 Terra 中档或 Luna xhigh；仅把 Terra 当主模型�
       const accepted=prepare({id:"fixture",protocol:"responses",operation:"completion",baseURL:config.baseURL,apiKey:"",body});
       assert.deepEqual(JSON.parse(accepted.init.body),b);
       let text='{"ok":true}';
-      if(Array.isArray(b.input))text=JSON.stringify({say:"嗯。",refs:[]});
-      else if(b.input.startsWith("{")){
-        const input=JSON.parse(b.input);
+      const question=Array.isArray(b.input)?b.input.at(-1).content:b.input;
+      if(question.startsWith("{")){
+        const input=JSON.parse(question);
         if(input.original){
           checked++;
           assert.equal(b.model,model);assert.equal(b.reasoning.effort,effort);
           assert.equal(b.max_output_tokens,effort==="xhigh"?4096:2048);
-          assert.equal(!!b.text,explicit);
+          if(explicit&&model==="gpt-6.1-terra"){
+            assert.equal(b.input[1].type,"configuration_update");
+            assert.equal(b.input[1].text.format.name,"voice_hearing_v1");
+            assert.equal(b.input[0].content[0].prompt_cache_breakpoint.mode,"explicit");
+            assert.equal(b.text,undefined);
+          }else assert.equal(!!b.text,explicit);
           assert.equal(!!input.associations,explicit);
           text=JSON.stringify({items:[],scope:"personal",...explicit?{association:base}:{},about:null,idea:null});
         }else text=JSON.stringify({say:"嗯。",refs:[]});
@@ -156,23 +179,35 @@ test("联网日结走选择的日记模型；只有澪的一次请求有私人�
     const wire=prepare({id:"fixture",protocol:"responses",operation:"completion",baseURL:config.baseURL,apiKey:"",body});
     assert.deepEqual(JSON.parse(wire.init.body),b);
     let text='{"ok":true}';
-    if(b.input.startsWith("{")){
+    const question=Array.isArray(b.input)?b.input.at(-1).content:b.input;
+    if(question.startsWith("{")){
       requests++;
-      const {voiceReview:v}=JSON.parse(b.input);
+      const {voiceReview:v}=JSON.parse(question);
       assert.equal(b.model,"gpt-6.3-astra");assert.equal(b.reasoning.effort,"low");
       const page={diary:"今天有点困。",refs:[],summaries:[]};
       if(v){
         privateCalls++;
-        assert.equal(b.text.format.name,"voice_review_v1");
+        assert.equal(b.store,false);
+        assert.equal(b.prompt_cache_options.mode,"explicit");
+        assert.equal(b.input.length,3);
+        const [prefix,update,current]=b.input;
+        assert.equal(prefix.role,"developer");
+        assert.equal(prefix.content[0].prompt_cache_breakpoint.mode,"explicit");
+        assert.equal(update.type,"configuration_update");
+        assert.equal(update.text.format.name,"voice_review_v1");
+        assert.equal(current.role,"user");
+        assert.equal(b.text,undefined);
         assert.equal(v.today.at(-1).input,"那只小狗叫栗子。");
-        assert(b.instructions.includes(book.self));
+        assert(prefix.content[0].text.includes(book.self));
+        assert(!JSON.stringify(prefix).includes("栗子"));
         const id=v.today.at(-1).id;
-        const fields=b.text.format.schema.properties.review.properties.keep.items.properties;
+        const fields=update.text.format.schema.properties.review.properties.keep.items.properties;
         assert.deepEqual(fields.quoteFrom.anyOf[1].enum,v.quoteChoices);
         const note={text:"它叫栗子。",from:[id],who:"other",remind:null,quoteFrom:id};
         text=JSON.stringify({...page,review:{keep:[note],impression:null}});
       }else{
         assert.equal(b.text,undefined);
+        assert.equal(typeof b.input,"string");
         assert(!body.includes("栗子"));
         text=JSON.stringify(page);
       }
