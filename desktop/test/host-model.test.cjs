@@ -104,6 +104,33 @@ test('official voice cache boundaries are bounded text, never tools, remote stor
     {input:[dev,{...old,content:[{...marked('a')[0],extra:'b'}]},current]}])
     assert.throws(()=>prepare(completion({...payload,...override},target)));
 });
+test('a cache prefix may carry exactly one freshly derived game format before the final text',()=>{
+  const lead=JSON.stringify({evidence:[{ref:'m-2'}],
+    voiceReview:{period:'day',today:[{id:'t-1'}],earlier:[],quoteChoices:['t-1'],activities:{}}});
+  const heard=JSON.stringify({associations:{memories:[{key:'k1'}]}});
+  const dev={role:'developer',content:[{type:'input_text',text:'角色',prompt_cache_breakpoint:{mode:'explicit'}}]};
+  const route={protocol:'responses',baseURL:'https://api.openai.com/v1'};
+  for(const model of ['gpt-6.2-sol','gpt-6.3-astra','gpt-6.1-terra']){
+    const hearing=model==='gpt-6.1-terra';
+    const prompt=hearing?heard:lead;
+    const format=hearing?require('../host-voice-hearing.cjs'):require('../host-voice-review.cjs');
+    const update={type:'configuration_update',text:format(prompt)};
+    const user={role:'user',content:prompt};
+    const body={model,input:[dev,update,user],store:false,max_output_tokens:2048,prompt_cache_options:{mode:'explicit'}};
+    assert.deepEqual(JSON.parse(prepare(completion(body,route)).init.body),body);
+    assert.throws(()=>prepare(completion(body,{protocol:'responses'})));
+    const changed=prompt.replace(hearing?'k1':'m-2','other');
+    for(const input of [[dev,update,{...user,content:changed}],[dev,update,{...user,role:'assistant'}],
+      [dev,user,update,user],[dev,update,update,user],[dev,update,user,user],[update,user],[dev,update],
+      [dev,{...update,tools:[]},user],[dev,{...update,reasoning:{effort:'high'}},user],
+      [dev,{...update,text:{format:{type:'text'}}},user],[dev,update,{...user,unknown:1}]])
+      assert.throws(()=>prepare(completion({...body,input},route)));
+    for(const fields of [{text:update.text},{store:true},{model:'gpt-6-luna'},
+      {model:hearing?'gpt-6.3-astra':'gpt-6.1-terra'},{tools:[]},{previous_response_id:'foo'}])
+      assert.throws(()=>prepare(completion({...body,...fields},route)));
+    if(hearing)assert.throws(()=>prepare(completion({...body,input:[dev,user]},route)));
+  }
+});
 test('only exact provider+protocol sessions are approved; reset drops them',async()=>{
   const prompts=[],requests=[];
   const host=createModelHost({consent:async(base,p)=>{prompts.push([base,p]);return true;},

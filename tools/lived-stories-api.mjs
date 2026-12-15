@@ -18,6 +18,7 @@ import { beforeIdle, firstVersionHistory, latest, voiceFixture, sightQuestion } 
 import { attempts, voiceView } from "../src/interaction/voice-book.ts";
 import { journeyFromScratch } from "./voice-journey.mjs";
 import { chapterJourney, settle } from "./voice-chapter-journey.mjs";
+import { desktopRoute, longWindow, sourceTrials } from "./voice-window-probe.mjs";
 import { hearOnly, mixedVoices, recallTrials } from "./voice-recall-trials.mjs";
 import { decisionTrials } from "./voice-hearing-trials.mjs";
 import { confidences, listeningTrials } from "./voice-confidences.mjs";
@@ -289,6 +290,7 @@ async function trial(frozen,[id,scene,words,tag,group="conversation",advance],ro
     calls.push(call);
     try{return await send(r,assisted&&r.task==="understand"?listener:route,key,call);}catch(err){transportFailure=err.message;throw err;}
   }};
+  if(chapters&&scene==="long-window"&&key)port.historyRoute=desktopRoute(route);
   if((!chapters||initiative)&&(!voice||key))s.ordinary(port);
   try{
     const start=performance.now();
@@ -361,9 +363,9 @@ const only=process.argv.slice(2).filter(arg=>!arg.startsWith("--"));
 const quiet=voice&&only.some(id=>quietCases.some(c=>c[0]===id));
 const suite=life?lifeCases:conversation?conversationCases:quiet?quietCases:voice?voiceCases:sequential?appointments:followups?aftertalk:cases;
 const choice=sequential?1:0;
-if(decisions)assert.ok((!only.length||only.length===1&&["transfer","occasion","listening","own-time"].includes(only[0]))&&(!paid||assisted)&&!process.argv.includes("--sol")&&!process.argv.includes("--astra"));
+if(decisions)assert.ok((!only.length||only.length===1&&["transfer","occasion","listening","source","own-time"].includes(only[0]))&&(!paid||assisted)&&!process.argv.includes("--sol")&&!process.argv.includes("--astra"));
 else if(recall)assert.ok(!only.length||only.length===1&&["transfer","fresh","dated"].includes(only[0]));
-else if(chapters)assert.ok(only.length===1&&["pilot","week","long","mixed","quiet","names","nickname","confide","confide-later","platform","school","sunshine","shower","break","weather-pair","next-break","own-time","after-school"].includes(only[0]),"Choose one chapter fixture");
+else if(chapters)assert.ok(only.length===1&&["pilot","week","long","mixed","quiet","names","nickname","confide","confide-later","platform","school","sunshine","shower","break","weather-pair","next-break","long-window","own-time","after-school"].includes(only[0]),"Choose one chapter fixture");
 else assert.ok(only.every(id=>suite.some(c=>c[choice]===id)),"Unknown encounter");
 assert.ok(process.argv.slice(2).every(arg=>!arg.startsWith("--")||["--live","--sol","--astra","--aftertalk","--appointments","--voice","--voice-conversation","--voice-story","--introduce","--voice-life","--voice-journey","--voice-chapters","--voice-recall","--voice-decisions",...Object.keys(listeners)].includes(arg)));
 assert.ok(!introduce||story);
@@ -466,8 +468,8 @@ const fixtures=new Map(),continuations=new Map(),offline={model:"offline",effort
 if(life)for(const [id,snapshot] of Object.entries(await lifeSamples()))fixtures.set(id,snapshot);
 if(decisions){
   let matched=0,count=0;
-  const suite=only[0]==="listening"?listeningTrials:decisionTrials;
-  await suite(async(test,probe)=>{
+  const trials=only[0]==="source"?sourceTrials:only[0]==="listening"?listeningTrials:decisionTrials;
+  await trials(async(test,probe)=>{
     const call={task:"understand"},record={...test,...paid?listener:offline,calls:paid?[call]:[]};
     try{
       const result=await probe(paid?{voiceAssociations:true,respond:r=>send(r,listener,key,call)}:undefined);
@@ -498,7 +500,8 @@ if(decisions){
   },only[0]);
   console.log("Exact memory set:",matched,count);
 }else if(chapters)for(const route of paid?selected:[offline]){
-  if(only[0]==="mixed")await mixedVoices(play,route);
+  if(only[0]==="long-window")await longWindow(play,route);
+  else if(only[0]==="mixed")await mixedVoices(play,route);
   else if(only[0].startsWith("confide"))await confidences(play,route,(e,page,id)=>finishDay(e,page,id,route),only[0]);
   else await chapterJourney(play,route,only[0],(e,page,id)=>finishDay(e,page,id,route));
 }

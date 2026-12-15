@@ -167,9 +167,11 @@ export function localCapacity(config:ProviderConnection,model:string):ModelCapac
   const url=endpoint(config,"models");
   // The provider does not report these fields in /models. Only use the public
   // specification for its exact official Responses model, never for relays.
-  // https://developers.openai.com/api/docs/models/gpt-6.2-sol (2026-12-05)
-  if(config.protocol==="responses" && url.origin==="https://api.openai.com" && url.pathname==="/v1/models" && model==="gpt-6.2-sol")
-    return {source:"openai_published_gpt-6.2-sol",contextTokens:1_050_000,maxInputTokens:922_000,maxOutputTokens:128_000};
+  // https://developers.openai.com/api/docs/models/gpt-6.2-sol (2026-12-15)
+  // https://developers.openai.com/api/docs/models/gpt-6.3-astra (2026-12-15)
+  if(config.protocol==="responses" && url.origin==="https://api.openai.com" && url.pathname==="/v1/models" &&
+      (model==="gpt-6.2-sol"||model==="gpt-6.3-astra"))
+    return {source:`openai_published_${model}`,contextTokens:1_050_000,maxInputTokens:922_000,maxOutputTokens:128_000};
   return {source:"metadata_missing",contextTokens:null,maxOutputTokens:null};
 }
 export async function providerCapacity(config:ProviderConnection,model:string,key:ModelCredential,signal?:AbortSignal,
@@ -201,8 +203,8 @@ export async function providerCapacity(config:ProviderConnection,model:string,ke
 // Official Responses supports explicit text breakpoints on these routes.
 // End before the changing world. The preceding user boundary stays in the
 // next request for lookup even as a new exchange is appended.
+function block(text:string){return [{type:"input_text",text,prompt_cache_breakpoint:{mode:"explicit"}}];}
 function voiceInput(system:string,history:readonly HistoryMessage[],prompt:string){
-  const block=(text:string)=>[{type:"input_text",text,prompt_cache_breakpoint:{mode:"explicit"}}];
   const breaks=new Set(history.flatMap((m,i)=>m.role==="user"?[i]:[]).slice(-2));
   return [{role:"developer",content:block(system)},
     ...history.map((m,i)=>breaks.has(i)?{role:m.role,content:block(m.content)}:m),
@@ -231,15 +233,21 @@ export function providerPayload(config:ProviderConnection,model:string,system:st
   if(p==="responses")maxOutput=Math.max(config.effort==="none"?64:1024,maxOutput);
   if(voicePrefix==="hearing"&&(!structuredHearing(config,model)||history.length))throw Error("本次连接不支持受限的声音理解");
   if(voicePrefix==="review"&&(!structuredReview(config,model)||history.length))throw Error("本次连接不支持受限的私人回顾");
-  const caching=voicePrefix===true&&url.href==="https://api.openai.com/v1/responses"&&
-    (model==="gpt-6.2-sol"||model==="gpt-6.3-astra");
-  const body=p==="responses"&&caching?{model,input:voiceInput(system,history,prompt),prompt_cache_options:{mode:"explicit"},
+  // A changing top-level schema invalidates the prefix even when the persona
+  // is marked. Bind today's references *after* that block, without history.
+  const scopedFormat=voicePrefix==="review"?reviewFormat:
+    voicePrefix==="hearing"&&model==="gpt-6.1-terra"?hearingFormat:null;
+  const cached=scopedFormat?[{role:"developer",content:block(system)},
+    {type:"configuration_update",text:scopedFormat(prompt)},{role:"user",content:prompt}]:
+    voicePrefix===true&&p==="responses"&&url.href==="https://api.openai.com/v1/responses"&&
+      (model==="gpt-6.2-sol"||model==="gpt-6.3-astra")?voiceInput(system,history,prompt):null;
+  const body=cached?{model,input:cached,prompt_cache_options:{mode:"explicit"},
       max_output_tokens:maxOutput,store:false}:
     p==="responses"? {model,instructions:system,input:history.length?messages:prompt,max_output_tokens:maxOutput,store:false} :
     p==="anthropic"? {model,system,messages,max_tokens:maxOutput} :
     {model,messages:[{role:"system",content:system},...messages],stream:false,
       ...(url.hostname==="api.openai.com"?{max_completion_tokens:maxOutput}:{max_tokens:maxOutput})};
-  const text=voicePrefix==="hearing"?hearingFormat(prompt):voicePrefix==="review"?reviewFormat(prompt):undefined;
+  const text=voicePrefix==="hearing"&&!scopedFormat?hearingFormat(prompt):undefined;
   return {url,body:{...body,...reasoning,...text?{text}:{}},outputTokens:maxOutput};
 }
 
