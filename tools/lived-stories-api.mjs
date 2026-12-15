@@ -6,7 +6,8 @@ import { fileURLToPath } from "node:url";
 import { providerCompletion, providerPayload, providerPresets } from "../src/adapters/provider-api.ts";
 import { bindMioSession } from "../src/app/mio-session.ts";
 import { experiences } from "../src/content/town/experiences.ts";
-import { interactionView } from "../src/interaction/state.ts";
+import { interactionView,WORK } from "../src/interaction/state.ts";
+import { command } from "../src/interaction/runtime.ts";
 import { townInteractionMock } from "../src/model/town-mock.ts";
 import { promises, scrapbookReader } from "../src/player/scrapbook.ts";
 import { readManualSave, writeManualSave } from "../src/storage/schemas.ts";
@@ -280,7 +281,7 @@ async function trial(frozen,[id,scene,words,tag,group="conversation",advance],ro
     if(transportFailure)throw Error("Stopped after request error");
     const answering=assisted&&story&&id.endsWith("-guess");
     assert.equal(r.task,(initiative||answering?["express"]:["understand","express"])[calls.length]);
-    if(initiative&&chapters)assert.equal(r.data.voiceBook?.life?.occasion,"revisit");
+    if(initiative&&chapters)assert.equal(r.data.voiceBook?.life?.occasion,id==="school-opening"?"break":"revisit");
     const call={task:r.task};
     calls.push(call);
     try{return await send(r,assisted&&r.task==="understand"?listener:route,key,call);}catch(err){transportFailure=err.message;throw err;}
@@ -291,7 +292,14 @@ async function trial(frozen,[id,scene,words,tag,group="conversation",advance],ro
     const point=tag==="@missed"?promises(scrapbookReader(e)()).find(m=>m.ribbon.kind==="没能成行")?.ribbon.next:
       tag?storyView(e).facts.filter(f=>f.chain===null&&f.tag===tag).at(-1):undefined;
     if(tag)assert.ok(point,tag);
-    if(chapters&&initiative)await s.drain();
+    if(chapters&&initiative&&id==="school-opening"){
+      // Use the normal contact check but only dispatch her own foreground job.
+      command(e,WORK,{op:"contact",actor:"lead",timeline:interactionView(e).timeline});
+      const opening=latest(e);
+      assert.equal(opening.encounter?.occasion?.why,"break");
+      await settle(e,opening.id,key?port:undefined);
+    }
+    else if(chapters&&initiative)await s.drain();
     else if(chapters)await settle(e,"talk-"+e.historySize,key?port:undefined,words);
     else if(initiative)await s.advance(4000);
     else await s.say(words,point?.id);
@@ -317,7 +325,8 @@ async function trial(frozen,[id,scene,words,tag,group="conversation",advance],ro
       if(chapters)Object.assign(row,{phase:frame?.prompt.chapter?.phase,path:frame?.prompt.chapter?.path,
         place:e.attribute("life.person.lead").place,doing:e.attribute("life.person.lead").active.map(a=>a.id),
         statedName:frame?.prompt.statedName,requestedName:frame?.prompt.requestedName,quiet:frame?.tags.has("paused"),
-        association:turn.receipt?.association,personal:frame?.prompt.life?.personal});
+        association:turn.receipt?.association,personal:frame?.prompt.life?.personal,
+        nearby:frame?.prompt.nearby,available:frame?.prompt.menu?.useTime});
       Object.assign(row,{silent:!!turn.silence,mode:turn.reply?.mode??turn.silence?.mode??null,
         reaction:turn.reaction??null,notes:frame?.selected.map(e=>e.id),basis:frame?.prompt.lastTest,
         memory:frame?.prompt.life?.recall.map(e=>[e.kind,e.from]),occasion:frame?.prompt.life?.occasion});
@@ -346,9 +355,9 @@ const only=process.argv.slice(2).filter(arg=>!arg.startsWith("--"));
 const quiet=voice&&only.some(id=>quietCases.some(c=>c[0]===id));
 const suite=life?lifeCases:conversation?conversationCases:quiet?quietCases:voice?voiceCases:sequential?appointments:followups?aftertalk:cases;
 const choice=sequential?1:0;
-if(decisions)assert.ok((!only.length||only.length===1&&only[0]==="transfer")&&(!paid||assisted)&&!process.argv.includes("--sol")&&!process.argv.includes("--astra"));
+if(decisions)assert.ok((!only.length||only.length===1&&["transfer","occasion"].includes(only[0]))&&(!paid||assisted)&&!process.argv.includes("--sol")&&!process.argv.includes("--astra"));
 else if(recall)assert.ok(!only.length||only.length===1&&["transfer","fresh"].includes(only[0]));
-else if(chapters)assert.ok(only.length===1&&["pilot","week","long","mixed","quiet","names","nickname"].includes(only[0]),"Choose one chapter fixture");
+else if(chapters)assert.ok(only.length===1&&["pilot","week","long","mixed","quiet","names","nickname","school","sunshine","shower","break","weather-pair","next-break"].includes(only[0]),"Choose one chapter fixture");
 else assert.ok(only.every(id=>suite.some(c=>c[choice]===id)),"Unknown encounter");
 assert.ok(process.argv.slice(2).every(arg=>!arg.startsWith("--")||["--live","--sol","--astra","--aftertalk","--appointments","--voice","--voice-conversation","--voice-story","--introduce","--voice-life","--voice-journey","--voice-chapters","--voice-recall","--voice-decisions",...Object.keys(listeners)].includes(arg)));
 assert.ok(!introduce||story);
@@ -390,7 +399,8 @@ async function play(frozen,c,route){
     if(!chapters)console.log("Voice",row.reaction,row.basis?.result??"",row.mode);
     if(paid&&row.steps.every(step=>step==="done")){
       assert.equal(row.mode,"model");
-      if(chapters&&row.occasion==="revisit")await writeFile(file+"-before.save.json",writeManualSave(frozen),{flag:"wx"});
+      if(chapters&&(row.occasion==="revisit"||row.occasion==="break"))
+        await writeFile(file+"-before.save.json",writeManualSave(frozen),{flag:"wx"});
       await writeFile(file+".save.json",writeManualSave(snapshot),{flag:"wx"});
     }
   }

@@ -5,7 +5,8 @@ import { subjects } from "../model/voice-hearing.ts";
 import { row } from "../story/schema.ts";
 import { heardDialogue } from "./recent-dialogue.ts";
 import type { InteractionState } from "./types.ts";
-import type { VoiceBook } from "./voice-book.ts";
+import { freeMoment,type VoiceBook } from "./voice-book.ts";
+import type { StoryState } from "../story/types.ts";
 import { dayOf, sharedMemory, skyLine, stamp } from "./voice-memory.ts";
 import { exchangeAt } from "./voice-window.ts";
 import { belongs, count, remembered, shelf, type Fragment, type ReviewOutcome, type Thought } from "./voice-personal.ts";
@@ -27,17 +28,25 @@ export function needsReview(s:InteractionState,book:VoiceBook,day:number){
 
 // A daily job can finish late or be resumed after a load. Always reconstruct
 // the material at the day's cutoff, not from the character's present outlook.
-export function reviewForDay(s:InteractionState,book:VoiceBook,day:number){
+export function reviewForDay(s:InteractionState,book:VoiceBook,day:number,story?:StoryState){
   const start=day*DAY_MS,at=start+DAY_MS-1;
   const turns=Object.values(s.turns).filter(t=>t.actor===book.actor&&t.at<=at);
   const memory=sharedMemory(book,turns,at);
   const old=shelf(s,book.actor,at,count(turns),memory);
+  const later=story&&freeMoment(book,s,at,story);
+  const pivot=later?.follows&&turns.slice().reverse().find(t=>belongs(t,book)&&t.encounter?.free?.id===later.follows);
   const today=turns.flatMap(t=>{
     if(!belongs(t,book)||!t.encounter||s.jobs["v-"+t.id]!.created>at)return [];
     const x=exchangeAt(t,at,start,memory.withdrawn);
     if(!x||x.impression||x.input&&book.life.forget.test(x.input))return [];
     const {at:time,heardAt:heard,...event}=x;
     if(t.encounter.sky&&t.encounter.sky.at<=at)event.action=(event.action??"")+skyLine(t.encounter.sky);
+    const free=t.encounter.free;
+    if(free){
+      const intended=t.reaction?.useTime&&free.options?.[t.reaction.useTime];
+      event.action=(event.action??"")+free.text+(intended?"我当时想"+intended+"。":"");
+      if(t===pivot&&later)event.action+="后来："+later.text;
+    }
     return [{id:t.id,when:stamp(time),...heard?{heard:stamp(heard)}:{},...event,
       ...t.reaction?.remember?{marked:true}:{}}];
   });

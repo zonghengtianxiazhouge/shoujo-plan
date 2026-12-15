@@ -26,7 +26,8 @@ export type DivineConfig = { life: LifeConfig; policy: Policy; opportunities: Op
   scheduledStages?: readonly string[];
   contextualGrant?: { note: string; stages: readonly string[] };
   wishAllowed?: (read: AttributeReader) => boolean;
-  formalPowers?: { active: (read:AttributeReader)=>boolean; protagonist:string; passage:PassageRules };
+  formalPowers?: { active: (read:AttributeReader)=>boolean; protagonist:string; passage:PassageRules;
+    weatherChanged?:(ctx:SimulationContext,life:LifeConfig)=>void };
   observed?: (ctx: SimulationContext, life: LifeConfig, story: StoryState, firstObservation: number) => void };
 export const visibleLife = (engine: SimulationEngine, config: DivineConfig) =>
   roleCatalog(config.life, engine.attribute(CATALOG), config.publicNames);
@@ -87,6 +88,7 @@ function settle(config: DivineConfig, ctx: SimulationContext, state: DivineState
     const result=applyWeatherOverride(life,ctx,formal!.protagonist,raw);
     signal(ctx,["environment"]);
     intervention(config,ctx,life,"weather",result.place,undefined,result.selection,true,result.sky);
+    if(result.sky)formal!.weatherChanged?.(ctx,life);
   } else if (op==="passage") {
     const place=applyPassage(ctx,life,formal!.passage,raw);
     signal(ctx,["environment"]);

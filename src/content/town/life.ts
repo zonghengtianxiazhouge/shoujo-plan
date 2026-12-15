@@ -47,6 +47,7 @@ export function townLife(): LifeConfig {
     rest:body("靠在沙发上休息",26,{facility:"living-room",auto:{need:"sleep",base:-17,minimum:8,cooldown:240,window:[450,1200]},rates:{energy:15}},{mood:{ease:3}}),
     prepare:attention("在书桌前准备明天的课程",35,.32,"room"),
     "morning-reading":attention("参加晨读",20,.2,"classroom"),
+    "desk-rest":body("坐在课桌前歇一会儿",22,{place:"classroom",exact:true,facility:"desk",rates:{energy:9}},{mood:{ease:2}}),
     "morning-class":attention("上上午的课",220,.52,"classroom"),
     "afternoon-class":attention("上下午的课",150,.43,"classroom"),
     homework:{...attention("整理笔记和作业",37,.58),auto:{...hobby("responsible",-43,260,[960,1270]),goal:{id:"study-again",bonus:8}}},

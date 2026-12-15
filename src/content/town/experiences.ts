@@ -11,6 +11,7 @@ import { factById, meeting } from "./event-flow.ts";
 import { personalScenes, type Aim } from "./personal-scenes.ts";
 import { classSupport } from "./crisis-review.ts";
 import { finished, reported } from "./return-word.ts";
+import { schoolCaptions,schoolWords } from "./school.ts";
 
 // The two lenses share an identity, never a sentence. No caption is inferred
 // from a private claim; no character can read the narrator or a debug payload.
@@ -108,6 +109,9 @@ function experience(s:StoryState,f:NarrativeFact,o:Observation,linked:boolean):E
     if(thread)return {fact:f,thread,own,weight:1,label,...m};
     return;
   }
+  if(f.chain===null&&f.kind==="objective"&&f.tag===label&&f.actors.includes("lead")&&Object.hasOwn(schoolWords,label))
+    return {fact:f,label,thread:"life:pe",own:schoolWords[label]!,line:schoolCaptions[label]!,
+      weight:label==="pe-next"||label==="pe-ran"?2:4};
   const activity=activityWords(label);
   if(activity&&f.chain===null&&f.kind==="objective"&&f.tag===label&&f.actors.includes("lead")){
     const {phase,action}=activity, d=data(f)?.decision;

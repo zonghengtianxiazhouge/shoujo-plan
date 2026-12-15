@@ -13,7 +13,7 @@ import { separateStatement, speech, updateAddress, type Address } from "./voice-
 export type Sky="starts"|"stops"|"bright";
 export type SkyMemory={promise:string;observation:string;at:number;expected:Sky;seen:Sky};
 export const skyWord:Record<Sky,string>={starts:"下起了雨",stops:"雨停了",bright:"天放晴了"};
-export type Occasion={why:"sight"|"return"|"visit"|"picture"|"weather"|"play"|"hello"|"draw"|"revisit";from:string};
+export type Occasion={why:"sight"|"return"|"visit"|"picture"|"weather"|"play"|"hello"|"draw"|"revisit"|"break";from:string};
 export type Sketch={from:string;motif:Motif;completed:string;at:number};
 export type Memento={kind:Offer|"weather"|"words"|"reply"|"firstHeard"|"sight"|"taste"|"later"|"picture";from:string;at:number;text:string;
   quote?:string;subject?:string;old?:true;chosen?:true;first?:true};
