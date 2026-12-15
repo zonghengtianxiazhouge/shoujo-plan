@@ -18,7 +18,7 @@ import { beforeIdle, firstVersionHistory, latest, voiceFixture, sightQuestion } 
 import { attempts, voiceView } from "../src/interaction/voice-book.ts";
 import { journeyFromScratch } from "./voice-journey.mjs";
 import { chapterJourney, settle } from "./voice-chapter-journey.mjs";
-import { desktopRoute, longWindow } from "./voice-window-probe.mjs";
+import { desktopRoute, longWindow, sourceTrials } from "./voice-window-probe.mjs";
 import { hearOnly, mixedVoices, recallTrials } from "./voice-recall-trials.mjs";
 import { decisionTrials } from "./voice-hearing-trials.mjs";
 import { aWeekLater, lifeSamples, oneThing } from "../tests/fixtures/voice-life.ts";
@@ -358,7 +358,7 @@ const only=process.argv.slice(2).filter(arg=>!arg.startsWith("--"));
 const quiet=voice&&only.some(id=>quietCases.some(c=>c[0]===id));
 const suite=life?lifeCases:conversation?conversationCases:quiet?quietCases:voice?voiceCases:sequential?appointments:followups?aftertalk:cases;
 const choice=sequential?1:0;
-if(decisions)assert.ok((!only.length||only.length===1&&["transfer","occasion"].includes(only[0]))&&(!paid||assisted)&&!process.argv.includes("--sol")&&!process.argv.includes("--astra"));
+if(decisions)assert.ok((!only.length||only.length===1&&["transfer","occasion","source"].includes(only[0]))&&(!paid||assisted)&&!process.argv.includes("--sol")&&!process.argv.includes("--astra"));
 else if(recall)assert.ok(!only.length||only.length===1&&["transfer","fresh"].includes(only[0]));
 else if(chapters)assert.ok(only.length===1&&["pilot","week","long","mixed","quiet","names","nickname","school","sunshine","shower","break","weather-pair","next-break","long-window"].includes(only[0]),"Choose one chapter fixture");
 else assert.ok(only.every(id=>suite.some(c=>c[choice]===id)),"Unknown encounter");
@@ -463,7 +463,8 @@ const fixtures=new Map(),continuations=new Map(),offline={model:"offline",effort
 if(life)for(const [id,snapshot] of Object.entries(await lifeSamples()))fixtures.set(id,snapshot);
 if(decisions){
   let matched=0,count=0;
-  await decisionTrials(async(test,probe)=>{
+  const trials=only[0]==="source"?sourceTrials:decisionTrials;
+  await trials(async(test,probe)=>{
     const call={task:"understand"},record={...test,...paid?listener:offline,calls:paid?[call]:[]};
     try{
       const result=await probe(paid?{voiceAssociations:true,respond:r=>send(r,listener,key,call)}:undefined);

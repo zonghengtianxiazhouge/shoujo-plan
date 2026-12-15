@@ -166,7 +166,7 @@ test("长聊跨页只改末页，原话、动作、主动开口和沉默按序�
       const all=history.flatMap(m=>[...(m.earlier??[]),m]);
       assert.deepEqual(all.filter(m=>Object.hasOwn(m,"input")).map(m=>m.input),rows.slice(0,n).map(r=>r.input));
       assert.deepEqual(all.filter(m=>m.say).map(m=>m.say),rows.slice(0,n).flatMap(r=>"say" in r?[r.say]:[]));
-      assert.equal(all.filter(m=>(m.silent||m.silence)&&m.action==="我点了点头。").length,1);
+      assert.equal(all.filter(m=>m.silence&&m.action==="我点了点头。").length,1);
       if(n>98)assert.equal(all.filter(m=>m.heardBefore==="先前说过的一句。").length,1);
       const prefix=history.slice(0,-2).map(x=>JSON.stringify(x));
       const next=fitRequest({defaults,historyRoute},input(n+1));

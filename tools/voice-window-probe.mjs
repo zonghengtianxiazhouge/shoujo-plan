@@ -52,6 +52,33 @@ export async function paperTown(){
   return town.restore(readManualSave(writeManualSave(e.snapshot())));
 }
 
+// A word's origin can fall outside the listener's two most recent lines.
+// Check the actual scope delivered to the speaker, not a keyword match.
+export async function sourceTrials(run){
+  const townBefore=await paperTown();
+  const pairs=[
+    ["那块玻璃的名字，是你给取的还是我给取的？","你今天早上出门前做的最后一件事是什么？"],
+    ["一开始听着那个名字就说有点饿，那句话是咱俩谁说的来着？","你今天早上总共吃了几口？"],
+    ["我分不清了，谁先叫它潮汐饼的？","你上周五坐的哪趟车？"],
+    ["给花撑伞的是你先提起来的还是我啊？","你昨晚回来的时候有谁给你撑伞吗？"],
+    ["等等，忘问了。那块玻璃的名字，是你给取的还是我给取的？","等等，忘问了。你昨天放学走的是哪条路？"],
+    ["说想看影子的那个是我吗？","你昨天在那家店里看见什么了？"],
+    ["谁先想的这名字啊？","你今天午饭坐谁旁边了？"],
+    ["我小时候给捡来的东西起了什么名来着？","你今天中午几点吃完饭的？"]
+  ];
+  for(const [n,pair] of pairs.entries())for(const [k,words] of pair.entries()){
+    const expected={scope:k?"past":"personal"},id="source-"+n+"-"+k;
+    await run({id,group:"source",words,expected},async port=>{
+      const e=town.restore(townBefore.snapshot());
+      await settle(e,id,port,words,true);
+      const s=interactionView(e);
+      assert.equal(s.jobs["u-"+id].status,"done",s.jobs["u-"+id].error??id);
+      const actual={scope:s.turns[id].receipt.scope};
+      return {actual,exact:expected.scope===actual.scope};
+    });
+  }
+}
+
 export async function longWindow(play,route){
   const e=await paperTown();
   let current=e.snapshot();

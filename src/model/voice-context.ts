@@ -31,8 +31,9 @@ function exchangeHistory(rows:NonNullable<VoicePrompt["life"]>["exchanges"]){
   for(let from=0,page=0;from<rows.length;page++){
     const size=page<64?1:page===99?rows.length:4*2**Math.floor((page-64)/6);
     const i=Math.min(from+size,rows.length)-1,r=rows[i]!;
-    const earlier=i===from?undefined:rows.slice(from,i).map(row=>({
-      ...row,at:stamp(row.at),...row.heardAt?{heardAt:stamp(row.heardAt)}:{},
+    const earlier=i===from?undefined:rows.slice(from,i).map(({silent,...row})=>({
+      ...row,at:stamp(row.at),...row.heardAt!==undefined?{heardAt:stamp(row.heardAt)}:{},
+      ...silent?{silence:true}:{},
     }));
     from=i+1;
     history.push({role:"user",content:JSON.stringify({
