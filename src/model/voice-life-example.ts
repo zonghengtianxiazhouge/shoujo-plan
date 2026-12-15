@@ -2,6 +2,45 @@ import { townVoiceBook as book } from "../content/town/voice-book.ts";
 import { duelResult, handNames, motifNames, signNames } from "../interaction/voice-scenes.ts";
 import type { Reaction, VoicePrompt } from "../interaction/voice-book.ts";
 
+type Lived=NonNullable<VoicePrompt["life"]>;
+
+// The short transcript may contain both answers even if only one older
+// quote was selected. Never search the whole save or the girl's own reply.
+const visibleWords=(h:Lived)=>[
+  ...h.recall.filter(e=>e.kind==="words").map(e=>e.quote),
+  ...h.exchanges.map(e=>e.input)
+];
+const subject=(s:string)=>s.replace(/的$/u,"").replace(/^(?:我的|我家的?)(?=小[猫狗])/u,"");
+function statedFact(text:string){
+  const fact=/^(?:(?:只告诉你|记住|你记着)[，,：:])?([\p{L}\p{N}]{1,14}?)(生日|颜色)(?:是|在)([\p{L}\p{N}]{1,12})[。！!]*$/u.exec(text);
+  if(!fact)return;
+  const owner=subject(fact[1]!),field=fact[2]!,value=fact[3]!;
+  const form=field==="生日"?/^[一二三四五六七八九十〇零0-9]{1,2}月[一二三四五六七八九十廿〇零0-9]{1,3}[日号]$/u:
+    /^[\p{Script=Han}]{1,5}色$/u;
+  if(!form.test(value))return;
+  const pet=/^小([狗猫])([\p{L}\p{N}]{1,6})$/u.exec(owner);
+  return {owner,field,value,pet};
+}
+
+// A common topic isn't enough. Match one explicit subject and attribute;
+// incompatible or ambiguous answers stay unanswered in the offline example.
+function statedDetail(h:Lived,line:string,detail:string){
+  if(line.match(/生日|颜色/gu)?.length!==1)return;
+  const asked=subject(line.slice(0,line.indexOf(detail))
+    .replace(/^(?:那|诶，)?(?:你?(?:还?记得|记不记得|知道))?/u,"").replace(/(?:是)?(?:什么|哪种)$/u,""));
+  const favourite=(s:string)=>/^我最?喜欢$/u.test(s);
+  const answers=new Set<string>();
+  for(const text of visibleWords(h)){
+    const fact=text&&statedFact(text);
+    if(!fact||fact.field!==detail)continue;
+    const {pet,owner,value}=fact;
+    const matches=pet?asked===owner||asked===pet[2]:
+      detail==="生日"?owner==="我"&&asked==="我":favourite(owner)&&favourite(asked);
+    if(matches)answers.add(value);
+  }
+  if(answers.size===1)return [...answers][0];
+}
+
 // Offline proposals. The simulation checks each one with the same menu and
 // receipts as an online player. These lines never enter the live instructions.
 export function livedExample(v:VoicePrompt,line:string){
@@ -75,12 +114,12 @@ export function livedExample(v:VoicePrompt,line:string){
   if(notes["也许有本事"]&&w.memory.weather.test(line))return make("你一说完，外头就变了……我到现在还会想这件事。");
   // A leading question isn't evidence. The offline examples must also
   // decline a nearby but unrelated memory (a pet's name isn't its birthday).
-  const question=/[？?]|几月|几号|哪天|什么时候|叫什么|叫啥|记得|来着/u.test(line);
+  const question=/[？?]|几月|几号|哪天|什么时候|(?:什么|哪种)颜色|叫什么|叫啥|记得|来着|[呢吗]$/u.test(line);
   const detail=question&&/生日|颜色/u.exec(line)?.[0];
   const unsure=()=>make(detail==="生日"?"唔……我想不起来。几月几号呀？":"这个我不太确定……你愿意告诉我吗？");
   if(detail){
-    const source=h.recall.find(e=>e.kind==="words"&&e.quote?.includes(detail));
-    return source?make("你那天说的那句……「"+source.quote+"」"):unsure();
+    const value=statedDetail(h,line,detail);
+    return value?make(value+"呀。"):unsure();
   }
   if(w.preference.test(line)&&h.taste)return make(h.taste==="草莓牛奶"?"诶，我也喜欢。尤其是冰过的。":h.taste+"？我记住了。");
   if(w.dislike.test(line))return make("啊，那我不照以前的给你挑啦。");
@@ -96,12 +135,16 @@ export function livedExample(v:VoicePrompt,line:string){
   if(name&&/怎么叫我|我叫(?:什么|啥)|怎么称呼我/u.test(line))return; // ordinary nickname answer
   const askName=/叫什么|叫啥|名字/u.test(line);
   if(askName&&question){
-    for(const e of h.recall){
-      if(e.kind!=="words")continue;
-      const pet=/小(狗|猫)叫([\p{Script=Han}]{1,6})[。！!]*$/u.exec(e.quote!);
-      if(pet&&line.includes(pet[1]!))return make(pet[2]+"呀。……我没叫错吧？");
+    const species=line.match(/[狗猫]/gu);
+    if(!species||new Set(species).size!==1)return unsure();
+    const names=new Set<string>();
+    for(const text of visibleWords(h)){
+      if(!text)continue;
+      const pet=/^(?:(?:只告诉你|记住啦?)[，,：:])?(?:我(?:家|的|(?:小时候|以前)?养过?的?)?)?(?:那|一)?只?小([狗猫])叫([\p{Script=Han}]{1,6})[。！!]*$/u.exec(text)
+        ??statedFact(text)?.pet;
+      if(pet&&pet[1]===species[0])names.add(pet[2]!);
     }
-    return unsure();
+    return names.size===1?make([...names][0]+"呀。……我没叫错吧？"):unsure();
   }
   for(const e of h.recall){
     if(e.kind==="reply"&&w.memory.reply.test(line))return make((e.first?"第一句啊……":"我那天说的是……")+"「"+e.quote+"」");

@@ -279,3 +279,47 @@ test("跨周、跨手动档，只提取有关的片段；初次动作、共同�
   assert.match(latest(later).reply!.text,/三月二日/);
   assert.deepEqual(latest(save(later)),latest(later));
 });
+
+test("离线回问按主体和属性取值，不把那头的生日或喜欢的颜色安到小狗身上",async t=>{
+  const {e,s}=load(t,"together");
+  await s.say(oneThing);
+  const week=await aWeekLater(e.snapshot());
+  const mine="只告诉你，我的生日是三月二日。",dog="只告诉你，我家小狗栗子的生日是八月九日。";
+  const askMe="你还记得我生日是哪天吗？",askDog="我家小狗栗子的生日是哪天？";
+  const cases=[
+    {fact:mine,yes:askMe,expected:"三月二日",no:[askDog,"我妹妹的生日呢？","它的生日是哪天？","我家小狗栗子的生日呢"]},
+    {fact:dog,yes:askDog,expected:"八月九日",no:[askMe,"我家小猫栗子的生日是哪天？","我家小狗花花的生日呢？"]},
+    {fact:"只告诉你，我最喜欢的颜色是蓝色。",yes:"你还记得我最喜欢的颜色吗？",expected:"蓝色",no:["我家小狗栗子的颜色是什么？"]},
+    {fact:"只告诉你，我家小狗栗子的颜色是棕色。",yes:"小狗栗子是什么颜色的？",expected:"棕色",no:["我最喜欢什么颜色？"]}
+  ];
+  for(const {fact,yes,no,expected} of cases){
+    const initial=town.restore(week),session=bindMioSession(initial,town);
+    try{await session.say(fact);}finally{session.close();}
+    assert(latest(initial).reaction?.remember);
+    const branch=save(initial),again=bindMioSession(branch,town);
+    try{
+      for(const line of no){
+        await again.say(line);
+        const reply=latest(branch).reply!.text;
+        assert.doesNotMatch(reply,/三月二日|八月九日|蓝色|棕色|你那天|你说过|你跟我说过/u,line);
+        assert.match(reply,/想不起来|不太?确定|没把握|问的是/u,line);
+      }
+      await again.say(yes);
+      assert(latest(branch).reply!.text.includes(expected),yes);
+    }finally{again.close();}
+  }
+  const both=town.restore(week),thread=bindMioSession(both,town);
+  try{
+    await thread.say(mine);await thread.say(dog);
+    await thread.say(askMe);
+    assert.match(latest(both).reply!.text,/三月二日/);
+    assert.doesNotMatch(latest(both).reply!.text,/八月九日/);
+    await thread.say(askDog);
+    assert.match(latest(both).reply!.text,/八月九日/);
+    assert.doesNotMatch(latest(both).reply!.text,/三月二日/);
+    await thread.say("那生日呢？");
+    assert.doesNotMatch(latest(both).reply!.text,/三月二日|八月九日/);
+    await thread.say("我跟你说过的那只小狗叫什么来着？");
+    assert.match(latest(both).reply!.text,/栗子/);
+  }finally{thread.close();}
+});
