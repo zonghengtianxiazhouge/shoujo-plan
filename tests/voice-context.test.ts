@@ -2,7 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { bindMioSession } from "../src/app/mio-session.ts";
-import { providerCompletion,providerPayload,providerPresets } from "../src/adapters/provider-api.ts";
+import { localCapacity,providerCompletion,providerPayload,providerPresets } from "../src/adapters/provider-api.ts";
+import type { HistoryRoute } from "../src/model/context-budget.ts";
 import { mioAuthorCard } from "../src/content/town/mio-narrative-text.ts";
 import { dialogueWindow,voiceWindowMs } from "../src/interaction/voice-window.ts";
 import { interactionView } from "../src/interaction/state.ts";
@@ -110,8 +111,9 @@ test("长聊不再只留末两句；超过一百轮整块保存，硬上限只�
   assert.equal(full.voiceFit?.retained,148);
   assert(full.history!.length<=200);
   const contents=full.history!.map(m=>JSON.parse(m.content));
-  assert.deepEqual([...contents[0].earlier.map((x:{input:string})=>x.input),
-    ...contents.filter(x=>x.input).map(x=>x.input)],rows.map(x=>x.input));
+  const messages=contents.flatMap(x=>[...(x.earlier??[]),x]);
+  assert.deepEqual(messages.filter(x=>x.input).map(x=>x.input),rows.map(x=>x.input));
+  assert.deepEqual(messages.filter(x=>x.say).map(x=>x.say),rows.map(x=>x.say));
   const limit=fitRequest({defaults,historyRoute:{
     capacity:{source:"metadata_missing",contextTokens:null,maxOutputTokens:null},transportLimitBytes:14_000,
     measure(system,prompt,history){return {bytes:Buffer.byteLength(system+prompt+JSON.stringify(history)),outputTokens:384};}
@@ -124,6 +126,60 @@ test("长聊不再只留末两句；超过一百轮整块保存，硬上限只�
   assert.equal(limit.prompt,full.prompt);
   assert.equal(rows.length,148);
   assert.throws(()=>fitRequest({defaults:{...mockSettings,inputBudget:512}},request),ContextInsufficient);
+});
+
+test("长聊跨页只改末页，原话、动作、主动开口和沉默按序保留；正式两型号仍受桌面字节上限约束",async t=>{
+  const {s,requests}=player();t.after(()=>s.close());
+  await s.say("我刚翻到一本旧相册。");
+  const r=requests[0]!,book=prompt(r),defaults={...mockSettings,inputBudget:64_000};
+  const rows=Array.from({length:240},(_,i)=>({
+    at:1796672015000+1000*i,input:i===96?null:"第"+i+"张 "+"铅笔印".repeat(80),
+    ...i===97?{silent:true,action:"我点了点头。"}:{say:"第"+i+"次回应 "+"灯塔".repeat(36)},
+    ...i===98?{heardAt:1796672015000,heardBefore:"先前说过的一句。"}:{},
+  }));
+  const input=(n:number)=>({task:"express" as const,data:{...r.data,
+    voiceBook:{...book,life:{...book.life!,exchanges:rows.slice(0,n)}}}});
+  // Unknown routes retain their original local budget.
+  assert.equal(fitRequest({defaults},input(100)).voiceFit!.cut,"context");
+  for(const model of ["gpt-6.2-sol","gpt-6.3-astra"]){
+    const config=providerPresets.openai;
+    const measure:HistoryRoute["measure"]=(system,prompt,history,output,prefix)=>{
+      const {body,outputTokens}=providerPayload(config,model,system,prompt,output,history,prefix);
+      return {bytes:Buffer.byteLength(JSON.stringify(body)),outputTokens};
+    };
+    const historyRoute={measure,capacity:localCapacity(config,model),transportLimitBytes:256*1024};
+    let previous:string[]=[];
+    for(const n of [98,99,100,101,102,103,104,105]){
+      const req=fitRequest({defaults,historyRoute},input(n));
+      assert.equal(req.voiceFit?.cut,null);assert.equal(req.voiceFit?.retained,n);
+      const {body}=providerPayload(config,model,req.system,req.prompt,req.settings.maxOutput,req.history,true);
+      const raw=JSON.stringify(body),messages=JSON.parse(raw).input;
+      assert.equal(prepare({id:"pages",baseURL:config.baseURL,protocol:config.protocol,apiKey:"",
+        operation:"completion",body:raw}).init.body,raw);
+      assert.equal(Buffer.byteLength(raw),req.voiceFit?.wireBytes);
+      const marked:string[]=messages.slice(1,-1).flatMap((v:{content:string|{text:string}[]})=>
+        Array.isArray(v.content)?[v.content[0]!.text]:[]);
+      assert.equal(marked.length,2);
+      if(previous.length)assert.ok(previous.includes(marked[0]!),"上一轮的历史断点仍在同一页");
+      previous=marked;
+      const history=req.history!.map(m=>JSON.parse(m.content));
+      const all=history.flatMap(m=>[...(m.earlier??[]),m]);
+      assert.deepEqual(all.filter(m=>Object.hasOwn(m,"input")).map(m=>m.input),rows.slice(0,n).map(r=>r.input));
+      assert.deepEqual(all.filter(m=>m.say).map(m=>m.say),rows.slice(0,n).flatMap(r=>"say" in r?[r.say]:[]));
+      assert.equal(all.filter(m=>(m.silent||m.silence)&&m.action==="我点了点头。").length,1);
+      if(n>98)assert.equal(all.filter(m=>m.heardBefore==="先前说过的一句。").length,1);
+      const prefix=history.slice(0,-2).map(x=>JSON.stringify(x));
+      const next=fitRequest({defaults,historyRoute},input(n+1));
+      assert.deepEqual(next.history!.slice(0,prefix.length).map(m=>m.content),prefix);
+    }
+    const small=fitRequest({defaults,historyRoute:{...historyRoute,transportLimitBytes:64*1024}},input(100));
+    assert.equal(small.voiceFit?.cut,"transport");
+    assert.ok(small.voiceFit!.wireBytes!<=64*1024);
+    const large=fitRequest({defaults,historyRoute},input(rows.length));
+    assert.equal(large.voiceFit?.cut,"transport");
+    assert.ok(large.voiceFit!.wireBytes!<=256*1024);
+    assert.equal(JSON.parse(large.history!.at(-2)!.content).input,rows.at(-1)!.input);
+  }
 });
 
 test("个人分句仍是唯一入口；撤回后不从近期对话、复述、旧引文或离线摘要捞回原句，不删除原档",async t=>{

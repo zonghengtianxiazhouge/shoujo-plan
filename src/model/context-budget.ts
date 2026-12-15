@@ -1,7 +1,7 @@
 import type { HistoryEncoding, HistoryMessage } from "./history-messages.ts";
 
 export type ModelCapacity = Readonly<{
-  source:"deepseek_models"|"openrouter_models"|"openai_published_gpt-6.2-sol";
+  source:"deepseek_models"|"openrouter_models"|"openai_published_gpt-6.2-sol"|"openai_published_gpt-6.3-astra";
   contextTokens:number;
   maxOutputTokens:number|null;
   maxInputTokens?:number;

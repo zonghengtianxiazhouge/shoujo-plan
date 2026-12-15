@@ -23,16 +23,20 @@ const experience={speaker:"那头自己的事",mio:"我自己的事",pair:"我�
 // request to the next. Never put the changing world or a count in the prefix.
 function exchangeHistory(rows:NonNullable<VoicePrompt["life"]>["exchanges"]){
   const history:HistoryMessage[]=[];
-  // Native text transports allow 100 pairs. Long evenings keep all the words:
-  // group the oldest rows, preserving their speakers, instead of truncating.
-  const pack=rows.length>100?Math.ceil((rows.length-100)/32)*32:0;
-  const earlier=pack?rows.slice(0,pack).map(row=>({
-    ...row,at:stamp(row.at),...row.heardAt?{heardAt:stamp(row.heardAt)}:{},
-  })):undefined;
-  for(let i=pack;i<rows.length;i++){
-    const r=rows[i]!;
+  // The native bridge accepts 100 pairs. Keep the first 64 intact. Further
+  // pages grow from the left in fixed groups, so appending a turn changes
+  // only the last, open page. Never reserialize the whole evening at #101.
+  // Each page ends with a real user/assistant pair; earlier keeps both
+  // speakers, timestamps, actions and intentional silences in order.
+  for(let from=0,page=0;from<rows.length;page++){
+    const size=page<64?1:page===99?rows.length:4*2**Math.floor((page-64)/6);
+    const i=Math.min(from+size,rows.length)-1,r=rows[i]!;
+    const earlier=i===from?undefined:rows.slice(from,i).map(row=>({
+      ...row,at:stamp(row.at),...row.heardAt?{heardAt:stamp(row.heardAt)}:{},
+    }));
+    from=i+1;
     history.push({role:"user",content:JSON.stringify({
-      ...i===pack&&earlier?{earlier}:{},...r.heardBefore?{heardBefore:r.heardBefore}:{},
+      ...earlier?{earlier}:{},...r.heardBefore?{heardBefore:r.heardBefore}:{},
       at:stamp(r.heardAt??r.at),input:r.input,
     })});
     if(r.say!==undefined||r.silent||r.action)history.push({role:"assistant",content:JSON.stringify({

@@ -167,9 +167,11 @@ export function localCapacity(config:ProviderConnection,model:string):ModelCapac
   const url=endpoint(config,"models");
   // The provider does not report these fields in /models. Only use the public
   // specification for its exact official Responses model, never for relays.
-  // https://developers.openai.com/api/docs/models/gpt-6.2-sol (2026-12-05)
-  if(config.protocol==="responses" && url.origin==="https://api.openai.com" && url.pathname==="/v1/models" && model==="gpt-6.2-sol")
-    return {source:"openai_published_gpt-6.2-sol",contextTokens:1_050_000,maxInputTokens:922_000,maxOutputTokens:128_000};
+  // https://developers.openai.com/api/docs/models/gpt-6.2-sol (2026-12-15)
+  // https://developers.openai.com/api/docs/models/gpt-6.3-astra (2026-12-15)
+  if(config.protocol==="responses" && url.origin==="https://api.openai.com" && url.pathname==="/v1/models" &&
+      (model==="gpt-6.2-sol"||model==="gpt-6.3-astra"))
+    return {source:`openai_published_${model}`,contextTokens:1_050_000,maxInputTokens:922_000,maxOutputTokens:128_000};
   return {source:"metadata_missing",contextTokens:null,maxOutputTokens:null};
 }
 export async function providerCapacity(config:ProviderConnection,model:string,key:ModelCredential,signal?:AbortSignal,

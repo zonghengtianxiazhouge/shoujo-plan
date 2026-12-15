@@ -17,6 +17,7 @@ import { beforeIdle, firstVersionHistory, latest, voiceFixture, sightQuestion } 
 import { attempts, voiceView } from "../src/interaction/voice-book.ts";
 import { journeyFromScratch } from "./voice-journey.mjs";
 import { chapterJourney, settle } from "./voice-chapter-journey.mjs";
+import { desktopRoute, longWindow } from "./voice-window-probe.mjs";
 import { hearOnly, mixedVoices, recallTrials } from "./voice-recall-trials.mjs";
 import { decisionTrials } from "./voice-hearing-trials.mjs";
 import { aWeekLater, lifeSamples, oneThing } from "../tests/fixtures/voice-life.ts";
@@ -205,13 +206,14 @@ assert.ok(selection.length<=1,"Choose one listener");
 const listener=listeners[selection[0]],assisted=!!listener;
 const allowance=chapters?4:1.5;
 let available=allowance;
-function reserve(body){
+function reserve(body,call){
   const compact=body.model==="gpt-6-luna";
   const rate=compact ? .05 : body.model==="gpt-6.1-terra" ? .5 : body.model===models[0].model ? 1 : 4;
   const bytes=Buffer.byteLength(JSON.stringify(body))+1024;
   const ceiling=(bytes*5+body.max_output_tokens*10)*rate/1e6;
   assert.ok(ceiling<available,"Live comparison reached this run's spending guard");
   available-=ceiling;
+  call.ceilingUSD=ceiling; // Keep an upper bound even if the connection dies before usage arrives.
   return call=>{
     const {input,output,cached,writes,longWrites}=call.usage;
     assert.ok([input,output,cached,writes,longWrites].every(n=>Number.isSafeInteger(n)&&n>=0));
@@ -262,7 +264,7 @@ async function send(r,route,key,call){
     return res;
   };
   try{
-    settle=reserve(body);
+    settle=reserve(body,call);
     const result=await providerCompletion(config,route.model,
       key,r.system,r.prompt,r.settings.maxOutput,r.signal,transport,r.history,undefined,format);
     call.raw=result.text;
@@ -285,6 +287,7 @@ async function trial(frozen,[id,scene,words,tag,group="conversation",advance],ro
     calls.push(call);
     try{return await send(r,assisted&&r.task==="understand"?listener:route,key,call);}catch(err){transportFailure=err.message;throw err;}
   }};
+  if(chapters&&scene==="long-window"&&key)port.historyRoute=desktopRoute(route);
   if((!chapters||initiative)&&(!voice||key))s.ordinary(port);
   try{
     const start=performance.now();
@@ -348,7 +351,7 @@ const suite=life?lifeCases:conversation?conversationCases:quiet?quietCases:voice
 const choice=sequential?1:0;
 if(decisions)assert.ok((!only.length||only.length===1&&only[0]==="transfer")&&(!paid||assisted)&&!process.argv.includes("--sol")&&!process.argv.includes("--astra"));
 else if(recall)assert.ok(!only.length||only.length===1&&["transfer","fresh"].includes(only[0]));
-else if(chapters)assert.ok(only.length===1&&["pilot","week","long","mixed","quiet","names","nickname"].includes(only[0]),"Choose one chapter fixture");
+else if(chapters)assert.ok(only.length===1&&["pilot","week","long","mixed","quiet","names","nickname","long-window"].includes(only[0]),"Choose one chapter fixture");
 else assert.ok(only.every(id=>suite.some(c=>c[choice]===id)),"Unknown encounter");
 assert.ok(process.argv.slice(2).every(arg=>!arg.startsWith("--")||["--live","--sol","--astra","--aftertalk","--appointments","--voice","--voice-conversation","--voice-story","--introduce","--voice-life","--voice-journey","--voice-chapters","--voice-recall","--voice-decisions",...Object.keys(listeners)].includes(arg)));
 assert.ok(!introduce||story);
@@ -481,7 +484,8 @@ if(decisions){
   },only[0]);
   console.log("Exact memory set:",matched,count);
 }else if(chapters)for(const route of paid?selected:[offline]){
-  if(only[0]==="mixed")await mixedVoices(play,route);
+  if(only[0]==="long-window")await longWindow(play,route);
+  else if(only[0]==="mixed")await mixedVoices(play,route);
   else await chapterJourney(play,route,only[0],(e,page,id)=>finishDay(e,page,id,route));
 }
 else if(journey)for(const route of paid?selected:[offline])await journeyFromScratch(play,route);

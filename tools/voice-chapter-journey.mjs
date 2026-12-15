@@ -22,7 +22,8 @@ export async function settle(e,owner,port,words,onlyHearing=false){
   const runner=new InteractionRunner(e,town.options,{
     defaults:{...port?flashSettings:mockSettings,timeoutMs:45000},
     tasks:{express:{inputBudget:64000},understand:{inputBudget:48000,maxOutput:1536}},
-    voiceReviewBudget:{inputBudget:64000,maxOutput:1536},voiceAssociations:port?.voiceAssociations
+    voiceReviewBudget:{inputBudget:64000,maxOutput:1536},voiceAssociations:port?.voiceAssociations,
+    ...port?.historyRoute?{historyRoute:port.historyRoute}:{}
   },port?{deepseek:port}:{mock:townInteractionMock},1,{contact:false,accepts:j=>j.owner===owner&&(!onlyHearing||j.task==="understand")});
   try{
     if(words!==undefined)command(e,BEGIN,{id:owner,actor:"lead",input:words,choice:null});
