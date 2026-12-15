@@ -12,21 +12,21 @@ varying vec4 clothZones;
 varying vec4 garmentState;
 `;
 const vertex=`
-  clothRest=position;
+  clothRest=_mio_rest;
   clothZones=vec4(float(_mio_panel==1. || _mio_panel==2.),
     float(_mio_panel==3.),float(_mio_panel==4.),float(_mio_panel==5.));
   float sleeve=float(_mio_panel==2.);
-  float side=step(.00335,position.x);
+  float side=step(.00335,clothRest.x);
   float elbow=mix(bend.y,bend.x,side);
   // Distance along the sleeve from the crook of the elbow.
-  vec2 along=vec2(abs(position.x-.00335)-.219,.943-position.y);
+  vec2 along=vec2(abs(clothRest.x-.00335)-.219,.943-clothRest.y);
   float arc=dot(along,vec2(.54,.842));
   float joint=1.-smoothstep(.017,.097,abs(arc));
   float gather=smoothstep(.10,.155,arc)*(1.-smoothstep(.158,.193,arc));
-  float inside=smoothstep(-.026,.027,position.z);
+  float inside=smoothstep(-.026,.027,clothRest.z);
   float fold=sleeve*elbow*(joint*(.18+.82*inside)+gather*.58);
   vec3 outer=inverseTransformDirection(transformedNormal,modelViewMatrix);
-  transformed+=outer*.00185*fold*sin(arc*264.+position.z*47.);
+  transformed+=outer*.00185*fold*sin(arc*264.+clothRest.z*47.);
   float press=0.;
   if(sleeve>.5 && desk.x>.5){
     float lip=mix(.349,.3506+.1405*transformed.x,desk.z);
@@ -97,12 +97,14 @@ export class Tailoring {
       const angle=Math.min(1,Math.max(0,(this.lower.dot(this.upper)+.90)/1.48));
       this.bend.value.setComponent(i,angle*angle*(3-2*angle));
     }
+    return desk;
   }
 
   paint(shader:Shader){
     shader.uniforms.desk=this.desk;
     shader.uniforms.bend=this.bend;
     shader.vertexShader=`attribute float _mio_panel;
+      attribute vec3 _mio_rest;
       uniform vec3 desk;
       uniform vec2 bend;
       `+vary+shader.vertexShader.replace("#include <project_vertex>",vertex+"\n#include <project_vertex>");

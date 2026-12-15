@@ -1,3 +1,4 @@
+import { breeze } from "./wind.ts";
 import { Quaternion, Vector3, type Object3D } from "three";
 import type { Posture } from "./catalog.ts";
 
@@ -164,7 +165,7 @@ export class Drape {
     this.chest.getWorldQuaternion(this.body);
     this.head.getWorldQuaternion(this.scalp);
     this.up.set(0,1,0).applyQuaternion(this.body);
-    const sin=Math.sin,pos=this.root.position;
+    const pos=this.root.position;
     // Quadratic air resistance: the free back curtain streams behind a
     // running character. Measure real stage displacement, not virtual time.
     if(!this.following){this.origin.copy(pos);this.flow.setScalar(0);this.following=true;}
@@ -173,8 +174,7 @@ export class Drape {
       this.flow.multiplyScalar(-this.flow.length());
       this.origin.copy(pos);
     }
-    const gust=.57+.46*sin(time*1.19+pos.x*.37)+.24*sin(time*2.43)+.09*sin(time*5.18);
-    this.wind.set(gust,0,.36*sin(time*.83+pos.z*.39)-.29).multiplyScalar(air);
+    breeze(this.wind,time,pos,air);
     for(const {joints,points} of this.sleeves)
       joints.forEach((j,i)=>j.getWorldPosition(points[i]!));
 

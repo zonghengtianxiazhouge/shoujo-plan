@@ -4,6 +4,7 @@ export const skyUniforms = () => ({
   zenith:{value:new Color()}, horizon:{value:new Color()}, sunPos:{value:new Vector3()},
   night:{value:0}, wet:{value:0}, clock:{value:0},
   folds:{value:new Vector3()},
+  gust:{value:new Vector3()}, drift:{value:new Vector3()},
 });
 type Sky = ReturnType<typeof skyUniforms>;
 const header = `

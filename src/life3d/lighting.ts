@@ -6,6 +6,7 @@ import { projection, rainGlass, skyDome, skyUniforms } from "./sky.ts";
 import type { Location, Vec3 } from "./catalog.ts";
 import { finishSurface } from "./surface.ts";
 import { Pressure } from "./pressure.ts";
+import { breeze, outdoorAir } from "./wind.ts";
 import { Tailoring } from "./tailoring.ts";
 
 type Key = [hour:number, top:number, bottom:number, sun:number, sky:number, dark:number];
@@ -22,7 +23,7 @@ const keys:Key[] = [
   [20,...night.slice(1)] as Key,[24,...night.slice(1)] as Key,
 ];
 
-function fallingRain(clock:{value:number}) {
+function fallingRain({clock,gust}:ReturnType<typeof skyUniforms>) {
   const positions:number[]=[];
   const random=(i:number,k:number)=>((i*k)%1);
   for(let i=0;i<2400;i++){
@@ -32,12 +33,12 @@ function fallingRain(clock:{value:number}) {
   }
   const g=new BufferGeometry().setAttribute("position",new Float32BufferAttribute(positions,3));
   const lines=new LineSegments(g,new ShaderMaterial({
-    uniforms:{clock}, transparent:true,depthWrite:false,
-    vertexShader:`uniform float clock;varying float alpha;
+    uniforms:{clock,gust}, transparent:true,depthWrite:false,
+    vertexShader:`uniform float clock;uniform vec3 gust;varying float alpha;
       void main(){
         vec3 p=position;float end=float(gl_VertexID%2);
         p.y=mod(p.y-7.6*clock,6.)+end*.134;
-        p.x+=.11*p.y;
+        p.xz+=(3.-p.y)*.125*gust.xz;
         vec4 mv=modelViewMatrix*vec4(p,1.);
         alpha=(1.-.72*end)*smoothstep(.63,1.15,-mv.z);
         gl_Position=projectionMatrix*mv;
@@ -53,7 +54,7 @@ export class LightRig {
   readonly pressure=new Pressure();
   private u=skyUniforms();
   private sky=skyDome(this.u);
-  private rain=fallingRain(this.u.clock);
+  private rain=fallingRain(this.u);
   private hemi=new HemisphereLight();
   private sun=new DirectionalLight();
   private lamps=[new PointLight(0xffcb8a,0,6), new PointLight(0xffdfb4,0,6)];
@@ -130,6 +131,10 @@ export class LightRig {
     root.traverse(o=>{
       if(!(o instanceof Mesh))return;
       const tailored=person && o.geometry.hasAttribute("_mio_panel");
+      // Keep weave coordinates attached to the original knit as its
+      // geometry moves. The shadow pass uses the deformed position.
+      if(tailored&&!o.geometry.hasAttribute("_mio_rest"))
+        o.geometry.setAttribute("_mio_rest",o.geometry.getAttribute("position").clone());
       const page=person && /^prop_(notes|sketch)/.test(o.name);
       const wrap=(m:MeshStandardMaterial)=>convert(m,m.name || o.name,tailored,page);
       o.material=Array.isArray(o.material)?o.material.map(wrap):wrap(o.material);
@@ -190,7 +195,12 @@ export class LightRig {
       this.lamps[0]!.intensity=6.8;
     }
   }
-  tick(seconds:number, point:Vector3){
+  tick(seconds:number, point:Vector3, air=outdoorAir){
+    // Sample around the actor, not the camera. Heavy hanging fabric responds
+    // a little later; use the same field at an earlier instant so seeking
+    // or pausing does not depend on a previous frame.
+    breeze(this.u.gust.value,seconds,point,air).divideScalar(outdoorAir);
+    breeze(this.u.drift.value,seconds-.32,point,air).divideScalar(outdoorAir);
     if(this.streetlights?.length){
       let first:Vec3|undefined,second:Vec3|undefined,d1=Infinity,d2=Infinity;
       for(const p of this.streetlights){
