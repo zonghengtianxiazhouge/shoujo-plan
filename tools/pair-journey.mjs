@@ -14,9 +14,10 @@ import { readManualSave,writeManualSave } from "../src/storage/schemas.ts";
 import { MINUTE } from "../src/life/types.ts";
 import { playerRuntime } from "../src/player/runtime.ts";
 
-const live=process.argv[2]==="--live",base=new URL("../dist/",import.meta.url);
+const continuation=process.argv[2]==="--continue-02";
+const live=process.argv[2]==="--live"||continuation,base=new URL("../dist/",import.meta.url);
 const replay=process.argv[2]==="--replay",decline=replay&&process.argv[3]==="--decline";
-const output=new URL(live?"pair-first/":replay?decline?"pair-decline/":"pair-replay/":"pair-dry/",base);
+const output=new URL(continuation?"pair-next-day/":live?"pair-first/":replay?decline?"pair-decline/":"pair-replay/":"pair-dry/",base);
 const fixed=replay?JSON.parse(readFileSync(new URL("pair-first/calls.json",base),"utf8")):[];
 let read=0;
 const playback=async r=>{
@@ -39,6 +40,9 @@ const playback=async r=>{
 mkdirSync(output,{recursive:true});
 const ledger=new URL("calls.json",output);
 const budget=30;
+const previous=continuation?JSON.parse(readFileSync(new URL("pair-first/calls.json",base),"utf8")):[];
+if(continuation)assert.ok(previous.length===16&&previous.every(c=>c.status==="completed"&&c.model==="gpt-6.3-astra"&&Number.isFinite(c.estimate)));
+const spent=previous.reduce((n,c)=>n+(c.estimate??c.reserved),0);
 const calls=existsSync(ledger)?JSON.parse(readFileSync(ledger,"utf8")):[];
 if(live&&calls.length)throw Error("Existing live ledger: this batch is not re-runnable.");
 const write=(file,body)=>writeFileSync(new URL(file,output),typeof body==="string"?body:JSON.stringify(body,null,2));
@@ -50,7 +54,7 @@ if(live){
   if(!key)throw Error("Missing project connection");
 }
 const model="gpt-6.3-astra",config={...providerPresets.openai,effort:"low"};
-const risk=()=>calls.reduce((n,c)=>n+(c.estimate??c.reserved),0);
+const risk=()=>calls.reduce((n,c)=>n+(c.estimate??c.reserved),spent);
 const submit=async r=>{
   if(failure)throw Error("Stopped after failed request");
   assert.ok(r.task==="express"||r.task==="daily");
@@ -62,7 +66,7 @@ const submit=async r=>{
   // Same conservative per-million ceiling as lived-stories-api; allow full
   // 12 h cache write rates and full output even if usage is never returned.
   const reserved=(bytes*20+body.max_output_tokens*40)/1e6;
-  if(risk()+reserved>budget||calls.length>=30){failure="budget";throw Error(failure);}
+  if(risk()+reserved>budget||previous.length+calls.length>=30){failure="budget";throw Error(failure);}
   const c={task:r.data.pair?"pair":r.task,at:stamp(e.nowMs),reserved};
   calls.push(c);
   write("calls.json",calls);
@@ -92,9 +96,14 @@ const submit=async r=>{
   finally{write("calls.json",calls);console.log(calls.length,c.at,c.task,c.http,c.code??c.status,risk().toFixed(6));}
 };
 const town=officialTown();
-const fresh=playerRuntime(new Date(),()=>0,undefined,false,true);
-let e=town.restore(readManualSave(fresh.save()));
-assert.equal(stamp(e.nowMs),"2026-12-06 18:00");
+const source=continuation?readFileSync(new URL("pair-replay/02.save.json",base),"utf8"):
+  playerRuntime(new Date(),()=>0,undefined,false,true).save();
+let e=town.restore(readManualSave(source));
+assert.equal(stamp(e.nowMs),continuation?"2026-12-07 19:00":"2026-12-06 18:00");
+if(continuation){
+  assert.ok(e.paused&&!Object.values(interactionView(e).turns).some(x=>x.input));
+  assert.deepEqual(records(e).map(x=>x.thought.mind),previous.filter(c=>c.task==="pair").map(c=>JSON.parse(c.raw).mind));
+}
 let session;
 function connect(){
   session=bindMioSession(e,town);
@@ -116,7 +125,7 @@ function save(file){
   return town.restore(readManualSave(wire));
 }
 connect();
-for(const [minutes,file] of [[60,"01"],[1440,"02"]]){
+for(const [minutes,file] of continuation?[[1440,"07"]]:[[60,"01"],[1440,"02"]]){
   await session.advance(minutes*MINUTE);
   session.close();
   e=save(file);
@@ -128,6 +137,7 @@ for(const [minutes,file] of [[60,"01"],[1440,"02"]]){
     failed:Object.values(state.jobs).filter(x=>x.status==="failed"),risk:risk()});
   console.log(file,view.map(x=>x.text),rows.map(x=>[x.actor,x.thought?.choice,x.error]));
   if(failure){console.log("stopped",failure);process.exitCode=1;break;}
+  if(continuation)assert.equal(stamp(e.nowMs),"2026-12-08 19:00");
   if(file==="01")connect();
 }
 if(replay){
