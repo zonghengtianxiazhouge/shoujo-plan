@@ -1,0 +1,63 @@
+{
+  "format": {
+    "type": "json_schema",
+    "name": "voice_hearing_v1",
+    "strict": true,
+    "schema": {
+      "type": "object",
+      "properties": {
+        "association": {
+          "type":"object",
+          "properties": {
+            "who":{"type":"string","enum":["speaker","pair","mio","other","unclear"]},
+            "topic":{"type":"string","enum":["ordinary","voice","sight","privacy","identity","weather","visit","play","taste"]},
+            "askingBack":{"type":"boolean"},
+            "recall":{"type":"array","items":{"type":"string"},"maxItems":2},
+            "signals":{
+              "type":"array","maxItems":6,
+              "items":{
+                "type":"object",
+                "properties":{
+                  "kind":{"type":"string","enum":["name","call","dropCall","retractName","quiet","resume","like","unlike","care","press","askToLook","claimSight","inviteTest","repeatTest","play","next","sign","changeSign","draw","stop","cancel","divine","denyDivine","starts","stops","bright","retractSky"]},
+                  "quote":{"type":"string"},
+                  "value":{"type":["string","null"]}
+                },
+                "required":["kind","quote","value"],"additionalProperties":false
+              }
+            }
+          },
+          "required":["who","topic","askingBack","recall","signals"], "additionalProperties":false
+        },
+        "items": {
+          "type": "array", "maxItems": 6,
+          "items": {
+            "type": "object",
+            "properties": {
+              "kind": {"type":"string","enum":["chat","greeting","share","ask","care","comfort","praise","criticize","request","suggest","inform","promise","arrange"]},
+              "quote": {"type":"string"}
+            },
+            "required": ["kind","quote"], "additionalProperties": false
+          }
+        },
+        "scope": {
+          "anyOf": [
+            {"type":"string","enum":["personal","specificEpisode","outside"]},
+            {
+              "type":"object",
+              "properties": {
+                "personal":{"type":"array","items":{"type":"string"},"maxItems":6},
+                "specificEpisode":{"type":"array","items":{"type":"string"},"maxItems":6},
+                "outside":{"type":"array","items":{"type":"string"},"maxItems":6}
+              },
+              "required":["personal","specificEpisode","outside"], "additionalProperties":false
+            }
+          ]
+        },
+        "about": {"type":"null"},
+        "idea": {"type":"null"}
+      },
+      "required": ["association","items","scope","about","idea"],
+      "additionalProperties": false
+    }
+  }
+}

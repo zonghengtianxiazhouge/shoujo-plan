@@ -4,9 +4,11 @@ import type { Fact } from "../life/types.ts";
 import { storyView } from "../story/runtime.ts";
 import type { Evidence } from "../model/language.ts";
 import { confideTopic, legacyChatTopic } from "./relationship.ts";
-import type { Frame, InteractionOptions, InteractionState, Memory } from "./types.ts";
+import type { Frame, InteractionOptions, InteractionState, Memory, Turn } from "./types.ts";
 import { heardDialogue as heard } from "./recent-dialogue.ts";
 import { protectedObservation } from "./private-dialogue.ts";
+import { sharedMemory } from "./voice-memory.ts";
+import { personalBook } from "./voice-personal.ts";
 
 export const speakerConfideTopic = "有件心事，想找人听一听";
 export function conversationTopic(topic: string) {
@@ -19,7 +21,7 @@ export function speakerProfile(config: InteractionOptions, frozen: readonly stri
   // This exact slot is authored by the engine, not by a player or a model.
   const [trust, seeking] = lines[8]!.split("；");
   const neutral: Record<string,string> = {
-    "对神明的话有些戒备，还不太相信承诺":heardBefore ? "对这道声音有些戒备，还不太相信承诺" : "面对陌生来话，还不太相信承诺",
+    "对神明的话有些戒备，还不太相信承诺":heardBefore ? "对这道声音有些戒备，还不太相信承诺" : "面对陌生的声音，还不太相信承诺",
     "对神明有所了解，仍会自己判断":heardBefore ? "对这道声音有所了解，仍会自己判断" : "愿意听对方说，仍会自己判断",
     "通常相信神明的承诺，愿意考虑建议，也能说不同意":"通常相信承诺，愿意考虑建议，也能说不同意",
     "愿意和神明谈心，也能说不同意":"愿意谈心，也能说不同意",
@@ -61,8 +63,18 @@ function observedAwake(engine: SimulationEngine | undefined, actor: string) {
 }
 
 export function speakerFrame(s: InteractionState, config: InteractionOptions, frame: Frame, actor: string, at: number,
-  engine?: SimulationEngine, completeEvidence = false) {
-  const turns = Object.values(s.turns).filter(t=>t.actor===actor && t.at<=at);
+  engine?: SimulationEngine, completeEvidence = false, current?:string, dialogueInWindow=false) {
+  const turns:Turn[]=[];
+  for(const t of Object.values(s.turns)){
+    if(t.id===current)break;
+    if(t.actor===actor&&t.at<=at)turns.push(t);
+  }
+  // A question about an event may use the old evidence or two-pair path.
+  // Neither is a back door to withdrawn speech or a day already reviewed.
+  const book=config.voiceBook;
+  const personal=book?.actor===actor&&turns.length&&(!dialogueInWindow||frame.recent.length)?
+    personalBook(s,book,turns,at,sharedMemory(book,turns,at)):undefined;
+  const privateLine=(id:string)=>personal&&(personal.hidden.has(id)||personal.reviewed(id));
   const memories = new Map(s.memories[actor]!.map(m=>[m.ref,m]));
   const labels = config.actorClaimView!, witnessed = observedAwake(engine,actor);
   let underlying: ReturnType<typeof storyView> | undefined, own:ReturnType<typeof storyView>["observations"]|undefined;
@@ -74,6 +86,9 @@ export function speakerFrame(s: InteractionState, config: InteractionOptions, fr
   }
   function source(m: Memory): string {
     if (m.at > at || hidden(m)) return "";
+    // The voice window already supplies heard exchanges, and older fragments
+    // have their own topic/correction rules. Diary anchors cannot bypass them.
+    if((m.source==="heard"||m.source==="reply")&&(dialogueInWindow||privateLine(m.original)))return "";
     if (m.source === "heard") {
       const t = s.turns[m.original];
       const quote = t?.actor === actor ? heard(t,at) : "";
@@ -119,12 +134,12 @@ export function speakerFrame(s: InteractionState, config: InteractionOptions, fr
   const recent = completeEvidence ? [] : frame.recent.flatMap(pair=>{
     const matches = turns.filter(t=>t.reply && !t.reply.perspective && t.reply.at<=at &&
       pair.player===(t.input??"").slice(0,90) && pair.reply===t.reply.text.slice(0,100));
-    if (!matches.length) return [];
+    if (!matches.length||matches.some(t=>privateLine(t.id))) return [];
     // An old frame does not identify the turn. If identical older snippets had
     // different scopes, retain the character's line without guessing the quote.
     const quotations = new Set(matches.map(t=>heard(t,at).slice(0,90)));
     return [{player:quotations.size===1 ? [...quotations][0]! : "",reply:pair.reply}];
   });
-  return {profile:speakerProfile(config,frame.profile,turns.some(t=>t.receipt && t.receipt.at<=at)),
+  return {profile:speakerProfile(config,frame.profile,turns.some(t=>heard(t,at))),
     evidence:frame.evidence.flatMap(item),recent};
 }

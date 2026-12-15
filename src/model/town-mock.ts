@@ -1,4 +1,5 @@
 import { townDiary } from "../content/town/diary.ts";
+import { voiceExample } from "./voice-example.ts";
 import { localSceneHearing, localSceneVoice } from "./town-scene-mock.ts";
 import { interactionMock } from "./interaction-mock.ts";
 import type { Evidence, ModelInput } from "./language.ts";
@@ -37,6 +38,10 @@ export const townInteractionMock:TaskPort = { async respond(request) {
   if(task==="daily") return localPage(data,true);
   const episode=task==="understand"?localSceneHearing(data):task==="express"?localSceneVoice(data):undefined;
   if(episode)return episode;
+  if(task==="express"&&data.voiceBook){
+    const result=voiceExample(data);
+    if(result)return result;
+  }
   if(task==="express" && data.unconfirmedPast!==true && data.outside!==true){
     const input=typeof data.input==="string"?data.input:"";
     const profile=data.profile as string[];

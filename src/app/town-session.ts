@@ -1,3 +1,4 @@
+import { townVoiceBook } from "../content/town/voice-book.ts";
 import type { EngineSnapshot } from "../core/world.ts";
 import { createDivineInteraction } from "../adapters/divine-p4-session.ts";
 import { STATE } from "../divine/protocol.ts";
@@ -82,6 +83,7 @@ export function officialTown({languageRevision,rSeriesPersona=false,rSeriesAppra
   // The expression comparison also supplies a revision to its control arm,
   // which has no language rules. Keep both on their original observation pool.
   const languageTrial=languageRevision!==undefined||options.languageRules!==undefined;
+  if(!options.rSeriesContext&&!languageTrial)options.voiceBook=townVoiceBook;
   const storyEdition=options.rSeriesContext?undefined:languageTrial?1:2;
   if (rSeriesPersona) options.personaDossiers=townDossiers;
   if(rSeriesPersonaGrowth)options.personaGrowth=townPersonaGrowth;

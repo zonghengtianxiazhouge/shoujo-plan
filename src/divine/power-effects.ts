@@ -1,7 +1,7 @@
 import { integer, sameJson, type Json } from "../core/json.ts";
 import type { EngineSnapshot } from "../core/world.ts";
 import type { SimulationContext } from "../core/registry.ts";
-import { location } from "../life/places.ts";
+import { location, weatherAt } from "../life/places.ts";
 import { lifeActor, lifeEnvironment } from "../life/runtime.ts";
 import type { Environment, LifeConfig } from "../life/types.ts";
 import { row } from "../story/schema.ts";
@@ -23,6 +23,7 @@ export function applyWeatherOverride(life: LifeConfig, ctx: SimulationContext, p
   if (here === null) throw new Error("澪正在路上，暂时不能确定施加天象的地点。");
   if (here !== place) throw new Error("澪的位置已改变，请在她当前所在的地点使用天象。");
   const env = lifeEnvironment(ctx);
+  const before=weatherAt(life,env,place);
   // Natural events continue to update env.weather even while an intervention masks them.
   if (selection === "release") {
     if (!env.weatherOverrides || !Object.hasOwn(env.weatherOverrides, place))
@@ -33,7 +34,12 @@ export function applyWeatherOverride(life: LifeConfig, ctx: SimulationContext, p
     (env.weatherOverrides ??= {})[place] = selection;
   }
   ctx.setAttribute("life.environment", env);
-  return { place, selection };
+  const after=weatherAt(life,env,place);
+  // What an awake witness could perceive. A command that leaves the effective
+  // weather unchanged (including release into natural rain) gives no such cue.
+  const sky=before===after?undefined:after==="rain"?"starts":before==="rain"?"stops":
+    after==="clear"?"bright":undefined;
+  return { place, selection, sky };
 }
 
 /** The natural layer is not reconstructed: the existing weather scheduler remains authoritative. */

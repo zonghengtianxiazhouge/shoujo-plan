@@ -11,16 +11,16 @@ export type HistoryRoute = Readonly<{
   capacity:ModelCapacity;
   encoding?:HistoryEncoding;
   transportLimitBytes:number|null;
-  measure(system:string,prompt:string,history:readonly HistoryMessage[],configuredOutput:number):
+  measure(system:string,prompt:string,history:readonly HistoryMessage[],configuredOutput:number,voicePrefix?:boolean):
     {bytes:number;outputTokens:number};
 }>;
 
 // The program estimates input conservatively in UTF-8 units. The reported
 // window is in tokens: keep both a framing margin and the real wire output cap.
 export function routeLimits(route:HistoryRoute,configuredInput:number,system:string,prompt:string,
-  history:readonly HistoryMessage[],configuredOutput:number) {
+  history:readonly HistoryMessage[],configuredOutput:number,voicePrefix=false) {
   const {capacity,transportLimitBytes}=route;
-  const {bytes,outputTokens}=route.measure(system,prompt,history,configuredOutput);
+  const {bytes,outputTokens}=route.measure(system,prompt,history,configuredOutput,voicePrefix);
   const margin=capacity.contextTokens===null?null:Math.max(256,Math.ceil(capacity.contextTokens*.02));
   const exceedsOutput=capacity.maxOutputTokens!==null && outputTokens>capacity.maxOutputTokens;
   const maximum="maxInputTokens" in capacity ? capacity.maxInputTokens : undefined;

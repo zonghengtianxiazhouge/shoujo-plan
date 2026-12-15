@@ -6,6 +6,7 @@ import { row } from "../story/schema.ts";
 import { voice } from "./language.ts";
 import type { ModelInput, Voice } from "./language.ts";
 import { knowingLine } from "./knowledge-boundary.ts";
+import { parseReaction, type VoicePrompt } from "../interaction/voice-book.ts";
 
 export const refusedOffer = "我决定不接受这次安排。";
 export const refusedRelay = "我现在不愿转述，消息未送出。";
@@ -75,6 +76,16 @@ export function decodeTurnExpression(input: ModelInput, text:string, allowed:rea
     if(Object.hasOwn(raw,"say")&&typeof takeIdea!=="boolean"||takeIdea===true&&!Object.hasOwn(raw,"say"))
       throw Error("事件对白缺少一致的意愿");
     return {...deliveredVoice(input,raw,allowed,note),takeIdea:takeIdea===true};
+  }
+  const menu=(input.data.voiceBook as VoicePrompt|undefined)?.menu;
+  if(menu){
+    const {reaction,...body}=row(modelJson(text),"say refs decline unknown silence reaction","自主表达");
+    const extra=reaction===undefined?{}:{reaction:parseReaction(reaction,menu,body.say)};
+    if(Object.hasOwn(body,"silence")){
+      if(row(body,"silence","不开口").silence!==true)throw Error("不能同时开口与沉默");
+      return {silence:true as const,...extra};
+    }
+    return {...deliveredVoice(input,body,allowed,note),...extra};
   }
   if ((input.data.r2Context !== 1 && input.data.r2Context !== 2 && input.data.withheldTopic!==true) || input.data.mayKeepSilent !== true)
     return decodeExpression(input,text,allowed,note);

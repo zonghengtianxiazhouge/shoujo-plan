@@ -108,6 +108,15 @@ function correction(story:StoryState,rows:Experience[],state:InteractionState,t:
   const previous=proposedTime(story,key??"again",source,prior,prior.reply.at);
   if(previous&&"issue" in previous&&!("different" in previous))return {source,key:key??"again"};
 }
+function talkingBetweenUs(t:Turn){
+  const a=t.receipt?.association;
+  if(!a)return false;
+  // A selected town reference, explicit pointer or action is handled first.
+  // Don't silently replace an empty selection in general conversation with
+  // an unrelated page from her calendar on the basis of one shared noun.
+  return a.who==="speaker"||a.who==="pair"||a.who==="other"||
+    t.receipt?.scope==="personal"&&!a.askingBack;
+}
 function subjects(read:AttributeReader,state:InteractionState,t:Turn){
   const result=new Map<string,Experience>();
   if(!t.input||t.actor!=="lead"||t.choice||!linkedStories(read))return result;
@@ -271,6 +280,7 @@ export const townScenes:NonNullable<InteractionOptions["scenes"]>={
       if(!match||subject&&subject.fact.id!==match.fact.id||!corrected&&!supportsIdea(idea.key,idea.quote,t.input))return;
       return {fact:match.fact.id,idea:idea.key};
     }
+    if(!t.pointedAt&&!subject&&talkingBetweenUs(t))return;
     const rows=lived(ctx.getAttribute,t.at);
     const corrected=correction(ctx.getAttribute(STORY) as StoryState,rows,state,t);
     const prior=previousTurn(state,t);
@@ -293,6 +303,7 @@ export const townScenes:NonNullable<InteractionOptions["scenes"]>={
   },
   view(read,t,at,evidence,recent,history){
     const link=t.receipt?.scene;
+    if(!t.pointedAt&&!link&&talkingBetweenUs(t))return;
     const state=read(STATE) as InteractionState;
     const prior=previousTurn(state,t);
     if(t.actor==="lead"&&linkedStories(read)&&!link?.idea&&mealDiner(t)==="other")

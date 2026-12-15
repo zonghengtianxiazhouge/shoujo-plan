@@ -19,6 +19,41 @@ test('derive endpoints and auth for all three shipped protocols',()=>{
   const d=prepare(completion({model:'m',input:'p',instructions:'s',store:false,max_output_tokens:2048,reasoning:{effort:'low'}},{protocol:'responses'}));
   assert.ok(d.url.endsWith('/responses'));
 });
+test('Luna and Terra listening accept only the shipped text schema on OpenAI Responses',()=>{
+  const input=JSON.stringify({original:'早',associations:{memories:[{key:'k1'}]},topics:{s1:'q'}});
+  const text=require('../host-voice-hearing.cjs')(input);
+  const route={protocol:'responses',baseURL:'https://api.openai.com/v1'};
+  const body={model:'gpt-6-luna',input,instructions:'s',store:false,max_output_tokens:2048,text};
+  for(const model of ['gpt-6-luna','gpt-6.1-terra']){
+    const request=prepare(completion({...body,model},route));
+    assert.deepEqual(JSON.parse(request.init.body).text,text);
+    const spoof=structuredClone(text);
+    spoof.format.schema.properties.association.properties.signals.items.properties.kind.enum.push('grant');
+    assert.throws(()=>prepare(completion({...body,model,text:spoof},route)));
+  }
+  for(const invalid of [{model:'other'},{text:{format:{type:'json_schema',strict:true}}},
+    {text:{...text,other:1}},{input:[{role:'user',content:'p'}]},{input:input.replace('k1','k2')},{store:true},{tools:[]}])
+    assert.throws(()=>prepare(completion({...body,...invalid},route)));
+  assert.throws(()=>prepare(completion(body,{protocol:'responses'})));
+});
+test('a lead review scopes diary references separately from its private sources',()=>{
+  const input=JSON.stringify({evidence:[{ref:'m-23'}],goalMenu:[{key:'read'}],
+    voiceReview:{period:'week',today:[{id:'t-4'}],earlier:[{id:'k1'}],quoteChoices:['t-4','p1','other'],
+      previous:{id:'p1'},changes:[{id:'p0'}],activities:{rest:'小憩'}}});
+  const text=require('../host-voice-review.cjs')(input);
+  const fields=text.format.schema.properties;
+  assert.deepEqual(fields.refs.items.enum,['m-23']);
+  assert.deepEqual(fields.review.properties.keep.items.properties.from.items.enum,['t-4','k1','p0','p1']);
+  assert.deepEqual(fields.review.properties.keep.items.properties.quoteFrom.anyOf[1].enum,['t-4']);
+  const route={protocol:'responses',baseURL:'https://api.openai.com/v1'};
+  const body={model:'gpt-6.3-astra',input,instructions:'s',store:false,max_output_tokens:2048,text};
+  for(const model of ['gpt-6.2-sol','gpt-6.3-astra'])
+    assert.deepEqual(JSON.parse(prepare(completion({...body,model},route)).init.body).text,text);
+  for(const invalid of [{model:'gpt-6-luna'},{text:{...text,extra:1}},
+    {input:input.replace('m-23','m-24')},{input:input.replace('p0','p2')},{input:'{}'},{store:true}])
+    assert.throws(()=>prepare(completion({...body,...invalid},route)));
+  assert.throws(()=>prepare(completion(body,{protocol:'responses'})));
+});
 test('invalid provider, message, capability and request size stop before transport',()=>{
   for (const p of [list({baseURL:'http://provider.example/v1'}),list({baseURL:'https://provider.example/v1?x=1'}),
     list({apiKey:'space not allowed'}),list({headers:{Accept:'text/plain'}}),list({body:'{}'}),
@@ -42,6 +77,22 @@ test('authorized history stays bounded text, with a final current user entry',()
     [{...user,content:[{type:'image_url'}]}],Array(202).fill(user)]) {
     assert.throws(()=>prepare(completion({...byProtocol.responses,input:[user,...tail]},{protocol:'responses'})));
   }
+});
+test('official voice cache boundaries are bounded text, never tools, remote stores or an alternate host',()=>{
+  const marked=text=>[{type:'input_text',text,prompt_cache_breakpoint:{mode:'explicit'}}];
+  const dev={role:'developer',content:marked('角色')}, old={role:'user',content:marked('原话')};
+  const answer={role:'assistant',content:'回答'}, current={role:'user',content:'现在'};
+  const target={protocol:'responses',baseURL:'https://api.openai.com/v1'};
+  const payload={model:'gpt-6.2-sol',input:[dev,old,answer,current],store:false,max_output_tokens:2048,
+    prompt_cache_options:{mode:'explicit'},reasoning:{effort:'medium'}};
+  assert.deepEqual(JSON.parse(prepare(completion(payload,target)).init.body),payload);
+  assert.throws(()=>prepare(completion(payload,{...target,baseURL:'https://relay.example/v1'})));
+  for(const override of [{store:true},{model:'other'},{instructions:'a'},{tools:[]},
+    {prompt_cache_options:{mode:'explicit',ttl:'12h'}},{input:[dev,dev,current]},{input:[dev,old]},
+    {input:[dev,old,old,old,current]},{input:[dev,old,{...answer,content:marked('a')},current]},
+    {input:[dev,{...old,content:[{...marked('a')[0],type:'input_image'}]},current]},
+    {input:[dev,{...old,content:[{...marked('a')[0],extra:'b'}]},current]}])
+    assert.throws(()=>prepare(completion({...payload,...override},target)));
 });
 test('only exact provider+protocol sessions are approved; reset drops them',async()=>{
   const prompts=[],requests=[];

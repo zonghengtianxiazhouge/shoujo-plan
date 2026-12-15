@@ -18,13 +18,15 @@ export class Attention {
   restore(){
     for(const {bone,pose} of this.joints)bone.quaternion.copy(pose);
   }
-  look(yaw:number){
+  look(yaw:number,pitch=0){
     for(const {bone,pose,weight} of this.joints){
       pose.copy(bone.quaternion);
-      if(Math.abs(yaw)<=.001)continue;
-      bone.parent!.getWorldQuaternion(this.rotation);
-      this.axis.copy(up).applyQuaternion(this.rotation.invert());
-      bone.quaternion.premultiply(this.turn.setFromAxisAngle(this.axis,weight*yaw));
+      if(Math.abs(yaw)>.001){
+        bone.parent!.getWorldQuaternion(this.rotation);
+        this.axis.copy(up).applyQuaternion(this.rotation.invert());
+        bone.quaternion.premultiply(this.turn.setFromAxisAngle(this.axis,weight*yaw));
+      }
+      if(pitch)bone.rotateX(weight*pitch);
     }
   }
 }

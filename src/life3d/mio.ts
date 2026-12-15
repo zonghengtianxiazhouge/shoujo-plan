@@ -8,6 +8,8 @@ import { familyOf, type Clips } from "./catalog.ts";
 import { marks } from "./ink.ts";
 import { Drape } from "./drape.ts";
 import { Attention } from "./attention.ts";
+import { VoiceMotion } from "./voice-motion.ts";
+import type { Gesture, VisualReply } from "../interaction/voice-book.ts";
 
 const faceKeys = ["BlinkL","BlinkR","LookLeft","LookRight","LookUp","LookDown",
   "MouthA","MouthI","MouthU","MouthE","MouthO","Smile","Tired","Sad","Surprise","Upset"];
@@ -44,6 +46,8 @@ export class Mio {
   private blend=1;
   private clips:Clips;
   private replyAt=-10;
+  private motion:VoiceMotion;
+  private sign:{gesture:Gesture;silent:boolean;age:number}|undefined;
   private moods:Record<Expression,number>={Calm:1,Tired:0,Smile:0,Sad:0,Surprise:0,Upset:0};
   private lastExpression=-1;
 
@@ -56,6 +60,7 @@ export class Mio {
     this.head=this.root.getObjectByName("head")!;
     this.hands=["handL","handR"].map(id=>this.root.getObjectByName(id)!);
     this.attention=new Attention(this.root);
+    this.motion=new VoiceMotion(this.root);
     this.mixer=new AnimationMixer(this.root);
     this.animations=new Map(gltf.animations.map(a=>[a.name,a]));
     for(const key in clips)if(!this.animations.has(key))throw new Error("模型里没有动作 "+key);
@@ -64,12 +69,19 @@ export class Mio {
       if(o instanceof Mesh && o.morphTargetDictionary?.BlinkL!==undefined)this.faces.push(o);
     });
   }
-  clearReaction(){this.replyAt=-10;}
-  react(time:number){this.replyAt=time;}
+  clearReaction(){this.replyAt=-10;this.sign=undefined;}
+  react(time:number,response:VisualReply=true){
+    this.replyAt=typeof response==="object"?-10:time;
+    this.sign=typeof response==="object"?{gesture:response.gesture,silent:response.silent,age:0}:undefined;
+  }
+  get gesture(){return this.sign;}
+  advanceGesture(dt:number){
+    if(this.sign&&(this.sign.age+=dt)>4.6)this.clearReaction();
+  }
   visibleProps(){return this.props.filter(o=>o.visible).map(o=>o.name);}
   reset(){
     this.drape.clear();
-    this.replyAt=-10;this.lastExpression=-1;
+    this.clearReaction();this.lastExpression=-1;
     this.name="";this.blend=1;this.action=this.previous=undefined;
     this.mixer.stopAllAction();
   }
@@ -81,6 +93,7 @@ export class Mio {
     for(const [name,mesh] of this.marks)
       mesh.visible=!!ink&&paper&&(ink.includes(name)||name===clip&&at>=meta.seconds*.94);
     this.attention.restore();
+    this.motion.restore();
     if(clip!==this.name){
       this.previous?.stop();
       const old=this.action;
@@ -131,13 +144,18 @@ export class Mio {
     const free=bite||drink?1-smooth((fraction-.12)/.14)*smooth((.89-fraction)/.13):1;
     const shut=meta.eyesClosed?curve(meta.eyesClosed,fraction):0;
     const pinned=asleep||clip==="call"||clip==="wash"||this.name.endsWith("__wipe")||faceContact.has(this.name)||meta.lockHead;
-    const replyAge=time-this.replyAt;
+    const move=this.sign?.gesture, replyAge=this.sign?.age??time-this.replyAt;
+    if(move&&!asleep)this.motion.apply(move,replyAge,this.props);
     const reply=asleep?0:free*(1-shut)*smooth(replyAge/.35)*smooth((4.6-replyAge)/.52);
     const turning=clip==="talk_sit"||clip==="listen_sit"||clip==="gaze_sit"||(sharing&&clip==="lesson");
     const talk=clip==="talk"||clip==="talk_sit"||clip==="call"&&!["call__listen","call__ponder"].includes(this.name);
     const across=clip==="walk"?.23:clip==="jog"?.11:bookish(clip)?.025:.06;
-    const gaze=pinned?0:((turning?partnerYaw:0)+across*glance*free)*(1-reply)+cameraYaw*reply;
-    this.attention.look(gaze);
+    const pulseAt=(t:number,span:number)=>smooth(1-Math.abs(replyAge-t)/span);
+    const shift=move==="look"?.55*(pulseAt(1.2,1)-pulseAt(2.9,1.1)):
+      move==="shake"?.39*Math.sin((replyAge-.5)*6)*smooth((replyAge-.45)/.5)*smooth((3.2-replyAge)/.5):0;
+    const nod=move==="nod"?.34*(pulseAt(1.18,.5)+.85*pulseAt(2.25,.55)):0;
+    const gaze=pinned&&!move?0:((turning?partnerYaw:0)+across*glance*free)*(1-reply)+(move==="look"?0:cameraYaw)*reply+shift;
+    this.attention.look(gaze,nod);
     const beat=(time+.52*sin(time*.49)+.81*sin(time*.217))%4.65;
     let blink=asleep?1:Math.max(shut,smooth((beat-3.4)/.066)*smooth((3.61-beat)/.12));
     if(clip==="lie_down")blink=Math.max(blink,smooth((at-this.clips[clip]!.seconds+.6)/.6));
@@ -155,7 +173,7 @@ export class Mio {
     const lips=meta.mouthContact?curve(meta.mouthContact,fraction):
       bite?smooth((fraction-.36)/.056)*smooth((.50-fraction)/.06):
       drink?smooth((fraction-.30)/.07)*smooth((.70-fraction)/.08):0;
-    const voice=asleep?0:Math.max(reply,talk?.68*phrase:0);
+    const voice=asleep||this.sign?.silent?0:Math.max(reply,talk?.68*phrase:0);
     const pulse=voice*(.23+.18*sin(time*18)+.04*sin(time*43));
     for (const face of this.faces) {
       const dict=face.morphTargetDictionary!, weights=face.morphTargetInfluences!;
@@ -167,7 +185,7 @@ export class Mio {
       set("LookDown",(.03+.58*lookingDown)*(1-reply));
       for(const key of ["Tired","Sad","Upset"] as const)set(key,.68*moods[key]);
       set("Surprise",.68*moods.Surprise+.46*moods.Calm*reply*smooth((1.05-replyAge)/.54));
-      set("Smile",.74*moods.Smile+moods.Calm*(.53*reply*smooth((replyAge-.75)/.7)+(clip==="music"?.23:0)));
+      set("Smile",.74*moods.Smile+moods.Calm*((move==="look"?0:.53)*reply*smooth((replyAge-.75)/.7)+(clip==="music"?.23:0)));
 
       set("MouthA",pulse*(1-lips)+(bite?.66*lips:0));
       set("MouthU",drink?lips:0);

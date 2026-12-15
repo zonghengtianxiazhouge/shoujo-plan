@@ -13,7 +13,7 @@ import { WishService } from "../divine/wishes.ts";
 import type { WishModel } from "../divine/wishes.ts";
 import { startInteractionWorld, command } from "../interaction/runtime.ts";
 import { interactionView, BEGIN } from "../interaction/state.ts";
-import { eligible } from "../interaction/work.ts";
+import { contactReady, eligible } from "../interaction/work.ts";
 import type { Job } from "../interaction/types.ts";
 import { interactionMock } from "../model/interaction-mock.ts";
 import { townInteractionMock, townProgramDiary } from "../model/town-mock.ts";
@@ -68,7 +68,7 @@ export function bindMioSession(engine: SimulationEngine, { config, options, brid
     runner?.cancelGeneration();runner=undefined;dayRunner?.cancelGeneration();
     ordinaryPort = port;
     ordinaryRedactor = port?redact:undefined;
-    historyRoute = port&&options.rSeriesContext ? history : undefined;
+    historyRoute = port&&(options.rSeriesContext||options.voiceBook) ? history : undefined;
     onlineStory = story;
   }
   function worker(scope: WorkScope, concurrency = 2, localDiary = false) {
@@ -93,7 +93,11 @@ export function bindMioSession(engine: SimulationEngine, { config, options, brid
     // isolated persona fixture carries its full dossier even in program mode.
     const defaults = port ? { ...flashSettings, timeoutMs: 45_000 } :
       trial&&localDiary ? {...mockSettings,inputBudget:64_000} : mockSettings;
-    return new InteractionRunner(engine, options, { defaults, tasks: { story: onlineStory ? {maxOutput:1536} : mockSettings },
+    return new InteractionRunner(engine, options, { defaults, tasks: { story: onlineStory ? {maxOutput:1536} : mockSettings,
+      ...(port?.voiceAssociations&&options.voiceBook?{understand:{inputBudget:48_000,maxOutput:1536}}:{}),
+      ...(options.voiceBook?{express:{inputBudget:64_000}}:{}) },
+      ...(port?.voiceAssociations&&options.voiceBook?{voiceAssociations:true}:{}),
+      ...(port&&options.voiceBook?{voiceReviewBudget:{inputBudget:64_000,maxOutput:1536}}:{}),
       ...(port&&historyRoute?{historyRoute}:{}) },
       { mock: fixture, deepseek: port ?? fixture }, concurrency, tracedScope);
   }
@@ -141,7 +145,8 @@ export function bindMioSession(engine: SimulationEngine, { config, options, brid
       bridge.memories, exact, bridge.relations);
   }
   let wishes = planner(), externalWish=false;
-  return { config, engine, ordinary, useHistoryCapacity:Boolean(options.rSeriesContext), localIntentionOnly:Boolean(options.rSeriesIntents),
+  return { config, engine, ordinary, useHistoryCapacity:Boolean(options.rSeriesContext), useVoiceWindow:Boolean(options.voiceBook),
+    localIntentionOnly:Boolean(options.rSeriesIntents),
     drain: () => work().run(),
     idle, pendingDay,
     cancelGeneration() {
@@ -164,7 +169,8 @@ export function bindMioSession(engine: SimulationEngine, { config, options, brid
     ready() {
       if (engine.ended) return false;
       const s = interactionView(engine);
-      return Object.keys(s.intents).length > 0 || Object.values(s.jobs).some(j => liveWork.accepts(j) && eligible(s,j,engine.nowMs));
+      return Object.keys(s.intents).some(actor=>contactReady(s,options,actor,engine.nowMs)) ||
+        Object.values(s.jobs).some(j => liveWork.accepts(j) && eligible(s,j,engine.nowMs));
     },
     wish(port?: WishModel, redact?:TraceRedactor) {
       wishes.replaceWorld(engine); wishes=planner(port); externalWish=!!port; wishRedactor=port?redact:undefined;

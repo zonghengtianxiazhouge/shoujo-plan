@@ -1,3 +1,4 @@
+import { ordinaryVoice, voiceView } from "./voice-book.ts";
 import type { Json } from "../core/json.ts";
 import { DAY_MS } from "../core/clock.ts";
 import type { Meaning, ModelInput } from "../model/language.ts";
@@ -31,6 +32,8 @@ export function initiativeRefs(s:InteractionState, turn:Turn, at:number) {
 }
 
 export function canKeepSilent(config: InteractionOptions, turn: Turn, s?:InteractionState, job?:Job, story?:StoryState) {
+  if(config.voiceBook?.actor===turn.actor&&turn.encounter&&
+    (ordinaryVoice(turn)||s&&job&&turn.receipt?.scope==="past"&&voiceView(config.voiceBook,s,turn,job.created).prompt.life?.readback))return true;
   if(config.rSeriesNaturalBoundary&&job&&story&&!turn.choice&&!turn.receipt?.chain&&
     actorKeepsTopic(turn,story,heardDialogue(turn,job.created)))return true;
   if(config.rSeriesIntents && managedIntention(config,turn)) {

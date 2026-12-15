@@ -1,5 +1,6 @@
 import type { Observation } from "../observation/types.ts";
 import type { MountObserver } from "../player/text-shell.ts";
+import type { VisualReply } from "../interaction/voice-book.ts";
 import { element, setText } from "../player/reading-pages.ts";
 import { icon } from "../player/icons.ts";
 import { companionAsset } from "./cast-actor.ts";
@@ -98,6 +99,7 @@ export const mountLife:MountObserver=(page,heading,memory,setSceneAction)=>{
     cancelAnimationFrame(request);request=0;prev=0;stage?.clearReply();stage?.storyFocus(false);inputs.cancel();openPanel(false);
   }
   function failure(error:unknown, help="场景暂时无法显示，可以切到文字继续。", retry=false) {
+    canvas.removeAttribute("data-life-ready");
     stop();setSceneAction(undefined);failed=true;retryable=retry;
     message(help);
     if(error)console.error(error);
@@ -109,6 +111,7 @@ export const mountLife:MountObserver=(page,heading,memory,setSceneAction)=>{
       if(stage.ready && stage.due(timestamp)) {
         const shown=stage.frame(prev ? Math.min(.1,(timestamp-prev)/1000) : 0);
         if(shown){
+          canvas.toggleAttribute("data-life-ready",!privateShot);
           const line=shown==="bath-approach"?"走向浴室门口":shown==="room-approach"?"在房间里走过去":
             shown==="private"||privateShot?"浴室门关着":last.people[0].activity;
           setText(by("#scene-action"),line);
@@ -144,7 +147,7 @@ export const mountLife:MountObserver=(page,heading,memory,setSceneAction)=>{
     castButton.setAttribute("aria-pressed",String(!!stage.castView));
     for(const b of lensButtons)b.setAttribute("aria-pressed",String(!stage.castView && b.dataset.lens===stage.lens.framing));
   }
-  function paint(replied=false) {
+  function paint(replied:VisualReply=false) {
     if(!last?.town)return;
     const shot=shotFor(last.town);
     if(privateShot!==shot.private){
@@ -171,6 +174,7 @@ export const mountLife:MountObserver=(page,heading,memory,setSceneAction)=>{
       const pending=stage.update({time,rate,paused,weather,town,shot,memory,...(focusPeer?{showingSheetTo:focusPeer}:{}),
         presentationHeld:(last as Observation & {presentationHeld?:boolean}).presentationHeld===true},replied);
       if(!stage.ready){
+        canvas.removeAttribute("data-life-ready");
         message("正在载入…");prev=0;
         if(pending && watched!==pending){
           watched=pending;

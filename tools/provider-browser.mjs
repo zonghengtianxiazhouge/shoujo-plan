@@ -73,6 +73,24 @@ const openDetails=async prefix=>{
   for(let d=el.closest("details");d;d=d.parentElement?.closest("details"))d.open=true;
  });
 };
+// The preset is a local edit, not an API request or a credential move.
+await openDetails("task-understand");
+assert.equal(await id("fill-terra").isVisible(),false);
+await id("ordinary-provider").selectOption("openai");
+await id("ordinary-model").fill("fixture-root");
+await id("ordinary-key").fill("fixture-root-key");
+await id("fill-terra").click();
+assert.equal(await id("task-understand-model").inputValue(),"gpt-6.1-terra");
+assert.equal(await id("task-understand-effort-override").isChecked(),true);
+assert.equal(await id("task-understand-effort").inputValue(),"medium");
+assert.equal(await id("task-understand-provider").inputValue(),"inherit");
+assert.equal(await id("ordinary-model").inputValue(),"fixture-root");
+assert.equal(await id("ordinary-key").inputValue(),"fixture-root-key");
+assert.equal(await id("ordinary-effort").inputValue(),"default");
+assert.equal(actual.size+probes.size+discovered.size,0);
+await id("task-understand-provider").selectOption("openai");
+await id("task-understand-provider").selectOption("inherit");
+await id("task-understand-effort-override").uncheck();
 for(const [scope,trial] of Object.entries(trials)){
  const prefix=["ordinary","wish"].includes(scope)?scope:"task-"+scope;
  await openDetails(prefix);

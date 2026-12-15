@@ -1,4 +1,5 @@
 import { diagnosticFinish } from "./model-finish-status.ts";
+import { observedCache } from "./provider-api.ts";
 import { desktopBridge, desktopDocument, desktopModelResponse } from "./desktop-client.ts";
 import { flashSettings, settingsFor } from "../model/tasks.ts";
 import type { ModelSettings, TaskPort, TaskRequest, TaskResult } from "../model/tasks.ts";
@@ -78,6 +79,7 @@ async function sendCompletion(s: ModelSettings, url: URL, key: string | undefine
     const usage = result.usage;
     const counted = Number.isSafeInteger(usage?.prompt_tokens) && usage.prompt_tokens >= 0 &&
       Number.isSafeInteger(usage?.completion_tokens) && usage.completion_tokens >= 0;
-    return { text: choice.message.content, ...(counted ? { usage: { input: usage.prompt_tokens, output: usage.completion_tokens } } : {}) };
+    return { text: choice.message.content, ...(counted ? { usage: { input: usage.prompt_tokens, output: usage.completion_tokens,
+      ...observedCache(usage,usage.prompt_tokens) } } : {}) };
   } catch { throw new Error("模型响应无效或被截断"); }
 }

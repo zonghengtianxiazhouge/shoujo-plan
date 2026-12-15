@@ -15,6 +15,9 @@ import { CATALOG, GRANT, SET_EXTENSIONS } from "../divine/protocol.ts";
 import type { WishStatus } from "../divine/wishes.ts";
 import type { Feedback } from "../observation/types.ts";
 import { interactionView } from "../interaction/state.ts";
+import { gestureOf, liveTrial, liveOffer, trialWindow } from "../interaction/voice-book.ts";
+import { offerWindow } from "../interaction/voice-scenes.ts";
+import { sharedSide, voiceReading } from "./voice-reader.ts";
 import type { Job, Turn } from "../interaction/types.ts";
 import { storyView } from "../story/runtime.ts";
 import type { Chain } from "../story/types.ts";
@@ -143,11 +146,23 @@ export function mioPlayer(engine: SimulationEngine, definition: ReturnType<typeo
     for(const job of jobs) { const owned=jobsByOwner.get(job.owner);if(owned)owned.push(job);else jobsByOwner.set(job.owner,[job]); }
     const failed = jobs.filter(j => j.status === "failed" || j.status === "running");
     // The presentation receives public words only, never frames, recall rolls or internal receipts.
+    const book=definition.options.voiceBook;
+    const p=book&&person();
+    const pending=book&&p&&liveTrial(state,book,p,engine.nowMs);
+    const invited=book&&p&&liveOffer(state,book,p,engine.nowMs);
     const conversation = turns.map(t => {
       const related = jobsByOwner.get(t.id) ?? [];
       const legacyError = related.find(j => j.error)?.error;
       const delivery = conversationDelivery(t,related);
-      return { id:t.id, at:t.at, input:t.input,
+      const pick=t.encounter?.pick, at=t.reply?.at??t.silence?.at;
+      const gesture=pick?.game==="duel"&&pick.answer!=="pass"?pick.hers:gestureOf(t.reaction?.move);
+      const offer=invited===t&&t.reaction?.offer, card=offer&&book?.games[offer];
+      return { id:t.id, at:t.at, input:t.input,...sharedSide(t),
+        ...(t.reaction?.show&&at!==undefined?{shownAt:at}:{}),
+        ...(gesture&&at!==undefined?{motion:{gesture,at,silent:!!t.silence}}:{}),
+        ...(pending===t?{until:t.reply!.at+trialWindow}:{}),
+        ...(card?{until:t.reply!.at+offerWindow,invitation:{game:offer,title:card.title,
+          options:card.options.map(({label,words})=>({label,words}))}}:{}),
         reply:displayReply(t),
         delivery:formal ? delivery.text : t.reply ? "" : legacyError ? errors[legacyError] + "，可以重试。" : related.some(j=>j.status==="expired") ?
           "这次没有收到回复。" : "已送达，等待澪回应。", retry:delivery.retry };
@@ -166,6 +181,14 @@ export function mioPlayer(engine: SimulationEngine, definition: ReturnType<typeo
       diaryRetry:jobs.some(j => (j.task === "daily" || j.task === "story") && ["ready","failed","running"].includes(j.status)) };
   }
   return { formal, models,status,journal,diagnostics,cancelGeneration:session.cancelGeneration,
+    voiceReading(){
+      const b=definition.options.voiceBook;
+      return diagnostics.enabled&&b?voiceReading(b,interactionView(engine),engine.nowMs):[];
+    },
+    currentTrial(){
+      const t=journal().conversation.at(-1);
+      return t?.until&&engine.nowMs<t.until&&!engine.ended?t:undefined;
+    },
     recoverAbandonedGeneration:session.recoverAbandonedGeneration,close(){diagnostics.close();session.close();},idle:session.idle,drain:session.drain,retry:session.retry,advance:session.advance,
     retryConversation:(owner:string)=>session.retry({kind:"conversation",owner}),
     retryDiary:()=>session.retry({kind:"diary"}),
