@@ -38,12 +38,13 @@ test('Luna and Terra listening accept only the shipped text schema on OpenAI Res
 });
 test('a lead review scopes diary references separately from its private sources',()=>{
   const input=JSON.stringify({evidence:[{ref:'m-23'}],goalMenu:[{key:'read'}],
-    voiceReview:{period:'week',today:[{id:'t-4'}],earlier:[{id:'k1'}],
+    voiceReview:{period:'week',today:[{id:'t-4'}],earlier:[{id:'k1'}],quoteChoices:['t-4','p1','other'],
       previous:{id:'p1'},changes:[{id:'p0'}],activities:{rest:'小憩'}}});
   const text=require('../host-voice-review.cjs')(input);
   const fields=text.format.schema.properties;
   assert.deepEqual(fields.refs.items.enum,['m-23']);
   assert.deepEqual(fields.review.properties.keep.items.properties.from.items.enum,['t-4','k1','p0','p1']);
+  assert.deepEqual(fields.review.properties.keep.items.properties.quoteFrom.anyOf[1].enum,['t-4']);
   const route={protocol:'responses',baseURL:'https://api.openai.com/v1'};
   const body={model:'gpt-6.3-astra',input,instructions:'s',store:false,max_output_tokens:2048,text};
   for(const model of ['gpt-6.2-sol','gpt-6.3-astra'])

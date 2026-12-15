@@ -18,7 +18,10 @@ module.exports=function reviewFormat(prompt){
   const sources=[...v.today,...v.earlier,...(v.changes??[]),...(v.previous?[v.previous]:[])];
   const from=list(keys(sources.map(x=>x.id)),6,1);
   const acts=Object.keys(v.activities);
-  const keep=object({text,who,remind:acts.length?optional(keys(acts)):nil,from});
+  const available=new Set([...v.today,...v.earlier].map(x=>x.id));
+  const lines=(v.quoteChoices??[]).filter(id=>available.has(id));
+  const keep=object({text,who,remind:acts.length?optional(keys(acts)):nil,from,
+    quoteFrom:lines.length?optional(keys(lines)):nil});
   const review=object({keep:list(keep,v.period==='week'?5:3),impression:optional(object({text,from}))});
   const has=evidence.length>0;
   const ref=has?keys(evidence.map(e=>e.ref)):text;

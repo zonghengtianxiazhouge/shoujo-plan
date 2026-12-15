@@ -119,7 +119,7 @@ test("一周回望可以重写、合并或丢下旧事；保留根出处，当�
   let e=evening();
   await say(e,"澪？","叫我晚风就好。",dog);
   const origin=latest(e).id;
-  await night(e,()=>({keep:[{text:remembered,from:[origin]}],impression:{text:"这个人还挺好玩。",from:[origin]}}));
+  await night(e,()=>({keep:[{text:remembered,from:[origin],quoteFrom:origin}],impression:{text:"这个人还挺好玩。",from:[origin]}}));
   afternoon(e);
   await say(e,"我不想说这个了。");
   const second=latest(e).id;
@@ -130,13 +130,23 @@ test("一周回望可以重写、合并或丢下旧事；保留根出处，当�
     assert.equal(p.period,"week");assert.deepEqual(p.today,[]);
     assert.equal(p.earlier.length,2);assert.equal(p.changes?.[0]?.text,"这个人还挺好玩。");
     assert.equal(p.previous?.text,"也许我有点急了。");
-    return {keep:[{text:"我没再追问栗子的事。",from:p.earlier.map(x=>x.id)}],
+    assert.equal(p.earlier[0]!.theirWords,dog);
+    assert.deepEqual(p.quoteChoices,[p.earlier[0]!.id]);
+    return {keep:[{text:"我没再追问栗子的事。",from:p.earlier.map(x=>x.id),quoteFrom:p.earlier[0]!.id}],
       impression:{text:"",from:[p.earlier[1]!.id]}};
   });
   const review=weekly.review?.outcome;
   assert.ok(review&&!("skipped" in review)&&review.cycle);
   assert.deepEqual(review.keep[0]!.from,[origin,second]);
+  assert.equal(review.keep[0]!.quoteFrom,origin);
+  const material=reviewForDay(view(e),book,weekly.day)!;
+  const [kept,dropped]=material.packet.earlier.map(x=>x.id);
+  for(const [from,quoteFrom] of [[kept,dropped],[dropped,kept],[kept,origin],[kept,dog]]){
+    assert.deepEqual(settleReview({keep:[{text:"我记得。",from:[from!],quoteFrom:quoteFrom!}],impression:null},
+      material,weekly.day,e.nowMs,review.after),{skipped:"invalid"});
+  }
   e=reloaded(e);
+  assert.equal(menu(e).memories[0]?.theirWords,dog);
   assert.ok(!JSON.stringify(menu(e)).includes(remembered));
   assert.ok(JSON.stringify(menu(e)).includes("我没再追问栗子"));
   afternoon(e);
@@ -270,6 +280,7 @@ test("档案很长时只交完整轮次；没有交给模型的轮次不算主�
   const material=reviewForDay(s,book,Math.floor(t.at/DAY_MS))!;
   assert.ok(material.packet.partial);
   assert.ok(material.packet.today.length<90);
+  assert.deepEqual(material.packet.quoteChoices,material.packet.today.filter(t=>t.input&&t.input.length<=90).map(t=>t.id));
   for(const item of material.packet.today)assert.equal(item.input,s.turns[item.id]!.input);
   const result=settleReview({keep:[],impression:null},material,Math.floor(t.at/DAY_MS),nextDay(t.at),93);
   assert.ok(!("skipped" in result)&&result.partial?.length===material.sent.size);

@@ -7,7 +7,7 @@ import { personalRecall, remembered } from "./voice-personal.ts";
 import { exchangeAt, voiceWindowMs } from "./voice-window.ts";
 import { trialOf } from "./voice-scenes.ts";
 
-type Cue={key:string;when:string;memory:string;who:Association["who"];old?:true};
+type Cue={key:string;when:string;memory:string;who:Association["who"];old?:true;theirWords?:string};
 
 // Stable, actor-local references, not positions within a ranked shortlist.
 // Only validated sources can turn a selected key back into an actual memory.
@@ -46,7 +46,7 @@ export function associationMenu(s:InteractionState,book:VoiceBook,t:Turn){
     memories.push(cue);
   };
   for(const leaf of [...leaves].reverse())add({key:leaf.id,when:stamp(leaf.day*DAY_MS).slice(0,10),
-    who:leaf.who??"unclear",memory:"我回想："+remembered(leaf)});
+    who:leaf.who??"unclear",memory:"我回想："+remembered(leaf),...leaf.theirWords?{theirWords:leaf.theirWords}:{}});
   const seen=new Set<string>();
   const entries=memory.episodes.filter(e=>{
     if(memory.withdrawn.has(e.from)||!e.old&&memory.retired.has(e.from)||e.kind==="later")return false;
@@ -60,7 +60,9 @@ export function associationMenu(s:InteractionState,book:VoiceBook,t:Turn){
     const key=episodeKey(e,index);
     if(seen.has(key))continue;
     seen.add(key);
-    const who=e.kind==="reply"?"mio":["taste","words","firstHeard"].includes(e.kind)?"speaker":"pair";
+    // Telling a story does not make the teller its subject.
+    const who=e.kind==="words"||e.kind==="firstHeard"?s.turns[e.from]?.receipt?.association?.who??"unclear":
+      e.kind==="reply"?"mio":e.kind==="taste"?"speaker":"pair";
     add({key,when:stamp(e.at),memory:e.text,who,...e.old?{old:true}:{}});
   }
   const visit=memory.appointment;

@@ -166,7 +166,10 @@ test("联网日结走选择的日记模型；只有澪的一次请求有私人�
         assert.equal(b.text.format.name,"voice_review_v1");
         assert.equal(v.today.at(-1).input,"那只小狗叫栗子。");
         assert(b.instructions.includes(book.self));
-        const note={text:"它叫栗子。",from:[v.today.at(-1).id],who:"speaker",remind:null};
+        const id=v.today.at(-1).id;
+        const fields=b.text.format.schema.properties.review.properties.keep.items.properties;
+        assert.deepEqual(fields.quoteFrom.anyOf[1].enum,v.quoteChoices);
+        const note={text:"它叫栗子。",from:[id],who:"other",remind:null,quoteFrom:id};
         text=JSON.stringify({...page,review:{keep:[note],impression:null}});
       }else{
         assert.equal(b.text,undefined);
@@ -188,6 +191,7 @@ test("联网日结走选择的日记模型；只有澪的一次请求有私人�
   const result=lead.review!.outcome!;
   assert(!("skipped" in result));
   assert.equal(result.keep[0]!.text,"它叫栗子。");
+  assert.equal(result.keep[0]!.quoteFrom,latest(e).id);
   assert(!JSON.stringify(lead.result).includes("栗子"));
 });
 

@@ -7,7 +7,7 @@ import type { InteractionState } from "../src/interaction/types.ts";
 import { associationMenu } from "../src/interaction/voice-association.ts";
 import { voiceView } from "../src/interaction/voice-book.ts";
 import { quietRequested, sharedMemory } from "../src/interaction/voice-memory.ts";
-import { associatedHearing, voiceReceipt, type Signal } from "../src/model/voice-hearing.ts";
+import { associatedHearing, voiceReceipt, type Association, type Signal } from "../src/model/voice-hearing.ts";
 import { townInteractionMock } from "../src/model/town-mock.ts";
 import { voiceReading } from "../src/player/voice-reader.ts";
 import { evening, latest, voiceFixture, voiceTown as town } from "./fixtures/voice-line.ts";
@@ -29,7 +29,7 @@ const project=(e:TownEngine,t=latest(e))=>{
 
 // The stub supplies interpretation only, not simulated calendar events,
 // impressions, actions or a preferred response. Inspect the actual wire.
-async function speak(e:TownEngine,input:string,signals:Signal[],scope:unknown="personal",recall:string[]=[]){
+async function speak(e:TownEngine,input:string,signals:Signal[],scope:unknown="personal",recall:string[]=[],who:Association["who"]="speaker"){
   const s=bindMioSession(e,town);
   let outgoing="",calls=0;
   try{
@@ -37,7 +37,7 @@ async function speak(e:TownEngine,input:string,signals:Signal[],scope:unknown="p
       if(r.task==="understand"){
         assert.equal(JSON.parse(r.prompt).original,input);
         calls++;
-        return {text:JSON.stringify({...wire(signals),scope,association:{...base,askingBack:!!recall.length,recall,signals}})};
+        return {text:JSON.stringify({...wire(signals),scope,association:{...base,who,askingBack:!!recall.length,recall,signals}})};
       }
       if(r.task==="express"){
         outgoing=r.prompt;
@@ -106,6 +106,39 @@ test("自报名、叫法与联系意愿各自带出处；跨日、换档和撤�
   assert.throws(()=>town.restore(tampered));
 });
 
+test("讲述人不等于当事人：跨日只传选中片段记下的原话，不借同一晚的另一件事补细节",async()=>{
+  let e=evening();
+  const pet="我家小狗栗子的生日是八月九日。",mine="我的生日是三月二日。";
+  const menu=()=>associationMenu(view(e),book,{...latest(e),id:"next",at:e.nowMs}).memories;
+  await speak(e,pet,[],"personal",[],"other");
+  assert.equal(menu().find(m=>m.memory.includes(pet))?.who,"other");
+  await speak(e,mine+"替我查个地址。",[],{personal:[mine],outside:["替我查个地址。"],specificEpisode:[]});
+  await night(e,p=>{
+    const keep=(who:string,text:string,input:string)=>{
+      const id=p.today.find(t=>t.input===input)!.id;
+      assert(p.quoteChoices.includes(id));
+      return {text,who,from:[id],quoteFrom:id};
+    };
+    return {keep:[keep("speaker","那头也说了自己的生日。",mine),keep("other","原来它也有生日。",pet)],impression:null};
+  });
+  e=reloaded(e);afternoon(e);
+  for(const [who,words,query,other] of [
+    ["speaker",mine,"我生日那天呢？","八月九日"],["other",pet,"那栗子呢？","三月二日"]
+  ] as const){
+    const cue=menu().find(m=>m.theirWords===words)!;
+    assert.equal(cue.who,who);
+    const out=await speak(e,query,[],"personal",[cue.key],who);
+    assert.ok(out.includes("那头当时说：「"+words+"」"));
+    assert(!out.includes(other));
+    const remembered=new Map(voiceReading(book,view(e),e.nowMs)).get("这次想起的片段")!;
+    assert(remembered.includes(words)&&!remembered.includes(other));
+    assert.doesNotMatch(out,/替我查个地址|quoteFrom|quoteChoices|talk-/);
+  }
+  const missing=await speak(e,"那我妹妹呢？",[],"personal",[],"other");
+  assert.doesNotMatch(missing,/八月九日|三月二日/);
+  reloaded(e);
+});
+
 test("没有新表态不等于没听清，不能再从引用或否定句捞第二次关键词",async()=>{
   const e=evening();
   await say(e,"澪？","叫我晚风就好。");
@@ -161,7 +194,8 @@ test("改称呼结束的是用法，不是同一条回想里的狗；撤回原�
   await say(e,dog);
   const pet=latest(e).id;
   const note="晚风家的小狗叫栗子，一见自行车就追着跑。";
-  await night(e,()=>({keep:[{text:note,from:[old,pet],who:"speaker"}],
+  await night(e,()=>({keep:[{text:note,from:[old,pet],who:"speaker",quoteFrom:pet},
+      {text:"我还没叫惯。",from:[old],who:"pair",quoteFrom:old}],
     impression:{text:"晚风说起小狗就很高兴。",from:[old,pet]}}));
   afternoon(e);
   await speak(e,"给我换个称呼吧，往后喊我小岑。",[signal("call","往后喊我小岑","小岑")]);
@@ -170,10 +204,13 @@ test("改称呼结束的是用法，不是同一条回想里的狗；撤回原�
   const fragment=after.memories.find(m=>m.memory.includes(note));
   assert.ok(fragment);
   assert.match(fragment.memory,/称呼后来换过/);
+  assert.equal(fragment.theirWords,dog);
+  assert.ok(!after.memories.some(m=>m.theirWords?.includes("晚风")));
   let carried=false;
   await night(e,p=>{
     carried=p.earlier.some(a=>a.id===fragment.key&&a.text.includes(note)&&a.text.includes("称呼后来换过"));
     assert.match(p.previous!.text,/称呼后来换过/);
+    assert.deepEqual(p.earlier.map(a=>a.theirWords),[dog,undefined]);
     return {keep:[],impression:null};
   });
   assert(carried);

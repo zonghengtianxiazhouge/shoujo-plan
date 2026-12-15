@@ -60,7 +60,7 @@ function listFields(id:string) {
 function taskFields(channel:Channel,task:ProviderTask,label:string) {
   const id="task-"+task;
   return `<details class="settings-tasks"><summary>${label}</summary>
-    ${task==="understand"?'<p class="settings-help">推荐 Terra 中档。在这里选用 OpenAI 官方的 gpt-6.1-terra 或 gpt-6-luna，会把最近几句对话和候选回忆发给它，帮澪听懂你的意思。怎么接话仍由表达模型决定。</p>':""}
+    ${task==="understand"?'<p class="settings-help">推荐 Terra 中档。这里选用 OpenAI 官方的 gpt-6.1-terra 或 gpt-6-luna 时，会发送最近几句对话和候选回忆，可能包括澪记下的原话。怎么接话仍由表达模型决定。</p>':""}
     <label class="settings-field"><span>服务商</span><select id="${id}-provider">${providerOptions(true)}</select></label>
     <div id="${id}-address" hidden>${addressFields(id)}</div>
     <label class="settings-field"><span>模型 ID</span><input id="${id}-model" data-task="${task}"

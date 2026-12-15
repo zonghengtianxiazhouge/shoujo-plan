@@ -7,13 +7,13 @@ import type { Association } from "../model/voice-hearing.ts";
 import { sharesSubject } from "./voice-recall.ts";
 import { voiceWindowMs } from "./voice-window.ts";
 
-export type Thought={text:string;from:string[];who?:Association["who"];remind?:string};
+export type Thought={text:string;from:string[];who?:Association["who"];remind?:string;quoteFrom?:string};
 export type ReviewResult={
   at:number;after:number;cycle:boolean;keep:Thought[];impression:Thought|null;partial?:string[];
 };
 export type ReviewOutcome=ReviewResult|{skipped:"invalid"|"late"};
 export type ReviewPage={v:1;outcome?:ReviewOutcome};
-export type Fragment=Thought&{id:string;day:number;at:number;formerHandle?:true};
+export type Fragment=Thought&{id:string;day:number;at:number;formerHandle?:true;theirWords?:string};
 // Project context without rewriting a private note or an original utterance.
 export const remembered=(f:Fragment)=>f.formerHandle?"（称呼后来换过）"+f.text:f.text;
 export type PersonalRecall={impression?:Fragment;echoes:Fragment[]};
@@ -40,8 +40,14 @@ export function shelf(s:InteractionState,actor:string,at:number,before:number,
       leaves=[];changes=[];
     }
     const visible=(t:Thought)=>!t.from.some(id=>hidden.has(id));
-    const fragment=(t:Thought,id:string):Fragment=>({...t,id,day:page.day,at:r.at,
-      ...t.from.some(k=>replacedHandles.has(k))?{formerHandle:true}:{}});
+    const fragment=(t:Thought,id:string):Fragment=>{
+      // The reviewer can keep a line, not rewrite it. Resolve the heard
+      // clauses only, never raw input, an answer or a superseded address.
+      const source=t.quoteFrom&&!replacedHandles.has(t.quoteFrom)&&s.turns[t.quoteFrom];
+      const theirWords=source&&heardDialogue(source,r.at);
+      return {...t,id,day:page.day,at:r.at,...theirWords?{theirWords}:{},
+        ...t.from.some(k=>replacedHandles.has(k))?{formerHandle:true}:{}};
+    };
     r.keep.forEach((t,i)=>{
       if(visible(t))leaves.push(fragment(t,"k"+page.day+"-"+i));
     });

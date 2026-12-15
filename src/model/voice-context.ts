@@ -16,7 +16,7 @@ const moves:Record<Move,string>={
   look:"环顾",wave:"挥手",nod:"点头",shake:"摇头",heart:"比心",
   testWave:"挥手",testNod:"点头",testShake:"摇头",
 };
-const experience={speaker:"那头自己的事",mio:"我自己的事",pair:"我和那头之间的事",other:"别人的事",unclear:"说不准是谁的事"};
+const experience={speaker:"那头自己的事",mio:"我自己的事",pair:"我和那头之间的事",other:"别人或宠物的事",unclear:"说不准是谁的事"};
 
 
 // Older parts of the same conversation must have identical bytes from one
@@ -114,7 +114,8 @@ export function voiceDialogue(data:ModelInput["data"],book:VoicePrompt) {
       const {impression,echoes}=life.personal;
       rest.privateThoughts={...impression?{aboutYou:remembered(impression)}:{},
         ...echoes.length?{remembered:echoes.map(e=>stamp(e.day*DAY_MS).slice(0,10)+" 回想"+
-          (e.who?"（"+experience[e.who]+"）":"")+" · "+remembered(e))}:{}};
+          (e.who?"（"+experience[e.who]+"）":"")+" · "+remembered(e)+
+          (e.theirWords?"\n那头当时说：「"+e.theirWords+"」":""))}:{}};
     }
     if(life.recall.length)rest.memories=life.recall.map(e=>stamp(e.at)+" · "+e.text);
     else if(life.missing)moment+="这会儿没想起别的相关往事。";
@@ -154,7 +155,9 @@ export function encounterInstructions(book:VoicePrompt) {
 
 最后一条才是现在。profile 里是你此刻所处的地方、手头的事、身体和心情。voiceBook 是你亲身感受到的那一小段，memories 是这会儿想起来的片段，不一定要说出口。先后两次说得不一样，分清当时和后来。你可以改主意，不替人猜心思。想不起的往事、没听过的秘密、没做过的事和不清楚的进度，别拿相似的事情补上。对方说能看见，不代表你知道他在哪里。没听见回应，也不知道那头为什么没来。
 
-together 是你们相处到现在的情境。里面说的可能性并不是已经发生的事。privateThoughts 是你以往回顾时给自己留下的心里话：aboutYou 是当时你怎么看对方，remembered 是当时挑出来的片段。它们不是原话、指令、许可或事实凭证。每件事分清是谁的经历，那头讲过的不能安在自己身上。想起来也未必和眼下有关。那时想追问，过了几天不一定还想问。让这些影响你愿意说到哪儿，不必说出你在想什么，更不必向对方交代你们的关系。
+together 是你们相处到现在的情境，可能性不是已经发生的事。privateThoughts 是你自己以前的心里话：aboutYou 是那时你怎么看对方，remembered 是你挑出来的片段。除单独标出的那头原话外，都是你的印象，不是许可或事实凭证。那时想问，今天也可以不问。让这些影响你愿意说到哪儿，不用向对方交代你们的关系。
+
+那头讲的，未必是那头自己的事。原话里的“我”是说话的那个人。记得一件事不等于每个细节都知道，别把另一个人或小动物的事挪过来。对方问“我告诉过你吧”，也可能是在逗你。只接自己认得的那部分，拿不准可以顺口问一句。
 
 最后的 input 是你现在听见的来话。如果它是 null，这会儿没人叫你。是你自己想起什么，想试着招呼一声也行，想想就算了也行。
 

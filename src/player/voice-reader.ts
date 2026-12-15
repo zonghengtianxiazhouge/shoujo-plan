@@ -39,13 +39,14 @@ export function voiceReading(book:VoiceBook,state:InteractionState,now:number){
   const personal=v.prompt.life?.personal;
   const assisted=t.receipt?.association;
   if(assisted){
-    const who={speaker:"那头",pair:"两个人",mio:"澪",other:"旁人",unclear:"还不清楚"}[assisted.who];
+    const who={speaker:"那头",pair:"两个人",mio:"澪",other:"别人或宠物",unclear:"还不清楚"}[assisted.who];
     const subject={ordinary:"日常",voice:"声音",identity:"身份",sight:"视线",privacy:"界限",weather:"天气",
       visit:"碰面",play:"玩闹",taste:"喜好"}[assisted.topic];
     rows.set("联想",who+" · "+subject+"　"+(assisted.recall.length?"选中 "+assisted.recall.length+" 条候选":"没有选中旧事"));
   }
   if(personal?.impression)rows.set("开口前的看法",personal.impression.text+"　"+personal.impression.from.join("、"));
-  if(personal?.echoes.length)rows.set("这次想起的片段",personal.echoes.map(e=>e.text+"　"+e.from.join("、")).join("\n"));
+  if(personal?.echoes.length)rows.set("这次想起的片段",personal.echoes.map(e=>e.text+"　"+e.from.join("、")+
+    (e.theirWords?"\n记住的原话：「"+e.theirWords+"」":"")).join("\n\n"));
   const pages=Object.values(state.pages).filter(p=>p.actor===book.actor&&p.review&&p.result).slice(-3).reverse();
   for(const p of pages){
     const o=p.review!.outcome;
@@ -55,7 +56,7 @@ export function voiceReading(book:VoiceBook,state:InteractionState,now:number){
         o.skipped==="late"?"迟到，未改变看法":"内容或出处不合要求，未采用");
       continue;
     }
-    const parts=o.keep.map(k=>k.text+"　"+k.from.join("、"));
+    const parts=o.keep.map(k=>k.text+"　"+k.from.join("、")+(k.quoteFrom?"\n留了原话　"+source(k.quoteFrom):""));
     parts.push(o.impression?(o.impression.text||"收回先前的看法")+"　"+o.impression.from.join("、"):"没有改变看法");
     rows.set(when+(o.cycle?" 一周回顾":" 私下记得"),parts.join("\n\n"));
   }

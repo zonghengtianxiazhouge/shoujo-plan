@@ -61,23 +61,30 @@ export function reviewForDay(s:InteractionState,book:VoiceBook,day:number){
   const cycle=pending||isCycle(s,day)&&(changes.length>0||today.length>0);
   if(!today.length&&!cycle)return;
   const papers=cycle?earlier:earlier.slice(-3);
-  const refs=new Map<string,string[]>();
-  for(const id of sent)refs.set(id,[id]);
+  const shown=today.filter(t=>sent.has(t.id)),refs=new Map<string,string[]>();
+  // One short line may travel with a keep. On later days only a line
+  // already kept with that fragment is eligible, not all its root turns.
+  const quotes=new Map<string,string>();
+  for(const {id,input} of shown){
+    refs.set(id,[id]);
+    if(input&&input.length<=90)quotes.set(id,id);
+  }
+  for(const f of papers)if(f.quoteFrom&&f.theirWords)quotes.set(f.id,f.quoteFrom);
   const excerpt=(f:Fragment)=>{
     refs.set(f.id,f.from);
     return {id:f.id,date:stamp(f.day*DAY_MS).slice(0,10),text:remembered(f),...f.who?{who:f.who}:{},
-      ...f.remind?{remind:f.remind}:{}};
+      ...f.theirWords?{theirWords:f.theirWords}:{},...f.remind?{remind:f.remind}:{}};
   };
-  const packet={period:cycle?"week":"day",today:today.filter(t=>sent.has(t.id)),activities:book.life.reminders,
+  const packet={period:cycle?"week":"day",today:shown,activities:book.life.reminders,
     ...sent.size!==today.length?{partial:true}:{},
     earlier:papers.map(excerpt),previous:old.impression?excerpt(old.impression):null,
-    ...(cycle&&changes.length?{changes:changes.map(excerpt)}:{})};
-  return {packet,refs,sent,cycle};
+    ...(cycle&&changes.length?{changes:changes.map(excerpt)}:{}),quoteChoices:[...quotes.keys()]};
+  return {packet,refs,sent,cycle,quotes};
 }
 
 type Material=NonNullable<ReturnType<typeof reviewForDay>>;
 function thought(value:Json|undefined,material:Material,allowClear=false):Thought{
-  const o=row(value,"text from who remind","私下的回顾");
+  const o=row(value,allowClear?"text from who remind":"text from who remind quoteFrom","私下的回顾");
   const remind=o.remind;
   if(remind!=null&&(allowClear||typeof remind!=="string"||!Object.hasOwn(material.packet.activities,remind)))
     throw Error("没有这样的联想时机");
@@ -93,7 +100,9 @@ function thought(value:Json|undefined,material:Material,allowClear=false):Though
     material.packet.earlier.some(e=>e.id===id)||allowClear&&material.packet.changes?.some(e=>e.id===id))))
     throw Error("过去的印象不能自己证实自己");
   const text=allowClear&&o.text===""?"":shortText(o.text,160);
-  return {text,from:[...new Set(roots)],...who?{who}:{},...remind?{remind}:{}};
+  const quoteFrom=typeof o.quoteFrom==="string"?material.quotes.get(o.quoteFrom):undefined;
+  if(o.quoteFrom!=null&&(!quoteFrom||!o.from.includes(o.quoteFrom)))throw Error("原话不在这段回忆的出处里");
+  return {text,from:[...new Set(roots)],...who?{who}:{},...remind?{remind}:{},...quoteFrom?{quoteFrom}:{}};
 }
 
 // Optional, independent of the public diary. A broken proposal cannot poison
