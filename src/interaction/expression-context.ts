@@ -33,7 +33,7 @@ export function initiativeRefs(s:InteractionState, turn:Turn, at:number) {
 
 export function canKeepSilent(config: InteractionOptions, turn: Turn, s?:InteractionState, job?:Job, story?:StoryState) {
   if(config.voiceBook?.actor===turn.actor&&turn.encounter&&
-    (turn.encounter.confiding||ordinaryVoice(turn)||s&&job&&turn.receipt?.scope==="past"&&
+    (turn.encounter.confiding||ordinaryVoice(turn)||s&&job&&
       voiceView(config.voiceBook,s,turn,job.created).prompt.life?.readback))return true;
   if(config.rSeriesNaturalBoundary&&job&&story&&!turn.choice&&!turn.receipt?.chain&&
     actorKeepsTopic(turn,story,heardDialogue(turn,job.created)))return true;

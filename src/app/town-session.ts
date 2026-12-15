@@ -1,4 +1,5 @@
 import { townVoiceBook } from "../content/town/voice-book.ts";
+import { ownTimePlanning } from "../interaction/voice-plans.ts";
 import type { EngineSnapshot } from "../core/world.ts";
 import { createDivineInteraction } from "../adapters/divine-p4-session.ts";
 import { STATE } from "../divine/protocol.ts";
@@ -130,7 +131,7 @@ export function officialTown({languageRevision,rSeriesPersona=false,rSeriesAppra
   const socialPlan=localPlan&&rSeriesSocial?withLocalSocial(localPlan,townSocial,townAutonomy,(ctx,s,first)=>observed(ctx,s,first)):localPlan;
   const planning=socialPlan&&options.rSeriesPracticeTrial?withPracticeChoice(socialPlan):socialPlan;
   const def = createDivineInteraction({life,options,stories:{opening,initial,daily,review:reviewPersonalGoals,
-    ...(planning?{planning}:{}),alternatives:lessonChoices,
+    ...(planning?{planning}:options.voiceBook?{planning:ownTimePlanning(options.voiceBook)}:{}),alternatives:lessonChoices,
     afterStep(...args){
       afterEpisodeStep(...args);
       observeMeetings(...args);

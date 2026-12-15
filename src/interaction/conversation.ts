@@ -4,6 +4,7 @@ import type { Json } from "../core/json.ts";
 import type { SimulationContext } from "../core/registry.ts";
 import { project } from "../life/attributes.ts";
 import { lifeActor, storyLifeEffects } from "../life/runtime.ts";
+import { ownTime } from "./voice-plans.ts";
 import { encounter, encounterNote, freeMoment, stageFor, voiceTopic } from "./voice-book.ts";
 import type { LifeConfig } from "../life/types.ts";
 import { MINUTE } from "../life/types.ts";
@@ -189,7 +190,10 @@ export function prepare(life: LifeConfig, config: InteractionOptions, ctx: Simul
   turn.frame = voiceFrame(life, config, ctx, s, turn,hint);
   const book=config.voiceBook;
   if(book?.actor===turn.actor){
-    turn.encounter=encounter(book,s,turn,stageFor(book,lifeActor(ctx,turn.actor)),ctx.nowMs,ctx.getAttribute(STORY) as StoryState);
+    const actor=lifeActor(ctx,turn.actor);
+    turn.encounter=encounter(book,s,turn,stageFor(book,actor),ctx.nowMs,ctx.getAttribute(STORY) as StoryState,
+      undefined,turn.input&&!turn.choice&&!turn.pointedAt&&!turn.receipt?.chain&&!turn.receipt?.scene?
+        ownTime(life,ctx,book,actor):undefined);
     ctx.note(encounterNote,{owner:turn.id,setting:turn.encounter});
   }
   const id = "v-" + turn.id;
