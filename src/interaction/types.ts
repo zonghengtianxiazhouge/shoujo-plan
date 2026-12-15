@@ -25,6 +25,7 @@ export type Frame = { profile: string[]; recent: { player: string; reply: string
 export type Choice = { type: "offer"; key: string } | { type: "relay"; to: string; observation: string };
 export type SceneLink = { fact:string; idea?:string };
 export type Receipt = { scene?:SceneLink; scope?: SpeechScope; appraisal?: EnhancedAppraisal | SubjectiveAppraisal; social?:SocialHearing; at: number; meanings: Meaning[]; disposition: string; moodChange: number; trustChange: number;
+  association?:import("../model/voice-hearing.ts").Association;
   dependencyChange?: number; chain: string | null };
 export type Turn = { id: string; actor: string; at: number; input: string | null; choice: Choice | null;
   encounter?:Encounter; reaction?:Reaction; hand?:import("./voice-scenes.ts").Hand;
@@ -34,7 +35,8 @@ export type Turn = { id: string; actor: string; at: number; input: string | null
   listeningTo?: string; completedSupport?: { at: number; actionRef: string; dependencyChange: number };
   silence?: { at:number; mode:Mode };
   topic: string; receipt: Receipt | null; rolls: Roll[]; frame: Frame | null; reply: (Voice & { at: number; mode: Mode; perspective?: "self-impression"; takeIdea?:boolean }) | null };
-export type Page = { goalMenu?: {key:string;label:string}[]; day: number; actor: string; frame: Frame; result: (Diary & { mode: Mode }) | null };
+export type Page = { goalMenu?: {key:string;label:string}[]; day: number; actor: string; frame: Frame;
+  review?:import("./voice-review.ts").ReviewPage; result: (Diary & { mode: Mode }) | null };
 export type Mode = "mock" | "model";
 export type Job = { id: string; owner: string; actor: string | null; task: Task|"reflection"|"planning"; created: number; until: number | null;
   status: "waiting" | "ready" | "running" | "failed" | "done" | "expired"; attempt: number; refs: string[];

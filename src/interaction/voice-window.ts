@@ -15,31 +15,38 @@ const gestures={...gestureNames,heart:"比了个心",look:"四下看了看"};
 export function dialogueWindow(prior:Turn[],at:number,withdrawn:ReadonlySet<string>,attributions?:ReadonlyMap<string,string>){
   const exchanges:VoiceExchange[]=[];
   for(const t of prior){
-    const reply=t.reply&&t.reply.at<=at?t.reply:undefined;
-    const silent=t.silence&&t.silence.at<=at;
-    const done=reply?.at??(silent?t.silence!.at:t.receipt?.at);
-    if(done===undefined||done>at||done<at-voiceWindowMs||withdrawn.has(t.id))continue;
-    const heard=heardDialogue(t,at);
-    if(t.input!==null&&!heard||!heard&&!reply&&!silent)continue;
-    const row:VoiceExchange={at:done,input:heard||null};
-    if(heard&&t.receipt!.at!==done)row.heardAt=t.receipt!.at;
-    if(reply){
-      row.say=reply.text;
-      const said=attributions?.get(t.id);
-      if(said)row.heardBefore=said;
-      if(reply.perspective)row.impression=true;
-    }else if(silent)row.silent=true;
-    const scene=t.encounter, details=[];
-    if(scene?.pick&&t.receipt&&t.receipt.at<=at)details.push(pickLine(scene.pick,true));
-    if(scene?.cancel)details.push("这次说好不见了。");
-    if(reply||silent){
-      const r=t.reaction, test=trialOf(t);
-      if(test)details.push("我"+gestures[test]+"，让那头猜。");
-      else if(r?.move&&Object.hasOwn(gestures,r.move))details.push("我"+gestures[r.move as keyof typeof gestures]+"。");
-      if(r?.show&&scene?.picture)details.push("我给那头看了画的"+motifNames[scene.picture.motif]+"。");
-    }
-    if(details.length)row.action=details.join("");
-    exchanges.push(row);
+    const row=exchangeAt(t,at,at-voiceWindowMs,withdrawn,attributions);
+    if(row)exchanges.push(row);
   }
   return exchanges;
+}
+
+// Review and live dialogue use the same evidence: no unseen clauses,
+// still-hidden hand or prose describing an action that was never delivered.
+export function exchangeAt(t:Turn,at:number,since:number,withdrawn:ReadonlySet<string>,attributions?:ReadonlyMap<string,string>){
+  const reply=t.reply&&t.reply.at<=at?t.reply:undefined;
+  const silent=t.silence&&t.silence.at<=at;
+  const done=reply?.at??(silent?t.silence!.at:t.receipt?.at);
+  if(done===undefined||done>at||done<since||withdrawn.has(t.id))return;
+  const heard=heardDialogue(t,at);
+  if(t.input!==null&&!heard||!heard&&!reply&&!silent)return;
+  const row:VoiceExchange={at:done,input:heard||null};
+  if(heard&&t.receipt!.at!==done)row.heardAt=t.receipt!.at;
+  if(reply){
+    row.say=reply.text;
+    const said=attributions?.get(t.id);
+    if(said)row.heardBefore=said;
+    if(reply.perspective)row.impression=true;
+  }else if(silent)row.silent=true;
+  const scene=t.encounter, details=[];
+  if(scene?.pick&&t.receipt&&t.receipt.at<=at)details.push(pickLine(scene.pick,true));
+  if(scene?.cancel)details.push("这次说好不见了。");
+  if(reply||silent){
+    const r=t.reaction, test=trialOf(t);
+    if(test)details.push("我"+gestures[test]+"，让那头猜。");
+    else if(r?.move&&Object.hasOwn(gestures,r.move))details.push("我"+gestures[r.move as keyof typeof gestures]+"。");
+    if(r?.show&&scene?.picture)details.push("我给那头看了画的"+motifNames[scene.picture.motif]+"。");
+  }
+  if(details.length)row.action=details.join("");
+  return row;
 }

@@ -25,7 +25,15 @@ export function mealDiner(t:Turn){
   const match=/^(?:那|所以)?(你|澪|她们?|千夏|莉奈|诗织)?(?:现在|[那这]顿|已经|是不是|[呢饭还也都正没在有]){0,6}吃[过着完好了饭没有吗么呢嘛呀啊啦吧]*$/.exec(words);
   if(match)return !match[1]||match[1]==="你"||match[1]==="澪"?"self":"other";
 }
+// A personal anecdote is not a request for the matching item on her
+// calendar. A question back to her or pointing at an event still wins.
+function ownActivity(words:string){
+  return (/我(?:的)?(?:同桌|同学|室友|同事)/u.test(words)||
+    /^(?:啊|诶|唉|说起来|对了|刚才|今天|昨天|今晚|昨晚|晚饭|午饭|[,， ])*(?:我(?:自己)?|刚)(?:[^，。？！,?!]{0,12})(?:吃|喝|读|翻|看完|画了|跑了|听了)/u.test(words))&&
+    !/[?？]|你|澪|咱|我们|莉奈|千夏|诗织|要不|便签|纸条|书签|说好/u.test(words);
+}
 const mealQuestion=(words:string)=>!/(千夏|莉奈|诗织|一起|约|旁边|坐|打算|明天|想吃|要不|饭钱|伙食|便签|纸条)/.test(words)&&
+  (!/我.{0,8}(吃|饭|餐)/u.test(words)||/(你|澪).{0,12}(饭|餐|吃|呢)/u.test(words))&&
   /((早饭|早餐|午饭|午餐|中午|晚饭|晚餐).{0,9}(吃|哪|什么)|吃.{0,5}(早饭|早餐|午饭|午餐|晚饭|晚餐))/.test(words);
 const mealActions=["eat-lunch","eat-bento","eat-home"];
 function mealsOf(s:InteractionState,t:Turn){
@@ -185,7 +193,7 @@ export function focus(rows:Experience[],state:InteractionState,t:Turn) {
   const words=String(speechInput(t.input!,t.receipt?.scope).input).trim();
   // A preference of the speaker is not a query about her own most recent
   // purchase of that item. A deliberately pointed-at event above still wins.
-  if(lifeWords.preference.test(words)||lifeWords.dislike.test(words)||lifeWords.forget.test(words))return;
+  if(lifeWords.preference.test(words)||lifeWords.dislike.test(words)||lifeWords.forget.test(words)||ownActivity(words))return;
   const result=previous?.reply?.takeIdea?rows.filter(r=>r.planTurn===previous.id).at(-1):undefined;
   const referenceId=result?.fact.id??reference(previous);
   const prior=rows.find(r=>r.fact.id===referenceId);

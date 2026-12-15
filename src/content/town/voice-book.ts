@@ -2,15 +2,16 @@ import type { VoiceBook } from "../../interaction/voice-book.ts";
 import { lifeEntries, lifeWords } from "./voice-life.ts";
 import { voiceGames } from "./voice-games.ts";
 import { voiceSelf } from "./voice-persona.ts";
+import { mioChapters } from "./voice-chapters.ts";
 
 // 文本只写澪本人的视角，不把候选台词、玩家权限或未来剧情放进条目。
 // 同 slot 取最高优先级。words 只唤起话题，不能提交发生过的事。
 export const townVoiceBook:VoiceBook={
   actor:"lead",place:"room",life:lifeWords,games:voiceGames,
-  self:voiceSelf,
+  self:voiceSelf,chapters:mioChapters,
   introduction:/(?:^|[，,。！!；;、\s])我(?:就|可|真|其实)?是(?:个|一位|你的)?神明(?:大人)?[啊呀哦啦]?(?:$|[，,。！!；;\s])/u,
-  retract:/(?:^|[，,。！!；;、\s])我(?:其实|根本|真的)?不是(?:什么|你的)?神明[啊呀哦啦]?(?:$|[，,。！!；;\s])/u,
-  callMe:/^(?:以后你?|你(?:以后)?)?(?:就|可以|改)?(?:叫|喊)我[「“]?([\p{Script=Han}]{1,6}?)[」”]?(?:吧|好了|就好啦?|就行了?|就可以了?)[。！!]*$/u,
+  retract:/(?:^|[，,。！!；;、\s])我(?:其实|根本|真的)?不是(?:什么|你的)?神明[了啊呀哦啦]?(?:$|[，,。！!；;\s])/u,
+  callMe:/^(?:以后你?|你(?:以后)?)?(?:就|可以|改)?(?:叫|喊)我[「“]?([\p{Script=Han}]{1,6}?)[」”]?(?:吧|好了|就好[啦了]?|就行了?|就可以了?)[。！!]*$/u,
   dropName:/^(?:以后你?|你(?:以后)?)?(?:别|不用|不要)再?(?:叫|喊)我[「“]?([\p{Script=Han}]{0,6}?)[」”]?(?:了|啦)[。！!]*$/u,
   actions:{
     sketch:/^(?:我看[见到])?你(?:又|现在|刚才)?(?:在|正在)(?:画画|画速写|画东西|用速写本)[呀呢吧。！!？?]*$/u,

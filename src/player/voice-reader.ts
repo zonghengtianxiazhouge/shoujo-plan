@@ -1,8 +1,9 @@
-import { voiceView, type VoiceBook } from "../interaction/voice-book.ts";
+import { voiceTopic, voiceView, type VoiceBook } from "../interaction/voice-book.ts";
 import type { InteractionState, Turn } from "../interaction/types.ts";
 import { meeting, stamp } from "../interaction/voice-memory.ts";
 import { motifNames, pickLine } from "../interaction/voice-scenes.ts";
 import { outlook } from "../interaction/voice-outlook.ts";
+import { DAY_MS } from "../core/clock.ts";
 
 // The ordinary log contains only their shared side, never her provisional
 // explanations, her hidden hand, or a page she has not chosen to show.
@@ -20,11 +21,44 @@ export function sharedSide(t:Turn){
 // selected projection and the settled delta without revealing hidden choices.
 export function voiceReading(book:VoiceBook,state:InteractionState,now:number){
   const turns=Object.values(state.turns).filter(t=>t.actor===book.actor);
-  const t=turns.filter(t=>t.encounter).at(-1);
+  // A pending news item can arrive on load without anyone speaking. It
+  // belongs in the log but has no chapter or listener result of its own.
+  const encounters=turns.filter(t=>t.encounter);
+  const newest=encounters.at(-1);
+  const t=encounters.filter(t=>t.input!==null||t.topic===voiceTopic).at(-1)??newest;
   if(!t)return [];
   const v=voiceView(book,state,t,state.jobs["v-"+t.id]!.created), belief=v.prompt.life?.outlook??{};
   const rows=new Map<string,string>();
   const source=(id:string)=>{const p=state.turns[id];return (p?stamp(p.receipt?.at??p.at)+" · ":"")+id;};
+  if(t!==newest)rows.set("最近的对话",source(t.id));
+  const chapter=v.prompt.chapter;
+  if(chapter){
+    rows.set("相处到哪儿",chapter.phase+(chapter.path?"-"+chapter.path:"")+"　"+chapter.titles.join(" · "));
+    rows.set("进入这一段",chapter.reason+"　"+source(chapter.anchor));
+  }
+  const personal=v.prompt.life?.personal;
+  const assisted=t.receipt?.association;
+  if(assisted){
+    const who={speaker:"那头",pair:"两个人",mio:"澪",other:"旁人",unclear:"还不清楚"}[assisted.who];
+    const subject={ordinary:"日常",voice:"声音",identity:"身份",sight:"视线",privacy:"界限",weather:"天气",
+      visit:"碰面",play:"玩闹",taste:"喜好"}[assisted.topic];
+    rows.set("联想",who+" · "+subject+"　"+(assisted.recall.length?"选中 "+assisted.recall.length+" 条候选":"没有选中旧事"));
+  }
+  if(personal?.impression)rows.set("开口前的看法",personal.impression.text+"　"+personal.impression.from.join("、"));
+  if(personal?.echoes.length)rows.set("这次想起的片段",personal.echoes.map(e=>e.text+"　"+e.from.join("、")).join("\n"));
+  const pages=Object.values(state.pages).filter(p=>p.actor===book.actor&&p.review&&p.result).slice(-3).reverse();
+  for(const p of pages){
+    const o=p.review!.outcome;
+    const when=stamp(p.day*DAY_MS).slice(5,10);
+    if(!o||"skipped" in o){
+      rows.set(when+" 回顾",!o?p.result!.mode==="mock"?"离线日记，未请求回顾":"没有交回私人片段":
+        o.skipped==="late"?"迟到，未改变看法":"内容或出处不合要求，未采用");
+      continue;
+    }
+    const parts=o.keep.map(k=>k.text+"　"+k.from.join("、"));
+    parts.push(o.impression?(o.impression.text||"收回先前的看法")+"　"+o.impression.from.join("、"):"没有改变看法");
+    rows.set(when+(o.cycle?" 一周回顾":" 私下记得"),parts.join("\n\n"));
+  }
   const claim=v.sources.get("对方的自称");
   if(claim)rows.set("身份说法","那头自称神明　"+source(claim));
   for(const [key,id] of Object.entries(belief)){

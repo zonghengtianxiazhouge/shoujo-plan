@@ -43,6 +43,22 @@ export function voiceExample(data:ModelInput["data"]){
   if(townVoiceBook.dropName.test(line))return choose("好。");
   if(townVoiceBook.retract.test(line))return choose("你可真会逗我。");
   if(book.requestedName&&townVoiceBook.callMe.test(line))return choose(book.requestedName+"？","nod");
+  const phase=book.chapter?.phase;
+  if(phase&&/^(?:澪[，、 ]*)?我(?:又)?(?:回来|来)(?:了|啦|咯)[啊呀哦。！!～~]*$/u.test(line)){
+    if(phase==="M1")return choose("……回来？你刚才在跟我说话？","look");
+    if(phase==="M2")return choose("听见了。……你说话的时候，我这边还挺清楚的。",undefined,"someone");
+    if(phase==="M3")return choose(book.requestedName?book.requestedName+"？":"啊，又是你。");
+    if(notes["还想留点距离"])return choose("嗯。你说吧。");
+    if(phase==="M4")return choose("回来啦。今天过得怎么样？","nod");
+    return choose(phase==="M5"?"等一下啊，我把手头这点弄完。":"嗯，回来啦。",book.life?.sign??"wave");
+  }
+  if(phase&&/^我.{0,4}(?:晚饭|午饭).{0,4}吃.{0,3}面[了啦。！!]*$/u.test(line)){
+    if(phase==="M1")return choose("诶？……你是在跟我说你吃了什么吗？","look");
+    if(phase==="M2"||phase==="M3")return choose("什么面啊？");
+    return choose(/又/u.test(line)?"你是喜欢吃，还是懒得想别的呀？":"听着我都有点饿了。");
+  }
+  if(/推理小说/u.test(line)&&/先翻|先看.{0,3}(结局|最后)/u.test(line))
+    return choose("才不。都看到凶手是谁了，我还猜什么呀。");
   if(book.requestedName&&/怎么叫我|我叫(?:什么|啥)|怎么称呼我/u.test(line))return choose("你让我叫你"+book.requestedName+"呀。");
   if(notes["自称神明"]&&/我是谁|我的身份/u.test(line))return choose("你不是说自己是神明吗？");
   if(notes["收声"])return choose(null,"nod");

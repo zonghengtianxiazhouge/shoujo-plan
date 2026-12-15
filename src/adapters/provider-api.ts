@@ -1,4 +1,6 @@
 import { diagnosticFinish } from "./model-finish-status.ts";
+import hearingFormat from "../../desktop/host-voice-hearing.cjs";
+import reviewFormat from "../../desktop/host-voice-review.cjs";
 import type { ModelWireTrace } from "../model/diagnostics.ts";
 import type { ModelCredential } from "./model-profile.ts";
 import type { TaskResult } from "../model/tasks.ts";
@@ -207,10 +209,18 @@ function voiceInput(system:string,history:readonly HistoryMessage[],prompt:strin
     {role:"user",content:prompt}];
 }
 
+export function structuredHearing(config:ProviderConnection,model:string){
+  return model==="gpt-6-luna"&&config.protocol==="responses"&&completionEndpoint(config).href==="https://api.openai.com/v1/responses";
+}
+export function structuredReview(config:ProviderConnection,model:string){
+  return (model==="gpt-6.2-sol"||model==="gpt-6.3-astra")&&config.protocol==="responses"&&
+    completionEndpoint(config).href==="https://api.openai.com/v1/responses";
+}
+export type VoiceWire=boolean|"hearing"|"review";
 // This is also the size estimate used before fitting dialogue; changing the
 // provider envelope or output floor changes both the fitter and the actual wire.
 export function providerPayload(config:ProviderConnection,model:string,system:string,prompt:string,maxOutput:number,
-  history:readonly HistoryMessage[]=[],voicePrefix=false) {
+  history:readonly HistoryMessage[]=[],voicePrefix:VoiceWire=false) {
   modelID(model);
   const p=config.protocol, url=completionEndpoint(config);
   const messages=[...history,{role:"user",content:prompt}];
@@ -218,7 +228,9 @@ export function providerPayload(config:ProviderConnection,model:string,system:st
   if(config.effort && !["default","none"].includes(config.effort))maxOutput=Math.max(maxOutput,config.effort==="high"||config.effort==="xhigh"||config.effort==="max"?4096:2048);
   if(url.hostname==="api.deepseek.com"&&(!config.effort||config.effort==="default"))maxOutput=Math.max(maxOutput,4096);
   if(p==="responses")maxOutput=Math.max(config.effort==="none"?64:1024,maxOutput);
-  const caching=voicePrefix&&url.href==="https://api.openai.com/v1/responses"&&
+  if(voicePrefix==="hearing"&&(!structuredHearing(config,model)||history.length))throw Error("本次连接不支持受限的声音理解");
+  if(voicePrefix==="review"&&(!structuredReview(config,model)||history.length))throw Error("本次连接不支持受限的私人回顾");
+  const caching=voicePrefix===true&&url.href==="https://api.openai.com/v1/responses"&&
     (model==="gpt-6.2-sol"||model==="gpt-6.3-astra");
   const body=p==="responses"&&caching?{model,input:voiceInput(system,history,prompt),prompt_cache_options:{mode:"explicit"},
       max_output_tokens:maxOutput,store:false}:
@@ -226,11 +238,12 @@ export function providerPayload(config:ProviderConnection,model:string,system:st
     p==="anthropic"? {model,system,messages,max_tokens:maxOutput} :
     {model,messages:[{role:"system",content:system},...messages],stream:false,
       ...(url.hostname==="api.openai.com"?{max_completion_tokens:maxOutput}:{max_tokens:maxOutput})};
-  return {url,body:{...body,...reasoning},outputTokens:maxOutput};
+  const text=voicePrefix==="hearing"?hearingFormat(prompt):voicePrefix==="review"?reviewFormat(prompt):undefined;
+  return {url,body:{...body,...reasoning,...text?{text}:{}},outputTokens:maxOutput};
 }
 
 export async function providerCompletion(config:ProviderConnection,model:string,key:ModelCredential,system:string,prompt:string,maxOutput:number,
-  signal?:AbortSignal,transport:typeof fetch=fetch,history:readonly HistoryMessage[]=[],diagnostic?:ModelWireTrace,voicePrefix=false):Promise<TaskResult> {
+  signal?:AbortSignal,transport:typeof fetch=fetch,history:readonly HistoryMessage[]=[],diagnostic?:ModelWireTrace,voicePrefix:VoiceWire=false):Promise<TaskResult> {
   const {url,body}=providerPayload(config,model,system,prompt,maxOutput,history,voicePrefix),p=config.protocol;
   const wire=JSON.stringify(body);
   diagnostic?.request(protocolLabels[p],wire,url.origin);

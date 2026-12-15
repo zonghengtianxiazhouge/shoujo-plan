@@ -58,6 +58,7 @@ function listFields(id:string) {
 function taskFields(channel:Channel,task:ProviderTask,label:string) {
   const id="task-"+task;
   return `<details class="settings-tasks"><summary>${label}</summary>
+    ${task==="understand"?'<p class="settings-help">小镇的理解任务选用 OpenAI 官方 Responses 的 gpt-6-luna 时，会结合最近几句和个人回忆挑选相关片段，仍由表达模型接话。</p>':""}
     <label class="settings-field"><span>服务商</span><select id="${id}-provider">${providerOptions(true)}</select></label>
     <div id="${id}-address" hidden>${addressFields(id)}</div>
     <label class="settings-field"><span>模型 ID</span><input id="${id}-model" data-task="${task}"

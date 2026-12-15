@@ -6,7 +6,9 @@ import type { Task, ModelInput } from "./language.ts";
 import type { Json } from "../core/json.ts";
 import { isPersonaExpression, personalBoundaryInstructions, personaInstructions as currentPersonaInstructions } from "./persona-expression.ts";
 import { encounterInstructions, fitVoiceHistory, voiceDialogue, type VoiceFit } from "./voice-context.ts";
+import { associationGuide } from "./voice-hearing.ts";
 import type { VoicePrompt } from "../interaction/voice-book.ts";
+import { reviewInstructions } from "./voice-review.ts";
 import { knowledgeBoundaryInstructions,pastKnowledgeInstructions } from "./knowledge-boundary.ts";
 import { everydayHearingInstructions,scopeInstructions,visibleSpeechInput } from "./speech-scope.ts";
 import { row } from "../story/schema.ts";
@@ -29,6 +31,8 @@ export type ModelSettings = {
 // This is intentionally unavailable in readModelConfig or provider settings.
 export type RecordedPromptRevision = Readonly<{version:"p1-recorded-v1"; daily:string; persona:string}>;
 export type ModelConfig = { defaults: ModelSettings; tasks?: Partial<Record<Task, Partial<ModelSettings>>>;
+  voiceAssociations?:true;
+  voiceReviewBudget?:Pick<ModelSettings,"inputBudget"|"maxOutput">;
   recordedPromptRevision?: RecordedPromptRevision; historyRoute?:HistoryRoute };
 export const mockSettings: ModelSettings = { provider: "mock", baseURL: "", model: "fixture", jsonOutput: false,
   inputBudget: 8192, maxOutput: 384, temperature: 0, timeoutMs: 15_000 };
@@ -63,10 +67,10 @@ import type { ModelWireTrace } from "./diagnostics.ts";
 export type TaskRequest = ModelInput & { prompt: string; system: string; settings: ModelSettings; signal?: AbortSignal;
   history?: readonly HistoryMessage[]; historyFit?: HistoryFit; voiceFit?: VoiceFit; personaAudit?:PersonaAudit; diagnostic?: ModelWireTrace };
 export type TaskResult = ModelResponse & { usage?: { input: number; output: number; cacheRead?:number; cacheWrite?:number } };
-export interface TaskPort extends ModelPort<TaskRequest, TaskResult> {}
+export interface TaskPort extends ModelPort<TaskRequest, TaskResult> { voiceAssociations?:true }
 
-export function settingsFor(config: ModelConfig, task: Task): ModelSettings {
-  const s = { ...config.defaults, ...config.tasks?.[task] };
+export function settingsFor(config: ModelConfig, task: Task, review=false): ModelSettings {
+  const s = { ...config.defaults, ...config.tasks?.[task], ...(review&&task==="daily"?config.voiceReviewBudget:{}) };
   if (!["mock", "compatible", "deepseek"].includes(s.provider) || typeof s.baseURL !== "string" ||
       typeof s.model !== "string" || !s.model.trim() ||
       typeof s.jsonOutput !== "boolean" || !Number.isFinite(s.temperature) || s.temperature < 0 || s.temperature > 2 ||
@@ -100,9 +104,11 @@ export function requestFor(config: ModelConfig, input: ModelInput): TaskRequest 
   const revision = config.recordedPromptRevision;
   const instructions = revision ? {...currentInstructions,daily:revision.daily} : currentInstructions;
   const personaInstructions = revision?.persona ?? currentPersonaInstructions;
-  const settings = settingsFor(config, input.task);
   const longContext = input.task === "express" && typeof input.data.rSeriesHistoryTarget === "number";
-  const {rSeriesPersona,rSeriesReflection,...taskData}=input.data;
+  const {rSeriesPersona,rSeriesReflection,reviewAuthor,voiceReview,...taskData}=input.data;
+  const settings = settingsFor(config, input.task, !!voiceReview&&typeof reviewAuthor==="string");
+  const review=input.task==="daily"&&voiceReview&&typeof reviewAuthor==="string"&&settings.provider!=="mock";
+  if(review)taskData.voiceReview=voiceReview;
   const persona=rSeriesPersona as ReturnType<typeof personaTaskView>|undefined;
   const audit=(system:string,prompt:string,history:readonly HistoryMessage[]=[])=>persona ? {personaAudit:{
     actor:persona.source.actor,outlet:persona.outlet,cutoff:persona.source.cutoff,authorVersion:persona.source.author,
@@ -150,6 +156,7 @@ export function requestFor(config: ModelConfig, input: ModelInput): TaskRequest 
     input.task === "daily" && Array.isArray(data.goalMenu) ? instructions.daily +
     ' 可选附加 goal 字段。仅当当天本人亲历或实际获知的证据与某目标相关时，用 {"key":"goalMenu 中的 key","ref":"本人 evidence 中的一条 ref"} 提议今后想试的事，也可省略或写 null。目标由本人之后决定。' :
     input.task === "story" && data.planner ? storyPlannerInstructions :
+    input.task === "understand" && data.associations ? associationGuide :
     input.task === "understand" && input.data.scopeVersion === 1 ?
       (data.socialVersion===socialVersion ? boundedHearingInstructions+scopeInstructions+socialInstructions : instructions.understand+scopeInstructions) :
     isPersonaExpression(input) ? (encounter?.menu ?
@@ -161,7 +168,8 @@ export function requestFor(config: ModelConfig, input: ModelInput): TaskRequest 
       (data.naturalPastOnly===true?pastKnowledgeInstructions:"")+(data.cognitiveShortReplies?
         ' 如果你选择程序短答，cognitiveShortReplies.choices 是本轮可用的原句。在 {"unknown":true,"pick":"编号"} 中选最贴合来话与关系的一句；可只给 unknown 让程序抽选。不要把短答当作态度。':"")+
       (data.unconfirmedPast===true?" 本轮只问过去，手上没有可引用经历，只说此刻自己的知情边界，不编已知事实。":"")):base;
-  const hearingBase=input.task==="understand"&&data.everydayHearing===1?voiceBase+everydayHearingInstructions:
+  const hearingBase=input.task==="understand"&&data.associations?voiceBase:
+    input.task==="understand"&&data.everydayHearing===1?voiceBase+everydayHearingInstructions:
     input.task==="understand" && (data.ideas||data.topics) ? voiceBase+
       (data.topics?' topics 是她亲历或收到的近况。只有能明确判断原话在指其中一件事时，才可附 "about":{"key":"对应键","quote":"items 中的原句"}。不清楚就省略，不把猜测当事实。等她自己下次遇到某事再跟对方分享，属于 personal。未提供相应条件时不要改成一般的提议。outside 分句不得用于 about 或 idea。两个人当面练习怎么开口、分角色排练属于 personal，没有代发或实际邀约，不给 idea。':'')+
       (data.askedAboutThis?' 对方正指着 topics 里这件事和她说话。“咦？”“后来呢？”这样的短句也可以接着这件事聊。指出来不表示建议采取行动，不把 topics 当作对方原话。':'')+
@@ -259,7 +267,9 @@ export function requestFor(config: ModelConfig, input: ModelInput): TaskRequest 
       ...(route?{route}:{}),
     } };
   }
-  const system = systemForTask;
+  const system = review?reviewInstructions(reviewAuthor as string,systemForTask):
+    encounter?.chapter&&!encounter.menu&&encounter.self&&settings.inputBudget>=64_000?
+      encounter.self+"\n\n"+systemForTask+" together 只影响此刻的口气，不是对这件事的证明。":systemForTask;
   const {prompt,history} = encounter?voiceDialogue(data,encounter):{prompt:promptFor(data),history:[]};
   if(encounter?.life&&encounter.menu){
     let guide=system;

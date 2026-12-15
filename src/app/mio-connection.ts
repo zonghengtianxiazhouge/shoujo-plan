@@ -1,7 +1,7 @@
 import type { ModelCredential, RememberVerifiedModel, SavedModelCredential } from "../adapters/model-profile.ts";
 import { playerRelayOrigin } from "../adapters/player-relay.ts";
-import { localCapacity, providerCapacity, providerCompletion, providerPayload, validateProviderEffort } from "../adapters/provider-api.ts";
-import type { ModelEffort, ProviderConnection } from "../adapters/provider-api.ts";
+import { localCapacity, providerCapacity, providerCompletion, providerPayload, structuredHearing, structuredReview, validateProviderEffort } from "../adapters/provider-api.ts";
+import type { ModelEffort, ProviderConnection, VoiceWire } from "../adapters/provider-api.ts";
 import { officialCompletion, officialPayload } from "../adapters/chat-completion.ts";
 import { desktopDocument } from "../adapters/desktop-client.ts";
 import { bindWishTask } from "../adapters/wish-task.ts";
@@ -38,7 +38,7 @@ export async function connectOfficial(session: ReturnType<typeof bindMioSession>
   };
   const legacyOfficial=(target:ReturnType<typeof route>)=>!provider && !target.provider.effort &&
     target.provider.baseURL===rootProvider.baseURL && target.provider.protocol==="chat";
-  const call=async (target:ReturnType<typeof route>,system:string,prompt:string,max:number,signal?:AbortSignal,history?:readonly HistoryMessage[],diagnostic?:ModelWireTrace,voicePrefix=false)=>{
+  const call=async (target:ReturnType<typeof route>,system:string,prompt:string,max:number,signal?:AbortSignal,history?:readonly HistoryMessage[],diagnostic?:ModelWireTrace,voicePrefix:VoiceWire=false)=>{
     try {
       if (legacyOfficial(target) && typeof target.key==="string")
         return await officialCompletion(target.model,target.key,system,prompt,max,signal,relay,history,diagnostic);
@@ -100,7 +100,12 @@ export async function connectOfficial(session: ReturnType<typeof bindMioSession>
         return {bytes:new TextEncoder().encode(JSON.stringify(body)).length,outputTokens};
       }};
     }
-    session.ordinary({respond:r=>call(route(r.task),r.system,r.prompt,r.settings.maxOutput,r.signal,r.history,r.diagnostic,r.voiceFit?.prefix)},
+    const listener=route("understand"),diary=route("daily");
+    session.ordinary({
+      ...(session.useVoiceWindow&&structuredHearing(listener.provider,listener.model)?{voiceAssociations:true}:{}),
+      respond:r=>call(route(r.task),r.system,r.prompt,r.settings.maxOutput,r.signal,r.history,r.diagnostic,
+        r.task==="understand"&&r.data.associations?"hearing":
+          r.task==="daily"&&r.data.voiceReview&&structuredReview(diary.provider,diary.model)?"review":r.voiceFit?.prefix)},
       Boolean(taskModels.story||taskConnections.story?.model),historyRoute,redactTrace);
     return session.useHistoryCapacity?historyRoute?.capacity:undefined;
   } else {

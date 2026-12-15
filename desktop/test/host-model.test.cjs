@@ -19,6 +19,35 @@ test('derive endpoints and auth for all three shipped protocols',()=>{
   const d=prepare(completion({model:'m',input:'p',instructions:'s',store:false,max_output_tokens:2048,reasoning:{effort:'low'}},{protocol:'responses'}));
   assert.ok(d.url.endsWith('/responses'));
 });
+test('Luna listening accepts only the shipped text schema on OpenAI Responses',()=>{
+  const input=JSON.stringify({original:'早',associations:{memories:[{key:'k1'}]},topics:{s1:'q'}});
+  const text=require('../host-voice-hearing.cjs')(input);
+  const route={protocol:'responses',baseURL:'https://api.openai.com/v1'};
+  const body={model:'gpt-6-luna',input,instructions:'s',store:false,max_output_tokens:2048,text};
+  const request=prepare(completion(body,route));
+  assert.deepEqual(JSON.parse(request.init.body).text,text);
+  for(const invalid of [{model:'other'},{text:{format:{type:'json_schema',strict:true}}},
+    {text:{...text,other:1}},{input:[{role:'user',content:'p'}]},{input:input.replace('k1','k2')},{store:true},{tools:[]}])
+    assert.throws(()=>prepare(completion({...body,...invalid},route)));
+  assert.throws(()=>prepare(completion(body,{protocol:'responses'})));
+});
+test('a lead review scopes diary references separately from its private sources',()=>{
+  const input=JSON.stringify({evidence:[{ref:'m-23'}],goalMenu:[{key:'read'}],
+    voiceReview:{period:'week',today:[{id:'t-4'}],earlier:[{id:'k1'}],
+      previous:{id:'p1'},changes:[{id:'p0'}],activities:{rest:'小憩'}}});
+  const text=require('../host-voice-review.cjs')(input);
+  const fields=text.format.schema.properties;
+  assert.deepEqual(fields.refs.items.enum,['m-23']);
+  assert.deepEqual(fields.review.properties.keep.items.properties.from.items.enum,['t-4','k1','p0','p1']);
+  const route={protocol:'responses',baseURL:'https://api.openai.com/v1'};
+  const body={model:'gpt-6.3-astra',input,instructions:'s',store:false,max_output_tokens:2048,text};
+  for(const model of ['gpt-6.2-sol','gpt-6.3-astra'])
+    assert.deepEqual(JSON.parse(prepare(completion({...body,model},route)).init.body).text,text);
+  for(const invalid of [{model:'gpt-6-luna'},{text:{...text,extra:1}},
+    {input:input.replace('m-23','m-24')},{input:input.replace('p0','p2')},{input:'{}'},{store:true}])
+    assert.throws(()=>prepare(completion({...body,...invalid},route)));
+  assert.throws(()=>prepare(completion(body,{protocol:'responses'})));
+});
 test('invalid provider, message, capability and request size stop before transport',()=>{
   for (const p of [list({baseURL:'http://provider.example/v1'}),list({baseURL:'https://provider.example/v1?x=1'}),
     list({apiKey:'space not allowed'}),list({headers:{Accept:'text/plain'}}),list({body:'{}'}),

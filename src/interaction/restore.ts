@@ -1,6 +1,8 @@
 import { isImpressionExchange } from "./memory.ts";
 import { acceptsImpression, solelyPersonalPast } from "../model/self-impression.ts";
 import { outsideConversationNotice,readScope,recordedHearing } from "../model/speech-scope.ts";
+import { associatedHearing } from "../model/voice-hearing.ts";
+import { checkAssociation } from "./voice-association.ts";
 import { isClosedAnswer } from "../model/persona-expression.ts";
 import { readProgramVoice } from "../model/program-voice.ts";
 import { recordedProgramSituation } from "./program-voice.ts";
@@ -21,6 +23,7 @@ import { playerChoice } from "./conversation.ts";
 import type { Frame, InteractionState, InteractionOptions, Job } from "./types.ts";
 import { allowedRefs } from "./work.ts";
 import { encounter, encounterNote, parseReaction, voiceTopic, voiceView } from "./voice-book.ts";
+import { reviewForDay, settleReview, type ReviewOutcome } from "./voice-review.ts";
 import { hands, throwNote } from "./voice-scenes.ts";
 import { evidence, validProfile } from "./context.ts";
 import { confideTopic, dependencyEvent, initialDependency, isListeningReply, legacyChatTopic, shareTopic, supportedAction } from "./relationship.ts";
@@ -136,14 +139,26 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
   }
   const expressions = new Map<string, ReturnType<typeof row>>();
   const hearings = new Map<string, ReturnType<typeof row>>();
+  const reviewed = new Map<string,ReviewOutcome>();
+  let encounterCount=0;
   const hearingSources = new Map<string, HearingSource>();
   for (const h of snapshot.journal) {
+    if(h.kind==="note"&&h.id===encounterNote)encounterCount++;
     if (h.kind !== "behavior" || h.id !== WORK && !(config.rSeriesIntents && h.id===DELIVER_INTENTION)) continue;
     const work = h.id===WORK ? h.payload : row(h.payload,"work intention terms admission","意愿交付").work;
     if (!work || typeof work !== "object" || Array.isArray(work) || work.op !== "result" ||
-        (work.task !== "understand" && work.task !== "express") || work.timeline !== s.timeline || typeof work.id !== "string") continue;
+        work.timeline !== s.timeline || typeof work.id !== "string") continue;
     const job = s.jobs[work.id];
     if (!job || work.attempt !== job.attempt || job.task !== work.task) continue;
+    if(work.task==="daily"&&job.status==="done"&&config.voiceBook?.actor===job.actor){
+      const p=s.pages[job.owner], raw=work.value;
+      if(p&&raw&&typeof raw==="object"&&!Array.isArray(raw)&&raw.review!==undefined&&!reviewed.has(job.owner)){
+        check(p.review?.v===1&&p.result?.mode===work.mode&&h.atMs>=job.created,"回顾没有当天的本人日记");
+        reviewed.set(job.owner,settleReview(raw.review,reviewForDay(s,config.voiceBook,p.day),p.day,h.atMs,encounterCount));
+      }
+      continue;
+    }
+    if(work.task!=="understand"&&work.task!=="express")continue;
     const turn = s.turns[job.owner];
     const results = work.task === "express" ? expressions : hearings;
     if (h.atMs !== (work.task === "express" ? turn?.reply?.at ?? turn?.silence?.at : turn?.receipt?.at) || results.has(job.owner)) continue;
@@ -329,7 +344,10 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
       meanings({items:r.meanings}, t.input!);
       const recorded = hearings.get(id);
       const social=t.hearing && recorded?.scope!==undefined ? readSubjectiveHearing(recorded,t.input!,t.hearing.offer,true) : undefined;
-      const understood=recorded?.scope===undefined ? undefined : social ?? recordedHearing(recorded,t.input!);
+      const listener=recorded?.association!==undefined?associatedHearing(recorded,t.input!,true):undefined;
+      if(listener)checkAssociation(s,config.voiceBook,t,listener.association);
+      check(sameJson(r.association,listener?.association),"联想与本人当时的理解回执不符");
+      const understood=recorded?.scope===undefined ? undefined : social ?? listener ?? recordedHearing(recorded,t.input!);
       const idea=understood?.idea,about=understood?.about;
       const topic=r.scene&&config.scenes?.topicKey(story,t.actor,r.scene.fact,t.at);
       if(about)check(topic===about.key,
@@ -442,6 +460,11 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
       life.personal[p.actor]!.goals.map(({key,label}) => ({key,label}))), "日记目标菜单越过本人范围");
     frame(p.frame,p.actor,end-1,Math.max(p.day*DAY_MS,s.since),id);
     check(p.frame.recent.length === 0, "日记不应包含未冻结对话");
+    if(p.review){
+      row(json(p.review),"v outcome","日记回顾");
+      check(config.voiceBook?.actor===p.actor&&p.review.v===1,"回顾并非本人");
+    }
+    check(sameJson(p.review?.outcome,reviewed.get(id)),"私人回顾与原记录不符");
     if (p.result) {
       diary({diary:p.result.diary,refs:p.result.refs,summaries:p.result.summaries},j!.refs);
       check(["mock","model"].includes(p.result.mode), "日记来源");

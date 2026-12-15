@@ -672,7 +672,7 @@ html[data-text-shell] #player.scene-first {
 .voice-pages {margin-top:10px;max-height:54dvh;overflow:auto;overscroll-behavior:contain;padding:0 12px}
 .voice-pages dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:12px 18px;font-size:.97rem;line-height:1.65}
 .voice-pages dt{font-weight:600;color:var(--ui-muted)}
-.voice-pages dd{margin:0;overflow-wrap:anywhere}
+.voice-pages dd{margin:0;overflow-wrap:anywhere;white-space:pre-line}
 .voice-keepsake {display:flex;align-items:center;justify-content:space-between;gap:16px;padding:20px 6px;border-top:1px solid var(--ui-brass)}
 .voice-keepsake time {font-size:.88rem;color:var(--ui-muted)}
 .voice-keepsake h3 {margin:6px 0;font:600 1.18rem/1.45 var(--serif);color:var(--ui-strong)}

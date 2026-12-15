@@ -1,7 +1,10 @@
 import { prettyModelTrace } from "../model/diagnostics.ts";
-import { voiceView } from "../interaction/voice-book.ts";
+import { directGameAnswer, voiceView } from "../interaction/voice-book.ts";
+import { lifeActor } from "../life/runtime.ts";
 import type { BeginModelTrace, ModelWireTrace } from "../model/diagnostics.ts";
 import { routineHearing, scopedMeanings } from "../model/speech-scope.ts";
+import { associatedHearing } from "../model/voice-hearing.ts";
+import { associationMenu } from "../interaction/voice-association.ts";
 import { DAY_MS } from "../core/clock.ts";
 import type { SimulationEngine } from "../core/engine.ts";
 import type { Evidence, ModelInput } from "../model/language.ts";
@@ -12,7 +15,7 @@ import { programAnswer } from "../interaction/program-voice.ts";
 import { ContextInsufficient, fitRequest, settingsFor } from "../model/tasks.ts";
 import type { ModelConfig, TaskPort, TaskRequest, TaskResult } from "../model/tasks.ts";
 import type { InteractionOptions, InteractionState, Job, Mode } from "../interaction/types.ts";
-import { eligible, packet } from "../interaction/work.ts";
+import { contactReady, eligible, packet } from "../interaction/work.ts";
 import { command } from "../interaction/runtime.ts";
 import { BEGIN, CALENDAR, interactionView, PREPARE, WAKE, WORK } from "../interaction/state.ts";
 import { STORY_DAY,storyView } from "../story/runtime.ts";
@@ -135,7 +138,7 @@ export class InteractionRunner {
       ["ready","running","waiting"].includes(j.status)&&(j.until===null||j.until>engine.nowMs)&&this.#scope.accepts(j)).map(j=>j.actor):[]);
     if (this.#scope.contact && (!foreground||foreground.active()) && Object.keys(s.intents).length) {
       for (const actor of Object.keys(s.intents)) {
-        if(players.has(actor))continue;
+        if(players.has(actor)||!contactReady(s,this.#options,actor,engine.nowMs))continue;
         command(engine, WORK, foreground&&!this.#intention?.budget?
           {op:"skip-initiative",actor,timeline:s.timeline,error:"budget_required"}:{op:"contact",actor,timeline:s.timeline});
       }
@@ -181,7 +184,12 @@ export class InteractionRunner {
     const managed=j.task==="express"&&managedIntention(this.#options,turn);
     const planning=j.task==="planning", cognition=planning||j.task==="reflection";
     const trialHearing=Boolean(this.#options.rSeriesIntents&&j.task==="understand"&&turn?.hearing?.subject&&!turn.choice);
-    const local = j.task === "understand" && turn?.hearing?.subject && !turn.choice ? routineHearing(turn.input!) : undefined;
+    const book=this.#options.voiceBook;
+    const assisted=j.task==="understand"&&this.#config.voiceAssociations&&book&&turn?.actor===book.actor&&
+      !turn.choice&&!turn.hearing;
+    const direct=assisted&&directGameAnswer(book,s,turn,lifeActor({getAttribute:engine.attribute.bind(engine)},turn.actor),engine.nowMs);
+    const local = direct?{scope:"personal",items:[]}:
+      j.task === "understand" && turn?.hearing?.subject && !turn.choice ? routineHearing(turn.input!) : undefined;
     let context:ModelInput|undefined;
     let request: TaskRequest | undefined;
     let fitFailure: Job["error"] = "invalid";
@@ -190,6 +198,10 @@ export class InteractionRunner {
     try {
       if(!local) {
         context=packet(s,this.#options,j,engine,this.#intention?.life);
+        if(assisted&&context.data.scopeVersion===1){
+          const {original,...rest}=context.data;
+          context={task:"understand",data:{...rest,associations:json(associationMenu(s,book,turn)),original:original!}};
+        }
         if(managed&&this.#intention) {
           const offers=licensedOffers(this.#intention.life,this.#options,turn);
           context.data.intentionAt=new Date(j.created).toISOString().slice(0,16).replace("T"," ");
@@ -371,6 +383,7 @@ export class InteractionRunner {
       const marker=request.task==="express"&&request.data.naturalBoundary===1?readProgramRequest(modelJson(result.text),request.data.cognitiveShortReplies):undefined;
       const value = marker?programAnswer(s,turn!,current,storyView(engine),marker,this.#options.rSeriesNaturalBoundary==="hybrid"):isPersonaExpression(request) ? decodeTurnExpression(request,result.text,refs,diagnostic?(reason,rewrote)=>{reasons.push(reason);programWording ||= rewrote===true;}:undefined) :
         request.task === "understand" && request.data.scopeVersion === 1 ?
+          request.data.associations?associatedHearing(modelJson(result.text),String(request.data.original)):
           request.data.socialVersion===socialVersion ? readSubjectiveHearing(modelJson(result.text),String(request.data.original),
             request.data.socialContext as AppraisalOffer) : scopedMeanings(modelJson(result.text),String(request.data.original)) : modelJson(result.text);
       if(diagnostic){
@@ -432,6 +445,7 @@ export class InteractionRunner {
         if(sameAttempt&&job.error)reasons.push("任务结果："+job.error);
         if(j.task==="express"&&applied?.encounter&&this.#options.voiceBook){
           const v=voiceView(this.#options.voiceBook,state,applied,j.created);
+          if(v.prompt.chapter)reasons.push("相处："+v.prompt.chapter.titles.join(" · ")+"（"+v.prompt.chapter.reason+"）");
           reasons.push("世界书："+v.selected.map(e=>e.id).join("、"));
           if(v.sources.size)reasons.push("依据："+[...v.sources].map(([event,id])=>event+" → "+id).join("；"));
           if(v.prompt.lastTest?.now)reasons.push("试探："+({right:"说中",wrong:"没对上",pass:"没猜"})[v.prompt.lastTest.result]);

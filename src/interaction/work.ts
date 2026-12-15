@@ -1,5 +1,7 @@
 import { acceptsImpression, solelyPersonalPast } from "../model/self-impression.ts";
 import { hearingPacket, recordedHearing, speechInput } from "../model/speech-scope.ts";
+import { associatedHearing } from "../model/voice-hearing.ts";
+import { checkAssociation } from "./voice-association.ts";
 import { dailyReflection,reflectionOptions,reflectionSkipNote,settleReflection,withoutDiaryProposal } from "./reflection.ts";
 import type { SimulationEngine } from "../core/engine.ts";
 import { DAY_MS } from "../core/clock.ts";
@@ -36,7 +38,9 @@ import { programAnswer,programMenu } from "./program-voice.ts";
 import { actorKeepsTopic } from "./private-dialogue.ts";
 import { planSkipNote,selectablePlanOptions,settleLocalPlan } from "../r3/local-plan.ts";
 import { parseReaction, stageFor, voiceView } from "./voice-book.ts";
-import { hands, throwNote } from "./voice-scenes.ts";
+import { reviewCount, reviewForDay, settleReview } from "./voice-review.ts";
+import { hands, offerWindow, throwNote } from "./voice-scenes.ts";
+import { shareTopic } from "./relationship.ts";
 import { lifeActor } from "../life/runtime.ts";
 
 export const initiativeSkipNote="r-series.initiative-skipped";
@@ -73,12 +77,16 @@ export function packet(s: InteractionState, config: InteractionOptions, j: Job, 
   }
   if (task === "daily") {
     const page = s.pages[j.owner]!;
-    const frame = config.actorClaimView ? speakerFrame(s,config,page.frame,page.actor,(page.day+1)*DAY_MS-1,engine,Boolean(page.frame.dossier)) : page.frame;
+    const book=page.review&&config.voiceBook?.actor===page.actor?config.voiceBook:undefined;
+    const review=book&&reviewForDay(s,book,page.day);
+    const frame = config.actorClaimView ? speakerFrame(s,config,page.frame,page.actor,(page.day+1)*DAY_MS-1,engine,
+      Boolean(page.frame.dossier),undefined,!!book) : page.frame;
     const persona=page.frame.dossier ? personaTaskView(config,page.frame,frame.profile,frame.evidence,"diary",s.since) : undefined;
     const reflection=persona&&!config.rSeriesReflection ? personaTaskView(config,page.frame,frame.profile,frame.evidence,"reflection",s.since) : undefined;
     const lived=config.rSeriesAppraisals ? experienceCues(s,page.actor,frame.evidence,engine,(page.day+1)*DAY_MS-1) : [];
     return { task, data: { day: new Date(page.day * DAY_MS).toISOString().slice(0, 10),
       profile: frame.profile, evidence: frame.evidence, ...(config.actorClaimView ? {speakerKnowledge:1} : {}),
+      ...(review&&book?{voiceReview:json(review.packet),reviewAuthor:book.self}:{}),
       ...(page.frame.recalled ? {rSeriesRecallEvidence:1} : {}),
       ...(config.rSeriesMemoryRevisions ? {rSeriesMemoryRevisions:1} : {}),
       ...(persona ? {rSeriesPersona:persona} : {}),...(reflection?{rSeriesReflection:reflection.viewHash}:{}),
@@ -102,7 +110,7 @@ export function packet(s: InteractionState, config: InteractionOptions, j: Job, 
   const history = config.rSeriesContext && recentDialogue(s,t.id,j.created,config.rSeriesContext.recentTurns);
   const book=t.encounter&&config.voiceBook&&voiceView(config.voiceBook,s,t,j.created).prompt;
   const visible = config.actorClaimView ? speakerFrame(s,config,frame,t.actor,j.created,engine,Boolean(history),
-    t.encounter?t.id:undefined,!!book?.life&&!!book.menu) : frame;
+    t.encounter?t.id:undefined,!!book?.life&&(!!book.menu||!!t.receipt?.association)) : frame;
   // Derive tone from the original freeze; the projected relationship vocabulary
   // does not alter trust or the expression clause available at the time.
   const profile = card ? dialogueProfile(card,frame.profile) : [...frame.profile];
@@ -171,6 +179,18 @@ function obsolete(s: InteractionState, job: Job, now: number): boolean {
   return false;
 }
 
+// Don't enqueue an incidental news item right behind a player's sentence:
+// it would hide the answer and close a just-offered game. Keep the original
+// intent and its expiry; contact rechecks the world after the conversation.
+export function contactReady(s:InteractionState,config:InteractionOptions,actor:string,now:number){
+  const intent=s.intents[actor];
+  if(!intent)return false;
+  if(actor!==config.voiceBook?.actor||intent.topic!==shareTopic)return true;
+  const last=Object.values(s.turns).filter(t=>t.actor===actor).at(-1);
+  if(!last||last.input===null&&!last.encounter?.occasion)return true;
+  return now-(last.reply?.at??last.silence?.at??last.receipt?.at??last.at)>=offerWindow;
+}
+
 export function eligible(s: InteractionState, job: Job, now: number): boolean {
   if (job.status !== "ready") return false;
   if (job.task !== "understand" && job.task !== "express") return true;
@@ -215,10 +235,13 @@ function applyResult(life: LifeConfig, config: InteractionOptions, ctx: Simulati
     const turn = s.turns[j.owner]!;
     if (config.cards?.[turn.actor] && raw && typeof raw === "object" && Object.hasOwn(raw, "scope")) {
       const social=turn.hearing ? readSubjectiveHearing(raw,turn.input!,turn.hearing.offer,true) : undefined;
-      const heard=social??recordedHearing(raw,turn.input!);
+      const listener=Object.hasOwn(raw,"association")?associatedHearing(raw,turn.input!,true):undefined;
+      if(listener)checkAssociation(s,config.voiceBook,turn,listener.association);
+      const heard=social??listener??recordedHearing(raw,turn.input!);
       const {items,scope}=heard;
       settleHeard(life, config, ctx, s, turn, items, mode === "model" ? "model" : "program", scope,social?.social,hint);
       turn.receipt!.scope = scope;
+      if(listener)turn.receipt!.association=listener.association;
       if (social) turn.receipt!.social=social.social;
       const {idea,about}=heard;
       const scene=config.scenes?.link(ctx,s,turn,idea,about?.key);
@@ -287,6 +310,12 @@ function applyResult(life: LifeConfig, config: InteractionOptions, ctx: Simulati
     settleReflection(life,ctx,s,j,s.pages[j.owner]!,raw);
   } else if (j.task === "daily") {
     const page = s.pages[j.owner]!;
+    if(page.review&&config.voiceBook?.actor===page.actor&&raw&&typeof raw==="object"&&!Array.isArray(raw)){
+      const {review,...diaryOnly}=raw;
+      raw=diaryOnly;
+      if(review!==undefined)page.review.outcome=settleReview(review,reviewForDay(s,config.voiceBook,page.day),
+        page.day,ctx.nowMs,reviewCount(s,page.actor));
+    }
     page.result = { ...diary(config.rSeriesReflection?withoutDiaryProposal(raw):dailyReflection(life,ctx,s,j,page,raw), j.refs), mode };
     page.result.summaries.forEach((entry,i) => remember(s, page.actor, ctx.nowMs, "summary", `${j.id}.${i}`,
       "当日日记派生摘要：" + entry.text, .3));

@@ -7,6 +7,7 @@ import type { Stage, VoiceBook } from "./voice-book.ts";
 import { gestureNames, pickLine, motifNames, trialOf, type Motif, type Offer } from "./voice-scenes.ts";
 import { sharesSubject, tasteSubject } from "./voice-recall.ts";
 import { voiceWindowMs } from "./voice-window.ts";
+import { personalRecall } from "./voice-personal.ts";
 
 export type Sky="starts"|"stops"|"bright";
 export type SkyMemory={promise:string;observation:string;at:number;expected:Sky;seen:Sky};
@@ -21,6 +22,7 @@ export type LifeWords={
   care:RegExp; press:RegExp; boundary:RegExp; askToLook:RegExp; ownBoundary:RegExp;
   play:RegExp; next:RegExp; sign:RegExp;
   forget:RegExp; recall:RegExp; activityCue:Readonly<Record<string,RegExp>>;
+  reminders:Readonly<Record<string,string>>;
   tastes:Readonly<Record<string,RegExp>>;
   memory:Record<Memento["kind"],RegExp>;
 };
@@ -115,6 +117,7 @@ export function sharedMemory(book:VoiceBook,turns:Turn[],at:number){
   const attributions=new Map<string,string>();
   let pause:Turn|undefined,lastContact:Turn|undefined,currentSignal:Turn|undefined;
   let deferred:Turn|undefined,preferenceChange:Turn|undefined,previous:Turn|undefined;
+  let nickname:{name:string;id:string}|undefined,claimed:string|undefined;
   for(const t of turns){
     const done=atOf(t), line=heardDialogue(t,at);
     // A bare answer can name something BOTH people like. Preserve who
@@ -125,6 +128,16 @@ export function sharedMemory(book:VoiceBook,turns:Turn[],at:number){
       if(heard&&done-heard.at>voiceWindowMs)attributions.set(t.id,stamp(heard.at)+" · "+heard.text);
     }
     if(line&&personal(t)){
+      const name=book.callMe.exec(line)?.[1],drop=book.dropName.exec(line)?.[1];
+      if(nickname&&(name&&name!==nickname.name||drop===""||drop===nickname.name)){
+        retired.add(nickname.id);
+        nickname=undefined;
+      }
+      if(name)nickname={name,id:t.id};
+      if(book.retract.test(line)){
+        if(claimed)retired.add(claimed);
+        claimed=undefined;
+      }else if(book.introduction.test(line))claimed=t.id;
       if(t===firstHeard){
         const quote=line.slice(0,90)+(line.length>90?"……":"");
         episodes.push({kind:"firstHeard",from:t.id,at:t.receipt!.at,quote,text:"你头一回听见的是：「"+quote+"」"});
@@ -144,6 +157,9 @@ export function sharedMemory(book:VoiceBook,turns:Turn[],at:number){
       }
       const forget=words.forget.exec(line);
       if(forget){
+        // Hiding the original but replaying “don't bring up X” would still
+        // disclose X on the next turn. The current input itself is heard.
+        if(forget[1])withdrawn.add(t.id);
         const candidates=new Map([...episodes,...tasteHistory].filter(e=>(e.kind==="words"||e.kind==="taste")&&
           !retired.has(e.from)&&(!forget[1]||sharesSubject(e.quote!,forget[1]))).map(e=>[e.from,e]));
         const subject=lastWhere(turns,p=>candidates.has(p.id));
@@ -195,8 +211,7 @@ export function sharedMemory(book:VoiceBook,turns:Turn[],at:number){
     }
     if(t.reaction?.show&&t.encounter?.picture)episodes.push({kind:"picture",from:t.id,at:done,text:"你给那头看过自己画的"+motifNames[t.encounter.picture.motif]+"。"});
     if(line&&personal(t)&&t.reaction?.remember){
-      // The only durable text is their actual exchange. No model-authored
-      // synopsis, inferred player trait, or additional copy of the transcript.
+      // Exact wording stays a separate source from the private reflection.
       const own=t.reply?"你当时答：「"+t.reply.text.slice(0,90)+"」":"你当时没出声。";
       episodes.push({kind:"words",from:t.id,at:done,quote:line,chosen:true,text:"你特意记过那头的话：「"+line+"」"+own});
     }else if(line&&personal(t)&&!p&&!answer&&!words.forget.test(line)&&
@@ -216,7 +231,8 @@ export function sharedMemory(book:VoiceBook,turns:Turn[],at:number){
   episodes.push(...tasteHistory);
   const appointment=meeting(turns,at);
   if(appointment?.state==="met")episodes.push({kind:"visit",from:appointment.by!,at:turns.find(t=>t.id===appointment.by)!.receipt!.at,text:"你们说好晚上碰头，那头后来真的来了。"});
-  return {episodes,days,taste,preferenceChange,pause,lastContact,retired,withdrawn,attributions,appointment,currentSignal,deferred};
+  return {episodes,days,taste,preferenceChange,pause,lastContact,retired,withdrawn,attributions,appointment,currentSignal,deferred,
+    nickname:nickname?.name};
 }
 
 export function nextOccasion(book:VoiceBook,s:InteractionState,prior:Turn[],stage:Stage,at:number,through:number,sky?:SkyMemory):Occasion|undefined{
@@ -243,8 +259,16 @@ export function nextOccasion(book:VoiceBook,s:InteractionState,prior:Turn[],stag
   const boundary=lastWhere(prior,t=>["space","comfortable"].includes(t.reaction?.reading??""))?.reaction?.reading;
   if(boundary==="space"||(!past.currentSignal&&connection!=="someone"&&past.days.size<2))return;
   const cue=book.life.activityCue[stage.action];
-  if(cue){
-    const reminder=lastWhere(past.episodes,e=>e.kind==="words"&&!!e.chosen&&!!e.quote&&cue.test(e.quote)&&
+  if(cue||Object.hasOwn(book.life.reminders,stage.action)){
+    const {kept,reviewed,leaves}=personalRecall(s,book,prior,at,"",past);
+    // A reflection can suggest a connection without a single keyword in
+    // common. It can't start an activity, lift a boundary or force a reply.
+    for(const leaf of [...leaves].reverse()){
+      const from=leaf.from[0];
+      if(leaf.remind===stage.action&&from&&!opened(from,"revisit")&&leaf.at<=stage.start)
+        return {why:"revisit",from};
+    }
+    const reminder=cue&&lastWhere(past.episodes,e=>e.kind==="words"&&!!e.chosen&&(!reviewed(e.from)||kept.has(e.from))&&!!e.quote&&cue.test(e.quote)&&
       at-e.at>voiceWindowMs&&at-e.at<=5*DAY_MS&&!past.retired.has(e.from)&&!opened(e.from,"revisit"));
     if(reminder)return {why:"revisit",from:reminder.from};
   }

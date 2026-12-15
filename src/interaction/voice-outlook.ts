@@ -5,7 +5,10 @@ import type { Turn } from "./types.ts";
 import type { Reading, Tag, VoiceBook } from "./voice-book.ts";
 import { dayOf, lastWhere, sharedMemory, skyLine, stamp, type Memento } from "./voice-memory.ts";
 import { recallShared } from "./voice-recall.ts";
-import { dialogueWindow, type VoiceExchange } from "./voice-window.ts";
+import { dialogueWindow, voiceWindowMs, type VoiceExchange } from "./voice-window.ts";
+import { personalRecall, type PersonalRecall } from "./voice-personal.ts";
+import { selectedEpisodes } from "./voice-association.ts";
+import type { InteractionState } from "./types.ts";
 import { motifNames, pickLine, signNames, type Pick } from "./voice-scenes.ts";
 
 // Authorable hypotheses are not relationship points or world facts. One
@@ -33,6 +36,7 @@ export const reasons={
   revisit:"手头正在做的事，让你想起那头曾特意说过的一句话。想起就好，说不说都由你。",
 };
 export type Lived={
+  personal?:PersonalRecall;
   facts:string[]; recall:Memento[]; possible:Reading[];canRemember:boolean;canShow:boolean;
   occasion?:keyof typeof reasons; choice?:Pick; sign?:"nod"|"wave";taste?:string;
   exchanges:VoiceExchange[]; outlook:Partial<Record<Reading,string>>; forgotten?:true; missing?:true; readback?:true;
@@ -45,7 +49,7 @@ function currentReadings(prior:Turn[],at:number){
   }
   return current;
 }
-export function livedView(book:VoiceBook,prior:Turn[],t:Turn,at:number,tags:Set<Tag>,sources:Map<string,string>,line:string,ordinary:boolean):Lived {
+export function livedView(book:VoiceBook,prior:Turn[],t:Turn,at:number,tags:Set<Tag>,sources:Map<string,string>,line:string,ordinary:boolean,s:InteractionState):Lived {
   const w=book.life, setting=t.encounter!, occasion=setting.occasion, p=setting.pick;
   // While restoring an old request do not let the answer it received into the input.
   const now:Turn={...t,reply:null};delete now.silence;delete now.reaction;
@@ -127,7 +131,9 @@ export function livedView(book:VoiceBook,prior:Turn[],t:Turn,at:number,tags:Set<
         x.encounter.stage?.serial===setting.stage!.serial))tags.add("sketching");
     if(tags.has("matched")&&!tags.has("chance")&&!tags.has("nowWrong"))tags.add("shown");
   }
-  if(w.boundary.test(line)||w.askToLook.test(line)||tags.has("nowRight")||w.press.test(line)){
+  const choice=t.receipt?.association;
+  const looking=choice?choice.topic==="privacy"||choice.topic==="sight":w.boundary.test(line)||w.askToLook.test(line);
+  if(looking||tags.has("nowRight")||w.press.test(line)){
     add("space");
     if(w.care.test(line)||tags.has("nowRight")||w.resume.test(line)||w.askToLook.test(line)&&!w.press.test(line))add("comfortable");
   }
@@ -141,8 +147,14 @@ export function livedView(book:VoiceBook,prior:Turn[],t:Turn,at:number,tags:Set<
   // Some listeners classify "yesterday, when WE played..." as a past
   // question. Reopen the shared record, not a new game or a wider scope.
   const reviewing=t.receipt?.scope==="past"&&!t.receipt.scene&&!t.pointedAt&&!t.receipt.chain&&!t.choice&&
-    (w.memory.reply.test(line)||/咱俩|我俩|咱们|我们|猜拳|暗号|你记得我|我跟你|我说过|我告诉你|我让你记|我最喜欢|我(?:的)?第一句|我第一次/u.test(line));
+    (choice?.recall.length||w.memory.reply.test(line)||/咱俩|我俩|咱们|我们|猜拳|暗号|你记得我|我跟你|我说过|我告诉你|我让你记|我最喜欢|我(?:的)?第一句|我第一次|我小时候/u.test(line));
   if(ordinary||reviewing){
+    const last=lastWhere(prior,p=>!!heardDialogue(p,at));
+    if(last?.receipt&&at-last.receipt.at>=voiceWindowMs){
+      const ago=dayOf(at)-dayOf(last.receipt.at);
+      const when=ago===0?"今天早些时候":ago===1?"昨天":ago===2?"前天":ago+"天前";
+      view.facts.push("上一次听见那头说话是"+when+"（"+stamp(last.receipt.at)+"）。");
+    }
     if(w.forget.test(line)){
       view.forgotten=true;
       view.facts.push("那头不想再提那句话。给人家留一点余地。");
@@ -150,12 +162,21 @@ export function livedView(book:VoiceBook,prior:Turn[],t:Turn,at:number,tags:Set<
     view.canRemember=ordinary&&!!line&&line.length<=90&&!p&&!setting.answer&&!/[?？]/u.test(line)&&!view.forgotten&&
       !book.callMe.test(line)&&!book.dropName.test(line)&&!w.preference.test(line)&&!w.dislike.test(line)&&
       !book.introduction.test(line)&&!book.retract.test(line)&&!w.quiet.test(line)&&!w.press.test(line)&&line.length>=5;
+    const {projection,canQuote}=personalRecall(s,book,prior,at,line,state,occasion?.from,choice);
+    // When a gap rolled the dialogue off the window, a reflection can
+    // remember curiosity but not that she already voiced it. Carry the
+    // speech act, not the discarded wording or a presumed answer.
+    if(!view.forgotten&&last?.reply&&at-last.reply.at>voiceWindowMs&&/[?？]/u.test(last.reply.text)&&
+        projection.echoes.some(e=>e.from.includes(last.id)))
+      view.facts.push("上回聊到这件事，你临了已经问过一句了。听听那头这会儿在说什么，不必照着回忆再问一遍。");
     const usable=state.episodes.filter(e=>e.from!==t.id&&!state.withdrawn.has(e.from)&&(!state.retired.has(e.from)||e.old)&&
+      (e.kind!=="words"&&e.kind!=="reply"||e.first||canQuote(e.from))&&
       (e.kind!=="later"||(state.deferred?.id===e.from||occasion?.why==="return"&&occasion.from===e.from)&&at-e.at<DAY_MS));
-    if(!view.forgotten)view.recall=recallShared(book,usable,at,line,occasion?.from);
-    if(reviewing&&view.recall.length)view.readback=true;
+    if(!view.forgotten)view.recall=choice?selectedEpisodes(prior,usable,choice):recallShared(book,usable,at,line,occasion?.from);
+    if(!view.forgotten&&(projection.impression||projection.echoes.length))view.personal=projection;
+    if(reviewing&&(view.recall.length||view.personal?.echoes.length))view.readback=true;
     if(ordinary||view.readback)view.exchanges=dialogueWindow(prior,at,state.withdrawn,state.attributions);
-    if(w.recall.test(line)&&!view.recall.length&&!view.forgotten)view.missing=true;
+    if((choice?.askingBack??w.recall.test(line))&&!view.recall.length&&!view.forgotten&&!view.personal?.echoes.length)view.missing=true;
     if(view.recall.some(e=>e.kind==="taste"&&e.old)&&state.taste)
       view.facts.push("后来那头改口说喜欢「"+state.taste.quote+"」。");
     for(const e of view.recall)sources.set("想起："+e.kind,e.from);

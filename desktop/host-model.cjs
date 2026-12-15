@@ -56,8 +56,17 @@ function completionBody(protocol, raw, base) {
     for(const m of messages)check(keys(m,['role','content']) && ['user','assistant'].includes(m.role) &&
       (string(m.content) || m.role==='user' && block(m.content) && ++marks<=2));
   } else if (protocol === 'responses') {
-    check(keys(b,['model','instructions','input','max_output_tokens','store','reasoning']) &&
+    check(keys(b,['model','instructions','input','max_output_tokens','store','reasoning','text']) &&
       (string(b.input) || validMessages(b.input)) && string(b.instructions) && tokens(b.max_output_tokens) && b.store === false);
+    // Never forward an arbitrary renderer-supplied schema or an extra tool.
+    if(has(b,'text')){
+      check(base==='https://api.openai.com/v1' && string(b.input));
+      const hearing=b.text?.format?.name==='voice_hearing_v1';
+      check(hearing?b.model==='gpt-6-luna':['gpt-6.2-sol','gpt-6.3-astra'].includes(b.model));
+      const format=hearing?require('./host-voice-hearing.cjs'):require('./host-voice-review.cjs');
+      try {check(require('node:util').isDeepStrictEqual(b.text,format(b.input)));}
+      catch {throw Error(BAD);}
+    }
   } else if (protocol === 'anthropic') {
     check(keys(b,['model','system','messages','max_tokens','thinking','output_config']) &&
       string(b.system) && validMessages(b.messages) && tokens(b.max_tokens));

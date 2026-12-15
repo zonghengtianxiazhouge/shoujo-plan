@@ -7,6 +7,7 @@ import type { StoryState } from "../story/types.ts";
 import { attempts, openOffer, pickFor, trialOf, type Games, type Offer, type Pick, type Hand } from "./voice-scenes.ts";
 import { meeting, nextOccasion, pictureFor, seenSince, type LifeWords, type Occasion, type SkyMemory, type Sketch } from "./voice-memory.ts";
 import { livedView, type Lived } from "./voice-outlook.ts";
+import { readChapter, type Chapter, type Chapters } from "./voice-chapters.ts";
 import type { InteractionState, Turn } from "./types.ts";
 
 // The entries are authored prose, not save data. A save keeps only the observed
@@ -31,7 +32,7 @@ export type VoiceEntry = {
 };
 export type VoiceBook = {
   actor:string; place:string; actions:Readonly<Record<string,RegExp>>; entries:readonly VoiceEntry[];
-  life:LifeWords; games:Games;self:string;
+  life:LifeWords; games:Games;self:string; chapters:Chapters;
   introduction:RegExp; retract:RegExp; callMe:RegExp; dropName:RegExp;
   claim:RegExp; inviteTest:RegExp; repeat:RegExp; stop:RegExp; guesses:Readonly<Record<Guess,RegExp>>;
 };
@@ -66,6 +67,19 @@ export function liveTrial(s:InteractionState,book:VoiceBook,p:Person,at:number) 
 }
 export function liveOffer(s:InteractionState,book:VoiceBook,p:Person,at:number){
   return openOffer(before(s,book.actor).at(-1),stageFor(book,p),at);
+}
+function trialGuess(book:VoiceBook,previous:Turn|undefined,inputAt:number,line:string){
+  if(!previous?.reply||inputAt<previous.reply.at)return;
+  const guess=(Object.keys(book.guesses) as Guess[]).find(k=>book.guesses[k].test(line.trim()));
+  if(guess)return {to:previous.id,guess};
+}
+// Exact answers to an open invitation already have a meaning. Don't ask a
+// listener to classify “you waved” as a historical inquiry, or to grade it.
+// This check grants no action: the encounter validates the live stage again.
+export function directGameAnswer(book:VoiceBook,s:InteractionState,t:Turn,p:Person,at:number){
+  if(!t.input||t.actor!==book.actor||t.choice||t.hearing||t.pointedAt)return false;
+  const last=before(s,t.actor,t).at(-1),stage=stageFor(book,p);
+  return !!(trialGuess(book,open(last,stage,at),t.at,t.input)||pickFor(book.games,last,stage,t.at,at,t.input));
 }
 export function ordinaryVoice(t:Turn) {
   if(t.input===null)return t.topic===voiceTopic;
@@ -103,10 +117,9 @@ export function encounter(book:VoiceBook,s:InteractionState,t:Turn,stage:Stage|n
     const picture=pictureFor(book,s,prior,at,through);
     if(picture)setting.picture=picture;
   }
-  if(previous&&ordinaryVoice(t)&&t.input&&previous.reply!.at<=t.at){
-    const words=heardDialogue(t,at).trim();
-    const guess=(Object.keys(book.guesses) as Guess[]).find(k=>book.guesses[k].test(words));
-    if(guess)setting.answer={to:previous.id,guess};
+  if(previous&&ordinaryVoice(t)&&t.input){
+    const answer=trialGuess(book,previous,t.at,heardDialogue(t,at));
+    if(answer)setting.answer=answer;
   }
   return setting;
 }
@@ -124,6 +137,7 @@ export function selectEntries(entries:readonly VoiceEntry[],tags:ReadonlySet<Tag
 
 export type VoiceMenu={moves:Move[];readings:Reading[];offers?:Offer[];later?:boolean;remember?:boolean;show?:boolean};
 export type VoicePrompt={
+  chapter?:Chapter;
   notes:Record<string,string>; menu?:VoiceMenu;
   requestedName?:string;life?:Lived;self?:string; invitations?:Partial<Record<Offer,string>>;
   // Only a new observation can invite an optional change of mind. A question
@@ -206,7 +220,7 @@ export function voiceView(book:VoiceBook,s:InteractionState,t:Turn,at:number) {
   if(lastHeard!==undefined&&at-lastHeard>=6*60*MINUTE)tags.add("return");
   if(matched.size>1)tags.add("varied");
   if(lastAsk&&lastAsk.id!==sources.get("试探"))tags.add("leftOpen");
-  const life=t.encounter?.v===2?livedView(book,prior,t,at,tags,sources,words,ordinaryVoice(t)):undefined;
+  const life=t.encounter?.v===2?livedView(book,prior,t,at,tags,sources,words,ordinaryVoice(t),s):undefined;
   const selected=selectEntries(book.entries,tags,words);
   const prompt:VoicePrompt={notes:Object.fromEntries(selected.map(e=>[e.id,e.text])),
     ...(life?{life}:{}),
@@ -263,6 +277,15 @@ export function voiceView(book:VoiceBook,s:InteractionState,t:Turn,at:number) {
   }
   const active=selected.filter(e=>!e.offers||e.offers.some(k=>prompt.menu?.offers?.includes(k)));
   if(active.length!==selected.length)prompt.notes=Object.fromEntries(active.map(e=>[e.id,e.text]));
+  const conversation=!!words&&!t.choice&&!t.pointedAt&&!t.receipt?.chain&&!!t.receipt?.scene;
+  if(life&&(prompt.menu||conversation)){
+    // Keep the actor's whole observation set for the local simulator. Only
+    // the active page and its topical subset reach the language model.
+    const {chapter,subset}=readChapter(book,prior,t,at,tags,prompt.menu?active:[],words,!!life.personal?.impression);
+    prompt.chapter=chapter;
+    if(conversation)prompt.self=book.self;
+    return {tags,sources,selected:subset,prompt};
+  }
   return {tags,sources,selected:active,prompt};
 }
 
