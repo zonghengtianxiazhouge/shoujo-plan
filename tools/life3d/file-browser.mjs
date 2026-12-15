@@ -19,8 +19,10 @@ export async function verifyFileTransfers(pack){
     await page.goto(pathToFileURL(resolve(pack,"打开3D.html")).href+"?meter");
     await startTown(page);
     assert.equal(new URL(page.url()).protocol,"file:");
-    await chooseQuality(page,"low");
     await el("canvas[data-inventory]").waitFor();
+    // The loading notice covers the camera menu until the first rendered frame.
+    await page.clock.fastForward(17);
+    await chooseQuality(page,"low");
     const show=async (file,verifySnapshot=false)=>{
       await loadFile(page,file);
       if(verifySnapshot)assert.deepEqual(readManualSave(await manualSave(page)),readManualSave(file));

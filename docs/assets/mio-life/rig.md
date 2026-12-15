@@ -1,5 +1,7 @@
 # 朝仓澪：在 Blender 里改动作和表情
 
+2026-12-14，采用项目所有者确认的游戏版精绑与自然节奏。保留上一版的脸、身高、衣装和 16 个面部形态键。
+
 2026-12-13，按项目所有者要求，在恢复的初版澪上调整眼神、脸颊和绑定。底稿是首次入库的 `53d6832` 对应的 V1，动作以 `70de4f1` 的 296 段为基础。要看书桌侧脸，新开一局，使用周日 18:00 公寓里的「陪伴」镜头，切到「近景」看眼睛。
 
 打开 `assets/source/mio.blend`，选 `Mio_Rig`，在动作编辑器切换动作。姿态模式里可以改手指、裙摆、头发与身体。动作之外，选 `Mio_Face` → 物体数据 → 形态键，把想要的表情滑到 0～1；鼠标悬停在数值上按 I 就能插帧。原图、口型、贴图与骨骼已在文件内。
@@ -21,14 +23,16 @@
 
 原角色高 1.51 m，沿用 V1 的骨骼朝向、骨名和层级。在 Blender 中面向 −Y，导出后面向 +Z。原 JPEG（8192²）保留在 Blender 文件内。眼周、口腔重做了局部拓扑，手指细分并增加了指甲，另用一张自制 1024² 图集着色。刘海清掉了固定不动的眉毛纹理，裙腰重用原裙褶的布色。
 
-- 角色本体 92 根骨骼。原 74 根（基础 32、手指 30、关节中间骨 10、裙腰与开衫下缘 2）不改名，新增 18 根有权重的辅助骨。道具骨另计。每点最多四个骨骼权重。
-- `lumbar`、`ribs`、`blade.L/R` 负责腰背、呼吸和肩胛；`roll.upper_arm`、`roll.forearm` 两侧分摊袖管扭转；`cuff` 沿前臂滑动，`palm` 收拢小指一侧的手掌；`tip`、`fall`、`ribbon` 分别控制两侧前发梢、后发和领结飘带。权重见 [garment.py](../../../tools/mio-rig/garment.py)。
-- 在脚本中先设定一帧全新的主体姿态，再调用 `mio_pose.fingers(rig, side, pose)` 和 `mio_pose.correct(rig)`。再按 [动作生成器](../../../tools/mio-motion/build.py) 的顺序应用姿态专属修正与 `articulation.finish`，最后插键。预设为 `open, relaxed, grip, pinch, point, write, press, book`，也可传入混合权重，例如 `{"book": 0.7, "point": 0.3}`。
+- 人物 132 根骨骼，另有 55 根道具、笔画和书页骨，共 187 根。沿用上一版全部骨名与层级，每点最多四个骨骼权重。
+- 在原 92 根人物骨上增加 40 根变形骨。两侧各有肩头、袖肘、膝和腕根的内外侧修形，另有前臂承压与拇指掌丘。检查握笔、撑桌时看 `arc.carpus.*`、`forearm.press.*` 和 `palm.thenar.*`。
+- 刘海、鬓发、后发按区域分配权重，领结两翼、前后裙褶、开衫侧边分别跟随。贴近身体的约束和动作惯性烘焙在骨轨里，游戏仍叠加局部弹性及支撑面反应。不是实时全身布料碰撞。
+- `lumbar`、`ribs`、`blade.L/R` 负责腰背、呼吸和肩胛；`roll.upper_arm`、`roll.forearm` 两侧分摊袖管扭转；`cuff` 沿前臂滑动，`palm` 收拢小指一侧的手掌；`tip`、`fall`、`ribbon` 分别控制两侧前发梢、后发和领结飘带。基础权重见 [garment.py](../../../tools/mio-rig/garment.py)。
+- 用旧生成器研究基础姿态时，在脚本中先设定一帧全新的主体姿态，再调用 `mio_pose.fingers(rig, side, pose)` 和 `mio_pose.correct(rig)`。再按 [动作生成器](../../../tools/mio-motion/build.py) 的顺序应用姿态专属修正与 `articulation.finish`，最后插键。预设为 `open, relaxed, grip, pinch, point, write, press, book`，也可传入混合权重，例如 `{"book": 0.7, "point": 0.3}`。
 - `arc.*` 中间骨缓和肩、肘、腕、髋、膝弯折时的体积损失。裙前后片分别跟随双腿的活动范围；坐下时抬起裙腰、折起开衫、约束发梢向胸前和椅背的摆动。它们都已烘焙为普通骨骼关键帧。直接手改主骨后要一并调整辅助骨，或重新计算这一帧。
 
 ### 从基础绑定重建
 
-仓库根目录运行（Blender 5.3，使用自带 NumPy）：
+这一步只复原 2026-12-13 的基础骨架，不会重建自然节奏成品。编辑当前动作请直接打开文首的 `.blend`，参看[检查和预览](motions.md#重建与检查)。比较底稿时在仓库根目录运行（Blender 5.3，使用自带 NumPy）：
 
 ```sh
 blender -b --factory-startup assets/characters/asakura-mio/rig-v1/character/mio_basic_rig.blend --python-exit-code 1 -P tools/mio-rig/build.py
