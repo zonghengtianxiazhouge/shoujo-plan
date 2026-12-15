@@ -26,7 +26,17 @@ function providerAddress(raw, protocol) {
   return u.origin + prefix;
 }
 
-function completionBody(protocol, raw) {
+// Rebuild the exact grammar from this request, including the dated evidence
+// keys. A cached developer block is never authority for today's choices.
+function checkVoiceFormat(model, prompt, text) {
+  const hearing=text?.format?.name==='voice_hearing_v1';
+  check((hearing?['gpt-6-luna','gpt-6.1-terra']:['gpt-6.2-sol','gpt-6.3-astra']).includes(model));
+  const format=hearing?require('./host-voice-hearing.cjs'):require('./host-voice-review.cjs');
+  try {check(require('node:util').isDeepStrictEqual(text,format(prompt)));}
+  catch {throw Error(BAD);}
+}
+
+function completionBody(protocol, raw, base) {
   check(string(raw) && raw.length <= 256*1024 && Buffer.byteLength(raw) <= 256*1024);
   let b;
   try { b = JSON.parse(raw); } catch { throw Error(BAD); }
@@ -38,9 +48,39 @@ function completionBody(protocol, raw) {
     rows[Number(system)]?.role === 'user' && rows.at(-1)?.role === 'user' &&
     rows.every((m,i) => keys(m,['role','content']) && string(m.content) &&
       (system && i === 0 ? m.role === 'system' : ['user','assistant'].includes(m.role)));
-  if (protocol === 'responses') {
-    check(keys(b,['model','instructions','input','max_output_tokens','store','reasoning']) &&
+  if (protocol === 'responses' && has(b,'prompt_cache_options')) {
+    // One developer prefix, then either the scoped format and current user
+    // text or ordinary dialogue. No tools, retention overrides or cache IDs.
+    check(base==='https://api.openai.com/v1' && ['gpt-6.1-terra','gpt-6.2-sol','gpt-6.3-astra'].includes(b.model));
+    check(keys(b,['model','input','max_output_tokens','store','reasoning','prompt_cache_options']) &&
+      keys(b.prompt_cache_options,['mode']) && b.prompt_cache_options.mode==='explicit' &&
+      tokens(b.max_output_tokens) && b.store===false && Array.isArray(b.input) && b.input.length>=2 && b.input.length<=202);
+    const block=content=>Array.isArray(content) && content.length===1 &&
+      keys(content[0],['type','text','prompt_cache_breakpoint']) && content[0].type==='input_text' &&
+      string(content[0].text) && keys(content[0].prompt_cache_breakpoint,['mode']) &&
+      content[0].prompt_cache_breakpoint.mode==='explicit';
+    const [first,...messages]=b.input;
+    check(keys(first,['role','content']) && first.role==='developer' && block(first.content));
+    if(messages[0]?.type==='configuration_update'){
+      const [update,current]=messages;
+      check(messages.length===2 && keys(update,['type','text']) && keys(current,['role','content']) &&
+        current.role==='user' && string(current.content));
+      checkVoiceFormat(b.model,current.content,update.text);
+    }else{
+      check(['gpt-6.2-sol','gpt-6.3-astra'].includes(b.model) && messages[0]?.role==='user' &&
+        messages.at(-1)?.role==='user' && string(messages.at(-1).content));
+      let marks=0;
+      for(const m of messages)check(keys(m,['role','content']) && ['user','assistant'].includes(m.role) &&
+        (string(m.content) || m.role==='user' && block(m.content) && ++marks<=2));
+    }
+  } else if (protocol === 'responses') {
+    check(keys(b,['model','instructions','input','max_output_tokens','store','reasoning','text']) &&
       (string(b.input) || validMessages(b.input)) && string(b.instructions) && tokens(b.max_output_tokens) && b.store === false);
+    // Never forward an arbitrary renderer-supplied schema or an extra tool.
+    if(has(b,'text')){
+      check(base==='https://api.openai.com/v1' && string(b.input));
+      checkVoiceFormat(b.model,b.input,b.text);
+    }
   } else if (protocol === 'anthropic') {
     check(keys(b,['model','system','messages','max_tokens','thinking','output_config']) &&
       string(b.system) && validMessages(b.messages) && tokens(b.max_tokens));
@@ -84,7 +124,7 @@ function prepare(p) {
   }
   if (!listing) {
     init.headers['Content-Type'] = 'application/json';
-    init.body = completionBody(p.protocol,p.body);
+    init.body = completionBody(p.protocol,p.body,base);
   }
   return {url:url.href,base,protocol:p.protocol,init,limit:listing ? 1024*1024:256*1024};
 }

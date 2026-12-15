@@ -20,6 +20,7 @@ import { crisisIds } from "./crises.ts";
 import { classSupport, reviewCrisisFacts } from "./crisis-review.ts";
 import type { ClassSupport } from "./crisis-review.ts";
 import { recordTownPortraits } from "./portraits.ts";
+import { bell, nextBell, schoolBell, schoolEdition, tomorrowClasses } from "./school.ts";
 
 export const townRules = "asakura-town.v1";
 export const townStart = {seed:20261206,startMs:Date.UTC(2026,11,6,18)};
@@ -43,6 +44,7 @@ type Ending = { kind:"good"|"bad"; at:number; causeIds:string[] };
 type Day = { meals:number; lessons:number; reviewed:number; exposure:boolean; incident:boolean; activity:boolean; supportFrom?:ClassSupport };
 export type TownLife = {
   storyEdition?:1|2;
+  schoolEdition?:typeof schoolEdition;
   powerEdition?:typeof TOWN_POWER_EDITION;
   crisisEdition?:2; // V1 runs keep their embedded main stories and original recovery rules.
   started:number; reviewed:number; meals:number; comfortableDays:number; difficultDays:number; studyDays:number;
@@ -113,6 +115,9 @@ export function assertTownRestore({world,journal}:EngineSnapshot, life:LifeConfi
   if (s.powerEdition!==undefined && s.powerEdition!==TOWN_POWER_EDITION) return fail("未知的权能规则版本");
   const modern=s.powerEdition===TOWN_POWER_EDITION;
   if (s.storyEdition!==undefined && ((s.storyEdition!==1 && s.storyEdition!==2) || !modern)) return fail("未知的生活叙事版本");
+  if(s.schoolEdition!==undefined&&(s.schoolEdition!==schoolEdition||s.storyEdition!==2))return fail("未知的学校课表版本");
+  if(s.schoolEdition)clocks.set(bell,{at:nextBell(start),label:"学校铃声"});
+  else if(world.events.some(e=>e.id===bell)||journal.some(e=>e.kind==="event"&&e.id===bell))return fail("旧课表不应有学校铃声");
   const grants=townPowerFallbacks(start,modern);
   const early=new Set<string>();
   if (ending?.kind==="good") grants.set("final",ending.at as number);
@@ -125,7 +130,7 @@ export function assertTownRestore({world,journal}:EngineSnapshot, life:LifeConfi
   // At an exact deadline the journal tells us whether the event already ran.
   for (const event of journal) {
     if (event.kind==="behavior" && event.id===START) {
-      if (started || event.atMs!==start || event.payload!==(s.storyEdition===2?LINKED_STORIES:s.storyEdition?LIVED_STORIES:modern?TOWN_POWER_EDITION:null))
+      if (started || event.atMs!==start || event.payload!==(s.schoolEdition??(s.storyEdition===2?LINKED_STORIES:s.storyEdition?LIVED_STORIES:modern?TOWN_POWER_EDITION:null)))
         return fail("小镇开局与存档记录不一致");
       started=true;
     }
@@ -146,7 +151,7 @@ export function assertTownRestore({world,journal}:EngineSnapshot, life:LifeConfi
     const clock=clocks.get(event.id);
     if (!clock) continue;
     if (event.atMs!==clock.at || event.payload!==null) return fail(clock.label+"的历史记录不连续");
-    clock.at+=DAY_MS;
+    clock.at=event.id===bell?nextBell(clock.at):clock.at+DAY_MS;
   }
   if (!started) return fail("缺少小镇开局记录");
   if (s.reviewed!==(reviewClock.at-firstReview)/DAY_MS) return fail("每日危机结算次数与存档记录不一致");
@@ -374,6 +379,7 @@ function review(life:LifeConfig,ctx:SimulationContext,claims?:StoryHooks["claims
     for (const id of classes) storyLifeCommand(life,ctx,{type:"schedule",actor:lead,id,day:day+1,override:null});
     publishWorldFact(ctx,life,observe("rest-leave",[],location(p),[],1,{description:"身体疲乏，明天先请假休息。"}),claims);
   }
+  if(s.schoolEdition)tomorrowClasses(ctx,life);
   const schoolHelp=supported(s,at), incident=s.day.incident;
   const {enough,studyWorked}=reviewCrisisFacts(s,c,{at,school,health,remaining,schoolHelp},result);
   const financial = !enough || remaining < c.budgetMinimum;
@@ -428,11 +434,15 @@ export function installTown(registry:SimulationRegistry, life:LifeConfig, claims
     r.registerBehavior({id:START,run(ctx,mode) {
       const s=stateOf(ctx);
       if (s.started) throw new Error("正式小镇已开局");
-      if (mode!==null && mode!==TOWN_POWER_EDITION && mode!==LIVED_STORIES && mode!==LINKED_STORIES) throw new Error("未知的权能规则版本");
+      if (mode!==null && mode!==TOWN_POWER_EDITION && mode!==LIVED_STORIES && mode!==LINKED_STORIES && mode!==schoolEdition) throw new Error("未知的权能规则版本");
       s.started=ctx.nowMs;
       if (mode!==null) s.powerEdition=TOWN_POWER_EDITION;
       if (mode===LIVED_STORIES) s.storyEdition=1;
-      if (mode===LINKED_STORIES) s.storyEdition=2;
+      if (mode===LINKED_STORIES||mode===schoolEdition) s.storyEdition=2;
+      if(mode===schoolEdition){
+        s.schoolEdition=mode;
+        ctx.scheduleAt(nextBell(ctx.nowMs),bell,null);
+      }
       ctx.setAttribute(TOWN,s);
       ctx.scheduleAt(firstReviewAfter(ctx.nowMs),REVIEW,null);
       ctx.scheduleAt(firstWeatherAfter(ctx.nowMs),RAIN,null);
@@ -442,13 +452,22 @@ export function installTown(registry:SimulationRegistry, life:LifeConfig, claims
       review(life,ctx,claims);
       if ((ctx.getAttribute(ENDED) as Ending|null)?.kind!=="bad") ctx.scheduleAt(ctx.nowMs+DAY_MS,REVIEW,null);
     }});
+    r.registerEvent({id:bell,handle(ctx) {
+      schoolBell(ctx,life,claims);
+      ctx.scheduleAt(nextBell(ctx.nowMs),bell,null);
+    }});
     r.registerEvent({id:RAIN,handle(ctx,raw) {
       const env=lifeEnvironment(ctx);
       const weather=env.weather??={};
-      if (raw==="clear") { if (weather.residential==="rain") delete weather.residential; }
+      const campus=stateOf(ctx).schoolEdition;
+      if (raw==="clear") {
+        if (weather.residential==="rain") delete weather.residential;
+        if(campus&&weather.school==="rain")delete weather.school;
+      }
       else {
         if (weather.residential===undefined && ctx.random()<.24) {
           weather.residential="rain";
+          if(campus)weather.school="rain";
           ctx.scheduleAt(ctx.nowMs+RAIN_DURATION,RAIN,"clear");
         }
         ctx.scheduleAt(ctx.nowMs+DAY_MS,RAIN,null);
@@ -457,5 +476,5 @@ export function installTown(registry:SimulationRegistry, life:LifeConfig, claims
     }});
   }});
 }
-export const bootTown = (engine:SimulationEngine, modern=false, edition?:TownLife["storyEdition"]) =>
-  engine.runBehavior(START,!modern?null:edition===2?LINKED_STORIES:edition===1?LIVED_STORIES:TOWN_POWER_EDITION);
+export const bootTown = (engine:SimulationEngine, modern:boolean|"school"=false, edition?:TownLife["storyEdition"]) =>
+  engine.runBehavior(START,!modern?null:edition===2?(modern==="school"?schoolEdition:LINKED_STORIES):edition===1?LIVED_STORIES:TOWN_POWER_EDITION);

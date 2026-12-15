@@ -1,7 +1,7 @@
 import type { ModelCredential, RememberVerifiedModel, SavedModelCredential } from "../adapters/model-profile.ts";
 import { playerRelayOrigin } from "../adapters/player-relay.ts";
-import { providerCapacity, providerCompletion, providerPayload, validateProviderEffort } from "../adapters/provider-api.ts";
-import type { ModelEffort, ProviderConnection } from "../adapters/provider-api.ts";
+import { localCapacity, providerCapacity, providerCompletion, providerPayload, structuredHearing, structuredReview, validateProviderEffort } from "../adapters/provider-api.ts";
+import type { ModelEffort, ProviderConnection, VoiceWire } from "../adapters/provider-api.ts";
 import { officialCompletion, officialPayload } from "../adapters/chat-completion.ts";
 import { desktopDocument } from "../adapters/desktop-client.ts";
 import { bindWishTask } from "../adapters/wish-task.ts";
@@ -38,11 +38,11 @@ export async function connectOfficial(session: ReturnType<typeof bindMioSession>
   };
   const legacyOfficial=(target:ReturnType<typeof route>)=>!provider && !target.provider.effort &&
     target.provider.baseURL===rootProvider.baseURL && target.provider.protocol==="chat";
-  const call=async (target:ReturnType<typeof route>,system:string,prompt:string,max:number,signal?:AbortSignal,history?:readonly HistoryMessage[],diagnostic?:ModelWireTrace)=>{
+  const call=async (target:ReturnType<typeof route>,system:string,prompt:string,max:number,signal?:AbortSignal,history?:readonly HistoryMessage[],diagnostic?:ModelWireTrace,voicePrefix:VoiceWire=false)=>{
     try {
       if (legacyOfficial(target) && typeof target.key==="string")
         return await officialCompletion(target.model,target.key,system,prompt,max,signal,relay,history,diagnostic);
-      return await providerCompletion(target.provider,target.model,target.key,system,prompt,max,signal,undefined,history,diagnostic);
+      return await providerCompletion(target.provider,target.model,target.key,system,prompt,max,signal,undefined,history,diagnostic,voicePrefix);
     } catch(e){
       // Both provider adapters expose an application error, not raw server bodies.
       const reason=e instanceof Error?e.message:"服务不可用";
@@ -88,19 +88,29 @@ export async function connectOfficial(session: ReturnType<typeof bindMioSession>
   if(channel==="ordinary") {
     const expression=route("express");
     let historyRoute:HistoryRoute|undefined;
-    if(session.useHistoryCapacity) {
-      const capacity=await providerCapacity(expression.provider,expression.model,expression.key,AbortSignal.timeout(3_000));
+    if(session.useHistoryCapacity||session.useVoiceWindow) {
+      const capacity=session.useHistoryCapacity?
+        await providerCapacity(expression.provider,expression.model,expression.key,AbortSignal.timeout(3_000)):
+        localCapacity(expression.provider,expression.model);
       const transportLimitBytes=desktopDocument()?256*1024:origin?64*1024:null;
       historyRoute={capacity,transportLimitBytes,
-        ...(capacity.source==="openai_published_gpt-6.2-sol"?{encoding:compactHistoryEncoding}:{}),measure(system,prompt,history,output){
+        ...(capacity.source==="openai_published_gpt-6.2-sol"?{encoding:compactHistoryEncoding}:{}),measure(system,prompt,history,output,voicePrefix){
         const {body,outputTokens}=legacyOfficial(expression) && typeof expression.key==="string"?officialPayload(expression.model,system,prompt,output,history):
-          providerPayload(expression.provider,expression.model,system,prompt,output,history);
+          providerPayload(expression.provider,expression.model,system,prompt,output,history,voicePrefix);
         return {bytes:new TextEncoder().encode(JSON.stringify(body)).length,outputTokens};
       }};
     }
-    session.ordinary({respond:r=>call(route(r.task),r.system,r.prompt,r.settings.maxOutput,r.signal,r.history,r.diagnostic)},
+    const listener=route("understand"),diary=route("daily");
+    // Existing profiles with a general Terra speaker did not opt into
+    // transmitting private memory candidates. Require an explicit listener.
+    const useListener=listener.model==="gpt-6-luna"||taskModels.understand||taskConnections.understand?.model;
+    session.ordinary({
+      ...(session.useVoiceWindow&&useListener&&structuredHearing(listener.provider,listener.model)?{voiceAssociations:true}:{}),
+      respond:r=>call(route(r.task),r.system,r.prompt,r.settings.maxOutput,r.signal,r.history,r.diagnostic,
+        r.task==="understand"&&r.data.associations?"hearing":
+          r.task==="daily"&&r.data.voiceReview&&structuredReview(diary.provider,diary.model)?"review":r.voiceFit?.prefix)},
       Boolean(taskModels.story||taskConnections.story?.model),historyRoute,redactTrace);
-    return historyRoute?.capacity;
+    return session.useHistoryCapacity?historyRoute?.capacity:undefined;
   } else {
     const cast = Object.fromEntries(Object.entries(session.config.life.actors).map(([id, actor]) => [id, actor.label]));
     const money = session.config.life.economy ? "cny 的单位是元（人民币）" : "coins 是硬币";

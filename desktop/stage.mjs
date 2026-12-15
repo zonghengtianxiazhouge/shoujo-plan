@@ -26,7 +26,7 @@ const manifest=await stageResources(root,resources);
 await writeFile(join(resources,"manifest.json"),JSON.stringify(manifest,null,2)+"\n");
 await copyFile(join(root,"node_modules/three/LICENSE"),join(resources,"Three-LICENSE.txt"));
 const helpers=(await readdir(desktop)).filter(n=>/^host(?:-[a-z0-9-]+)?\.cjs$/.test(n));
-for(const n of ["main.cjs","preload.cjs",...helpers])await copyFile(join(desktop,n),join(app,n));
+for(const n of ["main.cjs","preload.cjs","voice-hearing.json",...helpers])await copyFile(join(desktop,n),join(app,n));
 const v=JSON.parse(await readFile(join(root,"package.json"),"utf8")).version;
 await writeFile(join(app,"package.json"),JSON.stringify({name:"shoujo-plan",productName:"少女计划",version:v,private:true,description:"少女计划 · 一座小镇，四段独立的生活。",author:"Project Shoujo",main:"main.cjs"}));
 await writeFile(join(stage,"icon.png"),gameIcon());

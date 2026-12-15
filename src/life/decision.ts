@@ -11,7 +11,7 @@ type Proposed = { choice: Choice; blocked?: string; intention?: string; onCompar
 type Readiness = ReturnType<typeof plansNear>[number];
 export type LifeCandidate=Readonly<{action:string; source:string; score:number; intention:string;
   onCompared?:(decision:CandidateLog)=>void}>;
-type Score=Readonly<{action:string;source:string;score:number}>;
+export type Score=Readonly<{action:string;source:string;score:number}>;
 export type LifePreference=Readonly<{action:string;source?:string;delta:number;intentionCeiling?:number;
   compared(result:{proposalSource:string;baseScore:number;without:Score;selected:Score;serial:number}):void}>;
 type Preference=Readonly<{proposal:Proposed;rule:LifePreference;delta:number}>;
@@ -185,7 +185,7 @@ function fromOpportunity(w: ActionWorld, id: string, def: Opportunity): Proposed
 }
 
 export function decide(w: ActionWorld, triggers: string[], result: (id: string, value: string, reason: string) => void,
-  candidates:readonly LifeCandidate[] = [],preference?:LifePreference): void {
+  candidates:readonly LifeCandidate[] = [],preference?:LifePreference,alternatives:readonly Score[]=[]): void {
   const log: CandidateLog[] = [];
   const chosen: string[] = [];
   const justStarted = new Set<number>();
@@ -223,6 +223,7 @@ export function decide(w: ActionWorld, triggers: string[], result: (id: string, 
     consider(p,id);
     proposals.push(p);
   }
+  for(const c of alternatives)proposals.push(proposal(w,c.action,c.source,c.score));
   for(const c of candidates) {
     const p=proposal(w,c.action,c.source,c.score);
     p.intention=c.intention;

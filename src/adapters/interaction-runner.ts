@@ -1,6 +1,11 @@
 import { prettyModelTrace } from "../model/diagnostics.ts";
+import { directGameAnswer, voiceView } from "../interaction/voice-book.ts";
+import { lifeActor } from "../life/runtime.ts";
 import type { BeginModelTrace, ModelWireTrace } from "../model/diagnostics.ts";
 import { routineHearing, scopedMeanings } from "../model/speech-scope.ts";
+import { associatedHearing } from "../model/voice-hearing.ts";
+import { associationMenu } from "../interaction/voice-association.ts";
+import { offeredConfidence } from "../interaction/relationship.ts";
 import { DAY_MS } from "../core/clock.ts";
 import type { SimulationEngine } from "../core/engine.ts";
 import type { Evidence, ModelInput } from "../model/language.ts";
@@ -11,7 +16,7 @@ import { programAnswer } from "../interaction/program-voice.ts";
 import { ContextInsufficient, fitRequest, settingsFor } from "../model/tasks.ts";
 import type { ModelConfig, TaskPort, TaskRequest, TaskResult } from "../model/tasks.ts";
 import type { InteractionOptions, InteractionState, Job, Mode } from "../interaction/types.ts";
-import { eligible, packet } from "../interaction/work.ts";
+import { contactReady, eligible, packet } from "../interaction/work.ts";
 import { command } from "../interaction/runtime.ts";
 import { BEGIN, CALENDAR, interactionView, PREPARE, WAKE, WORK } from "../interaction/state.ts";
 import { STORY_DAY,storyView } from "../story/runtime.ts";
@@ -134,7 +139,7 @@ export class InteractionRunner {
       ["ready","running","waiting"].includes(j.status)&&(j.until===null||j.until>engine.nowMs)&&this.#scope.accepts(j)).map(j=>j.actor):[]);
     if (this.#scope.contact && (!foreground||foreground.active()) && Object.keys(s.intents).length) {
       for (const actor of Object.keys(s.intents)) {
-        if(players.has(actor))continue;
+        if(players.has(actor)||!contactReady(s,this.#options,actor,engine.nowMs))continue;
         command(engine, WORK, foreground&&!this.#intention?.budget?
           {op:"skip-initiative",actor,timeline:s.timeline,error:"budget_required"}:{op:"contact",actor,timeline:s.timeline});
       }
@@ -180,14 +185,27 @@ export class InteractionRunner {
     const managed=j.task==="express"&&managedIntention(this.#options,turn);
     const planning=j.task==="planning", cognition=planning||j.task==="reflection";
     const trialHearing=Boolean(this.#options.rSeriesIntents&&j.task==="understand"&&turn?.hearing?.subject&&!turn.choice);
-    const local = j.task === "understand" && turn?.hearing?.subject && !turn.choice ? routineHearing(turn.input!) : undefined;
+    const book=this.#options.voiceBook;
+    const withVoice=j.task==="understand"&&book&&turn?.actor===book.actor&&!turn.choice&&!turn.hearing;
+    const assisted=withVoice&&this.#config.voiceAssociations;
+    const direct=assisted&&directGameAnswer(book,s,turn,lifeActor({getAttribute:engine.attribute.bind(engine)},turn.actor),engine.nowMs);
+    const local = direct?{scope:"personal",items:[],association:null}:
+      j.task === "understand" && turn?.hearing?.subject && !turn.choice ? routineHearing(turn.input!) : undefined;
     let context:ModelInput|undefined;
     let request: TaskRequest | undefined;
     let fitFailure: Job["error"] = "invalid";
     let historyFit: TaskRequest["historyFit"];
+    let voiceFit: TaskRequest["voiceFit"];
     try {
       if(!local) {
         context=packet(s,this.#options,j,engine,this.#intention?.life);
+        if(assisted&&context.data.scopeVersion===1){
+          const {original,...rest}=context.data;
+          const menu=associationMenu(s,book,turn);
+          const source=offeredConfidence(s,turn,this.#options.replyWindowMin,engine);
+          const listening=source&&menu.recent.at(-1)?.say===s.turns[source]?.reply?.text;
+          context={task:"understand",data:{...rest,associations:json(menu),...listening?{listeningNow:true}:{},original:original!}};
+        }
         if(managed&&this.#intention) {
           const offers=licensedOffers(this.#intention.life,this.#options,turn);
           context.data.intentionAt=new Date(j.created).toISOString().slice(0,16).replace("T"," ");
@@ -201,10 +219,11 @@ export class InteractionRunner {
       }
     }
     catch (error) {
-      if (error instanceof ContextInsufficient) { fitFailure="context_insufficient";historyFit=error.fit; }
+      if (error instanceof ContextInsufficient) { fitFailure="context_insufficient";historyFit=error.fit;voiceFit=error.voiceFit; }
       else if(planning&&error instanceof IntentRejected)fitFailure="intention_stale";
     }
     historyFit ??= request?.historyFit;
+    voiceFit ??= request?.voiceFit;
     const refs = ((request?.data.evidence ?? []) as Evidence[]).map(e => e.ref);
     command(engine, WORK, {op:"claim", ...stamp(s,j), refs,
       ...(historyFit ? {historyFit:json(historyFit)} : {}),
@@ -230,11 +249,14 @@ export class InteractionRunner {
     const reasons:string[]=[];
     let stage="请求准备", originalText:string|undefined, programWording=false;
     if(diagnostic&&request)diagnostic.update({assembly:prettyModelTrace({
-      system:request.system,history:request.history??[],prompt:request.prompt,historyFit:request.historyFit,allowedReferences:refs,
+      system:request.system,history:request.history??[],prompt:request.prompt,historyFit:request.historyFit,voiceFit,allowedReferences:refs,
       source:request.settings.provider==="mock"?"离线示例":"真实模型",
     })});
-    if(diagnostic&&historyFit&&!request)diagnostic.update({assembly:prettyModelTrace({historyFit,allowedReferences:refs})});
+    if(diagnostic&&(historyFit||voiceFit)&&!request)diagnostic.update({assembly:prettyModelTrace({historyFit,voiceFit,allowedReferences:refs})});
     const renderReason=()=>reasons.join("\n");
+    if(diagnostic&&voiceFit)reasons.push("最近 "+voiceFit.hours+" 小时 · "+(request?"保留 ":"未发送 ")+
+      voiceFit.retained+" / "+voiceFit.available+" 轮"+(voiceFit.cut==="transport"?"（传输上限）":voiceFit.cut?"（上下文上限）":""));
+    if(diagnostic&&voiceFit?.profileOnly)reasons.push("窗口放不下完整人格段落，仅保留当前人物投影。");
     let error: Job["error"] = "unavailable";
     let timer: ReturnType<typeof setTimeout> | undefined;
     let beforeSettlement = true;
@@ -358,13 +380,18 @@ export class InteractionRunner {
         }else if(typeof raw==="string")originalText=raw;
       }catch { /* The real parser below still establishes the decision. */ }
       usage=result.usage;
+      if(diagnostic&&mode==="model"&&usage)reasons.push("服务回执（token） · 输入 "+usage.input+" · 输出 "+usage.output+
+        " · 缓存读取 "+(usage.cacheRead??"未报告")+" · 写入 "+(usage.cacheWrite??"未报告"));
       if (this.#closed || engine.ended) return;
       error = "invalid";
       const marker=request.task==="express"&&request.data.naturalBoundary===1?readProgramRequest(modelJson(result.text),request.data.cognitiveShortReplies):undefined;
       const value = marker?programAnswer(s,turn!,current,storyView(engine),marker,this.#options.rSeriesNaturalBoundary==="hybrid"):isPersonaExpression(request) ? decodeTurnExpression(request,result.text,refs,diagnostic?(reason,rewrote)=>{reasons.push(reason);programWording ||= rewrote===true;}:undefined) :
         request.task === "understand" && request.data.scopeVersion === 1 ?
+          request.data.associations?associatedHearing(modelJson(result.text),String(request.data.original),false,request.data.listeningNow===true):
           request.data.socialVersion===socialVersion ? readSubjectiveHearing(modelJson(result.text),String(request.data.original),
-            request.data.socialContext as AppraisalOffer) : scopedMeanings(modelJson(result.text),String(request.data.original)) : modelJson(result.text);
+            request.data.socialContext as AppraisalOffer) :
+          {...scopedMeanings(modelJson(result.text),String(request.data.original)),...withVoice?{association:null}:{}} :
+          modelJson(result.text);
       if(diagnostic){
         diagnostic.update({parsed:prettyModelTrace(value)});
         if(marker)reasons.push("模型请求程序短答；已由当轮角色事实生成");
@@ -422,6 +449,14 @@ export class InteractionRunner {
           else reasons.push("程序已确认送达");
         } else if(j.task==="express"&&settled?.silence)reasons.push("程序确认本轮保持沉默");
         if(sameAttempt&&job.error)reasons.push("任务结果："+job.error);
+        if(j.task==="express"&&applied?.encounter&&this.#options.voiceBook){
+          const v=voiceView(this.#options.voiceBook,state,applied,j.created);
+          if(v.prompt.chapter)reasons.push("相处："+v.prompt.chapter.titles.join(" · ")+"（"+v.prompt.chapter.reason+"）");
+          reasons.push("世界书："+v.selected.map(e=>e.id).join("、"));
+          if(v.sources.size)reasons.push("依据："+[...v.sources].map(([event,id])=>event+" → "+id).join("；"));
+          if(v.prompt.lastTest?.now)reasons.push("试探："+({right:"说中",wrong:"没对上",pass:"没猜"})[v.prompt.lastTest.result]);
+          if(settled?.reaction)reasons.push("本人选择："+prettyModelTrace(settled.reaction));
+        }
         diagnostic.update({
           status,decision:renderReason()||"程序未返回额外判定原因",
           ...(final?{finalText:final.text}:{}),

@@ -616,3 +616,76 @@ html[data-text-shell] #player.scene-first {
   .scene-first .episode-paper :is(th,td){padding-inline:6px}
   .scene-first .episode-paper th{width:3rem}
 }
+
+/* A transient exchange, anchored to the same subtitle as the question. */
+#reply-preview .voice-pose,#reply-preview .voice-answers {grid-column:1/-1}
+#reply-preview .voice-pose,#reply-preview[data-silent] p {font:500 17px/1.55 var(--serif);letter-spacing:.055em}
+.scene-first #page-observe #reply-preview[data-silent] strong {display:none}
+.scene-first #page-observe #reply-preview[data-silent] p {
+  grid-column:1;grid-row:1;align-self:center;font:500 18px/1.6 var(--serif);letter-spacing:.055em
+}
+.scene-first #page-observe[data-3d] #reply-preview[data-silent] p {color:#ffebce}
+#reply-preview .voice-answers {display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:4px 0}
+#reply-preview .voice-answers[hidden],#reply-preview .voice-answers button[hidden] {display:none}
+.scene-first #page-observe #reply-preview .voice-answers button {
+  font:600 16px/1.4 var(--serif);letter-spacing:.06em;min-height:40px;padding:6px 15px;
+  border:1px solid var(--ui-brass);border-radius:8px;color:var(--ui-strong);background:transparent
+}
+.scene-first #reply-preview .voice-answers button:hover {background:#ac6e2021;text-decoration:none}
+.scene-first #page-observe[data-3d] #reply-preview .voice-answers button {
+  border-color:#ffddb380;color:#ffedd5;background:#281b29b8;backdrop-filter:blur(8px);text-shadow:none
+}
+.scene-first #page-observe[data-3d] #reply-preview .voice-answers .voice-answer:is(:hover,:focus-visible) {
+  background:#ffebc9;color:#4c2831;border-color:#ffebc9;text-decoration:none
+}
+.scene-first #page-observe[data-3d] #reply-preview .voice-answers :is(.voice-again,.voice-caption) {
+  border-color:transparent;background:none;backdrop-filter:none;font-size:14px;padding-inline:5px;text-shadow:0 1px 4px #211223
+}
+.scene-first #reply-preview .voice-again {margin-left:auto}
+.scene-first #page-observe[data-3d] #reply-preview .voice-answers :is(.voice-again,.voice-caption):hover {text-decoration:underline}
+@media (max-width:660px) {
+  .scene-first #reply-preview .voice-answers:not([hidden]) {display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) minmax(4em,1.2fr);gap:4px}
+  .scene-first #page-observe #reply-preview .voice-answers button {grid-area:auto;padding:4px 2px;font-size:15px}
+  .scene-first #page-observe #reply-preview .voice-answers :is(.voice-again,.voice-caption) {grid-column:span 2;margin:0}
+  .scene-first #reply-preview:has(.voice-answers:not([hidden])) p {max-height:15dvh}
+}
+
+/* A page of her sketchbook follows the line, not the camera or the clock. */
+.voice-sketch {
+  width:192px;max-width:100%;margin:0;padding:12px 12px 8px;position:relative;
+  background:repeating-linear-gradient(0deg,#7259430a 0 1px,transparent 1px 21px),#faf1de;
+  color:#513f42;box-shadow:0 5px 18px #321d2033,0 1px 2px #321d2022;
+  text-shadow:none;transform:rotate(3deg);pointer-events:none;box-sizing:border-box
+}
+.voice-sketch::before {
+  content:"";position:absolute;left:30%;width:42%;top:-7px;height:17px;
+  transform:rotate(-7deg);background:#dfa58d94;box-shadow:inset 0 1px #ffffff4f;
+}
+.voice-sketch svg {display:block;width:100%}
+.voice-sketch figcaption {text-align:center;font:21px/1.35 var(--mio-pen);letter-spacing:.06em}
+#reply-preview .voice-sketch {grid-column:1/-1;justify-self:center;max-width:min(192px,23dvh);margin:12px}
+@media(min-width:960px) and (min-height:600px){
+  #page-observe[data-3d] #reply-preview .voice-sketch{position:absolute;left:calc(100% - 30px);bottom:110%;width:clamp(145px,17vw,230px);max-width:calc(50vw - 282px)}
+}
+.scene-talk-log .shared-voice,.scene-talk-log .debug-voice {min-height:40px;font-size:1rem}
+.scene-talk-log h2{margin-right:auto}
+.voice-pages {margin-top:10px;max-height:54dvh;overflow:auto;overscroll-behavior:contain;padding:0 12px}
+.voice-pages dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:12px 18px;font-size:.97rem;line-height:1.65}
+.voice-pages dt{font-weight:600;color:var(--ui-muted)}
+.voice-pages dd{margin:0;overflow-wrap:anywhere;white-space:pre-line}
+.voice-keepsake {display:flex;align-items:center;justify-content:space-between;gap:16px;padding:20px 6px;border-top:1px solid var(--ui-brass)}
+.voice-keepsake time {font-size:.88rem;color:var(--ui-muted)}
+.voice-keepsake h3 {margin:6px 0;font:600 1.18rem/1.45 var(--serif);color:var(--ui-strong)}
+.voice-keepsake p {margin:0 0 6px;font-size:1rem;line-height:1.6}
+.voice-keepsake button {min-height:36px;text-decoration:underline;text-underline-offset:4px}
+.voice-keepsake .voice-sketch {max-width:40%}
+.scene-talk-log article:focus{outline:2px solid var(--ui-brass);outline-offset:-2px;border-radius:8px}
+@media(max-width:660px){
+  #reply-preview .voice-answers[data-game="sketch"]:not([hidden]) {grid-template-columns:1fr 1fr}
+  #reply-preview .voice-answers:is([data-game="visit"],[data-game="signal"]):not([hidden]) {grid-template-columns:repeat(3,1fr)}
+  .scene-talk-log header:has(.shared-voice:not([hidden])) {gap:8px;flex-wrap:wrap}
+  .voice-pages {padding-inline:2px}
+  .voice-pages dl {display:block}
+  .voice-pages dd {margin-bottom:12px}
+  .voice-sketch figcaption {font-size:16px}
+}

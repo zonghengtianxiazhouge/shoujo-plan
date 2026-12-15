@@ -1,3 +1,4 @@
+import { townVoiceBook } from "../content/town/voice-book.ts";
 import type { EngineSnapshot } from "../core/world.ts";
 import { createDivineInteraction } from "../adapters/divine-p4-session.ts";
 import { STATE } from "../divine/protocol.ts";
@@ -11,6 +12,7 @@ import { townCards, castIds } from "../content/town/cast.ts";
 import { crisisInputGuards } from "../content/town/crises.ts";
 import { townLife } from "../content/town/life.ts";
 import { assertTownRestore, bootTown, contextualGrant, installTown, observeTown, townEnding, townStart, TownSaveError } from "../content/town/simulation.ts";
+import { lessonChoices, schoolActivity, schoolWords, weatherAtSchool } from "../content/town/school.ts";
 import { rSeriesContextEdition } from "../interaction/recent-dialogue.ts";
 import { claims, daily, initial, invite, opening } from "../content/town/stories.ts";
 import { townStoryPlanner } from "../content/town/story-planner.ts";
@@ -82,6 +84,7 @@ export function officialTown({languageRevision,rSeriesPersona=false,rSeriesAppra
   // The expression comparison also supplies a revision to its control arm,
   // which has no language rules. Keep both on their original observation pool.
   const languageTrial=languageRevision!==undefined||options.languageRules!==undefined;
+  if(!options.rSeriesContext&&!languageTrial)options.voiceBook=townVoiceBook;
   const storyEdition=options.rSeriesContext?undefined:languageTrial?1:2;
   if (rSeriesPersona) options.personaDossiers=townDossiers;
   if(rSeriesPersonaGrowth)options.personaGrowth=townPersonaGrowth;
@@ -92,7 +95,7 @@ export function officialTown({languageRevision,rSeriesPersona=false,rSeriesAppra
       dossier:mioDossierV1,samples:contextVersion===1 ? mioCorpusV1 : mioCorpusV2})});
   }
   options.personas = Object.fromEntries(castIds.map(id => [id,{identity:cardIdentity(townCards[id]),interests:"",habits:"",values:""}]));
-  options.claims = {...claims,...readingWords,...(options.scenes?eventWords:{})};
+  options.claims = {...claims,...readingWords,...(options.scenes?eventWords:{}),...schoolWords};
   if(rSeriesSocial)Object.assign(options.claims,{
     [socialTags.heard]:"当面提到一起活动，还没有约好",
     [socialTags.yes]:"当面应下这次邀请，还要看时段是否合适",
@@ -127,13 +130,14 @@ export function officialTown({languageRevision,rSeriesPersona=false,rSeriesAppra
   const socialPlan=localPlan&&rSeriesSocial?withLocalSocial(localPlan,townSocial,townAutonomy,(ctx,s,first)=>observed(ctx,s,first)):localPlan;
   const planning=socialPlan&&options.rSeriesPracticeTrial?withPracticeChoice(socialPlan):socialPlan;
   const def = createDivineInteraction({life,options,stories:{opening,initial,daily,review:reviewPersonalGoals,
-    ...(planning?{planning}:{}),
+    ...(planning?{planning}:{}),alternatives:lessonChoices,
     afterStep(...args){
       afterEpisodeStep(...args);
       observeMeetings(...args);
     },
     activity(ctx,life,change,publish) {
       observeTown(ctx,life,change,publish);
+      schoolActivity(ctx,life,change,publish);
       observeEpisodes(ctx,life,change,publish);
       observeLifeEvents(ctx,life,change,publish);
       observePersonalAction(ctx,life,change,publish);
@@ -144,7 +148,8 @@ export function officialTown({languageRevision,rSeriesPersona=false,rSeriesAppra
     limits:{active:22,maxMinutes:366*1440,importantPerDay:6}}},{
     policy:townPolicy(),scheduledStages:["environment","resources","opportunities","final",...contextualGrant.stages],
     contextualGrant,
-    formalPowers:{active:powerEdition,protagonist:"lead",passage:publicPassage},
+    formalPowers:{active:powerEdition,protagonist:"lead",passage:publicPassage,
+      weatherChanged:(ctx,life)=>weatherAtSchool(ctx,life,observed)},
     wishAllowed: read=>!powerEdition(read)||(read(STATE) as DivineState).powers.includes("oracle"),
     opportunities:{
       willingness:Object.fromEntries(castIds.map(actor => [actor,{base:30,threshold:14,trait:"hobby",weight:.7}])),
@@ -160,7 +165,7 @@ export function officialTown({languageRevision,rSeriesPersona=false,rSeriesAppra
   if(evolution)registerEvolution(def.registry,evolution);
   if (local) registerLocalLife(def.registry,life);
   if (rSeriesSocial) registerLocalSocial(def.registry,life);
-  return { ...def, start(seed=townStart.seed, modern=false) {
+  return { ...def, start(seed=townStart.seed, modern:boolean|"school"=false) {
     const engine = startInteractionWorld(def.registry,{...townStart,seed});
     bootTown(engine,modern,storyEdition);
     return engine;

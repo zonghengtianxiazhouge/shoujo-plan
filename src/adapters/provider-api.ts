@@ -1,4 +1,6 @@
 import { diagnosticFinish } from "./model-finish-status.ts";
+import hearingFormat from "../../desktop/host-voice-hearing.cjs";
+import reviewFormat from "../../desktop/host-voice-review.cjs";
 import type { ModelWireTrace } from "../model/diagnostics.ts";
 import type { ModelCredential } from "./model-profile.ts";
 import type { TaskResult } from "../model/tasks.ts";
@@ -158,17 +160,27 @@ export async function discoverProviderModels(config:ProviderConnection,key:Model
   }
   return [...list].sort((a,b)=>a.localeCompare(b));
 }
+// Ordinary town connections measure their own requests without acquiring
+// permission to call the provider's catalogue in the background.
+export function localCapacity(config:ProviderConnection,model:string):ModelCapacity {
+  modelID(model);
+  const url=endpoint(config,"models");
+  // The provider does not report these fields in /models. Only use the public
+  // specification for its exact official Responses model, never for relays.
+  // https://developers.openai.com/api/docs/models/gpt-6.2-sol (2026-12-15)
+  // https://developers.openai.com/api/docs/models/gpt-6.3-astra (2026-12-15)
+  if(config.protocol==="responses" && url.origin==="https://api.openai.com" && url.pathname==="/v1/models" &&
+      (model==="gpt-6.2-sol"||model==="gpt-6.3-astra"))
+    return {source:`openai_published_${model}`,contextTokens:1_050_000,maxInputTokens:922_000,maxOutputTokens:128_000};
+  return {source:"metadata_missing",contextTokens:null,maxOutputTokens:null};
+}
 export async function providerCapacity(config:ProviderConnection,model:string,key:ModelCredential,signal?:AbortSignal,
   transport:typeof fetch=fetch):Promise<ModelCapacity> {
-  modelID(model);
+  const published=localCapacity(config,model);
+  if(published.contextTokens!==null)return published;
   const url=endpoint(config,"models");
   const unknown=(source:"metadata_unsupported"|"metadata_unavailable"|"metadata_missing"):ModelCapacity=>
     ({source,contextTokens:null,maxOutputTokens:null});
-  // The provider does not report these fields in /models. Only use the public
-  // specification for its exact official Responses model, never for relays.
-  // https://developers.openai.com/api/docs/models/gpt-6.2-sol (2026-12-05)
-  if(config.protocol==="responses" && url.origin==="https://api.openai.com" && url.pathname==="/v1/models" && model==="gpt-6.2-sol")
-    return {source:"openai_published_gpt-6.2-sol",contextTokens:1_050_000,maxInputTokens:922_000,maxOutputTokens:128_000};
   const deepseek=config.protocol==="chat" && url.origin==="https://api.deepseek.com" && url.pathname==="/models";
   const router=config.protocol==="chat" && url.origin==="https://openrouter.ai" && url.pathname==="/api/v1/models";
   if(!deepseek && !router) return unknown("metadata_unsupported");
@@ -188,10 +200,30 @@ export async function providerCapacity(config:ProviderConnection,model:string,ke
     maxOutputTokens:limit(deepseek?meta.max_output_tokens:meta.top_provider?.max_completion_tokens)};
 }
 
+// Official Responses supports explicit text breakpoints on these routes.
+// End before the changing world. The preceding user boundary stays in the
+// next request for lookup even as a new exchange is appended.
+function block(text:string){return [{type:"input_text",text,prompt_cache_breakpoint:{mode:"explicit"}}];}
+function voiceInput(system:string,history:readonly HistoryMessage[],prompt:string){
+  const breaks=new Set(history.flatMap((m,i)=>m.role==="user"?[i]:[]).slice(-2));
+  return [{role:"developer",content:block(system)},
+    ...history.map((m,i)=>breaks.has(i)?{role:m.role,content:block(m.content)}:m),
+    {role:"user",content:prompt}];
+}
+
+export function structuredHearing(config:ProviderConnection,model:string){
+  return (model==="gpt-6-luna"||model==="gpt-6.1-terra")&&config.protocol==="responses"&&
+    completionEndpoint(config).href==="https://api.openai.com/v1/responses";
+}
+export function structuredReview(config:ProviderConnection,model:string){
+  return (model==="gpt-6.2-sol"||model==="gpt-6.3-astra")&&config.protocol==="responses"&&
+    completionEndpoint(config).href==="https://api.openai.com/v1/responses";
+}
+export type VoiceWire=boolean|"hearing"|"review";
 // This is also the size estimate used before fitting dialogue; changing the
 // provider envelope or output floor changes both the fitter and the actual wire.
 export function providerPayload(config:ProviderConnection,model:string,system:string,prompt:string,maxOutput:number,
-  history:readonly HistoryMessage[]=[]) {
+  history:readonly HistoryMessage[]=[],voicePrefix:VoiceWire=false) {
   modelID(model);
   const p=config.protocol, url=completionEndpoint(config);
   const messages=[...history,{role:"user",content:prompt}];
@@ -199,16 +231,29 @@ export function providerPayload(config:ProviderConnection,model:string,system:st
   if(config.effort && !["default","none"].includes(config.effort))maxOutput=Math.max(maxOutput,config.effort==="high"||config.effort==="xhigh"||config.effort==="max"?4096:2048);
   if(url.hostname==="api.deepseek.com"&&(!config.effort||config.effort==="default"))maxOutput=Math.max(maxOutput,4096);
   if(p==="responses")maxOutput=Math.max(config.effort==="none"?64:1024,maxOutput);
-  const body=p==="responses"? {model,instructions:system,input:history.length?messages:prompt,max_output_tokens:maxOutput,store:false} :
+  if(voicePrefix==="hearing"&&(!structuredHearing(config,model)||history.length))throw Error("本次连接不支持受限的声音理解");
+  if(voicePrefix==="review"&&(!structuredReview(config,model)||history.length))throw Error("本次连接不支持受限的私人回顾");
+  // A changing top-level schema invalidates the prefix even when the persona
+  // is marked. Bind today's references *after* that block, without history.
+  const scopedFormat=voicePrefix==="review"?reviewFormat:
+    voicePrefix==="hearing"&&model==="gpt-6.1-terra"?hearingFormat:null;
+  const cached=scopedFormat?[{role:"developer",content:block(system)},
+    {type:"configuration_update",text:scopedFormat(prompt)},{role:"user",content:prompt}]:
+    voicePrefix===true&&p==="responses"&&url.href==="https://api.openai.com/v1/responses"&&
+      (model==="gpt-6.2-sol"||model==="gpt-6.3-astra")?voiceInput(system,history,prompt):null;
+  const body=cached?{model,input:cached,prompt_cache_options:{mode:"explicit"},
+      max_output_tokens:maxOutput,store:false}:
+    p==="responses"? {model,instructions:system,input:history.length?messages:prompt,max_output_tokens:maxOutput,store:false} :
     p==="anthropic"? {model,system,messages,max_tokens:maxOutput} :
     {model,messages:[{role:"system",content:system},...messages],stream:false,
       ...(url.hostname==="api.openai.com"?{max_completion_tokens:maxOutput}:{max_tokens:maxOutput})};
-  return {url,body:{...body,...reasoning},outputTokens:maxOutput};
+  const text=voicePrefix==="hearing"&&!scopedFormat?hearingFormat(prompt):undefined;
+  return {url,body:{...body,...reasoning,...text?{text}:{}},outputTokens:maxOutput};
 }
 
 export async function providerCompletion(config:ProviderConnection,model:string,key:ModelCredential,system:string,prompt:string,maxOutput:number,
-  signal?:AbortSignal,transport:typeof fetch=fetch,history:readonly HistoryMessage[]=[],diagnostic?:ModelWireTrace):Promise<TaskResult> {
-  const {url,body}=providerPayload(config,model,system,prompt,maxOutput,history),p=config.protocol;
+  signal?:AbortSignal,transport:typeof fetch=fetch,history:readonly HistoryMessage[]=[],diagnostic?:ModelWireTrace,voicePrefix:VoiceWire=false):Promise<TaskResult> {
+  const {url,body}=providerPayload(config,model,system,prompt,maxOutput,history,voicePrefix),p=config.protocol;
   const wire=JSON.stringify(body);
   diagnostic?.request(protocolLabels[p],wire,url.origin);
   const data=await request(url,p,key,wire,signal,transport);
@@ -243,7 +288,15 @@ export async function providerCompletion(config:ProviderConnection,model:string,
   }
   if(typeof content!=="string" || !content.trim() || content.length>16_384)throw new Error("模型返回的文本无效或过长");
   const usage=typeof input==="number"&&Number.isSafeInteger(input)&&input>=0&&typeof output==="number"&&Number.isSafeInteger(output)&&output>=0
-    ?{input,output}:undefined;
+    ?{input,output,...observedCache(data.usage,input)}:undefined;
   const fenced=/^\s*```(?:json)?\s*([\s\S]*?)\s*```\s*$/i.exec(content);
   return {text:fenced?.[1]??content,...(usage?{usage}:{})};
+}
+
+export function observedCache(usage:{prompt_cache_hit_tokens?:number;prompt_tokens_details?:{cached_tokens?:number};
+  input_tokens_details?:{cached_tokens?:number;cache_write_tokens?:number}},input:number){
+  const read=usage.input_tokens_details?.cached_tokens??usage.prompt_cache_hit_tokens??usage.prompt_tokens_details?.cached_tokens;
+  const write=usage.input_tokens_details?.cache_write_tokens;
+  const valid=(n:unknown):n is number=>typeof n==="number"&&Number.isSafeInteger(n)&&n>=0&&n<=input;
+  return {...valid(read)?{cacheRead:read}:{},...valid(write)?{cacheWrite:write}:{}};
 }

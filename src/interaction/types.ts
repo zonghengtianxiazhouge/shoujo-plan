@@ -15,6 +15,7 @@ import type { HearingFrame } from "./hearing-frame.ts";
 import type { SocialHearing } from "../model/social-hearing.ts";
 import type { SubjectiveAppraisal } from "./subjective-appraisal.ts";
 import type { IntentDelivery } from "./intention.ts";
+import type { VoiceBook, Encounter, Reaction } from "./voice-book.ts";
 
 export type Memory = { ref: string; actor: string; timeline: string; at: number; source: "claim" | "activity" | "heard" | "reply" | "summary";
   original: string; text: string; importance: number; strength: number; lastRecall: number | null };
@@ -24,15 +25,19 @@ export type Frame = { profile: string[]; recent: { player: string; reply: string
 export type Choice = { type: "offer"; key: string } | { type: "relay"; to: string; observation: string };
 export type SceneLink = { fact:string; idea?:string };
 export type Receipt = { scene?:SceneLink; scope?: SpeechScope; appraisal?: EnhancedAppraisal | SubjectiveAppraisal; social?:SocialHearing; at: number; meanings: Meaning[]; disposition: string; moodChange: number; trustChange: number;
+  // null: current literal listener; absent: historical unassisted receipt.
+  association?:import("../model/voice-hearing.ts").Association|null;
   dependencyChange?: number; chain: string | null };
 export type Turn = { id: string; actor: string; at: number; input: string | null; choice: Choice | null;
+  encounter?:Encounter; reaction?:Reaction; hand?:import("./voice-scenes.ts").Hand;
   opening?:string; pointedAt?:string;
   hearing?:HearingFrame;
   intentDelivery?:IntentDelivery;
   listeningTo?: string; completedSupport?: { at: number; actionRef: string; dependencyChange: number };
   silence?: { at:number; mode:Mode };
   topic: string; receipt: Receipt | null; rolls: Roll[]; frame: Frame | null; reply: (Voice & { at: number; mode: Mode; perspective?: "self-impression"; takeIdea?:boolean }) | null };
-export type Page = { goalMenu?: {key:string;label:string}[]; day: number; actor: string; frame: Frame; result: (Diary & { mode: Mode }) | null };
+export type Page = { goalMenu?: {key:string;label:string}[]; day: number; actor: string; frame: Frame;
+  review?:import("./voice-review.ts").ReviewPage; result: (Diary & { mode: Mode }) | null };
 export type Mode = "mock" | "model";
 export type Job = { id: string; owner: string; actor: string | null; task: Task|"reflection"|"planning"; created: number; until: number | null;
   status: "waiting" | "ready" | "running" | "failed" | "done" | "expired"; attempt: number; refs: string[];
@@ -50,6 +55,7 @@ export type MemoryPolicy = { halfLifeDays: number; reinforcement: number; candid
   aliases: string[][]; stopTerms: string[]; recentFraction: number; cueFloor: number; importanceWeight: number; lexicalScale: number;
   strengthWeight: number; relevanceWeight: number; maxChance: number };
 export type InteractionOptions = {
+  voiceBook?:VoiceBook;
   scenes?: {
     opening(read:AttributeReader,s:InteractionState,actor:string,at:number):string|false|undefined;
     menu(read:AttributeReader,t:Turn,at:number):Record<string,string>;

@@ -19,6 +19,51 @@ test('derive endpoints and auth for all three shipped protocols',()=>{
   const d=prepare(completion({model:'m',input:'p',instructions:'s',store:false,max_output_tokens:2048,reasoning:{effort:'low'}},{protocol:'responses'}));
   assert.ok(d.url.endsWith('/responses'));
 });
+test('Luna and Terra listening accept only the shipped text schema on OpenAI Responses',()=>{
+  const input=JSON.stringify({original:'早',associations:{memories:[{key:'k1'}]},topics:{s1:'q'}});
+  const text=require('../host-voice-hearing.cjs')(input);
+  const route={protocol:'responses',baseURL:'https://api.openai.com/v1'};
+  const body={model:'gpt-6-luna',input,instructions:'s',store:false,max_output_tokens:2048,text};
+  for(const model of ['gpt-6-luna','gpt-6.1-terra']){
+    const request=prepare(completion({...body,model},route));
+    assert.deepEqual(JSON.parse(request.init.body).text,text);
+    const spoof=structuredClone(text);
+    spoof.format.schema.properties.association.properties.signals.items.properties.kind.enum.push('grant');
+    assert.throws(()=>prepare(completion({...body,model,text:spoof},route)));
+  }
+  for(const invalid of [{model:'other'},{text:{format:{type:'json_schema',strict:true}}},
+    {text:{...text,other:1}},{input:[{role:'user',content:'p'}]},{input:input.replace('k1','k2')},{store:true},{tools:[]}])
+    assert.throws(()=>prepare(completion({...body,...invalid},route)));
+  assert.throws(()=>prepare(completion(body,{protocol:'responses'})));
+});
+test('the listening quote is available only on the matching hearing packet',()=>{
+  const hearing=require('../host-voice-hearing.cjs');
+  const data={original:'你慢慢说。',associations:{memories:[],recent:[{input:null,say:'能听我说几句吗？'}]}};
+  const input=JSON.stringify({...data,listeningNow:true}),other=JSON.stringify(data);
+  const route={protocol:'responses',baseURL:'https://api.openai.com/v1'};
+  const body={model:'gpt-6.1-terra',input,instructions:'s',store:false,max_output_tokens:2048,text:hearing(input)};
+  assert.ok(prepare(completion(body,route)));
+  assert.throws(()=>prepare(completion({...body,input:other},route)));
+  assert.throws(()=>prepare(completion({...body,text:hearing(other)},route)));
+});
+test('a lead review scopes diary references separately from its private sources',()=>{
+  const input=JSON.stringify({evidence:[{ref:'m-23'}],goalMenu:[{key:'read'}],
+    voiceReview:{period:'week',today:[{id:'t-4'}],earlier:[{id:'k1'}],quoteChoices:['t-4','p1','other'],
+      previous:{id:'p1'},changes:[{id:'p0'}],activities:{rest:'小憩'}}});
+  const text=require('../host-voice-review.cjs')(input);
+  const fields=text.format.schema.properties;
+  assert.deepEqual(fields.refs.items.enum,['m-23']);
+  assert.deepEqual(fields.review.properties.keep.items.properties.from.items.enum,['t-4','k1','p0','p1']);
+  assert.deepEqual(fields.review.properties.keep.items.properties.quoteFrom.anyOf[1].enum,['t-4']);
+  const route={protocol:'responses',baseURL:'https://api.openai.com/v1'};
+  const body={model:'gpt-6.3-astra',input,instructions:'s',store:false,max_output_tokens:2048,text};
+  for(const model of ['gpt-6.2-sol','gpt-6.3-astra'])
+    assert.deepEqual(JSON.parse(prepare(completion({...body,model},route)).init.body).text,text);
+  for(const invalid of [{model:'gpt-6-luna'},{text:{...text,extra:1}},
+    {input:input.replace('m-23','m-24')},{input:input.replace('p0','p2')},{input:'{}'},{store:true}])
+    assert.throws(()=>prepare(completion({...body,...invalid},route)));
+  assert.throws(()=>prepare(completion(body,{protocol:'responses'})));
+});
 test('invalid provider, message, capability and request size stop before transport',()=>{
   for (const p of [list({baseURL:'http://provider.example/v1'}),list({baseURL:'https://provider.example/v1?x=1'}),
     list({apiKey:'space not allowed'}),list({headers:{Accept:'text/plain'}}),list({body:'{}'}),
@@ -41,6 +86,49 @@ test('authorized history stays bounded text, with a final current user entry',()
   for (const tail of [[actor],[{role:'system',content:'out of role'},user],[{...user,tool_calls:[]}],
     [{...user,content:[{type:'image_url'}]}],Array(202).fill(user)]) {
     assert.throws(()=>prepare(completion({...byProtocol.responses,input:[user,...tail]},{protocol:'responses'})));
+  }
+});
+test('official voice cache boundaries are bounded text, never tools, remote stores or an alternate host',()=>{
+  const marked=text=>[{type:'input_text',text,prompt_cache_breakpoint:{mode:'explicit'}}];
+  const dev={role:'developer',content:marked('角色')}, old={role:'user',content:marked('原话')};
+  const answer={role:'assistant',content:'回答'}, current={role:'user',content:'现在'};
+  const target={protocol:'responses',baseURL:'https://api.openai.com/v1'};
+  const payload={model:'gpt-6.2-sol',input:[dev,old,answer,current],store:false,max_output_tokens:2048,
+    prompt_cache_options:{mode:'explicit'},reasoning:{effort:'medium'}};
+  assert.deepEqual(JSON.parse(prepare(completion(payload,target)).init.body),payload);
+  assert.throws(()=>prepare(completion(payload,{...target,baseURL:'https://relay.example/v1'})));
+  for(const override of [{store:true},{model:'other'},{instructions:'a'},{tools:[]},
+    {prompt_cache_options:{mode:'explicit',ttl:'12h'}},{input:[dev,dev,current]},{input:[dev,old]},
+    {input:[dev,old,old,old,current]},{input:[dev,old,{...answer,content:marked('a')},current]},
+    {input:[dev,{...old,content:[{...marked('a')[0],type:'input_image'}]},current]},
+    {input:[dev,{...old,content:[{...marked('a')[0],extra:'b'}]},current]}])
+    assert.throws(()=>prepare(completion({...payload,...override},target)));
+});
+test('a cache prefix may carry exactly one freshly derived game format before the final text',()=>{
+  const lead=JSON.stringify({evidence:[{ref:'m-2'}],
+    voiceReview:{period:'day',today:[{id:'t-1'}],earlier:[],quoteChoices:['t-1'],activities:{}}});
+  const heard=JSON.stringify({associations:{memories:[{key:'k1'}]}});
+  const dev={role:'developer',content:[{type:'input_text',text:'角色',prompt_cache_breakpoint:{mode:'explicit'}}]};
+  const route={protocol:'responses',baseURL:'https://api.openai.com/v1'};
+  for(const model of ['gpt-6.2-sol','gpt-6.3-astra','gpt-6.1-terra']){
+    const hearing=model==='gpt-6.1-terra';
+    const prompt=hearing?heard:lead;
+    const format=hearing?require('../host-voice-hearing.cjs'):require('../host-voice-review.cjs');
+    const update={type:'configuration_update',text:format(prompt)};
+    const user={role:'user',content:prompt};
+    const body={model,input:[dev,update,user],store:false,max_output_tokens:2048,prompt_cache_options:{mode:'explicit'}};
+    assert.deepEqual(JSON.parse(prepare(completion(body,route)).init.body),body);
+    assert.throws(()=>prepare(completion(body,{protocol:'responses'})));
+    const changed=prompt.replace(hearing?'k1':'m-2','other');
+    for(const input of [[dev,update,{...user,content:changed}],[dev,update,{...user,role:'assistant'}],
+      [dev,user,update,user],[dev,update,update,user],[dev,update,user,user],[update,user],[dev,update],
+      [dev,{...update,tools:[]},user],[dev,{...update,reasoning:{effort:'high'}},user],
+      [dev,{...update,text:{format:{type:'text'}}},user],[dev,update,{...user,unknown:1}]])
+      assert.throws(()=>prepare(completion({...body,input},route)));
+    for(const fields of [{text:update.text},{store:true},{model:'gpt-6-luna'},
+      {model:hearing?'gpt-6.3-astra':'gpt-6.1-terra'},{tools:[]},{previous_response_id:'foo'}])
+      assert.throws(()=>prepare(completion({...body,...fields},route)));
+    if(hearing)assert.throws(()=>prepare(completion({...body,input:[dev,user]},route)));
   }
 });
 test('only exact provider+protocol sessions are approved; reset drops them',async()=>{

@@ -4,6 +4,7 @@ import type { Json } from "../core/json.ts";
 import type { SimulationContext } from "../core/registry.ts";
 import { project } from "../life/attributes.ts";
 import { lifeActor, storyLifeEffects } from "../life/runtime.ts";
+import { encounter, encounterNote, freeMoment, stageFor, voiceTopic } from "./voice-book.ts";
 import type { LifeConfig } from "../life/types.ts";
 import { MINUTE } from "../life/types.ts";
 import { refusedOffer, refusedRelay } from "../model/persona-expression.ts";
@@ -79,7 +80,7 @@ export function begin(life: LifeConfig, config: InteractionOptions, ctx: Simulat
       throw Error("只能指向当时公开、本人也知道的那件事");
     turn.pointedAt=pointedAt;
   }
-  if (!selected && isListeningReply(config,input)) {
+  if (!selected && !pointedAt && isListeningReply(config,input)) {
     const source = recentConfidence(s,actor,ctx.nowMs,config.replyWindowMin);
     if (source) turn.listeningTo = source;
   }
@@ -186,6 +187,11 @@ export function prepare(life: LifeConfig, config: InteractionOptions, ctx: Simul
       chain?.status === "completed" ? refusedOffer : "我的安排尚未确定。";
   }
   turn.frame = voiceFrame(life, config, ctx, s, turn,hint);
+  const book=config.voiceBook;
+  if(book?.actor===turn.actor){
+    turn.encounter=encounter(book,s,turn,stageFor(book,lifeActor(ctx,turn.actor)),ctx.nowMs,ctx.getAttribute(STORY) as StoryState);
+    ctx.note(encounterNote,{owner:turn.id,setting:turn.encounter});
+  }
   const id = "v-" + turn.id;
   s.jobs[id] = newJob(id, turn.id, turn.actor, "express", ctx.nowMs,
     Math.min(nextVirtualMidnight(ctx.nowMs), ctx.nowMs + config.replyWindowMin * MINUTE));
@@ -199,7 +205,14 @@ export function takeInitiative(life: LifeConfig, config: InteractionOptions, ctx
   const pending = s.intents[actor];
   if (!pending) return;
   delete s.intents[actor];
-  const valid = initiative(life, config, ctx, s, actor);
+  const solo=pending.topic===voiceTopic;
+  if(solo){
+    const book=config.voiceBook;
+    if(!book)return;
+    const when=stageFor(book,lifeActor(ctx,actor))?.start??freeMoment(book,s,ctx.nowMs,ctx.getAttribute(STORY) as StoryState)?.at;
+    if(when!==pending.at)return;
+  }
+  const valid = initiative(life, config, ctx, s, actor,solo);
   if (!valid || valid.topic !== pending.topic || ctx.nowMs - pending.at >= config.replyWindowMin * MINUTE) return;
   const id = `initiative-${actor}-${pending.at}`;
   if (Object.hasOwn(s.turns,id)) return;

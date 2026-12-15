@@ -144,12 +144,14 @@ export class Playback {
       setting(shot.place,shot.anchor,shot.sequence),town.expression==="Tired");
     this.round=round;
   }
-  advance(dt:number):Cue & {elapsed:number;glance?:number;ink?:readonly string[]} {
+  advance(dt:number,finishEntrance=false):Cue & {elapsed:number;glance?:number;ink?:readonly string[]} {
     const frame=this.entranceFrame;
-    const next=frame?this.arrival.frame(frame,dt):undefined;
+    // A gesture can be requested during the walk to a chair or the sit-down.
+    // Finish only that visual transition: never advance the paused life action.
+    const next=frame?this.arrival.frame(finishEntrance?{...frame,paused:false}:frame,dt):undefined;
     if(next)return {shot:next.shot,clip:next.clip,seconds:next.seconds,elapsed:next.seconds,arrival:next.pose};
     if(next===null&&frame){this.updateShot(frame,true);dt=0;}
-    if(!this.moment!.paused)this.time+=dt;
+    if(!this.moment!.paused||finishEntrance&&this.bridges.length)this.time+=dt;
     while(this.bridges[0] && this.time>=this.bridges[0].seconds)
       this.time-=this.bridges.shift()!.seconds;
     const cue=this.bridges[0], shot=cue?.shot ?? this.shot!;

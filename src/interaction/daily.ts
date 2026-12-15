@@ -8,6 +8,7 @@ import type { LifeConfig } from "../life/types.ts";
 import { MINUTE } from "../life/types.ts";
 import { knownBy } from "../story/ledger.ts";
 import type { StoryState } from "../story/types.ts";
+import { STORY } from "../story/runtime.ts";
 import type { InteractionOptions, InteractionState, Intent, Job } from "./types.ts";
 import { newJob } from "./types.ts";
 import { evidence, profile, trustOf } from "./context.ts";
@@ -16,6 +17,9 @@ import { confideTopic, shareTopic } from "./relationship.ts";
 import { freezeStoryFrame } from "./story-planner.ts";
 import { CALENDAR, stateOf, storeState } from "./state.ts";
 import { freezeDossier } from "./actor-dossier.ts";
+import { freeMoment, voiceOccasion, voiceTopic } from "./voice-book.ts";
+import { quietRequested } from "./voice-memory.ts";
+import { needsReview } from "./voice-review.ts";
 import { appraiseExperiences } from "./lived-appraisal.ts";
 import { diaryRecollection,recallBranchKey,scopeSources } from "./recollection.ts";
 import { memoryRevisionNote,receivedMemoryRevision } from "./memory-revisions.ts";
@@ -41,6 +45,14 @@ export function recordClaims(s: InteractionState, life: LifeConfig, config: Inte
     }
   }
   if (ctx && config.rSeriesAppraisals) appraiseExperiences(s,life,config,ctx,story,first);
+  const book=config.voiceBook;
+  if(ctx&&book?.freeMoment&&added.some(o=>o.observer===book.actor&&o.channel==="notified")){
+    const notice=freeMoment(book,s,ctx.nowMs,story),pending=s.intents[book.actor];
+    if(notice?.options&&notice.at===ctx.nowMs&&(!pending||pending.topic===shareTopic)){
+      const intent=initiative(life,config,ctx,s,book.actor,true);
+      if(intent)s.intents[book.actor]=intent;
+    }
+  }
 }
 
 export function closeDay(life: LifeConfig, config: InteractionOptions, ctx: SimulationContext, story: StoryState) {
@@ -74,7 +86,9 @@ export function closeDay(life: LifeConfig, config: InteractionOptions, ctx: Simu
     });
     if(recalled)items.push(recalled.item);
     const goals = life.personal?.[actor]?.goals;
+    const personal=config.voiceBook?.actor===actor&&needsReview(s,config.voiceBook,day);
     s.pages[id] = { day, actor, result: null, ...(goals ? {goalMenu:goals.map(({key,label}) => ({key,label}))} : {}),
+      ...(personal?{review:{v:1}}:{}),
       frame: { profile: s.dayProfiles[actor]!, recent: [], evidence:items,
         ...(recalled?{recalled:{episodes:[recalled.episode.id],refs:[recalled.item.ref]}}:{}),
         ...(memoryRevisionRefs.length?{memoryRevisionRefs}:{}),
@@ -102,15 +116,29 @@ export function expire(job: Job, now: number): boolean {
   return true;
 }
 
-export function initiative(life: LifeConfig, config: InteractionOptions, ctx: SimulationContext, s: InteractionState, actor: string): Intent | null {
+export function initiative(life: LifeConfig, config: InteractionOptions, ctx: SimulationContext, s: InteractionState,
+  actor: string, solo=false): Intent | null {
   const p = lifeActor(ctx, actor), v = project(life, p, ctx.nowMs);
-  if (inInterval(ctx.nowMs, config.quiet) || p.active.some(r => (life.actions[r.id]!.tags ?? []).includes("sleep") || r.plan) ||
-      ctx.nowMs - (s.lastInitiated[actor] ?? -Infinity) < config.cooldownMin * MINUTE) return null;
+  if (inInterval(ctx.nowMs, config.quiet) || p.active.some(r => (life.actions[r.id]!.tags ?? []).includes("sleep") || r.plan))return null;
+  const moment=solo&&config.voiceBook?.actor===actor?
+    voiceOccasion(config.voiceBook,s,p,ctx.nowMs,ctx.getAttribute(STORY) as StoryState):undefined;
+  // These continue a specific accepted exchange, not another unsolicited
+  // opening. Each is spent once. A generic daily hello cannot consume a date.
+  if(moment&&(moment.why==="visit"||moment.why==="return"||moment.why==="picture"))
+    return {at:ctx.nowMs,topic:voiceTopic};
+  // Live news keeps priority. An expired item can no longer be delivered
+  // by takeInitiative; don't let it block a newly remembered conversation.
+  const pending=s.intents[actor];
+  if(solo&&pending?.topic===shareTopic&&
+      (moment?.why!=="revisit"&&moment?.why!=="break"||ctx.nowMs-pending.at<config.replyWindowMin*MINUTE))return null;
+  if(ctx.nowMs-(s.lastInitiated[actor]??-Infinity)<config.cooldownMin*MINUTE)return null;
+  if(!solo&&config.voiceBook?.actor===actor&&quietRequested(config.voiceBook,Object.values(s.turns),ctx.nowMs))return null;
   const d = config.dependency;
   const need = d.needBelowEase - (v.immediate.ease ?? 50);
   const temperament = ((p.traits.social ?? 50) - (p.traits.resolve ?? 50)) * d.temperamentWeight;
   if (need > 0 && s.dependency[actor]! + need + temperament >= d.initiativeThreshold)
-    return { at: ctx.nowMs, topic: confideTopic };
+    return solo?null:{ at: ctx.nowMs, topic: confideTopic };
+  if(solo)return moment?{at:ctx.nowMs,topic:voiceTopic}:null;
   const recent = s.memories[actor]!.filter(m => m.at <= ctx.nowMs && ctx.nowMs - m.at < DAY_MS && m.source === "claim").at(-1);
   const trust = trustOf(s, ctx, actor);
   if (trust + (p.traits.hobby ?? 0) >= config.trustThreshold) {
