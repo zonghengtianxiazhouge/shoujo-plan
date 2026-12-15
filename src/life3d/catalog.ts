@@ -72,6 +72,7 @@ export const partial:Record<string,string>={
 export const bindings: Readonly<Record<string,Binding>> = {
   walk:use("walkway","walk"), idle:neutral, drink:use("water","drink"),
   sleep:use("bed","sleep"), rest:use("living-room","sit"),
+  "desk-rest":use("desk","listen_sit"),
   prepare:notes, homework:notes, "library-study":notes, "team-project":notes,
   "compare-roles":use("desk","lesson","talk_sit","listen_sit","write"),
   "lunch-seat":use("table",...discussion),

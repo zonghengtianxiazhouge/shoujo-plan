@@ -224,6 +224,12 @@ export function cancelOrigin(w: ActionWorld, origin: string): void {
   for (const run of w.person.suspended.slice()) if (run.origin === origin) abandon(w, run, "story-ended");
 }
 
+/** An external closure ends just that occurrence, never another use of the same action. */
+export function dismissPlan(w:ActionWorld, key:string):void {
+  for(const run of w.person.active.slice())if(run.plan===key)interrupt(w,run,"period-ended",true);
+  for(const run of w.person.suspended.slice())if(run.plan===key)abandon(w,run,"period-ended");
+}
+
 // Close completed milestones before evaluating a replacement at that same instant.
 export function finishDue(w: ActionWorld): string[] {
   const triggers: string[] = [];

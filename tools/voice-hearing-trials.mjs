@@ -7,7 +7,8 @@ import { quietRequested, sharedMemory } from "../src/interaction/voice-memory.ts
 import { packet } from "../src/interaction/work.ts";
 import { flashSettings, fitRequest } from "../src/model/tasks.ts";
 import { evening, latest, voiceFixture, voiceTown as town } from "../tests/fixtures/voice-line.ts";
-import { reloaded, say, view } from "../tests/fixtures/voice-reviews.ts";
+import { afternoon, night, reloaded, say, view } from "../tests/fixtures/voice-reviews.ts";
+import { storyView } from "../src/story/runtime.ts";
 import { lifeSamples, mainLine, meetingLine, rain } from "../tests/fixtures/voice-life.ts";
 import { settle } from "./voice-chapter-journey.mjs";
 
@@ -141,7 +142,47 @@ async function fixture(kind){
   if(kind==="tea")await say(e,"我最喜欢喝奶茶。");
   return e;
 }
+// Same actual school days, different referents. Nothing in the prompts
+// names an expected row, or supplies the day before as an invented memory.
+async function occasionTrials(run){
+  for(const [weather,seed] of [["wet",2],["dry",20261206]]){
+    const source=town.start(seed,"school");
+    source.advanceVirtual(Date.UTC(2026,11,8,11,55)-source.nowMs);
+    const fact=storyView(source).facts.find(f=>f.actors.includes("lead")&&["pe-ran","study-read"].includes(f.tag));
+    assert.ok(fact);
+    await night(source);
+    afternoon(source);
+    for(const [i,words] of [
+      "昨天上午最后那节课，你还记得吗？",
+      "对了，你昨儿中午吃饭前那节上的什么呀？",
+      "说起来，昨天你们上午最后那堂是怎么过的来着？",
+      "我回来了。昨日快到十二点的时候，你在上哪门课？",
+      "你昨天上午最后一节是怎么安排的？",
+      "昨天临午休前的课，后来怎么样了啊？",
+      "我昨天上午最后一节睡过去了。",
+      "你们今天上午最后那节课呢？",
+      "要是最后一节能早点下课就好了。",
+      "她昨天下午最后那节课在做什么？",
+      "我们老师昨天临吃饭前居然又拖堂。",
+      "这周五上午最后那节你们打算干什么？",
+    ].entries()){
+      const id=weather+"-"+String(i+1).padStart(2,"0"),expected={lesson:i<6};
+      await run({id,group:"occasion",words,expected,seed},async port=>{
+        const e=reloaded(source),owner="talk-"+e.historySize;
+        await settle(e,owner,port,words,true);
+        const s=view(e),t=s.turns[owner];
+        assert.equal(s.jobs["u-"+owner].status,"done",s.jobs["u-"+owner].error??"No hearing");
+        const selected=t.receipt.scene?.fact,actual={lesson:selected===fact.id};
+        const wire=packet(s,town.options,s.jobs["v-"+owner],e).data;
+        if(actual.lesson)assert.equal(wire.episode.daysAgo,1);
+        reloaded(e);
+        return {actual,exact:expected.lesson===actual.lesson,selected,episode:wire.episode};
+      });
+    }
+  }
+}
 export async function decisionTrials(run,suite){
+  if(suite==="occasion")return occasionTrials(run);
   const base=new Map();
   const rows=suite==="transfer"?transfer:cases;
   assert.equal(new Set(rows.map(r=>r[1])).size,rows.length);

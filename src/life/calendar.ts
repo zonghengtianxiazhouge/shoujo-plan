@@ -10,7 +10,7 @@ export function occurrence(person: Person, day: number, base: Weekly): (Plan & {
   if (!base.days.includes(weekDay(day))) return null;
   const key = planKey(day, base.id);
   const replacement = person.overrides[key];
-  if (replacement === null) return null;
+  if (replacement === null || (base.onNotice && !replacement)) return null;
   const entry = replacement ? { ...base, ...replacement } : base;
   const start = day * DAY_MS + entry.start * MINUTE;
   return { key, id: base.id, entry, start, end: start + entry.window * MINUTE, lead: start - (entry.lead ?? 0) * MINUTE };
