@@ -80,7 +80,7 @@ export function begin(life: LifeConfig, config: InteractionOptions, ctx: Simulat
       throw Error("只能指向当时公开、本人也知道的那件事");
     turn.pointedAt=pointedAt;
   }
-  if (!selected && isListeningReply(config,input)) {
+  if (!selected && !pointedAt && isListeningReply(config,input)) {
     const source = recentConfidence(s,actor,ctx.nowMs,config.replyWindowMin);
     if (source) turn.listeningTo = source;
   }

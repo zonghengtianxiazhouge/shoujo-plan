@@ -13,13 +13,13 @@ export type ReviewResult={
 };
 export type ReviewOutcome=ReviewResult|{skipped:"invalid"|"late"};
 export type ReviewPage={v:1;outcome?:ReviewOutcome};
-export type Fragment=Thought&{id:string;day:number;at:number;formerHandle?:true;theirWords?:string};
+export type Fragment=Thought&{id:string;day:number;at:number;formerHandle?:true;theirWords?:string;discussed?:string};
 // Project context without rewriting a private note or an original utterance.
 export const remembered=(f:Fragment)=>f.formerHandle?"（称呼后来换过）"+f.text:f.text;
 export type PersonalRecall={impression?:Fragment;echoes:Fragment[]};
 
 export const belongs=(t:Turn,book:VoiceBook)=>t.actor===book.actor&&t.encounter?.v===2&&!t.pointedAt&&!t.choice&&
-  !t.receipt?.chain&&!t.receipt?.scene&&(t.input===null?!!t.encounter.occasion:
+  !t.receipt?.chain&&!t.receipt?.scene&&(t.input===null?!!(t.encounter.occasion||t.encounter.confiding):
     t.receipt?.scope==="personal"||typeof t.receipt?.scope==="object"&&!t.receipt.scope.past?.length);
 export const count=(turns:Turn[])=>turns.reduce((n,t)=>n+Number(!!t.encounter),0);
 
@@ -45,7 +45,14 @@ export function shelf(s:InteractionState,actor:string,at:number,before:number,
       // clauses only, never raw input, an answer or a superseded address.
       const source=t.quoteFrom&&!replacedHandles.has(t.quoteFrom)&&s.turns[t.quoteFrom];
       const theirWords=source&&heardDialogue(source,r.at);
-      return {...t,id,day:page.day,at:r.at,...theirWords?{theirWords}:{},
+      // A Sunday rewrite isn't a Sunday conversation. Project only dates
+      // from this surviving thought's validated roots, never discarded lines.
+      const days=[...new Set(t.from.map(k=>Math.floor((s.turns[k]!.receipt?.at??s.turns[k]!.at)/DAY_MS)))];
+      const date=(day:number)=>new Date(day*DAY_MS).toISOString().slice(0,10);
+      const discussed=days.length===1&&days[0]===page.day?undefined:
+        (days.length>6?"多日":days.sort((a,b)=>a-b).map(date).join("、"))+
+        (days.length>1&&theirWords&&source?"；原话在"+date(Math.floor(source.at/DAY_MS)):"");
+      return {...t,id,day:page.day,at:r.at,...theirWords?{theirWords}:{},...discussed?{discussed}:{},
         ...t.from.some(k=>replacedHandles.has(k))?{formerHandle:true}:{}};
     };
     r.keep.forEach((t,i)=>{
@@ -73,7 +80,7 @@ export function personalBook(s:InteractionState,book:VoiceBook,prior:Turn[],at:n
 }
 
 export function personalRecall(s:InteractionState,book:VoiceBook,prior:Turn[],at:number,line:string,
-  memory:ReturnType<typeof sharedMemory>,anchor?:string,choice?:Association){
+  memory:ReturnType<typeof sharedMemory>,anchor?:string,choice?:Association,confiding=false){
   const {reviewed,leaves,impression,kept}=personalBook(s,book,prior,at,memory);
   // The offline comparison uses word overlap only. Repeating a form of
   // address or “的那…” is not a reason to bring back someone's entire day.
@@ -97,7 +104,7 @@ export function personalRecall(s:InteractionState,book:VoiceBook,prior:Turn[],at
     return [];
   });
   const echoes=relevant.sort((a,b)=>b.score-a.score||b.item.day-a.item.day).slice(0,2).map(r=>r.item);
-  const projection:PersonalRecall={echoes,...impression&&(!unrelated(impression.text)||
+  const projection:PersonalRecall={echoes,...impression&&(confiding||choice?.listening!==undefined||!unrelated(impression.text)||
     choice&&["identity","privacy","sight","weather"].includes(choice.topic))?{impression}:{}};
   // A considered decision not to keep ordinary chatter wins over keyword
   // search. A separate game receipt, an agreement or correction remains real.

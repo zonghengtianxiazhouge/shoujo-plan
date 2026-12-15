@@ -5,6 +5,7 @@ import type { BeginModelTrace, ModelWireTrace } from "../model/diagnostics.ts";
 import { routineHearing, scopedMeanings } from "../model/speech-scope.ts";
 import { associatedHearing } from "../model/voice-hearing.ts";
 import { associationMenu } from "../interaction/voice-association.ts";
+import { offeredConfidence } from "../interaction/relationship.ts";
 import { DAY_MS } from "../core/clock.ts";
 import type { SimulationEngine } from "../core/engine.ts";
 import type { Evidence, ModelInput } from "../model/language.ts";
@@ -200,7 +201,10 @@ export class InteractionRunner {
         context=packet(s,this.#options,j,engine,this.#intention?.life);
         if(assisted&&context.data.scopeVersion===1){
           const {original,...rest}=context.data;
-          context={task:"understand",data:{...rest,associations:json(associationMenu(s,book,turn)),original:original!}};
+          const menu=associationMenu(s,book,turn);
+          const source=offeredConfidence(s,turn,this.#options.replyWindowMin,engine);
+          const listening=source&&menu.recent.at(-1)?.say===s.turns[source]?.reply?.text;
+          context={task:"understand",data:{...rest,associations:json(menu),...listening?{listeningNow:true}:{},original:original!}};
         }
         if(managed&&this.#intention) {
           const offers=licensedOffers(this.#intention.life,this.#options,turn);
@@ -383,7 +387,7 @@ export class InteractionRunner {
       const marker=request.task==="express"&&request.data.naturalBoundary===1?readProgramRequest(modelJson(result.text),request.data.cognitiveShortReplies):undefined;
       const value = marker?programAnswer(s,turn!,current,storyView(engine),marker,this.#options.rSeriesNaturalBoundary==="hybrid"):isPersonaExpression(request) ? decodeTurnExpression(request,result.text,refs,diagnostic?(reason,rewrote)=>{reasons.push(reason);programWording ||= rewrote===true;}:undefined) :
         request.task === "understand" && request.data.scopeVersion === 1 ?
-          request.data.associations?associatedHearing(modelJson(result.text),String(request.data.original)):
+          request.data.associations?associatedHearing(modelJson(result.text),String(request.data.original),false,request.data.listeningNow===true):
           request.data.socialVersion===socialVersion ? readSubjectiveHearing(modelJson(result.text),String(request.data.original),
             request.data.socialContext as AppraisalOffer) :
           {...scopedMeanings(modelJson(result.text),String(request.data.original)),...withVoice?{association:null}:{}} :

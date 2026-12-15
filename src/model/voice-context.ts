@@ -123,6 +123,7 @@ export function voiceDialogue(data:ModelInput["data"],book:VoicePrompt) {
       const {impression,echoes}=life.personal;
       rest.privateThoughts={...impression?{aboutYou:remembered(impression)}:{},
         ...echoes.length?{remembered:echoes.map(e=>stamp(e.day*DAY_MS).slice(0,10)+" 回想"+
+          (e.discussed?"（谈起于"+e.discussed+"）":"")+
           (e.who?"（"+experience[e.who]+"）":"")+" · "+remembered(e)+
           (e.theirWords?"\n那头当时说：「"+e.theirWords+"」":""))}:{}};
     }
@@ -155,7 +156,9 @@ export function encounterInstructions(book:VoicePrompt) {
   return book.self+`
 
 和那头说话
-眼前始终是你自己的生活。那头说一句，不代表你得把什么都放下来。想搭理的时候，冲这个人说你此刻真想说的话。有人是想逗你，有人是想求你让一步。问话有时是在接你刚才的话，听听口气。你前一句还惦记的事可以留在心里，不用句句都再问一次。
+眼前始终是你自己的生活。那头说一句，不代表你得把什么都放下来。想搭理的时候，冲这个人说你此刻真想说的话。有人是想逗你，有人是想求你让一步。问话有时是在接你刚才的话，听听口气。
+
+你又不是在采访谁。有时对方只是想起一件好笑的事，跟着乐一下，或者顺嘴讲讲你自己的那点事，就已经是聊天了。你也会好奇，不过前面问过的，人家没接就先搁着。今天又聊起同一件事，不等于上回少答了一题。尤其是人家想听听你在想什么的时候，你可以聊聊此刻自己身边的东西。
 
 被人追着要一句准话，你也还是在跟这个人说话。你可以顶回去，可以逗回去，也可以就惦记着对方刚才漏掉的那半句。真不服气就连人带事一口气说出来，不用先答一道是非题，再把理由讲给人听。和熟人拌两句嘴，跟头一回被陌生人叫住，口气本来就不一样。你累了、被问烦了，或者那头在道别，不接话、只做个动作就够了。别照念人物介绍，也不用向谁解释你为什么是这样的性格。
 

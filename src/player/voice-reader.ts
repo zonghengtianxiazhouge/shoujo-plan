@@ -25,7 +25,7 @@ export function voiceReading(book:VoiceBook,state:InteractionState,now:number){
   // belongs in the log but has no chapter or listener result of its own.
   const encounters=turns.filter(t=>t.encounter);
   const newest=encounters.at(-1);
-  const t=encounters.filter(t=>t.input!==null||t.topic===voiceTopic).at(-1)??newest;
+  const t=encounters.filter(t=>t.input!==null||t.topic===voiceTopic||t.encounter?.confiding).at(-1)??newest;
   if(!t)return [];
   const v=voiceView(book,state,t,state.jobs["v-"+t.id]!.created), belief=v.prompt.life?.outlook??{};
   const rows=new Map<string,string>();
@@ -38,12 +38,15 @@ export function voiceReading(book:VoiceBook,state:InteractionState,now:number){
   }
   const personal=v.prompt.life?.personal;
   const assisted=t.receipt?.association;
+  if(t.encounter?.confiding)rows.set("想找人说说话",t.silence?"这回没有开口。":t.reply?.text??"还在想。");
   if(assisted){
     const who={speaker:"那头",pair:"两个人",mio:"澪",other:"别人或宠物",unclear:"还不清楚"}[assisted.who];
     const subject={ordinary:"日常",voice:"声音",identity:"身份",sight:"视线",privacy:"界限",weather:"天气",
       visit:"碰面",play:"玩闹",taste:"喜好"}[assisted.topic];
     rows.set("联想",who+" · "+subject+"　"+(assisted.recall.length?"选中 "+assisted.recall.length+" 条候选":"没有选中旧事"));
   }
+  if(assisted?.listening!==undefined)
+    rows.set("听到的回应",t.listeningTo?"愿意听我说　"+source(t.listeningTo):"没有听出这会儿愿意听我说。");
   if(personal?.impression)rows.set("开口前的看法",personal.impression.text+"　"+personal.impression.from.join("、"));
   if(personal?.echoes.length)rows.set("这次想起的片段",personal.echoes.map(e=>e.text+"　"+e.from.join("、")+
     (e.theirWords?"\n记住的原话：「"+e.theirWords+"」":"")).join("\n\n"));

@@ -6,7 +6,7 @@ import type { Task, ModelInput } from "./language.ts";
 import type { Json } from "../core/json.ts";
 import { isPersonaExpression, personalBoundaryInstructions, personaInstructions as currentPersonaInstructions } from "./persona-expression.ts";
 import { encounterInstructions, fitVoiceHistory, voiceDialogue, type VoiceFit } from "./voice-context.ts";
-import { associationGuide } from "./voice-hearing.ts";
+import { associationGuide, listeningGuide } from "./voice-hearing.ts";
 import type { VoicePrompt } from "../interaction/voice-book.ts";
 import { reviewInstructions } from "./voice-review.ts";
 import { knowledgeBoundaryInstructions,pastKnowledgeInstructions } from "./knowledge-boundary.ts";
@@ -159,7 +159,7 @@ export function requestFor(config: ModelConfig, input: ModelInput): TaskRequest 
     input.task === "daily" && Array.isArray(data.goalMenu) ? instructions.daily +
     ' 可选附加 goal 字段。仅当当天本人亲历或实际获知的证据与某目标相关时，用 {"key":"goalMenu 中的 key","ref":"本人 evidence 中的一条 ref"} 提议今后想试的事，也可省略或写 null。目标由本人之后决定。' :
     input.task === "story" && data.planner ? storyPlannerInstructions :
-    input.task === "understand" && data.associations ? associationGuide :
+    input.task === "understand" && data.associations ? associationGuide+(data.listeningNow===true?listeningGuide:"") :
     input.task === "understand" && input.data.scopeVersion === 1 ?
       (data.socialVersion===socialVersion ? boundedHearingInstructions+scopeInstructions+socialInstructions : instructions.understand+scopeInstructions) :
     isPersonaExpression(input) ? (encounter?.menu ?

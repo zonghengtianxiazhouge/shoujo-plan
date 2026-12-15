@@ -8,7 +8,7 @@ import { packet } from "../src/interaction/work.ts";
 import { flashSettings,fitRequest } from "../src/model/tasks.ts";
 import { townInteractionMock } from "../src/model/town-mock.ts";
 import { voiceTown as town } from "../tests/fixtures/voice-line.ts";
-import { recalledTown,recollections,otherRecollections,reloaded } from "../tests/fixtures/voice-reviews.ts";
+import { afternoon,night,recalledTown,recollections,otherRecollections,reloaded } from "../tests/fixtures/voice-reviews.ts";
 import { settle } from "./voice-chapter-journey.mjs";
 
 const cases=[
@@ -104,7 +104,35 @@ export async function mixedVoices(play,route){
   }
 }
 
+// Keep the same memories and the same player words. The clock alone
+// changes which conversation is "yesterday". Do not label model input.
+const datedRecords=[
+  ["今天我在站台上捡到一只小手套，交到服务台了。","晚风今天在站台上捡到一只小手套，送去服务台了。"],
+  ["今天我跟外婆一起剪了纸窗花。","晚风说，今天是跟外婆一块剪的窗花。"],
+  ["我今天煮的汤里，放了好多香菇。","晚风今天自己做了汤，加了好多香菇。"],
+  ["今天在站台上捡了张没写完的明信片，我也送到服务台了。","晚风今天在站台上捡到一张明信片，没写完，也交到了服务台。"],
+  ["今天我跟舅舅剪了一下午的纸窗花。","今天晚风跟舅舅一起剪窗花，剪了一个下午。"],
+  ["今天我煮汤，往里头搁了一整颗西红柿。","晚风今天煮汤放了一整个番茄。"],
+];
+async function dated(probe){
+  const start=await recalledTown(datedRecords);
+  for(const gap of [0,1]){
+    if(gap){await night(start);afternoon(start);}
+    for(const [ago,word] of [[1,"昨天"],[2,"前天"],[3,"大前天"]]){
+      const offset=(2+gap-ago)*3;
+      for(const [i,ask] of [
+        "我说我在站台捡到的是什么来着？","我说我跟谁一块儿剪窗花了？","我说我往汤里放了什么？"
+      ].entries()){
+        const expected=offset>=0&&offset<6?[offset+i]:[];
+        await probe({e:reloaded(start),id:"date-"+gap+"-"+ago+"-"+i,group:"date",
+          words:word+ask,expected,records:datedRecords});
+      }
+    }
+  }
+}
+
 export async function recallTrials(probe,suite){
+  if(suite==="dated")return dated(probe);
   const [records,queries]=suite==="fresh"?[freshRecords,fresh]:suite==="transfer"?[otherRecollections,transfer]:[recollections,cases];
   const first=await recalledTown(records);
   for(const [group,id,words,expected,context] of queries){

@@ -15,10 +15,14 @@ function reference(keys){
   },required:['key','item'],additionalProperties:false}]};
 }
 module.exports=function hearingFormat(prompt){
-  const {associations,topics,ideas}=JSON.parse(prompt);
+  const {associations,topics,ideas,listeningNow}=JSON.parse(prompt);
   const memories=ids(associations.memories.map(row=>row.key));
   const text=structuredClone(base);
   const fields=text.format.schema.properties;
+  if(listeningNow===true){
+    fields.association.properties.listening={anyOf:[{type:'null'},{type:'string',maxLength:480}]};
+    fields.association.required.push('listening');
+  }
   const recall=fields.association.properties.recall;
   if(memories.length)recall.items.enum=memories;
   else recall.maxItems=0;
