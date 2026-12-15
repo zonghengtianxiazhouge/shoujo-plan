@@ -13,6 +13,7 @@ import { flashSettings, mockSettings } from "../src/model/tasks.ts";
 import { townInteractionMock } from "../src/model/town-mock.ts";
 import { readManualSave, writeManualSave } from "../src/storage/schemas.ts";
 import { voiceFixture, voiceTown as town } from "../tests/fixtures/voice-line.ts";
+import { directPower } from "../src/divine/runtime.ts";
 
 const roundTrip=e=>town.restore(readManualSave(writeManualSave(e.snapshot())));
 
@@ -108,7 +109,8 @@ const later=[
   ["澪，我回来啦。","我晚饭又吃面了。"]
 ];
 export async function chapterJourney(play,route,mode,review){
-  let current=await voiceFixture("first");
+  const school=["school","sunshine","shower","break","weather-pair","next-break"].includes(mode);
+  let current=school?town.start(mode==="shower"?2:20261206,"school").snapshot():await voiceFixture("first");
   const step=async(id,text)=>{
     const {row,snapshot}=await play(current,[id,"chapters",text],route);
     assert.ok(row.steps.every(s=>s==="done"),"Undelivered turn: "+id);
@@ -129,6 +131,78 @@ export async function chapterJourney(play,route,mode,review){
     for(const [d,lines] of visits.entries()){
       if(d)current=await tomorrow(current,"platform-"+d+"-review",review);
       for(const [i,line] of lines.entries())await step("platform-"+(d+1)+"-"+(i+1),line);
+    }
+    return;
+  }
+  if(school){
+    const go=(minute,weather,day=8)=>{
+      const e=town.restore(current);
+      e.advanceVirtual(Date.UTC(2026,11,day,0,minute)-e.nowMs);
+      if(weather){
+        assert.equal(e.attribute("life.person.lead").place,"classroom");
+        directPower(e,"weather-"+day+"-"+minute,{operations:[{op:"weather.override",place:"classroom",weather}]});
+        e.advanceVirtual(0);
+      }
+      current=roundTrip(e).snapshot();
+      const facts=storyView(e).facts.filter(f=>f.actors.includes("lead")&&/^(pe-|study-(sketch|homework|desk-rest|read)$)/.test(f.tag));
+      console.log(day,minute,facts.map(f=>f.tag),e.attribute("life.person.lead").active.map(r=>r.id));
+      return e;
+    };
+    go(656);
+    await step("calling","喂？听得见吗？");
+    await step("between","我叫晚风。你们刚下课呀？");
+    if(mode!=="shower")await step("predict","我现在就让外面下雨。");
+    if(mode==="next-break"){
+      go(658,"rain");
+      await step("study","这节自习你自己想怎么过呀？");
+      await step("window","我小时候老跟窗户上的雨滴打赌，看哪颗先跑到底下。");
+      await step("later","好啦，我去吃饭了。");
+      go(659,"release");
+      go(674);
+      go(711);
+      current=await tomorrow(current,"first-lesson-review",review);
+      await step("back","我刚坐下。你在干嘛呀？");
+      await step("passing","我刚才在数玻璃上的小水珠呢。");
+      await step("goodnight","明天要是想聊，喊我一声就好。");
+      current=await tomorrow(current,"evening-review",review,true);
+      // No incoming speech on Thursday. Let weather reach school before
+      // the announcement so the book can react to an actual second notice.
+      go(653,"rain",10);
+      const next=go(656,undefined,10);
+      const s=interactionView(next);
+      if(s.intents.lead?.topic===voiceTopic&&voiceOccasion(town.options.voiceBook,s,
+          next.attribute("life.person.lead"),next.nowMs,storyView(next))?.why==="break"){
+        await step("school-opening",null);
+      }else console.log("No spontaneous break this morning.");
+      go(674,undefined,10);
+      go(711,undefined,10);
+      await step("afterwards","呼，忙完啦。你那边呢？");
+      await step("then","跟前天上午最后那堂比呢？");
+      return;
+    }
+    // One actual conversation fork. In the paired trial even the player's
+    // later words and arrival times stay identical; only the weather differs.
+    const common=current,paired=mode==="weather-pair";
+    for(const path of paired?["dry","wet"]:[mode]){
+      current=common;
+      const speak=(id,line)=>step(paired?path+"-"+id:id,line);
+      go(658,path==="wet"||path==="school"||path==="break"?"rain":undefined);
+      if(path==="break"){
+        await speak("school-opening",null);
+      }else{
+        await speak("listen","诶，老师刚说什么了？");
+        await speak("yourself","你呢，你自己想干嘛？");
+        if(paired)await speak("window","我上学的时候，挺爱在草稿本上画窗户的，画得歪歪扭扭的。");
+        else if(path!=="sunshine")await speak("window","我要是在那儿，就想把窗户上那几道水痕描下来。");
+        await speak("later","你先忙，我等下再来。");
+      }
+      go(674);
+      // At 11:48 the dry branch is still running; ask both after the 11:50 bell.
+      go(711);
+      await speak("afterwards","我回来啦。后来干嘛了呀？");
+      current=await tomorrow(current,path+"-review",review);
+      await speak("the-day-after","昨天上午最后那节课，你还记得吗？");
+      await speak("impression","那你现在觉得，我是个什么样的家伙？");
     }
     return;
   }

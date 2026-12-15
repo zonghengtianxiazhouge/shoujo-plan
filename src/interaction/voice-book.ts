@@ -6,7 +6,7 @@ import { heardDialogue } from "./recent-dialogue.ts";
 import { confideTopic } from "./relationship.ts";
 import type { StoryState } from "../story/types.ts";
 import { attempts, openOffer, pickFor, trialOf, type Games, type Offer, type Pick, type Hand } from "./voice-scenes.ts";
-import { meeting, nextOccasion, pictureFor, seenSince, type LifeWords, type Occasion, type SkyMemory, type Sketch } from "./voice-memory.ts";
+import { meeting, nextOccasion, pictureFor, quietRequested, seenSince, type LifeWords, type Occasion, type SkyMemory, type Sketch } from "./voice-memory.ts";
 import { livedView, type Lived } from "./voice-outlook.ts";
 import { readChapter, type Chapter, type Chapters } from "./voice-chapters.ts";
 import { cancelsVisit, separateStatement, speech, updateAddress, type Address } from "./voice-speech.ts";
@@ -21,10 +21,11 @@ export type Move = Exclude<Gesture,Hand> | keyof typeof attempts;
 export type Guess = typeof attempts[keyof typeof attempts] | "pass";
 export type Reading = "uncertain"|"someone"|"chance"|"limited"|"odd"|"natural"|"power"|"divine"|"doubt"|
   "familiar"|"friend"|"guarded"|"space"|"comfortable"|"kind"|"pushy";
-export type Reaction = {move?:Move; reading?:Reading;offer?:Offer;later?:true;remember?:true;show?:true};
+export type Reaction = {move?:Move; reading?:Reading;offer?:Offer;later?:true;remember?:true;show?:true;useTime?:string};
+export type FreeMoment={id:string;text:string;at:number;follows?:string;place?:string;until?:number;options?:Record<string,string>};
 export type Stage = {action:string;serial:number;start:number};
 export type Encounter = {v:1|2; stage:Stage|null; answer?:{to:string;guess:Guess};
-  through?:number;sky?:SkyMemory;occasion?:Occasion;pick?:Pick;cancel?:string;picture?:Sketch;confiding?:true};
+  through?:number;sky?:SkyMemory;occasion?:Occasion;pick?:Pick;cancel?:string;picture?:Sketch;free?:FreeMoment;confiding?:true};
 export type Tag = "first"|"again"|"exchange"|"unanswered"|"claim"|"selfReported"|"observed"|"matched"|"missed"|"varied"|
   "days"|"canPlay"|"company"|"shown"|"paused"|"reserved"|"kept"|"due"|"calledOff"|"sketching"|"picture"|"changedSky"|
   "nowRight"|"nowWrong"|"passed"|"initiative"|"return"|"leftOpen"|"twice"|"metBefore"|Reading;
@@ -33,6 +34,7 @@ export type VoiceEntry = {
   need?:readonly Tag[]; exclude?:readonly Tag[]; words?:RegExp; offers?:readonly Offer[];
 };
 export type VoiceBook = {
+  freeMoment?:(story:StoryState,own:ReadonlySet<string>,at:number)=>FreeMoment|undefined;
   actor:string; place:string; actions:Readonly<Record<string,RegExp>>; entries:readonly VoiceEntry[];
   life:LifeWords; games:Games;self:string; chapters:Chapters;
   literal:Record<"name"|"call"|"drop"|"ambiguous"|"quiet"|"resume"|"cancel"|"decline"|"demand"|"today"|"tomorrow",RegExp>;
@@ -94,9 +96,32 @@ export function ordinaryVoice(t:Turn) {
 // mind. A change of subject, refusal or previous test closes that opportunity.
 export function voiceOccasion(book:VoiceBook,s:InteractionState,p:Person,at:number,story:StoryState) {
   const stage=stageFor(book,p), prior=before(s,book.actor);
-  if(!stage||!prior.length)return;
+  if(!prior.length)return;
   const through=s.memories[book.actor]!.length;
+  if(!stage){
+    const free=freeMoment(book,s,at,story,through);
+    if(free?.place!==p.place||p.active.some(r=>r.route))return;
+    return onBreak(book,prior,free,at);
+  }
   return nextOccasion(book,s,prior,stage,at,through,seenSince(book,s,prior,story,at,through));
+}
+// A new, witnessed opening can prompt a thought without the player sending
+// another sentence. The same notice is spent by either kind of encounter.
+function onBreak(book:VoiceBook,prior:Turn[],free:FreeMoment|undefined,at:number):Occasion|undefined {
+  if(!free?.until||!free.options||at>=free.until||prior.some(p=>p.encounter?.free?.id===free.id)||
+    quietRequested(book,prior,at))return;
+  const last=prior.at(-1);
+  if(last?.reply&&last.reply.at<=free.at&&free.at-last.reply.at<24*60*MINUTE&&heardDialogue(last,at))
+    return {why:"break",from:last.id};
+}
+export function freeMoment(book:VoiceBook,s:InteractionState,at:number,story:StoryState,through=s.memories[book.actor]!.length){
+  if(!book.freeMoment)return;
+  const own=new Set<string>(),heard=story.observations.filter(o=>o.observer===book.actor);
+  for(const m of s.memories[book.actor]!.slice(0,through))if(m.source==="claim"&&m.at<=at){
+    const o=heard[Number(m.original.slice(2))];
+    if(o?.fact&&o.channel!=="told"&&o.at===m.at)own.add(o.fact);
+  }
+  return book.freeMoment(story,own,at);
 }
 export function encounter(book:VoiceBook,s:InteractionState,t:Turn,stage:Stage|null,at:number,story?:StoryState,
   through=s.memories[t.actor]!.length):Encounter {
@@ -110,8 +135,10 @@ export function encounter(book:VoiceBook,s:InteractionState,t:Turn,stage:Stage|n
     // voice she's actually heard can bring their shared history to mind.
     if(t.topic===confideTopic&&t.input===null&&(!t.encounter||t.encounter.confiding)&&prior.some(p=>heardDialogue(p,at)))
       setting.confiding=true;
-    if(t.topic===voiceTopic&&t.input===null&&stage){
-      const occasion=nextOccasion(book,s,prior,stage,at,through,sky);
+    const free=freeMoment(book,s,at,story,through);
+    if(free)setting.free=free;
+    if(t.topic===voiceTopic&&t.input===null){
+      const occasion=stage?nextOccasion(book,s,prior,stage,at,through,sky):onBreak(book,prior,free,at);
       if(!occasion)throw Error("没有主动交流的经历");
       setting.occasion=occasion;
     }
@@ -145,9 +172,10 @@ export function selectEntries(entries:readonly VoiceEntry[],tags:ReadonlySet<Tag
     });
 }
 
-export type VoiceMenu={moves:Move[];readings:Reading[];offers?:Offer[];later?:boolean;remember?:boolean;show?:boolean};
+export type VoiceMenu={moves:Move[];readings:Reading[];offers?:Offer[];later?:boolean;remember?:boolean;show?:boolean;useTime?:Record<string,string>};
 export type VoicePrompt={
   chapter?:Chapter;
+  nearby?:string;
   notes:Record<string,string>; menu?:VoiceMenu;
   requestedName?:string;statedName?:string;life?:Lived;self?:string; invitations?:Partial<Record<Offer,string>>;
   // Only a new observation can invite an optional change of mind. A question
@@ -229,14 +257,19 @@ export function voiceView(book:VoiceBook,s:InteractionState,t:Turn,at:number) {
   if(lastHeard!==undefined&&at-lastHeard>=6*60*MINUTE)tags.add("return");
   if(matched.size>1)tags.add("varied");
   if(lastAsk&&lastAsk.id!==sources.get("试探"))tags.add("leftOpen");
-  const life=t.encounter?.v===2?livedView(book,prior,t,at,tags,sources,words,ordinaryVoice(t),s):undefined;
+  const free=t.encounter?.free;
+  const sameEvent=!!free&&t.receipt?.scene?.fact===free.id&&!t.receipt.scene.idea&&!t.pointedAt;
+  // Naming the very notice that made this time available should not strip
+  // her of the conversation (or of her chance to decide what to do).
+  const deciding=sameEvent&&!!free.options&&!!free.until&&at<free.until;
+  const life=t.encounter?.v===2?livedView(book,prior,t,at,tags,sources,words,ordinaryVoice(t)||deciding,s):undefined;
   const selected=selectEntries(book.entries,tags,words);
   const prompt:VoicePrompt={notes:Object.fromEntries(selected.map(e=>[e.id,e.text])),
     ...(life?{life}:{}),
     ...(address.requested?{requestedName:address.requested.name}:{}),
     ...(address.stated?{statedName:address.stated.name}:{}),
     ...(lastMove?{lastMove}:{}),...(lastTest?{lastTest}:{})};
-  if(life?.readback||t.encounter?.confiding){
+  if(life?.readback||deciding||t.encounter?.confiding){
     prompt.self=book.self;
     prompt.menu={moves:[],readings:[]};
   }
@@ -286,6 +319,14 @@ export function voiceView(book:VoiceBook,s:InteractionState,t:Turn,at:number) {
         prompt.menu.moves=moves.filter(m=>m==="look"||m==="shake"||m==="nod");
     }
   }
+  const unpinned=t.input!==null&&!t.choice&&!t.pointedAt&&!t.receipt?.chain&&!t.receipt?.scene&&!!heardDialogue(t,at);
+  if(free&&life&&(sameEvent||at-free.at<90*MINUTE&&(unpinned||t.topic===voiceTopic))){
+    prompt.nearby="今天"+new Date(free.at).toISOString().slice(11,16)+"，"+free.text;
+    const previous=prior.slice().reverse().find(p=>p.encounter?.free?.id===free.id&&p.reaction?.useTime);
+    if(previous&&free.options)prompt.nearby+="你刚才打算"+free.options[previous.reaction!.useTime!]+"，还没开始。";
+    if(prompt.menu&&free.options&&free.until&&at<free.until&&!tags.has("paused")&&!life.forgotten)
+      prompt.menu.useTime=free.options;
+  }
   const active=selected.filter(e=>!e.offers||e.offers.some(k=>prompt.menu?.offers?.includes(k)));
   if(active.length!==selected.length)prompt.notes=Object.fromEntries(active.map(e=>[e.id,e.text]));
   const conversation=!!words&&!t.choice&&!t.pointedAt&&!t.receipt?.chain&&!!t.receipt?.scene;
@@ -301,8 +342,9 @@ export function voiceView(book:VoiceBook,s:InteractionState,t:Turn,at:number) {
 }
 
 export function parseReaction(raw:Json,menu:VoiceMenu|undefined,spoken:Json|undefined):Reaction {
-  const r=row(raw,"move reading offer later remember show","声音反应");
+  const r=row(raw,"move reading offer later remember show useTime","声音反应");
   if(!menu||!Object.keys(r).length||
+      r.useTime!==undefined&&(typeof r.useTime!=="string"||!menu.useTime||!Object.hasOwn(menu.useTime,r.useTime))||
       r.offer!==undefined&&!menu.offers?.includes(r.offer as Offer)||
       r.later!==undefined&&(!menu.later||r.later!==true)||
       r.remember!==undefined&&(!menu.remember||r.remember!==true)||
@@ -311,7 +353,7 @@ export function parseReaction(raw:Json,menu:VoiceMenu|undefined,spoken:Json|unde
       r.reading!==undefined&&!menu.readings.includes(r.reading as Reading))
     throw Error("当下没有这个动作或认知依据");
   const trial=r.move&&Object.hasOwn(attempts,String(r.move));
-  if([r.offer,r.later,r.show,trial].filter(Boolean).length>1)throw Error("一次只能发起一件事");
+  if([r.offer,r.later,r.show,trial,r.useTime].filter(Boolean).length>1)throw Error("一次只能发起一件事");
   if(r.offer&&(typeof spoken!=="string"||!spoken.trim()))throw Error("邀请需要说给对方听");
   if(r.offer==="duel"&&/我(?:就|会|要)?出(?:的是|了)?(?:石头|剪刀|布)/u.test(String(spoken)))throw Error("猜拳不能提前报出手势");
   if((r.reading==="space"||r.reading==="guarded")&&(r.offer||r.show||trial||r.move==="heart"))

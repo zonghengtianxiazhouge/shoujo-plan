@@ -45,6 +45,8 @@ export type Weekly = {
   id: string; days: number[]; start: number; window: number; lead?: number; action: string;
   place: string; weight: number; important?: boolean; misses?: Effects; context?: string;
   untilEnd?: boolean; minimumEnergy?: number;
+  /** A contingent period exists only after the host posts that day's timetable. */
+  onNotice?: boolean;
 };
 export type StateRule = { label: string; minutes?: number; excludes?: string[] };
 export type Actor = {

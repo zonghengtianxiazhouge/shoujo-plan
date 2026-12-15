@@ -3,11 +3,12 @@ import { lifeEntries, lifeWords } from "./voice-life.ts";
 import { voiceGames } from "./voice-games.ts";
 import { voiceSelf } from "./voice-persona.ts";
 import { mioChapters } from "./voice-chapters.ts";
+import { schoolMoment } from "./school.ts";
 
 // 文本只写澪本人的视角，不把候选台词、玩家权限或未来剧情放进条目。
 // 同 slot 取最高优先级。words 只唤起话题，不能提交发生过的事。
 export const townVoiceBook:VoiceBook={
-  actor:"lead",place:"room",life:lifeWords,games:voiceGames,
+  actor:"lead",place:"room",life:lifeWords,games:voiceGames,freeMoment:schoolMoment,
   self:voiceSelf,chapters:mioChapters,
   // Offline: only accept stand-alone names, changes of contact and
   // cancellations. Don't mine a question or a quotation for these acts.

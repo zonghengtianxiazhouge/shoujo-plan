@@ -154,7 +154,7 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
       const p=s.pages[job.owner], raw=work.value;
       if(p&&raw&&typeof raw==="object"&&!Array.isArray(raw)&&raw.review!==undefined&&!reviewed.has(job.owner)){
         check(p.review?.v===1&&p.result?.mode===work.mode&&h.atMs>=job.created,"回顾没有当天的本人日记");
-        reviewed.set(job.owner,settleReview(raw.review,reviewForDay(s,config.voiceBook,p.day),p.day,h.atMs,encounterCount));
+        reviewed.set(job.owner,settleReview(raw.review,reviewForDay(s,config.voiceBook,p.day,story),p.day,h.atMs,encounterCount));
       }
       continue;
     }
@@ -283,6 +283,7 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
       }
       check(sameJson(t.encounter,encounter(book!,s,t,stage,job!.created,modern?story:undefined,t.encounter.through)),"没有对应的试探或明确回答");
       if(t.reaction)parseReaction(t.reaction,voiceView(book!,s,t,job!.created).prompt.menu,t.reply?.text);
+      if(t.reaction?.useTime)check((t.reply?.at??t.silence?.at??Infinity)<(t.encounter.free?.until??0),"临时打算已过时");
       encounters.delete(id);
     }else check(!t.reaction,"没有当时的动作选择");
     if(t.reaction?.offer==="duel"){

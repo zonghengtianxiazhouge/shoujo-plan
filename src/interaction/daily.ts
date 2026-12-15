@@ -17,7 +17,7 @@ import { confideTopic, shareTopic } from "./relationship.ts";
 import { freezeStoryFrame } from "./story-planner.ts";
 import { CALENDAR, stateOf, storeState } from "./state.ts";
 import { freezeDossier } from "./actor-dossier.ts";
-import { voiceOccasion, voiceTopic } from "./voice-book.ts";
+import { freeMoment, voiceOccasion, voiceTopic } from "./voice-book.ts";
 import { quietRequested } from "./voice-memory.ts";
 import { needsReview } from "./voice-review.ts";
 import { appraiseExperiences } from "./lived-appraisal.ts";
@@ -45,6 +45,14 @@ export function recordClaims(s: InteractionState, life: LifeConfig, config: Inte
     }
   }
   if (ctx && config.rSeriesAppraisals) appraiseExperiences(s,life,config,ctx,story,first);
+  const book=config.voiceBook;
+  if(ctx&&book?.freeMoment&&added.some(o=>o.observer===book.actor&&o.channel==="notified")){
+    const notice=freeMoment(book,s,ctx.nowMs,story),pending=s.intents[book.actor];
+    if(notice?.options&&notice.at===ctx.nowMs&&(!pending||pending.topic===shareTopic)){
+      const intent=initiative(life,config,ctx,s,book.actor,true);
+      if(intent)s.intents[book.actor]=intent;
+    }
+  }
 }
 
 export function closeDay(life: LifeConfig, config: InteractionOptions, ctx: SimulationContext, story: StoryState) {
@@ -122,7 +130,7 @@ export function initiative(life: LifeConfig, config: InteractionOptions, ctx: Si
   // by takeInitiative; don't let it block a newly remembered conversation.
   const pending=s.intents[actor];
   if(solo&&pending?.topic===shareTopic&&
-      (moment?.why!=="revisit"||ctx.nowMs-pending.at<config.replyWindowMin*MINUTE))return null;
+      (moment?.why!=="revisit"&&moment?.why!=="break"||ctx.nowMs-pending.at<config.replyWindowMin*MINUTE))return null;
   if(ctx.nowMs-(s.lastInitiated[actor]??-Infinity)<config.cooldownMin*MINUTE)return null;
   if(!solo&&config.voiceBook?.actor===actor&&quietRequested(config.voiceBook,Object.values(s.turns),ctx.nowMs))return null;
   const d = config.dependency;
