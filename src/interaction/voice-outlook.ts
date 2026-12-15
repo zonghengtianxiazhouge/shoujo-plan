@@ -3,7 +3,7 @@ import { MINUTE } from "../life/types.ts";
 import { heardDialogue } from "./recent-dialogue.ts";
 import type { Turn } from "./types.ts";
 import type { Reading, Tag, VoiceBook } from "./voice-book.ts";
-import { dayOf, lastWhere, sharedMemory, skyLine, stamp, type Memento } from "./voice-memory.ts";
+import { dayOf, lastWhere, recentWish, rememberedWish, sharedMemory, skyLine, stamp, type Memento } from "./voice-memory.ts";
 import { recallShared } from "./voice-recall.ts";
 import { dialogueWindow, voiceWindowMs, type VoiceExchange } from "./voice-window.ts";
 import { personalRecall, type PersonalRecall } from "./voice-personal.ts";
@@ -35,10 +35,11 @@ export const reasons={
   play:"手里有了一点空，又想起上次跟那头猜拳的情形。",
   hello:"忽然想到那头，不知道这会儿在不在。没事也可以只打个招呼。",
   draw:"你正在画画。要不要叫那头帮你出个主意？",
+  started:"先前和那头聊到的事，你真的动手了。想说就说眼前的一点小事，也可以自己安静地做。",
   revisit:"手头正在做的事，让你想起那头曾特意说过的一句话。想起就好，说不说都由你。",
 };
 export type Lived={
-  personal?:PersonalRecall;
+  personal?:PersonalRecall;wish?:string;
   facts:string[]; recall:Memento[]; possible:Reading[];canRemember:boolean;canShow:boolean;
   occasion?:keyof typeof reasons; choice?:Pick; sign?:"nod"|"wave";taste?:string;
   exchanges:VoiceExchange[]; outlook:Partial<Record<Reading,string>>; forgotten?:true; missing?:true; readback?:true;
@@ -148,8 +149,13 @@ export function livedView(book:VoiceBook,prior:Turn[],t:Turn,at:number,tags:Set<
   if((tags.has("space")||tags.has("guarded"))&&said.care)add("comfortable","familiar");
   // Some listeners classify "yesterday, when WE played..." as a past
   // question. Reopen the shared record, not a new game or a wider scope.
-  const reviewing=t.receipt?.scope==="past"&&!t.receipt.scene&&!t.pointedAt&&!t.receipt.chain&&!t.choice&&
-    (choice?.recall.length||w.memory.reply.test(line)||/咱俩|我俩|咱们|我们|猜拳|暗号|你记得我|我跟你|我说过|我告诉你|我让你记|我最喜欢|我(?:的)?第一句|我第一次|我小时候/u.test(line));
+  const scope=t.receipt?.scope;
+  const pending=recentWish(prior,t.actor,at);
+  const currentWish=pending&&at-pending.reply!.at<=voiceWindowMs&&!state.withdrawn.has(pending.id)?pending:undefined;
+  const returning=!!choice&&(choice.askingBack||!!choice.recall.length||!!currentWish&&choice.who==="mio");
+  const reviewing=t.receipt&&!t.receipt.scene&&!t.pointedAt&&!t.receipt.chain&&!t.choice&&
+    (scope==="past"&&(returning||w.memory.reply.test(line)||/咱俩|我俩|咱们|我们|猜拳|暗号|你记得我|我跟你|我说过|我告诉你|我让你记|我最喜欢|我(?:的)?第一句|我第一次|我小时候/u.test(line))||
+     typeof scope==="object"&&scope.past?.length&&returning);
   if(ordinary||reviewing||setting.confiding){
     if(setting.confiding)
       view.facts.push("心里压了点事，忽然想找个人听一听。那头这会儿在不在，你也不知道。跟这个人，你想说到哪儿？也可以先不说。");
@@ -169,8 +175,8 @@ export function livedView(book:VoiceBook,prior:Turn[],t:Turn,at:number,tags:Set<
     // The conversation may have moved on before midnight. Carry the
     // fact that she asked, not any discarded text, assumed evasion or
     // supposed answer. Only the roots of thoughts actually in this turn.
+    const roots=new Set(projection.echoes.flatMap(e=>e.from));
     if(!view.forgotten){
-      const roots=new Set(projection.echoes.flatMap(e=>e.from));
       const asked=[...roots].filter(id=>{
         const reply=s.turns[id]?.reply;
         return reply&&at-reply.at>voiceWindowMs&&/[?？]/u.test(reply.text);
@@ -183,9 +189,17 @@ export function livedView(book:VoiceBook,prior:Turn[],t:Turn,at:number,tags:Set<
       (e.kind!=="later"||(state.deferred?.id===e.from||occasion?.why==="return"&&occasion.from===e.from)&&at-e.at<DAY_MS));
     if(!view.forgotten)view.recall=choice?selectedEpisodes(prior,usable,choice):recallShared(book,usable,at,line,occasion?.from);
     if(!view.forgotten&&(projection.impression||projection.echoes.length))view.personal=projection;
-    if(reviewing&&(view.recall.length||view.personal?.echoes.length))view.readback=true;
+    // A retained recollection can point back to an actual action. It never
+    // reopens the text of a discarded turn or a whole day of activities.
+    const linked=choice?.askingBack&&rememberedWish(prior,roots,at);
+    const wish=linked||(!choice?.recall.length?currentWish:undefined);
+    if(wish&&!view.forgotten&&!state.withdrawn.has(wish.id)){
+      view.wish=wish.id;
+      sources.set("忙完以后",wish.id);
+    }
+    if(reviewing&&(choice?.askingBack||view.recall.length||view.personal?.echoes.length||view.wish))view.readback=true;
     if(ordinary||view.readback||setting.confiding)view.exchanges=dialogueWindow(prior,at,state.withdrawn,state.attributions);
-    if((choice?.askingBack??w.recall.test(line))&&!view.recall.length&&!view.forgotten&&!view.personal?.echoes.length)view.missing=true;
+    if((choice?.askingBack??w.recall.test(line))&&!view.recall.length&&!view.forgotten&&!view.personal?.echoes.length&&!view.wish)view.missing=true;
     if(view.recall.some(e=>e.kind==="taste"&&e.old)&&state.taste)
       view.facts.push("后来那头改口说喜欢「"+state.taste.quote+"」。");
     for(const e of view.recall)sources.set("想起："+e.kind,e.from);

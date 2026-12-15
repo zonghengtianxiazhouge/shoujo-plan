@@ -13,7 +13,7 @@ import { separateStatement, speech, updateAddress, type Address } from "./voice-
 export type Sky="starts"|"stops"|"bright";
 export type SkyMemory={promise:string;observation:string;at:number;expected:Sky;seen:Sky};
 export const skyWord:Record<Sky,string>={starts:"下起了雨",stops:"雨停了",bright:"天放晴了"};
-export type Occasion={why:"sight"|"return"|"visit"|"picture"|"weather"|"play"|"hello"|"draw"|"revisit"|"break";from:string};
+export type Occasion={why:"sight"|"return"|"visit"|"picture"|"weather"|"play"|"hello"|"draw"|"revisit"|"break"|"started";from:string};
 export type Sketch={from:string;motif:Motif;completed:string;at:number};
 export type Memento={kind:Offer|"weather"|"words"|"reply"|"firstHeard"|"sight"|"taste"|"later"|"picture";from:string;at:number;text:string;
   quote?:string;subject?:string;old?:true;chosen?:true;first?:true};
@@ -30,7 +30,7 @@ export type LifeWords={
 const atOf=(t:Turn)=>t.reply?.at??t.silence?.at;
 export const dayOf=(at:number)=>Math.floor(at/DAY_MS);
 export const stamp=(at:number)=>new Date(at).toISOString().slice(0,16).replace("T"," ");
-export function lastWhere<T>(rows:T[],match:(row:T)=>boolean){
+export function lastWhere<T>(rows:readonly T[],match:(row:T)=>boolean){
   for(let i=rows.length-1;i>=0;i--)if(match(rows[i]!))return rows[i]!;
 }
 const personal=(t:Turn)=>!!t.encounter&&!!t.input&&!t.choice&&!t.pointedAt&&!t.receipt?.chain&&!t.receipt?.scene&&
@@ -243,6 +243,24 @@ export function sharedMemory(book:VoiceBook,turns:Turn[],at:number){
     attributions,appointment,currentSignal,deferred,nickname:address.requested?.name,statedName:address.stated?.name};
 }
 
+export function recentWish(turns:readonly Turn[],actor:string,at:number){
+  return lastWhere(turns,t=>t.actor===actor&&!!t.reaction?.after&&!!t.encounter?.ownTime&&
+    t.reply?.mode==="model"&&t.reply.at<=at&&dayOf(t.reply.at)===dayOf(at));
+}
+
+// A review may group multiple evenings, or include the first of two
+// decisions about the same break. Don't resolve ambiguity by array order.
+export function rememberedWish(turns:Turn[],roots:Set<string>,at:number){
+  if(!roots.size)return;
+  const latest=new Map<number,Turn>();
+  for(const t of turns){
+    const slot=t.encounter?.ownTime;
+    if(slot&&t.reaction?.after&&t.reply?.mode==="model"&&t.reply.at<=at)latest.set(slot.serial,t);
+  }
+  const found=[...latest.values()].filter(p=>p.reaction!.after!=="drop"&&roots.has(p.id));
+  if(found.length===1)return found[0];
+}
+
 export function nextOccasion(book:VoiceBook,s:InteractionState,prior:Turn[],stage:Stage,at:number,through:number,sky?:SkyMemory):Occasion|undefined{
   const last=prior.at(-1), done=last&&atOf(last);
   if(!last||done===undefined||done>=stage.start||!last.encounter||book.life.busy.includes(stage.action))return;
@@ -266,6 +284,9 @@ export function nextOccasion(book:VoiceBook,s:InteractionState,prior:Turn[],stag
   const connection=lastWhere(prior,t=>["someone","uncertain"].includes(t.reaction?.reading??""))?.reaction?.reading;
   const boundary=lastWhere(prior,t=>["space","comfortable"].includes(t.reaction?.reading??""))?.reaction?.reading;
   if(boundary==="space"||(!past.currentSignal&&connection!=="someone"&&past.days.size<2))return;
+  const wish=recentWish(prior,book.actor,at);
+  if(wish&&wish.reaction?.after===stage.action&&wish.reply!.at<stage.start&&at-wish.reply!.at<=voiceWindowMs&&!past.withdrawn.has(wish.id)&&
+      !opened(wish.id,"started"))return {why:"started",from:wish.id};
   const cue=book.life.activityCue[stage.action];
   if(cue||Object.hasOwn(book.life.reminders,stage.action)){
     const {kept,reviewed,leaves}=personalRecall(s,book,prior,at,"",past);

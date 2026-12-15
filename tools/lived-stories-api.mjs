@@ -207,13 +207,14 @@ assert.ok(selection.length<=1,"Choose one listener");
 const listener=listeners[selection[0]],assisted=!!listener;
 const allowance=chapters?4:1.5;
 let available=allowance;
-function reserve(body){
+function reserve(body,call){
   const compact=body.model==="gpt-6-luna";
   const rate=compact ? .05 : body.model==="gpt-6.1-terra" ? .5 : body.model===models[0].model ? 1 : 4;
   const bytes=Buffer.byteLength(JSON.stringify(body))+1024;
   const ceiling=(bytes*5+body.max_output_tokens*10)*rate/1e6;
   assert.ok(ceiling<available,"Live comparison reached this run's spending guard");
   available-=ceiling;
+  call.ceilingUSD=ceiling; // Keep an upper bound even if the connection dies before usage arrives.
   return call=>{
     const {input,output,cached,writes,longWrites}=call.usage;
     assert.ok([input,output,cached,writes,longWrites].every(n=>Number.isSafeInteger(n)&&n>=0));
@@ -264,7 +265,7 @@ async function send(r,route,key,call){
     return res;
   };
   try{
-    settle=reserve(body);
+    settle=reserve(body,call);
     const result=await providerCompletion(config,route.model,
       key,r.system,r.prompt,r.settings.maxOutput,r.signal,transport,r.history,undefined,format);
     call.raw=result.text;
@@ -282,7 +283,8 @@ async function trial(frozen,[id,scene,words,tag,group="conversation",advance],ro
     if(transportFailure)throw Error("Stopped after request error");
     const answering=assisted&&story&&id.endsWith("-guess");
     assert.equal(r.task,(initiative||answering?["express"]:["understand","express"])[calls.length]);
-    if(initiative&&chapters&&scene!=="confide")assert.equal(r.data.voiceBook?.life?.occasion,id==="school-opening"?"break":"revisit");
+    if(initiative&&chapters&&scene!=="confide")
+      assert.equal(r.data.voiceBook?.life?.occasion,id==="school-opening"?"break":id.endsWith("-starting")?"started":"revisit");
     const call={task:r.task};
     calls.push(call);
     try{return await send(r,assisted&&r.task==="understand"?listener:route,key,call);}catch(err){transportFailure=err.message;throw err;}
@@ -294,11 +296,11 @@ async function trial(frozen,[id,scene,words,tag,group="conversation",advance],ro
       tag?storyView(e).facts.filter(f=>f.chain===null&&f.tag===tag).at(-1):undefined;
     if(tag)assert.ok(point,tag);
     if(chapters&&initiative&&scene==="confide")await settle(e,latest(e).id,key?port:undefined);
-    else if(chapters&&initiative&&id==="school-opening"){
+    else if(chapters&&initiative&&(id==="school-opening"||id.endsWith("-starting"))){
       // Use the normal contact check but only dispatch her own foreground job.
       command(e,WORK,{op:"contact",actor:"lead",timeline:interactionView(e).timeline});
       const opening=latest(e);
-      assert.equal(opening.encounter?.occasion?.why,"break");
+      assert.equal(opening.encounter?.occasion?.why,id==="school-opening"?"break":"started");
       await settle(e,opening.id,key?port:undefined);
     }
     else if(chapters&&initiative)await s.drain();
@@ -330,7 +332,7 @@ async function trial(frozen,[id,scene,words,tag,group="conversation",advance],ro
         place:e.attribute("life.person.lead").place,doing:e.attribute("life.person.lead").active.map(a=>a.id),
         statedName:frame?.prompt.statedName,requestedName:frame?.prompt.requestedName,quiet:frame?.tags.has("paused"),
         association:turn.receipt?.association,personal:frame?.prompt.life?.personal,
-        nearby:frame?.prompt.nearby,available:frame?.prompt.menu?.useTime});
+        nearby:frame?.prompt.nearby,available:frame?.prompt.menu?.useTime,ownTime:frame?.prompt.menu?.after});
       Object.assign(row,{silent:!!turn.silence,mode:turn.reply?.mode??turn.silence?.mode??null,
         reaction:turn.reaction??null,notes:frame?.selected.map(e=>e.id),basis:frame?.prompt.lastTest,
         memory:frame?.prompt.life?.recall.map(e=>[e.kind,e.from]),occasion:frame?.prompt.life?.occasion});
@@ -359,9 +361,9 @@ const only=process.argv.slice(2).filter(arg=>!arg.startsWith("--"));
 const quiet=voice&&only.some(id=>quietCases.some(c=>c[0]===id));
 const suite=life?lifeCases:conversation?conversationCases:quiet?quietCases:voice?voiceCases:sequential?appointments:followups?aftertalk:cases;
 const choice=sequential?1:0;
-if(decisions)assert.ok((!only.length||only.length===1&&["transfer","occasion","listening"].includes(only[0]))&&(!paid||assisted)&&!process.argv.includes("--sol")&&!process.argv.includes("--astra"));
+if(decisions)assert.ok((!only.length||only.length===1&&["transfer","occasion","listening","own-time"].includes(only[0]))&&(!paid||assisted)&&!process.argv.includes("--sol")&&!process.argv.includes("--astra"));
 else if(recall)assert.ok(!only.length||only.length===1&&["transfer","fresh","dated"].includes(only[0]));
-else if(chapters)assert.ok(only.length===1&&["pilot","week","long","mixed","quiet","names","nickname","confide","confide-later","platform","school","sunshine","shower","break","weather-pair","next-break"].includes(only[0]),"Choose one chapter fixture");
+else if(chapters)assert.ok(only.length===1&&["pilot","week","long","mixed","quiet","names","nickname","confide","confide-later","platform","school","sunshine","shower","break","weather-pair","next-break","own-time","after-school"].includes(only[0]),"Choose one chapter fixture");
 else assert.ok(only.every(id=>suite.some(c=>c[choice]===id)),"Unknown encounter");
 assert.ok(process.argv.slice(2).every(arg=>!arg.startsWith("--")||["--live","--sol","--astra","--aftertalk","--appointments","--voice","--voice-conversation","--voice-story","--introduce","--voice-life","--voice-journey","--voice-chapters","--voice-recall","--voice-decisions",...Object.keys(listeners)].includes(arg)));
 assert.ok(!introduce||story);
@@ -403,7 +405,7 @@ async function play(frozen,c,route){
     if(!chapters)console.log("Voice",row.reaction,row.basis?.result??"",row.mode);
     if(paid&&row.steps.every(step=>step==="done")){
       assert.equal(row.mode,"model");
-      if(chapters&&(row.occasion==="revisit"||row.occasion==="break"))
+      if(chapters&&(row.occasion==="revisit"||row.occasion==="break"||row.occasion==="started"))
         await writeFile(file+"-before.save.json",writeManualSave(frozen),{flag:"wx"});
       await writeFile(file+".save.json",writeManualSave(snapshot),{flag:"wx"});
     }

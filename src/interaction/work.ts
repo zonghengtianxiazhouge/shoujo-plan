@@ -39,6 +39,8 @@ import { actorKeepsTopic } from "./private-dialogue.ts";
 import { planSkipNote,selectablePlanOptions,settleLocalPlan } from "../r3/local-plan.ts";
 import { parseReaction, stageFor, voiceView } from "./voice-book.ts";
 import { reviewCount, reviewForDay, settleReview } from "./voice-review.ts";
+import { activitySince, outcome, stillHere } from "./voice-plans.ts";
+import { voiceWindowMs } from "./voice-window.ts";
 import { hands, offerWindow, throwNote } from "./voice-scenes.ts";
 import { listeningSource, shareTopic } from "./relationship.ts";
 import { lifeActor } from "../life/runtime.ts";
@@ -78,7 +80,8 @@ export function packet(s: InteractionState, config: InteractionOptions, j: Job, 
   if (task === "daily") {
     const page = s.pages[j.owner]!;
     const book=page.review&&config.voiceBook?.actor===page.actor?config.voiceBook:undefined;
-    const review=book&&reviewForDay(s,book,page.day,engine&&storyView(engine));
+    const review=book&&reviewForDay(s,book,page.day,engine&&storyView(engine),
+      ()=>activitySince(engine,(page.day+1)*DAY_MS-1));
     const frame = config.actorClaimView ? speakerFrame(s,config,page.frame,page.actor,(page.day+1)*DAY_MS-1,engine,
       Boolean(page.frame.dossier),undefined,!!book) : page.frame;
     const persona=page.frame.dossier ? personaTaskView(config,page.frame,frame.profile,frame.evidence,"diary",s.since) : undefined;
@@ -109,6 +112,13 @@ export function packet(s: InteractionState, config: InteractionOptions, j: Job, 
   const card = config.cards?.[t.actor];
   const history = config.rSeriesContext && recentDialogue(s,t.id,j.created,config.rSeriesContext.recentTurns);
   const book=t.encounter&&config.voiceBook&&voiceView(config.voiceBook,s,t,j.created).prompt;
+  if(book?.menu&&book.life?.wish&&config.voiceBook&&engine){
+    const origin=s.turns[book.life.wish]!,then=origin.reply!.at;
+    const until=Math.min(j.created,(Math.floor(then/DAY_MS)+1)*DAY_MS-1);
+    const past=until<j.created||j.created-then>voiceWindowMs;
+    const update=outcome(config.voiceBook,origin,until,activitySince(engine,until),undefined,past);
+    if(update)book.life.facts.push(new Date(then).toISOString().slice(0,10)+" 那次："+update);
+  }
   const visible = config.actorClaimView ? speakerFrame(s,config,frame,t.actor,j.created,engine,Boolean(history),
     t.encounter?t.id:undefined,!!book?.life&&(!!book.menu||!!t.receipt?.association)) : frame;
   // Derive tone from the original freeze; the projected relationship vocabulary
@@ -269,6 +279,10 @@ function applyResult(life: LifeConfig, config: InteractionOptions, ctx: Simulati
       const {reaction,...spoken}=raw;
       const choice=parseReaction(reaction!,voiceView(book,s,t,j.created).prompt.menu,spoken.text);
       if(choice.useTime&&ctx.nowMs>=(t.encounter.free?.until??0)){j.status="expired";return;}
+      if(choice.after){
+        if(mode!=="model"||!t.encounter.ownTime)throw Error("只有本人表达可以留下眼下的打算");
+        if(!stillHere(t.encounter.ownTime,lifeActor(ctx,t.actor),ctx.nowMs)){j.status="expired";return;}
+      }
       if((choice.move||choice.offer||choice.show)&&!sameJson(t.encounter.stage,stageFor(book,lifeActor(ctx,t.actor)))){j.status="expired";return;}
       t.reaction=choice;
       if(choice.offer==="duel"){
@@ -319,7 +333,8 @@ function applyResult(life: LifeConfig, config: InteractionOptions, ctx: Simulati
     if(page.review&&config.voiceBook?.actor===page.actor&&raw&&typeof raw==="object"&&!Array.isArray(raw)){
       const {review,...diaryOnly}=raw;
       raw=diaryOnly;
-      if(review!==undefined)page.review.outcome=settleReview(review,reviewForDay(s,config.voiceBook,page.day,ctx.getAttribute(STORY) as StoryState),
+      if(review!==undefined)page.review.outcome=settleReview(review,reviewForDay(s,config.voiceBook,page.day,
+          ctx.getAttribute(STORY) as StoryState,()=>activitySince(ctx,(page.day+1)*DAY_MS-1)),
         page.day,ctx.nowMs,reviewCount(s,page.actor));
     }
     page.result = { ...diary(config.rSeriesReflection?withoutDiaryProposal(raw):dailyReflection(life,ctx,s,j,page,raw), j.refs), mode };

@@ -110,13 +110,53 @@ const later=[
 ];
 export async function chapterJourney(play,route,mode,review){
   const school=["school","sunshine","shower","break","weather-pair","next-break"].includes(mode);
-  let current=school?town.start(mode==="shower"?2:20261206,"school").snapshot():await voiceFixture("first");
+  const evening=mode==="own-time"||mode==="after-school";
+  let current=school||evening?town.start(mode==="shower"?2:20261206,"school").snapshot():await voiceFixture("first");
   const step=async(id,text)=>{
     const {row,snapshot}=await play(current,[id,"chapters",text],route);
     assert.ok(row.steps.every(s=>s==="done"),"Undelivered turn: "+id);
     if(route.model!=="offline")assert.ok(row.mode==="model"&&(row.verbatim||row.silent),id);
     current=readManualSave(writeManualSave(snapshot));
   };
+  if(evening){
+    const tired=mode==="after-school";
+    if(tired)current=await tomorrow(current,"start",review,true);
+    const move=(hour,minute)=>{
+      const e=town.restore(current);
+      e.advanceVirtual(Date.UTC(2026,11,tired?7:6,hour,minute)-e.nowMs);
+      current=roundTrip(e).snapshot();
+      const person=e.attribute("life.person.lead");
+      console.log(new Date(e.nowMs).toISOString().slice(11,16),person.place,person.active.map(a=>a.id),
+        current.journal.filter(h=>h.id==="voice.own-time.v1").map(h=>h.payload.selected.action));
+      return e;
+    };
+    if(tired)move(17,6);else move(18,45);
+    await step("here","喂……有声音吗？");
+    await step("name","我叫晚风。你那边我也就听得见声音，看不到人。");
+    await step("smudge","唉，我桌上那堆纸总算收拾好了。最底下有个铅笔印，特像只趴着的猫。");
+    const common=current;
+    const branches=[["wish","你呢，手上的事忙完了，最想干嘛？"],
+      tired?["idea","我有点想试试，随手涂一团，能不能变出个小动物来。你忙完要不要也试试？"]:
+        ["order","你写完就给我画只猫，听到没？"]];
+    for(const [kind,line] of branches){
+      current=common;
+      await step(kind,line);
+      const e=tired?move(17,34):move(19,12),s=interactionView(e);
+      if(s.intents.lead?.topic===voiceTopic&&voiceOccasion(town.options.voiceBook,s,
+        e.attribute("life.person.lead"),e.nowMs,storyView(e))?.why==="started")await step(kind+"-starting",null);
+      else await step(kind+"-now","我回来了，忙完了吗？");
+      if(tired){
+        move(19,12);
+        await step(kind+"-later","我把铅笔都削秃了。你那边呢？");
+      }else{
+        move(19,43);
+        await step(kind+"-later","我去洗了几个杯子。你刚才干嘛去了？");
+      }
+      current=await tomorrow(current,kind+"-review",review);
+      await step(kind+"-next","昨天我收拾桌子那会儿，你后来做什么去了？");
+    }
+    return;
+  }
   if(mode==="platform"){
     const visits=[
       ["喂，能听见吗？","我叫晚风。今天在车站捡到只粉手套，举着它追了半条街的公交车，想想就好傻。"],

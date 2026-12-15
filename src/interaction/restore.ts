@@ -24,6 +24,7 @@ import type { Frame, InteractionState, InteractionOptions, Job } from "./types.t
 import { allowedRefs } from "./work.ts";
 import { encounter, encounterNote, parseReaction, voiceTopic, voiceView } from "./voice-book.ts";
 import { reviewForDay, settleReview, type ReviewOutcome } from "./voice-review.ts";
+import { checkOwnTime } from "./voice-plans.ts";
 import { hands, throwNote } from "./voice-scenes.ts";
 import { evidence, validProfile } from "./context.ts";
 import { confideTopic, dependencyEvent, initialDependency, isListeningReply, legacyChatTopic, listeningSource, shareTopic, supportedAction } from "./relationship.ts";
@@ -72,6 +73,7 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
   if(config.rSeriesMemoryRevisions)verifyMemoryRevisions(story,snapshot.journal,s.timeline,recallBranchInput);
   const memoryJournal=config.rSeriesMemoryRevisions?snapshot.journal.filter(e=>e.kind==="note"&&sourceNotes.has(e.id)):[];
   const completed = new Map<string, {at: number; fact: Fact}>();
+  const activities:EngineSnapshot["journal"][number][]=[];
   const dependencyNotes = new Map<string,{at: number; payload: ReturnType<typeof row>}>();
   const dossierBindings = new Map<string,{at:number;hash:string;cursor:number}>();
   const hearingBindings = new Map<string,{at:number;hash:string;cursor:number}>();
@@ -81,7 +83,7 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
   const planOffers=new Map<string,{at:number;hash:Json}>();
   const planResults=new Map<string,{at:number;actor:Json;result:Json}>();
   const inputs = new Map<string, {at: number; payload: ReturnType<typeof row>}>();
-  const encounters = new Map<string,{at:number;setting:Json}>();
+  const encounters = new Map<string,{at:number;setting:Json;activityCount:number}>();
   const throws = new Map<string,{at:number;hand:Json}>();
   for (const h of snapshot.journal) if (h.kind === "behavior" && h.id === BEGIN) {
     const payload = row(h.payload,"id actor input choice pointedAt","交流原话");
@@ -97,7 +99,7 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
     if(h.id===encounterNote){
       const data=row(h.payload,"owner setting","声音场景"), id=identifier(data.owner);
       check(!encounters.has(id)&&data.setting,"重复或空白的声音场景");
-      encounters.set(id,{at:h.atMs,setting:data.setting!});
+      encounters.set(id,{at:h.atMs,setting:data.setting!,activityCount:activities.length});
     }
     if(h.id===planOfferNote&&config.rSeriesPlanning){
       const {id,fingerprint}=row(h.payload,"id fingerprint","候选计划快照");
@@ -117,6 +119,7 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
       proposals.add(cursor);
     }else if (h.id === "life.action") {
       const f = h.payload as Fact;
+      if(f.actor===config.voiceBook?.actor)activities.push(h);
       if (f.phase === "complete") completed.set(f.actor + "/a-" + f.serial, {at:h.atMs,fact:f});
     } else if ((h.id === dossierBindingNote && config.personaDossiers) || (h.id===hearingBindNote && config.rSeriesHearing)) {
       const data=row(h.payload,"owner hash","人格视图冻结");
@@ -154,7 +157,8 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
       const p=s.pages[job.owner], raw=work.value;
       if(p&&raw&&typeof raw==="object"&&!Array.isArray(raw)&&raw.review!==undefined&&!reviewed.has(job.owner)){
         check(p.review?.v===1&&p.result?.mode===work.mode&&h.atMs>=job.created,"回顾没有当天的本人日记");
-        reviewed.set(job.owner,settleReview(raw.review,reviewForDay(s,config.voiceBook,p.day,story),p.day,h.atMs,encounterCount));
+        reviewed.set(job.owner,settleReview(raw.review,reviewForDay(s,config.voiceBook,p.day,story,
+          ()=>activities.filter(e=>Math.floor(e.atMs/DAY_MS)===p.day)),p.day,h.atMs,encounterCount));
       }
       continue;
     }
@@ -281,7 +285,13 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
         const last=s.memories[t.actor]![through-1];
         check(!last||last.at<=job!.created,"不能想起未来");
       }
-      check(sameJson(t.encounter,encounter(book!,s,t,stage,job!.created,modern?story:undefined,t.encounter.through)),"没有对应的试探或明确回答");
+      const slot=t.encounter.ownTime;
+      if(slot){
+        row(slot,"v action serial start place until options","当时的打算");
+        check(checkOwnTime(slot,book!,job!.created,activities,note!.activityCount),"打算与本人手上的事不符");
+      }
+      check(sameJson(t.encounter,encounter(book!,s,t,stage,job!.created,modern?story:undefined,t.encounter.through,slot)),"没有对应的试探或明确回答");
+      if(t.reaction?.after)check(slot&&t.reply?.mode==="model"&&t.reply.at<slot.until,"打算没有及时送达");
       if(t.reaction)parseReaction(t.reaction,voiceView(book!,s,t,job!.created).prompt.menu,t.reply?.text);
       if(t.reaction?.useTime)check((t.reply?.at??t.silence?.at??Infinity)<(t.encounter.free?.until??0),"临时打算已过时");
       encounters.delete(id);

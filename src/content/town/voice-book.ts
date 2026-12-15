@@ -10,6 +10,16 @@ import { schoolMoment } from "./school.ts";
 export const townVoiceBook:VoiceBook={
   actor:"lead",place:"room",life:lifeWords,games:voiceGames,freeMoment:schoolMoment,
   self:voiceSelf,chapters:mioChapters,
+  ownTime:{
+    during:["prepare","homework","sketch","read","rest","listen-rain","tidy","eat-home","idle"],
+    choices:{
+      sketch:{want:"画几笔速写",doing:"我拿起速写本开始画了。",did:"我确实在速写本上画了几笔。画到哪一步、画的是什么，光凭这事看不出来。"},
+      read:{want:"翻一会儿推理小说",doing:"我开始读小说了。",did:"我看了一会儿小说，不一定读到了结局。"},
+      homework:{want:"理一理笔记和作业",doing:"我开始理笔记和作业了。",did:"我理了一阵笔记和作业。"},
+      rest:{want:"靠着沙发歇一会儿",doing:"我靠着沙发歇下了。",did:"我在沙发上歇了一会儿。"},
+      "listen-rain":{want:"到窗边听雨",doing:"我到窗边听雨了。",did:"我在窗边听了一会儿雨声。"},
+    },
+  },
   // Offline: only accept stand-alone names, changes of contact and
   // cancellations. Don't mine a question or a quotation for these acts.
   literal:{

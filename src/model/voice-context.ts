@@ -86,6 +86,9 @@ function currentChoices(book:VoicePrompt){
   if(menu.show)options.push('"show":true 翻给对方看这页速写。');
   if(menu.later)options.push('"later":true 换件事做时再接这句话。');
   if(menu.remember)options.push('"remember":true 这句话你特别想留在心里。');
+  if(menu.after)options.push('如果你这句话里正好说起自己忙完手头的事就想做什么，给 reaction 附上 "after"：'+
+    Object.entries(menu.after).map(([key,text])=>key+" "+text).join("、")+
+    "。只是你当下的打算，不是约定。别为了填它去聊安排。对方想让你做、随口假设或聊以前都不填。");
   if(menu.useTime)options.push('现在是课间。等上课铃响，你自己想怎样过这节自习？把铃响后的打算放进 reaction 的 "useTime"：'+
     Object.entries(menu.useTime).map(([key,what])=>key+" "+what).join("、")+"。课间先做什么不算。可以改主意、也可以不出声，没定就不填。别把选项念给那头听。");
   return options;
@@ -114,6 +117,13 @@ export function voiceDialogue(data:ModelInput["data"],book:VoicePrompt) {
   if(receipt&&receipt!=="已听到这句话。"&&receipt!=="主动开口")rest.receipt=receipt;
   if(life&&book.menu){
     moment+=life.facts.join("");
+    // The activity label describes a whole task, including its eventual
+    // result. It isn't a report of what she has already finished.
+    if(Array.isArray(rest.profile)&&rest.profile[10]&&rest.profile[10]!=="暂时空闲"){
+      const profile=[...rest.profile];
+      profile[10]="此刻仍在进行，还没做完："+profile[10];
+      rest.profile=profile;
+    }
     if(life.personal){
       const {impression,echoes}=life.personal;
       rest.privateThoughts={...impression?{aboutYou:remembered(impression)}:{},
