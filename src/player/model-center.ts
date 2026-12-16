@@ -1,13 +1,13 @@
 import { providerPresets,efforts,structuredReview } from "../adapters/provider-api.ts";
 import type { ModelLane,ModelProfileInput } from "../adapters/model-profile.ts";
-import { bounds,connectionSlots,isWish,keyOf,kinds,loadPolicy,modules,parsePolicy,people,policyKey,resolve,slots,
+import { afterOff,fixedOff,standards,bounds,connectionSlots,isWish,keyOf,kinds,loadPolicy,modules,parsePolicy,people,policyKey,resolve,slots,
   type Actor,type JobKind,type Layer,type Policy,type Rule } from "../app/model-policy.ts";
 import { cost,ledger,priceFor,totals,type Entry } from "../app/model-meter.ts";
 import { downloadFile } from "./reading-elements.ts";
 
 type Field=keyof Rule;
 const names:Record<Field,string>={
-  enabled:"模型调用",model:"模型 ID",effort:"思考等级",slot:"使用连接",prompt:"系统提示词 · 写作偏好",
+  enabled:"模型调用",fallback:"关闭后",model:"模型 ID",effort:"思考等级",slot:"使用连接",prompt:"系统工作要求",
   input:"输入 token 上限",output:"输出 token 上限",start:"开始时（含）",end:"结束时（不含）",
   times:"每日最多次数",cache:"显式缓存",merge:"人格修订",observe:"听后个人判断",relay:"结构化转述",cap:"累计上限 · USD",prices:"每百万 token · USD",
 };
@@ -26,9 +26,9 @@ export const modelCenterHTML=`<section class="settings-group model-center">
     <p class="settings-help" id="mc-note"></p>
     <div id="mc-current"></div><p class="settings-help" id="mc-origin"></p>
     <div id="mc-basic"></div>
-    <details class="settings-tasks"><summary>提示词、用量限制与触发方式</summary><div id="mc-more"></div>
+    <details class="settings-tasks"><summary>系统提示词、用量限制与触发方式</summary><p class="settings-help" id="mc-default"></p><div id="mc-more"></div>
       <p class="settings-help">输入按完整请求 UTF-8 字节加 64 保守拦截，不截断必需材料；不能突破游戏原有窗口。输出直接指定服务上限，过低可能截断思考或被拒。显式缓存仅官方支持的 Responses 前缀可用，关闭不禁止厂商自动缓存。</p>
-      <p class="settings-help">系统提示词只补充写作要求。事实、可知范围和输出协议固定。请勿填写隐私、对话原文或密钥。时间为游戏整点，只筛选已有机会，不额外唤醒。</p>
+      <p class="settings-help">可编辑任务的取舍、判断标准与表达。内置的事实、可知范围、权限和输出协议不可改。请勿填写隐私、对话原文或密钥。时间为游戏整点，只筛选已有机会，不额外唤醒。</p>
     </details>
     <details class="settings-tasks"><summary>单价与预算说明</summary><div id="mc-rate"></div>
       <p class="settings-help">按普通输入、缓存读取、缓存写入、输出顺序填四项，用空格分隔。手填价格对范围内所有线路有效，换服务请核价。留空仅对官方 Astra 使用项目参考价 8 / 0.4 / 20 / 40（写入按长缓存上界）。</p>
@@ -109,7 +109,12 @@ export function bindModelCenter(root:HTMLElement,profile:(lane:ModelLane)=>Model
           control.placeholder=min+" – "+max;
         }else control.placeholder=k==="prices"?"普通  读取  写入  输出":"留空沿用";
       }
-      if(control instanceof HTMLTextAreaElement){control.rows=3;control.maxLength=1600;}
+      if(control instanceof HTMLTextAreaElement){
+        control.rows=4;control.maxLength=1600;
+        control.placeholder=kind==="growth"?"例如：只在不同日期有独立依据时才提议长期修订。":
+          kind==="director"?"例如：只有重复线索、没有新选择时留白。":
+          kind==="daily"?"例如：优先整理今天改变想法的经历，不重复日常琐事。":"在此补充工作要求，留空继承";
+      }
       control.id=title.htmlFor;control.value=existing===undefined?"":String(existing);
       const reset=document.createElement("button");reset.textContent=all?"默认":"继承";
       reset.onclick=()=>{control.value="";delete control.dataset.builtin;dirty=true;status("已修改，请应用设置。");};
@@ -120,8 +125,8 @@ export function bindModelCenter(root:HTMLElement,profile:(lane:ModelLane)=>Model
         (active===undefined||active===""?(k==="cap"||k==="times"?"未设限":"默认"):options?.[String(active)]??String(active));
       wrapper.append(title,control,reset,source);
       if(k==="prompt"&&!all){
-        const builtIn=document.createElement("button");
-        builtIn.textContent="只用内置提示词";
+        const builtIn=document.createElement("button");builtIn.id="mc-builtin";
+        builtIn.textContent="恢复内置要求";
         if(existing==="")control.dataset.builtin="true";
         builtIn.onclick=()=>{control.value="";control.dataset.builtin="true";dirty=true;status("将只用内置提示词，请应用设置。");};
         wrapper.append(builtIn);
@@ -130,6 +135,16 @@ export function bindModelCenter(root:HTMLElement,profile:(lane:ModelLane)=>Model
     }
     const toggle={true:"开启",false:"关闭"};
     field("enabled",toggle);
+    if(all||kind in afterOff){
+      field("fallback",{local:"沿用本地规则",skip:all?"跳过可选部分":afterOff[kind as keyof typeof afterOff]});
+      el("note").textContent+=all?" 关闭后的选择只影响主动交流、学校导演和日记的可选摘要。":"";
+    }else{
+      const fixed=document.createElement("p");fixed.className="settings-help";
+      fixed.textContent="关闭后（固定） · "+fixedOff[kind as keyof typeof fixedOff];
+      el("basic").append(fixed);
+    }
+    el("default").textContent=all?"默认按每项任务的内置要求执行。下方补充的工作标准会被各任务继承。":
+      "内置标准 · "+standards[kind]+(kind==="growth"?" 单独指定工作要求与主任务不同时，会分开请求并另计费用。":"");
     field("slot",Object.fromEntries((all?["root"]:connectionSlots(kind)).map(x=>[x,slots[x as keyof typeof slots]])));
     field("model");field("effort",Object.fromEntries(efforts.map(e=>[e,e])));
     field("cap");

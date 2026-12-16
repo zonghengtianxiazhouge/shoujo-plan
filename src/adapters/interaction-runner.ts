@@ -16,7 +16,7 @@ import { programAnswer } from "../interaction/program-voice.ts";
 import { ModelBlocked, ContextInsufficient, fitRequest, settingsFor } from "../model/tasks.ts";
 import type { ModelConfig, TaskPort, TaskRequest, TaskResult } from "../model/tasks.ts";
 import type { InteractionOptions, InteractionState, Job, Mode } from "../interaction/types.ts";
-import { contactReady, eligible, packet } from "../interaction/work.ts";
+import { contactReady,continuesExchange, eligible, packet } from "../interaction/work.ts";
 import { command } from "../interaction/runtime.ts";
 import { BEGIN, CALENDAR, interactionView, PREPARE, WAKE, WORK } from "../interaction/state.ts";
 import { STORY_DAY,storyView } from "../story/runtime.ts";
@@ -41,7 +41,7 @@ import type { PlanOption } from "../r3/local-plan.ts";
 const stamp = (s: InteractionState, j: Job) => ({ timeline: s.timeline, id: j.id, task: j.task, attempt: j.attempt });
 export type ServiceMap = Partial<Record<"mock" | "deepseek" | "compatible", TaskPort>>;
 type Foreground = { active(): boolean; isDeferred(job: Job): boolean };
-export type WorkScope = { accepts: (job: Job) => boolean; contact: boolean; unavailable?: (job: Job) => void; foreground?:Foreground; beginDiagnostic?:BeginModelTrace; holdGeneration?:()=>()=>void };
+export type WorkScope = { skipInitiative?:(actor:string)=>boolean; accepts: (job: Job) => boolean; contact: boolean; unavailable?: (job: Job) => void; foreground?:Foreground; beginDiagnostic?:BeginModelTrace; holdGeneration?:()=>()=>void };
 const allWork: WorkScope = { accepts: () => true, contact: true };
 const canFallback = (reason: Job["error"]): reason is AppraisalFallback =>
   reason === "invalid" || reason === "unavailable" || reason === "timeout";
@@ -140,6 +140,10 @@ export class InteractionRunner {
     if (this.#scope.contact && (!foreground||foreground.active()) && Object.keys(s.intents).length) {
       for (const actor of Object.keys(s.intents)) {
         if(players.has(actor)||!contactReady(s,this.#options,actor,engine.nowMs))continue;
+        if(this.#scope.skipInitiative?.(actor)){
+          command(engine,WORK,{op:"omit-contact",actor,timeline:s.timeline});
+          continue;
+        }
         command(engine, WORK, foreground&&!this.#intention?.budget?
           {op:"skip-initiative",actor,timeline:s.timeline,error:"budget_required"}:{op:"contact",actor,timeline:s.timeline});
       }
@@ -167,6 +171,10 @@ export class InteractionRunner {
       if(foreground&&optional(s,j)&&!foreground.active())continue;
       if (available <= 0 || this.#flights.size >= this.#limit) break;
       if (this.#flights.has(j.id)) continue;
+      if(autonomous(s,j)&&j.actor&&!continuesExchange(s.turns[j.owner]?.encounter?.occasion?.why)&&this.#scope.skipInitiative?.(j.actor)){
+        command(engine,WORK,{op:"omit-opening",...stamp(s,j)});
+        continue;
+      }
       available--;
       const controller = new AbortController();
       this.#flights.set(j.id, controller);

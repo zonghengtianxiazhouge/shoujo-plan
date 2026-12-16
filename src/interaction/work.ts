@@ -40,7 +40,7 @@ import { programVoiceEdition,readProgramVoice } from "../model/program-voice.ts"
 import { programAnswer,programMenu } from "./program-voice.ts";
 import { actorKeepsTopic } from "./private-dialogue.ts";
 import { planSkipNote,selectablePlanOptions,settleLocalPlan } from "../r3/local-plan.ts";
-import { parseReaction, stageFor, voiceView } from "./voice-book.ts";
+import { parseReaction, stageFor, voiceView,voiceOccasion,voiceTopic } from "./voice-book.ts";
 import { reviewCount, reviewForDay, settleReview } from "./voice-review.ts";
 import { activitySince, outcome, stillHere } from "./voice-plans.ts";
 import { voiceWindowMs } from "./voice-window.ts";
@@ -242,6 +242,10 @@ function obsolete(s: InteractionState, job: Job, now: number): boolean {
   return false;
 }
 
+export function continuesExchange(why?:string){
+  return why==="visit"||why==="return"||why==="picture";
+}
+
 // Don't enqueue an incidental news item right behind a player's sentence:
 // it would hide the answer and close a just-offered game. Keep the original
 // intent and its expiry; contact rechecks the world after the conversation.
@@ -406,6 +410,17 @@ export function changeWork(life: LifeConfig, config: InteractionOptions, ctx: Si
   verifiedIntention=false) {
   const o = row(raw, "op id task attempt timeline refs value error mode actor appraisalFallback historyFit personaAudit requestMetrics semanticRecall", "任务回执");
   if (o.timeline !== s.timeline) return;
+  if(o.op==="omit-contact"){
+    row(raw,"op actor timeline","略过主动开口");
+    const actor=identifier(o.actor);
+    if(config.rSeriesIntents||!contactReady(s,config,actor,ctx.nowMs))throw Error("只能略过当前可选的主动开口");
+    const book=config.voiceBook;
+    const occasion=book?.actor===actor&&s.intents[actor]?.topic===voiceTopic?
+      voiceOccasion(book,s,lifeActor(ctx,actor),ctx.nowMs,ctx.getAttribute(STORY) as StoryState):undefined;
+    if(continuesExchange(occasion?.why))takeInitiative(life,config,ctx,s,actor);
+    else delete s.intents[actor];
+    return;
+  }
   if (o.op === "contact") {
     row(raw, "op actor timeline", "上线重判");
     takeInitiative(life, config, ctx, s, identifier(o.actor));
@@ -424,6 +439,13 @@ export function changeWork(life: LifeConfig, config: InteractionOptions, ctx: Si
   const id = identifier(o.id);
   const j = Object.hasOwn(s.jobs, id) ? s.jobs[id]! : null;
   if (!j || j.task !== o.task || j.attempt !== integer(o.attempt,"任务代次") || ["done","expired"].includes(j.status)) return;
+  if(o.op==="omit-opening"){
+    row(raw,"op id task attempt timeline","略过未派发的主动表达");
+    if(config.rSeriesIntents||j.task!=="express"||s.turns[j.owner]?.input!==null||continuesExchange(s.turns[j.owner]?.encounter?.occasion?.why)||j.status!=="ready")
+      throw Error("不能略过玩家来话或已派发任务");
+    j.status="expired";j.error=null;
+    return;
+  }
   if(o.op==="skip-initiative"){
     row(raw,"op id task attempt timeline error","跳过主动表达");
     const t=s.turns[j.owner];

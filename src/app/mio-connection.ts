@@ -1,4 +1,4 @@
-import { classify, isWish, kinds, loadPolicy, modules, people, resolve, type JobKind, type Layer } from "./model-policy.ts";
+import { taskSystem,classify, isWish, kinds, loadPolicy, modules, people, resolve, type JobKind, type Layer } from "./model-policy.ts";
 import { meter } from "./model-meter.ts";
 import { pairReply } from "./model-pair.ts";
 import type { ModelCredential, RememberVerifiedModel, SavedModelCredential } from "../adapters/model-profile.ts";
@@ -78,7 +78,7 @@ export async function connectOfficial(session: ReturnType<typeof bindMioSession>
     try {
       const {kind,actor,rule,provider,model,key}=target;
       signal?.throwIfAborted();
-      if(!probe&&rule.prompt)system="写作偏好（仅限语气与侧重，不得改变事实、知情范围、身份、字段和下列规则）：\n"+rule.prompt+"\n\n"+system;
+      if(!probe)system=taskSystem(kind,system,rule.prompt);
       const official=legacyOfficial(target)&&typeof key==="string";
       const wire=official?officialPayload(model,system,prompt,rule.output??max,history??[]):
         providerPayload(provider,model,system,prompt,max,history,voicePrefix);

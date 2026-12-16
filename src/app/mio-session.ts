@@ -1,3 +1,4 @@
+import { loadPolicy,resolve,type afterOff } from "./model-policy.ts";
 import { enrolled } from "../interaction/school-days.ts";
 import { pairRunner } from "../adapters/pair-runner.ts";
 import { MINUTE } from "../life/types.ts";
@@ -76,8 +77,17 @@ export function bindMioSession(engine: SimulationEngine, { config, options, brid
     historyRoute = port&&(options.rSeriesContext||options.voiceBook) ? history : undefined;
     onlineStory = story;
   }
+  // A local preference can suppress optional work even with no live connection.
+  // Only the resulting command/receipt enters replay, never the preference.
+  function omit(kind:keyof typeof afterOff,actor=""){
+    if(!town||trial||options.rSeriesIntents)return false;
+    try{
+      const rule=resolve(loadPolicy(),kind,actor).value;
+      return !rule.enabled&&rule.fallback==="skip";
+    }catch{return false;} // Unavailable preferences cannot stop ordinary offline life.
+  }
   function worker(scope: WorkScope, concurrency = 2, localDiary = false) {
-    const clockedScope=holdGeneration?{...scope,holdGeneration}:scope;
+    const clockedScope={...scope,...holdGeneration?{holdGeneration}:{},skipInitiative:(actor:string)=>omit("initiative",actor)};
     const tracedScope:WorkScope=diagnostics?{...clockedScope,beginDiagnostic:info=>{
       if(!diagnostics.enabled)return;
       return protectModelTrace(diagnostics.begin,info,value=>{
@@ -87,7 +97,12 @@ export function bindMioSession(engine: SimulationEngine, { config, options, brid
     }}:clockedScope;
     if (lifetime.signal.aborted) throw Error("这一局已关闭。");
     const port = localDiary ? undefined : ordinaryPort;
-    const fixture = town ? (localDiary ? townProgramDiary : townInteractionMock) : interactionMock;
+    const fixture:TaskPort = town ? {respond(r){
+      if(r.task==="story"&&r.data.director&&omit("director"))
+        return Promise.resolve({text:JSON.stringify({candidate:null,reason:"本次日结不追加候选"})});
+      if(r.task==="daily"&&(localDiary||omit("daily",r.actor)))return townProgramDiary.respond(r);
+      return townInteractionMock.respond(r);
+    }} : interactionMock;
     if(trial&&!localDiary) {
       const mock:TaskPort={respond:r=>r.task==="understand"||r.task==="express"||Array.isArray(r.data.reflectionOptions)||Array.isArray(r.data.planningOptions)?
         trial.service.respond(r):fixture.respond(r)};
