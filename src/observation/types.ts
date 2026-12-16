@@ -17,6 +17,7 @@ export interface VisiblePerson {
 }
 export interface Observation {
   readonly town?: TownMoment;
+  readonly station?: string;
   readonly time: number;
   readonly rate: number;
   readonly offlineRate: number;

@@ -22,7 +22,17 @@ export interface RoomArrivalCursor {
   key:string; target:string; source:string; from:[number,number,number]; yaw:number;
   exit:"rise"|"get_up"|null; at:number; elapsed:number;
 }
-export interface PlaybackMemory { transfer?:TransferCursor; arrival?:RoomArrivalCursor }
+/** View-only references to witnessed public events. Never include prose or model inputs. */
+export type Sight={target:string;seen:number[]};
+export interface PlaybackMemory { transfer?:TransferCursor; arrival?:RoomArrivalCursor; sight?:Sight }
+function readSight(raw:unknown,n:number):PlaybackMemory{
+  if(raw===undefined)return {};
+  const data=record(raw,"观察记录");
+  if(typeof data.target!=="string"||!/^@?[a-z][a-z0-9-]{0,63}$/u.test(data.target))throw Error("观察对象无效");
+  const seen=array(data.seen,"亲眼所见").map(i=>integer(i,"观察位置",0,n-1));
+  if(seen.some((v,i)=>i&&seen[i-1]!>=v))throw Error("观察记录次序无效");
+  return {sight:{target:data.target,seen}};
+}
 function readArrival(raw:unknown,now:number):PlaybackMemory {
   if(!raw||typeof raw!=="object"||Array.isArray(raw))return {};
   const {key,target,source,from,yaw,exit,at,elapsed}=raw as Partial<RoomArrivalCursor>;
@@ -126,11 +136,11 @@ type ManualRecord = PlaybackMemory & { snapshot: EngineSnapshot; timeline?: Time
 const migrations = new Map<number,(data:unknown)=>unknown>([[1, data => data],[2, data => data]]);
 const saveCodec = new VersionedCodec<ManualRecord,SnapshotDocument & PlaybackMemory & {timeline?:TimelineOrigin}>("shoujo.debug.save",2, raw => {
   const data = record(raw,"手动存档"), snapshot = unpackSnapshot(data);
-  return {snapshot,...readTransfer(data.transfer,snapshot.world.nowMs),...readArrival(data.arrival,snapshot.world.nowMs),...(data.timeline === undefined ? {} : {timeline:parseOrigin(data.timeline,snapshot.world.nowMs)})};
+  return {snapshot,...readSight(data.sight,snapshot.journal.length),...readTransfer(data.transfer,snapshot.world.nowMs),...readArrival(data.arrival,snapshot.world.nowMs),...(data.timeline === undefined ? {} : {timeline:parseOrigin(data.timeline,snapshot.world.nowMs)})};
 }, migrations);
 const cacheCodec = new VersionedCodec<RuntimeCache, CacheDocument>("shoujo.debug.cache", 3, (input) => {
   const data = record(input, "运行缓存"), snapshot = unpackSnapshot(data.snapshot);
-  const cache = {...(data.presentationBlocked===true?{presentationBlocked:true as const}:{}),checkpointWallMs:integer(data.checkpointWallMs,"缓存时间"),snapshot,...readTransfer(data.transfer,snapshot.world.nowMs),...readArrival(data.arrival,snapshot.world.nowMs),
+  const cache = {...(data.presentationBlocked===true?{presentationBlocked:true as const}:{}),checkpointWallMs:integer(data.checkpointWallMs,"缓存时间"),snapshot,...readSight(data.sight,snapshot.journal.length),...readTransfer(data.transfer,snapshot.world.nowMs),...readArrival(data.arrival,snapshot.world.nowMs),
     ...(data.timeline === undefined ? {} : {timeline:parseOrigin(data.timeline,snapshot.world.nowMs)})};
   if (data.offline === undefined) return cache;
   const offline = record(data.offline, "离线补算");
@@ -140,8 +150,8 @@ const cacheCodec = new VersionedCodec<RuntimeCache, CacheDocument>("shoujo.debug
     {targetMs:integer(offline.targetMs, "剩余离线目标", now, Math.min(MAX_TIME_MS, now + OFFLINE_LIMIT_MS))})}};
 }, migrations);
 
-export function writeManualSave(snapshot: EngineSnapshot, timeline?: TimelineOrigin, transfer?:TransferCursor, arrival?:RoomArrivalCursor): string {
-  const file=saveCodec.encode({...packSnapshot(snapshot),...(timeline ? {timeline} : {}),...(transfer?{transfer}:{}),...readArrival(arrival,snapshot.world.nowMs)});
+export function writeManualSave(snapshot: EngineSnapshot, timeline?: TimelineOrigin, transfer?:TransferCursor, arrival?:RoomArrivalCursor, sight?:Sight): string {
+  const file=saveCodec.encode({...packSnapshot(snapshot),...readSight(sight,snapshot.journal.length),...(timeline ? {timeline} : {}),...(transfer?{transfer}:{}),...readArrival(arrival,snapshot.world.nowMs)});
   return JSON.stringify(timeline ? file : {...file,version:1},null,2)+"\n";
 }
 

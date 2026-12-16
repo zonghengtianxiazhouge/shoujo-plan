@@ -1,0 +1,82 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {officialTown} from "../src/app/town-session.ts";
+import {pairRunner} from "../src/adapters/pair-runner.ts";
+import {records} from "../src/interaction/school-days.ts";
+import {MINUTE,type Fact} from "../src/life/types.ts";
+import {observeWorld} from "../src/observation/adapter.ts";
+import {schoolWatch} from "../src/player/school-watch.ts";
+import {playerRuntime} from "../src/player/runtime.ts";
+import {writeManualSave,readManualRecord,writeRuntimeCache,readRuntimeCache} from "../src/storage/schemas.ts";
+
+const town=officialTown(),life=town.config.life;
+const create=()=>town.start(undefined,"school");
+const eyes=(e:ReturnType<typeof create>)=>schoolWatch(e,life,town.options.schoolPair!);
+
+test("四人和地点只换镜头，不改时间、随机或日程；隐私动作只给门外",()=>{
+  const e=create();
+  e.advanceVirtual(89*MINUTE);
+  const before=e.snapshot(),w=eyes(e);
+  for(const target of w.options){
+    w.follow(target.id);
+    const v=observeWorld(e,life,target.id);
+    if(target.id.startsWith("@"))assert.equal(v.town?.location,target.id.slice(1));
+    else assert.equal(v.town?.id,target.id);
+    if(target.id==="shiori"){
+      assert.deepEqual(v.paragraphs,["浴室门关着。"]);
+      assert.equal(v.people[0].activity,"浴室门关着");
+    }
+  }
+  w.follow("lead");
+  assert.throws(()=>w.follow("@rina-home"));
+  assert.deepEqual(observeWorld(e,life,w.sight.target),observeWorld(e,life));
+  assert.deepEqual(e.snapshot(),before);
+});
+
+test("只收发声时在场的公开片段；私语、错过、旧档、切档都不能补齐见闻",async()=>{
+  const e=create();e.advanceVirtual(Date.UTC(2026,11,9,7,50)-e.nowMs);
+  const room=eyes(e),away=eyes(e),hidden=eyes(e);
+  room.follow("@classroom");away.follow("shiori");
+  room.sample(true);away.sample(true);hidden.sample(false);
+  const r=pairRunner(e,town.options);
+  r.enable({async respond(){
+    const step=records(e).at(-1)!;
+    return {text:JSON.stringify({mind:"私下的想法",...(
+      step.id==="step-0"?{choice:"talk",peer:"chinatsu",say:"只说给你听。",scope:"only",floor:"ask"}:
+      step.id==="step-1"?{choice:"talk",peer:"lead",say:"午饭再说吧。",floor:"end"}:{choice:"pass"})})};
+  }});
+  await r.drain();room.sample(true);
+  assert.equal(room.lines.filter(l=>l.speech).length,0);
+  e.advanceVirtual(MINUTE);await r.drain();r.stop();
+  room.sample(true);away.sample(true);hidden.sample(true);
+  assert.ok(room.lines.some(l=>l.text.includes("压低声音")));
+  assert.equal(room.lines.filter(l=>l.speech).length,1);
+  assert.match(JSON.stringify(room.scrapbook([])),/午饭再说吧/);
+  assert.doesNotMatch(JSON.stringify(room.lines),/私下的想法|只说给你听/);
+  away.follow("@classroom");away.sample(true);
+  assert.doesNotMatch(JSON.stringify([away.lines,hidden.lines]),/午饭再说吧/);
+  const snap=e.snapshot(),s=room.sight;
+  const file=writeManualSave(snap,undefined,undefined,undefined,s);
+  const cache=writeRuntimeCache({snapshot:snap,checkpointWallMs:1,sight:s});
+  assert.deepEqual(readRuntimeCache(cache).sight,readManualRecord(file).sight);
+  const p=playerRuntime(new Date(2026,11,6),()=>0,undefined,false,true);
+  p.load(file);
+  assert.deepEqual(p.watch?.lines,room.lines);
+  assert.throws(()=>p.load(writeManualSave(snap,undefined,undefined,undefined,{target:"lead",seen:[0]})));
+  assert.deepEqual(p.watch?.lines,room.lines);
+  p.load(writeManualSave(snap));
+  assert.deepEqual(p.watch?.lines,[]);assert.equal(p.watch?.sight.target,"lead");
+  assert.throws(()=>writeManualSave(snap,undefined,undefined,undefined,{...s,seen:[1,1]}));
+  p.close();
+});
+
+test("食材在做饭中到期，当场结束预留；跨日档可恢复，不重复失败",()=>{
+  const e=create();e.advanceVirtual(4*1440*MINUTE);
+  const failures=(engine:typeof e)=>engine.snapshot().journal.filter(h=>h.id==="life.action"&&
+    (h.payload as Fact).phase==="fail"&&(h.payload as Fact).reason==="reserved-supply-unavailable");
+  const before=failures(e);
+  assert.ok(before.some(h=>(h.payload as Fact).action==="cook"&&h.atMs===e.nowMs));
+  const resumed=town.restore(e.snapshot());
+  resumed.advanceVirtual(MINUTE);
+  assert.deepEqual(failures(resumed),before);
+});

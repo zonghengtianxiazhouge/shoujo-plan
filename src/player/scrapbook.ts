@@ -24,7 +24,7 @@ export type Recollection = {
 export type Illustration = "after-school"|"in-class"|"book-bought"|"book-wait"|"mystery"|"retake"|"lunch"|"library"|"checkout";
 export type Clipping = {
   id:string; at:number; began?:number; title:string; line:string; site?:string; place?:string;
-  paper?:Paper|Arrangement; note?:Slip; art?:Illustration;
+  paper?:Paper|Arrangement; note?:Slip; art?:Illustration; heard?:true;
   revisit?:"mio"|"player"; purchase?:CounterSlip; gift?:Keepsake; opportunityAt?:number; retry?:true;
   previousPurchase?:{at:number;paid:number;leaf:string;id:string};
   past?:{leaf:string; id?:string; at:number; text:string; speaker:"你"|"当时"; exchange?:number; leadIn?:string};

@@ -146,6 +146,7 @@ export class LifeStage {
     return true;
   }
   update(v:Frame, replied:VisualReply=false) {
+    if(this.observation&&this.observation.town.id!==v.town.id)this.reset();
     this.observation=v;
     if(this.playback.update(v))this.scrub=true;
     const shot=this.playback.current, place=this.locations[shot.place]!;
@@ -276,8 +277,10 @@ export class LifeStage {
     const reduced=this.reduced.matches || document.documentElement.dataset.motion==="reduced";
     if(cut && !reduced && this.anchor)canvas.animate([{opacity:.42},{opacity:1}],{duration:310,easing:"ease-out"});
     this.cut=false;this.anchor=anchor;this.lap=lap;
-    actor.visible=this.company.group.visible=!shot.private;
-    this.contact.visible=!shot.private && meta?.posture!=="lie";
+    this.company.group.visible=!shot.private;
+    actor.visible=!shot.private&&town.id==="lead";
+    if(!shot.private)this.company.follow(actor,family,meta?.posture);
+    this.contact.visible=!shot.private&&!town.id.startsWith("@")&&meta?.posture!=="lie";
     this.contact.position.copy(actor.position);this.contact.position.y+=.006;
     const snap=cut||this.scrub;
     this.pivotFeet?.restore();
@@ -300,7 +303,7 @@ export class LifeStage {
     const lift=["make_bed","make_bed__align","make_bed__fold"].includes(clip) ? .094*(smooth((t-.26)/.14)-smooth((t-.40)/.16)) : 0;
     this.lights.folds.set(actor.position.x,lift,actor.position.z);
     const kettle=this.locations[shot.place]!.kettle;
-    this.steam.visible=family==="dishes" && !!kettle || family==="cook";
+    this.steam.visible=actor.visible&&(family==="dishes" && !!kettle || family==="cook");
     if(this.steam.visible){
       if(family==="cook"){
         actor.getObjectByName("prop_pan")!.getWorldPosition(this.steam.position);
@@ -341,7 +344,7 @@ export class LifeStage {
       const table=this.physics && (meta!.posture==="sit"||!!paper) && (shot.anchor==="desk"||shot.anchor==="table");
       this.lights.tailoring.pose(this.mio,table,paper,shot.place==="room" && shot.anchor==="desk");
     }
-    this.lights.pressure.update(this.mio,this.physics&&!shot.private?shot.anchor:"",delta,snap);
+    this.lights.pressure.update(this.mio,this.physics&&actor.visible?shot.anchor:"",delta,snap);
     this.lights.tick(this.seconds,actor.position);this.company.tick(this.seconds,delta,this.physics && !reduced);
     this.renderer.info.reset();
     const hdr=this.high&&this.renderer.extensions.has("EXT_color_buffer_float");

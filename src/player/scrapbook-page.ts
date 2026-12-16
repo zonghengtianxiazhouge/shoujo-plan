@@ -26,7 +26,7 @@ function featured(l:Leaf){
   const pick=(fn:(i:Clipping)=>boolean)=>l.items.filter(fn).at(-1);
   // A revisit carries the actual conversation, not a narrator line. It
   // still deserves the cover ahead of a quiet errand on that same day.
-  return pick(i=>!!i.art)??pick(i=>!!i.note?.myLine)??pick(i=>!!i.paper&&typeof i.paper==="string")??pick(i=>!!i.gift||i.opportunityAt!==undefined)
+  return l.items.find(i=>i.heard)??pick(i=>!!i.art)??pick(i=>!!i.note?.myLine)??pick(i=>!!i.paper&&typeof i.paper==="string")??pick(i=>!!i.gift||i.opportunityAt!==undefined)
     ??pick(i=>!i.quiet&&!!(i.line||i.revisit))??pick(i=>!!i.line)??l.items.at(-1)!;
 }
 

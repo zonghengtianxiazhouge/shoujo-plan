@@ -18,6 +18,7 @@ import { dayLabel } from "./reading-elements.ts";
 import { sceneConversation } from "./conversation-page.ts";
 import type { VisualReply } from "../interaction/voice-book.ts";
 import { createPowerPanel } from "./power-panel.ts";
+import { watchControl } from "./watch-control.ts";
 import { createDiscoveryView } from "./discovery-view.ts";
 
 export type MountObserver = (page:HTMLElement, heading:HTMLElement, memory:PlayerRuntime["playbackMemory"],
@@ -68,6 +69,12 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
     if(drawnAction===label)return;
     drawnAction=label;updateHudAction();
   });
+  function moveTo(id:string){
+    if(world.watch?.sight.target===id)return;
+    world.follow(id);observer?.reset();drawnAction=undefined;
+    refresh();
+  }
+  const watching=watchControl(root,world,id=>{showComposer(false);moveTo(id);});
   const experience=mountExperience?.(scene,()=>world.acquirePresentationHold("story"));
   const modeWatcher=new MutationObserver(()=>{
     if(!scene.hasAttribute("data-3d")){world.dropObservationWitness();experience?.dismiss();}
@@ -84,7 +91,7 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
   const playTryout=async(kind:"focus"|"scene")=>{
     if(!experience)return;
     const figure=scene.querySelector("#life-scene");
-    if(!scene.hasAttribute("data-3d")||figure?.hasAttribute("data-private")||figure?.hasAttribute("data-awaiting-private")||world.catchingUp){
+    if(world.watch&&world.watch.sight.target!=="lead"||!scene.hasAttribute("data-3d")||figure?.hasAttribute("data-private")||figure?.hasAttribute("data-awaiting-private")||world.catchingUp){
       const note=el("story-tryout-note");note.hidden=false;setText(note,"请回到可以观察澪的场景后再试。");return;
     }
     el("story-tryout-note").hidden=true;navigate("observe",true);
@@ -147,6 +154,7 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
   const discovery=createDiscoveryView(root,world,fresh,refresh);
   const host=createPageHost(el("page-host"),sheets,"town",{axis:"y"});
   function showComposer(open:boolean,focus=false) {
+    if(open&&world.watch)moveTo("lead");
     chatOpen=open && active==="observe" && !hudHidden;
     if(!chatOpen&&!el<HTMLTextAreaElement>("words").value.trim())conversation.pointAt();
     composer.hidden=!chatOpen;root.toggleAttribute("data-chat-open",chatOpen);
@@ -157,7 +165,7 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
   }
   function showHud(hidden:boolean) {
     hudHidden=hidden;root.toggleAttribute("data-hud-hidden",hidden);
-    if(hidden)showComposer(false);
+    if(hidden){watching.close();showComposer(false);}
     hudToggle.setAttribute("aria-pressed",String(hidden));
     hudToggle.title=hidden?"显示界面（H）":"隐藏界面（H）";
     setText(hudToggle.querySelector("span")!,hidden?"显示界面":"隐藏界面");
@@ -168,7 +176,7 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
     if(!discovery.allows(route))return;
     const wasSheet=active!=="observe";
     if(route!=="observe"&&!wasSheet)sheetFocus=document.activeElement instanceof HTMLElement?document.activeElement:null;
-    if(route!=="observe"){world.dropObservationWitness();showComposer(false);experience?.dismiss();}
+    if(route!=="observe"){watching.close();world.dropObservationWitness();showComposer(false);experience?.dismiss();}
     active=route;root.dataset.page=route;
     records.hidden=route!=="diary"&&route!=="scrapbook"&&route!=="archive";
     if(records.hidden)el("power").before(diaryTab,bookTab);
@@ -263,7 +271,8 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
     // Keep the last actually rendered caption until the next 3D frame.
     // A world pulse must not label a visible outside approach as behind a door.
     const shown=scene.hasAttribute("data-3d")?drawnAction:undefined;
-    setText(el("hud-action"),shown ?? (privateShot?"浴室门关着":view.people[0].activity));
+    const subject=view.station&&view.town?.id!==("@"+view.station)?view.people[0].name+" · ":"";
+    setText(el("hud-action"),subject+(shown ?? (privateShot?"浴室门关着":view.people[0].activity)));
   }
   function refresh(){
     // While the desktop flushes its last save, neither a UI pulse nor
@@ -300,12 +309,16 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
     const powers=world.game?.powers();
     discovery.refresh(view.time,active,powers);
     if(!discovery.allows(active)){navigate("observe",true);return;}
+    const watchingMio=!world.watch||world.watch.sight.target==="lead";
+    const onScreen=active==="observe"&&!hudHidden&&!privateShot&&!document.hidden&&!world.catchingUp&&
+      !root.querySelector("dialog[open]")&&!world.returnReview&&!experience?.active()&&!album.active()&&!world.ended;
+    watching.refresh(onScreen,scene.hasAttribute("data-3d")&&!chatOpen&&el("reply-preview").hidden);
     reading.refresh("observe");
     if(active==="scrapbook")scrapbook.refresh();else if(active!=="observe")reading.refresh(active);
     settings.refresh();if(power.node.open)power.refresh(powers);
-    const response=conversation.refresh(active==="observe"&&!hudHidden&&!privateShot&&!power.node.open&&!speedDialog.open&&!experience?.active()&&!album.active());
+    const response=conversation.refresh(watchingMio&&active==="observe"&&!hudHidden&&!privateShot&&!power.node.open&&!speedDialog.open&&!experience?.active()&&!album.active());
     // A reply that arrived during another action is history, not evidence of a reaction here.
-    offeredCue=experience && active==="observe" && !hudHidden && !privateShot && !power.node.open && !album.active() &&
+    offeredCue=experience && watchingMio && active==="observe" && !hudHidden && !privateShot && !power.node.open && !album.active() &&
       scene.hasAttribute("data-3d") && !experience.active() ? world.observationCue(view) : undefined;
     sceneCue.hidden=!offeredCue || (offeredCue.kind==="focus"
       ? !scene.querySelector("#life-canvas[data-inventory][data-actor-inventory]")
@@ -318,7 +331,7 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
     const line=el("reply-preview").hidden?witnessed:undefined;
     const container=scene.hasAttribute("data-3d")?root:el("prose").parentElement!;
     if(episode.parentElement!==container||detail.node.parentElement!==container)container.append(episode,detail.node);
-    episode.hidden=!line||chatOpen&&conversation.pointing;
+    episode.hidden=!line||!el("watch-caption").hidden||chatOpen&&conversation.pointing;
     setText(caption,line?.line??"");
     eventAtHand=line?.point?{id:line.point,line:line.line}:undefined;
     ask.hidden=!eventAtHand||conversation.pointing||world.busy;
@@ -330,7 +343,7 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
     else if(illustration?.opportunityAt!==undefined)setText(still,"你留的机会 ↗");
     detail.show(conversation.paper??line?.paper);
     const run=view.town?.action;
-    const recent=response&&run&&run.segmentStart<=response.at&&response.at<=view.time;
+    const recent=watchingMio&&response&&run&&run.segmentStart<=response.at&&response.at<=view.time;
     observer?.update(view,!world.catchingUp&&!experience?.active()&&!album.active(),recent?(response.motion??true):false,line?.peer);
   }
   scene.addEventListener("shoujo-observation-performance",refresh);

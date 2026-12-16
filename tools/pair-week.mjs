@@ -4,10 +4,10 @@ import assert from "node:assert/strict";
 import { officialTown } from "../src/app/town-session.ts";
 import { bindMioSession } from "../src/app/mio-session.ts";
 import { providerCompletion,providerPayload,providerPresets } from "../src/adapters/provider-api.ts";
-import { ANSWER,ISSUE,records,scenes,stamp } from "../src/interaction/school-days.ts";
+import { ANSWER,ISSUE,START,edition,records,scenes,stamp } from "../src/interaction/school-days.ts";
 import { logbook } from "../src/interaction/school-director.ts";
 import { pairView,pairRunner } from "../src/adapters/pair-runner.ts";
-import { materials } from "../src/interaction/pair-life.ts";
+import { materials,opportunity } from "../src/interaction/pair-life.ts";
 import { interactionView } from "../src/interaction/state.ts";
 import { storyView } from "../src/story/runtime.ts";
 import { readManualSave,writeManualSave } from "../src/storage/schemas.ts";
@@ -16,17 +16,25 @@ import { playerRuntime } from "../src/player/runtime.ts";
 
 // One fresh game only. Previous receipts count toward the same project
 // budget. Reserve the wire ceiling before transport; never repeat a send.
+const full=["--observe","--observe-dry","--independent"].includes(process.argv[2]);
+const independent=process.argv[2]==="--independent";
 const fork=["--preview-lead","--lead"].includes(process.argv[2]);
 const consent=["--consent","--consent-dry"].includes(process.argv[2]);
 const director=consent||["--director","--director-dry"].includes(process.argv[2]);
 const circle=director||["--circle","--circle-dry"].includes(process.argv[2]);
-const live=process.argv[2]==="--consent"||process.argv[2]==="--director"||process.argv[2]==="--circle"||process.argv[2]==="--live"||process.argv[2]==="--lead",base=new URL("../dist/",import.meta.url);
-const output=new URL(consent?live?"pair-consent/":"pair-consent-dry/":director?live?"pair-director/":"pair-director-dry/":circle?live?"pair-circle/":"pair-circle-dry/":fork?live?"pair-week-lead/":"pair-week-preview/":live?"pair-week/":"pair-week-dry/",base);
+const live=independent||process.argv[2]==="--observe"||process.argv[2]==="--consent"||process.argv[2]==="--director"||process.argv[2]==="--circle"||process.argv[2]==="--live"||process.argv[2]==="--lead",base=new URL("../dist/",import.meta.url);
+const output=new URL(full?independent?"pair-independent/":live?"pair-observe/":"pair-observe-dry/":consent?live?"pair-consent/":"pair-consent-dry/":director?live?"pair-director/":"pair-director-dry/":circle?live?"pair-circle/":"pair-circle-dry/":fork?live?"pair-week-lead/":"pair-week-preview/":live?"pair-week/":"pair-week-dry/",base);
 mkdirSync(output,{recursive:true});
 const ledger=new URL("calls.json",output);
 const read=name=>JSON.parse(readFileSync(new URL(name,base),"utf8"));
 if(live&&existsSync(ledger))throw Error("Week ledger exists; do not resample");
 const calls=[],previous=live?[...read("pair-first/calls.json"),...read("pair-next-day/calls.json")]:[];
+if(full&&live){
+  for(const id of ["week","week-lead","circle","director","consent"])previous.push(...read("pair-"+id+"/calls.json"));
+  assert.equal(previous.length,214);
+  assert.equal(Math.round(previous.reduce((n,c)=>n+c.estimate,0)*1e7),58836824);
+  if(independent)previous.push(...read("pair-observe/calls.json"));
+}
 if((fork||circle)&&live){
   const week=read("pair-week/calls.json");
   assert.equal(week.at(-1).task,"contrast");
@@ -48,7 +56,7 @@ const write=(file,body)=>writeFileSync(new URL(file,output),typeof body==="strin
 let key,failure;
 if(live){
   delete process.env.OPENAI_API_KEY;
-  process.loadEnvFile(join(resolve(process.argv[3]??"."),".env.local"));
+  process.loadEnvFile(full?new URL("../.env.local",import.meta.url):join(resolve(process.argv[3]??"."),".env.local"));
   key=process.env.OPENAI_API_KEY;
   if(!key)throw Error("Missing project connection");
 }
@@ -57,7 +65,7 @@ const risk=()=>calls.reduce((n,c)=>n+(c.estimate??c.reserved),spent);
 const submit=async (r,compare=false)=>{
   const effort=compare||r.task==="story"?"medium":"low",config={...providerPresets.openai,effort};
   if(failure)throw Error("Stopped after failed request");
-  assert.ok(r.task==="express"||r.task==="daily"||director&&r.task==="story");
+  assert.ok(r.task==="express"||r.task==="daily"||(director||full)&&r.task==="story");
   if(consent){
     const step=records(e).at(-1);
     assert.ok(r.task==="express"&&r.data.pair?.schoolOffer&&step.notice);
@@ -66,7 +74,7 @@ const submit=async (r,compare=false)=>{
   if(r.task==="story"){
     assert.deepEqual(Object.keys(r.data),["director"]);
     assert.equal(r.history?.length??0,0);
-    assert.ok(!calls.some(c=>c.task==="story"));
+    assert.ok(!calls.some(c=>c.task==="story"&&(!full||c.at===stamp(e.nowMs))));
     assert.deepEqual(Object.keys(r.data.director).sort(),["day","options","previous","week"]);
     assert.ok(!/mind|agenda|private|pastThoughts|readings|currentSelf|提案边界|支线 01|危机|神谕/.test(r.prompt));
   }
@@ -74,12 +82,13 @@ const submit=async (r,compare=false)=>{
   const {body,url}=providerPayload(config,model,r.system,r.prompt,r.settings.maxOutput,r.history,format);
   assert.equal(url.href,"https://api.openai.com/v1/responses");
   assert.ok(body.store===false&&body.model===model&&body.reasoning.effort===effort);
+  if(independent)assert.deepEqual(body,read("pair-observe/request-1.json"));
   if(compare)assert.deepEqual(body,{...reference,reasoning:{effort}});
   const bytes=Buffer.byteLength(JSON.stringify(body))+1024;
   // Same conservative per-million ceiling as lived-stories-api; allow full
   // 12 h cache write rates and full output even if usage is never returned.
   const reserved=(bytes*20+body.max_output_tokens*40)/1e6;
-  if(risk()+reserved>Math.min(30,consent?spent+1.5:director?spent+2.5:circle?spent+4:0.741284+8)||calls.length>=(consent?2:director?36:circle?90:fork?1:230)){failure="budget";throw Error(failure);}
+  if(risk()+reserved>Math.min(30,full?spent+(independent?1:12):consent?spent+1.5:director?spent+2.5:circle?spent+4:0.741284+8)||calls.length>=(full?independent?1:256:consent?2:director?36:circle?90:fork?1:230)){failure="budget";throw Error(failure);}
   const step=r.data.pair&&!compare?records(e).at(-1):undefined;
   const c={task:compare?"contrast":r.data.pair?"pair":r.task,at:compare?baseline.at:stamp(e.nowMs),reserved,
     ...(step?{actor:step.actor,id:step.id,why:step.why}:{})};
@@ -113,7 +122,28 @@ const submit=async (r,compare=false)=>{
 };
 const town=officialTown();
 let e;
-if(consent)await followUp();
+if(independent){
+  // Same opening, one fresh external decision. Not a replacement for the first.
+  e=town.restore(readManualSave(readFileSync(new URL("pair-observe/0.save.json",base),"utf8")));
+  const opening=previous[214];
+  assert.equal(opening.task,"pair");
+  e.runBehavior(START,edition);
+  const next=()=>opportunity(pairView(e),town.config.life,town.options.schoolPair);
+  while(!next()&&stamp(e.nowMs)<opening.at)e.advanceVirtual(MINUTE);
+  const cue=next();
+  assert.equal(stamp(e.nowMs),opening.at);
+  assert.equal(cue.actor,opening.actor);
+  const {data,system}=materials(pairView(e),town.config.life,town.options,cue);
+  e.runBehavior(ISSUE,cue);
+  const answer=await submit({task:"express",data:{pair:data},prompt:JSON.stringify(data),system,
+    settings:{maxOutput:2048},signal:AbortSignal.timeout(60000)});
+  e.runBehavior(ANSWER,{id:cue.id,actor:cue.actor,timeline:interactionView(e).timeline,cursor:e.historySize,result:JSON.parse(answer.text)});
+  e.advanceVirtual(0);
+  e.setPaused(true);
+  write("fork.save.json",writeManualSave(e.snapshot()));
+  assert.ok(!failure&&calls.length===1);
+  console.log("Independent opening:",records(e).at(-1).thought?.choice);
+}else if(consent)await followUp();
 else if(fork)await compareLead();
 else await week();
 
@@ -127,9 +157,10 @@ async function week(){
     assert.deepEqual(records(e).map(x=>x.thought.mind),prior.map(x=>JSON.parse(x.raw).mind));
     assert.ok(e.paused&&!Object.values(interactionView(e).turns).some(t=>t.input));
   }else assert.ok(!records(e).length);
+  if(full)write("0.save.json",saved);
   const start=e.nowMs;
   const dry=async r=>{
-    if(director){
+    if(director||full){
       if(r.task==="story")return {text:JSON.stringify({candidate:r.data.director.options[0].id,reason:"合成检查"})};
       if(r.data.pair){
         const plan=r.data.pair.choices.find(x=>x.soloOnly);
@@ -160,13 +191,13 @@ async function week(){
     const pages=Object.values(state.pages).map(x=>({actor:x.actor,day:x.day,result:x.result}));
     const failed=Object.values(state.jobs).filter(x=>x.status==="failed").map(x=>[x.task,x.actor,x.created,x.error]);
     const facts=story.facts.filter(f=>f.chain?.startsWith("pair-"));
-    write("journey.json",{rows,view,pages,facts,failed,risk:risk(),...(director?{reviews:logbook(e,story)}:{})});
+    write("journey.json",{rows,view,pages,facts,failed,risk:risk(),...(director||full?{reviews:logbook(e,story)}:{})});
     console.log(day,stamp(e.nowMs),rows.length,view.length,pages.length,failed.length,risk().toFixed(6));
   }
   const points=director?[360,1140,1440]:circle?[840,1440,2880]:[1,2,3,4,5,6,7].map(d=>d*1440);
   for(const [i,minutes] of points.entries()){
     const session=bindMioSession(e,town);
-    session.ordinary({respond:live?r=>submit(r):dry},director);
+    session.ordinary({respond:live?r=>submit(r):dry},director||full);
     session.enablePairs();
     try{await session.advance(start+minutes*MINUTE-e.nowMs);}
     finally{session.close();}
@@ -175,7 +206,7 @@ async function week(){
   }
   // One already-documented decision with an unsolicited suggestion from
   // yesterday. Identical wire except effort. This never enters the simulation.
-  if(live&&!circle&&!failure){
+  if(live&&!circle&&!full&&!failure){
     assert.equal(baseline.at,"2026-12-08 12:00");
     assert.equal(baseline.effort,"low");
     await submit({task:"express",data:{pair:true},system:reference.input[0].content[0].text,

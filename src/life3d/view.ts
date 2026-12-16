@@ -126,7 +126,9 @@ export const mountLife:MountObserver=(page,heading,memory,setSceneAction)=>{
   }
   function frameChoice(){
     lensControls.hidden=privateShot;
-    framingTools.hidden=mode!=="auto";setText(hint,hints[mode]);
+    framingTools.hidden=mode!=="auto"||!!last?.station;
+    setText(hint,mode==="auto"&&last?.station?"镜头留在这里，不随人离开。":
+      mode==="auto"&&last?.town?.id!=="lead"?"跟随当前观察对象，地点变化时自动取景。":hints[mode]);
     const canMove=!privateShot && mode==="free";
     canvas.tabIndex=canMove?0:-1;canvas.toggleAttribute("data-free",canMove);
     if(canMove)canvas.setAttribute("aria-describedby","scene-camera-hint");else canvas.removeAttribute("aria-describedby");
@@ -134,16 +136,16 @@ export const mountLife:MountObserver=(page,heading,memory,setSceneAction)=>{
     if(!stage || !stage.playback.current)return;
     stage.observerCamera.setMode(mode);
     const shot=stage.playback.current;
-    by("[data-lens=hands]").hidden=!canInspect(shot.sequence);
+    by("[data-lens=hands]").hidden=last?.town?.id!=="lead"||!canInspect(shot.sequence);
     stage.lens.framing=shot.private || requestedLens==="hands" && !canInspect(shot.sequence) ? "life" : requestedLens;
-    const present=!!last?.town?.present.some(p=>companionAsset(p.id)) && !shot.private;
+    const present=!!last?.town?.present.some(p=>p.id==="lead"||companionAsset(p.id)) && !shot.private;
     castButton.hidden=!present;
     const action=last?.town?.action;
     const joint=action?.id==="compare-roles"&&action.partners.includes("rina")||
       action?.id==="shared-reading"&&action.partners.includes("shiori")||
       action?.id==="lunch-seat"&&action.partners.includes("chinatsu");
     const pair=focusPeer?[focusPeer]:joint?action.partners:false;
-    stage.castView=present && mode==="auto" && (groupView??pair);
+    stage.castView=present && mode==="auto" && (groupView??(last.station?true:pair));
     castButton.setAttribute("aria-pressed",String(!!stage.castView));
     for(const b of lensButtons)b.setAttribute("aria-pressed",String(!stage.castView && b.dataset.lens===stage.lens.framing));
   }
@@ -171,7 +173,7 @@ export const mountLife:MountObserver=(page,heading,memory,setSceneAction)=>{
     }
     try{
       const {time,rate,paused,weather}=last, town=last.town!;
-      const pending=stage.update({time,rate,paused,weather,town,shot,memory,...(focusPeer?{showingSheetTo:focusPeer}:{}),
+      const pending=stage.update({time,rate,paused,weather,town,shot,...(town.id==="lead"&&!last.station?{memory}:{}),...(focusPeer?{showingSheetTo:focusPeer}:{}),
         presentationHeld:(last as Observation & {presentationHeld?:boolean}).presentationHeld===true},replied);
       if(!stage.ready){
         canvas.removeAttribute("data-life-ready");
@@ -224,6 +226,11 @@ export const mountLife:MountObserver=(page,heading,memory,setSceneAction)=>{
   select(true);
   return {
     update(view,show,replied,peer){
+      if(last&&(last.town?.id!==view.town?.id||last.station!==view.station)){
+        canvas.removeAttribute("data-life-ready");
+        groupView=undefined;requestedLens="life";setSceneAction(undefined);
+      }
+      canvas.setAttribute("aria-label",view.station?view.place+"的现场":view.people[0].name+"的生活画面");
       last=view;active=show;modes.hidden=!show;focusPeer=peer;
       if(show)paint(replied);else{stop();setSceneAction(undefined);}
     },

@@ -78,6 +78,17 @@ function silhouette(id:string,seated:boolean,student:boolean) {
 export class Company {
   readonly group=new Group();
   private key="";
+  private subject:Group|undefined;
+  follow(proxy:Object3D,clip:string,posture?:string){
+    if(!this.subject)return;
+    this.subject.position.copy(proxy.position);this.subject.rotation.copy(proxy.rotation);
+    this.subject.visible=posture!=="lie"&&clip!=="sleep";
+    const focus=this.visibleCast.find(x=>x.actor.root.parent===this.subject);
+    if(!focus)return;
+    const action=posture==="sit"?"sit":clip;
+    focus.clip=focus.actor.clips.has(action)?action:"idle";
+    focus.actor.wear(clip==="jog");
+  }
   private actors:{head:Group;turn:number;partner:boolean}[]=[];
   private models=new Map<CastId,Promise<CastActor>>();
   private loaded=new Map<CastId,CastActor>();
@@ -88,7 +99,7 @@ export class Company {
   constructor(paint:(root:Object3D)=>void){this.paint=paint;}
   get castAssets(){return this.visibleCast.map(v=>v.actor.id);}
   castRoots(partners?:readonly string[]){
-    return this.visibleCast.filter(v=>!partners||partners.some(id=>companionAsset(id)===v.actor.id)).map(v=>v.actor.root);
+    return this.visibleCast.filter(v=>v.actor.root.parent!==this.subject&&(!partners||partners.some(id=>companionAsset(id)===v.actor.id))).map(v=>v.actor.root);
   }
   private model(id:CastId){
     let pending=this.models.get(id);
@@ -106,7 +117,7 @@ export class Company {
   }
   private clear(){
     for(const {actor} of this.visibleCast){actor.root.removeFromParent();actor.dynamics.clear();}
-    this.visibleCast=[];
+    this.visibleCast=[];this.subject=undefined;
     release(this.group);this.group.clear();this.actors=[];
   }
   reset(){this.key="";this.clear();this.gaze=0;}
@@ -118,25 +129,28 @@ export class Company {
   update(town:TownMoment, place:Location, anchor:Anchor, clips:Clips,showingSheetTo?:string){
     const partners=town.action?.partners??[];
     const comparing=town.action?.id==="compare-roles";
-    const key=JSON.stringify([town.location,anchor.position,partners,town.present,comparing,showingSheetTo]);
+    const key=JSON.stringify([town.id,town.location,anchor.position,partners,town.present,comparing,showingSheetTo]);
     if(key===this.key)return;
     this.key=key;
     this.clear();this.gaze=0;
     let seat=0,standing=0;
     const seats=partners.length&&anchor.peer?
       place.peerSeats?.filter(s=>s.position.join()!==anchor.peer!.join()):place.peerSeats;
-    for(const p of town.present) {
+    const people=companionAsset(town.id)?[{id:town.id,action:town.action?.id??null},...town.present]:town.present;
+    for(const p of people) {
+      const selected=p.id===town.id;
       const student=p.action!==null || p.id==="classmates";
       const partner=partners.includes(p.id);
       const seatAction=p.action && clips[bindings[p.action]?.sequence[0]??""]?.posture==="sit";
       const peer=p.id===partners[0] && anchor.peer;
       const seatedPeer=peer && anchor.peerYaw!==undefined && anchor!==place.anchors.counter;
-      const deskSeat=student && (seatAction || p.id==="classmates") && !peer && seats?.[seat++];
-      const seated=!!seatedPeer || !!deskSeat;
-      const pos=peer || (deskSeat && deskSeat.position) || (!student && place.attendant) || place.peers?.[standing++];
+      const deskSeat=!selected && student && (seatAction || p.id==="classmates") && !peer && seats?.[seat++];
+      const seated=selected?!!seatAction:!!seatedPeer||!!deskSeat;
+      const pos=selected?anchor.position:peer || (deskSeat && deskSeat.position) || (!student && place.attendant) || place.peers?.[standing++];
       if(!pos)continue; // No physically safe spot in this framing. Still in the roster.
       const toMio=Math.atan2(anchor.position[0]-pos[0],anchor.position[2]-pos[2]);
       const root=new Group();
+      if(selected)this.subject=root;
       const placeholder=silhouette(p.id,seated,student);
       root.add(placeholder.root);
       const head=placeholder.head;
@@ -152,7 +166,7 @@ export class Company {
       this.actors.push({head,turn,partner});
       if(partner||sharing)this.gaze=angle(toMio+Math.PI-anchor.yaw);
       this.group.add(root);
-      const id=companionAsset(p.id);
+      const id=p.id==="lead"?"mio":companionAsset(p.id);
       if(id){
         const clip=seated ? "sit" : p.action==="walk" ? "walk" :
           partner && p.action && /talk|discuss/.test(p.action) ? "talk" : "idle";
@@ -170,7 +184,7 @@ export class Company {
     }
   }
   tick(seconds:number,delta:number,physics:boolean){
-    this.visibleCast.forEach(({actor,clip,turn})=>actor.pose(clip,seconds,delta,physics,.008,false,turn));
+    this.visibleCast.forEach(({actor,clip,turn})=>actor.pose(actor.clips.has(clip)?clip:"idle",seconds,delta,physics,.008,false,turn));
     this.actors.forEach(({head,turn,partner},i)=>{
       head.rotation.y=turn+.065*Math.sin(.67*seconds+i*7.5);
       head.rotation.x=(partner?.09:.04)*Math.sin((partner?3.15:.85)*seconds+i);
