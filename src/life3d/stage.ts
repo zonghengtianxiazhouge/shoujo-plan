@@ -122,6 +122,7 @@ export class LifeStage {
   private reactionKey:string|null=null;
   private pendingGesture:Exclude<VisualReply,boolean>|undefined;
   private high=true;
+  private enhanced=false;
   private shape="";
   private loading:Promise<void>|undefined;
   private next=0;
@@ -141,20 +142,24 @@ export class LifeStage {
     if(this.meter)canvas.dataset.actorInventory=JSON.stringify(inventory(mio.root));
   }
 
-  quality(high:boolean){
-    const changed=this.high!==high;
-    this.high=high;this.shape="";
+  quality(high:boolean,enhanced=false){
+    const active=high&&enhanced,changed=this.enhanced!==active;
+    this.high=high;this.enhanced=active;this.shape="";
     if(changed){
       this.waitingStreet?.dispose();this.waitingStreet=undefined;
-      if(this.model&&this.activeFile===this.wanted)this.mountLighting(this.activeFile,this.model);
+      if(active&&this.model&&this.activeFile===this.wanted)this.mountLighting(this.activeFile,this.model);
       else this.dropLighting();
+      if(!active){
+        this.shopRain?.release();this.shopRain=undefined;
+        this.roadWorld.dispose();
+      }
     }
     if(!high){this.finish?.release();this.finish=undefined;}
     this.renderer.shadowMap.enabled=high;
     this.cache.trim(high?3:1);
   }
   reset(){
-    this.roadWorld.setClockLoaded();
+    if(this.enhanced)this.roadWorld.setClockLoaded();
     this.playback.reset();this.mio.reset();this.company.reset();this.castView=false;this.observerCamera.reset();
     this.pendingGesture=undefined;this.reactionKey=null;
     this.cut=true;this.seconds=0;this.arrivedFrame=false;
@@ -177,12 +182,12 @@ export class LifeStage {
     this.streetStart?.dispose();this.streetStart=undefined;
   }
   private preheat(file:string){
-    return this.high&&file==="places/street.glb"
+    return this.enhanced&&file==="places/street.glb"
       ?warmStreet(this.renderer.extensions.has("EXT_color_buffer_float")):undefined;
   }
   private mountLighting(file:string,model:Object3D,early?:ReturnType<typeof warmStreet>){
     this.dropLighting();
-    if(!this.high){early?.dispose();return;} // Low never waits on lighting.
+    if(!this.enhanced){early?.dispose();return;} // Both original presets skip the augmentation.
     let modules=relightModules;
     const opening=early??this.preheat(file);
     if(opening){
@@ -233,7 +238,7 @@ export class LifeStage {
       this.model?.removeFromParent();
       this.model=model;this.scene.add(model);this.barriers.bind(model,place.indoors);
       this.removeMirrors();
-      this.mountLighting(file,model,this.waitingStreet);
+      if(this.enhanced)this.mountLighting(file,model,this.waitingStreet);
       this.waitingStreet=undefined;
       if(shot.place==="rina-home"){
         const mirror=this.mirror=new Reflector(new PlaneGeometry(.645,.893),
@@ -413,17 +418,17 @@ export class LifeStage {
       this.lights.tailoring.pose(this.mio,table,paper,shot.place==="room" && shot.anchor==="desk");
     }
     this.lights.pressure.update(this.mio,this.physics&&!shot.private?shot.anchor:"",delta,snap);
-    this.lights.tick(this.seconds,actor.position,this.high);this.company.tick(this.seconds,delta,this.physics && !reduced);
-    const light=this.relight||this.meter?this.lights.projection(v.time,this.high?"high":"low"):undefined;
+    this.lights.tick(this.seconds,actor.position,this.enhanced&&!!this.relight);this.company.tick(this.seconds,delta,this.physics && !reduced);
+    const light=this.relight?this.lights.projection(v.time,"high"):undefined;
     const relightFrame=light?{...light,placeId:shot.place,anchorId:shot.anchor,privateView:!!(shot.private||v.shot.private)}:undefined;
     if(relightFrame)this.relight?.update(relightFrame);
-    this.roadWorld.update(this.relight?.road,this.activeFile,v.time,v.weather==="rain");
+    if(this.enhanced)this.roadWorld.update(this.relight?.road,this.activeFile,v.time,v.weather==="rain");
     this.renderer.info.reset();
     const hdr=this.high&&this.renderer.extensions.has("EXT_color_buffer_float");
     this.river?.update(hdr,this.seconds,v.weather==="rain");
     if(this.mirror)this.mirror.visible=hdr && shot.anchor==="vanity";
     const shop=this.streetStart?.cafe;
-    const localRain=!!(hdr&&shop&&!shot.private&&cam.x>=17.2&&cam.x<=50.5&&cam.z>=-4.76&&cam.z<=20.);
+    const localRain=!!(this.enhanced&&hdr&&shop&&!shot.private&&cam.x>=17.2&&cam.x<=50.5&&cam.z>=-4.76&&cam.z<=20.);
     const stockRain=this.lights.rainVisible;
     if(localRain)this.shopRain??=new ShopRain(this.scene);
     this.shopRain?.step({time:v.time,seconds:this.seconds,raining:v.weather==="rain",
@@ -453,6 +458,7 @@ export class LifeStage {
         ...(arrival?{arrival:{phase:arrival.phase,target:arrival.target,metres:arrival.metres,length:arrival.length}}:{}),
         ...(shot.private&&shot.place==="room"?{doorOutside}:{}),
         drawCalls:render.calls,triangles:render.triangles,textures:memory.textures,geometries:memory.geometries,
+        renderQuality:this.enhanced?"enhanced":this.high?"high":"low",
         relight:this.relight?.diagnostics(),relightFrame,
         roadStudy:this.roadWorld.diagnostics(this.relight?.road),
         rainShop:this.shopRain?{active:localRain,air:this.shopRain.uniforms.rinAir.value,

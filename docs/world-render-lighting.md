@@ -2,18 +2,29 @@
 
 This change only updates the 3D renderer. The main game's places, meshes,
 characters, cameras, save format, timing, and weather decisions are unchanged.
-Three.js high quality adds mesh-local light probes/static material transfer,
-the captured street facade/rain catchment atlas, and an independently readable
-road shader. Low quality keeps the original materials and does not do any of
-this work.
+In the 3D observation view, **高清** remains the original default; **流畅**
+also retains its original rendering behavior. To opt in, open **镜头与画面 → 画质**
+and choose **增强光影**. It uses the same drawing-buffer resolution, antialiasing
+and platform-specific HDR capability checks as 高清, but does more rendering
+work. It adds local light probes/static material transfer, a captured street
+facade/rain catchment atlas, a shared asphalt shader, and the local shop rain.
+
+The selection is a view setting for the current open game, not a save field or
+a persistent preference. A fresh opening starts on 高清, including when
+opening an old save. Importing a save into an already open game does not
+change the selection. Switching to 高清 or 流畅 stops the enhancement on
+the next drawn frame; neither original preset preloads enhancement textures.
 
 ## Ownership
 
 - `RelightHost` mounts the verified local-light modules per physical place.
   It clones active materials and restores the original ones on release, never
-  changing cached geometry. The street's decode is guarded by the first frame
-  budget and can fall back to original lighting. Existing river and house
-  reflectors have not been replaced.
+  changing cached geometry. A preheat starts only when enhancement is
+  selected. On leaving 增强光影, pending preheats are invalidated, the original
+  materials are restored, and the extra textures and shop-rain effect are
+  released. The street's decode is guarded by the first-frame budget and can
+  fall back to original lighting. Existing river and house reflectors have
+  not been replaced.
 - `CafeReal` adds the original street building's diffuse light transfer,
   close-range texture and glass response, without a new render pass. A narrow
   existing shop facade and porch receive the warmer light. Newly generated
@@ -32,11 +43,15 @@ this work.
   original shader and appears in the diagnostic marker. Adding a scene means
   identifying the actual asphalt receiver by mesh, dimensions, normals and
   original vertex colour, not merely by the name of its merged material.
-- `RoadWeather` keeps transient wetness per physical file, including logical
-  street/commerce transitions. Wetness interpolates from world time. A very
-  distant imported save with different weather is seeded by the loaded
-  weather, not by a previous playthrough's unknown history. For covered
-  views neither the simulator nor scene files are modified.
+- `RoadWeather` keeps transient wetness per physical file while enhancement
+  is active, including across logical street/commerce transitions. Wetness
+  interpolates from world time. No wetness history is written to the save.
+  Rewinding, leaving the enhanced preset, or reopening the game discards
+  its transient state. While the preset stays enabled, reimporting the same
+  instant and weather does not restart wetness; a far-ahead imported save
+  with different weather is seeded from that save's weather, not from a
+  previous playthrough's unknown history. Neither the simulator nor scene
+  files are modified.
 
 ## Scope
 
@@ -49,10 +64,13 @@ this work.
 | No road receiver | classroom, library, canteen, and rooftop |
 | Not counted as independent public routes | a district directory node and separately authored inspection-only homes |
 
-See the first real frame's `roadStudy` with the existing `?meter` developer
-option. A shader registration alone is not proof a road is visible through one
-particular camera: indoor floor and curtain can hide it. No film is added to
-pools, sport surfaces, or indoor floors merely to increase a target count.
+Use the existing `?meter` developer option to inspect the first drawn frame:
+`renderQuality` distinguishes `high`, `low` and `enhanced`; `roadStudy` and
+`rainShop` report the active enhanced receivers and the local rain where
+applicable. A shader registration alone is not proof a road is visible from
+one particular camera: indoor floors or curtains can hide it. No film is
+added to pools, sport surfaces, or indoor floors merely to increase a target
+count.
 
 ## Checks
 
@@ -62,12 +80,17 @@ pools, sport surfaces, or indoor floors merely to increase a target count.
 - `npm run typecheck`, `npm run pack:3d` from normal source with byte-verified
   canonical LFS assets. Only generated original shader texture data (not
   combined release HTML, UI recordings or saves) belongs in this diff.
-- In the packaged real game, compare matched clear/rain cases, an actual
-  doorway transition, and the strict active WebGL draws in high/low/high.
-  The no-asphalt comparison can turn the registry into an empty one in a
-  throwaway checkout without modifying this production source. This isolates
-  the road effect from the new baseline environment lighting. Inspect actual
-  outdoor pixels from the balcony/market window compared with the unchanged
+- In the packaged real game, verify that the two original presets match the
+  original game at the same view, and that the new preset matches the full
+  enhancement at the same view. Compare matched clear/rain cases and an
+  actual doorway transition. Exercise 高清 → 增强光影 → 高清 → 流畅 →
+  增强光影, and inspect the first drawn frame after switching back. The
+  road sampler should be active on visible eligible road draws in 增强光影,
+  and inactive in both original presets. Compare drawing-buffer size and
+  antialiasing between 高清 and 增强光影.
+- To isolate the material change within the enhanced preset, disable the
+  road registry only in a throwaway comparison build. Inspect actual
+  outdoor pixels through the balcony/market window versus the unchanged
   local floor; default indoor views need not show the street.
 - A software timing is an activity and work estimate, not a hardware FPS
   promise. Do not enable the omitted full scenic reflection to produce a

@@ -28,6 +28,26 @@ const write=(slot:Slot,material:MeshToonMaterial)=>{
   }else slot.mesh.material=material;
 };
 const valid=(b:RelightBounds)=>b.length===6&&b.every(Number.isFinite)&&b[0]<=b[3]&&b[1]<=b[4]&&b[2]<=b[5];
+// The wide street's hot registered receiver shares its geometry with many
+// generic materials. Specialize its high-quality clone only. Original base
+// programs still warm and share across houses, windows, and low mode.
+function specializeStreetSurface(material:MeshToonMaterial){
+  const compile=material.onBeforeCompile, key=material.customProgramCacheKey();
+  material.customProgramCacheKey=()=>key+":fixed-street-surface:"+material.name;
+  material.onBeforeCompile=function(shader,renderer){
+    compile.call(this,shader,renderer);
+    const kind=shader.uniforms.surface?.value;
+    const uniform="uniform int surface;";
+    if(!Number.isInteger(kind)||kind<-1||kind>18||!shader.vertexShader.includes(uniform)||!shader.fragmentShader.includes(uniform))return;
+    const specialize=(src:string)=>src.replace(uniform,`const int surface=${kind};`)
+      // Dead wood branches are still parsed by GLSL compilers.
+      .replace(/\[\s*surface\s*\]/g,"[clamp(surface,0,2)]");
+    shader.vertexShader=specialize(shader.vertexShader);
+    shader.fragmentShader=specialize(shader.fragmentShader);
+    delete shader.uniforms.surface;
+  };
+}
+
 
 /** Owned by active physical place, not the global renderer, its cache, or the world simulator. */
 export class RelightHost {
@@ -105,6 +125,7 @@ export class RelightHost {
               draft.dispose();draft=scoped;
             }
             if(this.road)roadWorld.apply(this.road,draft,slot,sky);
+            if(sceneId==="street.glb")specializeStreetSurface(draft);
             write(slot,draft);
             provisional?.material.dispose();
             this.overlays.set(key,{slot,owner:module.id,material:draft,direct});

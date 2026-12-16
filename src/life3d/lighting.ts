@@ -196,14 +196,15 @@ export class LightRig {
       this.lamps[0]!.intensity=6.8;
     }
   }
-  tick(seconds:number, point:Vector3, allowStreetBlend=true){
+  tick(seconds:number, point:Vector3, allowStreetBlend=false){
     if(this.streetlights?.length){
+      const blend=allowStreetBlend&&this.blendStreet;
       let first:Vec3|undefined,second:Vec3|undefined,d1=Infinity,d2=Infinity,d3=Infinity;
       for(const p of this.streetlights){
         const d=(point.x-p[0])**2+(point.z-p[2])**2;
-        if(d<d1){second=first;d3=d2;d2=d1;first=p;d1=d;}
-        else if(d<d2){second=p;d3=d2;d2=d;}
-        else if(d<d3)d3=d;
+        if(d<d1){second=first;if(blend)d3=d2;d2=d1;first=p;d1=d;}
+        else if(d<d2){second=p;if(blend)d3=d2;d2=d;}
+        else if(blend&&d<d3)d3=d;
       }
       [first,second].forEach((p,i)=>{
         if(!p)return;
@@ -216,7 +217,7 @@ export class LightRig {
         // On the street's two-light budget, no secondary emitter may silently
         // jump from a tall pole to a wall fixture at nonzero contribution.
         // Only this physical GLB also has the persistent authored ground bake.
-        if(allowStreetBlend&&this.blendStreet&&Number.isFinite(d3)){
+        if(blend&&Number.isFinite(d3)){
           const q=Math.min(1,Math.max(0,(Math.sqrt(d3)-Math.sqrt(i?d2:d1))/.72));
           lamp.intensity*=q*q*(3-2*q);
         }
