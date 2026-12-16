@@ -48,12 +48,23 @@ export async function history(page) {
   await openComposer(page);await page.locator("#conversation-history").click();
   await page.locator("#conversation-log[open]").waitFor();
 }
+export async function openMenu(page) {
+  if(await page.locator("#folio-menu[open]").count())return;
+  const back=page.locator("dialog[open] .back-menu");
+  if(await back.count())await back.click();
+  else await page.locator("#folio-toggle").click();
+  await page.locator("#folio-menu[open]").waitFor();
+}
 export async function go(page, name) {
   if(await page.locator("#conversation-log[open]").count())await page.locator("#conversation-close").click();
-  if (await page.locator("#player").getAttribute("data-page") === name) return;
-  const button = page.locator('nav button[data-page="' + name + '"]');
-  if(name==="archive"&&!await button.isVisible())await go(page,"diary");
-  await button.click();
+  if (name==="observe") {
+    if(await page.locator("#folio-menu[open]").count())await page.locator("#folio-close").click();
+    if(await page.locator("#panel[open]").count())await page.locator("#dismiss").click();
+    if(await page.locator("#scene-sheet[open]").count())await page.locator('[data-page="observe"]').click();
+  } else if (await page.locator("#player").getAttribute("data-page") !== name) {
+    await openMenu(page);
+    await page.locator('nav button[data-page="' + name + '"]').click();
+  }
   await page.locator("#page-" + name + ":not([inert])").waitFor();
 }
 
@@ -86,8 +97,8 @@ export async function loadFile(page, source, expectedNotice = "读档成功") {
 }
 
 export async function openPower(page) {
-  const desktop = page.locator("#power");
-  await (await desktop.isVisible() ? desktop : page.locator(".mobile-power")).click();
+  await openMenu(page);
+  await page.locator("#power").click();
   await page.locator("dialog#panel[open]").waitFor();
 }
 
@@ -167,7 +178,7 @@ async function checkSizes(page) {
     await assertLayout(page, size + " / power");
     await page.keyboard.press("Escape");
     assert.ok(!await page.locator("#panel").isVisible());
-    const power = width === 390 ? ".mobile-power" : "#power";
+    const power = "#folio-toggle";
     assert.ok(await page.locator(power).evaluate(el => el === document.activeElement));
   }
 }
@@ -220,6 +231,7 @@ async function checkNavigation(page) {
   await go(page, "town");
   assert.equal(await map.getAttribute("viewBox"), zoomed);
 
+  await openMenu(page);
   const diary = page.locator('nav button[data-page="diary"]');
   await diary.focus();
   await page.keyboard.press("Enter");
@@ -232,11 +244,14 @@ async function checkNavigation(page) {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.keyboard.press("Escape");
   assert.equal(await page.locator("#scene-sheet").isVisible(),false);
+  await openMenu(page);
   await page.locator('nav button[data-page="diary"]').focus();
   await page.keyboard.press("Enter");
   assert.equal(await page.locator("#scene-sheet").isVisible(),true);
   await page.keyboard.press("Escape");
-  assert.equal(await page.evaluate(() => document.activeElement.dataset.page), "diary");
+  assert.equal(await page.evaluate(() => document.activeElement.id), "folio-toggle");
+  await openMenu(page);
+  assert.equal(await page.evaluate(() => document.activeElement.dataset.leaf), "diary");
   await settings(page, "general");
   await page.locator("[data-settings-category=general]").focus();
   await page.keyboard.press("ArrowRight");

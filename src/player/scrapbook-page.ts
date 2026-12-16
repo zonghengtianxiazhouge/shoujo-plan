@@ -1,11 +1,10 @@
 import type { PlayerRuntime } from "./runtime.ts";
 import { appointments, bookmark, promises, type Clipping, type Leaf } from "./scrapbook.ts";
-import { conversationSticker, playLabel, print } from "./album.ts";
+import { conversationSticker, playLabel, print, readingPrint } from "./album.ts";
 import { dateLabel, dayLabel, element, pageSection, timeLabel } from "./reading-elements.ts";
 import { paperDetail } from "./episode-paper.ts";
 import { icon } from "./icons.ts";
-import { TOWN_TERRAIN_SVG, TOWN_ROADS_SVG, TOWN_BUILDINGS_SVG } from "./town-map-art.ts";
-import { TOWN_SITES } from "./town-map-layout.ts";
+import { postcard, stampDate } from "./folio-elements.ts";
 
 type Ask=(point:{id:string;line:string})=>void;
 type View="subject"|"day";
@@ -28,20 +27,6 @@ function featured(l:Leaf){
   // still deserves the cover ahead of a quiet errand on that same day.
   return l.items.find(i=>i.heard)??pick(i=>!!i.art)??pick(i=>!!i.note?.myLine)??pick(i=>!!i.paper&&typeof i.paper==="string")??pick(i=>!!i.gift||i.opportunityAt!==undefined)
     ??pick(i=>!i.quiet&&!!(i.line||i.revisit))??pick(i=>!!i.line)??l.items.at(-1)!;
-}
-
-// A small clipping of the real atlas at the recorded location, never a
-// screenshot of the current scene passed off as a picture of the past.
-function postcard(){
-  const image=element("img","scrap-map");image.alt="";image.draggable=false;
-  let map:string|undefined;
-  return (site?:string)=>{
-    map??=encodeURIComponent(TOWN_TERRAIN_SVG+TOWN_ROADS_SVG+TOWN_BUILDINGS_SVG);
-    const pos=site&&TOWN_SITES[site]?.point;
-    const box=pos?[Math.max(0,Math.min(1240,pos.x-180)),Math.max(0,Math.min(700,pos.y-135)),360,200]:[0,0,1600,900];
-    image.src='data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="'+box.join(" ")+'">'+map+'</svg>';
-    return image;
-  };
 }
 
 export function createScrapbook(world:PlayerRuntime,play:(item:Clipping)=>void,ask:Ask,hasDraft:()=>boolean){
@@ -68,16 +53,19 @@ export function createScrapbook(world:PlayerRuntime,play:(item:Clipping)=>void,a
   pocket.append(head,gifts);
   marks.append(cap,calendar,choices);index.append(subject,day,openMarks,openGifts);
   picker.append(group);
-  left.append(index,picker,visual,list,quick);
+  const dayStamp=element("div","scrap-dateline"),numerals=element("strong","folio-date"),caption=element("p","scrap-caption");
+  dayStamp.append(numerals,index);
+  left.append(dayStamp,picker,visual,caption,list,quick);
   const binding=element("div","scrap-binding");
   binding.setAttribute("aria-hidden","true");
-  for(let i=0;i<5;i++)binding.append(element("i"));
-  const right=element("section","scrap-page"),heading=element("header"),title=element("h2"),stamp=element("span");
+  for(let i=0;i<10;i++)binding.append(element("i"));
+  const right=element("section","scrap-page"),heading=element("header"),title=element("h2"),stamp=element("span","scrap-moment");
   const body=element("div","scrap-writing"),footer=element("footer");
-  const prev=button("‹　上一页",()=>choose(sequence[position-1])),next=button("下一页　›",()=>choose(sequence[position+1]));
+  const prev=button("上一篇",()=>choose(sequence[position-1])),next=button("下一篇",()=>choose(sequence[position+1]));
   const count=element("span");
   count.setAttribute("aria-live","polite");
-  heading.append(title,stamp);footer.append(prev,count,next);right.append(heading,body,footer);
+  footer.className="folio-pager";
+  heading.append(title,stamp);footer.append(prev,next,count);right.append(heading,body);
   spread.append(left,binding,right);node.append(spread,marks,pocket);
   const blank=element("section","scrap-blank");
   blank.innerHTML=icon("memory");
@@ -251,12 +239,14 @@ export function createScrapbook(world:PlayerRuntime,play:(item:Clipping)=>void,a
     if(leaf)choose(leaf,id);
   }
 
-  function photo(l:Leaf,item:Clipping){
+  function photo(item:Clipping){
     if(item.revisit){
       visual.replaceChildren(conversationSticker(item.revisit));
       return;
     }
-    const label=element("span","scrap-place",compact(l.day)+"　"+(item.place??"小镇"));
+    const label=element("span","scrap-place");
+    label.innerHTML=icon("place");
+    label.append(element("span","",item.place??"小镇"),element("time","",timeLabel(item.at)));
     if(item.art){
       const open=button("",()=>play(item),"scrap-photo");
       const art=print(item.art);
@@ -270,7 +260,9 @@ export function createScrapbook(world:PlayerRuntime,play:(item:Clipping)=>void,a
       open.append(art,label);visual.replaceChildren(open);
     }else{
       const frame=element("div","scrap-photo");
-      frame.append(map(item.site),label);visual.replaceChildren(frame);
+      const still=readingPrint(item);
+      still?.addEventListener("error",()=>still.replaceWith(map(item.site)),{capture:true,once:true});
+      frame.append(still??map(item.site),label);visual.replaceChildren(frame);
     }
   }
   function detail(item:Clipping,single:boolean,cover:Clipping){
@@ -388,17 +380,32 @@ export function createScrapbook(world:PlayerRuntime,play:(item:Clipping)=>void,a
     list.replaceChildren(...sequence.map(l=>{
       const feature=headline(l),line=button("",()=>choose(l));
       const head=byDay?timeLabel(l.items[0]!.at):date(l);
-      line.append(element("time","",head),element("span","",byDay?l.subject:feature.title));
+      const text=byDay?l.subject:feature.title;
+      line.title=head+"　"+text;
+      line.append(element("time","",head),element("span","",text));
       if(l===leaf)line.setAttribute("aria-current","true");
       return line;
     }));
-    title.textContent=byDay?leaf.subject:dateLabel(leaf.day);
+    stampDate(numerals,leaf.day,true);
+    title.textContent=byDay?leaf.subject:focus.title;
     const single=leaf.items.length===1;
-    stamp.textContent=weekday(leaf.day)+(single?"　·　"+span(leaf.items[0]!):"");
+    // Move a short caption to the facing page only when the original
+    // record still has a paper or keepsake to show on its own.
+    const facing=single&&!!(focus.paper||focus.note||focus.purchase||focus.gift)&&!!focus.line&&focus.line.length<=32;
+    spread.classList.toggle("has-caption",facing);
+    spread.classList.toggle("single-entry",single);
+    list.hidden=quick.hidden=sequence.length===1;
+    const sentence=facing?focus.line!:"";
+    const stop=sentence.lastIndexOf("，")+1;
+    caption.textContent=sentence.slice(0,stop);
+    caption.append(element("span","",sentence.slice(stop)));
+    caption.hidden=!facing;
+    stamp.dataset.day=dateLabel(leaf.day);
+    stamp.textContent=single?span(focus):weekday(leaf.day);
     count.textContent=(position+1)+"　/　"+sequence.length;
     prev.disabled=position===0;next.disabled=position===sequence.length-1;
     const id=JSON.stringify([leaf,world.ended,hasDraft(),target]);
-    if(signature!==id||jump)photo(leaf,focus);
+    if(signature!==id||jump)photo(focus);
     // The picture takes a different amount of space than a sticker.
     // Measure the date index only after its cover has been installed.
     list.scrollTop=offset;
@@ -423,7 +430,11 @@ export function createScrapbook(world:PlayerRuntime,play:(item:Clipping)=>void,a
       }
     };
     related(leaf.before,"翻回");related(leaf.after,"后来");
-    if(links.childElementCount)body.append(links);
+    if(links.childElementCount){
+      const foot=single&&body.querySelector(".scrap-entry-foot");
+      if(foot)foot.before(links);
+      else body.append(links);
+    }
     // A result can share its date with a long appointment slip. Land on
     // the actual result; preserve the reader's place on subsequent ticks.
     body.style.removeProperty("--turn-space");
@@ -455,7 +466,7 @@ export function createScrapbook(world:PlayerRuntime,play:(item:Clipping)=>void,a
     const next=world.scrapbook();
     if(next!==book){
       book=next;
-      blank.hidden=!!book.length;spread.hidden=!book.length;
+      blank.hidden=!!book.length;spread.hidden=footer.hidden=!book.length;
       indexBook();indexMarks();indexGifts();draw();
     }else if(current&&signature!==JSON.stringify([current,world.ended,hasDraft(),target]))draw();
     for(const b of body.querySelectorAll<HTMLButtonElement>(".scrap-ask"))b.disabled=world.busy||world.catchingUp;
@@ -473,5 +484,5 @@ export function createScrapbook(world:PlayerRuntime,play:(item:Clipping)=>void,a
     for(const el of [calendar,choices,gifts,list,visual,quick,group,title,stamp,count,body])el.replaceChildren();
     spread.hidden=blank.hidden=true;
   }
-  return {node,refresh,reset,showGifts,openEntry};
+  return {node,pager:footer,refresh,reset,showGifts,openEntry};
 }

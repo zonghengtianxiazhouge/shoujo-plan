@@ -17,6 +17,18 @@ function picture(key:keyof typeof albumMedia){
   return img;
 }
 
+// A still from the afternoon reading scene. It illustrates a matching
+// published clue, not a replay or a photograph taken in the current room.
+export function readingPrint(item:Clipping){
+  const hour=new Date(item.at).getUTCHours();
+  if(item.paper!=="clue"||item.site!=="classroom"||hour<12||hour>=17)return;
+  const frame=element("span","album-print");
+  const photo=picture("classroomClue");
+  photo.alt="午后的教室里，澪在窗边读书";
+  frame.append(photo);
+  return frame;
+}
+
 export const playLabel=(art:Illustration)=>prints[art].button;
 // A printed index sticker, never a depiction of where the reply took place.
 export function conversationSticker(first:NonNullable<Clipping["revisit"]>){

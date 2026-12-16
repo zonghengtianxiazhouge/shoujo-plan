@@ -1,11 +1,5 @@
 /* The index follows the reader's place. The clippings on the other side
    belong to one date in one subject, whichever way the book was opened. */
-@media(min-width:571px){
-  #record-switch [data-page=diary] span:not(.unread-dot)::before {content:"澪的"}
-  #record-switch [data-page=scrapbook] span::before {content:"我的"}
-  #record-switch [data-page=archive] span::before {content:"生活"}
-}
-.scene-first[data-page=scrapbook] .scene-sheet {width:min(1310px,95vw);height:min(940px,96dvh)}
 .scene-first #page-scrapbook {
   --ink:#513744;--soft:#895748;--berry:#9e3650;--rule:#c295714c;--page:#fff7e7;
   --pad:clamp(28px,3.55vw,60px);
@@ -39,14 +33,9 @@
   display:flex;flex-direction:column;justify-content:space-between
 }
 .scrap-binding i {
-  position:relative;width:clamp(30px,3.8vw,49px);height:10px;border-radius:45%;
-  background:linear-gradient(#7e502a,#fff4c4 29%,#d3ae74 51%,#845433 72%,#4b2826);
-  box-shadow:0 5px 7px #52211845
+  width:clamp(35px,5.75vw,111px);aspect-ratio:109/42;flex:0 1 auto;
+  background:url(spiral.svg) center/contain no-repeat;filter:drop-shadow(1px 3px 2px #382a3d42)
 }
-.scrap-binding i::before,.scrap-binding i::after {
-  content:"";position:absolute;z-index:-1;width:10px;height:15px;top:-2px;left:-1px;border-radius:50%;background:#602f29
-}
-.scrap-binding i::after {left:auto;right:-1px}
 .scrap-page::before {
   content:"";position:absolute;z-index:1;top:-5px;right:8%;width:30px;height:clamp(45px,7.3vh,70px);
   background:linear-gradient(90deg,#903448 4%,#ede5c5 5%,#a84d60 7% 90%,#fff4cf 92%,#933a49 95%);
@@ -193,24 +182,22 @@
   overflow:auto;overscroll-behavior:contain;position:relative;min-height:0;flex:1;
   scrollbar-width:thin;scrollbar-color:var(--rule) transparent
 }
-.scrap-timeline {margin-inline:-.3em;padding-inline:.3em}
+.scrap-timeline {
+  margin:.38em -.25em 0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
+  align-content:start;scroll-snap-type:y proximity
+}
 #page-scrapbook .scrap-timeline button {
-  display:flex;gap:1em;align-items:center;position:relative;width:100%;padding:.64em .22em .64em 1.63em;
-  text-align:left;min-height:46px;line-height:1.58
+  display:flex;gap:.55em;align-items:center;min-width:0;padding:.38em .22em;
+  text-align:left;min-height:2.42em;line-height:1.45;scroll-snap-align:start
 }
+.scrap-timeline button span {overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .scrap-timeline button::before {
-  content:"";position:absolute;width:1px;top:0;bottom:0;left:8px;
-  background:repeating-linear-gradient(transparent 0 2px,var(--soft) 2px 3px);opacity:.7
-}
-.scrap-timeline button:first-child::before {top:50%}
-.scrap-timeline button:last-child::before {bottom:50%}
-.scrap-timeline button::after {
-  content:"";box-sizing:border-box;position:absolute;top:50%;left:2px;width:13px;height:13px;transform:translateY(-50%);
+  content:"";box-sizing:border-box;width:.6em;height:.6em;flex:none;
   border-radius:50%;border:1px solid var(--soft);background:var(--page)
 }
 .scrap-timeline time {font:italic 600 .92em/1.5 Georgia,var(--serif);letter-spacing:.06em;color:var(--soft)}
 #page-scrapbook .scrap-timeline button[aria-current] {color:var(--berry);font-weight:700}
-.scrap-timeline button[aria-current]::after {background:var(--berry);border:2px solid var(--page);box-shadow:0 0 0 1px var(--berry)}
+.scrap-timeline button[aria-current]::before {background:var(--berry);border:2px solid var(--page);box-shadow:0 0 0 1px var(--berry)}
 .scrap-quick {display:none}
 .scrap-page header,.scrap-page footer {display:flex;align-items:baseline;gap:.9em;color:var(--berry)}
 .scrap-page header {padding:.35em 2.15em .62em 0;flex-wrap:wrap;border-bottom:1px solid var(--rule)}
@@ -334,11 +321,9 @@
 .scrap-blank .icon {width:64px;height:64px;color:var(--berry)}
 .scrap-blank h2 {font:400 38px var(--mio-pen);letter-spacing:.15em;margin:.4em 0 0}
 @media(max-width:930px) {
-  .scene-first #record-switch button {padding-inline:10px}
   .scene-first #page-scrapbook {--pad:30px}
 }
-@media(max-width:730px) {
-  .scene-first[data-page=scrapbook] .scene-sheet {width:calc(100vw - 6px);height:calc(100dvh - 12px)}
+@media(max-width:760px) {
   .scene-first #page-scrapbook {--pad:20px;padding:0 5px 14px}
   .scrap-spread {grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr);padding:6px}
   .scrap-index {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 10px;padding:12px var(--pad) 5px;
@@ -371,14 +356,10 @@
   .scrap-page footer {padding-top:0}
 }
 @media(max-width:570px) {
-  .scene-first #record-switch button {padding-inline:7px;letter-spacing:0}
-  .scene-first #record-switch {padding-left:3px}
   .scene-first #scene-facts {max-width:calc(100vw - 194px)}
 }
 @media(max-width:360px) {
   .scene-first #page-scrapbook {--pad:12px}
-  .scene-first #record-switch button {padding-inline:5px;font-size:13px}
-  .scene-first #scene-nav-home button,.scene-first #sheet-nav-slot .scene-nav button {min-width:30px;padding-inline:3px}
   .scene-first #scene-facts {max-width:calc(100vw - 180px)}
 }
 @media(max-width:400px) {
@@ -397,7 +378,7 @@
   .scrap-visual {width:min(46vh,72%)}
   .scrap-binding {display:none}
 }
-@media(max-width:730px) and (max-height:510px){
+@media(max-width:760px) and (max-height:510px){
   .scrap-index {position:relative;top:auto;height:auto}
   .scrap-page {min-height:auto}
   .scrap-visual {width:100px}

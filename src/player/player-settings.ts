@@ -1,3 +1,5 @@
+import { stampTime } from "./folio-elements.ts";
+import { wing } from "./scene-frame.ts";
 import { bindModelCenter,modelCenterHTML } from "./model-center.ts";
 import { icon } from "./icons.ts";
 import { modelDiagnosticsAvailable } from "../model/diagnostics.ts";
@@ -23,7 +25,7 @@ const categories = [
   ["general","常规"], ["models","模型"], ["appearance","外观"], ["saves","存档"], ["advanced","高级"],
 ] as const;
 type Category = typeof categories[number][0];
-const categoryGlyph={general:"sun",models:"divine",appearance:"observe",saves:"save",advanced:"settings"} as const;
+const categoryGlyph={general:"clock",models:"stars",appearance:"palette",saves:"disk",advanced:"sliders"} as const;
 const channels = ["ordinary","wish"] as const;
 const rateChannels = ["online","offline"] as const;
 const taskRows = {
@@ -103,16 +105,21 @@ function appearanceChoices(name: string, label: string, values: readonly (readon
 }
 
 const sections: Record<Category,string> = {
-  general: `<section class="settings-group"><h3>时间流逝</h3>
-    <div class="settings-inline"><span>世界时钟</span><button type="button" id="pause-world">暂停时间</button></div>
-    <label class="settings-field settings-rate"><span>在线倍率</span><input id="online-rate" type="number" min="0" max="${maxClockRate.online}" step="0.001" required></label>
-    <label class="settings-field settings-rate"><span>离线倍率</span><input id="offline-rate" type="number" min="0" max="${maxClockRate.offline}" step="0.001" required></label>
-    <p class="settings-help">在线倍率为 0 到 ${maxClockRate.online}，离线倍率为 0 到 ${maxClockRate.offline}。离开页面后按离线倍率推进，单次最多七个游戏日。不连接模型也能继续生活，尚未生成的日记会保留。</p></section>
-    <section class="settings-group"><h3>观察方式</h3>
-      <label class="settings-toggle"><input type="checkbox" id="transparent-mode"><span>全知视角</span></label>
-      <p class="settings-help">查看澪的身心状态、人际关系与相关记录。关闭后只显示能从外界看到的生活。</p></section>
-    <section class="settings-group"><h3>推进时间</h3><div class="settings-actions">
-      <button type="button" id="advance-hour">推进一小时</button><button type="button" id="advance-day">推进一天并写日记</button></div></section>`,
+  general: `<section class="clock-section"><header><h3>时间流逝</h3><time id="settings-clock"></time><i class="leaf-marker">${wing}</i></header>
+    <div class="clock-row"><strong>世界时钟</strong><span id="tick-state"></span><button type="button" id="pause-world">暂停时间</button></div>
+    ${rateChannels.map(channel=>`<div class="rate-stepper">
+      <label for="${channel}-rate">${channel==="online"?"在线":"离线"}倍率</label>
+      <span>0 – ${maxClockRate[channel]} 倍</span>
+      <button type="button" id="${channel}-down" aria-label="降低${channel==="online"?"在线":"离线"}倍率">−</button>
+      <div><input id="${channel}-rate" type="number" min="0" max="${maxClockRate[channel]}" step="0.001" required><b>×</b></div>
+      <button type="button" id="${channel}-up" aria-label="提高${channel==="online"?"在线":"离线"}倍率">＋</button>
+    </div>`).join("")}
+    <p class="settings-help">离开后按离线倍率推进，单次最多补算七个游戏日。不连接模型也能继续生活，尚未生成的日记会保留。</p></section>
+    <section class="sight-section"><label for="transparent-mode">${icon("observe")}全知视角</label>
+      <p class="settings-help">开启后，可查看澪的身心状态、人际关系与相关记录。</p>
+      <span id="sight-status"></span><input type="checkbox" id="transparent-mode" role="switch"></section>
+    <section class="advance-section"><h3>推进时间</h3>
+      <button type="button" id="advance-hour">推进一小时</button><button type="button" id="advance-day">推进一天并写日记</button></section>`,
   models: `${modelCenterHTML}<div id="mc-routes"><p class="settings-intro" id="model-setting-intro">默认离线模式。验证模型或实际调用可能产生费用。密钥与交流内容仅发往你选择的服务；密钥不保存，刷新或读档后需重新连接。</p>
     ${modelSection("ordinary","交流与日记")}${modelSection("wish","神谕解析")}</div>`,
   appearance: `<section class="settings-group"><h3>阅读外观</h3>
@@ -141,13 +148,6 @@ const disable = (element: HTMLButtonElement | HTMLInputElement, value: boolean) 
   if (element.disabled !== value) element.disabled = value;
 };
 
-function scrollOwner(node: HTMLElement): Element {
-  for (let parent: HTMLElement | null = node; parent; parent = parent.parentElement) {
-    if (/^(auto|scroll|overlay)$/.test(getComputedStyle(parent).overflowY)) return parent;
-  }
-  return document.scrollingElement ?? document.documentElement;
-}
-
 export function createSettingsPage(world: PlayerRuntime, getView: () => Observation, changed: (kind: "load" | "update") => void) {
   const node = pageSection("settings");
   node.classList.add("settings-page");
@@ -166,7 +166,7 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
   const appearance = createAppearance();
   const modelDebug=modelDiagnosticsAvailable?createModelDiagnosticsPanel(()=>world.game?.diagnostics):undefined;
   if(modelDebug) el("mc-routes").append(modelDebug.node);
-  const narrow = matchMedia("(max-width: 760px)");
+  const narrow = matchMedia("(max-width: 760px), (max-height: 520px)");
   const updateOrientation = () => el("settings-tab-general").parentElement!.setAttribute("aria-orientation", narrow.matches ? "horizontal" : "vertical");
   const notices: Partial<Record<Category,string>> = {};
   const scroll: Partial<Record<Category,number>> = {};
@@ -224,7 +224,7 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
     if (!next) return;
     let owner: Element | undefined;
     if (active !== next && node.isConnected && node.getClientRects().length) {
-      owner = scrollOwner(node);
+      owner = node.querySelector<HTMLElement>(".settings-content")!;
       scroll[active] = owner.scrollTop;
     }
     active = next;
@@ -289,6 +289,14 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
   button("pause-world").onclick = () => { void run("general",() => world.submit({type:"pause",paused:!getView().paused}).text); };
   for (const channel of rateChannels) {
     const field = input(channel + "-rate");
+    for(const delta of [-1,1]){
+      button(channel+(delta<0?"-down":"-up")).onclick=()=>{
+        if(field.disabled||!field.validity.valid)return;
+        const value=Math.max(0,Math.min(maxClockRate[channel],field.valueAsNumber+delta));
+        field.value=String(Number(value.toFixed(3)));
+        field.dispatchEvent(new Event("change"));
+      };
+    }
     field.oninput = () => { dirtyRates.add(channel); field.removeAttribute("aria-invalid"); };
     field.onchange = () => {
       if (!field.validity.valid) {
@@ -686,7 +694,13 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
       const field = input(channel + "-rate"), value = String(channel === "online" ? view.rate : view.offlineRate);
       if (!dirtyRates.has(channel) && field.value !== value) field.value = value;
       disable(field,world.ended || world.catchingUp);
+      disable(button(channel+"-down"),field.disabled||field.valueAsNumber<=0);
+      disable(button(channel+"-up"),field.disabled||field.valueAsNumber>=maxClockRate[channel]);
     }
+    stampTime(el("settings-clock"),view.time,view.weatherLabel);
+    setText(el("tick-state"),view.paused?"已暂停":"流逝中");
+    setText(el("sight-status"),world.transparent?"开启":"关闭");
+    button("pause-world").dataset.paused=String(view.paused);
     setText(button("pause-world"),view.paused ? "继续时间" : "暂停时间");
     for (const id of ["pause-world","advance-hour","advance-day"]) disable(button(id),locked || world.catchingUp);
     for (const channel of channels) {

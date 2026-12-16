@@ -73,6 +73,7 @@ export const mountLife:MountObserver=(page,heading,memory,setSceneAction)=>{
   const lensButtons=figure.querySelectorAll<HTMLButtonElement>("[data-lens]");
   let is3d=true, active=false, request=0, prev=0, loading=false, failed=false, destroyed=false;
   let stage:LifeStage|undefined, last:Observation, requestedLens:Framing="life";
+  const mapPhoto=page.closest("#player")?.querySelector<HTMLCanvasElement>("#map-photo");
   const reply=page.querySelector<HTMLElement>("#reply-preview");
   // Snap to a coarse grid so breathing never jiggles the text. Hold the
   // reading position while the player is scrolling or choosing an answer.
@@ -122,6 +123,18 @@ export const mountLife:MountObserver=(page,heading,memory,setSceneAction)=>{
         const speaking=reply&&!reply.hidden&&reply.dataset.speaker==="mio"&&!reply.hasAttribute("data-silent");
         const shown=stage.frame(prev ? Math.min(.1,(timestamp-prev)/1000) : 0,speaking?placeSpeech:undefined);
         if(shown){
+          // One local print per location request, never from a private shot,
+          // another character, or an approach between rooms.
+          if(mapPhoto?.dataset.request&&page.closest("#player")?.getAttribute("data-page")==="town"&&
+            shown==="ordinary"&&!privateShot&&last.town?.id==="lead"&&!last.town.journey&&
+            last.town.location===mapPhoto.dataset.request){
+            const ctx=mapPhoto.getContext("2d");
+            if(ctx){
+              const w=Math.min(canvas.width,canvas.height*16/9),h=w*9/16;
+              ctx.drawImage(canvas,(canvas.width-w)/2,(canvas.height-h)/2,w,h,0,0,480,270);
+              mapPhoto.hidden=false;delete mapPhoto.dataset.request;
+            }
+          }
           canvas.toggleAttribute("data-life-ready",!privateShot);
           const line=shown==="bath-approach"?"走向浴室门口":shown==="room-approach"?"在房间里走过去":
             shown==="private"||privateShot?"浴室门关着":last.people[0].activity;

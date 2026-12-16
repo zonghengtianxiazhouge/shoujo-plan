@@ -90,7 +90,10 @@ await browserRun(async page=>{
   assert.equal(await sheet.innerText(),"画图表、排版");
   assert.equal(await current.locator(".second-hand").textContent(),"");
   await turn("说好的事");await marks.getByText(/下回照着它来/).click();
-  assert.match(await current.innerText(),/12月21日[\s\S]*先看自己那一栏/);
+  const date=q(".scrap-dateline .folio-date");
+  assert.equal(await date.getAttribute("data-date"),"2026-12-21");
+  assert.match(await date.innerText(),/12\s*\/\s*21/);
+  assert.match(await current.innerText(),/先看自己那一栏/);
   await q("button.scrap-photo").click();await see("20-pause");
   await page.keyboard.press("ArrowRight");await see("20-relieved");
   const spoken=await stage.locator(".album-caption p").textContent();
@@ -171,8 +174,10 @@ await browserRun(async page=>{
   }),"打开时能直接读到她的回话，不让同日的其他日常挤出屏幕");
   const revisit=current.locator(".scrap-entry").filter({has:voice});
   await revisit.locator(".scrap-echo").filter({hasText:"澪做了一顿饭。"}).click();
-  assert.match(await current.innerText(),/12月7日[\s\S]*少切一点/);
-  await q(".scrap-page footer button").last().click();
+  assert.equal(await date.getAttribute("data-date"),"2026-12-07");
+  assert.match(await date.innerText(),/12\s*\/\s*07/);
+  assert.match(await current.innerText(),/少切一点/);
+  await q("#leaf-foot .folio-pager button").last().click();
   await q(".scrap-ask").filter({hasText:"接着聊"}).click();
   await q("#talk-subject").filter({hasText:/12月7日.*做了一顿饭/}).waitFor();
   assert.equal(await q("#words").inputValue(),"");
@@ -269,6 +274,18 @@ await browserRun(async page=>{
   await q("#reply-preview").filter({hasText:"按门铃"}).waitFor();
   const guessed=town.restore(readManualSave(await manualSave(page)));
   assert.equal(latestTurn(guessed).pointedAt,moment(guessed,"book-marked").id);
+  // The classroom print and its sketch belong to the newly read hint,
+  // not to the earlier riddle or the eventual answer.
+  await open(23);await go(page,"scrapbook");await choose("推理小说");
+  const cluePhoto=q("#page-scrapbook .print-classroomClue");
+  assert.equal(await cluePhoto.count(),0);
+  await open(24);await go(page,"scrapbook");await choose("推理小说");
+  await q(".scrap-quick").selectOption("2026-12-09/推理小说");
+  await see("24-clue");
+  assert.ok(await cluePhoto.evaluate(img=>img.complete&&img.naturalWidth>0));
+  assert.match(await current.locator("[data-kind=clue]").innerText(),/小狗/);
+  assert.doesNotMatch(await current.innerText(),/八哥/);
+  await go(page,"archive");await q(".archive-print .print-classroomClue").waitFor({state:"attached"});
   await open(32);await go(page,"scrapbook");await choose("推理小说");
   await q(".scrap-quick").selectOption("2026-12-30/推理小说");
   assert.match(await laterLink.innerText(),/1月1日 14:02 · 又读了几页/);

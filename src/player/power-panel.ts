@@ -1,3 +1,5 @@
+import { edgeBar, rule } from "./scene-frame.ts";
+import { stampTime } from "./folio-elements.ts";
 import type { PlayerRuntime } from "./runtime.ts";
 import type { Feedback } from "../observation/types.ts";
 import { canUseOracle } from "./discovery.ts";
@@ -18,19 +20,23 @@ function syncChoices(select:HTMLSelectElement, choices:readonly Choice[]) {
 
 const entry = (key:string,title:string,glyph:Icon,content:string) => `
   <section class="power-card" id="power-${key}" aria-labelledby="${key}-title">
+    ${key==="weather"?`<div class="sky-dial" aria-hidden="true"></div>
+    <div class="sky-place">${icon("place")}<span id="weather-target"></span><time id="sky-time"></time></div>`:""}
     <header class="power-card-heading">${icon(glyph)}<h3 id="${key}-title">${title}</h3><small id="${key}-lock">尚未觉醒</small></header>
     <div class="power-controls" id="${key}-controls" hidden>${content}</div>
   </section>`;
 
 export function createPowerPanel(world:PlayerRuntime,redraw:()=>void,showGifts?:()=>void) {
   const node=element("dialog","power-dialog");node.id="panel";node.setAttribute("aria-labelledby","power-title");
-  node.innerHTML=`<header class="power-heading"><div><h2 id="power-title">${icon("divine")}神谕与权能</h2><p id="holdings" class="muted" hidden></p></div>
-    <button type="button" id="dismiss" class="icon-button" aria-label="关闭权能">${icon("close")}</button></header>
-    <div class="sky-dial" aria-hidden="true"></div>
+  const powers=[["weather","天象","sun"],["gift","赐予","gift"],["passage","通行","door"],["oracle","神谕","speech"]] as const;
+  node.innerHTML=`${edgeBar(true)}
+    <div class="divine-desk"><nav aria-label="权能" class="divine-menu">
+    ${powers.map(([id,title,glyph])=>`<button type="button" id="tab-${id}" data-power="${id}" aria-controls="power-${id}">${icon(glyph)}${title}</button>`).join("")}
+    </nav>
     <div id="panel-body" class="power-body power-grid">${entry("weather","天象","rain",`
-      <p id="weather-target" class="muted"></p><div class="power-buttons">
-      <button type="button" class="ui-button" id="call-rain">降雨</button>
-      <button type="button" class="ui-button" id="call-clear">放晴</button>
+      <div class="power-buttons">
+      <button type="button" class="ui-button" id="call-rain">${icon("rain")}降雨</button>
+      <button type="button" class="ui-button" id="call-clear">${icon("sun")}放晴</button>
       <button type="button" class="ui-button" id="release-rain">结束人工降雨</button></div>`)}
     ${entry("gift","赐予","divine",`
       <p class="muted">给澪留下一份钱或物品，由她决定怎么用。</p>
@@ -50,13 +56,38 @@ export function createPowerPanel(world:PlayerRuntime,redraw:()=>void,showGifts?:
       <textarea id="wish-text" rows="2" maxlength="2048" required placeholder="写下你的愿望…" autocomplete="off"></textarea>
       <button type="submit" class="ui-button ui-primary">降下神谕</button></form><p id="wish-outcome" class="muted"></p></div>
       <button type="button" id="chance-pocket" hidden>翻开手账 · 留给澪的　↗</button>`)}
-    </div><p id="panel-note" class="inline-notice" role="status" aria-atomic="true"></p>`;
+      <p id="holdings" class="muted" hidden></p>
+      <p id="panel-note" class="inline-notice" role="status" aria-atomic="true"></p>
+    </div></div>
+    <footer class="leaf-foot"><div><kbd>↑ ↓</kbd> 切换权能</div>${rule}<div><kbd>Enter</kbd> 确认</div></footer>`;
   const el=<T extends HTMLElement=HTMLElement>(id:string)=>node.querySelector<T>("#"+id)!;
   const btn=(id:string)=>el<HTMLButtonElement>(id);
   const sel=(id:string)=>el<HTMLSelectElement>(id);
   const note=el("panel-note"),giftKey=sel("gift-key"),qty=el<HTMLInputElement>("gift-quantity"),
     place=sel("passage-place"),passageAction=sel("passage-action"),duration=sel("passage-duration"),wish=el<HTMLTextAreaElement>("wish-text");
   const blocked=()=>world.busy||world.ended||world.catchingUp;
+  const tabs=powers.map(([key])=>btn("tab-"+key));
+  let selected="weather";
+  function select(key:string){
+    selected=key;
+    for(const [id] of powers){
+      el("power-"+id).hidden=key!==id;
+      btn("tab-"+id).setAttribute("aria-pressed",String(id===key));
+    }
+  }
+  for(const tab of tabs)tab.onclick=()=>select(tab.dataset.power!);
+  node.addEventListener("keydown",e=>{
+    if(e.isComposing||e.altKey||e.metaKey||e.ctrlKey||e.defaultPrevented||
+       e.target instanceof Element&&e.target.closest("input,select,textarea,summary"))return;
+    if(e.key==="ArrowUp"||e.key==="ArrowDown"){
+      const available=tabs.filter(t=>!t.hidden),at=available.findIndex(t=>t.dataset.power===selected);
+      const tab=available[(at+available.length+(e.key==="ArrowUp"?-1:1))%available.length]!;
+      e.preventDefault();tab.click();tab.focus();
+    }else if(e.key==="Enter"&&e.target instanceof Element&&e.target.closest(".divine-menu")){
+      e.preventDefault();
+      el("power-"+selected).querySelector<HTMLElement>(".power-controls:not([hidden]) :is(button,textarea,select):not(:disabled,[hidden])")?.focus();
+    }
+  });
   let jobId=0;
   async function run(f:(game:Game)=>Feedback|string|Promise<Feedback|string>){
     if(blocked())return;
@@ -112,11 +143,17 @@ export function createPowerPanel(world:PlayerRuntime,redraw:()=>void,showGifts?:
     const busy=blocked(),modern=!!p.modern,oracle=canUseOracle(p);
     const options=modern ? world.game!.powerOptions() : null;
     card("weather",p.rain);card("gift",p.grantCoins);card("passage",modern&&!!p.passage);card("oracle",oracle);
-    el("power-passage").hidden=!modern;
-    el("power-oracle").hidden=!modern&&!oracle;
+    el("tab-passage").hidden=!modern;
+    el("tab-oracle").hidden=!modern&&!oracle;
+    select(el("tab-"+selected).hidden?"weather":selected);
+    if(world.mioView){
+      const view=world.mioView();
+      stampTime(el("sky-time"),view.time,view.weatherLabel,"weather");
+      el("power-weather").dataset.rain=String(view.weatherLabel==="雨");
+    }
     el("holdings").hidden=!world.transparent;
     setText(el("holdings"),world.transparent?`澪的余额：${p.coins} 元`:"");
-    setText(el("weather-target"),options ? options.weatherTarget===null ? "目前无法确定澪的位置，等她到达后再试。" : `所在地点：${options.weatherTarget}` : "改变澪所在地点的天气。");
+    setText(el("weather-target"),options ? options.weatherTarget===null ? "目前无法确定澪的位置，等她到达后再试。" : options.weatherTarget : "改变澪所在地点的天气。");
     for(const id of ["call-rain","call-clear","release-rain"]){
       btn(id).disabled=busy||!p.rain||options?.weatherTarget===null;
       btn(id).hidden=!modern&&id!=="call-rain";
@@ -153,8 +190,8 @@ export function createPowerPanel(world:PlayerRuntime,redraw:()=>void,showGifts?:
   const update=()=>refresh();
   for(const select of [giftKey,place,duration])select.addEventListener("change",update);
   qty.addEventListener("input",update);wish.addEventListener("input",update);
-  return {node,refresh,open(){refresh();if(!node.open)node.showModal();},reset(){
-    jobId++;wish.value="";qty.value="1";giftKey.replaceChildren();place.replaceChildren();duration.replaceChildren();passageAction.value="open";
+  return {node,refresh,open(){refresh();if(!node.open){node.showModal();btn("tab-"+selected).focus({preventScroll:true});}},reset(){
+    selected="weather";jobId++;wish.value="";qty.value="1";giftKey.replaceChildren();place.replaceChildren();duration.replaceChildren();passageAction.value="open";
     el<HTMLDetailsElement>("gift-custom").open=false;setText(note,"");refresh();
   }};
 }

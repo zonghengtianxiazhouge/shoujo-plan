@@ -5,6 +5,7 @@ import {mkdir,writeFile} from "node:fs/promises";
 import {resolve} from "node:path";
 import {chromium} from "playwright-core";
 import {checkpoint} from "./frontend-browser.mjs";
+import {chooseQuality} from "./life3d/camera-controls.mjs";
 import {officialTown} from "../src/app/town-session.ts";
 import {writeRuntimeCache} from "../src/storage/schemas.ts";
 
@@ -20,7 +21,7 @@ try {
   const context=await browser.newContext({viewport:{width,height},deviceScaleFactor,reducedMotion:"reduce"});
   const blocked=[],errors=[];
   await context.route(/^https?:/,r=>r.request().url().startsWith(base)?r.continue():(blocked.push(r.request().url()),r.abort()));
-  const page=await context.newPage();page.setDefaultTimeout(8000);page.on("pageerror",e=>errors.push(e.message));
+  const page=await context.newPage();page.setDefaultTimeout(90_000);page.on("pageerror",e=>errors.push(e.message));
   await page.addInitScript(()=>document.addEventListener("life-frame",e=>{window.sceneFrame=e.detail},true));
   // A real formal town snapshot already visited; progressive discovery itself is not disabled or bypassed.
   await page.goto(base+"town?mode=campus",{waitUntil:"domcontentloaded"});
@@ -29,7 +30,10 @@ try {
   const q=s=>page.locator(s);await q("#clock-pause").waitFor();if(await q("#clock-pause").getAttribute("aria-pressed")!=="true")await q("#clock-pause").click();
   await page.waitForFunction(()=>window.sceneFrame?.triangles>0&&window.sceneFrame?.visible,undefined,{timeout:90000});
 
-  const shot=async id=>{await page.screenshot({path:resolve(out,id+"-"+width+".png"),timeout:30000});};
+  // Keep software WebGL captures in the same budget as scene-first-browser.
+  // The ordinary packaged game still boots at its chosen display quality.
+  await chooseQuality(page,"low");
+  const shot=async id=>{await page.screenshot({path:resolve(out,id+"-"+width+".png"),timeout:150_000});};
   const focus=()=>page.evaluate(()=>document.activeElement.dataset.leaf);
   const time=await q("#time").getAttribute("datetime");
   await shot("observe");
@@ -39,19 +43,26 @@ try {
   await page.keyboard.press("ArrowUp");await page.keyboard.press("Enter");
   await q("#page-scrapbook").waitFor();await shot("scrapbook");
   for(const leaf of ["diary","archive","town","settings"]){
+    await page.keyboard.press("b");await q("#folio-menu[open]").waitFor();
     await q('[data-page="'+leaf+'"]').click();await q("#page-"+leaf).waitFor();await shot(leaf);
   }
   await page.keyboard.press("Escape");await q("#folio-toggle").click();await q('[data-leaf="power"]').click();
-  await q("#panel").waitFor();await shot("power");await page.keyboard.press("Escape");
+  await q("#panel").waitFor();await shot("power");
+  for (const key of ["gift","passage","oracle","weather"]) {
+    await q("#tab-"+key).click();
+    assert.ok(await q("#power-"+key).isVisible());
+    assert.equal(await q("#panel .power-card:visible").count(),1);
+  }
+  await page.keyboard.press("Escape");
   await q("#watch-target").click();await shot("watch");await page.keyboard.press("Escape");
   await q("#scene-talk-toggle").click();
-  await q("#words").fill("早上好，澪。");await q("#fold-chat").click();
-  await q("#scene-talk-toggle").click();assert.equal(await q("#words").inputValue(),"早上好，澪。");
+  await q("#words").fill("晚上好，澪。");await q("#fold-chat").click();
+  await q("#scene-talk-toggle").click();assert.equal(await q("#words").inputValue(),"晚上好，澪。");
   await shot("float");await q("#words").press("Enter");await q("#reply-preview").waitFor();
-  await q("#words").fill("今天想去哪里？");
+  await q("#words").fill("今天过得怎么样？");
   await shot("talk");assert.equal(await q("#reply-preview strong").textContent(),"你");
   await q("#conversation-history").click();await shot("history");await page.keyboard.press("Escape");
-  assert.equal(await q("#words").inputValue(),"今天想去哪里？");
+  assert.equal(await q("#words").inputValue(),"今天过得怎么样？");
   assert.equal(await q("#time").getAttribute("datetime"),time);
   if(width===1280){
     await q("#speed").selectOption("60");
@@ -59,7 +70,7 @@ try {
     await q('#reply-preview[data-speaker="mio"]:not([data-silent])').waitFor({timeout:85000});
     await q("#clock-pause").click();
     await shot("reply");
-    assert.equal(await q("#words").inputValue(),"今天想去哪里？");
+    assert.equal(await q("#words").inputValue(),"今天过得怎么样？");
     assert.ok(await q("#reply-preview p").innerText());
   }
   assert.deepEqual(errors,[]);assert.deepEqual(blocked,[]);await context.close();

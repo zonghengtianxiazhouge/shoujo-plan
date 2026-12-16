@@ -10,6 +10,7 @@ export const albumMedia={
   shop:contentAsset("backgrounds","evening-bookstore.png"),
   variants:contentAsset("portraits","mio-bookshop-variants.png"),
   mystery:contentAsset("cg","mio-mystery.png"),
+  classroomClue:contentAsset("cg","mio-reading-clue.png"),
   retake:contentAsset("cg","mio-covers-solution.png"),
   lunch:contentAsset("cg","across-from-chinatsu.png"),
   library:contentAsset("cg","pages-with-shiori.png"),

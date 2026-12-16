@@ -1,8 +1,10 @@
+import { print, readingPrint } from "./album.ts";
+import { postcard, stampDate } from "./folio-elements.ts";
 import { publicArchiveKinds, fullArchiveKinds } from "./archive-presentation.ts";
 import { DAY_MS } from "../core/clock.ts";
 import { maxImportChars } from "../storage/timeline.ts";
 import type { PlayerRuntime } from "./runtime.ts";
-import { dateLabel, downloadFile, element, setText, timeLabel } from "./reading-elements.ts";
+import { downloadFile, element, setText, timeLabel } from "./reading-elements.ts";
 
 const isoDate=(at:number)=>new Date(at).toISOString().slice(0,10);
 function labeled(label:string,field:HTMLElement) {
@@ -16,21 +18,26 @@ export function createDateArchive(world:PlayerRuntime) {
   const node=element("section","archive-reader");
   const branch=element("select"),date=element("input"),kind=element("select");branch.id="archive-branch";date.id="archive-date";date.type="date";
   kind.id="archive-kind";let full:boolean|undefined;
-  const fields=element("div","archive-fields"),dateButtons=element("div","archive-actions");
+  const fields=element("div","archive-fields"),dateButtons=element("div","folio-pager");
   const earlier=button("archive-previous","前一天"),later=button("archive-next","后一天"),latest=button("archive-latest","最近一天");
-  dateButtons.append(earlier,later,latest);fields.append(labeled("时间线",branch),labeled("日期",date),labeled("内容",kind));
-  const info=element("p","settings-help"),entries=element("ol","life-timeline archive-day-list");entries.id="archive-day-entries";
+  const timeline=labeled("时间线",branch);
+  dateButtons.append(earlier,later,latest);fields.append(timeline,labeled("内容",kind));
+  const info=element("p","settings-help"),entries=element("ol","archive-day-list");entries.id="archive-day-entries";
   const empty=element("p","muted"),actions=element("div","archive-actions"),download=button("export-timeline","下载这条时间线");
   const downloadDay=button("export-archive-day","下载所选日期");
   const upload=element("input");upload.type="file";upload.accept=".json,application/json";upload.id="import-timeline";
-  const open=element("label","settings-file","打开只读档案");open.append(upload);actions.append(download,downloadDay,open);
+  const open=element("label","settings-file","打开只读档案");open.append(upload);actions.append(downloadDay,download,open);
   const notice=element("p","settings-help");notice.id="archive-import-note";notice.setAttribute("role","status");
   const index=element("aside","archive-index"),page=element("article","archive-leaf");
   const heading=element("h3"),reader=element("header","archive-date-heading");
-  reader.append(heading,dateButtons);
-  index.append(fields,info);
-  page.append(reader,entries,empty);
-  node.append(index,page,actions,notice);
+  const picker=element("label","archive-date-pick"),picture=element("figure","archive-print"),map=postcard();
+  const paper=element("div","archive-paper"),explain=element("details","archive-source");
+  heading.className="folio-date";date.setAttribute("aria-label","日期");
+  picker.append(heading,date);reader.append(picker);
+  explain.append(element("summary","","时间线说明"),info);
+  index.append(reader,picture,actions,notice,explain);
+  paper.append(entries,empty);page.append(fields,paper);
+  node.append(index,page);
   let selectedId="",selectedDate="",choicesKey="",entriesKey="",message="";
   const book=world.timelines;
   node.hidden=!book;
@@ -49,10 +56,12 @@ export function createDateArchive(world:PlayerRuntime) {
     const key=JSON.stringify(options);
     if (choicesKey!==key) {branch.replaceChildren(...options.map(([id,text])=>new Option(text,id)));choicesKey=key;}
     branch.value=selectedId;
+    branch.title=branch.selectedOptions[0]?.textContent??"";
+    timeline.dataset.caption=selected.live?"当前时间线":"历史 · "+label(selected.origin.id);
     date.min=isoDate(selected.from);date.max=isoDate(selected.through);
     if (selectedDate && (selectedDate<date.min || selectedDate>date.max)) selectedDate="";
     const chosen=selectedDate||date.max;
-    setText(heading,dateLabel(chosen));
+    stampDate(heading,chosen,true);
     if (document.activeElement!==date || !date.value) date.value=chosen;
     earlier.disabled=chosen===date.min;later.disabled=chosen===date.max;latest.disabled=!selectedDate;
     const origin=selected.origin;
@@ -64,10 +73,21 @@ export function createDateArchive(world:PlayerRuntime) {
     const content=JSON.stringify([selectedId,chosen,kind.value,rows]);
     if (content!==entriesKey) {
       entriesKey=content;
+      paper.scrollTop=0;
+      // Printed matter belongs to the active life only. Imported timelines
+      // cannot borrow a picture from a different world on the same date.
+      const items=selected.live?world.scrapbook().filter(leaf=>leaf.day===chosen).flatMap(leaf=>leaf.items):[];
+      const recent=items.slice().reverse();
+      const photo=recent.find(i=>i.art)??recent.find(i=>i.site);
+      picture.hidden=!photo;
+      if(photo)picture.replaceChildren(photo.art?print(photo.art):readingPrint(photo)??map(photo.site),
+        element("figcaption","",(photo.place??"小镇")+"　"+timeLabel(photo.at)));
       entries.replaceChildren(...rows.map(e=>{
         const row=element("li"),clock=element("time","",timeLabel(e.atMs)),text=element("div");
         clock.dateTime=new Date(e.atMs).toISOString();clock.title=clock.dateTime;
-        const tag=element("span","archive-kind",fullArchiveKinds[e.id as keyof typeof fullArchiveKinds]+(e.visibility?" · 全知视角":""));
+        const place=items.find(i=>i.place&&i.at===e.atMs&&i.line===e.payload)?.place;
+        const kindLabel=fullArchiveKinds[e.id as keyof typeof fullArchiveKinds];
+        const tag=element("span","archive-kind",(place?place+" · ":"")+kindLabel+(e.visibility?" · 全知视角":""));
         text.append(tag,element("p","",String(e.payload)));row.append(clock,text);return row;
       }));
     }
@@ -102,7 +122,7 @@ export function createDateArchive(world:PlayerRuntime) {
     refresh();
   };
   function clear(){entries.replaceChildren();entriesKey="";kind.replaceChildren();full=undefined;}
-  return {node,refresh,clear,reset(){selectedId="";selectedDate="";message="";clear();}};
+  return {node,pager:dateButtons,refresh,clear,reset(){selectedId="";selectedDate="";message="";clear();}};
 }
 
 export function createPersonInspector(world:PlayerRuntime) {

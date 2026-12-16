@@ -4,7 +4,7 @@ import {spawn} from "node:child_process";
 import {mkdir,writeFile} from "node:fs/promises";
 import {resolve} from "node:path";
 import {chromium} from "playwright-core";
-import {checkpoint} from "./frontend-browser.mjs";
+import {checkpoint,go,openPower,settings} from "./frontend-browser.mjs";
 import {chooseQuality} from "./life3d/camera-controls.mjs";
 import {officialTown} from "../src/app/town-session.ts";
 import {writeRuntimeCache} from "../src/storage/schemas.ts";
@@ -34,7 +34,7 @@ try {
   // Keep the same frame throughout; never infer camera visibility from the canvas CSS box alone.
   const measure=()=>page.evaluate(()=>{
    const toRect=e=>{const r=e.getBoundingClientRect();return [r.x,r.y,r.width,r.height]};
-   const c=document.querySelector("#life-canvas"),controls=[...document.querySelectorAll("#scene-facts,#scene-nav-home .scene-nav,#scene-render-mode .life-modes,#scene-transport,#scene-bottom-right > button,.scene-tools,.town-notices > :not([hidden]),#page-observe > .observe-inspection:not([hidden])")];
+   const c=document.querySelector("#life-canvas"),controls=[...document.querySelectorAll("#scene-facts,#hud-place,#hud-action,#folio-toggle,#watch-target,#scene-render-mode .life-modes,#scene-transport,#scene-bottom-right > button,.scene-tools,.town-notices > :not([hidden]),#page-observe > .observe-inspection:not([hidden])")];
    const rectangles=controls.filter(n=>n.checkVisibility({checkOpacity:true,checkVisibilityCSS:true})).map(n=>({key:n.id||n.className,rect:toRect(n)})).filter(i=>i.rect[2]&&i.rect[3]);
    // Geometric union of visible HUD bounding rects, conservative: transparent rounded corners count as covered.
    const clip=r=>[Math.max(0,r[0]),Math.max(0,r[1]),Math.min(innerWidth,r[0]+r[2]),Math.min(innerHeight,r[1]+r[3])];
@@ -45,15 +45,19 @@ try {
   const idle=await measure();console.log("idle",width,idle.uncovered);assert.deepEqual(idle.canvas,[0,0,width,height]);assert(idle.uncovered>=.90);
   assert.equal(await q("#scene-composer").isVisible(),false);
   const compactLabels=await page.evaluate(()=>{
-   const nodes=[...document.querySelectorAll("#scene-nav-home .scene-nav button:not([hidden]),#scene-talk-toggle")];
-   const nav=document.querySelector("#scene-nav-home").getBoundingClientRect();
+   const nodes=[...document.querySelectorAll("#folio-toggle,#scene-talk-toggle")];
+   const nav=document.querySelector("#folio-toggle").getBoundingClientRect();
    return {room:nav.left-document.querySelector("#scene-facts").getBoundingClientRect().right,
     facts:["#time","#hud-place","#hud-action"].map(id=>document.querySelector(id).innerText.trim()),
-    controls:nodes.map(n=>{const r=n.getBoundingClientRect();return {isTalk:n.id==="scene-talk-toggle",name:n.getAttribute("aria-label")??n.textContent.trim(),title:n.title,clip:getComputedStyle(n.querySelector("span")).clipPath,w:r.width,h:r.height};})};
+    controls:nodes.map(n=>{const r=n.getBoundingClientRect();return {isTalk:n.id==="scene-talk-toggle",name:n.getAttribute("aria-label")??n.textContent.trim(),title:n.title,clip:n.querySelector("span")?getComputedStyle(n.querySelector("span")).clipPath:"none",w:r.width,h:r.height};})};
   });
   assert.ok(compactLabels.room>=0,"scene facts do not collide with the icon menu");
   assert.ok(compactLabels.facts.every(Boolean),"scene still says where she is and what she is doing");
-  assert.ok(compactLabels.controls.length>1&&compactLabels.controls.every(n=>n.name&&n.title&&n.clip==="inset(50%)"&&n.w>=(width>640||n.isTalk?44:32)&&n.h>=(width>640||n.isTalk?44:34)),"icon-first scene still has named controls and retains its hit targets");
+  assert.equal(compactLabels.controls.length,2);
+  assert.ok(compactLabels.controls.every(n=>n.name&&n.title&&n.w>=44&&n.h>=44),"scene controls keep names and touch targets");
+  assert.equal(compactLabels.controls.find(c=>c.isTalk).clip,"inset(50%)");
+  assert.match(await q("#folio-toggle").innerText(),/菜单/);
+  if(width>960)assert.ok((await q("#scene-hud-toggle span").boundingBox()).width>=52,"H label actually fits");
   await page.getByRole("button",{name:"和澪说话",exact:true}).focus();
   assert.equal(await q("#scene-talk-toggle").evaluate(n=>n===document.activeElement),true);
   await page.evaluate(()=>document.activeElement.blur());
@@ -79,19 +83,19 @@ try {
   assert.equal(await q(".life-scene").evaluate(n=>getComputedStyle(n,"::after").display),"none","H also restores the untouched lighting");
   assert.equal(await q("#scene-hud-toggle").innerText(),"显示界面");assert.equal(await q(".scene-tools").isVisible(),false);
   await page.keyboard.press("h");assert.equal(await q("#scene-facts").isVisible(),true);
-  await q('[data-page="town"]').click();await q("#town-map-svg").waitFor();await page.screenshot({timeout:150000,path:resolve(out,"map-"+width+".png")});
+  await go(page,"town");await q("#town-map-svg").waitFor();await page.screenshot({timeout:150000,path:resolve(out,"map-"+width+".png")});
   const map=await measure();assert.deepEqual(map.canvas,idle.canvas);assert.equal(await q("#life-canvas").isVisible(),true);
   assert.equal(await q("#scene-sheet").evaluate(x=>x.matches(":modal")),true);assert.equal(await q("#page-observe").evaluate(x=>x.inert),true);
-  await q('[data-page="diary"]').click();await q(".diary-title").waitFor();await q('[data-page="archive"]').click();await q("#page-archive").waitFor();
-  await q('[data-page="settings"]').click();await q('[data-settings-category="saves"]').click();await q("#save-file").waitFor();
+  await go(page,"diary");await q(".diary-title").waitFor();await go(page,"archive");await q("#page-archive").waitFor();
+  await settings(page,"saves");await q("#save-file").waitFor();
   await page.keyboard.press("Escape");assert.equal(await q("#scene-sheet").isVisible(),false);
-  await q("#power").click();await q("#panel[open]").waitFor();await q("#dismiss").click();assert.equal(await q("#scene-composer").isVisible(),false);
+  await openPower(page);await q("#dismiss").click();assert.equal(await q("#scene-composer").isVisible(),false);
   await q('[data-mode="text"]').click();await q("#text-view").waitFor();assert.ok((await q("#prose").innerText()).trim());
-  if(width>640)assert.equal(await q("#scene-nav-home [data-page=town] > span").evaluate(n=>getComputedStyle(n).clipPath),"none");
+  assert.match(await q("#folio-toggle").innerText(),/菜单/);
   await q('[data-mode="3d"]').click();await q("#life-canvas").waitFor();assert.equal(await q("#time").getAttribute("datetime"),virtualTime);
   if(width===1280){
     // Exercise the same menu shipped in Electron, not a separately mounted story player.
-    const openStory=async id=>{await q('[data-page="settings"]').click();await q('[data-settings-category="advanced"]').click();await q(id).click();};
+    const openStory=async id=>{await settings(page,"advanced");await q(id).click();};
     await chooseQuality(page,"low");
     await openStory("#try-story-focus");
     assert.equal(await q("#scene-sheet").isVisible(),false);

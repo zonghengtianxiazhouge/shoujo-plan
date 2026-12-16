@@ -54,18 +54,20 @@ try {
 
   // V1 maps use the actual modal above the fixed camera. The old horizontal
   // workspace swipe is not installed on the camera surface.
-  await page.locator('#shell-nav button[data-page="town"]').tap();
+  await page.locator('#folio-toggle').tap();
+  await page.locator('#folio-menu[open] #shell-nav button[data-page="town"]').tap();
   await page.locator("#scene-sheet[open] #page-town").waitFor();await settled();
   assert.deepEqual(await page.locator("#page-observe").boundingBox(),scene);
   assert.ok(await page.locator("#scene-sheet").evaluate(el=>el.matches(":modal")));
   assert.ok(await page.locator("#page-observe").evaluate(el=>el.inert));
   await page.screenshot({path:out+"/map-overlay.png"});
-  await page.locator('#shell-nav button[data-page="settings"]').tap();
+  await page.locator('#scene-sheet .back-menu').tap();
+  await page.locator('#folio-menu[open] #shell-nav button[data-page="settings"]').tap();
   await page.locator("#scene-sheet[open] #page-settings").waitFor();await settled();
   await settings(page,"appearance");
   await aligned(".settings-menu",'[aria-selected="true"]');
   await page.screenshot({path:out+"/settings-1440.png"});
-  await page.getByRole("button",{name:"观察",exact:true}).tap();
+  await page.locator('#scene-sheet button[data-page="observe"]').tap();
   await page.locator("#scene-sheet").waitFor({state:"hidden"});
   await openComposer(page);
   assert.equal(await page.locator("#words").inputValue(),draft);

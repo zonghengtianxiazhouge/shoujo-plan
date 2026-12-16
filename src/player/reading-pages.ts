@@ -1,3 +1,5 @@
+import { stampDate } from "./folio-elements.ts";
+import { wing } from "./scene-frame.ts";
 import { endingHeading } from "./archive-presentation.ts";
 import type { HistoryArchive } from "../core/world.ts";
 import type { Observation } from "../observation/types.ts";
@@ -190,17 +192,20 @@ export function createReadingPages(world:PlayerRuntime,view:()=>Observation,navi
   const diaryNotice=element("p","inline-notice");diaryNotice.setAttribute("role","status");
   const keepsakes=element("div","diary-keepsakes");
   const dayName=element("span","diary-weekday"),dateline=element("header","diary-dateline");
-  dateline.append(diaryDate,dayName);
+  const ribbon=element("span","diary-ribbon");ribbon.innerHTML=wing;
+  diaryDate.classList.add("folio-date");
+  dateline.append(diaryDate,dayName,ribbon);
   const ink=element("div","diary-lines");
-  ink.append(diaryText,keepsakes,diaryRetry,diaryNotice);
-  diarySheet.append(dateline,ink,calendar.pages);
+  const sketch=element("div","diary-sketch");sketch.setAttribute("aria-hidden","true");
+  ink.append(diaryText,keepsakes,diaryRetry,diaryNotice,sketch);
+  diarySheet.append(dateline,ink);
   diaryLayout.append(calendar.index,diarySheet);diary.append(diaryLayout);
   let selectedDate:string|null=null,diaryKey="";
   function chooseDate(date:string){
     const previous=selectedDate??diarySheet.dataset.date;
     selectedDate=date;renderDiary();
     if(previous&&date!==previous){
-      diarySheet.scrollTop=0;
+      ink.scrollTop=0;
       if(document.documentElement.dataset.motion!=="reduced"&&!matchMedia("(prefers-reduced-motion:reduce)").matches){
         const delta=previous<date?1:-1;
         ink.animate([{opacity:.22,transform:"translateX("+delta*10+"px) rotateY("+delta*8+"deg)"},{opacity:1,transform:"none"}],{duration:220,easing:"ease-out"});
@@ -219,12 +224,13 @@ export function createReadingPages(world:PlayerRuntime,view:()=>Observation,navi
     const entries=world.game?.journal().diaryEntries??[],dates=entries.map(p=>p.date).sort().reverse();
     if(selectedDate&&!dates.includes(selectedDate))selectedDate=null;
     const chosen=selectedDate??dates[0],entry=entries.find(p=>p.date===chosen);
-    const key=JSON.stringify([entries,chosen??new Date(view().time).toISOString().slice(0,10)]);if(key===diaryKey)return;diaryKey=key;
+    const key=JSON.stringify([entries,chosen,new Date(view().time).toISOString().slice(0,10)]);if(key===diaryKey)return;diaryKey=key;
     const weekday=calendar.show(dates,chosen,view().time);
     diarySheet.dataset.date=chosen??"";
     setText(dayName,entry?weekday:"");
     diarySheet.classList.toggle("is-empty",!entry);
-    setText(diaryDate,entry?dateLabel(entry.date):"今日尚未记录");
+    stampDate(diaryDate,chosen??new Date(view().time).toISOString().slice(0,10));
+    if(!entry)setText(dayName,"今日尚未记录");
     setText(diaryText,entry?.text??"");
     const papers=entry?.complete?world.diaryPapers(entry.date):[];
     keepsakes.replaceChildren(...papers.map(p=>{const slip=paperDetail();slip.show(p);return slip.node;}));
@@ -275,7 +281,7 @@ export function createReadingPages(world:PlayerRuntime,view:()=>Observation,navi
     }
   }
   const renders:Record<string,()=>void>={observe:renderObserve,town:renderTown,diary:renderDiary,archive:renderArchive};
-  return {pages:[{id:"observe",node:observe},{id:"town",node:town},{id:"diary",node:diary},{id:"archive",node:archive}],
+  return {diaryPages:calendar.pages,archives:dateArchive.pager,pages:[{id:"observe",node:observe},{id:"town",node:town},{id:"diary",node:diary},{id:"archive",node:archive}],
     refresh(id:string){renders[id]?.();},
     destroy(){map.destroy();},
     modeChanged(){clearInspector();dateArchive.clear();for(const node of folders.values())node.remove();folders.clear();},

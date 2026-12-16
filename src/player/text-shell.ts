@@ -3,7 +3,7 @@ import type { PlayerRuntime } from "./runtime.ts";
 import type { Observation } from "../observation/types.ts";
 import { icon } from "./icons.ts";
 import { createPageHost } from "./page-host.ts";
-import { presetRates, sceneFrame, sceneRoutes, type SceneRoute as Route } from "./scene-frame.ts";
+import { leafGlyph, presetRates, sceneFrame, sceneRoutes, type SceneRoute as Route } from "./scene-frame.ts";
 import { paperDetail } from "./episode-paper.ts";
 import { createAlbum,playLabel } from "./album.ts";
 import { createScrapbook } from "./scrapbook-page.ts";
@@ -34,9 +34,9 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
   const root=document.querySelector<HTMLElement>("#player")!;root.className="text-shell scene-first";
   root.innerHTML=sceneFrame;
   const el=<T extends HTMLElement=HTMLElement>(id:string)=>root.querySelector<T>("#"+id)!;
-  const nav=el("shell-nav"), sheet=el<HTMLDialogElement>("scene-sheet"), composer=el("scene-composer");
-  const records=el("record-switch"),diaryTab=nav.querySelector<HTMLElement>('[data-page="diary"]')!;
-  const bookTab=nav.querySelector<HTMLElement>('[data-page="scrapbook"]')!;
+  const sheet=el<HTMLDialogElement>("scene-sheet"),composer=el("scene-composer");
+  const foot=el("leaf-foot"),slot=foot.querySelector(".foot-start")!;
+  const footClock=foot.querySelector<HTMLElement>(".foot-end")!;
   const talkToggle=el<HTMLButtonElement>("scene-talk-toggle"), hudToggle=el<HTMLButtonElement>("scene-hud-toggle");
   let view=world.observe(),active:Route="observe",chatOpen=false,hudHidden=false;
   let closing:AbortController|undefined;
@@ -179,15 +179,22 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
     if(route!=="observe"&&!wasSheet)sheetFocus=document.activeElement instanceof HTMLElement?document.activeElement:null;
     if(route!=="observe"){watching.close();world.dropObservationWitness();showComposer(false);experience?.dismiss();}
     active=route;root.dataset.page=route;
-    records.hidden=route!=="diary"&&route!=="scrapbook"&&route!=="archive";
-    if(records.hidden)el("power").before(diaryTab,bookTab);
-    else records.prepend(diaryTab,bookTab);
     if(route==="observe"){
       if(sheet.open)sheet.close();
-      el("scene-nav-home").append(nav);scene.inert=false;
+      scene.inert=false;
     }else{
-      el("sheet-nav-slot").append(nav);
-      setText(el("sheet-title"),sceneRoutes[route]);host.show(route);
+      lastLeaf=route;
+      el("sheet-title").innerHTML=icon(leafGlyph[route])+sceneRoutes[route];
+      slot.replaceChildren();footClock.textContent="";
+      if(route==="scrapbook")slot.append(scrapbook.pager);
+      if(route==="archive")slot.append(reading.archives);
+      if(route==="diary")slot.append(reading.diaryPages);
+      if(route==="settings"){
+        slot.innerHTML="<kbd>↑ ↓</kbd> 切换分类";
+        footClock.innerHTML="<kbd>Enter</kbd> 确认";
+      }
+      if(route==="town")slot.innerHTML="<kbd>− ＋</kbd> 缩放　 <kbd>按住</kbd> 拖动地图";
+      host.show(route);
       if(!sheet.open)sheet.showModal();
       scene.inert=true;
     }
@@ -201,8 +208,7 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
       dest.focus({preventScroll:true});
     }
   }
-  for(const b of root.querySelectorAll<HTMLButtonElement>("button[data-page]"))
-    b.onclick=()=>navigate(b.dataset.page as Route,true);
+  sheet.querySelector<HTMLButtonElement>("[data-page=observe]")!.onclick=()=>navigate("observe",true);
   sheet.addEventListener("cancel",e=>{e.preventDefault();navigate("observe",true);});
   sheet.addEventListener("click",e=>{if(e.target!==sheet)return;const r=sheet.getBoundingClientRect();
     if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)navigate("observe",true);});
@@ -258,45 +264,69 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
   const waiting=el("model-waiting"),cancelModel=el<HTMLButtonElement>("cancel-model-wait");
   cancelModel.onclick=()=>{world.cancelModelGeneration();refresh();};
   const openPower=()=>{if(discovery.allowsPower())power.open();};
-  el("power").onclick=openPower;
   const menu=el<HTMLDialogElement>("folio-menu"),toggle=el("folio-toggle");
   const leaves=[...menu.querySelectorAll<HTMLButtonElement>("[data-leaf]")];
   let lastLeaf="scrapbook";
-  function syncMenu(){
-    for(const button of leaves){
-      const id=button.dataset.leaf!;
-      button.hidden=id==="power"?!discovery.allowsPower():!discovery.allows(id as Route);
-      button.disabled=id==="power"&&world.ended;
-      button.toggleAttribute("data-unread",id==="diary"&&!!diaryTab.querySelector(".unread-dot:not([hidden])"));
-    }
-  }
   function openMenu(){
-    watching.close();syncMenu();menu.showModal();
+    if(power.node.open)power.node.close();
+    if(sheet.open)navigate("observe");
+    watching.close();menu.showModal();
     const available=leaves.filter(b=>!b.hidden&&!b.disabled);
     (available.find(b=>b.dataset.leaf===lastLeaf)??available[0])?.focus({preventScroll:true});
     refresh();
   }
   toggle.onclick=openMenu;
+  for(const link of root.querySelectorAll<HTMLButtonElement>(".back-menu"))link.onclick=openMenu;
+  const typing=(e:KeyboardEvent)=>e.target instanceof Element&&!!e.target.closest("input,textarea,select,[contenteditable=true]");
+  for(const panel of [sheet,power.node]){
+    panel.addEventListener("keydown",e=>{
+      if(e.defaultPrevented||e.isComposing||e.altKey||e.metaKey||e.ctrlKey||typing(e)||root.querySelector(":popover-open"))return;
+      if(e.key.toLowerCase()==="b"){e.preventDefault();openMenu();return;}
+      if(panel!==sheet||root.querySelector("dialog[open]:not(#scene-sheet)"))return;
+      const flip=slot.querySelectorAll<HTMLButtonElement>("button");
+      if(flip.length&&["ArrowLeft","ArrowRight","End"].includes(e.key)){
+        const action=e.key==="End"?slot.querySelector<HTMLButtonElement>("#archive-latest"):flip[e.key==="ArrowLeft"?0:1];
+        if(action){e.preventDefault();action.click();}
+      }
+      if(active==="settings"&&["ArrowUp","ArrowDown"].includes(e.key)){
+        const tabs=[...sheet.querySelectorAll<HTMLButtonElement>("[data-settings-category]")];
+        const at=tabs.findIndex(t=>t.getAttribute("aria-selected")==="true");
+        const tab=tabs[(at+(e.key==="ArrowUp"?-1:1)+tabs.length)%tabs.length];
+        if(tab){e.preventDefault();tab.click();tab.focus({preventScroll:true});}
+      }
+    });
+  }
   el("folio-close").onclick=()=>menu.close();
   menu.onclick=e=>{if(e.target===menu)menu.close();};
   menu.onkeydown=e=>{
+    if(e.isComposing||e.altKey||e.metaKey||e.ctrlKey)return;
+    if(e.key.toLowerCase()==="b"){e.preventDefault();menu.close();return;}
     if(e.key!=="ArrowDown"&&e.key!=="ArrowUp")return;
     e.preventDefault();
     const buttons=leaves.filter(b=>!b.hidden&&!b.disabled);
     const at=buttons.findIndex(b=>b===document.activeElement);
-    buttons[(at+(e.key==="ArrowDown"?1:-1)+buttons.length)%buttons.length]?.focus();
+    const next=at<0?(e.key==="ArrowDown"?0:buttons.length-1):(at+(e.key==="ArrowDown"?1:-1)+buttons.length)%buttons.length;
+    buttons[next]?.focus();
+  };
+  // Keep the ribbon on the item that Enter will open, even with a parked pointer.
+  for(const b of leaves)b.onpointermove=e=>{
+    if(e.pointerType==="mouse"&&document.activeElement!==b&&!b.disabled)b.focus({preventScroll:true});
   };
   for(const b of leaves)b.onclick=()=>{
-    lastLeaf=b.dataset.leaf!;menu.close();
+    lastLeaf=b.dataset.leaf!;menu.close();toggle.focus({preventScroll:true});
     if(lastLeaf==="power")openPower();else navigate(lastLeaf as Route,true);
   };
   el("fold-chat").onclick=()=>showComposer(false,true);
   const onEscape=(e:KeyboardEvent)=>{
     if(e.defaultPrevented||e.isComposing||e.ctrlKey||e.altKey||e.metaKey||e.repeat||active!=="observe"||root.querySelector("dialog[open]"))return;
-    const edit=e.target instanceof Element&&!!e.target.closest("input,textarea,select,[contenteditable=true]");
+    const edit=typing(e);
+    if(!edit&&e.code==="Space"&&!hudHidden&&!experience?.active()&&!album.active()&&!document.fullscreenElement
+      &&!(e.target instanceof Element&&e.target.closest("button,a,summary,[role=button]"))){
+      e.preventDefault();el("clock-pause").click();return;
+    }
     if(e.key==="Escape"&&chatOpen){e.preventDefault();showComposer(false,true);}
     else if(!edit&&(e.key.toLowerCase()==="h"||e.key==="Escape"&&hudHidden)){e.preventDefault();showHud(!hudHidden);}
-    else if(!edit&&e.key==="Escape"&&!document.fullscreenElement&&!experience?.active()&&!album.active()&&!root.querySelector(":popover-open")){
+    else if(!edit&&(e.key==="Escape"||e.key.toLowerCase()==="b")&&!hudHidden&&!document.fullscreenElement&&!experience?.active()&&!album.active()&&!root.querySelector(":popover-open")){
       e.preventDefault();openMenu();
     }
   };
@@ -316,7 +346,7 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
     if(closing)return;
     if(visibleMode!==world.transparent){visibleMode=world.transparent;reading.modeChanged();}
     view=world.observe();const date=new Date(view.time);
-    setText(el("date"),`${date.getUTCMonth()+1}月${date.getUTCDate()}日 周${days[date.getUTCDay()]}`);
+    setText(el("date"),`${date.getUTCMonth()+1}月${date.getUTCDate()}日 / 周${days[date.getUTCDay()]}`);
     setText(el("time"),date.toISOString().slice(11,16));el("time").setAttribute("datetime",date.toISOString());
     const journey=view.town?.journey;
     setText(el("hud-place"),journey?journey.labels[journey.leg]+" → "+journey.labels[journey.leg+1]:view.place);
@@ -333,7 +363,7 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
     }
     syncSpeed();const pause=el<HTMLButtonElement>("clock-pause");
     if(pause.dataset.paused!==String(view.paused)){
-      pause.dataset.paused=String(view.paused);pause.innerHTML=icon(view.paused?"play":"pause");
+      pause.dataset.paused=String(view.paused);pause.innerHTML=icon(view.paused?"play":"pause")+'<kbd>空格</kbd><span>'+(view.paused?"继续":"暂停")+'</span>';
       pause.setAttribute("aria-label",view.paused?"继续时间":"暂停时间");pause.setAttribute("aria-pressed",String(view.paused));
     }pause.disabled=world.ended||world.catchingUp;
     el<HTMLButtonElement>("power").disabled=world.ended;
@@ -346,7 +376,9 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
     el<HTMLButtonElement>("offline-program").disabled=world.busy;
     const powers=world.game?.powers();
     discovery.refresh(view.time,active,powers);
-    if(menu.open)syncMenu();
+    toggle.toggleAttribute("data-unread",!!menu.querySelector(".unread-dot:not([hidden])"));
+    if(active==="town")setText(footClock,`${forecast??""}　${date.getUTCMonth()+1} 月 ${date.getUTCDate()} 日　${date.toISOString().slice(11,16)}`);
+    root.toggleAttribute("data-clock-paused",view.paused);
     if(!discovery.allows(active)){navigate("observe",true);return;}
     const watchingMio=!world.watch||world.watch.sight.target==="lead";
     const onScreen=active==="observe"&&!hudHidden&&!privateShot&&!document.hidden&&!world.catchingUp&&

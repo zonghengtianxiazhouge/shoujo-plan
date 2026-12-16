@@ -17,12 +17,15 @@ export function diaryCalendar(choose:(date:string)=>void){
   picker.append(month,select);
   const grid=element("nav","diary-dates");
   grid.setAttribute("aria-label","日记日期");
-  const sketch=element("div","diary-sketch");
-  sketch.setAttribute("aria-hidden","true");
-  index.append(picker,grid,sketch);
+  const months=element("header","diary-months"),back=flip("←"),forward=flip("→");
+  back.setAttribute("aria-label","上个有日记的月份");forward.setAttribute("aria-label","下个有日记的月份");
+  months.append(picker,back,forward);
+  const keyline=element("div","diary-legend");
+  keyline.append(element("span","","有日记"),element("span","","今天"));
+  index.append(months,grid,keyline);
   const prev=flip("上一篇"),next=flip("下一篇"),number=element("span");
-  const pages=element("footer","diary-flips");
-  pages.append(prev,number,next);
+  const pages=element("div","folio-pager");
+  pages.append(prev,next,number);
   select.addEventListener("change",()=>choose(select.value));
   let key:string|undefined;
   function show(dates:string[],chosen:string|undefined,now:number){
@@ -31,14 +34,20 @@ export function diaryCalendar(choose:(date:string)=>void){
     const title=year+" 年 "+(m+1)+" 月";
     const current=dates.indexOf(chosen??"");
     const earlier=dates[current+1],later=dates[current-1];
-    pages.hidden=dates.length<2;
+    const monthKey=day.toISOString().slice(0,7);
+    const prevMonth=dates.find(d=>d.slice(0,7)<monthKey),nextMonth=dates.slice().reverse().find(d=>d.slice(0,7)>monthKey);
+    back.disabled=!prevMonth;forward.disabled=!nextMonth;
+    back.onclick=()=>{if(prevMonth)choose(prevMonth);};
+    forward.onclick=()=>{if(nextMonth)choose(nextMonth);};
+    pages.hidden=false;
     prev.disabled=!earlier;next.disabled=!later;
     prev.onclick=()=>{if(earlier)choose(earlier);};
     next.onclick=()=>{if(later)choose(later);};
     setText(number,"―  "+(dates.length-current)+"  ―");
-    setText(month,title);
+    setText(month,String(m+1));picker.title=title;
     select.disabled=!dates.length;
-    const newKey=title+":"+dates.join(",");
+    const today=new Date(now).toISOString().slice(0,10);
+    const newKey=title+today+":"+dates.join(",");
     if(newKey!==key){
       key=newKey;
       select.replaceChildren(...dates.map(d=>new Option(d,d)));
@@ -49,8 +58,9 @@ export function diaryCalendar(choose:(date:string)=>void){
       const count=new Date(Date.UTC(year,m+1,0)).getUTCDate();
       for(let n=1;n<=count;n++){
         const d=new Date(Date.UTC(year,m,n)).toISOString().slice(0,10);
-        if(!available.has(d)){cells.push(element("span","blank-day",String(n)));continue;}
+        if(!available.has(d)){cells.push(element("span",d===today?"blank-day today":"blank-day",String(n)));continue;}
         const b=element("button","diary-date-button",String(n));
+        if(d===today)b.classList.add("today");
         b.type="button";b.dataset.diaryDate=d;b.setAttribute("aria-label",dateLabel(d));
         b.addEventListener("click",()=>choose(d));cells.push(b);
       }
