@@ -1,4 +1,4 @@
-import { circleEdition,heardBy } from "./school-hearing.ts";
+import { isCircle,heardBy } from "./school-hearing.ts";
 import { DAY_MS } from "../core/clock.ts";
 import type { SimulationContext } from "../core/registry.ts";
 import type { StoryState } from "../story/types.ts";
@@ -14,6 +14,7 @@ export const stamp=(t:number)=>new Date(t).toISOString().slice(0,16).replace("T"
 export type Reader=Pick<SimulationContext,"nowMs"|"historyBetween">;
 export type PageText={original:string;stable:string;past:string;phase:string;focus:string;habit:string;practice:string[]};
 export type SchoolPolicy={
+  replayEdition?:"school-circle.v1"|"school-circle.v2"; // Only to reconstruct recorded requests.
   supports:(read:SimulationContext["getAttribute"])=>boolean;
   actors:string[]; leisure:string[]; activities:string[];
   director?:import("./school-director.ts").Track[];
@@ -23,7 +24,7 @@ export type SchoolPolicy={
 export type Slot={action:string;place:string;time:number};
 export type Cue={notice?:string;opening?:string;id:string;actor:string;at:number;place:string;peers:string[];why:"meet"|"quiet"|"reply"|"remind"|"listen";thread?:string;
   reminder:string|null;also?:string[];reply:string|null;depth:number;version:string};
-export type Edit={slot:string;before:string;after:string;refs:string[];version:number};
+export type Edit={reason?:string;slot:string;before:string;after:string;refs:string[];version:number};
 export type Thought={
   attendance?:"yes"|"no";mind:string;concern:string|null;remind:string|null;gesture:string|null;
   floor?:"ask"|"share"|"end";
@@ -92,7 +93,7 @@ export function scenes(rows:Entry[],life:LifeConfig,story:StoryState,at:number,r
       if(t.gesture)add(actor+t.gesture+"。","activity",d.at,e.place,e.id+"-move");
       if(t.say){
         const heard=heardBy(e);
-        const text=actor+(e.version===circleEdition?"对"+name(t.peer):"")+"：「"+t.say+"」";
+        const text=actor+(isCircle(e.version)?"对"+name(t.peer):"")+"：「"+t.say+"」";
         if(!reader&&t.scope==="only")add(actor+"低声对"+name(t.peer)+"说了几句话。","activity");
         else {
           out.push({id:e.id,at:d.at,who:[e.actor,...heard],place:e.place,channel:"speech",speaker:e.actor,
@@ -170,7 +171,7 @@ export function practiceEvidence(r:Reader,actor:string,actions:string[]){
       [{id:"run-"+f.serial,at:h.atMs,action:f.action}]:[];
   }).slice(-10);
 }
-export function revisions(r:Reader,life:LifeConfig,actor:string,rows:Entry[],self:ReturnType<typeof selfAt>){
+export function legacyRevisions(r:Reader,life:LifeConfig,actor:string,rows:Entry[],self:ReturnType<typeof selfAt>){
   const offers:{slot:string;version:number;before:string;options:string[];sources:string[]}[]=[];
   const practice=practiceEvidence(r,actor,self.page.practice);
   const recent=new Set<string>();
@@ -197,7 +198,7 @@ export function revisions(r:Reader,life:LifeConfig,actor:string,rows:Entry[],sel
   }
   return {offers,practice};
 }
-export function acceptEdit(raw:unknown,menu:ReturnType<typeof revisions>):Edit|null{
+export function acceptLegacy(raw:unknown,menu:ReturnType<typeof legacyRevisions>):Edit|null{
   if(!raw||typeof raw!=="object")return null;
   const {slot,version,pick,refs}=raw as {slot:string;version:number;pick:number;refs:string[]};
   const offer=menu.offers.find(x=>x.slot===slot&&x.version===version);

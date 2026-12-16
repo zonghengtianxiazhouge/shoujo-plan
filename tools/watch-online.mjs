@@ -22,6 +22,8 @@ const input=f=>readFileSync(new URL(f+".json",root),"utf8");
 const load=n=>readManualSave(input(n+".save"));
 const write=(file,v)=>writeFileSync(new URL(file+".json",out),typeof v==="string"?v:JSON.stringify(v,null,2));
 const receipts=JSON.parse(input("calls")),town=officialTown(),life=town.config.life;
+// Replay the original wire format, not the new natural-language revision prompt.
+town.options.schoolPair={...town.options.schoolPair,replayEdition:"school-circle.v1"};
 const days=Number(process.argv[2]??7);
 assert.ok(Number.isInteger(days)&&days>=1&&days<=7);
 const initial=load(0),end=load(days);
@@ -143,6 +145,7 @@ function follow(missed){
 }
 
 const count=await replay();
+if(process.argv.includes("--verify-only"))process.exit(0);
 const saw=follow(false),missed=follow(true);
 console.log("witnessed / missed",saw.length,missed.length);
 if(days===7){

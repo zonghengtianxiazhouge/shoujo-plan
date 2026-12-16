@@ -5,7 +5,8 @@ import { pairRunner } from "../src/adapters/pair-runner.ts";
 import { BEGIN,interactionView } from "../src/interaction/state.ts";
 import { readPage } from "../src/interaction/work.ts";
 import { command } from "../src/interaction/runtime.ts";
-import { ANSWER,ISSUE,START,concerns,records,scenes,personalScenes,note,selfAt,acceptEdit,revisions } from "../src/interaction/school-days.ts";
+import { ANSWER,ISSUE,START,concerns,records,scenes,personalScenes,note,selfAt } from "../src/interaction/school-days.ts";
+import { revisions,acceptEdit } from "../src/interaction/school-portrait.ts";
 import { storyView } from "../src/story/runtime.ts";
 import { MINUTE,type Person } from "../src/life/types.ts";
 import { readManualSave,writeManualSave } from "../src/storage/schemas.ts";
@@ -103,13 +104,14 @@ test("跨天提醒只触发一次，身体或日程可以使已谈妥的计划�
 test("没听到不能改观。过时、无效、重复、跨人的人格依据不生效",async()=>{
   const e=await invitation();
   const who="rina",s=storyView(e),policy=town.options.schoolPair!;
-  const menu=()=>revisions(e,life,who,records(e),selfAt(policy,records(e),s,who,e.nowMs,interactionView(e).since,[]));
-  const edit={slot:"with-chinatsu",version:0,pick:1,refs:["step-0"]};
-  assert.equal(acceptEdit(edit,menu()),null);
+  const menu=()=>revisions(e,life,who,records(e),selfAt(policy,records(e),s,who,e.nowMs,interactionView(e).since,[]),policy,s);
+  const accept=(raw:unknown)=>acceptEdit(raw,menu(),records(e),who);
+  const edit={slot:"with-chinatsu",version:0,after:"你想等空一点再和千夏讨论这次出门的安排。",reason:"她特意来问了我。",refs:["step-0"]};
+  assert.equal(accept(edit),null);
   e.advanceVirtual(MINUTE);
-  assert.ok(acceptEdit(edit,menu()));
+  assert.ok(accept(edit));
   for(const change of [{refs:[]},{refs:["step-1"]},{version:1},{slot:"habit"},{pick:10},{refs:["step-0","step-0"]}])
-    assert.equal(acceptEdit({...edit,...change},menu()),null);
+    assert.equal(accept({...edit,...change}),null);
   const r=connect(e,service(()=>({...pass,edit})));
   await r.drain();
   const entries=records(e);

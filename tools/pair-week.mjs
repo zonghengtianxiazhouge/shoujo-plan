@@ -1,9 +1,8 @@
 import { mkdirSync,writeFileSync,readFileSync,existsSync } from "node:fs";
-import { resolve,join } from "node:path";
 import assert from "node:assert/strict";
 import { officialTown } from "../src/app/town-session.ts";
 import { bindMioSession } from "../src/app/mio-session.ts";
-import { providerCompletion,providerPayload,providerPresets } from "../src/adapters/provider-api.ts";
+import {schoolConnection,schoolWire} from "./school-wire.mjs";
 import { ANSWER,ISSUE,START,edition,records,scenes,stamp } from "../src/interaction/school-days.ts";
 import { logbook } from "../src/interaction/school-director.ts";
 import { pairView,pairRunner } from "../src/adapters/pair-runner.ts";
@@ -53,17 +52,10 @@ if(live){
 }
 const baseline=previous[20],reference=live?read("pair-next-day/request-5.json"):null;
 const write=(file,body)=>writeFileSync(new URL(file,output),typeof body==="string"?body:JSON.stringify(body,null,2));
-let key,failure;
-if(live){
-  delete process.env.OPENAI_API_KEY;
-  process.loadEnvFile(join(resolve(process.argv[3]??"."),".env.local"));
-  key=process.env.OPENAI_API_KEY;
-  if(!key)throw Error("Missing project connection");
-}
-const model="gpt-6.3-astra";
+let failure;
+const send=live?schoolConnection(process.argv[3]??"."):undefined;
 const risk=()=>calls.reduce((n,c)=>n+(c.estimate??c.reserved),spent);
 const submit=async (r,compare=false)=>{
-  const effort=compare||r.task==="story"?"medium":"low",config={...providerPresets.openai,effort};
   if(failure)throw Error("Stopped after failed request");
   assert.ok(r.task==="express"||r.task==="daily"||(director||full)&&r.task==="story");
   if(consent){
@@ -71,23 +63,10 @@ const submit=async (r,compare=false)=>{
     assert.ok(r.task==="express"&&r.data.pair?.schoolOffer&&step.notice);
     assert.ok(!calls.some(c=>c.actor===step.actor)&&!previous.some(c=>c.id===step.id));
   }
-  if(r.task==="story"){
-    assert.deepEqual(Object.keys(r.data),["director"]);
-    assert.equal(r.history?.length??0,0);
-    assert.ok(!calls.some(c=>c.task==="story"&&(!full||c.at===stamp(e.nowMs))));
-    assert.deepEqual(Object.keys(r.data.director).sort(),["day","options","previous","week"]);
-    assert.ok(!/mind|agenda|private|pastThoughts|readings|currentSelf|提案边界|支线 01|危机|神谕/.test(r.prompt));
-  }
-  const format=r.data.voiceReview?"review":Boolean(r.data.pair||r.data.pastThoughts||r.voiceFit?.prefix);
-  const {body,url}=providerPayload(config,model,r.system,r.prompt,r.settings.maxOutput,r.history,format);
-  assert.equal(url.href,"https://api.openai.com/v1/responses");
-  assert.ok(body.store===false&&body.model===model&&body.reasoning.effort===effort);
+  if(r.task==="story")assert.ok(!calls.some(c=>c.task==="story"&&(!full||c.at===stamp(e.nowMs))));
+  const wire=schoolWire(r,compare),{body,effort,reserved}=wire;
   if(independent)assert.deepEqual(body,read("pair-observe/request-1.json"));
   if(compare)assert.deepEqual(body,{...reference,reasoning:{effort}});
-  const bytes=Buffer.byteLength(JSON.stringify(body))+1024;
-  // Same conservative per-million ceiling as lived-stories-api; allow full
-  // 12 h cache write rates and full output even if usage is never returned.
-  const reserved=(bytes*20+body.max_output_tokens*40)/1e6;
   if(risk()+reserved>Math.min(30,full?spent+(independent?1:12):consent?spent+1.5:director?spent+2.5:circle?spent+4:0.741284+8)||calls.length>=(full?independent?1:256:consent?2:director?36:circle?90:fork?1:230)){failure="budget";throw Error(failure);}
   const step=r.data.pair&&!compare?records(e).at(-1):undefined;
   const c={task:compare?"contrast":r.data.pair?"pair":r.task,at:compare?baseline.at:stamp(e.nowMs),reserved,
@@ -95,32 +74,14 @@ const submit=async (r,compare=false)=>{
   calls.push(c);
   write("calls.json",calls);
   write("request-"+calls.length+".json",body);
-  let sent=false;
-  const transport=async (target,init)=>{
-    assert.ok(!sent&&new URL(target).href===url.href);
-    sent=true;
-    const res=await fetch(target,{...init,redirect:"error"}).catch(err=>{c.code=err.cause?.code??err.name;throw err;});
-    c.http=res.status;
-    const data=await res.clone().json();
-    if(!res.ok){c.code=String(data.error?.code??data.error?.type??"unknown").slice(0,70);return res;}
-    c.model=data.model;c.effort=data.reasoning?.effort;c.tier=data.service_tier;c.status=data.status;
-    assert.ok((c.model===model||c.model.startsWith(model+"-20"))&&(c.effort===effort)&&c.tier==="default");
-    const {input_tokens:i,output_tokens:o,input_tokens_details:d}=data.usage;
-    const cache=d?.cached_tokens??0,writes=d?.cache_write_tokens??0,long=d?.cache_write_tokens_details?.ttl_12h_tokens??0;
-    assert.ok([i,o,cache,writes,long].every(x=>Number.isSafeInteger(x)&&x>=0)&&i<=bytes&&o<=body.max_output_tokens&&cache+writes<=i&&long<=writes);
-    c.usage={i,o,cache:d?.cached_tokens??null,writes:d?.cache_write_tokens??null,long:d?.cache_write_tokens_details?.ttl_12h_tokens??null};
-    c.estimate=((i-cache-writes)*8+cache*.4+(writes-long)*10+long*20+o*40)/1e6;
-    return res;
-  };
   try{
-    const res=await providerCompletion(config,model,key,r.system,r.prompt,r.settings.maxOutput,r.signal,transport,r.history,undefined,format);
-    c.raw=res.text;
-    assert.ok(c.status==="completed"&&c.usage);
-    return res;
+    return await send(r,c,wire);
   }catch(err){failure=c.code??err.message;throw err;}
   finally{write("calls.json",calls);console.log(calls.length,c.at,c.task,c.http,c.code??c.status,risk().toFixed(6));}
 };
 const town=officialTown();
+// Historical week fixtures and the original one-step comparison use v1.
+town.options.schoolPair={...town.options.schoolPair,replayEdition:"school-circle.v1"};
 let e;
 if(independent){
   // Same opening, one fresh external decision. Not a replacement for the first.
