@@ -73,6 +73,16 @@ export const mountLife:MountObserver=(page,heading,memory,setSceneAction)=>{
   const lensButtons=figure.querySelectorAll<HTMLButtonElement>("[data-lens]");
   let is3d=true, active=false, request=0, prev=0, loading=false, failed=false, destroyed=false;
   let stage:LifeStage|undefined, last:Observation, requestedLens:Framing="life";
+  const reply=page.querySelector<HTMLElement>("#reply-preview");
+  // Snap to a coarse grid so breathing never jiggles the text. Hold the
+  // reading position while the player is scrolling or choosing an answer.
+  function placeSpeech(x:number,y:number){
+    if(!reply||reply.matches(":hover,:focus-within"))return;
+    const left=reply.hasAttribute("data-left")?x>.43:x>.54;
+    reply.toggleAttribute("data-left",left);
+    reply.style.setProperty("--face-x",Math.round(x*32)*3.125+"%");
+    reply.style.setProperty("--face-y",Math.round(y*20)*5+"%");
+  }
   let watched:Promise<void>|undefined, retryable=false;
   const inputs=bindCameraInput(canvas,()=>active&&is3d&&!failed?stage?.observerCamera:undefined);
   const listeners=new AbortController(), opts={signal:listeners.signal};
@@ -109,7 +119,8 @@ export const mountLife:MountObserver=(page,heading,memory,setSceneAction)=>{
     if(!active || !is3d || document.hidden || failed || !stage)return;
     try {
       if(stage.ready && stage.due(timestamp)) {
-        const shown=stage.frame(prev ? Math.min(.1,(timestamp-prev)/1000) : 0);
+        const speaking=reply&&!reply.hidden&&reply.dataset.speaker==="mio"&&!reply.hasAttribute("data-silent");
+        const shown=stage.frame(prev ? Math.min(.1,(timestamp-prev)/1000) : 0,speaking?placeSpeech:undefined);
         if(shown){
           canvas.toggleAttribute("data-life-ready",!privateShot);
           const line=shown==="bath-approach"?"走向浴室门口":shown==="room-approach"?"在房间里走过去":

@@ -1,4 +1,5 @@
 import { bindModelCenter,modelCenterHTML } from "./model-center.ts";
+import { icon } from "./icons.ts";
 import { modelDiagnosticsAvailable } from "../model/diagnostics.ts";
 import { createModelDiagnosticsPanel } from "./model-diagnostics-panel.ts";
 import { desktopBridge, desktopDocument } from "../adapters/desktop-client.ts";
@@ -22,6 +23,7 @@ const categories = [
   ["general","常规"], ["models","模型"], ["appearance","外观"], ["saves","存档"], ["advanced","高级"],
 ] as const;
 type Category = typeof categories[number][0];
+const categoryGlyph={general:"sun",models:"divine",appearance:"observe",saves:"save",advanced:"settings"} as const;
 const channels = ["ordinary","wish"] as const;
 const rateChannels = ["online","offline"] as const;
 const taskRows = {
@@ -152,7 +154,7 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
   node.setAttribute("aria-label","设置");
   node.innerHTML = `<div class="settings-layout"><div class="settings-menu" role="tablist" aria-label="设置分类">
     ${categories.map(([key,label]) => `<button type="button" id="settings-tab-${key}" role="tab" data-settings-category="${key}"
-      aria-controls="settings-${key}">${label}</button>`).join("")}</div>
+      aria-controls="settings-${key}">${icon(categoryGlyph[key])}${label}</button>`).join("")}</div>
     <div class="settings-content"><p id="settings-note" role="status"></p>
     ${categories.map(([key]) => `<div id="settings-${key}" role="tabpanel" aria-labelledby="settings-tab-${key}">${sections[key]}</div>`).join("")}
     </div></div>`;

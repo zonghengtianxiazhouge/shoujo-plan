@@ -24,8 +24,9 @@ const entry = (key:string,title:string,glyph:Icon,content:string) => `
 
 export function createPowerPanel(world:PlayerRuntime,redraw:()=>void,showGifts?:()=>void) {
   const node=element("dialog","power-dialog");node.id="panel";node.setAttribute("aria-labelledby","power-title");
-  node.innerHTML=`<header class="power-heading"><div><h2 id="power-title">权能</h2><p id="holdings" class="muted" hidden></p></div>
+  node.innerHTML=`<header class="power-heading"><div><h2 id="power-title">${icon("divine")}神谕与权能</h2><p id="holdings" class="muted" hidden></p></div>
     <button type="button" id="dismiss" class="icon-button" aria-label="关闭权能">${icon("close")}</button></header>
+    <div class="sky-dial" aria-hidden="true"></div>
     <div id="panel-body" class="power-body power-grid">${entry("weather","天象","rain",`
       <p id="weather-target" class="muted"></p><div class="power-buttons">
       <button type="button" class="ui-button" id="call-rain">降雨</button>

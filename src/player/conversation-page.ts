@@ -32,8 +32,10 @@ export function sceneConversation(world:PlayerRuntime,scene:HTMLElement,footer:H
     <label for="words" id="speech-label" class="sr-only">和澪说句话</label><textarea id="words" rows="1" placeholder="和澪说点什么…" maxlength="240"></textarea>
     <span class="note-quote" aria-hidden="true">」</span>
     <button type="button" id="write-note" aria-pressed="false" hidden>${icon("pencil")}<span>写便签</span></button>
+    <button type="button" id="fold-chat" title="收起交流（Esc）" aria-label="折叠输入框"><svg viewBox="0 0 24 24" aria-hidden="true" class="icon"><path d="M5 9l7 7 7-7" stroke="currentColor" stroke-width="2" fill="none"/></svg></button>
     <button type="submit" class="send-button">${icon("send")}<span>发送</span></button></form>
-    <p id="composer-status" class="composer-status" role="status"></p><button type="button" class="text-button" id="retry-send" hidden>发送失败，点击重试</button>`;
+    <p id="composer-status" class="composer-status" role="status"></p><button type="button" class="text-button" id="retry-send" hidden>发送失败，点击重试</button>
+    <button type="button" class="text-button" id="skip-resend" hidden>不重试，继续写</button>`;
   const bubble=element("aside","scene-reply");bubble.id="reply-preview";bubble.hidden=true;bubble.dataset.noSwipe="";
   bubble.innerHTML='<strong>澪</strong><p tabindex="0"></p><button type="button" class="text-button" aria-label="收起这条回复">收起</button>';
   const pose=element("span","voice-pose"), answers=element("div","voice-answers");
@@ -211,20 +213,32 @@ export function sceneConversation(world:PlayerRuntime,scene:HTMLElement,footer:H
   draftSize.observe(form);
   draftSize.observe(input);
   draftSize.observe(about);
-  input.oninput=()=>{resend.hidden=true;fit();if(writing)updateButtons();};
+  // A plain utterance owns its own text while in flight. Notes and quoted
+  // events stay attached to their original composer until committed.
+  let unsent="";
+  const skip=footer.querySelector<HTMLButtonElement>("#skip-resend")!;
+  skip.onclick=()=>{
+    unsent="";resend.hidden=skip.hidden=true;resend.title="";
+    updateButtons();input.focus({preventScroll:true});
+  };
+  input.oninput=()=>{if(!unsent)resend.hidden=true;fit();if(writing)updateButtons();};
   input.onkeydown=e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing&&e.keyCode!==229){e.preventDefault();form.requestSubmit();}};
-  resend.onclick=()=>form.requestSubmit();
+  resend.onclick=()=>{if(unsent)void sendLine(unsent,false,true);else form.requestSubmit();};
   form.onsubmit=async e=>{
     e.preventDefault();const line=input.value.trim();if(!line||sending||disabled())return;
     const words=writing?requestNote(line):line;
     if(writing&&(!pointedAt||!quotedNote(words)))return;
     await sendLine(words,false);
   };
-  async function sendLine(words:string,quick:boolean){
+  async function sendLine(words:string,quick:boolean,retrying=false){
     if(sending||disabled())return;
     const game=world.game!,before=new Set(game.journal().conversation.map(t=>t.id));
+    const selected=quick||retrying?undefined:pointedAt;
+    const plain=!quick&&!selected;
+    if(!quick&&!retrying&&unsent)return;
     sending=true;owner="";resend.hidden=true;setText(status,"发送中…");
-    const selected=quick?undefined:pointedAt;
+    if(plain&&!retrying){input.value="";fit();}
+    if(plain&&!footer.hidden)input.focus({preventScroll:true});
     try{world.activate();const job=world.interact(g=>g.say(words,selected));redraw();await job;}
     catch{/* An exception after recording still belongs to that original turn. */}
     finally{
@@ -232,10 +246,21 @@ export function sceneConversation(world:PlayerRuntime,scene:HTMLElement,footer:H
         const turn=game.journal().conversation.find(t=>!before.has(t.id)&&t.input===words);
         if(turn){
           owner=turn.id;
-          if(!quick){input.value="";input.style.height="";pointAt();}
+          if(retrying)unsent="";
+          if(selected){input.value="";input.style.height="";pointAt();}
           setText(status,turn.motion?"":turn.delivery);
         }else if(quick)setText(status,"没能送达，请重新选择。");
-        else{setText(status,"");resend.hidden=false;}
+        else{
+          if(plain){
+            if(!input.value&&!pointedAt){input.value=words;fit();unsent="";}
+            else unsent=words;
+          }
+          setText(status,"");resend.hidden=false;
+        }
+        if(unsent){
+          resend.hidden=false;resend.title=unsent;
+          setText(resend,"上一句未送达，点击重试");
+        }else{resend.title="";setText(resend,"发送失败，点击重试");}
       }
       sending=false;redraw();
     }
@@ -257,10 +282,12 @@ export function sceneConversation(world:PlayerRuntime,scene:HTMLElement,footer:H
       setText(count,invalid?(size>24?"最多 24 个字":/[\r\n]/.test(line)?"只写一行":"去掉里面的引号"):size+" / 24");
       input.setAttribute("aria-invalid",String(invalid));
     }
-    input.disabled=sending||disabled();resend.disabled=input.disabled;cancel.disabled=sending;
+    const locked=sending||disabled();
+    input.disabled=world.ended||world.catchingUp||sending&&!!pointedAt;
+    resend.disabled=locked;skip.hidden=!unsent||sending;cancel.disabled=sending;
     pencil.hidden=!writing&&!(pointedAt?writable:lastReply);
-    pencil.disabled=input.disabled;
-    send.disabled=input.disabled||writing&&(!line||invalid);
+    pencil.disabled=locked;
+    send.disabled=locked||!!unsent||writing&&(!line||invalid);
     const action=sending?"发送中":writing?"递给澪":"发送";
     setText(send.querySelector("span")!,action);send.title=action;
   }
@@ -327,7 +354,7 @@ export function sceneConversation(world:PlayerRuntime,scene:HTMLElement,footer:H
   }
   return {refresh,pointAt,get pointing(){return !!pointedAt;},get paper(){return bubble.hidden?undefined:paper;},reset(){
     dismissed=trialId="";replay=undefined;
-    lastReply=undefined;
+    lastReply=undefined;unsent="";
     pointAt();
     previous=rendered=undefined;known.clear();inputIds.clear();dismiss();suppress=false;owner="";resend.hidden=true;
     setText(status,"");setText(note,"");setText(announce,"");if(log.open)log.close();nodes.clear();purgeTrace();thread.replaceChildren();jump.hidden=true;

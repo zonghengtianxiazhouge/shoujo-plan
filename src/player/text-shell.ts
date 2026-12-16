@@ -160,6 +160,7 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
     composer.hidden=!chatOpen;root.toggleAttribute("data-chat-open",chatOpen);
     talkToggle.setAttribute("aria-expanded",String(chatOpen));
     talkToggle.title=chatOpen?"收起交流":"和澪说话";
+    talkToggle.setAttribute("aria-label",talkToggle.title);
     setText(talkToggle.querySelector("span")!,talkToggle.title);
     if(focus)(chatOpen?el("words"):talkToggle).focus({preventScroll:true});
   }
@@ -258,11 +259,46 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
   cancelModel.onclick=()=>{world.cancelModelGeneration();refresh();};
   const openPower=()=>{if(discovery.allowsPower())power.open();};
   el("power").onclick=openPower;
+  const menu=el<HTMLDialogElement>("folio-menu"),toggle=el("folio-toggle");
+  const leaves=[...menu.querySelectorAll<HTMLButtonElement>("[data-leaf]")];
+  let lastLeaf="scrapbook";
+  function syncMenu(){
+    for(const button of leaves){
+      const id=button.dataset.leaf!;
+      button.hidden=id==="power"?!discovery.allowsPower():!discovery.allows(id as Route);
+      button.disabled=id==="power"&&world.ended;
+      button.toggleAttribute("data-unread",id==="diary"&&!!diaryTab.querySelector(".unread-dot:not([hidden])"));
+    }
+  }
+  function openMenu(){
+    watching.close();syncMenu();menu.showModal();
+    const available=leaves.filter(b=>!b.hidden&&!b.disabled);
+    (available.find(b=>b.dataset.leaf===lastLeaf)??available[0])?.focus({preventScroll:true});
+    refresh();
+  }
+  toggle.onclick=openMenu;
+  el("folio-close").onclick=()=>menu.close();
+  menu.onclick=e=>{if(e.target===menu)menu.close();};
+  menu.onkeydown=e=>{
+    if(e.key!=="ArrowDown"&&e.key!=="ArrowUp")return;
+    e.preventDefault();
+    const buttons=leaves.filter(b=>!b.hidden&&!b.disabled);
+    const at=buttons.findIndex(b=>b===document.activeElement);
+    buttons[(at+(e.key==="ArrowDown"?1:-1)+buttons.length)%buttons.length]?.focus();
+  };
+  for(const b of leaves)b.onclick=()=>{
+    lastLeaf=b.dataset.leaf!;menu.close();
+    if(lastLeaf==="power")openPower();else navigate(lastLeaf as Route,true);
+  };
+  el("fold-chat").onclick=()=>showComposer(false,true);
   const onEscape=(e:KeyboardEvent)=>{
     if(e.defaultPrevented||e.isComposing||e.ctrlKey||e.altKey||e.metaKey||e.repeat||active!=="observe"||root.querySelector("dialog[open]"))return;
     const edit=e.target instanceof Element&&!!e.target.closest("input,textarea,select,[contenteditable=true]");
     if(e.key==="Escape"&&chatOpen){e.preventDefault();showComposer(false,true);}
     else if(!edit&&(e.key.toLowerCase()==="h"||e.key==="Escape"&&hudHidden)){e.preventDefault();showHud(!hudHidden);}
+    else if(!edit&&e.key==="Escape"&&!document.fullscreenElement&&!experience?.active()&&!album.active()&&!root.querySelector(":popover-open")){
+      e.preventDefault();openMenu();
+    }
   };
   document.addEventListener("keydown",onEscape);
   const days=["日","一","二","三","四","五","六"];
@@ -287,6 +323,8 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
     const privateShot=!!view.town&&shotFor(view.town).private;
     updateHudAction(privateShot);
     const weather=el("weather"),forecast=view.weatherLabel;
+    const sky=el("sky-tab"),symbol=forecast==="雨"?"rain":date.getUTCHours()<6||date.getUTCHours()>=18?"moon":"sun";
+    if(sky.dataset.symbol!==symbol){sky.dataset.symbol=symbol;sky.innerHTML=icon(symbol);}
     weather.hidden=!forecast;
     if(weather.dataset.forecast!==(forecast??"")){
       weather.dataset.forecast=forecast??"";weather.textContent="";
@@ -300,7 +338,7 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
     }pause.disabled=world.ended||world.catchingUp;
     el<HTMLButtonElement>("power").disabled=world.ended;
     waiting.hidden=world.presentationHold!=="model";
-    if(!waiting.hidden){const target=power.node.open?power.node:sheet.open?sheet:root;
+    if(!waiting.hidden){const target=power.node.open?power.node:sheet.open?sheet:menu.open?menu:root;
       if(waiting.parentElement!==target)target.append(waiting);}
     else if(waiting.parentElement!==root)root.append(waiting);
     setText(el("runtime-message"),world.notice);el("runtime-notice").hidden=!world.notice;
@@ -308,6 +346,7 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
     el<HTMLButtonElement>("offline-program").disabled=world.busy;
     const powers=world.game?.powers();
     discovery.refresh(view.time,active,powers);
+    if(menu.open)syncMenu();
     if(!discovery.allows(active)){navigate("observe",true);return;}
     const watchingMio=!world.watch||world.watch.sight.target==="lead";
     const onScreen=active==="observe"&&!hudHidden&&!privateShot&&!document.hidden&&!world.catchingUp&&
@@ -316,7 +355,7 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
     reading.refresh("observe");
     if(active==="scrapbook")scrapbook.refresh();else if(active!=="observe")reading.refresh(active);
     settings.refresh();if(power.node.open)power.refresh(powers);
-    const response=conversation.refresh(watchingMio&&active==="observe"&&!hudHidden&&!privateShot&&!power.node.open&&!speedDialog.open&&!experience?.active()&&!album.active());
+    const response=conversation.refresh(watchingMio&&active==="observe"&&!hudHidden&&!privateShot&&!menu.open&&!power.node.open&&!speedDialog.open&&!experience?.active()&&!album.active());
     // A reply that arrived during another action is history, not evidence of a reaction here.
     offeredCue=experience && watchingMio && active==="observe" && !hudHidden && !privateShot && !power.node.open && !album.active() &&
       scene.hasAttribute("data-3d") && !experience.active() ? world.observationCue(view) : undefined;

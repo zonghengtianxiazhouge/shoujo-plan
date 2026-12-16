@@ -1,4 +1,4 @@
-import { Mesh, PCFShadowMap, PlaneGeometry, Scene, ShaderMaterial, WebGLRenderer, type Object3D } from "three";
+import { Mesh, PCFShadowMap, PlaneGeometry, Scene, ShaderMaterial, Vector3, WebGLRenderer, type Object3D } from "three";
 import { inventory, loadCatalog, loadMio, PlaceCache, release } from "./assets.ts";
 import { replyReactionKey } from "./reply-reaction.ts";
 import type { VisualReply } from "../interaction/voice-book.ts";
@@ -75,6 +75,7 @@ export class LifeStage {
   readonly locations:Locations;
   readonly clips:Clips;
   private mio:Mio;
+  private speechAnchor=new Vector3();
   private model?:Object3D;
   private activeFile="";
   private wanted="";
@@ -210,7 +211,7 @@ export class LifeStage {
     this.loading=flight;
     return flight;
   }
-  frame(dt:number) {
+  frame(dt:number,placeSpeech?:(x:number,y:number)=>void) {
     if (!this.ready)return;
     const v=this.observation!, canvas=this.renderer.domElement, town=v.town!;
     const w=canvas.clientWidth, h=canvas.clientHeight;
@@ -355,6 +356,11 @@ export class LifeStage {
       this.finish??=new Finish();
       this.finish.draw(this.renderer,this.scene,camera,focusDistance);
     }else this.renderer.render(this.scene,camera);
+    if(placeSpeech&&actor.visible){
+      const p=this.mio.head.getWorldPosition(this.speechAnchor).project(camera);
+      if(Math.abs(p.z)<=1&&Math.abs(p.x)<=1&&Math.abs(p.y)<=1)placeSpeech((1+p.x)/2,(1-p.y)/2);
+      else placeSpeech(.42,.34);
+    }
     if(this.meter){
       const {render,memory}=this.renderer.info;
       canvas.dispatchEvent(new CustomEvent("life-frame",{detail:{
