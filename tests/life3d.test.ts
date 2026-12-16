@@ -8,6 +8,7 @@ import {clips,places,config,moment,coverage} from "../tools/life3d/coverage.ts";
 import {contexts} from "../tools/life3d/decks.ts";
 import {Group,Quaternion,Vector3} from "three";
 import {Attention} from "../src/life3d/attention.ts";
+import {Company} from "../src/life3d/company.ts";
 import {Spring} from "../src/life3d/drape.ts";
 import {officialTown} from "../src/app/town-session.ts";
 import {observeWorld} from "../src/observation/adapter.ts";
@@ -23,6 +24,44 @@ test("同桌转向对方：按世界竖轴转头，暂停逐帧不叠加，转�
     look.restore();look.look(-.87);assert.ok(pose().angleTo(aim)<1e-6);
   }
   look.restore();look.look(0);assert.ok(pose().angleTo(base)<1e-6);
+});
+
+test("同一路径上真正赴约的人一起移动；路过的同学仍用自己的位置",()=>{
+  const company=new Company(()=>{}),proxy=new Group(),place=places.river!,anchor=place.anchors.walkway!;
+  const view=moment("riverside","river"),peer={id:"visitor",name:"同学",action:"riverside"};
+  const update=(partners:string[])=>company.update({...view,present:[peer],
+    action:{...view.action!,partners}},place,anchor,clips);
+  update([peer.id]);
+  assert.equal(company.sideBySide,true);
+  const friend=company.group.children[0]!;
+  for(const d of [0,7,18,18,40]){
+    const point=along(anchor,d,false);
+    proxy.position.set(...point.position);proxy.rotation.y=point.yaw;
+    company.follow(proxy,"walk");
+    assert.ok(Math.abs(friend.position.distanceTo(proxy.position)-Math.hypot(.64,.71))<1e-6);
+    assert.equal(friend.rotation.y,point.yaw);
+  }
+  update([]);
+  assert.equal(company.sideBySide,false);
+  company.follow(proxy,"walk");
+  assert.deepEqual(company.group.children[0]!.position.toArray(),place.peers![0]);
+  company.dispose();
+});
+
+test("一起挑书时共用同一排架子；一人离开去结账后不再拼成合照",()=>{
+  const company=new Company(()=>{}),place=places.bookstore!,anchor=place.anchors.shelves!;
+  const view=moment("browse-books","bookstore"),proxy=new Group();
+  proxy.position.fromArray(anchor.position);proxy.rotation.y=anchor.yaw;
+  const update=(action:string)=>company.update({...view,present:[{id:"visitor",name:"同学",action}],
+    action:{...view.action!,partners:["visitor"]}},place,anchor,clips);
+  update("browse-books");company.follow(proxy,"browse");
+  assert.equal(company.sideBySide,true);
+  const friend=company.group.children[0]!;
+  assert.ok(Math.abs(proxy.position.distanceTo(friend.position)-Math.hypot(.94,.2))<1e-6);
+  assert.equal(friend.rotation.y,anchor.yaw);
+  update("buy-novel");
+  assert.equal(company.sideBySide,false);
+  company.dispose();
 });
 
 function trajectory(rate:number) {

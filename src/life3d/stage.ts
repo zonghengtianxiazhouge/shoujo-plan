@@ -69,6 +69,7 @@ export class LifeStage {
   private contact=shadow();
   private steam=plume();
   private company=new Company(root=>this.lights.paint(root,true,false));
+  get sideBySide(){return this.company.sideBySide;}
   private cache=new PlaceCache();
   private renderer:WebGLRenderer;
   readonly locations:Locations;

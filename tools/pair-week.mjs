@@ -56,7 +56,7 @@ const write=(file,body)=>writeFileSync(new URL(file,output),typeof body==="strin
 let key,failure;
 if(live){
   delete process.env.OPENAI_API_KEY;
-  process.loadEnvFile(full?new URL("../.env.local",import.meta.url):join(resolve(process.argv[3]??"."),".env.local"));
+  process.loadEnvFile(join(resolve(process.argv[3]??"."),".env.local"));
   key=process.env.OPENAI_API_KEY;
   if(!key)throw Error("Missing project connection");
 }

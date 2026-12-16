@@ -144,7 +144,7 @@ export const mountLife:MountObserver=(page,heading,memory,setSceneAction)=>{
     const joint=action?.id==="compare-roles"&&action.partners.includes("rina")||
       action?.id==="shared-reading"&&action.partners.includes("shiori")||
       action?.id==="lunch-seat"&&action.partners.includes("chinatsu");
-    const pair=focusPeer?[focusPeer]:joint?action.partners:false;
+    const pair=focusPeer?[focusPeer]:action&&(joint||stage.sideBySide)?action.partners:false;
     stage.castView=present && mode==="auto" && (groupView??(last.station?true:pair));
     castButton.setAttribute("aria-pressed",String(!!stage.castView));
     for(const b of lensButtons)b.setAttribute("aria-pressed",String(!stage.castView && b.dataset.lens===stage.lens.framing));
