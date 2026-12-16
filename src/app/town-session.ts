@@ -1,3 +1,4 @@
+import { schoolConsent } from "../interaction/school-consent.ts";
 import { schoolPair } from "../content/town/school-pair.ts";
 import { registerPair,checkPairSave } from "../interaction/pair-life.ts";
 import { townVoiceBook } from "../content/town/voice-book.ts";
@@ -135,6 +136,7 @@ export function officialTown({languageRevision,rSeriesPersona=false,rSeriesAppra
   const planning=socialPlan&&options.rSeriesPracticeTrial?withPracticeChoice(socialPlan):socialPlan;
   const def = createDivineInteraction({life,options,stories:{opening,initial,daily,review:reviewPersonalGoals,
     ...(planning?{planning}:options.voiceBook?{planning:ownTimePlanning(options.voiceBook)}:{}),alternatives:lessonChoices,
+    ...(options.schoolPair?.director?{voluntary:schoolConsent(options.schoolPair)}:{}),
     afterStep(...args){
       afterEpisodeStep(...args);
       observeMeetings(...args);

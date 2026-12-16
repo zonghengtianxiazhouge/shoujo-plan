@@ -16,15 +16,16 @@ export type PageText={original:string;stable:string;past:string;phase:string;foc
 export type SchoolPolicy={
   supports:(read:SimulationContext["getAttribute"])=>boolean;
   actors:string[]; leisure:string[]; activities:string[];
+  director?:import("./school-director.ts").Track[];
   earshot?:string[]; covered:ReadonlySet<string>;
   page:(who:string,at:number,since:number,known:Set<string>,goals:string[])=>PageText;
 };
 export type Slot={action:string;place:string;time:number};
-export type Cue={id:string;actor:string;at:number;place:string;peers:string[];why:"meet"|"quiet"|"reply"|"remind"|"listen";thread?:string;
+export type Cue={notice?:string;opening?:string;id:string;actor:string;at:number;place:string;peers:string[];why:"meet"|"quiet"|"reply"|"remind"|"listen";thread?:string;
   reminder:string|null;also?:string[];reply:string|null;depth:number;version:string};
 export type Edit={slot:string;before:string;after:string;refs:string[];version:number};
 export type Thought={
-  mind:string;concern:string|null;remind:string|null;gesture:string|null;
+  attendance?:"yes"|"no";mind:string;concern:string|null;remind:string|null;gesture:string|null;
   floor?:"ask"|"share"|"end";
   scope?:"near"|"only";relay?:{ref:string;kind:"retell"|"correct"};
   take?:{ref:string;idea:string;keep:boolean;replaces:string|null};
@@ -107,14 +108,15 @@ export function scenes(rows:Entry[],life:LifeConfig,story:StoryState,at:number,r
       add(d.reason==="class"?"和上课时间撞了，这次没约成。":"这次没排开时间。","result",d.at,e.place,e.id+"-full");
     if(!d.booking||!t.plan)continue;
     const {action,place,time}=t.plan,what=life.actions[action]!.label;
+    if(!reader&&e.opening&&life.places[place]?.category==="home")continue;
     const names=who.map(name).join("和");
     let started=false;
     for(const f of story.facts){
       if(f.chain!==d.booking||f.at>at)continue;
       switch(f.tag){
         case "pair-arranged":if(who.length===2)add(names+"约好 "+stamp(time)+"，"+what+"。","result",f.at,e.place,f.id);break;
-        case "appointment-started":started=true;add(names+"开始"+what+"。","activity",f.at,place,f.id);break;
-        case "pair-done":add(names+(who.length>1?"一起":"")+what+"，结束了。","activity",f.at,place,f.id);break;
+        case "appointment-started":started=true;add(!reader&&e.opening?names+"开始了「"+what+"」。":names+"开始"+what+"。","activity",f.at,place,f.id);break;
+        case "pair-done":add(!reader&&e.opening?names+"完成了「"+what+"」。":names+(who.length>1?"一起":"")+what+"，结束了。","activity",f.at,place,f.id);break;
         case "chain-canceled":case "pair-full":case "pair-missed":case "pair-timeout":{
           // Starting is not finishing. An abandoned solo plan is private
           // until the person actually sets out; an interruption is visible.

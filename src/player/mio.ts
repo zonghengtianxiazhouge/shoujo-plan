@@ -4,6 +4,7 @@ import type { ProviderConnection } from "../adapters/provider-api.ts";
 import { SimulationAdvanceError } from "../core/engine.ts";
 import type { SimulationEngine } from "../core/engine.ts";
 import { DAY_MS } from "../core/clock.ts";
+import { schoolAgreements } from "../interaction/school-consent.ts";
 import { records,scenes } from "../interaction/school-days.ts";
 import { storyView as currentStories } from "../story/runtime.ts";
 import { bindMioSession } from "../app/mio-session.ts";
@@ -102,8 +103,9 @@ export function mioPlayer(engine: SimulationEngine, definition: ReturnType<typeo
     const rows=records(engine);
     if(!rows.length)return moments=[];
     const life=definition.config.life;
-    const publicLines=scenes(rows,life,currentStories(engine),engine.nowMs);
+    const story=currentStories(engine),publicLines=scenes(rows,life,story,engine.nowMs);
     moments=publicLines.map(x=>({at:x.at,text:x.text,place:life.places[x.place]!.label,speech:x.channel==="speech"}));
+    moments.push(...schoolAgreements(engine,story,life));
     // Show ordinary outings by the people we actually saw in conversation.
     // This observation is for the reader, never another character's memory.
     const seen=new Set(publicLines.filter(x=>x.channel==="speech").flatMap(x=>x.who));

@@ -12,7 +12,7 @@ import { createLifeRegistry, startLifeWorld } from "../life/runtime.ts";
 import type { LifeAlternatives, LifeChange, LifePlanning, ResolveLife } from "../life/runtime.ts";
 import { MINUTE } from "../life/types.ts";
 import type { Fact, LifeConfig, Person } from "../life/types.ts";
-import { evaluate, nodeEnd, resolveRoll } from "./graph.ts";
+import { evaluate, nodeEnd, resolveRoll,type ChoiceGate } from "./graph.ts";
 import { addFact, observe, sift, tell } from "./ledger.ts";
 import { actorDep, chooseSlot, dependencies } from "./queries.ts";
 import type { QueryWorld } from "./queries.ts";
@@ -51,6 +51,7 @@ export type StoryOptions = { limits?: Partial<Limit>; initial?: { id: string; de
   opening?: { history: (WorldFact & { agoMinutes: number })[]; relationships: StoryState["relationships"] };
   review?: (ctx: SimulationContext, life: LifeConfig) => void;
   planning?: LifePlanning;
+  voluntary?:ChoiceGate;
   alternatives?:LifeAlternatives;
   // Content may publish a witnessed consequence only after the original step is committed.
   afterStep?: (ctx:SimulationContext, life:LifeConfig, story:StoryState, first:number, publish:(fact:WorldFact)=>void)=>void;
@@ -296,11 +297,20 @@ function advanceBranch(w: QueryWorld, on: string, p: { reasons: string[]; eviden
   setTimer(w.ctx, w.chain, Math.max(w.ctx.nowMs, w.chain.origin + d.nodes[b.next]!.start * MINUTE));
 }
 
-function tick(life: LifeConfig, ctx: SimulationContext, state: StoryState, chain: Chain, notify: Notify): void {
+// A participant supplied new evidence. Wake the existing timer, not a new
+// appointment, and recheck feasibility through the same graph transition.
+export function reconsiderChoice(ctx:SimulationContext,id:string){
+  const state=get(ctx),chain=state.active[id];
+  if(!chain||chain.slot||chain.status==="paused"||getDef(state,chain).nodes[chain.node]?.kind!=="choice")return;
+  setTimer(ctx,chain,ctx.nowMs);
+  save(ctx,state);
+}
+
+function tick(life: LifeConfig, ctx: SimulationContext, state: StoryState, chain: Chain, notify: Notify,gate?:ChoiceGate): void {
   if (chain.status === "paused") { end(wFor(life, ctx, state, chain), "expired", "paused-deadline", notify); return; }
   const w = wFor(life, ctx, state, chain);
   const n = getDef(state, chain).nodes[chain.node]!;
-  let p = evaluate(w, n);
+  let p = evaluate(w, n,gate);
   if (n.perform && p.kind === "branch" && p.on === "done") {
     const result = perform(w, nodeEnd(w, n), notify);
     w.chain.entered = w.chain.slot?.stage === "actual" || w.chain.entered;
@@ -530,7 +540,7 @@ export function createStoryRegistry(life: LifeConfig, options: StoryOptions = {}
       const first = state.nextObservation;
       const priorFact = state.nextFact;
       const current=resolve(ctx.getAttribute);
-      tick(current, ctx, state, chain, (deps, cause) => signal(ctx, deps, cause));
+      tick(current, ctx, state, chain, (deps, cause) => signal(ctx, deps, cause),options.voluntary);
       if(hooks?.appointmentAdjusted)for(const fact of state.facts.slice(priorFact))if(fact.tag==="appointment-adjusted"){
         const notice=hooks.appointmentAdjusted(ctx,state,fact);
         if(notice)signal(ctx,["known:"+notice.observer+":"+notice.tag],fact.id);

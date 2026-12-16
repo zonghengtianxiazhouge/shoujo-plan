@@ -1,3 +1,5 @@
+import { unanswered } from "./school-consent.ts";
+import { pending,feasible } from "./school-director.ts";
 import { project } from "../life/attributes.ts";
 import { minuteOfDay } from "../life/places.ts";
 import { lifeActor } from "../life/runtime.ts";
@@ -72,10 +74,16 @@ export function opportunity(r:View,life:LifeConfig,policy:SchoolPolicy,version=c
     }).sort((a,b)=>Number(seen.includes(b.thought!.remind!))-Number(seen.includes(a.thought!.remind!)));
   }
   const recall=(me:Free,seen:string[])=>due(me,seen)[0];
+  const notices=version===circleEdition&&policy.director?unanswered(r,rows):[];
+  const notice=(me:Free)=>notices.find(n=>n.actor===me.actor)?.id;
+  const option=version===circleEdition&&policy.director?pending(r,today):undefined;
+  const fits=(me:Free)=>option?.slot&&option.actor===me.actor&&me.minutes>1&&!me.tired&&
+    me.count+1<dailyLimit&&minute>=510&&feasible(r,life,me.actor,option.slot);
   function cue(me:Free,seen:string[],parent?:Entry,side=false):Cue{
     const [remind,...rest]=due(me,seen);
     const also=version!==weekEdition&&rest.length?{also:rest.map(e=>e.id)}:{};
-    return {actor:me.actor,at,place:me.p.place,peers:seen,...(parent&&version===circleEdition?{thread:threadOf(parent)}:{}),
+    const request=!parent&&notice(me);
+    return {actor:me.actor,at,place:me.p.place,peers:seen,...(request?{notice:request}:!parent&&fits(me)?{opening:option!.id}:{}),...(parent&&version===circleEdition?{thread:threadOf(parent)}:{}),
       why:side?"listen":parent?"reply":remind?"remind":seen.length?"meet":"quiet",
       reply:parent?.id??null,depth:parent?parent.depth+1:0,reminder:remind?.id??null,...also,id:"step-"+rows.length,version};
   }
@@ -123,7 +131,7 @@ export function opportunity(r:View,life:LifeConfig,policy:SchoolPolicy,version=c
   if(meetings.length)return cue(meetings[0]!.me,meetings[0]!.seen);
   for(const me of free){
     const thought=recall(me,[]);
-    if(thought?.thought?.remind)return cue(me,[]);
+    if(thought?.thought?.remind||notice(me)||fits(me))return cue(me,[]);
     // Lunch and winding down are opportunities, not hourly ticks. A second
     // pause needs something since the last one, or an unresolved thought.
     if(!(minute>=705&&minute<795||minute>=1120))continue;

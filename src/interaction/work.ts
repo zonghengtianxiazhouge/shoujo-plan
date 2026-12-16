@@ -20,6 +20,7 @@ import { settleHeard, takeInitiative } from "./conversation.ts";
 import { dialogueProfile, profile, sameProfileAtDelivery } from "./context.ts";
 import { expire } from "./daily.ts";
 import { remember } from "./memory.ts";
+import { directorInput,sheet,settleSchool } from "./school-director.ts";
 import { storyProposal } from "./proposal.ts";
 import { plannerPacket } from "./story-planner.ts";
 import { conversationTopic, speakerFrame } from "./speaker-knowledge.ts";
@@ -110,6 +111,8 @@ function frozenPacket(s: InteractionState, config: InteractionOptions, j: Job, e
       rSeriesPersona:personaTaskView(config,page.frame,visible.profile,evidence,"reflection",s.since)}};
   }
   if (task === "story") {
+    const school=config.schoolPair?.director&&engine&&sheet(engine,Number(j.owner));
+    if(school)return {task,data:{director:json(directorInput(school,config.schoolPair!.life))}};
     const frame = s.storyFrames?.[j.id];
     return {task,data:{day:Number(j.owner),experiences:s.storyBriefs[j.id]!,menu:Object.keys(config.stories),
       activities:Object.keys(config.activities),...(config.storyPlanner && frame ? {planner:plannerPacket(config.storyPlanner,frame,j.created)} : {})}};
@@ -390,7 +393,11 @@ function applyResult(life: LifeConfig, config: InteractionOptions, ctx: Simulati
     page.result = { ...readPage(config,config.rSeriesReflection?withoutDiaryProposal(raw):dailyReflection(life,ctx,s,j,page,raw), j.refs,ctx), mode };
     page.result.summaries.forEach((entry,i) => remember(s, page.actor, ctx.nowMs, "summary", `${j.id}.${i}`,
       "当日日记派生摘要：" + entry.text, .3));
-  } else settleStory(life, config, ctx, s, j, raw);
+  } else {
+    const frozen=config.schoolPair?.director&&sheet(ctx,Number(j.owner));
+    if(frozen)settleSchool(ctx,frozen,raw,mode);
+    else settleStory(life, config, ctx, s, j, raw);
+  }
   j.status = "done";
   j.error = null;
 }

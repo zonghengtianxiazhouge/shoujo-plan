@@ -5,7 +5,8 @@ import { officialTown } from "../src/app/town-session.ts";
 import { bindMioSession } from "../src/app/mio-session.ts";
 import { providerCompletion,providerPayload,providerPresets } from "../src/adapters/provider-api.ts";
 import { ANSWER,ISSUE,records,scenes,stamp } from "../src/interaction/school-days.ts";
-import { pairView } from "../src/adapters/pair-runner.ts";
+import { logbook } from "../src/interaction/school-director.ts";
+import { pairView,pairRunner } from "../src/adapters/pair-runner.ts";
 import { materials } from "../src/interaction/pair-life.ts";
 import { interactionView } from "../src/interaction/state.ts";
 import { storyView } from "../src/story/runtime.ts";
@@ -16,9 +17,11 @@ import { playerRuntime } from "../src/player/runtime.ts";
 // One fresh game only. Previous receipts count toward the same project
 // budget. Reserve the wire ceiling before transport; never repeat a send.
 const fork=["--preview-lead","--lead"].includes(process.argv[2]);
-const circle=["--circle","--circle-dry"].includes(process.argv[2]);
-const live=process.argv[2]==="--circle"||process.argv[2]==="--live"||process.argv[2]==="--lead",base=new URL("../dist/",import.meta.url);
-const output=new URL(circle?live?"pair-circle/":"pair-circle-dry/":fork?live?"pair-week-lead/":"pair-week-preview/":live?"pair-week/":"pair-week-dry/",base);
+const consent=["--consent","--consent-dry"].includes(process.argv[2]);
+const director=consent||["--director","--director-dry"].includes(process.argv[2]);
+const circle=director||["--circle","--circle-dry"].includes(process.argv[2]);
+const live=process.argv[2]==="--consent"||process.argv[2]==="--director"||process.argv[2]==="--circle"||process.argv[2]==="--live"||process.argv[2]==="--lead",base=new URL("../dist/",import.meta.url);
+const output=new URL(consent?live?"pair-consent/":"pair-consent-dry/":director?live?"pair-director/":"pair-director-dry/":circle?live?"pair-circle/":"pair-circle-dry/":fork?live?"pair-week-lead/":"pair-week-preview/":live?"pair-week/":"pair-week-dry/",base);
 mkdirSync(output,{recursive:true});
 const ledger=new URL("calls.json",output);
 const read=name=>JSON.parse(readFileSync(new URL(name,base),"utf8"));
@@ -29,10 +32,14 @@ if((fork||circle)&&live){
   assert.equal(week.at(-1).task,"contrast");
   previous.push(...week);
   if(circle)previous.push(...read("pair-week-lead/calls.json"));
+  if(director)previous.push(...read("pair-circle/calls.json"));
+  if(consent)previous.push(...read("pair-director/calls.json"));
 }
 const spent=previous.reduce((n,c)=>n+(c.estimate??c.reserved),0);
 if(live){
-  if(circle)assert.ok(previous.length===147&&Math.round(spent*1e7)===36591632);
+  if(consent)assert.ok(previous.length===212&&Math.round(spent*1e7)===57662124);
+  else if(director)assert.ok(previous.length===198&&Math.round(spent*1e7)===52092076);
+  else if(circle)assert.ok(previous.length===147&&Math.round(spent*1e7)===36591632);
   assert.equal(Math.round(previous.slice(0,26).reduce((n,c)=>n+c.estimate,0)*1e6),741284);
   assert.ok(previous.every(c=>c.status==="completed"&&Number.isFinite(c.estimate)&&c.usage));
 }
@@ -48,9 +55,21 @@ if(live){
 const model="gpt-6.3-astra";
 const risk=()=>calls.reduce((n,c)=>n+(c.estimate??c.reserved),spent);
 const submit=async (r,compare=false)=>{
-  const effort=compare?"medium":"low",config={...providerPresets.openai,effort};
+  const effort=compare||r.task==="story"?"medium":"low",config={...providerPresets.openai,effort};
   if(failure)throw Error("Stopped after failed request");
-  assert.ok(r.task==="express"||r.task==="daily");
+  assert.ok(r.task==="express"||r.task==="daily"||director&&r.task==="story");
+  if(consent){
+    const step=records(e).at(-1);
+    assert.ok(r.task==="express"&&r.data.pair?.schoolOffer&&step.notice);
+    assert.ok(!calls.some(c=>c.actor===step.actor)&&!previous.some(c=>c.id===step.id));
+  }
+  if(r.task==="story"){
+    assert.deepEqual(Object.keys(r.data),["director"]);
+    assert.equal(r.history?.length??0,0);
+    assert.ok(!calls.some(c=>c.task==="story"));
+    assert.deepEqual(Object.keys(r.data.director).sort(),["day","options","previous","week"]);
+    assert.ok(!/mind|agenda|private|pastThoughts|readings|currentSelf|提案边界|支线 01|危机|神谕/.test(r.prompt));
+  }
   const format=r.data.voiceReview?"review":Boolean(r.data.pair||r.data.pastThoughts||r.voiceFit?.prefix);
   const {body,url}=providerPayload(config,model,r.system,r.prompt,r.settings.maxOutput,r.history,format);
   assert.equal(url.href,"https://api.openai.com/v1/responses");
@@ -60,7 +79,7 @@ const submit=async (r,compare=false)=>{
   // Same conservative per-million ceiling as lived-stories-api; allow full
   // 12 h cache write rates and full output even if usage is never returned.
   const reserved=(bytes*20+body.max_output_tokens*40)/1e6;
-  if(risk()+reserved>Math.min(30,circle?spent+4:0.741284+8)||calls.length>=(circle?90:fork?1:230)){failure="budget";throw Error(failure);}
+  if(risk()+reserved>Math.min(30,consent?spent+1.5:director?spent+2.5:circle?spent+4:0.741284+8)||calls.length>=(consent?2:director?36:circle?90:fork?1:230)){failure="budget";throw Error(failure);}
   const step=r.data.pair&&!compare?records(e).at(-1):undefined;
   const c={task:compare?"contrast":r.data.pair?"pair":r.task,at:compare?baseline.at:stamp(e.nowMs),reserved,
     ...(step?{actor:step.actor,id:step.id,why:step.why}:{})};
@@ -94,21 +113,29 @@ const submit=async (r,compare=false)=>{
 };
 const town=officialTown();
 let e;
-if(fork)await compareLead();
+if(consent)await followUp();
+else if(fork)await compareLead();
 else await week();
 
 async function week(){
-  const saved=circle?readFileSync(new URL("week-review/接着玩/12-13 18时 · 从这里继续.json",base),"utf8"):
+  const saved=director?readFileSync(new URL("circle-review/接着玩/周二 18时 · 继续.json",base),"utf8"):circle?readFileSync(new URL("week-review/接着玩/12-13 18时 · 从这里继续.json",base),"utf8"):
     playerRuntime(new Date(),()=>0,undefined,false,true).save();
   e=town.restore(readManualSave(saved));
-  assert.equal(stamp(e.nowMs),circle?"2026-12-13 18:00":"2026-12-06 18:00");
+  assert.equal(stamp(e.nowMs),director?"2026-12-15 18:00":circle?"2026-12-13 18:00":"2026-12-06 18:00");
   if(circle){
-    const prior=read("pair-week/calls.json").filter(c=>c.task==="pair");
+    const prior=[...read("pair-week/calls.json"),...director?read("pair-circle/calls.json"):[]].filter(c=>c.task==="pair");
     assert.deepEqual(records(e).map(x=>x.thought.mind),prior.map(x=>JSON.parse(x.raw).mind));
     assert.ok(e.paused&&!Object.values(interactionView(e).turns).some(t=>t.input));
   }else assert.ok(!records(e).length);
   const start=e.nowMs;
   const dry=async r=>{
+    if(director){
+      if(r.task==="story")return {text:JSON.stringify({candidate:r.data.director.options[0].id,reason:"合成检查"})};
+      if(r.data.pair){
+        const plan=r.data.pair.choices.find(x=>x.soloOnly);
+        return {text:JSON.stringify({mind:"合成选择",choice:plan?"solo":"pass",plan:plan?.index??null})};
+      }
+    }
     if(r.data.pair){
       const d=r.data.pair,t=records(e).at(-1);
       const agree=d.invitation&&d.peers.length,invite=!t.reply&&d.peers.length&&d.choices.length;
@@ -133,13 +160,13 @@ async function week(){
     const pages=Object.values(state.pages).map(x=>({actor:x.actor,day:x.day,result:x.result}));
     const failed=Object.values(state.jobs).filter(x=>x.status==="failed").map(x=>[x.task,x.actor,x.created,x.error]);
     const facts=story.facts.filter(f=>f.chain?.startsWith("pair-"));
-    write("journey.json",{rows,view,pages,facts,failed,risk:risk()});
+    write("journey.json",{rows,view,pages,facts,failed,risk:risk(),...(director?{reviews:logbook(e,story)}:{})});
     console.log(day,stamp(e.nowMs),rows.length,view.length,pages.length,failed.length,risk().toFixed(6));
   }
-  const points=circle?[840,1440,2880]:[1,2,3,4,5,6,7].map(d=>d*1440);
+  const points=director?[360,1140,1440]:circle?[840,1440,2880]:[1,2,3,4,5,6,7].map(d=>d*1440);
   for(const [i,minutes] of points.entries()){
     const session=bindMioSession(e,town);
-    session.ordinary({respond:live?r=>submit(r):dry});
+    session.ordinary({respond:live?r=>submit(r):dry},director);
     session.enablePairs();
     try{await session.advance(start+minutes*MINUTE-e.nowMs);}
     finally{session.close();}
@@ -211,4 +238,44 @@ async function compareLead(){
   write("fork.save.json",wire);
   const last=records(town.restore(readManualSave(wire))).at(-1);
   console.log(last.actor,last.thought?.choice,last.delivery?.status);
+}
+
+// A scored follow-up offered by the legacy graph used to pre-empt both
+// students. Continue from just before that offer. No regeneration of any
+// prior choice, diary, solicitation or proactive line.
+async function followUp(){
+  const load=i=>town.restore(readManualSave(readFileSync(new URL("pair-director/"+i+".save.json",base),"utf8")));
+  e=load(2);
+  const original=load(3);
+  assert.deepEqual(records(e),records(original));
+  assert.equal(stamp(e.nowMs),"2026-12-16 13:00");
+  assert.ok(!Object.values(interactionView(e).turns).some(t=>t.input));
+  e.advanceVirtual(235*MINUTE);
+  const facts=storyView(e).facts;
+  assert.deepEqual(facts,storyView(original).facts.slice(0,facts.length));
+  assert.equal(facts.at(-1).tag,"no-seat-teacher-listened");
+  const checkpoint=i=>{
+    e.setPaused(true);
+    const wire=writeManualSave(e.snapshot());
+    write(i+".save.json",wire);
+    e=town.restore(readManualSave(wire));
+    console.log(i,stamp(e.nowMs),records(e).length,storyView(e).facts.at(-1).tag);
+  };
+  checkpoint(1);
+  const runner=pairRunner(e,town.options);
+  runner.enable({respond:live?r=>submit(r):async r=>{
+    assert.ok(r.data.pair.schoolOffer);
+    return {text:JSON.stringify({mind:"合成测试",choice:"pass",attendance:"yes"})};
+  }});
+  const until=Date.UTC(2026,11,16,18,45);
+  while(e.nowMs<until&&!failure){
+    if(runner.ready()){
+      await runner.drain();
+      if(runner.problem)break;
+    }
+    e.advanceVirtual(MINUTE);
+  }
+  runner.stop();
+  checkpoint(2);
+  if(failure||runner.problem){console.log("stopped",runner.problem);process.exitCode=1;}
 }

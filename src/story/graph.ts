@@ -50,7 +50,8 @@ function nextOffer(w:QueryWorld, offer:Appointment, perform:Node):Appointment {
   return {actors,action,places,earliest:earliest+shift,latest:Math.min(latest+shift,perform.end-1)};
 }
 
-export function evaluate(w: QueryWorld, node: Node): Proposal {
+export type ChoiceGate=(w:QueryWorld,slot:Slot|null)=>Proposal|undefined;
+export function evaluate(w: QueryWorld, node: Node, gate?:ChoiceGate): Proposal {
   const now = w.ctx.nowMs;
   const end = nodeEnd(w, node);
   const reasons: string[] = [];
@@ -82,6 +83,10 @@ export function evaluate(w: QueryWorld, node: Node): Proposal {
     const accepted = node.branches.find((b) => b.on === "accept")!;
     const target = w.story.definitions[`${w.chain.definition}@${w.chain.version}`]!.nodes[accepted.next];
     const proposal = node.offer && target ? chooseSlot(w, nextOffer(w,node.offer,target), Math.max(now, time(w, target.start))) : null;
+    if(proposal&&gate){
+      const decision=gate(w,proposal.slot);
+      if(decision)return decision;
+    }
     const ratings = [s, ...(node.consents ?? [])].map((rule) => {
       const person = lifeActor(w.ctx, rule.actor);
       const value = rule.base + (person.traits[rule.trait] ?? 0) * rule.weight +

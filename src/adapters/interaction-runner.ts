@@ -278,6 +278,13 @@ export class InteractionRunner {
         return;
       }
       if (!request) { error = fitFailure; reasons.push(fitFailure==="context_insufficient"?"上下文容量不足，没有发送模型请求":"无法组装有效请求"); throw new Error(); }
+      if(j.task==="story"&&request.data.director){
+        const d=request.data.director as {options:{id:string}[]};
+        if(!d.options.length){
+          command(engine,WORK,{op:"result",...ticket,value:{candidate:null,reason:"没有新的可用机会"},mode:"mock"});
+          return;
+        }
+      }
       const appraisal = j.task === "express" ? s.turns[j.owner]?.receipt?.appraisal : undefined;
       if (appraisal && appraisal.source !== "program" && appraisal.source !== "model") {
         if (this.#options.rSeriesContext || this.#options.rSeriesAppraisals) { error=appraisal.source; throw Error(error); }

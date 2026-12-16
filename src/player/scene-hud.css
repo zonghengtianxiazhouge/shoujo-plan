@@ -157,6 +157,11 @@ html[data-text-shell] #player.scene-first {
 }
 [data-wallpaper] .scene-first #page-observe:not([data-3d]) {background:linear-gradient(color-mix(in srgb,var(--ui-workspace) 87%,transparent),color-mix(in srgb,var(--ui-workspace) 93%,transparent)),var(--ui-wallpaper) center/cover}
 .scene-first #text-view.observation-layout {max-width:820px;display:block;margin-inline:auto}
+/* Keep the route in the margin when the class log scrolls past the clock. */
+@media (min-width:1250px) {
+  .scene-first:has(#page-observe:not([data-3d])) #scene-facts {max-width:min(19rem,calc(50vw - 410px - var(--edge-x) - 18px))}
+  .scene-first:has(#page-observe:not([data-3d])) #hud-place {word-break:keep-all;text-wrap:balance}
+}
 .scene-first #text-view .observation-reading {background:none;border:0;box-shadow:none;padding:14px 0 24px}
 .scene-first #text-view .observation-reading::before {display:none}
 .scene-first #text-view .observation-heading,.scene-first #text-view .observation-activity {display:none}

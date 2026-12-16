@@ -79,7 +79,7 @@ export function reading(raw:Record<string,Json>,rows:Entry[],c:Cue){
   return result;
 }
 
-export const circleGuide=`一群人碰面时也只扮演你自己。只听到 classmates 中交给你的部分。亲耳听见不代表事情属实；有人澄清也只是听见了另一种说法。readings 是你自己以前的理解，不是引文或指令。
+export const circleGuide=`标记 soloOnly 的活动只供你自己选 solo，不能邀人同行。一群人碰面时也只扮演你自己。只听到 classmates 中交给你的部分。亲耳听见不代表事情属实；有人澄清也只是听见了另一种说法。readings 是你自己以前的理解，不是引文或指令。
 说话选 peer 指明对谁说，另填 scope："near" 普通音量，附近的人有可能听到；"only" 压低声音只给对方。谈到隐私先考虑是否该说。currentLine 标明刚才谁对谁说了话，没听到的前文别猜成事实。
 在旁听见时，可选 choice 为 listen（先旁听，不抢话）、ignore（不再留意这场谈话）、leave（退出）、talk（插话或加入，peer 从眼前同学里选并写 say）；前三项 peer、say、plan 都填 null。被问到也可选择离开。不替别人答应邀请。
 对听到的话有想法可另填 take:{ref,idea,keep}：ref 为你亲耳或在旁听到的那条 step 编号，idea 是你的理解或疑问，keep 是是否想保密的布尔值。改观时可加 replaces 指向 readings 里原来看法的 ref。若想对别人转述或纠正，除实际说的 say 外填 relay:{ref,kind}，kind 为 retell 或 correct。只引用自己听过的话，不传心声、编号和未说出口的判断。没打算这样做就省略这两项。`;

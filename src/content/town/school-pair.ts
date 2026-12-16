@@ -18,6 +18,22 @@ const base={
 export const schoolPair:SchoolPolicy={
   supports:read=>!!(read("town.life") as {schoolEdition?:string}).schoolEdition,
   actors:[...castIds],
+  // Local trial bindings. Track names/questions are editorial, never part
+  // of anyone's role packet. No scheduling authority over the crisis graphs.
+  director:[
+    {line:"campus-crisis",question:"她要不要找机会说明分组的事？",actor:"lead",
+      events:{"campus-incident":"分组时没有被分到组里","campus-repeated":"再次分组落单"},
+      stop:["teacher-listened","shared-notes","campus-safe"],action:"teacher-talk",place:"library",minutes:[990,600]},
+    {line:"friendship-crisis",question:"她们下次会自己开口吗？",actor:"lead",peer:"chinatsu",
+      events:{"friend-heard":"和旧友当面交谈过","lunch-apart":"午饭没有碰见旧友"},
+      stop:["friend-distance-kept","friend-contact-chosen","friend-returned"]},
+    {line:"study-crisis",question:"这页功课还需要帮助吗？",actor:"lead",
+      events:{"study-interrupted":"复习中断","study-outline":"留下一处待复习的问题","school-lag":"没跟上课业"},
+      stop:["study-help","study-independent","study-tutor-return"],action:"tutoring",place:"library",minutes:[990,600]},
+    {line:"money-crisis",question:"实际的伙食费够不够？",actor:"lead",
+      events:{"budget-tight":"伙食开支吃紧","budget-list-short":"按菜单算下来钱不够"},
+      stop:["family-help","budget-plan","budget-steady"],action:"make-budget",place:"room",minutes:[1150]}
+  ],
   // These dated opening claims are already represented by their author's own
   // past paragraph. Never send them a second time as present circumstances.
   covered:new Set(["old-friend-for-chi","project-chi","project-rina","private-chat-chi","rumour-heard",

@@ -36,6 +36,11 @@ export const townInteractionMock:TaskPort = { async respond(request) {
   const { task,data }=request;
   const evidence=(data.evidence??[]) as Evidence[];
   if(task==="daily") return localPage(data,true);
+  if(task==="story"&&data.director){
+    const {options}=data.director as {options:{id:string;possible?:string}[]};
+    const item=options.find(x=>x.possible)??options[0];
+    return {text:JSON.stringify({candidate:item?.id??null,reason:item?.possible?"已有新的亲历，留一次选择":"只观察已有进展"})};
+  }
   const episode=task==="understand"?localSceneHearing(data):task==="express"?localSceneVoice(data):undefined;
   if(episode)return episode;
   if(task==="express"&&data.voiceBook&&data.topic!==speakerConfideTopic&&data.topic!==confideTopic){
