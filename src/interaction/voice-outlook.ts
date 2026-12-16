@@ -39,7 +39,7 @@ export const reasons={
   revisit:"手头正在做的事，让你想起那头曾特意说过的一句话。想起就好，说不说都由你。",
 };
 export type Lived={
-  personal?:PersonalRecall;wish?:string;
+  personal?:PersonalRecall;wish?:string;present?:{from:string;actionsOnly:boolean};
   facts:string[]; recall:Memento[]; possible:Reading[];canRemember:boolean;canShow:boolean;
   occasion?:keyof typeof reasons; choice?:Pick; sign?:"nod"|"wave";taste?:string;
   exchanges:VoiceExchange[]; outlook:Partial<Record<Reading,string>>; forgotten?:true; missing?:true; readback?:true;
@@ -152,7 +152,7 @@ export function livedView(book:VoiceBook,prior:Turn[],t:Turn,at:number,tags:Set<
   const scope=t.receipt?.scope;
   const pending=recentWish(prior,t.actor,at);
   const currentWish=pending&&at-pending.reply!.at<=voiceWindowMs&&!state.withdrawn.has(pending.id)?pending:undefined;
-  const returning=!!choice&&(choice.askingBack||!!choice.recall.length||!!currentWish&&choice.who==="mio");
+  const returning=!!choice&&(choice.askingBack||!!choice.recall.length||choice.who==="mio");
   const reviewing=t.receipt&&!t.receipt.scene&&!t.pointedAt&&!t.receipt.chain&&!t.choice&&
     (scope==="past"&&(returning||w.memory.reply.test(line)||/咱俩|我俩|咱们|我们|猜拳|暗号|你记得我|我跟你|我说过|我告诉你|我让你记|我最喜欢|我(?:的)?第一句|我第一次|我小时候/u.test(line))||
      typeof scope==="object"&&scope.past?.length&&returning);
@@ -189,17 +189,25 @@ export function livedView(book:VoiceBook,prior:Turn[],t:Turn,at:number,tags:Set<
       (e.kind!=="later"||(state.deferred?.id===e.from||occasion?.why==="return"&&occasion.from===e.from)&&at-e.at<DAY_MS));
     if(!view.forgotten)view.recall=choice?selectedEpisodes(prior,usable,choice):recallShared(book,usable,at,line,occasion?.from);
     if(!view.forgotten&&(projection.impression||projection.echoes.length))view.personal=projection;
-    // A retained recollection can point back to an actual action. It never
-    // reopens the text of a discarded turn or a whole day of activities.
-    const linked=choice?.askingBack&&rememberedWish(prior,roots,at);
-    const wish=linked||(!choice?.recall.length?currentWish:undefined);
+    // The listener may classify an episode without also setting askingBack.
+    // Past answers need a selected source; recency only grounds present talk.
+    const recalling=reviewing||(choice?.askingBack??w.recall.test(line));
+    const wish=choice?.recall.length?recalling&&rememberedWish(prior,roots,at):!recalling&&currentWish;
     if(wish&&!view.forgotten&&!state.withdrawn.has(wish.id)){
       view.wish=wish.id;
       sources.set("忙完以后",wish.id);
     }
-    if(reviewing&&(choice?.askingBack||view.recall.length||view.personal?.echoes.length||view.wish))view.readback=true;
+    // A separate personal clause can still have a present-day answer. Never
+    // use it as the source for the past clause, even when both are in one turn.
+    if(reviewing&&typeof scope==="object"&&scope.personal.length&&currentWish&&!view.forgotten&&choice&&!choice.recall.length){
+      const asksNow=t.receipt!.meanings.some(m=>m.kind==="ask"&&scope.personal.some(part=>part.includes(m.quote)));
+      if(asksNow||!choice.askingBack)view.present={from:currentWish.id,actionsOnly:!asksNow};
+    }
+    // Older, unassisted turns may already have a valid silence receipt.
+    // Keep that menu eligibility without attaching the plan to a past answer.
+    if(reviewing&&(choice||view.recall.length||view.personal?.echoes.length||currentWish&&!view.forgotten))view.readback=true;
     if(ordinary||view.readback||setting.confiding)view.exchanges=dialogueWindow(prior,at,state.withdrawn,state.attributions);
-    if((choice?.askingBack??w.recall.test(line))&&!view.recall.length&&!view.forgotten&&!view.personal?.echoes.length&&!view.wish)view.missing=true;
+    if(recalling&&!view.recall.length&&!view.forgotten&&!view.personal?.echoes.length&&!view.wish)view.missing=true;
     if(view.recall.some(e=>e.kind==="taste"&&e.old)&&state.taste)
       view.facts.push("后来那头改口说喜欢「"+state.taste.quote+"」。");
     for(const e of view.recall)sources.set("想起："+e.kind,e.from);

@@ -23,7 +23,8 @@ const current=(e:TownEngine)=>actor(e).active[0]!.id;
 const notes=(e:TownEngine)=>e.snapshot().journal.filter(h=>h.id===ownChoiceNote);
 const ask="手头的事忙完了想干嘛？";
 const answer="等我写完，想在速写本上添两笔。";
-type Reply={say?:string;after?:string;quiet?:boolean;recall?:string;later?:boolean;late?:boolean;silent?:boolean};
+type Reply={say?:string;after?:string;quiet?:boolean;recall?:string;askingBack?:boolean;topic?:"weather";late?:boolean;silent?:boolean;
+  mixed?:{personal:string;kind:"ask"|"share";past:string}};
 
 // The port supplies speech acts, never a task, schedule or life result.
 // Exercise the same two jobs, dynamic context and decoder as a live session.
@@ -36,13 +37,13 @@ async function talk(e:TownEngine,input:string|null,reply:Reply={}){
   const runner=new InteractionRunner(e,town.options,{defaults:{...flashSettings,inputBudget:64000},voiceAssociations:true},
     {deepseek:{async respond(r){
       if(r.task==="understand"){
-        const askingBack=reply.recall!==undefined;
-        const items=askingBack?[{kind:"ask",quote:input}]:reply.later?
-          [{kind:"share",quote:"我去洗了几个杯子。"},{kind:"ask",quote:"你刚才干嘛去了？"}]:[];
-        const scope=askingBack?"specificEpisode":reply.later?
-          {personal:["我去洗了几个杯子。"],specificEpisode:["你刚才干嘛去了？"],outside:[]}:"personal";
+        const episode=reply.recall!==undefined,mixed=reply.mixed;
+        const items=mixed?[{kind:mixed.kind,quote:mixed.personal},{kind:"ask",quote:mixed.past}]:
+          episode?[{kind:"ask",quote:input}]:[];
+        const scope=mixed?{personal:[mixed.personal],specificEpisode:[mixed.past],outside:[]}:
+          episode?"specificEpisode":"personal";
         return {text:JSON.stringify({items,scope,about:null,idea:null,
-          association:{who:"mio",topic:"ordinary",askingBack,recall:reply.recall?[reply.recall]:[],
+          association:{who:"mio",topic:reply.topic??"ordinary",askingBack:reply.askingBack??episode,recall:reply.recall?[reply.recall]:[],
             signals:reply.quiet?[{kind:"quiet",quote:input,value:null}]:[]}})};
       }
       wire=r.prompt+JSON.stringify(r.history);
@@ -131,6 +132,61 @@ test("只有真的开始后才有主动接话的机会，可以沉默，也尊�
   assert.equal(cue(reloaded(e)),undefined);
 });
 
+test("没有选中那件往事，今天的打算不能充当昨天或今天早些时候的依据",async()=>{
+  const e=await start();
+  const {turn}=await wish(e);
+  for(const line of ["昨天我给你讲完旧车票那会儿，你后来去做什么了？","今天上午我讲完风筝的事，你后来做什么去了？"]){
+    for(const askingBack of [true,false]){
+      const copy=reloaded(e);
+      const {prompt,wire,turn:question}=await talk(copy,line,{recall:"",askingBack});
+      assert.equal(question.receipt?.scope,"past");
+      assert.equal(question.receipt?.association?.askingBack,askingBack);
+      assert.equal(question.receipt?.scene,undefined);
+      assert.equal(prompt.life?.wish,undefined);
+      assert.equal(prompt.life?.missing,true);
+      assert.ok(!prompt.life.facts.some(f=>f.includes("那次：")));
+      assert.match(wire,/这会儿没想起别的相关往事/u);
+      assert.doesNotMatch(wire,/2026-12-06 那次：/u);
+      // This does not erase the preceding conversation or cancel her plan.
+      assert.ok(wire.includes(answer));
+      const now=await talk(reloaded(copy),ask);
+      assert.equal(now.prompt.life?.wish,turn.id);
+      assert.match(now.wire,/还是打算，还没做/u);
+    }
+  }
+});
+
+test("一边追问没想起的往事，一边问眼前的打算，不能把两件事混在一起",async()=>{
+  const e=await start();
+  await wish(e);
+  const before="昨天我给你讲完旧车票那会儿，你后来去做什么了？";
+  const {prompt,wire}=await talk(reloaded(e),ask+before,{recall:"",mixed:{kind:"ask",personal:ask,past:before}});
+  assert.equal(prompt.life?.wish,undefined);
+  assert.equal(prompt.life?.missing,true);
+  assert.match(wire,/这会儿没想起别的相关往事/u);
+  assert.match(wire,/只是今天的近况[^。]+。还是打算，还没做/u);
+  assert.doesNotMatch(wire,/2026-12-06 那次：/u);
+});
+
+test("问起天气也能保留本人原有的沉默，不因话题不同而借用今天的打算",async()=>{
+  const e=await start();
+  await wish(e);
+  const {prompt,turn}=await talk(e,"昨天我讲起那场雨时，你后来做什么去了？",
+    {recall:"",askingBack:false,topic:"weather",silent:true});
+  assert.ok(turn.silence);
+  assert.equal(prompt.life?.wish,undefined);
+  assert.equal(prompt.life?.missing,true);
+  assert.deepEqual(latest(reloaded(e)).silence,turn.silence);
+});
+
+test("把先前对话归到个人交流也不借当天的打算填空",async()=>{
+  const e=await start();
+  await wish(e);
+  const {prompt}=await talk(reloaded(e),"还记得我说过的风筝是什么颜色的吗？",{askingBack:true});
+  assert.equal(prompt.life?.wish,undefined);
+  assert.equal(prompt.life?.missing,true);
+});
+
 test("当时、事后和隔天各看各的证据，不能把那头的书桌当作澪在做的事",async()=>{
   const e=await start();
   const {turn}=await wish(e);
@@ -138,7 +194,10 @@ test("当时、事后和隔天各看各的证据，不能把那头的书桌当�
   go(e,72);
   const justStarted=e.nowMs;
   go(e,103);
-  const later=await talk(e,"我去洗了几个杯子。你刚才干嘛去了？",{later:true,say:"刚才在画画。"});
+  const personal="我去洗了几个杯子。",past="你刚才干嘛去了？";
+  const later=await talk(e,personal+past,{mixed:{kind:"share",personal,past},say:"刚才在画画。"});
+  assert.equal(later.prompt.life?.wish,undefined);
+  assert.doesNotMatch(later.wire,/我当时想等手上的事|2026-12-06 那次：/u);
   assert.match(later.wire,/此刻仍在进行，还没做完：洗澡/u);
   assert.match(later.wire,/19:12 我确实在速写本上画了几笔/u);
   const full=e.snapshot().journal;
@@ -159,7 +218,11 @@ test("当时、事后和隔天各看各的证据，不能把那头的书桌当�
     return {keep:[{text,from:[item.id],who:"pair"}],impression:null};
   });
   const next=reloaded(e);afternoon(next);
-  const memory=await talk(next,"昨天我收拾桌子那会儿，你后来做什么去了？",{recall:"k"+day+"-0",say:"我画画去了。"});
+  const question="昨天我收拾桌子那会儿，你后来做什么去了？";
+  const linked=await talk(reloaded(next),question,{recall:"k"+day+"-0",askingBack:false});
+  assert.equal(linked.prompt.life?.wish,turn.id);
+  assert.match(linked.wire,/19:12 我确实在速写本上画了几笔/u);
+  const memory=await talk(next,question,{recall:"k"+day+"-0",say:"我画画去了。"});
   assert.ok(!memory.turn.receipt?.scene);
   assert.equal(memory.prompt.life?.wish,turn.id);
   assert.ok(memory.wire.includes(text));

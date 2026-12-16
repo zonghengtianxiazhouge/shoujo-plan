@@ -112,12 +112,14 @@ export function packet(s: InteractionState, config: InteractionOptions, j: Job, 
   const card = config.cards?.[t.actor];
   const history = config.rSeriesContext && recentDialogue(s,t.id,j.created,config.rSeriesContext.recentTurns);
   const book=t.encounter&&config.voiceBook&&voiceView(config.voiceBook,s,t,j.created).prompt;
-  if(book?.menu&&book.life?.wish&&config.voiceBook&&engine){
-    const origin=s.turns[book.life.wish]!,then=origin.reply!.at;
+  const plan=book?.life?.wish??book?.life?.present?.from;
+  if(book?.menu&&book.life&&plan&&config.voiceBook&&engine){
+    const origin=s.turns[plan]!,then=origin.reply!.at;
     const until=Math.min(j.created,(Math.floor(then/DAY_MS)+1)*DAY_MS-1);
     const past=until<j.created||j.created-then>voiceWindowMs;
-    const update=outcome(config.voiceBook,origin,until,activitySince(engine,until),undefined,past);
-    if(update)book.life.facts.push(new Date(then).toISOString().slice(0,10)+" 那次："+update);
+    const update=outcome(config.voiceBook,origin,until,activitySince(engine,until),undefined,past||book.life.present?.actionsOnly);
+    if(update)book.life.facts.push((book.life.present?"只是今天的近况，不能据此认定所问的往事：":
+      new Date(then).toISOString().slice(0,10)+" 那次：")+update);
   }
   const visible = config.actorClaimView ? speakerFrame(s,config,frame,t.actor,j.created,engine,Boolean(history),
     t.encounter?t.id:undefined,!!book?.life&&(!!book.menu||!!t.receipt?.association)) : frame;
