@@ -13,7 +13,7 @@ import { decodeTurnExpression, isPersonaExpression } from "../model/persona-expr
 import { meanings, modelJson } from "../model/language.ts";
 import { readProgramRequest } from "../model/program-voice.ts";
 import { programAnswer } from "../interaction/program-voice.ts";
-import { ContextInsufficient, fitRequest, settingsFor } from "../model/tasks.ts";
+import { ModelBlocked, ContextInsufficient, fitRequest, settingsFor } from "../model/tasks.ts";
 import type { ModelConfig, TaskPort, TaskRequest, TaskResult } from "../model/tasks.ts";
 import type { InteractionOptions, InteractionState, Job, Mode } from "../interaction/types.ts";
 import { contactReady, eligible, packet } from "../interaction/work.ts";
@@ -292,6 +292,9 @@ export class InteractionRunner {
         command(engine, WORK, {op:"result", ...ticket, value:{text:"我先想一想。",refs:[]},mode:"mock"});
         return;
       }
+      request={...request,...(j.actor?{actor:j.actor}:{}),at:j.created,initiative:turn?.input===null};
+      const selected=this.#services[request.settings.provider];
+      if(selected?.local?.(request))request={...request,settings:{...request.settings,provider:"mock"}};
       const service = this.#services[request.settings.provider];
       if (!service) throw new Error();
       let mode:Mode=request.settings.provider==="mock" ? "mock" : "model";
@@ -372,11 +375,19 @@ export class InteractionRunner {
       }
       const timeout = new Promise<never>((_,reject) => {
         controller.signal.addEventListener("abort", () => reject(new Error("aborted")), {once:true});
-        timer = setTimeout(() => { error = "timeout"; controller.abort(); }, request.settings.timeoutMs);
+        timer = setTimeout(() => { error = "timeout"; controller.abort(); }, request!.settings.timeoutMs);
       });
       if(request.historyFit && request.settings.provider!=="mock") started=performance.now();
       stage="模型或离线服务";
-      const result = await Promise.race([service.respond({...request,signal:controller.signal,...(wire&&mode==="model"?{diagnostic:wire}:{})}), timeout]);
+      const dispatch=async()=>{
+        try{return await service.respond({...request!,signal:controller.signal,...(wire&&mode==="model"?{diagnostic:wire}:{})});}
+        catch(e){
+          if(!(e instanceof ModelBlocked)||!this.#services.mock||controller.signal.aborted)throw e;
+          mode="mock";reasons.push(e.message+" 改用程序处理。");
+          return this.#services.mock.respond({...request!,signal:controller.signal});
+        }
+      };
+      const result = await Promise.race([dispatch(),timeout]);
       if(diagnostic&&mode==="mock")diagnostic.update({format:"离线示例（无网络请求）",response:result.text});
       stage="解析与协议校验";
       if(diagnostic&&j.task==="express")try{
@@ -410,7 +421,7 @@ export class InteractionRunner {
       beforeSettlement = false;
       stage="程序结算与送达";
       command(engine, WORK, {op:"result", ...ticket, value, ...measure(),...(semantic?{semanticRecall:json(semantic)}:{}),
-        mode:request.settings.provider === "mock" ? "mock" : "model"});
+        mode});
     } catch (cause) {
       if(diagnostic) {
         const detail=(stage==="解析与协议校验"||stage==="程序结算与送达")&&cause instanceof Error?cause.message:"";

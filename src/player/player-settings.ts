@@ -1,3 +1,4 @@
+import { bindModelCenter,modelCenterHTML } from "./model-center.ts";
 import { modelDiagnosticsAvailable } from "../model/diagnostics.ts";
 import { createModelDiagnosticsPanel } from "./model-diagnostics-panel.ts";
 import { desktopBridge, desktopDocument } from "../adapters/desktop-client.ts";
@@ -78,7 +79,7 @@ function modelSection(channel: Channel, title: string) {
       <p class="settings-help">各任务可单独选服务、模型和思考等级。等级选 default 时由服务商决定；未勾选单独设置时，使用本组的等级。候选故事留空时使用本地规则。</p>
       ${taskRows[channel].map(([task,label])=>taskFields(channel,task,label)).join("")}</details>
     ${channel==="ordinary"?`<label class="settings-toggle"><input type="checkbox" id="pair-online"><span>同学生活 · 四人试读</span></label>
-    <p class="settings-help">普通学校局。连接后，观察和快进会额外调用表达模型，每人每天至多七次（不含日记和与玩家交流）。会发送本人的见闻、人格与私人思绪。读档后，已开启过的局仍会在联网交流与日记中使用这些材料；重新勾选才会继续自主思考。</p>
+    <p class="settings-help">普通学校局。连接后，观察和快进会额外调用表达模型，每人每天至多七次选择（独立修订另计）（不含日记和与玩家交流）。会发送本人的见闻、人格与私人思绪。读档后，已开启过的局仍会在联网交流与日记中使用这些材料；重新勾选才会继续自主思考。</p>
     <p class="settings-help">学校日结默认由本地规则挑选机会。单独配置「候选故事」后，才会将相关亲历与公开对话交给该模型判断是否跟进。没有新机会时不请求。</p>`:""}
     <div id="${channel}-local-settings" hidden>
       <label class="settings-toggle"><input type="checkbox" id="${channel}-remember"><span>记住本机模型设置</span></label>
@@ -110,8 +111,8 @@ const sections: Record<Category,string> = {
       <p class="settings-help">查看澪的身心状态、人际关系与相关记录。关闭后只显示能从外界看到的生活。</p></section>
     <section class="settings-group"><h3>推进时间</h3><div class="settings-actions">
       <button type="button" id="advance-hour">推进一小时</button><button type="button" id="advance-day">推进一天并写日记</button></div></section>`,
-  models: `<p class="settings-intro" id="model-setting-intro">默认离线模式。验证模型或实际调用可能产生费用。密钥与交流内容仅发往你选择的服务；密钥不保存，刷新或读档后需重新连接。</p>
-    ${modelSection("ordinary","交流与日记")}${modelSection("wish","神谕解析")}`,
+  models: `${modelCenterHTML}<div id="mc-routes"><p class="settings-intro" id="model-setting-intro">默认离线模式。验证模型或实际调用可能产生费用。密钥与交流内容仅发往你选择的服务；密钥不保存，刷新或读档后需重新连接。</p>
+    ${modelSection("ordinary","交流与日记")}${modelSection("wish","神谕解析")}</div>`,
   appearance: `<section class="settings-group"><h3>阅读外观</h3>
     ${appearanceChoices("theme","主题",[["light","浅色"],["dark","深色"],["system","跟随系统"]])}
     ${appearanceChoices("text-size","文字大小",[["standard","标准"],["large","大字"]])}
@@ -162,7 +163,7 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
   const radioInputs = Array.from(node.querySelectorAll<HTMLInputElement>(".settings-segment input"));
   const appearance = createAppearance();
   const modelDebug=modelDiagnosticsAvailable?createModelDiagnosticsPanel(()=>world.game?.diagnostics):undefined;
-  if(modelDebug) el("settings-models").prepend(modelDebug.node);
+  if(modelDebug) el("mc-routes").append(modelDebug.node);
   const narrow = matchMedia("(max-width: 760px)");
   const updateOrientation = () => el("settings-tab-general").parentElement!.setAttribute("aria-orientation", narrow.matches ? "horizontal" : "vertical");
   const notices: Partial<Record<Category,string>> = {};
@@ -366,6 +367,7 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
     }
     return {root:{...root,key:root.key!},tasks};
   }
+  bindModelCenter(node,readModelProfile,()=>notice("models",""),()=>Boolean(pending||world.busy||channels.some(c=>world.game?.models[c])));
   function applyModelProfile(channel:Channel,saved:ModelProfile) {
     const apply=(id:string,row:ModelProfile["root"]|ModelProfile["tasks"][ProviderTask])=>{
       if(!row)return;
@@ -647,6 +649,7 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
     if (game !== currentGame) {
       currentGame = game;
       dirtyRates.clear();
+      input("pair-online").checked=false;
       for (const channel of channels) {
         applyProvider(channel,"deepseek");
       }

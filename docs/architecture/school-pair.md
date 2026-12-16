@@ -1,5 +1,7 @@
 # 同学之间｜学校局双人与多人生活试读
 
+2026-12-16 新增[模型管理中心](model-center.md)，普通入口 dist/model-center/win-unpacked/少女计划.exe。自主和社交仍在原有机会中选取，默认沿用表达线路；人格修订现在可以关闭或按配置拆分。下文的调用数、旧包及模型条件均为对应版本历史记录。
+
 **当前是 [第一阶段深化](#第一阶段深化)。** 运行 dist/depth-campus/win-unpacked/少女计划.exe。先试 dist/depth-review/两条人生 的两份 06：同一个周六上午 10:42，千夏跟谁在书店？文字入口 dist/depth-review/index.html。手账选读「玩家所见.html」；「四张便笺.html」和「作者验收.html」另供作者试读，含私人叙事。
 
 **上一版 [F 联网七日与独立选择](#联网七日与独立选择)。** 普通学校局用 dist/watch-school/win-unpacked/少女计划.exe；独立文字版 dist/watch-review/index.html。先看 dist/watch-review/联网七日/从这里开始.txt。手账只收录亲眼所见的同学片段。下方各段均为当时版本的记录。

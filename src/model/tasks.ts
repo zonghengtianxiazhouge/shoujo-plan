@@ -64,10 +64,11 @@ export class ContextInsufficient extends Error {
 type PersonaAudit = { actor:string; outlet:string; cutoff:number; authorVersion:string; beliefVersion:string|null; growthVersion?:string;
   viewHash:string; reflectionHash?:string; inputHash:string };
 import type { ModelWireTrace } from "./diagnostics.ts";
-export type TaskRequest = ModelInput & { prompt: string; system: string; settings: ModelSettings; signal?: AbortSignal;
+export type TaskRequest = ModelInput & { actor?:string; pairSelf?:string; social?:boolean; initiative?:boolean; at?:number; prompt: string; system: string; settings: ModelSettings; signal?: AbortSignal;
   history?: readonly HistoryMessage[]; historyFit?: HistoryFit; voiceFit?: VoiceFit; personaAudit?:PersonaAudit; diagnostic?: ModelWireTrace };
+export class ModelBlocked extends Error {}
 export type TaskResult = ModelResponse & { usage?: { input: number; output: number; cacheRead?:number; cacheWrite?:number } };
-export interface TaskPort extends ModelPort<TaskRequest, TaskResult> { voiceAssociations?:true }
+export interface TaskPort extends ModelPort<TaskRequest, TaskResult> { local?:(r:TaskRequest)=>boolean; voiceAssociations?:true }
 
 export function settingsFor(config: ModelConfig, task: Task, review=false): ModelSettings {
   const s = { ...config.defaults, ...config.tasks?.[task], ...(review&&task==="daily"?config.voiceReviewBudget:{}) };
