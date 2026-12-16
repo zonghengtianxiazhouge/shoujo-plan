@@ -17,6 +17,7 @@ import { observedAwake } from "./speaker-knowledge.ts";
 import { protectedObservation } from "./private-dialogue.ts";
 import { opportunity,together,conversationWindow } from "./pair-opportunity.ts";
 export { opportunity } from "./pair-opportunity.ts";
+import { audience,circleEdition,circleGuide,Earshot,heardBy,privateReadings,reading,threadOf,turnedAway } from "./school-hearing.ts";
 import { START,enrolled,weekEdition,currentEdition,concerns,contact,ANSWER,ARRIVE,ISSUE,dateOf,edition,note,personalScenes,records,revisions,selfAt,stamp,acceptEdit,
   type Cue,type Entry,type Reader,type SchoolPolicy,type Slot,type Thought,type Delivery,type RecordPart } from "./school-days.ts";
 
@@ -119,7 +120,7 @@ export function materials(r:View,life:LifeConfig,config:InteractionOptions,c:Cue
   const menu=revisions(r,life,me,rows.some(x=>x.id===c.id)?rows:[...rows,c],self);
   const window=conversationWindow(r,life,rows,c);
   const parent=rows.find(e=>e.id===c.reply);
-  const invitation=parent?.thought?.choice==="invite"?parent.thought.plan:null;
+  const invitation=c.why!=="listen"&&parent?.thought?.peer===me&&parent.thought.choice==="invite"?parent.thought.plan:null;
   const own=rows.filter(e=>e.actor===me&&e.thought);
   const remind=own.find(e=>e.id===c.reminder)?.thought?.concern??null;
   const seen=story.observations.filter(o=>o.observer===me);
@@ -148,7 +149,7 @@ export function materials(r:View,life:LifeConfig,config:InteractionOptions,c:Cue
     return key.startsWith("divine-")?[]:[{at:stamp(m.at),text:m.text}];
   }).slice(-9);
   const label=(slot:Slot)=>({time:stamp(slot.time),minutes:life.actions[slot.action]!.minutes,activity:life.actions[slot.action]!.label,place:life.places[slot.place]!.label});
-  const choices=(c.version===edition?c.depth===3:window.lastTurn)||invitation||parent?.thought?.choice==="accept"?[]:options(r,life,policy,c);
+  const choices=c.why==="listen"||(c.version===edition?c.depth===3:window.lastTurn)||invitation||parent?.thought?.choice==="accept"?[]:options(r,life,policy,c);
   const booked=Object.values(story.active).filter(x=>x.slot?.actors.includes(me)).map(x=>({
     id:x.id,...label({action:x.slot!.action,time:x.slot!.start,place:x.slot!.place}),
     with:x.slot!.actors.find(a=>a!==me)??null,
@@ -164,15 +165,19 @@ export function materials(r:View,life:LifeConfig,config:InteractionOptions,c:Cue
   if(c.version!==edition)for(const offer of menu.offers){
     if(offer.slot!=="habit")offer.sources=offer.sources.filter(id=>classmates.some(x=>x.id===id));
   }
+  const group=c.version===circleEdition;
+  const readings=group?privateReadings(rows,me):[];
   const data={
-    evidence,recent:recent.map(({time,finished})=>({time,finished})),
+    evidence,...(readings.length?{readings}:{}),recent:recent.map(({time,finished})=>({time,finished})),
     earlier:own.slice(-3).map(e=>({time:stamp(e.at),mind:e.thought!.mind})),
     classmates,...(met.length?{met}:{}),...window,
     home:life.places[life.actors[me]!.place]!.label,goals,booked,schedule,
     holding:Object.entries(p.resources).filter(([,n])=>n>0).map(([i,n])=>[life.economy?.items[i]?.label??i,n]),
     time:stamp(c.at),place:life.places[c.place]!.label,doing:p.active.map(a=>life.actions[a.id]!.label),
     energy:Math.round(v.attributes.energy!),ease:Math.round(v.immediate.ease!),satiety:Math.round(v.attributes.satiety!),
-    now:parent?.delivery?.status==="seen"?"对方刚走到你旁边，还没说话。你想搭话吗？":
+    ...(group&&parent?.thought?.say?{currentLine:{ref:parent.id,from:parent.actor,to:parent.thought.peer,
+      volume:parent.thought.scope==="only"?"低声":"普通音量"}}:{}),
+    now:c.why==="listen"?"刚才在旁边听到一句话。要搭腔，还是接着做自己的事？":parent?.delivery?.status==="seen"?"对方刚走到你旁边，还没说话。你想搭话吗？":
       c.why==="reply"?"对方刚对你说了话，你自己决定要不要回应。":c.why==="remind"?"你又想起了先前在意的事，按今天的情况重新决定。":
       c.peers.length?"碰见同学，有机会走过去说话，也可以继续忙自己的。":"有一点自己的时间。",
     remind,...(c.also?{also:own.filter(e=>c.also!.includes(e.id)).map(e=>e.thought!.concern)}:{}),
@@ -183,13 +188,13 @@ export function materials(r:View,life:LifeConfig,config:InteractionOptions,c:Cue
     choices:choices.flatMap((slot,index)=>unavailable(life,story,p,me,slot)?[]:[{index,...label(slot)}]),
     revisions:menu.offers.filter(x=>x.sources.length).map(({before:_,...proposal})=>proposal),practice:practice.map(x=>({id:x.id,when:stamp(x.at),did:life.actions[x.action]!.label}))
   };
-  return {self,menu,choices,invitation,booked,data,system:directions+"\n\n"+self.body};
+  return {self,menu,choices,invitation,booked,data,system:directions+(group?"\n"+circleGuide:"")+"\n\n"+self.body};
 }
 
 function reflection(raw:Record<string,Json>,c:Cue,policy:SchoolPolicy,life:LifeConfig){
   const {concern=null,remind=null,floor}=raw;
   const keep=typeof concern==="string"&&concern.length<=250?concern:null;
-  const named=c.version===currentEdition&&typeof remind==="string"?
+  const named=(c.version===currentEdition||c.version===circleEdition)&&typeof remind==="string"?
     policy.actors.filter(id=>id!==c.actor&&life.actors[id]?.label===remind):[];
   const when=named.length===1&&keep?named[0]!:keep&&typeof remind==="string"&&(remind==="tomorrow"||c.version!==edition&&remind==="evening"||
     policy.actors.includes(remind)&&remind!==c.actor)?remind:null;
@@ -197,7 +202,7 @@ function reflection(raw:Record<string,Json>,c:Cue,policy:SchoolPolicy,life:LifeC
   return {concern:keep,remind:when,...(c.version!==edition?{floor:intent as NonNullable<Thought["floor"]>}:{})};
 }
 
-function parse(raw:Json,c:Cue,m:ReturnType<typeof materials>,policy:NonNullable<InteractionOptions["schoolPair"]>):Thought|null{
+function parse(raw:Json,c:Cue,m:ReturnType<typeof materials>,rows:Entry[],policy:NonNullable<InteractionOptions["schoolPair"]>):Thought|null{
   if(!raw||typeof raw!=="object"||Array.isArray(raw))return null;
   const {mind,concern=null,remind=null,gesture=null}=raw;
   if(typeof mind!=="string"||!mind.trim()||mind.length>3000)return null;
@@ -208,14 +213,27 @@ function parse(raw:Json,c:Cue,m:ReturnType<typeof materials>,policy:NonNullable<
   if(concern!==inner.concern||remind!==null&&!inner.remind)ignored.push("reminder");
   if(move!==gesture)ignored.push("gesture");
   if(!edit&&raw.edit!=null)ignored.push("edit");
-  const action=proposal(raw,c,m);
+  const social=reading(raw,rows,c);
+  const proposed=proposal(raw,c,m);
+  // A structured retelling must have a source the speaker may share. Do
+  // not let its text escape as a normal line if the reference is private.
+  const action=c.version===circleEdition&&proposed?.say&&raw.relay!=null&&!social.relay?null:proposed;
+  if(raw.take!=null&&!social.take)ignored.push("take");
+  if(!action?.say)delete social.relay;
+  if(raw.relay!=null&&!social.relay)ignored.push("relay");
   if(!action)ignored.push("action");
-  return {mind,...inner,gesture:move,edit,...(ignored.length?{ignored}:{}),
+  return {mind,...inner,...social,gesture:move,edit,...(ignored.length?{ignored}:{}),
     ...action??{peer:null,say:null,choice:"pass",plan:null,cancel:null}};
 }
 
 function proposal(raw:Record<string,Json>,c:Cue,m:ReturnType<typeof materials>){
   const {peer=null,say=null,choice,plan=null,cancel=null}=raw;
+  if(c.version===circleEdition&&c.reply&&(choice==="leave"||
+      c.why==="listen"&&(choice==="listen"||choice==="ignore"||choice==="pass"))){
+    if(say!==null||peer!==null||plan!==null||cancel!==null)return null;
+    return {peer:null,say:null,choice:choice as Thought["choice"],plan:null,cancel:null};
+  }
+  if(c.why==="listen"&&choice!=="talk")return null;
   if(say!==null&&(typeof say!=="string"||!say.trim()||say.length>500)||
     peer!==null&&(typeof peer!=="string"||!c.peers.includes(peer))||
     typeof choice!=="string"||!["pass","solo","talk","invite","accept","decline","cancel"].includes(choice))return null;
@@ -223,9 +241,9 @@ function proposal(raw:Record<string,Json>,c:Cue,m:ReturnType<typeof materials>){
   if(choice==="cancel"&&!dropping||choice!=="cancel"&&cancel!==null)return null;
   if(dropping&&dropping.with!==peer)return null;
   const speaks=["talk","invite","accept","decline"].includes(choice)||!!(dropping&&dropping.with);
-  const silentApproach=c.version===currentEdition&&!c.reply&&choice==="talk"&&say===null;
+  const silentApproach=(c.version===currentEdition||c.version===circleEdition)&&!c.reply&&choice==="talk"&&say===null;
   if(speaks?(!peer||!say&&choice!=="decline"&&!silentApproach):!!say||!!peer&&(!c.reply||choice!=="pass"))return null;
-  if((choice==="accept"||choice==="decline")&&!m.invitation)return null;
+  if((choice==="accept"||choice==="decline")&&(!m.invitation||peer!==c.peers[0]))return null;
   const selected=choice==="invite"||choice==="solo";
   if(selected?typeof plan!=="number"||!Number.isInteger(plan)||!m.choices[plan]:plan!==null)return null;
   if(selected&&c.version!==edition&&!m.data.choices.some(x=>x.index===plan))return null;
@@ -274,6 +292,7 @@ function deliver(ctx:SimulationContext,life:LifeConfig,policy:SchoolPolicy,e:Ent
   const status:Delivery["status"]=!t.peer?"quiet":!here(e.actor)||!here(t.peer)?"missed":
     !e.reply&&!t.say?"seen":"heard";
   const d:Delivery={at:ctx.nowMs,status,booking:null,reason:null};
+  if(e.version===circleEdition&&status==="heard"&&t.say)d.listeners=audience(ctx,policy,records(ctx),e,t);
   if(d.status==="missed")d.reason="left-or-busy";
   else book(ctx,life,e,t,d);
   record(ctx,{id:e.id,delivery:d});
@@ -287,15 +306,15 @@ export function registerPair(registry:SimulationRegistry,life:LifeConfig,config:
     if(!enrolled(ctx))throw Error("这局尚未开启同学生活");
     const version=raw&&typeof raw==="object"&&!Array.isArray(raw)?raw.version:null;
     const cue=version===edition?firstEdition(ctx,life,policy):
-      opportunity(ctx,life,policy,version===weekEdition?weekEdition:currentEdition);
+      opportunity(ctx,life,policy,version===weekEdition||version===currentEdition?version:circleEdition);
     if(!cue||!sameJson(json(cue),raw))throw Error("这次机会不在眼前");
     record(ctx,{id:cue.id,cue});
   }});
   registry.registerBehavior({id:ANSWER,run(ctx,raw){
-    const e=records(ctx).at(-1);
+    const rows=records(ctx),e=rows.at(-1);
     if(!e||e.at!==ctx.nowMs||e.thought||e.error||!raw||typeof raw!=="object"||Array.isArray(raw)||raw.id!==e.id||
         raw.cursor!==ctx.journalCursor||raw.actor!==e.actor||raw.timeline!==stateOf(ctx).timeline)throw Error("这份选择已过时");
-    const t=raw.result&&parse(raw.result,e,materials(ctx,life,config,e),policy);
+    const t=raw.result&&parse(raw.result,e,materials(ctx,life,config,e),rows,policy);
     if(!t){record(ctx,{id:e.id,error:raw.result?"invalid":"unavailable"});return;}
     record(ctx,{id:e.id,thought:t});
     if(t.peer&&!e.reply)ctx.scheduleAt(ctx.nowMs+MINUTE,ARRIVE,e.id);
@@ -332,8 +351,10 @@ export function checkPairSave(snapshot:EngineSnapshot,policy:SchoolPolicy,life:L
   const story=snapshot.world.attributes[STORY] as StoryState;
   const s=snapshot.world.attributes["interaction.world"] as import("./types.ts").InteractionState;
   const actor=(key:string)=>policy.actors.includes(key);
+  const space=new Earshot();
   let started=false;
   for(const [index,h] of snapshot.journal.entries()){
+    if(h.id==="life.action")space.observe(h.payload as import("../life/types.ts").Fact);
     if(h.id===START){
       if(started||h.kind!=="behavior"||h.payload!==edition||!policy.supports(key=>snapshot.world.attributes[key]!))fail();
       started=true;
@@ -345,15 +366,20 @@ export function checkPairSave(snapshot:EngineSnapshot,policy:SchoolPolicy,life:L
     if(cue){
       const source=snapshot.journal[index+1],parent=rows.find(e=>e.id===cue.reply);
       const recalled=cue.reminder?[cue.reminder,...cue.also??[]]:[];
-      if(![edition,weekEdition,currentEdition].includes(cue.version)||
-        cue.also&&(cue.version!==currentEdition||!cue.reminder||!Array.isArray(cue.also))||
+      const group=cue.version===circleEdition,side=cue.why==="listen";
+      const replies=rows.filter(x=>x.reply===cue.reply&&cue.reply!==null);
+      if(![edition,weekEdition,currentEdition,circleEdition].includes(cue.version)||
+        cue.also&&(!group&&cue.version!==currentEdition||!cue.reminder||!Array.isArray(cue.also))||
         new Set(recalled).size!==recalled.length||
         cue.version!==edition&&recalled.some(id=>!concerns(rows,cue.actor,cue.at).some(x=>x.id===id))||
         cue.depth!==(parent?parent.depth+1:0)||cue.at!==h.atMs||cue.id!==id||id!=="step-"+rows.length||!actor(cue.actor)||
         !Object.hasOwn(life.places,cue.place)||!cue.peers.every(a=>actor(a)&&a!==cue.actor)||
         source?.id!==ISSUE||!sameJson(source.payload,json(cue))||
-        cue.reply&&(!parent||!contact(parent.delivery)||parent.thought?.peer!==cue.actor||parent.actor!==cue.peers[0]||
-          parent.place!==cue.place||rows.some(e=>e.reply===cue.reply)))fail();
+        cue.thread!==(group&&parent?threadOf(parent):undefined)||
+        side&&(!group||!parent||parent.thought?.peer===cue.actor||!heardBy(parent).includes(cue.actor)||replies.length>0)||
+        cue.reply&&(!parent||!contact(parent.delivery)||!side&&parent.thought?.peer!==cue.actor||parent.actor!==cue.peers[0]||
+          parent.place!==cue.place||turnedAway(rows,threadOf(parent),cue.actor)||
+          replies.some(x=>x.why!=="listen"||x.thought?.say)))fail();
       rows.push({...cue});continue;
     }
     const e=rows.at(-1)!;
@@ -365,13 +391,18 @@ export function checkPairSave(snapshot:EngineSnapshot,policy:SchoolPolicy,life:L
       if(thought){
         const input=a.result as Record<string,Json>;
         const invalid=thought.ignored?.includes("action");
+        const defaultPeer=e.reply&&e.why!=="listen"&&thought.choice!=="leave"?e.peers[0]:null;
         if(!input||thought.mind!==input.mind||
           (invalid?!!(thought.peer||thought.say||thought.cancel||thought.plan||thought.choice!=="pass"):
-            thought.say!==(input.say??null)||thought.choice!==input.choice||thought.peer!==(input.peer??(e.reply?e.peers[0]:null)))||
+            thought.say!==(input.say??null)||thought.choice!==input.choice||thought.peer!==(input.peer??defaultPeer))||
           thought.peer&&!e.peers.includes(thought.peer)||thought.plan&&(!policy.activities.includes(thought.plan.action)||
             life.actions[thought.plan.action]?.place!==thought.plan.place))fail();
         const inner=reflection(input,e,policy,life);
         if(inner.concern!==thought.concern||inner.remind!==thought.remind||inner.floor!==thought.floor)fail();
+        const social=reading(input,rows,e);
+        if(!thought.say)delete social.relay;
+        if(thought.scope!==social.scope||!sameJson(json(thought.relay??null),json(social.relay??null))||
+           !sameJson(json(thought.take??null),json(social.take??null)))fail();
         const reader={nowMs:h.atMs,historyBetween:(from:number,through:number,ids:ReadonlySet<string>)=>
           snapshot.journal.slice(0,index).filter(x=>x.atMs>=from&&x.atMs<=through&&ids.has(x.id))};
         const self=selfAt(policy,rows,story,e.actor,e.at,s.since,[]);
@@ -381,6 +412,9 @@ export function checkPairSave(snapshot:EngineSnapshot,policy:SchoolPolicy,life:L
       }else if(error)e.error=error;
     }else if(delivery){
       const delayed=pending.delete(id);
+      const expected=e.version===circleEdition&&delivery.status==="heard"&&e.thought?.say?
+        space.listeners(policy,rows,e,e.thought):null;
+      if(!sameJson(json(delivery.listeners??null),json(expected)))fail();
       if(!e.thought||delivery.at!==h.atMs||delivery.at!==e.at+(delayed?MINUTE:0)||
         delayed&&snapshot.journal[index+1]?.id!==ARRIVE||
         (e.thought.peer?delivery.status!=="missed"&&delivery.status!==(!e.reply&&!e.thought.say?"seen":"heard"):delivery.status!=="quiet")||

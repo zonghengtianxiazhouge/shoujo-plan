@@ -44,14 +44,18 @@ function refs(raw: unknown, allowed: readonly string[], limit=8) {
   return values;
 }
 
-export function voice(raw: Json, allowed: readonly string[]): Voice {
+function cited(raw: Json, allowed: readonly string[],group?:ReadonlySet<string>): Voice {
   const obj = row(raw, "text refs", "角色表达");
-  return { text: shortText(obj.text, 1000), refs: refs(obj.refs, allowed) };
+  const multiple=group&&Array.isArray(obj.refs)&&obj.refs.some(id=>typeof id==="string"&&group.has(id));
+  return { text: shortText(obj.text, 1000), refs: refs(obj.refs, allowed,multiple?allowed.length:8) };
 }
-export function diary(raw: Json, allowed: readonly string[], fullDay=false): Diary {
+export function voice(raw: Json, allowed: readonly string[]): Voice {
+  return cited(raw,allowed);
+}
+export function diary(raw: Json, allowed: readonly string[], fullDay=false,group?:ReadonlySet<string>): Diary {
   const obj = row(raw, "diary refs summaries", "每日整理");
   return { diary: shortText(obj.diary, 1600), refs: refs(obj.refs, allowed,fullDay?allowed.length:8), summaries: list(obj.summaries, 4, (v) => {
-    const entry = voice(v, allowed);
+    const entry = cited(v, allowed,group);
     if (!entry.refs.length) throw new Error("派生摘要缺少来源");
     return entry;
   }) };

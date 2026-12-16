@@ -22,6 +22,7 @@ export const schoolPair:SchoolPolicy={
   // past paragraph. Never send them a second time as present circumstances.
   covered:new Set(["old-friend-for-chi","project-chi","project-rina","private-chat-chi","rumour-heard",
     "rumour-spread-rina","chi-distance-mio","chi-distance-private"]),
+  earshot:["idle","desk-rest","eat-lunch","sit-cafe","park-bench","rooftop","browse-books"],
   leisure:["sit-cafe","idle","read","park-bench","rooftop","desk-rest","eat-lunch","eat-home","rest","browse-books","riverside","sketch","listen-rain","library-read"],
   activities:["street-walk","park-bench","park-run","track","browse-books","riverside","library-read"],
   page(who,at,since,known,goals){

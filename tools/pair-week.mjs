@@ -16,20 +16,23 @@ import { playerRuntime } from "../src/player/runtime.ts";
 // One fresh game only. Previous receipts count toward the same project
 // budget. Reserve the wire ceiling before transport; never repeat a send.
 const fork=["--preview-lead","--lead"].includes(process.argv[2]);
-const live=process.argv[2]==="--live"||process.argv[2]==="--lead",base=new URL("../dist/",import.meta.url);
-const output=new URL(fork?live?"pair-week-lead/":"pair-week-preview/":live?"pair-week/":"pair-week-dry/",base);
+const circle=["--circle","--circle-dry"].includes(process.argv[2]);
+const live=process.argv[2]==="--circle"||process.argv[2]==="--live"||process.argv[2]==="--lead",base=new URL("../dist/",import.meta.url);
+const output=new URL(circle?live?"pair-circle/":"pair-circle-dry/":fork?live?"pair-week-lead/":"pair-week-preview/":live?"pair-week/":"pair-week-dry/",base);
 mkdirSync(output,{recursive:true});
 const ledger=new URL("calls.json",output);
 const read=name=>JSON.parse(readFileSync(new URL(name,base),"utf8"));
 if(live&&existsSync(ledger))throw Error("Week ledger exists; do not resample");
 const calls=[],previous=live?[...read("pair-first/calls.json"),...read("pair-next-day/calls.json")]:[];
-if(fork&&live){
+if((fork||circle)&&live){
   const week=read("pair-week/calls.json");
   assert.equal(week.at(-1).task,"contrast");
   previous.push(...week);
+  if(circle)previous.push(...read("pair-week-lead/calls.json"));
 }
 const spent=previous.reduce((n,c)=>n+(c.estimate??c.reserved),0);
 if(live){
+  if(circle)assert.ok(previous.length===147&&Math.round(spent*1e7)===36591632);
   assert.equal(Math.round(previous.slice(0,26).reduce((n,c)=>n+c.estimate,0)*1e6),741284);
   assert.ok(previous.every(c=>c.status==="completed"&&Number.isFinite(c.estimate)&&c.usage));
 }
@@ -57,7 +60,7 @@ const submit=async (r,compare=false)=>{
   // Same conservative per-million ceiling as lived-stories-api; allow full
   // 12 h cache write rates and full output even if usage is never returned.
   const reserved=(bytes*20+body.max_output_tokens*40)/1e6;
-  if(risk()+reserved>Math.min(30,0.741284+8)||calls.length>=(fork?1:230)){failure="budget";throw Error(failure);}
+  if(risk()+reserved>Math.min(30,circle?spent+4:0.741284+8)||calls.length>=(circle?90:fork?1:230)){failure="budget";throw Error(failure);}
   const step=r.data.pair&&!compare?records(e).at(-1):undefined;
   const c={task:compare?"contrast":r.data.pair?"pair":r.task,at:compare?baseline.at:stamp(e.nowMs),reserved,
     ...(step?{actor:step.actor,id:step.id,why:step.why}:{})};
@@ -95,9 +98,15 @@ if(fork)await compareLead();
 else await week();
 
 async function week(){
-  e=town.restore(readManualSave(playerRuntime(new Date(),()=>0,undefined,false,true).save()));
-  assert.equal(stamp(e.nowMs),"2026-12-06 18:00");
-  assert.ok(!records(e).length);
+  const saved=circle?readFileSync(new URL("week-review/接着玩/12-13 18时 · 从这里继续.json",base),"utf8"):
+    playerRuntime(new Date(),()=>0,undefined,false,true).save();
+  e=town.restore(readManualSave(saved));
+  assert.equal(stamp(e.nowMs),circle?"2026-12-13 18:00":"2026-12-06 18:00");
+  if(circle){
+    const prior=read("pair-week/calls.json").filter(c=>c.task==="pair");
+    assert.deepEqual(records(e).map(x=>x.thought.mind),prior.map(x=>JSON.parse(x.raw).mind));
+    assert.ok(e.paused&&!Object.values(interactionView(e).turns).some(t=>t.input));
+  }else assert.ok(!records(e).length);
   const start=e.nowMs;
   const dry=async r=>{
     if(r.data.pair){
@@ -112,12 +121,12 @@ async function week(){
     }
     return {text:JSON.stringify(r.task==="daily"?{diary:"合成日记。",refs:[],summaries:[]}:{say:"合成。",refs:[]})};
   };
-  function checkpoint(day){
+  function checkpoint(day,minutes){
     e.setPaused(true);
     const wire=writeManualSave(e.snapshot());
     write(day+".save.json",wire);
     e=town.restore(readManualSave(wire));
-    assert.equal(e.nowMs,start+day*1440*MINUTE);
+    assert.equal(e.nowMs,start+minutes*MINUTE);
     const rows=records(e),story=storyView(e),state=interactionView(e);
     assert.ok(!Object.values(state.turns).some(x=>x.input));
     const view=scenes(rows,town.config.life,story,e.nowMs);
@@ -127,18 +136,19 @@ async function week(){
     write("journey.json",{rows,view,pages,facts,failed,risk:risk()});
     console.log(day,stamp(e.nowMs),rows.length,view.length,pages.length,failed.length,risk().toFixed(6));
   }
-  for(let day=1;day<=7;day++){
+  const points=circle?[840,1440,2880]:[1,2,3,4,5,6,7].map(d=>d*1440);
+  for(const [i,minutes] of points.entries()){
     const session=bindMioSession(e,town);
     session.ordinary({respond:live?r=>submit(r):dry});
     session.enablePairs();
-    try{await session.advance(1440*MINUTE);}
+    try{await session.advance(start+minutes*MINUTE-e.nowMs);}
     finally{session.close();}
-    checkpoint(day);
+    checkpoint(i+1,minutes);
     if(failure){console.log("stopped",failure);process.exitCode=1;break;}
   }
   // One already-documented decision with an unsolicited suggestion from
   // yesterday. Identical wire except effort. This never enters the simulation.
-  if(live&&!failure){
+  if(live&&!circle&&!failure){
     assert.equal(baseline.at,"2026-12-08 12:00");
     assert.equal(baseline.effort,"low");
     await submit({task:"express",data:{pair:true},system:reference.input[0].content[0].text,

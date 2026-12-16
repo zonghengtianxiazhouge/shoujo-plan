@@ -466,6 +466,8 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
   check(!encounters.size,"声音场景缺少本人交流");
   check(!throws.size,"出拳缺少相应邀请");
   check(!hearingBindings.size,"存在没有本人交流的理解菜单");
+  const schoolHistory:import("./school-days.ts").Reader={nowMs:now,historyBetween:(from,through,ids)=>
+    snapshot.journal.filter(h=>h.atMs>=from&&h.atMs<=through&&ids.has(h.id))};
   for (const [id,p] of Object.entries(s.pages)) {
     actor(p.actor); integer(p.day,"日记日期");
     const end = (p.day+1)*DAY_MS, j = s.jobs[id]; required.add(id);
@@ -481,7 +483,7 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
     }
     check(sameJson(p.review?.outcome,reviewed.get(id)),"私人回顾与原记录不符");
     if (p.result) {
-      readPage(config,{diary:p.result.diary,refs:p.result.refs,summaries:p.result.summaries},j!.refs);
+      readPage(config,{diary:p.result.diary,refs:p.result.refs,summaries:p.result.summaries},j!.refs,schoolHistory);
       check(["mock","model"].includes(p.result.mode), "日记来源");
     }
     if(config.rSeriesReflection){
@@ -559,8 +561,7 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
     check(id === j.id && required.has(id), "任务无来源");
     integer(j.attempt,"代次"); time(j.created);
     const refs=allowedRefs(s,j,config.schoolPair&&j.task==="daily"&&j.refs.some(ref=>!ref.startsWith("m-"))?{
-      story,life,reader:{nowMs:now,historyBetween:(from,through,ids)=>
-        snapshot.journal.filter(h=>h.atMs>=from&&h.atMs<=through&&ids.has(h.id))}
+      story,life,reader:schoolHistory
     }:undefined);
     check(["ready","running","waiting","failed","done","expired"].includes(j.status) &&
       (j.until === null || Number.isSafeInteger(j.until) && j.until > j.created) &&

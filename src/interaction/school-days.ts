@@ -1,3 +1,4 @@
+import { circleEdition,heardBy } from "./school-hearing.ts";
 import { DAY_MS } from "../core/clock.ts";
 import type { SimulationContext } from "../core/registry.ts";
 import type { StoryState } from "../story/types.ts";
@@ -15,20 +16,22 @@ export type PageText={original:string;stable:string;past:string;phase:string;foc
 export type SchoolPolicy={
   supports:(read:SimulationContext["getAttribute"])=>boolean;
   actors:string[]; leisure:string[]; activities:string[];
-  covered:ReadonlySet<string>;
+  earshot?:string[]; covered:ReadonlySet<string>;
   page:(who:string,at:number,since:number,known:Set<string>,goals:string[])=>PageText;
 };
 export type Slot={action:string;place:string;time:number};
-export type Cue={id:string;actor:string;at:number;place:string;peers:string[];why:"meet"|"quiet"|"reply"|"remind";
+export type Cue={id:string;actor:string;at:number;place:string;peers:string[];why:"meet"|"quiet"|"reply"|"remind"|"listen";thread?:string;
   reminder:string|null;also?:string[];reply:string|null;depth:number;version:string};
 export type Edit={slot:string;before:string;after:string;refs:string[];version:number};
 export type Thought={
   mind:string;concern:string|null;remind:string|null;gesture:string|null;
   floor?:"ask"|"share"|"end";
-  peer:string|null;say:string|null;choice:"pass"|"talk"|"invite"|"accept"|"decline"|"solo"|"cancel";
+  scope?:"near"|"only";relay?:{ref:string;kind:"retell"|"correct"};
+  take?:{ref:string;idea:string;keep:boolean;replaces:string|null};
+  peer:string|null;say:string|null;choice:"pass"|"talk"|"invite"|"accept"|"decline"|"solo"|"cancel"|"listen"|"ignore"|"leave";
   plan:Slot|null;edit:Edit|null;cancel:string|null;ignored?:string[];
 };
-export type Delivery={at:number;status:"heard"|"seen"|"missed"|"quiet";booking:string|null;reason:string|null};
+export type Delivery={at:number;listeners?:string[];status:"heard"|"seen"|"missed"|"quiet";booking:string|null;reason:string|null};
 export const contact=(d?:Delivery)=>d?.status==="heard"||d?.status==="seen";
 export type Entry=Cue & {thought?:Thought;delivery?:Delivery;error?:string};
 export type RecordPart={id:string;cue?:Cue;thought?:Thought;delivery?:Delivery;error?:string};
@@ -67,7 +70,7 @@ export function concerns(rows:Entry[],actor:string,at:number){
   });
 }
 
-export type Scene={id:string;at:number;who:string[];place:string;text:string;channel:"speech"|"activity"|"result";speaker?:string};
+export type Scene={addressed?:string;kind?:"retell"|"correct";id:string;at:number;who:string[];place:string;text:string;channel:"speech"|"activity"|"result";speaker?:string};
 // A private draft never belongs to a witness. A commitment and its later
 // performance come from different records, including when reading yesterday.
 export function scenes(rows:Entry[],life:LifeConfig,story:StoryState,at:number,reader?:string){
@@ -86,9 +89,20 @@ export function scenes(rows:Entry[],life:LifeConfig,story:StoryState,at:number,r
     if(contact(d)&&t.peer){
       if(!e.reply)add(actor+"走到"+name(t.peer)+"身旁。","activity",d.at,e.place,e.id+"-near");
       if(t.gesture)add(actor+t.gesture+"。","activity",d.at,e.place,e.id+"-move");
-      if(t.say)add(actor+"：「"+t.say+"」","speech");
+      if(t.say){
+        const heard=heardBy(e);
+        const text=actor+(e.version===circleEdition?"对"+name(t.peer):"")+"：「"+t.say+"」";
+        if(!reader&&t.scope==="only")add(actor+"低声对"+name(t.peer)+"说了几句话。","activity");
+        else {
+          out.push({id:e.id,at:d.at,who:[e.actor,...heard],place:e.place,channel:"speech",speaker:e.actor,
+            addressed:t.peer,text,...(t.relay?{kind:t.relay.kind}:{})});
+          const extra=heard.filter(a=>a!==t.peer);
+          if(!reader&&extra.length)add(extra.map(name).join("、")+"也听见了。","activity",d.at,e.place,e.id+"-ear");
+        }
+      }
       else if(e.reply)add(actor+"没有接话。","result");
     }
+    if(t.choice==="leave"&&!reader)add(actor+"退出了这段谈话。","activity");
     if(who.length===2&&(d.reason==="capacity"||d.reason==="unavailable"||d.reason==="class"))
       add(d.reason==="class"?"和上课时间撞了，这次没约成。":"这次没排开时间。","result",d.at,e.place,e.id+"-full");
     if(!d.booking||!t.plan)continue;
@@ -121,7 +135,8 @@ export function scenes(rows:Entry[],life:LifeConfig,story:StoryState,at:number,r
 export function personalScenes(rows:Entry[],life:LifeConfig,story:StoryState,at:number,actor:string,wholeDay=false){
   const own=scenes(rows,life,story,at,actor).filter(x=>x.who.includes(actor));
   return (wholeDay?own.filter(x=>dateOf(x.at)===dateOf(at)):own.slice(-14)).map(x=>({
-    id:x.id,time:stamp(x.at),source:x.channel==="speech"?x.speaker===actor?"当时自己说":"亲耳听到的说法":"亲历",
+    id:x.id,time:stamp(x.at),source:x.channel!=="speech"?"亲历":x.speaker===actor?"当时自己说":
+      (x.addressed===actor?"亲耳听到的说法":"在旁听到的说法")+(x.kind==="retell"?"（转述）":x.kind==="correct"?"（澄清说法）":""),
     text:x.text
   }));
 }
@@ -157,9 +172,9 @@ export function revisions(r:Reader,life:LifeConfig,actor:string,rows:Entry[],sel
   const offers:{slot:string;version:number;before:string;options:string[];sources:string[]}[]=[];
   const practice=practiceEvidence(r,actor,self.page.practice);
   const recent=new Set<string>();
-  for(const e of rows)if(e.delivery?.status==="heard"&&e.thought?.peer===actor&&e.thought.say)recent.add(e.actor);
+  for(const e of rows)if(heardBy(e).includes(actor))recent.add(e.actor);
   for(const peer of recent){
-    const heard=rows.filter(e=>e.actor===peer&&e.thought?.peer===actor&&e.delivery?.status==="heard"&&e.thought.say);
+    const heard=rows.filter(e=>e.actor===peer&&heardBy(e).includes(actor));
     const key="with-"+peer,old=self.changes.get(key),label=life.actors[peer]!.label;
     const changed=rows.filter(x=>x.actor===actor&&x.thought?.edit?.slot===key).at(-1);
     const week=rows.at(-1)?.version!==edition;

@@ -2,7 +2,8 @@ import { project } from "../life/attributes.ts";
 import { minuteOfDay } from "../life/places.ts";
 import { lifeActor } from "../life/runtime.ts";
 import { MINUTE,type LifeConfig,type Person,type Fact } from "../life/types.ts";
-import { contact,concerns,dateOf,records,currentEdition,type Cue,type Entry,type SchoolPolicy } from "./school-days.ts";
+import { circleEdition,heardBy,threadOf,turnedAway } from "./school-hearing.ts";
+import { contact,concerns,dateOf,records,weekEdition,type Cue,type Entry,type SchoolPolicy } from "./school-days.ts";
 import type { SimulationContext } from "../core/registry.ts";
 import type { Reader } from "./school-days.ts";
 
@@ -45,7 +46,7 @@ function continuing(e:Entry,rows:Entry[]){
   return t.floor==="ask"||t.choice==="accept"||prev?.thought?.floor!=="share"&&t.floor==="share";
 }
 
-export function opportunity(r:View,life:LifeConfig,policy:SchoolPolicy,version=currentEdition):Cue|undefined{
+export function opportunity(r:View,life:LifeConfig,policy:SchoolPolicy,version=circleEdition):Cue|undefined{
   const at=r.nowMs,minute=minuteOfDay(at);
   if(minute<410||minute>=1290)return;
   const rows=records(r),today=rows.filter(e=>dateOf(e.at)===dateOf(at));
@@ -56,8 +57,8 @@ export function opportunity(r:View,life:LifeConfig,policy:SchoolPolicy,version=c
     const own=today.filter(e=>e.actor===actor);
     // Seeing someone doesn't use up *their* time. Only the first week's
     // recording counted unseen passers-by as having taken a turn.
-    const previous=today.filter(e=>version!==currentEdition?names(e).includes(actor):
-      e.actor===actor||contact(e.delivery)&&e.thought?.peer===actor);
+    const previous=today.filter(e=>version===weekEdition?names(e).includes(actor):
+      e.actor===actor||contact(e.delivery)&&e.thought?.peer===actor||heardBy(e).includes(actor));
     return [{actor,p,...room(life,p,at),count:own.length,last:previous.at(-1)}];
   });
   type Free=typeof peers[number];
@@ -71,20 +72,41 @@ export function opportunity(r:View,life:LifeConfig,policy:SchoolPolicy,version=c
     }).sort((a,b)=>Number(seen.includes(b.thought!.remind!))-Number(seen.includes(a.thought!.remind!)));
   }
   const recall=(me:Free,seen:string[])=>due(me,seen)[0];
-  function cue(me:Free,seen:string[],parent?:Entry):Cue{
+  function cue(me:Free,seen:string[],parent?:Entry,side=false):Cue{
     const [remind,...rest]=due(me,seen);
-    const also=version===currentEdition&&rest.length?{also:rest.map(e=>e.id)}:{};
-    return {actor:me.actor,at,place:me.p.place,peers:seen,why:parent?"reply":remind?"remind":seen.length?"meet":"quiet",
+    const also=version!==weekEdition&&rest.length?{also:rest.map(e=>e.id)}:{};
+    return {actor:me.actor,at,place:me.p.place,peers:seen,...(parent&&version===circleEdition?{thread:threadOf(parent)}:{}),
+      why:side?"listen":parent?"reply":remind?"remind":seen.length?"meet":"quiet",
       reply:parent?.id??null,depth:parent?parent.depth+1:0,reminder:remind?.id??null,...also,id:"step-"+rows.length,version};
   }
   const busy=new Set<string>();
   for(const e of today){
-    if(!continuing(e,today)||at-e.delivery!.at>3*MINUTE||today.some(c=>c.reply===e.id))continue;
-    const me=peers.find(x=>x.actor===e.thought!.peer),other=peers.find(x=>x.actor===e.actor);
-    if(!me||!other||me.p.place!==e.place||other.p.place!==e.place||me.count>=dailyLimit||
-       me.drained||e.depth>=2&&(me.tired||other.tired||other.count>=dailyLimit))continue;
-    if(e.depth>=2&&e.depth%2===0&&at===e.delivery!.at){busy.add(me.actor);busy.add(other.actor);continue;}
-    return cue(me,[other.actor],e);
+    if(!e.delivery||at-e.delivery.at>3*MINUTE||e.depth+1>=turnLimit)continue;
+    const children=today.filter(c=>c.reply===e.id);
+    if(children.some(c=>c.why!=="listen"||!!c.thought?.say))continue;
+    const active=continuing(e,today),root=threadOf(e);
+    const available=peers.filter(x=>x.p.place===e.place&&!turnedAway(today,root,x.actor));
+    const me=available.find(x=>x.actor===e.thought?.peer),other=available.find(x=>x.actor===e.actor);
+    if(!other)continue;
+    const ready=(x:Free)=>x.count<dailyLimit&&!x.drained&&!(e.depth>=2&&(x.tired||other.tired||other.count>=dailyLimit));
+    // The intended party gets the opening and any invitation first. A real
+    // listener can take the floor after a reply, but only once per encounter.
+    // Listening quietly does not swallow the question addressed to a peer.
+    const open=version===circleEdition&&e.version===circleEdition&&e.depth>0&&!children.length&&
+      e.thought?.scope==="near"&&e.thought.choice==="talk";
+    const side=open&&available.find(x=>x!==me&&heardBy(e).includes(x.actor)&&ready(x)&&
+      !today.some(c=>threadOf(c)===root&&c.actor===x.actor));
+    if(!side&&(!active||!me||!ready(me)))continue;
+    if(e.depth>=2&&e.depth%2===0&&at===e.delivery.at){
+      busy.add(e.actor);if(me)busy.add(me.actor);if(side)busy.add(side.actor);
+      continue;
+    }
+    if(side)return cue(side,[other.actor,...available.filter(x=>x!==side&&x!==other).map(x=>x.actor)],e,true);
+    if(me&&active){
+      const others=version===circleEdition&&e.thought?.scope==="near"&&e.thought.choice==="talk"?
+        available.filter(x=>x!==me&&x!==other&&heardBy(e).includes(x.actor)).map(x=>x.actor):[];
+      return cue(me,[other.actor,...others],e);
+    }
   }
 
   const free=peers.filter(x=>!busy.has(x.actor)&&x.count<dailyLimit&&!x.drained&&x.minutes>=3&&
