@@ -12,7 +12,7 @@ import type { Json } from "../core/json.ts";
 import type { EngineSnapshot } from "../core/world.ts";
 import { MINUTE } from "../life/types.ts";
 import type { Fact, LifeConfig } from "../life/types.ts";
-import { diary, meanings, shortText, voice } from "../model/language.ts";
+import { meanings, shortText, voice } from "../model/language.ts";
 import { knownBy } from "../story/ledger.ts";
 import { STORY } from "../story/runtime.ts";
 import type { StoryState } from "../story/types.ts";
@@ -21,7 +21,7 @@ import { BEGIN, CALENDAR, PREPARE, STATE, WAKE, WORK } from "./state.ts";
 import { prepareTarget } from "./semantic-recall.ts";
 import { playerChoice } from "./conversation.ts";
 import type { Frame, InteractionState, InteractionOptions, Job } from "./types.ts";
-import { allowedRefs } from "./work.ts";
+import { allowedRefs, readPage } from "./work.ts";
 import { encounter, encounterNote, parseReaction, voiceTopic, voiceView } from "./voice-book.ts";
 import { reviewForDay, settleReview, type ReviewOutcome } from "./voice-review.ts";
 import { checkOwnTime } from "./voice-plans.ts";
@@ -481,7 +481,7 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
     }
     check(sameJson(p.review?.outcome,reviewed.get(id)),"私人回顾与原记录不符");
     if (p.result) {
-      diary({diary:p.result.diary,refs:p.result.refs,summaries:p.result.summaries},j!.refs);
+      readPage(config,{diary:p.result.diary,refs:p.result.refs,summaries:p.result.summaries},j!.refs);
       check(["mock","model"].includes(p.result.mode), "日记来源");
     }
     if(config.rSeriesReflection){

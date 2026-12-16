@@ -35,8 +35,8 @@ export function meanings(raw: Json, original: string): Meaning[] {
   });
 }
 
-function refs(raw: unknown, allowed: readonly string[]) {
-  const values = list(raw, 8, (ref) => {
+function refs(raw: unknown, allowed: readonly string[], limit=8) {
+  const values = list(raw, limit, (ref) => {
     if (typeof ref !== "string" || !allowed.includes(ref)) throw new Error("引用不在本次可见证据中");
     return ref;
   });
@@ -48,9 +48,9 @@ export function voice(raw: Json, allowed: readonly string[]): Voice {
   const obj = row(raw, "text refs", "角色表达");
   return { text: shortText(obj.text, 1000), refs: refs(obj.refs, allowed) };
 }
-export function diary(raw: Json, allowed: readonly string[]): Diary {
+export function diary(raw: Json, allowed: readonly string[], fullDay=false): Diary {
   const obj = row(raw, "diary refs summaries", "每日整理");
-  return { diary: shortText(obj.diary, 1600), refs: refs(obj.refs, allowed), summaries: list(obj.summaries, 4, (v) => {
+  return { diary: shortText(obj.diary, 1600), refs: refs(obj.refs, allowed,fullDay?allowed.length:8), summaries: list(obj.summaries, 4, (v) => {
     const entry = voice(v, allowed);
     if (!entry.refs.length) throw new Error("派生摘要缺少来源");
     return entry;

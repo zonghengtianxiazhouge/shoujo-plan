@@ -712,8 +712,9 @@ html[data-text-shell] .scene-talk-log[open] { display:flex; flex-direction:colum
 #pair-notes { margin-top:1.5rem; border-top:1px solid var(--ui-line); padding-top:1.2rem }
 #pair-notes header { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.4rem; margin-bottom:.8rem }
 #pair-notes h3 { font:600 1.12rem/1.6 var(--serif); margin:0 }
-#pair-days { display:flex; gap:1rem; flex-wrap:wrap }
-#pair-days button { padding:.25rem .2rem; font:500 1rem/1.6 var(--serif); color:var(--ui-muted); border:0; border-bottom:2px solid transparent; border-radius:0 }
+#pair-days { display:flex; column-gap:clamp(.25rem,1vw,.85rem); flex-wrap:wrap }
+#pair-days button { display:flex; flex-direction:column; align-items:center; gap:0; padding:.25rem .15rem; font:500 1rem/1.6 var(--serif); color:var(--ui-muted); border:0; border-bottom:2px solid transparent; border-radius:0 }
+#pair-days time { display:block; font-size:.875rem; line-height:1.6; white-space:nowrap; font-variant-numeric:tabular-nums }
 #pair-days button[aria-pressed=true] { color:var(--ui-strong); border-bottom-color:var(--ui-brass); font-weight:600 }
 #pair-lines { max-height:clamp(16rem,46dvh,34rem); padding-right:.85rem; overflow:auto; scrollbar-width:thin; scrollbar-color:var(--ui-line) transparent }
 .pair-scene { margin:0 0 1.15rem; border-inline-start:2px solid #ac886e77; padding-inline-start:1.1rem; overflow-wrap:anywhere }

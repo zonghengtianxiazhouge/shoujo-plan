@@ -7,7 +7,9 @@ import assert from "node:assert/strict";
 import { officialTown } from "../src/app/town-session.ts";
 import { bindMioSession } from "../src/app/mio-session.ts";
 import { providerCompletion,providerPayload,providerPresets } from "../src/adapters/provider-api.ts";
-import { records,scenes,stamp } from "../src/interaction/school-days.ts";
+import { firstEdition,materials } from "../src/interaction/pair-life.ts";
+import { pairView } from "../src/adapters/pair-runner.ts";
+import { START,edition,ISSUE,ANSWER,enrolled,records,scenes,stamp } from "../src/interaction/school-days.ts";
 import { interactionView } from "../src/interaction/state.ts";
 import { storyView } from "../src/story/runtime.ts";
 import { readManualSave,writeManualSave } from "../src/storage/schemas.ts";
@@ -116,7 +118,27 @@ function connect(){
     }
     return {text:JSON.stringify({diary:"合成日记。",refs:[],summaries:[]})};
   }});
-  session.enablePairs();
+  if(!replay)session.enablePairs();
+  else if(!enrolled(e))e.runBehavior(START,edition);
+}
+// Historical recordings use the original wake conditions, including after a
+// controlled refusal. Never ask today's actors to fill missing old receipts.
+async function playFirst(minutes){
+  const target=e.nowMs+minutes*MINUTE;
+  for(;;){
+    const view=pairView(e),policy=town.options.schoolPair;
+    const cue=firstEdition(view,policy.life,policy);
+    if(cue){
+      const m=materials(view,policy.life,town.options,cue);
+      e.runBehavior(ISSUE,cue);
+      const reply=await playback({task:"express",system:m.system,prompt:JSON.stringify(m.data),data:{pair:m.data},settings:{maxOutput:2048}});
+      e.runBehavior(ANSWER,{actor:cue.actor,id:cue.id,timeline:interactionView(e).timeline,cursor:e.historySize,result:JSON.parse(reply.text)});
+      e.advanceVirtual(0);
+    }else if(e.nowMs===target)break;
+    else if((e.nowMs+MINUTE)%(1440*MINUTE)===0)await session.advance(MINUTE);
+    else e.advanceVirtual(MINUTE);
+  }
+  await session.advance(0);
 }
 function save(file){
   e.setPaused(true);
@@ -126,7 +148,8 @@ function save(file){
 }
 connect();
 for(const [minutes,file] of continuation?[[1440,"07"]]:[[60,"01"],[1440,"02"]]){
-  await session.advance(minutes*MINUTE);
+  if(replay)await playFirst(minutes);
+  else await session.advance(minutes*MINUTE);
   session.close();
   e=save(file);
   const rows=records(e);

@@ -14,11 +14,11 @@ import { readManualSave,writeManualSave } from "../src/storage/schemas.ts";
 import { fitRequest,flashSettings } from "../src/model/tasks.ts";
 import { townInteractionMock } from "../src/model/town-mock.ts";
 import { MINUTE } from "../src/life/types.ts";
-const recorded=process.argv.includes("--recorded");
-const files=new URL("../dist/",import.meta.url),dir=new URL(recorded?"pair-persona/":"pair-persona-dry/",files);
+const week=process.argv.includes("--week"),recorded=week||process.argv.includes("--recorded");
+const files=new URL("../dist/",import.meta.url),dir=new URL(week?"pair-week-persona/":recorded?"pair-persona/":"pair-persona-dry/",files);
 mkdirSync(dir,{recursive:true});
 const write=(file,d)=>writeFileSync(new URL(file,dir),typeof d==="string"?d:JSON.stringify(d,null,2));
-const start=new URL("pair-first/01.save.json",files);
+const start=new URL(week?"pair-week/1.save.json":"pair-first/01.save.json",files);
 const t=officialTown(),policy=t.options.schoolPair,life=t.config.life;
 const initial=recorded?t.restore(readManualSave(readFileSync(start,"utf8"))):t.start(undefined,"school");
 if(!recorded){initial.runBehavior(START,edition);initial.setPaused(true);}

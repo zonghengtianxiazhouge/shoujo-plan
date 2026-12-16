@@ -107,14 +107,14 @@ export function mioPlayer(engine: SimulationEngine, definition: ReturnType<typeo
     // Show ordinary outings by the people we actually saw in conversation.
     // This observation is for the reader, never another character's memory.
     const seen=new Set(publicLines.filter(x=>x.channel==="speech").flatMap(x=>x.who));
-    for(const h of engine.historyBetween(Math.max(rows[0]!.at,engine.nowMs-3*DAY_MS),engine.nowMs,new Set(["life.action"]))){
+    for(const h of engine.historyBetween(Math.max(rows[0]!.at,engine.nowMs-7*DAY_MS),engine.nowMs,new Set(["life.action"]))){
       const f=h.payload as import("../life/types.ts").Fact;
       if(f.phase!=="complete"||f.origin||!seen.has(f.actor)||!policy.activities.includes(f.action))continue;
       const place=life.places[f.place];
       if(!place||place.category==="home")continue;
       moments.push({at:h.atMs,place:place.label,text:life.actors[f.actor]!.label+"刚刚结束了「"+life.actions[f.action]!.label+"」。",speech:false});
     }
-    return moments=moments.sort((a,b)=>a.at-b.at).slice(-48);
+    return moments=moments.filter(x=>x.at>=engine.nowMs-7*DAY_MS).sort((a,b)=>a.at-b.at);
   }
   const formal = !!definition.config.life.economy;
   const models = { ordinary:"",wish:"" };

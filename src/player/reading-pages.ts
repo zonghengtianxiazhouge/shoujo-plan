@@ -94,7 +94,7 @@ export function createReadingPages(world:PlayerRuntime,view:()=>Observation,navi
     recapDiaries.hidden=!r.diaries||!turnPage.hidden;setText(recapDiaries,r.diaries?"澪写了 "+r.diaries+" 篇日记。":"");
     recapEmpty.hidden=!!(r.moments.length||r.diaries);
   }
-  let proseKey="",recentKey="",pairKey="";
+  let proseKey="",recentKey="",pairKey="",readingDay="",latestDay="";
   obs<HTMLButtonElement>("observation-open-diary").onclick=()=>navigate?.("diary");
   function renderObserve() {
     renderRecap();renderInspector();
@@ -118,11 +118,14 @@ export function createReadingPages(world:PlayerRuntime,view:()=>Observation,navi
       const days=[...new Set(lines.map(x=>day(x.at)))];
       const list=obs("pair-lines");
       const controls=days.map(date=>{
-        const button=element("button","text-button",dateLabel(date));
+        const button=element("button","text-button");
+        const weekday="日一二三四五六"[new Date(date+"T00:00:00Z").getUTCDay()]!;
+        button.append(element("span","","周"+weekday),element("time","",dateLabel(date)));
         button.type="button";button.onclick=()=>show(date);
         return button;
       });
-      function show(date:string){
+      function show(date:string,offset=0){
+        readingDay=date;
         controls.forEach((b,i)=>b.setAttribute("aria-pressed",String(days[i]===date)));
         const groups:HTMLElement[]=[];
         let group:HTMLElement|undefined,last="";
@@ -135,10 +138,15 @@ export function createReadingPages(world:PlayerRuntime,view:()=>Observation,navi
           }
           group.append(element("p",line.speech?"pair-quote":"",line.text));
         }
-        list.replaceChildren(...groups);list.scrollTop=0;
+        list.replaceChildren(...groups);list.scrollTop=offset;
       }
       obs("pair-days").replaceChildren(...controls);
-      if(days.length)show(days.at(-1)!);
+      // Let someone finish reading Wednesday even as Friday keeps moving.
+      const latest=days.at(-1)??"";
+      const selected=readingDay!==latestDay&&days.includes(readingDay)?readingDay:latest;
+      if(selected)show(selected,selected===readingDay?list.scrollTop:0);
+      else readingDay="";
+      latestDay=latest;
     }
     const diaryEntries=world.game?.journal().diaryEntries??[];
     let latest=diaryEntries[0];

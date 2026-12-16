@@ -1,4 +1,4 @@
-import { enrolled,records,personalScenes,selfAt,stamp,socialEvidence,type Reader } from "./school-days.ts";
+import { enrolled,concerns,records,personalScenes,selfAt,stamp,socialEvidence,type Reader } from "./school-days.ts";
 import { acceptsImpression, solelyPersonalPast } from "../model/self-impression.ts";
 import { hearingPacket, recordedHearing, speechInput } from "../model/speech-scope.ts";
 import { voiceReceipt } from "../model/voice-hearing.ts";
@@ -75,6 +75,8 @@ export function packet(s: InteractionState, config: InteractionOptions, j: Job, 
   }else data.classmates=json(personalScenes(rows,policy.life,story,at,actor).map(({time,source,text})=>({time,source,text})));
   const thoughts=rows.filter(e=>e.actor===actor&&e.thought);
   const relevant=j.task==="daily"?thoughts.filter(e=>e.at>=j.created-DAY_MS):thoughts.slice(-2);
+  const open=concerns(rows,actor,at);
+  if(open.length)data.concerns=json(open.map(e=>({when:stamp(e.at),thought:e.thought!.concern})));
   data.pastThoughts=json(relevant.map(e=>({when:stamp(e.at),thought:e.thought!.mind})));
   return input;
 }
@@ -203,6 +205,11 @@ function frozenPacket(s: InteractionState, config: InteractionOptions, j: Job, e
     ...(lived.length ? {experienceCues:lived} : {}),
     ...(reaction ? {appraisalCue:reaction} : {}) },
     config.languageEditions?.[t.actor]?.contextVersion===2 ? initiativeRefs(s,t,j.created) : []) };
+}
+// Several exchanges can produce more than eight distinct, legitimate
+// citations. Only the full diary expands to its frozen evidence set.
+export function readPage(config:InteractionOptions,raw:Json,refs:string[]){
+  return diary(raw,refs,!!config.schoolPair&&refs.some(ref=>ref.startsWith("step-")||ref.startsWith("f-")));
 }
 export function allowedRefs(s: InteractionState, j: Job, social?:{reader:Reader;story:StoryState;life:LifeConfig}) {
   const frame = j.task === "express" ? s.turns[j.owner]?.frame : j.task === "daily"||j.task==="reflection" ? s.pages[j.owner]?.frame :
@@ -374,7 +381,7 @@ function applyResult(life: LifeConfig, config: InteractionOptions, ctx: Simulati
           ctx.getAttribute(STORY) as StoryState,()=>activitySince(ctx,(page.day+1)*DAY_MS-1)),
         page.day,ctx.nowMs,reviewCount(s,page.actor));
     }
-    page.result = { ...diary(config.rSeriesReflection?withoutDiaryProposal(raw):dailyReflection(life,ctx,s,j,page,raw), j.refs), mode };
+    page.result = { ...readPage(config,config.rSeriesReflection?withoutDiaryProposal(raw):dailyReflection(life,ctx,s,j,page,raw), j.refs), mode };
     page.result.summaries.forEach((entry,i) => remember(s, page.actor, ctx.nowMs, "summary", `${j.id}.${i}`,
       "当日日记派生摘要：" + entry.text, .3));
   } else settleStory(life, config, ctx, s, j, raw);

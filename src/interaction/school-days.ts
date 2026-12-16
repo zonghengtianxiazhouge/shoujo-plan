@@ -5,6 +5,7 @@ import type { LifeConfig, Fact } from "../life/types.ts";
 
 export const edition="school-pair.v1",START="pair.edition";
 export const enrolled=(r:Reader,at=r.nowMs)=>r.historyBetween(0,at,new Set([START])).some(h=>h.kind==="behavior"&&h.payload===edition);
+export const weekEdition="school-pair.v2",currentEdition="school-pair.v2.1";
 export const ISSUE="pair.consider", ANSWER="pair.decide", ARRIVE="pair.approach";
 export const note="pair.record";
 export const dateOf=(t:number)=>Math.floor(t/DAY_MS);
@@ -19,14 +20,16 @@ export type SchoolPolicy={
 };
 export type Slot={action:string;place:string;time:number};
 export type Cue={id:string;actor:string;at:number;place:string;peers:string[];why:"meet"|"quiet"|"reply"|"remind";
-  reminder:string|null;reply:string|null;depth:number;version:string};
+  reminder:string|null;also?:string[];reply:string|null;depth:number;version:string};
 export type Edit={slot:string;before:string;after:string;refs:string[];version:number};
 export type Thought={
   mind:string;concern:string|null;remind:string|null;gesture:string|null;
+  floor?:"ask"|"share"|"end";
   peer:string|null;say:string|null;choice:"pass"|"talk"|"invite"|"accept"|"decline"|"solo"|"cancel";
   plan:Slot|null;edit:Edit|null;cancel:string|null;ignored?:string[];
 };
-export type Delivery={at:number;status:"heard"|"missed"|"quiet";booking:string|null;reason:string|null};
+export type Delivery={at:number;status:"heard"|"seen"|"missed"|"quiet";booking:string|null;reason:string|null};
+export const contact=(d?:Delivery)=>d?.status==="heard"||d?.status==="seen";
 export type Entry=Cue & {thought?:Thought;delivery?:Delivery;error?:string};
 export type RecordPart={id:string;cue?:Cue;thought?:Thought;delivery?:Delivery;error?:string};
 const ids=new Set([note]);
@@ -40,42 +43,75 @@ export function records(r:Reader,at=r.nowMs):Entry[]{
   return [...entries.values()];
 }
 
+// Each thread is private. Taking a reminder consumes it even on disconnect;
+// a later thought can leave another one, change its condition, or let it go.
+export function concerns(rows:Entry[],actor:string,at:number){
+  const open=new Map<string,Entry>();
+  for(const e of rows){
+    if(e.actor!==actor||e.at>at)continue;
+    if(e.reminder)for(const [key,prior] of open)if(prior.id===e.reminder||e.also?.includes(prior.id))open.delete(key);
+    const t=e.thought;
+    if(!t?.concern)continue;
+    const key=t.remind??"break";
+    open.delete(key);
+    open.set(key,e);
+  }
+  return [...open.values()].filter(e=>{
+    const days=dateOf(at)-dateOf(e.at);
+    switch(e.thought!.remind){
+      case "tomorrow":return days<=1;
+      case null:return at-e.at<=DAY_MS;
+      case "evening":return !days;
+      default:return days<=14;
+    }
+  });
+}
+
 export type Scene={id:string;at:number;who:string[];place:string;text:string;channel:"speech"|"activity"|"result";speaker?:string};
 // A private draft never belongs to a witness. A commitment and its later
 // performance come from different records, including when reading yesterday.
-export function scenes(rows:Entry[],life:LifeConfig,story:StoryState,at:number){
+export function scenes(rows:Entry[],life:LifeConfig,story:StoryState,at:number,reader?:string){
   const out:Scene[]=[];
   const name=(id:string)=>life.actors[id]!.label;
   for(const e of rows){
     const t=e.thought,d=e.delivery;
     if(!t||!d||d.at>at)continue;
     const who=[e.actor],actor=name(e.actor);
-    if(d.status==="heard"&&t.peer)who.push(t.peer);
+    if(contact(d)&&t.peer)who.push(t.peer);
     const add=(text:string,channel:Scene["channel"],time=d.at,place=e.place,id=e.id)=>
       out.push({id,at:time,who,place,text,channel,...(channel==="speech"?{speaker:e.actor}:{})});
     if(d.status==="missed"){
       add(actor+"没能和"+name(t.peer!)+"说上话。","result");continue;
     }
-    if(d.status==="heard"&&t.peer){
+    if(contact(d)&&t.peer){
       if(!e.reply)add(actor+"走到"+name(t.peer)+"身旁。","activity",d.at,e.place,e.id+"-near");
       if(t.gesture)add(actor+t.gesture+"。","activity",d.at,e.place,e.id+"-move");
       if(t.say)add(actor+"：「"+t.say+"」","speech");
-      else add(actor+"没有接话。","result");
+      else if(e.reply)add(actor+"没有接话。","result");
     }
     if(who.length===2&&(d.reason==="capacity"||d.reason==="unavailable"||d.reason==="class"))
       add(d.reason==="class"?"和上课时间撞了，这次没约成。":"这次没排开时间。","result",d.at,e.place,e.id+"-full");
     if(!d.booking||!t.plan)continue;
     const {action,place,time}=t.plan,what=life.actions[action]!.label;
     const names=who.map(name).join("和");
+    let started=false;
     for(const f of story.facts){
       if(f.chain!==d.booking||f.at>at)continue;
       switch(f.tag){
         case "pair-arranged":if(who.length===2)add(names+"约好 "+stamp(time)+"，"+what+"。","result",f.at,e.place,f.id);break;
-        case "appointment-started":add(names+"开始"+what+"。","activity",f.at,place,f.id);break;
-        case "chain-canceled":if(who.length===2)add("这次约定没能成行。","result",f.at,place,f.id);break;
-        case "pair-full":if(who.length===2)add("两个人都愿意，可这段时间没排开。","result",f.at,e.place,f.id);break;
+        case "appointment-started":started=true;add(names+"开始"+what+"。","activity",f.at,place,f.id);break;
         case "pair-done":add(names+(who.length>1?"一起":"")+what+"，结束了。","activity",f.at,place,f.id);break;
-        case "pair-missed":case "pair-timeout":if(who.length===2)add(names+"没能按原计划"+what+"。","result",f.at,place,f.id);break;
+        case "chain-canceled":case "pair-full":case "pair-missed":case "pair-timeout":{
+          // Starting is not finishing. An abandoned solo plan is private
+          // until the person actually sets out; an interruption is visible.
+          if(started)add(names+"中途停下了，没能按原计划"+what+"。","result",f.at,place,f.id);
+          else if(who.length===2||reader===e.actor){
+            const line=who.length===2&&f.tag==="chain-canceled"?"这次约定没能成行。":
+              who.length===2&&f.tag==="pair-full"?"两个人都愿意，可这段时间没排开。":names+"没能按原计划"+what+"。";
+            add(line,"result",f.at,f.tag==="pair-full"?e.place:place,f.id);
+          }
+          break;
+        }
       }
     }
   }
@@ -83,7 +119,7 @@ export function scenes(rows:Entry[],life:LifeConfig,story:StoryState,at:number){
 }
 
 export function personalScenes(rows:Entry[],life:LifeConfig,story:StoryState,at:number,actor:string,wholeDay=false){
-  const own=scenes(rows,life,story,at).filter(x=>x.who.includes(actor));
+  const own=scenes(rows,life,story,at,actor).filter(x=>x.who.includes(actor));
   return (wholeDay?own.filter(x=>dateOf(x.at)===dateOf(at)):own.slice(-14)).map(x=>({
     id:x.id,time:stamp(x.at),source:x.channel==="speech"?x.speaker===actor?"当时自己说":"亲耳听到的说法":"亲历",
     text:x.text
@@ -125,10 +161,14 @@ export function revisions(r:Reader,life:LifeConfig,actor:string,rows:Entry[],sel
   for(const peer of recent){
     const heard=rows.filter(e=>e.actor===peer&&e.thought?.peer===actor&&e.delivery?.status==="heard"&&e.thought.say);
     const key="with-"+peer,old=self.changes.get(key),label=life.actors[peer]!.label;
-    const fresh=heard.filter(e=>!old||e.at>([...rows].reverse().find(x=>x.actor===actor&&x.thought?.edit?.slot===key)?.at??0));
+    const changed=rows.filter(x=>x.actor===actor&&x.thought?.edit?.slot===key).at(-1);
+    const week=rows.at(-1)?.version!==edition;
+    const fresh=heard.filter(e=>week?(!changed||rows.indexOf(e)>rows.indexOf(changed))&&r.nowMs-e.at<=7*DAY_MS:!old||e.at>(changed?.at??0));
     if(!fresh.length)continue;
     offers.push({slot:key,version:old?.version??0,before:old?.after??"",sources:fresh.slice(-4).map(e=>e.id),
-      options:["和"+label+"说起上次那件事，你愿意再主动一点。","对上次和"+label+"说到的事，你想先等一等，看她还愿不愿意提。",...(old?.after?[""]:[])]});
+      options:[...(week?["和"+label+"聊到 "+stamp(fresh.at(-1)!.at).slice(5)+" 说过的事，你愿意再主动一点。",
+        "对和"+label+"在 "+stamp(fresh.at(-1)!.at).slice(5)+" 聊过的事，你想等一等，看她还愿不愿意提。"]:
+        ["和"+label+"说起上次那件事，你愿意再主动一点。","对上次和"+label+"说到的事，你想先等一等，看她还愿不愿意提。"]),...(old?.after?[""]:[])]});
   }
   const last=[...rows].reverse().find(e=>e.actor===actor&&e.thought?.edit?.slot==="habit");
   const newer=practice.filter(p=>p.at>(last?.at??0));
