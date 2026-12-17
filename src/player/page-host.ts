@@ -19,7 +19,8 @@ export interface PageHost {
 }
 
 interface PageHostOptions {
-  axis?: Axis;
+  /** A parent that moves as a whole owns the transition between its leaves. */
+  axis?: Axis | "none";
   swipe?: boolean;
   available?(id: string): boolean;
   onNavigate?(id: string): void;
@@ -142,7 +143,7 @@ export function createPageHost(host: HTMLElement, pages: readonly Page[], initia
     clearDrag();
     cancelSlide();
     current = next;
-    if (Math.abs(distance) < 0.0001 || motion.quiet() || typeof host.animate !== "function") { settle(); return; }
+    if (options.axis === "none" || Math.abs(distance) < 0.0001 || motion.quiet() || typeof host.animate !== "function") { settle(); return; }
 
     expose(new Set(positions.keys()));
     const animations: Animation[] = [];

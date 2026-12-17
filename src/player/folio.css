@@ -22,10 +22,9 @@
   width:100%;height:100dvh;max-width:100vw;max-height:100dvh;
   overflow:hidden;color:var(--edge-paper);background:var(--desk);font:550 var(--type-body)/1.5 var(--type)
 }
-#player :is(#scene-sheet,#panel)[open]{
-  display:grid;grid-template-rows:11.6% minmax(0,1fr) 11.4%;isolation:isolate
-}
-#player :is(#scene-sheet,#panel)::backdrop {background:#201e2f;backdrop-filter:none}
+#player :is(#scene-sheet,#panel){grid-template-rows:11.6% minmax(0,1fr) 11.4%;isolation:isolate}
+#player :is(#scene-sheet,#panel)[open]{display:grid}
+#player :is(#scene-sheet,#panel)::backdrop {background:transparent;backdrop-filter:none}
 #player #page-host {grid-area:2/1;position:relative;width:100%;overflow:visible}
 #player #page-host > .shell-page{margin:0;border:0;border-radius:0;background:none;box-shadow:none;color:var(--pen);padding:0;box-sizing:border-box}
 #player #page-host > .shell-page > .page-heading{display:none}
@@ -64,7 +63,7 @@
 #player .edge-rule::before,#player .edge-rule::after{content:"";height:1px;flex:1;background:linear-gradient(90deg,transparent,#f6b1a1aa)}
 #player .edge-rule::after{transform:scaleX(-1)}
 #player .edge-rule .folio-wing{width:clamp(28px,3.5vw,75px)}
-#player[data-page=archive] #leaf-foot .edge-rule{display:none}
+#scene-sheet:has(#page-archive:not([hidden])) #leaf-foot .edge-rule{display:none}
 #player .folio-date{display:flex;gap:.12em;align-items:baseline;line-height:1;margin:0;font:800 clamp(32px,min(3.9vw,7dvh),78px)/1 var(--num);letter-spacing:-.035em;color:inherit}
 #player .folio-date i{color:var(--edge-coral);font-weight:400;font-style:normal;transform:skew(-6deg)}
 #player .folio-date small{font:700 var(--type-body)/1.2 var(--type);margin-left:.7em;letter-spacing:.06em}
@@ -73,7 +72,7 @@
 #player .leaf-marker path+path,#player .diary-ribbon path+path{fill:var(--edge-coral)}
 #player .edge-bar button:focus-visible,#player .leaf-foot button:focus-visible,#player .divine-menu button:focus-visible{outline:2px solid var(--edge-paper);outline-offset:3px}
 @media(max-width:760px),(max-height:520px){
-  #player :is(#scene-sheet,#panel)[open]{grid-template-rows:56px minmax(0,1fr) 52px}
+  #player :is(#scene-sheet,#panel){grid-template-rows:56px minmax(0,1fr) 52px}
    #player .edge-bar .edge-title{--half:19.5px;min-width:0;height:39px;font-size:17px;padding:0 1.75em 0 3vw;gap:.42em;letter-spacing:0}
   #player .edge-bar .edge-title .icon{width:18px}
   #player .edge-bar nav{gap:12px}
@@ -82,8 +81,8 @@
   #player .edge-rule{width:10vw}
   #player .edge-rule::before,#player .edge-rule::after{display:none}
   #player .edge-bar nav kbd,#player .foot-start>kbd,#player .folio-pager #archive-latest::before{display:none}
-  #player[data-page=settings] #leaf-foot,#player #panel .leaf-foot{justify-content:center}
-  #player[data-page=settings] #leaf-foot>div:not(.edge-rule),#player #panel .leaf-foot>div:not(.edge-rule){display:none}
-  #player[data-page=town] #leaf-foot .foot-start{display:none}
+  #scene-sheet:has(#page-settings:not([hidden])) #leaf-foot,#player #panel .leaf-foot{justify-content:center}
+  #scene-sheet:has(#page-settings:not([hidden])) #leaf-foot>div:not(.edge-rule),#player #panel .leaf-foot>div:not(.edge-rule){display:none}
+  #scene-sheet:has(#page-town:not([hidden])) #leaf-foot .foot-start{display:none}
 }
 @media(forced-colors:active){#player :is(#scene-sheet,#panel){background:Canvas;color:CanvasText}}

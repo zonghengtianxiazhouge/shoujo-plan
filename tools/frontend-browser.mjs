@@ -49,18 +49,17 @@ export async function history(page) {
   await page.locator("#conversation-log[open]").waitFor();
 }
 export async function openMenu(page) {
-  if(await page.locator("#folio-menu[open]").count())return;
   const back=page.locator("dialog[open] .back-menu");
   if(await back.count())await back.click();
-  else await page.locator("#folio-toggle").click();
+  else if(!await page.locator("#folio-menu[open]").count())await page.locator("#folio-toggle").click();
   await page.locator("#folio-menu[open]").waitFor();
 }
 export async function go(page, name) {
   if(await page.locator("#conversation-log[open]").count())await page.locator("#conversation-close").click();
   if (name==="observe") {
-    if(await page.locator("#folio-menu[open]").count())await page.locator("#folio-close").click();
     if(await page.locator("#panel[open]").count())await page.locator("#dismiss").click();
     if(await page.locator("#scene-sheet[open]").count())await page.locator('[data-page="observe"]').click();
+    if(await page.locator("#folio-menu[open]").count())await page.locator("#folio-close").click();
   } else if (await page.locator("#player").getAttribute("data-page") !== name) {
     await openMenu(page);
     await page.locator('nav button[data-page="' + name + '"]').click();
@@ -265,21 +264,41 @@ async function checkNavigation(page) {
   await page.setViewportSize({ width: 1440, height: 900 });
 }
 
-function motionSample(page, name) {
-  return page.evaluate(target => {
-    document.querySelector('nav button[data-page="' + target + '"]').click();
-    const section = document.querySelector("#page-" + target);
-    const transitions = section.getAnimations().map(a => ({
-      start: a.effect.getKeyframes()[0].transform,
-      end: a.effect.getKeyframes().at(-1).transform,
-      duration: a.effect.getTiming().duration,
-    }));
-    return { transitions, active: [...document.querySelectorAll("#page-host > :not([inert])")].map(el => el.id) };
-  }, name);
+// Read the real CSS paths inside a single frame. An immediate close or a
+// slide left over from the previously opened article must fail this check.
+async function sampleFold(page, trigger, surface) {
+  return page.evaluate(({trigger,surface})=>{
+    const button=document.querySelector(trigger), layer=document.querySelector(surface);
+    if(!button.getClientRects().length||button.disabled)throw Error("Unavailable: "+trigger);
+    button.focus({preventScroll:true});button.click();
+    const trip=layer.getAnimations().find(a=>a.transitionProperty==="translate");
+    if(!trip)throw Error("Missing return or entry motion: "+trigger);
+    const {delay,duration}=trip.effect.getTiming();
+    trip.pause();
+    const path=[.15,.5,.85].map(t=>{
+      trip.currentTime=delay+duration*t;
+      const rect=layer.getBoundingClientRect();
+      return [rect.x,rect.y,rect.width,rect.height];
+    });
+    const pages=[...document.querySelectorAll("#page-host > :not([hidden])")].map(node=>node.id);
+    const railWidth=document.querySelector(".folio-edge").getBoundingClientRect().width;
+    for(const a of layer.getAnimations())a.finish();
+    return {path,pages,railWidth};
+  },{trigger,surface});
+}
+
+function samePath(enter,leave,axis) {
+  const other=1-axis;
+  assert.ok(enter.path[0][axis]>enter.path[1][axis]&&enter.path[1][axis]>enter.path[2][axis]);
+  for(const [i,rect] of enter.path.entries()){
+    assert.equal(rect[other],enter.path[0][other],"no second axis");
+    const back=leave.path[2-i];
+    assert.ok(rect.every((x,j)=>Math.abs(x-back[j])<1),"the same paper retraces its path without reflow");
+  }
 }
 
 async function settled(page) {
-  await page.evaluate(() => Promise.all(document.querySelector("#page-host").getAnimations({ subtree: true })
+  await page.evaluate(() => Promise.all(document.getAnimations().filter(a=>a.effect.getTiming().iterations===1)
     .map(animation => animation.finished.catch(() => {}))));
 }
 
@@ -289,8 +308,51 @@ async function checkMotion(page) {
   await go(page,"town");
   assert.deepEqual(await scene.boundingBox(),before,"Modal did not move or shrink the world");
   assert.equal(await page.locator("#scene-sheet").evaluate(e=>e.getAnimations().length),0);
+  await go(page,"observe");
+  // Motion now follows presented frames; let the fixture's frame clock run.
+  await page.clock.resume();
   await page.emulateMedia({reducedMotion:"no-preference"});
   await page.locator("html[data-motion=full]").waitFor();
+  const rail=await sampleFold(page,"#folio-toggle","#folio-menu");
+  for(const name of ["scrapbook","diary","town","settings","archive","power"]){
+    const surface=name==="power"?"#panel":"#scene-sheet";
+    const enter=await sampleFold(page,'[data-leaf="'+name+'"]',surface);
+    if(name!=="power")assert.deepEqual(enter.pages,["page-"+name],"no flash of the last page");
+    const leave=await sampleFold(page,surface+" .back-menu",surface);
+    samePath(enter,leave,0);
+    assert.equal(await page.evaluate(()=>document.activeElement.dataset.leaf),name);
+    assert.equal(await page.locator("#folio-menu").evaluate(el=>el.getAnimations().some(a=>a.transitionProperty==="translate")),false,"back reveals the stationary menu");
+  }
+  const exit=await sampleFold(page,"#folio-close","#folio-menu");
+  samePath(rail,exit,0);
+  assert.equal(exit.railWidth,rail.railWidth,"the menu must not collapse while leaving");
+  const chat=await sampleFold(page,"#scene-talk-toggle","#scene-composer");
+  const log=await sampleFold(page,"#conversation-history","#conversation-log");
+  samePath(log,await sampleFold(page,"#conversation-close","#conversation-log"),1);
+  samePath(chat,await sampleFold(page,"#fold-chat","#scene-composer"),1);
+  // Reverse in the middle, then catch the retreating page. Neither turn
+  // should jump to an endpoint, reopen the previous article or queue a close.
+  await openMenu(page);
+  await settled(page);
+  const turn=await page.evaluate(()=>{
+    const sheet=document.querySelector("#scene-sheet");
+    const diary=document.querySelector('[data-leaf="diary"]');
+    function midway(){
+      const travel=sheet.getAnimations().find(a=>a.transitionProperty==="translate");
+      travel.currentTime=travel.effect.getTiming().duration*.5;
+      return sheet.getBoundingClientRect().x;
+    }
+    diary.click();
+    const beforeBack=midway();
+    sheet.querySelector(".back-menu").click();
+    const afterBack=sheet.getBoundingClientRect().x,retreat=midway();
+    diary.click();
+    return {beforeBack,afterBack,retreat,reopen:sheet.getBoundingClientRect().x};
+  });
+  assert.ok(turn.beforeBack>0&&turn.retreat>turn.beforeBack);
+  assert.ok(Math.abs(turn.beforeBack-turn.afterBack)<1&&Math.abs(turn.retreat-turn.reopen)<1);
+  await settled(page);
+  assert.ok(await page.locator("#scene-sheet[open] #page-diary").isVisible());
   await go(page,"settings");await go(page,"observe");await go(page,"diary");
   await settled(page);
   assert.equal(await page.locator("#page-diary").isVisible(),true);
@@ -326,7 +388,9 @@ async function checkPreferences(page) {
   await page.locator("#settings-note").filter({ hasText: "PNG" }).waitFor();
   const prefs = await page.evaluate(key => JSON.parse(localStorage.getItem(key)), APPEARANCE_KEY);
   assert.deepEqual(prefs, { version: 1, theme: "dark", textSize: "large", motion: "reduced", wallpaper: source });
-  assert.deepEqual((await motionSample(page, "observe")).transitions, []);
+  await go(page,"observe");
+  assert.equal(await page.locator("#page-observe,#scene-sheet,#folio-menu").evaluateAll(
+    layers=>layers.flatMap(el=>el.getAnimations()).length),0,"reduced motion closes both layers immediately");
   await settled(page);
   await page.locator("html[data-theme=dark][data-text-size=large]").waitFor();
   await page.locator("#page-observe:not([hidden]):not([inert]) #prose p").first().waitFor();

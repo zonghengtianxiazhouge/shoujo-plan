@@ -12,7 +12,7 @@ const context=await browser.newContext({viewport:{width:1440,height:900},acceptD
 const page=await context.newPage(),errors=[],requests=[],evidence={sizes:[],gesture:{},networkRequests:requests};
 page.on("pageerror",error=>errors.push(error.message));
 await context.route(/^https?:/,route=>{requests.push(route.request().url());return route.abort();});
-const settled=()=>page.evaluate(()=>Promise.all(document.querySelector("#page-host").getAnimations({subtree:true}).map(a=>a.finished.catch(()=>{}))));
+const settled=()=>page.evaluate(()=>Promise.all(document.getAnimations().filter(a=>a.effect.getTiming().iterations===1).map(a=>a.finished.catch(()=>{}))));
 const pause=ms=>page.waitForTimeout(ms);
 
 async function aligned(selector,itemSelector) {

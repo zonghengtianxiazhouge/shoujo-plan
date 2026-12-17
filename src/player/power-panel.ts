@@ -26,7 +26,7 @@ const entry = (key:string,title:string,glyph:Icon,content:string) => `
     <div class="power-controls" id="${key}-controls" hidden>${content}</div>
   </section>`;
 
-export function createPowerPanel(world:PlayerRuntime,redraw:()=>void,showGifts?:()=>void) {
+export function createPowerPanel(world:PlayerRuntime,redraw:()=>void,showGifts?:()=>void,returnToScene?:()=>void) {
   const node=element("dialog","power-dialog");node.id="panel";node.setAttribute("aria-labelledby","power-title");
   const powers=[["weather","天象","sun"],["gift","赐予","gift"],["passage","通行","door"],["oracle","神谕","speech"]] as const;
   node.innerHTML=`${edgeBar(true)}
@@ -119,9 +119,11 @@ export function createPowerPanel(world:PlayerRuntime,redraw:()=>void,showGifts?:
     if(!item||!Number.isSafeInteger(quantity)||quantity<1||quantity>item.max){refresh();return;}
     void run(g=>g.performPower({kind:"gift",key,quantity}));
   }
-  el("dismiss").onclick=()=>node.close();
+  const dismiss=()=>{node.close();returnToScene?.();};
+  el("dismiss").onclick=dismiss;
+  node.oncancel=e=>{e.preventDefault();dismiss();};
   node.addEventListener("click",e=>{if(e.target!==node)return;const r=node.getBoundingClientRect();
-    if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)node.close();});
+    if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dismiss();});
   btn("call-rain").onclick=()=>weather("rain");
   btn("call-clear").onclick=()=>weather("clear");
   btn("release-rain").onclick=()=>weather("release");

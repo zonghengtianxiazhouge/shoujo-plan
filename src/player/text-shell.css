@@ -396,8 +396,6 @@ html[data-text-shell] #panel.power-dialog {
   background: var(--ui-surface); box-shadow: var(--ui-frame-shadow), 0 28px 78px #321e2b42;
 }
 .power-dialog::backdrop { background: #2e1b2c66; backdrop-filter: blur(5px); }
-.power-dialog[open] { animation: power-arrive 180ms var(--ui-ease); }
-@keyframes power-arrive { from { transform: translateY(10px); opacity: 0; } }
 .power-heading { display: flex; justify-content: space-between; align-items: flex-start; gap: 15px; margin-bottom: 23px; }
 .power-heading h2 { margin: 0 0 4px; font: 600 29px/1.45 var(--serif); }
 .power-heading p,.power-body p { margin: 0; font-size: 14px; line-height: 1.85; }

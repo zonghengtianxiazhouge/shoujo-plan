@@ -2,6 +2,7 @@ import { gameAssetURL } from "../adapters/game-assets.ts";
 import { albumLines, prints, type AlbumLine } from "./album-script.ts";
 import { albumMedia } from "../presentation/album-media.ts";
 import { icon } from "./icons.ts";
+import { paceEntrance } from "./navigation-gesture.ts";
 import { dayLabel, element } from "./reading-elements.ts";
 import type { Clipping, Illustration } from "./scrapbook.ts";
 
@@ -69,12 +70,28 @@ export function createAlbum(root:HTMLElement,hold:()=>()=>void,refresh:()=>void)
   dialog.append(stage,bar,caption);
   root.append(dialog);
   let page=0,lines:AlbumLine[]=[];
+  // The print stays on the page under the enlargement. Measure it again
+  // on return in case the player resized the window while looking at it.
+  function anchor(){
+    const source=last?.querySelector(".album-print")??last;
+    const rect=source?.getBoundingClientRect();
+    if(!rect?.width||!rect.height){dialog.style.removeProperty("--album-origin");return;}
+    const x=rect.left+(rect.width-innerWidth)/2,y=rect.top+(rect.height-innerHeight)/2;
+    const scale=Math.min(rect.width/innerWidth,rect.height/innerHeight);
+    dialog.style.setProperty("--album-origin",`translate(${x}px,${y}px) scale(${scale})`);
+  }
   function close(){
     if(!release)return;
     const done=release;release=undefined;
     try{
-      if(dialog.open)dialog.close();
-      stage.replaceChildren();line.textContent="";talk.onclick=null;
+      if(dialog.open){anchor();dialog.close();}
+      talk.onclick=null;
+      const print=stage.firstChild;
+      const clearPrint=()=>{
+        if(!dialog.open&&stage.firstChild===print){stage.replaceChildren();line.textContent="";}
+      };
+      const retreat=dialog.getAnimations().find(a=>a instanceof CSSTransition&&a.transitionProperty==="opacity");
+      if(retreat)void retreat.finished.then(clearPrint,clearPrint);else clearPrint();
     }finally{
       done();
       if(!document.hidden&&last?.isConnected)last.focus({preventScroll:true});
@@ -120,7 +137,7 @@ export function createAlbum(root:HTMLElement,hold:()=>()=>void,refresh:()=>void)
   let timer:number|undefined;
   function fail(message:string){
     if(timer!==undefined)clearTimeout(timer);
-    (root.querySelector("dialog[open]")??root).append(notice);
+    (root.querySelector("dialog[open]:not(#folio-menu)")??root).append(notice);
     notice.hidden=false;notice.textContent=message;
     timer=window.setTimeout(()=>{notice.hidden=true;},4000);
   }
@@ -139,7 +156,7 @@ export function createAlbum(root:HTMLElement,hold:()=>()=>void,refresh:()=>void)
       }
       for(const img of art.querySelectorAll("img")){
         img.onerror=()=>{
-          if(!stage.contains(art))return;
+          if(!release||!stage.contains(art))return;
           close();fail("这张画没能打开，手账上的字还在。");
         };
       }
@@ -150,7 +167,8 @@ export function createAlbum(root:HTMLElement,hold:()=>()=>void,refresh:()=>void)
       talk.insertAdjacentHTML("afterbegin",icon("speech"));
       talk.onclick=ask?()=>{close();ask();}:null;
       lines=albumLines(item.art,item);
-      page=0;show();dialog.showModal();step.focus({preventScroll:true});refresh();
+      page=0;show();anchor();dialog.showModal();paceEntrance(dialog);
+      step.focus({preventScroll:true});refresh();
     }catch{close();fail("没能打开这一幕，稍后可以从手账再看。");}
   }
   return {play,active:()=>!!release,close,destroy(){close();clearTimeout(timer);notice.remove();dialog.remove();}};

@@ -23,6 +23,7 @@
 #player #sky-tab{display:none}
 #player #folio-menu{
   --rail:clamp(420px,41vw,840px);inset:0 0 0 auto;position:fixed;padding:0;margin:0;
+  flex-direction:column;
   width:min(100vw,var(--rail));max-width:none;height:100dvh;max-height:none;overflow:visible;
   background:none;box-shadow:none;border:0;color:var(--edge-paper);font:600 17px var(--edge-type)
 }
@@ -53,11 +54,11 @@
 }
 #player #folio-menu [data-leaf] .icon{width:1.12em;height:1.12em;stroke-width:1.55}
 #player #folio-menu .unread-dot{width:.4em;height:.4em;margin:0 0 .6em -.5em;background:var(--edge-coral)}
-#player #folio-menu :focus .unread-dot{background:#8e2535}
-#player #folio-menu [data-leaf]:focus {
+#player #folio-menu [data-ribbon] .unread-dot{background:#8e2535}
+#player #folio-menu [data-leaf][data-ribbon] {
   color:var(--edge-ink);font-size:clamp(26px,min(3.12vw,5.5dvh),60px);font-weight:900;letter-spacing:.03em;padding-left:12%;outline:none;
 }
-#player #folio-menu [data-leaf]:focus::before{
+#player #folio-menu [data-leaf][data-ribbon]::before{
   content:"";position:absolute;z-index:-1;inset:-2px 0 -2px -2%;
   --half:clamp(23.5px,calc(4.3dvh + 2px),57px);
   --fold-colors:#fff0d8 0 calc(var(--half)*.94),#342638 calc(var(--half)*.97) calc(var(--half)*1.04),transparent calc(var(--half)*1.07);
@@ -65,7 +66,7 @@
     linear-gradient(135deg,var(--fold-colors)) bottom/100% 50.1% no-repeat,var(--edge-ribbon);
   clip-path:polygon(0 0,100% 0,100% 100%,0 100%,var(--half) 50%);
 }
-#player #folio-menu [data-leaf]:focus::after {
+#player #folio-menu [data-leaf][data-ribbon]::after {
   content:"✦　→";margin-left:auto;padding-right:9%;color:var(--edge-ink);font:700 .70em var(--edge-type)
 }
 #player .folio-plane {position:absolute;z-index:-1;bottom:7%;right:6%;width:68%;color:#ffae975e;pointer-events:none}
@@ -85,12 +86,46 @@
   #player .folio-edge footer{display:none}
   #player .folio-edge nav{gap:1.3dvh}
 }
+/* Native dialogs keep their last painted surface only for the return trip.
+   Opening, closing and interrupting use the same pair of endpoints. */
 @media (prefers-reduced-motion:no-preference) {
-  @keyframes unfold {from {transform:translateX(48px);opacity:0}}
-  @keyframes rise {from {transform:translateY(10px);opacity:0}}
-  [data-motion=full] #player #folio-menu[open]{animation:unfold .22s cubic-bezier(.2,.8,.2,1)}
-  [data-motion=full] #player :is(#scene-sheet,#panel,#conversation-log)[open]{animation:rise .2s ease-out}
+  [data-motion=full] #player{
+    --fold-in:cubic-bezier(.32,.08,.36,1);
+    --fold-out:cubic-bezier(.64,0,.68,.92);
+    --rail-time:220ms;
+  }
+  [data-motion=full] #player :is(#folio-menu,#scene-sheet,#panel,#conversation-log,#watch-menu,.scrap-marks,#custom-speed,#scene-composer) {
+    --trip:160ms;
+    --away:0 14px;
+    --fade:0;
+    --curve:var(--fold-out);
+    translate:var(--away);opacity:var(--fade);
+    transition:translate var(--trip) var(--curve),opacity var(--trip) var(--curve),
+      display var(--trip) allow-discrete,overlay var(--trip) allow-discrete;
+  }
+  [data-motion=full] #player #folio-menu {--trip:var(--rail-time);--away:103% 0;--fade:1}
+  [data-motion=full] #player :is(#scene-sheet,#panel){--trip:245ms;--away:100% 0;--fade:1}
+  [data-motion=full] #player #scene-composer{--trip:120ms;--away:0 10px}
+  [data-motion=full] #player :is(#folio-menu,#scene-sheet,#panel,#conversation-log,#watch-menu,.scrap-marks,#custom-speed,#scene-composer):is([open],:popover-open,footer:not([hidden])) {
+    --curve:var(--fold-in);
+    translate:none;opacity:1;
+    @starting-style {translate:var(--away);opacity:var(--fade)}
+  }
+  [data-motion=full] #player :is(#folio-menu,#conversation-log,.scrap-marks,#custom-speed)::backdrop {
+    opacity:0;transition:opacity var(--trip) var(--fold-out),
+      display var(--trip) allow-discrete,overlay var(--trip) allow-discrete
+  }
+  [data-motion=full] #player :is(#folio-menu,#conversation-log,.scrap-marks,#custom-speed):is([open],:popover-open)::backdrop {
+    opacity:1;transition-timing-function:var(--fold-in);
+    @starting-style {opacity:0}
+  }
+  /* Let the slanted top of the rail cover the glass before moving the
+     scene. On return the camera is home before the upper corner clears. */
+  [data-motion=full] #player #life-canvas{transition:translate calc(var(--rail-time) - 60ms) var(--fold-out)}
+  [data-motion=full] #player:has(#folio-menu[open]) #life-canvas{transition-timing-function:var(--fold-in);transition-delay:60ms}
 }
+#player :is(dialog:not([open]),[popover]:not(:popover-open),#scene-composer[hidden]),
+#player :is(dialog:not([open]),[popover]:not(:popover-open))::backdrop {pointer-events:none;interactivity:inert}
 @media not (forced-colors: active) {
   #player.scene-first {--hud-light:#ffb5a7;--hud-ink:#fffaf1;--hud-sub:#fff0e5;--hud-line:#ffd2bd66}
   #player.scene-first:has(#page-observe[data-3d]) #scene-facts{
@@ -161,12 +196,9 @@
 
 /* Clear the spine without changing the actual camera or the hit plane. */
 @media(min-width:800px){
-  #player:has(#folio-menu[open]) #life-canvas {translate:-15vw 0}
+  #player:has(#folio-menu[open]) #life-canvas {translate:max(-15vw,-600px) 0}
 }
-#player:has(#folio-menu[open]) :is(#scene-nav-home,#scene-bottom-right,#scene-composer,#watch-target,#scene-bottom-left,#scene-render-mode,.scene-tools,#reply-preview,.town-notices){visibility:hidden}
-@media (prefers-reduced-motion:no-preference) {
-  [data-motion=full] #player #life-canvas {transition:translate .22s cubic-bezier(.2,.8,.2,1)}
-}
+#player:has(#folio-menu[open]) :is(#scene-nav-home,#scene-bottom-right,#scene-composer,#watch-target,#scene-bottom-left,#scene-render-mode,.scene-tools,#reply-preview,.town-notices){opacity:0;pointer-events:none}
 #player #scene-nav-home #folio-toggle .icon,#player #scene-bottom-right #scene-talk-toggle .icon{filter:none}
 #player #fold-chat{width:35px;min-height:40px;flex:none;padding:0}
 #player #dialogue[data-writing] #fold-chat{display:none}
@@ -274,6 +306,7 @@
 #player.scene-first:not(:has(#page-observe[data-3d])) #scene-transport #clock-pause {background:none;color:var(--edge-paper)}
 #player.scene-first:not(:has(#page-observe[data-3d])) #scene-transport #clock-pause[aria-pressed=true]{color:var(--edge-coral)}
 #player :is(#watch-menu,#conversation-log,#custom-speed){
+  flex-direction:column;
   --ui-button:var(--edge-coral);--ui-on-button:var(--edge-ink);--ui-line:var(--rule);--ui-ink:var(--pen);
   --ui-muted:var(--pencil);--ui-surface:var(--page);--ui-workspace:color-mix(in srgb,var(--pen) 5%,var(--page));
   --ui-message:color-mix(in srgb,var(--edge-coral) 22%,var(--page));--ui-strong:var(--accent);
@@ -312,7 +345,10 @@
   #player:has([data-3d]){--aux:clamp(59px,4.9vw,91px)}
   #player #life-scene .scene-tools{bottom:calc(var(--edge-b) + var(--aux) - 2px)}
   #player #scene-render-mode .life-modes button{font:580 clamp(14px,1.02vw,18px) var(--type)}
-  #player:has([data-3d]) #scene-bottom-left{left:auto;right:calc(var(--edge-r) + clamp(337px,27.4vw,520px));bottom:calc(var(--edge-b) + 3px)}
+  #player:has([data-3d]) #scene-bottom-left{
+    left:29vw;bottom:calc(var(--edge-b) + 3px);
+    translate:calc(71vw - var(--edge-r) - clamp(337px,27.4vw,520px) - 100%) 0
+  }
   #player:has([data-3d]) #scene-bottom-right{gap:clamp(24px,3.3vw,76px)}
   #player:has([data-3d]) #scene-bottom-right #scene-hud-toggle {min-width:max-content}
   #player:has([data-3d]) #scene-bottom-right #scene-hud-toggle span{flex:none}
@@ -322,7 +358,7 @@
   #player:has([data-3d]) #scene-bottom-left #clock-pause,#player:has([data-3d]):not([data-hud-hidden]) #scene-hud-toggle{align-self:center;display:flex;align-items:center;width:auto;padding-inline:6px;gap:.47em;font:650 clamp(15px,1.12vw,24px) var(--edge-type);white-space:nowrap;text-shadow:0 1px 5px #1a1025}
   #player:has([data-3d]) #scene-bottom-left #clock-pause span,#player:has([data-3d]):not([data-hud-hidden]) #scene-hud-toggle span{display:inline;position:static;width:auto;height:auto;clip-path:none}
   #player:has([data-3d]) #scene-bottom-left #clock-pause kbd,#player:has([data-3d]):not([data-hud-hidden]) #scene-hud-toggle kbd{display:inline-block;border:1px solid;border-radius:4px;padding:1px 6px;font:600 .92em/1.45 var(--edge-type)}
-  #player[data-chat-open]:has([data-3d]) #scene-bottom-left{right:auto;left:29vw}
+  #player[data-chat-open]:has([data-3d]) #scene-bottom-left{translate:none}
   #player[data-chat-open]:has([data-3d]) #scene-bottom-right #scene-hud-toggle{display:none}
   #player:has([data-3d]) #scene-transport{gap:3px}
   #player:has([data-3d]) #speed{width:70px;font:650 17px var(--edge-num)}
@@ -331,6 +367,25 @@
   #player:has([data-3d]) :is(#watch-target,#scene-render-mode,.scene-tools):is(:hover,:focus-within),#player:has(#watch-menu:popover-open) #watch-target{opacity:1}
   #player #page-observe[data-3d] #reply-preview:not(:hover,:focus-within):not([data-silent]) > button{opacity:0}
 }
+@media(prefers-reduced-motion:no-preference) {
+  [data-motion=full] #player :is(#scene-nav-home,#scene-bottom-left,#scene-bottom-right,#watch-target,#scene-render-mode,.scene-tools,.town-notices){
+    transition:opacity 95ms 125ms,translate 195ms var(--fold-out)
+  }
+  [data-motion=full] #player:has(#folio-menu[open]) :is(#scene-nav-home,#scene-bottom-left,#scene-bottom-right,#watch-target,#scene-render-mode,.scene-tools,.town-notices){
+    transition-delay:0s
+  }
+}
+@media(min-width:961px) and (prefers-reduced-motion:no-preference) {
+  /* The clock and the composer use the same floor space. Give the clock
+     a head start on open and return the buttons only after the draft folds. */
+  [data-motion=full] #player[data-chat-open]:has([data-3d]) #scene-bottom-left {transition-timing-function:ease,var(--fold-in)}
+  [data-motion=full] #player:has([data-3d]) #scene-composer:not([hidden]) {transition-delay:75ms}
+  [data-motion=full] #player:has([data-3d]) #scene-bottom-right :is(#scene-hud-toggle,#scene-talk-toggle){
+    transition:opacity 75ms 120ms;
+    @starting-style {opacity:0}
+  }
+  [data-motion=full] #player:has([data-3d]) .life-scene::after{transition:height 195ms ease-in-out}
+}
 @media(max-width:960px){
   #player #scene-render-mode:not(:empty){top:calc(var(--edge-y) + 55px);right:var(--edge-r);left:auto;bottom:auto}
   #player #scene-render-mode .life-modes{display:flex}
@@ -338,6 +393,6 @@
 @media(max-width:580px){
   #player #folio-menu{--rail:96vw}
   #player #folio-menu [data-leaf]{font-size:21px}
-  #player #folio-menu [data-leaf]:focus{font-size:25px;padding-left:max(15%,50px)}
-  #player #folio-menu [data-leaf]:focus::after{padding-right:5%;font-size:.62em}
+  #player #folio-menu [data-leaf][data-ribbon]{font-size:25px;padding-left:max(15%,50px)}
+  #player #folio-menu [data-leaf][data-ribbon]::after{padding-right:5%;font-size:.62em}
 }

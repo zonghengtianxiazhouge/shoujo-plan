@@ -94,6 +94,35 @@ await browserRun(async page=>{
   assert.equal(await date.getAttribute("data-date"),"2026-12-21");
   assert.match(await date.innerText(),/12\s*\/\s*21/);
   assert.match(await current.innerText(),/先看自己那一栏/);
+  // Opening and closing must cover the same part of the original print.
+  // Closing releases focus immediately, not the image that is still moving.
+  await page.emulateMedia({reducedMotion:"no-preference"});
+  const trip=await page.evaluate(()=>{
+    const source=document.querySelector("button.scrap-photo"),album=document.querySelector(".album-stage");
+    const bounds=node=>{
+      const {x,y,width,height}=node.getBoundingClientRect();
+      return [x+width/2,y+height/2,width,height].map(Math.round);
+    };
+    function sample(){
+      const slide=album.getAnimations().find(a=>a.transitionProperty==="transform");
+      if(!slide)throw Error("Missing photograph motion");
+      const path=[0,.5].map(t=>{
+        slide.currentTime=t*slide.effect.getTiming().duration;
+        return bounds(album);
+      });
+      for(const a of album.getAnimations())a.finish();
+      return path;
+    }
+    const origin=bounds(source.querySelector(".album-print"));
+    source.focus({preventScroll:true});source.click();
+    const [start,inside]=sample();
+    album.querySelector("header button:last-child").click();
+    const retained=!!album.querySelector("img"),[,outside]=sample();
+    return {origin,start,inside,outside,retained,back:document.activeElement===source};
+  });
+  assert.deepEqual(trip.start.slice(0,2),trip.origin.slice(0,2));
+  assert.ok(trip.start[2]<trip.inside[2]&&trip.retained&&trip.back);
+  assert.deepEqual(trip.inside,trip.outside);
   await q("button.scrap-photo").click();await see("20-pause");
   await page.keyboard.press("ArrowRight");await see("20-relieved");
   const spoken=await stage.locator(".album-caption p").textContent();

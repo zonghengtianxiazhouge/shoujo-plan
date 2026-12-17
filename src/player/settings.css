@@ -18,8 +18,6 @@
 .settings-menu .liquid-indicator::before {display:none}
 .settings-content { width: 100%; min-width: 0; color: var(--ui-ink); }
 .settings-content [hidden] { display: none !important; }
-.settings-content [role="tabpanel"]:not([hidden]) { animation: settings-panel-enter 175ms var(--ui-ease); }
-@keyframes settings-panel-enter { from { transform: translateX(8px); } }
 .settings-group { margin: 0 0 22px; padding: 7px clamp(6px,1.6vw,25px); border:0; background:none; box-shadow:none; border-radius:0; }
 .settings-group h3 { margin: 0 0 12px; padding-bottom: 9px; border-bottom: 1px dashed var(--ui-line); color:var(--ui-strong); font:600 1.34em/1.45 KaiTi,STKaiti,var(--serif); letter-spacing:.055em; }
 .settings-content p { margin: 6px 0 13px; line-height: 1.75; overflow-wrap: anywhere; }

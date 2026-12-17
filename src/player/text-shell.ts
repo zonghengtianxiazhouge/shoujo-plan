@@ -3,6 +3,7 @@ import type { PlayerRuntime } from "./runtime.ts";
 import type { Observation } from "../observation/types.ts";
 import { icon } from "./icons.ts";
 import { createPageHost } from "./page-host.ts";
+import { paceEntrance } from "./navigation-gesture.ts";
 import { leafGlyph, presetRates, sceneFrame, sceneRoutes, type SceneRoute as Route } from "./scene-frame.ts";
 import { paperDetail } from "./episode-paper.ts";
 import { createAlbum,playLabel } from "./album.ts";
@@ -35,6 +36,7 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
   root.innerHTML=sceneFrame;
   const el=<T extends HTMLElement=HTMLElement>(id:string)=>root.querySelector<T>("#"+id)!;
   const sheet=el<HTMLDialogElement>("scene-sheet"),composer=el("scene-composer");
+  const menu=el<HTMLDialogElement>("folio-menu"),toggle=el("folio-toggle");
   const foot=el("leaf-foot"),slot=foot.querySelector(".foot-start")!;
   const footClock=foot.querySelector<HTMLElement>(".foot-end")!;
   const talkToggle=el<HTMLButtonElement>("scene-talk-toggle"), hudToggle=el<HTMLButtonElement>("scene-hud-toggle");
@@ -58,7 +60,7 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
   const power=createPowerPanel(world,refresh,()=>{
     navigate("scrapbook",true);
     if(active==="scrapbook")scrapbook.showGifts();
-  });root.append(power.node);
+  },()=>{menu.close();toggle.focus({preventScroll:true});refresh();});root.append(power.node);
   const pageMap=new Map([...reading.pages,{id:"scrapbook",node:scrapbook.node},{id:"settings",node:settings.node}].map(p=>[p.id,p.node]));
   const scene=pageMap.get("observe")!;
   el("scene-stage").append(scene);
@@ -152,7 +154,8 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
     });
   };
   const discovery=createDiscoveryView(root,world,fresh,refresh);
-  const host=createPageHost(el("page-host"),sheets,"town",{axis:"y"});
+  // The paper moves, not the last article read inside it.
+  const host=createPageHost(el("page-host"),sheets,"town",{axis:"none"});
   function showComposer(open:boolean,focus=false) {
     if(open&&world.watch)moveTo("lead");
     chatOpen=open && active==="observe" && !hudHidden;
@@ -173,14 +176,16 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
     hudToggle.focus({preventScroll:true});
   }
   talkToggle.onclick=()=>showComposer(!chatOpen,true);hudToggle.onclick=()=>showHud(!hudHidden);
-  function navigate(route:Route,focus=false) {
+  function navigate(destination:Route|"menu",focus=false) {
+    const route=destination==="menu"?"observe":destination;
     if(!discovery.allows(route))return;
     const wasSheet=active!=="observe";
-    if(route!=="observe"&&!wasSheet)sheetFocus=document.activeElement instanceof HTMLElement?document.activeElement:null;
+    if(route!=="observe"&&!wasSheet)sheetFocus=menu.open?toggle:document.activeElement instanceof HTMLElement?document.activeElement:null;
     if(route!=="observe"){watching.close();world.dropObservationWitness();showComposer(false);experience?.dismiss();}
     active=route;root.dataset.page=route;
     if(route==="observe"){
       if(sheet.open)sheet.close();
+      if(destination!=="menu"&&menu.open)menu.close();
       scene.inert=false;
     }else{
       lastLeaf=route;
@@ -195,7 +200,7 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
       }
       if(route==="town")slot.innerHTML="<kbd>− ＋</kbd> 缩放　 <kbd>按住</kbd> 拖动地图";
       host.show(route);
-      if(!sheet.open)sheet.showModal();
+      if(!sheet.open){sheet.showModal();paceEntrance(sheet);}
       scene.inert=true;
     }
     for(const b of root.querySelectorAll<HTMLButtonElement>("button[data-page]")){
@@ -263,14 +268,16 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
   };
   const waiting=el("model-waiting"),cancelModel=el<HTMLButtonElement>("cancel-model-wait");
   cancelModel.onclick=()=>{world.cancelModelGeneration();refresh();};
-  const openPower=()=>{if(discovery.allowsPower())power.open();};
-  const menu=el<HTMLDialogElement>("folio-menu"),toggle=el("folio-toggle");
+  const openPower=()=>{if(discovery.allowsPower()){power.open();paceEntrance(power.node);}};
   const leaves=[...menu.querySelectorAll<HTMLButtonElement>("[data-leaf]")];
   let lastLeaf="scrapbook";
+  // A modal leaf covers the original rail. Back uncovers the very same
+  // selection and camera position; only "return to scene" folds both away.
   function openMenu(){
     if(power.node.open)power.node.close();
-    if(sheet.open)navigate("observe");
-    watching.close();menu.showModal();
+    if(sheet.open)navigate("menu");
+    watching.close();
+    if(!menu.open){menu.showModal();paceEntrance(menu,scene.querySelector("#life-canvas"));}
     const available=leaves.filter(b=>!b.hidden&&!b.disabled);
     (available.find(b=>b.dataset.leaf===lastLeaf)??available[0])?.focus({preventScroll:true});
     refresh();
@@ -281,8 +288,8 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
   for(const panel of [sheet,power.node]){
     panel.addEventListener("keydown",e=>{
       if(e.defaultPrevented||e.isComposing||e.altKey||e.metaKey||e.ctrlKey||typing(e)||root.querySelector(":popover-open"))return;
-      if(e.key.toLowerCase()==="b"){e.preventDefault();openMenu();return;}
-      if(panel!==sheet||root.querySelector("dialog[open]:not(#scene-sheet)"))return;
+      if(e.key.toLowerCase()==="b"){e.preventDefault();if(!e.repeat)openMenu();return;}
+      if(panel!==sheet||root.querySelector("dialog[open]:not(#scene-sheet,#folio-menu)"))return;
       const flip=slot.querySelectorAll<HTMLButtonElement>("button");
       if(flip.length&&["ArrowLeft","ArrowRight","End"].includes(e.key)){
         const action=e.key==="End"?slot.querySelector<HTMLButtonElement>("#archive-latest"):flip[e.key==="ArrowLeft"?0:1];
@@ -300,7 +307,7 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
   menu.onclick=e=>{if(e.target===menu)menu.close();};
   menu.onkeydown=e=>{
     if(e.isComposing||e.altKey||e.metaKey||e.ctrlKey)return;
-    if(e.key.toLowerCase()==="b"){e.preventDefault();menu.close();return;}
+    if(e.key.toLowerCase()==="b"){e.preventDefault();if(!e.repeat)menu.close();return;}
     if(e.key!=="ArrowDown"&&e.key!=="ArrowUp")return;
     e.preventDefault();
     const buttons=leaves.filter(b=>!b.hidden&&!b.disabled);
@@ -309,11 +316,15 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
     buttons[next]?.focus();
   };
   // Keep the ribbon on the item that Enter will open, even with a parked pointer.
+  menu.addEventListener("focusin",e=>{
+    if(e.target instanceof HTMLElement&&e.target.dataset.leaf)
+      for(const b of leaves)b.toggleAttribute("data-ribbon",e.target===b);
+  });
   for(const b of leaves)b.onpointermove=e=>{
     if(e.pointerType==="mouse"&&document.activeElement!==b&&!b.disabled)b.focus({preventScroll:true});
   };
   for(const b of leaves)b.onclick=()=>{
-    lastLeaf=b.dataset.leaf!;menu.close();toggle.focus({preventScroll:true});
+    lastLeaf=b.dataset.leaf!;
     if(lastLeaf==="power")openPower();else navigate(lastLeaf as Route,true);
   };
   el("fold-chat").onclick=()=>showComposer(false,true);
