@@ -78,7 +78,13 @@ export async function verifyTownDiscovery(browser) {
     await page.mouse.move(rect.x+rect.width*.90,rect.y+rect.height*.80);await page.mouse.down();
     await page.mouse.move(rect.x+rect.width*.25,rect.y+rect.height*.80,{steps:9});await page.mouse.up();
     assert.equal(await page.locator("#player").getAttribute("data-page"),"observe");
-    await go(page,"settings");await openMenu(page);assert.ok(!await nav(page,"town").isVisible());await openComposer(page);
+    assert.ok(await page.locator("#place-map").isDisabled());
+    await openMenu(page);await page.locator("#folio-saves").click();
+    assert.ok(await page.locator("#settings-saves").isVisible());
+    assert.ok(await page.locator(".folio-bookmarks").isHidden());
+    await page.keyboard.press("e");
+    assert.equal(await page.locator("#player").getAttribute("data-page"),"settings");
+    await openMenu(page);assert.ok(!await nav(page,"town").isVisible());await openComposer(page);
     const words=page.locator("#words"),text="你好，我就在这里。";
     await words.fill(text);
     await words.press("Enter");
@@ -91,6 +97,12 @@ export async function verifyTownDiscovery(browser) {
     assert.equal(await page.locator("#reply-preview strong").textContent(),"你","自己的原话已送达，地图不必等澪回复");
     // This part checks restoration of committed progress, not the live unlock above.
     await waitForCommittedTurn(page,text);
+    await page.locator("#place-map").click();
+    assert.deepEqual(await page.locator("[data-bookmark]:visible").allTextContents(),["地图","设置"]);
+    await page.keyboard.press("e");
+    assert.ok(await page.locator("#settings-saves").isVisible());
+    await page.keyboard.press("q");assert.ok(await page.locator("#page-town").isVisible());
+    await go(page,"observe");
     await page.reload();await openMenu(page);
     await nav(page,"town").waitFor();
     assert.ok(!await nav(page,"archive").isVisible(),"同一在玩的新局刷新不提前开放档案");

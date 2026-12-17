@@ -1,11 +1,12 @@
 import { maxClockRate } from "../core/clock.ts";
 import { icon, type Icon } from "./icons.ts";
 
-export const sceneRoutes = {observe:"观察",town:"小镇地图",diary:"澪的日记",scrapbook:"我的手账",archive:"生活档案",settings:"设置"} as const;
+export const sceneRoutes = {observe:"观察",town:"小镇地图",diary:"澪的日记",scrapbook:"我的手账",archive:"生活档案",power:"神谕与权能",settings:"设置"} as const;
 export type SceneRoute = keyof typeof sceneRoutes;
+export type LeafRoute = Exclude<SceneRoute,"observe">;
 export const presetRates = [1,6,12,24,30,60];
 
-export const leafGlyph={town:"town",diary:"book",scrapbook:"notebook",archive:"folder",power:"stars",settings:"sliders"} as const satisfies Record<Exclude<SceneRoute,"observe">|"power",Icon>;
+export const leafGlyph={town:"town",diary:"book",scrapbook:"notebook",archive:"folder",power:"stars",settings:"sliders"} as const satisfies Record<LeafRoute,Icon>;
 export const wing=`<svg aria-hidden="true" class="folio-wing" viewBox="-40 -18 80 40">
   <path fill="currentColor" d="M-39-16L-10-12 0-4 10-12 39-16 19 4 0 19-19 4ZM-39-8L-21 10-4 20-30 12ZM39-8L21 10 4 20 30 12Z"/>
   <path fill="#252334" d="M-29-12L-8-7 0 12 8-7 29-12 0 16Z"/></svg>`;
@@ -22,7 +23,7 @@ export function edgeBar(power=false){
 export const rule=`<div class="edge-rule" aria-hidden="true">${wing}</div>`;
 export const menuItems=Object.entries(leafGlyph).map(([name,glyph])=>{
   const route=name as keyof typeof leafGlyph;
-  return `<button type="button" data-leaf="${route}" ${route==="power"?'id="power" class="mobile-power"':'data-page="'+route+'"'}>${icon(glyph)}<span>${route==="power"?"神谕与权能":sceneRoutes[route]}</span></button>`;
+  return `<button type="button" data-leaf="${route}" ${route==="power"?'id="power" class="mobile-power"':'data-page="'+route+'"'}>${icon(glyph)}<span>${sceneRoutes[route]}</span></button>`;
 }).join("");
 
 /** One persistent stage; only the HUD and the paper folios sit above it. */
@@ -32,14 +33,16 @@ export const sceneFrame = `<a class="skip-link" href="#page-observe">跳到观�
   <p id="episode-line" hidden><span role="status" id="episode-text"></span><button type="button" id="open-still" data-no-swipe hidden></button><button type="button" id="ask-about-this" aria-controls="scene-composer" data-no-swipe hidden>${icon("speech")}问问她</button></p>
   <header id="scene-facts" class="scene-hud" aria-label="此刻的生活">
     <div class="scene-dateline"><span id="sky-tab" aria-hidden="true"></span><time id="time"></time><span id="date"></span><span id="weather" hidden></span></div>
-    <h2 id="hud-place"></h2><p id="hud-action"></p>
+    <h2 id="hud-place"><button type="button" id="place-map" disabled></button></h2><p id="hud-action"></p>
   </header>
   <div id="scene-nav-home" class="scene-hud">
     <button type="button" id="folio-toggle" title="菜单（Esc）" aria-label="菜单" aria-haspopup="dialog" aria-controls="folio-menu" aria-keyshortcuts="Escape B">${icon("menu")}菜单<kbd>Esc</kbd></button>
   </div>
   <dialog id="folio-menu" aria-labelledby="folio-heading">
     <div class="folio-edge">
-      <header>${wing}<h2 id="folio-heading">菜单</h2><button type="button" id="folio-close" aria-label="关闭菜单">${icon("close")}</button></header>
+      <header>${wing}<h2 id="folio-heading">菜单</h2>
+        <button type="button" id="folio-saves" title="打开存档管理">${icon("save")}存读档</button>
+        <button type="button" id="folio-close" aria-label="关闭菜单">${icon("close")}</button></header>
       <nav id="shell-nav" aria-label="选择页面">${menuItems}</nav>
       <svg class="folio-plane" aria-hidden="true" viewBox="0 0 360 94" fill="none">
         <path d="M0 75Q180 104 157 50C138 15 104 92 265 39" stroke="currentColor" stroke-width="1.7" stroke-dasharray="5 7"/>

@@ -38,7 +38,7 @@ export function createDateArchive(world:PlayerRuntime) {
   index.append(reader,picture,actions,notice,explain);
   paper.append(entries,empty);page.append(fields,paper);
   node.append(index,page);
-  let selectedId="",selectedDate="",choicesKey="",entriesKey="",message="";
+  let selectedId="",selectedDate="",choicesKey="",entriesKey="",pageKey="",message="";
   const book=world.timelines;
   node.hidden=!book;
   function refresh() {
@@ -70,10 +70,12 @@ export function createDateArchive(world:PlayerRuntime) {
     setText(info,lineage+" 本机只保留最近的时间线，下载后可长期保存。");
     const day=Math.floor(Date.parse(chosen+"T00:00:00Z")/DAY_MS);
     const rows=book.day(selectedId,day).filter(e=>!kind.value || e.id===kind.value);
-    const content=JSON.stringify([selectedId,chosen,kind.value,rows]);
+    const pageId=JSON.stringify([selectedId,chosen,kind.value]);
+    const content=JSON.stringify([pageId,rows]);
     if (content!==entriesKey) {
       entriesKey=content;
-      paper.scrollTop=0;
+      const offset=pageKey===pageId?paper.scrollTop:0;
+      pageKey=pageId;
       // Printed matter belongs to the active life only. Imported timelines
       // cannot borrow a picture from a different world on the same date.
       const items=selected.live?world.scrapbook().filter(leaf=>leaf.day===chosen).flatMap(leaf=>leaf.items):[];
@@ -90,6 +92,7 @@ export function createDateArchive(world:PlayerRuntime) {
         const tag=element("span","archive-kind",(place?place+" · ":"")+kindLabel+(e.visibility?" · 全知视角":""));
         text.append(tag,element("p","",String(e.payload)));row.append(clock,text);return row;
       }));
+      paper.scrollTop=offset;
     }
     empty.hidden=rows.length>0;
     setText(empty,kind.value?"这一天没有这一类记录。":"这一天还没有留下记录。");
@@ -121,8 +124,16 @@ export function createDateArchive(world:PlayerRuntime) {
     } catch {message="档案未能打开，请检查文件格式和大小。当前进度未改变。";}
     refresh();
   };
-  function clear(){entries.replaceChildren();entriesKey="";kind.replaceChildren();full=undefined;}
-  return {node,pager:dateButtons,refresh,clear,reset(){selectedId="";selectedDate="";message="";clear();}};
+  // A scrapbook date belongs to the current life even if an imported timeline
+  // is open. Ordinary bookmark switches do not change the reader's selection.
+  function selectLiveDay(day:string){
+    const live=book?.choices().find(choice=>choice.live);
+    if(!live||day<isoDate(live.from)||day>isoDate(live.through))return false;
+    selectedId=live.key;selectedDate=day;
+    return true;
+  }
+  function clear(){entries.replaceChildren();entriesKey=pageKey="";kind.replaceChildren();full=undefined;}
+  return {node,pager:dateButtons,refresh,clear,selectLiveDay,reset(){selectedId="";selectedDate="";message="";clear();}};
 }
 
 export function createPersonInspector(world:PlayerRuntime) {

@@ -67,11 +67,13 @@ try {
   if(width===1280){
     await q("#speed").selectOption("60");
     await q("#clock-pause").click();
-    await q('#reply-preview[data-speaker="mio"]:not([data-silent])').waitFor({timeout:85000});
+    // Read the visible reply before a slow software-GL screenshot can outlast the bubble.
+    const reply=q('#reply-preview[data-speaker="mio"]:not([data-silent]) p');
+    await reply.waitFor({timeout:85000});
+    assert.ok((await reply.innerText()).trim());
     await q("#clock-pause").click();
     await shot("reply");
     assert.equal(await q("#words").inputValue(),"今天过得怎么样？");
-    assert.ok(await q("#reply-preview p").innerText());
   }
   assert.deepEqual(errors,[]);assert.deepEqual(blocked,[]);await context.close();
   console.log("页边",width,"OK");

@@ -11,6 +11,10 @@
 #player .scrap-dateline{display:flex;gap:1em;align-items:center;justify-content:space-between}
 #player .scrap-dateline .folio-date{font-size:clamp(26px,3.1vw,61px);white-space:nowrap}
 #player .scrap-dateline .folio-date small{font-size:.44em}
+#player #page-scrapbook .scrap-open-day{display:flex;align-items:center;gap:.34em;min-height:40px;white-space:nowrap}
+#player #page-scrapbook .scrap-open-day::after{content:"↗";color:var(--accent);font:700 1em/1 var(--type)}
+#player #page-scrapbook .scrap-open-day:is(:hover,:focus-visible)::after{transform:translate(2px,-2px)}
+#player #page-scrapbook .compact-day{display:none}
 #player .scrap-index header{gap:0 .75em;flex-wrap:wrap;justify-content:end;font:650 var(--type-small) var(--type)}
 #player #page-scrapbook .scrap-picker{margin:1.3dvh 0 2.5dvh;max-width:100%}
 #player #page-scrapbook .scrap-picker select{font:900 clamp(24px,min(2.84vw,4.8dvh),60px)/1.35 var(--type);letter-spacing:.02em;text-shadow:none;color:var(--pen)}
@@ -193,7 +197,7 @@
 }
 @media(max-width:760px){
   #player #page-host #page-scrapbook{padding:0 9px 13px;--pad:16px}
-  #player .scrap-dateline .folio-date,#player .scrap-caption,#player .scrap-spread::after{display:none}
+  #player #page-scrapbook .scrap-dateline .scrap-open-day,#player .scrap-caption,#player .scrap-spread::after{display:none}
   #player .scrap-index header{justify-content:start;flex:1;gap:10px}
   #player .scrap-index{padding-left:16px}
   #player .scrap-place svg{display:none}
@@ -202,7 +206,7 @@
   #player .scrap-spread .scrap-index .scrap-visual{width:min(29vw,138px);margin:0;grid-row:1/3;align-self:center}
   #player .scrap-index:has(.scrap-visual:not(:has(.scrap-map))) header{gap:6px;letter-spacing:0}
   #player #page-scrapbook .scrap-picker{align-self:center}
-  #player .scrap-page header>.scrap-moment::before{content:attr(data-day) "　";font:650 14px var(--type)}
+  #player #page-scrapbook .compact-day{display:flex;gap:.15em;font:650 15px var(--type)}
   #player .scrap-visual:has(.scrap-map)~.scrap-quick{grid-column:1/-1}
   #player .scrap-dateline{grid-area:2/1;}
   #player .scrap-dateline:has(.scrap-gifts:not([hidden])){grid-column:1/-1}

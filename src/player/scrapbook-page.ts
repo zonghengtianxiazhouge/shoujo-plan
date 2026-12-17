@@ -29,7 +29,7 @@ function featured(l:Leaf){
     ??pick(i=>!i.quiet&&!!(i.line||i.revisit))??pick(i=>!!i.line)??l.items.at(-1)!;
 }
 
-export function createScrapbook(world:PlayerRuntime,play:(item:Clipping)=>void,ask:Ask,hasDraft:()=>boolean){
+export function createScrapbook(world:PlayerRuntime,play:(item:Clipping)=>void,ask:Ask,hasDraft:()=>boolean,openDay:(day:string)=>void){
   const node=pageSection("scrapbook"),map=postcard(),spread=element("div","scrap-spread");
   node.setAttribute("aria-label","我的手账");
   const left=element("section","scrap-index"),index=element("header"),picker=element("label","scrap-picker");
@@ -54,7 +54,10 @@ export function createScrapbook(world:PlayerRuntime,play:(item:Clipping)=>void,a
   marks.append(cap,calendar,choices);index.append(subject,day,openMarks,openGifts);
   picker.append(group);
   const dayStamp=element("div","scrap-dateline"),numerals=element("strong","folio-date"),caption=element("p","scrap-caption");
-  dayStamp.append(numerals,index);
+  const seeDay=()=>{if(current)openDay(current.day);};
+  const dateLink=button("",seeDay,"scrap-open-day"),shortDate=button("",seeDay,"scrap-open-day compact-day");
+  dateLink.append(numerals);
+  dayStamp.append(dateLink,index);
   left.append(dayStamp,picker,visual,caption,list,quick);
   const binding=element("div","scrap-binding");
   binding.setAttribute("aria-hidden","true");
@@ -65,7 +68,7 @@ export function createScrapbook(world:PlayerRuntime,play:(item:Clipping)=>void,a
   const count=element("span");
   count.setAttribute("aria-live","polite");
   footer.className="folio-pager";
-  heading.append(title,stamp);footer.append(prev,next,count);right.append(heading,body);
+  heading.append(title,shortDate,stamp);footer.append(prev,next,count);right.append(heading,body);
   spread.append(left,binding,right);node.append(spread,marks,pocket);
   const blank=element("section","scrap-blank");
   blank.innerHTML=icon("memory");
@@ -387,6 +390,11 @@ export function createScrapbook(world:PlayerRuntime,play:(item:Clipping)=>void,a
       return line;
     }));
     stampDate(numerals,leaf.day,true);
+    shortDate.textContent=dateLabel(leaf.day);
+    for(const link of [dateLink,shortDate]){
+      link.title="查看"+fullDate(leaf.day)+"的生活档案";
+      link.setAttribute("aria-label",link.title);
+    }
     title.textContent=byDay?leaf.subject:focus.title;
     const single=leaf.items.length===1;
     // Move a short caption to the facing page only when the original
@@ -400,7 +408,6 @@ export function createScrapbook(world:PlayerRuntime,play:(item:Clipping)=>void,a
     caption.textContent=sentence.slice(0,stop);
     caption.append(element("span","",sentence.slice(stop)));
     caption.hidden=!facing;
-    stamp.dataset.day=dateLabel(leaf.day);
     stamp.textContent=single?span(focus):weekday(leaf.day);
     count.textContent=(position+1)+"　/　"+sequence.length;
     prev.disabled=position===0;next.disabled=position===sequence.length-1;

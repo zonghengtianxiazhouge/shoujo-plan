@@ -602,6 +602,24 @@ export function createTownMap(world: MapWorld, view: () => Observation) {
   close.addEventListener("click", () => closeDetail(true), options);
 
   return { node,
+    // Only the explicit scene shortcut recenters. Switching bookmarks keeps
+    // the camera, search and selection. Do not retarget the observer or Mio.
+    locateScene(scene:Observation){
+      const town=scene.town;
+      rail.scrollTop=0;
+      if(!town||(!scene.station&&town.id===view().town?.id)){
+        locateMio(locate,false);
+        return;
+      }
+      const trip=town.journey;
+      const site=scene.station??(trip?trip.nodes[trip.leg+1]:town.location);
+      if(site&&places.has(site))choose(site,locate,true,false);
+      else fullMap();
+      if(trip){
+        const point=pointOnTownRoad(trip.nodes[trip.leg]!,trip.nodes[trip.leg+1]!,trip.legProgress);
+        if(point)camera.locate(point,true);
+      }
+    },
     refresh() {
       // Parse the fixed drawing once, on opening the town. Public names are always inserted as text.
       if (!artReady) {

@@ -282,6 +282,8 @@ export function createReadingPages(world:PlayerRuntime,view:()=>Observation,navi
   }
   const renders:Record<string,()=>void>={observe:renderObserve,town:renderTown,diary:renderDiary,archive:renderArchive};
   return {diaryPages:calendar.pages,archives:dateArchive.pager,pages:[{id:"observe",node:observe},{id:"town",node:town},{id:"diary",node:diary},{id:"archive",node:archive}],
+    selectArchiveDay:dateArchive.selectLiveDay,
+    locateScene(){if("locateScene" in map)map.locateScene(view());},
     refresh(id:string){renders[id]?.();},
     destroy(){map.destroy();},
     modeChanged(){clearInspector();dateArchive.clear();for(const node of folders.values())node.remove();folders.clear();},

@@ -229,6 +229,24 @@ async function checkNavigation(page) {
   assert.equal(await words.inputValue(), multiline);
   await go(page, "town");
   assert.equal(await map.getAttribute("viewBox"), zoomed);
+  await go(page,"observe");
+  assert.ok(await words.evaluate(e=>e===document.activeElement));
+  await words.evaluate(e=>e.setSelectionRange(2,5,"backward"));
+  await go(page,"diary");
+  const jump = name=>page.locator('[data-bookmark="'+name+'"]').click();
+  await jump("power");await page.locator("#tab-gift").click();
+  await jump("settings");await jump("power");
+  assert.ok(await page.locator("#power-gift").isVisible());
+  await page.keyboard.press("q");assert.ok(await page.locator("#page-archive").isVisible());
+  await jump("town");
+  assert.equal(await map.getAttribute("viewBox"),zoomed);
+  await page.locator("#town-search").pressSequentially("qeb");
+  assert.equal(await page.locator("#town-search").inputValue(),"qeb");
+  await page.locator("#town-search").fill("");
+  await jump("diary");await page.keyboard.press("Escape");
+  assert.deepEqual(await words.evaluate(e=>[e===document.activeElement,e.selectionStart,e.selectionEnd,e.selectionDirection]),[true,2,5,"backward"]);
+  assert.equal(await words.inputValue(),multiline);
+  await page.locator("#fold-chat").click();
 
   await openMenu(page);
   const diary = page.locator('nav button[data-page="diary"]');
@@ -353,6 +371,25 @@ async function checkMotion(page) {
   assert.ok(Math.abs(turn.beforeBack-turn.afterBack)<1&&Math.abs(turn.retreat-turn.reopen)<1);
   await settled(page);
   assert.ok(await page.locator("#scene-sheet[open] #page-diary").isVisible());
+  // Even fast cross-dialog turns leave the header and the underlying menu in place.
+  const turns=await page.evaluate(()=>{
+    const row=document.querySelector(".folio-bookmarks"),start=row.getBoundingClientRect();
+    return ["scrapbook","archive","power","settings","power","diary"].map(name=>{
+      row.querySelector('[data-bookmark="'+name+'"]').click();
+      const paper=document.querySelector("dialog[open]:not(#folio-menu)");
+      const rect=row.getBoundingClientRect();
+      const folds=["#folio-menu","#panel","#scene-sheet"].some(id=>
+        document.querySelector(id).getAnimations().some(a=>a.transitionProperty==="translate"));
+      const turn=paper.getAnimations({subtree:true}).find(a=>a.animationName==="leaf-turn");
+      const active=paper.querySelector("[data-bookmark][aria-current]")?.dataset.bookmark;
+      return [active,folds,rect.x-start.x,rect.y-start.y,turn?.effect.target.id||turn?.effect.target.className];
+    });
+  });
+  assert.deepEqual(turns,["scrapbook","archive","power","settings","power","diary"]
+    .map(name=>[name,false,0,0,name==="power"?"divine-desk":"page-"+name]));
+  await page.keyboard.press("b");
+  assert.equal(await page.evaluate(()=>document.activeElement.dataset.leaf),"diary");
+  await page.keyboard.press("Enter");
   await go(page,"settings");await go(page,"observe");await go(page,"diary");
   await settled(page);
   assert.equal(await page.locator("#page-diary").isVisible(),true);

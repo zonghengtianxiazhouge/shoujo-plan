@@ -232,6 +232,29 @@ async function extendedTown(page, engine) {
   assert.doesNotMatch(await page.locator("#page-town").textContent(), /幕后港灯|sealed-parcel/);
 }
 
+async function sceneShortcut(page) {
+  const school = officialTown().start(undefined, "school");
+  school.setPaused(true);
+  await loadFile(page, writeManualSave(school.snapshot()));
+  await go(page, "observe");
+  const target = page.locator("#watch-target"), placeButton = page.locator("#place-map");
+  for (const name of ["高二教室", "千夏"]) {
+    await target.click();
+    await page.locator("[data-watch]").filter({ hasText: name }).click();
+    const watching = await target.innerText(), label = await placeButton.innerText();
+    assert.ok(watching.includes(name));
+    await placeButton.click();
+    // On a journey the street card is the next stop, not the full route label.
+    const stop = label.split(" → ").at(-1);
+    assert.equal(await detail(page).locator("h2").innerText(), stop);
+    checkPosition(await position(page), TOWN_SITES.room.point, "查看他处没有移动澪");
+    await page.keyboard.press("Escape");
+    assert.equal(await target.innerText(), watching);
+    assert.equal(await placeButton.innerText(), label);
+    assert.equal(await placeButton.evaluate(el => el === document.activeElement), true);
+  }
+}
+
 async function legacyCampus(page) {
   const entry = new URL("../dist/index.html", import.meta.url);
   for (const mode of ["campus", "mio-campus"]) {
@@ -317,6 +340,7 @@ export async function verifyTownMap(browser, { screenshots = false, goodEnding }
         await explore(page, screenshot);
         await walkToSchool(page, screenshot);
         await extendedTown(page, goodEnding ?? townAfterGoodEnd(officialTown()));
+        await sceneShortcut(page);
         await legacyCampus(page);
       }
       assert.deepEqual(errors, []);

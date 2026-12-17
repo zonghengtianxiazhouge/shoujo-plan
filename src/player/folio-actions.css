@@ -6,7 +6,7 @@
 #player #panel .divine-desk{padding-right:2vw;height:100%;grid-template-columns:30% minmax(0,1fr)}
 #player #page-settings .settings-layout::before,#player #panel .divine-desk::before{
   content:"";width:1px;position:absolute;top:-11.6dvh;bottom:-11.4dvh;left:26%;transform:skewX(-9deg);
-  background:#ffac9766;box-shadow:6px 0 #ffac971f;pointer-events:none
+  background:#ffac9766;box-shadow:6px 0 #ffac971f;pointer-events:none;clip-path:inset(11.6dvh -8px 0)
 }
 #player #page-settings .settings-layout::after,#player #panel .divine-desk::after{
   content:"";width:1.45vw;height:4.75dvh;position:absolute;top:1%;left:29.2%;transform:rotate(9deg);background:var(--edge-ribbon);
@@ -116,7 +116,7 @@
 #player #panel #dismiss{width:auto;height:auto;white-space:nowrap}
 #player #panel #power-weather{display:flex;flex-direction:column;align-items:center;flex:1;min-height:0;gap:1.5dvh;background:none;color:var(--edge-paper);padding:0;border-radius:0}
 #player #panel .sky-dial{
-  flex:1;min-height:0;position:relative;align-self:stretch;margin-top:-6dvh;z-index:-1;
+  flex:1;min-height:0;position:relative;align-self:stretch;margin-top:-1.5dvh;z-index:-1;
   background:url(sky-dial.svg) center/contain no-repeat,radial-gradient(closest-side,#ed775d75,transparent)
 }
 #player #panel [data-rain=true] .sky-dial{filter:saturate(.5) hue-rotate(-25deg)}

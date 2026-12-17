@@ -119,7 +119,7 @@ export function createPowerPanel(world:PlayerRuntime,redraw:()=>void,showGifts?:
     if(!item||!Number.isSafeInteger(quantity)||quantity<1||quantity>item.max){refresh();return;}
     void run(g=>g.performPower({kind:"gift",key,quantity}));
   }
-  const dismiss=()=>{node.close();returnToScene?.();};
+  const dismiss=()=>{if(returnToScene)returnToScene();else node.close();};
   el("dismiss").onclick=dismiss;
   node.oncancel=e=>{e.preventDefault();dismiss();};
   node.addEventListener("click",e=>{if(e.target!==node)return;const r=node.getBoundingClientRect();
@@ -128,7 +128,7 @@ export function createPowerPanel(world:PlayerRuntime,redraw:()=>void,showGifts?:
   btn("call-clear").onclick=()=>weather("clear");
   btn("release-rain").onclick=()=>weather("release");
   btn("give-coins").onclick=()=>give("cny",60);
-  btn("gift-pocket").onclick=btn("chance-pocket").onclick=()=>{node.close();showGifts?.();};
+  btn("gift-pocket").onclick=btn("chance-pocket").onclick=()=>showGifts?.();
   el<HTMLFormElement>("gift-form").onsubmit=e=>{e.preventDefault();give(giftKey.value,qty.valueAsNumber);};
   el<HTMLFormElement>("passage-form").onsubmit=e=>{
     e.preventDefault();const game=world.game;

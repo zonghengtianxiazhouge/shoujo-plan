@@ -152,7 +152,14 @@ export function sceneConversation(world:PlayerRuntime,scene:HTMLElement,footer:H
   function dismiss(){bubbleText="";bubbleUntil=0;setText(bubble.querySelector("p")!,"");bubble.hidden=true;setUnread(false);}
   bubble.querySelector("button")!.onclick=()=>{dismissed=trialId;dismiss();(footer.hidden?document.getElementById("scene-talk-toggle"):openButton)?.focus({preventScroll:true});};
   openButton.onclick=()=>{if(log.open)return;dismiss();log.showModal();rendered=undefined;renderLog(world.game!.journal().conversation);bottom();};
-  log.querySelector<HTMLButtonElement>("#conversation-close")!.onclick=()=>log.close();
+  function resumeDraft(){
+    log.close();
+    // close() first restores the history button. Hand the very next keystroke
+    // back to the same textarea, without moving its caret to the end.
+    if(!footer.hidden&&!input.disabled)input.focus({preventScroll:true});
+  }
+  log.querySelector<HTMLButtonElement>("#conversation-close")!.onclick=resumeDraft;
+  log.oncancel=event=>{event.preventDefault();resumeDraft();};
   jump.onclick=bottom;scroll.onscroll=()=>{if(atBottom())jump.hidden=true;};
   async function retry(id:string) {
     if(disabled()||!world.game?.journal().conversation.some(t=>t.id===id&&t.retry))return;

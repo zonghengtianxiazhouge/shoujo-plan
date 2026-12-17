@@ -29,19 +29,20 @@
 #player #page-host > .shell-page{margin:0;border:0;border-radius:0;background:none;box-shadow:none;color:var(--pen);padding:0;box-sizing:border-box}
 #player #page-host > .shell-page > .page-heading{display:none}
 #player .edge-bar,#player .leaf-foot{display:flex;align-items:center;justify-content:space-between;position:relative;z-index:3}
-#player .edge-bar{padding-right:3.1vw;align-self:center}
+#player .edge-bar{display:grid;grid-template-columns:1fr auto 1fr;align-self:center}
 #player .edge-bar .edge-title{
   margin:0;outline:none;display:flex;align-items:center;gap:.65em;letter-spacing:.065em;
-  padding:0 2.5em 0 3.25vw;height:clamp(45px,7.5dvh,105px);min-width:22vw;
+  --half:clamp(22.5px,min(3.75dvh,2.4vw),52.5px);
+  padding:0 2.5em 0 3.25vw;height:calc(2 * var(--half));min-width:22vw;
   font:950 clamp(20px,min(2.2vw,4.15dvh),47px)/1.2 var(--type);
   color:var(--edge-ink);background:var(--flag);clip-path:var(--notch);white-space:nowrap}
-#player .edge-bar .edge-title{position:relative}
+#player .edge-bar .edge-title{position:relative;justify-self:start}
 #player .edge-bar .edge-title::after,#player .settings-menu .liquid-indicator::after,#player .divine-menu [aria-pressed=true]::before{
   content:"";position:absolute;inset:0 0 0 auto;pointer-events:none;width:calc(var(--half) * 1.55);background:#ffefd5;
   clip-path:polygon(75% 0,100% 0,35.5% 50%,100% 100%,75% 100%,10.5% 50%)
 }
 #player .edge-title .icon{width:1.18em;height:1.18em;transform:rotate(-6deg);stroke-width:1.85}
-#player .edge-bar nav{display:flex;gap:1.7vw;align-items:center}
+#player .edge-bar nav{display:flex;grid-column:3;justify-self:end;margin-right:3.1vw;gap:1.7vw;align-items:center;white-space:nowrap}
 #player .edge-bar nav button,#player .folio-pager button,#player .leaf-foot{
   color:var(--edge-paper);font:650 var(--key)/1.5 var(--type);letter-spacing:.05em
 }
@@ -71,9 +72,36 @@
 #player :is(.leaf-marker,.diary-ribbon) .folio-wing{width:75%;color:var(--edge-ink)}
 #player .leaf-marker path+path,#player .diary-ribbon path+path{fill:var(--edge-coral)}
 #player .edge-bar button:focus-visible,#player .leaf-foot button:focus-visible,#player .divine-menu button:focus-visible{outline:2px solid var(--edge-paper);outline-offset:3px}
+/* Bookmarks stay put even when the title changes length. Only the current
+   tab gets the coral fold, so the spread is still the brightest surface. */
+#player .folio-bookmarks{display:flex;align-items:center;justify-content:center}
+#player .folio-bookmarks button{
+  position:relative;display:grid;place-items:center;flex:none;min-width:0;min-height:44px;
+  width:clamp(48px,6vw,134px);height:clamp(44px,6.3dvh,88px);padding:0;
+  border:0;border-radius:0;box-shadow:none;background:none;cursor:pointer;
+  font:650 clamp(16px,min(1.36vw,2.5dvh),29px)/1.2 var(--type);color:var(--edge-light);letter-spacing:.08em
+}
+#player .folio-bookmarks [data-bookmark]::before{
+  content:"";position:absolute;bottom:0;left:10%;width:80%;height:1px;background:#ffedd047
+}
+#player .folio-bookmarks [data-bookmark][aria-current] {color:var(--edge-coral);font-weight:900;cursor:default}
+#player .folio-bookmarks [data-bookmark][aria-current]::before{
+  bottom:-.22em;height:.4em;background:var(--edge-ribbon);
+  clip-path:polygon(0 0,100% 0,100% 36%,57% 36%,50% 100%,43% 36%,0 36%)
+}
+#player .folio-bookmarks [data-unread]::after{
+  content:"";position:absolute;right:12%;top:18%;width:.36em;height:.36em;background:var(--edge-coral);border-radius:50%
+}
+#player .folio-bookmarks .bookmark-step{width:clamp(44px,3.6vw,80px);color:#f9e7d9bf;font-size:var(--key)}
+#player .folio-bookmarks .bookmark-step kbd{font-size:.9em;border-color:#f9e7d966}
+#player .folio-bookmarks button:is(:hover,:focus-visible){color:#ffad9d}
+#player .folio-bookmarks button:hover kbd{border-color:currentColor}
+@media(max-width:960px){
+  #player .folio-bookmarks .bookmark-step,#player .edge-bar nav kbd{display:none}
+}
 @media(max-width:760px),(max-height:520px){
   #player :is(#scene-sheet,#panel){grid-template-rows:56px minmax(0,1fr) 52px}
-   #player .edge-bar .edge-title{--half:19.5px;min-width:0;height:39px;font-size:17px;padding:0 1.75em 0 3vw;gap:.42em;letter-spacing:0}
+  #player .edge-bar .edge-title{--half:19.5px;min-width:0;font-size:17px;padding:0 2.42em 0 3vw;gap:.42em;letter-spacing:0}
   #player .edge-bar .edge-title .icon{width:18px}
   #player .edge-bar nav{gap:12px}
   #player .edge-bar nav button,#player .leaf-foot,#player .folio-pager button{letter-spacing:0;font-size:14px;gap:4px}
@@ -84,5 +112,15 @@
   #scene-sheet:has(#page-settings:not([hidden])) #leaf-foot,#player #panel .leaf-foot{justify-content:center}
   #scene-sheet:has(#page-settings:not([hidden])) #leaf-foot>div:not(.edge-rule),#player #panel .leaf-foot>div:not(.edge-rule){display:none}
   #scene-sheet:has(#page-town:not([hidden])) #leaf-foot .foot-start{display:none}
+}
+@media(max-width:760px){
+  #player :is(#scene-sheet,#panel):has(.folio-bookmarks:not([hidden])){grid-template-rows:104px minmax(0,1fr) 52px}
+  #player .edge-bar{grid-template-columns:1fr auto;row-gap:2px}
+  #player .edge-bar nav{grid-column:2}
+  #player .folio-bookmarks{grid-area:2/1/3/-1}
+  #player .folio-bookmarks button{height:44px;width:min(16vw,78px);letter-spacing:.02em}
+}
+@media(forced-colors:active){
+  #player .folio-bookmarks [aria-current]{text-decoration:underline}
 }
 @media(forced-colors:active){#player :is(#scene-sheet,#panel){background:Canvas;color:CanvasText}}
