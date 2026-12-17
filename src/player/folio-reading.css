@@ -111,8 +111,7 @@
 #player .archive-date-pick input::-webkit-calendar-picker-indicator{position:absolute;inset:0;width:100%;height:100%;cursor:pointer}
 #player .archive-index .archive-actions{display:grid;padding-top:1.8dvh;margin-top:3.5dvh;border-top:1px solid #ffc6ad66;gap:.35em;align-content:start}
 #player #page-archive .archive-actions :is(button,label){display:flex;gap:.8em;align-items:center;justify-content:start;font:650 var(--type-small) var(--type);color:var(--edge-paper)}
-#player .archive-actions :is(button,label)::before{content:"⤓";color:var(--edge-coral);font-size:1.35em}
-#player .archive-actions label.settings-file::before{content:"↗"}
+#player .archive-actions .icon{width:1.14em;height:1.14em;color:var(--edge-coral)}
 #player .archive-source,#player #page-archive .archive-index p{font-size:var(--type-small);color:#ffcab7}
 #player .archive-source summary{cursor:pointer}
 #player .archive-print,#player .site-print{
@@ -120,7 +119,7 @@
   box-shadow:1px 5px 12px #160c1840
 }
 #player :is(.archive-print,.site-print)::before{content:"";position:absolute;z-index:2;left:36%;top:-5%;width:31%;height:14%;transform:rotate(-9deg);background:repeating-linear-gradient(-50deg,#ff9680cf 0 9px,#ffbe9bc9 9px 13px)}
-#player :is(.archive-print,.site-print) :is(img,canvas,.album-print){width:100%;aspect-ratio:16/9;display:block;object-fit:cover}
+#player :is(.archive-print,.site-print) :is(img,canvas,.scrap-map,.album-print){width:100%;aspect-ratio:16/9;display:block;object-fit:cover}
 #player .archive-print figcaption{padding:.2em .75em 0;font-size:var(--type-small)}
 #player .archive-reader .archive-leaf{display:flex;min-height:0;flex-direction:column;position:relative}
 #player .archive-leaf .archive-fields{padding:0 0 0 1vw;display:flex;gap:0;flex-wrap:nowrap}
@@ -144,7 +143,11 @@
 #player #archive-day-entries li>div::before{content:"";position:absolute;top:1.2em;left:-.3em;width:.55em;height:.55em;border-radius:50%;border:1px solid var(--accent);background:radial-gradient(circle,var(--accent) 28%,var(--page) 31%)}
 #player #archive-day-entries li>div p{margin:.3em 0 0;padding:0 0 .8em;border-bottom:1px dashed var(--rule);font:550 1em/1.6 var(--type);overflow-wrap:anywhere}
 #player #archive-day-entries .archive-kind{font:650 var(--type-small) var(--type);color:var(--accent)}
-#player #archive-day-entries .archive-kind::before{content:"⌖";margin-right:.45em}
+/* Avoid a system-wide fallback font lookup for the crosshair on first open. */
+#player #archive-day-entries .archive-kind::before,#player .map-current h2::before,#player #town-map-detail-title::before{
+  content:"";display:inline-block;width:.9em;height:.9em;vertical-align:-.08em;margin-right:.45em;background:currentColor;
+  mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' stroke='black' fill='none' stroke-width='2'%3E%3Ccircle cx='12' cy='12' r='6'/%3E%3Cpath d='M12 1v7m0 8v7M1 12h7m8 0h7'/%3E%3C/svg%3E") center/contain no-repeat
+}
 #player .archive-folder{background:var(--page);color:var(--pen)}
 #player .archive-paper .muted{font:550 var(--type-body) var(--type)}
 /* A fixed map with its own paper toolbar. Place information never covers the selected road. */
@@ -168,12 +171,12 @@
 #player .town-map-page .town-map-position,#player .town-map-page .town-map-controls{background:#fff5ea;color:var(--edge-ink)}
 #player .map-rail{grid-area:1/2/3/3;position:relative;overflow:auto;color:var(--edge-paper);padding:0 .5vw 0 .5vw;scrollbar-width:thin;min-width:0}
 #player .site-print{transform:rotate(2.6deg);margin:2.5dvh auto 3.7dvh;width:min(93%,38dvh)}
-#player .site-print:has(canvas:not([hidden])) img{display:none}
+#player .site-print:has(canvas:not([hidden])) .scrap-map{display:none}
 #player #town-map-detail {position:relative;inset:auto;width:auto;max-height:none;overflow:visible;box-shadow:none;border:none;padding:0;background:none;color:inherit}
 #player #town-map-detail header{padding:0;margin:0;align-items:center}
 #player #town-map-detail-close{border:0;background:none;color:var(--edge-paper);box-shadow:none}
 #player #town-map-detail-title,#player .map-current h2{margin:0;font:850 clamp(22px,2.45vw,52px)/1.4 var(--type);letter-spacing:.02em;color:inherit}
-#player .map-current h2::before,#player #town-map-detail-title::before{content:"⌖ ";color:var(--edge-coral)}
+#player .map-current h2::before,#player #town-map-detail-title::before{color:var(--edge-coral);width:.75em;height:.75em;vertical-align:0;margin-right:.28em}
 #player .town-map-detail-body p{font:500 var(--type-small) var(--type);color:var(--edge-light);margin:.4em 0}
 #player .map-access{display:flex;justify-content:space-between;color:#ffae9e;font-size:var(--type-small);margin:.7em 0;padding-bottom:1.15em;border-bottom:1px solid #ffdae366}
 #player .map-access time{color:var(--edge-paper);font:750 1.12em var(--num)}

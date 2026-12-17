@@ -315,12 +315,26 @@ await browserRun(async page=>{
   assert.match(await current.locator("[data-kind=clue]").innerText(),/小狗/);
   assert.doesNotMatch(await current.innerText(),/八哥/);
   const bookmark=name=>q('[data-bookmark="'+name+'"]').click();
+  // Both the outer leaf and the inner writing area must have a real
+  // non-zero scroll position. Zero would also pass after an accidental reset.
+  await page.setViewportSize({width:320,height:568});
+  const scrollEnd=async selector=>q(selector).evaluate(el=>{el.scrollTop=el.scrollHeight;return el.scrollTop;});
+  const bookOffset=await scrollEnd(".scrap-writing");
   await bookmark("archive");await q(".archive-print .print-classroomClue").waitFor({state:"attached"});
   assert.equal(await q("#archive-date").inputValue(),"2026-12-09");
+  const archiveOffset=await scrollEnd("#page-archive");
+  assert.ok(bookOffset>0&&archiveOffset>0);
+  await bookmark("scrapbook");
+  assert.equal(await q(".scrap-writing").evaluate(el=>el.scrollTop),bookOffset);
+  await bookmark("archive");
+  assert.equal(await q("#page-archive").evaluate(el=>el.scrollTop),archiveOffset);
+  await page.setViewportSize({width:390,height:844});
   await bookmark("scrapbook");
   await q(".scrap-quick").selectOption("2026-12-08/推理小说");
   const readAt=await q(".scrap-writing").evaluate(el=>{el.scrollTop=el.scrollHeight;return el.scrollTop;});
-  await bookmark("diary");await bookmark("archive");
+  await bookmark("diary");
+  assert.ok(await q(".diary-sketch").evaluate(async img=>{await img.decode();return img.naturalWidth>0;}));
+  await bookmark("archive");
   assert.equal(await q("#archive-date").inputValue(),"2026-12-09","普通书签不替玩家改变日期");
   const timelines=q("#archive-branch");
   assert.ok(await timelines.locator("option").count()>1);

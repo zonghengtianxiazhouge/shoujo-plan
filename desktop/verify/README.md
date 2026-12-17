@@ -16,6 +16,14 @@ node desktop/verify/windows.mjs --mode full --power-note "AC, performance" --gra
 - `--only perf`：仅测两侧，进行相同的原生/HTML真实存档导入。`smoke` 默认一对，每侧 1×、120× 各 8 秒，只测工具链，不能下性能结论。`full` 默认四对，顺序 AB/BA/AB/BA，每个速率 45 秒；另外在首个桌面功能运行中单独做 900 秒 120× 耐久采样。`--only perf` 不含耐久或功能；可调整 `--pairs N --seconds N --soak-seconds N`。
 - 独立 Node 计算/证据守卫测试：`node --test desktop/test/verify*.test.mjs`。结果不等同于 GUI 验收。
 
+## 翻页停顿
+
+在仓库根目录运行 `node tools/lived-stories.ts` 生成样本。用 `node desktop/verify/folio-performance.mjs --hd --out dist/folio-hd` 单独测 Windows 试玩包，`--exe` 可指定另一个完整目录中的 EXE；默认 1280 × 720，`--hd` 为 1920 × 1080。比较两版时同机、同尺寸、分开运行，使用不同输出目录，关闭录屏。
+
+工具用新进程、独立临时档案，通过系统窗口读取 24 号「书签多了一行」，保持暂停和完整动画。从现场翻手账、日记、档案，回手账问澪；收起后再进日记，连续切到地图、权能、设置并返回。每次点击后留 565 毫秒。初次翻页指本进程第一次打开对应内页，不包括启动和读档，也不清除系统缓存。
+
+`folio.json` 保留点击和采样时刻（毫秒）。`ui` 量相邻动画回调的间隔，`webgl` 量相邻 `life-frame` 渲染提交的间隔，跨过点击的间隔计入本次操作。看最长间隔及大于 50 毫秒的次数，不用平均帧率掩盖一次停顿。这两项都不是显示器实测帧率，也不替代上面的长时运行测试。
+
 ## 指标怎么读
 
 `dpi-report.json` 的 `nativeWindow.menuSearch.timing` 用同一个秒表记录连接 UIA 前后、遍历器就绪和搜索结束的毫秒数；`elapsedMs` 还包含保存证据和截标题栏的时间。若 `polls=0`，还没有遍历菜单，不能据此判定菜单缺失。仍必须在原来的 7 秒搜索预算内查到所属窗口两项菜单的有效矩形。

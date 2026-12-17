@@ -1,9 +1,9 @@
-import { postcard } from "./folio-elements.ts";
+import { atlasLayer, postcard } from "./folio-elements.ts";
 import type { Observation } from "../observation/types.ts";
 import type { PlayerRuntime } from "./runtime.ts";
 import { icon } from "./icons.ts";
 import { element, pageSection, setText } from "./reading-elements.ts";
-import { TOWN_BUILDINGS_SVG, TOWN_ROADS_SVG, TOWN_TERRAIN_SVG } from "./town-map-art.ts";
+import { TOWN_BUILDINGS_SVG } from "./town-map-art.ts";
 import { pointOnTownRoad, TOWN_BOUNDS, TOWN_ROADS, TOWN_REGIONS, TOWN_SITES, townRoad } from "./town-map-layout.ts";
 import type { MapBox, MapPoint } from "./town-map-layout.ts";
 
@@ -82,7 +82,7 @@ function campusDirectory(world: MapWorld, view: () => Observation) {
 
 /** The camera only knows image coordinates. Its scale is CSS pixels per unit of the drawing. */
 function createMapCamera(canvas: SVGSVGElement, stage: HTMLElement, livePoint: () => MapPoint | undefined,
-  onCamera: (scale: number, minimum: number, maximum: number) => void, onManual: () => void) {
+  onCamera: (scale: number, minimum: number, maximum: number, printScale: number) => void, onManual: () => void) {
   let width = 0, height = 0, scale = 1, center = middle(TOWN_BOUNDS);
   let framing: MapBox | "initial" | null = "initial";
   const minimum = () => Math.min(width / TOWN_BOUNDS.width, height / TOWN_BOUNDS.height);
@@ -99,10 +99,8 @@ function createMapCamera(canvas: SVGSVGElement, stage: HTMLElement, livePoint: (
     // Keep names independent of zoom, but not of the size of the page.
     // The full atlas keeps its 1280 layout at larger desktop resolutions.
     const printScale=clamp(Math.min(width/830,height/455),1,1.55);
-    canvas.style.setProperty("--town-label-scale",String(clamp(0.8*printScale/scale,0.42,3.4)));
-    canvas.style.setProperty("--town-marker-scale",String(printScale/scale));
     canvas.classList.toggle("is-overview", scale < 0.43);
-    onCamera(scale, minimum(), maximum());
+    onCamera(scale, minimum(), maximum(),printScale);
   }
   function applyFrame() {
     if (framing === "initial") {
@@ -279,7 +277,7 @@ export function createTownMap(world: MapWorld, view: () => Observation) {
   const frame = element("div", "town-map-frame"), stage = element("div", "town-map-stage");
   const canvas = svgNode("svg", { id: "town-map-svg", role: "group", tabindex: "0", "aria-label": "小镇地图",
     "aria-describedby": "town-map-help", "data-no-swipe": "", viewBox: [TOWN_BOUNDS.x, TOWN_BOUNDS.y, TOWN_BOUNDS.width, TOWN_BOUNDS.height].join(" ") });
-  const terrain = svgNode("g", { "aria-hidden": "true" }), buildings = svgNode("g", { "aria-hidden": "true" });
+  const terrain = atlasLayer("terrain"), buildings = svgNode("g", { "aria-hidden": "true" });
   const route = svgNode("g", { id: "town-map-route", "aria-hidden": "true" });
   const labels = svgNode("g", { class: "town-map-labels", "aria-label": "镇上地点" });
   const marker = svgNode("g", { id: "town-map-mio", role: "button", tabindex: "0", "aria-label": "澪的位置", "aria-controls": "town-map-detail" });
@@ -318,7 +316,10 @@ export function createTownMap(world: MapWorld, view: () => Observation) {
   let markerPoint: MapPoint | undefined, selectionTrigger: Element | null = null;
   let placesKey = "", labelsKey = "", detailKey = "", routeKey = "", resultKey = "", positionKey = "";
   let searching = false, firstFrame = true, artReady = false;
-  const camera = createMapCamera(canvas, stage, () => markerPoint, (scale, min, max) => {
+  const camera = createMapCamera(canvas, stage, () => markerPoint, (scale, min, max, printScale) => {
+    // Scaling the labels must not invalidate style on every path in the town.
+    labels.style.setProperty("--town-label-scale",String(clamp(0.8*printScale/scale,0.42,3.4)));
+    marker.style.setProperty("--town-marker-scale",String(printScale/scale));
     zoomOut.disabled = scale <= min * 1.001; zoomIn.disabled = scale >= max * 0.999;
   }, () => { region.value = ""; syncDistrict(); });
 
@@ -383,7 +384,7 @@ export function createTownMap(world: MapWorld, view: () => Observation) {
     if(key===placeKey)return;
     placeKey=key;
     current.hidden=selected!==null;
-    if(selected===null)rail.scrollTop=0;
+    if(selected===null&&!firstFrame)rail.scrollTop=0;
     current.replaceChildren(element("h2","",obs.place));
     live.hidden=true;delete live.dataset.request;
     card.replaceChildren(post(id??undefined),live);
@@ -621,16 +622,17 @@ export function createTownMap(world: MapWorld, view: () => Observation) {
       }
     },
     refresh() {
-      // Parse the fixed drawing once, on opening the town. Public names are always inserted as text.
+      // Only buildings need their original vector hit areas above the live
+      // route. Terrain and roads are shared with the small prints.
       if (!artReady) {
-        terrain.innerHTML = TOWN_TERRAIN_SVG + TOWN_ROADS_SVG;
         buildings.innerHTML = TOWN_BUILDINGS_SVG;
         artReady = true;
       }
       const obs = view();
       readPlaces(); refreshMoment(obs); renderDetail(obs);
       if (searching) showResults(true);
-      camera.resize();
+      // ResizeObserver measures the completed stage before it is painted.
+      // An explicit locate/pan can still ask for its dimensions immediately.
       if (firstFrame) { camera.frame("initial"); firstFrame = false; }
     },
     reset() {

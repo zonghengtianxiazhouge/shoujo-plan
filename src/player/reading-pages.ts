@@ -185,6 +185,9 @@ export function createReadingPages(world:PlayerRuntime,view:()=>Observation,navi
   }
   disclosure.ontoggle=renderInspector;
 
+  // Start decoding the bundled handwriting while the town opens, rather
+  // than swapping fonts and reflowing the spread halfway through a turn.
+  void document.fonts.load("400 22px JasonHandwriting1").catch(()=>console.warn("手写字体加载失败，使用本机字体。"));
   const diary=pageSection("diary");diary.classList.add("diary-page");diary.append(pageHeading("澪的日记"));
   const diaryLayout=element("div","diary-layout"),calendar=diaryCalendar(chooseDate);
   const diarySheet=element("article","diary-sheet"),diaryDate=element("h3","diary-title"),diaryText=element("div","diary-prose");diaryText.id="diary";
@@ -196,7 +199,11 @@ export function createReadingPages(world:PlayerRuntime,view:()=>Observation,navi
   diaryDate.classList.add("folio-date");
   dateline.append(diaryDate,dayName,ribbon);
   const ink=element("div","diary-lines");
-  const sketch=element("div","diary-sketch");sketch.setAttribute("aria-hidden","true");
+  const sketch=element("img","diary-sketch"),embedded=document.getElementById("content:diary-mio.png")?.textContent;
+  sketch.alt="";sketch.draggable=false;sketch.decoding="async";sketch.fetchPriority="low";
+  sketch.src=embedded?"data:image/png;base64,"+embedded:"diary-mio.png";
+  // A hidden background would start decoding on the first visible frame.
+  void sketch.decode().catch(()=>console.warn("日记插图加载失败。"));
   ink.append(diaryText,keepsakes,diaryRetry,diaryNotice,sketch);
   diarySheet.append(dateline,ink);
   diaryLayout.append(calendar.index,diarySheet);diary.append(diaryLayout);

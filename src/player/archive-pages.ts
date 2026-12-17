@@ -1,4 +1,5 @@
 import { print, readingPrint } from "./album.ts";
+import { icon } from "./icons.ts";
 import { postcard, stampDate } from "./folio-elements.ts";
 import { publicArchiveKinds, fullArchiveKinds } from "./archive-presentation.ts";
 import { DAY_MS } from "../core/clock.ts";
@@ -27,6 +28,7 @@ export function createDateArchive(world:PlayerRuntime) {
   const downloadDay=button("export-archive-day","下载所选日期");
   const upload=element("input");upload.type="file";upload.accept=".json,application/json";upload.id="import-timeline";
   const open=element("label","settings-file","打开只读档案");open.append(upload);actions.append(downloadDay,download,open);
+  for(const item of [downloadDay,download,open])item.insertAdjacentHTML("afterbegin",icon(item===open?"load":"save"));
   const notice=element("p","settings-help");notice.id="archive-import-note";notice.setAttribute("role","status");
   const index=element("aside","archive-index"),page=element("article","archive-leaf");
   const heading=element("h3"),reader=element("header","archive-date-heading");
@@ -74,7 +76,7 @@ export function createDateArchive(world:PlayerRuntime) {
     const content=JSON.stringify([pageId,rows]);
     if (content!==entriesKey) {
       entriesKey=content;
-      const offset=pageKey===pageId?paper.scrollTop:0;
+      const reset=pageKey!==""&&pageKey!==pageId;
       pageKey=pageId;
       // Printed matter belongs to the active life only. Imported timelines
       // cannot borrow a picture from a different world on the same date.
@@ -92,7 +94,9 @@ export function createDateArchive(world:PlayerRuntime) {
         const tag=element("span","archive-kind",(place?place+" · ":"")+kindLabel+(e.visibility?" · 全知视角":""));
         text.append(tag,element("p","",String(e.payload)));row.append(clock,text);return row;
       }));
-      paper.scrollTop=offset;
+      // One DOM replacement keeps the current scroll offset if new rows
+      // arrive. Only an explicit change of day, branch or filter starts over.
+      if(reset)paper.scrollTop=0;
     }
     empty.hidden=rows.length>0;
     setText(empty,kind.value?"这一天没有这一类记录。":"这一天还没有留下记录。");

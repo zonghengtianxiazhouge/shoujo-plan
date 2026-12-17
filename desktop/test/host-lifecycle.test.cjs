@@ -8,9 +8,10 @@ const turn=()=>new Promise(r=>setImmediate(r));
 
 // The mock exercises wiring without starting Chromium, displaying a dialog or
 // touching a user's storage. Packaged UI smoke is a separate acceptance step.
-async function setup({lock=true,shellMissing=false,badLoad=false,stalled=false}={}) {
+async function setup({lock=true,shellMissing=false,badLoad=false,stalled=false,platform="win32"}={}) {
   const windows=[],sessions=[],dialogs=[],prompts=[],events=[],errors=[],timers=[];
   const app=Object.assign(new EventEmitter(),{enableSandbox(){},setAppUserModelId(){},
+    switches:[],commandLine:{appendSwitch(name){app.switches.push(name);}},
     getPath:()=>path.join(require('node:os').tmpdir(),'shoujo-test-no-persistence'),requestSingleInstanceLock:()=>lock,whenReady:()=>Promise.resolve(),isPackaged:true,
     quit(){app.quitting=true;},exit(code){app.exitCode=code;}});
   const ipcMain=Object.assign(new EventEmitter(),{handlers:new Map(),handle(key,fn){this.handlers.set(key,fn);}});
@@ -43,13 +44,17 @@ async function setup({lock=true,shellMissing=false,badLoad=false,stalled=false}=
     n==='node:fs'?{statSync(name){if(shellMissing&&name.endsWith('index.html'))throw Error('fixture private path');return {isFile:()=>true,size:1};}}:
     n==='./host-startup.cjs'?{...require('../host-startup.cjs'),startupJournal:()=>({id:'fixture-id',name:'startup-fixture.jsonl',write(...a){events.push(a);}})}:
     n.startsWith('./')?require(path.resolve(path.dirname(file),n)):require(n),__dirname:path.dirname(file),
-    process:{resourcesPath:'fixture',env:{}},
+    process:{resourcesPath:'fixture',env:{},platform},
     setTimeout(fn,ms){if(ms===1800||ms===25000){const entry={fn,ms};timers.push(entry);return entry;}return setTimeout(fn,ms);},
     clearTimeout(id){if(id?.fn)id.cancelled=true;else clearTimeout(id);}
   },{filename:file});
   await turn();
   return {w:windows[0],ipcMain,sessions,dialogs,prompts,menu,scheme,app,events,errors,timers};
 }
+test('Windows separates UI raster from WebGL, without disabling GPU compositing',async()=>{
+  assert.deepEqual((await setup()).app.switches,['disable-gpu-rasterization']);
+  assert.deepEqual((await setup({platform:'linux'})).app.switches,[]);
+});
 test('main window has stable scheme, sandbox, denied permission defaults and fixed commands',async()=>{
   const {w,ipcMain,sessions,menu,scheme}=await setup(),wc=w.webContents,p=w.options.webPreferences;
   assert.equal(w.url,HOME);assert.equal(scheme[0].privileges.secure,true);

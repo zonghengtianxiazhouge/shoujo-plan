@@ -10,7 +10,7 @@ export async function playerCSS(with3D=false) {
   // neither instantiates a renderer nor advances the clock.
   let css=(await Promise.all(sheets.map(p=>readFile(p,"utf8")))).join("\n");
   for(const [name,type] of Object.entries({"opening-room.jpg":"jpeg","title-ink.svg":"svg+xml",
-    "reading-town.svg":"svg+xml","diary-mio.png":"png","sky-dial.svg":"svg+xml",
+    "reading-town.svg":"svg+xml","sky-dial.svg":"svg+xml",
     "bookmark-sketch.svg":"svg+xml","spiral.svg":"svg+xml","paperclip.svg":"svg+xml"})){
     const asset=await readFile(new URL("../src/player/"+name,import.meta.url));
     css=css.replace("url("+name+")","url(data:image/"+type+";base64,"+asset.toString("base64")+")");

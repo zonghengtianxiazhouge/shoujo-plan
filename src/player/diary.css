@@ -44,7 +44,7 @@
   display:flex;flex-direction:column;overflow:auto;min-height:0;flex:1;position:relative;scrollbar-width:thin;
   background:repeating-linear-gradient(0deg,transparent 0 calc(var(--leading) - 1px),var(--rule) calc(var(--leading) - 1px) var(--leading)) 0 calc(var(--leading) * -.11) /100% var(--leading) local}
 #player .diary-prose{font:400 clamp(22px,min(2.14vw,4dvh),48px)/var(--leading) var(--mio-pen);white-space:pre-wrap;text-wrap:pretty;overflow-wrap:anywhere}
-#player .diary-sketch{pointer-events:none;width:36%;height:min(25dvh,18vw);margin:auto 0 0 auto;flex:none;background:url(diary-mio.png) bottom right/contain no-repeat;mix-blend-mode:multiply}
+#player .diary-sketch{pointer-events:none;width:36%;height:min(25dvh,18vw);margin:auto 0 0 auto;flex:none;object-fit:contain;object-position:bottom right;mix-blend-mode:multiply}
 #player .diary-lines > *{flex-shrink:0}
 #player .diary-sheet.is-empty .diary-sketch{position:absolute;right:0;bottom:0}
 #player .diary-lines .episode-paper{max-width:95%;margin:1em auto}

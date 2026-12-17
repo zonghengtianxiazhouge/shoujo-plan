@@ -124,7 +124,7 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
   };
   function askAbout(point:{id:string;line:string}){
     if(active==="scrapbook"){
-      navigate("observe",true);
+      navigate("observe");
       // Never change the subject or type of an unfinished note.
       if(hasDraft()){showComposer(true,true);refresh();return;}
     }
@@ -221,7 +221,7 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
         // Commit both native visibility changes before restoring fold motion.
         void panel.offsetWidth;
         other.removeAttribute("data-exchange");panel.removeAttribute("data-exchange");
-      }else if(!wasSheet)paceEntrance(panel);
+      }
     }
     for(const b of root.querySelectorAll<HTMLButtonElement>("button[data-page]")){
       if(b.dataset.page===route)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current");
@@ -229,6 +229,7 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
     setText(el("page-heading"),sceneRoutes[route]);document.title=`少女计划 · ${sceneRoutes[route]}`;
     if(destination==="menu")return; // openMenu refreshes after the rail has focus.
     refresh();
+    if(!wasSheet&&route!=="observe")paceEntrance(panel);
     if(focus){
       if(route==="observe")focusScene(wasSheet?sheetFocus:null);
       else if(route!=="power")el("sheet-title").focus({preventScroll:true});

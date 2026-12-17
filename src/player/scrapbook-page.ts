@@ -371,6 +371,8 @@ export function createScrapbook(world:PlayerRuntime,play:(item:Clipping)=>void,a
     const leaf=byKey.get(key)??bookmark(book)!;
     const old=current;current=leaf;key=leaf.key;
     sequence=indexed.get(leaf[mode])!;position=sequence.indexOf(leaf);
+    const keep=old?.key===key&&!jump;
+    const scroll=keep?body.scrollTop:0;
     group.value=leaf[mode];
     const byDay=mode==="day";
     const multipleYears=sequence[0]!.day.slice(0,4)!==sequence.at(-1)!.day.slice(0,4);
@@ -379,7 +381,6 @@ export function createScrapbook(world:PlayerRuntime,play:(item:Clipping)=>void,a
     const headline=(l:Leaf)=>l===leaf?focus:featured(l);
     quick.replaceChildren(...sequence.map(l=>new Option(byDay?l.subject:date(l)+"　"+headline(l).title,l.key)));
     quick.value=key;
-    const offset=list.scrollTop;
     list.replaceChildren(...sequence.map(l=>{
       const feature=headline(l),line=button("",()=>choose(l));
       const head=byDay?timeLabel(l.items[0]!.at):date(l);
@@ -413,16 +414,8 @@ export function createScrapbook(world:PlayerRuntime,play:(item:Clipping)=>void,a
     prev.disabled=position===0;next.disabled=position===sequence.length-1;
     const id=JSON.stringify([leaf,world.ended,hasDraft(),target]);
     if(signature!==id||jump)photo(focus);
-    // The picture takes a different amount of space than a sticker.
-    // Measure the date index only after its cover has been installed.
-    list.scrollTop=offset;
-    const marked=list.children[position] as HTMLElement;
-    if(marked.offsetTop<list.scrollTop||marked.offsetTop+marked.offsetHeight>list.scrollTop+list.clientHeight)
-      list.scrollTop=Math.max(0,marked.offsetTop-(list.clientHeight-marked.offsetHeight)/2);
-    if(signature===id&&!jump)return;
+    if(signature===id&&!jump){revealDate();return;}
     signature=id;
-    const keep=old?.key===key&&!jump;
-    const scroll=keep?body.scrollTop:0;
     const opened=keep?[...body.querySelectorAll("details")].map(d=>d.open):[];
     body.replaceChildren(...leaf.items.map(i=>detail(i,single,focus)));
     body.querySelectorAll("details").forEach((d,i)=>d.open=!!opened[i]);
@@ -445,6 +438,9 @@ export function createScrapbook(world:PlayerRuntime,play:(item:Clipping)=>void,a
     // A result can share its date with a long appointment slip. Land on
     // the actual result; preserve the reader's place on subsequent ticks.
     body.style.removeProperty("--turn-space");
+    // Install the photo and the full facing page before measuring either
+    // scroll box. A new book has no previous offset to restore.
+    revealDate();
     if(!single){
       const entry=body.children[leaf.items.indexOf(focus)] as HTMLElement;
       if(target||entry.offsetTop+entry.offsetHeight>body.clientHeight){
@@ -459,7 +455,7 @@ export function createScrapbook(world:PlayerRuntime,play:(item:Clipping)=>void,a
         if(!keep)body.scrollTop=top;
       }else if(!keep)body.scrollTop=0;
     }
-    if(keep||single)body.scrollTop=scroll;
+    if(old&&(keep||single))body.scrollTop=scroll;
     if(jump&&target){
       const entry=body.children[leaf.items.indexOf(focus)] as HTMLElement;
       entry.focus({preventScroll:true});
@@ -468,6 +464,12 @@ export function createScrapbook(world:PlayerRuntime,play:(item:Clipping)=>void,a
       const shift=old.day>leaf.day?-10:10;
       body.animate([{opacity:.25,transform:"translateX("+shift+"px)"},{opacity:1,transform:"none"}],{duration:200,easing:"ease-out"});
     }
+  }
+  function revealDate(){
+    if(list.hidden)return;
+    const marked=list.children[position] as HTMLElement;
+    if(marked.offsetTop<list.scrollTop||marked.offsetTop+marked.offsetHeight>list.scrollTop+list.clientHeight)
+      list.scrollTop=Math.max(0,marked.offsetTop-(list.clientHeight-marked.offsetHeight)/2);
   }
   function refresh(){
     const next=world.scrapbook();

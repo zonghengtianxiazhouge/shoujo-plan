@@ -698,4 +698,6 @@ function verge() {
 
 export const TOWN_TERRAIN_SVG = `<g stroke-linecap="round" stroke-linejoin="round" pointer-events="none">${definitions}${terrain()}${gardens()}${shoreDetail()}${neighbourhoods()}${verge()}</g>`;
 export const TOWN_ROADS_SVG = paintRoads();
-export const TOWN_BUILDINGS_SVG = `<g stroke-linecap="round" stroke-linejoin="round">${paintBuildings()}</g>`;
+// Each layer is an independent SVG document. The interactive foreground
+// still needs the symbols for its lamps, planters and benches.
+export const TOWN_BUILDINGS_SVG = `<g stroke-linecap="round" stroke-linejoin="round">${definitions}${paintBuildings()}</g>`;
