@@ -196,7 +196,7 @@
 @media(max-width:960px){
   #player:has([data-3d]) .town-notices{top:150px;width:calc(100vw - var(--edge-x) - var(--edge-r))}
   #player:has([data-3d]) #hud-place,#player:has([data-3d]) #hud-action{position:static;max-width:36vw}
-  #player:has([data-3d]) #hud-place{font-size:16px}
+  #player:has([data-3d]) #hud-place{position:relative;inset:auto;font-size:16px}
   #player:has([data-3d]) #scene-bottom-left{left:var(--edge-x)}
   #player #scene-bottom-right #scene-talk-toggle{min-width:46px;width:48px;padding:0 0 0 4px}
   #player #scene-talk-toggle::after{content:none}
