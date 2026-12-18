@@ -59,7 +59,7 @@ export const lifeEntries:VoiceEntry[]=[
   {id:"雨声",slot:"wonder",priority:89,need:["changedSky"],text:"那头说过的话和你刚才留意到的变化挨得很近。原因是谁，你没看见。"},
   {id:"未解",slot:"ability",priority:69,need:["odd"],text:"想起那回天气的事，还是觉得蹊跷。"},
   {id:"像是巧合",slot:"ability",priority:69,need:["natural"],text:"那回天象的事，你自己倒觉得赶巧了。"},
-  {id:"也许有本事",slot:"ability",priority:69,need:["power"],text:"你私下有点相信那头确实能让天气有变化，别的本事你可没见识过。"},
+  {id:"也许有本事",slot:"ability",priority:69,need:["power"],text:"你私下有点相信那头能让天气变一变。单凭那回的天色，你还猜不出他能管到哪儿。"},
   {id:"有些相信自称",slot:"identity",priority:67,need:["divine","selfReported"],text:"你自己渐渐有点信了：那头没准真是神明。"},
   {id:"不靠自称",slot:"identity",priority:67,need:["doubt"],text:"就算发生过些怪事，你也不大相信那头自称的身份。"},
   {id:"熟悉的人",slot:"company",priority:66,need:["familiar"],text:"这声音你已经听熟了，不必每次都从对方是谁说起。"},

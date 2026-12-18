@@ -98,7 +98,7 @@ export function ordinaryVoice(t:Turn) {
 // mind. A change of subject, refusal or previous test closes that opportunity.
 export function voiceOccasion(book:VoiceBook,s:InteractionState,p:Person,at:number,story:StoryState) {
   const stage=stageFor(book,p), prior=before(s,book.actor);
-  if(!prior.length)return;
+  if(!prior.some(t=>heardDialogue(t,at)))return;
   const through=s.memories[book.actor]!.length;
   if(!stage){
     const free=freeMoment(book,s,at,story,through);
@@ -267,7 +267,7 @@ export function voiceView(book:VoiceBook,s:InteractionState,t:Turn,at:number) {
   // her of the conversation (or of her chance to decide what to do).
   const deciding=sameEvent&&!!free.options&&!!free.until&&at<free.until;
   const life=t.encounter?.v===2?livedView(book,prior,t,at,tags,sources,words,ordinaryVoice(t)||deciding,s):undefined;
-  const selected=selectEntries(book.entries,tags,words);
+  const selected=heard||words?selectEntries(book.entries,tags,words):[];
   const prompt:VoicePrompt={notes:Object.fromEntries(selected.map(e=>[e.id,e.text])),
     ...(life?{life}:{}),
     ...(address.requested?{requestedName:address.requested.name}:{}),
