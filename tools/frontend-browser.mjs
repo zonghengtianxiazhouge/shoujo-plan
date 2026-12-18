@@ -331,6 +331,29 @@ async function checkMotion(page) {
   await page.clock.resume();
   await page.emulateMedia({reducedMotion:"no-preference"});
   await page.locator("html[data-motion=full]").waitFor();
+  // A slow software renderer must not spend seven multi-second frames
+  // moving the settings button into reach. Drive only the entry's frame clock.
+  const slow=await page.evaluate(()=>{
+    const rail=document.querySelector("#folio-menu"),raf=window.requestAnimationFrame,queue=[];
+    window.requestAnimationFrame=fn=>queue.push(fn);
+    try{
+      document.querySelector("#folio-toggle").click();
+      const trip=rail.getAnimations().find(a=>a.transitionProperty==="translate");
+      const start=performance.now(),step=ms=>queue.splice(0).forEach(cb=>cb(start+ms));
+      step(0);step(80);
+      const afterHitch=trip.currentTime;
+      step(2800);
+      const target=rail.querySelector('button[data-page="settings"]').getBoundingClientRect();
+      return {afterHitch,state:trip.playState,visible:target.left>=0&&target.right<=innerWidth+1};
+    }finally{
+      window.requestAnimationFrame=raf;
+      for(const callback of queue)raf.call(window,callback);
+    }
+  });
+  assert.ok(slow.afterHitch>0&&slow.afterHitch<=1000/30+.01);
+  assert.equal(slow.state,"finished");
+  assert.ok(slow.visible);
+  await page.locator("#folio-close").click();await settled(page);
   const rail=await sampleFold(page,"#folio-toggle","#folio-menu");
   for(const name of ["scrapbook","diary","town","settings","archive","power"]){
     const surface=name==="power"?"#panel":"#scene-sheet";

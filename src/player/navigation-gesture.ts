@@ -132,6 +132,10 @@ export function paceEntrance(surface: HTMLDialogElement, camera?: Element | null
       animation.currentTime = 0;
       return { animation, end: Number(animation.effect!.getComputedTiming().endTime) };
     });
+    if (!travel.length) return;
+    // Brief hitches should not eat the entrance. If rendering stalls for
+    // several whole trips, land the rail and its camera together on resume.
+    const deadline = start + 3 * Math.max(...travel.map(t => t.end));
     let elapsed = 0, last = start;
     function frame(now: number) {
       elapsed += Math.min(now - last, 1000 / 30);
@@ -140,12 +144,12 @@ export function paceEntrance(surface: HTMLDialogElement, camera?: Element | null
       for (const { animation, end } of travel) {
         // Closing cancels the old transition. Its replacement belongs to CSS.
         if (animation.playState !== "paused") continue;
-        if (elapsed >= end) animation.finish();
+        if (elapsed >= end || now >= deadline) animation.finish();
         else { animation.currentTime = elapsed; moving = true; }
       }
       if (moving) requestAnimationFrame(frame);
     }
-    if (travel.length) requestAnimationFrame(frame);
+    requestAnimationFrame(frame);
   });
 }
 
