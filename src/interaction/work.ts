@@ -396,6 +396,9 @@ export function changeWork(life: LifeConfig, config: InteractionOptions, ctx: Si
   if (o.op === "claim") {
     row(raw, "op id task attempt timeline refs historyFit personaAudit", "领取任务");
     if (!eligible(s,j,ctx.nowMs)) return;
+    const allowed = allowedRefs(s,j);
+    if (!Array.isArray(o.refs) || o.refs.some(r => typeof r !== "string" || !allowed.includes(r)) ||
+        o.refs.length !== new Set(o.refs).size) throw new Error("非法证据范围");
     // An old save may already have turned an ungrounded opening into an
     // expression job. Expire it before dispatch; never revise delivered text.
     const turn=j.task==="express"?s.turns[j.owner]:undefined;
@@ -403,9 +406,6 @@ export function changeWork(life: LifeConfig, config: InteractionOptions, ctx: Si
       j.status="expired";
       return;
     }
-    const allowed = allowedRefs(s,j);
-    if (!Array.isArray(o.refs) || o.refs.some(r => typeof r !== "string" || !allowed.includes(r)) ||
-        o.refs.length !== new Set(o.refs).size) throw new Error("非法证据范围");
     if (o.historyFit !== undefined) {
       if (!config.rSeriesContext || j.task !== "express") throw new Error("该任务不使用近期交流窗口");
       ctx.note("r-series.history-fit",{ owner:j.owner,attempt:j.attempt+1,fit:o.historyFit });
