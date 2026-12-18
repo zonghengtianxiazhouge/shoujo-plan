@@ -67,6 +67,8 @@ export function begin(life: LifeConfig, config: InteractionOptions, ctx: Simulat
   const actor = key(o.actor), id = key(o.id), input = shortText(o.input, 480);
   if (!s.timeline || !Object.hasOwn(life.actors, actor) || ["constructor","prototype"].includes(id) || id.startsWith("initiative-"))
     throw new Error("角色或交流编号无效");
+  if(config.schoolPair&&actor!==config.voiceBook?.actor&&config.schoolPair.supports(ctx.getAttribute))
+    throw Error("对方听不到这道声音");
   const selected = playerChoice(life, config, o.choice, actor);
   const pointedAt=o.pointedAt===undefined?undefined:key(o.pointedAt);
   if (Object.hasOwn(s.turns, id)) {

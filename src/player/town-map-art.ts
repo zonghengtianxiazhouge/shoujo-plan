@@ -2,8 +2,8 @@
 // coordinate system. Names, access, the selected route and people belong to the UI.
 import { pointOnTownRoad, TOWN_ROADS, TOWN_SITES, townRoad, type TownRoad } from "./town-map-layout.ts";
 
-const ink = "#687266", roofInk = "#697268", wood = "#987b61";
-const glass = "#95b6ae", lightGlass = "#c3d6c1", cream = "#f7edcf";
+const ink = "#805b59", roofInk = "#765558", wood = "#987b61";
+const glass = "#99a9bf", lightGlass = "#d3dbea", cream = "#f7edcf";
 const path = (d: string, fill: string, stroke = "none", width = 1.5) =>
   `<path d="${d}" fill="${fill}" stroke="${stroke}" stroke-width="${width}"/>`;
 const line = (d: string, stroke = ink, width = 1.5) => path(d, "none", stroke, width);
@@ -18,27 +18,27 @@ const asset = (id: string, x: number, y: number, scale = 1) =>
   `<use href="#tm-art-${id}" transform="translate(${x} ${y}) scale(${scale})"/>`;
 const symbol = (id: string, art: string) => `<g id="tm-art-${id}">${art}</g>`;
 const foundation = (width: number) => `<g opacity=".46">${oval(5, -2, width / 2 + 9, 5.8, "#aaa186")}</g>`;
-const shadow = (width: number) => `<g opacity=".32">${oval(5, 0, width, width * .26, "#839278")}</g>`;
+const shadow = (width: number) => `<g opacity=".32">${oval(5, 0, width, width * .26, "#b2796e")}</g>`;
 
 function broadleaf(shade: string, foliage: string, sun: string) {
-  return shadow(17) + path("M-2 0l1-24 4-4 1 27z", "#a68a68", "#7a8068", 1.2)
-    + path("M-5-15q-13 1-13-9-8-6-3-15 2-6 8-6 0-9 10-11 7-5 14 2 10-1 12 10 8 4 6 12 3 8-6 14-4 5-11 2-8 6-17 1z", shade, "#79896d", 1.55)
+  return shadow(17) + path("M-2 0l1-24 4-4 1 27z", "#a68a68", "#915f57", 1.2)
+    + path("M-5-15q-13 1-13-9-8-6-3-15 2-6 8-6 0-9 10-11 7-5 14 2 10-1 12 10 8 4 6 12 3 8-6 14-4 5-11 2-8 6-17 1z", shade, "#a45e59", 1.55)
     + path("M-18-28q-6-4-1-12 4-4 9-4 0-9 9-10 7-4 12 3 8-2 11 6-7-2-9 5-7-5-11 0-7 0-7 7-9-1-13 5z", foliage)
     + path("M-16-38q3-6 8-5m5-5q3-3 7-1m8 13q4-3 8 0", "none", sun, 2.2)
-    + line("M1-2l1-21m0 9-7-7m7 1 6-7", "#818267", 1.5);
+    + line("M1-2l1-21m0 9-7-7m7 1 6-7", "#985754", 1.5);
 }
 
 function pine() {
   return shadow(13) + box(-2, -19, 4, 18, "#998265")
-    + path("M0-62l-11 23 5-2-12 18 8-2-12 14q17 8 42-1l-11-14 6 1-10-16 4 1z", "#7f9e83", "#768875")
-    + path("M0-61l-10 22 8-3-7 12 9-3-6 12 9-3-6 12-10 3-7-1 10-15-6 3 10-18-4 1z", "#a0b494")
-    + line("M2-35l5 4m-7 1-5 4m9 5 6 3", "#a9ba98", 1.7);
+    + path("M0-62l-11 23 5-2-12 18 8-2-12 14q17 8 42-1l-11-14 6 1-10-16 4 1z", "#95737b", "#775762")
+    + path("M0-61l-10 22 8-3-7 12 9-3-6 12 9-3-6 12-10 3-7-1 10-15-6 3 10-18-4 1z", "#b3898b")
+    + line("M2-35l5 4m-7 1-5 4m9 5 6 3", "#deb8b0", 1.7);
 }
 
 function cypress() {
   return shadow(11) + box(-1.6, -16, 3.5, 16, "#967e60")
-    + path("M1-64c-3 1-9 23-7 29-6 10-8 21-3 26 4 6 14 6 18-1 5-8-1-19-2-28 1-8-3-23-6-26z", "#83a18b", "#758774")
-    + path("M1-58q-5 17-3 24-6 15-4 21l4 4q-1-12 3-24z", "#a4b892");
+    + path("M1-64c-3 1-9 23-7 29-6 10-8 21-3 26 4 6 14 6 18-1 5-8-1-19-2-28 1-8-3-23-6-26z", "#a97877", "#895962")
+    + path("M1-58q-5 17-3 24-6 15-4 21l4 4q-1-12 3-24z", "#c69285");
 }
 
 function bench() {
@@ -57,10 +57,10 @@ function pot(x: number, y: number, scale = 1) {
 
 const definitions = `<defs>
   <linearGradient id="tm-art-land" x1="0" y1="0" x2=".35" y2="1" gradientUnits="objectBoundingBox">
-    <stop stop-color="#e5ead4"/><stop offset=".42" stop-color="#eeead2"/><stop offset="1" stop-color="#efe2c6"/>
+    <stop stop-color="#fbe4cf"/><stop offset=".42" stop-color="#ffebd5"/><stop offset="1" stop-color="#ffe6ce"/>
   </linearGradient>
   <linearGradient id="tm-art-water" x1="0" y1="0" x2="1" y2="1">
-    <stop stop-color="#b7d7ca"/><stop offset=".49" stop-color="#8cbeb7"/><stop offset="1" stop-color="#a8cfc3"/>
+    <stop stop-color="#c2d5e7"/><stop offset=".49" stop-color="#95abc5"/><stop offset="1" stop-color="#b0c7de"/>
   </linearGradient>
   <pattern id="tm-art-paper" width="53" height="47" patternUnits="userSpaceOnUse">
     <path d="M3 17l3-1m15 15 2-1m13-21 3 1m7 29 2-1" fill="none" stroke="#8d8c6e" stroke-opacity=".22" stroke-width=".8"/>
@@ -69,8 +69,8 @@ const definitions = `<defs>
   <pattern id="tm-art-field-lines" width="11" height="11" patternUnits="userSpaceOnUse" patternTransform="rotate(20)">
     <path d="M3 0v11" stroke="#849e78" stroke-width="2" opacity=".57"/><path d="M5 0v11" stroke="#f6edcc" stroke-width="1.4"/>
   </pattern>
-  ${symbol("linden", broadleaf("#92ad8a", "#b6c99c", "#d4dcaf"))}
-  ${symbol("pear", broadleaf("#9cb28b", "#c4cca0", "#e4dfb3"))}
+  ${symbol("linden", broadleaf("#cd766c", "#f59880", "#ffd4b0"))}
+  ${symbol("pear", broadleaf("#df896f", "#fab093", "#ffe0b3"))}
   ${symbol("maple", broadleaf("#b77569", "#d99a83", "#eeb69a"))}
   ${symbol("cherry", broadleaf("#c99691", "#e5b8ae", "#f5d6c4"))}
   ${symbol("pine", pine())} ${symbol("willow",willow())}
@@ -95,18 +95,18 @@ const definitions = `<defs>
 // built-up blocks. Paving is drawn separately, only for actual walking edges.
 function terrain() {
   const mountains =
-    path("M0 0h1600v65q-114 14-193-1-88-16-168-6-105 17-219-9-129-27-226-13-112 13-195 22-99 12-188-9-81-20-164 2Q113 83 0 60z", "#edeedc")
-    + path("M0 33Q74 2 121 22q28-1 51 10 54-34 88-27 27 2 55 19 39-20 91-1 34 13 59 5 53-32 100-18 53 13 86 3 61-31 115-5 47 23 83 15 71-19 122 9 58 16 119-7 59-24 103-6 52 21 92 15 64-22 107-8 59 23 97 9 49-18 111-3v41H0z", "#c8d3be")
-    + path("M0 57q59-28 107-13 50 19 91 2 46-22 82-14 51 15 95 12 44-1 75 8 60 11 95-7 44-26 92-16 39 10 76 9 42-3 66 10 50 20 91 8 52-20 107-1 54 19 98 7 41-13 77-4 66 19 116 2 85-32 146-5 49 18 94 1 42-17 92 0v25q-133-4-212 2-100 7-218-5-222-28-392 3-87 17-191 8-163-17-296 4-126 20-219 4Q84 80 0 100z", "#b3c4a9")
+    path("M0 0h1600v65q-114 14-193-1-88-16-168-6-105 17-219-9-129-27-226-13-112 13-195 22-99 12-188-9-81-20-164 2Q113 83 0 60z", "#ffead4")
+    + path("M0 33Q74 2 121 22q28-1 51 10 54-34 88-27 27 2 55 19 39-20 91-1 34 13 59 5 53-32 100-18 53 13 86 3 61-31 115-5 47 23 83 15 71-19 122 9 58 16 119-7 59-24 103-6 52 21 92 15 64-22 107-8 59 23 97 9 49-18 111-3v41H0z", "#f9c1ae")
+    + path("M0 57q59-28 107-13 50 19 91 2 46-22 82-14 51 15 95 12 44-1 75 8 60 11 95-7 44-26 92-16 39 10 76 9 42-3 66 10 50 20 91 8 52-20 107-1 54 19 98 7 41-13 77-4 66 19 116 2 85-32 146-5 49 18 94 1 42-17 92 0v25q-133-4-212 2-100 7-218-5-222-28-392 3-87 17-191 8-163-17-296 4-126 20-219 4Q84 80 0 100z", "#eba395")
     + line("M-6 77q74-18 142 1t116-7m205 1q91 14 159-9m90-5 45 8m555 8q61-12 95-3m98 6q58-14 101-10", "#9caf98", 1.4)
-    + path("M0 96q119-22 202-1 84 18 127 9 111-17 187-12 96 8 163-3 87-18 176-17 102-2 195 11 80 12 148 9 98-7 176-5 129 12 226 4v19q-170-2-276-1-178-8-275-14-122-9-239 5-170 19-289 2-81-10-174 7-99 19-180 4Q80 95 0 116z", "#cdd6b5");
+    + path("M0 96q119-22 202-1 84 18 127 9 111-17 187-12 96 8 163-3 87-18 176-17 102-2 195 11 80 12 148 9 98-7 176-5 129 12 226 4v19q-170-2-276-1-178-8-275-14-122-9-239 5-170 19-289 2-81-10-174 7-99 19-180 4Q80 95 0 116z", "#fac5ac");
   const hills = [
-    ["M-30 118Q121 83 224 107T457 126q103-5 185 27 83 33 153 21l45 109q-138-17-217 24-163 67-302 6-122-49-291 32z","#d7dfba"],
-    ["M-22 256q102-9 195 43 110 59 196 45 92-18 179 6 97 21 160 0 61-14 117 11l-31 66q-132 35-249 7-123-29-260 7-112 19-307-19z","#d6dcb7"],
-    ["M-22 436q80 13 145-4 190-57 307-30 102 19 183 13 83-6 157-29 84-26 190-7l-61 140q-80 65-174 89-157 37-278 11-68-16-175-1-170 35-294 8z","#e4dfbf"],
-    ["M-21 633q112-36 215-18 163 35 253 22 123-20 232-11 100 11 178 76 59 56 137 50l-51 197H-21z","#e1d6b6"],
-    ["M765 335q90 15 180 8 115-14 185 32 89 58 172 39 101-30 185-33l-40 123-131 87q-75 1-151 36-112 46-225 23-104-24-151-89-34-51-126-49z","#d3d8b2"],
-    ["M875 653q94-51 181-45 110 8 198-50 85-55 160-50l-26 244-160 196H811q-10-72 36-135 56-73 28-160z","#c9d4ae"],
+    ["M-30 118Q121 83 224 107T457 126q103-5 185 27 83 33 153 21l45 109q-138-17-217 24-163 67-302 6-122-49-291 32z","#fbdcc3"],
+    ["M-22 256q102-9 195 43 110 59 196 45 92-18 179 6 97 21 160 0 61-14 117 11l-31 66q-132 35-249 7-123-29-260 7-112 19-307-19z","#f7d9be"],
+    ["M-22 436q80 13 145-4 190-57 307-30 102 19 183 13 83-6 157-29 84-26 190-7l-61 140q-80 65-174 89-157 37-278 11-68-16-175-1-170 35-294 8z","#ffedd7"],
+    ["M-21 633q112-36 215-18 163 35 253 22 123-20 232-11 100 11 178 76 59 56 137 50l-51 197H-21z","#f9dec6"],
+    ["M765 335q90 15 180 8 115-14 185 32 89 58 172 39 101-30 185-33l-40 123-131 87q-75 1-151 36-112 46-225 23-104-24-151-89-34-51-126-49z","#f5d6c0"],
+    ["M875 653q94-51 181-45 110 8 198-50 85-55 160-50l-26 244-160 196H811q-10-72 36-135 56-73 28-160z","#f2d0bc"],
   ].map(([d,c]) => path(d!, c!)).join("");
   const riverBank = "M1650 346C1566 373 1573 455 1491 492S1369 540 1348 591C1321 652 1372 706 1323 774S1205 850 1141 919";
   const river = riverBank + "L1301 940C1371 871 1452 837 1477 769S1473 654 1510 612C1558 567 1629 557 1665 484Z";
@@ -226,7 +226,7 @@ function schoolhouse() {
     + path("M-9-29l7-6h18l8 5-1 3H-9z","#a8b8a0",ink,1.5)
     + box(-7,-8,27,3.5,"#ebe2c7",ink,.5,1)
     + path("M-64-79H80l24-14v-4L80-84H-64z","#9caa91",ink,1.5);
-  const roof = path("M-64-84l24-14h144L80-84z","#c2c9ae",ink,1.7)
+  const roof = path("M-64-84l24-14h144L80-84z","#e5ae95",ink,1.7)
     + path("M-49-87l12-7h111l-10 7z","#d0d3b7")
     + block(27,-91,23,12,10,"#daccac","#b5af95","#b9c3a9")
     + box(31,-99,6,8,"#9fab95",ink,.3,1)
@@ -330,7 +330,7 @@ function supermarket() {
 
 function bookstore() {
   const shelves = repeat(7,i => box(-36+i*3,-15-(i%3)*1.5,1.8,6+(i%3)*1.5,
-    ["#b98972","#c9b27b","#839d90"][i%3]!));
+    ["#b98972","#c9b27b","#b98787"][i%3]!));
   return foundation(92) + block(-43,-6,83,51,16,"#ddbd9d","#c2aa8c","#d6c5a3")
     + tileRoof(-46,-56,90,18,13,"#899995","#738786")
     + repeat(3,i => windowPane(-33+i*25,-49,15,11))
@@ -479,7 +479,7 @@ function paintRoads() {
 function contextHouse(style: "timber" | "tile" | "shop") {
   const timber = style === "timber", shop = style === "shop";
   const face = timber ? "#d8bf9f" : shop ? "#dcc7a9" : "#d8ceb1";
-  const tiles = timber ? "#b0957d" : shop ? "#ae9382" : "#93a49a";
+  const tiles = timber ? "#b0957d" : shop ? "#ae9382" : "#b48078";
   const shade = timber ? "#96836f" : shop ? "#9e8878" : "#84958a";
   return foundation(46) + block(-23,-3,44,shop?26:24,12,face,"#c4b79b","#dcd8b9")
     + tileRoof(-26,shop?-28:-26,50,14,shop?9:13,tiles,shade)
@@ -539,7 +539,7 @@ function gardens() {
     + wash("M1161 323q51-36 114-50 45-7 79-3l8 21q-7 19-24 30-68-5-119 3z","#c1cba1")
     + wash("M1392 242q54-51 117-43 42 5 64 26l-9 102-83 29q-40-13-66-34z","#d0cbaa");
   const southLawns =
-    wash("M895 552q39-69 90-98 57-31 119-15l41 34q-42 28-70 62-39 45-90 62-51 15-90-45z","#c9d2ab")
+    wash("M895 552q39-69 90-98 57-31 119-15l41 34q-42 28-70 62-39 45-90 62-51 15-90-45z","#f5d1b6")
     + wash("M1007 659q69-30 143-28l56-4 43 8 11 35-25 41q-45 12-89-1-69-23-139-51z","#adc39c")
     + wash("M1068 816q48-10 92-3l61 23-51 63-93 15q-27-73-9-98z","#b9cba7")
     + wash("M736 851q33-37 73-30l43 55-28 37-119-2z","#c4cda8");
@@ -698,4 +698,6 @@ function verge() {
 
 export const TOWN_TERRAIN_SVG = `<g stroke-linecap="round" stroke-linejoin="round" pointer-events="none">${definitions}${terrain()}${gardens()}${shoreDetail()}${neighbourhoods()}${verge()}</g>`;
 export const TOWN_ROADS_SVG = paintRoads();
-export const TOWN_BUILDINGS_SVG = `<g stroke-linecap="round" stroke-linejoin="round">${paintBuildings()}</g>`;
+// Each layer is an independent SVG document. The interactive foreground
+// still needs the symbols for its lamps, planters and benches.
+export const TOWN_BUILDINGS_SVG = `<g stroke-linecap="round" stroke-linejoin="round">${definitions}${paintBuildings()}</g>`;

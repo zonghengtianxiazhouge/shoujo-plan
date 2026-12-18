@@ -374,3 +374,18 @@ test("离线同名猫狗先分清是哪只，再答她实际听过的那项",asy
     }finally{resumed.close();}
   }finally{thread.close();}
 });
+
+test("关闭主动交流并跳过新话题，已约好的碰头仍按程序完成",async t=>{
+  const {e,s}=load(t,"afternoon");
+  const prior=Object.getOwnPropertyDescriptor(globalThis,"window");
+  const rule=JSON.stringify({version:1,rules:{"initiative:lead":{enabled:false,fallback:"skip"}}});
+  Object.defineProperty(globalThis,"window",{configurable:true,value:{localStorage:{getItem:()=>rule}}});
+  t.after(()=>{if(prior)Object.defineProperty(globalThis,"window",prior);else Reflect.deleteProperty(globalThis,"window");});
+  const date=meeting(turns(e),e.nowMs)!;
+  await s.advance(date.after-e.nowMs);
+  await s.advance(40*MINUTE);
+  assert.equal(latest(e).encounter?.occasion?.why,"visit");
+  assert.equal(latest(e).reaction?.move,"nod");
+  await s.say("澪，我来了。");
+  assert.equal(meeting(turns(save(e)),e.nowMs)?.state,"met");
+});

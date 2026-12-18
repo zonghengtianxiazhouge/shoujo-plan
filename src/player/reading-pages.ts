@@ -1,3 +1,5 @@
+import { stampDate } from "./folio-elements.ts";
+import { wing } from "./scene-frame.ts";
 import { endingHeading } from "./archive-presentation.ts";
 import type { HistoryArchive } from "../core/world.ts";
 import type { Observation } from "../observation/types.ts";
@@ -26,10 +28,14 @@ export function createReadingPages(world:PlayerRuntime,view:()=>Observation,navi
     <div class="observation-heading"><span class="location-symbol">${icon("place")}</span><h2 id="text-place"></h2></div>
     <div class="observation-activity"><span id="text-person"></span><span class="activity-dot" aria-hidden="true"></span><strong id="text-action"></strong></div>
     <div id="prose" class="reading-prose"></div>
+    <section id="pair-notes" hidden aria-label="亲眼所见">
+      <header><h3>亲眼所见</h3><div id="pair-days" role="group" aria-label="查看日期"></div></header>
+      <div id="pair-lines" tabindex="0" aria-label="当天的交流和活动"></div>
+    </section>
     </article>
     <aside class="observation-companion" aria-label="此刻的生活">
-      <details class="observation-card"><summary>最近的足迹</summary><ol id="observation-history"></ol><p id="observation-history-empty" class="muted">暂无记录</p></details>
-      <details class="observation-card observation-journal"><summary>日记</summary><p id="observation-journal-preview"></p><p id="observation-journal-source" class="source-note" hidden></p><button type="button" class="text-button" id="observation-open-diary">翻开日记</button></details>
+      <details class="observation-card"><summary>澪的足迹</summary><ol id="observation-history"></ol><p id="observation-history-empty" class="muted">暂无记录</p></details>
+      <details class="observation-card observation-journal"><summary>澪的日记</summary><p id="observation-journal-preview"></p><p id="observation-journal-source" class="source-note" hidden></p><button type="button" class="text-button" id="observation-open-diary">翻开日记</button></details>
     </aside></div>`;
   const obs=<T extends HTMLElement=HTMLElement>(id:string)=>observe.querySelector<T>("#"+id)!;
   const endCard=element("section","ending-note"),endTitle=element("h2"),endBody=element("p"),endActions=element("div","archive-actions");
@@ -90,7 +96,7 @@ export function createReadingPages(world:PlayerRuntime,view:()=>Observation,navi
     recapDiaries.hidden=!r.diaries||!turnPage.hidden;setText(recapDiaries,r.diaries?"澪写了 "+r.diaries+" 篇日记。":"");
     recapEmpty.hidden=!!(r.moments.length||r.diaries);
   }
-  let proseKey="",recentKey="";
+  let proseKey="",recentKey="",pairKey="",readingDay="",latestDay="";
   obs<HTMLButtonElement>("observation-open-diary").onclick=()=>navigate?.("diary");
   function renderObserve() {
     renderRecap();renderInspector();
@@ -98,7 +104,9 @@ export function createReadingPages(world:PlayerRuntime,view:()=>Observation,navi
     const key=JSON.stringify(v.paragraphs);
     if(key!==proseKey){proseKey=key;obs("prose").replaceChildren(...v.paragraphs.map(p=>element("p","",p)));}
     // The overview reuses the public notebook, never a character's private memories or future events.
-    const recent=world.notebook().history.slice(0,3),historyKey=JSON.stringify(recent);
+    const followingMio=!world.watch||world.watch.sight.target==="lead";
+    obs("text-view").querySelector<HTMLElement>(".observation-companion")!.hidden=!followingMio;
+    const recent=followingMio?world.notebook().history.slice(0,3):[],historyKey=JSON.stringify(recent);
     if(historyKey!==recentKey){
       recentKey=historyKey;obs("observation-history-empty").hidden=recent.length>0;
       obs("observation-history").replaceChildren(...recent.map(moment=>{
@@ -106,7 +114,48 @@ export function createReadingPages(world:PlayerRuntime,view:()=>Observation,navi
         time.dateTime=new Date(moment.at).toISOString();row.append(time,element("p","",moment.text));return row;
       }));
     }
-    const diaryEntries=world.game?.journal().diaryEntries??[];
+    const lines=world.watch?.lines??[],newKey=JSON.stringify(lines);
+    if(pairKey!==newKey){
+      pairKey=newKey;
+      obs("pair-notes").hidden=!lines.length;
+      const day=(t:number)=>new Date(t).toISOString().slice(0,10);
+      const days=[...new Set(lines.map(x=>day(x.at)))];
+      const list=obs("pair-lines");
+      const controls=days.map(date=>{
+        const button=element("button","text-button");
+        const weekday="日一二三四五六"[new Date(date+"T00:00:00Z").getUTCDay()]!;
+        button.append(element("span","","周"+weekday),element("time","",dateLabel(date)));
+        button.type="button";button.onclick=()=>show(date);
+        return button;
+      });
+      function show(date:string,offset=0){
+        readingDay=date;
+        controls.forEach((b,i)=>b.setAttribute("aria-pressed",String(days[i]===date)));
+        const groups:HTMLElement[]=[];
+        let group:HTMLElement|undefined,last="";
+        for(const line of lines){
+          if(day(line.at)!==date)continue;
+          const caption=timeLabel(line.at)+"　"+line.place;
+          if(!group||caption!==last){
+            group=element("section","pair-scene");last=caption;
+            group.append(element("time","",caption));groups.push(group);
+          }
+          group.append(element("p",line.speech?"pair-quote":"",line.text));
+        }
+        list.replaceChildren(...groups);list.scrollTop=offset;
+      }
+      obs("pair-days").replaceChildren(...controls);
+      // Let someone finish reading Wednesday even as Friday keeps moving.
+      const latest=days.at(-1)??"";
+      const selected=readingDay!==latestDay&&days.includes(readingDay)?readingDay:latest;
+      if(selected){
+        const tail=selected===latest&&(readingDay!==selected||list.scrollHeight-list.clientHeight-list.scrollTop<12);
+        show(selected,selected===readingDay?list.scrollTop:0);
+        if(tail)list.scrollTop=list.scrollHeight;
+      }else readingDay="";
+      latestDay=latest;
+    }
+    const diaryEntries=followingMio?world.game?.journal().diaryEntries??[]:[];
     let latest=diaryEntries[0];
     for(const entry of diaryEntries)if(!latest||entry.date>latest.date)latest=entry;
     const preview=latest?.text.trim();
@@ -118,7 +167,7 @@ export function createReadingPages(world:PlayerRuntime,view:()=>Observation,navi
     if(ending){setText(endTitle,endingHeading(ending.kind));endBody.hidden=ending.kind!=="good";setText(endBody,ending.kind==="good"?"澪的故事，还在继续。":"");endActions.hidden=ending.kind!=="bad";}
   }
 
-  const map=createTownMap(world,view),town=map.node;
+  const map=createTownMap(world,world.mioView),town=map.node;
   const renderTown=()=>map.refresh();
 
   // Detached by default. Turning full knowledge off clears the actual value nodes,
@@ -136,6 +185,9 @@ export function createReadingPages(world:PlayerRuntime,view:()=>Observation,navi
   }
   disclosure.ontoggle=renderInspector;
 
+  // Start decoding the bundled handwriting while the town opens, rather
+  // than swapping fonts and reflowing the spread halfway through a turn.
+  void document.fonts.load("400 22px JasonHandwriting1").catch(()=>console.warn("手写字体加载失败，使用本机字体。"));
   const diary=pageSection("diary");diary.classList.add("diary-page");diary.append(pageHeading("澪的日记"));
   const diaryLayout=element("div","diary-layout"),calendar=diaryCalendar(chooseDate);
   const diarySheet=element("article","diary-sheet"),diaryDate=element("h3","diary-title"),diaryText=element("div","diary-prose");diaryText.id="diary";
@@ -143,17 +195,24 @@ export function createReadingPages(world:PlayerRuntime,view:()=>Observation,navi
   const diaryNotice=element("p","inline-notice");diaryNotice.setAttribute("role","status");
   const keepsakes=element("div","diary-keepsakes");
   const dayName=element("span","diary-weekday"),dateline=element("header","diary-dateline");
-  dateline.append(diaryDate,dayName);
+  const ribbon=element("span","diary-ribbon");ribbon.innerHTML=wing;
+  diaryDate.classList.add("folio-date");
+  dateline.append(diaryDate,dayName,ribbon);
   const ink=element("div","diary-lines");
-  ink.append(diaryText,keepsakes,diaryRetry,diaryNotice);
-  diarySheet.append(dateline,ink,calendar.pages);
+  const sketch=element("img","diary-sketch"),embedded=document.getElementById("content:diary-mio.png")?.textContent;
+  sketch.alt="";sketch.draggable=false;sketch.decoding="async";sketch.fetchPriority="low";
+  sketch.src=embedded?"data:image/png;base64,"+embedded:"diary-mio.png";
+  // A hidden background would start decoding on the first visible frame.
+  void sketch.decode().catch(()=>console.warn("日记插图加载失败。"));
+  ink.append(diaryText,keepsakes,diaryRetry,diaryNotice,sketch);
+  diarySheet.append(dateline,ink);
   diaryLayout.append(calendar.index,diarySheet);diary.append(diaryLayout);
   let selectedDate:string|null=null,diaryKey="";
   function chooseDate(date:string){
     const previous=selectedDate??diarySheet.dataset.date;
     selectedDate=date;renderDiary();
     if(previous&&date!==previous){
-      diarySheet.scrollTop=0;
+      ink.scrollTop=0;
       if(document.documentElement.dataset.motion!=="reduced"&&!matchMedia("(prefers-reduced-motion:reduce)").matches){
         const delta=previous<date?1:-1;
         ink.animate([{opacity:.22,transform:"translateX("+delta*10+"px) rotateY("+delta*8+"deg)"},{opacity:1,transform:"none"}],{duration:220,easing:"ease-out"});
@@ -172,12 +231,13 @@ export function createReadingPages(world:PlayerRuntime,view:()=>Observation,navi
     const entries=world.game?.journal().diaryEntries??[],dates=entries.map(p=>p.date).sort().reverse();
     if(selectedDate&&!dates.includes(selectedDate))selectedDate=null;
     const chosen=selectedDate??dates[0],entry=entries.find(p=>p.date===chosen);
-    const key=JSON.stringify([entries,chosen??new Date(view().time).toISOString().slice(0,10)]);if(key===diaryKey)return;diaryKey=key;
+    const key=JSON.stringify([entries,chosen,new Date(view().time).toISOString().slice(0,10)]);if(key===diaryKey)return;diaryKey=key;
     const weekday=calendar.show(dates,chosen,view().time);
     diarySheet.dataset.date=chosen??"";
     setText(dayName,entry?weekday:"");
     diarySheet.classList.toggle("is-empty",!entry);
-    setText(diaryDate,entry?dateLabel(entry.date):"今日尚未记录");
+    stampDate(diaryDate,chosen??new Date(view().time).toISOString().slice(0,10));
+    if(!entry)setText(dayName,"今日尚未记录");
     setText(diaryText,entry?.text??"");
     const papers=entry?.complete?world.diaryPapers(entry.date):[];
     keepsakes.replaceChildren(...papers.map(p=>{const slip=paperDetail();slip.show(p);return slip.node;}));
@@ -228,9 +288,11 @@ export function createReadingPages(world:PlayerRuntime,view:()=>Observation,navi
     }
   }
   const renders:Record<string,()=>void>={observe:renderObserve,town:renderTown,diary:renderDiary,archive:renderArchive};
-  return {pages:[{id:"observe",node:observe},{id:"town",node:town},{id:"diary",node:diary},{id:"archive",node:archive}],
+  return {diaryPages:calendar.pages,archives:dateArchive.pager,pages:[{id:"observe",node:observe},{id:"town",node:town},{id:"diary",node:diary},{id:"archive",node:archive}],
+    selectArchiveDay:dateArchive.selectLiveDay,
+    locateScene(){if("locateScene" in map)map.locateScene(view());},
     refresh(id:string){renders[id]?.();},
     destroy(){map.destroy();},
     modeChanged(){clearInspector();dateArchive.clear();for(const node of folders.values())node.remove();folders.clear();},
-    reset(){dismissGood=false;setText(diaryNotice,"");selectedDate=null;clearInspector();dateArchive.reset();map.reset();proseKey=recentKey=diaryKey="";}};
+    reset(){dismissGood=false;setText(diaryNotice,"");selectedDate=null;clearInspector();dateArchive.reset();map.reset();proseKey=recentKey=diaryKey=readingDay=latestDay="";pairKey="reset";obs("pair-lines").replaceChildren();}};
 }

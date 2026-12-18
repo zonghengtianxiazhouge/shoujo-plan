@@ -8,6 +8,6 @@ export const WAKE = "interaction.wake";
 export const PREPARE = "interaction.prepare";
 export const CALENDAR = "interaction.calendar";
 export const INIT = "interaction.init";
-export const stateOf = (ctx: SimulationContext) => ctx.getAttribute(STATE) as InteractionState;
+export const stateOf = (ctx: Pick<SimulationContext,"getAttribute">) => ctx.getAttribute(STATE) as InteractionState;
 export const storeState = (ctx: SimulationContext, s: InteractionState) => ctx.setAttribute(STATE, s);
 export const interactionView = (engine: SimulationEngine) => engine.attribute(STATE) as InteractionState;

@@ -14,6 +14,7 @@ import { newJob } from "./types.ts";
 import { evidence, profile, trustOf } from "./context.ts";
 import { isImpressionExchange, remember } from "./memory.ts";
 import { confideTopic, shareTopic } from "./relationship.ts";
+import { closeSchool } from "./school-director.ts";
 import { freezeStoryFrame } from "./story-planner.ts";
 import { CALENDAR, stateOf, storeState } from "./state.ts";
 import { freezeDossier } from "./actor-dossier.ts";
@@ -104,7 +105,11 @@ export function closeDay(life: LifeConfig, config: InteractionOptions, ctx: Simu
   const key = `s-${day}`;
   if ((config.storyPlanner || Object.keys(config.stories).length || Object.keys(config.activities).length) && !s.jobs[key]) {
     s.storyBriefs[key] = report.world.map(p => story.facts[Number(p.anchor.slice(2))]!.tag);
-    if (config.storyPlanner) (s.storyFrames ??= {})[key] = freezeStoryFrame(story,report,config.storyPlanner);
+    if (config.storyPlanner) {
+      const frame=freezeStoryFrame(story,report,config.storyPlanner);
+      (s.storyFrames ??= {})[key]=frame;
+      if(config.schoolPair)closeSchool(ctx,config.schoolPair,life,story,report,frame);
+    }
     s.jobs[key] = newJob(key, String(day), null, "story", end, end + DAY_MS);
   }
   for (const job of Object.values(s.jobs)) expire(job, ctx.nowMs);
@@ -143,6 +148,7 @@ export function canReachVoice(config:InteractionOptions,s:InteractionState,actor
 
 export function initiative(life: LifeConfig, config: InteractionOptions, ctx: SimulationContext, s: InteractionState,
   actor: string, solo=false): Intent | null {
+  if(config.schoolPair&&actor!==config.voiceBook?.actor&&config.schoolPair.supports(ctx.getAttribute))return null;
   const p = lifeActor(ctx, actor), v = project(life, p, ctx.nowMs);
   if (inInterval(ctx.nowMs, config.quiet) || p.active.some(r => (life.actions[r.id]!.tags ?? []).includes("sleep") || r.plan))return null;
   const moment=solo&&config.voiceBook?.actor===actor?

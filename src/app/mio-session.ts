@@ -1,3 +1,7 @@
+import { loadPolicy,resolve,type afterOff } from "./model-policy.ts";
+import { enrolled } from "../interaction/school-days.ts";
+import { pairRunner } from "../adapters/pair-runner.ts";
+import { MINUTE } from "../life/types.ts";
 import { protectModelTrace } from "../adapters/model-trace-boundary.ts";
 import type { TraceRedactor } from "../adapters/model-trace-boundary.ts";
 import type { ModelDiagnostics } from "../model/diagnostics.ts";
@@ -40,6 +44,8 @@ export function openMioSession(snapshot?: EngineSnapshot) {
 export function bindMioSession(engine: SimulationEngine, { config, options, bridge }: ReturnType<typeof createDivineInteraction>,
   trial?:PlayerIntentionFixture, diagnostics?:ModelDiagnostics, holdGeneration?:()=>()=>void) {
   const town = !!config.life.economy;
+  const pairs=pairRunner(engine,options,holdGeneration);
+  const canEnablePairs=!!options.schoolPair?.supports(engine.attribute.bind(engine));
   let runner: InteractionRunner | undefined;
   let dayRunner: InteractionRunner | undefined;
   let ordinaryPort: TaskPort | undefined;
@@ -66,13 +72,23 @@ export function bindMioSession(engine: SimulationEngine, { config, options, brid
     if (lifetime.signal.aborted) throw Error("这一局已关闭。");
     if (options.rSeriesIntents && port) throw Error("本邀约试验还未开放联网调用。");
     runner?.cancelGeneration();runner=undefined;dayRunner?.cancelGeneration();
+    pairs.stop();
     ordinaryPort = port;
     ordinaryRedactor = port?redact:undefined;
     historyRoute = port&&(options.rSeriesContext||options.voiceBook) ? history : undefined;
     onlineStory = story;
   }
+  // A local preference can suppress optional work even with no live connection.
+  // Only the resulting command/receipt enters replay, never the preference.
+  function omit(kind:keyof typeof afterOff,actor=""){
+    if(!town||trial||options.rSeriesIntents)return false;
+    try{
+      const rule=resolve(loadPolicy(),kind,actor).value;
+      return !rule.enabled&&rule.fallback==="skip";
+    }catch{return false;} // Unavailable preferences cannot stop ordinary offline life.
+  }
   function worker(scope: WorkScope, concurrency = 2, localDiary = false) {
-    const clockedScope=holdGeneration?{...scope,holdGeneration}:scope;
+    const clockedScope={...scope,...holdGeneration?{holdGeneration}:{},skipInitiative:(actor:string)=>omit("initiative",actor)};
     const tracedScope:WorkScope=diagnostics?{...clockedScope,beginDiagnostic:info=>{
       if(!diagnostics.enabled)return;
       return protectModelTrace(diagnostics.begin,info,value=>{
@@ -82,7 +98,12 @@ export function bindMioSession(engine: SimulationEngine, { config, options, brid
     }}:clockedScope;
     if (lifetime.signal.aborted) throw Error("这一局已关闭。");
     const port = localDiary ? undefined : ordinaryPort;
-    const fixture = town ? (localDiary ? townProgramDiary : townInteractionMock) : interactionMock;
+    const fixture:TaskPort = town ? {respond(r){
+      if(r.task==="story"&&r.data.director&&omit("director"))
+        return Promise.resolve({text:JSON.stringify({candidate:null,reason:"本次日结不追加候选"})});
+      if(r.task==="daily"&&(localDiary||omit("daily",r.actor)))return townProgramDiary.respond(r);
+      return townInteractionMock.respond(r);
+    }} : interactionMock;
     if(trial&&!localDiary) {
       const mock:TaskPort={respond:r=>r.task==="understand"||r.task==="express"||Array.isArray(r.data.reflectionOptions)||Array.isArray(r.data.planningOptions)?
         trial.service.respond(r):fixture.respond(r)};
@@ -95,7 +116,7 @@ export function bindMioSession(engine: SimulationEngine, { config, options, brid
       trial&&localDiary ? {...mockSettings,inputBudget:64_000} : mockSettings;
     return new InteractionRunner(engine, options, { defaults, tasks: { story: onlineStory ? {maxOutput:1536} : mockSettings,
       ...(port?.voiceAssociations&&options.voiceBook?{understand:{inputBudget:48_000,maxOutput:1536}}:{}),
-      ...(options.voiceBook?{express:{inputBudget:64_000}}:{}) },
+      ...(options.voiceBook?{express:{inputBudget:64_000},...(options.schoolPair&&enrolled(engine)?{daily:{inputBudget:64_000}}:{})}:{}) },
       ...(port?.voiceAssociations&&options.voiceBook?{voiceAssociations:true}:{}),
       ...(port&&options.voiceBook?{voiceReviewBudget:{inputBudget:64_000,maxOutput:1536}}:{}),
       ...(port&&historyRoute?{historyRoute}:{}) },
@@ -147,9 +168,17 @@ export function bindMioSession(engine: SimulationEngine, { config, options, brid
   let wishes = planner(), externalWish=false;
   return { config, engine, ordinary, useHistoryCapacity:Boolean(options.rSeriesContext), useVoiceWindow:Boolean(options.voiceBook),
     localIntentionOnly:Boolean(options.rSeriesIntents),
-    drain: () => work().run(),
+    canEnablePairs,
+    schoolAt:(at:number)=>canEnablePairs&&enrolled(engine,at),
+    enablePairs(){if(!ordinaryPort)throw Error("请先连接交流模型。");pairs.enable(ordinaryPort);},
+    get pairProblem(){return pairs.problem;},
+    async drain(){
+      if(!engine.paused)await pairs.drain();
+      if(!engine.ended)await work().run();
+    },
     idle, pendingDay,
     cancelGeneration() {
+      pairs.stop();
       runner?.cancelGeneration(); runner=undefined;
       dayRunner?.cancelGeneration();
       wishes.replaceWorld(engine);
@@ -169,7 +198,7 @@ export function bindMioSession(engine: SimulationEngine, { config, options, brid
     ready() {
       if (engine.ended) return false;
       const s = interactionView(engine);
-      return Object.keys(s.intents).some(actor=>contactReady(s,options,actor,engine.nowMs)) ||
+      return !engine.paused&&pairs.ready() || Object.keys(s.intents).some(actor=>contactReady(s,options,actor,engine.nowMs)) ||
         Object.values(s.jobs).some(j => liveWork.accepts(j) && eligible(s,j,engine.nowMs));
     },
     wish(port?: WishModel, redact?:TraceRedactor) {
@@ -192,8 +221,15 @@ export function bindMioSession(engine: SimulationEngine, { config, options, brid
       idle();
       const unavailable = new Set<string>();
       try {
-        await advanceByDay(engine,target,{signal:lifetime.signal,
-          settleDay:at => at > deferredThrough ? settleDay(at,"live",unavailable) : undefined});
+        // Only a foreground jump walks the same opportunities as the live clock.
+        // Offline catch-up continues to use the ordinary day boundaries.
+        const steps={signal:lifetime.signal,settleDay:(at:number)=>at>deferredThrough?settleDay(at,"live",unavailable):undefined};
+        while(pairs.active&&engine.nowMs<target&&!engine.ended&&!lifetime.signal.aborted){
+          if(pairs.ready())await pairs.drain();
+          await advanceByDay(engine,Math.min(target,engine.nowMs+MINUTE),steps);
+        }
+        if(pairs.active)await pairs.drain();
+        else await advanceByDay(engine,target,steps);
         deferAutonomy();
         if (!engine.ended && !lifetime.signal.aborted) await work().run();
       } finally { advancing = false; }
@@ -209,7 +245,7 @@ export function bindMioSession(engine: SimulationEngine, { config, options, brid
       await active.run();
     },
     close() {
-      lifetime.abort(); idle(); dayRunner?.close(); wishes.replaceWorld(engine);
+      pairs.stop();lifetime.abort(); idle(); dayRunner?.close(); wishes.replaceWorld(engine);
       ordinaryRedactor=wishRedactor=undefined;
     }
   };

@@ -87,7 +87,7 @@ export function validProfile(life: LifeConfig, config: InteractionOptions, who: 
     lines.at(-1) === new Date(at).toISOString().slice(0,16).replace("T"," ");
 }
 
-export function activeGoalLabels(life: LifeConfig, config: InteractionOptions, ctx: SimulationContext, actor: string) {
+export function activeGoalLabels(life: LifeConfig, config: InteractionOptions, ctx: Pick<SimulationContext,"getAttribute">, actor: string) {
   const story = ctx.getAttribute(STORY) as StoryState;
   const active = (id: string) => Boolean(story.active[id] && story.active[id]!.status !== "paused");
   const goals = (config.cards?.[actor]?.goals ?? []).filter(g => active(g.id)).map(g => g.label);

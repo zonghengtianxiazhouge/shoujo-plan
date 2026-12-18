@@ -25,11 +25,18 @@ try{
  await go(p,"observe");
  assert.equal(await q('button[data-page="conversation"],#page-conversation').count(),0);
  const draft="先把这句话留在这里。";
- await openComposer(p);await q("#words").fill(draft);await q("#conversation-history").press("Enter");
+ await openComposer(p);await q("#words").fill(draft);
+ await q("#words").evaluate(el=>el.setSelectionRange(2,2));
+ await q("#conversation-history").press("Enter");
  assert.ok(await q("#talk-empty").isVisible());
  assert.equal(await q("#player").getAttribute("data-page"),"observe");
  await p.keyboard.press("Escape");
- assert.equal(await p.evaluate(()=>document.activeElement.id),"conversation-history");
+ assert.deepEqual(await p.evaluate(()=>[document.activeElement.id,document.activeElement.selectionStart]),["words",2]);
+ await p.keyboard.insertText("好");
+ assert.equal(await q("#words").inputValue(),draft.slice(0,2)+"好"+draft.slice(2));
+ await p.keyboard.press("Backspace");
+ await q("#conversation-history").click();await q("#conversation-close").click();
+ assert.deepEqual(await p.evaluate(()=>[document.activeElement.id,document.activeElement.selectionStart]),["words",2]);
  assert.equal(await q("#words").inputValue(),draft);
  if(pack){
    await q('[data-mode="text"]').click();await history(p);await q("#conversation-close").click();

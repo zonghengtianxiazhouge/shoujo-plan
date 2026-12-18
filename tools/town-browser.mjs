@@ -154,6 +154,7 @@ try {
   await page.setViewportSize({width:1440,height:900});
   await openPower(page);
   assert.ok(await id(page,"call-rain").isDisabled());
+  await id(page,"tab-gift").click();
   assert.ok(await id(page,"give-coins").isDisabled());
   assert.equal(await id(page,"grant").count(),0);
   await close(page);
@@ -182,7 +183,9 @@ try {
   const before=readManualSave(await manualSave(page));
   const cny=before.world.attributes["life.person.lead"].resources.cny;
   await openPower(page);
+  await id(page,"tab-gift").click();
   await id(page,"give-coins").click();await wait(page,"panel-note","60 元已到账");
+  await id(page,"tab-oracle").click();
   await id(page,"wish-text").fill("给澪 25 元");
   await id(page,"wish-form").locator("button").click();await wait(page,"panel-note","神谕已生效");
   assert.equal(await id(page,"holdings").textContent(),"");
@@ -328,7 +331,7 @@ try {
   const settled=readManualSave(await manualSave(api));
   await assertThread(api,settled);
   await assertDiaries(api,settled,3);
-  await openPower(api);await id(api,"wish-text").fill("给澪 32 元");
+  await openPower(api);await id(api,"tab-oracle").click();await id(api,"wish-text").fill("给澪 32 元");
   await id(api,"wish-form").locator("button").click();await wait(api,"panel-note","神谕已生效");
   assert.equal(await id(api,"holdings").textContent(),"");
   await close(api);

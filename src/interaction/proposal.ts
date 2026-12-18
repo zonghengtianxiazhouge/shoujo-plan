@@ -85,3 +85,12 @@ export function storyProposal(raw: Json, config: InteractionOptions, life: LifeC
   const legacy = futureDraft(raw,config,life,job,now);
   return legacy === null ? null : {op:"register",definition:legacy,causes:[]};
 }
+
+// A school candidate binds a frozen source AND the one permissible operation.
+// Do not compile it to a scored graph: a person's choice still has to happen.
+export function schoolProposal(raw:Json,menu:string[]){
+  const {candidate,reason}=row(raw,"candidate reason","学校日结");
+  if(reason!==undefined&&(typeof reason!=="string"||reason.length>300))throw Error("日结理由无效");
+  if(candidate===undefined)throw Error("学校日结缺少选择");
+  return {key:storyChoice({candidate},menu),reason:typeof reason==="string"?reason:""};
+}

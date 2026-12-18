@@ -16,7 +16,7 @@ html[data-text-shell] #player.scene-first {
 .scene-first .scene-visually-hidden {position:absolute;width:1px;height:1px;padding:0;margin:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .scene-first .scene-hud,.scene-first #scene-bottom-right,.scene-first .town-notices,.scene-first .shell-compose {position:absolute;z-index:5}
 .scene-first .scene-hud .icon,.scene-first #scene-hud-toggle .icon {width:19px;height:19px;flex:none}
-.scene-first :is(#scene-facts,.scene-nav,#scene-transport,.hud-round,.life-modes) {
+.scene-first :is(#scene-facts,#scene-transport,.hud-round,.life-modes) {
   color:var(--hud-ink);border:1px solid var(--hud-line);background:var(--hud-bg);
   box-shadow:var(--hud-shadow);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
 }
@@ -33,13 +33,13 @@ html[data-text-shell] #player.scene-first {
 .scene-first #hud-place {margin:5px 0 0;font:600 clamp(17px,1.6vw,24px)/1.3 var(--serif);color:var(--hud-ink);letter-spacing:.055em;overflow-wrap:anywhere}
 .scene-first #hud-action {margin:3px 0 0;color:var(--hud-sub);font-size:12px;line-height:1.4;letter-spacing:.05em}
 .scene-first #scene-nav-home {top:var(--edge-y);right:var(--edge-r)}
-.scene-first .scene-nav,.scene-first #scene-transport,.scene-first #scene-bottom-right {display:flex;align-items:center;gap:3px}
-.scene-first .scene-nav,.scene-first #scene-transport,.scene-first .hud-round {border-radius:999px}
-.scene-first .scene-nav,.scene-first #scene-transport {padding:3px}
+.scene-first #scene-transport,.scene-first #scene-bottom-right {display:flex;align-items:center;gap:3px}
+.scene-first #scene-transport,.scene-first .hud-round {border-radius:999px}
+.scene-first #scene-transport {padding:3px}
 /* Give the clock the two strokes of Mio's hair clip. On scenery, only the
    four corners have a wash of shadow. Never tint an unobstructed camera. */
 @media (forced-colors:none) {
-  .scene-first :is(#scene-facts,#scene-nav-home .scene-nav) {
+  .scene-first #scene-facts {
     color:var(--hud-ink);border:0;box-shadow:none;background:transparent;
     backdrop-filter:none;-webkit-backdrop-filter:none;padding:0;
   }
@@ -57,12 +57,6 @@ html[data-text-shell] #player.scene-first {
   .scene-first #date,.scene-first #weather {font-size:13px;letter-spacing:.04em}
   .scene-first #hud-place {margin-top:7px}
   .scene-first #hud-action {padding-left:21px;letter-spacing:.085em;font-size:13px}
-  .scene-first #scene-nav-home .scene-nav button {border-radius:0}
-  .scene-first #scene-nav-home .scene-nav .icon {width:23px;height:23px;stroke-width:1.55}
-  .scene-first #scene-nav-home .scene-nav button:is(:hover,:focus-visible,[data-active]) {
-    color:var(--hud-light);background:transparent;outline-color:currentColor;
-  }
-  .scene-first #scene-nav-home .scene-nav .unread-dot {background:var(--hud-light);box-shadow:0 0 4px #753849}
   .scene-first:has(#page-observe[data-3d]):not([data-hud-hidden]) #scene-stage::after {
     content:"";position:absolute;inset:0 0 auto;height:clamp(160px,25vh,270px);z-index:1;pointer-events:none;
     background:radial-gradient(ellipse 34% 99% at left top,#1f1429a6,#22132169 46%,transparent),
@@ -73,7 +67,7 @@ html[data-text-shell] #player.scene-first {
   .scene-first:has(#page-observe[data-3d]) :is(#scene-bottom-right,#scene-bottom-left,#scene-camera-toggle) svg {
     filter:drop-shadow(0 1px 2px #220f1f) drop-shadow(0 0 3px #200e2270);
   }
-  .scene-first:has(#page-observe:not([data-3d])) :is(#scene-facts,#scene-nav-home .scene-nav) {
+  .scene-first:has(#page-observe:not([data-3d])) #scene-facts {
     --hud-ink:var(--ui-ink);--hud-light:var(--ui-strong);--hud-sub:var(--ui-muted);
   }
   .scene-first:has(#page-observe:not([data-3d])) #scene-nav-home button {font:550 16px var(--serif)}
@@ -88,11 +82,9 @@ html[data-text-shell] #player.scene-first {
     }
     .scene-first #time {font-size:21px}
     .scene-first #date {font-size:11px}
-    .scene-first #scene-nav-home .scene-nav .icon {width:20px;height:20px}
-    .scene-first #scene-nav-home .scene-nav {gap:1px;padding:0}
   }
 }
-.scene-first .scene-nav button,.scene-first #scene-transport button,.scene-first #speed,.scene-first .hud-round {
+.scene-first #scene-transport button,.scene-first #speed,.scene-first .hud-round {
   display:inline-flex;align-items:center;justify-content:center;min-width:36px;min-height:36px;gap:6px;
   margin:0;white-space:nowrap;border:0;border-radius:999px;color:inherit;padding:5px 10px;font-size:13px;font-weight:520;line-height:1.25;
 }
@@ -107,10 +99,8 @@ html[data-text-shell] #player.scene-first {
 .scene-first #scene-hud-toggle span {position:absolute;overflow:hidden;width:1px;height:1px;clip-path:inset(50%)}
 .scene-first[data-hud-hidden] #scene-hud-toggle {width:auto;padding-inline:13px}
 .scene-first[data-hud-hidden] #scene-hud-toggle span {position:static;clip-path:none;height:auto;width:auto}
-.scene-first .scene-nav button {position:relative}
-.scene-first .scene-nav .unread-dot {position:absolute;top:5px;right:5px;width:6px;height:6px;border-radius:50%;background:#f3c37c}
-.scene-first :is(.scene-nav button,#scene-transport button):is(:hover,:focus-visible,[aria-current=page],[data-active]),.scene-first #scene-talk-toggle[aria-expanded=true] {background-color:#ffffff26}
-.scene-first :is(.scene-hud,.scene-nav,#scene-bottom-right) :is(button,select):focus-visible,.scene-first .hud-round:focus-visible {outline:2px solid #fff2c3;outline-offset:2px}
+.scene-first #scene-transport button:is(:hover,:focus-visible,[aria-current=page],[data-active]),.scene-first #scene-talk-toggle[aria-expanded=true] {background-color:#ffffff26}
+.scene-first :is(.scene-hud,#scene-bottom-right) :is(button,select):focus-visible,.scene-first .hud-round:focus-visible {outline:2px solid #fff2c3;outline-offset:2px}
 .scene-first #scene-bottom-right > .hud-round {position:relative;inset:auto}
 .scene-first #scene-render-mode .life-modes {margin:0;padding:3px;border-radius:999px;gap:0}
 .scene-first #scene-render-mode .life-modes button {color:var(--hud-sub);border-radius:999px;min-height:36px;padding-inline:10px;font-size:12px}
@@ -157,6 +147,11 @@ html[data-text-shell] #player.scene-first {
 }
 [data-wallpaper] .scene-first #page-observe:not([data-3d]) {background:linear-gradient(color-mix(in srgb,var(--ui-workspace) 87%,transparent),color-mix(in srgb,var(--ui-workspace) 93%,transparent)),var(--ui-wallpaper) center/cover}
 .scene-first #text-view.observation-layout {max-width:820px;display:block;margin-inline:auto}
+/* Keep the route in the margin when the class log scrolls past the clock. */
+@media (min-width:1250px) {
+  .scene-first:has(#page-observe:not([data-3d])) #scene-facts {max-width:min(19rem,calc(50vw - 410px - var(--edge-x) - 18px))}
+  .scene-first:has(#page-observe:not([data-3d])) #hud-place {word-break:keep-all;text-wrap:balance}
+}
 .scene-first #text-view .observation-reading {background:none;border:0;box-shadow:none;padding:14px 0 24px}
 .scene-first #text-view .observation-reading::before {display:none}
 .scene-first #text-view .observation-heading,.scene-first #text-view .observation-activity {display:none}
@@ -165,78 +160,6 @@ html[data-text-shell] #player.scene-first {
 .scene-first #text-view .observation-companion {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));margin:0;gap:14px}
 .scene-first .observation-companion summary {font:550 17px/1.6 KaiTi,STKaiti,var(--serif);cursor:pointer;color:var(--ui-strong)}
 .scene-first #text-view .observation-card {padding:12px 0;border:0;border-block:1px solid var(--ui-line);background:none;box-shadow:none;border-radius:0}
-.scene-first .scene-sheet {
-  position:fixed;inset:0;margin:auto;width:min(1110px,94vw);height:min(878px,90dvh);max-width:100vw;max-height:100dvh;
-  padding:0;overflow:hidden;box-sizing:border-box;isolation:isolate;border:0;
-  background:transparent;color:var(--ui-ink);
-}
-.scene-first .scene-sheet[open] {display:flex;flex-direction:column;animation:folio-in .19s var(--ui-ease)}
-.scene-first .scene-sheet::backdrop {background:#271b29a1;backdrop-filter:blur(5px)}
-@keyframes folio-in {from {opacity:0;transform:translateY(7px)}to{opacity:1;transform:none}}
-.scene-first .sheet-bar {
-  position:relative;display:flex;flex:none;align-items:center;gap:8px;min-height:58px;padding:0 clamp(9px,2vw,26px);
-  color:#fff6e5;text-shadow:0 2px 6px #1f101e;
-}
-.scene-first .sheet-heading {margin-right:auto;display:flex;align-items:center;gap:14px}
-.scene-first .sheet-heading::before {
-  content:"";display:block;width:22px;height:4px;border-block:2px solid #ffce93;transform:rotate(-23deg)
-}
-.scene-first #sheet-title {font:600 clamp(16px,1.65vw,23px)/1.35 var(--serif);letter-spacing:.07em;margin:0;outline:none}
-.scene-first #sheet-nav-slot .scene-nav {box-shadow:none;backdrop-filter:none;background:none;color:inherit;border:none}
-.scene-first #sheet-nav-slot .scene-nav button,.scene-first .sheet-exit button {
-  font:500 16px/1.35 var(--serif);text-shadow:inherit;letter-spacing:.04em;
-}
-.scene-first #sheet-nav-slot .scene-nav button:is([aria-current],[data-active],:hover),
-.scene-first .sheet-exit button:hover {background:none;color:#ffda9d;text-decoration:underline;text-underline-offset:.38em}
-.scene-first .scene-sheet :is(button,select):focus-visible {outline-color:var(--ui-accent)}
-.scene-first .sheet-bar :is(button,select):focus-visible {outline-color:#fff6d1}
-.scene-first .sheet-exit {padding-left:9px;border-left:1px solid #ffe5ca66}
-.scene-first :is(.sheet-exit,#record-switch) button {display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:4px 9px}
-.scene-first .sheet-exit button {color:#fff6e5}
-.scene-first :is(.sheet-exit,.sheet-bar) .icon {width:20px;height:20px}
-.scene-first:is([data-page=diary],[data-page=archive],[data-page=scrapbook]) .sheet-heading {
-  position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap
-}
-.scene-first #record-switch {display:flex;align-self:stretch;align-items:flex-end;gap:7px;margin-right:auto;padding-left:12px}
-.scene-first #record-switch button {
-  position:relative;isolation:isolate;min-height:38px;line-height:1;
-  padding:6px 21px 8px;color:#fff3dd;font:600 16px/1.1 var(--serif);letter-spacing:.08em;white-space:nowrap;
-}
-.scene-first #record-switch button::before {
-  content:"";position:absolute;z-index:-1;inset:0 0 -8px;border-radius:5px 5px 0 0;transform:skew(-4deg);
-  background:linear-gradient(90deg,#f2cf9a73 1px,transparent 1px calc(100% - 1px),#f2cf9a73 calc(100% - 1px)) center/92% 100% no-repeat,
-    linear-gradient(#8f664b,#634033);box-shadow:inset 0 2px #fff5dc4d;
-}
-.scene-first #record-switch button:is([aria-pressed=true],[aria-current])::before {
-  top:-4px;background-color:#954c64;background-image:linear-gradient(90deg,#ffcb9973 1px,transparent 1px calc(100% - 1px),#ffcb9973 calc(100% - 1px)),
-    linear-gradient(#ae5d71,#753550);
-}
-.scene-first #record-switch button:hover {color:white;text-decoration:underline;text-underline-offset:.25em}
-.scene-first #record-switch .icon {display:none}
-.scene-first .scene-sheet .shell-page:not(#page-diary,#page-scrapbook) {
-  margin:0 10px 16px;border-radius:4px 9px 6px 4px;box-shadow:0 2px #b29c7a,0 4px var(--ui-surface),0 6px #784558,0 10px #462332;
-  background:linear-gradient(110deg,var(--ui-surface),var(--ui-workspace));padding:clamp(12px,2vw,24px)
-}
-.scene-first .scene-sheet :is(#page-diary,#page-archive) > .page-heading {display:none}
-@media (max-width:760px) {
- .scene-first .sheet-bar {padding-inline:8px;gap:1px}
- .scene-first #record-switch {gap:4px;padding-left:6px}
- .scene-first #record-switch button {font-size:14px;padding:5px 9px;letter-spacing:.02em}
- .scene-first .scene-sheet .shell-page:not(#page-diary,#page-scrapbook) {margin:0 4px 12px}
-}
-@media (max-width:640px) {
- .scene-first .sheet-exit button {padding:4px;min-width:31px}
-}
-@media (max-width:360px) {
- .scene-first .sheet-bar {padding-inline:1px}
- .scene-first #record-switch button {padding:4px 5px;font-size:13px}
-}
-@media(forced-colors:active){.scene-first .scene-sheet {background:Canvas;color:CanvasText;border:1px solid ButtonText}}
-.scene-first .scene-sheet .town-map-page:not(#page-diary) {padding:clamp(9px,1.4vw,18px)}
-.scene-first .town-map-frame {border-radius:8px}
-@media(min-width:850px) {
- .scene-first .scene-sheet:has(#page-settings:not([hidden])) {width:min(1020px,90vw)}
-}
 @media(max-width:900px) {
  .scene-first .shell-compose {bottom:calc(var(--edge-b) + 56px);width:min(39rem,calc(100% - 32px))}
  .scene-first[data-chat-open] #page-observe[data-3d] .scene-reply,.scene-first[data-chat-open] .scene-self-reply {bottom:calc(var(--edge-b) + 127px)}
@@ -246,13 +169,8 @@ html[data-text-shell] #player.scene-first {
 @media(max-width:640px) {
  .scene-first #scene-facts {max-width:calc(100vw - 175px)}
  .scene-first #scene-facts::before {bottom:6px}
- .scene-first .sheet-heading::before {display:none}
- .scene-first .sheet-exit {padding-left:1px}
  .scene-first #hud-place {font-size:16px}
  .scene-first #hud-action {font-size:12px}
- .scene-first .scene-nav {gap:1px;padding:2px}
- .scene-first .scene-nav button {min-width:32px;min-height:34px;padding:4px 6px}
- .scene-first .scene-nav button > span:not(.unread-dot),.scene-first .sheet-exit button span {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
  .scene-first .scene-dateline {gap:3px 5px}
  .scene-first #weather {display:none}
  .scene-first .hud-round {min-height:37px;min-width:37px;padding-inline:8px}
@@ -280,7 +198,7 @@ html[data-text-shell] #player.scene-first {
  .scene-first #page-observe:not([data-3d]) {padding-block:90px}
 }
 @media(prefers-reduced-motion:reduce){.scene-first .scene-sheet[open]{animation:none}}
-@media(forced-colors:active){.scene-first :is(#scene-facts,.scene-nav,#scene-transport,.hud-round) {background:Canvas;color:CanvasText;border:1px solid ButtonText;backdrop-filter:none}}
+@media(forced-colors:active){.scene-first :is(#scene-facts,#scene-transport,.hud-round) {background:Canvas;color:CanvasText;border:1px solid ButtonText;backdrop-filter:none}}
 
 .scene-first dialog>#model-waiting {position:sticky;align-self:flex-end;margin:6px;bottom:6px;right:6px}
 .scene-first[data-hud-hidden]>#model-waiting {display:none!important}
@@ -347,17 +265,11 @@ html[data-text-shell] #player.scene-first {
 /* Leave the operator labels to the controls' accessible names and hover hints.
    Sheets, typed dialogue and text observation still have their reading labels. */
 .scene-first:has(#page-observe[data-3d]) :is(
-  #scene-nav-home .scene-nav button > span:not(.unread-dot),
   #scene-talk-toggle > span
 ) {
   position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;
 }
 .scene-first:has(#page-observe[data-3d]) #scene-talk-toggle {padding-inline:0}
-@media(min-width:641px) {
-  .scene-first:has(#page-observe[data-3d]) #scene-nav-home .scene-nav button {
-    min-width:44px;min-height:44px;padding-inline:0;
-  }
-}
 .scene-first:has(#page-observe[data-3d]) #hud-place {
   font-size:clamp(16px,1.5vw,22px);letter-spacing:.06em;
 }
@@ -688,4 +600,41 @@ html[data-text-shell] #player.scene-first {
   .voice-pages dl {display:block}
   .voice-pages dd {margin-bottom:12px}
   .voice-sketch figcaption {font-size:16px}
+}
+
+/* One camera, one notebook. The place list is a selector, not a map of people. */
+.scene-first #watch-target {
+  top:var(--edge-y);left:50%;transform:translateX(-50%);padding:0 14px;
+  height:42px;border-radius:22px;border:1px solid var(--hud-line);background:var(--hud-bg);
+  color:var(--hud-ink);font:550 15px var(--serif);letter-spacing:.05em;white-space:nowrap;
+}
+.scene-first #watch-target::after {content:"";display:inline-block;border:solid currentColor;
+  border-width:0 1.5px 1.5px 0;width:6px;height:6px;margin:0 1px 3px 12px;transform:rotate(45deg)}
+.scene-first #watch-target:hover {color:var(--hud-light)}
+.scene-first .watch-menu {
+  position:fixed;inset:calc(var(--edge-y) + 52px) 0 auto;margin:auto;
+  width:min(465px,94vw);max-height:calc(100dvh - 110px);overflow:auto;
+  border:1px solid var(--ui-line);border-radius:18px;padding:18px;background:var(--ui-surface);
+  color:var(--ui-ink);box-shadow:0 10px 45px #200f213b;
+}
+.watch-menu h3 {font:600 16px var(--serif);letter-spacing:.09em;margin:0 0 10px}
+.watch-menu div {display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin-bottom:18px}
+.watch-menu div:last-of-type {grid-template-columns:repeat(3,1fr);margin-bottom:14px}
+.scene-first .watch-menu button {border:0;border-radius:7px;padding:5px 2px;min-height:40px;
+  background:var(--ui-workspace);color:var(--ui-ink);font-size:14px}
+.scene-first .watch-menu button:hover {background:var(--ui-tint);color:var(--ui-strong)}
+.scene-first .watch-menu button[aria-pressed=true]{background:var(--ui-strong);color:var(--ui-surface)}
+.watch-menu p {font-size:13px;line-height:1.6;color:var(--ui-muted);margin:0}
+.scene-first #watch-caption {bottom:calc(var(--edge-b) + 65px);left:50%;transform:translateX(-50%);
+  width:max-content;max-width:min(42rem,72vw);max-height:32dvh;overflow:auto;
+  border-radius:13px;background:var(--hud-bg);color:var(--hud-sub);padding:10px 18px;
+  font:500 16px/1.65 var(--serif);pointer-events:auto}
+#watch-caption time {font:13px Georgia,serif;letter-spacing:.04em;color:var(--hud-light);margin-right:12px}
+#watch-caption p {margin:.18em 0;overflow-wrap:anywhere}
+#watch-caption .said {font-size:18px;color:var(--hud-ink)}
+@media(max-width:860px) {
+  .scene-first #watch-target {top:auto;bottom:calc(var(--edge-b) + 52px);height:38px;font-size:14px}
+  .scene-first #watch-caption {bottom:calc(var(--edge-b) + 104px);max-width:92vw}
+  .scene-first[data-chat-open] #watch-target {display:none}
+  .watch-menu div:first-of-type {grid-template-columns:repeat(2,1fr)}
 }

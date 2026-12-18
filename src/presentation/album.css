@@ -128,6 +128,14 @@ dialog.album-stage button:enabled:hover {
   .album-stage .album-caption button {min-height:32px}
 }
 @media (prefers-reduced-motion:no-preference){
-  html:not([data-motion=reduced]) .album-stage[open] {animation:folio-in .22s ease-out}
+  [data-motion=full] #player .album-stage::backdrop {background:transparent}
+  [data-motion=full] #player .album-stage {
+    --curve:var(--fold-out);--cross:linear(0,0 80%,1);transform:var(--album-origin,none);opacity:0;
+    transition:transform .22s var(--curve),opacity .22s var(--cross),display .22s allow-discrete,overlay .22s allow-discrete
+  }
+  [data-motion=full] #player .album-stage[open] {
+    --curve:var(--fold-in);--cross:linear(0,1 20%,1);transform:none;opacity:1;
+    @starting-style {transform:var(--album-origin,none);opacity:0}
+  }
   html:not([data-motion=reduced]) .album-stage .print-relief {transition:opacity .15s ease}
 }

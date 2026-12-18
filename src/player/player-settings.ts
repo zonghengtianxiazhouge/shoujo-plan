@@ -1,3 +1,7 @@
+import { stampTime } from "./folio-elements.ts";
+import { wing } from "./scene-frame.ts";
+import { bindModelCenter,modelCenterHTML } from "./model-center.ts";
+import { icon } from "./icons.ts";
 import { modelDiagnosticsAvailable } from "../model/diagnostics.ts";
 import { createModelDiagnosticsPanel } from "./model-diagnostics-panel.ts";
 import { desktopBridge, desktopDocument } from "../adapters/desktop-client.ts";
@@ -21,6 +25,7 @@ const categories = [
   ["general","常规"], ["models","模型"], ["appearance","外观"], ["saves","存档"], ["advanced","高级"],
 ] as const;
 type Category = typeof categories[number][0];
+const categoryGlyph={general:"clock",models:"stars",appearance:"palette",saves:"disk",advanced:"sliders"} as const;
 const channels = ["ordinary","wish"] as const;
 const rateChannels = ["online","offline"] as const;
 const taskRows = {
@@ -77,6 +82,9 @@ function modelSection(channel: Channel, title: string) {
     <details class="settings-tasks"><summary>单独配置各任务</summary>
       <p class="settings-help">各任务可单独选服务、模型和思考等级。等级选 default 时由服务商决定；未勾选单独设置时，使用本组的等级。候选故事留空时使用本地规则。</p>
       ${taskRows[channel].map(([task,label])=>taskFields(channel,task,label)).join("")}</details>
+    ${channel==="ordinary"?`<label class="settings-toggle"><input type="checkbox" id="pair-online"><span>同学生活 · 四人试读</span></label>
+    <p class="settings-help">普通学校新局只为澪联网写日记。首次勾选后，另外三人的日记也按各自设置联网。观察和快进会额外调用表达模型，每人每天至多七次选择（独立修订另计，不含日记和与玩家交流）。会发送本人的见闻、人格与私人思绪。读档后，已开启过的局仍会在联网交流与日记中使用这些材料；重新勾选才会继续自主思考。</p>
+    <p class="settings-help">学校日结默认由本地规则挑选机会。单独配置「候选故事」后，才会将相关亲历与公开对话交给该模型判断是否跟进。没有新机会时不请求。</p>`:""}
     <div id="${channel}-local-settings" hidden>
       <label class="settings-toggle"><input type="checkbox" id="${channel}-remember"><span>记住本机模型设置</span></label>
       <p id="${channel}-remember-note" class="settings-help" role="status"></p>
@@ -97,18 +105,23 @@ function appearanceChoices(name: string, label: string, values: readonly (readon
 }
 
 const sections: Record<Category,string> = {
-  general: `<section class="settings-group"><h3>时间流逝</h3>
-    <div class="settings-inline"><span>世界时钟</span><button type="button" id="pause-world">暂停时间</button></div>
-    <label class="settings-field settings-rate"><span>在线倍率</span><input id="online-rate" type="number" min="0" max="${maxClockRate.online}" step="0.001" required></label>
-    <label class="settings-field settings-rate"><span>离线倍率</span><input id="offline-rate" type="number" min="0" max="${maxClockRate.offline}" step="0.001" required></label>
-    <p class="settings-help">在线倍率为 0 到 ${maxClockRate.online}，离线倍率为 0 到 ${maxClockRate.offline}。离开页面后按离线倍率推进，单次最多七个游戏日。不连接模型也能继续生活，尚未生成的日记会保留。</p></section>
-    <section class="settings-group"><h3>观察方式</h3>
-      <label class="settings-toggle"><input type="checkbox" id="transparent-mode"><span>全知视角</span></label>
-      <p class="settings-help">查看澪的身心状态、人际关系与相关记录。关闭后只显示能从外界看到的生活。</p></section>
-    <section class="settings-group"><h3>推进时间</h3><div class="settings-actions">
-      <button type="button" id="advance-hour">推进一小时</button><button type="button" id="advance-day">推进一天并写日记</button></div></section>`,
-  models: `<p class="settings-intro" id="model-setting-intro">默认离线模式。验证模型或实际调用可能产生费用。密钥与交流内容仅发往你选择的服务；密钥不保存，刷新或读档后需重新连接。</p>
-    ${modelSection("ordinary","交流与日记")}${modelSection("wish","神谕解析")}`,
+  general: `<section class="clock-section"><header><h3>时间流逝</h3><time id="settings-clock"></time><i class="leaf-marker">${wing}</i></header>
+    <div class="clock-row"><strong>世界时钟</strong><span id="tick-state"></span><button type="button" id="pause-world">暂停时间</button></div>
+    ${rateChannels.map(channel=>`<div class="rate-stepper">
+      <label for="${channel}-rate">${channel==="online"?"在线":"离线"}倍率</label>
+      <span>0 – ${maxClockRate[channel]} 倍</span>
+      <button type="button" id="${channel}-down" aria-label="降低${channel==="online"?"在线":"离线"}倍率">−</button>
+      <div><input id="${channel}-rate" type="number" min="0" max="${maxClockRate[channel]}" step="0.001" required><b>×</b></div>
+      <button type="button" id="${channel}-up" aria-label="提高${channel==="online"?"在线":"离线"}倍率">＋</button>
+    </div>`).join("")}
+    <p class="settings-help">离开后按离线倍率推进，单次最多补算七个游戏日。不连接模型也能继续生活，尚未生成的日记会保留。</p></section>
+    <section class="sight-section"><label for="transparent-mode">${icon("observe")}全知视角</label>
+      <p class="settings-help">开启后，可查看澪的身心状态、人际关系与相关记录。</p>
+      <span id="sight-status"></span><input type="checkbox" id="transparent-mode" role="switch"></section>
+    <section class="advance-section"><h3>推进时间</h3>
+      <button type="button" id="advance-hour">推进一小时</button><button type="button" id="advance-day">推进一天并写日记</button></section>`,
+  models: `${modelCenterHTML}<div id="mc-routes"><p class="settings-intro" id="model-setting-intro">默认离线模式。验证模型或实际调用可能产生费用。密钥与交流内容仅发往你选择的服务；密钥不保存，刷新或读档后需重新连接。</p>
+    ${modelSection("ordinary","交流与日记")}${modelSection("wish","神谕解析")}</div>`,
   appearance: `<section class="settings-group"><h3>阅读外观</h3>
     ${appearanceChoices("theme","主题",[["light","浅色"],["dark","深色"],["system","跟随系统"]])}
     ${appearanceChoices("text-size","文字大小",[["standard","标准"],["large","大字"]])}
@@ -135,20 +148,13 @@ const disable = (element: HTMLButtonElement | HTMLInputElement, value: boolean) 
   if (element.disabled !== value) element.disabled = value;
 };
 
-function scrollOwner(node: HTMLElement): Element {
-  for (let parent: HTMLElement | null = node; parent; parent = parent.parentElement) {
-    if (/^(auto|scroll|overlay)$/.test(getComputedStyle(parent).overflowY)) return parent;
-  }
-  return document.scrollingElement ?? document.documentElement;
-}
-
 export function createSettingsPage(world: PlayerRuntime, getView: () => Observation, changed: (kind: "load" | "update") => void) {
   const node = pageSection("settings");
   node.classList.add("settings-page");
   node.setAttribute("aria-label","设置");
   node.innerHTML = `<div class="settings-layout"><div class="settings-menu" role="tablist" aria-label="设置分类">
     ${categories.map(([key,label]) => `<button type="button" id="settings-tab-${key}" role="tab" data-settings-category="${key}"
-      aria-controls="settings-${key}">${label}</button>`).join("")}</div>
+      aria-controls="settings-${key}">${icon(categoryGlyph[key])}${label}</button>`).join("")}</div>
     <div class="settings-content"><p id="settings-note" role="status"></p>
     ${categories.map(([key]) => `<div id="settings-${key}" role="tabpanel" aria-labelledby="settings-tab-${key}">${sections[key]}</div>`).join("")}
     </div></div>`;
@@ -159,8 +165,8 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
   const radioInputs = Array.from(node.querySelectorAll<HTMLInputElement>(".settings-segment input"));
   const appearance = createAppearance();
   const modelDebug=modelDiagnosticsAvailable?createModelDiagnosticsPanel(()=>world.game?.diagnostics):undefined;
-  if(modelDebug) el("settings-models").prepend(modelDebug.node);
-  const narrow = matchMedia("(max-width: 760px)");
+  if(modelDebug) el("mc-routes").append(modelDebug.node);
+  const narrow = matchMedia("(max-width: 760px), (max-height: 520px)");
   const updateOrientation = () => el("settings-tab-general").parentElement!.setAttribute("aria-orientation", narrow.matches ? "horizontal" : "vertical");
   const notices: Partial<Record<Category,string>> = {};
   const scroll: Partial<Record<Category,number>> = {};
@@ -218,7 +224,7 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
     if (!next) return;
     let owner: Element | undefined;
     if (active !== next && node.isConnected && node.getClientRects().length) {
-      owner = scrollOwner(node);
+      owner = node.querySelector<HTMLElement>(".settings-content")!;
       scroll[active] = owner.scrollTop;
     }
     active = next;
@@ -283,6 +289,14 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
   button("pause-world").onclick = () => { void run("general",() => world.submit({type:"pause",paused:!getView().paused}).text); };
   for (const channel of rateChannels) {
     const field = input(channel + "-rate");
+    for(const delta of [-1,1]){
+      button(channel+(delta<0?"-down":"-up")).onclick=()=>{
+        if(field.disabled||!field.validity.valid)return;
+        const value=Math.max(0,Math.min(maxClockRate[channel],field.valueAsNumber+delta));
+        field.value=String(Number(value.toFixed(3)));
+        field.dispatchEvent(new Event("change"));
+      };
+    }
     field.oninput = () => { dirtyRates.add(channel); field.removeAttribute("aria-invalid"); };
     field.onchange = () => {
       if (!field.validity.valid) {
@@ -363,6 +377,7 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
     }
     return {root:{...root,key:root.key!},tasks};
   }
+  bindModelCenter(node,readModelProfile,()=>notice("models",""),()=>Boolean(pending||world.busy||channels.some(c=>world.game?.models[c])));
   function applyModelProfile(channel:Channel,saved:ModelProfile) {
     const apply=(id:string,row:ModelProfile["root"]|ModelProfile["tasks"][ProviderTask])=>{
       if(!row)return;
@@ -518,6 +533,7 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
           ...(separate?{provider:connection(id),key:saved?savedModelCredential(channel,saved,task):details.tasks[task]?.key??""}:{}),
         };
       }
+      const beginSchool=channel==="ordinary"&&input("pair-online").checked;
       void run("models", async () => {
         connecting = channel;
         let settingNote="";
@@ -535,10 +551,13 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
               } catch {
                 settingNote="未能加密保存，本次仍可使用；请检查地址及其他字段是否误填了密钥。";
               }
-            }:undefined);
+            }:undefined,beginSchool);
             keyField.value = "";
             for(const [task] of taskRows[channel])input("task-"+task+"-key").value="";
-            if (channel === "ordinary") world.activate();
+            if (channel === "ordinary") {
+              if(beginSchool){game.enablePairs();input("pair-online").checked=false;settingNote+="同学生活已启用。";}
+              world.activate();
+            }
           },channel === "ordinary");
         } finally { connecting = undefined; }
         return "模型已连接。"+settingNote;
@@ -641,6 +660,7 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
     if (game !== currentGame) {
       currentGame = game;
       dirtyRates.clear();
+      input("pair-online").checked=false;
       for (const channel of channels) {
         applyProvider(channel,"deepseek");
       }
@@ -675,12 +695,23 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
       const field = input(channel + "-rate"), value = String(channel === "online" ? view.rate : view.offlineRate);
       if (!dirtyRates.has(channel) && field.value !== value) field.value = value;
       disable(field,world.ended || world.catchingUp);
+      disable(button(channel+"-down"),field.disabled||field.valueAsNumber<=0);
+      disable(button(channel+"-up"),field.disabled||field.valueAsNumber>=maxClockRate[channel]);
     }
+    stampTime(el("settings-clock"),view.time,view.weatherLabel);
+    setText(el("tick-state"),view.paused?"已暂停":"流逝中");
+    setText(el("sight-status"),world.transparent?"开启":"关闭");
+    button("pause-world").dataset.paused=String(view.paused);
     setText(button("pause-world"),view.paused ? "继续时间" : "暂停时间");
     for (const id of ["pause-world","advance-hour","advance-day"]) disable(button(id),locked || world.catchingUp);
     for (const channel of channels) {
       const connected = game?.models[channel] ?? "";
       const frozen = world.ended || Boolean(connected) || connecting === channel || discovering === channel;
+      if(channel==="ordinary"){
+        const optIn=input("pair-online");
+        if(!game?.canEnablePairs)optIn.checked=false;
+        disable(optIn,frozen||!game?.canEnablePairs);
+      }
       for(const id of [channel,...taskRows[channel].map(([task])=>"task-"+task)]){
         for(const field of ["provider","protocol","effort"] as const)choices(id,field).disabled=frozen;
         for(const field of ["base","key","model"])disable(input(id+"-"+field),frozen);

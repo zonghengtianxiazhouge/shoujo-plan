@@ -95,8 +95,9 @@ export async function verifyModelPersistence(app,tmp,profile,mark){
     await p.locator("#ordinary-model").fill(models.root);
     await p.locator("#ordinary-key").fill(keys.root);
     await p.locator("#ordinary-remember").check();
-    await p.getByText("单独配置各任务",{exact:true}).first().click();
-    await p.getByText("表达",{exact:true}).click();
+    const ordinary=p.locator("#mc-routes .settings-group").filter({has:p.locator("#ordinary-model")});
+    await ordinary.getByText("单独配置各任务",{exact:true}).click();
+    await ordinary.locator("summary").filter({hasText:/^表达$/}).click();
     await p.locator("#task-express-provider").selectOption("custom");
     await p.locator("#task-express-base").fill(base);
     await p.locator("#task-express-model").fill(models.express);

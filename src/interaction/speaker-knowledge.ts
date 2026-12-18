@@ -42,11 +42,11 @@ export function speakerProfile(config: InteractionOptions, frozen: readonly stri
 // Direct interventions already require an awake local witness. The generic
 // story opportunity path records co-location but can count a sleeping actor.
 // Recover its actual sleep state at the committed fact, not at request time.
-function observedAwake(engine: SimulationEngine | undefined, actor: string) {
+export function observedAwake(engine: Pick<SimulationEngine,"historyBetween"> | undefined, actor: string, load:()=>ReturnType<typeof storyView>) {
   let story: ReturnType<typeof storyView> | undefined;
   return (m:Memory) => {
     if (!engine) return false;
-    story ??= storyView(engine);
+    story ??= load();
     let root = story.observations.filter(o=>o.observer===actor)[Number(m.original.slice(2))];
     if (!root || root.at!==m.at) return false;
     while (root?.source) root = story.observations[Number(root.source.slice(2))];
@@ -82,7 +82,7 @@ export function speakerFrame(s: InteractionState, config: InteractionOptions, fr
     personalBook(s,book,turns,at,sharedMemory(book,turns,at)):undefined;
   const privateLine=(id:string)=>personal&&(personal.hidden.has(id)||personal.reviewed(id));
   const memories = new Map(s.memories[actor]!.map(m=>[m.ref,m]));
-  const labels = config.actorClaimView!, witnessed = observedAwake(engine,actor);
+  const labels = config.actorClaimView!, witnessed = observedAwake(engine,actor,()=>storyView(engine!));
   let underlying: ReturnType<typeof storyView> | undefined, own:ReturnType<typeof storyView>["observations"]|undefined;
   function hidden(m:Memory) {
     if(!engine||m.source!=="claim")return false;

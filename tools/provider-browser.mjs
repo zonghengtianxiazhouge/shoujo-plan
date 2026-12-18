@@ -123,7 +123,7 @@ await id("words").fill("我想分享一件事。");await id("words").press("Ente
 await settings(p,"general");
 await id("advance-hour").click();await id("settings-note").filter({hasText:"已推进一小时"}).waitFor();
 for(let i=0;i<3;i++){await id("advance-day").click();await id("settings-note").filter({hasText:"已推进一天"}).waitFor();}
-await openPower(p);await id("wish-text").fill("我想让澪手头宽裕一点。");
+await openPower(p);await id("tab-oracle").click();await id("wish-text").fill("我想让澪手头宽裕一点。");
 await id("wish-form").locator("button").click();await id("panel-note").filter({hasText:"神谕已生效"}).waitFor();
 await id("dismiss").click();
 assert.deepEqual([...actual].sort(),routes.map(r=>r.use).sort());

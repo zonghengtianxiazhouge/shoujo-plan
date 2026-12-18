@@ -77,6 +77,17 @@ export const mountLife:MountObserver=(page,heading,memory,setSceneAction)=>{
   const lensButtons=figure.querySelectorAll<HTMLButtonElement>("[data-lens]");
   let is3d=true, active=false, request=0, prev=0, loading=false, failed=false, destroyed=false;
   let stage:LifeStage|undefined, last:Observation, requestedLens:Framing="life";
+  const mapPhoto=page.closest("#player")?.querySelector<HTMLCanvasElement>("#map-photo");
+  const reply=page.querySelector<HTMLElement>("#reply-preview");
+  // Snap to a coarse grid so breathing never jiggles the text. Hold the
+  // reading position while the player is scrolling or choosing an answer.
+  function placeSpeech(x:number,y:number){
+    if(!reply||reply.matches(":hover,:focus-within"))return;
+    const left=reply.hasAttribute("data-left")?x>.43:x>.54;
+    reply.toggleAttribute("data-left",left);
+    reply.style.setProperty("--face-x",Math.round(x*32)*3.125+"%");
+    reply.style.setProperty("--face-y",Math.round(y*20)*5+"%");
+  }
   let watched:Promise<void>|undefined, retryable=false;
   const inputs=bindCameraInput(canvas,()=>active&&is3d&&!failed?stage?.observerCamera:undefined);
   const listeners=new AbortController(), opts={signal:listeners.signal};
@@ -113,8 +124,21 @@ export const mountLife:MountObserver=(page,heading,memory,setSceneAction)=>{
     if(!active || !is3d || document.hidden || failed || !stage)return;
     try {
       if(stage.ready && stage.due(timestamp)) {
-        const shown=stage.frame(prev ? Math.min(.1,(timestamp-prev)/1000) : 0);
+        const speaking=reply&&!reply.hidden&&reply.dataset.speaker==="mio"&&!reply.hasAttribute("data-silent");
+        const shown=stage.frame(prev ? Math.min(.1,(timestamp-prev)/1000) : 0,speaking?placeSpeech:undefined);
         if(shown){
+          // One local print per location request, never from a private shot,
+          // another character, or an approach between rooms.
+          if(mapPhoto?.dataset.request&&page.closest("#player")?.getAttribute("data-page")==="town"&&
+            shown==="ordinary"&&!privateShot&&last.town?.id==="lead"&&!last.town.journey&&
+            last.town.location===mapPhoto.dataset.request){
+            const ctx=mapPhoto.getContext("2d");
+            if(ctx){
+              const w=Math.min(canvas.width,canvas.height*16/9),h=w*9/16;
+              ctx.drawImage(canvas,(canvas.width-w)/2,(canvas.height-h)/2,w,h,0,0,480,270);
+              mapPhoto.hidden=false;delete mapPhoto.dataset.request;
+            }
+          }
           canvas.toggleAttribute("data-life-ready",!privateShot);
           const line=shown==="bath-approach"?"走向浴室门口":shown==="room-approach"?"在房间里走过去":
             shown==="private"||privateShot?"浴室门关着":last.people[0].activity;
@@ -130,7 +154,9 @@ export const mountLife:MountObserver=(page,heading,memory,setSceneAction)=>{
   }
   function frameChoice(){
     lensControls.hidden=privateShot;
-    framingTools.hidden=mode!=="auto";setText(hint,hints[mode]);
+    framingTools.hidden=mode!=="auto"||!!last?.station;
+    setText(hint,mode==="auto"&&last?.station?"镜头留在这里，不随人离开。":
+      mode==="auto"&&last?.town?.id!=="lead"?"跟随当前观察对象，地点变化时自动取景。":hints[mode]);
     const canMove=!privateShot && mode==="free";
     canvas.tabIndex=canMove?0:-1;canvas.toggleAttribute("data-free",canMove);
     if(canMove)canvas.setAttribute("aria-describedby","scene-camera-hint");else canvas.removeAttribute("aria-describedby");
@@ -138,16 +164,16 @@ export const mountLife:MountObserver=(page,heading,memory,setSceneAction)=>{
     if(!stage || !stage.playback.current)return;
     stage.observerCamera.setMode(mode);
     const shot=stage.playback.current;
-    by("[data-lens=hands]").hidden=!canInspect(shot.sequence);
+    by("[data-lens=hands]").hidden=last?.town?.id!=="lead"||!canInspect(shot.sequence);
     stage.lens.framing=shot.private || requestedLens==="hands" && !canInspect(shot.sequence) ? "life" : requestedLens;
-    const present=!!last?.town?.present.some(p=>companionAsset(p.id)) && !shot.private;
+    const present=!!last?.town?.present.some(p=>p.id==="lead"||companionAsset(p.id)) && !shot.private;
     castButton.hidden=!present;
     const action=last?.town?.action;
     const joint=action?.id==="compare-roles"&&action.partners.includes("rina")||
       action?.id==="shared-reading"&&action.partners.includes("shiori")||
       action?.id==="lunch-seat"&&action.partners.includes("chinatsu");
-    const pair=focusPeer?[focusPeer]:joint?action.partners:false;
-    stage.castView=present && mode==="auto" && (groupView??pair);
+    const pair=focusPeer?[focusPeer]:action&&(joint||stage.sideBySide)?action.partners:false;
+    stage.castView=present && mode==="auto" && (groupView??(last.station?true:pair));
     castButton.setAttribute("aria-pressed",String(!!stage.castView));
     for(const b of lensButtons)b.setAttribute("aria-pressed",String(!stage.castView && b.dataset.lens===stage.lens.framing));
   }
@@ -175,7 +201,7 @@ export const mountLife:MountObserver=(page,heading,memory,setSceneAction)=>{
     }
     try{
       const {time,rate,paused,weather}=last, town=last.town!;
-      const pending=stage.update({time,rate,paused,weather,town,shot,memory,...(focusPeer?{showingSheetTo:focusPeer}:{}),
+      const pending=stage.update({time,rate,paused,weather,town,shot,...(town.id==="lead"&&!last.station?{memory}:{}),...(focusPeer?{showingSheetTo:focusPeer}:{}),
         presentationHeld:(last as Observation & {presentationHeld?:boolean}).presentationHeld===true},replied);
       if(!stage.ready){
         canvas.removeAttribute("data-life-ready");
@@ -228,6 +254,11 @@ export const mountLife:MountObserver=(page,heading,memory,setSceneAction)=>{
   select(true);
   return {
     update(view,show,replied,peer){
+      if(last&&(last.town?.id!==view.town?.id||last.station!==view.station)){
+        canvas.removeAttribute("data-life-ready");
+        groupView=undefined;requestedLens="life";setSceneAction(undefined);
+      }
+      canvas.setAttribute("aria-label",view.station?view.place+"的现场":view.people[0].name+"的生活画面");
       last=view;active=show;modes.hidden=!show;focusPeer=peer;
       if(show)paint(replied);else{stop();setSceneAction(undefined);}
     },

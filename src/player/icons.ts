@@ -1,5 +1,15 @@
 // Original 24 px monoline glyphs. Maps, panels and both views share one vocabulary.
 const paths = {
+  book:'<path d="M4 5q0-2 2-2h14v18H6q-2 0-2-2Zm0 14q0-2 2-2h14M9 3v9l3-2 3 2V3"/>',
+  notebook:'<rect x="5" y="3" width="15" height="18" rx="2"/><path d="M2 7h5m-5 5h5m-5 5h5M12 8h5m-5 4h3"/>',
+  folder:'<path d="M2 19V5q0-1 1-1h6l2 3h10q1 0 1 1v11q0 1-1 1H3q-1 0-1-1ZM2 10h20m-9 4h5"/>',
+  sliders:'<path d="M2 5h11m4 0h5M2 12h4m4 0h12M2 19h9m4 0h7"/><circle cx="15" cy="5" r="2"/><circle cx="8" cy="12" r="2"/><circle cx="13" cy="19" r="2"/>',
+  stars:'<path fill="currentColor" stroke="none" d="M10 2Q9 10 2 13q7 1 8 10 1-9 8-10-7-3-8-11Zm9-2q0 4-4 5 4 1 4 5 0-4 4-5-4-1-4-5ZM3 1Q3 4 0 4q3 1 3 4 0-3 3-4-3 0-3-3Z"/>',
+  gift:'<path d="M4 11v10h16V11M2 7h20v4H2zM12 7v14M12 7C1 7 4-2 9 3l3 4c11 0 8-9 3-4Z"/>',
+  door:'<path d="M2 21h20M5 21V3l11 2v16M5 3h14v18M13 14v-2"/>',
+  clock:'<circle cx="12" cy="12" r="9"/><path d="M12 3v9l5 4"/>',
+  palette:'<path d="M12 21a9 9 0 1 1 9-9q0 4-4 4h-2q-2 0-1 2 1 3-2 3Z"/><path stroke-width="3" d="M7 13h.1M8 9h.1m4-2h.1m4 2h.1"/>',
+  disk:'<path d="M3 3h13l5 5v13H3ZM8 3v6h7V3M7 21v-8h10v8"/>',
   pencil:'<path d="M4 20l1.1-4.7L17 3.4a1.6 1.6 0 0 1 2.2 0l1.4 1.4a1.6 1.6 0 0 1 0 2.2L8.7 18.9ZM14.8 5.6l3.6 3.6M5.5 15l3.5 3.5M13 20h7"/>',
   menu:'<path d="M4 6h16M4 12h16M4 18h16"/>',
   observe:'<path d="M2 12s3.8-6.5 10-6.5S22 12 22 12s-3.8 6.5-10 6.5S2 12 2 12Z"/><circle cx="12" cy="12" r="2.8"/>',

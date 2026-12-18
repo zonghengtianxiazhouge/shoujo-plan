@@ -22,7 +22,9 @@ const chat={choices:[{finish_reason:"stop",message:{content:"fixture"}}]};
 const turn=()=>new Promise<void>(resolve=>setImmediate(resolve));
 const unavailable:typeof fetch=()=>{throw new Error("unexpected renderer network");};
 function fixture(t:TestContext,bridge:Partial<DesktopBridge>,href="shoujo://game/index.html") {
-  for(const [key,value] of [["location",new URL(href)],["window",{shoujoDesktop:{version:1,...bridge}}]] as const) {
+  const data=new Map<string,string>();
+  const localStorage={getItem:(k:string)=>data.get(k)??null,setItem:(k:string,v:string)=>data.set(k,v)};
+  for(const [key,value] of [["localStorage",localStorage],["location",new URL(href)],["window",{localStorage,shoujoDesktop:{version:1,...bridge}}]] as const) {
     const old=Object.getOwnPropertyDescriptor(globalThis,key);
     Object.defineProperty(globalThis,key,{configurable:true,value});
     t.after(()=>{if(old)Object.defineProperty(globalThis,key,old);else Reflect.deleteProperty(globalThis,key);});
@@ -239,7 +241,7 @@ test("保存的 Responses 短密钥不能借拒答流入调试、交流记录或
     assert.equal(diagnostic.response,exposed);
     assert.equal(diagnostic.finish,finish);
     assert.ok(diagnostic.transportFailure);
-    const surfaces=JSON.stringify([feedback,game.journal(),game.diagnostics.entries(),writeManualSave(engine.snapshot())]);
+    const surfaces=JSON.stringify([feedback,game.journal(),game.diagnostics.entries(),writeManualSave(engine.snapshot()),localStorage.getItem("shoujo.model.ledger.v1")]);
     assert.ok(!surfaces.includes(secret));
     assert.ok(!surfaces.includes("不应该送入诊断的内部说明"));
   };

@@ -116,6 +116,43 @@ export function trackAxisDrag(surface: HTMLElement, threshold: number, handlers:
   };
 }
 
+// A cold font decode or GPU paint can take longer than the entire slide.
+// Follow the CSS path without spending it on frames that weren't presented.
+export function paceEntrance(surface: HTMLDialogElement, camera?: Element | null) {
+  const slides = surface.getAnimations().filter(a => a instanceof CSSTransition &&
+    ["translate", "transform", "opacity"].includes(a.transitionProperty));
+  if (!slides.length) return;
+  if (camera) slides.push(...camera.getAnimations().filter(a =>
+    a instanceof CSSTransition && a.transitionProperty === "translate"));
+  // Don't take the clock away from CSS until the first frame arrives.
+  // A suspended frame loop must not leave the controls off screen.
+  requestAnimationFrame(start => {
+    const travel = slides.filter(a => a.playState === "running").map(animation => {
+      animation.pause();
+      animation.currentTime = 0;
+      return { animation, end: Number(animation.effect!.getComputedTiming().endTime) };
+    });
+    if (!travel.length) return;
+    // Brief hitches should not eat the entrance. If rendering stalls for
+    // several whole trips, land the rail and its camera together on resume.
+    const deadline = start + 3 * Math.max(...travel.map(t => t.end));
+    let elapsed = 0, last = start;
+    function frame(now: number) {
+      elapsed += Math.min(now - last, 1000 / 30);
+      last = now;
+      let moving = false;
+      for (const { animation, end } of travel) {
+        // Closing cancels the old transition. Its replacement belongs to CSS.
+        if (animation.playState !== "paused") continue;
+        if (elapsed >= end || now >= deadline) animation.finish();
+        else { animation.currentTime = elapsed; moving = true; }
+      }
+      if (moving) requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+  });
+}
+
 export function watchMotion(doc: Document, changed: () => void) {
   const media = doc.defaultView?.matchMedia?.("(prefers-reduced-motion: reduce)");
   const quiet = () => doc.hidden || media?.matches === true || doc.documentElement.dataset.motion === "reduced";

@@ -8,9 +8,13 @@ import { build } from "esbuild";
 
 const read = path => readFile(new URL(path, import.meta.url), "utf8");
 const css = await playerCSS();
-const prints=(await Promise.all(Object.values(albumMedia).map(async key=>{
-  const data=await readFile("assets/game-content/"+key.slice(8));
-    if(data.toString("ascii",1,4)!=="PNG")throw Error(key+' 缺少游戏插画，请先执行 git lfs pull --include="assets/game-content/**"。');
+// Store large illustrations outside the stylesheet. The diary can start an
+// asynchronous image load before the player opens the first handwritten page.
+const images=Object.values(albumMedia).map(key=>[key,"assets/game-content/"+key.slice(8)]);
+images.push(["diary-mio.png","src/player/diary-mio.png"]);
+const prints=(await Promise.all(images.map(async ([key,path])=>{
+  const data=await readFile(path);
+  if(data.toString("ascii",1,4)!=="PNG")throw Error(path+' 缺少完整的 PNG，请检查源文件及 Git LFS 内容。');
   return '<script type="application/octet-stream" id="content:'+key+'">'+data.toString("base64")+'</script>';
 }))).join("");
 const options = {

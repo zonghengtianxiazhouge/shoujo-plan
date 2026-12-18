@@ -1,14 +1,15 @@
+import { atlasLayer, postcard } from "./folio-elements.ts";
 import type { Observation } from "../observation/types.ts";
 import type { PlayerRuntime } from "./runtime.ts";
 import { icon } from "./icons.ts";
 import { element, pageSection, setText } from "./reading-elements.ts";
-import { TOWN_BUILDINGS_SVG, TOWN_ROADS_SVG, TOWN_TERRAIN_SVG } from "./town-map-art.ts";
-import { pointOnTownRoad, TOWN_BOUNDS, TOWN_REGIONS, TOWN_SITES, townRoad } from "./town-map-layout.ts";
+import { TOWN_BUILDINGS_SVG } from "./town-map-art.ts";
+import { pointOnTownRoad, TOWN_BOUNDS, TOWN_ROADS, TOWN_REGIONS, TOWN_SITES, townRoad } from "./town-map-layout.ts";
 import type { MapBox, MapPoint } from "./town-map-layout.ts";
 
 type MapWorld = Pick<PlayerRuntime, "formal" | "town">;
 type PublicPlace = Readonly<{
-  id?: string; label: string; lines: string;
+  id?: string; label: string; lines: string; status?:string; hours?:readonly number[]|undefined;
 }>;
 type Place = PublicPlace & { id: string };
 const regions = [["residential", "居住区"], ["school", "校园"], ["commerce", "商业街"], ["leisure", "休闲区"]] as const;
@@ -81,7 +82,7 @@ function campusDirectory(world: MapWorld, view: () => Observation) {
 
 /** The camera only knows image coordinates. Its scale is CSS pixels per unit of the drawing. */
 function createMapCamera(canvas: SVGSVGElement, stage: HTMLElement, livePoint: () => MapPoint | undefined,
-  onCamera: (scale: number, minimum: number, maximum: number) => void, onManual: () => void) {
+  onCamera: (scale: number, minimum: number, maximum: number, printScale: number) => void, onManual: () => void) {
   let width = 0, height = 0, scale = 1, center = middle(TOWN_BOUNDS);
   let framing: MapBox | "initial" | null = "initial";
   const minimum = () => Math.min(width / TOWN_BOUNDS.width, height / TOWN_BOUNDS.height);
@@ -95,10 +96,11 @@ function createMapCamera(canvas: SVGSVGElement, stage: HTMLElement, livePoint: (
     center = { x: clamp(center.x, bounds.x + px, bounds.x + bounds.width - px),
       y: clamp(center.y, bounds.y + py, bounds.y + bounds.height - py) };
     canvas.setAttribute("viewBox", [center.x - w / 2, center.y - h / 2, w, h].join(" "));
-    canvas.style.setProperty("--town-label-scale", String(clamp(0.8 / scale, 0.42, 3.4)));
-    canvas.style.setProperty("--town-marker-scale", String(1 / scale));
+    // Keep names independent of zoom, but not of the size of the page.
+    // The full atlas keeps its 1280 layout at larger desktop resolutions.
+    const printScale=clamp(Math.min(width/830,height/455),1,1.55);
     canvas.classList.toggle("is-overview", scale < 0.43);
-    onCamera(scale, minimum(), maximum());
+    onCamera(scale, minimum(), maximum(),printScale);
   }
   function applyFrame() {
     if (framing === "initial") {
@@ -223,16 +225,12 @@ function siteLabel(id: string, name: string) {
   return group;
 }
 
-// A paper pin with Mio's cool black hair and mismatched eyes. The tip marks her actual position.
+// Anchor the tip to the public map position; keep the name readable at every zoom.
 const mioPin = `<g class="town-map-pin-art">
-  <ellipse cx="0" cy=".5" rx="6.5" ry="2.4" fill="#613a2c" opacity=".24"/>
-  <path d="M0 0C-2.8-4.1-15-13.7-15-23a15 15 0 1 1 30 0C15-13.7 3-4 0 0Z" fill="#ae574e" stroke="#fff9e6" stroke-width="2.1"/>
-  <circle cx="0" cy="-23" r="11.6" fill="#ece8d4"/>
-  <path d="M-9-17q-1-16 9-16 10 0 9 16l-3 3H-6z" fill="#384348"/>
-  <path d="M-6.8-24q3-1.5 5.5-5.4.8 3 7.2 5.2v2.3q-.2 6-5.9 6.3-6.3-.4-6.8-7z" fill="#f3ddc5"/>
-  <path d="M-4.6-22.2h1.7" stroke="#40758f" stroke-width="1.65" stroke-linecap="round"/>
-  <path d="M2.1-22.2h1.7" stroke="#ab8841" stroke-width="1.65" stroke-linecap="round"/>
-  <path d="M-5-13.6q4.5-4.2 10 0" fill="#657e86"/>
+  <ellipse cx="0" cy=".5" rx="7" ry="2.4" fill="#502b2b" opacity=".24"/>
+  <path d="M0 0C-4-6-17-15-17-26a17 17 0 1 1 34 0C17-15 4-6 0 0Z" fill="#302638" stroke="#fff8e7" stroke-width="2"/>
+  <circle cx="0" cy="-26" r="13" fill="#ff8876"/>
+  <text text-anchor="middle" y="-20.5" font-size="16.5" font-weight="800" fill="#292130">澪</text>
 </g>`;
 
 /** Read-only, public map presentation. No command, model, save or engine ports are needed. */
@@ -262,13 +260,24 @@ export function createTownMap(world: MapWorld, view: () => Observation) {
   region.add(placeholder); region.add(new Option("全镇", "all"));
   for (const [id, label] of regions) region.add(new Option(label, id));
   region.value = ""; regionBox.append(region);
-  const locate = mapButton("town-map-locate", "澪的位置", glyph('<circle cx="12" cy="12" r="6.7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/>'), "澪的位置");
-  toolbar.append(searchBox, regionBox, locate);
+  const locate = mapButton("town-map-locate", "澪的位置", glyph('<circle cx="12" cy="12" r="6.7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/>'), "定位澪");
+  const districts=element("nav","districts");
+  districts.setAttribute("aria-label","地图区域");
+  for(const option of Array.from(region.options).filter(o=>o.value)){
+    const b=element("button","",option.text);b.type="button";b.dataset.district=option.value;
+    b.onclick=()=>{region.value=option.value;region.dispatchEvent(new Event("change"));};
+    districts.append(b);
+  }
+  const syncDistrict=()=>{
+    for(const b of districts.querySelectorAll("button"))b.setAttribute("aria-pressed",String((region.value||"all")===b.dataset.district));
+  };
+  syncDistrict();
+  toolbar.append(districts,regionBox,searchBox);
 
   const frame = element("div", "town-map-frame"), stage = element("div", "town-map-stage");
   const canvas = svgNode("svg", { id: "town-map-svg", role: "group", tabindex: "0", "aria-label": "小镇地图",
     "aria-describedby": "town-map-help", "data-no-swipe": "", viewBox: [TOWN_BOUNDS.x, TOWN_BOUNDS.y, TOWN_BOUNDS.width, TOWN_BOUNDS.height].join(" ") });
-  const terrain = svgNode("g", { "aria-hidden": "true" }), buildings = svgNode("g", { "aria-hidden": "true" });
+  const terrain = atlasLayer("terrain"), buildings = svgNode("g", { "aria-hidden": "true" });
   const route = svgNode("g", { id: "town-map-route", "aria-hidden": "true" });
   const labels = svgNode("g", { class: "town-map-labels", "aria-label": "镇上地点" });
   const marker = svgNode("g", { id: "town-map-mio", role: "button", tabindex: "0", "aria-label": "澪的位置", "aria-controls": "town-map-detail" });
@@ -295,15 +304,24 @@ export function createTownMap(world: MapWorld, view: () => Observation) {
   detailHeader.append(detailTitle, close);
   const detailBody = element("div", "town-map-detail-body");
   detail.append(detailHeader, detailBody);
-  frame.append(stage, detail); node.append(toolbar, frame);
+  const rail=element("aside","map-rail"),card=element("figure","site-print"),post=postcard();
+  const live=element("canvas");live.id="map-photo";live.width=480;live.height=270;live.hidden=true;
+  const current=element("div","map-current"),routes=element("section","map-links");
+  const approach=svgNode("g",{class:"town-map-adjacent","aria-hidden":"true","pointer-events":"none"});
+  route.before(approach);
+  card.append(live);rail.append(card,current,detail,routes,locate);
+  frame.append(stage);node.append(toolbar,frame,rail);
 
   let places = new Map<string, Place>(), selected: string | typeof liveSelection | null = null;
   let markerPoint: MapPoint | undefined, selectionTrigger: Element | null = null;
   let placesKey = "", labelsKey = "", detailKey = "", routeKey = "", resultKey = "", positionKey = "";
   let searching = false, firstFrame = true, artReady = false;
-  const camera = createMapCamera(canvas, stage, () => markerPoint, (scale, min, max) => {
+  const camera = createMapCamera(canvas, stage, () => markerPoint, (scale, min, max, printScale) => {
+    // Scaling the labels must not invalidate style on every path in the town.
+    labels.style.setProperty("--town-label-scale",String(clamp(0.8*printScale/scale,0.42,3.4)));
+    marker.style.setProperty("--town-marker-scale",String(printScale/scale));
     zoomOut.disabled = scale <= min * 1.001; zoomIn.disabled = scale >= max * 0.999;
-  }, () => { region.value = ""; });
+  }, () => { region.value = ""; syncDistrict(); });
 
   function syncLabels() {
     const next = JSON.stringify(Array.from(places.values(), p => [p.id, p.label]));
@@ -322,7 +340,7 @@ export function createTownMap(world: MapWorld, view: () => Observation) {
   }
   function readPlaces() {
     const rows: readonly PublicPlace[] = world.town();
-    const entries: Place[] = rows.flatMap(({id, label, lines}) => id ? [{id, label, lines}] : []);
+    const entries: Place[] = rows.flatMap(row => row.id ? [{...row, id:row.id}] : []);
     const next = JSON.stringify(entries);
     if (next === placesKey) return;
     placesKey = next;
@@ -356,7 +374,47 @@ export function createTownMap(world: MapWorld, view: () => Observation) {
       label.classList.toggle("is-here", location === label.dataset.mapPlace);
     }
   }
+  let placeKey="";
+  function showCard(obs:Observation){
+    syncDistrict();
+    const here=obs.town?.location;
+    const id=selected===null||selected===liveSelection?here:selected;
+    const place=id?places.get(id):undefined;
+    const key=JSON.stringify([id,here,place,selected===null,obs.town?.journey?.leg,obs.place]);
+    if(key===placeKey)return;
+    placeKey=key;
+    current.hidden=selected!==null;
+    if(selected===null&&!firstFrame)rail.scrollTop=0;
+    current.replaceChildren(element("h2","",obs.place));
+    live.hidden=true;delete live.dataset.request;
+    card.replaceChildren(post(id??undefined),live);
+    if(id&&id===here&&!obs.town?.journey)live.dataset.request=id;
+    const clock=(n:number)=>String(Math.floor(n/60)).padStart(2,"0")+":"+String(n%60).padStart(2,"0");
+    routes.replaceChildren();approach.replaceChildren();
+    if(place?.status){
+      const hours=place.hours?.map(clock).join(" – ");
+      const stated=selected!==null&&place.lines.includes(place.status);
+      if(hours||!stated){
+        const access=element("p","map-access",stated?"开放时间":place.status);
+        if(hours)access.append(element("time","",hours));
+        routes.append(access);
+      }
+    }
+    const roads=TOWN_ROADS.filter(r=>r.from===id||r.to===id);
+    if(roads.some(r=>places.has(r.from===id?r.to:r.from)))routes.append(element("h3","","步行路线"));
+    for(const road of roads){
+      const other=road.from===id?road.to:road.from,destination=places.get(other);
+      if(!destination)continue;
+      const link=element("button","",destination.label);link.type="button";
+      link.append(element("span","",road.minutes+" 分钟"));
+      link.onclick=()=>choose(other,locate,true,true);
+      routes.append(link);
+      if(!obs.town?.journey&&roads.length<=3)
+        approach.append(svgNode("path",{d:road.path,fill:"none",stroke:"#bc4644","stroke-width":"3","stroke-dasharray":"8 6"}));
+    }
+  }
   function renderDetail(obs: Observation) {
+    showCard(obs);
     if (selected === null) return;
     const moment = obs.town, walking = moment?.journey;
     const id = selected === liveSelection ? moment?.location : selected, p = id ? places.get(id) : undefined;
@@ -419,12 +477,12 @@ export function createTownMap(world: MapWorld, view: () => Observation) {
   }
   function reveal(point: MapPoint, force: boolean) {
     const box = stage.getBoundingClientRect(), paper = detail.getBoundingClientRect();
-    const overlay = !detail.hidden && paper.top < box.bottom - 4;
+    const overlay = !detail.hidden && paper.left < box.right && paper.top < box.bottom - 4;
     const offset = overlay ? (detail.classList.contains("at-left") ? box.left - paper.right : box.right - paper.left) / 2 : 0;
     const p = camera.screenPoint(point);
     const covered = overlay && p.x > paper.left - box.left - 18 && p.x < paper.right - box.left + 18 && p.y < paper.bottom - box.top + 26;
     if (force || covered || p.x < 27 || p.x > box.width - 27 || p.y < 32 || p.y > box.height - 38) {
-      region.value = ""; camera.locate(point, true, offset);
+      region.value = ""; syncDistrict(); camera.locate(point, true, offset);
     }
   }
   function choose(id: string | typeof liveSelection, trigger: Element | null, center: boolean, focus: boolean) {
@@ -433,7 +491,7 @@ export function createTownMap(world: MapWorld, view: () => Observation) {
     selected = id; selectionTrigger = trigger; detailKey = "";
     showResults(false);
     const obs = view(); renderDetail(obs); markLabels(obs.town?.location ?? null);
-    if (changed) detail.scrollTop = 0;
+    if (changed) rail.scrollTop = 0;
     camera.resize();
     const point = pointForSelection();
     // Keep the selected landmark visible even at the far edge of the drawing.
@@ -443,7 +501,7 @@ export function createTownMap(world: MapWorld, view: () => Observation) {
   }
   function closeDetail(restoreFocus: boolean) {
     selected = null; detail.hidden = true; detailKey = "";
-    markLabels(view().town?.location ?? null);
+    markLabels(view().town?.location ?? null);showCard(view());
     if (restoreFocus) {
       const target = selectionTrigger;
       if (target instanceof SVGElement && canvas.contains(target)) target.focus({ preventScroll: true });
@@ -454,13 +512,13 @@ export function createTownMap(world: MapWorld, view: () => Observation) {
     selectionTrigger = null;
   }
   function fullMap() {
-    closeDetail(false); showResults(false); region.value = "all"; camera.frame(TOWN_BOUNDS);
+    closeDetail(false); showResults(false); region.value = "all"; syncDistrict(); camera.frame(TOWN_BOUNDS);
   }
   function locateMio(trigger: Element, open: boolean) {
     const point = markerPoint;
     if (open || !point) choose(liveSelection, trigger, true, true);
     else {
-      closeDetail(false); showResults(false); region.value = "";
+      closeDetail(false); showResults(false); region.value = ""; syncDistrict();
       camera.locate(point, true);
     }
   }
@@ -533,6 +591,7 @@ export function createTownMap(world: MapWorld, view: () => Observation) {
     e.preventDefault(); e.stopPropagation();
   }, options);
   region.addEventListener("change", () => {
+    syncDistrict();
     if (region.value === "all") { fullMap(); return; }
     const bounds = TOWN_REGIONS[region.value];
     if (bounds) { closeDetail(false); showResults(false); camera.frame(bounds); }
@@ -544,23 +603,43 @@ export function createTownMap(world: MapWorld, view: () => Observation) {
   close.addEventListener("click", () => closeDetail(true), options);
 
   return { node,
+    // Only the explicit scene shortcut recenters. Switching bookmarks keeps
+    // the camera, search and selection. Do not retarget the observer or Mio.
+    locateScene(scene:Observation){
+      const town=scene.town;
+      rail.scrollTop=0;
+      if(!town||(!scene.station&&town.id===view().town?.id)){
+        locateMio(locate,false);
+        return;
+      }
+      const trip=town.journey;
+      const site=scene.station??(trip?trip.nodes[trip.leg+1]:town.location);
+      if(site&&places.has(site))choose(site,locate,true,false);
+      else fullMap();
+      if(trip){
+        const point=pointOnTownRoad(trip.nodes[trip.leg]!,trip.nodes[trip.leg+1]!,trip.legProgress);
+        if(point)camera.locate(point,true);
+      }
+    },
     refresh() {
-      // Parse the fixed drawing once, on opening the town. Public names are always inserted as text.
+      // Only buildings need their original vector hit areas above the live
+      // route. Terrain and roads are shared with the small prints.
       if (!artReady) {
-        terrain.innerHTML = TOWN_TERRAIN_SVG + TOWN_ROADS_SVG;
         buildings.innerHTML = TOWN_BUILDINGS_SVG;
         artReady = true;
       }
       const obs = view();
       readPlaces(); refreshMoment(obs); renderDetail(obs);
       if (searching) showResults(true);
-      camera.resize();
+      // ResizeObserver measures the completed stage before it is painted.
+      // An explicit locate/pan can still ask for its dimensions immediately.
       if (firstFrame) { camera.frame("initial"); firstFrame = false; }
     },
     reset() {
       search.value = ""; showResults(false); closeDetail(false);
       placesKey = labelsKey = routeKey = resultKey = positionKey = "";
-      markerPoint = undefined; region.value = ""; firstFrame = true;
+      placeKey="";live.hidden=true;delete live.dataset.request;card.replaceChildren(live);
+      markerPoint = undefined; region.value = ""; syncDistrict(); firstFrame = true;
     },
     destroy() { events.abort(); camera.destroy(); },
   };

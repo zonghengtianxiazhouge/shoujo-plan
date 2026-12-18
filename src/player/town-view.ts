@@ -17,7 +17,7 @@ export function townDirectory(engine: SimulationEngine, life: LifeConfig) {
   return Object.entries(life.places).filter(([id]) => onMap.has(id)).map(([id, place]) => {
     const privateHome = ancestors(life, id).some(key => life.places[key]!.access !== undefined);
     const access = privateHome ? "私人住所" : open(life, env, id, engine.nowMs) ? "" : "暂未开放";
-    return { id, label: place.label, lines: [uses.get(id), access].filter(Boolean).join("。") };
+    return { id, label: place.label, status:access||"开放中",hours:privateHome?undefined:place.opens, lines: [uses.get(id), access].filter(Boolean).join("。") };
   });
 }
 

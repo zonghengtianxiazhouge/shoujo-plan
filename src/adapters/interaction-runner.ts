@@ -13,10 +13,10 @@ import { decodeTurnExpression, isPersonaExpression } from "../model/persona-expr
 import { meanings, modelJson } from "../model/language.ts";
 import { readProgramRequest } from "../model/program-voice.ts";
 import { programAnswer } from "../interaction/program-voice.ts";
-import { ContextInsufficient, fitRequest, settingsFor } from "../model/tasks.ts";
+import { ModelBlocked, ContextInsufficient, fitRequest, settingsFor } from "../model/tasks.ts";
 import type { ModelConfig, TaskPort, TaskRequest, TaskResult } from "../model/tasks.ts";
 import type { InteractionOptions, InteractionState, Job, Mode } from "../interaction/types.ts";
-import { contactReady, eligible, packet } from "../interaction/work.ts";
+import { contactReady,continuesExchange, eligible, packet } from "../interaction/work.ts";
 import { command } from "../interaction/runtime.ts";
 import { BEGIN, CALENDAR, interactionView, PREPARE, WAKE, WORK } from "../interaction/state.ts";
 import { STORY_DAY,storyView } from "../story/runtime.ts";
@@ -41,7 +41,7 @@ import type { PlanOption } from "../r3/local-plan.ts";
 const stamp = (s: InteractionState, j: Job) => ({ timeline: s.timeline, id: j.id, task: j.task, attempt: j.attempt });
 export type ServiceMap = Partial<Record<"mock" | "deepseek" | "compatible", TaskPort>>;
 type Foreground = { active(): boolean; isDeferred(job: Job): boolean };
-export type WorkScope = { accepts: (job: Job) => boolean; contact: boolean; unavailable?: (job: Job) => void; foreground?:Foreground; beginDiagnostic?:BeginModelTrace; holdGeneration?:()=>()=>void };
+export type WorkScope = { skipInitiative?:(actor:string)=>boolean; accepts: (job: Job) => boolean; contact: boolean; unavailable?: (job: Job) => void; foreground?:Foreground; beginDiagnostic?:BeginModelTrace; holdGeneration?:()=>()=>void };
 const allWork: WorkScope = { accepts: () => true, contact: true };
 const canFallback = (reason: Job["error"]): reason is AppraisalFallback =>
   reason === "invalid" || reason === "unavailable" || reason === "timeout";
@@ -140,6 +140,10 @@ export class InteractionRunner {
     if (this.#scope.contact && (!foreground||foreground.active()) && Object.keys(s.intents).length) {
       for (const actor of Object.keys(s.intents)) {
         if(players.has(actor)||!contactReady(s,this.#options,actor,engine.nowMs))continue;
+        if(this.#scope.skipInitiative?.(actor)){
+          command(engine,WORK,{op:"omit-contact",actor,timeline:s.timeline});
+          continue;
+        }
         command(engine, WORK, foreground&&!this.#intention?.budget?
           {op:"skip-initiative",actor,timeline:s.timeline,error:"budget_required"}:{op:"contact",actor,timeline:s.timeline});
       }
@@ -167,6 +171,10 @@ export class InteractionRunner {
       if(foreground&&optional(s,j)&&!foreground.active())continue;
       if (available <= 0 || this.#flights.size >= this.#limit) break;
       if (this.#flights.has(j.id)) continue;
+      if(autonomous(s,j)&&j.actor&&!continuesExchange(s.turns[j.owner]?.encounter?.occasion?.why)&&this.#scope.skipInitiative?.(j.actor)){
+        command(engine,WORK,{op:"omit-opening",...stamp(s,j)});
+        continue;
+      }
       available--;
       const controller = new AbortController();
       this.#flights.set(j.id, controller);
@@ -278,6 +286,13 @@ export class InteractionRunner {
         return;
       }
       if (!request) { error = fitFailure; reasons.push(fitFailure==="context_insufficient"?"上下文容量不足，没有发送模型请求":"无法组装有效请求"); throw new Error(); }
+      if(j.task==="story"&&request.data.director){
+        const d=request.data.director as {options:{id:string}[]};
+        if(!d.options.length){
+          command(engine,WORK,{op:"result",...ticket,value:{candidate:null,reason:"没有新的可用机会"},mode:"mock"});
+          return;
+        }
+      }
       const appraisal = j.task === "express" ? s.turns[j.owner]?.receipt?.appraisal : undefined;
       if (appraisal && appraisal.source !== "program" && appraisal.source !== "model") {
         if (this.#options.rSeriesContext || this.#options.rSeriesAppraisals) { error=appraisal.source; throw Error(error); }
@@ -285,6 +300,9 @@ export class InteractionRunner {
         command(engine, WORK, {op:"result", ...ticket, value:{text:"我先想一想。",refs:[]},mode:"mock"});
         return;
       }
+      request={...request,...(j.actor?{actor:j.actor}:{}),at:j.created,initiative:turn?.input===null};
+      const selected=this.#services[request.settings.provider];
+      if(selected?.local?.(request))request={...request,settings:{...request.settings,provider:"mock"}};
       const service = this.#services[request.settings.provider];
       if (!service) throw new Error();
       let mode:Mode=request.settings.provider==="mock" ? "mock" : "model";
@@ -365,11 +383,19 @@ export class InteractionRunner {
       }
       const timeout = new Promise<never>((_,reject) => {
         controller.signal.addEventListener("abort", () => reject(new Error("aborted")), {once:true});
-        timer = setTimeout(() => { error = "timeout"; controller.abort(); }, request.settings.timeoutMs);
+        timer = setTimeout(() => { error = "timeout"; controller.abort(); }, request!.settings.timeoutMs);
       });
       if(request.historyFit && request.settings.provider!=="mock") started=performance.now();
       stage="模型或离线服务";
-      const result = await Promise.race([service.respond({...request,signal:controller.signal,...(wire&&mode==="model"?{diagnostic:wire}:{})}), timeout]);
+      const dispatch=async()=>{
+        try{return await service.respond({...request!,signal:controller.signal,...(wire&&mode==="model"?{diagnostic:wire}:{})});}
+        catch(e){
+          if(!(e instanceof ModelBlocked)||!this.#services.mock||controller.signal.aborted)throw e;
+          mode="mock";reasons.push(e.message+" 改用程序处理。");
+          return this.#services.mock.respond({...request!,signal:controller.signal});
+        }
+      };
+      const result = await Promise.race([dispatch(),timeout]);
       if(diagnostic&&mode==="mock")diagnostic.update({format:"离线示例（无网络请求）",response:result.text});
       stage="解析与协议校验";
       if(diagnostic&&j.task==="express")try{
@@ -403,7 +429,7 @@ export class InteractionRunner {
       beforeSettlement = false;
       stage="程序结算与送达";
       command(engine, WORK, {op:"result", ...ticket, value, ...measure(),...(semantic?{semanticRecall:json(semantic)}:{}),
-        mode:request.settings.provider === "mock" ? "mock" : "model"});
+        mode});
     } catch (cause) {
       if(diagnostic) {
         const detail=(stage==="解析与协议校验"||stage==="程序结算与送达")&&cause instanceof Error?cause.message:"";
