@@ -42,14 +42,25 @@ function fixture(t:TestContext){
     t.after(()=>{if(before)Object.defineProperty(globalThis,name,before);else Reflect.deleteProperty(globalThis,name);});
   }
   let active:ReturnType<typeof town.start>;
-  return {systems,models,localStorage,async start(p:Policy){
+  return {systems,models,localStorage,async start(p:Policy,{meetFirst=false}={}){
     systems.length=0;
     localStorage.setItem(policyKey,JSON.stringify(parsePolicy(JSON.stringify(p))));
-    const e=active=town.start(undefined,"school"),s=bindMioSession(e,town);
+    const e=active=town.start(undefined,"school"),s=bindMioSession(e,town),start=e.nowMs;
+    if(meetFirst){
+      // The two fallback policies differ only once there is someone to address.
+      await s.advance(3*60*MINUTE);
+      for(const line of ["喂？能听见我吗？","叫我晚风就好。"]){
+        await s.say(line);
+        const turn=Object.values(interactionView(e).turns).at(-1)!;
+        assert.equal(turn.input,line);
+        assert.equal(turn.receipt?.scope,"personal");
+        assert.ok(turn.reply);
+      }
+    }
     await connectOfficial(s,"ordinary","local","",reason=>assert.fail(reason),{story:"director"},
       {protocol:"chat",baseURL:"http://127.0.0.1:18019/v1"},{},undefined,true);
     s.enablePairs();
-    return {e,s};
+    return {e,s,start};
   }};
 }
 test("未开启同学生活不探测也不发送同学日记，首次勾选和启用过的档案须验证个人线路",async t=>{
@@ -113,9 +124,10 @@ test("关闭方式逐层继承；固定任务不接受跳过",()=>{
 test("相同学校局两种关闭策略均不发该任务；保留日结，读回不补发",async t=>{
   const f=fixture(t);
   for(const fallback of ["local","skip"] as const){
-    const {s,e}=await f.start({version:1,rules:{all:{fallback},initiative:{enabled:false},
-      daily:{enabled:false},director:{enabled:false},story:{enabled:false},autonomy:{enabled:false}}});
-    await s.advance(25*60*MINUTE);s.close();
+    const {s,e,start}=await f.start({version:1,rules:{all:{fallback},initiative:{enabled:false},
+      daily:{enabled:false},director:{enabled:false},story:{enabled:false},autonomy:{enabled:false}}},{meetFirst:true});
+    await s.advance(start+25*60*MINUTE-e.nowMs);s.close();
+    assert.equal(e.nowMs,start+25*60*MINUTE);
     const state=interactionView(town.restore(readManualSave(writeManualSave(e.snapshot()))));
     assert.equal(f.systems.length,0);
     const pages=Object.values(state.pages);
