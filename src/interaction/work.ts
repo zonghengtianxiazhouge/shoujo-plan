@@ -194,7 +194,7 @@ function obsolete(s: InteractionState, job: Job, now: number): boolean {
 // intent and its expiry; contact rechecks the world after the conversation.
 export function contactReady(s:InteractionState,config:InteractionOptions,actor:string,now:number){
   const intent=s.intents[actor];
-  if(!intent||!canReachVoice(config,s,actor,intent.topic,intent.at))return false;
+  if(!intent||!canReachVoice(config,s,actor,intent.topic,intent.at,intent.opening,"queue"))return false;
   if(actor!==config.voiceBook?.actor||intent.topic!==shareTopic)return true;
   const last=Object.values(s.turns).filter(t=>t.actor===actor).at(-1);
   if(!last||last.input===null&&!last.encounter?.occasion)return true;
@@ -402,7 +402,7 @@ export function changeWork(life: LifeConfig, config: InteractionOptions, ctx: Si
     // An old save may already have turned an ungrounded opening into an
     // expression job. Expire it before dispatch; never revise delivered text.
     const turn=j.task==="express"?s.turns[j.owner]:undefined;
-    if(turn?.input===null&&!canReachVoice(config,s,turn.actor,turn.topic,j.created)){
+    if(turn?.input===null&&!canReachVoice(config,s,turn.actor,turn.topic,j.created,turn.opening,ctx.getAttribute)){
       j.status="expired";
       return;
     }

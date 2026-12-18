@@ -209,7 +209,7 @@ export function takeInitiative(life: LifeConfig, config: InteractionOptions, ctx
   const pending = s.intents[actor];
   if (!pending) return;
   delete s.intents[actor];
-  if(!canReachVoice(config,s,actor,pending.topic,pending.at))return;
+  if(!canReachVoice(config,s,actor,pending.topic,pending.at,pending.opening,ctx.getAttribute))return;
   const solo=pending.topic===voiceTopic;
   if(solo){
     const book=config.voiceBook;

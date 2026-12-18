@@ -1,6 +1,6 @@
 import { DAY_MS } from "../core/clock.ts";
 import { json } from "../core/json.ts";
-import type { SimulationContext } from "../core/registry.ts";
+import type { AttributeReader, SimulationContext } from "../core/registry.ts";
 import { lifeActor } from "../life/runtime.ts";
 import { inInterval } from "../life/places.ts";
 import { project } from "../life/attributes.ts";
@@ -120,19 +120,25 @@ export function expire(job: Job, now: number): boolean {
 // Check what she could know when the impulse arose, not what the player has
 // observed since. An unanswered sound can prompt an investigation; everyday
 // news needs a back-and-forth. In distress she can try calling out sooner.
-export function canReachVoice(config:InteractionOptions,s:InteractionState,actor:string,topic:string,at:number){
+export function canReachVoice(config:InteractionOptions,s:InteractionState,actor:string,topic:string,at:number,
+  opening?:string,read?:AttributeReader|"queue"){
   if(!config.voiceBook)return true;
   if(actor!==config.voiceBook.actor)return false;
   let answered=false;
+  let promised:string|undefined;
   for(const t of Object.values(s.turns)){
     if(t.actor!==actor||!heardDialogue(t,at))continue;
     if(topic===voiceTopic||answered)return true;
     if(t.reply&&t.reply.at<=at){
       if(topic===confideTopic)return true;
+      if(topic===shareTopic&&t.reply.takeIdea&&t.receipt?.scene?.idea==="follow")promised=t.id;
       answered=true;
     }
   }
-  return false;
+  // The queue can wake on a possible report. Scheduling, taking an intent
+  // and claiming a draft all check the actual outcome against her own answer.
+  if(!promised||!opening||!config.scenes?.reportSource)return false;
+  return read==="queue"||!!read&&config.scenes.reportSource(read,opening,at)===promised;
 }
 
 export function initiative(life: LifeConfig, config: InteractionOptions, ctx: SimulationContext, s: InteractionState,
@@ -160,10 +166,11 @@ export function initiative(life: LifeConfig, config: InteractionOptions, ctx: Si
   if(solo)return moment?{at:ctx.nowMs,topic:voiceTopic}:null;
   const recent = s.memories[actor]!.filter(m => m.at <= ctx.nowMs && ctx.nowMs - m.at < DAY_MS && m.source === "claim").at(-1);
   const trust = trustOf(s, ctx, actor);
-  if (trust + (p.traits.hobby ?? 0) >= config.trustThreshold && canReachVoice(config,s,actor,shareTopic,ctx.nowMs)) {
+  if (trust + (p.traits.hobby ?? 0) >= config.trustThreshold) {
     const opening=config.scenes?.opening(ctx.getAttribute,s,actor,ctx.nowMs);
+    if(opening===false||!canReachVoice(config,s,actor,shareTopic,ctx.nowMs,opening,ctx.getAttribute))return null;
     if(opening)return {at:ctx.nowMs,topic:shareTopic,opening};
-    if(recent&&opening!==false)return {at:ctx.nowMs,topic:shareTopic};
+    if(recent)return {at:ctx.nowMs,topic:shareTopic};
   }
   return null;
 }

@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { bindMioSession } from "../src/app/mio-session.ts";
+import { experiences } from "../src/content/town/experiences.ts";
+import { canReachVoice } from "../src/interaction/daily.ts";
 import { command } from "../src/interaction/runtime.ts";
 import { STATE, WORK } from "../src/interaction/state.ts";
 import { confideTopic, shareTopic } from "../src/interaction/relationship.ts";
@@ -10,6 +12,9 @@ import { contactReady, packet } from "../src/interaction/work.ts";
 import type { InteractionState } from "../src/interaction/types.ts";
 import { MINUTE } from "../src/life/types.ts";
 import { fitRequest, flashSettings } from "../src/model/tasks.ts";
+import { storyView } from "../src/story/runtime.ts";
+import { milkReport } from "./fixtures/aftertalk.ts";
+import { at } from "./fixtures/lived-stories.ts";
 import { evening, latest, voiceTown as town } from "./fixtures/voice-line.ts";
 import { night, reloaded, view, type TownEngine } from "./fixtures/voice-reviews.ts";
 
@@ -50,6 +55,50 @@ test("普通学校局：玩家没说过话，日记与主动分享里都没有�
   assert.deepEqual(Object.keys(s.intents),[]);
   assert.equal(historyOfVoice(Object.values(s.turns),undefined,copy.nowMs).phase,"M0");
   assert.equal(contactReady(s,town.options,"lead",copy.nowMs),false);
+});
+
+test("三天没有来话：她仍会自己圈题、买东西、写日记，不形成对玩家的表达任务",async()=>{
+  const e=town.start(20261206,"school"),session=bindMioSession(e,town);
+  try{
+    for(const day of [7,8,9])await session.advance(at(day,18)-e.nowMs);
+    const saved=reloaded(e),s=view(saved),story=storyView(saved);
+    assert.ok(story.facts.some(f=>f.tag==="study-outline"));
+    assert.ok(experiences(story,saved.nowMs).some(r=>r.action==="milk"&&r.phase==="tried"));
+    assert.equal(Object.values(s.pages).filter(p=>p.result).length,12);
+    assert.deepEqual(Object.keys(s.turns),[]);
+    assert.ok(!Object.values(s.jobs).some(j=>j.task==="express"));
+  }finally{session.close();}
+});
+
+test("第一句就是请她下次报实付：读档后只有约好的第二张小票能让她开口",async()=>{
+  const e=town.start(20261206,"school"),session=bindMioSession(e,town);
+  const milk=(v:TownEngine)=>experiences(storyView(v),v.nowMs).filter(r=>r.action==="milk");
+  try{
+    await session.advance(at(8,18,14)-e.nowMs);
+    assert.deepEqual(Object.keys(view(e).turns),[]);
+    await session.say(milkReport,milk(e)[0]!.fact.id);
+    assert.equal(latest(e).reply?.takeIdea,true);
+  }finally{session.close();}
+  const copy=reloaded(e),resume=bindMioSession(copy,town);
+  try{
+    for(const day of [9,10,11]){
+      await resume.advance(at(day,17,10)-copy.nowMs);
+      assert.equal(Object.keys(view(copy).turns).length,1);
+    }
+    const promise=milk(copy)[0]!.waiting;
+    assert.ok(promise);
+    await resume.advance(at(12,17,10)-copy.nowMs);
+    const [first,next]=milk(copy),s=view(copy),out=latest(copy);
+    assert.equal(next!.promised,promise);
+    assert.equal(out.opening,next!.fact.id);
+    assert.equal(out.input,null);
+    assert.ok(out.reply&&out.reply.at>=next!.fact.at);
+    assert.equal(Object.keys(s.turns).length,2);
+    for(const opening of [undefined,first!.fact.id]){
+      assert.equal(canReachVoice(town.options,s,"lead",shareTopic,copy.nowMs,opening,copy.attribute.bind(copy)),false);
+    }
+    assert.equal(latest(reloaded(copy)).id,out.id);
+  }finally{resume.close();}
 });
 
 test("旧档里没人听过的分享和倾诉，不能靠读档或之后的初遇补出收件人",async()=>{
