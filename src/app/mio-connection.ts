@@ -1,4 +1,4 @@
-import { taskSystem,classify, isWish, kinds, loadPolicy, modules, people, resolve, type JobKind, type Layer } from "./model-policy.ts";
+import { taskSystem,classify, isWish, kinds, loadPolicy, modules, resolve, type JobKind, type Layer } from "./model-policy.ts";
 import { meter } from "./model-meter.ts";
 import { pairReply } from "./model-pair.ts";
 import type { ModelCredential, RememberVerifiedModel, SavedModelCredential } from "../adapters/model-profile.ts";
@@ -23,7 +23,7 @@ export type ProviderTask=Task|"plan"|"verify";
 export type TaskConnections=Partial<Record<ProviderTask,{model?:string; provider?:ProviderConnection; key?:ModelCredential; effort?:ModelEffort}>>;
 
 export async function connectOfficial(session: ReturnType<typeof bindMioSession>, channel: Channel,
-  model: string, key: ModelCredential, onFailure: (reason: string) => void, taskModels:TaskModels = {}, provider?:ProviderConnection, taskConnections:TaskConnections={},rememberVerified?:RememberVerifiedModel) {
+  model: string, key: ModelCredential, onFailure: (reason: string) => void, taskModels:TaskModels = {}, provider?:ProviderConnection, taskConnections:TaskConnections={},rememberVerified?:RememberVerifiedModel,beginSchool=false) {
   // Before probing anything, require the authorized durable research budget for this candidate.
   if(session.localIntentionOnly) throw Error("本邀约试验还未开放联网调用。");
   const origin=playerRelayOrigin();
@@ -69,7 +69,12 @@ export async function connectOfficial(session: ReturnType<typeof bindMioSession>
     const h=new Date(at).getUTCHours();
     return rule.enabled&&h>=(rule.start??0)&&h<(rule.end??24);
   };
+  // School diaries use the day that just closed. Reconnecting must neither
+  // enroll a new save nor send pre-enrollment pages to a classmate's model.
+  const needsSchool=(kind:JobKind,actor:string)=>kind==="director"||
+    (kind==="daily"&&actor!=="lead"&&session.canEnablePairs);
   function enabled(kind:JobKind,actor:string,at:number){
+    if(needsSchool(kind,actor)&&!session.schoolAt(at-1))return false;
     return inWindow(resolve(policy,kind,actor).value,at)&&
       (kind!=="social"||inWindow(resolve(policy,"autonomy",actor).value,at));
   }
@@ -105,10 +110,13 @@ export async function connectOfficial(session: ReturnType<typeof bindMioSession>
   };
   // Probe each enabled binding once; sharing credentials does not share game packets.
   const unique=new Map<string,Target>();
+  const actors=Object.keys(session.config.life.actors);
+  const school=session.schoolAt(session.engine.nowMs)||(beginSchool&&session.canEnablePairs);
   for(const kind of kinds){
     if(isWish(kind)!==(channel==="wish")||modules[kind].slot==="story"&&!story||
        kind==="growth"||kind==="autonomy"||kind==="social")continue;
-    for(const actor of kind==="daily"?Object.keys(people):modules[kind].personal?["lead"]:[""]){
+    for(const actor of kind==="daily"?actors:modules[kind].personal?["lead"]:[""]){
+      if(needsSchool(kind,actor)&&!school)continue;
       if(!resolve(policy,kind,actor).value.enabled)continue;
       const target=choose(kind,actor);
       validateProviderEffort(target.provider,target.model);
@@ -120,7 +128,7 @@ export async function connectOfficial(session: ReturnType<typeof bindMioSession>
       if(!unique.has(id))unique.set(id,target);
     }
   }
-  if(!unique.size&&!Object.keys(people).some(a=>resolve(policy,"autonomy",a).value.enabled))
+  if(!unique.size&&!(beginSchool&&school&&actors.some(a=>resolve(policy,"autonomy",a).value.enabled)))
     throw Error("这组任务已关闭，继续离线生活。");
   if(rememberVerified&&[...unique.values()].some(t=>t.model!==route(t.slot).model))
     throw Error("记住密钥前，请把自选型号填入对应连接，或取消记住本机设置。");

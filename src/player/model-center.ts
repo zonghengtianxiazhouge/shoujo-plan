@@ -170,7 +170,7 @@ export function bindModelCenter(root:HTMLElement,profile:(lane:ModelLane)=>Model
       if(!control.reportValidity())return;
       const v=control.value.trim();
       if(field==="prompt"&&control.dataset.builtin)row.prompt="";
-      else if(v)row[field]=Object.hasOwn(bounds,field)?Number(v):["enabled","merge","cache","relay"].includes(field)?v==="true":v;
+      else if(v)row[field]=Object.hasOwn(bounds,field)?Number(v):["enabled","merge","cache","observe","relay"].includes(field)?v==="true":v;
     }
     next.rules[scope()]=row;
     apply(next);

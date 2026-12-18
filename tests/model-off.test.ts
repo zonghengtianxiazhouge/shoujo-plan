@@ -6,7 +6,8 @@ import {connectOfficial} from "../src/app/mio-connection.ts";
 import {parsePolicy,policyKey,resolve,type Policy} from "../src/app/model-policy.ts";
 import {townInteractionMock} from "../src/model/town-mock.ts";
 import {interactionView,WORK} from "../src/interaction/state.ts";
-import {records} from "../src/interaction/school-days.ts";
+import {enrolled,records} from "../src/interaction/school-days.ts";
+import {nextVirtualMidnight} from "../src/core/clock.ts";
 import {command} from "../src/interaction/runtime.ts";
 import {readManualSave,writeManualSave} from "../src/storage/schemas.ts";
 import {MINUTE} from "../src/life/types.ts";
@@ -16,9 +17,12 @@ function fixture(t:TestContext){
   const store=new Map<string,string>();
   const localStorage={getItem:(k:string)=>store.get(k)??null,setItem:(k:string,v:string)=>store.set(k,v)};
   const systems:string[]=[];
+  const models:string[]=[];
   const fetch:typeof globalThis.fetch=async (url,init)=>{
     assert.equal(String(url),"http://127.0.0.1:18019/v1/chat/completions");
     const body=JSON.parse(String(init?.body)),system=body.messages[0].content,prompt=body.messages.at(-1).content;
+    models.push(body.model);
+    if(body.model==="missing-chinatsu")return new Response(null,{status:404});
     let content='{"ok":true}';
     if(!prompt.startsWith("返回 {")){
       systems.push(system);
@@ -38,16 +42,65 @@ function fixture(t:TestContext){
     t.after(()=>{if(before)Object.defineProperty(globalThis,name,before);else Reflect.deleteProperty(globalThis,name);});
   }
   let active:ReturnType<typeof town.start>;
-  return {systems,async start(p:Policy){
+  return {systems,models,localStorage,async start(p:Policy){
     systems.length=0;
     localStorage.setItem(policyKey,JSON.stringify(parsePolicy(JSON.stringify(p))));
     const e=active=town.start(undefined,"school"),s=bindMioSession(e,town);
     await connectOfficial(s,"ordinary","local","",reason=>assert.fail(reason),{story:"director"},
-      {protocol:"chat",baseURL:"http://127.0.0.1:18019/v1"});
+      {protocol:"chat",baseURL:"http://127.0.0.1:18019/v1"},{},undefined,true);
     s.enablePairs();
     return {e,s};
   }};
 }
+test("未开启同学生活不探测也不发送同学日记，首次勾选和启用过的档案须验证个人线路",async t=>{
+  const f=fixture(t);
+  const p:Policy={version:1,rules:{"daily:chinatsu":{model:"missing-chinatsu"},initiative:{enabled:false}}};
+  const e=town.start(undefined,"school"),s=bindMioSession(e,town);
+  const connect=(session:typeof s,beginSchool=false)=>{
+    f.models.length=0;
+    f.localStorage.setItem(policyKey,JSON.stringify(p));
+    return connectOfficial(session,"ordinary","ordinary","",()=>{},{},
+      {protocol:"chat",baseURL:"http://127.0.0.1:18019/v1"},{},undefined,beginSchool);
+  };
+  const midnight=async(session:typeof s)=>{
+    const at=nextVirtualMidnight(session.engine.nowMs);
+    session.engine.advanceVirtual(at-session.engine.nowMs);
+    await session.settleOfflineDay(at);
+    return Object.values(interactionView(session.engine).pages).slice(-4);
+  };
+  t.after(()=>s.close());
+  await connect(s);
+  assert.deepEqual(f.models,["ordinary"]);
+  const first=await midnight(s);
+  assert.deepEqual(f.models,["ordinary","ordinary"]);
+  assert.equal(first.length,4);
+  for(const page of first){
+    assert.ok(page.result?.diary);
+    assert.equal(page.result.mode,page.actor==="lead"?"model":"mock");
+  }
+  s.ordinary();
+  await assert.rejects(connect(s,true),/HTTP 404/);
+  assert.deepEqual(f.models,["ordinary","missing-chinatsu"]);
+  assert.equal(enrolled(e),false);
+  p.rules["daily:chinatsu"]!.enabled=false;
+  await connect(s,true);
+  assert.deepEqual(f.models,["ordinary"]);
+  s.enablePairs();
+  const saved=writeManualSave(e.snapshot());
+  const restored=bindMioSession(town.restore(readManualSave(saved)),town);
+  t.after(()=>restored.close());
+  p.rules["daily:chinatsu"]!.enabled=true;
+  await assert.rejects(connect(restored),/HTTP 404/);
+  assert.deepEqual(f.models,["ordinary","missing-chinatsu"]);
+  p.rules["daily:chinatsu"]!.model="chinatsu-only";
+  await connect(restored);
+  assert.deepEqual(f.models,["ordinary","chinatsu-only"]);
+  const second=await midnight(restored);
+  assert.equal(second.length,4);
+  assert.ok(second.every(page=>page.result?.mode==="model"));
+  assert.equal(f.models.filter(m=>m==="chinatsu-only").length,2);
+  assert.equal(f.models.length,6);
+});
 test("关闭方式逐层继承；固定任务不接受跳过",()=>{
   const p:Policy={version:1,rules:{all:{fallback:"skip"},initiative:{fallback:"local"},"initiative:lead":{fallback:"skip"}}};
   assert.equal(resolve(p,"director").value.fallback,"skip");

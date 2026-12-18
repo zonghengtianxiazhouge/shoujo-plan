@@ -45,6 +45,7 @@ export function bindMioSession(engine: SimulationEngine, { config, options, brid
   trial?:PlayerIntentionFixture, diagnostics?:ModelDiagnostics, holdGeneration?:()=>()=>void) {
   const town = !!config.life.economy;
   const pairs=pairRunner(engine,options,holdGeneration);
+  const canEnablePairs=!!options.schoolPair?.supports(engine.attribute.bind(engine));
   let runner: InteractionRunner | undefined;
   let dayRunner: InteractionRunner | undefined;
   let ordinaryPort: TaskPort | undefined;
@@ -167,6 +168,8 @@ export function bindMioSession(engine: SimulationEngine, { config, options, brid
   let wishes = planner(), externalWish=false;
   return { config, engine, ordinary, useHistoryCapacity:Boolean(options.rSeriesContext), useVoiceWindow:Boolean(options.voiceBook),
     localIntentionOnly:Boolean(options.rSeriesIntents),
+    canEnablePairs,
+    schoolAt:(at:number)=>canEnablePairs&&enrolled(engine,at),
     enablePairs(){if(!ordinaryPort)throw Error("请先连接交流模型。");pairs.enable(ordinaryPort);},
     get pairProblem(){return pairs.problem;},
     async drain(){

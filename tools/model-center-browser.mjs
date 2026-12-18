@@ -27,6 +27,7 @@ const server=createServer(async(req,res)=>{
     data.peers?"pair":data.day!==undefined?"daily":"express";
   calls.push({kind,model:b.model,output:b.max_tokens,effort:b.reasoning_effort,rev:!!data.revisions,
     chinatsu:system.includes("你是藤原千夏"),style:system.includes("短句偏好标记"),relay:system.includes("relay:"),key:req.headers.authorization});
+  if(b.model==="missing-chinatsu"){res.writeHead(404).end();return;}
   const content=probe?'{"ok":true}':kind==="growth"?"{}":kind==="pair"?JSON.stringify(
     data.peers.some(p=>p.id==="rina")&&system.includes("你是藤原千夏")?
       {mind:"我去问问。",choice:"talk",peer:"rina",say:"要去散步吗？",floor:"ask"}:{mind:"先歇一会儿。",choice:"pass"}):
@@ -72,12 +73,12 @@ try{
     await tab("apply");
     assert.match(await id("mc-status").innerText(),/已应用/);
   };
-  const connect=async()=>{
+  const connect=async(school=true)=>{
     await tab("connect");
     await id("ordinary-provider").selectOption("custom");
     await id("ordinary-base").fill(url);await id("ordinary-key").fill("fixture-ephemeral");
     await id("ordinary-model").fill("local-default");
-    await id("pair-online").check();
+    await id("pair-online").setChecked(school);
     await id("ordinary-connect").click();
   };
   const advance=async unit=>{
@@ -96,8 +97,8 @@ try{
   assert.equal(calls.length,0);
   await tab("policy");
   await edit("all",null,{cap:10});
-  await edit("social","all",{model:"group",output:600,relay:false});
-  await edit("social","chinatsu",{model:"special",prompt:"短句偏好标记"});
+  await edit("social","all",{model:"group",output:600,observe:false,relay:false});
+  await edit("social","chinatsu",{model:"special",prompt:"短句偏好标记",observe:true});
   await edit("social","rina",{model:"cancel"});
   await field("model").locator("..").locator("button").click();await tab("apply");
   assert.match(await id("mc-current").innerText(),/group/);
@@ -110,6 +111,9 @@ try{
     await id("mc-export").evaluate(el=>el.closest("details").open=true);
     const text=await downloadText(page,id("mc-export"));
     assert.ok(!text.includes("fixture-ephemeral"));
+    const {rules}=JSON.parse(text);
+    assert.equal(rules.social.observe,false);
+    assert.equal(rules["social:chinatsu"].observe,true);
     await id("mc-import").setInputFiles({name:"policy.json",mimeType:"application/json",buffer:Buffer.from(text)});
     await id("mc-accept").waitFor();await tab("accept");
     assert.equal(calls.length,0);
@@ -146,6 +150,17 @@ try{
     await page.reload();await startTown(page);await settings(page,"models");
     await tab("policy");await id("mc-kind").selectOption("social");await id("mc-actor").selectOption("chinatsu");
     assert.equal(await field("model").inputValue(),"special");
+    assert.equal(await field("observe").inputValue(),"true");
+    await field("observe").evaluate(el=>el.closest("details").open=true);
+    await field("observe").locator("..").locator("button").click();
+    await tab("apply");
+    assert.match(await id("mc-status").innerText(),/已应用/);
+    assert.equal(await field("observe").inputValue(),"");
+    assert.equal(await field("observe").locator("..").locator("small").innerText(),"模块 · 关闭");
+    assert.equal(await field("model").inputValue(),"special");
+    await id("mc-actor").selectOption("all");
+    assert.equal(await field("observe").inputValue(),"false");
+    await id("mc-actor").selectOption("chinatsu");
     assert.equal(rows.length,calls.length);
     await page.setViewportSize({width:390,height:844});await shot("窄屏");
     await page.setViewportSize({width:1280,height:840});
@@ -167,6 +182,22 @@ try{
     const stopped=await dayBranch(false,false);
     assert.ok(stopped.every(x=>x.kind!=="pair"&&x.kind!=="growth"));
     console.log("同起点一小时，合并/关闭成长/关闭自主（不含连接验证）",...[merged,off,stopped].map(a=>a.filter(x=>x.kind!=="probe").length));
+    // A fresh school save has not opted in. Only Chinatsu's private route fails.
+    const cursor=calls.length;
+    page=await browser.newPage({viewport:{width:1280,height:840},reducedMotion:"reduce"});
+    page.setDefaultTimeout(12500);
+    await page.goto(pathToFileURL(resolve("dist/index.html")).href);
+    await startTown(page);await settings(page,"models");await tab("policy");
+    await edit("daily","chinatsu",{model:"missing-chinatsu"});
+    await connect(false);
+    await id("ordinary-status").filter({hasText:"真实模型已连接"}).waitFor();
+    assert.deepEqual(calls.slice(cursor).map(c=>c.model),["local-default"]);
+    await id("ordinary-off").click();
+    await id("ordinary-connect").waitFor();
+    await connect(true);
+    await id("ordinary-status").filter({hasText:"HTTP 404"}).waitFor();
+    assert.deepEqual(calls.slice(cursor).map(c=>c.model),["local-default","local-default","missing-chinatsu"]);
+    console.log("千夏个人日记 404：普通新档仅验证默认线路；勾选同学生活后才验证并报错。");
   }
   console.log(platform,rows.length,JSON.stringify(rows.map(r=>r.kind+":"+r.actor)));
   }

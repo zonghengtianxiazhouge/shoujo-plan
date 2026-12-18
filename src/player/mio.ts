@@ -181,7 +181,7 @@ export function mioPlayer(engine: SimulationEngine, definition: ReturnType<typeo
       diaryRetry:jobs.some(j => (j.task === "daily" || j.task === "story") && ["ready","failed","running"].includes(j.status)) };
   }
   return { formal, models,status,journal,diagnostics,cancelGeneration:session.cancelGeneration,
-    canEnablePairs:!!definition.options.schoolPair?.supports(engine.attribute.bind(engine)),
+    canEnablePairs:session.canEnablePairs,
     enablePairs:session.enablePairs,
     get pairProblem(){return session.pairProblem;},
     voiceReading(){
@@ -207,11 +207,11 @@ export function mioPlayer(engine: SimulationEngine, definition: ReturnType<typeo
     },
     ready:session.ready,
     life() { return (engine.attribute(CATALOG) as unknown[]).length ? visibleLife(engine,definition.config) : definition.config.life; },
-    async connect(channel:Channel,model:string,key:ModelCredential,taskModels?:TaskModels, provider?:ProviderConnection, taskConnections?:TaskConnections,rememberVerified?:RememberVerifiedModel) {
+    async connect(channel:Channel,model:string,key:ModelCredential,taskModels?:TaskModels, provider?:ProviderConnection, taskConnections?:TaskConnections,rememberVerified?:RememberVerifiedModel,beginSchool=false) {
       if (models[channel]) throw new Error("请先断开当前连接");
       status[channel] = "正在验证模型服务…";
       try {
-        const capacity=await connectOfficial(session,channel,model,key,reason => { status[channel] = "请求失败 · " + reason; },taskModels,provider,taskConnections,rememberVerified);
+        const capacity=await connectOfficial(session,channel,model,key,reason => { status[channel] = "请求失败 · " + reason; },taskModels,provider,taskConnections,rememberVerified,beginSchool);
         models[channel] = model || "按任务配置"; status[channel] = "真实模型已连接 · " + models[channel];
         if(capacity?.contextTokens===null) status[channel]+=" · 未查到上下文容量，按保守窗口发送";
         if (channel === "ordinary") ordinaryChanged(true);
