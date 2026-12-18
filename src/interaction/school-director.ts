@@ -11,21 +11,23 @@ import type { Daily,StoryState } from "../story/types.ts";
 import { schoolProposal } from "./proposal.ts";
 import { WORK } from "./state.ts";
 import { dateOf,enrolled,records,stamp,type Reader,type SchoolPolicy,type Slot,type Entry } from "./school-days.ts";
+import { heardBy,threadOf } from "./school-hearing.ts";
 import type { StoryFrame } from "./story-planner.ts";
 import type { InteractionState } from "./types.ts";
 
 export type Track={line:string;question:string;actor:string;events:Record<string,string>;stop:string[];
   peer?:string;action?:string;place?:string;minutes?:number[]};
-type Option={id:string;topic:string;source:string;actor:string;peer?:string;slot?:Slot;
+type Source={source:string;sources?:[string,string]};
+type Option=Source & {id:string;topic:string;actor:string;peer?:string;slot?:Slot;
   evidence:string;hold?:string};
 type Picked={day:number;key:string|null;reason:string;mode:string};
-type Result={day:number;topic:string;source:string;outcome:string;step:string|null;actual:string|null};
-type Sheet={day:number;lines:{line:string;question:string;stage:string;last:string|null;changes:number}[];
+type Result=Source & {day:number;topic:string;outcome:string;step:string|null;actual:string|null};
+type Sheet={day:number;exchangeVersion?:2;lines:{line:string;question:string;stage:string;last:string|null;changes:number}[];
   options:Option[];prior:Result[];week:null|{days:number;contacts:number;completed:number;missed:number}};
 export const CUT="school.review",PICK="school.direction";
 type View=Reader&Pick<SimulationContext,"getAttribute">;
 const midnight=(day:number)=>(day+1)*DAY_MS;
-export function sheet(r:Reader,day:number){
+function recordedSheet(r:Reader,day:number){
   const at=midnight(day);
   return r.historyBetween(at,at,new Set([CUT]))[0]?.payload as Sheet|undefined;
 }
@@ -34,9 +36,35 @@ export function decision(r:Reader,day:number){
 }
 const pairKey=(a:string,b:string)=>[a,b].sort().join("/");
 const publicLine=(x:Entry)=>x.delivery?.status==="heard"&&x.thought?.say&&x.thought.scope==="near";
+const voicesOf=(rows:Entry[],start:number)=>rows.filter(e=>e.delivery&&e.delivery.at>=start&&publicLine(e));
+const quoted=(first:Entry,last:Entry)=>first.actor+"："+first.thought!.say+"\n"+last.actor+"："+last.thought!.say;
+function otherLine(voices:Entry[],last:Entry,originalQuote?:string){
+  if(!heardBy(last).includes(last.thought!.peer!))return;
+  for(let i=voices.indexOf(last)-1;i>=0;i--){
+    const first=voices[i]!;
+    if(first.actor===last.thought!.peer&&first.thought!.peer===last.actor&&first.place===last.place&&
+      first.delivery!.at<=last.at&&heardBy(first).includes(last.actor)&&
+      (last.reply===first.id||threadOf(last)===threadOf(first))&&
+      (originalQuote===undefined||quoted(first,last)===originalQuote))return first;
+  }
+}
+// An old unspent offer can still go out if both quoted lines can be verified.
+// Keep its original ID: an unrelated offer must never inherit that ID.
+export function sheet(r:Reader,day:number):Sheet|undefined{
+  const f=recordedSheet(r,day);
+  if(!f||f.exchangeVersion===2)return f;
+  const voices=voicesOf(records(r,midnight(day)-1),day*DAY_MS);
+  const options:Option[]=[];
+  for(const o of f.options){
+    if(!o.source.startsWith("step-")){options.push(o);continue;}
+    const last=voices.find(x=>x.id===o.source),first=last&&otherLine(voices,last,o.evidence);
+    if(last&&first)options.push({...o,sources:[first.id,last.id]});
+  }
+  return {...f,options};
+}
 function outcome(r:Reader,story:StoryState,day:number,rows:Entry[],through:number):Result|undefined{
   const pick=decision(r,day);
-  const option=pick&&sheet(r,day)?.options.find(x=>x.id===pick.key);
+  const option=pick&&recordedSheet(r,day)?.options.find(x=>x.id===pick.key);
   if(!option)return;
   const from=midnight(day),until=Math.min(through,from+DAY_MS-1);
   const taken=rows.find(x=>x.at>=from&&x.at<=until&&(option.slot?x.opening===option.id:
@@ -47,7 +75,8 @@ function outcome(r:Reader,story:StoryState,day:number,rows:Entry[],through:numbe
   const status=!taken?(through<from+DAY_MS-1?"waiting":"expired"):!option.slot?"spontaneous":
     taken.error||!taken.thought?"unanswered":!sameJson(json(option.slot),json(taken.thought.plan))?"passed":
     actual?actual.tag:taken.delivery?.reason??(id?"scheduled":"unavailable");
-  return {day,topic:option.topic,source:option.source,outcome:status,step:taken?.id??null,actual:actual?actual.id:null};
+  return {day,topic:option.topic,source:option.source,...(option.sources?{sources:option.sources}:{}),
+    outcome:status,step:taken?.id??null,actual:actual?actual.id:null};
 }
 export function logbook(r:Reader,story:StoryState){
   const rows=records(r);
@@ -65,6 +94,9 @@ function permitted(life:LifeConfig,env:Environment,actor:string,slot:Slot){
 // The field notes are rebuilt at restore using the same cut-off. No future
 // chain state, current balance, later opinion or omniscient narrative text.
 export function review(r:Reader,policy:SchoolPolicy,life:LifeConfig,story:StoryState,report:Daily,frame:StoryFrame):Sheet{
+  return buildReview(r,policy,life,story,report,frame,false);
+}
+function buildReview(r:Reader,policy:SchoolPolicy,life:LifeConfig,story:StoryState,report:Daily,frame:StoryFrame,legacy:boolean):Sheet{
   const day=report.day,end=midnight(day),start=end-DAY_MS,rows=records(r,end-1);
   const facts=story.facts.filter(f=>f.order<=report.lastOrder&&f.at<end);
   const weekly=weekDay(day)===0;
@@ -106,25 +138,26 @@ export function review(r:Reader,policy:SchoolPolicy,life:LifeConfig,story:StoryS
   });
   // A reciprocal, audible exchange is evidence of a conversation, never
   // evidence that the reported event (e.g. a test) took place.
-  const voices=rows.filter(e=>e.delivery&&e.delivery.at>=start&&publicLine(e));
+  const voices=voicesOf(rows,start);
   const threads=new Set<string>();
   for(const e of [...voices].reverse()){
     const peer=e.thought!.peer!,key=pairKey(e.actor,peer);
     if(threads.has(key))continue;
-    const first=voices.find(x=>x.actor===peer&&x.thought?.peer===e.actor&&x.at<=e.at);
+    // Reproduce pre-v2 receipts only during archive validation, never for new offers.
+    const first=legacy?voices.find(x=>x.actor===peer&&x.thought?.peer===e.actor&&x.at<=e.at):otherLine(voices,e);
     if(!first)continue;
     threads.add(key);
     const shared=tracks.find(t=>t.peer&&pairKey(t.actor,t.peer)===key);
     const stop=rows.filter(x=>x.thought?.peer&&pairKey(x.actor,x.thought.peer)===key&&
       ["invite","accept","cancel","decline"].includes(x.thought.choice)).at(-1);
     const held=stop?.thought?.choice;
-    add({topic:shared?.line??key,actor:e.actor,peer,source:e.id,
-      evidence:peer+"："+first.thought!.say+"\n"+e.actor+"："+e.thought!.say,
+    add({topic:shared?.line??key,actor:e.actor,peer,source:e.id,...(legacy?{}:{sources:[first.id,e.id]}),
+      evidence:quoted(first,e),
       ...(held==="decline"||held==="cancel"?{hold:"declined:"+stop!.id}:
         held==="invite"?{hold:"pending:"+stop!.id}:{})});
   }
   const recent=facts.filter(f=>f.at>=end-7*DAY_MS);
-  return {day,lines,options,prior,week:weekly?{days:story.reports.filter(x=>x.day<=day&&x.day>day-7).length,
+  return {day,...(legacy?{}:{exchangeVersion:2}),lines,options,prior,week:weekly?{days:story.reports.filter(x=>x.day<=day&&x.day>day-7).length,
     contacts:rows.filter(e=>e.at>=end-7*DAY_MS&&!e.reply&&publicLine(e)).length,
     completed:recent.filter(x=>x.tag==="pair-done").length,missed:recent.filter(x=>x.tag==="pair-missed").length}:null};
 }
@@ -135,8 +168,9 @@ export function closeSchool(ctx:SimulationContext,policy:SchoolPolicy,life:LifeC
 // chapter text, crisis stage, raw archive, monologues, whispers or divine inputs.
 export function directorInput(f:Sheet,life:LifeConfig){
   return {day:stamp(midnight(f.day)).slice(0,10),week:f.week,
-    previous:f.prior.map(x=>({source:x.source,outcome:x.outcome})),
+    previous:f.prior.map(x=>({source:x.source,...(x.sources?{sources:x.sources}:{}),outcome:x.outcome})),
     options:f.options.filter(x=>!x.hold).map(o=>({id:o.id,source:o.source,actor:o.actor,
+      ...(o.sources?{sources:o.sources}:{}),
       ...(o.slot?{when:stamp(o.slot.time),possible:life.actions[o.slot.action]!.label}:
         {observeOnly:o.peer}),experience:o.evidence}))};
 }
@@ -168,6 +202,7 @@ export function feasible(r:View,life:LifeConfig,actor:string,slot:Slot){
 }
 export function checkDirection(snapshot:EngineSnapshot,policy:SchoolPolicy,story:StoryState,s:InteractionState,life:LifeConfig){
   const days=new Set<number>();
+  let paired=false;
   for(const [i,h] of snapshot.journal.entries()){
     if(h.id!==CUT&&h.id!==PICK)continue;
     const r:Reader={nowMs:h.atMs,historyBetween:(a,b,ids)=>snapshot.journal.slice(0,i)
@@ -177,11 +212,14 @@ export function checkDirection(snapshot:EngineSnapshot,policy:SchoolPolicy,story
     const fail=()=>{throw Error("学校日结的依据或选择不符");};
     if(!policy.director||!report||!frame||h.kind!=="note"||!enrolled(r,h.atMs-1))return fail();
     if(h.id===CUT){
-      if(days.has(day)||h.atMs!==midnight(day)||!sameJson(h.payload,json(review(r,policy,life,story,report,frame))))fail();
+      const legacy=(h.payload as Sheet)?.exchangeVersion===undefined;
+      if(paired&&legacy||days.has(day)||h.atMs!==midnight(day)||
+        !sameJson(h.payload,json(buildReview(r,policy,life,story,report,frame,legacy))))fail();
+      paired=!legacy;
       days.add(day);
     }else{
       const src=snapshot.journal[i+1],job=src?.payload as {id:string;mode:string;op:string;value:Json};
-      const f=sheet(r,day);
+      const f=recordedSheet(r,day);
       if(!f||decision(r,day)||src?.id!==WORK||src.atMs!==h.atMs||job.id!==key||job.op!=="result"||
         !sameJson(h.payload,json(resolve(f,job.value,job.mode))))fail();
     }

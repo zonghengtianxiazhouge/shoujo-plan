@@ -3,8 +3,11 @@ import { test } from "node:test";
 import { officialTown } from "../src/app/town-session.ts";
 import { bindMioSession } from "../src/app/mio-session.ts";
 import { pairRunner } from "../src/adapters/pair-runner.ts";
-import { records,START,edition } from "../src/interaction/school-days.ts";
-import { directorInput,logbook } from "../src/interaction/school-director.ts";
+import { records,START,edition,note,type Entry,type Reader } from "../src/interaction/school-days.ts";
+import { portraitEdition } from "../src/interaction/school-hearing.ts";
+import { directorInput,logbook,review,sheet } from "../src/interaction/school-director.ts";
+import { interactionView } from "../src/interaction/state.ts";
+import { json } from "../src/core/json.ts";
 import { schoolProposal } from "../src/interaction/proposal.ts";
 import { storyView } from "../src/story/runtime.ts";
 import { readManualSave,writeManualSave } from "../src/storage/schemas.ts";
@@ -15,13 +18,56 @@ import type { SimulationEngine } from "../src/core/engine.ts";
 const town=officialTown();
 const read=(e:SimulationEngine)=>town.restore(readManualSave(writeManualSave(e.snapshot())));
 const log=(e:SimulationEngine)=>logbook(e,storyView(e));
-async function morning(choice:"accept"|"decline"){
+test("不同场合的两次搭话不是往返；原场交流按真正听见的两句留出处",()=>{
+  const e=town.start(undefined,"school"),end=Date.UTC(2026,11,10);
+  e.advanceVirtual(end-e.nowMs);
+  const story=storyView(e),report=story.reports.at(-1)!,frame=interactionView(e).storyFrames!["s-"+report.day]!;
+  const speak=(id:string,hour:number,actor:string,peer:string,place:string,say:string):Entry=>{
+    const at=Date.UTC(2026,11,9,hour);
+    return {id,actor,at,place,peers:[peer],version:portraitEdition,why:"meet",reminder:null,reply:null,depth:0,
+      thought:{peer,say,scope:"near",choice:"talk",mind:"心里另有想法",concern:null,remind:null,gesture:null,plan:null,edit:null,cancel:null},
+      delivery:{at,status:"heard",booking:null,reason:null,listeners:[peer]}};
+  };
+  const morning=speak("step-0",8,"lead","chinatsu","classroom","你的笔掉了。");
+  const afternoon=speak("step-1",16,"chinatsu","lead","library","那本书你还看吗？");
+  const answer=speak("step-2",16,"lead","chinatsu","library","你拿去吧。");
+  const run=(...lines:Entry[])=>{
+    const r:Reader={nowMs:end,historyBetween:(a,b,ids)=>!ids.has(note)?[]:lines.filter(x=>x.at>=a&&x.at<=b)
+      .map(x=>({id:note,atMs:x.at,kind:"note",payload:json({id:x.id,cue:x})}))};
+    const f=review(r,town.options.schoolPair!,town.config.life,story,report,frame);
+    const pairs=f.options.filter(o=>o.source.startsWith("step-"));
+    const sent=directorInput(f,town.config.life).options.filter(o=>o.source.startsWith("step-"));
+    return {pairs,sent};
+  };
+  assert.deepEqual(run(morning,afternoon),{pairs:[],sent:[]});
+  assert.deepEqual(run(afternoon,answer),{pairs:[],sent:[]});
+  answer.reply=afternoon.id;answer.why="reply";answer.depth=1;
+  const live=run(morning,afternoon,answer);
+  assert.equal(live.pairs.length,1);
+  assert.equal(live.pairs[0]!.topic,"friendship-crisis");
+  assert.deepEqual(live.pairs[0]!.sources,["step-1","step-2"]);
+  assert.deepEqual(live.sent[0]!.sources,["step-1","step-2"]);
+  assert.equal(live.sent[0]!.experience,"chinatsu：那本书你还看吗？\nlead：你拿去吧。");
+  assert.doesNotMatch(JSON.stringify(live.sent),/你的笔|心里另有想法/);
+  const again=speak("step-3",16,"chinatsu","lead","library","真的？");
+  again.thread=answer.thread=afternoon.id;
+  again.reply=answer.id;again.why="reply";again.depth=2;
+  assert.deepEqual(run(morning,afternoon,answer,again).sent[0]!.sources,["step-2","step-3"]);
+  afternoon.thought!.scope="only";
+  assert.deepEqual(run(afternoon,answer),{pairs:[],sent:[]});
+  afternoon.thought!.scope="near";
+  answer.delivery!.listeners=[];
+  assert.deepEqual(run(afternoon,answer),{pairs:[],sent:[]});
+});
+async function morning(choice:"accept"|"decline"|"talk"){
   const e=town.start(undefined,"school");
   e.advanceVirtual(Date.UTC(2026,11,9,7,50)-e.nowMs);
   const runner=pairRunner(e,town.options);
   runner.enable({async respond(req){
     const d=JSON.parse(req.prompt),c=records(e).at(-1)!;
-    const v=c.id==="step-0"?{choice:"invite",peer:"chinatsu",say:"明天四点半去街上散步吗？",plan:d.choices[0].index}:
+    const v=choice==="talk"?(c.id==="step-0"?{choice,peer:"chinatsu",say:"吃过早饭了吗？",floor:"ask"}:
+      c.id==="step-1"?{choice,peer:"lead",say:"买了个面包。",floor:"end"}:{choice:"pass"}):
+      c.id==="step-0"?{choice:"invite",peer:"chinatsu",say:"明天四点半去街上散步吗？",plan:d.choices[0].index}:
       c.id==="step-1"?{choice,peer:"lead",say:choice==="accept"?"好，四点半见。":"明天我不想去。"}:{choice:"pass"};
     return {text:JSON.stringify({...v,mind:"私人顾虑"})};
   }});
@@ -29,11 +75,31 @@ async function morning(choice:"accept"|"decline"){
   e.advanceVirtual(Date.UTC(2026,11,10)-e.nowMs);
   return read(e);
 }
+test("主动问候收到回答可留下观察机会，旧档重接两条出处，不改原来的日结",async()=>{
+  const e=await morning("talk"),f=log(e).at(-1)!.frame;
+  assert.equal(records(e)[0]!.reply,null);
+  assert.equal(records(e)[1]!.reply,"step-0");
+  const see=directorInput(f,town.config.life).options.find(x=>x.source==="step-1")!;
+  assert.deepEqual(see.sources,["step-0","step-1"]);
+  assert.equal(see.experience,"lead：吃过早饭了吗？\nchinatsu：买了个面包。");
+  const old=e.snapshot(),cut=old.journal.find(x=>x.id==="school.review")!.payload as typeof f;
+  delete cut.exchangeVersion;
+  for(const o of cut.options)delete o.sources;
+  const restored=town.restore(old);
+  const ready=sheet(restored,f.day)!;
+  assert.deepEqual(directorInput(ready,town.config.life).options.find(x=>x.id===see.id),see);
+  assert.deepEqual(log(restored).at(-1)!.frame,cut);
+});
 test("日结分开拒绝与已有约定，候选不能改约、改判或冒充新证据",async()=>{
   for(const choice of ["decline","accept"] as const){
     const e=await morning(choice),f=log(e).at(-1)!.frame;
     const pair=f.options.find(o=>o.peer)!;
+    assert.deepEqual(pair.sources,["step-0","step-1"]);
     assert.equal(pair.hold,choice==="decline"?"declined:step-1":"booked:step-1");
+    const altered=e.snapshot();
+    const cut=altered.journal.find(h=>h.id==="school.review")!.payload as {options:{source:string;sources?:string[]}[]};
+    cut.options.find(o=>o.source===pair.source)!.sources![0]="step-99";
+    assert.throws(()=>town.restore(altered),/依据或选择/);
     const input=directorInput(f,town.config.life),ids=input.options.map(x=>x.id);
     assert.doesNotMatch(JSON.stringify(input),/私人顾虑|散步吗|明天我不想去|危机|友谊/);
     assert.throws(()=>schoolProposal({candidate:pair.id},ids),/未知故事候选/);
