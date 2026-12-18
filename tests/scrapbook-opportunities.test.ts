@@ -10,7 +10,7 @@ import { observeWorld } from "../src/observation/adapter.ts";
 import { liveMoments } from "../src/player/town-moments.ts";
 import { appointments, promises, scrapbookReader } from "../src/player/scrapbook.ts";
 import { readManualSave, writeManualSave } from "../src/storage/schemas.ts";
-import { at, town } from "./fixtures/lived-stories.ts";
+import { at, meetVoice, town } from "./fixtures/lived-stories.ts";
 
 const phone="能不能让澪有机会跟家里打个电话，聊聊伙食费？";
 test("离线神谕允许换个说法，不抹掉限制、否定、第二个动作或强制结果",()=>{
@@ -34,8 +34,9 @@ const call=(read:ReturnType<typeof scrapbookReader>)=>read.opportunities().find(
 
 async function saturday(seed:number){
   const e=town.start(seed,true),p=mioPlayer(e,town),read=scrapbookReader(e);
+  await meetVoice(e,p);
   for(let day=1;day<=6;day++){
-    await p.advance(DAY_MS);
+    await p.advance(at(6+day,18)-e.nowMs);
     if(day===4)assert.equal(await p.wish("给澪 205 元"),"神谕已生效");
   }
   assert.equal(e.nowMs,at(12,18));

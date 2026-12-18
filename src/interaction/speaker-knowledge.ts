@@ -16,8 +16,14 @@ export function conversationTopic(topic: string) {
     topic === legacyChatTopic ? "想找人说几句话" : topic;
 }
 
-export function speakerProfile(config: InteractionOptions, frozen: readonly string[], heardBefore: boolean) {
+export function speakerProfile(config: InteractionOptions, frozen: readonly string[], heardBefore: boolean, hearingNow=false) {
   const lines = [...frozen];
+  // Trust/dependency exist in the simulation before the speaker has ever
+  // encountered anyone. Neither a diary nor a rejected input is an encounter.
+  if(config.voiceBook&&!heardBefore){
+    lines[8]=hearingNow?"刚听到一个陌生的声音":"";
+    return lines;
+  }
   // This exact slot is authored by the engine, not by a player or a model.
   const [trust, seeking] = lines[8]!.split("；");
   const neutral: Record<string,string> = {
@@ -140,6 +146,7 @@ export function speakerFrame(s: InteractionState, config: InteractionOptions, fr
     const quotations = new Set(matches.map(t=>heard(t,at).slice(0,90)));
     return [{player:quotations.size===1 ? [...quotations][0]! : "",reply:pair.reply}];
   });
-  return {profile:speakerProfile(config,frame.profile,turns.some(t=>heard(t,at))),
+  const now=current?s.turns[current]:undefined;
+  return {profile:speakerProfile(config,frame.profile,turns.some(t=>heard(t,at)),!!now&&now.actor===actor&&!!heard(now,at)),
     evidence:frame.evidence.flatMap(item),recent};
 }

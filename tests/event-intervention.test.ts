@@ -8,11 +8,12 @@ import { storyView, STORY } from "../src/story/runtime.ts";
 import type { StoryState } from "../src/story/types.ts";
 import { readManualSave, writeManualSave } from "../src/storage/schemas.ts";
 import { recordedHearing } from "../src/model/speech-scope.ts";
-import { at,latestTurn,moment,town } from "./fixtures/lived-stories.ts";
+import { at,latestTurn,meetVoice,moment,town } from "./fixtures/lived-stories.ts";
 import { musicGraph } from "./fixtures/linked-stories.ts";
 
 async function notebook(){
   const e=town.start(20261206,true),s=bindMioSession(e,town);
+  await meetVoice(e,s);
   await s.advance(at(7,17,40)-e.nowMs);
   return {e,s};
 }
@@ -58,6 +59,7 @@ test("亲历→主动商量→约定有了结果再说→带题去问→自己�
 });
 test("新提案遇到物品门槛：不借别人的耳机。赐予后也须重新提议、重新答应，真的开始才能说做了一半",async()=>{
   const {town,e,s,until}=musicGraph();
+  await meetVoice(e,s,at(7,6,30));
   await until(at(7,19,2));
   await s.say("音乐后来听了吗？");
   assert.match(latestTurn(e).reply!.text,/没有耳机/);

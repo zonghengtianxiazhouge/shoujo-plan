@@ -6,6 +6,8 @@ import { DAY_MS } from "../src/core/clock.ts";
 import type { SimulationEngine } from "../src/core/engine.ts";
 import type { Json } from "../src/core/json.ts";
 import { officialTown } from "../src/app/town-session.ts";
+import { bindMioSession } from "../src/app/mio-session.ts";
+import { meetVoice } from "./fixtures/lived-stories.ts";
 import { InteractionRunner } from "../src/adapters/interaction-runner.ts";
 import { interactionLife, interactionOptions } from "../src/content/interaction-lab.ts";
 import { campusStories } from "../src/content/story-lab.ts";
@@ -35,6 +37,14 @@ function begin(engine: SimulationEngine, id: string, input: string, choice: Choi
 function contact(engine: SimulationEngine) {
   command(engine,WORK,{op:"contact",actor:"lead",timeline:view(engine).timeline});
 }
+async function knownListener(trust:number,dep:number){
+  const e=townAxes(trust,dep),until=e.nowMs+beforeInitiative,session=bindMioSession(e,town);
+  try{await meetVoice(e,session);}finally{session.close();}
+  assert.equal(view(e).trust.lead,trust);
+  assert.equal(view(e).dependency.lead,dep);
+  e.advanceVirtual(until-e.nowMs);
+  return e;
+}
 async function deliver(engine: SimulationEngine, config = town.options, port: TaskPort = townInteractionMock) {
   const runner = new InteractionRunner(engine,config,{defaults:mockSettings},{mock:port},1,
     {contact:false,accepts:j => j.actor === "lead" && (j.task === "express" || j.task === "understand")});
@@ -51,13 +61,14 @@ function lab(trust: number, dep: number, threshold = 14) {
   return {life,config,registry,engine:startInteractionWorld(registry,fixture)};
 }
 
-test("four independent relationship combinations reach actor-local expression and diary as two descriptions", () => {
+test("four independent relationship combinations reach actor-local expression and diary as two descriptions", async () => {
   for (const trust of [5,75]) for (const dep of [5,75]) {
-    const engine = townAxes(trust,dep); engine.advanceVirtual(beforeInitiative);
+    const engine = await knownListener(trust,dep);
     const intent = view(engine).intents.lead!;
     assert.equal(intent.topic,dep === 75 ? confideTopic : shareTopic);
     contact(engine);
-    const s = view(engine), turn = Object.values(s.turns).find(t => t.actor === "lead")!;
+    const s = view(engine), turn = Object.values(s.turns).find(t => t.actor === "lead" && t.input===null)!;
+    assert.equal(turn.topic,intent.topic);
     const expression = packet(s,town.options,s.jobs["v-"+turn.id]!);
     const diary = Object.values(s.jobs).find(j => j.task === "daily" && j.actor === "lead")!;
     for (const req of [expression,packet(s,town.options,diary)]) {
@@ -87,10 +98,10 @@ test("plain chat leaves both axes alone, high dependency neither advances a busy
 });
 
 test("only the first grounded reply to a delivered, still-relevant confidence earns reliance, including across reloads", async () => {
-  const e = townAxes(75,75); e.advanceVirtual(beforeInitiative); contact(e);
+  const e = await knownListener(75,75); contact(e);
   const pending = e.snapshot();
   await deliver(e);
-  const snap = e.snapshot(), source = Object.keys(view(e).turns)[0]!;
+  const snap = e.snapshot(), source = Object.values(view(e).turns).find(t=>t.actor==="lead"&&t.input===null&&t.topic===confideTopic)!.id;
   assert.match(view(e).turns[source]!.reply!.text,/心事/);
   begin(e,"listen","好，慢慢说。"); await deliver(e);
   const receipt = view(e).turns.listen!.receipt!;

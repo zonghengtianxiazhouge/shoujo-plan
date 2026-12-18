@@ -20,7 +20,7 @@ import { row } from "../story/schema.ts";
 import { activeGoalLabels, trustOf, voiceFrame } from "./context.ts";
 import { evaluateHeard, experimentalAppraisal, heardImpact } from "./appraisal.ts";
 import type { HearingSource } from "./appraisal.ts";
-import { expire, initiative, localClaim, recordClaims } from "./daily.ts";
+import { canReachVoice, expire, initiative, localClaim, recordClaims } from "./daily.ts";
 import { remember } from "./memory.ts";
 import { isListeningReply, recentConfidence, settleListening } from "./relationship.ts";
 import { PREPARE, WAKE } from "./state.ts";
@@ -209,6 +209,7 @@ export function takeInitiative(life: LifeConfig, config: InteractionOptions, ctx
   const pending = s.intents[actor];
   if (!pending) return;
   delete s.intents[actor];
+  if(!canReachVoice(config,s,actor,pending.topic,pending.at,pending.opening,ctx.getAttribute))return;
   const solo=pending.topic===voiceTopic;
   if(solo){
     const book=config.voiceBook;

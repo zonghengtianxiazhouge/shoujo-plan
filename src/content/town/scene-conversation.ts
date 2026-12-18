@@ -266,6 +266,12 @@ export const townScenes:NonNullable<InteractionOptions["scenes"]>={
     if(actor!=="lead"||!linkedStories(read))return;
     return nextConversation(lived(read,at),state,at)?.fact.id??false;
   },
+  reportSource(read,opening,at){
+    const promise=lived(read,at).find(r=>r.fact.id===opening)?.promised;
+    if(!promise)return;
+    const plan=factById(read(STORY) as StoryState,promise);
+    return (plan?.data as {turn?:string}|undefined)?.turn;
+  },
   menu(read,t,at){
     const choices=options(read,t,at);
     return Object.fromEntries([...choices].map(([key,r])=>[key,offer(key,r,t).action]));
