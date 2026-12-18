@@ -84,7 +84,7 @@ export const townVoiceBook:VoiceBook={
     {id:"声称看得见",slot:"sight",priority:70,need:["claim"],text:"那头说能看见你。光听他这么说，你还弄不清他看得见什么。手边要是摊着什么东西，也许这会儿你更在意那个。"},
     {id:"一个人时的好奇",slot:"opening",priority:89,need:["initiative"],text:"独处时你忽然想起了这茬。这会儿没人喊你。"},
     {id:"收声",slot:"pace",priority:61,words:/(?:不(?:再)?(?:打扰|闹|吵)你了|你(?:先|接着|继续)忙吧|下次再聊|晚安)[啊呀哦啦。！!…~～]*$/u,text:"那头像是要道别了。你手里的事还在等你。"},
-    {id:"连问",slot:"pace",priority:60,need:["twice"],text:"你刚刚连着问了两回。要是那头还绕开，你也不想老追着人家问。"},
+    {id:"连问",slot:"pace",priority:60,need:["twice"],text:"你刚刚连着问了两回。"},
     {id:"身份话题",slot:"topic",priority:50,words:/神明|神仙|我是神|上帝/u,text:"神明是那头提起的说法。"},
     {id:"留点距离",slot:"topic",priority:51,words:/一直看|偷看|隐私|监视/u,text:"你也有想一个人待着的时候。"},
   ],
