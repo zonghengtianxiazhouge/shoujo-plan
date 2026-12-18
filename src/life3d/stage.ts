@@ -1,3 +1,9 @@
+import { RoadWorld } from "./road-world.ts";
+import { ShopRain } from "./shop-rain.ts";
+import { RelightHost } from "./relight-host.ts";
+import { relightModules } from "./relight-registry.ts";
+import { CafeReal } from "./cafe-real.ts";
+import { prepareStreetMaps, relightStreetReal } from "./relight-street.ts";
 import { Mesh, PCFShadowMap, PlaneGeometry, Scene, ShaderMaterial, Vector3, WebGLRenderer, type Object3D } from "three";
 import { inventory, loadCatalog, loadMio, PlaceCache, release } from "./assets.ts";
 import { replyReactionKey } from "./reply-reaction.ts";
@@ -47,6 +53,24 @@ function plume(){
   }));
 }
 
+// Hold the first reveal for the complete receiver set, not just the GLB.
+// Decode in parallel. The watchdog starts on the first attempted draw, so a
+// cold model load cannot consume the texture budget or stall the simulator.
+function warmStreet(withDetail:boolean){
+  const maps=prepareStreetMaps();
+  const cafe=withDetail?new CafeReal():undefined;
+  let cutoff=0,closed=false;
+  return {
+    maps,cafe,
+    ready:()=>maps.ready()&&(!cafe||!!cafe.uniforms.crAtlas.value&&!!cafe.uniforms.crTransfer.value),
+    failed(){
+      if(!cutoff)cutoff=performance.now()+3500;
+      return maps.failed()||!!cafe?.latest.issue||performance.now()>=cutoff;
+    },
+    dispose(){if(!closed){closed=true;maps.dispose();cafe?.release();}},
+  };
+}
+
 export async function createStage(canvas:HTMLCanvasElement){
   const [{locations,clips}, gltf]=await Promise.all([loadCatalog(),loadMio()]);
   return new LifeStage(canvas,new Mio(gltf,clips),locations,clips);
@@ -60,6 +84,11 @@ export class LifeStage {
   readonly playback:Playback;
   private scene=new Scene();
   private lights=new LightRig(this.scene);
+  private relight:RelightHost|undefined;
+  private readonly roadWorld=new RoadWorld();
+  private shopRain:ShopRain|undefined;
+  private streetStart:ReturnType<typeof warmStreet>|undefined;
+  private waitingStreet:ReturnType<typeof warmStreet>|undefined;
   private finish:Finish|undefined;
   private river:River|undefined;
   private mirror:Reflector|undefined;
@@ -95,6 +124,7 @@ export class LifeStage {
   private reactionKey:string|null=null;
   private pendingGesture:Exclude<VisualReply,boolean>|undefined;
   private high=true;
+  private enhanced=false;
   private shape="";
   private loading:Promise<void>|undefined;
   private next=0;
@@ -114,13 +144,24 @@ export class LifeStage {
     if(this.meter)canvas.dataset.actorInventory=JSON.stringify(inventory(mio.root));
   }
 
-  quality(high:boolean){
-    this.high=high;this.shape="";
+  quality(high:boolean,enhanced=false){
+    const active=high&&enhanced,changed=this.enhanced!==active;
+    this.high=high;this.enhanced=active;this.shape="";
+    if(changed){
+      this.waitingStreet?.dispose();this.waitingStreet=undefined;
+      if(active&&this.model&&this.activeFile===this.wanted)this.mountLighting(this.activeFile,this.model);
+      else this.dropLighting();
+      if(!active){
+        this.shopRain?.release();this.shopRain=undefined;
+        this.roadWorld.dispose();
+      }
+    }
     if(!high){this.finish?.release();this.finish=undefined;}
     this.renderer.shadowMap.enabled=high;
     this.cache.trim(high?3:1);
   }
   reset(){
+    if(this.enhanced)this.roadWorld.setClockLoaded();
     this.playback.reset();this.mio.reset();this.company.reset();this.castView=false;this.observerCamera.reset();
     this.pendingGesture=undefined;this.reactionKey=null;
     this.cut=true;this.seconds=0;this.arrivedFrame=false;
@@ -136,6 +177,28 @@ export class LifeStage {
     this.playback.seek(seconds);this.seconds=seconds;this.scrub=true;
   }
   get ready(){return this.wanted!=="" && this.activeFile===this.wanted;}
+  // Lights and private textures belong to a single loaded physical scene.
+  // Unbind before cache eviction. Shared GLBs receive the actual shot every frame.
+  private dropLighting(){
+    this.relight?.dispose();this.relight=undefined;
+    this.streetStart?.dispose();this.streetStart=undefined;
+  }
+  private preheat(file:string){
+    return this.enhanced&&file==="places/street.glb"
+      ?warmStreet(this.renderer.extensions.has("EXT_color_buffer_float")):undefined;
+  }
+  private mountLighting(file:string,model:Object3D,early?:ReturnType<typeof warmStreet>){
+    this.dropLighting();
+    if(!this.enhanced){early?.dispose();return;} // Both original presets skip the augmentation.
+    let modules=relightModules;
+    const opening=early??this.preheat(file);
+    if(opening){
+      this.streetStart=opening;
+      modules=modules.map(m=>m.id==="relight-street"?relightStreetReal(opening.cafe,opening.maps):m);
+    }
+    if(modules.some(m=>m.scenes.includes(file.split("/").at(-1)!)))
+      this.relight=new RelightHost(file,model,modules,this.roadWorld,this.lights.roadSky);
+  }
   private removeMirrors(){
     this.river?.release();this.river=undefined;
     this.mirror?.removeFromParent();this.mirror?.geometry.dispose();this.mirror?.dispose();this.mirror=undefined;
@@ -166,6 +229,8 @@ export class LifeStage {
     if(place.file===this.wanted)return this.loading;
     const file=this.wanted=place.file;
     const started=performance.now();
+    this.waitingStreet?.dispose();
+    this.waitingStreet=this.preheat(file);
     const pending=this.cache.load(file,model=>{
       schoolPrint(model,shot.place);
       refineSeat(model,place.anchors["living-room"]);
@@ -176,6 +241,8 @@ export class LifeStage {
       this.model?.removeFromParent();
       this.model=model;this.scene.add(model);this.barriers.bind(model,place.indoors);
       this.removeMirrors();
+      if(this.enhanced)this.mountLighting(file,model,this.waitingStreet);
+      this.waitingStreet=undefined;
       if(shot.place==="rina-home"){
         const mirror=this.mirror=new Reflector(new PlaneGeometry(.645,.893),
           {textureWidth:960,textureHeight:540,multisample:0,color:0xb1bbc4});
@@ -205,6 +272,7 @@ export class LifeStage {
     }).catch(error=>{
       // An old location's response cannot stop the currently selected scenery.
       if(this.wanted!==file || this.loading!==flight)return;
+      this.waitingStreet?.dispose();this.waitingStreet=undefined;
       this.wanted="";this.loading=undefined;
       throw error;
     });
@@ -213,6 +281,14 @@ export class LifeStage {
   }
   frame(dt:number,placeSpeech?:(x:number,y:number)=>void) {
     if (!this.ready)return;
+    const opening=this.streetStart;
+    if(opening&&!opening.ready()){
+      if(!opening.failed())return;
+      // A failed inline decode must never leave a loading veil hanging or
+      // enable a partial patch later. Retry only on a fresh mount.
+      this.dropLighting();
+      console.warn("街区光照贴图未就绪，已回退至原场景光照");
+    }
     const v=this.observation!, canvas=this.renderer.domElement, town=v.town!;
     const w=canvas.clientWidth, h=canvas.clientHeight;
     if(!w || !h)return;
@@ -347,15 +423,32 @@ export class LifeStage {
       this.lights.tailoring.pose(this.mio,table,paper,shot.place==="room" && shot.anchor==="desk");
     }
     this.lights.pressure.update(this.mio,this.physics&&actor.visible?shot.anchor:"",delta,snap);
-    this.lights.tick(this.seconds,actor.position);this.company.tick(this.seconds,delta,this.physics && !reduced);
+    this.lights.tick(this.seconds,actor.position,this.enhanced&&!!this.relight);this.company.tick(this.seconds,delta,this.physics && !reduced);
+    const light=this.relight?this.lights.projection(v.time,"high"):undefined;
+    const relightFrame=light?{...light,placeId:shot.place,anchorId:shot.anchor,privateView:!!(shot.private||v.shot.private)}:undefined;
+    if(relightFrame)this.relight?.update(relightFrame);
+    if(this.enhanced)this.roadWorld.update(this.relight?.road,this.activeFile,v.time,v.weather==="rain");
     this.renderer.info.reset();
     const hdr=this.high&&this.renderer.extensions.has("EXT_color_buffer_float");
     this.river?.update(hdr,this.seconds,v.weather==="rain");
     if(this.mirror)this.mirror.visible=hdr && shot.anchor==="vanity";
-    if(hdr){
-      this.finish??=new Finish();
-      this.finish.draw(this.renderer,this.scene,camera,focusDistance);
-    }else this.renderer.render(this.scene,camera);
+    const shop=this.streetStart?.cafe;
+    const localRain=!!(this.enhanced&&hdr&&shop&&!shot.private&&cam.x>=17.2&&cam.x<=50.5&&cam.z>=-4.76&&cam.z<=20.);
+    const stockRain=this.lights.rainVisible;
+    if(localRain)this.shopRain??=new ShopRain(this.scene);
+    this.shopRain?.step({time:v.time,seconds:this.seconds,raining:v.weather==="rain",
+      visible:localRain,night:light?.night??0});
+    if(shop&&this.shopRain){
+      shop.uniforms.crCanopyDamp.value=this.shopRain.uniforms.rinDamp.value;
+      shop.uniforms.crCanopyRun.value=this.shopRain.uniforms.rinRun.value;
+    }
+    try{
+      if(localRain)this.lights.rainVisible=false;
+      if(hdr){
+        this.finish??=new Finish();
+        this.finish.draw(this.renderer,this.scene,camera,focusDistance);
+      }else this.renderer.render(this.scene,camera);
+    }finally{this.lights.rainVisible=stockRain;}
     if(placeSpeech&&actor.visible){
       const p=this.mio.head.getWorldPosition(this.speechAnchor).project(camera);
       if(Math.abs(p.z)<=1&&Math.abs(p.x)<=1&&Math.abs(p.y)<=1)placeSpeech((1+p.x)/2,(1-p.y)/2);
@@ -375,6 +468,11 @@ export class LifeStage {
         ...(arrival?{arrival:{phase:arrival.phase,target:arrival.target,metres:arrival.metres,length:arrival.length}}:{}),
         ...(shot.private&&shot.place==="room"?{doorOutside}:{}),
         drawCalls:render.calls,triangles:render.triangles,textures:memory.textures,geometries:memory.geometries,
+        renderQuality:this.enhanced?"enhanced":this.high?"high":"low",
+        relight:this.relight?.diagnostics(),relightFrame,
+        roadStudy:this.roadWorld.diagnostics(this.relight?.road),
+        rainShop:this.shopRain?{active:localRain,air:this.shopRain.uniforms.rinAir.value,
+          flow:this.shopRain.uniforms.rinRun.value,damp:this.shopRain.uniforms.rinDamp.value}:null,
         files:this.cache.count,props:shot.private?[]:this.mio.visibleProps(),
       }}));
     }
@@ -384,7 +482,10 @@ export class LifeStage {
       shot.private?"private":"ordinary";
   }
   dispose(){
-    this.wanted="";this.removeMirrors();this.model?.removeFromParent();
+    this.shopRain?.release();this.shopRain=undefined;
+    this.roadWorld.dispose();
+    this.waitingStreet?.dispose();this.waitingStreet=undefined;
+    this.wanted="";this.dropLighting();this.removeMirrors();this.model?.removeFromParent();
     this.mio.dispose();release(this.mio.root);this.company.dispose();release(this.contact);release(this.steam);
     this.lights.release();this.finish?.release();this.renderer.dispose();this.cache.trim(0);
   }
