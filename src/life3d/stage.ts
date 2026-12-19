@@ -1,3 +1,4 @@
+import {FarStreetFacade} from "./far-street-facade.ts";
 import { RoadWorld } from "./road-world.ts";
 import { ShopRain } from "./shop-rain.ts";
 import { RelightHost } from "./relight-host.ts";
@@ -86,6 +87,7 @@ export class LifeStage {
   private lights=new LightRig(this.scene);
   private relight:RelightHost|undefined;
   private readonly roadWorld=new RoadWorld();
+  private farStreet:FarStreetFacade|undefined;
   private shopRain:ShopRain|undefined;
   private streetStart:ReturnType<typeof warmStreet>|undefined;
   private waitingStreet:ReturnType<typeof warmStreet>|undefined;
@@ -180,6 +182,7 @@ export class LifeStage {
   // Lights and private textures belong to a single loaded physical scene.
   // Unbind before cache eviction. Shared GLBs receive the actual shot every frame.
   private dropLighting(){
+    this.farStreet?.dispose();this.farStreet=undefined;
     this.relight?.dispose();this.relight=undefined;
     this.streetStart?.dispose();this.streetStart=undefined;
   }
@@ -434,6 +437,10 @@ export class LifeStage {
     if(this.mirror)this.mirror.visible=hdr && shot.anchor==="vanity";
     const shop=this.streetStart?.cafe;
     const localRain=!!(this.enhanced&&hdr&&shop&&!shot.private&&cam.x>=17.2&&cam.x<=50.5&&cam.z>=-4.76&&cam.z<=20.);
+    // Opt in through the existing enhanced street only; public scene dressing never enters path/camera/cast roots.
+    const drawFacades=!!(this.enhanced&&hdr&&shop&&this.activeFile==="places/street.glb"&&!shot.private&&!v.shot.private);
+    if(drawFacades)this.farStreet??=new FarStreetFacade(this.scene);
+    this.farStreet?.set(drawFacades,light?.night??0,light?.wetness??0,light?.lights[1]?.color);
     const stockRain=this.lights.rainVisible;
     if(localRain)this.shopRain??=new ShopRain(this.scene);
     this.shopRain?.step({time:v.time,seconds:this.seconds,raining:v.weather==="rain",
