@@ -4,6 +4,7 @@ import { officialTown } from "../src/app/town-session.ts";
 import { sendLifeInput } from "../src/life/runtime.ts";
 import { MINUTE, type Fact,type Person } from "../src/life/types.ts";
 import { observeWorld } from "../src/observation/adapter.ts";
+import { storyView } from "../src/story/runtime.ts";
 import { readManualSave,writeManualSave } from "../src/storage/schemas.ts";
 
 const town=officialTown(),life=town.config.life;
@@ -31,7 +32,9 @@ test("真实课间只停课一次，不算学习、不生成虚假等待任务�
   assert.deepEqual(view(e).journey?.nodes,["classroom","library"]);
   assert.equal(lead(e).statuses["class-time"],undefined);
   time(e,at(9,6));
-  assert.equal(view(e).action?.id,"shelf-break");
+  const shelf=observeWorld(e,life);
+  assert.equal(shelf.town!.action?.id,"shelf-break");
+  assert.equal(shelf.people[0].activity,"看书架");
   e.setRate("offline",1);
   const pause=lead(e).suspended.find(r=>r.serial===serial)!;
   assert.equal(pause.returnAt,at(9,15));
@@ -42,6 +45,10 @@ test("真实课间只停课一次，不算学习、不生成虚假等待任务�
   time(e,at(9,14));
   assert.equal(view(e).location,"classroom");
   assert.equal(view(e).action,null);
+  // 铃响不等于上课失败，看过书架也不单独生成一段剧情回忆。
+  const breakTags=storyView(e).facts.filter(f=>f.at>=at(9,5)).map(f=>f.tag);
+  assert.ok(!breakTags.includes("happening-stopped-morning-class"));
+  assert.ok(!breakTags.includes("happening-tried-shelf-break"));
   assert.equal(lead(e).attributes.study_credit,credit);
   time(e,at(9,15));
   assert.equal(view(e).action!.serial,serial);
