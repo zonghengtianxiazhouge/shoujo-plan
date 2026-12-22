@@ -125,7 +125,7 @@ export class CastActor {
     if(!count)throw Error("没有蒙皮网格 "+id);
     if(id==="mio"){
       const {uniform,pajamas}=mioOutfits(this.root);
-      this.original.push(uniform);this.alternate.push(...pajamas);
+      this.original.push(...uniform);this.alternate.push(...pajamas);
     }
     this.mixer=new AnimationMixer(this.root);
     this.attention=new Attention(this.root);

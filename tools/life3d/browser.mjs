@@ -134,8 +134,9 @@ await browserRun(async(page,base,context)=>{
   await el("#clock-pause").click();const freeze=await wait(page,{paused:true});
   const before=await manualSave(page);
   await go(page,"observe");
+  assert.ok(await el("#life-canvas").isVisible());
   await el("[data-mode=text]").click();
-  assert.ok(await el("#text-view").isVisible());assert.ok(!await el("canvas").isVisible());
+  assert.ok(await el("#text-view").isVisible());assert.ok(!await el("#life-canvas").isVisible());
   await el("[data-mode='3d']").click();await clickLens(page,"hands");
   const still=await wait(page,{frame:"hands"});
   assert.equal(freeze.time,still.time);assert.equal(freeze.at,still.at);

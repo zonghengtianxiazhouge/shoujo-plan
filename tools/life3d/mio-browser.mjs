@@ -25,6 +25,16 @@ assert.deepEqual([...names].sort(),["BlinkL","BlinkR","LookLeft","LookRight","Lo
 const body=gltf.meshes[gltf.nodes.find(n=>n.name==="Mio_Mesh").mesh];
 assert.equal(body.name,"Mio_OriginalGeometry");
 assert.equal(gltf.accessors[body.primitives[0].attributes.POSITION].count,35771);
+const uniform=gltf.nodes.find(n=>n.name==="Mio_Drape");
+assert.equal(uniform.skin,0);
+const panels=gltf.meshes[uniform.mesh].primitives;
+assert.equal(panels.length,3,"百褶、腿和内衬须随校服一起切换");
+for(const p of panels){
+  assert.ok(gltf.accessors[p.indices].count>0);
+  assert.equal(gltf.accessors[p.attributes.JOINTS_0].componentType,5123);
+  assert.ok(p.attributes._MIO_PANEL!==undefined);
+}
+for(const id of ["pivot.skirt.08","pivot.rib.08","seat.pad.000"])assert.ok(joints.has(id),id);
 
 await browserRun(async (page,base)=>{
   await page.goto(base+"cast.html");
@@ -43,7 +53,7 @@ await browserRun(async (page,base)=>{
   function check(s,alternate){
     const m=mio(s);
     assert.equal(m.mioOutfit,alternate?"pajamas":"uniform");
-    assert.deepEqual(m.defaultVisible,alternate?[]:[body.name]);
+    assert.deepEqual(m.defaultVisible,alternate?[]:[body.name,uniform.name]);
     assert.deepEqual(m.alternateVisible,alternate?["pajama_preserved_head_hair","pajama_top",
       "pajama_trousers","pajama_slippers","pajama_buttons"]:[]);
     assert(s.actors.every(a=>a.ready&&a.canChange&&a.clip===s.clip));

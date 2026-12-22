@@ -1,13 +1,13 @@
 {
   "schemaVersion": 1,
-  "assetsRevision": "g1-public-stage-mio-natural-v1",
+  "assetsRevision": "g1-public-stage-mio-uniform-08",
   "assets": [
     {
       "key": "life3d/mio.glb",
       "purpose": "actor",
       "actorId": "mio",
-      "sha256": "bec61b652c91e00a441eb1769117d28f8a091458655ed54be23a711fe503a699",
-      "sizeBytes": 62782092
+      "sha256": "1dbac0347bba6b89c57b36129eba5987d99b14adb46efabbba60b1b0b1a4d7e5",
+      "sizeBytes": 90628808
     },
     {
       "key": "life3d/characters/rina/rigged.glb",
