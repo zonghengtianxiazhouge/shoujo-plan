@@ -6,7 +6,7 @@ import {join,relative,isAbsolute,sep} from "node:path";
 import {setTimeout as sleep} from "node:timers/promises";
 import {officialTown} from "../../src/app/town-session.ts";
 import {readManualSave,writeManualSave,readRuntimeCache,writeRuntimeCache} from "../../src/storage/schemas.ts";
-import {go,loadFile,settings,checkpoint} from "../../tools/frontend-browser.mjs";
+import {go,loadFile,recordAction,checkpoint} from "../../tools/frontend-browser.mjs";
 import {observeWorld} from "../../src/observation/adapter.ts";
 import {shotFor} from "../../src/life3d/catalog.ts";
 import {frames,counterSummary,processCpu} from "./metrics.mjs";
@@ -66,7 +66,7 @@ export async function nativeFile(app,kind,path,click){
 }
 export async function restore(app,source,tmp){
   const p=app.page;if(app.kind==="html"){await loadFile(p,source);return;}
-  await settings(p,"saves");
+  await recordAction(p,"load");
   const path=join(tmp,"load-"+randomUUID()+".json");await writeFile(path,source,{flag:"wx"});
   // Desktop HTML may keep its accessibility label/input. Click the visible label/button,
   // not setInputFiles: the packaged adapter actually opens a native dialog.
@@ -75,7 +75,7 @@ export async function restore(app,source,tmp){
   await p.locator("#settings-note").filter({hasText:"读档成功"}).waitFor();
 }
 export async function exported(app,tmp){
-  const p=app.page;await settings(p,"saves");
+  const p=app.page;await recordAction(p,"save");
   const path=join(tmp,"save-"+randomUUID()+".json");
   await nativeFile(app,"save",path,()=>p.locator("#save-file").click());
   for(let i=0;i<100;i++){try{const v=await readFile(path,"utf8");readManualSave(v);return v;}catch{await sleep(60);}}

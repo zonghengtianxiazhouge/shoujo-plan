@@ -3,7 +3,7 @@ import type { SimulationContext } from "../core/registry.ts";
 import { available, compatible, progress, reserves } from "../life/actions.ts";
 import { project } from "../life/attributes.ts";
 import { dayNumber, occurrence, plansNear } from "../life/calendar.ts";
-import { ancestors, conditions, location, matches, open, ordinaryPlace, route, weatherAt } from "../life/places.ts";
+import { ancestors, conditions, departure as leaveBy, location, matches, open, ordinaryPlace, route, weatherAt } from "../life/places.ts";
 import { lifeActor, lifeEnvironment, lifePeerPlace } from "../life/runtime.ts";
 import type { LifeConfig } from "../life/types.ts";
 import { MINUTE } from "../life/types.ts";
@@ -143,11 +143,13 @@ export function chooseSlot(w: QueryWorld, offer: Appointment, departure = w.ctx.
   const rejected = new Set<string>();
   for (const place of offer.places) for (const anchor of [...points].sort((a, b) => a - b)) {
     let longest = 0;
+    const origins=new Map<string,string>();
     let impossible = false;
     for (const actor of offer.actors) {
       // A currently moving person projects from the destination of that committed move.
       const p = lifeActor(ctx, actor);
       const here = location(p) ?? p.active.find((r) => r.route)?.route?.nodes.at(-1) ?? p.place;
+      origins.set(actor,here);
       const path = route(life, env, here, place, Math.max(ctx.nowMs, anchor), actor);
       if (!path) { rejected.add(`route:${actor}`); impossible = true; break; }
       longest = Math.max(longest, path.travelMinutes * MINUTE);
@@ -159,11 +161,20 @@ export function chooseSlot(w: QueryWorld, offer: Appointment, departure = w.ctx.
     // Both the proposed start and a start after travelling from a boundary are valid candidates.
     for (const start of new Set([Math.max(first, departure + longest, anchor), anchor + longest])) {
       const end = start + duration;
-      const depart = start - longest;
+      // People start together. The timetable at the meeting time is not
+      // necessarily the one they encounter on their way to the meeting.
+      const depart = env.circulation?Math.min(...offer.actors.map(id=>
+        leaveBy(life,env,origins.get(id)!,place,start,id))):start-longest;
       if (start > last || depart < departure || !open(life, env, place, end - 1) ||
           conditions(life, env, place, action, start, (id) => (Object.hasOwn(life.ordinary,id)
             ? ordinaryPlace(life,id,start) : lifePeerPlace(life, ctx, id)) === place, offer.action)) {
         rejected.add("window-or-place"); continue;
+      }
+      if(env.circulation&&offer.actors.some(id=>{
+        const path=route(life,env,origins.get(id)!,place,depart,id);
+        return !path||depart+path.travelMinutes*MINUTE>start;
+      })){
+        rejected.add("shared-departure");continue;
       }
       const conflicts = offer.actors.flatMap((actor) => [
         ...((depart < start && !compatible(life.actions[life.travelAction]!, action))
@@ -174,7 +185,7 @@ export function chooseSlot(w: QueryWorld, offer: Appointment, departure = w.ctx.
         for (const reason of conflicts.flatMap((c) => c.reasons)) rejected.add(reason);
         continue;
       }
-      const cost = conflicts.reduce((n, c) => n + c.cost, longest / MINUTE * life.inertia.travelPerMinute);
+      const cost = conflicts.reduce((n, c) => n + c.cost, (start-depart) / MINUTE * life.inertia.travelPerMinute);
       const slot = { start, end, depart, actors: offer.actors, action: offer.action, place, cost, stage: "soft" as const,
         done: [], reason: [...new Set(conflicts.flatMap((c) => c.reasons))], offer, changes: 0 };
       if (!best || cost < best.cost || cost === best.cost && start < best.start) best = slot;

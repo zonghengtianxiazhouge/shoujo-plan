@@ -19,11 +19,14 @@ for(const side of ["L","R"])for(const name of ["palm.thenar","forearm.press","ar
 assert.equal(clips.stand__heart.seconds,3.5);
 assert.equal(clips.write__gesture.seconds,4.125);
 const face=gltf.meshes[gltf.nodes.find(n=>n.name==="Mio_Face").mesh];
+const portrait=gltf.materials[face.primitives[0].material].name;
+assert.equal(portrait,"Mio • Portrait","面部手绘层须单独控制城镇接触阴影");
 const names=face.extras.targetNames;
 assert.deepEqual([...names].sort(),["BlinkL","BlinkR","LookLeft","LookRight","LookUp","LookDown",
   "Smile","Sad","Tired","Surprise","Upset","MouthA","MouthI","MouthU","MouthE","MouthO"].sort());
 const body=gltf.meshes[gltf.nodes.find(n=>n.name==="Mio_Mesh").mesh];
 assert.equal(body.name,"Mio_OriginalGeometry");
+assert.equal(gltf.materials[body.primitives[1].material].name,portrait,"手部与面部共用手绘图集");
 assert.equal(gltf.accessors[body.primitives[0].attributes.POSITION].count,35771);
 const uniform=gltf.nodes.find(n=>n.name==="Mio_Drape");
 assert.equal(uniform.skin,0);
@@ -35,6 +38,19 @@ for(const p of panels){
   assert.ok(p.attributes._MIO_PANEL!==undefined);
 }
 for(const id of ["pivot.skirt.08","pivot.rib.08","seat.pad.000"])assert.ok(joints.has(id),id);
+
+// A name-only append from the 187-bone rig can play, but the skirt stays
+// in its neutral shape. Check the contact layer and the loaded joints too.
+const recess=gltf.animations.filter(a=>/^(scroll|toast|bread_|tray_|cup_)/.test(a.name));
+assert.equal(recess.length,19);
+for(const {name,channels} of recess){
+  const targets=new Set(channels.map(({target:t})=>gltf.nodes[t.node].name+":"+t.path));
+  const mount=name.startsWith("scroll")?"phone":name.startsWith("cup_")?"coffee":"bento";
+  for(const track of ["pivot.skirt.08:rotation","skirt.pleat.000:translation","coat.hem.000:translation",
+    "arc.carpus.in.R:rotation","forearm.sleeve.out.L:rotation","mount_"+mount+":translation"])
+    assert.ok(targets.has(track),name+" 缺少轨道 "+track);
+  if(clips[name].posture!=="stand")assert.ok(targets.has("seat.pad.000:translation"),name+" 缺少承压层");
+}
 
 await browserRun(async (page,base)=>{
   await page.goto(base+"cast.html");

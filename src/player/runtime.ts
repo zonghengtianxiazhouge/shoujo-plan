@@ -17,7 +17,7 @@ import { createDivineInteraction } from "../adapters/divine-p4-session.ts";
 import { mioWorldConfig } from "../content/asakura-mio.ts";
 import { officialTown } from "../app/town-session.ts";
 import { TownSaveError } from "../content/town/simulation.ts";
-import { encodeArchive, readArchive, townArchive, townDirectory } from "./town-view.ts";
+import { encodeArchive, readArchive, townArchive, townDirectory, townWalks } from "./town-view.ts";
 import { inspectorPeople, inspectionSources, inspectTownPerson, inspectTownPersonDebug } from "./character-view.ts";
 import type { TimelineStore } from "./timeline-book.ts";
 import { timelineBook } from "./timeline-book.ts";
@@ -106,7 +106,7 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
     ...(trial.independentReflection?{rSeriesReflection:true}:{}),...(trial.personalPlanning?{rSeriesPlanning:true}:{})} :
     rSeriesContext ? { rSeriesContext } : {}) : undefined;
   const definition = town ?? (campusPreview ? undefined : createDivineInteraction(mioWorldConfig()));
-  const world = town ? { ...town, life:town.config.life, start:()=>town.start(undefined,"school") } : definition ? { life:definition.config.life, registry:definition.registry, restore:definition.restore,
+  const world = town ? { ...town, life:town.config.life, start:()=>town.start(undefined,rSeriesContext ? "school" : "aoniwa") } : definition ? { life:definition.config.life, registry:definition.registry, restore:definition.restore,
     start:() => startInteractionWorld(definition.registry,{seed:19,startMs}) } : campusWorld(startMs);
   let engine: ReturnType<typeof world.start> | undefined, fault = "", cacheReason = "";
   let cachedTimeline:TimelineOrigin|undefined;
@@ -350,7 +350,7 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
   let interactionDone: Promise<void> | undefined;
   async function interact<T>(run: (active: NonNullable<typeof game>) => Promise<T> | T, configuring = false): Promise<T> {
     if (current.ended) throw new Error("这一段人生已结束。你可以读档，或回看人生档案。");
-    if (closed || suspendedAt!==undefined || fault || !game || busy || intentionWriting || presentation.reason && !configuring || offlineTarget !== undefined && !(configuring && waitingForModel))
+    if (closed || suspendedAt!==undefined || fault || !game || busy || intentionWriting || presentation.reason && presentation.reason!=="reading" && !configuring || offlineTarget !== undefined && !(configuring && waitingForModel))
       throw new Error(fault || (waitingForModel ? "请先选择如何继续离开期间的生活。" : "请等待当前操作结束。"));
     // Settle already elapsed online time before preparing a player's request,
     // never inside the model transaction where it could invalidate its own evidence.
@@ -550,6 +550,13 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
   function canRecover(): boolean {
     return !fault && !intentionWriting && (cache === "imported" || cache === "failed");
   }
+  // The folio can still be read during a catch-up. Do not interrupt a
+  // settlement already running; acquire the hold on the next idle pulse.
+  function holdView(reason:"story"|"reading"|"explore") {
+    if(closed || suspendedAt!==undefined || !game || intentionWriting || game.advancing || offlineTarget!==undefined)return;
+    tick(false);
+    if(!current.ended&&!fault)return presentation.hold(reason);
+  }
   void continueOffline();
   return {
     playbackMemory,
@@ -559,12 +566,21 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
       dropObservationWitness();watch.follow(id);
     },
     mioView:()=>observeWorld(current,life()),
+    // Reading stops elapsed wall time, not an explicit action in the open sheet.
+    holdReading:()=>holdView("reading"),
+    holdMap:()=>holdView("story"),
+    // A visit is not a pause command or a simulated journey. Do not
+    // interrupt a conversation, an offline batch or another presentation.
+    holdExploration(){
+      if(busy||presentation.reason)return;
+      const release=holdView("explore");
+      if(release)dropObservationWitness();
+      return release;
+    },
     acquirePresentationHold(reason:"story") {
-      if(closed || suspendedAt!==undefined || !game || intentionWriting || game.advancing || offlineTarget!==undefined)
-        throw Error("当前无法开始剧情。");
-      tick(false);
-      if(current.ended || fault)throw Error("当前无法开始剧情。");
-      return presentation.hold(reason);
+      const release=holdView(reason);
+      if(!release)throw Error("当前无法开始剧情。");
+      return release;
     },
     get presentationHold(){return presentation.reason;},
     sceneLine(view:ReturnType<typeof observeWorld>,visible:boolean){
@@ -646,6 +662,7 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
       return presentation.reason?{...view,presentationHeld:true}:view;
     },
     notebook: () => book(),
+    walks: (id:string) => formal ? townWalks(current,life(),id) : undefined,
     town: () => formal ? townDirectory(current,life()) : Object.entries(life().places).filter(([id]) => life().edges.some(e => e.to === id))
       .map(([, p]) => ({label:p.label,lines:""})),
     timelines:timelines && { choices:timelines.choices, day:timelines.day, file:timelines.file },
@@ -685,7 +702,7 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
       tick(false);
       if (fault) throw new Error(fault);
       if(intentionWriting)throw new Error("正在确认这轮安排的写入。");
-      if(presentation.reason && command.type!=="rate" && command.type!=="pause")throw Error("当前世界时间已暂缓。");
+      if(presentation.reason && presentation.reason!=="reading" && command.type!=="rate" && command.type!=="pause")throw Error("当前世界时间已暂缓。");
       if (closed || offlineTarget !== undefined) throw new Error("请等待离开期间的生活同步完成。");
       if (game && (command.type === "say" || command.type === "intervene")) throw new Error("请使用澪的交流或神权入口。");
       try {

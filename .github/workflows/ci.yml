@@ -24,7 +24,7 @@ jobs:
       - name: Restore the offline player's illustrations
         run: |
           git lfs install --local
-          git lfs pull --include="assets/game-content/**"
+          git lfs pull --include="assets/game-content/**,assets/life3d/atlas/*.webp"
       - run: npm ci
       - run: npm run check
       - run: node tools/p5-joint.mjs

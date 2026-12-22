@@ -87,13 +87,18 @@ type Claims=StoryHooks["claims"];
 function rainNotice(ctx:SimulationContext,life:LifeConfig,claims:Claims,roster:string[],cause?:string) {
   const underway=minuteOfDay(ctx.nowMs)>=pe.start;
   const tag=underway?"pe-stop":"pe-rain", day=dayNumber(ctx.nowMs);
+  const surveyed=!!lifeEnvironment(ctx).circulation;
   const informed=roster.filter(id=>{
     const p=lifeActor(ctx,id);
-    return !p.active.some(r=>r.id==="sleep")&&(inClass(p,day)||location(p)==="field");
+    // Classmates already crossing the campus can hear the recall too.
+    const between=surveyed&&p.active.some(r=>r.toward==="track"&&
+      r.route?.nodes[0]==="classroom"&&r.route.nodes.at(-1)==="field");
+    return !p.active.some(r=>r.id==="sleep")&&(inClass(p,day)||location(p)==="field"||between);
   });
   for(const actor of roster){
     if(lifeActor(ctx,actor).overrides[planKey(day,pe.id)])dismissPeriod(life,ctx,actor,pe.id);
-    if(!underway&&informed.includes(actor))waitForBell(ctx,actor,at(day,pe.start));
+    if(!underway&&informed.includes(actor)&&(!surveyed||location(lifeActor(ctx,actor))==="classroom"))
+      waitForBell(ctx,actor,at(day,pe.start));
   }
   const carry=!underway&&informed.includes("lead")?options(lifeActor(ctx,"lead")):[];
   publishWorldFact(ctx,life,{tag,importance:3,actors:informed,place:underway?"field":"classroom",
@@ -115,7 +120,9 @@ export function schoolBell(ctx:SimulationContext,life:LifeConfig,claims:Claims) 
     publishWorldFact(ctx,life,{tag,importance:1,actors:roster,place:"classroom",data:null,
       observations:roster.map(actor=>({actor,tag,channel:"notified"}))},claims);
     for(const actor of roster){
-      waitForBell(ctx,actor,at(day,pe.start-pe.lead!));
+      // The original edition releases everyone together four minutes
+      // early. A measured trip has its own preparation and departure.
+      if(!lifeEnvironment(ctx).circulation)waitForBell(ctx,actor,at(day,pe.start-pe.lead!));
       storyLifeCommand(life,ctx,{type:"schedule",actor,id:pe.id,day,
         override:{start:pe.start,window:pe.window,place:pe.place}});
     }
@@ -137,16 +144,17 @@ export function weatherAtSchool(ctx:SimulationContext,life:LifeConfig,claims:Cla
 // text, or a draft from an earlier day, never supplies an action to the engine.
 export const lessonChoices:LifeAlternatives=(read,w)=>{
   const minute=minuteOfDay(w.now),day=dayNumber(w.now);
-  if(minute<pe.start||minute>=end||!schoolDay(day)||!active(read))return [];
+  const surveyed=!!w.env.circulation;
+  if(minute<(surveyed?notice:pe.start)||minute>=end||!schoolDay(day)||!active(read))return [];
   const here=location(w.person);
   if(here!=="classroom"&&here!=="field"||w.person.venueHold)return [];
   const events=factsToday(read(STORY) as StoryState,day),moved=posted(events);
   if(!moved)return [];
   if(here==="field"&&events.some(f=>f.tag==="pe-next"&&f.actors.includes(w.actor)))
     return [{action:"desk-rest",source:"return-to-desk",score:80}];
-  if(!moved.actors.includes(w.actor)||!inClass(w.person,day))return [];
+  if(minute<pe.start||!moved.actors.includes(w.actor)||!inClass(w.person,day))return [];
   if(moved.tag==="pe-stop")return [{action:"desk-rest",source:"return-to-desk",score:80}];
-  if(minute!==pe.start)return [];
+  if(minute!==pe.start&&(!surveyed||w.arrivedFor!=="desk-rest"))return [];
   const p=w.person,t=p.traits,energy=p.attributes.energy??50;
   const s=read(STATE) as InteractionState;
   const preference=w.actor==="lead"?Object.values(s.turns).reverse().find(turn=>
@@ -157,15 +165,23 @@ export const lessonChoices:LifeAlternatives=(read,w)=>{
     homework:.74*(t.responsible??0)+.2*(t.resolve??0)+Math.max(0,60-p.attributes.knowledge!),
     "desk-rest":Math.max(0,86-energy),
   };
-  return options(p).map(action=>({action,source:"self-study",
+  return options(p).filter(action=>!surveyed||w.config.actions[action]!.minutes<=end-minute)
+    .map(action=>({action,source:"self-study",
     score:48+.4*interest[action]!+personalBias(w.config.personal?.[w.actor],p,action,w.goal)+(preference===action?18:0)}));
 };
 
 export const schoolActivity:NonNullable<StoryOptions["activity"]>=(ctx,_life,change,publish)=>{
   const when=minuteOfDay(ctx.nowMs),day=dayNumber(ctx.nowMs);
-  if(when<pe.start||when>pe.start+60||!schoolDay(day)||!active(ctx.getAttribute))return;
+  const surveyed=!!lifeEnvironment(ctx).circulation;
+  if(when<(surveyed?notice:pe.start)||when>pe.start+60||!schoolDay(day)||!active(ctx.getAttribute))return;
+  if(when<pe.start){
+    if(location(change.after)==="classroom"&&change.facts.some(f=>f.phase==="complete"&&f.action==="walk")
+      &&posted(factsToday(ctx.getAttribute(STORY) as StoryState,day))?.actors.includes(change.id))
+      waitForBell(ctx,change.id,at(day,pe.start));
+    return;
+  }
   if(when<end&&location(change.after)==="classroom"&&change.facts.some(f=>
-    f.phase==="start"&&(when===pe.start&&Object.hasOwn(choices,f.action)||f.action==="desk-rest"))){
+    f.phase==="start"&&((when===pe.start||surveyed)&&Object.hasOwn(choices,f.action)||f.action==="desk-rest"))){
     const moved=posted(factsToday(ctx.getAttribute(STORY) as StoryState,day));
     if(moved?.actors.includes(change.id))waitForBell(ctx,change.id,at(day,end));
   }
@@ -174,10 +190,12 @@ export const schoolActivity:NonNullable<StoryOptions["activity"]>=(ctx,_life,cha
     const run=change.before.active.find(r=>r.serial===f.serial);
     if(!run)continue;
     const ran=run.plan===planKey(day,pe.id);
-    if(!ran&&(run.start!==at(day,pe.start)||f.place!=="classroom"||!Object.hasOwn(choices,f.action)))continue;
+    const byBell=run.start===at(day,pe.start);
+    const uponReturn=surveyed&&run.start>at(day,pe.start)&&when<=end;
+    if(!ran&&(!byBell&&!uponReturn||f.place!=="classroom"||!Object.hasOwn(choices,f.action)))continue;
     const events=factsToday(ctx.getAttribute(STORY) as StoryState,day);
     const cause=ran?events.find(row=>row.tag==="pe-next"):posted(events);
-    if(!cause?.actors.includes(change.id))continue;
+    if(!cause?.actors.includes(change.id)||!ran&&!byBell&&cause.tag!=="pe-rain")continue;
     const tag=ran?"pe-ran":"study-"+f.action;
     publish({tag,actors:[change.id],place:f.place,importance:2,causeIds:[cause.id],data:{serial:f.serial},
       observations:[{actor:change.id,tag,channel:"experienced"}]});

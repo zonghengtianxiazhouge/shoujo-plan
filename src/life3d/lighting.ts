@@ -1,3 +1,5 @@
+import {PortraitLight,lighting} from './walk/lamps.ts';
+import {solarAxis} from "./atelier-bay.ts";
 import {
   BufferGeometry, Color, DirectionalLight, Float32BufferAttribute, FogExp2, HemisphereLight,
   LineSegments, Mesh, MeshToonMaterial, PointLight, ShaderMaterial, Vector3, type Object3D, type Scene, type MeshStandardMaterial,
@@ -7,6 +9,7 @@ import { projection, rainGlass, skyDome, skyUniforms } from "./sky.ts";
 import type { Location, Vec3 } from "./catalog.ts";
 import { finishSurface } from "./surface.ts";
 import { Pressure } from "./pressure.ts";
+import { artFiles } from "./atelier-list.ts";
 import { Tailoring } from "./tailoring.ts";
 
 type Key = [hour:number, top:number, bottom:number, sun:number, sky:number, dark:number];
@@ -50,6 +53,7 @@ function fallingRain(clock:{value:number}) {
 }
 
 export class LightRig {
+  readonly portrait=new PortraitLight();
   readonly tailoring=new Tailoring();
   readonly pressure=new Pressure();
   private u=skyUniforms();
@@ -61,6 +65,7 @@ export class LightRig {
   private fog=new FogExp2(0xffffff,.045);
   private direction=new Vector3();
   private cinema=false;
+  private edgeLight={value:new Vector3()};
   private streetlights:Vec3[]|undefined;
   private blendStreet=false;
   get folds(){return this.u.folds.value;}
@@ -82,7 +87,8 @@ export class LightRig {
 
   /** V2 meshes carry color/AO; the skinned model also carries its painted shading. */
   paint(root:Object3D,person:boolean,indoors:boolean){
-    const convert=(base:MeshStandardMaterial, name:string, tailored:boolean, page:boolean)=>{
+    const convert=(base:MeshStandardMaterial, meshName:string, tailored:boolean, page:boolean)=>{
+      const name=base.name || meshName;
       const kind=person ? "actor" : /^Lamp(?!City)/.test(name)?"light":name.startsWith("Outside")?"outside":"town";
       if(name.startsWith("RainWindow"))return rainGlass(this.u);
       if(name.startsWith("Screen"))return projection(this.u);
@@ -96,22 +102,57 @@ export class LightRig {
         material.transparent=true;material.depthWrite=false;material.opacity=.19;
       }
       const support=kind==="town" && /^(Wood|Fabric|Studio)/.test(name);
+      // The portrait atlas already shades the face and fingertips. The town's
+      // half-float contact pass reserves alpha above 1 for painted surfaces.
+      const portrait=person&&name==="Mio • Portrait";
       material.customProgramCacheKey=()=>tailored?"mio-garment":page?"mio-page":support?"support":kind;
       material.onBeforeCompile=s=>{
         s.uniforms.night=this.u.night;
+        s.uniforms.edgeLight=this.edgeLight;
         s.uniforms.wet=this.u.wet;
         // Broad painted light planes, a soft-edged cel boundary and a fine rim
         // keep highlights quiet on the face (the albedo already shades the nose).
-        s.fragmentShader="uniform float night, wet;\n"+s.fragmentShader.replace(
+        s.fragmentShader="uniform vec3 edgeLight;uniform float night, wet;\n"+s.fragmentShader.replace(
           "#include <gradientmap_pars_fragment>",`
             vec3 getGradientIrradiance(vec3 n,vec3 l){
               float d=dot(n,l);
               return vec3(.05+.41*smoothstep(-.04,.12,d)+.53*max(0.,d));
             }`);
+        if(person){
+          Object.assign(s.uniforms,this.portrait.beams);
+          s.uniforms.lightRecords=this.portrait.lightRecords;
+          s.uniforms.localAir=this.portrait.air;
+          s.uniforms.paintedContact={value:portrait ? (meshName==="Mio_Face" ? .9 : .52) : 0};
+          s.fragmentShader=lighting+"\nuniform vec2 localAir;uniform float paintedContact;\n"+s.fragmentShader;
+        }
         const finish=kind==="actor" ? `
-          float rim=pow(1.-abs(dot(normal,normalize(vViewPosition))),3.);
+          float rim=pow(max(0.,1.-abs(dot(normal,normalize(vViewPosition)))),3.);
           outgoingLight=mix(outgoingLight,diffuseColor.rgb*vec3(1.11,1.08,1.13),.5);
           outgoingLight+=vec3(.087,.079,.102)*rim;
+          if(dot(edgeLight,edgeLight)>.1){
+            vec3 outside=inverseTransformDirection(normal,viewMatrix);
+            vec3 N=normalize(edgeLight);
+            float crest=pow(max(0.,1.-abs(dot(normal,normalize(vViewPosition)))),2.);
+            float meet=dot(outside,N);
+            float scatter=.18+.82*smoothstep(-.56,.47,meet);
+            float day=(1.-night)*(1.-.81*wet);
+            vec3 key=mix(vec3(.99,.76,.46),vec3(1.,.421,.12),smoothstep(.15,.5,edgeLight.x));
+            vec3 sky=mix(vec3(.842,.88,1.086),vec3(.71,.79,1.),night);
+            outgoingLight*=mix(sky,vec3(1.29,1.154,1.096),smoothstep(.03,.77,meet)*day);
+            outgoingLight+=key*day*scatter*crest*.841+vec3(.148,.194,.365)*night*scatter*crest;
+            outgoingLight+=diffuseColor.rgb*key*smoothstep(.12,.83,meet)*day*.49;
+          }
+          if(localAir.x>=0.){
+            // Reconstruct the actual skin/cloth point after morphs and skinning.
+            vec3 N=inverseTransformDirection(normal,viewMatrix);
+            vec3 p=cameraPosition-vViewPosition*mat3(viewMatrix);
+            vec4 lamp=illumination(p,N,localAir.x,localAir.y);
+            outgoingLight*=mix(vec3(1.),vec3(.686,.746,.877),localAir.x);
+            // A near field blocker takes a little of the cel fill too.
+            // Otherwise pale paper appears to glow right through the hand.
+            outgoingLight*=1.-lamp.a*${page?".326":".158"};
+            outgoingLight+=lamp.rgb*(diffuseColor.rgb*.293+vec3(.023)*rim);
+          }
           // Soft shoulder for paper and skin under the desk light.
           float peak=max(outgoingLight.r,max(outgoingLight.g,outgoingLight.b));
           if(peak>.82) outgoingLight *= (.82+.18*(1.-exp((.82-peak)/.18)))/peak;
@@ -121,7 +162,8 @@ export class LightRig {
         ` : kind==="light" ? `
           outgoingLight+=mix(.53,2.2,night)*diffuseColor.rgb*vec3(1.,.73,.44);
         ` : "";
-        s.fragmentShader=s.fragmentShader.replace("#include <opaque_fragment>", finish+"\n#include <opaque_fragment>");
+        s.fragmentShader=s.fragmentShader.replace("#include <opaque_fragment>", finish+"\n#include <opaque_fragment>"+
+          (person?"\nif(localAir.x>=0.)gl_FragColor.a+=paintedContact;":""));
         if(kind==="town"){
           finishSurface(s,name,this.u);
           if(support)this.pressure.paint(s,"furniture");
@@ -136,18 +178,19 @@ export class LightRig {
       if(!(o instanceof Mesh))return;
       const tailored=person && o.geometry.hasAttribute("_mio_panel");
       const page=person && /^prop_(notes|sketch)/.test(o.name);
-      const wrap=(m:MeshStandardMaterial)=>convert(m,m.name || o.name,tailored,page);
+      const wrap=(m:MeshStandardMaterial)=>convert(m,o.name,tailored,page);
       o.material=Array.isArray(o.material)?o.material.map(wrap):wrap(o.material);
       const name=o.material.name ?? o.name;
       o.castShadow=person || (!(o.material instanceof ShaderMaterial) && !/^(Ceiling|Glass|Lamp|Display)/.test(name)
         && (!indoors || /^(Wood|Stucco|WindowFrame|Curtain|Cloth|Leaf|BathDoor|Metal|Fabric)/.test(name)));
+      if(person)o.layers.enable(2); // Included in the town's working-lamp shadow pass.
       o.receiveShadow=true;
       // Skinning can leave bind-pose bounds when lying down.
       if(person)o.frustumCulled=false;
     });
   }
 
-  set(time:number, wet:boolean, place:Location, anchor:string) {
+  set(time:number, wet:boolean, place:Location, anchor:string, enhanced=false) {
     const hour=time%86_400_000/3_600_000, i=keys.findIndex(k=>k[0]>hour);
     const a=keys[i-1]!,b=keys[i]!,t=(hour-a[0])/(b[0]-a[0]), w=t*t*(3-2*t);
     const lerp=(n:1|2|3|4)=>new Color(a[n]).lerp(new Color(b[n]),w);
@@ -166,6 +209,8 @@ export class LightRig {
     this.rain.visible=wet && !indoor;
     const angle=(hour-12)*Math.PI/14;
     u.sunPos.value.set(-Math.sin(angle),Math.max(.07,Math.abs(Math.cos(angle))),-.62).normalize();
+    u.bay.value=enhanced&&artFiles.has(place.file)?1+Math.max(0,1-Math.min(Math.abs(hour-17.68),Math.abs(hour-6.48))/2.05):0;
+    if(u.bay.value)solarAxis(u.sunPos.value,hour,place.file);
     if(indoor){
       this.direction.fromArray(place.sun??[.1,.70,-1]);
       this.direction.applyAxisAngle(new Vector3(0,1,0),.29*Math.sin(angle));
@@ -190,6 +235,40 @@ export class LightRig {
       if(coord)lamp.position.fromArray(coord);
       lamp.intensity=coord ? .1+(dark+(wet?.21:0))*(anchor==="bed"?.68:2.35) : 0;
     });
+    this.edgeLight.value.set(0,0,0);
+    if(enhanced&&artFiles.has(place.file)){
+      const clear=(1-dark)*(wet?.18:1);
+      this.sun.color.lerp(new Color(hour>=15?0xffc383:0xffe4b9),clear*.52);
+      this.sun.intensity*=indoor?1.19:1.37;
+      this.hemi.color.lerp(new Color(0xa5cafa),.42*clear);
+      this.hemi.groundColor.lerp(new Color(0xf2b99a),.45*clear);
+      this.hemi.intensity*=.83-.12*clear;
+      if(indoor){
+        this.lamps[0]!.color.set(0xffbc76);
+        this.lamps[1]!.color.set(0xffcb86);
+        if(place.file==="places/room.glb"){
+          this.edgeLight.value.set(.58*Math.sin(angle),.51+.23*Math.cos(angle),-1);
+          this.direction.copy(this.edgeLight.value);
+          this.direction.normalize().multiplyScalar(28);
+          this.sun.intensity*=1.52;
+          this.hemi.intensity*=.81;
+          this.hemi.color.lerp(new Color(0x93b9ff),.68*clear);
+        }else{
+          this.direction.set(.675*Math.sin(angle),.24+.39*Math.cos(angle),-1);
+          if(place.file==="places/canteen.glb")this.direction.set(-1,.29+.35*Math.cos(angle),.49*Math.sin(angle));
+          this.sun.intensity*=1.52;
+          this.hemi.intensity*=.79;
+          this.hemi.color.lerp(new Color(0x91b2ff),.72*clear);
+          this.direction.normalize().multiplyScalar(28);
+        }
+      }else if(place.file==="places/street.glb"){
+        // At the end of the day the light runs the length of the avenue;
+        // it reaches the north row in the morning and the south row by dusk.
+        this.direction.copy(u.sunPos.value).multiplyScalar(28);
+        this.sun.intensity*=1.19;this.hemi.intensity*=.89;
+      }
+      this.edgeLight.value.copy(this.direction).normalize();
+    }
     if(cinematic){
       const a=place.anchors.screen!;
       this.lamps[0]!.position.set(a.position[0]+1.75*Math.sin(a.yaw),a.position[1]+1.54,a.position[2]+1.75*Math.cos(a.yaw));

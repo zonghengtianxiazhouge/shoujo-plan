@@ -2,6 +2,8 @@ import { schoolConsent } from "../interaction/school-consent.ts";
 import { schoolPair } from "../content/town/school-pair.ts";
 import { registerPair,checkPairSave } from "../interaction/pair-life.ts";
 import { townVoiceBook } from "../content/town/voice-book.ts";
+import { circulation, survey } from "../content/town/map.ts";
+import { withTownDay } from "../content/town/daily-rhythm.ts";
 import { ownTimePlanning } from "../interaction/voice-plans.ts";
 import type { EngineSnapshot } from "../core/world.ts";
 import { createDivineInteraction } from "../adapters/divine-p4-session.ts";
@@ -135,7 +137,7 @@ export function officialTown({languageRevision,rSeriesPersona=false,rSeriesAppra
   const socialPlan=localPlan&&rSeriesSocial?withLocalSocial(localPlan,townSocial,townAutonomy,(ctx,s,first)=>observed(ctx,s,first)):localPlan;
   const planning=socialPlan&&options.rSeriesPracticeTrial?withPracticeChoice(socialPlan):socialPlan;
   const def = createDivineInteraction({life,options,stories:{opening,initial,daily,review:reviewPersonalGoals,
-    ...(planning?{planning}:options.voiceBook?{planning:ownTimePlanning(options.voiceBook)}:{}),alternatives:lessonChoices,
+    ...(planning?{planning}:options.voiceBook?{planning:withTownDay(ownTimePlanning(options.voiceBook))}:{}),alternatives:lessonChoices,
     ...(options.schoolPair?.director?{voluntary:schoolConsent(options.schoolPair)}:{}),
     afterStep(...args){
       afterEpisodeStep(...args);
@@ -172,8 +174,9 @@ export function officialTown({languageRevision,rSeriesPersona=false,rSeriesAppra
   if(evolution)registerEvolution(def.registry,evolution);
   if (local) registerLocalLife(def.registry,life);
   if (rSeriesSocial) registerLocalSocial(def.registry,life);
-  return { ...def, start(seed=townStart.seed, modern:boolean|"school"=false) {
-    const engine = startInteractionWorld(def.registry,{...townStart,seed});
+  return { ...def, start(seed=townStart.seed, modern:boolean|"school"|"aoniwa"=false) {
+    const physical=modern==="aoniwa"&&storyEdition===2;
+    const engine = startInteractionWorld(def.registry,{...townStart,seed,...(physical?{circulation,survey}:{})});
     bootTown(engine,modern,storyEdition);
     return engine;
   }, restore(snapshot:EngineSnapshot) {

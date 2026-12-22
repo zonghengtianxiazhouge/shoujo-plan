@@ -1,7 +1,9 @@
+import { bakeryBench,cafeTables,lunchTables,roofBenches } from "./lunch-wave.ts";
 import type { LifeConfig, Ordinary, Place } from "../../life/types.ts";
 
 const home = (label: string, actor: string): Place => ({label,parent:"residential",category:"home",access:[actor],
   facilities:["bed","desk","kitchen","bath","table","water","balcony","cabinet","living-room"]});
+const bakeryHours=[420,1080] as const;
 export const places: LifeConfig["places"] = {
   residential:{label:"居住区",category:"district"},
   street:{label:"居民街道",parent:"residential",category:"outdoor",facilities:["walkway"]},
@@ -11,20 +13,24 @@ export const places: LifeConfig["places"] = {
   "shiori-home":home("诗织的家","shiori"),
   school:{label:"学校正门",category:"school",opens:[420,1140],facilities:["notice-board","water"]},
   classroom:{label:"高二教室",parent:"school",category:"school",facilities:["desk","water","notice-board"]},
-  canteen:{label:"学校食堂",parent:"school",category:"school",opens:[700,816],facilities:["counter","table","water"]},
+  canteen:{label:"学校食堂",parent:"school",category:"school",opens:[700,816],seats:lunchTables.flat(),facilities:["counter","table","water"]},
   library:{label:"学校图书馆",parent:"school",category:"school",opens:[475,1050],facilities:["shelves","desk","table","water"]},
   field:{label:"操场",parent:"school",category:"outdoor",facilities:["track","water"]},
-  rooftop:{label:"教学楼天台",parent:"school",category:"outdoor",opens:[690,1050],facilities:["bench","lookout"]},
+  rooftop:{label:"教学楼天台",parent:"school",category:"outdoor",opens:[690,1050],seats:roofBenches.flat(),facilities:["bench","lookout"]},
   commerce:{label:"商业街口",category:"district",facilities:["walkway"]},
   convenience:{label:"街角便利店",parent:"commerce",category:"shop",opens:[420,1380],facilities:["counter","table","water"]},
   supermarket:{label:"小镇超市",parent:"commerce",category:"shop",opens:[510,1290],facilities:["counter","shelves"]},
   bookstore:{label:"镇上书店",parent:"commerce",category:"shop",opens:[570,1200],facilities:["counter","shelves","reading-chair"]},
-  cafe:{label:"街角咖啡厅",parent:"commerce",category:"shop",opens:[600,1245],facilities:["counter","table","water"]},
+  cafe:{label:"街角咖啡厅",parent:"commerce",category:"shop",opens:[600,1245],seats:cafeTables.flat(),facilities:["counter","table","water"]},
   leisure:{label:"休闲区入口",category:"district",facilities:["walkway"]},
   park:{label:"小镇公园",parent:"leisure",category:"outdoor",opens:[360,1320],facilities:["bench","track","lookout","walkway"]},
   river:{label:"河岸步道",parent:"leisure",category:"outdoor",opens:[360,1350],facilities:["walkway","lookout"]},
+  bakery:{label:"小麦之家面包房",parent:"residential",category:"shop",opens:bakeryHours,seats:bakeryBench.flat(),facilities:["counter","bench"]},
   cinema:{label:"小镇电影院",parent:"leisure",category:"shop",opens:[660,1335],facilities:["counter","screen"]},
 };
+
+export const circulation = "aoniwa-days.v1";
+export const survey = "aoniwa-riverside.v2";
 
 const links = [
   ["room","street",3], ["chinatsu-home","street",5], ["rina-home","street",7], ["shiori-home","street",8],
@@ -50,6 +56,7 @@ export const ordinary: LifeConfig["ordinary"] = {
   "bookseller":shift("书店值班员","bookstore",[570,1200]),
   barista:shift("咖啡厅店员","cafe",[600,1245]),
   usher:shift("影院检票员","cinema",[660,1335]),
+  baker:shift("面包师","bakery",bakeryHours),
   mother:{label:"澪的母亲（外地，可通电话）",shifts:[]},
   father:{label:"澪的父亲（外地，可通电话）",shifts:[]},
 };

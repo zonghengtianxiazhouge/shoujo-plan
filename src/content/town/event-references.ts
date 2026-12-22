@@ -1,10 +1,11 @@
+import type { SimulationContext } from "../../core/registry.ts";
 import { DAY_MS } from "../../core/clock.ts";
 import { heardText } from "../../interaction/recent-dialogue.ts";
 import type { InteractionState, Turn } from "../../interaction/types.ts";
 import { speechInput } from "../../model/speech-scope.ts";
 import { dateText, reference, type Experience } from "./experiences.ts";
 import { activityName, bought, placeName, usesResult, wording } from "./event-language.ts";
-import { acquiring, activityQuestion, activitySource, askingPlace, askingTime, namedAction, stopping, wrongDay } from "./event-occasion.ts";
+import { acquiring, activityQuestion, activitySource, askingPlace, askingTime, namedAction, ownCompletions, stopping, wrongDay } from "./event-occasion.ts";
 import { quotedNote } from "./notebook.ts";
 import type { Thread } from "./moments.ts";
 import { asksPuzzle, isBookmark, nextPage } from "./bookmark.ts";
@@ -35,7 +36,7 @@ function ownActivity(words:string){
 const mealQuestion=(words:string)=>!/(千夏|莉奈|诗织|一起|约|旁边|坐|打算|明天|想吃|要不|饭钱|伙食|便签|纸条)/.test(words)&&
   (!/我.{0,8}(吃|饭|餐)/u.test(words)||/(你|澪).{0,12}(饭|餐|吃|呢)/u.test(words))&&
   /((早饭|早餐|午饭|午餐|中午|晚饭|晚餐).{0,9}(吃|哪|什么)|吃.{0,5}(早饭|早餐|午饭|午餐|晚饭|晚餐))/.test(words);
-const mealActions=["eat-lunch","eat-bento","eat-home"];
+const mealActions=["eat-bread","eat-lunch","eat-bento","eat-home"];
 function mealsOf(s:InteractionState,t:Turn){
   return s.memories[t.actor]!.filter(m=>m.source==="activity"&&m.at<=t.at&&m.timeline===s.timeline)
     .flatMap(m=>{
@@ -43,7 +44,32 @@ function mealsOf(s:InteractionState,t:Turn){
       return action?[{at:m.at,action}]:[];
     });
 }
-export function recentMeal(s:InteractionState,t:Turn){
+// In the measured town a lunchbox can be opened anywhere with a seat.
+// Query her own completed activities at the time the question was heard,
+// not the kitchen where it was made or where she happens to be now.
+function mealAt(history:SimulationContext["historyBetween"],t:Turn,words:string,since:number){
+  if(t.actor!=="lead")return;
+  const daysAgo=Number(/昨[天晚]|昨早/.test(words));
+  const day=(Math.floor(t.at/DAY_MS)-daysAgo)*DAY_MS;
+  const [from,to]=/早饭|早餐/.test(words)?[5,10.5]:/晚饭|晚餐/.test(words)?[16,24]:[10.5,15.5];
+  const first=day+from*3600000,end=day+to*3600000;
+  const asksWhere=askingPlace(words)||/哪里|哪儿|在哪/.test(words);
+  if(t.at>=first&&t.at<end&&mealActions.some(id=>activityName(id)===t.frame?.profile[10])){
+    const here=t.frame?.profile[9];
+    return {own:(asksWhere&&here?"在"+here+"。":"")+"还在吃呢。",daysAgo};
+  }
+  const meal=ownCompletions(history,first,Math.min(t.at,end-1)).find(a=>mealActions.includes(a.action));
+  if(!meal)return {own:first<since?"那一顿我记不清了。":t.at>=end?"那一顿我没吃上。":"这顿我还没吃呢。",daysAgo};
+  const h=Math.floor(meal.at%DAY_MS/3600000);
+  const clock=(h<11?"上午":h<13?"中午":h<18?"下午":"晚上")+(h>12?h-12:h)+
+    (meal.at%3600000<60000?"点":"点多");
+  const place=meal.where==="room"?"家里":meal.where==="bakery"?"面包店门口的长椅上":meal.where==="rooftop"?"天台上":
+    meal.where==="classroom"?"教室里":meal.where==="canteen"?"食堂":meal.where&&placeName(meal.where);
+  const where=place&&asksWhere?"在"+place+"。":"";
+  const food=meal.action==="eat-bread"?"一片厚切面包":meal.action==="eat-home"?"自己做的饭":meal.action==="eat-bento"?"便利店的便当":"食堂的午餐";
+  return {own:where+food+"，"+clock+"吃完的。",daysAgo};
+}
+export function recentMeal(s:InteractionState,t:Turn,history?:SimulationContext["historyBetween"]){
   if(!t.input||t.choice||!t.receipt||t.receipt.scope==="outside"||t.receipt.chain)return;
   const words=String(speechInput(t.input,t.receipt.scope).input);
   // She needn't have talked about her groceries for the player to see
@@ -51,12 +77,14 @@ export function recentMeal(s:InteractionState,t:Turn){
   // own completion memory within the same 90-minute scene window.
   if(mealDiner(t)==="self"){
     if(mealActions.some(id=>activityName(id)===t.frame?.profile[10]))return {own:"正吃着呢。还没吃完。",daysAgo:0};
-    const last=mealsOf(s,t).at(-1);
+    const last=history&&t.actor==="lead"?
+      ownCompletions(history,t.at-90*60000,t.at).filter(a=>mealActions.includes(a.action)).at(-1):mealsOf(s,t).at(-1);
     if(last&&t.at-last.at<=90*60000&&Math.floor(last.at/DAY_MS)===Math.floor(t.at/DAY_MS))
       return {own:wording(last.action,"tried").own,daysAgo:0};
     return {own:"你说的是哪一顿呀？",daysAgo:0};
   }
   if(!mealQuestion(words))return;
+  if(history)return mealAt(history,t,words,s.since);
   const day=Math.floor(t.at/DAY_MS)-(/昨天|昨晚/.test(words)?1:0);
   const hour=/早饭|早餐/.test(words)?8:/晚饭|晚餐/.test(words)?19:12;
   const meals=mealsOf(s,t).filter(m=>Math.floor(m.at/DAY_MS)===day);

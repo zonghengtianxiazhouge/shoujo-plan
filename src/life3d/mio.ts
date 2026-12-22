@@ -6,6 +6,7 @@ import type { GLTF } from "three/addons/loaders/GLTFLoader.js";
 import type { Expression } from "../observation/town.ts";
 import { familyOf, type Clips } from "./catalog.ts";
 import { marks } from "./ink.ts";
+import { closeStride } from "./pivot-feet.ts";
 import { Drape } from "./drape.ts";
 import { Attention } from "./attention.ts";
 import { VoiceMotion } from "./voice-motion.ts";
@@ -38,6 +39,7 @@ export class Mio {
   private animations:Map<string,AnimationClip>;
   private action:AnimationAction|undefined;
   private props:Object3D[]=[];
+  private tray:Object3D|undefined;
   private faces:Mesh[]=[];
   private attention:Attention;
   private name="";
@@ -66,6 +68,7 @@ export class Mio {
     for(const key in clips)if(!this.animations.has(key))throw new Error("模型里没有动作 "+key);
     this.root.traverse(o=>{
       if(o.name.startsWith("prop_") && !(o instanceof Bone))this.props.push(o);
+      if(o.name==="prop_tray")this.tray=o;
       if(o instanceof Mesh && o.morphTargetDictionary?.BlinkL!==undefined)this.faces.push(o);
     });
   }
@@ -78,6 +81,7 @@ export class Mio {
   advanceGesture(dt:number){
     if(this.sign&&(this.sign.age+=dt)>4.6)this.clearReaction();
   }
+  motionClip(id:string){return this.animations.get(id);}
   visibleProps(){return this.props.filter(o=>o.visible).map(o=>o.name);}
   reset(){
     this.drape.clear();
@@ -87,7 +91,7 @@ export class Mio {
   }
 
   visibleInk(){return [...this.marks].filter(([,mesh])=>mesh.visible).map(([id])=>id);}
-  pose(clip:string, at:number, dt:number, cut:boolean, ink?:readonly string[], softenedWalkEntry=false) {
+  pose(clip:string, at:number, dt:number, cut:boolean, ink?:readonly string[], softenedWalkEntry=false,hotMeal=false,gather=0) {
     this.drape.restore();
     const meta=this.clips[clip]!,paper=meta.props.includes("prop_notes")||meta.props.includes("prop_sketch");
     for(const [name,mesh] of this.marks)
@@ -117,6 +121,7 @@ export class Mio {
       this.name=clip;
       for(const o of this.props)o.visible=meta.props.includes(o.name);
     }
+    if(this.tray)this.tray.visible=meta.props.includes("prop_tray")||hotMeal&&meta.props.includes("prop_bento");
     if(this.previous){
       const seconds=clip.startsWith("leave_")?.52:.22;
       this.blend=cut?1:Math.min(1,this.blend+dt/seconds);
@@ -126,10 +131,13 @@ export class Mio {
     const action=this.action!;
     action.setEffectiveWeight(smooth(this.blend));
     action.time=Math.min(at,action.getClip().duration);
-    this.mixer.update(0);
+    if(gather){
+      const key=clip==="walk"?"sit_down":clip.replace(/_walk$/,"_down");
+      closeStride(action,this.animations.get(key)!,gather);
+    }else this.mixer.update(0);
   }
 
-  express(time:number, mood:Expression, partnerYaw:number, cameraYaw:number, at:number, glance=0,sharing=false) {
+  express(time:number, mood:Expression, partnerYaw:number, cameraYaw:number, at:number, glance=0,sharing=false,focus?:{yaw:number;pitch:number}) {
     const ease=this.lastExpression<0 || time<=this.lastExpression?1:1-Math.exp(-9*(time-this.lastExpression));
     this.lastExpression=time;
     const moods=this.moods;
@@ -138,7 +146,7 @@ export class Mio {
     const clip=familyOf(this.name), asleep=clip==="sleep",meta=this.clips[this.name]!;
     const fraction=at/meta.seconds;
     const still=/__(pause|check|portion|roll)$/.test(this.name);
-    const bite=!still&&(clip==="eat"||clip==="pudding");
+    const bite=!still&&(clip==="eat"||clip==="pudding"||(clip==="toast"&&!!meta.mouthContact));
     const drink=!still&&["drink","drink_sit","drink_milk","sip"].includes(clip);
     // Do not pull her head away from a spoon, cup rim, towel or earpiece.
     const free=bite||drink?1-smooth((fraction-.12)/.14)*smooth((.89-fraction)/.13):1;
@@ -154,8 +162,9 @@ export class Mio {
     const shift=move==="look"?.55*(pulseAt(1.2,1)-pulseAt(2.9,1.1)):
       move==="shake"?.39*Math.sin((replyAge-.5)*6)*smooth((replyAge-.45)/.5)*smooth((3.2-replyAge)/.5):0;
     const nod=move==="nod"?.34*(pulseAt(1.18,.5)+.85*pulseAt(2.25,.55)):0;
-    const gaze=pinned&&!move?0:((turning?partnerYaw:0)+across*glance*free)*(1-reply)+(move==="look"?0:cameraYaw)*reply+shift;
-    this.attention.look(gaze,nod);
+    const attending=focus&&!pinned&&!move?focus:undefined;
+    const gaze=attending?attending.yaw:pinned&&!move?0:((turning?partnerYaw:0)+across*glance*free)*(1-reply)+(move==="look"?0:cameraYaw)*reply+shift;
+    this.attention.look(gaze,attending?.pitch??nod);
     const beat=(time+.52*sin(time*.49)+.81*sin(time*.217))%4.65;
     let blink=asleep?1:Math.max(shut,smooth((beat-3.4)/.066)*smooth((3.61-beat)/.12));
     if(clip==="lie_down")blink=Math.max(blink,smooth((at-this.clips[clip]!.seconds+.6)/.6));
@@ -165,6 +174,7 @@ export class Mio {
       ? smooth(fraction/.065)*smooth((.92-fraction)/.12)
       : clip==="lesson"?smooth((fraction-.33)/.15)*smooth((.92-fraction)/.16):book?1:0;
     if(meta.lookDown)lookingDown=curve(meta.lookDown,fraction);
+    if(attending)lookingDown=Math.min(1,2.26*attending.pitch);
     const side=meta.lookAcross ? .65*curve(meta.lookAcross,fraction)*(1-reply) + gaze*.4 :
       .11*sin(time*(book?1.43:.51))+gaze*.4+.08*glance*free;
     const phrase=smooth(fraction/.08)*smooth((.94-fraction)/.08);

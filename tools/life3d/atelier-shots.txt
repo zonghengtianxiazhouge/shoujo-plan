@@ -1,0 +1,44 @@
+desk room desk 16.7 write 2.1
+home room default 16.7 stand 1.1
+window room window 8.5 window 1.6
+sleep room bed 21 sleep 2
+prep room prep 10 cook_prep 2.6
+bed room bedding 8 make_bed 3.2
+night room desk 21 write 1.65
+lane street default 16.6 stand 1.5
+shops commerce default 16.7 stand 1.5
+studio commerce default 16.7 stand 1.5 36.255,1.394,-.91,32.52,1.798,6.002,39,32.269,.142,4.231,3.606
+rain commerce default 18.2 stand 1.5 - wet
+class classroom desk 16.4 lesson 1.9
+gate school default 8.5 stand 1.5
+library library desk 16.5 read 2.3
+lunch canteen table 12.2 eat 1.5
+run field track 16.9 jog 1.1
+roof rooftop bench 17 bench 2.4
+kitchen room kitchen 17 cook 1
+classwide classroom default 16.6 stand 1.2
+balcony room balcony 16 window 2
+privacy room privacy 16 stand 1
+day room desk 9 write 2
+streetwalk street walkway 15 walk 1.5
+field field default 16.5 stand 1.4
+hall canteen default 13 stand 2
+stack library shelves 15 browse 1.2
+lookout rooftop lookout 17 window 1
+wide room default 16.8 stand 1.8 .11,1.33,1.025,-.086,1.07,-1.701,49,-.32,0,-.93,.279253
+studio2 commerce default 16.7 stand 2.15 36.69,1.21,-1.093,32.824,1.866,6.027,37,33.832,.142,4.163,3.453
+cafe commerce default 8.43 stand 1.1
+evening commerce default 18.69 stand 1.1 - wet
+drizzle room desk 15.87 write 2.5 - wet
+wake room window 6.85 window 2
+soda street default 8.98 stand 1.45
+sunset room desk 17.18 write 2.1
+table room table 10 eat 1.5
+sofa room living-room 13 sit 1.1
+dry room laundry 13 laundry 2.5
+wash room sink 13 dishes 2.25
+pan room balcony 12.6 window 1.43 -.14,2.53,-4.74,5.9,1.19,-57,28,.67,-.022,-3.78,3.106686
+panNight room balcony 20.6 window 1.43 -.14,2.53,-4.74,5.9,1.19,-57,28,.67,-.022,-3.78,3.106686
+panRight room balcony 17.2 window 1.43 -1.06,2.28,-4.74,11.47,2.79,-57,25,.67,-.022,-3.78,3.106686
+left room balcony 10.1 window 1.43 -1.64,1.62,-4.51,4.6,1.22,-57,24,.67,-.022,-3.78,3.106686
+right room balcony 10.1 window 1.43 1.35,1.62,-4.51,7.59,1.22,-57,24,.67,-.022,-3.78,3.106686

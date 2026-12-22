@@ -8,6 +8,7 @@ import { dateText, type Experience } from "./experiences.ts";
 // A precise object in a question ("牛奶", "阳台") is more useful than
 // the broader subject. Only choose among activities she actually knows.
 const cues:[RegExp,string[]][]=[
+  [/面包|吐司/,["loaf","eat-bread"]],
   [/牛奶|草莓奶/,["milk","drink-milk"]],[/布丁/,["pudding","eat-pudding"]],
   [/电影|影院|影票/,["buy-ticket","movie"]],[/咖啡|饮料/,["buy-coffee","sit-cafe"]],
   [/洗漱用品|香皂|肥皂/,["restock-soap"]],
@@ -18,7 +19,7 @@ const cues:[RegExp,string[]][]=[
   [/公园.{0,6}跑/,["park-run"]],[/旧便[笺签]|柜子/,["store-note","read-note"]],
   [/校门|公告|通知栏/,["school-board"]],[/明天的课|预习/,["prepare"]],
   [/晨读|早读/,["morning-reading"]],[/上午的?课/,["morning-class"]],[/下午的?课/,["afternoon-class"]],
-  [/买(?:来|到|回|回来的?|的|了)?菜|刚买的.{0,12}(?:做|煮).{0,4}饭|食材|超市/,["fresh","staples"]],[/便当|便利店/,["buy-bento","eat-bento"]],
+  [/买(?:来|到|回|回来的?|的|了)?菜|刚买的.{0,12}(?:做|煮).{0,4}饭|食材|超市/,["fresh","staples","pantry"]],[/便当|便利店/,["buy-bento","eat-bento"]],
   [/煮饭|做饭|做的饭|开火|做了饭|做过饭/,["cook","cook-fresh","eat-home"]],
   [/电话|家里人/,["family-call"]],[/看书架|挑书|逛书店/,["browse-books"]],
 ];
@@ -88,11 +89,11 @@ type Window={ids:string[];on?:number;through:number;skip:number;place?:string;pi
 type Question=Window&{after?:Window;maybePlan?:boolean};
 const locations:[RegExp,string][]=[
   [/在家|家里|公寓/,"room"],[/教室/,"classroom"],[/图书馆/,"library"],[/天台/,"rooftop"],
-  [/食堂/,"canteen"],[/便利店/,"convenience"],[/书店/,"bookstore"],[/超市/,"supermarket"],
+  [/食堂/,"canteen"],[/便利店/,"convenience"],[/书店/,"bookstore"],[/超市/,"supermarket"],[/小麦之家|面包房|面包店/,"bakery"],
 ];
 const short=/^(那|所以|是|你|在|当时|呢|里|儿|啊|来着|更早|再早|的|再往前|前一次|再上(?:一)?[次回]|个|一次|时候|几[点号]|哪天|哪|什么时间|什么时候|[呀哎，。！？? ])+$/;
 const dayOnly=/^那?(?:在)?(?:今天|昨天|前天|(?:\d{1,2}月)?\d{1,2}[号日])呢[？?。]?$/;
-const useOf:[RegExp,string[]][]=[[/喝/,["drink-milk","sit-cafe"]],[/吃/,["eat-pudding","eat-bento","eat-lunch","eat-home"]],
+const useOf:[RegExp,string[]][]=[[/喝/,["drink-milk","sit-cafe"]],[/吃/,["eat-bread","eat-pudding","eat-bento","eat-lunch","eat-home"]],
   [/做饭|煮饭|开火/,["cook","cook-fresh"]],[/取出|拿出/,["read-note"]]];
 function question(t:Turn,previous?:Question):Question|undefined{
   if(!t.input||t.choice||t.actor!=="lead"||t.pointedAt||t.receipt?.scope==="outside"||t.receipt?.chain)return;
@@ -157,7 +158,7 @@ export function activitySource(rows:Experience[],q:Question){
 
 const kinds=new Set(["life.action"]);
 type History=SimulationContext["historyBetween"];
-function points(history:History,from:number,through:number){
+export function ownCompletions(history:History,from:number,through:number){
   if(through<from)return [];
   return history(from,through,kinds).flatMap(({id,kind,payload:p,atMs:at})=>{
     if(id!=="life.action"||kind!=="note"||at<from||at>through||!p||typeof p!=="object"||Array.isArray(p)||
@@ -173,7 +174,7 @@ function latest(history:History,rows:Experience[],source:Experience,q:Window){
   if(!first)return;
   const start=Math.max(first.fact.at,q.on===undefined?first.fact.at:q.on*DAY_MS);
   const end=q.pin?source.fact.at:q.on===undefined?q.through:Math.min(q.through,(q.on+1)*DAY_MS-1);
-  return points(history,start,end).filter(p=>p.action===source.action&&(!q.place||p.where===q.place)).at(-1-q.skip);
+  return ownCompletions(history,start,end).filter(p=>p.action===source.action&&(!q.place||p.where===q.place)).at(-1-q.skip);
 }
 // "那是在哪喝完的？" starts after that purchase. A second purchase
 // breaks the link. Don't imply that we can identify a particular lot.
@@ -181,7 +182,7 @@ function nextUse(history:History,rows:Experience[],action:string,q:Question){
   const source=q.after&&activitySource(rows,q.after);
   const earlier=source&&q.after&&latest(history,rows,source,q.after);
   if(!earlier||q.skip)return;
-  const next=points(history,earlier.at+1,q.through).find(p=>p.action===action||p.action===earlier.action);
+  const next=ownCompletions(history,earlier.at+1,q.through).find(p=>p.action===action||p.action===earlier.action);
   if(next?.action===action&&usesResult(earlier.action,action,next.at-earlier.at))return next;
 }
 export function activityAt(history:History,rows:Experience[],source:Experience,q:Question,now:number){

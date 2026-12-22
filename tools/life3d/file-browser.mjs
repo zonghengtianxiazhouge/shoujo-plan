@@ -4,7 +4,7 @@ import {resolve} from "node:path";
 import {pathToFileURL} from "node:url";
 import {readManualSave} from "../../src/storage/schemas.ts";
 import {go,loadFile,manualSave,openPower,settings,startTown} from "../frontend-browser.mjs";
-import {walkToSchool} from "../town-map-browser.mjs";
+import {surveyedMap} from "../town-map-browser.mjs";
 import {browserRun,out,report} from "./harness.mjs";
 import {samplesAt} from "./samples.mjs";
 
@@ -15,11 +15,12 @@ export async function verifyFileTransfers(pack){
   await browserRun(async page=>{
     page.setDefaultTimeout(20000);
     const el=s=>page.locator(s),results=[];
-    await page.clock.install();await page.clock.pauseAt(new Date(Date.now()+1000));
+    await page.clock.install();
     await page.goto(pathToFileURL(resolve(pack,"打开3D.html")).href+"?meter");
     await startTown(page);
     assert.equal(new URL(page.url()).protocol,"file:");
     await el("canvas[data-inventory]").waitFor();
+    await page.clock.pauseAt(new Date(await page.evaluate(()=>Date.now())+1000));
     // The loading notice covers the camera menu until the first rendered frame.
     await page.clock.fastForward(17);
     await chooseQuality(page,"low");
@@ -72,14 +73,17 @@ export async function verifyFileTransfers(pack){
         item:entries[1].payload.resource,itemCount:entries[1].payload.delta});
       console.log("文件读档：",id,serial,rate,paid.clip,"→",restored.clip);
     }
-    await walkToSchool(page,(p,n)=>p.screenshot({path:out+"/file-"+n+".jpg"}));
+    // Wind uses a paused, layered town map. The live road marker belongs
+    // to the older text layout, covered by verifyTownMap.
+    await page.emulateMedia({reducedMotion:"reduce"});
+    await surveyedMap(page,(p,n)=>p.screenshot({path:out+"/file-"+n+".jpg"}));
     await go(page,"diary");assert.ok(await el("#page-diary").isVisible());
     await go(page,"archive");assert.equal(await el("#archive-kind").inputValue(),"");
     await openPower(page);assert.equal(await el("#holdings").textContent(),"");
     await el("#tab-gift").click();
     assert.equal(await el("#give-coins").innerText(),"赠予 60 元");
     await report("file-transfers",{entry:"file://打开3D.html",network:"offline",results});
-    console.log("file:// 独立离线包通过：超市换速、书店与食堂暂停存读档、单笔结算、步行地图和页面重置。");
+    console.log("file:// 独立离线包通过：超市换速、书店与食堂暂停存读档、单笔结算、分层地图和页面重置。");
   },{width:960,height:640},{fileOnly:true});
 }
 if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url)

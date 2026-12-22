@@ -21,7 +21,7 @@ import { sharedSide, voiceReading } from "./voice-reader.ts";
 import type { Job, Turn } from "../interaction/types.ts";
 import { storyView } from "../story/runtime.ts";
 import type { Chain } from "../story/types.ts";
-import type { Person } from "../life/types.ts";
+import type { Environment, Person } from "../life/types.ts";
 import { supportPlan } from "../content/town/interventions.ts";
 import type { Support } from "../content/town/interventions.ts";
 import { townEnding } from "../content/town/simulation.ts";
@@ -104,6 +104,7 @@ export function mioPlayer(engine: SimulationEngine, definition: ReturnType<typeo
     const options=life.economy;
     const giftKeys=options ? [options.currency,...Object.keys(options.items)] : [];
     return { weatherTarget:here===null ? null : life.places[here]?.label ?? null,
+      manualWeather:here!==null&&!!(engine.attribute("life.environment") as Environment).weatherOverrides?.[here],
       gifts:giftKeys.filter(key=>Object.hasOwn(life.inventoryCaps,key)).map(id=>({
         id,label:id===options?.currency ? "人民币" : options!.items[id]!.label,
         max:Math.max(0,life.inventoryCaps[id]!-(p.resources[id]??0)),

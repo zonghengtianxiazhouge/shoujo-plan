@@ -7,13 +7,15 @@ import { SimulationRegistry } from "../core/registry.ts";
 import type { AttributeReader, SimulationContext } from "../core/registry.ts";
 import type { ScheduledEvent } from "../core/scheduler.ts";
 import type { EngineSnapshot } from "../core/world.ts";
-import { actionBlock, applyEffects, available, cancelOrigin, dismissPlan, finishDue, nextAction, progress, reserves, startAction } from "./actions.ts";
+import { actionBlock, applyEffects, available, breakPeriod, cancelOrigin, dismissPlan, finishDue, nextAction, progress, reserves, startAction } from "./actions.ts";
 import type { ActionWorld } from "./actions.ts";
 import { bound, markNeedChecks, nextNeed, project, settle } from "./attributes.ts";
-import { applyStatus, dayNumber, nextCalendar, occurrence, planKey, plansNear } from "./calendar.ts";
+import { applyStatus, dayNumber, nextCalendar, occurrence, pauses, planKey, plansNear } from "./calendar.ts";
+import type { Horizon } from "./horizon.ts";
 import { decide } from "./decision.ts";
 import type { LifeCandidate,LifePreference,Score } from "./decision.ts";
 import { assertSupplyOrigins, expireSupplies, MARKET, marketDelivery, nextExpiry, provision, quote, stockUnits, takeFromMarket, transferItem, validateEconomy, validStock } from "./economy.ts";
+import { validTravel } from "./network.ts";
 import { location, matches, open, ordinaryPlace, weekDay } from "./places.ts";
 import { MINUTE, terminalAction,weatherKinds } from "./types.ts";
 import type { Actor, Command, Effects, Environment, Fact, LifeConfig, Metrics, Override, Person, Route, Run, Stock } from "./types.ts";
@@ -44,6 +46,7 @@ export type LifeAlternatives=(read:AttributeReader,world:Readonly<ActionWorld>)=
 export type LifePlanning=(ctx:SimulationContext,w:ActionWorld,finished:readonly Fact[])=>{
   candidates:readonly LifeCandidate[];
   preference?:LifePreference;
+  day?:Horizon;
   after(facts:readonly Fact[]):void;
 };
 export const lifeActor = actorOf;
@@ -77,8 +80,12 @@ function validPerson(config: LifeConfig, actor: Actor, value: Json, planning=fal
     natural(r.duration) && r.duration > 0 && natural(r.elapsed) && r.elapsed < r.duration &&
     natural(r.phase) && r.phase <= (config.actions[r.id]!.phases?.length ?? 0) && resources(r.reserved) &&
     (paused ? natural(r.suspendedUntil) : r.suspendedUntil === undefined) &&
+    (r.returnAt===undefined||paused&&natural(r.returnAt)&&!!r.plan&&!r.route&&!r.origin&&r.returnAt<r.suspendedUntil!)&&
     (r.plan === undefined || typeof r.plan === "string") &&
     (r.intention===undefined || planning && typeof r.intention==="string" && /^r3-[a-z0-9-]+$/u.test(r.intention) && !r.route && !r.plan && !r.origin) &&
+    (r.seat===undefined||!r.route&&!paused&&typeof r.seat==="string"&&
+      config.actions[r.id]!.facility==="table"&&!!config.places[p.place]?.seats?.includes(r.seat))&&
+    (r.toward===undefined || !!r.route?.legs && typeof r.toward==="string" && Object.hasOwn(config.actions,r.toward)) &&
     (r.venueUntil === undefined || r.route && r.origin && natural(r.venueUntil)) &&
     (r.counterpart === undefined || Object.hasOwn(config.actors, r.counterpart) || Object.hasOwn(config.ordinary, r.counterpart)) &&
     (r.route === undefined ? r.id !== config.travelAction : r.id === config.travelAction && object(r.route) &&
@@ -96,6 +103,8 @@ function validPerson(config: LifeConfig, actor: Actor, value: Json, planning=fal
         (def.shelfMinutes !== undefined && p.incomeDay !== -1 && stockUnits(held) !== (p.resources[id] ?? 0))) return false;
     }
   }
+  if(p.rhythm!==undefined&&(!object(p.rhythm)||!natural(p.rhythm.day)||p.rhythm.day>dayNumber(p.lastMs)||
+    ![p.rhythm.tempo,p.rhythm.outward,p.rhythm.focus].every(n=>typeof n==="number"&&n>=-1&&n<=1)))return false;
   return natural(p.lastMs) && Object.hasOwn(config.places, p.place) && natural(p.nextRun) &&
     (p.venueHold === undefined || object(p.venueHold) && typeof p.venueHold.origin === "string" && natural(p.venueHold.until)) &&
     Number.isSafeInteger(p.incomeDay) && p.incomeDay >= -1 && attributes(p.attributes, Object.keys(actor.attributes)) &&
@@ -132,6 +141,10 @@ function committedWake(journal: EngineSnapshot["journal"], at: number, actor: st
 
 function validateLifeRestore(config: LifeConfig, { world, journal }: EngineSnapshot): void {
   assertSupplyOrigins(config,journal,id=>world.attributes[actorKey(id)] as Person);
+  if(config.economy)for(const [id,offer] of Object.entries(config.economy.offers)){
+    if(offer.pack&&offer.pack.edition!==(world.attributes[ENV] as Environment).circulation&&
+        (world.attributes[MARKET] as Stock)[id])throw Error("商品不属于这版小镇");
+  }
   const encounters = world.events.filter((event) => event.id === ENCOUNTER);
   const entries = config.encounters ?? [];
   const hasEncounters = world.attributes[BOOT] === true && entries.length > 0;
@@ -152,9 +165,25 @@ function validateLifeRestore(config: LifeConfig, { world, journal }: EngineSnaps
     }
     pending.set(actor, event);
   }
+  const seats=new Set<string>();
   const claimed = new Set<number>();
   for (const id of Object.keys(config.actors)) {
     const person = world.attributes[actorKey(id)] as Person;
+    for(const r of person.active)if(r.seat){
+      const position=person.place+":"+r.seat;
+      if(seats.has(position))throw Error("座位重复："+position);
+      seats.add(position);
+    }
+    for(const r of person.suspended)if(r.returnAt!==undefined){
+      const slot=plansNear(config.actors[id]!,person,world.nowMs).find(s=>s.key===r.plan);
+      const pause=slot&&pauses(slot,(world.attributes[ENV] as Environment).circulation).find(b=>b.end===r.returnAt);
+      if(!slot||!pause||slot.entry.action!==r.id||slot.end!==r.suspendedUntil||
+        !["on-time","late"].includes(person.plans[slot.key]??"")||pause.start>person.lastMs||
+        r.segmentStart>=pause.start||r.elapsed<pause.start-r.segmentStart||
+        r.duration-r.elapsed!==slot.end-pause.start)throw Error("课间与本次日程不一致："+id);
+    }
+    if (person.active.some(r=>r.route&&!validTravel(config,world.attributes[ENV] as Environment,r.route,r.start)))
+      throw Error("步行路线与出发路程不一致："+id);
     if (person.active.some((r) => !sameJson(r.reserved, reserves(config.actions[r.id]!, r.phase))) ||
         person.suspended.some((r) => Object.keys(r.reserved).length > 0) ||
         Object.keys(config.inventoryCaps).some((key) => available({ person }, key) < 0)) {
@@ -191,7 +220,7 @@ function peerPlace(config: LifeConfig, ctx: Pick<SimulationContext,"nowMs"|"getA
   return Object.hasOwn(config.actors, id) ? location(actorOf(ctx, id)) : ordinaryPlace(config, id, ctx.nowMs) ?? null;
 }
 
-function recordFact(config: LifeConfig, person: Person, ctx: SimulationContext, fact: Fact): void {
+function recordFact(config: LifeConfig, person: Person, ctx: SimulationContext, fact: Fact, daily:boolean): void {
   const sample=config.practiceSample&&(fact.phase==="start"||fact.phase==="complete")?
     config.practiceSample({nowMs:ctx.nowMs,getAttribute:ctx.getAttribute},fact,{attributes:{...person.attributes},resources:{...person.resources},
       ...(config.supplyProvenance?{nextLot:(item:string)=>{
@@ -207,19 +236,20 @@ function recordFact(config: LifeConfig, person: Person, ctx: SimulationContext, 
   if(config.settleActionResult&&terminalAction(fact))config.settleActionResult({nowMs:ctx.nowMs,journalCursor:ctx.journalCursor,
     getAttribute:ctx.getAttribute,note:ctx.note,historyBetween:ctx.historyBetween,setAttribute:ctx.setAttribute},recorded);
   if (fact.phase !== "complete") return;
-  if (person.recent && config.actions[fact.action]!.auto?.cooldown) person.recent[fact.action] = ctx.nowMs;
+  if (person.recent && (daily || config.actions[fact.action]!.auto?.cooldown)) person.recent[fact.action] = ctx.nowMs;
   for (const [key, delta] of Object.entries(config.experience[fact.action] ?? {})) {
     person.mood.lasting[key] = bound(person.mood.lasting[key]! + delta!);
   }
 }
 
 function actionWorld(config: LifeConfig, ctx: SimulationContext, id: string, person: Person, facts?: Fact[], goals?: CurrentGoals): ActionWorld {
+  const env=envOf(ctx);
   let stock: Stock | undefined;
   let current: ReadonlySet<string> | undefined;
   return {
-    config, person, actor: id, now: ctx.nowMs, env: envOf(ctx),
+    config, person, actor: id, now: ctx.nowMs, env,
     peerPlace: (key) => key === id ? location(person) : peerPlace(config, ctx, key),
-    fact: (fact) => { recordFact(config, person, ctx, fact); facts?.push(fact); },
+    fact: (fact) => { recordFact(config, person, ctx, fact,!!env.circulation); facts?.push(fact); },
     resource: (resource, delta, balance, source,run,lots) => ctx.note("life.resource", { actor: id, resource, delta, balance, source,
       ...(config.practiceSample&&run?{action:run.id,serial:run.serial}:{}),...(config.supplyProvenance?.[resource]&&lots?{lots}:{}) }),
     ...(config.economy ? {
@@ -259,8 +289,19 @@ function refreshCalendar(w: ActionWorld, ctx: SimulationContext): string[] {
       if (p.entry.misses) applyEffects(w, p.entry.misses, `schedule:${p.id}`);
       triggers.push(`missed:${p.id}`);
     }
-    if (p.entry.context && openPlace && p.start <= w.now && w.now < p.end && matches(w.config, openPlace, p.entry.place)) {
-      applyStatus(w.config, w.person, p.entry.context, w.now, p.key, p.end);
+    if(w.now<p.start||w.now>=p.end)continue;
+    const bells=pauses(p,w.env.circulation);
+    const gap=bells.find(b=>b.start<=w.now&&w.now<b.end);
+    if(gap){
+      if(gap.start===w.now){
+        breakPeriod(w,p.key,gap.end,p.end);
+        triggers.push("break:"+p.id);
+      }
+      continue;
+    }
+    if(bells.some(b=>b.end===w.now))triggers.push("return:"+p.id);
+    if (p.entry.context && openPlace && matches(w.config, openPlace, p.entry.place)) {
+      applyStatus(w.config, w.person, p.entry.context, w.now, p.key, bells.find(b=>b.start>w.now)?.start??p.end);
     }
   }
   for (const [id, status] of Object.entries(w.person.statuses)) {
@@ -287,14 +328,16 @@ function runWake(config: LifeConfig, ctx: SimulationContext, id: string, observe
       expired.push(`state-ended:${state}`);
     }
   }
+  const trip=person.active.find(r=>r.toward);
   const triggers = [...person.triggers, ...expired, ...finishDue(w), ...refreshCalendar(w, ctx), ...markNeedChecks(config, person, ctx.nowMs)];
+  if(trip?.toward&&facts.some(f=>f.phase==="complete"&&f.serial===trip.serial))w.arrivedFor=trip.toward;
   person.triggers = [];
   const before = { ...person.plans };
   const plan=planning?.(ctx,w,facts), first=facts.length;
 
   // Facts and external opportunities are processed before the weekly calendar supplies candidates.
   decide(w, [...new Set(triggers.length ? triggers : ["threshold-or-window"])], (opportunity, result, reason) =>
-    ctx.note("life.opportunity", { actor: id, opportunity, result, reason }),plan?.candidates,plan?.preference,situations?.(ctx.getAttribute,w));
+    ctx.note("life.opportunity", { actor: id, opportunity, result, reason }),plan?.candidates,plan?.preference,situations?.(ctx.getAttribute,w),plan?.day);
   const decision = person.decision!;
   const alternatives = decision.candidates.filter((p) => p.reason !== "chosen")
     .sort((a, b) => (b.score ?? 0) - (a.score ?? 0)).slice(0, 2);
@@ -315,7 +358,7 @@ function runWake(config: LifeConfig, ctx: SimulationContext, id: string, observe
   }
 
   const next = Math.min(nextNeed(config, person, ctx.nowMs), nextAction(w), nextExpiry(person), person.venueHold?.until ?? Infinity,
-    nextCalendar(config.actors[id]!, person, ctx.nowMs),
+    nextCalendar(config.actors[id]!, person, ctx.nowMs, w.env.circulation),plan?.day?.next??Infinity,
     ...Object.values(person.statuses).map((status) => status.until ?? Infinity));
   if (next <= ctx.nowMs) throw new Error(`生命时钟未向前推进：${id}`);
   wakeAt(ctx, person, id, next);
@@ -365,6 +408,8 @@ function applyCommand(config: LifeConfig, ctx: SimulationContext, cmd: Command, 
     ctx.setAttribute(ENV, env);
     for (const id of Object.keys(config.actors)) {
       const person = actorOf(ctx, id);
+      for(const run of person.active)if(run.route?.legs&&run.route.nodes.some(node=>matches(config,node,cmd.place)))
+        run.route.passageChecked=true;
       wakeNow(ctx, person, id, `environment:${cmd.place}`);
       ctx.setAttribute(actorKey(id), person);
     }
@@ -537,14 +582,16 @@ export function createLifeRegistry(base: LifeConfig, observe?: ObserveLife, reso
       r.registerAttribute({ id: MARKET, initial: {}, accepts: v => validStock(v, market.offers) &&
         Object.entries(v).every(([id, lots]) => stockUnits(lots) <= market.offers[id]!.target) });
       r.registerEvent({ id: DELIVERY, handle(ctx) {
-        marketDelivery(market, ctx);
+        marketDelivery(market, ctx, envOf(ctx).circulation);
         ctx.scheduleAt(ctx.nowMs + DAY_MS, DELIVERY, null);
       } });
     }
     r.registerAttribute({ id: ENV, initial: { closed: [] }, accepts: (v, read) => {
       if (!object(v) || !Array.isArray(v.closed)) return false;
       const places = read ? resolve(read).places : base.places;
-      return v.closed.every((id) => typeof id === "string" && Object.hasOwn(places, id)) &&
+      return (v.circulation===undefined||!!config.network&&v.circulation===config.network.edition) &&
+        (v.survey===undefined||!!v.circulation&&v.survey===config.network?.survey) &&
+        v.closed.every((id) => typeof id === "string" && Object.hasOwn(places, id)) &&
         (v.weather === undefined || object(v.weather) && Object.entries(v.weather).every(([id, weather]) =>
           Object.hasOwn(places, id) && weatherKinds.some((kind) => kind === weather))) &&
         (v.weatherOverrides === undefined || object(v.weatherOverrides) && Object.entries(v.weatherOverrides).every(([id, weather]) =>
@@ -559,8 +606,13 @@ export function createLifeRegistry(base: LifeConfig, observe?: ObserveLife, reso
     for (const [id, actor] of Object.entries(config.actors)) {
       r.registerAttribute({ id: actorKey(id), initial: initial(actor, !!config.economy), accepts: (v, read) => validPerson(read ? resolve(read) : base, actor, v, Boolean(planning)) });
     }
-    r.registerBehavior({ id: BOOT, run(ctx) {
+    r.registerBehavior({ id: BOOT, run(ctx,edition) {
       if (ctx.getAttribute(BOOT)) throw new Error("生命世界已初始化");
+      if(edition!==null){
+        const net=config.network;
+        if(!net||edition!==net.edition&&edition!==net.survey)throw Error("未知的步行版本");
+        ctx.setAttribute(ENV,{...envOf(ctx),circulation:net.edition,...(edition===net.survey?{survey:edition}:{})});
+      }
       ctx.setAttribute(BOOT, true);
       for (const id of Object.keys(config.actors)) {
         const person = actorOf(ctx, id);
@@ -570,7 +622,7 @@ export function createLifeRegistry(base: LifeConfig, observe?: ObserveLife, reso
         ctx.setAttribute(actorKey(id), person);
       }
       if (config.economy) {
-        marketDelivery(config.economy, ctx);
+        marketDelivery(config.economy, ctx, envOf(ctx).circulation);
         ctx.scheduleAt(firstDeliveryAfter(ctx.nowMs), DELIVERY, null);
       }
       if (config.encounters?.length) ctx.scheduleAt(nextEncounter(config, ctx.nowMs), ENCOUNTER, null);
@@ -600,9 +652,10 @@ function nextEncounter(config: LifeConfig, now: number): number {
   }));
 }
 
-export function startLifeWorld(registry: SimulationRegistry, start: WorldStart): SimulationEngine {
+export type LifeStart = WorldStart & { circulation?:string; survey?:string };
+export function startLifeWorld(registry: SimulationRegistry, start: LifeStart): SimulationEngine {
   const engine = new SimulationEngine(registry, start);
-  engine.runBehavior(BOOT, null);
+  engine.runBehavior(BOOT, start.survey??start.circulation??null);
   engine.advanceVirtual(0);
   return engine;
 }

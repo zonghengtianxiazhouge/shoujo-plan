@@ -41,11 +41,12 @@ try{
     document.addEventListener("click",e=>{if(e.isTrusted)m.clicks.push(e.timeStamp);},true);
     m.id=requestAnimationFrame(frame);
   });
-  const menu="#folio-toggle",leaf=name=>"#folio-menu [data-leaf="+name+"]",tab=name=>"[data-bookmark="+name+"]";
-  const path=[["menu",menu],["book",leaf("scrapbook")],["diary",tab("diary")],["archive",tab("archive")],
+  const tab=name=>"#wind-nav [data-leaf="+name+"]";
+  const path=[["book",tab("scrapbook")],["diary",tab("diary")],["archive",tab("archive")],
     ["book-again",tab("scrapbook")],["ask",".scrap-entry .scrap-ask:visible"],["fold","#fold-chat"],
-    ["menu-again",menu],["diary-again",leaf("diary")],["book-warm",tab("scrapbook")],["archive-warm",tab("archive")],
-    ["town",tab("town")],["power",tab("power")],["settings",tab("settings")],["scene","#scene-sheet [data-page=observe]"]];
+    ["diary-again",tab("diary")],["book-warm",tab("scrapbook")],["archive-warm",tab("archive")],
+    ["town",tab("town")],["return","#leaf .map-return"],["power",tab("power")],["settings",tab("settings")],
+    ["scene","#scene-sheet [data-page=observe]"]];
   await page.waitForTimeout(450);
   for(const [step,selector] of path){
     await page.locator(selector).click();
@@ -70,11 +71,26 @@ try{
   }
   const steps=path.map(([step],i)=>{
     const end=clicks[i+1]??until;
-    return {step,ui:gaps(ticks,clicks[i],end),webgl:gaps(draws,clicks[i],end)};
+    const live=["ask","fold","return","scene"].includes(step);
+    // The game no longer submits frames while reading. Keep the measurement
+    // for every live interval; check for runaway draws under the veil instead.
+    const submissions=draws.filter(t=>t>clicks[i]&&t<=end),count=submissions.length;
+    const ui=gaps(ticks,clicks[i],end);
+    if(!live){
+      assert.ok(count<=1,step+" continued to render behind the menu");
+      return {step,ui,webgl:null,count};
+    }
+    // The interval before a resume includes the user's entire reading time.
+    // Report the wait for the first new frame separately, then require real
+    // consecutive live submissions. Keep the straddling interval for fold.
+    const resume=step!=="fold";
+    const webgl=gaps(resume?submissions:draws,clicks[i],end);
+    const resumeMs=resume?Math.round((submissions[0]-clicks[i])*10)/10:null;
+    return {step,ui,webgl,count,resumeMs};
   });
   requireCleanExit(await normalExit(app));
   await mkdir(out,{recursive:true});
   await writeFile(join(out,"folio.json"),JSON.stringify({scene,webgl,gpu_compositing,rasterization,steps,clicks,ticks,draws,until})+"\n");
   console.log(scene,{webgl,gpu_compositing,rasterization});
-  console.table(steps.map(({step,ui,webgl})=>({step,uiMs:ui.maxMs,uiOver50:ui.over50,submitMs:webgl.maxMs,submitOver50:webgl.over50})));
+  console.table(steps.map(({step,ui,webgl,resumeMs})=>({step,uiMs:ui.maxMs,uiOver50:ui.over50,resumeMs:resumeMs??"—",submitMs:webgl?.maxMs??"held",submitOver50:webgl?.over50??"held"})));
 }finally{await app.close();}

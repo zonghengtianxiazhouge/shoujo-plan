@@ -3,6 +3,7 @@ import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { spawn } from "node:child_process";
+import { illustratedLayers } from "../src/player/atlas-files.ts";
 import { providerPresets } from "../src/adapters/provider-api.ts";
 
 const port=Number(process.env.SHOUJO_TOWN_PORT??4176);
@@ -11,6 +12,7 @@ const origin="http://127.0.0.1:"+port;
 const page=await readFile(fileURLToPath(new URL("../dist/index.html",import.meta.url)));
 const allowed=new Set();
 const sceneMedia=new Set(sceneCatalog.assets.filter(a=>a.key.startsWith("content/")).map(a=>a.key));
+for(const name of illustratedLayers)sceneMedia.add("life3d/"+name);
 const supportedPaths=["models","messages","responses","chat/completions"];
 function addBase(value){
   const base=new URL(value);

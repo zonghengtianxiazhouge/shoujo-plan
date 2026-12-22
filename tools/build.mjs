@@ -1,5 +1,6 @@
 import sceneCatalog from "../src/presentation/samples/after-school.catalog.json" with {type:"json"};
 import { dirname } from "node:path";
+import { chartLayers } from "../src/player/atlas-files.ts";
 import { playerCSS } from "./player-theme.mjs";
 import { albumMedia } from "../src/presentation/album-media.ts";
 import { createHash } from "node:crypto";
@@ -16,6 +17,12 @@ const prints=(await Promise.all(images.map(async ([key,path])=>{
   const data=await readFile(path);
   if(data.toString("ascii",1,4)!=="PNG")throw Error(path+' 缺少完整的 PNG，请检查源文件及 Git LFS 内容。');
   return '<script type="application/octet-stream" id="content:'+key+'">'+data.toString("base64")+'</script>';
+}))).join("");
+// Standalone text play has neither a server nor the life3d folder.
+const chartPrints=(await Promise.all(chartLayers.map(async file=>{
+  const data=await readFile("assets/life3d/"+file);
+  if(data.toString("ascii",8,12)!=="WEBP")throw Error("缺少地图图层："+file);
+  return '<script type="application/octet-stream" id="life3d:'+file+'">'+data.toString("base64")+'</script>';
 }))).join("");
 const options = {
   define:{__SHOUJO_MODEL_DEBUG__:String(process.env.SHOUJO_HIDE_MODEL_DIAGNOSTICS!=="1")},
@@ -41,11 +48,11 @@ for (const [entry, page, target] of [
 ]) {
   const {outputFiles:[bundle]}=await build({...options, entryPoints:[entry]});
   let shell=await read(page), style=css;
-  if(page==="../src/player/index.html")shell=shell.replace("</head>",()=>prints+"</head>");
+  if(page==="../src/player/index.html")shell=shell.replace("</head>",()=>prints+(target==="dist/index.html"?chartPrints:"")+"</head>");
   if (target==="dist/life.html") {
     // Only the WebGL edition decodes embedded GLB textures via Blob URLs.
-    shell=shell.replace("img-src data:", "img-src blob: data:; media-src blob:").replace("connect-src 'self'", "connect-src blob: 'self'");
-    style+="\n"+await read("../src/life3d/view.css");
+    shell=shell.replace("img-src data:", "img-src 'self' blob: data:; media-src blob:").replace("connect-src 'self'", "connect-src blob: 'self'");
+    style=await playerCSS(true,true);
   }
   const html=shell.replace("/* INLINE_STYLE */", () => style)
     .replace("<!-- INLINE_SCRIPT -->", () => bundle.text.replace(/<\/script/gi, "<\\/script"));

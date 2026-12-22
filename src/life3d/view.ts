@@ -1,3 +1,4 @@
+import { openWalk } from "./walk/entry.ts";
 import type { Observation } from "../observation/types.ts";
 import type { MountObserver } from "../player/text-shell.ts";
 import type { VisualReply } from "../interaction/voice-book.ts";
@@ -17,7 +18,7 @@ function lensButton(id:Framing,label:string,shape:string) {
       stroke-linecap="round" stroke-linejoin="round">${shape}</svg></button>`;
 }
 
-export const mountLife:MountObserver=(page,heading,memory,setSceneAction)=>{
+export const mountLife:MountObserver=(page,heading,memory,setSceneAction,openExploration)=>{
   const modes=element("div","life-modes");
   modes.setAttribute("role","group");modes.setAttribute("aria-label","观察方式");
   modes.innerHTML=`<button type="button" data-mode="3d">场景</button><button type="button" data-mode="text">文字</button>`;
@@ -46,7 +47,8 @@ export const mountLife:MountObserver=(page,heading,memory,setSceneAction)=>{
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="8.5" cy="10" r="2.4"/><circle cx="16" cy="10.8" r="1.9"/><path d="M3.5 18c.4-5.5 9.4-5.5 9.8 0m.2-2.8c2.9-2 6.3-.3 6.8 2.8M3 7V4h4m10 0h4v3"/></svg></button>
       </div></div>
       <div class="scene-options">
-        <select aria-label="画质"><option value="high">高清</option><option value="low">流畅</option><option value="enhanced" title="与高清分辨率相同，但渲染开销更高">增强光影</option></select>
+        <select aria-label="画质"><option value="town">青庭町</option><option value="high">高清</option><option value="low">流畅</option><option value="enhanced" title="与高清分辨率相同，但渲染开销更高">增强光影</option></select>
+        <button type="button" id="scene-walk" title="扮演澪，自由探索青庭町 · G">自由探索</button>
         <button type="button" id="scene-zoom" aria-label="全屏观察" title="全屏观察">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"><path d="M4 9V4H9 M15 4h5v5 M4 15v5h5 M20 15v5h-5"/></svg></button></div></div>
     </div>
@@ -63,8 +65,11 @@ export const mountLife:MountObserver=(page,heading,memory,setSceneAction)=>{
   const canvas=by<HTMLCanvasElement>("canvas"), notice=by(".scene-notice"), quality=by<HTMLSelectElement>("select");
   function applyQuality(){
     const selected=quality.value;
-    stage?.quality(selected==="high"||selected==="enhanced",selected==="enhanced");
+    stage?.quality(selected!=="low",selected==="enhanced",selected==="town");
   }
+  const walkButton=by<HTMLButtonElement>("#scene-walk");
+  let visiting=false;
+  walkButton.onclick=openExploration;
   const castButton=by<HTMLButtonElement>("#scene-cast");
   const panel=by("div.scene-camera-panel"), toggle=by<HTMLButtonElement>("#scene-camera-toggle");
   const framingTools=by(".camera-framings"), lensControls=by(".scene-lenses"), hint=by("#scene-camera-hint");
@@ -121,7 +126,7 @@ export const mountLife:MountObserver=(page,heading,memory,setSceneAction)=>{
   }
   function render(timestamp:number){
     request=0;
-    if(!active || !is3d || document.hidden || failed || !stage)return;
+    if(visiting || !active || !is3d || document.hidden || failed || !stage)return;
     try {
       if(stage.ready && stage.due(timestamp)) {
         const speaking=reply&&!reply.hidden&&reply.dataset.speaker==="mio"&&!reply.hasAttribute("data-silent");
@@ -178,13 +183,15 @@ export const mountLife:MountObserver=(page,heading,memory,setSceneAction)=>{
     for(const b of lensButtons)b.setAttribute("aria-pressed",String(!stage.castView && b.dataset.lens===stage.lens.framing));
   }
   function paint(replied:VisualReply=false) {
-    if(!last?.town)return;
+    if(!last?.town||visiting)return;
     const shot=shotFor(last.town);
     if(privateShot!==shot.private){
       privateShot=shot.private;inputs.cancel();figure.toggleAttribute("data-private",privateShot);
       figure.toggleAttribute("data-awaiting-private",privateShot);lensControls.hidden=privateShot;
       if(privateShot){stage?.observerCamera.guard(true);stage?.clearReply();}
     }
+    walkButton.disabled=!!last.presentationHeld||privateShot;
+    walkButton.hidden=privateShot;
     if(!active||!is3d||document.hidden||failed)return;
     if(!stage){
       if(!loading) {
@@ -236,7 +243,7 @@ export const mountLife:MountObserver=(page,heading,memory,setSceneAction)=>{
   };
   castButton.onclick=()=>{groupView=!stage?.castView;frameChoice();};
   for(const b of lensButtons)b.onclick=()=>{groupView=false;requestedLens=b.dataset.lens as Framing;frameChoice();};
-  quality.onchange=applyQuality;
+  quality.onchange=()=>{applyQuality();paint()};
   const zoom=by<HTMLButtonElement>("#scene-zoom");zoom.hidden=!document.fullscreenEnabled;
   zoom.onclick=()=>{
     const game=page.closest<HTMLElement>("#player")??document.documentElement;
@@ -253,6 +260,18 @@ export const mountLife:MountObserver=(page,heading,memory,setSceneAction)=>{
   };
   select(true);
   return {
+    async explore(view){
+      if(visiting||!is3d||privateShot||!view.town)return;
+      const focus=panel.contains(document.activeElement);
+      const origin=view.town.id==="lead"&&stage?.ready&&last.town?.id==="lead"
+        ? stage.walkOrigin : view.town.location??undefined;
+      visiting=true;stop();
+      try{await openWalk(false,origin,view,listeners.signal)}
+      finally{
+        visiting=false;
+        if(focus&&!destroyed)toggle.focus({preventScroll:true});
+      }
+    },
     update(view,show,replied,peer){
       if(last&&(last.town?.id!==view.town?.id||last.station!==view.station)){
         canvas.removeAttribute("data-life-ready");
@@ -260,6 +279,11 @@ export const mountLife:MountObserver=(page,heading,memory,setSceneAction)=>{
       }
       canvas.setAttribute("aria-label",view.station?view.place+"的现场":view.people[0].name+"的生活画面");
       last=view;active=show;modes.hidden=!show;focusPeer=peer;
+      // Keep the last rendered frame under the window, without spending GPU
+      // time redrawing the same paused street, or clearing its camera/pose.
+      if(show&&view.presentationHeld&&stage?.ready&&page.closest("#player")?.querySelector("#scene-sheet[open],#panel[open]")){
+        cancelAnimationFrame(request);request=0;prev=0;inputs.cancel();openPanel(false);return;
+      }
       if(show)paint(replied);else{stop();setSceneAction(undefined);}
     },
     reset(){stop();setSceneAction(undefined);groupView=undefined;focusPeer=undefined;mode="auto";requestedLens="life";stage?.reset();frameChoice();},

@@ -128,7 +128,8 @@ async function open(){
     suggested(a);selectPlace(a);
   };
   anchor.onchange=()=>{suggested(anchor.value);reset();};
-  select("quality").onchange=()=>stage.quality(select("quality").value==="high");
+  const quality=select("quality");
+  quality.onchange=()=>stage.quality(quality.value!=="low",quality.value==="enhanced");
   mood.onchange=rain.onchange=frame;
   hour.onchange=()=>{frame();stage.seek(elapsed);};
   const physics=document.querySelector<HTMLInputElement>("#physics")!;

@@ -207,7 +207,10 @@ test("同一动作已播的位置随档携带；换速、暂停或打开新播�
 test("正式小镇各行动、两段选购、继承设施、入口和全部有向路段，都有尺度与可用动作",()=>{
   assert.deepEqual(Object.keys(bindings).sort(),Object.keys(config.actions).sort());
   assert.deepEqual(Object.keys(places).sort(),Object.keys(config.places).sort());
-  assert.equal(new Set(Object.values(places).map(p=>p.file)).size,17);
+  const files=new Set(Object.values(places).map(p=>p.file));
+  assert.equal(files.size,18);
+  assert.equal(files.delete("places/bakery.glb"),true);
+  assert.equal(files.size,17);
   for(const [id,p] of Object.entries(places)){
     const a=main[id]!;
     assert.ok(p.anchors[a]&&clips[previewPose(id,a)],id);
@@ -404,7 +407,8 @@ test("困时更容易伏桌打盹；不连续两轮睡，不在考试、讨论�
 test("进食和喝水：嘴型跟餐具到达和离开的时点，不在端详、分餐或暂停时张嘴",()=>{
   const meal=/^(eat|pudding|drink|drink_sit|drink_milk|sip)($|__)/;
   for(const [id,c] of Object.entries(clips)){
-    const touches=meal.test(id)&&!/__(pause|check|portion|roll)$/.test(id);
+    const touches=meal.test(id)&&!/__(pause|check|portion|roll)$/.test(id)||
+      ["toast","toast__small","toast__crust"].includes(id);
     assert.equal(!!c.mouthContact,touches,id);
     if(!c.mouthContact)continue;
     assert.deepEqual(c.mouthContact.map(([,value])=>value),[0,1,1,0]);

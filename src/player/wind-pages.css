@@ -1,0 +1,90 @@
+/* In the 3D edition the live player is behind one continuous veil.
+   Keep the native modal for tab containment, imported files and focus restoration. */
+#player[data-wind] {
+ --sheet-x:min(86.6vw,167vh,1750px);--wind-top:clamp(122px,16vh,240px);--wind-bottom:clamp(84px,11.7vh,195px);
+ --wind-small:clamp(15px,min(1.17vw,2.1vh),23px);--wind-text:clamp(17px,min(1.29vw,2.4vh),27px);
+ --wind-line:clamp(50px,8.83vh,108px);--wind-title:clamp(35px,min(3.12vw,5.9vh),65px);
+ --wind-gap:clamp(34px,5.18vw,116px);--wind-sub:clamp(15px,2.95vh,39px);
+}
+#player[data-wind] :is(#scene-sheet,#panel) {
+ --desk:transparent;--accent:#805769;--pencil:#69576a;--rule:#aa92a05c;
+ --sheet-shadow:0 8px 28px #1e162849;--edge-light:#fff5db;
+ overflow:hidden;max-height:none;position:fixed;inset:0;margin:0;
+ width:100%;height:100dvh;max-width:100%;padding:0;isolation:isolate;box-shadow:none;border:none;
+ color:var(--milk);font:400 var(--wind-text)/1.5 var(--sans);
+ background:transparent;transform:none;translate:none;animation:none;transition:none;opacity:1
+}
+#player[data-wind] :is(#scene-sheet,#panel)[open]{display:block}
+#player[data-wind] :is(#scene-sheet,#panel)::backdrop {
+ background:rgba(40,34,53,.61);backdrop-filter:blur(clamp(9px,1.25vh,18px)) saturate(.76)
+}
+#player[data-wind] :is(#scene-sheet,#panel)[open] .wind-air {display:none}
+#player[data-wind] :is(#scene-sheet,#panel)[open] #hud-place button{pointer-events:none}
+#player[data-wind] dialog #wind-time .wind-reading{filter:drop-shadow(0 1px 4px #29213254)}
+#player[data-wind] dialog #date{color:#fcf6f1;text-shadow:0 1px 4px #29213261}
+#player[data-wind] #page-host,#player[data-wind] #panel .divine-desk {
+ position:absolute;inset:var(--wind-top) 0 var(--wind-bottom);width:var(--sheet-x);height:auto;
+ margin:0 auto;padding:0;min-width:0;min-height:0;overflow:visible;contain:none
+}
+#player[data-wind] #page-host > .shell-page{width:100%;height:100%;inset:0;max-width:none;max-height:100%;margin:0;padding:0;position:absolute;border:0}
+#player[data-wind] :is(#scene-sheet,#panel) .edge-bar{display:contents}
+#player[data-wind] .edge-bar nav{position:absolute;right:var(--x);bottom:calc(var(--y) - 6px);width:auto;z-index:7;height:48px;padding:0;display:flex;align-items:center}
+#player[data-wind] .edge-bar nav button{
+ background:none;color:var(--milk);font:450 clamp(16px,1.09vw,23px) var(--sans);letter-spacing:.13em;
+ text-shadow:var(--shadow);height:46px;padding:0;gap:12px;display:flex;align-items:center;cursor:pointer;margin:0
+}
+#player[data-wind] .edge-bar nav .back-menu,
+#player[data-wind] .edge-bar .edge-title .icon,
+#player[data-wind] .edge-bar .edge-title::after,
+#player[data-wind] .edge-rule {display:none}
+#player[data-wind] .edge-bar nav button:hover{color:var(--gold)}
+#player[data-wind] .edge-bar nav kbd{background:#ffffff14;font:500 .9em/1.52 var(--sans);border:1px solid #fff8;border-radius:4px;padding:0 .5em;letter-spacing:.02em}
+#player[data-wind] .edge-title{background:none;color:var(--milk);clip-path:none;position:absolute;left:calc((100% - var(--sheet-x))/2);top:var(--wind-top);min-width:0;width:min(42%,610px);height:auto;padding:0}
+#player[data-wind] .leaf-foot{position:absolute;bottom:var(--y);height:42px;inset-inline:26%;justify-content:center;color:var(--milk);font:400 var(--wind-small) var(--sans);padding:0}
+#player[data-wind] .folio-pager{gap:clamp(16px,3.4vw,66px);justify-content:center}
+#player[data-wind] .leaf-foot .foot-start{padding:0}
+#player[data-wind] .folio-pager button{color:var(--milk);font:400 var(--wind-small) var(--sans)}
+#player[data-wind] .folio-pager button:enabled:is(:hover,:focus-visible){color:var(--gold)}
+#player[data-wind] .edge-title,#player[data-wind] .wind-heading{
+ margin:0;display:flex;gap:24px;align-items:center;white-space:nowrap;text-shadow:var(--shadow);
+ font:400 var(--wind-title)/1.3 var(--sans);letter-spacing:.16em;text-indent:.02em
+}
+#player[data-wind] :is(.edge-title,.wind-heading)::after{
+ content:"";display:block;position:static;width:auto;height:7px;transform:none;flex:1;opacity:1;clip-path:none;
+ background:radial-gradient(closest-side,var(--gold) 94%,transparent) 0 50%/7px 7px no-repeat,
+ linear-gradient(to right,#ffecd78f,transparent) 4px 50%/calc(100% - 4px) 1px no-repeat
+}
+#player[data-wind][data-page=settings] #scene-sheet :is(.edge-title,.leaf-foot){position:absolute;top:0;left:0;clip-path:inset(50%);margin:0;padding:0;pointer-events:none;width:1px;height:1px;overflow:hidden}
+#player[data-wind] #scene-sheet:has(#page-town.street-chart:not([hidden]))>:not(#page-host){display:none}
+#player[data-wind] #scene-sheet:has(#page-town.street-chart:not([hidden])) #page-host{inset:0;width:100%;margin:0;height:100%}
+#player[data-wind] #scene-sheet:has(#page-town.street-chart:not([hidden]))::backdrop{backdrop-filter:none;background:#413b4c}
+#player[data-wind] :is(#scene-sheet,#panel) button:focus-visible{outline:1px solid var(--gold);outline-offset:2px}
+#player[data-wind] :is(#scene-sheet,#panel) #model-waiting{position:absolute;right:var(--x);bottom:calc(var(--y) + 44px)}
+#player[data-wind] #wind-frame #place-map:disabled{pointer-events:none}
+#player[data-wind] #wind-frame #wind-time .clock-label{pointer-events:none}
+[data-motion=full] #player[data-wind] :is(#scene-sheet,#panel)[open] :is(#page-host>.shell-page:not(.street-chart),.divine-desk){animation:wind-in .22s var(--ease)}
+@keyframes wind-in{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:none}}
+[data-text-size=large] #player[data-wind]{--wind-small:clamp(16px,1.22vw,25px);--wind-text:clamp(19px,1.4vw,30px)}
+@media(max-width:1150px){#player[data-wind]{--wind-gap:4vw;--sheet-x:89vw}}
+@media(max-height:810px){#player[data-wind]{--wind-top:clamp(100px,16.3vh,134px);--wind-bottom:clamp(72px,12vh,103px)}}
+@media(max-height:635px){
+ #player[data-wind]{--wind-top:88px;--wind-bottom:62px;--wind-title:30px;--wind-line:clamp(42px,8.4vh,53px);--wind-sub:11px}
+}
+@media(max-width:745px),(max-aspect-ratio:9/10){
+ #player[data-wind]{--wind-top:clamp(120px,15vh,190px);--wind-bottom:81px;--wind-title:25px;--wind-line:46px;--wind-gap:10px;--wind-sub:10px;--sheet-x:calc(100vw - var(--x)*2)}
+ #player[data-wind] .edge-bar nav kbd{display:none}
+ #player[data-wind] .edge-bar nav button{font-size:15px;letter-spacing:.05em}
+ #player[data-wind] .leaf-foot{bottom:calc(var(--y) + 38px);inset-inline:var(--x);height:36px}
+ #player[data-wind] .folio-pager button::before{display:none}
+ #player[data-wind] .folio-pager button {font-size:15px}
+ #player[data-wind]:has(#wind-nav [data-leaf=town][hidden]) {--wind-top:clamp(94px,12vh,130px)}
+}
+@media(max-width:350px){#player[data-wind]{--wind-top:158px}}
+@media(max-height:485px) and (min-width:520px){
+ #player[data-wind]{--wind-top:70px;--wind-bottom:52px;--wind-title:23px;--wind-line:40px;--wind-sub:7px;--wind-text:15px;--wind-small:14px;--sheet-x:91vw}
+ #wind-nav{display:flex;gap:0;right:10px}
+ #player[data-wind] .edge-bar nav button{font-size:15px}
+ #wind-time{top:5px}
+}
+[data-motion=reduced] :is(#wind-frame,.wind-board) *{animation:none!important;transition:none!important}
+@media(prefers-reduced-motion:reduce){#player[data-wind] *{animation:none!important;transition:none!important}}

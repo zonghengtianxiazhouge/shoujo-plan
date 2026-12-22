@@ -14,7 +14,7 @@ if(process.env.TEST_PACK){
   await verifyHud(process.env.TEST_PACK);
 }
 
-const {t,e,origin,samples}=samplesAt([73,263.8,728.75,809,865,1094.3,1096.25,1097.625,1110,1173,1546,8422,14098]);
+const {t,e,origin,samples}=samplesAt([73,263.8,728.75,809,865,1040,1094.3,1096.25,1097.625,1110,1173,1546,8422,14098]);
 const {clips}=JSON.parse(await readFile("assets/life3d/motions.json"));
 // Keep hardware-backed captures at full quality. On a CPU renderer exercise
 // the game's low preset: a single HD screenshot can block longer than a scene.
@@ -27,19 +27,23 @@ async function renderingProfile(page){
     return name;
   });
   const software=/swiftshader|llvmpipe|software rasterizer|basic render driver/i.test(renderer);
-  console.log("3D renderer:",renderer,software?"(流畅)":"(高清)");
+  console.log("3D renderer:",renderer,software?"(流畅)":"(青庭町默认)");
   return async (p,url,clockPaused=false)=>{
     if(software)await p.setViewportSize(url.includes("studio.html")?{width:640,height:480}:{width:960,height:640});
     await p.goto(url);
     if(url.includes("life.html"))await startTown(p);
     if(clockPaused){
+      // The town polls GPU shader compilation on timers. Let it finish before
+      // freezing the clock for the restored, frame-stepped checkpoints.
       await p.locator("canvas[data-inventory]").waitFor();
-      await p.clock.fastForward(17); // render under the frozen clock before opening the camera menu
+      await p.clock.pauseAt(new Date(await p.evaluate(()=>Date.now())+1000));
+      await p.clock.fastForward(17);
     }
     if(software){
       if(url.includes("studio.html"))await p.locator("#clip option").first().waitFor({state:"attached"});
       await chooseQuality(p,"low");
     }
+    return software?"low":"town";
   };
 }
 await browserRun(async(page,base)=>{
@@ -48,7 +52,6 @@ await browserRun(async(page,base)=>{
   // The real player polls every 500 ms. Drive its clock and rendered frames
   // together so GPU speed cannot turn the continuous case into a >2 s seek.
   await page.clock.install();
-  await page.clock.pauseAt(new Date(Date.now()+1000));
   await open(page,base+"life.html?meter",true);
   const frames=async n=>{
     for(let i=0;i<n;i++)await page.clock.fastForward(100);
@@ -122,8 +125,8 @@ await browserRun(async(page,base,context)=>{
     await go(page,"observe");
     return wait(page,check);
   };
-  await open(page,base+"life.html?meter");
-  const first=await wait(page,{action:"prepare",clip:"write",rate:1});
+  const renderQuality=await open(page,base+"life.html?meter");
+  const first=await wait(page,{action:"prepare",clip:"write",rate:1,renderQuality});
   assert.equal(first.peers,0);assert.ok(first.props.includes("prop_pen"));
   await screenshot("01-prepare");
   const desktop=page.viewportSize();
@@ -137,6 +140,7 @@ await browserRun(async(page,base,context)=>{
   assert.ok(await el("#life-canvas").isVisible());
   await el("[data-mode=text]").click();
   assert.ok(await el("#text-view").isVisible());assert.ok(!await el("#life-canvas").isVisible());
+  assert.equal(await el("canvas:visible").count(),0);
   await el("[data-mode='3d']").click();await clickLens(page,"hands");
   const still=await wait(page,{frame:"hands"});
   assert.equal(freeze.time,still.time);assert.equal(freeze.at,still.at);
@@ -158,7 +162,10 @@ await browserRun(async(page,base,context)=>{
   assert.equal(privateShot.visible,false);assert.deepEqual(privateShot.props,[]);
   assert.ok(await withCameraControls(page,()=>el(".scene-lenses").isHidden()));
   await screenshot("03-privacy");
-  const lesson=await at(865,{action:"morning-class",family:"lesson"});
+  await at(865,{action:"morning-class",family:"lesson"});
+  // The town draws generic pupils as scenery. Test the live peers counter
+  // when a named classmate (Shiori) is actually present in this save.
+  const lesson=await at(1040,{action:"morning-class",family:"lesson"});
   assert.ok(lesson.peers>=1);await screenshot("07-lesson");
   await at(1110,{action:"listen-rain",rain:true});await screenshot("10-rain");
   await at(1173,{action:"afternoon-class",family:"drink_sit"});
@@ -176,7 +183,7 @@ await browserRun(async(page,base,context)=>{
   const shared=await at(9839,{action:"shared-reading"});
   assert.deepEqual(shared.partners,["shiori"]);await screenshot("14-shared");
   await chooseQuality(page,"low");
-  const low=await wait(page,{files:1});
+  const low=await wait(page,{files:1,renderQuality:"low"});
   const events=await page.evaluate(()=>window.events);
   await page.close();
 

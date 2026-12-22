@@ -8,7 +8,7 @@ export type TownRoad = Readonly<{ from: string; to: string; minutes: number; pat
 export const TOWN_BOUNDS: MapBox = { x: 0, y: 0, width: 1600, height: 900 };
 export const SCHOOL_BOUNDS: MapBox = { x: 730, y: 48, width: 840, height: 449 };
 export const TOWN_REGIONS: Readonly<Record<string, MapBox>> = {
-  residential: { x: 95, y: 55, width: 660, height: 373 },
+  residential: { x: 95, y: 55, width: 660, height: 423 },
   school: SCHOOL_BOUNDS,
   commerce: { x: 115, y: 344, width: 725, height: 460 },
   leisure: { x: 820, y: 469, width: 655, height: 408 },
@@ -20,11 +20,12 @@ const site = (x: number, y: number, labelX: number, labelY: number): MapSite =>
 // Points are the doorway, gate or public meeting place. Labels are separately
 // positioned so the lettering can move without rerouting the street beneath it.
 export const TOWN_SITES: Readonly<Record<string, MapSite>> = {
-  residential: site(154, 105, 154, 105), // An area name, never a walking vertex.
+  residential: site(154, 105, 154, 105), // The public square in the surveyed edition.
   room: site(204, 245, 195, 270),
   "chinatsu-home": site(366, 156, 357, 180),
   "rina-home": site(526, 191, 527, 216),
   "shiori-home": site(609, 284, 622, 308),
+  bakery: site(217, 418, 214, 443),
   street: site(408, 349, 403, 375),
   school: site(1010, 370, 1010, 397),
   classroom: site(1085, 214, 1086, 239),
@@ -93,11 +94,8 @@ const walking = new Map(edges.map(edge => [key(edge.from, edge.to), edge.minutes
 
 // Sampling happens once. Both the drawing and the moving character use the
 // very same curves, including in environments without SVG geometry APIs.
-for (const drawing of drawings) {
+function draw(drawing:Drawing) {
   const { from, to } = drawing;
-  const pair = key(from, to);
-  const minutes = walking.get(pair);
-  if (minutes === undefined) continue;
   let start = TOWN_SITES[from]!.point;
   let path = `M${start.x} ${start.y}`;
   const samples: DistanceSample[] = [{ point: start, distance: 0 }];
@@ -114,7 +112,14 @@ for (const drawing of drawings) {
     }
     start = end;
   }
-  byPair.set(pair, { road: { from, to, minutes, path }, samples });
+  return { road:{from,to,path},samples };
+}
+for(const drawing of drawings){
+  const pair=key(drawing.from,drawing.to);
+  const minutes=walking.get(pair);
+  if(minutes===undefined)continue;
+  const {road,samples}=draw(drawing);
+  byPair.set(pair,{road:{...road,minutes},samples});
 }
 
 export const TOWN_ROADS: readonly TownRoad[] = Array.from(byPair.values(), entry => entry.road);
@@ -124,9 +129,69 @@ export function townRoad(from: string, to: string): TownRoad | undefined {
   return byPair.get(key(from, to))?.road;
 }
 
+// These are strokes on the illustrated overview, not simulation edges. In
+// particular, the library and the classroom are on the same
+// floor. The route between them never touches the gate.
+type Stroke = ReturnType<typeof draw>;
+const additional = [
+  lane("bakery","street",[303,419,310,369]),
+  lane("residential","street",[220,129,285,197,302,251],[314,292,366,308]),
+  lane("street","commerce",[478,360,546,425,564,481],[585,529,626,565]),
+  lane("street","leisure",[508,343,631,382,686,450],[775,531,844,678]),
+  lane("school","leisure",[959,427,870,487,865,563],[860,621,878,660]),
+  lane("classroom","canteen",[1056,273,1019,274,988,274],[937,274,896,236]),
+  lane("classroom","library",[1130,267,1210,285]),
+  lane("classroom","field",[1098,261,1182,310,1245,318],[1310,326,1392,353]),
+  lane("school","rooftop",[973,330,959,269,968,206],[971,171,1019,158]),
+  lane("canteen","rooftop",[933,245,967,179]),
+  lane("library","rooftop",[1269,242,1215,181,1168,151],[1133,129,1089,149]),
+  lane("field","rooftop",[1398,336,1215,305,1188,264],[1144,202,1149,143]),
+  lane("library","canteen",[1291,294,1146,286,1072,288],[988,292,920,260]),
+  lane("field","canteen",[1274,342,1126,309,1026,293],[934,279,895,226]),
+  lane("field","library",[1368,332,1351,281]),
+];
+const ink=new Map<string,Stroke>(byPair);
+for(const d of additional)ink.set(key(d.from,d.to),draw(d));
+const square:Record<string,string>={
+  bakery:"street",residential:"street",room:"street","chinatsu-home":"street","rina-home":"street","shiori-home":"street",
+  convenience:"commerce",supermarket:"commerce",bookstore:"commerce",cafe:"commerce",
+  park:"leisure",river:"leisure",cinema:"leisure",
+};
+// Reuse the hand-drawn lanes around the district squares. Joining two
+// strokes never inserts an intermediate stop into the person's journey.
+function stroke(from:string,to:string,surveyed:boolean) {
+  const pair=key(from,to);
+  if(!surveyed)return byPair.get(pair);
+  const direct=ink.get(pair);
+  if(direct)return direct;
+  if(from===to||!TOWN_SITES[from]||!TOWN_SITES[to])return;
+  const marks=[from,square[from]??from,square[to]??to,to].filter((m,i,ms)=>!i||m!==ms[i-1]);
+  if(marks.length<3)return;
+  const samples:DistanceSample[]=[];
+  for(let i=1;i<marks.length;i++){
+    const a=marks[i-1]!,b=marks[i]!;
+    const part=ink.get(key(a,b));
+    if(!part)return;
+    const forward=part.road.from===a;
+    const base=samples.at(-1)?.distance??0,length=part.samples.at(-1)!.distance;
+    for(let j=samples.length?1:0;j<part.samples.length;j++){
+      const s=part.samples[forward?j:part.samples.length-1-j]!;
+      samples.push({point:s.point,distance:base+(forward?s.distance:length-s.distance)});
+    }
+  }
+  // One uninterrupted SVG path in travel order, including reversed lanes.
+  const path="M"+samples.map(({point:p})=>p.x.toFixed(2)+" "+p.y.toFixed(2)).join(" L");
+  const entry={road:{from,to,path},samples};
+  ink.set(pair,entry);
+  return entry;
+}
+export function townInk(from:string,to:string,surveyed=false){
+  return stroke(from,to,surveyed)?.road.path;
+}
+
 /** Travel in the requested direction by fraction of the street's arc length. */
-export function pointOnTownRoad(from: string, to: string, progress: number): MapPoint | undefined {
-  const entry = byPair.get(key(from, to));
+export function pointOnTownRoad(from: string, to: string, progress: number, surveyed=false): MapPoint | undefined {
+  const entry = stroke(from,to,surveyed);
   if (!entry) return undefined;
   const fraction = Number.isNaN(progress) ? 0 : Math.min(1, Math.max(0, progress));
   if (fraction === 0) return TOWN_SITES[from]!.point;

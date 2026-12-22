@@ -1,0 +1,30 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>汐风日记 · 澪的日常</title>
+<style>
+:root{color-scheme:dark;font:14px/1.4 "Microsoft YaHei UI",sans-serif;background:#151e2c;color:#fffcf1}*{box-sizing:border-box}
+body{margin:0;overflow:hidden}canvas{display:block;width:100vw;height:100dvh;touch-action:none;cursor:grab}
+canvas:active{cursor:grabbing}button,select{font:inherit;line-height:1.5;color:inherit;border:0;cursor:pointer;background:transparent;padding:.46rem .79rem;border-radius:.45rem}
+button:hover,select:hover,button[aria-pressed=true]{background:#ffffff24}button:focus-visible,select:focus-visible{outline:1px solid #ffd188}
+select{appearance:auto;padding-left:.44rem}option,optgroup{background:#203141}#scene{font-weight:600;font-size:15px;min-width:8.25em}
+footer{position:fixed;inset:auto 0 0;text-align:center;background:linear-gradient(transparent,#081020ab);padding:58px 12px 19px;pointer-events:none}
+nav{display:inline-flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:4px;padding:5px 9px;background:#0d1927d9;border:1px solid #fff3;border-radius:13px;backdrop-filter:blur(15px);box-shadow:0 6px 30px #0002;pointer-events:auto}
+i{height:21px;width:1px;background:#e5feff2e;margin:0 .36rem}
+b{font:22px Georgia,sans-serif;line-height:16px} #grade{background:#faddaa;color:#432814;font-weight:600}
+#grade[aria-pressed=true]{background:#87b3bf;color:#122b3b}
+#show{position:fixed;top:16px;right:16px;opacity:0;background:#0f253498}#show:hover,#show:focus-visible{opacity:1}
+output{position:fixed;top:44%;left:50%;transform:translate(-50%,-50%);padding:16px 30px;background:#102032de;border-radius:12px;color:#f6dfb7;letter-spacing:.09em}
+[hidden]{display:none}small{display:block;color:white;text-shadow:0 1px 3px #0008;margin:8px auto 0;letter-spacing:.04em}
+@media(max-width:760px){footer{padding:8px}nav{padding:5px 2px}button,select{padding:.4rem}i,small{display:none}}
+</style>
+<canvas aria-label="澪的日常：左右拖动转动镜头，滚轮缩放，双击复位"></canvas>
+<output role="status">正在打开房间…</output>
+<footer hidden><nav aria-label="检片">
+<button id="back" title="上一镜（←）" aria-label="上一镜"><b>‹</b></button>
+<select id="scene" aria-label="场景"></select>
+<button id="next" title="下一镜（→）" aria-label="下一镜"><b>›</b></button>
+<i></i><select id="hour" aria-label="时间"></select>
+<button id="rain" aria-pressed="false">雨天</button><i></i>
+<button id="play" title="空格">暂停</button><button id="grade" title="匹配当前机位切换画质" aria-pressed="false">看原版</button>
+<button id="hide" title="H">净屏</button></nav>
+<small>左右键换镜　·　拖动旋转　·　滚轮缩放　·　双击复位　·　H 隐藏控制栏</small></footer>
+<button hidden id="show">显示控制栏</button><script src="./画面/preview.js"></script></html>

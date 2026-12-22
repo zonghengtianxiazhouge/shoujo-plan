@@ -4,7 +4,8 @@ import { lifeView } from "../life/runtime.ts";
 import type { LifeConfig } from "../life/types.ts";
 import { activities, lightNames, sceneKeys } from "./catalog.ts";
 import type { Light, Observation, VisiblePerson } from "./types.ts";
-import { isTownLife, primaryRun, townMoment } from "./town.ts";
+import { lunchService } from "../content/town/lunch-wave.ts";
+import { isTownLife, passage, primaryRun, townMoment } from "./town.ts";
 import { shortActivity } from "./player-prose.ts";
 import { publicTransition } from "./prose-transition.ts";
 import { townParagraphs } from "./town-prose.ts";
@@ -42,7 +43,7 @@ export function observeWorld(engine: SimulationEngine, life: LifeConfig, target=
     return {time:now,paused:engine.paused||engine.ended,rate:engine.rate("online"),offlineRate:engine.rate("offline"),
       light,place,scene:sceneKeys[site]??"unpictured",weather:weather==="rain"?"rain":"dry",
       ...(weather?{weatherLabel:weather==="rain"?"雨":weather==="clear"?"晴":"阴"}:{}),
-      station:site,town:{id:target,location:site,action:null,concurrent:[],journey:null,expression:"Calm",present:[]},
+      station:site,town:{...(environment.circulation?{surveyed:true}:{}),id:target,location:site,action:null,concurrent:[],journey:null,expression:"Calm",present:[]},
       people:[{appearance:"student",name:place,activity,pose:"stand",speaking:false,travelProgress:0}],
       paragraphs:[place+"。"+activity+"。"]};
   }
@@ -57,6 +58,10 @@ export function observeWorld(engine: SimulationEngine, life: LifeConfig, target=
   const wet = weather === undefined ? !journey && !!rain && (rain.until === null || now < rain.until) : weather === "rain";
   const weatherLabel = wet ? "雨" : weather === "clear" ? "晴" : weather === "cloudy" ? "阴" : undefined;
   const activity = currentActivity(girl, life);
+  const waiting=journey&&passage(journey).waiting;
+  if(waiting)activity.primary=activity.label="在道口等电车";
+  if(town?.action?.queue&&town.action.due-now>lunchService*60_000)
+    activity.primary=activity.label="排队等午饭";
   const visible = (p: Person): VisiblePerson => {
     const a = p === girl ? activity : currentActivity(p, life);
     const to=p.active.find(r=>r.counterpart && life.actions[r.id]!.channels.includes("speech"))?.counterpart;
@@ -66,10 +71,16 @@ export function observeWorld(engine: SimulationEngine, life: LifeConfig, target=
       speaking: a.speaking, ...(partner ? { talkingTo:town && partner === lead ? "澪" : partner.label } : {}), travelProgress: a.progress };
   };
   const peers = girl.location === null ? [] : people.filter(p => p !== girl && p.location === girl.location).map(visible);
+  for(const other of town?.passers??[])peers.push({
+    appearance:"student",name:other.id==="lead"?"澪":other.name,activity:other.waiting?"在等电车":"也在这段路上",
+    pose:other.waiting?"stand":"walk",speaking:false,travelProgress:0,
+  });
   if (girl.location !== null) for (const p of ordinary.filter(p => p.place === girl.location)) {
     peers.push({ appearance: "clerk", name: town && p === girl ? "澪" : p.label, activity: "值班", pose: "stand", speaking: false, travelProgress: 0 });
   }
-  const place = girl.location ? life.places[girl.location]!.label : "小镇路上";
+  const onCampus=town?.surveyed&&journey&&[journey.nodes[journey.leg]!,journey.nodes[journey.leg+1]!]
+    .every(k=>life.places[k]?.parent==="school"||k==="school");
+  const place = girl.location ? life.places[girl.location]!.label : waiting?"铁路道口":onCampus?"校园里":"小镇路上";
   const scene = girl.location ? sceneKeys[girl.location] ?? "unpictured" : "street";
   const indoors = life.economy && girl.location ? ["home","school","shop"].includes(life.places[girl.location]!.category ?? "") :
     ["classroom", "room", "shop"].includes(scene);
@@ -82,9 +93,10 @@ export function observeWorld(engine: SimulationEngine, life: LifeConfig, target=
     scene === "shop" ? "柜台和书架之间，留着一条窄窄的过道。" : scene === "street" ? `小路浸在${lightNames[light]}里。` : `这里是${place}。`;
   const paragraphs=town
     ? site||girl!==lead ? [
+        waiting?girl.label+"正在道口等电车通过。":
         journey?girl.label+"正从"+journey.labels[journey.leg]+"走向"+journey.labels[journey.leg+1]+"。":
           activity.primary==="浴室门关着"?"浴室门关着。":girl.label+"在"+place+"。"+activity.primary+"。",
-        ...peers.filter(p=>p.appearance==="student").map(p=>p.name+"也在这里，"+p.activity+"。")
+        ...peers.filter(p=>p.appearance==="student").map(p=>p.name+(journey?"":"也在这里，")+p.activity+"。")
       ]:townParagraphs(town,"澪",place,girl.location===null ? [] : life.places[girl.location]?.facilities??[],now,weatherLabel,publicTransition(engine,life,town,"澪"))
     : [setting + peers.map(p=>p.talkingTo===girl.label ? `${p.name}正在和她说话。` : `${p.name}也在这里。`).join(""),
       activity.line + (activity.also.length ? `她也在${activity.also.join("、")}。` : "")];

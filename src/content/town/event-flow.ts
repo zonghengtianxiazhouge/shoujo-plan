@@ -112,7 +112,7 @@ function productUsed(s:StoryState,at:number,action:string,alreadyVisible:boolean
 export const observeLifeEvents:NonNullable<StoryOptions["activity"]>=(ctx,_life,change,publish)=>{
   if(change.id!=="lead"||!linkedStories(ctx.getAttribute))return;
   for(const f of change.facts){
-    if(!["interrupt","complete"].includes(f.phase)||!narratable(f.action))continue;
+    if(f.reason==="intermission"||!["interrupt","complete"].includes(f.phase)||!narratable(f.action))continue;
     const s=ctx.getAttribute(STORY) as StoryState;
     if(f.origin&&s.active[f.origin]?.slot?.action===f.action)continue;
     const recent=latest(s,a=>a.chain===null&&a.actors.includes("lead")&&

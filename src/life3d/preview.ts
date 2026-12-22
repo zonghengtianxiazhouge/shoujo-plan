@@ -3,7 +3,7 @@ export const main:Record<string,string>={
   room:"desk","chinatsu-home":"living-room","rina-home":"vanity","shiori-home":"reading-chair",
   classroom:"desk",canteen:"table",library:"desk",field:"track",rooftop:"bench",
   park:"bench",river:"walkway",street:"walkway",bookstore:"shelves",convenience:"counter",
-  supermarket:"shelves",cafe:"table",cinema:"screen",
+  bakery:"counter",supermarket:"shelves",cafe:"table",cinema:"screen",
   school:"walkway",commerce:"walkway",leisure:"walkway",residential:"walkway",
 };
 const pose:Record<string,string>={

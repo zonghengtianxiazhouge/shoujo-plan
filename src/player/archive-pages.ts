@@ -1,3 +1,4 @@
+import { dateIndex } from "./wind-index.ts";
 import { print, readingPrint } from "./album.ts";
 import { icon } from "./icons.ts";
 import { postcard, stampDate } from "./folio-elements.ts";
@@ -15,7 +16,7 @@ function button(id:string,label:string) {
   const b=element("button","ui-button",label);b.type="button";b.id=id;return b;
 }
 
-export function createDateArchive(world:PlayerRuntime) {
+export function createDateArchive(world:PlayerRuntime,wind=false) {
   const node=element("section","archive-reader");
   const branch=element("select"),date=element("input"),kind=element("select");branch.id="archive-branch";date.id="archive-date";date.type="date";
   kind.id="archive-kind";let full:boolean|undefined;
@@ -37,7 +38,12 @@ export function createDateArchive(world:PlayerRuntime) {
   heading.className="folio-date";date.setAttribute("aria-label","日期");
   picker.append(heading,date);reader.append(picker);
   explain.append(element("summary","","时间线说明"),info);
-  index.append(reader,picture,actions,notice,explain);
+  const days=wind?dateIndex("选择档案日期",day=>chooseDay(day),"history"):undefined;
+  if(days){
+    const files=element("details","archive-files");
+    files.append(element("summary","","档案管理"),actions,explain);
+    index.append(element("h2","wind-heading","生活档案"),days.list,reader,files,notice);
+  }else index.append(reader,picture,actions,notice,explain);
   paper.append(entries,empty);page.append(fields,paper);
   node.append(index,page);
   let selectedId="",selectedDate="",choicesKey="",entriesKey="",pageKey="",message="";
@@ -63,7 +69,15 @@ export function createDateArchive(world:PlayerRuntime) {
     date.min=isoDate(selected.from);date.max=isoDate(selected.through);
     if (selectedDate && (selectedDate<date.min || selectedDate>date.max)) selectedDate="";
     const chosen=selectedDate||date.max;
-    stampDate(heading,chosen,true);
+    if(days){
+      const from=Date.parse(date.min),to=Date.parse(date.max);
+      const start=Math.min(to,Math.max(5*DAY_MS+from,Date.parse(chosen)+2*DAY_MS));
+      const dates=Array.from({length:6},(_,i)=>start-i*DAY_MS).filter(at=>at>=from).map(isoDate);
+      days.show(dates,chosen,undefined,selected.live?date.max:undefined);
+      reader.hidden=to-from<6*DAY_MS;
+      dateButtons.hidden=from===to;
+      setText(heading,"跳至日期　"+chosen);
+    }else stampDate(heading,chosen,true);
     if (document.activeElement!==date || !date.value) date.value=chosen;
     earlier.disabled=chosen===date.min;later.disabled=chosen===date.max;latest.disabled=!selectedDate;
     const origin=selected.origin;
@@ -81,7 +95,7 @@ export function createDateArchive(world:PlayerRuntime) {
       // Printed matter belongs to the active life only. Imported timelines
       // cannot borrow a picture from a different world on the same date.
       const items=selected.live?world.scrapbook().filter(leaf=>leaf.day===chosen).flatMap(leaf=>leaf.items):[];
-      const recent=items.slice().reverse();
+      const recent=wind?[]:items.slice().reverse();
       const photo=recent.find(i=>i.art)??recent.find(i=>i.site);
       picture.hidden=!photo;
       if(photo)picture.replaceChildren(photo.art?print(photo.art):readingPrint(photo)??map(photo.site),

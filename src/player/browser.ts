@@ -24,7 +24,7 @@ function recentDialoguePreference() {
   } };
 }
 
-export async function startPlayer(mountObserver?:MountObserver,mountExperience?:MountExperience) {
+export async function startPlayer(mountObserver?:MountObserver,mountExperience?:MountExperience, visit?:()=>Promise<void>) {
 const el=<T extends HTMLElement=HTMLElement>(id:string)=>document.getElementById(id) as T;
 for(const elem of document.querySelectorAll<HTMLElement>("[data-icon]")) elem.innerHTML=icon(elem.dataset.icon as Icon);
 let store:Parameters<typeof playerRuntime>[2], archiveStore:WebCache|undefined, timelineStore:Parameters<typeof playerRuntime>[7];
@@ -46,7 +46,7 @@ if(formal) {
     try { timelineStore=new WebCache(localStorage,TOWN_TIMELINES_KEY+previewSuffix); } catch { /* Keep a session-only shelf. */ }
   }
   if(isFirstTownVisit(current,archiveStore,timelineStore)) {
-    await showTownOpening(root);
+    await showTownOpening(root,visit);
     // The welcome can sit open while another tab starts play. Do not use the old empty read.
     try { await current?.refresh(); } catch { current=undefined; }
     try { await timelines?.refresh(); } catch { timelineStore=undefined; }

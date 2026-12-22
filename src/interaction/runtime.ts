@@ -1,5 +1,5 @@
 import { SimulationEngine } from "../core/engine.ts";
-import type { WorldStart } from "../core/engine.ts";
+import type { LifeStart } from "../life/runtime.ts";
 import { identifier } from "../core/json.ts";
 import type { Json } from "../core/json.ts";
 import type { SimulationRegistry } from "../core/registry.ts";
@@ -134,7 +134,7 @@ export function createInteractionRegistry(life: LifeConfig, stories: StoryOption
   } });
   return reg;
 }
-export function startInteractionWorld(reg: SimulationRegistry, start: WorldStart, timeline = `line-${start.seed}-${start.startMs}`) {
+export function startInteractionWorld(reg: SimulationRegistry, start: LifeStart, timeline = `line-${start.seed}-${start.startMs}`) {
   const engine = startStoryWorld(reg, start);
   engine.runBehavior(INIT, timeline);
   engine.advanceVirtual(0);

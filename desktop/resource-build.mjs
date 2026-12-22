@@ -1,4 +1,6 @@
 import { createHash } from "node:crypto";
+import { illustratedLayers } from "../src/player/atlas-files.ts";
+import { artFiles } from "../src/life3d/atelier-list.ts";
 import { createReadStream } from "node:fs";
 import { copyFile, lstat, mkdir, open, readdir, readFile } from "node:fs/promises";
 import { dirname, extname, join } from "node:path";
@@ -14,13 +16,14 @@ export const families={
 export async function inventory(root) {
   const planned = new Map(), life=join(root,"assets/life3d");
   const add=(key,kind,source)=>{if(planned.has(key))throw Error("duplicate asset: "+key);planned.set(key,{kind,source});};
-  for(const name of ["motions.json","places.json"])add("life3d/"+name,"config",join(life,name));
+  for(const name of ["motions.json","places.json","plan.json"])add("life3d/"+name,"config",join(life,name));
+  for(const file of illustratedLayers)add("life3d/"+file,"textures",join(life,file));
   const {places}=JSON.parse(await readFile(join(life,"places.json"),"utf8"));
-  for(const file of new Set(Object.values(places).map(p=>p.file))){
+  for(const file of new Set([...Object.values(places).map(p=>p.file),...artFiles.values()])){
     if(!/^places\/[a-z0-9-]+\.glb$/.test(file))throw Error("invalid place file: "+file);
     add("life3d/"+file,"models",join(life,file));
   }
-  for(const file of ["mio.glb",...["chinatsu","rina","new_friend"].map(id=>"characters/"+id+"/rigged.glb")])
+  for(const file of ["mio.glb","town.glb","training.glb","deck-table.glb",...["chinatsu","rina","new_friend"].map(id=>"characters/"+id+"/rigged.glb")])
     add("life3d/"+file,"models",join(life,file));
   async function visit(base,prefix,kind,extensions){
     for(const entry of (await readdir(base,{withFileTypes:true})).sort((a,b)=>a.name<b.name?-1:a.name>b.name?1:0)){

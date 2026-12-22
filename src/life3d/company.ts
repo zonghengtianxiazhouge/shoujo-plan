@@ -1,9 +1,18 @@
+import { ordinary } from "../content/town/map.ts";
+import type { Mio } from "./mio.ts";
+import { seatHeight, type Movement } from "./walk/activity.ts";
+import { trackUniform } from "./wardrobe.ts";
+import { CastPace } from "./walk/cast-pace.ts";
+import { flightAt } from "./walk/stairs.ts";
+import type { AlongStreet } from "./walk/follow.ts";
+import { inLine } from "./walk/school-route.ts";
+import { SchoolHands } from "./walk/school-hands.ts";
 import { CylinderGeometry, Group, Mesh, MeshToonMaterial, SphereGeometry, Vector3, type Object3D } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { loadCast, release } from "./assets.ts";
 import { CastActor, companionAsset, type CastId } from "./cast-actor.ts";
 import type { TownMoment } from "../observation/town.ts";
-import { bindings, type Anchor, type Clips, type Location, type Vec3 } from "./catalog.ts";
+import { bindings, breakSpot, type Anchor, type Clips, type Location, type Vec3 } from "./catalog.ts";
 
 // Soft monochrome, anonymous figures. They mark real participants without
 // inventing faces for the supporting cast. The UI names them as stand-ins.
@@ -82,7 +91,47 @@ export class Company {
   private subject:Group|undefined;
   private beside:{root:Group; moving:boolean}|undefined;
   get sideBySide(){return !!this.beside;}
-  follow(proxy:Object3D,clip:string,posture?:string){
+  private kit:Object3D|undefined;
+  private uniforms=new Map<CastId,ReturnType<typeof trackUniform>>();
+  setKit(kit:Object3D){
+    this.kit=kit;
+    for(const [id,actor] of this.loaded)this.uniforms.set(id,trackUniform(actor.root,kit,this.paint,id));
+  }
+  private byId=new Map<string,Group>();
+  follow(proxy:Object3D,clip:string,posture?:string,street?:ReturnType<AlongStreet["step"]>,district?:Parameters<AlongStreet["step"]>[0],active?:ReadonlyMap<string,Movement>){
+    for(const wear of this.uniforms.values())wear(false);
+    for(const cast of this.visibleCast){
+      if(cast.movement)cast.clip=cast.still;
+      cast.movement=undefined;
+    }
+    if(active&&district)for(const [id,m] of active){
+      const root=this.byId.get(id);
+      if(!root)continue;
+      const [x,y,z]=m.mount??m.point;
+      root.position.set(x,seatHeight(m,district.surface(x,z,y)),z);root.rotation.y=m.yaw;
+      const cast=this.visibleCast.find(v=>v.actor.root.parent===root);
+      if(cast){
+        cast.movement=m;
+        const base=/^(?:bench|talk_sit|listen_sit)(?:__|$)/.test(m.clip)?"sit":m.clip.endsWith("_walk")?"walk":m.clip.endsWith("_down")?"sit_down":m.clip;
+        cast.clip=cast.actor.clips.has(base)?base:"idle";
+        if(cast.actor.id!=="mio")cast.actor.wear(m.training);
+        this.uniforms.get(cast.actor.id)?.(m.training);
+        if(m.phase!==undefined)cast.pace.cycle=m.clip==="rise"?Math.min(.999999,m.phase):m.phase;
+        if(base==="walk")cast.pace.travel(m.distance,undefined,district.surface,false);
+        if(m.clip==="jog")cast.pace.cycle=m.distance/1.36%1;
+      }
+    }
+    if(street&&district)for(const p of street.nearby){
+      const root=this.byId.get(p.id);
+      if(!root)continue;
+      const [x,y,z]=p.point;
+      root.position.set(x,district.surface(x,z,y),z);root.rotation.y=p.yaw;
+      const cast=this.visibleCast.find(v=>v.actor.root.parent===root);
+      if(cast){
+        cast.clip=p.waiting?"idle":"walk";
+        if(!p.waiting)cast.pace.travel(p.distance,flightAt(district.plan,x,y,z),district.surface,street.cut);
+      }
+    }
     // Stay in the same aisle or follow the path tangent. Start from the
     // actual rendered pose on every frame so pausing never adds drift.
     if(this.beside){
@@ -95,15 +144,19 @@ export class Company {
     this.subject.position.copy(proxy.position);this.subject.rotation.copy(proxy.rotation);
     this.subject.visible=posture!=="lie"&&clip!=="sleep";
     const focus=this.visibleCast.find(x=>x.actor.root.parent===this.subject);
-    if(!focus)return;
+    if(!focus||focus.movement)return;
     const action=posture==="sit"?"sit":clip;
     focus.clip=focus.actor.clips.has(action)?action:"idle";
-    focus.actor.wear(clip==="jog");
+    if(!active?.size&&focus.actor.id!=="mio")focus.actor.wear(clip==="jog");
+    if(street&&district&&clip==="walk")focus.pace.travel(street.metres,street.stairs,district.surface,street.cut);
   }
+  private queue:{root:Group;started:number;due:number}[]=[];
   private actors:{head:Group;turn:number;partner:boolean}[]=[];
   private models=new Map<CastId,Promise<CastActor>>();
   private loaded=new Map<CastId,CastActor>();
-  private visibleCast:{actor:CastActor;clip:string;turn:number}[]=[];
+  private visibleCast:{actor:CastActor;clip:string;still:string;turn:number;activity:string;pace:CastPace;
+    hotMeal:boolean;movement:Movement|undefined}[]=[];
+  private hands=new Map<CastId,SchoolHands>();
   private disposed=false;
   gaze=0;
   private readonly paint:(root:Object3D)=>void;
@@ -118,7 +171,10 @@ export class Company {
       pending=loadCast(id).then(data=>{
         const actor=new CastActor(id,data);this.paint(actor.root);
         if(this.disposed){actor.free();release(actor.root);}
-        else this.loaded.set(id,actor);
+        else {
+          this.loaded.set(id,actor);
+          if(this.kit)this.uniforms.set(id,trackUniform(actor.root,this.kit,this.paint,id));
+        }
         return actor;
       });
       this.models.set(id,pending);
@@ -127,15 +183,17 @@ export class Company {
     return pending;
   }
   private clear(){
+    for(const {pace} of this.visibleCast)pace.restore();
+    for(const hands of this.hands.values())hands.reset();
     for(const {actor} of this.visibleCast){actor.root.removeFromParent();actor.dynamics.clear();}
-    this.visibleCast=[];this.subject=undefined;this.beside=undefined;
-    release(this.group);this.group.clear();this.actors=[];
+    this.byId.clear();this.visibleCast=[];this.subject=undefined;this.beside=undefined;
+    release(this.group);this.group.clear();this.actors=[];this.queue=[];
   }
   reset(){this.key="";this.clear();this.gaze=0;}
   dispose(){
-    this.disposed=true;this.reset();
+    this.disposed=true;this.reset();this.hands.clear();
     for(const actor of this.loaded.values()){actor.free();release(actor.root);}
-    this.loaded.clear();this.models.clear();
+    this.uniforms.clear();this.kit=undefined;this.loaded.clear();this.models.clear();
   }
   update(town:TownMoment, place:Location, anchor:Anchor, clips:Clips,showingSheetTo?:string){
     const partners=town.action?.partners??[];
@@ -143,35 +201,51 @@ export class Company {
     const motion=town.action?bindings[town.action.id]?.sequence[0]:undefined;
     const moving=!!anchor.path&&(motion==="walk"||motion==="jog");
     const browsing=anchor===place.anchors.shelves&&motion==="browse";
-    const key=JSON.stringify([town.id,town.location,anchor.position,partners,town.present,comparing,showingSheetTo,motion]);
+    const nearby=place.file==="town.glb"?town.passers??[]:[];
+    const key=JSON.stringify([place.file,town.id,town.location,anchor.position,partners,town.present,comparing,showingSheetTo,motion,nearby.map(p=>p.id)]);
     if(key===this.key)return;
     this.key=key;
     this.clear();this.gaze=0;
     let seat=0,standing=0;
     const seats=partners.length&&anchor.peer?
       place.peerSeats?.filter(s=>s.position.join()!==anchor.peer!.join()):place.peerSeats;
-    const people=companionAsset(town.id)?[{id:town.id,action:town.action?.id??null},...town.present]:town.present;
+    const people=[
+      ...companionAsset(town.id)?[{id:town.id,action:town.action?.id??null,seat:town.action?.seat,queue:undefined}]:[],
+      ...town.present,...nearby.map(p=>({id:p.id,action:"walk",seat:undefined,queue:undefined}))
+    ];
     for(const p of people) {
+      // The district roster puts each worker at her own post, including
+      // when seen from outside. Do not draw a second observer-relative doll.
+      if(place.file==="town.glb"&&Object.hasOwn(ordinary,p.id))continue;
       const selected=p.id===town.id;
-      const student=p.action!==null || p.id==="classmates";
+      const student=p.action!==null || p.id==="classmates" || !!castFor(p.id);
       const partner=partners.includes(p.id);
-      const seatAction=p.action && clips[bindings[p.action]?.sequence[0]??""]?.posture==="sit";
-      const peer=p.id===partners[0] && anchor.peer;
+      const activity=p.action?bindings[p.action]?.sequence[0]??"":"";
+      const seatAction=clips[activity]?.posture==="sit"||
+        p.action==="idle"&&(town.location==="classroom"||town.location==="library")||
+        !p.action&&town.surveyed&&town.location==="classroom"&&!!castFor(p.id);
+      const workSeat=town.location==="classroom"||p.action==="idle"||!!p.action&&bindings[p.action]?.anchor==="desk";
+      const fixed=!selected&&seatAction&&(workSeat||p.seat)&&place.seating?.[p.seat??p.id];
+      const peer=!fixed && p.id===partners[0] && anchor.peer;
       const seatedPeer=peer && anchor.peerYaw!==undefined && anchor!==place.anchors.counter;
-      const deskSeat=!selected && student && (seatAction || p.id==="classmates") && !peer && seats?.[seat++];
+      const deskSeat=fixed||!selected && student && (seatAction || p.id==="classmates") && !peer && seats?.[seat++];
       const seated=selected?!!seatAction:!!seatedPeer||!!deskSeat;
-      const inStep=(moving||browsing)&&p.id===partners[0]&&p.action===town.action?.id?motion:undefined;
-      const pos=selected||inStep?anchor.position:peer || (deskSeat && deskSeat.position) || (!student && place.attendant) || place.peers?.[standing++];
+      const inStep=!("session" in p&&p.session)&&(moving||browsing)&&p.id===partners[0]&&p.action===town.action?.id?motion:undefined;
+      const walking=nearby.some(q=>q.id===p.id);
+      const spot=!selected&&breakSpot(place,p.id,p.action);
+      const pos=selected||inStep||walking?anchor.position:(spot&&spot.position)||peer || (deskSeat && deskSeat.position) || (!student && place.attendant) || place.peers?.[standing++];
       if(!pos)continue; // No physically safe spot in this framing. Still in the roster.
       const toMio=Math.atan2(anchor.position[0]-pos[0],anchor.position[2]-pos[2]);
       const root=new Group();
       if(selected)this.subject=root;
+      this.byId.set(p.id,root);
+      if(p.queue&&place.file==="town.glb")this.queue.push({root,...p.queue});
       if(inStep)this.beside={root,moving};
       const placeholder=silhouette(p.id,seated,student);
       root.add(placeholder.root);
       const head=placeholder.head;
       root.position.fromArray(pos);
-      root.rotation.y=seatedPeer ? anchor.peerYaw! : deskSeat ? deskSeat.yaw :
+      root.rotation.y=spot?spot.yaw:seatedPeer ? anchor.peerYaw! : deskSeat ? deskSeat.yaw :
         !student && !partner ? place.attendantYaw??toMio : toMio;
       // A shared page is visible from their existing seats. A glance must not
       // move a classmate, create a meeting or turn other students toward Mio.
@@ -190,8 +264,9 @@ export class Company {
           if(this.disposed || root.parent!==this.group)return;
           this.actors=this.actors.filter(a=>a.head!==head);
           placeholder.root.removeFromParent();release(placeholder.root);
-          root.add(actor.root);actor.dynamics.clear();actor.wear(clip==="jog");
-          this.visibleCast.push({actor,clip,turn:sharing?turn:0});
+          root.add(actor.root);actor.dynamics.clear();actor.wear(id!=="mio"&&clip==="jog");
+          this.visibleCast.push({actor,clip,still:clip,turn:sharing?turn:0,activity,pace:new CastPace(root,id),
+            hotMeal:p.action==="eat-lunch"&&!!p.seat,movement:undefined});
         };
         const loaded=this.loaded.get(id);
         if(loaded)attach(loaded);
@@ -199,8 +274,32 @@ export class Company {
       }
     }
   }
-  tick(seconds:number,delta:number,physics:boolean){
-    this.visibleCast.forEach(({actor,clip,turn})=>actor.pose(actor.clips.has(clip)?clip:"idle",seconds+(actor.root.parent===this.beside?.root ? .27 : 0),delta,physics,.008,false,turn));
+  tick(seconds:number,delta:number,physics:boolean,frame?:{mio:Mio,clips:Clips,id:string,time:number,step:boolean,now:number}){
+    if(frame)for(const order of this.queue){
+      const {root}=order;
+      const p=inLine(frame.now,order);
+      root.position.set(p.x,.062,p.z);root.rotation.y=Math.PI;
+      const cast=this.visibleCast.find(v=>v.actor.root.parent===root);
+      if(cast)cast.clip=p.walk?"walk":"idle";
+    }
+    this.visibleCast.forEach(({actor,clip,turn,activity,pace,hotMeal,movement},i)=>{
+      const parent=actor.root.parent!,main=parent===this.subject;
+      pace.restore();
+      const phase=pace.cycle;
+      const pose=phase!==undefined?phase*actor.clips.get(clip)!.duration:
+        main&&frame?.step?frame.time:seconds+(parent===this.beside?.root ? .27 : 0);
+      let hands=this.hands.get(actor.id);
+      hands?.restore();
+      actor.pose(actor.clips.has(clip)?clip:"idle",pose,delta,physics,.008,false,turn,movement?.gather);
+      const action=main?frame?.id:movement?.clip??activity;
+      if(frame&&action&&(main||movement||clip==="sit"||clip==="idle"&&action==="breathe")){
+        if(!hands){hands=new SchoolHands(actor,frame.mio);this.hands.set(actor.id,hands);}
+        const carry=movement&&frame.clips[action];
+        const at=main?frame.time:carry&&phase!==undefined?phase*carry.seconds:seconds+(i+1)*1.571;
+        hands.apply(parent,frame.clips,action,at,hotMeal,movement?.gather);
+      }
+      pace.place(delta,movement?.feet,movement?.clip);
+    });
     this.actors.forEach(({head,turn,partner},i)=>{
       head.rotation.y=turn+.065*Math.sin(.67*seconds+i*7.5);
       head.rotation.x=(partner?.09:.04)*Math.sin((partner?3.15:.85)*seconds+i);

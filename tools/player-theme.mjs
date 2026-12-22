@@ -1,6 +1,6 @@
 // Shared by the single-file Web and packaged Electron game; no extra renderer.
 import { readFile } from "node:fs/promises";
-export async function playerCSS(with3D=false) {
+export async function playerCSS(with3D=false,embedFont=!with3D) {
   const sheets=["tokens","style","text-shell","town-map","settings","opening","discovery","powers","scene-hud","diary","scrapbook"].map(n=>new URL("../src/player/"+n+".css",import.meta.url));
   sheets.push(new URL("../src/presentation/album.css",import.meta.url));
   sheets.push(...["preview","scene-experience"].map(n=>new URL("../src/presentation/"+n+".css",import.meta.url)));
@@ -9,15 +9,22 @@ export async function playerCSS(with3D=false) {
   // A still of the actual first scene. The title stays offline; opening it
   // neither instantiates a renderer nor advances the clock.
   let css=(await Promise.all(sheets.map(p=>readFile(p,"utf8")))).join("\n");
+  if(with3D){
+    // Keep the text-only edition unchanged. The live scene shares the same
+    // controls but gives its window chrome priority over the older paper theme.
+    const windows=await Promise.all(["wind-hud","wind-pages","wind-options","wind-leaves","wind-popovers"].map(n=>
+      readFile(new URL("../src/player/"+n+".css",import.meta.url),"utf8")));
+    css="@layer paper {\n"+css+"\n}\n"+windows.join("\n");
+  }
   for(const [name,type] of Object.entries({"opening-room.jpg":"jpeg","title-ink.svg":"svg+xml",
     "reading-town.svg":"svg+xml","sky-dial.svg":"svg+xml",
     "bookmark-sketch.svg":"svg+xml","spiral.svg":"svg+xml","paperclip.svg":"svg+xml"})){
     const asset=await readFile(new URL("../src/player/"+name,import.meta.url));
-    css=css.replace("url("+name+")","url(data:image/"+type+";base64,"+asset.toString("base64")+")");
+    css=css.replaceAll("url("+name+")","url(data:image/"+type+";base64,"+asset.toString("base64")+")");
   }
   // The portable Web edition is one file. The desktop host serves the same
   // unmodified font on first use; no network or system installation.
-  if(!with3D){
+  if(embedFont){
     const font=await readFile(new URL("../src/player/JasonHandwriting1.woff2",import.meta.url));
     const notice=await readFile(new URL("../src/player/JasonHandwriting1-OFL.txt",import.meta.url),"utf8");
     css="/*! "+notice+" */\n"+css.replace("url(JasonHandwriting1.woff2)","url(data:font/woff2;base64,"+font.toString("base64")+")");

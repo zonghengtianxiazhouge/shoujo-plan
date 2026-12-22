@@ -27,15 +27,18 @@ try {
   await page.goto(base+"town?mode=campus",{waitUntil:"domcontentloaded"});
   await checkpoint(page,writeRuntimeCache({snapshot:officialTown().start().snapshot(),checkpointWallMs:await page.evaluate(()=>Date.now())}));
   await page.goto(base+"life.html?meter",{waitUntil:"domcontentloaded"});
-  const q=s=>page.locator(s);await q("#clock-pause").waitFor();if(await q("#clock-pause").getAttribute("aria-pressed")!=="true")await q("#clock-pause").click();
+  const q=s=>page.locator(s);await q("#clock-pause").waitFor();
   await page.waitForFunction(()=>window.sceneFrame?.triangles>0&&window.sceneFrame?.visible,undefined,{timeout:90000});
   // On HiDPI the low quality control limits software raster cost, not the real scene or camera.
   if(deviceScaleFactor>1)await chooseQuality(page,"low");
-  // Keep the same frame throughout; never infer camera visibility from the canvas CSS box alone.
+  // Pausing or hovering deliberately reveals the transport; measure the playing scene.
+  await page.mouse.move(width/2,height/2);
+  await page.evaluate(()=>document.activeElement.blur());
+  await page.waitForFunction(()=>getComputedStyle(document.querySelector(".wind-tools")).opacity==="0");
   const measure=()=>page.evaluate(()=>{
    const toRect=e=>{const r=e.getBoundingClientRect();return [r.x,r.y,r.width,r.height]};
-   const c=document.querySelector("#life-canvas"),controls=[...document.querySelectorAll("#scene-facts,#hud-place,#hud-action,#folio-toggle,#watch-target,#scene-render-mode .life-modes,#scene-transport,#scene-bottom-right > button,.scene-tools,.town-notices > :not([hidden]),#page-observe > .observe-inspection:not([hidden])")];
-   const rectangles=controls.filter(n=>n.checkVisibility({checkOpacity:true,checkVisibilityCSS:true})).map(n=>({key:n.id||n.className,rect:toRect(n)})).filter(i=>i.rect[2]&&i.rect[3]);
+   const c=document.querySelector("#life-canvas"),controls=[...document.querySelectorAll("#wind-time,#wind-nav button:not([hidden]),#hud-place,#watch-target,#scene-render-mode .life-modes,#scene-transport,#scene-bottom-right > button,.scene-tools,.town-notices > :not([hidden]),#page-observe > .observe-inspection:not([hidden])")];
+   const rectangles=controls.filter(n=>n.checkVisibility({checkOpacity:true,checkVisibilityCSS:true})).map(n=>({key:n.id||n.dataset.leaf||n.className,rect:toRect(n)})).filter(i=>i.rect[2]&&i.rect[3]);
    // Geometric union of visible HUD bounding rects, conservative: transparent rounded corners count as covered.
    const clip=r=>[Math.max(0,r[0]),Math.max(0,r[1]),Math.min(innerWidth,r[0]+r[2]),Math.min(innerHeight,r[1]+r[3])];
    const boxes=rectangles.map(i=>clip(i.rect));const xs=[...new Set(boxes.flatMap(b=>[b[0],b[2]]))].sort((a,b)=>a-b);let area=0;
@@ -44,27 +47,27 @@ try {
   });
   const idle=await measure();console.log("idle",width,idle.uncovered);assert.deepEqual(idle.canvas,[0,0,width,height]);assert(idle.uncovered>=.90);
   assert.equal(await q("#scene-composer").isVisible(),false);
+  await q("#clock-pause").click();assert.equal(await q("#clock-pause").getAttribute("aria-pressed"),"true");
   const compactLabels=await page.evaluate(()=>{
-   const nodes=[...document.querySelectorAll("#folio-toggle,#scene-talk-toggle")];
-   const nav=document.querySelector("#folio-toggle").getBoundingClientRect();
-   return {room:nav.left-document.querySelector("#scene-facts").getBoundingClientRect().right,
+   const nodes=[...document.querySelectorAll("#wind-nav button:not([hidden]),#scene-talk-toggle")];
+   const nav=document.querySelector("#wind-nav").getBoundingClientRect();
+   return {room:nav.left-document.querySelector("#wind-time").getBoundingClientRect().right,
     facts:["#time","#hud-place","#hud-action"].map(id=>document.querySelector(id).innerText.trim()),
-    controls:nodes.map(n=>{const r=n.getBoundingClientRect();return {isTalk:n.id==="scene-talk-toggle",name:n.getAttribute("aria-label")??n.textContent.trim(),title:n.title,clip:n.querySelector("span")?getComputedStyle(n.querySelector("span")).clipPath:"none",w:r.width,h:r.height};})};
+    controls:nodes.map(n=>{const r=n.getBoundingClientRect();return {isTalk:n.id==="scene-talk-toggle",name:n.getAttribute("aria-label")??n.textContent.trim(),label:n.querySelector("span")?.textContent.trim(),w:r.width,h:r.height};})};
   });
   assert.ok(compactLabels.room>=0,"scene facts do not collide with the icon menu");
   assert.ok(compactLabels.facts.every(Boolean),"scene still says where she is and what she is doing");
-  assert.equal(compactLabels.controls.length,2);
-  assert.ok(compactLabels.controls.every(n=>n.name&&n.title&&n.w>=44&&n.h>=44),"scene controls keep names and touch targets");
-  assert.equal(compactLabels.controls.find(c=>c.isTalk).clip,"inset(50%)");
-  assert.match(await q("#folio-toggle").innerText(),/菜单/);
-  if(width>960)assert.ok((await q("#scene-hud-toggle span").boundingBox()).width>=52,"H label actually fits");
+  assert.equal(compactLabels.controls.length,8);
+  assert.ok(compactLabels.controls.every(n=>n.name&&n.label&&n.w>=44&&n.h>=44),"scene controls keep names and touch targets");
+  assert.equal(await q("#hud-action").evaluate(n=>getComputedStyle(n).clipPath),"inset(50%)","action accessible without duplicating the scene");
+  assert.equal(await q("#folio-toggle,#folio-menu").count(),0);
   await page.getByRole("button",{name:"和澪说话",exact:true}).focus();
   assert.equal(await q("#scene-talk-toggle").evaluate(n=>n===document.activeElement),true);
   await page.evaluate(()=>document.activeElement.blur());
   await page.mouse.move(width/2,height/2);
   const underside=await page.evaluate(()=>{
-   const fade=getComputedStyle(document.querySelector(".life-scene"),"::after");
-   return {fade:fade.display==="block"&&fade.backgroundImage.includes("linear-gradient"),hits:fade.pointerEvents,
+   const fade=getComputedStyle(document.querySelector(".wind-air"));
+   return {fade:fade.display==="block"&&fade.backgroundImage.includes("radial-gradient"),hits:fade.pointerEvents,
     pausePaint:getComputedStyle(document.querySelector("#clock-pause")).backgroundColor,
     controls:["#scene-transport","#scene-render-mode .life-modes","#scene-camera-toggle","#scene-talk-toggle","#scene-hud-toggle"].map(id=>{
      const n=document.querySelector(id),style=getComputedStyle(n),box=n.getBoundingClientRect();
@@ -79,19 +82,20 @@ try {
   await page.screenshot({timeout:150000,path:resolve(out,"room-"+width+".png")});
   await q("#scene-talk-toggle").click();await q("#words").fill("草稿，不发送");await q("#words").press("Escape");
   await q("#scene-talk-toggle").click();assert.equal(await q("#words").inputValue(),"草稿，不发送");await q("#words").press("Escape");
-  await q("#scene-hud-toggle").click();assert.equal(await q("#scene-facts").isVisible(),false);
+  await q("#scene-hud-toggle").click();assert.equal(await q("#wind-frame").isVisible(),false);
   assert.equal(await q(".life-scene").evaluate(n=>getComputedStyle(n,"::after").display),"none","H also restores the untouched lighting");
-  assert.equal(await q("#scene-hud-toggle").innerText(),"显示界面");assert.equal(await q(".scene-tools").isVisible(),false);
-  await page.keyboard.press("h");assert.equal(await q("#scene-facts").isVisible(),true);
-  await go(page,"town");await q("#town-map-svg").waitFor();await page.screenshot({timeout:150000,path:resolve(out,"map-"+width+".png")});
+  assert.equal(await q(".wind-air").isVisible(),false);
+  assert.equal(await q("#scene-hud-toggle span").textContent(),"显示界面");assert.equal(await q(".scene-tools").isVisible(),false);
+  await page.keyboard.press("h");assert.equal(await q("#wind-frame").isVisible(),true);
+  await go(page,"town");await q("#leaf:not([data-flying]) #terrain[data-ready=true]").waitFor();await page.screenshot({timeout:150000,path:resolve(out,"map-"+width+".png")});
   const map=await measure();assert.deepEqual(map.canvas,idle.canvas);assert.equal(await q("#life-canvas").isVisible(),true);
   assert.equal(await q("#scene-sheet").evaluate(x=>x.matches(":modal")),true);assert.equal(await q("#page-observe").evaluate(x=>x.inert),true);
-  await go(page,"diary");await q(".diary-title").waitFor();await go(page,"archive");await q("#page-archive").waitFor();
+  await go(page,"diary");await q("#page-diary").waitFor();await go(page,"archive");await q("#page-archive").waitFor();
   await settings(page,"saves");await q("#save-file").waitFor();
   await page.keyboard.press("Escape");assert.equal(await q("#scene-sheet").isVisible(),false);
   await openPower(page);await q("#dismiss").click();assert.equal(await q("#scene-composer").isVisible(),false);
   await q('[data-mode="text"]').click();await q("#text-view").waitFor();assert.ok((await q("#prose").innerText()).trim());
-  assert.match(await q("#folio-toggle").innerText(),/菜单/);
+  assert.equal(await q("#wind-nav button:visible").count(),7);
   await q('[data-mode="3d"]').click();await q("#life-canvas").waitFor();assert.equal(await q("#time").getAttribute("datetime"),virtualTime);
   if(width===1280){
     // Exercise the same menu shipped in Electron, not a separately mounted story player.
@@ -108,7 +112,7 @@ try {
     await q(".scene-return-observe").click();await story.waitFor({state:"detached"});
     assert.equal(await q("#clock-pause").getAttribute("aria-pressed"),"true");
     assert.equal(await q("#time").getAttribute("datetime"),virtualTime);
-    assert.equal(await q("#scene-facts").isVisible(),true);
+    assert.equal(await q("#wind-frame").isVisible(),true);
   }
   assert.deepEqual(errors,[]);assert.deepEqual(blocked,[]);results.push({idle,compactLabels,mapCanvas:map.canvas,checks:["usable full-bleed scene", "closed idle composer / preserved draft", "pure observation + H restore", "modal map / diary / archive / settings saves", "power separate from speech","text mode / 3D return", "manual pause unchanged", "no external requests"],errors});
   await writeFile(resolve(out,"scene-"+width+".json"),JSON.stringify(results.at(-1),null,2)+"\n");await context.close();

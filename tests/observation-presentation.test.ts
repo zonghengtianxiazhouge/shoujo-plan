@@ -16,8 +16,9 @@ test("public G1 uses the unchanged authorized dialogue, real pinned assets and t
   assert.ok(cues.some(c=>c.kind==="stage"&&c.framing==="close-left"));
   assert.ok(cues.some(c=>c.kind==="audio"&&c.channel==="sfx"));
   assert.equal(scene.resources.length,6);
-  for(const resource of scene.resources.filter(r=>r.purpose!=="actor")){
-    const bytes=await readFile(new URL("../assets/game-content/"+resource.key.slice(8),import.meta.url));
+  for(const resource of scene.resources){
+    const path=resource.purpose==="actor"?resource.key:"game-content/"+resource.key.slice(8);
+    const bytes=await readFile(new URL("../assets/"+path,import.meta.url));
     // Fresh Git checkouts may intentionally have only LFS pointers. In that case verify the pointer:
     // the packaged/real-browser verification below separately requires the exact real bytes.
     if(bytes.subarray(0,42).toString().startsWith("version https://git-lfs.github.com/spec/")){

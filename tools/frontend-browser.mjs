@@ -48,7 +48,18 @@ export async function history(page) {
   await openComposer(page);await page.locator("#conversation-history").click();
   await page.locator("#conversation-log[open]").waitFor();
 }
+async function leaveChart(page) {
+  // Pin → floor list → district → town → live scene. The map deliberately
+  // owns the whole screen until the last level is closed.
+  const back=page.locator("#scene-sheet[open] #leaf .map-return");
+  for(let level=0;level<6&&await back.isVisible();level++)await back.click();
+  await back.waitFor({state:"hidden"});
+}
 export async function openMenu(page) {
+  if(await page.locator("#wind-frame").count()){
+    await leaveChart(page);
+    await page.locator("#wind-nav").waitFor();return;
+  }
   const back=page.locator("dialog[open] .back-menu");
   if(await back.count())await back.click();
   else if(!await page.locator("#folio-menu[open]").count())await page.locator("#folio-toggle").click();
@@ -57,6 +68,7 @@ export async function openMenu(page) {
 export async function go(page, name) {
   if(await page.locator("#conversation-log[open]").count())await page.locator("#conversation-close").click();
   if (name==="observe") {
+    await leaveChart(page);
     if(await page.locator("#panel[open]").count())await page.locator("#dismiss").click();
     if(await page.locator("#scene-sheet[open]").count())await page.locator('[data-page="observe"]').click();
     if(await page.locator("#folio-menu[open]").count())await page.locator("#folio-close").click();
@@ -68,6 +80,15 @@ export async function go(page, name) {
 }
 
 export async function settings(page, category) {
+  if(await page.locator("#wind-frame").count()){
+    await openMenu(page);
+    const saves=page.locator("#settings-saves");
+    if(category==="saves"){
+      if(!await saves.isVisible())await page.locator("#folio-saves").click();
+      await saves.waitFor();return;
+    }
+    if(await saves.isVisible())await page.locator("#wind-nav [data-leaf=settings]").click();
+  }
   await go(page, "settings");
   const tab = page.locator('[data-settings-category="' + category + '"]');
   if (await tab.getAttribute("aria-selected") !== "true") await tab.click();
@@ -82,13 +103,18 @@ export async function downloadText(page, button) {
   return readFile(await file.path(), "utf8");
 }
 
-export async function manualSave(page) {
+export async function recordAction(page, action) {
   await settings(page, "saves");
+  const pick=page.locator('#settings-saves [data-record="'+action+'"]');
+  if(await pick.isVisible()&&await pick.getAttribute("aria-pressed")!=="true")await pick.click();
+}
+export async function manualSave(page) {
+  await recordAction(page,"save");
   return downloadText(page, page.locator("#save-file"));
 }
 
 export async function loadFile(page, source, expectedNotice = "读档成功") {
-  await settings(page, "saves");
+  await recordAction(page,"load");
   await page.locator("#load-file").setInputFiles({
     name: "town.json", mimeType: "application/json", buffer: Buffer.from(source),
   });

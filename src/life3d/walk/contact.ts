@@ -1,0 +1,136 @@
+import {DepthTexture,HalfFloatType,ShaderMaterial,Vector2,WebGLRenderTarget,type Scene,type PerspectiveCamera,type WebGLRenderer} from "three";
+import {FullScreenQuad} from "three/addons/postprocessing/Pass.js";
+
+// Local contact only. Work at metric radii and retain the subtle edges of
+// the original painted model. No added bloom, radial shafts or colour overlay.
+const vertexShader=`
+ varying vec2 v;
+ void main(){ v=uv; gl_Position=vec4(position.xy,0.,1.); }
+`;
+const depth=`
+ varying vec2 v;
+ uniform sampler2D z;
+ uniform vec2 projection;
+ uniform vec2 clip;
+ uniform vec2 delta;
+ float metric(vec2 uv){
+  float d=textureLod(z,uv,0.).r;
+  return clip.x*clip.y/mix(clip.y,clip.x,d);
+ }
+ vec3 point(vec2 uv){ return vec3((uv*2.-1.)*projection,-1.)*metric(uv); }
+`;
+const occlusion=`
+ vec3 nearestSlope(vec2 uv,vec3 p,vec2 d) {
+   vec3 a=point(uv+d)-p,b=p-point(uv-d);
+   return abs(a.z)<abs(b.z)?a:b;
+ }
+ float sampleAO(vec3 pos){
+  float meters=-pos.z;
+  if(meters>62.)return 1.;
+  vec3 n=normalize(cross(nearestSlope(v,pos,vec2(delta.x,0.)),nearestSlope(v,pos,vec2(0.,delta.y))));
+  float seed=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+  float angle=6.283185*seed;
+  vec2 dir=vec2(cos(angle),sin(angle));
+  float sum=0.;
+  float size=clamp(.48/meters*(.5/projection.y)/delta.y,5.,164.);
+  float bias=max(.0027,.00059*meters);
+  for(int i=0;i<18;i++){
+   dir=mat2(-.73737,-.67549,.67549,-.73737)*dir;
+   float t=(float(i)+.578+seed*.44)/18.;
+   vec2 uv=v+round(dir*(1.+t*t*size))*delta;
+   vec3 r=point(uv)-pos;
+   float d=length(r);
+   float occ=max(0.,(dot(n,r)-bias)/max(.002,d)-.048);
+   sum+=occ*(1.-smoothstep(.08,.61,d));
+  }
+  return clamp(1.-sum*(.209-.061*smoothstep(4.,30.,meters))*(1.-smoothstep(29.,61.,meters)),.226,1.);
+ }
+ void main(){
+  vec3 p=point(v);float ao=sampleAO(p);
+  gl_FragColor=vec4(ao,-p.z,0.,1.);
+ }
+`;
+const merge=`
+ uniform sampler2D color,mask;
+ uniform float focus;
+ // A restrained camera aperture, used for observer close shots only.
+ // Gather samples on the far side of an edge without smearing the actor.
+ vec3 lens(vec3 sharp,float d){
+  if(focus<=.01)return sharp;
+  float coc=clamp((1./focus-1./max(.14,d))*10.9,-5.,6.);
+  float radius=abs(coc)*(.00098/delta.y);
+  if(radius<.67)return sharp;
+  vec2 dir=vec2(.828,.463);vec3 sum=sharp;float norm=1.;
+  for(int j=0;j<23;j++){
+   dir=mat2(-.73737,-.67549,.67549,-.73737)*dir;
+   vec2 p=v+dir*sqrt((float(j)+.42)/23.)*radius*delta;
+   float depth=textureLod(mask,p,0.).g;
+   float w=coc>0.?smoothstep(focus+.035,focus+.227,depth):1.-smoothstep(focus-.21,focus,depth);
+   sum+=textureLod(color,p,0.).rgb*w;norm+=w;
+  }
+  return mix(sharp,sum/norm,smoothstep(.67,1.56,radius));
+ }
+ void main(){
+  vec4 surface=texture2D(color,v);
+  vec2 center=texture2D(mask,v).rg;
+  vec3 c=lens(surface.rgb,center.y);
+  float ao=0.,den=0.;
+  if(center.y<62.){
+   for(int i=-2;i<=2;i++)for(int j=-2;j<=2;j++){
+    vec2 a=vec2(float(i),float(j));
+    vec2 tap=textureLod(mask,v+delta*a,0.).rg;
+    float weight=(1.-.1*dot(a,a))*(1.-smoothstep(.001,.012,abs(tap.y-center.y)/max(.01,center.y)));
+    ao+=tap.x*weight;den+=weight;
+   }
+   float shade=pow(ao/max(.001,den),1.41);
+   // MSAA resolves coverage into the same pixel. Leave opaque scenery at
+   // full strength, but don't darken painted cheeks with hair or phone depth.
+   shade=mix(shade,1.,clamp(surface.a-1.,0.,1.));
+   c*=mix(vec3(.108,.124,.179),vec3(1.),shade);
+  }
+  float y=dot(c,vec3(.2126,.7152,.0722));
+  c=mix(vec3(y),c,1.039);
+  c=pow(max(c,vec3(0.)),vec3(1.034,1.042,1.034));
+  vec3 knee=max(vec3(0.),c-.681);
+  c=min(vec3(.681),c)+.319*(1.-exp(-knee/.319));
+  gl_FragColor=vec4(c,1.);
+  #include <colorspace_fragment>
+ }
+`;
+export class Contact {
+ private scene=new WebGLRenderTarget(1,1,{type:HalfFloatType,samples:4,depthTexture:new DepthTexture(1,1)});
+ private local=new WebGLRenderTarget(1,1,{type:HalfFloatType,depthBuffer:false});
+ private uniforms={
+  z:{value:this.scene.depthTexture},delta:{value:new Vector2()},projection:{value:new Vector2()},clip:{value:new Vector2()},
+  focus:{value:0},color:{value:this.scene.texture},mask:{value:this.local.texture},
+ };
+ private pass(code:string){
+  return new FullScreenQuad(new ShaderMaterial({depthTest:false,depthWrite:false,uniforms:this.uniforms,vertexShader,fragmentShader:depth+code}));
+ }
+ private ao=this.pass(occlusion);
+ private blend=this.pass(merge);
+ prepare(render:WebGLRenderer,root:Scene,cam:PerspectiveCamera){
+  // Match the linear offscreen pass; compiling for the display would
+  // produce a different program. Restore the state before yielding.
+  const previous=render.getRenderTarget();
+  try{
+   render.setRenderTarget(this.scene);
+   return render.compileAsync(root,cam);
+  }finally{render.setRenderTarget(previous)}
+ }
+ draw(render:WebGLRenderer,root:Scene,cam:PerspectiveCamera,focus=0){
+  this.uniforms.focus.value=focus;
+  const {width,height}=render.domElement,t=Math.tan(cam.fov*Math.PI/360);
+  this.scene.setSize(width,height);this.local.setSize(width,height);
+  this.uniforms.clip.value.set(cam.near,cam.far);
+  this.uniforms.delta.value.set(1/width,1/height);
+  this.uniforms.projection.value.set(cam.aspect*t,t);
+  render.setRenderTarget(this.scene);render.render(root,cam);
+  render.setRenderTarget(this.local);this.ao.render(render);
+  render.setRenderTarget(null);this.blend.render(render);
+ }
+ dispose(){
+  this.scene.dispose();this.local.dispose();
+  for(const p of [this.ao,this.blend]){p.material.dispose();p.dispose();}
+ }
+}

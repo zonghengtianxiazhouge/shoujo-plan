@@ -4,6 +4,7 @@ import { pathToFileURL } from "node:url";
 import { chromium } from "playwright-core";
 import { officialTown } from "../src/app/town-session.ts";
 import { directPower } from "../src/divine/runtime.ts";
+import { observeWorld } from "../src/observation/adapter.ts";
 import { MINUTE } from "../src/life/types.ts";
 import { TOWN_SITES } from "../src/player/town-map-layout.ts";
 import { writeManualSave } from "../src/storage/schemas.ts";
@@ -156,7 +157,95 @@ async function activeRoadPoint(page, from, to, progress) {
   }, { start: TOWN_SITES[from].point, progress });
 }
 
-export async function walkToSchool(page, screenshot) {
+export async function surveyedMap(page,screenshot,mobile=false) {
+  const town=officialTown(),e=town.start(undefined,"aoniwa");
+  const sample=town.restore(e.snapshot());
+  sample.advanceVirtual(3*24*60*MINUTE);
+  const walk=sample.snapshot().journal.find(r=>r.id==="life.action"&&r.payload.phase==="start"&&
+    r.payload.actor==="lead"&&r.payload.place==="classroom"&&["rooftop","canteen","library"].includes(r.payload.destination));
+  assert.ok(walk);
+  e.advanceVirtual(walk.atMs-e.nowMs+Math.round(walk.payload.route.travelMinutes*MINUTE*.5));
+  assert.equal(observeWorld(e,town.config.life).town.journey.nodes[0],"classroom");
+  e.setPaused(mobile);
+  await loadFile(page,writeManualSave(e.snapshot()));
+  await go(page,"town");
+  const at=s=>page.locator("#leaf "+s);
+  const ready=async()=>{
+    await page.clock.runFor(100);
+    // The fixture's page clock is frozen; decode events schedule a new frame.
+    const until=Date.now()+10000;
+    while(!await at("#terrain[data-ready=true]").isVisible()){
+      if(Date.now()>until)throw Error(await at(".map-error").textContent()||"离线图层未载入");
+      await page.clock.runFor(65);
+    }
+  };
+  const click=async s=>{await at(s).click();await ready()};
+  const key=async k=>{await page.keyboard.press(k);await page.clock.runFor(100)};
+  const right=async()=>{await page.mouse.click(133,211,{button:"right"});await page.clock.runFor(100)};
+  const zone=()=>page.locator("#leaf").getAttribute("data-zone");
+  const now=()=>page.locator("#time").getAttribute("datetime");
+  const zoom=async()=>Number(await at("#zoom-scale").inputValue());
+  const time=await now();
+  await ready();
+  const {width,height}=page.viewportSize();
+  assert.deepEqual(await at("#terrain").boundingBox(),{x:0,y:0,width,height});
+  assert.equal(await at("[data-district]:visible").count(),6);
+  assert.equal(await at(".poi:visible").count(),0);
+  assert.equal(await page.locator(".map-links:visible").count(),0);
+  await screenshot(page,mobile?"new-town-phone":"new-town");
+  await click(".find-me");
+  const mark=await at(".mio-pin").boundingBox();
+  assert.ok(mark&&Math.abs(mark.x+mark.width/2-width/2)<1&&Math.abs(mark.y+mark.height/2-height/2)<1,"实拍位置是定位后的地图中心");
+  assert.equal(await zone(),"campus");
+  if(mobile){
+    const session=await page.context().newCDPSession(page);
+    const touch=(type,dx=0)=>session.send("Input.dispatchTouchEvent",{type,
+      touchPoints:dx?[-1,1].map((d,i)=>({id:i+1,x:width/2+d*dx,y:height/2})):[]});
+    try{
+      const before=await zoom();
+      await touch("touchStart",41);await touch("touchMove",72);await touch("touchEnd");await ready();
+      assert.ok(await zoom()>before,"双指放大教学楼");
+      await page.clock.runFor(400);
+    }finally{await session.detach()}
+  }else{
+    const before=await zoom();
+    await page.mouse.move(716,419);await page.mouse.wheel(0,-80);
+    await ready();assert.ok(await zoom()>before);
+    await page.mouse.down();await page.mouse.move(843,373,{steps:5});await page.mouse.up();await ready();
+    assert.ok((await at(".mio-pin").boundingBox()).x>mark.x+69);
+    await key("0");
+    assert.equal(await zone(),"all");
+  }
+  await click(".pick-zone");await click('[data-zone="campus"]');
+  await at('.poi[data-spot="schoolhouse"]').press("Enter");await ready();
+  assert.equal(await at(".floors [data-room]").count(),6);
+  await click('[data-room="classroom"]');
+  assert.match(await at("#address h2").innerText(),/高二教室/);
+  assert.match(await at(".whereabouts").innerText(),/二楼/);
+  assert.equal(await at(".directions").count(),0,"正式游戏只看位置，不命令澪赶路");
+  assert.doesNotMatch(await at("#address").innerText(),/步行|米/);
+  const card=await at("#address").boundingBox();
+  assert.ok(card.x>=0&&card.x+card.width<=width+1&&card.y>=0&&card.y+card.height<=height+1);
+  await screenshot(page,mobile?"school-lunch-phone":"school-lunch");
+  await right();assert.equal(await at("#address h2").innerText(),"教学楼");
+  await key("Escape");assert.equal(await at("#address").isVisible(),false);
+  await click(".pick-zone");await right();assert.equal(await zone(),"campus");
+  if(!mobile){
+    await click(".pick-zone");await click('[data-zone="homes"]');await click('[data-spot="bakery"]');
+    assert.equal(await at("#address h2").innerText(),"小麦之家面包房");
+    assert.equal(await at(".hours time").innerText(),"07:00 – 18:00");
+    await screenshot(page,"bakery");await right();
+  }
+  await page.clock.fastForward(95000);
+  assert.equal(await now(),time,"查地图、点楼层不推进游戏");
+  await right();assert.equal(await zone(),"all");
+  await right();
+  assert.equal(await page.locator("#leaf").isVisible(),false);
+  await page.clock.fastForward(95000);
+  assert.equal((await now())===time,mobile,"关图恢复之前的运行或暂停状态");
+}
+
+async function walkToSchool(page, screenshot) {
   const town = officialTown(), simulation = town.start();
   simulation.advanceVirtual(813 * MINUTE);
   simulation.setRate("online", 60);
@@ -335,9 +424,14 @@ export async function verifyTownMap(browser, { screenshots = false, goodEnding }
     await context.route(/^https?:/, route => { requests.push(route.request().url()); return route.abort(); });
     try {
       const page = await createFixture(context);
-      if (mobile) await touchMap(page, screenshot);
+      if (mobile) {
+        await touchMap(page,screenshot);
+        await page.setViewportSize({width:390,height:844});
+        await surveyedMap(page,screenshot,true);
+      }
       else {
         await explore(page, screenshot);
+        await surveyedMap(page,screenshot);
         await walkToSchool(page, screenshot);
         await extendedTown(page, goodEnding ?? townAfterGoodEnd(officialTown()));
         await sceneShortcut(page);

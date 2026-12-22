@@ -11,15 +11,18 @@ export function gameAssetURL(key:string):string {
   if(!validKey(key)||(!key.startsWith("life3d/")&&!key.startsWith("content/")))throw Error("资源编号无效");
   return "./"+key.split("/").map(encodeURIComponent).join("/");
 }
+export function unpackGameAsset(packed:HTMLElement):Response{
+  const raw=atob(packed.textContent??""),bytes=new Uint8Array(raw.length);
+  for(let i=0;i<bytes.length;i++)bytes[i]=raw.charCodeAt(i);
+  return new Response(bytes);
+}
 export async function fetchGameAsset(key:string):Promise<Response>{
   const url=gameAssetURL(key);
   if(location.protocol==="file:"){
     const id=key.startsWith("life3d/")?"life3d:"+key.slice(7):"content:"+key;
     const packed=document.getElementById(id);
     if(!packed)throw Error("直开试玩包缺少资源："+key);
-    const raw=atob(packed.textContent??""),bytes=new Uint8Array(raw.length);
-    for(let i=0;i<bytes.length;i++)bytes[i]=raw.charCodeAt(i);
-    return new Response(bytes);
+    return unpackGameAsset(packed);
   }
   const result=await fetch(url);
   if(!result.ok)throw Error(`缺少资源 ${key}（${result.status}）`);

@@ -20,7 +20,13 @@ export async function loadCatalog() {
   if (town.version!==1 || motions.version!==2) throw new Error("三维资料与游戏版本不同，请使用同一个试玩包。");
   return { locations:town.places as Locations, clips:motions.clips as Clips };
 }
-export const loadPlace = (file:string) => glb(file);
+export async function loadPlace(file:string) {
+  if(file!=="places/rooftop.glb")return glb(file);
+  const [roof,table]=await Promise.all([glb(file),glb("deck-table.glb")]);
+  table.scene.position.set(-1.535,.034,-4.29);
+  roof.scene.add(table.scene);
+  return roof;
+}
 export const loadMio = () => glb("mio.glb");
 export const loadCast = (id:CastId) => glb(actorFile(id));
 
@@ -71,7 +77,7 @@ export class PlaceCache {
     let entry=this.files.get(file);
     if(entry) this.files.delete(file);
     else {
-      const pending=glb(file).then(({scene})=>{prepare(scene);return scene;});
+      const pending=loadPlace(file).then(({scene})=>{prepare(scene);return scene;});
       entry=pending.catch(error=>{
         if(this.files.get(file)===entry)this.files.delete(file);
         throw error;

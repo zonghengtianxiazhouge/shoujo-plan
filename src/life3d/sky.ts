@@ -1,6 +1,7 @@
 import { BackSide, Color, DoubleSide, Mesh, ShaderMaterial, SphereGeometry, Vector3 } from "three";
 
 export const skyUniforms = () => ({
+  bay:{value:0},
   zenith:{value:new Color()}, horizon:{value:new Color()}, sunPos:{value:new Vector3()},
   night:{value:0}, wet:{value:0}, clock:{value:0},
   folds:{value:new Vector3()},
@@ -26,6 +27,7 @@ export function skyDome(uniforms:Sky) {
       void main(){ray=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
     fragmentShader:header+`
     varying vec3 ray;
+    uniform float bay;
     void main() {
       vec3 d=normalize(ray);
       vec3 color=mix(horizon,zenith,smoothstep(-.01,.53,d.y));
@@ -36,11 +38,24 @@ export function skyDome(uniforms:Sky) {
       vec2 st=vec2(atan(d.z,d.x),asin(d.y))*153.;
       float star=step(.978,hash(floor(st)))*(1.-smoothstep(.035,.22,length(fract(st)-.5)));
       color+=night*(1.-wet)*star*.85;
+      if(bay>0.){
+        // No cloud layer here: the clouds of Aoniwa are Blender objects.
+        float warm=bay-1.;
+        float alt=smoothstep(-.056,.301,d.y);
+        vec3 lower=mix(vec3(.536,.891,1.483),vec3(1.962,.672,.363),warm);
+        vec3 upper=mix(vec3(.026,.219,.728),vec3(.176,.306,.846),warm);
+        vec3 air=mix(lower,upper,alt);
+        air=mix(air,mix(vec3(.063,.171,.406),vec3(.006,.017,.091),alt)+star*.851,night);
+        float scatter=.053*pow(towards,5.)+.628*pow(towards,46.)+2.14*pow(towards,469.);
+        air+=mix(vec3(1.,.819,.583),vec3(1.02,.519,.183),warm)*(scatter+6.*disk)*(1.-night);
+        color=mix(air,mix(horizon,zenith,alt),wet);
+      }else{
       vec2 uv=d.xz/(max(0.,d.y)+.12)*vec2(.9,1.55)+vec2(.007*clock,0);
       float c=.56*cloud(uv)+.24*cloud(uv*2.1)+.13*cloud(uv*4.5)+.07*cloud(uv*9.);
       float mask=smoothstep(.57-.26*wet,.605,c)*smoothstep(-.02,.12,d.y);
       vec3 bank=mix(mix(horizon,zenith,.18),horizon*1.44,smoothstep(.64,.665,c));
       color=mix(color,bank,mask*.79);
+      }
       gl_FragColor=vec4(color,1.);
       #include <colorspace_fragment>
     }`,

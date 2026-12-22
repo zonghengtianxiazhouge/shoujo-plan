@@ -8,7 +8,7 @@ export function isFirstTownVisit(...stores: (CacheReader | undefined)[]) {
   catch { return false; }
 }
 
-export function showTownOpening(root: HTMLElement): Promise<void> {
+export function showTownOpening(root: HTMLElement, visit?:()=>Promise<void>): Promise<void> {
   const title = element("h1", "", "少女计划");
   const intro = element("p", "", "在一座平凡的小镇里，");
   intro.append(element("span", "", "生活着一名叫作朝仓澪的少女。"));
@@ -19,6 +19,12 @@ export function showTownOpening(root: HTMLElement): Promise<void> {
   const card = element("section", "town-opening-card");
   card.setAttribute("aria-labelledby", title.id);
   card.append(title, intro, start);
+  if(visit){
+    const walk=element("button","town-walk-link","自由探索");
+    walk.type="button";walk.title="扮演澪，自由探索青庭町";
+    walk.onclick=()=>void visit();
+    card.append(walk);
+  }
   root.classList.add("town-opening");
   root.replaceChildren(card);
   root.hidden = false;

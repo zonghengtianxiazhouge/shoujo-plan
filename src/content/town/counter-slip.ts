@@ -25,7 +25,7 @@ function paidAt(events:Till,i:number,action:string,at:number,serial?:number){
   if(!sale||sale.id!==id||sale.source!=="sale"||sale.units!==-1||
      typeof paid!=="number"||!Number.isSafeInteger(paid)||paid<=0||
      debit?.actor!=="lead"||debit.source!=="purchase:"+id||debit.resource!==economy.currency||debit.delta!==-paid||
-     held?.actor!=="lead"||held.source!==debit.source||held.resource!==offer.item||held.delta!==1)return;
+     held?.actor!=="lead"||held.source!==debit.source||held.resource!==offer.item||held.delta!==(offer.pack?.count??1))return;
   return paid;
 }
 
@@ -38,7 +38,7 @@ export function counterSlip(history:History,row:Experience):CounterSlip|undefine
   const id=purchaseOffer(action),offer=id&&economy.offers[id];
   const data=f.data as {action?:string;serial?:number}|null;
   if(!offer||f.place!==offer.place||data?.action!==action||!Number.isSafeInteger(data.serial))return;
-  const shop=placeName(offer.place),item=economy.items[offer.item]?.label;
+  const shop=placeName(offer.place),item=offer.pack?.label??economy.items[offer.item]?.label;
   if(!shop||!item)return;
   const events=history(f.at,f.at,kinds);
   const witness=events.findIndex(e=>{
