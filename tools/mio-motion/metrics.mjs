@@ -17,7 +17,11 @@ export function measure(T,model,clips){
   scene.traverse(o=>{
     if(!o.isSkinnedMesh||o.name.startsWith("prop_"))return;
     const attr=o.geometry.attributes.position;
+    // The addressable pattern also holds the unindexed trouser panels for
+    // a costume change. Measure the actual triangles worn in this take.
+    const drawn=o.geometry.index && new Set(o.geometry.index.array);
     for(let i=0;i<attr.count;i++){
+      if(drawn&&!drawn.has(i))continue;
       const x=attr.getX(i),y=attr.getY(i);
       const side=x>.003?"L":"R";
       if(y<.052)feet[side].push([o,i]);

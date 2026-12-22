@@ -1,4 +1,4 @@
-import { Quaternion, Vector3, type Object3D } from "three";
+import { MathUtils, Quaternion, Vector3, type Object3D } from "three";
 import type { Posture } from "./catalog.ts";
 
 // World-space mass attached to a moving rest point. x is displacement from
@@ -49,7 +49,14 @@ export class Drape {
   private chest:Object3D;
   private links:Link[]=[];
   private hair:{side:number;top:Link;end:Link}[]=[];
-  private pleats:{side:number;dir:number;panel:Link}[]=[];
+  private pleats:{side:number;dir:number;panel:Link;out:Vector3}[]=[];
+  // Passive controls follow the existing springs; no per-vertex integrators.
+  private followers:{bone:Object3D;rest:Vector3}[]=[];
+  private skirt?:Object3D;
+  private fingers=[new Vector3(),new Vector3()];
+  private folds:{bone:Object3D;weights:number[]}[]=[];
+  private rib?:Object3D;
+  private knit:{bone:Object3D;outward:Vector3;free:number}[]=[];
   private sleeves:{joints:Object3D[];points:Vector3[]}[]=[];
   private trim:{tip:Link;fall:Link;ribbon:Link;cuff:Link}[]=[];
   private hem:Link;
@@ -86,7 +93,7 @@ export class Drape {
     const detailed=!!root.getObjectByName("fallL");
     for(const s of sides){
       for(const half of ["front","back"])
-        this.pleats.push({side:s==="L"?1:-1,dir:half==="front"?1:-1,panel:link("skirt"+half+s)});
+        this.pleats.push({side:s==="L"?1:-1,dir:half==="front"?1:-1,panel:link("skirt"+half+s),out:new Vector3()});
       const joints=["upper_arm","forearm","hand"].map(k=>bone(k+s));
       this.sleeves.push({joints,points:joints.map(()=>new Vector3())});
       // Only Mio has the extra four pairs of deformers. Companions keep
@@ -94,11 +101,38 @@ export class Drape {
       if(detailed)this.trim.push({tip:link("tip"+s),fall:link("fall"+s),
         ribbon:link("ribbon"+s),cuff:link("cuff"+s)});
     }
+    // The 08 controls are in the skirt pivot's coordinates (+X actor left,
+    // -Y front, Z up). Blend the four spring responses over the whole
+    // circumference. Leave the fitted waistband and the loaded seat pinned.
+    const skirt=root.getObjectByName("pivotskirt08");
+    if(skirt){
+      this.skirt=skirt;
+      this.rib=bone("pivotrib08");
+      for(const joint of this.rib.children){
+        const {x,y,z}=joint.position;
+        const free=1-MathUtils.smoothstep(z,.025,.146);
+        this.knit.push({bone:joint,outward:new Vector3(x,1.45*y,0).normalize(),free});
+        this.followers.push({bone:joint,rest:new Vector3()});
+      }
+      for(const bone of skirt.children){
+        if(!bone.name.startsWith("skirtpleat"))continue;
+        const {x,y,z}=bone.position;
+        const free=MathUtils.smoothstep(-z,.058,.185);
+        if(!free)continue;
+        this.followers.push({bone,rest:new Vector3()});
+        const weights=this.pleats.map(({side,dir})=>
+          free*.25*(1+side*Math.tanh(x/.085))*(1-dir*Math.tanh(y/.072)));
+        this.folds.push({bone,weights});
+      }
+    }
   }
   // Three's mixer can skip writing a constant channel. Remove our offsets
   // explicitly before every pose, even during a pause.
   restore(){
-    if(this.applied)for(const l of this.links)l.restore();
+    if(this.applied){
+      for(const l of this.links)l.restore();
+      for(const {bone,rest} of this.followers)bone.position.copy(rest);
+    }
     this.applied=false;
   }
   clear(){this.restore();this.following=false;for(const l of this.links)l.spring.clear();}
@@ -157,6 +191,7 @@ export class Drape {
       this.clear();return;
     }
     for(const l of this.links)l.keep();
+    for(const {bone,rest} of this.followers)rest.copy(bone.position);
     this.applied=true;
     const seated=posture==="sit";
     this.root.getWorldQuaternion(this.turn);
@@ -227,7 +262,7 @@ export class Drape {
       cuff.bone.position.y+=soft(slide,.0045);
     }
 
-    for(const {panel,side,dir} of this.pleats){
+    for(const {panel,side,dir,out} of this.pleats){
       panel.bone.localToWorld(this.p.set(0,.12,0));
       this.rest.copy(this.wind).multiplyScalar(.46).addScaledVector(this.flow,.004);
       const d=panel.spring.step(this.p,this.rest,dt,17.2+dir,.11);
@@ -236,8 +271,23 @@ export class Drape {
       // never through the thigh or upward from a seated lap.
       if(!seated){
         const flare=Math.max(0,v.z*dir-.26*v.y);
-        this.swing(panel,side*soft(Math.max(0,side*v.x),.016)/.18,
-          dir*soft(flare,.028)/.18);
+        const x=side*soft(Math.max(0,side*v.x),.016),z=dir*soft(flare,.028);
+        this.swing(panel,x/.18,z/.18);
+        out.set(x,-z,.12*Math.abs(z));
+      }
+    }
+    if(!seated&&this.skirt){
+      // Keep the clearance already authored next to a hanging hand. The
+      // far side of the skirt still catches the wind as the arm swings past.
+      for(let i=0;i<this.sleeves.length;i++){
+        const hand=this.sleeves[i]!.joints[2]!;
+        this.skirt.worldToLocal(hand.localToWorld(this.fingers[i]!.set(0,.086,0)));
+      }
+      for(const {bone,weights} of this.folds){
+        const p=bone.position;
+        const gap=Math.min(p.distanceToSquared(this.fingers[0]!),p.distanceToSquared(this.fingers[1]!));
+        const free=MathUtils.smoothstep(gap,.095**2,.17**2);
+        for(let i=0;i<weights.length;i++)p.addScaledVector(this.pleats[i]!.out,free*weights[i]!);
       }
     }
     const coat=this.hem;
@@ -255,5 +305,14 @@ export class Drape {
     const hem=this.delta.set(soft(v.x,.008),soft(Math.max(0,v.y),seated?.016:.01),soft(Math.max(0,v.z),.009));
     coat.bone.parent!.getWorldQuaternion(this.parent).invert();
     coat.bone.position.add(hem.applyQuaternion(this.turn).applyQuaternion(this.parent));
+    // Only allow the knit to open away from the skirt. A translation of
+    // the whole waistband would drive the windward edge into the pleats.
+    if(!seated&&this.rib){
+      hem.applyQuaternion(this.parent.copy(this.rib.quaternion).invert());
+      for(const {bone,outward,free} of this.knit){
+        bone.position.addScaledVector(outward,Math.max(0,hem.dot(outward))*free);
+        bone.position.z+=Math.max(0,hem.z)*free;
+      }
+    }
   }
 }

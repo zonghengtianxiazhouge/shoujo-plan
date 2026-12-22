@@ -1,13 +1,15 @@
 import { BufferAttribute, Color, MeshStandardMaterial, SkinnedMesh, type Object3D } from "three";
 import design from "./wardrobe-data.json" with { type: "json" };
 
-// The original character shares one mesh for the uniform, hair and body.
-// Each sleepwear piece uses a subset of its triangles and the same live skeleton.
+// Sleepwear still uses the original vertex pattern. The pleated uniform and
+// its sewn leg layer share that skeleton but must come off together.
 export function mioOutfits(root:Object3D) {
   const body=root.getObjectByName("Mio_Mesh");
+  const drape=root.getObjectByName("Mio_Drape");
   const original=body?.children.find((o):o is SkinnedMesh=>o instanceof SkinnedMesh
     && o.geometry.getAttribute("position").count===35771);
-  if(!body || !original)throw Error("澪的原版校服网格与换装数据不匹配");
+  if(!body || !original || !drape)throw Error("澪的校服网格与换装数据不匹配");
+  const rib=original.skeleton.bones.map(b=>/^coat(hem|button)\d+$/.test(b.name));
   const pajamas:SkinnedMesh[]=[];
   const make=(piece:keyof typeof design,name:string,tint:string)=>{
     const mesh=original.clone(),g=original.geometry.clone();
@@ -23,6 +25,11 @@ export function mioOutfits(root:Object3D) {
       for(let i=0;i<pos.count;i++){
         const x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i);
         const side=x>.00335?1:-1;
+        // The uniform's knit stretches over the skirt. Do not apply its
+        // clearance a second time to the pajama top or its buttons.
+        if(piece==="top"||piece==="buttons")for(let j=0;j<4;j++){
+          if(rib[skin.getComponent(i,j)])skin.setComponent(i,j,hipIndex);
+        }
         if(piece==="top" && Math.abs(x-.00335)<.20 && y<.84){
           // The cardigan flares over a pleated skirt. A pajama hem follows the hips.
           const f=ease((.84-y)/.122), fit=f*f*(3-2*f);
@@ -69,5 +76,5 @@ export function mioOutfits(root:Object3D) {
   make("hair","pajama_preserved_head_hair","");
   make("top","pajama_top","#a4b8cf");make("legs","pajama_trousers","#9eb2ca");
   make("slippers","pajama_slippers","#ded6d0");make("buttons","pajama_buttons","#657a96");
-  return {uniform:original,pajamas};
+  return {uniform:[original,drape],pajamas};
 }

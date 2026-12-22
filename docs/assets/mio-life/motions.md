@@ -39,11 +39,11 @@
 
 ## 动作库和连续播放
 
-[运行模型](../../../assets/life3d/mio.glb)共 304 段：48 个基础动作、252 个同类片段、4 个书桌过渡。原有 302 段沿用名字；动作与视线按新时间轴取样。动作名、中文名、时长、是否循环、姿态、步幅、骨骼、道具和设施见[动作清单](../../../assets/life3d/motions.json)。Blender 项目设为 24 fps；换循环动作后把范围设成 0 到 `秒数 × 24 − 1`，避免在同一姿态上停两帧。要在姿态模式里选骨骼，打开视图右上角的「叠加层」。
+[运行模型](../../../assets/life3d/mio.glb)共 304 段：48 个基础动作、252 个同类片段、4 个书桌过渡。08 沿用自然节奏版的全部动作名、时长、步幅、道具、笔迹和视线时间轴，[动作清单](../../../assets/life3d/motions.json)不变。Blender 项目设为 24 fps；换循环动作后把范围设成 0 到 `秒数 × 24 − 1`，避免在同一姿态上停两帧。要在姿态模式里选骨骼，打开视图右上角的「叠加层」。
 
 游戏用[播放编排](../../../src/life3d/routine.ts)把片段接成 120 秒一轮，变化的是动作内容、先后和时机。坐下、起身等过渡单独播放；付款、存取便笺只做一次，后续片段接着看手机、等候、整理或阅读。单独播放一个 Blender 动作不会自动串起这些片段。
 
-- 132 根人物骨骼外有 30 根道具挂点、10 根笔画骨和 15 根书页骨。手持物、耳机分别挂在手和头下；书桌上的文具、餐食等随座位而非身体。所有道具均为本项目制作。
+- 原有 132 根人物骨、30 根道具挂点、10 根笔画骨和 15 根书页骨，另有 378 根衣料、定位与承压骨。手持物、耳机分别挂在手和头下；书桌上的文具、餐食等随座位而非身体。所有道具均为本项目制作。
 - 清单第 2 版的 `strokes` 记录每笔的起终点：以对开页中心为原点，向执笔者右侧、朝执笔者分别为正，单位毫米。当前动作里的笔迹随笔尖生长；[游戏](../../../src/life3d/ink.ts)把同页已写完的笔迹留在纸上，翻页动作走到 74%、旧纸面被遮住后再清除。`lookDown` 记录眼睛向下看多少，格式为 `[动作进度, 强度]`，均为 0 到 1。
 - 眼睛、口型和情绪单独控制，身体动画不写面部形态键。`eyesClosed` 从 0 到 1 表示睁眼到闭眼，`lookAcross` 从 −1 到 1 表示向右到向左。`lockHead` 阻止额外转头，以免托腮和打盹时头离开支撑点。独立播放睡眠动作时可手动合眼，游戏会自动合眼。见[面部与手指编辑](rig.md)。
 - GLB 的身体贴图缩至 4096²，眼唇和手指图集为 1024²。Blender 源文件内仍有 8192² 原图。运行端用清单的 `props` 显示当前 `prop_*` 节点，隐藏其他道具以免白画；挂点缩放也已插键，独立播放时仍能显示道具。清单的骨名保留原拼写，Three.js 导入后会去掉骨名里的句点。
@@ -61,18 +61,27 @@ GLB 朝 +Z，左侧为 +X，高度用 Y，单位米。
 
 ## 重建与检查
 
-若替换 `mio.glb`，请同步[演出资源清单](../../../src/presentation/samples/after-school.catalog.json)中的长度和 SHA-256，以及清单与[演出草稿](../../../src/presentation/samples/after-school.draft.json)的 `assetsRevision`。此版两处都使用 `g1-public-stage-mio-natural-v1`。
+若替换 `mio.glb`，请同步[演出资源清单](../../../src/presentation/samples/after-school.catalog.json)中的长度和 SHA-256，以及清单与[演出草稿](../../../src/presentation/samples/after-school.draft.json)的 `assetsRevision`。此版两处都使用 `g1-public-stage-mio-uniform-08`。
 
 目前的可编辑母本是 `assets/source/mio.blend`。下列命令从运行版检查动作和近景，浏览器可用 `BROWSER_EXECUTABLE` 指定：
 
 ```powershell
 node --test tests/life3d.test.ts
+npm run build:3d
+node tools/life3d/mio-browser.mjs
+node tools/life3d/drape.mjs
 node tools/mio-motion/review.mjs write__gesture stand__heart
 $env:METRICS=1
 node tools/mio-motion/review.mjs
 ```
 
-检查结果在 `dist/motion/review`。原 [基础绑定](rig.md#从基础绑定重建) 和 `tools/mio-motion/build.py` 只能生成上一版底稿，不含 40 根新增骨骼和自然节拍。**不要直接用旧生成器重写成品**。比较旧版时先生成基础绑定，另存预览：`blender -b --factory-startup dist/rig/mio_life_rig.blend --python-exit-code 1 -P tools/mio-motion/build.py -- --preview --out dist/motion --only write write__count`，检查时指定 `MODEL=dist/motion`。
+检查结果在 `dist/motion/review`。原 [基础绑定](rig.md#从基础绑定重建) 和 `tools/mio-motion/build.py` 只能生成早期底稿，不含后来的 40 根精绑骨、自然节拍和 08 衣料与承压骨轨。**不要直接用旧生成器重写成品**。比较旧版时先生成基础绑定，另存预览：`blender -b --factory-startup dist/rig/mio_life_rig.blend --python-exit-code 1 -P tools/mio-motion/build.py -- --preview --out dist/motion --only write write__count`，检查时指定 `MODEL=dist/motion`。
+
+### 原版轻修 08 · 2026-12-22
+
+- 源文件与运行模型使用同一套[绑定](rig.md#身体与道具)。胸廓下移后，重新解算握持、托腮与桌面支撑，保留脚底和笔迹的世界坐标。走、跑、入座、起身的衣料接触取自 08 的动态样本。按姿态和速度转为通用骨轨，游戏再叠加风与惯性，不需要加载 Blender 缓存。
+- 打包版逐段点播 304 段，核对时间推进及道具；四人同屏切换 13 个姿势的校服与睡衣。48 Hz 测量中，写画轨迹最大偏差 0.36 mm，托腮时同侧下颌最大间距 2.24 mm。另从全库抽取 1,818 个姿势，在游戏叠加风与惯性后再抽查 9 段的 453 个姿势，所测裙面与腿、手、袖和开衫下摆均未检出三角面交叉。抽样不覆盖每一帧，挤压处的内褶、发束与衣领仍可能局部相交。
+- 在检片室点播 `walk → jog → sit_down → sit → rise` 看裙褶、罗纹和手掌落点。用 `sit__curl`、`sit__lean` 检查沙发，用 `arrive_notes → write → write__support → leave_notes` 看落笔和收笔。原版检片图和下列测量对应各自日期，并非 08 的截图。
 
 ### 自然节奏 · 2026-12-14
 
