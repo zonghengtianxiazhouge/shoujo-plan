@@ -20,11 +20,13 @@ export function windFrame(root:HTMLElement,showTime:()=>void) {
     active=route;
   }
   function refresh(view:Observation,site:string,saves:boolean) {
-    const at=new Date(view.time),minute=at.toISOString().slice(0,16);
+    const at=new Date(view.time),instant=at.toISOString(),minute=instant.slice(0,16);
+    // The dial shows minutes, but its machine-readable time is the exact world instant.
+    if(clock.getAttribute("datetime")!==instant)clock.setAttribute("datetime",instant);
     if(minute!==lastMinute){
       lastMinute=minute;
       const time=minute.slice(11);
-      clock.setAttribute("datetime",minute+"Z");clock.innerHTML=clockFace(time);
+      clock.innerHTML=clockFace(time);
       setText(date,(at.getUTCMonth()+1)+"月"+at.getUTCDate()+"日");
       setText(week,"周"+"日一二三四五六"[at.getUTCDay()]);
     }

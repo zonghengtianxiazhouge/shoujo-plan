@@ -11,7 +11,7 @@
  --edge-type:var(--sans);--type:var(--sans);--edge-coral:var(--gold);
  font-family:var(--sans);-webkit-font-smoothing:antialiased;
 }
-#wind-frame{position:absolute;z-index:5;inset:0;isolation:isolate;pointer-events:none;color:var(--milk);text-align:left}
+#wind-frame{position:absolute;z-index:5;inset:0;overflow:clip;isolation:isolate;pointer-events:none;color:var(--milk);text-align:left}
 #wind-frame :is(button,nav){pointer-events:auto}
 #wind-frame button{display:inline-flex;justify-content:center;align-items:center;cursor:pointer;min-height:44px;min-width:44px;padding:0;border:0;border-radius:0;background:none;color:inherit;font:450 16px var(--sans);letter-spacing:.08em;box-shadow:none;text-shadow:inherit}
 #wind-frame svg{display:block;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;flex:none}
@@ -123,7 +123,8 @@
 #player[data-wind] .town-discovery-row{justify-content:flex-start}
 #player[data-wind] :is(.wind-tools,.scene-tools){position:absolute;top:auto;bottom:calc(var(--y) - 6px);height:48px;opacity:0;transition:opacity .23s;align-items:center}
 #player[data-wind] .wind-tools{display:flex;left:calc(50% + 24px);translate:-50%;gap:8px;z-index:4;max-width:74vw;color:var(--milk)}
-#player[data-wind] .wind-tools::before{content:"";position:absolute;inset:-68px -170px -76px;pointer-events:none;z-index:-1;background:radial-gradient(ellipse closest-side,#282338b0,#28233889 42%,#31294200)}
+/* Keep the toolbar glow inside the viewport. Its centre is 24px right of centre. */
+#player[data-wind] .wind-tools::before{content:"";position:absolute;inset:-68px max(-170px,calc(50% - 50vw + 24px)) -76px -170px;pointer-events:none;z-index:-1;background:radial-gradient(ellipse closest-side,#282338b0,#28233889 42%,#31294200)}
 #player[data-wind] #life-scene .scene-tools{left:calc(50% - 217px);right:auto;z-index:5;}
 #player[data-wind] .wind-tools :is(#scene-bottom-left,#scene-render-mode,#watch-target,#scene-hud-toggle){position:static;transform:none;translate:none;opacity:1;inset:auto;clip-path:none;margin:0;padding:0;white-space:nowrap;max-width:none}
 #player[data-wind] .wind-tools :is(#scene-transport,.life-modes){display:flex;gap:0;border:0;background:none;box-shadow:none;backdrop-filter:none}

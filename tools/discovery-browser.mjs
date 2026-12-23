@@ -98,11 +98,15 @@ export async function verifyTownDiscovery(browser) {
     // This part checks restoration of committed progress, not the live unlock above.
     await waitForCommittedTurn(page,text);
     await page.locator("#place-map").click();
-    assert.deepEqual(await page.locator("[data-bookmark]:visible").allTextContents(),["地图","设置"]);
+    // The surveyed map owns the sheet; the paper bookmarks return on other pages.
+    const chartBack=page.locator("#page-town.street-chart .map-return");
+    assert.ok(await chartBack.isVisible());
+    assert.ok(await page.locator(".folio-bookmarks").isHidden());
     await page.keyboard.press("e");
     assert.ok(await page.locator("#settings-saves").isVisible());
+    assert.deepEqual(await page.locator("[data-bookmark]:visible").allTextContents(),["地图","设置"]);
     await page.keyboard.press("q");assert.ok(await page.locator("#page-town").isVisible());
-    await go(page,"observe");
+    await go(page,"observe"); // Leave the surveyed map via its own return control.
     await page.reload();await openMenu(page);
     await nav(page,"town").waitFor();
     assert.ok(!await nav(page,"archive").isVisible(),"同一在玩的新局刷新不提前开放档案");
@@ -152,6 +156,9 @@ export async function verifyTownDiscovery(browser) {
     await loadFile(page,writeManualSave(old.snapshot()),/已回到存档|读档成功/);
     await openMenu(page);
     for (const name of ["town","diary","scrapbook"]) assert.ok(await nav(page,name).isVisible(),"旧档保留既有导航");
+    await go(page,"town");
+    assert.ok(await page.locator("#page-town.town-map-page").isVisible(),"文字旧档继续使用目录地图");
+    assert.ok(await page.locator('[data-bookmark="town"][aria-current="page"]').isVisible());
     await go(page,"diary");await openMenu(page);assert.ok(await nav(page,"archive").isVisible(),"旧档保留档案");await go(page,"observe");
     await openPower(page);
     if(await page.locator("#tab-oracle").isVisible())await page.locator("#tab-oracle").click();

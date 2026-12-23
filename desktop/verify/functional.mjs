@@ -70,12 +70,19 @@ export async function runNativeRole(app,tmp,role,mark){
   assert.equal(await pause.getAttribute("aria-pressed"),"true");
   await mark("real-text-interface-active-and-paused");
   if(role==="model")return {startup,textMode:true,...await modelCheck(app,tmp,mark)};
-  assert.equal(role,"native-files");const fx=fixture(1);
+  // Keep a sub-minute timestamp in the paused native round trip. The dial shows HH:mm, not the seconds.
+  assert.equal(role,"native-files");const fx=fixture(1,865.125);
   await mark("existing-manual-schema-fixture-ready");await mark("await-native-json-open-and-confirm");
   await restore(app,fx.data,tmp);
   await mark("real-open-closed-and-game-reported-loaded");await mark("await-native-json-save-and-confirm");
   const saved=await exported(app,tmp);await mark("native-save-written-and-parsed");
-  assert.deepEqual(readManualSave(saved),readManualSave(fx.data));await mark("exact-world-roundtrip-verified");
+  assert.deepEqual(readManualSave(saved),readManualSave(fx.data));
+  const persisted=readRuntimeCache(await checkpoint(p)).snapshot.world.nowMs;
+  assert.equal(persisted,fx.nowMs);
+  const iso=new Date(persisted).toISOString();
+  assert.equal(await p.locator("#time").getAttribute("datetime"),iso,"Wind clock must preserve the exact checkpoint instant");
+  assert.equal(await p.locator("#time .clock-label").textContent(),iso.slice(11,16));
+  await mark("exact-world-roundtrip-verified");
   return {startup,textMode:true,fixtureSha256:fx.sha256,engineSaveEqual:true,fixtureSource:"official town in existing native/web manual-save format"};
 }
 export async function walkthrough(app,tmp,add,{can3d=true}={}){

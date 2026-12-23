@@ -54,7 +54,7 @@ await browserRun(async(page,base,ctx)=>{
   await settings(page,"general");await active("settings");
   await at('[data-pace="6"]:visible').waitFor();
   await click("#advance-hour");
-  await page.waitForFunction(day=>document.querySelector("#time").dateTime!==day, new Date(saved.world.nowMs).toISOString().slice(0,16)+"Z");
+  await page.waitForFunction(at=>Date.parse(document.querySelector("#time").dateTime)>=at+3600000,saved.world.nowMs);
   await loadFile(page,data);await go(page,"observe");
   await page.waitForFunction(t=>current.time>=t&&current.time<t+8000,saved.world.nowMs);
   const town=officialTown(),old=town.start(undefined,true);
