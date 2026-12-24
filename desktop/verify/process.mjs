@@ -54,6 +54,9 @@ export async function launch(kind,opts,profile){
   const graphics=opts.graphics??"hardware";if(!["hardware","software","swiftshader"].includes(graphics))throw Error("Unknown graphics mode");
   if(graphics==="swiftshader"&&!(process.env.GITHUB_ACTIONS==="true"&&process.env.RUNNER_ENVIRONMENT==="github-hosted"&&process.env.RUNNER_OS==="Windows"))throw Error("SwiftShader fallback is limited to disposable Windows QA");
   if(graphics==="hardware")args.push("--use-angle=d3d11");else args.push("--use-gl=angle","--use-angle="+(graphics==="software"?"d3d11-warp":"swiftshader"),"--disable-features=CalculateNativeWinOcclusion","--disable-backgrounding-occluded-windows");
+  // Only the isolated cloud text jobs, including their relaunches. The
+  // real missing-asset, Shell launch, recovery and GPU runs keep WebGL.
+  if(opts.textOnly)args.push("--disable-webgl");
   if(opts.nativeAccessibility)args.push("--force-renderer-accessibility");
   if(kind==="html")args.push(pathToFileURL(resolve(opts.html)).href+"?meter");
   const spawnAt=Date.now(),startMono=performance.now();

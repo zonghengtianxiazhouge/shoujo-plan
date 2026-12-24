@@ -9,7 +9,7 @@ import {readManualSave,writeManualSave,readRuntimeCache,writeRuntimeCache} from 
 import {hitClick,go,loadFile,recordAction,checkpoint} from "../../tools/frontend-browser.mjs";
 import {observeWorld} from "../../src/observation/adapter.ts";
 import {shotFor} from "../../src/life3d/catalog.ts";
-import {frameMetrics,counterSummary,processCpu} from "./metrics.mjs";
+import {frameMetrics,counterSummary,processCpu,rendererProblem} from "./metrics.mjs";
 import {sampleWindows,processInfo} from "./process.mjs";
 import {ownedDialog} from "./native-ui.mjs";
 import os from "node:os";
@@ -91,8 +91,17 @@ export async function openGame(app,{fresh=true,meter=true}={}){
     }).catch(()=>({inspectionUnavailable:true}));
     const e=Error("No real 3D frame: "+(diag.notice||cause.message));e.frameDiagnostic=diag;e.startupPartial={processToWelcomeObservedMs:firstInteractiveMs,processToGameObservedMs:gameReadyMs,processToFirstRenderSubmitMs:null};throw e;
   }
-  const first=await p.evaluate(()=>({draw:window.g0Bench.firstDraw,epoch:window.g0Bench.firstEpoch,ready:window.g0Bench.firstReady,action:window.g0Bench.last.action,place:window.g0Bench.last.place}));
-  return {processToWelcomeObservedMs:firstInteractiveMs,processToGameObservedMs:gameReadyMs,
+  const first=await p.evaluate(()=>{
+    const gl=document.querySelector("#life-canvas").getContext("webgl2"),ext=gl?.getExtension("WEBGL_debug_renderer_info");
+    const {firstDraw:draw,firstEpoch:epoch,firstReady:ready,last}=window.g0Bench;
+    return {draw,epoch,ready,action:last.action,place:last.place,quality:last.renderQuality,
+      renderer:ext?gl.getParameter(ext.UNMASKED_RENDERER_WEBGL):null};
+  });
+  if(app.options.graphics==="hardware"){
+    const problem=rendererProblem(first.renderer);
+    if(problem)throw Error(problem+": "+first.renderer);
+  }
+  return {renderer:first.renderer,quality:first.quality,processToWelcomeObservedMs:firstInteractiveMs,processToGameObservedMs:gameReadyMs,
     firstDraw:first.draw,processToFirstRenderSubmitMs:first.epoch-app.spawnAt,processToFirstGpuReadyMs:first.ready-app.spawnAt,firstScene:first.place,firstAction:first.action};
 }
 export async function nativeFile(app,kind,path,click){

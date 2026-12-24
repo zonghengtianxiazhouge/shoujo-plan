@@ -87,7 +87,7 @@ export async function runNativeRole(app,tmp,role,mark){
 }
 export async function walkthrough(app,tmp,add,{can3d=true}={}){
   const p=app.page;
-  await add("offline-formal-3d",async()=>{const f=await p.evaluate(()=>window.g0Bench.last);
+  if(!app.options.textOnly)await add("offline-formal-3d",async()=>{const f=await p.evaluate(()=>window.g0Bench.last);
     assert.ok(f?.triangles>0&&f?.drawCalls>0,"Formal 3D did not render; text-only cases remain independent");return {place:f.place,action:f.action,drawCalls:f.drawCalls,triangles:f.triangles};});
   await add("text-pause-without-file-picker",async()=>{
     await go(p,"observe");const pause=p.locator("#clock-pause");if(await pause.getAttribute("aria-pressed")!=="true")await hitClick(pause);

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {functionalPlan,runFunctionalJobs,nativeOnlyJob} from "../verify/functional-plan.mjs";
+import {acceptancePlan,functionalPlan,runFunctionalJobs,nativeOnlyJob} from "../verify/functional-plan.mjs";
 import {windowTransitions} from "../verify/native-ui.mjs";
 test("a full soak never shares the restart job; smoke omits only the soak",()=>{
   assert.deepEqual(functionalPlan("all",900),["interaction","native-files","model","model-persistence","restart","endurance","assets"]);
@@ -42,4 +42,22 @@ test("window transitions still require actual helper states after maximize, F11 
   const passed=await windowTransitions(app,async(_file,args)=>{calls.push(args[1]);return '{"matched":true}';});
   assert.deepEqual(calls,["window","max","window","focus","F11","wait-full","Escape","wait-window"]);
   assert.deepEqual(Object.keys(passed.checks),["normal","maximized","restored","fullscreen","exited"]);
+});
+
+test("cloud verifies text play, native I/O, reload and assets without a GPU verdict",()=>{
+  const cloud=acceptancePlan("cloud","smoke","swiftshader",{},0);
+  assert.deepEqual(cloud,{lane:"cloud-functional",jobs:["interaction","native-files","model","model-persistence","restart","assets"],
+    perf:false,dpi:false,textOnly:true});
+  assert.throws(()=>acceptancePlan("cloud","full","swiftshader",{},900),/Cloud/);
+  assert.throws(()=>acceptancePlan("cloud","smoke","software",{"functional-scope":"restart"},0),/scope/);
+});
+test("GPU acceptance keeps the complete frame, interaction, scale and endurance checks and rejects shortcuts",()=>{
+  assert.deepEqual(acceptancePlan("gpu","full","hardware",{},900),{
+    lane:"hardware-full",jobs:["interaction","endurance"],perf:true,dpi:true,textOnly:false});
+  const smoke=acceptancePlan("gpu","smoke","hardware",{},0);
+  assert.deepEqual(smoke.jobs,["interaction"]);assert.equal(smoke.lane,"hardware-smoke");
+  for(const graphics of ["swiftshader","software"])assert.throws(()=>acceptancePlan("gpu","full",graphics,{},900),/hardware/);
+  for(const key of ["seconds","pairs","soak-seconds","quality","width","height","functional-scope"])
+    assert.throws(()=>acceptancePlan("gpu","full","hardware",{[key]:"1"},900),/presets/);
+  assert.equal(acceptancePlan("perf","full","software",{},0).lane,"diagnostic");
 });
