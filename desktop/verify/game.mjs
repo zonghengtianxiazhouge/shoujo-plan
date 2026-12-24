@@ -104,6 +104,17 @@ export async function openGame(app,{fresh=true,meter=true}={}){
   return {renderer:first.renderer,quality:first.quality,processToWelcomeObservedMs:firstInteractiveMs,processToGameObservedMs:gameReadyMs,
     firstDraw:first.draw,processToFirstRenderSubmitMs:first.epoch-app.spawnAt,processToFirstGpuReadyMs:first.ready-app.spawnAt,firstScene:first.place,firstAction:first.action};
 }
+// Observation mode belongs to the current view, not the saved world.
+// A fresh renderer defaults to the 3D scene even on the same profile.
+export async function selectText(p){
+  await go(p,"observe");
+  const text=p.locator('[data-mode="text"]');
+  if(await text.getAttribute("aria-pressed")!=="true")await hitClick(text);
+  await p.locator("#text-view").waitFor();
+  assert.equal(await text.getAttribute("aria-pressed"),"true");
+  assert.ok(await p.locator("#life-canvas").isHidden());
+  assert.ok((await p.locator("#text-place").innerText()).trim());
+}
 export async function nativeFile(app,kind,path,click){
   await ownedDialog(app,kind,path,click);
 }
