@@ -73,6 +73,12 @@ export async function openGame(app,{fresh=true,meter=true}={}){
   const start=p.locator("#town-start"); if(await start.isVisible())await start.click();
   await p.locator("#page-heading").waitFor();
   const gameReadyMs=performance.now()-app.startMono;
+  if(app.options.textOnly){
+    assert.equal(meter,false,"A text run cannot provide frame measurements");
+    const webgl2=await p.evaluate(()=>!!document.createElement("canvas").getContext("webgl2"));
+    assert.equal(webgl2,false,"A cloud text job unexpectedly has a 3D backend");
+    return {firstInteractiveMs,gameReadyMs,webgl2};
+  }
   if(!meter)return {firstInteractiveMs,gameReadyMs};
   try{
     await p.waitForFunction(()=>window.g0Bench?.last?.triangles>0 || Boolean(document.querySelector(".scene-notice:not([hidden]) button:not([hidden])")),null,{timeout:55_000,polling:200});

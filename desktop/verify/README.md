@@ -4,7 +4,7 @@
 
 ## 分开看两份报告
 
-- **云端 Windows**：`G0 packaged Windows` 对正式 ZIP 做零参数启动、崩溃恢复和 `--only cloud`。后者比对同提交 HTML 的资源，检查文字观察、暂停、窗口切换、120× 跨日、系统文件框、模型凭证隔离、重开和离线补算。文字用例通过玩家按钮进入文字模式，重开后也核对文字界面和隐藏的画布；缺模型回退使用正常图形路径和真实缺文件副本。CI 产物 `shoujo-G0-windows-evidence/cloud/report.json` 标记 `hardware: not-assessed`。即使全绿也不能签收画面。
+- **云端 Windows**：`G0 packaged Windows` 对正式 ZIP 做零参数启动、崩溃恢复和 `--only cloud`。后者比对同提交 HTML 的资源，检查文字观察、暂停、窗口切换、120× 跨日、系统文件框、模型凭证隔离、重开和离线补算。只有文字用例和恢复测试在临时进程里禁用硬件及软件 WebGL，并实际探测 WebGL2 不可用，仍通过玩家按钮切换到文字，重开后也核对文字和画布可见性；缺模型回退使用正常图形路径和真实缺文件副本。CI 产物 `shoujo-G0-windows-evidence/cloud/report.json` 标记 `hardware: not-assessed`。即使全绿也不能签收画面。
 - **真实显卡 Windows**：解压本次 ZIP，用同提交生成的 HTML。先跑短测定位问题，发布验收用 full。两次都保留首次进入游戏后 55 秒内可见画布完成 GPU 工作、真实鼠标切换与新帧、1280×720 / DPR 1 高画质配对、四档应用缩放和原生窗口检查。只接受实际 WebGL 后端，缺失、软件回退或配对条件不符都会失败。四档是应用模拟，不替代物理高 DPI 显示器。
 - **看结果**：`report.json` 的 `acceptance` 区分 `smoke-only`、`failed` 和 `awaiting-human-review`。full 有四对交叉顺序的 1× / 120× 采样（每段 45 秒）和单独 900 秒耐久；交付时附同包标识、主报告和 `dpi/` 下的报告、场景截图，人工对照画质与操作。只有云端或短测报告时，硬件验收仍未完成。临时诊断用下方单项参数，不能覆盖正式预设。
 

@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {acceptancePlan,functionalPlan,runFunctionalJobs,nativeOnlyJob} from "../verify/functional-plan.mjs";
+import {graphicsArgs} from "../verify/process.mjs";
 import {windowTransitions} from "../verify/native-ui.mjs";
 test("a full soak never shares the restart job; smoke omits only the soak",()=>{
   assert.deepEqual(functionalPlan("all",900),["interaction","native-files","model","model-persistence","restart","endurance","assets"]);
@@ -60,4 +61,12 @@ test("GPU acceptance keeps the complete frame, interaction, scale and endurance 
   for(const key of ["seconds","pairs","soak-seconds","quality","width","height","functional-scope"])
     assert.throws(()=>acceptancePlan("gpu","full","hardware",{[key]:"1"},900),/presets/);
   assert.equal(acceptancePlan("perf","full","software",{},0).lane,"diagnostic");
+});
+
+test("hosted text does not start a GPU or a software rasterizer; real scene commands keep ANGLE",()=>{
+  const cloud=acceptancePlan("cloud","smoke","swiftshader",{},0);
+  assert.deepEqual(graphicsArgs({graphics:"swiftshader",textOnly:cloud.textOnly}),["--disable-gpu","--disable-software-rasterizer"]);
+  assert.deepEqual(graphicsArgs({graphics:"hardware"}),["--use-angle=d3d11"]);
+  assert.ok(graphicsArgs({graphics:"software"}).includes("--use-angle=d3d11-warp"));
+  assert.throws(()=>graphicsArgs({graphics:"text"}),/Unknown graphics mode/);
 });

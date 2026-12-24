@@ -30,7 +30,7 @@ const plan=acceptancePlan(opts.only,opts.mode,opts.graphics,values,soak);
 const {jobs:scopes,perf}=plan;
 if(opts.only==="perf"&&values["functional-scope"])throw Error("--functional-scope requires functional execution");
 const report={version:2,acceptance:{lane:plan.lane,hardware:plan.dpi?"pending":"not-assessed"},frameTiming:"life-frame submissions and observed GPU fence completions; neither measures display presentation",utc:new Date().toISOString(),platform:process.platform,system:{os:os.release(),arch:os.arch(),cpu:os.cpus()[0]?.model,logical:os.cpus().length,ramBytes:os.totalmem(),powerNote:values["power-note"]??"unrecorded",graphicsNote:values["graphics-note"]??"unrecorded"},
-  config:{mode:opts.mode,only:opts.only,width:opts.width,height:opts.height,quality:opts.quality,graphics:opts.graphics,pairs:perf?pairs:0,seconds:perf?secs:0,soakSeconds:soak,functionalJobs:scopes},runs:[],checks:[],paired:[],failures:[],verdict:"incomplete"};
+  config:{mode:opts.mode,only:opts.only,width:opts.width,height:opts.height,quality:opts.quality,graphics:plan.textOnly?"text":opts.graphics,...(plan.textOnly?{missingAssetGraphics:opts.graphics}:{}),pairs:perf?pairs:0,seconds:perf?secs:0,soakSeconds:soak,functionalJobs:scopes},runs:[],checks:[],paired:[],failures:[],verdict:"incomplete"};
 await mkdir(opts.out,{recursive:true});const tmp=await mkdtemp(join(os.tmpdir(),"shoujo-g0-"));
 const flush=()=>writeFile(join(opts.out,"report.json"),JSON.stringify(report,null,2)+"\n");
 const clean=e=>{

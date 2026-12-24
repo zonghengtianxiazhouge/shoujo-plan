@@ -174,7 +174,7 @@ async function main(){
   try{
     const canary=fixture(1,865).data;
     const manual=join(tmp,"manual");await mkdir(manual);await writeFile(join(manual,"unopened-manual-canary.json"),canary,{flag:"wx"});
-    app=await launch("electron",{exe,graphics,width:1000,height:720,quality:"low",nativeAccessibility:true},profile);
+    app=await launch("electron",{exe,graphics,textOnly:graphics==="text",width:1000,height:720,quality:"low",nativeAccessibility:true},profile);
     requireBenchmarkProfile(app,tmp);
     requireBenchmarkProfile(app,tmp);
     await app.session.send("Network.enable");

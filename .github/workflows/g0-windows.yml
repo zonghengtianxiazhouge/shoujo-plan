@@ -104,7 +104,7 @@ jobs:
         if: ${{ !cancelled() && steps.extracted.outcome == 'success' }}
         run: |
           $exe = $env:SHOUJO_ZIP_EXE
-          node desktop/verify/recovery.mjs --exe "$exe" --out desktop/verify-output/recovery --graphics swiftshader
+          node desktop/verify/recovery.mjs --exe "$exe" --out desktop/verify-output/recovery --graphics text
       - name: Preserve actual renderer recovery and manual-save isolation evidence
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         uses: actions/upload-artifact@v6
