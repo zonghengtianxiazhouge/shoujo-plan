@@ -4,6 +4,7 @@ import type { Json } from "../core/json.ts";
 import type { SimulationContext } from "../core/registry.ts";
 import { project } from "../life/attributes.ts";
 import { lifeActor, storyLifeEffects } from "../life/runtime.ts";
+import { ownTime } from "./voice-plans.ts";
 import { encounter, encounterNote, freeMoment, stageFor, voiceTopic } from "./voice-book.ts";
 import type { LifeConfig } from "../life/types.ts";
 import { MINUTE } from "../life/types.ts";
@@ -19,7 +20,7 @@ import { row } from "../story/schema.ts";
 import { activeGoalLabels, trustOf, voiceFrame } from "./context.ts";
 import { evaluateHeard, experimentalAppraisal, heardImpact } from "./appraisal.ts";
 import type { HearingSource } from "./appraisal.ts";
-import { expire, initiative, localClaim, recordClaims } from "./daily.ts";
+import { canReachVoice, expire, initiative, localClaim, recordClaims } from "./daily.ts";
 import { remember } from "./memory.ts";
 import { isListeningReply, recentConfidence, settleListening } from "./relationship.ts";
 import { PREPARE, WAKE } from "./state.ts";
@@ -66,6 +67,8 @@ export function begin(life: LifeConfig, config: InteractionOptions, ctx: Simulat
   const actor = key(o.actor), id = key(o.id), input = shortText(o.input, 480);
   if (!s.timeline || !Object.hasOwn(life.actors, actor) || ["constructor","prototype"].includes(id) || id.startsWith("initiative-"))
     throw new Error("角色或交流编号无效");
+  if(config.schoolPair&&actor!==config.voiceBook?.actor&&config.schoolPair.supports(ctx.getAttribute))
+    throw Error("对方听不到这道声音");
   const selected = playerChoice(life, config, o.choice, actor);
   const pointedAt=o.pointedAt===undefined?undefined:key(o.pointedAt);
   if (Object.hasOwn(s.turns, id)) {
@@ -189,7 +192,10 @@ export function prepare(life: LifeConfig, config: InteractionOptions, ctx: Simul
   turn.frame = voiceFrame(life, config, ctx, s, turn,hint);
   const book=config.voiceBook;
   if(book?.actor===turn.actor){
-    turn.encounter=encounter(book,s,turn,stageFor(book,lifeActor(ctx,turn.actor)),ctx.nowMs,ctx.getAttribute(STORY) as StoryState);
+    const actor=lifeActor(ctx,turn.actor);
+    turn.encounter=encounter(book,s,turn,stageFor(book,actor),ctx.nowMs,ctx.getAttribute(STORY) as StoryState,
+      undefined,turn.input&&!turn.choice&&!turn.pointedAt&&!turn.receipt?.chain&&!turn.receipt?.scene?
+        ownTime(life,ctx,book,actor):undefined);
     ctx.note(encounterNote,{owner:turn.id,setting:turn.encounter});
   }
   const id = "v-" + turn.id;
@@ -205,6 +211,7 @@ export function takeInitiative(life: LifeConfig, config: InteractionOptions, ctx
   const pending = s.intents[actor];
   if (!pending) return;
   delete s.intents[actor];
+  if(!canReachVoice(config,s,actor,pending.topic,pending.at,pending.opening,ctx.getAttribute))return;
   const solo=pending.topic===voiceTopic;
   if(solo){
     const book=config.voiceBook;

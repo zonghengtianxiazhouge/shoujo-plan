@@ -1,4 +1,6 @@
 import { DAY_MS } from "../core/clock.ts";
+import type { HistoryEntry } from "../core/world.ts";
+import { outcome } from "./voice-plans.ts";
 import type { Json } from "../core/json.ts";
 import { shortText } from "../model/language.ts";
 import { subjects } from "../model/voice-hearing.ts";
@@ -28,19 +30,25 @@ export function needsReview(s:InteractionState,book:VoiceBook,day:number){
 
 // A daily job can finish late or be resumed after a load. Always reconstruct
 // the material at the day's cutoff, not from the character's present outlook.
-export function reviewForDay(s:InteractionState,book:VoiceBook,day:number,story?:StoryState){
+export function reviewForDay(s:InteractionState,book:VoiceBook,day:number,story?:StoryState,actions?:()=>readonly HistoryEntry[]){
   const start=day*DAY_MS,at=start+DAY_MS-1;
   const turns=Object.values(s.turns).filter(t=>t.actor===book.actor&&t.at<=at);
   const memory=sharedMemory(book,turns,at);
   const old=shelf(s,book.actor,at,count(turns),memory);
   const later=story&&freeMoment(book,s,at,story);
   const pivot=later?.follows&&turns.slice().reverse().find(t=>belongs(t,book)&&t.encounter?.free?.id===later.follows);
+  const wishes=turns.filter(t=>t.reaction?.after&&t.reply&&t.reply.at>=start&&t.reply.at<=at&&!memory.withdrawn.has(t.id));
+  const events=wishes.length&&actions?.();
   const today=turns.flatMap(t=>{
     if(!belongs(t,book)||!t.encounter||s.jobs["v-"+t.id]!.created>at)return [];
     const x=exchangeAt(t,at,start,memory.withdrawn);
     if(!x||x.impression||x.input&&book.life.forget.test(x.input))return [];
     const {at:time,heardAt:heard,...event}=x;
     if(t.encounter.sky&&t.encounter.sky.at<=at)event.action=(event.action??"")+skyLine(t.encounter.sky);
+    if(events&&t.reaction?.after){
+      const result=outcome(book,t,at,events,wishes[wishes.indexOf(t)+1]);
+      if(result)event.action=(event.action??"")+result;
+    }
     const free=t.encounter.free;
     if(free){
       const intended=t.reaction?.useTime&&free.options?.[t.reaction.useTime];

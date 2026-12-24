@@ -131,7 +131,7 @@ export class CastActor {
       const {uniform,pajamas}=mioOutfits(this.root);
       this.strands=new Strands(this.root);
       this.clothing=new Clothing(this.root);
-      this.original.push(uniform);this.alternate.push(...pajamas);
+      this.original.push(...uniform);this.alternate.push(...pajamas);
     }
     this.mixer=new AnimationMixer(this.root);
     this.attention=new Attention(this.root);

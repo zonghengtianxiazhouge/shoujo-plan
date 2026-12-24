@@ -1,0 +1,201 @@
+/* A single folded index for both kinds of decision. */
+#player #page-settings .settings-layout,#player #panel .divine-desk {
+  display:grid;grid-template-columns:31.4% minmax(0,1fr);gap:1.8vw;align-items:start;max-width:none;position:relative;
+  width:100%;min-height:100%;padding-right:6vw
+}
+#player #panel .divine-desk{padding-right:2vw;height:100%;grid-template-columns:30% minmax(0,1fr)}
+#player #page-settings .settings-layout::before,#player #panel .divine-desk::before{
+  content:"";width:1px;position:absolute;top:-11.6dvh;bottom:-11.4dvh;left:26%;transform:skewX(-9deg);
+  background:#ffac9766;box-shadow:6px 0 #ffac971f;pointer-events:none;clip-path:inset(11.6dvh -8px 0)
+}
+#player #page-settings .settings-layout::after,#player #panel .divine-desk::after{
+  content:"";width:1.45vw;height:4.75dvh;position:absolute;top:1%;left:29.2%;transform:rotate(9deg);background:var(--edge-ribbon);
+  clip-path:polygon(0 0,100% 0,100% 100%,50% 80%,0 100%);pointer-events:none
+}
+#player #page-host #page-settings{overflow:visible}
+#player #page-settings .settings-layout{height:100%;grid-template-rows:100%}
+#player #page-settings .settings-menu,#player #panel .divine-menu {
+  padding:0;position:relative;top:auto;display:grid;border:0;gap:2dvh;background:none;align-self:center;z-index:1
+}
+#player .settings-menu,#player .divine-menu{--half:4.45dvh}
+#player .settings-menu .liquid-indicator{
+  display:block;clip-path:var(--notch);border:0;border-radius:0;box-shadow:none;background:var(--flag);backdrop-filter:none
+}
+#player #page-settings .settings-menu:has(.liquid-indicator:not([hidden])) button[aria-selected=true]{background:none}
+#player #panel .divine-menu button{position:relative}
+#player #page-settings .settings-menu button,#player #panel .divine-menu button {
+  display:flex;align-items:center;justify-content:flex-start;gap:1.07em;width:100%;min-height:0;height:8.9dvh;
+  padding:0 0 0 8vw;cursor:pointer;white-space:nowrap;
+  font:660 clamp(20px,min(2.35vw,4.1dvh),46px) var(--type);letter-spacing:.14em;
+  border:none;border-radius:0;box-shadow:none;background:none;color:var(--edge-paper)
+}
+#player #page-settings .settings-menu button:hover,#player #panel .divine-menu button:hover{color:var(--edge-coral)}
+#player #page-settings .settings-menu button[aria-selected=true],#player #panel .divine-menu button[aria-pressed=true]{
+  width:106%;padding-left:8vw;gap:.72em;font-size:clamp(25px,min(2.95vw,5.15dvh),60px);
+  font-weight:900;letter-spacing:.075em;clip-path:var(--notch);background:var(--flag);color:var(--edge-ink)
+}
+#player #page-settings .settings-menu button[aria-selected=true]::after,#player #panel .divine-menu button[aria-pressed=true]::after{content:"✦";color:white;font-size:.55em;transform:translate(-50%,-42%)}
+#player :is(.settings-menu,.divine-menu) button .icon{width:1.12em;height:1.12em;flex:none;stroke-width:1.65}
+#player #page-settings .settings-content,#player #panel .power-card:not(#power-weather){
+  position:relative;isolation:isolate;min-width:0;min-height:0;height:calc(100% - 12px);overflow:auto;
+  padding:clamp(24px,3vw,66px);scrollbar-width:thin;border-radius:7px;
+  font:550 var(--type-body)/1.6 var(--type);color:var(--pen);background:radial-gradient(#c6836618 .8px,transparent 1px) 0 0/7px 7px,var(--page);
+  box-shadow:var(--sheet-shadow)
+}
+#player #page-settings .settings-content:has(#settings-general:not([hidden])){padding-top:0;padding-bottom:.8em}
+#player #settings-note:not(:empty){position:sticky;top:0;z-index:2;padding:.45em .65em;background:var(--page);color:var(--accent);font-size:var(--type-small);margin:0}
+#player .settings-group h3,#player #settings-general h3{font-family:var(--type);font-weight:880;letter-spacing:.045em;color:var(--pen);margin:0}
+#player .settings-group h3{font-size:1.25em}
+#player #settings-general{display:flex;flex-direction:column;min-height:100%}
+#player #settings-general section{margin:0;display:block;padding:0 0 1.35dvh;border-bottom:1px solid var(--rule)}
+#player #settings-general header{display:flex;align-items:center;justify-content:space-between;min-height:11dvh;padding-right:5.9vw;border-bottom:1px solid var(--rule)}
+#player #settings-general header h3{
+  font-size:1.48em;position:relative;line-height:1.35;z-index:0
+}
+#player #settings-general header h3::after{position:absolute;content:"";z-index:-1;background:#ff8e7377;height:.3em;bottom:.08em;left:-.14em;right:-.14em;border-radius:1em}
+#player #settings-clock,#player #sky-time {display:flex;align-items:center;gap:.65em;font:600 var(--type-small) var(--type)}
+#player #settings-clock .icon,#player #sky-time .icon{width:1.37em;height:1.37em;color:var(--accent)}
+#player #settings-clock b,#player #sky-time b{font:800 1.26em var(--num)}
+#player #settings-general button {background:none;box-shadow:none;border:0;color:var(--pen);font:700 1em var(--type);min-height:38px;cursor:pointer;border-radius:0}
+#player #settings-general button:enabled:hover{color:var(--accent);background:#ffa99629}
+#player #settings-general button:disabled{opacity:.5;cursor:default}
+#player #settings-general .clock-row{display:flex;align-items:center;gap:2vw;min-height:max(48px,9dvh)}
+#player #tick-state{margin-left:auto;color:var(--accent);font-size:.9em}
+#player #tick-state:has(+ [data-paused=true])::before{content:"Ⅱ ";font-weight:900}
+#player #settings-general #pause-world,#player .town-map-page #town-map-locate,#player #panel #call-rain{
+  display:inline-flex;gap:.6em;align-items:center;justify-content:center;padding:.5em 1.45em;letter-spacing:.05em;color:var(--edge-ink);
+  background:linear-gradient(104deg,transparent 89%,#ffedce 90%),var(--edge-ribbon);
+  clip-path:polygon(.48em 0,100% 0,calc(100% - .48em) 100%,0 100%);border:0;border-radius:0;box-shadow:none;font:800 var(--type-body) var(--type);cursor:pointer;
+}
+#player #settings-general #pause-world::before{content:"Ⅱ" / ""}
+#player #settings-general #pause-world[data-paused=true]::before{content:"▶" / ""}
+#player #settings-general .rate-stepper {display:grid;grid-template-columns:1.15fr 1fr .51fr 1fr .52fr;align-items:center;min-height:max(43px,7.7dvh);font-weight:750}
+#player #settings-general .rate-stepper>span{color:var(--pencil);font-size:.86em;letter-spacing:.07em}
+#player #settings-general .rate-stepper>div{display:flex;align-items:center;justify-content:center;border-bottom:1px solid var(--accent)}
+#player #settings-general .rate-stepper input{
+  text-align:right;width:58%;appearance:textfield;min-height:0;min-width:0;padding:2px .2em 2px 0;color:var(--pen);
+  font:850 1.23em/1.32 var(--num);background:none;border:none;box-shadow:none
+}
+#player #settings-general input::-webkit-inner-spin-button{display:none}
+#player #settings-general .rate-stepper b{width:42%;font-weight:850}
+#player #settings-general .rate-stepper button{font-size:1.4em;line-height:1;padding:0}
+#player #settings-general .settings-help{font-size:var(--type-small);margin:0;line-height:1.62;color:var(--pencil)}
+#player #settings-general .sight-section{display:grid;grid-template-columns:1fr auto auto;gap:0 1em;align-items:center;min-height:16dvh;padding:2.3dvh 0}
+#player #settings-general .sight-section label{font-weight:850;display:flex;gap:.75em;align-items:center}
+#player #settings-general .sight-section .icon{width:1.55em;height:1.55em;color:var(--accent)}
+#player #settings-general .sight-section p{grid-row:2}
+#player #sight-status{grid-area:1/2/3/3}
+#player #settings-general #transparent-mode{appearance:none;position:relative;grid-area:1/3/3/4;width:3.65em;height:1.9em;min-height:0;border:0;border-radius:2em;cursor:pointer;background:#68576a;font:inherit}
+#player #transparent-mode::before{content:"";width:1.46em;height:1.46em;position:absolute;left:.22em;top:.22em;border-radius:50%;background:#fffaf3;transition:translate .15s}
+#player #settings-general #transparent-mode:checked{background:#cb5347}
+#player #transparent-mode:checked::before{translate:1.74em}
+#player #settings-general .advance-section{display:flex;align-items:center;gap:1.35vw;border:0;padding:3.5dvh 0 1dvh}
+#player #settings-general .advance-section h3{margin-right:auto;font-size:1.1em}
+#player #settings-general .advance-section button{border:1px solid var(--pen);padding:.45em 1em;transform:skew(-8deg);font-size:.91em}
+#player #page-settings .settings-group{padding-inline:0}
+#player #page-settings .settings-group h3{display:flex;align-items:center;gap:.5em;padding-bottom:.55em;margin-bottom:.6em;border-bottom:1px solid var(--rule)}
+#player #page-settings .settings-group h3::before{content:"";display:block;width:.6em;height:.9em;background:var(--edge-ribbon);clip-path:polygon(0 0,100% 0,100% 100%,50% 80%,0 100%)}
+#player #page-settings .settings-content {--ui-button:var(--edge-coral);--ui-on-button:var(--edge-ink);--ui-shadow:none;accent-color:var(--accent)}
+#player #page-settings .settings-help,#player #page-settings .settings-intro{font-size:var(--type-small);line-height:1.68}
+#player #page-settings .settings-content :is(.settings-actions button,.settings-file){font:720 var(--type-small)/1.45 var(--type);min-height:44px;border:1px solid var(--rule);border-radius:2px;box-shadow:none;letter-spacing:.04em}
+#player #page-settings .settings-content :is(.settings-actions button.settings-primary,.settings-segment input:checked+span){background:var(--edge-ribbon);color:var(--edge-ink);border-color:transparent;box-shadow:none}
+#player #page-settings .settings-content .settings-primary:enabled:hover,#player #panel #call-clear:enabled:hover{filter:brightness(1.1)}
+#player #page-settings .mc-tabs{background:var(--page);margin:0 0 1.3em;border-bottom:1px solid var(--rule);gap:.5em}
+#player #page-settings .settings-content .mc-tabs button{padding:.4em .75em;border:none;background:none;font-size:.97em}
+#player #page-settings .settings-content .mc-tabs .settings-primary{background:linear-gradient(transparent 85%,var(--edge-coral) 85% 100%);color:var(--pen)}
+#player #page-settings .settings-segment{padding:0;border:1px solid var(--rule);border-radius:2px;background:transparent;gap:0}
+#player #page-settings .settings-segment span{border-radius:0;min-height:42px;padding:5px 1.1em}
+#player #page-settings .settings-segment input:enabled:not(:checked):hover + span{background:#ff907421}
+#player #settings-appearance .settings-choice-group{display:flex;align-items:center;justify-content:space-between;gap:1em}
+#player #settings-appearance .settings-choice-group legend{float:left;margin:0;align-self:center;line-height:2.4}
+#player #page-settings .settings-actions :is(#save-file,#save-file+.settings-file){min-width:9em;justify-content:center;font-size:var(--type-body);border-color:var(--pen)}
+#player #page-settings .settings-actions #save-file{border-color:transparent}
+#player #panel #panel-body{display:flex;align-self:stretch;position:relative;min-height:0;min-width:0;flex-direction:column;align-items:stretch;gap:0;padding:0;background:none;border:0;overflow:visible}
+#player #panel .power-card{border:0;min-width:0;width:100%;align-self:stretch}
+#player #panel .power-card:not(#power-weather){margin-right:3vw;width:calc(100% - 4vw);flex:1}
+#player #panel #dismiss{width:auto;height:auto;white-space:nowrap}
+#player #panel #power-weather{display:flex;flex-direction:column;align-items:center;flex:1;min-height:0;gap:1.5dvh;background:none;color:var(--edge-paper);padding:0;border-radius:0}
+#player #panel .sky-dial{
+  flex:1;min-height:0;position:relative;align-self:stretch;margin-top:-1.5dvh;z-index:-1;
+  background:url(sky-dial.svg) center/contain no-repeat,radial-gradient(closest-side,#ed775d75,transparent)
+}
+#player #panel [data-rain=true] .sky-dial{filter:saturate(.5) hue-rotate(-25deg)}
+#player #power-weather :is(h3,.power-card-heading>.icon){display:none}
+#player #power-weather .power-card-heading:has(small[hidden]){display:none}
+#player #panel .sky-place{display:flex;gap:.55em;align-items:center;font:800 1.2em var(--type)}
+#player #panel .sky-place .icon{width:1.3em;height:1.3em;color:#ffad9f}
+#player #panel #sky-time{border-left:1px solid #ffddc688;padding-left:1em;margin-left:.44em}
+#player #panel #sky-time span:empty{display:none}
+#player #panel #sky-time .icon{color:var(--edge-coral)}
+#player #panel .power-card-heading small{color:inherit;font:600 var(--type-body) var(--type)}
+#player #panel #weather-controls{margin-top:1.8dvh}
+#player #panel .power-buttons{justify-content:center;align-items:center;gap:1.5vw}
+#player #panel .power-buttons .ui-button{display:flex;gap:.65em;align-items:center;color:var(--edge-paper);background:none;box-shadow:none;font:700 var(--type-body) var(--type);min-height:2.4em;min-width:11vw}
+#player #panel #call-clear{border:1px solid var(--edge-coral);transform:skew(-9deg);border-radius:0}
+#player #panel #release-rain {border:none;font-size:var(--type-small);color:#efc4b7}
+#player #panel #panel-note,#player #panel #holdings{color:var(--edge-paper);text-align:center;margin:6px 0 0;font-size:var(--type-small)}
+#player #panel #panel-note:empty{display:none}
+#player #panel #panel-note:not(:empty){color:var(--pen);background:var(--page);max-height:24dvh;overflow:auto;flex:none}
+#player #panel .power-controls :is(.power-fields label, input, select, .ui-button, textarea, p,summary){font-size:var(--type-body);line-height:1.55}
+#player #panel .power-controls .ui-button:not(#weather-controls *){border-radius:1px;color:var(--edge-ink);background:var(--edge-ribbon);border:0;box-shadow:none;padding:.48em 1.6em;font-weight:750;clip-path:polygon(.5em 0,100% 0,calc(100% - .5em) 100%,0 100%)}
+#player #panel .power-controls .ui-button:enabled:hover,#player #settings-general #pause-world:enabled:hover,#player .town-map-page #town-map-locate:hover{filter:brightness(1.12)}
+#player #panel .power-controls .ui-button:focus-visible{outline:3px solid var(--edge-coral);outline-offset:-4px}
+#player #panel .power-controls .ui-button:disabled{opacity:.6}
+#player #panel :is(#gift-pocket,#chance-pocket){color:var(--accent)}
+#player #panel #panel-body .power-card-heading h3{font:850 1.45em var(--type)}
+#player #panel .power-card:not(#power-weather) .power-controls{margin-top:3dvh;gap:2dvh;position:relative}
+#player #panel .power-card:not(#power-weather) .power-card-heading .icon{width:1.6em;height:1.6em}
+#player #panel .power-card:not(#power-weather) .power-card-heading h3{margin:0;letter-spacing:.06em}
+#player #panel .power-card:not(#power-weather) .power-card-heading small{color:var(--accent);letter-spacing:.06em}
+#player #panel .power-card:not(#power-weather){padding-right:4vw}
+#player #panel .power-card:not(#power-weather)::before{
+  content:"";pointer-events:none;position:absolute;right:1.5vw;top:0;width:1.45vw;height:7dvh;
+  background:var(--edge-ribbon);clip-path:polygon(0 0,100% 0,100% 100%,50% 83%,0 100%)
+}
+#player #panel .power-fields{gap:1em}
+#player #panel .power-fields :is(input,select){border-radius:1px;color:var(--pen)}
+#player #panel .power-controls .muted{color:var(--pencil);font-size:var(--type-small)}
+#player #panel .power-card #gift-custom[open] summary{margin-bottom:1em}
+#player #panel .power-card #wish-form label{font:650 var(--type-body) var(--type);color:var(--pencil)}
+#player #panel #wish-form{gap:1em}
+#player #panel #wish-form #wish-text{
+  --row:1.86em;line-height:var(--row);border:0;border-radius:0;box-shadow:none;padding:0 .25em;min-height:calc(var(--row)*4);
+  background:repeating-linear-gradient(transparent 0 calc(var(--row) - 1px),var(--rule) calc(var(--row) - 1px) var(--row)) local
+}
+#player #panel .power-card:not(#power-weather) .power-card-heading{border-bottom:1px solid var(--rule);padding-bottom:1em}
+@media(max-width:760px),(max-height:520px){
+  #player #page-settings .settings-layout,#player #panel .divine-desk{display:grid;grid-template-columns:100%;grid-template-rows:auto minmax(0,1fr);gap:8px;padding:0 10px}
+  #player #page-settings .settings-layout::before,#player #panel .divine-desk::before,#player #page-settings .settings-layout::after,#player #panel .divine-desk::after{display:none}
+  #player #page-settings .settings-menu,#player #panel .divine-menu{display:flex;align-items:center;gap:0;width:100%;margin:0}
+  #player #page-settings .settings-menu button,#player #panel .divine-menu button,
+  #player #page-settings .settings-menu button[aria-selected=true],#player #panel .divine-menu button[aria-pressed=true]{
+    font-size:16px;justify-content:center;padding:0;flex:1;letter-spacing:0;height:42px
+  }
+  #player :is(.settings-menu,.divine-menu) button .icon,#player #page-settings .settings-menu button[aria-selected=true]::after,#player #panel .divine-menu button[aria-pressed=true]::after{display:none}
+  #player #page-settings .settings-menu button[aria-selected=true],#player #panel .divine-menu button[aria-pressed=true]{background:var(--edge-ribbon);clip-path:none}
+  #player .settings-menu .liquid-indicator{background:var(--edge-ribbon);clip-path:none}
+  #player .settings-menu .liquid-indicator::after,#player .divine-menu [aria-pressed=true]::before{display:none}
+  #player #page-settings .settings-content,#player #panel .power-card:not(#power-weather){padding:16px}
+  #player #page-settings .leaf-marker{display:none}
+  #player #page-settings .settings-content .mc-tabs{gap:.15em}
+  #player #page-settings .settings-content .mc-tabs button{font-size:14px;padding:.4em .25em}
+  #player #page-settings .settings-segment span{padding:5px .62em}
+  #player #settings-appearance .settings-choice-group{display:block}
+  #player #settings-appearance .settings-choice-group legend{float:none}
+  #player #page-settings .settings-actions :is(#save-file,#save-file+.settings-file){min-width:7em}
+  #player #panel .power-card:not(#power-weather)::before{display:none}
+  #player #settings-general header{padding-right:0;min-height:68px}
+  #player #settings-general .rate-stepper{grid-template-columns:1.18fr 1fr 36px .92fr 36px}
+  #player #settings-general #pause-world{font-size:15px;padding:8px 16px}
+  #player #settings-general .advance-section{flex-wrap:wrap}
+  #player #settings-general .advance-section h3{width:100%}
+  #player #panel .sky-dial{margin-top:0;background-size:auto 88%,contain;max-height:90vw;width:100%}
+  #player #panel .power-card:not(#power-weather){width:100%;margin-right:0}
+  #player #panel .power-buttons{gap:12px;flex-wrap:wrap}
+  #player #panel .power-buttons .ui-button{min-width:33%}
+  #player #panel #weather-controls{margin-top:0}
+  #player #panel #panel-body{overflow:auto}
+  #player #panel #power-weather{min-height:330px;justify-content:center}
+  #player #panel .sky-place{font-size:1em;flex-wrap:wrap}
+  #player #settings-general .sight-section{gap:4px 8px}
+}

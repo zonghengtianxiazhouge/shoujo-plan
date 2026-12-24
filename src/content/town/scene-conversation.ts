@@ -114,7 +114,9 @@ function talkingBetweenUs(t:Turn){
   // A selected town reference, explicit pointer or action is handled first.
   // Don't silently replace an empty selection in general conversation with
   // an unrelated page from her calendar on the basis of one shared noun.
-  return a.who==="speaker"||a.who==="pair"||a.who==="other"||
+  // A concrete private recollection is also a selection, even if the last
+  // clause asks what the girl herself did next.
+  return a.recall.length>0||a.who==="speaker"||a.who==="pair"||a.who==="other"||
     t.receipt?.scope==="personal"&&!a.askingBack;
 }
 const topicText=(r:Experience)=>r.thread==="life:pe"?"上午最后一节课："+r.own:r.own;
@@ -264,6 +266,12 @@ export const townScenes:NonNullable<InteractionOptions["scenes"]>={
     if(actor!=="lead"||!linkedStories(read))return;
     return nextConversation(lived(read,at),state,at)?.fact.id??false;
   },
+  reportSource(read,opening,at){
+    const promise=lived(read,at).find(r=>r.fact.id===opening)?.promised;
+    if(!promise)return;
+    const plan=factById(read(STORY) as StoryState,promise);
+    return (plan?.data as {turn?:string}|undefined)?.turn;
+  },
   menu(read,t,at){
     const choices=options(read,t,at);
     return Object.fromEntries([...choices].map(([key,r])=>[key,offer(key,r,t).action]));
@@ -301,6 +309,11 @@ export const townScenes:NonNullable<InteractionOptions["scenes"]>={
       const appointment=appointmentQuestion(rows,t,state);
       if(appointment)return "meeting" in appointment?{fact:appointment.meeting.result.fact.id}:undefined;
     }
+    // The online listener already saw the candidate episodes. When it
+    // remembers no matching episode, a shared noun alone is not a selection.
+    // Exact questions about records still go through their own checks.
+    if(t.receipt?.association?.askingBack&&!subject&&!t.pointedAt&&!corrected&&!payment&&
+        !activityQuestion(t,state,prior))return;
     const hit=subject??corrected?.source??focus(rows,state,t);
     if(hit&&!hit.date&&linkedStories(ctx.getAttribute)&&!t.pointedAt){
       // A topic offered for understanding isn't proof that the requested

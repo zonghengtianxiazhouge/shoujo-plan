@@ -13,7 +13,7 @@ export const protocols = ["chat", "responses", "anthropic"] as const;
 export type ModelProtocol = typeof protocols[number];
 export const efforts = ["default","none","minimal","low","medium","high","xhigh","max"] as const;
 export type ModelEffort = typeof efforts[number];
-export type ProviderConnection = { protocol: ModelProtocol; baseURL: string; effort?: ModelEffort };
+export type ProviderConnection = { outputLimit?:number; explicitCache?:boolean; protocol: ModelProtocol; baseURL: string; effort?: ModelEffort };
 export const providerPresets = {
   deepseek: { label:"DeepSeek", protocol:"chat", baseURL:"https://api.deepseek.com", model:"deepseek-flash" },
   openai: { label:"OpenAI", protocol:"responses", baseURL:"https://api.openai.com/v1", model:"" },
@@ -231,13 +231,14 @@ export function providerPayload(config:ProviderConnection,model:string,system:st
   if(config.effort && !["default","none"].includes(config.effort))maxOutput=Math.max(maxOutput,config.effort==="high"||config.effort==="xhigh"||config.effort==="max"?4096:2048);
   if(url.hostname==="api.deepseek.com"&&(!config.effort||config.effort==="default"))maxOutput=Math.max(maxOutput,4096);
   if(p==="responses")maxOutput=Math.max(config.effort==="none"?64:1024,maxOutput);
+  if(config.outputLimit!==undefined)maxOutput=config.outputLimit;
   if(voicePrefix==="hearing"&&(!structuredHearing(config,model)||history.length))throw Error("本次连接不支持受限的声音理解");
   if(voicePrefix==="review"&&(!structuredReview(config,model)||history.length))throw Error("本次连接不支持受限的私人回顾");
   // A changing top-level schema invalidates the prefix even when the persona
   // is marked. Bind today's references *after* that block, without history.
   const scopedFormat=voicePrefix==="review"?reviewFormat:
     voicePrefix==="hearing"&&model==="gpt-6.1-terra"?hearingFormat:null;
-  const cached=scopedFormat?[{role:"developer",content:block(system)},
+  const cached=config.explicitCache===false?null:scopedFormat?[{role:"developer",content:block(system)},
     {type:"configuration_update",text:scopedFormat(prompt)},{role:"user",content:prompt}]:
     voicePrefix===true&&p==="responses"&&url.href==="https://api.openai.com/v1/responses"&&
       (model==="gpt-6.2-sol"||model==="gpt-6.3-astra")?voiceInput(system,history,prompt):null;
@@ -247,31 +248,32 @@ export function providerPayload(config:ProviderConnection,model:string,system:st
     p==="anthropic"? {model,system,messages,max_tokens:maxOutput} :
     {model,messages:[{role:"system",content:system},...messages],stream:false,
       ...(url.hostname==="api.openai.com"?{max_completion_tokens:maxOutput}:{max_tokens:maxOutput})};
-  const text=voicePrefix==="hearing"&&!scopedFormat?hearingFormat(prompt):undefined;
+  const text=!cached&&scopedFormat?scopedFormat(prompt):voicePrefix==="hearing"&&!scopedFormat?hearingFormat(prompt):undefined;
   return {url,body:{...body,...reasoning,...text?{text}:{}},outputTokens:maxOutput};
 }
 
 export async function providerCompletion(config:ProviderConnection,model:string,key:ModelCredential,system:string,prompt:string,maxOutput:number,
-  signal?:AbortSignal,transport:typeof fetch=fetch,history:readonly HistoryMessage[]=[],diagnostic?:ModelWireTrace,voicePrefix:VoiceWire=false):Promise<TaskResult> {
+  signal?:AbortSignal,transport:typeof fetch=fetch,history:readonly HistoryMessage[]=[],diagnostic?:ModelWireTrace,voicePrefix:VoiceWire=false,record?:(u:TaskResult["usage"])=>void):Promise<TaskResult> {
   const {url,body}=providerPayload(config,model,system,prompt,maxOutput,history,voicePrefix),p=config.protocol;
   const wire=JSON.stringify(body);
   diagnostic?.request(protocolLabels[p],wire,url.origin);
   const data=await request(url,p,key,wire,signal,transport);
-  let content:unknown,input:unknown,output:unknown;
+  const usage=reportedUsage(p,data?.usage);
+  record?.(usage);
+  let content:unknown;
   if(p==="chat"){
     const c=data?.choices?.[0];
     if(diagnostic)diagnostic.response({finish:diagnosticFinish(p,c?.finish_reason),
       ...(typeof c?.message?.content==="string"?{text:c.message.content}:{}),
       ...(typeof c?.message?.content!=="string"&&typeof c?.message?.refusal==="string"?{text:c.message.refusal}:{})});
     if(c?.finish_reason!=="stop" || c.message?.tool_calls?.length || c.message?.refusal) throw new Error("模型未返回完整文本");
-    content=c.message?.content;input=data.usage?.prompt_tokens;output=data.usage?.completion_tokens;
+    content=c.message?.content;
   } else if(p==="anthropic") {
     if(diagnostic)diagnostic.response({finish:diagnosticFinish(p,data?.stop_reason),
       parts:Array.isArray(data?.content)?data.content.flatMap((b:{type?:string;text?:unknown}|null)=>b?.type==="text"&&typeof b.text==="string"?[b.text]:[]):[]});
     if(!["end_turn","stop_sequence"].includes(data?.stop_reason) || !Array.isArray(data.content) ||
       data.content.some((b: {type?:string})=>b?.type==="tool_use"))throw new Error("模型未返回完整文本");
     content=data.content.filter((b:{type?:string})=>b?.type==="text").map((b:{text?:string})=>b.text).join("");
-    input=data.usage?.input_tokens;output=data.usage?.output_tokens;
   } else {
     if(diagnostic){
       const output=Array.isArray(data?.output)?data.output:[];
@@ -284,13 +286,25 @@ export async function providerCompletion(config:ProviderConnection,model:string,
     const blocks=data.output.flatMap((b:{type?:string;role?:string;content?:unknown})=>b?.type==="message"&&b.role==="assistant"&&Array.isArray(b.content)?b.content:[]);
     if(blocks.some((b:{type?:string})=>b?.type==="refusal"))throw new Error("模型未返回完整文本");
     content=blocks.filter((b:{type?:string})=>b?.type==="output_text").map((b:{text?:string})=>b.text).join("");
-    input=data.usage?.input_tokens;output=data.usage?.output_tokens;
   }
   if(typeof content!=="string" || !content.trim() || content.length>16_384)throw new Error("模型返回的文本无效或过长");
-  const usage=typeof input==="number"&&Number.isSafeInteger(input)&&input>=0&&typeof output==="number"&&Number.isSafeInteger(output)&&output>=0
-    ?{input,output,...observedCache(data.usage,input)}:undefined;
+
   const fenced=/^\s*```(?:json)?\s*([\s\S]*?)\s*```\s*$/i.exec(content);
   return {text:fenced?.[1]??content,...(usage?{usage}:{})};
+}
+
+export function reportedUsage(p:ModelProtocol,data:Record<string,unknown>|undefined):TaskResult["usage"]{
+  if(!data)return;
+  const input=p==="chat"?data.prompt_tokens:data.input_tokens,output=p==="chat"?data.completion_tokens:data.output_tokens;
+  const count=(v:unknown):v is number=>typeof v==="number"&&Number.isSafeInteger(v)&&v>=0;
+  if(!count(input)||!count(output))return;
+  if(p==="anthropic"){
+    const r=data.cache_read_input_tokens,w=data.cache_creation_input_tokens;
+    if(r!==undefined&&!count(r)||w!==undefined&&!count(w))return;
+    return {input:input+(r??0)+(w??0),output,...r!==undefined?{cacheRead:r}:{},...w!==undefined?{cacheWrite:w}:{}};
+  }
+  const cache=observedCache(data,input);
+  return {input,output,...(cache.cacheRead??0)+(cache.cacheWrite??0)<=input?cache:{}};
 }
 
 export function observedCache(usage:{prompt_cache_hit_tokens?:number;prompt_tokens_details?:{cached_tokens?:number};

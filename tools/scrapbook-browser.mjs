@@ -90,7 +90,39 @@ await browserRun(async page=>{
   assert.equal(await sheet.innerText(),"画图表、排版");
   assert.equal(await current.locator(".second-hand").textContent(),"");
   await turn("说好的事");await marks.getByText(/下回照着它来/).click();
-  assert.match(await current.innerText(),/12月21日[\s\S]*先看自己那一栏/);
+  const date=q(".scrap-dateline .folio-date");
+  assert.equal(await date.getAttribute("data-date"),"2026-12-21");
+  assert.match(await date.innerText(),/12\s*\/\s*21/);
+  assert.match(await current.innerText(),/先看自己那一栏/);
+  // Opening and closing must cover the same part of the original print.
+  // Closing releases focus immediately, not the image that is still moving.
+  await page.emulateMedia({reducedMotion:"no-preference"});
+  const trip=await page.evaluate(()=>{
+    const source=document.querySelector("button.scrap-photo"),album=document.querySelector(".album-stage");
+    const bounds=node=>{
+      const {x,y,width,height}=node.getBoundingClientRect();
+      return [x+width/2,y+height/2,width,height].map(Math.round);
+    };
+    function sample(){
+      const slide=album.getAnimations().find(a=>a.transitionProperty==="transform");
+      if(!slide)throw Error("Missing photograph motion");
+      const path=[0,.5].map(t=>{
+        slide.currentTime=t*slide.effect.getTiming().duration;
+        return bounds(album);
+      });
+      for(const a of album.getAnimations())a.finish();
+      return path;
+    }
+    const origin=bounds(source.querySelector(".album-print"));
+    source.focus({preventScroll:true});source.click();
+    const [start,inside]=sample();
+    album.querySelector("header button:last-child").click();
+    const retained=!!album.querySelector("img"),[,outside]=sample();
+    return {origin,start,inside,outside,retained,back:document.activeElement===source};
+  });
+  assert.deepEqual(trip.start.slice(0,2),trip.origin.slice(0,2));
+  assert.ok(trip.start[2]<trip.inside[2]&&trip.retained&&trip.back);
+  assert.deepEqual(trip.inside,trip.outside);
   await q("button.scrap-photo").click();await see("20-pause");
   await page.keyboard.press("ArrowRight");await see("20-relieved");
   const spoken=await stage.locator(".album-caption p").textContent();
@@ -171,8 +203,10 @@ await browserRun(async page=>{
   }),"打开时能直接读到她的回话，不让同日的其他日常挤出屏幕");
   const revisit=current.locator(".scrap-entry").filter({has:voice});
   await revisit.locator(".scrap-echo").filter({hasText:"澪做了一顿饭。"}).click();
-  assert.match(await current.innerText(),/12月7日[\s\S]*少切一点/);
-  await q(".scrap-page footer button").last().click();
+  assert.equal(await date.getAttribute("data-date"),"2026-12-07");
+  assert.match(await date.innerText(),/12\s*\/\s*07/);
+  assert.match(await current.innerText(),/少切一点/);
+  await q("#leaf-foot .folio-pager button").last().click();
   await q(".scrap-ask").filter({hasText:"接着聊"}).click();
   await q("#talk-subject").filter({hasText:/12月7日.*做了一顿饭/}).waitFor();
   assert.equal(await q("#words").inputValue(),"");
@@ -269,6 +303,49 @@ await browserRun(async page=>{
   await q("#reply-preview").filter({hasText:"按门铃"}).waitFor();
   const guessed=town.restore(readManualSave(await manualSave(page)));
   assert.equal(latestTurn(guessed).pointedAt,moment(guessed,"book-marked").id);
+  // The classroom print and its sketch belong to the newly read hint,
+  // not to the earlier riddle or the eventual answer.
+  await open(23);await go(page,"scrapbook");await choose("推理小说");
+  const cluePhoto=q("#page-scrapbook .print-classroomClue");
+  assert.equal(await cluePhoto.count(),0);
+  await open(24);await go(page,"scrapbook");await choose("推理小说");
+  await q(".scrap-quick").selectOption("2026-12-09/推理小说");
+  await see("24-clue");
+  assert.ok(await cluePhoto.evaluate(img=>img.complete&&img.naturalWidth>0));
+  assert.match(await current.locator("[data-kind=clue]").innerText(),/小狗/);
+  assert.doesNotMatch(await current.innerText(),/八哥/);
+  const bookmark=name=>q('[data-bookmark="'+name+'"]').click();
+  // Both the outer leaf and the inner writing area must have a real
+  // non-zero scroll position. Zero would also pass after an accidental reset.
+  await page.setViewportSize({width:320,height:568});
+  const scrollEnd=async selector=>q(selector).evaluate(el=>{el.scrollTop=el.scrollHeight;return el.scrollTop;});
+  const bookOffset=await scrollEnd(".scrap-writing");
+  await bookmark("archive");await q(".archive-print .print-classroomClue").waitFor({state:"attached"});
+  assert.equal(await q("#archive-date").inputValue(),"2026-12-09");
+  const archiveOffset=await scrollEnd("#page-archive");
+  assert.ok(bookOffset>0&&archiveOffset>0);
+  await bookmark("scrapbook");
+  assert.equal(await q(".scrap-writing").evaluate(el=>el.scrollTop),bookOffset);
+  await bookmark("archive");
+  assert.equal(await q("#page-archive").evaluate(el=>el.scrollTop),archiveOffset);
+  await page.setViewportSize({width:390,height:844});
+  await bookmark("scrapbook");
+  await q(".scrap-quick").selectOption("2026-12-08/推理小说");
+  const readAt=await q(".scrap-writing").evaluate(el=>{el.scrollTop=el.scrollHeight;return el.scrollTop;});
+  await bookmark("diary");
+  assert.ok(await q(".diary-sketch").evaluate(async img=>{await img.decode();return img.naturalWidth>0;}));
+  await bookmark("archive");
+  assert.equal(await q("#archive-date").inputValue(),"2026-12-09","普通书签不替玩家改变日期");
+  const timelines=q("#archive-branch");
+  assert.ok(await timelines.locator("option").count()>1);
+  await timelines.selectOption({index:1});
+  await bookmark("scrapbook");
+  await q(".scrap-open-day:visible").click();
+  assert.equal(await timelines.evaluate(el=>el.selectedIndex),0,"手账只查自己的时间线");
+  assert.equal(await q("#archive-date").inputValue(),"2026-12-08");
+  await bookmark("scrapbook");
+  assert.equal(await q(".scrap-quick").inputValue(),"2026-12-08/推理小说");
+  assert.equal(await q(".scrap-writing").evaluate(el=>el.scrollTop),readAt);
   await open(32);await go(page,"scrapbook");await choose("推理小说");
   await q(".scrap-quick").selectOption("2026-12-30/推理小说");
   assert.match(await laterLink.innerText(),/1月1日 14:02 · 又读了几页/);

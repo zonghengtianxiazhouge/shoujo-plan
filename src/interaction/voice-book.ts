@@ -3,10 +3,11 @@ import type { Json } from "../core/json.ts";
 import { MINUTE, type Person } from "../life/types.ts";
 import { row } from "../story/schema.ts";
 import { heardDialogue } from "./recent-dialogue.ts";
+import type { OwnTime, OwnTimePolicy } from "./voice-plans.ts";
 import { confideTopic } from "./relationship.ts";
 import type { StoryState } from "../story/types.ts";
 import { attempts, openOffer, pickFor, trialOf, type Games, type Offer, type Pick, type Hand } from "./voice-scenes.ts";
-import { meeting, nextOccasion, pictureFor, quietRequested, seenSince, type LifeWords, type Occasion, type SkyMemory, type Sketch } from "./voice-memory.ts";
+import { meeting, nextOccasion, pictureFor, quietRequested, recentWish, seenSince, type LifeWords, type Occasion, type SkyMemory, type Sketch } from "./voice-memory.ts";
 import { livedView, type Lived } from "./voice-outlook.ts";
 import { readChapter, type Chapter, type Chapters } from "./voice-chapters.ts";
 import { cancelsVisit, separateStatement, speech, updateAddress, type Address } from "./voice-speech.ts";
@@ -21,11 +22,11 @@ export type Move = Exclude<Gesture,Hand> | keyof typeof attempts;
 export type Guess = typeof attempts[keyof typeof attempts] | "pass";
 export type Reading = "uncertain"|"someone"|"chance"|"limited"|"odd"|"natural"|"power"|"divine"|"doubt"|
   "familiar"|"friend"|"guarded"|"space"|"comfortable"|"kind"|"pushy";
-export type Reaction = {move?:Move; reading?:Reading;offer?:Offer;later?:true;remember?:true;show?:true;useTime?:string};
+export type Reaction = {move?:Move; reading?:Reading;offer?:Offer;later?:true;remember?:true;show?:true;useTime?:string;after?:string};
 export type FreeMoment={id:string;text:string;at:number;follows?:string;place?:string;until?:number;options?:Record<string,string>};
 export type Stage = {action:string;serial:number;start:number};
 export type Encounter = {v:1|2; stage:Stage|null; answer?:{to:string;guess:Guess};
-  through?:number;sky?:SkyMemory;occasion?:Occasion;pick?:Pick;cancel?:string;picture?:Sketch;free?:FreeMoment;confiding?:true};
+  through?:number;sky?:SkyMemory;occasion?:Occasion;pick?:Pick;cancel?:string;picture?:Sketch;free?:FreeMoment;confiding?:true;ownTime?:OwnTime};
 export type Tag = "first"|"again"|"exchange"|"unanswered"|"claim"|"selfReported"|"observed"|"matched"|"missed"|"varied"|
   "days"|"canPlay"|"company"|"shown"|"paused"|"reserved"|"kept"|"due"|"calledOff"|"sketching"|"picture"|"changedSky"|
   "nowRight"|"nowWrong"|"passed"|"initiative"|"return"|"leftOpen"|"twice"|"metBefore"|Reading;
@@ -34,6 +35,7 @@ export type VoiceEntry = {
   need?:readonly Tag[]; exclude?:readonly Tag[]; words?:RegExp; offers?:readonly Offer[];
 };
 export type VoiceBook = {
+  ownTime?:OwnTimePolicy;
   freeMoment?:(story:StoryState,own:ReadonlySet<string>,at:number)=>FreeMoment|undefined;
   actor:string; place:string; actions:Readonly<Record<string,RegExp>>; entries:readonly VoiceEntry[];
   life:LifeWords; games:Games;self:string; chapters:Chapters;
@@ -96,7 +98,7 @@ export function ordinaryVoice(t:Turn) {
 // mind. A change of subject, refusal or previous test closes that opportunity.
 export function voiceOccasion(book:VoiceBook,s:InteractionState,p:Person,at:number,story:StoryState) {
   const stage=stageFor(book,p), prior=before(s,book.actor);
-  if(!prior.length)return;
+  if(!prior.some(t=>heardDialogue(t,at)))return;
   const through=s.memories[book.actor]!.length;
   if(!stage){
     const free=freeMoment(book,s,at,story,through);
@@ -124,11 +126,12 @@ export function freeMoment(book:VoiceBook,s:InteractionState,at:number,story:Sto
   return book.freeMoment(story,own,at);
 }
 export function encounter(book:VoiceBook,s:InteractionState,t:Turn,stage:Stage|null,at:number,story?:StoryState,
-  through=s.memories[t.actor]!.length):Encounter {
+  through=s.memories[t.actor]!.length,slot?:OwnTime):Encounter {
   const prior=before(s,t.actor,t), last=prior.at(-1);
   const previous=open(last,stage,at);
   const setting:Encounter=story?{v:2,stage,through}:{v:1,stage};
   if(story){
+    if(slot&&book.ownTime&&t.input&&ordinaryVoice(t))setting.ownTime=slot;
     const sky=seenSince(book,s,prior,story,at,through);
     if(sky)setting.sky=sky;
     // Keep old openings and their already-reviewed days intact. Only a
@@ -172,7 +175,8 @@ export function selectEntries(entries:readonly VoiceEntry[],tags:ReadonlySet<Tag
     });
 }
 
-export type VoiceMenu={moves:Move[];readings:Reading[];offers?:Offer[];later?:boolean;remember?:boolean;show?:boolean;useTime?:Record<string,string>};
+export type VoiceMenu={moves:Move[];readings:Reading[];offers?:Offer[];later?:boolean;remember?:boolean;show?:boolean;
+  useTime?:Record<string,string>;after?:Record<string,string>};
 export type VoicePrompt={
   chapter?:Chapter;
   nearby?:string;
@@ -263,7 +267,7 @@ export function voiceView(book:VoiceBook,s:InteractionState,t:Turn,at:number) {
   // her of the conversation (or of her chance to decide what to do).
   const deciding=sameEvent&&!!free.options&&!!free.until&&at<free.until;
   const life=t.encounter?.v===2?livedView(book,prior,t,at,tags,sources,words,ordinaryVoice(t)||deciding,s):undefined;
-  const selected=selectEntries(book.entries,tags,words);
+  const selected=heard||words?selectEntries(book.entries,tags,words):[];
   const prompt:VoicePrompt={notes:Object.fromEntries(selected.map(e=>[e.id,e.text])),
     ...(life?{life}:{}),
     ...(address.requested?{requestedName:address.requested.name}:{}),
@@ -327,6 +331,14 @@ export function voiceView(book:VoiceBook,s:InteractionState,t:Turn,at:number) {
     if(prompt.menu&&free.options&&free.until&&at<free.until&&!tags.has("paused")&&!life.forgotten)
       prompt.menu.useTime=free.options;
   }
+  const slot=t.encounter?.ownTime,policy=book.ownTime;
+  if(slot&&policy&&prompt.menu&&!prompt.menu.useTime&&life&&!life.choice&&!life.forgotten&&!t.encounter?.answer&&
+      !tags.has("first")&&!tags.has("paused")&&!t.receipt?.association?.askingBack){
+    const previous=recentWish(prior,t.actor,at);
+    prompt.menu.after=Object.fromEntries(slot.options.map(key=>[key,policy.choices[key]!.want]));
+    if(previous?.encounter?.ownTime?.serial===slot.serial&&previous.reaction?.after!=="drop")
+      prompt.menu.after.drop="先放下刚才的打算";
+  }
   const active=selected.filter(e=>!e.offers||e.offers.some(k=>prompt.menu?.offers?.includes(k)));
   if(active.length!==selected.length)prompt.notes=Object.fromEntries(active.map(e=>[e.id,e.text]));
   const conversation=!!words&&!t.choice&&!t.pointedAt&&!t.receipt?.chain&&!!t.receipt?.scene;
@@ -342,9 +354,11 @@ export function voiceView(book:VoiceBook,s:InteractionState,t:Turn,at:number) {
 }
 
 export function parseReaction(raw:Json,menu:VoiceMenu|undefined,spoken:Json|undefined):Reaction {
-  const r=row(raw,"move reading offer later remember show useTime","声音反应");
+  const r=row(raw,"move reading offer later remember show useTime after","声音反应");
   if(!menu||!Object.keys(r).length||
       r.useTime!==undefined&&(typeof r.useTime!=="string"||!menu.useTime||!Object.hasOwn(menu.useTime,r.useTime))||
+      r.after!==undefined&&(typeof r.after!=="string"||!menu.after||!Object.hasOwn(menu.after,r.after)||
+        typeof spoken!=="string"||!spoken.trim())||
       r.offer!==undefined&&!menu.offers?.includes(r.offer as Offer)||
       r.later!==undefined&&(!menu.later||r.later!==true)||
       r.remember!==undefined&&(!menu.remember||r.remember!==true)||
@@ -353,7 +367,7 @@ export function parseReaction(raw:Json,menu:VoiceMenu|undefined,spoken:Json|unde
       r.reading!==undefined&&!menu.readings.includes(r.reading as Reading))
     throw Error("当下没有这个动作或认知依据");
   const trial=r.move&&Object.hasOwn(attempts,String(r.move));
-  if([r.offer,r.later,r.show,trial,r.useTime].filter(Boolean).length>1)throw Error("一次只能发起一件事");
+  if([r.offer,r.later,r.show,trial,r.useTime,r.after].filter(Boolean).length>1)throw Error("一次只能发起一件事");
   if(r.offer&&(typeof spoken!=="string"||!spoken.trim()))throw Error("邀请需要说给对方听");
   if(r.offer==="duel"&&/我(?:就|会|要)?出(?:的是|了)?(?:石头|剪刀|布)/u.test(String(spoken)))throw Error("猜拳不能提前报出手势");
   if((r.reading==="space"||r.reading==="guarded")&&(r.offer||r.show||trial||r.move==="heart"))

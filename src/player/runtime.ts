@@ -9,6 +9,7 @@ import { initialVirtualTime, OnlineSession, reserveOfflineTarget, resumeCached }
 import { TownCacheConflict } from "../adapters/town-cache.ts";
 import { advanceByDay } from "../adapters/offline-simulation.ts";
 import { SimulationAdvanceError } from "../core/engine.ts";
+import { schoolWatch } from "./school-watch.ts";
 import { observeWorld } from "../observation/adapter.ts";
 import { perform } from "../observation/interactions.ts";
 import { notebookReader } from "../observation/notebook.ts";
@@ -110,6 +111,11 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
   let engine: ReturnType<typeof world.start> | undefined, fault = "", cacheReason = "";
   let cachedTimeline:TimelineOrigin|undefined;
   const playbackMemory:PlaybackMemory={};
+  function bindWatch(source:ReturnType<typeof world.start>,saved?:PlaybackMemory["sight"]){
+    const policy=town?.options.schoolPair;
+    return policy?.supports(source.attribute.bind(source))?schoolWatch(source,world.life,policy,saved):undefined;
+  }
+  let watch:ReturnType<typeof bindWatch>;
   let cache: keyof typeof cacheNotices = store ? "ready" : "unavailable";
   let resumeProgramDay = false; // Re-open only an in-flight batch, not an old save's unfinished diaries.
   let offlineMode: "program" | "model" = "program", offlineTarget: number | undefined;
@@ -122,6 +128,7 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
           const loaded=world.restore(saved.snapshot);
           if(recollection&&saved.timeline&&loaded.attribute(recallBranchKey)!==null&&loaded.attribute(recallBranchKey)!==saved.timeline.id)
             throw new TownSaveError("主动回想档与运行缓存的活动分支不一致");
+          watch=bindWatch(loaded,saved.sight);
           engine=loaded;
           if(saved.transfer)playbackMemory.transfer=saved.transfer;
           if(saved.arrival)playbackMemory.arrival=saved.arrival;
@@ -243,9 +250,11 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
   }
   let suspendedAt:number|undefined, hiddenHoldStart:number|undefined;
   let witnessedSince = current.nowMs, currentWitness: WorkTableWitness|undefined;
+  if(!restored)watch=bindWatch(current);
+  const sight=()=>watch&&(watch.sight.seen.length||watch.sight.target!=="lead")?watch.sight:undefined;
   let live=liveMoments(current);
   let readBook=scrapbookReader(current);
-  function dropObservationWitness(){witnessedSince=current.nowMs;currentWitness=undefined;live=liveMoments(current);}
+  function dropObservationWitness(){watch?.sample(false);witnessedSince=current.nowMs;currentWitness=undefined;live=liveMoments(current);}
   const presentation=new PresentationClock(monotonic,blocked=>{
     // A hidden window can still receive a model result. Only count the part of
     // its wall-clock absence NOT spent waiting (also across OS sleep).
@@ -383,7 +392,7 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
     }
   }
   let stamp = "", saveGeneration = 0;
-  function currentStamp() { return [current.nowMs,current.historySize,current.paused,current.rate("online"),current.rate("offline"),offlineMode,offlineTarget,Boolean(presentation.reason)].join(":"); }
+  function currentStamp() { return [watch?.sight.target,watch?.sight.seen.length,current.nowMs,current.historySize,current.paused,current.rate("online"),current.rate("offline"),offlineMode,offlineTarget,Boolean(presentation.reason)].join(":"); }
   function writeCurrent(leaving=false): boolean | Promise<boolean> {
     if (!store || fault) return false;
     const generation=++saveGeneration, target=currentStamp();
@@ -398,7 +407,7 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
       stamp=target;
       const job=store.write(writeRuntimeCache({checkpointWallMs:(leaving&&hiddenHoldStart!==undefined?wallClock():suspendedAt) ?? wallClock(), snapshot:current.snapshot(),
         ...(!leaving&&presentation.reason?{presentationBlocked:true as const}:{}),
-        ...playbackMemory,
+        ...playbackMemory,...(sight()?{sight:sight()!}:{}),
         ...(timelines ? {timeline:timelines.origin} : {}),
         ...(game ? {offline:{mode:offlineMode,...(offlineTarget === undefined ? {} : {targetMs:offlineTarget})}} : {})}));
       return job ? track(job.then(()=>result(true),error=>result(false,error))) : result(true);
@@ -544,6 +553,12 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
   void continueOffline();
   return {
     playbackMemory,
+    get watch(){return watch;},
+    follow(id:string){
+      if(!watch||watch.sight.target===id)return;
+      dropObservationWitness();watch.follow(id);
+    },
+    mioView:()=>observeWorld(current,life()),
     acquirePresentationHold(reason:"story") {
       if(closed || suspendedAt!==undefined || !game || intentionWriting || game.advancing || offlineTarget!==undefined)
         throw Error("当前无法开始剧情。");
@@ -554,13 +569,14 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
     get presentationHold(){return presentation.reason;},
     sceneLine(view:ReturnType<typeof observeWorld>,visible:boolean){
       if(!formal||suspendedAt!==undefined||offlineTarget!==undefined||view.time!==current.nowMs)return;
+      if(view.town?.id!=="lead")return;
       return live(view,visible,monotonic(),id=>readBook.parcels().some(g=>g.uses.some(u=>u.id===id))||
         readBook.opportunities().some(o=>o.steps.some(step=>step.id===id)));
     },
     diaryPapers(date:string){
       return formal?diaryPapers(current,Date.parse(date+"T00:00:00Z")):[];
     },
-    scrapbook(){return formal?readBook():[];},
+    scrapbook(){return formal?(watch?.scrapbook(readBook())??readBook()):[];},
     parcels(){return formal?readBook.parcels():[];},
     opportunities(){return formal?readBook.opportunities():[];},
     // Read the public prop of this witnessed fact once, when opening the scene.
@@ -577,6 +593,7 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
     },
     observationCue(view = observeWorld(current,life())){
       if (!formal || suspendedAt !== undefined || offlineTarget !== undefined || view.time !== current.nowMs) return;
+      if(watch&&watch.sight.target!=="lead")return;
       currentWitness=witnessWorkTable(view)??currentWitness;
       return observationLiveCue(current,view,timelines?.origin.id ?? "online",witnessedSince,currentWitness);
     },
@@ -625,7 +642,7 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
       suspend(); game?.close(); presentation.clear(); checkpoint(true); closed=true;
     },
     observe: () => {
-      const view=observeWorld(current,life());
+      const view=observeWorld(current,life(),watch?.sight.target);
       return presentation.reason?{...view,presentationHeld:true}:view;
     },
     notebook: () => book(),
@@ -655,7 +672,7 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
       return fault || (cache==="protected" && cacheReason
         ? "运行缓存无法读取："+cacheReason+"。原缓存已保留，请读取可用的手动存档。"
         : cacheNotices[cache]) || (waitingForModel ? "离开期间有日记尚未生成。你可以连接模型，或不连接、先继续生活。" :
-          offlineTarget !== undefined ? "正在回顾这段时间…" : batchError);
+          offlineTarget !== undefined ? "正在回顾这段时间…" : batchError||game?.pairProblem||"");
     },
     get canRecoverCache() { return canRecover(); },
     recoverCache() {
@@ -682,18 +699,19 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
       }
     },
     // Export/read is not a request to start an autonomous or paid interaction.
-    save() { tick(false); return writeManualSave(current.snapshot(),timelines?.origin,playbackMemory.transfer,playbackMemory.arrival); },
+    save() { tick(false); return writeManualSave(current.snapshot(),timelines?.origin,playbackMemory.transfer,playbackMemory.arrival,sight()); },
     load(source: string) {
       if (busy || intentionWriting) throw new Error("请等待当前操作结束后读档。");
       const data = readManualRecord(source), loaded = world.restore(data.snapshot);
       if(recollection&&data.timeline&&loaded.attribute(recallBranchKey)!==null&&loaded.attribute(recallBranchKey)!==data.timeline.id)
         throw new TownSaveError("主动回想档不属于所声明的存档分支");
+      const loadedWatch=bindWatch(loaded,data.sight);
       rememberEnding();
       timelines?.fork(loaded,data.timeline);
       if(recollection&&timelines)bindRecollectionBranch(loaded,timelines.origin.id);
       stopOffline();
       offlineReview.clear();
-      game?.close(); presentation.clear(); current = loaded; dropObservationWitness(); game = bindGame();
+      game?.close(); presentation.clear(); current = loaded; watch=loadedWatch; dropObservationWitness(); game = bindGame();
       game?.recoverAbandonedGeneration();
       if(data.transfer)playbackMemory.transfer=data.transfer;else delete playbackMemory.transfer;
       if(data.arrival)playbackMemory.arrival=data.arrival;else delete playbackMemory.arrival;

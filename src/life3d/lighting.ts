@@ -2,6 +2,7 @@ import {
   BufferGeometry, Color, DirectionalLight, Float32BufferAttribute, FogExp2, HemisphereLight,
   LineSegments, Mesh, MeshToonMaterial, PointLight, ShaderMaterial, Vector3, type Object3D, type Scene, type MeshStandardMaterial,
 } from "three";
+import type { RelightFrame, RelightLight } from "./relight.ts";
 import { projection, rainGlass, skyDome, skyUniforms } from "./sky.ts";
 import type { Location, Vec3 } from "./catalog.ts";
 import { finishSurface } from "./surface.ts";
@@ -62,7 +63,11 @@ export class LightRig {
   private direction=new Vector3();
   private cinema=false;
   private streetlights:Vec3[]|undefined;
+  private blendStreet=false;
   get folds(){return this.u.folds.value;}
+  get roadSky(){return {horizon:this.u.horizon,zenith:this.u.zenith};}
+  get rainVisible(){return this.rain.visible;}
+  set rainVisible(show:boolean){this.rain.visible=show;}
   constructor(scene:Scene){
     scene.fog=this.fog;
     scene.add(this.sky,this.sun,this.sun.target,this.hemi,...this.lamps,this.rain);
@@ -160,6 +165,7 @@ export class LightRig {
     this.fog.color.copy(u.horizon.value);
     const indoor=place.indoors && anchor!=="balcony" && anchor!=="laundry";
     this.streetlights=place.indoors?undefined:place.lamps;
+    this.blendStreet=place.file==="places/street.glb";
     const cinematic=this.cinema=anchor.startsWith("screen");
     this.fog.density=(indoor?.019:.008)*(wet?1.83:1);
     this.rain.visible=wet && !indoor;
@@ -195,17 +201,20 @@ export class LightRig {
       this.lamps[0]!.intensity=6.8;
     }
   }
-  tick(seconds:number, point:Vector3, air=outdoorAir){
+  tick(seconds:number, point:Vector3, air=outdoorAir, allowStreetBlend=false){
     // Sample around the actor, not the camera. Heavy hanging fabric responds
     // a little later; use the same field at an earlier instant so seeking
     // or pausing does not depend on a previous frame.
     breeze(this.u.gust.value,seconds,point,air).divideScalar(outdoorAir);
     breeze(this.u.drift.value,seconds-.32,point,air).divideScalar(outdoorAir);
     if(this.streetlights?.length){
-      let first:Vec3|undefined,second:Vec3|undefined,d1=Infinity,d2=Infinity;
+      const blend=allowStreetBlend&&this.blendStreet;
+      let first:Vec3|undefined,second:Vec3|undefined,d1=Infinity,d2=Infinity,d3=Infinity;
       for(const p of this.streetlights){
         const d=(point.x-p[0])**2+(point.z-p[2])**2;
-        if(d<d1){second=first;d2=d1;first=p;d1=d;}else if(d<d2){second=p;d2=d;}
+        if(d<d1){second=first;if(blend)d3=d2;d2=d1;first=p;d1=d;}
+        else if(d<d2){second=p;if(blend)d3=d2;d2=d;}
+        else if(blend&&d<d3)d3=d;
       }
       [first,second].forEach((p,i)=>{
         if(!p)return;
@@ -215,6 +224,13 @@ export class LightRig {
         // machines) light themselves. They are not 4 m overhead lamps.
         const height=p[1]-point.y;
         lamp.intensity=(height<1.9?.13:height<2.4?1.7:height<3.1?25:42)*this.u.night.value;
+        // On the street's two-light budget, no secondary emitter may silently
+        // jump from a tall pole to a wall fixture at nonzero contribution.
+        // Only this physical GLB also has the persistent authored ground bake.
+        if(blend&&Number.isFinite(d3)){
+          const q=Math.min(1,Math.max(0,(Math.sqrt(d3)-Math.sqrt(i?d2:d1))/.72));
+          lamp.intensity*=q*q*(3-2*q);
+        }
       });
     }
     if(this.cinema)this.lamps[0]!.color.set(0xffac81).lerp(new Color(0xa9c4ff),.5+.49*Math.sin(seconds*.73));
@@ -222,6 +238,18 @@ export class LightRig {
     this.sun.target.position.copy(point);this.sun.target.position.y+=.72;
     this.sun.position.copy(this.sun.target.position).add(this.direction);
     this.sky.position.copy(point);this.rain.position.copy(point);
+  }
+  projection(time:number,quality:RelightFrame["quality"]):RelightFrame{
+    const snapshot=(light:DirectionalLight|PointLight|HemisphereLight,kind:string,key:string):RelightLight=>Object.freeze({
+      key,kind,position:Object.freeze(light.position.toArray()),
+      color:Object.freeze([light.color.r,light.color.g,light.color.b] as const),
+      intensity:light.intensity,range:light instanceof PointLight?light.distance:0,
+    });
+    return Object.freeze({minuteOfDay:time%86_400_000/60_000,seconds:this.u.clock.value,rain:!!this.u.wet.value,
+      wetness:this.u.wet.value,night:this.u.night.value,quality,
+      lights:Object.freeze([snapshot(this.sun,"directional","sun"),snapshot(this.hemi,"hemisphere","sky"),
+        ...this.lamps.map((lamp,i)=>snapshot(lamp,"point","rig-"+i))]),
+    });
   }
   release(){
     this.sun.shadow.dispose();

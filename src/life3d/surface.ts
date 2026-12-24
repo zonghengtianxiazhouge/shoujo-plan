@@ -100,8 +100,15 @@ const texture=`
   if(surface==15)outgoingLight=mix(outgoingLight,1.23*diffuseColor.rgb,.64);
   if(surface==9 && wet>0. && N.y>.55){
     float puddle=smoothstep(.44,.68,grain(site.xz*vec2(1.9,1.1)));
+#ifdef RR_WATER
+    vec4 road=rrClassify(site,N,diffuseColor.rgb);
+    float legacy=1.-road.w;
+    outgoingLight=mix(outgoingLight,mix(outgoingLight*.61,horizon*.63,puddle*(.15+.61*pow(1.-V.y,3.))),legacy);
+    if (legacy>.001)outgoingLight+=legacy*.045*puddle*wave(site.xz*2.);
+#else
     outgoingLight=mix(outgoingLight*.61,horizon*.63,puddle*(.15+.61*pow(1.-V.y,3.)));
     outgoingLight+=.045*puddle*wave(site.xz*2.);
+#endif
   }
   if(surface==10 || surface==13){
     vec2 p=site.xz;

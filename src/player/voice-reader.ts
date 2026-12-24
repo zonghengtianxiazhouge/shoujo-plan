@@ -72,6 +72,11 @@ export function voiceReading(book:VoiceBook,state:InteractionState,now:number){
     const r=outlook[key as keyof typeof outlook];
     rows.set(r.axis,r.thought+"　"+source(id));
   }
+  const own=t.reaction?.after?t:v.prompt.life?.wish?state.turns[v.prompt.life.wish]:undefined;
+  if(own?.reaction?.after){
+    const key=own.reaction.after;
+    rows.set("当时的打算",(key==="drop"?"先放一放":book.ownTime?.choices[key]?.want)+"　"+source(own.id));
+  }
   const next=t.reaction?.reading;
   if(next){
     const r=outlook[next];rows.set(r.axis,r.thought+"　"+source(t.id));

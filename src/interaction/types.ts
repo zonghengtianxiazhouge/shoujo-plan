@@ -56,6 +56,7 @@ export type MemoryPolicy = { halfLifeDays: number; reinforcement: number; candid
   strengthWeight: number; relevanceWeight: number; maxChance: number };
 export type InteractionOptions = {
   voiceBook?:VoiceBook;
+  schoolPair?:import("./school-days.ts").SchoolPolicy & {life:LifeConfig};
   scenes?: {
     opening(read:AttributeReader,s:InteractionState,actor:string,at:number):string|false|undefined;
     menu(read:AttributeReader,t:Turn,at:number):Record<string,string>;
@@ -64,6 +65,7 @@ export type InteractionOptions = {
     dialogueCue?(read:AttributeReader,s:InteractionState,t:Turn,at:number):string|undefined;
     topicKey(story:StoryState,actor:string,fact:string,at:number):string|undefined;
     canPoint(read:AttributeReader,actor:string,fact:string,at:number):boolean;
+    reportSource?(read:AttributeReader,opening:string,at:number):string|undefined;
     link(ctx:SimulationContext,s:InteractionState,t:Turn,idea?:{key:string;quote:string},about?:string):SceneLink|undefined;
     view(read:AttributeReader,t:Turn,at:number,evidence:readonly Evidence[],recent?:readonly Frame["recent"][number][],
       history?:SimulationContext["historyBetween"]):Record<string,Json>|undefined;

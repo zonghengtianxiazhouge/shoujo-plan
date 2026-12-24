@@ -4,7 +4,7 @@ import { officialTown } from "../src/app/town-session.ts";
 import { MINUTE } from "../src/life/types.ts";
 import { townDirectory } from "../src/player/town-view.ts";
 
-test("学校地点只提示实际未开放，不展示营业表；地图读操作不改变世界", () => {
+test("学校地点标注实际开放情况和公开作息，私人住所没有营业表；地图读操作不改变世界", () => {
   const town = officialTown(), engine = town.start();
   const start = engine.nowMs;
   for (const [minutes, closed] of [[779, true], [780, false], [1500, true]] as const) {
@@ -12,7 +12,15 @@ test("学校地点只提示实际未开放，不展示营业表；地图读操�
     const before = engine.snapshot(), rows = townDirectory(engine, town.config.life);
     assert.deepEqual(engine.snapshot(), before);
     for (const [id, use] of [["classroom", "学习"], ["field", "体育运动"]]) {
-      assert.equal(rows.find(p => p.id === id)?.lines, use + (closed ? "。暂未开放" : ""));
+      const entry=rows.find(p => p.id === id)!;
+      assert.equal(entry.lines, use + (closed ? "。暂未开放" : ""));
+      assert.equal(entry.status,closed?"暂未开放":"开放中");
+    }
+    assert.deepEqual(rows.find(p => p.id === "library")?.hours, [7*60+55,17*60+30]);
+    for (const id of ["room","chinatsu-home","rina-home","shiori-home"]) {
+      const entry=rows.find(p => p.id === id)!;
+      assert.equal(entry.hours,undefined);
+      assert.equal(entry.status,"私人住所");
     }
     assert.equal(rows.find(p => p.id === "room")?.lines, "居住与休息。私人住所");
     assert.equal(rows.find(p => p.id === "chinatsu-home")?.lines, "私人住所");

@@ -19,8 +19,13 @@ try {
   const page=await browser.newPage();
   page.on("pageerror",e=>console.error(e.message));
   await page.addScriptTag({content:outputFiles[0].text});
-  await page.evaluate(async ({data,clips,count,size,angles,zoom,phase,focus})=>{
-    const model=await new GLTFLoader().parseAsync(Uint8Array.from(atob(data),s=>s.charCodeAt(0)).buffer,"");
+  // Read the local binary directly. Serialising a large rig as one base64
+  // protocol message can close Chromium before GLTFLoader even sees it.
+  await page.setContent('<input type="file" id="asset" hidden>');
+  await page.setInputFiles("#asset",dir+"/mio.glb");
+  await page.evaluate(async ({clips,count,size,angles,zoom,phase,focus})=>{
+    const file=document.querySelector("#asset").files[0];
+    const model=await new GLTFLoader().parseAsync(await file.arrayBuffer(),"");
     window.metrics=()=>measure(T,model,clips);
     const scene=new T.Scene(),mixer=new T.AnimationMixer(model.scene);
     scene.background=new T.Color("#d1dae6");
@@ -92,7 +97,7 @@ try {
       }
       return preview.toDataURL("image/jpeg",.91).split(",")[1];
     };
-  },{data:(await readFile(dir+"/mio.glb")).toString("base64"),clips,count,size,
+  },{clips,count,size,
     angles:JSON.parse(process.env.ANGLES||"[[25,10],[-87,6]]"),zoom:+process.env.ZOOM,
     phase:process.env.PHASE==null?null:JSON.parse(process.env.PHASE),
     focus:process.env.FOCUS?JSON.parse(process.env.FOCUS):null});

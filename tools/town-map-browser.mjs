@@ -11,6 +11,12 @@ import { townAfterGoodEnd } from "../tests/fixtures/town-save-cases.ts";
 import { createFixture, go, loadFile, manualSave, settings } from "./frontend-browser.mjs";
 
 const svg = page => page.locator("#town-map-svg");
+async function district(page,id) {
+  const button=page.locator('[data-district="'+id+'"]');
+  if(await button.isVisible())await button.click();
+  else await page.locator("#town-map-region").selectOption(id);
+  assert.equal(await button.getAttribute("aria-pressed"),"true");
+}
 const marker = page => page.locator("#town-map-mio");
 const detail = page => page.locator("#town-map-detail");
 const place = (page, id) => svg(page).locator('[data-map-place="' + id + '"]');
@@ -50,7 +56,9 @@ async function explore(page, screenshot) {
 
   const search = page.locator("#town-search");
   assert.equal(await page.locator("#town-map-locate").getAttribute("aria-label"), "澪的位置");
-  assert.doesNotMatch(await page.locator("#page-town").innerText(), /拖动地图|定位澪/);
+  assert.equal(await page.locator("#town-map-locate").innerText(),"定位澪");
+  assert.doesNotMatch(await page.locator("#page-town").innerText(), /拖动地图/);
+  assert.match(await page.locator("#leaf-foot").innerText(),/拖动地图/);
   const result = page.locator("#town-map-results button");
   for (const text of ["普通小说", "35 元", "晨读", "明天", "图书管理员", "购买生活用品", "30 平方米", "07:00"]) {
     await search.fill(text);
@@ -74,7 +82,7 @@ async function explore(page, screenshot) {
     assert.equal(await detail(page).locator(".town-map-detail-body").innerText(), uses[id] ?? "", id);
   }
   await search.fill("");
-  await page.locator("#town-map-region").selectOption("residential");
+  await district(page,"residential");
   await place(page, "chinatsu-home").focus();
   await page.keyboard.press("Enter");
   assert.match(await detail(page).locator("h2").innerText(), /千夏的家/);
@@ -111,15 +119,17 @@ async function explore(page, screenshot) {
   await page.clock.runFor(500);
   assert.ok((await camera(page)).width < moved.width);
 
-  await page.locator("#town-map-region").selectOption("school");
+  await district(page,"school");
   for (const [id, name] of [["school", "学校正门"], ["rooftop", "教学楼天台"]]) {
     await svg(page).locator('[data-map-building="' + id + '"]').click();
     assert.equal(await detail(page).locator("h2").innerText(), name);
-    await page.locator("#town-map-region").selectOption("school");
+    await district(page,"school");
   }
   await svg(page).locator('[data-map-building="library"]').click();
   assert.match(await detail(page).locator("h2").innerText(), /学校图书馆/);
   assert.doesNotMatch(await detail(page).innerText(), /学校图书管理员|班主任/);
+  assert.equal(await page.locator(".map-access time").innerText(),"07:55 – 17:30");
+  assert.match(await page.locator(".map-links button").innerText(),/学校正门\s*3 分钟/);
   await screenshot(page, "school-desktop");
   const school = await camera(page);
   assert.ok(school.width < fitted.width);
@@ -188,7 +198,7 @@ export async function walkToSchool(page, screenshot) {
   await page.clock.fastForward(40_000);
   checkPosition(await position(page), TOWN_SITES.classroom.point, "到校后回到教室地点");
   assert.equal(await marker(page).getAttribute("data-location"), "classroom");
-  await page.locator("#town-map-region").selectOption("school");
+  await district(page,"school");
   await place(page, "classroom").press("Enter");
   assert.equal(await detail(page).locator(".town-map-detail-body").innerText(), "学习");
   assert.doesNotMatch(await detail(page).innerText(), /班主任|书店值班员|同场/);
@@ -220,6 +230,29 @@ async function extendedTown(page, engine) {
   assert.equal(await detail(page).locator(".town-map-detail-body").innerText(), "这个地点还没有标在地图上。");
   assert.doesNotMatch(await detail(page).innerText(), /步行可达|分钟/);
   assert.doesNotMatch(await page.locator("#page-town").textContent(), /幕后港灯|sealed-parcel/);
+}
+
+async function sceneShortcut(page) {
+  const school = officialTown().start(undefined, "school");
+  school.setPaused(true);
+  await loadFile(page, writeManualSave(school.snapshot()));
+  await go(page, "observe");
+  const target = page.locator("#watch-target"), placeButton = page.locator("#place-map");
+  for (const name of ["高二教室", "千夏"]) {
+    await target.click();
+    await page.locator("[data-watch]").filter({ hasText: name }).click();
+    const watching = await target.innerText(), label = await placeButton.innerText();
+    assert.ok(watching.includes(name));
+    await placeButton.click();
+    // On a journey the street card is the next stop, not the full route label.
+    const stop = label.split(" → ").at(-1);
+    assert.equal(await detail(page).locator("h2").innerText(), stop);
+    checkPosition(await position(page), TOWN_SITES.room.point, "查看他处没有移动澪");
+    await page.keyboard.press("Escape");
+    assert.equal(await target.innerText(), watching);
+    assert.equal(await placeButton.innerText(), label);
+    assert.equal(await placeButton.evaluate(el => el === document.activeElement), true);
+  }
 }
 
 async function legacyCampus(page) {
@@ -262,7 +295,8 @@ async function touchMap(page, screenshot) {
     const center = await visibleCenter(page.locator("#page-diary"));
     await swipe(center.x, center.y);
     assert.equal(await page.locator("#player").getAttribute("data-page"), "diary", "场景版用明示入口，不把阅读手势误当作翻页");
-    await page.locator('#record-switch button[data-page="archive"]').tap();
+    await page.locator('#scene-sheet .back-menu').tap();
+    await page.locator('#folio-menu[open] button[data-page="archive"]').tap();
     await page.locator("#page-archive:not([inert])").waitFor();
     assert.equal(await page.locator("#player").getAttribute("data-page"), "archive", "触屏仍能从日记进入档案");
   } finally { await session.detach(); }
@@ -284,7 +318,7 @@ async function touchMap(page, screenshot) {
   await search.fill("商业街口");
   await search.press("Enter");
   assert.equal(await detail(page).locator("h2").innerText(), "商业街口");
-  assert.equal(await detail(page).evaluate(el => el.scrollTop), 0, "换地点后应从新卡片标题读起");
+  assert.equal(await page.locator(".map-rail").evaluate(el => el.scrollTop), 0, "换地点后应从新卡片标题读起");
 }
 
 export async function verifyTownMap(browser, { screenshots = false, goodEnding } = {}) {
@@ -306,6 +340,7 @@ export async function verifyTownMap(browser, { screenshots = false, goodEnding }
         await explore(page, screenshot);
         await walkToSchool(page, screenshot);
         await extendedTown(page, goodEnding ?? townAfterGoodEnd(officialTown()));
+        await sceneShortcut(page);
         await legacyCampus(page);
       }
       assert.deepEqual(errors, []);

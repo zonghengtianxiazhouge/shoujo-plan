@@ -11,12 +11,28 @@ export const moment=(e:SimulationEngine,tag:string)=>storyView(e).facts.find(f=>
 export const latestTurn=(e:SimulationEngine)=>Object.values(interactionView(e).turns).filter(t=>t.input!==null).at(-1)!;
 export const suggestion="你先把自己的那一栏写好，莉奈那栏留给她自己填吧。";
 
+// Some old scenarios start with Mio bringing news to a listener. Meet her
+// while she's free, without proposing a plan or inserting a relationship.
+export async function meetVoice(e:SimulationEngine,session:{
+  advance(ms:number):Promise<unknown>;say(line:string):Promise<unknown>;
+},when=at(6,21)){
+  await session.advance(when-e.nowMs);
+  for(const line of ["喂？能听见我吗？","叫我晚风就好。"]){
+    await session.say(line);
+    const turn=latestTurn(e);
+    assert.equal(turn.input,line);
+    assert.equal(turn.receipt?.scope,"personal");
+    assert.ok(turn.reply);
+  }
+}
+
 // Normal public session inputs only. No insertion of a fact or appointment,
 // no overrides of a trait, balance, location, reply, consent or calendar.
 export async function playUntil(which:"sheet"|"book"|"lunch") {
   const e=town.start(20261206,true),s=bindMioSession(e,town);
   const until=(when:number)=>s.advance(when-e.nowMs);
   if(which==="sheet"){
+    await meetVoice(e,s);
     await until(at(7,18));
     assert.ok(moment(e,"campus-incident"));
     await s.say("要不找班主任单独聊聊分组吧？");

@@ -1,6 +1,6 @@
 import { DAY_MS } from "../core/clock.ts";
 import { json } from "../core/json.ts";
-import type { SimulationContext } from "../core/registry.ts";
+import type { AttributeReader, SimulationContext } from "../core/registry.ts";
 import { lifeActor } from "../life/runtime.ts";
 import { inInterval } from "../life/places.ts";
 import { project } from "../life/attributes.ts";
@@ -14,11 +14,13 @@ import { newJob } from "./types.ts";
 import { evidence, profile, trustOf } from "./context.ts";
 import { isImpressionExchange, remember } from "./memory.ts";
 import { confideTopic, shareTopic } from "./relationship.ts";
+import { closeSchool } from "./school-director.ts";
 import { freezeStoryFrame } from "./story-planner.ts";
 import { CALENDAR, stateOf, storeState } from "./state.ts";
 import { freezeDossier } from "./actor-dossier.ts";
 import { freeMoment, voiceOccasion, voiceTopic } from "./voice-book.ts";
 import { quietRequested } from "./voice-memory.ts";
+import { heardDialogue } from "./recent-dialogue.ts";
 import { needsReview } from "./voice-review.ts";
 import { appraiseExperiences } from "./lived-appraisal.ts";
 import { diaryRecollection,recallBranchKey,scopeSources } from "./recollection.ts";
@@ -103,7 +105,11 @@ export function closeDay(life: LifeConfig, config: InteractionOptions, ctx: Simu
   const key = `s-${day}`;
   if ((config.storyPlanner || Object.keys(config.stories).length || Object.keys(config.activities).length) && !s.jobs[key]) {
     s.storyBriefs[key] = report.world.map(p => story.facts[Number(p.anchor.slice(2))]!.tag);
-    if (config.storyPlanner) (s.storyFrames ??= {})[key] = freezeStoryFrame(story,report,config.storyPlanner);
+    if (config.storyPlanner) {
+      const frame=freezeStoryFrame(story,report,config.storyPlanner);
+      (s.storyFrames ??= {})[key]=frame;
+      if(config.schoolPair)closeSchool(ctx,config.schoolPair,life,story,report,frame);
+    }
     s.jobs[key] = newJob(key, String(day), null, "story", end, end + DAY_MS);
   }
   for (const job of Object.values(s.jobs)) expire(job, ctx.nowMs);
@@ -116,8 +122,33 @@ export function expire(job: Job, now: number): boolean {
   return true;
 }
 
+// Check what she could know when the impulse arose, not what the player has
+// observed since. An unanswered sound can prompt an investigation; everyday
+// news needs a back-and-forth. In distress she can try calling out sooner.
+export function canReachVoice(config:InteractionOptions,s:InteractionState,actor:string,topic:string,at:number,
+  opening?:string,read?:AttributeReader|"queue"){
+  if(!config.voiceBook)return true;
+  if(actor!==config.voiceBook.actor)return false;
+  let answered=false;
+  let promised:string|undefined;
+  for(const t of Object.values(s.turns)){
+    if(t.actor!==actor||!heardDialogue(t,at))continue;
+    if(topic===voiceTopic||answered)return true;
+    if(t.reply&&t.reply.at<=at){
+      if(topic===confideTopic)return true;
+      if(topic===shareTopic&&t.reply.takeIdea&&t.receipt?.scene?.idea==="follow")promised=t.id;
+      answered=true;
+    }
+  }
+  // The queue can wake on a possible report. Scheduling, taking an intent
+  // and claiming a draft all check the actual outcome against her own answer.
+  if(!promised||!opening||!config.scenes?.reportSource)return false;
+  return read==="queue"||!!read&&config.scenes.reportSource(read,opening,at)===promised;
+}
+
 export function initiative(life: LifeConfig, config: InteractionOptions, ctx: SimulationContext, s: InteractionState,
   actor: string, solo=false): Intent | null {
+  if(config.schoolPair&&actor!==config.voiceBook?.actor&&config.schoolPair.supports(ctx.getAttribute))return null;
   const p = lifeActor(ctx, actor), v = project(life, p, ctx.nowMs);
   if (inInterval(ctx.nowMs, config.quiet) || p.active.some(r => (life.actions[r.id]!.tags ?? []).includes("sleep") || r.plan))return null;
   const moment=solo&&config.voiceBook?.actor===actor?
@@ -137,14 +168,15 @@ export function initiative(life: LifeConfig, config: InteractionOptions, ctx: Si
   const need = d.needBelowEase - (v.immediate.ease ?? 50);
   const temperament = ((p.traits.social ?? 50) - (p.traits.resolve ?? 50)) * d.temperamentWeight;
   if (need > 0 && s.dependency[actor]! + need + temperament >= d.initiativeThreshold)
-    return solo?null:{ at: ctx.nowMs, topic: confideTopic };
+    return solo||!canReachVoice(config,s,actor,confideTopic,ctx.nowMs)?null:{ at: ctx.nowMs, topic: confideTopic };
   if(solo)return moment?{at:ctx.nowMs,topic:voiceTopic}:null;
   const recent = s.memories[actor]!.filter(m => m.at <= ctx.nowMs && ctx.nowMs - m.at < DAY_MS && m.source === "claim").at(-1);
   const trust = trustOf(s, ctx, actor);
   if (trust + (p.traits.hobby ?? 0) >= config.trustThreshold) {
     const opening=config.scenes?.opening(ctx.getAttribute,s,actor,ctx.nowMs);
+    if(opening===false||!canReachVoice(config,s,actor,shareTopic,ctx.nowMs,opening,ctx.getAttribute))return null;
     if(opening)return {at:ctx.nowMs,topic:shareTopic,opening};
-    if(recent&&opening!==false)return {at:ctx.nowMs,topic:shareTopic};
+    if(recent)return {at:ctx.nowMs,topic:shareTopic};
   }
   return null;
 }

@@ -10,6 +10,7 @@ export class Clothing {
   private matrices:Matrix4[]=[];
   private clothes=new Map<SkinnedMesh,Garment>();
   private active:Garment|undefined;
+  private pleats?:Garment;
   private supports=new Supports();
   private wind=new Vector3();
   private origin=new Vector3();
@@ -22,8 +23,13 @@ export class Clothing {
     if(!mesh?.skeleton.getBoneByName("knitsideL"))return;
     this.uniform=mesh;
     this.matrices=mesh.skeleton.bones.map(()=>new Matrix4());
+    // 08 keeps the old skirt vertices for sleepwear but only draws the separate pleated mesh.
+    const skirt=root.getObjectByName("Mio_Drape")?.children.find((o):o is SkinnedMesh=>
+      o instanceof SkinnedMesh&&o.geometry.getAttribute("_mio_panel")?.getX(0)===4);
+    if(skirt)this.pleats=new Garment(skirt,this.matrices,"pleats");
   }
   clear(){
+    if(this.active?.mesh===this.uniform)this.pleats?.reset();
     this.active?.reset();this.active=undefined;
   }
   update(dt:number,time:number,posture:Posture,air:number,cut:boolean,physics:boolean,desk?:Vector3){
@@ -37,7 +43,7 @@ export class Clothing {
       this.clear();
       let outfit=this.clothes.get(m);
       if(!outfit){
-        outfit=new Garment(m,this.matrices,m!==body);
+        outfit=new Garment(m,this.matrices,m===body?"uniform":"sleepwear");
         this.clothes.set(m,outfit);
       }
       this.active=outfit;cut=true;
@@ -56,8 +62,15 @@ export class Clothing {
     const upright=this.up.setFromMatrixPosition(sk.getBoneByName("neck")!.matrixWorld).sub(hips).normalize().y;
     const blend=posture==="transition"?Math.max(0,Math.min(1,(upright-.51)/.34)):1;
     const seated=posture==="sit"||posture==="transition"&&hips.y-world.elements[13]<.66;
-    if(cut||dt>.16){for(const sheet of this.active.patches)sheet.reset();dt=0;}
+    const pleats=m===body?this.pleats:undefined;
+    if(cut||dt>.16){
+      for(const sheet of this.active.patches)sheet.reset();
+      if(pleats)for(const sheet of pleats.patches)sheet.reset();
+      dt=0;
+    }
     this.supports.begin(m,world,desk);
-    this.active.step(dt,time,this.wind,seated,this.supports,blend*blend*(3-2*blend));
+    const weight=blend*blend*(3-2*blend);
+    this.active.step(dt,time,this.wind,seated,this.supports,weight);
+    pleats?.step(dt,time,this.wind,seated,this.supports,weight);
   }
 }

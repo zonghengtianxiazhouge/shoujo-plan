@@ -10,6 +10,16 @@ import { schoolMoment } from "./school.ts";
 export const townVoiceBook:VoiceBook={
   actor:"lead",place:"room",life:lifeWords,games:voiceGames,freeMoment:schoolMoment,
   self:voiceSelf,chapters:mioChapters,
+  ownTime:{
+    during:["prepare","homework","sketch","read","rest","listen-rain","tidy","eat-home","idle"],
+    choices:{
+      sketch:{want:"画几笔速写",doing:"我拿起速写本开始画了。",did:"我确实在速写本上画了几笔。画到哪一步、画的是什么，光凭这事看不出来。"},
+      read:{want:"翻一会儿推理小说",doing:"我开始读小说了。",did:"我看了一会儿小说，不一定读到了结局。"},
+      homework:{want:"理一理笔记和作业",doing:"我开始理笔记和作业了。",did:"我理了一阵笔记和作业。"},
+      rest:{want:"靠着沙发歇一会儿",doing:"我靠着沙发歇下了。",did:"我在沙发上歇了一会儿。"},
+      "listen-rain":{want:"到窗边听雨",doing:"我到窗边听雨了。",did:"我在窗边听了一会儿雨声。"},
+    },
+  },
   // Offline: only accept stand-alone names, changes of contact and
   // cancellations. Don't mine a question or a quotation for these acts.
   literal:{
@@ -52,16 +62,16 @@ export const townVoiceBook:VoiceBook={
   entries:[
     ...lifeEntries,
     {id:"自称神明",slot:"self",priority:101,need:["selfReported"],text:"那道声音说自己是神明。你没见过那头是谁。"},
-    {id:"界限",slot:"self",priority:100,text:"你听得到那道声音，却没见过那头是谁。"},
+    {id:"界限",slot:"self",priority:100,text:"你听见了声音，没见到说话的是谁。"},
     {id:"头一声",slot:"ear",priority:95,need:["first"],text:"这是头一回，听不出来是从哪儿传来的。"},
-    {id:"还没搭话",slot:"ear",priority:90,need:["unanswered"],text:"又来了。你先前没搭腔。"},
+    {id:"还没搭话",slot:"ear",priority:90,need:["unanswered"],text:"先前也听见过，你那时没搭腔。"},
     {id:"能接上话",slot:"ear",priority:88,need:["exchange"],exclude:["someone"],text:"你开过口，那头又有了动静。"},
     {id:"辨得出",slot:"ear",priority:85,need:["again"],exclude:["someone"],text:"你认得这个声音。"},
     {id:"隔了一阵",slot:"return",priority:72,need:["return"],text:"有一阵子没听到了。"},
     {id:"有人在听",slot:"contact",priority:68,need:["someone"],text:"你现在说话时，会觉得那头有人在听。"},
     {id:"暂时说不准",slot:"contact",priority:68,need:["uncertain"],exclude:["first"],text:"你心里还犯嘀咕。"},
     {id:"也许是巧合",slot:"view",priority:68,need:["chance"],text:"你总觉得那头可能是蒙的。"},
-    {id:"有时看得见",slot:"view",priority:68,need:["limited"],text:"在自己屋里，你也开始有点在意那头的目光了。"},
+    {id:"有时看得见",slot:"view",priority:68,need:["limited"],text:"你觉得那头有时候真能看见。能看到多细、从什么时候开始，你还说不准。"},
     {id:"这次说中了",slot:"sight",priority:94,need:["nowRight"],text:"你事先没告诉那头要做什么。"},
     {id:"这次没对上",slot:"sight",priority:94,need:["nowWrong"],text:"你事先没告诉那头要做什么。"},
     {id:"没有作答",slot:"sight",priority:94,need:["passed"],text:"刚才那一下就这么过去了。"},
@@ -71,10 +81,10 @@ export const townVoiceBook:VoiceBook={
     {id:"试过了",slot:"sight",priority:80,need:["matched"],text:"你试过悄悄做个动作。"},
     {id:"没猜中",slot:"sight",priority:79,need:["missed"],text:"你试过悄悄做个动作。"},
     {id:"说中眼前的事",slot:"sight",priority:74,need:["observed"],text:"你手上在忙什么，那头说中过。"},
-    {id:"声称看得见",slot:"sight",priority:70,need:["claim"],text:"那头说能看见你。"},
+    {id:"声称看得见",slot:"sight",priority:70,need:["claim"],text:"那头说能看见你。光听他这么说，你还弄不清他看得见什么。手边要是摊着什么东西，也许这会儿你更在意那个。"},
     {id:"一个人时的好奇",slot:"opening",priority:89,need:["initiative"],text:"独处时你忽然想起了这茬。这会儿没人喊你。"},
     {id:"收声",slot:"pace",priority:61,words:/(?:不(?:再)?(?:打扰|闹|吵)你了|你(?:先|接着|继续)忙吧|下次再聊|晚安)[啊呀哦啦。！!…~～]*$/u,text:"那头像是要道别了。你手里的事还在等你。"},
-    {id:"连问",slot:"pace",priority:60,need:["twice"],text:"你刚刚连着问了两回。要是那头还绕开，你也不想老追着人家问。"},
+    {id:"连问",slot:"pace",priority:60,need:["twice"],text:"你刚刚连着问了两回。"},
     {id:"身份话题",slot:"topic",priority:50,words:/神明|神仙|我是神|上帝/u,text:"神明是那头提起的说法。"},
     {id:"留点距离",slot:"topic",priority:51,words:/一直看|偷看|隐私|监视/u,text:"你也有想一个人待着的时候。"},
   ],

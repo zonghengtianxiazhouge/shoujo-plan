@@ -1,7 +1,7 @@
 import {Vector3} from "three";
 import assert from "node:assert/strict";
 
-export function checkHair(m,clips,{uniform:body,pajamas}){
+export function checkHair(m,clips,{uniform:[body],pajamas}){
   const {position,normal,_mio_panel:panel}=body.geometry.attributes;
   const saved=position.array.slice(),savedNormals=normal.array.slice();
   let clock=14.27;
@@ -43,8 +43,9 @@ export function checkHair(m,clips,{uniform:body,pajamas}){
   assert.ok(position.array.every(Number.isFinite)&&normal.array.every(Number.isFinite));
   pose();assert.deepEqual(position.array,once);
   pose(1/30);assert.notDeepEqual(position.array,once);
-  for(let i=0;i<position.count;i++)if(saved[i*3+1]>1.32||saved[i*3+1]<.78||[1,2,3,4].includes(panel.getX(i))){
-    for(let k=0;k<3;k++)assert.equal(position.array[i*3+k],saved[i*3+k]);
+  // The 08 hair tips reach 0.769 m. Use the authored hair panel, not the old length, to distinguish them from the lower body.
+  for(let i=0;i<position.count;i++)if(saved[i*3+1]>1.32||(saved[i*3+1]<.78&&panel.getX(i)!==5)||[1,2,3,4].includes(panel.getX(i))){
+    for(let k=0;k<3;k++)assert.equal(position.array[i*3+k],saved[i*3+k],JSON.stringify([i,panel.getX(i),saved[i*3+1]]));
   }
   body.visible=false;for(const p of pajamas)p.visible=true;
   pose(1/60);

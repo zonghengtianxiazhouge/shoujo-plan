@@ -7,12 +7,13 @@ import { storyView } from "../src/story/runtime.ts";
 import { bookPrice, weekEnvelope } from "../src/content/town/stock.ts";
 import { episodeHighlights,publicBeats } from "../src/player/town-moments.ts";
 import { readManualSave, writeManualSave } from "../src/storage/schemas.ts";
-import { at,latestTurn,moment,playUntil,suggestion,town } from "./fixtures/lived-stories.ts";
+import { at,latestTurn,meetVoice,moment,playUntil,suggestion,town } from "./fixtures/lived-stories.ts";
 
 test("在买书之前的一句话：一周餐费和书差了三元，先买食材；后来有了余钱也要再走一趟",async()=>{
   const e=town.start(20261206,true),s=bindMioSession(e,town);
   const until=(to:number)=>s.advance(to-e.nowMs);
   const bag=()=>lifeActor({getAttribute:e.attribute.bind(e)},"lead").resources;
+  await meetVoice(e,s);
   await until(at(7,18,20));
   const comparison=town.restore(e.snapshot()),other=bindMioSession(comparison,town);
   assert.ok(moment(e,"book-window")&&!moment(e,"book-bought"));

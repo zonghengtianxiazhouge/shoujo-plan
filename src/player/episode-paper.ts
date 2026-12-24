@@ -43,7 +43,12 @@ export function paperDetail(mode:"reading"|"stage"="reading"){
     }else if(paper==="bookmark"||paper==="clue"||paper==="folded"){
       const title=paper==="bookmark"?"夹在小说里的便签":paper==="clue"?"问号底下又多了一行":"向里折了一折";
       node.append(element("figcaption","",title),element("p","",bookmarkClue));
-      if(paper!=="bookmark")node.append(element("p","pencil",bookmarkHint));
+      if(paper!=="bookmark"){
+        const pause=bookmarkHint.indexOf("，")+1;
+        const hint=element("p","pencil",bookmarkHint.slice(0,pause));
+        hint.append(element("span","hint-turn",bookmarkHint.slice(pause)));
+        node.append(hint);
+      }
       if(paper==="folded"&&mode==="reading"){
         // No answer in the live cue, other dates, or the closed page.
         const fold=element("details","bookmark-fold"),turn=element("summary","","翻到背面，看看谜底");

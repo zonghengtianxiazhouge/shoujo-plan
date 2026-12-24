@@ -212,6 +212,10 @@ function boot() {
       standard:true,secure:true,supportFetchAPI:true,corsEnabled:true,stream:true
     }}]);
     app.enableSandbox();
+    // On Windows a first Skia raster of the folio can hold the D3D queue
+    // for the whole slide. Raster UI tiles on workers; leave the compositor,
+    // WebGL scene and its full-resolution render targets on the GPU.
+    if(process.platform==='win32')app.commandLine.appendSwitch('disable-gpu-rasterization');
     app.setAppUserModelId('org.shoujoplan.desktop');
     log.write('pre-ready-registered');
     stage='bootstrap';

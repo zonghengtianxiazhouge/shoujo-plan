@@ -10,7 +10,7 @@ import { diaryPapers, notePoint, publicBeats } from "../src/player/town-moments.
 import { readManualSave,writeManualSave } from "../src/storage/schemas.ts";
 import { storyView } from "../src/story/runtime.ts";
 import { musicGraph } from "./fixtures/linked-stories.ts";
-import { at, latestTurn, moment, town } from "./fixtures/lived-stories.ts";
+import { at, latestTurn, meetVoice, moment, town } from "./fixtures/lived-stories.ts";
 
 test("点到哪一幕就从那一幕聊，给模型的原话不拼旁白，只能接一个自己知道的话题",async()=>{
   const e=town.start(20261206,true),s=bindMioSession(e,town);
@@ -79,6 +79,7 @@ test("离开几天，后来的另一次中断不盖掉便签的回音；能翻�
   const e=town.start(20261206,true),s=bindMioSession(e,town),review=offlineReviewBook();
   const written=()=>Object.values(interactionView(e).pages).filter(p=>p.actor==="lead"&&p.result)
     .map(p=>new Date(p.day*DAY_MS).toISOString().slice(0,10));
+  await meetVoice(e,s);
   await s.advance(at(7,17,40)-e.nowMs);
   await s.say("那道题怎么了？");
   await s.say("给下次留张便签，写上「别急着翻答案」吧。");

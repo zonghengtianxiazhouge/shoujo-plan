@@ -24,7 +24,8 @@ try {
   await p.locator("#thread .message-player .message-text").filter({hasText:original}).waitFor();
   assert.equal(await p.locator("#thread .message-player").count(),1);assert.equal(await el("words").inputValue(),"");
   await el("conversation-close").click();await openPower(p);assert.equal(await el("holdings").textContent(),"");
-  assert.equal(await el("power-title").innerText(),"权能");
+  assert.equal(await el("power-title").innerText(),"神谕与权能");
+  if(await el("tab-oracle").isVisible())await el("tab-oracle").click();
   assert.equal(await p.getByRole('button',{name:'降下神谕'}).count(),0);assert.equal(await el("give-coins").getAttribute("disabled"),"");await el("dismiss").click();
   await go(p,"diary");assert.match(await el("page-diary").innerText(),/今日尚未记录/);
   await go(p,"archive");assert.equal(await el("archive-kind").inputValue(),"");

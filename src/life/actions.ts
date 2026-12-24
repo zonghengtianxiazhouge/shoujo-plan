@@ -240,6 +240,14 @@ export function finishDue(w: ActionWorld): string[] {
       triggers.push(`abandon:${run.id}`);
     }
   }
+  // Spoilage can invalidate a reservation before its next consumption
+  // milestone. Release the newest affected run before this wake can be saved.
+  for(const run of w.person.active.slice().reverse()){
+    if(Object.keys(run.reserved).some(key=>available(w,key)<0)){
+      interrupt(w,run,"reserved-supply-unavailable",true);
+      triggers.push("fail:"+run.id);
+    }
+  }
   const before = location(w.person);
   for (const run of w.person.active.slice()) {
     const def = w.config.actions[run.id]!;

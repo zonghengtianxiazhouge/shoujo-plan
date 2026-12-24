@@ -12,7 +12,7 @@ const context=await browser.newContext({viewport:{width:1440,height:900},acceptD
 const page=await context.newPage(),errors=[],requests=[],evidence={sizes:[],gesture:{},networkRequests:requests};
 page.on("pageerror",error=>errors.push(error.message));
 await context.route(/^https?:/,route=>{requests.push(route.request().url());return route.abort();});
-const settled=()=>page.evaluate(()=>Promise.all(document.querySelector("#page-host").getAnimations({subtree:true}).map(a=>a.finished.catch(()=>{}))));
+const settled=()=>page.evaluate(()=>Promise.all(document.getAnimations().filter(a=>a.effect.getTiming().iterations===1).map(a=>a.finished.catch(()=>{}))));
 const pause=ms=>page.waitForTimeout(ms);
 
 async function aligned(selector,itemSelector) {
@@ -54,18 +54,20 @@ try {
 
   // V1 maps use the actual modal above the fixed camera. The old horizontal
   // workspace swipe is not installed on the camera surface.
-  await page.locator('#shell-nav button[data-page="town"]').tap();
+  await page.locator('#folio-toggle').tap();
+  await page.locator('#folio-menu[open] #shell-nav button[data-page="town"]').tap();
   await page.locator("#scene-sheet[open] #page-town").waitFor();await settled();
   assert.deepEqual(await page.locator("#page-observe").boundingBox(),scene);
   assert.ok(await page.locator("#scene-sheet").evaluate(el=>el.matches(":modal")));
   assert.ok(await page.locator("#page-observe").evaluate(el=>el.inert));
   await page.screenshot({path:out+"/map-overlay.png"});
-  await page.locator('#shell-nav button[data-page="settings"]').tap();
+  await page.locator('#scene-sheet .back-menu').tap();
+  await page.locator('#folio-menu[open] #shell-nav button[data-page="settings"]').tap();
   await page.locator("#scene-sheet[open] #page-settings").waitFor();await settled();
   await settings(page,"appearance");
   await aligned(".settings-menu",'[aria-selected="true"]');
   await page.screenshot({path:out+"/settings-1440.png"});
-  await page.getByRole("button",{name:"观察",exact:true}).tap();
+  await page.locator('#scene-sheet button[data-page="observe"]').tap();
   await page.locator("#scene-sheet").waitFor({state:"hidden"});
   await openComposer(page);
   assert.equal(await page.locator("#words").inputValue(),draft);

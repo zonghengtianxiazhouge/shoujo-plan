@@ -22,6 +22,10 @@ test('shell independent of resource availability; missing and non-inventory file
   const ink=await h(new Request('shoujo://game/JasonHandwriting1.woff2'));
   assert.equal(ink.headers.get('Content-Type'),'font/woff2');assert.equal(await ink.text(),'wOF2');
   assert.equal((await h(new Request('shoujo://game/other.woff2'))).status,404);
+  await fs.writeFile(path.join(root,'diary-mio.png'),'fixture-sketch');
+  const sketch=await h(new Request('shoujo://game/diary-mio.png'));
+  assert.equal(sketch.headers.get('Content-Type'),'image/png');assert.equal(await sketch.text(),'fixture-sketch');
+  assert.equal((await h(new Request('shoujo://game/other.png'))).status,404);
   assert.equal((await h(new Request('shoujo://game/life3d/mio.glb'))).status,404);
   assert.equal((await h(new Request('shoujo://game/main.cjs'))).status,404);
   assert.equal((await h(new Request(HOME,{method:'POST'}))).status,405);

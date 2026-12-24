@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-5 -1 131 59">
+  <g transform="translate(102 -5) rotate(90)" fill="none" stroke-linecap="round">
+    <path id="clip" d="M12 58V8Q12-17 32-17Q52-17 52 6V81Q52 98 36 98Q21 98 21 83V14Q21 1 32 1Q43 1 43 13V70" stroke="#73686a" stroke-width="8"/>
+    <path d="M12 58V8Q12-17 32-17Q52-17 52 6V81Q52 98 36 98Q21 98 21 83V14Q21 1 32 1Q43 1 43 13V70" stroke="#f6f5df" stroke-width="3.4"/>
+  </g>
+</svg>

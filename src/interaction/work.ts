@@ -1,3 +1,5 @@
+import { heardBy,privateReadings } from "./school-hearing.ts";
+import { enrolled,concerns,records,personalScenes,selfAt,stamp,socialEvidence,type Reader } from "./school-days.ts";
 import { acceptsImpression, solelyPersonalPast } from "../model/self-impression.ts";
 import { hearingPacket, recordedHearing, speechInput } from "../model/speech-scope.ts";
 import { voiceReceipt } from "../model/voice-hearing.ts";
@@ -16,8 +18,9 @@ import { row } from "../story/schema.ts";
 import type { StoryState } from "../story/types.ts";
 import { settleHeard, takeInitiative } from "./conversation.ts";
 import { dialogueProfile, profile, sameProfileAtDelivery } from "./context.ts";
-import { expire } from "./daily.ts";
+import { canReachVoice, expire } from "./daily.ts";
 import { remember } from "./memory.ts";
+import { directorInput,sheet,settleSchool } from "./school-director.ts";
 import { storyProposal } from "./proposal.ts";
 import { plannerPacket } from "./story-planner.ts";
 import { conversationTopic, speakerFrame } from "./speaker-knowledge.ts";
@@ -37,8 +40,10 @@ import { programVoiceEdition,readProgramVoice } from "../model/program-voice.ts"
 import { programAnswer,programMenu } from "./program-voice.ts";
 import { actorKeepsTopic } from "./private-dialogue.ts";
 import { planSkipNote,selectablePlanOptions,settleLocalPlan } from "../r3/local-plan.ts";
-import { parseReaction, stageFor, voiceView } from "./voice-book.ts";
+import { parseReaction, stageFor, voiceView,voiceOccasion,voiceTopic } from "./voice-book.ts";
 import { reviewCount, reviewForDay, settleReview } from "./voice-review.ts";
+import { activitySince, outcome, stillHere } from "./voice-plans.ts";
+import { voiceWindowMs } from "./voice-window.ts";
 import { hands, offerWindow, throwNote } from "./voice-scenes.ts";
 import { listeningSource, shareTopic } from "./relationship.ts";
 import { lifeActor } from "../life/runtime.ts";
@@ -46,6 +51,41 @@ import { lifeActor } from "../life/runtime.ts";
 export const initiativeSkipNote="r-series.initiative-skipped";
 
 export function packet(s: InteractionState, config: InteractionOptions, j: Job, engine?: SimulationEngine, life?:LifeConfig): ModelInput {
+  const input=frozenPacket(s,config,j,engine,life);
+  const policy=config.schoolPair;
+  if(!policy||!engine||!j.actor||!(j.task==="express"||j.task==="daily"))return input;
+  const at=j.task==="daily"?j.created-1:j.created,actor=j.actor;
+  if(!enrolled(engine,at))return input;
+  const rows=records(engine,at);
+  const story=storyView(engine),profile=[...input.data.profile as string[]];
+  const goals=profile[15]!.slice(5).split("；");
+  const current=selfAt(policy,rows,story,actor,at,s.since,goals);
+  // Replace the identity, inclinations and the voice-book excerpt together.
+  // Frozen body, mood and active goals retain their original coordinates.
+  profile.splice(0,5,config.cards![actor]!.name,"","","","");
+  if(actor!==config.voiceBook?.actor)profile[8]="";
+  const data=input.data;
+  data.profile=profile;
+  if(data.voiceBook){
+    const book=data.voiceBook as import("./voice-book.ts").VoicePrompt;
+    if(book.menu&&book.life)book.self=current.body;
+    else {delete book.self;data.currentSelf=current.body;}
+  }else if(data.reviewAuthor)data.reviewAuthor=current.body;
+  else data.currentSelf=current.body;
+  if(j.task==="daily"){
+    data.evidence=json([...(data.evidence as Json[]),...socialEvidence(rows,policy.life,story,at,actor)]);
+  }else data.classmates=json(personalScenes(rows,policy.life,story,at,actor).map(({time,source,text})=>({time,source,text})));
+  const thoughts=rows.filter(e=>e.actor===actor&&e.thought);
+  const relevant=j.task==="daily"?thoughts.filter(e=>e.at>=j.created-DAY_MS):thoughts.slice(-2);
+  const readings=privateReadings(rows,actor);
+  if(readings.length)data.readings=json(readings);
+  const open=concerns(rows,actor,at);
+  if(open.length)data.concerns=json(open.map(e=>({when:stamp(e.at),thought:e.thought!.concern})));
+  data.pastThoughts=json(relevant.map(e=>({when:stamp(e.at),thought:e.thought!.mind})));
+  return input;
+}
+
+function frozenPacket(s: InteractionState, config: InteractionOptions, j: Job, engine?: SimulationEngine, life?:LifeConfig): ModelInput {
   const task = j.task;
   if(task==="planning"){
     if(!engine||!life||!config.rSeriesPlanning)throw Error("独立计划缺少当前世界");
@@ -71,6 +111,8 @@ export function packet(s: InteractionState, config: InteractionOptions, j: Job, 
       rSeriesPersona:personaTaskView(config,page.frame,visible.profile,evidence,"reflection",s.since)}};
   }
   if (task === "story") {
+    const school=config.schoolPair?.director&&engine&&sheet(engine,Number(j.owner));
+    if(school)return {task,data:{director:json(directorInput(school,config.schoolPair!.life))}};
     const frame = s.storyFrames?.[j.id];
     return {task,data:{day:Number(j.owner),experiences:s.storyBriefs[j.id]!,menu:Object.keys(config.stories),
       activities:Object.keys(config.activities),...(config.storyPlanner && frame ? {planner:plannerPacket(config.storyPlanner,frame,j.created)} : {})}};
@@ -78,7 +120,8 @@ export function packet(s: InteractionState, config: InteractionOptions, j: Job, 
   if (task === "daily") {
     const page = s.pages[j.owner]!;
     const book=page.review&&config.voiceBook?.actor===page.actor?config.voiceBook:undefined;
-    const review=book&&reviewForDay(s,book,page.day,engine&&storyView(engine));
+    const review=book&&reviewForDay(s,book,page.day,engine&&storyView(engine),
+      ()=>activitySince(engine,(page.day+1)*DAY_MS-1));
     const frame = config.actorClaimView ? speakerFrame(s,config,page.frame,page.actor,(page.day+1)*DAY_MS-1,engine,
       Boolean(page.frame.dossier),undefined,!!book) : page.frame;
     const persona=page.frame.dossier ? personaTaskView(config,page.frame,frame.profile,frame.evidence,"diary",s.since) : undefined;
@@ -109,6 +152,13 @@ export function packet(s: InteractionState, config: InteractionOptions, j: Job, 
   const card = config.cards?.[t.actor];
   const history = config.rSeriesContext && recentDialogue(s,t.id,j.created,config.rSeriesContext.recentTurns);
   const book=t.encounter&&config.voiceBook&&voiceView(config.voiceBook,s,t,j.created).prompt;
+  if(book?.menu&&book.life?.wish&&config.voiceBook&&engine){
+    const origin=s.turns[book.life.wish]!,then=origin.reply!.at;
+    const until=Math.min(j.created,(Math.floor(then/DAY_MS)+1)*DAY_MS-1);
+    const past=until<j.created||j.created-then>voiceWindowMs;
+    const update=outcome(config.voiceBook,origin,until,activitySince(engine,until),undefined,past);
+    if(update)book.life.facts.push(new Date(then).toISOString().slice(0,10)+" 那次："+update);
+  }
   const visible = config.actorClaimView ? speakerFrame(s,config,frame,t.actor,j.created,engine,Boolean(history),
     t.encounter?t.id:undefined,!!book?.life&&(!!book.menu||!!t.receipt?.association)) : frame;
   // Derive tone from the original freeze; the projected relationship vocabulary
@@ -162,10 +212,23 @@ export function packet(s: InteractionState, config: InteractionOptions, j: Job, 
     ...(reaction ? {appraisalCue:reaction} : {}) },
     config.languageEditions?.[t.actor]?.contextVersion===2 ? initiativeRefs(s,t,j.created) : []) };
 }
-export function allowedRefs(s: InteractionState, j: Job) {
+// A summary spanning multiple exchanges may cite the full frozen set
+// only if it actually cites a shared line. No additional source is granted.
+export function readPage(config:InteractionOptions,raw:Json,refs:string[],reader?:Reader){
+  const social=!!config.schoolPair&&refs.some(ref=>ref.startsWith("step-")||ref.startsWith("f-"));
+  const group=social&&reader&&refs.length>8?
+    new Set(records(reader).filter(e=>refs.includes(e.id)&&heardBy(e).length>1).map(e=>e.id)):undefined;
+  return diary(raw,refs,social,group);
+}
+export function allowedRefs(s: InteractionState, j: Job, social?:{reader:Reader;story:StoryState;life:LifeConfig}) {
   const frame = j.task === "express" ? s.turns[j.owner]?.frame : j.task === "daily"||j.task==="reflection" ? s.pages[j.owner]?.frame :
     j.task==="planning"?s.plans?.[j.owner]?.frame:null;
-  return frame?.evidence.map(e => e.ref) ?? [];
+  const refs=frame?.evidence.map(e=>e.ref)??[];
+  if(social&&j.task==="daily"&&j.actor&&enrolled(social.reader,j.created-1)){
+    const cutoff=j.created-1;
+    refs.push(...socialEvidence(records(social.reader,cutoff),social.life,social.story,cutoff,j.actor).map(x=>x.ref));
+  }
+  return refs;
 }
 
 function obsolete(s: InteractionState, job: Job, now: number): boolean {
@@ -179,12 +242,16 @@ function obsolete(s: InteractionState, job: Job, now: number): boolean {
   return false;
 }
 
+export function continuesExchange(why?:string){
+  return why==="visit"||why==="return"||why==="picture";
+}
+
 // Don't enqueue an incidental news item right behind a player's sentence:
 // it would hide the answer and close a just-offered game. Keep the original
 // intent and its expiry; contact rechecks the world after the conversation.
 export function contactReady(s:InteractionState,config:InteractionOptions,actor:string,now:number){
   const intent=s.intents[actor];
-  if(!intent)return false;
+  if(!intent||!canReachVoice(config,s,actor,intent.topic,intent.at,intent.opening,"queue"))return false;
   if(actor!==config.voiceBook?.actor||intent.topic!==shareTopic)return true;
   const last=Object.values(s.turns).filter(t=>t.actor===actor).at(-1);
   if(!last||last.input===null&&!last.encounter?.occasion)return true;
@@ -269,6 +336,10 @@ function applyResult(life: LifeConfig, config: InteractionOptions, ctx: Simulati
       const {reaction,...spoken}=raw;
       const choice=parseReaction(reaction!,voiceView(book,s,t,j.created).prompt.menu,spoken.text);
       if(choice.useTime&&ctx.nowMs>=(t.encounter.free?.until??0)){j.status="expired";return;}
+      if(choice.after){
+        if(mode!=="model"||!t.encounter.ownTime)throw Error("只有本人表达可以留下眼下的打算");
+        if(!stillHere(t.encounter.ownTime,lifeActor(ctx,t.actor),ctx.nowMs)){j.status="expired";return;}
+      }
       if((choice.move||choice.offer||choice.show)&&!sameJson(t.encounter.stage,stageFor(book,lifeActor(ctx,t.actor)))){j.status="expired";return;}
       t.reaction=choice;
       if(choice.offer==="duel"){
@@ -319,13 +390,18 @@ function applyResult(life: LifeConfig, config: InteractionOptions, ctx: Simulati
     if(page.review&&config.voiceBook?.actor===page.actor&&raw&&typeof raw==="object"&&!Array.isArray(raw)){
       const {review,...diaryOnly}=raw;
       raw=diaryOnly;
-      if(review!==undefined)page.review.outcome=settleReview(review,reviewForDay(s,config.voiceBook,page.day,ctx.getAttribute(STORY) as StoryState),
+      if(review!==undefined)page.review.outcome=settleReview(review,reviewForDay(s,config.voiceBook,page.day,
+          ctx.getAttribute(STORY) as StoryState,()=>activitySince(ctx,(page.day+1)*DAY_MS-1)),
         page.day,ctx.nowMs,reviewCount(s,page.actor));
     }
-    page.result = { ...diary(config.rSeriesReflection?withoutDiaryProposal(raw):dailyReflection(life,ctx,s,j,page,raw), j.refs), mode };
+    page.result = { ...readPage(config,config.rSeriesReflection?withoutDiaryProposal(raw):dailyReflection(life,ctx,s,j,page,raw), j.refs,ctx), mode };
     page.result.summaries.forEach((entry,i) => remember(s, page.actor, ctx.nowMs, "summary", `${j.id}.${i}`,
       "当日日记派生摘要：" + entry.text, .3));
-  } else settleStory(life, config, ctx, s, j, raw);
+  } else {
+    const frozen=config.schoolPair?.director&&sheet(ctx,Number(j.owner));
+    if(frozen)settleSchool(ctx,frozen,raw,mode);
+    else settleStory(life, config, ctx, s, j, raw);
+  }
   j.status = "done";
   j.error = null;
 }
@@ -334,6 +410,17 @@ export function changeWork(life: LifeConfig, config: InteractionOptions, ctx: Si
   verifiedIntention=false) {
   const o = row(raw, "op id task attempt timeline refs value error mode actor appraisalFallback historyFit personaAudit requestMetrics semanticRecall", "任务回执");
   if (o.timeline !== s.timeline) return;
+  if(o.op==="omit-contact"){
+    row(raw,"op actor timeline","略过主动开口");
+    const actor=identifier(o.actor);
+    if(config.rSeriesIntents||!contactReady(s,config,actor,ctx.nowMs))throw Error("只能略过当前可选的主动开口");
+    const book=config.voiceBook;
+    const occasion=book?.actor===actor&&s.intents[actor]?.topic===voiceTopic?
+      voiceOccasion(book,s,lifeActor(ctx,actor),ctx.nowMs,ctx.getAttribute(STORY) as StoryState):undefined;
+    if(continuesExchange(occasion?.why))takeInitiative(life,config,ctx,s,actor);
+    else delete s.intents[actor];
+    return;
+  }
   if (o.op === "contact") {
     row(raw, "op actor timeline", "上线重判");
     takeInitiative(life, config, ctx, s, identifier(o.actor));
@@ -352,6 +439,13 @@ export function changeWork(life: LifeConfig, config: InteractionOptions, ctx: Si
   const id = identifier(o.id);
   const j = Object.hasOwn(s.jobs, id) ? s.jobs[id]! : null;
   if (!j || j.task !== o.task || j.attempt !== integer(o.attempt,"任务代次") || ["done","expired"].includes(j.status)) return;
+  if(o.op==="omit-opening"){
+    row(raw,"op id task attempt timeline","略过未派发的主动表达");
+    if(config.rSeriesIntents||j.task!=="express"||s.turns[j.owner]?.input!==null||continuesExchange(s.turns[j.owner]?.encounter?.occasion?.why)||j.status!=="ready")
+      throw Error("不能略过玩家来话或已派发任务");
+    j.status="expired";j.error=null;
+    return;
+  }
   if(o.op==="skip-initiative"){
     row(raw,"op id task attempt timeline error","跳过主动表达");
     const t=s.turns[j.owner];
@@ -381,9 +475,16 @@ export function changeWork(life: LifeConfig, config: InteractionOptions, ctx: Si
   if (o.op === "claim") {
     row(raw, "op id task attempt timeline refs historyFit personaAudit", "领取任务");
     if (!eligible(s,j,ctx.nowMs)) return;
-    const allowed = allowedRefs(s,j);
+    const allowed = allowedRefs(s,j,config.schoolPair&&j.task==="daily"?{reader:ctx,story:ctx.getAttribute(STORY) as StoryState,life}:undefined);
     if (!Array.isArray(o.refs) || o.refs.some(r => typeof r !== "string" || !allowed.includes(r)) ||
         o.refs.length !== new Set(o.refs).size) throw new Error("非法证据范围");
+    // An old save may already have turned an ungrounded opening into an
+    // expression job. Expire it before dispatch; never revise delivered text.
+    const turn=j.task==="express"?s.turns[j.owner]:undefined;
+    if(turn?.input===null&&!canReachVoice(config,s,turn.actor,turn.topic,j.created,turn.opening,ctx.getAttribute)){
+      j.status="expired";
+      return;
+    }
     if (o.historyFit !== undefined) {
       if (!config.rSeriesContext || j.task !== "express") throw new Error("该任务不使用近期交流窗口");
       ctx.note("r-series.history-fit",{ owner:j.owner,attempt:j.attempt+1,fit:o.historyFit });

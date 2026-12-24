@@ -27,12 +27,25 @@ export function currentActivity(person: Person, life: LifeConfig) {
     progress: primary?.route ? primary.progress : 0, also: extra };
 }
 
-export function observeWorld(engine: SimulationEngine, life: LifeConfig): Observation {
+export function observeWorld(engine: SimulationEngine, life: LifeConfig, target="lead"): Observation {
   const view = lifeView(engine, life);
   const { now, people, ordinary, environment } = view;
-  const girl = people.find(p => p.role === "protagonist")!;
+  const lead=people.find(p=>p.role==="protagonist")!;
+  const site=target.startsWith("@")?target.slice(1):undefined;
+  const girl=people.find(p=>site?p.location===site:p.id===target)??lead;
   const hour = new Date(now).getUTCHours();
   const light: Light = hour < 6 || hour >= 19 ? "night" : hour < 10 ? "morning" : hour < 17 ? "day" : "evening";
+  // A place has no protagonist. Do not follow the first person to leave it.
+  if(site&&girl.location!==site){
+    const place=life.places[site]!.label,weather=explicitWeatherAt(life,environment,site);
+    const activity="暂时没有同学在这里";
+    return {time:now,paused:engine.paused||engine.ended,rate:engine.rate("online"),offlineRate:engine.rate("offline"),
+      light,place,scene:sceneKeys[site]??"unpictured",weather:weather==="rain"?"rain":"dry",
+      ...(weather?{weatherLabel:weather==="rain"?"雨":weather==="clear"?"晴":"阴"}:{}),
+      station:site,town:{id:target,location:site,action:null,concurrent:[],journey:null,expression:"Calm",present:[]},
+      people:[{appearance:"student",name:place,activity,pose:"stand",speaking:false,travelProgress:0}],
+      paragraphs:[place+"。"+activity+"。"]};
+  }
   const rain = girl.statuses.rain;
   const town = isTownLife(life) ? townMoment(life, view, girl) : undefined;
   const weatherAt = (place:string)=>explicitWeatherAt(life,environment,place);
@@ -48,9 +61,9 @@ export function observeWorld(engine: SimulationEngine, life: LifeConfig): Observ
     const a = p === girl ? activity : currentActivity(p, life);
     const to=p.active.find(r=>r.counterpart && life.actions[r.id]!.channels.includes("speech"))?.counterpart;
     const partner=to && p.location!==null && people.find(other=>other.id===to && other.location===p.location);
-    return { appearance: p === girl ? "girl" : "student", name: town && p === girl ? "澪" : p.label,
-      activity: partner ? (town ? `与${partner === girl ? "澪" : partner.label}交谈` : `和${partner.label}说话`) : a.label, pose: a.pose,
-      speaking: a.speaking, ...(partner ? { talkingTo:town && partner === girl ? "澪" : partner.label } : {}), travelProgress: a.progress };
+    return { appearance: p === girl ? "girl" : "student", name: town && p === lead ? "澪" : p.label,
+      activity: partner ? (town ? `与${partner === lead ? "澪" : partner.label}交谈` : `和${partner.label}说话`) : a.label, pose: a.pose,
+      speaking: a.speaking, ...(partner ? { talkingTo:town && partner === lead ? "澪" : partner.label } : {}), travelProgress: a.progress };
   };
   const peers = girl.location === null ? [] : people.filter(p => p !== girl && p.location === girl.location).map(visible);
   if (girl.location !== null) for (const p of ordinary.filter(p => p.place === girl.location)) {
@@ -68,11 +81,15 @@ export function observeWorld(engine: SimulationEngine, life: LifeConfig): Observ
     scene === "room" ? (light === "night" ? "窗外夜色渐深，屋里的一盏灯照亮了书页和床沿。" : `${lightNames[light]}落在窗边，映亮了屋里的一角。`) :
     scene === "shop" ? "柜台和书架之间，留着一条窄窄的过道。" : scene === "street" ? `小路浸在${lightNames[light]}里。` : `这里是${place}。`;
   const paragraphs=town
-    ? townParagraphs(town,"澪",place,girl.location===null ? [] : life.places[girl.location]?.facilities??[],now,weatherLabel,publicTransition(engine,life,town,"澪"))
+    ? site||girl!==lead ? [
+        journey?girl.label+"正从"+journey.labels[journey.leg]+"走向"+journey.labels[journey.leg+1]+"。":
+          activity.primary==="浴室门关着"?"浴室门关着。":girl.label+"在"+place+"。"+activity.primary+"。",
+        ...peers.filter(p=>p.appearance==="student").map(p=>p.name+"也在这里，"+p.activity+"。")
+      ]:townParagraphs(town,"澪",place,girl.location===null ? [] : life.places[girl.location]?.facilities??[],now,weatherLabel,publicTransition(engine,life,town,"澪"))
     : [setting + peers.map(p=>p.talkingTo===girl.label ? `${p.name}正在和她说话。` : `${p.name}也在这里。`).join(""),
       activity.line + (activity.also.length ? `她也在${activity.also.join("、")}。` : "")];
   return { time: now, paused: engine.paused || engine.ended, rate: engine.rate("online"), offlineRate: engine.rate("offline"),
-    ...(town ? { town } : {}),
+    ...(town ? { town,...site?{station:site}:{} } : {}),
     weather: wet ? "rain" : "dry", ...(weatherLabel ? { weatherLabel } : {}), light, scene, place, people: [visible(girl), ...peers],
     paragraphs };
 }

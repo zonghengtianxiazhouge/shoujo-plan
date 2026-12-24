@@ -11,7 +11,7 @@ import { scrapbook } from "../src/player/scrapbook.ts";
 import { storyView } from "../src/story/runtime.ts";
 import { definition } from "../src/story/schema.ts";
 import { withProposal } from "./fixtures/linked-stories.ts";
-import { at,latestTurn,moment,town } from "./fixtures/lived-stories.ts";
+import { at,latestTurn,meetVoice,moment,town } from "./fixtures/lived-stories.ts";
 
 test("遍历正式动作、开局和每日定义，能讲的每个动作都有两种视角，旁人的开场白不算我的",()=>{
   const life=town.config.life,all=Object.keys(life.actions),e=town.start(20261206,true),s=storyView(e);
@@ -75,6 +75,7 @@ test("每个正式活动提案走一次真实受理，能看见的结果能追�
 test("去图书馆答疑，顺便遇到的书谜不替另一本推理小说续写便签",async()=>{
   const game=withProposal([{id:"reading",kind:"encounter",use:"reading-focus",window:[2350,2520],next:{pass:"completed",fail:"completed"}}]);
   const {e,s,until}=game;
+  await meetVoice(e,s,at(7,6,30));
   await until(at(7,17,40));
   await s.say("那道题怎么了？");
   await s.say("明天带着那道题去问老师吧。");

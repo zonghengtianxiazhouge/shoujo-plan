@@ -38,7 +38,10 @@ async function play(kind) {
     await page.locator("#life-canvas").waitFor();
     const quality=page.locator('select[aria-label="画质"]');
     if(await quality.count())await chooseQuality(page,"low");
-    await page.locator("#scene-action").filter({hasText:/./}).waitFor();
+    await page.locator("#life-canvas[data-life-ready]").waitFor({timeout:60_000});
+    const action=page.locator("#hud-action").filter({hasText:/./});
+    await action.waitFor();
+    assert.equal(await action.innerText(),await page.locator("#scene-action").textContent());
     await page.locator(".scene-notice").waitFor({state:"hidden",timeout:60_000});
     assert.equal(await page.locator("#life-canvas").evaluate(canvas=>!!canvas.getContext("webgl2")),true);
   }
@@ -46,20 +49,24 @@ async function play(kind) {
   const outcome=t=>note.filter({hasText:t}).waitFor();
   const click=id=>page.locator("#"+id).click();
   await openPower(page);
-  for(const id of ["weather-controls","gift-controls","passage-controls","oracle-controls"])
-    assert.equal(await page.locator("#"+id).isVisible(),true,id);
+  const select=async id=>{
+    await click("tab-"+id);
+    assert.equal(await page.locator("#"+id+"-controls").isVisible(),true,id);
+    assert.equal(await page.locator("#panel .power-card:visible").count(),1);
+  };
+  await select("weather");
   await click("call-rain");await outcome("阵雨");
   await click("call-clear");await outcome("放晴");
   await click("release-rain");await outcome("解除");
-  await click("give-coins");await outcome("60 元已到账");
+  await select("gift");await click("give-coins");await outcome("60 元已到账");
   await page.locator("#gift-custom summary").click();
   await page.locator("#gift-key").selectOption("pudding");
   await page.locator("#gift-quantity").fill("1");
   await click("give-selected");await outcome("布丁");
-  await page.locator("#passage-place").selectOption("park");
+  await select("passage");await page.locator("#passage-place").selectOption("park");
   await page.locator("#passage-duration").selectOption("60");
   await click("apply-passage");await outcome("已临时开放");
-  await page.locator("#wish-text").fill("给澪 20 元");
+  await select("oracle");await page.locator("#wish-text").fill("给澪 20 元");
   await page.locator("#wish-form button").click();await outcome("神谕已生效");
   await mkdir("dist/first-powers-evidence",{recursive:true});
   await page.screenshot({path:`dist/first-powers-evidence/${kind}-powers.png`});
@@ -78,7 +85,8 @@ async function play(kind) {
   await loadFile(page,writeManualSave(old.snapshot()));
   await openPower(page);
   assert.equal(await page.locator("#call-rain").isVisible(),true);
-  assert.equal(await page.locator("#power-passage").isVisible(),false);
+  assert.equal(await page.locator("#tab-passage").isVisible(),false);
+  await select("oracle");
   assert.equal(await page.locator("#wish-form").isVisible(),true,"不收回旧档原有神谕资格");
   await context.close();
   console.log(kind+" actual file:// world: all four controls, live ledger and legacy import passed");

@@ -8,6 +8,8 @@ const clamp=(t:number,a=0,b=1)=>Math.min(b,Math.max(a,t));
 function smooth(t:number){const u=clamp(t);return u*u*(3-2*u);}
 const mix=(a:number,b:number,f:number)=>a+(b-a)*f;
 const mid=.00335;
+// Below 88 cm the 08 mesh still has 17 separate tips; two pairs join above it.
+const tipLine=.87;
 
 class Sample {
   readonly bind=new Vector3();
@@ -200,7 +202,7 @@ export class Strands {
       this.triangles.push(a,b,c);
       if(a.bind.z>.05)continue;
       edge(a,b);edge(b,c);edge(c,a);
-      if(Math.max(a.bind.y,b.bind.y,c.bind.y)<.901){
+      if(Math.max(a.bind.y,b.bind.y,c.bind.y)<tipLine){
         const root=a.end.find();
         b.end.find().parent=root;c.end.find().parent=root;
       }
@@ -208,7 +210,7 @@ export class Strands {
     // Resolve short edges across the thickness last.
     this.links.sort((a,b)=>b.length-a.length);
     const tips=new Map<End,Lock>();
-    for(const v of this.vertices)if(v.bind.y<.901){
+    for(const v of this.vertices)if(v.bind.y<tipLine){
       const e=v.end.find();
       if(!tips.has(e))tips.set(e,new Lock(tips.size));
       const l=tips.get(e)!;l.center.add(v.bind);l.count++;

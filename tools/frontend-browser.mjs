@@ -48,12 +48,22 @@ export async function history(page) {
   await openComposer(page);await page.locator("#conversation-history").click();
   await page.locator("#conversation-log[open]").waitFor();
 }
+export async function openMenu(page) {
+  const back=page.locator("dialog[open] .back-menu");
+  if(await back.count())await back.click();
+  else if(!await page.locator("#folio-menu[open]").count())await page.locator("#folio-toggle").click();
+  await page.locator("#folio-menu[open]").waitFor();
+}
 export async function go(page, name) {
   if(await page.locator("#conversation-log[open]").count())await page.locator("#conversation-close").click();
-  if (await page.locator("#player").getAttribute("data-page") === name) return;
-  const button = page.locator('nav button[data-page="' + name + '"]');
-  if(name==="archive"&&!await button.isVisible())await go(page,"diary");
-  await button.click();
+  if (name==="observe") {
+    if(await page.locator("#panel[open]").count())await page.locator("#dismiss").click();
+    if(await page.locator("#scene-sheet[open]").count())await page.locator('[data-page="observe"]').click();
+    if(await page.locator("#folio-menu[open]").count())await page.locator("#folio-close").click();
+  } else if (await page.locator("#player").getAttribute("data-page") !== name) {
+    await openMenu(page);
+    await page.locator('nav button[data-page="' + name + '"]').click();
+  }
   await page.locator("#page-" + name + ":not([inert])").waitFor();
 }
 
@@ -86,8 +96,8 @@ export async function loadFile(page, source, expectedNotice = "读档成功") {
 }
 
 export async function openPower(page) {
-  const desktop = page.locator("#power");
-  await (await desktop.isVisible() ? desktop : page.locator(".mobile-power")).click();
+  await openMenu(page);
+  await page.locator("#power").click();
   await page.locator("dialog#panel[open]").waitFor();
 }
 
@@ -167,7 +177,7 @@ async function checkSizes(page) {
     await assertLayout(page, size + " / power");
     await page.keyboard.press("Escape");
     assert.ok(!await page.locator("#panel").isVisible());
-    const power = width === 390 ? ".mobile-power" : "#power";
+    const power = "#folio-toggle";
     assert.ok(await page.locator(power).evaluate(el => el === document.activeElement));
   }
 }
@@ -219,7 +229,26 @@ async function checkNavigation(page) {
   assert.equal(await words.inputValue(), multiline);
   await go(page, "town");
   assert.equal(await map.getAttribute("viewBox"), zoomed);
+  await go(page,"observe");
+  assert.ok(await words.evaluate(e=>e===document.activeElement));
+  await words.evaluate(e=>e.setSelectionRange(2,5,"backward"));
+  await go(page,"diary");
+  const jump = name=>page.locator('[data-bookmark="'+name+'"]').click();
+  await jump("power");await page.locator("#tab-gift").click();
+  await jump("settings");await jump("power");
+  assert.ok(await page.locator("#power-gift").isVisible());
+  await page.keyboard.press("q");assert.ok(await page.locator("#page-archive").isVisible());
+  await jump("town");
+  assert.equal(await map.getAttribute("viewBox"),zoomed);
+  await page.locator("#town-search").pressSequentially("qeb");
+  assert.equal(await page.locator("#town-search").inputValue(),"qeb");
+  await page.locator("#town-search").fill("");
+  await jump("diary");await page.keyboard.press("Escape");
+  assert.deepEqual(await words.evaluate(e=>[e===document.activeElement,e.selectionStart,e.selectionEnd,e.selectionDirection]),[true,2,5,"backward"]);
+  assert.equal(await words.inputValue(),multiline);
+  await page.locator("#fold-chat").click();
 
+  await openMenu(page);
   const diary = page.locator('nav button[data-page="diary"]');
   await diary.focus();
   await page.keyboard.press("Enter");
@@ -232,11 +261,14 @@ async function checkNavigation(page) {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.keyboard.press("Escape");
   assert.equal(await page.locator("#scene-sheet").isVisible(),false);
+  await openMenu(page);
   await page.locator('nav button[data-page="diary"]').focus();
   await page.keyboard.press("Enter");
   assert.equal(await page.locator("#scene-sheet").isVisible(),true);
   await page.keyboard.press("Escape");
-  assert.equal(await page.evaluate(() => document.activeElement.dataset.page), "diary");
+  assert.equal(await page.evaluate(() => document.activeElement.id), "folio-toggle");
+  await openMenu(page);
+  assert.equal(await page.evaluate(() => document.activeElement.dataset.leaf), "diary");
   await settings(page, "general");
   await page.locator("[data-settings-category=general]").focus();
   await page.keyboard.press("ArrowRight");
@@ -250,21 +282,41 @@ async function checkNavigation(page) {
   await page.setViewportSize({ width: 1440, height: 900 });
 }
 
-function motionSample(page, name) {
-  return page.evaluate(target => {
-    document.querySelector('nav button[data-page="' + target + '"]').click();
-    const section = document.querySelector("#page-" + target);
-    const transitions = section.getAnimations().map(a => ({
-      start: a.effect.getKeyframes()[0].transform,
-      end: a.effect.getKeyframes().at(-1).transform,
-      duration: a.effect.getTiming().duration,
-    }));
-    return { transitions, active: [...document.querySelectorAll("#page-host > :not([inert])")].map(el => el.id) };
-  }, name);
+// Read the real CSS paths inside a single frame. An immediate close or a
+// slide left over from the previously opened article must fail this check.
+async function sampleFold(page, trigger, surface) {
+  return page.evaluate(({trigger,surface})=>{
+    const button=document.querySelector(trigger), layer=document.querySelector(surface);
+    if(!button.getClientRects().length||button.disabled)throw Error("Unavailable: "+trigger);
+    button.focus({preventScroll:true});button.click();
+    const trip=layer.getAnimations().find(a=>a.transitionProperty==="translate");
+    if(!trip)throw Error("Missing return or entry motion: "+trigger);
+    const {delay,duration}=trip.effect.getTiming();
+    trip.pause();
+    const path=[.15,.5,.85].map(t=>{
+      trip.currentTime=delay+duration*t;
+      const rect=layer.getBoundingClientRect();
+      return [rect.x,rect.y,rect.width,rect.height];
+    });
+    const pages=[...document.querySelectorAll("#page-host > :not([hidden])")].map(node=>node.id);
+    const railWidth=document.querySelector(".folio-edge").getBoundingClientRect().width;
+    for(const a of layer.getAnimations())a.finish();
+    return {path,pages,railWidth};
+  },{trigger,surface});
+}
+
+function samePath(enter,leave,axis) {
+  const other=1-axis;
+  assert.ok(enter.path[0][axis]>enter.path[1][axis]&&enter.path[1][axis]>enter.path[2][axis]);
+  for(const [i,rect] of enter.path.entries()){
+    assert.equal(rect[other],enter.path[0][other],"no second axis");
+    const back=leave.path[2-i];
+    assert.ok(rect.every((x,j)=>Math.abs(x-back[j])<1),"the same paper retraces its path without reflow");
+  }
 }
 
 async function settled(page) {
-  await page.evaluate(() => Promise.all(document.querySelector("#page-host").getAnimations({ subtree: true })
+  await page.evaluate(() => Promise.all(document.getAnimations().filter(a=>a.effect.getTiming().iterations===1)
     .map(animation => animation.finished.catch(() => {}))));
 }
 
@@ -274,8 +326,93 @@ async function checkMotion(page) {
   await go(page,"town");
   assert.deepEqual(await scene.boundingBox(),before,"Modal did not move or shrink the world");
   assert.equal(await page.locator("#scene-sheet").evaluate(e=>e.getAnimations().length),0);
+  await go(page,"observe");
+  // Motion now follows presented frames; let the fixture's frame clock run.
+  await page.clock.resume();
   await page.emulateMedia({reducedMotion:"no-preference"});
   await page.locator("html[data-motion=full]").waitFor();
+  // A slow software renderer must not spend seven multi-second frames
+  // moving the settings button into reach. Drive only the entry's frame clock.
+  const slow=await page.evaluate(()=>{
+    const rail=document.querySelector("#folio-menu"),raf=window.requestAnimationFrame,queue=[];
+    window.requestAnimationFrame=fn=>queue.push(fn);
+    try{
+      document.querySelector("#folio-toggle").click();
+      const trip=rail.getAnimations().find(a=>a.transitionProperty==="translate");
+      const start=performance.now(),step=ms=>queue.splice(0).forEach(cb=>cb(start+ms));
+      step(0);step(80);
+      const afterHitch=trip.currentTime;
+      step(2800);
+      const target=rail.querySelector('button[data-page="settings"]').getBoundingClientRect();
+      return {afterHitch,state:trip.playState,visible:target.left>=0&&target.right<=innerWidth+1};
+    }finally{
+      window.requestAnimationFrame=raf;
+      for(const callback of queue)raf.call(window,callback);
+    }
+  });
+  assert.ok(slow.afterHitch>0&&slow.afterHitch<=1000/30+.01);
+  assert.equal(slow.state,"finished");
+  assert.ok(slow.visible);
+  await page.locator("#folio-close").click();await settled(page);
+  const rail=await sampleFold(page,"#folio-toggle","#folio-menu");
+  for(const name of ["scrapbook","diary","town","settings","archive","power"]){
+    const surface=name==="power"?"#panel":"#scene-sheet";
+    const enter=await sampleFold(page,'[data-leaf="'+name+'"]',surface);
+    if(name!=="power")assert.deepEqual(enter.pages,["page-"+name],"no flash of the last page");
+    const leave=await sampleFold(page,surface+" .back-menu",surface);
+    samePath(enter,leave,0);
+    assert.equal(await page.evaluate(()=>document.activeElement.dataset.leaf),name);
+    assert.equal(await page.locator("#folio-menu").evaluate(el=>el.getAnimations().some(a=>a.transitionProperty==="translate")),false,"back reveals the stationary menu");
+  }
+  const exit=await sampleFold(page,"#folio-close","#folio-menu");
+  samePath(rail,exit,0);
+  assert.equal(exit.railWidth,rail.railWidth,"the menu must not collapse while leaving");
+  const chat=await sampleFold(page,"#scene-talk-toggle","#scene-composer");
+  const log=await sampleFold(page,"#conversation-history","#conversation-log");
+  samePath(log,await sampleFold(page,"#conversation-close","#conversation-log"),1);
+  samePath(chat,await sampleFold(page,"#fold-chat","#scene-composer"),1);
+  // Reverse in the middle, then catch the retreating page. Neither turn
+  // should jump to an endpoint, reopen the previous article or queue a close.
+  await openMenu(page);
+  await settled(page);
+  const turn=await page.evaluate(()=>{
+    const sheet=document.querySelector("#scene-sheet");
+    const diary=document.querySelector('[data-leaf="diary"]');
+    function midway(){
+      const travel=sheet.getAnimations().find(a=>a.transitionProperty==="translate");
+      travel.currentTime=travel.effect.getTiming().duration*.5;
+      return sheet.getBoundingClientRect().x;
+    }
+    diary.click();
+    const beforeBack=midway();
+    sheet.querySelector(".back-menu").click();
+    const afterBack=sheet.getBoundingClientRect().x,retreat=midway();
+    diary.click();
+    return {beforeBack,afterBack,retreat,reopen:sheet.getBoundingClientRect().x};
+  });
+  assert.ok(turn.beforeBack>0&&turn.retreat>turn.beforeBack);
+  assert.ok(Math.abs(turn.beforeBack-turn.afterBack)<1&&Math.abs(turn.retreat-turn.reopen)<1);
+  await settled(page);
+  assert.ok(await page.locator("#scene-sheet[open] #page-diary").isVisible());
+  // Even fast cross-dialog turns leave the header and the underlying menu in place.
+  const turns=await page.evaluate(()=>{
+    const row=document.querySelector(".folio-bookmarks"),start=row.getBoundingClientRect();
+    return ["scrapbook","archive","power","settings","power","diary"].map(name=>{
+      row.querySelector('[data-bookmark="'+name+'"]').click();
+      const paper=document.querySelector("dialog[open]:not(#folio-menu)");
+      const rect=row.getBoundingClientRect();
+      const folds=["#folio-menu","#panel","#scene-sheet"].some(id=>
+        document.querySelector(id).getAnimations().some(a=>a.transitionProperty==="translate"));
+      const turn=paper.getAnimations({subtree:true}).find(a=>a.animationName==="leaf-turn");
+      const active=paper.querySelector("[data-bookmark][aria-current]")?.dataset.bookmark;
+      return [active,folds,rect.x-start.x,rect.y-start.y,turn?.effect.target.id||turn?.effect.target.className];
+    });
+  });
+  assert.deepEqual(turns,["scrapbook","archive","power","settings","power","diary"]
+    .map(name=>[name,false,0,0,name==="power"?"divine-desk":"page-"+name]));
+  await page.keyboard.press("b");
+  assert.equal(await page.evaluate(()=>document.activeElement.dataset.leaf),"diary");
+  await page.keyboard.press("Enter");
   await go(page,"settings");await go(page,"observe");await go(page,"diary");
   await settled(page);
   assert.equal(await page.locator("#page-diary").isVisible(),true);
@@ -311,7 +448,9 @@ async function checkPreferences(page) {
   await page.locator("#settings-note").filter({ hasText: "PNG" }).waitFor();
   const prefs = await page.evaluate(key => JSON.parse(localStorage.getItem(key)), APPEARANCE_KEY);
   assert.deepEqual(prefs, { version: 1, theme: "dark", textSize: "large", motion: "reduced", wallpaper: source });
-  assert.deepEqual((await motionSample(page, "observe")).transitions, []);
+  await go(page,"observe");
+  assert.equal(await page.locator("#page-observe,#scene-sheet,#folio-menu").evaluateAll(
+    layers=>layers.flatMap(el=>el.getAnimations()).length),0,"reduced motion closes both layers immediately");
   await settled(page);
   await page.locator("html[data-theme=dark][data-text-size=large]").waitFor();
   await page.locator("#page-observe:not([hidden]):not([inert]) #prose p").first().waitFor();

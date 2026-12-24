@@ -24,9 +24,10 @@ try {
   assert.ok(await page.getByText(/可能产生费用/).isVisible());
   assert.equal(await page.getByRole("button",{name:"离线模式",exact:true}).count(),2);
   await openPower(page);
-  assert.equal(await el("power-title").innerText(),"权能");
-  assert.equal(await el("give-coins").innerText(),"赠予 60 元");
+  assert.equal(await el("power-title").innerText(),"神谕与权能");
   assert.ok(await el("call-rain").isDisabled());
+  await el("tab-gift").click();
+  assert.equal(await el("give-coins").innerText(),"赠予 60 元");
   assert.ok(await el("give-coins").isDisabled());
   assert.equal(await page.locator("[data-support],#town-support").count(),0);
   assert.equal(await el("holdings").textContent(),"");

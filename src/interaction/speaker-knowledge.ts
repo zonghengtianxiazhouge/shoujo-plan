@@ -16,8 +16,14 @@ export function conversationTopic(topic: string) {
     topic === legacyChatTopic ? "想找人说几句话" : topic;
 }
 
-export function speakerProfile(config: InteractionOptions, frozen: readonly string[], heardBefore: boolean) {
+export function speakerProfile(config: InteractionOptions, frozen: readonly string[], heardBefore: boolean, hearingNow=false) {
   const lines = [...frozen];
+  // Trust/dependency exist in the simulation before the speaker has ever
+  // encountered anyone. Neither a diary nor a rejected input is an encounter.
+  if(config.voiceBook&&!heardBefore){
+    lines[8]=hearingNow?"刚听到一个陌生的声音":"";
+    return lines;
+  }
   // This exact slot is authored by the engine, not by a player or a model.
   const [trust, seeking] = lines[8]!.split("；");
   const neutral: Record<string,string> = {
@@ -36,11 +42,11 @@ export function speakerProfile(config: InteractionOptions, frozen: readonly stri
 // Direct interventions already require an awake local witness. The generic
 // story opportunity path records co-location but can count a sleeping actor.
 // Recover its actual sleep state at the committed fact, not at request time.
-function observedAwake(engine: SimulationEngine | undefined, actor: string) {
+export function observedAwake(engine: Pick<SimulationEngine,"historyBetween"> | undefined, actor: string, load:()=>ReturnType<typeof storyView>) {
   let story: ReturnType<typeof storyView> | undefined;
   return (m:Memory) => {
     if (!engine) return false;
-    story ??= storyView(engine);
+    story ??= load();
     let root = story.observations.filter(o=>o.observer===actor)[Number(m.original.slice(2))];
     if (!root || root.at!==m.at) return false;
     while (root?.source) root = story.observations[Number(root.source.slice(2))];
@@ -76,7 +82,7 @@ export function speakerFrame(s: InteractionState, config: InteractionOptions, fr
     personalBook(s,book,turns,at,sharedMemory(book,turns,at)):undefined;
   const privateLine=(id:string)=>personal&&(personal.hidden.has(id)||personal.reviewed(id));
   const memories = new Map(s.memories[actor]!.map(m=>[m.ref,m]));
-  const labels = config.actorClaimView!, witnessed = observedAwake(engine,actor);
+  const labels = config.actorClaimView!, witnessed = observedAwake(engine,actor,()=>storyView(engine!));
   let underlying: ReturnType<typeof storyView> | undefined, own:ReturnType<typeof storyView>["observations"]|undefined;
   function hidden(m:Memory) {
     if(!engine||m.source!=="claim")return false;
@@ -140,6 +146,7 @@ export function speakerFrame(s: InteractionState, config: InteractionOptions, fr
     const quotations = new Set(matches.map(t=>heard(t,at).slice(0,90)));
     return [{player:quotations.size===1 ? [...quotations][0]! : "",reply:pair.reply}];
   });
-  return {profile:speakerProfile(config,frame.profile,turns.some(t=>heard(t,at))),
+  const now=current?s.turns[current]:undefined;
+  return {profile:speakerProfile(config,frame.profile,turns.some(t=>heard(t,at)),!!now&&now.actor===actor&&!!heard(now,at)),
     evidence:frame.evidence.flatMap(item),recent};
 }

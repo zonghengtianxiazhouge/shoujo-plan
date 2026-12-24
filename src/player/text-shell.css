@@ -396,8 +396,6 @@ html[data-text-shell] #panel.power-dialog {
   background: var(--ui-surface); box-shadow: var(--ui-frame-shadow), 0 28px 78px #321e2b42;
 }
 .power-dialog::backdrop { background: #2e1b2c66; backdrop-filter: blur(5px); }
-.power-dialog[open] { animation: power-arrive 180ms var(--ui-ease); }
-@keyframes power-arrive { from { transform: translateY(10px); opacity: 0; } }
 .power-heading { display: flex; justify-content: space-between; align-items: flex-start; gap: 15px; margin-bottom: 23px; }
 .power-heading h2 { margin: 0 0 4px; font: 600 29px/1.45 var(--serif); }
 .power-heading p,.power-body p { margin: 0; font-size: 14px; line-height: 1.85; }
@@ -708,3 +706,16 @@ html[data-text-shell] .scene-talk-log[open] { display:flex; flex-direction:colum
 #conversation-note:empty { display:none; }
 :is(#life-scene,#page-observe):fullscreen .shell-compose { position:absolute; left:0; bottom:0; width:100%; z-index:3; background:var(--ui-surface); }
 :is(#life-scene,#page-observe):fullscreen figcaption { bottom:clamp(90px,20dvh,165px); }
+
+#pair-notes { margin-top:1.5rem; border-top:1px solid var(--ui-line); padding-top:1.2rem }
+#pair-notes header { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.4rem; margin-bottom:.8rem }
+#pair-notes h3 { font:600 1.12rem/1.6 var(--serif); margin:0 }
+#pair-days { display:flex; column-gap:clamp(.25rem,1vw,.85rem); flex-wrap:wrap }
+#pair-days button { display:flex; flex-direction:column; align-items:center; gap:0; padding:.25rem .15rem; font:500 1rem/1.6 var(--serif); color:var(--ui-muted); border:0; border-bottom:2px solid transparent; border-radius:0 }
+#pair-days time { display:block; font-size:.875rem; line-height:1.6; white-space:nowrap; font-variant-numeric:tabular-nums }
+#pair-days button[aria-pressed=true] { color:var(--ui-strong); border-bottom-color:var(--ui-brass); font-weight:600 }
+#pair-lines { max-height:clamp(16rem,46dvh,34rem); padding-right:.85rem; overflow:auto; scrollbar-width:thin; scrollbar-color:var(--ui-line) transparent }
+.pair-scene { margin:0 0 1.15rem; border-inline-start:2px solid #ac886e77; padding-inline-start:1.1rem; overflow-wrap:anywhere }
+.pair-scene time { display:block; margin-bottom:.35rem; font-size:.88rem; letter-spacing:.04em; font-variant-numeric:tabular-nums; color:var(--ui-muted) }
+.pair-scene p { margin:.25rem 0; font:500 1rem/1.75 var(--serif); color:var(--ui-ink) }
+.pair-scene p.pair-quote { font-size:var(--ui-prose-size) }

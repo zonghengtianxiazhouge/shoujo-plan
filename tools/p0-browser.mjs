@@ -133,7 +133,8 @@ try {
       const layout=()=>p.evaluate(()=>{
         const r=document.querySelector("#scene-transport").getBoundingClientRect();
         const facts=document.querySelector("#scene-facts").getBoundingClientRect();
-        const nav=document.querySelector("#shell-nav").getBoundingClientRect();
+        // The page list is folded away at rest. Measure its visible trigger.
+        const nav=document.querySelector("#folio-toggle").getBoundingClientRect();
         const last=document.querySelector("#scene-bottom-right").getBoundingClientRect();
         return { factsRight:facts.right, navLeft:nav.left, navRight:nav.right, clockLeft:r.left, clockRight:r.right,
           lastLeft:last.left,lastRight:last.right,width:innerWidth };
@@ -142,7 +143,7 @@ try {
       // the narrowing date column in addition to checking the normal clock.
       const fontStress=await p.addStyleTag({content:"#date { font-family: monospace; letter-spacing: 2px; }"});
       for(const bounds of [await layout(),await fontStress.evaluate(el=>el.remove()).then(layout)]){
-        assert.ok(bounds.factsRight<=bounds.navLeft && bounds.navRight<=bounds.width &&
+        assert.ok(bounds.factsRight<=bounds.navLeft && bounds.navLeft<bounds.navRight && bounds.navRight<=bounds.width &&
           bounds.clockLeft>=0 && bounds.clockRight<=bounds.lastLeft && bounds.lastRight<=bounds.width,
           "custom rate and controls fit at 320 px: "+JSON.stringify(bounds));
       }

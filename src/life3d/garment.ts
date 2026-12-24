@@ -9,19 +9,6 @@ const smooth=(t:number)=>{const s=sat(t);return s*s*(3-2*s);};
 const wrap=(t:number)=>t-Math.floor(t);
 const fall=(_:number,t:number)=>smooth(t*1.24)*(.59+.41*t);
 
-// Angles of the seventeen ridges in the y=.646 m cross-section, measured
-// on Mio's uniform. Put a column in every valley as well as every ridge.
-const crest=[6,24,44,64,83,107,130,151,169,187,208,228,250,276,302,325,345,366];
-function pleat(u:number){
-  let a=u*360;
-  if(a<crest[0]!)a+=360;
-  for(let i=1;i<crest.length;i++)if(a<=crest[i]!){
-    const prev=crest[i-1]!;
-    return (i-1+(a-prev)/(crest[i]!-prev))/(crest.length-1);
-  }
-  return 0;
-}
-
 class Anchor {
   readonly bind=new Vector3();
   readonly outward=new Vector3();
@@ -123,25 +110,25 @@ export class Garment {
   private v=new Vector3();
   private n=new Vector3();
   readonly mesh:SkinnedMesh;
-  constructor(mesh:SkinnedMesh,matrices:Matrix4[],sleepwear:boolean){
+  constructor(mesh:SkinnedMesh,matrices:Matrix4[],piece:"uniform"|"sleepwear"|"pleats"){
     this.mesh=mesh;
     const skirt=new Patch("skirt",34,6,true,fall);
     const hem=new Patch("knit",20,6,true,fall);
     const pair=(name:Region,cols:number,rows:number,loop=false)=>
       [0,1].map(()=>new Patch(name,cols,rows,loop,name==="sleeve"?(_,v)=>smooth(v*4)*smooth((1-v)*6):fall));
     const wings=pair("wing",3,6),tails=pair("tail",3,7),sleeves=pair("sleeve",8,10,true);
-    this.patches=sleepwear?[hem,...sleeves]:[hem,...sleeves,skirt,...wings,...tails];
+    this.patches=piece==="pleats"?[skirt]:piece==="sleepwear"?[hem,...sleeves]:[hem,...sleeves,...wings,...tails];
     const a=mesh.geometry.attributes,pos=a.position!,index=mesh.geometry.index!;
     const vertices:Vertex[]=[];
     const ribbon=mesh.skeleton.bones.map(b=>/^ribbon[LR]$/.test(b.name));
     for(let i=0;i<pos.count;i++){
       const x=pos.getX(i)-mid,y=pos.getY(i),z=pos.getZ(i),side=x>0?1:0,sign=side?1:-1;
       const panel=a._mio_panel!.getX(i),ax=Math.abs(x);
-      if(panel===4&&!sleepwear){
+      if(panel===4&&piece==="pleats"){
         const alpha=Math.atan2(x/.169,(z-.006)/.124);
-        skirt.map(i,pleat(wrap(alpha/tau)),(.739-y)/.125,
+        skirt.map(i,alpha/tau,(.739-y)/.211,
           new Vector3(.79*Math.sin(alpha),.09,Math.cos(alpha)),smooth((.739-y)/.044));
-      }else if(panel===3&&!sleepwear){
+      }else if(panel===3&&piece==="uniform"){
         let tail=y<1.040;
         for(let j=0;j<4;j++)if(a.skinWeight!.getComponent(i,j)>0&&ribbon[a.skinIndex!.getComponent(i,j)!])tail=true;
         if(tail){

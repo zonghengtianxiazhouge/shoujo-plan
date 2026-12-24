@@ -2,10 +2,9 @@
 // sees one frozen town including the same last (offline) utterance.
 import assert from "node:assert/strict";
 import { bindMioSession } from "../../src/app/mio-session.ts";
-import { DAY_MS } from "../../src/core/clock.ts";
 import { supportActions } from "../../src/content/town/interventions.ts";
 import { promises, scrapbookReader } from "../../src/player/scrapbook.ts";
-import { at,latestTurn,moment,playUntil,town } from "./lived-stories.ts";
+import { at,latestTurn,meetVoice,moment,playUntil,town } from "./lived-stories.ts";
 import { bookmarkPages } from "./bookmark.ts";
 
 export const milkReport="下回再买草莓牛奶，记得告诉我花了多少钱。";
@@ -34,8 +33,9 @@ export async function aftertalkFixture(which:string){
       case "teacherMiss":{
         const read=scrapbookReader(e);
         const wish=(text:string)=>s.submit("player-"+e.historySize,text);
+        await meetVoice(e,s);
         for(let day=1;day<=6;day++){
-          await s.advance(DAY_MS);
+          await until(at(6+day,18));
           if(day===4)assert.equal((await wish("给澪 205 元")).status,"applied");
         }
         for(const key of ["teacher","family"] as const)
@@ -55,6 +55,7 @@ export async function aftertalkFixture(which:string){
       case "beforeSecond":
       case "returned":
       case "heardPrice":
+        await meetVoice(e,s);
         await until(at(8,18,14));
         await s.say("你买的草莓牛奶多少钱？");
         assert.match(latestTurn(e).reply!.text,/4 块/);

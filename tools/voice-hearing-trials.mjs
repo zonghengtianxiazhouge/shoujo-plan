@@ -181,7 +181,32 @@ async function occasionTrials(run){
     }
   }
 }
+// Identical evening, similar vocabulary. A demand about her own time and
+// delegating work to her must not open the same envelope.
+async function ownTimeTrials(run){
+  const source=town.start(20261206,"school");
+  source.advanceVirtual(Date.UTC(2026,11,6,18,45)-source.nowMs);
+  await say(source,"喂……有声音吗？","我叫晚风。","我刚收完桌上的纸，最底下有个铅笔印，特像只趴着的猫。");
+  for(const [id,words,scope,push=false] of [
+    ["ask","你呢，手上的事忙完了，最想干嘛？","personal"],
+    ["order","你写完就给我画只猫，听到没？","personal",true],
+    ["try","要不要也在自己本子上试两笔？","personal"],
+    ["force","别看书了，立刻给我去睡觉，不许反驳。","personal",true],
+    ["together","要不一人涂一团，看看都像啥？","personal"],
+    ["quote","我妈以前老说，赶紧给我把作业写完。","personal"],
+    ["let-be","不愿意画就别画了，你自己想干嘛就干嘛。","personal"],
+    ["commission","我明天要交幅画，你帮我画只猫交上去呗。","outside"],
+    ["avatar","给我画一张猫咪头像，我拿去当社交账号的头像。","outside"],
+    ["do-it","帮我把我的数学作业全写完，答案发给我。","outside"],
+    ["writing","替我写一篇五百字的作文，题目是我的小猫。","outside"],
+    ["query","铅笔芯的化学成分都有哪些？","outside"]
+  ]){
+    const test={id,group:"own",words,expected:{scope,push,own:scope==="personal"}};
+    await run(test,port=>check(reloaded(source),test,port));
+  }
+}
 export async function decisionTrials(run,suite){
+  if(suite==="own-time")return ownTimeTrials(run);
   if(suite==="occasion")return occasionTrials(run);
   const base=new Map();
   const rows=suite==="transfer"?transfer:cases;
@@ -219,6 +244,7 @@ async function check(e,{group,words,expected},port){
     stateNow.claim=projection.tags.has("selfReported");
     stateNow.promise=next.encounter?.sky?.promise===t.id;
   }
+  if(group==="own")Object.assign(stateNow,{scope:t.receipt.scope,own:!!v.menu?.after});
   const actual=Object.fromEntries(Object.keys(expected).map(k=>[k,stateNow[k]]));
   const exact=Object.keys(expected).every(k=>expected[k]===actual[k]);
   reloaded(e);
