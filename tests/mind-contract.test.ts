@@ -23,15 +23,17 @@ const page={diary:"今天又翻了一会儿书。",memory_cards:[],friend_update
 test("稳定底稿、场合壳、口语锚点与四字段契约",()=>{
   assert.equal(mio.split("对方：").length-1,6);
   const voice=characterSystem("lead","voice"),peer=characterSystem("lead","peer");
-  assert.ok(voice.startsWith(mio)&&peer.startsWith(mio));
-  assert.match(voice,/不在同一个位置/);assert.doesNotMatch(peer,/当前场合：那道/);
+  assert.ok(characterSystem("lead","voice","",false,false,false,{privacyKnown:true}).startsWith(mio));
+  assert.doesNotMatch(voice,/电脑上就有你的画面/);
+  assert.ok(voice.startsWith(mio.split("- 对方：我电脑上")[0]!.trim())&&peer.startsWith(mio.split("【当前语感参考")[0]!.trim()));
+  assert.match(voice,/能不能看见你.*亲身经历/);assert.doesNotMatch(peer,/当前场合：那道/);
   for(const name of ["chinatsu","rina","shiori"] as const){
     assert.throws(()=>characterSystem(name,"voice"));
     assert.doesNotMatch(characterSystem(name,"solo"),/听见玩家|那道声音/);
   }
-  assert.match(characterSystem("chinatsu","peer"),/坐嘛/);
-  assert.match(characterSystem("rina","peer"),/食堂没位置/);
-  assert.match(characterSystem("shiori","peer"),/写活了/);
+  assert.match(characterSystem("chinatsu","peer"),/旧情愧疚/);
+  assert.match(characterSystem("rina","peer"),/带刺的客气话/);
+  assert.match(characterSystem("shiori","peer"),/没见过原话/);
   for(const raw of [{...ordinary,mind:"（抬头）"},{...ordinary,say:"我就是个NPC。"},{...ordinary,edit:{}},
     {...ordinary,mood:{delta:99,feeling:"好",about:"小事",intensity:"high"}}])assert.throws(()=>turnResult(raw,cue));
 });
@@ -59,7 +61,8 @@ test("情绪便签三条上限，2/6 小时和隔夜消退；现实烦恼退到�
   assert.deepEqual(read(6*HOUR).map(x=>x.intensity),["high","high"]);assert.equal(read(14*HOUR).length,0);
   const trouble:Source={id:"fact",at:atMs,text:"小组落单",kind:"event",channel:"lived",tag:"campus-incident"};
   assert.equal(moods([],"lead",at(8,10),[trouble])[0]?.layer,"background");
-  assert.equal(moods([],"lead",at(8,10),[trouble,{...trouble,id:"end",tag:"work-split-signed"}]).length,0);
+  assert.equal(moods([],"lead",at(8,10),[trouble,{...trouble,id:"end",tag:"work-split-signed"}]).length,1);
+  assert.equal(moods([],"lead",at(8,10),[trouble,{...trouble,id:"end",tag:"campus-safe"}]).length,0);
 });
 
 test("天象、赐予只交付可见结果；预告应验与隐私收紧同时成立，裁判席不进扮演",async()=>{
@@ -158,7 +161,7 @@ test("三天真实行动支持一次周审；保留旧版、同期反例，拒�
     assert.equal(personal(entries,"lead",e.nowMs).version,2);
     const back=town.restore(e.snapshot());
     const after=characterFrame(view(back),life,cue).system;
-    assert.ok(after.includes(changed)&&after.includes("十四岁那年")&&after.includes("你装监控了"));
+    assert.ok(after.includes(changed)&&after.includes("十四岁那年")&&after.includes("你又不用坐在那个教室里"));
     const packet=growth("lead",Math.floor(at(9,0)/DAY_MS)-1,interactionView(e).since,entries.filter(x=>x.kind==="review"),
       ledger(view(e),life,"lead",entries));
     assert.ok(packet);

@@ -19,6 +19,9 @@ import type { InteractionOptions,Job } from "../interaction/types.ts";
 import { START,edition,enrolled } from "../interaction/school-days.ts";
 import { COMMIT,MODE,log,live,stamp,type Cue,type View,type Source } from "../interaction/mind/types.ts";
 import { asleep,candidates,occasion } from "../interaction/mind/opportunities.ts";
+import { STORY } from "../story/runtime.ts";
+import type { StoryState } from "../story/types.ts";
+import { progress,sceneContext } from "../interaction/mind/scene.ts";
 import { ledger,moods,personal,surroundings } from "../interaction/mind/memory.ts";
 import { check,lookup,reminders,words,turnResult } from "../interaction/mind/protocol.ts";
 import { impression,growth,judgment,nightly,stage,review,judge,revision } from "../interaction/mind/review.ts";
@@ -29,36 +32,45 @@ export const view=(e:SimulationEngine):View=>({getAttribute:e.attribute.bind(e),
 
 export function characterFrame(r:View,life:LifeConfig,cue:Cue){
   const {actor,scene}=cue,entries=log(r),at=r.nowMs;
-  const p=personal(entries,actor,at),env=surroundings(r,life,actor);
+  const p=personal(entries,actor,at,stateOf(r).since),env=surroundings(r,life,actor);
+  const status=progress(r.getAttribute(STORY) as StoryState,at),context=sceneContext(cue,env,status);
   const sources=ledger(r,life,actor,entries);
   const recent=sources.filter(s=>at-s.at<=360*MINUTE&&["speech","mind"].includes(s.kind));
-  const relevant=new Set<string>([...env.nearby,...p.concerns.map(c=>c.remind)]);
+  const relevant=new Set<string>([...env.nearby,...cue.peer?[cue.peer]:[]]);
   for(const a of castIds)if(cue.incoming?.some(t=>t.includes(townCards[a].name.slice(-2))))relevant.add(a);
   const tags=[...relevant,env.site,env.action?.id,env.weather,...env.action?.id.includes("read")?["novel"]:[]];
-  const memory=sources.filter(s=>s.kind==="card"&&tags.includes(s.tag)).at(-1);
+  const playerLines=new Set(sources.filter(s=>s.channel==="player_claim").map(s=>s.id));
+  const memory=sources.filter(s=>s.kind==="card"&&(tags.includes(s.tag)||
+    actor==="lead"&&scene==="voice"&&s.source_ids?.some(id=>playerLines.has(id)))).at(-1);
   const facts=sources.filter(s=>s.kind==="appointment"||s.kind==="event"||s.kind==="meal"||s.id===cue.pointedAt);
   const since=entries.filter(e=>e.kind==="turn"&&e.actor===actor).at(-1)?.at??0;
-  const friend=[...p.friends.values()].filter(f=>relevant.has(f.peer)).map(impression);
+  const friend=[...p.friends.values()].filter(f=>{
+    if(!relevant.has(f.peer))return false;
+    const other=actor==="lead"?f.peer:f.peer==="lead"?actor:null;
+    return f.source_ids.length||!(other==="chinatsu"&&status.friendship||other==="rina"&&status.signed||other==="shiori"&&status.notes);
+  }).map(impression);
   const time=(s:Source)=>({...s,at:stamp(s.at)});
   const current=moods(entries,actor,at,sources);
-  const bottom=[...current.filter(x=>x.layer==="background").map(m=>m.about+"（"+m.feeling+"）"),...actor==="lead"?[
-    ...p.friends.has("chinatsu")?[]:["和千夏疏远过"],
-    ...env.frame.随身.some(([k,n])=>k==="元"&&Number(n)<60)?["这周饭钱有点紧"]:[],
-  ]:[]];
-  const known=sources.some(s=>s.channel==="player_claim");
+  const bottom=[...context.bottom,...current.filter(x=>x.layer==="background").map(m=>m.about+"（"+m.feeling+"）")].slice(0,2);
+  const known=playerLines.size>0;
+  const slices=actor==="lead"&&scene!=="peer"&&!cue.notice&&(known||scene==="voice")?stage(entries,true):undefined;
+  const privacyKnown=slices?.some(s=>s.key==="privacy"&&s.from!=="untested");
+  const thawed=slices?.some(s=>s.key==="guard"&&s.from==="thawed_honest");
   const currentSheet=sources.filter(s=>s.tag&&["campus-incident","campus-repeated","sheet-own","sheet-shown","work-split-signed"].includes(s.tag)).at(-1);
   const notice=sources.filter(s=>s.tag?.startsWith("pe-")&&Math.floor(s.at/DAY_MS)===Math.floor(at/DAY_MS)).at(-1);
-  const data={现场:env.frame,分工:currentSheet&&currentSheet.tag!=="work-split-signed"?time(currentSheet):undefined,
+  const data={现场:env.frame,分工:currentSheet&&currentSheet.tag!=="work-split-signed"&&(!status.safe||currentSheet.tag?.startsWith("sheet-"))?time(currentSheet):undefined,
     通知:at%DAY_MS<710*MINUTE&&notice?.tag!=="pe-ran"?notice?.text:undefined,缘由:cue.reason,对面:cue.peer&&townCards[cue.peer].name,
-    ...actor==="lead"&&scene!=="peer"&&!cue.notice&&(known||scene==="voice")?
-      {对声音的认识:known?stage(entries,true).map(x=>x.description).filter(Boolean):["这是你第一次听见这道声音，找不到来源。"]}:{},
+    ...slices?{对声音的认识:slices.map(x=>x.description).filter(Boolean),
+      ...!known?{初次来话:"这是你有生以来第一次听见这道声音。你们之前没说过话。"}:{}}:{},
+    地点感受:context.place,在场感受:context.encounter,
     此刻心情:current.filter(x=>x.layer==="top").map(m=>m.about+"（"+m.feeling+"）"),心底底色:bottom,
     挂念:p.concerns.map(({text,remind})=>({text,remind})),朋友印象:friend,
     想起:memory?.text,近况:facts.filter(s=>s.at>=Math.max(since,at-360*MINUTE)||s.kind==="appointment"&&at-s.at<=DAY_MS).slice(-8).map(time),
     指给你看:cue.pointedAt?facts.find(s=>s.id===cue.pointedAt)?.text:undefined,
-    近期原话与自己的念头:recent.map(time),incoming_messages:cue.incoming,
+    近期原话与自己的念头:recent.map(time),incoming_messages:actor==="lead"&&scene==="voice"?cue.incoming:undefined,
     提醒键:[...castIds.filter(id=>id!==actor),...reminders],candidates:candidates(r,life,cue,entries).map(({candidateId,label})=>({candidateId,label}))};
-  return {data,system:characterSystem(actor,scene,p.habits,!!cue.notice,!!cue.fast),sources,public:env.public};
+  return {data,system:characterSystem(actor,scene,p.habits,!!cue.notice,!!cue.fast,thawed,{privacyKnown:!!privacyKnown,friendship:!!status.friendship,
+    safe:status.safe,signed:!!status.signed,notes:status.notes}),sources,public:env.public};
 }
 
 function raceAbort<T>(promise:Promise<T>,signal:AbortSignal):Promise<T>{
@@ -144,7 +156,7 @@ export function mindRunner(engine:SimulationEngine,life:LifeConfig,options:Inter
     if(!packet)return;
     let value:Json=null;
     try{
-      const raw=await request(t,"judge",judgeSystem+"\n每项变化至少引用一个 new_evidence_ids 中的新出处。判断能接话或确认存在时，evidence_ids 要同时引用听见的原话和本人的应答；判断本事应验时引用预告与亲历结果。",packet.data,signal);
+      const raw=await request(t,"judge",judgeSystem+"\n每项变化至少引用一个 new_evidence_ids 中的新出处。判断能接话或确认存在时，evidence_ids 要同时引用听见的原话和本人的应答；判断本事应验时引用预告与亲历结果。改变 guard 时同时引用来话及澪自己的应答或独白，至少一项是新的交流证据；解冻要有她亲口倾吐的证据。判断敬畏或稳定在场时同时引用她的反应和对方的原话或异常事实。",packet.data,signal);
       if(raw!==undefined)value=json({changes:judge(raw,packet)});
     }catch{problem="本次心态判断未采用，保留原状。";}
     commit({...t,kind:"judge",night,value},signal);
@@ -158,7 +170,7 @@ export function mindRunner(engine:SimulationEngine,life:LifeConfig,options:Inter
         const r=view(engine),s=stateOf(r),job=s.jobs["d-"+actor+"-"+day];
         if(job?.status!=="ready"||actor!=="lead"&&(!school||!enrolled(engine,midnight-1)))continue;
         const entries=log(r),sources=ledger(r,life,actor,entries,midnight-1);
-        const p=nightly(actor,day,entries,sources);
+        const p=nightly(actor,day,entries,sources,false,s.since);
         if(actor!=="lead"&&!p.today.some(x=>x.kind==="speech"||x.kind==="mind"||x.kind==="appointment"))continue;
         const t=ticket(r,actor),name=townCards[actor].name;
         try{

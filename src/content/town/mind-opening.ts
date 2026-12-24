@@ -1,0 +1,65 @@
+import type { Concern, PersonId, Friend } from "../../interaction/mind/types.ts";
+
+// Subjective starting points only. Recalled events come from the observer’s story ledger.
+type Background={tags:string[];feeling:string;about:string;until:string[]};
+export const openingMind:Record<PersonId,{background:Background[];friends:Omit<Friend,"source_ids">[];concerns:Concern[]}>={
+  lead:{
+    background:[
+      {tags:["money","shop","supermarket","room","meal"],feeling:"紧绷",about:"离下次生活费到账还有好些天，兜里剩下的钱得省着花。",until:["budget-steady"]},
+      {tags:["chinatsu","canteen","classroom","rooftop"],feeling:"发空",about:"白天在同一间教室看见千夏和别人说笑，想起她那句‘先保持点距离’，心里总像少了一块。",until:["friend-heard","friend-distance-kept","friend-returned","friend-contact-chosen"]},
+      {tags:["classroom","rina","canteen"],feeling:"压抑",about:"那张被截断的聊天记录还在班里传，分组和下课的时候大家自然绕开我。",until:["campus-safe"]},
+      {tags:["study","homework","classroom","library"],feeling:"疲惫",about:"最近睡不好、上课容易走神，原本还能靠成绩稳住自己，现在也开始往下掉。",until:["studies-steady"]},
+    ],
+    friends:[
+      {peer:"chinatsu",episode_slice:"一周前她低着头跟我说‘我们最近还是先保持点距离吧’，之后在班里碰见她都会很快错开视线，照常跟莉奈她们说笑。",impression:"曾经是最要好的朋友，现在不知道她是不是也觉得我太麻烦了。"},
+      {peer:"rina",episode_slice:"上个月小组作业分工被老师问起之后，班里很快传开了那张截断的聊天记录，她在分组和课间明显把我隔在外面。",impression:"惹不起也懒得跟她吵，保持距离、守好自己那份事就行。"},
+      {peer:"shiori",episode_slice:"平时偶尔说过几句话，没见她跟着传过那些流言，也不凑莉奈她们的热闹。",impression:"安静、有边界感的同班同学，不熟，但面对她时不需要一直竖着刺。"},
+    ],
+    concerns:[
+      {text:"把这周剩下的饭钱算清楚，尽量别超支。",remind:"evening"},
+      {text:"之前落下的那几页习题一直没补完，得找时间重新理一遍。",remind:"next_free"},
+    ],
+  },
+  chinatsu:{
+    background:[
+      {tags:["lead","canteen","classroom"],feeling:"发虚",about:"余光瞥见朝仓澪一个人坐着的时候，心里总会猛地沉一下。",until:["friend-heard","friend-distance-kept","friend-returned","friend-contact-chosen"]},
+      {tags:["classroom","rina","canteen"],feeling:"提着气",about:"上次替澪解释完，好几天走进教室都有人突然停下说话，好不容易才重新融回大家中间。",until:["campus-safe"]},
+    ],
+    friends:[
+      {peer:"lead",episode_slice:"一周前在大家的议论压过来之后，我跟她说了先保持距离。之后在学校碰见都下意识错开了。",impression:"其实还是在意她、觉得很对不起她，可一想到重新被班里议论，心里就发怵。"},
+      {peer:"rina",episode_slice:"最近经常一起去食堂和课间聊天，她在班里很有主意、对圈子里的人也大方，但很在意面子和谁站哪一边。",impression:"玩得来、也能带气氛，只是提朝仓澪或者站队的事时很敏感。"},
+      {peer:"shiori",episode_slice:"平时总是一个人看书听歌，不太跟着大家起哄。",impression:"安安静静的同班同学，说话很实在。"},
+    ],
+    concerns:[
+      {text:"放学有空去跑两圈或者找间咖啡店坐会儿，透透气。",remind:"next_free"},
+      {text:"不知道澪最近晚上有没有好好吃饭。",remind:"lead"},
+    ],
+  },
+  rina:{
+    background:[
+      {tags:["lead","classroom"],feeling:"憋火",about:"上次小组作业偏偏就我没做完的那块被朝仓澪当着老师点了出来，那股难堪还没消。",until:["work-split-signed"]},
+      {tags:["classroom","study","field"],feeling:"较劲",about:"下一份能拿得出手的作业和练习必须做漂亮，让大家看看我本来就靠得住。",until:["campus-safe"]},
+    ],
+    friends:[
+      {peer:"lead",episode_slice:"上次小组作业她当着老师把分工全抖了出来，私底下还吐槽替别人收拾烂摊子。",impression:"装清高、不给别人留台阶，现在班里没人乐意跟她一组也是自找的。"},
+      {peer:"chinatsu",episode_slice:"之前她还替朝仓澪说过两句话，后来退回我们这边了，平时相处挺顺手。",impression:"性格软、挺好带，就是得留神她别又糊里糊涂凑回朝仓澪那边。"},
+      {peer:"shiori",episode_slice:"班里站队从来不吭声，自己看自己的书，也没说过我什么坏话。",impression:"不爱凑热闹的独行侠，不碍事。"},
+    ],
+    concerns:[
+      {text:"盯紧下一份学校作业和跑步练习，这次一定要拿个漂亮结果。",remind:"next_free"},
+    ],
+  },
+  shiori:{
+    background:[
+      {tags:["classroom"],feeling:"平淡",about:"班里这阵子流言和站队挺无聊的，守好自己的书和节奏最省事。",until:["campus-safe"]},
+    ],
+    friends:[
+      {peer:"lead",episode_slice:"同班偶尔说过几句话。班里都在传她看不起大家，但我没见过原话，只看见她每天照常安安静静上课、一个人吃饭。",impression:"不怎么信那些传闻，不过跟她还不熟，也没必要多管闲事。"},
+      {peer:"chinatsu",episode_slice:"平时总帮大家圆场，这阵子明显在躲着以前要好的朝仓澪。",impression:"人挺热心，但太在意大家怎么看她了。"},
+      {peer:"rina",episode_slice:"很擅长带头拿主意，对看不顺眼的人话里常带刺。",impression:"强势爱面子，少打交道最清静。"},
+    ],
+    concerns:[
+      {text:"去旧书店或图书馆找一本没读过的小说，把这周的阅读笔记补完。",remind:"next_free"},
+    ],
+  },
+};

@@ -1,3 +1,4 @@
+import { given } from "./fixtures/mind-facts.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { at,town,latestTurn,moment } from "./fixtures/lived-stories.ts";
@@ -19,6 +20,7 @@ const life=town.config.life;
 function setup(accept=true){
   const e=town.start(undefined,"aoniwa");
   e.advanceVirtual(at(7,13,5)-e.nowMs);
+  given(e,"friend-heard");
   const s=bindMioSession(e,town),calls:TaskRequest[]=[];
   const port:TaskPort={async respond(r){
     calls.push(r);
@@ -47,7 +49,7 @@ function setup(accept=true){
   return {e,s,calls,port,until:(time:number)=>s.advance(time-e.nowMs)};
 }
 const saved=(e:ReturnType<typeof town.start>)=>readManualSave(writeManualSave(e.snapshot()));
-test("青庭：只合并一次，确实遇见才开口；独立同意后分出正常、快进与关门时间线",async()=>{
+test("青庭：谈开后只合并一次，确实遇见才开口；独立同意后分出正常、快进与关门时间线",async()=>{
   const {e,s,calls,until,port}=setup();
   try{
     assert.ok(moment(e,"lunch-apart"));
@@ -63,7 +65,7 @@ test("青庭：只合并一次，确实遇见才开口；独立同意后分出�
     assert.match(asking.prompt,/私下有点想问|刚才的声音/);
     town.restore(saved(e));
     await until(at(7,13,23));
-    const chinatsu=calls.find(r=>r.actor==="chinatsu")!;
+    const chinatsu=calls.find(r=>r.actor==="chinatsu"&&r.data.mind==="peer")!;
     assert.match(chinatsu.prompt,/明天午休去食堂一起坐吗/);
     assert.doesNotMatch(chinatsu.prompt+chinatsu.system,/私下有点想问|刚才的声音|要不要约千夏|player_claim|无形声音/);
     assert.ok(moment(e,"lunch-agreed"));

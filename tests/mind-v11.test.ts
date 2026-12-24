@@ -1,3 +1,4 @@
+import { given } from "./fixtures/mind-facts.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { at,town,latestTurn } from "./fixtures/lived-stories.ts";
@@ -24,11 +25,13 @@ const lead="lead" as const;
 
 test("语感与场合：不把同学的协议和日程发给玩家，也不把声音切片塞进同学场合",()=>{
   assert.equal(mio.split("对方：").length-1,6);
-  assert.match(mio,/什么面，我也想吃/);
+  assert.doesNotMatch(mio,/管家太明显|什么面|打印机/);
   assert.doesNotMatch(characterSystem(lead,"voice"),/beat|volume/);
   assert.doesNotMatch(characterSystem(lead,"solo"),/beat|volume/);
-  assert.match(characterSystem(lead,"peer"),/改天有空再约.*\n[\s\S]*beat.*volume/);
+  assert.match(characterSystem(lead,"peer"),/没列出来绝不自己定死时间和邀约[\s\S]*beat.*volume/);
   const e=town.start(undefined,"aoniwa");e.advanceVirtual(at(9,7,50)-e.nowMs);
+  assert.deepEqual(candidates(view(e),life,peer,[]),[]);
+  given(e,"shared-notes");
   const a=characterFrame(view(e),life,voice),b=characterFrame(view(e),life,peer);
   assert.doesNotMatch(JSON.stringify(a.data),/plan_solo/);
   assert.ok(!Object.hasOwn(b.data,"对声音的认识"));
@@ -149,7 +152,9 @@ test("有效沉默立刻离开 unaware，动作独立于私心；33–80 字的�
     assert.ok(note?.kind==="turn"&&note.pause==="glance");
     assert.equal(stage(log(e))[0]?.from,"first_heard");
     const ctx=characterFrame(view(e),life,voice).data;
-    assert.deepEqual(ctx.对声音的认识,["刚才听见一道找不到来源的声音，还没弄清怎么回事。"]);
+    assert.equal(ctx.对声音的认识?.length,2);
+    assert.match(ctx.对声音的认识![0]!,/找不到来源/);
+    assert.match(ctx.对声音的认识![1]!,/防备/);
     await s.say("听到了吗？");
     assert.equal(latestTurn(e).reply?.text.length,80);
     const restored=town.restore(saved(e));
@@ -157,8 +162,9 @@ test("有效沉默立刻离开 unaware，动作独立于私心；33–80 字的�
   }finally{s.close();}
 });
 
-test("双人候选：只有投递后才占双方时段；问号和局部否定不是拒绝，整句拒词不能落约",async()=>{
+test("已交换笔记的双人候选：只有投递后才占双方时段；问号和局部否定不是拒绝，整句拒词不能落约",async()=>{
   const e=town.start(undefined,"aoniwa");e.advanceVirtual(at(9,7,45)-e.nowMs);
+  given(e,"shared-notes");
   const s=bindMioSession(e,town);
   let received=false;
   try{

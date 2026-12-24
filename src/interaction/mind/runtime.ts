@@ -25,12 +25,12 @@ import { schoolPair } from "../../content/town/school-pair.ts";
 import { NOTE,MODE,COMMIT,DELIVERY,live,log,person,type Cue,type Entry,type PersonId,type TurnNote,type View } from "./types.ts";
 import { check,turnResult,words } from "./protocol.ts";
 import { ledger,surroundings } from "./memory.ts";
-import { asleep,available,candidates,occasion,isInvitation,canMeet } from "./opportunities.ts";
+import { asleep,available,candidates,occasion,isInvitation,canMeet,invitationPolicy } from "./opportunities.ts";
 import { growth,judge,judgment,nightly,review,revision } from "./review.ts";
 
-export type Ticket={actor:PersonId;timeline:string;at:number;cursor:number;version:1|2};
+export type Ticket={actor:PersonId;timeline:string;at:number;cursor:number;version:Entry["v"]};
 export function ticket(r:View,actor:PersonId):Ticket{
-  return {actor,timeline:stateOf(r).timeline,at:r.nowMs,cursor:r.journalCursor,version:2};
+  return {actor,timeline:stateOf(r).timeline,at:r.nowMs,cursor:r.journalCursor,version:3};
 }
 export type Decision=Ticket&{value:Json;error?:string}&(
   {kind:"turn";cue:Cue}|{kind:"judge";night:boolean}|{kind:"review"|"growth";day:number});
@@ -78,7 +78,7 @@ function publish(ctx:SimulationContext,life:LifeConfig,options:InteractionOption
 function commit(ctx:SimulationContext,life:LifeConfig,options:InteractionOptions,d:Decision){
   const {actor,at,timeline,cursor}=d;
   check(live(ctx)&&person(actor)&&sameJson(json(ticket(ctx,actor)),json({actor,at,timeline,cursor,version:d.version})));
-  const entries=log(ctx),id="mind-"+cursor,base={id,v:2 as const,actor,at,timeline};
+  const entries=log(ctx),id="mind-"+cursor,base={id,v:3 as const,actor,at,timeline};
   if(d.kind==="turn"){
     const {cue}=d;
     check(cue.actor===actor&&!asleep(ctx,life,actor));
@@ -137,7 +137,7 @@ function commit(ctx:SimulationContext,life:LifeConfig,options:InteractionOptions
   const sources=ledger(ctx,life,actor,entries,end-1);
   if(d.kind==="review"){
     check(!page.result&&job.status==="ready");
-    const value=review(d.value,nightly(actor,day,entries,sources));
+    const value=review(d.value,nightly(actor,day,entries,sources,false,s.since));
     page.result={diary:value.diary,mode:"model",refs:[],summaries:[]};
     job.status="done";job.attempt++;job.error=null;
     storeState(ctx,s);
@@ -179,8 +179,9 @@ function deliver(ctx:SimulationContext,life:LifeConfig,id:Json){
   const acceptance=action==="accept_invite"&&previous?.kind==="heard"&&
     previous.actor===peer&&previous.peer===actor&&previous.listeners.includes(actor);
   const receipt:Delivery={at,status:"heard",booking:null,reason:null};
+  const policy=acceptance&&t.v===3?invitationPolicy(ctx,life,entries,actor,peer):undefined;
   if(acceptance&&first?.kind==="turn"&&first.offer&&isInvitation(previous.action)){
-    if(canMeet(ctx,life,actor,peer,first.offer))
+    if((!policy||policy.allowed.has(first.offer.action))&&canMeet(ctx,life,actor,peer,first.offer))
       bookActivity(ctx,life,{id:t.id,actor},{choice:"accept",peer,plan:first.offer,cancel:null},receipt);
     else receipt.reason="unavailable";
   }
@@ -189,7 +190,7 @@ function deliver(ctx:SimulationContext,life:LifeConfig,id:Json){
     say:missed?"":result.say,whisper,action,depth,stop,missed,fast:!!cue.fast});
   if(acceptance&&previous.action==="send_invite"){
     const story=ctx.getAttribute(STORY) as StoryState,cause=lastOf(story,"lunch-apart","friend-heard");
-    if(cause&&canInvite(story,"seat"))inviteAgain(ctx,life,"seat",cause.id);
+    if(cause&&(!policy||policy.answer)&&canInvite(story,"seat"))inviteAgain(ctx,life,"seat",cause.id);
   }
 }
 
@@ -219,7 +220,7 @@ export function verifyMind(snapshot:EngineSnapshot,life:LifeConfig){
     if(h.id==="life.action")space.observe(h.payload as Fact);
     if(h.id===NOTE){
       const e=h.payload as Entry;
-      check(!outstanding&&(e.v===1||e.v===2)&&e.timeline===s.timeline&&person(e.actor)&&e.at===h.atMs&&h.kind==="note");
+      check(!outstanding&&(e.v===1||e.v===2||e.v===3)&&e.timeline===s.timeline&&person(e.actor)&&e.at===h.atMs&&h.kind==="note");
       outstanding=e;
       if(e.kind==="turn"){
         check(e.cue.actor===e.actor&&!turns.has(e.id)&&
@@ -275,16 +276,16 @@ export function verifyMind(snapshot:EngineSnapshot,life:LifeConfig){
         const r:View={nowMs:e.at,journalCursor:d.cursor,getAttribute:id=>snapshot.world.attributes[id]!,
           historyBetween:(from,to,ids)=>snapshot.journal.slice(0,d.cursor).filter(x=>x.atMs>=from&&x.atMs<=to&&ids.has(x.id))};
         if(e.kind==="judge"&&d.kind==="judge"){
-          const all=ledger(r,life,e.actor,entries);
+          const all=ledger(r,life,e.actor,entries,e.at,e.v!==3);
           const end=all.findIndex(s=>s.id===e.through);
-          const packet=judgment(entries,all.slice(0,end+1),d.night,e.v===1);
+          const packet=judgment(entries,all.slice(0,end+1),d.night,e.v);
           check(e.actor==="lead"&&packet&&sameJson(json(e.changes),json(d.value===null?[]:judge(d.value,packet))));
         }else if((e.kind==="review"||e.kind==="growth")&&d.kind===e.kind){
           check(e.day===d.day&&e.day===Math.floor(e.at/DAY_MS)-1);
-          const src=ledger(r,life,e.actor,entries,(e.day+1)*DAY_MS-1);
+          const src=ledger(r,life,e.actor,entries,(e.day+1)*DAY_MS-1,e.v!==3);
           if(e.kind==="review"){
             check(s.pages["d-"+e.actor+"-"+e.day]?.result?.diary===e.value.diary&&
-              sameJson(json(e.value),json(review(d.value,nightly(e.actor,e.day,entries,src,e.v===1)))));
+              sameJson(json(e.value),json(review(d.value,nightly(e.actor,e.day,entries,src,e.v===1,s.since)))));
           }else{
             const packet=growth(e.actor,e.day,s.since,entries,src);
             check(packet&&sameJson(json(e.patch),json(d.value===null?null:revision(d.value,packet))));

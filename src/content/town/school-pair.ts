@@ -65,13 +65,13 @@ export const schoolPair:SchoolPolicy={
       if(known.has("friend-returned-chi"))phase="你和澪又有了来往。";
       else if(!known.has("friend-heard-chi")&&!known.has("friend-distance-kept"))phase=parts[2]!;
     }else if(id==="rina"){
-      past=parts[0]+"\n\n"+parts[1]!.split("她心里")[0];
+      past=parts[0]+"\n\n"+parts[1]!.split("你并不打算")[0];
       if(!known.has("work-split-rina")&&goals.includes(card.goals[1]!.label))focus=parts[2]!;
     }else{
       past="你和朝仓澪是同班同学，以前偶尔说过几句话。你听过班里那种说法，说她看不起别人。";
       if(!known.has("shared-notes")&&!known.has("lunch-together")&&at-since<7*86400000)
         phase="当时你没见过她原来的聊天记录，不怎么信这话，也不想卷进几个人之间的争执。";
-      if(goals.includes(card.goals[0]!.label))focus=parts[1]!.split("。")[0]+"。";
+      if(goals.includes(card.goals[0]!.label))focus="你最近想找本以前没读过的小说，留点时间记笔记。";
     }
     return {original:id==="lead"?"澪 V1.0":"同学试读 01",stable,habit,practice:p.practice,past,phase,focus};
   },
