@@ -24,16 +24,16 @@ test("稳定底稿、场合壳、口语锚点与四字段契约",()=>{
   assert.equal(mio.split("对方：").length-1,6);
   const voice=characterSystem("lead","voice"),peer=characterSystem("lead","peer");
   assert.ok(characterSystem("lead","voice","",false,false,false,{privacyKnown:true}).startsWith(mio));
-  assert.doesNotMatch(voice,/电脑上就有你的画面/);
-  assert.ok(voice.startsWith(mio.split("- 对方：我电脑上")[0]!.trim())&&peer.startsWith(mio.split("【当前语感参考")[0]!.trim()));
-  assert.match(voice,/能不能看见你.*亲身经历/);assert.doesNotMatch(peer,/当前场合：那道/);
+  assert.doesNotMatch(voice,/电脑上就有你的画面|能不能看见你|我就看着你/);
+  assert.ok(voice.startsWith(mio)&&peer.startsWith(mio.split("【开局语感样本")[0]!.trim()));
+  assert.match(voice,/来历和能力只凭亲身经历/);assert.doesNotMatch(peer,/当前场合：那道/);
   for(const name of ["chinatsu","rina","shiori"] as const){
     assert.throws(()=>characterSystem(name,"voice"));
     assert.doesNotMatch(characterSystem(name,"solo"),/听见玩家|那道声音/);
   }
-  assert.match(characterSystem("chinatsu","peer"),/旧情愧疚/);
-  assert.match(characterSystem("rina","peer"),/带刺的客气话/);
-  assert.match(characterSystem("shiori","peer"),/没见过原话/);
+  assert.match(characterSystem("chinatsu","peer"),/卡壳、含糊/);
+  assert.match(characterSystem("rina","peer"),/随口带刺/);
+  assert.match(characterSystem("shiori","peer"),/没见过原话，不传/);
   for(const raw of [{...ordinary,mind:"（抬头）"},{...ordinary,say:"我就是个NPC。"},{...ordinary,edit:{}},
     {...ordinary,mood:{delta:99,feeling:"好",about:"小事",intensity:"high"}}])assert.throws(()=>turnResult(raw,cue));
 });
@@ -161,7 +161,7 @@ test("三天真实行动支持一次周审；保留旧版、同期反例，拒�
     assert.equal(personal(entries,"lead",e.nowMs).version,2);
     const back=town.restore(e.snapshot());
     const after=characterFrame(view(back),life,cue).system;
-    assert.ok(after.includes(changed)&&after.includes("十四岁那年")&&after.includes("你又不用坐在那个教室里"));
+    assert.ok(after.includes(changed)&&after.includes("十四岁父母离婚")&&after.includes("坐那教室里的又不是你"));
     const packet=growth("lead",Math.floor(at(9,0)/DAY_MS)-1,interactionView(e).since,entries.filter(x=>x.kind==="review"),
       ledger(view(e),life,"lead",entries));
     assert.ok(packet);

@@ -80,7 +80,7 @@ test("同场只改变本人的处境；旁人离开才是独处，签字不等�
   const other=classroom();
   given(other,"campus-safe","friend-distance-kept");
   const after=characterFrame(view(other),life,meet("lead","rina")).data;
-  assert.doesNotMatch(characterFrame(view(other),life,meet("chinatsu","lead")).system,/旧情愧疚|躲开她的目光/);
+  assert.doesNotMatch(characterFrame(view(other),life,meet("chinatsu","lead")).system,/卡壳、含糊|躲开她的目光/);
   assert.match(after.在场感受!,/普通同学/);
   assert.match(after.在场感受!,/小组分工/);
   assert.doesNotMatch(after.心底底色.join(""),/发空|压抑/);

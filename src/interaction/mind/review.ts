@@ -117,9 +117,21 @@ export function judgment(entries:Entry[],sources:Source[],night=false,version:En
     if(c.id==="leaning_on_miracle")return events.filter(s=>s.tag==="unexpected"||s.tag==="weather").length>=2;
     return true;
   });
+  // Pair real receipts in the visible evidence window. An unanswered input, a silent
+  // reaction or an unrelated initiative is not a conversation, even on a new day.
   const fresh=new Set(recent.map(s=>s.id));
+  const pairs:Record<string,string[][]>={};
+  if(version===3&&view.some(x=>x.key==="voice"&&x.from==="first_heard")){
+    const outputs=new Set(evidence.filter(s=>s.kind==="speech"&&s.id.endsWith("-out")).map(s=>s.id));
+    for(const s of evidence){
+      if(s.channel!=="player_claim"||!s.id.endsWith("-in"))continue;
+      const reply=s.id.slice(0,-3)+"-out";
+      if(outputs.has(reply))(pairs[date(s.at)]??=[]).push([s.id,reply]);
+    }
+  }
   return {through:last.id,evidence,fresh,view,version,data:{
     current_slices:view.map(({key,from,description})=>({dimension:key,id:from,description:version===3?description:criteria[from]??description})),
+    ...Object.keys(pairs).length>=2?{跨日来回:pairs}: {},
     candidate_transitions:Object.fromEntries(view.map(x=>[x.key,x.candidates])),recent_evidence:evidence.map(timed),
     new_evidence_ids:evidence.filter(s=>fresh.has(s.id)).map(s=>s.id)}};
 }

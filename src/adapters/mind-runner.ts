@@ -5,7 +5,7 @@ import { MINUTE,type LifeConfig } from "../life/types.ts";
 import { lifeEnvironment } from "../life/runtime.ts";
 import { castIds,townCards } from "../content/town/cast.ts";
 import { circulation } from "../content/town/map.ts";
-import { characterSystem,growthSystem,judgeSystem,reviewSystem } from "../content/town/mind-prompts.ts";
+import { characterSystem,growthSystem,judgeSystem,reviewSystem,rhythmHint } from "../content/town/mind-prompts.ts";
 import { COMMIT as intervention } from "../divine/protocol.ts";
 import type { BeginModelTrace } from "../model/diagnostics.ts";
 import { modelJson } from "../model/language.ts";
@@ -58,9 +58,12 @@ export function characterFrame(r:View,life:LifeConfig,cue:Cue){
   const thawed=slices?.some(s=>s.key==="guard"&&s.from==="thawed_honest");
   const currentSheet=sources.filter(s=>s.tag&&["campus-incident","campus-repeated","sheet-own","sheet-shown","work-split-signed"].includes(s.tag)).at(-1);
   const notice=sources.filter(s=>s.tag?.startsWith("pe-")&&Math.floor(s.at/DAY_MS)===Math.floor(at/DAY_MS)).at(-1);
+  const rhythm=actor==="lead"&&scene==="voice"?rhythmHint(entries.flatMap(e=>
+    e.kind==="turn"&&e.actor===actor&&e.cue.scene==="voice"&&e.result&&at-e.at<=3*DAY_MS?[e.result.say]:[]).slice(-3)):undefined;
   const data={现场:env.frame,分工:currentSheet&&currentSheet.tag!=="work-split-signed"&&(!status.safe||currentSheet.tag?.startsWith("sheet-"))?time(currentSheet):undefined,
     通知:at%DAY_MS<710*MINUTE&&notice?.tag!=="pe-ran"?notice?.text:undefined,缘由:cue.reason,对面:cue.peer&&townCards[cue.peer].name,
-    ...slices?{对声音的认识:slices.map(x=>x.description).filter(Boolean),
+    ...slices?{对声音的认识:slices.map(x=>known&&x.from==="first_heard"?
+        "之前听见过这道找不到来源的声音，来历还没弄清楚。":x.description).filter(Boolean),
       ...!known?{初次来话:"这是你有生以来第一次听见这道声音。你们之前没说过话。"}:{}}:{},
     地点感受:context.place,在场感受:context.encounter,
     此刻心情:current.filter(x=>x.layer==="top").map(m=>m.about+"（"+m.feeling+"）"),心底底色:bottom,
@@ -68,8 +71,9 @@ export function characterFrame(r:View,life:LifeConfig,cue:Cue){
     想起:memory?.text,近况:facts.filter(s=>s.at>=Math.max(since,at-360*MINUTE)||s.kind==="appointment"&&at-s.at<=DAY_MS).slice(-8).map(time),
     指给你看:cue.pointedAt?facts.find(s=>s.id===cue.pointedAt)?.text:undefined,
     近期原话与自己的念头:recent.map(time),incoming_messages:actor==="lead"&&scene==="voice"?cue.incoming:undefined,
-    提醒键:[...castIds.filter(id=>id!==actor),...reminders],candidates:candidates(r,life,cue,entries).map(({candidateId,label})=>({candidateId,label}))};
-  return {data,system:characterSystem(actor,scene,p.habits,!!cue.notice,!!cue.fast,thawed,{privacyKnown:!!privacyKnown,friendship:!!status.friendship,
+    提醒键:[...castIds.filter(id=>id!==actor),...reminders],candidates:candidates(r,life,cue,entries).map(({candidateId,label})=>({candidateId,label})),
+    说话节奏:rhythm};
+  return {data,system:characterSystem(actor,scene,p.habits,!!cue.notice,!!cue.fast,thawed,{heard:known,privacyKnown:!!privacyKnown,friendship:!!status.friendship,
     safe:status.safe,signed:!!status.signed,notes:status.notes}),sources,public:env.public};
 }
 
