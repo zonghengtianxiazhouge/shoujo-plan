@@ -6,19 +6,29 @@ import {fetchGameAsset} from '../../adapters/game-assets.ts';
 import {TownPath,type Plan,type Point} from './path.ts';
 import {Traffic} from './traffic.ts';
 import {loadPlace,release} from '../assets.ts';
-import {buildDistrict} from './district.ts';
+import {buildDistrict,townPass,linkTownCoats} from './district.ts';
 import {bell} from './classmates.ts';
 import {weekDay} from '../../life/places.ts';
 import {survey,homePoint,inApartment} from './survey.ts';
 
 // Start reading the town while the actor loads. No second renderer, visible
 // scene or simulation: ownership passes to the observer only on take().
-export function warmTown(){
+export function warmTown(render?:WebGLRenderer){
+ let discarded=false;
  const started=performance.now();
  const ready=Promise.allSettled([
-  fetchGameAsset('life3d/plan.json').then(r=>r.json() as Promise<Plan>),
+  fetchGameAsset('life3d/plan.json').then(async r=>{
+   const plan:Plan=await r.json();
+   if(!render||discarded)return {plan,pass:undefined,clear:undefined};
+   const pass=townPass(render,plan);
+   try{return {plan,pass,clear:linkTownCoats(render,pass)};}
+   catch(error){pass.dispose();throw error;}
+  }),
   loadPlace('town.glb'),
  ]);
+ function drop(result:Awaited<typeof ready>[0]){
+  if(result.status==="fulfilled"){result.value.clear?.();result.value.pass?.dispose();}
+ }
  let owned=true;
  return {
   started,
@@ -26,14 +36,15 @@ export function warmTown(){
    if(!owned)throw Error("Town preload already consumed");
    owned=false;
    const [plan,city]=await ready;
-   if(city.status==='rejected')throw city.reason;
+   if(city.status==='rejected'){drop(plan);throw city.reason;}
    if(plan.status==='rejected'){release(city.value.scene);throw plan.reason;}
-   return {plan:plan.value,city:city.value};
+   return {...plan.value,city:city.value};
   },
   dispose(){
    if(!owned)return;
    owned=false;
-   void ready.then(([,city])=>{if(city.status==='fulfilled')release(city.value.scene);});
+   discarded=true;
+   void ready.then(([plan,city])=>{drop(plan);if(city.status==='fulfilled')release(city.value.scene);});
   },
  };
 }
@@ -42,10 +53,10 @@ export function warmTown(){
 // the pose, elapsed time, arrival phase and privacy guards. It gets the same
 // room-local translations back for its next finite walk, even across presets.
 export async function observeTown(render:WebGLRenderer,locations:Locations,actor:Object3D,portrait:PortraitLight,company:Object3D,warm=warmTown()){
- const {plan,city}=await warm.take();
+ const {plan,city,pass,clear}=await warm.take();
  const casts=survey(plan,locations);
  const traffic=new Traffic(plan),nav=new TownPath(plan);
- const district=await buildDistrict(render,plan,nav,traffic,undefined,{city,actor});
+ const district=await buildDistrict(render,plan,nav,traffic,undefined,{city,actor,pass}).finally(clear);
  const step=district.footContact(actor);
  function draw(camera:PerspectiveCamera,dt:number,cut:boolean,place:string,bedding:Bedding,time:number,rain:boolean,focus:number,studying:boolean,scheduled:boolean,priority?:readonly Point[]){
   const p:Point=actor.position.toArray();

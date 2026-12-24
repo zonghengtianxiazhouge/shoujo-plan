@@ -86,13 +86,20 @@ function warmStreet(withDetail:boolean){
 }
 
 export async function createStage(canvas:HTMLCanvasElement,town=false){
+  const renderer=new WebGLRenderer({canvas,antialias:true,powerPreference:"high-performance"});
+  renderer.shadowMap.type=PCFShadowMap;
+  renderer.shadowMap.enabled=true;
+  renderer.info.autoReset=false;
+  const gl=renderer.getContext() as WebGL2RenderingContext;
+  const info=gl.getExtension("WEBGL_debug_renderer_info");
+  const software=info&&/SwiftShader|llvmpipe|Microsoft Basic Render Driver|WARP/i.test(gl.getParameter(info.UNMASKED_RENDERER_WEBGL));
   const actor=Promise.all([loadCatalog(),loadMio()]);
-  const warm=town?warmTown():undefined;
+  const warm=town?warmTown(!software&&renderer.extensions.has("KHR_parallel_shader_compile")?renderer:undefined):undefined;
   try{
     const [{locations,clips}, gltf]=await actor;
-    return new LifeStage(canvas,new Mio(gltf,clips),locations,clips,gltf.animations.find(a=>a.name==='drink'),warm);
+    return new LifeStage(renderer,software?gl:undefined,new Mio(gltf,clips),locations,clips,gltf.animations.find(a=>a.name==='drink'),warm);
   }catch(error){
-    warm?.dispose();
+    warm?.dispose();renderer.dispose();
     throw error;
   }
 }
@@ -125,7 +132,7 @@ export class LifeStage {
   private cache=new PlaceCache();
   private renderer:WebGLRenderer;
   private earlyTown:ReturnType<typeof warmTown>|undefined;
-  private softwareGL?:WebGL2RenderingContext;
+  private softwareGL:WebGL2RenderingContext|undefined;
   private townFence:WebGLSync|null=null;
   private townStart=0;
   private yieldUntil=0;
@@ -180,26 +187,18 @@ export class LifeStage {
   private reduced=window.matchMedia("(prefers-reduced-motion: reduce)");
   private meter=new URLSearchParams(location.search).has("meter");
 
-  constructor(canvas:HTMLCanvasElement,mio:Mio,locations:Locations,clips:Clips,drinkPose?:AnimationClip,warm?:ReturnType<typeof warmTown>){
+  constructor(renderer:WebGLRenderer,softwareGL:WebGL2RenderingContext|undefined,mio:Mio,locations:Locations,clips:Clips,drinkPose?:AnimationClip,warm?:ReturnType<typeof warmTown>){
     this.earlyTown=warm;
     this.drinkPose=drinkPose;
     this.mio=mio;this.clips=clips;this.locations=locations;
     if(locations.room)locations.room.anchors[indoorAnchor]=indoorFrame;
-    this.renderer=new WebGLRenderer({canvas,antialias:true,powerPreference:"high-performance"});
-    // Software rasterizers can take seconds to finish a single town frame.
-    // Never queue another one behind it while the player is trying to use the HUD.
-    const gl=this.renderer.getContext() as WebGL2RenderingContext;
-    const info=gl.getExtension("WEBGL_debug_renderer_info");
-    if(info&&/SwiftShader|llvmpipe|Microsoft Basic Render Driver|WARP/i.test(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)))
-      this.softwareGL=gl;
-    this.renderer.shadowMap.type=PCFShadowMap;
-    this.renderer.shadowMap.enabled=true;
-    this.renderer.info.autoReset=false;
+    this.renderer=renderer;
+    this.softwareGL=softwareGL;
     this.playback=new Playback(clips,locations);
     this.homeWear=mioOutfits(mio.root);
     this.lights.paint(mio.root,true,false);
     this.scene.add(mio.root,this.contact,this.company.group,this.steam);
-    if(this.meter)canvas.dataset.actorInventory=JSON.stringify(inventory(mio.root));
+    if(this.meter)renderer.domElement.dataset.actorInventory=JSON.stringify(inventory(mio.root));
   }
 
   private leaveDistrict(){

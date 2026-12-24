@@ -109,7 +109,7 @@ export class Contact {
  }
  private ao=this.pass(occlusion);
  private blend=this.pass(merge);
- prepare(render:WebGLRenderer,compile:()=>Promise<unknown>){
+ prepare<Result>(render:WebGLRenderer,compile:()=>Result){
   // Match the linear offscreen pass; compiling for the display would
   // produce a different program. Restore the state before yielding.
   const previous=render.getRenderTarget();

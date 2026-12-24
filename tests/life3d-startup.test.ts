@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {Group,Scene,type Object3D,type WebGLRenderer} from "three";
-import {prepareDistrict} from "../src/life3d/walk/district.ts";
+import {Group,Mesh,Scene,type Object3D,type WebGLRenderer} from "three";
+import type {Plan} from "../src/life3d/walk/path.ts";
+import {prepareDistrict,townPass,linkTownCoats} from "../src/life3d/walk/district.ts";
 import {Contact} from "../src/life3d/walk/contact.ts";
 import {warmTown} from "../src/life3d/walk/observe.ts";
 
@@ -47,4 +48,32 @@ test("首帧：地图和城镇请求并行；切档丢弃后不再接管，读�
   warm.dispose();warm.dispose();
   await assert.rejects(warm.take(),/already consumed/);
   await assert.rejects(warmTown().take(),/town\.glb.*404/);
+});
+
+test("首帧：提前链接只描述顶点布局，不提交临时画面，释放前保留材质",()=>{
+  const previous={},layouts:string[]=[];
+  let target:unknown=previous,disposed=0;
+  const renderer={
+    extensions:{has:()=>true},
+    getRenderTarget:()=>target,setRenderTarget:(value:unknown)=>{target=value;},
+    compile:(variants:Group,_camera:unknown,lighting:Scene)=>{
+      assert.equal(lighting,pass.scene);
+      assert.notEqual(target,previous);
+      for(const m of variants.children){
+        assert.ok(m instanceof Mesh);
+        assert.equal(m.geometry.attributes.position.count,0);
+        assert.equal(m.geometry.attributes.color.itemSize,4);
+        assert.equal(m.geometry.attributes.normal.itemSize,3);
+        layouts.push(m.material.customProgramCacheKey());
+        m.material.addEventListener("dispose",()=>{disposed++;});
+      }
+    },
+  } as unknown as WebGLRenderer;
+  const pass=townPass(renderer,{lamps:[],items:[]} as unknown as Plan);
+  const initial=pass.scene.children.slice();
+  const clear=linkTownCoats(renderer,pass);
+  assert.deepEqual(layouts,["architecture","walkby","motor","commuters"]);
+  assert.equal(target,previous);assert.equal(disposed,0);
+  assert.deepEqual(pass.scene.children,initial);
+  clear();assert.equal(disposed,4);pass.dispose();
 });

@@ -40,18 +40,13 @@ export async function prepareDistrict(render:T.WebGLRenderer,scene:T.Scene,conta
  }
 }
 
-// Static architecture, moving parts and lighting are shared between the
-// observer and the optional walk. Callers own the actors and WebGLRenderer.
-export async function buildDistrict(render:T.WebGLRenderer,plan:Plan,nav:TownPath,traffic:Traffic,signal?:AbortSignal,observer?:{city:Awaited<ReturnType<typeof loadPlace>>,actor:T.Object3D}){
- const city=observer?.city??await loadPlace("town.glb");
- signal?.throwIfAborted();
+export function townPass(render:T.WebGLRenderer,plan:Plan){
  const contact=render.extensions.has('EXT_color_buffer_float')?new Contact():undefined;
- render.info.autoReset=false;
  const scene=new T.Scene();
  const day=new Daylight(plan);
  const sky=skies(day);scene.add(sky);
  const clock={value:0},axis={value:new T.Vector3(-27,36,-21)};
- scene.fog=new T.FogExp2(0xc2d9e7,.00384);
+ const fog=scene.fog=new T.FogExp2(0xc2d9e7,.00384);
  const light=new T.DirectionalLight(0xfff1d7,2.89);
  const hemi=new T.HemisphereLight(0xc5dcff,0xf6e0d4,1.943);
  scene.add(light,light.target,hemi);
@@ -59,8 +54,45 @@ export async function buildDistrict(render:T.WebGLRenderer,plan:Plan,nav:TownPat
  Object.assign(light.shadow.camera,{left:-24,right:24,bottom:-24,top:24,far:116,near:.5});
  light.shadow.camera.updateProjectionMatrix();
  light.shadow.normalBias=.017;light.shadow.bias=-.00026;light.shadow.radius=3;
+ return {scene,contact,day,sky,clock,axis,light,hemi,fog,
+  dispose(){day.dispose();contact?.dispose();light.shadow.dispose();release(scene);}};
+}
+
+// Kick only the four slow material links while the two large GLBs are
+// still loading. No pixels, no animation, no life-frame: the empty layouts
+// specify shader inputs only. The real scene still goes through prepareDistrict.
+export function linkTownCoats(render:T.WebGLRenderer,pass:ReturnType<typeof townPass>){
+ const {clock,axis,day,scene,contact}=pass;
+ const layout=new T.BufferGeometry();
+ for(const [key,size] of [["position",3],["normal",3],["color",4]] as const)
+  layout.setAttribute(key,new T.Float32BufferAttribute([],size));
+ const driver={value:new T.Vector4()};
+ const variants=new T.Group();
+ variants.add(
+  new T.Mesh(layout,ink("architecture",clock,axis,day)),
+  new T.SkinnedMesh(layout,ink("walkby",clock,axis,day)),
+  new T.Mesh(layout,ink("motor",clock,axis,day,driver)),
+  new T.Mesh(layout,ink("commuters",clock,axis,day,driver)),
+ );
+ const compile=()=>render.compile(variants,new T.PerspectiveCamera(),scene);
+ // Keep material references until the real meshes acquire the cached
+ // programs, or the pending scene is discarded. Never detach a live actor.
+ const clear=()=>{for(const child of variants.children)if(child instanceof T.Mesh)child.material.dispose();layout.dispose();};
+ try{if(contact)contact.prepare(render,compile);else compile();}
+ catch(error){clear();throw error;}
+ return clear;
+}
+
+// Static architecture, moving parts and lighting are shared between the
+// observer and the optional walk. Callers own the actors and WebGLRenderer.
+export async function buildDistrict(render:T.WebGLRenderer,plan:Plan,nav:TownPath,traffic:Traffic,signal?:AbortSignal,observer?:{city:Awaited<ReturnType<typeof loadPlace>>,actor:T.Object3D,pass:ReturnType<typeof townPass>|undefined}){
+ const city=observer?.city??await loadPlace("town.glb");
+ signal?.throwIfAborted();
+ render.info.autoReset=false;
+ const pass=observer?.pass??townPass(render,plan);
+ const {scene,contact,day,sky,clock,axis,light,hemi,fog}=pass;
  const drops=shower(clock,day);scene.add(drops);
- const climate=season(day,axis.value,light,hemi,scene.fog);
+ const climate=season(day,axis.value,light,hemi,fog);
  const shapes=new Map<string,T.BufferGeometry>(),mats=new Map<string,T.MeshLambertMaterial>();
  city.scene.traverse(o=>{if(o instanceof T.Mesh){o.geometry.computeVertexNormals();shapes.set(o.name,o.geometry)}});
  const surface=makeGround(plan,shapes);
@@ -390,9 +422,9 @@ export async function buildDistrict(render:T.WebGLRenderer,plan:Plan,nav:TownPat
   };
  }
  function dispose(){
-  glass.dispose();windows?.dispose();corners.dispose();wetStreet?.dispose();water?.surface.dispose();day.dispose();contact?.dispose();light.shadow.dispose();
+  glass.dispose();windows?.dispose();corners.dispose();wetStreet?.dispose();water?.surface.dispose();
   scene.traverse(o=>{if(o instanceof T.InstancedMesh||o instanceof T.BatchedMesh)o.dispose()});
-  release(scene);release(city.scene);
+  pass.dispose();release(city.scene);
  }
  try{await prepareDistrict(render,scene,contact,observer?.actor);}
  catch(error){dispose();throw error;}
