@@ -53,7 +53,10 @@ export async function openGame(app,{fresh=true,meter=true}={}){
       try{gl=c?.getContext("webgl2");const ext=gl?.getExtension("WEBGL_debug_renderer_info");if(ext)renderer=gl.getParameter(ext.UNMASKED_RENDERER_WEBGL);}catch{}
       return {url:location.protocol==="file:"?"file://<isolated HTML>":location.href,visibility:document.visibilityState,focused:document.hasFocus(),notice:document.querySelector(".scene-notice p")?.textContent??null,
         fallbackOffered:Boolean(document.querySelector(".scene-notice:not([hidden]) button:not([hidden])")),canvas:c?{width:c.width,height:c.height,css:[c.clientWidth,c.clientHeight],actorLoaded:!!c.dataset.actorInventory,sceneLoaded:!!c.dataset.inventory}:null,
-        meterRequested:new URLSearchParams(location.search).has("meter"),meterObserverInstalled:!!window.g0Bench,firstFrameSeen:!!window.g0Bench?.last,webgl2Probe:!!gl,probeRenderer:renderer??null,contextLost:gl?.isContextLost()??null};
+        meterRequested:new URLSearchParams(location.search).has("meter"),meterObserverInstalled:!!window.g0Bench,firstFrameSeen:!!window.g0Bench?.last,
+        firstSubmitMs:window.g0Bench?.firstEpoch==null?null:window.g0Bench.firstEpoch-performance.timeOrigin,
+        triangles:window.g0Bench?.last?.triangles??null,quality:window.g0Bench?.last?.renderQuality??null,
+        webgl2Probe:!!gl,probeRenderer:renderer??null,contextLost:gl?.isContextLost()??null};
     }).catch(()=>({inspectionUnavailable:true}));
     const e=Error("No real 3D frame: "+(diag.notice||cause.message));e.frameDiagnostic=diag;e.startupPartial={processToWelcomeObservedMs:firstInteractiveMs,processToGameObservedMs:gameReadyMs,processToFirstRenderSubmitMs:null};throw e;
   }

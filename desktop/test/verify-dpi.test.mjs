@@ -5,13 +5,16 @@ import {captureDeviceScene,rectFits,scanImage,verifySaveProbe} from "../verify/d
 import {requireCleanExit} from "../verify/process.mjs";
 function header(w,h){const b=Buffer.alloc(24);Buffer.from([137,80,78,71,13,10,26,10]).copy(b);b.writeUInt32BE(w,16);b.writeUInt32BE(h,20);return b;}
 test("DPI: physical screenshot follows device scale; formal 3D intentionally caps high quality at 1.6 or 1440 lines",()=>{
-  for(const dpr of [1,1.25,1.5,2]){
+  for(const quality of ["town","high","enhanced"])for(const dpr of [1,1.25,1.5,2]){
     const scale=Math.min(dpr,1.6);
-    const r=scanImage(header(800*dpr,600*dpr),{viewport:[800,600],dpr,canvasCss:[500,350],quality:"high",buffer:[Math.floor(500*scale),Math.floor(350*scale)]});
+    const r=scanImage(header(800*dpr,600*dpr),{viewport:[800,600],dpr,canvasCss:[500,350],quality,buffer:[Math.floor(500*scale),Math.floor(350*scale)]});
     assert.ok(r.screenMatches&&r.bufferMatches);
   }
   const r=scanImage(header(100,100),{viewport:[1000,1000],dpr:2,canvasCss:[1000,1200],quality:"high",buffer:[1200,1440]});
   assert.equal(r.screenMatches,false);assert.equal(r.bufferMatches,true);
+  const small={viewport:[1000,1000],dpr:1,canvasCss:[1000,1200],buffer:[600,720]};
+  assert.equal(scanImage(header(1000,1000),{...small,quality:"town"}).bufferMatches,false);
+  assert.throws(()=>scanImage(header(1000,1000),{...small,quality:"unknown"}),/Unknown rendering preset/);
   const low=scanImage(header(1000,1000),{viewport:[1000,1000],dpr:1,canvasCss:[1000,1200],quality:"low",buffer:[600,720]});assert.ok(low.bufferMatches);
 });
 test("DPI: missing/offscreen/zero native control rectangles do not pass",()=>{

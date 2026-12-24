@@ -117,6 +117,8 @@ export class LifeStage {
   get sideBySide(){return this.company.sideBySide;}
   private cache=new PlaceCache();
   private renderer:WebGLRenderer;
+  private softwareGL?:WebGL2RenderingContext;
+  private townFence:WebGLSync|null=null;
   readonly locations:Locations;
   readonly clips:Clips;
   private mio:Mio;
@@ -173,6 +175,12 @@ export class LifeStage {
     this.mio=mio;this.clips=clips;this.locations=locations;
     if(locations.room)locations.room.anchors[indoorAnchor]=indoorFrame;
     this.renderer=new WebGLRenderer({canvas,antialias:true,powerPreference:"high-performance"});
+    // Software rasterizers can take seconds to finish a single town frame.
+    // Never queue another one behind it while the player is trying to use the HUD.
+    const gl=this.renderer.getContext() as WebGL2RenderingContext;
+    const info=gl.getExtension("WEBGL_debug_renderer_info");
+    if(info&&/SwiftShader|llvmpipe|Microsoft Basic Render Driver|WARP/i.test(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)))
+      this.softwareGL=gl;
     this.renderer.shadowMap.type=PCFShadowMap;
     this.renderer.shadowMap.enabled=true;
     this.renderer.info.autoReset=false;
@@ -184,6 +192,7 @@ export class LifeStage {
   }
 
   private leaveDistrict(){
+    if(this.townFence){this.softwareGL!.deleteSync(this.townFence);this.townFence=null;}
     if(!this.district)return;
     this.scene.add(this.mio.root,this.company.group,this.steam);
     this.umbrella?.dispose();this.umbrella=undefined;
@@ -274,6 +283,11 @@ export class LifeStage {
   }
   // Do not consume a whole 240/320 Hz display for an always-on companion.
   due(now:number){
+    if(this.townFence){
+      const gl=this.softwareGL!;
+      if(gl.clientWaitSync(this.townFence,0,0)===gl.TIMEOUT_EXPIRED)return false;
+      gl.deleteSync(this.townFence);this.townFence=null;
+    }
     // Keep the full picture. A paused automatic shot needs only occasional
     // refreshes; walking, camera controls and reactions keep their cadence.
     const v=this.observation;
@@ -631,6 +645,8 @@ export class LifeStage {
       const studying=family==="lesson"||town.action?.id==="morning-reading"||
         town.action?.id==="morning-class"||town.action?.id==="afternoon-class";
       district.draw(camera,delta,snap,shot.place,{sleep:family==="sleep",press,lift},v.time+between,v.weather==="rain",aperture,studying,!!town.surveyed,street?.priority);
+      const gl=this.softwareGL;
+      if(gl)this.townFence=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);
     }else{
       if(relightFrame)this.relight?.update(relightFrame);
       this.atelier?.set(light?.night??0,!!(shot.private||v.shot.private),v.time%86400000/36e5,v.weather==="rain",this.seconds);
