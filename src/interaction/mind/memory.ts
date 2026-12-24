@@ -27,7 +27,7 @@ export function ledger(r:View,life:LifeConfig,actor:PersonId,entries:Entry[],cut
       if(f.phase==="progress")continue;
       const phase={start:"开始",interrupt:"中断",complete:"完成",fail:"没做成",resume:"继续",abandon:"作罢"}[f.phase];
       const action=life.actions[f.action]?.label??f.action;
-      const booking=f.action==="lunch-seat"||f.origin?.startsWith("episode-");
+      const booking=f.action==="lunch-seat"||f.origin?.startsWith("episode-")||f.origin?.startsWith("pair-mind-");
       const kind=booking?"appointment":/eat-|breakfast|lunch|dinner/.test(f.action)?"meal":"activity";
       out.push({...base,kind,tag:f.action,text:place(f.place)+" · "+phase+action+(f.destination?" → "+place(f.destination):""),
         ...(person(f.counterpart)?{peer:f.counterpart}:{})});
@@ -92,6 +92,21 @@ export function ledger(r:View,life:LifeConfig,actor:PersonId,entries:Entry[],cut
       const peer=e.actor===actor?e.peer:e.actor;
       out.push({id,at,kind:"speech",channel:e.actor===actor?"lived":"heard_direct",peer,
         text:name(e.actor)+(e.say?"对"+name(e.peer)+"说："+e.say:"没接话，低头忙自己的事了。")});
+    }
+    if(e.kind==="heard"&&(e.actor===actor||e.peer===actor)){
+      const peer=e.actor===actor?e.peer:e.actor;
+      if(e.blocked)out.push({id:id+"-blocked",at,peer,kind:"appointment",channel:"lived",text:"和"+name(peer)+"都愿意，但没排开时间。"});
+      if(e.booking){
+        const c=story.active[e.booking]??story.archive[e.booking];
+        const slot=c&&story.definitions[c.definition+"@"+c.version]?.nodes.agreed?.offer;
+        if(slot){
+          const what="和"+name(peer)+" "+stamp(c.origin+slot.earliest*60000)+" 在"+place(slot.places[0]!)+" "+life.actions[slot.action]!.label;
+          const events:Record<string,string>={"pair-arranged":"已约好","appointment-started":"已开始","pair-done":"已完成",
+            "chain-canceled":"已取消","pair-full":"未排开","pair-missed":"没能完成","pair-timeout":"未能赴约"};
+          for(const f of story.facts)if(f.chain===e.booking&&f.at<=cutoff&&Object.hasOwn(events,f.tag))
+            out.push({id:f.id,at:f.at,peer,kind:"appointment",channel:"lived",text:events[f.tag]+"："+what,tag:f.tag});
+        }
+      }
     }
     if(e.actor!==actor)continue;
     if(e.kind==="turn"&&e.result?.mind)out.push({id,at,channel:"personal",kind:"mind",text:e.result.mind});

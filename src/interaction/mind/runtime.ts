@@ -25,12 +25,12 @@ import { schoolPair } from "../../content/town/school-pair.ts";
 import { NOTE,MODE,COMMIT,DELIVERY,live,log,person,type Cue,type Entry,type PersonId,type TurnNote,type View } from "./types.ts";
 import { check,turnResult,words } from "./protocol.ts";
 import { ledger,surroundings } from "./memory.ts";
-import { asleep,available,candidates,occasion } from "./opportunities.ts";
+import { asleep,available,candidates,occasion,isInvitation,canMeet } from "./opportunities.ts";
 import { growth,judge,judgment,nightly,review,revision } from "./review.ts";
 
-export type Ticket={actor:PersonId;timeline:string;at:number;cursor:number;version:1};
+export type Ticket={actor:PersonId;timeline:string;at:number;cursor:number;version:1|2};
 export function ticket(r:View,actor:PersonId):Ticket{
-  return {actor,timeline:stateOf(r).timeline,at:r.nowMs,cursor:r.journalCursor,version:1};
+  return {actor,timeline:stateOf(r).timeline,at:r.nowMs,cursor:r.journalCursor,version:2};
 }
 export type Decision=Ticket&{value:Json;error?:string}&(
   {kind:"turn";cue:Cue}|{kind:"judge";night:boolean}|{kind:"review"|"growth";day:number});
@@ -73,7 +73,7 @@ function publish(ctx:SimulationContext,life:LifeConfig,options:InteractionOption
 function commit(ctx:SimulationContext,life:LifeConfig,options:InteractionOptions,d:Decision){
   const {actor,at,timeline,cursor}=d;
   check(live(ctx)&&person(actor)&&sameJson(json(ticket(ctx,actor)),json({actor,at,timeline,cursor,version:d.version})));
-  const entries=log(ctx),id="mind-"+cursor,base={id,v:1 as const,actor,at,timeline};
+  const entries=log(ctx),id="mind-"+cursor,base={id,v:2 as const,actor,at,timeline};
   if(d.kind==="turn"){
     const {cue}=d;
     check(cue.actor===actor&&!asleep(ctx,life,actor));
@@ -91,9 +91,11 @@ function commit(ctx:SimulationContext,life:LifeConfig,options:InteractionOptions
     else{
       const {action}=result.do;
       const selected=action?candidates(ctx,life,cue,entries).find(c=>c.candidateId===action):undefined;
-      if(action&&(!selected||action.endsWith("_invite")&&action!=="intend_invite"&&
-        (!result.say||action==="accept_invite"&&/不行|不了|不去|不想|算了|没空|再说|[?？]/.test(result.say)||
-        action==="send_invite"&&(!/午|吃饭|食堂|一起坐/.test(result.say)||/不想|不去|别去|算了/.test(result.say)))))t.ignored=action;
+      const refusal=/^(?:算了|不去|没空|不行|不了|不想去|不去了|再说)(?:了|吧|啊)?[。!！…]*$/u.test(result.say);
+      const needsYes=isInvitation(action)||action==="accept_invite";
+      if(action&&(!selected||needsYes&&(!result.say||refusal)||action==="decline_invite"&&!result.say))t.ignored=action;
+      if(selected?.offer&&!t.ignored)t.offer=selected.offer;
+      if(cue.scene==="voice"&&!result.say)t.pause=outside?"glance":"pause";
       if(selected?.slot||selected?.cancel){
         const delivery:Delivery={at,status:"quiet",booking:null,reason:null};
         bookActivity(ctx,life,{actor,id},{choice:selected.slot?"solo":"cancel",peer:null,
@@ -104,7 +106,7 @@ function commit(ctx:SimulationContext,life:LifeConfig,options:InteractionOptions
       if(cue.notice)check(!result.say);
       if(cue.scene==="voice"&&outside&&result.say){
         result.do.volume="whisper";
-        check(result.say.length<=32);
+        check([...result.say].length<=80);
       }
       if(result.mood?.delta)storyLifeEffects(life,ctx,actor,id,{mood:{ease:result.mood.delta*({light:2,medium:4,high:8}[result.mood.intensity])}});
     }
@@ -169,10 +171,18 @@ function deliver(ctx:SimulationContext,life:LifeConfig,id:Json){
   const stop=missed||!result.say||result.do.beat==="leave"||depth>=(cue.fast?2:8)||
     result.do.beat==="drop"&&first?.kind==="turn"&&first.result?.do.beat==="drop"||
     action==="accept_invite"||action==="decline_invite";
-  record(ctx,{kind:"heard",v:1,id:"heard-"+ctx.journalCursor,at,actor,timeline,turn:t.id,root,peer,place,listeners:audience,
+  const acceptance=action==="accept_invite"&&previous?.kind==="heard"&&
+    previous.actor===peer&&previous.peer===actor&&previous.listeners.includes(actor);
+  const receipt:Delivery={at,status:"heard",booking:null,reason:null};
+  if(acceptance&&first?.kind==="turn"&&first.offer&&isInvitation(previous.action)){
+    if(canMeet(ctx,life,actor,peer,first.offer))
+      bookActivity(ctx,life,{id:t.id,actor},{choice:"accept",peer,plan:first.offer,cancel:null},receipt);
+    else receipt.reason="unavailable";
+  }
+  record(ctx,{kind:"heard",v:t.v,id:"heard-"+ctx.journalCursor,at,actor,timeline,turn:t.id,root,peer,place,listeners:audience,
+    ...receipt.booking?{booking:receipt.booking}:{},...receipt.reason?{blocked:receipt.reason}:{},
     say:missed?"":result.say,whisper,action,depth,stop,missed,fast:!!cue.fast});
-  if(action==="accept_invite"&&previous?.kind==="heard"&&previous.action==="send_invite"&&
-    previous.actor===peer&&previous.peer===actor&&previous.listeners.includes(actor)){
+  if(acceptance&&previous.action==="send_invite"){
     const story=ctx.getAttribute(STORY) as StoryState,cause=lastOf(story,"lunch-apart","friend-heard");
     if(cause&&canInvite(story,"seat"))inviteAgain(ctx,life,"seat",cause.id);
   }
@@ -204,12 +214,15 @@ export function verifyMind(snapshot:EngineSnapshot,life:LifeConfig){
     if(h.id==="life.action")space.observe(h.payload as Fact);
     if(h.id===NOTE){
       const e=h.payload as Entry;
-      check(!outstanding&&e.v===1&&e.timeline===s.timeline&&person(e.actor)&&e.at===h.atMs&&h.kind==="note");
+      check(!outstanding&&(e.v===1||e.v===2)&&e.timeline===s.timeline&&person(e.actor)&&e.at===h.atMs&&h.kind==="note");
       outstanding=e;
       if(e.kind==="turn"){
         check(e.cue.actor===e.actor&&!turns.has(e.id)&&
           (e.cue.scene==="voice"?e.actor==="lead"&&e.owner&&e.cue.incoming?.length:!e.cue.incoming)&&
           (e.cue.scene!=="peer"||person(e.cue.peer)&&e.actor!==e.cue.peer));
+        if(e.offer)check(!e.ignored&&e.cue.scene==="peer"&&e.result?.say&&
+          e.result.do.action==="send_invite_"+e.offer.action&&life.actions[e.offer.action]?.place===e.offer.place&&e.offer.time>e.at);
+        if(e.pause)check(e.cue.scene==="voice"&&e.result?.say===""&&(e.pause==="pause"||e.pause==="glance"));
         turns.set(e.id,e);
         if(e.result&&e.cue.scene==="peer")pending.add(e.id);
         if(e.booking){
@@ -230,10 +243,22 @@ export function verifyMind(snapshot:EngineSnapshot,life:LifeConfig){
           t.cue.peer===e.peer&&t.place===e.place&&e.whisper===(t.result.do.volume==="whisper")&&
           e.say===(e.missed?"":t.result.say)&&e.action===(e.missed||t.ignored?null:t.result.do.action)&&
           sameJson(e.listeners,listeners(space,e.actor,e.peer,e.place,e.whisper,e.say,e.missed)));
+        if(e.booking){
+          const invite=entries.find(x=>x.id===t.cue.key);
+          check(e.action==="accept_invite"&&!e.blocked&&e.booking==="pair-"+t.id&&invite?.kind==="heard"&&
+            invite.actor===e.peer&&invite.peer===e.actor&&invite.listeners.includes(e.actor)&&isInvitation(invite.action));
+          const sent=turns.get(invite.turn),story=snapshot.world.attributes[STORY] as StoryState;
+          const c=story.active[e.booking]??story.archive[e.booking];
+          check(sent?.kind==="turn"&&sent.offer&&c?.origin===e.at);
+          const slot=story.definitions[c.definition+"@"+c.version]?.nodes.agreed?.offer;
+          check(slot&&slot.action===sent.offer.action&&sameJson(slot.places,[sent.offer.place])&&
+            sameJson(slot.actors,[e.peer,e.actor])&&slot.earliest===Math.ceil((sent.offer.time-e.at)/MINUTE));
+          if(sent.offer.time-31*MINUTE>snapshot.world.nowMs)departures.set(e.booking,sent.offer.time-31*MINUTE);
+        }
       }
     }else if(h.id===COMMIT){
       const d=h.payload as Decision,e=outstanding;
-      check(e&&e.actor===d.actor&&e.at===d.at&&e.at===h.atMs&&d.timeline===s.timeline&&d.version===1&&d.kind===e.kind&&
+      check(e&&e.actor===d.actor&&e.at===d.at&&e.at===h.atMs&&d.timeline===s.timeline&&d.version===e.v&&d.kind===e.kind&&
         e.id==="mind-"+d.cursor&&d.cursor<=index&&snapshot.journal.slice(d.cursor,index).every(x=>x.kind==="note"));
       if(e.kind==="turn"&&d.kind==="turn"){
         const value=d.value===null?null:turnResult(d.value,d.cue);
@@ -245,14 +270,14 @@ export function verifyMind(snapshot:EngineSnapshot,life:LifeConfig){
         if(e.kind==="judge"&&d.kind==="judge"){
           const all=ledger(r,life,e.actor,entries);
           const end=all.findIndex(s=>s.id===e.through);
-          const packet=judgment(entries,all.slice(0,end+1),d.night);
+          const packet=judgment(entries,all.slice(0,end+1),d.night,e.v===1);
           check(e.actor==="lead"&&packet&&sameJson(json(e.changes),json(d.value===null?[]:judge(d.value,packet))));
         }else if((e.kind==="review"||e.kind==="growth")&&d.kind===e.kind){
           check(e.day===d.day&&e.day===Math.floor(e.at/DAY_MS)-1);
           const src=ledger(r,life,e.actor,entries,(e.day+1)*DAY_MS-1);
           if(e.kind==="review"){
             check(s.pages["d-"+e.actor+"-"+e.day]?.result?.diary===e.value.diary&&
-              sameJson(json(e.value),json(review(d.value,nightly(e.actor,e.day,entries,src)))));
+              sameJson(json(e.value),json(review(d.value,nightly(e.actor,e.day,entries,src,e.v===1)))));
           }else{
             const packet=growth(e.actor,e.day,s.since,entries,src);
             check(packet&&sameJson(json(e.patch),json(d.value===null?null:revision(d.value,packet))));

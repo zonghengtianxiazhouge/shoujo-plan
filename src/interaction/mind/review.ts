@@ -1,33 +1,66 @@
 import type { Json } from "../../core/json.ts";
 import { DAY_MS } from "../../core/clock.ts";
 import { row } from "../../story/schema.ts";
-import { castIds } from "../../content/town/cast.ts";
-import { origin,persona } from "../../content/town/mind-prompts.ts";
+import { castIds,townCards } from "../../content/town/cast.ts";
+import { persona } from "../../content/town/mind-prompts.ts";
 import { check,list,words,concern,reminders } from "./protocol.ts";
 import { moods,personal } from "./memory.ts";
-import { person,date,type Axes,type Entry,type PersonId,type Review,type Revision,type Source,type Update } from "./types.ts";
+import { person,date,stamp,type Axes,type Friend,type Entry,type PersonId,type Review,type Revision,type Source,type Update } from "./types.ts";
 
 export const dimensions={
-  voice:{unaware:"还没听见过",suspect_prank:"怀疑恶作剧或监控",suspect_hallucination:"怀疑自己幻听",uncertain_real:"能接话，摸不清来历",accept_unseen:"看不见却确实在场"},
-  privacy:{untested:"还不清楚对方能知道什么",alarmed_watched:"被看穿后有点发毛",testing_limits:"想知道对方能看多细",guarded_rules:"立过规矩，仍有保留",mostly_at_ease:"放心些了，仍要私人空间"},
-  rapport:{stranger:"陌生",wary_curious:"戒备又有些好奇",banter_familiar:"已经能互相吐槽",quiet_reliance:"嘴硬，遇事会想起他",annoyed_distant:"有点烦，想躲开"},
-  power:{none:"没见识过什么特别的本事",coincidence:"有点太巧了",shaken_power:"预告应验，心里发怵",wary_of_miracle:"相信有本事，反而更小心"},
+  "voice": {
+    "unaware": "还没有听过这道声音。",
+    "first_heard": "刚才听见一道找不到来源的声音，还没弄清怎么回事。",
+    "suspect_prank": "你怀疑这声音是谁搞的恶作剧，或者暗中装了什么东西。",
+    "suspect_hallucination": "四周没人、别人也听不见，你甚至有点怀疑是不是自己最近太累幻听了。",
+    "uncertain_real": "这道声音确实能跟你接上话，可你还是摸不清他到底从哪儿来。",
+    "accept_unseen": "你已经接受了对方看不见摸不着却确实在场，只是仍说不清他究竟是谁。"
+  },
+  "privacy": {
+    "untested": "",
+    "alarmed_watched": "他居然说得中你手头在干嘛，你心里发毛，总觉得自己在屋里被人盯着。",
+    "testing_limits": "你在暗自掂量他到底能看多细、什么时候在看、什么时候不在。",
+    "guarded_rules": "你已经跟他说过别乱看，他嘴上答应归答应，你心里还是留着一道门。",
+    "mostly_at_ease": "相处下来没一开始那么绷着了，但属于自己的私人空间还是不想随便摊开。"
+  },
+  "rapport": {
+    "stranger": "",
+    "wary_curious": "对这道来历不明的声音还防着一手，不过偶尔也有点好奇他会怎么接话。",
+    "banter_familiar": "已经习惯他时不时冒出来，聊得来时顺口吐槽拌两句嘴也挺自然。",
+    "quiet_reliance": "嘴上虽然还是嫌他莫名其妙，真遇上憋屈或拿不准的事，心里倒偶尔会想起他。",
+    "annoyed_distant": "这阵子觉得他有点烦或者没分寸，不大想搭理他。"
+  },
+  "power": {
+    "none": "",
+    "coincidence": "他预告的事偏偏应验了，你嘴上当巧合，心里多少犯了点嘀咕。",
+    "shaken_power": "接连发生解释不通的事，你很难再当成巧合，心里发怵。",
+    "wary_of_miracle": "你相信他真有超出常理的本事，反而更不敢在他面前随便许愿或乱抱怨。"
+  }
+};
+// The judge needs transition criteria rather than the character's first-hand phrasing.
+const criteria:Record<string,string>={
+  untested:"对方的观察范围还不清楚",stranger:"陌生",none:"尚无异常经历",
+  alarmed_watched:"对方说中私下动作或声称能窥见私人空间，她感到不安或明确喊停。不要求证实对方确实看得见。",
+  guarded_rules:"彼此已明确讨论并接受某项隐私界限",
 };
 const axes=Object.keys(dimensions) as (keyof Axes)[];
-export function stage(entries:Entry[]){
+export function stage(entries:Entry[],known=false,legacy=false){
   const current:Axes={voice:"unaware",privacy:"untested",rapport:"stranger",power:"none"};
   for(const e of entries)if(e.kind==="judge")for(const c of e.changes)current[c.dimension]=c.to;
+  if(!legacy&&current.voice==="unaware"&&(known||entries.some(e=>e.actor==="lead"&&e.kind==="turn"&&e.cue.scene==="voice"&&e.result)))
+    current.voice="first_heard";
   return axes.map(key=>{
-    const table:Record<string,string>=dimensions[key],from=current[key],keys=Object.keys(table);
-    const allowed=keys.filter((k,i)=>k!==from&&(Math.abs(i-keys.indexOf(from))===1||
+    const table:Record<string,string>=dimensions[key],from=current[key],keys=Object.keys(table).filter(k=>legacy?k!=="first_heard":k!=="unaware");
+    const allowed=keys.filter((k,i)=>k!==from&&k!=="first_heard"&&(Math.abs(i-keys.indexOf(from))===1||
       key==="voice"&&["suspect_prank","suspect_hallucination","uncertain_real"].includes(k)||
       key==="rapport"&&(k==="annoyed_distant"||from==="annoyed_distant"&&k==="wary_curious")||
       key==="privacy"&&k==="alarmed_watched"||key==="power"&&k==="shaken_power"));
-    return {key,from,description:table[from],candidates:allowed.map(id=>({id,criterion:table[id]}))};
+    return {key,from,description:table[from],candidates:allowed.map(id=>({id,criterion:criteria[id]??table[id]}))};
   });
 }
 
-export function judgment(entries:Entry[],sources:Source[],night=false){
+const timed=(s:Source)=>({...s,at:stamp(s.at)});
+export function judgment(entries:Entry[],sources:Source[],night=false,legacy=false){
   const prior=entries.slice().reverse().find(e=>e.kind==="judge");
   const events=sources.filter(s=>s.channel==="player_claim"||s.kind==="speech"&&s.id.endsWith("-out")||s.tag==="weather"||
     s.tag==="unexpected"||s.kind==="mind"&&entries.some(e=>e.id===s.id&&e.kind==="turn"&&e.cue.scene==="voice"));
@@ -41,15 +74,15 @@ export function judgment(entries:Entry[],sources:Source[],night=false){
   const boundary=recent.some(s=>/(别再|不要再|闭嘴|不许|别看|隐私|够了|走开|别盯|监控|偷拍)/u.test(s.text));
   const abnormal=recent.some(s=>s.tag==="weather"||s.tag==="unexpected");
   if(!night&&!echo&&!boundary&&!abnormal&&exchange.length<6)return;
-  const view=stage(entries);
+  const view=stage(entries,true,legacy);
   const evidence=events.slice(Math.max(0,start-4)).slice(-32);
   const fresh=new Set(recent.map(s=>s.id));
   return {through:last.id,evidence,fresh,view,data:{
-    current_slices:view.map(({key,from,description})=>({dimension:key,id:from,description})),
-    candidate_transitions:Object.fromEntries(view.map(x=>[x.key,x.candidates])),recent_evidence:evidence,
+    current_slices:view.map(({key,from,description})=>({dimension:key,id:from,description:criteria[from]??description})),
+    candidate_transitions:Object.fromEntries(view.map(x=>[x.key,x.candidates])),recent_evidence:evidence.map(timed),
     new_evidence_ids:evidence.filter(s=>fresh.has(s.id)).map(s=>s.id)}};
 }
-function refs(raw:Json|undefined,sources:Source[]){
+function refs(raw:Json|undefined,sources:{id:string}[]){
   const ids=list(raw,12,x=>words(x,96));
   check(ids.length&&new Set(ids).size===ids.length&&ids.every(id=>sources.some(s=>s.id===id)));
   return ids;
@@ -76,12 +109,31 @@ export function judge(raw:Json,packet:NonNullable<ReturnType<typeof judgment>>):
   return changes.filter(c=>c.evidence_ids.some(id=>packet.fresh.has(id)));
 }
 
-export function nightly(actor:PersonId,day:number,entries:Entry[],sources:Source[]){
+function corePersona(actor:PersonId,habits=""){
+  return persona(actor,habits).split(/【此刻的心情|【说话的方式】|【说话节奏|【语感参考/u)[0]!.trim();
+}
+export const impression=({day,peer,episode_slice,impression}:Friend&{day:number})=>({
+  日期:date(day*DAY_MS),同学:townCards[peer].name,片段:episode_slice,印象:impression
+});
+const routine=new Set(["idle","drink","cups","phone-time","wash","shower","sleep","rest","desk-rest","sort-notes","tidy",
+  "laundry","school-kit","balcony-view","store-note","window-break","change-books","walk"]);
+export function nightly(actor:PersonId,day:number,entries:Entry[],sources:Source[],legacy=false){
   const at=(day+1)*DAY_MS-1,p=personal(entries,actor,at);
-  const today=sources.filter(s=>Math.floor(s.at/DAY_MS)===day&&s.kind!=="card"&&s.kind!=="diary"&&
-    !(s.kind==="activity"&&/开始|继续|步行|走路/.test(s.text)));
-  return {actor,today,remind_keys:[...castIds.filter(id=>id!==actor),...reminders],moods:moods(entries,actor,at,sources),friends:[...p.friends.values()],concerns:p.concerns,
-    persona:persona(actor,p.habits).split("【此刻的心情")[0]!.split("【说话节奏")[0]};
+  const today=sources.filter(s=>{
+    if(Math.floor(s.at/DAY_MS)!==day||s.kind==="card"||s.kind==="diary")return false;
+    if(legacy)return !(s.kind==="activity"&&/开始|继续|步行|走路/.test(s.text));
+    if(s.kind==="meal")return !/ · (开始|继续)/u.test(s.text);
+    if(s.kind!=="activity")return true;
+    if(routine.has(s.tag??"")||/ · (开始|继续|on-time)|暂时歇一会儿|喝水|烧水|翻一会儿手机|洗漱/u.test(s.text))return false;
+    // Short recesses can interrupt the same class several times.
+    if(/ · 中断/u.test(s.text)&&s.tag?.endsWith("-class"))
+      return !sources.some(x=>x.tag===s.tag&&x.at>s.at&&x.at<=at&&/ · 完成/u.test(x.text));
+    return true;
+  }).map(timed);
+  return {actor,date:date(at),today,remind_keys:[...castIds.filter(id=>id!==actor),...reminders],
+    moods:moods(entries,actor,at,sources).map(m=>({...m,createdAt:stamp(m.createdAt)})),
+    friends:[...p.friends.values()].map(impression),
+    concerns:p.concerns.map(c=>({...c,at:stamp(c.at)})),persona:corePersona(actor,p.habits)};
 }
 export function review(raw:Json,p:ReturnType<typeof nightly>):Review{
   const v=row(raw,"diary memory_cards friend_updates mood_and_concerns growth_clues","日结");
@@ -130,9 +182,11 @@ export function growth(actor:PersonId,day:number,since:number,entries:Entry[],so
   const terms=new Set(positive.flatMap(s=>[s.peer,s.tag]).filter(Boolean));
   const other=sources.filter(s=>s.at>=(day-6)*DAY_MS&&!positive.includes(s)&&
     (terms.has(s.tag)||terms.has(s.peer)||s.kind==="diary"||clues.some(c=>s.text.includes(c.topic))));
-  const counter=other.filter(s=>/犹豫|没|算了|退|不|拒绝|中断|作罢|放弃|取消|害怕|躲/u.test(s.text));
-  return {base_version,positive,clues,data:{origin_card:origin(actor),current_persona:{base_version,slot:"habits_and_interests",
-    text:persona(actor,p.habits)},positive_clues:clues,evidence:positive,counter_examples:counter.slice(-20),other_context:other.slice(-12)}};
+  const counter=other.filter(s=>/犹豫|没能|没敢|没坚持|没去成|没做到|没见成|没答应|算了|退缩|反悔|不想|不敢|不愿|拒绝|中断|作罢|放弃|取消|害怕|躲开/u.test(s.text));
+  return {base_version,positive,clues,data:{origin_card:corePersona(actor),
+    current_persona:{base_version,slot:"habits_and_interests",...p.habits?{text:corePersona(actor,p.habits)}:{}},
+    positive_clues:clues.map(({day,...c})=>({...c,date:date(day*DAY_MS)})),evidence:positive.map(timed),
+    counter_examples:counter.slice(-20).map(timed),other_context:other.filter(x=>!counter.includes(x)).slice(-12).map(timed)}};
 }
 export function revision(raw:Json,packet:NonNullable<ReturnType<typeof growth>>):Revision|null{
   const g=row(raw,"unchanged patches","周审");

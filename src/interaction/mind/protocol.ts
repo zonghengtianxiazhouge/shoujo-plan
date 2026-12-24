@@ -4,6 +4,7 @@ import { hasPrivateText } from "../../core/private-text.ts";
 import { row } from "../../story/schema.ts";
 import { person,type Concern,type TurnResult,type Cue,type Source,date } from "./types.ts";
 import { DAY_MS } from "../../core/clock.ts";
+import { castIds,townCards } from "../../content/town/cast.ts";
 
 export function check(ok:unknown):asserts ok {if(!ok)throw Error("心智回执与本人经历不符");}
 export const words=(v:unknown,n=160)=>{
@@ -46,6 +47,44 @@ export function turnResult(raw:Json,cue:Cue):TurnResult{
       d.action.candidateId:typeof d.action==="string"?d.action.slice(0,80):"invalid"}};
 }
 
+// Rank only within the caller's own, time-bounded ledger. A date narrows a
+// query; it must not turn an unrelated claim into a successful lookup.
+function recall(query:string,sources:Source[],cutoff:number){
+  const q=query.normalize("NFKC").toLowerCase();
+  const relative=/前天|昨天|昨日|昨晚|今天|今日/.exec(q)?.[0];
+  const calendar=/(?:(\d{4})[年./-])?(\d{1,2})[月./-](\d{1,2})[日号]?/.exec(q);
+  const day=relative?date(cutoff-(relative==="前天"?2:relative.startsWith("昨")?1:0)*DAY_MS):
+    calendar?[calendar[1]??date(cutoff).slice(0,4),calendar[2]!.padStart(2,"0"),calendar[3]!.padStart(2,"0")].join("-"):undefined;
+  const rest=q.replace(relative??""," ").replace(calendar?.[0]??""," ").trim();
+  const parts=rest.split(/[\s，、。！？,;；]+/u).filter(Boolean);
+  const pairs=new Set<string>();
+  for(const [word] of rest.matchAll(/\p{Script=Han}{2,}/gu)){
+    const chars=[...word];
+    for(let i=1;i<chars.length;i++)pairs.add(chars[i-1]!+chars[i]!);
+  }
+  const names=castIds.filter(a=>rest.includes(a)||rest.includes(townCards[a].name.slice(-2)));
+  const lunch=/午休|中午|午饭|午餐|食堂/u.test(rest);
+  const speech=/怎么回|怎么说|说什么|原话|回复|答应|说的/u.test(rest);
+  const ranked:{s:Source;score:number}[]=[];
+  for(const s of sources){
+    const matchDay=day===date(s.at);
+    const body=s.text.toLowerCase(),tag=s.tag??"";
+    let score=0;
+    for(const w of parts){
+      if(w===tag||w===s.peer)score+=6;
+      else if(body.includes(w))score+=4;
+    }
+    for(const w of pairs)if(body.includes(w))score++;
+    if(names.some(a=>a===s.peer||body.includes(townCards[a].name.slice(-2))))score+=5;
+    if(lunch&&(/lunch/.test(tag)||/午休|中午|午饭|食堂/.test(body)))score+=3;
+    if(!score&&!(matchDay&&!rest))continue;
+    if(matchDay)score+=8;
+    if(speech&&s.kind==="speech")score+=s.channel==="heard_direct"?5:2;
+    ranked.push({s,score});
+  }
+  return ranked.sort((a,b)=>b.score-a.score||b.s.at-a.s.at).slice(0,16).map(x=>x.s);
+}
+
 // The caller owns the immutable, already projected ledger. Neither tool can change its scope.
 export function lookup(raw:Json,sources:Source[],cutoff:number){
   const none={status:"not_found"} as const;
@@ -61,8 +100,7 @@ export function lookup(raw:Json,sources:Source[],cutoff:number){
       check(t.tool==="recall_memory");
       const q=words(t.query,64),days=t.days_back;
       check(typeof days==="number"&&Number.isInteger(days)&&days>=1&&days<=365);
-      const terms=q.split(/[ ，、,。]+/u).filter(Boolean);
-      matches=sources.filter(s=>s.at<=cutoff&&s.at>=cutoff-days*DAY_MS&&terms.some(w=>s.text.includes(w)||w===s.tag||w===s.peer));
+      matches=recall(q,sources.filter(s=>s.at<=cutoff&&s.at>=cutoff-days*DAY_MS),cutoff);
     }
     return matches.length?{status:"ok" as const,records:matches.slice(-16)}:none;
   }catch{return none;}

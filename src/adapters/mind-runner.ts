@@ -13,11 +13,11 @@ import { flashSettings,type TaskPort,type TaskRequest } from "../model/tasks.ts"
 import { command } from "../interaction/runtime.ts";
 import { stateOf } from "../interaction/state.ts";
 import { START,edition,enrolled } from "../interaction/school-days.ts";
-import { COMMIT,MODE,log,live,stamp,date,type Cue,type View,type Source } from "../interaction/mind/types.ts";
+import { COMMIT,MODE,log,live,stamp,type Cue,type View,type Source } from "../interaction/mind/types.ts";
 import { asleep,candidates,occasion } from "../interaction/mind/opportunities.ts";
 import { ledger,moods,personal,surroundings } from "../interaction/mind/memory.ts";
 import { check,lookup,reminders,words,turnResult } from "../interaction/mind/protocol.ts";
-import { growth,judgment,nightly,stage,review,judge,revision } from "../interaction/mind/review.ts";
+import { impression,growth,judgment,nightly,stage,review,judge,revision } from "../interaction/mind/review.ts";
 import { ticket,type Decision,type Ticket } from "../interaction/mind/runtime.ts";
 
 export const view=(e:SimulationEngine):View=>({getAttribute:e.attribute.bind(e),nowMs:e.nowMs,
@@ -34,12 +34,11 @@ export function characterFrame(r:View,life:LifeConfig,cue:Cue){
   const memory=sources.filter(s=>s.kind==="card"&&tags.includes(s.tag)).at(-1);
   const facts=sources.filter(s=>s.kind==="appointment"||s.kind==="event"||s.kind==="meal"||s.id===cue.pointedAt);
   const since=entries.filter(e=>e.kind==="turn"&&e.actor===actor).at(-1)?.at??0;
-  const friend=[...p.friends.values()].filter(f=>relevant.has(f.peer)).map(({day,peer,episode_slice,impression})=>({
-    日期:date(day*DAY_MS),同学:townCards[peer].name,片段:episode_slice,印象:impression}));
+  const friend=[...p.friends.values()].filter(f=>relevant.has(f.peer)).map(impression);
   const time=(s:Source)=>({...s,at:stamp(s.at)});
   const current=moods(entries,actor,at,sources);
   const bottom=[...current.filter(x=>x.layer==="background").map(m=>m.about+"（"+m.feeling+"）"),...actor==="lead"?[
-    ...sources.some(s=>s.tag==="lunch-sat")?[]:["和千夏疏远过"],
+    ...p.friends.has("chinatsu")?[]:["和千夏疏远过"],
     ...env.frame.随身.some(([k,n])=>k==="元"&&Number(n)<60)?["这周饭钱有点紧"]:[],
   ]:[]];
   const known=sources.some(s=>s.channel==="player_claim");
@@ -47,8 +46,8 @@ export function characterFrame(r:View,life:LifeConfig,cue:Cue){
   const notice=sources.filter(s=>s.tag?.startsWith("pe-")&&Math.floor(s.at/DAY_MS)===Math.floor(at/DAY_MS)).at(-1);
   const data={现场:env.frame,分工:currentSheet&&currentSheet.tag!=="work-split-signed"?time(currentSheet):undefined,
     通知:at%DAY_MS<710*MINUTE&&notice?.tag!=="pe-ran"?notice?.text:undefined,缘由:cue.reason,对面:cue.peer&&townCards[cue.peer].name,
-    ...(actor==="lead"&&!cue.notice?{对声音的认识:known?stage(entries).map(x=>x.from==="unaware"?"听过，来历还不知道":x.description):
-      scene==="voice"?"这是第一次听到。":undefined}:{}),
+    ...actor==="lead"&&scene!=="peer"&&!cue.notice&&(known||scene==="voice")?
+      {对声音的认识:known?stage(entries,true).map(x=>x.description).filter(Boolean):["这是你第一次听见这道声音，找不到来源。"]}:{},
     此刻心情:current.filter(x=>x.layer==="top").map(m=>m.about+"（"+m.feeling+"）"),心底底色:bottom,
     挂念:p.concerns.map(({text,remind})=>({text,remind})),朋友印象:friend,
     想起:memory?.text,近况:facts.filter(s=>s.at>=Math.max(since,at-360*MINUTE)||s.kind==="appointment"&&at-s.at<=DAY_MS).slice(-8).map(time),
@@ -126,7 +125,7 @@ export function mindRunner(engine:SimulationEngine,life:LifeConfig,supported:boo
       if(raw!==undefined){
         error="invalid";
         const out=turnResult(raw,cue);
-        check(!(cue.scene==="voice"&&frame.public&&out.say.length>32));
+        check(!(cue.scene==="voice"&&frame.public&&[...out.say].length>80));
         value=json(out);
       }else error="disabled";
     }catch{if(valid(t,signal))problem=error==="invalid"?"人物回应格式不符，未执行。":"未收到人物回应。";}

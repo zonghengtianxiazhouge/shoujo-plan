@@ -41,9 +41,9 @@ export const oracleLabels: Readonly<Record<WishStatus,string>> = {
   timeout:"处理超时，请重试",unavailable:"服务暂不可用，请重试",
 };
 
-export function conversationDelivery(turn: Pick<Turn,"reply"|"receipt"|"silence">, jobs: readonly Job[]) {
+export function conversationDelivery(turn: Pick<Turn,"reply"|"receipt"|"silence">, jobs: readonly Job[],pause?:string) {
   if (turn.reply) return {text:"",retry:false};
-  if (turn.silence) return {text:"澪没有开口。",retry:false};
+  if (turn.silence) return {text:pause??"澪没有开口。",retry:false};
   if (turn.receipt?.scope==="outside"&&turn.receipt.disposition===outsideConversationNotice)
     return {text:outsideConversationNotice,retry:false};
   // An expired attempt may still retain evidence that the service failed. It was not a refusal.
@@ -98,6 +98,13 @@ export function mioPlayer(engine: SimulationEngine, definition: ReturnType<typeo
   const person = () => engine.attribute("life.person.lead") as Person;
   const modern = () => formal && powerEdition(id=>engine.attribute(id));
   const powerFeedback = (text:string,accepted=true):Feedback=>({speaker:"观察",text,accepted});
+  function pauses(){
+    const hints=new Map<string,string>();
+    if(session.aoniwa)for(const e of mindLog(engine)){
+      if(e.kind==="turn"&&e.owner&&e.pause)hints.set(e.owner,e.pause==="glance"?"她瞥了眼四周，没有出声。":"她停顿了一下，没有出声。");
+    }
+    return hints;
+  }
   function disabledMessages(){
     const ids=new Set<string>();
     if(session.aoniwa)for(const e of mindLog(engine))if(e.kind==="turn"&&e.owner){
@@ -161,14 +168,16 @@ export function mioPlayer(engine: SimulationEngine, definition: ReturnType<typeo
     const pending=book&&p&&liveTrial(state,book,p,engine.nowMs);
     const invited=book&&p&&liveOffer(state,book,p,engine.nowMs);
     const disabled=failed.length?disabledMessages():new Set<string>();
+    const silent=turns.some(t=>t.silence)?pauses():new Map<string,string>();
     const conversation = turns.map(t => {
       const related = jobsByOwner.get(t.id) ?? [];
       const legacyError = related.find(j => j.error)?.error;
-      const delivery = conversationDelivery(t,related);
+      const delivery = conversationDelivery(t,related,silent.get(t.id));
       const pick=t.encounter?.pick, at=t.reply?.at??t.silence?.at;
       const gesture=pick?.game==="duel"&&pick.answer!=="pass"?pick.hers:gestureOf(t.reaction?.move);
       const offer=invited===t&&t.reaction?.offer, card=offer&&book?.games[offer];
       return { id:t.id, at:t.at, input:t.input,...sharedSide(t),
+        ...silent.has(t.id)&&t.silence?{pauseAt:t.silence.at}:{},
         ...(t.reaction?.show&&at!==undefined?{shownAt:at}:{}),
         ...(gesture&&at!==undefined?{motion:{gesture,at,silent:!!t.silence}}:{}),
         ...(pending===t?{until:t.reply!.at+trialWindow}:{}),
@@ -183,7 +192,7 @@ export function mioPlayer(engine: SimulationEngine, definition: ReturnType<typeo
     const diaryPages = pages.map(p=>({date:new Date(p.day * DAY_MS).toISOString().slice(0,10),text:p.result ?
       p.result.diary + " 〔"+mode(p.result.mode)+"〕":"这一天的日记还没有写入。"}));
     return { thread:turns.map(t => [t.input && "你　" + t.input, t.reply ? "澪　" + displayReply(t)!.text + " 〔" + conversationReply(t)!.source + "〕" :
-      (t.receipt?.disposition ?? "等待回应")].filter(Boolean).join("\n")).join("\n\n"),
+      (silent.get(t.id)??t.receipt?.disposition ?? "等待回应")].filter(Boolean).join("\n")).join("\n\n"),
       diary:pages.map(p => new Date(p.day * DAY_MS).toISOString().slice(0,10) + "　" + (p.result ? p.result.diary + " 〔" + mode(p.result.mode) + "〕" : "等待写入")).join("\n\n"),
       diaryPages, conversation, diaryEntries,
       jobs:jobs.filter(j => ["waiting","ready","running","failed"].includes(j.status)).map(j => j.task + " · " +
@@ -251,7 +260,7 @@ export function mioPlayer(engine: SimulationEngine, definition: ReturnType<typeo
         if (!t) return {speaker:"观察",text:"发送失败，点击重试",accepted:false};
         if (t.reply) return {speaker:"少女",text:displayReply(t)!.text,accepted:true};
         if(!t.receipt&&disabledMessages().has(id))return {speaker:"观察",text:disabledMessage,accepted:true};
-        return {speaker:"观察",text:conversationDelivery(t,Object.values(state.jobs).filter(j=>j.owner===id)).text,accepted:true};
+        return {speaker:"观察",text:conversationDelivery(t,Object.values(state.jobs).filter(j=>j.owner===id),t.silence?pauses().get(id):undefined).text,accepted:true};
       }
       if (t?.reply) return { speaker:"少女", text:t.reply.text + " 〔" + mode(t.reply.mode) + "〕", accepted:true };
       const failed = Object.values(state.jobs).find(j=>j.owner===id && j.error);

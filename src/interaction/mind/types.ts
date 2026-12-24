@@ -1,5 +1,5 @@
 import type { SimulationContext } from "../../core/registry.ts";
-import type { Reader } from "../school-days.ts";
+import type { Reader,Slot } from "../school-days.ts";
 import { castIds } from "../../content/town/cast.ts";
 
 export type PersonId=typeof castIds[number];
@@ -14,9 +14,9 @@ export type Beat="open"|"drop"|"leave";
 export type TurnResult={mind:string;say:string;mood:Mood|null;do:{beat:Beat;volume:"normal"|"whisper";concern:Concern|null;action:string|null}};
 export type Cue={actor:PersonId;scene:Scene;reason:string;key:string;peer?:PersonId;root?:string;depth?:number;
   remind?:string;notice?:string;incoming?:string[];pointedAt?:string;retry?:string;fast?:boolean};
-export type TurnNote={kind:"turn";cue:Cue;place:string|null;result:TurnResult|null;booking?:{id:string;time:number};ignored?:string;error?:string;owner?:string};
+export type TurnNote={kind:"turn";cue:Cue;place:string|null;result:TurnResult|null;pause?:"glance"|"pause";offer?:Slot;booking?:{id:string;time:number};ignored?:string;error?:string;owner?:string};
 export type Heard={kind:"heard";turn:string;root:string;peer:PersonId;place:string;listeners:PersonId[];say:string;
-  whisper:boolean;action:string|null;depth:number;stop:boolean;missed:boolean;fast:boolean};
+  whisper:boolean;action:string|null;booking?:string;blocked?:string;depth:number;stop:boolean;missed:boolean;fast:boolean};
 export type Source={id:string;at:number;kind:"meal"|"activity"|"spending"|"speech"|"appointment"|"event"|"mind"|"card"|"diary";
   channel:"lived"|"heard_direct"|"heard_relay"|"player_claim"|"personal";text:string;peer?:PersonId;tag?:string;source_ids?:string[];quote_id?:string};
 export type Card={text:string;source_ids:string[];scene_tag:string|null;quote_id:string|null};
@@ -26,7 +26,7 @@ export type Review={diary:string;memory_cards:Card[];friend_updates:Friend[];
 export type Axes={voice:string;privacy:string;rapport:string;power:string};
 export type Update={dimension:keyof Axes;from:string;to:string;evidence_ids:string[];reason:string};
 export type Revision={slot:"habits_and_interests";base_version:number;after:string;evidence_ids:string[];reason:string};
-export type Entry={v:1;at:number;id:string;actor:PersonId;timeline:string}&(TurnNote|Heard|
+export type Entry={v:1|2;at:number;id:string;actor:PersonId;timeline:string}&(TurnNote|Heard|
   {kind:"review";day:number;value:Review}|{kind:"judge";through:string;changes:Update[]}|
   {kind:"growth";day:number;patch:Revision|null});
 export function log(r:Reader,through=r.nowMs){

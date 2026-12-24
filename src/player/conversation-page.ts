@@ -15,7 +15,7 @@ const actionLines:Record<Gesture,string>={
 };
 
 type Turns=ReturnType<NonNullable<PlayerRuntime["game"]>["journal"]>["conversation"];
-const happening=(t:Turns[number])=>t.result??(t.motion?actionLines[t.motion.gesture]:"");
+const happening=(t:Turns[number])=>t.pauseAt!==undefined?t.delivery:t.result??(t.motion?actionLines[t.motion.gesture]:"");
 type Message={id:string;owner:string;at:number;speaker:"player"|"mio"|"status";text:string;delivery:string;retry:boolean};
 const noteTitle="给下次留张便签";
 const requestNote=(line:string)=>noteTitle+"「"+line+"」";
@@ -263,7 +263,7 @@ export function sceneConversation(world:PlayerRuntime,scene:HTMLElement,footer:H
           owner=turn.id;
           if(retrying)unsent="";
           if(selected){input.value="";input.style.height="";pointAt();}
-          setText(status,turn.motion?"":turn.delivery);
+          setText(status,turn.motion||turn.pauseAt!==undefined?"":turn.delivery);
         }else if(quick)setText(status,"没能送达，请重新选择。");
         else{
           if(plain){
@@ -316,8 +316,8 @@ export function sceneConversation(world:PlayerRuntime,scene:HTMLElement,footer:H
       const ids=new Set<string>(),inputs=new Set<string>();
       for(const t of turns){
         if(t.input!==null){inputs.add(t.id);if(previous&&!quiet&&!inputIds.has(t.id)&&(!freshInput||t.at>=freshInput.at))freshInput=t;}
-        const at=t.reply?.at??t.motion?.at??t.shownAt;
-        if(at!==undefined){ids.add(t.id);if(previous&&!quiet&&!known.has(t.id)&&at>=(fresh?.reply?.at??fresh?.motion?.at??fresh?.shownAt??0))fresh=t;}
+        const at=t.reply?.at??t.motion?.at??t.shownAt??t.pauseAt;
+        if(at!==undefined){ids.add(t.id);if(previous&&!quiet&&!known.has(t.id)&&at>=(fresh?.reply?.at??fresh?.motion?.at??fresh?.shownAt??fresh?.pauseAt??0))fresh=t;}
       }
       previous=turns;known=ids;inputIds=inputs;
     }
@@ -361,7 +361,7 @@ export function sceneConversation(world:PlayerRuntime,scene:HTMLElement,footer:H
     if(!active||log.open||world.catchingUp||(bubbleUntil&&performance.now()>=bubbleUntil&&!bubble.matches(":hover,:focus-within"))){bubbleText="";bubbleUntil=0;}
     bubble.setAttribute("aria-label",bubble.hasAttribute("data-silent")?"澪的动作":bubbleSpeaker+"的发言");
     bubble.hidden=!bubbleText;setText(bubble.querySelector("p")!,bubbleText);
-    if(owner&&!sending){const t=turns.find(t=>t.id===owner);setText(status,t?.motion?"":t?.delivery??"");}
+    if(owner&&!sending){const t=turns.find(t=>t.id===owner);setText(status,t?.motion||t?.pauseAt!==undefined?"":t?.delivery??"");}
     updateButtons();
     renderLog(turns);
     const shown=retryMove??fresh, at=shown?.reply?.at??shown?.motion?.at;
