@@ -5,6 +5,7 @@ import {mkdir,mkdtemp,readFile,writeFile} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join,resolve} from "node:path";
 import {parseArgs} from "node:util";
+import {beginFolio,endFolio} from "./folio-meter.mjs";
 import {openGame,restore} from "./game.mjs";
 import {launch,normalExit,requireCleanExit} from "./process.mjs";
 import {go} from "../../tools/frontend-browser.mjs";
@@ -34,13 +35,7 @@ try{
   });
   assert.deepEqual(scene.viewport,[width,height]);assert.deepEqual(scene.canvas,scene.viewport);
   assert.equal(scene.motion,"full");assert.equal(webgl,"enabled");assert.equal(gpu_compositing,"enabled");
-  await page.evaluate(()=>{
-    window.g0Bench.buffer=[];
-    const m=window.folioMeter={ticks:[],clicks:[]};
-    function frame(){m.ticks.push(performance.now());m.id=requestAnimationFrame(frame);}
-    document.addEventListener("click",e=>{if(e.isTrusted)m.clicks.push(e.timeStamp);},true);
-    m.id=requestAnimationFrame(frame);
-  });
+  await page.evaluate(beginFolio);
   const tab=name=>"#wind-nav [data-leaf="+name+"]";
   const path=[["book",tab("scrapbook")],["diary",tab("diary")],["archive",tab("archive")],
     ["book-again",tab("scrapbook")],["ask",".scrap-entry .scrap-ask:visible"],["fold","#fold-chat"],
@@ -53,13 +48,7 @@ try{
     await page.waitForTimeout(565);
     if(step==="ask")assert.equal(await page.evaluate(()=>document.activeElement.id),"words");
   }
-  const {ticks,clicks,draws,until}=await page.evaluate(()=>{
-    const {id,ticks,clicks}=window.folioMeter;
-    cancelAnimationFrame(id);
-    const {buffer:draws,hidden,lost,last}=window.g0Bench;
-    if(hidden||lost||!last.paused||document.querySelector("#player").dataset.page!=="observe")throw Error("Invalid run");
-    return {ticks,clicks,draws,until:performance.now()};
-  });
+  const {ticks,clicks,draws,until}=await page.evaluate(endFolio);
   assert.equal(clicks.length,path.length);assert.deepEqual(errors,[]);
   // Attribute a straddling interval to the click even when the previous
   // callback predates the input. A stall must not vanish at a step boundary.

@@ -1,6 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {runInNewContext} from "node:vm";
+import {beginFolio,endFolio} from "../verify/folio-meter.mjs";
 import {tap} from "../verify/game.mjs";
 import {frameMetrics} from "../verify/metrics.mjs";
 
@@ -20,7 +21,7 @@ function harness(){
     performance:{timeOrigin:1000,now:()=>now},requestAnimationFrame:cb=>callbacks.push(cb)
   });
   const state=window.g0Bench;
-  return {state,deleted,gl,
+  return {state,deleted,gl,window,
     submit(time){now=time;events["life-frame"]({target:canvas,detail:{time,triangles:100,drawCalls:2,paused:true}});},
     poll(time,next){now=time;status=next;callbacks.shift()();},
     mode(mode){
@@ -63,4 +64,23 @@ test("old observation windows and failed fences cannot inflate GPU completions",
   assert.equal(s.lost,true);
   assert.deepEqual(s.buffer,{submissions:[3],completions:[]});
   assert.equal(s.last.time,1);
+});
+
+test("folio records life-frame submission times, not GPU completions or UI ticks",()=>{
+  const h=harness();
+  const page={
+    window:h.window,document:{addEventListener(){},querySelector:()=>({dataset:{page:"observe"}})},
+    requestAnimationFrame:()=>1,cancelAnimationFrame(){},performance:{now:()=>100}
+  };
+  const evaluate=fn=>runInNewContext("("+fn.toString()+")()",page);
+  evaluate(beginFolio);
+  h.submit(10);h.poll(40,h.gl.CONDITION_SATISFIED);
+  h.submit(70);h.poll(80,h.gl.TIMEOUT_EXPIRED);
+  assert.deepEqual([...h.state.buffer.completions],[40]);
+  const {draws}=evaluate(endFolio);
+  assert.deepEqual([...draws],[10,70]);
+  assert.equal(h.state.buffer,null);
+  h.poll(110,h.gl.CONDITION_SATISFIED);
+  h.submit(120);
+  assert.deepEqual([...draws],[10,70]);
 });
