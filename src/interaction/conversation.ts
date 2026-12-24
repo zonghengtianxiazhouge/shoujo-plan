@@ -1,4 +1,5 @@
-import { identifier, json } from "../core/json.ts";
+import { identifier, json, sameJson } from "../core/json.ts";
+import { live } from "./mind/types.ts";
 import { nextVirtualMidnight } from "../core/clock.ts";
 import type { Json } from "../core/json.ts";
 import type { SimulationContext } from "../core/registry.ts";
@@ -49,12 +50,19 @@ export function playerChoice(life: LifeConfig, config: InteractionOptions, raw: 
   throw new Error("此处没有可执行的神权命令");
 }
 
+export function waitsForAttention(life: LifeConfig, config: InteractionOptions, ctx: Pick<SimulationContext,"getAttribute">, s: InteractionState, actor: string) {
+  return trustOf(s,ctx,actor)<config.trustThreshold &&
+    lifeActor(ctx,actor).active.some(r=>r.plan || life.actions[r.id]!.tags?.includes("sleep"));
+}
+
+export function matchesMessages(lines:Json,input:string):lines is string[]{
+  return Array.isArray(lines)&&lines.every(v=>shortText(v,480)===v)&&lines.join("\n")===input;
+}
+
 function defer(life: LifeConfig, config: InteractionOptions, ctx: SimulationContext, s: InteractionState, turn: Turn) {
   const job = s.jobs["u-" + turn.id]!;
   if (expire(job, ctx.nowMs)) return;
-  const p = lifeActor(ctx, turn.actor);
-  const busy = p.active.some(r => r.plan || (life.actions[r.id]!.tags ?? []).includes("sleep"));
-  job.status = trustOf(s, ctx, turn.actor) < config.trustThreshold && busy ? "waiting" : "ready";
+  job.status = waitsForAttention(life,config,ctx,s,turn.actor) ? "waiting" : "ready";
   if (job.status === "waiting") ctx.scheduleAt(Math.min(job.until!, ctx.nowMs + config.deferMin * MINUTE), WAKE, turn.id);
   else if (usesBoundedHearing(config,turn)) turn.hearing=bindHearingFrame(life,config,ctx,s,turn);
 }
@@ -63,7 +71,7 @@ export function wakeTurn(life: LifeConfig, config: InteractionOptions, ctx: Simu
   if (s.jobs["u-" + id]?.status === "waiting") defer(life, config, ctx, s, s.turns[id]!);
 }
 export function begin(life: LifeConfig, config: InteractionOptions, ctx: SimulationContext, s: InteractionState, raw: Json) {
-  const o = row(raw, "id actor input choice pointedAt", "玩家交流");
+  const o = row(raw, "id actor input choice pointedAt mindLines", "玩家交流");
   const actor = key(o.actor), id = key(o.id), input = shortText(o.input, 480);
   if (!s.timeline || !Object.hasOwn(life.actors, actor) || ["constructor","prototype"].includes(id) || id.startsWith("initiative-"))
     throw new Error("角色或交流编号无效");
@@ -73,7 +81,7 @@ export function begin(life: LifeConfig, config: InteractionOptions, ctx: Simulat
   const pointedAt=o.pointedAt===undefined?undefined:key(o.pointedAt);
   if (Object.hasOwn(s.turns, id)) {
     const old = s.turns[id]!;
-    if (old.actor !== actor || old.input !== input || old.pointedAt!==pointedAt || JSON.stringify(old.choice) !== JSON.stringify(selected))
+    if (old.actor !== actor || old.input !== input || old.pointedAt!==pointedAt || !sameJson(s.jobs["u-"+id]?.mindLines,o.mindLines) || JSON.stringify(old.choice) !== JSON.stringify(selected))
       throw new Error("同一交流编号的内容发生变化");
     return;
   }
@@ -91,6 +99,11 @@ export function begin(life: LifeConfig, config: InteractionOptions, ctx: Simulat
   const jobId = "u-" + id;
   s.jobs[jobId] = newJob(jobId, id, actor, "understand", ctx.nowMs,
     Math.min(nextVirtualMidnight(ctx.nowMs), ctx.nowMs + config.replyWindowMin * MINUTE));
+  if(o.mindLines!==undefined){
+    if(!config.schoolPair||actor!=="lead"||selected||!live(ctx)||!matchesMessages(o.mindLines,input))
+      throw Error("暂存的来话与玩家原话不一致");
+    s.jobs[jobId]!.mindLines=o.mindLines;
+  }
   defer(life, config, ctx, s, turn);
 }
 

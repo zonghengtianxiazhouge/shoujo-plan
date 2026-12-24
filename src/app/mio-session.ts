@@ -60,7 +60,7 @@ export function bindMioSession(engine: SimulationEngine, { config, options, brid
       return wishRedactor?.(value)??value;
     });
   }:undefined;
-  const mind=mindRunner(engine,config.life,canEnablePairs&&!trial,holdGeneration,trace);
+  const mind=mindRunner(engine,config.life,options,canEnablePairs&&!trial,holdGeneration,trace);
   let onlineStory = false;
   let deferredThrough = -1;
   const deferredAutonomy=new Set<string>();
@@ -76,7 +76,8 @@ export function bindMioSession(engine: SimulationEngine, { config, options, brid
         j.status!=="done"&&j.status!=="expired")deferredAutonomy.add(j.id);
   }
   const isDaily = (j: Job) => j.task === "story" || j.task === "daily";
-  const liveWork: WorkScope = {contact:true, accepts:j => !isDaily(j) || j.created > deferredThrough};
+  // Deferred mind turns must never be consumed by the legacy/mock worker on disconnect.
+  const liveWork: WorkScope = {contact:true, accepts:j => !j.mindLines&&(!isDaily(j) || j.created > deferredThrough)};
   function idle() { runner?.close(); runner = undefined; }
   function ordinary(port?: TaskPort, story = false, history?:HistoryRoute, redact?:TraceRedactor) {
     if (lifetime.signal.aborted) throw Error("这一局已关闭。");
@@ -259,8 +260,8 @@ export function bindMioSession(engine: SimulationEngine, { config, options, brid
       }
       const active = work({
         contact: !scope,
-        accepts: j => !scope || (scope.kind === "diary" ? isDaily(j) :
-          (j.task === "understand" || j.task === "express") && j.owner === scope.owner)
+        accepts: j => !j.mindLines&&(!scope || (scope.kind === "diary" ? isDaily(j) :
+          (j.task === "understand" || j.task === "express") && j.owner === scope.owner))
       });
       for (const job of Object.values(interactionView(engine).jobs)) if (job.status === "failed") active.retry(job.id);
       await active.run();

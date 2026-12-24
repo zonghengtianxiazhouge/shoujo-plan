@@ -40,8 +40,12 @@ const record=(ctx:SimulationContext,entry:Entry)=>ctx.note(NOTE,entry);
 // These two job records describe local hearing and delivery, not two API calls.
 function publish(ctx:SimulationContext,life:LifeConfig,options:InteractionOptions,own:string,t:TurnNote){
   const s=stateOf(ctx),at=ctx.nowMs,actor="lead",input=t.cue.incoming?.join("\n")??null;
-  const prior=t.cue.retry?s.turns[t.cue.retry]:undefined;
-  check(!s.turns[own]||prior&&prior.input===input&&s.jobs["u-"+own]?.status==="failed");
+  const prior=s.turns[own],job=s.jobs["u-"+own];
+  if(t.cue.queued||t.cue.retry){
+    check(prior&&prior.input===input&&prior.pointedAt===t.cue.pointedAt&&!prior.receipt&&job);
+    if(t.cue.queued)check(!t.cue.retry&&job.status==="running"&&sameJson(job.mindLines,t.cue.incoming));
+    else check(job.status==="failed");
+  }else check(!prior);
   const turn:Turn=prior??{actor,id:own,at,input,topic:input? "":shareTopic,choice:null,rolls:[],receipt:null,reply:null,frame:null};
   if(t.cue.pointedAt){
     check(input&&options.scenes?.canPoint(ctx.getAttribute,actor,t.cue.pointedAt,turn.at));
@@ -49,8 +53,9 @@ function publish(ctx:SimulationContext,life:LifeConfig,options:InteractionOption
   }
   s.turns[own]=turn;
   if(input){
-    const j=s.jobs["u-"+own]??newJob("u-"+own,own,actor,"understand",at,at+options.replyWindowMin*MINUTE);
-    j.attempt++;j.status=t.result?"done":"failed";j.error=t.result?null:t.error==="invalid"?"invalid":"unavailable";
+    const j=job??newJob("u-"+own,own,actor,"understand",at,at+options.replyWindowMin*MINUTE);
+    if(!t.cue.queued)j.attempt++; // A queued message was already claimed by the scheduler.
+    j.status=t.result?"done":"failed";j.error=t.result?null:t.error==="invalid"?"invalid":"unavailable";
     s.jobs[j.id]=j;
   }
   if(t.result){
@@ -111,7 +116,7 @@ function commit(ctx:SimulationContext,life:LifeConfig,options:InteractionOptions
       if(result.mood?.delta)storyLifeEffects(life,ctx,actor,id,{mood:{ease:result.mood.delta*({light:2,medium:4,high:8}[result.mood.intensity])}});
     }
     if(cue.scene==="voice"||cue.scene==="solo"&&actor==="lead"&&result?.say){
-      t.owner=cue.retry??(cue.scene==="voice"?"talk-":"initiative-mind-")+cursor;
+      t.owner=cue.queued??cue.retry??(cue.scene==="voice"?"talk-":"initiative-mind-")+cursor;
       publish(ctx,life,options,t.owner,t);
     }
     record(ctx,{...base,...t});
@@ -235,6 +240,8 @@ export function verifyMind(snapshot:EngineSnapshot,life:LifeConfig){
         if(e.owner){
           const turn=s.turns[e.owner];
           check(turn&&turn.actor===e.actor&&turn.input===(e.cue.incoming?.join("\n")??null));
+          if(e.cue.queued)check(e.cue.queued===e.owner&&!e.cue.retry&&turn.pointedAt===e.cue.pointedAt&&
+            sameJson(s.jobs["u-"+e.owner]?.mindLines,e.cue.incoming));
           if(e.result)check((turn.reply?.text??"")===e.result.say&&(turn.reply?.at??turn.silence?.at)===e.at);
         }
       }else if(e.kind==="heard"){

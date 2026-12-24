@@ -20,7 +20,7 @@ import type { StoryState } from "../story/types.ts";
 import { row } from "../story/schema.ts";
 import { BEGIN, CALENDAR, PREPARE, STATE, WAKE, WORK } from "./state.ts";
 import { prepareTarget } from "./semantic-recall.ts";
-import { playerChoice } from "./conversation.ts";
+import { matchesMessages, playerChoice } from "./conversation.ts";
 import type { Frame, InteractionState, InteractionOptions, Job } from "./types.ts";
 import { allowedRefs, readPage } from "./work.ts";
 import { encounter, encounterNote, parseReaction, voiceTopic, voiceView } from "./voice-book.ts";
@@ -88,7 +88,7 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
   const encounters = new Map<string,{at:number;setting:Json;activityCount:number}>();
   const throws = new Map<string,{at:number;hand:Json}>();
   for (const h of snapshot.journal) if (h.kind === "behavior" && h.id === BEGIN) {
-    const payload = row(h.payload,"id actor input choice pointedAt","交流原话");
+    const payload = row(h.payload,"id actor input choice pointedAt mindLines","交流原话");
     const id = identifier(payload.id);
     if (!inputs.has(id)) inputs.set(id,{at:h.atMs,payload});
   }
@@ -96,7 +96,7 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
     if(h.id===mindNote&&config.schoolPair){
       const e=h.payload as MindEntry;
       if(e.kind==="turn"&&e.owner){
-        if(e.cue.scene==="voice"&&!e.cue.retry)inputs.set(e.owner,{at:h.atMs,payload:{
+        if(e.cue.scene==="voice"&&!e.cue.retry&&!e.cue.queued)inputs.set(e.owner,{at:h.atMs,payload:{
           actor:e.actor,input:e.cue.incoming!.join("\n"),choice:null,...e.cue.pointedAt?{pointedAt:e.cue.pointedAt}:{}
         }});
         if(e.result&&!e.result.say)mindSilence.add(e.owner);
@@ -334,6 +334,8 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
         JSON.stringify(playerChoice(life,config,original.payload.choice,t.actor)) === JSON.stringify(t.choice), "交流输入或玩家授权与原记录不符");
       const j = s.jobs["u-" + id]; required.add("u-" + id);
       check(j?.owner === id && j?.actor === t.actor && j?.task === "understand" && (j.status === "done") === Boolean(t.receipt), "理解阶段损坏");
+      check(sameJson(j?.mindLines,original!.payload.mindLines)&&(j?.mindLines===undefined||
+        config.schoolPair&&t.actor==="lead"&&!t.choice&&matchesMessages(j.mindLines,t.input)),"暂存来话与输入不符");
       const binding=hearingBindings.get(id);
       if (t.hearing) {
         check(usesBoundedHearing(config,t) && t.hearing.actor===t.actor && t.hearing.author===config.personaDossiers?.[t.actor]?.version &&
@@ -571,6 +573,7 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
   check(Object.keys(s.jobs).length === required.size, "任务清单不完整");
   for (const [id,j] of Object.entries(s.jobs)) {
     check(id === j.id && required.has(id), "任务无来源");
+    check(j.mindLines===undefined||j.task==="understand","只有玩家来话能暂存分句");
     integer(j.attempt,"代次"); time(j.created);
     const refs=allowedRefs(s,j,config.schoolPair&&j.task==="daily"&&j.refs.some(ref=>!ref.startsWith("m-"))?{
       story,life,reader:schoolHistory

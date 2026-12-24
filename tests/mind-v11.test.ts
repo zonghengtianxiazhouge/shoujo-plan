@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { at,town,latestTurn } from "./fixtures/lived-stories.ts";
 import { view,characterFrame } from "../src/adapters/mind-runner.ts";
 import { bindMioSession } from "../src/app/mio-session.ts";
+import { interactionView } from "../src/interaction/state.ts";
 import { storyView } from "../src/story/runtime.ts";
 import { DAY_MS } from "../src/core/clock.ts";
 import { sendLifeInput } from "../src/life/runtime.ts";
@@ -77,6 +78,63 @@ test("日结和周审只给可读时间、有效事件、单份人格和独立�
   assert.deepEqual(weekly.counter_examples.map(x=>x.id),["diary"]);
   assert.deepEqual(weekly.other_context.map(x=>x.id),["diary2"]);
   noEpoch(judgment([],list,true)!.data);
+});
+
+test("澪在忙时只排队：没听见不计调用，读档离线不代答，空闲后按原来的分句送达一次",async()=>{
+  const e=town.start(undefined,"aoniwa"),s=bindMioSession(e,town);
+  const calls:unknown[]=[],start=e.nowMs;
+  const lines=["澪","我有件事想跟你说。"];
+  try{
+    s.ordinary({async respond(){calls.push("提前请求");return reply("");}});
+    await Promise.all(lines.map(line=>s.say(line)));
+    const turn=latestTurn(e);
+    assert.equal(interactionView(e).jobs["u-"+turn.id]?.status,"waiting");
+    assert.equal(turn.input,lines.join("\n"));
+    assert.equal(turn.receipt,null);
+    assert.equal(stage(log(e))[0]?.from,"unaware");
+    const forged=saved(e);
+    const state=forged.world.attributes["interaction.world"] as unknown as ReturnType<typeof interactionView>;
+    state.jobs["u-"+turn.id]!.mindLines=["换过的原话"];
+    assert.throws(()=>town.restore(forged));
+    const restore=town.restore(saved(e)),read=bindMioSession(restore,town);
+    try{
+      await read.advance(55*60000);
+      assert.equal(latestTurn(restore).receipt,null);
+      assert.equal(calls.length,0);
+      const ready=saved(restore);
+      read.ordinary({async respond(r){calls.push(JSON.parse(r.prompt).incoming_messages);return reply("什么事？");}});
+      await read.drain();await read.drain();
+      assert.deepEqual(calls,[lines]);
+      const after=town.restore(saved(restore)),heard=latestTurn(after);
+      assert.equal(heard.id,turn.id);assert.equal(heard.at,start);
+      assert.equal(heard.receipt?.at,restore.nowMs);
+      assert.equal(heard.reply?.text,"什么事？");
+      assert.equal(interactionView(after).jobs["u-"+turn.id]?.attempt,1);
+      assert.equal(stage(log(after))[0]?.from,"first_heard");
+
+      const retry=town.restore(ready),other=bindMioSession(retry,town);
+      try{
+        let started!:()=>void,late!:(value:ReturnType<typeof reply>)=>void;
+        const flight=new Promise<void>(resolve=>{started=resolve;});
+        other.ordinary({async respond(){started();return new Promise(resolve=>{late=resolve;});}});
+        const waiting=other.drain();
+        await flight;
+        other.cancelGeneration();await waiting;late(reply("迟到的回答"));
+        assert.equal(latestTurn(retry).receipt,null);
+        assert.equal(interactionView(retry).jobs["u-"+turn.id]?.error,"interrupted");
+        other.ordinary({async respond(r){calls.push(JSON.parse(r.prompt).incoming_messages);return reply("在。");}});
+        await other.retry({kind:"conversation",owner:turn.id});
+        assert.deepEqual(calls,[lines,lines]);
+        assert.equal(latestTurn(town.restore(saved(retry))).reply?.text,"在。");
+      }finally{other.close();}
+    }finally{read.close();}
+    let delivered=0;
+    s.ordinary({async respond(){delivered++;return reply("");}});
+    await s.advance(55*60000);
+    assert.equal(delivered,1);
+    assert.equal(latestTurn(e).receipt?.at,start+50*60000);
+    assert.equal(latestTurn(town.restore(saved(e))).silence?.at,start+50*60000);
+  }finally{s.close();}
 });
 
 test("有效沉默立刻离开 unaware，动作独立于私心；33–80 字的低声回复可存读",async()=>{

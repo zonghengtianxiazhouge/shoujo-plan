@@ -11,7 +11,11 @@ import type { BeginModelTrace } from "../model/diagnostics.ts";
 import { modelJson } from "../model/language.ts";
 import { flashSettings,type TaskPort,type TaskRequest } from "../model/tasks.ts";
 import { command } from "../interaction/runtime.ts";
-import { stateOf } from "../interaction/state.ts";
+import { BEGIN,stateOf,WORK } from "../interaction/state.ts";
+import { waitsForAttention } from "../interaction/conversation.ts";
+import { heardDialogue } from "../interaction/recent-dialogue.ts";
+import { eligible } from "../interaction/work.ts";
+import type { InteractionOptions,Job } from "../interaction/types.ts";
 import { START,edition,enrolled } from "../interaction/school-days.ts";
 import { COMMIT,MODE,log,live,stamp,type Cue,type View,type Source } from "../interaction/mind/types.ts";
 import { asleep,candidates,occasion } from "../interaction/mind/opportunities.ts";
@@ -66,7 +70,7 @@ function raceAbort<T>(promise:Promise<T>,signal:AbortSignal):Promise<T>{
   });
 }
 
-export function mindRunner(engine:SimulationEngine,life:LifeConfig,supported:boolean,hold?:()=>()=>void,trace?:BeginModelTrace){
+export function mindRunner(engine:SimulationEngine,life:LifeConfig,options:InteractionOptions,supported:boolean,hold?:()=>()=>void,trace?:BeginModelTrace){
   const aoniwa=supported&&lifeEnvironment(view(engine)).circulation===circulation;
   let port:TaskPort|undefined,school=false,problem="";
   let lifetime=new AbortController();
@@ -89,7 +93,7 @@ export function mindRunner(engine:SimulationEngine,life:LifeConfig,supported:boo
   }
   const valid=(t:Ticket,signal:AbortSignal)=>!!port&&!signal.aborted&&!engine.ended&&
     engine.historySize===t.cursor&&engine.nowMs===t.at&&sameJson(json(t),json(ticket(view(engine),t.actor)));
-  async function request(t:Ticket,kind:string,system:string,data:unknown,signal:AbortSignal,sources?:Source[]){
+  async function request(t:Ticket,kind:string,system:string,data:unknown,signal:AbortSignal,sources?:Source[],owner?:string){
     const reads:unknown[]=[];
     const task=kind==="judge"?"understand":kind==="review"?"daily":"express";
     for(let n=0;n<3;n++){
@@ -99,7 +103,7 @@ export function mindRunner(engine:SimulationEngine,life:LifeConfig,supported:boo
       const r:TaskRequest={task,actor:t.actor,at:t.at,system,prompt,data:{mind:kind},signal:abort,
         settings:{...flashSettings,timeoutMs:60000,maxOutput:kind==="review"?4096:2048,inputBudget:64000}};
       if(port!.local?.(r))return;
-      const turn="talk-"+t.cursor;
+      const turn=owner??"talk-"+t.cursor;
       const diagnostic=kind==="voice"?trace?.({turn,job:"mind-"+turn,actor:t.actor,task:"express",attempt:n+1,
         input:(data as {incoming_messages:string[]}).incoming_messages.join("\n"),at:t.at}):undefined;
       const result=await raceAbort(port!.respond({...r,...diagnostic?{diagnostic:diagnostic.wire}:{}}),abort);
@@ -120,7 +124,7 @@ export function mindRunner(engine:SimulationEngine,life:LifeConfig,supported:boo
     const frame=characterFrame(r,life,cue);
     let value:Json=null,error="unavailable";
     try{
-      const raw=await request(t,cue.notice?"notice":cue.scene,frame.system,frame.data,signal,cue.fast?undefined:frame.sources);
+      const raw=await request(t,cue.notice?"notice":cue.scene,frame.system,frame.data,signal,cue.fast?undefined:frame.sources,cue.queued??cue.retry);
       if(!valid(t,signal))return;
       if(raw!==undefined){
         error="invalid";
@@ -186,6 +190,27 @@ export function mindRunner(engine:SimulationEngine,life:LifeConfig,supported:boo
       !!judgment(entries,ledger(view(engine),life,"lead",entries));
   }
   const next=(fast:boolean)=>port&&occasion(view(engine),life,log(engine),school,fast);
+  // BEGIN/WAKE own the waiting window, including across saves. Only a real
+  // dispatch claims the job. The ordinary worker cannot answer it in parallel.
+  function queued(){
+    const r=view(engine),s=stateOf(r);
+    const j=Object.values(s.jobs).find(j=>j.mindLines&&eligible(s,j,r.nowMs));
+    if(!j||asleep(r,life,"lead")||waitsForAttention(life,options,r,s,"lead"))return;
+    return j;
+  }
+  async function deliver(j:Job,signal:AbortSignal){
+    const s=stateOf(view(engine)),stamp={id:j.id,task:j.task,timeline:s.timeline,attempt:j.attempt};
+    const {pointedAt}=s.turns[j.owner]!;
+    command(engine,WORK,{op:"claim",...stamp,refs:[]});
+    if(stateOf(view(engine)).jobs[j.id]?.status!=="running")return; // expired or superseded
+    try{
+      await step({actor:"lead",scene:"voice",key:"voice-"+engine.historySize,reason:"忙完后听到来话",
+        incoming:j.mindLines!,queued:j.owner,...pointedAt?{pointedAt}:{}},signal);
+    }finally{
+      if(!engine.ended&&stateOf(view(engine)).jobs[j.id]?.status==="running")
+        command(engine,WORK,{op:"fail",...stamp,attempt:j.attempt+1,error:"interrupted"});
+    }
+  }
   function append(line:string){
     if(!pending?.merge||!line.trim()||[...pending.lines,line.trim()].join("\n").length>480)return false;
     pending.lines.push(line.trim());pending.abort.abort();return true;
@@ -197,7 +222,8 @@ export function mindRunner(engine:SimulationEngine,life:LifeConfig,supported:boo
       throw Error("上一段话还没说完。");
     }
     if(asleep(view(engine),life,"lead"))throw Error("澪睡着了。");
-    const b:Buffer={lines:[line],abort:new AbortController(),task:Promise.resolve(),release:hold?.()??(()=>{}),merge:!pointedAt&&!retry};
+    const lines=retry?stateOf(view(engine)).jobs["u-"+retry]?.mindLines:undefined;
+    const b:Buffer={lines:lines??[line],abort:new AbortController(),task:Promise.resolve(),release:hold?.()??(()=>{}),merge:!pointedAt&&!retry};
     pending=b;
     b.task=(async()=>{
       try{
@@ -210,6 +236,18 @@ export function mindRunner(engine:SimulationEngine,life:LifeConfig,supported:boo
               signal.addEventListener("abort",()=>{clearTimeout(timer);resolve();},{once:true});
             });
             if(signal.aborted)continue;
+          }
+          const r=view(engine),s=stateOf(r);
+          // Before first contact respect the existing busy gate. Once heard,
+          // her voice stage and the current scene guide a whisper or silence;
+          // the old trust score does not track this relationship.
+          const firstBusy=waitsForAttention(life,options,r,s,"lead")&&
+            !Object.values(s.turns).some(t=>t.actor==="lead"&&heardDialogue(t,r.nowMs));
+          if(!retry&&(firstBusy||
+            Object.values(s.jobs).some(j=>j.mindLines&&(j.status==="waiting"||j.status==="ready")))){
+            command(engine,BEGIN,{actor:"lead",id:"talk-"+engine.historySize,input:words(b.lines.join("\n"),480),
+              choice:null,mindLines:b.lines,...pointedAt?{pointedAt}:{}});
+            break;
           }
           const ok=await step({actor:"lead",scene:"voice",key:"voice-"+engine.historySize,
             reason:"听到来话",incoming:[...b.lines],...pointedAt?{pointedAt}:{},...retry?{retry}:{}},signal);
@@ -231,12 +269,16 @@ export function mindRunner(engine:SimulationEngine,life:LifeConfig,supported:boo
   async function drain(fast=false){
     const signal=lifetime.signal,release=hold?.();
     try{
-      const cue=next(fast);
-      if(cue)await step(cue,signal);
+      const message=queued();
+      if(message)await deliver(message,signal);
+      else{
+        const cue=next(fast);
+        if(cue)await step(cue,signal);
+      }
       if(!signal.aborted)await judgeNow(false,signal);
     }finally{release?.();}
   }
-  return {aoniwa,connect,enable,say,append,cancel,bedtime,drain,ready:()=>!!next(engine.rate("online")>=10)||pendingPower(),
+  return {aoniwa,connect,enable,say,append,cancel,bedtime,drain,ready:()=>!!queued()||!!next(engine.rate("online")>=10)||pendingPower(),
     get background(){return port&&school?backgroundStep:undefined;},
     get active(){return !!port;},get merging(){return !!pending?.merge;},get problem(){return problem;}};
 }
