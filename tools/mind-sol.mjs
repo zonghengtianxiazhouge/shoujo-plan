@@ -31,7 +31,9 @@ export async function send(name,request){
   try{
     const reply=await providerCompletion(config,model,process.env.OPENAI_API_KEY,system,prompt,settings.maxOutput,signal,transport,[],undefined,true);
     audit.raw=reply.text;
-    if(process.argv[3]==="v21-chat"){
+    if(process.argv[3]==="v22"){
+      console.log(index,name);
+    }else if(process.argv[3]==="v21-chat"){
       let line;
       if(request.data.mind==="voice"){
         try{line=JSON.parse(reply.text).say;}catch{}
@@ -51,7 +53,10 @@ const cases=[
   ["熟人吐槽","公寓，独自收拾书桌。平时已经能跟这道声音互怼。",["你猜怎么着，我今天又被叫去给他修打印机了","电源都没插，我还蹲那儿研究了半天。"]],
   ["教室耳语","高二教室，千夏就在身边，周围都是同学。已经认得这道声音。",["澪，你听我说","你现在跟千夏说，你旁边有个神仙，快。"]],
 ];
-if(["v21","v21-chat","v21-opening"].includes(process.argv[3])){
+if(process.argv[3]==="v22"){
+  const {trial22}=await import("./mind-v22.mjs");
+  await trial22(out,send,Number(process.argv[4]),process.argv[5]);
+}else if(["v21","v21-chat","v21-opening"].includes(process.argv[3])){
   const {trial}=await import("./mind-v21.mjs");
   await trial(out,send,Number(process.argv[4]),process.argv[3]);
 }else if(process.argv[3]==="nodes"){
