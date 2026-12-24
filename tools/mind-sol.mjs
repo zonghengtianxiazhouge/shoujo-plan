@@ -88,7 +88,7 @@ if(process.argv[3]==="nodes"){
   const {view}=await import("../src/adapters/mind-runner.ts");
   const config=officialTown(),at=(d,h,m=0)=>Date.UTC(2026,11,d,h,m);
   let failure=false,replayed=0;
-  // A follow-up can reuse this exact fictional run up to the classroom question.
+  // Optional previous run: replay only through day 8. Day 9 uses fresh calls.
   const archive=process.argv[4];
   if(archive&&process.argv[3]!=="consider")throw Error("回放仅用于受控挂念分支");
   const open=(e,label)=>{
@@ -102,8 +102,11 @@ if(process.argv[3]==="nodes"){
       if(failure)throw Error("服务不可用");
       try{
         const name=label+"-"+r.actor+"-"+r.data.mind;
-        if(archive&&!label.startsWith("独处")){
-          const prior=JSON.parse(await readFile(join(archive,String(++replayed).padStart(3,"0")+".json"),"utf8"));
+        if(archive&&!label.startsWith("独处")&&r.at<=at(9,0)){
+          let prior;
+          do{
+            prior=JSON.parse(await readFile(join(archive,String(++replayed).padStart(3,"0")+".json"),"utf8"));
+          }while(label==="关门"&&prior.name.startsWith("正常-"));
           if(prior.name!==name||prior.status!=="completed"||prior.effort!=="medium"||prior.model!==model)throw Error("旧回执与场合不符");
           console.log("回放",replayed,name);
           return {text:prior.raw};
@@ -116,10 +119,13 @@ if(process.argv[3]==="nodes"){
   };
   function report(e,label){
     const facts=storyView(e).facts.filter(f=>f.tag.startsWith("lunch-")).map(f=>f.tag);
+    const plans=Object.values(storyView(e).active).filter(c=>c.slot?.actors.length>1)
+      .map(c=>({id:c.id,start:new Date(c.slot.start).toISOString(),actors:c.slot.actors,action:c.slot.action,place:c.slot.place}));
     const entries=log(e).map(x=>({at:new Date(x.at).toISOString(),actor:x.actor,kind:x.kind,
-      ...x.kind==="turn"?{scene:x.cue.scene,say:x.result?.say,action:x.result?.do.action,error:x.error,ignored:x.ignored}:{}}));
-    console.log(label,facts);
-    return writeFile(join(out,label+".json"),JSON.stringify({facts,entries},null,2),{flag:"wx"});
+      ...x.kind==="turn"?{scene:x.cue.scene,say:x.result?.say,action:x.result?.do.action,error:x.error,ignored:x.ignored}:
+        x.kind==="heard"?{action:x.action,booking:x.booking,blocked:x.blocked}:{} }));
+    console.log(label,facts,plans);
+    return writeFile(join(out,label+".json"),JSON.stringify({facts,plans,entries},null,2),{flag:"wx"});
   }
   const e=config.start(undefined,"aoniwa");
   const talk=process.argv[3]==="talk";
@@ -146,10 +152,10 @@ if(process.argv[3]==="nodes"){
       if(label==="关门")sendLifeInput(f,{type:"environment",place:"canteen",closed:true});
       await session.advance(at(8,12,49)-f.nowMs);
       await session.advance(at(8,13,10)-f.nowMs);
+      if(label==="关门")sendLifeInput(f,{type:"environment",place:"canteen",closed:false});
       await session.advance(at(9,8)-f.nowMs);
       const restored=config.restore(readManualSave(writeManualSave(f.snapshot()))),read=open(restored,label);
       try{
-        await read.say("昨天中午你跟千夏吃上饭了吗？我忘了，你翻翻昨天午休的记录？");
         await report(restored,label);
       }finally{read.close();}
       if(!failure){
@@ -159,7 +165,7 @@ if(process.argv[3]==="nodes"){
         if(here.site!=="room"||here.public)throw Error("不在公寓独处");
         const alone=open(restored,"独处"+label);
         try{
-          await alone.say("前天我提了一嘴让你约千夏吃饭，后来她当时原话怎么回的来着？你翻翻那天的记录。昨天到底坐到一起没有？");
+          await alone.say("前天千夏到底怎么回你的来着？");
           await report(restored,"独处"+label);
         }finally{alone.close();}
       }
@@ -167,8 +173,13 @@ if(process.argv[3]==="nodes"){
     if(failure)break;
   }
   if(failure)throw Error("请求未完整完成");
-}else if(!process.argv[3]){
-  for(const [name,现场,lines] of cases){
+}else if(!process.argv[3]||process.argv[3]==="extra"){
+  // The v1.1 reference now includes a printer. Keep two off-example scenes separate.
+  const extra=[
+    ["熟人临时帮忙","公寓，独自收拾书桌。平时已经能跟这道声音互怼。",["同事今天又拜托我去帮他拿快递。","我在那儿找了十分钟，他才发现发给我的是他工号。"]],
+    ["旧书","公寓，独自在桌前整理从书店买回来的小说。已经认得这道声音。",["我刚才在旧书里翻出来一张电影票。","日期正好是十年前的今天。"]]
+  ];
+  for(const [name,现场,lines] of process.argv[3]==="extra"?extra:cases){
     const recent=[];
     for(const line of lines){
       const data={现场,recent,incoming_messages:[line],candidates:[],提醒键:["chinatsu","rina","shiori"]};

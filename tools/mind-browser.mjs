@@ -19,7 +19,7 @@ const server=createServer(async(req,res)=>{
   const body=JSON.parse(raw),prompt=body.messages.at(-1).content;
   const probe=prompt.startsWith("返回 {");
   if(!probe)calls.push(JSON.parse(prompt));
-  const data=probe?{ok:true}:{mind:"私人念头样本",say:"听到了。",mood:{feeling:"私密情绪",about:"私密事由",intensity:"light",delta:0},do:null};
+  const data=probe?{ok:true}:{mind:"私人念头样本",say:"",mood:{feeling:"私密情绪",about:"私密事由",intensity:"light",delta:0},do:null};
   res.setHeader("Content-Type","application/json");
   res.end(JSON.stringify({choices:[{finish_reason:"stop",message:{content:JSON.stringify(data)}}]}));
 });
@@ -49,9 +49,12 @@ try{
     await id("words").fill(text);
     await id("words").press("Enter");
   }
-  await page.getByText("听到了。",{exact:true}).first().waitFor();
+  await page.getByText("她瞥了眼四周，没有出声。",{exact:true}).first().waitFor();
+  assert.equal(await page.locator('[data-silent][aria-label="澪的动作"]').count(),1);
+  await page.screenshot({path:"dist/mind-silence.png"});
   await history(page);
   assert.equal(calls.length,1);
+  await page.locator(".message-delivery").filter({hasText:"她瞥了眼四周，没有出声。"}).first().waitFor();
   assert.deepEqual(calls[0].incoming_messages,["澪","你在看书吗","我有个事想问你"]);
   assert.doesNotMatch(await page.locator("body").innerText(),/私人念头样本|私密情绪|私密事由/);
   console.log("青庭正式页：三条来话、一次请求，交流记录未泄漏私人字段。");
