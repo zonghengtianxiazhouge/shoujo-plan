@@ -5,17 +5,14 @@
  --start-gold:#ffdfa9;
 }
 #player.town-opening .town-opening-card p{font-family:var(--sans);font-weight:450}
-#player.town-opening :is(#town-start,.town-walk-link){
- position:relative;display:flex;align-items:center;justify-content:center;
- box-shadow:none;clip-path:none;min-height:46px;min-width:0;padding:0 0 0 .25em;
- color:#fffaf1;letter-spacing:.25em;font:450 clamp(17px,1.24vw,25px) var(--sans);
- width:clamp(208px,17vw,360px);margin:0;border:0;border-radius:0;
- background:none;text-shadow:0 1px 5px #231928,0 1px 14px #241b2ccd;
- transition:color .18s,letter-spacing .25s
-}
 #player.town-opening #town-start{
- height:clamp(50px,7.5svh,76px);color:var(--start-gold);padding-left:.45em;letter-spacing:.45em;
- font-size:clamp(23px,1.93vw,36px);font-weight:520;gap:0;
+ position:relative;display:flex;align-items:center;justify-content:center;
+ box-shadow:none;clip-path:none;min-height:46px;min-width:0;padding:0 0 0 .45em;
+ color:var(--start-gold);letter-spacing:.45em;font:520 clamp(23px,1.93vw,36px) var(--sans);
+ width:clamp(208px,17vw,360px);margin:0;border:0;border-radius:0;
+ text-shadow:0 1px 5px #231928,0 1px 14px #241b2ccd;
+ transition:color .18s,letter-spacing .25s;
+ height:clamp(50px,7.5svh,76px);gap:0;
  background:linear-gradient(90deg,transparent,#382e4299 36% 64%,transparent);
  border-block:1px solid;border-image:linear-gradient(90deg,transparent,#ffe3afcf,transparent) 1
 }
@@ -25,17 +22,46 @@
 }
 #player.town-opening #town-start::before{left:12%}
 #player.town-opening #town-start::after{right:12%}
-#player.town-opening .town-walk-link{margin-top:clamp(3px,1vh,16px);backdrop-filter:none}
-#player.town-opening :is(#town-start,.town-walk-link):is(:hover,:focus-visible){color:#ffe8be;letter-spacing:.35em}
 #player.town-opening #town-start:is(:hover,:focus-visible){color:#fff9ee;letter-spacing:.52em}
 #player.town-opening button:focus-visible{outline:1px solid var(--start-gold);outline-offset:3px}
+
+.town-opening-links {display:flex;align-items:center;justify-content:center;margin-top:clamp(3px,1vh,16px)}
+#player.town-opening .town-opening-links button {
+  display:flex;position:relative;align-items:center;justify-content:center;backdrop-filter:none;box-shadow:none;
+  background:none;min-width:0;width:7em;min-height:44px;border:none;margin:0;padding:0 0 0 .16em;
+  color:#fffaf1;font:450 clamp(15px,1.2vw,22px) var(--sans,sans-serif);letter-spacing:.16em;cursor:pointer;
+  text-shadow:0 1px 5px #231928,0 1px 12px #241b2c;
+}
+.town-opening-links button+button::before {
+  position:absolute;left:0;content:"";height:1em;border-left:1px solid #ffdfa999;
+}
+#player.town-opening .town-opening-links button:is(:hover,:focus-visible){color:#ffe1ad}
+.town-prologue::backdrop {background:#22162791;backdrop-filter:blur(5px)}
+#player .town-prologue {
+  width:min(42rem,92vw);max-height:88svh;padding:0;border:0;border-radius:5px;overflow:hidden;
+  color:#402d36;background:#fff8ed;box-shadow:0 16px 64px #20122570;
+}
+#player .town-prologue[open] {display:flex;flex-direction:column}
+.town-prologue header {
+  display:flex;align-items:center;justify-content:space-between;margin:0 clamp(20px,4vw,48px);
+  min-height:64px;border-bottom:1px solid #ab795852;
+}
+.town-prologue h2 {margin:0;font:600 21px var(--serif);letter-spacing:.3em}
+#player .town-prologue button {
+  font:500 16px var(--sans,sans-serif);padding:10px 0 10px 20px;cursor:pointer;
+  color:#8c4647;border:none;background:none;
+}
+.town-prologue>div {overflow:auto;overscroll-behavior:contain;padding:20px clamp(20px,4vw,48px) 32px}
+.town-prologue p {font:500 clamp(16px,1.35vw,18px)/1.95 var(--serif);margin:0;line-break:strict}
+.town-prologue p+p {margin-top:.85em}
+
 @media(max-aspect-ratio:1/1){
  #player.town-opening{background-position:81% 0}
 }
 @media(max-height:470px) and (orientation:landscape){
  #player.town-opening{padding-block:7px}
  .town-opening-card{padding-bottom:0;width:min(45vw,77svh)}
- #player.town-opening :is(#town-start,.town-walk-link){min-height:42px;height:42px}
+ #player.town-opening #town-start{min-height:42px;height:42px}
 }
 @media(forced-colors:active){#player.town-opening button{border:1px solid ButtonText}}
 

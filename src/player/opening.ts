@@ -8,7 +8,25 @@ export function isFirstTownVisit(...stores: (CacheReader | undefined)[]) {
   catch { return false; }
 }
 
-export function showTownOpening(root: HTMLElement, visit?:()=>Promise<void>): Promise<void> {
+function storyBook(prologue:readonly string[]){
+  const story=element("button","town-story-link","故事序章");
+  story.type="button";
+  story.setAttribute("aria-haspopup","dialog");
+  const book=element("dialog","town-prologue");
+  const header=element("header"), heading=element("h2","","序章"), back=element("button","","返回");
+  heading.id="town-prologue-title";
+  book.setAttribute("aria-labelledby",heading.id);
+  back.type="button";
+  back.onclick=()=>book.close();
+  header.append(heading,back);
+  const body=element("div");
+  body.append(...prologue.map(text=>element("p","",text)));
+  book.append(header,body);
+  story.onclick=()=>{book.showModal();body.scrollTop=0;};
+  return {book,story};
+}
+
+export function showTownOpening(root: HTMLElement, visit?:()=>Promise<void>, prologue?:readonly string[]): Promise<void> {
   const title = element("h1", "", "少女计划");
   const intro = element("p", "", "在一座平凡的小镇里，");
   intro.append(element("span", "", "生活着一名叫作朝仓澪的少女。"));
@@ -19,14 +37,20 @@ export function showTownOpening(root: HTMLElement, visit?:()=>Promise<void>): Pr
   const card = element("section", "town-opening-card");
   card.setAttribute("aria-labelledby", title.id);
   card.append(title, intro, start);
+  root.replaceChildren(card);
   if(visit){
     const walk=element("button","town-walk-link","自由探索");
     walk.type="button";walk.title="扮演澪，自由探索青庭町";
     walk.onclick=()=>void visit();
-    card.append(walk);
+    if(prologue){
+      const {book,story}=storyBook(prologue);
+      const links=element("div","town-opening-links");
+      links.append(story,walk);
+      card.append(links);
+      root.append(book);
+    }else card.append(walk);
   }
   root.classList.add("town-opening");
-  root.replaceChildren(card);
   root.hidden = false;
   document.title = title.textContent!;
   // Let keyboard and assistive technology start from the title, not silently skip the story.
