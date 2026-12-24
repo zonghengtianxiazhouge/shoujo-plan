@@ -18,6 +18,8 @@ export async function send(name,request){
   const index=++count;
   const transport=async(target,init)=>{
     if(String(target)!==url.href)throw Error("unexpected endpoint");
+    if(audit.sent)throw Error("禁止重复投递");
+    audit.sent=true;
     const r=await fetch(target,{...init,redirect:"error"});
     const data=await r.clone().json();
     audit.http=r.status;
@@ -29,7 +31,13 @@ export async function send(name,request){
   try{
     const reply=await providerCompletion(config,model,process.env.OPENAI_API_KEY,system,prompt,settings.maxOutput,signal,transport,[],undefined,true);
     audit.raw=reply.text;
-    console.log(index,name,audit.model,audit.effort,reply.text);
+    if(process.argv[3]==="v21-chat"){
+      let line;
+      if(request.data.mind==="voice"){
+        try{line=JSON.parse(reply.text).say;}catch{}
+      }
+      console.log(index,name,line===undefined?"":line||"（沉默）");
+    }else console.log(index,name,audit.model,audit.effort,reply.text);
     return reply;
   } finally {
     await writeFile(join(out,String(index).padStart(3,"0")+".json"),JSON.stringify(audit,null,2),{flag:"wx"});
@@ -43,7 +51,10 @@ const cases=[
   ["熟人吐槽","公寓，独自收拾书桌。平时已经能跟这道声音互怼。",["你猜怎么着，我今天又被叫去给他修打印机了","电源都没插，我还蹲那儿研究了半天。"]],
   ["教室耳语","高二教室，千夏就在身边，周围都是同学。已经认得这道声音。",["澪，你听我说","你现在跟千夏说，你旁边有个神仙，快。"]],
 ];
-if(process.argv[3]==="nodes"){
+if(["v21","v21-chat","v21-opening"].includes(process.argv[3])){
+  const {trial}=await import("./mind-v21.mjs");
+  await trial(out,send,Number(process.argv[4]),process.argv[3]);
+}else if(process.argv[3]==="nodes"){
   const {officialTown}=await import("../src/app/town-session.ts");
   const {bindMioSession}=await import("../src/app/mio-session.ts");
   const {directPower}=await import("../src/divine/runtime.ts");
