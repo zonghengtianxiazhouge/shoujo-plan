@@ -11,6 +11,7 @@ import { STORY,STORY_TIMER } from "../story/runtime.ts";
 import type { StoryState } from "../story/types.ts";
 import type { LifeConfig } from "../life/types.ts";
 import { records,stamp,type Reader,type Entry,type SchoolPolicy } from "./school-days.ts";
+import { log as mindLog,NOTE as mindNote,type Entry as MindEntry } from "./mind/types.ts";
 import { CUT } from "./school-director.ts";
 
 export const NOTICE="school.invitation";
@@ -24,6 +25,11 @@ export function attendance(input:Record<string,Json>,notice?:string){
 }
 // The old fixed graph can offer a real window. Its rating may not answer a
 // student's question. One negative ends it. Silence waits only until expiry.
+function mindVotes(entries:MindEntry[],chain:string){
+  return entries.flatMap(e=>e.kind==="turn"&&e.cue.notice===chain&&!e.ignored&&
+    (e.result?.do.action==="attend"||e.result?.do.action==="pass")?
+    [{actor:e.actor,at:e.at,thought:{attendance:e.result.do.action==="attend"?"yes":"no"}}]:[]);
+}
 export function schoolConsent(policy:SchoolPolicy):ChoiceGate{
   const ids=new Set(policy.director!.map(x=>x.line));
   return (w,slot)=>{
@@ -54,7 +60,7 @@ export function schoolConsent(policy:SchoolPolicy):ChoiceGate{
     if(!previous)ctx.note(NOTICE,json({chain:chain.id,node:chain.node,actors,action:slot.action,place:slot.place,start:slot.start,until}));
     else {
       if(previous.start!==slot.start||previous.place!==slot.place||previous.action!==slot.action)return stop("changed");
-      const replies=records(ctx).filter(x=>x.notice===chain.id);
+      const replies=[...records(ctx).filter(x=>x.notice===chain.id),...mindVotes(mindLog(ctx),chain.id)];
       if(replies.some(x=>x.thought?.attendance==="no"))return stop("declined");
       if(actors.every(actor=>replies.some(x=>x.actor===actor&&x.thought?.attendance==="yes")))
         return {kind:"branch",on:"accept",slot,reasons:["individual-consent"],evidence:[]};
@@ -117,7 +123,8 @@ export function checkNotices(snapshot:EngineSnapshot,story:StoryState,policy:Sch
       !Number.isSafeInteger(n.until)||!Number.isSafeInteger(n.start)||n.until<=h.atMs||n.until>h.atMs+DAY_MS||
       n.start<n.until||n.start>c.deadline)return fail();
     seen.add(n.chain);
-    const yes=agreement(story,n),replies=rows.filter(x=>x.notice===n.chain);
+    const decisions=snapshot.journal.filter(r=>r.id===mindNote&&r.atMs>=h.atMs&&r.atMs<n.until).map(r=>r.payload as MindEntry);
+    const yes=agreement(story,n),replies=[...rows.filter(x=>x.notice===n.chain),...mindVotes(decisions,n.chain)];
     if(yes){
       const invite=story.facts[yes.order-1];
       if(!invite||invite.chain!==n.chain||invite.kind!=="invitation"||

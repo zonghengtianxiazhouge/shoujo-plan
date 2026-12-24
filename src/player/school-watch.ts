@@ -1,3 +1,4 @@
+import { NOTE as mindNote,type Entry as MindEntry } from "../interaction/mind/types.ts";
 import type { SimulationEngine } from "../core/engine.ts";
 import type { HistoryEntry } from "../core/world.ts";
 import type { Fact,LifeConfig } from "../life/types.ts";
@@ -28,6 +29,17 @@ export function schoolWatch(engine:SimulationEngine,life:LifeConfig,policy:Schoo
       const place=life.places[site];
       if(place&&place.category!=="home")return {index,site,place:place.label,text,speech,at:h.atMs};
     };
+    if(h.id===mindNote){
+      const e=h.payload as MindEntry;
+      if(e.kind!=="heard"||e.missed||!restore&&!watches(e.place,[e.actor,...e.listeners]))return;
+      const who=life.actors[e.actor]!.label,peer=life.actors[e.peer]!.label;
+      if(!e.say)return row(e.place,who+"没有接话。");
+      if(e.whisper){
+        const visible=row(e.place,who+"和"+peer+"压低声音交谈。");
+        return visible&&{...visible,whisper:[who,peer].sort().join("/")};
+      }
+      return row(e.place,who+"对"+peer+"说：「"+e.say+"」",true);
+    }
     if(h.id===note){
       const part=h.payload as RecordPart;
       if(!contact(part.delivery))return;

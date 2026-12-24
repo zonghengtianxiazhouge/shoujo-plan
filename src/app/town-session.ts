@@ -1,3 +1,4 @@
+import { consent,registerMind,verifyMind } from "../interaction/mind/runtime.ts";
 import { schoolConsent } from "../interaction/school-consent.ts";
 import { schoolPair } from "../content/town/school-pair.ts";
 import { registerPair,checkPairSave } from "../interaction/pair-life.ts";
@@ -136,9 +137,10 @@ export function officialTown({languageRevision,rSeriesPersona=false,rSeriesAppra
     (ctx,w,m,facts,story)=>settleAssociation(ctx,w,m,facts,story,options):undefined,rSeriesLifeIntentions,options):undefined;
   const socialPlan=localPlan&&rSeriesSocial?withLocalSocial(localPlan,townSocial,townAutonomy,(ctx,s,first)=>observed(ctx,s,first)):localPlan;
   const planning=socialPlan&&options.rSeriesPracticeTrial?withPracticeChoice(socialPlan):socialPlan;
+  const schoolGate=options.schoolPair?.director?schoolConsent(options.schoolPair):undefined;
   const def = createDivineInteraction({life,options,stories:{opening,initial,daily,review:reviewPersonalGoals,
     ...(planning?{planning}:options.voiceBook?{planning:withTownDay(ownTimePlanning(options.voiceBook))}:{}),alternatives:lessonChoices,
-    ...(options.schoolPair?.director?{voluntary:schoolConsent(options.schoolPair)}:{}),
+    ...(schoolGate?{voluntary:(world,slot)=>consent(world,slot)??schoolGate(world,slot)}:{}),
     afterStep(...args){
       afterEpisodeStep(...args);
       observeMeetings(...args);
@@ -167,7 +169,7 @@ export function officialTown({languageRevision,rSeriesPersona=false,rSeriesAppra
   });
   observed=(ctx,s,first)=>def.bridge.observed(ctx,life,s,first);
   installTown(def.registry,life,observed);
-  if(options.schoolPair)registerPair(def.registry,life,options);
+  if(options.schoolPair){registerPair(def.registry,life,options);registerMind(def.registry,life,options);}
   if (rSeriesPersona) registerMioNarrativeReview(def.registry);
   if (rSeriesIntents||options.rSeriesPractice) registerRSeriesReceipts(def.registry);
   const evolution=options.rSeriesEvolution?practiceEvolutionPolicy(life,options,options.rSeriesPracticeFamilies?townPracticeFamilies:townEvolutionTargets,def.registry.id):undefined;
@@ -193,7 +195,7 @@ export function officialTown({languageRevision,rSeriesPersona=false,rSeriesAppra
       if (rSeriesPersona) snapshot=withMioReviewSnapshot(snapshot);
     }
     const engine=def.restore(snapshot);
-    if(options.schoolPair)checkPairSave(snapshot,options.schoolPair,life);
+    if(options.schoolPair){checkPairSave(snapshot,options.schoolPair,life);verifyMind(snapshot,life);}
     if(local)assertLocalLife(snapshot,life,townAutonomy);
     if(rSeriesSocial)assertLocalSocial(snapshot,life,townSocial);
     if(rSeriesIntents) assertDurableIntention(snapshot,options,life);

@@ -476,7 +476,8 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
     const unavailable = new Set<string>();
     const start = current.nowMs;
     const work = advanceByDay(current,target,{signal:controller.signal,
-      ...(offlineMode === "model" ? {checkpoint, resumeCurrentDay:true, settleDay:async (midnight: number) => {
+      ...(offlineMode === "model" ? {checkpoint, resumeCurrentDay:true,
+        ...active.backgroundSocial?{socialStep:active.backgroundSocial}:{},settleDay:async (midnight: number) => {
         if (!active.pendingDay(midnight)) return;
         if (!active.models.ordinary) { waitingForModel = true; return false as const; }
         if (await active.settleOfflineDay(midnight,unavailable) === "unavailable" && !controller.signal.aborted) {

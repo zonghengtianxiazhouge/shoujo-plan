@@ -1,3 +1,4 @@
+import { NOTE as mindNote,type Entry as MindEntry } from "./mind/types.ts";
 import { isImpressionExchange } from "./memory.ts";
 import { acceptsImpression, solelyPersonalPast } from "../model/self-impression.ts";
 import { outsideConversationNotice,readScope,recordedHearing } from "../model/speech-scope.ts";
@@ -83,6 +84,7 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
   const planOffers=new Map<string,{at:number;hash:Json}>();
   const planResults=new Map<string,{at:number;actor:Json;result:Json}>();
   const inputs = new Map<string, {at: number; payload: ReturnType<typeof row>}>();
+  const mindSilence = new Set<string>();
   const encounters = new Map<string,{at:number;setting:Json;activityCount:number}>();
   const throws = new Map<string,{at:number;hand:Json}>();
   for (const h of snapshot.journal) if (h.kind === "behavior" && h.id === BEGIN) {
@@ -91,6 +93,15 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
     if (!inputs.has(id)) inputs.set(id,{at:h.atMs,payload});
   }
   for (const [cursor,h] of snapshot.journal.entries()) if (h.kind === "note") {
+    if(h.id===mindNote&&config.schoolPair){
+      const e=h.payload as MindEntry;
+      if(e.kind==="turn"&&e.owner){
+        if(e.cue.scene==="voice"&&!e.cue.retry)inputs.set(e.owner,{at:h.atMs,payload:{
+          actor:e.actor,input:e.cue.incoming!.join("\n"),choice:null,...e.cue.pointedAt?{pointedAt:e.cue.pointedAt}:{}
+        }});
+        if(e.result&&!e.result.say)mindSilence.add(e.owner);
+      }
+    }
     if(h.id===throwNote){
       const data=row(h.payload,"owner hand","猜拳"),owner=identifier(data.owner);
       check(!throws.has(owner)&&data.hand,"重复或空白的出拳");
@@ -310,8 +321,9 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
       "所指的一幕不属于当时的公开见闻");
     if (t.silence !== undefined) {
       row(json(t.silence),"at mode","沉默回执");
-      check(t.frame && !t.reply && canKeepSilent(config,t,s,s.jobs["v-"+id],story) &&
-        sameJson(expressions.get(id),{silence:true,...(t.reaction?{reaction:t.reaction}:{})}) &&
+      check(t.frame && !t.reply && (mindSilence.has(id)&&t.silence.mode==="model"||
+        canKeepSilent(config,t,s,s.jobs["v-"+id],story) &&
+        sameJson(expressions.get(id),{silence:true,...(t.reaction?{reaction:t.reaction}:{})})) &&
         ["mock","model"].includes(t.silence.mode), "沉默来源或范围无效");
     }
     if (t.input !== null) {

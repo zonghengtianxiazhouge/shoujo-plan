@@ -81,7 +81,7 @@ function unavailable(life:LifeConfig,story:StoryState,p:Person,actor:string,slot
   return null;
 }
 
-function options(r:View,life:LifeConfig,policy:SchoolPolicy,c:Cue){
+export function activitySlots(r:View,life:LifeConfig,policy:SchoolPolicy,c:Pick<Cue,"actor"|"place">){
   const p=lifeActor(r,c.actor),env=lifeEnvironment(r),now=r.nowMs;
   const free=Math.max(now,...p.active.map(a=>a.segmentStart+a.duration-a.elapsed));
   const choices:Slot[]=[];
@@ -160,7 +160,7 @@ export function materials(r:View,life:LifeConfig,config:InteractionOptions,c:Cue
     return key.startsWith("divine-")?[]:[{at:stamp(m.at),text:m.text}];
   }).slice(-9);
   const label=(slot:Slot)=>({time:stamp(slot.time),minutes:life.actions[slot.action]!.minutes,activity:life.actions[slot.action]!.label,place:life.places[slot.place]!.label});
-  const choices=c.why==="listen"||(c.version===edition?c.depth===3:window.lastTurn)||invitation||parent?.thought?.choice==="accept"?[]:options(r,life,policy,c);
+  const choices=c.why==="listen"||(c.version===edition?c.depth===3:window.lastTurn)||invitation||parent?.thought?.choice==="accept"?[]:activitySlots(r,life,policy,c);
   // Add only the feasible slot to this person's ordinary menu. No source,
   // reason, classmate's reaction or directive enters the role request.
   const opening=c.opening?pendingOpening(r,rows.filter(e=>e.id!==c.id)):undefined;
@@ -276,7 +276,8 @@ function proposal(raw:Record<string,Json>,c:Cue,m:ReturnType<typeof materials>){
 
 // Consent is already settled before this graph exists. The ordinary slot
 // finder, travel, availability, resource checks and both completions still run.
-function book(ctx:SimulationContext,life:LifeConfig,e:Entry,t:Thought,d:Delivery){
+export function bookActivity(ctx:SimulationContext,life:LifeConfig,e:Pick<Entry,"actor"|"id">,
+  t:Pick<Thought,"choice"|"peer"|"plan"|"cancel">,d:Delivery){
   if(t.choice==="cancel"&&t.cancel){
     applyStoryInput(life,ctx,{op:"cancel",id:t.cancel,request:"pair-drop-"+e.id});return;
   }
@@ -316,7 +317,7 @@ function deliver(ctx:SimulationContext,life:LifeConfig,policy:SchoolPolicy,e:Ent
   const d:Delivery={at:ctx.nowMs,status,booking:null,reason:null};
   if(isCircle(e.version)&&status==="heard"&&t.say)d.listeners=audience(ctx,policy,records(ctx),e,t);
   if(d.status==="missed")d.reason="left-or-busy";
-  else book(ctx,life,e,t,d);
+  else bookActivity(ctx,life,e,t,d);
   record(ctx,{id:e.id,delivery:d});
 }
 export function registerPair(registry:SimulationRegistry,life:LifeConfig,config:InteractionOptions){
@@ -467,7 +468,7 @@ export function checkPairSave(snapshot:EngineSnapshot,policy:SchoolPolicy,life:L
     }
   }
   checkNotices(snapshot,story,policy,rows);
-  const departures=snapshot.world.events.filter(e=>e.id===PREPARE);
+  const departures=snapshot.world.events.filter(e=>e.id===PREPARE&&!String(e.payload).startsWith("pair-mind-"));
   const future=rows.filter(e=>e.delivery?.booking&&e.thought?.plan&&e.thought.plan.time-31*MINUTE>snapshot.world.nowMs);
   if(departures.length!==future.length||future.some(e=>!departures.some(event=>
     event.payload===e.delivery!.booking&&event.atMs===e.thought!.plan!.time-31*MINUTE)))fail();

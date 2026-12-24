@@ -1,0 +1,185 @@
+import { DAY_MS } from "../../core/clock.ts";
+import { HOUR,type Fact,type LifeConfig } from "../../life/types.ts";
+import { lifeActor,lifeEnvironment } from "../../life/runtime.ts";
+import { project } from "../../life/attributes.ts";
+import { location,weatherAt } from "../../life/places.ts";
+import { STORY } from "../../story/runtime.ts";
+import type { StoryState } from "../../story/types.ts";
+import { schoolWords } from "../../content/town/school.ts";
+import { moment } from "../../content/town/moments.ts";
+import { castIds,townCards } from "../../content/town/cast.ts";
+import { stateOf } from "../state.ts";
+import { heardDialogue } from "../recent-dialogue.ts";
+import { records,scenes } from "../school-days.ts";
+import { person,stamp,type View,type Source,type Entry,type PersonId,type Concern,type Friend,type Mood } from "./types.ts";
+
+export function ledger(r:View,life:LifeConfig,actor:PersonId,entries:Entry[],cutoff=r.nowMs){
+  const s=stateOf(r),story=r.getAttribute(STORY) as StoryState;
+  const out:Source[]=[];
+  const name=(who:PersonId)=>townCards[who].name;
+  const place=(id:string)=>life.places[id]?.label??id;
+  const ids=new Set(["life.action","life.resource","life.schedule"]);
+  for(const [index,h] of r.historyBetween(s.since,cutoff,ids).entries()){
+    const f=h.payload as Fact;
+    if(f.actor!==actor)continue;
+    const base={id:"life-"+index,at:h.atMs,channel:"lived" as const};
+    if(h.id==="life.action"){
+      if(f.phase==="progress")continue;
+      const phase={start:"开始",interrupt:"中断",complete:"完成",fail:"没做成",resume:"继续",abandon:"作罢"}[f.phase];
+      const action=life.actions[f.action]?.label??f.action;
+      const booking=f.action==="lunch-seat"||f.origin?.startsWith("episode-");
+      const kind=booking?"appointment":/eat-|breakfast|lunch|dinner/.test(f.action)?"meal":"activity";
+      out.push({...base,kind,tag:f.action,text:place(f.place)+" · "+phase+action+(f.destination?" → "+place(f.destination):""),
+        ...(person(f.counterpart)?{peer:f.counterpart}:{})});
+    }else if(h.id==="life.resource"){
+      const a=h.payload as {resource:string;delta:number;source:string};
+      const cash=a.resource==="cny",item=cash?"元":life.economy?.items[a.resource]?.label??a.resource;
+      if(a.source==="divine-resource"){
+        out.push({...base,kind:"event",tag:"unexpected",text:"身边莫名"+(a.delta>0?"多":"少")+"了"+Math.abs(a.delta)+item+"，来历不明。"});
+      }else if(cash&&a.delta<0)out.push({...base,kind:"spending",text:"支出"+(-a.delta)+"元"});
+    }else{
+      const a=h.payload as {id:string;result:string};
+      out.push({...base,kind:"activity",text:(life.actions[a.id]?.label??a.id)+" · "+a.result});
+    }
+  }
+  const byId=new Map(story.facts.map(f=>[f.id,f]));
+  for(const o of story.observations){
+    if(o.observer!==actor||o.at>cutoff||!o.fact)continue;
+    const f=byId.get(o.fact);
+    if(!f||f.at>cutoff)continue;
+    const weather=f.kind==="intervention"&&o.channel==="witnessed"&&o.tag==="divine-weather"&&f.tag===o.tag;
+    if(!weather&&(f.chain!==null||f.kind!=="objective"||!f.actors.includes(actor)))continue;
+    const m=moment(f.tag);
+    let text=actor==="lead"?m?.own:m?.peer?.actor===actor?m.peer.own:undefined;
+    if(f.tag==="lunch-apart"&&actor==="lead"&&f.place)text="我在"+place(f.place)+"自己吃了午饭。";
+    if(weather){
+      const sky=(f.data as {sky?:string}).sky;
+      if(sky)text="眼前天气变化："+(sky==="starts"?"下雨了":sky==="stops"?"雨停了":"天晴了");
+    }
+    if(o.tag===f.tag&&Object.hasOwn(schoolWords,f.tag))text=schoolWords[f.tag];
+    if((f.tag==="campus-incident"||f.tag==="campus-repeated")&&actor==="lead")text="分组又落单了。";
+    if(f.tag==="work-split-signed"&&actor==="lead")text="分工表签完了。";
+    if(!text)continue;
+    const peer=actor==="lead"?m?.peer?.actor:m?.peer?.actor===actor?"lead" as const:undefined;
+    out.push({id:f.id,at:o.at,kind:m?.thread==="lunch"?"appointment":"event",tag:f.tag==="divine-weather"?"weather":f.tag,
+      channel:o.channel==="told"?"heard_relay":"lived",text,...peer?{peer}:{}});
+  }
+  // Include legacy turns and pre-upgrade classmate speech on exactly the same hearing boundary.
+  for(const t of Object.values(s.turns)){
+    if(t.actor!==actor)continue;
+    const heard=heardDialogue(t,cutoff);
+    if(heard&&t.receipt)out.push({id:t.id+"-in",at:t.receipt.at,kind:"speech",channel:"player_claim",text:heard});
+    if(t.reply&&t.reply.at<=cutoff)out.push({id:t.id+"-out",at:t.reply.at,kind:"speech",channel:"lived",text:"我说："+t.reply.text});
+  }
+  const past=records(r,cutoff);
+  for(const e of past)if(e.actor===actor&&e.thought?.mind)
+    out.push({id:e.id+"-mind",at:e.at,kind:"mind",channel:"personal",text:e.thought.mind});
+  for(const a of scenes(past,life,story,cutoff,actor)){
+    if(a.at>cutoff||!a.who.includes(actor)||a.channel!=="speech")continue;
+    const peer=a.speaker===actor?a.addressed:a.speaker;
+    out.push({id:a.id,at:a.at,kind:"speech",channel:a.kind?"heard_relay":"heard_direct",text:a.text,...person(peer)?{peer}:{}});
+  }
+  const cards=new Map<string,Source>();
+  for(const m of s.memories[actor]??[])if(m.source==="summary"&&m.timeline===s.timeline&&m.at<=cutoff)
+    cards.set(m.ref,{id:m.ref,at:m.at,kind:"card",channel:"personal",text:m.text});
+  // Completed weeks keep one reminder per scene, still traceable to the original lines.
+  const week=(at:number)=>Math.floor((at-s.since)/(7*DAY_MS));
+  for(const e of entries){
+    if(e.at>cutoff||e.timeline!==s.timeline)continue;
+    const {id,at}=e;
+    if(e.kind==="heard"){
+      if(e.missed||e.actor!==actor&&!e.listeners.includes(actor))continue;
+      const peer=e.actor===actor?e.peer:e.actor;
+      out.push({id,at,kind:"speech",channel:e.actor===actor?"lived":"heard_direct",peer,
+        text:name(e.actor)+(e.say?"对"+name(e.peer)+"说："+e.say:"没接话，低头忙自己的事了。")});
+    }
+    if(e.actor!==actor)continue;
+    if(e.kind==="turn"&&e.result?.mind)out.push({id,at,channel:"personal",kind:"mind",text:e.result.mind});
+    if(e.kind==="review"){
+      for(const [i,c] of e.value.memory_cards.entries()){
+        const key=c.scene_tag&&week(at-1)<week(cutoff)?"week:"+week(at-1)+":"+c.scene_tag:c.source_ids.slice().sort().join("/");
+        const roots=new Set([...(cards.get(key)?.source_ids??[]),...c.source_ids]);
+        cards.delete(key);
+        cards.set(key,{id:id+"-"+i,at,kind:"card",channel:"personal",text:c.text,source_ids:[...roots],
+          ...c.quote_id?{quote_id:c.quote_id}:{},...c.scene_tag?{tag:c.scene_tag}:{}});
+      }
+    }
+  }
+  for(const [id,p] of Object.entries(s.pages)){
+    const at=(p.day+1)*DAY_MS;
+    if(p.actor===actor&&p.result&&at<=cutoff)out.push({id,at,kind:"diary",channel:"personal",text:p.result.diary});
+  }
+  return out.concat([...cards.values()].sort((a,b)=>a.at-b.at).slice(-42)).sort((a,b)=>a.at-b.at);
+}
+
+export function personal(entries:Entry[],actor:PersonId,at:number){
+  const concerns=new Map<string,Concern&{at:number;id:string}>(),friends=new Map<PersonId,Friend&{day:number}>();
+  const removed=new Set<string>();
+  let version=1,habits="",lastReview=-1;
+  for(const e of entries){
+    if(e.actor!==actor||e.at>at)continue;
+    const keep=(c:Concern)=>{
+      concerns.delete(c.remind);
+      if(c.text)concerns.set(c.remind,{...c,id:e.id,at:e.at});
+    };
+    if(e.kind==="turn"&&e.result){
+      if(e.cue.remind)concerns.delete(e.cue.remind);
+      if(e.result.do.concern)keep(e.result.do.concern);
+      if(e.result.do.action==="intend_invite"&&!e.ignored&&!concerns.has("chinatsu"))
+        keep({text:"碰到千夏时考虑问她明天午休要不要一起坐。",remind:"chinatsu"});
+    }else if(e.kind==="review"){
+      lastReview=e.day;
+      for(const f of e.value.friend_updates)friends.set(f.peer,{...f,day:e.day});
+      for(const id of e.value.mood_and_concerns.drop_moods)removed.add(id);
+      concerns.clear();
+      for(const c of e.value.mood_and_concerns.keep_concerns)keep(c);
+    }else if(e.kind==="growth"&&e.patch){
+      habits=e.patch.after;version++;
+    }
+  }
+  return {version,habits,removed,lastReview,friends,concerns:[...concerns.values()].filter(c=>at-c.at<14*DAY_MS)};
+}
+
+export function moods(entries:Entry[],actor:PersonId,at:number,sources:Source[]){
+  const {removed}=personal(entries,actor,at);
+  const pool:{id:string;createdAt:number;layer:"top"|"background";feeling:string;about:string;intensity:Mood["intensity"]}[]=[];
+  function add(id:string,createdAt:number,m:Omit<Mood,"delta">,persistent=false){
+    if(removed.has(id)||createdAt>at)return;
+    const end=m.intensity==="high"?(Math.floor(createdAt/DAY_MS)+1)*DAY_MS:createdAt+(m.intensity==="light"?2:6)*HOUR;
+    if(at<end||persistent)pool.push({id,createdAt,layer:at<end?"top":"background",feeling:m.feeling,about:m.about,intensity:m.intensity});
+  }
+  for(const e of entries)if(e.actor===actor&&e.kind==="turn"&&e.result?.mood)add(e.id,e.at,e.result.mood);
+  for(const s of sources){
+    const feeling=s.tag==="unexpected"?"诧异":s.tag==="book-bought"?"有点高兴":s.tag==="lunch-missed"?"扑了个空":
+      s.tag==="campus-incident"?"有点难堪":s.tag==="weather"&&s.text.includes("下雨")?"有点意外":"";
+    if(feeling)add(s.id,s.at,{feeling,about:s.text,intensity:"medium"},s.tag==="campus-incident"&&
+      !sources.some(x=>x.at>=s.at&&x.tag==="work-split-signed"));
+  }
+  return pool.sort((a,b)=>a.createdAt-b.createdAt).slice(-3);
+}
+
+export function surroundings(r:View,life:LifeConfig,actor:PersonId){
+  const p=lifeActor(r,actor),site=location(p),now=r.nowMs,env=lifeEnvironment(r);
+  const nearby=site?castIds.filter(id=>id!==actor&&location(lifeActor(r,id))===site):[];
+  const body=project(life,p,now);
+  const band=(n:number)=>n<25?"很低":n<45?"偏低":n<72?"尚可":"充足";
+  const weather=site?weatherAt(life,env,site):null;
+  const action=p.active[0];
+  const category=site?life.places[site]?.category:null;
+  const extras=category==="school"?"校内，附近可能有同学":category==="shop"?"店里有旁人":undefined;
+  const commitments=Object.values((r.getAttribute(STORY) as StoryState).active).flatMap(c=>{
+    const a=c.slot;
+    return a?.actors.includes(actor)?[{约定:life.actions[a.action]?.label,地点:life.places[a.place]?.label,时间:stamp(a.start),
+      状态:{soft:"已约好，还没出发",travel:"赴约中，未开始",actual:"已开始，未结束"}[a.stage]}]:[];
+  });
+  return {site,nearby,weather,public:!!extras||!!nearby.length,action,frame:{
+    时间:stamp(now),星期:"日一二三四五六"[new Date(now).getUTCDay()],地点:site?life.places[site]?.label:"路上",
+    天气:weather&&{rain:"下雨",clear:"晴",cloudy:"阴"}[weather],
+    在场:nearby.map(id=>townCards[id].name),旁人:extras,
+    手头:p.active.map(a=>({事情:life.actions[a.id]?.label,已过分钟:Math.floor((now-a.segmentStart+a.elapsed)/60000),
+      去向:a.route?life.places[a.route.nodes.at(-1)!]?.label:undefined})),
+    身体:{体力:band(body.attributes.energy!),饱腹:band(body.attributes.satiety!),水分:band(body.attributes.water!),舒适:band(body.derived.comfort)},
+    随身:Object.entries(p.resources).filter(([,q])=>q>0).map(([key,q])=>[key==="cny"?"元":life.economy?.items[key]?.label??key,q]),
+    约定:commitments,当地通知:site&&env.passages?.[site]?.closed&&env.passages[site].until>now?"临时关闭至"+stamp(env.passages[site].until):undefined,
+  }};
+}

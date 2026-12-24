@@ -9,6 +9,8 @@ type DailySteps = {
   resumeCurrentDay?: boolean;
   checkpoint?: () => void;
   signal?: AbortSignal;
+  // Only an explicitly connected Aoniwa life has short, in-person opportunities.
+  socialStep?: () => Promise<void>;
 };
 
 /** Includes events at midnight before settling that day's work. The absolute target can be resumed
@@ -31,6 +33,10 @@ export async function advanceByDay(engine: SimulationEngine, targetMs: number, s
     first = false;
     if (engine.nowMs === targetMs) return "complete";
     const untilMidnight = DAY_MS - engine.nowMs % DAY_MS;
-    engine.advanceVirtual(Math.min(targetMs - engine.nowMs, untilMidnight));
+    if(steps.socialStep){
+      await steps.socialStep();
+      if(steps.signal?.aborted)return "canceled";
+    }
+    engine.advanceVirtual(Math.min(targetMs - engine.nowMs,untilMidnight,steps.socialStep?60_000:Infinity));
   }
 }

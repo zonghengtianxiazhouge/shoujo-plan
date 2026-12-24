@@ -1,0 +1,36 @@
+import type { SimulationContext } from "../../core/registry.ts";
+import type { Reader } from "../school-days.ts";
+import { castIds } from "../../content/town/cast.ts";
+
+export type PersonId=typeof castIds[number];
+export function person(id:unknown):id is PersonId{return castIds.some(x=>x===id);}
+export type Scene="voice"|"peer"|"solo";
+export type View=Pick<SimulationContext,"nowMs"|"getAttribute"|"historyBetween"|"journalCursor">;
+export const COMMIT="mind.v1.commit", NOTE="mind.v1.record", DELIVERY="mind.v1.deliver", MODE="mind.v1.online";
+export const live=(r:Reader)=>r.historyBetween(0,r.nowMs,new Set([MODE])).at(-1)?.payload===true;
+export type Concern={text:string;remind:string};
+export type Mood={feeling:string;about:string;intensity:"light"|"medium"|"high";delta:-1|0|1};
+export type Beat="open"|"drop"|"leave";
+export type TurnResult={mind:string;say:string;mood:Mood|null;do:{beat:Beat;volume:"normal"|"whisper";concern:Concern|null;action:string|null}};
+export type Cue={actor:PersonId;scene:Scene;reason:string;key:string;peer?:PersonId;root?:string;depth?:number;
+  remind?:string;notice?:string;incoming?:string[];pointedAt?:string;retry?:string;fast?:boolean};
+export type TurnNote={kind:"turn";cue:Cue;place:string|null;result:TurnResult|null;booking?:{id:string;time:number};ignored?:string;error?:string;owner?:string};
+export type Heard={kind:"heard";turn:string;root:string;peer:PersonId;place:string;listeners:PersonId[];say:string;
+  whisper:boolean;action:string|null;depth:number;stop:boolean;missed:boolean;fast:boolean};
+export type Source={id:string;at:number;kind:"meal"|"activity"|"spending"|"speech"|"appointment"|"event"|"mind"|"card"|"diary";
+  channel:"lived"|"heard_direct"|"heard_relay"|"player_claim"|"personal";text:string;peer?:PersonId;tag?:string;source_ids?:string[];quote_id?:string};
+export type Card={text:string;source_ids:string[];scene_tag:string|null;quote_id:string|null};
+export type Friend={peer:PersonId;episode_slice:string;impression:string;source_ids:string[]};
+export type Review={diary:string;memory_cards:Card[];friend_updates:Friend[];
+  mood_and_concerns:{drop_moods:string[];keep_concerns:Concern[]};growth_clues:{topic:string;text:string;source_ids:string[]}[]};
+export type Axes={voice:string;privacy:string;rapport:string;power:string};
+export type Update={dimension:keyof Axes;from:string;to:string;evidence_ids:string[];reason:string};
+export type Revision={slot:"habits_and_interests";base_version:number;after:string;evidence_ids:string[];reason:string};
+export type Entry={v:1;at:number;id:string;actor:PersonId;timeline:string}&(TurnNote|Heard|
+  {kind:"review";day:number;value:Review}|{kind:"judge";through:string;changes:Update[]}|
+  {kind:"growth";day:number;patch:Revision|null});
+export function log(r:Reader,through=r.nowMs){
+  return r.historyBetween(0,through,new Set([NOTE])).map(h=>h.payload as Entry);
+}
+export const date=(at:number)=>new Date(at).toISOString().slice(0,10);
+export const stamp=(at:number)=>new Date(at).toISOString().slice(0,16).replace("T"," ");

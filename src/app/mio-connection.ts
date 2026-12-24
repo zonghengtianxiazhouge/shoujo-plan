@@ -72,11 +72,11 @@ export async function connectOfficial(session: ReturnType<typeof bindMioSession>
   // School diaries use the day that just closed. Reconnecting must neither
   // enroll a new save nor send pre-enrollment pages to a classmate's model.
   const needsSchool=(kind:JobKind,actor:string)=>kind==="director"||
-    (kind==="daily"&&actor!=="lead"&&session.canEnablePairs);
+    ((kind==="daily"||kind==="growth")&&actor!=="lead"&&session.canEnablePairs);
   function enabled(kind:JobKind,actor:string,at:number){
     if(needsSchool(kind,actor)&&!session.schoolAt(at-1))return false;
     return inWindow(resolve(policy,kind,actor).value,at)&&
-      (kind!=="social"||inWindow(resolve(policy,"autonomy",actor).value,at));
+      (kind!=="social"&&kind!=="growth"||inWindow(resolve(policy,"autonomy",actor).value,at));
   }
   const call=async (target:Target,system:string,prompt:string,max:number,signal?:AbortSignal,history?:readonly HistoryMessage[],diagnostic?:ModelWireTrace,voicePrefix:VoiceWire=false,
     at=session.engine.nowMs,probe=false,merged=false,parent?:"social"|"autonomy")=>{
@@ -172,6 +172,7 @@ export async function connectOfficial(session: ReturnType<typeof bindMioSession>
     const useListener=listener.model==="gpt-6-luna"||taskModels.understand||taskConnections.understand?.model||
       policy.rules.understand?.model||policy.rules["understand:lead"]?.model;
     session.ordinary({
+      unified:session.aoniwa,
       ...(listener.rule.enabled&&session.useVoiceWindow&&useListener&&structuredHearing(listener.provider,listener.model)?{voiceAssociations:true}:{}),
       local:r=>!enabled(classify(r),r.actor??"",r.at??session.engine.nowMs),
       respond:async r=>{
@@ -187,7 +188,7 @@ export async function connectOfficial(session: ReturnType<typeof bindMioSession>
             call(part==="main"?target:growth,system,prompt,r.settings.maxOutput,r.signal,undefined,undefined,true,at,false,merged,part==="growth"?(r.social?"social":"autonomy"):undefined));
         }
         return call(target,r.system,r.prompt,r.settings.maxOutput,r.signal,r.history,r.diagnostic,
-          r.task==="understand"&&r.data.associations?"hearing":
+          r.data.mind?true:r.task==="understand"&&r.data.associations?"hearing":
           r.task==="daily"&&r.data.voiceReview&&structuredReview(target.provider,target.model)?"review":
             r.task==="daily"&&r.data.pastThoughts?true:r.voiceFit?.prefix,at);
       }},story,historyRoute,redactTrace);

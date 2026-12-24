@@ -15,6 +15,7 @@ import { CATALOG, GRANT, SET_EXTENSIONS } from "../divine/protocol.ts";
 import type { WishStatus } from "../divine/wishes.ts";
 import type { Feedback } from "../observation/types.ts";
 import { interactionView } from "../interaction/state.ts";
+import { log as mindLog } from "../interaction/mind/types.ts";
 import { gestureOf, liveTrial, liveOffer, trialWindow } from "../interaction/voice-book.ts";
 import { offerWindow } from "../interaction/voice-scenes.ts";
 import { sharedSide, voiceReading } from "./voice-reader.ts";
@@ -97,6 +98,14 @@ export function mioPlayer(engine: SimulationEngine, definition: ReturnType<typeo
   const person = () => engine.attribute("life.person.lead") as Person;
   const modern = () => formal && powerEdition(id=>engine.attribute(id));
   const powerFeedback = (text:string,accepted=true):Feedback=>({speaker:"观察",text,accepted});
+  function disabledMessages(){
+    const ids=new Set<string>();
+    if(session.aoniwa)for(const e of mindLog(engine))if(e.kind==="turn"&&e.owner){
+      if(e.error==="disabled")ids.add(e.owner);else ids.delete(e.owner);
+    }
+    return ids;
+  }
+  const disabledMessage="当前设置未启用澪的表达，这条消息未送达。";
   function powerOptions() {
     const life=definition.config.life;
     const p=person(), here=location(p);
@@ -151,6 +160,7 @@ export function mioPlayer(engine: SimulationEngine, definition: ReturnType<typeo
     const p=book&&person();
     const pending=book&&p&&liveTrial(state,book,p,engine.nowMs);
     const invited=book&&p&&liveOffer(state,book,p,engine.nowMs);
+    const disabled=failed.length?disabledMessages():new Set<string>();
     const conversation = turns.map(t => {
       const related = jobsByOwner.get(t.id) ?? [];
       const legacyError = related.find(j => j.error)?.error;
@@ -165,7 +175,7 @@ export function mioPlayer(engine: SimulationEngine, definition: ReturnType<typeo
         ...(card?{until:t.reply!.at+offerWindow,invitation:{game:offer,title:card.title,
           options:card.options.map(({label,words})=>({label,words}))}}:{}),
         reply:displayReply(t),
-        delivery:formal ? delivery.text : t.reply ? "" : legacyError ? errors[legacyError] + "，可以重试。" : related.some(j=>j.status==="expired") ?
+        delivery:disabled.has(t.id)&&!t.receipt?disabledMessage:formal ? delivery.text : t.reply ? "" : legacyError ? errors[legacyError] + "，可以重试。" : related.some(j=>j.status==="expired") ?
           "这次没有收到回复。" : "已送达，等待澪回应。", retry:delivery.retry };
     });
     const diaryEntries = pages.map(p=>({date:new Date(p.day * DAY_MS).toISOString().slice(0,10),
@@ -182,7 +192,7 @@ export function mioPlayer(engine: SimulationEngine, definition: ReturnType<typeo
       diaryRetry:jobs.some(j => (j.task === "daily" || j.task === "story") && ["ready","failed","running"].includes(j.status)) };
   }
   return { formal, models,status,journal,diagnostics,cancelGeneration:session.cancelGeneration,
-    canEnablePairs:session.canEnablePairs,
+    canEnablePairs:session.canEnablePairs,appendLine:session.appendLine,get merging(){return session.merging;},
     enablePairs:session.enablePairs,
     get pairProblem(){return session.pairProblem;},
     voiceReading(){
@@ -196,6 +206,7 @@ export function mioPlayer(engine: SimulationEngine, definition: ReturnType<typeo
     recoverAbandonedGeneration:session.recoverAbandonedGeneration,close(){diagnostics.close();session.close();},idle:session.idle,drain:session.drain,retry:session.retry,advance:session.advance,
     retryConversation:(owner:string)=>session.retry({kind:"conversation",owner}),
     retryDiary:()=>session.retry({kind:"diary"}),
+    get backgroundSocial(){return session.backgroundSocial;},
     pendingDay:session.pendingDay, settleOfflineDay:session.settleOfflineDay, deferOfflineThrough:session.deferOfflineThrough,
     interruptOffline:session.interruptOffline,
     get advancing() {return session.advancing;},
@@ -239,6 +250,7 @@ export function mioPlayer(engine: SimulationEngine, definition: ReturnType<typeo
       if (formal) {
         if (!t) return {speaker:"观察",text:"发送失败，点击重试",accepted:false};
         if (t.reply) return {speaker:"少女",text:displayReply(t)!.text,accepted:true};
+        if(!t.receipt&&disabledMessages().has(id))return {speaker:"观察",text:disabledMessage,accepted:true};
         return {speaker:"观察",text:conversationDelivery(t,Object.values(state.jobs).filter(j=>j.owner===id)).text,accepted:true};
       }
       if (t?.reply) return { speaker:"少女", text:t.reply.text + " 〔" + mode(t.reply.mode) + "〕", accepted:true };
