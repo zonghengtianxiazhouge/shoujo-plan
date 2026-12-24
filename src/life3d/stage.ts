@@ -119,6 +119,8 @@ export class LifeStage {
   private renderer:WebGLRenderer;
   private softwareGL?:WebGL2RenderingContext;
   private townFence:WebGLSync|null=null;
+  private townStart=0;
+  private yieldUntil=0;
   readonly locations:Locations;
   readonly clips:Clips;
   private mio:Mio;
@@ -192,6 +194,7 @@ export class LifeStage {
   }
 
   private leaveDistrict(){
+    this.yieldUntil=0;
     if(this.townFence){this.softwareGL!.deleteSync(this.townFence);this.townFence=null;}
     if(!this.district)return;
     this.scene.add(this.mio.root,this.company.group,this.steam);
@@ -287,7 +290,13 @@ export class LifeStage {
       const gl=this.softwareGL!;
       if(gl.clientWaitSync(this.townFence,0,0)===gl.TIMEOUT_EXPIRED)return false;
       gl.deleteSync(this.townFence);this.townFence=null;
+      // An expensive software frame can consume the entire rAF interval.
+      // Leave the compositor and input a turn *after* completion rather
+      // than immediately filling the command queue from a stale timestamp.
+      const done=performance.now();
+      if(done-this.townStart>250)this.yieldUntil=done+Math.min(250,(done-this.townStart)*.1);
     }
+    if(this.softwareGL&&performance.now()<this.yieldUntil)return false;
     // Keep the full picture. A paused automatic shot needs only occasional
     // refreshes; walking, camera controls and reactions keep their cadence.
     const v=this.observation;
@@ -644,9 +653,17 @@ export class LifeStage {
       const press=family==="make_bed"?smooth((t-.16)/.097)-smooth((t-.79)/.107):0;
       const studying=family==="lesson"||town.action?.id==="morning-reading"||
         town.action?.id==="morning-class"||town.action?.id==="afternoon-class";
+      if(this.softwareGL||this.meter)this.townStart=performance.now();
       district.draw(camera,delta,snap,shot.place,{sleep:family==="sleep",press,lift},v.time+between,v.weather==="rain",aperture,studying,!!town.surveyed,street?.priority);
       const gl=this.softwareGL;
-      if(gl)this.townFence=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);
+      if(gl){
+        this.townFence=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);
+        gl.flush();
+      }
+      if(this.meter&&canvas.dataset.firstDrawStartMs===undefined){
+        canvas.dataset.firstDrawStartMs=String(this.townStart);
+        canvas.dataset.firstDrawMs=String(performance.now()-this.townStart);
+      }
     }else{
       if(relightFrame)this.relight?.update(relightFrame);
       this.atelier?.set(light?.night??0,!!(shot.private||v.shot.private),v.time%86400000/36e5,v.weather==="rain",this.seconds);

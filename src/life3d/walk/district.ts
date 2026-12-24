@@ -61,7 +61,7 @@ export async function buildDistrict(render:T.WebGLRenderer,plan:Plan,nav:TownPat
  const duty=staff(scene,plan,shapes,cloth,extras,material('architecture'));
  const school=classmates(scene,nav,shapes,cloth,surface);
  const corners=roadMirrors(scene,plan,shapes.get('junctionLens')!,day);
- const scenery=streetscape(scene,plan,shapes,material('architecture'));
+ const scenery=streetscape(scene,plan,shapes,material('architecture'),ink('canopy',clock,axis,day));
  const batches=new Map<string,Plan['items']>();
  for(const rec of scenery.rest){
   const [name,x,,z]=rec;
