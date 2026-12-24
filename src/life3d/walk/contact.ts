@@ -109,13 +109,13 @@ export class Contact {
  }
  private ao=this.pass(occlusion);
  private blend=this.pass(merge);
- prepare(render:WebGLRenderer,root:Scene,cam:PerspectiveCamera){
+ prepare(render:WebGLRenderer,compile:()=>Promise<unknown>){
   // Match the linear offscreen pass; compiling for the display would
   // produce a different program. Restore the state before yielding.
   const previous=render.getRenderTarget();
   try{
    render.setRenderTarget(this.scene);
-   return render.compileAsync(root,cam);
+   return compile();
   }finally{render.setRenderTarget(previous)}
  }
  draw(render:WebGLRenderer,root:Scene,cam:PerspectiveCamera,focus=0){

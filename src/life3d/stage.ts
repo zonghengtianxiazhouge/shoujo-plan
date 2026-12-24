@@ -6,7 +6,7 @@ import {inLine} from './walk/school-route.ts';
 import {StreetClock} from './walk/itinerary.ts';
 import {StairPose} from './walk/stair-pose.ts';
 import {travelCamera} from './walk/commute.ts';
-import {observeTown} from './walk/observe.ts';
+import {observeTown,warmTown} from './walk/observe.ts';
 import { compose } from "./atelier-camera.ts";
 import {FarStreetFacade} from "./far-street-facade.ts";
 import { RoadWorld } from "./road-world.ts";
@@ -85,9 +85,16 @@ function warmStreet(withDetail:boolean){
   };
 }
 
-export async function createStage(canvas:HTMLCanvasElement){
-  const [{locations,clips}, gltf]=await Promise.all([loadCatalog(),loadMio()]);
-  return new LifeStage(canvas,new Mio(gltf,clips),locations,clips,gltf.animations.find(a=>a.name==='drink'));
+export async function createStage(canvas:HTMLCanvasElement,town=false){
+  const actor=Promise.all([loadCatalog(),loadMio()]);
+  const warm=town?warmTown():undefined;
+  try{
+    const [{locations,clips}, gltf]=await actor;
+    return new LifeStage(canvas,new Mio(gltf,clips),locations,clips,gltf.animations.find(a=>a.name==='drink'),warm);
+  }catch(error){
+    warm?.dispose();
+    throw error;
+  }
 }
 
 // All inputs are detached public projections. No runtime, command, clock or save port.
@@ -117,6 +124,7 @@ export class LifeStage {
   get sideBySide(){return this.company.sideBySide;}
   private cache=new PlaceCache();
   private renderer:WebGLRenderer;
+  private earlyTown:ReturnType<typeof warmTown>|undefined;
   private softwareGL?:WebGL2RenderingContext;
   private townFence:WebGLSync|null=null;
   private townStart=0;
@@ -172,7 +180,8 @@ export class LifeStage {
   private reduced=window.matchMedia("(prefers-reduced-motion: reduce)");
   private meter=new URLSearchParams(location.search).has("meter");
 
-  constructor(canvas:HTMLCanvasElement,mio:Mio,locations:Locations,clips:Clips,drinkPose?:AnimationClip){
+  constructor(canvas:HTMLCanvasElement,mio:Mio,locations:Locations,clips:Clips,drinkPose?:AnimationClip,warm?:ReturnType<typeof warmTown>){
+    this.earlyTown=warm;
     this.drinkPose=drinkPose;
     this.mio=mio;this.clips=clips;this.locations=locations;
     if(locations.room)locations.room.anchors[indoorAnchor]=indoorFrame;
@@ -204,6 +213,7 @@ export class LifeStage {
     this.district.dispose();this.district=undefined;
   }
   quality(high:boolean,enhanced=false,unified=false){
+    if(!unified){this.earlyTown?.dispose();this.earlyTown=undefined;}
     if(this.unified!==unified){
       this.unified=unified;
       this.playback.aisleApproach=unified;
@@ -317,7 +327,7 @@ export class LifeStage {
   private training:ReturnType<typeof trackUniform>|undefined;
   private kit:Object3D|undefined;
   private openDistrict(){
-    const started=performance.now();
+    const started=this.earlyTown?.started??performance.now();
     const pattern=this.kit?Promise.resolve(null):loadPlace("training.glb");
     const flight=pattern.then(async data=>{
       if(this.loading!==flight||!this.unified||!this.wanted){if(data)release(data.scene);return;}
@@ -327,7 +337,8 @@ export class LifeStage {
         this.training=trackUniform(this.mio.root,scene,r=>this.lights.paint(r,true,false));
         this.company.setKit(scene);
       }
-      const district=await observeTown(this.renderer,this.locations,this.mio.root,this.lights.portrait,this.company.group);
+      const warm=this.earlyTown;this.earlyTown=undefined;
+      const district=await observeTown(this.renderer,this.locations,this.mio.root,this.lights.portrait,this.company.group,warm);
       if(this.loading!==flight||!this.unified||!this.wanted){district.dispose();return;}
       this.district=district;
       if(this.drinkPose)this.umbrella=rainGear(this.mio,district.source,district.plan,district.shade,this.drinkPose);
@@ -339,6 +350,7 @@ export class LifeStage {
       this.reportModel(district.source,started);
     }).catch(error=>{
       if(this.loading!==flight||!this.wanted)return;
+      this.earlyTown?.dispose();this.earlyTown=undefined;
       this.leaveDistrict();this.wanted="";this.loading=undefined;
       throw error;
     });
@@ -732,6 +744,7 @@ export class LifeStage {
     this.roadWorld.dispose();
     this.waitingStreet?.dispose();this.waitingStreet=undefined;
     this.wanted="";this.dropLighting();this.removeMirrors();this.model?.removeFromParent();
+    this.earlyTown?.dispose();this.earlyTown=undefined;
     if(this.kit)release(this.kit);
     this.leaveDistrict();this.mio.dispose();release(this.mio.root);this.company.dispose();release(this.contact);release(this.steam);
     this.lights.release();this.finish?.release();this.renderer.dispose();this.cache.trim(0);

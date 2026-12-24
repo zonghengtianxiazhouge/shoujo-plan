@@ -23,10 +23,27 @@ import {benchCats} from './cats.ts';
 import {sparrows} from './sparrows.ts';
 import { Contact } from "./contact.ts";
 
+export async function prepareDistrict(render:T.WebGLRenderer,scene:T.Scene,contact?:Contact,actor?:T.Object3D){
+ // The same layered surface is used with plain, instanced, batched,
+ // morph and skinned vertices. Link the variants together, not one per
+ // first sighting (e.g. on arrival of the first train).
+ if(render.extensions.has('KHR_parallel_shader_compile')){
+  const camera=new T.PerspectiveCamera();
+  // Link the actor against the actual town lights in the same batch,
+  // without reparenting the live actor or drawing a provisional frame.
+  const prepare=()=>Promise.all([
+   render.compileAsync(scene,camera),
+   actor&&render.compileAsync(actor,camera,scene),
+  ]);
+  if(contact)await contact.prepare(render,prepare);
+  else await prepare();
+ }
+}
+
 // Static architecture, moving parts and lighting are shared between the
 // observer and the optional walk. Callers own the actors and WebGLRenderer.
-export async function buildDistrict(render:T.WebGLRenderer,plan:Plan,nav:TownPath,traffic:Traffic,signal?:AbortSignal){
- const city=await loadPlace("town.glb");
+export async function buildDistrict(render:T.WebGLRenderer,plan:Plan,nav:TownPath,traffic:Traffic,signal?:AbortSignal,observer?:{city:Awaited<ReturnType<typeof loadPlace>>,actor:T.Object3D}){
+ const city=observer?.city??await loadPlace("town.glb");
  signal?.throwIfAborted();
  const contact=render.extensions.has('EXT_color_buffer_float')?new Contact():undefined;
  render.info.autoReset=false;
@@ -377,13 +394,7 @@ export async function buildDistrict(render:T.WebGLRenderer,plan:Plan,nav:TownPat
   scene.traverse(o=>{if(o instanceof T.InstancedMesh||o instanceof T.BatchedMesh)o.dispose()});
   release(scene);release(city.scene);
  }
- // The same layered surface is used with plain, instanced, batched,
- // morph and skinned vertices. Link the variants together, not one per
- // first sighting (e.g. on arrival of the first train).
- if(render.extensions.has('KHR_parallel_shader_compile')){
-  const camera=new T.PerspectiveCamera();
-  if(contact)await contact.prepare(render,scene,camera);
-  else await render.compileAsync(scene,camera);
- }
+ try{await prepareDistrict(render,scene,contact,observer?.actor);}
+ catch(error){dispose();throw error;}
  return {scene,lighting:day.uniforms,source:city.scene,bed,footContact,update,surface,draw,dispose,canTravel,obstructed,doorways};
 }

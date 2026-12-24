@@ -199,7 +199,7 @@ export const mountLife:MountObserver=(page,heading,memory,setSceneAction,openExp
         if(location.protocol==="file:"&&!document.getElementById("life3d:places.json")){
           failure(null,"请打开试玩包里的「打开3D.html」，也可以切到文字继续。");return;
         }
-        void createStage(canvas).then(s=>{
+        void createStage(canvas,quality.value==="town").then(s=>{
           if(destroyed){s.dispose();return;}
           stage=s;applyQuality();paint();
         },error=>{loading=false; if(!destroyed)failure(error,undefined,true);});
