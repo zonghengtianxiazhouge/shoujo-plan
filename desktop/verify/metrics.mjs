@@ -15,6 +15,12 @@ export function frames(ts, start, end) {
     maxInteriorMs:sorted.at(-1)??null,worstGapIncludingEdgesMs:Math.max(ts[0]===undefined?end-start:ts[0]-start, end-(ts.at(-1)??start), sorted.at(-1)??0),
     gapsOver100Ms:deltas.filter(n=>n>100).length,intervalMs:deltas.map(round)};
 }
+// Timestamp the observed fence success, not the earlier submission. Neither
+// series measures compositor presentation or display refresh.
+export function frameMetrics({submissions,completions},start,end){
+  assert.ok(completions.length<=submissions.length);
+  return {submissions:frames(submissions,start,end),gpuCompletions:frames(completions,start,end)};
+}
 export function originChecks(html,electron,{allowSoftware=false}={}){
   const differences=[];
   for(const field of ["fixtureSha256","rate","viewport","canvas","dpr","quality","renderer","scene","reducedMotion","visibility"]){

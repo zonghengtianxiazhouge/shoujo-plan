@@ -6,7 +6,7 @@ import {dirname,join,basename,resolve} from "node:path";
 import {setTimeout as sleep} from "node:timers/promises";
 import {hitClick,go,settings,checkpoint} from "../../tools/frontend-browser.mjs";
 import {readManualSave,readRuntimeCache} from "../../src/storage/schemas.ts";
-import {fixture,restore,openGame,waitFrame,hash,initializeBenchmarkFixture,requireBenchmarkProfile,benchmarkCheckpoint,runtimeFixtureProof} from "./game.mjs";
+import {fixture,restore,openGame,returnToScene,hash,initializeBenchmarkFixture,requireBenchmarkProfile,benchmarkCheckpoint,runtimeFixtureProof} from "./game.mjs";
 import {exportedNative as exported} from "./manual-json-observation.mjs";
 import {ownedDialog,windowTransitions} from "./native-ui.mjs";
 import {launch,ps,normalExit,requireCleanExit} from "./process.mjs";
@@ -94,12 +94,7 @@ export async function walkthrough(app,tmp,add,{can3d=true}={}){
     const before=await p.locator("#time").getAttribute("datetime");await hitClick(p.locator('[data-mode=text]'));await p.locator("#text-view").waitFor();
     assert.ok(await p.locator("#life-canvas").isHidden()&&(await p.locator("#text-place").innerText()).trim());await sleep(1100);
     assert.equal(await p.locator("#time").getAttribute("datetime"),before);
-    if(can3d){
-      await p.evaluate(()=>{window.g0Bench.last=null;});
-      await hitClick(p.locator('[data-mode="3d"]'));
-      const frame=await waitFrame(p,{paused:true});
-      assert.ok(frame.triangles>0&&frame.drawCalls>0);
-    }
+    if(can3d)await returnToScene(p,65_000,true);
     return {time:before,switchedBackTo3D:can3d};});
   await add("native-window-modes",async()=>{
     // Exercise the same native window without a concurrent software-rendered frame loop.

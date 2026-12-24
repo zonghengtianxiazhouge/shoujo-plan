@@ -27,7 +27,7 @@ const full=opts.mode==="full", pairs=+(values.pairs??(full?4:1)),secs=+(values.s
 for(const [n,min,max] of [[opts.width,640,7680],[opts.height,480,4320],[pairs,1,10],[secs,3,900],[soak,0,86400]])assert.ok(Number.isInteger(n)&&n>=min&&n<=max,"Unsupported numeric option");
 const scopes=functionalPlan(values["functional-scope"]??"all",soak);
 if(opts.only==="perf"&&values["functional-scope"])throw Error("--functional-scope requires functional execution");
-const report={version:1,utc:new Date().toISOString(),platform:process.platform,system:{os:os.release(),arch:os.arch(),cpu:os.cpus()[0]?.model,logical:os.cpus().length,ramBytes:os.totalmem(),powerNote:values["power-note"]??"unrecorded",graphicsNote:values["graphics-note"]??"unrecorded"},
+const report={version:2,frameTiming:"life-frame submissions and observed GPU fence completions; neither measures display presentation",utc:new Date().toISOString(),platform:process.platform,system:{os:os.release(),arch:os.arch(),cpu:os.cpus()[0]?.model,logical:os.cpus().length,ramBytes:os.totalmem(),powerNote:values["power-note"]??"unrecorded",graphicsNote:values["graphics-note"]??"unrecorded"},
   config:{mode:opts.mode,only:opts.only,width:opts.width,height:opts.height,quality:opts.quality,graphics:opts.graphics,pairs,seconds:secs,soakSeconds:soak,functionalJobs:opts.only==="perf"?[]:scopes},runs:[],checks:[],paired:[],failures:[],verdict:"incomplete"};
 await mkdir(opts.out,{recursive:true});const tmp=await mkdtemp(join(os.tmpdir(),"shoujo-g0-"));
 const flush=()=>writeFile(join(opts.out,"report.json"),JSON.stringify(report,null,2)+"\n");
@@ -80,7 +80,7 @@ async function run(kind,number,wantsPerf,role=null){
         const fx=fixture(rate);
         await check(kind+"-"+number+"-"+rate+"x",async()=>{
           const result=await measure(app,opts,fx,secs,tmp);r.phases.push(result);
-          assert.ok(result.healthy,"Missing frames, hidden tab, context loss or world clock did not progress at requested rate");return {fps:result.render.averageFps};});
+          assert.ok(result.healthy,"Missing frames, hidden tab, context loss or world clock did not progress at requested rate");return {submissionFps:result.submissions.averageFps,gpuCompletionFps:result.gpuCompletions.averageFps};});
       }
     }
     if(role==="interaction")await walkthrough(app,tmp,check,{can3d});
@@ -89,7 +89,7 @@ async function run(kind,number,wantsPerf,role=null){
       assert.ok(can3d,"No real first frame for endurance");
       const result=await measure(app,opts,fixture(120),soak,tmp);r.endurance=result;
       assert.ok(result.healthy,"Timed enclosure lost visibility/context or stopped progressing");
-      return {fps:result.render.averageFps,duration:result.render.durationMs,isolatedProcessAndProfile:true};
+      return {submissionFps:result.submissions.averageFps,gpuCompletionFps:result.gpuCompletions.averageFps,duration:result.submissions.durationMs,isolatedProcessAndProfile:true};
     });
     assert.deepEqual(r.errors,[],"Uncaught renderer error or crash");assert.deepEqual(r.outsideNetworkRequests,[],"Offline player attempted outside HTTP");
   }catch(e){r.failure=clean(e);report.failures.push(kind+"-"+number+"-launch-or-play");}
@@ -115,8 +115,10 @@ try{
       const a=html?.phases.find(x=>x.conditions.rate===rate),b=electron?.phases.find(x=>x.conditions.rate===rate);
       const differences=a&&b?originChecks(a.conditions,b.conditions,{allowSoftware:opts.graphics!=="hardware"}):["missing-phase"];
       const comparable=!differences.length&&a.healthy&&b.healthy;
-      report.paired.push({pair:i,rate,comparable,scope:opts.graphics==="hardware"?"hardware":"matched-software-only",differences,desktopMinusHtmlFps:comparable?b.render.averageFps-a.render.averageFps:null,
-        desktopMinusHtml1PercentLow:comparable&&a.render.onePercentLowFps!=null&&b.render.onePercentLowFps!=null?b.render.onePercentLowFps-a.render.onePercentLowFps:null});
+      report.paired.push({pair:i,rate,comparable,scope:opts.graphics==="hardware"?"hardware":"matched-software-only",differences,
+        desktopMinusHtmlSubmissionFps:comparable?b.submissions.averageFps-a.submissions.averageFps:null,
+        desktopMinusHtmlGpuCompletionFps:comparable?b.gpuCompletions.averageFps-a.gpuCompletions.averageFps:null,
+        desktopMinusHtmlSubmission1PercentLow:comparable&&a.submissions.onePercentLowFps!=null&&b.submissions.onePercentLowFps!=null?b.submissions.onePercentLowFps-a.submissions.onePercentLowFps:null});
     }
   }
   if(opts.only!=="perf"){
@@ -128,7 +130,9 @@ try{
   }
   const allPaired=report.paired.length>0&&report.paired.every(p=>p.comparable);
   report.comparisonStatus=!perf?"not-requested":!allPaired?"conditions-mismatched-or-unavailable":opts.graphics!=="hardware"?"matched-software-only-no-hardware-verdict":full&&pairs>=2?"eligible-for-human-review":"smoke-only-no-performance-conclusion";
-  report.medianPairedFpsDelta=Object.fromEntries([1,120].map(rate=>[rate,median(report.paired.filter(p=>p.comparable&&p.rate===rate).map(p=>p.desktopMinusHtmlFps))]));
+  const pairedDelta=key=>Object.fromEntries([1,120].map(rate=>[rate,median(report.paired.filter(p=>p.comparable&&p.rate===rate).map(p=>p[key]))]));
+  report.medianPairedSubmissionFpsDelta=pairedDelta("desktopMinusHtmlSubmissionFps");
+  report.medianPairedGpuCompletionFpsDelta=pairedDelta("desktopMinusHtmlGpuCompletionFps");
   report.verdict=report.failures.length?"failed":"completed";
 }catch(e){report.failures.push(clean(e));report.verdict="failed";}
 finally{await flush();await rm(tmp,{recursive:true,force:true,maxRetries:3,retryDelay:150}).catch(()=>{});}
