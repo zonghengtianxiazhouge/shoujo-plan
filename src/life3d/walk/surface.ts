@@ -41,6 +41,7 @@ const coats=`
  outgoingLight*=cover*(aperture+.062);
  if(dist<72.)outgoingLight+=D*illumination(site,N,dusk,wet).rgb*(1.-smoothstep(45.,72.,dist));
  int kind=int(finish+.5);
+ #ifndef TREE_BAND
  if(kind==1||kind==6){
   vec2 uv=kind==6?p.yx:p;
   float tooth=fibres(uv);
@@ -55,7 +56,9 @@ const coats=`
  }else if(kind==36){
   float grit=grain(p*285.15);
   outgoingLight*=.912+.266*speckle+.312*(grit-.5);
- }else if(kind==3){
+ }else
+ #endif
+ if(kind==3){
   // The blues of window glass follow the reflected view, not a projected image.
   vec3 r=reflect(-V,N);
   float sky=smoothstep(-.31,.44,r.y);
@@ -84,18 +87,21 @@ const coats=`
   outgoingLight*=.677+.525*breaks+.293*specks;
   outgoingLight+=D*(vec3(.15,.214,.056)*specks)*aperture*(1.-.81*dusk);
   outgoingLight+=vec3(.008,.015,.027)*(1.-breaks);
+ #ifndef TREE_BAND
  }else if(kind==23){
   // Broad transmission instead of a hard N.L across each folded petal.
   float s=grain(site.xz*vec2(2.8,3.4)+site.y*1.17);
   vec3 scattered=mix(vec3(.741,.799,.96),vec3(1.11,.982,.932),s);
   outgoingLight=mix(outgoingLight,D*scattered*vec3(1.035,.972,1.)*(.233+.584*aperture)*(1.-.783*dusk),.635);
   outgoingLight+=D*vec3(.181,.101,.091)*sun*smoothstep(.04,.9,-dot(normalize(aim),V));
+ #endif
  }else if(kind==24){
   vec2 st=vec2(site.x-.72*site.z,site.y);
   float groove=grain(st*vec2(36.,2.87)+grain(st*6.44)*2.03);
   float streak=grain(st*vec2(112.,9.131)+groove*2.03);
   outgoingLight*=.674+.382*groove+.297*streak;
   outgoingLight+=vec3(.017,.027,.01)*sun*smoothstep(.61,.833,grain(st*3.01));
+ #ifndef TREE_BAND
  }else if(kind==26||kind==27){
   // Cooled steel and tinted automotive glass. Reflections use the roof
   // probe, not the random lit-window treatment of static houses.
@@ -240,10 +246,12 @@ const coats=`
  }else if(kind==32){
   float bank=.818+.224*grain(site.xz*2.316);
   outgoingLight=(outgoingLight+.071*D*(1.-.91*dusk))*bank;
+ #endif
  }else if(kind==2||kind==11||kind==15){
   float reflectance=kind==2?.064:.155;
   outgoingLight+=vec3(.76,.86,.962)*(.049*fresnel+.087*max(0.,N.y))*reflectance*4.;
   outgoingLight+=pow(spec,46.)*vec3(1.,.955,.818)*reflectance*1.82;
+ #ifndef TREE_BAND
  }else if(kind==16){
   vec2 pos=site.xz;
   bool stream=site.y<-.21&&site.y>-.65;
@@ -274,8 +282,10 @@ const coats=`
  }else if(kind==17){
   float bubbles=sin(site.y*32.+tick*9.21+site.x*23.7);
   outgoingLight=mix(outgoingLight,vec3(.469,.756,.86),.317)+vec3(.259,.537,.732)*smoothstep(.44,1.,bubbles);
+ #endif
  }else if(kind==9){
   outgoingLight+=vec3(.178,.208,.239)*pow(spec,91.)+.031*fresnel;
+ #ifndef TREE_BAND
  }else if(kind>=40&&kind<=50){
   // Ink and cloth get sky fill rather than the mottling of a plaster wall.
   float rim=pow(fresnel,2.2);
@@ -285,6 +295,7 @@ const coats=`
  }else if(kind==12||kind==37){
   outgoingLight*=1.+.126*speckle+.131*mottling;
   outgoingLight+=vec3(.025,.023,.021)*fresnel;
+ #endif
  }else{
   outgoingLight*=1.+.097*speckle+.913*mottling;
  }
@@ -415,6 +426,7 @@ export function ink(kind:string,clock:{value:number},axis:{value:T.Vector3},day:
    ${sky?'transformed.x+=2.1*sin(.014*tick+site.z*.108);':''}
    #include <project_vertex>`);
   s.fragmentShader=`
+   ${kind==="canopy"?"#define TREE_BAND":""}
    ${people?'varying float coverage;':''}
    uniform float tick;
    ${controls?'uniform vec4 motor; varying float cabinZ;':''}

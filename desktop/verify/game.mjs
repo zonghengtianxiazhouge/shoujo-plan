@@ -6,7 +6,7 @@ import {join,relative,isAbsolute,sep} from "node:path";
 import {setTimeout as sleep} from "node:timers/promises";
 import {officialTown} from "../../src/app/town-session.ts";
 import {readManualSave,writeManualSave,readRuntimeCache,writeRuntimeCache} from "../../src/storage/schemas.ts";
-import {go,loadFile,recordAction,checkpoint} from "../../tools/frontend-browser.mjs";
+import {hitClick,go,loadFile,recordAction,checkpoint} from "../../tools/frontend-browser.mjs";
 import {observeWorld} from "../../src/observation/adapter.ts";
 import {shotFor} from "../../src/life3d/catalog.ts";
 import {frames,counterSummary,processCpu} from "./metrics.mjs";
@@ -22,11 +22,30 @@ export function fixture(rate=1,minutes=865){
 }
 function tap(){
   if(window.g0Bench)return;
-  const state=window.g0Bench={last:null,firstEpoch:null,buffer:null,sceneChanges:[],lost:false,hidden:false};
+  const state=window.g0Bench={last:null,firstEpoch:null,firstReady:null,submitted:null,buffer:null,sceneChanges:[],lost:false,hidden:false};
   document.addEventListener("visibilitychange",()=>{if(state.buffer&&document.hidden)state.hidden=true;});
   document.addEventListener("webglcontextlost",()=>{state.lost=true;},true);
-  document.addEventListener("life-frame",({detail:f})=>{
-    const tick=performance.now();state.firstEpoch??=performance.timeOrigin+tick;state.last=f;
+  document.addEventListener("life-frame",({target,detail:f})=>{
+    const tick=performance.now();
+    state.firstDraw??={modelLoadMs:Number(target.dataset.loadMs),startMs:Number(target.dataset.firstDrawStartMs),drawMs:Number(target.dataset.firstDrawMs)};
+    state.firstEpoch??=performance.timeOrigin+tick;state.submitted=f;
+    const buffer=state.buffer;
+    const gl=target.getContext("webgl2"),sync=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);
+    if(!sync)return;
+    gl.flush();
+    // A life-frame is a submission, not proof that the GPU has finished.
+    // Poll without blocking input. Require a visible canvas on the following paint.
+    const ready=()=>{
+      const status=gl.clientWaitSync(sync,0,0);
+      if(status===gl.TIMEOUT_EXPIRED){requestAnimationFrame(ready);return;}
+      gl.deleteSync(sync);
+      if(status===gl.WAIT_FAILED||gl.isContextLost()){state.lost=true;return;}
+      if(document.hidden||!target.isConnected||!target.hasAttribute("data-life-ready")||!target.checkVisibility({opacityProperty:true,visibilityProperty:true}))return;
+      state.firstReady??=performance.timeOrigin+performance.now();
+      state.last=f;
+      if(buffer&&buffer===state.buffer)state.completed++;
+    };
+    requestAnimationFrame(ready);
     if(!state.buffer)return;
     state.buffer.push(tick);
     const key=[f.place,f.action,f.frame,f.rain].join("|");if(state.sceneChanges.at(-1)?.key!==key)state.sceneChanges.push({key,at:f.time,tick});
@@ -54,15 +73,16 @@ export async function openGame(app,{fresh=true,meter=true}={}){
       return {url:location.protocol==="file:"?"file://<isolated HTML>":location.href,visibility:document.visibilityState,focused:document.hasFocus(),notice:document.querySelector(".scene-notice p")?.textContent??null,
         fallbackOffered:Boolean(document.querySelector(".scene-notice:not([hidden]) button:not([hidden])")),canvas:c?{width:c.width,height:c.height,css:[c.clientWidth,c.clientHeight],actorLoaded:!!c.dataset.actorInventory,sceneLoaded:!!c.dataset.inventory}:null,
         meterRequested:new URLSearchParams(location.search).has("meter"),meterObserverInstalled:!!window.g0Bench,firstFrameSeen:!!window.g0Bench?.last,
+        firstDraw:window.g0Bench?.firstDraw,firstReadyMs:window.g0Bench?.firstReady==null?null:window.g0Bench.firstReady-performance.timeOrigin,
         firstSubmitMs:window.g0Bench?.firstEpoch==null?null:window.g0Bench.firstEpoch-performance.timeOrigin,
-        triangles:window.g0Bench?.last?.triangles??null,quality:window.g0Bench?.last?.renderQuality??null,
+        triangles:window.g0Bench?.submitted?.triangles??null,quality:window.g0Bench?.submitted?.renderQuality??null,
         webgl2Probe:!!gl,probeRenderer:renderer??null,contextLost:gl?.isContextLost()??null};
     }).catch(()=>({inspectionUnavailable:true}));
     const e=Error("No real 3D frame: "+(diag.notice||cause.message));e.frameDiagnostic=diag;e.startupPartial={processToWelcomeObservedMs:firstInteractiveMs,processToGameObservedMs:gameReadyMs,processToFirstRenderSubmitMs:null};throw e;
   }
-  const first=await p.evaluate(()=>({epoch:window.g0Bench.firstEpoch,action:window.g0Bench.last.action,place:window.g0Bench.last.place}));
+  const first=await p.evaluate(()=>({draw:window.g0Bench.firstDraw,epoch:window.g0Bench.firstEpoch,ready:window.g0Bench.firstReady,action:window.g0Bench.last.action,place:window.g0Bench.last.place}));
   return {processToWelcomeObservedMs:firstInteractiveMs,processToGameObservedMs:gameReadyMs,
-    processToFirstRenderSubmitMs:first.epoch-app.spawnAt,firstScene:first.place,firstAction:first.action};
+    firstDraw:first.draw,processToFirstRenderSubmitMs:first.epoch-app.spawnAt,processToFirstGpuReadyMs:first.ready-app.spawnAt,firstScene:first.place,firstAction:first.action};
 }
 export async function nativeFile(app,kind,path,click){
   await ownedDialog(app,kind,path,click);
@@ -136,7 +156,7 @@ export async function initializeBenchmarkFixture(app,opts,fx,tmp) {
   const p=app.page,seed=benchmarkCheckpoint(fx);
   await go(p,"observe");
   const clock=p.locator("#clock-pause");
-  if(await clock.getAttribute("aria-pressed")!=="true")await clock.click();
+  if(await clock.getAttribute("aria-pressed")!=="true")await hitClick(clock);
   await p.waitForFunction(()=>document.querySelector("#clock-pause").getAttribute("aria-pressed")==="true");
   if(!meteredReloads.has(p)){await p.addInitScript(tap);meteredReloads.add(p);}
   // Electron launches without this query on purpose; openGame may already have
@@ -186,23 +206,33 @@ export async function measure(app,opts,fx,seconds,tmp){
   const t=performance.now();
   // Open and close recording on renderer wall time; not the virtual clock, nor raw rAF.
   let watchdog;
-  const acquisition=await Promise.race([p.evaluate(async duration=>{
-    const s=window.g0Bench;s.buffer=[];s.sceneChanges=[];s.hidden=document.hidden;
-    const start=performance.now();
-    document.querySelector("#clock-pause").click();
-    await new Promise(resolve=>setTimeout(resolve,duration));
-    const end=performance.now(),ts=s.buffer;s.buffer=null;
-    const worldAt=s.last?.time,sceneChanges=s.sceneChanges;
-    document.querySelector("#clock-pause").click();
-    return {start,end,ts,worldAt,sceneChanges,contextLost:s.lost,hidden:s.hidden};
-  },seconds*1000),new Promise((_,reject)=>{watchdog=setTimeout(()=>reject(Error("No bounded renderer response at end of timed window")),seconds*1000+30_000);})]).finally(()=>clearTimeout(watchdog));
+  const clock=p.locator("#clock-pause");
+  const record=async()=>{
+    await clock.evaluate((el,duration)=>el.addEventListener("click",e=>{
+      if(!e.isTrusted)return;
+      const s=window.g0Bench;
+      s.buffer=[];s.completed=0;s.sceneChanges=[];s.hidden=document.hidden;
+      const start=performance.now();
+      s.recording=new Promise(resolve=>setTimeout(()=>{
+        const end=performance.now(),ts=s.buffer;s.buffer=null;
+        resolve({start,end,ts,completed:s.completed,worldAt:s.last?.time,sceneChanges:s.sceneChanges,contextLost:s.lost,hidden:s.hidden});
+      },duration));
+    },{once:true,capture:true}),seconds*1000);
+    await hitClick(clock);
+    assert.equal(await clock.getAttribute("aria-pressed"),"false","World did not resume");
+    const result=await p.evaluate(()=>window.g0Bench.recording);
+    await hitClick(clock);
+    assert.equal(await clock.getAttribute("aria-pressed"),"true","World did not pause");
+    return result;
+  };
+  const acquisition=await Promise.race([record(),new Promise((_,reject)=>{watchdog=setTimeout(()=>reject(Error("No bounded renderer response at end of timed window")),seconds*1000+30_000);})]).finally(()=>clearTimeout(watchdog));
   const wall=performance.now()-t,after=await processInfo(app.cdp),counters=await samples;
   const render=frames(acquisition.ts,acquisition.start,acquisition.end);
   const r={durationRequestedSeconds:seconds,conditions:baseline,render,cpu:processCpu(before,after,wall,os.cpus().length),
     counters: Object.fromEntries(["workingSetBytes","privateBytes","gpu3dBusiestEnginePct","gpuDedicatedBytes","gpuSharedBytes"].map(k=>[k,counterSummary(counters.samples,k)])),
     rawCounterSamples:counters.samples,counterError:counters.error??null,worldAdvancedMs:acquisition.worldAt-fx.nowMs,
-    contextLost:acquisition.contextLost,hidden:acquisition.hidden,scenes:acquisition.sceneChanges.map(s=>({...s,tick:s.tick-acquisition.start}))};
+    gpuCompletedFrames:acquisition.completed,contextLost:acquisition.contextLost,hidden:acquisition.hidden,scenes:acquisition.sceneChanges.map(s=>({...s,tick:s.tick-acquisition.start}))};
   r.worldRateRatio=r.worldAdvancedMs/((acquisition.end-acquisition.start)*fx.rate);
-  r.healthy=render.count>=2&&r.worldAdvancedMs>0&&!r.contextLost&&!r.hidden&&r.worldRateRatio>=.65&&r.worldRateRatio<=1.35;
+  r.healthy=render.count>=2&&r.gpuCompletedFrames>=2&&r.worldAdvancedMs>0&&!r.contextLost&&!r.hidden&&r.worldRateRatio>=.65&&r.worldRateRatio<=1.35;
   return r;
 }

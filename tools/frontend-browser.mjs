@@ -55,6 +55,43 @@ async function leaveChart(page) {
   for(let level=0;level<6&&await back.isVisible();level++)await back.click();
   await back.waitFor({state:"hidden"});
 }
+// Slow software WebGL can block Playwright's two stable animation frames.
+// Hit-test in CSS pixels and require the browser's actual click on this control.
+export async function revealControl(control){
+  const page=control.page();
+  await control.waitFor({state:"visible"});
+  // The running town fades its transport to opacity zero until hovered.
+  const target=await control.elementHandle();
+  const {x,y}=await target.evaluate(el=>{
+    const r=el.getBoundingClientRect();
+    return {x:Math.floor(r.left+r.width/2),y:Math.floor(r.top+r.height/2)};
+  });
+  try{
+    await page.mouse.move(x,y);
+    await page.waitForFunction(el=>el.checkVisibility({opacityProperty:true,visibilityProperty:true}),target,{polling:40});
+  }finally{await target.dispose();}
+}
+export async function hitClick(control){
+  const start=performance.now();
+  await revealControl(control);
+  const proof=await control.evaluateHandle(el=>{
+    const r=el.getBoundingClientRect(),x=Math.floor(r.left+r.width/2),y=Math.floor(r.top+r.height/2);
+    if(!el.checkVisibility({opacityProperty:true,visibilityProperty:true})||el.matches(":disabled")||
+        el.closest('[inert],[aria-disabled="true"]')||!el.contains(document.elementFromPoint(x,y)))
+      throw Error("Control not visible, enabled and hit at its center: "+el.outerHTML.slice(0,120));
+    const result={x,y,trusted:false};
+    el.addEventListener("click",e=>{result.trusted=e.isTrusted&&e.button===0&&el.contains(e.target);},{capture:true,once:true});
+    return result;
+  });
+  try{
+    const {x,y}=await proof.jsonValue();
+    assert.ok(performance.now()-start<25_000,"Timed out before click on "+control);
+    await control.page().mouse.click(x,y);
+    assert.equal((await proof.jsonValue()).trusted,true,"No trusted left click on "+control);
+    assert.ok(performance.now()-start<25_000,"Click exceeded 25 s on "+control);
+  }finally{await proof.dispose();}
+}
+
 export async function openMenu(page) {
   if(await page.locator("#wind-frame").count()){
     await leaveChart(page);
@@ -74,7 +111,7 @@ export async function go(page, name) {
     if(await page.locator("#folio-menu[open]").count())await page.locator("#folio-close").click();
   } else if (await page.locator("#player").getAttribute("data-page") !== name) {
     await openMenu(page);
-    await page.locator('nav button[data-page="' + name + '"]').click();
+    await hitClick(page.locator('nav button[data-page="' + name + '"]'));
   }
   await page.locator("#page-" + name + ":not([inert])").waitFor();
 }
@@ -84,10 +121,10 @@ export async function settings(page, category) {
     await openMenu(page);
     const saves=page.locator("#settings-saves");
     if(category==="saves"){
-      if(!await saves.isVisible())await page.locator("#folio-saves").click();
+      if(!await saves.isVisible())await hitClick(page.locator("#folio-saves"));
       await saves.waitFor();return;
     }
-    if(await saves.isVisible())await page.locator("#wind-nav [data-leaf=settings]").click();
+    if(await saves.isVisible())await hitClick(page.locator("#wind-nav [data-leaf=settings]"));
   }
   await go(page, "settings");
   const tab = page.locator('[data-settings-category="' + category + '"]');

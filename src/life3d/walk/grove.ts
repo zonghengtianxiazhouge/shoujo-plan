@@ -8,7 +8,7 @@ type Row={record:Piece;min:number;max:number;near:number};
 // Batch compatible light receivers, not arbitrary square blocks. The view,
 // shadow, mirror and work light each get a separate per-instance frustum.
 // Large individual landmarks, glass and animated parts keep their meshes.
-export function streetscape(scene:T.Scene,plan:Plan,shapes:ReadonlyMap<string,T.BufferGeometry>,material:T.Material){
+export function streetscape(scene:T.Scene,plan:Plan,shapes:ReadonlyMap<string,T.BufferGeometry>,material:T.Material,canopy:T.Material){
  const rest:Piece[]=[];
  const bands:Record<Band,Row[]>={avenue:[],blossoms:[],fixtures:[],treeLine:[]};
  for(const p of plan.items){
@@ -32,6 +32,15 @@ export function streetscape(scene:T.Scene,plan:Plan,shapes:ReadonlyMap<string,T.
    bands.fixtures.push({record:p,min:0,max,near:0});
   }else rest.push(p);
  }
+ // Only specialize batches whose actual prototypes (including every LOD)
+ // use this subset of coats. A new finish falls back to the complete shader.
+ const treeFinishes=new Set([0,3,4,9,11,13,24]);
+ function treeOnly(key:string){
+  const attr=shapes.get(key)!.getAttribute('_surface');
+  if(!attr)return false;
+  for(let i=0;i<attr.count;i++)if(!treeFinishes.has(attr.getX(i)))return false;
+  return true;
+ }
  const matrix=new T.Object3D();
  const batches=(Object.keys(bands) as Band[]).map(name=>{
   const records=bands[name];
@@ -47,7 +56,8 @@ export function streetscape(scene:T.Scene,plan:Plan,shapes:ReadonlyMap<string,T.
    vertices+=geo.attributes.position!.count;
    indices+=geo.index!.count;
   }
-  const mesh=new T.BatchedMesh(records.length,vertices,indices,material);
+  const trees=(name==='treeLine'||name==='avenue')&&[...ids.keys()].every(treeOnly);
+  const mesh=new T.BatchedMesh(records.length,vertices,indices,trees?canopy:material);
   mesh.name=name;
   // Built-in culling runs against each original prototype, including the
   // new geometry when switching tiers. No global bounding ball is needed.
