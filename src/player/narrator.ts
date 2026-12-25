@@ -11,8 +11,8 @@ import { narrator, readings, attitudes } from "./narrator-copy.ts";
 
 // This projection has no command port. Nothing about opening a slip, editing a
 // draft or reading a hint is an event in any character's world.
-function heard(engine:SimulationEngine){
-  return Object.values(interactionView(engine).turns).filter(t=>t.actor==="lead"&&heardDialogue(t,engine.nowMs));
+export function hasHeardPlayer(engine:SimulationEngine){
+  return Object.values(interactionView(engine).turns).some(t=>t.actor==="lead"&&heardDialogue(t,engine.nowMs));
 }
 
 export function reading(key:keyof typeof readings,value:number){
@@ -47,7 +47,7 @@ export function narratorNote(engine:SimulationEngine,life:LifeConfig){
   if(first===second)rows.push({label:ease!,value:Math.floor(a)+" · "+hope+" "+Math.floor(b),line:first});
   else rows.push({label:ease!,value:String(Math.floor(a)),line:first},{label:hope!,value:String(Math.floor(b)),line:second});
   return {rows,issues:pressures(progress(storyView(engine),engine.nowMs)),
-    attitude:attitude(stage(log(engine),heard(engine).length>0))};
+    attitude:attitude(stage(log(engine),hasHeardPlayer(engine)))};
 }
 
 export { endsConversation,meetingState } from "../adapters/first-meeting.ts";

@@ -106,6 +106,7 @@ try{
   await at("#ordinary-status").filter({hasText:"真实模型已连接"}).waitFor({timeout:7500});
   await p.keyboard.press("Escape");
   await at("#words").waitFor();
+  assert.equal(await at("#words").getAttribute("placeholder"),narrator.placeholder);
   await shot("room");
   const game=officialTown();
   async function checkHint(text){
@@ -126,6 +127,7 @@ try{
     await at("#model-waiting").waitFor({state:"hidden",timeout:8500});
     if(issue)throw issue;
     if(turn.reply)await at("#reply-preview").filter({hasText:turn.reply}).waitFor({timeout:5500});
+    assert.equal(await at("#words").getAttribute("placeholder"),"和澪说点什么…");
     const snapshot=readRuntimeCache(await checkpoint(p)).snapshot;
     const e=game.restore(snapshot),entries=log(e);
     assert.equal(entries.filter(x=>x.kind==="turn"&&x.result&&x.cue.scene==="voice").length,i+1);

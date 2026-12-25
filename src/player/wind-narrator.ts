@@ -81,7 +81,7 @@ export function windNarrator(root:HTMLElement,world:PlayerRuntime,prologue:reado
   }
   function sync(){
     root.toggleAttribute("data-first-meeting",world.opening);
-    input.placeholder=world.opening?narrator.placeholder:placeholder;
+    input.placeholder=world.awaitingFirstLine?narrator.placeholder:placeholder;
     link.hidden=!world.opening;
   }
   sync();
@@ -93,6 +93,8 @@ export function windNarrator(root:HTMLElement,world:PlayerRuntime,prologue:reado
     },
     update(){
       if(!world.opening)return;
+      // A draft, a confirmation click and a failed request have no hearing receipt.
+      if(input.placeholder===narrator.placeholder&&!world.awaitingFirstLine)input.placeholder=placeholder;
       link.disabled=world.busy;
       setText(link,world.game?.models.ordinary?"模型设置":"离线示例 · 连接模型");
       if(world.busy||document.hidden||slip.open)return;

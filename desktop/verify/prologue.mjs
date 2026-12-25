@@ -79,15 +79,18 @@ try{
   if(edited){
     await slip.locator(".slip-edit").click();await slip.waitFor({state:"hidden"});
     assert.equal(await words.inputValue(),scripts.H1[0]);
+    assert.equal(await words.getAttribute("placeholder"),narrator.placeholder);
     assert.deepEqual(await cache(),initial);
     await words.fill(scripts["H2-privacy"][0]);await words.press("Enter");
   }else await slip.locator(".slip-send").click();
   await p.locator("#reply-preview").waitFor();
   assert.equal(await slip.isVisible(),false);
+  assert.equal(await words.getAttribute("placeholder"),"和澪说点什么…");
   await outside();
   await words.fill(scripts.H1[1]);await send.click();
   await p.locator(".narrator-hint").filter({hasText:narrator.reminder}).waitFor();
   assert.equal(await clock(),firstEvening);
+  assert.equal(await words.getAttribute("placeholder"),"和澪说点什么…");
   await shot("reminder");
   await words.fill(scripts.H1[2]);await send.click();
   await p.locator(".narrator-hint").filter({hasText:narrator.farewell}).waitFor();

@@ -14,7 +14,7 @@ import { interactionView } from "../src/interaction/state.ts";
 import { storyView } from "../src/story/runtime.ts";
 import { playerRuntime } from "../src/player/runtime.ts";
 import { attitudes,eveningPages,narrator,readings } from "../src/player/narrator-copy.ts";
-import { endsConversation,meetingState,narratorNote,pressures,reading } from "../src/player/narrator.ts";
+import { endsConversation,hasHeardPlayer,meetingState,narratorNote,pressures,reading } from "../src/player/narrator.ts";
 import type { TaskRequest } from "../src/model/tasks.ts";
 import { shotFor } from "../src/life3d/catalog.ts";
 import { observeWorld } from "../src/observation/adapter.ts";
@@ -59,6 +59,7 @@ test("舞台和阅读锁可嵌套，切后台不补时；放行后按原速走�
     assert.equal(world.observe().time,firstEvening);
     const restored=start();
     assert.ok(!restored.opening);
+    assert.equal(restored.awaitingFirstLine,false);
     assert.equal(restored.observe().time,firstEvening);
     restored.close();
     world.finishOpening();world.finishOpening();mono+=1500;world.tick();
@@ -67,6 +68,21 @@ test("舞台和阅读锁可嵌套，切后台不补时；放行后按原速走�
     world.load(writeManualSave(town.start(undefined,"aoniwa").snapshot()));
     assert.equal(world.opening,false);
     assert.equal(world.observe().time,at(6,18,0));
+  }finally{world.close();}
+});
+
+test("首句提示只等实际送达，不等序幕解锁；初闻纸条不催问，各种收束共用中性旁白",async()=>{
+  const world=playerRuntime(new Date(),()=>0,undefined,false,"opening");
+  try{
+    assert.equal(narrator.placeholder,"现在，只有她能听见你。试着说第一句话…");
+    assert.equal(world.awaitingFirstLine,true);
+    world.narrator();
+    assert.equal(world.awaitingFirstLine,true);
+    await world.interact(g=>g.say(scripts.H1[0]!));
+    assert.equal(world.awaitingFirstLine,false);
+    assert.equal(world.meeting().completed,false);
+    assert.equal(world.narrator().attitude[0],"正警觉着呢，满屋子找声源，连这声音打哪儿冒出来的、有没有恶意都还没排干净。");
+    assert.equal(narrator.farewell,"「行啦，第一照面先到这儿。时间要继续往前走了——明天是周一，她还得走进那间教室。平时我不打扰你们，想翻看她的状态和态度，随时点角落叫我就行。」");
   }finally{world.close();}
 });
 
@@ -346,10 +362,12 @@ test("失败不算沉默；重试后真沉默即收束，首轮越界有独立�
     await s.say(scripts.H3[0]!);
     assert.deepEqual(meetingState(e),{completed:false,remind:false});
     assert.equal(stage(log(e))[0]?.from,"unaware");
+    assert.equal(hasHeardPlayer(e),false);
     fail=false;
     await s.retry({kind:"conversation",owner:Object.keys(interactionView(e).turns)[0]!});
     assert.deepEqual(meetingState(e),{completed:true,remind:false});
     assert.equal(entities(e).length,1);
+    assert.equal(hasHeardPlayer(e),true);
     const lines=narratorNote(save(e),life).attitude;
     assert.deepEqual(lines,[attitudes.first_heard,attitudes.closed_polite,attitudes.alarmed_watched]);
   }finally{s.close();}
