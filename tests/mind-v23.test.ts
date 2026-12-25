@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { bindMioSession } from "../src/app/mio-session.ts";
-import { personal } from "../src/interaction/mind/memory.ts";
+import { characterFrame,view } from "../src/adapters/mind-runner.ts";
+import { lookup } from "../src/interaction/mind/protocol.ts";
+import { ledger,personal } from "../src/interaction/mind/memory.ts";
 import { judgment,judge,stage } from "../src/interaction/mind/review.ts";
 import { COMMIT,NOTE,log,type Entry,type Source } from "../src/interaction/mind/types.ts";
 import type { Decision } from "../src/interaction/mind/runtime.ts";
@@ -141,4 +143,81 @@ test("同一份日结：两名同学与两组独处各唤起一次；沉默、�
       }finally{session.close();}
     }
   }finally{s.close();}
+});
+
+test("隔夜卡保留写入时间，正式来话和翻查中分别标注原话时间与来源，不认作履约",async()=>{
+  const e=town.start(undefined,"aoniwa"),s=bindMioSession(e,town);
+  const phrase="说到做到",query={tool:"recall_memory",query:"前天 "+phrase,days_back:7};
+  let source="";
+  try{
+    s.ordinary({async respond(r){
+      if(r.data.mind==="judge")return {text:'{"changes":[]}'};
+      if(r.data.mind==="review"){
+        source=JSON.parse(r.prompt).today.find((x:Source)=>x.channel==="player_claim").id;
+        return {text:JSON.stringify({diary:"日记",friend_updates:[],growth_clues:[],
+          mood_and_concerns:{drop_moods:[],keep_concerns:[]},
+          memory_cards:[{text:phrase,quote_id:source,source_ids:[source],scene_tag:null}]})};
+      }
+      return {text:JSON.stringify({say:"嗯",mind:"",do:null,mood:null})};
+    }});
+    e.advanceVirtual(at(6,18,50)-e.nowMs);
+    await s.say(phrase);
+    e.advanceVirtual(at(7,0)-e.nowMs);
+    await s.settleOfflineDay(e.nowMs);
+    assert.ok(source.endsWith("-in"));
+  }finally{s.close();}
+  const back=town.restore(readManualSave(writeManualSave(e.snapshot())));
+  back.advanceVirtual(at(8,19)-back.nowMs);
+  const session=bindMioSession(back,town);
+  const origin={原话:{id:source,at:"2026-12-06 18:50",channel:"player_claim"},写卡时间:"2026-12-07 00:00"};
+  const requests:string[]=[];
+  try{
+    session.ordinary({async respond(r){
+      if(r.data.mind==="judge")return {text:'{"changes":[]}'};
+      requests.push(r.prompt);
+      return {text:JSON.stringify(requests.length===1?query:{say:"",mind:"",do:null,mood:null})};
+    }});
+    await session.say("是我");
+    assert.equal(requests.length,2);
+    const initial=JSON.parse(requests[0]!),found=JSON.parse(requests[1]!).翻书结果[0].result.records;
+    assert.equal(initial.想起,phrase);
+    assert.deepEqual(initial.想起的引语出处,origin);
+    assert.equal(found[0].id,source);
+    const card=found.find((x:Source)=>x.kind==="card");
+    assert.deepEqual(card.引语出处,origin);
+    assert.equal(card.at,origin.写卡时间);
+    const r=view(back),life=town.config.life,sources=ledger(r,life,"lead",log(back));
+    const own=lookup({tool:"query_own_record",kind:"speech",date:"2026-12-06"},sources,back.nowMs);
+    assert.ok(own.status==="ok"&&own.records.some(x=>x.id===source&&x.channel==="player_claim"));
+    assert.ok(!sources.some(x=>x.kind==="appointment"&&x.text.includes(phrase)));
+    assert.equal(sources.find(x=>x.id===card.id)?.at,at(7,0));
+    const peer=characterFrame(r,life,{actor:"chinatsu",scene:"peer",peer:"lead",key:"test",reason:"碰见"});
+    assert.ok(!JSON.stringify(peer).includes(phrase)&&!JSON.stringify(peer).includes(source));
+    assert.equal(lookup(query,peer.sources,back.nowMs).status,"not_found");
+  }finally{session.close();}
+});
+
+test("限定日期不以归档日替代引语日；混合、断链、同名、旧卡及窗口外证据不猜来源",()=>{
+  const line:Source={id:"claim",kind:"speech",channel:"player_claim",at:at(6,18,50),text:"说到做到"};
+  const card:Source={id:"card",kind:"card",channel:"personal",at:at(7,0),text:line.text,
+    quote_id:line.id,source_ids:[line.id]};
+  const find=(query:string,items=[line,card],days_back=3)=>{
+    const result=lookup({tool:"recall_memory",query,days_back},items,at(8,0));
+    return result.status==="ok"?result.records:[];
+  };
+  assert.equal(find(line.text)[0]?.at,card.at);
+  assert.deepEqual(find("12月6日 说到做到").map(s=>s.id),["claim","card"]);
+  for(const q of ["12月7日","12月7日 说到做到","昨天 说到做到"])assert.deepEqual(find(q),[]);
+  const {quote_id,...old}=card;
+  for(const items of [[line,old],[line,{...card,source_ids:["other"]}],[line,{...card,source_ids:[line.id,"other"]}],
+    [card],[line,line,card],[{...line,kind:"mind" as const},card],[{...line,at:at(7,2)},card]]){
+    const match=find(line.text,items).find(s=>s.id===card.id);
+    assert.ok(match&&!match.引语出处);
+    for(const day of ["12月6日","12月7日"])assert.ok(!find(day,items).some(s=>s.id===card.id));
+  }
+  const narrow=find(line.text,[line,card],1);
+  assert.equal(narrow.length,1);
+  assert.equal(narrow[0]!.id,card.id);
+  assert.equal(narrow[0]!.引语出处,undefined);
+  assert.deepEqual(find("昨天",[line,card],1),[]);
 });

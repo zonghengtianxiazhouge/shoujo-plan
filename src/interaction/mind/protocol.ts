@@ -2,7 +2,7 @@ import { shortText } from "../../model/language.ts";
 import type { Json } from "../../core/json.ts";
 import { hasPrivateText } from "../../core/private-text.ts";
 import { row } from "../../story/schema.ts";
-import { person,type Concern,type TurnResult,type Cue,type Source,date } from "./types.ts";
+import { person,type Concern,type TurnResult,type Cue,type Source,date,stamp } from "./types.ts";
 import { DAY_MS } from "../../core/clock.ts";
 import { castIds,townCards } from "../../content/town/cast.ts";
 
@@ -47,6 +47,17 @@ export function turnResult(raw:Json,cue:Cue):TurnResult{
       d.action.candidateId:typeof d.action==="string"?d.action.slice(0,80):"invalid"}};
 }
 
+// Resolve only in the observer's current window. A compiled card can have
+// several roots; its newest quote must not date the whole collection.
+export function quoteOrigin(card:Source,sources:Source[]){
+  if(card.kind!=="card"||!card.quote_id||card.source_ids?.length!==1||card.source_ids[0]!==card.quote_id)return;
+  const roots=sources.filter(s=>s.id===card.quote_id);
+  const line=roots[0];
+  if(roots.length!==1||line?.kind!=="speech"||line.at>card.at)return;
+  return {写卡时间:stamp(card.at),原话:{id:line.id,at:stamp(line.at),channel:line.channel,...line.peer?{peer:line.peer}:{}}};
+}
+type Recalled=Source&{引语出处?:ReturnType<typeof quoteOrigin>};
+
 // Rank only within the caller's own, time-bounded ledger. A date narrows a
 // query; it must not turn an unrelated claim into a successful lookup.
 function recall(query:string,sources:Source[],cutoff:number){
@@ -65,9 +76,11 @@ function recall(query:string,sources:Source[],cutoff:number){
   const names=castIds.filter(a=>rest.includes(a)||rest.includes(townCards[a].name.slice(-2)));
   const lunch=/午休|中午|午饭|午餐|食堂/u.test(rest);
   const speech=/怎么回|怎么说|说什么|原话|回复|答应|说的/u.test(rest);
-  const ranked:{s:Source;score:number}[]=[];
+  const ranked:{s:Recalled;score:number}[]=[];
   for(const s of sources){
-    const matchDay=day===date(s.at);
+    const origin=quoteOrigin(s,sources);
+    const matchDay=day!==undefined&&day===(s.kind==="card"?origin?.原话.at.slice(0,10):date(s.at));
+    if(day&&!matchDay&&(s.kind==="speech"||s.kind==="card"))continue;
     const body=s.text.toLowerCase(),tag=s.tag??"";
     let score=0;
     for(const w of parts){
@@ -78,9 +91,10 @@ function recall(query:string,sources:Source[],cutoff:number){
     if(names.some(a=>a===s.peer||body.includes(townCards[a].name.slice(-2))))score+=5;
     if(lunch&&(/lunch/.test(tag)||/午休|中午|午饭|食堂/.test(body)))score+=3;
     if(!score&&!(matchDay&&!rest))continue;
-    if(matchDay)score+=8;
+    // A dated tie favors the utterance. Undated recalls retain their usual recency order.
+    if(matchDay)score+=origin?7:8;
     if(speech&&s.kind==="speech")score+=s.channel==="heard_direct"?5:2;
-    ranked.push({s,score});
+    ranked.push({s:origin?{...s,引语出处:origin}:s,score});
   }
   return ranked.sort((a,b)=>b.score-a.score||b.s.at-a.s.at).slice(0,16).map(x=>x.s);
 }
@@ -90,7 +104,7 @@ export function lookup(raw:Json,sources:Source[],cutoff:number){
   const none={status:"not_found"} as const;
   try{
     const t=row(raw,"tool query days_back kind date","翻书");
-    let matches:Source[];
+    let matches:Recalled[];
     if(t.tool==="query_own_record"){
       row(raw,"tool kind date","本人记录");
       check(typeof t.kind==="string"&&["activity","spending","speech","appointment","meal"].includes(t.kind));

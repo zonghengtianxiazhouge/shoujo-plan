@@ -23,7 +23,7 @@ import { STORY } from "../story/runtime.ts";
 import type { StoryState } from "../story/types.ts";
 import { progress,sceneContext } from "../interaction/mind/scene.ts";
 import { ledger,moods,personal,surroundings } from "../interaction/mind/memory.ts";
-import { check,lookup,reminders,words,turnResult } from "../interaction/mind/protocol.ts";
+import { check,lookup,quoteOrigin,reminders,words,turnResult } from "../interaction/mind/protocol.ts";
 import { impression,growth,judgment,nightly,stage,review,judge,revision } from "../interaction/mind/review.ts";
 import { ticket,type Decision,type Ticket } from "../interaction/mind/runtime.ts";
 
@@ -68,7 +68,8 @@ export function characterFrame(r:View,life:LifeConfig,cue:Cue){
     地点感受:context.place,在场感受:context.encounter,
     此刻心情:current.filter(x=>x.layer==="top").map(m=>m.about+"（"+m.feeling+"）"),心底底色:bottom,
     挂念:p.concerns.map(({text,remind})=>({text,remind})),朋友印象:friend,
-    想起:memory?.text,近况:facts.filter(s=>s.at>=Math.max(since,at-360*MINUTE)||s.kind==="appointment"&&at-s.at<=DAY_MS).slice(-8).map(time),
+    想起:memory?.text,想起的引语出处:memory&&quoteOrigin(memory,sources),
+    近况:facts.filter(s=>s.at>=Math.max(since,at-360*MINUTE)||s.kind==="appointment"&&at-s.at<=DAY_MS).slice(-8).map(time),
     指给你看:cue.pointedAt?facts.find(s=>s.id===cue.pointedAt)?.text:undefined,
     近期原话与自己的念头:recent.map(time),incoming_messages:actor==="lead"&&scene==="voice"?cue.incoming:undefined,
     提醒键:[...castIds.filter(id=>id!==actor),...reminders],candidates:candidates(r,life,cue,entries).map(({candidateId,label})=>({candidateId,label})),
