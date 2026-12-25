@@ -1,4 +1,5 @@
 import {FrameQueue} from "./frame-queue.ts";
+import {uploadPortrait} from "./portrait-upload.ts";
 import {passage} from "../observation/town.ts";
 import {rainGear} from './walk/umbrella.ts';
 import {movements,OnCourse} from './walk/activity.ts';
@@ -70,7 +71,8 @@ export class LifeStage {
   private scene=new Scene();
   private lights=new LightRig(this.scene);
   private steam=plume();
-  private company=new Company(root=>this.lights.paint(root,true,false));
+  private company=new Company(root=>this.lights.paint(root,true,false),
+    root=>uploadPortrait(this.renderer,root,()=>this.disposed));
   get sideBySide(){return this.company.sideBySide;}
 
   private renderer:WebGLRenderer;

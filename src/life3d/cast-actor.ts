@@ -20,6 +20,26 @@ export function companionAsset(id:string):CastId|undefined {
 }
 export const actorFile=(id:CastId)=>id==="mio"?"mio.glb":`characters/${id}/rigged.glb`;
 
+// These are Blender fit comparisons, not expressions or live cloth controls.
+// Leaving even a zero-weight target on the uniform makes Three allocate a
+// morph texture and compile separate colour, lamp and sun programs for it.
+const fitKeys=new Set(["OriginalCoveredVolume","LongerHem","OriginalSkirtFit"]);
+export function omitIdleFitKeys({scene,animations}:Pick<GLTF,"scene"|"animations">){
+  if(animations.some(c=>c.tracks.some(t=>t.name.includes("morphTargetInfluences"))))return;
+  const pieces:Mesh[]=[];
+  scene.traverse(o=>{if(o instanceof Mesh&&o.morphTargetInfluences?.length)pieces.push(o);});
+  // All users of shared geometry must agree. Leave future rigs intact.
+  if(!pieces.every(o=>{
+    const weights=o.morphTargetInfluences!,keys=Object.keys(o.morphTargetDictionary??{});
+    return keys.length===weights.length&&keys.every(k=>fitKeys.has(k))&&weights.every(w=>w===0);
+  }))return;
+  for(const piece of pieces){
+    piece.geometry.morphAttributes={};
+    piece.morphTargetInfluences=undefined;
+    piece.morphTargetDictionary=undefined;
+  }
+}
+
 const clean=(name:string)=>name.toLowerCase().replace(/[^a-z0-9]/g,"");
 const point=new Vector3(), segment=new Vector3(), offset=new Vector3();
 type Capsule={a:Object3D;b:Object3D;start:Vector3;end:Vector3;radius:number};

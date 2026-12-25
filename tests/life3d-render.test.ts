@@ -1,0 +1,88 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  AnimationClip,BoxGeometry,BufferAttribute,DoubleSide,Float32BufferAttribute,Group,
+  InstancedMesh,Matrix4,Mesh,MeshLambertMaterial,NumberKeyframeTrack,Scene,SkinnedMesh,Vector3,
+  type WebGLRenderer,
+} from "three";
+import {nearCover} from "../src/life3d/walk/occlusion.ts";
+import {cutPattern} from "../src/life3d/wardrobe.ts";
+import {omitIdleFitKeys} from "../src/life3d/cast-actor.ts";
+import {prepareDistrict} from "../src/life3d/walk/district.ts";
+
+test("遮挡只给固定实体复用原三角形和实例变换，离开近处后停止绘制",()=>{
+  const cover=nearCover();
+  const make=(finish:number,transparent=false)=>{
+    const g=new BoxGeometry();
+    g.setAttribute("_surface",new Float32BufferAttribute(new Float32Array(g.getAttribute("position").count).fill(finish),1));
+    const mesh=new InstancedMesh(g,new MeshLambertMaterial({side:DoubleSide,transparent}),2);
+    mesh.setMatrixAt(1,new Matrix4().makeTranslation(3,0,1));
+    mesh.position.set(50,0,10);mesh.rotation.y=.6;mesh.updateMatrixWorld();
+    mesh.matrixAutoUpdate=mesh.matrixWorldAutoUpdate=false;mesh.castShadow=true;
+    return mesh;
+  };
+  const desks=make(1);cover.add(desks);
+  const mask=desks.children[0]!;
+  assert.ok(mask instanceof InstancedMesh);
+  assert.equal(mask.geometry,desks.geometry);assert.deepEqual(mask.instanceMatrix.array,desks.instanceMatrix.array);
+  assert.deepEqual(mask.matrixWorld,desks.matrixWorld);assert.equal(mask.castShadow,false);
+  assert.equal(mask.material.colorWrite,false);assert.equal(mask.layers.mask,1);assert.ok(mask.renderOrder<desks.renderOrder);
+  cover.update(new Vector3(50,0,12));assert.equal(mask.visible,true);
+  cover.update(new Vector3(0,0,3));assert.equal(mask.visible,false);assert.equal(desks.visible,true);
+  const moving=make(1),bed=make(1);moving.matrixAutoUpdate=true;
+  bed.geometry.morphAttributes.position=[bed.geometry.getAttribute("position") as BufferAttribute];
+  for(const special of [moving,bed,make(37),make(4),make(3,true),make(100)]){
+    cover.add(special);assert.equal(special.children.length,0);
+  }
+});
+
+test("衣片只复制用到的顶点；不焊接缝线、不改骨骼权重或原始索引",()=>{
+  const g=new BoxGeometry(),index=g.index!.array.slice();
+  const weights=new Uint16Array(g.getAttribute("position").count*4).map((_,i)=>i*97);
+  g.setAttribute("skinWeight",new BufferAttribute(weights,4,true));
+  const order=[7,5,4,7,4,6],piece=cutPattern(g,order);
+  assert.equal(piece.getAttribute("position").count,4);assert.deepEqual(g.index!.array,index);
+  for(const [name,attr] of Object.entries(g.attributes)){
+    const next=piece.getAttribute(name);
+    assert.equal(next.normalized,attr.normalized);assert.equal(next.array.constructor,attr.array.constructor);
+    for(const [i,row] of order.entries())for(let k=0;k<attr.itemSize;k++)
+      assert.equal(next.getComponent(piece.index!.getX(i),k),attr.getComponent(row,k));
+  }
+  piece.getAttribute("position").setX(0,42);assert.notEqual(g.getAttribute("position").getX(7),42);
+});
+
+test("同学只略过未使用的试衣形态，保留表情、非零权重、共享变形和动画",()=>{
+  const make=(key:string)=>{
+    const g=new BoxGeometry();g.morphAttributes.position=[g.getAttribute("position") as BufferAttribute];
+    const mesh=new Mesh(g);mesh.morphTargetDictionary={[key]:0};return mesh;
+  };
+  for(const key of ["LongerHem","OriginalCoveredVolume","OriginalSkirtFit"]){
+    const scene=new Group(),fit=make(key),shared=fit.clone();
+    scene.add(fit,shared);shared.morphTargetInfluences![0]=.5;
+    omitIdleFitKeys({scene,animations:[]});assert.ok(fit.geometry.morphAttributes.position);
+    shared.morphTargetInfluences![0]=0;
+    omitIdleFitKeys({scene,animations:[new AnimationClip("move",1,[new NumberKeyframeTrack("skirt.morphTargetInfluences[0]",[0,1],[0,1])])]});
+    assert.ok(fit.geometry.morphAttributes.position);
+    omitIdleFitKeys({scene,animations:[]});assert.equal(fit.geometry.morphAttributes.position,undefined);
+    assert.equal(shared.morphTargetInfluences,undefined);
+  }
+  const face=make("BlinkL");omitIdleFitKeys({scene:new Group().add(face),animations:[]});
+  assert.ok(face.geometry.morphAttributes.position);
+});
+
+test("同场预编译复用人物的真实顶点布局和材质，不清掉澪的表情",async()=>{
+  const face=new SkinnedMesh(new BoxGeometry()),actor=new Group().add(face),town=new Scene();
+  face.name="Mio_Face";face.geometry.morphAttributes.position=[face.geometry.getAttribute("position") as BufferAttribute];
+  let used=false;
+  const renderer={
+    extensions:{has:()=>true},
+    compile:(model:SkinnedMesh,_camera:unknown,scene:Scene)=>{
+      assert.equal(scene,town);assert.equal(model.material,face.material);
+      assert.equal(model.geometry.getAttribute("position"),face.geometry.getAttribute("position"));
+      assert.deepEqual(model.geometry.morphAttributes,{});used=true;
+    },
+    compileAsync:async()=>{},
+  } as unknown as WebGLRenderer;
+  await prepareDistrict(renderer,town,undefined,actor);
+  assert.equal(used,true);assert.equal(face.parent,actor);assert.ok(face.geometry.morphAttributes.position);
+});
