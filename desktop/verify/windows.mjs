@@ -1,3 +1,4 @@
+import {webProbeURL} from "../../tools/model-entry-fixture.mjs";
 import {verifyTownQuality} from "./town-quality.mjs";
 import assert from "node:assert/strict";
 import os from "node:os";
@@ -46,9 +47,11 @@ async function check(name,fn){const result={name};report.checks.push(result);con
 async function fileHash(p){const h=createHash("sha256");for await(const chunk of createReadStream(p))h.update(chunk);return h.digest("hex");}
 async function blockRemote(app){
   await app.session.send("Network.enable");
-  await app.session.send("Network.setBlockedURLs",{urls:["http://*","https://*","ws://*","wss://*"]});
-  // This does not change Windows networking. Only app assets still resolve; the
-  // intentionally separate main-process mock later talks to loopback exclusively.
+  // HTML's one exact test probe is fulfilled by enterTestTown. Abort all
+  // other HTTP before it leaves the page, including other loopback routes.
+  const html=app.kind==="html";
+  if(html)await app.page.route(/^http:/,route=>route.abort());
+  await app.session.send("Network.setBlockedURLs",{urls:[...html?[]:["http://*"],"https://*","ws://*","wss://*"]});
 }
 async function run(kind,number,wantsPerf,role=null){
   const r={kind,pair:number,...(role?{functionalJob:role}:{}),profileLabel:"profile-"+number+"-"+kind,phases:[],errors:[],outsideNetworkRequests:[]};report.runs.push(r);
@@ -61,7 +64,7 @@ async function run(kind,number,wantsPerf,role=null){
     if(nativeIO)await mark("attached-to-formal-game-window");
     await blockRemote(app);
     app.page.on("pageerror",e=>r.errors.push(clean(e)));app.page.on("crash",()=>r.errors.push("renderer crashed"));
-    app.page.on("request",req=>{if(/^https?:/.test(req.url()))r.outsideNetworkRequests.push(new URL(req.url()).origin);});
+    app.page.on("request",req=>{if(/^https?:/.test(req.url())&&!(kind==="html"&&req.url()===webProbeURL))r.outsideNetworkRequests.push(new URL(req.url()).origin);});
     r.gpuMessages=[];app.page.on("console",m=>{if(r.gpuMessages.length<12&&/webgl|gl_context|THREE\.|ANGLE|shader|场景|资源/i.test(m.text()))r.gpuMessages.push(clean(m.text()));});
     if(nativeIO){
       // No outer 3D job or nested launch, frame wait, metrics emulation, or GPU query. Checks

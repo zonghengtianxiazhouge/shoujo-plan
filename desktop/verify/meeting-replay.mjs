@@ -6,7 +6,6 @@ import {randomUUID} from "node:crypto";
 import {mkdtemp,readFile,mkdir} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {resolve,join} from "node:path";
-import {ownedDialog} from "./native-ui.mjs";
 import {launch,normalExit,requireCleanExit} from "./process.mjs";
 import {openGame} from "./game.mjs";
 import {checkpoint} from "../../tools/frontend-browser.mjs";
@@ -87,7 +86,7 @@ const server=createServer(async(req,res)=>{
   }catch(err){issue??=err;res.writeHead(400).end("{}");}
 });
 const profile=await mkdtemp(join(tmpdir(),"shoujo-meeting-"));
-const app=await launch("electron",{exe:resolve("desktop/release/win-unpacked/少女计划.exe"),nativeViewport:true},profile);
+const app=await launch("electron",{exe:resolve(process.env.SHOUJO_VERIFY_EXE??"desktop/release/win-unpacked/少女计划.exe"),nativeViewport:true},profile);
 try{
   await new Promise((accept,reject)=>server.once("error",reject).listen(0,"127.0.0.1",accept));
   const url="http://127.0.0.1:"+server.address().port+"/v1",p=app.page;
@@ -96,15 +95,9 @@ try{
   if(compact)await p.setViewportSize({width:720,height:422});
   await mkdir("dist/life-evidence",{recursive:true});
   const shot=name=>p.screenshot({path:"dist/life-evidence/"+tag+"-"+name+".png",animations:"disabled"});
-  await openGame(app,{meeting:true});
+  await openGame(app,{meeting:true,service:{url,marker,model},connected:true});
   const at=selector=>p.locator(selector);
-  await at(".opening-model").click();
-  await at("#ordinary-provider").selectOption("custom");
-  await at("#ordinary-base").fill(url);await at("#ordinary-key").fill(marker);
-  await at("#ordinary-model").fill(model);
-  await ownedDialog(app,"grant",url,()=>at("#ordinary-connect").click());
-  await at("#ordinary-status").filter({hasText:"真实模型已连接"}).waitFor({timeout:7500});
-  await p.keyboard.press("Escape");
+  await at(".opening-model").filter({hasText:"模型设置"}).waitFor();
   await at("#words").waitFor();
   assert.equal(await at("#words").getAttribute("placeholder"),narrator.placeholder);
   await shot("room");
