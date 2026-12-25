@@ -1,3 +1,4 @@
+import { startTown } from "./frontend-browser.mjs";
 import { chooseQuality } from "./life3d/camera-controls.mjs";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
@@ -27,7 +28,7 @@ try{
   const uncaught=[];
   page.on("pageerror",e=>uncaught.push(e.message));
   await page.goto("http://127.0.0.1:"+address.port+"/life.html");
-  if(await page.locator("#town-start").isVisible())await page.locator("#town-start").click();
+  await startTown(page);
   await page.locator(".scene-notice").filter({hasText:"场景暂时无法显示"}).waitFor({timeout:60_000});
   assert.equal(roomRequests,1);
   await page.locator(".scene-notice button").click();

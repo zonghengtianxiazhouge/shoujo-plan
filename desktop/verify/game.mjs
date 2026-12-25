@@ -1,3 +1,5 @@
+import { eveningPages } from "../../src/player/narrator-copy.ts";
+import { scripts } from "../../tests/fixtures/first-meeting.ts";
 import { chooseQuality } from "../../tools/life3d/camera-controls.mjs";
 import assert from "node:assert/strict";
 import {createHash,randomUUID} from "node:crypto";
@@ -51,7 +53,7 @@ function tap(){
     const key=[f.place,f.action,f.frame,f.rain].join("|");if(state.sceneChanges.at(-1)?.key!==key)state.sceneChanges.push({key,at:f.time,tick});
   },true);
 }
-export async function openGame(app,{fresh=true,meter=true}={}){
+export async function openGame(app,{fresh=true,meter=true,onScreen,meeting=false}={}){
   const p=app.page;
   if(fresh)await p.locator("#town-start").waitFor({state:"visible",timeout:90_000});
   const firstInteractiveMs=performance.now()-app.startMono;
@@ -59,8 +61,29 @@ export async function openGame(app,{fresh=true,meter=true}={}){
     await p.evaluate(()=>{const u=new URL(location.href);u.searchParams.set("meter","");history.replaceState(null,"",u.href.replace("?meter=","?meter"));});
     await p.evaluate(tap);
   }
-  const start=p.locator("#town-start"); if(await start.isVisible())await start.click();
+  const start=p.locator("#town-start");
+  if(await start.isVisible()){
+    const opening=await p.locator(".town-story-link").isVisible();
+    await start.click();
+    if(opening)for(const [index,text] of eveningPages.entries()){
+      const next=p.locator(".evening-page[data-screen=\""+(index+1)+"\"]");
+      await next.waitFor();
+      assert.equal(await next.locator(".evening-words").innerText(),text);
+      if(onScreen)await onScreen(index+1);
+      if(index===0)await next.press("Enter");else await next.click();
+    }
+  }
   await p.locator("#page-heading").waitFor();
+  if(!meeting&&await p.locator("#player[data-first-meeting]").count()){
+    // Normal smoke fixtures have no model connection. Never drive a paid profile.
+    assert.match(await p.locator(".opening-model").innerText(),/离线示例/);
+    for(const [i,text] of scripts.H1.entries()){
+      await p.locator("#words").fill(text);await p.locator("#words").press("Enter");
+      if(!i)await p.locator(".slip-send").click();
+      await p.locator(".send-button:enabled").waitFor();
+    }
+    await p.locator("#fold-chat").click();
+  }
   const gameReadyMs=performance.now()-app.startMono;
   if(!meter)return {firstInteractiveMs,gameReadyMs};
   try{

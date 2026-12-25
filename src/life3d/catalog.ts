@@ -1,3 +1,4 @@
+import { firstEvening } from "../content/town/first-contact.ts";
 import { paymentSeconds, shoppingMinutes } from "../content/town/shop-counter.ts";
 import type { Journey, TownMoment } from "../observation/town.ts";
 
@@ -155,9 +156,10 @@ export function shotFor(town: TownMoment) {
   const {place,reverse}=town.journey ? road(town.journey) : {place:town.location!,reverse:false};
   let binding:Binding=action && Object.hasOwn(bindings,action.id) ? bindings[action.id]! :
     action ? {...neutral,generic:"通用站姿"} : neutral;
+  const firstDesk=place==="room"&&town.id==="lead"&&action?.id==="idle"&&action.serial===0&&action.started===firstEvening;
   if (action?.id==="idle"||!action&&town.surveyed&&place==="classroom") {
     if (place==="room"||place.endsWith("-home")) binding=use("living-room","sit");
-    if (place==="classroom" || place==="library") binding=use("desk","sit");
+    if (firstDesk||place==="classroom"||place==="library") binding=use("desk","sit");
     if (place==="park") binding=use("bench","bench");
   }
   const checkout=town.surveyed&&action&&Object.hasOwn(shoppingMinutes,action.id)?
@@ -182,7 +184,7 @@ export function shotFor(town: TownMoment) {
   if (drinking && ["desk","table","living-room","bench"].includes(binding.anchor))
     binding=use(binding.anchor,"drink_sit");
   const hint=action && partial[action.id];
-  return {...binding,...(hint?{generic:hint}:{}),place,reverse,leg:town.journey?.leg ?? -1,
+  return {...binding,...firstDesk?{firstDesk:true as const}:{},...(hint?{generic:hint}:{}),place,reverse,leg:town.journey?.leg ?? -1,
     private:binding.anchor==="privacy", layered:drinking && binding.sequence[0]!=="drink_sit"};
 }
 export type Shot = ReturnType<typeof shotFor>;

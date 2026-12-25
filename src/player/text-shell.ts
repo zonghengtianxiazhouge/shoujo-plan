@@ -1,3 +1,4 @@
+import { windNarrator } from "./wind-narrator.ts";
 import { desktopBridge, desktopDocument } from "../adapters/desktop-client.ts";
 import type { PlayerRuntime } from "./runtime.ts";
 import type { Observation } from "../observation/types.ts";
@@ -33,7 +34,7 @@ export type MountObserver = (page:HTMLElement, heading:HTMLElement, memory:Playe
 };
 
 /** One presentation for the existing formal runtime. Navigation never creates a session or advances time. */
-export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserver, fresh=false, mountExperience?:MountExperience) {
+export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserver, fresh=false, mountExperience?:MountExperience,prologue?:readonly string[]) {
   document.documentElement.setAttribute("data-text-shell","");
   const root=document.querySelector<HTMLElement>("#player")!;root.className="text-shell scene-first";
   const wind=!!mountObserver;
@@ -59,9 +60,10 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
   const reading=createReadingPages(world,()=>view,route=>navigate(route as Route,true),()=>{
     navigate("settings",true,"saves");settings.previewLoad();el<HTMLInputElement>("load-file").click();
   },askAbout,wind);
-  const conversation=sceneConversation(world,reading.pages.find(p=>p.id==="observe")!.node,composer,refresh);
+  const conversation=sceneConversation(world,reading.pages.find(p=>p.id==="observe")!.node,composer,refresh,()=>narration?.confirm());
   const settings=createSettingsPage(world,()=>view,kind=>{
     if(kind==="load"){
+      narration?.reset();
       releaseReading=undefined; // load() invalidates every hold on the previous world.
       if(wind)sheetFocus=el("page-heading"); // Space resumes the loaded scene, not the file picker.
       shownCue=undefined;experience?.dismiss();observer?.reset();album.close();
@@ -77,6 +79,7 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
   el("scene-stage").append(scene);
   const sheets=["town","diary","scrapbook","archive","settings"].map(id=>({id,node:pageMap.get(id)!}));
   el("page-host").append(...sheets.map(p=>p.node));
+  const narration=wind&&prologue?windNarrator(root,world,prologue,()=>navigate("settings",true,"models")):undefined;
   let drawnAction:string|undefined;
   const observer=mountObserver?.(scene,el("scene-render-mode"),world.playbackMemory,label=>{
     if(drawnAction===label)return;
@@ -86,7 +89,7 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
   let exploring=false;
   if(compass)compass.onclick=explore;
   async function explore(){
-    if(!observer||!compass||compass.hidden||compass.disabled||exploring||closing||active!=="observe"||
+    if(world.opening||!observer||!compass||compass.hidden||compass.disabled||exploring||closing||active!=="observe"||
       hudHidden||chatOpen||experience?.active()||album.active()||root.querySelector("dialog[open]"))return;
     const release=world.holdExploration();
     if(!release)return;
@@ -187,13 +190,14 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
       if(played){shownCue=cue.timelineId+":"+cue.factId;refresh();}
     });
   };
-  const discovery=createDiscoveryView(root,world,fresh,refresh);
+  const discovery=createDiscoveryView(root,world,fresh&&!world.opening,refresh);
   const leaves=[...root.querySelectorAll<HTMLButtonElement>("[data-leaf]")];
   const bookmarks=skyline?undefined:createBookmarks(leaves,route=>navigate(route,true));
   const placeMap=el<HTMLButtonElement>("place-map");
   // The paper moves, not the last article read inside it.
   const host=createPageHost(el("page-host"),sheets,"town",{axis:"none"});
   function showComposer(open:boolean,focus=false) {
+    if(world.opening&&!open)return;
     if(open&&world.watch)moveTo("lead");
     chatOpen=open && active==="observe" && !hudHidden;
     if(!chatOpen&&!el<HTMLTextAreaElement>("words").value.trim())conversation.pointAt();
@@ -205,6 +209,7 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
     if(focus)(chatOpen?el("words"):talkToggle).focus({preventScroll:true});
   }
   function showHud(hidden:boolean) {
+    if(world.opening)return;
     hudHidden=hidden;root.toggleAttribute("data-hud-hidden",hidden);
     if(hidden){watching.close();showComposer(false);}
     hudToggle.setAttribute("aria-pressed",String(hidden));
@@ -220,6 +225,7 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
   }
   function navigate(destination:Route|"menu",focus=false,section?:"general"|"saves"|"models") {
     const route=destination==="menu"?"observe":destination;
+    if(world.opening&&route!=="observe"&&!(route==="settings"&&section==="models"))return;
     if(!discovery.allows(route)||route==="power"&&(!discovery.allowsPower()||world.ended))return;
     if(active==="town"&&route!=="town")reading.leaveMap();
     const wasSheet=active!=="observe";
@@ -307,7 +313,7 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
     if(selected==="current")setText(customOption,view.rate+"×");
     customOption.hidden=selected!=="current";
     if(speed.value!==selected)speed.value=selected;
-    speed.disabled=world.ended||world.catchingUp;
+    speed.disabled=world.opening||world.ended||world.catchingUp;
   }
   function applySpeed(rate:number){
     try{
@@ -371,7 +377,7 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
       e.preventDefault();navigate("observe",true);
     });
     panel.addEventListener("keydown",e=>{
-      if(e.defaultPrevented||e.isComposing||e.altKey||e.metaKey||e.ctrlKey||typing(e)||root.querySelector(":popover-open"))return;
+      if(world.opening||e.defaultPrevented||e.isComposing||e.altKey||e.metaKey||e.ctrlKey||typing(e)||root.querySelector(":popover-open"))return;
       if(root.querySelector("dialog[open]:not(#scene-sheet,#panel,#folio-menu)"))return;
       const key=e.key.toLowerCase();
       if(key==="b"){e.preventDefault();if(!e.repeat)openMenu();return;}
@@ -429,7 +435,7 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
   };
   el("fold-chat").onclick=()=>showComposer(false,true);
   const onEscape=(e:KeyboardEvent)=>{
-    if(e.defaultPrevented||e.isComposing||e.ctrlKey||e.altKey||e.metaKey||e.repeat||active!=="observe"||root.querySelector("dialog[open]"))return;
+    if(world.opening||e.defaultPrevented||e.isComposing||e.ctrlKey||e.altKey||e.metaKey||e.repeat||active!=="observe"||root.querySelector("dialog[open]"))return;
     const edit=typing(e);
     if(!edit&&e.code==="KeyG"&&compass&&!compass.hidden){
       e.preventDefault();void explore();return;
@@ -458,6 +464,7 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
     // While the desktop flushes its last save, neither a UI pulse nor
     // an arriving reply should restart the observer we just stopped.
     if(closing||exploring)return;
+    narration?.update();
     if(visibleMode!==world.transparent){visibleMode=world.transparent;reading.modeChanged();}
     if(wind&&active!=="observe")releaseReading??=world.holdReading();
     view=world.observe();const date=new Date(view.time);
@@ -488,8 +495,8 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
     if(pause.dataset.paused!==String(view.paused)){
       pause.dataset.paused=String(view.paused);pause.innerHTML=icon(view.paused?"play":"pause")+'<kbd>空格</kbd><span>'+(view.paused?"继续":"暂停")+'</span>';
       pause.setAttribute("aria-label",view.paused?"继续时间":"暂停时间");pause.setAttribute("aria-pressed",String(view.paused));
-    }pause.disabled=world.ended||world.catchingUp;
-    el<HTMLButtonElement>("power").disabled=world.ended;
+    }pause.disabled=world.opening||world.ended||world.catchingUp;
+    el<HTMLButtonElement>("power").disabled=world.opening||world.ended;
     waiting.hidden=world.presentationHold!=="model";
     if(!waiting.hidden){const target=power.node.open?power.node:sheet.open?sheet:menu?.open?menu:root;
       if(waiting.parentElement!==target)target.append(waiting);}
@@ -504,7 +511,7 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
       toggle.toggleAttribute("data-unread",unread);
       bookmarks?.sync(unread);
     }
-    const mapLocked=!world.formal||!discovery.allows("town");
+    const mapLocked=world.opening||!world.formal||!discovery.allows("town");
     if(placeMap.disabled!==mapLocked)placeMap.disabled=mapLocked;
     const action=mapLocked?"":"在小镇地图上查看"+site;
     if(placeMap.title!==action){
@@ -516,7 +523,7 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
     root.toggleAttribute("data-clock-paused",view.paused);
     if(!discovery.allows(active)){navigate("observe",true);return;}
     const watchingMio=!world.watch||world.watch.sight.target==="lead";
-    const onScreen=active==="observe"&&!hudHidden&&!privateShot&&!document.hidden&&!world.catchingUp&&
+    const onScreen=!world.opening&&active==="observe"&&!hudHidden&&!privateShot&&!document.hidden&&!world.catchingUp&&
       !root.querySelector("dialog[open]")&&!world.returnReview&&!experience?.active()&&!album.active()&&!world.ended;
     watching.refresh(onScreen,scene.hasAttribute("data-3d")&&!chatOpen&&el("reply-preview").hidden);
     reading.refresh("observe");
@@ -524,7 +531,7 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
     settings.refresh();if(power.node.open)power.refresh(powers);
     const response=conversation.refresh(watchingMio&&active==="observe"&&!hudHidden&&!privateShot&&!menu?.open&&!power.node.open&&!speedDialog.open&&!experience?.active()&&!album.active());
     // A reply that arrived during another action is history, not evidence of a reaction here.
-    offeredCue=experience && watchingMio && active==="observe" && !hudHidden && !privateShot && !power.node.open && !album.active() &&
+    offeredCue=!world.opening && experience && watchingMio && active==="observe" && !hudHidden && !privateShot && !power.node.open && !album.active() &&
       scene.hasAttribute("data-3d") && !experience.active() ? world.observationCue(view) : undefined;
     sceneCue.hidden=!offeredCue || (offeredCue.kind==="focus"
       ? !scene.querySelector("#life-canvas[data-inventory][data-actor-inventory]")
@@ -532,7 +539,7 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
     if(offeredCue)setText(sceneCue,offeredCue.kind==="focus"?"靠近看":"观看这一幕");
     // A reply occupies the caption space, not the view. Keep witnessing
     // changes behind it without restarting the real-time caption window.
-    const witnessed=world.sceneLine(view,active==="observe"&&!hudHidden&&!privateShot&&!document.hidden&&
+    const witnessed=world.sceneLine(view,!world.opening&&active==="observe"&&!hudHidden&&!privateShot&&!document.hidden&&
       !root.querySelector("dialog[open]")&&!world.returnReview&&!experience?.active()&&!world.ended);
     const line=el("reply-preview").hidden?witnessed:undefined;
     const container=scene.hasAttribute("data-3d")?root:el("prose").parentElement!;
@@ -553,7 +560,9 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
     observer?.update(view,!world.catchingUp&&!experience?.active()&&!album.active(),recent?(response.motion??true):false,line?.peer);
   }
   scene.addEventListener("shoujo-observation-performance",refresh);
-  root.dataset.page="observe";refresh();world.checkpoint();
+  root.dataset.page="observe";
+  if(world.opening)showComposer(true,true);
+  refresh();world.checkpoint();
   const pulse=setInterval(()=>{world.tick();refresh();},500),checkpoint=setInterval(()=>world.checkpoint(),5000);
   const onPageHide=()=>{experience?.dismiss();conversation.suspend();if(!exploring)observer?.reset();world.suspend();};
   const onDocumentHide=(event:PageTransitionEvent)=>{onPageHide();if(!event.persisted)world.close();};
@@ -576,7 +585,7 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
   });
   if (document.hidden) onPageHide();
   else if (world.catchingUp) onPageShow();
-  return {destroy(){removePrepare?.();removeCancel?.();closing?.abort();modeWatcher.disconnect();album.destroy();experience?.dispose();discovery.destroy();conversation.destroy();observer?.destroy();clearInterval(pulse);clearInterval(checkpoint);document.removeEventListener("keydown",onEscape);
+  return {destroy(){removePrepare?.();removeCancel?.();closing?.abort();modeWatcher.disconnect();narration?.reset();album.destroy();experience?.dispose();discovery.destroy();conversation.destroy();observer?.destroy();clearInterval(pulse);clearInterval(checkpoint);document.removeEventListener("keydown",onEscape);
     document.removeEventListener("visibilitychange",onVisibility);window.removeEventListener("pagehide",onDocumentHide);
     window.removeEventListener("pageshow",onPageShow);reading.destroy();scrapbook.dispose();releaseReading?.();world.close();host.destroy();settings.destroy();}};
 }

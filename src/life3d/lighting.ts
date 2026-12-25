@@ -61,6 +61,7 @@ export class LightRig {
   private rain=fallingRain(this.u.clock);
   private hemi=new HemisphereLight();
   private sun=new DirectionalLight();
+  private bulbs={value:1};
   private lamps=[new PointLight(0xffcb8a,0,6), new PointLight(0xffdfb4,0,6)];
   private fog=new FogExp2(0xffffff,.045);
   private direction=new Vector3();
@@ -108,11 +109,12 @@ export class LightRig {
       material.customProgramCacheKey=()=>tailored?"mio-garment":page?"mio-page":support?"support":kind;
       material.onBeforeCompile=s=>{
         s.uniforms.night=this.u.night;
+        if(kind==="light")s.uniforms.bulbs=this.bulbs;
         s.uniforms.edgeLight=this.edgeLight;
         s.uniforms.wet=this.u.wet;
         // Broad painted light planes, a soft-edged cel boundary and a fine rim
         // keep highlights quiet on the face (the albedo already shades the nose).
-        s.fragmentShader="uniform vec3 edgeLight;uniform float night, wet;\n"+s.fragmentShader.replace(
+        s.fragmentShader=(kind==="light"?"uniform float bulbs;":"")+"uniform vec3 edgeLight;uniform float night, wet;\n"+s.fragmentShader.replace(
           "#include <gradientmap_pars_fragment>",`
             vec3 getGradientIrradiance(vec3 n,vec3 l){
               float d=dot(n,l);
@@ -160,7 +162,7 @@ export class LightRig {
           outgoingLight*=mix(vec3(.88,.98,1.),vec3(.15,.2,.38),night);
           outgoingLight=mix(outgoingLight,vec3(.23,.31,.5)*(1.-night*.82),.19*wet);
         ` : kind==="light" ? `
-          outgoingLight+=mix(.53,2.2,night)*diffuseColor.rgb*vec3(1.,.73,.44);
+          outgoingLight+=bulbs*mix(.53,2.2,night)*diffuseColor.rgb*vec3(1.,.73,.44);
         ` : "";
         s.fragmentShader=s.fragmentShader.replace("#include <opaque_fragment>", finish+"\n#include <opaque_fragment>"+
           (person?"\nif(localAir.x>=0.)gl_FragColor.a+=paintedContact;":""));
@@ -190,7 +192,7 @@ export class LightRig {
     });
   }
 
-  set(time:number, wet:boolean, place:Location, anchor:string, enhanced=false) {
+  set(time:number, wet:boolean, place:Location, anchor:string, enhanced=false, firstDesk=false) {
     const hour=time%86_400_000/3_600_000, i=keys.findIndex(k=>k[0]>hour);
     const a=keys[i-1]!,b=keys[i]!,t=(hour-a[0])/(b[0]-a[0]), w=t*t*(3-2*t);
     const lerp=(n:1|2|3|4)=>new Color(a[n]).lerp(new Color(b[n]),w);
@@ -229,11 +231,12 @@ export class LightRig {
       this.hemi.intensity+=1.07*dark;
     }
     this.sun.color.copy(lerp(3));this.sun.intensity=(cinematic?0:2.74*(1-dark)+(indoor?0:.48*dark))*(wet?.22:1);
+    this.bulbs.value=firstDesk?0:1;
     this.lamps.forEach((lamp,j)=>{
       const coord=place.lamps?.[j];
       lamp.color.set(j?0xffdfb4:0xffcb8a);
       if(coord)lamp.position.fromArray(coord);
-      lamp.intensity=coord ? .1+(dark+(wet?.21:0))*(anchor==="bed"?.68:2.35) : 0;
+      lamp.intensity=coord&&!firstDesk ? .1+(dark+(wet?.21:0))*(anchor==="bed"?.68:2.35) : 0;
     });
     this.edgeLight.value.set(0,0,0);
     if(enhanced&&artFiles.has(place.file)){

@@ -17,7 +17,16 @@ const sizes = [[1920, 1080], [1440, 900], [1280, 720], [390, 844]];
 export async function startTown(page) {
   const start = page.locator("#town-start");
   await start.or(page.locator("#page-heading")).first().waitFor();
-  if (await start.isVisible()) await start.click();
+  if (await start.isVisible()) {
+    // Existing 3D camera, voice and day-cycle probes compare the undisturbed
+    // 18:00 homework timeline. Seed only their empty browser profile, before
+    // the title refreshes it. Real fresh starts run via desktop/verify/prologue.
+    if (await page.locator(".town-story-link").isVisible() && await checkpoint(page) === undefined) {
+      const snapshot=officialTown().start(undefined,"aoniwa").snapshot();
+      await checkpoint(page,writeRuntimeCache({snapshot,checkpointWallMs:await page.evaluate(()=>Date.now()),presentationBlocked:true}));
+    }
+    await start.click();
+  }
   await page.locator("#page-heading").waitFor();
 }
 

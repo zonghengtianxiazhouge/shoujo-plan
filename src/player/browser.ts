@@ -6,7 +6,7 @@ import type { Icon } from "./icons.ts";
 import { panels } from "./panels.ts";
 import type { Panel } from "./panels.ts";
 import { playerRuntime, RUNTIME_KEY, CAMPUS_RUNTIME_KEY, TOWN_RUNTIME_KEY, TOWN_ARCHIVE_KEY, TOWN_TIMELINES_KEY } from "./runtime.ts";
-import { isFirstTownVisit, showTownOpening } from "./opening.ts";
+import { isFirstTownVisit, showTownOpening, showEvening } from "./opening.ts";
 import { textRenderer } from "./text-renderer.ts";
 import { startTextPlayer, type MountObserver, type MountExperience } from "./text-shell.ts";
 import { recentDialogueWindow } from "../interaction/recent-dialogue.ts";
@@ -46,11 +46,18 @@ if(formal) {
     try { timelineStore=new WebCache(localStorage,TOWN_TIMELINES_KEY+previewSuffix); } catch { /* Keep a session-only shelf. */ }
   }
   if(isFirstTownVisit(current,archiveStore,timelineStore)) {
+    // Another window may have entered town while the player was reading.
+    const stillNew=async()=>{
+      try { await current?.refresh(); } catch { current=undefined; }
+      try { await timelines?.refresh(); } catch { timelineStore=undefined; }
+      return isFirstTownVisit(current,archiveStore,timelineStore);
+    };
     await showTownOpening(root,visit,prologue);
-    // The welcome can sit open while another tab starts play. Do not use the old empty read.
-    try { await current?.refresh(); } catch { current=undefined; }
-    try { await timelines?.refresh(); } catch { timelineStore=undefined; }
-    freshTown=isFirstTownVisit(current,archiveStore,timelineStore);
+    freshTown=await stillNew();
+    if(freshTown&&mountObserver&&prologue&&!longDialoguePreview){
+      await showEvening(root);
+      freshTown=await stillNew();
+    }
   }
   store=current;
   root.hidden=false;
@@ -58,12 +65,13 @@ if(formal) {
   try { store=new WebCache(localStorage,campusPreview ? CAMPUS_RUNTIME_KEY : RUNTIME_KEY); }
   catch { /* report through the runtime notice */ }
 }
-const world=playerRuntime(new Date(),()=>Math.floor(performance.now()),store,campusPreview,formal,archiveStore,Date.now,timelineStore,
+const opening=freshTown&&mountObserver&&prologue&&!longDialoguePreview;
+const world=playerRuntime(new Date(),()=>Math.floor(performance.now()),store,campusPreview,opening?"opening":formal,archiveStore,Date.now,timelineStore,
   longDialoguePreview ? recentDialoguePreference() : undefined);
 if(formal){
   const showedOpening=root.classList.contains("town-opening");
-  startTextPlayer(world,mountObserver,freshTown,mountExperience);
-  if(showedOpening) el("page-heading").focus({preventScroll:true});
+  startTextPlayer(world,mountObserver,freshTown,mountExperience,prologue);
+  if(showedOpening&&!world.opening) el("page-heading").focus({preventScroll:true});
   return;
 }
 const text=textRenderer(el("text-view"));

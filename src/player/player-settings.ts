@@ -225,6 +225,7 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
   }
 
   function select(category: string) {
+    if(world.opening&&category!=="models")return;
     const next = categories.find(([key]) => key === category)?.[0];
     if (!next) return;
     let owner: Element | undefined;

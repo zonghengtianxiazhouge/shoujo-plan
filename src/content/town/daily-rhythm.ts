@@ -8,6 +8,7 @@ import { MINUTE } from "../../life/types.ts";
 import { DAY_MS } from "../../core/clock.ts";
 import { STORY } from "../../story/runtime.ts";
 import type { StoryState } from "../../story/types.ts";
+import { firstEvening } from "./first-contact.ts";
 import { breakfastErrand } from "./breakfast.ts";
 import { intermission } from "./recess.ts";
 import { freeTime } from "./free-time.ts";
@@ -240,6 +241,9 @@ export function withTownDay(inner?:LifePlanning):LifePlanning{
     // Finish looking around, then head straight back rather than crossing
     // the library just to wait at another desk for a couple of minutes.
     const headBack=returning&&here==="library"&&since("shelf-break")<15;
+    // A reply can change her mood and cause another wake without advancing time.
+    const opening=actor==="lead"&&now===firstEvening&&(!p.decision||
+      p.active.some(r=>r.id===config.waitAction&&r.serial===0&&r.start===now));
     const plan=horizon(w,{
       next,hours:free.hours,...(schoolBreak?{protect:lunchWindow}:{}),
       appointments,
@@ -259,6 +263,8 @@ export function withTownDay(inner?:LifePlanning):LifePlanning{
         return 76;
       },
       offer(id,ordinary){
+        // The first unheld wake resumes ordinary choices.
+        if(opening)return id===config.waitAction?{score:0,minutes:3,flexible:true}:null;
         if(id===config.waitAction){
           // The next bell is already on the calendar. No dummy job or
           // independent completion record for waiting at one's desk.

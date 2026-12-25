@@ -1,3 +1,4 @@
+import { eveningPages } from "./narrator-copy.ts";
 import { element } from "./reading-elements.ts";
 
 type CacheReader = { read(): string | null };
@@ -8,7 +9,7 @@ export function isFirstTownVisit(...stores: (CacheReader | undefined)[]) {
   catch { return false; }
 }
 
-function storyBook(prologue:readonly string[]){
+export function storyBook(prologue:readonly string[]){
   const story=element("button","town-story-link","故事序章");
   story.type="button";
   story.setAttribute("aria-haspopup","dialog");
@@ -60,4 +61,35 @@ export function showTownOpening(root: HTMLElement, visit?:()=>Promise<void>, pro
     start.disabled = true;
     resolve();
   }, { once: true }));
+}
+
+// No playerRuntime exists yet: a page can stay open indefinitely.
+export function showEvening(root:HTMLElement){
+  const next=element("button","evening-page");
+  next.type="button";
+  const text=element("span","evening-words");
+  const marks=element("span","evening-marks");
+  marks.setAttribute("aria-hidden","true");
+  const steps=eveningPages.map(()=>element("i"));
+  marks.append(...steps,element("b"));
+  next.append(text,marks);
+  root.replaceChildren(next);
+  root.classList.add("evening");
+  let page=0;
+  function show(){
+    next.dataset.screen=String(page+1);
+    steps.forEach((step,i)=>step.toggleAttribute("data-lit",i<=page));
+    text.replaceChildren(element("span","",eveningPages[page]));
+    next.setAttribute("aria-label",(page+1)+" / "+eveningPages.length+"　"+eveningPages[page]);
+  }
+  show();
+  next.focus({preventScroll:true});
+  next.onkeydown=e=>{if(e.repeat)e.preventDefault();};
+  return new Promise<void>(resolve=>{
+    next.onclick=()=>{
+      if(++page<eveningPages.length){show();return;}
+      next.disabled=true;
+      resolve();
+    };
+  });
 }

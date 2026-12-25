@@ -1,3 +1,4 @@
+import { firstEvening,openingMood } from "../../content/town/first-contact.ts";
 import { DAY_MS } from "../../core/clock.ts";
 import { HOUR,type Fact,type LifeConfig } from "../../life/types.ts";
 import { lifeActor,lifeEnvironment } from "../../life/runtime.ts";
@@ -193,7 +194,7 @@ export function personal(entries:Entry[],actor:PersonId,at:number,since=entries[
   return {version,habits,removed,lastReview,friends,concerns:[...concerns.values()].flat().filter(c=>at-c.at<14*DAY_MS)};
 }
 
-export function moods(entries:Entry[],actor:PersonId,at:number,sources:Source[]){
+export function moods(entries:Entry[],actor:PersonId,at:number,sources:Source[],since?:number){
   const {removed}=personal(entries,actor,at);
   const pool:{id:string;createdAt:number;layer:"top"|"background";feeling:string;about:string;intensity:Mood["intensity"]}[]=[];
   function add(id:string,createdAt:number,m:Omit<Mood,"delta">,persistent=false){
@@ -201,6 +202,7 @@ export function moods(entries:Entry[],actor:PersonId,at:number,sources:Source[])
     const end=m.intensity==="high"?(Math.floor(createdAt/DAY_MS)+1)*DAY_MS:createdAt+(m.intensity==="light"?2:6)*HOUR;
     if(at<end||persistent)pool.push({id,createdAt,layer:at<end?"top":"background",feeling:m.feeling,about:m.about,intensity:m.intensity});
   }
+  if(actor==="lead"&&since===firstEvening)add("opening-phone",since,openingMood);
   for(const e of entries)if(e.actor===actor&&e.kind==="turn"&&e.result?.mood)add(e.id,e.at,e.result.mood);
   for(const s of sources){
     const feeling=s.tag==="unexpected"?"诧异":s.tag==="book-bought"?"有点高兴":s.tag==="lunch-missed"?"扑了个空":

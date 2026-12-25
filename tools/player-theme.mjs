@@ -12,7 +12,7 @@ export async function playerCSS(with3D=false,embedFont=!with3D) {
   if(with3D){
     // Keep the text-only edition unchanged. The live scene shares the same
     // controls but gives its window chrome priority over the older paper theme.
-    const windows=await Promise.all(["wind-hud","wind-pages","wind-options","wind-leaves","wind-popovers"].map(n=>
+    const windows=await Promise.all(["wind-hud","wind-pages","wind-options","wind-leaves","wind-popovers","wind-narrator"].map(n=>
       readFile(new URL("../src/player/"+n+".css",import.meta.url),"utf8")));
     css="@layer paper {\n"+css+"\n}\n"+windows.join("\n");
   }

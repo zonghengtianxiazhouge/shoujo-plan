@@ -1,3 +1,4 @@
+import { firstEvening } from "../../content/town/first-contact.ts";
 import type { Json } from "../../core/json.ts";
 import { DAY_MS } from "../../core/clock.ts";
 import { row } from "../../story/schema.ts";
@@ -93,7 +94,7 @@ export function stage(entries:Entry[],known=false){
 }
 
 const timed=(s:Source)=>({...s,at:stamp(s.at)});
-export function judgment(entries:Entry[],sources:Source[],night=false,version:Entry["v"]=3,legacyJudge=false){
+export function judgment(entries:Entry[],sources:Source[],night=false,version:Entry["v"]=3,legacyJudge=false,since?:number){
   const prior=entries.slice().reverse().find(e=>e.kind==="judge");
   const events=sources.filter(s=>s.channel==="player_claim"||s.kind==="speech"&&s.id.endsWith("-out")||s.tag==="weather"||
     s.tag==="unexpected"||s.kind==="mind"&&entries.some(e=>e.id===s.id&&e.kind==="turn"&&e.cue.scene==="voice"));
@@ -103,8 +104,14 @@ export function judgment(entries:Entry[],sources:Source[],night=false,version:En
   const recent=events.slice(start),last=recent.at(-1);
   if(!last)return;
   const exchange=recent.filter(s=>s.channel==="player_claim");
-  const echo=heard.length===2&&exchange.length&&events.some(s=>s.id.endsWith("-out")&&s.at<=heard[1]!.at);
-  const boundary=recent.some(s=>/(别再|不要再|闭嘴|不许|别看|隐私|够了|走开|别盯|监控|偷拍)/u.test(s.text));
+  // Look for the reply to this input, not just any earlier speech in the same minute.
+  const opening=version===3&&since===firstEvening;
+  const input=exchange.at(-1);
+  const echo=opening?(heard.length===2||heard.length===3)&&input?.id.endsWith("-in")&&
+    recent.some(s=>s.kind==="speech"&&s.id===input.id.slice(0,-3)+"-out"):
+    heard.length===2&&exchange.length&&events.some(s=>s.id.endsWith("-out")&&s.at<=heard[1]!.at);
+  const boundary=recent.some(s=>/(别再|不要再|闭嘴|不许|别看|隐私|够了|走开|别盯|监控|偷拍)/u.test(s.text))||
+    opening&&heard.length<=3&&exchange.some(s=>/看得[见到]|看着你|盯着你|偷看|摄像头/u.test(s.text));
   const abnormal=recent.some(s=>s.tag==="weather"||s.tag==="unexpected");
   if(!night&&!echo&&!boundary&&!abnormal&&exchange.length<6)return;
   const view=version===3?stage(entries,true):classicStage(entries,true,version===1);
@@ -195,7 +202,7 @@ export function nightly(actor:PersonId,day:number,entries:Entry[],sources:Source
     return true;
   }).map(timed);
   return {actor,date:date(at),today,remind_keys:[...castIds.filter(id=>id!==actor),...reminders],
-    moods:moods(entries,actor,at,sources).map(m=>({...m,createdAt:stamp(m.createdAt)})),
+    moods:moods(entries,actor,at,sources,since).map(m=>({...m,createdAt:stamp(m.createdAt)})),
     friends:[...p.friends.values()].map(impression),
     concerns:p.concerns.map(c=>({...c,at:stamp(c.at)})),persona:corePersona(actor,p.habits)};
 }

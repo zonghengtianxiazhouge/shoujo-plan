@@ -1,3 +1,4 @@
+import { meetingState,narratorNote } from "./narrator.ts";
 import { PresentationClock } from "../app/presentation-clock.ts";
 import { observationLiveCue, witnessWorkTable, type WorkTableWitness } from "./observation-live-cue.ts";
 import { completedDiaryDates, offlineReviewBook } from "./offline-review.ts";
@@ -75,9 +76,10 @@ const cacheNotices = {
   unavailable: "浏览器未开放运行缓存，自动保存不可用。请在设置中手动保存到文件。",
 };
 export function playerRuntime(wall: Date, monotonic: () => number, store?: CheckpointStore, campusPreview = false,
-  formal = false, archiveStore?: EndingStore, wallClock: () => number = Date.now, timelineStore?: TimelineStore,
+  edition:boolean|"opening" = false, archiveStore?: EndingStore, wallClock: () => number = Date.now, timelineStore?: TimelineStore,
   recentDialogue?:RecentDialoguePreference, localIntentionFixture?:TaskPort|LocalIntentionFixture,
   localRecollection:boolean|"domains"|"revisions"=false) {
+  const formal=!!edition;
   const startMs = initialVirtualTime(wall.valueOf(), -wall.getTimezoneOffset());
   const trial:LocalIntentionFixture|undefined = formal&&localIntentionFixture ?
     ("respond" in localIntentionFixture ? {service:localIntentionFixture} : localIntentionFixture) : undefined;
@@ -106,7 +108,8 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
     ...(trial.independentReflection?{rSeriesReflection:true}:{}),...(trial.personalPlanning?{rSeriesPlanning:true}:{})} :
     rSeriesContext ? { rSeriesContext } : {}) : undefined;
   const definition = town ?? (campusPreview ? undefined : createDivineInteraction(mioWorldConfig()));
-  const world = town ? { ...town, life:town.config.life, start:()=>town.start(undefined,rSeriesContext ? "school" : "aoniwa") } : definition ? { life:definition.config.life, registry:definition.registry, restore:definition.restore,
+  const opening=edition==="opening"&&!rSeriesContext;
+  const world = town ? { ...town, life:town.config.life, start:()=>town.start(undefined,rSeriesContext?"school":opening?"aoniwa-opening":"aoniwa") } : definition ? { life:definition.config.life, registry:definition.registry, restore:definition.restore,
     start:() => startInteractionWorld(definition.registry,{seed:19,startMs}) } : campusWorld(startMs);
   let engine: ReturnType<typeof world.start> | undefined, fault = "", cacheReason = "";
   let cachedTimeline:TimelineOrigin|undefined;
@@ -558,12 +561,19 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
     tick(false);
     if(!current.ended&&!fault)return presentation.hold(reason);
   }
+  // One ephemeral lease for a new 3D visit. It is never a pause command or a save flag.
+  let releaseOpening=opening&&!restored&&!fault&&cache!=="protected"?presentation.hold("reading"):undefined;
+  if(releaseOpening)clock=new OnlineSession(current,eligibleNow());
   void continueOffline();
   return {
     playbackMemory,
+    get opening(){return !!releaseOpening;},
+    meeting:()=>meetingState(current),
+    narrator:()=>narratorNote(current,life()),
+    finishOpening(){releaseOpening?.();releaseOpening=undefined;},
     get watch(){return watch;},
     follow(id:string){
-      if(!watch||watch.sight.target===id)return;
+      if(releaseOpening||!watch||watch.sight.target===id)return;
       dropObservationWitness();watch.follow(id);
     },
     mioView:()=>observeWorld(current,life()),
@@ -633,6 +643,7 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
     get game() { return game; }, get busy() { return busy || intentionWriting || !!offlineWork && !waitingForModel; }, get ended() { return current.ended; }, formal,
     interact, activate() { automatic = true; },
     advanceTime(delta:number) {
+      if(releaseOpening)throw Error("当前世界时间已暂缓。");
       return interact(async g=>{
         automatic=true;
         const from=current.nowMs,before=writtenDates();
@@ -700,6 +711,7 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
     },
     tick, checkpoint,
     submit(command: Command) {
+      if(releaseOpening)throw Error("当前世界时间已暂缓。");
       tick(false);
       if (fault) throw new Error(fault);
       if(intentionWriting)throw new Error("正在确认这轮安排的写入。");
@@ -729,7 +741,7 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
       if(recollection&&timelines)bindRecollectionBranch(loaded,timelines.origin.id);
       stopOffline();
       offlineReview.clear();
-      game?.close(); presentation.clear(); current = loaded; watch=loadedWatch; dropObservationWitness(); game = bindGame();
+      game?.close(); presentation.clear(); releaseOpening=undefined; current = loaded; watch=loadedWatch; dropObservationWitness(); game = bindGame();
       game?.recoverAbandonedGeneration();
       if(data.transfer)playbackMemory.transfer=data.transfer;else delete playbackMemory.transfer;
       if(data.arrival)playbackMemory.arrival=data.arrival;else delete playbackMemory.arrival;

@@ -1,6 +1,6 @@
 import type {Bedding} from './bedcloth.ts';
 import type {PerspectiveCamera,WebGLRenderer,Object3D} from 'three';
-import type {PortraitLight} from './lamps.ts';
+import {lightTable,type PortraitLight} from './lamps.ts';
 import type {Locations} from '../catalog.ts';
 import {fetchGameAsset} from '../../adapters/game-assets.ts';
 import {TownPath,type Plan,type Point} from './path.ts';
@@ -19,7 +19,19 @@ export async function observeTown(render:WebGLRenderer,locations:Locations,actor
  const traffic=new Traffic(plan),nav=new TownPath(plan);
  const district=await buildDistrict(render,plan,nav,traffic);
  const step=district.footContact(actor);
- function draw(camera:PerspectiveCamera,dt:number,cut:boolean,place:string,bedding:Bedding,time:number,rain:boolean,focus:number,studying:boolean,scheduled:boolean,priority?:readonly Point[]){
+ let unlit=false;
+ function draw(camera:PerspectiveCamera,dt:number,cut:boolean,place:string,bedding:Bedding,time:number,rain:boolean,focus:number,studying:boolean,scheduled:boolean,priority?:readonly Point[],firstDesk=false){
+  // Switch only the electric fixtures inside this flat. Keep the window and the street at dusk.
+  if(firstDesk!==unlit){
+   unlit=firstDesk;
+   const records=firstDesk?plan.lamps.filter(([x,y,z,,,tone])=>{
+    if(tone!==0)return true;
+    const [u,,v]=inApartment(plan,[x,y,z]);
+    return Math.abs(u)>2.76||Math.abs(v)>3.07;
+   }):plan.lamps;
+   const table=district.lighting.lightRecords;
+   table.value?.dispose();table.value=lightTable(records);
+  }
   const p:Point=actor.position.toArray();
   if(scheduled)traffic.observe(time,p[0],p[2],priority);
   else traffic.update(dt,p[0],p[2]);

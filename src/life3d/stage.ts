@@ -31,7 +31,7 @@ import { Company } from "./company.ts";
 import { LightRig } from "./lighting.ts";
 import { Finish } from "./finish.ts";
 import { Mio, smooth } from "./mio.ts";
-import { readingPair, schoolPrint, workTable } from "./school-print.ts";
+import { openingDesk, readingPair, schoolPrint, workTable } from "./school-print.ts";
 import { refineSeat } from "./pressure.ts";
 import { River } from "./river.ts";
 import { Reflector } from "three/addons/objects/Reflector.js";
@@ -140,6 +140,7 @@ export class LifeStage {
   castView:boolean|readonly string[]=false;
   private paper:ReturnType<typeof workTable>|undefined;
   private notebooks:ReturnType<typeof readingPair>|undefined;
+  private desk:ReturnType<typeof openingDesk>|undefined;
   private lap=0;
   private trip=travelCamera();
   private path=new AlongStreet();
@@ -226,7 +227,7 @@ export class LifeStage {
       if(active&&this.model&&this.activeFile===this.wanted)this.mountLighting(this.activeFile,this.model);
       else this.dropLighting();
       const v=this.observation,shot=this.playback.current;
-      if(v&&shot)this.lights.set(v.time,v.weather==="rain",this.locations[shot.place]!,shot.anchor,active);
+      if(v&&shot)this.lights.set(v.time,v.weather==="rain",this.locations[shot.place]!,shot.anchor,active,shot.firstDesk);
       if(!active){
         this.shopRain?.release();this.shopRain=undefined;
         this.roadWorld.dispose();
@@ -357,7 +358,7 @@ export class LifeStage {
       this.pendingGesture=typeof replied==="object"?replied:undefined;
       if(replied===true&&this.ready&&this.activeFile===place.file)this.mio.react(this.seconds);
     }
-    this.lights.set(v.time,v.weather==="rain",place,shot.anchor,this.enhanced);
+    this.lights.set(v.time,v.weather==="rain",place,shot.anchor,this.enhanced,shot.firstDesk);
     if(shot.private||v.shot.private)this.company.reset();
     else if(!this.unified||this.district)this.company.update(v.town!,place,fixture(place,shot.anchor,v.town),this.clips,v.showingSheetTo);
     if(this.unified){
@@ -574,6 +575,9 @@ export class LifeStage {
       if(actor.visible&&motion?.feet)(this.pivotFeet??=new PivotFeet(actor)).plant(motion.feet,actor.rotation.y,clip);
       if(arrival?.pivot)(this.pivotFeet??=new PivotFeet(actor)).step(arrival.pivot,actor.rotation.y);
     }
+    const atDesk=!!shot.firstDesk&&meta?.posture==="sit";
+    if(atDesk)this.desk??=openingDesk(actor);
+    if(this.desk)this.desk.visible=atDesk;
     // Keep the same sheet on the desk between the rig's writing/reading poses.
     const sharing=shot.place==="classroom"&&shot.anchor==="desk"&&meta?.posture==="sit"&&
       (town.action?.id==="compare-roles"||!!v.showingSheetTo);
@@ -604,6 +608,11 @@ export class LifeStage {
     if(motion?.mount)walkView={...anchor,position:[motion.point[0],anchor.position[1],motion.point[2]]};
     if(this.atelier&&!arrival&&!shot.private&&this.lens.framing==="life")
       walkView=compose(shot.place,shot.anchor,anchor);
+    // Look over the unlit shade toward the phone, not up into the bulb.
+    if(shot.firstDesk&&this.lens.framing==="life"){
+      const [x,y,z]=walkView.camera;
+      walkView={...walkView,camera:[x,y+.16,z]};
+    }
     // The old head-on study close-ups can end up inside the student in front.
     let frame:string=this.lens.set(walkView,this.mio,district&&place.seating&&family==="lesson"?family:clip,meta,dt,snap || reduced || !!street,
       arrival || this.observerCamera.storyFocus?"life":this.lens.framing,t);
@@ -654,7 +663,7 @@ export class LifeStage {
       const studying=family==="lesson"||town.action?.id==="morning-reading"||
         town.action?.id==="morning-class"||town.action?.id==="afternoon-class";
       if(this.softwareGL||this.meter)this.townStart=performance.now();
-      district.draw(camera,delta,snap,shot.place,{sleep:family==="sleep",press,lift},v.time+between,v.weather==="rain",aperture,studying,!!town.surveyed,street?.priority);
+      district.draw(camera,delta,snap,shot.place,{sleep:family==="sleep",press,lift},v.time+between,v.weather==="rain",aperture,studying,!!town.surveyed,street?.priority,shot.firstDesk);
       const gl=this.softwareGL;
       if(gl){
         this.townFence=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);

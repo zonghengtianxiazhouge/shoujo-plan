@@ -22,7 +22,7 @@ const requestNote=(line:string)=>noteTitle+"「"+line+"」";
 
 /** Session-local presentation: only a committed reply can create a bubble. Boot, restore and
  * offline catch-up establish baselines. No view event submits or settles a world input. */
-export function sceneConversation(world:PlayerRuntime,scene:HTMLElement,footer:HTMLElement,redraw:()=>void) {
+export function sceneConversation(world:PlayerRuntime,scene:HTMLElement,footer:HTMLElement,redraw:()=>void,confirmFirst?:()=>Promise<boolean>|undefined) {
   footer.innerHTML=`<div class="talk-about" hidden><span id="talk-subject"></span>
     <button type="button" aria-label="取消这件事，保留输入" title="换个话题">${icon("close")}</button></div>
     <form id="dialogue" class="dialogue-composer" autocomplete="off">
@@ -241,6 +241,8 @@ export function sceneConversation(world:PlayerRuntime,scene:HTMLElement,footer:H
     if(!line||sending||disabled())return;
     const words=writing?requestNote(line):line;
     if(writing&&(!pointedAt||!quotedNote(words)))return;
+    const confirm=confirmFirst?.();
+    if(confirm&&!await confirm)return;
     await sendLine(words,false);
   };
   async function sendLine(words:string,quick:boolean,retrying=false){

@@ -127,7 +127,7 @@ function commit(ctx:SimulationContext,life:LifeConfig,options:InteractionOptions
   const s=stateOf(ctx);
   if(d.kind==="judge"){
     check(actor==="lead");
-    const packet=judgment(entries,ledger(ctx,life,actor,entries),d.night);
+    const packet=judgment(entries,ledger(ctx,life,actor,entries),d.night,3,false,s.since);
     check(packet);
     record(ctx,{...base,kind:"judge",dayGate:true,through:packet.through,changes:d.value===null?[]:judge(d.value,packet)});
     return;
@@ -279,7 +279,7 @@ export function verifyMind(snapshot:EngineSnapshot,life:LifeConfig){
           const all=ledger(r,life,e.actor,entries,e.at,e.v!==3);
           const end=all.findIndex(s=>s.id===e.through);
           check(e.dayGate===undefined||e.dayGate===true);
-          const packet=judgment(entries,all.slice(0,end+1),d.night,e.v,e.v===3&&e.dayGate===undefined);
+          const packet=judgment(entries,all.slice(0,end+1),d.night,e.v,e.v===3&&e.dayGate===undefined,s.since);
           check(e.actor==="lead"&&packet&&sameJson(json(e.changes),json(d.value===null?[]:judge(d.value,packet))));
         }else if((e.kind==="review"||e.kind==="growth")&&d.kind===e.kind){
           check(e.day===d.day&&e.day===Math.floor(e.at/DAY_MS)-1);

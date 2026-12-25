@@ -1,3 +1,4 @@
+import { firstEvening } from "../content/town/first-contact.ts";
 import { consent,registerMind,verifyMind } from "../interaction/mind/runtime.ts";
 import { schoolConsent } from "../interaction/school-consent.ts";
 import { schoolPair } from "../content/town/school-pair.ts";
@@ -176,9 +177,11 @@ export function officialTown({languageRevision,rSeriesPersona=false,rSeriesAppra
   if(evolution)registerEvolution(def.registry,evolution);
   if (local) registerLocalLife(def.registry,life);
   if (rSeriesSocial) registerLocalSocial(def.registry,life);
-  return { ...def, start(seed=townStart.seed, modern:boolean|"school"|"aoniwa"=false) {
+  return { ...def, start(seed=townStart.seed, mode:boolean|"school"|"aoniwa"|"aoniwa-opening"=false) {
+    const modern=mode==="aoniwa-opening"?"aoniwa":mode;
     const physical=modern==="aoniwa"&&storyEdition===2;
-    const engine = startInteractionWorld(def.registry,{...townStart,seed,...(physical?{circulation,survey}:{})});
+    const engine = startInteractionWorld(def.registry,{...townStart,seed,...(physical?{circulation,survey}:{}),
+      ...mode==="aoniwa-opening"?{startMs:firstEvening}:{}});
     bootTown(engine,modern,storyEdition);
     return engine;
   }, restore(snapshot:EngineSnapshot) {

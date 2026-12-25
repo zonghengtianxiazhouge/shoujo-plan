@@ -50,7 +50,7 @@ export function characterFrame(r:View,life:LifeConfig,cue:Cue){
     return f.source_ids.length||!(other==="chinatsu"&&status.friendship||other==="rina"&&status.signed||other==="shiori"&&status.notes);
   }).map(impression);
   const time=(s:Source)=>({...s,at:stamp(s.at)});
-  const current=moods(entries,actor,at,sources);
+  const current=moods(entries,actor,at,sources,stateOf(r).since);
   const bottom=[...context.bottom,...current.filter(x=>x.layer==="background").map(m=>m.about+"（"+m.feeling+"）")].slice(0,2);
   const known=playerLines.size>0;
   const slices=actor==="lead"&&scene!=="peer"&&!cue.notice&&(known||scene==="voice")?stage(entries,true):undefined;
@@ -63,7 +63,7 @@ export function characterFrame(r:View,life:LifeConfig,cue:Cue){
   const data={现场:env.frame,分工:currentSheet&&currentSheet.tag!=="work-split-signed"&&(!status.safe||currentSheet.tag?.startsWith("sheet-"))?time(currentSheet):undefined,
     通知:at%DAY_MS<710*MINUTE&&notice?.tag!=="pe-ran"?notice?.text:undefined,缘由:cue.reason,对面:cue.peer&&townCards[cue.peer].name,
     ...slices?{对声音的认识:slices.map(x=>known&&x.from==="first_heard"?
-        "之前听见过这道找不到来源的声音，来历还没弄清楚。":x.description).filter(Boolean),
+        "之前也听见过这道找不到来源的声音，来历还没弄清。对方没说清楚自己是谁、从哪儿说话之前，你没心思陪他闲聊家常。":x.description).filter(Boolean),
       ...!known?{初次来话:"这是你有生以来第一次听见这道声音。你们之前没说过话。"}:{}}:{},
     地点感受:context.place,在场感受:context.encounter,
     此刻心情:current.filter(x=>x.layer==="top").map(m=>m.about+"（"+m.feeling+"）"),心底底色:bottom,
@@ -157,7 +157,7 @@ export function mindRunner(engine:SimulationEngine,life:LifeConfig,options:Inter
   async function judgeNow(night:boolean,signal:AbortSignal){
     const r=view(engine),t=ticket(r,"lead"),entries=log(r);
     if(!entries.some(e=>e.kind==="turn"&&e.cue.scene==="voice"&&e.result))return;
-    const packet=judgment(entries,ledger(r,life,"lead",entries),night);
+    const packet=judgment(entries,ledger(r,life,"lead",entries),night,3,false,stateOf(r).since);
     if(!packet)return;
     let value:Json=null;
     try{
@@ -202,9 +202,9 @@ export function mindRunner(engine:SimulationEngine,life:LifeConfig,options:Inter
   }
   function pendingPower(){
     if(!port||!engine.historyBetween(Math.max(0,engine.nowMs-5*MINUTE),engine.nowMs,new Set([intervention])).length)return false;
-    const entries=log(engine);
+    const r=view(engine),entries=log(r);
     return entries.some(e=>e.kind==="turn"&&e.cue.scene==="voice"&&e.result)&&
-      !!judgment(entries,ledger(view(engine),life,"lead",entries));
+      !!judgment(entries,ledger(r,life,"lead",entries),false,3,false,stateOf(r).since);
   }
   const next=(fast:boolean)=>port&&occasion(view(engine),life,log(engine),school,fast);
   // BEGIN/WAKE own the waiting window, including across saves. Only a real
