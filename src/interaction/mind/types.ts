@@ -27,7 +27,7 @@ export type Axes={voice:string;privacy:string;rapport:string;power:string};
 export type Update={dimension:keyof Axes|"guard";from:string;to:string;evidence_ids:string[];reason:string};
 export type Revision={slot:"habits_and_interests";base_version:number;after:string;evidence_ids:string[];reason:string};
 export type Entry={v:1|2|3;at:number;id:string;actor:PersonId;timeline:string}&(TurnNote|Heard|
-  {kind:"review";day:number;value:Review}|{kind:"judge";through:string;changes:Update[]}|
+  {kind:"review";day:number;value:Review}|{kind:"judge";through:string;dayGate?:true;changes:Update[]}|
   {kind:"growth";day:number;patch:Revision|null});
 export function log(r:Reader,through=r.nowMs){
   return r.historyBetween(0,through,new Set([NOTE])).map(h=>h.payload as Entry);

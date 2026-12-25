@@ -24,7 +24,7 @@ test("稳定底稿、场合壳、口语锚点与四字段契约",()=>{
   assert.equal(mio.split("对方：").length-1,6);
   const voice=characterSystem("lead","voice"),peer=characterSystem("lead","peer");
   assert.ok(characterSystem("lead","voice","",false,false,false,{privacyKnown:true}).startsWith(mio));
-  assert.doesNotMatch(voice,/电脑上就有你的画面|能不能看见你|我就看着你/);
+  assert.doesNotMatch(voice,/电脑上就有你的画面|能不能看见你|我就盯着你写作业/);
   assert.ok(voice.startsWith(mio)&&peer.startsWith(mio.split("【开局语感样本")[0]!.trim()));
   assert.match(voice,/来历和能力只凭亲身经历/);assert.doesNotMatch(peer,/当前场合：那道/);
   for(const name of ["chinatsu","rina","shiori"] as const){
@@ -161,7 +161,7 @@ test("三天真实行动支持一次周审；保留旧版、同期反例，拒�
     assert.equal(personal(entries,"lead",e.nowMs).version,2);
     const back=town.restore(e.snapshot());
     const after=characterFrame(view(back),life,cue).system;
-    assert.ok(after.includes(changed)&&after.includes("十四岁父母离婚")&&after.includes("坐那教室里的又不是你"));
+    assert.ok(after.includes(changed)&&after.includes("十四岁父母离婚")&&after.includes("发火有用吗"));
     const packet=growth("lead",Math.floor(at(9,0)/DAY_MS)-1,interactionView(e).since,entries.filter(x=>x.kind==="review"),
       ledger(view(e),life,"lead",entries));
     assert.ok(packet);

@@ -93,7 +93,7 @@ export function stage(entries:Entry[],known=false){
 }
 
 const timed=(s:Source)=>({...s,at:stamp(s.at)});
-export function judgment(entries:Entry[],sources:Source[],night=false,version:Entry["v"]=3){
+export function judgment(entries:Entry[],sources:Source[],night=false,version:Entry["v"]=3,legacyJudge=false){
   const prior=entries.slice().reverse().find(e=>e.kind==="judge");
   const events=sources.filter(s=>s.channel==="player_claim"||s.kind==="speech"&&s.id.endsWith("-out")||s.tag==="weather"||
     s.tag==="unexpected"||s.kind==="mind"&&entries.some(e=>e.id===s.id&&e.kind==="turn"&&e.cue.scene==="voice"));
@@ -111,9 +111,11 @@ export function judgment(entries:Entry[],sources:Source[],night=false,version:En
   const evidence=events.slice(version===3?0:Math.max(0,start-4)).slice(-32);
   const days=new Set(heard.map(s=>date(s.at))).size;
   if(version===3)for(const dim of view)dim.candidates=dim.candidates.filter(c=>{
+    // Only replay of an earlier v3 ruling can use the original same-day criteria.
+    if(c.id==="cracked_wary"||c.id==="respected_space")return legacyJudge?(c.id==="respected_space"||heard.length>=2):days>=2;
     if(c.id==="steady_presence"||c.id==="thawed_honest"||c.id==="over_reliant")return days>=2;
     if(c.id==="awed_unseen")return days>=2||events.some(s=>s.tag==="unexpected"||s.tag==="weather");
-    if(c.id==="cracked_wary"||c.id==="uncertain_real"||c.id==="re_closed")return heard.length>=2;
+    if(c.id==="uncertain_real"||c.id==="re_closed")return heard.length>=2;
     if(c.id==="leaning_on_miracle")return events.filter(s=>s.tag==="unexpected"||s.tag==="weather").length>=2;
     return true;
   });

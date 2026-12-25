@@ -156,17 +156,18 @@ export function ledger(r:View,life:LifeConfig,actor:PersonId,entries:Entry[],cut
 }
 
 export function personal(entries:Entry[],actor:PersonId,at:number,since=entries[0]?.at??at){
-  const concerns=new Map<string,Concern&{at:number;id:string}>(),friends=new Map<PersonId,Friend&{day:number}>();
+  type Pending=Concern&{at:number;id:string};
+  const concerns=new Map<string,Pending[]>(),friends=new Map<PersonId,Friend&{day:number}>();
   const seed=openingMind[actor];
   for(const f of seed.friends)friends.set(f.peer,{...f,source_ids:[],day:Math.floor(since/DAY_MS)});
-  for(const c of seed.concerns)concerns.set(c.remind,{...c,id:"opening-"+actor+"-"+c.remind,at:since});
+  for(const c of seed.concerns)concerns.set(c.remind,[{...c,id:"opening-"+actor+"-"+c.remind,at:since}]);
   const removed=new Set<string>();
   let version=1,habits="",lastReview=-1;
   for(const e of entries){
     if(e.actor!==actor||e.at>at)continue;
     const keep=(c:Concern)=>{
       concerns.delete(c.remind);
-      if(c.text)concerns.set(c.remind,{...c,id:e.id,at:e.at});
+      if(c.text)concerns.set(c.remind,[{...c,id:e.id,at:e.at}]);
     };
     if(e.kind==="turn"&&e.result){
       if(e.cue.remind)concerns.delete(e.cue.remind);
@@ -178,12 +179,18 @@ export function personal(entries:Entry[],actor:PersonId,at:number,since=entries[
       for(const f of e.value.friend_updates)friends.set(f.peer,{...f,day:e.day});
       for(const id of e.value.mood_and_concerns.drop_moods)removed.add(id);
       concerns.clear();
-      for(const c of e.value.mood_and_concerns.keep_concerns)keep(c);
+      // A review selects a set, not a sequence of edits. One trigger can surface
+      // several distinct thoughts together without scheduling extra turns.
+      for(const c of e.value.mood_and_concerns.keep_concerns){
+        const group=concerns.get(c.remind);
+        if(!group)keep(c);
+        else if(!group.some(item=>item.text===c.text))group.push({...c,id:e.id,at:e.at});
+      }
     }else if(e.kind==="growth"&&e.patch){
       habits=e.patch.after;version++;
     }
   }
-  return {version,habits,removed,lastReview,friends,concerns:[...concerns.values()].filter(c=>at-c.at<14*DAY_MS)};
+  return {version,habits,removed,lastReview,friends,concerns:[...concerns.values()].flat().filter(c=>at-c.at<14*DAY_MS)};
 }
 
 export function moods(entries:Entry[],actor:PersonId,at:number,sources:Source[]){

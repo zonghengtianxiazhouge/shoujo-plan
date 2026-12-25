@@ -160,7 +160,7 @@ export function mindRunner(engine:SimulationEngine,life:LifeConfig,options:Inter
     if(!packet)return;
     let value:Json=null;
     try{
-      const raw=await request(t,"judge",judgeSystem+"\n每项变化至少引用一个 new_evidence_ids 中的新出处。判断能接话或确认存在时，evidence_ids 要同时引用听见的原话和本人的应答；判断本事应验时引用预告与亲历结果。改变 guard 时同时引用来话及澪自己的应答或独白，至少一项是新的交流证据；解冻要有她亲口倾吐的证据。判断敬畏或稳定在场时同时引用她的反应和对方的原话或异常事实。",packet.data,signal);
+      const raw=await request(t,"judge",judgeSystem+"\n每项变化至少引用一个 new_evidence_ids 中的新出处。判断能接话或确认存在时，evidence_ids 要同时引用听见的原话和本人的应答；判断本事应验时引用预告与亲历结果。改变 guard 时同时引用来话及澪自己的应答或独白，至少一项是新的交流证据；进入 cracked_wary 需跨日且有尊重边界或日常松动（如记住对方小事、顺口叮嘱、期待下回）；进入 thawed_honest 可凭跨日后的真实倾吐，或已稳定出现的自然拌嘴、分享手头的事与顺口叮嘱，不必强求哭诉委屈。判断敬畏或稳定在场时同时引用她的反应和对方的原话或异常事实。",packet.data,signal);
       if(raw!==undefined)value=json({changes:judge(raw,packet)});
     }catch{problem="本次心态判断未采用，保留原状。";}
     commit({...t,kind:"judge",night,value},signal);
