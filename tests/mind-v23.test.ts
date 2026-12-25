@@ -5,6 +5,8 @@ import { personal } from "../src/interaction/mind/memory.ts";
 import { judgment,judge,stage } from "../src/interaction/mind/review.ts";
 import { COMMIT,NOTE,log,type Entry,type Source } from "../src/interaction/mind/types.ts";
 import type { Decision } from "../src/interaction/mind/runtime.ts";
+import type { TaskPort } from "../src/model/tasks.ts";
+import { readManualSave,writeManualSave } from "../src/storage/schemas.ts";
 import { at,town } from "./fixtures/lived-stories.ts";
 
 const pair=(day:number,id:string):Source[]=>[
@@ -76,4 +78,67 @@ test("日结的同一提醒时机可以有几件事；合并重复项，只触�
   assert.deepEqual(waiting(),[work.text]);
   turn.result!.do.concern=budget;
   assert.deepEqual(waiting(),[work.text,budget.text]);
+});
+
+test("同一份日结：两名同学与两组独处各唤起一次；沉默、旧键和读档都不丢下一组",async()=>{
+  const concerns=[{remind:"evening",text:"七点半"},{remind:"evening",text:"饭钱"},
+    {remind:"tomorrow",text:"习题"},{remind:"chinatsu",text:"分组"},{remind:"rina",text:"署名"}];
+  const frames:string[][]=[];
+  const port:TaskPort={async respond(r){
+    const kind=r.data.mind;
+    if(kind==="solo")frames.push(JSON.parse(r.prompt).挂念.map((c:{text:string})=>c.text));
+    return {text:JSON.stringify(kind==="review"?{diary:"日记",memory_cards:[],friend_updates:[],growth_clues:[],
+      mood_and_concerns:{drop_moods:[],keep_concerns:concerns}}:kind==="judge"?{changes:[]}:
+      {mind:"",say:kind==="voice"?"嗯":"",mood:null,do:null})};
+  }};
+  const e=town.start(undefined,"aoniwa"),s=bindMioSession(e,town);
+  const save=(engine:typeof e)=>readManualSave(writeManualSave(engine.snapshot()));
+  const reminders=(engine:typeof e)=>log(engine).filter(t=>t.kind==="turn")
+    .filter(t=>t.actor==="lead"&&t.cue.remind);
+  try{
+    s.ordinary(port);
+    e.advanceVirtual(at(6,18,50)-e.nowMs);
+    await s.say("喂");
+    e.advanceVirtual(at(7,0)-e.nowMs);
+    await s.settleOfflineDay(e.nowMs);
+    e.advanceVirtual(at(7,7,53)-e.nowMs);
+    s.enablePairs();
+    await s.advance(4*60000);
+    assert.deepEqual(reminders(e).map(t=>t.cue.peer),["chinatsu","rina"]);
+    e.advanceVirtual(at(7,18,5)-e.nowMs);
+    await s.drain();
+    assert.deepEqual(frames,[["七点半","饭钱","习题"]]);
+    assert.deepEqual(personal(log(e),"lead",e.nowMs).concerns.map(c=>c.remind),["tomorrow"]);
+    const first=reminders(e).at(-1)!;
+    assert.equal(first.cue.remind,"evening");
+    assert.equal(first.result?.say,"");
+    for(const legacy of [false,true]){
+      const snapshot=save(e);
+      if(legacy)for(const h of snapshot.journal){
+        if(h.id!==NOTE&&h.id!==COMMIT)continue;
+        const d=h.payload as Entry|Decision;
+        if(d.kind==="turn"&&d.cue.remind==="evening")d.cue.key=d.cue.key.split(":")[0]!;
+      }
+      const back=town.restore(snapshot),session=bindMioSession(back,town);
+      frames.length=0;
+      try{
+        session.ordinary(port);
+        await session.advance(60000);
+        assert.equal(frames.length,0);
+        await session.advance(5*60000);
+        assert.deepEqual(frames,[["习题"]]);
+        const done=town.restore(save(back)),turns=reminders(done);
+        assert.deepEqual(turns.map(t=>t.cue.remind),["chinatsu","rina","evening","tomorrow"]);
+        assert.equal(turns.at(-1)?.result?.say,"");
+        if(!legacy)assert.equal(new Set(turns.map(t=>t.cue.key)).size,4);
+        assert.deepEqual(personal(log(done),"lead",done.nowMs).concerns,[]);
+        const again=bindMioSession(done,town);
+        try{
+          again.ordinary(port);
+          await again.advance(30*60000);
+          assert.deepEqual(frames,[["习题"]]);
+        }finally{again.close();}
+      }finally{session.close();}
+    }
+  }finally{s.close();}
 });

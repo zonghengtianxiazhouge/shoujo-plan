@@ -28,6 +28,15 @@ export function occasion(r:View,life:LifeConfig,entries:Entry[],social:boolean,f
   const now=r.nowMs,day=Math.floor(now/DAY_MS);
   const turns=entries.filter(e=>e.kind==="turn");
   const used=(key:string)=>turns.some(e=>e.cue.key===key);
+  // Old cues stored only the source key. Their remind field identifies the
+  // group already attempted, even when the attempted turn had no result.
+  const tried=(base:string,remind:string)=>turns.some(({cue})=>
+    cue.key===base+":"+remind||cue.key===base&&cue.remind===remind);
+  const tomorrow=(c:{id:string;at:number})=>{
+    const source=entries.find(e=>e.id===c.id);
+    // Midnight records the preceding day's review, not a new daytime thought.
+    return day>(source?.kind==="review"?source.day:Math.floor(c.at/DAY_MS));
+  };
   if(social){
     for(const h of entries.slice().reverse()){
       if(h.kind!=="heard"||h.missed||h.stop||now-h.at>3*MINUTE||used(h.id))continue;
@@ -61,10 +70,10 @@ export function occasion(r:View,life:LifeConfig,entries:Entry[],social:boolean,f
     if(last&&now-last.at<2*MINUTE)continue;
     const {concerns}=personal(entries,actor,now,stateOf(r).since);
     const hour=new Date(now).getUTCHours();
-    const waiting=concerns.find(c=>person(c.remind)&&nearby.includes(c.remind)&&available(r,life,c.remind)&&
+    const waiting=concerns.find(c=>person(c.remind)&&nearby.includes(c.remind)&&available(r,life,c.remind)&&!tried("meet-"+c.id,c.remind)&&
       !(c.id.startsWith("opening-")&&actor==="chinatsu"&&progress(r.getAttribute(STORY) as StoryState,now).friendship));
-    if(social&&waiting&&person(waiting.remind)&&!used("meet-"+waiting.id))
-      return {actor,peer:waiting.remind,key:"meet-"+waiting.id,scene:"peer",remind:waiting.remind,fast,
+    if(social&&waiting&&person(waiting.remind))
+      return {actor,peer:waiting.remind,key:"meet-"+waiting.id+":"+waiting.remind,scene:"peer",remind:waiting.remind,fast,
         reason:"碰见了挂念里的人："+waiting.text};
     if(social&&nearby.length&&action&&/^(?:park-bench|sit-cafe|browse-books|rooftop|library-read)$/.test(action.id)&&now-action.start>=MINUTE){
       const peer=nearby.find(id=>!((actor==="lead"&&id==="rina")||(actor==="rina"&&id==="lead"))&&available(r,life,id)&&lifeActor(r,id).active.some(a=>a.id===action.id&&now-a.start>=MINUTE));
@@ -73,7 +82,7 @@ export function occasion(r:View,life:LifeConfig,entries:Entry[],social:boolean,f
     }
     if(outside||!action||!["idle","read","sketch","rest","library-read","listen-rain","park-bench","rooftop","desk-rest","eat-home"].includes(action.id))continue;
     const reason=concerns.find(c=>now-c.at>=5*MINUTE&&(c.remind==="next_free"||c.remind===action.id||
-      c.remind==="evening"&&hour>=18||c.remind==="tomorrow"&&day>Math.floor(c.at/DAY_MS)));
+      c.remind==="evening"&&hour>=18||c.remind==="tomorrow"&&tomorrow(c))&&!tried("solo-"+c.id,c.remind));
     const recognition=actor==="lead"&&Object.values(stateOf(r).turns).some(t=>t.actor===actor&&t.reply&&heardDialogue(t,now));
     if(actor==="lead"&&!recognition)continue;
     const solo=own.slice().reverse().find(e=>e.cue.scene==="solo"&&e.result?.say);
@@ -82,8 +91,11 @@ export function occasion(r:View,life:LifeConfig,entries:Entry[],social:boolean,f
     const card=entries.slice().reverse().find(e=>e.kind==="review"&&e.actor===actor&&
       e.value.memory_cards.some(c=>c.scene_tag===action.id||c.scene_tag===weather));
     const trigger=reason??hurt??card;
-    if(!trigger||used("solo-"+trigger.id))continue;
-    return {actor,scene:"solo",key:"solo-"+trigger.id,reason:reason?.text??(hurt?"还在为刚才的事情难受":"眼前的事勾起了回忆"),
+    if(!trigger)continue;
+    const base="solo-"+trigger.id;
+    // A thought already delivered with its group must not wake again as a card or mood.
+    if(!reason&&turns.some(({cue})=>cue.key===base||cue.key.startsWith(base+":")))continue;
+    return {actor,scene:"solo",key:reason?base+":"+reason.remind:base,reason:reason?.text??(hurt?"还在为刚才的事情难受":"眼前的事勾起了回忆"),
       ...reason?{remind:reason.remind}:{}};
   }
 }
