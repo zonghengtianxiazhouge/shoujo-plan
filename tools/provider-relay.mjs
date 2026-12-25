@@ -22,6 +22,9 @@ const post={method:"POST",headers:{...get.headers,origin,"content-type":"applica
 try {
  const ready=await Promise.race([once(child.stdout,"data"),once(child,"exit").then(()=>{throw new Error("本机转发未启动");})]);
  assert.match(String(ready[0]),/正式小镇/);
+ const town=await fetch(origin+"/town?mode=campus",{redirect:"manual"});
+ assert.equal(town.status,302);assert.equal(town.headers.get("location"),"/life.html?mode=campus");
+ assert.equal((await fetch(origin+"/index.html")).status,404);
  const res=await fetch(route(base+"/models"),get);
  assert.equal(res.status,200);assert.deepEqual(await res.json(),{data:[{id:"fixture"}]});
  assert.equal((await fetch(route(base+"/models"),{headers:{origin:"https://wrong.invalid","sec-fetch-site":"cross-site"}})).status,403);

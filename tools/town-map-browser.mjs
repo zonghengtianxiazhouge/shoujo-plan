@@ -1,3 +1,4 @@
+import { playerFixture } from "./player-fixture.mjs";
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
@@ -345,7 +346,7 @@ async function sceneShortcut(page) {
 }
 
 async function legacyCampus(page) {
-  const entry = new URL("../dist/index.html", import.meta.url);
+  const entry = new URL(await playerFixture());
   for (const mode of ["campus", "mio-campus"]) {
     entry.searchParams.set("mode", mode);
     await page.goto(entry.href);

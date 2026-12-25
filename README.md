@@ -43,9 +43,9 @@
 
 ### Web 开发与兼容入口
 
-Electron 是主要开发与交付目标。Web 仍共用模拟引擎、正式游戏界面和手动存档，用于开发、回归，以及不方便运行桌面端时的文字试玩。
+优先使用 Windows 桌面版。需要在浏览器里玩时，运行 `npm ci`、`npm run pack:3d`，双击 `dist/少女计划/打开3D.html`。也可以用 `npm run build:3d`、`npm run serve:town`，访问[本机生活观察](http://127.0.0.1:4176/life.html)。
 
-从 [Actions](https://github.com/zonghengtianxiazhouge/shoujo-plan/actions) 下载 `shoujo-player-html` 并打开 `index.html`；从源码运行 `npm ci && npm run build` 可得到该文件。Web 3D 构建和动作检片入口见[独立开发说明](docs/architecture/life3d.md)，不再作为主下载路径。
+独立文字离线版已停止构建和分发。只想看文字，在游戏内切换「文字」即可。旧版正式进度可用手动存档带过来；不同入口的自动缓存不会互相搬迁。详见 [3D 与动作检片说明](docs/architecture/life3d.md)。
 
 ### 可选：连接 AI 模型
 
@@ -116,7 +116,7 @@ Electron 是主要开发与交付目标。Web 仍共用模拟引擎、正式游�
 
 建议使用 Node.js 24 和 Git LFS。Windows 的一键打包为 PowerShell `./desktop/build-win.ps1`，首次开发启动说明见[桌面客户端文档](docs/architecture/g0-desktop.md)。
 
-独立的 Web 和模拟回归：
+模拟与浏览器回归（测试用临时页面不作发行）：
 
 ```bash
 npm ci
@@ -132,8 +132,8 @@ npm run test:browser
 - [模型调试](docs/architecture/model-diagnostics.md)：在正式玩家入口查看普通交流的实际请求、原始回复与程序判定；发版可隐藏。
 - 调试台：`dist/debug/index.html`，或 Actions 中的 `shoujo-debug-html`。
 - 权能试验：`dist/p5/index.html`，参见 [P5 验收说明](docs/architecture/p5-test-report.md)。
-- 旧阶段入口：`dist/index.html?mode=p1`、`?mode=p2`、`?mode=p3`、`?mode=p4`。
-- 旧校园档：`dist/index.html?mode=mio-campus`；旧观察档：`?mode=campus`。旧试验货币不会自动转换为正式世界的货币。
+- 旧阶段入口：`dist/debug/index.html?mode=p1`、`?mode=p2`、`?mode=p3`、`?mode=p4`。
+- 旧校园档：本机 3D 服务的 `/life.html?mode=mio-campus`；旧观察档：`?mode=campus`。旧试验货币不会自动转换为正式世界的货币。
 - 浏览器运行进度、手动存档与只读档案是不同的数据类型。手动读档会形成历史分支；只读档案导入不会覆盖当前世界。
 
 </details>

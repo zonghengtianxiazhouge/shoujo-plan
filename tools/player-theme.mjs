@@ -1,4 +1,4 @@
-// Shared by the single-file Web and packaged Electron game; no extra renderer.
+// Shared by Web 3D, the packaged Electron game and UI tests.
 import { readFile } from "node:fs/promises";
 export async function playerCSS(with3D=false,embedFont=!with3D) {
   const sheets=["tokens","style","text-shell","town-map","settings","opening","discovery","powers","scene-hud","diary","scrapbook"].map(n=>new URL("../src/player/"+n+".css",import.meta.url));
@@ -10,8 +10,8 @@ export async function playerCSS(with3D=false,embedFont=!with3D) {
   // neither instantiates a renderer nor advances the clock.
   let css=(await Promise.all(sheets.map(p=>readFile(p,"utf8")))).join("\n");
   if(with3D){
-    // Keep the text-only edition unchanged. The live scene shares the same
-    // controls but gives its window chrome priority over the older paper theme.
+    // The live scene uses the same controls but gives its window chrome
+    // priority over the older paper theme.
     const windows=await Promise.all(["wind-hud","wind-pages","wind-options","wind-leaves","wind-popovers","wind-narrator"].map(n=>
       readFile(new URL("../src/player/"+n+".css",import.meta.url),"utf8")));
     css="@layer paper {\n"+css+"\n}\n"+windows.join("\n");

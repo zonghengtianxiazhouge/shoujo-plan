@@ -42,6 +42,6 @@ node tools/ui-glass-browser.mjs
 | 状态保留 | 草稿、选区、独立滚动、中文输入与键盘交互通过；暂停世界在界面操作前后导出的存档逐字节一致 |
 | 离线与回退 | 本轮界面检查无 HTTP(S) 请求及页面异常；系统／游戏内减弱动效、无 WAAPI 回退通过 |
 
-详细数据由测试生成到 `dist/frontend-evidence/page-host.json` 和 `dist/frontend-evidence/glass-motion/verification.json`，同目录含桌面、手机、深色、设置页与拖拽中途截图。CI 的 `shoujo-frontend-evidence` 附件会收集这些文件；`shoujo-player-html` 提供可直接打开的 `index.html`。[整页验证脚本](../../tools/ui-glass-browser.mjs) · [页面容器测试](../../tools/page-host-browser.mjs) · [胶囊测试](../../tools/liquid-navigation-browser.mjs)
+详细数据由测试生成到 `dist/frontend-evidence/page-host.json` 和 `dist/frontend-evidence/glass-motion/verification.json`，同目录含桌面、手机、深色、设置页与拖拽中途截图。CI 的 `shoujo-frontend-evidence` 附件会收集这些文件，不再另发文字游戏。[整页验证脚本](../../tools/ui-glass-browser.mjs) · [页面容器测试](../../tools/page-host-browser.mjs) · [胶囊测试](../../tools/liquid-navigation-browser.mjs)
 
 本轮浏览器验收使用 Chromium 的鼠标与真实触摸输入事件。iOS Safari、Firefox 和低性能手机实机的帧率尚未测量。

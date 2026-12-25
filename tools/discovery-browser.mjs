@@ -1,3 +1,4 @@
+import { playerFixture } from "./player-fixture.mjs";
 import assert from "node:assert/strict";
 import { setTimeout as sleep } from "node:timers/promises";
 import { chromium } from "playwright-core";
@@ -6,7 +7,6 @@ import { DAY_MS } from "../src/core/clock.ts";
 import { readManualSave, readRuntimeCache, writeManualSave } from "../src/storage/schemas.ts";
 import { checkpoint,go,loadFile,manualSave,openComposer,openMenu,openPower,settings,startTown } from "./frontend-browser.mjs";
 
-const browserEntry = new URL("../dist/index.html",import.meta.url).href;
 const testTimeout=15_000;
 
 async function waitForCommittedTurn(page,text) {
@@ -58,7 +58,7 @@ export async function verifyTownDiscovery(browser) {
     await page.clock.install({time:new Date("2026-12-20T06:00:00Z")});
     await page.clock.pauseAt(new Date("2026-12-20T06:00:01Z"));
     try {
-      await page.goto(browserEntry);
+      await page.goto(await playerFixture());
       await startTown(page);
       await pause(page).press("Enter");
       assert.equal(await pause(page).getAttribute("aria-pressed"),"true");

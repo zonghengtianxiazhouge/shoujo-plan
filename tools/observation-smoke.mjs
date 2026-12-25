@@ -1,3 +1,4 @@
+import { playerFixture } from "./player-fixture.mjs";
 import assert from "node:assert/strict";
 import { mkdir, readFile } from "node:fs/promises";
 import { chromium } from "playwright-core";
@@ -8,7 +9,7 @@ import { readManualSave,writeManualSave } from "../src/storage/schemas.ts";
 const out="dist/observation-evidence";
 await mkdir(out,{recursive:true});
 const browser=await chromium.launch(process.env.BROWSER_EXECUTABLE ? {executablePath:process.env.BROWSER_EXECUTABLE} : {});
-const url=new URL("../dist/index.html?mode=campus",import.meta.url).href;
+const url=(await playerFixture())+"?mode=campus";
 const errors=[],network=[];
 const context=await browser.newContext({offline:true,acceptDownloads:true,timezoneId:"Asia/Hong_Kong",reducedMotion:"reduce"});
 context.setDefaultTimeout(8000);

@@ -1,3 +1,4 @@
+import { playerFixture } from "./player-fixture.mjs";
 import assert from "node:assert/strict";
 import { mkdir, readFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
@@ -7,7 +8,6 @@ import { officialTown } from "../src/app/town-session.ts";
 import { APPEARANCE_KEY } from "../src/player/appearance.ts";
 import { TOWN_RUNTIME_KEY } from "../src/player/runtime.ts";
 
-const entry = new URL("../dist/index.html", import.meta.url).href;
 const fixtureClock = new Date("2026-12-20T06:00:00Z");
 const output = "dist/frontend-evidence";
 const pages = ["observe", "town", "diary", "scrapbook", "archive", "settings"];
@@ -32,7 +32,8 @@ export async function startTown(page) {
 
 export async function startExistingTown(page) {
   // General capability tests exercise a known existing life. New-player tests
-  // open the untouched file entry and follow actual discovery.
+  // open a fresh player fixture and follow actual discovery.
+  const entry=await playerFixture();
   await page.goto(entry+"?mode=campus");
   await checkpoint(page,writeRuntimeCache({snapshot:officialTown().start().snapshot(),checkpointWallMs:await page.evaluate(()=>Date.now())}));
   await page.goto(entry);

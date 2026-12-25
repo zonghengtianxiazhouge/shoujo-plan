@@ -1,8 +1,7 @@
-// Full Web entry, temporary user profile, synthetic morning and loopback only.
+// Shared player in a temporary profile, synthetic morning and loopback only.
+import { playerFixture } from "./player-fixture.mjs";
 import assert from "node:assert/strict";
 import {createServer} from "node:http";
-import {resolve} from "node:path";
-import {pathToFileURL} from "node:url";
 import {chromium} from "playwright-core";
 import {settings,startTown,openComposer,history,loadFile} from "./frontend-browser.mjs";
 import {officialTown} from "../src/app/town-session.ts";
@@ -30,7 +29,7 @@ const id=x=>page.locator("#"+x);
 page.setDefaultTimeout(8000);
 page.on("pageerror",err=>console.error(err.message));
 try{
-  await page.goto(pathToFileURL(resolve("dist/index.html")).href);
+  await page.goto(await playerFixture());
   await startTown(page);
   const e=officialTown().start(undefined,"aoniwa");
   e.advanceVirtual(Date.UTC(2026,11,7,13,5)-e.nowMs);e.setPaused(true);

@@ -1,3 +1,4 @@
+import { playerFixture } from "./player-fixture.mjs";
 import { chooseQuality } from "./life3d/camera-controls.mjs";
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
@@ -29,8 +30,8 @@ async function play(kind) {
   const page=await context.newPage();
   page.on("pageerror",e=>issues.push(e.message));
   await context.route(/^https?:/,route=>{hits.push(route.request().url());return route.abort();});
-  const url=new URL(kind==="3d" ? "../dist/少女计划/打开3D.html" : "../dist/index.html",import.meta.url);
-  await page.goto(url.href);
+  const url=kind==="3d"?new URL("../dist/少女计划/打开3D.html",import.meta.url).href:await playerFixture();
+  await page.goto(url);
   await startTown(page);
   await loadFile(page,writeManualSave(initial.snapshot()));
   await go(page,"observe");

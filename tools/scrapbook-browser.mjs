@@ -1,4 +1,5 @@
 // node tools/lived-stories.ts && node tools/build.mjs && node tools/scrapbook-browser.mjs
+import { playerFixture } from "./player-fixture.mjs";
 import assert from "node:assert/strict";
 import { mkdir,readFile,readdir,writeFile } from "node:fs/promises";
 import { browserRun } from "./life3d/harness.mjs";
@@ -12,7 +13,7 @@ const dir="dist/lived-stories",out="dist/scrapbook-evidence";
 await mkdir(out,{recursive:true});
 const files=await readdir(dir);
 const file=id=>readFile(dir+"/"+files.find(f=>f.startsWith(String(id).padStart(2,"0")+" ")),"utf8");
-const entry=new URL("../dist/index.html",import.meta.url).href;
+const entry=await playerFixture();
 await browserRun(async page=>{
   const q=sel=>page.locator(sel),pause=q("#clock-pause");
   const turn=label=>q(".scrap-index header button").filter({hasText:label}).click();

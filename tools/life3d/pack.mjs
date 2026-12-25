@@ -4,8 +4,9 @@ import { illustratedLayers } from "../../src/player/atlas-files.ts";
 import { artFiles } from "../../src/life3d/atelier-list.ts";
 import { createHash } from "node:crypto";
 import { dirname } from "node:path";
-import { mkdir,copyFile,open,readFile,writeFile } from "node:fs/promises";
+import { mkdir,copyFile,open,readFile,rm,writeFile } from "node:fs/promises";
 const dir="dist/少女计划";
+await rm(new URL("../../dist/少女计划/dist/index.html",import.meta.url),{force:true});
 const {places}=JSON.parse(await readFile("dist/life3d/places.json"));
 const files=new Set(["mio.glb","town.glb","training.glb","deck-table.glb",...["chinatsu","new_friend","rina"].map(id=>`characters/${id}/rigged.glb`),...Object.values(places).map(p=>p.file)]);
 await mkdir(dir+"/dist/life3d/places",{recursive:true});
@@ -21,7 +22,7 @@ for(const file of files){
   await copyFile(path,dir+"/"+path);
 }
 await mkdir(dir+"/dist/life3d/atlas",{recursive:true});
-for(const name of [...illustratedLayers.map(file=>"life3d/"+file),"index.html","life.html","studio.html","cast.html","stage.css","inspector.js","life3d/motions.json","life3d/places.json","life3d/plan.json","life3d/Three-LICENSE.txt"])
+for(const name of [...illustratedLayers.map(file=>"life3d/"+file),"life.html","studio.html","cast.html","stage.css","inspector.js","life3d/motions.json","life3d/places.json","life3d/plan.json","life3d/Three-LICENSE.txt"])
   await copyFile("dist/"+name,dir+"/dist/"+name);
 // file:// cannot fetch sibling GLBs. Keep the normal server edition small;
 // the double-click edition embeds the same resources without relaxing CSP.
@@ -56,7 +57,6 @@ await writeFile(dir+"/试玩说明.txt",[
   "游戏：http://127.0.0.1:4176/life.html　鼠标移到画面底部中央可切换文字、观察对象；点相机调整镜头和画质。",
   "检片室：http://127.0.0.1:4176/studio.html　两分钟片段可「换一组」；也能选单个动作，拖动进度看细节。不读写游戏存档。",
   "请保留启动窗口。一局只开一个游戏页。离开前可在右上角「存读档」下载手动档。退出时关闭网页和启动窗口。",
-  "无需 Node.js 的文字版：双击 dist/index.html。和本机网址的缓存分开，手动档可互通。",
   "其他系统：在解压目录运行 node tools/serve-town-model.mjs --3d，再打开游戏网址。",
   "项目内非商业试玩。Three.js 许可见 dist/life3d/Three-LICENSE.txt。"
 ].join("\r\n"));

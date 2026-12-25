@@ -1,7 +1,6 @@
 import sceneCatalog from "../src/presentation/samples/after-school.catalog.json" with {type:"json"};
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
-import { fileURLToPath } from "node:url";
 import { spawn } from "node:child_process";
 import { illustratedLayers } from "../src/player/atlas-files.ts";
 import { providerPresets } from "../src/adapters/provider-api.ts";
@@ -9,7 +8,6 @@ import { providerPresets } from "../src/adapters/provider-api.ts";
 const port=Number(process.env.SHOUJO_TOWN_PORT??4176);
 if(!Number.isInteger(port)||port<1024||port>65535)throw new Error("SHOUJO_TOWN_PORT 必须在 1024–65535");
 const origin="http://127.0.0.1:"+port;
-const page=await readFile(fileURLToPath(new URL("../dist/index.html",import.meta.url)));
 const allowed=new Set();
 const sceneMedia=new Set(sceneCatalog.assets.filter(a=>a.key.startsWith("content/")).map(a=>a.key));
 for(const name of illustratedLayers)sceneMedia.add("life3d/"+name);
@@ -33,8 +31,7 @@ createServer(async(req,res)=>{
   if(req.headers.host!=="127.0.0.1:"+port)return end(403);
   let request;try{request=new URL(req.url,origin);}catch{return end(400);}
   if(req.method==="GET"&&request.pathname==="/town"){
-    res.writeHead(200,{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff"});
-    return res.end(page);
+    return end(302,"",{Location:"/life.html"+request.search});
   }
   // Chromium also requests the origin icon when opening a JSON asset directly.
   if(req.method==="GET"&&request.pathname==="/favicon.ico")return end(204);
@@ -91,9 +88,8 @@ createServer(async(req,res)=>{
     res.end(Buffer.concat(reply));
   }catch{end(502,"模型网络不可用或超时");}
 }).listen(port,"127.0.0.1",()=>{
-  console.log("少女计划 · 正式小镇："+origin+"/town");
+  console.log("少女计划 · 正式小镇："+origin+"/life.html");
   if(process.argv.includes("--3d")){
-    console.log("生活观察："+origin+"/life.html");
     console.log("动作检片室："+origin+"/studio.html");
     if(process.platform==="win32")spawn("explorer.exe",[origin+"/life.html"]);
   }
