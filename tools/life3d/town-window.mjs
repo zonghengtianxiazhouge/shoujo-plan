@@ -18,7 +18,7 @@ await browserRun(async(page,base,ctx)=>{
   const active=async id=>assert.equal(await at('#wind-nav button[aria-pressed=true]').evaluate(b=>b.id||b.dataset.leaf),id);
   await page.goto(base+"life.html?meter");await startTown(page);
   await at("#life-canvas[data-life-ready]").waitFor({timeout:50000});
-  await page.waitForFunction(()=>window.current?.renderQuality==="town");
+  await page.waitForFunction(()=>window.current?.sceneModel==="town"&&window.current.renderQuality==="high");
   assert.deepEqual(await links(),["folio-saves","settings"]);
   assert.equal(await at("#folio-toggle,#folio-menu").count(),0);
   const stamp=()=>at("#time").getAttribute("datetime");

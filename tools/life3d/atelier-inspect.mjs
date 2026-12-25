@@ -6,10 +6,10 @@ const [out,width,...keys]=process.argv.slice(2);
 const dir=path.resolve('../'+out);fs.mkdirSync(dir,{recursive:true});
 const rows=fs.readFileSync('tools/life3d/atelier-shots.txt','utf8').trim().split(/\r?\n/).map(x=>x.split(' '));
 const high=process.env.ATELIER_BEFORE==='1';
-const live=await build({stdin:{contents:`import {createStage} from './src/life3d/stage.ts';
+const live=await build({stdin:{contents:`import {createStage} from './tools/life3d/atelier-stage.ts';
  import {compose} from './src/life3d/atelier-camera.ts';
  window.compose=compose;window.stage=createStage(document.querySelector('canvas'));`,resolveDir:process.cwd()},bundle:true,write:false,minify:true});
-const browser=await chromium.launch({args:['--enable-unsafe-swiftshader']});
+const browser=await chromium.launch({executablePath:process.env.BROWSER_EXECUTABLE,args:['--enable-unsafe-swiftshader']});
 try{
 const p=await browser.newPage({viewport:{width:+width,height:Math.round(+width*9/16)}});
 p.on('console',m=>{if(!m.text().includes('GPU stall'))console.log(m.type(),m.text().slice(0,1100))});
@@ -23,7 +23,7 @@ await p.route('**/*',route=>{
  return route.fulfill({status:404,body:''});
 });
 await p.goto('http://town.local/?meter');
-await p.evaluate(async high=>{const s=await window.stage; s.quality(true,!high);document.querySelector('canvas').addEventListener('life-frame',e=>window.info=e.detail)},high);
+await p.evaluate(async high=>{const s=await window.stage; s.detail(!high);document.querySelector('canvas').addEventListener('life-frame',e=>window.info=e.detail)},high);
 for(const name of keys){
  const row=rows.find(a=>a[0]===name);
  if(!row)throw Error(name);

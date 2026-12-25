@@ -77,7 +77,7 @@ await browserRun(async page=>{
  await back();
  assert.deepEqual(await saved(),untouched);
  await startTown(page);
- await page.waitForFunction(()=>window.current?.renderQuality==="town");
+ await page.waitForFunction(()=>window.current?.sceneModel==="town"&&window.current.renderQuality==="high");
  for(const m of minutes){
   const file=samples.get(m),at=JSON.parse(file).data.world.data.nowMs;
   await loadFile(page,file);await go(page,"observe");

@@ -45,9 +45,14 @@ export async function ps(file,args,timeout=30_000){
 }
 // Hosted text checks must not create a WebGL context before the player
 // can select text. Leave the ordinary Shell launch and missing-asset run alone.
-export function graphicsArgs({graphics="hardware",textOnly=false}){
+export function graphicsArgs({graphics="hardware",textOnly=false,only,pacing}){
   if(textOnly)return ["--disable-gpu","--disable-software-rasterizer"];
-  if(graphics==="hardware")return ["--use-angle=d3d11"];
+  if(graphics==="hardware"){
+    const args=["--use-angle=d3d11"];
+    // Never change the shipping client or the comparable acceptance runs.
+    if(only==="perf"&&pacing==="uncapped")args.push("--disable-frame-rate-limit","--disable-gpu-vsync");
+    return args;
+  }
   if(!["software","swiftshader"].includes(graphics))throw Error("Unknown graphics mode");
   if(graphics==="swiftshader"&&!(process.env.GITHUB_ACTIONS==="true"&&process.env.RUNNER_ENVIRONMENT==="github-hosted"&&process.env.RUNNER_OS==="Windows"))throw Error("SwiftShader fallback is limited to disposable Windows QA");
   return ["--use-gl=angle","--use-angle="+(graphics==="software"?"d3d11-warp":"swiftshader"),"--disable-features=CalculateNativeWinOcclusion","--disable-backgrounding-occluded-windows"];

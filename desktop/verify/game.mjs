@@ -1,6 +1,6 @@
 import { eveningPages } from "../../src/player/narrator-copy.ts";
 import { scripts } from "../../tests/fixtures/first-meeting.ts";
-import { chooseQuality } from "../../tools/life3d/camera-controls.mjs";
+import { chooseFrameRate,chooseQuality } from "../../tools/life3d/camera-controls.mjs";
 import assert from "node:assert/strict";
 import {createHash,randomUUID} from "node:crypto";
 import {writeFile,readFile} from "node:fs/promises";
@@ -247,14 +247,21 @@ export async function initializeBenchmarkFixture(app,opts,fx,tmp) {
   await p.locator("#page-heading").waitFor();
   assert.equal(await p.locator("#town-start").isVisible(),false,"Town did not restore the seeded runtime");
   await chooseQuality(p,opts.quality);
+  const frameRate=opts.pacing?"display":"standard";
+  if(opts.pacing)await chooseFrameRate(p,frameRate);
   // Do not accept a late fence from the previous quality preset.
-  await p.waitForFunction(({at,rate,scene,quality})=>{
+  await p.waitForFunction(({at,rate,scene,quality,frameRate})=>{
     const f=window.g0Bench?.last;
-    return f?.triangles>0&&f.renderQuality===quality&&f.paused===true&&f.time===at&&f.rate===rate&&f.place===scene.place&&
+    // Historical ZIP diagnostics predate this control. A modern player must
+    // actually render at the requested pace, not just change the select value.
+    const paceMatches=f?.frameRate===frameRate||
+      frameRate==="standard"&&f?.frameRate===undefined&&!document.querySelector('select[aria-label="帧率"]');
+    return f?.triangles>0&&f.renderQuality===quality&&paceMatches&&f.paused===true&&f.time===at&&f.rate===rate&&f.place===scene.place&&
       (f.action??null)===scene.action&&f.rain===scene.rain&&f.visible===scene.visible;
-  },{at:fx.nowMs,rate:fx.rate,scene:seed.scene,quality:opts.quality},{timeout:65_000});
+  },{at:fx.nowMs,rate:fx.rate,scene:seed.scene,quality:opts.quality,frameRate},{timeout:65_000});
   assert.equal(await p.locator("#text-person").textContent(),seed.scene.lead,"Wrong player character");
   const frame=await p.evaluate(()=>window.g0Bench.last);
+  if(opts.only==="gpu")assert.equal(frame.sceneModel,"town","An older single-location model cannot certify the current town");
   const latest=await checkpoint(p);
   return {frame,proof:runtimeFixtureProof(seed,latest,fx.sha256)};
 }
@@ -267,7 +274,7 @@ async function conditions(p,proof,rate){
     if(f.renderQuality!==quality)throw Error("Visible frame and selected quality differ");
     return {...proof,rate,viewport:[innerWidth,innerHeight],canvas:[canvas.width,canvas.height],dpr:devicePixelRatio,
       quality,renderer:ext?gl.getParameter(ext.UNMASKED_RENDERER_WEBGL):null,
-      scene:{lead:document.querySelector("#text-person").textContent,place:f.place,action:f.action,atMs:f.time,rain:f.rain,lens:f.frame,
+      scene:{model:f.sceneModel,frameRate:f.frameRate,lead:document.querySelector("#text-person").textContent,place:f.place,action:f.action,atMs:f.time,rain:f.rain,lens:f.frame,
         peers:f.peers,castAssets:([...f.castAssets]).sort(),visible:f.visible,leadSkinned:JSON.parse(canvas.dataset.actorInventory).skinned,
         random:proof.random,seededCheckpointSha256:proof.seededCheckpointSha256},
       reducedMotion:matchMedia("(prefers-reduced-motion:reduce)").matches,visibility:document.visibilityState};

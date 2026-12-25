@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { illustratedLayers } from "../src/player/atlas-files.ts";
-import { artFiles } from "../src/life3d/atelier-list.ts";
+import {townModels,townData,publishLocations,removeRetiredModels} from "../tools/life3d/game-assets.mjs";
 import { createReadStream } from "node:fs";
 import { copyFile, lstat, mkdir, open, readdir, readFile } from "node:fs/promises";
 import { dirname, extname, join } from "node:path";
@@ -16,14 +16,9 @@ export const families={
 export async function inventory(root) {
   const planned = new Map(), life=join(root,"assets/life3d");
   const add=(key,kind,source)=>{if(planned.has(key))throw Error("duplicate asset: "+key);planned.set(key,{kind,source});};
-  for(const name of ["motions.json","places.json","plan.json"])add("life3d/"+name,"config",join(life,name));
+  for(const name of townData)add("life3d/"+name,"config",join(life,name));
   for(const file of illustratedLayers)add("life3d/"+file,"textures",join(life,file));
-  const {places}=JSON.parse(await readFile(join(life,"places.json"),"utf8"));
-  for(const file of new Set([...Object.values(places).map(p=>p.file),...artFiles.values()])){
-    if(!/^places\/[a-z0-9-]+\.glb$/.test(file))throw Error("invalid place file: "+file);
-    add("life3d/"+file,"models",join(life,file));
-  }
-  for(const file of ["mio.glb","town.glb","training.glb","deck-table.glb",...["chinatsu","rina","new_friend"].map(id=>"characters/"+id+"/rigged.glb")])
+  for(const file of townModels)
     add("life3d/"+file,"models",join(life,file));
   async function visit(base,prefix,kind,extensions){
     for(const entry of (await readdir(base,{withFileTypes:true})).sort((a,b)=>a.name<b.name?-1:a.name>b.name?1:0)){
@@ -45,6 +40,7 @@ export async function inventory(root) {
 }
 export async function stageResources(root,destination){
   const manifest={version:1,files:{}};
+  await removeRetiredModels(join(destination,"life3d"),join(root,"assets/life3d/places.json"));
   for(const [key,{source,kind}] of await inventory(root)){
     const stat=await lstat(source);
     if(!stat.isFile()||stat.size===0)throw Error("missing/invalid asset: "+key);
@@ -54,9 +50,12 @@ export async function stageResources(root,destination){
       (key.endsWith(".glb")&&(head.toString("ascii",0,4)!=="glTF"||head.readUInt32LE(4)!==2||head.readUInt32LE(8)!==stat.size)))
       throw Error("Missing/incomplete real asset "+key+"; run git lfs pull --include=\"assets/life3d/**,assets/game-content/**\"");
     if(key.endsWith(".json"))JSON.parse(await readFile(source,"utf8"));
-    const hash=createHash("sha256");for await(const block of createReadStream(source))hash.update(block);
-    manifest.files[key]={kind,size:stat.size,sha256:hash.digest("hex")};
-    await mkdir(dirname(join(destination,key)),{recursive:true});await copyFile(source,join(destination,key));
+    const target=join(destination,key);
+    await mkdir(dirname(target),{recursive:true});
+    if(key==="life3d/places.json")await publishLocations(source,target);
+    else await copyFile(source,target);
+    const hash=createHash("sha256");for await(const block of createReadStream(target))hash.update(block);
+    manifest.files[key]={kind,size:(await lstat(target)).size,sha256:hash.digest("hex")};
   }
   return manifest;
 }

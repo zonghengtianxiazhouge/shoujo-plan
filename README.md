@@ -35,6 +35,8 @@
 
 **想扮演澪，选「自由探索」。** 已在 3D 生活中，点左下角地名旁的罗盘或按 G。WASD 走、Shift 跑、拖动环视。按 M 选「站前商店街 → 青庭写真馆 → 在此出发」，出门找橘猫，在长椅前停下按空格坐一会儿。想沿路走就选「只指路」。退出回到原来的生活进度。
 
+点相机，选「流畅 / 高清 / 极致」。三档都是同一座青庭町，切档不会把人送回门口。默认「高清 · 60 帧」。高刷屏想让转镜和行走更顺，单独把帧率改为「跟随屏幕」。这两项记在本机，不写入存档。
+
 [小镇与制作方法](docs/research/walkable-town.md) · [地图操作](docs/architecture/town-map.md) · [游戏界面](docs/architecture/page-edge.md)
 
 **此前公开的版本（不含本分支改动）：** 在 [GitHub Release](https://github.com/zonghengtianxiazhouge/shoujo-plan/releases/tag/v0.1.0-g0-preview.2) 的附件中下载 `Shoujo-Unpacked-…-x64.zip`，选择「全部解压」，再双击解压目录里的 `少女计划.exe`。请保留同目录的资源和 DLL。后续 Windows 版本只发布 ZIP，旧版本的安装包不必下载。ZIP 包含文字与 3D，离线可玩，无需安装 Node。当前构建未签名。

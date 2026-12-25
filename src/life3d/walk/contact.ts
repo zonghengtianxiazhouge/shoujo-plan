@@ -1,4 +1,5 @@
-import {DepthTexture,HalfFloatType,ShaderMaterial,Vector2,WebGLRenderTarget,type Scene,type PerspectiveCamera,type WebGLRenderer} from "three";
+import {townQuality,type Quality} from "../quality.ts";
+import {DepthTexture,HalfFloatType,RGFormat,ShaderMaterial,Vector2,WebGLRenderTarget,type Scene,type PerspectiveCamera,type WebGLRenderer} from "three";
 import {FullScreenQuad} from "three/addons/postprocessing/Pass.js";
 
 // Local contact only. Work at metric radii and retain the subtle edges of
@@ -53,6 +54,7 @@ const occlusion=`
 const merge=`
  uniform sampler2D color,mask;
  uniform float focus;
+ uniform vec2 maskDelta;
  // A restrained camera aperture, used for observer close shots only.
  // Gather samples on the far side of an edge without smearing the actor.
  vec3 lens(vec3 sharp,float d){
@@ -72,17 +74,17 @@ const merge=`
  }
  void main(){
   vec4 surface=texture2D(color,v);
-  vec2 center=texture2D(mask,v).rg;
-  vec3 c=lens(surface.rgb,center.y);
+  float distanceZ=metric(v);
+  vec3 c=lens(surface.rgb,distanceZ);
   float ao=0.,den=0.;
-  if(center.y<62.){
+  if(distanceZ<62.){
    for(int i=-2;i<=2;i++)for(int j=-2;j<=2;j++){
     vec2 a=vec2(float(i),float(j));
-    vec2 tap=textureLod(mask,v+delta*a,0.).rg;
-    float weight=(1.-.1*dot(a,a))*(1.-smoothstep(.001,.012,abs(tap.y-center.y)/max(.01,center.y)));
+    vec2 tap=textureLod(mask,v+maskDelta*a,0.).rg;
+    float weight=(1.-.1*dot(a,a))*(1.-smoothstep(.001,.012,abs(tap.y-distanceZ)/max(.01,distanceZ)));
     ao+=tap.x*weight;den+=weight;
    }
-   float shade=pow(ao/max(.001,den),1.41);
+   float shade=den>.001?pow(ao/den,1.41):1.;
    // MSAA resolves coverage into the same pixel. Leave opaque scenery at
    // full strength, but don't darken painted cheeks with hair or phone depth.
    shade=mix(shade,1.,clamp(surface.a-1.,0.,1.));
@@ -99,9 +101,11 @@ const merge=`
 `;
 export class Contact {
  private scene=new WebGLRenderTarget(1,1,{type:HalfFloatType,samples:4,depthTexture:new DepthTexture(1,1)});
- private local=new WebGLRenderTarget(1,1,{type:HalfFloatType,depthBuffer:false});
+ private local=new WebGLRenderTarget(1,1,{format:RGFormat,type:HalfFloatType,depthBuffer:false});
+ private density=1;
  private uniforms={
   z:{value:this.scene.depthTexture},delta:{value:new Vector2()},projection:{value:new Vector2()},clip:{value:new Vector2()},
+  maskDelta:{value:new Vector2()},
   focus:{value:0},color:{value:this.scene.texture},mask:{value:this.local.texture},
  };
  private pass(code:string){
@@ -118,14 +122,25 @@ export class Contact {
    return compile();
   }finally{render.setRenderTarget(previous)}
  }
+ quality(level:Quality){
+  const {samples,occlusion}=townQuality[level];
+  if(this.scene.samples!==samples){
+   // WebGL allocates the multisample buffers on first use, not on assignment.
+   this.scene.dispose();
+   this.scene.samples=samples;
+  }
+  this.density=occlusion;
+ }
  draw(render:WebGLRenderer,root:Scene,cam:PerspectiveCamera,focus=0){
   this.uniforms.focus.value=focus;
   const {width,height}=render.domElement,t=Math.tan(cam.fov*Math.PI/360);
-  this.scene.setSize(width,height);this.local.setSize(width,height);
+  this.scene.setSize(width,height);
   this.uniforms.clip.value.set(cam.near,cam.far);
   this.uniforms.delta.value.set(1/width,1/height);
   this.uniforms.projection.value.set(cam.aspect*t,t);
   render.setRenderTarget(this.scene);render.render(root,cam);
+  this.local.setSize(Math.ceil(width*this.density),Math.ceil(height*this.density));
+  this.uniforms.maskDelta.value.set(1/this.local.width,1/this.local.height);
   render.setRenderTarget(this.local);this.ao.render(render);
   render.setRenderTarget(null);this.blend.render(render);
  }

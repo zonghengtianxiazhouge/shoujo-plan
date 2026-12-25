@@ -34,7 +34,7 @@ test("首帧：城镇与角色共用镇上灯光和线性目标，两个程序�
   }finally{contact.dispose();}
 });
 
-test("首帧：地图和城镇请求并行；切档丢弃后不再接管，读取失败不冒充可用",async t=>{
+test("首帧：地图和城镇请求并行；销毁后不再接管，读取失败不冒充可用",async t=>{
   const location=Object.getOwnPropertyDescriptor(globalThis,"location");
   Object.defineProperty(globalThis,"location",{value:new URL("https://fixture.invalid/"),configurable:true});
   t.after(()=>{if(location)Object.defineProperty(globalThis,"location",location);else Reflect.deleteProperty(globalThis,"location");});

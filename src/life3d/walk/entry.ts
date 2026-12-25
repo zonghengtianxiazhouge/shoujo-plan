@@ -1,3 +1,4 @@
+import {frameRateMenu,qualityMenu,selectedFrameRate} from "../quality.ts";
 import { weekDay } from '../../life/places.ts';
 import { loadWorld } from './world.ts';
 import { steering } from './controls.ts';
@@ -46,6 +47,9 @@ export function openWalk(standalone=false,origin?:string|{point:Point;yaw:number
   if(scope.signal.aborted){game.dispose();return;}
   let task=0;
   scope.signal.addEventListener('abort',()=>{cancelAnimationFrame(task);game.dispose()},{once:true});
+  const grade=$('walk-quality') as HTMLSelectElement;
+  qualityMenu(grade,game.quality);
+  frameRateMenu($('walk-rate') as HTMLSelectElement);
   const initial=typeof origin==='string'&&plan.sites[origin];
   if(origin&&typeof origin!=='string')game.reset(origin.point,origin.yaw,.094,3.09);
   else if(initial){
@@ -152,7 +156,7 @@ export function openWalk(standalone=false,origin?:string|{point:Point;yaw:number
   };
   canvas.oncontextmenu=e=>{e.preventDefault();if(e.button===2&&e.pointerType!=='touch')retreat()};
   shell.addEventListener('keydown',e=>{
-   if(e.ctrlKey||e.metaKey||e.altKey)return;
+   if(e.ctrlKey||e.metaKey||e.altKey||root.activeElement instanceof HTMLSelectElement&&['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code))return;
    if(e.code==='KeyM'&&!e.repeat){toggle();return}
    if(dialog.open)return;
    if(walk.includes(e.code)){e.preventDefault();takeOver()}
@@ -175,9 +179,9 @@ export function openWalk(standalone=false,origin?:string|{point:Point;yaw:number
   let lastSpot:Point|undefined;
   function tick(now:number){
    // Don't render 240 copies per second when left at a viewpoint.
-   const step=1000/(dest&&!mark||keys.size||steer.active?60:30);
-   if(now<next-.8){task=requestAnimationFrame(tick);return}
-   next=(now-next>step?now:next)+step;
+   const step=selectedFrameRate()==='display'?0:1000/(dest&&!mark||keys.size||steer.active?60:30);
+   if(step&&now<next-.8||!game.available()){task=requestAnimationFrame(tick);return}
+   next=(now-next>step||next-now>step?now:next)+step;
    const dt=last===undefined ? 0 : Math.min(.115,(now-last)/1000);last=now;
    if(!dialog.open&&!document.hidden){
     const input=steer.input;
@@ -204,7 +208,7 @@ export function openWalk(standalone=false,origin?:string|{point:Point;yaw:number
     progress.hidden=!message;stop.hidden=!dest;compass.hidden=!dest;
     if(dest)compass.style.transform='rotate('+bearing+'rad)';
     if(meter)canvas.dataset.frame=JSON.stringify({x,y,z,yaw,hour,rain,held,travelled,dest,first:game.state.first,
-     marked,bearing,clip,bench,run,train:game.traffic.train});
+     marked,bearing,clip,bench,run,quality:game.state.quality,frameRate:selectedFrameRate(),train:game.traffic.train});
     load.hidden=true;
    }
    task=requestAnimationFrame(tick);

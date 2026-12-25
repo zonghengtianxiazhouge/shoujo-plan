@@ -1,6 +1,6 @@
 import {chromium} from 'playwright-core';import {pathToFileURL} from 'node:url';
 import {resolve} from 'node:path';
-const browser=await chromium.launch({args:['--enable-unsafe-swiftshader']});
+const browser=await chromium.launch({executablePath:process.env.BROWSER_EXECUTABLE,args:['--enable-unsafe-swiftshader']});
 const p=await browser.newPage({viewport:{width:768,height:432},offline:true});
 p.on('pageerror',e=>console.error('PAGE',e.message.slice(0,510)));
 p.on('console',e=>{if(['error','warning'].includes(e.type())&&!/GPU stall/.test(e.text()))console.log(e.type(),e.text().slice(0,380))});

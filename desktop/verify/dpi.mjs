@@ -19,8 +19,10 @@ export function scanImage(buffer,data){
   assert.ok(buffer.length>=24&&buffer.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])),"Screenshot is not PNG");
   const screenshot=[buffer.readUInt32BE(16),buffer.readUInt32BE(20)];
   const expectedScreen=data.viewport.map(n=>Math.round(n*data.dpr));
-  assert.ok(["town","enhanced","high","low"].includes(data.quality),"Unknown rendering preset");
-  const ratio=data.quality==="low"?Math.min(.72,720/data.canvasCss[1]):Math.min(1.6,data.dpr,1440/data.canvasCss[1]);
+  // scanImage also reads older standalone DPI captures. The live GPU run separately requires the town and its three current menu options.
+  assert.ok(["town","enhanced","high","low","ultra"].includes(data.quality),"Unknown rendering preset");
+  const ratio=data.quality==="low"?Math.min(.72,data.dpr,720/data.canvasCss[1]):
+    data.quality==="ultra"?Math.min(2,Math.max(1.25,data.dpr),2160/data.canvasCss[1]):Math.min(1.6,data.dpr,1440/data.canvasCss[1]);
   const expectedBuffer=data.canvasCss.map(n=>Math.floor(n*ratio));
   const near=(x,y)=>x.every((k,i)=>Math.abs(k-y[i])<=2);
   return {screenshot,expectedScreen,screenMatches:near(screenshot,expectedScreen),expectedBuffer,bufferMatches:near(data.buffer,expectedBuffer)};

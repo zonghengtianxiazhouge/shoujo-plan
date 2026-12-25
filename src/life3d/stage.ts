@@ -1,3 +1,4 @@
+import {FrameQueue} from "./frame-queue.ts";
 import {passage} from "../observation/town.ts";
 import {rainGear} from './walk/umbrella.ts';
 import {movements,OnCourse} from './walk/activity.ts';
@@ -7,49 +8,23 @@ import {StreetClock} from './walk/itinerary.ts';
 import {StairPose} from './walk/stair-pose.ts';
 import {travelCamera} from './walk/commute.ts';
 import {observeTown,warmTown} from './walk/observe.ts';
-import { compose } from "./atelier-camera.ts";
-import {FarStreetFacade} from "./far-street-facade.ts";
-import { RoadWorld } from "./road-world.ts";
-import { artFiles } from "./atelier-list.ts";
-import { Atelier } from "./atelier.ts";
-import { ShopRain } from "./shop-rain.ts";
-import { RelightHost } from "./relight-host.ts";
-import { relightModules } from "./relight-registry.ts";
-import { CafeReal } from "./cafe-real.ts";
-import { prepareStreetMaps, relightStreetReal } from "./relight-street.ts";
+import { defaultQuality, pixelRatio, selectedFrameRate, type Quality } from "./quality.ts";
 import { type AnimationClip, Mesh, PCFShadowMap, PlaneGeometry, Scene, ShaderMaterial, Vector3, WebGLRenderer, type Object3D } from "three";
 import { mioOutfits,trackUniform } from "./wardrobe.ts";
-import { inventory, loadCatalog, loadMio, loadPlace, PlaceCache, release } from "./assets.ts";
+import { inventory, loadCatalog, loadMio, loadPlace, release } from "./assets.ts";
 import { replyReactionKey } from "./reply-reaction.ts";
 import type { VisualReply } from "../interaction/voice-book.ts";
 import { Lens } from "./camera.ts";
-import { CameraBarriers } from "./camera-barriers.ts";
 import { ObservationCamera } from "./observation-camera.ts";
 import { fixture, familyOf, type Anchor, type Clips, type Locations } from "./catalog.ts";
 import { frameCast } from "./cast-shot.ts";
 import { Company } from "./company.ts";
 import { LightRig } from "./lighting.ts";
-import { Finish } from "./finish.ts";
 import { Mio, smooth } from "./mio.ts";
-import { openingDesk, readingPair, schoolPrint, workTable } from "./school-print.ts";
-import { refineSeat } from "./pressure.ts";
-import { River } from "./river.ts";
-import { Reflector } from "three/addons/objects/Reflector.js";
+import { openingDesk, readingPair, workTable } from "./school-print.ts";
 import { along, Playback, type Frame } from "./playback.ts";
 import { PivotFeet } from "./pivot-feet.ts";
 import { doorOutside, indoorAnchor, indoorFrame } from "./indoor-route.ts";
-
-function shadow() {
-  const contact=new Mesh(new PlaneGeometry(.84,.68),new ShaderMaterial({
-    transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,
-    vertexShader:`varying vec2 v;
-      void main(){v=uv-.5;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-    fragmentShader:`varying vec2 v;
-      void main(){gl_FragColor=vec4(.18,.115,.24,.31*(1.-smoothstep(.07,.5,length(v))));}`,
-  }));
-  contact.rotation.x=-Math.PI/2;
-  return contact;
-}
 
 function plume(){
   return new Mesh(new PlaneGeometry(.18,.27),new ShaderMaterial({
@@ -67,25 +42,7 @@ function plume(){
   }));
 }
 
-// Hold the first reveal for the complete receiver set, not just the GLB.
-// Decode in parallel. The watchdog starts on the first attempted draw, so a
-// cold model load cannot consume the texture budget or stall the simulator.
-function warmStreet(withDetail:boolean){
-  const maps=prepareStreetMaps();
-  const cafe=withDetail?new CafeReal():undefined;
-  let cutoff=0,closed=false;
-  return {
-    maps,cafe,
-    ready:()=>maps.ready()&&(!cafe||!!cafe.uniforms.crAtlas.value&&!!cafe.uniforms.crTransfer.value),
-    failed(){
-      if(!cutoff)cutoff=performance.now()+3500;
-      return maps.failed()||!!cafe?.latest.issue||performance.now()>=cutoff;
-    },
-    dispose(){if(!closed){closed=true;maps.dispose();cafe?.release();}},
-  };
-}
-
-export async function createStage(canvas:HTMLCanvasElement,town=false){
+export async function createStage(canvas:HTMLCanvasElement){
   const renderer=new WebGLRenderer({canvas,antialias:true,powerPreference:"high-performance"});
   renderer.shadowMap.type=PCFShadowMap;
   renderer.shadowMap.enabled=true;
@@ -94,12 +51,12 @@ export async function createStage(canvas:HTMLCanvasElement,town=false){
   const info=gl.getExtension("WEBGL_debug_renderer_info");
   const software=info&&/SwiftShader|llvmpipe|Microsoft Basic Render Driver|WARP/i.test(gl.getParameter(info.UNMASKED_RENDERER_WEBGL));
   const actor=Promise.all([loadCatalog(),loadMio()]);
-  const warm=town?warmTown(!software&&renderer.extensions.has("KHR_parallel_shader_compile")?renderer:undefined):undefined;
+  const warm=warmTown(!software&&renderer.extensions.has("KHR_parallel_shader_compile")?renderer:undefined);
   try{
     const [{locations,clips}, gltf]=await actor;
     return new LifeStage(renderer,software?gl:undefined,new Mio(gltf,clips),locations,clips,gltf.animations.find(a=>a.name==='drink'),warm);
   }catch(error){
-    warm?.dispose();renderer.dispose();
+    warm.dispose();renderer.dispose();
     throw error;
   }
 }
@@ -108,30 +65,17 @@ export async function createStage(canvas:HTMLCanvasElement,town=false){
 export class LifeStage {
   readonly lens=new Lens();
   readonly observerCamera=new ObservationCamera();
-  private barriers=new CameraBarriers();
+
   readonly playback:Playback;
   private scene=new Scene();
   private lights=new LightRig(this.scene);
-  private relight:RelightHost|undefined;
-  private readonly roadWorld=new RoadWorld();
-  private farStreet:FarStreetFacade|undefined;
-  private atelier:Atelier|undefined;
-  private shopRain:ShopRain|undefined;
-  private streetStart:ReturnType<typeof warmStreet>|undefined;
-  private waitingStreet:ReturnType<typeof warmStreet>|undefined;
-  private finish:Finish|undefined;
-  private river:River|undefined;
-  private mirror:Reflector|undefined;
-  private bedding:Object3D[]=[];
-  private clocks:Object3D[]=[];
-  private doors:Object3D[]=[];
-  private contact=shadow();
   private steam=plume();
   private company=new Company(root=>this.lights.paint(root,true,false));
   get sideBySide(){return this.company.sideBySide;}
-  private cache=new PlaceCache();
+
   private renderer:WebGLRenderer;
   private earlyTown:ReturnType<typeof warmTown>|undefined;
+  private frames:FrameQueue|undefined;
   private softwareGL:WebGL2RenderingContext|undefined;
   private townFence:WebGLSync|null=null;
   private townStart=0;
@@ -141,9 +85,7 @@ export class LifeStage {
   private mio:Mio;
   private homeWear:ReturnType<typeof mioOutfits>;
   private speechAnchor=new Vector3();
-  private model:Object3D|undefined;
-  private activeFile="";
-  private wanted="";
+  private disposed=false;
   private observation?:Frame;
   private anchor:Anchor|undefined;
   private course=new OnCourse();
@@ -164,7 +106,7 @@ export class LifeStage {
   private streetPoint:Anchor["position"]|undefined;
   private atPassage=false;
   get walkOrigin(){
-    if(this.atPassage&&this.unified&&this.district&&this.mio.root.visible&&!this.cut){
+    if(this.atPassage&&this.district&&this.mio.root.visible&&!this.cut){
       const {x,y,z}=this.mio.root.position;
       // The walker uses the architectural level rather than the finished tile.
       return {point:this.streetPoint??[x,Math.round(y/3.6)*3.6,z] as [number,number,number],yaw:Math.PI-this.mio.root.rotation.y};
@@ -176,9 +118,7 @@ export class LifeStage {
   private seconds=0;
   private reactionKey:string|null=null;
   private pendingGesture:Exclude<VisualReply,boolean>|undefined;
-  private high=true;
-  private enhanced=false;
-  private unified=false;
+  private level:Quality=defaultQuality;
   private readonly drinkPose:AnimationClip|undefined;
   private umbrella:ReturnType<typeof rainGear>|undefined;
   private district:Awaited<ReturnType<typeof observeTown>>|undefined;
@@ -195,15 +135,19 @@ export class LifeStage {
     if(locations.room)locations.room.anchors[indoorAnchor]=indoorFrame;
     this.renderer=renderer;
     this.softwareGL=softwareGL;
+    if(!softwareGL)this.frames=new FrameQueue(renderer.getContext() as WebGL2RenderingContext);
     this.playback=new Playback(clips,locations);
+    this.playback.aisleApproach=true;
+    this.lens.camera.far=740;
     this.homeWear=mioOutfits(mio.root);
     this.lights.paint(mio.root,true,false);
-    this.scene.add(mio.root,this.contact,this.company.group,this.steam);
+    this.scene.add(mio.root,this.company.group,this.steam);
     if(this.meter)renderer.domElement.dataset.actorInventory=JSON.stringify(inventory(mio.root));
   }
 
   private leaveDistrict(){
     this.yieldUntil=0;
+    this.frames?.clear();
     if(this.townFence){this.softwareGL!.deleteSync(this.townFence);this.townFence=null;}
     if(!this.district)return;
     this.scene.add(this.mio.root,this.company.group,this.steam);
@@ -212,42 +156,14 @@ export class LifeStage {
     this.step?.restore();this.step=undefined;
     this.district.dispose();this.district=undefined;
   }
-  quality(high:boolean,enhanced=false,unified=false){
-    if(!unified){this.earlyTown?.dispose();this.earlyTown=undefined;}
-    if(this.unified!==unified){
-      this.unified=unified;
-      this.playback.aisleApproach=unified;
-      this.cut=this.scrub=true;this.wanted=this.activeFile="";this.loading=undefined;
-      this.leaveDistrict();
-      this.observerCamera.reset();this.lens.camera.far=unified?740:210;
-      this.model?.removeFromParent();this.model=undefined;this.barriers.bind(this.scene,false);
-      this.removeMirrors();this.clocks=[];this.doors=[];this.bedding=[];
-      this.waitingStreet?.dispose();this.waitingStreet=undefined;
-      if(unified){
-        this.dropLighting();this.finish?.release();this.finish=undefined;
-        this.cache.trim(0);
-      }
-    }
-    const active=high&&enhanced,changed=this.enhanced!==active;
-    this.high=high;this.enhanced=active;this.shape="";
-    if(changed)this.scrub=true;
-    if(changed){
-      this.waitingStreet?.dispose();this.waitingStreet=undefined;
-      if(active&&this.model&&this.activeFile===this.wanted)this.mountLighting(this.activeFile,this.model);
-      else this.dropLighting();
-      const v=this.observation,shot=this.playback.current;
-      if(v&&shot)this.lights.set(v.time,v.weather==="rain",this.locations[shot.place]!,shot.anchor,active,shot.firstDesk);
-      if(!active){
-        this.shopRain?.release();this.shopRain=undefined;
-        this.roadWorld.dispose();
-      }
-    }
-    if(!high){this.finish?.release();this.finish=undefined;}
-    this.renderer.shadowMap.enabled=high;
-    this.cache.trim(high?3:1);
+  // A quality change must not reset the geographic frame, pose, camera or route.
+  quality(level:Quality){
+    if(this.level===level)return;
+    this.level=level;
+    this.shape="";this.next=0;
+    this.district?.quality(level);
   }
   reset(){
-    if(this.enhanced)this.roadWorld.setClockLoaded();
     this.umbrella?.restore();this.playback.reset();this.mio.reset();this.company.reset();this.castView=false;this.observerCamera.reset();
     this.pendingGesture=undefined;this.reactionKey=null;
     this.cut=true;this.seconds=0;this.arrivedFrame=false;this.trip=travelCamera();this.atPassage=false;
@@ -263,38 +179,9 @@ export class LifeStage {
   seek(seconds:number){
     this.playback.seek(seconds);this.seconds=seconds;this.scrub=true;
   }
-  get ready(){return this.wanted!=="" && this.activeFile===this.wanted;}
-  // Lights and private textures belong to a single loaded physical scene.
-  // Unbind before cache eviction. Shared GLBs receive the actual shot every frame.
-  private dropLighting(){
-    this.atelier?.dispose();this.atelier=undefined;
-    this.farStreet?.dispose();this.farStreet=undefined;
-    this.relight?.dispose();this.relight=undefined;
-    this.streetStart?.dispose();this.streetStart=undefined;
-  }
-  private preheat(file:string){
-    return this.enhanced&&file==="places/street.glb"
-      ?warmStreet(this.renderer.extensions.has("EXT_color_buffer_float")):undefined;
-  }
-  private mountLighting(file:string,model:Object3D,early?:ReturnType<typeof warmStreet>){
-    this.dropLighting();
-    if(!this.enhanced){early?.dispose();return;} // Both original presets skip the augmentation.
-    let modules=relightModules;
-    const opening=early??this.preheat(file);
-    if(opening){
-      this.streetStart=opening;
-      modules=modules.map(m=>m.id==="relight-street"?relightStreetReal(opening.cafe,opening.maps):m);
-    }
-    if(modules.some(m=>m.scenes.includes(file.split("/").at(-1)!)))
-      this.relight=new RelightHost(file,model,modules,this.roadWorld,this.lights.roadSky);
-    const detail=artFiles.get(file);
-    if(detail)this.atelier=new Atelier(detail,this.scene,model);
-  }
-  private removeMirrors(){
-    this.river?.release();this.river=undefined;
-    this.mirror?.removeFromParent();this.mirror?.geometry.dispose();this.mirror?.dispose();this.mirror=undefined;
-  }
-  // Do not consume a whole 240/320 Hz display for an always-on companion.
+  get ready(){return !!this.district;}
+  // Stay economical by default. Display mode follows rAF without a game cap,
+  // while a paused, motionless view still only needs occasional refreshes.
   due(now:number){
     if(this.townFence){
       const gl=this.softwareGL!;
@@ -310,7 +197,9 @@ export class LifeStage {
     // Keep the full picture. A paused automatic shot needs only occasional
     // refreshes; walking, camera controls and reactions keep their cadence.
     const v=this.observation;
-    const quiet=this.unified&&v&&!this.mio.gesture&&!this.pendingGesture&&this.observerCamera.mode!=="free";
+    if(this.frames&&!this.frames.available())return false;
+    const quiet=v&&!this.mio.gesture&&!this.pendingGesture&&this.observerCamera.mode!=="free";
+    if(!(quiet&&v.paused)&&selectedFrameRate()==="display")return true;
     const fps=quiet&&v.paused?5:quiet&&(!v.town.action||v.town.action.id==="idle")?30:60;
     const interval=1000/fps;
     if(!this.cut&&!this.scrub&&now<this.next-.8&&this.next-now<=interval)return false;
@@ -330,7 +219,7 @@ export class LifeStage {
     const started=this.earlyTown?.started??performance.now();
     const pattern=this.kit?Promise.resolve(null):loadPlace("training.glb");
     const flight=pattern.then(async data=>{
-      if(this.loading!==flight||!this.unified||!this.wanted){if(data)release(data.scene);return;}
+      if(this.loading!==flight||this.disposed){if(data)release(data.scene);return;}
       if(data){
         const {scene}=data;
         this.kit=scene;
@@ -339,19 +228,20 @@ export class LifeStage {
       }
       const warm=this.earlyTown;this.earlyTown=undefined;
       const district=await observeTown(this.renderer,this.locations,this.mio.root,this.lights.portrait,this.company.group,warm);
-      if(this.loading!==flight||!this.unified||!this.wanted){district.dispose();return;}
+      if(this.loading!==flight||this.disposed){district.dispose();return;}
       this.district=district;
+      district.quality(this.level);
       if(this.drinkPose)this.umbrella=rainGear(this.mio,district.source,district.plan,district.shade,this.drinkPose);
       district.scene.add(this.mio.root,this.company.group,this.steam);
       const shot=this.playback.current,place=district.locations[shot.place]!,v=this.observation!;
       this.lights.set(v.time,v.weather==="rain",place,shot.anchor);
       if(!shot.private&&!v.shot.private)this.company.update(v.town,place,fixture(place,shot.anchor,v.town),this.clips,v.showingSheetTo);
-      this.activeFile="town.glb";this.cut=true;
+      this.cut=true;
       this.reportModel(district.source,started);
     }).catch(error=>{
-      if(this.loading!==flight||!this.wanted)return;
+      if(this.loading!==flight||this.disposed)return;
       this.earlyTown?.dispose();this.earlyTown=undefined;
-      this.leaveDistrict();this.wanted="";this.loading=undefined;
+      this.leaveDistrict();this.loading=undefined;
       throw error;
     });
     this.loading=flight;return flight;
@@ -367,84 +257,23 @@ export class LifeStage {
     this.reactionKey=key;
     if(replied&&key){
       this.pendingGesture=typeof replied==="object"?replied:undefined;
-      if(replied===true&&this.ready&&this.activeFile===place.file)this.mio.react(this.seconds);
+      if(replied===true&&this.ready)this.mio.react(this.seconds);
     }
-    this.lights.set(v.time,v.weather==="rain",place,shot.anchor,this.enhanced,shot.firstDesk);
+    this.lights.set(v.time,v.weather==="rain",place,shot.anchor,false,shot.firstDesk);
     if(shot.private||v.shot.private)this.company.reset();
-    else if(!this.unified||this.district)this.company.update(v.town!,place,fixture(place,shot.anchor,v.town),this.clips,v.showingSheetTo);
-    if(this.unified){
-      if(this.wanted==="town.glb")return this.loading;
-      this.wanted="town.glb";
-      return this.openDistrict();
-    }
-    if(place.file===this.wanted)return this.loading;
-    const file=this.wanted=place.file;
-    const started=performance.now();
-    this.waitingStreet?.dispose();
-    this.waitingStreet=this.preheat(file);
-    const pending=this.cache.load(file,model=>{
-      schoolPrint(model,shot.place);
-      refineSeat(model,place.anchors["living-room"]);
-      this.lights.paint(model,false,place.indoors);
-    });
-    const flight=pending.then(model=>{
-      if(this.wanted!==file || this.loading!==flight)return;
-      this.model?.removeFromParent();
-      this.model=model;this.scene.add(model);this.barriers.bind(model,place.indoors);
-      this.removeMirrors();
-      if(this.enhanced)this.mountLighting(file,model,this.waitingStreet);
-      this.waitingStreet=undefined;
-      if(shot.place==="rina-home"){
-        const mirror=this.mirror=new Reflector(new PlaneGeometry(.645,.893),
-          {textureWidth:960,textureHeight:540,multisample:0,color:0xb1bbc4});
-        mirror.rotation.y=Math.PI/2;mirror.position.set(.446,1.33,-1.31);this.scene.add(mirror);
-      }
-      const water=shot.place==="river"?model.getObjectByName("Water"):null;
-      if(water instanceof Mesh){
-        this.river=new River(water);
-        this.scene.add(this.river.mirror);
-      }
-      this.bedding=[];this.clocks=[];this.doors=[];
-      model.traverse(o=>{
-        if(/Door(East|West)$|^BathDoor|^CampusGate/.test(o.name)){
-          o.userData.closedX??=o.position.x;
-          this.doors.push(o);
-        }
-        if(o.name.startsWith("SleepingDuvet"))this.bedding.push(o);
-        if(o.name.startsWith("ClockHour")||o.name.startsWith("ClockMinute"))this.clocks.push(o);
-      });
-      this.activeFile=file;
-      this.cut=true;
-      this.cache.trim(this.high?3:1);
-      this.reportModel(model,started);
-    }).catch(error=>{
-      // An old location's response cannot stop the currently selected scenery.
-      if(this.wanted!==file || this.loading!==flight)return;
-      this.waitingStreet?.dispose();this.waitingStreet=undefined;
-      this.wanted="";this.loading=undefined;
-      throw error;
-    });
-    this.loading=flight;
-    return flight;
+    else if(this.district)this.company.update(v.town,place,fixture(place,shot.anchor,v.town),this.clips,v.showingSheetTo);
+    return this.loading??this.openDistrict();
   }
   frame(dt:number,placeSpeech?:(x:number,y:number)=>void) {
-    if (!this.ready)return;
-    if(this.atelier&&!this.atelier.ready)return;
-    const opening=this.streetStart;
-    if(opening&&!opening.ready()){
-      if(!opening.failed())return;
-      // A failed inline decode must never leave a loading veil hanging or
-      // enable a partial patch later. Retry only on a fresh mount.
-      this.dropLighting();
-      console.warn("街区光照贴图未就绪，已回退至原场景光照");
-    }
-    const v=this.observation!, canvas=this.renderer.domElement, town=v.town!;
+    const district=this.district;
+    if(!district)return;
+    const v=this.observation!, canvas=this.renderer.domElement, town=v.town;
     const w=canvas.clientWidth, h=canvas.clientHeight;
     if(!w || !h)return;
     const size=[w,h,devicePixelRatio].join();
     if(size!==this.shape){
       this.shape=size;
-      this.renderer.setDrawingBufferSize(w,h,this.high?Math.min(1.6,devicePixelRatio,1440/h):Math.min(.72,720/h));
+      this.renderer.setDrawingBufferSize(w,h,pixelRatio(this.level,devicePixelRatio,h));
       this.lens.camera.aspect=w/h;
     }
     const delta=v.paused||v.presentationHeld?0:dt;
@@ -453,10 +282,10 @@ export class LifeStage {
     const arriving=!!this.pendingGesture&&v.paused&&!v.presentationHeld;
     const {shot,clip:film,elapsed,seconds:poseTime,ink,glance,arrival}=this.playback.advance(arriving?dt:delta,arriving);
     const between=this.clock.between(v.time,v.rate,delta,v.paused||!!v.presentationHeld||this.scrub);
-    const active=this.district&&town.surveyed&&town.location===shot.place&&!shot.private?
-      movements(this.district.nav,this.district.locations[shot.place]!,town,v.time+between):undefined;
+    const active=town.surveyed&&town.location===shot.place&&!shot.private?
+      movements(district.nav,district.locations[shot.place]!,town,v.time+between):undefined;
     const motion=!arrival&&shot.anchor===v.shot.anchor?active?.get(town.id):undefined;
-    const order=this.district&&town.action?.queue&&shot.place==="canteen"&&shot.anchor==="counter"?
+    const order=town.action?.queue&&shot.place==="canteen"&&shot.anchor==="counter"?
       inLine(v.time+between,town.action):undefined;
     const wait=town.journey&&shot.leg===town.journey.leg&&shot.anchor==="walkway"&&
       familyOf(film)==="walk"&&passage(town.journey,between).waiting;
@@ -483,16 +312,16 @@ export class LifeStage {
       this.mio.react(this.seconds,this.pendingGesture);
       this.pendingGesture=undefined;
     }
-    const district=this.district,place=(district?.locations??this.locations)[shot.place]!;
+    const place=district.locations[shot.place]!;
     const room=shot.place==="room"?district:undefined;
     const meta=this.clips[clip];
     const live=town.journey&&town.action&&shot.leg===town.journey.leg&&shot.anchor==="walkway"&&familyOf(film)==="walk"&&this.clips[film]?.stride
       ?town.journey:undefined;
-    const tracking=district&&live&&live.metres===undefined
+    const tracking=live&&live.metres===undefined
       ?this.trip(live,town.action!.serial,v.rate,elapsed,this.clips[film]!.stride/this.clips[film]!.seconds):undefined;
-    const street=district&&live&&live.metres!==undefined
+    const street=live&&live.metres!==undefined
       ?this.path.step(district,live,town.action!.serial,between,delta,this.scrub,town):undefined;
-    const run=motion&&active&&district?this.course.follow(motion,active,district.surface):undefined;
+    const run=motion&&active?this.course.follow(motion,active,district.surface):undefined;
     const actor=this.mio.root,anchor=run??street?.anchor??tracking?.anchor??(order?this.window:fixture(place,shot.anchor,town));
     const indoors=street?.indoors??tracking?.indoors??place.indoors;
     this.streetPoint=street?.point;
@@ -505,19 +334,12 @@ export class LifeStage {
     if(stay)seconds=stay.seconds;
     if(motion?.phase!==undefined&&meta)seconds=motion.phase*meta.seconds;
     if(street&&meta?.stride){
-      const feet=this.step??=new StairPose(actor,district!.surface);
+      const feet=this.step??=new StairPose(actor,district.surface);
       // A six-cycle walk variation must not put six swings on one step.
       seconds=street.stairs?feet.phase(street.stairs,anchor.yaw)*this.clips.walk!.seconds:
         street.metres/meta.stride%1*meta.seconds;
     }
     this.caption=wait?"在道口等电车":order&&!order.atWindow?"等着取餐":motion?.caption??meta?.label??"浴室门外";
-    for(const duvet of this.bedding)duvet.visible=family==="sleep";
-    for(const hand of this.clocks){
-      const period=hand.name.startsWith("ClockHour")?43200000:3600000;
-      const angle=2*Math.PI*(v.time%period)/period;
-      if(shot.place==="classroom")hand.rotation.x=angle;
-      else hand.rotation.z=-angle;
-    }
     actor.position.fromArray(shot.place==="room"&&shot.private?(room?.fromRoom(doorOutside)??doorOutside):anchor.position);
     actor.rotation.y=anchor.yaw;
     let lap=0;
@@ -528,7 +350,7 @@ export class LifeStage {
       actor.position.set(...sample.position);
       actor.rotation.y=sample.yaw;lap=sample.lap;
     }
-    if(district&&!arrival&&!street&&!district.plan.homes[shot.place]&&!shot.private&&meta?.posture==="stand"){
+    if(!arrival&&!street&&!district.plan.homes[shot.place]&&!shot.private&&meta?.posture==="stand"){
       const p=actor.position;
       p.y=district.surface(p.x,p.z,Math.round(p.y/3.6)*3.6);
     }
@@ -536,23 +358,6 @@ export class LifeStage {
     const indoorEdge=shot.place==="room"&&(!!arrival||this.arrivedFrame);
     const cut=this.cut || !indoorEdge&&anchor!==this.anchor || lap!==this.lap;
     this.arrivedFrame=!!arrival;
-    for(const door of this.doors){
-      if(door.name.startsWith("CampusGate")){
-        const hour=v.time%86400000/3600000;
-        const approach=shot.anchor==="walkway" && actor.position.z>100;
-        const closed=!approach && (hour<7||hour>=19);
-        const angle=closed?(door.name.endsWith("L")?-1:1)*Math.PI/2:0;
-        door.rotation.y+=(angle-door.rotation.y)*(cut?1:Math.min(1,delta*3));
-        continue;
-      }
-      if(door.name.startsWith("BathDoor")){
-        door.position.x=door.userData.closedX+(shot.anchor==="bath"?.81:0);
-        continue;
-      }
-      const near=Math.hypot(actor.position.x+.32,actor.position.z-6)<1.85;
-      const goal=door.userData.closedX+(near?(door.name.endsWith("East")?.8:-.8):0);
-      door.position.x+=(goal-door.position.x)*(cut?1:Math.min(1,delta*6));
-    }
     const reduced=this.reduced.matches || document.documentElement.dataset.motion==="reduced";
     if(cut && !reduced && this.anchor)canvas.animate([{opacity:.42},{opacity:1}],{duration:310,easing:"ease-out"});
     this.cut=false;this.anchor=anchor;this.lap=lap;
@@ -567,12 +372,6 @@ export class LifeStage {
     for(const m of this.homeWear.uniform)m.visible=!sleepwear&&!motion?.training;
     for(const m of this.homeWear.pajamas)m.visible=!!sleepwear;
     if(!shot.private)this.company.follow(actor,family,meta?.posture,street,district,active);
-    this.contact.visible=!shot.private&&!town.id.startsWith("@")&&meta?.posture!=="lie";
-    this.contact.position.copy(actor.position);this.contact.position.y+=.006;
-    if(motion?.mount){
-      this.contact.position.x=motion.point[0];
-      this.contact.position.z=motion.point[2];
-    }
     const snap=cut||this.scrub;
     this.mio.drape.restore();
     this.pivotFeet?.restore();
@@ -581,7 +380,7 @@ export class LifeStage {
     this.umbrella?.restore();
     if(!shot.private){
       this.mio.pose(clip,seconds,delta,snap||!!motion?.feet,ink,arrival?.phase==="walk",
-        !!district&&town.action?.id==="eat-lunch"&&!!town.action.seat,motion?.gather);
+        town.action?.id==="eat-lunch"&&!!town.action.seat,motion?.gather);
       if(actor.visible&&street?.stairs)this.step?.fit(street.stairs,true,delta);
       if(actor.visible&&motion?.feet)(this.pivotFeet??=new PivotFeet(actor)).plant(motion.feet,actor.rotation.y,clip);
       if(arrival?.pivot)(this.pivotFeet??=new PivotFeet(actor)).step(arrival.pivot,actor.rotation.y);
@@ -617,15 +416,13 @@ export class LifeStage {
     let walkView=arrival&&arrival.phase!=="release"?{...anchor,position:actor.position.toArray()}:anchor;
     // Follow the person, not the moving origin of a sit / rise clip.
     if(motion?.mount)walkView={...anchor,position:[motion.point[0],anchor.position[1],motion.point[2]]};
-    if(this.atelier&&!arrival&&!shot.private&&this.lens.framing==="life")
-      walkView=compose(shot.place,shot.anchor,anchor);
     // Look over the unlit shade toward the phone, not up into the bulb.
     if(shot.firstDesk&&this.lens.framing==="life"){
       const [x,y,z]=walkView.camera;
       walkView={...walkView,camera:[x,y+.16,z]};
     }
     // The old head-on study close-ups can end up inside the student in front.
-    let frame:string=this.lens.set(walkView,this.mio,district&&place.seating&&family==="lesson"?family:clip,meta,dt,snap || reduced || !!street,
+    let frame:string=this.lens.set(walkView,this.mio,place.seating&&family==="lesson"?family:clip,meta,dt,snap || reduced || !!street,
       arrival || this.observerCamera.storyFocus?"life":this.lens.framing,t);
     let focusDistance=this.lens.distance;
     if(this.castView && !shot.private && this.observerCamera.mode==="auto" && !this.observerCamera.storyFocus){
@@ -636,7 +433,7 @@ export class LifeStage {
       if(distance){frame="cast";focusDistance=distance;}
     }
     const camera=this.observerCamera.update(this.lens.camera,focusDistance,shot.place,
-      indoors,anchor.position[1],shot.private||v.shot.private,dt,cut||!!street,reduced,district?.canTravel??this.barriers.canTravel);
+      indoors,anchor.position[1],shot.private||v.shot.private,dt,cut||!!street,reduced,district.canTravel);
     focusDistance=this.observerCamera.distance;
     if(!shot.private){
       if(this.observerCamera.storyFocus)frame="story";
@@ -663,56 +460,24 @@ export class LifeStage {
     }
     if(shot.private)this.umbrella?.apply(false,0,true,this.seconds);
     this.lights.pressure.update(this.mio,this.physics&&actor.visible?shot.anchor:"",delta,snap);
-    this.lights.tick(this.seconds,actor.position,this.enhanced&&!!this.relight);this.company.tick(this.seconds,delta,this.physics && !reduced,
-      district&&!shot.private?{mio:this.mio,clips:this.clips,id:clip,time:seconds,step:!!street||!!order||!!motion,now:v.time+between}:undefined);
-    const light=this.relight?this.lights.projection(v.time,"high"):undefined;
-    const relightFrame=light?{...light,placeId:shot.place,anchorId:shot.anchor,privateView:!!(shot.private||v.shot.private)}:undefined;
-    let localRain=false;
-    if(district){
-      const aperture=shot.private||shot.anchor==="screen-view"||this.observerCamera.mode!=="auto"?0:focusDistance;
-      const press=family==="make_bed"?smooth((t-.16)/.097)-smooth((t-.79)/.107):0;
-      const studying=family==="lesson"||town.action?.id==="morning-reading"||
-        town.action?.id==="morning-class"||town.action?.id==="afternoon-class";
-      if(this.softwareGL||this.meter)this.townStart=performance.now();
-      district.draw(camera,delta,snap,shot.place,{sleep:family==="sleep",press,lift},v.time+between,v.weather==="rain",aperture,studying,!!town.surveyed,street?.priority,shot.firstDesk);
-      const gl=this.softwareGL;
-      if(gl){
-        this.townFence=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);
-        gl.flush();
-      }
-      if(this.meter&&canvas.dataset.firstDrawStartMs===undefined){
-        canvas.dataset.firstDrawStartMs=String(this.townStart);
-        canvas.dataset.firstDrawMs=String(performance.now()-this.townStart);
-      }
-    }else{
-      if(relightFrame)this.relight?.update(relightFrame);
-      this.atelier?.set(light?.night??0,!!(shot.private||v.shot.private),v.time%86400000/36e5,v.weather==="rain",this.seconds);
-      if(this.enhanced)this.roadWorld.update(this.relight?.road,this.activeFile,v.time,v.weather==="rain");
-      this.renderer.info.reset();
-      const hdr=this.high&&this.renderer.extensions.has("EXT_color_buffer_float");
-      this.river?.update(hdr,this.seconds,v.weather==="rain");
-      if(this.mirror)this.mirror.visible=hdr && shot.anchor==="vanity";
-      const shop=this.streetStart?.cafe;
-      localRain=!!(this.enhanced&&hdr&&shop&&!shot.private&&cam.x>=17.2&&cam.x<=50.5&&cam.z>=-4.76&&cam.z<=20.);
-      // Opt in through the existing enhanced street only; public scene dressing never enters path/camera/cast roots.
-      const drawFacades=!!(this.enhanced&&hdr&&shop&&this.activeFile==="places/street.glb"&&!shot.private&&!v.shot.private);
-      if(drawFacades)this.farStreet??=new FarStreetFacade(this.scene);
-      this.farStreet?.set(drawFacades,light?.night??0,light?.wetness??0,light?.lights[1]?.color);
-      const stockRain=this.lights.rainVisible;
-      if(localRain)this.shopRain??=new ShopRain(this.scene);
-      this.shopRain?.step({time:v.time,seconds:this.seconds,raining:v.weather==="rain",
-        visible:localRain,night:light?.night??0});
-      if(shop&&this.shopRain){
-        shop.uniforms.crCanopyDamp.value=this.shopRain.uniforms.rinDamp.value;
-        shop.uniforms.crCanopyRun.value=this.shopRain.uniforms.rinRun.value;
-      }
-      try{
-        if(localRain)this.lights.rainVisible=false;
-        if(hdr){
-          this.finish??=new Finish();
-          this.finish.draw(this.renderer,this.scene,camera,focusDistance,this.atelier?.sky,shot.place==='room'?v.time%86400000/36e5:undefined);
-        }else this.renderer.render(this.scene,camera);
-      }finally{this.lights.rainVisible=stockRain;}
+    this.lights.tick(this.seconds,actor.position);
+    this.company.tick(this.seconds,delta,this.physics && !reduced,
+      !shot.private?{mio:this.mio,clips:this.clips,id:clip,time:seconds,step:!!street||!!order||!!motion,now:v.time+between}:undefined);
+    const aperture=shot.private||shot.anchor==="screen-view"||this.observerCamera.mode!=="auto"?0:focusDistance;
+    const press=family==="make_bed"?smooth((t-.16)/.097)-smooth((t-.79)/.107):0;
+    const studying=family==="lesson"||town.action?.id==="morning-reading"||
+      town.action?.id==="morning-class"||town.action?.id==="afternoon-class";
+    if(this.softwareGL||this.meter)this.townStart=performance.now();
+    district.draw(camera,delta,snap,shot.place,{sleep:family==="sleep",press,lift},v.time+between,v.weather==="rain",aperture,studying,!!town.surveyed,street?.priority,shot.firstDesk);
+    this.frames?.submitted();
+    const gl=this.softwareGL;
+    if(gl){
+      this.townFence=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);
+      gl.flush();
+    }
+    if(this.meter&&canvas.dataset.firstDrawStartMs===undefined){
+      canvas.dataset.firstDrawStartMs=String(this.townStart);
+      canvas.dataset.firstDrawMs=String(performance.now()-this.townStart);
     }
     if(placeSpeech&&actor.visible){
       const p=this.mio.head.getWorldPosition(this.speechAnchor).project(camera);
@@ -733,13 +498,9 @@ export class LifeStage {
         ...(arrival?{arrival:{phase:arrival.phase,target:arrival.target,metres:arrival.metres,length:arrival.length}}:{}),
         ...(shot.private&&shot.place==="room"?{doorOutside}:{}),
         drawCalls:render.calls,triangles:render.triangles,textures:memory.textures,geometries:memory.geometries,
-        renderQuality:district?"town":this.enhanced?"enhanced":this.high?"high":"low",
-        relight:this.relight?.diagnostics(),relightFrame,
-        roadStudy:this.roadWorld.diagnostics(this.relight?.road),
+        renderQuality:this.level,frameRate:selectedFrameRate(),sceneModel:district.model,
         umbrella:!shot.private&&!!this.umbrella?.visible,
-        rainShop:this.shopRain?{active:localRain,air:this.shopRain.uniforms.rinAir.value,
-          flow:this.shopRain.uniforms.rinRun.value,damp:this.shopRain.uniforms.rinDamp.value}:null,
-        files:this.cache.count+(district?1:0),atelier:!!this.atelier,props:shot.private?[]:this.mio.visibleProps(),
+        files:district.files,props:shot.private?[]:this.mio.visibleProps(),
       }}));
     }
     // Report only the visual state from this completed frame, never the
@@ -748,13 +509,10 @@ export class LifeStage {
       shot.private?"private":"ordinary";
   }
   dispose(){
-    this.shopRain?.release();this.shopRain=undefined;
-    this.roadWorld.dispose();
-    this.waitingStreet?.dispose();this.waitingStreet=undefined;
-    this.wanted="";this.dropLighting();this.removeMirrors();this.model?.removeFromParent();
+    this.disposed=true;
     this.earlyTown?.dispose();this.earlyTown=undefined;
     if(this.kit)release(this.kit);
-    this.leaveDistrict();this.mio.dispose();release(this.mio.root);this.company.dispose();release(this.contact);release(this.steam);
-    this.lights.release();this.finish?.release();this.renderer.dispose();this.cache.trim(0);
+    this.leaveDistrict();this.mio.dispose();release(this.mio.root);this.company.dispose();release(this.steam);
+    this.lights.release();this.renderer.dispose();
   }
 }

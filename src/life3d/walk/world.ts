@@ -1,3 +1,5 @@
+import {FrameQueue} from "../frame-queue.ts";
+import {selectedQuality,type Quality,pixelRatio} from "../quality.ts";
 import * as T from "three";
 import {LightRig} from "../lighting.ts";
 import {Mio} from "../mio.ts";
@@ -29,6 +31,7 @@ export async function loadWorld(canvas:HTMLCanvasElement,plan:Plan,signal?:Abort
   throw error;
  });
  const {scene,surface}=district;
+ const frames=new FrameQueue(render.getContext() as WebGL2RenderingContext);
  const signs=new Waymarks(nav),drawTrail=trail(scene,surface),seatAt=seats(nav);
  let rest:Rest|undefined,seat:ReturnType<typeof seatAt>,showTrail=true;
  let idle=0,gesture=0;
@@ -212,17 +215,18 @@ export async function loadWorld(canvas:HTMLCanvasElement,plan:Plan,signal?:Abort
   drawTrail(signs,cam,seconds,showTrail&&!rest);
   rig.portrait.follow(district.lighting);
   step();
-  district.draw(cam,person);
+  district.draw(cam,person);frames.submitted();
  }
+ let grade=selectedQuality();
  function resize(){
-  render.setPixelRatio(Math.min(devicePixelRatio,1.5));
-  render.setSize(innerWidth,innerHeight,false);
+  render.setDrawingBufferSize(innerWidth,innerHeight,pixelRatio(grade,devicePixelRatio,innerHeight));
   cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();
  }
- resize();
+ district.quality(grade);resize();
  return {
+  quality(next:Quality){grade=next;district.quality(next);resize()},
   weather(h:number,wet:boolean,day=1){hour=h;rain=wet;weekday=day;},
-  frame,resize,go,depart,reset,traffic,sit,
+  frame,resize,go,depart,reset,traffic,sit,available:()=>frames.available(),
   hud(visible:boolean){showTrail=visible},
   rotate(dx:number,dy:number){walker.look(dx*.0043);tilt=clamp(tilt+dy*.0032,-.69,1.127)},
   scale(n:number){zoom=clamp(zoom+n,.841,5.81)},
@@ -239,14 +243,14 @@ export async function loadWorld(canvas:HTMLCanvasElement,plan:Plan,signal?:Abort
   },
   cancel(){walker.cancel();signs.clear()},
   dispose(){
-   umbrella.dispose();mio.dispose();rig.release();release(mio.root);mio.root.removeFromParent();district.dispose();
+   frames.clear();umbrella.dispose();mio.dispose();rig.release();release(mio.root);mio.root.removeFromParent();district.dispose();
    render.dispose();render.forceContextLoss();
   },
   get state(){
    const {person,yaw,held,walking,travelled,remaining}=walker;
    const marked=!!signs.route.length,route=marked?signs.route:walker.route;
    const bearing=route.length?heading(person[0],person[2],route)-yaw:0;
-   return {person,yaw,first,hour,rain,route,held,walking,travelled,remaining,bearing,marked,clip:last,
+   return {quality:grade,person,yaw,first,hour,rain,route,held,walking,travelled,remaining,bearing,marked,clip:last,
     bench:rest?rest.rising?'':'起身':seat?'坐下':'',faces:render.info.render.triangles,calls:render.info.render.calls};
   }
  };

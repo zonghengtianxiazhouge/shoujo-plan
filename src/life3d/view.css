@@ -91,6 +91,11 @@
 .text-shell .scene-camera-panel .camera-choices button{padding:6px 8px;font-size:13px;letter-spacing:0;}
 #scene-camera-hint{margin:7px 0 9px;font-size:12px;line-height:1.6;color:#e3e8e9;}
 .scene-camera-panel .scene-options{justify-content:space-between;}
+@media(max-width:368px){
+  .scene-tools #scene-camera-panel select{padding-inline:3px 2px;}
+  .scene-tools #scene-camera-panel #scene-walk{padding-inline:4px;}
+  .scene-tools #scene-camera-panel #scene-zoom{margin-left:0;padding-inline:6px;}
+}
 .scene-camera-panel .scene-lenses:not([hidden]) + .scene-options{margin-top:9px;border-top:1px solid #ffffff30;padding-top:5px;}
 .life-scene canvas[data-free]{touch-action:none;cursor:grab;}
 .life-scene canvas[data-free]:active{cursor:grabbing;}

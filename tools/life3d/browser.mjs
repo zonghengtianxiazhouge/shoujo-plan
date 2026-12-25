@@ -27,7 +27,7 @@ async function renderingProfile(page){
     return name;
   });
   const software=/swiftshader|llvmpipe|software rasterizer|basic render driver/i.test(renderer);
-  console.log("3D renderer:",renderer,software?"(流畅)":"(青庭町默认)");
+  console.log("3D renderer:",renderer,software?"(流畅)":"(青庭町 · 高清)");
   return async (p,url,clockPaused=false)=>{
     if(software)await p.setViewportSize(url.includes("studio.html")?{width:640,height:480}:{width:960,height:640});
     await p.goto(url);
@@ -43,7 +43,7 @@ async function renderingProfile(page){
       if(url.includes("studio.html"))await p.locator("#clip option").first().waitFor({state:"attached"});
       await chooseQuality(p,"low");
     }
-    return software?"low":"town";
+    return software?"low":"high";
   };
 }
 await browserRun(async(page,base)=>{
@@ -126,7 +126,7 @@ await browserRun(async(page,base,context)=>{
     return wait(page,check);
   };
   const renderQuality=await open(page,base+"life.html?meter");
-  const first=await wait(page,{action:"prepare",clip:"write",rate:1,renderQuality});
+  const first=await wait(page,{action:"prepare",clip:"write",rate:1,sceneModel:"town",renderQuality});
   assert.equal(first.peers,0);assert.ok(first.props.includes("prop_pen"));
   await screenshot("01-prepare");
   const desktop=page.viewportSize();

@@ -19,5 +19,5 @@ async function chunk(name,keys){
 const rows=(await readFile('tools/life3d/atelier-shots.txt','utf8')).trim().split(/\r?\n/).map(r=>r.split(' '));
 await build({entryPoints:['tools/life3d/atelier-preview.mjs'],outfile:dir+'/画面/preview.js',define:{SHOTS:JSON.stringify(rows)},bundle:true,charset:'utf8',minify:true});
 await chunk('common',['motions.json','places.json','mio.glb']);
-for(const [key,extra] of artFiles)await chunk(key.slice(7,-4),[key,extra]);
+for(const [key,extra] of artFiles)await chunk(key.slice(7,-4),key==='places/rooftop.glb'?[key,extra,'deck-table.glb']:[key,extra]);
 console.log(dir+'/看场景.html');

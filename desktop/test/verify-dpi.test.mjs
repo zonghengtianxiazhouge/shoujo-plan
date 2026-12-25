@@ -12,6 +12,11 @@ test("DPI: physical screenshot follows device scale; formal 3D intentionally cap
   }
   const r=scanImage(header(100,100),{viewport:[1000,1000],dpr:2,canvasCss:[1000,1200],quality:"high",buffer:[1200,1440]});
   assert.equal(r.screenMatches,false);assert.equal(r.bufferMatches,true);
+  for(const dpr of [1,1.25,1.5,2]){
+    const scale=Math.max(1.25,dpr);
+    const u=scanImage(header(800*dpr,600*dpr),{viewport:[800,600],dpr,canvasCss:[800,600],quality:"ultra",buffer:[800*scale,600*scale]});
+    assert.ok(u.screenMatches&&u.bufferMatches);
+  }
   const small={viewport:[1000,1000],dpr:1,canvasCss:[1000,1200],buffer:[600,720]};
   assert.equal(scanImage(header(1000,1000),{...small,quality:"town"}).bufferMatches,false);
   assert.throws(()=>scanImage(header(1000,1000),{...small,quality:"unknown"}),/Unknown rendering preset/);

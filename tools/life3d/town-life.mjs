@@ -61,7 +61,7 @@ window.seatContact=stage=>{
  return {seat:point?.object.name,height:point&&Math.round(1000*(.61-point.distance)),front:Math.round(1000*front)};
 };
 document.addEventListener('life-frame',e=>window.frame=e.detail,true);
-window.ready=createStage(document.querySelector("canvas")).then(s=>{window.stage=s;s.quality(true,false,true);});`,resolveDir:process.cwd()},bundle:true,write:false,minify:true});
+window.ready=createStage(document.querySelector("canvas")).then(s=>{window.stage=s;s.quality("high");});`,resolveDir:process.cwd()},bundle:true,write:false,minify:true});
 const browser=await chromium.launch({args:['--enable-gpu','--use-angle=d3d11']});
 const page=await browser.newPage({viewport:{width,height},offline:true});
 const errors=[];
@@ -102,8 +102,8 @@ try{
     if(!frame.castAssets.includes(expected))throw Error('missing cast '+peer);
     for(let i=0;i<10;i++)stage.frame(.081);
    }
-   const {position,yaw,visible,camera,clip:current,renderQuality,drawCalls,triangles,castAssets,umbrella}=frame;
-   return {meta:{...(row.linen?{cloth:window.linenContact(stage,place,anchor)}:{}),...(row.seats?{contact:window.seatContact(stage)}:{}),place,anchor,clip:current,hour,mood,lens,renderQuality,position,yaw,visible,camera,drawCalls,triangles,castAssets,umbrella},
+   const {position,yaw,visible,camera,clip:current,sceneModel,renderQuality,drawCalls,triangles,castAssets,umbrella}=frame;
+   return {meta:{...(row.linen?{cloth:window.linenContact(stage,place,anchor)}:{}),...(row.seats?{contact:window.seatContact(stage)}:{}),place,anchor,clip:current,hour,mood,lens,sceneModel,renderQuality,position,yaw,visible,camera,drawCalls,triangles,castAssets,umbrella},
      image:document.querySelector('canvas').toDataURL().split(',')[1]};
   },{place,anchor,hour,clip,mood,lens,time,peer,seats,linen});
   if(linen){
@@ -123,7 +123,7 @@ try{
    assert.ok(seat&&height>=410&&height<=449,key+' support height: '+height+' mm');
    assert.ok(Number.isFinite(front)&&front<176,key+' shin clearance: '+(176-front)+' mm');
   }
-  assert.equal(meta.renderQuality,'town');
+  assert.equal(meta.sceneModel,'town');assert.equal(meta.renderQuality,'high');
   assert.equal(meta.visible,anchor!=='privacy');
   if(peer)assert.ok(meta.castAssets.includes(peer==='shiori'?'new_friend':peer));
   assert.ok(meta.camera.eye.every(Number.isFinite));
@@ -167,12 +167,12 @@ async function checkArrival(){
    const {meta,image}=await page.evaluate(async ({v,capture})=>{
     await stage.update({...v,memory:window.visitor});
     const label=stage.frame(.125);
-    const {position,arrival,anchor,clip,visible,camera,props,ink,time,renderQuality}=window.frame;
-    const meta={time,anchor,clip,position,arrival,visible,mode:camera.mode,props,ink,renderQuality,label};
+    const {position,arrival,anchor,clip,visible,camera,props,ink,time,sceneModel,renderQuality}=window.frame;
+    const meta={time,anchor,clip,position,arrival,visible,mode:camera.mode,props,ink,sceneModel,renderQuality,label};
     return {meta,image:capture?document.querySelector('canvas').toDataURL().split(',')[1]:null};
    },{v:{time,rate:1,paused,town:who,weather,shot:shotFor(who)},capture:index%5===0||t===to});
    if(image)await writeFile(join(output,id+'-'+index+'.png'),Buffer.from(image,'base64'));
-   assert.equal(meta.renderQuality,'town');
+   assert.equal(meta.sceneModel,'town');assert.equal(meta.renderQuality,'high');
    if(meta.mode==='privacy'){
     assert.equal(meta.visible,false);assert.equal(meta.position,null);
     assert.deepEqual(meta.props,[]);assert.deepEqual(meta.ink,[]);

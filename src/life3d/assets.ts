@@ -20,12 +20,8 @@ export async function loadCatalog() {
   if (town.version!==1 || motions.version!==2) throw new Error("三维资料与游戏版本不同，请使用同一个试玩包。");
   return { locations:town.places as Locations, clips:motions.clips as Clips };
 }
-export async function loadPlace(file:string) {
-  if(file!=="places/rooftop.glb")return glb(file);
-  const [roof,table]=await Promise.all([glb(file),glb("deck-table.glb")]);
-  table.scene.position.set(-1.535,.034,-4.29);
-  roof.scene.add(table.scene);
-  return roof;
+export async function loadPlace(file:string){
+  return Object.assign(await glb(file),{file});
 }
 export const loadMio = () => glb("mio.glb");
 export const loadCast = (id:CastId) => glb(actorFile(id));
@@ -66,31 +62,4 @@ export function inventory(root:Object3D) {
     return {width,height,mipmap:t.generateMipmaps};
   });
   return {meshes:meshes.length, skinned:meshes.filter(m=>m instanceof SkinnedMesh).length,images};
-}
-
-/** Entries are keyed by file, not map id (e.g. the gate and the track share one GLB). */
-export class PlaceCache {
-  private files=new Map<string,Promise<Object3D>>();
-  get count() { return this.files.size; }
-
-  load(file:string, prepare:(root:Object3D)=>void) {
-    let entry=this.files.get(file);
-    if(entry) this.files.delete(file);
-    else {
-      const pending=loadPlace(file).then(({scene})=>{prepare(scene);return scene;});
-      entry=pending.catch(error=>{
-        if(this.files.get(file)===entry)this.files.delete(file);
-        throw error;
-      });
-    }
-    this.files.set(file,entry);
-    return entry;
-  }
-  trim(limit:number) {
-    while (this.files.size>limit) {
-      const file=this.files.keys().next().value!;
-      void this.files.get(file)!.then(release,()=>{});
-      this.files.delete(file);
-    }
-  }
 }

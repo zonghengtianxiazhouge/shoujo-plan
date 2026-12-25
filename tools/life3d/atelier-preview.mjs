@@ -1,5 +1,5 @@
-// Read-only inspection of real LifeStage poses and lenses. No game state or model connection.
-import {createStage} from '../../src/life3d/stage.ts';
+// Read-only inspection of archived workshop poses and lenses. No game state or model connection.
+import {createStage} from './atelier-stage.ts';
 import {compose} from '../../src/life3d/atelier-camera.ts';
 const by=id=>document.getElementById(id);
 const select=by('scene'),hour=by('hour'),footer=document.querySelector('footer');
@@ -61,7 +61,7 @@ async function main(){
    const file=s.locations[row.place].file;
    await chunk(file.split('/').pop().replace('.glb',''));
    if(id!==version)return;
-   s.quality(true,enhanced);
+   s.detail(enhanced);
    by('grade').textContent=enhanced?'看原版':'看新版';
    by('grade').setAttribute('aria-pressed',!enhanced);
    await frame();

@@ -75,8 +75,9 @@ export function roadMirrors(scene:T.Scene,plan:Plan,lens:T.BufferGeometry,day:Da
   return {normal,bounds:new T.Sphere(center,.35)};
  });
  glass.name='junctionLens';scene.add(glass);
- function view(renderer:T.WebGLRenderer,cam:T.PerspectiveCamera){
+ function view(renderer:T.WebGLRenderer,cam:T.PerspectiveCamera,reflections:boolean){
   lensIndex.value=-1;
+  if(!reflections)return;
   cam.updateMatrixWorld();
   frustum.setFromProjectionMatrix(clip.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse));
   for(let i=0;i<mirrors.length;i++){

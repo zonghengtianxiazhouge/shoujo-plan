@@ -11,7 +11,7 @@ const runtime=officialTown(), canvas=document.querySelector("canvas")!;
 const stage=await createStage(canvas), original=readManualRecord(await(await fetch("/fixture.json")).text());
 const world=runtime.restore(original.snapshot), memory:PlaybackMemory={};
 const observed=()=>{const v=observeWorld(world,runtime.config.life);return {...v,town:v.town!,shot:shotFor(v.town!),rate:1,memory};};
-stage.quality(false);
+stage.quality("low");
 let meter:Record<string,any>;
 canvas.addEventListener("life-frame",e=>{meter=(e as CustomEvent).detail;});
 await stage.update(observed());stage.frame(0);

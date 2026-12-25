@@ -58,7 +58,7 @@ test("GPU acceptance keeps the complete frame, interaction, scale and endurance 
   const smoke=acceptancePlan("gpu","smoke","hardware",{},0);
   assert.deepEqual(smoke.jobs,["interaction"]);assert.equal(smoke.lane,"hardware-smoke");
   for(const graphics of ["swiftshader","software"])assert.throws(()=>acceptancePlan("gpu","full",graphics,{},900),/hardware/);
-  for(const key of ["seconds","pairs","soak-seconds","quality","width","height","functional-scope"])
+  for(const key of ["seconds","pairs","soak-seconds","quality","pacing","width","height","functional-scope"])
     assert.throws(()=>acceptancePlan("gpu","full","hardware",{[key]:"1"},900),/presets/);
   assert.equal(acceptancePlan("perf","full","software",{},0).lane,"diagnostic");
 });
@@ -69,4 +69,16 @@ test("hosted text does not start a GPU or a software rasterizer; real scene comm
   assert.deepEqual(graphicsArgs({graphics:"hardware"}),["--use-angle=d3d11"]);
   assert.ok(graphicsArgs({graphics:"software"}).includes("--use-angle=d3d11-warp"));
   assert.throws(()=>graphicsArgs({graphics:"text"}),/Unknown graphics mode/);
+});
+
+test("display and unsynchronised throughput are diagnostics only",()=>{
+  for(const pacing of ["display","uncapped"]){
+    assert.equal(acceptancePlan("perf","smoke","hardware",{pacing},0).lane,"diagnostic");
+    assert.throws(()=>acceptancePlan("perf","smoke","software",{pacing},0),/hardware/);
+    assert.throws(()=>acceptancePlan("cloud","smoke","hardware",{pacing},0),/presets/);
+    assert.deepEqual(graphicsArgs({only:"gpu",pacing}),["--use-angle=d3d11"]);
+  }
+  assert.throws(()=>acceptancePlan("perf","smoke","hardware",{pacing:"fake"},0),/pacing/);
+  assert.deepEqual(graphicsArgs({only:"perf",pacing:"display"}),["--use-angle=d3d11"]);
+  assert.deepEqual(graphicsArgs({only:"perf",pacing:"uncapped"}),["--use-angle=d3d11","--disable-frame-rate-limit","--disable-gpu-vsync"]);
 });

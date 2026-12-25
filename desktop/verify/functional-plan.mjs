@@ -18,11 +18,13 @@ export async function runFunctionalJobs(names,runOne,onError){
 export function acceptancePlan(only,mode,graphics,values,soak){
   const cloud=only==="cloud",gpu=only==="gpu";
   if(cloud||gpu){
-    for(const option of ["functional-scope","seconds","pairs","soak-seconds","quality","width","height"])
+    for(const option of ["functional-scope","seconds","pairs","soak-seconds","quality","pacing","width","height"])
       if(values[option]!=null)throw Error("Acceptance presets do not allow --"+option);
     if(cloud&&mode!=="smoke")throw Error("Cloud does not measure performance or endurance");
     if(gpu&&graphics!=="hardware")throw Error("GPU acceptance requires hardware");
   }
+  if(values.pacing!=null&&(only!=="perf"||graphics!=="hardware"||!["display","uncapped"].includes(values.pacing)))
+    throw Error("--pacing display|uncapped is limited to --only perf on hardware");
   const jobs=only==="perf"?[]:gpu?["interaction",...(soak?["endurance"]:[])]:functionalPlan(values["functional-scope"]??"all",soak);
   return {lane:cloud?"cloud-functional":gpu?"hardware-"+mode:"diagnostic",jobs,
     perf:gpu||only==="perf"||only==="both",dpi:gpu,textOnly:cloud};

@@ -50,9 +50,9 @@ export class Daylight {
   this.camera.layers.set(1);
   this.camera.up.set(0,0,-1);
  }
- sample(render:WebGLRenderer,scene:Scene,x:number,y:number,z:number){
+ sample(render:WebGLRenderer,scene:Scene,x:number,y:number,z:number,refresh:boolean){
   this.uniforms.lead.value.set(x,y+1.108,z);
-  this.task.draw(render,scene,x,y,z);
+  this.task.draw(render,scene,x,y,z,refresh);
   const center=this.uniforms.roofCenter.value;
   if(Math.abs(center.x-x)>12||Math.abs(center.y-z)>12){
    center.set(Math.round(x*2)/2,Math.round(z*2)/2);

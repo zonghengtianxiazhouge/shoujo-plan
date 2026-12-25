@@ -1,3 +1,5 @@
+import {townModels,townData,publishLocations,removeRetiredModels} from "./life3d/game-assets.mjs";
+import {illustratedLayers} from "../src/player/atlas-files.ts";
 import sceneCatalog from "../src/presentation/samples/after-school.catalog.json" with {type:"json"};
 import { dirname } from "node:path";
 import { browserOptions,browserPage } from "./browser-page.mjs";
@@ -25,7 +27,13 @@ if (life) {
   await writeFile("dist/inspector.js",inspector.outputFiles[0].text);
   await cp("src/life3d/cast-inspector.html","dist/cast.html");
   await cp("src/life3d/cast-inspector.css","dist/stage.css");
-  await cp("assets/life3d","dist/life3d",{recursive:true});
+  await removeRetiredModels("dist/life3d");
+  for(const file of [...townModels,...townData,...illustratedLayers]){
+    const source="assets/life3d/"+file,target="dist/life3d/"+file;
+    await mkdir(dirname(target),{recursive:true});
+    if(file==="places.json")await publishLocations(source,target);
+    else await cp(source,target);
+  }
   for(const {key} of sceneCatalog.assets)if(key.startsWith("content/")){
     await mkdir(dirname("dist/"+key),{recursive:true});
     await cp("assets/game-content/"+key.slice(8),"dist/"+key);

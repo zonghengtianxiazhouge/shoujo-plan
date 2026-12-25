@@ -24,12 +24,16 @@ export function frontWindows(plan:Plan,shapes:Map<string,T.BufferGeometry>,day:D
   const box=geometry.boundingBox!.clone().applyMatrix4(clip.makeRotationY(a).setPosition(center));
   return [{center,normal,box}];
  });
- function view(renderer:T.WebGLRenderer,scene:T.Scene,cam:T.PerspectiveCamera){
+ let last:typeof panes[number]|undefined;
+ const viewAt=new T.Matrix4(),framing=new T.Matrix4();
+ function view(renderer:T.WebGLRenderer,scene:T.Scene,cam:T.PerspectiveCamera,refresh:boolean){
   cam.updateMatrixWorld();
   frustum.setFromProjectionMatrix(clip.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse));
   cam.getWorldDirection(axis);
   let score=0,gain=0;
-  for(const {center,normal,box} of panes){
+  let pane:typeof last;
+  for(const item of panes){
+   const {center,normal,box}=item;
    offset.subVectors(cam.position,center);
    if(offset.lengthSq()>17**2||!frustum.intersectsBox(box))continue;
    const distance=box.distanceToPoint(cam.position);
@@ -37,12 +41,21 @@ export function frontWindows(plan:Plan,shapes:Map<string,T.BufferGeometry>,day:D
    const fade=T.MathUtils.smoothstep(Math.abs(side),.115,.491)*(1-T.MathUtils.smoothstep(distance,7.4,12));
    const vote=fade*(1.2-offset.normalize().dot(axis))/(1+distance);
    if(vote<=score)continue;
-   score=vote;gain=fade;
-   plane.position.copy(center);
-   plane.rotation.y=Math.atan2(normal.x,normal.z)+(side<0?Math.PI:0);
-   u.frontPlane.value.set(normal.x,normal.z,-center.dot(normal),0);
+   score=vote;gain=fade;pane=item;
   }
-  if(!score)return;
+  if(!pane){last=undefined;return;}
+  const {center,normal}=pane;
+  u.frontPlane.value.set(normal.x,normal.z,-center.dot(normal),0);
+  // A stationary shot need not render the whole reflected town on every
+  // refresh. Never reuse an image from another pane, framing or viewpoint.
+  if(!refresh&&last===pane&&viewAt.equals(cam.matrixWorld)&&framing.equals(cam.projectionMatrix)){
+   u.frontView.value=plane.getRenderTarget().texture;
+   u.frontPlane.value.w=gain;
+   return;
+  }
+  last=pane;viewAt.copy(cam.matrixWorld);framing.copy(cam.projectionMatrix);
+  plane.position.copy(center);
+  plane.rotation.y=Math.atan2(normal.x,normal.z)+(offset.subVectors(cam.position,center).dot(normal)<0?Math.PI:0);
   plane.updateMatrixWorld();
   plane.getReflectionCamera(cam).layers.enable(walkerLayer);
   plane.onBeforeRender(renderer,scene,cam,g,mat,bucket);

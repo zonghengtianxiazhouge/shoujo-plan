@@ -34,7 +34,7 @@ const live=await build({stdin:{contents:`
  import {createStage} from './src/life3d/stage.ts';
  document.addEventListener('life-frame',e=>window.frame=e.detail,true);
  window.ready=createStage(document.querySelector("canvas")).then(s=>{
-  window.stage=s;s.quality(true,false,true);
+  window.stage=s;s.quality("high");
  });
 `,resolveDir:process.cwd()},bundle:true,write:false,minify:true});
 const browser=await chromium.launch({args:['--enable-gpu','--use-angle=d3d11']});
@@ -61,12 +61,12 @@ try{
    await stage.update(observed);
    await Promise.all(stage.company.models.values());
    stage.frame(0);
-   const {position,visible,camera,clip,action,castAssets,renderQuality,drawCalls,triangles}=frame;
+   const {position,visible,camera,clip,action,castAssets,sceneModel,renderQuality,drawCalls,triangles}=frame;
    const others=stage.company.visibleCast.map(({actor,clip})=>[actor.id,clip,...actor.root.parent.position.toArray()]);
-   return {info:{position,camera,clip,action,castAssets,others,visible,renderQuality,drawCalls,triangles},
+   return {info:{position,camera,clip,action,castAssets,others,visible,sceneModel,renderQuality,drawCalls,triangles},
     image:document.querySelector('canvas').toDataURL().split(',')[1]};
   },{town,time,weather,rate,shot,paused:true});
-  assert.equal(info.renderQuality,'town');
+  assert.equal(info.sceneModel,'town');assert.equal(info.renderQuality,'high');
   assert.equal(info.action,town.action?.id);
   assert.ok(info.position.every(Number.isFinite));
   if(actor!=='lead')assert.ok(info.castAssets.includes(actor==='shiori'?'new_friend':actor),key);

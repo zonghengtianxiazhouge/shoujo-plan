@@ -1,3 +1,4 @@
+import {qualityMenu} from "./quality.ts";
 import { places } from "../content/town/map.ts";
 import type { Expression } from "../observation/town.ts";
 import { canInspect, type Framing } from "./camera.ts";
@@ -128,8 +129,7 @@ async function open(){
     suggested(a);selectPlace(a);
   };
   anchor.onchange=()=>{suggested(anchor.value);reset();};
-  const quality=select("quality");
-  quality.onchange=()=>stage.quality(quality.value!=="low",quality.value==="enhanced");
+  qualityMenu(select("quality"),level=>stage.quality(level),true);
   mood.onchange=rain.onchange=frame;
   hour.onchange=()=>{frame();stage.seek(elapsed);};
   const physics=document.querySelector<HTMLInputElement>("#physics")!;

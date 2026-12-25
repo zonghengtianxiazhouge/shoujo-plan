@@ -1,3 +1,4 @@
+import {frameRateMenu,qualityMenu,selectedFrameRate,selectedQuality} from "./quality.ts";
 import { openWalk } from "./walk/entry.ts";
 import type { Observation } from "../observation/types.ts";
 import type { MountObserver } from "../player/text-shell.ts";
@@ -47,7 +48,8 @@ export const mountLife:MountObserver=(page,heading,memory,setSceneAction,openExp
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="8.5" cy="10" r="2.4"/><circle cx="16" cy="10.8" r="1.9"/><path d="M3.5 18c.4-5.5 9.4-5.5 9.8 0m.2-2.8c2.9-2 6.3-.3 6.8 2.8M3 7V4h4m10 0h4v3"/></svg></button>
       </div></div>
       <div class="scene-options">
-        <select aria-label="画质"><option value="town">青庭町</option><option value="high">高清</option><option value="low">流畅</option><option value="enhanced" title="与高清分辨率相同，但渲染开销更高">增强光影</option></select>
+        <select aria-label="画质"></select>
+        <select aria-label="帧率"></select>
         <button type="button" id="scene-walk" title="扮演澪，自由探索青庭町 · G">自由探索</button>
         <button type="button" id="scene-zoom" aria-label="全屏观察" title="全屏观察">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"><path d="M4 9V4H9 M15 4h5v5 M4 15v5h5 M20 15v5h-5"/></svg></button></div></div>
@@ -62,11 +64,8 @@ export const mountLife:MountObserver=(page,heading,memory,setSceneAction,openExp
     </figcaption>`;
   page.prepend(figure);
   const by=<T extends HTMLElement=HTMLElement>(s:string)=>figure.querySelector<T>(s)!;
-  const canvas=by<HTMLCanvasElement>("canvas"), notice=by(".scene-notice"), quality=by<HTMLSelectElement>("select");
-  function applyQuality(){
-    const selected=quality.value;
-    stage?.quality(selected!=="low",selected==="enhanced",selected==="town");
-  }
+  const canvas=by<HTMLCanvasElement>("canvas"), notice=by(".scene-notice"), quality=by<HTMLSelectElement>('select[aria-label="画质"]');
+  const rateMenu=by<HTMLSelectElement>('select[aria-label="帧率"]');
   const walkButton=by<HTMLButtonElement>("#scene-walk");
   let visiting=false;
   walkButton.onclick=openExploration;
@@ -199,9 +198,9 @@ export const mountLife:MountObserver=(page,heading,memory,setSceneAction,openExp
         if(location.protocol==="file:"&&!document.getElementById("life3d:places.json")){
           failure(null,"请打开试玩包里的「打开3D.html」，也可以切到文字继续。");return;
         }
-        void createStage(canvas,quality.value==="town").then(s=>{
+        void createStage(canvas).then(s=>{
           if(destroyed){s.dispose();return;}
-          stage=s;applyQuality();paint();
+          stage=s;syncQuality();paint();
         },error=>{loading=false; if(!destroyed)failure(error,undefined,true);});
       }
       return;
@@ -243,7 +242,12 @@ export const mountLife:MountObserver=(page,heading,memory,setSceneAction,openExp
   };
   castButton.onclick=()=>{groupView=!stage?.castView;frameChoice();};
   for(const b of lensButtons)b.onclick=()=>{groupView=false;requestedLens=b.dataset.lens as Framing;frameChoice();};
-  quality.onchange=()=>{applyQuality();paint()};
+  frameRateMenu(rateMenu);
+  qualityMenu(quality,level=>stage?.quality(level));
+  function syncQuality(){
+    const level=selectedQuality();
+    quality.value=level;rateMenu.value=selectedFrameRate();stage?.quality(level);
+  }
   const zoom=by<HTMLButtonElement>("#scene-zoom");zoom.hidden=!document.fullscreenEnabled;
   zoom.onclick=()=>{
     const game=page.closest<HTMLElement>("#player")??document.documentElement;
@@ -269,6 +273,7 @@ export const mountLife:MountObserver=(page,heading,memory,setSceneAction,openExp
       try{await openWalk(false,origin,view,listeners.signal)}
       finally{
         visiting=false;
+        if(!destroyed)syncQuality();
         if(focus&&!destroyed)toggle.focus({preventScroll:true});
       }
     },

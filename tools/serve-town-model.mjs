@@ -1,3 +1,4 @@
+import {townModels,townData} from "./life3d/game-assets.mjs";
 import sceneCatalog from "../src/presentation/samples/after-school.catalog.json" with {type:"json"};
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
@@ -10,7 +11,7 @@ if(!Number.isInteger(port)||port<1024||port>65535)throw new Error("SHOUJO_TOWN_P
 const origin="http://127.0.0.1:"+port;
 const allowed=new Set();
 const sceneMedia=new Set(sceneCatalog.assets.filter(a=>a.key.startsWith("content/")).map(a=>a.key));
-for(const name of illustratedLayers)sceneMedia.add("life3d/"+name);
+for(const name of [...illustratedLayers,...townModels,...townData])sceneMedia.add("life3d/"+name);
 const supportedPaths=["models","messages","responses","chat/completions"];
 function addBase(value){
   const base=new URL(value);
@@ -36,7 +37,7 @@ createServer(async(req,res)=>{
   // Chromium also requests the origin icon when opening a JSON asset directly.
   if(req.method==="GET"&&request.pathname==="/favicon.ico")return end(204);
   const file=request.pathname.slice(1);
-  if(req.method==="GET" && (sceneMedia.has(file) || ["life.html","studio.html","cast.html","inspector.js","stage.css"].includes(file) || /^life3d\/(?:[\w-]+\.json|(?:places\/)?[\w.-]+\.glb|characters\/(?:chinatsu|new_friend|rina)\/rigged\.glb)$/.test(file))){
+  if(req.method==="GET" && (sceneMedia.has(file) || ["life.html","studio.html","cast.html","inspector.js","stage.css"].includes(file))){
     try {
       const bytes=await readFile(new URL("../dist/"+file,import.meta.url));
       const mime=file.endsWith(".webp")?"image/webp":file.endsWith(".ogg")?"audio/ogg":file.endsWith(".glb")?"model/gltf-binary":file.endsWith(".json")?"application/json":file.endsWith(".js")?"text/javascript; charset=utf-8":file.endsWith(".css")?"text/css; charset=utf-8":"text/html; charset=utf-8";

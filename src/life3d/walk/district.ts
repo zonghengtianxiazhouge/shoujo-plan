@@ -1,3 +1,4 @@
+import {townQuality,defaultQuality,type Quality} from "../quality.ts";
 import {alongRail,shift} from './geography.ts';
 import {streetscape} from './grove.ts';
 import {roadMirrors,walkerLayer} from './mirrors.ts';
@@ -50,7 +51,7 @@ export function townPass(render:T.WebGLRenderer,plan:Plan){
  const light=new T.DirectionalLight(0xfff1d7,2.89);
  const hemi=new T.HemisphereLight(0xc5dcff,0xf6e0d4,1.943);
  scene.add(light,light.target,hemi);
- light.castShadow=true;light.shadow.mapSize.set(3072,3072);
+ light.castShadow=true;light.shadow.autoUpdate=false;
  Object.assign(light.shadow.camera,{left:-24,right:24,bottom:-24,top:24,far:116,near:.5});
  light.shadow.camera.updateProjectionMatrix();
  light.shadow.normalBias=.017;light.shadow.bias=-.00026;light.shadow.radius=3;
@@ -91,6 +92,18 @@ export async function buildDistrict(render:T.WebGLRenderer,plan:Plan,nav:TownPat
  render.info.autoReset=false;
  const pass=observer?.pass??townPass(render,plan);
  const {scene,contact,day,sky,clock,axis,light,hemi,fog}=pass;
+ // The scene and all its transforms live for the whole visit. No grade
+ // change reloads meshes, alters traffic, or resets the character clock.
+ let budget:(typeof townQuality)[Quality]=townQuality[defaultQuality];
+ let shadowAt=-Infinity;
+ const anchor=new T.Vector3(),sun=new T.Vector3();
+ function quality(level:Quality){
+  budget=townQuality[level];
+  light.shadow.mapSize.set(budget.shadow,budget.shadow);
+  contact?.quality(level);
+  shadowAt=-Infinity;
+ }
+ quality(defaultQuality);
  const drops=shower(clock,day);scene.add(drops);
  const climate=season(day,axis.value,light,hemi,fog);
  const shapes=new Map<string,T.BufferGeometry>(),mats=new Map<string,T.MeshLambertMaterial>();
@@ -272,6 +285,7 @@ export async function buildDistrict(render:T.WebGLRenderer,plan:Plan,nav:TownPat
   for(const [name,apply] of bedStates)apply(name===place?pose:undefined);
  }
  function update(point:Point,dt:number,cut:boolean,hour=15.21,rain=false,others:readonly T.Object3D[]=[],period:SchoolTime="empty",weekday=0,scheduled=false){
+  if(cut||drops.visible!==rain)shadowAt=-Infinity;
   climate(hour,rain);drops.visible=rain;
   for(const arm of hands)arm.rotation.z=-Math.PI*2*hour/(arm.name.startsWith('shortHand')?12:arm.name.startsWith('longHand')?1:1/60);
   const [x,y,z]=point;
@@ -391,16 +405,27 @@ export async function buildDistrict(render:T.WebGLRenderer,plan:Plan,nav:TownPat
   glass.visible=false;
   if(water&&distantWater){water.surface.visible=false;distantWater.visible=true;}
   render.info.reset();
-  day.sample(render,scene,x,y,z);
+  // Keep the last sun map briefly between frames. A jump in geography,
+  // sun angle or shot must get a new map on the very first visible frame.
+  const now=performance.now();
+  const refresh=now-shadowAt>=1000/budget.shadowHz-1||
+     anchor.distanceToSquared(light.target.position)>.25||sun.distanceToSquared(axis.value)>.0625;
+  if(refresh){
+   shadowAt=now;anchor.copy(light.target.position);sun.copy(axis.value);
+   light.shadow.needsUpdate=true;
+  }
+  day.sample(render,scene,x,y,z,refresh);
   day.uniforms.sheen.value=0;
   day.uniforms.frontView.value=null;day.uniforms.frontPlane.value.w=0;
-  corners.view(render,cam);
-  wetStreet?.view(render,scene,cam);
-  windows?.view(render,scene,cam);
+  corners.view(render,cam,budget.reflections);
+  if(budget.reflections){
+   wetStreet?.view(render,scene,cam);
+   windows?.view(render,scene,cam,refresh);
+  }
   glass.visible=!!contact&&(cam.position.x-gx)*Math.cos(vanityYaw)>(cam.position.z-gz)*Math.sin(vanityYaw)&&cam.position.distanceToSquared(glass.position)<22;
   if(glass.visible)glass.getReflectionCamera(cam).layers.enable(walkerLayer);
   if(water&&distantWater){
-   water.surface.visible=water.view(cam);
+   water.surface.visible=budget.reflections&&water.view(cam);
    if(water.surface.visible)water.surface.getReflectionCamera(cam).layers.enable(walkerLayer);
    distantWater.visible=!water.surface.visible;
   }
@@ -428,5 +453,5 @@ export async function buildDistrict(render:T.WebGLRenderer,plan:Plan,nav:TownPat
  }
  try{await prepareDistrict(render,scene,contact,observer?.actor);}
  catch(error){dispose();throw error;}
- return {scene,lighting:day.uniforms,source:city.scene,bed,footContact,update,surface,draw,dispose,canTravel,obstructed,doorways};
+ return {scene,quality,lighting:day.uniforms,source:city.scene,bed,footContact,update,surface,draw,dispose,canTravel,obstructed,doorways};
 }

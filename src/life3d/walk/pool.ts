@@ -18,7 +18,7 @@ export class WorkLight{
   this.camera.layers.set(2);this.camera.up.set(0,0,-1);
  }
  get depth(){return this.map.depthTexture;}
- draw(render:WebGLRenderer,scene:Scene,x:number,y:number,z:number){
+ draw(render:WebGLRenderer,scene:Scene,x:number,y:number,z:number,refresh:boolean){
   let best=0,runner=0;
   let lamp:Plan['lamps'][number]|undefined;
   for(const v of this.lamps){
@@ -35,7 +35,11 @@ export class WorkLight{
   const w=MathUtils.smoothstep(best-runner,.003,.292);
   if(!lamp||!w){this.where.w=0;return;}
   const [a,h,b]=lamp;
+  // Intensity follows the actor every frame. The cone itself only moves
+  // when the selected fixture changes; never borrow another lamp's map.
+  const reuse=!refresh&&this.where.w>0&&this.where.x===a&&this.where.y===h&&this.where.z===b;
   this.where.set(a,h,b,w);
+  if(reuse)return;
   this.camera.position.set(a,h,b);this.camera.lookAt(a,h-1,b);
   const auto=render.shadowMap.autoUpdate,previous=render.getRenderTarget(),override=scene.overrideMaterial;
   render.shadowMap.autoUpdate=false;
