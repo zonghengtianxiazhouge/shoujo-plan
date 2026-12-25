@@ -2,7 +2,15 @@ import {test} from "node:test";
 import {readFile} from "node:fs/promises";
 import assert from "node:assert/strict";
 import {captureDeviceScene,rectFits,scanImage,verifySaveProbe} from "../verify/dpi.mjs";
-import {requireCleanExit} from "../verify/process.mjs";
+import {previewMetrics,requireCleanExit} from "../verify/process.mjs";
+test("fixed benchmark fits the native preview without reducing the game viewport or scaling mouse coordinates",()=>{
+  for(const [w,h] of [[1262,727],[742,412],[1800,660],[1410,1180],[3000,1800]]){
+    const m=previewMetrics(2560,1440,w,h),{scale}=m.viewport;
+    assert.deepEqual([m.width,m.height,m.deviceScaleFactor,m.scale],[2560,1440,1,undefined]);
+    assert.ok(m.width*scale<=w+1e-6&&m.height*scale<=h+1e-6);
+    assert.ok(Math.min(w-m.width*scale,h-m.height*scale)<1e-6);
+  }
+});
 function header(w,h){const b=Buffer.alloc(24);Buffer.from([137,80,78,71,13,10,26,10]).copy(b);b.writeUInt32BE(w,16);b.writeUInt32BE(h,20);return b;}
 test("DPI: physical screenshot follows device scale; formal 3D intentionally caps high quality at 1.6 or 1440 lines",()=>{
   for(const quality of ["town","high","enhanced"])for(const dpr of [1,1.25,1.5,2]){
