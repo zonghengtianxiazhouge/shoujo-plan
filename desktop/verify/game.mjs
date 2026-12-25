@@ -64,6 +64,13 @@ export function tap(){
     requestAnimationFrame(ready);
   },true);
 }
+// The first dialog closes asynchronously; until then the old draft is
+// still editable. Once cleared, “补一句” may be enabled during the merge
+// window. Neither state means the game has settled this submission.
+export async function waitForSubmission(p){
+  await p.waitForFunction(()=>document.querySelector("#words")?.value===""&&
+    document.querySelector("#dialogue .send-button:enabled")?.title==="发送");
+}
 export async function openGame(app,{fresh=true,meter=true,onScreen,meeting=false}={}){
   const p=app.page;
   if(fresh)await p.locator("#town-start").waitFor({state:"visible",timeout:90_000});
@@ -91,7 +98,8 @@ export async function openGame(app,{fresh=true,meter=true,onScreen,meeting=false
     for(const [i,text] of scripts.H1.entries()){
       await p.locator("#words").fill(text);await p.locator("#words").press("Enter");
       if(!i)await p.locator(".slip-send").click();
-      await p.locator(".send-button:enabled").waitFor();
+      await waitForSubmission(p);
+      assert.equal(await p.locator("#words").getAttribute("placeholder"),"和澪说点什么…");
     }
     await p.locator("#fold-chat").click();
   }
