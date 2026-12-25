@@ -1,6 +1,27 @@
 import {createReadStream} from "node:fs";
 import {createInterface} from "node:readline";
 import {createHash} from "node:crypto";
+import {fileURLToPath} from "node:url";
+import {inventory} from "../resource-build.mjs";
+import {validateManifest,createAssetHandler} from "../host-assets.cjs";
+
+// Check the files that actually shipped, through the same manifest, path,
+// length and integrity checks the desktop client performs on first use.
+export async function checkClientAssets(root,manifest){
+  const expected=await inventory(fileURLToPath(new URL("../../",import.meta.url)));
+  const files=validateManifest(manifest),missing=[],unexpected=[],mismatched=[];
+  const serve=createAssetHandler(null,root);
+  for(const name of files.keys())if(!expected.has(name))unexpected.push(name);
+  for(const [name,{kind}] of expected){
+    if(!files.has(name)){missing.push(name);continue;}
+    const url="shoujo://game/"+name.split("/").map(encodeURIComponent).join("/");
+    const response=await serve(new Request(url,{method:"HEAD"}));
+    if(response.status===404)missing.push(name);
+    else if(!response.ok||manifest.files[name].kind!==kind)mismatched.push(name);
+  }
+  return {scope:"installed-client",assetCount:files.size,matching:files.size>0&&!(missing.length||unexpected.length||mismatched.length),missing,unexpected,mismatched};
+}
+
 // The maintained packer emits one non-executable base64 resource script per line.
 // Compare bytes, not independent filenames or the (different by design) HTML/ASAR hashes.
 export async function compareEmbedded(path,manifest){

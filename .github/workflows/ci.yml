@@ -21,7 +21,7 @@ jobs:
         with:
           node-version: 24
           cache: npm
-      - name: Restore the shared UI fixtures and illustrations
+      - name: Restore fixtures for shared simulation and desktop tests
         run: |
           git lfs install --local
           git lfs pull --include="assets/game-content/**,assets/life3d/atlas/*.webp"
@@ -31,15 +31,6 @@ jobs:
       - run: npm run simulate:town
       - run: npm run simulate:p1
       - run: npm run replay:p0
-      - run: npx --no-install playwright-core install --with-deps chromium
-      - run: npm run test:browser
-      - run: npm run test:p0-browser
-      - run: npm run test:p1-browser
-      - name: Keep player test pages out of the build
-        run: |
-          test ! -e dist/index.html
-          test -s dist/debug/index.html
-          test -s dist/debug/p5/index.html
       - uses: actions/upload-artifact@v6
         with:
           name: shoujo-p1-evidence
@@ -49,11 +40,6 @@ jobs:
         with:
           name: shoujo-p0-evidence
           path: dist/p0-evidence/
-          if-no-files-found: error
-      - uses: actions/upload-artifact@v6
-        with:
-          name: shoujo-debug-html
-          path: dist/debug/
           if-no-files-found: error
       - uses: actions/upload-artifact@v6
         with:
@@ -74,11 +60,4 @@ jobs:
         with:
           name: shoujo-p6-evidence
           path: dist/p6-evidence/
-          if-no-files-found: error
-      - uses: actions/upload-artifact@v6
-        with:
-          name: shoujo-frontend-evidence
-          path: |
-            dist/frontend-evidence/
-            dist/observation-evidence/
           if-no-files-found: error

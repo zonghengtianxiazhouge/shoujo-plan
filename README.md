@@ -29,7 +29,7 @@
 
 项目目前处于持续开发中的可玩原型阶段，尚非正式发行版本。
 
-### Windows 桌面版（推荐）
+### Windows 桌面版
 
 **本分支试玩：山川连街 · 窗风。** 本地构建后，在 `desktop/release/win-unpacked/` 双击 `少女计划.exe`。新局点「开始」，先连接模型服务，再逐页读完五屏，周日 18:45，澪正坐在书桌前。第一次发话可以先读纸条、改稿再发。她喊停或沉默时，时间就会往前走。聊过两轮，她愿意听下去也能恢复自由操作，最迟第三轮结束序幕。之后点右上角信封「问问旁白」查看她的近况，点左上时钟调速，右上角软盘存读档。已有进度连接后直接续玩，先另存再试别的手动档。
 
@@ -43,11 +43,7 @@
 
 要迁移旧网页的正式进度，请先在旧网页的「设置 → 存档」导出手动档，再在桌面版导入。原网页的进度缓存不会自动迁移。
 
-### Web 开发与兼容入口
-
-优先使用 Windows 桌面版。需要在浏览器里玩时，运行 `npm ci`、`npm run pack:3d`，双击 `dist/少女计划/打开3D.html`。也可以用 `npm run build:3d`、`npm run serve:town`，访问[本机生活观察](http://127.0.0.1:4176/life.html)。
-
-独立文字离线版已停止构建和分发。只想看文字，在游戏内切换「文字」即可。旧版正式进度可用手动存档带过来；不同入口的自动缓存不会互相搬迁。详见 [3D 与动作检片说明](docs/architecture/life3d.md)。
+现在只维护 Windows 客户端。网页版和独立文字版不再更新。只想看文字，在客户端内切换「文字」即可。详见 [3D 与动作检片说明](docs/architecture/life3d.md)。
 
 ### 开始前连接模型服务
 
@@ -57,7 +53,7 @@ Windows 可以勾选「在这台电脑上加密记住」。下次打开不用重
 
 游戏内「设置 → 模型」可以断开或更换服务，许愿规划另行连接。标题页和「设置 → 常规」都能重读七段「故事序章」。详见[初遇与旁白 v2.4b](docs/architecture/aoniwa-mind.md)。若要试同学生活，在游戏内断开交流服务，勾选「同学生活 · 四人试读」再连接，周一早晨留意千夏在教室里碰见澪时，有谁在旁边。
 
-模型密钥不写入存档，刷新或读档后需要重新连接。真实模型调用可能产生费用；遇到浏览器跨域限制，可参考[本机转发说明](docs/architecture/p6-town.md#联网交流与许愿)。
+模型密钥不写入存档。读档后需要重新连接。
 
 ## 开发进度
 
@@ -120,21 +116,13 @@ Windows 可以勾选「在这台电脑上加密记住」。下次打开不用重
 
 建议使用 Node.js 24 和 Git LFS。Windows 的一键打包为 PowerShell `./desktop/build-win.ps1`，首次开发启动说明见[桌面客户端文档](docs/architecture/g0-desktop.md)。
 
-模拟与浏览器回归（测试用临时页面不作发行）：
-
-```bash
-npm ci
-npm run check
-npm run test:browser
-```
-
-更多回归、历史回放与 3D 验收命令参见相应架构文档及 `package.json`。
+日常按改动选测。基础回归用 `npm run check`，窗口、模型和存档用[客户端专项检查](desktop/verify/README.md)。默认只打开一次临时客户端，不启动外部浏览器。
 
 <details>
 <summary>开发者调试与历史入口</summary>
 
 - [模型调试](docs/architecture/model-diagnostics.md)：在正式玩家入口查看普通交流的实际请求、原始回复与程序判定；发版可隐藏。
-- 调试台：`dist/debug/index.html`，或 Actions 中的 `shoujo-debug-html`。
+- 以下旧页面只供查阅历史，不再随客户端构建或上传到 Actions。
 - 权能试验：`dist/p5/index.html`，参见 [P5 验收说明](docs/architecture/p5-test-report.md)。
 - 旧阶段入口：`dist/debug/index.html?mode=p1`、`?mode=p2`、`?mode=p3`、`?mode=p4`。
 - 旧校园档：本机 3D 服务的 `/life.html?mode=mio-campus`；旧观察档：`?mode=campus`。旧试验货币不会自动转换为正式世界的货币。
