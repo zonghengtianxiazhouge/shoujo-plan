@@ -18,10 +18,16 @@ import {scripts} from "../../tests/fixtures/first-meeting.ts";
 import {log} from "../../src/interaction/mind/types.ts";
 import {stage} from "../../src/interaction/mind/review.ts";
 
-const [id,archive,previous]=process.argv.slice(2);
-assert(Object.hasOwn(scripts,id)&&archive);
+// --questions is a separate deterministic UI regression, never an H receipt.
+const [group,archive,previous]=process.argv.slice(2);
+const probe=group==="--questions";
+const id=probe?"H1":group;
+assert(Object.hasOwn(scripts,id)&&(probe?!archive:archive));
 const read=async(dir,key)=>JSON.parse(await readFile(join(dir,key+".json"),"utf8"));
-const record=await read(archive,id);
+const record=probe?{id,requests:[],turns:["晚安？现在才几点？","你能不能先别说话了？"].map((reply,i)=>({
+  input:scripts[id][i],reply,judged:i===1,
+  stages:{voice:"first_heard",guard:"closed_polite",privacy:"untested",power:"none"}
+}))}:await read(archive,id);
 assert.equal(record.id,id);
 const audits=await Promise.all(record.requests.map(async entry=>{
   const n=entry.replayed??entry.n;
@@ -46,7 +52,18 @@ const server=createServer(async(req,res)=>{
     const input=body.messages.at(-1).content;
     let content;
     if(input.startsWith("返回 {"))content='{"ok":true}';
-    else{
+    else if(probe){
+      const data=JSON.parse(input);
+      if(cursor<2){
+        const turn=record.turns[cursor];
+        assert.deepEqual(data.incoming_messages,[turn.input]);
+        content=JSON.stringify({mind:"？",say:turn.reply});
+      }else{
+        assert(cursor===2&&Array.isArray(data.recent_evidence));
+        content='{"changes":[]}';
+      }
+      cursor++;
+    }else{
       const audit=audits[cursor],expected=audit?.request.input;
       assert(expected&&body.messages[0].content===expected[0].content[0].text,"System text mismatch at "+cursor);
       assert(input===expected.at(-1).content,"Scene or evidence mismatch at "+cursor);
@@ -61,7 +78,7 @@ try{
   await new Promise((accept,reject)=>server.once("error",reject).listen(0,"127.0.0.1",accept));
   const url="http://127.0.0.1:"+server.address().port+"/v1",p=app.page;
   const compact=process.argv.includes("--compact");
-  const tag=id+(record.joinLast?"-combined":"")+(compact?"-compact":"");
+  const tag=probe?"stop-questions":id+(record.joinLast?"-combined":"")+(compact?"-compact":"");
   if(compact)await p.setViewportSize({width:720,height:422});
   await mkdir("dist/life-evidence",{recursive:true});
   const shot=name=>p.screenshot({path:"dist/life-evidence/"+tag+"-"+name+".png",animations:"disabled"});
@@ -102,6 +119,14 @@ try{
     expectedCalls+=turn.judged?2:1;
     assert.equal(cursor,expectedCalls,"每一轮均须完整消费对应的人物及裁判回执");
     const status=meetingState(e);
+    if(probe){
+      assert.deepEqual(status,{completed:i===1,remind:false},turn.reply);
+      if(!i){
+        assert.equal(await at(".narrator-hint").isVisible(),false);
+        assert.equal(await at("#ask-narrator").isVisible(),false);
+        assert.equal(await at("#clock-pause").isDisabled(),true);
+      }
+    }
     if(status.completed){
       await checkHint(narrator.farewell);
       await shot("end");
@@ -120,5 +145,6 @@ try{
   // An explicit stop can finish earlier than the fixed script. Never send the rest to fill a quota.
   await p.keyboard.press("Escape");
   requireCleanExit(await normalExit(app));
-  console.log(tag,"已核对并回放",cursor,"个同内容请求，解锁与纸条通过。");
+  if(probe)console.log("本机替身：反问保持舞台锁，明确请求立即解锁，纸条未改判。");
+  else console.log(tag,"已核对并回放",cursor,"个同内容请求，解锁与纸条通过。");
 }finally{server.close();await app.close();}

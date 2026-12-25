@@ -206,9 +206,37 @@ test("失败不算沉默；重试后真沉默即收束，首轮越界有独立�
   }finally{s.close();}
 });
 
+test("正式新局：首轮反问不中断；第二轮用问句要求停止仍立即放行",async()=>{
+  const cases=[
+    ["出去？你到底在哪儿？","别说了，行吗？"],
+    ["闭嘴？你刚才那么说的？","你能不能闭嘴？"],
+    ["晚安？现在才几点？","你能不能先别说话了？"]
+  ] as const;
+  await Promise.all(cases.map(async answers=>{
+    const e=fresh(),session=bindMioSession(e,town);
+    let n=0;
+    try{
+      session.ordinary({async respond(r){
+        if(r.data.mind==="judge")return {text:'{"changes":[]}'};
+        assert.equal(r.data.mind,"voice");
+        return {text:JSON.stringify({mind:"？",say:answers[n++]})};
+      }});
+      for(const i of [0,1] as const){
+        await session.say(scripts.H1[i]!);
+        const turns=Object.values(interactionView(e).turns);
+        assert.equal(turns.at(-1)?.reply?.text,answers[i]);
+        assert.equal(stage(log(e))[0]!.from,"first_heard");
+        assert.deepEqual(meetingState(e),{completed:i===1,remind:false},answers[i]);
+      }
+    }finally{session.close();}
+  }));
+});
+
 test("明确喊停或晚安即收束，普通追问、转述及否定不算喊停",()=>{
-  for(const text of ["……那先别说了。","晚安。","这我家。别盯着我。","别看。有什么好看的啊。","别出声。我煮饭呢。","少盯着我。出去。","……那你先别说话了。"])
+  for(const text of ["……那先别说了。","晚安。","这我家。别盯着我。","别看。有什么好看的啊。","别出声。我煮饭呢。","少盯着我。出去。","……那你先别说话了。",
+    "别说了。","你能别盯着我吗？","别看我了，好不好？","闭嘴行吗?","你在哪儿？先别说话。","请你出去？"])
     assert.equal(endsConversation(text),true,text);
-  for(const text of ["……你刚才说‘看’？","谁？你在哪儿？","别看，你是谁？","我没叫你闭嘴。","我说晚安了吗？"])
+  for(const text of ["……你刚才说‘看’？","谁？你在哪儿？","别看，你是谁？","我没叫你闭嘴。","我说晚安了吗？","你要出去吗？",
+    "出去?","闭嘴？！","晚安……？","你说，出去？","我能出去吗？","你是说让我闭嘴吗？","别说了？你刚才说什么？"])
     assert.equal(endsConversation(text),false,text);
 });

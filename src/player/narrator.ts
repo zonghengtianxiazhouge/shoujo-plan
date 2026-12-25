@@ -63,9 +63,22 @@ function stopClause(clause:string,final:boolean){
   return !!refusal&&(/^(?:说话?|出声|吭声|讲话|聊|烦我|打扰我|找我|喊我|来)$/u.test(refusal)||
     /^(?:看我?|盯着我|偷看|看着我)$/u.test(refusal)&&final);
 }
+const requestStart=/^(?:那|你|现在|今晚)*(?:能不能|可不可以|能否|可以|能|请|麻烦你)/u;
+const requestEnd=/(?:[，,、]\s*)?(?:行不行|好不好|可不可以|行[吗么]|好[吗么]|可以[吗么]|听见没(?:有)?)[啊呀]?$/u;
+
 export function endsConversation(say:string){
-  return say.split(/[。…！？；.!?\n]+/u).some(sentence=>sentence.split(/[，,、]+/u)
-    .some((clause,i,list)=>stopClause(clause.trim(),i===list.length-1)));
+  // Keep the punctuation attached. “闭嘴？” echoes a word; “能不能闭嘴？”
+  // asks her listener to stop. Only the request itself can count in a question.
+  for(const [,body="",punctuation=""] of say.matchAll(/([^。…！？；.!?\n]+)([。…！？；.!?\n]*)/gu)){
+    const sentence=body.trim();
+    if(/[？?]/u.test(punctuation)){
+      const main=sentence.replace(requestEnd,"");
+      const last=main.split(/[，,、]+/u).at(-1)!.trim();
+      if(main===sentence&&!requestStart.test(last))continue;
+      if(stopClause(last.replace(requestStart,"").replace(/[吗么]$/u,""),true))return true;
+    }else if(sentence.split(/[，,、]+/u).some((clause,i,list)=>stopClause(clause.trim(),i===list.length-1)))return true;
+  }
+  return false;
 }
 
 export function meetingState(engine:SimulationEngine){
