@@ -1,4 +1,5 @@
-import { meetingState,narratorNote } from "./narrator.ts";
+import { finishMeeting,meetingState } from "../adapters/first-meeting.ts";
+import { narratorNote } from "./narrator.ts";
 import { PresentationClock } from "../app/presentation-clock.ts";
 import { observationLiveCue, witnessWorkTable, type WorkTableWitness } from "./observation-live-cue.ts";
 import { completedDiaryDates, offlineReviewBook } from "./offline-review.ts";
@@ -564,13 +565,14 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
   // One ephemeral lease for a new 3D visit. It is never a pause command or a save flag.
   let releaseOpening=opening&&!restored&&!fault&&cache!=="protected"?presentation.hold("reading"):undefined;
   if(releaseOpening)clock=new OnlineSession(current,eligibleNow());
+  else if(opening)finishMeeting(current);
   void continueOffline();
   return {
     playbackMemory,
     get opening(){return !!releaseOpening;},
     meeting:()=>meetingState(current),
     narrator:()=>narratorNote(current,life()),
-    finishOpening(){releaseOpening?.();releaseOpening=undefined;},
+    finishOpening(){finishMeeting(current);releaseOpening?.();releaseOpening=undefined;},
     get watch(){return watch;},
     follow(id:string){
       if(releaseOpening||!watch||watch.sight.target===id)return;

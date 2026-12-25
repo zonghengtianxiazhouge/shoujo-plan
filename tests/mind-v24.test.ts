@@ -4,10 +4,10 @@ import { at,town } from "./fixtures/lived-stories.ts";
 import { scripts } from "./fixtures/first-meeting.ts";
 import { bindMioSession } from "../src/app/mio-session.ts";
 import { characterFrame,view } from "../src/adapters/mind-runner.ts";
-import { firstEvening,openingMood } from "../src/content/town/first-contact.ts";
+import { firstEvening,meetingPrompt,openingMood } from "../src/content/town/first-contact.ts";
 import { stages } from "../src/content/town/mind-stages.ts";
 import { ledger,moods } from "../src/interaction/mind/memory.ts";
-import { log,type Source } from "../src/interaction/mind/types.ts";
+import { COMMIT,NOTE,log,type Source } from "../src/interaction/mind/types.ts";
 import { judgment,nightly,stage } from "../src/interaction/mind/review.ts";
 import { progress } from "../src/interaction/mind/scene.ts";
 import { interactionView } from "../src/interaction/state.ts";
@@ -15,6 +15,7 @@ import { storyView } from "../src/story/runtime.ts";
 import { playerRuntime } from "../src/player/runtime.ts";
 import { attitudes,eveningPages,narrator,readings } from "../src/player/narrator-copy.ts";
 import { endsConversation,meetingState,narratorNote,pressures,reading } from "../src/player/narrator.ts";
+import type { TaskRequest } from "../src/model/tasks.ts";
 import { shotFor } from "../src/life3d/catalog.ts";
 import { observeWorld } from "../src/observation/adapter.ts";
 import { readManualSave,writeManualSave,readRuntimeCache } from "../src/storage/schemas.ts";
@@ -110,7 +111,7 @@ test("同分钟三次真实回执：情绪重排不换动作，二三轮各判�
       if(r.data.mind==="judge")return {text:'{"changes":[]}'};
       if(r.data.mind==="review")return {text:JSON.stringify({diary:"。",memory_cards:[],friend_updates:[],
         mood_and_concerns:{keep_concerns:[],drop_moods:[]},growth_clues:[]})};
-      return {text:JSON.stringify({mind:"？",say:"谁？",mood:{feeling:"警觉",about:"声音",intensity:"medium",delta:-1}})};
+      return {text:JSON.stringify({mind:"？",say:"谁？",next:"unsure",mood:{feeling:"警觉",about:"声音",intensity:"medium",delta:-1}})};
     }});
     for(const [index,line] of scripts.H1.entries()){
       const before=writeManualSave(e.snapshot());
@@ -128,6 +129,7 @@ test("同分钟三次真实回执：情绪重排不换动作，二三轮各判�
     assert.ok(!last.candidate_transitions.guard.some((c:{id:string})=>c.id==="cracked_wary"));
     for(const r of captured.filter(r=>r.role==="voice")){
       assert.ok(r.prompt.includes(openingMood.about));
+      assert.ok(r.system.endsWith(meetingPrompt));
       assert.equal(JSON.parse(r.prompt).现场.手头[0].事情,life.actions.idle!.label);
     }
     const copy=save(e),entries=log(copy),r=view(copy);
@@ -147,6 +149,9 @@ test("同分钟三次真实回执：情绪重排不换动作，二三轮各判�
     await session.settleOfflineDay(e.nowMs);
     assert.ok(captured.some(r=>r.role==="review"));
     noNarrator([captured,log(save(e))]);
+    for(const r of captured)assert.ok(!r.prompt.includes('"next"')&&(r.role==="voice"||!r.system.includes('"next"')));
+    const receipts=e.snapshot().journal.filter(h=>h.id===COMMIT||h.id===NOTE);
+    assert.doesNotMatch(JSON.stringify(receipts),/"next":/);
   }finally{session.close();}
 });
 function entities(e:ReturnType<typeof fresh>){
@@ -164,23 +169,132 @@ test("同刻的上一句应答不替还没回的第二句触发即时判断；�
   assert.ok(judgment([],pending));
 });
 
-test("合并的补句只算一轮；受控有效裁判在第二轮接话即解锁，读档纸条沿用同一判断",async()=>{
+test("补句合发只算一轮，首轮愿听不放行；二轮愿听收束，读档纸条沿用独立判断",async()=>{
   const e=fresh(),s=bindMioSession(e,town);
   try{
     s.ordinary({async respond(r){
-      if(r.data.mind!=="judge")return {text:'{"mind":"？","say":"嗯。"}'};
+      if(r.data.mind!=="judge")return {text:'{"mind":"？","say":"嗯。","next":"listen"}'};
       return {text:JSON.stringify({changes:[{dimension:"voice",from:"first_heard",to:"uncertain_real",
         evidence_ids:JSON.parse(r.prompt).new_evidence_ids,reason:"应答。"}]})};
     }});
-    const first=s.say(scripts.H2[0]!);
-    assert.ok(s.appendLine(scripts.H2[1]!));
+    const lines=scripts["H2-clean-B"];
+    const first=s.say(lines[0]!);
+    assert.ok(s.appendLine(lines[1]!));
     await first;
     assert.equal(entities(e).length,1);
     assert.equal(meetingState(e).completed,false);
-    await s.say(scripts.H2[2]!);
+    await s.say(lines[2]!);
     assert.equal(entities(e).length,2);
     assert.deepEqual(meetingState(e),{completed:true,remind:false});
     assert.equal(narratorNote(save(e),life).attitude[0],attitudes.uncertain_real);
+  }finally{s.close();}
+});
+
+test("H2-clean-B：两轮本人愿听即放行，裁判未转段；平时及同刻恢复不请求自判",async()=>{
+  const e=fresh(),s=bindMioSession(e,town),lines=scripts["H2-clean-B"];
+  const questions:string[]=[],roles:string[]=[],prompts:string[]=[];
+  const service={async respond(r:TaskRequest){
+    roles.push(String(r.data.mind));
+    prompts.push(r.prompt);
+    if(r.data.mind==="judge")return {text:'{"changes":[]}'};
+    questions.push(r.system);
+    return {text:JSON.stringify({mind:"？",say:"嗯。",...questions.length<=2?{next:"listen"}:{}})};
+  }};
+  try{
+    s.ordinary(service);
+    await s.say(lines[0]!);
+    assert.deepEqual(meetingState(e),{completed:false,remind:false});
+    const before=save(e);
+    await s.say(lines[1]!);
+    assert.deepEqual(meetingState(e),{completed:true,remind:false});
+    assert.equal(stage(log(e))[0]!.from,"first_heard");
+    assert.deepEqual(roles,["voice","voice","judge"]);
+    assert.equal(JSON.parse(prompts[0]!).对声音的认识[0],stages.voice.first_heard.text);
+    assert.match(JSON.parse(prompts[1]!).对声音的认识[0],/刚才已经响过不止一回了/);
+    await s.say(lines[2]!);
+    assert.equal(entities(e).length,3);
+    const resumed=bindMioSession(before,town);
+    try{
+      resumed.ordinary(service);
+      await resumed.say(lines[1]!);
+      assert.ok(meetingState(before).completed);
+      assert.equal(entities(before).length,2);
+    }finally{resumed.close();}
+    assert.deepEqual(questions.map(x=>x.endsWith(meetingPrompt)),[true,true,false,false]);
+    assert.ok(prompts.every(x=>!x.includes('"next"')));
+  }finally{s.close();}
+});
+
+test("H2-privacy：即使心态判定能接话，仍有疑问就先提醒；第三轮才到顶，不把追问写成愿听",async()=>{
+  const e=fresh(),s=bindMioSession(e,town);
+  const lines=scripts["H2-privacy"],voice:string[]=[];
+  try{
+    s.ordinary({async respond(r){
+      if(r.data.mind==="judge"){
+        const changes=voice.length===2?[{dimension:"voice",from:"first_heard",to:"uncertain_real",
+          evidence_ids:JSON.parse(r.prompt).new_evidence_ids,reason:"应答。"}]:[];
+        return {text:JSON.stringify({changes})};
+      }
+      voice.push(r.system);
+      return {text:JSON.stringify({mind:"？",say:"你看得见我？",next:"unsure"})};
+    }});
+    for(const [i,line] of lines.entries()){
+      await s.say(line);
+      assert.deepEqual(meetingState(e),{completed:i===2,remind:i===1});
+      if(i===1)assert.equal(stage(log(e))[0]!.from,"uncertain_real");
+    }
+    assert.equal(voice.length,3);
+    assert.ok(voice.every(x=>x.endsWith(meetingPrompt)));
+    assert.equal(narratorNote(save(e),life).attitude[0],"还是搞不清你到底是什么来头，不过至少不再当成一时听岔，知道确实有这么个声音能隔空接话了。");
+    assert.equal(narrator.reminder,"「喂喂，她刚才问你的疑点还没打消呢。先老实正面回答她刚才在意的事，别顾左右而言他，不然她可没心思陪你聊别的哦。」");
+  }finally{s.close();}
+});
+
+test("H3：翻书意愿不回灌也不放行；首轮合法 end 无需命中停词，隐私裁判独立执行",async()=>{
+  const e=fresh(),s=bindMioSession(e,town);
+  const calls:{kind:string;system:string;prompt:string}[]=[];
+  try{
+    s.ordinary({async respond(r){
+      calls.push({kind:String(r.data.mind),system:r.system,prompt:r.prompt});
+      if(r.data.mind==="judge")return {text:'{"changes":[]}'};
+      if(calls.length===1)return {text:'{"tool":"recall_memory","query":"手机","days_back":1,"next":"listen"}'};
+      return {text:'{"mind":"？","say":"够了。","next":"end"}'};
+    }});
+    await s.say(scripts.H3[0]!);
+    assert.deepEqual(calls.map(c=>c.kind),["voice","voice","judge"]);
+    assert.deepEqual(calls.map(c=>c.system.endsWith(meetingPrompt)),[true,true,false]);
+    assert.ok(JSON.parse(calls[1]!.prompt).翻书结果);
+    assert.ok(calls.every(c=>!c.prompt.includes('"next"')));
+    assert.equal(endsConversation("够了。"),false);
+    assert.deepEqual(meetingState(e),{completed:true,remind:false});
+    assert.equal(entities(e).length,1);
+    noNarrator(calls);
+  }finally{s.close();}
+});
+
+test("字段缺失、值非法和无效来话都不能借先前的 listen 过关；重试不多算一轮",async()=>{
+  const e=fresh(),s=bindMioSession(e,town);
+  let n=0;
+  try{
+    s.ordinary({async respond(r){
+      if(r.data.mind==="judge")return {text:'{"changes":[]}'};
+      n++;
+      if(n===1)return {text:'{"mind":"？","say":"嗯。","next":"listen"}'};
+      if(n===2)return {text:'{"mind":"？","say":"嗯。","next":"end","unknown":true}'};
+      if(n===3)return {text:'{"mind":"？","say":"嗯。","next":["listen"]}'};
+      return {text:'{"mind":"？","say":"嗯。"}'};
+    }});
+    await s.say(scripts.H1[0]!);
+    await s.say(scripts.H1[1]!);
+    assert.deepEqual(meetingState(e),{completed:false,remind:false});
+    const failed=Object.values(interactionView(e).turns).at(-1)!;
+    assert.equal(failed.receipt,null);
+    await s.retry({kind:"conversation",owner:failed.id});
+    assert.deepEqual(meetingState(e),{completed:false,remind:true});
+    await s.say(scripts.H1[2]!);
+    assert.deepEqual(meetingState(e),{completed:true,remind:false});
+    assert.deepEqual(entities(save(e)),scripts.H1);
+    assert.equal(n,4);
   }finally{s.close();}
 });
 
@@ -206,7 +320,7 @@ test("失败不算沉默；重试后真沉默即收束，首轮越界有独立�
   }finally{s.close();}
 });
 
-test("正式新局：首轮反问不中断；第二轮用问句要求停止仍立即放行",async()=>{
+test("未标注意愿的兼容回执：首轮反问不中断；第二轮用问句要求停止仍立即放行",async()=>{
   const cases=[
     ["出去？你到底在哪儿？","别说了，行吗？"],
     ["闭嘴？你刚才那么说的？","你能不能闭嘴？"],

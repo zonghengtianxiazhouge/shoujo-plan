@@ -58,7 +58,7 @@ if(process.argv[3]==="v24"){
   // Reuse only identical requests at the beginning of each independent scene.
   const archive=process.argv[6],positions=new Map();
   const deliver=async(name,r)=>{
-    const id=name.split("-")[0];
+    const id=name.replace(/-lead-(voice|judge)$/u,"");
     if(!archive||positions.get(id)===null)return send(name,r);
     const prior=JSON.parse(await readFile(join(archive,id+".json"),"utf8"));
     const i=positions.get(id)??0,n=prior.requests[i]?.n;

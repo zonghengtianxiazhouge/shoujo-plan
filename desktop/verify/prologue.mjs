@@ -80,7 +80,7 @@ try{
     await slip.locator(".slip-edit").click();await slip.waitFor({state:"hidden"});
     assert.equal(await words.inputValue(),scripts.H1[0]);
     assert.deepEqual(await cache(),initial);
-    await words.fill(scripts.H2[0]);await words.press("Enter");
+    await words.fill(scripts["H2-privacy"][0]);await words.press("Enter");
   }else await slip.locator(".slip-send").click();
   await p.locator("#reply-preview").waitFor();
   assert.equal(await slip.isVisible(),false);
@@ -96,7 +96,7 @@ try{
   await p.waitForFunction(at=>Date.parse(document.querySelector("#time")?.dateTime)>at,firstEvening);
   for(const id of ["power","speed","place-map","ask-narrator","clock-pause"])assert.equal(await p.locator("#"+id).isEnabled(),true,id);
   const saved=await cache(),restored=officialTown().restore(saved);
-  assert.deepEqual(Object.values(interactionView(restored).turns).map(t=>t.input),[edited?scripts.H2[0]:scripts.H1[0],...scripts.H1.slice(1)]);
+  assert.deepEqual(Object.values(interactionView(restored).turns).map(t=>t.input),[edited?scripts["H2-privacy"][0]:scripts.H1[0],...scripts.H1.slice(1)]);
   await shot("sandbox");
   await p.locator("#ask-narrator").click();
   assert.ok((await slip.innerText()).includes(attitudes.first_heard));

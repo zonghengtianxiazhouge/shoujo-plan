@@ -1,3 +1,4 @@
+import { beginMeeting } from "../adapters/first-meeting.ts";
 import { firstEvening } from "../content/town/first-contact.ts";
 import { consent,registerMind,verifyMind } from "../interaction/mind/runtime.ts";
 import { schoolConsent } from "../interaction/school-consent.ts";
@@ -183,6 +184,7 @@ export function officialTown({languageRevision,rSeriesPersona=false,rSeriesAppra
     const engine = startInteractionWorld(def.registry,{...townStart,seed,...(physical?{circulation,survey}:{}),
       ...mode==="aoniwa-opening"?{startMs:firstEvening}:{}});
     bootTown(engine,modern,storyEdition);
+    if(mode==="aoniwa-opening")beginMeeting(engine);
     return engine;
   }, restore(snapshot:EngineSnapshot) {
     if (snapshot.world.ruleset.endsWith(".r-series-appraisal.v1"))

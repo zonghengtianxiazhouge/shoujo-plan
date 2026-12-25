@@ -1,4 +1,4 @@
-// Player-only copy, supplied verbatim in the v2.4 handoff. Never part of the town content or model frames.
+// Player-only copy, supplied verbatim in the v2.4 / v2.4b handoffs. Never part of the town content or model frames.
 export const eveningPages=[
   "青庭町的周日傍晚。老旧公寓二楼三十平米的单间，天暗下来了，灯还没开。",
   "十六岁的朝仓澪一个人住在这里。离下次一千元生活费到账还有好些天；桌角压着滑坡的测验卷，手边是吃了一半的打折面包。",
@@ -16,7 +16,7 @@ export const narrator={
     "「她现在连你是谁、声音打哪儿冒出来的都不知道。要是上来就净扯闲篇，她多半不会理你——先把你自己是什么来头、为什么找上她说个明白，比啥都强。」",
     "「怎么样，第一句话就这么发过去，还是再改改？」"],
   edit:"改改再发",send:"就这样发出去",
-  reminder:"「喂喂，她还在满屋子猜声音哪儿来的呢。你不正面交代一下自己是谁、怎么找上她的，她可没心思陪你聊别的哦。」",
+  reminder:"「喂喂，她刚才问你的疑点还没打消呢。先老实正面回答她刚才在意的事，别顾左右而言他，不然她可没心思陪你聊别的哦。」",
   farewell:"「行啦，声音总算传过去了。时间要继续往前走了——明天是周一，她还得走进那间教室。平时我不打扰你们，想偷看她的状态和心思，随时点角落叫我就行。」",
   ask:"问问旁白",title:"旁白递过来的纸条",
   subtitle:"只有你看得见。她听不到我们说话。",
@@ -42,7 +42,7 @@ export const attitudes:Readonly<Record<string,string>>={
   first_heard:"正警觉着呢，满屋子找声源，连你是不是坏人都还没排干净——先把来历说清楚。",
   suspect_hallucination:"她怀疑自己最近太累出现幻听了，正憋着不敢顺着你出声。",
   suspect_prank:"她在怀疑屋里被人装了东西恶作剧，火气和防备都提着呢。",
-  uncertain_real:"还是搞不清你到底是什么来头，不过至少不再把你当成屋里藏了人，愿意听你把话说完了。",
+  uncertain_real:"还是搞不清你到底是什么来头，不过至少不再当成一时听岔，知道确实有这么个声音能隔空接话了。",
   awed_unseen:"她已经隐约觉得你不是普通人了，心里带着点敬畏，反倒有点局促。",
   steady_presence:"不纠结你究竟是什么了，心里已经习惯青庭町上空有你这么个声音守着。",
   closed_polite:"防着一手呢。越急着说好听话或追问伤疤，她越容易拿“没事”把你推回去。",

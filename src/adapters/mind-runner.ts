@@ -5,6 +5,8 @@ import { MINUTE,type LifeConfig } from "../life/types.ts";
 import { lifeEnvironment } from "../life/runtime.ts";
 import { castIds,townCards } from "../content/town/cast.ts";
 import { circulation } from "../content/town/map.ts";
+import { meetingPrompt } from "../content/town/first-contact.ts";
+import { meetingReply,meetingState } from "./first-meeting.ts";
 import { characterSystem,growthSystem,judgeSystem,reviewSystem,rhythmHint } from "../content/town/mind-prompts.ts";
 import { COMMIT as intervention } from "../divine/protocol.ts";
 import type { BeginModelTrace } from "../model/diagnostics.ts";
@@ -63,7 +65,7 @@ export function characterFrame(r:View,life:LifeConfig,cue:Cue){
   const data={现场:env.frame,分工:currentSheet&&currentSheet.tag!=="work-split-signed"&&(!status.safe||currentSheet.tag?.startsWith("sheet-"))?time(currentSheet):undefined,
     通知:at%DAY_MS<710*MINUTE&&notice?.tag!=="pe-ran"?notice?.text:undefined,缘由:cue.reason,对面:cue.peer&&townCards[cue.peer].name,
     ...slices?{对声音的认识:slices.map(x=>known&&x.from==="first_heard"?
-        "之前也听见过这道找不到来源的声音，来历还没弄清。对方没说清楚自己是谁、从哪儿说话之前，你没心思陪他闲聊家常。":x.description).filter(Boolean),
+        "这道声音找不到来源，刚才已经响过不止一回了。如果对方还在回避、光顾着扯家常，你懒得配合；但如果他正面回应了你的疑问、没表现出恶意，就算说法离谱、一时还摸不清他究竟是什么，也可以先听听他到底想说什么，或者干脆让他先停下。":x.description).filter(Boolean),
       ...!known?{初次来话:"这是你有生以来第一次听见这道声音。你们之前没说过话。"}:{}}:{},
     地点感受:context.place,在场感受:context.encounter,
     此刻心情:current.filter(x=>x.layer==="top").map(m=>m.about+"（"+m.feeling+"）"),心底底色:bottom,
@@ -128,6 +130,8 @@ export function mindRunner(engine:SimulationEngine,life:LifeConfig,options:Inter
       const raw=modelJson(result.text);
       if(!sources||!raw||typeof raw!=="object"||Array.isArray(raw)||!("tool" in raw))return raw;
       check(n<2);
+      // A tool request cannot decide the meeting or echo a choice into a later prompt.
+      if(kind==="voice")delete raw.next;
       const found=lookup(raw,sources,t.at);
       reads.push({query:raw,result:found.status==="ok"?{status:"ok",records:found.records.map(s=>({...s,at:stamp(s.at)}))}:found});
     }
@@ -139,12 +143,20 @@ export function mindRunner(engine:SimulationEngine,life:LifeConfig,options:Inter
   async function step(cue:Cue,signal:AbortSignal){
     const r=view(engine),t=ticket(r,cue.actor);
     const frame=characterFrame(r,life,cue);
-    let value:Json=null,error="unavailable";
+    const opening=cue.actor==="lead"&&cue.scene==="voice"&&!meetingState(engine).completed;
+    const system=opening?frame.system+"\n"+meetingPrompt:frame.system;
+    let value:Json=null,error="unavailable",intent:Json|undefined;
     try{
-      const raw=await request(t,cue.notice?"notice":cue.scene,frame.system,frame.data,signal,cue.fast?undefined:frame.sources,cue.queued??cue.retry);
+      const raw=await request(t,cue.notice?"notice":cue.scene,system,frame.data,signal,cue.fast?undefined:frame.sources,cue.queued??cue.retry);
       if(!valid(t,signal))return;
       if(raw!==undefined){
         error="invalid";
+        // Only the final opening response has this envelope. The ordinary
+        // protocol, COMMIT payload, saved notes and judge all stay unchanged.
+        if(opening&&raw&&typeof raw==="object"&&!Array.isArray(raw)){
+          intent=raw.next;
+          delete raw.next;
+        }
         const out=turnResult(raw,cue);
         check(!(cue.scene==="voice"&&frame.public&&[...out.say].length>80));
         value=json(out);
@@ -152,6 +164,7 @@ export function mindRunner(engine:SimulationEngine,life:LifeConfig,options:Inter
     }catch{if(valid(t,signal))problem=error==="invalid"?"人物回应格式不符，未执行。":"未收到人物回应。";}
     if(!valid(t,signal))return;
     commit({...t,kind:"turn",cue,value,...value===null?{error}:{}},signal);
+    if(opening&&value!==null)meetingReply(engine,cue.queued??cue.retry??"talk-"+t.cursor,intent);
     return value!==null;
   }
   async function judgeNow(night:boolean,signal:AbortSignal){
