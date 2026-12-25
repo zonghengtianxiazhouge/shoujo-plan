@@ -27,11 +27,11 @@ export function storyBook(prologue:readonly string[]){
   return {book,story};
 }
 
-export function showTownOpening(root: HTMLElement, visit?:()=>Promise<void>, prologue?:readonly string[]): Promise<void> {
+export function townTitle(root:HTMLElement,explorable:boolean,prologue?:readonly string[],resume=false) {
   const title = element("h1", "", "少女计划");
   const intro = element("p", "", "在一座平凡的小镇里，");
   intro.append(element("span", "", "生活着一名叫作朝仓澪的少女。"));
-  const start = element("button", "", "开始");
+  const start = element("button", "", resume?"继续游戏":"开始");
   title.id = "town-opening-title";
   start.id = "town-start";
   start.type = "button";
@@ -39,10 +39,10 @@ export function showTownOpening(root: HTMLElement, visit?:()=>Promise<void>, pro
   card.setAttribute("aria-labelledby", title.id);
   card.append(title, intro, start);
   root.replaceChildren(card);
-  if(visit){
-    const walk=element("button","town-walk-link","自由探索");
+  let walk:HTMLButtonElement|undefined;
+  if(explorable){
+    walk=element("button","town-walk-link","自由探索");
     walk.type="button";walk.title="扮演澪，自由探索青庭町";
-    walk.onclick=()=>void visit();
     if(prologue){
       const {book,story}=storyBook(prologue);
       const links=element("div","town-opening-links");
@@ -57,6 +57,12 @@ export function showTownOpening(root: HTMLElement, visit?:()=>Promise<void>, pro
   // Let keyboard and assistive technology start from the title, not silently skip the story.
   title.tabIndex = -1;
   title.focus({ preventScroll: true });
+  return {card,start,walk};
+}
+
+export function showTownOpening(root: HTMLElement, visit?:()=>Promise<void>, prologue?:readonly string[]): Promise<void> {
+  const {start,walk}=townTitle(root,!!visit,prologue);
+  if(walk&&visit)walk.onclick=()=>void visit();
   return new Promise(resolve => start.addEventListener("click", () => {
     start.disabled = true;
     resolve();

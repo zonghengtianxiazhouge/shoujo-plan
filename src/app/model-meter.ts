@@ -62,7 +62,9 @@ export function settle(row:Entry,u:Usage|undefined,price:Prices|null){
   }
 }
 async function update<T>(action:(rows:Entry[])=>T){
-  return navigator.locks.request(ledgerKey,()=>{
+  // Reject through a promise. Node 24 can keep the lock forever when a
+  // synchronous callback throws on budget refusal, blocking the next probe.
+  return navigator.locks.request(ledgerKey,async()=>{
     const rows=ledger();
     const value=action(rows);
     localStorage.setItem(ledgerKey,JSON.stringify({version:1,rows}));

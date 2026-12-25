@@ -16,6 +16,7 @@ import { shotFor } from "../life3d/catalog.ts";
 import type { mountSceneExperience } from "../presentation/scene-experience.ts";
 import type { ObservationCue } from "./observation-live-cue.ts";
 export type MountExperience = typeof mountSceneExperience;
+import type { ModelFields } from "../adapters/model-profile.ts";
 import { createSettingsPage } from "./player-settings.ts";
 import { createReadingPages, setText } from "./reading-pages.ts";
 import { dayLabel } from "./reading-elements.ts";
@@ -34,7 +35,7 @@ export type MountObserver = (page:HTMLElement, heading:HTMLElement, memory:Playe
 };
 
 /** One presentation for the existing formal runtime. Navigation never creates a session or advances time. */
-export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserver, fresh=false, mountExperience?:MountExperience,prologue?:readonly string[]) {
+export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserver, fresh=false, mountExperience?:MountExperience,prologue?:readonly string[],initial?:ModelFields) {
   document.documentElement.setAttribute("data-text-shell","");
   const root=document.querySelector<HTMLElement>("#player")!;root.className="text-shell scene-first";
   const wind=!!mountObserver;
@@ -69,7 +70,7 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
       shownCue=undefined;experience?.dismiss();observer?.reset();album.close();
       showComposer(false);reading.reset();conversation.reset();power.reset();scrapbook.reset();
     }refresh();
-  },wind);
+  },wind,initial);
   const power=createPowerPanel(world,refresh,()=>{
     navigate("scrapbook",true);
     if(active==="scrapbook")scrapbook.showGifts();
