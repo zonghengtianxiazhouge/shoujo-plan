@@ -119,7 +119,14 @@ try{
     }
     await at("#model-waiting").waitFor({state:"hidden",timeout:8500});
     if(issue)throw issue;
-    if(turn.reply)await at("#reply-preview").filter({hasText:turn.reply}).waitFor({timeout:5500});
+    if(turn.reply){
+      const reply=at("#reply-preview").filter({hasText:turn.reply});
+      await reply.waitFor({timeout:5500});
+      if(compact)assert.ok(await reply.evaluate(card=>{
+        const r=card.getBoundingClientRect();
+        return r.left>=0&&r.top>=0&&r.right<=innerWidth&&r.bottom<=innerHeight&&card.scrollWidth<=card.clientWidth;
+      }),"小窗回复超出画面或产生横向滚动条");
+    }
     assert.equal(await at("#words").getAttribute("placeholder"),"和澪说点什么…");
     const snapshot=readRuntimeCache(await checkpoint(p)).snapshot;
     const e=game.restore(snapshot),entries=log(e);
