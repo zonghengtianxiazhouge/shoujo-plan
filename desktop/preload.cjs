@@ -4,6 +4,14 @@ const {contextBridge,ipcRenderer} = require('electron');
 // Neither ipcRenderer, its events, Node nor callbacks with privileged arguments cross the bridge.
 if (process.isMainFrame) {
   let prepare, resumed;
+  // A provider action must run synchronously inside a real button click.
+  // Unlike transient userActivation, this cannot be reused by a timer, an
+  // unrelated button or a synthetic event. Keyboard button activation works.
+  let selection;
+  window.addEventListener('click',event=>{
+    const action=event.target?.closest?.('button[data-model-action]')?.dataset.modelAction;
+    selection=event.isTrusted && action ? {event,action} : undefined;
+  },true);
   ipcRenderer.on('shoujo:prepare-close',async (_event,nonce)=>{
     let ok=false;
     try { await prepare?.(); ok=true; } catch { /* main offers keep-playing/retry */ }
@@ -15,6 +23,12 @@ if (process.isMainFrame) {
     modelProfiles: () => ipcRenderer.invoke('shoujo:model-profiles'),
     rememberModel: (lane,profile) => ipcRenderer.invoke('shoujo:remember-model',lane,profile),
     forgetModel: lane => ipcRenderer.invoke('shoujo:forget-model',lane),
+    selectModelServices: services => {
+      const click=selection;
+      selection=undefined;
+      if(!click?.event.eventPhase)throw Error('请点击模型连接按钮');
+      return ipcRenderer.invoke('shoujo:select-models',click.action,services);
+    },
     modelRequest: p => ipcRenderer.invoke('shoujo:model',p),
     cancelModel: id => ipcRenderer.invoke('shoujo:cancel-model',id),
     exportJson: data => ipcRenderer.invoke('shoujo:export-json',data),

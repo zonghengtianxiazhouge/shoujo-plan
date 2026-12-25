@@ -22,7 +22,7 @@ try {
   assert.deepEqual(readManualSave(await manualSave(page)),readManualSave(saved));
   await settings(page,"models");
   assert.ok(await page.getByText(/可能产生费用/).isVisible());
-  assert.equal(await page.getByRole("button",{name:"离线模式",exact:true}).count(),2);
+  assert.equal(await page.getByRole("button",{name:"断开连接",exact:true}).count(),2);
   await openPower(page);
   assert.equal(await el("power-title").innerText(),"神谕与权能");
   assert.ok(await el("call-rain").isDisabled());
