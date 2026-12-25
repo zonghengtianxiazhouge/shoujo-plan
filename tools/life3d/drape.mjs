@@ -5,6 +5,8 @@ import {browserRun,report} from "./harness.mjs";
 const bundle=await build({stdin:{contents:`
 import {Raycaster,Vector3} from "three";
 import {loadMio,loadPlace,loadCatalog} from "./src/life3d/assets.ts";
+import {fetchGameAsset} from "./src/adapters/game-assets.ts";
+import {survey} from "./src/life3d/walk/survey.ts";
 import {Mio} from "./src/life3d/mio.ts";
 import {PivotFeet} from "./src/life3d/pivot-feet.ts";
 import {seatTrack} from "./src/life3d/walk/seat-track.ts";
@@ -86,9 +88,13 @@ window.measure=async()=>{
     rows.push({name,air,max:Object.fromEntries(Object.entries(max).map(([k,v])=>[k,+v.toFixed(2)]))});
   }
   // A longer skirt may clear both knees but come through the duvet.
-  // Use the room mesh and bed anchor rather than a fixed height limit.
-  const room=locations.room,bed=room.anchors.bed;
-  const duvet=(await loadPlace(room.file)).scene.getObjectByName("SleepingDuvet");
+  // The shipped town places the sleeping geometry at the linen instance.
+  // Project the actor with the same survey as the live apartment.
+  const plan=await (await fetchGameAsset("life3d/plan.json")).json();
+  const bed=survey(plan,locations).room.anchors.bed;
+  const duvet=(await loadPlace("town.glb")).scene.getObjectByName("asleeproom");
+  const [,x,y,z,yaw]=plan.items.find(([name])=>name==="linenroom");
+  duvet.position.set(x,y,z);duvet.rotation.y=yaw;
   duvet.updateWorldMatrix(true,false);
   const ray=new Raycaster(),hem=points.filter(p=>p.region==="skirt"),bedding=[];
   ray.ray.direction.set(0,-1,0);

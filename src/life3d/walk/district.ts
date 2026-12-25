@@ -403,6 +403,11 @@ export async function buildDistrict(render:T.WebGLRenderer,plan:Plan,nav:TownPat
   return true;
  }
 
+ // Every pass renders the same pose. Update visible roots once, not every
+ // hidden pedestrian's skeleton again for the sun, glass and work lights.
+ // Both reflectors are stationary but may be enabled after this update.
+ scene.updateMatrixWorld(true);
+ scene.matrixWorldAutoUpdate=false;
  function draw(cam:T.PerspectiveCamera,point:Point,focus=0){
   const [x,y,z]=point;
   school.visibleFrom(cam.position);
@@ -419,6 +424,7 @@ export async function buildDistrict(render:T.WebGLRenderer,plan:Plan,nav:TownPat
   sky.position.copy(cam.position);
   glass.visible=false;
   if(water&&distantWater){water.surface.visible=false;distantWater.visible=true;}
+  for(const root of scene.children)if(root.visible&&root.matrixWorldAutoUpdate)root.updateMatrixWorld();
   render.info.reset();
   // Keep the last sun map briefly between frames. A jump in geography,
   // sun angle or shot must get a new map on the very first visible frame.

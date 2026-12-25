@@ -5,6 +5,24 @@ type Piece=Plan['items'][number];
 type Band='avenue'|'blossoms'|'fixtures'|'treeLine';
 type Row={record:Piece;min:number;max:number;near:number};
 
+// BatchedMesh normally transforms every active sphere for every camera.
+// Our instance matrices never move. Keep the same per-view tests, including
+// the shadow camera, but project each sphere once per change of detail.
+function steadyBatch(mesh:T.BatchedMesh){
+ const clip=new T.Matrix4(),frustum=new T.Frustum();
+ const active:{id:number;bounds:T.Sphere}[]=[];
+ const select=(camera:T.Camera)=>{
+  clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse).multiply(mesh.matrixWorld);
+  frustum.setFromProjectionMatrix(clip,camera.coordinateSystem,camera.reversedDepth);
+  for(const p of active)mesh.setVisibleAt(p.id,frustum.intersectsSphere(p.bounds));
+ };
+ const view=mesh.onBeforeRender,shadow=mesh.onBeforeShadow;
+ mesh.perObjectFrustumCulled=false;
+ mesh.onBeforeRender=function(...args){select(args[2]);view.apply(this,args);};
+ mesh.onBeforeShadow=function(...args){select(args[3]);shadow.apply(this,args);};
+ return active;
+}
+
 // Batch compatible light receivers, not arbitrary square blocks. The view,
 // shadow, mirror and work light each get a separate per-instance frustum.
 // Large individual landmarks, glass and animated parts keep their meshes.
@@ -59,8 +77,7 @@ export function streetscape(scene:T.Scene,plan:Plan,shapes:ReadonlyMap<string,T.
   const trees=(name==='treeLine'||name==='avenue')&&[...ids.keys()].every(treeOnly);
   const mesh=new T.BatchedMesh(records.length,vertices,indices,trees?canopy:material);
   mesh.name=name;
-  // Built-in culling runs against each original prototype, including the
-  // new geometry when switching tiers. No global bounding ball is needed.
+  const active=steadyBatch(mesh);
   mesh.sortObjects=false;mesh.frustumCulled=false;
   mesh.castShadow=mesh.receiveShadow=name!=='treeLine';
   if(name==='avenue'||name==='fixtures')mesh.layers.enable(1);
@@ -72,24 +89,33 @@ export function streetscape(scene:T.Scene,plan:Plan,shapes:ReadonlyMap<string,T.
    const id=mesh.addInstance(fine);
    matrix.position.set(x,y,z);matrix.rotation.y=a;matrix.updateMatrix();
    mesh.setMatrixAt(id,matrix.matrix);
-   return {id,x,z,min:min**2,max:max**2,near,fine,mid,level:fine};
+   mesh.setVisibleAt(id,false);
+   return {id,x,z,min:min**2,max:max**2,near,fine,mid,level:fine,bounds:new T.Sphere()};
   });
-  return {mesh,pieces};
+  return {mesh,pieces,active};
  });
+ const transform=new T.Matrix4();
  let X=Infinity,Z=Infinity;
  function update(x:number,z:number){
   if((x-X)**2+(z-Z)**2<.043)return;
+  const first=X===Infinity;
   X=x;Z=z;
-  for(const {mesh,pieces} of batches)for(const p of pieces){
-   const d=(x-p.x)**2+(z-p.z)**2;
-   const level=d<p.min||d>=p.max?-1:d<(p.near+(p.level===p.fine?1:0))**2?p.fine:p.mid;
-   if(level===p.level)continue;
-   if(level<0)mesh.setVisibleAt(p.id,false);
-   else{
-    if(p.level<0)mesh.setVisibleAt(p.id,true);
-    mesh.setGeometryIdAt(p.id,level);
+  for(const {mesh,pieces,active} of batches){
+   active.length=0;
+   for(const p of pieces){
+    const d=(x-p.x)**2+(z-p.z)**2;
+    const level=d<p.min||d>=p.max?-1:d<(p.near+(p.level===p.fine?1:0))**2?p.fine:p.mid;
+    if(first||level!==p.level){
+     if(level<0)mesh.setVisibleAt(p.id,false);
+     else{
+      mesh.setGeometryIdAt(p.id,level);
+      mesh.getMatrixAt(p.id,transform);
+      mesh.getBoundingSphereAt(level,p.bounds)!.applyMatrix4(transform);
+     }
+     p.level=level;
+    }
+    if(level>=0)active.push(p);
    }
-   p.level=level;
   }
  }
  return {rest,update};

@@ -1,10 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  AnimationClip,BoxGeometry,BufferAttribute,DoubleSide,Float32BufferAttribute,Group,
+  AnimationClip,BatchedMesh,BoxGeometry,PerspectiveCamera,BufferAttribute,DoubleSide,Float32BufferAttribute,Group,
   InstancedMesh,Matrix4,Mesh,MeshLambertMaterial,NumberKeyframeTrack,Scene,SkinnedMesh,Vector3,
   type WebGLRenderer,
 } from "three";
+import {streetscape} from "../src/life3d/walk/grove.ts";
+import type {Plan} from "../src/life3d/walk/path.ts";
 import {nearCover} from "../src/life3d/walk/occlusion.ts";
 import {cutPattern} from "../src/life3d/wardrobe.ts";
 import {omitIdleFitKeys} from "../src/life3d/cast-actor.ts";
@@ -34,6 +36,31 @@ test("遮挡只给固定实体复用原三角形和实例变换，离开近处�
   for(const special of [moving,bed,make(37),make(4),make(3,true),make(100)]){
     cover.add(special);assert.equal(special.children.length,0);
   }
+});
+
+test("街景按各镜头和阴影独立筛选；切换细节后使用新几何的包围球",()=>{
+  const scene=new Scene(),material=new MeshLambertMaterial();
+  const plan={items:[["tree",0,0,-8,0],["tree",0,0,8,0],["meadow",0,0,-8,0],["lamp",0,0,-8,0]]} as Plan;
+  const shapes=new Map(["tree","mid_tree","distantTree","meadow","lamp"].map(id=>[id,new BoxGeometry()]));
+  shapes.get("mid_tree")!.translate(25,0,0);
+  const district=streetscape(scene,plan,shapes,material,material);
+  const front=new PerspectiveCamera(60,1,.1,50),back=front.clone();
+  back.rotation.y=Math.PI;back.updateMatrixWorld();
+  const grove=scene.getObjectByName("avenue")!;
+  assert.ok(grove instanceof BatchedMesh);
+  const renderer={} as WebGLRenderer;
+  const visible=(shadow=false)=>{
+    if(shadow)grove.onBeforeShadow(renderer,scene,front,back,grove.geometry,material,new Group());
+    else grove.onBeforeRender(renderer,scene,front,grove.geometry,material,new Group());
+    return [grove.getVisibleAt(0),grove.getVisibleAt(1)];
+  };
+  district.update(0,0);
+  assert.deepEqual(visible(),[true,false]);
+  assert.deepEqual(visible(true),[false,true]);
+  assert.deepEqual(visible(),[true,false]);
+  district.update(50,0);assert.deepEqual(visible(),[false,false]);
+  district.update(100,0);assert.deepEqual(visible(true),[false,false]);
+  district.update(0,0);assert.deepEqual(visible(),[true,false]);
 });
 
 test("衣片只复制用到的顶点；不焊接缝线、不改骨骼权重或原始索引",()=>{
