@@ -12,3 +12,18 @@ export function functionalPlan(scope="all",soakSeconds=0){
 export async function runFunctionalJobs(names,runOne,onError){
   for(const name of names)try{await runOne(name);}catch(error){await onError(name,error);}
 }
+
+// Only these two presets carry acceptance meaning. Keep ad-hoc/diagnostic
+// invocations distinct even when they happen to run on the same PC.
+export function acceptancePlan(only,mode,graphics,values,soak){
+  const cloud=only==="cloud",gpu=only==="gpu";
+  if(cloud||gpu){
+    for(const option of ["functional-scope","seconds","pairs","soak-seconds","quality","width","height"])
+      if(values[option]!=null)throw Error("Acceptance presets do not allow --"+option);
+    if(cloud&&mode!=="smoke")throw Error("Cloud does not measure performance or endurance");
+    if(gpu&&graphics!=="hardware")throw Error("GPU acceptance requires hardware");
+  }
+  const jobs=only==="perf"?[]:gpu?["interaction",...(soak?["endurance"]:[])]:functionalPlan(values["functional-scope"]??"all",soak);
+  return {lane:cloud?"cloud-functional":gpu?"hardware-"+mode:"diagnostic",jobs,
+    perf:gpu||only==="perf"||only==="both",dpi:gpu,textOnly:cloud};
+}

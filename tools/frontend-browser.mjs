@@ -110,6 +110,13 @@ export async function openMenu(page) {
   if(await back.count())await back.click();
   else if(!await page.locator("#folio-menu[open]").count())await page.locator("#folio-toggle").click();
   await page.locator("#folio-menu[open]").waitFor();
+  // The rail is open while its buttons are still outside the viewport.
+  // paceEntrance advances the translate transition even while it is paused.
+  await page.waitForFunction(()=>{
+    const rail=document.querySelector("#folio-menu[open]");
+    return rail&&!rail.getAnimations().some(a=>
+      a.transitionProperty==="translate"&&a.playState!=="finished"&&a.playState!=="idle");
+  },null,{polling:40});
 }
 export async function go(page, name) {
   if(await page.locator("#conversation-log[open]").count())await page.locator("#conversation-close").click();

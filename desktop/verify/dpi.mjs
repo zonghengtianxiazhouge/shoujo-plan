@@ -9,7 +9,7 @@ import {pathToFileURL} from "node:url";
 import {parseArgs} from "node:util";
 import {launch,ps} from "./process.mjs";
 import {ownedDialog} from "./native-ui.mjs";
-import {openGame} from "./game.mjs";
+import {openGame,returnToScene} from "./game.mjs";
 import {hitClick,revealControl,go,settings} from "../../tools/frontend-browser.mjs";
 
 export function rectFits(r,b,tolerance=2){
@@ -113,8 +113,8 @@ export async function runDpi(argv){
           run.nativeDialog=await verifySaveProbe(p,run.nativeDialog,Math.floor(36_000-(performance.now()-start)));
           return run.nativeDialog;
         });
-        if(three)await check("return-to-rendered-scene",async()=>{await go(p,"observe");await hit(p,'[data-mode="3d"]');await p.evaluate(()=>{window.g0Bench.last=null;});
-          await hitClick(p.locator('[data-mode="3d"]'));await p.waitForFunction(()=>window.g0Bench?.last?.triangles>0,null,{polling:200,timeout:24_000});return {rendered:true};});
+        if(three)await check("return-to-rendered-scene",async()=>{await go(p,"observe");await hit(p,'[data-mode="3d"]');
+          await returnToScene(p,24_000);return {rendered:true};});
         run.observedDpr=await p.evaluate(()=>devicePixelRatio);run.osWindowDpi=run.nativeWindow?.dpi??win?.dpi??null;
         run.scope=scale==="native"?(run.osWindowDpi>96&&run.observedDpr>1?"native-high-dpi":"native-normal-or-undetermined"):"simulation-only";
       }catch(e){run.error=e.message?.split("\n")[0];report.failures.push(scale+":startup-or-driver");}finally{await app?.close();await flush();}

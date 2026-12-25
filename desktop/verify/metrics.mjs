@@ -15,13 +15,25 @@ export function frames(ts, start, end) {
     maxInteriorMs:sorted.at(-1)??null,worstGapIncludingEdgesMs:Math.max(ts[0]===undefined?end-start:ts[0]-start, end-(ts.at(-1)??start), sorted.at(-1)??0),
     gapsOver100Ms:deltas.filter(n=>n>100).length,intervalMs:deltas.map(round)};
 }
+// Timestamp the observed fence success, not the earlier submission. Neither
+// series measures compositor presentation or display refresh.
+export function frameMetrics({submissions,completions},start,end){
+  assert.ok(completions.length<=submissions.length);
+  return {submissions:frames(submissions,start,end),gpuCompletions:frames(completions,start,end)};
+}
+export function rendererProblem(renderer){
+  if(!renderer?.trim()||/^(unknown|webgl|webkit webgl|angle)$/i.test(renderer.trim()))return "unknown-gpu";
+  if(/swiftshader|llvmpipe|softpipe|basic render|software rasterizer|\bwarp\b/i.test(renderer))return "missing-hardware-gpu";
+  return null;
+}
 export function originChecks(html,electron,{allowSoftware=false}={}){
   const differences=[];
   for(const field of ["fixtureSha256","rate","viewport","canvas","dpr","quality","renderer","scene","reducedMotion","visibility"]){
     if(html[field]===undefined||electron[field]===undefined || JSON.stringify(html[field])!==JSON.stringify(electron[field]))differences.push(field);
   }
-  if(!html.renderer || !electron.renderer)differences.push("unknown-gpu");
-  else if(!allowSoftware && /swiftshader|llvmpipe|basic render|software rasterizer|\bwarp\b/i.test([html.renderer,electron.renderer].join(" "))) differences.push("missing-hardware-gpu");
+  const problems=[html.renderer,electron.renderer].map(rendererProblem);
+  if(problems.includes("unknown-gpu"))differences.push("unknown-gpu");
+  else if(!allowSoftware&&problems.includes("missing-hardware-gpu"))differences.push("missing-hardware-gpu");
   return differences;
 }
 export function processCpu(before,after,wallMs,logical){

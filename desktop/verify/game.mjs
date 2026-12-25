@@ -11,7 +11,7 @@ import {readManualSave,writeManualSave,readRuntimeCache,writeRuntimeCache} from 
 import {hitClick,go,loadFile,recordAction,checkpoint} from "../../tools/frontend-browser.mjs";
 import {observeWorld} from "../../src/observation/adapter.ts";
 import {shotFor} from "../../src/life3d/catalog.ts";
-import {frames,counterSummary,processCpu} from "./metrics.mjs";
+import {frameMetrics,counterSummary,processCpu,rendererProblem} from "./metrics.mjs";
 import {sampleWindows,processInfo} from "./process.mjs";
 import {ownedDialog} from "./native-ui.mjs";
 import os from "node:os";
@@ -22,16 +22,29 @@ export function fixture(rate=1,minutes=865){
   const e=officialTown().start(); e.advanceVirtual(minutes*60000);e.setRate("online",rate);e.setPaused(true);
   const data=writeManualSave(e.snapshot());return {data,sha256:hash(data),nowMs:e.nowMs,rate,seed:e.snapshot().world.random.seed};
 }
-function tap(){
+export function tap(){
   if(window.g0Bench)return;
-  const state=window.g0Bench={last:null,firstEpoch:null,firstReady:null,submitted:null,buffer:null,sceneChanges:[],lost:false,hidden:false};
+  const state=window.g0Bench={generation:0,last:null,firstEpoch:null,firstReady:null,submitted:null,buffer:null,sceneChanges:[],lost:false,hidden:false};
   document.addEventListener("visibilitychange",()=>{if(state.buffer&&document.hidden)state.hidden=true;});
   document.addEventListener("webglcontextlost",()=>{state.lost=true;},true);
+  // select(text) hides the same canvas without retiring its pending fences.
+  // Invalidate them at the actual trusted input, not before hover or after paint.
+  document.addEventListener("click",event=>{
+    if(event.isTrusted&&event.target.closest?.('.life-modes button[data-mode]')){
+      state.generation++;
+      state.last=null;
+    }
+  },true);
   document.addEventListener("life-frame",({target,detail:f})=>{
     const tick=performance.now();
     state.firstDraw??={modelLoadMs:Number(target.dataset.loadMs),startMs:Number(target.dataset.firstDrawStartMs),drawMs:Number(target.dataset.firstDrawMs)};
     state.firstEpoch??=performance.timeOrigin+tick;state.submitted=f;
-    const buffer=state.buffer;
+    const {generation,buffer}=state;
+    if(buffer){
+      buffer.submissions.push(tick);
+      const key=[f.place,f.action,f.frame,f.rain].join("|");
+      if(state.sceneChanges.at(-1)?.key!==key)state.sceneChanges.push({key,at:f.time,tick});
+    }
     const gl=target.getContext("webgl2"),sync=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);
     if(!sync)return;
     gl.flush();
@@ -41,16 +54,14 @@ function tap(){
       const status=gl.clientWaitSync(sync,0,0);
       if(status===gl.TIMEOUT_EXPIRED){requestAnimationFrame(ready);return;}
       gl.deleteSync(sync);
-      if(status===gl.WAIT_FAILED||gl.isContextLost()){state.lost=true;return;}
-      if(document.hidden||!target.isConnected||!target.hasAttribute("data-life-ready")||!target.checkVisibility({opacityProperty:true,visibilityProperty:true}))return;
-      state.firstReady??=performance.timeOrigin+performance.now();
+      if((status!==gl.ALREADY_SIGNALED&&status!==gl.CONDITION_SATISFIED)||gl.isContextLost()){state.lost=true;return;}
+      if(generation!==state.generation||document.hidden||!target.isConnected||!target.hasAttribute("data-life-ready")||!target.checkVisibility({opacityProperty:true,visibilityProperty:true}))return;
+      const observed=performance.now();
+      state.firstReady??=performance.timeOrigin+observed;
       state.last=f;
-      if(buffer&&buffer===state.buffer)state.completed++;
+      if(buffer&&buffer===state.buffer)buffer.completions.push(observed);
     };
     requestAnimationFrame(ready);
-    if(!state.buffer)return;
-    state.buffer.push(tick);
-    const key=[f.place,f.action,f.frame,f.rain].join("|");if(state.sceneChanges.at(-1)?.key!==key)state.sceneChanges.push({key,at:f.time,tick});
   },true);
 }
 export async function openGame(app,{fresh=true,meter=true,onScreen,meeting=false}={}){
@@ -85,6 +96,12 @@ export async function openGame(app,{fresh=true,meter=true,onScreen,meeting=false
     await p.locator("#fold-chat").click();
   }
   const gameReadyMs=performance.now()-app.startMono;
+  if(app.options.textOnly){
+    assert.equal(meter,false,"A text run cannot provide frame measurements");
+    const webgl2=await p.evaluate(()=>!!document.createElement("canvas").getContext("webgl2"));
+    assert.equal(webgl2,false,"A cloud text job unexpectedly has a 3D backend");
+    return {firstInteractiveMs,gameReadyMs,webgl2};
+  }
   if(!meter)return {firstInteractiveMs,gameReadyMs};
   try{
     await p.waitForFunction(()=>window.g0Bench?.last?.triangles>0 || Boolean(document.querySelector(".scene-notice:not([hidden]) button:not([hidden])")),null,{timeout:55_000,polling:200});
@@ -103,9 +120,29 @@ export async function openGame(app,{fresh=true,meter=true,onScreen,meeting=false
     }).catch(()=>({inspectionUnavailable:true}));
     const e=Error("No real 3D frame: "+(diag.notice||cause.message));e.frameDiagnostic=diag;e.startupPartial={processToWelcomeObservedMs:firstInteractiveMs,processToGameObservedMs:gameReadyMs,processToFirstRenderSubmitMs:null};throw e;
   }
-  const first=await p.evaluate(()=>({draw:window.g0Bench.firstDraw,epoch:window.g0Bench.firstEpoch,ready:window.g0Bench.firstReady,action:window.g0Bench.last.action,place:window.g0Bench.last.place}));
-  return {processToWelcomeObservedMs:firstInteractiveMs,processToGameObservedMs:gameReadyMs,
+  const first=await p.evaluate(()=>{
+    const gl=document.querySelector("#life-canvas").getContext("webgl2"),ext=gl?.getExtension("WEBGL_debug_renderer_info");
+    const {firstDraw:draw,firstEpoch:epoch,firstReady:ready,last}=window.g0Bench;
+    return {draw,epoch,ready,action:last.action,place:last.place,quality:last.renderQuality,
+      renderer:ext?gl.getParameter(ext.UNMASKED_RENDERER_WEBGL):null};
+  });
+  if(app.options.graphics==="hardware"){
+    const problem=rendererProblem(first.renderer);
+    if(problem)throw Error(problem+": "+first.renderer);
+  }
+  return {renderer:first.renderer,quality:first.quality,processToWelcomeObservedMs:firstInteractiveMs,processToGameObservedMs:gameReadyMs,
     firstDraw:first.draw,processToFirstRenderSubmitMs:first.epoch-app.spawnAt,processToFirstGpuReadyMs:first.ready-app.spawnAt,firstScene:first.place,firstAction:first.action};
+}
+// Observation mode belongs to the current view, not the saved world.
+// A fresh renderer defaults to the 3D scene even on the same profile.
+export async function selectText(p){
+  await go(p,"observe");
+  const text=p.locator('[data-mode="text"]');
+  if(await text.getAttribute("aria-pressed")!=="true")await hitClick(text);
+  await p.locator("#text-view").waitFor();
+  assert.equal(await text.getAttribute("aria-pressed"),"true");
+  assert.ok(await p.locator("#life-canvas").isHidden());
+  assert.ok((await p.locator("#text-place").innerText()).trim());
 }
 export async function nativeFile(app,kind,path,click){
   await ownedDialog(app,kind,path,click);
@@ -127,9 +164,16 @@ export async function exported(app,tmp){
   for(let i=0;i<100;i++){try{const v=await readFile(path,"utf8");readManualSave(v);return v;}catch{await sleep(60);}}
   throw Error("Native export did not write a valid manual save");
 }
-export async function waitFrame(p,match){
-  await p.waitForFunction(m=>Object.entries(m).every(([k,v])=>window.g0Bench?.last?.[k]===v),match,{timeout:65_000});
-  return p.evaluate(()=>window.g0Bench.last);
+export async function returnToScene(p,timeout,paused){
+  const generation=await p.evaluate(()=>window.g0Bench.generation);
+  const mode=p.locator('[data-mode="3d"]');
+  await hitClick(mode);
+  assert.equal(await mode.getAttribute("aria-pressed"),"true","3D mode not selected");
+  await p.waitForFunction(({expected,paused})=>{
+    const {generation,last}=window.g0Bench;
+    return generation===expected&&last?.triangles>0&&last.drawCalls>0&&
+      (paused===undefined||last.paused===paused);
+  },{expected:generation+1,paused},{polling:200,timeout});
 }
 // Performance setup may only seed profiles owned by this harness; it never
 // uses the player profile, registers an IPC, or changes the import/export path.
@@ -195,12 +239,12 @@ export async function initializeBenchmarkFixture(app,opts,fx,tmp) {
   await p.locator("#page-heading").waitFor();
   assert.equal(await p.locator("#town-start").isVisible(),false,"Town did not restore the seeded runtime");
   await chooseQuality(p,opts.quality);
-  // Wait for the first painted frame of the real 3D scene, not the loading label.
-  await p.waitForFunction(({at,rate,scene})=>{
+  // Do not accept a late fence from the previous quality preset.
+  await p.waitForFunction(({at,rate,scene,quality})=>{
     const f=window.g0Bench?.last;
-    return f?.triangles>0&&f.paused===true&&f.time===at&&f.rate===rate&&f.place===scene.place&&
+    return f?.triangles>0&&f.renderQuality===quality&&f.paused===true&&f.time===at&&f.rate===rate&&f.place===scene.place&&
       (f.action??null)===scene.action&&f.rain===scene.rain&&f.visible===scene.visible;
-  },{at:fx.nowMs,rate:fx.rate,scene:seed.scene},{timeout:65_000});
+  },{at:fx.nowMs,rate:fx.rate,scene:seed.scene,quality:opts.quality},{timeout:65_000});
   assert.equal(await p.locator("#text-person").textContent(),seed.scene.lead,"Wrong player character");
   const frame=await p.evaluate(()=>window.g0Bench.last);
   const latest=await checkpoint(p);
@@ -211,8 +255,10 @@ async function conditions(p,proof,rate){
   return p.evaluate(({proof,rate})=>{
     const canvas=document.querySelector("#life-canvas"),gl=canvas.getContext("webgl2"),ext=gl?.getExtension("WEBGL_debug_renderer_info");
     const f=window.g0Bench.last;
+    const quality=document.querySelector('[aria-label="画质"]').value;
+    if(f.renderQuality!==quality)throw Error("Visible frame and selected quality differ");
     return {...proof,rate,viewport:[innerWidth,innerHeight],canvas:[canvas.width,canvas.height],dpr:devicePixelRatio,
-      quality:document.querySelector('[aria-label="画质"]').value,renderer:ext?gl.getParameter(ext.UNMASKED_RENDERER_WEBGL):null,
+      quality,renderer:ext?gl.getParameter(ext.UNMASKED_RENDERER_WEBGL):null,
       scene:{lead:document.querySelector("#text-person").textContent,place:f.place,action:f.action,atMs:f.time,rain:f.rain,lens:f.frame,
         peers:f.peers,castAssets:([...f.castAssets]).sort(),visible:f.visible,leadSkinned:JSON.parse(canvas.dataset.actorInventory).skinned,
         random:proof.random,seededCheckpointSha256:proof.seededCheckpointSha256},
@@ -234,11 +280,11 @@ export async function measure(app,opts,fx,seconds,tmp){
     await clock.evaluate((el,duration)=>el.addEventListener("click",e=>{
       if(!e.isTrusted)return;
       const s=window.g0Bench;
-      s.buffer=[];s.completed=0;s.sceneChanges=[];s.hidden=document.hidden;
+      s.buffer={submissions:[],completions:[]};s.sceneChanges=[];s.hidden=document.hidden;
       const start=performance.now();
       s.recording=new Promise(resolve=>setTimeout(()=>{
         const end=performance.now(),ts=s.buffer;s.buffer=null;
-        resolve({start,end,ts,completed:s.completed,worldAt:s.last?.time,sceneChanges:s.sceneChanges,contextLost:s.lost,hidden:s.hidden});
+        resolve({start,end,ts,worldAt:s.last?.time,sceneChanges:s.sceneChanges,contextLost:s.lost,hidden:s.hidden});
       },duration));
     },{once:true,capture:true}),seconds*1000);
     await hitClick(clock);
@@ -250,12 +296,12 @@ export async function measure(app,opts,fx,seconds,tmp){
   };
   const acquisition=await Promise.race([record(),new Promise((_,reject)=>{watchdog=setTimeout(()=>reject(Error("No bounded renderer response at end of timed window")),seconds*1000+30_000);})]).finally(()=>clearTimeout(watchdog));
   const wall=performance.now()-t,after=await processInfo(app.cdp),counters=await samples;
-  const render=frames(acquisition.ts,acquisition.start,acquisition.end);
-  const r={durationRequestedSeconds:seconds,conditions:baseline,render,cpu:processCpu(before,after,wall,os.cpus().length),
+  const {submissions,gpuCompletions}=frameMetrics(acquisition.ts,acquisition.start,acquisition.end);
+  const r={durationRequestedSeconds:seconds,conditions:baseline,submissions,gpuCompletions,cpu:processCpu(before,after,wall,os.cpus().length),
     counters: Object.fromEntries(["workingSetBytes","privateBytes","gpu3dBusiestEnginePct","gpuDedicatedBytes","gpuSharedBytes"].map(k=>[k,counterSummary(counters.samples,k)])),
     rawCounterSamples:counters.samples,counterError:counters.error??null,worldAdvancedMs:acquisition.worldAt-fx.nowMs,
-    gpuCompletedFrames:acquisition.completed,contextLost:acquisition.contextLost,hidden:acquisition.hidden,scenes:acquisition.sceneChanges.map(s=>({...s,tick:s.tick-acquisition.start}))};
+    contextLost:acquisition.contextLost,hidden:acquisition.hidden,scenes:acquisition.sceneChanges.map(s=>({...s,tick:s.tick-acquisition.start}))};
   r.worldRateRatio=r.worldAdvancedMs/((acquisition.end-acquisition.start)*fx.rate);
-  r.healthy=render.count>=2&&r.gpuCompletedFrames>=2&&r.worldAdvancedMs>0&&!r.contextLost&&!r.hidden&&r.worldRateRatio>=.65&&r.worldRateRatio<=1.35;
+  r.healthy=submissions.count>=2&&gpuCompletions.count>=2&&r.worldAdvancedMs>0&&!r.contextLost&&!r.hidden&&r.worldRateRatio>=.65&&r.worldRateRatio<=1.35;
   return r;
 }

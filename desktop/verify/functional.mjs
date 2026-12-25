@@ -6,7 +6,7 @@ import {dirname,join,basename,resolve} from "node:path";
 import {setTimeout as sleep} from "node:timers/promises";
 import {hitClick,go,settings,checkpoint} from "../../tools/frontend-browser.mjs";
 import {readManualSave,readRuntimeCache} from "../../src/storage/schemas.ts";
-import {fixture,restore,openGame,waitFrame,hash,initializeBenchmarkFixture,requireBenchmarkProfile,benchmarkCheckpoint,runtimeFixtureProof} from "./game.mjs";
+import {fixture,restore,openGame,selectText,returnToScene,hash,initializeBenchmarkFixture,requireBenchmarkProfile,benchmarkCheckpoint,runtimeFixtureProof} from "./game.mjs";
 import {exportedNative as exported} from "./manual-json-observation.mjs";
 import {ownedDialog,windowTransitions} from "./native-ui.mjs";
 import {launch,ps,normalExit,requireCleanExit} from "./process.mjs";
@@ -55,17 +55,16 @@ async function prepareFunctionalFixture(app,tmp,fx,can3d){
   requireBenchmarkProfile(app,tmp);const seeded=benchmarkCheckpoint(fx);
   await go(p,"observe");if(await p.locator("#clock-pause").getAttribute("aria-pressed")!=="true")await hitClick(p.locator("#clock-pause"));
   await checkpoint(p,seeded.text);assert.equal(await checkpoint(p),seeded.text);await p.reload({waitUntil:"domcontentloaded"});
-  await p.locator("#page-heading").waitFor();await waitPaused(p,fx.nowMs);return runtimeFixtureProof(seeded,await checkpoint(p),fx.sha256);
+  await p.locator("#page-heading").waitFor();
+  if(app.options.textOnly)await selectText(p);
+  await waitPaused(p,fx.nowMs);return runtimeFixtureProof(seeded,await checkpoint(p),fx.sha256);
 }
 // Executed in a top-level isolated launch. There must be no second game
 // behind its native modal. Text is selected with the public UI, not a renderer flag.
 export async function runNativeRole(app,tmp,role,mark){
   const p=app.page;assert.equal(app.kind,"electron");
   await mark("formal-start-via-welcome-button");const startup=await openGame(app,{meter:false});
-  await mark("formal-renderer-ready");await go(p,"observe");
-  await hitClick(p.locator('[data-mode="text"]'));await p.locator("#text-view").waitFor();
-  assert.ok(await p.locator("#life-canvas").isHidden());
-  assert.ok((await p.locator("#text-place").innerText()).trim());
+  await mark("formal-renderer-ready");await selectText(p);
   const pause=p.locator("#clock-pause");if(await pause.getAttribute("aria-pressed")!=="true")await hitClick(pause);
   assert.equal(await pause.getAttribute("aria-pressed"),"true");
   await mark("real-text-interface-active-and-paused");
@@ -87,19 +86,14 @@ export async function runNativeRole(app,tmp,role,mark){
 }
 export async function walkthrough(app,tmp,add,{can3d=true}={}){
   const p=app.page;
-  await add("offline-formal-3d",async()=>{const f=await p.evaluate(()=>window.g0Bench.last);
+  if(!app.options.textOnly)await add("offline-formal-3d",async()=>{const f=await p.evaluate(()=>window.g0Bench.last);
     assert.ok(f?.triangles>0&&f?.drawCalls>0,"Formal 3D did not render; text-only cases remain independent");return {place:f.place,action:f.action,drawCalls:f.drawCalls,triangles:f.triangles};});
   await add("text-pause-without-file-picker",async()=>{
     await go(p,"observe");const pause=p.locator("#clock-pause");if(await pause.getAttribute("aria-pressed")!=="true")await hitClick(pause);
     const before=await p.locator("#time").getAttribute("datetime");await hitClick(p.locator('[data-mode=text]'));await p.locator("#text-view").waitFor();
     assert.ok(await p.locator("#life-canvas").isHidden()&&(await p.locator("#text-place").innerText()).trim());await sleep(1100);
     assert.equal(await p.locator("#time").getAttribute("datetime"),before);
-    if(can3d){
-      await p.evaluate(()=>{window.g0Bench.last=null;});
-      await hitClick(p.locator('[data-mode="3d"]'));
-      const frame=await waitFrame(p,{paused:true});
-      assert.ok(frame.triangles>0&&frame.drawCalls>0);
-    }
+    if(can3d)await returnToScene(p,65_000,true);
     return {time:before,switchedBackTo3D:can3d};});
   await add("native-window-modes",async()=>{
     // Exercise the same native window without a concurrent software-rendered frame loop.
@@ -141,6 +135,7 @@ export async function verifyRestart(app,opts,profile,tmp,{can3d=true}={}){
     assert.equal(await next.page.locator("#clock-pause").getAttribute("aria-pressed"),"true");
     const reopened=readRuntimeCache(await checkpoint(next.page));assert.deepEqual(reopened.snapshot,expected);
     assert.equal(reopened.timeline?.id,before.timeline.id,"Relaunch lost its timeline");
+    if(opts.textOnly)await selectText(next.page);
     // Set a different offline multiplier via the genuine settings page. A same-seed fresh
     // start or a missed shutdown checkpoint cannot explain >=60 virtual seconds in the idle gap.
     await settings(next.page,"general");const off=next.page.locator("#offline-rate");

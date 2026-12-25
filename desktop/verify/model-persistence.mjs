@@ -4,9 +4,9 @@ import {randomUUID} from "node:crypto";
 import {access,readFile} from "node:fs/promises";
 import {join} from "node:path";
 import {setTimeout as sleep} from "node:timers/promises";
-import {checkpoint,go,history,openComposer,settings} from "../../tools/frontend-browser.mjs";
+import {checkpoint,history,openComposer,settings} from "../../tools/frontend-browser.mjs";
 import {interactionMock} from "../../src/model/interaction-mock.ts";
-import {openGame,restore} from "./game.mjs";
+import {openGame,restore,selectText} from "./game.mjs";
 import {exportedNative} from "./manual-json-observation.mjs";
 import {ownedDialog} from "./native-ui.mjs";
 import {launch,normalExit,requireCleanExit} from "./process.mjs";
@@ -85,8 +85,7 @@ export async function verifyModelPersistence(app,tmp,profile,mark){
   try{
     await openGame(app,{meter:false});
     const p=app.page;
-    await go(p,"observe");
-    await p.locator('[data-mode="text"]').click();
+    await selectText(p);
     if(await p.locator("#clock-pause").getAttribute("aria-pressed")!=="true")await p.locator("#clock-pause").click();
     await selectModels(p);
     assert.ok(!await p.locator("#ordinary-remember").isChecked());
@@ -148,6 +147,7 @@ export async function verifyModelPersistence(app,tmp,profile,mark){
     next=await launch("electron",app.options,profile);
     await next.page.locator("#page-heading").waitFor({timeout:60_000});
     const w=next.page;
+    await selectText(w);await mark("reopened-in-text-observation");
     await selectModels(w);
     await w.locator("#ordinary-remember-note").filter({hasText:"已在本机记住"}).waitFor();
     assert.equal(await w.locator("#ordinary-base").inputValue(),base);
@@ -162,6 +162,7 @@ export async function verifyModelPersistence(app,tmp,profile,mark){
     assert.deepEqual(counters,previous,"Starting the desktop must not call a provider");
     await mark("manual-restore-preserves-profiles-without-network");
     await restore(next,savedGame,tmp);
+    await selectText(w);await mark("restored-in-text-observation");
     await selectModels(w);
     await w.locator("#ordinary-remember-note").filter({hasText:"已在本机记住"}).waitFor();
     assert.deepEqual(counters,previous,"Loading the game must not call a provider");

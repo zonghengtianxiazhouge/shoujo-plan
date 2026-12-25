@@ -11,6 +11,10 @@
 - `npm run pack:3d` 实际成功，保留单文件 HTML 对照版，Web 构建反馈 21 个完整模型。Windows x64 unpacked 目录已由 Electron 45.6.1 实际打包，不是开发环境渲染示例。
 - 未将真实付费服务、用户数据或密钥纳入测试。验证本地无凭证模型协议流程的成功不代表云模型质量。
 
+## 当前配对报告（version 2）
+
+`submissions` 按 Three.js 提交时刻统计；`gpuCompletions` 仅统计在同一采样窗口内提交、观察到 GPU 栅栏完成且画布仍可见的帧。两组数均不是显示器呈现帧率。配对差值和中位数分别标明 Submission / GpuCompletion；本页历史数据沿用原报告口径。切回场景只接受本次点击后新提交并完成的帧。
+
 ## Windows 打包实测
 
 Windows CI 的 `shoujo-G0-windows-x64` 保存便携 EXE、NSIS 安装包与各自 SHA256，`shoujo-G0-windows-evidence` 保存真实配对结果及限制。仅生成 exe 不等于成功运行，Windows 实测状态以所选提交、工件和报告为准。本记录初版暂无可报告的 Windows FPS 或独显显存数字；不能拿 Linux 或机器估算顶替。

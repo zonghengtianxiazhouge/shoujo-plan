@@ -43,6 +43,15 @@ export async function ps(file,args,timeout=30_000){
   }
   return out.trim();
 }
+// Hosted text checks must not create a WebGL context before the player
+// can select text. Leave the ordinary Shell launch and missing-asset run alone.
+export function graphicsArgs({graphics="hardware",textOnly=false}){
+  if(textOnly)return ["--disable-gpu","--disable-software-rasterizer"];
+  if(graphics==="hardware")return ["--use-angle=d3d11"];
+  if(!["software","swiftshader"].includes(graphics))throw Error("Unknown graphics mode");
+  if(graphics==="swiftshader"&&!(process.env.GITHUB_ACTIONS==="true"&&process.env.RUNNER_ENVIRONMENT==="github-hosted"&&process.env.RUNNER_OS==="Windows"))throw Error("SwiftShader fallback is limited to disposable Windows QA");
+  return ["--use-gl=angle","--use-angle="+(graphics==="software"?"d3d11-warp":"swiftshader"),"--disable-features=CalculateNativeWinOcclusion","--disable-backgrounding-occluded-windows"];
+}
 export async function launch(kind,opts,profile){
   await mkdir(profile,{recursive:true});
   // Only our mkdtemp-owned profile: a clean relaunch must never attach to its previous endpoint.
@@ -51,9 +60,7 @@ export async function launch(kind,opts,profile){
     "--no-first-run","--no-default-browser-check","--disable-background-networking"];
   // DPI-only QA may exercise the real responsive window, never change the OS display.
   const scale=opts.scaleOverride??1;if(scale!=="native"){if(![1,1.25,1.5,2].includes(scale))throw Error("Unsupported QA DPI scale");args.push("--force-device-scale-factor="+scale);}
-  const graphics=opts.graphics??"hardware";if(!["hardware","software","swiftshader"].includes(graphics))throw Error("Unknown graphics mode");
-  if(graphics==="swiftshader"&&!(process.env.GITHUB_ACTIONS==="true"&&process.env.RUNNER_ENVIRONMENT==="github-hosted"&&process.env.RUNNER_OS==="Windows"))throw Error("SwiftShader fallback is limited to disposable Windows QA");
-  if(graphics==="hardware")args.push("--use-angle=d3d11");else args.push("--use-gl=angle","--use-angle="+(graphics==="software"?"d3d11-warp":"swiftshader"),"--disable-features=CalculateNativeWinOcclusion","--disable-backgrounding-occluded-windows");
+  args.push(...graphicsArgs(opts));
   if(opts.nativeAccessibility)args.push("--force-renderer-accessibility");
   if(kind==="html")args.push(pathToFileURL(resolve(opts.html)).href+"?meter");
   const spawnAt=Date.now(),startMono=performance.now();
