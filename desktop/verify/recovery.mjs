@@ -9,7 +9,9 @@ import {launch,processInfo,ps} from "./process.mjs";
 import {fixture,hash,openGame,selectText,requireBenchmarkProfile} from "./game.mjs";
 import {entryServer} from "../../tools/model-entry-fixture.mjs";
 import {go,settings,checkpoint,hitClick} from "../../tools/frontend-browser.mjs";
-import {readManualSave,readRuntimeCache,writeManualSave} from "../../src/storage/schemas.ts";
+import {readManualSave,readRuntimeCache,writeManualSave,writeRuntimeCache} from "../../src/storage/schemas.ts";
+import {officialTown} from "../../src/app/town-session.ts";
+import {MODE,live} from "../../src/interaction/mind/types.ts";
 import {TOWN_RUNTIME_KEY} from "../../src/player/runtime.ts";
 
 const home="shoujo://game/index.html";
@@ -32,6 +34,16 @@ export function assertRecoveredCheckpoint(before,after,canary){
     onlineRate:actual.snapshot.clock.onlineRateUnits/1000,offlineRate:actual.snapshot.clock.offlineRateUnits/1000,
     unforkedTimeline:true,canaryMatchesRuntime:false};
 
+}
+// The fixture deliberately disconnected before the crash. Recovery itself
+// must be exact. Only the player's subsequent click journals a connection.
+export function assertResumedCheckpoint(before,atTitle,after,canary){
+  const restored=assertRecoveredCheckpoint(before,atTitle,canary);
+  const seed=readRuntimeCache(before),expected=officialTown().restore(seed.snapshot);
+  assert.equal(live(expected),false,"Recovery fixture must start disconnected");
+  expected.runBehavior(MODE,true);
+  const reconnected=assertRecoveredCheckpoint(writeRuntimeCache({...seed,snapshot:expected.snapshot()}),after,canary);
+  return {...reconnected,beforeConnect:restored};
 }
 function rendererIds(inventory){
   return (inventory??[]).filter(p=>p.type==="renderer").map(p=>p.id).filter(Number.isSafeInteger).sort((a,b)=>a-b);
@@ -128,9 +140,8 @@ async function liveSnapshot(key){
       const {left,width,top,height}=start.getBoundingClientRect();
       output.resume={x:left+width/2,y:top+height/2,label:document.querySelector("#entry-change")?.textContent};
     }
-    return output;
   }
-  if(!output.appReady)return output;
+  if(!output.appReady&&!output.resume)return output;
   const db=await new Promise((resolve,reject)=>{
     const req=indexedDB.open("shoujo-town",1);
     req.onupgradeneeded=()=>req.transaction.abort();
@@ -145,7 +156,7 @@ async function liveSnapshot(key){
   return output;
 }
 async function readAfterRecovery(app,crashed,beforeBornAt,expectedTime,service){
-  let clicked=false;
+  let atTitle;
   const until=Date.now()+40_000;
   while(Date.now()<until){
     let probe;
@@ -159,19 +170,20 @@ async function readAfterRecovery(app,crashed,beforeBornAt,expectedTime,service){
       const reply=await probe.send("Runtime.evaluate",{expression:"("+liveSnapshot+")("+JSON.stringify(TOWN_RUNTIME_KEY)+")",
         awaitPromise:true,returnByValue:true,timeout:4500});
       const o=reply.result?.value;
-      if(!clicked&&o?.resume&&o.hasBridge&&isGame(o.origin)&&o.docBornAt>beforeBornAt){
+      if(!atTitle&&o?.resume&&typeof o.checkpoint==="string"&&o.hasBridge&&isGame(o.origin)&&o.docBornAt>beforeBornAt){
         // A new document requires a new user gesture. Click only the exact
         // fixture profile on the same target; never select a file or reload.
         const {x,y,label}=o.resume;
         assert.equal(label,new URL(service.url).host+"  /  "+service.model+"　·　更改");
-        clicked=true;
+        atTitle=o.checkpoint;
         for(const type of ["mousePressed","mouseReleased"])
           await probe.send("Input.dispatchMouseEvent",{type,x,y,button:"left",clickCount:1});
       }
-      if(clicked&&o?.appReady&&!o.opening&&o.hasBridge&&isGame(o.origin)&&o.docBornAt>beforeBornAt&&
-          o.at===expectedTime&&o.paused==="true"&&typeof o.checkpoint==="string"){
+      if(atTitle&&o?.appReady&&!o.opening&&o.hasBridge&&isGame(o.origin)&&o.docBornAt>beforeBornAt&&
+          o.at===expectedTime&&o.paused==="true"&&typeof o.checkpoint==="string"&&
+          readRuntimeCache(o.checkpoint).snapshot.journal.at(-1)?.id===MODE){
         const {data}=await probe.send("Page.captureScreenshot",{format:"jpeg",quality:70}).catch(()=>({}));
-        return {world:o,screenshot:data};
+        return {world:o,atTitle,screenshot:data};
       }
     }catch{/* target/channel is usually briefly unavailable immediately after a crash */}
     finally{await probe?.detach().catch(()=>{});}
@@ -213,7 +225,7 @@ async function main(){
     assert.ok(native.owned&&native.title==="游戏画面已停止"&&native.button==="重新打开",native.error??"Did not invoke owned native Reopen button");
     const recovered=await readAfterRecovery(app,crash,birth,snapshot.world.nowMs,service);
     assert.deepEqual(service.counts,{probes:2,unexpected:0});
-    const proof=assertRecoveredCheckpoint(before,recovered.world.checkpoint,canary);
+    const proof=assertResumedCheckpoint(before,recovered.atTitle,recovered.world.checkpoint,canary);
     assert.equal(app.cp.exitCode,null,"Expected recovery inside the same host process");
     const manualAfter=await assertManualFiles(tmp);
     assert.deepEqual(manualAfter,manualBefore,"Unexpected manual save or changed canary in the isolated profile");
