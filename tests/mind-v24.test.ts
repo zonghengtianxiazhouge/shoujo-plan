@@ -225,6 +225,41 @@ test("H2-clean-B：两轮本人愿听即放行，裁判未转段；平时及同�
   }finally{s.close();}
 });
 
+test("首晚只听一次后存读档：同分钟第二轮保留定稿，两天后再开口不能说刚才响过多次",async()=>{
+  const e=fresh(),s=bindMioSession(e,town);
+  const calls:TaskRequest[]=[];
+  const service={async respond(r:TaskRequest){
+    if(r.data.mind==="judge")return {text:'{"changes":[]}'};
+    calls.push(r);
+    return {text:JSON.stringify({mind:"？",say:"谁？",...r.at===firstEvening?{next:"unsure"}:{}})};
+  }};
+  try{
+    s.ordinary(service);
+    await s.say(scripts["H2-clean-B"][0]!);
+    const copy=save(e);
+    assert.equal(entities(copy).length,1);
+    const solo=characterFrame(view(copy),life,{actor:"lead",scene:"solo",key:"solo",reason:"独处"});
+    assert.ok(solo.data.对声音的认识?.[0]?.startsWith("之前听过这道找不到来源的声音。"));
+    await s.say(scripts["H2-clean-B"][1]!);
+    assert.deepEqual(meetingState(e),{completed:false,remind:true});
+
+    copy.advanceVirtual(at(8,18,45)-copy.nowMs);
+    const resumed=bindMioSession(copy,town);
+    try{
+      resumed.ordinary(service);
+      await resumed.say("前天我跟你说过话，你还记得吗？");
+      assert.equal(entities(copy).length,2);
+      assert.equal(stage(log(copy))[0]!.from,"first_heard");
+    }finally{resumed.close();}
+    assert.deepEqual(calls.map(r=>r.system.endsWith(meetingPrompt)),[true,true,false]);
+    const [,same,later]=calls.map(r=>JSON.parse(r.prompt));
+    assert.equal(same.对声音的认识[0],"这道声音找不到来源，刚才已经响过不止一回了。如果对方还在回避、光顾着扯家常，你懒得配合；但如果他正面回应了你的疑问、没表现出恶意，就算说法离谱、一时还摸不清他究竟是什么，也可以先听听他到底想说什么，或者干脆让他先停下。");
+    assert.equal(later.初次来话,undefined);
+    assert.deepEqual(later.近期原话与自己的念头,[]);
+    assert.equal(later.对声音的认识[0],same.对声音的认识[0].replace("这道声音找不到来源，刚才已经响过不止一回了。","之前听过这道找不到来源的声音。"));
+  }finally{s.close();}
+});
+
 test("H2-privacy：即使心态判定能接话，仍有疑问就先提醒；第三轮才到顶，不把追问写成愿听",async()=>{
   const e=fresh(),s=bindMioSession(e,town);
   const lines=scripts["H2-privacy"],voice:string[]=[];

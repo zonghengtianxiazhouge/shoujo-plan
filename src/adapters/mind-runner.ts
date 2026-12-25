@@ -55,6 +55,8 @@ export function characterFrame(r:View,life:LifeConfig,cue:Cue){
   const current=moods(entries,actor,at,sources,stateOf(r).since);
   const bottom=[...context.bottom,...current.filter(x=>x.layer==="background").map(m=>m.about+"（"+m.feeling+"）")].slice(0,2);
   const known=playerLines.size>0;
+  const sameExchange=scene==="voice"&&!!cue.incoming?.length&&recent.some(s=>
+    s.channel==="player_claim"&&Math.floor(s.at/MINUTE)===Math.floor(at/MINUTE));
   const slices=actor==="lead"&&scene!=="peer"&&!cue.notice&&(known||scene==="voice")?stage(entries,true):undefined;
   const privacyKnown=slices?.some(s=>s.key==="privacy"&&s.from!=="untested");
   const thawed=slices?.some(s=>s.key==="guard"&&s.from==="thawed_honest");
@@ -65,7 +67,8 @@ export function characterFrame(r:View,life:LifeConfig,cue:Cue){
   const data={现场:env.frame,分工:currentSheet&&currentSheet.tag!=="work-split-signed"&&(!status.safe||currentSheet.tag?.startsWith("sheet-"))?time(currentSheet):undefined,
     通知:at%DAY_MS<710*MINUTE&&notice?.tag!=="pe-ran"?notice?.text:undefined,缘由:cue.reason,对面:cue.peer&&townCards[cue.peer].name,
     ...slices?{对声音的认识:slices.map(x=>known&&x.from==="first_heard"?
-        "这道声音找不到来源，刚才已经响过不止一回了。如果对方还在回避、光顾着扯家常，你懒得配合；但如果他正面回应了你的疑问、没表现出恶意，就算说法离谱、一时还摸不清他究竟是什么，也可以先听听他到底想说什么，或者干脆让他先停下。":x.description).filter(Boolean),
+        (sameExchange?"这道声音找不到来源，刚才已经响过不止一回了。":"之前听过这道找不到来源的声音。")+
+        "如果对方还在回避、光顾着扯家常，你懒得配合；但如果他正面回应了你的疑问、没表现出恶意，就算说法离谱、一时还摸不清他究竟是什么，也可以先听听他到底想说什么，或者干脆让他先停下。":x.description).filter(Boolean),
       ...!known?{初次来话:"这是你有生以来第一次听见这道声音。你们之前没说过话。"}:{}}:{},
     地点感受:context.place,在场感受:context.encounter,
     此刻心情:current.filter(x=>x.layer==="top").map(m=>m.about+"（"+m.feeling+"）"),心底底色:bottom,
