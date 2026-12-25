@@ -37,9 +37,21 @@ export class Playback {
   private initial=0;
   private seed="";
   private round=-1;
+  private pause?:{key:string;beats:Beat[]};
+  // A look through glass or a stop by the water can last much longer
+  // than the step on either side. Use the ordinary gesture deck in place.
+  duringStop(clip:"gaze"|"bench",seconds:number){
+    const round=Math.floor(seconds/period),key=this.seed+":"+clip+":"+round;
+    if(this.pause?.key!==key){
+      const beats=compose(this.clips,[clip],this.seed+":"+clip,round);
+      this.pause={key,beats};
+    }
+    return sample(this.clips,this.pause.beats,seconds%period);
+  }
   private beats:Beat[]=[];
   private ink:readonly string[]=[];
   private interrupted:{seed:string;elapsed:number}|undefined;
+  aisleApproach=false;
   private arrival:IndoorArrival;
   private entranceFrame:Frame|undefined;
   constructor(clips:Clips,places:Locations){
@@ -93,7 +105,7 @@ export class Playback {
       };
       if(!arrived && old.place===shot.place && !old.private) {
         if(from==="lie")cue("get_up",old);
-        else if(from==="sit"){
+        else if(from==="sit"&&!(this.aisleApproach&&(prev?.town.action?.id==="park-bench"||prev?.town.action?.id==="lunch-seat"))){
           // An interruption still leaves immediately. For a completed page,
           // make time to set down the pen, without crowding out the next seat.
           const pad=paper(old);
@@ -105,7 +117,10 @@ export class Playback {
         }
       }
       if(to==="lie")cue("lie_down",shot);
-      else if(to==="sit"){
+      // These sessions already contain the actual walk from the till
+      // and its sit-down. A second generic bridge would restart the seat.
+      else if(to==="sit"&&!(this.aisleApproach&&(action.id==="park-bench"||action.id==="lunch-seat"||
+         action.seat&&["eat-lunch","sit-cafe","eat-bread"].includes(action.id)))){
         const pad=paper(shot);
         const enter=pad&&"arrive_"+pad;
         cue(enter&&budget>=this.clips[enter]!.seconds+1?enter:"sit_down",shot);
@@ -171,7 +186,7 @@ export class Playback {
   }
 }
 
-/** The engine knows minutes between nodes, not street metres. A tracking shot
+/** Legacy routes and local activities (e.g. the running track). A tracking shot
  * samples the corresponding local section. Foot phase uses distance / stride,
  * not the accelerated world clock. Repeated sections are cuts, not new trips. */
 export function along(anchor:Anchor,distance:number,reverse:boolean) {

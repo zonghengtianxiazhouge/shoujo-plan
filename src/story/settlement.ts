@@ -161,10 +161,11 @@ export function perform(w: QueryWorld, until: number, notify: Notify): SlotResul
   if (now < slot.depart) return { kind: "wait", at: Math.min(until, slot.depart) };
   const env = lifeEnvironment(ctx);
   const action = life.actions[slot.action]!;
-  // A resumable run at its end must receive its final phase and observation from the queued life wake.
+  // A due lesson or meal is neither skippable nor retroactively interrupted.
+  // Yield to its own life wake before starting an appointment at the same instant.
   const wouldSuspendFinished = (person: Person, next: string) => person.timer?.at === now && person.active.some((run) => {
     const active = life.actions[run.id]!;
-    return active.interrupt && active.interrupt.resume && progress(run, now) === run.duration &&
+    return (env.circulation||active.interrupt && active.interrupt.resume) && progress(run, now) === run.duration &&
       !compatible(active, life.actions[next]!);
   });
   let waitForLife = false;

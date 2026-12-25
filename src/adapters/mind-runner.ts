@@ -1,0 +1,317 @@
+import { DAY_MS } from "../core/clock.ts";
+import type { SimulationEngine } from "../core/engine.ts";
+import { json,sameJson,type Json } from "../core/json.ts";
+import { MINUTE,type LifeConfig } from "../life/types.ts";
+import { lifeEnvironment } from "../life/runtime.ts";
+import { castIds,townCards } from "../content/town/cast.ts";
+import { circulation } from "../content/town/map.ts";
+import { meetingPrompt } from "../content/town/first-contact.ts";
+import { meetingReply,meetingState } from "./first-meeting.ts";
+import { characterSystem,growthSystem,judgeSystem,reviewSystem,rhythmHint } from "../content/town/mind-prompts.ts";
+import { COMMIT as intervention } from "../divine/protocol.ts";
+import type { BeginModelTrace } from "../model/diagnostics.ts";
+import { modelJson } from "../model/language.ts";
+import { flashSettings,type TaskPort,type TaskRequest } from "../model/tasks.ts";
+import { command } from "../interaction/runtime.ts";
+import { BEGIN,stateOf,WORK } from "../interaction/state.ts";
+import { waitsForAttention } from "../interaction/conversation.ts";
+import { heardDialogue } from "../interaction/recent-dialogue.ts";
+import { eligible } from "../interaction/work.ts";
+import type { InteractionOptions,Job } from "../interaction/types.ts";
+import { START,edition,enrolled } from "../interaction/school-days.ts";
+import { COMMIT,MODE,log,live,stamp,type Cue,type View,type Source } from "../interaction/mind/types.ts";
+import { asleep,candidates,occasion } from "../interaction/mind/opportunities.ts";
+import { STORY } from "../story/runtime.ts";
+import type { StoryState } from "../story/types.ts";
+import { progress,sceneContext } from "../interaction/mind/scene.ts";
+import { ledger,moods,personal,surroundings } from "../interaction/mind/memory.ts";
+import { check,lookup,quoteOrigin,reminders,words,turnResult } from "../interaction/mind/protocol.ts";
+import { impression,growth,judgment,nightly,stage,review,judge,revision } from "../interaction/mind/review.ts";
+import { ticket,type Decision,type Ticket } from "../interaction/mind/runtime.ts";
+
+export const view=(e:SimulationEngine):View=>({getAttribute:e.attribute.bind(e),nowMs:e.nowMs,
+  journalCursor:e.historySize,historyBetween:e.historyBetween.bind(e)});
+
+export function characterFrame(r:View,life:LifeConfig,cue:Cue){
+  const {actor,scene}=cue,entries=log(r),at=r.nowMs;
+  const p=personal(entries,actor,at,stateOf(r).since),env=surroundings(r,life,actor);
+  const status=progress(r.getAttribute(STORY) as StoryState,at),context=sceneContext(cue,env,status);
+  const sources=ledger(r,life,actor,entries);
+  const recent=sources.filter(s=>at-s.at<=360*MINUTE&&["speech","mind"].includes(s.kind));
+  const relevant=new Set<string>([...env.nearby,...cue.peer?[cue.peer]:[]]);
+  for(const a of castIds)if(cue.incoming?.some(t=>t.includes(townCards[a].name.slice(-2))))relevant.add(a);
+  const tags=[...relevant,env.site,env.action?.id,env.weather,...env.action?.id.includes("read")?["novel"]:[]];
+  const playerLines=new Set(sources.filter(s=>s.channel==="player_claim").map(s=>s.id));
+  const memory=sources.filter(s=>s.kind==="card"&&(tags.includes(s.tag)||
+    actor==="lead"&&scene==="voice"&&s.source_ids?.some(id=>playerLines.has(id)))).at(-1);
+  const facts=sources.filter(s=>s.kind==="appointment"||s.kind==="event"||s.kind==="meal"||s.id===cue.pointedAt);
+  const since=entries.filter(e=>e.kind==="turn"&&e.actor===actor).at(-1)?.at??0;
+  const friend=[...p.friends.values()].filter(f=>{
+    if(!relevant.has(f.peer))return false;
+    const other=actor==="lead"?f.peer:f.peer==="lead"?actor:null;
+    return f.source_ids.length||!(other==="chinatsu"&&status.friendship||other==="rina"&&status.signed||other==="shiori"&&status.notes);
+  }).map(impression);
+  const time=(s:Source)=>({...s,at:stamp(s.at)});
+  const current=moods(entries,actor,at,sources,stateOf(r).since);
+  const bottom=[...context.bottom,...current.filter(x=>x.layer==="background").map(m=>m.about+"（"+m.feeling+"）")].slice(0,2);
+  const known=playerLines.size>0;
+  const sameExchange=scene==="voice"&&!!cue.incoming?.length&&recent.some(s=>
+    s.channel==="player_claim"&&Math.floor(s.at/MINUTE)===Math.floor(at/MINUTE));
+  const slices=actor==="lead"&&scene!=="peer"&&!cue.notice&&(known||scene==="voice")?stage(entries,true):undefined;
+  const privacyKnown=slices?.some(s=>s.key==="privacy"&&s.from!=="untested");
+  const thawed=slices?.some(s=>s.key==="guard"&&s.from==="thawed_honest");
+  const currentSheet=sources.filter(s=>s.tag&&["campus-incident","campus-repeated","sheet-own","sheet-shown","work-split-signed"].includes(s.tag)).at(-1);
+  const notice=sources.filter(s=>s.tag?.startsWith("pe-")&&Math.floor(s.at/DAY_MS)===Math.floor(at/DAY_MS)).at(-1);
+  const rhythm=actor==="lead"&&scene==="voice"?rhythmHint(entries.flatMap(e=>
+    e.kind==="turn"&&e.actor===actor&&e.cue.scene==="voice"&&e.result&&at-e.at<=3*DAY_MS?[e.result.say]:[]).slice(-3)):undefined;
+  const data={现场:env.frame,分工:currentSheet&&currentSheet.tag!=="work-split-signed"&&(!status.safe||currentSheet.tag?.startsWith("sheet-"))?time(currentSheet):undefined,
+    通知:at%DAY_MS<710*MINUTE&&notice?.tag!=="pe-ran"?notice?.text:undefined,缘由:cue.reason,对面:cue.peer&&townCards[cue.peer].name,
+    ...slices?{对声音的认识:slices.map(x=>known&&x.from==="first_heard"?
+        (sameExchange?"这道声音找不到来源，刚才已经响过不止一回了。":"之前听过这道找不到来源的声音。")+
+        "如果对方还在回避、光顾着扯家常，你懒得配合；但如果他正面回应了你的疑问、没表现出恶意，就算说法离谱、一时还摸不清他究竟是什么，也可以先听听他到底想说什么，或者干脆让他先停下。":x.description).filter(Boolean),
+      ...!known?{初次来话:"这是你有生以来第一次听见这道声音。你们之前没说过话。"}:{}}:{},
+    地点感受:context.place,在场感受:context.encounter,
+    此刻心情:current.filter(x=>x.layer==="top").map(m=>m.about+"（"+m.feeling+"）"),心底底色:bottom,
+    挂念:p.concerns.map(({text,remind})=>({text,remind})),朋友印象:friend,
+    想起:memory?.text,想起的引语出处:memory&&quoteOrigin(memory,sources),
+    近况:facts.filter(s=>s.at>=Math.max(since,at-360*MINUTE)||s.kind==="appointment"&&at-s.at<=DAY_MS).slice(-8).map(time),
+    指给你看:cue.pointedAt?facts.find(s=>s.id===cue.pointedAt)?.text:undefined,
+    近期原话与自己的念头:recent.map(time),incoming_messages:actor==="lead"&&scene==="voice"?cue.incoming:undefined,
+    提醒键:[...castIds.filter(id=>id!==actor),...reminders],candidates:candidates(r,life,cue,entries).map(({candidateId,label})=>({candidateId,label})),
+    说话节奏:rhythm};
+  return {data,system:characterSystem(actor,scene,p.habits,!!cue.notice,!!cue.fast,thawed,{heard:known,privacyKnown:!!privacyKnown,friendship:!!status.friendship,
+    safe:status.safe,signed:!!status.signed,notes:status.notes}),sources,public:env.public};
+}
+
+function raceAbort<T>(promise:Promise<T>,signal:AbortSignal):Promise<T>{
+  return new Promise((resolve,reject)=>{
+    const cancel=()=>reject(signal.reason);
+    signal.addEventListener("abort",cancel,{once:true});
+    promise.then(resolve,reject).finally(()=>signal.removeEventListener("abort",cancel));
+    if(signal.aborted)cancel();
+  });
+}
+
+export function mindRunner(engine:SimulationEngine,life:LifeConfig,options:InteractionOptions,supported:boolean,hold?:()=>()=>void,trace?:BeginModelTrace){
+  const aoniwa=supported&&lifeEnvironment(view(engine)).circulation===circulation;
+  let port:TaskPort|undefined,school=false,problem="";
+  let lifetime=new AbortController();
+  type Buffer={lines:string[];abort:AbortController;task:Promise<void>;release:()=>void;merge:boolean};
+  let pending:Buffer|undefined;
+  function cancel(){
+    lifetime.abort();lifetime=new AbortController();
+    pending?.abort.abort();pending=undefined;
+  }
+  function connect(service?:TaskPort){
+    cancel();school=false;problem="";
+    port=aoniwa&&service?.unified!==false?service:undefined;
+    if(aoniwa&&!engine.ended&&live(engine)!==!!port)engine.runBehavior(MODE,!!port);
+  }
+  if(aoniwa&&live(engine))connect();
+  function enable(){
+    check(port);
+    if(!enrolled(engine))engine.runBehavior(START,edition);
+    school=true;
+  }
+  const valid=(t:Ticket,signal:AbortSignal)=>!!port&&!signal.aborted&&!engine.ended&&
+    engine.historySize===t.cursor&&engine.nowMs===t.at&&sameJson(json(t),json(ticket(view(engine),t.actor)));
+  async function request(t:Ticket,kind:string,system:string,data:unknown,signal:AbortSignal,sources?:Source[],owner?:string){
+    const reads:unknown[]=[];
+    const task=kind==="judge"?"understand":kind==="review"?"daily":"express";
+    for(let n=0;n<3;n++){
+      if(!valid(t,signal))return;
+      const prompt=JSON.stringify(reads.length?{现场与来话:data,翻书结果:reads,...n===2?{翻阅结束:"根据已查到的内容回应。"}:{}}:data);
+      const abort=AbortSignal.any([signal,AbortSignal.timeout(60000)]);
+      const r:TaskRequest={task,actor:t.actor,at:t.at,system,prompt,data:{mind:kind},signal:abort,
+        settings:{...flashSettings,timeoutMs:60000,maxOutput:kind==="review"?4096:2048,inputBudget:64000}};
+      if(port!.local?.(r))return;
+      const turn=owner??"talk-"+t.cursor;
+      const diagnostic=kind==="voice"?trace?.({turn,job:"mind-"+turn,actor:t.actor,task:"express",attempt:n+1,
+        input:(data as {incoming_messages:string[]}).incoming_messages.join("\n"),at:t.at}):undefined;
+      const result=await raceAbort(port!.respond({...r,...diagnostic?{diagnostic:diagnostic.wire}:{}}),abort);
+      if(!valid(t,signal))return;
+      const raw=modelJson(result.text);
+      if(!sources||!raw||typeof raw!=="object"||Array.isArray(raw)||!("tool" in raw))return raw;
+      check(n<2);
+      // A tool request cannot decide the meeting or echo a choice into a later prompt.
+      if(kind==="voice")delete raw.next;
+      const found=lookup(raw,sources,t.at);
+      reads.push({query:raw,result:found.status==="ok"?{status:"ok",records:found.records.map(s=>({...s,at:stamp(s.at)}))}:found});
+    }
+  }
+  function commit(d:Decision,signal:AbortSignal){
+    if(valid(ticketPart(d),signal))command(engine,COMMIT,json(d));
+  }
+  function ticketPart({actor,at,cursor,timeline,version}:Decision){return {actor,at,cursor,timeline,version};}
+  async function step(cue:Cue,signal:AbortSignal){
+    const r=view(engine),t=ticket(r,cue.actor);
+    const frame=characterFrame(r,life,cue);
+    const opening=cue.actor==="lead"&&cue.scene==="voice"&&!meetingState(engine).completed;
+    const system=opening?frame.system+"\n"+meetingPrompt:frame.system;
+    let value:Json=null,error="unavailable",intent:Json|undefined;
+    try{
+      const raw=await request(t,cue.notice?"notice":cue.scene,system,frame.data,signal,cue.fast?undefined:frame.sources,cue.queued??cue.retry);
+      if(!valid(t,signal))return;
+      if(raw!==undefined){
+        error="invalid";
+        // Only the final opening response has this envelope. The ordinary
+        // protocol, COMMIT payload, saved notes and judge all stay unchanged.
+        if(opening&&raw&&typeof raw==="object"&&!Array.isArray(raw)){
+          intent=raw.next;
+          delete raw.next;
+        }
+        const out=turnResult(raw,cue);
+        check(!(cue.scene==="voice"&&frame.public&&[...out.say].length>80));
+        value=json(out);
+      }else error="disabled";
+    }catch{if(valid(t,signal))problem=error==="invalid"?"人物回应格式不符，未执行。":"未收到人物回应。";}
+    if(!valid(t,signal))return;
+    commit({...t,kind:"turn",cue,value,...value===null?{error}:{}},signal);
+    if(opening&&value!==null)meetingReply(engine,cue.queued??cue.retry??"talk-"+t.cursor,intent);
+    return value!==null;
+  }
+  async function judgeNow(night:boolean,signal:AbortSignal){
+    const r=view(engine),t=ticket(r,"lead"),entries=log(r);
+    if(!entries.some(e=>e.kind==="turn"&&e.cue.scene==="voice"&&e.result))return;
+    const packet=judgment(entries,ledger(r,life,"lead",entries),night,3,false,stateOf(r).since);
+    if(!packet)return;
+    let value:Json=null;
+    try{
+      const raw=await request(t,"judge",judgeSystem+"\n每项变化至少引用一个 new_evidence_ids 中的新出处。判断能接话或确认存在时，evidence_ids 要同时引用听见的原话和本人的应答；判断本事应验时引用预告与亲历结果。改变 guard 时同时引用来话及澪自己的应答或独白，至少一项是新的交流证据；进入 cracked_wary 需跨日且有尊重边界或日常松动（如记住对方小事、顺口叮嘱、期待下回）；进入 thawed_honest 可凭跨日后的真实倾吐，或已稳定出现的自然拌嘴、分享手头的事与顺口叮嘱，不必强求哭诉委屈。判断敬畏或稳定在场时同时引用她的反应和对方的原话或异常事实。",packet.data,signal);
+      if(raw!==undefined)value=json({changes:judge(raw,packet)});
+    }catch{problem="本次心态判断未采用，保留原状。";}
+    commit({...t,kind:"judge",night,value},signal);
+  }
+  async function bedtime(midnight:number){
+    if(!port||engine.ended)return;
+    const day=midnight/DAY_MS-1,signal=lifetime.signal,release=hold?.();
+    try{
+      for(const actor of castIds){
+        if(signal.aborted||engine.ended)break;
+        const r=view(engine),s=stateOf(r),job=s.jobs["d-"+actor+"-"+day];
+        if(job?.status!=="ready"||actor!=="lead"&&(!school||!enrolled(engine,midnight-1)))continue;
+        const entries=log(r),sources=ledger(r,life,actor,entries,midnight-1);
+        const p=nightly(actor,day,entries,sources,false,s.since);
+        if(actor!=="lead"&&!p.today.some(x=>x.kind==="speech"||x.kind==="mind"||x.kind==="appointment"))continue;
+        const t=ticket(r,actor),name=townCards[actor].name;
+        try{
+          const raw=await request(t,"review",reviewSystem.replace("【角色名】",name)+"\nkeep_concerns 的 remind 只填一个 remind_keys 里的原始键名。growth_clues 每条为 {topic,text,source_ids}，用同一个短主题串起跨日经历。",p,signal);
+          if(!valid(t,signal))return;
+          if(raw===undefined)continue;
+          commit({...t,kind:"review",day,value:json(review(raw,p))},signal);
+        }catch{problem="今晚整理失败，使用程序日记。";continue;}
+        const packet=growth(actor,day,s.since,log(engine),sources);
+        if(!packet)continue;
+        const g=ticket(view(engine),actor);
+        let value:Json=null;
+        try{
+          const raw=await request(g,"growth",growthSystem.replace("【角色名】",name),packet.data,signal);
+          if(raw!==undefined){
+            const patch=revision(raw,packet);
+            value=patch?json({unchanged:false,patches:[patch]}):{unchanged:true};
+          }
+        }catch{problem="这次人格修订未采用，保留原稿。";}
+        commit({...g,kind:"growth",day,value},signal);
+      }
+      if(!signal.aborted)await judgeNow(true,signal);
+    }finally{release?.();}
+  }
+  function pendingPower(){
+    if(!port||!engine.historyBetween(Math.max(0,engine.nowMs-5*MINUTE),engine.nowMs,new Set([intervention])).length)return false;
+    const r=view(engine),entries=log(r);
+    return entries.some(e=>e.kind==="turn"&&e.cue.scene==="voice"&&e.result)&&
+      !!judgment(entries,ledger(r,life,"lead",entries),false,3,false,stateOf(r).since);
+  }
+  const next=(fast:boolean)=>port&&occasion(view(engine),life,log(engine),school,fast);
+  // BEGIN/WAKE own the waiting window, including across saves. Only a real
+  // dispatch claims the job. The ordinary worker cannot answer it in parallel.
+  function queued(){
+    const r=view(engine),s=stateOf(r);
+    const j=Object.values(s.jobs).find(j=>j.mindLines&&eligible(s,j,r.nowMs));
+    if(!j||asleep(r,life,"lead")||waitsForAttention(life,options,r,s,"lead"))return;
+    return j;
+  }
+  async function deliver(j:Job,signal:AbortSignal){
+    const s=stateOf(view(engine)),stamp={id:j.id,task:j.task,timeline:s.timeline,attempt:j.attempt};
+    const {pointedAt}=s.turns[j.owner]!;
+    command(engine,WORK,{op:"claim",...stamp,refs:[]});
+    if(stateOf(view(engine)).jobs[j.id]?.status!=="running")return; // expired or superseded
+    try{
+      await step({actor:"lead",scene:"voice",key:"voice-"+engine.historySize,reason:"忙完后听到来话",
+        incoming:j.mindLines!,queued:j.owner,...pointedAt?{pointedAt}:{}},signal);
+    }finally{
+      if(!engine.ended&&stateOf(view(engine)).jobs[j.id]?.status==="running")
+        command(engine,WORK,{op:"fail",...stamp,attempt:j.attempt+1,error:"interrupted"});
+    }
+  }
+  function append(line:string){
+    if(!pending?.merge||!line.trim()||[...pending.lines,line.trim()].join("\n").length>480)return false;
+    pending.lines.push(line.trim());pending.abort.abort();return true;
+  }
+  async function say(input:string,pointedAt?:string,retry?:string){
+    const line=words(input,480);
+    if(pending){
+      if(!pointedAt&&append(line))return pending.task;
+      throw Error("上一段话还没说完。");
+    }
+    if(asleep(view(engine),life,"lead"))throw Error("澪睡着了。");
+    const lines=retry?stateOf(view(engine)).jobs["u-"+retry]?.mindLines:undefined;
+    const b:Buffer={lines:lines??[line],abort:new AbortController(),task:Promise.resolve(),release:hold?.()??(()=>{}),merge:!pointedAt&&!retry};
+    pending=b;
+    b.task=(async()=>{
+      try{
+        while(pending===b){
+          b.abort=new AbortController();
+          const signal=AbortSignal.any([lifetime.signal,b.abort.signal]);
+          if(b.merge){
+            await new Promise<void>(resolve=>{
+              const timer=setTimeout(resolve,1650);
+              signal.addEventListener("abort",()=>{clearTimeout(timer);resolve();},{once:true});
+            });
+            if(signal.aborted)continue;
+          }
+          const r=view(engine),s=stateOf(r);
+          // Before first contact respect the existing busy gate. Once heard,
+          // her voice stage and the current scene guide a whisper or silence;
+          // the old trust score does not track this relationship.
+          const firstBusy=waitsForAttention(life,options,r,s,"lead")&&
+            !Object.values(s.turns).some(t=>t.actor==="lead"&&heardDialogue(t,r.nowMs));
+          if(!retry&&(firstBusy||
+            Object.values(s.jobs).some(j=>j.mindLines&&(j.status==="waiting"||j.status==="ready")))){
+            command(engine,BEGIN,{actor:"lead",id:"talk-"+engine.historySize,input:words(b.lines.join("\n"),480),
+              choice:null,mindLines:b.lines,...pointedAt?{pointedAt}:{}});
+            break;
+          }
+          const ok=await step({actor:"lead",scene:"voice",key:"voice-"+engine.historySize,
+            reason:"听到来话",incoming:[...b.lines],...pointedAt?{pointedAt}:{},...retry?{retry}:{}},signal);
+          if(signal.aborted)continue;
+          b.merge=false;
+          if(ok)await judgeNow(false,signal);
+          break;
+        }
+      }finally{if(pending===b)pending=undefined;b.release();}
+    })();
+    return b.task;
+  }
+  async function backgroundStep(){
+    const signal=lifetime.signal;
+    if(!port||!school||engine.ended)return;
+    const cue=next(true);
+    if(cue&&(cue.scene==="peer"||cue.notice))await step(cue,signal);
+  }
+  async function drain(fast=false){
+    const signal=lifetime.signal,release=hold?.();
+    try{
+      const message=queued();
+      if(message)await deliver(message,signal);
+      else{
+        const cue=next(fast);
+        if(cue)await step(cue,signal);
+      }
+      if(!signal.aborted)await judgeNow(false,signal);
+    }finally{release?.();}
+  }
+  return {aoniwa,connect,enable,say,append,cancel,bedtime,drain,ready:()=>!!queued()||!!next(engine.rate("online")>=10)||pendingPower(),
+    get background(){return port&&school?backgroundStep:undefined;},
+    get active(){return !!port;},get merging(){return !!pending?.merge;},get problem(){return problem;}};
+}

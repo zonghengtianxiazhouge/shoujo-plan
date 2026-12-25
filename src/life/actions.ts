@@ -1,15 +1,16 @@
 import { attributeLimit, bound, sum } from "./attributes.ts";
-import { ancestors, conditions, location, open, passageCheckpoint } from "./places.ts";
+import { ancestors, conditions, location, open, passageCheckpoint, route } from "./places.ts";
 import { MINUTE } from "./types.ts";
 import type { Action, Effects, Environment, Fact, LifeConfig, Lot, Metrics, Person, Route, Run } from "./types.ts";
 import { adjustSupply, moveItem, storedUnits } from "./economy.ts";
 
 export type Choice = {
-  id: string; source: string; score: number; route?: Route; destinationAction?: string;
+  id: string; source: string; score: number; route?: Route; destinationAction?: string; seat?:string;
   resume?: Run; plan?: string; counterpart?: string; origin?: string; duration?: number; venueUntil?: number; intention?:string;
 };
 export type ActionWorld = {
   config: LifeConfig; person: Person; env: Environment; now: number; actor: string;
+  arrivedFor?:string;
   peerPlace: (id: string) => string | null; fact: (fact: Fact) => void;
   resource: (id: string, delta: number, balance: number, source: string, run?:Pick<Run,"id"|"serial">,lots?:Lot[]) => void;
   quote?: (offer: string, at: number) => { item: string; price: number; until: number | null } | null;
@@ -132,7 +133,9 @@ function commerceBlock(w: ActionWorld, def: Action, at: number, stopping: Run[] 
     if (!offer) return "sold-out";
     const currency = w.config.economy!.currency;
     if (available(w, currency, stopping) < offer.price) return `resource:${currency}`;
-    if (sum(w.person.resources, offer.item) >= w.config.inventoryCaps[offer.item]!) return `capacity:${offer.item}`;
+    const pack=w.config.economy!.offers[def.purchase]!.pack;
+    if(pack&&pack.edition!==w.env.circulation)return "sold-out";
+    if (sum(w.person.resources, offer.item)+(pack?.count??1)>w.config.inventoryCaps[offer.item]!) return `capacity:${offer.item}`;
   }
   if (def.transfer) {
     const { item, direction } = def.transfer;
@@ -191,12 +194,32 @@ function interrupt(w: ActionWorld, run: Run, reason: string, forced = false): vo
   }
 }
 
+// A scheduled pause releases the channels but does not issue the
+// completion effects, count a new attendance, or apply an interruption cost.
+export function breakPeriod(w:ActionWorld,key:string,returnAt:number,end:number) {
+  const run=w.person.active.find(r=>r.plan===key);
+  if(!run)return;
+  w.person.active=w.person.active.filter(r=>r!==run);
+  run.elapsed=progress(run,w.now);
+  run.suspendedUntil=end;
+  run.returnAt=returnAt;
+  run.reserved={};
+  w.person.suspended.push(run);
+  emit(w,run,"interrupt",run.elapsed,"intermission");
+}
+
 export function startAction(w: ActionWorld, choice: Choice): void {
   const def = w.config.actions[choice.id]!;
   for (const other of conflicts(w, choice.id)) interrupt(w, other, choice.source);
   const run = choice.resume;
   if (run) {
     w.person.suspended = w.person.suspended.filter((item) => item !== run);
+    if(run.returnAt!==undefined){
+      // Do not add the break (or time lost coming back late) to elapsed.
+      // The end bell is unchanged and there is still only one receipt.
+      run.duration=run.elapsed+run.suspendedUntil!-w.now;
+      delete run.returnAt;
+    }
     delete run.suspendedUntil;
     run.segmentStart = w.now;
     run.reserved = reserves(def, run.phase);
@@ -209,6 +232,8 @@ export function startAction(w: ActionWorld, choice: Choice): void {
   const started: Run = {
     serial: w.person.nextRun++, id: choice.id, start: w.now, segmentStart: w.now, elapsed: 0,
     duration: choice.duration ?? (choice.route?.travelMinutes ?? def.minutes) * MINUTE, phase: 0, reserved: reserves(def),
+    ...(choice.seat?{seat:choice.seat}:{}),
+    ...(choice.route?.legs && choice.destinationAction ? {toward:choice.destinationAction}:{}),
     ...(choice.route ? { route: choice.route } : {}), ...(choice.plan ? { plan: choice.plan } : {}),
     ...(choice.counterpart ? { counterpart: choice.counterpart } : {}),
     ...(choice.origin ? { origin: choice.origin } : {}),
@@ -230,13 +255,33 @@ export function dismissPlan(w:ActionWorld, key:string):void {
   for(const run of w.person.suspended.slice())if(run.plan===key)abandon(w,run,"period-ended");
 }
 
+// A locked door is not a visit. With surveyed legs the actor has still
+// covered real distance. Leave from the threshold on a new timed leg;
+// do not charge the outbound time and then warp back to the last address.
+function lockedDoor(w:ActionWorld,run:Run,before:string){
+  const journey=run.route!;
+  w.person.place=before;
+  interrupt(w,run,"destination-closed",true);
+  if(!journey.legs)return;
+  const index=journey.nodes.indexOf(before);
+  const door=journey.nodes[index+1]!;
+  for(const point of journey.nodes.slice(0,index+1).reverse()){
+    const back=route(w.config,w.env,door,point,w.now,w.actor);
+    if(!back||back.travelMinutes<=0)continue;
+    w.person.place=door;
+    startAction(w,{id:w.config.travelAction,score:0,source:"turn-back",route:back});
+    return;
+  }
+}
+
 // Close completed milestones before evaluating a replacement at that same instant.
 export function finishDue(w: ActionWorld): string[] {
   const triggers: string[] = [];
   for (const run of w.person.suspended.slice()) {
     const rule = w.config.actions[run.id]!.interrupt;
+    if(run.returnAt!==undefined&&w.now<run.suspendedUntil!)continue;
     if (!rule || !rule.resume || run.suspendedUntil! <= w.now) {
-      abandon(w, run, !rule || !rule.resume ? "not-resumable" : "resume-window-expired");
+      abandon(w, run, run.returnAt!==undefined?"period-ended":!rule || !rule.resume ? "not-resumable" : "resume-window-expired");
       triggers.push(`abandon:${run.id}`);
     }
   }
@@ -256,8 +301,7 @@ export function finishDue(w: ActionWorld): string[] {
     const gate = run.route && passageCheckpoint(w.config, w.env, run.route, run.segmentStart - run.elapsed, w.now, w.actor);
     if (gate?.at === w.now) {
       // The traveler reached this gate normally. The crossed portion is not rewound.
-      w.person.place = gate.before;
-      interrupt(w, run, "destination-closed", true);
+      lockedDoor(w,run,gate.before);
       triggers.push(`fail:${run.id}`);
       continue;
     }
@@ -265,7 +309,8 @@ export function finishDue(w: ActionWorld): string[] {
       : localBlock(w, run.id, w.now, before ?? w.person.place, run.counterpart) ??
         (elapsed >= run.duration ? commerceBlock(w, def, w.now, [run]) : null);
     if (blocked) {
-      interrupt(w, run, blocked, true);
+      if(run.route?.legs)lockedDoor(w,run,run.route.nodes.at(-2)!);
+      else interrupt(w, run, blocked, true);
       triggers.push(`fail:${run.id}`);
       continue;
     }
@@ -288,8 +333,9 @@ export function finishDue(w: ActionWorld): string[] {
     if (elapsed >= run.duration) {
       if (def.purchase) {
         const offer = w.quote!(def.purchase, w.now)!;
+        const units=w.config.economy!.offers[def.purchase]!.pack?.count??1;
         w.purchase!(def.purchase, offer.price);
-        applyEffects(w, { resources: { [w.config.economy!.currency]: -offer.price, [offer.item]: 1 } }, `purchase:${def.purchase}`, offer.until);
+        applyEffects(w, { resources: { [w.config.economy!.currency]: -offer.price, [offer.item]: units } }, `purchase:${def.purchase}`, offer.until);
       }
       if (def.transfer) {
         const { item, direction } = def.transfer;

@@ -5,7 +5,8 @@ import type { Json } from "../core/json.ts";
 import type { SimulationEngine } from "../core/engine.ts";
 import { project } from "../life/attributes.ts";
 import { location, ordinaryPlace } from "../life/places.ts";
-import type { Person } from "../life/types.ts";
+import { journeyEdges } from "../life/network.ts";
+import type { Environment, Person } from "../life/types.ts";
 import { row } from "../story/schema.ts";
 import type { StoryState } from "../story/types.ts";
 import { catalogLife } from "./catalog.ts";
@@ -53,7 +54,7 @@ export function freezeQueries(engine: SimulationEngine, config: DivineConfig, re
         // No raw P4/model transport jobs or input envelopes.
         queue: snap.world.events.map((e) => ({ at: e.atMs, order: e.sequence, kind: e.id,
           ...(e.id === "story.timer" || e.id === "life.wake" ? { target: e.payload } : {}) })) };
-      case "places": return json({ places: life.places, edges: life.edges, environment: a["life.environment"] });
+      case "places": return json({ places: life.places, edges: journeyEdges(life,a["life.environment"] as Environment), environment: a["life.environment"] });
       case "facilities": return Object.fromEntries(Object.entries(life.places).map(([k, p]) => [k, p.facilities ?? []]));
       case "items": return { capacities: life.inventoryCaps, holdings: Object.fromEntries(Object.entries(people).map(([k,p]) => [k,p.resources])),
         definitions: (a[CATALOG] as Json[]).filter((e) => (e as Record<string, Json>).op === "item") };

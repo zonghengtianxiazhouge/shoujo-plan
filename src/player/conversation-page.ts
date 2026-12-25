@@ -15,14 +15,14 @@ const actionLines:Record<Gesture,string>={
 };
 
 type Turns=ReturnType<NonNullable<PlayerRuntime["game"]>["journal"]>["conversation"];
-const happening=(t:Turns[number])=>t.result??(t.motion?actionLines[t.motion.gesture]:"");
+const happening=(t:Turns[number])=>t.pauseAt!==undefined?t.delivery:t.result??(t.motion?actionLines[t.motion.gesture]:"");
 type Message={id:string;owner:string;at:number;speaker:"player"|"mio"|"status";text:string;delivery:string;retry:boolean};
 const noteTitle="给下次留张便签";
 const requestNote=(line:string)=>noteTitle+"「"+line+"」";
 
 /** Session-local presentation: only a committed reply can create a bubble. Boot, restore and
  * offline catch-up establish baselines. No view event submits or settles a world input. */
-export function sceneConversation(world:PlayerRuntime,scene:HTMLElement,footer:HTMLElement,redraw:()=>void) {
+export function sceneConversation(world:PlayerRuntime,scene:HTMLElement,footer:HTMLElement,redraw:()=>void,confirmFirst?:()=>Promise<boolean>|undefined) {
   footer.innerHTML=`<div class="talk-about" hidden><span id="talk-subject"></span>
     <button type="button" aria-label="取消这件事，保留输入" title="换个话题">${icon("close")}</button></div>
     <form id="dialogue" class="dialogue-composer" autocomplete="off">
@@ -222,7 +222,7 @@ export function sceneConversation(world:PlayerRuntime,scene:HTMLElement,footer:H
   draftSize.observe(about);
   // A plain utterance owns its own text while in flight. Notes and quoted
   // events stay attached to their original composer until committed.
-  let unsent="";
+  let unsent="",batch:string[]=[];
   const skip=footer.querySelector<HTMLButtonElement>("#skip-resend")!;
   skip.onclick=()=>{
     unsent="";resend.hidden=skip.hidden=true;resend.title="";
@@ -232,9 +232,17 @@ export function sceneConversation(world:PlayerRuntime,scene:HTMLElement,footer:H
   input.onkeydown=e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing&&e.keyCode!==229){e.preventDefault();form.requestSubmit();}};
   resend.onclick=()=>{if(unsent)void sendLine(unsent,false,true);else form.requestSubmit();};
   form.onsubmit=async e=>{
-    e.preventDefault();const line=input.value.trim();if(!line||sending||disabled())return;
+    e.preventDefault();const line=input.value.trim();
+    if(sending&&line&&!pointedAt&&world.game?.merging){
+      if(world.game.appendLine(line)){batch.push(line);input.value="";fit();setText(status,"一起发给澪…");}
+      else setText(status,"这一段有点长，等澪回过再发吧。");
+      return;
+    }
+    if(!line||sending||disabled())return;
     const words=writing?requestNote(line):line;
     if(writing&&(!pointedAt||!quotedNote(words)))return;
+    const confirm=confirmFirst?.();
+    if(confirm&&!await confirm)return;
     await sendLine(words,false);
   };
   async function sendLine(words:string,quick:boolean,retrying=false){
@@ -243,6 +251,7 @@ export function sceneConversation(world:PlayerRuntime,scene:HTMLElement,footer:H
     const selected=quick||retrying?undefined:pointedAt;
     const plain=!quick&&!selected;
     if(!quick&&!retrying&&unsent)return;
+    batch=[words];
     sending=true;owner="";resend.hidden=true;setText(status,"发送中…");
     if(plain&&!retrying){input.value="";fit();}
     if(plain&&!footer.hidden)input.focus({preventScroll:true});
@@ -250,12 +259,13 @@ export function sceneConversation(world:PlayerRuntime,scene:HTMLElement,footer:H
     catch{/* An exception after recording still belongs to that original turn. */}
     finally{
       if(world.game===game){
+        words=batch.join("\n");
         const turn=game.journal().conversation.find(t=>!before.has(t.id)&&t.input===words);
         if(turn){
           owner=turn.id;
           if(retrying)unsent="";
           if(selected){input.value="";input.style.height="";pointAt();}
-          setText(status,turn.motion?"":turn.delivery);
+          setText(status,turn.motion||turn.pauseAt!==undefined?"":turn.delivery);
         }else if(quick)setText(status,"没能送达，请重新选择。");
         else{
           if(plain){
@@ -294,8 +304,9 @@ export function sceneConversation(world:PlayerRuntime,scene:HTMLElement,footer:H
     resend.disabled=locked;skip.hidden=!unsent||sending;cancel.disabled=sending;
     pencil.hidden=!writing&&!(pointedAt?writable:lastReply);
     pencil.disabled=locked;
-    send.disabled=locked||!!unsent||writing&&(!line||invalid);
-    const action=sending?"发送中":writing?"递给澪":"发送";
+    const mayAdd=sending&&!pointedAt&&world.game?.merging;
+    send.disabled=locked&&!mayAdd||!!unsent||writing&&(!line||invalid);
+    const action=mayAdd?"补一句":sending?"发送中":writing?"递给澪":"发送";
     setText(send.querySelector("span")!,action);send.title=action;
   }
   function refresh(active:boolean) {
@@ -307,8 +318,8 @@ export function sceneConversation(world:PlayerRuntime,scene:HTMLElement,footer:H
       const ids=new Set<string>(),inputs=new Set<string>();
       for(const t of turns){
         if(t.input!==null){inputs.add(t.id);if(previous&&!quiet&&!inputIds.has(t.id)&&(!freshInput||t.at>=freshInput.at))freshInput=t;}
-        const at=t.reply?.at??t.motion?.at??t.shownAt;
-        if(at!==undefined){ids.add(t.id);if(previous&&!quiet&&!known.has(t.id)&&at>=(fresh?.reply?.at??fresh?.motion?.at??fresh?.shownAt??0))fresh=t;}
+        const at=t.reply?.at??t.motion?.at??t.shownAt??t.pauseAt;
+        if(at!==undefined){ids.add(t.id);if(previous&&!quiet&&!known.has(t.id)&&at>=(fresh?.reply?.at??fresh?.motion?.at??fresh?.shownAt??fresh?.pauseAt??0))fresh=t;}
       }
       previous=turns;known=ids;inputIds=inputs;
     }
@@ -352,7 +363,7 @@ export function sceneConversation(world:PlayerRuntime,scene:HTMLElement,footer:H
     if(!active||log.open||world.catchingUp||(bubbleUntil&&performance.now()>=bubbleUntil&&!bubble.matches(":hover,:focus-within"))){bubbleText="";bubbleUntil=0;}
     bubble.setAttribute("aria-label",bubble.hasAttribute("data-silent")?"澪的动作":bubbleSpeaker+"的发言");
     bubble.hidden=!bubbleText;setText(bubble.querySelector("p")!,bubbleText);
-    if(owner&&!sending){const t=turns.find(t=>t.id===owner);setText(status,t?.motion?"":t?.delivery??"");}
+    if(owner&&!sending){const t=turns.find(t=>t.id===owner);setText(status,t?.motion||t?.pauseAt!==undefined?"":t?.delivery??"");}
     updateButtons();
     renderLog(turns);
     const shown=retryMove??fresh, at=shown?.reply?.at??shown?.motion?.at;

@@ -12,6 +12,7 @@ export function createDiscoveryView(root:HTMLElement, world:PlayerRuntime, fresh
   const search = <T extends HTMLElement = HTMLElement>(selector:string) => root.querySelector<T>(selector)!;
   const town = search<HTMLButtonElement>('[data-page="town"]');
   const diary = search<HTMLButtonElement>('[data-page="diary"]');
+  const diaryLabel=diary.ariaLabel;
   const book = search<HTMLButtonElement>('[data-page="scrapbook"]');
   const archive = search<HTMLButtonElement>('[data-page="archive"]');
   const powerButton = search<HTMLButtonElement>("#power");
@@ -60,7 +61,7 @@ export function createDiscoveryView(root:HTMLElement, world:PlayerRuntime, fresh
       powerButton.hidden = !result.power;
       dot.hidden = !result.records || !result.unread;
       if (result.records && result.unread) diary.setAttribute("aria-label","日记，有新日记");
-      else diary.removeAttribute("aria-label");
+      else diary.ariaLabel=diaryLabel;
       // Keep the latest factual cue through redraws; never replay old history or interrupt recovery.
       const mayShow = active === "observe" && !world.catchingUp && !world.ended;
       hintRow.hidden = !mayShow || !result.hint;

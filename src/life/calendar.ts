@@ -1,7 +1,7 @@
 import { DAY_MS } from "../core/clock.ts";
 import { weekDay } from "./places.ts";
 import { MINUTE } from "./types.ts";
-import type { Actor, LifeConfig, Person, Plan, Weekly } from "./types.ts";
+import type { Actor, LifeConfig, Person, Plan, Run, Weekly } from "./types.ts";
 
 export const planKey = (day: number, id: string): string => `${day}:${id}`;
 export const dayNumber = (at: number): number => Math.floor(at / DAY_MS);
@@ -25,9 +25,40 @@ export function plansNear(actor: Actor, person: Person, at: number) {
   }));
 }
 
-export function nextCalendar(actor: Actor, person: Person, now: number): number {
+type Slot=ReturnType<typeof plansNear>[number];
+
+// A shortened, moved or canceled period must not leave freestanding
+// bells behind. Only whole breaks strictly inside the *current* window.
+export function pauses(p: Slot,edition?:string) {
+  const rule=p.entry.intervals;
+  if(!rule||rule.edition!==edition||!p.entry.untilEnd)return [];
+  const date=dayNumber(p.start)*DAY_MS;
+  return rule.breaks.map(([a,b])=>({start:date+a*MINUTE,end:date+b*MINUTE}))
+    .filter(b=>p.start<b.start&&b.end<p.end);
+}
+
+export function pending(slots:Slot[],person:Person,now:number,edition?:string){
+  const ready: (Slot & {resume?:Run})[]=[];
+  for(const slot of slots){
+    if(now>=slot.end||slot.entry.minimumEnergy!==undefined&&!(person.attributes.energy!>=slot.entry.minimumEnergy))continue;
+    const resume=person.suspended.find(r=>r.returnAt!==undefined&&r.plan===slot.key);
+    if(person.plans[slot.key]&&!resume)continue;
+    const pause=pauses(slot,edition).find(b=>b.start<=now&&now<b.end);
+    // A late arrival during recess waits too. Attendance is recorded
+    // against the original start, not this new departure target.
+    const bell=pause?.end??resume?.returnAt;
+    ready.push(bell===undefined?slot:{...slot,start:bell,lead:bell,...(resume?{resume}:{})});
+  }
+  return ready;
+}
+
+export function nextCalendar(actor: Actor, person: Person, now: number, edition?:string): number {
   let next = (dayNumber(now) + 1) * DAY_MS;
   for (const p of plansNear(actor, person, now)) {
+    if(p.start<=now&&now<p.end)for(const {start,end} of pauses(p,edition)){
+      if(start>now)next=Math.min(next,start);
+      else if(end>now)next=Math.min(next,end);
+    }
     for (const at of [p.lead, p.start, p.end]) if (at > now &&
       (!person.plans[p.key] || (p.entry.context && person.plans[p.key] !== "canceled"))) next = Math.min(next, at);
   }

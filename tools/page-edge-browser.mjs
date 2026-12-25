@@ -34,19 +34,23 @@ try {
   // The ordinary packaged game still boots at its chosen display quality.
   await chooseQuality(page,"low");
   const shot=async id=>{await page.screenshot({path:resolve(out,id+"-"+width+".png"),timeout:150_000});};
-  const focus=()=>page.evaluate(()=>document.activeElement.dataset.leaf);
+  const active=async leaf=>assert.equal(await q("#wind-nav [aria-pressed=true]").getAttribute("data-leaf"),leaf);
   const time=await q("#time").getAttribute("datetime");
   await shot("observe");
-  await page.keyboard.press("Escape");await q("#folio-menu").waitFor();
-  assert.equal(await focus(),"scrapbook");await shot("menu");
-  await page.keyboard.press("ArrowDown");assert.equal(await focus(),"archive");
-  await page.keyboard.press("ArrowUp");await page.keyboard.press("Enter");
-  await q("#page-scrapbook").waitFor();await shot("scrapbook");
+  await page.keyboard.press("Escape");await q("#settings-general").waitFor();await active("settings");
+  await page.keyboard.press("b");await q("#scene-sheet").waitFor({state:"hidden"});
+  await q("#wind-nav [data-leaf=scrapbook]").click();
+  await q("#page-scrapbook").waitFor();await active("scrapbook");
+  await page.keyboard.press("e");await active("archive");
+  await page.keyboard.press("q");await active("scrapbook");await shot("scrapbook");
   for(const leaf of ["diary","archive","town","settings"]){
-    await page.keyboard.press("b");await q("#folio-menu[open]").waitFor();
-    await q('[data-page="'+leaf+'"]').click();await q("#page-"+leaf).waitFor();await shot(leaf);
+    await q('#wind-nav [data-leaf="'+leaf+'"]').click();
+    await q("#page-"+leaf).waitFor();await active(leaf);
+    if(leaf==="town")await q("#leaf:not([data-flying]) #terrain[data-ready=true]").waitFor();
+    await shot(leaf);
+    if(leaf==="town")await page.keyboard.press("Escape");
   }
-  await page.keyboard.press("Escape");await q("#folio-toggle").click();await q('[data-leaf="power"]').click();
+  await page.keyboard.press("Escape");await q("#power").click();
   await q("#panel").waitFor();await shot("power");
   for (const key of ["gift","passage","oracle","weather"]) {
     await q("#tab-"+key).click();
@@ -65,17 +69,18 @@ try {
   assert.equal(await q("#words").inputValue(),"今天过得怎么样？");
   assert.equal(await q("#time").getAttribute("datetime"),time);
   if(width===1280){
-    await q("#speed").selectOption("60");
+    await q("#fold-chat").click();await q("#speed").selectOption("60");
     await q("#clock-pause").click();
+    await q("#scene-talk-toggle").click();
     // Read the visible reply before a slow software-GL screenshot can outlast the bubble.
     const reply=q('#reply-preview[data-speaker="mio"]:not([data-silent]) p');
     await reply.waitFor({timeout:85000});
     assert.ok((await reply.innerText()).trim());
-    await q("#clock-pause").click();
     await shot("reply");
     assert.equal(await q("#words").inputValue(),"今天过得怎么样？");
+    await q("#fold-chat").click();await q("#clock-pause").click();
   }
   assert.deepEqual(errors,[]);assert.deepEqual(blocked,[]);await context.close();
-  console.log("页边",width,"OK");
+  console.log("窗风",width,"OK");
  }
 }finally{await browser?.close();server.kill();}

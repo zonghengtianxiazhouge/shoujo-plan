@@ -1,3 +1,4 @@
+import { playerFixture } from "./player-fixture.mjs";
 import { chooseQuality } from "./life3d/camera-controls.mjs";
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
@@ -8,7 +9,6 @@ import { MINUTE } from "../src/life/types.ts";
 import { writeManualSave, writeRuntimeCache } from "../src/storage/schemas.ts";
 import { checkpoint, loadFile, manualSave, settings } from "./frontend-browser.mjs";
 
-const text = new URL("../dist/index.html", import.meta.url).href;
 const now = new Date("2026-12-20T06:00:00Z");
 const welcome = page => page.locator(".town-opening-card");
 const place = page => page.locator("#hud-place");
@@ -17,6 +17,7 @@ const worldClock = async page => Date.parse(await page.locator("#time").getAttri
 const output = "artifacts/opening";
 
 export async function verifyTownOpening(browser, {file3d, screenshots=false}={}) {
+  const text=await playerFixture();
   if (screenshots) await mkdir(output, {recursive:true});
   const baseTown=officialTown(), initial=baseTown.start().nowMs;
   const contextRun=async (run, viewport={width:1440,height:900})=>{

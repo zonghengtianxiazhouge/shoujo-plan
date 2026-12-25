@@ -1,3 +1,5 @@
+import { finishMeeting,meetingState } from "../adapters/first-meeting.ts";
+import { hasHeardPlayer,narratorNote } from "./narrator.ts";
 import { PresentationClock } from "../app/presentation-clock.ts";
 import { observationLiveCue, witnessWorkTable, type WorkTableWitness } from "./observation-live-cue.ts";
 import { completedDiaryDates, offlineReviewBook } from "./offline-review.ts";
@@ -17,7 +19,7 @@ import { createDivineInteraction } from "../adapters/divine-p4-session.ts";
 import { mioWorldConfig } from "../content/asakura-mio.ts";
 import { officialTown } from "../app/town-session.ts";
 import { TownSaveError } from "../content/town/simulation.ts";
-import { encodeArchive, readArchive, townArchive, townDirectory } from "./town-view.ts";
+import { encodeArchive, readArchive, townArchive, townDirectory, townWalks } from "./town-view.ts";
 import { inspectorPeople, inspectionSources, inspectTownPerson, inspectTownPersonDebug } from "./character-view.ts";
 import type { TimelineStore } from "./timeline-book.ts";
 import { timelineBook } from "./timeline-book.ts";
@@ -75,9 +77,10 @@ const cacheNotices = {
   unavailable: "浏览器未开放运行缓存，自动保存不可用。请在设置中手动保存到文件。",
 };
 export function playerRuntime(wall: Date, monotonic: () => number, store?: CheckpointStore, campusPreview = false,
-  formal = false, archiveStore?: EndingStore, wallClock: () => number = Date.now, timelineStore?: TimelineStore,
+  edition:boolean|"opening" = false, archiveStore?: EndingStore, wallClock: () => number = Date.now, timelineStore?: TimelineStore,
   recentDialogue?:RecentDialoguePreference, localIntentionFixture?:TaskPort|LocalIntentionFixture,
   localRecollection:boolean|"domains"|"revisions"=false) {
+  const formal=!!edition;
   const startMs = initialVirtualTime(wall.valueOf(), -wall.getTimezoneOffset());
   const trial:LocalIntentionFixture|undefined = formal&&localIntentionFixture ?
     ("respond" in localIntentionFixture ? {service:localIntentionFixture} : localIntentionFixture) : undefined;
@@ -106,7 +109,8 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
     ...(trial.independentReflection?{rSeriesReflection:true}:{}),...(trial.personalPlanning?{rSeriesPlanning:true}:{})} :
     rSeriesContext ? { rSeriesContext } : {}) : undefined;
   const definition = town ?? (campusPreview ? undefined : createDivineInteraction(mioWorldConfig()));
-  const world = town ? { ...town, life:town.config.life, start:()=>town.start(undefined,"school") } : definition ? { life:definition.config.life, registry:definition.registry, restore:definition.restore,
+  const opening=edition==="opening"&&!rSeriesContext;
+  const world = town ? { ...town, life:town.config.life, start:()=>town.start(undefined,rSeriesContext?"school":opening?"aoniwa-opening":"aoniwa") } : definition ? { life:definition.config.life, registry:definition.registry, restore:definition.restore,
     start:() => startInteractionWorld(definition.registry,{seed:19,startMs}) } : campusWorld(startMs);
   let engine: ReturnType<typeof world.start> | undefined, fault = "", cacheReason = "";
   let cachedTimeline:TimelineOrigin|undefined;
@@ -350,7 +354,7 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
   let interactionDone: Promise<void> | undefined;
   async function interact<T>(run: (active: NonNullable<typeof game>) => Promise<T> | T, configuring = false): Promise<T> {
     if (current.ended) throw new Error("这一段人生已结束。你可以读档，或回看人生档案。");
-    if (closed || suspendedAt!==undefined || fault || !game || busy || intentionWriting || presentation.reason && !configuring || offlineTarget !== undefined && !(configuring && waitingForModel))
+    if (closed || suspendedAt!==undefined || fault || !game || busy || intentionWriting || presentation.reason && presentation.reason!=="reading" && !configuring || offlineTarget !== undefined && !(configuring && waitingForModel))
       throw new Error(fault || (waitingForModel ? "请先选择如何继续离开期间的生活。" : "请等待当前操作结束。"));
     // Settle already elapsed online time before preparing a player's request,
     // never inside the model transaction where it could invalidate its own evidence.
@@ -476,7 +480,8 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
     const unavailable = new Set<string>();
     const start = current.nowMs;
     const work = advanceByDay(current,target,{signal:controller.signal,
-      ...(offlineMode === "model" ? {checkpoint, resumeCurrentDay:true, settleDay:async (midnight: number) => {
+      ...(offlineMode === "model" ? {checkpoint, resumeCurrentDay:true,
+        ...active.backgroundSocial?{socialStep:active.backgroundSocial}:{},settleDay:async (midnight: number) => {
         if (!active.pendingDay(midnight)) return;
         if (!active.models.ordinary) { waitingForModel = true; return false as const; }
         if (await active.settleOfflineDay(midnight,unavailable) === "unavailable" && !controller.signal.aborted) {
@@ -550,21 +555,46 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
   function canRecover(): boolean {
     return !fault && !intentionWriting && (cache === "imported" || cache === "failed");
   }
+  // The folio can still be read during a catch-up. Do not interrupt a
+  // settlement already running; acquire the hold on the next idle pulse.
+  function holdView(reason:"story"|"reading"|"explore") {
+    if(closed || suspendedAt!==undefined || !game || intentionWriting || game.advancing || offlineTarget!==undefined)return;
+    tick(false);
+    if(!current.ended&&!fault)return presentation.hold(reason);
+  }
+  // One ephemeral lease for a new 3D visit. It is never a pause command or a save flag.
+  let releaseOpening=opening&&!restored&&!fault&&cache!=="protected"?presentation.hold("reading"):undefined;
+  if(releaseOpening)clock=new OnlineSession(current,eligibleNow());
+  else if(opening)finishMeeting(current);
   void continueOffline();
   return {
     playbackMemory,
+    get opening(){return !!releaseOpening;},
+    get awaitingFirstLine(){return !!releaseOpening&&!hasHeardPlayer(current);},
+    meeting:()=>meetingState(current),
+    narrator:()=>narratorNote(current,life()),
+    finishOpening(){finishMeeting(current);releaseOpening?.();releaseOpening=undefined;},
     get watch(){return watch;},
     follow(id:string){
-      if(!watch||watch.sight.target===id)return;
+      if(releaseOpening||!watch||watch.sight.target===id)return;
       dropObservationWitness();watch.follow(id);
     },
     mioView:()=>observeWorld(current,life()),
+    // Reading stops elapsed wall time, not an explicit action in the open sheet.
+    holdReading:()=>holdView("reading"),
+    holdMap:()=>holdView("story"),
+    // A visit is not a pause command or a simulated journey. Do not
+    // interrupt a conversation, an offline batch or another presentation.
+    holdExploration(){
+      if(busy||presentation.reason)return;
+      const release=holdView("explore");
+      if(release)dropObservationWitness();
+      return release;
+    },
     acquirePresentationHold(reason:"story") {
-      if(closed || suspendedAt!==undefined || !game || intentionWriting || game.advancing || offlineTarget!==undefined)
-        throw Error("当前无法开始剧情。");
-      tick(false);
-      if(current.ended || fault)throw Error("当前无法开始剧情。");
-      return presentation.hold(reason);
+      const release=holdView(reason);
+      if(!release)throw Error("当前无法开始剧情。");
+      return release;
     },
     get presentationHold(){return presentation.reason;},
     sceneLine(view:ReturnType<typeof observeWorld>,visible:boolean){
@@ -616,6 +646,7 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
     get game() { return game; }, get busy() { return busy || intentionWriting || !!offlineWork && !waitingForModel; }, get ended() { return current.ended; }, formal,
     interact, activate() { automatic = true; },
     advanceTime(delta:number) {
+      if(releaseOpening)throw Error("当前世界时间已暂缓。");
       return interact(async g=>{
         automatic=true;
         const from=current.nowMs,before=writtenDates();
@@ -646,6 +677,7 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
       return presentation.reason?{...view,presentationHeld:true}:view;
     },
     notebook: () => book(),
+    walks: (id:string) => formal ? townWalks(current,life(),id) : undefined,
     town: () => formal ? townDirectory(current,life()) : Object.entries(life().places).filter(([id]) => life().edges.some(e => e.to === id))
       .map(([, p]) => ({label:p.label,lines:""})),
     timelines:timelines && { choices:timelines.choices, day:timelines.day, file:timelines.file },
@@ -682,10 +714,11 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
     },
     tick, checkpoint,
     submit(command: Command) {
+      if(releaseOpening)throw Error("当前世界时间已暂缓。");
       tick(false);
       if (fault) throw new Error(fault);
       if(intentionWriting)throw new Error("正在确认这轮安排的写入。");
-      if(presentation.reason && command.type!=="rate" && command.type!=="pause")throw Error("当前世界时间已暂缓。");
+      if(presentation.reason && presentation.reason!=="reading" && command.type!=="rate" && command.type!=="pause")throw Error("当前世界时间已暂缓。");
       if (closed || offlineTarget !== undefined) throw new Error("请等待离开期间的生活同步完成。");
       if (game && (command.type === "say" || command.type === "intervene")) throw new Error("请使用澪的交流或神权入口。");
       try {
@@ -711,7 +744,7 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
       if(recollection&&timelines)bindRecollectionBranch(loaded,timelines.origin.id);
       stopOffline();
       offlineReview.clear();
-      game?.close(); presentation.clear(); current = loaded; watch=loadedWatch; dropObservationWitness(); game = bindGame();
+      game?.close(); presentation.clear(); releaseOpening=undefined; current = loaded; watch=loadedWatch; dropObservationWitness(); game = bindGame();
       game?.recoverAbandonedGeneration();
       if(data.transfer)playbackMemory.transfer=data.transfer;else delete playbackMemory.transfer;
       if(data.arrival)playbackMemory.arrival=data.arrival;else delete playbackMemory.arrival;

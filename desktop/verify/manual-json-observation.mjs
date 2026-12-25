@@ -2,10 +2,10 @@ import {mkdtemp,readFile,stat} from "node:fs/promises";
 import {join} from "node:path";
 import {setTimeout as sleep} from "node:timers/promises";
 import {readManualSave} from "../../src/storage/schemas.ts";
-import {settings} from "../../tools/frontend-browser.mjs";
+import {recordAction} from "../../tools/frontend-browser.mjs";
 import {ownedDialog} from "./native-ui.mjs";
 export async function exportedNative(app,tmp){
-  const p=app.page;await settings(p,"saves");
+  const p=app.page;await recordAction(p,"save");
   // Each real export has a private empty folder. Preserve the product's own
   // suggested name instead of relying on WM_SETTEXT updating the shell's model.
   const dir=await mkdtemp(join(tmp,"native-save-")),suggestion="少女计划-朝仓澪存档.json",path=join(dir,suggestion);

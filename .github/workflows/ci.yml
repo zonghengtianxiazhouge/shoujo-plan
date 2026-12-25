@@ -21,10 +21,10 @@ jobs:
         with:
           node-version: 24
           cache: npm
-      - name: Restore the offline player's illustrations
+      - name: Restore the shared UI fixtures and illustrations
         run: |
           git lfs install --local
-          git lfs pull --include="assets/game-content/**"
+          git lfs pull --include="assets/game-content/**,assets/life3d/atlas/*.webp"
       - run: npm ci
       - run: npm run check
       - run: node tools/p5-joint.mjs
@@ -35,6 +35,11 @@ jobs:
       - run: npm run test:browser
       - run: npm run test:p0-browser
       - run: npm run test:p1-browser
+      - name: Keep player test pages out of the build
+        run: |
+          test ! -e dist/index.html
+          test -s dist/debug/index.html
+          test -s dist/debug/p5/index.html
       - uses: actions/upload-artifact@v6
         with:
           name: shoujo-p1-evidence
@@ -64,11 +69,6 @@ jobs:
         with:
           name: shoujo-p4-evidence
           path: dist/p4-evidence/
-          if-no-files-found: error
-      - uses: actions/upload-artifact@v6
-        with:
-          name: shoujo-player-html
-          path: dist/index.html
           if-no-files-found: error
       - uses: actions/upload-artifact@v6
         with:

@@ -1,16 +1,17 @@
+import {townModels,townData} from "./life3d/game-assets.mjs";
 import sceneCatalog from "../src/presentation/samples/after-school.catalog.json" with {type:"json"};
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
-import { fileURLToPath } from "node:url";
 import { spawn } from "node:child_process";
+import { illustratedLayers } from "../src/player/atlas-files.ts";
 import { providerPresets } from "../src/adapters/provider-api.ts";
 
 const port=Number(process.env.SHOUJO_TOWN_PORT??4176);
 if(!Number.isInteger(port)||port<1024||port>65535)throw new Error("SHOUJO_TOWN_PORT 必须在 1024–65535");
 const origin="http://127.0.0.1:"+port;
-const page=await readFile(fileURLToPath(new URL("../dist/index.html",import.meta.url)));
 const allowed=new Set();
 const sceneMedia=new Set(sceneCatalog.assets.filter(a=>a.key.startsWith("content/")).map(a=>a.key));
+for(const name of [...illustratedLayers,...townModels,...townData])sceneMedia.add("life3d/"+name);
 const supportedPaths=["models","messages","responses","chat/completions"];
 function addBase(value){
   const base=new URL(value);
@@ -31,13 +32,12 @@ createServer(async(req,res)=>{
   if(req.headers.host!=="127.0.0.1:"+port)return end(403);
   let request;try{request=new URL(req.url,origin);}catch{return end(400);}
   if(req.method==="GET"&&request.pathname==="/town"){
-    res.writeHead(200,{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff"});
-    return res.end(page);
+    return end(302,"",{Location:"/life.html"+request.search});
   }
   // Chromium also requests the origin icon when opening a JSON asset directly.
   if(req.method==="GET"&&request.pathname==="/favicon.ico")return end(204);
   const file=request.pathname.slice(1);
-  if(req.method==="GET" && (sceneMedia.has(file) || ["life.html","studio.html","cast.html","inspector.js","stage.css"].includes(file) || /^life3d\/(?:[\w-]+\.json|(?:places\/)?[\w.-]+\.glb|characters\/(?:chinatsu|new_friend|rina)\/rigged\.glb)$/.test(file))){
+  if(req.method==="GET" && (sceneMedia.has(file) || ["life.html","studio.html","cast.html","inspector.js","stage.css"].includes(file))){
     try {
       const bytes=await readFile(new URL("../dist/"+file,import.meta.url));
       const mime=file.endsWith(".webp")?"image/webp":file.endsWith(".ogg")?"audio/ogg":file.endsWith(".glb")?"model/gltf-binary":file.endsWith(".json")?"application/json":file.endsWith(".js")?"text/javascript; charset=utf-8":file.endsWith(".css")?"text/css; charset=utf-8":"text/html; charset=utf-8";
@@ -89,9 +89,8 @@ createServer(async(req,res)=>{
     res.end(Buffer.concat(reply));
   }catch{end(502,"模型网络不可用或超时");}
 }).listen(port,"127.0.0.1",()=>{
-  console.log("少女计划 · 正式小镇："+origin+"/town");
+  console.log("少女计划 · 正式小镇："+origin+"/life.html");
   if(process.argv.includes("--3d")){
-    console.log("生活观察："+origin+"/life.html");
     console.log("动作检片室："+origin+"/studio.html");
     if(process.platform==="win32")spawn("explorer.exe",[origin+"/life.html"]);
   }

@@ -2,19 +2,41 @@
 
 正式 EXE 对同提交的原始直开 3D HTML，**不是** Electron 开发服务器、独立模型预览页或仅用 rAF 造负载。Node 24+、项目根目录 `npm ci`、Windows 10/11 登录且未锁屏的桌面。用普通权限运行。工具只操作自行启动的进程、专用临时 profile 及临时存档，模拟凭证仅发往本机假服务；不会打开玩家的浏览器档案或使用真实 API。关闭游戏、更新程序和其他 GPU 负载，接交流电。不要在测试时切去别的窗口。
 
+## 分开看两份报告
+
+从全新档进入常规用例时，脚本通过玩家界面走完五屏与三轮示例。确认框关闭前输入框仍有旧稿，合发窗口内按钮也能点击；必须等旧稿清空且按钮回到可用的「发送」，再检查首句提示并继续。凭证回显用例只在界面明确显示「等待澪有空」时推进一小时。初次连接和重开后各核对一次请求总数及本轮来话，不能把之后的自主开口算作本次测试。
+
+- **云端 Windows**：`G0 packaged Windows` 对正式 ZIP 做零参数启动、崩溃恢复和 `--only cloud`。后者比对同提交 HTML 的资源，检查文字观察、暂停、窗口切换、120× 跨日、系统文件框、模型凭证隔离、重开和离线补算。只有文字用例和恢复测试在临时进程里禁用硬件及软件 WebGL，并实际探测 WebGL2 不可用，仍通过玩家按钮切换到文字，重开后也核对文字和画布可见性；缺模型回退使用正常图形路径和真实缺文件副本。CI 产物 `shoujo-G0-windows-evidence/cloud/report.json` 标记 `hardware: not-assessed`。即使全绿也不能签收画面。
+- **真实显卡 Windows**：解压本次 ZIP，用同提交生成的 HTML。先跑短测定位问题，发布验收用 full。两次都保留首次进入游戏后 55 秒内可见画布完成 GPU 工作、真实鼠标切换与新帧、1280×720 / DPR 1 青庭町高清 60 帧上限配对、四档应用缩放和原生窗口检查。只接受实际 WebGL 后端，缺失、软件回退或配对条件不符都会失败。四档是应用模拟，不替代物理高 DPI 显示器。
+- **看结果**：`report.json` 的 `acceptance` 区分 `smoke-only`、`failed` 和 `awaiting-human-review`。full 有四对交叉顺序的 1× / 120× 采样（每段 45 秒）和单独 900 秒耐久；交付时附同包标识、主报告和 `dpi/` 下的报告、场景截图，人工对照画质与操作。只有云端或短测报告时，硬件验收仍未完成。临时诊断用下方单项参数，不能覆盖正式预设。
+
 ```powershell
 # 仓库根目录；需要真实的 Git LFS 内容。
 npm run pack:3d
-# 已有 unpacked 成品，无需再次打包；没有时先依 desktop 的构建说明构建。
-node desktop/verify/windows.mjs --mode smoke --out dist/g0-smoke
-node desktop/verify/windows.mjs --mode full --power-note "AC, performance" --graphics-note "dGPU, driver ..., 144Hz" --out dist/g0-full
+# 指向本次 ZIP 解压出来的实际游戏程序。
+$exe = "D:\试玩\少女计划.exe"
+node desktop/verify/windows.mjs --exe "$exe" --only gpu --mode smoke --out dist/g0-gpu-smoke
+node desktop/verify/windows.mjs --exe "$exe" --only gpu --mode full --out dist/g0-gpu-full
 ```
 
-默认 EXE `desktop/release/win-unpacked/少女计划.exe`；`--exe` 可指向安装目录里的**实际游戏可执行文件**（带 resources/app.asar 和 resources/game-assets）。勿传 NSIS 或自解压 portable 启动器。其安装、卸载、自解压耗时和 SmartScreen 需另行验证，不混入纯游戏启动计时。`--html` 默认 `dist/少女计划/打开3D.html`，必须是嵌有模型的同提交游戏；工具逐个将内嵌模型和配置的 SHA-256 与桌面资源清单对照。不能把裸 `dist/life.html` 的 file:// 失败当 HTML 基线。默认查找 Edge，也可用 `--browser C:\...\chrome.exe` 指定 Chromium。指定 `--width 1280 --height 720 --quality high` 可覆写两侧共同设置。
+默认 EXE `desktop/release/win-unpacked/少女计划.exe`；`--exe` 可指向安装目录里的**实际游戏可执行文件**（带 resources/app.asar 和 resources/game-assets）。勿传 NSIS 或自解压 portable 启动器。其安装、卸载、自解压耗时和 SmartScreen 需另行验证，不混入纯游戏启动计时。`--html` 默认 `dist/少女计划/打开3D.html`，必须是嵌有模型的同提交游戏；工具逐个将内嵌模型和配置的 SHA-256 与桌面资源清单对照。不能把裸 `dist/life.html` 的 file:// 失败当 HTML 基线。默认查找 Edge，也可用 `--browser C:\...\chrome.exe` 指定 Chromium。诊断可设置两侧共同的视口和画质。正式 `--only gpu` 和 `--only cloud` 不接受自定画质、帧率、尺寸或时长。
 
 - `--only functional`：只要实际游戏 EXE、Node、安装好的仓库依赖。不需要浏览器/HTML。打开欢迎页、实际三维出帧、文字切换、暂停时间不漂移、原生导入与导出（比较完整引擎快照）、120× 自然跨日、系统正常关闭并重开同一隔离档案。原生模型授权窗口通过后，设置页从临时本机确定性服务读取模型列表、验证连接，查出只驻留内存的测试密钥不在导出、运行缓存、localStorage 或 sessionStorage。资源破损用临时复制的实际包**不复制**清单中列出的澪 GLB，验证返回 404 且玩家能切文字继续。原产物不变。
-- `--only perf`：仅测两侧，进行相同的原生/HTML真实存档导入。`smoke` 默认一对，每侧 1×、120× 各 8 秒，只测工具链，不能下性能结论。`full` 默认四对，顺序 AB/BA/AB/BA，每个速率 45 秒；另外在首个桌面功能运行中单独做 900 秒 120× 耐久采样。`--only perf` 不含耐久或功能；可调整 `--pairs N --seconds N --soak-seconds N`。
+- `--only perf`：仅测两侧，进行相同的原生/HTML真实存档导入。`smoke` 默认一对，每侧 1×、120× 各 8 秒，只测工具链，不能下性能结论。`full` 默认四对，顺序 AB/BA/AB/BA，每个速率 45 秒；含功能的 full 运行另用新进程做 900 秒 120× 耐久采样。`--only perf` 不含耐久或功能；可调整 `--pairs N --seconds N --soak-seconds N`。
 - 独立 Node 计算/证据守卫测试：`node --test desktop/test/verify*.test.mjs`。结果不等同于 GUI 验收。
+
+## 三档画质与高刷诊断
+
+2026-12-25 起，真实显卡预设增加 `one-town-three-qualities`。在周一 08:25 教室同一暂停档，依次选择高清、流畅、极致、高清，检查实际画布、机位、姿态、同伴、时间、快照及城镇加载次数。再在 07:36 通学途中切档，进入探索、返回、重开，核对位置和偏好；见 `quality/`。历史版本中 `high` 可能是旧分景，不能与新版仅按档名配对。现行硬件验收还要求实际模型为 `town`。
+
+要排查显卡占用，单独使用 `--only perf`，不改变正式验收或玩家进程的启动设置：
+
+```powershell
+node desktop/verify/windows.mjs --exe "$exe" --only perf --mode smoke --width 2560 --height 1440 --quality high --pacing display --seconds 22 --out dist/g0-hd-display
+node desktop/verify/windows.mjs --exe "$exe" --only perf --mode smoke --width 2560 --height 1440 --quality high --pacing uncapped --seconds 22 --out dist/g0-hd-uncapped
+```
+
+`--quality low|high|ultra` 对应流畅、高清、极致。省略 `--pacing` 时使用默认上限 60 帧；`display` 通过菜单选「跟随屏幕」，`uncapped` 还为本次诊断进程指定 `--disable-frame-rate-limit --disable-gpu-vsync`。后者用于找瓶颈，不能把 GPU 完成量当成屏幕实际显示帧率。比较时同时看内部像素、最长停顿、GPU 完成率和进程 3D 引擎采样；显卡工具的整卡读数另列，不等于游戏进程占比。
 
 ## 翻页停顿
 
@@ -22,7 +44,7 @@ node desktop/verify/windows.mjs --mode full --power-note "AC, performance" --gra
 
 工具用新进程、独立临时档案，通过系统窗口读取 24 号「书签多了一行」，保持暂停和完整动画。从现场翻手账、日记、档案，回手账问澪；收起后再进日记，连续切到地图、权能、设置并返回。每次点击后留 565 毫秒。初次翻页指本进程第一次打开对应内页，不包括启动和读档，也不清除系统缓存。
 
-`folio.json` 保留点击和采样时刻（毫秒）。`ui` 量相邻动画回调的间隔，`webgl` 量相邻 `life-frame` 渲染提交的间隔，跨过点击的间隔计入本次操作。看最长间隔及大于 50 毫秒的次数，不用平均帧率掩盖一次停顿。这两项都不是显示器实测帧率，也不替代上面的长时运行测试。
+`folio.json` 保留点击和采样时刻（毫秒）。`ui` 测相邻动画回调间隔，跨过点击的间隔计入本次。阅读页打开时场景停画，`webgl` 为 null；`count` 是点击后的实际渲染提交数，最多允许一帧在途。回到现场时 `resumeMs` 单列首次提交耗时，`webgl` 测恢复后连续提交的间隔，不把整段阅读时间算作卡顿。折叠输入框不触发停画，仍计算跨点击的提交间隔。暂停时的自动镜头本身会限帧；界面停顿看 `ui` 的最长间隔和大于 50 毫秒的次数。这些都不是显示器实测帧率，也不替代上面的长时运行测试。
 
 ## 指标怎么读
 
@@ -30,11 +52,11 @@ node desktop/verify/windows.mjs --mode full --power-note "AC, performance" --gra
 
 原生取消检查的 `dialogSearch` 记录助手启动到开始探测、看见禁用宿主、匹配所属弹窗、检查控件的时间，以及轮询次数。桥接探针成功、按钮变灰或动作已发出都不能代替原生保存和取消按钮的位置证据；还要看到游戏返回「已取消。」且保存按钮恢复可用。保留 20 秒窗口查找和 36 秒助手上限。导出后读取并比对存档另看 `interaction/report.json` 的 `native-json-roundtrip`。
 
-`report.json` 包含运行环境、软件版本与产物摘要、逐项失败、每次原始帧间隔、场景变化以及系统样本。启动是**冷进程/新 profile**，不声称清过 Windows 文件缓存；分别记录创建进程到观察到欢迎、到进入游戏、到首个实际游戏 draw 提交，包含自动点击开始的时延；不是首个显示器实际 present。玩家等待时间与解包/安装耗时不同。
+`report.json` 包含运行环境、软件版本与产物摘要、逐项失败、每次原始帧间隔、场景变化以及系统样本。启动是**冷进程/新 profile**，不声称清过 Windows 文件缓存；分别记录创建进程到观察到欢迎、到进入游戏、到首次提交、到观察到首个可见画布 GPU fence 完成，包含自动点击开始的时延；不是首个显示器实际 present。玩家等待时间与解包/安装耗时不同。
 
 两侧用同一正式引擎、既有回归样本的固定种子、游戏时间和教室场景；导入后在暂停态以同一画质预热，再从相同快照继续。记录 CSS 视口、DPR、实际画布像素、WebGL 后端、场景/时刻/天气/镜头/同场人数及浏览器版本；速率用虚拟时间实际增加量校验。差异或软件渲染使这对结果不具备硬件比较资格；即使功能通过也不推出 Electron 更快。120× 及耐久会经过场景变化，不是整段强行固定画面。
 
-帧为正式 Three.js 渲染后已有的 `life-frame` 事件（实际渲染提交，不是显示器呈现值或空 rAF）。平均 FPS = 窗口内帧数 / 窗口时长；1% low = 1000 / 最慢 ceil(完整帧间隔数 × 1%) 个间隔的平均毫秒数。记录 p50/95/99、最长中间卡顿、**包括首尾无帧时间**的最大空档、隐藏或 WebGL 上下文丢失。完整间隔不足 100 个标记短样本。CPU 来自 CDP 各目标进程 CPU 时间差，总核等价值和占整机逻辑核比例分开；进程生灭单列，不伪算该进程的使用量。工作集、私有字节据已记录 PID 聚合（工作集可能跨进程重复计入共享页）；Windows WDDM 可用时采样同批进程最忙物理 3D 引擎，以及进程专用/共享 GPU 内存。采样非内核逐帧追踪，权限或驱动不支持时标为 unavailable，绝不填 0 冒充测得。
+分别统计正式 Three.js 渲染后的 `life-frame` 提交与对应 GPU fence 完成的观测时刻；两者都不是显示器呈现值或空 rAF。平均 FPS = 窗口内帧数 / 窗口时长；1% low = 1000 / 最慢 ceil(完整帧间隔数 × 1%) 个间隔的平均毫秒数。记录 p50/95/99、最长中间卡顿、**包括首尾无帧时间**的最大空档、隐藏或 WebGL 上下文丢失。完整间隔不足 100 个标记短样本。CPU 来自 CDP 各目标进程 CPU 时间差，总核等价值和占整机逻辑核比例分开；进程生灭单列，不伪算该进程的使用量。工作集、私有字节据已记录 PID 聚合（工作集可能跨进程重复计入共享页）；Windows WDDM 可用时采样同批进程最忙物理 3D 引擎，以及进程专用/共享 GPU 内存。采样非内核逐帧追踪，权限或驱动不支持时标为 unavailable，绝不填 0 冒充测得。
 
 监控按已注册进程单独运行；配对器不改电源计划、驱动或 Windows 网络。公共 HTTP/WebSocket 在游戏渲染器被阻断，本地模型探针是唯一有意的主进程联网。不存在“本机已物理断网”的证明。对正式比较，请固定显示器刷新率、电源与 GPU 切换模式并填写备注；虚拟机/远程桌面的软件渲染数据仅供功能检查。发布前另在实际目标 GPU 重复完整采样。原始报告可能较大，每次独立输出目录。`failed` 返回退出码 1；不可比较的环境仍保留功能结果并标明 `comparisonStatus`。
 

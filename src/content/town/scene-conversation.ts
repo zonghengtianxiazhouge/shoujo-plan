@@ -4,6 +4,7 @@ import type { Json } from "../../core/json.ts";
 import type { Frame, InteractionOptions, InteractionState, Turn } from "../../interaction/types.ts";
 import { heardDialogue } from "../../interaction/recent-dialogue.ts";
 import { shareTopic } from "../../interaction/relationship.ts";
+import type { Environment } from "../../life/types.ts";
 import { lifeActor, storyLifeCommand } from "../../life/runtime.ts";
 import { weekEnvelope } from "./stock.ts";
 import { askForReceipt, comparing, paymentAt, paymentDay, paymentQuery, purchaseFor, receiptMatches } from "./payment.ts";
@@ -355,7 +356,7 @@ export const townScenes:NonNullable<InteractionOptions["scenes"]>={
       }
     }
     if(!link&&!t.pointedAt&&t.actor==="lead"&&linkedStories(read)){
-      const meal=recentMeal(state,t);
+      const meal=recentMeal(state,t,(read("life.environment") as Environment).circulation?history:undefined);
       if(meal)return {episode:meal};
     }
     if(t.actor!=="lead"||(!link&&(t.input!==null||t.topic!==shareTopic))||!storyEnabled(read))return;

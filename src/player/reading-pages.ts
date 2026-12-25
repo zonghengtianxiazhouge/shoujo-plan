@@ -12,6 +12,7 @@ import { createDateArchive, createPersonInspector } from "./archive-pages.ts";
 export { dateLabel, downloadFile, element, pageSection, setText, timeLabel } from "./reading-elements.ts";
 
 import { paperDetail } from "./episode-paper.ts";
+import { dateIndex } from "./wind-index.ts";
 import { diaryCalendar } from "./diary-calendar.ts";
 
 function pageHeading(title:string,description?:string) {
@@ -21,7 +22,7 @@ function pageHeading(title:string,description?:string) {
 
 /** Read-only pages consume the existing player projections, never the save or the simulation internals. */
 export function createReadingPages(world:PlayerRuntime,view:()=>Observation,navigate?:(route:string)=>void,openLoad?:()=>void,
-  ask?:(about:{id:string;line:string})=>void) {
+  ask?:(about:{id:string;line:string})=>void,wind=false) {
   const observe=pageSection("observe");observe.classList.add("observe-page");
   observe.setAttribute("aria-label","生活观察");
   observe.innerHTML=`<div id="text-view" class="observation-layout"><article class="observation-reading">
@@ -167,7 +168,7 @@ export function createReadingPages(world:PlayerRuntime,view:()=>Observation,navi
     if(ending){setText(endTitle,endingHeading(ending.kind));endBody.hidden=ending.kind!=="good";setText(endBody,ending.kind==="good"?"澪的故事，还在继续。":"");endActions.hidden=ending.kind!=="bad";}
   }
 
-  const map=createTownMap(world,world.mioView),town=map.node;
+  const map=createTownMap(world,world.mioView,()=>navigate?.("observe"),wind),town=map.node;
   const renderTown=()=>map.refresh();
 
   // Detached by default. Turning full knowledge off clears the actual value nodes,
@@ -190,6 +191,8 @@ export function createReadingPages(world:PlayerRuntime,view:()=>Observation,navi
   void document.fonts.load("400 22px JasonHandwriting1").catch(()=>console.warn("手写字体加载失败，使用本机字体。"));
   const diary=pageSection("diary");diary.classList.add("diary-page");diary.append(pageHeading("澪的日记"));
   const diaryLayout=element("div","diary-layout"),calendar=diaryCalendar(chooseDate);
+  const datesIndex=wind?dateIndex("选择日记",chooseDate,"pencil"):undefined;
+  if(datesIndex)calendar.index.prepend(element("h2","wind-heading","澪的日记"),datesIndex.list);
   const diarySheet=element("article","diary-sheet"),diaryDate=element("h3","diary-title"),diaryText=element("div","diary-prose");diaryText.id="diary";
   const diaryRetry=element("button","ui-button","重试");diaryRetry.type="button";diaryRetry.id="diary-retry";diaryRetry.setAttribute("aria-label","重试日记");diaryRetry.hidden=true;
   const diaryNotice=element("p","inline-notice");diaryNotice.setAttribute("role","status");
@@ -233,10 +236,18 @@ export function createReadingPages(world:PlayerRuntime,view:()=>Observation,navi
     const chosen=selectedDate??dates[0],entry=entries.find(p=>p.date===chosen);
     const key=JSON.stringify([entries,chosen,new Date(view().time).toISOString().slice(0,10)]);if(key===diaryKey)return;diaryKey=key;
     const weekday=calendar.show(dates,chosen,view().time);
+    if(datesIndex){
+      const i=Math.max(0,Math.min(dates.length-6,dates.indexOf(chosen??"")-2));
+      const titles=new Map(entries.map(e=>[e.date,e.text.trim().split(/[。！？\n]/u)[0]?.slice(0,28)??""]));
+      datesIndex.show(dates.slice(i,i+6),chosen,titles);
+      calendar.index.querySelector<HTMLElement>(".diary-months")!.hidden=dates.length<=6;
+      calendar.pages.hidden=dates.length<=1;
+    }
     diarySheet.dataset.date=chosen??"";
     setText(dayName,entry?weekday:"");
     diarySheet.classList.toggle("is-empty",!entry);
-    stampDate(diaryDate,chosen??new Date(view().time).toISOString().slice(0,10));
+    const displayDay=chosen??new Date(view().time).toISOString().slice(0,10);
+    if(wind)setText(diaryDate,dateLabel(displayDay));else stampDate(diaryDate,displayDay);
     if(!entry)setText(dayName,"今日尚未记录");
     setText(diaryText,entry?.text??"");
     const papers=entry?.complete?world.diaryPapers(entry.date):[];
@@ -244,7 +255,7 @@ export function createReadingPages(world:PlayerRuntime,view:()=>Observation,navi
   }
 
   const archive=pageSection("archive");archive.append(pageHeading("档案"));
-  const archiveFolders=element("div","archive-folders"),dateArchive=createDateArchive(world);
+  const archiveFolders=element("div","archive-folders"),dateArchive=createDateArchive(world,wind);
   archive.append(dateArchive.node,archiveFolders);
   const folders=new Map<HistoryArchive,HTMLDetailsElement>();
   function renderArchive(){
@@ -290,6 +301,8 @@ export function createReadingPages(world:PlayerRuntime,view:()=>Observation,navi
   const renders:Record<string,()=>void>={observe:renderObserve,town:renderTown,diary:renderDiary,archive:renderArchive};
   return {diaryPages:calendar.pages,archives:dateArchive.pager,pages:[{id:"observe",node:observe},{id:"town",node:town},{id:"diary",node:diary},{id:"archive",node:archive}],
     selectArchiveDay:dateArchive.selectLiveDay,
+    leaveMap(){if("leave" in map)map.leave();},
+    backMap(){return "back" in map&&map.back();},
     locateScene(){if("locateScene" in map)map.locateScene(view());},
     refresh(id:string){renders[id]?.();},
     destroy(){map.destroy();},

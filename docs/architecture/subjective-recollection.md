@@ -10,7 +10,7 @@
 
 ## 可复现对照
 
-使用 Node 24。运行 `node --test tests/subjective.test.ts`、`npm run check`、`node tools/p5-joint.mjs`、`npm run test:browser`。打开构建的 `dist/index.html`，从设置进入「朝仓澪 · 交流与日记」。浏览器冒烟覆盖导入已理解的正式人物回合、使用离线适配器表达，并在原对白区查看主观短答。
+使用 Node 24。运行 `node --test tests/subjective.test.ts`、`npm run check`、`node tools/p5-joint.mjs`、`npm run test:browser`。在 `dist/debug/index.html` 进入「朝仓澪的交流与日记」。浏览器冒烟覆盖导入已理解的正式人物回合、使用离线适配器表达，并在原对白区查看主观短答。
 
 [场景工厂](../../research/persona/subjective-world.ts) 在同一时刻用种子 19 询问同一个问题。它以注册 P3 事件生成目击与转述，表达模型只通过正常 InteractionRunner 收到请求。实验的四个标签不进入任何模型输入。
 

@@ -1,0 +1,102 @@
+import assert from "node:assert/strict";
+import {join} from "node:path";
+import {mkdir} from "node:fs/promises";
+import {fixture,initializeBenchmarkFixture} from "./game.mjs";
+import {chooseFrameRate,chooseQuality,withCameraControls} from "../../tools/life3d/camera-controls.mjs";
+import {checkpoint} from "../../tools/frontend-browser.mjs";
+import {readRuntimeCache} from "../../src/storage/schemas.ts";
+
+async function frame(p,level,rate="standard"){
+  await p.waitForFunction(([q,rate])=>{
+    const f=window.g0Bench?.last;
+    return f?.renderQuality===q&&f.frameRate===rate&&f.triangles>0&&f.visible&&f.paused&&f.sceneModel==="town";
+  },[level,rate],{timeout:55_000});
+  return p.evaluate(()=>{
+    const c=document.querySelector("#life-canvas"),f=window.g0Bench.last;
+    return {level:f.renderQuality,rate:f.frameRate,model:f.sceneModel,size:[c.width,c.height],loaded:c.dataset.loadMs,
+      place:f.place,action:f.action,anchor:f.anchor,mode:f.camera.mode,position:f.position,
+      eye:f.camera.eye,rotation:f.camera.rotation,clip:f.clip,yaw:f.yaw,time:f.time,cast:f.castAssets,files:f.files};
+  });
+}
+
+function sameScene(f,start){
+  for(const key of ["model","loaded","time","place","action","anchor","position","yaw","eye","rotation","clip","mode","cast","files"])
+    assert.deepEqual(f[key],start[key],"Changing quality changed "+key);
+}
+
+export async function verifyTownQuality(app,tmp){
+  const p=app.page,fx=fixture(1);
+  const out=join(app.options.out,"quality");
+  await mkdir(out,{recursive:true});
+  const models=[];
+  const observe=r=>{
+    const {pathname}=new URL(r.url());
+    if(pathname.endsWith(".glb"))models.push(pathname);
+  };
+  p.on("request",observe);
+  try{
+    await initializeBenchmarkFixture(app,app.options,fx,tmp);
+    const expected=[["low","流畅"],["high","高清"],["ultra","极致"]];
+    const labels=menu=>menu.locator("option").evaluateAll(a=>a.map(o=>[o.value,o.textContent]));
+    assert.deepEqual(await labels(p.locator('select[aria-label="画质"]')),expected);
+    const snapshot=async()=>readRuntimeCache(await checkpoint(p)).snapshot;
+    const before=await snapshot(),start=await frame(p,"high"),frames=[];
+    assert.equal(start.place,"classroom");assert.equal(start.action,"morning-class");
+    assert.equal(start.time,fx.nowMs);assert.equal(start.files,1);
+    assert.ok(models.includes("/life3d/town.glb"));
+    for(const [level,width,height] of [["high",1280,720],["low",921,518],["ultra",1600,900],["high",1280,720]]){
+      if(frames.length)await chooseQuality(p,level);
+      const f=await frame(p,level);
+      sameScene(f,start);
+      assert.deepEqual(f.size,[width,height]);
+      if(frames.length<3)await p.screenshot({path:join(out,level+".png")});
+      frames.push(f);
+    }
+    assert.equal(models.filter(x=>x==="/life3d/town.glb").length,1,"Changing quality reloaded the district");
+    assert.deepEqual(await snapshot(),before,"Quality changed the paused world");
+
+    // A route must keep its actual point on the ground, not jump back to
+    // a location's default entrance when a graphics control changes.
+    await initializeBenchmarkFixture(app,app.options,fixture(1,816),tmp);
+    const street=await frame(p,"high"),paused=await snapshot();
+    assert.equal(street.place,"street");assert.equal(street.action,"walk");
+    await chooseFrameRate(p,"display");
+    for(const level of ["ultra","low","high"]){
+      await chooseQuality(p,level);
+      sameScene(await frame(p,level,"display"),street);
+    }
+    await withCameraControls(p,()=>p.screenshot({path:join(out,"road-menu.png")}));
+    assert.deepEqual(await snapshot(),paused);
+    await p.locator("#explore-town").click();
+    const walk=p.locator("#town-walk");
+    const menu=walk.locator("#walk-quality"),canvas=walk.locator("canvas[data-frame]");
+    await canvas.waitFor({timeout:55_000});
+    assert.deepEqual(await labels(menu),expected);
+    assert.equal(await walk.locator("#walk-rate").inputValue(),"display");
+    const locations=[];
+    for(const level of ["high","ultra","low"]){
+      if(level!=="high")await menu.selectOption(level);
+      await p.waitForFunction(q=>{
+        const node=document.querySelector("#town-walk > div")?.shadowRoot?.querySelector("canvas[data-frame]");
+        return node&&JSON.parse(node.dataset.frame).quality===q;
+      },level);
+      const f=await canvas.evaluate(c=>{const {x,y,z,yaw,quality}=JSON.parse(c.dataset.frame);return {x,y,z,yaw,quality,size:[c.width,c.height]}});
+      const [x,y,z]=street.position;
+      assert.deepEqual([f.x,f.y,f.z],[x,Math.round(y/3.6)*3.6+0,z]);
+      if(locations.length)assert.equal(f.yaw,locations[0].yaw);
+      locations.push(f);
+    }
+    await p.screenshot({path:join(out,"walk.png")});
+    await walk.locator("#back").click();await walk.waitFor({state:"detached"});
+    const returned=await frame(p,"low","display");
+    sameScene(returned,street);
+    assert.deepEqual(await snapshot(),paused,"Walking or setting quality changed the paused world");
+    await p.reload({waitUntil:"domcontentloaded"});
+    const restored=await frame(p,"low","display");
+    assert.equal(restored.time,street.time);assert.deepEqual(restored.position,street.position);
+    assert.equal(restored.model,"town");
+    await chooseFrameRate(p,"standard");await chooseQuality(p,"high");await frame(p,"high");
+    assert.deepEqual(models.filter(x=>x.includes("/places/")||x.endsWith("/deck-table.glb")),[]);
+    return {frames,street,locations,restored,models};
+  }finally{p.off("request",observe)}
+}

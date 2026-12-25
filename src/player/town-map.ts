@@ -1,13 +1,16 @@
+import { mountAtlas } from "./paper-map.ts";
+import { onChart } from "./atlas-position.ts";
 import { atlasLayer, postcard } from "./folio-elements.ts";
+import { passage } from "../observation/town.ts";
 import type { Observation } from "../observation/types.ts";
 import type { PlayerRuntime } from "./runtime.ts";
 import { icon } from "./icons.ts";
 import { element, pageSection, setText } from "./reading-elements.ts";
 import { TOWN_BUILDINGS_SVG } from "./town-map-art.ts";
-import { pointOnTownRoad, TOWN_BOUNDS, TOWN_ROADS, TOWN_REGIONS, TOWN_SITES, townRoad } from "./town-map-layout.ts";
+import { pointOnTownRoad, TOWN_BOUNDS, TOWN_ROADS, TOWN_REGIONS, TOWN_SITES, townInk } from "./town-map-layout.ts";
 import type { MapBox, MapPoint } from "./town-map-layout.ts";
 
-type MapWorld = Pick<PlayerRuntime, "formal" | "town">;
+type MapWorld = Pick<PlayerRuntime, "formal" | "town" | "walks">;
 type PublicPlace = Readonly<{
   id?: string; label: string; lines: string; status?:string; hours?:readonly number[]|undefined;
 }>;
@@ -16,6 +19,10 @@ const regions = [["residential", "居住区"], ["school", "校园"], ["commerce"
 const liveSelection = Symbol("澪的位置");
 const svgNS = "http://www.w3.org/2000/svg";
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
+function duration(seconds:number) {
+  const m=Math.floor(seconds/60),s=seconds%60;
+  return m ? m+" 分"+(s?" "+s+" 秒":"钟") : s+" 秒";
+}
 const middle = (box: MapBox) => ({ x: box.x + box.width / 2, y: box.y + box.height / 2 });
 
 function svgNode<K extends keyof SVGElementTagNameMap>(tag: K, attributes: Record<string, string> = {}) {
@@ -234,9 +241,51 @@ const mioPin = `<g class="town-map-pin-art">
 </g>`;
 
 /** Read-only, public map presentation. No command, model, save or engine ports are needed. */
-export function createTownMap(world: MapWorld, view: () => Observation) {
+export function createTownMap(world: PlayerRuntime, view: () => Observation, close: () => void,wind=false) {
   if (!world.formal) return campusDirectory(world, view);
-  const node = pageSection("town");
+  const node=pageSection("town");
+  node.setAttribute("aria-label","小镇地图");
+  node.dataset.noSwipe="";
+  let old:ReturnType<typeof printedDirectory>|undefined;
+  let atlas:ReturnType<typeof mountAtlas>|undefined;
+  let release:(()=>void)|undefined;
+  function leave(){
+    release?.();release=undefined;
+    if(!atlas)return;
+    atlas.dispose();atlas=undefined;
+    node.replaceChildren();node.classList.remove("street-chart");
+  }
+  function reset(){
+    leave();old?.destroy();old=undefined;
+    node.replaceChildren();node.classList.remove("town-map-page");
+  }
+  function refresh(){
+    if(atlas&&release)return;
+    const moment=view().town;
+    // Older formal saves keep their own simulation clock and leg durations.
+    // In 3D their walk shots already use these streets; project that same leg here.
+    if(!moment||!wind&&!moment.surveyed){
+      old??=printedDirectory(world,view,node);
+      old.refresh();return;
+    }
+    const hold=world.holdMap();
+    if(atlas&&!hold)return;
+    if(old||atlas)reset();
+    release=hold;
+    node.classList.add("street-chart");
+    const holder=element("div","chart-holder");node.append(holder);
+    const directory:readonly PublicPlace[]=world.town();
+    atlas=mountAtlas(holder,{...onChart(view().town!),close,status:id=>directory.find(p=>p.id===id)?.status});
+  }
+  return {node,refresh,reset,leave,destroy:reset,back:()=>atlas?.back()??false,
+    locateScene(scene:Observation){
+      if(old)old.locateScene(scene);
+      else if(scene.town)atlas?.locate(onChart(scene.town,scene.station));
+    }};
+}
+
+// Pre-survey saves and campus demos keep their original place and access lists.
+function printedDirectory(world:MapWorld,view:()=>Observation,node:HTMLElement){
   node.classList.add("town-map-page");
   node.setAttribute("aria-label", "小镇地图");
   node.dataset.noSwipe = "";
@@ -282,7 +331,7 @@ export function createTownMap(world: MapWorld, view: () => Observation) {
   const labels = svgNode("g", { class: "town-map-labels", "aria-label": "镇上地点" });
   const marker = svgNode("g", { id: "town-map-mio", role: "button", tabindex: "0", "aria-label": "澪的位置", "aria-controls": "town-map-detail" });
   marker.innerHTML = mioPin; marker.setAttribute("display", "none");
-  canvas.append(terrain, route, buildings, labels, marker);
+  canvas.append(terrain, buildings, route, labels, marker);
   const help = element("span", "sr-only", "用方向键平移地图，加减键缩放，Home 键查看全镇。可用 Tab 键选择地点，按回车查看。");
   help.id = "town-map-help";
   const position = element("div", "town-map-position");
@@ -327,6 +376,9 @@ export function createTownMap(world: MapWorld, view: () => Observation) {
     const next = JSON.stringify(Array.from(places.values(), p => [p.id, p.label]));
     if (next === labelsKey) return;
     labelsKey = next;
+    // Only the surveyed town has a route and public address for the baker.
+    const baker=buildings.querySelector<SVGGElement>('[data-map-building="bakery"]');
+    if(baker)baker.style.display=places.has("bakery")?"":"none";
     const wanted = new Set<string>();
     for (const place of places.values()) {
       if (!Object.hasOwn(TOWN_SITES, place.id)) continue;
@@ -375,14 +427,29 @@ export function createTownMap(world: MapWorld, view: () => Observation) {
     }
   }
   let placeKey="";
+  const estimates=new Map<string,HTMLElement>();
+  function refreshEstimates(ways:ReturnType<MapWorld["walks"]>) {
+    for(const way of ways??[]){
+      const label=estimates.get(way.to);
+      if(!label)continue;
+      const pause=way.waiting?"含等电车 "+duration(way.waiting):"";
+      const estimate="约 "+duration(way.seconds);
+      const title=way.metres+" 米"+(pause?"，"+pause:"");
+      if(label.title!==title)label.title=title;
+      setText(label,estimate);
+    }
+  }
   function showCard(obs:Observation){
     syncDistrict();
     const here=obs.town?.location;
     const id=selected===null||selected===liveSelection?here:selected;
     const place=id?places.get(id):undefined;
-    const key=JSON.stringify([id,here,place,selected===null,obs.town?.journey?.leg,obs.place]);
-    if(key===placeKey)return;
-    placeKey=key;
+    const journey=obs.town?.journey;
+    const surveyed=obs.town?.surveyed;
+    const ways=surveyed&&id?world.walks(id):undefined;
+    const key=JSON.stringify([id,here,place,selected===null,surveyed,journey?.nodes,journey?.leg,journey?.legMs,obs.place]);
+    if(key===placeKey){refreshEstimates(ways);return;}
+    estimates.clear();placeKey=key;
     current.hidden=selected!==null;
     if(selected===null&&!firstFrame)rail.scrollTop=0;
     current.replaceChildren(element("h2","",obs.place));
@@ -400,18 +467,38 @@ export function createTownMap(world: MapWorld, view: () => Observation) {
         routes.append(access);
       }
     }
-    const roads=TOWN_ROADS.filter(r=>r.from===id||r.to===id);
-    if(roads.some(r=>places.has(r.from===id?r.to:r.from)))routes.append(element("h3","","步行路线"));
-    for(const road of roads){
-      const other=road.from===id?road.to:road.from,destination=places.get(other);
+    if(surveyed&&journey?.metres!==undefined&&!id){
+      const i=journey.leg;
+      const leg=journey.labels[i]+" → "+journey.labels[i+1];
+      const interval=duration(Math.round(journey.legMs/1000));
+      const where=element("h3","",leg);
+      const time=element("p","map-access",journey.metres+" 米");
+      time.append(element("time","","约 "+interval));
+      routes.append(where,time);
+      if(journey.wait)routes.append(element("p","","含道口等候 "+duration(Math.round(journey.wait.ms/1000))));
+    }
+    if(!id)return;
+    const neighbours=TOWN_ROADS.filter(r=>r.from===id||r.to===id)
+      .map(r=>({to:r.from===id?r.to:r.from,note:r.minutes+" 分钟"}));
+    // Include every on-campus destination, and the main connecting streets
+    // even when they're not among the nearest five doors.
+    const roads=ways?.filter((w,i)=>i<5||neighbours.some(r=>r.to===w.to)||w.to==="school"||id==="school"&&w.to==="rooftop")
+      .map(w=>({to:w.to,note:""}))??neighbours;
+    if(roads.length)routes.append(element("h3","",ways?"现在出发 · 步行到门口":"步行路线"));
+    for(const {to,note} of roads){
+      const destination=places.get(to);
       if(!destination)continue;
       const link=element("button","",destination.label);link.type="button";
-      link.append(element("span","",road.minutes+" 分钟"));
-      link.onclick=()=>choose(other,locate,true,true);
+      const estimate=element("span","",note);
+      if(ways)estimates.set(to,estimate);
+      link.append(estimate);
+      link.onclick=()=>choose(to,locate,true,true);
       routes.append(link);
-      if(!obs.town?.journey&&roads.length<=3)
-        approach.append(svgNode("path",{d:road.path,fill:"none",stroke:"#bc4644","stroke-width":"3","stroke-dasharray":"8 6"}));
+      const path=townInk(id,to,surveyed);
+      if(!journey&&roads.length<=3&&path)
+        approach.append(svgNode("path",{d:path,fill:"none",stroke:"#bc4644","stroke-width":"3","stroke-dasharray":"8 6"}));
     }
+    refreshEstimates(ways);
   }
   function renderDetail(obs: Observation) {
     showCard(obs);
@@ -424,7 +511,7 @@ export function createTownMap(world: MapWorld, view: () => Observation) {
     detailKey = next;
     if (!p && selected !== liveSelection) { closeDetail(false); return; }
     detail.hidden = false;
-    setText(detailTitle, onRoad ? "在途中" : p?.label ?? "澪的位置");
+    setText(detailTitle, onRoad ? (passage(walking).waiting?"在道口等电车":"在途中") : p?.label ?? "澪的位置");
     const body: HTMLElement[] = [];
     if (onRoad) {
       body.push(element("p", "", "目的地：" + walking.labels.at(-1)));
@@ -439,25 +526,27 @@ export function createTownMap(world: MapWorld, view: () => Observation) {
   function refreshMoment(obs: Observation) {
     const moment = obs.town, walking = moment?.journey, location = walking ? null : moment?.location ?? null;
     const from = walking?.nodes[walking.leg], to = walking?.nodes[walking.leg + 1];
-    markerPoint = walking && from && to ? pointOnTownRoad(from, to, walking.legProgress) :
+    markerPoint = walking && from && to ? pointOnTownRoad(from, to, passage(walking).progress, moment.surveyed) :
       location && Object.hasOwn(TOWN_SITES, location) && places.has(location) ? TOWN_SITES[location]!.point : undefined;
-    const nextRoute = JSON.stringify(walking ? [walking.nodes, walking.leg] : null);
+    const nextRoute = JSON.stringify(walking ? [walking.nodes, walking.leg,moment.surveyed] : null);
     if (routeKey !== nextRoute) {
       routeKey = nextRoute;
       const paths: SVGPathElement[] = [];
       if (walking) for (let i = 0; i < walking.nodes.length - 1; ++i) {
-        const a = walking.nodes[i]!, b = walking.nodes[i + 1]!, road = townRoad(a, b);
-        if (road) paths.push(svgNode("path", { d: road.path, "data-from": a, "data-to": b,
+        const a = walking.nodes[i]!, b = walking.nodes[i + 1]!, path = townInk(a,b,moment.surveyed);
+        if (path) paths.push(svgNode("path", { d: path, "data-from": a, "data-to": b,
           class: i === walking.leg ? "is-current" : i < walking.leg ? "is-past" : "is-ahead" }));
       }
       route.replaceChildren(...paths);
     }
-    const summary = walking ? walking.labels[walking.leg] + " → " + walking.labels[walking.leg + 1] : obs.place;
+    const waiting=walking&&passage(walking).waiting;
+    const summary = waiting?"道口等车 → "+walking.labels.at(-1):
+      walking ? walking.labels[walking.leg] + " → " + walking.labels[walking.leg + 1] : obs.place;
     setText(positionText, summary);
     const nextPosition = JSON.stringify([markerPoint, location, summary]);
     if (nextPosition !== positionKey) {
       positionKey = nextPosition;
-      position.title = walking ? "澪正在步行 · " + summary : "澪的位置 · " + summary;
+      position.title = walking ? (waiting?"澪在道口 · ":"澪正在步行 · ") + summary : "澪的位置 · " + summary;
       marker.dataset.location = location ?? "";
       marker.setAttribute("aria-label", "澪的位置 · " + summary);
       if (markerPoint) {
@@ -617,13 +706,13 @@ export function createTownMap(world: MapWorld, view: () => Observation) {
       if(site&&places.has(site))choose(site,locate,true,false);
       else fullMap();
       if(trip){
-        const point=pointOnTownRoad(trip.nodes[trip.leg]!,trip.nodes[trip.leg+1]!,trip.legProgress);
+        const point=pointOnTownRoad(trip.nodes[trip.leg]!,trip.nodes[trip.leg+1]!,passage(trip).progress,town.surveyed);
         if(point)camera.locate(point,true);
       }
     },
     refresh() {
-      // Only buildings need their original vector hit areas above the live
-      // route. Terrain and roads are shared with the small prints.
+      // The overlay stays above the roof illustration but lets clicks
+      // pass through to the original building hit areas.
       if (!artReady) {
         buildings.innerHTML = TOWN_BUILDINGS_SVG;
         artReady = true;
@@ -638,7 +727,7 @@ export function createTownMap(world: MapWorld, view: () => Observation) {
     reset() {
       search.value = ""; showResults(false); closeDetail(false);
       placesKey = labelsKey = routeKey = resultKey = positionKey = "";
-      placeKey="";live.hidden=true;delete live.dataset.request;card.replaceChildren(live);
+      estimates.clear();placeKey="";live.hidden=true;delete live.dataset.request;card.replaceChildren(live);
       markerPoint = undefined; region.value = ""; syncDistrict(); firstFrame = true;
     },
     destroy() { events.abort(); camera.destroy(); },

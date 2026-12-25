@@ -1,6 +1,6 @@
 import { DAY_MS, nextVirtualMidnight } from "../core/clock.ts";
 import { SimulationEngine } from "../core/engine.ts";
-import type { WorldStart } from "../core/engine.ts";
+import type { LifeStart } from "../life/runtime.ts";
 import { identifier, json, sameJson } from "../core/json.ts";
 import type { Json } from "../core/json.ts";
 import type { SimulationContext, SimulationRegistry } from "../core/registry.ts";
@@ -613,7 +613,7 @@ export function createStoryRegistry(life: LifeConfig, options: StoryOptions = {}
   return registry;
 }
 
-export function startStoryWorld(registry: ReturnType<typeof createStoryRegistry>, start: WorldStart): SimulationEngine {
+export function startStoryWorld(registry: ReturnType<typeof createStoryRegistry>, start: LifeStart): SimulationEngine {
   const engine = startLifeWorld(registry, start);
   engine.runBehavior(INIT, true);
   engine.advanceVirtual(0);

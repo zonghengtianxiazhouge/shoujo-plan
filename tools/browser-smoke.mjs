@@ -6,7 +6,7 @@ import { chromium } from "playwright-core";
 const DAY_MS = 86_400_000;
 const executablePath = process.env.BROWSER_EXECUTABLE;
 const browser = await chromium.launch({ ...(executablePath ? { executablePath } : {}) });
-const url = new URL("../dist/index.html", import.meta.url).href;
+const url = new URL("../dist/debug/index.html", import.meta.url).href;
 const legacyUrl = url + "?mode=p1";
 const network = [];
 const pageErrors = [];

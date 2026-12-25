@@ -21,7 +21,14 @@ export async function verifyHud(pack){
       const f=await wait(page,{action,...expected});
       assert.ok(f.drawCalls>0 && f.triangles>0);
       const hud=el("#scene-facts");
-      if(await hud.count()){
+      if(await el("#wind-frame").count()){
+        assert.ok(await el("#wind-time").isVisible());
+        assert.ok(await el("#wind-place").isVisible());
+        assert.equal(await el("#wind-place").textContent(),lines[0]);
+        assert.equal(await el("#hud-action").textContent(),lines[1]);
+        // Only the place is printed over the picture; keep the caption accessible.
+        assert.equal(await el("#hud-action").evaluate(n=>getComputedStyle(n).clipPath),"inset(50%)");
+      } else if(await hud.count()){
         assert.ok(await hud.isVisible());
         assert.deepEqual(await el("#hud-place,#hud-action").allInnerTexts(),lines);
       } else {

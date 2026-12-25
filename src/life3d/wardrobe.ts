@@ -1,14 +1,19 @@
-import { BufferAttribute, Color, MeshStandardMaterial, SkinnedMesh, type Object3D } from "three";
+import { BufferAttribute, Group, Color, MeshStandardMaterial, SkinnedMesh, type Object3D } from "three";
 import design from "./wardrobe-data.json" with { type: "json" };
 
 // Sleepwear still uses the original vertex pattern. The pleated uniform and
 // its sewn leg layer share that skeleton but must come off together.
-export function mioOutfits(root:Object3D) {
+function mioLayers(root:Object3D) {
   const body=root.getObjectByName("Mio_Mesh");
   const drape=root.getObjectByName("Mio_Drape");
   const original=body?.children.find((o):o is SkinnedMesh=>o instanceof SkinnedMesh
     && o.geometry.getAttribute("position").count===35771);
   if(!body || !original || !drape)throw Error("澪的校服网格与换装数据不匹配");
+  return {body,original,drape};
+}
+
+export function mioOutfits(root:Object3D) {
+  const {body,original,drape}=mioLayers(root);
   const rib=original.skeleton.bones.map(b=>/^coat(hem|button)\d+$/.test(b.name));
   const pajamas:SkinnedMesh[]=[];
   const make=(piece:keyof typeof design,name:string,tint:string)=>{
@@ -77,4 +82,47 @@ export function mioOutfits(root:Object3D) {
   make("top","pajama_top","#a4b8cf");make("legs","pajama_trousers","#9eb2ca");
   make("slippers","pajama_slippers","#ded6d0");make("buttons","pajama_buttons","#657a96");
   return {uniform:[original,drape],pajamas};
+}
+
+// The PE kit is a separate Blender export. Bind its pieces by bone name,
+// not by either file's joint order. Keep Mio's actual head, hands, hair,
+// expressions and gait; the companion and lead use the same pattern.
+export function trackUniform(root:Object3D,pattern:Object3D,paint:(group:Object3D)=>void,id="mio"){
+  const lead=id==="mio";
+  const uniform=lead?mioLayers(root):undefined;
+  const original=uniform?.original??root.getObjectByName("Shoes");
+  if(!(original instanceof SkinnedMesh))throw Error(id+" 缺少运动服挂点");
+  const indices=new Map(original.skeleton.bones.map((b,i)=>[b.name,i]));
+  const clothes=new Group();
+  clothes.name="Aoniwa_PE";
+  pattern.traverse(piece=>{
+    if(!(piece instanceof SkinnedMesh))return;
+    if(lead?piece.name.startsWith("Runners_"):piece.name!=="Runners_"+id)return;
+    const mesh=piece.clone(),geometry=mesh.geometry=piece.geometry.clone();
+    const slot=geometry.getAttribute("skinIndex");
+    const map=piece.skeleton.bones.map(b=>indices.get(b.name));
+    for(let i=0;i<slot.count;i++)for(let k=0;k<slot.itemSize;k++){
+      const bone=map[slot.getComponent(i,k)];
+      if(bone===undefined&&geometry.getAttribute("skinWeight").getComponent(i,k)!==0)
+        throw Error("青庭运动服骨架与角色不匹配："+piece.name);
+      slot.setComponent(i,k,bone??0);
+    }
+    mesh.bind(original.skeleton,original.bindMatrix);
+    clothes.add(mesh);
+  });
+  if(clothes.children.length!==(lead?5:1))throw Error("青庭运动服缺少衣片");
+  if(lead){
+    const head=original.clone();
+    head.geometry=original.geometry.clone().setIndex(design.hair);
+    // A kit can finish loading while the original is hidden by sleepwear.
+    head.name="training_preserved_head_hair";head.visible=true;head.frustumCulled=false;
+    clothes.add(head);
+  }
+  paint(clothes);
+  original.parent!.add(clothes);clothes.visible=false;
+  return (enabled:boolean)=>{
+    original.visible=!enabled;
+    if(uniform)uniform.drape.visible=!enabled;
+    clothes.visible=enabled;
+  };
 }

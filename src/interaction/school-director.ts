@@ -187,9 +187,9 @@ export function pending(r:Reader,rows:Entry[]){
   if(!pick?.key||rows.some(x=>x.opening===pick.key))return;
   return sheet(r,day)?.options.find(x=>x.id===pick.key&&!x.hold&&x.slot);
 }
-export function feasible(r:View,life:LifeConfig,actor:string,slot:Slot){
+export function feasible(r:View,life:LifeConfig,actor:string,slot:Slot,routeAt=r.nowMs){
   const p=lifeActor(r,actor),env=lifeEnvironment(r),story=r.getAttribute(STORY) as StoryState;
-  const path=route(life,env,p.place,slot.place,r.nowMs,actor);
+  const path=route(life,env,p.place,slot.place,routeAt,actor);
   const free=Math.max(r.nowMs,...p.active.map(a=>a.segmentStart+a.duration-a.elapsed));
   const end=slot.time+life.actions[slot.action]!.minutes*MINUTE;
   if(!path||free+(path.travelMinutes+3)*MINUTE>slot.time||!permitted(life,env,actor,slot))return false;

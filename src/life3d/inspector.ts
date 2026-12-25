@@ -1,11 +1,12 @@
 import {
-  BackSide, Color, Group, Mesh, MeshBasicMaterial, OrthographicCamera, PCFShadowMap, PlaneGeometry,
+  BackSide, Color, DoubleSide, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, OrthographicCamera, PCFShadowMap, PlaneGeometry,
   Scene, ShaderMaterial, SphereGeometry, Vector3, WebGLRenderer, type Object3D,
 } from "three";
 import { loadCast, loadPlace, loadCatalog } from "./assets.ts";
 import { actorFile, cast, castIds, CastActor, type CastId } from "./cast-actor.ts";
 import { LightRig } from "./lighting.ts";
-import { schoolPrint } from "./school-print.ts";
+import {fetchGameAsset} from "../adapters/game-assets.ts";
+import type {Plan} from "./walk/path.ts";
 import type { Locations } from "./catalog.ts";
 
 const el=<T extends HTMLElement>(id:string)=>document.getElementById(id) as T;
@@ -93,7 +94,7 @@ function render(dt:number){
   camera.right=camera.top*aspect;camera.left=-camera.right;
   const school=locationSelect.value==="classroom";
   focus.set(classroomX,rowY+(near?1.13:.805),near?offsets[position]!:0);
-  const distance=school ? .81 : 4.4;
+  const distance=4.4;
   goTo.set(-Math.cos(azimuth)*distance,tilt*distance,Math.sin(azimuth)*distance);
   camera.position.copy(focus).add(goTo);camera.lookAt(focus);camera.updateProjectionMatrix();
   for(const actor of actorMap.values())actor.pose(motion.value,time,dt,dynamic.checked,school?.021:.037,cut);
@@ -120,6 +121,40 @@ function stopWith(e:unknown){
   error=e instanceof Error?e.message:String(e);
   loadMsg.hidden=false;loadMsg.textContent="无法打开检片室。"+error;console.error(e);
 }
+// Keep the neutral inspection camera and four actors in their own coordinates.
+// Use the actual school on the town plan for their classroom backdrop.
+async function classroom(){
+  const [city,plan]=await Promise.all([loadPlace("town.glb"),
+    fetchGameAsset("life3d/plan.json").then(r=>r.json() as Promise<Plan>)]);
+  const [x,y,z]=plan.sites.classroom!;
+  const floor=plan.items.filter(([,u,h,v])=>Math.abs(u-x)<12&&Math.abs(v-z)<12&&h>=y&&h<y+3.6);
+  const board=floor.filter(([key])=>key==="chalkFront").sort((a,b)=>
+    Math.hypot(a[1]-x,a[3]-z)-Math.hypot(b[1]-x,b[3]-z))[0];
+  if(!board)throw Error("青庭町教室缺少黑板");
+  const [,front,base,mid,yaw]=board;
+  // Line up in the aisle between the raised lectern and the first student row.
+  // Only transform the backdrop. The cast retains its calibrated metric ruler.
+  const aisle=1.99;
+  roomGroup.position.set(classroomX+aisle,rowY,0);
+  roomGroup.rotation.y=-Math.PI/2-yaw;
+  const material=new MeshLambertMaterial({vertexColors:true,side:DoubleSide,flatShading:true});
+  const parts=new Map<string,Mesh>();
+  city.scene.traverse(o=>{if(o instanceof Mesh)parts.set(o.name,o)});
+  const axis=new Vector3(1,0,0).applyAxisAngle(new Vector3(0,1,0),-roomGroup.rotation.y);
+  for(const [name,u,h,v,angle] of [...floor,...plan.items.filter(([key])=>key==="schoolWing")]){
+    // A measuring shot needs a clear foreground even when rotated.
+    if(name!=="schoolWing"){
+      if(Math.hypot(u-front,v-mid)>5.3||name.startsWith("Glass"))continue;
+      if(name!=="homeroom"&&(u-front)*axis.x+(v-mid)*axis.z < -aisle)continue;
+    }
+    const source=parts.get(name);
+    if(!source)continue;
+    const mesh=new Mesh(source.geometry,material);
+    mesh.position.set(u-front,h-base,v-mid);
+    mesh.rotation.y=angle;
+    roomGroup.add(mesh);
+  }
+}
 async function init(){
   renderer=new WebGLRenderer({canvas,antialias:true,powerPreference:"high-performance"});
   renderer.setClearColor(new Color(0xe7eae4));
@@ -135,9 +170,7 @@ async function init(){
     loadMsg.textContent="正在载入角色与教室　"+status.size+"/4";
   };
   const catalogTask=loadCatalog().then(v=>{locations=v.locations;});
-  const roomTask=loadPlace("places/classroom.glb").then(v=>{
-    schoolPrint(v.scene,"classroom");lights.paint(v.scene,false,true);roomGroup.add(v.scene);
-  });
+  const roomTask=classroom();
   const actorTask=Promise.all(castIds.map(async(id,i)=>{
     const data=await loadCast(id);
     const actor=new CastActor(id,data);

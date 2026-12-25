@@ -1,3 +1,4 @@
+import { playerFixture } from "./player-fixture.mjs";
 import assert from "node:assert/strict";
 import { mkdir,writeFile } from "node:fs/promises";
 import { chromium } from "playwright-core";
@@ -10,7 +11,7 @@ import { checkpoint,createFixture,go,loadFile,manualSave,settings } from "./fron
 const out="dist/p0-evidence";
 await mkdir(out,{recursive:true});
 await writeFile("dist/p0-cache-setup.html","<!doctype html><meta charset=utf-8><title>Cache test fixture</title>");
-const entry=new URL("../dist/index.html",import.meta.url).href;
+const entry=await playerFixture();
 const setup=new URL("../dist/p0-cache-setup.html",import.meta.url).href;
 const browser=await chromium.launch(process.env.BROWSER_EXECUTABLE?{executablePath:process.env.BROWSER_EXECUTABLE}:{});
 const results=[];

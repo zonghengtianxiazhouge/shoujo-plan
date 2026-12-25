@@ -15,7 +15,8 @@ import { at,latestTurn,meetVoice,moment,town } from "./fixtures/lived-stories.ts
 
 test("遍历正式动作、开局和每日定义，能讲的每个动作都有两种视角，旁人的开场白不算我的",()=>{
   const life=town.config.life,all=Object.keys(life.actions),e=town.start(20261206,true),s=storyView(e);
-  const privateOrRoutine=["drink","idle","shower","sleep","walk","wash"];
+  // 课间当下看得到的动作，不等于可主动邀约、事后追问的剧情。
+  const privateOrRoutine=["change-books","drink","idle","shelf-break","shower","sleep","walk","wash","window-break"];
   assert.deepEqual(all.filter(id=>!narratable(id)).sort(),privateOrRoutine);
   for(const action of all){
     for(const phase of phases){

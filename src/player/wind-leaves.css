@@ -1,0 +1,369 @@
+/* 窗风 · 阅读。The same page objects and their real pagers survive every page turn. */
+#player[data-wind] :is(#panel,#scene-sheet) .edge-title{
+ position:absolute;inset:0 auto auto 0;clip-path:inset(50%);margin:0;padding:0;width:1px;height:1px;overflow:hidden;pointer-events:none
+}
+#player[data-wind] .edge-bar nav [data-page=observe],
+#player[data-wind] #panel .edge-bar nav #dismiss {background:none;color:var(--milk);letter-spacing:.12em}
+#player[data-wind] .edge-bar nav button:hover{color:var(--gold)}
+#player[data-wind] :is(.leaf-foot,#panel .leaf-foot):has(.folio-pager[hidden]),#player[data-wind] #panel .leaf-foot{display:none}
+#player[data-wind] .leaf-foot{align-items:center;display:flex;bottom:calc(var(--y) - 2px)}
+#player[data-wind] .leaf-foot .folio-pager{max-width:100%;padding:0;display:flex;flex-wrap:nowrap;align-items:center}
+#player[data-wind] .leaf-foot .folio-pager button{white-space:nowrap;min-width:0;min-height:36px;background:none;border:none;clip-path:none;box-shadow:none;padding:0;letter-spacing:.08em}
+#player[data-wind] .leaf-foot .folio-pager button::before{border-radius:4px;border:1px solid #fff6;color:inherit;background:#fff1;box-shadow:none;font-weight:400}
+#player[data-wind] .leaf-foot .folio-pager button:disabled{color:var(--milk);opacity:.42}
+#player[data-wind] .leaf-foot .folio-pager>span{display:none}
+#player[data-wind] :is(#page-diary,#page-scrapbook,#page-archive,#panel){
+ --spine:clamp(12px,1.5vw,30px);
+ --line-height:clamp(55px,min(6vw,9.8vh),124px);
+ --gap-line:clamp(16px,3.25vh,42px);
+ --muted:#f2edf1dc;
+ color:var(--milk);background:none;box-shadow:none;font:400 var(--wind-text)/1.6 var(--sans);text-shadow:var(--shadow);
+ letter-spacing:.06em;overflow:auto;scrollbar-width:thin;scrollbar-color:#ffffff5e transparent
+}
+#player[data-wind] #panel{overflow:hidden}
+#player[data-wind] :is(#page-diary,#page-scrapbook,#page-archive,#panel) :is(.diary-layout,.scrap-spread,.archive-reader,.divine-desk){
+  outline:0;display:grid;grid-template-columns:43% minmax(0,1fr);grid-template-rows:100%;column-gap:9%;
+  align-items:center;justify-content:normal;padding:0 4.8%;height:100%;min-height:0;max-height:none;min-width:0;
+  background:none;box-shadow:none;border:none;border-radius:0;isolation:isolate;overflow:visible
+}
+#player[data-wind] #panel .divine-desk{height:auto;padding-inline:calc(var(--sheet-x)*.048)}
+#player[data-wind] :is(.diary-index,.archive-index,.scrap-index,#panel .divine-menu){
+ display:flex;flex-direction:column;overflow:auto;align-self:center;align-items:stretch;justify-content:flex-start;gap:0;
+ height:auto;min-height:0;max-height:100%;background:none;border:none;clip-path:none;position:relative;
+ padding:3px 4px 7px 1px;margin:0;min-width:0;width:100%;color:var(--milk);text-shadow:var(--shadow);box-shadow:none;border-radius:0;
+ scrollbar-width:thin;scrollbar-color:#ffffff5e transparent
+}
+#player[data-wind] :is(.diary-index,.archive-index,.scrap-index,#panel .divine-menu) .wind-heading{
+ flex:none;margin-left:var(--spine);margin-bottom:var(--gap-line);font-weight:400;line-height:1.45;color:var(--milk)
+}
+#player[data-wind] .wind-list{
+ flex:0 1 auto;position:relative;display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;
+ min-width:0;min-height:0;height:auto;max-height:calc(var(--line-height)*4.57);overflow:auto;overflow-x:hidden;
+ border:0;background:none;margin:0;padding:0;gap:0;scrollbar-width:thin;scrollbar-color:#ffffff56 transparent
+}
+#player[data-wind] :is(.wind-list,#panel .divine-menu) .wind-index-item{
+ all:unset;box-sizing:border-box;flex:none;display:flex;position:relative;align-items:center;
+ gap:clamp(12px,1.4vw,32px);min-height:var(--line-height);padding:.44em .18em .44em var(--spine);letter-spacing:.12em;
+ font:450 var(--wind-text)/1.55 var(--sans);text-align:left;cursor:pointer;color:var(--milk);
+ border-left:3px solid transparent;transition:color .18s,background-color .18s;text-shadow:var(--shadow)
+}
+#player[data-wind] :is(.wind-list,#panel .divine-menu) .wind-index-item::after{
+ content:"";display:block;position:absolute;inset:auto 0 0 var(--spine);width:auto;height:1px;background:linear-gradient(90deg,#fff5,#fff3);border:0;transform:none
+}
+#player[data-wind] :is(.wind-list,#panel .divine-menu) .wind-index-item::before{content:none}
+#player[data-wind] :is(.wind-list,#panel .divine-menu) .wind-index-item:is(:hover,:focus-visible){color:var(--gold);background:#fff1}
+#player[data-wind] :is(.wind-list,#panel .divine-menu) .wind-index-item:is([aria-current=true],[aria-pressed=true]){
+ color:var(--gold);border-left-color:var(--gold);
+ background:linear-gradient(90deg,#ffdfaa42,#ffebdb18 70%,transparent);font-weight:510
+}
+#player[data-wind] .wind-index-item .icon{width:1.18em;height:1.18em;flex:none;color:inherit;transform:none}
+#player[data-wind] .wind-index-item>span:not(.wind-still,.wind-lock){display:block;min-width:0;line-height:1.45;flex:1}
+#player[data-wind] .wind-index-item :is(strong,time){display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;font:inherit;color:inherit;letter-spacing:inherit}
+#player[data-wind] .wind-index-item :is(strong+time,small){font:430 var(--wind-small)/1.6 var(--sans);letter-spacing:.105em;margin-top:.17em;opacity:.91}
+#player[data-wind] .wind-index-item small{margin:0 .6em 0 auto}
+#player[data-wind] :is(#page-diary,#page-scrapbook) .wind-index-item[aria-current=true]::before,
+#player[data-wind] #panel .divine-menu button[data-power]:not([data-power=weather],[data-locked])::before{
+ content:"";position:relative;display:block;order:2;width:.37em;height:.37em;inset:auto;margin-left:auto;margin-right:.61em;
+ background:none;border:solid currentColor;border-width:1.4px 1.4px 0 0;transform:rotate(45deg);flex:none;border-radius:0;box-shadow:none
+}
+
+/* Select dates in the margin; keep the handwriting and the keepsakes on paper. */
+#player[data-wind] :is(.diary-dates,.diary-legend,.diary-ribbon svg){display:none}
+#player[data-wind] .diary-months:not([hidden]){display:flex;align-items:center;gap:10px;margin:1em 0 0 var(--spine)}
+#player[data-wind] :is(.diary-month,.diary-months button,.diary-month::after){
+ color:var(--muted);background:none;padding:0;min-height:32px;font:400 var(--wind-small)/1.4 var(--sans);letter-spacing:.08em
+}
+#player[data-wind] .diary-month::after{content:"月  ▾";margin-left:4px}
+#player[data-wind] :is(.diary-month,.diary-months button):hover{color:var(--gold)}
+#player[data-wind] .diary-months button:disabled{opacity:.4}
+#player[data-wind] .diary-sheet{
+ --pen:#4b4057;--accent:#846691;--rule:#bfabc0a1;--pencil:#6e6278;--page:#faf8f1;
+ justify-self:center;position:relative;display:flex;flex-direction:column;
+ height:94%;max-height:69vh;width:min(94%,54vh);min-height:0;max-width:100%;padding:2.6vh 2.2vw 2.2vh 2.7vw;
+ color:var(--pen);background:linear-gradient(90deg,#d9ccc3 0,#faf8f0 3%,#fdfaf3 44%,#fbf8ed 100%);border:0;
+ border-radius:0 10px 9px 0;box-shadow:-5px 0 #e9dbc4,-9px 0 #846e8e,2px 4px #a494b0,0 12px 34px #21153256;outline:0;
+ text-shadow:none;letter-spacing:.01em;transform:rotate(.18deg);overflow:hidden
+}
+#player[data-wind] .diary-sheet::before,#player[data-wind] .diary-dateline::after{content:none}
+#player[data-wind] .diary-dateline{display:flex;align-items:center;gap:1.13em;border:0;margin:0 0 .74em;padding:0;flex:none}
+#player[data-wind] .diary-dateline .folio-date{margin:0;font:460 var(--wind-small)/1.62 var(--sans);color:#675a71;letter-spacing:.09em;text-shadow:none}
+#player[data-wind] .diary-weekday{font:400 .81em var(--sans);letter-spacing:.09em;color:#7d7083}
+#player[data-wind] .diary-ribbon{
+ position:absolute;top:-1px;right:8%;width:1.05em;height:2.53em;clip-path:polygon(0 0,100% 0,100% 100%,50% 82%,0 100%);
+ background:#9382a8;box-shadow:none;border:0;padding:0;transform:none
+}
+#player[data-wind] .diary-lines{--leading:clamp(36px,min(3vw,4.8vh),76px);padding:0;position:relative;display:flex;flex-direction:column;min-height:0;
+ flex:1;overflow:auto;gap:0;background:none;scrollbar-width:thin;scrollbar-color:#69547f47 transparent}
+#player[data-wind] .diary-prose{
+ font:400 clamp(23px,min(1.98vw,3.55vh),44px)/var(--leading) JasonHandwriting1,"KaiTi",serif;
+ color:var(--pen);letter-spacing:.015em;padding:0;margin:0;white-space:pre-wrap;
+ background:repeating-linear-gradient(transparent 0 calc(var(--leading) - 1px),#b49ea956 calc(var(--leading) - 1px) var(--leading))
+}
+#player[data-wind] .diary-sketch{flex:none;display:block;pointer-events:none;width:56%;height:min(23vh,16vw);object-fit:contain;margin:auto 0 0 auto;mix-blend-mode:multiply;opacity:.82;filter:grayscale(.3) hue-rotate(295deg)}
+#player[data-wind] .diary-keepsakes:empty,#player[data-wind] .diary-lines p:empty{display:none}
+#player[data-wind] #diary-retry{flex:none;align-self:flex-start;width:auto;margin:.9em 0 0;padding:.24em .07em;min-height:34px;color:#6f567f;font:470 var(--wind-small)/1.5 var(--sans);border:0;border-bottom:1px solid #a398b0;background:none;box-shadow:none}
+#player[data-wind] #diary-retry:enabled:hover{color:#3c264e;border-color:#634778}
+
+/* 日历索引与生活时间线。The original filters and file management remain available. */
+#player[data-wind] #page-archive .archive-reader{height:100%}
+#player[data-wind] #page-archive .archive-index{display:flex;align-items:stretch;justify-content:flex-start}
+#player[data-wind] #page-archive .archive-index .wind-index-item{min-height:calc(var(--line-height)*.81)}
+#player[data-wind] .archive-date-heading,#player[data-wind] .archive-files{padding:.55em 0 0 var(--spine);margin:0}
+#player[data-wind] .archive-date-pick .folio-date,#player[data-wind] .archive-files summary,
+#player[data-wind] #page-archive .archive-index .settings-help{
+ color:var(--muted);font:440 var(--wind-small)/1.68 var(--sans);letter-spacing:.075em;margin:0;text-shadow:var(--shadow);cursor:pointer
+}
+#player[data-wind] .archive-date-pick:focus-within{outline:1px solid var(--gold)}
+#player[data-wind] .archive-index .archive-actions{margin:0;display:flex;flex-wrap:wrap;gap:0 1.26em;padding:.3em 0;border:0}
+#player[data-wind] .archive-index .archive-actions :is(button,label){display:flex;align-items:center;background:none;box-shadow:none;padding:.33em 0;gap:.4em;border:none;
+ color:var(--milk);font:430 var(--wind-small)/1.45 var(--sans);text-shadow:var(--shadow);cursor:pointer}
+#player[data-wind] .archive-index .archive-actions :is(button,label):hover,
+#player[data-wind] .archive-index summary:hover,#player[data-wind] .archive-date-pick:hover .folio-date{color:var(--gold)}
+#player[data-wind] #archive-import-note:empty,#player[data-wind] .archive-folders:empty{display:none}
+#player[data-wind] #page-archive .archive-index .settings-help:not(:empty){padding:.25em 0;cursor:auto;text-wrap:pretty}
+#player[data-wind] #page-archive #archive-import-note:not(:empty){padding-left:var(--spine)}
+#player[data-wind] #page-archive .archive-leaf{max-height:100%;min-height:0;display:flex;justify-content:center;flex-direction:column;background:none;padding:.16em;height:auto;width:100%}
+#player[data-wind] #page-archive .archive-fields{gap:1.45em;flex:none;display:flex;justify-content:flex-start;align-items:center;padding:0;margin:0 0 1.24em 0}
+#player[data-wind] #page-archive .archive-field,
+#player[data-wind] #page-archive .archive-field select,
+#player[data-wind] .scrap-index .scrap-picker select{
+ box-shadow:none;clip-path:none;text-indent:0;min-width:0;width:auto;max-width:100%;height:auto;min-height:32px;padding:0;
+ font:440 var(--wind-small)/1.6 var(--sans);letter-spacing:.075em;border:none;background:none;color:var(--milk);text-shadow:var(--shadow);cursor:pointer
+}
+#player[data-wind] #page-archive .archive-field :is(option,optgroup),#player[data-wind] .scrap-index select :is(option,optgroup){color:#493f57;background:#fcf8ef}
+#player[data-wind] .archive-leaf .archive-field[data-caption]::after{width:.34em;height:.34em;right:auto;margin:0 .3em .16em .8em;border-width:0 1.5px 1.5px 0}
+#player[data-wind] .archive-leaf .archive-field:hover,#player[data-wind] .archive-field select:hover{color:var(--gold)}
+#player[data-wind] #page-archive .archive-paper{
+ display:block;background:none;box-shadow:none;overflow:auto;position:relative;flex:0 1 auto;min-height:0;max-height:100%;border:none;margin:0;padding:0 .8em .4em 0;
+ scrollbar-width:thin;scrollbar-color:#ffffff52 transparent;border-radius:0
+}
+#player[data-wind] #archive-day-entries{list-style:none;overflow:visible;padding:0;margin:.15em 0}
+#player[data-wind] #archive-day-entries li{
+ display:grid;grid-template-columns:3.46em minmax(0,1fr);align-items:baseline;gap:1.12em;position:relative;
+ background:none;padding:0;margin:0;border:none;font:440 var(--wind-text)/1.55 var(--sans);letter-spacing:.07em
+}
+#player[data-wind] #archive-day-entries li time{
+ font:inherit;align-self:baseline;color:var(--milk);font-variant-numeric:tabular-nums;text-align:left;letter-spacing:.065em;
+ padding:0;background:none;box-shadow:none;clip-path:none;transform:none;white-space:nowrap;text-shadow:var(--shadow)
+}
+#player[data-wind] #archive-day-entries li>div{position:relative;border:none;font:inherit;min-width:0;padding:0 0 clamp(14px,3.06vh,40px) 1.72em;color:var(--milk)}
+#player[data-wind] #archive-day-entries li>div::before{
+ content:"";position:absolute;inset:.79em auto auto 0;width:.44em;height:.44em;border-radius:50%;
+ transform:translate(-50%,-50%);background:#eee2df;box-shadow:0 0 7px #1f1c344a;border:none
+}
+#player[data-wind] #archive-day-entries li:not(:last-child)>div::after{content:"";position:absolute;top:.79em;left:0;width:1px;height:100%;background:#fff6}
+#player[data-wind] #archive-day-entries li:last-child>div{padding-bottom:.1em}
+#player[data-wind] #archive-day-entries li:last-child>div::before{background:var(--gold);box-shadow:0 0 0 .21em #ffdfa32b,0 0 9px #ffcc87}
+#player[data-wind] #archive-day-entries li:last-child :is(time,.archive-kind){color:var(--gold)}
+#player[data-wind] #archive-day-entries li>div .archive-kind{font:510 1em/1.55 var(--sans);color:var(--milk);letter-spacing:.09em}
+#player[data-wind] #archive-day-entries .archive-kind::before{content:none}
+#player[data-wind] #archive-day-entries li>div p,#player[data-wind] .archive-paper .muted{
+ color:var(--milk);font:430 var(--wind-small)/1.79 var(--sans);letter-spacing:.055em;padding:0;margin:.21em 0 0;border:none;white-space:pre-wrap
+}
+#player[data-wind] #page-archive .archive-folders:not(:empty){position:relative;max-width:92%;margin:1.4em auto;text-shadow:none}
+
+/* 手账。Small location prints on the index use one real contact sheet from Three.js. */
+#player[data-wind] #page-scrapbook .scrap-blank{
+ display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;height:100%;
+ background:none;padding:0;color:var(--milk);box-shadow:none;outline:none;border:0;text-shadow:var(--shadow)
+}
+#player[data-wind] #page-scrapbook .scrap-blank :is(h2,p){color:inherit;font:440 var(--wind-text)/1.7 var(--sans);letter-spacing:.12em}
+#player[data-wind] #page-scrapbook .scrap-blank h2{font-size:var(--wind-title)}
+#player[data-wind] .scrap-blank>.icon{color:var(--gold)}
+#player[data-wind] #page-scrapbook :is(.scrap-quick,.scrap-binding,.scrap-caption,.scrap-open-day),
+#player[data-wind] .scrap-spread::before,#player[data-wind] .scrap-spread::after,#player[data-wind] .scrap-index::before,
+#player[data-wind] .scrap-page::after,#player[data-wind] .scrap-page>header::before,
+#player[data-wind] .scrap-index .scrap-picker::before,#player[data-wind] .scrap-index .scrap-picker::after{display:none}
+#player[data-wind] .scrap-index .scrap-dateline{flex:none;display:block;margin:0 0 1.08em var(--spine);border:0;padding:0}
+#player[data-wind] .scrap-index .scrap-dateline header{display:flex;align-items:center;flex-wrap:wrap;justify-content:flex-start;gap:.33em 1.55em}
+#player[data-wind] .scrap-index .scrap-dateline header button{
+ color:var(--milk);margin:0;padding:.3em 0;min-height:32px;border:0;border-bottom:1px solid transparent;
+ background:none;box-shadow:none;clip-path:none;font:445 var(--wind-small)/1.6 var(--sans);letter-spacing:.11em;text-shadow:var(--shadow);transform:none
+}
+#player[data-wind] .scrap-index .scrap-dateline header button::after{content:none}
+#player[data-wind] .scrap-index .scrap-dateline header button:is([aria-pressed=true],:hover){color:var(--gold);border-bottom-color:var(--gold)}
+#player[data-wind] .scrap-index .scrap-picker{background:none;display:block;margin:0 0 .73em var(--spine);font:inherit;min-width:0;max-width:94%}
+#player[data-wind] .scrap-index .scrap-picker select{appearance:auto;padding-right:.4em;color:var(--gold)}
+#player[data-wind] .wind-still{display:block;height:auto;aspect-ratio:16/9;width:100%}
+#player[data-wind] #page-scrapbook .wind-list .wind-still{
+ width:min(26%,calc(var(--line-height)*1.21));flex:none;border:1px solid #fffbefa8;box-shadow:0 2px 8px #21142a24
+}
+#player[data-wind] #page-scrapbook .scrap-page{
+ display:flex;flex-direction:column;position:relative;isolation:isolate;min-width:0;min-height:0;width:96%;height:100%;max-height:100%;
+ background:none;box-shadow:none;border:none;padding:0;margin:0;align-self:center;justify-content:center;overflow:visible;
+ color:var(--milk);font:430 var(--wind-text)/1.71 var(--sans);letter-spacing:.055em
+}
+#player[data-wind] #page-scrapbook .scrap-page .scrap-visual{
+ flex:none;position:relative;display:block;align-self:center;max-width:92%;width:min(86%,50vh);height:auto;margin:2.3vh auto 3.4vh;
+ transform:rotate(-2.5deg);overflow:visible;padding:0
+}
+#player[data-wind] #page-scrapbook .scrap-page.keepsake .scrap-visual{display:none}
+#player[data-wind] #page-scrapbook .scrap-page.keepsake .scrap-writing{max-height:none}
+#player[data-wind] #page-scrapbook .keepsake .scrap-echo span:first-child{color:var(--gold)}
+#player[data-wind] #page-scrapbook .scrap-visual .scrap-photo{
+ position:relative;display:block;width:100%;height:auto;min-height:0;padding:2.3% 2.3% .38em;overflow:visible;
+ font:400 1em/1.45 var(--sans);box-shadow:0 8px 22px #20162f4d;background:#fffcf4;color:#50425c;transform:none;border:0;border-radius:1px;text-shadow:none
+}
+#player[data-wind] #page-scrapbook .scrap-visual .scrap-photo::before{
+ content:"";position:absolute;z-index:1;left:34%;top:-5%;width:32%;height:9.3%;transform:rotate(-1deg);
+ background:repeating-linear-gradient(109deg,#f9e7acbd 0 .4em,#f4dda2bf .4em .8em);box-shadow:0 1px #b0a1784f
+}
+#player[data-wind] #page-scrapbook .scrap-photo .scrap-place{color:#56475d;display:flex;justify-content:center;align-items:center;gap:.45em;margin:.29em auto 0;
+ font:420 var(--wind-small)/1.44 var(--sans);letter-spacing:.08em}
+#player[data-wind] #page-scrapbook .scrap-place svg{color:inherit}
+#player[data-wind] #page-scrapbook .scrap-place time{display:none}
+#player[data-wind] #page-scrapbook .scrap-place .scrap-play{color:#805769}
+#player[data-wind] #page-scrapbook .scrap-page>header{
+ display:flex;align-items:baseline;gap:.7em;justify-content:space-between;flex:none;border:none;padding:0;margin:.2em 0 .41em
+}
+#player[data-wind] #page-scrapbook .scrap-page>header h2{color:var(--milk);font:470 1.3em/1.48 var(--sans);margin:0;letter-spacing:.112em}
+#player[data-wind] .scrap-page>header .scrap-moment{font:420 var(--wind-small)/1.65 var(--sans);letter-spacing:.086em;white-space:nowrap;color:var(--muted)}
+#player[data-wind] .scrap-page .scrap-writing{
+ color:var(--milk);min-height:0;flex:0 1 auto;max-height:48%;overflow:auto;padding:0 .45em .2em 0;margin:0;
+ font:440 var(--wind-small)/1.89 var(--sans);scrollbar-width:thin;scrollbar-color:#ffffff5e transparent
+}
+#player[data-wind] .scrap-page .scrap-entry{min-height:0;margin:0;padding:0 0 .54em;color:var(--milk);gap:.53em;background:none;outline-offset:-1px}
+#player[data-wind] .scrap-page .scrap-entry+.scrap-entry{padding-top:.84em;border-top:1px solid #ffffff3f}
+#player[data-wind] .scrap-page .scrap-line{
+ font:430 var(--wind-small)/1.91 var(--sans);letter-spacing:.074em;color:var(--milk);margin:0;padding:0
+}
+#player[data-wind] .scrap-page :is(.scrap-when,.scrap-when time,.scrap-when span,.scrap-echo,.scrap-talk summary,.scrap-links button,.scrap-chance,.scrap-retry,.scrap-after,.scrap-talk button){color:var(--gold);font:455 var(--wind-small)/1.62 var(--sans);letter-spacing:.06em}
+#player[data-wind] .scrap-page :is(.scrap-gift,.episode-paper,.scrap-talk blockquote,.scrap-voice,.scrap-receipt){color:var(--pen);text-shadow:none}
+#player[data-wind] .scrap-page .scrap-entry .scrap-entry-foot{display:flex;position:static;border:none;margin:.41em 0 0;justify-content:flex-start;flex-wrap:wrap;padding:0;gap:.51em 1.2em;background:none}
+#player[data-wind] #page-scrapbook .scrap-entry-foot button,
+#player[data-wind] #page-scrapbook button.scrap-ask,
+#player[data-wind] .scrap-page button.wind-open-day{
+ min-height:34px;display:inline-flex;gap:.6em;flex:none;padding:.14em 0;align-items:center;justify-content:flex-start;
+ color:var(--gold);background:none;border:none;border-radius:0;box-shadow:none;border-bottom:1px solid #fce1aa98;clip-path:none;
+ font:480 var(--wind-small)/1.75 var(--sans);letter-spacing:.075em;text-shadow:var(--shadow);transform:none;cursor:pointer
+}
+#player[data-wind] #page-scrapbook .scrap-ask::before{content:none}
+#player[data-wind] #page-scrapbook .scrap-ask{margin-left:0}
+#player[data-wind] #page-scrapbook .scrap-photo .scrap-place>.icon{display:none}
+#player[data-wind] #page-scrapbook .scrap-photo .scrap-place{font-family:JasonHandwriting1,var(--sans);font-size:1.17em;line-height:1.21}
+#player[data-wind] #page-scrapbook .scrap-writing :is(.scrap-line,.scrap-entry-foot){text-align:left}
+#player[data-wind] #page-scrapbook .scrap-entry-foot .wind-open-day{color:var(--milk);border-bottom-color:transparent;margin:0 0 0 auto}
+#player[data-wind] .scrap-page button.wind-open-day{align-self:flex-end;color:var(--milk);border-bottom-color:transparent;margin:.35em 0 0}
+#player[data-wind] .scrap-page .wind-open-day svg{width:1.12em;height:1.12em}
+#player[data-wind] #page-scrapbook .scrap-ask:hover,#player[data-wind] .scrap-page button.wind-open-day:hover{color:var(--gold);border-bottom-color:var(--gold)}
+#player[data-wind] #page-scrapbook .scrap-marks{letter-spacing:0;text-shadow:none}
+
+/* 天象。The old powers form still owns unlocks, targets and command permissions. */
+#player[data-wind] #panel .divine-desk::before,#player[data-wind] #panel .divine-menu::before,
+#player[data-wind] #panel .divine-menu::after,#player[data-wind] #panel .divine-desk::after,
+#player[data-wind] #panel .power-card::before,#player[data-wind] #panel .power-card::after,
+#player[data-wind] #panel .divine-menu button.wind-index-item::before{content:none}
+#player[data-wind] #panel .divine-menu .wind-index-item{min-height:calc(var(--line-height)*.78)}
+#player[data-wind] #panel .wind-lock:not([hidden]){display:flex;align-items:center;justify-content:center;flex:none;margin:0 .42em 0 auto}
+#player[data-wind] .wind-lock svg{height:1.03em;width:1.03em;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+#player[data-wind] #panel .divine-menu button small:empty{display:none}
+#player[data-wind] #panel #panel-body{
+ display:flex;flex-direction:column;align-items:center;align-self:center;justify-content:flex-start;width:100%;
+ max-height:100%;height:auto;min-height:0;border:none;position:relative;overflow:auto;padding:0;margin:0;
+ color:var(--milk);font:440 var(--wind-text)/1.64 var(--sans);text-shadow:var(--shadow);scrollbar-width:thin;scrollbar-color:#fff6 transparent
+}
+#player[data-wind] #panel .power-card{
+ flex:0 0 auto;position:relative;width:100%;max-width:100%;padding:.32em;margin:0;min-height:0;
+ color:var(--milk);background:none;box-shadow:none;clip-path:none;border:none;isolation:isolate;overflow:visible
+}
+#player[data-wind] #panel .power-card-heading{display:flex;align-items:center;gap:.48em;line-height:1.56;padding-bottom:.7em;border-bottom:1px solid #fff4}
+#player[data-wind] #panel .power-card-heading .icon{color:var(--gold)}
+#player[data-wind] #panel .power-card-heading h3{font:470 1.31em/1.5 var(--sans);color:var(--milk);letter-spacing:.14em}
+#player[data-wind] #panel .power-card-heading small{color:var(--muted);font:450 var(--wind-small)/1.55 var(--sans);margin-left:auto}
+#player[data-wind] #panel #power-weather{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0;gap:1.3vh}
+#player[data-wind] #panel #power-weather .power-card-heading{border:none;padding:0;display:block}
+#player[data-wind] #panel #power-weather .power-card-heading:has(small[hidden]),
+#player[data-wind] #panel #power-weather .power-card-heading :is(h3,svg),#player[data-wind] #panel #sky-time :is(b,svg){display:none}
+#player[data-wind] #panel .sky-dial{
+ position:relative;display:block;align-self:center;width:min(100%,84vh);height:auto;max-height:none;flex:none;margin:0;
+ z-index:0;filter:none;aspect-ratio:520/324;background:none;pointer-events:none
+}
+#player[data-wind] #panel .sky-dial svg{width:100%;height:100%;display:block;overflow:visible;filter:drop-shadow(0 6px 8px #29213742)}
+#player[data-wind] #panel .sky-place{gap:.64em;padding:0;margin:.75em 0 0;display:flex;align-items:center;justify-content:center;text-align:center;
+ font:485 1.17em/1.6 var(--sans);letter-spacing:.16em;flex-wrap:wrap;color:var(--milk)}
+#player[data-wind] #panel .sky-place>.icon{display:none}
+#player[data-wind] #panel #sky-time{padding:0;margin:0;display:flex;align-items:center;gap:.64em;color:inherit;border:none;font:inherit}
+#player[data-wind] #panel #sky-time:has(span:empty){display:none}
+#player[data-wind] #panel #sky-time::before{content:"";background:var(--gold);height:.27em;width:.27em;transform:rotate(45deg)}
+#player[data-wind] #panel #sky-time span{color:inherit;font:inherit}
+#player[data-wind] #panel #weather-controls{margin:1.85vh 0 0}
+#player[data-wind] #panel .power-buttons{display:flex;align-items:center;justify-content:center;gap:.31em 0;flex-wrap:wrap}
+#player[data-wind] #panel .power-controls .ui-button{
+ display:inline-flex;gap:.65em;align-items:center;justify-content:center;min-width:0;padding:.38em .84em;
+ color:var(--gold);background:none;clip-path:none;border:0;border-radius:0;border-bottom:1px solid #ffdda493;
+ box-shadow:none;text-shadow:var(--shadow);transform:none;letter-spacing:.12em;font:460 var(--wind-text)/1.5 var(--sans)
+}
+#player[data-wind] #panel .power-buttons .ui-button{padding:.38em 1.08em;border-bottom:0;position:relative}
+#player[data-wind] #panel .power-buttons .ui-button+.ui-button::before{
+ content:"";inset:auto auto auto 0;position:absolute;width:1px;height:1em;background:#fff5;clip-path:none;transform:none
+}
+#player[data-wind] #panel .power-buttons .ui-button .icon{color:inherit;width:1.13em;height:1.13em}
+#player[data-wind] #panel #release-rain{font-size:var(--wind-small);color:var(--milk);padding-inline:1.28em}
+#player[data-wind] #panel #power-weather[data-rain=false] #call-clear,#player[data-wind] #panel #power-weather[data-rain=true] #call-rain{color:var(--muted)}
+#player[data-wind] #panel .power-controls .ui-button:enabled:hover{background:#ffffff14;color:var(--gold)}
+#player[data-wind] #panel .power-controls .ui-button:disabled{opacity:.5}
+#player[data-wind] #panel :is(#panel-note,#holdings){margin:.64em 0 0;padding:.22em .68em;flex:0 0 auto;color:var(--milk);background:none;border:0;max-height:18vh;overflow:auto;
+ text-align:center;font:420 var(--wind-small)/1.58 var(--sans);text-shadow:var(--shadow)}
+#player[data-wind] #panel :is(#gift-pocket,#chance-pocket){color:var(--gold)}
+#player[data-wind] #panel .power-controls :is(.muted,summary,.power-fields label,#wish-form label){
+ color:var(--muted);font:440 var(--wind-small)/1.75 var(--sans);letter-spacing:.07em
+}
+#player[data-wind] #panel .power-controls :is(select,input,textarea,#wish-text){
+ border:1px solid #fff5;border-radius:3px;color:var(--milk);background:#211e3538;text-shadow:var(--shadow);
+ min-height:2.44em;padding:.34em .63em;letter-spacing:.055em;font:435 var(--wind-small)/1.65 var(--sans)
+}
+#player[data-wind] #panel .power-controls :is(option,optgroup){background:#fffaf3;color:#504159}
+
+@media(max-width:1130px),(max-height:650px){
+ #player[data-wind] :is(#page-diary,#page-scrapbook,#page-archive,#panel) :is(.diary-layout,.scrap-spread,.archive-reader,.divine-desk){padding-inline:1%;column-gap:6%;grid-template-columns:43% 51%}
+ #player[data-wind] :is(.diary-index,.archive-index,.scrap-index,#panel .divine-menu) .wind-heading{margin-bottom:1.4vh}
+ #player[data-wind] #page-scrapbook .scrap-page .scrap-visual{width:min(71%,41vh);margin:2vh auto}
+ #player[data-wind] #panel .sky-dial{width:min(98%,66vh)}
+ #player[data-wind] .scrap-index .scrap-dateline{margin-bottom:.5em}
+ #player[data-wind] .scrap-index .scrap-dateline header{gap:.3em 1em}
+ #player[data-wind] .leaf-foot .folio-pager{gap:1.46em}
+}
+@media(max-width:745px),(max-aspect-ratio:9/10){
+ #player[data-wind] :is(#page-diary,#page-scrapbook,#page-archive,#panel){--line-height:62px;--gap-line:11px;--spine:9px}
+ #player[data-wind] :is(#page-diary,#page-scrapbook,#page-archive,#panel) :is(.diary-layout,.scrap-spread,.archive-reader,.divine-desk){
+   display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;gap:1em;padding-inline:0;overflow:auto
+ }
+ #player[data-wind] :is(.diary-index,.archive-index,.scrap-index,#panel .divine-menu){flex:none;max-height:none;align-self:stretch;padding:0;overflow:visible}
+ #player[data-wind] :is(.diary-index,.archive-index,.scrap-index,#panel .divine-menu) .wind-heading{font-size:26px;line-height:1.46;margin:0 0 .4em}
+ #player[data-wind] .wind-list{flex:none;flex-direction:row;overflow:auto;max-height:100px}
+ #player[data-wind] .wind-list .wind-index-item{flex:none;gap:9px;font-size:15px;min-width:0;max-width:78vw;padding:.36em .81em}
+ #player[data-wind] .wind-index-item :is(strong+time,small){font-size:14px}
+ #player[data-wind] #page-scrapbook .wind-list .wind-still{width:60px}
+ #player[data-wind] #page-scrapbook .scrap-page{width:100%;height:auto;max-height:none;flex:none;align-self:stretch;overflow:visible;padding:0 .2em}
+ #player[data-wind] #page-scrapbook .scrap-page .scrap-visual{width:68%;max-width:340px;margin:1em auto 1.4em}
+ #player[data-wind] #page-scrapbook .scrap-page .scrap-writing{max-height:none;overflow:visible}
+ #player[data-wind] #page-scrapbook .scrap-page>header h2{font-size:1.15em}
+ #player[data-wind] #page-archive .archive-leaf{flex:none;max-height:none}
+ #player[data-wind] .archive-files,#player[data-wind] .archive-date-heading{padding:.41em 0 0 .4em}
+ #player[data-wind] #page-archive .archive-fields{gap:.91em;margin-bottom:1em}
+ #player[data-wind] #archive-day-entries li{grid-template-columns:3.23em minmax(0,1fr);gap:.64em;font-size:16px}
+ #player[data-wind] #archive-day-entries li>div{padding-left:.94em}
+ #player[data-wind] .diary-sheet{height:auto;padding:20px 23px;min-height:300px;width:calc(100% - 16px);max-width:440px;align-self:center;flex:1 0 auto}
+ #player[data-wind] .diary-months:not([hidden]){margin-top:.16em}
+ #player[data-wind] .diary-sketch{height:min(20vh,36vw)}
+ #player[data-wind] #panel .divine-menu{display:grid;grid-template-columns:repeat(4,1fr);min-height:0}
+ #player[data-wind] #panel .divine-menu .wind-heading{grid-column:1/-1}
+ #player[data-wind] #panel .divine-menu button.wind-index-item{font-size:15px;gap:5px;padding:0;justify-content:center;min-height:47px;border-left:0;border-bottom:1px solid #fff4}
+ #player[data-wind] #panel .divine-menu button.wind-index-item[aria-pressed=true]{border-bottom-color:var(--gold)}
+ #player[data-wind] #panel .divine-menu button.wind-index-item :is(small,.wind-lock),
+ #player[data-wind] #panel .divine-menu button.wind-index-item::after{display:none}
+ #player[data-wind] #panel #panel-body{flex:none;max-height:none;min-height:0;justify-content:center;align-items:center;margin:auto 0;overflow:visible}
+ #player[data-wind] #panel .sky-dial{width:min(100%,57vh)}
+ #player[data-wind] #panel .power-buttons .ui-button{padding:.34em .92em}
+ #player[data-wind] .leaf-foot{bottom:calc(var(--y) + 32px)}
+ #player[data-wind] .leaf-foot .folio-pager button::before{display:none}
+}
+@media(max-height:485px) and (min-width:746px){
+ #player[data-wind] .leaf-foot{bottom:var(--y)}
+ #player[data-wind] #page-scrapbook .scrap-page .scrap-visual{width:32vh}
+ #player[data-wind] #page-scrapbook .scrap-page>header h2{font-size:1.15em}
+ #player[data-wind] #panel .sky-dial{width:min(100%,54vh)}
+ #player[data-wind] #panel .sky-place{margin:0}
+ #player[data-wind] #panel .divine-menu button.wind-index-item{min-height:40px}
+ #player[data-wind] .diary-sheet{width:min(94%,72vh)}
+}

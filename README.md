@@ -31,19 +31,29 @@
 
 ### Windows 桌面版（推荐）
 
-在 [GitHub Release](https://github.com/zonghengtianxiazhouge/shoujo-plan/releases/tag/v0.1.0-g0-preview.2) 的附件中下载 `Shoujo-Unpacked-…-x64.zip`，选择「全部解压」，再双击解压目录里的 `少女计划.exe`。请保留同目录的资源和 DLL。后续 Windows 版本只发布 ZIP，旧版本的安装包不必下载。ZIP 包含文字与 3D，离线可玩，无需安装 Node。当前构建未签名。
+**本分支试玩：山川连街 · 窗风。** 本地构建后，在 `desktop/release/win-unpacked/` 双击 `少女计划.exe`。新局点「开始」，逐页读完五屏，周日 18:45，澪正坐在书桌前。第一次发话可以先读纸条、改稿再发。她喊停或沉默时，时间就会往前走。聊过两轮，她愿意听下去也能恢复自由操作，最迟第三轮结束序幕。之后点右上角信封「问问旁白」查看她的近况，点左上时钟调速，右上角软盘存读档。已有进度直接续玩，先另存再试别的手动档。
+
+**想扮演澪，选「自由探索」。** 已在 3D 生活中，点左下角地名旁的罗盘或按 G。WASD 走、Shift 跑、拖动环视。按 M 选「站前商店街 → 青庭写真馆 → 在此出发」，出门找橘猫，在长椅前停下按空格坐一会儿。想沿路走就选「只指路」。退出回到原来的生活进度。
+
+点相机，选「流畅 / 高清 / 极致」。三档都是同一座青庭町，切档不会把人送回门口。默认「高清 · 60 帧」。高刷屏想让转镜和行走更顺，单独把帧率改为「跟随屏幕」。这两项记在本机，不写入存档。
+
+[小镇与制作方法](docs/research/walkable-town.md) · [地图操作](docs/architecture/town-map.md) · [游戏界面](docs/architecture/page-edge.md)
+
+**此前公开的版本（不含本分支改动）：** 在 [GitHub Release](https://github.com/zonghengtianxiazhouge/shoujo-plan/releases/tag/v0.1.0-g0-preview.2) 的附件中下载 `Shoujo-Unpacked-…-x64.zip`，选择「全部解压」，再双击解压目录里的 `少女计划.exe`。请保留同目录的资源和 DLL。后续 Windows 版本只发布 ZIP，旧版本的安装包不必下载。ZIP 包含文字与 3D，离线可玩，无需安装 Node。当前构建未签名。
 
 要迁移旧网页的正式进度，请先在旧网页的「设置 → 存档」导出手动档，再在桌面版导入。原网页的进度缓存不会自动迁移。
 
 ### Web 开发与兼容入口
 
-Electron 是主要开发与交付目标。Web 仍共用模拟引擎、正式游戏界面和手动存档，用于开发、回归，以及不方便运行桌面端时的文字试玩。
+优先使用 Windows 桌面版。需要在浏览器里玩时，运行 `npm ci`、`npm run pack:3d`，双击 `dist/少女计划/打开3D.html`。也可以用 `npm run build:3d`、`npm run serve:town`，访问[本机生活观察](http://127.0.0.1:4176/life.html)。
 
-从 [Actions](https://github.com/zonghengtianxiazhouge/shoujo-plan/actions) 下载 `shoujo-player-html` 并打开 `index.html`；从源码运行 `npm ci && npm run build` 可得到该文件。Web 3D 构建和动作检片入口见[独立开发说明](docs/architecture/life3d.md)，不再作为主下载路径。
+独立文字离线版已停止构建和分发。只想看文字，在游戏内切换「文字」即可。旧版正式进度可用手动存档带过来；不同入口的自动缓存不会互相搬迁。详见 [3D 与动作检片说明](docs/architecture/life3d.md)。
 
 ### 可选：连接 AI 模型
 
 不接入模型也可以推进小镇的生活。进入「设置 → 模型」后，可配置服务商、模型及思考等级，并为不同任务单独选择配置。支持预设服务商及自定义兼容接口；具体能力取决于所选服务。
+
+想让真实模型从第一句话开始回应，在 Windows 3D 开场输入框下方点「连接模型」，接好普通交流后再发话。未连接时是示例回应。标题页和「设置 → 常规」都能重读七段「故事序章」。详见[初遇与旁白 v2.4b](docs/architecture/aoniwa-mind.md)。连接前勾选「同学生活 · 四人试读」，周一早晨留意千夏在教室里碰见澪时，有谁在旁边。
 
 模型密钥不写入存档，刷新或读档后需要重新连接。真实模型调用可能产生费用；遇到浏览器跨域限制，可参考[本机转发说明](docs/architecture/p6-town.md#联网交流与许愿)。
 
@@ -108,7 +118,7 @@ Electron 是主要开发与交付目标。Web 仍共用模拟引擎、正式游�
 
 建议使用 Node.js 24 和 Git LFS。Windows 的一键打包为 PowerShell `./desktop/build-win.ps1`，首次开发启动说明见[桌面客户端文档](docs/architecture/g0-desktop.md)。
 
-独立的 Web 和模拟回归：
+模拟与浏览器回归（测试用临时页面不作发行）：
 
 ```bash
 npm ci
@@ -124,8 +134,8 @@ npm run test:browser
 - [模型调试](docs/architecture/model-diagnostics.md)：在正式玩家入口查看普通交流的实际请求、原始回复与程序判定；发版可隐藏。
 - 调试台：`dist/debug/index.html`，或 Actions 中的 `shoujo-debug-html`。
 - 权能试验：`dist/p5/index.html`，参见 [P5 验收说明](docs/architecture/p5-test-report.md)。
-- 旧阶段入口：`dist/index.html?mode=p1`、`?mode=p2`、`?mode=p3`、`?mode=p4`。
-- 旧校园档：`dist/index.html?mode=mio-campus`；旧观察档：`?mode=campus`。旧试验货币不会自动转换为正式世界的货币。
+- 旧阶段入口：`dist/debug/index.html?mode=p1`、`?mode=p2`、`?mode=p3`、`?mode=p4`。
+- 旧校园档：本机 3D 服务的 `/life.html?mode=mio-campus`；旧观察档：`?mode=campus`。旧试验货币不会自动转换为正式世界的货币。
 - 浏览器运行进度、手动存档与只读档案是不同的数据类型。手动读档会形成历史分支；只读档案导入不会覆盖当前世界。
 
 </details>

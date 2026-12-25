@@ -5,6 +5,7 @@ import {mkdir,mkdtemp,readFile,writeFile} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join,resolve} from "node:path";
 import {parseArgs} from "node:util";
+import {beginFolio,endFolio} from "./folio-meter.mjs";
 import {openGame,restore} from "./game.mjs";
 import {launch,normalExit,requireCleanExit} from "./process.mjs";
 import {go} from "../../tools/frontend-browser.mjs";
@@ -34,31 +35,20 @@ try{
   });
   assert.deepEqual(scene.viewport,[width,height]);assert.deepEqual(scene.canvas,scene.viewport);
   assert.equal(scene.motion,"full");assert.equal(webgl,"enabled");assert.equal(gpu_compositing,"enabled");
-  await page.evaluate(()=>{
-    window.g0Bench.buffer=[];
-    const m=window.folioMeter={ticks:[],clicks:[]};
-    function frame(){m.ticks.push(performance.now());m.id=requestAnimationFrame(frame);}
-    document.addEventListener("click",e=>{if(e.isTrusted)m.clicks.push(e.timeStamp);},true);
-    m.id=requestAnimationFrame(frame);
-  });
-  const menu="#folio-toggle",leaf=name=>"#folio-menu [data-leaf="+name+"]",tab=name=>"[data-bookmark="+name+"]";
-  const path=[["menu",menu],["book",leaf("scrapbook")],["diary",tab("diary")],["archive",tab("archive")],
+  await page.evaluate(beginFolio);
+  const tab=name=>"#wind-nav [data-leaf="+name+"]";
+  const path=[["book",tab("scrapbook")],["diary",tab("diary")],["archive",tab("archive")],
     ["book-again",tab("scrapbook")],["ask",".scrap-entry .scrap-ask:visible"],["fold","#fold-chat"],
-    ["menu-again",menu],["diary-again",leaf("diary")],["book-warm",tab("scrapbook")],["archive-warm",tab("archive")],
-    ["town",tab("town")],["power",tab("power")],["settings",tab("settings")],["scene","#scene-sheet [data-page=observe]"]];
+    ["diary-again",tab("diary")],["book-warm",tab("scrapbook")],["archive-warm",tab("archive")],
+    ["town",tab("town")],["return","#leaf .map-return"],["power",tab("power")],["settings",tab("settings")],
+    ["scene","#scene-sheet [data-page=observe]"]];
   await page.waitForTimeout(450);
   for(const [step,selector] of path){
     await page.locator(selector).click();
     await page.waitForTimeout(565);
     if(step==="ask")assert.equal(await page.evaluate(()=>document.activeElement.id),"words");
   }
-  const {ticks,clicks,draws,until}=await page.evaluate(()=>{
-    const {id,ticks,clicks}=window.folioMeter;
-    cancelAnimationFrame(id);
-    const {buffer:draws,hidden,lost,last}=window.g0Bench;
-    if(hidden||lost||!last.paused||document.querySelector("#player").dataset.page!=="observe")throw Error("Invalid run");
-    return {ticks,clicks,draws,until:performance.now()};
-  });
+  const {ticks,clicks,draws,until}=await page.evaluate(endFolio);
   assert.equal(clicks.length,path.length);assert.deepEqual(errors,[]);
   // Attribute a straddling interval to the click even when the previous
   // callback predates the input. A stall must not vanish at a step boundary.
@@ -70,11 +60,26 @@ try{
   }
   const steps=path.map(([step],i)=>{
     const end=clicks[i+1]??until;
-    return {step,ui:gaps(ticks,clicks[i],end),webgl:gaps(draws,clicks[i],end)};
+    const live=["ask","fold","return","scene"].includes(step);
+    // The game no longer submits frames while reading. Keep the measurement
+    // for every live interval; check for runaway draws under the veil instead.
+    const submissions=draws.filter(t=>t>clicks[i]&&t<=end),count=submissions.length;
+    const ui=gaps(ticks,clicks[i],end);
+    if(!live){
+      assert.ok(count<=1,step+" continued to render behind the menu");
+      return {step,ui,webgl:null,count};
+    }
+    // The interval before a resume includes the user's entire reading time.
+    // Report the wait for the first new frame separately, then require real
+    // consecutive live submissions. Keep the straddling interval for fold.
+    const resume=step!=="fold";
+    const webgl=gaps(resume?submissions:draws,clicks[i],end);
+    const resumeMs=resume?Math.round((submissions[0]-clicks[i])*10)/10:null;
+    return {step,ui,webgl,count,resumeMs};
   });
   requireCleanExit(await normalExit(app));
   await mkdir(out,{recursive:true});
   await writeFile(join(out,"folio.json"),JSON.stringify({scene,webgl,gpu_compositing,rasterization,steps,clicks,ticks,draws,until})+"\n");
   console.log(scene,{webgl,gpu_compositing,rasterization});
-  console.table(steps.map(({step,ui,webgl})=>({step,uiMs:ui.maxMs,uiOver50:ui.over50,submitMs:webgl.maxMs,submitOver50:webgl.over50})));
+  console.table(steps.map(({step,ui,webgl,resumeMs})=>({step,uiMs:ui.maxMs,uiOver50:ui.over50,resumeMs:resumeMs??"—",submitMs:webgl?.maxMs??"held",submitOver50:webgl?.over50??"held"})));
 }finally{await app.close();}

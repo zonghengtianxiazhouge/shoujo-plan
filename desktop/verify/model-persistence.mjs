@@ -4,9 +4,9 @@ import {randomUUID} from "node:crypto";
 import {access,readFile} from "node:fs/promises";
 import {join} from "node:path";
 import {setTimeout as sleep} from "node:timers/promises";
-import {checkpoint,go,history,openComposer,settings} from "../../tools/frontend-browser.mjs";
+import {checkpoint,history,openComposer,settings} from "../../tools/frontend-browser.mjs";
 import {interactionMock} from "../../src/model/interaction-mock.ts";
-import {openGame,restore} from "./game.mjs";
+import {openGame,restore,selectText,waitForSubmission} from "./game.mjs";
 import {exportedNative} from "./manual-json-observation.mjs";
 import {ownedDialog} from "./native-ui.mjs";
 import {launch,normalExit,requireCleanExit} from "./process.mjs";
@@ -17,7 +17,8 @@ export async function verifyModelPersistence(app,tmp,profile,mark){
   const keys={root:"fixture-"+randomUUID(),express:"fixture-"+randomUUID(),wish:"fixture-"+randomUUID(),changed:"fixture-"+randomUUID()};
   const models={root:"persistence-root",express:"persistence-express",wish:"persistence-wish",changed:"persistence-changed"};
   const counters={root:0,express:0,wish:0,changed:0,unexpected:0};
-  let echoAttempts=0,probes=0;
+  const echoInputs=[];
+  let probes=0;
   const server=createServer(async(req,res)=>{
     res.setHeader("Content-Type","application/json");
     res.setHeader("Connection","close");
@@ -35,7 +36,7 @@ export async function verifyModelPersistence(app,tmp,profile,mark){
         probes++;
         content='{"ok":true}';
       } else if(slot==="express") {
-        echoAttempts++;
+        echoInputs.push(JSON.parse(input).incoming_messages);
         content=JSON.stringify({say:"Authorization: Bearer "+keys.express,refs:[]});
       } else content=(await interactionMock.respond({task:"understand",data:JSON.parse(input)})).text;
       counters[slot]++;
@@ -59,17 +60,21 @@ export async function verifyModelPersistence(app,tmp,profile,mark){
     await settings(p,"models");
     const debug=p.locator("#model-diagnostics-enabled");
     if(await debug.count() && !await debug.isChecked())await debug.check();
-    const expected=echoAttempts+1;
+    const expected=echoInputs.length+1;
     await openComposer(p);
     await p.locator("#words").fill(message);
     await p.locator("#words").press("Enter");
-    await p.waitForFunction(()=>!document.querySelector("#words").value);
-    await settings(p,"general");
-    if(echoAttempts<expected){
+    await waitForSubmission(p);
+    // Advancing an hour during an in-flight request also triggers unrelated
+    // autonomous dialogue. Only advance for a genuinely queued message.
+    if(await p.locator("#composer-status").textContent()==="等待澪有空"){
+      assert.equal(echoInputs.length,expected-1);
+      await settings(p,"general");
       await p.locator("#advance-hour").click();
       await p.locator("#settings-note").filter({hasText:"已推进一小时"}).waitFor();
     }
-    assert.equal(echoAttempts,expected,"The real exchange did not reach the echo fixture once");
+    assert.equal(echoInputs.length,expected,"The real exchange did not reach the echo fixture once");
+    assert.deepEqual(echoInputs[expected-1],[message],"The echo must come from this player message");
     await history(p);
     assert.ok(avoidSecrets([await p.locator("#conversation-log").textContent()]));
     await p.locator("#conversation-close").click();
@@ -85,8 +90,7 @@ export async function verifyModelPersistence(app,tmp,profile,mark){
   try{
     await openGame(app,{meter:false});
     const p=app.page;
-    await go(p,"observe");
-    await p.locator('[data-mode="text"]').click();
+    await selectText(p);
     if(await p.locator("#clock-pause").getAttribute("aria-pressed")!=="true")await p.locator("#clock-pause").click();
     await selectModels(p);
     assert.ok(!await p.locator("#ordinary-remember").isChecked());
@@ -148,6 +152,7 @@ export async function verifyModelPersistence(app,tmp,profile,mark){
     next=await launch("electron",app.options,profile);
     await next.page.locator("#page-heading").waitFor({timeout:60_000});
     const w=next.page;
+    await selectText(w);await mark("reopened-in-text-observation");
     await selectModels(w);
     await w.locator("#ordinary-remember-note").filter({hasText:"已在本机记住"}).waitFor();
     assert.equal(await w.locator("#ordinary-base").inputValue(),base);
@@ -162,6 +167,7 @@ export async function verifyModelPersistence(app,tmp,profile,mark){
     assert.deepEqual(counters,previous,"Starting the desktop must not call a provider");
     await mark("manual-restore-preserves-profiles-without-network");
     await restore(next,savedGame,tmp);
+    await selectText(w);await mark("restored-in-text-observation");
     await selectModels(w);
     await w.locator("#ordinary-remember-note").filter({hasText:"已在本机记住"}).waitFor();
     assert.deepEqual(counters,previous,"Loading the game must not call a provider");
@@ -183,6 +189,6 @@ export async function verifyModelPersistence(app,tmp,profile,mark){
     return {method:"packaged Windows DPAPI, two app processes with same isolated userData, loopback auth fixture",
       close,relaunchedWithoutCalls:true,manualLoadWithoutCalls:true,exactOrdinaryAndWishReuse:true,explicitTaskOverrideReused:true,
       forgettingOneLaneLeavesOtherConnected:true,encryptedFiles:true,webAndGameStorageCanaryAbsent:true,
-      firstConnectionAndRelaunchBlockEcho:echoAttempts===2,noOverwriteWithoutNewOptIn:true,probes,counters};
+      firstConnectionAndRelaunchBlockEcho:echoInputs.length===2,noOverwriteWithoutNewOptIn:true,probes,counters};
   }finally{await next?.close();await new Promise(resolve=>server.close(resolve));}
 }

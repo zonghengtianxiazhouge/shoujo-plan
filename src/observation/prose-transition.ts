@@ -11,7 +11,8 @@ const before:Readonly<Record<string,string>>={
   sleep:"睡过一觉",drink:"喝过水","drink-milk":"喝过草莓牛奶",idle:"歇过一会儿",riverside:"沿河走过一段",
   "street-walk":"在街上散过步",cook:"做过饭","cook-fresh":"做过饭",
   "eat-home":"吃过自己做的饭","eat-lunch":"吃过午饭","eat-bento":"吃过便当",
-  staples:"在超市买过食材",fresh:"在超市买过新鲜食材",tidy:"收拾过房间",cups:"在厨房洗过餐具",
+  "eat-bread":"吃过一片面包",loaf:"在小麦之家买过面包",
+  pantry:"买回了三餐份的食材",staples:"在超市买过食材",fresh:"在超市买过新鲜食材",tidy:"收拾过房间",cups:"在厨房洗过餐具",
 };
 // A previous *completed body action at the same handover instant*, from this
 // actor only. Do not turn merely having started something into an outcome.

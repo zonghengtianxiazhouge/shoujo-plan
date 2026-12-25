@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {functionalPlan,runFunctionalJobs,nativeOnlyJob} from "../verify/functional-plan.mjs";
+import {acceptancePlan,functionalPlan,runFunctionalJobs,nativeOnlyJob} from "../verify/functional-plan.mjs";
+import {graphicsArgs} from "../verify/process.mjs";
 import {windowTransitions} from "../verify/native-ui.mjs";
 test("a full soak never shares the restart job; smoke omits only the soak",()=>{
   assert.deepEqual(functionalPlan("all",900),["interaction","native-files","model","model-persistence","restart","endurance","assets"]);
@@ -42,4 +43,42 @@ test("window transitions still require actual helper states after maximize, F11 
   const passed=await windowTransitions(app,async(_file,args)=>{calls.push(args[1]);return '{"matched":true}';});
   assert.deepEqual(calls,["window","max","window","focus","F11","wait-full","Escape","wait-window"]);
   assert.deepEqual(Object.keys(passed.checks),["normal","maximized","restored","fullscreen","exited"]);
+});
+
+test("cloud verifies text play, native I/O, reload and assets without a GPU verdict",()=>{
+  const cloud=acceptancePlan("cloud","smoke","swiftshader",{},0);
+  assert.deepEqual(cloud,{lane:"cloud-functional",jobs:["interaction","native-files","model","model-persistence","restart","assets"],
+    perf:false,dpi:false,textOnly:true});
+  assert.throws(()=>acceptancePlan("cloud","full","swiftshader",{},900),/Cloud/);
+  assert.throws(()=>acceptancePlan("cloud","smoke","software",{"functional-scope":"restart"},0),/scope/);
+});
+test("GPU acceptance keeps the complete frame, interaction, scale and endurance checks and rejects shortcuts",()=>{
+  assert.deepEqual(acceptancePlan("gpu","full","hardware",{},900),{
+    lane:"hardware-full",jobs:["interaction","endurance"],perf:true,dpi:true,textOnly:false});
+  const smoke=acceptancePlan("gpu","smoke","hardware",{},0);
+  assert.deepEqual(smoke.jobs,["interaction"]);assert.equal(smoke.lane,"hardware-smoke");
+  for(const graphics of ["swiftshader","software"])assert.throws(()=>acceptancePlan("gpu","full",graphics,{},900),/hardware/);
+  for(const key of ["seconds","pairs","soak-seconds","quality","pacing","width","height","functional-scope"])
+    assert.throws(()=>acceptancePlan("gpu","full","hardware",{[key]:"1"},900),/presets/);
+  assert.equal(acceptancePlan("perf","full","software",{},0).lane,"diagnostic");
+});
+
+test("hosted text does not start a GPU or a software rasterizer; real scene commands keep ANGLE",()=>{
+  const cloud=acceptancePlan("cloud","smoke","swiftshader",{},0);
+  assert.deepEqual(graphicsArgs({graphics:"swiftshader",textOnly:cloud.textOnly}),["--disable-gpu","--disable-software-rasterizer"]);
+  assert.deepEqual(graphicsArgs({graphics:"hardware"}),["--use-angle=d3d11"]);
+  assert.ok(graphicsArgs({graphics:"software"}).includes("--use-angle=d3d11-warp"));
+  assert.throws(()=>graphicsArgs({graphics:"text"}),/Unknown graphics mode/);
+});
+
+test("display and unsynchronised throughput are diagnostics only",()=>{
+  for(const pacing of ["display","uncapped"]){
+    assert.equal(acceptancePlan("perf","smoke","hardware",{pacing},0).lane,"diagnostic");
+    assert.throws(()=>acceptancePlan("perf","smoke","software",{pacing},0),/hardware/);
+    assert.throws(()=>acceptancePlan("cloud","smoke","hardware",{pacing},0),/presets/);
+    assert.deepEqual(graphicsArgs({only:"gpu",pacing}),["--use-angle=d3d11"]);
+  }
+  assert.throws(()=>acceptancePlan("perf","smoke","hardware",{pacing:"fake"},0),/pacing/);
+  assert.deepEqual(graphicsArgs({only:"perf",pacing:"display"}),["--use-angle=d3d11"]);
+  assert.deepEqual(graphicsArgs({only:"perf",pacing:"uncapped"}),["--use-angle=d3d11","--disable-frame-rate-limit","--disable-gpu-vsync"]);
 });

@@ -1,10 +1,10 @@
 // One loopback server, synthetic lives and a disposable client profile.
+import { playerFixture } from "./player-fixture.mjs";
 import assert from "node:assert/strict";
 import {createServer} from "node:http";
 import {mkdtemp,mkdir} from "node:fs/promises";
 import {resolve,join} from "node:path";
 import {tmpdir} from "node:os";
-import {pathToFileURL} from "node:url";
 import {chromium} from "playwright-core";
 import {launch} from "../desktop/verify/process.mjs";
 import {settings,startTown,loadFile,manualSave,downloadText} from "./frontend-browser.mjs";
@@ -47,7 +47,7 @@ try{
   }else{
     browser=await chromium.launch();
     page=await browser.newPage({viewport:{width:1280,height:840},reducedMotion:"reduce"});
-    await page.goto(pathToFileURL(resolve("dist/index.html")).href);
+    await page.goto(await playerFixture());
   }
   page.setDefaultTimeout(12500);
   page.on("pageerror",e=>console.error(e.message));
@@ -186,7 +186,7 @@ try{
     const cursor=calls.length;
     page=await browser.newPage({viewport:{width:1280,height:840},reducedMotion:"reduce"});
     page.setDefaultTimeout(12500);
-    await page.goto(pathToFileURL(resolve("dist/index.html")).href);
+    await page.goto(await playerFixture());
     await startTown(page);await settings(page,"models");await tab("policy");
     await edit("daily","chinatsu",{model:"missing-chinatsu"});
     await connect(false);

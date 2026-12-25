@@ -40,6 +40,7 @@ export type Page = { goalMenu?: {key:string;label:string}[]; day: number; actor:
   review?:import("./voice-review.ts").ReviewPage; result: (Diary & { mode: Mode }) | null };
 export type Mode = "mock" | "model";
 export type Job = { id: string; owner: string; actor: string | null; task: Task|"reflection"|"planning"; created: number; until: number | null;
+  mindLines?:string[]; // Original message boundaries for a deferred, unified voice turn.
   status: "waiting" | "ready" | "running" | "failed" | "done" | "expired"; attempt: number; refs: string[];
   error: "invalid" | "unavailable" | "timeout" | "interrupted" | "context_insufficient" | "semantic_conflict" | "semantic_unknown" |
     "intention_infeasible" | "intention_unwilling" | "intention_stale" | "intention_limit" | "intention_budget" | "intention_storage" | null };

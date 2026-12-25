@@ -9,7 +9,7 @@ import { awakening, isAwakeningStage, powerEdition, TOWN_AWAKENING, TOWN_POWER_E
 import type { AwakeningStage } from "./power-rules.ts";
 import { project } from "../../life/attributes.ts";
 import { dayNumber } from "../../life/calendar.ts";
-import { location, weekDay } from "../../life/places.ts";
+import { location, minuteOfDay, weekDay } from "../../life/places.ts";
 import { DELIVERY, firstDeliveryAfter, giftItem, lifeActor, lifeEnvironment, storyLifeCommand, storyLifeEffects } from "../../life/runtime.ts";
 import { MINUTE } from "../../life/types.ts";
 import type { LifeConfig } from "../../life/types.ts";
@@ -20,6 +20,7 @@ import { crisisIds } from "./crises.ts";
 import { classSupport, reviewCrisisFacts } from "./crisis-review.ts";
 import type { ClassSupport } from "./crisis-review.ts";
 import { recordTownPortraits } from "./portraits.ts";
+import { circulation, survey } from "./map.ts";
 import { bell, nextBell, schoolBell, schoolEdition, tomorrowClasses } from "./school.ts";
 
 export const townRules = "asakura-town.v1";
@@ -116,6 +117,11 @@ export function assertTownRestore({world,journal}:EngineSnapshot, life:LifeConfi
   const modern=s.powerEdition===TOWN_POWER_EDITION;
   if (s.storyEdition!==undefined && ((s.storyEdition!==1 && s.storyEdition!==2) || !modern)) return fail("未知的生活叙事版本");
   if(s.schoolEdition!==undefined&&(s.schoolEdition!==schoolEdition||s.storyEdition!==2))return fail("未知的学校课表版本");
+  const env=world.attributes["life.environment"] as {circulation?:string;survey?:string};
+  const boot=journal.find(e=>e.kind==="behavior"&&e.id==="life.boot");
+  if((env?.survey!==undefined&&env.survey!==survey)||
+    (env?.circulation!==undefined&&(!s.schoolEdition||env.circulation!==circulation))||
+    (boot?.payload??null)!==(env?.survey??env?.circulation??null))return fail("小镇动线版本不一致");
   if(s.schoolEdition)clocks.set(bell,{at:nextBell(start),label:"学校铃声"});
   else if(world.events.some(e=>e.id===bell)||journal.some(e=>e.kind==="event"&&e.id===bell))return fail("旧课表不应有学校铃声");
   const grants=townPowerFallbacks(start,modern);
@@ -130,7 +136,7 @@ export function assertTownRestore({world,journal}:EngineSnapshot, life:LifeConfi
   // At an exact deadline the journal tells us whether the event already ran.
   for (const event of journal) {
     if (event.kind==="behavior" && event.id===START) {
-      if (started || event.atMs!==start || event.payload!==(s.schoolEdition??(s.storyEdition===2?LINKED_STORIES:s.storyEdition?LIVED_STORIES:modern?TOWN_POWER_EDITION:null)))
+      if (started || event.atMs!==start || event.payload!==(env.circulation??s.schoolEdition??(s.storyEdition===2?LINKED_STORIES:s.storyEdition?LIVED_STORIES:modern?TOWN_POWER_EDITION:null)))
         return fail("小镇开局与存档记录不一致");
       started=true;
     }
@@ -187,6 +193,18 @@ const observe = (tag:string,actors:string[],place:string|null,causes:string[]=[]
   observations:actors.map(actor => ({actor,tag,channel:"experienced"})),
 });
 
+// This is a remembered absence, not a pairing rule. If Chinatsu was
+// present at any point while Mio was eating, err on the side of silence.
+function apartAtSchool(ctx:SimulationContext,life:LifeConfig,place:string,started:number){
+  const minute=minuteOfDay(ctx.nowMs);
+  if(life.places[place]?.parent!=="school"||minute<710||minute>=810||
+    location(lifeActor(ctx,"chinatsu"))===place)return false;
+  return !ctx.historyBetween(started,ctx.nowMs,new Set(["life.action"])).some(h=>{
+    const a=h.payload;
+    return h.id==="life.action"&&object(a)&&a.actor==="chinatsu"&&
+      (a.place===place||a.phase==="complete"&&a.destination===place);
+  });
+}
 const budgetAwakeningBalance=120; // Initial calibration, not a fixed rule for all content.
 export const observeTown: NonNullable<StoryOptions["activity"]> = (ctx,life,change,publish) => {
   if (change.id===lead && powerEdition(ctx.getAttribute)) {
@@ -252,8 +270,13 @@ export const observeTown: NonNullable<StoryOptions["activity"]> = (ctx,life,chan
           publishOnce(classSupport[support].used,usedHerSheet?[lead]:[],[support],[],1);
         }
       }
-      if (f.action==="eat-lunch" && location(lifeActor(ctx,"chinatsu"))!==f.place)
-        publishOnce("lunch-apart",[lead],["friendship-history"]);
+      if(!s.made["lunch-apart"]&&meals.includes(f.action)){
+        const run=change.before.active.find(r=>r.serial===f.serial);
+        const separate=lifeEnvironment(ctx).circulation===circulation?
+          run&&apartAtSchool(ctx,life,f.place,run.start):
+          f.action==="eat-lunch"&&location(lifeActor(ctx,"chinatsu"))!==f.place;
+        if(separate)publishOnce("lunch-apart",[lead],["friendship-history"]);
+      }
       if ((s.day.lessons>0 || s.studyDays>0) && ["homework","library-study"].includes(f.action))
         publishOnce("study-outline",[lead],["grades-history"]);
       if (s.tutorAt!==null && ctx.nowMs>s.tutorAt && ["homework","library-study","school-exam"].includes(f.action))
@@ -434,13 +457,14 @@ export function installTown(registry:SimulationRegistry, life:LifeConfig, claims
     r.registerBehavior({id:START,run(ctx,mode) {
       const s=stateOf(ctx);
       if (s.started) throw new Error("正式小镇已开局");
-      if (mode!==null && mode!==TOWN_POWER_EDITION && mode!==LIVED_STORIES && mode!==LINKED_STORIES && mode!==schoolEdition) throw new Error("未知的权能规则版本");
+      if (mode!==null && mode!==TOWN_POWER_EDITION && mode!==LIVED_STORIES && mode!==LINKED_STORIES && mode!==schoolEdition && mode!==circulation) throw new Error("未知的权能规则版本");
       s.started=ctx.nowMs;
       if (mode!==null) s.powerEdition=TOWN_POWER_EDITION;
       if (mode===LIVED_STORIES) s.storyEdition=1;
-      if (mode===LINKED_STORIES||mode===schoolEdition) s.storyEdition=2;
-      if(mode===schoolEdition){
-        s.schoolEdition=mode;
+      if (mode===LINKED_STORIES||mode===schoolEdition||mode===circulation) s.storyEdition=2;
+      if((mode===circulation)!==(lifeEnvironment(ctx).circulation===circulation))throw Error("小镇与步行版本不匹配");
+      if(mode===schoolEdition||mode===circulation){
+        s.schoolEdition=schoolEdition;
         ctx.scheduleAt(nextBell(ctx.nowMs),bell,null);
       }
       ctx.setAttribute(TOWN,s);
@@ -476,5 +500,5 @@ export function installTown(registry:SimulationRegistry, life:LifeConfig, claims
     }});
   }});
 }
-export const bootTown = (engine:SimulationEngine, modern:boolean|"school"=false, edition?:TownLife["storyEdition"]) =>
-  engine.runBehavior(START,!modern?null:edition===2?(modern==="school"?schoolEdition:LINKED_STORIES):edition===1?LIVED_STORIES:TOWN_POWER_EDITION);
+export const bootTown = (engine:SimulationEngine, modern:boolean|"school"|"aoniwa"=false, edition?:TownLife["storyEdition"]) =>
+  engine.runBehavior(START,!modern?null:edition===2?(modern==="aoniwa"?circulation:modern==="school"?schoolEdition:LINKED_STORIES):edition===1?LIVED_STORIES:TOWN_POWER_EDITION);

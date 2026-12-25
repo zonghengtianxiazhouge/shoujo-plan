@@ -1,9 +1,9 @@
 // Supplemental settings test. No live connection or service authorization.
+import { playerFixture } from "./player-fixture.mjs";
 import {strict as assert} from "node:assert";
 import {mkdtemp} from "node:fs/promises";
 import {resolve,join} from "node:path";
 import {tmpdir} from "node:os";
-import {pathToFileURL} from "node:url";
 import {chromium} from "playwright-core";
 import {launch} from "../desktop/verify/process.mjs";
 import {settings,startTown,downloadText} from "./frontend-browser.mjs";
@@ -17,7 +17,7 @@ try{
   }else{
     browser=await chromium.launch();
     p=await browser.newPage({viewport:{width:1280,height:820}});
-    await p.goto(pathToFileURL(join(out,"index.html")).href);
+    await p.goto(await playerFixture());
   }
   p.setDefaultTimeout(10000);
   await startTown(p);await settings(p,"models");

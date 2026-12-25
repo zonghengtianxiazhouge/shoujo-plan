@@ -60,7 +60,7 @@ const subjects:Record<string,string>={
 function subjectOf(r:Experience){
   if(r.label.startsWith("sheet-")||r.action==="compare-roles"||r.paper==="both"||r.label==="work-split-signed")return "那张分工表";
   if(r.thread==="money"&&r.action==="restock-soap")return "日用品";
-  if(r.thread==="money"&&["cook","cook-fresh","staples","fresh","eat-home","buy-bento","buy-lunch","eat-bento","eat-lunch"].includes(r.action??"")&&r.label.startsWith("happening-"))return "一日三餐";
+  if(r.thread==="money"&&["cook","cook-fresh","staples","pantry","fresh","eat-home","buy-bento","buy-lunch","eat-bento","eat-lunch"].includes(r.action??"")&&r.label.startsWith("happening-"))return "一日三餐";
   if(["morning-reading","morning-class","afternoon-class","prepare"].includes(r.action??""))return "每天的课";
   if(r.label==="book-gift")return "同学送的书";
   return subjects[r.thread]??(r.action?labelFor(r.action):"小镇偶遇");

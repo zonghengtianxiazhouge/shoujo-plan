@@ -6,8 +6,8 @@ import {pathToFileURL} from "node:url";
 import {parseArgs} from "node:util";
 import {setTimeout as sleep} from "node:timers/promises";
 import {launch,processInfo,ps} from "./process.mjs";
-import {fixture,hash,openGame,requireBenchmarkProfile} from "./game.mjs";
-import {go,settings,checkpoint} from "../../tools/frontend-browser.mjs";
+import {fixture,hash,openGame,selectText,requireBenchmarkProfile} from "./game.mjs";
+import {go,settings,checkpoint,hitClick} from "../../tools/frontend-browser.mjs";
 import {readManualSave,readRuntimeCache,writeManualSave} from "../../src/storage/schemas.ts";
 import {TOWN_RUNTIME_KEY} from "../../src/player/runtime.ts";
 
@@ -56,8 +56,11 @@ async function assertManualFiles(root){
 }
 async function prepare(app){
   const p=app.page;await openGame(app,{meter:false});
+  // This job recovers a UI-authored checkpoint, not a 3D frame. Enter
+  // text before editing the rates, just like the other hosted checks.
+  await selectText(p);
   const pause=p.locator("#clock-pause");
-  if(await pause.getAttribute("aria-pressed")!=="true")await pause.click();
+  if(await pause.getAttribute("aria-pressed")!=="true")await hitClick(pause);
   await p.waitForFunction(()=>document.querySelector("#clock-pause").getAttribute("aria-pressed")==="true");
   const at=Date.parse(await p.locator("#time").getAttribute("datetime"));
   await settings(p,"general");
@@ -171,7 +174,7 @@ async function main(){
   try{
     const canary=fixture(1,865).data;
     const manual=join(tmp,"manual");await mkdir(manual);await writeFile(join(manual,"unopened-manual-canary.json"),canary,{flag:"wx"});
-    app=await launch("electron",{exe,graphics,width:1000,height:720,quality:"low",nativeAccessibility:true},profile);
+    app=await launch("electron",{exe,graphics,textOnly:graphics==="text",width:1000,height:720,quality:"low",nativeAccessibility:true},profile);
     requireBenchmarkProfile(app,tmp);
     requireBenchmarkProfile(app,tmp);
     await app.session.send("Network.enable");
@@ -181,7 +184,7 @@ async function main(){
     const birth=await app.page.evaluate(()=>performance.timeOrigin);
     const manualBefore=await assertManualFiles(tmp);
     assert.deepEqual(manualBefore,[["manual/unopened-manual-canary.json",hash(canary)]]);
-    report.before={worldMs:snapshot.world.nowMs,random:snapshot.world.random,paused:snapshot.clock.paused,
+    report.before={observation:"text",worldMs:snapshot.world.nowMs,random:snapshot.world.random,paused:snapshot.clock.paused,
       checkpointSha256:hash(before),manualFiles:manualBefore,docBornAt:birth};
     const crash=await crashTarget(app);report.crash=crash;
     // Only the owned product's real native recovery prompt may take this step.

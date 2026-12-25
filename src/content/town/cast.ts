@@ -1,3 +1,4 @@
+import { circulation } from "./map.ts";
 import { mio } from "../asakura-mio.ts";
 import type { CharacterCard, Tendency } from "../../interaction/persona.ts";
 import type { Actor, Metrics, Weekly } from "../../life/types.ts";
@@ -6,8 +7,7 @@ export const castIds = ["lead","chinatsu","rina","shiori"] as const;
 const trait = (key: string, group: Tendency["group"], label: string, inclination: string, initial: number): Tendency =>
   ({ key, group, label, inclination, initial });
 export const townCards: Record<(typeof castIds)[number], CharacterCard> = {
-  lead: { ...mio, background: [...mio.background.slice(0,3), "藤原千夏曾是她最亲密的朋友。聊天片段被传播后，千夏在同伴压力下疏远了她。"],
-    unresolved: mio.unresolved.slice(1) },
+  lead: mio,
   chinatsu: { version:1, id:"fujiwara-chinatsu", name:"藤原千夏", reading:"ふじわら ちなつ", age:16, schoolYear:"高中二年级", heightCm:null,birthday:null,
     appearance:[], background:["家庭普通且相对和睦。", "曾经和澪一起吃午饭、逛书店，也去过她家，见过她俏皮的一面。"],
     opening:["起初解释流言，后来在同伴压力下选择沉默和距离。她仍然在意澪，但害怕自己被排斥。"],
@@ -39,9 +39,9 @@ export const fieldPeriod:Weekly={id:"pe",days:[2,4],start:670,lead:4,window:40,p
   weight:78,minimumEnergy:24,untilEnd:true,context:"class-time",important:true,onNotice:true};
 export const weekdayClasses: Weekly[] = [
   {id:"morning-reading",days:weekdays,start:480,window:20,lead:30,action:"morning-reading",place:"classroom",weight:54,untilEnd:true,minimumEnergy:14},
-  {id:"morning-class",days:weekdays,start:500,window:220,lead:28,action:"morning-class",place:"classroom",weight:64,untilEnd:true,minimumEnergy:12,
+  {id:"morning-class",days:weekdays,start:500,intervals:{edition:circulation,breaks:[[545,555],[600,610],[655,670]]},window:220,lead:28,action:"morning-class",place:"classroom",weight:64,untilEnd:true,minimumEnergy:12,
     important:true,context:"class-time",misses:{attributes:{knowledge:-.35},mood:{ease:-1.4}}},
-  {id:"afternoon-class",days:weekdays,start:810,window:150,lead:16,action:"afternoon-class",place:"classroom",weight:61,untilEnd:true,minimumEnergy:12,
+  {id:"afternoon-class",days:weekdays,start:810,intervals:{edition:circulation,breaks:[[855,865],[910,915]]},window:150,lead:16,action:"afternoon-class",place:"classroom",weight:61,untilEnd:true,minimumEnergy:12,
     important:true,context:"class-time",misses:{attributes:{knowledge:-.28},mood:{ease:-1.2}}},
 ];
 

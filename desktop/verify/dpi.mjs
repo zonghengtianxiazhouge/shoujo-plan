@@ -9,8 +9,8 @@ import {pathToFileURL} from "node:url";
 import {parseArgs} from "node:util";
 import {launch,ps} from "./process.mjs";
 import {ownedDialog} from "./native-ui.mjs";
-import {openGame} from "./game.mjs";
-import {go,settings} from "../../tools/frontend-browser.mjs";
+import {openGame,returnToScene} from "./game.mjs";
+import {hitClick,revealControl,go,settings} from "../../tools/frontend-browser.mjs";
 
 export function rectFits(r,b,tolerance=2){
   return Array.isArray(r)&&Array.isArray(b)&&r.length===4&&b.length===4&&[...r,...b].every(Number.isFinite)&&r[2]>r[0]&&r[3]>r[1]&&r[0]>=b[0]-tolerance&&r[1]>=b[1]-tolerance&&r[2]<=b[2]+tolerance&&r[3]<=b[3]+tolerance;
@@ -19,7 +19,10 @@ export function scanImage(buffer,data){
   assert.ok(buffer.length>=24&&buffer.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])),"Screenshot is not PNG");
   const screenshot=[buffer.readUInt32BE(16),buffer.readUInt32BE(20)];
   const expectedScreen=data.viewport.map(n=>Math.round(n*data.dpr));
-  const ratio=data.quality==="high"?Math.min(1.6,data.dpr,1440/data.canvasCss[1]):Math.min(.72,720/data.canvasCss[1]);
+  // scanImage also reads older standalone DPI captures. The live GPU run separately requires the town and its three current menu options.
+  assert.ok(["town","enhanced","high","low","ultra"].includes(data.quality),"Unknown rendering preset");
+  const ratio=data.quality==="low"?Math.min(.72,data.dpr,720/data.canvasCss[1]):
+    data.quality==="ultra"?Math.min(2,Math.max(1.25,data.dpr),2160/data.canvasCss[1]):Math.min(1.6,data.dpr,1440/data.canvasCss[1]);
   const expectedBuffer=data.canvasCss.map(n=>Math.floor(n*ratio));
   const near=(x,y)=>x.every((k,i)=>Math.abs(k-y[i])<=2);
   return {screenshot,expectedScreen,screenMatches:near(screenshot,expectedScreen),expectedBuffer,bufferMatches:near(data.buffer,expectedBuffer)};
@@ -39,7 +42,7 @@ export async function captureDeviceScene(page,path,attempts){
   }
 }
 async function hit(p,sel){
-  const el=p.locator(sel);await el.scrollIntoViewIfNeeded();
+  const el=p.locator(sel);await revealControl(el);
   const result=await el.evaluate(n=>{const r=n.getBoundingClientRect(),cover=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);
     return {rect:[r.left,r.top,r.right,r.bottom],viewport:[0,0,innerWidth,innerHeight],hit:!!cover&&(n===cover||n.contains(cover))};});
   assert.ok(result.hit&&rectFits(result.rect,result.viewport),sel+" is clipped or covered");return result;
@@ -101,7 +104,7 @@ export async function runDpi(argv){
         });
         await check("HUD-text-mode-and-settings-controls",async()=>{
           const controls={};for(const sel of ["#clock-pause","#speed","[data-mode=text]"])controls[sel]=await hit(p,sel);
-          await p.locator("[data-mode=text]").click();await p.locator("#text-view").waitFor();assert.equal((await layout(p)).overflow.length,0);
+          await hitClick(p.locator("[data-mode=text]"));await p.locator("#text-view").waitFor();assert.equal((await layout(p)).overflow.length,0);
           await p.screenshot({path:join(out,"text-"+scale+".png"),scale:"device",timeout:20_000});
           await settings(p,"saves");controls.save=await hit(p,"#save-file");assert.equal((await layout(p)).overflow.length,0);return controls;
         });
@@ -112,8 +115,8 @@ export async function runDpi(argv){
           run.nativeDialog=await verifySaveProbe(p,run.nativeDialog,Math.floor(36_000-(performance.now()-start)));
           return run.nativeDialog;
         });
-        if(three)await check("return-to-rendered-scene",async()=>{await go(p,"observe");await hit(p,'[data-mode="3d"]');await p.evaluate(()=>{window.g0Bench.last=null;});
-          await p.locator('[data-mode="3d"]').click();await p.waitForFunction(()=>window.g0Bench?.last?.triangles>0,null,{polling:200,timeout:24_000});return {rendered:true};});
+        if(three)await check("return-to-rendered-scene",async()=>{await go(p,"observe");await hit(p,'[data-mode="3d"]');
+          await returnToScene(p,24_000);return {rendered:true};});
         run.observedDpr=await p.evaluate(()=>devicePixelRatio);run.osWindowDpi=run.nativeWindow?.dpi??win?.dpi??null;
         run.scope=scale==="native"?(run.osWindowDpi>96&&run.observedDpr>1?"native-high-dpi":"native-normal-or-undetermined"):"simulation-only";
       }catch(e){run.error=e.message?.split("\n")[0];report.failures.push(scale+":startup-or-driver");}finally{await app?.close();await flush();}

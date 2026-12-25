@@ -4,9 +4,9 @@ import {randomUUID} from "node:crypto";
 import {mkdir,cp,access,readFile} from "node:fs/promises";
 import {dirname,join,basename,resolve} from "node:path";
 import {setTimeout as sleep} from "node:timers/promises";
-import {go,settings,checkpoint} from "../../tools/frontend-browser.mjs";
+import {hitClick,go,settings,checkpoint} from "../../tools/frontend-browser.mjs";
 import {readManualSave,readRuntimeCache} from "../../src/storage/schemas.ts";
-import {fixture,restore,openGame,waitFrame,hash,initializeBenchmarkFixture,requireBenchmarkProfile,benchmarkCheckpoint,runtimeFixtureProof} from "./game.mjs";
+import {fixture,restore,openGame,selectText,returnToScene,hash,initializeBenchmarkFixture,requireBenchmarkProfile,benchmarkCheckpoint,runtimeFixtureProof} from "./game.mjs";
 import {exportedNative as exported} from "./manual-json-observation.mjs";
 import {ownedDialog,windowTransitions} from "./native-ui.mjs";
 import {launch,ps,normalExit,requireCleanExit} from "./process.mjs";
@@ -53,48 +53,55 @@ async function prepareFunctionalFixture(app,tmp,fx,can3d){
   if(can3d)return initializeBenchmarkFixture(app,{quality:app.options.quality??"high"},fx,tmp);
   // A broken 3D renderer must not block independent clock/IDB/restart behavior.
   requireBenchmarkProfile(app,tmp);const seeded=benchmarkCheckpoint(fx);
-  await go(p,"observe");if(await p.locator("#clock-pause").getAttribute("aria-pressed")!=="true")await p.locator("#clock-pause").click();
+  await go(p,"observe");if(await p.locator("#clock-pause").getAttribute("aria-pressed")!=="true")await hitClick(p.locator("#clock-pause"));
   await checkpoint(p,seeded.text);assert.equal(await checkpoint(p),seeded.text);await p.reload({waitUntil:"domcontentloaded"});
-  await p.locator("#page-heading").waitFor();await waitPaused(p,fx.nowMs);return runtimeFixtureProof(seeded,await checkpoint(p),fx.sha256);
+  await p.locator("#page-heading").waitFor();
+  if(app.options.textOnly)await selectText(p);
+  await waitPaused(p,fx.nowMs);return runtimeFixtureProof(seeded,await checkpoint(p),fx.sha256);
 }
 // Executed in a top-level isolated launch. There must be no second game
 // behind its native modal. Text is selected with the public UI, not a renderer flag.
 export async function runNativeRole(app,tmp,role,mark){
   const p=app.page;assert.equal(app.kind,"electron");
   await mark("formal-start-via-welcome-button");const startup=await openGame(app,{meter:false});
-  await mark("formal-renderer-ready");await go(p,"observe");
-  await p.locator('[data-mode="text"]').click();await p.locator("#text-view").waitFor();
-  assert.ok(await p.locator("#life-canvas").isHidden());
-  assert.ok((await p.locator("#text-place").innerText()).trim());
-  const pause=p.locator("#clock-pause");if(await pause.getAttribute("aria-pressed")!=="true")await pause.click();
+  await mark("formal-renderer-ready");await selectText(p);
+  const pause=p.locator("#clock-pause");if(await pause.getAttribute("aria-pressed")!=="true")await hitClick(pause);
   assert.equal(await pause.getAttribute("aria-pressed"),"true");
   await mark("real-text-interface-active-and-paused");
   if(role==="model")return {startup,textMode:true,...await modelCheck(app,tmp,mark)};
-  assert.equal(role,"native-files");const fx=fixture(1);
+  // Keep a sub-minute timestamp in the paused native round trip. The dial shows HH:mm, not the seconds.
+  assert.equal(role,"native-files");const fx=fixture(1,865.125);
   await mark("existing-manual-schema-fixture-ready");await mark("await-native-json-open-and-confirm");
   await restore(app,fx.data,tmp);
   await mark("real-open-closed-and-game-reported-loaded");await mark("await-native-json-save-and-confirm");
   const saved=await exported(app,tmp);await mark("native-save-written-and-parsed");
-  assert.deepEqual(readManualSave(saved),readManualSave(fx.data));await mark("exact-world-roundtrip-verified");
+  assert.deepEqual(readManualSave(saved),readManualSave(fx.data));
+  const persisted=readRuntimeCache(await checkpoint(p)).snapshot.world.nowMs;
+  assert.equal(persisted,fx.nowMs);
+  const iso=new Date(persisted).toISOString();
+  assert.equal(await p.locator("#time").getAttribute("datetime"),iso,"Wind clock must preserve the exact checkpoint instant");
+  assert.equal(await p.locator("#time .clock-label").textContent(),iso.slice(11,16));
+  await mark("exact-world-roundtrip-verified");
   return {startup,textMode:true,fixtureSha256:fx.sha256,engineSaveEqual:true,fixtureSource:"official town in existing native/web manual-save format"};
 }
 export async function walkthrough(app,tmp,add,{can3d=true}={}){
   const p=app.page;
-  await add("offline-formal-3d",async()=>{const f=await p.evaluate(()=>window.g0Bench.last);
+  if(!app.options.textOnly)await add("offline-formal-3d",async()=>{const f=await p.evaluate(()=>window.g0Bench.last);
     assert.ok(f?.triangles>0&&f?.drawCalls>0,"Formal 3D did not render; text-only cases remain independent");return {place:f.place,action:f.action,drawCalls:f.drawCalls,triangles:f.triangles};});
   await add("text-pause-without-file-picker",async()=>{
-    await go(p,"observe");const pause=p.locator("#clock-pause");if(await pause.getAttribute("aria-pressed")!=="true")await pause.click();
-    const before=await p.locator("#time").getAttribute("datetime");await p.locator('[data-mode=text]').click();await p.locator("#text-view").waitFor();
+    await go(p,"observe");const pause=p.locator("#clock-pause");if(await pause.getAttribute("aria-pressed")!=="true")await hitClick(pause);
+    const before=await p.locator("#time").getAttribute("datetime");await hitClick(p.locator('[data-mode=text]'));await p.locator("#text-view").waitFor();
     assert.ok(await p.locator("#life-canvas").isHidden()&&(await p.locator("#text-place").innerText()).trim());await sleep(1100);
-    assert.equal(await p.locator("#time").getAttribute("datetime"),before);if(can3d){await p.locator('[data-mode="3d"]').click();await waitFrame(p,{paused:true});}
+    assert.equal(await p.locator("#time").getAttribute("datetime"),before);
+    if(can3d)await returnToScene(p,65_000,true);
     return {time:before,switchedBackTo3D:can3d};});
   await add("native-window-modes",async()=>{
     // Exercise the same native window without a concurrent software-rendered frame loop.
     // The 3D frame, 3D/text switching and clock paths have separate checks.
     await go(p,"observe");
     const pause=p.locator("#clock-pause"),text=p.locator('[data-mode="text"]');
-    if(await pause.getAttribute("aria-pressed")!=="true")await pause.click();
-    await text.click();await p.locator("#text-view").waitFor();
+    if(await pause.getAttribute("aria-pressed")!=="true")await hitClick(pause);
+    await hitClick(text);await p.locator("#text-view").waitFor();
     assert.equal(await pause.getAttribute("aria-pressed"),"true");
     assert.equal(await text.getAttribute("aria-pressed"),"true");
     assert.ok(await p.locator("#life-canvas").isHidden()&&(await p.locator("#text-place").innerText()).trim(),
@@ -105,9 +112,9 @@ export async function walkthrough(app,tmp,add,{can3d=true}={}){
   await add("120x-real-rollover",async()=>{
     await prepareFunctionalFixture(app,tmp,midnight,can3d);await go(p,"observe");await waitPaused(p,midnight.nowMs);
     await p.locator("#speed").selectOption("custom");await p.locator("#speed-value").fill("120");await p.locator("#speed-value").press("Enter");
-    await p.locator("#clock-pause").click();
+    await hitClick(p.locator("#clock-pause"));
     await p.waitForFunction(day=>document.querySelector("#time").dateTime.slice(0,10)!==day,isoDay(midnight.nowMs),{timeout:30_000});
-    await p.locator("#clock-pause").click();
+    await hitClick(p.locator("#clock-pause"));
     const cutoff=Date.now()+9500;let s;do{s=readRuntimeCache(await checkpoint(p)).snapshot;if(s.clock.onlineRateUnits===120000&&s.clock.paused&&isoDay(s.world.nowMs)>isoDay(midnight.nowMs))break;await sleep(300);}while(Date.now()<cutoff);assert.equal(s.clock.onlineRateUnits,120000);assert.equal(s.clock.paused,true);
     assert.ok(isoDay(s.world.nowMs)>isoDay(midnight.nowMs));return {before:isoDay(midnight.nowMs),after:isoDay(s.world.nowMs),rate:120};
   });
@@ -128,11 +135,12 @@ export async function verifyRestart(app,opts,profile,tmp,{can3d=true}={}){
     assert.equal(await next.page.locator("#clock-pause").getAttribute("aria-pressed"),"true");
     const reopened=readRuntimeCache(await checkpoint(next.page));assert.deepEqual(reopened.snapshot,expected);
     assert.equal(reopened.timeline?.id,before.timeline.id,"Relaunch lost its timeline");
+    if(opts.textOnly)await selectText(next.page);
     // Set a different offline multiplier via the genuine settings page. A same-seed fresh
     // start or a missed shutdown checkpoint cannot explain >=60 virtual seconds in the idle gap.
     await settings(next.page,"general");const off=next.page.locator("#offline-rate");
     await off.fill("30");await off.press("Tab");await go(next.page,"observe");
-    const play=next.page.locator("#clock-pause");await play.click();
+    const play=next.page.locator("#clock-pause");await hitClick(play);
     await next.page.waitForFunction(()=>document.querySelector("#clock-pause").getAttribute("aria-pressed")==="false");
     const preClose=Date.parse(await next.page.locator("#time").getAttribute("datetime"));
     const secondClose=requireCleanExit(await normalExit(next));await next.close();

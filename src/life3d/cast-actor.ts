@@ -1,5 +1,6 @@
 import { AnimationMixer, Bone, Mesh, Quaternion, SkinnedMesh, Vector3, type Object3D } from "three";
 import type { GLTF } from "three/addons/loaders/GLTFLoader.js";
+import { closeStride } from "./pivot-feet.ts";
 import { Drape } from "./drape.ts";
 import { Attention } from "./attention.ts";
 import { mioOutfits } from "./wardrobe.ts";
@@ -142,7 +143,7 @@ export class CastActor {
     for(const o of this.alternate)o.visible=alternate;
     return true;
   }
-  pose(name:string,time:number,dt:number,dynamic:boolean,air=.023,hardCut=false,turn=0) {
+  pose(name:string,time:number,dt:number,dynamic:boolean,air=.023,hardCut=false,turn=0,gather=0) {
     const clip=this.clips.get(name);
     if(!clip)throw Error(this.id+" 缺少动作 "+name);
     this.dynamics.restore();
@@ -155,7 +156,8 @@ export class CastActor {
       this.active.paused=true;this.clip=name;
     }
     this.active!.time=((time%clip.duration)+clip.duration)%clip.duration;
-    this.mixer.update(0);
+    if(gather)closeStride(this.active!,this.clips.get("sit_down")!,gather);
+    else this.mixer.update(0);
     this.attention.look(turn);
     if(dynamic && name!=="sit_down" && name!=="rise")this.dynamics.step(Math.min(Math.max(dt,0),.1),time,name==="sit",air,name,change||hardCut);
     else this.dynamics.clear();

@@ -1,0 +1,59 @@
+<svg id="wind-sky" viewBox="0 0 68 60" role="img" aria-label="晴">
+      <style>
+#wind-sky{--size:calc(var(--cap) * 1.18);width:var(--size);height:auto;overflow:visible;color:var(--hour-light)}
+#wind-sun{transform:translate(33px,24px)}
+#wind-sky[data-light=early] #wind-sun{transform:translate(28px,30px)}
+#wind-sky[data-light=late] #wind-sun{transform:translate(37px,34px)}
+#wind-sky[data-light=moon] #wind-sun,#wind-sky:not([data-light=moon]) #wind-moon{display:none}
+#wind-sky[data-light=noon] .rays{transform:scale(.86)}
+#wind-sky[data-light=noon] .water{transform:translateY(4px)}
+#wind-sky .rays{transition:transform .6s var(--ease)}
+#wind-sky:not([data-light=rain],[data-light=cloud]) .rain-cloud,
+#wind-sky:is([data-light=rain],[data-light=cloud]) #wind-sun,
+#wind-sky[data-light=cloud] .rain-cloud path:last-child{display:none}
+      </style>
+      <defs>
+        <linearGradient id="wind-daylight" x1=".4" y1="0" x2=".6" y2="1">
+          <stop stop-color="#fff7d6"/><stop offset="1" stop-color="#ffce8a"/>
+        </linearGradient>
+        <linearGradient id="wind-ripple">
+          <stop stop-color="#fdf8eb" stop-opacity="0"/><stop offset=".32" stop-color="#fff7df"/>
+          <stop offset=".8" stop-color="#fff2d7"/><stop offset="1" stop-color="#fff2d7" stop-opacity="0"/>
+        </linearGradient>
+        <path id="wind-ray" d="M0-15.5Q-.5-21 0-27Q.5-21 0-15.5Z" stroke-width=".86"/>
+        <path id="wind-beam" d="M0-16V-20.8" stroke-width="1.65"/>
+        <path id="wind-twinkle" d="M0-6Q.6-.6 4.7 0Q.6.6 0 6Q-.6.6-4.7 0Q-.6-.6 0-6" stroke="none"/>
+        <clipPath id="wind-above-water"><path d="M-5-6H75V41Q42 43 0 41Z"/></clipPath>
+      </defs>
+      <g clip-path="url(#wind-above-water)">
+        <g id="wind-sun">
+          <g class="rays" stroke="currentColor" fill="currentColor">
+            <use href="#wind-ray"/><use href="#wind-ray" transform="rotate(45)"/><use href="#wind-ray" transform="rotate(90)"/>
+            <use href="#wind-ray" transform="rotate(135)"/><use href="#wind-ray" transform="rotate(180)"/><use href="#wind-ray" transform="rotate(225)"/>
+            <use href="#wind-ray" transform="rotate(270)"/><use href="#wind-ray" transform="rotate(315)"/>
+            <use href="#wind-beam" transform="rotate(22.5)"/><use href="#wind-beam" transform="rotate(67.5)"/>
+            <use href="#wind-beam" transform="rotate(112.5)"/><use href="#wind-beam" transform="rotate(157.5)"/>
+            <use href="#wind-beam" transform="rotate(202.5)"/><use href="#wind-beam" transform="rotate(247.5)"/>
+            <use href="#wind-beam" transform="rotate(292.5)"/><use href="#wind-beam" transform="rotate(337.5)"/>
+          </g>
+          <circle r="10.1" fill="url(#wind-daylight)" stroke="none"/>
+          <path d="M-11.6.6A11.6 11.6 0 0 1 9-7.3" stroke-width=".85"/>
+        </g>
+      </g>
+      <g id="wind-moon" stroke="none">
+        <path d="M36 7A17.6 17.6 0 1 0 51 33.5A18.2 18.2 0 0 1 36 7" fill="url(#wind-daylight)"/>
+        <g fill="#fff5d3">
+          <use href="#wind-twinkle" transform="translate(47 16) scale(1.13)"/><use href="#wind-twinkle" transform="translate(56 25) scale(.55)"/>
+          <circle cx="54" cy="7" r="1.18"/><circle cx="11" cy="31" r="1.3"/>
+        </g>
+      </g>
+      <g class="rain-cloud" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+        <path d="M19 30a8 8 0 0 1 1-16 12 12 0 0 1 23-1 9 9 0 1 1 2 17H19Z" fill="currentColor" fill-opacity=".24"/>
+        <path d="M25 35l-2 4m12-4-2 5m12-5-2 4"/>
+      </g>
+      <g class="water" stroke="url(#wind-ripple)">
+        <path d="M-5 43.5Q34 42 70 43.5" stroke-width="1.55"/>
+        <path d="M13 48q17 1.5 43 0" stroke-width="1.65"/>
+        <path d="M26 53q8 .8 16 0" stroke-width="1.6"/>
+      </g>
+    </svg>

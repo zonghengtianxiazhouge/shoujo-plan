@@ -6,6 +6,9 @@ const bundle=await build({stdin:{contents:`
 import {Raycaster,Vector3} from "three";
 import {loadMio,loadPlace,loadCatalog} from "./src/life3d/assets.ts";
 import {Mio} from "./src/life3d/mio.ts";
+import {PivotFeet} from "./src/life3d/pivot-feet.ts";
+import {seatTrack} from "./src/life3d/walk/seat-track.ts";
+import {mioOutfits,trackUniform} from "./src/life3d/wardrobe.ts";
 window.measure=async()=>{
   const [{clips,locations},g]=await Promise.all([loadCatalog(),loadMio()]);
   const actor=new Mio(g,clips),points=[],weighted=new Set(),panels=new Set();
@@ -105,7 +108,96 @@ window.measure=async()=>{
     }
     bedding.push({name,covered,gapMm:gap*1000});
   }
-  return {counts:Object.fromEntries(Object.entries(Object.groupBy(points,p=>p.region)).map(([k,v])=>[k,v.length])),rows,bedding};
+  // Relative to the seated origin: canteenTable and the closer cafe
+  // window table. The last part of the motion is already above the seat.
+  actor.root.position.set(0,0,0);
+  actor.root.rotation.set(0,0,0);
+  const hand=actor.root.getObjectByName("Mio_OriginalGeometry_1");
+  const fingers=[...new Set(hand.geometry.index.array)];
+  const tray=actor.root.getObjectByName("prop_tray");
+  const rim=[...new Set(tray.geometry.index.array)];
+  for(const [name,edge,top,depth] of [["tray_down",.3205,.7075,.073],["cup_down",.2365,.725,.082]]){
+    actor.reset();
+    let base=Infinity;
+    const frames=Math.round(clips[name].seconds*48);
+    for(let i=Math.ceil(frames*.55);i<=frames;i++){
+      actor.pose(name,i/48,1/48,i===Math.ceil(frames*.55));
+      actor.root.updateMatrixWorld(true);
+      if(name==="tray_down"){
+        base=Infinity;
+        for(const j of rim)base=Math.min(base,tray.getVertexPosition(j,v).applyMatrix4(tray.matrixWorld).y);
+        if(base<top-.0002)throw Error("Tray inside table at "+i);
+      }
+      for(const j of fingers){
+        hand.getVertexPosition(j,v).applyMatrix4(hand.matrixWorld);
+        if(v.z>edge&&v.y<top&&v.y>top-depth)throw Error(name+" hand inside table at "+i);
+      }
+    }
+    if(name==="tray_down"&&Math.abs(base-top)>.0002)throw Error("Tray did not settle: "+base);
+  }
+  // Sample the shipped rig, not just the camera path: during a turn only
+  // the swinging shoe may travel. After the last step both stay planted.
+  const feet=new PivotFeet(actor.root),at=name=>actor.root.getObjectByName(name).getWorldPosition(new Vector3());
+  const planted=[];
+  for(const [clip,start,heading,clearance] of [
+    ["sit_down",[.38,0,.87],Math.PI,0],["tray_down",[.975,0,.128],-1.456,.096],
+    ["cup_down",[.946,0,.115],-1.44,.16],["rise",[-.974,0,.125],-Math.PI/2,.09]]){
+    actor.reset();
+    let previous,drift=0,up=0;
+    for(let n=0;n<=144;n++){
+      const i=clip==="rise"?144-n:n;
+      const bend=Math.max(0,(i-60)/84),phase=clip==="rise"?1-bend:bend;
+      const m=seatTrack(start,[0,0,0],heading,0,i/60,bend,clearance);
+      actor.drape.restore();feet.restore();
+      actor.root.position.fromArray(m.mount);actor.root.rotation.y=m.yaw;
+      actor.pose(clip,phase*clips[clip].seconds,1/50,!n);
+      if(m.feet)feet.plant(m.feet,m.yaw,clip);
+      actor.drape.apply(1/50,n/50,"transition",.004,clip,!n);
+      const shoes=["L","R"].map((k,j)=>{
+        const lift=m.feet?.[j?"right":"left"].lift??0;
+        const heel=at("foot"+k),toe=at("toe"+k);
+        const last=previous?.[j];
+        if(lift>.016)up=Math.max(up,heel.y);
+        if(last&&!lift&&!last.lift)
+          drift=Math.max(drift,heel.distanceTo(last.heel),toe.distanceTo(last.toe));
+        return {lift,heel,toe};
+      });
+      previous=shoes;
+    }
+    actor.drape.restore();feet.restore();
+    planted.push({clip,driftMm:drift*1000,up});
+  }
+  actor.root.position.setScalar(0);actor.root.rotation.y=0;
+  // The PE kit may arrive after sleepwear has hidden the main mesh.
+  // Its own bind matrices must agree before swapping to the actor skeleton.
+  actor.reset();
+  const wear=mioOutfits(actor.root);
+  for(const o of wear.uniform)o.visible=false;
+  const kit=(await loadPlace("training.glb")).scene;
+  const source=kit.getObjectByName("Training_Top").skeleton,target=wear.uniform[0].skeleton;
+  for(const key of ["hips","chest","forearmL","handR","footL"]){
+    const matrix=s=>s.boneInverses[s.bones.findIndex(b=>b.name===key)].elements;
+    const a=matrix(source),b=matrix(target);
+    if(a.some((v,i)=>Math.abs(v-b[i])>1e-5))throw Error("PE bind mismatch: "+key);
+  }
+  const pe=trackUniform(actor.root,kit,()=>{});
+  for(const on of [true,false]){
+    pe(on);
+    const group=actor.root.getObjectByName("Aoniwa_PE");
+    if(group.visible!==on||wear.uniform.some(o=>o.visible===on)||
+      !group.getObjectByName("training_preserved_head_hair").visible)throw Error("PE layer switch");
+  }
+  const face=actor.root.getObjectByName("Mio_Face");
+  for(const [clip,meta] of Object.entries(clips)){
+    if(!clip.startsWith("toast"))continue;
+    actor.reset();
+    const t=meta.seconds*.385;
+    actor.pose(clip,t,0,true);
+    actor.express(t,"Calm",0,0,t);
+    const open=face.morphTargetInfluences[face.morphTargetDictionary.MouthA]>.5;
+    if(open!==Boolean(meta.mouthContact))throw Error("Unexpected bite: "+clip);
+  }
+  return {counts:Object.fromEntries(Object.entries(Object.groupBy(points,p=>p.region)).map(([k,v])=>[k,v.length])),rows,bedding,planted};
 };`,resolveDir:process.cwd()},bundle:true,write:false});
 await browserRun(async(page,base)=>{
   await page.route("**/drape",r=>r.fulfill({contentType:"text/html",body:"<html></html>"}));
@@ -113,6 +205,10 @@ await browserRun(async(page,base)=>{
   await page.addScriptTag({content:bundle.outputFiles[0].text});
   const result=await page.evaluate(()=>window.measure());
   await report("drape",result);console.log(result.counts);
+  for(const {clip,up,driftMm} of result.planted){
+    console.log(clip,"planted shoe drift (mm)",driftMm);
+    assert.ok(up>.10&&driftMm<1.5,clip+" lost its footing");
+  }
   assert.ok(result.bedding.length>0);
   for(const {name,covered,gapMm} of result.bedding){
     assert.ok(covered>result.counts.skirt/2,name+" missed the blanket");

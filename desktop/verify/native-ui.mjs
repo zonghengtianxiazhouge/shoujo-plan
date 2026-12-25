@@ -10,7 +10,7 @@ export async function activateGameLoad(p){
   // control. The same settings page also has a wallpaper file label.
   const input=p.locator("input#load-file[type=file]");
   const label=p.locator("label.settings-file").filter({has:input});
-  assert.equal(await label.count(),1);assert.equal((await label.innerText()).trim(),"读取存档");
+  assert.equal(await label.count(),1);assert.equal((await label.innerText()).trim(),await p.locator("#wind-frame").count()?"选择存档文件":"读取存档");
   assert.ok(await label.isVisible()&&await input.isEnabled());
   await input.focus();assert.ok(await input.evaluate(el=>el===document.activeElement));
   await input.press("Enter",{noWaitAfter:true,timeout:12_000});

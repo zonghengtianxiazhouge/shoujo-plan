@@ -8,14 +8,16 @@ import type { Experience } from "./experiences.ts";
 
 // Item words narrow a question. They never set the price or create a sale.
 const items:[RegExp,string[]][]=[
+  [/面包|吐司|小麦之家/,["loaf"]],
   [/牛奶|草莓奶/,["milk"]],[/布丁/,["pudding"]],[/饮料|咖啡/,["coffee"]],
   [/那本|这本|小说|买书|书店|那书|书花|书多少钱|书价/,["novel"]],
   [/电影|影票/,["ticket"]],[/肥皂|洗漱用品|香皂/,["soap"]],
   [/便当/,["bento"]],[/食堂|午餐|午饭/,["lunch"]],
-  [/买菜|食材|那菜|这菜|菜钱|菜呢|菜花|买的菜|菜价/,["staples","fresh"]],
+  [/买菜|食材|那菜|这菜|菜钱|菜呢|菜花|买的菜|菜价/,["staples","fresh","pantry"]],
 ];
 const productWords=(w:string)=>items.filter(([re])=>re.test(w)).map(([,ids])=>{
-  if(ids.includes("fresh")&&/新鲜|基础/.test(w))return [/新鲜/.test(w)?"fresh":"staples"];
+  if(ids.includes("fresh")&&/(?:三|3)(?:餐|顿|份)/.test(w))return ["pantry"];
+  if(ids.includes("fresh")&&/新鲜|基础/.test(w))return /新鲜/.test(w)?["fresh"]:["staples","pantry"];
   return ids;
 });
 const price=/(?:付|花|收|卖|掏|买|结账).{0,6}(?:多少|几块|几元)|实付|小票|价钱|价格|多少钱|几块钱|多贵|贵不贵|[零一二两三四五六七八九十\d]+(?:块|元)(?:一盒|一瓶|一份|钱?(?:对不对|对吧|是吧|是吗|[吗啊吧呀诶呢？?]))/;

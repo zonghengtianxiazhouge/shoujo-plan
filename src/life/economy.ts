@@ -91,12 +91,17 @@ export function transferItem(config: Economy, from: Person, to: Person, key: str
   return lots;
 }
 
-export function marketDelivery(config: Economy, ctx: SimulationContext) {
+export function marketDelivery(config: Economy, ctx: SimulationContext, edition?:string) {
   const stock = ctx.getAttribute(MARKET) as Stock;
   for (const [id, offer] of Object.entries(config.offers)) {
+    if(offer.pack&&offer.pack.edition!==edition)continue;
     const rows = fresh(stock[id], ctx.nowMs);
     const spoiled = qty(stock[id]) - qty(rows);
     if (spoiled) ctx.note("life.stock", { id, units:-spoiled, balance:qty(rows), source:"expired" });
+    if(offer.freshDaily&&rows.length){
+      ctx.note("life.stock",{id,units:-qty(rows),balance:0,source:"withdrawn"});
+      rows.length=0;
+    }
     const units = Math.min(offer.delivery, offer.target - qty(rows));
     if (units > 0) {
       add(rows, units, freshUntil(offer.shelfMinutes ?? config.items[offer.item]!.shelfMinutes, ctx.nowMs));
@@ -228,7 +233,8 @@ export function validateEconomy(life: LifeConfig) {
   for (const [id, item] of Object.entries(config.items)) if (!life.inventoryCaps[id] || id === config.currency ||
     item.shelfMinutes !== undefined && (!Number.isSafeInteger(item.shelfMinutes) || item.shelfMinutes <= 0)) throw new Error(`物品配置无效：${id}`);
   for (const [id, offer] of Object.entries(config.offers)) if (!life.places[offer.place] || !config.items[offer.item] ||
-    ![offer.target, offer.delivery, offer.price, ...(offer.markdown ? [offer.markdown.within, offer.markdown.price] : []),
+    offer.pack&&(!offer.pack.label||offer.pack.edition!==life.network?.edition||offer.pack.count>life.inventoryCaps[offer.item]!)||
+    ![offer.target, offer.delivery, offer.price,offer.pack?.count??1, ...(offer.markdown ? [offer.markdown.within, offer.markdown.price] : []),
       ...(offer.promo ? [offer.promo.price] : [])].every(v => Number.isSafeInteger(v) && v > 0)) throw new Error(`商品配置无效：${id}`);
   for (const [id, action] of Object.entries(life.actions)) if (action.purchase &&
       (config.offers[action.purchase]?.place !== action.place || action.interrupt !== false || action.phases?.some(p => p.resources)) ||

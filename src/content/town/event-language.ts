@@ -20,9 +20,9 @@ const families={
   book:"read buy-novel",
   lunch:"lunch-seat talk-old-friend",
   friends:"shared-reading",
-  study:"prepare morning-reading morning-class afternoon-class homework library-study tutoring",
+  study:"prepare school-kit sort-notes morning-reading morning-class afternoon-class homework library-study tutoring",
   exam:"school-exam",school:"school-board",
-  money:"make-budget family-call cook cook-fresh staples fresh eat-home buy-bento buy-lunch eat-bento eat-lunch restock-soap",
+  money:"make-budget family-call cook cook-fresh loaf eat-bread staples pantry fresh eat-home buy-bento buy-lunch eat-bento eat-lunch restock-soap",
 };
 const byAction=new Map<string,Thread>();
 for(const [thread,actions] of Object.entries(families))
@@ -31,7 +31,7 @@ export const activityThread=(id:string):Thread=>byAction.get(id)??`life:${id}`;
 export const activityName=(id:string)=>Object.hasOwn(life.actions,id)?life.actions[id]!.label:undefined;
 // Intimate care and system movement don't become invitations, interruptions
 // or something the player can surveil. Ordinary passing time stays quiet.
-export const narratable=(id:string)=>!!activityName(id)&&!["walk","idle","sleep","wash","shower","drink"].includes(id)
+export const narratable=(id:string)=>!!activityName(id)&&!["walk","idle","sleep","wash","shower","drink","change-books","window-break","shelf-break"].includes(id)
   &&life.actions[id]!.facility!=="bath";
 export const repeatable=(id:string)=>narratable(id)&&!life.actions[id]!.purchase&&!life.actions[id]!.transfer;
 export const bought=(id:string)=>!!life.actions[id]?.purchase;
@@ -78,11 +78,20 @@ const words:Record<string,[string,string]>={
   "make-budget":["理一理下周的饭钱","把下周吃饭的钱算过一遍了。"],
   "family-call":["给家里打电话","跟家里通完电话了。"],
   "school-exam":["去参加测验","把测验卷交了。"],
+  "warm-up":["跑前热身","跑步前活动了一下身体。"],
+  "cool-down":["跑完缓一缓","在跑道旁把呼吸慢慢缓过来了。"],
+  "school-kit":["核对课表","对着明天的课表，把课本理好了。"],
+  "run-notes":["记训练笔记","把今天练跑步的事记在了本子上。"],
+  "phone-time":["翻翻手机","坐着看了一会儿手机。"],
+  "sort-notes":["整理课本","把桌上的课本和笔记理好了。"],
   "library-study":["去图书馆补笔记","在图书馆把笔记补了几页。"],
   "library-read":["去图书馆读书","在图书馆看了会儿书，记了几句。"],
   "browse-books":["去书店挑书","在书架间转了一会儿。"],
   "homework":["整理作业","理完了手头的笔记和作业。"],
   "tutoring":["去找老师补课","跟老师一道把落下的课补了补。"],
+  "loaf":["去小麦之家买面包","在小麦之家买了一袋面包，里面有四片。"],
+  "eat-bread":["吃一片面包","吃了一片厚切面包。"],
+  "pantry":["去买三餐份的食材","在超市买了一包够做三顿饭的食材。"],
   "staples":["去买食材","拎着买好的食材出了超市。"],
   "cook":["做饭","做了一顿饭。"],"cook-fresh":["做饭","用新鲜食材做了一顿饭。"],
   "read":["读小说","又读了几页推理小说。"],
@@ -90,6 +99,7 @@ const words:Record<string,[string,string]>={
   "listen-music":["听音乐","戴着耳机听完了一段音乐。"],
   "listen-rain":["听雨","在窗边听了会儿雨。"],
   "balcony-view":["去阳台看看","在阳台上看了会儿天色。"],
+  "field-stroll":["去操场散步","沿着操场慢慢走了一会儿。"],
   "riverside":["去河边走走","沿河岸慢慢走了一段。"],
   "park-run":["去公园跑步","在公园慢跑了一圈。"],
   "shared-reading":["一起交换读书笔记","交换了读书笔记。"],

@@ -4,7 +4,7 @@ import {tmpdir} from "node:os";
 import {mkdtemp,rm,writeFile} from "node:fs/promises";
 import {join} from "node:path";
 import {createHash} from "node:crypto";
-import {frames,originChecks,processCpu,counterSummary} from "../verify/metrics.mjs";
+import {rendererProblem,frames,originChecks,processCpu,counterSummary} from "../verify/metrics.mjs";
 import {compareEmbedded} from "../verify/assets.mjs";
 import {fixture} from "../verify/game.mjs";
 import {readManualSave} from "../../src/storage/schemas.ts";
@@ -39,4 +39,11 @@ test("embedded file parity refuses silent, missing, duplicate, extra and changed
       await writeFile(p,s);assert.equal((await compareEmbedded(p,m)).matching,pass);
     }
   }finally{await rm(tmp,{recursive:true,force:true});}
+});
+
+test("an actual renderer is required even for a standalone hardware first frame",()=>{
+  for(const name of [null,"","unknown","WebKit WebGL"])assert.equal(rendererProblem(name),"unknown-gpu");
+  for(const name of ["Google SwiftShader","ANGLE (Microsoft, Microsoft Basic Render Driver Direct3D11)","WARP","llvmpipe"])
+    assert.equal(rendererProblem(name),"missing-hardware-gpu");
+  assert.equal(rendererProblem("ANGLE (NVIDIA, NVIDIA GeForce RTX 5080 Laptop GPU Direct3D11)"),null);
 });

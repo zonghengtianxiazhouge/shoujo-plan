@@ -1,6 +1,6 @@
 // Ephemeral leases never write the engine's pause/rate. Raw time still drives
 // rendering and transport deadlines; ONLY this eligible time reaches OnlineSession.
-export type HoldReason = "model" | "story";
+export type HoldReason = "model" | "story" | "explore" | "reading";
 
 export class PresentationClock {
   readonly #tokens = new Map<symbol, HoldReason>();
@@ -16,8 +16,9 @@ export class PresentationClock {
 
   get reason(): HoldReason | null {
     if (!this.#tokens.size) return null;
-    for (const reason of this.#tokens.values()) if (reason === "story") return reason;
-    return "model";
+    if(this.has("story"))return "story";
+    if(this.has("explore"))return "explore";
+    return this.has("model")?"model":"reading";
   }
 
   has(reason: HoldReason) { return [...this.#tokens.values()].includes(reason); }

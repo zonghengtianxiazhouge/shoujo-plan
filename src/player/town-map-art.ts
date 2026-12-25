@@ -404,6 +404,19 @@ function riverLanding() {
     + asset("reeds",42,29,.75);
 }
 
+function wheatHouse() {
+  return foundation(93)
+    + block(-44,-7,79,36,15,"#e8cc9e","#be9c78","#648581")
+    + box(-45,-45,81,11,"#537e77",wood,1.3)
+    + path("M-16-37q3-7 12-5l7 2q6 4-2 4h-16z","#f4ca7c",wood,.88)
+    + line("M-10-41l2 3m2-3 2 3m2-2 2 2",wood,.86)
+    + windowPane(-38,-28,34,20,"#496f6a") + windowPane(2,-28,26,16,"#496f6a")
+    + line("M-38-17h34m5 5h28",wood,1.7)
+    + repeat(5,i=>oval(-34+6.4*i,-20,2.7,2.3,"#e4ae64",wood,.61))
+    + awning(-44,-32,77,"#c8794c","#f3d7a8",13)
+    + asset("bench",-17,-5,.56) + pot(34,-4,.83) + asset("bike",-46,-3,.64);
+}
+
 function streetCorners() {
   return asset("flowers",-38,-10,.85)
     + line("M-20-8l2-28","#b78164",2.7)
@@ -449,7 +462,7 @@ function paintBuildings() {
     building("classroom",schoolhouse()), `<g pointer-events="none">${stairs}</g>`, building("canteen",canteen()),
     building("library",libraryBuilding()), building("room",apartment()),
     building("shiori-home",homes("shiori")), building("field",playingField()),
-    building("street",streetCorners()), building("school",schoolGate()),
+    building("bakery",wheatHouse()), building("street",streetCorners()), building("school",schoolGate()),
     building("convenience",convenience()), building("supermarket",supermarket()),
     building("river",riverLanding()), building("commerce",shoppingGate()),
     building("leisure",leisureEntrance()), building("cafe",cafe()), building("bookstore",bookstore()),

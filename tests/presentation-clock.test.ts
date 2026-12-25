@@ -23,6 +23,25 @@ function fixture(raw:string|null=null,wall=1_890_000_000_000) {
   const world=start();
   return {world,start,raw:()=>raw!,elapse:(n:number)=>{t+=n;w+=n;}};
 }
+for(const paused of [false,true])test("free exploration leaves life, visibility and the pause switch alone: paused="+paused,async()=>{
+  const f=fixture(),p=f.world;
+  p.submit({type:"rate",channel:"online",rate:120});
+  p.submit({type:"rate",channel:"offline",rate:1});
+  if(paused)p.submit({type:"pause",paused:true});
+  f.elapse(40);
+  const end=p.holdExploration()!,before=p.save(),at=p.observe().time;
+  assert.equal(p.presentationHold,"explore");assert.equal(p.holdExploration(),undefined);
+  assert.equal(readRuntimeCache(f.raw()).presentationBlocked,true);
+  f.elapse(30_000);p.tick();p.suspend();f.elapse(120_000);await p.resume();p.tick();
+  assert.equal(p.catchingUp,false);
+  assert.equal(p.save(),before);
+  await assert.rejects(p.interact(g=>g.advance(10_000)));
+  end();end();assert.equal(p.presentationHold,null);
+  assert.equal(p.save(),before);assert.equal(p.observe().paused,paused);
+  f.elapse(250);p.tick();assert.equal(p.observe().time,at+(paused?0:250*120));
+  const story=p.acquirePresentationHold("story");assert.equal(p.holdExploration(),undefined);story();
+  p.close();
+});
 for(const rate of [1,120])test('formal story hold at '+rate+'×: labels, scheduler, manual controls, save and release',async()=>{
   const f=fixture(),p=f.world;const start=p.observe().time;
   p.submit({type:"rate",channel:"online",rate});
@@ -158,4 +177,44 @@ test("wish planning shares the same freeze; an aborted plan cannot grant anythin
     p.cancelModelGeneration();await work;assert.equal(signal?.aborted,true);assert.equal(p.presentationHold,null);
     p.load(original);const restored=p.save();release();await new Promise<void>(r=>setImmediate(r));assert.equal(p.save(),restored);
   }finally{release();p.close();}
+});
+
+test("窗风：阅读只排除流逝时间，主动操作生效；地图和读档不会提前释放暂缓",async()=>{
+  const f=fixture(),p=f.world,initial=p.observe().time;
+  f.elapse(500);
+  const close=p.holdReading()!;
+  assert.equal(p.presentationHold,"reading");assert.equal(p.observe().time,initial+500);
+  const source=p.save();
+  f.elapse(10_000);p.tick();assert.equal(p.save(),source);
+  assert.equal(p.observe().paused,false);
+  assert.ok(p.submit({type:"rate",channel:"online",rate:6}).accepted);
+  const map=p.holdMap()!;
+  assert.equal(p.presentationHold,"story");
+  await assert.rejects(p.interact(game=>game.advance(30_000)));
+  f.elapse(24_000);map();assert.equal(p.presentationHold,"reading");
+  await p.interact(game=>game.advance(30_000));
+  const after=p.observe().time;
+  assert.equal(after,initial+30_500);
+  f.elapse(2000);p.tick();assert.equal(p.observe().time,after);
+  close();f.elapse(250);p.tick();assert.equal(p.observe().time,after+1500);
+  const previous=p.holdReading()!;
+  p.load(source);assert.equal(p.presentationHold,null);
+  const next=p.holdReading()!;
+  previous();f.elapse(10_000);p.tick();assert.equal(p.observe().time,initial+500);
+  next();f.elapse(400);p.tick();assert.equal(p.observe().time,initial+900);
+  p.close();
+});
+
+test("神谕或故事分别结束后，仍在阅读时不会补走或丢失原暂停",()=>{
+  let now=110;const states:boolean[]=[];
+  const clock=new PresentationClock(()=>now,held=>states.push(held));
+  const close=clock.hold("reading");now+=50;
+  const model=clock.hold("model");now+=220;
+  assert.equal(clock.reason,"model");
+  const story=clock.hold("story");now+=100;
+  assert.equal(clock.reason,"story");
+  story();assert.equal(clock.reason,"model");
+  model();assert.equal(clock.reason,"reading");
+  now+=150;close();assert.equal(clock.eligibleNow(),110);
+  assert.deepEqual(states,[true,false]);
 });

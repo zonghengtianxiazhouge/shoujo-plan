@@ -1,3 +1,4 @@
+import { eveningPages } from "./narrator-copy.ts";
 import { element } from "./reading-elements.ts";
 
 type CacheReader = { read(): string | null };
@@ -8,7 +9,25 @@ export function isFirstTownVisit(...stores: (CacheReader | undefined)[]) {
   catch { return false; }
 }
 
-export function showTownOpening(root: HTMLElement): Promise<void> {
+export function storyBook(prologue:readonly string[]){
+  const story=element("button","town-story-link","故事序章");
+  story.type="button";
+  story.setAttribute("aria-haspopup","dialog");
+  const book=element("dialog","town-prologue");
+  const header=element("header"), heading=element("h2","","序章"), back=element("button","","返回");
+  heading.id="town-prologue-title";
+  book.setAttribute("aria-labelledby",heading.id);
+  back.type="button";
+  back.onclick=()=>book.close();
+  header.append(heading,back);
+  const body=element("div");
+  body.append(...prologue.map(text=>element("p","",text)));
+  book.append(header,body);
+  story.onclick=()=>{book.showModal();body.scrollTop=0;};
+  return {book,story};
+}
+
+export function showTownOpening(root: HTMLElement, visit?:()=>Promise<void>, prologue?:readonly string[]): Promise<void> {
   const title = element("h1", "", "少女计划");
   const intro = element("p", "", "在一座平凡的小镇里，");
   intro.append(element("span", "", "生活着一名叫作朝仓澪的少女。"));
@@ -19,8 +38,20 @@ export function showTownOpening(root: HTMLElement): Promise<void> {
   const card = element("section", "town-opening-card");
   card.setAttribute("aria-labelledby", title.id);
   card.append(title, intro, start);
-  root.classList.add("town-opening");
   root.replaceChildren(card);
+  if(visit){
+    const walk=element("button","town-walk-link","自由探索");
+    walk.type="button";walk.title="扮演澪，自由探索青庭町";
+    walk.onclick=()=>void visit();
+    if(prologue){
+      const {book,story}=storyBook(prologue);
+      const links=element("div","town-opening-links");
+      links.append(story,walk);
+      card.append(links);
+      root.append(book);
+    }else card.append(walk);
+  }
+  root.classList.add("town-opening");
   root.hidden = false;
   document.title = title.textContent!;
   // Let keyboard and assistive technology start from the title, not silently skip the story.
@@ -30,4 +61,35 @@ export function showTownOpening(root: HTMLElement): Promise<void> {
     start.disabled = true;
     resolve();
   }, { once: true }));
+}
+
+// No playerRuntime exists yet: a page can stay open indefinitely.
+export function showEvening(root:HTMLElement){
+  const next=element("button","evening-page");
+  next.type="button";
+  const text=element("span","evening-words");
+  const marks=element("span","evening-marks");
+  marks.setAttribute("aria-hidden","true");
+  const steps=eveningPages.map(()=>element("i"));
+  marks.append(...steps,element("b"));
+  next.append(text,marks);
+  root.replaceChildren(next);
+  root.classList.add("evening");
+  let page=0;
+  function show(){
+    next.dataset.screen=String(page+1);
+    steps.forEach((step,i)=>step.toggleAttribute("data-lit",i<=page));
+    text.replaceChildren(element("span","",eveningPages[page]));
+    next.setAttribute("aria-label",(page+1)+" / "+eveningPages.length+"　"+eveningPages[page]);
+  }
+  show();
+  next.focus({preventScroll:true});
+  next.onkeydown=e=>{if(e.repeat)e.preventDefault();};
+  return new Promise<void>(resolve=>{
+    next.onclick=()=>{
+      if(++page<eveningPages.length){show();return;}
+      next.disabled=true;
+      resolve();
+    };
+  });
 }

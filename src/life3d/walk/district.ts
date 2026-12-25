@@ -1,0 +1,457 @@
+import {townQuality,defaultQuality,type Quality} from "../quality.ts";
+import {alongRail,shift} from './geography.ts';
+import {streetscape} from './grove.ts';
+import {roadMirrors,walkerLayer} from './mirrors.ts';
+import {makeGround} from './ground.ts';
+import {duvet,type Bedding} from './bedcloth.ts';
+import * as T from "three";
+import {loadPlace,release} from "../assets.ts";
+import {type Plan,type TownPath,type Point} from "./path.ts";
+import type {Traffic} from "./traffic.ts";
+import { ink, skies } from "./surface.ts";
+import { Daylight } from './daylight.ts';
+import {season,shower} from './weather.ts';
+import {frontWindows} from './shopglass.ts';
+import {puddles} from './puddles.ts';
+import {Reflector} from 'three/addons/objects/Reflector.js';
+import {liveWater} from './canal.ts';
+import {driveControls} from './motoring.ts';
+import {trackClub,practiceTime} from './track-club.ts';
+import {staff} from './duty.ts';
+import {classmates,type SchoolTime} from './classmates.ts';
+import {footTraffic} from './neighbors.ts';
+import {benchCats} from './cats.ts';
+import {sparrows} from './sparrows.ts';
+import { Contact } from "./contact.ts";
+
+export async function prepareDistrict(render:T.WebGLRenderer,scene:T.Scene,contact?:Contact,actor?:T.Object3D){
+ // The same layered surface is used with plain, instanced, batched,
+ // morph and skinned vertices. Link the variants together, not one per
+ // first sighting (e.g. on arrival of the first train).
+ if(render.extensions.has('KHR_parallel_shader_compile')){
+  const camera=new T.PerspectiveCamera();
+  // Link the actor against the actual town lights in the same batch,
+  // without reparenting the live actor or drawing a provisional frame.
+  const prepare=()=>Promise.all([
+   render.compileAsync(scene,camera),
+   actor&&render.compileAsync(actor,camera,scene),
+  ]);
+  if(contact)await contact.prepare(render,prepare);
+  else await prepare();
+ }
+}
+
+export function townPass(render:T.WebGLRenderer,plan:Plan){
+ const contact=render.extensions.has('EXT_color_buffer_float')?new Contact():undefined;
+ const scene=new T.Scene();
+ const day=new Daylight(plan);
+ const sky=skies(day);scene.add(sky);
+ const clock={value:0},axis={value:new T.Vector3(-27,36,-21)};
+ const fog=scene.fog=new T.FogExp2(0xc2d9e7,.00384);
+ const light=new T.DirectionalLight(0xfff1d7,2.89);
+ const hemi=new T.HemisphereLight(0xc5dcff,0xf6e0d4,1.943);
+ scene.add(light,light.target,hemi);
+ light.castShadow=true;light.shadow.autoUpdate=false;
+ Object.assign(light.shadow.camera,{left:-24,right:24,bottom:-24,top:24,far:116,near:.5});
+ light.shadow.camera.updateProjectionMatrix();
+ light.shadow.normalBias=.017;light.shadow.bias=-.00026;light.shadow.radius=3;
+ return {scene,contact,day,sky,clock,axis,light,hemi,fog,
+  dispose(){day.dispose();contact?.dispose();light.shadow.dispose();release(scene);}};
+}
+
+// Kick only the four slow material links while the two large GLBs are
+// still loading. No pixels, no animation, no life-frame: the empty layouts
+// specify shader inputs only. The real scene still goes through prepareDistrict.
+export function linkTownCoats(render:T.WebGLRenderer,pass:ReturnType<typeof townPass>){
+ const {clock,axis,day,scene,contact}=pass;
+ const layout=new T.BufferGeometry();
+ for(const [key,size] of [["position",3],["normal",3],["color",4]] as const)
+  layout.setAttribute(key,new T.Float32BufferAttribute([],size));
+ const driver={value:new T.Vector4()};
+ const variants=new T.Group();
+ variants.add(
+  new T.Mesh(layout,ink("architecture",clock,axis,day)),
+  new T.SkinnedMesh(layout,ink("walkby",clock,axis,day)),
+  new T.Mesh(layout,ink("motor",clock,axis,day,driver)),
+  new T.Mesh(layout,ink("commuters",clock,axis,day,driver)),
+ );
+ const compile=()=>render.compile(variants,new T.PerspectiveCamera(),scene);
+ // Keep material references until the real meshes acquire the cached
+ // programs, or the pending scene is discarded. Never detach a live actor.
+ const clear=()=>{for(const child of variants.children)if(child instanceof T.Mesh)child.material.dispose();layout.dispose();};
+ try{if(contact)contact.prepare(render,compile);else compile();}
+ catch(error){clear();throw error;}
+ return clear;
+}
+
+// Static architecture, moving parts and lighting are shared between the
+// observer and the optional walk. Callers own the actors and WebGLRenderer.
+export async function buildDistrict(render:T.WebGLRenderer,plan:Plan,nav:TownPath,traffic:Traffic,signal?:AbortSignal,observer?:{city:Awaited<ReturnType<typeof loadPlace>>,actor:T.Object3D,pass:ReturnType<typeof townPass>|undefined}){
+ const city=observer?.city??await loadPlace("town.glb");
+ signal?.throwIfAborted();
+ render.info.autoReset=false;
+ const pass=observer?.pass??townPass(render,plan);
+ const {scene,contact,day,sky,clock,axis,light,hemi,fog}=pass;
+ // The scene and all its transforms live for the whole visit. No grade
+ // change reloads meshes, alters traffic, or resets the character clock.
+ let budget:(typeof townQuality)[Quality]=townQuality[defaultQuality];
+ let shadowAt=-Infinity;
+ const anchor=new T.Vector3(),sun=new T.Vector3();
+ function quality(level:Quality){
+  budget=townQuality[level];
+  light.shadow.mapSize.set(budget.shadow,budget.shadow);
+  contact?.quality(level);
+  shadowAt=-Infinity;
+ }
+ quality(defaultQuality);
+ const drops=shower(clock,day);scene.add(drops);
+ const climate=season(day,axis.value,light,hemi,fog);
+ const shapes=new Map<string,T.BufferGeometry>(),mats=new Map<string,T.MeshLambertMaterial>();
+ city.scene.traverse(o=>{if(o instanceof T.Mesh){o.geometry.computeVertexNormals();shapes.set(o.name,o.geometry)}});
+ const surface=makeGround(plan,shapes);
+ function material(name:string){
+  const kind=/^(cloud|hill|Glass)/.exec(name)?.[0]??(name==='riverWater'?name:'architecture');
+  if(!mats.has(kind))mats.set(kind,ink(kind,clock,axis,day));
+  return mats.get(kind)!;
+ }
+ const flock=sparrows(scene,plan.sparrows,shapes.get('sparrow')!,shapes.get('sparrowFan')!,material('sparrow'));
+ const cloth=ink('walkby',clock,axis,day);
+ const extras:T.Object3D[]=[],offLens:T.Object3D[]=[];
+ const neighbors=footTraffic(scene,nav,shapes,cloth,surface,extras);
+ const practice=trackClub(scene,plan.oval,shapes,cloth,surface,extras);
+ const cats=benchCats(scene,plan.cats,shapes,cloth);
+ const duty=staff(scene,plan,shapes,cloth,extras,material('architecture'));
+ const school=classmates(scene,nav,shapes,cloth,surface);
+ const corners=roadMirrors(scene,plan,shapes.get('junctionLens')!,day);
+ const scenery=streetscape(scene,plan,shapes,material('architecture'),ink('canopy',clock,axis,day));
+ const batches=new Map<string,Plan['items']>();
+ for(const rec of scenery.rest){
+  const [name,x,,z]=rec;
+  if(name==='junctionLens')continue;
+  const side=name.startsWith('hillTree')?238:/^(littleDaisies|coffeeService|spongeAndCream|pencils|dailyBooks)/.test(name)?16:36;
+  const k=/^(shortHand|longHand|sweepHand|duck|skiff|classFan)/.test(name)?name+':'+x+':'+z:name+':'+Math.floor(x/side)+':'+Math.floor(z/side);
+  if(!batches.has(k))batches.set(k,[]);
+  batches.get(k)!.push(rec);
+ }
+ const bedStates=new Map<string,ReturnType<typeof duvet>>();
+ const hands:T.Mesh[]=[],fans:T.Mesh[]=[];
+ const notices:T.Mesh[]=[];
+ const afloat:{mesh:T.Mesh,x:number,y:number,z:number,a:number}[]=[];
+ let mill:T.Mesh|undefined,rotor:T.Mesh|undefined,barber:T.Mesh|undefined,tag:T.Mesh|undefined;
+ const windows=contact?frontWindows(plan,shapes,day):undefined;
+ const wetStreet=contact?puddles(day,plan):undefined;
+ const vanity=plan.homes['rina-home']!;
+ const glass=new Reflector(new T.PlaneGeometry(1.142,.958),{textureWidth:768,textureHeight:432,multisample:0,color:0xb7bfc7});
+ const vanityYaw=plan.frames["rina-home"]![2];
+ const [gx,gz]=shift([vanity[0],vanity[2],vanityYaw],.351,-1.293);
+ glass.position.set(gx,vanity[1]+1.314,gz);
+ glass.rotation.y=Math.PI/2+vanityYaw;glass.visible=false;scene.add(glass);
+ const water=contact?liveWater(shapes.get('riverWater')!,clock,day,plan.banks):undefined;
+ if(water)scene.add(water.surface);
+ let distantWater:T.Mesh|undefined;
+ const pivot=new T.Object3D(),chunks:{mesh:T.Mesh,x:number,z:number,max:number}[]=[];
+ for(const items of batches.values()){
+  const [name,x,y,z,a]=items[0]!;
+  const g=shapes.get(name);if(!g)throw Error('缺少模型 '+name);
+  const m=material(name);
+  let mesh:T.Mesh;
+  if(items.length>1){
+   const group=new T.InstancedMesh(g,m,items.length);
+   items.forEach(([,u,v,w,angle],j)=>{
+    pivot.position.set(u,v,w);pivot.rotation.y=angle;pivot.updateMatrix();group.setMatrixAt(j,pivot.matrix);
+   });mesh=group;
+  }else{mesh=new T.Mesh(g,m);mesh.position.set(x,y,z);mesh.rotation.y=a}
+  mesh.name=name;
+  if(name==='classFan')fans.push(mesh);
+  if(name==='railNoteApproach')notices.push(mesh);
+  if(name==='duck'||name.startsWith('skiff'))afloat.push({mesh,x,y,z,a});
+  if(name==='windTag')tag=mesh;
+  if(name==='millWheel')mill=mesh;
+  if(name==='cupRotor')rotor=mesh;
+  if(name==='spiral')barber=mesh;
+  mesh.castShadow=!/^(hill|farLots|fringe|cloud|Glass|road|wire_|canal|ground|rail$|athletics|campusPaving|parkLawn|lawnTrail|forecourt|riverWater|sewer|grate|yellowBlock|utility)/.test(name);
+  mesh.receiveShadow=!/^(cloud|hill)/.test(name);
+  // Indoor task lamps never illuminate a tree through a solid ceiling.
+  // Keep outdoor plant batches in the sun and roofline passes, not the
+  // near-field shadow cone that follows actors from lamp to lamp.
+  if(mesh.castShadow&&!/^(climber|willow|grassTassels|moss|reed|wisteria)/.test(name))
+   mesh.layers.enable(2);
+  if(!/^(shortHand|longHand|sweepHand|classFan|skiff|duck|millWheel|cupRotor|windTag|spiral)/.test(name)){
+   mesh.updateMatrixWorld(true);mesh.matrixAutoUpdate=mesh.matrixWorldAutoUpdate=false;
+  }
+  scene.add(mesh);
+  if(/^(shortHand|longHand|sweepHand)/.test(name))hands.push(mesh);
+  if(name.startsWith('linen')){
+   const place=name.slice(5);
+   bedStates.set(place,duvet(mesh,shapes.get('asleep'+place)!));
+  }
+  if(name==='riverWater')distantWater=mesh;
+  if(!/^(hill|farLots|fringe|cloud|Glass|riverWater|wire|utility|grassTassels)/.test(name))mesh.layers.enable(1);
+  if(mesh.castShadow||m.transparent||/^(rail$|yellowBlock|sewer|grate|utility)/.test(name)){
+   const max=/^(shortHand|longHand|sweepHand)/.test(name)?109:/^(littleDaisies|coffeeService|spongeAndCream|pencils|dailyBooks|loosePrint|entryShoes|news|backpack|till|plateSetting)/.test(name)?44:
+    /^(grate|yellowBlock|sewer|climber)/.test(name)?36:/^(bench|mail)/.test(name)?64:
+    name==='radioMast'?740:/^(edgeHome|railTunnel|outRoad|floodgate)/.test(name)?384:/^(schoolWing|rail$)/.test(name)?268:138;
+   const cx=items.reduce((sum,t)=>sum+t[1],0)/items.length;
+   const cz=items.reduce((sum,t)=>sum+t[3],0)/items.length;
+   chunks.push({mesh,x:cx,z:cz,max});
+  }
+ }
+ function moving(name:string,controls?:{value:T.Vector4}){
+  const o=new T.Mesh(shapes.get(name)!,controls?ink('motor',clock,axis,day,controls):material(name));
+  o.castShadow=o.receiveShadow=!o.material.transparent;
+  if(o.castShadow)o.layers.enable(2);
+  scene.add(o);return o;
+ }
+ const doors=plan.doors.map(([name,x,y,z,a,travel])=>{
+  const door=moving(name);
+  door.position.set(x,y,z);door.rotation.y=a;
+  if(!door.geometry.boundingBox)door.geometry.computeBoundingBox();
+  const bounds=door.geometry.boundingBox!;
+  const u=Math.cos(a),v=-Math.sin(a);
+  const loY=bounds.min.y+y,hiY=bounds.max.y+y;
+  function covers(X:number,Y:number,Z:number,open=false){
+   const px=X-(open?x+u*travel:door.position.x),pz=Z-(open?z+v*travel:door.position.z);
+   const long=px*u+pz*v,short=pz*u-px*v;
+   return Y>loY-.095&&Y<hiY+.095&&long>bounds.min.x-.105&&long<bounds.max.x+.105
+     &&short>bounds.min.z-.105&&short<bounds.max.z+.105;
+  }
+  return {door,x,z,covers,dx:Math.cos(a)*travel,dz:-Math.sin(a)*travel,amount:0};
+ });
+ const cabin={value:new T.Vector4(0,2,1,0)};
+ // The workshop exports the complete pair at its stopping pose. Split the
+ // indexed shells at the coupling once; bogies then follow separate chords.
+ const train=new T.Group();scene.add(train);
+ const coaches=[new T.Group(),new T.Group()] as const;train.add(...coaches);
+ function shells(name:string){
+  const m=moving(name,name==='train'?cabin:undefined);
+  const whole=m.geometry,index=whole.index!,vertices=whole.attributes.position!;
+  const halves:[number[],number[]]=[[],[]];
+  for(let j=0;j<index.count;j+=3){
+   const a=index.getX(j),b=index.getX(j+1),c=index.getX(j+2);
+   halves[vertices.getX(a)+vertices.getX(b)+vertices.getX(c)<0?0:1].push(a,b,c);
+  }
+  for(const [j,coach] of coaches.entries()){
+   const car=j?m.clone():m;
+   const body=new T.BufferGeometry();
+   for(const key in whole.attributes)body.setAttribute(key,whole.attributes[key]!);
+   body.setIndex(halves[j]!);car.geometry=body;coach.add(car);
+  }
+ }
+ shells('train');
+ const passengers=ink('commuters',clock,axis,day,cabin);
+ const cars=traffic.cars.map(car=>{
+  const engine=driveControls(car);
+  return {engine,car,model:moving(car.name,engine)};
+ });
+ const consist=plan.consist.filter(([name])=>{
+  if(name==='GlassSaloon'||name==='GlassCab'){shells(name);return false;}
+  return true;
+ }).map(([name,x,y,z,a,travel])=>{
+  const occupied=name.startsWith('commuter');
+  const m=occupied?new T.Mesh(shapes.get(name),passengers):moving(name);
+  if(occupied)m.receiveShadow=m.castShadow=true;
+  coaches[x<0?0:1].add(m);m.position.set(x,y,z);m.rotation.y=a;
+  return {m,x,travel};
+ });
+ const arms=plan.railStops.flatMap(([,X,Z,A],j)=>[-1,1].flatMap(s=>[-1,1].map(q=>{
+  const bar=moving('barrier'),bulb=moving('blinker');
+  if(q>0)bar.scale.y=-1;
+  const [u,v]=shift([X,Z,A],5.31*q,3.756*s);
+  bar.position.set(u,.935,v);bar.rotation.y=A;
+  const [bx,bz]=shift([X,Z,A],5.306*q,4.021*s);
+  bulb.position.set(bx,2.39,bz);bulb.rotation.y=A+(s>0?0:Math.PI);
+  bulb.material=new T.MeshLambertMaterial({emissive:0xff310a});bulb.castShadow=false;
+  return {bar,bulb,j,q,bx,bz,A};
+ })));
+
+ const nearDoors:typeof doors=[];
+ // A seek can put the camera in a different doorway before draw().
+ // Set the nearby panels from this footprint, not the previous shot.
+ function doorways([x,y,z]:Point,dt=0,cut=true,corridor:readonly Point[]=[]){
+  nearDoors.length=0;
+  for(const panel of doors){
+   const {door,dx,dz}=panel;
+   const d=(panel.x-x)**2+(panel.z-z)**2;
+   door.visible=d<89**2;
+   if(!door.visible)continue;
+   if(d<13**2&&!door.material.transparent)nearDoors.push(panel);
+   const open=d<2.55**2&&Math.abs(door.position.y-y)<1.8||d<36**2&&corridor.some(([a,h,b])=>
+    Math.abs(h-door.position.y)<1.83&&(panel.x-a)**2+(panel.z-b)**2<2.46**2);
+   panel.amount=T.MathUtils.damp(panel.amount,open?1:0,open?11:5,cut?10:dt);
+   door.position.x=panel.x+panel.amount*dx;door.position.z=panel.z+panel.amount*dz;
+  }
+ }
+ function bed(place:string,pose:Bedding){
+  for(const [name,apply] of bedStates)apply(name===place?pose:undefined);
+ }
+ function update(point:Point,dt:number,cut:boolean,hour=15.21,rain=false,others:readonly T.Object3D[]=[],period:SchoolTime="empty",weekday=0,scheduled=false){
+  if(cut||drops.visible!==rain)shadowAt=-Infinity;
+  climate(hour,rain);drops.visible=rain;
+  for(const arm of hands)arm.rotation.z=-Math.PI*2*hour/(arm.name.startsWith('shortHand')?12:arm.name.startsWith('longHand')?1:1/60);
+  const [x,y,z]=point;
+  clock.value+=dt;
+  duty(point,others,weekday,hour,clock.value,dt,cut);
+  const corridor=school.update(point,clock.value,dt,weekday,hour,rain,period,others,cut);
+  const nearby=cats(point,clock.value,dt,cut,hour,rain);
+  practice(point,dt,clock.value,practiceTime(weekday,hour,rain),cut,others,scheduled?hour*3600:undefined);
+  const walkers=neighbors(point,dt,clock.value,hour,rain,cut,others);
+  flock(point,dt,clock.value,hour,rain,walkers);
+  if(barber&&hour>=8&&hour<19)barber.rotation.y+=dt*1.712;
+  if(tag){
+   const t=clock.value;
+   const breeze=.11+.08*Math.sin(t*1.51)+.032*Math.sin(t*2.3);
+   tag.rotation.z=breeze*Math.sin(4.89*t+.27*Math.cos(t));
+   tag.rotation.x=.083*Math.sin(4.79*t);
+   tag.rotation.y=.214+.553*Math.sin(1.71*t+.521);
+  }
+  if(hour>=8&&hour<17)for(const fan of fans)fan.rotation.y+=dt*(1.864+Math.sin(fan.position.z)*.224);
+  if(mill)mill.rotation.z+=dt*(rain?.447:.328);
+  if(rotor)rotor.rotation.y+=dt*(2.24+Math.sin(clock.value*.733)+(rain?1.91:0));
+  scenery.update(x,z);
+  for(const b of chunks){
+   const d=(b.x-x)**2+(b.z-z)**2;
+   b.mesh.visible=d<b.max*b.max;
+  }
+  doorways(point,dt,cut,corridor);
+  const announcement=shapes.get('railNote'+traffic.announcement)!;
+  for(const sign of notices)sign.geometry=announcement;
+  train.visible=traffic.train>=plan.rail[0]![2]&&traffic.train<=plan.rail.at(-1)![2];
+  const [tx,tz]=alongRail(plan.rail,traffic.train);
+  for(const [i,coach] of coaches.entries()){
+   const [u,v]=alongRail(plan.rail,traffic.train+(i?19.2:-19.2));
+   coach.position.set(tx,0,tz);coach.rotation.y=i?-Math.atan2(v-tz,u-tx):-Math.atan2(tz-v,tx-u);
+  }
+  for(const {m,x,travel} of consist)m.position.x=x+travel*traffic.door;
+  const {oncoming,drivers}=day.uniforms;
+  oncoming.value=0;
+  const beams=day.uniforms.dusk.value>.018||rain;
+  for(const {engine,car:c,model:m} of cars){
+   m.position.set(c.x,.029,c.z);m.rotation.y=c.angle;
+   engine.update(dt,clock.value);
+   if(beams&&(c.x-x)**2+(c.z-z)**2<69**2){
+    const u=Math.sin(c.angle),v=Math.cos(c.angle);
+    drivers.value[oncoming.value++]!.set(c.x+1.74*u,c.z+1.74*v,u,v);
+   }
+  }
+  if(train.visible&&beams&&Math.hypot(tx-x,tz-z)<89){
+   const [u,v,t]=alongRail(plan.rail,traffic.train+19.16);
+   drivers.value[oncoming.value++]!.set(u,v,Math.cos(t),-Math.sin(t));
+  }
+  for(const {mesh,x:X,y:Y,z:Z,a} of afloat){
+   if(!mesh.visible)continue;
+   const t=clock.value;
+   if(mesh.name==='duck'){
+    const phi=t*.116+(X>130?Math.PI:X>90?-.811:0);
+    mesh.position.x=X+Math.sin(phi)*2.678;
+    mesh.position.z=Z+Math.cos(phi)*2.678;
+    mesh.rotation.y=phi+a*.062+.116*Math.sin(X*8.061+t*1.82);
+   }else{
+    mesh.rotation.z=.016*Math.cos(X+t*1.821);
+    mesh.rotation.x=.009*Math.sin(Z+t*1.204);
+   }
+   mesh.position.y=Y+.024*Math.sin(.821*mesh.position.x+mesh.position.z*2.436+t*.881);
+  }
+  for(const {bar,bulb,q,j,bx,bz,A} of arms){
+   const f=traffic.arms[j]!;
+   bar.rotation.z=q<0?(1-f)*1.51:Math.PI-(1-f)*1.51;
+   bulb.visible=traffic.signals[j]??false;
+   const flash=Math.sin(clock.value*9)>0?.196:-.196;
+   bulb.position.set(bx+Math.cos(A)*flash,2.39,bz-Math.sin(A)*flash);
+  }
+
+  light.target.position.set(Math.round(x*16)/16,y,Math.round(z*16)/16);
+  light.position.copy(light.target.position).add(axis.value);
+  return nearby;
+
+ }
+ function obstructed(X:number,H:number,Z:number,margin=.135,preview=false){
+   let hit=false;
+   if(X>16&&X<96&&Z< -84&&Z> -98){
+    for(const [cx,s,e,f,dir] of plan.steps){
+     const stair=Math.abs(X-cx)<1.563&&Z<=s&&Z>=e;
+     if(stair){
+      const top=f+(dir===1?s-Z:Z-e)*.45;
+      if(H<top+.289&&H>top-.344)hit=true;
+     }else if(H>f+3.284&&H<f+3.732)hit=true;
+    }
+   }
+
+   return hit||nav.blocked(X,Z,H-.09,H+.1,margin)||nearDoors.some(piece=>piece.covers(X,H,Z,preview))
+     ||(!preview&&H<2.139&&traffic.cars.some(c=>Math.abs(c.x-X)<3.3&&Math.abs(c.z-Z)<3.3&&c.touches(X,Z,c,-.101)))
+     ||(!preview&&H<4.31&&traffic.onTrain(X,Z));
+ }
+ function canTravel(from:T.Vector3,to:T.Vector3){
+  const n=Math.ceil(from.distanceTo(to)/.054);
+  for(let j=1;j<=n;j++){
+   const t=j/n;
+   if(obstructed(from.x*(1-t)+to.x*t,from.y*(1-t)+to.y*t,from.z*(1-t)+to.z*t,.041))return false;
+  }
+  return true;
+ }
+
+ function draw(cam:T.PerspectiveCamera,point:Point,focus=0){
+  const [x,y,z]=point;
+  school.visibleFrom(cam.position);
+  // A following camera can overtake a pedestrian (or a runner on
+  // another lane). Keep the cast visible without changing traffic.
+  const eye=cam.position;
+  for(const m of extras){
+   const p=m.position;
+   if(m.visible&&Math.hypot(p.x-eye.x,p.z-eye.z)<1.28&&Math.abs(p.y+1.11-eye.y)<1.21){
+    m.visible=false;offLens.push(m);
+   }
+  }
+  sky.position.copy(cam.position);
+  glass.visible=false;
+  if(water&&distantWater){water.surface.visible=false;distantWater.visible=true;}
+  render.info.reset();
+  // Keep the last sun map briefly between frames. A jump in geography,
+  // sun angle or shot must get a new map on the very first visible frame.
+  const now=performance.now();
+  const refresh=now-shadowAt>=1000/budget.shadowHz-1||
+     anchor.distanceToSquared(light.target.position)>.25||sun.distanceToSquared(axis.value)>.0625;
+  if(refresh){
+   shadowAt=now;anchor.copy(light.target.position);sun.copy(axis.value);
+   light.shadow.needsUpdate=true;
+  }
+  day.sample(render,scene,x,y,z,refresh);
+  day.uniforms.sheen.value=0;
+  day.uniforms.frontView.value=null;day.uniforms.frontPlane.value.w=0;
+  corners.view(render,cam,budget.reflections);
+  if(budget.reflections){
+   wetStreet?.view(render,scene,cam);
+   windows?.view(render,scene,cam,refresh);
+  }
+  glass.visible=!!contact&&(cam.position.x-gx)*Math.cos(vanityYaw)>(cam.position.z-gz)*Math.sin(vanityYaw)&&cam.position.distanceToSquared(glass.position)<22;
+  if(glass.visible)glass.getReflectionCamera(cam).layers.enable(walkerLayer);
+  if(water&&distantWater){
+   water.surface.visible=budget.reflections&&water.view(cam);
+   if(water.surface.visible)water.surface.getReflectionCamera(cam).layers.enable(walkerLayer);
+   distantWater.visible=!water.surface.visible;
+  }
+  if(contact)contact.draw(render,scene,cam,focus);else render.render(scene,cam);
+  for(const m of offLens)m.visible=true;
+  offLens.length=0;
+ }
+
+ const toe=new T.Vector3();
+ function footContact(root:T.Object3D){
+  const soles=['L','R'].map(side=>[root.getObjectByName('foot'+side)!,root.getObjectByName('toe'+side)!] as const);
+
+  return ()=>{
+   soles.forEach(([ankle,tip],i)=>{
+    const heel=day.uniforms.heel.value[i]!;
+    if(!root.visible){heel.setScalar(-500);return;}
+    ankle.getWorldPosition(heel);tip.getWorldPosition(toe);heel.lerp(toe,.674);heel.y-=.039;
+   });
+  };
+ }
+ function dispose(){
+  glass.dispose();windows?.dispose();corners.dispose();wetStreet?.dispose();water?.surface.dispose();
+  scene.traverse(o=>{if(o instanceof T.InstancedMesh||o instanceof T.BatchedMesh)o.dispose()});
+  pass.dispose();release(city.scene);
+ }
+ try{await prepareDistrict(render,scene,contact,observer?.actor);}
+ catch(error){dispose();throw error;}
+ return {scene,quality,lighting:day.uniforms,source:city.scene,bed,footContact,update,surface,draw,dispose,canTravel,obstructed,doorways};
+}

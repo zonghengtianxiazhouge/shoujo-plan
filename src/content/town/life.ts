@@ -1,11 +1,17 @@
+import { shoppingMinutes,singlePurchase } from "./shop-counter.ts";
 import { lifeLab } from "../life-lab.ts";
 import { json } from "../../core/json.ts";
 import { townPersonalRules } from "./goals.ts";
 import { townActors } from "./cast.ts";
-import { edges, ordinary, places } from "./map.ts";
+import { edges, circulation, survey, ordinary, places } from "./map.ts";
+import { signals, crossingSignals } from "./railway.ts";
+import * as grid from "./footways-v1.ts";
+import { footways } from "./footways.ts";
 import { economy, inventoryCaps, weekEnvelope } from "./stock.ts";
 import type { Action, Effects, LifeConfig } from "../../life/types.ts";
 
+const network = { edition:circulation, interchange:"school", survey, paths:footways, signals,
+  original:{paths:grid.footways,signals:crossingSignals(grid.crossings)} };
 const afternoon = [13 * 60, 19 * 60] as const;
 const satiety = { need:"hunger", minimum:35 };
 const body = (label:string,minutes:number,extras:Partial<Action>={},effect:Effects={}):Action =>
@@ -13,11 +19,15 @@ const body = (label:string,minutes:number,extras:Partial<Action>={},effect:Effec
     phases:[{at:1,...effect}],...extras});
 const hobby = (trait:string,base:number,cooldown:number,window: readonly [number,number] = afternoon): NonNullable<Action["auto"]> =>
   ({trait,base,cooldown,window,minimum:5,minimumEnergy:24});
-const purchase = (id:string,label:string,auto:NonNullable<Action["auto"]>):Action => body(label,5,{
+const purchase = (id:string,label:string,auto:NonNullable<Action["auto"]>):Action => body(label,singlePurchase,{
   place:economy.offers[id]!.place,exact:true,facility:"counter",purchase:id,interrupt:false,auto,
 });
+const lunchPlaces:Record<string,string>={
+  room:"table","chinatsu-home":"table","rina-home":"table","shiori-home":"table",
+  classroom:"desk",canteen:"table",rooftop:"bench",convenience:"table",
+};
 const boughtMeal = (key:string,label:string,place?:string,base=12):Action => body(label,17,{
-  ...(place ? {place,exact:true} : {}),facility:"table",auto:{...satiety,base,minimumResource:{key,minimum:1}},
+  ...(place ? {place,exact:true} : {settings:lunchPlaces}),facility:"table",auto:{...satiety,base,minimumResource:{key,minimum:1}},
   interrupt:{minMinutes:9,commitment:29}
 },{resources:{[key]:-1},attributes:{satiety:51,conditioning:.18},mood:{ease:3}});
 const cook = (ingredient:string,label:string):Action => body(label,23,{
@@ -47,6 +57,13 @@ export function townLife(): LifeConfig {
     rest:body("靠在沙发上休息",26,{facility:"living-room",auto:{need:"sleep",base:-17,minimum:8,cooldown:240,window:[450,1200]},rates:{energy:15}},{mood:{ease:3}}),
     prepare:attention("在书桌前准备明天的课程",35,.32,"room"),
     "morning-reading":attention("参加晨读",20,.2,"classroom"),
+    "sort-notes":body("理一理课桌上的书和笔记",4,{place:"classroom",exact:true,facility:"desk",interrupt:{minMinutes:1}}),
+    "change-books":body("换好下一节课的书",3,{place:"classroom",exact:true,facility:"desk",intensity:.04,interrupt:{minMinutes:.5}}),
+    "window-break":body("去教室窗边透口气",5,{place:"classroom",exact:true,channels:["body","hands","attention"],interrupt:{minMinutes:.5}}),
+    "shelf-break":body("课间去图书馆看看书架",5,{place:"library",exact:true,facility:"shelves",channels:["body","hands","attention"],interrupt:{minMinutes:.5}}),
+    "school-kit":body("照着明天的课表理好课本",11,{facility:"desk",intensity:.05}),
+    "run-notes":body("记下今天的跑步练习",12,{facility:"desk",intensity:.05}),
+    "phone-time":body("坐下来翻一会儿手机",18,{facility:"living-room",requires:{phone:1},intensity:.04}),
     "desk-rest":body("坐在课桌前歇一会儿",22,{place:"classroom",exact:true,facility:"desk",rates:{energy:9}},{mood:{ease:2}}),
     "morning-class":attention("上上午的课",220,.52,"classroom"),
     "afternoon-class":attention("上下午的课",150,.43,"classroom"),
@@ -85,6 +102,11 @@ export function townLife(): LifeConfig {
     "buy-lunch":purchase("lunch","在食堂买午餐",{...satiety,base:8,window:[706,798],cooldown:180,
       resourceBelow:{key:"hot-lunch",value:1,weight:3}}),
     "buy-bento":purchase("bento","买一份便当",{...satiety,minimum:69,base:-12,cooldown:150,window:[650,1320],minimumResource:{key:"cny",minimum:16}}),
+    loaf:body("到小麦之家买一袋切片面包",shoppingMinutes.loaf!,{place:"bakery",exact:true,facility:"counter",present:"baker",purchase:"loaf",interrupt:false}),
+    "eat-bread":body("吃一片厚切面包",8,{facility:"table",settings:{
+      room:"table","chinatsu-home":"table","rina-home":"table","shiori-home":"table",bakery:"bench"},
+      interrupt:{minMinutes:6,commitment:23}},{resources:{slice:-1},attributes:{satiety:14},mood:{ease:1}}),
+    pantry:body("到超市买三餐份的食材",shoppingMinutes.pantry!,{place:"supermarket",exact:true,facility:"counter",purchase:"pantry",interrupt:false}),
     staples:purchase("staples","到超市买基础食材",{base:4,resourceBelow:{key:"raw-basic",value:2,weight:22},minimum:20,
       cooldown:15,window:[525,1260]}),
     fresh:purchase("fresh","到超市挑点新鲜食材",{trait:"social",base:-52,minimum:4,cooldown:480,window:[810,1110],minimumResource:{key:"cny",minimum:130}}),
@@ -104,6 +126,9 @@ export function townLife(): LifeConfig {
       auto:{...hobby("fitness",-39,7*60,[955,1160]),minimumEnergy:44,goal:{id:"chi-run",bonus:12}}},{attributes:{conditioning:.8,fitness_credit:1},mood:{joy:7}}),
     track:body("在操场练习跑步",32,{place:"field",exact:true,facility:"track",intensity:1.9,auto:{...hobby("fitness",-47,10*60,[951,1070]),minimumEnergy:44}},
       {attributes:{conditioning:.9,fitness_credit:1},mood:{joy:6}}),
+    "warm-up":body("在跑道旁热身",4,{facility:"track",intensity:.4,interrupt:{minMinutes:0}}),
+    "cool-down":body("在跑道旁缓一缓",4,{facility:"track",intensity:.28,interrupt:{minMinutes:.25}}),
+    "field-stroll":body("沿着操场慢慢散步",16,{place:"field",facility:"track",exact:true,intensity:.52},{mood:{ease:4}}),
     riverside:body("沿河岸慢慢走一段",28,{place:"river",exact:true,facility:"walkway",auto:hobby("stroll",-30,15*60,[970,1140])},{mood:{ease:9,joy:4}}),
     rooftop:body("在天台吹会儿风",19,{place:"rooftop",exact:true,facility:"lookout",auto:hobby("resolve",-50,18*60,[932,1040])},{mood:{ease:6}}),
     "park-bench":body("在公园长椅上坐会儿",20,{place:"park",exact:true,facility:"bench",auto:hobby("stroll",-45,14*60,[940,1200]),rates:{energy:8}},{mood:{ease:6}}),
@@ -128,7 +153,7 @@ export function townLife(): LifeConfig {
   actions.staples!.auto!.stateBias={state:"reduced-budget",delta:4};
   for(const id of ["buy-novel","buy-ticket","buy-coffee","pudding","milk"])
     actions[id]!.auto!.keepAfterPurchase={state:"meals-first",amount:weekEnvelope};
-  return { ...base, id:"asakura-town.v1", attributes, actions, personal:townPersonalRules, actors:townActors(), ordinary, places, edges, inventoryCaps, economy,
+  return { ...base, id:"asakura-town.v1", attributes, actions, personal:townPersonalRules, actors:townActors(), ordinary, places, edges, network, inventoryCaps, economy,
     encounters:[], opportunities:{"keep-budget":{label:"开始照着一周的伙食预算生活",bonus:0,state:"reduced-budget"},
       "set-aside":{label:"给接下来一周留好饭钱",bonus:0,state:"meals-first"}}, fallbackMin:50, appointmentArrivalHold:true,
     inertia:{base:6,recent:8,progress:4,resume:17,npcYield:18,travelPerMinute:.57},

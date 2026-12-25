@@ -8,12 +8,12 @@ export type Actor=keyof typeof people;
 export const slots={root:"本组默认",understand:"理解",express:"表达",daily:"日记",story:"候选故事",plan:"神谕解析",verify:"神谕验证"};
 type Definition={slot:ModelProfileTask;label:string;personal:boolean;note:string};
 export const modules={
-  understand:{slot:"understand",label:"理解",personal:true,note:"听懂来话与可选旧事联想同调。关闭用本地理解。"},
-  express:{slot:"express",label:"表达",personal:true,note:"向玩家回应，含同次内心判断。关闭用离线表达。"},
+  understand:{slot:"understand",label:"理解",personal:true,note:"青庭联网：只在关键节点核对澪的心态。旧局沿用来话理解。"},
+  express:{slot:"express",label:"表达",personal:true,note:"青庭联网：一次人物回应，可翻阅自己的记录。关闭时不生成这段回应。"},
   initiative:{slot:"express",label:"主动交流",personal:true,note:"人物主动向玩家开口。关闭时可保留本地发言或跳过新话题。已经答应的交流照常。"},
   autonomy:{slot:"express",label:"自主生活",personal:true,note:"独白、行动、提醒同调。也是社交和修订的总开关；关闭继续程序生活。须另勾同学生活。"},
   social:{slot:"express",label:"同学社交",personal:true,note:"碰面、多人旁听、回答、结构化转述与当下选择同调。关闭跳过这类机会。"},
-  growth:{slot:"express",label:"人格修订",personal:true,note:"仅在自主或社交有可改段时。默认随当次选择，冲突时分开发送。关闭保留既有人格和记忆。"},
+  growth:{slot:"express",label:"人格修订",personal:true,note:"青庭联网：独立周审，按此项选择模型，不与扮演合并。旧学校局仍可合并。关闭保留原稿。"},
   daily:{slot:"daily",label:"日记与整理",personal:true,note:"日结时日记、记忆摘要、个人目标及适用的私人回顾同调。关闭仍写程序日记，可跳过额外记忆摘要。"},
   director:{slot:"story",label:"学校导演",personal:false,note:"学校日结有新机会才判断。须先配置候选故事，否则用本地规则。"},
   story:{slot:"story",label:"故事候选与规划",personal:false,note:"世界日结，提出或调整支线。须先配置候选故事，否则用本地规则。"},
@@ -56,6 +56,9 @@ export const kinds=Object.keys(modules) as JobKind[];
 export const isWish=(kind:JobKind)=>kind==="plan"||kind==="verify";
 export const connectionSlots=(kind:JobKind)=>isWish(kind)?["root","plan","verify"]:["root","understand","express","daily","story"];
 export function classify(r:TaskRequest):JobKind{
+  if(r.data.mind==="growth")return "growth";
+  if(r.data.mind==="peer"||r.data.mind==="notice")return "social";
+  if(r.data.mind==="solo")return r.actor==="lead"?"initiative":"autonomy";
   switch(r.task){
     case "daily":case "understand":return r.task;
     case "story":return r.data.director?"director":"story";

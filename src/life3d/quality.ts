@@ -1,0 +1,56 @@
+/** One geographic model. These presets only budget the renderer's work. */
+export const townQuality = {
+  low:   {label:"流畅", shadow:1024, shadowHz:15, samples:2, occlusion:.5,   reflections:false},
+  high:  {label:"高清", shadow:2048, shadowHz:30, samples:4, occlusion:.75,  reflections:true},
+  ultra: {label:"极致", shadow:3072, shadowHz:60, samples:4, occlusion:1,    reflections:true},
+} as const;
+export type Quality = keyof typeof townQuality;
+export const defaultQuality:Quality = "high";
+
+export function qualityValue(value:unknown):Quality {
+  return typeof value==="string"&&Object.hasOwn(townQuality,value)?value as Quality:defaultQuality;
+}
+export function pixelRatio(level:Quality,dpr:number,height:number) {
+  switch(level){
+    case "low":return Math.min(.72,dpr,720/height);
+    case "high":return Math.min(1.6,dpr,1440/height);
+    case "ultra":return Math.min(2,Math.max(1.25,dpr),2160/height);
+  }
+}
+
+// Display preferences never enter a timeline, character prompt or save.
+export type FrameRate="standard"|"display";
+function preference<T extends string>(key:string,parse:(value:unknown)=>T){
+  let choice:T|undefined;
+  return {
+    get(){
+      if(choice===undefined){
+        try{choice=parse(localStorage.getItem(key));}
+        catch{choice=parse(null);}
+      }
+      return choice;
+    },
+    set(value:string){
+      choice=parse(value);
+      try{localStorage.setItem(key,choice);}catch{/* Window-local if storage is disabled. */}
+      return choice;
+    },
+  };
+}
+const grade=preference("shoujo:town-quality:v1",qualityValue);
+const rate=preference<FrameRate>("shoujo:town-framerate:v1",v=>v==="display"?v:"standard");
+export const selectedQuality=grade.get;
+export const selectedFrameRate=rate.get;
+
+export function qualityMenu(menu:HTMLSelectElement,onChange:(level:Quality)=>void,local=false) {
+  const level=local?defaultQuality:selectedQuality();
+  menu.replaceChildren(...Object.entries(townQuality).map(([id,{label}])=>new Option(label,id,false,id===level)));
+  menu.onchange=()=>onChange(local?qualityValue(menu.value):grade.set(menu.value));
+}
+export function frameRateMenu(menu:HTMLSelectElement) {
+  const value=selectedFrameRate();
+  menu.replaceChildren(new Option("60 帧","standard",false,value==="standard"),
+    new Option("跟随屏幕","display",false,value==="display"));
+  menu.title="帧率上限 · 跟随屏幕会增加显卡负载";
+  menu.onchange=()=>{rate.set(menu.value)};
+}

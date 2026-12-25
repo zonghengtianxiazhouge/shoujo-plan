@@ -73,5 +73,5 @@ try{
  await loadFile(p,original);await go(p,"observe");await history(p);
  assert.ok(await q("#talk-empty").isVisible());assert.equal(await q("#retry-send").isVisible(),false);
  assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
- console.log("PASS",pack?"file:// 打开3D.html, actual GLB + text/3D/fullscreen":"file:// dist/index.html","390px, in-scene history, focus, draft, double submit once, paused, 120×, busy receipt, authentic eventual reply, save/load/reload no repeated bubble, zero HTTP.");
+ console.log("PASS",pack?"file:// 打开3D.html, actual GLB + text/3D/fullscreen":"file:// temporary player fixture","390px, in-scene history, focus, draft, double submit once, paused, 120×, busy receipt, authentic eventual reply, save/load/reload no repeated bubble, zero HTTP.");
 }finally{await browser.close();}

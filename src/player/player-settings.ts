@@ -1,4 +1,5 @@
 import { stampTime } from "./folio-elements.ts";
+import { windGeneral, windSaves, windSettings } from "./wind-settings.ts";
 import { wing } from "./scene-frame.ts";
 import { bindModelCenter,modelCenterHTML } from "./model-center.ts";
 import { icon } from "./icons.ts";
@@ -148,26 +149,30 @@ const disable = (element: HTMLButtonElement | HTMLInputElement, value: boolean) 
   if (element.disabled !== value) element.disabled = value;
 };
 
-export function createSettingsPage(world: PlayerRuntime, getView: () => Observation, changed: (kind: "load" | "update") => void) {
+export function createSettingsPage(world: PlayerRuntime, getView: () => Observation, changed: (kind: "load" | "update") => void,wind=false) {
   const node = pageSection("settings");
   node.classList.add("settings-page");
   node.setAttribute("aria-label","设置");
-  node.innerHTML = `<div class="settings-layout"><div class="settings-menu" role="tablist" aria-label="设置分类">
-    ${categories.map(([key,label]) => `<button type="button" id="settings-tab-${key}" role="tab" data-settings-category="${key}"
-      aria-controls="settings-${key}">${icon(categoryGlyph[key])}${label}</button>`).join("")}</div>
-    <div class="settings-content"><p id="settings-note" role="status"></p>
-    ${categories.map(([key]) => `<div id="settings-${key}" role="tabpanel" aria-labelledby="settings-tab-${key}">${sections[key]}</div>`).join("")}
+  const order=wind?[categories[0],categories[2],categories[1],categories[4],categories[3]]:categories;
+  const body=wind?{...sections,general:windGeneral,saves:windSaves}:sections;
+  node.innerHTML = `<div class="${wind?"wind-board":"settings-layout"}">
+    ${wind?'<h2 class="wind-heading">设置</h2>':""}
+    <div class="${wind?"wind-tabs":"settings-menu"}" role="tablist" aria-label="设置分类">
+    ${order.map(([key,label]) => `<button type="button" id="settings-tab-${key}" role="tab" data-settings-category="${key}"
+      ${wind&&key==="saves"?"hidden":""} aria-controls="settings-${key}">${wind?"":icon(categoryGlyph[key])}${label}</button>`).join("")}</div>
+    <div class="${wind?"wind-body":"settings-content"}"><p id="settings-note" role="status"></p>
+    ${order.map(([key]) => `<div id="settings-${key}" role="tabpanel" aria-labelledby="settings-tab-${key}">${body[key]}</div>`).join("")}
     </div></div>`;
   const el = <T extends HTMLElement = HTMLElement>(id: string) => node.querySelector<T>("#" + id)!;
   const input = (id: string) => el<HTMLInputElement>(id);
   const button = (id: string) => el<HTMLButtonElement>(id);
-  const tabs = Array.from(node.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
+  const tabs = Array.from(node.querySelectorAll<HTMLButtonElement>('[role="tab"]:not([hidden])'));
   const radioInputs = Array.from(node.querySelectorAll<HTMLInputElement>(".settings-segment input"));
   const appearance = createAppearance();
   const modelDebug=modelDiagnosticsAvailable?createModelDiagnosticsPanel(()=>world.game?.diagnostics):undefined;
   if(modelDebug) el("mc-routes").append(modelDebug.node);
   const narrow = matchMedia("(max-width: 760px), (max-height: 520px)");
-  const updateOrientation = () => el("settings-tab-general").parentElement!.setAttribute("aria-orientation", narrow.matches ? "horizontal" : "vertical");
+  const updateOrientation = () => el("settings-tab-general").parentElement!.setAttribute("aria-orientation", wind || narrow.matches ? "horizontal" : "vertical");
   const notices: Partial<Record<Category,string>> = {};
   const scroll: Partial<Record<Category,number>> = {};
   const dirtyRates = new Set<string>();
@@ -188,7 +193,7 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
   let pickingWallpaper = false;
   let wallpaperSequence = 0;
   let debugWorld=world.game,debugStamp="";
-  const glassTabs = createLiquidNavigation(node.querySelector<HTMLElement>(".settings-menu")!,
+  const glassTabs = wind?undefined:createLiquidNavigation(node.querySelector<HTMLElement>(".settings-menu")!,
     tabs.map(tab=>({id:tab.dataset.settingsCategory!,node:tab})),()=>active,select);
   if(world.recentDialogueTurns!==undefined) {
     const group=document.createElement("section");
@@ -220,14 +225,22 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
   }
 
   function select(category: string) {
+    if(world.opening&&category!=="models")return;
     const next = categories.find(([key]) => key === category)?.[0];
     if (!next) return;
     let owner: Element | undefined;
     if (active !== next && node.isConnected && node.getClientRects().length) {
-      owner = node.querySelector<HTMLElement>(".settings-content")!;
+      owner = node.querySelector<HTMLElement>(wind?".wind-body":".settings-content")!;
       scroll[active] = owner.scrollTop;
     }
     active = next;
+    node.dataset.section=active;
+    if(wind){
+      el("settings-saves").hidden=active!=="saves";
+      if(active==="saves")windowView?.previewFile("save");
+      if(active==="general")windowView?.focusTime();
+      setText(node.querySelector(".wind-heading")!,active==="saves"?"存读档":"设置");
+    }
     for (const tab of tabs) {
       const key = tab.dataset.settingsCategory!;
       const selected = key === active;
@@ -235,7 +248,7 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
       tab.setAttribute("aria-selected", String(selected));
       el("settings-" + key).hidden = !selected;
     }
-    glassTabs.sync();
+    glassTabs?.sync();
     setText(el("settings-note"), notices[active] ?? "");
     if (owner) owner.scrollTop = scroll[active] ?? 0;
     refresh();
@@ -247,8 +260,8 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
       let destination: number;
       if (event.key === "Home") destination = 0;
       else if (event.key === "End") destination = tabs.length - 1;
-      else if (event.key === (narrow.matches ? "ArrowRight" : "ArrowDown")) destination = (index + 1) % tabs.length;
-      else if (event.key === (narrow.matches ? "ArrowLeft" : "ArrowUp")) destination = (index + tabs.length - 1) % tabs.length;
+      else if (event.key === (wind||narrow.matches ? "ArrowRight" : "ArrowDown")) destination = (index + 1) % tabs.length;
+      else if (event.key === (wind||narrow.matches ? "ArrowLeft" : "ArrowUp")) destination = (index + tabs.length - 1) % tabs.length;
       else return;
       event.preventDefault();
       const target = tabs[destination]!;
@@ -282,6 +295,21 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
     notice(where,message);
   }
 
+  const windowView=wind?windSettings(node,getView,(channel,rate)=>{
+    const field=input(channel+"-rate");
+    if(field.disabled||pending||world.busy)return;
+    if(channel==="online"&&rate===0){
+      if(!getView().paused)button("pause-world").click();
+      return;
+    }
+    field.value=String(rate);dirtyRates.delete(channel);field.removeAttribute("aria-invalid");
+    void run("general",()=>{
+      const feedback=world.submit({type:"rate",channel,rate});
+      if(!feedback.accepted)return feedback.text;
+      if(channel==="online"&&getView().paused)world.submit({type:"pause",paused:false});
+      return "";
+    });
+  }):undefined;
   input("transparent-mode").onchange=()=>{
     world.setTransparent(input("transparent-mode").checked);
     changed("update");
@@ -308,7 +336,7 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
       void run("general",() => {
         const feedback = world.submit({type:"rate",channel,rate});
         if (feedback.accepted) dirtyRates.delete(channel);
-        return feedback.text;
+        return wind&&feedback.accepted?"":feedback.text;
       });
     };
     field.onkeydown = e => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); field.blur(); } };
@@ -698,9 +726,11 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
       disable(button(channel+"-down"),field.disabled||field.valueAsNumber<=0);
       disable(button(channel+"-up"),field.disabled||field.valueAsNumber>=maxClockRate[channel]);
     }
-    stampTime(el("settings-clock"),view.time,view.weatherLabel);
-    setText(el("tick-state"),view.paused?"已暂停":"流逝中");
-    setText(el("sight-status"),world.transparent?"开启":"关闭");
+    if(!wind){
+      stampTime(el("settings-clock"),view.time,view.weatherLabel);
+      setText(el("tick-state"),view.paused?"已暂停":"流逝中");
+    }
+    setText(el("sight-status"),world.transparent?(wind?"开":"开启"):(wind?"关":"关闭"));
     button("pause-world").dataset.paused=String(view.paused);
     setText(button("pause-world"),view.paused ? "继续时间" : "暂停时间");
     for (const id of ["pause-world","advance-hour","advance-day"]) disable(button(id),locked || world.catchingUp);
@@ -761,6 +791,7 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
     const extensions = input("extensions-enabled");
     disable(extensions,locked || !game);
     if (active === "advanced" && game) extensions.checked = game.powers().extensions;
+    windowView?.refresh();
   }
 
   el("decision-debug").addEventListener("toggle",refresh);el("debug-actor").onchange=refresh;
@@ -778,13 +809,14 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
       refresh();
     }).catch(()=>{ /* Do not fall back to browser storage. */ });
   }
-  return { node, refresh, select, settled:()=>pendingRun, destroy() {
+  return { node, refresh, select,get category(){return active;},
+    previewLoad:()=>windowView?.previewFile("load"),handleKey:(e:KeyboardEvent)=>windowView?.handleKey(e)??false,settled:()=>pendingRun, destroy() {
     disposed = true;
     ++wallpaperSequence;
     for (const id of [...channels,...allTasks.map(task=>"task-"+task)]) input(id + "-key").value = "";
     narrow.removeEventListener("change",updateOrientation);
     modelDebug?.destroy();
-    glassTabs.destroy();
+    glassTabs?.destroy();
     appearance.destroy();
     node.remove();
   }};

@@ -1,4 +1,5 @@
 import { edgeBar, rule } from "./scene-frame.ts";
+import { weatherArt } from "./wind-sky.ts";
 import { stampTime } from "./folio-elements.ts";
 import type { PlayerRuntime } from "./runtime.ts";
 import type { Feedback } from "../observation/types.ts";
@@ -26,11 +27,12 @@ const entry = (key:string,title:string,glyph:Icon,content:string) => `
     <div class="power-controls" id="${key}-controls" hidden>${content}</div>
   </section>`;
 
-export function createPowerPanel(world:PlayerRuntime,redraw:()=>void,showGifts?:()=>void,returnToScene?:()=>void) {
+export function createPowerPanel(world:PlayerRuntime,redraw:()=>void,showGifts?:()=>void,returnToScene?:()=>void,wind=false) {
   const node=element("dialog","power-dialog");node.id="panel";node.setAttribute("aria-labelledby","power-title");
   const powers=[["weather","天象","sun"],["gift","赐予","gift"],["passage","通行","door"],["oracle","神谕","speech"]] as const;
-  node.innerHTML=`${edgeBar(true)}
+  node.innerHTML=`${edgeBar(true,wind)}
     <div class="divine-desk"><nav aria-label="权能" class="divine-menu">
+    ${wind?'<h2 class="wind-heading">神谕与权能</h2>':""}
     ${powers.map(([id,title,glyph])=>`<button type="button" id="tab-${id}" data-power="${id}" aria-controls="power-${id}">${icon(glyph)}${title}</button>`).join("")}
     </nav>
     <div id="panel-body" class="power-body power-grid">${entry("weather","天象","rain",`
@@ -61,6 +63,14 @@ export function createPowerPanel(world:PlayerRuntime,redraw:()=>void,showGifts?:
     </div></div>
     <footer class="leaf-foot"><div><kbd>↑ ↓</kbd> 切换权能</div>${rule}<div><kbd>Enter</kbd> 确认</div></footer>`;
   const el=<T extends HTMLElement=HTMLElement>(id:string)=>node.querySelector<T>("#"+id)!;
+  const sky=node.querySelector<HTMLElement>(".sky-dial")!;
+  if(wind)for(const [id] of powers){
+    const line=el("tab-"+id);line.classList.add("wind-index-item");
+    const tail=element("small");tail.id="hint-"+id;
+    const lock=element("span","wind-lock");lock.ariaLabel="尚未觉醒";
+    lock.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/></svg>';
+    line.append(tail,lock);
+  }
   const btn=(id:string)=>el<HTMLButtonElement>(id);
   const sel=(id:string)=>el<HTMLSelectElement>(id);
   const note=el("panel-note"),giftKey=sel("gift-key"),qty=el<HTMLInputElement>("gift-quantity"),
@@ -102,6 +112,12 @@ export function createPowerPanel(world:PlayerRuntime,redraw:()=>void,showGifts?:
   function card(key:string,unlocked:boolean){
     el(key+"-lock").hidden=unlocked;
     el(key+"-controls").hidden=!unlocked;
+    if(wind){
+      const button=btn("tab-"+key);
+      button.toggleAttribute("data-locked",!unlocked);
+      button.querySelector<HTMLElement>(".wind-lock")!.hidden=unlocked;
+      button.setAttribute("aria-describedby",key+(unlocked?"-title":"-lock"));
+    }
   }
   function weather(mode:"rain"|"clear"|"release"){
     const game=world.game;
@@ -150,16 +166,27 @@ export function createPowerPanel(world:PlayerRuntime,redraw:()=>void,showGifts?:
     select(el("tab-"+selected).hidden?"weather":selected);
     if(world.mioView){
       const view=world.mioView();
-      stampTime(el("sky-time"),view.time,view.weatherLabel,"weather");
+      const weather=view.weatherLabel??(wind&&!view.town?.journey?"晴":undefined);
+      stampTime(el("sky-time"),view.time,weather,"weather");
       el("power-weather").dataset.rain=String(view.weatherLabel==="雨");
+      if(wind){
+        const hour=new Date(view.time).getUTCHours();
+        const night=hour>=18||hour<6,rain=view.weatherLabel==="雨";
+        const mode=rain?"rain":weather==="阴"?"overcast":night?"moon":"sun";
+        if(sky.dataset.sky!==mode){
+          sky.dataset.sky=mode;sky.innerHTML=weatherArt(night,rain,weather==="阴");
+        }
+        setText(el("hint-weather"),p.rain?weather??"":"");
+      }
     }
     el("holdings").hidden=!world.transparent;
     setText(el("holdings"),world.transparent?`澪的余额：${p.coins} 元`:"");
     setText(el("weather-target"),options ? options.weatherTarget===null ? "目前无法确定澪的位置，等她到达后再试。" : options.weatherTarget : "改变澪所在地点的天气。");
     for(const id of ["call-rain","call-clear","release-rain"]){
       btn(id).disabled=busy||!p.rain||options?.weatherTarget===null;
-      btn(id).hidden=!modern&&id!=="call-rain";
+      btn(id).hidden=!modern&&id!=="call-rain"||wind&&id==="release-rain"&&!options?.manualWeather;
     }
+    if(wind)setText(btn("release-rain"),"恢复自然天气");
     const money=options?.gifts.find(g=>g.id==="cny");
     const quick=btn("give-coins");quick.disabled=busy||!p.grantCoins||(modern&&(money?.max??0)<60);
     el("gift-custom").hidden=!modern;

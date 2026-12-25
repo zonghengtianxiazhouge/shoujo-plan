@@ -167,6 +167,11 @@ function experience(s:StoryState,f:NarrativeFact,o:Observation,linked:boolean):E
   }
   if(!own)return;
   const thread=m?.thread??topics.get(label)??`story:${label}`;
+  if(label==="lunch-apart"&&m&&(f.place==="rooftop"||f.place==="classroom")){
+    const where=f.place==="rooftop"?"天台":"教室";
+    return {fact:f,label,thread,own:"那天我在"+where+"吃完了午饭。以前，千夏经常还在旁边慢慢挑最后那一口。",
+      line:m.line,weight:emphasis[label]!};
+  }
   if(label==="shared-notes"&&f.actors.includes("shiori")&&f.actors.includes("lead")){
     const where=f.kind==="objective"&&f.place&&placeName(f.place);
     const who=where?"我在"+where+"和诗织见了面，":"我和诗织";

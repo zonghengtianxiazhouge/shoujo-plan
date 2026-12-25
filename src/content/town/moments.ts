@@ -70,7 +70,8 @@ export const moments = {
   "lunch-passed": {thread:"lunch",line:"这次午休，澪和千夏没能约到一起。",
     own:"这次没和千夏约成一起过午休。",diary:"想和千夏一起坐坐，没约成。"},
   "lunch-missed": {thread:"lunch",line:"午休的约定没能成行。",
-    own:"约了千夏在食堂见，这次没见成。",diary:"说好在食堂碰面的，结果没见着。"},
+    own:"约了千夏在食堂见，这次没见成。",diary:"说好在食堂碰面的，结果没见着。",
+    peer:chinatsu("约了澪在食堂见，这次没见成。")},
   "lunch-short": {thread:"lunch",line:"澪和千夏在食堂坐了一小会儿，就散了。",
     own:"我和千夏在食堂坐了一小会儿，中途就散了。",diary:"跟千夏在食堂只坐了一小会儿。",
     peer:chinatsu("我和澪在食堂坐了一会儿，中途就散了。")},
@@ -104,6 +105,9 @@ export function publicMoment(f:NarrativeFact) {
   if(f.tag==="friend-heard")return {thread:"lunch" as const,line:"澪和千夏坐下来聊了一次。"};
   if(f.tag==="work-split-signed"&&f.actors.includes("rina"))
     return {thread:"sheet" as const,paper:"both" as const,line:"澪和莉奈写下了各自负责的部分。"};
-  if(f.tag==="lunch-apart")return {thread:"lunch" as const,line:"澪在食堂吃完了午饭。这回，千夏没在旁边。"};
+  if(f.tag==="lunch-apart"){
+    const place=f.place==="rooftop"?"天台":f.place==="classroom"?"教室":"食堂";
+    return {thread:"lunch" as const,line:"澪在"+place+"吃完了午饭。这回，千夏没在旁边。"};
+  }
   if(f.tag==="book-gift")return {thread:"book" as const,line:"同学把一本小说送给了澪。"};
 }

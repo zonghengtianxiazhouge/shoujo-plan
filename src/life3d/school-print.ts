@@ -1,4 +1,5 @@
-import {CanvasTexture, Mesh, MeshStandardMaterial, PlaneGeometry, SRGBColorSpace, type Object3D} from "three";
+import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+import {CanvasTexture,CylinderGeometry,Group, Mesh, MeshStandardMaterial, PlaneGeometry, SRGBColorSpace, type Object3D} from "three";
 import type {Vec3} from "./catalog.ts";
 import { mioPart } from "../content/town/moments.ts";
 
@@ -137,4 +138,47 @@ export function schoolPrint(root:Object3D,id:string) {
     const panel=sheet(root,[-2.08+1.39*i,2.231,-5.872],0,1.21,.50,"#f1ddb3");
     panel.box(.03,.04,.027,.42,"#be6446");panel.ink(label,.18,.305,.137,"#473941");
   });
+}
+
+// Set dressing for the first sitting only. In seat-local metres like workTable;
+// it creates no inventory, grade, message, or readable private text.
+export function openingDesk(actor:Object3D){
+  const desk=new Group();
+  actor.add(desk);
+  function block(parent:Group,p:Vec3,size:Vec3,r:number,color:number){
+    const mesh=new Mesh(new RoundedBoxGeometry(...size,2,r),new MeshStandardMaterial({color,emissive:color,emissiveIntensity:.065}));
+    mesh.position.fromArray(p);parent.add(mesh);
+    return mesh;
+  }
+  const exam=sheet(desk,[.206,.722,.523],Math.PI,.19,.235,"#fffbed",1800);
+  exam.m.material.emissive.set(0x181726);exam.m.material.emissiveMap=exam.m.material.map;
+  exam.m.rotation.x=Math.PI/2;exam.m.rotation.z=.087;
+  exam.box(.014,.014,.088,.005,"#525e77");
+  for(let i=0;i<9;i++){
+    const y=.035+.021*i;
+    exam.box(.014,y,.112-i%3*.012,.002,"#89919c");
+    for(let j=0;j<5;j++)exam.box(.019+j*.02,y+.008,.014,.0013,"#aca7a0");
+    if(i%3!==1){
+      exam.g.save();exam.g.translate(.152,y);exam.g.rotate(Math.PI/4);
+      exam.box(-.008,0,.016,.002,"#bc4c44");exam.box(-.001,-.007,.002,.016,"#bc4c44");exam.g.restore();
+    }
+  }
+  const mobile=new Group();
+  desk.add(mobile);mobile.position.set(.017,.722,.466);mobile.rotation.y=-.26;
+  block(mobile,[0,.003,0],[.078,.006,.154],.003,0x382f45);
+  block(mobile,[0,.008,0],[.078,.009,.154],.0045,0xc99091);
+  block(mobile,[-.021,.013,.053],[.029,.004,.039],.002,0x895d6c);
+  for(const z of [.045,.061]){
+    const lens=new Mesh(new CylinderGeometry(.0068,.007,.004,18),new MeshStandardMaterial({color:0x212031}));
+    lens.position.set(-.021,.016,z);mobile.add(lens);
+  }
+  const wrap=new Group();
+  desk.add(wrap);wrap.position.set(-.213,.722,.52);wrap.rotation.y=.22;
+  block(wrap,[0,.001,0],[.112,.002,.175],.001,0xeee1bf);
+  block(wrap,[0,.024,.008],[.084,.049,.108],.022,0xdf8f40);
+  block(wrap,[0,.022,-.042],[.072,.035,.018],.008,0xffdda0);
+  block(wrap,[0,.026,.049],[.094,.052,.053],.01,0xf1cc82);
+  block(wrap,[0,.053,.034],[.09,.002,.008],.001,0x956038);
+  block(wrap,[0,.054,.053],[.032,.002,.019],.001,0xd74429).rotation.y=.28;
+  return desk;
 }
