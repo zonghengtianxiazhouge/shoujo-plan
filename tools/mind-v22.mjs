@@ -1,4 +1,4 @@
-// v2.2: fixed inputs are verbatim. Only E can take a short, live reply.
+// v2.2 allows short live replies in E. v2.3 only selects between fixed lines.
 import {writeFile} from "node:fs/promises";
 import {join} from "node:path";
 import {createInterface} from "node:readline";
@@ -146,11 +146,23 @@ async function focus(town,id,respond){
   return turns;
 }
 
-export async function run22(out,send,cap,groups,decide){
+const endings={"+":"靠，那帮人真够烦的。行了早点歇着，明晚七点半再来","-":"行吧，那不烦你了，明晚七点半再来找你唠"};
+const scripts23={A:scripts.A,B:scripts.B,D:scripts.D,
+  E:scripts.E.map((day,i)=>i===4?day.slice(0,2):day),
+  G:[[
+    "说实话 你白天一个人在教室里 心里其实挺憋屈的吧",
+    "你嘴上老说没事 其实挺希望有个人拉你一把的吧"
+  ]]
+};
+const slicesOf=entries=>Object.fromEntries(stage(entries).map(x=>[x.key,x.from]));
+
+export async function run22(out,send,cap,groups,decide,version="v22"){
   if(!Number.isSafeInteger(cap)||cap<1||cap>85)throw Error("需要明确指定本次请求上限 1–85");
-  if(!groups||!/^(?!.*([A-F]).*\1)[A-F]+$/.test(groups))throw Error("选择不重复的 A–F");
+  const v23=version==="v23",plan=v23?scripts23:scripts;
+  if(!groups||new Set(groups).size!==groups.length||[...groups].some(id=>!Object.hasOwn(plan,id)))throw Error("选择本版不重复的组别");
+  if(groups.includes("G")&& !/E.*G/.test(groups))throw Error("G 必须从同轮 E 的自然快照分叉");
   const town=officialTown();
-  let count=0,failed;
+  let count=0,failed,fork;
   for(const id of [...groups].flatMap(k=>k==="F"?["F1","F2","F3"]:[k])){
     const requests=[],issues=new Set();
     async function respond(r){
@@ -165,7 +177,14 @@ export async function run22(out,send,cap,groups,decide){
       await save({controlled:true,turns:await focus(town,id,respond)});
       continue;
     }
-    const e=town.start(undefined,"aoniwa"),s=bindMioSession(e,town),turns=[];
+    const e=id==="G"?town.restore(fork.snapshot):town.start(undefined,"aoniwa");
+    const s=bindMioSession(e,town),turns=[],base=log(e).length;
+    // A midnight transition first becomes playable the next evening. Never edit a slice.
+    function capture(fallback=false){
+      if(id!=="E"||!groups.includes("G")||fork?.origin.cracked)return;
+      const slices=slicesOf(log(e)),cracked=slices.guard==="cracked_wary";
+      if(cracked||fallback)fork={snapshot:e.snapshot(),origin:{at:stamp(e.nowMs),afterTurn:turns.length,slices,cracked}};
+    }
     const go=t=>e.advanceVirtual(t-e.nowMs);
     function check(){if(failed)throw failed;if(s.pairProblem)issues.add(s.pairProblem);}
     const speak=async (input,live=false)=>{
@@ -175,18 +194,20 @@ export async function run22(out,send,cap,groups,decide){
       if(!reply?.result||reply.cue.incoming?.[0]!==input)throw Error("本句未得到有效回执，不能当作沉默");
       turns.push({at:stamp(e.nowMs),input,live,say:reply.result.say});
       console.log(id,turns.length,reply.result.say||"（沉默）");
+      capture();
     };
     let restored=false;
     try{
       s.ordinary({respond});
-      for(const [i,day] of scripts[id].entries()){
-        if(day.length)go(id==="D"?(i?at(6+i,20,30):at(6,19)):i?at(6+i,19,35):at(6,18,50));
+      for(const [i,day] of plan[id].entries()){
+        if(day.length&&id!=="G")go(id==="D"?(i?at(6+i,20,30):at(6,19)):i?at(6+i,19,35):at(6,18,50));
         if(id==="E"){
+          capture();
           for(const [j,line] of day.entries()){
             if((i===0&&j===1)||(i===4&&j===2)){
               if(await decide("optional",line)!=="+")continue;
             }
-            if((i===2&&j===2)||(i===3&&j===2)){
+            if(!v23&&((i===2&&j===2)||(i===3&&j===2))){
               const reply=await decide(i===3?"replace":"add",line);
               if(reply!=="-"){
                 await speak(shortLine(reply),true);
@@ -195,7 +216,13 @@ export async function run22(out,send,cap,groups,decide){
             }
             await speak(line);
           }
-          if(i===5){
+          if(v23&&i===4){
+            const choice=await decide("ending",turns.at(-1).say);
+            if(!Object.hasOwn(endings,choice))throw Error("收尾只能选 + 或 -");
+            await speak(endings[choice]);
+          }
+          if(i===3)capture(true);
+          if(!v23&&i===5){
             const reply=await decide("add","收尾");
             if(reply!=="-")await speak(shortLine(reply),true);
           }
@@ -208,22 +235,21 @@ export async function run22(out,send,cap,groups,decide){
     }finally{
       s.close();
       const entries=log(e);
-      const changes=entries.filter(x=>x.kind==="judge").flatMap(x=>x.changes.map(c=>({at:stamp(x.at),dimension:c.dimension,from:c.from,to:c.to})));
-      const slices=Object.fromEntries(stage(entries).map(x=>[x.key,x.from]));
-      await save({turns,changes,slices,restored});
+      const changes=entries.slice(base).filter(x=>x.kind==="judge").flatMap(x=>x.changes.map(c=>({at:stamp(x.at),dimension:c.dimension,from:c.from,to:c.to})));
+      await save({turns,changes,slices:slicesOf(entries),restored,...id==="G"?{origin:fork.origin}:{}});
       console.log(id,count,restored,[...issues]);
     }
   }
 }
 
-export async function trial22(out,send,cap,groups){
+export async function trial22(out,send,cap,groups,version="v22"){
   const input=groups?.includes("E")?createInterface({input:process.stdin,terminal:false}):null;
   const it=input?.[Symbol.asyncIterator]();
   try{
     await run22(out,send,cap,groups,async(mode,line)=>{
-      console.log(mode==="optional"?"+ 使用原句，其它跳过":mode==="replace"?"- 使用原句，或输入替代短句":"- 不加，或补一句",line);
+      console.log(mode==="ending"?"+ 提到烦心事，- 没提":mode==="optional"?"+ 使用原句，其它跳过":mode==="replace"?"- 使用原句，或输入替代短句":"- 不加，或补一句",line);
       const x=await it.next();if(x.done)throw Error("临场输入结束");
       return x.value.trim();
-    });
+    },version);
   }finally{input?.close();}
 }

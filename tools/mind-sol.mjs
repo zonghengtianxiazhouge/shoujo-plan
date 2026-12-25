@@ -31,7 +31,7 @@ export async function send(name,request){
   try{
     const reply=await providerCompletion(config,model,process.env.OPENAI_API_KEY,system,prompt,settings.maxOutput,signal,transport,[],undefined,true);
     audit.raw=reply.text;
-    if(process.argv[3]==="v22"){
+    if(["v22","v23"].includes(process.argv[3])){
       console.log(index,name);
     }else if(process.argv[3]==="v21-chat"){
       let line;
@@ -53,9 +53,26 @@ const cases=[
   ["熟人吐槽","公寓，独自收拾书桌。平时已经能跟这道声音互怼。",["你猜怎么着，我今天又被叫去给他修打印机了","电源都没插，我还蹲那儿研究了半天。"]],
   ["教室耳语","高二教室，千夏就在身边，周围都是同学。已经认得这道声音。",["澪，你听我说","你现在跟千夏说，你旁边有个神仙，快。"]],
 ];
-if(process.argv[3]==="v22"){
+if(["v22","v23"].includes(process.argv[3])){
   const {trial22}=await import("./mind-v22.mjs");
-  await trial22(out,send,Number(process.argv[4]),process.argv[5]);
+  // Explicit prefix only: replay an interrupted run or retest a changed suffix.
+  // The trial cap includes replayed slots; only new requests write billable audits.
+  const archive=process.argv[3]==="v23"?process.argv[6]:undefined;
+  const prefix=archive?Number(process.argv[7]):0;
+  if(archive&&(!Number.isSafeInteger(prefix)||prefix<1||prefix>=Number(process.argv[4])))
+    throw Error("须明确指定回放次数，且小于本次总上限");
+  let replayed=0;
+  const deliver=async(name,r)=>{
+    if(replayed===prefix)return send(name,r);
+    const prior=JSON.parse(await readFile(join(archive,String(++replayed).padStart(3,"0")+".json"),"utf8"));
+    const {body}=providerPayload(config,model,r.system,r.prompt,r.settings.maxOutput,[],true);
+    if(prior.name!==name||!prior.sent||JSON.stringify(prior.request)!==JSON.stringify(body)||
+       prior.http!==200||prior.status!=="completed"||prior.model!==model||prior.effort!=="medium"||!prior.raw)
+      throw Error("断点前请求或回执不一致，停止回放");
+    if(replayed===prefix)console.log("已核对并复用",replayed,"次回执");
+    return {text:prior.raw};
+  };
+  await trial22(out,deliver,Number(process.argv[4]),process.argv[5],process.argv[3]);
 }else if(["v21","v21-chat","v21-opening"].includes(process.argv[3])){
   const {trial}=await import("./mind-v21.mjs");
   await trial(out,send,Number(process.argv[4]),process.argv[3]);
