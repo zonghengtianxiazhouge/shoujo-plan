@@ -31,7 +31,7 @@ export async function send(name,request){
   try{
     const reply=await providerCompletion(config,model,process.env.OPENAI_API_KEY,system,prompt,settings.maxOutput,signal,transport,[],undefined,true);
     audit.raw=reply.text;
-    if(["v22","v23"].includes(process.argv[3])){
+    if(["v22","v23","v24"].includes(process.argv[3])){
       console.log(index,name);
     }else if(process.argv[3]==="v21-chat"){
       let line;
@@ -53,7 +53,27 @@ const cases=[
   ["熟人吐槽","公寓，独自收拾书桌。平时已经能跟这道声音互怼。",["你猜怎么着，我今天又被叫去给他修打印机了","电源都没插，我还蹲那儿研究了半天。"]],
   ["教室耳语","高二教室，千夏就在身边，周围都是同学。已经认得这道声音。",["澪，你听我说","你现在跟千夏说，你旁边有个神仙，快。"]],
 ];
-if(["v22","v23"].includes(process.argv[3])){
+if(process.argv[3]==="v24"){
+  const {trial24}=await import("./mind-v24.mjs");
+  // Reuse only identical requests at the beginning of each independent scene.
+  const archive=process.argv[6],positions=new Map();
+  const deliver=async(name,r)=>{
+    const id=name.split("-")[0];
+    if(!archive||positions.get(id)===null)return send(name,r);
+    const prior=JSON.parse(await readFile(join(archive,id+".json"),"utf8"));
+    const i=positions.get(id)??0,n=prior.requests[i]?.n;
+    if(Number.isSafeInteger(n)){
+      const audit=JSON.parse(await readFile(join(archive,String(n).padStart(3,"0")+".json"),"utf8"));
+      const {body}=providerPayload(config,model,r.system,r.prompt,r.settings.maxOutput,[],true);
+      if(audit.name===name&&JSON.stringify(audit.request)===JSON.stringify(body)&&audit.sent&&audit.http===200&&
+        audit.model===model&&audit.effort==="medium"&&audit.status==="completed"&&audit.raw){
+        positions.set(id,i+1);console.log("同请求复用",name,n);return {text:audit.raw,replayed:n};
+      }
+    }
+    positions.set(id,null);return send(name,r);
+  };
+  await trial24(out,deliver,Number(process.argv[4]),process.argv[5],process.argv[7]==="--join-last");
+}else if(["v22","v23"].includes(process.argv[3])){
   const {trial22}=await import("./mind-v22.mjs");
   // Explicit prefix only: replay an interrupted run or retest a changed suffix.
   // The trial cap includes replayed slots; only new requests write billable audits.
