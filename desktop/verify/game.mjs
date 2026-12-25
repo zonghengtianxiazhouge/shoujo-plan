@@ -315,8 +315,8 @@ export async function measure(app,opts,fx,seconds,tmp){
   const r={durationRequestedSeconds:seconds,conditions:baseline,submissions,gpuCompletions,cpu:processCpu(before,after,wall,os.cpus().length),
     counters: Object.fromEntries(["workingSetBytes","privateBytes","gpu3dBusiestEnginePct","gpuDedicatedBytes","gpuSharedBytes"].map(k=>[k,counterSummary(counters.samples,k)])),
     rawCounterSamples:counters.samples,counterError:counters.error??null,worldAdvancedMs:acquisition.worldAt-fx.nowMs,
-    contextLost:acquisition.contextLost,hidden:acquisition.hidden,scenes:acquisition.sceneChanges.map(s=>({...s,tick:s.tick-acquisition.start}))};
+    minimized:counters.samples.some(s=>s.minimized),contextLost:acquisition.contextLost,hidden:acquisition.hidden,scenes:acquisition.sceneChanges.map(s=>({...s,tick:s.tick-acquisition.start}))};
   r.worldRateRatio=r.worldAdvancedMs/((acquisition.end-acquisition.start)*fx.rate);
-  r.healthy=submissions.count>=2&&gpuCompletions.count>=2&&r.worldAdvancedMs>0&&!r.contextLost&&!r.hidden&&r.worldRateRatio>=.65&&r.worldRateRatio<=1.35;
+  r.healthy=submissions.count>=2&&gpuCompletions.count>=2&&r.worldAdvancedMs>0&&!r.contextLost&&!r.hidden&&!r.minimized&&r.worldRateRatio>=.65&&r.worldRateRatio<=1.35;
   return r;
 }
