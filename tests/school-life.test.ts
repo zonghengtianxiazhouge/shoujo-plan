@@ -5,14 +5,14 @@ import {playerRuntime} from "../src/player/runtime.ts";
 import {destination,presetRates} from "../src/player/pace.ts";
 import {readManualSave,writeRuntimeCache} from "../src/storage/schemas.ts";
 import {officialTown} from "../src/app/town-session.ts";
-import {log} from "../src/interaction/mind/types.ts";
+import {log,type Concern} from "../src/interaction/mind/types.ts";
 import {MINUTE} from "../src/life/types.ts";
 import type {TaskPort,TaskRequest} from "../src/model/tasks.ts";
 
 const town=officialTown();
 const monday=Date.UTC(2026,11,7);
 
-async function schoolDay(step:number,lookUp=false){
+async function schoolDay(step:number,{lookUp=false,keepLead=true}={}){
   const engine=town.start(undefined,"aoniwa-opening"),session=bindMioSession(engine,town);
   const calls:TaskRequest[]=[];
   const port:TaskPort={async respond(r){
@@ -22,8 +22,12 @@ async function schoolDay(step:number,lookUp=false){
       lookUp=false;
       return {text:JSON.stringify({tool:"query_own_record",kind:"appointment",date:"2026-12-07"})};
     }
+    // Quiet classmates now review their own evening too. A morning conversation
+    // depends on what Chinatsu chooses to carry into Monday, not the clock rate.
+    const keep_concerns=kind==="review"&&r.actor==="chinatsu"&&keepLead?
+      (JSON.parse(r.prompt).concerns as Concern[]).filter(c=>c.remind==="lead").map(({text,remind})=>({text,remind})):[];
     const out=kind==="review"?{diary:"今天先记到这里。",memory_cards:[],friend_updates:[],
-      mood_and_concerns:{drop_moods:[],keep_concerns:[]},growth_clues:[]}:
+      mood_and_concerns:{drop_moods:[],keep_concerns},growth_clues:[]}:
       kind==="judge"?{changes:[]}:kind==="peer"?{mind:"嗯。",say:"嗯。",do:{beat:"open"}}:
       kind==="voice"?{mind:"？",say:"你好。",next:"unsure"}:{mind:"",say:""};
     return {text:JSON.stringify(out)};
@@ -34,6 +38,9 @@ async function schoolDay(step:number,lookUp=false){
     for(const until of [monday,monday+18*60*MINUTE]){
       while(engine.nowMs<until)await session.advance(Math.min(step,until-engine.nowMs));
     }
+    const night=log(engine).find(e=>e.kind==="review"&&e.actor==="chinatsu"&&e.at<=monday);
+    assert.ok(night?.kind==="review");
+    assert.equal(night.value.mood_and_concerns.keep_concerns.some(c=>c.remind==="lead"),keepLead);
     const choices=log(engine).filter(e=>e.kind==="turn"&&e.cue.scene==="peer"&&e.at>=monday&&e.result);
     const counts=session.schoolLife.decisions();
     await session.schoolLife.setActive(false);
@@ -57,8 +64,15 @@ test("同一周一：分段和整段推进的决定时刻、轮数相同，允�
   }
 });
 
+test("千夏在日结放下对澪的挂念：不强制早晨开口，也不影响放学后的交谈",async()=>{
+  const {choices,counts}=await schoolDay(24*60*MINUTE,{keepLead:false});
+  const times=choices.filter(e=>e.actor==="chinatsu").map(e=>new Date(e.at).toISOString().slice(11,16));
+  assert.deepEqual(times,["16:38","16:40","16:42","16:44"]);
+  assert.equal(counts.get("lead")??0,0);
+});
+
 test("千夏多翻查一次就多一次请求，不多结算一句话",async()=>{
-  const {counts,calls}=await schoolDay(24*60*MINUTE,true);
+  const {counts,calls}=await schoolDay(24*60*MINUTE,{lookUp:true});
   assert.equal(counts.get("chinatsu"),8);
   const peer=calls.filter(r=>r.actor==="chinatsu"&&r.data.mind==="peer");
   assert.equal(peer.length,9);
