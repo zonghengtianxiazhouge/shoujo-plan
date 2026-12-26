@@ -1,6 +1,7 @@
 import {DepthTexture,DoubleSide,MathUtils,MeshBasicMaterial,PerspectiveCamera,
  Vector4,WebGLRenderTarget,type Scene,type WebGLRenderer} from 'three';
 import type {Plan} from './path.ts';
+import {renderLamp} from './shadow-cover.ts';
 
 // A real cone looking down from the nearest working lamp. Flat colour
 // geometry and skinned objects share the same depth test. The glass, sky
@@ -44,11 +45,14 @@ export class WorkLight{
   const auto=render.shadowMap.autoUpdate,previous=render.getRenderTarget(),override=scene.overrideMaterial;
   render.shadowMap.autoUpdate=false;
   scene.overrideMaterial=this.surface;
-  render.setRenderTarget(this.map);
-  render.render(scene,this.camera);
-  render.setRenderTarget(previous);
-  scene.overrideMaterial=override;
-  render.shadowMap.autoUpdate=auto;
+  try{
+   render.setRenderTarget(this.map);
+   renderLamp(render,scene,this.camera);
+  }finally{
+   render.setRenderTarget(previous);
+   scene.overrideMaterial=override;
+   render.shadowMap.autoUpdate=auto;
+  }
  }
  dispose(){this.map.dispose();this.surface.dispose();}
 }

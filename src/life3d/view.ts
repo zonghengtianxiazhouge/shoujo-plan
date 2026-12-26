@@ -12,6 +12,7 @@ import type { CameraMode } from "./observation-camera.ts";
 import { SCENE_STORY_FOCUS } from "./story-focus.ts";
 import { shotFor } from "./catalog.ts";
 import { createStage, type LifeStage } from "./stage.ts";
+import {takeOpening} from "./opening-surface.ts";
 
 function lensButton(id:Framing,label:string,shape:string) {
   return `<button type="button" data-lens="${id}" aria-label="${label}" title="${label}" aria-pressed="${id==="life"}">
@@ -60,6 +61,12 @@ export const mountLife:MountObserver=(page,memory,setSceneAction,openExploration
         <strong id="scene-action"></strong>
       </div>
     </figcaption>`;
+  let opening=takeOpening();
+  if(opening){
+    const slot=figure.querySelector("canvas")!;
+    for(const attr of Array.from(slot.attributes))opening.canvas.setAttribute(attr.name,attr.value);
+    slot.replaceWith(opening.canvas);
+  }
   page.prepend(figure);
   const by=<T extends HTMLElement=HTMLElement>(s:string)=>figure.querySelector<T>(s)!;
   const canvas=by<HTMLCanvasElement>("canvas"), notice=by(".scene-notice"), quality=by<HTMLSelectElement>('select[aria-label="画质"]');
@@ -201,7 +208,8 @@ export const mountLife:MountObserver=(page,memory,setSceneAction,openExploration
     if(!stage){
       if(!loading) {
         loading=true;message("正在载入…");
-        void createStage(canvas).then(s=>{
+        const creating=createStage(canvas,opening);opening=undefined;
+        void creating.then(s=>{
           if(destroyed||failed){s.dispose();return;}
           stage=s;syncQuality();paint();
         },error=>{loading=false; if(!destroyed)failure(error);});
@@ -223,16 +231,16 @@ export const mountLife:MountObserver=(page,memory,setSceneAction,openExploration
       frameChoice();
       const journey=town.journey;
       setText(by(".scene-location span"),journey ? journey.labels[journey.leg]+" → "+journey.labels[journey.leg+1] : last.place);
-      if(!request)request=requestAnimationFrame(render);
+      if(!request){stage.wake();request=requestAnimationFrame(render);}
     }catch(e){failure(e);}
   }
   for(const b of modeButtons)b.onclick=()=>{
     if(privateShot)return;
-    mode=b.dataset.cameraMode as CameraMode;inputs.cancel();frameChoice();
+    mode=b.dataset.cameraMode as CameraMode;inputs.cancel();frameChoice();stage?.wake(true);
     openPanel(false,mode!=="free");if(mode==="free")canvas.focus({preventScroll:true});
   };
-  castButton.onclick=()=>{groupView=!stage?.castView;frameChoice();};
-  for(const b of lensButtons)b.onclick=()=>{groupView=false;requestedLens=b.dataset.lens as Framing;frameChoice();};
+  castButton.onclick=()=>{groupView=!stage?.castView;frameChoice();stage?.wake(true);};
+  for(const b of lensButtons)b.onclick=()=>{groupView=false;requestedLens=b.dataset.lens as Framing;frameChoice();stage?.wake(true);};
   frameRateMenu(rateMenu);
   const syncTrace=tracingMenu(by<HTMLSelectElement>('select[aria-label="光追环境遮蔽"]'),canvas,listeners.signal);
   qualityMenu(quality,level=>stage?.quality(level));
@@ -287,6 +295,6 @@ export const mountLife:MountObserver=(page,memory,setSceneAction,openExploration
       if(show)paint(replied);else{stop();setSceneAction(undefined);}
     },
     reset(){if(failed)return;stop();setSceneAction(undefined);groupView=undefined;focusPeer=undefined;mode="auto";requestedLens="life";stage?.reset();frameChoice();},
-    destroy(){stop();setSceneAction(undefined);destroyed=true;listeners.abort();inputs.dispose();stage?.dispose();tools.remove();figure.remove();},
+    destroy(){stop();setSceneAction(undefined);destroyed=true;listeners.abort();inputs.dispose();opening?.dispose();stage?.dispose();tools.remove();figure.remove();},
   };
 };

@@ -18,6 +18,7 @@ import {trail} from './trail.ts';
 import {Rest,seats} from './bench.ts';
 
 import {buildDistrict,type TownAssets} from './district.ts';
+import {townBuffers} from './contact.ts';
 const clamp=T.MathUtils.clamp;
 export interface WalkAssets extends TownAssets {
  plan:Plan;
@@ -30,7 +31,7 @@ export async function loadWorld(canvas:HTMLCanvasElement,plan:Plan,signal?:Abort
  const owner=shared&&retained(actor.scene);
  signal?.throwIfAborted();
  const mio=new Mio(actor,clips),walker=new Walker(plan,shared?.nav),{nav,traffic}=walker;
- const render=shared?.renderer??new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance',preserveDrawingBuffer:false});
+ const render=shared?.renderer??new T.WebGLRenderer(townBuffers(canvas));
  render.shadowMap.enabled=true;render.shadowMap.type=T.PCFShadowMap;
 
  function releaseActor(){mio.dispose();release(mio.root,owner);mio.root.removeFromParent();}

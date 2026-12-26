@@ -28,15 +28,15 @@ function plane([x,y,z]:Point3,p:Point3,inset=0):Plane{
 // edge, a ray from the eye has slope (edge - eyeU) / (wall - eyeN).
 // Take the smallest slope over an enclosing square of possible eye offsets.
 // A box inside all four half-spaces projects wholly inside the inset panel.
-export function cone({center,u,v,normal,w,h}:Panel,eye:Point3){
+export function cone({center,u,v,normal,w,h}:Panel,eye:Point3,radius=margin){
  const p=delta(center,eye),signed=dot(p,normal),d=Math.abs(signed);
- if(d<=margin+.5)return;
+ if(d<=radius+.5)return;
  const n=signed>0?normal:scale(normal,-1);
  const planes=[plane(scale(n,-1),center)];
  for(const [axis,half] of [[u,w],[v,h]] as const){
   for(const sign of [-1,1]){
-   const edge=half+sign*dot(p,axis)-margin;
-   const slope=edge/(edge>=0?d+margin:d-margin);
+   const edge=half+sign*dot(p,axis)-radius;
+   const slope=edge/(edge>=0?d+radius:d-radius);
    planes.push(plane(delta(scale(axis,sign),scale(n,slope)),center,half));
   }
  }

@@ -8,7 +8,7 @@ import * as T from "three";
 import {loadPlace,release,retained} from "../assets.ts";
 import {type Plan,type TownPath,type Point} from "./path.ts";
 import type {Traffic} from "./traffic.ts";
-import { ink, skies } from "./surface.ts";
+import { ink, seatDepth, skies } from "./surface.ts";
 import { Daylight } from './daylight.ts';
 import {season,shower} from './weather.ts';
 import {frontWindows} from './shopglass.ts';
@@ -22,12 +22,17 @@ import {classmates,type SchoolTime} from './classmates.ts';
 import {footTraffic} from './neighbors.ts';
 import {benchCats} from './cats.ts';
 import {sparrows} from './sparrows.ts';
-import { Contact } from "./contact.ts";
+import { Contact,floatTarget } from "./contact.ts";
 import { nearCover } from "./occlusion.ts";
 import {paintLayouts} from "./paint-layout.ts";
 import {backdrop,cloudBounds} from "./backdrop.ts";
 import {addRibbon} from "./static-ribbons.ts";
 import {staticLots} from "./static-lots.ts";
+import {solidPanels} from "./sight.ts";
+import {installShadowCover} from "./shadow-cover.ts";
+import {StreetSun} from "./street-sun.ts";
+import {LightCadence} from "./light-cadence.ts";
+import {beginCastViews,endCastViews} from "../cast-views.ts";
 import {crossingArms,slidingDoors} from "./sliding.ts";
 
 export async function prepareDistrict(render:T.WebGLRenderer,scene:T.Scene,contact?:Contact,actor?:T.Object3D){
@@ -55,7 +60,33 @@ export async function prepareDistrict(render:T.WebGLRenderer,scene:T.Scene,conta
   };
   if(contact)await contact.prepare(render,prepare);
   else await prepare();
+  if(actor&&contact)primeWritingTools(render,contact,scene,actor,camera);
  }
+}
+
+// Linking alone leaves the driver work for the first draw with a particular
+// vertex layout. Ink (skinned) and pen (rigid) represent the two prop layouts
+// first revealed mid-lesson. Exercise them on Contact's initial 1×1 target,
+// never the display or a live shadow. No change to prop visibility or pose.
+function primeWritingTools(render:T.WebGLRenderer,contact:Contact,town:T.Scene,actor:T.Object3D,camera:T.PerspectiveCamera){
+ const sheet=new T.Scene();
+ sheet.fog=town.fog;
+ for(const name of ["prop_ink","prop_pen"]){
+  const source=actor.getObjectByName(name);
+  if(!(source instanceof T.Mesh))continue;
+  const sample=source.clone(false);
+  sample.visible=true;sample.frustumCulled=false;sample.layers.enable(0);
+  sheet.add(sample);
+ }
+ if(!sheet.children.length)return;
+ for(const child of town.children){
+  if(!(child instanceof T.DirectionalLight||child instanceof T.HemisphereLight))continue;
+  const light=child.clone(false);
+  if(light instanceof T.DirectionalLight)light.shadow.autoUpdate=light.shadow.needsUpdate=false;
+  sheet.add(light);
+ }
+ camera.position.z=3;
+ contact.prepare(render,()=>render.render(sheet,camera));
 }
 
 export function crowdFinishes(shapes:Iterable<T.BufferGeometry>){
@@ -72,14 +103,16 @@ export function crowdFinishes(shapes:Iterable<T.BufferGeometry>){
 }
 
 export function townPass(render:T.WebGLRenderer,plan:Plan){
- const contact=render.extensions.has('EXT_color_buffer_float')?new Contact():undefined;
+ const contact=render.extensions.has(floatTarget)?new Contact():undefined;
  const scene=new T.Scene();
  const day=new Daylight(plan);
+ const light=new T.DirectionalLight(0xfff1d7,2.89);
+ const street=new StreetSun(render,light);
+ scene.add(street);
  // Shade distant silhouettes only where nearer opaque geometry leaves sky.
  const sky=skies(day);sky.renderOrder=6;scene.add(sky);
  const clock={value:0},axis={value:new T.Vector3(-27,36,-21)};
  const fog=scene.fog=new T.FogExp2(0xc2d9e7,.00384);
- const light=new T.DirectionalLight(0xfff1d7,2.89);
  const hemi=new T.HemisphereLight(0xc5dcff,0xf6e0d4,1.943);
  // Survey and lamp passes override all surfaces with unlit materials and
  // disable shadow updates. Keep their light list stable: toggling it to
@@ -90,8 +123,8 @@ export function townPass(render:T.WebGLRenderer,plan:Plan){
  Object.assign(light.shadow.camera,{left:-24,right:24,bottom:-24,top:24,far:116,near:.5});
  light.shadow.camera.updateProjectionMatrix();
  light.shadow.normalBias=.017;light.shadow.bias=-.00026;light.shadow.radius=3;
- return {scene,contact,day,sky,clock,axis,light,hemi,fog,
-  dispose(owner?:ReturnType<typeof retained>){day.dispose();contact?.dispose();light.shadow.dispose();release(scene,owner);}};
+ return {scene,contact,day,sky,clock,axis,light,hemi,fog,street,
+  dispose(owner?:ReturnType<typeof retained>){street.dispose();day.dispose();contact?.dispose();light.shadow.dispose();release(scene,owner);}};
 }
 
 // Link the heavy shader variants while the two GLBs are still loading.
@@ -151,13 +184,13 @@ export async function buildDistrict(render:T.WebGLRenderer,plan:Plan,nav:TownPat
  // The scene and all its transforms live for the whole visit. No grade
  // change reloads meshes, alters traffic, or resets the character clock.
  let budget:(typeof townQuality)[Quality]=townQuality[defaultQuality];
- let shadowAt=-Infinity;
+ const cadence=new LightCadence();
  const anchor=new T.Vector3(),sun=new T.Vector3();
  function quality(level:Quality){
   budget=townQuality[level];
   light.shadow.mapSize.set(budget.shadow,budget.shadow);
   contact?.quality(level);
-  shadowAt=-Infinity;
+  cadence.reset();
  }
  quality(defaultQuality);
  const drops=shower(clock,day);scene.add(drops);
@@ -186,11 +219,12 @@ export async function buildDistrict(render:T.WebGLRenderer,plan:Plan,nav:TownPat
  // Also inspect the spare models that can replace a seated pupil at lunch.
  // New finishes outside the crowd range keep the unabridged material.
  if(!crowdFinishes(shapes.values()))cloth.defines=undefined;
+ else school.addDepth(seatDepth(day));
  const corners=roadMirrors(scene,plan,shapes.get('junctionLens')!,day);
  const walls=material('architecture'),canopy=ink('canopy',clock,axis,day);
  const layouts=paintLayouts(render,walls);
- const scenery=borrowed?.scenery??streetscape(scene,plan,shapes,layouts.street,canopy);
- const visit=borrowed?.scenery.visit(scene,layouts.street,canopy);
+ const scenery=borrowed?.scenery??streetscape(pass.street,plan,shapes,layouts.street,canopy);
+ const visit=borrowed?.scenery.visit(pass.street,layouts.street,canopy);
  const batches=new Map<string,Plan['items']>();
  const cover=nearCover();
  for(const rec of scenery.rest){
@@ -220,6 +254,7 @@ export async function buildDistrict(render:T.WebGLRenderer,plan:Plan,nav:TownPat
  const pivot=new T.Object3D(),chunks:{mesh:{visible:boolean},x:number,z:number,max:number}[]=[];
  const lots=staticLots(scenery.sight);
  const horizon=new Map<string,Plan["items"][]>();
+ const firstFixed=scene.children.length;
  for(const items of batches.values()){
   const [name,x,y,z,a]=items[0]!;
   const g=shapes.get(name);if(!g)throw Error('缺少模型 '+name);
@@ -286,6 +321,7 @@ export async function buildDistrict(render:T.WebGLRenderer,plan:Plan,nav:TownPat
   }
  }
  lots.install(scene);
+ pass.street.includeFixed(scene.children.slice(firstFixed));
  for(const [name,groups] of horizon)scene.add(backdrop(name,shapes.get(name)!,material(name),groups,scenery.sight));
  let chunkX=Infinity,chunkZ=Infinity;
  function moving(name:string,controls?:{value:T.Vector4}){
@@ -370,7 +406,7 @@ export async function buildDistrict(render:T.WebGLRenderer,plan:Plan,nav:TownPat
   for(const [name,apply] of bedStates)apply(name===place?pose:undefined);
  }
  function update(point:Point,dt:number,cut:boolean,hour=15.21,rain=false,others:readonly T.Object3D[]=[],period:SchoolTime="empty",weekday=0,scheduled=false){
-  if(cut||drops.visible!==rain)shadowAt=-Infinity;
+  if(cut||drops.visible!==rain)cadence.reset();
   climate(hour,rain);drops.visible=rain;
   for(const arm of hands)arm.rotation.z=-Math.PI*2*hour/(arm.name.startsWith('shortHand')?12:arm.name.startsWith('longHand')?1:1/60);
   const [x,y,z]=point;
@@ -397,7 +433,11 @@ export async function buildDistrict(render:T.WebGLRenderer,plan:Plan,nav:TownPat
    chunkX=x;chunkZ=z;
    for(const b of chunks){
     const d=(b.x-x)**2+(b.z-z)**2;
-    b.mesh.visible=d<b.max*b.max;
+    const visible=d<b.max*b.max;
+    if(b.mesh.visible!==visible){
+     b.mesh.visible=visible;
+     pass.street.fixedChanged();
+    }
    }
   }
   doorways(point,dt,cut,corridor);
@@ -477,6 +517,7 @@ export async function buildDistrict(render:T.WebGLRenderer,plan:Plan,nav:TownPat
  // Both reflectors are stationary but may be enabled after this update.
  scene.updateMatrixWorld(true);
  scene.matrixWorldAutoUpdate=false;
+ installShadowCover(scene,light,solidPanels);
  function draw(cam:T.PerspectiveCamera,point:Point,focus=0){
   const [x,y,z]=point;
   school.visibleFrom(cam.position);
@@ -497,35 +538,40 @@ export async function buildDistrict(render:T.WebGLRenderer,plan:Plan,nav:TownPat
   render.info.reset();
   // Keep the last sun map briefly between frames. A jump in geography,
   // sun angle or shot must get a new map on the very first visible frame.
-  const now=performance.now();
-  const refresh=now-shadowAt>=1000/budget.shadowHz-1||
-     anchor.distanceToSquared(light.target.position)>.25||sun.distanceToSquared(axis.value)>.0625;
-  if(refresh){
-   shadowAt=now;anchor.copy(light.target.position);sun.copy(axis.value);
+  cadence.step(performance.now(),budget.shadowHz,
+     anchor.distanceToSquared(light.target.position)>.25||sun.distanceToSquared(axis.value)>.0625);
+  if(cadence.sun){
+   anchor.copy(light.target.position);sun.copy(axis.value);
+   pass.street.focusAt(x,y,z);
    light.shadow.needsUpdate=true;
   }
-  day.sample(render,scene,x,y,z,refresh);
-  day.uniforms.sheen.value=0;
-  day.uniforms.frontView.value=null;day.uniforms.frontPlane.value.w=0;
-  corners.view(render,cam,budget.reflections);
-  const vanityVisible=!!contact&&(cam.position.x-gx)*Math.cos(vanityYaw)>(cam.position.z-gz)*Math.sin(vanityYaw)&&cam.position.distanceToSquared(glass.position)<22;
-  const riverVisible=!!(water&&distantWater&&budget.reflections&&water.view(cam));
-  scenery.sight?.view(cam,x,z);
-  if(budget.reflections){
-   wetStreet?.view(render,scene,cam);
-   // A subsequent water or vanity pass may see another part of the facade.
-   windows?.view(render,scene,cam,refresh,vanityVisible||riverVisible?undefined:scenery.sight?.windows(cam),train);
+  beginCastViews();
+  try{
+   day.sample(render,scene,x,y,z,cadence.local);
+   day.uniforms.sheen.value=0;
+   day.uniforms.frontView.value=null;day.uniforms.frontPlane.value.w=0;
+   corners.view(render,cam,budget.reflections);
+   const vanityVisible=!!contact&&(cam.position.x-gx)*Math.cos(vanityYaw)>(cam.position.z-gz)*Math.sin(vanityYaw)&&cam.position.distanceToSquared(glass.position)<22;
+   const riverVisible=!!(water&&distantWater&&budget.reflections&&water.view(cam));
+   scenery.sight?.view(cam,x,z);
+   if(budget.reflections){
+    wetStreet?.view(render,scene,cam);
+    // A subsequent water or vanity pass may see another part of the facade.
+    windows?.view(render,scene,cam,cadence.local,vanityVisible||riverVisible?undefined:scenery.sight?.windows(cam),train);
+   }
+   glass.visible=vanityVisible;
+   if(glass.visible)glass.getReflectionCamera(cam).layers.enable(walkerLayer);
+   if(water&&distantWater){
+    water.surface.visible=riverVisible;
+    if(water.surface.visible)water.surface.getReflectionCamera(cam).layers.enable(walkerLayer);
+    distantWater.visible=!water.surface.visible;
+   }
+   if(contact)contact.draw(render,scene,cam,focus);else render.render(scene,cam);
+  }finally{
+   endCastViews();
+   for(const m of offLens)m.visible=true;
+   offLens.length=0;
   }
-  glass.visible=vanityVisible;
-  if(glass.visible)glass.getReflectionCamera(cam).layers.enable(walkerLayer);
-  if(water&&distantWater){
-   water.surface.visible=riverVisible;
-   if(water.surface.visible)water.surface.getReflectionCamera(cam).layers.enable(walkerLayer);
-   distantWater.visible=!water.surface.visible;
-  }
-  if(contact)contact.draw(render,scene,cam,focus);else render.render(scene,cam);
-  for(const m of offLens)m.visible=true;
-  offLens.length=0;
  }
 
  const toe=new T.Vector3();

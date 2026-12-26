@@ -9,6 +9,7 @@ import { marks } from "./ink.ts";
 import { closeStride } from "./pivot-feet.ts";
 import { Drape } from "./drape.ts";
 import { Attention } from "./attention.ts";
+import { prepareCastViews } from "./cast-views.ts";
 import { VoiceMotion } from "./voice-motion.ts";
 import type { Gesture, VisualReply } from "../interaction/voice-book.ts";
 
@@ -35,6 +36,7 @@ export class Mio {
   readonly head:Object3D;
   readonly hands:Object3D[];
   readonly drape:Drape;
+  private readonly releaseViews:()=>void;
   private mixer:AnimationMixer;
   private animations:Map<string,AnimationClip>;
   private action:AnimationAction|undefined;
@@ -71,6 +73,7 @@ export class Mio {
       if(o.name==="prop_tray")this.tray=o;
       if(o instanceof Mesh && o.morphTargetDictionary?.BlinkL!==undefined)this.faces.push(o);
     });
+    this.releaseViews=prepareCastViews(this.root);
   }
   clearReaction(){this.replyAt=-10;this.sign=undefined;}
   react(time:number,response:VisualReply=true){
@@ -205,5 +208,5 @@ export class Mio {
       set("BlinkL",close);set("BlinkR",close);
     }
   }
-  dispose(){this.mixer.stopAllAction();this.mixer.uncacheRoot(this.root);}
+  dispose(){this.releaseViews();this.mixer.stopAllAction();this.mixer.uncacheRoot(this.root);}
 }

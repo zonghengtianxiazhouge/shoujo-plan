@@ -1,5 +1,6 @@
 import {Box3,DynamicDrawUsage,InstancedMesh,Object3D,Sphere,type BufferGeometry,type Frustum,type FrustumArray,type Material,type Mesh} from "three";
 import type {Plan} from "./path.ts";
+import {windowCover} from "./window-cover.ts";
 
 type Placement=Plan["items"][number];
 type Sight={
@@ -18,7 +19,7 @@ export function cloudBounds(mesh:Mesh,record?:Placement,sight?:Sight){
  // The worker knows only the plan's unscaled, yaw-only placements.
  const slot=record&&mesh.scale.x===1&&mesh.scale.y===1&&mesh.scale.z===1?sight?.slots.get(record):undefined;
  mesh.intersectsFrustum=view=>sphere.call(mesh,view)&&view.intersectsBox(box)&&
-  (slot===undefined||!sight?.readFrustum(view)?.[slot]);
+  (slot===undefined||!sight?.readFrustum(view)?.[slot])&&!windowCover(view)?.hides(box);
 }
 
 // Only the opaque, unshadowed backdrop uses this stream. Shadow casters
@@ -57,13 +58,13 @@ export function backdrop(name:string,geometry:BufferGeometry,material:Material,g
  mesh.intersectsFrustum=frustum=>{
   // A mirror can render recursively before the main camera has consumed
   // its list. Append to that list instead of replacing its matrices.
-  const hidden=sight?.readFrustum(frustum);
+  const hidden=sight?.readFrustum(frustum),cover=windowCover(frustum);
   if(!pending)kept.fill(0);
   let count=pending?mesh.count:0,visible=false,dirty=false;
   for(const {start,end,box} of patches){
-   if(!frustum.intersectsBox(box))continue;
+   if(!frustum.intersectsBox(box)||cover?.hides(box))continue;
    for(let i=start;i<end;i++){
-    if(hidden?.[slots[i]!]||!frustum.intersectsBox(boxes[i]!))continue;
+    if(hidden?.[slots[i]!]||!frustum.intersectsBox(boxes[i]!)||cover?.hides(boxes[i]!))continue;
     visible=true;
     if(kept[i])continue;
     kept[i]=1;

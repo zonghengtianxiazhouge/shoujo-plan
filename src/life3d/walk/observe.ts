@@ -11,24 +11,29 @@ import {bell} from './classmates.ts';
 import {weekDay} from '../../life/places.ts';
 import {survey,homePoint,inApartment} from './survey.ts';
 
-// Start reading the town while the actor loads. No second renderer, visible
-// scene or simulation: ownership passes to the observer only on take().
-export function warmTown(render?:WebGLRenderer){
+// The title can start linking shaders with the lighting plan alone. Do
+// not fetch or decode either GLB until the player actually enters town.
+export function townLayout(render?:WebGLRenderer){
  let discarded=false;
- const started=performance.now();
- const ready=Promise.allSettled([
-  fetchGameAsset('life3d/plan.json').then(async r=>{
+ const ready=fetchGameAsset('life3d/plan.json').then(async r=>{
    const plan:Plan=await r.json();
    if(!render||discarded)return {plan,pass:undefined,clear:undefined};
    const pass=townPass(render,plan);
    try{return {plan,pass,clear:linkTownCoats(render,pass)};}
    catch(error){pass.dispose();throw error;}
-  }),
-  loadPlace('town.glb'),
- ]);
- function drop(result:Awaited<typeof ready>[0]){
-  if(result.status==="fulfilled"){result.value.clear?.();result.value.pass?.dispose();}
- }
+ });
+ return {ready,dispose(){
+  if(discarded)return;
+  discarded=true;
+  void ready.then(result=>{result.clear?.();result.pass?.dispose();},()=>{});
+ }};
+}
+
+// Start reading the town while the actor loads. No second renderer, visible
+// scene or simulation: ownership passes to the observer only on take().
+export function warmTown(render?:WebGLRenderer,layout=townLayout(render)){
+ const started=performance.now();
+ const ready=Promise.allSettled([layout.ready,loadPlace('town.glb')]);
  let owned=true;
  return {
   started,
@@ -36,15 +41,15 @@ export function warmTown(render?:WebGLRenderer){
    if(!owned)throw Error("Town preload already consumed");
    owned=false;
    const [plan,city]=await ready;
-   if(city.status==='rejected'){drop(plan);throw city.reason;}
+   if(city.status==='rejected'){layout.dispose();throw city.reason;}
    if(plan.status==='rejected'){release(city.value.scene);throw plan.reason;}
    return {...plan.value,city:city.value};
   },
   dispose(){
    if(!owned)return;
    owned=false;
-   discarded=true;
-   void ready.then(([plan,city])=>{drop(plan);if(city.status==='fulfilled')release(city.value.scene);});
+   layout.dispose();
+   void ready.then(([,city])=>{if(city.status==='fulfilled')release(city.value.scene);});
   },
  };
 }

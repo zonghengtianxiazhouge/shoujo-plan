@@ -1,4 +1,6 @@
 import {AttachedBindMode,Box3,SkinnedMesh,Vector3,type Bone,type Object3D} from "three";
+import {castView} from "./cast-views.ts";
+import {shadowCover} from "./walk/shadow-cover.ts";
 
 // Each vertex is a non-negative blend of positions supplied by its joints.
 // Enclose each joint's contributions in bind space, not the bind-pose mesh
@@ -6,7 +8,9 @@ import {AttachedBindMode,Box3,SkinnedMesh,Vector3,type Bone,type Object3D} from 
 function contributions(mesh:SkinnedMesh){
   const {geometry,skeleton}=mesh;
   if(mesh.bindMode!==AttachedBindMode||geometry.morphAttributes.position?.length||
-    geometry.hasAttribute("_mio_panel")||mesh.name.startsWith("prop_"))return;
+    geometry.hasAttribute("_mio_panel")||mesh.name.startsWith("prop_")||mesh.customDepthMaterial)return;
+  const materials=Array.isArray(mesh.material)?mesh.material:[mesh.material];
+  if(materials.some(m=>"displacementMap" in m&&m.displacementMap))return;
   const positions=geometry.getAttribute("position"),weights=geometry.getAttribute("skinWeight");
   const indices=geometry.getAttribute("skinIndex"),ranges=new Map<Bone,Box3>();
   const p=new Vector3(),local=new Vector3();
@@ -33,20 +37,25 @@ function contributions(mesh:SkinnedMesh){
 // Only regular companion skins. Keep the original sorting centres and test
 // each camera separately, including the work light, sunlight and mirrors.
 export function castBounds(root:Object3D){
-  const world=new Box3(),point=new Vector3();
+  const point=new Vector3();
   root.traverse(mesh=>{
     if(!(mesh instanceof SkinnedMesh))return;
     const parts=contributions(mesh);
     if(!parts?.length)return;
+    const world=new Box3();
+    let built=0;
     mesh.intersectsFrustum=view=>{
+      // Only the enclosing world box is shared, never a camera's decision.
+      const cover=shadowCover(view);
+      if(castView&&built===castView)return view.intersectsBox(world)&&!cover?.hides(world);
       world.makeEmpty();
       const {min,max}=world;
       for(const {bone,center,half} of parts){
         const matrix=bone.matrixWorld;
         point.copy(center).applyMatrix4(matrix);
         // A centre inside this view guarantees the final union intersects.
-        // Probe the first joint only; offscreen parts still use every bone.
-        if(bone===parts[0]!.bone&&view.containsPoint(point))return true;
+        // For a covered light the blocker must hide the whole skin.
+        if(!cover&&bone===parts[0]!.bone&&view.containsPoint(point))return true;
         // Transform the half-extents with the absolute linear matrix.
         // This encloses all eight corners, even under non-uniform scale.
         const e=matrix.elements,{x,y,z}=half;
@@ -58,7 +67,9 @@ export function castBounds(root:Object3D){
         min.z=Math.min(min.z,point.z-dz);max.z=Math.max(max.z,point.z+dz);
       }
       // Allow for float32 bone textures and normalized weights at town scale.
-      return view.intersectsBox(world.expandByScalar(.005));
+      world.expandByScalar(.005);
+      built=castView;
+      return view.intersectsBox(world)&&!cover?.hides(world);
     };
     mesh.frustumCulled=true;
   });

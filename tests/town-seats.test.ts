@@ -6,6 +6,8 @@ import {BufferGeometry,Float32BufferAttribute,Frustum,Matrix4,MeshLambertMateria
 import {bell,classmates} from "../src/life3d/walk/classmates.ts";
 import {TownPath,type Plan,type Point} from "../src/life3d/walk/path.ts";
 import {dressWalker} from "../src/life3d/walk/stroll-pose.ts";
+import {seatDepth} from "../src/life3d/walk/surface.ts";
+import type {Daylight} from "../src/life3d/walk/daylight.ts";
 
 test("背景座位骨骼纹理在多视角和暂停时复用，动作或位置改变及时重传",()=>{
   const plan:Plan=JSON.parse(readFileSync(new URL("../assets/life3d/plan.json",import.meta.url),"utf8"));
@@ -17,6 +19,8 @@ test("背景座位骨骼纹理在多视角和暂停时复用，动作或位置�
     shapes.set(kind+i,g);
   }
   const school=classmates(scene,new TownPath(plan),shapes,new MeshLambertMaterial(),(_x,_z,y)=>y);
+  const depth=seatDepth({uniforms:{lead:{value:new Vector3()}}} as Daylight);
+  school.addDepth(depth);
   const point=plan.sites.classroom!.slice(0,3) as Point;
   const draw=(t:number,hour:number)=>{
     school.update(point,t,0,1,hour,false,bell(1,hour,false),[],true);
@@ -41,10 +45,19 @@ test("背景座位骨骼纹理在多视角和暂停时复用，动作或位置�
   const visible=(mesh:SkinnedMesh,index:number)=>{
     const pos=mesh.getVertexPosition(index,new Vector3()).applyMatrix4(mesh.matrixWorld);
     assert.ok(mesh.intersectsFrustum(lens(pos)));
+    const mask=mesh.getObjectByName("seatDepth");
+    assert.ok(mask instanceof SkinnedMesh);
+    assert.equal(mask.skeleton,mesh.skeleton);
+    assert.equal(mask.material,depth);
+    assert.ok(!mask.castShadow&&!depth.colorWrite&&mask.layers.mask===1&&mask.renderOrder<mesh.renderOrder);
+    assert.equal(mask.geometry,mesh.geometry);
+    assert.deepEqual(mask.getVertexPosition(index,new Vector3()).applyMatrix4(mask.matrixWorld),pos);
+    assert.ok(mask.intersectsFrustum(lens(pos)));
   };
   const below=lens(new Vector3(0,-.715,.186).applyMatrix4(pupil.matrixWorld));
   assert.ok(below.intersectsObject(pupil));
   assert.equal(pupil.intersectsFrustum(below),false);
+  assert.equal(pupil.getObjectByName("seatDepth")!.intersectsFrustum(below),false);
   for(const peer of peers){
     const rig=peer.skeleton,indices=peer.geometry.getAttribute("skinIndex");
     const first=rig.bones.findIndex(b=>b.parent===peer);
@@ -70,7 +83,7 @@ test("背景座位骨骼纹理在多视角和暂停时复用，动作或位置�
   draw(.6,20);assert.equal(pupil.visible,false);
   draw(0,9);assert.equal(pupil.visible,true);
   assert.equal(upload(),version+3);
-  skin.dispose();
+  depth.dispose();skin.dispose();
 });
 
 test("同一帧的路人与跑者复用骨骼纹理，新步态和外部位移仍更新",()=>{

@@ -2,6 +2,23 @@ import {townQuality,type Quality} from "../quality.ts";
 import {DepthTexture,HalfFloatType,RGFormat,ShaderMaterial,Vector2,WebGLRenderTarget,type Scene,type PerspectiveCamera,type WebGLRenderer} from "three";
 import {FullScreenQuad} from "three/addons/postprocessing/Pass.js";
 
+export const floatTarget="EXT_color_buffer_float";
+
+// Context attributes are immutable. Check the same adapter preference on
+// a one-pixel surface before requesting the display context. With Contact,
+// geometry, depth and MSAA all belong to this.scene below; the display
+// receives just one opaque triangle with no edges within the viewport.
+// Direct-to-canvas rendering still needs the original depth and AA.
+export function townBuffers(canvas:HTMLCanvasElement){
+ const powerPreference="high-performance" as const;
+ const probe=canvas.ownerDocument.createElement("canvas");
+ probe.width=probe.height=1;
+ const gl=probe.getContext("webgl2",{powerPreference});
+ const direct=!gl?.getExtension(floatTarget);
+ gl?.getExtension("WEBGL_lose_context")?.loseContext();
+ return {canvas,powerPreference,depth:direct,antialias:direct};
+}
+
 // Local contact only. Work at metric radii and retain the subtle edges of
 // the original painted model. No added bloom, radial shafts or colour overlay.
 const vertexShader=`

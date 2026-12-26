@@ -33,7 +33,8 @@ import {Vector3,Raycaster} from 'three';
 // rail, both in metres. Mounting height must agree with the hand-held prop.
 window.linenContact=(stage,place,anchor)=>{
  const actor=stage.mio.root;
- const list=stage.district.scene.children;
+ const list=[];
+ stage.district.scene.traverse(m=>{if(m.isMesh&&m.name.startsWith('linen')&&m.material.colorWrite!==false)list.push(m);});
  if(anchor==='laundry'){
   const hook=actor.getObjectByName('prop_shirt').getWorldPosition(new Vector3());
   const mounted=list.filter(m=>m.name==='linenRail'&&m.visible).map(m=>m.worldToLocal(hook.clone()))
@@ -47,7 +48,12 @@ window.linenContact=(stage,place,anchor)=>{
 };
 window.seatContact=stage=>{
  const root=stage.mio.root.matrixWorld;
- const furniture=stage.district.scene.children.filter(n=>n.isMesh&&n.visible&&/^(softChair|velvetSeat|classChair|teaSeat|bench|chairA|interior[123])$/.test(n.name));
+ // Fixed fittings can live under the rigid sunlight group. Test their
+ // original colour meshes, not a depth-only duplicate.
+ const furniture=[];
+ stage.district.scene.traverseVisible(n=>{
+  if(n.isMesh&&n.material.colorWrite!==false&&/^(softChair|velvetSeat|classChair|teaSeat|bench|chairA|interior[123])$/.test(n.name))furniture.push(n);
+ });
  function cast(x,y,z,dir,max){
   const ray=new Raycaster(new Vector3(x,y,z).applyMatrix4(root),new Vector3(...dir).transformDirection(root),0,max);
   return ray.intersectObjects(furniture,false)[0];

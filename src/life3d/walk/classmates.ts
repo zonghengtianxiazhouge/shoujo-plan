@@ -2,7 +2,9 @@ import * as T from "three";
 import {weekdayClasses,fieldPeriod} from "../../content/town/cast.ts";
 import {places} from "../../content/town/map.ts";
 import {inInterval} from "../../life/places.ts";
+import {omitJointDraws} from "../cast-views.ts";
 import {schoolRoutes,type Pupil} from "./school-route.ts";
+import {shadowCover} from "./shadow-cover.ts";
 import {dressWalker,tailoring} from "./stroll-pose.ts";
 import type {Plan,Point,TownPath} from "./path.ts";
 
@@ -107,6 +109,10 @@ function poseStudent(shape:T.BufferGeometry,material:T.Material,mark:Plan['schoo
  // Capture rest matrices in mesh space before moving to the actual seat.
  // The shared palette reads them before the first scene update.
  mesh.updateMatrixWorld(true);
+ // The seat is fixed. Compose only the local transforms changed by a move
+ // or a pose; Three still propagates each joint and any parent movement.
+ mesh.matrixAutoUpdate=false;
+ for(const joint of bones)joint.matrixAutoUpdate=false;
  mesh.boundingSphere=new T.Sphere(new T.Vector3(0,.185,.186),.957);
  const world=new T.Box3(),placement=new T.Matrix4();
  let current:T.BufferGeometry|undefined;
@@ -120,19 +126,21 @@ function poseStudent(shape:T.BufferGeometry,material:T.Material,mark:Plan['schoo
    placement.copy(mesh.matrixWorld);
    world.copy(local).applyMatrix4(placement);
   }
-  return view.intersectsBox(world);
+  return view.intersectsBox(world)&&!shadowCover(view)?.hides(world);
  };
- mesh.position.set(x,y,z);mesh.rotation.y=yaw;
+ mesh.position.set(x,y,z);mesh.rotation.y=yaw;mesh.updateMatrix();
  const phase=seed*13.651;
  const speed=.811+.339*Math.abs(Math.sin(seed*4.318));
  let posedAt=NaN,eating=false;
- const student={mesh,pose,bones,first:Number(name.slice(5))*4,origin:new T.Matrix4(),dirty:true};
+ const student={mesh,pose,bones,first:Number(name.slice(5))*4,origin:new T.Matrix4(),dirty:true,
+  depth:undefined as T.SkinnedMesh|undefined};
  function pose(time:number,lunch:boolean){
   if(time===posedAt&&lunch===eating)return;
   posedAt=time;eating=lunch;
   student.dirty=true;
   const t=(time+phase)*speed;
-  blink.scale.y=1-.95*(1-smooth(Math.abs(t%3.723-1.904),.017,.091));
+  const opening=1-.95*(1-smooth(Math.abs(t%3.723-1.904),.017,.091));
+  if(blink.scale.y!==opening){blink.scale.y=opening;blink.updateMatrix();}
   const turn=Math.sin(.611*t);
   if(lunch){
    neck.rotation.set(.152+.162*turn+.045*Math.sin(2.49*t),.213*Math.sin(.746*t),.078*Math.sin(.832*t));
@@ -144,6 +152,7 @@ function poseStudent(shape:T.BufferGeometry,material:T.Material,mark:Plan['schoo
    // while looking up, then return to the same notebook.
    arm.rotation.set(-.12*(1-writing),(.019*Math.sin(t*12.681)+.107*Math.sin(2.57*t))*writing,0);
   }
+  neck.updateMatrix();arm.updateMatrix();
  }
  return student;
 }
@@ -186,6 +195,30 @@ export function classmates(scene:T.Scene,nav:TownPath,shapes:Map<string,T.Buffer
   return {seat,walk};
  });
  bindSeats(pupils.map(p=>p.seat));
+ // Write only the posed silhouettes, before lighting the desks and pupils
+ // behind them. The child inherits visibility and the seat transform;
+ // no second animation, skeleton, lamp or solar caster is created.
+ function addDepth(depth:T.MeshBasicMaterial){
+  for(const {seat} of pupils){
+   const mesh=seat.mesh,mask=mesh.clone(false);
+   mask.name="seatDepth";
+   mask.material=depth;
+   mask.layers.set(0);
+   mask.castShadow=mask.receiveShadow=false;
+   mask.matrix.identity();
+   mask.renderOrder=-1;
+   mask.visible=true;
+   mask.intersectsFrustum=mesh.intersectsFrustum;
+   mesh.add(mask);
+   seat.depth=mask;
+  }
+ }
+ const branches=pupils.flatMap(({seat,walk})=>[omitJointDraws(seat.mesh),omitJointDraws(walk.mesh)]);
+ function releaseBranches(){
+  for(const restore of branches)restore();
+  material.removeEventListener("dispose",releaseBranches);
+ }
+ material.addEventListener("dispose",releaseBranches);
  const people:Point[]=[],passers:Point[]=[];
  function clear(x:number,y:number,z:number){
   return people.every(([u,v,w])=>Math.abs(v-y)>1.6||(x-u)**2+(z-w)**2>.607**2);
@@ -225,8 +258,12 @@ export function classmates(scene:T.Scene,nav:TownPath,shapes:Map<string,T.Buffer
     const name=state.kind+state.look;
     const mesh=seat.mesh;
     mesh.geometry=shapes.get(name)!;mesh.name=name;mesh.visible=true;
-    mesh.position.set(u,v,w);
-    if(mesh.rotation.y!==state.yaw)mesh.rotation.y=state.yaw;
+    if(seat.depth)seat.depth.geometry=mesh.geometry;
+    if(mesh.position.x!==u||mesh.position.y!==v||mesh.position.z!==w||mesh.rotation.y!==state.yaw){
+     mesh.position.set(u,v,w);
+     if(mesh.rotation.y!==state.yaw)mesh.rotation.y=state.yaw;
+     mesh.updateMatrix();
+    }
     seat.pose(time,state.kind!=='pupil');
     continue;
    }
@@ -250,5 +287,5 @@ export function classmates(scene:T.Scene,nav:TownPath,shapes:Map<string,T.Buffer
    if(m.visible&&Math.hypot(m.position.x-eye.x,m.position.z-eye.z)<.414&&Math.abs(m.position.y+1.17-eye.y)<1.17)m.visible=false;
   }
  }
- return {update,visibleFrom};
+ return {update,visibleFrom,addDepth};
 }

@@ -53,6 +53,10 @@ export class ObservationCamera {
   get distance(){return this.distance_;}
   get storyFocus(){return this.story&&!this.privateShot;}
   get private(){return this.privateShot;}
+  get moving(){
+    return !(this.displayed.eye.distanceToSquared(this.desired.eye)<.000001&&
+      this.displayed.at.distanceToSquared(this.desired.at)<.000001&&Math.abs(this.displayed.fov-this.desired.fov)<.006);
+  }
   reset(){this.place="";this.selected="auto";this.privateShot=false;this.story=false;this.dirty=false;this.settle=false;}
   setMode(mode:CameraMode){
     if(this.privateShot || this.selected===mode)return;
@@ -144,8 +148,7 @@ export class ObservationCamera {
       this.displayed.eye.lerp(goal.eye,t);this.displayed.at.lerp(goal.at,t);
       this.displayed.fov+=(goal.fov-this.displayed.fov)*t;
     }
-    if(this.settle && this.displayed.eye.distanceToSquared(goal.eye)<.000001&&
-      this.displayed.at.distanceToSquared(goal.at)<.000001&&Math.abs(this.displayed.fov-goal.fov)<.006){
+    if(this.settle && !this.moving){
       this.displayed.copy(goal);this.settle=false;
     }
     const c=this.camera;
