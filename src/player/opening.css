@@ -1,9 +1,10 @@
 /* Title scene. The room is the very first playable shot, before the clock begins. */
+#player.town-opening,#meeting-replay {--evening-room:url(opening-room.jpg)}
 #player.town-opening {
   display:grid;place-items:center start;grid-template:minmax(min-content,1fr)/minmax(0,1fr);
   height:auto;min-height:100svh;isolation:isolate;position:relative;overflow:hidden;
   padding:20px 0 20px 5vw;gap:0;color:#fffaf1;
-  background:#49303d url(opening-room.jpg) 55% 42% /cover no-repeat;
+  background:#49303d var(--evening-room) 55% 42% /cover no-repeat;
 }
 #player.town-opening::before {
   content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;

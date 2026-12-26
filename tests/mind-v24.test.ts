@@ -15,7 +15,7 @@ import { storyView } from "../src/story/runtime.ts";
 import { townChronicle } from "../src/player/town-chronicle.ts";
 import { playerRuntime } from "../src/player/runtime.ts";
 import { attitudes,eveningPages,narrator,readings } from "../src/player/narrator-copy.ts";
-import { endsConversation,hasHeardPlayer,meetingState,narratorNote,pressures,reading } from "../src/player/narrator.ts";
+import { endsConversation,firstExchange,hasHeardPlayer,meetingState,narratorNote,pressures,reading } from "../src/player/narrator.ts";
 import type { TaskRequest } from "../src/model/tasks.ts";
 import { shotFor } from "../src/life3d/catalog.ts";
 import { observeWorld } from "../src/observation/adapter.ts";
@@ -81,6 +81,7 @@ test("首句提示只等实际送达，不等序幕解锁；初闻纸条不催�
     assert.equal(world.awaitingFirstLine,true);
     await world.interact(g=>g.say(scripts.H1[0]!));
     assert.equal(world.awaitingFirstLine,false);
+    assert.equal(world.firstExchange()?.heard,scripts.H1[0]);
     assert.equal(world.meeting().completed,false);
     assert.equal(world.narrator().attitude[0],"正警觉着呢，满屋子找声源，连这声音打哪儿冒出来的、有没有恶意都还没排干净。");
     assert.equal(narrator.farewell,"「行啦，第一照面先到这儿。时间要继续往前走了——明天是周一，她还得走进那间教室。平时我不打扰你们，想翻看她的状态和态度，随时点角落叫我就行。」");
@@ -151,6 +152,9 @@ test("同分钟三次真实回执：情绪重排不换动作，二三轮各判�
     }
     const copy=save(e),entries=log(copy),r=view(copy);
     assert.deepEqual(entities(copy),scripts.H1);
+    const beforeReplay=copy.snapshot();
+    assert.deepEqual(firstExchange(copy),{heard:scripts.H1[0],reply:"谁？"});
+    assert.deepEqual(copy.snapshot(),beforeReplay);
     noNarrator([entries,interactionView(copy),last]);
     for(const actor of cast){
       const sources=ledger(r,life,actor,entries);
@@ -364,6 +368,7 @@ test("失败不算沉默；重试后真沉默即收束，首轮越界有独立�
     assert.deepEqual(meetingState(e),{completed:false,remind:false});
     assert.equal(stage(log(e))[0]?.from,"unaware");
     assert.equal(hasHeardPlayer(e),false);
+    assert.equal(firstExchange(e),undefined);
     assert.ok(!s.pairProblem);
     const book=townChronicle(e,life);
     const heard=()=>book.between(0,e.nowMs).filter(x=>x.id==="life.conversation").map(x=>x.payload);
@@ -374,6 +379,7 @@ test("失败不算沉默；重试后真沉默即收束，首轮越界有独立�
     assert.equal(entities(e).length,1);
     assert.equal(hasHeardPlayer(e),true);
     assert.deepEqual(heard(),["你说："+scripts.H3[0]]);
+    assert.deepEqual(firstExchange(save(e)),{heard:scripts.H3[0],reply:null});
     assert.equal(Object.keys(interactionView(e).turns).length,1);
     const lines=narratorNote(save(e),life).attitude;
     assert.deepEqual(lines,[attitudes.first_heard,attitudes.closed_polite,attitudes.alarmed_watched]);

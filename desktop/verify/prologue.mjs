@@ -5,7 +5,7 @@ import {walkTitle} from "./title-walk.mjs";
 import {checkpoint,go,resumeTestTown} from "../../tools/frontend-browser.mjs";
 import {scripts} from "../../tests/fixtures/first-meeting.ts";
 import {readRuntimeCache} from "../../src/storage/schemas.ts";
-import {narrator,attitudes} from "../../src/player/narrator-copy.ts";
+import {narrator,attitudes,eveningPages} from "../../src/player/narrator-copy.ts";
 import {firstEvening} from "../../src/content/town/first-contact.ts";
 import {officialTown} from "../../src/app/town-session.ts";
 import {interactionView} from "../../src/interaction/state.ts";
@@ -87,6 +87,9 @@ try{
   await words.fill(scripts.H1[0]);await send.click();
   await slip.waitFor();
   assert.deepEqual(await slip.locator(".slip-voice").allTextContents(),[...narrator.before,...narrator.after]);
+  assert.equal(await slip.locator("details[open]").count(),0);
+  await slip.locator(".slip-readings summary").click();
+  await slip.locator(".slip-attitude summary").click();
   const note=await slip.innerText();
   for(const part of [narrator.title,narrator.subtitle,attitudes.unaware,"172 元","29 · 心气 31",...narrator.worries])assert.ok(note.includes(part),part);
   assert.doesNotMatch(note,/[a-z]+_[a-z]+/);
@@ -147,11 +150,24 @@ try{
   await pause.click();
   await p.waitForFunction(at=>Date.parse(document.querySelector("#time").dateTime)>at,pausedAt);
   await p.locator("#ask-narrator").click();
+  assert.equal(await slip.locator("details[open]").count(),0);
+  await slip.locator(".slip-attitude summary").click();
   assert.ok((await slip.innerText()).includes(attitudes.first_heard));
   assert.equal(await slip.locator(".slip-voice").count(),0);
   await shot("slip");
   await p.keyboard.press("Escape");
   await p.locator("#wind-time").click();
+  await p.locator("#replay-meeting").waitFor();
+  const beforeReplay=await cache(),replay=p.locator("#meeting-replay");
+  await p.locator("#replay-meeting").click();
+  for(const text of eveningPages){
+    assert.equal(await replay.locator(".meeting-page > p").innerText(),text);
+    await replay.locator(".meeting-next").click();
+  }
+  assert.equal(await replay.locator(".meeting-heard").innerText(),edited?scripts["H2-privacy"][0]:scripts.H1[0]);
+  assert.ok((await replay.innerText()).includes(narrator.farewell));
+  await p.keyboard.press("Escape");
+  assert.deepEqual(await cache(),beforeReplay);
   await p.locator("#settings-general .town-story-link").click();
   assert.equal(await book.locator("p").count(),7);
   await p.keyboard.press("Escape");await p.keyboard.press("Escape");

@@ -1,4 +1,5 @@
-import { eveningPages } from "./narrator-copy.ts";
+import { eveningPages,narrator } from "./narrator-copy.ts";
+import type { firstExchange } from "./narrator.ts";
 import { element } from "./reading-elements.ts";
 
 type CacheReader = { read(): string | null };
@@ -25,6 +26,62 @@ export function storyBook(prologue:readonly string[]){
   book.append(header,body);
   story.onclick=()=>{book.showModal();body.scrollTop=0;};
   return {book,story};
+}
+
+// A reader on top of Settings, which already owns the reading hold. Never
+// re-enter showEvening, the composer, the first-turn intercept or the clock.
+export function meetingBook(read:()=>ReturnType<typeof firstExchange>){
+  const link=element("button","","回看初遇"),dialog=element("dialog");
+  link.id="replay-meeting";link.type="button";link.setAttribute("aria-haspopup","dialog");
+  dialog.id="meeting-replay";
+  const header=element("header"),title=element("h2","","初遇"),back=element("button","","返回");
+  title.id="meeting-title";dialog.setAttribute("aria-labelledby",title.id);
+  const body=element("div","meeting-page"),footer=element("footer");
+  const prev=element("button","meeting-prev","上一页"),next=element("button","meeting-next");
+  const skip=element("button","meeting-skip","看旁白"),marks=element("span","evening-marks");
+  body.setAttribute("aria-live","polite");body.tabIndex=0;
+  const steps=eveningPages.map(()=>element("i"));marks.append(...steps);
+  for(const button of [back,prev,next,skip])button.type="button";
+  header.append(title,skip,back);footer.append(prev,marks,next);
+  dialog.append(header,body,footer);
+  const end=eveningPages.length;
+  let page=0;
+  function show(index:number){
+    page=index;
+    const last=page===end;
+    dialog.dataset.screen=last?"narrator":String(page+1);
+    title.textContent=last?"初遇旁白":"初遇";
+    skip.hidden=marks.hidden=last;prev.disabled=page===0;
+    next.textContent=last?"读完了":page===end-1?"看旁白":"下一页";
+    steps.forEach((step,i)=>step.toggleAttribute("data-lit",i<=page));
+    body.replaceChildren();
+    if(last){
+      for(const line of [...narrator.before,...narrator.after])body.append(element("p","",line));
+      const exchange=read();
+      if(exchange){
+        const words=element("section","meeting-words");
+        words.append(element("h3","","她听见的第一句话"),element("p","meeting-heard",exchange.heard));
+        if(exchange.reply)words.append(element("h3","","澪"),element("p","meeting-reply",exchange.reply));
+        body.append(words);
+      }
+      const aside=element("details");
+      aside.append(element("summary","","如果她还有疑问"),element("p","",narrator.reminder));
+      body.append(aside,element("p","",narrator.farewell));
+    }else body.append(element("p","",eveningPages[page]));
+    body.scrollTop=0;
+  }
+  link.onclick=()=>{show(0);dialog.showModal();next.focus({preventScroll:true});};
+  skip.onclick=()=>{show(end);next.focus({preventScroll:true});};
+  prev.onclick=()=>{show(page-1);if(!page)next.focus({preventScroll:true});};
+  next.onclick=()=>{if(page===end)dialog.close();else show(page+1);};
+  back.onclick=()=>dialog.close();
+  dialog.onclose=()=>{if(!dialog.open)body.replaceChildren();};
+  dialog.onkeydown=e=>{
+    if(e.isComposing||e.altKey||e.ctrlKey||e.metaKey)return;
+    if(e.key==="ArrowLeft"&&page>0){e.preventDefault();prev.click();}
+    if(e.key==="ArrowRight"&&page<end){e.preventDefault();next.click();}
+  };
+  return {link,dialog};
 }
 
 export function townTitle(root:HTMLElement,explorable:boolean,prologue?:readonly string[],resume=false) {

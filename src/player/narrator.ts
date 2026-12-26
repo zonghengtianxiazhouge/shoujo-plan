@@ -7,12 +7,28 @@ import { stage } from "../interaction/mind/review.ts";
 import { progress } from "../interaction/mind/scene.ts";
 import { log } from "../interaction/mind/types.ts";
 import { storyView } from "../story/runtime.ts";
+import { firstEvening } from "../content/town/first-contact.ts";
 import { narrator, readings, attitudes } from "./narrator-copy.ts";
 
 // This projection has no command port. Nothing about opening a slip, editing a
 // draft or reading a hint is an event in any character's world.
 export function hasHeardPlayer(engine:SimulationEngine){
   return Object.values(interactionView(engine).turns).some(t=>t.actor==="lead"&&heardDialogue(t,engine.nowMs));
+}
+
+// Opening decisions are intentionally ephemeral. Read only the first exchange:
+// later turns can share the same frozen minute after the visit has ended.
+export function firstExchange(engine:SimulationEngine){
+  const state=interactionView(engine);
+  if(state.since!==firstEvening)return;
+  // A retry can finish out of submission order. Use the hearing order for
+  // the reference, never the private memory text or the unfiltered draft.
+  const first=state.memories.lead?.find(m=>m.source==="heard"&&m.at===firstEvening);
+  const turn=first&&state.turns[first.original];
+  if(!turn||turn.actor!=="lead"||turn.at!==firstEvening||turn.receipt?.at!==firstEvening||
+     (turn.reply?.at??turn.silence?.at)!==firstEvening)return;
+  const heard=heardDialogue(turn,firstEvening);
+  if(heard)return {heard,reply:turn.reply?.text??null};
 }
 
 export function reading(key:keyof typeof readings,value:number){

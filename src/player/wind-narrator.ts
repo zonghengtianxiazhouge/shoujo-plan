@@ -1,7 +1,7 @@
 import type { PlayerRuntime } from "./runtime.ts";
 import { DAY_MS } from "../core/clock.ts";
 import { narrator } from "./narrator-copy.ts";
-import { storyBook } from "./opening.ts";
+import { meetingBook,storyBook } from "./opening.ts";
 import { element,setText } from "./reading-elements.ts";
 import { icon } from "./icons.ts";
 
@@ -17,9 +17,12 @@ function paper(note:ReturnType<PlayerRuntime["narrator"]>){
   }
   const pressure=element("section","slip-issues");
   pressure.append(element("h3","",narrator.issues),element("p","",note.issues));
-  const state=element("section","slip-attitude");
-  state.append(element("h3","",narrator.attitude),...note.attitude.map(text=>element("p","",text)));
-  section.append(list,pressure,state);
+  const body=element("details","slip-readings"),state=element("details","slip-attitude");
+  body.append(element("summary","",narrator.life),list);
+  state.append(element("summary","",narrator.attitude),...note.attitude.map(text=>element("p","",text)));
+  const now=element("p","slip-now",note.rows.slice(0,2).map(row=>row.line).join("，")+"。");
+  section.append(now,pressure,body);
+  if(note.attitude.length)section.append(state);
   return section;
 }
 
@@ -31,13 +34,16 @@ export function windNarrator(root:HTMLElement,world:PlayerRuntime,prologue:reado
   ask.innerHTML=letter;ask.append(element("span","",narrator.ask));
   root.querySelector("#wind-nav")!.prepend(ask);
   const {book,story}=storyBook(prologue);
-  root.querySelector("#settings-general .wind-options")!.append(story);
+  const replay=meetingBook(world.firstExchange);
+  const shelf=element("div","opening-books");
+  shelf.append(story,replay.link);
+  root.querySelector("#settings-general .wind-options")!.append(shelf);
   const hint=element("aside","narrator-hint");
   hint.setAttribute("role","status");hint.hidden=true;
   const link=element("button","opening-model");
   link.type="button";link.onclick=configure;
   root.querySelector("#scene-composer")!.append(link);
-  root.append(slip,hint,book);
+  root.append(slip,hint,book,replay.dialog);
   const heading=element("h2","",narrator.title);
   heading.id="slip-title";slip.setAttribute("aria-labelledby",heading.id);
   const header=element("header"),body=element("div","slip-body"),footer=element("footer");
@@ -109,7 +115,7 @@ export function windNarrator(root:HTMLElement,world:PlayerRuntime,prologue:reado
       // A draft, a confirmation click and a failed request have no hearing receipt.
       if(input.placeholder===narrator.placeholder&&!world.awaitingFirstLine)input.placeholder=placeholder;
       link.disabled=world.busy;
-      setText(link,world.game?.models.ordinary?"模型设置":"离线示例 · 连接模型");
+      setText(link,world.game?.models.ordinary?"模型设置":"连接模型");
       if(world.busy||document.hidden||slip.open)return;
       const status=world.meeting();
       if(status.completed){
@@ -125,6 +131,7 @@ export function windNarrator(root:HTMLElement,world:PlayerRuntime,prologue:reado
       dismissHint();
       if(slip.open)slip.close();
       if(book.open)book.close();
+      if(replay.dialog.open)replay.dialog.close();
       sync();
     }
   };
