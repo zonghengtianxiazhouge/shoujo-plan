@@ -10,7 +10,7 @@ import { bookActivity } from "../pair-life.ts";
 import type { Delivery } from "../school-days.ts";
 import { STORY,reconsiderChoice } from "../../story/runtime.ts";
 import type { StoryState } from "../../story/types.ts";
-import { inviteAgain,canInvite,lastOf } from "../../content/town/episodes.ts";
+import { inviteAgain,lastOf } from "../../content/town/episodes.ts";
 import { circulation } from "../../content/town/map.ts";
 import { castIds } from "../../content/town/cast.ts";
 import { stateOf,storeState,STATE } from "../state.ts";
@@ -26,7 +26,7 @@ import { schoolPair } from "../../content/town/school-pair.ts";
 import { NOTE,MODE,COMMIT,DELIVERY,KEEP_MEMO,live,log,person,type Cue,type Entry,type PersonId,type TurnNote,type View } from "./types.ts";
 import { check,turnResult,words } from "./protocol.ts";
 import { ledger,surroundings } from "./memory.ts";
-import { asleep,available,candidates,occasion,isInvitation,canMeet,invitationPolicy } from "./opportunities.ts";
+import { asleep,available,candidates,occasion,isInvitation,canMeet,storySeat } from "./opportunities.ts";
 import { growth,judge,judgment,nightly,review,revision,settledJudgment } from "./review.ts";
 import { DIARY,registerDiary,verifyDiary } from "./diary.ts";
 
@@ -37,31 +37,6 @@ export function ticket(r:View,actor:PersonId):Ticket{
 export type Decision=Ticket&{value:Json;error?:string}&(
   {kind:"turn";cue:Cue}|{kind:"judge";night:boolean}|{kind:"review"|"growth";day:number});
 const record=(ctx:SimulationContext,entry:Entry)=>ctx.note(NOTE,entry);
-
-// The action alone is not permission; require a present commitment in her
-// own words. The text being copied, guesses and reported speech never vote.
-function memoClause(text:string){
-  const clause=text.replace(/不用担心|别担心|不会忘记|不会忘|忘不了/gu,"");
-  // Denying reluctance isn't a commitment: a separate "我现在就写" can be.
-  if(!clause||/^(?:我)?(?:并|倒|也)?不是不(?:想|愿意|打算|肯|会)/u.test(clause))return "neutral";
-  const later=/改天|以后|回头|下次再|之后再|再说|再想|等.+再|稍后|晚点|待会|过会|明天|有空|先等/u;
-  const uncertain=/也许|可能|看情况|如果|假如|考虑|犹豫|好像|大概|开玩笑|反悔|划掉|擦掉|作废/u;
-  if(/[不没别]|拒绝|算了/u.test(clause)||later.test(clause)||uncertain.test(clause))return "veto";
-  if(/[?吗]|么$|能否|是否|想过|以前|上次|昨天|当时|你说|你让我|让[你他她]|她说/u.test(clause))return "neutral";
-
-  // A polite reply ("嗯，我听见了") has no writing act. Conversely, a
-  // request ("你写下来") has no first-person commitment or completed note.
-  const verb=/(?:写|抄|记)(?:下|在|到|上|好|进|完|便签|了|啦|哦|吧|$)|留(?:张|个|一张|下.*便签)/u;
-  const promise=/^(?:嗯|好[的吧呀]?|行|那)?(?:我(?:会|来|愿意|可以|现在|这就|马上|先|就|已经|帮你|替你|给你|把|将|在|写|抄|记|留)|现在|这就|马上)/u;
-  const done=/^(?:我)?(?:已经|刚刚?|都)?(?:写|抄|记)(?:下(?:来)?|上|好|完)(?:了|啦|咯)/u;
-  return verb.test(clause)&&(promise.test(clause)||done.test(clause))?"now":"neutral";
-}
-function acceptsMemo(say:string){
-  const spoken=say.normalize("NFKC").replace(/「[^」]*」|『[^』]*』|“[^”]*”|‘[^’]*’|"[^"]*"/gu,"")
-    .replace(/[^\S\n]/gu,"");
-  const votes=spoken.split(/[,。.!;:、…\n]|(?<=\?)|但是|可是|不过|但|只是/u).map(memoClause);
-  return votes.includes("now")&&!votes.includes("veto");
-}
 
 // Project only the delivered line into the established conversation / diary UI.
 // These two job records describe local hearing and delivery, not two API calls.
@@ -136,10 +111,11 @@ function commit(ctx:SimulationContext,life:LifeConfig,options:InteractionOptions
     else{
       const {action}=result.do;
       const selected=action?candidates(ctx,life,cue,entries).find(c=>c.candidateId===action):undefined;
-      const refusal=/^(?:算了|不去|没空|不行|不了|不想去|不去了|再说)(?:了|吧|啊)?[。!！…]*$/u.test(result.say);
-      const needsYes=isInvitation(action)||action==="accept_invite";
-      if(action&&(!selected||needsYes&&(!result.say||refusal)||action==="decline_invite"&&!result.say||
-        action===KEEP_MEMO&&!acceptsMemo(result.say)))t.ignored=action;
+      // Dialogue may be a joke, a lie, or a quotation. It is never parsed as
+      // consent. Only the participant's typed decision can settle an offer.
+      const spoken=isInvitation(action)||action==="accept_invite"||action==="decline_invite"||action===KEEP_MEMO;
+      if(action&&(!selected||spoken&&!result.say||action==="accept_invite"&&result.do.confirm!=="accept"||
+        action===KEEP_MEMO&&result.do.confirm!=="write_now"))t.ignored=action;
       if(selected?.offer&&!t.ignored)t.offer=selected.offer;
       if(cue.scene==="voice"&&!result.say)t.pause=outside?"glance":"pause";
       if(selected?.slot||selected?.cancel){
@@ -221,9 +197,8 @@ function deliver(ctx:SimulationContext,life:LifeConfig,id:Json){
   const acceptance=action==="accept_invite"&&previous?.kind==="heard"&&
     previous.actor===peer&&previous.peer===actor&&previous.listeners.includes(actor);
   const receipt:Delivery={at,status:"heard",booking:null,reason:null};
-  const policy=acceptance&&t.v===3?invitationPolicy(ctx,life,entries,actor,peer):undefined;
   if(acceptance&&first?.kind==="turn"&&first.offer&&isInvitation(previous.action)){
-    if((!policy||policy.allowed.has(first.offer.action))&&canMeet(ctx,life,actor,peer,first.offer))
+    if(canMeet(ctx,life,actor,peer,first.offer))
       bookActivity(ctx,life,{id:t.id,actor},{choice:"accept",peer,plan:first.offer,cancel:null},receipt);
     else receipt.reason="unavailable";
   }
@@ -232,7 +207,7 @@ function deliver(ctx:SimulationContext,life:LifeConfig,id:Json){
     say:missed?"":result.say,whisper,action,depth,stop,missed});
   if(acceptance&&previous.action==="send_invite"){
     const story=ctx.getAttribute(STORY) as StoryState,cause=lastOf(story,"lunch-apart","friend-heard");
-    if(cause&&(!policy||policy.answer)&&canInvite(story,"seat"))inviteAgain(ctx,life,"seat",cause.id);
+    if(cause&&storySeat(ctx,peer,actor))inviteAgain(ctx,life,"seat",cause.id);
   }
 }
 
@@ -292,10 +267,10 @@ export function verifyMind(snapshot:EngineSnapshot,life:LifeConfig){
             sameJson(s.jobs["u-"+e.owner]?.mindLines,e.cue.incoming));
           if(e.result)check((turn.reply?.text??"")===e.result.say&&(turn.reply?.at??turn.silence?.at)===e.at);
           // Validate the original delivered receipt, not a new interpretation
-          // of her words. Earlier saves may predate the stricter consent rule.
+          // of her words. The quote is not the write decision.
           if(e.result?.do.action===KEEP_MEMO&&e.ignored)check(!turn.reply?.takeIdea&&turn.receipt?.scene?.idea!=="memo");
           if(e.result?.do.action===KEEP_MEMO&&!e.ignored){
-            check(e.cue.scene==="voice"&&e.result.say&&turn.sent?.paper&&turn.pointedAt&&
+            check(e.cue.scene==="voice"&&e.result.say&&e.result.do.confirm==="write_now"&&turn.sent?.paper&&turn.pointedAt&&
               turn.pointedAt===e.cue.pointedAt&&turn.receipt?.scene?.idea==="memo"&&turn.receipt.scene.fact===turn.pointedAt&&
               turn.reply?.mode==="model"&&turn.reply.takeIdea===true);
           }
@@ -306,6 +281,7 @@ export function verifyMind(snapshot:EngineSnapshot,life:LifeConfig){
           t.cue.peer===e.peer&&t.place===e.place&&e.whisper===(t.result.do.volume==="whisper")&&
           e.say===(e.missed?"":t.result.say)&&e.action===(e.missed||t.ignored?null:t.result.do.action)&&
           sameJson(e.listeners,listeners(space,e.actor,e.peer,e.place,e.whisper,e.say,e.missed)));
+        if(e.action==="accept_invite")check(t.result.do.confirm==="accept"&&e.say);
         if(e.booking){
           const invite=entries.find(x=>x.id===t.cue.key);
           check(e.action==="accept_invite"&&!e.blocked&&e.booking==="pair-"+t.id&&invite?.kind==="heard"&&

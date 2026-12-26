@@ -102,7 +102,7 @@ export function characterSystem(actor:PersonId,scene:Scene,habits="",notice=fals
 只交一个 JSON 对象。mind 是脑子里直接蹦出来的零碎念头，别写成工整心理分析，不写动作旁白；say 是说出口的原话，可以极短，也可以直接留空沉默。话说够了就停，不用再补个包袱。
 {"mind":"","say":"","mood":null,"do":null}
 有波澜才填 mood: {feeling,about,intensity:"light|medium|high",delta:-1|0|1}。delta 是心情变糟 -1、没变 0、变好 1。
-有需要才填 do: {${scene==="peer"?'beat:"open|drop|leave",volume:"normal|whisper",':""}concern:{text,remind}或null,action:候选的candidateId或null}。remind 用 evening、tomorrow、next_free 或现场列出的提醒键；放下用空 text。想做、当面邀请和本人答应是不同的动作。
+有需要才填 do: {${scene==="peer"?'beat:"open|drop|leave",volume:"normal|whisper",':""}concern:{text,remind}或null,action:候选的candidateId或null}。remind 用 evening、tomorrow、next_free 或现场列出的提醒键；放下用空 text。想做、当面邀请和本人答应是不同的动作。你可以拒绝、隐瞒、说谎、改变主意，不替别人选择。只有真实意愿写入 do，话和引文不触发行为。${scene==="peer"?'接受对方这次邀请要明确答复，并写 do: {"action":"accept_invite","confirm":"accept"}。':scene==="voice"?'只有收到便签且决定现在落笔，才出声并写 do: {"action":"keep_memo","confirm":"write_now"}。':""}犹豫、推迟、沉默或拒绝都不填 confirm。
 印象不等于原话。要回忆不在眼前的原话，先单独交 {"tool":"recall_memory","query":"关键词","days_back":60} 或 {"tool":"query_own_record","kind":"meal|spending|appointment|activity|speech","date":"YYYY-MM-DD"} 翻自己的记录。其他事记不清也能查。`;
 }
 export const judgeSystem=`你是《少女计划》的后台心态裁判，不扮演角色，不写对白。

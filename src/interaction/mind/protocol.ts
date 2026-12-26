@@ -39,10 +39,13 @@ export function turnResult(raw:Json,cue:Cue):TurnResult{
     check((intensity==="light"||intensity==="medium"||intensity==="high")&&(delta===1||delta===0||delta===-1));
     mood={feeling:words(m.feeling,40),about:words(m.about),intensity,delta};
   }
-  const d=row(v.do??{},"beat volume concern action","选择");
+  const d=row(v.do??{},"beat volume concern action confirm","选择");
   const beat=d.beat??"drop",volume=d.volume??"normal";
   check((beat==="drop"||beat==="open"||beat==="leave")&&(volume==="normal"||volume==="whisper"));
-  return {mind,say,mood,do:{beat,volume,concern:d.concern==null?null:concern(d.concern,true),
+  // The selected object and the person's present decision are separate. An
+  // omitted, uncertain or unrecognised confirmation is not a commitment.
+  const confirm=d.confirm==="accept"||d.confirm==="write_now"?d.confirm:undefined;
+  return {mind,say,mood,do:{beat,volume,...confirm?{confirm}:{},concern:d.concern==null?null:concern(d.concern,true),
     action:d.action==null?null:typeof d.action==="object"&&!Array.isArray(d.action)&&Object.keys(d.action).length===1&&typeof d.action.candidateId==="string"?
       d.action.candidateId:typeof d.action==="string"?d.action.slice(0,80):"invalid"}};
 }

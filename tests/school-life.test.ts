@@ -79,7 +79,7 @@ test("放学后同一小时：四档时钟和节点推进都在第三轮邀请�
       mono+=3000;calls++;
       const n=r.data.mind==="peer"?++count:0;
       const action=n===3?"send_invite_lunch-seat":n===4?"accept_invite":null;
-      return {text:JSON.stringify({mind:"嗯。",say:n===3?"明天一起吃饭？":n?"好啊。":"",do:{beat:n&&n<4?"open":"drop",action}})};
+      return {text:JSON.stringify({mind:"嗯。",say:n===3?"明天一起吃饭？":n?"好啊。":"",do:{beat:n&&n<4?"open":"drop",action,...n===4?{confirm:"accept"}:{}}})};
     }};
     const player=playerRuntime(new Date(),()=>mono,{read:()=>raw,write(){}},false,{opening:false,
       connection:{model:"受控回复",attach(session){session.ordinary(port);session.enablePairs();return undefined;}}});

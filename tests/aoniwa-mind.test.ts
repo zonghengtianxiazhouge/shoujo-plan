@@ -31,7 +31,7 @@ function setup(accept=true){
       case "judge":return as({changes:[]});
       case "peer":
         if(p.candidates.some((c:{candidateId:string})=>c.candidateId==="send_invite"))return as(speech("明天午休去食堂一起坐吗？","send_invite","open"));
-        if(p.candidates.some((c:{candidateId:string})=>c.candidateId==="accept_invite"))return as(accept?speech("行，我先去。","accept_invite"):speech("我不去。","decline_invite"));
+        if(p.candidates.some((c:{candidateId:string})=>c.candidateId==="accept_invite"))return as(accept?{...speech("行，我先去。"),do:{action:"accept_invite",confirm:"accept"}}:speech("我不去。","decline_invite"));
         if(p.缘由.includes("刚一起开始"))return as(speech("今天人好多。",null,"open"));
         if(p.缘由.includes("听到"))return as(speech("是啊。"));
         return as(speech(""));
