@@ -105,7 +105,8 @@
  padding:.22em .68em .36em .08em;color:var(--milk);background:none;
  font:420 var(--wind-text)/1.6 var(--sans);text-shadow:var(--shadow);letter-spacing:.055em
 }
-.wind-body :is(#settings-appearance,#settings-advanced):not([hidden]){display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6vw 6.85vw}
+.wind-body #settings-appearance:not([hidden]){display:block;max-width:38em}
+.wind-body #settings-advanced:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6vw 6.85vw}
 .wind-body .settings-group{padding:0;margin:.35em 0 1.2em;min-width:0}
 .wind-body .settings-group h3{font:465 1.15em/1.6 var(--sans);color:var(--gold);letter-spacing:.12em;border-bottom:1px solid var(--hair);padding:.17em 0 .58em;margin:0 0 .78em}
 .wind-body .settings-group h3::before{display:none}

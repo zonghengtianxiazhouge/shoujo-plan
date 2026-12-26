@@ -19,11 +19,8 @@ function lensButton(id:Framing,label:string,shape:string) {
       stroke-linecap="round" stroke-linejoin="round">${shape}</svg></button>`;
 }
 
-export const mountLife:MountObserver=(page,heading,memory,setSceneAction,openExploration)=>{
-  const modes=element("div","life-modes");
-  modes.setAttribute("role","group");modes.setAttribute("aria-label","观察方式");
-  modes.innerHTML=`<button type="button" data-mode="3d">场景</button><button type="button" data-mode="text">文字</button>`;
-  heading.append(modes);
+export const mountLife:MountObserver=(page,memory,setSceneAction,openExploration,reportScene)=>{
+  page.setAttribute("data-3d","");
   const figure=element("figure","life-scene");figure.id="life-scene";
   figure.innerHTML=`
     <canvas id="life-canvas" aria-label="澪的生活画面"></canvas>
@@ -56,8 +53,7 @@ export const mountLife:MountObserver=(page,heading,memory,setSceneAction,openExp
         <button type="button" id="scene-zoom" aria-label="全屏观察" title="全屏观察">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"><path d="M4 9V4H9 M15 4h5v5 M4 15v5h5 M20 15v5h-5"/></svg></button></div></div>
     </div>
-    <div class="scene-notice" role="status" hidden><p></p>
-      <button type="button" class="ui-button" hidden>切到文字</button></div>
+    <div class="scene-notice" role="status" hidden></div>
     <figcaption>
       <div class="scene-caption">
         <div class="scene-location">${icon("place")} <span></span></div>
@@ -74,6 +70,7 @@ export const mountLife:MountObserver=(page,heading,memory,setSceneAction,openExp
   const castButton=by<HTMLButtonElement>("#scene-cast");
   const panel=by("div.scene-camera-panel"), toggle=by<HTMLButtonElement>("#scene-camera-toggle");
   const framingTools=by(".camera-framings"), lensControls=by(".scene-lenses"), hint=by("#scene-camera-hint");
+  const hands=by("[data-lens=hands]");
   const modeButtons=figure.querySelectorAll<HTMLButtonElement>("[data-camera-mode]");
   const hints={auto:"镜头跟随澪，在不同地点使用各自的取景。",
     free:"拖动旋转，Shift＋拖动或双指平移，滚轮或捏合缩放。键盘：方向键旋转，Shift＋方向键平移，＋ / − 缩放，Home 归位。",
@@ -81,7 +78,7 @@ export const mountLife:MountObserver=(page,heading,memory,setSceneAction,openExp
   let groupView:boolean|undefined, mode:CameraMode="auto",privateShot=false;
   let focusPeer:string|undefined;
   const lensButtons=figure.querySelectorAll<HTMLButtonElement>("[data-lens]");
-  let is3d=true, active=false, request=0, prev=0, loading=false, failed=false, destroyed=false;
+  let active=false, request=0, prev=0, loading=false, failed=false, destroyed=false;
   let stage:LifeStage|undefined, last:Observation, requestedLens:Framing="life";
   const mapPhoto=page.closest("#player")?.querySelector<HTMLCanvasElement>("#map-photo");
   const reply=page.querySelector<HTMLElement>("#reply-preview");
@@ -94,8 +91,8 @@ export const mountLife:MountObserver=(page,heading,memory,setSceneAction,openExp
     reply.style.setProperty("--face-x",Math.round(x*32)*3.125+"%");
     reply.style.setProperty("--face-y",Math.round(y*20)*5+"%");
   }
-  let watched:Promise<void>|undefined, retryable=false;
-  const inputs=bindCameraInput(canvas,()=>!visiting&&active&&is3d&&!failed?stage?.observerCamera:undefined);
+  let watched:Promise<void>|undefined, presented=false, unavailable=false;
+  const inputs=bindCameraInput(canvas,()=>!visiting&&active&&!failed?stage?.observerCamera:undefined);
   const listeners=new AbortController(), opts={signal:listeners.signal};
   function openPanel(open:boolean,restoreFocus=false){
     panel.hidden=!open;toggle.setAttribute("aria-expanded",String(open));
@@ -110,24 +107,29 @@ export const mountLife:MountObserver=(page,heading,memory,setSceneAction,openExp
   },opts);
   figure.addEventListener(SCENE_STORY_FOCUS,e=>{
     if((e as CustomEvent<unknown>).detail===false)stage?.storyFocus(false);
-    else if((e as CustomEvent<unknown>).detail===true && active && is3d && !privateShot && !document.hidden)
+    else if((e as CustomEvent<unknown>).detail===true && active && !failed && !privateShot && !document.hidden)
       stage?.storyFocus(true);
   },opts);
   function message(text:string) {
-    notice.hidden=!text;setText(by(".scene-notice p"),text);by(".scene-notice button").hidden=!failed;
+    notice.hidden=!text;setText(notice,text);
   }
   function stop() {
     cancelAnimationFrame(request);request=0;prev=0;stage?.clearReply();stage?.storyFocus(false);inputs.cancel();openPanel(false);
   }
-  function failure(error:unknown, help="场景暂时无法显示，可以切到文字继续。", retry=false) {
-    canvas.removeAttribute("data-life-ready");
-    stop();setSceneAction(undefined);failed=true;retryable=retry;
-    message(help);
+  function failure(error:unknown,help="请检查游戏文件是否完整，然后重新载入场景。") {
+    if(destroyed||failed)return;
+    failed=true;
+    // A walk may have borrowed this canvas. Return it before replacing the stage.
+    listeners.abort();
+    stop();setSceneAction(undefined);
+    canvas.removeAttribute("data-life-ready");canvas.hidden=true;
+    message("");
+    reportScene(unavailable?"无法启动图形加速。请检查显卡驱动是否支持 WebGL 2。":help);
     if(error)console.error(error);
   }
   function render(timestamp:number){
     request=0;
-    if(visiting || !active || !is3d || document.hidden || failed || !stage)return;
+    if(visiting || !active || document.hidden || failed || !stage)return;
     try {
       if(stage.ready && stage.due(timestamp)) {
         const speaking=reply&&!reply.hidden&&reply.dataset.speaker==="mio"&&!reply.hasAttribute("data-silent");
@@ -153,6 +155,7 @@ export const mountLife:MountObserver=(page,heading,memory,setSceneAction,openExp
           if(privateShot)figure.removeAttribute("data-awaiting-private");
           if(!notice.hidden)message("");
           prev=timestamp;
+          if(!presented){presented=true;reportScene(null);}
         }
       }
       request=requestAnimationFrame(render);
@@ -170,7 +173,7 @@ export const mountLife:MountObserver=(page,heading,memory,setSceneAction,openExp
     if(!stage || !stage.playback.current)return;
     stage.observerCamera.setMode(mode);
     const shot=stage.playback.current;
-    by("[data-lens=hands]").hidden=last?.town?.id!=="lead"||!canInspect(shot.sequence);
+    hands.hidden=last?.town?.id!=="lead"||!canInspect(shot.sequence);
     stage.lens.framing=shot.private || requestedLens==="hands" && !canInspect(shot.sequence) ? "life" : requestedLens;
     const present=!!last?.town?.present.some(p=>p.id==="lead"||companionAsset(p.id)) && !shot.private;
     castButton.hidden=!present;
@@ -184,7 +187,7 @@ export const mountLife:MountObserver=(page,heading,memory,setSceneAction,openExp
     for(const b of lensButtons)b.setAttribute("aria-pressed",String(!stage.castView && b.dataset.lens===stage.lens.framing));
   }
   function paint(replied:VisualReply=false) {
-    if(!last?.town||visiting)return;
+    if(!last?.town||visiting||failed)return;
     const shot=shotFor(last.town);
     if(privateShot!==shot.private){
       privateShot=shot.private;inputs.cancel();figure.toggleAttribute("data-private",privateShot);
@@ -193,17 +196,14 @@ export const mountLife:MountObserver=(page,heading,memory,setSceneAction,openExp
     }
     walkButton.disabled=!!last.presentationHeld||privateShot;
     walkButton.hidden=privateShot;
-    if(!active||!is3d||document.hidden||failed)return;
+    if(!active||document.hidden)return;
     if(!stage){
       if(!loading) {
         loading=true;message("正在载入…");
-        if(location.protocol==="file:"&&!document.getElementById("life3d:places.json")){
-          failure(null,"请打开试玩包里的「打开3D.html」，也可以切到文字继续。");return;
-        }
         void createStage(canvas).then(s=>{
-          if(destroyed){s.dispose();return;}
+          if(destroyed||failed){s.dispose();return;}
           stage=s;syncQuality();paint();
-        },error=>{loading=false; if(!destroyed)failure(error,undefined,true);});
+        },error=>{loading=false; if(!destroyed)failure(error);});
       }
       return;
     }
@@ -216,7 +216,7 @@ export const mountLife:MountObserver=(page,heading,memory,setSceneAction,openExp
         message("正在载入…");prev=0;
         if(pending && watched!==pending){
           watched=pending;
-          void pending.catch(error=>{if(!destroyed && watched===pending)failure(error,undefined,true);});
+          void pending.catch(error=>{if(!destroyed && watched===pending)failure(error);});
         }
       }
       frameChoice();
@@ -225,18 +225,6 @@ export const mountLife:MountObserver=(page,heading,memory,setSceneAction,openExp
       if(!request)request=requestAnimationFrame(render);
     }catch(e){failure(e);}
   }
-  function select(three:boolean){
-    is3d=three;
-    for(const b of modes.querySelectorAll("button"))b.setAttribute("aria-pressed",String((b.dataset.mode==="3d")===is3d));
-    page.toggleAttribute("data-3d",is3d);figure.hidden=!is3d;
-    page.querySelector<HTMLElement>("#text-view")!.hidden=is3d;
-    if(is3d){
-      page.scrollTop=0;
-      if(failed && retryable){failed=false;retryable=false;watched=undefined;}
-      paint();
-    }else stop();
-  }
-  for(const b of modes.querySelectorAll("button"))b.onclick=()=>select(b.dataset.mode==="3d");
   for(const b of modeButtons)b.onclick=()=>{
     if(privateShot)return;
     mode=b.dataset.cameraMode as CameraMode;inputs.cancel();frameChoice();
@@ -261,15 +249,13 @@ export const mountLife:MountObserver=(page,heading,memory,setSceneAction,openExp
   document.addEventListener("fullscreenchange",()=>{
     zoom.title=document.fullscreenElement?"退出全屏":"全屏观察";zoom.setAttribute("aria-label",zoom.title);
   },opts);
-  canvas.addEventListener("webglcontextlost",()=>failure(null,"画面已中断，可以切到文字继续，或刷新后重试。"));
-  by(".scene-notice button").onclick=()=>{
-    if(document.fullscreenElement)void document.exitFullscreen();
-    select(false);
-  };
-  select(true);
+  canvas.addEventListener("webglcontextcreationerror",()=>{unavailable=true;},opts);
+  canvas.addEventListener("webglcontextlost",()=>failure(null,"画面中断了。重新载入后可以从这里继续。"),opts);
+  const tools=by(".scene-tools");
+  page.closest("#player")?.querySelector(".wind-tools")?.prepend(tools);
   return {
     async explore(view){
-      if(visiting||!is3d||privateShot||!view.town)return;
+      if(visiting||failed||privateShot||!view.town)return;
       const focus=panel.contains(document.activeElement);
       const origin=view.town.id==="lead"&&stage?.ready&&last.town?.id==="lead"
         ? stage.walkOrigin : view.town.location??undefined;
@@ -277,8 +263,8 @@ export const mountLife:MountObserver=(page,heading,memory,setSceneAction,openExp
       try{await openWalk(false,origin,view,listeners.signal,stage?.walkAssets())}
       finally{
         visiting=false;
-        if(!destroyed)syncQuality();
-        if(focus&&!destroyed)toggle.focus({preventScroll:true});
+        if(!destroyed&&!failed)syncQuality();
+        if(focus&&!destroyed&&!failed)toggle.focus({preventScroll:true});
       }
     },
     update(view,show,replied,peer){
@@ -287,7 +273,8 @@ export const mountLife:MountObserver=(page,heading,memory,setSceneAction,openExp
         groupView=undefined;requestedLens="life";setSceneAction(undefined);
       }
       canvas.setAttribute("aria-label",view.station?view.place+"的现场":view.people[0].name+"的生活画面");
-      last=view;active=show;modes.hidden=!show;focusPeer=peer;
+      last=view;active=show;focusPeer=peer;
+      if(failed)return;
       // Keep the last rendered frame under the window, without spending GPU
       // time redrawing the same paused street, or clearing its camera/pose.
       if(show&&view.presentationHeld&&stage?.ready&&page.closest("#player")?.querySelector("#scene-sheet[open],#panel[open]")){
@@ -295,7 +282,7 @@ export const mountLife:MountObserver=(page,heading,memory,setSceneAction,openExp
       }
       if(show)paint(replied);else{stop();setSceneAction(undefined);}
     },
-    reset(){stop();setSceneAction(undefined);groupView=undefined;focusPeer=undefined;mode="auto";requestedLens="life";stage?.reset();frameChoice();},
-    destroy(){stop();setSceneAction(undefined);destroyed=true;listeners.abort();inputs.dispose();stage?.dispose();modes.remove();figure.remove();},
+    reset(){if(failed)return;stop();setSceneAction(undefined);groupView=undefined;focusPeer=undefined;mode="auto";requestedLens="life";stage?.reset();frameChoice();},
+    destroy(){stop();setSceneAction(undefined);destroyed=true;listeners.abort();inputs.dispose();stage?.dispose();tools.remove();figure.remove();},
   };
 };

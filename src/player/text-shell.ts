@@ -26,8 +26,8 @@ import { createPowerPanel } from "./power-panel.ts";
 import { watchControl } from "./watch-control.ts";
 import { createDiscoveryView } from "./discovery-view.ts";
 
-export type MountObserver = (page:HTMLElement, heading:HTMLElement, memory:PlayerRuntime["playbackMemory"],
-  setSceneAction:(label:string|undefined)=>void,openExploration:()=>void) => {
+export type MountObserver = (page:HTMLElement, memory:PlayerRuntime["playbackMemory"],
+  setSceneAction:(label:string|undefined)=>void,openExploration:()=>void, reportScene:(error:string|null)=>void) => {
   explore(view:Observation):Promise<void>;
   update(view:Observation, active:boolean, replied:VisualReply,peer?:string):void;
   reset():void;
@@ -35,10 +35,10 @@ export type MountObserver = (page:HTMLElement, heading:HTMLElement, memory:Playe
 };
 
 /** One presentation for the existing formal runtime. Navigation never creates a session or advances time. */
-export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserver, fresh=false, mountExperience?:MountExperience,prologue?:readonly string[],initial?:ModelFields) {
+export function startTownPlayer(world:PlayerRuntime, mountObserver:MountObserver, fresh=false, mountExperience?:MountExperience,prologue?:readonly string[],initial?:ModelFields) {
   document.documentElement.setAttribute("data-text-shell","");
   const root=document.querySelector<HTMLElement>("#player")!;root.className="text-shell scene-first";
-  const wind=!!mountObserver;
+  const wind=!!mountExperience;
   root.toggleAttribute("data-wind",wind);
   root.innerHTML=sceneFrame(wind);
   const el=<T extends HTMLElement=HTMLElement>(id:string)=>root.querySelector<T>("#"+id)!;
@@ -67,7 +67,7 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
       narration?.reset();
       releaseReading=undefined; // load() invalidates every hold on the previous world.
       if(wind)sheetFocus=el("page-heading"); // Space resumes the loaded scene, not the file picker.
-      shownCue=undefined;experience?.dismiss();observer?.reset();album.close();
+      shownCue=undefined;experience?.dismiss();observer.reset();album.close();
       showComposer(false);reading.reset();conversation.reset();power.reset();scrapbook.reset();
     }refresh();
   },wind,initial);
@@ -82,15 +82,11 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
   el("page-host").append(...sheets.map(p=>p.node));
   const narration=wind&&prologue?windNarrator(root,world,prologue,()=>navigate("settings",true,"models")):undefined;
   let drawnAction:string|undefined;
-  const observer=mountObserver?.(scene,el("scene-render-mode"),world.playbackMemory,label=>{
-    if(drawnAction===label)return;
-    drawnAction=label;updateHudAction();
-  },explore);
   const compass=root.querySelector<HTMLButtonElement>("#explore-town");
   let exploring=false;
   if(compass)compass.onclick=explore;
   async function explore(){
-    if(world.opening||!observer||!compass||compass.hidden||compass.disabled||exploring||closing||active!=="observe"||
+    if(world.opening||recovering||!compass||compass.hidden||compass.disabled||exploring||closing||active!=="observe"||
       hudHidden||chatOpen||experience?.active()||album.active()||root.querySelector("dialog[open]"))return;
     const release=world.holdExploration();
     if(!release)return;
@@ -106,24 +102,54 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
   }
   function moveTo(id:string){
     if(world.watch?.sight.target===id)return;
-    world.follow(id);observer?.reset();drawnAction=undefined;
+    world.follow(id);observer.reset();drawnAction=undefined;
     refresh();
   }
   const watching=watchControl(root,world,id=>{showComposer(false);moveTo(id);});
   if(skyline){
     const tools=document.createElement("div");tools.className="wind-tools";
-    tools.append(el("scene-bottom-left"),el("scene-render-mode"),el("watch-target"),hudToggle);
+    tools.append(el("scene-bottom-left"),el("watch-target"),hudToggle);
     root.append(tools);
   }
   const experience=mountExperience?.(scene,()=>world.acquirePresentationHold("story"));
-  const modeWatcher=new MutationObserver(()=>{
-    if(!scene.hasAttribute("data-3d")){world.dropObservationWitness();experience?.dismiss();}
-    refresh();
-  });
-  modeWatcher.observe(scene,{attributes:true,attributeFilter:["data-3d"]});
+  // A failed renderer must neither count as witnessing the town nor let time
+  // run behind a blank screen. Retry replaces only the view, not the session.
+  const recovery=document.createElement("dialog");
+  recovery.id="scene-recovery";recovery.setAttribute("aria-labelledby","scene-error");
+  recovery.setAttribute("aria-describedby","scene-help");
+  recovery.innerHTML=`<h2 id="scene-error">场景暂时无法显示</h2><p id="scene-help" role="status"></p>
+    <div><button type="button" id="scene-retry" autofocus>重新载入</button>
+    <button type="button" id="scene-saves">存读档</button>
+    <button type="button" id="scene-exit">退出游戏</button></div>`;
+  root.append(recovery);
+  const retry=el<HTMLButtonElement>("scene-retry"),saves=el<HTMLButtonElement>("scene-saves");
+  let recovering=false;
+  function reportScene(error:string|null){
+    if(!error&&!recovering)return;
+    recovering=!!error;
+    if(error){
+      world.dropObservationWitness();experience?.dismiss();
+      setText(el("scene-help"),error);retry.disabled=false;saves.hidden=world.opening;
+      if(recovery.open)retry.focus();
+    }else recovery.close();
+    queueMicrotask(refresh);
+  }
+  const mount=()=>mountObserver(scene,world.playbackMemory,label=>{
+    if(drawnAction===label)return;
+    drawnAction=label;updateHudAction();
+  },explore,reportScene);
+  let observer=mount();
+  recovery.oncancel=e=>e.preventDefault();
+  retry.onclick=()=>{
+    retry.disabled=true;saves.hidden=true;
+    setText(el("scene-help"),"正在重新载入场景…");
+    observer.destroy();observer=mount();refresh();
+  };
+  saves.onclick=()=>{recovery.close();navigate("settings",true,"saves");};
+  el("scene-exit").onclick=()=>window.close(); // Same desktop close handshake as the window button.
   const advanced=settings.node.querySelector<HTMLElement>("#settings-advanced")!;
   const screenTest=document.createElement("section");screenTest.className="settings-group scene-tryout";
-  screenTest.innerHTML=`<h3>剧情试演</h3><p class="settings-help">独立试演，不写入澪的经历或存档。近景需要在场景观察中使用。</p>
+  screenTest.innerHTML=`<h3>剧情试演</h3><p class="settings-help">独立试演，不写入澪的经历或存档。</p>
     <div class="settings-actions"><button type="button" id="try-story-focus">近景试演</button>
     <button type="button" id="try-story-scene">放学后的分工 · 剧情试演</button></div>
     <p id="story-tryout-note" role="status" hidden></p>`;
@@ -131,7 +157,7 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
   const playTryout=async(kind:"focus"|"scene")=>{
     if(!experience)return;
     const figure=scene.querySelector("#life-scene");
-    if(world.watch&&world.watch.sight.target!=="lead"||!scene.hasAttribute("data-3d")||figure?.hasAttribute("data-private")||figure?.hasAttribute("data-awaiting-private")||world.catchingUp){
+    if(world.watch&&world.watch.sight.target!=="lead"||recovering||figure?.hasAttribute("data-private")||figure?.hasAttribute("data-awaiting-private")||world.catchingUp){
       const note=el("story-tryout-note");note.hidden=false;setText(note,"请回到可以观察澪的场景后再试。");return;
     }
     el("story-tryout-note").hidden=true;navigate("observe",true);
@@ -171,6 +197,7 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
     if(eventAtHand&&!episode.hidden&&!ask.hidden&&active==="observe"&&!hudHidden)askAbout(eventAtHand);
   };
   const detail=paperDetail("stage");
+  episode.after(detail.node);
   sceneCue.onclick=()=>{
     const cue=offeredCue;
     if (!experience || !cue || sceneCue.hidden) return;
@@ -249,7 +276,6 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
     }
     active=route;root.dataset.page=route;
     if(route==="observe"){
-      releaseReading?.();releaseReading=undefined;
       skyline?.home();
       if(power.node.open)power.node.close();
       if(sheet.open)sheet.close();
@@ -457,16 +483,17 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
   function updateHudAction(privateShot=!!view.town&&shotFor(view.town).private){
     // Keep the last actually rendered caption until the next 3D frame.
     // A world pulse must not label a visible outside approach as behind a door.
-    const shown=scene.hasAttribute("data-3d")?drawnAction:undefined;
     const subject=view.station&&view.town?.id!==("@"+view.station)?view.people[0].name+" · ":"";
-    setText(el("hud-action"),subject+(shown ?? (privateShot?"浴室门关着":view.people[0].activity)));
+    setText(el("hud-action"),subject+(drawnAction ?? (privateShot?"浴室门关着":view.people[0].activity)));
   }
   function refresh(){
     // While the desktop flushes its last save, neither a UI pulse nor
     // an arriving reply should restart the observer we just stopped.
     if(closing||exploring)return;
     if(visibleMode!==world.transparent){visibleMode=world.transparent;reading.modeChanged();}
-    if(wind&&active!=="observe")releaseReading??=world.holdReading();
+    if(wind&&(active!=="observe"||recovering))releaseReading??=world.holdReading();
+    else if(releaseReading){releaseReading();releaseReading=undefined;}
+    if(recovering&&!world.catchingUp&&!document.hidden&&!root.querySelector("dialog[open]"))recovery.showModal();
     view=world.observe();const date=new Date(view.time);
     narration?.update(view.time);
     if(!wind){
@@ -479,7 +506,7 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
     else setText(placeMap,site);
     const privateShot=!!view.town&&shotFor(view.town).private;
     if(compass){
-      compass.hidden=active!=="observe"||!view.town||privateShot||!scene.hasAttribute("data-3d")||world.ended;
+      compass.hidden=active!=="observe"||!view.town||privateShot||recovering||world.ended;
       compass.disabled=world.busy||world.catchingUp||!!world.presentationHold;
     }
     updateHudAction(privateShot);
@@ -524,27 +551,25 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
     root.toggleAttribute("data-clock-paused",view.paused);
     if(!discovery.allows(active)){navigate("observe",true);return;}
     const watchingMio=!world.watch||world.watch.sight.target==="lead";
-    const onScreen=!world.opening&&active==="observe"&&!hudHidden&&!privateShot&&!document.hidden&&!world.catchingUp&&
+    const onScreen=!recovering&&!world.opening&&active==="observe"&&!hudHidden&&!privateShot&&!document.hidden&&!world.catchingUp&&
       !root.querySelector("dialog[open]")&&!world.returnReview&&!experience?.active()&&!album.active()&&!world.ended;
-    watching.refresh(onScreen,scene.hasAttribute("data-3d")&&!chatOpen&&el("reply-preview").hidden);
+    watching.refresh(onScreen,wind&&!recovering&&!chatOpen&&el("reply-preview").hidden);
     reading.refresh("observe");
     if(active==="scrapbook")scrapbook.refresh();else if(active!=="observe")reading.refresh(active);
     settings.refresh();if(power.node.open)power.refresh(powers);
-    const response=conversation.refresh(watchingMio&&active==="observe"&&!hudHidden&&!privateShot&&!menu?.open&&!power.node.open&&!speedDialog.open&&!experience?.active()&&!album.active());
+    const response=conversation.refresh(!recovering&&watchingMio&&active==="observe"&&!hudHidden&&!privateShot&&!menu?.open&&!power.node.open&&!speedDialog.open&&!experience?.active()&&!album.active());
     // A reply that arrived during another action is history, not evidence of a reaction here.
     offeredCue=!world.opening && experience && watchingMio && active==="observe" && !hudHidden && !privateShot && !power.node.open && !album.active() &&
-      scene.hasAttribute("data-3d") && !experience.active() ? world.observationCue(view) : undefined;
+      !recovering && !experience.active() ? world.observationCue(view) : undefined;
     sceneCue.hidden=!offeredCue || (offeredCue.kind==="focus"
       ? !scene.querySelector("#life-canvas[data-inventory][data-actor-inventory]")
       : shownCue===offeredCue.timelineId+":"+offeredCue.factId);
     if(offeredCue)setText(sceneCue,offeredCue.kind==="focus"?"靠近看":"观看这一幕");
     // A reply occupies the caption space, not the view. Keep witnessing
     // changes behind it without restarting the real-time caption window.
-    const witnessed=world.sceneLine(view,!world.opening&&active==="observe"&&!hudHidden&&!privateShot&&!document.hidden&&
+    const witnessed=world.sceneLine(view,!recovering&&!world.opening&&active==="observe"&&!hudHidden&&!privateShot&&!document.hidden&&
       !root.querySelector("dialog[open]")&&!world.returnReview&&!experience?.active()&&!world.ended);
     const line=el("reply-preview").hidden?witnessed:undefined;
-    const container=scene.hasAttribute("data-3d")?root:el("prose").parentElement!;
-    if(episode.parentElement!==container||detail.node.parentElement!==container)container.append(episode,detail.node);
     episode.hidden=!line||!el("watch-caption").hidden||chatOpen&&conversation.pointing;
     setText(caption,line?.line??"");
     eventAtHand=line?.point?{id:line.point,line:line.line}:undefined;
@@ -558,14 +583,14 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
     detail.show(conversation.paper??line?.paper);
     const run=view.town?.action;
     const recent=watchingMio&&response&&run&&run.segmentStart<=response.at&&response.at<=view.time;
-    observer?.update(view,!world.catchingUp&&!experience?.active()&&!album.active(),recent?(response.motion??true):false,line?.peer);
+    observer.update(view,!world.catchingUp&&!experience?.active()&&!album.active(),recent?(response.motion??true):false,line?.peer);
   }
   scene.addEventListener("shoujo-observation-performance",refresh);
   root.dataset.page="observe";
   if(world.opening)showComposer(true,true);
   refresh();world.checkpoint();
   const pulse=setInterval(()=>{world.tick();refresh();},500),checkpoint=setInterval(()=>world.checkpoint(),5000);
-  const onPageHide=()=>{experience?.dismiss();conversation.suspend();if(!exploring)observer?.reset();world.suspend();};
+  const onPageHide=()=>{experience?.dismiss();conversation.suspend();if(!exploring)observer.reset();world.suspend();};
   const onDocumentHide=(event:PageTransitionEvent)=>{onPageHide();if(!event.persisted)world.close();};
   const onPageShow=()=>{if (!closing && !document.hidden) void world.resume().then(refresh);};
   const onVisibility=()=>document.hidden ? onPageHide() : onPageShow();
@@ -586,7 +611,7 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
   });
   if (document.hidden) onPageHide();
   else if (world.catchingUp) onPageShow();
-  return {destroy(){removePrepare?.();removeCancel?.();closing?.abort();modeWatcher.disconnect();narration?.reset();album.destroy();experience?.dispose();discovery.destroy();conversation.destroy();observer?.destroy();clearInterval(pulse);clearInterval(checkpoint);document.removeEventListener("keydown",onEscape);
+  return {destroy(){removePrepare?.();removeCancel?.();closing?.abort();narration?.reset();album.destroy();experience?.dispose();discovery.destroy();conversation.destroy();observer.destroy();clearInterval(pulse);clearInterval(checkpoint);document.removeEventListener("keydown",onEscape);
     document.removeEventListener("visibilitychange",onVisibility);window.removeEventListener("pagehide",onDocumentHide);
     window.removeEventListener("pageshow",onPageShow);reading.destroy();scrapbook.dispose();releaseReading?.();world.close();host.destroy();settings.destroy();}};
 }

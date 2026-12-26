@@ -219,7 +219,7 @@
 @media(min-width:800px){
   #player:has(#folio-menu[open]) #life-canvas {translate:max(-15vw,-600px) 0}
 }
-#player:has(#folio-menu[open]) :is(#scene-nav-home,#scene-bottom-right,#scene-composer,#watch-target,#scene-bottom-left,#scene-render-mode,.scene-tools,#reply-preview,.town-notices){opacity:0;pointer-events:none}
+#player:has(#folio-menu[open]) :is(#scene-nav-home,#scene-bottom-right,#scene-composer,#watch-target,#scene-bottom-left,.scene-tools,#reply-preview,.town-notices){opacity:0;pointer-events:none}
 #player #scene-nav-home #folio-toggle .icon,#player #scene-bottom-right #scene-talk-toggle .icon{filter:none}
 #player #fold-chat{width:35px;min-height:40px;flex:none;padding:0}
 #player #dialogue[data-writing] #fold-chat{display:none}
@@ -319,8 +319,6 @@
 
 #player #folio-toggle[data-unread]::after{content:"";position:absolute;width:9px;height:9px;border-radius:100%;top:5px;left:18px;background:#8e1d26}
 #player #folio-toggle{position:relative}
-#player #scene-render-mode {position:absolute;left:var(--edge-x);bottom:calc(var(--edge-b) + 59px);z-index:5}
-#player #scene-render-mode:empty{display:none}
 #player.scene-first:not(:has(#page-observe[data-3d])){--ui-accent:var(--accent);--ui-button:#c44c48;--ui-on-button:#fffaf1}
 #player.scene-first:not(:has(#page-observe[data-3d])) #scene-facts{font-family:var(--type)}
 #player.scene-first:not(:has(#page-observe[data-3d])) #time{font:850 clamp(24px,2.6vw,50px) var(--num);color:var(--accent)}
@@ -364,11 +362,8 @@
 #player #watch-menu button:focus-visible{outline:2px solid #a34b46;outline-offset:-2px}
 #player #scene-facts #time{position:relative}
 #player[data-clock-paused] #time::after{content:"Ⅱ";font-size:.42em;color:#ffb29e;position:absolute;left:108%;top:22%}
-#player #scene-render-mode:not(:empty){left:calc(var(--edge-x) + 54px);bottom:calc(var(--edge-b) + var(--aux,53px))}
 @media(min-width:961px){
   #player:has([data-3d]){--aux:clamp(59px,4.9vw,91px)}
-  #player #life-scene .scene-tools{bottom:calc(var(--edge-b) + var(--aux) - 2px)}
-  #player #scene-render-mode .life-modes button{font:580 clamp(14px,1.02vw,18px) var(--type)}
   #player:has([data-3d]) #scene-bottom-left{
     left:29vw;bottom:calc(var(--edge-b) + 3px);
     translate:calc(71vw - var(--edge-r) - clamp(337px,27.4vw,520px) - 100%) 0
@@ -387,15 +382,15 @@
   #player:has([data-3d]) #scene-transport{gap:3px}
   #player:has([data-3d]) #speed{width:70px;font:650 17px var(--edge-num)}
   #player:has([data-3d]) #watch-target{top:auto;left:calc(var(--edge-x) + clamp(177px,10vw,214px));transform:none;bottom:calc(var(--edge-b) + var(--aux) + 2px);height:36px}
-  #player:has([data-3d]) :is(#watch-target,#scene-render-mode,.scene-tools){opacity:.78;transition:opacity .18s}
-  #player:has([data-3d]) :is(#watch-target,#scene-render-mode,.scene-tools):is(:hover,:focus-within),#player:has(#watch-menu:popover-open) #watch-target{opacity:1}
+  #player:has([data-3d]) :is(#watch-target,.scene-tools){opacity:.78;transition:opacity .18s}
+  #player:has([data-3d]) :is(#watch-target,.scene-tools):is(:hover,:focus-within),#player:has(#watch-menu:popover-open) #watch-target{opacity:1}
   #player #page-observe[data-3d] #reply-preview:not(:hover,:focus-within):not([data-silent]) > button{opacity:0}
 }
 @media(prefers-reduced-motion:no-preference) {
-  [data-motion=full] #player :is(#scene-nav-home,#scene-bottom-left,#scene-bottom-right,#watch-target,#scene-render-mode,.scene-tools,.town-notices){
+  [data-motion=full] #player :is(#scene-nav-home,#scene-bottom-left,#scene-bottom-right,#watch-target,.scene-tools,.town-notices){
     transition:opacity 95ms 125ms,translate 195ms var(--fold-out)
   }
-  [data-motion=full] #player:has(#folio-menu[open]) :is(#scene-nav-home,#scene-bottom-left,#scene-bottom-right,#watch-target,#scene-render-mode,.scene-tools,.town-notices){
+  [data-motion=full] #player:has(#folio-menu[open]) :is(#scene-nav-home,#scene-bottom-left,#scene-bottom-right,#watch-target,.scene-tools,.town-notices){
     transition-delay:0s
   }
 }
@@ -411,8 +406,6 @@
   [data-motion=full] #player:has([data-3d]) .life-scene::after{transition:height 195ms ease-in-out}
 }
 @media(max-width:960px){
-  #player #scene-render-mode:not(:empty){top:calc(var(--edge-y) + 55px);right:var(--edge-r);left:auto;bottom:auto}
-  #player #scene-render-mode .life-modes{display:flex}
 }
 @media(max-width:580px){
   #player #folio-menu{--rail:96vw}

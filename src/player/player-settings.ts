@@ -55,11 +55,7 @@ const sections: Record<Category,string> = {
     ${appearanceChoices("theme","主题",[["light","浅色"],["dark","深色"],["system","跟随系统"]])}
     ${appearanceChoices("text-size","文字大小",[["standard","标准"],["large","大字"]])}
     ${appearanceChoices("motion","界面动效",[["full","完整"],["reduced","减少"]])}
-    <p class="settings-help">系统开启减少动态效果时，会优先沿用系统设置。</p></section>
-    <section class="settings-group"><h3>背景图片</h3><p id="wallpaper-state"></p>
-      <p class="settings-help">选择本机的 PNG、JPEG 或 WebP 图片，上限 2 MB。</p>
-      <div class="settings-actions"><label class="settings-file">选择图片<input id="wallpaper-file" type="file" accept="image/png,image/jpeg,image/webp"></label>
-      <button type="button" id="clear-wallpaper">移除背景</button></div></section>`,
+    <p class="settings-help">系统开启减少动态效果时，会优先沿用系统设置。</p></section>`,
   saves: `<section class="settings-group"><h3>存档管理</h3>
     <p>将此刻的世界保存到文件。读取存档会从当时分出一条时间线。此前的生活可在档案中回顾，模型连接需要重新建立。</p>
     <div class="settings-actions"><button type="button" class="settings-primary" id="save-file">保存存档</button>
@@ -117,8 +113,6 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
   }
   let currentGame = world.game;
   let disposed = false;
-  let pickingWallpaper = false;
-  let wallpaperSequence = 0;
   let debugWorld=world.game,debugStamp="";
   const glassTabs = wind?undefined:createLiquidNavigation(node.querySelector<HTMLElement>(".settings-menu")!,
     tabs.map(tab=>({id:tab.dataset.settingsCategory!,node:tab})),()=>active,select);
@@ -349,7 +343,7 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
   }
 
   const applied = (stored: boolean, message: string) => {
-    notice("appearance", stored ? message : "此页已应用更改。浏览器未能保存外观偏好，刷新后会沿用先前的设置。");
+    notice("appearance", stored ? message : "本次已更改外观，但未能保存。下次启动时会沿用原来的设置。");
     refresh();
   };
   for (const radio of radioInputs) radio.onchange = () => {
@@ -358,30 +352,6 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
       radio.name === "text-size" ? appearance.setTextSize(radio.value as TextSize) : appearance.setMotion(radio.value as Motion);
     applied(stored,"已更新阅读外观。");
   };
-  input("wallpaper-file").onchange = async event => {
-    const picker = event.currentTarget as HTMLInputElement;
-    const file = picker.files?.[0];
-    picker.value = "";
-    if (!file) return;
-    const sequence = ++wallpaperSequence;
-    pickingWallpaper = true;
-    notice("appearance","正在读取图片…");
-    refresh();
-    try {
-      const stored = await appearance.setWallpaper(file);
-      if (stored !== undefined && sequence === wallpaperSequence && !disposed) applied(stored,"已更新背景图片。");
-    } catch (error) {
-      if (sequence === wallpaperSequence && !disposed) notice("appearance",safeIssue(error,"未能读取这张图片。"));
-    } finally {
-      if (sequence === wallpaperSequence && !disposed) { pickingWallpaper = false; refresh(); }
-    }
-  };
-  button("clear-wallpaper").onclick = () => {
-    ++wallpaperSequence;
-    pickingWallpaper = false;
-    applied(appearance.clearWallpaper(),"已移除背景图片。");
-  };
-
   button("save-file").onclick = () => { void run("saves",async () => {
     return await downloadFile("少女计划-朝仓澪存档.json",world.save()) ? "已导出这一刻的存档。" : null;
   }); };
@@ -526,8 +496,6 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
       const value = radio.name === "theme" ? appearanceValue.theme : radio.name === "text-size" ? appearanceValue.textSize : appearanceValue.motion;
       if (radio.checked !== (radio.value === value)) radio.checked = radio.value === value;
     }
-    disable(button("clear-wallpaper"),!appearanceValue.wallpaper && !pickingWallpaper);
-    setText(el("wallpaper-state"),appearanceValue.wallpaper ? "已使用本地图片" : "默认背景");
     disable(button("save-file"),working);
     disable(input("load-file"),working);
     const restore = button("restore-cache");
@@ -560,7 +528,6 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
   return { node, refresh, select,get category(){return active;},
     previewLoad:()=>windowView?.previewFile("load"),handleKey:(e:KeyboardEvent)=>windowView?.handleKey(e)??false,settled:()=>pendingRun, destroy() {
     disposed = true;
-    ++wallpaperSequence;
     for (const id of [...channels,...allTasks.map(task=>"task-"+task)]) input(id + "-key").value = "";
     narrow.removeEventListener("change",updateOrientation);
     modelDebug?.destroy();

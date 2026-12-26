@@ -65,7 +65,7 @@
 }
 @media(forced-colors:active){#player.town-opening button{border:1px solid ButtonText}}
 
-#player[data-wind] :is(#watch-menu,#conversation-log,#custom-speed,#scene-camera-panel){
+#player[data-wind] :is(#watch-menu,#conversation-log,#custom-speed,#scene-camera-panel,#scene-recovery){
  --ui-ink:var(--milk);--ui-muted:#e1dbe6;--ui-strong:var(--gold);--ui-line:var(--hair);
  --ui-accent:var(--gold);--ui-workspace:#ffffff0d;--ui-message:#f0d5a61c;
  --ui-surface:#393447;--ui-button:var(--gold);--ui-on-button:#372d3d;--ui-danger:#ffbdb0;
@@ -74,22 +74,22 @@
  box-shadow:0 9px 36px #22193236;scrollbar-color:#f7e4d993 transparent;
  font:415 var(--wind-small)/1.55 var(--sans);letter-spacing:.045em
 }
-#player[data-wind] :is(#watch-menu h3,#conversation-log h2,#speed-heading){
+#player[data-wind] :is(#watch-menu h3,#conversation-log h2,#speed-heading,#scene-error){
  font:500 clamp(18px,1.36vw,26px)/1.6 var(--sans);letter-spacing:.15em;clip-path:none;
  color:var(--gold);background:none;padding:0;display:flex;gap:14px;align-items:center
 }
-#player[data-wind] :is(#watch-menu h3,#conversation-log h2,#speed-heading)::after{
+#player[data-wind] :is(#watch-menu h3,#conversation-log h2,#speed-heading,#scene-error)::after{
  content:"";width:clamp(45px,6vw,110px);height:1px;background:linear-gradient(90deg,#f5e1c6aa,transparent)
 }
-#player[data-wind] :is(#conversation-log,#custom-speed)::backdrop{background:#27203466}
-#player[data-wind] :is(#watch-menu,#custom-speed,#conversation-log,#scene-camera-panel) button{
+#player[data-wind] :is(#conversation-log,#custom-speed,#scene-recovery)::backdrop{background:#27203466}
+#player[data-wind] :is(#watch-menu,#custom-speed,#conversation-log,#scene-camera-panel,#scene-recovery) button{
  color:var(--milk);font:425 var(--wind-small)/1.45 var(--sans);letter-spacing:.045em;
  min-height:40px;background:none;border-radius:5px;border:0;box-shadow:none
 }
-#player[data-wind] :is(#watch-menu,#custom-speed,#conversation-log,#scene-camera-panel) button:is(:hover,:focus-visible,[aria-pressed=true],.ui-primary){
+#player[data-wind] :is(#watch-menu,#custom-speed,#conversation-log,#scene-camera-panel,#scene-recovery) button:is(:hover,:focus-visible,[aria-pressed=true],.ui-primary){
  color:var(--gold);background:#ffe7d11a
 }
-#player[data-wind] :is(#watch-menu,#custom-speed,#conversation-log,#scene-camera-panel) button:focus-visible{outline:1px solid var(--gold);outline-offset:-1px}
+#player[data-wind] :is(#watch-menu,#custom-speed,#conversation-log,#scene-camera-panel,#scene-recovery) button:focus-visible{outline:1px solid var(--gold);outline-offset:-1px}
 #player[data-wind] :is(#watch-menu p,#conversation-log .message-meta,#conversation-log .message-delivery,#speed-help){font-size:var(--wind-small);color:var(--ui-muted)}
 #player[data-wind] #watch-menu button{border-bottom:1px solid #ede6f41f}
 #player[data-wind] #watch-menu button[aria-pressed=true]{border-bottom-color:var(--gold)}
@@ -127,3 +127,12 @@
  #player[data-wind] #watch-menu button{font-size:14px}
  #player[data-wind] #scene-camera-panel{left:2px}
 }
+
+#player[data-wind] #scene-recovery{width:min(430px,calc(100vw - 32px));padding:28px;gap:16px}
+#scene-recovery :is(h2,p){margin:0}
+#scene-recovery p{font:400 16px/1.7 var(--sans)}
+#scene-recovery > div{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+#player[data-wind] #scene-recovery button{padding:8px 12px;font-size:16px}
+#player[data-wind] #scene-recovery #scene-retry{background:var(--gold);color:#372d3d}
+#player[data-wind] #scene-recovery #scene-retry:is(:hover,:focus-visible){background:#fff1cd;outline-offset:3px}
+#scene-exit{margin-left:auto}

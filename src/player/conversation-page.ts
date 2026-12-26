@@ -380,7 +380,7 @@ export function sceneConversation(world:PlayerRuntime,scene:HTMLElement,footer:H
         else answers.replaceChildren(...guesses,again,describe);
       }
       trialId=current.id;answers.hidden=false;bubbleUntil=0;
-      const visual=scene.hasAttribute("data-3d")&&!!scene.querySelector("#life-canvas[data-life-ready]");
+      const visual=!!scene.querySelector("#life-canvas[data-life-ready]");
       again.hidden=describe.hidden=!visual;
       pose.hidden=play?!current.result:visual&&!described;
       setText(pose,pose.hidden?"":happening(current));
