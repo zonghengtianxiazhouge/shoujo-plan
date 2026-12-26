@@ -93,9 +93,13 @@ function createAssetHandler(rendererRoot,assetRoot) {
         const st=await file.stat();
         if (!st.isFile() || st.size!==entry.size) return reply(422);
         const tag=[st.dev,st.ino,st.size,st.mtimeMs,st.ctimeMs].join(':');
+        // Large GLBs cross the filesystem and the renderer stream once each.
+        // Read in larger units, but keep the Web stream queue in chunks, not
+        // a full file's worth of eagerly buffered data.
+        const highWaterMark=st.size>=8*1024*1024 ? 1024*1024 : 64*1024;
         if (verified.get(name)!==tag) {
           const hash=createHash('sha256');
-          for await (const chunk of file.createReadStream({autoClose:false,start:0,end:st.size-1})) hash.update(chunk);
+          for await (const chunk of file.createReadStream({autoClose:false,start:0,end:st.size-1,highWaterMark})) hash.update(chunk);
           if (hash.digest('hex') !== entry.sha256) return reply(422);
           verified.set(name,tag);
         }
@@ -105,7 +109,10 @@ function createAssetHandler(rendererRoot,assetRoot) {
         const headers=common(TYPES.get(path.extname(name).toLowerCase()),end-start+1);
         headers['Accept-Ranges']='bytes';
         if (range) headers['Content-Range']='bytes '+start+'-'+end+'/'+st.size;
-        const body=request.method==='HEAD' ? null : Readable.toWeb(file.createReadStream({start,end,autoClose:true}));
+        const body=request.method==='HEAD' ? null : Readable.toWeb(
+          file.createReadStream({start,end,autoClose:true,highWaterMark}),
+          {strategy:{highWaterMark:2}}
+        );
         if (body) file=null; // ownership passed to stream; cancel/error closes the descriptor.
         return new Response(body,{status:range?206:200,headers});
       } finally { if (file) await file.close(); }

@@ -71,9 +71,9 @@ export function townPass(render:T.WebGLRenderer,plan:Plan){
   dispose(owner?:ReturnType<typeof retained>){day.dispose();contact?.dispose();light.shadow.dispose();release(scene,owner);}};
 }
 
-// Kick only the four slow material links while the two large GLBs are
-// still loading. No pixels, no animation, no life-frame: the empty layouts
-// specify shader inputs only. The real scene still goes through prepareDistrict.
+// Link the heavy shader variants while the two GLBs are still loading.
+// Instancing, batching and the two bedding morphs change the program key.
+// The empty layouts submit no pixels. Real meshes still go through prepareDistrict.
 export function linkTownCoats(render:T.WebGLRenderer,pass:ReturnType<typeof townPass>){
  const {clock,axis,day,scene,contact}=pass;
  const layout=new T.BufferGeometry();
@@ -81,7 +81,18 @@ export function linkTownCoats(render:T.WebGLRenderer,pass:ReturnType<typeof town
   layout.setAttribute(key,new T.Float32BufferAttribute([],size));
  const driver={value:new T.Vector4()};
  const variants=new T.Group();
+ const bedding=new T.BufferGeometry();
+ bedding.attributes={...layout.attributes};
+ bedding.morphAttributes.position=[new T.Float32BufferAttribute([],3),new T.Float32BufferAttribute([],3)];
+ const batch=(kind:string)=>{
+  const mesh=new T.BatchedMesh(1,1,3,ink(kind,clock,axis,day));
+  mesh.geometry.attributes={...layout.attributes};
+  return mesh;
+ };
  variants.add(
+  batch("architecture"),batch("canopy"),
+  new T.InstancedMesh(layout,ink("architecture",clock,axis,day),1),
+  new T.Mesh(bedding,ink("architecture",clock,axis,day)),
   new T.Mesh(layout,ink("architecture",clock,axis,day)),
   new T.SkinnedMesh(layout,ink("walkby",clock,axis,day)),
   new T.Mesh(layout,ink("motor",clock,axis,day,driver)),
@@ -90,7 +101,13 @@ export function linkTownCoats(render:T.WebGLRenderer,pass:ReturnType<typeof town
  const compile=()=>render.compile(variants,new T.PerspectiveCamera(),scene);
  // Keep material references until the real meshes acquire the cached
  // programs, or the pending scene is discarded. Never detach a live actor.
- const clear=()=>{for(const child of variants.children)if(child instanceof T.Mesh)child.material.dispose();layout.dispose();};
+ const clear=()=>{
+  for(const child of variants.children)if(child instanceof T.Mesh){
+   child.material.dispose();
+   if(child instanceof T.BatchedMesh||child instanceof T.InstancedMesh)child.dispose();
+  }
+  layout.dispose();bedding.dispose();
+ };
  try{if(contact)contact.prepare(render,compile);else compile();}
  catch(error){clear();throw error;}
  return clear;
