@@ -79,6 +79,8 @@ export function bindMioSession(engine: SimulationEngine, { config, options, brid
   let deferredThrough = -1;
   const deferredAutonomy=new Set<string>();
   let advancing = false;
+  let jump:AbortController|undefined;
+  let checkedAt=-1;
   const lifetime = new AbortController();
   const foreground={active:()=>!engine.paused&&!advancing,isDeferred:(job:Job)=>deferredAutonomy.has(job.id)};
   function deferAutonomy(){
@@ -132,6 +134,7 @@ export function bindMioSession(engine: SimulationEngine, { config, options, brid
     runner?.cancelGeneration();runner=undefined;dayRunner?.cancelGeneration();
     pairs.stop();
     mind.connect(port,link?.voice);
+    checkedAt=-1;
     ordinaryPort = port;
     ordinaryLink=port?link:undefined;
     ordinaryRedactor = port?redact:undefined;
@@ -141,6 +144,7 @@ export function bindMioSession(engine: SimulationEngine, { config, options, brid
   function enablePairs(){
     if(!ordinaryPort)throw Error("请先连接交流模型。");
     if(mind.active)mind.enable();else pairs.enable(ordinaryPort);
+    checkedAt=-1;
   }
   const schoolLife={
     get enrolled(){return canEnablePairs&&enrolled(engine);},
@@ -242,6 +246,29 @@ export function bindMioSession(engine: SimulationEngine, { config, options, brid
       if (dayRunner === active) dayRunner = undefined;
     }
   }
+  // The very same minute boundaries drive a foreground pulse and a deliberate
+  // jump. A timer firing five seconds later, a save or a different step size
+  // must not choose a different meeting. A decision stops the clock *before*
+  // the caller goes async, including on the last minute of a jump.
+  function stepLive(target:number){
+    while(!engine.ended&&!lifetime.signal.aborted){
+      const now=engine.nowMs;
+      if(now%MINUTE===0&&checkedAt!==now){
+        if(now%DAY_MS===0&&now>deferredThrough&&pendingDay(now)||mind.ready())return true;
+        checkedAt=now;
+      }
+      if(now>=target)return false;
+      engine.advanceVirtual(Math.min(target-now,MINUTE-now%MINUTE));
+    }
+    return false;
+  }
+  async function decide(signal:AbortSignal){
+    const now=engine.nowMs;
+    checkedAt=now;
+    if(now%DAY_MS===0&&now>deferredThrough&&pendingDay(now))
+      await settleDay(now,"live",new Set());
+    if(!signal.aborted&&!engine.ended&&mind.ready())await mind.drain();
+  }
   function planner(port?: WishModel) {
     const exact = town ? exactTownIntent : exactLabIntent;
     const offline: WishModel = town ? { async respond({ prompt }) {
@@ -269,16 +296,15 @@ export function bindMioSession(engine: SimulationEngine, { config, options, brid
     schoolAt:(at:number)=>canEnablePairs&&enrolled(engine,at),
     enablePairs,schoolLife,voiceRoute,voiceIssue,
     get pairProblem(){return mind.active?mind.problem:pairs.problem;},
+    get living(){return mind.active;}, stepLive,
     async drain(){
-      if(mind.active){
-        const midnight=engine.nowMs-engine.nowMs%86400000;
-        if(pendingDay(midnight)&&midnight>deferredThrough)await mind.bedtime(midnight);
-        if(!engine.paused)await mind.drain(engine.rate("online")>=10);
-      }else if(!engine.paused)await pairs.drain();
+      if(mind.active&&!engine.paused)await decide(lifetime.signal);
+      else if(!mind.active&&!engine.paused)await pairs.drain();
       if(!engine.ended)await work().run();
     },
     idle, pendingDay,
     cancelGeneration() {
+      jump?.abort();
       mind.cancel();pairs.stop();
       runner?.cancelGeneration(); runner=undefined;
       dayRunner?.cancelGeneration();
@@ -289,10 +315,8 @@ export function bindMioSession(engine: SimulationEngine, { config, options, brid
       const recover=worker({contact:false,accepts:()=>true});
       try {recover.recoverInterrupted();} finally {recover.close();}
     },
-    get backgroundSocial(){return mind.background;},
     settleOfflineDay: (midnightMs: number, unavailable = new Set<string>(), route: "model" | "program" = "model") => settleDay(midnightMs,route,unavailable),
-    interruptOffline() { mind.cancel();dayRunner?.close(); },
-    deferOfflineThrough(atMs: number) {
+    deferPastJobs(atMs: number) {
       deferredThrough = Math.max(deferredThrough,atMs);
       deferAutonomy();
     },
@@ -340,22 +364,24 @@ export function bindMioSession(engine: SimulationEngine, { config, options, brid
       const target = addTime(engine.nowMs,integer(delta,"推进时长"));
       advancing = true;
       idle();
-      const unavailable = new Set<string>();
+      const stop=jump=new AbortController(),signal=AbortSignal.any([stop.signal,lifetime.signal]);
       try {
-        // Foreground jumps can also wake a solo speaker. Background catch-up cannot.
-        const steps={signal:lifetime.signal,settleDay:(at:number)=>at>deferredThrough?settleDay(at,"live",unavailable):undefined};
-        const fast=delta>=30*MINUTE||engine.rate("online")>=10;
-        while((pairs.active||mind.active)&&engine.nowMs<target&&!engine.ended&&!lifetime.signal.aborted){
-          if(mind.active&&mind.ready())await mind.drain(fast);
-          else if(pairs.ready())await pairs.drain();
-          await advanceByDay(engine,Math.min(target,engine.nowMs+MINUTE),steps);
+        if(mind.active){
+          engine.advanceVirtual(0);
+          while(!signal.aborted&&stepLive(target))await decide(signal);
+        }else{
+          const unavailable=new Set<string>();
+          const steps={signal,settleDay:(at:number)=>at>deferredThrough?settleDay(at,"live",unavailable):undefined};
+          while(pairs.active&&engine.nowMs<target&&!engine.ended&&!signal.aborted){
+            if(pairs.ready())await pairs.drain();
+            await advanceByDay(engine,Math.min(target,engine.nowMs+MINUTE),steps);
+          }
+          if(pairs.active)await pairs.drain();
+          else await advanceByDay(engine,target,steps);
         }
-        if(mind.active){if(!engine.ended)await mind.drain(fast);}
-        else if(pairs.active)await pairs.drain();
-        else await advanceByDay(engine,target,steps);
         deferAutonomy();
-        if (!engine.ended && !lifetime.signal.aborted) await work().run();
-      } finally { advancing = false; }
+        if(!engine.ended&&!signal.aborted)await work().run();
+      } finally { advancing = false; jump=undefined; }
     },
     supplementDiary:mind.supplementDiary,
     async retry(scope?: { kind: "conversation"; owner: string } | { kind: "diary" }) {

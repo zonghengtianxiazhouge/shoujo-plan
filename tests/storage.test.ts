@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { officialTown } from "../src/app/town-session.ts";
+import { DAY_MS } from "../src/core/clock.ts";
+import { playerRuntime,TOWN_RUNTIME_KEY } from "../src/player/runtime.ts";
 import { SimulationEngine } from "../src/core/engine.ts";
 import { integer, record } from "../src/core/json.ts";
 import { createDebugRegistry, ENQUEUE_TEST, TEST_EVENT } from "../src/debug/rules.ts";
@@ -79,4 +82,29 @@ test("坏文件和不兼容规则显式失败，不替换原世界", () => {
 test("模拟模型返回固定文本而非更改世界", async () => {
   const model = new MockModel();
   assert.deepEqual(await model.respond({ prompt: "测试" }), { text: "[模拟模型] 测试" });
+});
+
+test("新小镇进度不覆盖旧槽，拒读旧档不换局；行动留证，调度轨迹与离线任务不入档",()=>{
+  const t=officialTown(),engine=t.start(undefined,"aoniwa-opening");
+  engine.advanceVirtual(DAY_MS);
+  const snapshot=engine.snapshot(),saved=writeManualSave(snapshot);
+  assert.equal(JSON.parse(saved).kind,"shoujo.town.save");
+  assert.notEqual(TOWN_RUNTIME_KEY,"shoujo.town.player.runtime.v1");
+  assert.ok(snapshot.journal.some(h=>h.id==="life.action"));
+  assert.ok(!snapshot.journal.some(h=>["life.decision","life.wake","life.decide"].includes(h.id)));
+  const cache=writeRuntimeCache({snapshot,checkpointWallMs:0,offline:{mode:"model",targetMs:engine.nowMs+DAY_MS}});
+  assert.ok(!cache.includes("offline"));
+  assert.deepEqual(readRuntimeCache(cache,true).snapshot,snapshot);
+  const back=t.restore(readManualSave(saved));
+  for(const e of [engine,back])e.advanceVirtual(3_600_000);
+  assert.deepEqual(back.snapshot(),engine.snapshot());
+  const old={kind:"shoujo.debug.save",version:1,data:{...snapshot,world:worldCodec.encode(snapshot.world)}};
+  const p=playerRuntime(new Date(),()=>0,undefined,false,"opening");
+  try{
+    p.load(saved);
+    const before=p.save();
+    assert.throws(()=>p.load(JSON.stringify(old)),/测试存档/);
+    assert.equal(p.save(),before);
+    assert.throws(()=>p.load(saved.replace('"version":1','"version":99')),/更新版本/);
+  }finally{p.close();}
 });

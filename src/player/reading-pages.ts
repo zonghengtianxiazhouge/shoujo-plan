@@ -34,7 +34,7 @@ export function createReadingPages(world:PlayerRuntime,view:()=>Observation,navi
   const goOn=element("button","ui-button","继续观察");goOn.type="button";goOn.onclick=()=>{dismissGood=true;endCard.hidden=true;};
   const reviews=element("aside","observation-reviews");reviews.setAttribute("aria-label","生活回顾");
   endCard.append(endTitle,endBody,endActions,goOn);reviews.append(endCard);observe.prepend(reviews);
-  const recap=element("section","ending-note"),recapTitle=element("h2","","离开的这段时间"),recapDates=element("p"),recapMoments=element("ul"),
+  const recap=element("section","ending-note"),recapTitle=element("h2","","这段时间"),recapDates=element("p"),recapMoments=element("ul"),
     recapDiaries=element("p"),recapEmpty=element("p","","这段时间没有新的重要记录。"),recapClose=element("button","ui-button","继续观察");
   recap.id="offline-review";recap.hidden=true;recapTitle.id="offline-review-title";recap.setAttribute("aria-labelledby",recapTitle.id);
   recapClose.type="button";recapClose.onclick=()=>{world.dismissReview();recap.hidden=true;observe.focus({preventScroll:true});};
@@ -47,7 +47,6 @@ export function createReadingPages(world:PlayerRuntime,view:()=>Observation,navi
     const r=world.returnReview;recap.hidden=!r;
     if(!r || r===seenReview)return;
     seenReview=r;
-    setText(recapTitle,r.jump?r.through-r.from<=3600000?"这一小时":"这一天":"离开的这段时间");
     const stamp=(at:number)=>new Date(at).toISOString().slice(0,10);
     const from=stamp(r.from),to=stamp(r.through);
     const format=from.slice(0,4)===to.slice(0,4)?dateLabel:(d:string)=>d.slice(0,4)+"年"+dateLabel(d);

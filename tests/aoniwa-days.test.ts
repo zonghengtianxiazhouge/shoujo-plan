@@ -143,7 +143,7 @@ test("同一页小说：只有能吃到、又会挤掉午饭的情况下才先�
   assert.equal(shut.choice.score,normal.choice.score);
 });
 
-test("在楼梯上暂停、手动存读和离线补算：步数不倒退，不重复点单。拒收伪造里程",()=>{
+test("在楼梯上暂停、存读与显式模拟：步数不倒退，不重复点单。拒收伪造里程",()=>{
   const e=start();
   time(e,at(12,3));
   const before=view(e);
@@ -161,6 +161,9 @@ test("在楼梯上暂停、手动存读和离线补算：步数不倒退，不�
   assert.throws(()=>town.restore(file),/出发路程/);
   e.setPaused(false);loaded.setPaused(false);
   const next=at(13,31);
+  assert.equal(loaded.catchUp(10000).advancedMs,0,"新存档不带走试验倍率");
+  assert.deepEqual(view(loaded),before);
+  loaded.setRate("offline",1); // Only the standalone simulation opts back in.
   assert.equal(loaded.catchUp(10000).advancedMs,10000);
   assert.ok(view(loaded).journey!.legProgress>before.journey!.legProgress);
   loaded.catchUp(next-loaded.nowMs);time(e,next);

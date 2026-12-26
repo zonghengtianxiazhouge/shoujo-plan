@@ -22,7 +22,7 @@ const actions=(e:Game)=>e.snapshot().journal.filter(h=>h.id==="life.action")
 const close=(e:Game,place:string)=>sendLifeInput(e,{type:"environment",place,closed:true});
 const lead=(e:Game)=>person(e,"lead");
 
-test("真实课间只停课一次，不算学习、不生成虚假等待任务；读档与离线回班一致",()=>{
+test("真实课间只停课一次，不算学习、不生成虚假等待任务；读档后显式模拟与正常回班一致",()=>{
   const e=start();
   time(e,at(9,4));
   const serial=view(e).action!.serial,credit=lead(e).attributes.study_credit!;
@@ -63,6 +63,9 @@ test("真实课间只停课一次，不算学习、不生成虚假等待任务�
   const rows=actions(e).filter(f=>f.actor==="lead"&&f.serial===serial);
   assert.deepEqual(rows.map(f=>f.phase),["start","interrupt","resume","interrupt","resume","interrupt","resume","complete"]);
   assert.equal(rows.at(-1)!.at,at(12));
+  assert.equal(loaded.catchUp(at(12)-loaded.nowMs).advancedMs,0);
+  assert.equal(loaded.nowMs,at(9,6));
+  loaded.setRate("offline",1); // Standalone simulation, not a saved player setting.
   loaded.catchUp(at(12)-loaded.nowMs);
   assert.deepEqual(loaded.snapshot(),e.snapshot());
 });

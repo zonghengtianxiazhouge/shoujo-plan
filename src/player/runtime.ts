@@ -7,10 +7,9 @@ import { diaryPapers,liveMoments,notePoint,publicBeats,replySlip } from "./town-
 import { scrapbookReader } from "./scrapbook.ts";
 import { schoolBellAt } from "./town-sound.ts";
 import { playerEntries } from "./archive-presentation.ts";
-import { DAY_MS } from "../core/clock.ts";
-import { initialVirtualTime, OnlineSession, reserveOfflineTarget, resumeCached } from "../app/session.ts";
+import { presetRates } from "./pace.ts";
+import { initialVirtualTime, OnlineSession } from "../app/session.ts";
 import { TownCacheConflict } from "../adapters/town-cache.ts";
-import { advanceByDay } from "../adapters/offline-simulation.ts";
 import { SimulationAdvanceError } from "../core/engine.ts";
 import { schoolWatch } from "./school-watch.ts";
 import { observeWorld } from "../observation/adapter.ts";
@@ -32,7 +31,7 @@ import type { TownConnection } from "../app/mio-connection.ts";
 import { mioPlayer } from "./mio.ts";
 import { campusWorld } from "../observation/world.ts";
 import type { Command } from "../observation/types.ts";
-import { readManualRecord, readRuntimeCache, writeManualSave, writeRuntimeCache } from "../storage/schemas.ts";
+import { LegacyTownSave, readManualRecord, readRuntimeCache, writeManualSave, writeRuntimeCache } from "../storage/schemas.ts";
 import type { PlaybackMemory } from "../storage/schemas.ts";
 import type { RuntimeCacheStore } from "../storage/port.ts";
 import { integer, json, sameJson } from "../core/json.ts";
@@ -67,9 +66,9 @@ const reviewWorldOptions = {
 
 export const CAMPUS_RUNTIME_KEY = "shoujo.observation.runtime.v1";
 export const RUNTIME_KEY = "shoujo.mio.player.runtime.v1";
-export const TOWN_RUNTIME_KEY = "shoujo.town.player.runtime.v1";
-export const TOWN_ARCHIVE_KEY = "shoujo.town.life-archives.v1";
-export const TOWN_TIMELINES_KEY = "shoujo.town.timelines.v1";
+export const TOWN_RUNTIME_KEY = "shoujo.town.player.runtime.v2";
+export const TOWN_ARCHIVE_KEY = "shoujo.town.life-archives.v2";
+export const TOWN_TIMELINES_KEY = "shoujo.town.timelines.v2";
 const cacheNotices = {
   ready: "",
   protected: "运行缓存无法读取，原缓存已保留。请在设置中读取可用的手动存档。",
@@ -87,7 +86,6 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
   const trial:LocalIntentionFixture|undefined = formal&&localIntentionFixture ?
     ("respond" in localIntentionFixture ? {service:localIntentionFixture} : localIntentionFixture) : undefined;
   const review=trial?.world==="r-series-review.v1", recollection=review?"revisions":localRecollection;
-  const canCatchUp=!recollection||review;
   if(trial?.independentReflection&&!review)throw Error("独立反思只随明确的整合试玩开启");
   if(trial?.personalPlanning&&!review)throw Error("角色计划只随明确的整合试玩开启");
   if(recollection&&!trial)throw Error("主动回想试玩需要显式本机夹具");
@@ -124,40 +122,23 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
   }
   let watch:ReturnType<typeof bindWatch>;
   let cache: keyof typeof cacheNotices = store ? "ready" : "unavailable";
-  let resumeProgramDay = false; // Re-open only an in-flight batch, not an old save's unfinished diaries.
-  let offlineMode: "program" | "model" = "program", offlineTarget: number | undefined;
   if (store) {
     try {
       const source = store.read();
       if (source !== null) {
-        const saved = readRuntimeCache(source);
-        if (definition) {
-          const loaded=world.restore(saved.snapshot);
-          if(recollection&&saved.timeline&&loaded.attribute(recallBranchKey)!==null&&loaded.attribute(recallBranchKey)!==saved.timeline.id)
-            throw new TownSaveError("主动回想档与运行缓存的活动分支不一致");
-          watch=bindWatch(loaded,saved.sight);
-          engine=loaded;
-          if(saved.transfer)playbackMemory.transfer=saved.transfer;
-          if(saved.arrival)playbackMemory.arrival=saved.arrival;
-          cachedTimeline = saved.timeline;
-          resumeProgramDay = saved.offline?.targetMs !== undefined && engine.nowMs % DAY_MS === 0;
-          offlineMode = formal ? saved.offline?.mode ?? "program" : "program";
-          if(canCatchUp){
-            const target = reserveOfflineTarget(engine,saved.presentationBlocked ? 0 : Math.max(0,wall.valueOf() - saved.checkpointWallMs),saved.offline?.targetMs);
-            if (!engine.ended && (target > engine.nowMs || saved.offline?.targetMs !== undefined)) offlineTarget = target;
-          }
-        } else {
-          const resumed = resumeCached(world.registry,saved,saved.presentationBlocked?saved.checkpointWallMs:wall.valueOf(),world.restore);
-          engine = resumed.engine;
-          if (resumed.status === "interrupted") {
-            cache = "protected";
-            fault = "离线恢复停在最后成功的一刻。原缓存已保留，请在设置中导出或读入存档。";
-          }
-        }
+        const saved = readRuntimeCache(source,formal&&!rSeriesContext);
+        const loaded=world.restore(saved.snapshot);
+        if(recollection&&saved.timeline&&loaded.attribute(recallBranchKey)!==null&&loaded.attribute(recallBranchKey)!==saved.timeline.id)
+          throw new TownSaveError("主动回想档与运行缓存的活动分支不一致");
+        watch=bindWatch(loaded,saved.sight);
+        engine=loaded;
+        if(saved.transfer)playbackMemory.transfer=saved.transfer;
+        if(saved.arrival)playbackMemory.arrival=saved.arrival;
+        cachedTimeline = saved.timeline;
       }
     } catch (error) {
       cache = "protected";
-      if (error instanceof TownSaveError) cacheReason=error.message;
+      if (error instanceof TownSaveError || error instanceof LegacyTownSave) cacheReason=error.message;
     }
   }
   const restored = !!engine;
@@ -170,7 +151,7 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
   function intentionPort(bound:typeof current, candidate:NonNullable<typeof town>):IntentionTrialPort {
     const { life }=candidate.config;
     const assertPlayer=()=>{
-      if(closed || suspendedAt!==undefined || current!==bound || bound.ended || fault || offlineTarget!==undefined)
+      if(closed || suspendedAt!==undefined || current!==bound || bound.ended || fault)
         throw new IntentRejected("stale");
       if(!timelines || !cas || cache!=="ready")
         throw new IntentRejected(cache==="conflict"?"stale":"storage");
@@ -255,34 +236,22 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
       finally { intentionWriting=false;intentionWrite=undefined; }
     }};
   }
-  let suspendedAt:number|undefined, hiddenHoldStart:number|undefined;
+  let suspendedAt:number|undefined;
   let witnessedSince = current.nowMs, currentWitness: WorkTableWitness|undefined;
   if(!restored)watch=bindWatch(current);
   const sight=()=>watch&&(watch.sight.seen.length||watch.sight.target!=="lead")?watch.sight:undefined;
   let live=liveMoments(current);
   let readBook=scrapbookReader(current);
   function dropObservationWitness(){watch?.sample(false);witnessedSince=current.nowMs;currentWitness=undefined;live=liveMoments(current);}
-  const presentation=new PresentationClock(monotonic,blocked=>{
-    // A hidden window can still receive a model result. Only count the part of
-    // its wall-clock absence NOT spent waiting (also across OS sleep).
-    if(suspendedAt!==undefined){
-      const at=wallClock();
-      if(blocked)hiddenHoldStart=at;
-      else if(hiddenHoldStart!==undefined){suspendedAt+=Math.max(0,at-hiddenHoldStart);hiddenHoldStart=undefined;}
-    }
-    checkpoint();
-  });
+  const presentation=new PresentationClock(monotonic,()=>checkpoint());
   const eligibleNow=()=>presentation.eligibleNow();
   function bindGame() {
     const bound = current;
-    return definition && mioPlayer(bound,definition,connected => {
+    return definition && mioPlayer(bound,definition,() => {
       if (bound !== current || closed) return;
-      offlineMode = connected ? "model" : "program";
-      waitingForModel = false;
       automatic = true;
       checkedRevision = -1;
       checkpoint();
-      void continueOffline();
     },trial&&town?{service:trial.service,port:intentionPort(bound,town),
       ...(review?{review:true}:{}),
       ...(trial.semanticRank?{semantic:{life:town.config.life,rank:trial.semanticRank}}:{})}:undefined,
@@ -294,11 +263,8 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
   let game = bindGame();
   if(entrance&&game&&!current.ended){
     game.enterTown(entrance.connection);
-    // A previous visit closed in program mode. Connecting now does not
-    // authorize paid diaries retroactively for that offline interval.
-    if(offlineTarget===undefined)offlineMode="model";
   }
-  if (restored) {game?.recoverAbandonedGeneration();game?.deferOfflineThrough(current.nowMs);}
+  if (restored) {game?.recoverAbandonedGeneration();game?.deferPastJobs(current.nowMs);}
   const life = () => game?.life() ?? world.life;
   let clock = new OnlineSession(current, eligibleNow()), book = notebookReader(current, life());
   let transparent=false;
@@ -358,13 +324,12 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
     } catch { archiveStore=undefined; archiveNotice="旧结局档案无法读取，原记录已保留。"; }
   }
   let busy = false, batchError = "", automatic = true, checkedRevision = -1, closed = false;
-  let waitingForModel = false;
-  let offlineWork: Promise<void> | undefined, offlineController: AbortController | undefined;
+  let remaining=0;
   let interactionDone: Promise<void> | undefined;
   async function interact<T>(run: (active: NonNullable<typeof game>) => Promise<T> | T, configuring = false): Promise<T> {
     if (current.ended) throw new Error("这一段人生已结束。你可以读档，或回看人生档案。");
-    if (closed || suspendedAt!==undefined || fault || !game || busy || intentionWriting || presentation.reason && presentation.reason!=="reading" && !configuring || offlineTarget !== undefined && !(configuring && waitingForModel))
-      throw new Error(fault || (waitingForModel ? "请先选择如何继续离开期间的生活。" : "请等待当前操作结束。"));
+    if (closed || suspendedAt!==undefined || fault || !game || busy || intentionWriting || presentation.reason && presentation.reason!=="reading" && !configuring)
+      throw new Error(fault || "请等待当前操作结束。");
     // Settle already elapsed online time before preparing a player's request,
     // never inside the model transaction where it could invalidate its own evidence.
     tick(false);
@@ -381,23 +346,33 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
       active.idle();
       busy = false;
       interactionDone = undefined; finish();
-      if (active === game && !closed) { checkpoint(); void continueOffline(); }
+      if (active === game && !closed) checkpoint();
     }
   }
   function tick(dispatch=true): void {
     if (closed || fault || suspendedAt !== undefined || intentionWriting || presentation.reason) return;
-    if (offlineTarget !== undefined) {
-      if (dispatch && !waitingForModel) void continueOffline();
-      return;
-    }
     if (game?.advancing) { clock = new OnlineSession(current,eligibleNow()); return; }
     try {
-      clock.pulse(eligibleNow());
-      if (dispatch && !busy && automatic && game && (!trial || !current.paused) &&
-          (offlineMode === "program" || game.models.ordinary) && checkedRevision !== current.historySize) {
-        checkedRevision = current.historySize;
-        if (game.ready()) void interact(g => g.drain()).catch(() => { batchError = "交流任务中断，可在交流记录中重试。"; });
+      let due=false;
+      if(game?.living){
+        const elapsed=clock.elapsed(eligibleNow());
+        if(!current.paused&&!current.ended){
+          // Only time earned *before* a request may remain. PresentationClock
+          // excludes the entire wait; no repayment of model or sleep latency.
+          const target=current.nowMs+remaining+elapsed*current.rate("online");
+          due=game.stepLive(target);
+          remaining=current.ended?0:target-current.nowMs;
+        }
+      }else{
+        remaining=0;
+        clock.pulse(eligibleNow());
+        if(dispatch&&!busy&&game&&(!trial||!current.paused)&&checkedRevision!==current.historySize){
+          checkedRevision=current.historySize;
+          due=game.ready();
+        }
       }
+      if(dispatch&&due&&!busy&&automatic&&game)
+        void interact(g=>g.drain()).catch(()=>{batchError="交流任务中断，可在交流记录中重试。";});
     }
     catch (error) {
       if (!(error instanceof SimulationAdvanceError)) throw error;
@@ -405,7 +380,7 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
     }
   }
   let stamp = "", saveGeneration = 0;
-  function currentStamp() { return [watch?.sight.target,watch?.sight.seen.length,current.nowMs,current.historySize,current.paused,current.rate("online"),current.rate("offline"),offlineMode,offlineTarget,Boolean(presentation.reason)].join(":"); }
+  function currentStamp() { return [watch?.sight.target,watch?.sight.seen.length,current.nowMs,current.historySize,current.paused,current.rate("online"),Boolean(presentation.reason)].join(":"); }
   function writeCurrent(leaving=false): boolean | Promise<boolean> {
     if (!store || fault) return false;
     const generation=++saveGeneration, target=currentStamp();
@@ -418,11 +393,10 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
     };
     try {
       stamp=target;
-      const job=store.write(writeRuntimeCache({checkpointWallMs:(leaving&&hiddenHoldStart!==undefined?wallClock():suspendedAt) ?? wallClock(), snapshot:current.snapshot(),
+      const job=store.write(writeRuntimeCache({checkpointWallMs:suspendedAt ?? wallClock(), snapshot:current.snapshot(),
         ...(!leaving&&presentation.reason?{presentationBlocked:true as const}:{}),
         ...playbackMemory,...(sight()?{sight:sight()!}:{}),
-        ...(timelines ? {timeline:timelines.origin} : {}),
-        ...(game ? {offline:{mode:offlineMode,...(offlineTarget === undefined ? {} : {targetMs:offlineTarget})}} : {})}));
+        ...(timelines ? {timeline:timelines.origin} : {})}));
       return job ? track(job.then(()=>result(true),error=>result(false,error))) : result(true);
     } catch (error) {
       return result(false,error);
@@ -474,79 +448,23 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
     rememberEnding();
     if (cache === "ready" && (force || !formal || stamp!==currentStamp())) void writeCurrent();
   }
-  function stopOffline() {
-    if (offlineController) { offlineController.abort(); game?.interruptOffline(); }
-    offlineWork = undefined; offlineController = undefined;
-  }
-  function continueOffline(): Promise<void> {
-    if (offlineWork) return offlineWork;
-    if (closed || fault || suspendedAt !== undefined || presentation.reason || offlineTarget === undefined || !game || intentionWriting) return Promise.resolve();
-    if (interactionDone) return interactionDone.then(continueOffline);
-    const controller = new AbortController(), active = game, target = offlineTarget;
-    if (timelines) offlineReview.begin(current.nowMs,writtenDates);
-    offlineController = controller;
-    waitingForModel = false;
-    const unavailable = new Set<string>();
-    const start = current.nowMs;
-    const work = advanceByDay(current,target,{signal:controller.signal,
-      ...(offlineMode === "model" ? {checkpoint, resumeCurrentDay:true,
-        ...active.backgroundSocial?{socialStep:active.backgroundSocial}:{},settleDay:async (midnight: number) => {
-        if (!active.pendingDay(midnight)) return;
-        if (!active.models.ordinary) { waitingForModel = true; return false as const; }
-        if (await active.settleOfflineDay(midnight,unavailable) === "unavailable" && !controller.signal.aborted) {
-          batchError = "日记暂未生成，生活已继续。可以在日记页重试。";
-        }
-      }} : formal ? {checkpoint,resumeCurrentDay:resumeProgramDay,settleDay:async (midnight:number) => {
-        if (midnight <= start && !resumeProgramDay) return;
-        // New day in this batch: write only the four local diaries. No story,
-        // proactive dialogue, paid provider, or unrelated historical backlog.
-        resumeProgramDay = true;
-        await active.settleOfflineDay(midnight,unavailable,"program");
-      }} : {})
-    }).then(result => {
-      if (controller.signal.aborted || result !== "complete") return;
-      if (timelines) offlineReview.complete(current.nowMs,writtenDates,timelines.publicRange,(from,to)=>publicBeats(current,from,to));
-      resumeProgramDay = false;
-      active.deferOfflineThrough(current.nowMs);
-      if(active.models.ordinary)offlineMode="model";
-      offlineTarget = undefined;
-      dropObservationWitness();
-      checkedRevision = -1;
-      clock = new OnlineSession(current,eligibleNow());
-      checkpoint();
-    }).catch(() => {
-      if (!controller.signal.aborted) {
-        fault = "离线恢复停在最后成功的一刻。可导出当前进度或读取手动存档。";
-        if (cache === "ready") cache = "protected";
-      }
-    }).finally(() => {
-      if (offlineController === controller) { offlineWork = undefined; offlineController = undefined; }
-    });
-    offlineWork = track(work);
-    return work;
-  }
+  // Only page shutdown and an OS suspend park the simulation. Hiding or
+  // minimizing a live window does not change the clock or its authorizations.
   function suspend() {
-    if (closed || suspendedAt !== undefined) return;
-    if (!presentation.reason && !intentionWriting && !fault && offlineTarget === undefined && !game?.advancing) tick(false);
+    if(closed||suspendedAt!==undefined)return;
+    tick(false);
     dropObservationWitness();
-    suspendedAt = wallClock();
-    if (presentation.reason)hiddenHoldStart=suspendedAt;
+    suspendedAt=wallClock();
     if(trial)game?.idle();
-    stopOffline();
-    checkpoint(canCatchUp&&!current.paused && !current.ended && current.rate("offline") > 0);
+    if(game?.advancing)game.cancelGeneration();
+    checkpoint();
   }
-  function resume():Promise<void> {
-    if(intentionWrite)return intentionWrite.then(resume,resume);
-    if (closed || suspendedAt === undefined) return continueOffline();
-    const elapsed = Math.max(0,(hiddenHoldStart??wallClock()) - suspendedAt);
-    suspendedAt = hiddenHoldStart = undefined;
-    clock = new OnlineSession(current,eligibleNow());
-    if (canCatchUp&&!fault && !current.ended && game) {
-      const target = reserveOfflineTarget(current,elapsed,offlineTarget);
-      if (target > current.nowMs || offlineTarget !== undefined) offlineTarget = target;
-    }
-    checkpoint(!!presentation.reason || elapsed > 0 && !current.paused && !current.ended && current.rate("offline") > 0);
-    return continueOffline();
+  async function resume():Promise<void>{
+    if(intentionWrite)await intentionWrite.catch(()=>{});
+    if(closed||suspendedAt===undefined)return;
+    suspendedAt=undefined;
+    clock=new OnlineSession(current,eligibleNow());
+    if(presentation.reason)checkpoint(true);
   }
   async function settled(signal?:AbortSignal) {
     // Closing is not permission for a hidden provider result or a new paid retry.
@@ -565,10 +483,8 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
   function canRecover(): boolean {
     return !fault && !intentionWriting && (cache === "imported" || cache === "failed");
   }
-  // The folio can still be read during a catch-up. Do not interrupt a
-  // settlement already running; acquire the hold on the next idle pulse.
   function holdView(reason:"story"|"reading"|"explore") {
-    if(closed || suspendedAt!==undefined || !game || intentionWriting || game.advancing || offlineTarget!==undefined)return;
+    if(closed || suspendedAt!==undefined || !game || intentionWriting || game.advancing)return;
     tick(false);
     if(!current.ended&&!fault)return presentation.hold(reason);
   }
@@ -576,7 +492,6 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
   let releaseOpening=opening&&!restored&&!fault&&cache!=="protected"?presentation.hold("reading"):undefined;
   if(releaseOpening)clock=new OnlineSession(current,eligibleNow());
   else if(opening)finishMeeting(current);
-  void continueOffline();
   return {
     playbackMemory,
     get opening(){return !!releaseOpening;},
@@ -595,7 +510,7 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
     holdReading:()=>holdView("reading"),
     holdMap:()=>holdView("story"),
     // A visit is not a pause command or a simulated journey. Do not
-    // interrupt a conversation, an offline batch or another presentation.
+    // interrupt a conversation or another presentation.
     holdExploration(){
       if(busy||presentation.reason)return;
       const release=holdView("explore");
@@ -609,7 +524,7 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
     },
     get presentationHold(){return presentation.reason;},
     sceneLine(view:ReturnType<typeof observeWorld>,visible:boolean){
-      if(!formal||suspendedAt!==undefined||offlineTarget!==undefined||view.time!==current.nowMs)return;
+      if(!formal||suspendedAt!==undefined||view.time!==current.nowMs)return;
       if(view.town?.id!=="lead")return;
       return live(view,visible,monotonic(),id=>readBook.parcels().some(g=>g.uses.some(u=>u.id===id))||
         readBook.opportunities().some(o=>o.steps.some(step=>step.id===id)));
@@ -633,7 +548,7 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
       if(formal)return notePoint(current,source);
     },
     observationCue(view = observeWorld(current,life())){
-      if (!formal || suspendedAt !== undefined || offlineTarget !== undefined || view.time !== current.nowMs) return;
+      if (!formal || suspendedAt !== undefined || view.time !== current.nowMs) return;
       if(watch&&watch.sight.target!=="lead")return;
       currentWitness=witnessWorkTable(view)??currentWitness;
       return observationLiveCue(current,view,timelines?.origin.id ?? "online",witnessedSince,currentWitness);
@@ -642,10 +557,6 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
     cancelModelGeneration() {
       if(closed || intentionWriting || !presentation.has("model"))return;
       game?.cancelGeneration();
-      if(offlineTarget!==undefined) {
-        // Do not start the next day's remote job after an explicit cancel.
-        stopOffline();waitingForModel=true;
-      }
     },
     get recentDialogueTurns(){return rSeriesContext?.recentTurns;},
     setRecentDialogueTurns(turns:number) {
@@ -654,32 +565,24 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
       return recentDialogue.save(turns);
     },
     get returnReview(){return offlineReview.card;}, dismissReview:offlineReview.dismiss,reviewPoint:offlineReview.point,
-    get game() { return game; }, get busy() { return busy || intentionWriting || !!offlineWork && !waitingForModel; }, get ended() { return current.ended; }, formal,
+    get game() { return game; }, get busy() { return busy || intentionWriting; }, get ended() { return current.ended; }, formal,
     interact, activate() { automatic = true; },
     advanceTime(delta:number) {
       if(releaseOpening)throw Error("当前世界时间已暂缓。");
       return interact(async g=>{
         automatic=true;
         const from=current.nowMs,before=writtenDates();
-        await g.advance(delta);
+        remaining=0;
+        try {await g.advance(delta);}
+        finally {clock=new OnlineSession(current,eligibleNow());}
         if(!timelines||current.ended)return;
         offlineReview.begin(from,()=>before);
         offlineReview.complete(current.nowMs,writtenDates,timelines.publicRange,(a,b)=>publicBeats(current,a,b),true);
         dropObservationWitness();
       });
     },
-    get waitingForModel() { return waitingForModel; },
-    get catchingUp() { return offlineTarget !== undefined; },
     bellAt:(at:number)=>!!game?.aoniwa&&schoolBellAt(current,at),
-    suspend, resume, settled, continueOffline,
-    async useProgramOffline() {
-      if (!waitingForModel) return;
-      stopOffline();
-      resumeProgramDay = true;
-      offlineMode = "program"; waitingForModel = false;
-      checkpoint();
-      await continueOffline();
-    },
+    suspend, resume, settled,
     close() {
       if (closed) return;
       suspend(); game?.close(); presentation.clear(); checkpoint(true); closed=true;
@@ -718,8 +621,7 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
         : cacheNotices[cache]);
     },
     get notice() {
-      return this.cacheNotice || (waitingForModel ? "离开期间有日记尚未生成。你可以连接模型，或不连接、先继续生活。" :
-          offlineTarget !== undefined ? "正在回顾这段时间…" : batchError||game?.pairProblem||"");
+      return this.cacheNotice || batchError || game?.pairProblem || "";
     },
     get canRecoverCache() { return canRecover(); },
     recoverCache() {
@@ -734,7 +636,9 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
       if (fault) throw new Error(fault);
       if(intentionWriting)throw new Error("正在确认这轮安排的写入。");
       if(presentation.reason && presentation.reason!=="reading" && command.type!=="rate" && command.type!=="pause")throw Error("当前世界时间已暂缓。");
-      if (closed || offlineTarget !== undefined) throw new Error("请等待离开期间的生活同步完成。");
+      if(closed||suspendedAt!==undefined)throw Error("游戏已暂缓。");
+      if(command.type==="rate"&&(command.channel!=="online"||!presetRates.includes(command.rate)))
+        throw Error("请选择 1、6、12 或 24 倍速。");
       if (game && (command.type === "say" || command.type === "intervene")) throw new Error("请使用澪的交流或神权入口。");
       try {
         if(trial && command.type==="pause" && command.paused)game?.idle();
@@ -750,22 +654,20 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
     save() { tick(false); return writeManualSave(current.snapshot(),timelines?.origin,playbackMemory.transfer,playbackMemory.arrival,sight()); },
     load(source: string) {
       if (busy || intentionWriting) throw new Error("请等待当前操作结束后读档。");
-      const data = readManualRecord(source), loaded = world.restore(data.snapshot);
+      const data = readManualRecord(source,formal&&!rSeriesContext), loaded = world.restore(data.snapshot);
       if(recollection&&data.timeline&&loaded.attribute(recallBranchKey)!==null&&loaded.attribute(recallBranchKey)!==data.timeline.id)
         throw new TownSaveError("主动回想档不属于所声明的存档分支");
       const loadedWatch=bindWatch(loaded,data.sight);
       rememberEnding();
       timelines?.fork(loaded,data.timeline);
       if(recollection&&timelines)bindRecollectionBranch(loaded,timelines.origin.id);
-      stopOffline();
       offlineReview.clear();
       game?.close(); presentation.clear(); releaseOpening=undefined; current = loaded; watch=loadedWatch; dropObservationWitness(); game = bindGame();
       game?.recoverAbandonedGeneration();
       if(data.transfer)playbackMemory.transfer=data.transfer;else delete playbackMemory.transfer;
       if(data.arrival)playbackMemory.arrival=data.arrival;else delete playbackMemory.arrival;
-      game?.deferOfflineThrough(current.nowMs);
-      resumeProgramDay = false;
-      offlineTarget = undefined; offlineMode = "program"; waitingForModel = false;
+      game?.deferPastJobs(current.nowMs);
+      remaining=0;
       stamp="";
       clock = new OnlineSession(current,eligibleNow()); book = notebookReader(current,life());
       readBook=scrapbookReader(current);

@@ -5,20 +5,17 @@ import { playerRuntime } from "../src/player/runtime.ts";
 import { offlineReviewBook } from "../src/player/offline-review.ts";
 import type { ArchiveEntry } from "../src/core/world.ts";
 
-test("只在真实离线补算成功后出现回顾，暂停、在线推进、读档、重复恢复不触发",async()=>{
+test("暂停、休眠、跨月、读档和重复恢复都不补算，也不凭空多出回顾",async()=>{
   let wall=Date.UTC(2026,11,6,18);
   const w=playerRuntime(new Date(wall),()=>0,undefined,false,true,undefined,()=>wall);
   try{
     assert.equal(w.returnReview,undefined);
-    w.submit({type:"rate",channel:"offline",rate:1});w.submit({type:"pause",paused:true});
+    assert.throws(()=>w.submit({type:"rate",channel:"offline",rate:1}));w.submit({type:"pause",paused:true});
     w.suspend();wall+=DAY_MS;await w.resume();assert.equal(w.returnReview,undefined);
     const original=w.save();w.submit({type:"pause",paused:false});
-    const from=w.observe().time;w.suspend();wall+=3*DAY_MS;await w.resume();
-    const r=w.returnReview!;assert.equal(r.from,from);assert.equal(r.through,from+3*DAY_MS);
-    assert.ok(r.moments.some(m=>m.includes("分组")));assert.ok(r.moments.length<=3);
-    assert.equal(r.diaries,w.game!.journal().diaryEntries.length);
-    await w.interact(g=>g.drain());const after=w.save();w.dismissReview();await w.resume();assert.equal(w.returnReview,undefined);assert.equal(w.save(),after);
-    w.suspend();wall+=60_000;await w.resume();assert.deepEqual(w.returnReview!.moments,[]);
+    const from=w.observe().time,before=w.save();w.suspend();wall+=31*DAY_MS;await w.resume();
+    assert.equal(w.observe().time,from);assert.equal(w.save(),before);
+    await w.resume();assert.equal(w.returnReview,undefined);assert.equal(w.save(),before);
     w.load(original);assert.equal(w.returnReview,undefined);await w.interact(g=>g.advance(DAY_MS));assert.equal(w.returnReview,undefined);
   }finally{w.close();}
 });

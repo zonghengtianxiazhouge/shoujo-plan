@@ -2,13 +2,12 @@ import { windNarrator } from "./wind-narrator.ts";
 import { desktopBridge, desktopDocument } from "../adapters/desktop-client.ts";
 import type { PlayerRuntime } from "./runtime.ts";
 import type { Observation } from "../observation/types.ts";
-import { quickTalk,explainPace } from "./school-life.ts";
 import { windFrame } from "./wind-frame.ts";
 import { icon } from "./icons.ts";
 import { createPageHost } from "./page-host.ts";
 import { createBookmarks } from "./folio-bookmarks.ts";
 import { paceEntrance } from "./navigation-gesture.ts";
-import { leafGlyph, presetRates, sceneFrame, sceneRoutes, type SceneRoute as Route } from "./scene-frame.ts";
+import { leafGlyph, sceneFrame, sceneRoutes, type SceneRoute as Route } from "./scene-frame.ts";
 import { paperDetail } from "./episode-paper.ts";
 import { createAlbum,playLabel } from "./album.ts";
 import { createScrapbook } from "./scrapbook-page.ts";
@@ -165,7 +164,7 @@ export function startTownPlayer(world:PlayerRuntime, mountObserver:MountObserver
   const playTryout=async(kind:"focus"|"scene")=>{
     if(!experience)return;
     const figure=scene.querySelector("#life-scene");
-    if(world.watch&&world.watch.sight.target!=="lead"||recovering||figure?.hasAttribute("data-private")||figure?.hasAttribute("data-awaiting-private")||world.catchingUp){
+    if(world.watch&&world.watch.sight.target!=="lead"||recovering||figure?.hasAttribute("data-private")||figure?.hasAttribute("data-awaiting-private")){
       const note=el("story-tryout-note");note.hidden=false;setText(note,"请回到可以观察澪的场景后再试。");return;
     }
     el("story-tryout-note").hidden=true;navigate("observe",true);
@@ -181,7 +180,7 @@ export function startTownPlayer(world:PlayerRuntime, mountObserver:MountObserver
   let illustration:Clipping|undefined;
   function play(item:Clipping,fromBook:boolean){
     const id=item.point;
-    const ask=id&&!world.ended&&!hasDraft()&&!world.busy&&!world.catchingUp?
+    const ask=id&&!world.ended&&!hasDraft()&&!world.busy?
       ()=>askAbout({id,line:dayLabel(item.at)+"　"+item.line}):undefined;
     album.play(item,fromBook,ask);
   }
@@ -340,61 +339,18 @@ export function startTownPlayer(world:PlayerRuntime, mountObserver:MountObserver
   });
   sheet.addEventListener("click",e=>{if(e.target!==sheet)return;const r=sheet.getBoundingClientRect();
     if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)navigate("observe",true);});
-  const speed=el<HTMLSelectElement>("speed"), speedDialog=el<HTMLDialogElement>("custom-speed");
-  const speedInput=el<HTMLInputElement>("speed-value"), speedError=el("speed-error");
-  const customOption=speed.querySelector<HTMLOptionElement>('option[value="current"]')!;
+  const speed=el<HTMLSelectElement>("speed");
   function syncSpeed(){
-    const selected=presetRates.includes(view.rate)?String(view.rate):"current";
-    if(selected==="current")setText(customOption,view.rate+"×");
-    customOption.hidden=selected!=="current";
-    if(speed.value!==selected)speed.value=selected;
-    speed.disabled=world.opening||world.ended||world.catchingUp;
-  }
-  const speedStatus=el("speed-status");
-  let brief:number|undefined;
-  function changeSpeedNotice(message:string,show:boolean){
-    clearTimeout(brief);
-    speedStatus.classList.toggle("sr-only",!show);
-    setText(speedStatus,message);
-    if(show)brief=window.setTimeout(()=>speedStatus.classList.add("sr-only"),4500);
-  }
-  function applySpeed(rate:number){
-    try{
-      const result=world.submit({type:"rate",channel:"online",rate});
-      if(!result.accepted)throw new Error(result.text);
-      const social=rate>=10&&explainPace(world.game);
-      changeSpeedNotice(social?`${rate}× · ${quickTalk}`:`时间倍率已设为 ${rate}×。`,social);
-      return "";
-    }catch{return "时间倍率未生效，请稍后重试。";}
-    finally{refresh();}
-  }
-  function editSpeedError(message:string){
-    setText(speedError,message);speedError.hidden=!message;
-    if(message)speedInput.setAttribute("aria-invalid","true");else speedInput.removeAttribute("aria-invalid");
+    if(speed.value!==String(view.rate))speed.value=String(view.rate);
+    speed.disabled=world.opening||world.ended;
   }
   speed.onchange=()=>{
-    if(speed.value==="custom"){
-      syncSpeed();
-      speedInput.value=String(view.rate||1);editSpeedError("");
-      speedDialog.showModal();speedInput.select();
-    }else{
-      const error=applySpeed(Number(speed.value));
-      if(error)changeSpeedNotice(error,true);
-    }
+    try {
+      const result=world.submit({type:"rate",channel:"online",rate:Number(speed.value)});
+      setText(el("speed-status"),result.text);
+    }catch{setText(el("speed-status"),"时间倍率未生效，请稍后重试。");}
+    refresh();
   };
-  speedInput.oninput=()=>editSpeedError("");
-  speedDialog.querySelector("form")!.onsubmit=event=>{
-    event.preventDefault();
-    if(!speedInput.validity.valid){
-      editSpeedError(el("speed-help").textContent!);speedInput.focus();return;
-    }
-    const error=applySpeed(speedInput.valueAsNumber);
-    if(error){editSpeedError(error);return;}
-    speedDialog.close();
-  };
-  el("speed-cancel").onclick=()=>speedDialog.close();
-  el("offline-connect").onclick=()=>navigate("settings",true,"models");
-  el("offline-program").onclick=()=>{void world.useProgramOffline().then(refresh);refresh();};
   el("clock-pause").onclick=()=>{
     try{world.submit({type:"pause",paused:!view.paused});}catch{setText(el("runtime-message"),"时间未能暂停或继续，请稍后重试。");el("runtime-notice").hidden=false;}refresh();
   };
@@ -510,7 +466,7 @@ export function startTownPlayer(world:PlayerRuntime, mountObserver:MountObserver
     if(visibleMode!==world.transparent){visibleMode=world.transparent;reading.modeChanged();}
     if(wind&&(active!=="observe"||recovering))releaseReading??=world.holdReading();
     else if(releaseReading){releaseReading();releaseReading=undefined;}
-    if(recovering&&!world.catchingUp&&!document.hidden&&!root.querySelector("dialog[open]"))recovery.showModal();
+    if(recovering&&!document.hidden&&!root.querySelector("dialog[open]"))recovery.showModal();
     view=world.observe();const date=new Date(view.time);
     narration?.update(view.time);
     if(!wind){
@@ -522,11 +478,11 @@ export function startTownPlayer(world:PlayerRuntime, mountObserver:MountObserver
     if(skyline)skyline.refresh(view,site,settings.category==="saves");
     else setText(placeMap,site);
     const privateShot=!!view.town&&shotFor(view.town).private;
-    settings.sound?.update(view,active==="observe"&&!recovering&&!world.opening&&!world.catchingUp&&
+    settings.sound?.update(view,active==="observe"&&!recovering&&!world.opening&&
       !world.game?.advancing&&!privateShot,world.bellAt);
     if(compass){
       compass.hidden=active!=="observe"||!view.town||privateShot||recovering||world.ended;
-      compass.disabled=world.busy||world.catchingUp||!!world.presentationHold;
+      compass.disabled=world.busy||!!world.presentationHold;
     }
     updateHudAction(privateShot);
     const weather=el("weather"),forecast=view.weatherLabel;
@@ -542,15 +498,13 @@ export function startTownPlayer(world:PlayerRuntime, mountObserver:MountObserver
     if(pause.dataset.paused!==String(view.paused)){
       pause.dataset.paused=String(view.paused);pause.innerHTML=icon(view.paused?"play":"pause")+'<kbd>空格</kbd><span>'+(view.paused?"继续":"暂停")+'</span>';
       pause.setAttribute("aria-label",view.paused?"继续时间":"暂停时间");pause.setAttribute("aria-pressed",String(view.paused));
-    }pause.disabled=world.opening||world.ended||world.catchingUp;
+    }pause.disabled=world.opening||world.ended;
     el<HTMLButtonElement>("power").disabled=world.opening||world.ended;
     waiting.hidden=world.presentationHold!=="model";
     if(!waiting.hidden){const target=power.node.open?power.node:sheet.open?sheet:menu?.open?menu:root;
       if(waiting.parentElement!==target)target.append(waiting);}
     else if(waiting.parentElement!==root)root.append(waiting);
     setText(el("runtime-message"),world.notice);el("runtime-notice").hidden=!world.notice;
-    el("offline-actions").hidden=!world.waitingForModel;
-    el<HTMLButtonElement>("offline-program").disabled=world.busy;
     const powers=world.game?.powers();
     discovery.refresh(view.time,active,powers,narration?.showingHint);
     if(menu){
@@ -570,13 +524,13 @@ export function startTownPlayer(world:PlayerRuntime, mountObserver:MountObserver
     root.toggleAttribute("data-clock-paused",view.paused);
     if(!discovery.allows(active)){navigate("observe",true);return;}
     const watchingMio=!world.watch||world.watch.sight.target==="lead";
-    const onScreen=!recovering&&!world.opening&&active==="observe"&&!hudHidden&&!privateShot&&!document.hidden&&!world.catchingUp&&
+    const onScreen=!recovering&&!world.opening&&active==="observe"&&!hudHidden&&!privateShot&&!document.hidden&&
       !root.querySelector("dialog[open]")&&!world.returnReview&&!experience?.active()&&!album.active()&&!world.ended;
     watching.refresh(onScreen,wind&&!recovering&&!chatOpen&&el("reply-preview").hidden);
     reading.refresh("observe");
     if(active==="scrapbook")scrapbook.refresh();else if(active!=="observe")reading.refresh(active);
     settings.refresh();if(power.node.open)power.refresh(powers);
-    const response=conversation.refresh(!recovering&&watchingMio&&active==="observe"&&!hudHidden&&!privateShot&&!menu?.open&&!power.node.open&&!speedDialog.open&&!experience?.active()&&!album.active());
+    const response=conversation.refresh(!recovering&&watchingMio&&active==="observe"&&!hudHidden&&!privateShot&&!menu?.open&&!power.node.open&&!experience?.active()&&!album.active());
     // A reply that arrived during another action is history, not evidence of a reaction here.
     offeredCue=!world.opening && experience && watchingMio && active==="observe" && !hudHidden && !privateShot && !power.node.open && !album.active() &&
       !recovering && !experience.active() ? world.observationCue(view) : undefined;
@@ -602,20 +556,33 @@ export function startTownPlayer(world:PlayerRuntime, mountObserver:MountObserver
     detail.show(conversation.paper??line?.paper);
     const run=view.town?.action;
     const recent=watchingMio&&response&&run&&run.segmentStart<=response.at&&response.at<=view.time;
-    observer.update(view,!world.catchingUp&&!experience?.active()&&!album.active(),recent?(response.motion??true):false,line?.peer);
+    observer.update(view,!experience?.active()&&!album.active(),recent?(response.motion??true):false,line?.peer);
   }
   scene.addEventListener("shoujo-observation-performance",refresh);
   root.dataset.page="observe";
   if(world.opening)showComposer(true,true);
   refresh();world.checkpoint();
-  const pulse=setInterval(()=>{world.tick();refresh();},500),checkpoint=setInterval(()=>world.checkpoint(),5000);
-  const onPageHide=()=>{settings.sound?.reset();experience?.dismiss();conversation.suspend();if(!exploring)observer.reset();world.suspend();};
-  const onDocumentHide=(event:PageTransitionEvent)=>{onPageHide();if(!event.persisted)world.close();};
-  const onPageShow=()=>{if (!closing && !document.hidden) void world.resume().then(refresh);};
-  const onVisibility=()=>document.hidden ? onPageHide() : onPageShow();
+  let sleeping=false,parked=false;
+  const pulse=setInterval(()=>{world.tick();if(!document.hidden)refresh();},500);
+  const checkpoint=setInterval(()=>world.checkpoint(),5000);
+  function hide(){
+    settings.sound?.reset();experience?.dismiss();conversation.suspend();
+    if(!exploring)observer.reset();
+    world.dropObservationWitness();
+  }
+  const onPageHide=()=>{hide();world.suspend();};
+  const onDocumentHide=(event:PageTransitionEvent)=>{parked=true;onPageHide();if(!event.persisted)world.close();};
+  const resume=()=>{if(!sleeping&&!parked&&!closing)void world.resume().then(()=>{if(!document.hidden)refresh();});};
+  const onPageShow=()=>{parked=false;resume();};
+  const onVisibility=()=>{if(document.hidden){hide();world.checkpoint();}else refresh();};
   document.addEventListener("visibilitychange",onVisibility);
   window.addEventListener("pagehide",onDocumentHide);window.addEventListener("pageshow",onPageShow);
   const desktop=desktopDocument() && window.shoujoDesktop ? desktopBridge() : undefined;
+  const removeClock=desktop?.onClock?.(event=>{
+    if(event==="pulse"){if(!closing&&!sleeping&&!parked)world.tick();return;}
+    sleeping=event==="sleep";
+    if(sleeping)onPageHide();else resume();
+  });
   const removePrepare=desktop?.onPrepareClose(async()=>{
     closing?.abort();
     const attempt=closing=new AbortController();
@@ -626,11 +593,10 @@ export function startTownPlayer(world:PlayerRuntime, mountObserver:MountObserver
   });
   const removeCancel=desktop?.onCloseCancelled(()=>{
     closing?.abort();closing=undefined;
-    root.inert=false;onPageShow();
+    root.inert=false;resume();
   });
-  if (document.hidden) onPageHide();
-  else if (world.catchingUp) onPageShow();
-  return {destroy(){removePrepare?.();removeCancel?.();closing?.abort();narration?.reset();album.destroy();experience?.dispose();discovery.destroy();conversation.destroy();observer.destroy();clearTimeout(brief);clearInterval(pulse);clearInterval(checkpoint);document.removeEventListener("keydown",onEscape);
+  if(document.hidden)hide();
+  return {destroy(){removePrepare?.();removeCancel?.();removeClock?.();closing?.abort();narration?.reset();album.destroy();experience?.dispose();discovery.destroy();conversation.destroy();observer.destroy();clearInterval(pulse);clearInterval(checkpoint);document.removeEventListener("keydown",onEscape);
     document.removeEventListener("visibilitychange",onVisibility);window.removeEventListener("pagehide",onDocumentHide);
     window.removeEventListener("pageshow",onPageShow);reading.destroy();scrapbook.dispose();releaseReading?.();world.close();host.destroy();settings.destroy();}};
 }

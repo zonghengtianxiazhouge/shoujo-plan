@@ -256,13 +256,14 @@ export class SimulationEngine {
     }, json(payload));
     if (result !== undefined) throw new Error(`${id} 必须同步结算且不返回值`);
     if (!commit) return;
+    const record = kind === "behavior" || this.#registry.event(id).record?.(read) !== false;
     for (const [key, value] of attributes) this.#attributes.set(key, value);
     for (const key of canceled) this.#queue.remove(key);
     for (const event of events) if (!canceled.has(event.sequence)) this.#queue.push(event);
     for (const note of notes) this.#history.push(note);
     this.#nextSequence = sequence;
     this.#random = new SeededRandom(seed, random.snapshot().state);
-    this.#history.push({ atMs, kind, id, payload });
+    if (record) this.#history.push({ atMs, kind, id, payload });
     for (const wake of this.#listeners.get(id) ?? []) void Promise.resolve().then(wake);
   }
 }

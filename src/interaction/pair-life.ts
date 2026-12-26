@@ -76,7 +76,7 @@ function unavailable(life:LifeConfig,story:StoryState,p:Person,actor:string,slot
   const lead=slot.time-30*MINUTE,end=slot.time+life.actions[slot.action]!.minutes*MINUTE;
   const clash=plansNear(life.actors[actor]!,p,slot.time).find(x=>x.start<end&&x.end>lead);
   if(clash)return clash.entry.untilEnd?"class":"unavailable";
-  if(Object.values(story.active).some(x=>x.slot?.actors.includes(actor)&&x.slot.depart<end&&x.slot.end>lead))
+  if(Object.values(story.active).some(x=>x.slot?.actors.includes(actor)&&!x.slot.absent?.includes(actor)&&x.slot.depart<end&&x.slot.end>lead))
     return "unavailable";
   return null;
 }
@@ -347,19 +347,20 @@ export function registerPair(registry:SimulationRegistry,life:LifeConfig,config:
   registry.registerEvent({id:PREPARE,handle(ctx,raw){
     const id=String(raw),c=storyAt(ctx).active[id],s=c?.slot;
     if(!s||c?.status!=="active"||s.stage!=="soft"||!id.startsWith("pair-"))return;
-    const people=s.actors.map(a=>lifeActor(ctx,a));
+    const coming=s.actors.filter(a=>!s.absent?.includes(a));
+    const people=coming.map(a=>lifeActor(ctx,a));
     if(people.some(p=>p.venueHold||p.active.some(a=>a.route||a.origin)||!fitBody(life,p,s.action,ctx.nowMs))){
       applyStoryInput(life,ctx,{op:"cancel",id,request:"unable-"+id});return;
     }
     let depart=s.start;
     for(const [i,p] of people.entries()){
-      const path=route(life,lifeEnvironment(ctx),p.place,s.place,ctx.nowMs,s.actors[i]);
+      const path=route(life,lifeEnvironment(ctx),p.place,s.place,ctx.nowMs,coming[i]);
       if(!path)return;
       depart=Math.min(depart,s.start-path.travelMinutes*MINUTE);
     }
     if(depart<ctx.nowMs)return;
     leaveForSlot(ctx,id,depart);
-    for(const a of s.actors)holdVenue(ctx,a,id,depart+1);
+    for(const a of coming)holdVenue(ctx,a,id,depart+1);
   }});
   registry.registerEvent({id:ARRIVE,handle(ctx,id){
     const e=records(ctx).find(e=>e.id===id);

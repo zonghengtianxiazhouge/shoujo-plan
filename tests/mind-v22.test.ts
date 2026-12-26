@@ -9,7 +9,7 @@ import { at,town } from "./fixtures/lived-stories.ts";
 import { bindMioSession } from "../src/app/mio-session.ts";
 
 test("开局、越界、解冻样本只给对应的来话；同学、独处不继承玩家对话",()=>{
-  const voice=(privacyKnown:boolean,thawed=false)=>characterSystem("lead","voice","",false,false,thawed,{privacyKnown});
+  const voice=(privacyKnown:boolean,thawed=false)=>characterSystem("lead","voice","",false,thawed,{privacyKnown});
   assert.ok(voice(false).startsWith(mio));
   assert.doesNotMatch(voice(false),/我就盯着你写作业|你能看见|能不能看见|我电脑上|一句两句就行/);
   assert.match(voice(false),/零碎念头.*直接留空沉默/);
@@ -22,11 +22,11 @@ test("开局、越界、解冻样本只给对应的来话；同学、独处不�
   }
   for(const actor of ["lead","chinatsu","rina","shiori"] as const){
     for(const scene of ["peer","solo"] as const){
-      const text=characterSystem(actor,scene,"",false,false,true,{privacyKnown:true});
+      const text=characterSystem(actor,scene,"",false,true,{privacyKnown:true});
       assert.doesNotMatch(text,/开局语感样本|松下来之后的语感样本|我就盯着你写作业|那道声音/);
     }
   }
-  assert.match(characterSystem("lead","solo","",false,false,false,{heard:true}),/那道声音/);
+  assert.match(characterSystem("lead","solo","",false,false,{heard:true}),/那道声音/);
   const silent=turnResult({mind:"又来",say:"",mood:null,do:null},{key:"v",actor:"lead",scene:"voice",reason:"来话"});
   assert.equal(silent.say,"");
   assert.equal(silent.mind,"又来");

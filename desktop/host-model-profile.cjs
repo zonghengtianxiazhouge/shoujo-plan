@@ -7,7 +7,7 @@ const {randomUUID} = require('node:crypto');
 const {providerAddress} = require('./host-model.cjs');
 
 const byLane = new Map([
-  ['ordinary',['understand','express','daily','story']],
+  ['ordinary',['understand','express','daily','story','autonomy','social','growth','oracle']],
   ['wish',['plan','verify']],
 ]);
 const formats = new Set(['chat','responses','anthropic']);
@@ -25,7 +25,7 @@ function validated(profile,lane) {
   expect(tasks && eachKey(profile,['root','tasks']) && eachKey(profile.tasks,tasks));
 
   function slot(row,root=false) {
-    expect(eachKey(row,['provider','model','effort','key']) &&
+    expect(eachKey(row,['provider','model','effort','key','using']) &&
       typeof row.model==='string' && (!row.model || modelID.test(row.model)) &&
       (row.effort===undefined ? !root : efforts.has(row.effort)));
     let provider, key;
@@ -38,7 +38,8 @@ function validated(profile,lane) {
       provider={preset:p.preset,protocol:p.protocol,baseURL:p.baseURL};
       key=row.key;
     } else expect(!root && row.key===undefined);
-    return {...(provider?{provider,key}:{}),model:row.model,...(row.effort!==undefined?{effort:row.effort}:{})};
+    if(row.using!==undefined)expect(!root&&!provider&&lane==='ordinary'&&tasks.includes(row.using)&&row.using!=='story'&&row.model);
+    return {...(provider?{provider,key}:{}),...(row.using?{using:row.using}:{}),model:row.model,...(row.effort!==undefined?{effort:row.effort}:{})};
   }
   const root=slot(profile.root,true), normalized={root,tasks:{}};
   for(const task of tasks){
@@ -47,7 +48,12 @@ function validated(profile,lane) {
     expect(!row.provider || row.model);
     normalized.tasks[task]=row;
   }
-  for(const task of tasks)if(task!=='story'||normalized.tasks.story?.model)expect(root.model || normalized.tasks[task]?.model);
+  // References point directly at a configured service. No chains or cross-lane grants.
+  for(const row of Object.values(normalized.tasks))if(row.using)expect(normalized.tasks[row.using]?.provider);
+  // Existing encrypted profiles may predate the default model. Do not broaden a
+  // missing binding to a different model, or strand an otherwise readable profile.
+  for(const task of tasks)if(!['story','autonomy','social','growth','oracle'].includes(task))
+    expect(root.model || normalized.tasks[task]?.model);
   // Catch a key pasted into any displayed route text, even if it is the key of another slot.
   const rows=[root,...Object.values(normalized.tasks)], secrets=rows.map(row=>row.key).filter(Boolean);
   for(const row of rows)for(const secret of secrets){
@@ -152,8 +158,9 @@ function createModelProfiles({directory,safeStorage,platform=process.platform}) 
       expect(record && record.id===ref.profile);
       const {root,tasks}=record.profile;
       const row=ref.slot==='root'?root:tasks[ref.slot];
+      if(['autonomy','social','growth','oracle'].includes(ref.slot))expect(row);
       if(ref.slot==='story')expect(row?.model); // opening the local-story default is never allowed from the vault
-      const auth=row?.provider?row:root;
+      const auth=row?.using?tasks[row.using]:row?.provider?row:root;
       expect(auth.provider.protocol===provider.protocol &&
         providerAddress(auth.provider.baseURL,auth.provider.protocol)===provider.base &&
         (provider.model===undefined||provider.model===(row?.model||root.model)));

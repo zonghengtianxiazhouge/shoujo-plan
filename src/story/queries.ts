@@ -52,7 +52,7 @@ export function availability(w: QueryWorld, actor: string, action: string, start
   }
   for (const other of Object.values(story.active)) {
     const slot = other.slot;
-    if (!slot || other.id === chain.id || !slot.actors.includes(actor) || other.frozenAt !== null) continue;
+    if (!slot || other.id === chain.id || !slot.actors.includes(actor) || slot.absent?.includes(actor) || other.frozenAt !== null) continue;
     const travelConflict = slot.depart < slot.start && overlap(start, end, slot.depart, slot.start) &&
       !compatible(proposed, life.actions[life.travelAction]!);
     const visitConflict = overlap(start, end, slot.start, slot.end) && !compatible(proposed, life.actions[slot.action]!);
