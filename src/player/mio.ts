@@ -26,8 +26,6 @@ import type { Job, Sent, Turn } from "../interaction/types.ts";
 import { storyView } from "../story/runtime.ts";
 import type { Chain } from "../story/types.ts";
 import type { Environment, Person } from "../life/types.ts";
-import { supportPlan } from "../content/town/interventions.ts";
-import type { Support } from "../content/town/interventions.ts";
 import { townEnding } from "../content/town/simulation.ts";
 import { powerEdition } from "../content/town/power-rules.ts";
 import { location } from "../life/places.ts";
@@ -303,30 +301,17 @@ export function mioPlayer(engine: SimulationEngine, definition: ReturnType<typeo
       const s = divineView(engine);
       const last = Object.entries(s.receipts).filter(([,r])=>r.source==="wish").at(-1);
       const result = last && outcome(engine,last[0]);
-      const help = Object.keys(s.receipts).filter(id=>id.startsWith("help-")).at(-1);
-      const helpResult=help && outcome(engine,help);
-      const archive = formal && helpResult === "failed" ? storyView(engine).archive : {};
-      const closed = help ? s.receipts[help]!.chains.flatMap(id => archive[id] ? [archive[id]!] : []) : [];
-      const lastSupport = formal ? opportunityOutcome(helpResult || undefined,closed) : helpResult === "fulfilled" ? "最近登记的机会已经发生。" :
-        helpResult === "failed" ? "最近登记的机会没能成行。" : helpResult === "pending" ? "最近登记的机会还在等待。" : "";
       return { coins:person().resources[formal?"cny":"coins"], rain:s.powers.includes("weather"), grantCoins:s.powers.includes("resource"), opportunity:s.powers.includes("chain.create"),
         modern:isModern, passage:isModern && s.powers.includes("passage"),
         oracle:isModern ? s.powers.includes("oracle") : undefined,
         extensions:s.extensionsEnabled === true, studyGranted:s.powers.includes(studyPower), knowledge:person().attributes.knowledge,
-        lastSupport,last:formal ? result === "pending" ? "神谕尚未生效" :
+        last:formal ? result === "pending" ? "神谕尚未生效" :
           result === "fulfilled" || result === "applied" ? "神谕已生效" : result === "failed" ? "神谕未能生效" : "" :
           result === "pending" ? "最近愿望仍在发展。" : result === "fulfilled" ? "最近愿望已实现。" : result === "failed" ? "最近机会已结束。" : "" };
     },
     extensions(enabled:boolean) { engine.runBehavior(SET_EXTENSIONS,enabled); },
     study() { directPower(engine, request(), { operations:[{op:studyPower,delta:1}] }); },
     grant(stage:string) { engine.runBehavior(GRANT,stage); },
-    support(key:Support) {
-      const id="help-"+key+"-"+engine.historySize;
-      directPower(engine,id,supportPlan(key,engine.nowMs,id));
-      engine.advanceVirtual(0);
-      if (formal) return "契机已创造";
-      return "机会已登记。澪会自己决定要不要去，结果会留在生活足迹里。";
-    },
     direct(power:"rain"|"coins") {
       if (modern()) return performPower(power==="rain" ? {kind:"weather",weather:"rain"} :
         {kind:"gift",key:"cny",quantity:60}).text;

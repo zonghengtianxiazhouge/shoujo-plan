@@ -37,7 +37,7 @@ export function panels(world:PlayerRuntime,getView:()=>Observation,send:(cmd:Com
       <label class="file-pick">${icon("load")}读取文件<input class="sr-only" id="load-file" type="file" accept=".json,application/json"></label></div>
       <p id="cache-status" class="quiet" role="status" hidden></p>
       <div class="choices"><button id="restore-cache" hidden>恢复自动保存</button></div>
-      ${world.formal?"":'<p class="quiet">校园地点与阶段授权仍为试玩配置。</p>'}`;
+      <p class="quiet">校园地点与阶段授权仍为试玩配置。</p>`;
     if(world.game)mio.settings();
     body.querySelector("#pause-world")!.addEventListener("click",()=>{const r=send({type:"pause",paused:!getView().paused});note.textContent=r.text;});
     for(const channel of ["online","offline"] as const) {
@@ -104,8 +104,7 @@ export function panels(world:PlayerRuntime,getView:()=>Observation,send:(cmd:Com
     const key=JSON.stringify([active,v.place,v.people.map(p=>p.activity),entries,directory,archives.length]);
     if(last===key)return;last=key;
     if(active==="town") {
-      const rows=listing(directory.map(p=>[p.label,(p.label===v.place?(world.formal?"澪在这里":"她在这里")+(p.lines?"。":""):"")+p.lines]));
-      if(world.formal)rows.classList.add("town-directory");
+      const rows=listing(directory.map(p=>[p.label,(p.label===v.place?"她在这里"+(p.lines?"。":""):"")+p.lines]));
       body.replaceChildren(rows,...(v.scene==="street" ? [paragraph(`她现在的位置：${v.place}。`)]:[]));
     }
     if(active==="people") body.replaceChildren(paragraph(`此刻在${v.place}`),listing(v.people.map(p=>[p.name,p.activity])));
