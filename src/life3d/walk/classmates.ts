@@ -109,6 +109,10 @@ function poseStudent(shape:T.BufferGeometry,material:T.Material,mark:Plan['schoo
  // Capture rest matrices in mesh space before moving to the actual seat.
  // The shared palette reads them before the first scene update.
  mesh.updateMatrixWorld(true);
+ // The seat is fixed. Compose only the local transforms changed by a move
+ // or a pose; Three still propagates each joint and any parent movement.
+ mesh.matrixAutoUpdate=false;
+ for(const joint of bones)joint.matrixAutoUpdate=false;
  mesh.boundingSphere=new T.Sphere(new T.Vector3(0,.185,.186),.957);
  const world=new T.Box3(),placement=new T.Matrix4();
  let current:T.BufferGeometry|undefined;
@@ -124,7 +128,7 @@ function poseStudent(shape:T.BufferGeometry,material:T.Material,mark:Plan['schoo
   }
   return view.intersectsBox(world)&&!shadowCover(view)?.hides(world);
  };
- mesh.position.set(x,y,z);mesh.rotation.y=yaw;
+ mesh.position.set(x,y,z);mesh.rotation.y=yaw;mesh.updateMatrix();
  const phase=seed*13.651;
  const speed=.811+.339*Math.abs(Math.sin(seed*4.318));
  let posedAt=NaN,eating=false;
@@ -134,7 +138,8 @@ function poseStudent(shape:T.BufferGeometry,material:T.Material,mark:Plan['schoo
   posedAt=time;eating=lunch;
   student.dirty=true;
   const t=(time+phase)*speed;
-  blink.scale.y=1-.95*(1-smooth(Math.abs(t%3.723-1.904),.017,.091));
+  const opening=1-.95*(1-smooth(Math.abs(t%3.723-1.904),.017,.091));
+  if(blink.scale.y!==opening){blink.scale.y=opening;blink.updateMatrix();}
   const turn=Math.sin(.611*t);
   if(lunch){
    neck.rotation.set(.152+.162*turn+.045*Math.sin(2.49*t),.213*Math.sin(.746*t),.078*Math.sin(.832*t));
@@ -146,6 +151,7 @@ function poseStudent(shape:T.BufferGeometry,material:T.Material,mark:Plan['schoo
    // while looking up, then return to the same notebook.
    arm.rotation.set(-.12*(1-writing),(.019*Math.sin(t*12.681)+.107*Math.sin(2.57*t))*writing,0);
   }
+  neck.updateMatrix();arm.updateMatrix();
  }
  return student;
 }
@@ -233,8 +239,11 @@ export function classmates(scene:T.Scene,nav:TownPath,shapes:Map<string,T.Buffer
     const name=state.kind+state.look;
     const mesh=seat.mesh;
     mesh.geometry=shapes.get(name)!;mesh.name=name;mesh.visible=true;
-    mesh.position.set(u,v,w);
-    if(mesh.rotation.y!==state.yaw)mesh.rotation.y=state.yaw;
+    if(mesh.position.x!==u||mesh.position.y!==v||mesh.position.z!==w||mesh.rotation.y!==state.yaw){
+     mesh.position.set(u,v,w);
+     if(mesh.rotation.y!==state.yaw)mesh.rotation.y=state.yaw;
+     mesh.updateMatrix();
+    }
     seat.pose(time,state.kind!=='pupil');
     continue;
    }
