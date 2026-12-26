@@ -2,8 +2,8 @@
 // node desktop/verify/dpi.mjs --exe <actual-game.exe> --graphics hardware --out dist/g0-dpi
 // --native measures the existing monitor without any forced scale; it is not a simulated-DPI result.
 import assert from "node:assert/strict";
-import {mkdir,mkdtemp,readFile,rm,writeFile} from "node:fs/promises";
-import {tmpdir} from "node:os";
+import {mkdir,readFile,rm,writeFile} from "node:fs/promises";
+import {temporary} from "../storage.mjs";
 import {join,resolve} from "node:path";
 import {pathToFileURL} from "node:url";
 import {parseArgs} from "node:util";
@@ -68,7 +68,9 @@ export async function runDpi(argv){
   const exe=resolve(options.exe??"desktop/release/win-unpacked/少女计划.exe"),out=resolve(options.out??"dist/g0-dpi"),graphics=options.graphics??"hardware";
   const requested=options.native?["native"]:[1,1.25,1.5,2];
   const report={utc:new Date().toISOString(),mode:options.native?"actual-monitor-no-scale-override":"per-process-simulated-dpi-not-OS-settings",graphics,runs:[],failures:[]};
-  await mkdir(out,{recursive:true});const tmp=await mkdtemp(join(tmpdir(),"g0-dpi-"));const flush=()=>writeFile(join(out,"dpi-report.json"),JSON.stringify(report,null,2)+"\n");
+  await mkdir(out,{recursive:true});
+  await using job=await temporary("dpi-");
+  const tmp=job.path,flush=()=>writeFile(join(out,"dpi-report.json"),JSON.stringify(report,null,2)+"\n");
   try{
     assert.equal(process.platform,"win32","Native DPI verification requires Windows");
     for(const scale of requested){
@@ -125,7 +127,7 @@ export async function runDpi(argv){
       }catch(e){run.error=e.message?.split("\n")[0];report.failures.push(scale+":startup-or-driver");}finally{await app?.close();await flush();}
     }
   }catch(e){report.failures.push(e.message);}
-  finally{report.status=report.failures.length?"failed-or-unverified":"pass";await flush();await rm(tmp,{recursive:true,force:true,maxRetries:3}).catch(()=>{});}
+  finally{report.status=report.failures.length?"failed-or-unverified":"pass";await flush();}
   return report;
 }
 if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.url){

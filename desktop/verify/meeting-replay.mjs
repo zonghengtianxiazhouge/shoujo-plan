@@ -3,8 +3,8 @@
 import assert from "node:assert/strict";
 import {createServer} from "node:http";
 import {randomUUID} from "node:crypto";
-import {mkdtemp,readFile,mkdir} from "node:fs/promises";
-import {tmpdir} from "node:os";
+import {readFile,mkdir} from "node:fs/promises";
+import {temporary} from "../storage.mjs";
 import {resolve,join} from "node:path";
 import {launch,normalExit,requireCleanExit} from "./process.mjs";
 import {openGame} from "./game.mjs";
@@ -85,7 +85,8 @@ const server=createServer(async(req,res)=>{
     res.end(JSON.stringify({choices:[{finish_reason:"stop",message:{role:"assistant",content}}]}));
   }catch(err){issue??=err;res.writeHead(400).end("{}");}
 });
-const profile=await mkdtemp(join(tmpdir(),"shoujo-meeting-"));
+await using job=await temporary("meeting-");
+const profile=job.path;
 const app=await launch("electron",{exe:resolve(process.env.SHOUJO_VERIFY_EXE??"desktop/release/win-unpacked/少女计划.exe"),nativeViewport:true},profile);
 try{
   await new Promise((accept,reject)=>server.once("error",reject).listen(0,"127.0.0.1",accept));

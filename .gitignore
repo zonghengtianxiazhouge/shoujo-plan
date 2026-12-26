@@ -3,3 +3,15 @@ dist/
 .npm-cache/
 *.tsbuildinfo
 /.env.local
+# Local verification media is not documentation by default. Tracked examples stay tracked.
+/docs/assets/**/*.png
+/docs/assets/**/*.jpg
+/docs/assets/**/*.jpeg
+/docs/assets/**/*.webp
+/docs/assets/**/*.gif
+/docs/assets/**/*.mp4
+/docs/assets/**/*.webm
+/docs/assets/**/*.json
+/desktop/verify/**/*.png
+/desktop/verify/**/*.jpg
+/desktop/verify/**/*.json

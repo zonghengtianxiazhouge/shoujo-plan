@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import os from "node:os";
-import {access,mkdir,mkdtemp,readFile,readdir,rm,stat,writeFile} from "node:fs/promises";
+import {temporary} from "../storage.mjs";
+import {access,mkdir,readFile,readdir,stat,writeFile} from "node:fs/promises";
 import {resolve,join,basename,dirname} from "node:path";
 import {pathToFileURL} from "node:url";
 import {parseArgs} from "node:util";
@@ -196,7 +197,8 @@ async function main(){
   await access(exe);await access(join(dirname(exe),"resources","app.asar"));
   const graphics=values.graphics??"swiftshader";
   await mkdir(out,{recursive:true});
-  const tmp=await mkdtemp(join(os.tmpdir(),"shoujo-g0-recovery-")),profile=join(tmp,"profile");
+  await using job=await temporary("recovery-");
+  const tmp=job.path,profile=join(tmp,"profile");
   let app,service;
   const report={schema:1,status:"running",exe:basename(exe),graphics,inducedFault:"CDP Page.crash on one scoped renderer",
     browserOrOsKilled:false,profileScope:"new, disposable and same profile on native recovery",startedAt:new Date().toISOString()};
@@ -246,7 +248,6 @@ async function main(){
     if(app)report.cleanup=await app.close().catch(error=>({error:error.message.slice(0,120)}));
     report.finishedAt=new Date().toISOString();
     await writeFile(join(out,"recovery.json"),JSON.stringify(report,null,2)+"\n");
-    await rm(tmp,{force:true,recursive:true}).catch(()=>{});
     console.log(JSON.stringify(report,null,2));
   }
 }
