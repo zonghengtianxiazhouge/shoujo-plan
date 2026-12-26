@@ -2,7 +2,7 @@ import { providerPresets,structuredReview } from "../adapters/provider-api.ts";
 import type { ModelLane,ModelProfileInput } from "../adapters/model-profile.ts";
 import { afterOff,fixedOff,standards,bounds,connectionSlots,isWish,keyOf,kinds,loadPolicy,modules,parsePolicy,people,policyKey,resolve,slots,
   type Actor,type JobKind,type Layer,type Policy,type Rule } from "../app/model-policy.ts";
-import { cost,ledger,priceFor,totals,type Entry } from "../app/model-meter.ts";
+import { cost,inputSamples,ledger,priceFor,totals,type Entry } from "../app/model-meter.ts";
 import { downloadFile } from "./reading-elements.ts";
 import { effortNames, showEfforts } from "./model-fields.ts";
 import { count, money, showReceipts } from "./model-receipts.ts";
@@ -58,6 +58,15 @@ export const modelCenterHTML=`<section class="settings-group model-center">
     <div id="mc-summary"></div>
     <details id="mc-receipts" class="settings-tasks" hidden></details>
     <div id="mc-groups"></div>
+    <details class="settings-tasks" id="mc-input-estimate"><summary>估算输入 token</summary>
+      <div id="mc-input-controls">
+        ${menu("input-task","最近的请求")}
+        <label class="settings-field"><span>试算大小 · 字节</span>
+          <input id="mc-input-bytes" inputmode="numeric" maxlength="9" autocomplete="off"></label>
+      </div>
+      <p id="mc-input-result" role="status"></p>
+      <p class="settings-help">默认按上次完整请求大小试算，含上下文与指令。取同一连接、型号、任务和角色近 3–20 笔回执的每字节输入量中位数。不改变上限、预留或账单。</p>
+    </details>
     <details class="settings-tasks"><summary>统计口径与月估算</summary>
       <p id="mc-estimate"></p>
       <p class="settings-help">按发送时的游戏日期统计本机各局，含连接验证。合并请求只记一次，读档不回滚。预留不是扣款，实付请以服务商账单为准。</p>
@@ -321,6 +330,36 @@ export function bindModelCenter(root:HTMLElement,profile:(lane:ModelLane)=>Model
     }
     return n?count(tokens*30/days)+" token · "+money(Number.isFinite(usd)?usd*30/days:null):"无启用样本";
   }
+  // Trying a size here must not invalidate a verified connection on the title page.
+  el("input-estimate").oninput=e=>e.stopPropagation();
+  function showInputEstimate(rows:Entry[]){
+    const samples=inputSamples(rows),task=select("input-task"),bytes=el("input-bytes") as HTMLInputElement;
+    const result=el("input-result"),previous=task.value;
+    task.replaceChildren(...samples.map(({id,last:r})=>new Option(label(r.kind)+(r.actor?" · "+person(r.actor):"")+
+      (r.parent?" · "+label(r.parent):"")+(r.merged?" · 合并":""),id)));
+    el("input-controls").hidden=!samples.length;
+    if(!samples.length){result.textContent="样本不足。需要同一连接下至少 3 笔带用量的正式请求，验证和旧版记录不计。";return;}
+    if(samples.some(s=>s.id===previous))task.value=previous;
+    function chooseSample(){
+      const {last,n,rate}=samples[task.selectedIndex]!;
+      bytes.value=String(last.bytes);
+      bytes.disabled=rate===null;
+      function calculate(){
+        if(rate===null){result.textContent="样本不足。这组已有 "+n+" 笔有效回执，至少需要 3 笔。";return;}
+        if(!/^[1-9]\d{0,8}$/.test(bytes.value)){result.textContent="请填写完整请求的字节数（正整数）。";return;}
+        const size=Number(bytes.value),tokens=(b:number)=>count(Math.max(1,Math.round(b*rate)));
+        let text="按近 "+n+" 笔回执估算，输入约 "+tokens(size)+" token。";
+        if(last.inputLimit&&Number.isSafeInteger(last.inputLimit)&&last.inputLimit>64){
+          const usable=last.inputLimit-64,difference=usable-size;
+          text+="当时上限 "+count(last.inputLimit)+" 字节，扣除 64 字节余量后约 "+tokens(usable)+" token。"+
+            (difference<0?"按此上限，超出 "+count(-difference)+" 字节。":"还可增加 "+count(difference)+" 字节。");
+        }
+        result.textContent=text;
+      }
+      bytes.oninput=calculate;calculate();
+    }
+    task.onchange=chooseSample;chooseSample();
+  }
   function report(reset=false){
     const rows=ledger(),by=select("group").value;
     const group=(r:Entry)=>by==="day"?r.day:by==="actor"?person(r.actor):r.probe?"连接验证":label(r.kind);
@@ -330,6 +369,7 @@ export function bindModelCenter(root:HTMLElement,profile:(lane:ModelLane)=>Model
     if(!reset&&groups.includes(prior))select("filter").value=prior;
     const chosen=select("filter").value;
     const current=rows.filter(r=>!chosen||group(r)===chosen);
+    showInputEstimate(current);
     const t=totals(current);
     const held=current.filter(x=>x.cost===null),unknown=held.some(x=>x.reserved===null);
     const cap=policy.rules.all?.cap;
