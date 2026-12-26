@@ -9,8 +9,10 @@ test("预链接与正式后处理使用相同材质、目标和顶点格式，�
  let target:WebGLRenderTarget|null=previous;
  const linked:{mesh:Mesh;target:typeof target|null}[]=[];
  let draws=0;
+ const order:string[]=[];
  const renderer={
   domElement:{width:2560,height:1440},
+  getContext:()=>({flush(){order.push("submit");}}),
   getRenderTarget:()=>target,
   setRenderTarget:(next:WebGLRenderTarget|null)=>{target=next;},
   compile(mesh:Mesh,camera:OrthographicCamera){
@@ -19,6 +21,7 @@ test("预链接与正式后处理使用相同材质、目标和顶点格式，�
    linked.push({mesh,target});
   },
   render(object:Scene|Mesh){
+   order.push(object===root?"scene":target?"contact":"colour");
    if(object===root)return;
    assert.ok(object instanceof Mesh);
    const early=linked[draws++]!;
@@ -36,8 +39,10 @@ test("预链接与正式后处理使用相同材质、目标和顶点格式，�
   assert.ok(linked[0]!.target&&linked[0]!.target!==previous);
   assert.equal(linked[1]!.target,null);
   contact.quality("high");
+  contact.splitSubmission=true;
   contact.draw(renderer,root,new PerspectiveCamera());
   assert.equal(draws,2);
+  assert.deepEqual(order,["scene","submit","contact","colour"]);
  }finally{contact.dispose();}
 });
 

@@ -120,6 +120,7 @@ const merge=`
  }
 `;
 export class Contact {
+ splitSubmission=false;
  private scene=new WebGLRenderTarget(1,1,{type:HalfFloatType,samples:4,depthTexture:new DepthTexture(1,1)});
  private local=new WebGLRenderTarget(1,1,{format:RGFormat,type:HalfFloatType,depthBuffer:false});
  private density=1;
@@ -177,6 +178,10 @@ export class Contact {
   this.uniforms.delta.value.set(1/width,1/height);
   this.uniforms.projection.value.set(cam.aspect*t,t);
   render.setRenderTarget(this.scene);render.render(root,cam);
+  // Let the GPU start the scene and MSAA resolve while JS prepares
+  // the full-screen passes. This does not wait or retire the frame:
+  // its single completion fence still follows the final colour pass.
+  if(this.splitSubmission)render.getContext().flush();
   this.local.setSize(Math.ceil(width*this.density),Math.ceil(height*this.density));
   this.uniforms.maskDelta.value.set(1/this.local.width,1/this.local.height);
   render.setRenderTarget(this.local);this.ao.render(render);

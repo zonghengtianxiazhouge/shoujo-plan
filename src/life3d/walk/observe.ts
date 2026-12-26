@@ -22,7 +22,11 @@ export function townLayout(render?:WebGLRenderer){
    let clear:(()=>void)|undefined;
    try{
     clear=linkTownCoats(render,pass);
-    pass.contact?.link(render);
+    if(pass.contact){
+     pass.contact.link(render);
+     // Only the parallel hardware path supplies a renderer here.
+     pass.contact.splitSubmission=true;
+    }
     return {plan,pass,clear};
    }catch(error){clear?.();pass.dispose();throw error;}
  });
