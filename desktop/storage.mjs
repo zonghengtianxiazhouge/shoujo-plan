@@ -2,7 +2,7 @@
 // PowerShell bootstrap must be able to check space before installing anything.
 import {execFileSync} from "node:child_process";
 import {lstatSync,readdirSync,realpathSync} from "node:fs";
-import {mkdir,mkdtemp,realpath,rm,rmdir} from "node:fs/promises";
+import {lstat,mkdir,mkdtemp,realpath,rm,rmdir} from "node:fs/promises";
 import {dirname,join,relative,resolve,sep} from "node:path";
 import {fileURLToPath,pathToFileURL} from "node:url";
 
@@ -63,6 +63,20 @@ export function checkSpace(reserve=0,paths=workspaces()){
   console.log("开发工作区（当前 + 预留）: "+checkBudget(rows,reserve));
 }
 
+// Paths can be reused. BigInt preserves the full NTFS file ID.
+export async function directoryGuard(path){
+  const identity=async()=>{
+    const s=await lstat(path,{bigint:true});
+    if(!s.isDirectory()||!s.ino||relative(path,await realpath(path)))
+      throw Error("Unverified directory: "+path);
+    return [s.dev,s.ino,s.birthtimeNs].join(":");
+  };
+  const created=await identity();
+  return async()=>{
+    if(created!==await identity())throw Error("Directory replaced; leaving it intact: "+path);
+  };
+}
+
 // Serialize big allocations across all checkouts. A crash leaves a visible
 // lock, never a reason to guess that someone else's files may be deleted.
 export async function largeJob(reserve,paths=workspaces()){
@@ -71,9 +85,11 @@ export async function largeJob(reserve,paths=workspaces()){
     if(e.code==="EEXIST")throw Error("已有大型任务或遗留锁，请先核实："+lock);
     throw e;
   });
+  const guard=await directoryGuard(lock);
+  const release=async()=>{await guard();await rmdir(lock);};
   try{checkSpace(reserve,paths);}
-  catch(e){await rmdir(lock);throw e;}
-  return {[Symbol.asyncDispose]:()=>rmdir(lock)};
+  catch(e){await release();throw e;}
+  return {[Symbol.asyncDispose]:release};
 }
 
 // Node 24 'await using' disposes this run even on launch/report errors.
@@ -83,9 +99,10 @@ export async function temporary(prefix="shoujo-g0-",base=scratch){
   await mkdir(base,{recursive:true});
   const parent=await realpath(base);
   if(relative(resolve(base),parent))throw Error("Refusing redirected scratch directory: "+base);
-  const path=await mkdtemp(join(parent,prefix));
+  const path=await mkdtemp(join(parent,prefix)),guard=await directoryGuard(path);
   return {path,async [Symbol.asyncDispose](){
-    if(dirname(path)!==parent||await realpath(path)!==path)throw Error("Scratch directory changed: "+path);
+    if(dirname(path)!==parent)throw Error("Scratch directory changed: "+path);
+    await guard();
     await rm(path,{recursive:true,maxRetries:5,retryDelay:250});
   }};
 }

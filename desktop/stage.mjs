@@ -1,10 +1,9 @@
 import { build } from "esbuild";
 import builder from "./builder.cjs";
 import {largeJob,stageReserve} from "./storage.mjs";
-import {inventory} from "./windows-slots.mjs";
-import {isDeepStrictEqual} from "node:util";
+import {clearStage,recordStage} from "./windows-slots.mjs";
 import { buildTrace } from "./trace/build.mjs";
-import { mkdir,readFile,writeFile,copyFile,readdir,rm } from "node:fs/promises";
+import { mkdir,readFile,writeFile,copyFile,readdir } from "node:fs/promises";
 import { join,resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { stageResources } from "./resource-build.mjs";
@@ -16,13 +15,7 @@ const app=resolve(desktop,builder.directories.app),stage=resolve(app,".."),rende
 // package:win owns the lock and creates a fresh, private stage. Explicit
 // prepare:client keeps its traditional single .stage for dev and trace.
 await using lock=process.env.SHOUJO_WIN_JOB?null:await largeJob(stageReserve);
-const receipt=join(desktop,".stage-inventory.json");
-if(!process.env.SHOUJO_WIN_JOB&&(await readdir(desktop)).includes(".stage")){
-  const prior=await readFile(receipt,"utf8").catch(e=>{if(e.code!=="ENOENT")throw e;});
-  if(!prior||!isDeepStrictEqual(JSON.parse(prior),await inventory(desktop,".stage")))
-    throw Error("旧 .stage 未登记或已被修改，不覆盖。请先核对："+stage);
-  await rm(stage,{recursive:true,maxRetries:3});
-}
+if(!process.env.SHOUJO_WIN_JOB)await clearStage(desktop);
 await mkdir(stage);
 await mkdir(renderer,{recursive:true});await mkdir(resources,{recursive:true});
 const game=await build({
@@ -66,5 +59,5 @@ for(const n of ["main.cjs","preload.cjs","voice-hearing.json",...helpers])await 
 const v=JSON.parse(await readFile(join(root,"package.json"),"utf8")).version;
 await writeFile(join(app,"package.json"),JSON.stringify({name:"shoujo-plan",productName:"少女计划",version:v,private:true,description:"少女计划 · 一座小镇，四段独立的生活。",author:"Project Shoujo",main:"main.cjs"}));
 await writeFile(join(stage,"icon.png"),gameIcon());
-if(!process.env.SHOUJO_WIN_JOB)await writeFile(receipt,JSON.stringify(await inventory(desktop,".stage")));
+if(!process.env.SHOUJO_WIN_JOB)await recordStage(desktop);
 console.log("Desktop renderer + "+Object.keys(manifest.files).length+" lazy assets ("+Object.values(manifest.files).reduce((s,x)=>s+x.size,0)+" bytes).");

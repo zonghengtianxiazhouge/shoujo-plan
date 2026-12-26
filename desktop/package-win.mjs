@@ -46,7 +46,7 @@ async function pack(){
     if(paths.slice(1).some(p=>relative(p,root)&&existsSync(join(p,"desktop/release/win-unpacked"))))
       throw Error("对照包槽位已占用；请先核对原构建");
   }
-  await readSlots(release);
+  await readSlots(release,{preflight:true});
   await using job=await temporary("build-");
   const options={cwd:desktop,windowsHide:true,stdio:"inherit",env:{...process.env,SHOUJO_WIN_JOB:basename(job.path)}};
   execFileSync(process.execPath,["stage.mjs"],options);
