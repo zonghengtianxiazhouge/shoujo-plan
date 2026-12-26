@@ -147,7 +147,8 @@
 #player[data-wind] #cancel-model-wait{
  min-height:36px;padding:0 .6em;cursor:pointer;color:var(--gold);border:none;background:none;font:inherit
 }
-#player[data-wind][data-chat-open]>#model-waiting{bottom:calc(var(--edge-b) + 84px + var(--extra-lines,0px))}
+#player[data-wind][data-chat-open]>#model-waiting{bottom:calc(var(--edge-b) + 98px + var(--extra-lines,0px))}
+#player[data-wind][data-first-meeting]>#model-waiting{top:var(--y);bottom:auto;right:var(--x)}
 #player[data-wind] #watch-target{font-size:15px;max-width:132px;overflow:hidden;text-overflow:ellipsis}
 #player[data-wind] #watch-menu{left:50%;right:auto;bottom:calc(var(--y) + 54px);top:auto;translate:-50%;margin:0}
 #player[data-wind]:is([data-clock-paused],:has(.wind-tools:is(:hover,:focus-within),#scene-camera-panel:not([hidden]),#watch-menu:popover-open)) .wind-tools{opacity:1}
