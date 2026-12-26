@@ -97,7 +97,7 @@ export function streetscape(scene:T.Scene,plan:Plan,shapes:ReadonlyMap<string,T.
   }
   const trees=(name==='treeLine'||name==='avenue')&&[...ids.keys()].every(treeOnly);
   const mesh=new T.BatchedMesh(records.length,vertices,indices,trees?canopy:material);
-  mesh.name=name;mesh.renderOrder=3;
+  mesh.name=name;
   const active=steadyBatch(mesh);
   mesh.sortObjects=false;mesh.frustumCulled=false;
   mesh.castShadow=mesh.receiveShadow=name!=='treeLine';

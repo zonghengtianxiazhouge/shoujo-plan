@@ -220,9 +220,11 @@ export async function buildDistrict(render:T.WebGLRenderer,plan:Plan,nav:TownPat
    });mesh=group;
   }else{mesh=new T.Mesh(g,m);mesh.position.set(x,y,z);mesh.rotation.y=a}
   mesh.name=name;
+  // Only defer the distant backdrop. Keep opaque walls and street batches
+  // in the same sort group as doors and traffic so shared materials stay
+  // together and nearby buildings can occlude the vehicles behind them.
   if(name.startsWith("cloud"))mesh.renderOrder=5;
   else if(name.startsWith("hill"))mesh.renderOrder=4;
-  else if(m===mats.get('architecture'))mesh.renderOrder=1;
   if(name==='classFan')fans.push(mesh);
   if(name==='railNoteApproach')notices.push(mesh);
   if(name==='duck'||name.startsWith('skiff'))afloat.push({mesh,x,y,z,a});
