@@ -2,7 +2,7 @@
 import {launch,normalExit,requireCleanExit} from "./process.mjs";
 import {openGame,expectNavigation} from "./game.mjs";
 import {walkTitle} from "./title-walk.mjs";
-import {checkpoint,resumeTestTown} from "../../tools/frontend-browser.mjs";
+import {checkpoint,go,resumeTestTown} from "../../tools/frontend-browser.mjs";
 import {scripts} from "../../tests/fixtures/first-meeting.ts";
 import {readRuntimeCache} from "../../src/storage/schemas.ts";
 import {narrator,attitudes} from "../../src/player/narrator-copy.ts";
@@ -129,7 +129,10 @@ try{
   await p.locator("#settings-saves").waitFor();
   await p.keyboard.press("q");
   await p.locator("#player[data-page=town]").waitFor();
-  await p.locator("[data-leaf=town]").click();
+  // The street chart owns the full screen; use its return button, not
+  // the hidden navigation rail behind the chart.
+  await p.locator("#scene-sheet[open] #leaf .map-return").waitFor();
+  await go(p,"observe");
   await p.locator("#player[data-page=observe]").waitFor();
   const pause=p.locator("#clock-pause");
   await pause.click();await p.locator("#clock-pause[aria-pressed=true]").waitFor();
