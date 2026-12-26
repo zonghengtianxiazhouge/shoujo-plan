@@ -5,30 +5,13 @@ import type {Plan} from './path.ts';
 
 // A compact spatial index, not an image. A street lamp illuminating the
 // pavement across the river must not pop off when the camera nears a shop.
-// Each 3 m tile has an offset and count; a normal light uses two records.
+// Each 3 m tile has an offset and count; each light uses two RGBA records.
 // Its sphere is indexed in every tile it overlaps, so tile seams are invisible.
 const side=3, width=512,west=352,north=219;
 // The school is dense on both floors. Give its interior a directly
 // addressed one-metre grid so a fragment needs just one header lookup.
 const schoolWest=16,schoolEast=96,schoolNorth=-98.1,schoolSouth=-83.9;
 const firstRow=Math.floor(schoolNorth),lastRow=Math.ceil(schoolSouth);
-type Lamp=Plan['lamps'][number];
-
-// Ceiling and window fixtures recur in long rows. Share only exactly
-// identical profiles; positions are still accumulated in source order.
-function profileIndex(bank:Lamp[],lamp:Lamp){
- return bank.findIndex(a=>a[3]===lamp[3]&&a[4]===lamp[4]&&a[5]===lamp[5]&&a[6]===lamp[6]);
-}
-function profiles(list:Lamp[]){
- if(list.length<8)return;
- const bank:Lamp[]=[];
- for(const lamp of list)if(profileIndex(bank,lamp)<0){
-  if(bank.length===3)return;
-  bank.push(lamp);
- }
- return bank;
-}
-
 export function lightTable(records:Plan['lamps']){
  let pos=width*(width+lastRow-firstRow);
  // Direct indexing avoids hashing every lamp overlap. Visit only the
@@ -66,7 +49,6 @@ export function lightTable(records:Plan['lamps']){
  // fragment need not walk lights behind a solid slab. Near a slab boundary
  // use the original shader test rather than relying on CPU/GPU rounding.
  const floors=new Map<number,[Plan['lamps'],Plan['lamps']]>();
- const banks=new Map<number,Lamp[]>();
  let needed=pos;
  for(const key of keys){
   const list=cells[key]!;
@@ -86,43 +68,24 @@ export function lightTable(records:Plan['lamps']){
   // Interior keys never serve the street. If the pair covers all lights,
   // the roof and basement can use the empty fallback list.
   const paired=pair[0].length+pair[1].length;
-  if(key>=width*width&&paired===list.length){
-   const bank=profiles(list);
-   if(bank){
-    banks.set(key,bank);
-    needed-=paired-bank.length;
-   }
-   list.length=0;
-  }
+  if(key>=width*width&&paired===list.length)list.length=0;
   else needed+=paired*2;
  }
  const height=Math.ceil(needed/width);
  const data=new Float32Array(width*height*4);
- function append(group:Plan['lamps'],bank?:Lamp[]){
+ function append(group:Plan['lamps']){
   for(const a of group){
-   if(bank){
-    const i=4*pos++;
-    data[i]=a[0];data[i+1]=a[1];data[i+2]=a[2];data[i+3]=profileIndex(bank,a);
-   }else{
-    for(let i=0;i<a.length;i++)data[4*pos+i]=a[i]!;
-    pos+=2;
-   }
+   for(let i=0;i<a.length;i++)data[4*pos+i]=a[i]!;
+   pos+=2;
   }
  }
  for(const k of keys){
   const list=cells[k]!;
-  const pair=floors.get(k),bank=banks.get(k);
-  // Negative y replaces an empty exterior list with -profileCount.
-  // z=-2 marks tiles with neither a work shadow nor a daytime source.
-  const streetOnly=!pair&&list.every(a=>Math.fround(a[5])>2.5&&a[6]<=0);
-  data[4*k]=pos;data[4*k+1]=bank?-bank.length:list.length;
-  data[4*k+2]=pair?pair[0].length:streetOnly?-2:-1;data[4*k+3]=pair?pair[1].length:0;
-  if(bank)for(const lamp of bank){
-   for(let i=0;i<4;i++)data[4*pos+i]=lamp[i+3]!;
-   pos++;
-  }
+  data[4*k]=pos;data[4*k+1]=list.length;
+  const pair=floors.get(k);
+  data[4*k+2]=pair?pair[0].length:-1;data[4*k+3]=pair?pair[1].length:0;
   append(list);
-  if(pair){append(pair[0],bank);append(pair[1],bank);}
+  if(pair){append(pair[0]);append(pair[1]);}
  }
  const t=new DataTexture(data,width,height,RGBAFormat,FloatType);
  t.needsUpdate=true;
@@ -142,34 +105,23 @@ export const lighting=`
   bool school=p.x>${schoolWest}.&&p.x<${schoolEast}.&&p.z> ${schoolNorth}&&p.z< ${schoolSouth};
   if(school)key=ivec2(floor(p.xz))+ivec2(-${schoolWest},${width-firstRow});
   ivec4 tile=ivec4(texelFetch(lightRecords,key,0));
-  bool indexed=tile.y<0;
-  ivec2 cell=ivec2(tile.x,max(0,tile.y));
-  if(tile.z==-2&&dim<=.09&&rainAmount==0.)cell.y=0;
+  ivec2 cell=tile.xy;
   float occluded=0.;
   vec3 extra=lowBeams(p,N,dim,rainAmount);
   float level=floor((p.y+.08)/3.6);
-  vec4 a=vec4(0.),b=vec4(0.),c=vec4(0.);
   if(school&&tile.z>=0&&(level==0.||level==1.)){
-   int skip=level==1.?tile.z:0;
-   if(indexed){
-    a=lightAt(tile.x);
-    if(tile.y<=-2)b=lightAt(tile.x+1);
-    if(tile.y<=-3)c=lightAt(tile.x+2);
-    cell.x+=skip-tile.y;
-   }else cell.x+=2*(cell.y+skip);
+   cell.x+=2*(cell.y+(level==1.?tile.z:0));
    cell.y=level==1.?tile.w:tile.z;
    school=false;
   }
   for(int i=0;i<cell.y;i++){
-   vec4 source=lightAt(cell.x+(indexed?i:2*i));
-   vec4 profile=source.w<.5?a:source.w<1.5?b:c;
-   if(indexed)source.w=profile.x;
+   vec4 source=lightAt(cell.x+2*i);
    vec3 l=source.xyz-p;
    float ds=dot(l,l);
    if(ds>=source.w*source.w)continue;
    // The school roof and the storey slabs block the classroom fixtures.
    if(school&&level!=floor((source.y+.08)/3.6))continue;
-   vec3 info=indexed?profile.yzw:lightAt(cell.x+2*i+1).xyz;
+   vec3 info=lightAt(cell.x+2*i+1).xyz;
    float hue=info.y;
    // 0: tungsten, 1: fluorescent, 2: daylight through a window, 3: street.
    float k=info.x;

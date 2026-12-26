@@ -64,12 +64,7 @@ export async function prepareDistrict(render:T.WebGLRenderer,scene:T.Scene,conta
 
 export function crowdFinishes(shapes:Iterable<T.BufferGeometry>){
  for(const shape of shapes){
-  const weights=shape.getAttribute('skinWeight');
-  if(!weights)continue;
-  // Tailored pedestrians, cats and seated pupils have at most two
-  // influences. One three-joint replacement keeps the full vertex path.
-  if(weights.itemSize!==4)return false;
-  for(let i=0;i<weights.count;i++)if(weights.getZ(i)!==0||weights.getW(i)!==0)return false;
+  if(!shape.hasAttribute('skinWeight'))continue;
   const surface=shape.getAttribute('_surface');
   if(!surface)return false;
   for(let i=0;i<surface.count;i++){

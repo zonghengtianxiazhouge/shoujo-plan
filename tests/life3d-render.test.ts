@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {
   AnimationClip,BatchedMesh,BoxGeometry,PerspectiveCamera,BufferAttribute,DoubleSide,Float32BufferAttribute,Group,
   InstancedMesh,Matrix4,Mesh,MeshLambertMaterial,NumberKeyframeTrack,Scene,SkinnedMesh,Vector3,
-  ShaderChunk,ShaderLib,type WebGLProgramParametersWithUniforms,type WebGLRenderer,
+  type WebGLRenderer,
 } from "three";
 import {streetscape} from "../src/life3d/walk/grove.ts";
 import type {Plan} from "../src/life3d/walk/path.ts";
@@ -12,8 +12,6 @@ import {cutPattern} from "../src/life3d/wardrobe.ts";
 import {omitIdleFitKeys} from "../src/life3d/cast-actor.ts";
 import {crowdFinishes,prepareDistrict} from "../src/life3d/walk/district.ts";
 import {lightTable} from "../src/life3d/walk/lamps.ts";
-import {ink} from "../src/life3d/walk/surface.ts";
-import type {Daylight} from "../src/life3d/walk/daylight.ts";
 
 test("同一地块给校外保留完整灯序，室内按楼层取原序列，临界灯退回逐灯判断",()=>{
   const lights:Plan["lamps"]=[[16,6,-90,5,1,0,0],[16,1,-90,5,2,0,0],[16,4,-90,5,3,0,0],[16,3,-90,5,4,0,0]];
@@ -35,35 +33,10 @@ test("路人只对已知涂层走短着色路径，替换的衣片也必须符�
   body.setAttribute("_surface",new Float32BufferAttribute([40,41,45.3,48,49,50],1));
   const spare=body.clone();
   assert.ok(crowdFinishes([body,spare]));
-  const weights=spare.getAttribute("skinWeight");
-  weights.setZ(0,1e-9);
-  assert.equal(crowdFinishes([body,spare]),false);
-  weights.setZ(0,0);weights.setW(0,.5);
-  assert.equal(crowdFinishes([body,spare]),false);
-  weights.setW(0,0);
   spare.getAttribute("_surface").setX(0,25);
   assert.equal(crowdFinishes([body,spare]),false);
   spare.deleteAttribute("_surface");
   assert.equal(crowdFinishes([body,spare]),false);
-});
-
-test("两权重只用于已核对的路人；普通蒙皮和人物明暗着色块不受影响",()=>{
-  const original=ShaderChunk.lights_fragment_begin,base=ShaderChunk.skinbase_vertex;
-  const cloth=ink("walkby",{value:0},{value:new Vector3()},{uniforms:{}} as Daylight);
-  function link(){
-    const shader={...ShaderLib.lambert!,uniforms:{}} as WebGLProgramParametersWithUniforms;
-    cloth.onBeforeCompile(shader,{} as WebGLRenderer);
-    return shader;
-  }
-  const pair=link();
-  assert.match(pair.vertexShader,/getBoneMatrix\( skinIndex\.y \)/);
-  assert.doesNotMatch(pair.vertexShader,/getBoneMatrix\( skinIndex\.[zw] \)/);
-  assert.match(pair.fragmentShader,/dot\( geometryNormal, directLight\.direction \) > 0\.0 \) \? getShadow\( directionalShadowMap/);
-  cloth.defines=undefined;
-  assert.match(link().vertexShader,/#include <skinbase_vertex>/);
-  assert.equal(ShaderChunk.lights_fragment_begin,original);
-  assert.equal(ShaderChunk.skinbase_vertex,base);
-  cloth.dispose();
 });
 
 test("遮挡只给固定实体复用原三角形和实例变换，离开近处后停止绘制",()=>{
