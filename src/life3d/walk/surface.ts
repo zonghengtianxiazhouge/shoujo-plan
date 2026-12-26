@@ -505,7 +505,9 @@ export function ink(kind:string,clock:{value:number},axis:{value:T.Vector3},day:
    #include <opaque_fragment>`);
   if(people)s.fragmentShader=s.fragmentShader.replace('#include <clipping_planes_fragment>',`
    #include <clipping_planes_fragment>
+   #ifndef FULL_COVER
    ${feather}
+   #endif
   `);
   if(sky||distant){
    // Tall cumulus is above most of the valley mist. Retain contours on

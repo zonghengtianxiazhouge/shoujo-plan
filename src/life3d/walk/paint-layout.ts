@@ -46,7 +46,7 @@ export function paintLayouts(render:WebGLRenderer,walls:MeshLambertMaterial){
   return material;
  }
  const street=handle(walls,"batch");
- facadeDepth(street);
+ const facade=facadeDepth(street);
  let attached=false;
  function install(scene:Scene,coats:Iterable<Material>){
   const shared=new Set(coats);
@@ -71,5 +71,5 @@ export function paintLayouts(render:WebGLRenderer,walls:MeshLambertMaterial){
   // The district releases all handles installed on its own meshes.
   if(!attached)street.dispose();
  }
- return {street,install,dispose};
+ return {street,facade,install,dispose};
 }
