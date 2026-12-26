@@ -93,7 +93,12 @@ for(const [place,period,count] of [['classroom','class',20],['canteen','lunch',1
  const visible=scene.children.filter(m=>m.visible&&m.name!=='lunchClerk');
  const here=visible.filter(m=>place==='canteen'||m.position.x<50.6667);
  assert.equal(here.length,count);
- const bones=visible.map(m=>m.skeleton.bones);
+ const bones=visible.map(m=>{
+  // Read each pupil's own joints inside the shared texture.
+  const start=m.skeleton.bones.findIndex(b=>b.parent===m);
+  assert.ok(start>=0,m.name);
+  return m.skeleton.bones.slice(start,start+4);
+ });
  const rest=bones.map(b=>[b[1].rotation.x,b[3].rotation.y]);
  let eyes=false;
  for(let i=1;i<=180;i++){
