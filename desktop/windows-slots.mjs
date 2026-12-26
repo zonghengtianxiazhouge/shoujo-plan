@@ -4,6 +4,7 @@ import {createHash} from "node:crypto";
 import {directoryGuard} from "./storage.mjs";
 import {join} from "node:path";
 import {isDeepStrictEqual} from "node:util";
+import {setTimeout as wait} from "node:timers/promises";
 
 const current="win-unpacked", previous="previous", receipt=".shoujo-slots.json", retiring=".retiring";
 const zip=/^Shoujo-Unpacked-[\w.+-]+-x64\.zip$/i;
@@ -69,19 +70,38 @@ export async function readSlots(dir,{preflight=false}={}){
 // Nothing from a previous run enters the auto-disposed build directory.
 // Retire only unchanged, receipted output, and only after the new pair lands.
 export async function publish(dir,candidate,keepPrevious,move=rename){
-  const hold=join(dir,retiring);
+  const hold=join(dir,retiring),unpacked=join(candidate,current);
+  const checkSource=await directoryGuard(unpacked);
   const archives=(await readdir(candidate)).filter(n=>zip.test(n));
   if(archives.length!==1)throw Error("Expected one Windows ZIP");
   const archive=archives[0];
   const next={[current]:await inventory(candidate,current),[archive]:await inventory(candidate,archive)};
   const old=await readSlots(dir);
+  const checkRelease=await directoryGuard(dir);
   if(keepPrevious&&old[current])next[previous]=old[current];
   await writeFile(join(candidate,receipt),JSON.stringify({format:2,slots:next}),{flag:"wx"});
   await mkdir(hold);
   const guard=await directoryGuard(hold);
   const undo=[];
   async function shift(from,to){
-    await move(from,to);
+    // Windows may report EPERM on the just-launched candidate even after
+    // the title process exits. No retries for old slots, ZIP or receipts.
+    const delays=[100,250,500,1000,2000];
+    for(let attempt=0;;attempt++){
+      if(from===unpacked){
+        await checkSource();
+        await checkRelease();
+        await guard();
+        const occupied=await lstat(to).catch(e=>{if(e.code!=="ENOENT")throw e;});
+        if(occupied)throw Error("Publication destination is occupied: "+to);
+      }
+      try{await move(from,to);break;}
+      catch(e){
+        if(from!==unpacked||e.code!=="EPERM"||attempt>=delays.length)throw e;
+        console.warn("Candidate rename EPERM; waiting "+delays[attempt]+" ms before retry "+(attempt+1));
+        await wait(delays[attempt]);
+      }
+    }
     undo.push(()=>rename(to,from));
   }
   try{
@@ -92,8 +112,9 @@ export async function publish(dir,candidate,keepPrevious,move=rename){
     }
     for(const name of [current,archive,receipt])await shift(join(candidate,name),join(dir,name));
   }catch(error){
-    for(const restore of undo.reverse())await restore();
+    await checkRelease();
     await guard();
+    for(const restore of undo.reverse())await restore();
     await rmdir(hold);
     throw error;
   }

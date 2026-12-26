@@ -69,6 +69,50 @@ test("three builds keep current, one previous and one ZIP; comparison has no pre
     if(main)assert.equal(await version(dir,"previous"),"b");
   }
 });
+test("a transient EPERM on the verified candidate retries only that move",async()=>{
+  await using fixture=await temporary();
+  const root=fixture.path,dir=join(root,"release"),next=await candidate(root,"b");
+  await publish(dir,await candidate(root,"a"),true);
+  let attempts=0;
+  await publish(dir,next,true,(a,b)=>{
+    if(a===join(next,"win-unpacked")&&++attempts===1)throw Object.assign(Error("busy"),{code:"EPERM"});
+    return rename(a,b);
+  });
+  assert.equal(attempts,2);
+  assert.equal(await version(dir),"b");
+  assert.equal(await version(dir,"previous"),"a");
+  await readSlots(dir);
+});
+test("a replaced candidate must not be published during an EPERM retry",async()=>{
+  await using fixture=await temporary();
+  const root=fixture.path,dir=join(root,"release"),next=await candidate(root,"b");
+  await publish(dir,await candidate(root,"a"),true);
+  let attempts=0;
+  await assert.rejects(publish(dir,next,true,async(a,b)=>{
+    if(a!==join(next,"win-unpacked"))return rename(a,b);
+    attempts++;
+    await rename(a,join(next,"moved"));
+    await mkdir(a);
+    throw Object.assign(Error("busy"),{code:"EPERM"});
+  }),/replaced/);
+  assert.equal(attempts,1);
+  assert.equal(await version(dir),"a");
+  await readSlots(dir);
+});
+test("persistent candidate EPERM is bounded and rolls back the current build",async()=>{
+  await using fixture=await temporary();
+  const root=fixture.path,dir=join(root,"release"),next=await candidate(root,"b");
+  await publish(dir,await candidate(root,"a"),true);
+  let attempts=0;
+  await assert.rejects(publish(dir,next,true,(a,b)=>{
+    if(a!==join(next,"win-unpacked"))return rename(a,b);
+    attempts++;
+    throw Object.assign(Error("busy"),{code:"EPERM"});
+  }),{code:"EPERM"});
+  assert.equal(attempts,6);
+  assert.equal(await version(dir),"a");
+  await readSlots(dir);
+});
 test("lost publication race or failed rename restores both old builds and ZIP",async()=>{
   await using fixture=await temporary();
   const root=fixture.path,dir=join(root,"release");
