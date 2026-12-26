@@ -3,7 +3,7 @@ import {selectedQuality,type Quality,pixelRatio} from "../quality.ts";
 import * as T from "three";
 import {LightRig} from "../lighting.ts";
 import {Mio} from "../mio.ts";
-import {release,loadCatalog,loadMio} from "../assets.ts";
+import {release,retained,loadCatalog,loadMio} from "../assets.ts";
 import {type Plan,type Point} from "./path.ts";
 import {rainGear} from './umbrella.ts';
 import {bell} from './classmates.ts';
@@ -17,17 +17,26 @@ import {Waymarks} from './waymarks.ts';
 import {trail} from './trail.ts';
 import {Rest,seats} from './bench.ts';
 
-import {buildDistrict} from './district.ts';
+import {buildDistrict,type TownAssets} from './district.ts';
 const clamp=T.MathUtils.clamp;
-export async function loadWorld(canvas:HTMLCanvasElement,plan:Plan,signal?:AbortSignal){
- const [actor,{clips}]=await Promise.all([loadMio(),loadCatalog()]);
+export interface WalkAssets extends TownAssets {
+ plan:Plan;
+ renderer:T.WebGLRenderer;
+ actor:Awaited<ReturnType<typeof loadMio>>;
+ clips:Awaited<ReturnType<typeof loadCatalog>>["clips"];
+}
+export async function loadWorld(canvas:HTMLCanvasElement,plan:Plan,signal?:AbortSignal,shared?:WalkAssets){
+ const [actor,{clips}]=shared?[shared.actor,shared] as const:await Promise.all([loadMio(),loadCatalog()]);
+ const owner=shared&&retained(actor.scene);
  signal?.throwIfAborted();
  const mio=new Mio(actor,clips),walker=new Walker(plan),{nav,traffic}=walker;
- const render=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance',preserveDrawingBuffer:false});
+ const render=shared?.renderer??new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance',preserveDrawingBuffer:false});
  render.shadowMap.enabled=true;render.shadowMap.type=T.PCFShadowMap;
 
- const district=await buildDistrict(render,plan,nav,traffic,signal).catch(error=>{
-  mio.dispose();release(mio.root);render.dispose();render.forceContextLoss();
+ function releaseActor(){mio.dispose();release(mio.root,owner);mio.root.removeFromParent();}
+ function releaseRenderer(){if(!shared){render.dispose();render.forceContextLoss();}}
+ const district=await buildDistrict(render,plan,nav,traffic,signal,undefined,shared).catch(error=>{
+  releaseActor();releaseRenderer();
   throw error;
  });
  const {scene,surface}=district;
@@ -243,8 +252,8 @@ export async function loadWorld(canvas:HTMLCanvasElement,plan:Plan,signal?:Abort
   },
   cancel(){walker.cancel();signs.clear()},
   dispose(){
-   frames.clear();umbrella.dispose();mio.dispose();rig.release();release(mio.root);mio.root.removeFromParent();district.dispose();
-   render.dispose();render.forceContextLoss();
+   frames.clear();umbrella.dispose();rig.release();releaseActor();district.dispose();
+   releaseRenderer();
   },
   get state(){
    const {person,yaw,held,walking,travelled,remaining}=walker;

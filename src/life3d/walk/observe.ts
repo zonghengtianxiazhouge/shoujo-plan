@@ -85,7 +85,7 @@ export async function observeTown(render:WebGLRenderer,locations:Locations,actor
  }
  return {
   model:city.file.replace(/\.glb$/, ''),files:new Set(Object.values(casts).map(place=>place.file)).size,
-  plan,nav,quality:district.quality,doorways:district.doorways,surface:district.surface,obstructed:district.obstructed,shade:district.lighting.shade.value,
+  plan,city,nav,quality:district.quality,doorways:district.doorways,surface:district.surface,obstructed:district.obstructed,shade:district.lighting.shade.value,
   scene:district.scene,source:district.source,locations:casts,canTravel:district.canTravel,
   fromRoom:(p:Point)=>homePoint(plan,p),toRoom:(p:Point)=>inApartment(plan,p),
   draw,dispose:district.dispose,

@@ -67,6 +67,7 @@ export async function verifyTownQuality(app,tmp){
     }
     await withCameraControls(p,()=>p.screenshot({path:join(out,"road-menu.png")}));
     assert.deepEqual(await snapshot(),paused);
+    const assetsAtDoor=models.length;
     await p.locator("#explore-town").click();
     const walk=p.locator("#town-walk");
     const menu=walk.locator("#walk-quality"),canvas=walk.locator("canvas[data-frame]");
@@ -90,6 +91,8 @@ export async function verifyTownQuality(app,tmp){
     await walk.locator("#back").click();await walk.waitFor({state:"detached"});
     const returned=await frame(p,"low","display");
     sameScene(returned,street);
+    assert.deepEqual(models.slice(assetsAtDoor).filter(path=>/\/(mio|town)\.glb$/.test(path)),[],
+      "Exploration requested a second copy of the active models");
     assert.deepEqual(await snapshot(),paused,"Walking or setting quality changed the paused world");
     await p.reload({waitUntil:"domcontentloaded"});await resumeTestTown(p);
     const restored=await frame(p,"low","display");

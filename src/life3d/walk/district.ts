@@ -5,7 +5,7 @@ import {roadMirrors,walkerLayer} from './mirrors.ts';
 import {makeGround} from './ground.ts';
 import {duvet,type Bedding} from './bedcloth.ts';
 import * as T from "three";
-import {loadPlace,release} from "../assets.ts";
+import {loadPlace,release,retained} from "../assets.ts";
 import {type Plan,type TownPath,type Point} from "./path.ts";
 import type {Traffic} from "./traffic.ts";
 import { ink, skies } from "./surface.ts";
@@ -56,7 +56,7 @@ export function townPass(render:T.WebGLRenderer,plan:Plan){
  light.shadow.camera.updateProjectionMatrix();
  light.shadow.normalBias=.017;light.shadow.bias=-.00026;light.shadow.radius=3;
  return {scene,contact,day,sky,clock,axis,light,hemi,fog,
-  dispose(){day.dispose();contact?.dispose();light.shadow.dispose();release(scene);}};
+  dispose(owner?:ReturnType<typeof retained>){day.dispose();contact?.dispose();light.shadow.dispose();release(scene,owner);}};
 }
 
 // Kick only the four slow material links while the two large GLBs are
@@ -86,8 +86,10 @@ export function linkTownCoats(render:T.WebGLRenderer,pass:ReturnType<typeof town
 
 // Static architecture, moving parts and lighting are shared between the
 // observer and the optional walk. Callers own the actors and WebGLRenderer.
-export async function buildDistrict(render:T.WebGLRenderer,plan:Plan,nav:TownPath,traffic:Traffic,signal?:AbortSignal,observer?:{city:Awaited<ReturnType<typeof loadPlace>>,actor:T.Object3D,pass:ReturnType<typeof townPass>|undefined}){
- const city=observer?.city??await loadPlace("town.glb");
+export type TownAssets={city:Awaited<ReturnType<typeof loadPlace>>,surface:ReturnType<typeof makeGround>};
+export async function buildDistrict(render:T.WebGLRenderer,plan:Plan,nav:TownPath,traffic:Traffic,signal?:AbortSignal,observer?:{city:Awaited<ReturnType<typeof loadPlace>>,actor:T.Object3D,pass:ReturnType<typeof townPass>|undefined},borrowed?:TownAssets){
+ const city=observer?.city??borrowed?.city??await loadPlace("town.glb");
+ const owner=borrowed&&retained(city.scene);
  signal?.throwIfAborted();
  if(city.preparation)render.domElement.dataset.townPreparation=JSON.stringify(city.preparation);
  render.info.autoReset=false;
@@ -108,8 +110,13 @@ export async function buildDistrict(render:T.WebGLRenderer,plan:Plan,nav:TownPat
  const drops=shower(clock,day);scene.add(drops);
  const climate=season(day,axis.value,light,hemi,fog);
  const shapes=new Map<string,T.BufferGeometry>(),mats=new Map<string,T.MeshLambertMaterial>();
- city.scene.traverse(o=>{if(o instanceof T.Mesh){shapes.set(o.name,o.geometry)}});
- const surface=makeGround(plan,shapes);
+ city.scene.traverse(o=>{
+  if(o instanceof T.Mesh){
+   // The duvet's morph targets belong to the individual visit.
+   shapes.set(o.name,borrowed&&o.name.startsWith("linen")?o.geometry.clone():o.geometry);
+  }
+ });
+ const surface=borrowed?.surface??makeGround(plan,shapes);
  function material(name:string){
   const kind=/^(cloud|hill|Glass)/.exec(name)?.[0]??(name==='riverWater'?name:'architecture');
   if(!mats.has(kind))mats.set(kind,ink(kind,clock,axis,day));
@@ -450,7 +457,7 @@ export async function buildDistrict(render:T.WebGLRenderer,plan:Plan,nav:TownPat
  function dispose(){
   glass.dispose();windows?.dispose();corners.dispose();wetStreet?.dispose();water?.surface.dispose();
   scene.traverse(o=>{if(o instanceof T.InstancedMesh||o instanceof T.BatchedMesh)o.dispose()});
-  pass.dispose();release(city.scene);
+  pass.dispose(owner);if(!borrowed)release(city.scene);
  }
  try{await prepareDistrict(render,scene,contact,observer?.actor);}
  catch(error){dispose();throw error;}

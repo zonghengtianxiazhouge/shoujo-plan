@@ -95,7 +95,7 @@ export const mountLife:MountObserver=(page,heading,memory,setSceneAction,openExp
     reply.style.setProperty("--face-y",Math.round(y*20)*5+"%");
   }
   let watched:Promise<void>|undefined, retryable=false;
-  const inputs=bindCameraInput(canvas,()=>active&&is3d&&!failed?stage?.observerCamera:undefined);
+  const inputs=bindCameraInput(canvas,()=>!visiting&&active&&is3d&&!failed?stage?.observerCamera:undefined);
   const listeners=new AbortController(), opts={signal:listeners.signal};
   function openPanel(open:boolean,restoreFocus=false){
     panel.hidden=!open;toggle.setAttribute("aria-expanded",String(open));
@@ -274,7 +274,7 @@ export const mountLife:MountObserver=(page,heading,memory,setSceneAction,openExp
       const origin=view.town.id==="lead"&&stage?.ready&&last.town?.id==="lead"
         ? stage.walkOrigin : view.town.location??undefined;
       visiting=true;stop();
-      try{await openWalk(false,origin,view,listeners.signal)}
+      try{await openWalk(false,origin,view,listeners.signal,stage?.walkAssets())}
       finally{
         visiting=false;
         if(!destroyed)syncQuality();

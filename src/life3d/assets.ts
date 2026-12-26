@@ -43,15 +43,22 @@ function surface(root:Object3D) {
   return {meshes,materials,textures};
 }
 
-export function release(root:Object3D) {
+// A second scene can borrow immutable buffers without owning their GPU
+// allocation or closing the ImageBitmaps behind the active observer.
+export function retained(root:Object3D){
+  const {meshes,materials,textures}=surface(root);
+  return {geometries:new Set(meshes.map(m=>m.geometry)),materials,textures};
+}
+export function release(root:Object3D,owner?:ReturnType<typeof retained>) {
   const {meshes,materials,textures}=surface(root);
   for(const mesh of meshes) {
-    mesh.geometry.dispose();
+    if(!owner?.geometries.has(mesh.geometry))mesh.geometry.dispose();
     if(mesh instanceof SkinnedMesh) mesh.skeleton.dispose();
   }
-  for(const m of materials) m.dispose();
+  for(const m of materials)if(!owner?.materials.has(m))m.dispose();
   const images = new Set<ImageBitmap>();
   for(const t of textures) {
+    if(owner?.textures.has(t))continue;
     t.dispose();
     if(t.image instanceof ImageBitmap) images.add(t.image);
   }

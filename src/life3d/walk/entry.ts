@@ -1,6 +1,6 @@
 import {frameRateMenu,qualityMenu,selectedFrameRate,tracingMenu} from "../quality.ts";
 import { weekDay } from '../../life/places.ts';
-import { loadWorld } from './world.ts';
+import { loadWorld,type WalkAssets } from './world.ts';
 import { steering } from './controls.ts';
 import { address, atPlace, nameOf } from './atlas.ts';
 import type { Plan, Point } from './path.ts';
@@ -13,7 +13,7 @@ import markup from './town.html';
 
 // Separate visit: no ability to observe a private frame, run the life clock,
 // change a save, or communicate with a model.
-export function openWalk(standalone=false,origin?:string|{point:Point;yaw:number},air?:{time:number,weather:string},owner?:AbortSignal){
+export function openWalk(standalone=false,origin?:string|{point:Point;yaw:number},air?:{time:number,weather:string},owner?:AbortSignal,shared?:WalkAssets){
  const shell=document.createElement('dialog');
  shell.id='town-walk';shell.setAttribute('aria-label','青庭町 · 自由探索');
  shell.style.cssText='padding:0;max-width:none;max-height:none;inset:0;width:100%;height:100%;border:none;margin:0;background:#ece9dc;overflow:hidden';
@@ -28,7 +28,7 @@ export function openWalk(standalone=false,origin?:string|{point:Point;yaw:number
  const ready=new Promise<void>(resolve=>{
   shell.onclose=()=>{scope.abort();shell.remove();resolve()};
  });
- owner?.addEventListener('abort',()=>shell.close(),opts);
+ owner?.addEventListener('abort',()=>{scope.abort();shell.close()},opts);
  back.hidden=standalone;
  if(air)back.querySelector("span")!.textContent="返回生活";
  back.onclick=()=>shell.close();
@@ -40,16 +40,32 @@ export function openWalk(standalone=false,origin?:string|{point:Point;yaw:number
   // embedded binary resources. Wait for those script elements to exist.
   if(standalone&&document.readyState==='loading')
    await new Promise<void>(resolve=>document.addEventListener('DOMContentLoaded',()=>resolve(),{once:true}));
-  const plan:Plan=await (await fetchGameAsset('life3d/plan.json')).json();
+  const plan:Plan=shared?.plan??await (await fetchGameAsset('life3d/plan.json')).json();
   if(scope.signal.aborted)return;
-  const canvas=root.querySelector('canvas')!;
-  const game=await loadWorld(canvas,plan,scope.signal);
+  const slot=root.querySelector('canvas')!;
+  const canvas=shared?.renderer.domElement??slot;
+  if(shared){
+   // A single live WebGL context; never clone the observer's drawing
+   // buffer into a second canvas. Move it back even on cancel/load error.
+   const marker=document.createComment("life-canvas");
+   const label=canvas.ariaLabel,tab=canvas.getAttribute('tabindex');
+   canvas.replaceWith(marker);slot.replaceWith(canvas);
+   canvas.tabIndex=0;canvas.ariaLabel=slot.ariaLabel;
+   scope.signal.addEventListener("abort",()=>{
+    delete canvas.dataset.frame;
+    if(tab===null)canvas.removeAttribute("tabindex");else canvas.setAttribute("tabindex",tab);
+    canvas.ariaLabel=label;
+    marker.replaceWith(canvas);
+   },{once:true});
+  }
+  const game=await loadWorld(canvas,plan,scope.signal,shared);
   if(scope.signal.aborted){game.dispose();return;}
   let task=0;
   scope.signal.addEventListener('abort',()=>{cancelAnimationFrame(task);game.dispose()},{once:true});
   const grade=$('walk-quality') as HTMLSelectElement;
   qualityMenu(grade,game.quality);
   frameRateMenu($('walk-rate') as HTMLSelectElement);
+  tracingMenu($('walk-tracing') as HTMLSelectElement,canvas,scope.signal);
   const initial=typeof origin==='string'&&plan.sites[origin];
   if(origin&&typeof origin!=='string')game.reset(origin.point,origin.yaw,.094,3.09);
   else if(initial){
@@ -65,7 +81,6 @@ export function openWalk(standalone=false,origin?:string|{point:Point;yaw:number
   let weatherIndex=air?-1:0;
   const skyLabel=$('sky-label'),clock=$('walk-time'),sky=$('wind-sky'),tips=$('tips');
   let shownMinute=-1,shownRain=false;
-  tracingMenu($('walk-tracing') as HTMLSelectElement,canvas,scope.signal);
   function showSky(hour:number,rain:boolean){
    const minute=Math.floor(hour*60);
    if(minute===shownMinute&&rain===shownRain)return;
@@ -155,7 +170,7 @@ export function openWalk(standalone=false,origin?:string|{point:Point;yaw:number
    else if(dest)cancel();
    else if(!standalone)shell.close();
   };
-  canvas.oncontextmenu=e=>{e.preventDefault();if(e.button===2&&e.pointerType!=='touch')retreat()};
+  canvas.addEventListener('contextmenu',e=>{e.preventDefault();if(e.button===2&&e.pointerType!=='touch')retreat()},opts);
   shell.addEventListener('keydown',e=>{
    if(e.ctrlKey||e.metaKey||e.altKey||root.activeElement instanceof HTMLSelectElement&&['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code))return;
    if(e.code==='KeyM'&&!e.repeat){toggle();return}
