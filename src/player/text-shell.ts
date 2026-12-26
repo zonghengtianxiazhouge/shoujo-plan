@@ -4,6 +4,7 @@ import type { PlayerRuntime } from "./runtime.ts";
 import type { Observation } from "../observation/types.ts";
 import { quickTalk,explainPace } from "./school-life.ts";
 import { windFrame } from "./wind-frame.ts";
+import { mapOverview } from "./atlas-image.ts";
 import { icon } from "./icons.ts";
 import { createPageHost } from "./page-host.ts";
 import { createBookmarks } from "./folio-bookmarks.ts";
@@ -133,6 +134,9 @@ export function startTownPlayer(world:PlayerRuntime, mountObserver:MountObserver
   const retry=el<HTMLButtonElement>("scene-retry"),saves=el<HTMLButtonElement>("scene-saves");
   let recovering=false;
   function reportScene(error:string|null){
+    // The first scene submission can still be followed by character uploads
+    // and initial UI actions. Give them priority over speculative decoding.
+    if(wind&&!error)window.setTimeout(()=>window.requestIdleCallback?.(prepareMap),750);
     if(!error&&!recovering)return;
     recovering=!!error;
     if(error){
@@ -230,6 +234,14 @@ export function startTownPlayer(world:PlayerRuntime, mountObserver:MountObserver
   const leaves=[...root.querySelectorAll<HTMLButtonElement>("[data-leaf]")];
   const bookmarks=skyline?undefined:createBookmarks(leaves,route=>navigate(route,true));
   const placeMap=el<HTMLButtonElement>("place-map");
+  function prepareMap(){
+    if(!placeMap.disabled&&placeMap.isConnected&&!document.hidden&&!closing&&!recovering&&!exploring&&!world.catchingUp)
+      mapOverview.prepare();
+  }
+  if(wind)for(const b of [placeMap,...leaves.filter(b=>b.dataset.leaf==="town")]){
+    b.addEventListener("pointerenter",prepareMap);
+    b.addEventListener("focus",prepareMap);
+  }
   // The paper moves, not the last article read inside it.
   const host=createPageHost(el("page-host"),sheets,"town",{axis:"none"});
   function showComposer(open:boolean,focus=false) {

@@ -16,7 +16,7 @@
 
 规划在 `tools/town-art/aoniwa/layout.mjs`，`walk/geography.ts` 负责北向图纸和三维米制坐标互换。Blender 建出的 `plan.json` 给出场地与门槛。`tools/life3d/town-atlas.mjs` 对照每个补景地块，使用实测地点打印 `src/player/atlas-data.ts` 和 26 个地图图层。远近两级底图和 6 × 4 细图只用于界面；三维世界使用模型。手账另用一张地点照片合集。
 
-`src/player/paper-map.ts` 的 `mountAtlas` 由生活和散步共用，按需加载可见图块，离开时释放。`src/player/atlas-position.ts` 用与跟拍相同的路点、分段计时和道口等待计算当前坐标与剩余折线。地图不运行另一套时钟或寻路器。门禁、私宅权限及行动结算仍由正式模拟决定。
+`src/player/paper-map.ts` 的 `mountAtlas` 由生活和散步共用，按需加载可见图块，离开时释放局部图。全镇底图在首帧后至少 750 毫秒的空闲期，或地图入口收到指针、焦点时预解码。两处共用同一次请求和同一张原尺寸位图，关闭 30 秒后释放；失败可在下次打开时重试。不共享选区、相机或路线。`src/player/atlas-position.ts` 用与跟拍相同的路点、分段计时和道口等待计算当前坐标与剩余折线。地图不运行另一套时钟或寻路器。门禁、私宅权限及行动结算仍由正式模拟决定。
 
 [从规划重建模型和对照图](../research/walkable-town.md#山川连街的实景与复现) · [测线和日程](aoniwa-days.md)。验证用 `tests/aoniwa-player.test.ts`、`node tools/town-map-browser.mjs`、`node tools/life3d/town-explore.mjs`、`node tools/life3d/town-window.mjs` 和 `node tools/life3d/town-browser.mjs <散步包路径>`。后两项分别跑正式 3D 入口和独立散步包。
 
