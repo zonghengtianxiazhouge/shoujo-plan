@@ -6,6 +6,7 @@ import { lifeEnvironment } from "../life/runtime.ts";
 import { castIds,townCards } from "../content/town/cast.ts";
 import { circulation } from "../content/town/map.ts";
 import { meetingPrompt } from "../content/town/first-contact.ts";
+import { experiences } from "../content/town/experiences.ts";
 import { meetingReply,meetingState } from "./first-meeting.ts";
 import { characterSystem,growthSystem,judgeSystem,reviewSystem,rhythmHint } from "../content/town/mind-prompts.ts";
 import { COMMIT as intervention } from "../divine/protocol.ts";
@@ -17,7 +18,7 @@ import { BEGIN,stateOf,WORK } from "../interaction/state.ts";
 import { waitsForAttention } from "../interaction/conversation.ts";
 import { heardDialogue } from "../interaction/recent-dialogue.ts";
 import { eligible } from "../interaction/work.ts";
-import type { InteractionOptions,Job } from "../interaction/types.ts";
+import type { InteractionOptions,Job,Sent } from "../interaction/types.ts";
 import { START,edition,enrolled } from "../interaction/school-days.ts";
 import { COMMIT,MODE,log,live,stamp,type Cue,type View,type Source } from "../interaction/mind/types.ts";
 import { asleep,candidates,occasion } from "../interaction/mind/opportunities.ts";
@@ -35,7 +36,8 @@ export const view=(e:SimulationEngine):View=>({getAttribute:e.attribute.bind(e),
 export function characterFrame(r:View,life:LifeConfig,cue:Cue){
   const {actor,scene}=cue,entries=log(r),at=r.nowMs;
   const p=personal(entries,actor,at,stateOf(r).since),env=surroundings(r,life,actor);
-  const status=progress(r.getAttribute(STORY) as StoryState,at),context=sceneContext(cue,env,status);
+  const story=r.getAttribute(STORY) as StoryState;
+  const status=progress(story,at),context=sceneContext(cue,env,status);
   const sources=ledger(r,life,actor,entries);
   const recent=sources.filter(s=>at-s.at<=360*MINUTE&&["speech","mind"].includes(s.kind));
   const relevant=new Set<string>([...env.nearby,...cue.peer?[cue.peer]:[]]);
@@ -45,6 +47,10 @@ export function characterFrame(r:View,life:LifeConfig,cue:Cue){
   const memory=sources.filter(s=>s.kind==="card"&&(tags.includes(s.tag)||
     actor==="lead"&&scene==="voice"&&s.source_ids?.some(id=>playerLines.has(id)))).at(-1);
   const facts=sources.filter(s=>s.kind==="appointment"||s.kind==="event"||s.kind==="meal"||s.id===cue.pointedAt);
+  // The compact ledger omits some pointable events. Require the public lens,
+  // but tell her only about her own experience, never the player's caption.
+  const point=actor==="lead"&&scene==="voice"&&cue.pointedAt?
+    experiences(story,at).find(x=>x.fact.id===cue.pointedAt&&x.line):undefined;
   const since=entries.filter(e=>e.kind==="turn"&&e.actor===actor).at(-1)?.at??0;
   const friend=[...p.friends.values()].filter(f=>{
     if(!relevant.has(f.peer))return false;
@@ -75,7 +81,7 @@ export function characterFrame(r:View,life:LifeConfig,cue:Cue){
     挂念:p.concerns.map(({text,remind})=>({text,remind})),朋友印象:friend,
     想起:memory?.text,想起的引语出处:memory&&quoteOrigin(memory,sources),
     近况:facts.filter(s=>s.at>=Math.max(since,at-360*MINUTE)||s.kind==="appointment"&&at-s.at<=DAY_MS).slice(-8).map(time),
-    指给你看:cue.pointedAt?facts.find(s=>s.id===cue.pointedAt)?.text:undefined,
+    指给你看:point?(facts.find(s=>s.id===point.fact.id)?.text??point.own):undefined,
     近期原话与自己的念头:recent.map(time),incoming_messages:actor==="lead"&&scene==="voice"?cue.incoming:undefined,
     提醒键:[...castIds.filter(id=>id!==actor),...reminders],candidates:candidates(r,life,cue,entries).map(({candidateId,label})=>({candidateId,label})),
     说话节奏:rhythm};
@@ -102,7 +108,9 @@ export function mindRunner(engine:SimulationEngine,life:LifeConfig,options:Inter
     lifetime.abort();lifetime=new AbortController();
     pending?.abort.abort();pending=undefined;
   }
-  function connect(service?:TaskPort){
+  let voiceEnabled:((at:number)=>boolean)|undefined;
+  function connect(service?:TaskPort,voice?:(at:number)=>boolean){
+    voiceEnabled=service?voice:undefined;
     cancel();school=false;problem="";
     port=aoniwa&&service?.unified!==false?service:undefined;
     if(aoniwa&&!engine.ended&&live(engine)!==!!port)engine.runBehavior(MODE,!!port);
@@ -229,6 +237,7 @@ export function mindRunner(engine:SimulationEngine,life:LifeConfig,options:Inter
   // BEGIN/WAKE own the waiting window, including across saves. Only a real
   // dispatch claims the job. The ordinary worker cannot answer it in parallel.
   function queued(){
+    if(!port||voiceEnabled?.(engine.nowMs)===false)return;
     const r=view(engine),s=stateOf(r);
     const j=Object.values(s.jobs).find(j=>j.mindLines&&eligible(s,j,r.nowMs));
     if(!j||asleep(r,life,"lead")||waitsForAttention(life,options,r,s,"lead"))return;
@@ -251,15 +260,26 @@ export function mindRunner(engine:SimulationEngine,life:LifeConfig,options:Inter
     if(!pending?.merge||!line.trim()||[...pending.lines,line.trim()].join("\n").length>480)return false;
     pending.lines.push(line.trim());pending.abort.abort();return true;
   }
-  async function say(input:string,pointedAt?:string,retry?:string){
+  function awaitingAttention(r:View,s=stateOf(r)){
+    return waitsForAttention(life,options,r,s,"lead")&&
+      !Object.values(s.turns).some(t=>t.actor==="lead"&&heardDialogue(t,r.nowMs));
+  }
+  async function say(input:string,pointedAt?:string,retry?:string,sent?:Sent){
     const line=words(input,480);
     if(pending){
-      if(!pointedAt&&append(line))return pending.task;
+      if(!pointedAt&&!retry&&!sent&&append(line))return pending.task;
       throw Error("上一段话还没说完。");
     }
     if(asleep(view(engine),life,"lead"))throw Error("澪睡着了。");
-    const lines=retry?stateOf(view(engine)).jobs["u-"+retry]?.mindLines:undefined;
-    const b:Buffer={lines:lines??[line],abort:new AbortController(),task:Promise.resolve(),release:hold?.()??(()=>{}),merge:!pointedAt&&!retry};
+    if(pointedAt&&!options.scenes?.canPoint(engine.attribute.bind(engine),"lead",pointedAt,engine.nowMs))
+      throw Error("只能指向当时公开、本人也知道的那件事");
+    // Immediate messages have no deferred job payload. Restore their original
+    // bubble boundaries from the first committed attempt, including older saves.
+    let lines=retry?stateOf(view(engine)).jobs["u-"+retry]?.mindLines:undefined;
+    if(retry&&!lines)for(const e of log(engine)){
+      if(e.kind==="turn"&&e.owner===retry&&e.cue.scene==="voice"){lines=e.cue.incoming;break;}
+    }
+    const b:Buffer={lines:lines??[line],abort:new AbortController(),task:Promise.resolve(),release:hold?.()??(()=>{}),merge:!pointedAt&&!retry&&!sent};
     pending=b;
     b.task=(async()=>{
       try{
@@ -273,20 +293,19 @@ export function mindRunner(engine:SimulationEngine,life:LifeConfig,options:Inter
             });
             if(signal.aborted)continue;
           }
+          if(voiceEnabled?.(engine.nowMs)===false)throw Error("澪的回应已关闭");
           const r=view(engine),s=stateOf(r);
           // Before first contact respect the existing busy gate. Once heard,
           // her voice stage and the current scene guide a whisper or silence;
           // the old trust score does not track this relationship.
-          const firstBusy=waitsForAttention(life,options,r,s,"lead")&&
-            !Object.values(s.turns).some(t=>t.actor==="lead"&&heardDialogue(t,r.nowMs));
-          if(!retry&&(firstBusy||
+          if(!retry&&(awaitingAttention(r,s)||
             Object.values(s.jobs).some(j=>j.mindLines&&(j.status==="waiting"||j.status==="ready")))){
             command(engine,BEGIN,{actor:"lead",id:"talk-"+engine.historySize,input:words(b.lines.join("\n"),480),
-              choice:null,mindLines:b.lines,...pointedAt?{pointedAt}:{}});
+              choice:null,mindLines:b.lines,...sent?{sent}:{},...pointedAt?{pointedAt}:{}});
             break;
           }
           const ok=await step({actor:"lead",scene:"voice",key:"voice-"+engine.historySize,
-            reason:"听到来话",incoming:[...b.lines],...pointedAt?{pointedAt}:{},...retry?{retry}:{}},signal);
+            reason:"听到来话",incoming:[...b.lines],...sent?{sent}:{},...pointedAt?{pointedAt}:{},...retry?{retry}:{}},signal);
           if(signal.aborted)continue;
           b.merge=false;
           if(ok)await judgeNow(false,signal);
@@ -320,5 +339,8 @@ export function mindRunner(engine:SimulationEngine,life:LifeConfig,options:Inter
     get schoolActive(){return !!port&&school;},
     stopSchool(){school=false;},
     get background(){return port&&school?backgroundStep:undefined;},
+    get sleeping(){return asleep(view(engine),life,"lead");},
+    get occupied(){return awaitingAttention(view(engine));},
+    get speaking(){return !!pending;},
     get active(){return !!port;},get merging(){return !!pending?.merge;},get problem(){return problem;}};
 }

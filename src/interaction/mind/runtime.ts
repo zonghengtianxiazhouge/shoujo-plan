@@ -16,6 +16,7 @@ import { castIds } from "../../content/town/cast.ts";
 import { stateOf,storeState,STATE } from "../state.ts";
 import { newJob,type InteractionOptions,type InteractionState,type Turn } from "../types.ts";
 import { remember } from "../memory.ts";
+import { mayRevise,submitted } from "../delivery.ts";
 import { profile } from "../context.ts";
 import { shareTopic } from "../relationship.ts";
 import { enrolled } from "../school-days.ts";
@@ -44,9 +45,14 @@ function publish(ctx:SimulationContext,life:LifeConfig,options:InteractionOption
   if(t.cue.queued||t.cue.retry){
     check(prior&&prior.input===input&&prior.pointedAt===t.cue.pointedAt&&!prior.receipt&&job);
     if(t.cue.queued)check(!t.cue.retry&&job.status==="running"&&sameJson(job.mindLines,t.cue.incoming));
-    else check(job.status==="failed");
+    else check(mayRevise(s,own));
   }else check(!prior);
   const turn:Turn=prior??{actor,id:own,at,input,topic:input? "":shareTopic,choice:null,rolls:[],receipt:null,reply:null,frame:null};
+  if(t.cue.sent!==undefined){
+    check(!prior&&!t.cue.sent.service&&input);
+    turn.sent=submitted(t.cue.sent,t.cue.pointedAt);
+    if(turn.sent.replaces)check(mayRevise(s,turn.sent.replaces));
+  }
   if(t.cue.pointedAt){
     check(input&&options.scenes?.canPoint(ctx.getAttribute,actor,t.cue.pointedAt,turn.at));
     turn.pointedAt=t.cue.pointedAt;
