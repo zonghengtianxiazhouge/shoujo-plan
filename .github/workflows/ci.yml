@@ -42,7 +42,9 @@ jobs:
               case "$file" in
                 docs/*|*.md|.gitignore) continue ;;
                 src/core/*|src/life/*|src/story/*|src/divine/*|src/storage/*|src/content/*|\
-                src/app/session.ts|src/app/town-session.ts|src/adapters/offline-simulation.ts|\
+                src/interaction/*|src/app/*session.ts|src/adapters/*-runner.ts|\
+                src/adapters/offline-simulation.ts|src/adapters/first-meeting.ts|src/adapters/divine-*.ts|\
+                src/model/*mock.ts|src/model/tasks.ts|\
                 tools/*experiment*|tools/simulate.ts|tools/p*-replay.mjs|tools/p4-review.ts|\
                 tools/p5-joint.mjs|research/persona/*)
                   level=full; break ;;
@@ -52,7 +54,7 @@ jobs:
                   else
                     level=tests
                   fi ;;
-                src/player/*|src/app/model-*.ts|src/app/mio-connection.ts|src/adapters/model-*.ts|\
+                src/player/*|src/*.css|src/app/model-*.ts|src/app/mio-connection.ts|src/adapters/model-*.ts|\
                 src/adapters/provider-api.ts|desktop/*|tools/player-theme.mjs|.github/workflows/*|package.json) ;;
                 *) level=tests ;;
               esac
@@ -70,6 +72,8 @@ jobs:
           git lfs install --local
           git lfs pull --include="assets/game-content/**,assets/life3d/atlas/*.webp"
           npm ci
+          # Assemble the desktop styles even when a CSS-only change skips the Windows ZIP.
+          node --input-type=module -e "import {playerCSS} from './tools/player-theme.mjs'; await playerCSS(true)"
           case "$level" in
             quick) npm run check:pr -- "${extra[@]}" ;;
             tests) npm run typecheck; npm test ;;

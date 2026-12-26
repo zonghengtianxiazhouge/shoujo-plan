@@ -125,10 +125,10 @@ Windows 可以勾选「在这台电脑上加密记住」。下次打开不用重
 | 变更 | 自动检查 |
 | --- | --- |
 | 仅文档 | 检查改动中是否遗留冲突标记，不安装项目依赖 |
-| 普通界面、连接设置 | 快速检查，追加本次改动的测试文件；不因界面样式单独生成 Windows 整包 |
+| 普通界面、模型参数（如 `conversation-page.ts`、`wind-options.css`） | 快速检查，追加改动的测试文件。CI 拼装桌面样式，不单独打包 |
 | 其他代码、合入主线的代码 | 类型检查和全部单元测试 |
-| 时钟、生活、故事、权能、存储、世界规则或长模拟入口 | PR 上加跑历史实验、长模拟、回放并保留证据；合入后不重复长模拟 |
-| 桌面宿主、打包、启动、进度存取、场景及资源 | 另跑 Windows ZIP 和云端功能验收 |
+| 模拟核心、心智交互与会话（如 `daily.ts`、`voice-chapters.ts`、`mio-session.ts`）、存储、长模拟入口 | PR 上加跑历史实验、长模拟、回放并保留证据；合入后不重复长模拟 |
+| 桌面宿主、打包与验收依赖、启动和凭证、进度存取和退出、场景及资源 | 另跑 Windows ZIP 和云端功能验收。例如 `package.json`、`frontend-browser.mjs`、`model-entry.ts`、`text-shell.ts` |
 
 同一 PR 有新提交时取消旧版检查。具体范围见 [模拟工作流](.github/workflows/ci.yml) 和 [Windows 工作流](.github/workflows/g0-windows.yml)。发布前或需单独验收时，在 Actions 选目标分支手动运行 **Simulation checks** 或 **G0 packaged Windows**。需要两项时用同一版本；云端验收不替代发布前的真机验收。`npm run check` 仍按原定义执行单测和阶段实验。
 
