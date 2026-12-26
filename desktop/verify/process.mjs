@@ -1,4 +1,5 @@
 import {spawn} from "node:child_process";
+import {createInterface} from "node:readline";
 import {scratch} from "../storage.mjs";
 import {access,mkdir,readFile,unlink} from "node:fs/promises";
 import {resolve,join} from "node:path";
@@ -32,6 +33,55 @@ export function boundedChild(child,timeout,label){
     child.once("error",e=>finish(e));
     child.once("close",(code,signal)=>finish(null,{code,signal,out,err}));
   });
+}
+// One interactive window walk, one PowerShell/Add-Type startup. Each request
+// still has its own deadline, including startup for the first one. Never replay
+// a timed-out key or let a late reply satisfy a subsequent observation.
+export function windowModeHelper(start=spawn){
+  let child,owner,hwnd,pending,failure,err="";
+  function stop(error){
+    if(failure)return;
+    failure=error;
+    pending?.reject(error);
+    if(!child)return;
+    try{if(child.exitCode==null&&child.signalCode==null)child.kill();}catch{}
+    child.stdin.destroy();child.stdout.destroy();child.stderr.destroy();child.unref();
+  }
+  async function run(file,[pid,op],timeout){
+    if(failure)throw failure;
+    if(pending||file!=="window-modes.ps1"||(child&&pid!==owner))throw Error("Invalid window helper request");
+    const deadline=performance.now()+timeout;
+    if(!child){
+      owner=pid;
+      child=start("powershell.exe",["-NoProfile","-NonInteractive","-File",helper(file),String(pid),"session"],{windowsHide:true});
+      child.stderr.setEncoding("utf8").on("data",s=>{err=(err+s).slice(-450);});
+      child.once("error",stop);child.stdin.on("error",stop);
+      child.once("close",code=>{
+        if(pending||!child.stdin.writableEnded)stop(Error("Windows window helper stopped: "+(err||code)));
+      });
+      createInterface({input:child.stdout,crlfDelay:Infinity}).on("error",stop).on("line",line=>{
+        if(!pending)return stop(Error("Unexpected window helper reply"));
+        pending.resolve(line);
+      });
+    }
+    const expire=()=>stop(Object.assign(Error("Windows "+file+" reached its "+timeout+"ms deadline"),{timedOut:true}));
+    const timer=setTimeout(expire,Math.max(0,deadline-performance.now()));
+    try{
+      const line=await new Promise((resolve,reject)=>{
+        pending={resolve,reject};
+        child.stdin.write(op+"\n");
+      });
+      if(performance.now()>=deadline){expire();throw failure;}
+      const state=JSON.parse(line);
+      hwnd??=state.hwnd;
+      if(state.operation!==op||state.ownerPid!==owner||!hwnd||state.hwnd!==hwnd||state.helperPid!==child.pid||
+        typeof state.matched!=="boolean"||state.keyPosted!==op.startsWith("key-"))throw Error("Wrong window helper response");
+      return line;
+    }catch(e){stop(e);throw e;}
+    finally{clearTimeout(timer);pending=null;}
+  }
+  run.close=()=>{if(!failure)child?.stdin.end();};
+  return run;
 }
 export async function ps(file,args,timeout=30_000){
   // dialog.ps1 still requires a direct shoujo-g0-* child of GetTempPath().
