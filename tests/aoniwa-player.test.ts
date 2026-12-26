@@ -12,11 +12,32 @@ import { onChart } from "../src/player/atlas-position.ts";
 import { MINUTE, type Environment, type Fact } from "../src/life/types.ts";
 import { type TownMoment } from "../src/observation/town.ts";
 import { playerRuntime } from "../src/player/runtime.ts";
+import { schoolBellAt } from "../src/player/town-sound.ts";
+import { sendLifeInput } from "../src/life/runtime.ts";
+import { dayNumber } from "../src/life/calendar.ts";
+import { castIds } from "../src/content/town/cast.ts";
 import { townInk } from "../src/player/town-map-layout.ts";
 import { readManualSave,writeManualSave } from "../src/storage/schemas.ts";
 
 const town=officialTown();
 const fresh=()=>playerRuntime(new Date("2026-12-20T00:00:00Z"),()=>0,undefined,false,true);
+
+test("校园铃声只读当天有效课表：课间、调课、停课和闭校",()=>{
+  const e=town.start(20261206,"aoniwa"),day=Date.UTC(2026,11,7);
+  const bell=(minute:number)=>schoolBellAt(e,day+minute*MINUTE);
+  const before=e.snapshot();
+  assert.deepEqual([500,545,546,555,720,810].map(bell),[true,true,false,true,true,true]);
+  assert.equal(schoolBellAt(e,Date.UTC(2026,11,6,9,5)),false);
+  assert.deepEqual(e.snapshot(),before);
+  const change=(actor:string,override:{start:number;window:number;place:string}|null)=>
+    sendLifeInput(e,{type:"schedule",actor,id:"morning-class",day:dayNumber(day),override});
+  change("lead",null);
+  assert.ok(bell(545));
+  for(const actor of castIds.slice(1))change(actor,{start:570,window:25,place:"classroom"});
+  assert.deepEqual([545,555,570,595,600,720].map(bell),[false,false,true,true,false,false]);
+  sendLifeInput(e,{type:"environment",place:"school",closed:true});
+  assert.equal(bell(570),false);
+});
 
 test("无缓存正式入口开在青庭町，载入旧档保留旧路，切回新档恢复实测时间",()=>{
   const player=fresh();
