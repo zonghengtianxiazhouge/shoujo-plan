@@ -31,6 +31,7 @@ import {staticLots} from "./static-lots.ts";
 import {solidPanels} from "./sight.ts";
 import {installShadowCover} from "./shadow-cover.ts";
 import {StreetSun} from "./street-sun.ts";
+import {LightCadence} from "./light-cadence.ts";
 import {beginCastViews,endCastViews} from "../cast-views.ts";
 import {crossingArms,slidingDoors} from "./sliding.ts";
 
@@ -157,13 +158,13 @@ export async function buildDistrict(render:T.WebGLRenderer,plan:Plan,nav:TownPat
  // The scene and all its transforms live for the whole visit. No grade
  // change reloads meshes, alters traffic, or resets the character clock.
  let budget:(typeof townQuality)[Quality]=townQuality[defaultQuality];
- let shadowAt=-Infinity;
+ const cadence=new LightCadence();
  const anchor=new T.Vector3(),sun=new T.Vector3();
  function quality(level:Quality){
   budget=townQuality[level];
   light.shadow.mapSize.set(budget.shadow,budget.shadow);
   contact?.quality(level);
-  shadowAt=-Infinity;
+  cadence.reset();
  }
  quality(defaultQuality);
  const drops=shower(clock,day);scene.add(drops);
@@ -376,7 +377,7 @@ export async function buildDistrict(render:T.WebGLRenderer,plan:Plan,nav:TownPat
   for(const [name,apply] of bedStates)apply(name===place?pose:undefined);
  }
  function update(point:Point,dt:number,cut:boolean,hour=15.21,rain=false,others:readonly T.Object3D[]=[],period:SchoolTime="empty",weekday=0,scheduled=false){
-  if(cut||drops.visible!==rain)shadowAt=-Infinity;
+  if(cut||drops.visible!==rain)cadence.reset();
   climate(hour,rain);drops.visible=rain;
   for(const arm of hands)arm.rotation.z=-Math.PI*2*hour/(arm.name.startsWith('shortHand')?12:arm.name.startsWith('longHand')?1:1/60);
   const [x,y,z]=point;
@@ -504,17 +505,16 @@ export async function buildDistrict(render:T.WebGLRenderer,plan:Plan,nav:TownPat
   render.info.reset();
   // Keep the last sun map briefly between frames. A jump in geography,
   // sun angle or shot must get a new map on the very first visible frame.
-  const now=performance.now();
-  const refresh=now-shadowAt>=1000/budget.shadowHz-1||
-     anchor.distanceToSquared(light.target.position)>.25||sun.distanceToSquared(axis.value)>.0625;
-  if(refresh){
-   shadowAt=now;anchor.copy(light.target.position);sun.copy(axis.value);
+  cadence.step(performance.now(),budget.shadowHz,
+     anchor.distanceToSquared(light.target.position)>.25||sun.distanceToSquared(axis.value)>.0625);
+  if(cadence.sun){
+   anchor.copy(light.target.position);sun.copy(axis.value);
    pass.street.focusAt(x,y,z);
    light.shadow.needsUpdate=true;
   }
   beginCastViews();
   try{
-   day.sample(render,scene,x,y,z,refresh);
+   day.sample(render,scene,x,y,z,cadence.local);
    day.uniforms.sheen.value=0;
    day.uniforms.frontView.value=null;day.uniforms.frontPlane.value.w=0;
    corners.view(render,cam,budget.reflections);
@@ -524,7 +524,7 @@ export async function buildDistrict(render:T.WebGLRenderer,plan:Plan,nav:TownPat
    if(budget.reflections){
     wetStreet?.view(render,scene,cam);
     // A subsequent water or vanity pass may see another part of the facade.
-    windows?.view(render,scene,cam,refresh,vanityVisible||riverVisible?undefined:scenery.sight?.windows(cam),train);
+    windows?.view(render,scene,cam,cadence.local,vanityVisible||riverVisible?undefined:scenery.sight?.windows(cam),train);
    }
    glass.visible=vanityVisible;
    if(glass.visible)glass.getReflectionCamera(cam).layers.enable(walkerLayer);
