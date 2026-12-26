@@ -7,7 +7,7 @@ html[data-text-shell] #player.scene-first {
   --hud-bg:linear-gradient(145deg,#403241e8,#302832d9);
   --hud-ink:#fffaf2; --hud-sub:#f5ede6; --hud-light:#ffdda8;
   --hud-line:#ffe3c540; --hud-shadow:inset 0 1px 0 #fff9e91c,0 4px 16px #311e2e26;
-  display:block; padding:0; width:100%; height:100svh; height:100dvh; min-height:0; overflow:hidden;
+  display:block; padding:0; width:100%; height:100svh; height:100dvh; min-height:0; overflow:clip;
 }
 .scene-first #scene-stage,.scene-first #page-observe {position:absolute;inset:0;width:100%;height:100%;min-height:0;border:0;border-radius:0;margin:0}
 .scene-first #page-observe[data-3d],.scene-first .life-scene {padding:0;border-radius:0;overflow:hidden}
@@ -115,6 +115,7 @@ html[data-text-shell] #player.scene-first {
   margin:0;padding:3px 10px;border-radius:10px;color:var(--hud-ink);background:var(--hud-bg);font-size:12px}
 .scene-first #model-waiting {position:absolute;bottom:calc(var(--edge-b) + 58px);right:var(--edge-r);z-index:6;border-radius:12px;padding:4px 8px;background:var(--hud-bg);color:var(--hud-ink);font-size:12px}
 .scene-first #model-waiting button {color:#ffe8b8;text-decoration:underline}
+.scene-first #scene-composer:has(#retry-send:not([hidden])) .composer-status{visibility:hidden}
 .scene-first:has(#model-waiting:not([hidden])) .composer-status {visibility:hidden}
 .scene-first #page-observe[data-3d] .scene-reply,.scene-first .scene-self-reply {position:absolute;inset:auto auto calc(var(--edge-b) + 86px) 50%;transform:translateX(-50%);margin:0;z-index:3;
   width:max-content;max-width:min(37rem,65%);border-radius:16px 16px 16px 4px}
@@ -157,7 +158,6 @@ html[data-text-shell] #player.scene-first {
 @media(forced-colors:active){.scene-first :is(#scene-facts,#scene-transport,.hud-round) {background:Canvas;color:CanvasText;border:1px solid ButtonText;backdrop-filter:none}}
 
 .scene-first dialog>#model-waiting {position:sticky;align-self:flex-end;margin:6px;bottom:6px;right:6px}
-.scene-first[data-hud-hidden]>#model-waiting {display:none!important}
 
 /* Observation controls float on the scene, rather than inside a bottom sheet.
    One transparent paint layer keeps glyphs readable without capturing the camera. */

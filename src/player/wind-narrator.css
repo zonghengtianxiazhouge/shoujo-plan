@@ -102,6 +102,9 @@
 }
 #player[data-first-meeting] .narrator-hint:not([hidden]){top:var(--y);bottom:auto}
 #player .narrator-hint p{margin:0}
+#player[data-wind]:has(.narrator-hint:not([hidden])) > #episode-line{
+  left:auto;right:var(--x);transform:none;max-width:45vw;
+}
 .narrator-hint svg{display:block;width:25px;stroke-width:1.8;color:var(--gold)}
 #player:is(:not([data-page=observe]),[data-hud-hidden]) .narrator-hint{visibility:hidden}
 

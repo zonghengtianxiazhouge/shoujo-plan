@@ -2,6 +2,7 @@ import { windNarrator } from "./wind-narrator.ts";
 import { desktopBridge, desktopDocument } from "../adapters/desktop-client.ts";
 import type { PlayerRuntime } from "./runtime.ts";
 import type { Observation } from "../observation/types.ts";
+import { quickTalk,explainPace } from "./school-life.ts";
 import { windFrame } from "./wind-frame.ts";
 import { icon } from "./icons.ts";
 import { createPageHost } from "./page-host.ts";
@@ -345,11 +346,20 @@ export function startTownPlayer(world:PlayerRuntime, mountObserver:MountObserver
     if(speed.value!==selected)speed.value=selected;
     speed.disabled=world.opening||world.ended||world.catchingUp;
   }
+  const speedStatus=el("speed-status");
+  let brief:number|undefined;
+  function changeSpeedNotice(message:string,show:boolean){
+    clearTimeout(brief);
+    speedStatus.classList.toggle("sr-only",!show);
+    setText(speedStatus,message);
+    if(show)brief=window.setTimeout(()=>speedStatus.classList.add("sr-only"),4500);
+  }
   function applySpeed(rate:number){
     try{
       const result=world.submit({type:"rate",channel:"online",rate});
       if(!result.accepted)throw new Error(result.text);
-      setText(el("speed-status"),`时间倍率已设为 ${rate}×。`);
+      const social=rate>=10&&explainPace(world.game);
+      changeSpeedNotice(social?`${rate}× · ${quickTalk}`:`时间倍率已设为 ${rate}×。`,social);
       return "";
     }catch{return "时间倍率未生效，请稍后重试。";}
     finally{refresh();}
@@ -365,7 +375,7 @@ export function startTownPlayer(world:PlayerRuntime, mountObserver:MountObserver
       speedDialog.showModal();speedInput.select();
     }else{
       const error=applySpeed(Number(speed.value));
-      if(error)setText(el("speed-status"),error);
+      if(error)changeSpeedNotice(error,true);
     }
   };
   speedInput.oninput=()=>editSpeedError("");
@@ -614,7 +624,7 @@ export function startTownPlayer(world:PlayerRuntime, mountObserver:MountObserver
   });
   if (document.hidden) onPageHide();
   else if (world.catchingUp) onPageShow();
-  return {destroy(){removePrepare?.();removeCancel?.();closing?.abort();narration?.reset();album.destroy();experience?.dispose();discovery.destroy();conversation.destroy();observer.destroy();clearInterval(pulse);clearInterval(checkpoint);document.removeEventListener("keydown",onEscape);
+  return {destroy(){removePrepare?.();removeCancel?.();closing?.abort();narration?.reset();album.destroy();experience?.dispose();discovery.destroy();conversation.destroy();observer.destroy();clearTimeout(brief);clearInterval(pulse);clearInterval(checkpoint);document.removeEventListener("keydown",onEscape);
     document.removeEventListener("visibilitychange",onVisibility);window.removeEventListener("pagehide",onDocumentHide);
     window.removeEventListener("pageshow",onPageShow);reading.destroy();scrapbook.dispose();releaseReading?.();world.close();host.destroy();settings.destroy();}};
 }

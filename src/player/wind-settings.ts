@@ -2,6 +2,7 @@ import type { Observation } from "../observation/types.ts";
 import { maxClockRate } from "../core/clock.ts";
 import { icon } from "./icons.ts";
 import { setText } from "./reading-elements.ts";
+import { quickTalk } from "./school-life.ts";
 import { clockFace } from "./wind-digits.ts";
 import { townWindow } from "./wind-dial.ts";
 
@@ -35,7 +36,7 @@ export const windGeneral=`
    <div class="wind-image"></div>
    <h3 class="pace-summary" aria-live="polite"></h3>
    <div class="pace-rail" role="group"></div>
-   <p class="away-cap"></p>
+   <p class="away-cap" id="pace-help" role="status"></p>
    <button type="button" id="pause-world" hidden></button>
  </div>`;
 export const windSaves=`<div class="wind-options">
@@ -72,7 +73,7 @@ function summary(channel:Channel,v:number){
 
 /** The clock on the right previews the selected speed. Its phase never
  * changes the paused world; input, arrows and marks all use the real settings. */
-export function windSettings(node:HTMLElement,view:()=>Observation,apply:(channel:Channel,rate:number)=>void){
+export function windSettings(node:HTMLElement,view:()=>Observation,apply:(channel:Channel,rate:number)=>void,school:()=>boolean){
   const find=<T extends HTMLElement=HTMLElement>(sel:string)=>node.querySelector<T>(sel)!;
   const general=find("#settings-general"),save=find("#settings-saves");
   const records=[...save.querySelectorAll<HTMLButtonElement>("[data-record]")];
@@ -109,8 +110,14 @@ export function windSettings(node:HTMLElement,view:()=>Observation,apply:(channe
     rail.innerHTML=rates[k].map(p=>`<button type="button" data-pace="${p}"><i aria-hidden="true"></i><span>${p?p+"×":"暂停"}</span></button>`).join("");
   }
   const marks=()=>[...rail.querySelectorAll("button")];
+  function explain(help:string){
+    note.hidden=!help;setText(note,help);
+  }
   function indicate(k:Channel,v:number){
     caption.innerHTML=summary(k,v);
+    const active=school()&&v>0;
+    if(k==="offline")explain(v>0?"最多补算七天。"+(active?"联网补算时，"+quickTalk:""):"");
+    else explain(active&&v>=10?"10× 起，"+quickTalk:"");
     for(const b of marks())b.ariaPressed=String(v===Number(b.dataset.pace));
   }
   const rateAt=(x:number)=>{
@@ -152,7 +159,7 @@ export function windSettings(node:HTMLElement,view:()=>Observation,apply:(channe
     const ch=number(),away=ch==="offline",frozen=ch==="online"&&moment.paused;
     const speed=away?moment.offlineRate:frozen?0:ch?moment.rate:1;
     const still=document.documentElement.dataset.motion==="reduced";
-    const signature=[selected,moment.time,speed,frozen,toggle.checked,still,pause.disabled].join("/");
+    const signature=[selected,moment.time,speed,frozen,toggle.checked,still,pause.disabled,school()].join("/");
     if(signature===key)return;
     key=signature;
     for(const row of options){
@@ -170,19 +177,17 @@ export function windSettings(node:HTMLElement,view:()=>Observation,apply:(channe
     image.innerHTML=townWindow({hour,minute,seconds,speed,phase,trainSpeed,moon:away||hour>=18||hour<6,clock:selected!=="sight"});
     rail.hidden=!ch;
     pause.hidden=!frozen;
-    let help="";
     if(ch){
       choices(ch);indicate(ch,speed);
       for(const b of marks())b.disabled=pause.disabled;
-      if(away&&speed>0)help="每次最多推进七个游戏日。";
     }else if(selected==="sight"){
       setText(caption,"全知视角");
-      help=toggle.checked?"能看见更多人物状态，不改变澪的所见所闻。":"只看此刻能观察到的生活。";
+      explain(toggle.checked?"能看见更多人物状态，不改变澪的所见所闻。":"只看此刻能观察到的生活。");
     }else{
       const stamp=String(hour).padStart(2,"0")+":"+String(minute).padStart(2,"0");
       setText(caption,selected==="hour"?"到 "+stamp:"明天的此刻，写下日记");
+      explain(school()?"单次推进满 30 分钟，"+quickTalk:"");
     }
-    note.hidden=!help;setText(note,help);
   }
   function handleKey(e:KeyboardEvent){
     if(!save.hidden&&["ArrowUp","ArrowDown"].includes(e.key)){

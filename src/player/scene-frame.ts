@@ -68,7 +68,7 @@ export const sceneFrame = (wind:boolean) => `<a class="skip-link" href="#page-ob
     <select id="speed" aria-label="时间倍率" aria-describedby="speed-status"><option value="current" disabled hidden></option>
       ${presetRates.map(rate=>`<option value="${rate}">${rate}×</option>`).join("")}<option value="custom">自定义…</option></select>
     <span id="speed-status" class="sr-only" role="status"></span></div></div>
-  <div id="model-waiting" role="status" hidden>模型生成中，时间已暂停。<button type="button" id="cancel-model-wait">取消</button></div>
+  <div id="model-waiting" role="status" hidden><span>稍等片刻…</span><span class="sr-only">时间已暂停</span><button type="button" id="cancel-model-wait">取消</button></div>
   <div id="scene-bottom-right">
     <button id="scene-live-cue" class="scene-hud hud-round" type="button" hidden></button>
     <button id="scene-talk-toggle" class="scene-hud hud-round" type="button" aria-label="和澪说话" aria-expanded="false" aria-controls="scene-composer" title="和澪说话">${wind?talkMark:icon("speech")}<span>和澪说话</span></button>
