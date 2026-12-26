@@ -3,11 +3,12 @@ import { Mesh, SkinnedMesh, Texture, type Material, type Object3D } from "three"
 import { actorFile, type CastId } from "./cast-actor.ts";
 import { GLTFLoader, type GLTF } from "three/addons/loaders/GLTFLoader.js";
 import type { Clips, Locations } from "./catalog.ts";
-
+import {rigTracks} from "./rig-tracks.ts";
 import {prepareShapes} from "./walk/prepare-shapes.ts";
 
 const base = "./life3d/";
 const loader = new GLTFLoader();
+const rig=new GLTFLoader().register(rigTracks);
 // LightRig paints the cast with albedo and emissive maps only. Avoid
 // decoding the other PBR images just to discard them during conversion.
 const painted=new GLTFLoader().register(parser=>({
@@ -38,9 +39,10 @@ export async function loadCatalog() {
 export async function loadPlace(file:string){
   const model=await glb(file);
   const preparation=file==="town.glb"?await prepareShapes(model.scene):undefined;
-  return Object.assign(model,{file,preparation});
+  // Districts keep the scene, not the parser's entire binary/cache.
+  return {scene:model.scene,file,preparation};
 }
-export const loadMio = () => glb("mio.glb");
+export const loadMio = () => glb("mio.glb",rig);
 export const loadCast = (id:CastId) => glb(actorFile(id),painted);
 
 function surface(root:Object3D) {

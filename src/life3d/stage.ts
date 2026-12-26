@@ -61,7 +61,9 @@ export async function createStage(canvas:HTMLCanvasElement){
     // the motion mixer. Clones share the GLB's immutable geometry and maps.
     const template=cloneRig(gltf.scene);
     const stage=new LifeStage(renderer,software?gl:undefined,new Mio(gltf,clips),locations,clips,gltf.animations.find(a=>a.name==='drink'),warm);
-    stage.walkActor=()=>({...gltf,scene:cloneRig(template) as typeof gltf.scene});
+    // Retain the actual tracks, not the parser, its caches and the original GLB.
+    const animations=gltf.animations;
+    stage.walkActor=()=>({animations,scene:cloneRig(template) as typeof gltf.scene});
     return stage;
   }catch(error){
     warm.dispose();renderer.dispose();

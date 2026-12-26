@@ -22,7 +22,7 @@ const clamp=T.MathUtils.clamp;
 export interface WalkAssets extends TownAssets {
  plan:Plan;
  renderer:T.WebGLRenderer;
- actor:Awaited<ReturnType<typeof loadMio>>;
+ actor:Pick<Awaited<ReturnType<typeof loadMio>>,"scene"|"animations">;
  clips:Awaited<ReturnType<typeof loadCatalog>>["clips"];
 }
 export async function loadWorld(canvas:HTMLCanvasElement,plan:Plan,signal?:AbortSignal,shared?:WalkAssets){
