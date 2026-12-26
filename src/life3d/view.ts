@@ -80,7 +80,8 @@ export const mountLife:MountObserver=(page,memory,setSceneAction,openExploration
   const lensButtons=figure.querySelectorAll<HTMLButtonElement>("[data-lens]");
   let active=false, request=0, prev=0, loading=false, failed=false, destroyed=false;
   let stage:LifeStage|undefined, last:Observation, requestedLens:Framing="life";
-  const mapPhoto=page.closest("#player")?.querySelector<HTMLCanvasElement>("#map-photo");
+  const player=page.closest<HTMLElement>("#player");
+  const mapPhoto=player?.querySelector<HTMLCanvasElement>("#map-photo");
   const reply=page.querySelector<HTMLElement>("#reply-preview");
   // Snap to a coarse grid so breathing never jiggles the text. Hold the
   // reading position while the player is scrolling or choosing an answer.
@@ -137,7 +138,7 @@ export const mountLife:MountObserver=(page,memory,setSceneAction,openExploration
         if(shown){
           // One local print per location request, never from a private shot,
           // another character, or an approach between rooms.
-          if(mapPhoto?.dataset.request&&page.closest("#player")?.getAttribute("data-page")==="town"&&
+          if(mapPhoto?.dataset.request&&player?.dataset.page==="town"&&
             shown==="ordinary"&&!privateShot&&last.town?.id==="lead"&&!last.town.journey&&
             last.town.location===mapPhoto.dataset.request){
             const ctx=mapPhoto.getContext("2d");
@@ -275,9 +276,12 @@ export const mountLife:MountObserver=(page,memory,setSceneAction,openExploration
       canvas.setAttribute("aria-label",view.station?view.place+"的现场":view.people[0].name+"的生活画面");
       last=view;active=show;focusPeer=peer;
       if(failed)return;
-      // Keep the last rendered frame under the window, without spending GPU
-      // time redrawing the same paused street, or clearing its camera/pose.
-      if(show&&view.presentationHeld&&stage?.ready&&page.closest("#player")?.querySelector("#scene-sheet[open],#panel[open]")){
+      // Settings may open before createStage resolves. Mark the observer
+      // inactive too, so its completion cannot start a draw behind the sheet.
+      // Other sheets (notably the map photo) keep their first-frame path.
+      if(show&&view.presentationHeld&&(stage?.ready||player?.dataset.page==="settings")&&
+        player?.querySelector("#scene-sheet[open],#panel[open]")){
+        active=false;
         cancelAnimationFrame(request);request=0;prev=0;inputs.cancel();openPanel(false);return;
       }
       if(show)paint(replied);else{stop();setSceneAction(undefined);}
