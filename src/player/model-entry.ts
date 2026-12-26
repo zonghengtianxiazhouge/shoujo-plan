@@ -2,6 +2,7 @@ import {desktopBridge} from "../adapters/desktop-client.ts";
 import {displayFields,savedModelCredential,type ModelFields,type ModelProfiles} from "../adapters/model-profile.ts";
 import {providerPresets,validateProviderEffort} from "../adapters/provider-api.ts";
 import {prepareTownConnection,type TownConnection} from "../app/mio-connection.ts";
+import {officialTown} from "../app/town-session.ts";
 import {lifeEnvironment} from "../life/runtime.ts";
 import {circulation} from "../content/town/map.ts";
 import {castIds} from "../content/town/cast.ts";
@@ -9,14 +10,16 @@ import {firstEvening} from "../content/town/first-contact.ts";
 import {schoolPair} from "../content/town/school-pair.ts";
 import {townStart} from "../content/town/simulation.ts";
 import {enrollment} from "../interaction/school-days.ts";
-import {readRuntimeCache} from "../storage/schemas.ts";
+import {readRuntimeCache,writeManualSave} from "../storage/schemas.ts";
 import {modelCenterHTML,bindModelCenter} from "./model-center.ts";
 import {entryFields,bindConnectionFields,safeIssue,taskRows} from "./model-fields.ts";
 import {townTitle} from "./opening.ts";
-import {element,setText} from "./reading-elements.ts";
+import {downloadFile,element,setText} from "./reading-elements.ts";
+import {schoolWatch} from "./school-watch.ts";
 
 type EntryState={fresh:boolean;source:string|null};
 type Entry={connection:TownConnection;fields:ModelFields};
+type ReadProgress=()=>Promise<string|null>;
 
 // Read the same day and school edition as the game without starting a clock,
 // writing a checkpoint, or exposing the saved dialogue to a connection probe.
@@ -31,14 +34,46 @@ export function entryScope({fresh,source}:EntryState) {
   return {at:fresh?firstEvening:townStart.startMs,actors:castIds,canEnablePairs:true,school:false,aoniwa:true};
 }
 
-const cost="验证、交流、日记和离线补算可能计费。";
+// A manual save at the checkpoint, not a resume: no live clock, catch-up,
+// model connection or writes to the source. Never substitute an empty world.
+export async function backupTownProgress(read:ReadProgress|undefined) {
+  if(!read)return "暂时读不到本机进度，请重新打开游戏后再试。";
+  let source:string|null;
+  try{source=await read();}
+  catch{return "读取本机进度失败，请稍后再试。";}
+  if(source===null)return "没有可备份的本机进度。";
+  let file:string;
+  try{
+    const {snapshot,timeline,transfer,arrival,sight}=readRuntimeCache(source);
+    // Check what manual loading checks, including the witnessed event references.
+    const town=officialTown(),loaded=town.restore(snapshot),policy=town.options.schoolPair;
+    if(sight&&policy?.supports(loaded.attribute.bind(loaded)))schoolWatch(loaded,town.config.life,policy,sight);
+    file=writeManualSave(snapshot,timeline,transfer,arrival,sight);
+  }catch{return "无法识别这份进度，未备份。原件已保留。";}
+  try{
+    return await downloadFile("少女计划-本机进度.json",file)?"已备份，可在游戏内读档。":"已取消备份。";
+  }catch{return "备份未能写入，请换个位置再试。";}
+}
+
 function host(address:string){
   try{return new URL(address).host;}catch{return "";}
 }
+function presetName(provider:NonNullable<ModelFields["root"]["provider"]>){
+  const preset=providerPresets[provider.preset as keyof typeof providerPresets];
+  return preset?.baseURL===provider.baseURL?preset.label:undefined;
+}
 
 export async function verifiedOpening(root:HTMLElement,visit:(()=>Promise<void>)|undefined,
-  prologue:readonly string[],fresh:boolean,refreshState:()=>Promise<EntryState>) {
+  prologue:readonly string[],fresh:boolean,refreshState:()=>Promise<EntryState>,readProgress:ReadProgress|undefined) {
   const {card,start,walk}=townTitle(root,!!visit,prologue,!fresh);
+  const backup=element("button","","备份本机进度"),backupStatus=element("output");
+  backup.type="button";backup.id="town-backup";backupStatus.id="town-backup-status";
+  backupStatus.setAttribute("role","status");
+  if(!fresh){
+    const links=card.querySelector<HTMLElement>(".town-opening-links")??element("div","town-opening-links");
+    links.append(backup);
+    card.append(links,backupStatus);
+  }
   const change=element("button","entry-change"),summary=element("div","entry-saved");
   change.type="button";change.id="entry-change";
   const routeLabel=element("span");
@@ -51,7 +86,7 @@ export async function verifiedOpening(root:HTMLElement,visit:(()=>Promise<void>)
     <div class="entry-body">${modelCenterHTML}${entryFields()}</div>
     <footer>
       <output id="ordinary-status" role="status" aria-live="polite"></output>
-      <div class="entry-submit"><span>${cost}验证只检查连接，不含首次交流。</span><button type="button" class="settings-primary" id="ordinary-connect" data-model-action="connect"></button></div>
+      <div class="entry-submit"><span>验证不含对话。交流、日记和离线补算会发送相关经历，验证和使用都可能计费。</span><button type="button" class="settings-primary" id="ordinary-connect" data-model-action="connect"></button></div>
     </footer>`;
   sheet.hidden=true;
   root.append(sheet);
@@ -66,6 +101,7 @@ export async function verifiedOpening(root:HTMLElement,visit:(()=>Promise<void>)
     busy=value;
     card.inert=sheet.inert=value;
     start.disabled=value;
+    backup.disabled=value;
     if(walk)walk.disabled=value;
   }
   function note(text:string,error=false){
@@ -75,10 +111,10 @@ export async function verifiedOpening(root:HTMLElement,visit:(()=>Promise<void>)
     el("entry-school-cost").hidden=!school.checked;
     const details=fields.readModelProfile("ordinary"),saved=vault?.profiles.ordinary;
     const damaged=vault?.unreadable.includes("ordinary"),active=fields.activeProfile("ordinary",details);
-    const preset=details.root.provider!.preset;
-    setText(el("entry-host"),host(details.root.provider!.baseURL));
+    const provider=details.root.provider!,preset=provider.preset;
+    setText(el("entry-host"),presetName(provider)?"":host(provider.baseURL));
     const count=Object.keys(details.tasks).length;
-    setText(el("entry-routes"),count?count+" 项":"沿用默认");
+    setText(el("entry-routes"),count?count+" 项":"");
     el("fill-terra").hidden=!fields.openAIListener();
     button("fetch-models").disabled=!preset;
     input("key").placeholder=active?.root.hasKey?"已加密记住，无需重填":
@@ -94,16 +130,18 @@ export async function verifiedOpening(root:HTMLElement,visit:(()=>Promise<void>)
     start.dataset.modelAction=canStart?"connect":"";
     setText(start,center.pending?"确认任务设置":!ready&&quick?(fresh?"连接并开始":"连接并继续"):(fresh?"开始":"继续游戏"));
     const current=ready?.fields.root??active?.root;
-    summary.hidden=!current;
+    summary.hidden=!ready&&!quick;
     const caption=current?.model||"按任务配置";
-    if(current)setText(summary,ready?"已连接 · "+caption:cost);
+    if(current)setText(summary,ready?"已连接 · "+caption:"连接和使用模型可能计费");
     change.hidden=!current;
-    setText(routeLabel,current?host(current.provider!.baseURL)+"  /  "+caption:"");
+    const route=current?.provider;
+    setText(routeLabel,route?(presetName(route)??host(route.baseURL))+"  /  "+caption:"");
     setText(editLabel,!el("entry-enrolled").hidden&&!school.checked?"　·　同学生活未开 · 更改":"　·　更改");
     change.title=routeLabel.textContent??"";
     setText(submit,(ready?"":"连接并")+(fresh?"开始":"继续"));
   }
   function show(){
+    setText(backupStatus,"");
     card.hidden=true;sheet.hidden=false;
     refresh();
     el("mc-connect").click();
@@ -157,6 +195,7 @@ export async function verifiedOpening(root:HTMLElement,visit:(()=>Promise<void>)
   lock(true);
   if(!fresh){
     const current=entryScope(await refreshState());
+    center.setAoniwa(current.aoniwa);
     el("entry-school").hidden=!current.canEnablePairs;
     el("entry-enrolled").hidden=!current.school;
   }
@@ -216,13 +255,22 @@ export async function verifiedOpening(root:HTMLElement,visit:(()=>Promise<void>)
     }
     start.onclick=()=>{
       if(busy)return;
+      setText(backupStatus,"");
       if(ready||start.dataset.modelAction)void enter();
       else show();
+    };
+    backup.onclick=async()=>{
+      if(busy)return;
+      lock(true);
+      setText(backupStatus,"正在读取本机进度…");
+      try{setText(backupStatus,await backupTownProgress(readProgress));}
+      finally{lock(false);backup.focus({preventScroll:true});}
     };
     // A walk owns only its modal, never the model gesture, connection or
     // resolution of this promise. Returning leaves even a pending policy alone.
     if(walk&&visit)walk.onclick=async()=>{
       if(busy)return;
+      setText(backupStatus,"");
       lock(true);
       try{await visit();}
       finally{lock(false);walk.focus({preventScroll:true});}

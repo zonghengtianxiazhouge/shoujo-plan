@@ -75,7 +75,7 @@ const cacheNotices = {
   imported: "自动保存尚未恢复，刷新会丢失本次进度。恢复自动保存会用当前世界替换原缓存。",
   failed: "自动保存写入失败，原缓存未更改。可以保存到文件，或重试用当前世界恢复自动保存。",
   conflict: "另一个页面更新了自动存档，本页没有覆盖。请先导出本页进度，再刷新读取最新自动存档。",
-  unavailable: "浏览器未开放运行缓存，自动保存不可用。请在设置中手动保存到文件。",
+  unavailable: "本机无法自动保存进度。请在设置中手动保存到文件。",
 };
 export function playerRuntime(wall: Date, monotonic: () => number, store?: CheckpointStore, campusPreview = false,
   edition:boolean|"opening"|{opening:boolean;connection:TownConnection} = false, archiveStore?: EndingStore, wallClock: () => number = Date.now, timelineStore?: TimelineStore,

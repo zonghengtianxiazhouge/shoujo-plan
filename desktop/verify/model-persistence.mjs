@@ -48,6 +48,10 @@ export async function verifyModelPersistence(app,tmp,profile,mark){
   const avoidSecrets=values=>values.every(value=>Object.values(keys).every(key=>!String(value).includes(key)));
   const rootFile=join(profile,"model-settings-v1","ordinary.bin"), wishFile=join(profile,"model-settings-v1","wish.bin");
   let next;
+  async function expand(page,id){
+    const details=page.locator("#"+id);
+    if(!await details.evaluate(d=>d.open))await details.locator(":scope > summary").click();
+  }
   const selectModels=async p=>{await settings(p,"models");await p.locator("#ordinary-local-settings").waitFor();};
   const enabled=async(p,lane)=>p.locator("#"+lane+"-status").filter({hasText:"真实模型已连接"}).waitFor();
   const connected=async(a,lane,route)=>{
@@ -59,7 +63,9 @@ export async function verifyModelPersistence(app,tmp,profile,mark){
   const verifyEchoBlocked=async(p,message)=>{
     await settings(p,"models");
     const debug=p.locator("#model-diagnostics-enabled");
-    if(await debug.count() && !await debug.isChecked())await debug.check();
+    if(await debug.count() && !await debug.isChecked()){
+      await expand(p,"mc-advanced");await debug.check();
+    }
     const expected=echoInputs.length+1;
     await openComposer(p);
     await p.locator("#words").fill(message);
@@ -95,13 +101,13 @@ export async function verifyModelPersistence(app,tmp,profile,mark){
     await selectModels(p);
     assert.ok(!await p.locator("#ordinary-remember").isChecked());
     assert.deepEqual(counters,{root:0,express:0,wish:0,changed:0,unexpected:0});
+    await expand(p,"ordinary-endpoint");
     await p.locator("#ordinary-base").fill(base);
     await p.locator("#ordinary-model").fill(models.root);
     await p.locator("#ordinary-key").fill(keys.root);
     await p.locator("#ordinary-remember").check();
-    const ordinary=p.locator("#mc-routes .settings-group").filter({has:p.locator("#ordinary-model")});
-    await ordinary.getByText("单独配置各任务",{exact:true}).click();
-    await ordinary.locator("summary").filter({hasText:/^表达$/}).click();
+    await expand(p,"mc-advanced");await expand(p,"ordinary-tasks");
+    await p.locator("#ordinary-tasks summary").filter({hasText:/^表达$/}).click();
     await p.locator("#task-express-provider").selectOption("custom");
     await p.locator("#task-express-base").fill(base);
     await p.locator("#task-express-model").fill(models.express);
@@ -110,6 +116,7 @@ export async function verifyModelPersistence(app,tmp,profile,mark){
     await p.locator("#task-express-effort").selectOption("low");
     await mark("remember-ordinary-through-real-settings");
     await connected(app,"ordinary",base);
+    await expand(p,"wish-options");await expand(p,"wish-endpoint");
     await p.locator("#wish-base").fill(wishBase);
     await p.locator("#wish-model").fill(models.wish);
     await p.locator("#wish-key").fill(keys.wish);
@@ -185,6 +192,7 @@ export async function verifyModelPersistence(app,tmp,profile,mark){
     assert.deepEqual(counters,afterTitle,"Loading the game must not call a provider");
     await mark("explicit-reconnect-with-empty-password-fields");
     await connected(next,"ordinary",base);
+    await expand(w,"wish-options");
     await connected(next,"wish",wishBase);
     assert.equal(probes,beforeReconnectProbes+5,"Reconnect validates each shared route only once");
     assert.ok(counters.root>previous.root && counters.express>previous.express && counters.wish>previous.wish && counters.unexpected===0);

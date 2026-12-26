@@ -64,8 +64,8 @@ export function timelineBook(first:SimulationEngine, base:()=>LifeConfig, transp
       const seq=++writeSequence;
       const written=store.write(serialized);
       notice=next.length<frozen.length+1 ? "早期分支已按本机容量轮换。下载的档案可以随时打开。" : "";
-      if (written) void written.catch(()=>{if(seq===writeSequence) notice="浏览器未能保存旧时间线，本页仍可下载。";});
-    } catch { notice="浏览器未能保存旧时间线，本页仍可下载。"; }
+      if (written) void written.catch(()=>{if(seq===writeSequence) notice="旧时间线没能保存在本机，请在离开前导出。";});
+    } catch { notice="旧时间线没能保存在本机，请在离开前导出。"; }
     else if (!notice) notice="此页可以阅读旧时间线，关闭前可下载保留。";
     frozen=next;
   }
