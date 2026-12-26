@@ -1,4 +1,29 @@
-import {Box3,DoubleSide,MeshBasicMaterial,Vector3,type Mesh,type BufferGeometry} from "three";
+import {BatchedMesh,Box3,DoubleSide,MeshBasicMaterial,Vector3,type Mesh,type BufferGeometry,type Material,type WebGLRenderer} from "three";
+
+// Fences, fittings and walls overlap heavily within a single multidraw.
+// Reuse its already selected, ordered commands rather than projecting a
+// second town. Keep the actual vertex motion (including wind) in depth.
+export function facadeDepth(walls:Material){
+ const depth=new MeshBasicMaterial({colorWrite:false,side:DoubleSide});
+ depth.onBeforeCompile=(shader,renderer)=>{
+  walls.onBeforeCompile(shader,renderer);
+  shader.fragmentShader="void main(){gl_FragColor=vec4(0.);}";
+ };
+ depth.customProgramCacheKey=()=>"town-facade-depth";
+ const before=walls.onBeforeRender;
+ walls.onBeforeRender=function(...args){
+  before.apply(this,args);
+  const [render,scene,camera,g,object,group]=args;
+  if(object.name!=="fixtures"||!(object instanceof BatchedMesh)||camera.layers.mask!==1)return;
+  // Three calls the material after the object's culling and matrix update.
+  // The runtime group passed through both APIs is null for this single
+  // material batch; its two TypeScript declarations disagree on the type.
+  type DrawGroup=Parameters<WebGLRenderer["renderBufferDirect"]>[5];
+  render.renderBufferDirect(camera,scene,g,depth,object,group as unknown as DrawGroup);
+ };
+ walls.addEventListener("dispose",()=>depth.dispose());
+ return depth;
+}
 
 // A near wall or row of desks can hide several more rooms. Draw its exact
 // triangles to depth first, before running the expensive town lighting shader

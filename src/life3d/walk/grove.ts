@@ -1,5 +1,7 @@
 import * as T from 'three';
 import type {Plan} from './path.ts';
+import {sightCache} from './sight.ts';
+import {fullFrontage} from './sight-cones.ts';
 
 type Piece=Plan['items'][number];
 type Band='avenue'|'blossoms'|'fixtures'|'treeLine';
@@ -7,7 +9,8 @@ type Row={record:Piece;min:number;max:number;near:number};
 
 type Plant={id:number;x:number;z:number;min:number;max:number;near:number;fine:number;mid:number;
  level:number;bounds:T.Sphere;visible:boolean};
-type Patch={x:number;z:number;reach:number;rows:Plant[];active:Plant[];bounds:T.Sphere;mode:number};
+type Patch={x:number;z:number;reach:number;rows:Plant[];active:Plant[];bounds:T.Sphere;mode:number;
+ range?:{x:number;z:number;clearanceSq:number}};
 
 // Cull whole patches only if every active sphere lies on the same side
 // of the frustum planes. On a boundary retain the exact per-instance test.
@@ -21,18 +24,21 @@ function coverage(frustum:T.Frustum,{center,radius}:T.Sphere){
  }
  return mode;
 }
-function steadyBatch(mesh:T.BatchedMesh){
+function steadyBatch(mesh:T.BatchedMesh,sight:ReturnType<typeof sightCache>,offset:number){
  const clip=new T.Matrix4(),frustum=new T.Frustum();
  const active:Patch[]=[];
+ let previous:Uint8Array|undefined;
  const select=(camera:T.Camera)=>{
+  const hidden=sight?.read(camera),changed=hidden!==previous;
+  previous=hidden;
   clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse).multiply(mesh.matrixWorld);
   frustum.setFromProjectionMatrix(clip,camera.coordinateSystem,camera.reversedDepth);
   for(const patch of active){
    const mode=coverage(frustum,patch.bounds);
-   if(mode!==0&&mode===patch.mode)continue;
+   if(mode!==0&&mode===patch.mode&&(!changed||mode<0))continue;
    patch.mode=mode;
    for(const p of patch.active){
-    const show=mode!==0?mode>0:frustum.intersectsSphere(p.bounds);
+    const show=!hidden?.[offset+p.id]&&(mode!==0?mode>0:frustum.intersectsSphere(p.bounds));
     if(p.visible!==show)mesh.setVisibleAt(p.id,p.visible=show);
    }
   }
@@ -55,8 +61,8 @@ export function streetscape(scene:T.Scene,plan:Plan,shapes:ReadonlyMap<string,T.
   if(key.startsWith('house')){
    // The two views share the same transformation. Each frontage swaps at
    // its own distance; an entire street no longer pops at a grid boundary.
-   bands.fixtures.push({record:p,min:0,max:121,near:0});
-   bands.treeLine.push({record:[key.replace('house','distantHome'),x,y,z,angle],min:121,max:460,near:0});
+   bands.fixtures.push({record:p,min:0,max:fullFrontage,near:0});
+   bands.treeLine.push({record:[key.replace('house','distantHome'),x,y,z,angle],min:fullFrontage,max:460,near:0});
   }else if(shapes.has('mid_'+key)){
    const crop=key==='seedRows'||key==='wheatRows',wood=key.startsWith('treeWood');
    const tree=key.startsWith('tree'),hedge=key.startsWith('hedge'),orchard=key==='citrus'||key==='willow';
@@ -81,6 +87,8 @@ export function streetscape(scene:T.Scene,plan:Plan,shapes:ReadonlyMap<string,T.
   return true;
  }
  const matrix=new T.Object3D();
+ const sight=sightCache(plan,shapes,Object.values(bands));
+ let offset=0;
  const batches=(Object.keys(bands) as Band[]).map(name=>{
   const records=bands[name];
   const ids=new Map<string,number>();
@@ -98,7 +106,8 @@ export function streetscape(scene:T.Scene,plan:Plan,shapes:ReadonlyMap<string,T.
   const trees=(name==='treeLine'||name==='avenue')&&[...ids.keys()].every(treeOnly);
   const mesh=new T.BatchedMesh(records.length,vertices,indices,trees?canopy:material);
   mesh.name=name;
-  const active=steadyBatch(mesh);
+  const active=steadyBatch(mesh,sight,offset);
+  offset+=records.length;
   mesh.sortObjects=false;mesh.frustumCulled=false;
   mesh.castShadow=mesh.receiveShadow=name!=='treeLine';
   if(name==='avenue'||name==='fixtures')mesh.layers.enable(1);
@@ -106,6 +115,7 @@ export function streetscape(scene:T.Scene,plan:Plan,shapes:ReadonlyMap<string,T.
   scene.add(mesh);
   for(const key of ids.keys())ids.set(key,mesh.addGeometry(shapes.get(key)!));
   const groups=new Map<string,Patch>(),side=name==='treeLine'?48:24;
+  const fixed=name==='treeLine'&&records.every(row=>!row.near);
   for(const {record:[k,x,y,z,a],min,max,near} of records){
    const fine=ids.get(k)!,mid=near?ids.get('mid_'+k)!:fine;
    const id=mesh.addInstance(fine);
@@ -116,6 +126,7 @@ export function streetscape(scene:T.Scene,plan:Plan,shapes:ReadonlyMap<string,T.
    let patch=groups.get(key);
    if(!patch){
     patch={x:(u+.5)*side,z:(v+.5)*side,reach:0,rows:[],active:[],bounds:new T.Sphere(),mode:0};
+    if(fixed)patch.range={x:0,z:0,clearanceSq:0};
     groups.set(key,patch);
    }
    patch.reach=Math.max(patch.reach,max+side*.5);
@@ -132,17 +143,32 @@ export function streetscape(scene:T.Scene,plan:Plan,shapes:ReadonlyMap<string,T.
    active.length=0;
    for(const patch of patches){
     if(!patch.active.length&&Math.max(Math.abs(x-patch.x),Math.abs(z-patch.z))>patch.reach)continue;
+    // A treeLine entry has one fixed LOD. Moving less than the closest
+    // min/max boundary cannot change any distance decision in this patch.
+    // Keep the last tested point, not the previous frame's position.
+    const range=patch.range;
+    if(range&&(x-range.x)**2+(z-range.z)**2<range.clearanceSq){
+     if(patch.active.length)active.push(patch);
+     continue;
+    }
+    let slack=Infinity;
     patch.active.length=0;
     for(const p of patch.rows){
      const d=(x-p.x)**2+(z-p.z)**2;
+     if(range){
+      const distance=Math.sqrt(d);
+      slack=Math.min(slack,Math.abs(distance-Math.sqrt(p.min)),Math.abs(distance-Math.sqrt(p.max)));
+     }
      const fine=restore?restore.has(p):p.level===p.fine||!initialized;
      const level=d<p.min||d>=p.max?-1:d<(p.near+(fine?1:0))**2?p.fine:p.mid;
      if(level!==p.level){
       patch.mode=0;
       if(level<0){
        if(p.visible)mesh.setVisibleAt(p.id,p.visible=false);
-      }else{
-       mesh.setGeometryIdAt(p.id,level);
+      }else if(!range||p.bounds.isEmpty()){
+       // Far instances already point at their only prototype. Setting it
+       // again invalidates the draw list even for a tree behind the camera.
+       if(!range)mesh.setGeometryIdAt(p.id,level);
        mesh.getMatrixAt(p.id,transform);
        mesh.getBoundingSphereAt(level,p.bounds)!.applyMatrix4(transform);
        // Rigid placements: this conservative union grows at most once per LOD.
@@ -153,6 +179,10 @@ export function streetscape(scene:T.Scene,plan:Plan,shapes:ReadonlyMap<string,T.
      if(level>=0)patch.active.push(p);
     }
     if(patch.active.length)active.push(patch);
+    if(range){
+     range.x=x;range.z=z;
+     range.clearanceSq=Math.max(0,slack-1e-6)**2;
+    }
    }
   }
   initialized=true;
@@ -189,5 +219,5 @@ export function streetscape(scene:T.Scene,plan:Plan,shapes:ReadonlyMap<string,T.
    },
   };
  }
- return {rest,update,visit};
+ return {rest,update,visit,sight};
 }

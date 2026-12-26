@@ -24,6 +24,11 @@ import {benchCats} from './cats.ts';
 import {sparrows} from './sparrows.ts';
 import { Contact } from "./contact.ts";
 import { nearCover } from "./occlusion.ts";
+import {paintLayouts} from "./paint-layout.ts";
+import {backdrop,cloudBounds} from "./backdrop.ts";
+import {addRibbon} from "./static-ribbons.ts";
+import {staticLots} from "./static-lots.ts";
+import {crossingArms,slidingDoors} from "./sliding.ts";
 
 export async function prepareDistrict(render:T.WebGLRenderer,scene:T.Scene,contact?:Contact,actor?:T.Object3D){
  // The same layered surface is used with plain, instanced, batched,
@@ -76,6 +81,10 @@ export function townPass(render:T.WebGLRenderer,plan:Plan){
  const fog=scene.fog=new T.FogExp2(0xc2d9e7,.00384);
  const light=new T.DirectionalLight(0xfff1d7,2.89);
  const hemi=new T.HemisphereLight(0xc5dcff,0xf6e0d4,1.943);
+ // Survey and lamp passes override all surfaces with unlit materials and
+ // disable shadow updates. Keep their light list stable: toggling it to
+ // empty invalidates every lit program on the next eye / mirror pass.
+ for(const lamp of [hemi,light]){lamp.layers.enable(1);lamp.layers.enable(2);}
  scene.add(light,light.target,hemi);
  light.castShadow=true;light.shadow.autoUpdate=false;
  Object.assign(light.shadow.camera,{left:-24,right:24,bottom:-24,top:24,far:116,near:.5});
@@ -179,8 +188,9 @@ export async function buildDistrict(render:T.WebGLRenderer,plan:Plan,nav:TownPat
  if(!crowdFinishes(shapes.values()))cloth.defines=undefined;
  const corners=roadMirrors(scene,plan,shapes.get('junctionLens')!,day);
  const walls=material('architecture'),canopy=ink('canopy',clock,axis,day);
- const scenery=borrowed?.scenery??streetscape(scene,plan,shapes,walls,canopy);
- const visit=borrowed?.scenery.visit(scene,walls,canopy);
+ const layouts=paintLayouts(render,walls);
+ const scenery=borrowed?.scenery??streetscape(scene,plan,shapes,layouts.street,canopy);
+ const visit=borrowed?.scenery.visit(scene,layouts.street,canopy);
  const batches=new Map<string,Plan['items']>();
  const cover=nearCover();
  for(const rec of scenery.rest){
@@ -207,11 +217,20 @@ export async function buildDistrict(render:T.WebGLRenderer,plan:Plan,nav:TownPat
  const water=contact?liveWater(shapes.get('riverWater')!,clock,day,plan.banks):undefined;
  if(water)scene.add(water.surface);
  let distantWater:T.Mesh|undefined;
- const pivot=new T.Object3D(),chunks:{mesh:T.Mesh,x:number,z:number,max:number}[]=[];
+ const pivot=new T.Object3D(),chunks:{mesh:{visible:boolean},x:number,z:number,max:number}[]=[];
+ const lots=staticLots(scenery.sight);
+ const horizon=new Map<string,Plan["items"][]>();
  for(const items of batches.values()){
   const [name,x,y,z,a]=items[0]!;
   const g=shapes.get(name);if(!g)throw Error('缺少模型 '+name);
   const m=material(name);
+  // Keep singletons (including all clouds) on the original model-view
+  // path. Instancing them changes subpixel projection at this distance.
+  if(name.startsWith("hillTree")&&items.length>1){
+   if(!horizon.has(name))horizon.set(name,[]);
+   horizon.get(name)!.push(items);
+   continue;
+  }
   let mesh:T.Mesh;
   if(items.length>1){
    const group=new T.InstancedMesh(g,m,items.length);
@@ -242,13 +261,11 @@ export async function buildDistrict(render:T.WebGLRenderer,plan:Plan,nav:TownPat
   if(!/^(shortHand|longHand|sweepHand|classFan|skiff|duck|millWheel|cupRotor|windTag|spiral)/.test(name)){
    mesh.updateMatrixWorld(true);mesh.matrixAutoUpdate=mesh.matrixWorldAutoUpdate=false;
   }
-  if(name.startsWith('hillTree')){
-   // A sphere spanning an entire hillside intersects the eye even with
-   // its low, flat tree belt completely outside the vertical field.
+  if(name.startsWith("cloud")&&items.length===1)cloudBounds(mesh,items[0]!,scenery.sight);
+  if(name.startsWith("hillTree")){
    const bounds=new T.Box3().setFromObject(mesh).expandByScalar(.1);
    mesh.intersectsFrustum=frustum=>frustum.intersectsBox(bounds);
   }
-  scene.add(mesh);
   if(/^(shortHand|longHand|sweepHand)/.test(name))hands.push(mesh);
   if(name.startsWith('linen')){
    const place=name.slice(5);
@@ -257,15 +274,20 @@ export async function buildDistrict(render:T.WebGLRenderer,plan:Plan,nav:TownPat
   if(m===mats.get('architecture'))cover.add(mesh);
   if(name==='riverWater')distantWater=mesh;
   if(!/^(hill|farLots|fringe|cloud|Glass|riverWater|wire|utility|grassTassels)/.test(name))mesh.layers.enable(1);
+  const lot=lots.collect(mesh,items);
+  if(!lot&&!addRibbon(scene,mesh))scene.add(mesh);
   if(mesh.castShadow||m.transparent||/^(rail$|yellowBlock|sewer|grate|utility)/.test(name)){
    const max=/^(shortHand|longHand|sweepHand)/.test(name)?109:/^(littleDaisies|coffeeService|spongeAndCream|pencils|dailyBooks|loosePrint|entryShoes|news|backpack|till|plateSetting)/.test(name)?44:
     /^(grate|yellowBlock|sewer|climber)/.test(name)?36:/^(bench|mail)/.test(name)?64:
     name==='radioMast'?740:/^(edgeHome|railTunnel|outRoad|floodgate)/.test(name)?384:/^(schoolWing|rail$)/.test(name)?268:138;
    const cx=items.reduce((sum,t)=>sum+t[1],0)/items.length;
    const cz=items.reduce((sum,t)=>sum+t[3],0)/items.length;
-   chunks.push({mesh,x:cx,z:cz,max});
+   chunks.push({mesh:lot??mesh,x:cx,z:cz,max});
   }
  }
+ lots.install(scene);
+ for(const [name,groups] of horizon)scene.add(backdrop(name,shapes.get(name)!,material(name),groups,scenery.sight));
+ let chunkX=Infinity,chunkZ=Infinity;
  function moving(name:string,controls?:{value:T.Vector4}){
   const o=new T.Mesh(shapes.get(name)!,controls?ink('motor',clock,axis,day,controls):material(name));
   o.castShadow=o.receiveShadow=!o.material.transparent;
@@ -313,7 +335,8 @@ export async function buildDistrict(render:T.WebGLRenderer,plan:Plan,nav:TownPat
   const engine=driveControls(car);
   return {engine,car,model:moving(car.name,engine)};
  });
- const consist=plan.consist.filter(([name])=>{
+ const panels=slidingDoors(coaches,plan.consist,shapes.get("saloonDoor")!,walls);
+ const consist=panels.rest.filter(([name])=>{
   if(name==='GlassSaloon'||name==='GlassCab'){shells(name);return false;}
   return true;
  }).map(([name,x,y,z,a,travel])=>{
@@ -323,16 +346,8 @@ export async function buildDistrict(render:T.WebGLRenderer,plan:Plan,nav:TownPat
   coaches[x<0?0:1].add(m);m.position.set(x,y,z);m.rotation.y=a;
   return {m,x,travel};
  });
- const arms=plan.railStops.flatMap(([,X,Z,A],j)=>[-1,1].flatMap(s=>[-1,1].map(q=>{
-  const bar=moving('barrier'),bulb=moving('blinker');
-  if(q>0)bar.scale.y=-1;
-  const [u,v]=shift([X,Z,A],5.31*q,3.756*s);
-  bar.position.set(u,.935,v);bar.rotation.y=A;
-  const [bx,bz]=shift([X,Z,A],5.306*q,4.021*s);
-  bulb.position.set(bx,2.39,bz);bulb.rotation.y=A+(s>0?0:Math.PI);
-  bulb.material=new T.MeshLambertMaterial({emissive:0xff310a});bulb.castShadow=false;
-  return {bar,bulb,j,q,bx,bz,A};
- })));
+ const arms=crossingArms(scene,plan.railStops,shapes.get("barrier")!,shapes.get("blinker")!,walls);
+ arms(traffic,clock.value);
 
  const nearDoors:typeof doors=[];
  // A seek can put the camera in a different doorway before draw().
@@ -378,9 +393,12 @@ export async function buildDistrict(render:T.WebGLRenderer,plan:Plan,nav:TownPat
   if(mill)mill.rotation.z+=dt*(rain?.447:.328);
   if(rotor)rotor.rotation.y+=dt*(2.24+Math.sin(clock.value*.733)+(rain?1.91:0));
   (visit??scenery).update(x,z);
-  for(const b of chunks){
-   const d=(b.x-x)**2+(b.z-z)**2;
-   b.mesh.visible=d<b.max*b.max;
+  if(x!==chunkX||z!==chunkZ){
+   chunkX=x;chunkZ=z;
+   for(const b of chunks){
+    const d=(b.x-x)**2+(b.z-z)**2;
+    b.mesh.visible=d<b.max*b.max;
+   }
   }
   doorways(point,dt,cut,corridor);
   const announcement=shapes.get('railNote'+traffic.announcement)!;
@@ -392,6 +410,7 @@ export async function buildDistrict(render:T.WebGLRenderer,plan:Plan,nav:TownPat
    coach.position.set(tx,0,tz);coach.rotation.y=i?-Math.atan2(v-tz,u-tx):-Math.atan2(tz-v,tx-u);
   }
   for(const {m,x,travel} of consist)m.position.x=x+travel*traffic.door;
+  panels.move(traffic.door);
   const {oncoming,drivers}=day.uniforms;
   oncoming.value=0;
   const beams=day.uniforms.dusk.value>.018||rain;
@@ -421,13 +440,7 @@ export async function buildDistrict(render:T.WebGLRenderer,plan:Plan,nav:TownPat
    }
    mesh.position.y=Y+.024*Math.sin(.821*mesh.position.x+mesh.position.z*2.436+t*.881);
   }
-  for(const {bar,bulb,q,j,bx,bz,A} of arms){
-   const f=traffic.arms[j]!;
-   bar.rotation.z=q<0?(1-f)*1.51:Math.PI-(1-f)*1.51;
-   bulb.visible=traffic.signals[j]??false;
-   const flash=Math.sin(clock.value*9)>0?.196:-.196;
-   bulb.position.set(bx+Math.cos(A)*flash,2.39,bz-Math.sin(A)*flash);
-  }
+  arms(traffic,clock.value);
 
   light.target.position.set(Math.round(x*16)/16,y,Math.round(z*16)/16);
   light.position.copy(light.target.position).add(axis.value);
@@ -495,14 +508,18 @@ export async function buildDistrict(render:T.WebGLRenderer,plan:Plan,nav:TownPat
   day.uniforms.sheen.value=0;
   day.uniforms.frontView.value=null;day.uniforms.frontPlane.value.w=0;
   corners.view(render,cam,budget.reflections);
+  const vanityVisible=!!contact&&(cam.position.x-gx)*Math.cos(vanityYaw)>(cam.position.z-gz)*Math.sin(vanityYaw)&&cam.position.distanceToSquared(glass.position)<22;
+  const riverVisible=!!(water&&distantWater&&budget.reflections&&water.view(cam));
+  scenery.sight?.view(cam,x,z);
   if(budget.reflections){
    wetStreet?.view(render,scene,cam);
-   windows?.view(render,scene,cam,refresh);
+   // A subsequent water or vanity pass may see another part of the facade.
+   windows?.view(render,scene,cam,refresh,vanityVisible||riverVisible?undefined:scenery.sight?.windows(cam),train);
   }
-  glass.visible=!!contact&&(cam.position.x-gx)*Math.cos(vanityYaw)>(cam.position.z-gz)*Math.sin(vanityYaw)&&cam.position.distanceToSquared(glass.position)<22;
+  glass.visible=vanityVisible;
   if(glass.visible)glass.getReflectionCamera(cam).layers.enable(walkerLayer);
   if(water&&distantWater){
-   water.surface.visible=budget.reflections&&water.view(cam);
+   water.surface.visible=riverVisible;
    if(water.surface.visible)water.surface.getReflectionCamera(cam).layers.enable(walkerLayer);
    distantWater.visible=!water.surface.visible;
   }
@@ -525,11 +542,14 @@ export async function buildDistrict(render:T.WebGLRenderer,plan:Plan,nav:TownPat
  }
  function dispose(){
   visit?.dispose();
+  layouts.dispose();
+  if(!borrowed)scenery.sight?.dispose();
   glass.dispose();windows?.dispose();corners.dispose();wetStreet?.dispose();water?.surface.dispose();
   scene.traverse(o=>{if(o instanceof T.InstancedMesh||o instanceof T.BatchedMesh)o.dispose()});
   pass.dispose(owner);if(!borrowed)release(city.scene);
  }
  // The suspended observer already holds the linked town programs on this renderer.
+ layouts.install(scene,mats.values());
  try{if(!borrowed)await prepareDistrict(render,scene,contact,observer?.actor);}
  catch(error){dispose();throw error;}
  return {scene,quality,scenery,lighting:day.uniforms,source:city.scene,bed,footContact,update,surface,draw,dispose,canTravel,obstructed,doorways};
