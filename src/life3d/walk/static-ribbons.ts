@@ -1,5 +1,6 @@
 import {ArrayCamera,Box3,Frustum,InstancedMesh,Matrix4,Vector3,type BufferGeometry,type Camera,type Mesh,type Scene} from "three";
 import {schoolRuns} from "./school-runs.ts";
+import {windowCover} from "./window-cover.ts";
 
 const stride=384*3;
 function partition(g:BufferGeometry){
@@ -26,7 +27,8 @@ const surveys=new WeakMap<BufferGeometry,ReturnType<typeof partition>>();
 // Banks, parapets and ridgelines are indexed in survey order. A single
 // bounding sphere therefore spans almost the entire map in every pass.
 // Keep the original vertex/index buffers, transforms and triangle order;
-// trim only runs of whole triangles beyond the camera's clipping planes.
+// trim only runs of whole triangles outside the view or proved hidden
+// through every glass sample in this specific reflection pass.
 export function addRibbon(scene:Scene,mesh:Mesh){
  if(mesh.name==="schoolWing"&&schoolRuns(mesh)){
   scene.add(mesh);
@@ -43,7 +45,11 @@ export function addRibbon(scene:Scene,mesh:Mesh){
  for(const {from,to,local} of survey.parts){
   const part=from?mesh.clone(false):mesh;
   const boxes=local.map(b=>b.clone().applyMatrix4(part.matrixWorld).expandByScalar(.1));
-  part.intersectsFrustum=view=>boxes.some(box=>view.intersectsBox(box));
+  part.intersectsFrustum=view=>{
+   const cover=windowCover(view);
+   for(const box of boxes)if(!cover?.hides(box)&&view.intersectsBox(box))return true;
+   return false;
+  };
   // Render lists can nest (water, glass). Select at the actual draw and
   // restore immediately: both halves and a borrowed district share g.
   function select(camera:Camera){
@@ -51,8 +57,9 @@ export function addRibbon(scene:Scene,mesh:Mesh){
    if(!(camera instanceof ArrayCamera)){
     clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
     frustum.setFromProjectionMatrix(clip,camera.coordinateSystem,camera.reversedDepth);
-    while(first<last&&!frustum.intersectsBox(boxes[first]!))first++;
-    while(last>first&&!frustum.intersectsBox(boxes[last-1]!))last--;
+    const cover=windowCover(camera);
+    while(first<last&&(!frustum.intersectsBox(boxes[first]!)||cover?.hides(boxes[first]!)))first++;
+    while(last>first&&(!frustum.intersectsBox(boxes[last-1]!)||cover?.hides(boxes[last-1]!)))last--;
    }
    const start=Math.min(to,from+first*stride);
    g.setDrawRange(start,Math.min(to,from+last*stride)-start);
