@@ -44,7 +44,7 @@ export function createDiscoveryView(root:HTMLElement, world:PlayerRuntime, fresh
   return {
     allows,
     allowsPower:() => available.power,
-    refresh(time:number, active:string, powers:PowerAvailability = noPowers) {
+    refresh(time:number, active:string, powers:PowerAvailability = noPowers, narratorBusy=false) {
       const live = world.timelines?.choices()[0];
       if (!live) return false;
       if (id !== live.origin.id) {
@@ -63,8 +63,8 @@ export function createDiscoveryView(root:HTMLElement, world:PlayerRuntime, fresh
       if (result.records && result.unread) diary.setAttribute("aria-label","日记，有新日记");
       else diary.ariaLabel=diaryLabel;
       // Keep the latest factual cue through redraws; never replay old history or interrupt recovery.
-      const mayShow = active === "observe" && !world.catchingUp && !world.ended;
-      hintRow.hidden = !mayShow || !result.hint;
+      const mayShow = active === "observe" && !world.catchingUp && !world.ended && !world.returnReview && !narratorBusy;
+      hintRow.hidden = !mayShow || !result.hint || !!result.powerNotice;
       powerRow.hidden = !mayShow || !result.powerNotice;
       guideBar.hidden = hintRow.hidden && powerRow.hidden;
       setText(hint,result.hint);

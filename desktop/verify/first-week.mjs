@@ -5,7 +5,7 @@ import {createServer} from "node:http";
 import {tmpdir} from "node:os";
 import {resolve} from "node:path";
 import {launch,normalExit,requireCleanExit} from "./process.mjs";
-import {openGame} from "./game.mjs";
+import {openGame,exported,restore} from "./game.mjs";
 import {checkpoint} from "../../tools/frontend-browser.mjs";
 import {officialTown} from "../../src/app/town-session.ts";
 import {meetingPrompt} from "../../src/content/town/first-contact.ts";
@@ -18,7 +18,7 @@ const screenshots=process.argv.includes("--screenshots");
 const out="dist/first-week";
 if(screenshots)await mkdir(out,{recursive:true});
 async function run(name,exercise){
-  const counts={probe:0,voice:0,judge:0,diary:0,other:0},errors=[];
+  const counts={probe:0,voice:0,judge:0,diary:0,activity:0},errors=[];
   const server=createServer(async(req,res)=>{
     try{
       assert.ok(!req.headers.authorization);
@@ -29,13 +29,14 @@ async function run(name,exercise){
       if(!data){counts.probe++;reply={ok:true};}
       else if(data.incoming_messages){
         counts.voice++;
-        reply=counts.voice===1?{wrong:true}:{mind:"？",say:name==="edit"?"":"你能不能先别说话了？",
+        reply=(name==="retry"||name==="edit")&&counts.voice===1?{wrong:true}:{mind:"？",say:name==="edit"?"":"你能不能先别说话了？",
           ...messages[0].content.endsWith(meetingPrompt)?{next:"end"}:{}};
       }else if(data.actor&&data.date){
-        counts.diary++;reply={diary:"写到这里。",memory_cards:[],friend_updates:[],
+        // Both a failed overnight review and a normal diary must leave the recap usable.
+        counts.diary++;reply=name==="day"?{wrong:true}:{diary:"写到这里。",memory_cards:[],friend_updates:[],
           mood_and_concerns:{drop_moods:[],keep_concerns:[]},growth_clues:[]};
       }else if(data.new_evidence_ids){counts.judge++;reply={changes:[]};}
-      else{counts.other++;reply={mind:"嗯。",say:""};}
+      else{assert.ok(data.现场&&data.缘由);counts.activity++;reply={mind:"嗯。",say:""};}
       res.setHeader("Content-Type","application/json");
       res.end(JSON.stringify({choices:[{finish_reason:"stop",message:{role:"assistant",content:JSON.stringify(reply)}}]}));
     }catch(e){errors.push(e.message);res.writeHead(400);res.end();}
@@ -103,6 +104,7 @@ await run("edit",async ctx=>{
   await click(".edit-line");assert.equal(await loc("#words").inputValue(),original);
   await loc("#words").fill("你好");await loc("#words").press("Enter");
   await loc("#wind-time").waitFor();
+  const before=performance.now();
   const history=await turns();
   assert.equal(history.length,2);assert.equal(history[0].receipt,null);
   assert.equal(history[1].input,"你好");assert.ok(history[1].receipt&&history[1].silence);
@@ -110,6 +112,11 @@ await run("edit",async ctx=>{
   await click("#conversation-history");
   assert.match(await loc("#thread").innerText(),/未送达/);
   assert.match(await loc("#thread").innerText(),/没有出声/);
+  await click("#conversation-close");
+  const hint=loc(".narrator-hint");
+  assert.ok(await hint.isVisible());
+  await hint.waitFor({state:"hidden",timeout:16000});
+  assert.ok(performance.now()-before>11000,"normal farewell expired early");
 });
 
 await run("rules",async({p,loc,click,shot,counts,service,esc})=>{
@@ -173,4 +180,60 @@ await run("rules",async({p,loc,click,shot,counts,service,esc})=>{
   await click("#town-start");await loc("#page-heading").waitFor();
   assert.equal(await loc(".evening-page,#player[data-first-meeting]").count(),0);
   assert.equal(counts.probe,3);assert.equal(counts.voice,0);
+});
+
+for(const compact of [false,true])await run(compact?"compact":"day",async({app,p,loc,click,shot,esc,service,counts})=>{
+  if(compact)await p.setViewportSize({width:800,height:500});
+  await openGame(app,{meeting:true,connected:true,service,meter:false});
+  await loc("canvas[data-life-ready]").first().waitFor({timeout:25000});
+  await loc("#words").fill("你好");await loc("#words").press("Enter");await click(".slip-send");
+  const hint=loc(".narrator-hint"),review=loc("#offline-review");
+  await hint.waitFor();
+  const before=performance.now();
+  assert.match(await hint.innerText(),/明天是周一/);
+  await click("#wind-time");
+  if(compact){
+    await click("#settings-tab-appearance");
+    await loc('input[name="text-size"][value="large"]').check();
+    await esc();assert.ok(await hint.isVisible());
+    await click("#wind-time");
+  }
+  await click("#advance-day");
+  await p.waitForFunction(()=>document.querySelector("#settings-note").innerText.includes("已推进"));
+  await esc();await review.waitFor();
+  assert.ok(performance.now()-before<13000);
+  assert.equal(await hint.textContent(),"");
+  assert.ok(!await loc(".town-discovery").isVisible());
+  if(compact)assert.ok(!await loc("#runtime-notice").isVisible());
+  else{
+    assert.match(await loc("#runtime-message").innerText(),/今晚整理失败/);
+    await click("#folio-saves");await loc("#settings-saves").waitFor();
+    assert.ok(!await loc("#cache-status").isVisible());
+    await esc();await review.waitFor();
+  }
+  await shot("review");
+  await click("[data-leaf=scrapbook]");
+  await loc(".scrap-ask").first().click();
+  await loc("#talk-subject").waitFor();
+  assert.ok(!await hint.isVisible());
+  await shot("back");
+  const note=await review.locator("..").boundingBox(),composer=await loc("#scene-composer").boundingBox();
+  assert.ok(note.x+note.width<=composer.x||note.y+note.height<=composer.y,"review overlaps composer");
+  await review.getByText("继续观察").click();
+  await loc(".town-discovery-power").waitFor();
+  assert.ok(!await hint.isVisible());
+  assert.equal(counts.probe,1);
+});
+
+await run("load",async({app,loc,click,esc,service})=>{
+  await openGame(app,{meeting:true,connected:true,service,meter:false});
+  await loc("#words").fill("你好");await loc("#words").press("Enter");await click(".slip-send");
+  await loc(".narrator-hint").waitFor();
+  const before=performance.now(),dir=await mkdtemp(resolve(tmpdir(),"shoujo-g0-"));
+  const save=await exported(app,dir);
+  await restore(app,save,dir);await esc();
+  await loc("#wind-time").waitFor();
+  assert.ok(performance.now()-before<13000);
+  assert.equal(await loc(".narrator-hint").textContent(),"");
+  assert.equal(await loc("#player[data-first-meeting]").count(),0);
 });

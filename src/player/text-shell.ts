@@ -465,10 +465,10 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
     // While the desktop flushes its last save, neither a UI pulse nor
     // an arriving reply should restart the observer we just stopped.
     if(closing||exploring)return;
-    narration?.update();
     if(visibleMode!==world.transparent){visibleMode=world.transparent;reading.modeChanged();}
     if(wind&&active!=="observe")releaseReading??=world.holdReading();
     view=world.observe();const date=new Date(view.time);
+    narration?.update(view.time);
     if(!wind){
       setText(el("date"),`${date.getUTCMonth()+1}月${date.getUTCDate()}日 / 周${days[date.getUTCDay()]}`);
       setText(el("time"),date.toISOString().slice(11,16));el("time").setAttribute("datetime",date.toISOString());
@@ -506,7 +506,7 @@ export function startTextPlayer(world:PlayerRuntime, mountObserver?:MountObserve
     el("offline-actions").hidden=!world.waitingForModel;
     el<HTMLButtonElement>("offline-program").disabled=world.busy;
     const powers=world.game?.powers();
-    discovery.refresh(view.time,active,powers);
+    discovery.refresh(view.time,active,powers,narration?.showingHint);
     if(menu){
       const unread=!!menu.querySelector(".unread-dot:not([hidden])");
       toggle.toggleAttribute("data-unread",unread);
