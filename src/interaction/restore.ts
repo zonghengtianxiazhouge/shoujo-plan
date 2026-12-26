@@ -1,4 +1,4 @@
-import { NOTE as mindNote,type Entry as MindEntry } from "./mind/types.ts";
+import { KEEP_MEMO,NOTE as mindNote,type Entry as MindEntry } from "./mind/types.ts";
 import { isImpressionExchange } from "./memory.ts";
 import { acceptsImpression, solelyPersonalPast } from "../model/self-impression.ts";
 import { outsideConversationNotice,readScope,recordedHearing } from "../model/speech-scope.ts";
@@ -86,6 +86,7 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
   const planResults=new Map<string,{at:number;actor:Json;result:Json}>();
   const inputs = new Map<string, {at: number; payload: ReturnType<typeof row>}>();
   const mindSilence = new Set<string>();
+  const mindMemos = new Set<string>();
   const encounters = new Map<string,{at:number;setting:Json;activityCount:number}>();
   const throws = new Map<string,{at:number;hand:Json}>();
   for (const h of snapshot.journal) if (h.kind === "behavior" && h.id === BEGIN) {
@@ -101,6 +102,7 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
           actor:e.actor,input:e.cue.incoming!.join("\n"),choice:null,...e.cue.sent?{sent:e.cue.sent}:{},...e.cue.pointedAt?{pointedAt:e.cue.pointedAt}:{}
         }});
         if(e.result&&!e.result.say)mindSilence.add(e.owner);
+        if(e.result?.do.action===KEEP_MEMO&&!e.ignored)mindMemos.add(e.owner);
       }
     }
     if(h.id===throwNote){
@@ -386,7 +388,7 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
       const topic=r.scene&&config.scenes?.topicKey(story,t.actor,r.scene.fact,t.at);
       if(about)check(topic===about.key,
         "所指经历与当时的见闻不符");
-      check(r.scene?.idea===idea?.key,"提议与实际听取的原话不符");
+      check(r.scene?.idea===(mindMemos.has(id)?"memo":idea?.key),"提议与实际听取的原话不符");
       if(r.scene){
         row(json(r.scene),"fact idea","本人经历");
         check(topic&&!t.choice&&!r.chain&&r.scope!=="outside","提议不是本人当时经历");
@@ -457,7 +459,7 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
       }
       if (t.reply) {
         const archived = expressions.get(id);
-        check(t.reply.takeIdea===archived?.takeIdea&&Boolean(t.receipt?.scene?.idea)===(typeof t.reply.takeIdea==="boolean"),
+        check(t.reply.takeIdea===(mindMemos.has(id)?true:archived?.takeIdea)&&Boolean(t.receipt?.scene?.idea)===(typeof t.reply.takeIdea==="boolean"),
           "是否采纳与送达回执不符");
         check(t.reply.perspective === archived?.perspective, "主观对白来源缺失");
         check(sameJson(t.reply.programVoice?json(t.reply.programVoice):undefined,archived?.programVoice),"程序对白来源不一致");

@@ -7,6 +7,8 @@ import {ledger} from "../src/app/model-meter.ts";
 import {parsePolicy,policyKey,resolve,type Policy} from "../src/app/model-policy.ts";
 import {townInteractionMock} from "../src/model/town-mock.ts";
 import {interactionView,WORK} from "../src/interaction/state.ts";
+import {DIARY} from "../src/interaction/mind/diary.ts";
+import {mioPlayer} from "../src/player/mio.ts";
 import {enrolled,records} from "../src/interaction/school-days.ts";
 import {nextVirtualMidnight} from "../src/core/clock.ts";
 import {command} from "../src/interaction/runtime.ts";
@@ -14,7 +16,7 @@ import {readManualSave,writeManualSave} from "../src/storage/schemas.ts";
 import {MINUTE} from "../src/life/types.ts";
 
 const town=officialTown(),growth="只在不同日期有独立依据时才提议长期修订。",memory="优先保留改变判断的亲历。";
-function fixture(t:TestContext){
+function fixture(t:TestContext,night?:(prompt:string)=>string){
   const store=new Map<string,string>();
   const localStorage={getItem:(k:string)=>store.get(k)??null,setItem:(k:string,v:string)=>store.set(k,v)};
   const systems:string[]=[];
@@ -28,7 +30,8 @@ function fixture(t:TestContext){
     if(!prompt.startsWith("返回 {")){
       systems.push(system);
       const d=JSON.parse(prompt);
-      if(d.incoming_messages)content='{"mind":"嗯。","say":"听见了。","do":null,"mood":null}';
+      if(night&&d.today)content=night(prompt);
+      else if(d.incoming_messages)content='{"mind":"嗯。","say":"听见了。","do":null,"mood":null}';
       else if(d.peers){
         content=JSON.stringify(records(active!).length===1?
           {mind:"我想说句话。",choice:"talk",peer:"rina",say:"去散步吗？",floor:"ask"}:{mind:"嗯。",choice:"pass"});
@@ -158,6 +161,67 @@ test("未开启同学生活不探测也不发送同学日记，首次勾选和�
   assert.ok(second.every(page=>page.result?.mode==="model"));
   assert.equal(f.models.filter(m=>m==="chinatsu-only").length,2);
   assert.equal(f.models.length,6);
+});
+test("心智整理失败后只按本人当天证据补正文；不越过开关和计费，不改昨日或重复补写",async t=>{
+  const prompts:string[]=[];
+  const f=fixture(t,prompt=>{
+    prompts.push(prompt);
+    if(prompts.length===3)ui.cancelGeneration();
+    return JSON.stringify(prompts.length===1?{}:prompts.length===2?{diary:"无效",growth_clues:[]}:{diary:"我把画笔收起来了。"});
+  });
+  const e=town.start(20261206,"aoniwa"),ui=mioPlayer(e,town);
+  t.after(()=>ui.close());
+  const connect=async(rules:Policy["rules"])=>{
+    f.localStorage.setItem(policyKey,JSON.stringify({version:1,rules}));
+    await ui.connect("ordinary","ordinary","",{},{protocol:"chat",baseURL:"http://127.0.0.1:18019/v1"});
+  };
+  const midnight=async()=>{
+    const at=nextVirtualMidnight(e.nowMs);e.advanceVirtual(at-e.nowMs);
+    await ui.settleOfflineDay(at);
+  };
+  await connect({daily:{times:1}});
+  e.advanceVirtual(45*MINUTE);
+  await ui.say("那支画笔收好了吗？");
+  assert.ok(Object.values(interactionView(e).turns).at(-1)?.receipt);
+  await midnight();
+  const original=ui.journal().diaryEntries[0]!,day=original.supplementDay!;
+  assert.ok(Number.isSafeInteger(day)&&original.complete);
+  assert.match(await ui.supplementDiary(day),/次数上限/);
+  ui.disconnect("ordinary");
+  assert.match(await ui.supplementDiary(day),/连接/);
+  await connect({daily:{enabled:false}});
+  assert.match(await ui.supplementDiary(day),/开启/);
+  e.advanceVirtual(19*60*MINUTE);
+  await ui.say("第二天才出现的消息。");
+  assert.ok(Object.values(interactionView(e).turns).at(-1)?.receipt);
+  await midnight();
+  assert.equal(ui.journal().diaryEntries[1]?.supplementDay,undefined);
+  assert.equal(prompts.length,1);
+  ui.disconnect("ordinary");await connect({});
+  const before=e.snapshot();
+  assert.match(await ui.supplementDiary(day),/保留/);
+  assert.match(await ui.supplementDiary(day),/取消/);
+  assert.deepEqual(ui.journal().diaryEntries[0],original);
+  const writing=ui.supplementDiary(day);
+  assert.match(await ui.supplementDiary(day),/上一项/);
+  assert.match(await writing,/已补写/);
+  assert.equal(prompts.length,4);
+  const data=JSON.parse(prompts[3]!);
+  assert.equal(data.actor,"lead");assert.equal(data.date,original.date);
+  assert.deepEqual(data.today,JSON.parse(prompts[0]!).today);
+  assert.match(prompts[3]!,/画笔/);assert.doesNotMatch(prompts[3]!,/第二天才出现|friend_updates|growth_clues/);
+  assert.equal(ledger().filter(r=>!r.probe&&r.kind==="daily").length,4);
+  const after=e.snapshot();
+  assert.deepEqual(after.world,before.world);
+  assert.deepEqual(after.journal.slice(before.journal.length).map(h=>h.id),[DIARY]);
+  const restored=mioPlayer(town.restore(readManualSave(writeManualSave(after))),town);
+  t.after(()=>restored.close());
+  assert.equal(restored.journal().diaryEntries[0]?.text,"我把画笔收起来了。");
+  assert.equal(restored.journal().diaryEntries[0]?.supplementDay,undefined);
+  assert.match(await ui.supplementDiary(day),/无需/);
+  assert.equal(prompts.length,4);
+  const forged={...after,journal:[...after.journal,after.journal.at(-1)!]};
+  assert.throws(()=>town.restore(forged));
 });
 test("关闭方式逐层继承；固定任务不接受跳过",()=>{
   const p:Policy={version:1,rules:{all:{fallback:"skip"},initiative:{fallback:"local"},"initiative:lead":{fallback:"skip"}}};

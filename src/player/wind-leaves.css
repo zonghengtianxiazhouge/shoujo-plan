@@ -101,8 +101,11 @@
 }
 #player[data-wind] .diary-sketch{flex:none;display:block;pointer-events:none;width:56%;height:min(23vh,16vw);object-fit:contain;margin:auto 0 0 auto;mix-blend-mode:multiply;opacity:.82;filter:grayscale(.3) hue-rotate(295deg)}
 #player[data-wind] .diary-keepsakes:empty,#player[data-wind] .diary-lines p:empty{display:none}
-#player[data-wind] #diary-retry{flex:none;align-self:flex-start;width:auto;margin:.9em 0 0;padding:.24em .07em;min-height:34px;color:#6f567f;font:470 var(--wind-small)/1.5 var(--sans);border:0;border-bottom:1px solid #a398b0;background:none;box-shadow:none}
-#player[data-wind] #diary-retry:enabled:hover{color:#3c264e;border-color:#634778}
+#player[data-wind] .diary-actions:not([hidden]){display:flex;flex-wrap:wrap;gap:1.25em;margin-top:.65em}
+#player[data-wind] .diary-actions #diary-retry{min-width:5.5em}
+#player[data-wind] .diary-actions button{width:auto;padding:.24em .07em;min-height:34px;color:#574467;font:500 var(--wind-text)/1.5 var(--sans);border:0;border-bottom:1px solid #a398b0;background:none;box-shadow:none}
+#player[data-wind] .diary-actions button:enabled:hover{color:#3c264e;border-color:#634778}
+#player[data-wind] .diary-lines .inline-notice{color:#574467;font:400 var(--wind-text)/1.5 var(--sans);margin:.5em 0}
 
 /* 日历索引与生活时间线。The original filters and file management remain available. */
 #player[data-wind] #page-archive .archive-reader{height:100%}
@@ -308,6 +311,10 @@
 #player[data-wind] #panel .power-controls :is(.muted,summary,.power-fields label,#wish-form label){
  color:var(--muted);font:440 var(--wind-small)/1.75 var(--sans);letter-spacing:.07em
 }
+#player[data-wind] #panel #wish-service{margin-block-end:.75em}
+#player[data-wind] #panel #wish-source{color:var(--gold)}
+#player[data-wind] #panel :is(#wish-service p,#wish-hint){font:440 var(--wind-small)/1.6 var(--sans);margin:.5em 0;color:var(--milk);letter-spacing:.035em}
+#player[data-wind] #panel #wish-hint{margin:0}
 #player[data-wind] #panel .power-controls :is(select,input,textarea,#wish-text){
  border:1px solid #fff5;border-radius:3px;color:var(--milk);background:#211e3538;text-shadow:var(--shadow);
  min-height:2.44em;padding:.34em .63em;letter-spacing:.055em;font:435 var(--wind-small)/1.65 var(--sans)
