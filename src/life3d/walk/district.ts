@@ -53,11 +53,25 @@ export async function prepareDistrict(render:T.WebGLRenderer,scene:T.Scene,conta
  }
 }
 
+export function crowdFinishes(shapes:Iterable<T.BufferGeometry>){
+ for(const shape of shapes){
+  if(!shape.hasAttribute('skinWeight'))continue;
+  const surface=shape.getAttribute('_surface');
+  if(!surface)return false;
+  for(let i=0;i<surface.count;i++){
+   const tag=surface.getX(i);
+   if(!(tag>=40&&tag<=50))return false;
+  }
+ }
+ return true;
+}
+
 export function townPass(render:T.WebGLRenderer,plan:Plan){
  const contact=render.extensions.has('EXT_color_buffer_float')?new Contact():undefined;
  const scene=new T.Scene();
  const day=new Daylight(plan);
- const sky=skies(day);scene.add(sky);
+ // Shade distant silhouettes only where nearer opaque geometry leaves sky.
+ const sky=skies(day);sky.renderOrder=6;scene.add(sky);
  const clock={value:0},axis={value:new T.Vector3(-27,36,-21)};
  const fog=scene.fog=new T.FogExp2(0xc2d9e7,.00384);
  const light=new T.DirectionalLight(0xfff1d7,2.89);
@@ -159,6 +173,9 @@ export async function buildDistrict(render:T.WebGLRenderer,plan:Plan,nav:TownPat
  const cats=benchCats(scene,plan.cats,shapes,cloth);
  const duty=staff(scene,plan,shapes,cloth,extras,material('architecture'));
  const school=classmates(scene,nav,shapes,cloth,surface);
+ // Also inspect the spare models that can replace a seated pupil at lunch.
+ // New finishes outside the crowd range keep the unabridged material.
+ if(!crowdFinishes(shapes.values()))cloth.defines=undefined;
  const corners=roadMirrors(scene,plan,shapes.get('junctionLens')!,day);
  const scenery=streetscape(scene,plan,shapes,material('architecture'),ink('canopy',clock,axis,day));
  const batches=new Map<string,Plan['items']>();
@@ -200,6 +217,9 @@ export async function buildDistrict(render:T.WebGLRenderer,plan:Plan,nav:TownPat
    });mesh=group;
   }else{mesh=new T.Mesh(g,m);mesh.position.set(x,y,z);mesh.rotation.y=a}
   mesh.name=name;
+  if(name.startsWith("cloud"))mesh.renderOrder=5;
+  else if(name.startsWith("hill"))mesh.renderOrder=4;
+  else if(m===mats.get('architecture'))mesh.renderOrder=1;
   if(name==='classFan')fans.push(mesh);
   if(name==='railNoteApproach')notices.push(mesh);
   if(name==='duck'||name.startsWith('skiff'))afloat.push({mesh,x,y,z,a});

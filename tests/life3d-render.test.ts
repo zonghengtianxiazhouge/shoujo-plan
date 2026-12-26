@@ -10,7 +10,34 @@ import type {Plan} from "../src/life3d/walk/path.ts";
 import {nearCover} from "../src/life3d/walk/occlusion.ts";
 import {cutPattern} from "../src/life3d/wardrobe.ts";
 import {omitIdleFitKeys} from "../src/life3d/cast-actor.ts";
-import {prepareDistrict} from "../src/life3d/walk/district.ts";
+import {crowdFinishes,prepareDistrict} from "../src/life3d/walk/district.ts";
+import {lightTable} from "../src/life3d/walk/lamps.ts";
+
+test("同一地块给校外保留完整灯序，室内按楼层取原序列，临界灯退回逐灯判断",()=>{
+  const lights:Plan["lamps"]=[[16,6,-90,5,1,0,0],[16,1,-90,5,2,0,0],[16,4,-90,5,3,0,0],[16,3,-90,5,4,0,0]];
+  const tile=lightTable(lights);
+  const key=4*(Math.floor(16/3)+352+(Math.floor(-90/3)+219)*512);
+  const data=tile.image.data as Float32Array;
+  const first=data[key]!;
+  assert.deepEqual([...data.slice(key+1,key+4)],[4,2,2]);
+  assert.deepEqual(Array.from({length:8},(_,i)=>data[4*first+8*i+4]),[1,2,3,4,2,4,1,3]);
+  tile.dispose();
+  const edge=lightTable([...lights,[16,3.52,-90,5,1,0,0]]);
+  assert.equal(edge.image.data![key+2],-1);
+  edge.dispose();
+});
+
+test("路人只对已知涂层走短着色路径，替换的衣片也必须符合条件",()=>{
+  const body=new BoxGeometry();
+  body.setAttribute("skinWeight",new Float32BufferAttribute([1,0,0,0],4));
+  body.setAttribute("_surface",new Float32BufferAttribute([40,41,45.3,48,49,50],1));
+  const spare=body.clone();
+  assert.ok(crowdFinishes([body,spare]));
+  spare.getAttribute("_surface").setX(0,25);
+  assert.equal(crowdFinishes([body,spare]),false);
+  spare.deleteAttribute("_surface");
+  assert.equal(crowdFinishes([body,spare]),false);
+});
 
 test("遮挡只给固定实体复用原三角形和实例变换，离开近处后停止绘制",()=>{
   const cover=nearCover();
@@ -61,6 +88,10 @@ test("街景按各镜头和阴影独立筛选；切换细节后使用新几何�
   district.update(50,0);assert.deepEqual(visible(),[false,false]);
   district.update(100,0);assert.deepEqual(visible(true),[false,false]);
   district.update(0,0);assert.deepEqual(visible(),[true,false]);
+  // Leave the entire patch, then return near a level-of-detail boundary.
+  district.update(1000,700);assert.deepEqual(visible(),[false,false]);
+  district.update(1001,700);assert.deepEqual(visible(true),[false,false]);
+  district.update(0,0);assert.deepEqual(visible(true),[false,true]);
 });
 
 test("衣片只复制用到的顶点；不焊接缝线、不改骨骼权重或原始索引",()=>{

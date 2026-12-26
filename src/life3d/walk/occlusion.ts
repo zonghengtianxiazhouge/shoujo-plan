@@ -33,6 +33,12 @@ export function nearCover(){
     mask.material=depth;mask.layers.set(0);mask.renderOrder=-1;
     mask.castShadow=mask.receiveShadow=false;
     mask.matrix.identity();mask.visible=false;
+    // The same fixed bounds work for the eye, each shadow camera and
+    // reflections. A sphere over long walls often spans unrelated rooms.
+    if(!mesh.matrixWorldAutoUpdate&&mesh.name!=="railNoteApproach"){
+      bounds.expandByScalar(.001);
+      mesh.intersectsFrustum=mask.intersectsFrustum=frustum=>frustum.intersectsBox(bounds);
+    }
     mesh.add(mask);parts.push({bounds,mask});
   }
   function update(eye:Vector3){

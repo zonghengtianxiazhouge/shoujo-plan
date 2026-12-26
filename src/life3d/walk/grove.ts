@@ -5,16 +5,37 @@ type Piece=Plan['items'][number];
 type Band='avenue'|'blossoms'|'fixtures'|'treeLine';
 type Row={record:Piece;min:number;max:number;near:number};
 
-// BatchedMesh normally transforms every active sphere for every camera.
-// Our instance matrices never move. Keep the same per-view tests, including
-// the shadow camera, but project each sphere once per change of detail.
+type Plant={id:number;x:number;z:number;min:number;max:number;near:number;fine:number;mid:number;
+ level:number;bounds:T.Sphere;visible:boolean};
+type Patch={x:number;z:number;reach:number;rows:Plant[];active:Plant[];bounds:T.Sphere;mode:number};
+
+// Cull whole patches only if every active sphere lies on the same side
+// of the frustum planes. On a boundary retain the exact per-instance test.
+// The batch and its draw order stay intact across eye and shadow cameras.
+function coverage(frustum:T.Frustum,{center,radius}:T.Sphere){
+ let mode=1;
+ for(const plane of frustum.planes){
+  const distance=plane.distanceToPoint(center);
+  if(distance< -radius)return -1;
+  if(distance<radius)mode=0;
+ }
+ return mode;
+}
 function steadyBatch(mesh:T.BatchedMesh){
  const clip=new T.Matrix4(),frustum=new T.Frustum();
- const active:{id:number;bounds:T.Sphere}[]=[];
+ const active:Patch[]=[];
  const select=(camera:T.Camera)=>{
   clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse).multiply(mesh.matrixWorld);
   frustum.setFromProjectionMatrix(clip,camera.coordinateSystem,camera.reversedDepth);
-  for(const p of active)mesh.setVisibleAt(p.id,frustum.intersectsSphere(p.bounds));
+  for(const patch of active){
+   const mode=coverage(frustum,patch.bounds);
+   if(mode!==0&&mode===patch.mode)continue;
+   patch.mode=mode;
+   for(const p of patch.active){
+    const show=mode!==0?mode>0:frustum.intersectsSphere(p.bounds);
+    if(p.visible!==show)mesh.setVisibleAt(p.id,p.visible=show);
+   }
+  }
  };
  const view=mesh.onBeforeRender,shadow=mesh.onBeforeShadow;
  mesh.perObjectFrustumCulled=false;
@@ -76,7 +97,7 @@ export function streetscape(scene:T.Scene,plan:Plan,shapes:ReadonlyMap<string,T.
   }
   const trees=(name==='treeLine'||name==='avenue')&&[...ids.keys()].every(treeOnly);
   const mesh=new T.BatchedMesh(records.length,vertices,indices,trees?canopy:material);
-  mesh.name=name;
+  mesh.name=name;mesh.renderOrder=3;
   const active=steadyBatch(mesh);
   mesh.sortObjects=false;mesh.frustumCulled=false;
   mesh.castShadow=mesh.receiveShadow=name!=='treeLine';
@@ -84,39 +105,56 @@ export function streetscape(scene:T.Scene,plan:Plan,shapes:ReadonlyMap<string,T.
   if(name==='fixtures')mesh.layers.enable(2);
   scene.add(mesh);
   for(const key of ids.keys())ids.set(key,mesh.addGeometry(shapes.get(key)!));
-  const pieces=records.map(({record:[k,x,y,z,a],min,max,near})=>{
+  const groups=new Map<string,Patch>(),side=name==='treeLine'?48:24;
+  for(const {record:[k,x,y,z,a],min,max,near} of records){
    const fine=ids.get(k)!,mid=near?ids.get('mid_'+k)!:fine;
    const id=mesh.addInstance(fine);
    matrix.position.set(x,y,z);matrix.rotation.y=a;matrix.updateMatrix();
    mesh.setMatrixAt(id,matrix.matrix);
    mesh.setVisibleAt(id,false);
-   return {id,x,z,min:min**2,max:max**2,near,fine,mid,level:fine,bounds:new T.Sphere()};
-  });
-  return {mesh,pieces,active};
+   const u=Math.floor(x/side),v=Math.floor(z/side),key=u+':'+v;
+   let patch=groups.get(key);
+   if(!patch){
+    patch={x:(u+.5)*side,z:(v+.5)*side,reach:0,rows:[],active:[],bounds:new T.Sphere(),mode:0};
+    groups.set(key,patch);
+   }
+   patch.reach=Math.max(patch.reach,max+side*.5);
+   patch.rows.push({id,x,z,min:min**2,max:max**2,near,fine,mid,level:-1,bounds:new T.Sphere(),visible:false});
+  }
+  return {mesh,patches:[...groups.values()],active};
  });
  const transform=new T.Matrix4();
- let X=Infinity,Z=Infinity;
+ let X=Infinity,Z=Infinity,initialized=false;
  function update(x:number,z:number){
   if((x-X)**2+(z-Z)**2<.043)return;
-  const first=X===Infinity;
   X=x;Z=z;
-  for(const {mesh,pieces,active} of batches){
+  for(const {mesh,patches,active} of batches){
    active.length=0;
-   for(const p of pieces){
-    const d=(x-p.x)**2+(z-p.z)**2;
-    const level=d<p.min||d>=p.max?-1:d<(p.near+(p.level===p.fine?1:0))**2?p.fine:p.mid;
-    if(first||level!==p.level){
-     if(level<0)mesh.setVisibleAt(p.id,false);
-     else{
-      mesh.setGeometryIdAt(p.id,level);
-      mesh.getMatrixAt(p.id,transform);
-      mesh.getBoundingSphereAt(level,p.bounds)!.applyMatrix4(transform);
+   for(const patch of patches){
+    if(!patch.active.length&&Math.max(Math.abs(x-patch.x),Math.abs(z-patch.z))>patch.reach)continue;
+    patch.active.length=0;
+    for(const p of patch.rows){
+     const d=(x-p.x)**2+(z-p.z)**2;
+     const level=d<p.min||d>=p.max?-1:d<(p.near+(p.level===p.fine||!initialized?1:0))**2?p.fine:p.mid;
+     if(level!==p.level){
+      patch.mode=0;
+      if(level<0){
+       if(p.visible)mesh.setVisibleAt(p.id,p.visible=false);
+      }else{
+       mesh.setGeometryIdAt(p.id,level);
+       mesh.getMatrixAt(p.id,transform);
+       mesh.getBoundingSphereAt(level,p.bounds)!.applyMatrix4(transform);
+       // Rigid placements: this conservative union grows at most once per LOD.
+       patch.bounds.union(p.bounds);
+      }
+      p.level=level;
      }
-     p.level=level;
+     if(level>=0)patch.active.push(p);
     }
-    if(level>=0)active.push(p);
+    if(patch.active.length)active.push(patch);
    }
   }
+  initialized=true;
  }
  return {rest,update};
 }
