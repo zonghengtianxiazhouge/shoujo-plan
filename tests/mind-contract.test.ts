@@ -130,6 +130,12 @@ test("新边界可以收紧，同一笔赠予不能在后续节点重复推进�
     {dimension:"privacy",from:"untested",to:"alarmed_watched",reason:"不愿被看",evidence_ids:["stop-out"]}
   ]},packet);
   assert.deepEqual(update.map(x=>x.dimension),["privacy"]);
+  const later=[...data,{...data[1]!,id:"rain",tag:"weather",at:atMs+180000},
+    ...Array.from({length:40},(_,i)=>({...data[2]!,at:atMs+240000+i,id:i+"-out",text:i===39?"再帮我一次就好了。":"先写作业。"}))];
+  const p=judgment([prior],later,true)!;
+  const change={dimension:"power",from:"shaken_power",to:"leaning_on_miracle",reason:"不同场合亲历了两次，后来开始期待。"};
+  assert.throws(()=>judge({changes:[{...change,evidence_ids:["rain","39-out"]}]},p));
+  assert.equal(judge({changes:[{...change,evidence_ids:["rain","gift","39-out"]}]},p)[0]?.to,change.to);
 });
 
 test("三天真实行动支持一次周审；保留旧版、同期反例，拒绝抢写和伪造年龄",async()=>{

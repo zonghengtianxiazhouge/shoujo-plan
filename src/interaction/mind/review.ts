@@ -87,7 +87,7 @@ export function stage(entries:Entry[],known=false){
       Math.abs(i-keys.indexOf(from))===1||
       key==="voice"&&["suspect_prank","suspect_hallucination","uncertain_real","awed_unseen"].includes(k)||
       key==="privacy"&&(k==="alarmed_watched"||k==="guarded_rules")||
-      key==="power"&&k==="shaken_power"));
+      key==="power"&&(k==="shaken_power"||from==="shaken_power"&&k==="leaning_on_miracle")));
     return {key,from,description:table[from]!.text,candidates:allowed.map(id=>({id,criterion:
       from==="re_closed"&&id==="cracked_wary"?"在关门之后，持续真诚致歉、尊重边界并以实际行动重新赢回一点信任。":table[id]!.criterion}))};
   });
@@ -115,7 +115,26 @@ export function judgment(entries:Entry[],sources:Source[],night=false,version:En
   const abnormal=recent.some(s=>s.tag==="weather"||s.tag==="unexpected");
   if(!night&&!echo&&!boundary&&!abnormal&&exchange.length<6)return;
   const view=version===3?stage(entries,true):classicStage(entries,true,version===1);
-  const evidence=events.slice(version===3?0:Math.max(0,start-4)).slice(-32);
+  // A long chat shouldn't erase the earlier event needed to interpret a
+  // fresh reaction. Keep a bounded sample of real pairs and witnessed effects
+  // alongside the recent exchanges. The judge is not a character lookup tool.
+  let evidence=events.slice(version===3?0:Math.max(0,start-4)).slice(-32);
+  if(version===3&&events.length>evidence.length){
+    const anchors=new Set(evidence),seenDays=new Set<string>();
+    const replies=new Map(events.filter(s=>s.id.endsWith("-out")).map(s=>[s.id,s]));
+    for(const s of heard.slice().reverse()){
+      const day=date(s.at),reply=replies.get(s.id.slice(0,-3)+"-out");
+      if(!s.id.endsWith("-in")||!reply||seenDays.has(day))continue;
+      anchors.add(s);anchors.add(reply);seenDays.add(day);
+      if(seenDays.size===2)break;
+    }
+    for(const fact of events.filter(s=>s.tag==="unexpected"||s.tag==="weather").slice(-2)){
+      anchors.add(fact);
+      const claim=heard.slice().reverse().find(s=>s.at<=fact.at&&fact.at-s.at<=DAY_MS);
+      if(claim)anchors.add(claim);
+    }
+    evidence=events.filter(s=>anchors.has(s));
+  }
   const days=new Set(heard.map(s=>date(s.at))).size;
   if(version===3)for(const dim of view)dim.candidates=dim.candidates.filter(c=>{
     // Only replay of an earlier v3 ruling can use the original same-day criteria.
@@ -195,6 +214,8 @@ export function judge(raw:Json,packet:NonNullable<ReturnType<typeof judgment>>):
     if(dim.key==="power"&&c.to!=="none"){
       const facts=ev.filter(s=>s.tag==="weather"||s.tag==="unexpected");
       check(facts.length);
+      if(c.to==="leaning_on_miracle")check(facts.length>=2&&ev.some(s=>packet.fresh.has(s.id)&&
+        (s.kind==="mind"||s.id.endsWith("-out"))));
       if(c.to==="shaken_power")check(facts.some(fact=>ev.some(s=>s.channel==="player_claim"&&s.at<=fact.at&&
         (fact.tag==="weather"?/雨|天晴|放晴|天气/u:/钱|给|送|元|块/u).test(s.text))));
     }
@@ -207,8 +228,8 @@ export function judge(raw:Json,packet:NonNullable<ReturnType<typeof judgment>>):
 function corePersona(actor:PersonId,habits=""){
   return persona(actor,habits).split(/【此刻的心情|【说话的方式】|【说话节奏|【语感参考/u)[0]!.trim();
 }
-export const impression=({day,peer,episode_slice,impression}:Friend&{day:number})=>({
-  日期:date(day*DAY_MS),同学:townCards[peer].name,片段:episode_slice,印象:impression
+export const impression=({day,peer,episode_slice,impression}:Friend&{day:number},now:number)=>({
+  ...now-day*DAY_MS<14*DAY_MS?{日期:date(day*DAY_MS),片段:episode_slice}:{},同学:townCards[peer].name,印象:impression
 });
 const routine=new Set(["idle","drink","cups","phone-time","wash","shower","sleep","rest","desk-rest","sort-notes","tidy",
   "laundry","school-kit","balcony-view","store-note","window-break","change-books","walk"]);
@@ -227,7 +248,7 @@ export function nightly(actor:PersonId,day:number,entries:Entry[],sources:Source
   }).map(timed);
   return {actor,date:date(at),today,remind_keys:[...castIds.filter(id=>id!==actor),...reminders],
     moods:moods(entries,actor,at,sources,since).map(m=>({...m,createdAt:stamp(m.createdAt)})),
-    friends:[...p.friends.values()].map(impression),
+    friends:[...p.friends.values()].map(f=>impression(f,at)),
     concerns:p.concerns.map(c=>({...c,at:stamp(c.at)})),persona:corePersona(actor,p.habits)};
 }
 type ReviewEvidence={actor:PersonId;today:Pick<Source,"id"|"kind"|"peer"|"tag"|"text"|"channel">[];moods:{id:string}[]};
@@ -236,12 +257,14 @@ export function review(raw:Json,p:ReviewEvidence):Review{
   const mc=row(v.mood_and_concerns,"drop_moods keep_concerns","过夜");
   const seen=new Set<PersonId>();
   const memory_cards=list(v.memory_cards,3,x=>{
-    const c=row(x,"text source_ids scene_tag quote_id","记忆");
+    const c=row(x,"text source_ids scene_tag quote_id gist important","记忆");
     const source_ids=refs(c.source_ids,p.today);
     const quote_id=c.quote_id==null?null:words(c.quote_id,96);
     if(quote_id)check(source_ids.includes(quote_id)&&p.today.some(s=>s.id===quote_id&&s.kind==="speech"&&s.text.length<=90));
     const scene_tag=c.scene_tag==null?null:words(c.scene_tag,48);
-    return {text:words(c.text,280),source_ids,quote_id,scene_tag};
+    const gist=c.gist?words(c.gist,100):undefined;
+    check(c.important==null||typeof c.important==="boolean");
+    return {text:words(c.text,280),source_ids,quote_id,scene_tag,...gist?{gist}:{},...c.important?{important:true}:{}};
   });
   const friend_updates=list<Friend>(v.friend_updates,castIds.length-1,x=>{
     const f=row(x,"peer episode_slice impression source_ids attitude","朋友印象");

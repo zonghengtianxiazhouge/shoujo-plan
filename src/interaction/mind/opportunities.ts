@@ -18,6 +18,7 @@ import { stateOf } from "../state.ts";
 import { heardDialogue } from "../recent-dialogue.ts";
 import { progress } from "./scene.ts";
 import { ownChoices,planningCue,type Candidate } from "./agency.ts";
+import { recollection } from "./recollection.ts";
 import { personal,surroundings } from "./memory.ts";
 import { person,type Entry,type Cue,type PersonId,type View } from "./types.ts";
 
@@ -69,10 +70,10 @@ export function occasion(r:View,life:LifeConfig,entries:Entry[],social:boolean):
       }
     }
   }
-  let plan:Cue|undefined;
+  let plan:Cue|undefined,recall:Cue|undefined;
   for(const actor of castIds){
     if(!available(r,life,actor)||actor!=="lead"&&!social)continue;
-    const {nearby,public:outside,action,weather}=surroundings(r,life,actor);
+    const {site,nearby,public:outside,action,weather}=surroundings(r,life,actor);
     const own=turns.filter(e=>e.actor===actor);
     const last=own.at(-1);
     if(last&&now-last.at<2*MINUTE)continue;
@@ -90,26 +91,34 @@ export function occasion(r:View,life:LifeConfig,entries:Entry[],social:boolean):
     }
     // Do not let a routine morning thought consume the only minute in
     // which someone else could respond, meet a friend or be reminded.
-    plan??=planningCue(r,actor,used);
-    if(outside||!action||!["idle","read","sketch","rest","library-read","listen-rain","park-bench","rooftop","desk-rest","eat-home"].includes(action.id))continue;
+    plan??=planningCue(r,life,actor,used);
+    if(!action)continue;
+    const quiet=["idle","read","sketch","rest","library-read","listen-rain","park-bench","rooftop","desk-rest","eat-home",
+      "browse-books","riverside","eat-lunch"].includes(action.id);
+    const recognition=actor==="lead"&&Object.values(stateOf(r).turns).some(t=>t.actor===actor&&t.reply&&heardDialogue(t,now));
+    const solo=own.slice().reverse().find(e=>e.cue.scene==="solo"&&e.result?.say);
+    const speak=!!recognition&&!outside&&(!solo||own.some(e=>e.at>solo.at&&e.cue.scene==="voice"));
+    if(!recall?.peer){
+      const memory=recollection(entries,actor,now,{site,action:action.id,weather,voice:false,
+        nearby:social?nearby.filter(id=>available(r,life,id)):[]},quiet&&(actor!=="lead"||speak));
+      if(memory?.peer||!recall)recall=memory;
+    }
+    if(!quiet)continue;
     const reason=concerns.find(c=>now-c.at>=5*MINUTE&&(c.remind==="next_free"||c.remind===action.id||
       c.remind==="evening"&&hour>=18||c.remind==="tomorrow"&&tomorrow(c))&&!tried("solo-"+c.id,c.remind));
-    const recognition=actor==="lead"&&Object.values(stateOf(r).turns).some(t=>t.actor===actor&&t.reply&&heardDialogue(t,now));
-    if(actor==="lead"&&!recognition)continue;
-    const solo=own.slice().reverse().find(e=>e.cue.scene==="solo"&&e.result?.say);
-    if(solo&&!own.some(e=>e.at>solo.at&&e.cue.scene==="voice"))continue;
+    // Generic private reminders wait for actual solitude. Activity reminders
+    // can also be noticed quietly in a shop, the canteen or the library.
+    if(!speak&&reason?.remind!==action.id&&(actor==="lead"||outside||!reason))continue;
     const hurt=own.slice().reverse().find(e=>e.result?.mood?.intensity==="high"&&e.result.mood.delta<0&&now-e.at<6*60*MINUTE);
-    const card=entries.slice().reverse().find(e=>e.kind==="review"&&e.actor===actor&&
-      e.value.memory_cards.some(c=>c.scene_tag===action.id||c.scene_tag===weather));
-    const trigger=reason??hurt??card;
+    const trigger=reason??hurt;
     if(!trigger)continue;
     const base="solo-"+trigger.id;
-    // A thought already delivered with its group must not wake again as a card or mood.
+    // A thought already delivered with its group must not wake again as a mood.
     if(!reason&&turns.some(({cue})=>cue.key===base||cue.key.startsWith(base+":")))continue;
-    return {actor,scene:"solo",key:reason?base+":"+reason.remind:base,reason:reason?.text??(hurt?"还在为刚才的事情难受":"眼前的事勾起了回忆"),
+    return {actor,scene:"solo",key:reason?base+":"+reason.remind:base,reason:reason?.text??"还在为刚才的事情难受",...!speak?{planning:true}:{},
       ...reason?{remind:reason.remind}:{}};
   }
-  return plan;
+  return recall??plan;
 }
 
 const jointTimes:Record<string,number[]>={

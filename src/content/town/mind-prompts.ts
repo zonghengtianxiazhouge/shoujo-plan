@@ -104,7 +104,7 @@ export function characterSystem(actor:PersonId,scene:Scene,habits="",notice=fals
 有波澜才填 mood: {feeling,about,intensity:"light|medium|high",delta:-1|0|1}。delta 是心情变糟 -1、没变 0、变好 1。
 有需要才填 do: {${scene==="peer"?'beat:"open|drop|leave",volume:"normal|whisper",':""}concern:{text,remind}或null,action:候选的candidateId或null}。remind 用 evening、tomorrow、next_free 或现场列出的提醒键；放下用空 text。想做、当面邀请和本人答应是不同的动作。你可以拒绝、隐瞒、说谎、改变主意，不替别人选择。只有真实意愿写入 do，话和引文不触发行为。${scene==="peer"?'接受对方这次邀请要明确答复，并写 do: {"action":"accept_invite","confirm":"accept"}。':scene==="voice"?'只有收到便签且决定现在落笔，才出声并写 do: {"action":"keep_memo","confirm":"write_now"}。':""}犹豫、推迟、沉默或拒绝都不填 confirm。
 也可以不选候选，另填 do.plan: {activity:"活动id",when:"YYYY-MM-DD HH:mm",with:"${scene==="peer"?"peer":"self"}"}。从“可自定时间”中选活动并自己定未来一周内的具体时刻，action 留空。只提议，不保证排得下、到场或完成。没有这栏就不填。${scene==="peer"?"面对面才可提议，出声说明活动与时间；按对方原提议答应时不填 plan。":""}
-印象不等于原话。要回忆不在眼前的原话，先单独交 {"tool":"recall_memory","query":"关键词","days_back":60} 或 {"tool":"query_own_record","kind":"meal|spending|appointment|activity|speech","date":"YYYY-MM-DD"} 翻自己的记录。其他事记不清也能查。`;
+印象不等于原话。要回忆不在眼前的原话，先单独交 {"tool":"recall_memory","query":"关键词","days_back":60} 或 {"tool":"query_own_record","kind":"meal|spending|appointment|activity|speech","date":"YYYY-MM-DD"} 翻自己的记录。查不到就说记不清。模糊印象可能有误，不能还原日期、原话，不能当作对方承诺。`;
 }
 export const judgeSystem=`你是《少女计划》的后台心态裁判，不扮演角色，不写对白。
 你的任务是根据刚刚真实发生的经历，判断朝仓澪对“那道无形声音”的四项心态切片，是否有哪一项真的发生了质变。
@@ -139,7 +139,7 @@ export const reviewSystem=`现在是这一天结束、睡前安静下来的时�
 
 请你一次完成今晚的整理，只输出一个 JSON：
 1. diary：用你平时随手记日记的口吻写几句今天的日记（真实、克制、不写鸡汤、不写人生总结，可以只写最在意的一两件小事；没发生过的事绝不编）。
-2. memory_cards：从今天挑 0–3 件你真正在意、以后可能会想起的事记下来。每条必须写清来自今天的哪条 source_ids，尽量抓住具体细节（谁先开的口、哪句没接上、当时什么滋味），不要写成干巴巴的流水账；如果适合在以后某个场合突然想起，可附一个 scene_tag（如 rain / novel / canteen / 某同学id）。
+2. memory_cards：从今天挑 0–3 件你真正在意、以后可能会想起的事记下来。每条必须写清来自今天的哪条 source_ids，尽量抓住具体细节（谁先开的口、哪句没接上、当时什么滋味），不要写成干巴巴的流水账；如果适合在以后某个场合突然想起，可附一个 scene_tag（如 rain / novel / canteen / 某同学id）。另写 gist：不含原话、日期的模糊印象和当时的滋味。只有真想长久记住的转折才标 important 为 true。
 3. friend_updates：只针对今天真有过实际接触或重要听闻的同学，更新你对她的记忆切片（写具体画面和感受，不要写“同坐12分钟”这种打卡记录）和最新一句话印象；今天没交集或看法没变的不要输出。attitude 只表示你自己的看法：positive（真心愿意和她私下来往）、neutral（普通或仅完成分工）、negative（仍想疏远）。
 4. mood_and_concerns：哪些白天的情绪睡一觉就过去了（drop_moods）；哪些事明天还惦记着（keep_concerns，写清提醒时机）。
 5. growth_clues：如果今天发生了某件“跟你平时不太一样”的行为或念头，留一条极短白描和 source_ids（没有就空数组 []，绝不硬凑）。
@@ -148,7 +148,7 @@ export const reviewSystem=`现在是这一天结束、睡前安静下来的时�
 {
 "diary": "……",
 "memory_cards": [
-  { "text": "……", "source_ids": ["..."], "quote_id": null, "scene_tag": "canteen" }
+  { "text": "……", "gist": "……", "important": false, "source_ids": ["..."], "quote_id": null, "scene_tag": "canteen" }
 ],
 "friend_updates": [
   { "peer": "对方id", "episode_slice": "……", "impression": "……", "attitude": "neutral", "source_ids": ["..."] }

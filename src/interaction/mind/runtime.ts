@@ -25,6 +25,7 @@ import type { Fact } from "../../life/types.ts";
 import { schoolPair } from "../../content/town/school-pair.ts";
 import { NOTE,MODE,COMMIT,DELIVERY,KEEP_MEMO,live,log,person,type Cue,type Entry,type PersonId,type TurnNote,type View } from "./types.ts";
 import { check,turnResult,words } from "./protocol.ts";
+import { recallPool,rehearsal } from "./recollection.ts";
 import { ledger,surroundings } from "./memory.ts";
 import { asleep,available,candidates,occasion,isInvitation,canMeet,storySeat } from "./opportunities.ts";
 import { proposal } from "./agency.ts";
@@ -36,7 +37,7 @@ export function ticket(r:View,actor:PersonId):Ticket{
   return {actor,timeline:stateOf(r).timeline,at:r.nowMs,cursor:r.journalCursor,version:3};
 }
 export type Decision=Ticket&{value:Json;error?:string}&(
-  {kind:"turn";cue:Cue}|{kind:"judge";night:boolean}|{kind:"review"|"growth";day:number});
+  {kind:"turn";cue:Cue;recalled?:string[]}|{kind:"judge";night:boolean}|{kind:"review"|"growth";day:number});
 const record=(ctx:SimulationContext,entry:Entry)=>ctx.note(NOTE,entry);
 
 // Project only the delivered line into the established conversation / diary UI.
@@ -91,6 +92,11 @@ function publish(ctx:SimulationContext,life:LifeConfig,options:InteractionOption
   storeState(ctx,s);
 }
 
+function recallIds(ids:string[]){
+  check(Array.isArray(ids)&&ids.length>0&&ids.length<=5&&new Set(ids).size===ids.length&&
+    ids.every(id=>typeof id==="string"&&id.length>0&&id.length<=96));
+}
+
 function commit(ctx:SimulationContext,life:LifeConfig,options:InteractionOptions,d:Decision){
   const {actor,at,timeline,cursor}=d;
   check(live(ctx)&&person(actor)&&sameJson(json(ticket(ctx,actor)),json({actor,at,timeline,cursor,version:d.version})));
@@ -108,6 +114,13 @@ function commit(ctx:SimulationContext,life:LifeConfig,options:InteractionOptions
     const {site,public:outside}=surroundings(ctx,life,actor);
     const result=d.value===null?null:turnResult(d.value,cue);
     const t:TurnNote={kind:"turn",cue,result,place:site};
+    if(d.recalled!==undefined){
+      check(result);
+      recallIds(d.recalled);
+      const eligible=recallPool(ledger(ctx,life,actor,entries),at,rehearsal(entries,actor,at));
+      check(d.recalled.every(id=>eligible.some(x=>x.id===id)));
+      t.recalled=d.recalled;
+    }
     if(!result)t.error=d.error??"unavailable";
     else{
       const {action,plan}=result.do;
@@ -317,6 +330,10 @@ export function verifyMind(snapshot:EngineSnapshot,life:LifeConfig){
         const value=d.value===null?null:turnResult(d.value,d.cue);
         if(e.result?.do.volume==="whisper"&&value&&d.cue.scene==="voice")value.do.volume="whisper";
         check(sameJson(json(value),json(e.result))&&sameJson(json(e.cue),json(d.cue)));
+        if(e.recalled!==undefined||d.recalled!==undefined){
+          check(value&&e.recalled&&d.recalled&&sameJson(e.recalled,d.recalled));
+          recallIds(e.recalled);
+        }
       }else{
         // IDs are stable receipts. Their original numeric suffix is not a physical offset.
         const r:View={nowMs:e.at,journalCursor:d.cursor,getAttribute:id=>snapshot.world.attributes[id]!,

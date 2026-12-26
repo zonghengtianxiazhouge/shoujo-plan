@@ -39,7 +39,7 @@ export function ledger(r:View,life:LifeConfig,actor:PersonId,entries:Entry[],cut
       const action=life.actions[f.action]?.label??f.action;
       const booking=f.action==="lunch-seat"||f.origin?.startsWith("episode-")||f.origin?.startsWith("pair-mind-");
       const kind=booking?"appointment":/eat-|breakfast|lunch|dinner/.test(f.action)?"meal":"activity";
-      out.push({...base,kind,tag:f.action,text:place(f.place)+" · "+phase+action+(f.destination?" → "+place(f.destination):""),
+      out.push({...base,kind,tag:f.action,site:f.place,phase:f.phase,text:place(f.place)+" · "+phase+action+(f.destination?" → "+place(f.destination):""),
         ...(person(f.counterpart)?{peer:f.counterpart}:{})});
     }else if(h.id==="life.resource"){
       const a=h.payload as {resource:string;delta:number;source:string};
@@ -66,7 +66,7 @@ export function ledger(r:View,life:LifeConfig,actor:PersonId,entries:Entry[],cut
       if(!own)continue;
       const quote=f.tag==="private-message-history"?(f.data as {quote?:string}|null)?.quote:undefined;
       out.push({id:o.id,at:o.at,kind:"card",tag:o.tag,channel:o.channel==="notified"?"heard_relay":"personal",
-        text:own+(quote?"：“"+quote+"”":""),source_ids:[f.id],...peer?{peer}:{}});
+        salient:true,gist:own,text:own+(quote?"：“"+quote+"”":""),source_ids:[f.id],...peer?{peer}:{}});
       continue;
     }
     const weather=f.kind==="intervention"&&o.channel==="witnessed"&&o.tag==="divine-weather"&&f.tag===o.tag;
@@ -85,7 +85,7 @@ export function ledger(r:View,life:LifeConfig,actor:PersonId,entries:Entry[],cut
     if(!text)continue;
     const peer=actor==="lead"?m?.peer?.actor:m?.peer?.actor===actor?"lead" as const:undefined;
     out.push({id:f.id,at:o.at,kind:m?.thread==="lunch"?"appointment":"event",tag:f.tag==="divine-weather"?"weather":f.tag,
-      channel:o.channel==="told"?"heard_relay":"lived",text,...peer?{peer}:{}});
+      channel:o.channel==="told"?"heard_relay":"lived",text,...f.place?{site:f.place}:{},...f.importance>=3?{salient:true as const}:{},...peer?{peer}:{}});
   }
   // A snapshot has the final turn table, even when replay stops earlier in the same minute.
   // Mind turns must enter at their own receipt, not before a previous judge's cursor.
@@ -111,15 +111,14 @@ export function ledger(r:View,life:LifeConfig,actor:PersonId,entries:Entry[],cut
   const cards=new Map<string,Source>();
   for(const m of s.memories[actor]??[])if(m.source==="summary"&&m.timeline===s.timeline&&m.at<=cutoff)
     cards.set(m.ref,{id:m.ref,at:m.at,kind:"card",channel:"personal",text:m.text});
-  // Completed weeks keep one reminder per scene, still traceable to the original lines.
-  const week=(at:number)=>Math.floor((at-s.since)/(7*DAY_MS));
+  const first=actor==="lead"?entries.find(e=>e.kind==="turn"&&e.cue.scene==="voice"&&e.result&&e.at<=cutoff):undefined;
   for(const e of entries){
     if(e.at>cutoff||e.timeline!==s.timeline)continue;
     const {id,at}=e;
     if(e.kind==="heard"){
       if(e.missed||e.actor!==actor&&!e.listeners.includes(actor))continue;
       const peer=e.actor===actor?e.peer:e.actor;
-      out.push({id,at,kind:"speech",channel:e.actor===actor?"lived":"heard_direct",peer,
+      out.push({id,at,site:e.place,kind:"speech",channel:e.actor===actor?"lived":"heard_direct",peer,
         text:name(e.actor)+(e.say?"对"+name(e.peer)+"说："+e.say:"没接话，低头忙自己的事了。")});
     }
     if(e.kind==="heard"&&(e.actor===actor||e.peer===actor)){
@@ -141,6 +140,12 @@ export function ledger(r:View,life:LifeConfig,actor:PersonId,entries:Entry[],cut
     if(!classic&&e.kind==="turn"&&e.result&&e.owner){
       const turn=s.turns[e.owner]!;
       exchange(turn);
+      if(e===first){
+        const where=e.place?"在"+place(e.place):"在路上";
+        const gist=where+"第一次听见了那道找不到来源的声音。"+(e.result?.mood?"那时觉得"+e.result.mood.feeling+"。":"");
+        cards.set("first-voice",{id:id+"-first",at,kind:"card",channel:"personal",tag:"first-voice",
+          text:gist,gist,salient:true,...e.place?{site:e.place}:{}});
+      }
       // The suggestion is already a player claim. Only the act of copying it
       // is an event, visible to its writer from this receipt onward.
       if(turn.sent?.paper&&turn.reply?.takeIdea&&turn.receipt?.scene?.idea==="memo"){
@@ -167,10 +172,15 @@ export function ledger(r:View,life:LifeConfig,actor:PersonId,entries:Entry[],cut
     if(e.kind==="turn"&&e.result?.mind)out.push({id,at,channel:"personal",kind:"mind",text:e.result.mind});
     if(e.kind==="review"){
       for(const [i,c] of e.value.memory_cards.entries()){
-        const key=c.scene_tag&&week(at-1)<week(cutoff)?"week:"+week(at-1)+":"+c.scene_tag:c.source_ids.slice().sort().join("/");
-        const roots=new Set([...(cards.get(key)?.source_ids??[]),...c.source_ids]);
-        cards.delete(key);
-        cards.set(key,{id:id+"-"+i,at,kind:"card",channel:"personal",text:c.text,source_ids:[...roots],
+        // Sharing a place or a weekday does not make two memories the same.
+        const key=id+"-"+i;
+        const roots=out.filter(x=>c.source_ids.includes(x.id));
+        const peer=roots.find(x=>x.peer)?.peer,site=roots.find(x=>x.site)?.site;
+        const friend=e.value.friend_updates.find(f=>f.peer===peer&&f.source_ids.some(x=>c.source_ids.includes(x)));
+        const salient=c.important||roots.some(x=>x.salient);
+        const gist=c.gist??friend?.impression;
+        cards.set(key,{id:key,at,kind:"card",channel:"personal",text:c.text,source_ids:c.source_ids,
+          ...peer?{peer}:{},...site?{site}:{},...gist?{gist}:{},...salient?{salient:true}:{},
           ...c.quote_id?{quote_id:c.quote_id}:{},...c.scene_tag?{tag:c.scene_tag}:{}});
       }
     }
@@ -179,7 +189,7 @@ export function ledger(r:View,life:LifeConfig,actor:PersonId,entries:Entry[],cut
     const at=(p.day+1)*DAY_MS;
     if(p.actor===actor&&p.result&&at<=cutoff)out.push({id,at,kind:"diary",channel:"personal",text:classic?p.result.diary:date(p.day*DAY_MS)+" 睡前日记："+p.result.diary});
   }
-  return out.concat([...cards.values()].sort((a,b)=>a.at-b.at).slice(-42)).sort((a,b)=>a.at-b.at);
+  return out.concat([...cards.values()]).sort((a,b)=>a.at-b.at);
 }
 
 export function personal(entries:Entry[],actor:PersonId,at:number,since=entries[0]?.at??at){

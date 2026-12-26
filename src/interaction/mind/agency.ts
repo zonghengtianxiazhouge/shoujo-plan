@@ -78,10 +78,10 @@ export function ownChoices(r:View,life:LifeConfig,actor:PersonId):Candidate[]{
 
 // Wake once for the new day, and once before an actual commitment. No pulse
 // while waiting for the model. A refusal does not require a second request.
-export function planningCue(r:View,actor:PersonId,used:(key:string)=>boolean):Cue|undefined{
+export function planningCue(r:View,life:LifeConfig,actor:PersonId,used:(key:string)=>boolean):Cue|undefined{
   const day=dayNumber(r.nowMs),minute=(r.nowMs%DAY_MS)/MINUTE;
   const key="plan-"+actor+"-"+day;
-  if(minute>=350&&minute<630&&!used(key))return {actor,scene:"solo",key,planning:true,reason:"早上醒来，想想今天打算怎么过。"};
+  if(minute>=350&&minute<630&&!used(key)&&location(lifeActor(r,actor))===life.actors[actor]!.place)return {actor,scene:"solo",key,planning:true,reason:"早上醒来，想想今天打算怎么过。"};
   const second="reconsider-"+actor+"-"+day;
   if(minute>=740&&minute<800&&!used(second)&&lifeActor(r,actor).skipping?.length)
     return {actor,scene:"solo",key:second,planning:true,reason:"到午间了，想想下午的安排。"};
