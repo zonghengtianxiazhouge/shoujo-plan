@@ -1,5 +1,5 @@
 import { taskSystem,classify, isWish, kinds, loadPolicy, modules, resolve, type JobKind, type Layer } from "./model-policy.ts";
-import { meter } from "./model-meter.ts";
+import { meter,sampleRoutes } from "./model-meter.ts";
 import { pairReply } from "./model-pair.ts";
 import type { ModelCredential, RememberVerifiedModel, SavedModelCredential } from "../adapters/model-profile.ts";
 import { playerRelayOrigin } from "../adapters/player-relay.ts";
@@ -66,6 +66,7 @@ async function prepareConnection(scope:ProbeScope,channel:Channel,model:string,k
   const legacyOfficial=(target:ReturnType<typeof route>)=>!provider && !target.provider.effort &&
     target.provider.baseURL===rootProvider.baseURL && target.provider.protocol==="chat";
   const policy=loadPolicy();
+  const sampleGroup=sampleRoutes();
   if(channel==="wish"&&!resolve(policy,"plan").value.enabled)throw Error("许愿规划已关闭，沿用程序许愿。");
   const liveSecrets=()=>[key,...Object.values(taskConnections).map(task=>task.key)]
     .filter((entry):entry is string=>typeof entry==="string"&&entry.length>=6);
@@ -124,6 +125,7 @@ async function prepareConnection(scope:ProbeScope,channel:Channel,model:string,k
       if(redactConnectionKeys(payload,liveSecrets())!==payload)throw Error("请求包含疑似凭证，已拦截。");
       const astra=structuredReview(provider,model)&&model==="gpt-6.3-astra";
       const reply=await meter(policy,{kind,hour:new Date(at).getUTCHours(),...parent?{parent}:{},actor:probe?"":actor,day:new Date(at).toISOString().slice(0,10),
+        ...probe?{}:{sampleGroup:sampleGroup(provider,model,target.slot)},
         bytes,output:wire.outputTokens,probe,merged,rule,astra},signal,record=>{
         signal?.throwIfAborted();
         return official?officialCompletion(model,key,system,prompt,wire.outputTokens,signal,relay,history,diagnostic):

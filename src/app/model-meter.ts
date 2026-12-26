@@ -1,11 +1,12 @@
 import { keyOf, rates, resolve, type JobKind, type Layer, type Policy, kinds, people } from "./model-policy.ts";
 import { ModelBlocked,type TaskResult } from "../model/tasks.ts";
+import type { ProviderConnection } from "../adapters/provider-api.ts";
 
 type Usage=NonNullable<TaskResult["usage"]>;
 type Prices=[number,number,number,number];
 export type Entry={id:string; day:string; hour?:number; parent?:"social"|"autonomy"; actor:string; kind:JobKind; probe:boolean; merged:boolean;
   reserved:number|null; cost:number|null; status:"pending"|"reported"|"missing"; usage?:Usage;
-  price:"manual"|"astra"|"unknown"; bytes?:number; submittedAtMs?:number;
+  price:"manual"|"astra"|"unknown"; bytes?:number; submittedAtMs?:number; sampleGroup?:string; inputLimit?:number;
   reconciled?:"bill"|"rates"; historicalPrices?:Prices};
 const ledgerKey="shoujo.model.ledger.v1";
 const requestKey=(id:string)=>ledgerKey+":"+id;
@@ -30,7 +31,17 @@ export function priceFor(rule:Layer,astra:boolean){
   // Use the long-write ceiling from the project's school runs, not a live quote.
   return rule.prices?rates(rule.prices):astra?[8,.4,20,40] as Prices:null;
 }
-type Attempt={day:string;hour?:number;parent?:"social"|"autonomy";actor:string;kind:JobKind;probe:boolean;merged:boolean;bytes:number;output:number;astra:boolean;rule:Layer};
+// Per connection, not a persistent fingerprint of the provider. Only the
+// random id reaches the ledger; addresses, models and credentials stay out.
+export function sampleRoutes(){
+  const ids=new Map<string,string>();
+  return (provider:ProviderConnection,model:string,slot?:string)=>{
+    const key=JSON.stringify([slot,provider.protocol,provider.baseURL,model,provider.effort]);
+    if(!ids.has(key))ids.set(key,crypto.randomUUID());
+    return ids.get(key)!;
+  };
+}
+type Attempt={day:string;hour?:number;parent?:"social"|"autonomy";actor:string;kind:JobKind;probe:boolean;merged:boolean;bytes:number;output:number;astra:boolean;rule:Layer;sampleGroup?:string};
 export function reserve(rows:Entry[],p:Policy,a:Attempt,id=crypto.randomUUID()):Entry{
   const {kind,actor,day,probe,merged,rule}=a;
   const price=priceFor(rule,a.astra);
@@ -62,6 +73,7 @@ export function reserve(rows:Entry[],p:Policy,a:Attempt,id=crypto.randomUUID()):
     if(!probe&&limit&&own.filter(x=>!x.probe&&x.day===day).length>=limit)throw new ModelBlocked("今天这项任务已达次数上限。");
   }
   const row:Entry={id,kind,actor,day,...a.hour===undefined?{}:{hour:a.hour},...a.parent?{parent:a.parent}:{},probe,merged,bytes:a.bytes,reserved,cost:null,status:"pending",
+    ...!probe&&a.sampleGroup?{sampleGroup:a.sampleGroup,...rule.input?{inputLimit:rule.input}:{}}:{},
     price:rule.prices?"manual":a.astra?"astra":"unknown"};
   rows.push(row);
   return row;
@@ -153,6 +165,28 @@ export async function meter(policy:Policy,a:Attempt,signal:AbortSignal|undefined
         settle(current,usage,priceFor(a.rule,a.astra));
       });
     }
+  });
+}
+// Show only the latest route for each kind of request in the selected rows.
+// A new route starts cold even if an older one has plenty of receipts.
+export function inputSamples(rows:readonly Entry[]){
+  const groups=new Map<string,{last:Entry;ratios:number[]}>();
+  for(let i=rows.length-1;i>=0;i--){
+    const r=rows[i]!;
+    if(r.probe||!r.sampleGroup||!r.bytes||!Number.isSafeInteger(r.bytes)||r.bytes<0)continue;
+    const id=[r.kind,r.actor,r.parent,r.merged].join(":");
+    if(!groups.has(id))groups.set(id,{last:r,ratios:[]});
+    const {last,ratios}=groups.get(id)!;
+    const input=r.usage?.input;
+    if(r.sampleGroup!==last.sampleGroup||ratios.length>=20||r.status!=="reported"||
+      !input||!Number.isSafeInteger(input)||input<0)continue;
+    ratios.push(input/r.bytes);
+  }
+  return [...groups].map(([id,{last,ratios}])=>{
+    ratios.sort((a,b)=>a-b);
+    const n=ratios.length,mid=Math.floor(n/2);
+    const rate=n<3?null:n%2?ratios[mid]!:(ratios[mid-1]!+ratios[mid]!)/2;
+    return {id,last,n,rate};
   });
 }
 export function totals(rows:Entry[]){
