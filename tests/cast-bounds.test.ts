@@ -2,9 +2,13 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   Bone,BufferGeometry,Float32BufferAttribute,Frustum,Group,Matrix4,OrthographicCamera,
+  DirectionalLight,DoubleSide,Mesh,MeshDepthMaterial,MeshLambertMaterial,Scene,Texture,
   Skeleton,SkinnedMesh,Uint8BufferAttribute,Vector3,
 } from "three";
 import {castBounds} from "../src/life3d/cast-bounds.ts";
+import {beginCastViews,endCastViews,prepareCastViews} from "../src/life3d/cast-views.ts";
+import {installShadowCover} from "../src/life3d/walk/shadow-cover.ts";
+import {solidPanels} from "../src/life3d/walk/sight.ts";
 
 function subject(){
   const geometry=new BufferGeometry();
@@ -60,13 +64,113 @@ test("近景首个骨骼包围盒中心已入镜时直接保留，不影响下�
   assert.equal(mesh.intersectsFrustum(lens(new Vector3(10,10,10))),false);
 });
 
-test("带表情、额外衣料位移或非归一化权重的网格保留不裁剪路径",()=>{
-  for(const kind of ["face","coat","weights"]){
+test("带表情、额外位移、自定深度或非归一化权重的网格保留不裁剪路径",()=>{
+  for(const kind of ["face","coat","weights","displaced","depth"]){
     const {root,mesh}=subject(),g=mesh.geometry;
     if(kind==="face")g.morphAttributes.position=[new Float32BufferAttribute([0,0,0,1,1,1,2,2,2],3)];
     if(kind==="coat")g.setAttribute("_mio_panel",new Float32BufferAttribute([0,0,1],1));
     if(kind==="weights")g.getAttribute("skinWeight").setX(0,.5);
+    if(kind==="displaced")mesh.material=new MeshLambertMaterial({displacementMap:new Texture()});
+    if(kind==="depth")mesh.customDepthMaterial=new MeshDepthMaterial();
     castBounds(root);
     assert.equal(mesh.frustumCulled,false);
   }
+});
+
+test("只有日光能略过屋顶下的投影；同一姿态的普通视图及下一帧伸出的手不受影响",()=>{
+  const {root,mesh,hand}=subject();
+  const scene=new Scene(),light=new DirectionalLight();
+  const roof=new BufferGeometry().setIndex([0,1,2,0,2,3]);
+  roof.setAttribute("position",new Float32BufferAttribute([-8,0,-7,8,0,-7,8,0,7,-8,0,7],3));
+  roof.setAttribute("_surface",new Float32BufferAttribute([0,0,0,0],1));
+  const wing=new Mesh(roof,new MeshLambertMaterial({side:DoubleSide}));
+  wing.name="schoolWing";wing.position.y=4.2;wing.layers.mask=7;wing.castShadow=true;
+  light.position.set(1,16,-1.5);light.target.position.copy(root.position);
+  scene.add(root,wing,light,light.target);scene.updateMatrixWorld(true);
+  wing.matrixAutoUpdate=wing.matrixWorldAutoUpdate=false;
+  light.shadow.updateMatrices(light);
+  installShadowCover(scene,light,solidPanels);
+  const view=light.shadow.getFrustum(),eye=view.clone();
+  castBounds(root);
+  for(const raised of [false,true]){
+    hand.position.y=raised?1.6:.5;
+    root.updateMatrixWorld();
+    beginCastViews();
+    try{
+      assert.ok(mesh.intersectsFrustum(eye));
+      assert.equal(mesh.intersectsFrustum(view),raised);
+      assert.ok(mesh.intersectsFrustum(eye));
+    }finally{endCastViews();}
+  }
+});
+
+test("同次姿态的各视图共用骨骼上传与世界包围盒，但分别判断入镜；域外保持逐次更新",()=>{
+  const {root,mesh,hand}=subject();
+  const free=prepareCastViews(root);
+  castBounds(root);
+  const rig=mesh.skeleton;
+  rig.computeBoneTexture();
+  const upload=()=>{rig.update();return rig.boneTexture!.version;};
+  let version=upload();
+  for(const x of [4,65,-71]){
+    root.position.x=x;
+    hand.rotation.x=x*.03;
+    root.updateMatrixWorld();
+    const point=mesh.getVertexPosition(2,new Vector3()).applyMatrix4(mesh.matrixWorld);
+    beginCastViews();
+    try{
+      const outside=lens(new Vector3());
+      assert.equal(mesh.intersectsFrustum(outside),false);
+      assert.equal(upload(),++version);
+      const inside=lens(point);
+      inside.containsPoint=()=>assert.fail("rebuilding an unchanged world envelope");
+      assert.ok(mesh.intersectsFrustum(inside));
+      assert.equal(upload(),version);
+      const matrix=new Matrix4().multiplyMatrices(hand.matrixWorld,rig.boneInverses[1]!);
+      assert.deepEqual(rig.boneMatrices!.slice(16,32),Float32Array.from(matrix.elements));
+    }finally{endCastViews();}
+  }
+  assert.equal(upload(),++version);
+  assert.equal(upload(),++version);
+  free();
+  assert.equal(rig.update,Skeleton.prototype.update);
+  rig.dispose();
+});
+
+test("仅同一角色中指向相同关节顺序和逆绑数据的空白克隆共用骨骼纹理",()=>{
+  const {root,mesh,arm,hand}=subject();
+  const same=mesh.clone(),other=mesh.clone(),reversed=mesh.clone(),fresh=mesh.clone();
+  same.skeleton=mesh.skeleton.clone();
+  same.bindMatrix.makeTranslation(1,0,0);
+  other.skeleton=new Skeleton([arm,hand],mesh.skeleton.boneInverses.slice());
+  reversed.skeleton=new Skeleton([hand,arm],mesh.skeleton.boneInverses);
+  fresh.skeleton=mesh.skeleton.clone();
+  fresh.skeleton.computeBoneTexture();
+  root.add(same,other,reversed,fresh);
+  const free=prepareCastViews(root);
+  assert.equal(same.skeleton,mesh.skeleton);
+  assert.equal(same.bindMatrix.elements[12],1);
+  for(const m of [other,reversed,fresh])assert.notEqual(m.skeleton,mesh.skeleton);
+  free();fresh.skeleton.dispose();
+});
+
+test("无挂件骨链仍更新矩阵，深层临时添加挂件立即恢复投影；卸载拆除监听",()=>{
+  const {root,arm,hand}=subject();
+  const tip=new Bone(),other=new Bone(),end=new Bone(),held=new Group();
+  tip.position.x=.2;
+  hand.add(tip);other.add(end);root.add(other);
+  const free=prepareCastViews(root);
+  assert.ok(!arm.visible&&!other.visible);
+  root.position.x=12;
+  root.updateMatrixWorld();
+  assert.equal(tip.matrixWorld.elements[12],12.2);
+  tip.add(held);
+  assert.ok(arm.visible);
+  const visible:Group[]=[];
+  root.traverseVisible(o=>{if(o instanceof Group)visible.push(o);});
+  assert.ok(visible.includes(held));
+  free();
+  assert.ok(other.visible);
+  other.visible=false;end.add(new Group());
+  assert.equal(other.visible,false);
 });

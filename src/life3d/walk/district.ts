@@ -28,6 +28,9 @@ import {paintLayouts} from "./paint-layout.ts";
 import {backdrop,cloudBounds} from "./backdrop.ts";
 import {addRibbon} from "./static-ribbons.ts";
 import {staticLots} from "./static-lots.ts";
+import {solidPanels} from "./sight.ts";
+import {installShadowCover} from "./shadow-cover.ts";
+import {beginCastViews,endCastViews} from "../cast-views.ts";
 import {crossingArms,slidingDoors} from "./sliding.ts";
 
 export async function prepareDistrict(render:T.WebGLRenderer,scene:T.Scene,contact?:Contact,actor?:T.Object3D){
@@ -477,6 +480,7 @@ export async function buildDistrict(render:T.WebGLRenderer,plan:Plan,nav:TownPat
  // Both reflectors are stationary but may be enabled after this update.
  scene.updateMatrixWorld(true);
  scene.matrixWorldAutoUpdate=false;
+ installShadowCover(scene,light,solidPanels);
  function draw(cam:T.PerspectiveCamera,point:Point,focus=0){
   const [x,y,z]=point;
   school.visibleFrom(cam.position);
@@ -504,28 +508,33 @@ export async function buildDistrict(render:T.WebGLRenderer,plan:Plan,nav:TownPat
    shadowAt=now;anchor.copy(light.target.position);sun.copy(axis.value);
    light.shadow.needsUpdate=true;
   }
-  day.sample(render,scene,x,y,z,refresh);
-  day.uniforms.sheen.value=0;
-  day.uniforms.frontView.value=null;day.uniforms.frontPlane.value.w=0;
-  corners.view(render,cam,budget.reflections);
-  const vanityVisible=!!contact&&(cam.position.x-gx)*Math.cos(vanityYaw)>(cam.position.z-gz)*Math.sin(vanityYaw)&&cam.position.distanceToSquared(glass.position)<22;
-  const riverVisible=!!(water&&distantWater&&budget.reflections&&water.view(cam));
-  scenery.sight?.view(cam,x,z);
-  if(budget.reflections){
-   wetStreet?.view(render,scene,cam);
-   // A subsequent water or vanity pass may see another part of the facade.
-   windows?.view(render,scene,cam,refresh,vanityVisible||riverVisible?undefined:scenery.sight?.windows(cam),train);
+  beginCastViews();
+  try{
+   day.sample(render,scene,x,y,z,refresh);
+   day.uniforms.sheen.value=0;
+   day.uniforms.frontView.value=null;day.uniforms.frontPlane.value.w=0;
+   corners.view(render,cam,budget.reflections);
+   const vanityVisible=!!contact&&(cam.position.x-gx)*Math.cos(vanityYaw)>(cam.position.z-gz)*Math.sin(vanityYaw)&&cam.position.distanceToSquared(glass.position)<22;
+   const riverVisible=!!(water&&distantWater&&budget.reflections&&water.view(cam));
+   scenery.sight?.view(cam,x,z);
+   if(budget.reflections){
+    wetStreet?.view(render,scene,cam);
+    // A subsequent water or vanity pass may see another part of the facade.
+    windows?.view(render,scene,cam,refresh,vanityVisible||riverVisible?undefined:scenery.sight?.windows(cam),train);
+   }
+   glass.visible=vanityVisible;
+   if(glass.visible)glass.getReflectionCamera(cam).layers.enable(walkerLayer);
+   if(water&&distantWater){
+    water.surface.visible=riverVisible;
+    if(water.surface.visible)water.surface.getReflectionCamera(cam).layers.enable(walkerLayer);
+    distantWater.visible=!water.surface.visible;
+   }
+   if(contact)contact.draw(render,scene,cam,focus);else render.render(scene,cam);
+  }finally{
+   endCastViews();
+   for(const m of offLens)m.visible=true;
+   offLens.length=0;
   }
-  glass.visible=vanityVisible;
-  if(glass.visible)glass.getReflectionCamera(cam).layers.enable(walkerLayer);
-  if(water&&distantWater){
-   water.surface.visible=riverVisible;
-   if(water.surface.visible)water.surface.getReflectionCamera(cam).layers.enable(walkerLayer);
-   distantWater.visible=!water.surface.visible;
-  }
-  if(contact)contact.draw(render,scene,cam,focus);else render.render(scene,cam);
-  for(const m of offLens)m.visible=true;
-  offLens.length=0;
  }
 
  const toe=new T.Vector3();

@@ -3,6 +3,7 @@ import type { GLTF } from "three/addons/loaders/GLTFLoader.js";
 import { closeStride } from "./pivot-feet.ts";
 import { Drape, sampleJoints } from "./drape.ts";
 import { Attention } from "./attention.ts";
+import { prepareCastViews } from "./cast-views.ts";
 import { mioOutfits } from "./wardrobe.ts";
 import wardrobeSlots from "./cast-wardrobe.json" with { type:"json" };
 
@@ -129,6 +130,7 @@ export class CastActor {
   readonly skinCount:number;
   readonly original:Object3D[]=[];
   readonly alternate:Object3D[]=[];
+  private readonly releaseViews:()=>void;
   private mixer:AnimationMixer;
   private attention:Attention;
   private active?:ReturnType<AnimationMixer["clipAction"]>;
@@ -163,6 +165,7 @@ export class CastActor {
     if(id==="mio" && !this.clips.has("idle") && this.clips.has("stand"))this.clips.set("idle",this.clips.get("stand")!);
     for(const name of ["idle","walk","sit"])if(!this.clips.has(name))throw Error(id+" 缺少共享动作 "+name);
     this.dynamics=new ContactDrape(this.root,cast[id].height/100);
+    this.releaseViews=prepareCastViews(this.root);
   }
   get canChange(){return this.original.length>0 && this.alternate.length>0;}
   wear(alternate:boolean) {
@@ -191,5 +194,5 @@ export class CastActor {
     if(dynamic && name!=="sit_down" && name!=="rise")this.dynamics.step(Math.min(Math.max(dt,0),.1),time,name==="sit",air,name,change||hardCut);
     else this.dynamics.clear();
   }
-  free(){this.dynamics.clear();this.mixer.stopAllAction();this.mixer.uncacheRoot(this.root);}
+  free(){this.releaseViews();this.dynamics.clear();this.mixer.stopAllAction();this.mixer.uncacheRoot(this.root);}
 }

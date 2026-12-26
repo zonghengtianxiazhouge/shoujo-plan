@@ -2,7 +2,9 @@ import * as T from "three";
 import {weekdayClasses,fieldPeriod} from "../../content/town/cast.ts";
 import {places} from "../../content/town/map.ts";
 import {inInterval} from "../../life/places.ts";
+import {omitJointDraws} from "../cast-views.ts";
 import {schoolRoutes,type Pupil} from "./school-route.ts";
+import {shadowCover} from "./shadow-cover.ts";
 import {dressWalker,tailoring} from "./stroll-pose.ts";
 import type {Plan,Point,TownPath} from "./path.ts";
 
@@ -120,7 +122,7 @@ function poseStudent(shape:T.BufferGeometry,material:T.Material,mark:Plan['schoo
    placement.copy(mesh.matrixWorld);
    world.copy(local).applyMatrix4(placement);
   }
-  return view.intersectsBox(world);
+  return view.intersectsBox(world)&&!shadowCover(view)?.hides(world);
  };
  mesh.position.set(x,y,z);mesh.rotation.y=yaw;
  const phase=seed*13.651;
@@ -186,6 +188,12 @@ export function classmates(scene:T.Scene,nav:TownPath,shapes:Map<string,T.Buffer
   return {seat,walk};
  });
  bindSeats(pupils.map(p=>p.seat));
+ const branches=pupils.flatMap(({seat,walk})=>[omitJointDraws(seat.mesh),omitJointDraws(walk.mesh)]);
+ function releaseBranches(){
+  for(const restore of branches)restore();
+  material.removeEventListener("dispose",releaseBranches);
+ }
+ material.addEventListener("dispose",releaseBranches);
  const people:Point[]=[],passers:Point[]=[];
  function clear(x:number,y:number,z:number){
   return people.every(([u,v,w])=>Math.abs(v-y)>1.6||(x-u)**2+(z-w)**2>.607**2);

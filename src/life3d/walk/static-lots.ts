@@ -1,6 +1,7 @@
 import * as T from "three";
 import type {Plan} from "./path.ts";
 import {drawStream} from "./draw-stream.ts";
+import {shadowCover} from "./shadow-cover.ts";
 
 type Gate={visible:boolean};
 type Row={gate:Gate;geometry:T.BufferGeometry;matrix:T.Matrix4;slot:number};
@@ -43,9 +44,9 @@ function build({material,mask,cast,receive,order,rows}:Band,sight?:Sight){
    clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
    frustum.setFromProjectionMatrix(clip,camera.coordinateSystem,camera.reversedDepth);
   }
-  const hidden=sight?.read(camera);
+  const hidden=sight?.read(camera),cover=shadowCover(camera);
   for(const p of parts){
-   const visible=p.gate.visible&&!hidden?.[p.slot]&&(array||frustum.intersectsBox(p.bounds));
+   const visible=p.gate.visible&&!hidden?.[p.slot]&&(array||frustum.intersectsBox(p.bounds)&&!cover?.hides(p.bounds));
    if(visible!==p.visible)mark(p.id,p.visible=visible);
   }
  });
