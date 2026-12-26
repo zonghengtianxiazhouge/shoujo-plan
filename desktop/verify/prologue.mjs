@@ -1,6 +1,7 @@
 // Run from the repository root after packaging the Windows 3D client.
 import {launch,normalExit,requireCleanExit} from "./process.mjs";
 import {openGame} from "./game.mjs";
+import {walkTitle} from "./title-walk.mjs";
 import {checkpoint,resumeTestTown} from "../../tools/frontend-browser.mjs";
 import {scripts} from "../../tests/fixtures/first-meeting.ts";
 import {readRuntimeCache} from "../../src/storage/schemas.ts";
@@ -43,9 +44,10 @@ try{
   assert.equal(await book.locator("div").evaluate(el=>el.scrollTop),0);
   await book.getByRole("button",{name:"返回"}).click();
   assert.equal(await p.locator("#time,canvas").count(),0);
-  await walk.click();
+  await walkTitle(p);
+  await start.click();
   await p.locator(".entry-sheet").waitFor();
-  assert.match(await p.locator("#ordinary-connect").innerText(),/探索/);
+  assert.match(await p.locator("#ordinary-connect").innerText(),/开始/);
   assert.equal(await p.locator("#town-walk").count(),0);
   await p.locator("#ordinary-provider").selectOption("openai");
   await p.locator("#ordinary-provider").selectOption("custom");
@@ -112,6 +114,17 @@ try{
   const saved=await cache(),restored=officialTown().restore(saved);
   assert.deepEqual(Object.values(interactionView(restored).turns).map(t=>t.input),[edited?scripts["H2-privacy"][0]:scripts.H1[0],...scripts.H1.slice(1)]);
   await shot("sandbox");
+  const pause=p.locator("#clock-pause");
+  await pause.click();await p.locator("#clock-pause[aria-pressed=true]").waitFor();
+  const pausedAt=await clock();
+  await p.keyboard.press("g");
+  await p.locator("#town-walk main canvas[data-frame]").waitFor({timeout:55_000});
+  await p.locator("#town-walk #back").click();
+  await p.locator("#town-walk").waitFor({state:"detached"});
+  assert.equal(await pause.getAttribute("aria-pressed"),"true");
+  assert.equal(await clock(),pausedAt);
+  await pause.click();
+  await p.waitForFunction(at=>Date.parse(document.querySelector("#time").dateTime)>at,pausedAt);
   await p.locator("#ask-narrator").click();
   assert.ok((await slip.innerText()).includes(attitudes.first_heard));
   assert.equal(await slip.locator(".slip-voice").count(),0);
@@ -122,6 +135,7 @@ try{
   assert.equal(await book.locator("p").count(),7);
   await p.keyboard.press("Escape");await p.keyboard.press("Escape");
   await p.reload({waitUntil:"domcontentloaded"});
+  await walkTitle(p);
   await resumeTestTown(p);await p.locator("#ask-narrator").waitFor();
   assert.equal(await p.locator("#town-start,.evening-page,#player[data-first-meeting],.narrator-slip[open]").count(),0);
   assert.deepEqual(errors,[]);

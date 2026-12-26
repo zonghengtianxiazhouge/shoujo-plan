@@ -6,6 +6,7 @@ import {tmpdir} from "node:os";
 import {resolve} from "node:path";
 import {launch,normalExit,requireCleanExit} from "./process.mjs";
 import {openGame,exported,restore} from "./game.mjs";
+import {walkTitle} from "./title-walk.mjs";
 import {checkpoint,settings} from "../../tools/frontend-browser.mjs";
 import {officialTown} from "../../src/app/town-session.ts";
 import {meetingPrompt} from "../../src/content/town/first-contact.ts";
@@ -27,7 +28,11 @@ async function run(name,exercise){
       const {messages}=JSON.parse(raw),last=messages.at(-1).content;
       const data=last.startsWith("返回 {")?null:JSON.parse(last);
       let reply;
-      if(!data){counts.probe++;reply={ok:true};}
+      if(!data){
+        counts.probe++;
+        if(service.unavailable){res.writeHead(503);res.end();return;}
+        reply={ok:true};
+      }
       else if(data.incoming_messages){
         counts.voice++;
         reply=(name==="retry"||name==="edit")&&counts.voice===1?{wrong:true}:{mind:"？",say:name==="edit"?"":"你能不能先别说话了？",
@@ -166,8 +171,11 @@ await run("rules",async({p,loc,click,shot,counts,service,esc})=>{
   // Reload before the first screen writes a progress record. A remembered route cannot bypass a draft.
   await p.reload({waitUntil:"domcontentloaded"});
   await loc("#town-start[data-ready]:enabled").waitFor();
+  await walkTitle(p,{counts,shot});
   await click("#entry-change");await click("#mc-policy");await loc("#mc-f-cap").fill("0");
-  await click("#entry-back");await click("#town-start");await loc("#mc-pending").waitFor();
+  await click("#entry-back");
+  await walkTitle(p,{counts});
+  await click("#town-start");await loc("#mc-pending").waitFor();
   assert.equal(counts.probe,1);
   await click("#mc-drop");await click("#entry-back");await click("#town-start");
   for(let i=1;i<=5;i++)await click('.evening-page[data-screen="'+i+'"]');
@@ -181,9 +189,15 @@ await run("rules",async({p,loc,click,shot,counts,service,esc})=>{
   await esc();await p.reload({waitUntil:"domcontentloaded"});
   await loc("#town-start[data-ready]:enabled").waitFor();
   assert.match(await loc("#town-start").innerText(),/继续/);
+  service.unavailable=true;
+  await click("#town-start");await loc("#ordinary-status[data-error]").waitFor();
+  assert.equal(counts.probe,3);
+  await click("#entry-back");
+  await walkTitle(p,{counts});
+  service.unavailable=false;
   await click("#town-start");await loc("#page-heading").waitFor();
   assert.equal(await loc(".evening-page,#player[data-first-meeting]").count(),0);
-  assert.equal(counts.probe,3);assert.equal(counts.voice,0);
+  assert.equal(counts.probe,4);assert.equal(counts.voice,0);
 });
 
 for(const compact of [false,true])await run(compact?"compact":"day",async({app,p,loc,click,shot,esc,service,counts})=>{

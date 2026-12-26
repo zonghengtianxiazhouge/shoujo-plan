@@ -61,7 +61,7 @@ export async function verifiedOpening(root:HTMLElement,visit:(()=>Promise<void>)
   const submit=button("connect"),status=el("ordinary-status");
   const school=el<HTMLInputElement>("pair-online");
   const bridge=desktopBridge();
-  let vault:ModelProfiles|undefined,ready:Entry|undefined,explore=false,busy=false;
+  let vault:ModelProfiles|undefined,ready:Entry|undefined,busy=false;
   function lock(value:boolean){
     busy=value;
     card.inert=sheet.inert=value;
@@ -92,7 +92,6 @@ export async function verifiedOpening(root:HTMLElement,visit:(()=>Promise<void>)
     const canStart=!center.pending&&(!!ready||quick);
     start.toggleAttribute("data-ready",canStart);
     start.dataset.modelAction=canStart?"connect":"";
-    if(walk)walk.dataset.modelAction=start.dataset.modelAction;
     setText(start,center.pending?"确认任务设置":!ready&&quick?(fresh?"连接并开始":"连接并继续"):(fresh?"开始":"继续游戏"));
     const current=ready?.fields.root??active?.root;
     summary.hidden=!current;
@@ -102,7 +101,7 @@ export async function verifiedOpening(root:HTMLElement,visit:(()=>Promise<void>)
     setText(routeLabel,current?host(current.provider!.baseURL)+"  /  "+caption:"");
     setText(editLabel,!el("entry-enrolled").hidden&&!school.checked?"　·　同学生活未开 · 更改":"　·　更改");
     change.title=routeLabel.textContent??"";
-    setText(submit,(ready?"":"连接并")+(explore?"探索":fresh?"开始":"继续"));
+    setText(submit,(ready?"":"连接并")+(fresh?"开始":"继续"));
   }
   function show(){
     card.hidden=true;sheet.hidden=false;
@@ -168,7 +167,7 @@ export async function verifiedOpening(root:HTMLElement,visit:(()=>Promise<void>)
     async function enter(){
       if(busy)return;
       if(sheet.hidden&&center.pending)show();
-      if(!center.allowConnection(fresh&&!explore)){
+      if(!center.allowConnection(fresh)){
         card.hidden=true;sheet.hidden=false;
         return;
       }
@@ -199,15 +198,12 @@ export async function verifiedOpening(root:HTMLElement,visit:(()=>Promise<void>)
               vault.unreadable=vault.unreadable.filter(lane=>lane!=="ordinary");
               return savedModelCredential("ordinary",profile,"root");
             }catch{notSaved=true;}
-          }:undefined,school.checked&&scope.canEnablePairs&&!explore);
+          }:undefined,school.checked&&scope.canEnablePairs);
           ready={connection,fields:displayFields(details)};
           fields.clearKeys("ordinary");input("remember").checked=false;
         }
         if(notSaved){
           note("已连接，但未能加密保存。可直接继续，本次无需重新验证。",true);
-        }else if(explore&&visit){
-          lock(false);back();lock(true);
-          await visit();
         }else{
           resolve(ready);
           return;
@@ -218,15 +214,20 @@ export async function verifiedOpening(root:HTMLElement,visit:(()=>Promise<void>)
       }
       lock(false);refresh();
     }
-    function open(walk:boolean){
+    start.onclick=()=>{
       if(busy)return;
-      explore=walk;
       if(ready||start.dataset.modelAction)void enter();
       else show();
-    }
-    start.onclick=()=>open(false);
-    if(walk)walk.onclick=()=>open(true);
-    change.onclick=()=>{ready=undefined;explore=false;show();};
+    };
+    // A walk owns only its modal, never the model gesture, connection or
+    // resolution of this promise. Returning leaves even a pending policy alone.
+    if(walk&&visit)walk.onclick=async()=>{
+      if(busy)return;
+      lock(true);
+      try{await visit();}
+      finally{lock(false);walk.focus({preventScroll:true});}
+    };
+    change.onclick=()=>{ready=undefined;show();};
     submit.onclick=()=>void enter();
   });
 }
