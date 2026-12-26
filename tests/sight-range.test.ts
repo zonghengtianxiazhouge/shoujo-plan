@@ -40,8 +40,8 @@ test('镜头离焦点最远时，遮挡证书也只使用尚未切换远景的�
  }
 });
 
-test('中心方向分组在八个卦限、主轴并列和墙面两侧都与逐盒五平面测试一致',()=>{
- const eye:Point3=[6,-2,9],coords=[-100,-32,-12,-11.9,-4,0,4,11.9,12,32,100];
+test('方向分组在八个卦限、扇区和高度分界、主轴并列及墙面两侧都与逐盒五平面测试一致',()=>{
+ const eye:Point3=[6,-2,9],coords=[-100,-32,-12,-11.9,-10,-4,0,4,10,11.9,12,32,100];
  const boxes=new Float32Array(6*coords.length**3);
  let n=0;
  for(const x of coords)for(const y of coords)for(const z of coords){
@@ -63,6 +63,42 @@ test('中心方向分组在八个卦限、主轴并列和墙面两侧都与逐�
    assert.deepEqual(hiddenFrom({blocks:[{x:0,y:0,z:0,yaw:0,panels:[panel]}],boxes},eye),expected);
   }
  }
+});
+
+test('小角度远墙可补充静态遮挡，但不能挤入或补齐动态物体的 24 面墙',()=>{
+ const eye:Point3=[0,0,0];
+ const boxes=new Float32Array([0,0,-100,.1,.1,.1,3.5,0,-100,.1,.1,.1]);
+ const far:Panel={center:[0,0,-50],u:[1,0,0],v:[0,1,0],normal:[0,0,1],w:1,h:1};
+ const sides=Array.from({length:160},(_,i):Panel=>({...far,center:[10+i*.02,0,-5],w:3,h:3}));
+ const read=(panels:Panel[])=>sceneSight({blocks:[{x:0,y:0,z:0,yaw:0,panels}],boxes},eye);
+ for(const n of [0,3,160]){
+  const walls=sides.slice(0,n),prior=read(walls),next=read([far,...walls]);
+  assert.deepEqual([...prior.hidden],[0,0]);
+  assert.deepEqual([...next.hidden],[1,0]);
+  assert.equal(next.walls.length,Math.min(n,24)*5*4);
+  assert.deepEqual(next.walls,prior.walls);
+  assert.equal(next.hidden.buffer,next.walls.buffer);
+ }
+});
+
+test('固定批用所有 LOD 顶点约束水平半径，保留完整高度；无证书仍按原盒测试',()=>{
+ const eye:Point3=[0,0,4],plan={items:[['houseA',0,0,0,0]]} as Plan;
+ const crown=quad(1,37).setAttribute('position',new T.Float32BufferAttribute([
+  0,.1,-2,2,-.1,0,0,.1,2,-2,-.1,0,
+ ],3));
+ const shapes=new Map([['houseA',quad(1.4)],['crown',crown],['mid_crown',crown.clone().translate(4,0,0)],
+  ['tall',crown.clone().scale(1,30,1)],['incomplete',crown.clone().setAttribute('_surface',new T.Float32BufferAttribute([0,0,0],1))]]);
+ const map=makeSightMap(plan,shapes,[[
+  {record:['crown',0,0,-4,Math.PI/4],near:0},
+  {record:['crown',0,0,-4,Math.PI/4],near:20},
+  {record:['tall',0,0,-4,Math.PI/4],near:0},
+  {record:['incomplete',0,0,-4,Math.PI/4],near:0},
+ ]]);
+ assert.deepEqual([...map.radii],[Math.fround(2.06),Math.fround(4.06),Math.fround(2.06),0]);
+ assert.deepEqual([...hiddenFrom(map,eye)],[1,0,0,0]);
+ const boxOnly=sceneSight({boxes:map.boxes,blocks:map.blocks,ranges:map.ranges},eye);
+ assert.deepEqual([...boxOnly.hidden],[0,0,0,0]);
+ assert.deepEqual(sceneSight(map,eye).walls,boxOnly.walls);
 });
 
 function motor(geometry:T.BufferGeometry,z:number){
@@ -129,6 +165,7 @@ test('远山树与云追加遮挡槽位；云沿本地 X 预留全风幅，只�
  const shapes=new Map([['houseA',quad(1)],['Glass1',quad(.1)],['hillTreeA',quad(.2,73)],['cloudA',quad(.1)],
   ['hillTreeB',quad(.2,25)],['cloudB',quad(.1)]]);
  const sight=sightCache(plan,shapes,[])!;
+ assert.equal(map!.radii!.length,0);
  assert.equal(sight.slots.get(plan.items[1]!),1);
  assert.equal(sight.slots.get(plan.items[3]!),2);
  const [rx,ry,rz]=map!.boxes.slice(2*6+3,3*6);
