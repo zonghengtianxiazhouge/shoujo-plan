@@ -307,6 +307,9 @@
   #player #page-observe[data-3d] #reply-preview[data-speaker=mio]:not([data-silent]){
     top:auto;inset-inline:auto 6vw;bottom:calc(156px + var(--extra-lines,0px));max-width:88vw;max-height:42dvh;overflow:auto;padding:16px
   }
+  /* The compact card scrolls for long replies. Its outside tail would
+     create a horizontal scrollbar even on a one-line answer. */
+  #player #page-observe[data-3d] #reply-preview[data-speaker=mio]:not([data-silent])::before{display:none}
   #player #page-observe[data-3d] #reply-preview[data-speaker=mio]:not([data-silent]) strong{position:static;justify-self:start;transform:none;padding-block:2px}
   #player #page-observe[data-3d] #reply-preview[data-speaker=mio]:not([data-silent]) > button{top:5px;right:5px}
   #player.scene-first #scene-composer #dialogue:not([data-writing]){gap:0;padding-left:0}

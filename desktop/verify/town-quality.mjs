@@ -3,7 +3,7 @@ import {join} from "node:path";
 import {mkdir} from "node:fs/promises";
 import {fixture,initializeBenchmarkFixture} from "./game.mjs";
 import {chooseFrameRate,chooseQuality,withCameraControls} from "../../tools/life3d/camera-controls.mjs";
-import {checkpoint} from "../../tools/frontend-browser.mjs";
+import {checkpoint,resumeTestTown} from "../../tools/frontend-browser.mjs";
 import {readRuntimeCache} from "../../src/storage/schemas.ts";
 
 async function frame(p,level,rate="standard"){
@@ -91,7 +91,7 @@ export async function verifyTownQuality(app,tmp){
     const returned=await frame(p,"low","display");
     sameScene(returned,street);
     assert.deepEqual(await snapshot(),paused,"Walking or setting quality changed the paused world");
-    await p.reload({waitUntil:"domcontentloaded"});
+    await p.reload({waitUntil:"domcontentloaded"});await resumeTestTown(p);
     const restored=await frame(p,"low","display");
     assert.equal(restored.time,street.time);assert.deepEqual(restored.position,street.position);
     assert.equal(restored.model,"town");

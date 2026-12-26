@@ -111,7 +111,7 @@ function actionLabel($s){return ([string]$s).Replace('&','').Trim()}
 function evidence($windows,$target){
  $items=@(foreach($h in $windows){$class=[G0Owned]::Class($h);$title=cleanTitle ([G0Owned]::Title($h))
   $buttons=@()
-  if($class -ne 'Chrome_WidgetWin_1' -or $title -in @('模型服务授权','导出 JSON 文件','读取 JSON 文件')){
+  if($class -ne 'Chrome_WidgetWin_1' -or $title -in @('导出 JSON 文件','读取 JSON 文件')){
    $buttons=@(foreach($c in [G0Owned]::Children($h)){if([G0Owned]::Class($c) -eq 'Button'){
      $name=actionLabel ([G0Owned]::ControlText($c));if($name -match '^(Open|Save|Cancel|OK|允许|打开|保存|取消)'){$name}
    }})

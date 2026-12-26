@@ -1,4 +1,4 @@
-﻿param([int]$GamePid,[ValidateSet('save','open','grant','saveprobe')][string]$Kind,[string]$Path,[string]$ProofStem="")
+﻿param([int]$GamePid,[ValidateSet('save','open','saveprobe')][string]$Kind,[string]$Path,[string]$ProofStem="")
 $ErrorActionPreference='Stop';[Console]::OutputEncoding=New-Object Text.UTF8Encoding($false)
 # Record only allowlisted stage names, never a file path, edit value, shell list or endpoint.
 $script:stage=$null
@@ -11,8 +11,7 @@ if($Kind -eq 'saveprobe'){$probeClock=[Diagnostics.Stopwatch]::StartNew()}
 stage 'started'
 . (Join-Path $PSScriptRoot 'owned-windows.ps1')
 stage 'owner-probe-ready'
-$expected=switch($Kind){'grant'{'模型服务授权'} 'open'{'读取 JSON 文件'} default{'导出 JSON 文件'}}
-if($Kind -eq 'grant' -and $Path -cnotmatch '\Ahttp://127\.0\.0\.1:[1-9][0-9]{0,4}(?:/v1|/wish/v1|/changed/v1)\z'){throw 'Invalid loopback QA model'}
+$expected=switch($Kind){'open'{'读取 JSON 文件'} default{'导出 JSON 文件'}}
 if($Kind -in @('open','save')){
  if(![IO.Path]::IsPathRooted($Path) -or [IO.Path]::GetExtension($Path) -ne '.json'){throw 'Refusing a non-local QA file'}
  $privateDir=[IO.Path]::GetDirectoryName([IO.Path]::GetFullPath($Path));$leaf=[IO.Path]::GetFileName($Path)
@@ -219,20 +218,14 @@ do {
     # Never accept a subsequent confirmation/overwrite prompt or another file.
     stage 'owned-dialog-did-not-close';$last='Verified accept action did not close the owned chooser';$deadline=[datetime]::UtcNow;break
    }
-   $ui=ownedView $h;$children=@([G0Owned]::Children($h));$selected=if($Kind -eq 'grant'){'允许本次运行'}elseif($Kind -eq 'open'){'Open|打开'}elseif($Kind -eq 'saveprobe'){'Cancel|取消'}else{'Save|保存'}
-   if($Kind -eq 'grant'){
-    $texts=@(foreach($c in $children){if([G0Owned]::Class($c) -in @('Static','SysLink','DirectUIHWND')){[G0Owned]::ControlText($c)}})
-    if($ui){$texts+=@($ui.FindAll($scope::Descendants,(prop $ae::ControlTypeProperty $ct::Text))|ForEach-Object {$_.Current.Name})}
-    $detail=$texts -join [Environment]::NewLine
-    if($detail -notmatch ([regex]::Escape($Path)+'(?:\s|$)') -or $detail -notmatch '协议：chat(?:\s|$)'){$last='owned consent found, but exact loopback address and protocol were not both readable';continue}
-   }
+   $ui=ownedView $h;$children=@([G0Owned]::Children($h));$selected=if($Kind -eq 'open'){'Open|打开'}elseif($Kind -eq 'saveprobe'){'Cancel|取消'}else{'Save|保存'}
    $nativeButton=[IntPtr]::Zero;$uiButton=$null
    foreach($c in $children){if([G0Owned]::Class($c) -ne 'Button' -or ![G0Owned]::IsWindowEnabled($c)){continue}
     $n=actionLabel ([G0Owned]::ControlText($c));$id=[G0Owned]::GetDlgCtrlID($c)
-    if($n -match ('^(?:'+$selected+')(?:\s*[（(].*[)）])?$') -or ($Kind -ne 'grant' -and $id -eq $(if($Kind -eq 'saveprobe'){2}else{1}))){$nativeButton=$c;break}
+    if($n -match ('^(?:'+$selected+')(?:\s*[（(].*[)）])?$') -or ($id -eq $(if($Kind -eq 'saveprobe'){2}else{1}))){$nativeButton=$c;break}
    }
    foreach($b in (knownButtons $ui)){if(!$b.Current.IsEnabled){continue}
-    $n=actionLabel $b.Current.Name;if($n -match ('^(?:'+$selected+')(?:\s*[（(].*[)）])?$') -or ($Kind -ne 'grant' -and $b.Current.AutomationId -eq $(if($Kind -eq 'saveprobe'){'2'}else{'1'}))){$uiButton=$b;break}
+    $n=actionLabel $b.Current.Name;if($n -match ('^(?:'+$selected+')(?:\s*[（(].*[)）])?$') -or ($b.Current.AutomationId -eq $(if($Kind -eq 'saveprobe'){'2'}else{'1'}))){$uiButton=$b;break}
    }
    if(!$uiButton -and $nativeButton -eq [IntPtr]::Zero){$last='owned dialog found, expected action button not present';continue}
    $proof='ok'

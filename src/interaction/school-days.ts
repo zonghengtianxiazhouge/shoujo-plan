@@ -5,7 +5,8 @@ import type { StoryState } from "../story/types.ts";
 import type { LifeConfig, Fact } from "../life/types.ts";
 
 export const edition="school-pair.v1",START="pair.edition";
-export const enrolled=(r:Reader,at=r.nowMs)=>r.historyBetween(0,at,new Set([START])).some(h=>h.kind==="behavior"&&h.payload===edition);
+export const enrollment=(h:import("../core/world.ts").HistoryEntry)=>h.id===START&&h.kind==="behavior"&&h.payload===edition;
+export const enrolled=(r:Reader,at=r.nowMs)=>r.historyBetween(0,at,new Set([START])).some(enrollment);
 export const weekEdition="school-pair.v2",currentEdition="school-pair.v2.1";
 export const ISSUE="pair.consider", ANSWER="pair.decide", ARRIVE="pair.approach";
 export const note="pair.record";

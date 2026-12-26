@@ -8,9 +8,15 @@ export type RememberVerifiedModel = () => Promise<SavedModelCredential|undefined
 import type { ModelProtocol, ModelEffort } from "./provider-api.ts";
 
 type Row = { model:string; effort?:ModelEffort; provider?:{preset:string; protocol:ModelProtocol; baseURL:string} };
+export type ModelFields = { root:Row; tasks:Partial<Record<ModelProfileTask,Row>> };
 export type ModelProfileInput = { root:Row & { key:string }; tasks:Partial<Record<ModelProfileTask,Row & { key?:string }>> };
 export type ModelProfile = { id:string; root:Row & { hasKey:boolean }; tasks:Partial<Record<ModelProfileTask,Row & { hasKey?:boolean }>> };
 export type ModelProfiles = { available:boolean; profiles:Partial<Record<ModelLane,ModelProfile>>; unreadable:ModelLane[] };
+/** Carry only public form values over the title → game boundary. */
+export function displayFields(input:ModelProfileInput):ModelFields {
+  const publicRow=({model,provider,effort}:Row)=>({model,...provider?{provider}:{},...effort?{effort}:{}});
+  return {root:publicRow(input.root),tasks:Object.fromEntries(Object.entries(input.tasks).map(([task,row])=>[task,publicRow(row)]))};
+}
 export function savedModelCredential(lane:ModelLane,profile:ModelProfile,slot:SavedModelCredential["slot"]):SavedModelCredential {
   return {lane,profile:profile.id,slot};
 }

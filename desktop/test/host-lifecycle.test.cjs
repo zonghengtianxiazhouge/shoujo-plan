@@ -67,7 +67,7 @@ test('main window has stable scheme, sandbox, denied permission defaults and fix
   assert.throws(()=>cancel({sender:wc,senderFrame:null},'absent'));
   assert.throws(()=>cancel({sender:null,senderFrame:wc.mainFrame},'absent'));
   const foreign = [{sender:wc,senderFrame:{url:HOME}}, {sender:null,senderFrame:wc.mainFrame}];
-  for (const channel of ['model-profiles','remember-model','forget-model']) {
+  for (const channel of ['model-profiles','remember-model','forget-model','select-models']) {
     const handler=ipcMain.handlers.get('shoujo:'+channel);
     for (const e of foreign) assert.throws(()=>handler(e),/权限/);
     wc.mainFrame.url='https://model.example/';

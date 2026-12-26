@@ -26,6 +26,17 @@ export function rendererProblem(renderer){
   if(/swiftshader|llvmpipe|softpipe|basic render|software rasterizer|\bwarp\b/i.test(renderer))return "missing-hardware-gpu";
   return null;
 }
+export function assertClientSample(c,rate){
+  assert.equal(rendererProblem(c.renderer),null,"Actual hardware WebGL renderer required");
+  assert.equal(c.visibility,"visible");
+  assert.equal(c.rate,rate);
+  assert.deepEqual(c.viewport,[1280,720]);
+  assert.deepEqual(c.canvas,[1280,720]);
+  assert.equal(c.dpr,1);
+  assert.equal(c.quality,"high");
+  assert.equal(c.scene.model,"town");
+  assert.equal(c.scene.frameRate,"standard");
+}
 export function originChecks(html,electron,{allowSoftware=false}={}){
   const differences=[];
   for(const field of ["fixtureSha256","rate","viewport","canvas","dpr","quality","renderer","scene","reducedMotion","visibility"]){

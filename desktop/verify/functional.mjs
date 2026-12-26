@@ -4,11 +4,11 @@ import {randomUUID} from "node:crypto";
 import {mkdir,cp,access,readFile} from "node:fs/promises";
 import {dirname,join,basename,resolve} from "node:path";
 import {setTimeout as sleep} from "node:timers/promises";
-import {hitClick,go,settings,checkpoint} from "../../tools/frontend-browser.mjs";
+import {hitClick,go,settings,checkpoint,resumeTestTown} from "../../tools/frontend-browser.mjs";
 import {readManualSave,readRuntimeCache} from "../../src/storage/schemas.ts";
 import {fixture,restore,openGame,selectText,returnToScene,hash,initializeBenchmarkFixture,requireBenchmarkProfile,benchmarkCheckpoint,runtimeFixtureProof} from "./game.mjs";
 import {exportedNative as exported} from "./manual-json-observation.mjs";
-import {ownedDialog,windowTransitions} from "./native-ui.mjs";
+import {windowTransitions} from "./native-ui.mjs";
 import {launch,ps,normalExit,requireCleanExit} from "./process.mjs";
 
 async function mock(){
@@ -33,9 +33,12 @@ async function modelCheck(app,tmp,mark){
   try{
     await mark("model-settings");await settings(p,"models");await p.locator("#ordinary-provider").selectOption("custom");
     await p.locator("#ordinary-base").fill(m.url);await p.locator("#ordinary-key").fill(m.marker);
-    await mark("await-native-endpoint-consent");await ownedDialog(app,"grant",m.url,()=>p.locator("#ordinary-fetch-models").click());
+    await mark("reject-synthetic-and-accept-real-list-click");
+    await p.locator("#ordinary-fetch-models").evaluate(b=>b.click());
+    await p.locator("#ordinary-model-list-note").filter({hasText:"未能选择模型服务"}).waitFor();
+    assert.equal(m.seen.lists,0);await p.locator("#ordinary-fetch-models").click();
     await p.locator("#ordinary-model-list-note").filter({hasText:"找到 1 个模型"}).waitFor();
-    await mark("native-consent-and-model-list-confirmed");await p.locator("#ordinary-model").fill(m.id);await p.locator("#ordinary-connect").click();
+    await mark("real-list-no-native-prompt");await p.locator("#ordinary-model").fill(m.id);await p.locator("#ordinary-connect").click();
     await p.locator("#ordinary-status").filter({hasText:"真实模型已连接"}).waitFor();
     assert.ok(m.seen.lists>=1&&m.seen.queries>=1&&m.seen.other===0&&m.seen.wrongAuth===0,"Local mock did not receive only authenticated expected requests");
     credential.memoryInputCleared=await p.locator("#ordinary-key").inputValue()==="";assert.ok(credential.memoryInputCleared);
@@ -43,7 +46,7 @@ async function modelCheck(app,tmp,mark){
     credential.runtimeAndWebStorageCanaryAbsent=typeof cache==="string"&&[cache,local].every(x=>!x.includes(m.marker));assert.ok(credential.runtimeAndWebStorageCanaryAbsent,"Canary in game cache or local/session storage");
     await mark("connected-and-memory-canary-checked");await mark("await-model-native-json-export");const save=await exported(app,tmp);credential.manualExportCanaryAbsent=!save.includes(m.marker);assert.ok(credential.manualExportCanaryAbsent,"Canary in manual save");
     await mark("model-native-file-written-and-canary-absent");await settings(p,"models");await p.locator("#ordinary-off").click();
-    return {method:"local loopback model server; native first-use dialog; actual settings list and connect buttons",...m.seen,credential,credentialScan:"manual save, runtime cache, localStorage, sessionStorage"};
+    return {method:"local loopback model server; trusted click without confirmation dialog; actual settings list and connect buttons",...m.seen,credential,credentialScan:"manual save, runtime cache, localStorage, sessionStorage"};
   }catch(e){e.nativeDiagnostic={...e.nativeDiagnostic,credential,localMockValidatedRequests:{...m.seen}};throw e;}finally{await m.close();}
 }
 const isoDay=t=>new Date(t).toISOString().slice(0,10);
@@ -55,7 +58,7 @@ async function prepareFunctionalFixture(app,tmp,fx,can3d){
   requireBenchmarkProfile(app,tmp);const seeded=benchmarkCheckpoint(fx);
   await go(p,"observe");if(await p.locator("#clock-pause").getAttribute("aria-pressed")!=="true")await hitClick(p.locator("#clock-pause"));
   await checkpoint(p,seeded.text);assert.equal(await checkpoint(p),seeded.text);await p.reload({waitUntil:"domcontentloaded"});
-  await p.locator("#page-heading").waitFor();
+  await resumeTestTown(p);
   if(app.options.textOnly)await selectText(p);
   await waitPaused(p,fx.nowMs);return runtimeFixtureProof(seeded,await checkpoint(p),fx.sha256);
 }
@@ -63,6 +66,18 @@ async function prepareFunctionalFixture(app,tmp,fx,can3d){
 // behind its native modal. Text is selected with the public UI, not a renderer flag.
 export async function runNativeRole(app,tmp,role,mark){
   const p=app.page;assert.equal(app.kind,"electron");
+  if(role==="model"){
+    await mark("title-requires-a-provider");
+    await p.locator("#town-start:enabled").waitFor({timeout:60_000});
+    await p.locator("#town-start").click();
+    await p.locator(".entry-sheet").waitFor();
+    assert.equal(await p.locator("#ordinary-provider").inputValue(),"");
+    await p.locator("#ordinary-connect").click();
+    await p.locator("#ordinary-status").filter({hasText:"请先选择模型服务商"}).waitFor();
+    assert.equal(await p.locator(".evening-page,#time,canvas").count(),0);
+    assert.equal(await checkpoint(p),undefined);
+    await p.locator("#entry-back").click();
+  }
   await mark("formal-start-via-welcome-button");const startup=await openGame(app,{meter:false});
   await mark("formal-renderer-ready");await selectText(p);
   const pause=p.locator("#clock-pause");if(await pause.getAttribute("aria-pressed")!=="true")await hitClick(pause);
@@ -130,7 +145,7 @@ export async function verifyRestart(app,opts,profile,tmp,{can3d=true}={}){
   await app.close();
   const next=await launch("electron",opts,profile);
   try{
-    await next.page.locator("#page-heading").waitFor({timeout:60_000});
+    await resumeTestTown(next.page);
     assert.ok(!await next.page.locator("#town-start").isVisible(),"Startup lost saved runtime and showed first-visit screen");
     assert.equal(await next.page.locator("#clock-pause").getAttribute("aria-pressed"),"true");
     const reopened=readRuntimeCache(await checkpoint(next.page));assert.deepEqual(reopened.snapshot,expected);
@@ -147,7 +162,7 @@ export async function verifyRestart(app,opts,profile,tmp,{can3d=true}={}){
     await sleep(2600);
     const resumed=await launch("electron",opts,profile);
     try{
-      await resumed.page.locator("#page-heading").waitFor({timeout:60_000});
+      await resumeTestTown(resumed.page);
       await resumed.page.waitForFunction(t=>Date.parse(document.querySelector("#time").dateTime)>=t,preClose+60_000,{timeout:30_000});
       const after=Date.parse(await resumed.page.locator("#time").getAttribute("datetime"));
       return {cleanOsWindowClose:true,closeEvidence:[close,secondClose],sameProfile:true,sameTimeline:true,fixtureSha256:start.sha256,restoredSnapshotEqual:true,restoredSeed:start.seed,restoredTimeMs:start.nowMs,

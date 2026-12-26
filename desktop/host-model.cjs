@@ -1,7 +1,7 @@
 'use strict';
 
 // Mirrors provider-api's *text-only* request grammar. The host, never the renderer,
-// chooses the endpoint, method and headers. A new provider/protocol needs native consent.
+// chooses the endpoint, method and headers. Only player-selected services can be reached.
 const suffixes = new Map([['chat','chat/completions'], ['responses','responses'], ['anthropic','messages']]);
 const efforts = new Set(['none','minimal','low','medium','high','xhigh','max']);
 const modelId = /^[a-z\d][a-z\d._:/@+-]{0,191}$/i;
@@ -223,46 +223,40 @@ async function boundedReply(res, limit, savedKey) {
   } finally { reader.releaseLock(); }
 }
 
-function createModelHost({consent,fetcher,resolveSaved,timeout=45_000}) {
-  const approved = new Set(), running = new Map();
-  let epoch = 0, pending, lastDenial;
-  async function ensure(spec) {
-    const key = spec.protocol+' '+spec.base;
-    if (approved.has(key)) return;
-    const generation = epoch;
-    if (pending && pending.key !== key || approved.size >= 32 ||
-      lastDenial?.key === key && Date.now() - lastDenial.at < 3000) throw Error('尚未授权这个模型服务');
-    if (!pending) {
-      const ticket = {key};
-      pending = ticket;
-      ticket.promise = Promise.resolve().then(()=>consent(spec.base,spec.protocol)).then(ok=>{
-        if (generation !== epoch) throw Error('模型请求已取消');
-        if (!ok) { lastDenial={key,at:Date.now()}; throw Error('尚未授权这个模型服务'); }
-        approved.add(key);
-      }).finally(()=>{if (pending === ticket) pending = undefined;});
-    }
-    await pending.promise;
-  }
+function createModelHost({fetcher,resolveSaved,timeout=45_000}) {
+  const selected = new Map(), running = new Map();
   return {
+    // A trusted click selects either one catalogue or the actual configuration
+    // (default plus up to four task routes). Selection cannot send any data.
+    select(action,services) {
+      check(['list','connect'].includes(action) && Array.isArray(services) &&
+        services.length>0 && services.length<=(action==='list'?1:5));
+      const routes=new Set(services.map(row=>{
+        check(keys(row,['protocol','baseURL']) && suffixes.has(row.protocol));
+        return row.protocol+' '+providerAddress(row.baseURL,row.protocol);
+      }));
+      check(new Set([...selected.keys(),...routes]).size<=32);
+      for (const route of routes) if(action==='connect'||!selected.has(route))selected.set(route,action);
+    },
     async run(p) {
       const saved=record(p)&&has(p,'savedCredential');
       const {savedCredential,...request}=p??{};
       check(!saved || !has(p,'apiKey') && typeof resolveSaved==='function');
       const spec=prepare(saved?{...request,apiKey:''}:p), id=p.id;
+      const action=selected.get(spec.protocol+' '+spec.base);
+      if(!action || action==='list' && request.operation!=='models') throw Error('请先在模型设置中选择这个服务');
       const binding=saved?{base:spec.base,protocol:spec.protocol,
         ...(request.operation==='completion'?{model:JSON.parse(spec.init.body).model}:{})}:undefined;
       if (running.size >= 8 || running.has(id)) throw Error('模型请求过多或编号重复');
       const controller = new AbortController();
       const active={controller,lane:saved?savedCredential?.lane:undefined};
       running.set(id,active);
-      // Start deadline on receipt, including time waiting for the local consent sheet.
+      // The deadline includes the saved credential lookup and transport.
       const timer = setTimeout(()=>controller.abort(),timeout);
       const {signal} = controller;
       const cancelled = new Promise((_,reject)=>signal.addEventListener('abort',()=>reject(Error('模型请求已取消或超时')),{once:true}));
       try {
         const savedKey=saved?await Promise.race([resolveSaved(savedCredential,binding),cancelled]):undefined;
-        await Promise.race([ensure(spec),cancelled]);
-        signal.throwIfAborted();
         try {
           const actual=saved?prepare({...request,apiKey:savedKey}):spec;
           signal.throwIfAborted();
@@ -277,7 +271,7 @@ function createModelHost({consent,fetcher,resolveSaved,timeout=45_000}) {
     cancel(id) { if (string(id) && requestId.test(id)) running.get(id)?.controller.abort(); },
     revokeLane(lane) { for (const item of running.values()) if(item.lane===lane) item.controller.abort(); },
     reset() {
-      epoch++; pending=undefined; lastDenial=undefined; approved.clear();
+      selected.clear();
       for (const item of running.values()) item.controller.abort();
       running.clear();
     }

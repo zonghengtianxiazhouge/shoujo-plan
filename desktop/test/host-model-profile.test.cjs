@@ -105,7 +105,7 @@ test('no write or resolution without Windows encryption; corrupt lane isolated; 
   assert.deepEqual(await readdir(x.files),['wish.bin']);
 });
 
-test('local HTTP receives bound auth only after consent; no implicit startup call, cross-targets or echo leaks',async t=>{
+test('local HTTP receives bound auth only after selection; no implicit startup call, cross-targets or echo leaks',async t=>{
   const x=await room(t), vault=createModelProfiles(x);
   const special='fixture-+/key"quoted',seen=[];
   let output={ok:true};
@@ -117,20 +117,24 @@ test('local HTTP receives bound auth only after consent; no implicit startup cal
   t.after(()=>new Promise(resolve=>server.close(resolve)));
   const base='http://127.0.0.1:'+server.address().port+'/v1';
   const p=await vault.remember('ordinary',plain(base,special)), pointer=ref('ordinary',p.id,'express');
-  let prompts=0;
+  const service={baseURL:base,protocol:'chat'};
   const host=async()=>{const reopened=createModelProfiles(x);await reopened.list();return createModelHost({
-    consent:()=>{prompts++;return true;},fetcher:fetch,resolveSaved:reopened.resolve,
+    fetcher:fetch,resolveSaved:reopened.resolve,
   });};
-  let broker=await host();assert.deepEqual(seen,[]);assert.equal(prompts,0);
+  let broker=await host();assert.deepEqual(seen,[]);
+  await assert.rejects(broker.run(request(base,pointer)),/先在模型设置/);
+  broker.select('connect',[service]);
   for(const altered of [base+'/wrong',base.replace('127.0.0.1','localhost'),base.replace('http:', 'https:'),
     base.replace('127.0.0.1:','127.0.0.1:1'),base.replace('127.0.0.1:','user:bad@127.0.0.1:')]){
-    await assert.rejects(broker.run(request(altered,pointer)));assert.equal(seen.length,0);assert.equal(prompts,0);
+    await assert.rejects(broker.run(request(altered,pointer)));assert.equal(seen.length,0);
   }
   await assert.rejects(broker.run({...request(base,pointer),apiKey:'alternate'}));
   assert.equal(JSON.parse((await broker.run(request(base,pointer))).text).ok,true);
-  assert.deepEqual(seen,[{path:'/v1/chat/completions',auth:'Bearer '+special}]);assert.equal(prompts,1);
+  assert.deepEqual(seen,[{path:'/v1/chat/completions',auth:'Bearer '+special}]);
   broker.reset();broker=await host();assert.equal(seen.length,1);
-  assert.equal(JSON.parse((await broker.run(request(base,pointer))).text).ok,true);assert.equal(prompts,2);
+  await assert.rejects(broker.run(request(base,pointer)),/先在模型设置/);
+  broker.select('connect',[service]);
+  assert.equal(JSON.parse((await broker.run(request(base,pointer))).text).ok,true);
   for(const echo of [special,encodeURIComponent(special).replace(/%[0-9A-F]{2}/g,p=>p.toLowerCase()),Buffer.from(special).toString('base64'),
     Buffer.from(special).toString('base64url'),[...special].map(c=>'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0')).join('')]){
     for(const value of [{message:{content:echo}},{[echo]:'echoed key'}]){
@@ -160,10 +164,11 @@ test('short saved auth survives legitimate response words and JSON field names b
   const saved=await vault.remember("ordinary",plain(base,secret,{},"mock-model"));
   const pointer=ref("ordinary",saved.id,"express");
   let output;
-  const host=createModelHost({resolveSaved:vault.resolve,consent:()=>true,fetcher:async(_url,init)=>{
+  const host=createModelHost({resolveSaved:vault.resolve,fetcher:async(_url,init)=>{
     assert.equal(init.headers.Authorization,"Bearer "+secret);
     return Response.json(output);
   }});
+  host.select('connect',[{baseURL:base,protocol:'chat'}]);
   const chat=(content,refusal)=>({choices:[{finish_reason:"stop",message:{...(content===undefined?{}:{content}),...(refusal===undefined?{}:{refusal})}}]});
   const anthropic=(...blocks)=>({stop_reason:"end_turn",content:blocks});
   const responses=(...blocks)=>({status:"completed",output:[{type:"message",role:"assistant",content:blocks}]});
