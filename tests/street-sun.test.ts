@@ -53,8 +53,9 @@ function setup(){
  const actor=batch("actor",3,5);actor.frustumCulled=false;
  scene.add(prefix,light,light.target,actor);
  light.position.set(12,30,-15);
- function run(){
+ function run(x=0){
   draws.length=copies.length=0;
+  prefix.focusAt(x,0,0);
   scene.updateMatrixWorld();frame.frame++;
   shadow.render([light],scene,eye);
   assert.equal(target,null);
@@ -62,6 +63,15 @@ function setup(){
  }
  return {run,actor,a,b,c,eye,light,prefix,canvas,scene,change:()=>revision++,released:()=>released};
 }
+
+test("人物仍在同一灯光格内行走时，不白复制整张日光深度",()=>{
+ const {run,prefix}=setup();
+ try{
+  for(const x of [0,.008,.016,.024])assert.equal(run(x).copies,"");
+  assert.equal(run(.024).copies,"save");
+  assert.equal(run(.024).copies,"load");
+ }finally{prefix.dispose();}
+});
 
 test("日光只复用相同三批的深度，演员仍逐次覆盖或离开，反射和眼睛不借光源裁剪",()=>{
  const {run,actor,a,eye,prefix}=setup();

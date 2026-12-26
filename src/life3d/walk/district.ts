@@ -514,6 +514,7 @@ export async function buildDistrict(render:T.WebGLRenderer,plan:Plan,nav:TownPat
      anchor.distanceToSquared(light.target.position)>.25||sun.distanceToSquared(axis.value)>.0625;
   if(refresh){
    shadowAt=now;anchor.copy(light.target.position);sun.copy(axis.value);
+   pass.street.focusAt(x,y,z);
    light.shadow.needsUpdate=true;
   }
   beginCastViews();

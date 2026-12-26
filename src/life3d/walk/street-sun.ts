@@ -13,6 +13,14 @@ export class StreetSun extends T.Group {
  private projection=new T.Matrix4();
  private revision=-1;
  private ready=false;
+ private anchor=new T.Vector3(NaN,NaN,NaN);
+ private stationary=false;
+ // The actual light is snapped to 1/16 m. Two equal light matrices
+ // during a walk need not imply a third use of a full depth copy.
+ focusAt(x:number,y:number,z:number){
+  this.stationary=this.anchor.x===x&&this.anchor.y===y&&this.anchor.z===z;
+  this.anchor.set(x,y,z);
+ }
  constructor(renderer:T.WebGLRenderer,light:T.DirectionalLight){
   super();
   this.renderer=renderer;
@@ -83,7 +91,7 @@ export class StreetSun extends T.Group {
    }else if(this.ready){
     this.transfer(false,map);
     replay=r.info.render.frame;
-   }else capture=r.info.render.frame;
+   }else if(this.stationary)capture=r.info.render.frame;
   };
   for(const mesh of prefix){
    mesh.frustumCulled=true;
