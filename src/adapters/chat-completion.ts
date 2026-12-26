@@ -33,11 +33,15 @@ export function completionPort(credential: (origin: string) => string | undefine
   } };
 }
 
+export function validateOfficialConnection(model:string,key:string){
+  if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,95}$/.test(model)) throw new Error("模型 ID 格式无效");
+  if (!key || /[^\x21-\x7e]/.test(key)) throw new Error("请输入有效的 API Key");
+}
+
 // The browser's official-only entry pins the URL here; the model ID is body data.
 export function officialCompletion(model: string, key: string, system: string, prompt: string,
   maxOutput: number, signal?: AbortSignal, relay?: URL, history?:readonly HistoryMessage[], diagnostic?:ModelWireTrace): Promise<TaskResult> {
-  if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,95}$/.test(model)) throw new Error("模型 ID 格式无效");
-  if (!key || /[^\x21-\x7e]/.test(key)) throw new Error("请输入有效的 API Key");
+  validateOfficialConnection(model,key);
   const settings = { ...flashSettings, model, maxOutput, timeoutMs: 45_000 };
   return sendCompletion(settings, (!desktopDocument() && relay) || new URL("https://api.deepseek.com/chat/completions"), key, system, prompt, signal, fetch, history,diagnostic);
 }

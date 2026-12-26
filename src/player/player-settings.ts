@@ -10,7 +10,7 @@ import { desktopBridge, desktopDocument } from "../adapters/desktop-client.ts";
 import { matchesModelProfile, savedModelCredential } from "../adapters/model-profile.ts";
 import type { ModelFields,ModelProfiles } from "../adapters/model-profile.ts";
 import type { Channel } from "../app/mio-connection.ts";
-import { allTasks,taskRows,bindConnectionFields,modelSection,safeIssue } from "./model-fields.ts";
+import { advancedSettings,allTasks,taskRows,bindConnectionFields,modelSection,safeIssue } from "./model-fields.ts";
 import { TownSaveError } from "../content/town/simulation.ts";
 import { DAY_MS, maxClockRate } from "../core/clock.ts";
 import type { Observation } from "../observation/types.ts";
@@ -50,18 +50,26 @@ const sections: Record<Category,string> = {
       <span id="sight-status"></span><input type="checkbox" id="transparent-mode" role="switch"></section>
     <section class="advance-section"><h3>推进时间</h3>
       <button type="button" id="advance-hour">推进一小时</button><button type="button" id="advance-day">推进一天并写日记</button></section>`,
-  models: `${modelCenterHTML}<div id="mc-routes"><p class="settings-intro" id="model-setting-intro">验证和使用模型可能产生费用。密钥与交流内容仅发往你选择的服务；刷新或读档后需重新连接。</p>
-    ${schoolHTML}${modelSection("ordinary","交流与日记")}${modelSection("wish","神谕解析")}</div>`,
+  models: `${modelCenterHTML}<div id="mc-routes">
+    ${modelSection("ordinary","交流与日记")}
+    ${schoolHTML}
+    <details id="wish-options" class="settings-group settings-tasks"><summary>神谕服务<span id="wish-state"></span></summary>
+      ${modelSection("wish","")}
+    </details>
+    ${advancedSettings()}
+    <p class="settings-intro" id="model-setting-intro">验证和使用可能计费。密钥与相关经历仅发送给你选择的服务。</p>
+  </div>`,
   appearance: `<section class="settings-group"><h3>阅读外观</h3>
     ${appearanceChoices("theme","主题",[["light","浅色"],["dark","深色"],["system","跟随系统"]])}
     ${appearanceChoices("text-size","文字大小",[["standard","标准"],["large","大字"]])}
     ${appearanceChoices("motion","界面动效",[["full","完整"],["reduced","减少"]])}
-    <p class="settings-help">系统开启减少动态效果时，会优先沿用系统设置。</p></section>`,
+    <p class="settings-help">跟随系统的减少动态效果设置。</p>
+    <button type="button" id="clear-wallpaper" hidden>清除旧背景图片</button></section>`,
   saves: `<section class="settings-group"><h3>存档管理</h3>
     <p>将此刻的世界保存到文件。读取存档会从当时分出一条时间线。此前的生活可在档案中回顾，模型连接需要重新建立。</p>
     <div class="settings-actions"><button type="button" class="settings-primary" id="save-file">保存存档</button>
       <label class="settings-file">读取存档<input id="load-file" type="file" accept=".json,application/json"></label></div></section>
-    <section class="settings-group"><h3>进度保留</h3><p class="settings-help">浏览器会保留当前进度，方便下次在这里继续。这不会创建独立存档。</p>
+    <section class="settings-group"><h3>进度保留</h3><p class="settings-help">本机会保留当前进度，不会另建存档。</p>
       <p id="cache-status" role="status" hidden></p><button type="button" id="restore-cache" hidden>用当前进度恢复进度保留</button></section>`,
   advanced: `<section class="settings-group"><h3>扩展权能</h3>
     <label class="settings-toggle"><input id="extensions-enabled" type="checkbox"><span>启用扩展权能</span></label>
@@ -78,6 +86,7 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
   const node = pageSection("settings");
   node.classList.add("settings-page");
   node.setAttribute("aria-label","设置");
+  const developerDebug=new URLSearchParams(location.search).get("debug")==="1";
   const order=wind?[categories[0],categories[2],categories[1],categories[4],categories[3]]:categories;
   const body=wind?{...sections,general:windGeneral,saves:windSaves}:sections;
   node.innerHTML = `<div class="${wind?"wind-board":"settings-layout"}">
@@ -95,7 +104,7 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
   const radioInputs = Array.from(node.querySelectorAll<HTMLInputElement>(".settings-segment input"));
   const appearance = createAppearance();
   const modelDebug=modelDiagnosticsAvailable?createModelDiagnosticsPanel(()=>world.game?.diagnostics):undefined;
-  if(modelDebug) el("mc-routes").append(modelDebug.node);
+  if(modelDebug) el("mc-advanced").append(modelDebug.node);
   const narrow = matchMedia("(max-width: 760px), (max-height: 520px)");
   const updateOrientation = () => el("settings-tab-general").parentElement!.setAttribute("aria-orientation", wind || narrow.matches ? "horizontal" : "vertical");
   const notices: Partial<Record<Category,string>> = {};
@@ -120,11 +129,11 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
   if(world.recentDialogueTurns!==undefined) {
     const group=document.createElement("section");
     group.className="settings-group";
-    group.innerHTML=`<h3>近期对话 · R 系列试验</h3>
+    group.innerHTML=`<h3>近期对话</h3>
       <label class="settings-field"><span>保留的完整轮数</span>
         <input id="recent-dialogue-turns" type="number" min="${recentDialogueWindow.min}" max="${recentDialogueWindow.max}" step="1" required></label>
       <p class="settings-help">空间不足时，先少送远期资料，再少送几轮旧对话。原始对话不会删除。</p>`;
-    el("settings-models").prepend(group);
+    el("mc-advanced").append(group);
     const field=input("recent-dialogue-turns");
     field.value=String(world.recentDialogueTurns);
     field.onchange=()=>{
@@ -132,7 +141,7 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
       void run("models",()=>{
         const turns=field.valueAsNumber;
         const saved=world.setRecentDialogueTurns(turns);
-        return saved?`近期对话目标设为 ${turns} 轮。`:`本次目标为 ${turns} 轮；浏览器未保存这个设置。`;
+        return saved?`近期对话目标设为 ${turns} 轮。`:`本次目标为 ${turns} 轮；这个设置没能保存在本机。`;
       });
     };
   }
@@ -172,17 +181,18 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
     refresh();
   }
 
-  for (const [index, tab] of tabs.entries()) {
+  for (const tab of tabs) {
     tab.onclick = () => select(tab.dataset.settingsCategory!);
     tab.onkeydown = event => {
+      const available=tabs.filter(t=>!t.hidden),index=available.indexOf(tab);
       let destination: number;
       if (event.key === "Home") destination = 0;
-      else if (event.key === "End") destination = tabs.length - 1;
-      else if (event.key === (wind||narrow.matches ? "ArrowRight" : "ArrowDown")) destination = (index + 1) % tabs.length;
-      else if (event.key === (wind||narrow.matches ? "ArrowLeft" : "ArrowUp")) destination = (index + tabs.length - 1) % tabs.length;
+      else if (event.key === "End") destination = available.length - 1;
+      else if (event.key === (wind||narrow.matches ? "ArrowRight" : "ArrowDown")) destination = (index + 1) % available.length;
+      else if (event.key === (wind||narrow.matches ? "ArrowLeft" : "ArrowUp")) destination = (index + available.length - 1) % available.length;
       else return;
       event.preventDefault();
-      const target = tabs[destination]!;
+      const target = available[destination]!;
       select(target.dataset.settingsCategory!);
       target.focus();
     };
@@ -279,6 +289,14 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
   });
   if(initial)applyModelProfile("ordinary",initial);
   const center=bindModelCenter(node,readModelProfile,()=>notice("models",""),()=>Boolean(pending||world.busy||channels.some(c=>world.game?.models[c])));
+  function syncOptions(){
+    const game=world.game;
+    center.setAoniwa(game?.aoniwa??false);
+    // Keep development tools and empty extensions off the ordinary town menu.
+    // Older saves can still revoke an extension they have already enabled.
+    if(wind)button("settings-tab-advanced").hidden=!developerDebug&&!!game?.aoniwa&&!game.powers().extensions;
+  }
+  syncOptions();
   const school=bindSchoolLife(node,world,on=>{
     if(on&&!center.allowConnection(false)){refresh();return;}
     void run("models",async()=>{
@@ -350,6 +368,13 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
     }); };
   }
 
+  const clearWallpaper=button("clear-wallpaper");
+  clearWallpaper.hidden=!appearance.hasLegacyWallpaper;
+  clearWallpaper.onclick=()=>{
+    const cleared=appearance.clearLegacyWallpaper();
+    clearWallpaper.hidden=cleared;
+    notice("appearance",cleared?"已清除旧背景图片。":"未能清除旧背景图片，请重试。");
+  };
   const applied = (stored: boolean, message: string) => {
     notice("appearance", stored ? message : "本次已更改外观，但未能保存。下次启动时会沿用原来的设置。");
     refresh();
@@ -404,8 +429,6 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
     });
   };
 
-  const developerDebug=new URLSearchParams(location.search).get("debug")==="1";
-
   function refresh() {
     if (disposed) return;
     const game = world.game;
@@ -413,6 +436,7 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
     modelDebug?.refresh();
     if (game !== currentGame) {
       currentGame = game;
+      syncOptions();
       dirtyRates.clear();
       for (const channel of channels) {
         applyProvider(channel,"deepseek");
@@ -462,6 +486,15 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
     school.refresh(locked,view.time);
     for (const channel of channels) {
       const connected = game?.models[channel] ?? "";
+      const fields=el<HTMLDetailsElement>(channel+"-fields");
+      const summary=fields.querySelector("summary")!;
+      const editing=!connected;
+      if(summary.hidden!==editing){
+        summary.hidden=editing;fields.open=editing;
+      }
+      if(channel==="wish")setText(el("wish-state"),connected?" · 已连接":"");
+      button(channel+"-connect").hidden=!!connected;
+      button(channel+"-off").hidden=!connected;
       const frozen = world.ended || Boolean(connected) || connecting === channel || discovering === channel;
       for(const id of [channel,...taskRows[channel].map(([task])=>"task-"+task)]){
         for(const field of ["provider","protocol","effort"] as const)choices(id,field).disabled=frozen;
@@ -480,17 +513,17 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
       const current=readModelProfile(channel);
       const matching=Boolean(saved && matchesModelProfile(current,saved));
       const savedInUse=matching && !hasTypedKey(current);
-      el(channel+"-local-settings").hidden=!profileVault?.available && !damaged;
+      input(channel+"-remember").parentElement!.hidden=savedInUse||!!connected||!profileVault?.available;
       disable(input(channel+"-remember"),locked || frozen || savedInUse || !profileVault?.available);
       const restore=button(channel+"-restore"), forget=button(channel+"-forget");
-      restore.hidden=!saved;
+      restore.hidden=!saved||!!connected||savedInUse;
       forget.hidden=!saved && !damaged;
       disable(restore,locked || Boolean(connected) || savedInUse);
       disable(forget,working);
       setText(el(channel+"-remember-note"),damaged?"无法读取旧设置。可先忘记，再重新连接。":
-        savedInUse?"已在本机记住，读档或重开后点连接即可，无需重填密钥。":
-        saved?"未沿用已记住的密钥。这次连接不会替换原设置，除非重新勾选「记住本机模型设置」。":
-        "验证成功后加密保存在本机，只在此 Windows 用户下可用，不写入存档。");
+        savedInUse?"已在本机记住，无需重填密钥。":
+        saved?"本次未沿用已记住的密钥。重新勾选后才会替换。":"");
+      el(channel+"-local-settings").hidden=(!profileVault?.available||!!connected)&&!damaged&&!saved;
       setText(button(channel+"-connect"),savedInUse?"验证并重新连接":"验证并连接");
       setText(el(channel + "-status"),game?.status[channel] ?? "离线示例");
     }
@@ -519,8 +552,6 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
     void profileBridge.modelProfiles().then(result=>{
       if(disposed)return;
       profileVault=result;
-      if(result.available)setText(el("model-setting-intro"),
-        "验证和使用模型可能产生费用。可选择在本机记住模型设置，读档或重开时不会自动联网。");
       for(const channel of channels){
         const saved=result.profiles[channel];
         if(saved && !touchedProfiles.has(channel) && !world.game?.models[channel])applyModelProfile(channel,saved);
@@ -528,7 +559,7 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
       refresh();
     }).catch(()=>{ /* Do not fall back to browser storage. */ });
   }
-  return { node, refresh, select,get category(){return active;},
+  return { node, refresh, select,focusVoice:center.focusVoice,get category(){return active;},
     previewLoad:()=>windowView?.previewFile("load"),handleKey:(e:KeyboardEvent)=>windowView?.handleKey(e)??false,settled:()=>pendingRun, destroy() {
     disposed = true;
     for (const id of [...channels,...allTasks.map(task=>"task-"+task)]) input(id + "-key").value = "";

@@ -85,6 +85,15 @@ export function validateProviderEffort(config:ProviderConnection,model:string) {
   modelID(model);
   reasoningSettings(config,completionEndpoint(config),model);
 }
+// Both editors use the same local rules as the wire. While the address or ID is
+// incomplete, keep the provider default rather than guessing at supported levels.
+export function providerEfforts(config:ProviderConnection,model:string):ModelEffort[]{
+  return efforts.filter(effort=>{
+    if(effort==="default")return true;
+    try{validateProviderEffort({...config,effort},model);return true;}
+    catch{return false;}
+  });
+}
 async function readBounded(res:Response, limit:number) {
   const r=res.body?.getReader();
   if(!r) throw new Error("服务没有返回数据");
@@ -99,8 +108,11 @@ async function readBounded(res:Response, limit:number) {
     }
   } finally { r.releaseLock(); }
 }
-function auth(protocol:ModelProtocol,key:string) {
+export function validateProviderKey(key:string){
   if (key && /[^\x21-\x7e]/.test(key)) throw new Error("API Key 含无效字符");
+}
+function auth(protocol:ModelProtocol,key:string) {
+  validateProviderKey(key);
   const h:Record<string,string>={};
   if(protocol==="anthropic") {
     if(key) h["x-api-key"]=key;

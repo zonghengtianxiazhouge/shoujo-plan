@@ -1,9 +1,17 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { discoverProviderModels, providerCapacity, providerCompletion, providerPresets } from "../src/adapters/provider-api.ts";
+import { discoverProviderModels, providerCapacity, providerCompletion, providerEfforts, providerPresets } from "../src/adapters/provider-api.ts";
 import type { ProviderConnection } from "../src/adapters/provider-api.ts";
 
 const json=(x:unknown)=>new Response(JSON.stringify(x),{headers:{"Content-Type":"application/json"}});
+test("思考档位按协议、端点与目标模型给出，不把 GPT-OSS 限制套到全部本机模型",()=>{
+  assert.deepEqual(providerEfforts(providerPresets.ollama,"gpt-oss:20b"),["default","low","medium","high"]);
+  assert.ok(providerEfforts(providerPresets.ollama,"different").includes("none"));
+  assert.ok(!providerEfforts(providerPresets.gemini,"gemini-3-flash").includes("none"));
+  assert.ok(!providerEfforts(providerPresets.deepseek,"deepseek-flash").includes("medium"));
+  assert.ok(!providerEfforts(providerPresets.openai,"unit").includes("max"));
+  assert.deepEqual(providerEfforts({protocol:"chat",baseURL:""},"unit"),["default"]);
+});
 test("provider presets use unique service origins and only model discovery runs on GET",async()=>{
  for(const preset of Object.values(providerPresets)){
   const transport:typeof fetch=async(url,init)=>{

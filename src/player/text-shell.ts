@@ -61,7 +61,10 @@ export function startTownPlayer(world:PlayerRuntime, mountObserver:MountObserver
   const reading=createReadingPages(world,()=>view,route=>navigate(route as Route,true),()=>{
     navigate("settings",true,"saves");settings.previewLoad();el<HTMLInputElement>("load-file").click();
   },askAbout,wind);
-  const conversation=sceneConversation(world,reading.pages.find(p=>p.id==="observe")!.node,composer,refresh,()=>narration?.confirm());
+  const conversation=sceneConversation(world,reading.pages.find(p=>p.id==="observe")!.node,composer,refresh,()=>narration?.confirm(),target=>{
+    navigate("settings",true,"models");
+    settings.focusVoice(target);
+  });
   const settings=createSettingsPage(world,()=>view,kind=>{
     if(kind==="load"){
       narration?.reset();

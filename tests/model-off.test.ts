@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {officialTown} from "../src/app/town-session.ts";
 import {bindMioSession} from "../src/app/mio-session.ts";
 import {connectOfficial} from "../src/app/mio-connection.ts";
+import {ledger} from "../src/app/model-meter.ts";
 import {parsePolicy,policyKey,resolve,type Policy} from "../src/app/model-policy.ts";
 import {townInteractionMock} from "../src/model/town-mock.ts";
 import {interactionView,WORK} from "../src/interaction/state.ts";
@@ -27,7 +28,8 @@ function fixture(t:TestContext){
     if(!prompt.startsWith("返回 {")){
       systems.push(system);
       const d=JSON.parse(prompt);
-      if(d.peers){
+      if(d.incoming_messages)content='{"mind":"嗯。","say":"听见了。","do":null,"mood":null}';
+      else if(d.peers){
         content=JSON.stringify(records(active!).length===1?
           {mind:"我想说句话。",choice:"talk",peer:"rina",say:"去散步吗？",floor:"ask"}:{mind:"嗯。",choice:"pass"});
       }else if(d.revisions)content="{}";
@@ -63,6 +65,51 @@ function fixture(t:TestContext){
     return {e,s,start};
   }};
 }
+test("青庭不验证旧故事或导演；表达借用仍验证并实际发送，旧学校局保留原路线",async t=>{
+  const f=fixture(t),e=town.start(undefined,"aoniwa");
+  e.advanceVirtual(45*MINUTE);
+  const s=bindMioSession(e,town),legacy=bindMioSession(town.start(undefined,"school"),town);
+  t.after(()=>{s.close();legacy.close();});
+  const connect=async(session:typeof s,p:Policy)=>{
+    f.models.length=0;
+    f.localStorage.setItem(policyKey,JSON.stringify(p));
+    await connectOfficial(session,"ordinary","ordinary","",reason=>assert.fail(reason),{},
+      {protocol:"chat",baseURL:"http://127.0.0.1:18019/v1"},{story:{model:"extra"}},undefined,true);
+  };
+  await connect(s,{version:1,rules:{}});
+  assert.deepEqual(f.models,["ordinary"]);
+  s.ordinary();
+  await connect(s,{version:1,rules:{express:{slot:"story"}}});
+  assert.deepEqual(f.models,["ordinary","extra"]);
+  await s.say("能听见吗？");
+  assert.equal(f.models[2],"extra");
+  assert.ok(Object.values(interactionView(e).turns).at(-1)?.receipt);
+  await connect(legacy,{version:1,rules:{}});
+  assert.deepEqual(f.models,["ordinary","extra"]);
+});
+test("合并验证前逐项核对授权；本地拒绝不占预算，中文请求按字节说明限制",async t=>{
+  const f=fixture(t),e=town.start(undefined,"aoniwa"),s=bindMioSession(e,town);
+  t.after(()=>s.close());
+  const provider={protocol:"chat" as const,baseURL:"http://127.0.0.1:18019/v1"};
+  const route={story:{model:"extra"}};
+  const saved={lane:"ordinary",profile:"fixture",slot:"root"} as const;
+  const errors:string[]=[];
+  const report=(message:string)=>errors.push(message);
+  await assert.rejects(connectOfficial(s,"ordinary","ordinary","bad key",report,{},provider),/无效字符/);
+  // Same final model as the root, but the borrowed story slot grants only "extra".
+  f.localStorage.setItem(policyKey,JSON.stringify({version:1,rules:{express:{slot:"story",model:"ordinary"}}}));
+  await assert.rejects(connectOfficial(s,"ordinary","ordinary",saved,report,{},provider,route),/只授权原型号/);
+  await assert.rejects(connectOfficial(s,"ordinary","ordinary","",report,{},provider,route,
+    async()=>assert.fail("不能记住未经授权的型号")),/记住密钥前/);
+  assert.equal(f.models.length,0);assert.equal(ledger().length,0);
+  e.advanceVirtual(45*MINUTE);
+  f.localStorage.setItem(policyKey,JSON.stringify({version:1,rules:{express:{input:256}}}));
+  await connectOfficial(s,"ordinary","ordinary","",report,{},provider);
+  await s.say("刚才那句话，你听到了吗？");
+  assert.match(errors.at(-1)!,/请求 \d+ 字节，另需 64 字节余量，超过 256 字节上限/);
+  assert.deepEqual(f.models,["ordinary"]);
+  assert.deepEqual(ledger().map(r=>r.probe),[true]);
+});
 test("未开启同学生活不探测也不发送同学日记，首次勾选和启用过的档案须验证个人线路",async t=>{
   const f=fixture(t);
   const p:Policy={version:1,rules:{"daily:chinatsu":{model:"missing-chinatsu"},initiative:{enabled:false}}};

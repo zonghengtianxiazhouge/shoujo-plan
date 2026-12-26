@@ -8,8 +8,8 @@ import {displayFields} from "../src/adapters/model-profile.ts";
 import {officialTown} from "../src/app/town-session.ts";
 import {bindMioSession} from "../src/app/mio-session.ts";
 import {firstEvening,meetingPrompt} from "../src/content/town/first-contact.ts";
-import {readRuntimeCache,writeRuntimeCache} from "../src/storage/schemas.ts";
-import {entryScope} from "../src/player/model-entry.ts";
+import {readManualRecord,readRuntimeCache,writeRuntimeCache} from "../src/storage/schemas.ts";
+import {backupTownProgress,entryScope} from "../src/player/model-entry.ts";
 import {playerRuntime} from "../src/player/runtime.ts";
 
 const provider={protocol:"chat" as const,baseURL:"http://127.0.0.1:17055/v1"};
@@ -35,6 +35,39 @@ function setup(t:TestContext){
   }
   return {sent,token,localStorage};
 }
+
+test("标题备份只读当前进度，手动读档还原同一时刻；取消、无档、损坏和读取失败不生成替身档",async t=>{
+  const {sent,token,localStorage}=setup(t);
+  const town=officialTown(),snapshot=town.start(undefined,"aoniwa").snapshot();
+  const timeline={id:"life-"+"a".repeat(32),parent:null,forkAt:null};
+  const sight={target:"chinatsu",seen:[]},transfer={key:"test",at:snapshot.world.nowMs,elapsed:2};
+  const source=writeRuntimeCache({snapshot,timeline,sight,transfer,checkpointWallMs:0,offline:{mode:"model",targetMs:snapshot.world.nowMs+3600000}});
+  const writes:string[]=[];
+  const old=Object.getOwnPropertyDescriptor(globalThis,"location");
+  Object.defineProperty(globalThis,"location",{configurable:true,value:new URL("shoujo://game/index.html")});
+  t.after(()=>{if(old)Object.defineProperty(globalThis,"location",old);else Reflect.deleteProperty(globalThis,"location");});
+  Object.assign(window,{shoujoDesktop:{version:1,exportJson:async({text}:{text:string})=>writes.push(text)===1}});
+  localStorage.setItem("private",token);
+  assert.match(await backupTownProgress(async()=>source),/已备份/);
+  const record=readManualRecord(writes[0]!);
+  assert.deepEqual(record,{snapshot,timeline,sight,transfer});
+  const player=playerRuntime(new Date(),()=>0,undefined,false,true);
+  try{
+    player.load(writes[0]!);
+    assert.equal(player.observe().time,snapshot.world.nowMs);
+    assert.equal(player.catchingUp,false);
+  }finally{player.close();}
+  assert.ok(!writes[0]!.includes(token));
+  assert.match(await backupTownProgress(async()=>source),/取消/);
+  assert.match(await backupTownProgress(async()=>null),/没有/);
+  assert.match(await backupTownProgress(async()=>"{"),/原件已保留/);
+  const broken=writeRuntimeCache({...readRuntimeCache(source),sight:{target:"unknown",seen:[]}});
+  assert.match(await backupTownProgress(async()=>broken),/原件已保留/);
+  assert.match(await backupTownProgress(async()=>{throw Error("read failed");}),/读取.*失败/);
+  assert.equal(writes.length,2);
+  assert.equal(sent.length,0);
+  assert.equal(ledger().length,0);
+});
 
 test("开局先验证，失败不保存；无可调用任务时不发探测，验证照常受预算约束",{timeout:8_000},async t=>{
   const {sent,token,localStorage}=setup(t);

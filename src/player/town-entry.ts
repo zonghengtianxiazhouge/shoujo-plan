@@ -46,7 +46,7 @@ export async function startTown(observer:(world:PlayerRuntime)=>MountObserver, m
       const fresh=await refresh();
       try{return {fresh,source:current?.read()??null};}
       catch{return {fresh:false,source:null};} // Let playerRuntime protect the unreadable original.
-    });
+    },current?.readAuthority);
     freshTown=await refresh();
     if(freshTown){
       await showEvening(root);

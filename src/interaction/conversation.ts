@@ -26,6 +26,7 @@ import { remember } from "./memory.ts";
 import { isListeningReply, recentConfidence, settleListening } from "./relationship.ts";
 import { PREPARE, WAKE } from "./state.ts";
 import { newJob } from "./types.ts";
+import { mayRevise,submitted } from "./delivery.ts";
 import type { Choice, InteractionOptions, InteractionState, Turn } from "./types.ts";
 import { appraisalIdentity, assessedEvent } from "./lived-appraisal.ts";
 import { bindHearingFrame, usesBoundedHearing } from "./hearing-frame.ts";
@@ -71,7 +72,7 @@ export function wakeTurn(life: LifeConfig, config: InteractionOptions, ctx: Simu
   if (s.jobs["u-" + id]?.status === "waiting") defer(life, config, ctx, s, s.turns[id]!);
 }
 export function begin(life: LifeConfig, config: InteractionOptions, ctx: SimulationContext, s: InteractionState, raw: Json) {
-  const o = row(raw, "id actor input choice pointedAt mindLines", "玩家交流");
+  const o = row(raw, "id actor input choice pointedAt mindLines sent", "玩家交流");
   const actor = key(o.actor), id = key(o.id), input = shortText(o.input, 480);
   if (!s.timeline || !Object.hasOwn(life.actors, actor) || ["constructor","prototype"].includes(id) || id.startsWith("initiative-"))
     throw new Error("角色或交流编号无效");
@@ -81,11 +82,15 @@ export function begin(life: LifeConfig, config: InteractionOptions, ctx: Simulat
   const pointedAt=o.pointedAt===undefined?undefined:key(o.pointedAt);
   if (Object.hasOwn(s.turns, id)) {
     const old = s.turns[id]!;
-    if (old.actor !== actor || old.input !== input || old.pointedAt!==pointedAt || !sameJson(s.jobs["u-"+id]?.mindLines,o.mindLines) || JSON.stringify(old.choice) !== JSON.stringify(selected))
+    if (old.actor !== actor || old.input !== input || old.pointedAt!==pointedAt || !sameJson(old.sent,o.sent) || !sameJson(s.jobs["u-"+id]?.mindLines,o.mindLines) || JSON.stringify(old.choice) !== JSON.stringify(selected))
       throw new Error("同一交流编号的内容发生变化");
     return;
   }
   const turn: Turn = { id, actor, at: ctx.nowMs, input, choice: selected, topic: "", receipt: null, rolls: [], frame: null, reply: null };
+  if(o.sent!==undefined){
+    turn.sent=submitted(o.sent,pointedAt);
+    if(turn.sent.replaces&&!mayRevise(s,turn.sent.replaces))throw Error("原话已送达或正在处理");
+  }
   if(pointedAt){
     if(selected||!config.scenes?.canPoint(ctx.getAttribute,actor,pointedAt,turn.at))
       throw Error("只能指向当时公开、本人也知道的那件事");

@@ -1,7 +1,7 @@
 import { loadPolicy,resolve,type afterOff } from "./model-policy.ts";
 import { enrolled,records } from "../interaction/school-days.ts";
 import { DAY_MS } from "../core/clock.ts";
-import { NOTE,type Entry as MindEntry } from "../interaction/mind/types.ts";
+import { NOTE,log as mindLog,type Entry as MindEntry } from "../interaction/mind/types.ts";
 import { mindRunner } from "../adapters/mind-runner.ts";
 import { pairRunner } from "../adapters/pair-runner.ts";
 import { MINUTE } from "../life/types.ts";
@@ -21,7 +21,8 @@ import type { WishModel } from "../divine/wishes.ts";
 import { startInteractionWorld, command } from "../interaction/runtime.ts";
 import { interactionView, BEGIN } from "../interaction/state.ts";
 import { contactReady, eligible } from "../interaction/work.ts";
-import type { Job } from "../interaction/types.ts";
+import type { Job,Sent } from "../interaction/types.ts";
+import { mayRevise,revisions } from "../interaction/delivery.ts";
 import { interactionMock } from "../model/interaction-mock.ts";
 import { townInteractionMock, townProgramDiary } from "../model/town-mock.ts";
 import { exactLabIntent, mockWishPlanner } from "../model/wish-mock.ts";
@@ -34,6 +35,10 @@ import type { HistoryRoute } from "../model/context-budget.ts";
 import type { IntentionTrialPort } from "../adapters/r-series-intention-turn.ts";
 import type { SemanticTrialPort } from "../adapters/semantic-recall.ts";
 
+type VoiceRoute="mind"|"service";
+export const voiceBlocked={
+  connect:"已断开连接，请重新连接。",express:"澪的回应已关闭",asleep:"澪睡着了，醒来再试。",occupied:"澪正在忙，等她有空再试。",busy:"上一句还在处理，请稍后再试。"
+};
 export type PlayerIntentionFixture=Readonly<{ service:TaskPort; port:IntentionTrialPort; semantic?:SemanticTrialPort; review?:true }>;
 
 export function openMioSession(snapshot?: EngineSnapshot) {
@@ -55,6 +60,7 @@ export function bindMioSession(engine: SimulationEngine, { config, options, brid
   let ordinaryPort: TaskPort | undefined;
   type SchoolLink={
     verify:(at:number)=>Promise<void>;
+    voice?:(at:number)=>boolean;
     talk:(at:number)=>"off"|"outside"|"allowed";
   };
   let schoolLink:SchoolLink|undefined;
@@ -83,15 +89,47 @@ export function bindMioSession(engine: SimulationEngine, { config, options, brid
         j.status!=="done"&&j.status!=="expired")deferredAutonomy.add(j.id);
   }
   const isDaily = (j: Job) => j.task === "story" || j.task === "daily";
-  // Deferred mind turns must never be consumed by the legacy/mock worker on disconnect.
-  const liveWork: WorkScope = {contact:true, accepts:j => !j.mindLines&&(!isDaily(j) || j.created > deferredThrough)};
+  // Never infer the original recipient from today's connection. Before dispatch
+  // the queue owns the line; after an immediate attempt its mind note owns it.
+  let routeRevision=-1;
+  const routes=new Map<string,VoiceRoute>();
+  function voiceRoute(owner:string){
+    if(routes.has(owner))return routes.get(owner);
+    if(routeRevision!==engine.historySize){
+      routes.clear();
+      const s=interactionView(engine);
+      for(const t of Object.values(s.turns)){
+        if(t.sent?.service)routes.set(t.id,"service");
+        if(s.jobs["u-"+t.id]?.mindLines)routes.set(t.id,"mind");
+      }
+      for(const e of mindLog(engine))
+        if(e.kind==="turn"&&e.owner&&e.cue.scene==="voice")routes.set(e.owner,"mind");
+      routeRevision=engine.historySize;
+    }
+    return routes.get(owner);
+  }
+  function voiceIssue(route?:VoiceRoute,retrying=false) {
+    if(route==="mind"&&!mind.active||route==="service"&&(!ordinaryPort||mind.active))return "connect";
+    if(mind.active&&schoolLink?.voice?.(engine.nowMs)===false)return "express";
+    if(mind.active&&mind.sleeping)return "asleep";
+    if(mind.speaking)return "busy";
+    if(retrying&&route==="mind"&&mind.occupied)return "occupied";
+  }
+  function legacy(j:Job){
+    if(j.task!=="understand"&&j.task!=="express")return true;
+    if(j.mindLines)return false;
+    if(j.status==="done"||j.status==="expired")return true;
+    const route=voiceRoute(j.owner);
+    return !route||route==="service"&&!!ordinaryPort&&!mind.active;
+  }
+  const liveWork: WorkScope = {contact:true, accepts:j => legacy(j)&&(!isDaily(j) || j.created > deferredThrough)};
   function idle() { runner?.close(); runner = undefined; }
   function ordinary(port?: TaskPort, story = false, history?:HistoryRoute, redact?:TraceRedactor, link?:SchoolLink) {
     if (lifetime.signal.aborted) throw Error("这一局已关闭。");
     if (options.rSeriesIntents && port) throw Error("本邀约试验还未开放联网调用。");
     runner?.cancelGeneration();runner=undefined;dayRunner?.cancelGeneration();
     pairs.stop();
-    mind.connect(port);
+    mind.connect(port,link?.voice);
     ordinaryPort = port;
     schoolLink=port?link:undefined;
     ordinaryRedactor = port?redact:undefined;
@@ -223,7 +261,7 @@ export function bindMioSession(engine: SimulationEngine, { config, options, brid
     localIntentionOnly:Boolean(options.rSeriesIntents),
     canEnablePairs,aoniwa:mind.aoniwa,appendLine:mind.append,get merging(){return mind.merging;},
     schoolAt:(at:number)=>canEnablePairs&&enrolled(engine,at),
-    enablePairs,schoolLife,
+    enablePairs,schoolLife,voiceRoute,voiceIssue,
     get pairProblem(){return mind.active?mind.problem:pairs.problem;},
     async drain(){
       if(mind.active){
@@ -266,12 +304,16 @@ export function bindMioSession(engine: SimulationEngine, { config, options, brid
       const release=externalWish?holdGeneration?.():undefined;
       try{return await wishes.submit(id,text);}finally{release?.();}
     },
-    async say(text: string,pointedAt?:string) {
+    async say(text: string,pointedAt?:string,edit?:Pick<Sent,"replaces"|"paper">) {
       if (!text.trim()) throw new Error("请先输入想说的话。");
-      if(mind.active)return mind.say(text,pointedAt);
+      if(edit?.replaces&&!mayRevise(interactionView(engine),edit.replaces))throw Error("原话已送达或正在处理。");
+      const issue=voiceIssue(edit?.replaces?voiceRoute(edit.replaces):undefined);
+      if(issue&&!(issue==="busy"&&!edit&&!pointedAt&&mind.merging))throw Error(voiceBlocked[issue]);
+      if(mind.active)return mind.say(text,pointedAt,undefined,edit);
       const id = "talk-" + engine.historySize;
       const active = work();
-      command(engine, BEGIN, { id, actor: "lead", input: text, choice: null,...(pointedAt?{pointedAt}:{}) });
+      const sent:Sent|undefined=ordinaryPort?{...edit,service:true}:edit;
+      command(engine, BEGIN, { id, actor: "lead", input: text, choice: null,...sent?{sent}:{},...(pointedAt?{pointedAt}:{}) });
       await active.run();
     },
     async advance(delta: number) {
@@ -297,18 +339,27 @@ export function bindMioSession(engine: SimulationEngine, { config, options, brid
       } finally { advancing = false; }
     },
     async retry(scope?: { kind: "conversation"; owner: string } | { kind: "diary" }) {
-      idle();
-      if(mind.active&&scope?.kind==="conversation"){
-        const s=interactionView(engine),turn=s.turns[scope.owner];
-        if(turn?.input&&s.jobs["u-"+scope.owner]?.status==="failed")return mind.say(turn.input,turn.pointedAt,scope.owner);
+      const s=interactionView(engine),linked=revisions(s);
+      if(scope?.kind==="conversation"){
+        const turn=s.turns[scope.owner],route=voiceRoute(scope.owner);
+        if(!turn||linked.get(scope.owner)==="pending"||linked.get(scope.owner)==="replaced")return;
+        if(route){
+          if(route==="mind"&&!mayRevise(s,scope.owner))return;
+          const issue=voiceIssue(route,true);
+          if(issue)throw Error(voiceBlocked[issue]);
+          if(route==="mind")return mind.say(turn.input!,turn.pointedAt,scope.owner);
+        }
       }
+      idle();
       const active = work({
         contact: !scope,
-        accepts: j => !j.mindLines&&(!scope || (scope.kind === "diary" ? isDaily(j) :
-          (j.task === "understand" || j.task === "express") && j.owner === scope.owner))
+        accepts: j => legacy(j)&&(!scope ? !linked.has(j.owner) : scope.kind === "diary" ? isDaily(j) :
+          (j.task === "understand" || j.task === "express") && j.owner === scope.owner)
       });
-      for (const job of Object.values(interactionView(engine).jobs)) if (job.status === "failed") active.retry(job.id);
-      await active.run();
+      try{
+        for (const job of Object.values(interactionView(engine).jobs)) if (job.status === "failed") active.retry(job.id);
+        await active.run();
+      }finally{if(runner===active)idle();}
     },
     close() {
       mind.cancel();pairs.stop();lifetime.abort(); idle(); dayRunner?.close(); wishes.replaceWorld(engine);

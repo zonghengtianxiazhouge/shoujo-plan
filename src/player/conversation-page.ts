@@ -2,6 +2,7 @@ import type { ModelDiagnostics } from "../model/diagnostics.ts";
 import { modelDiagnosticsAvailable } from "../model/diagnostics.ts";
 import { createTurnModelDiagnostics } from "./model-diagnostics-panel.ts";
 import type { PlayerRuntime } from "./runtime.ts";
+import { voiceBlocked } from "../app/mio-session.ts";
 import { element, setText, timeLabel, dateLabel } from "./reading-elements.ts";
 import { icon } from "./icons.ts";
 import { quotedNote } from "../content/town/notebook.ts";
@@ -16,19 +17,29 @@ const actionLines:Record<Gesture,string>={
 
 type Turns=ReturnType<NonNullable<PlayerRuntime["game"]>["journal"]>["conversation"];
 const happening=(t:Turns[number])=>t.pauseAt!==undefined?t.delivery:t.result??(t.motion?actionLines[t.motion.gesture]:"");
-type Message={id:string;owner:string;at:number;speaker:"player"|"mio"|"status";text:string;delivery:string;retry:boolean};
+type Message={id:string;owner:string;at:number;speaker:"player"|"mio"|"status";text:string;delivery:string;retry:boolean;edit?:boolean;queued?:boolean|undefined;route?:Turns[number]["route"]};
+type VoiceIssue=keyof typeof voiceBlocked;
+const actionFor=(issue?:VoiceIssue)=>issue==="connect"?"重新连接":issue==="express"?"去开启":"重试";
 const noteTitle="给下次留张便签";
 const requestNote=(line:string)=>noteTitle+"「"+line+"」";
+function originalWords(t:Turns[number]){
+  const text=t.input??"";
+  const line=t.pointedAt&&t.paper!==false?quotedNote(text):undefined;
+  // Old saves have no mode bit. Only unwrap the exact text emitted by the pencil.
+  return line&&requestNote(line)===text?{text:line,paper:true}:{text,paper:false};
+}
 
 /** Session-local presentation: only a committed reply can create a bubble. Boot, restore and
  * offline catch-up establish baselines. No view event submits or settles a world input. */
-export function sceneConversation(world:PlayerRuntime,scene:HTMLElement,footer:HTMLElement,redraw:()=>void,confirmFirst?:()=>Promise<boolean>|undefined) {
+export function sceneConversation(world:PlayerRuntime,scene:HTMLElement,footer:HTMLElement,redraw:()=>void,confirmFirst?:()=>Promise<boolean>|undefined,
+  configure?:(target:"connect"|"express")=>void) {
   footer.innerHTML=`<div class="talk-about" hidden><span id="talk-subject"></span>
     <button type="button" aria-label="取消这件事，保留输入" title="换个话题">${icon("close")}</button></div>
     <div id="failed-line" hidden>
       <span role="status">未送达</span><span class="original-line"></span>
       <button type="button" class="retry-line">重试</button><button type="button" class="edit-line">修改</button>
     </div>
+    <div id="voice-notice" hidden><span role="status"></span><button id="voice-settings" type="button"></button></div>
     <form id="dialogue" class="dialogue-composer" autocomplete="off">
     <button type="button" id="conversation-history" class="icon-button" title="交流记录" aria-label="交流记录" aria-haspopup="dialog" aria-controls="conversation-log">${icon("history")}<span class="talk-unread" hidden></span></button>
     <div id="note-heading" hidden><label for="words">${noteTitle}</label><span id="note-count"></span></div>
@@ -118,11 +129,15 @@ export function sceneConversation(world:PlayerRuntime,scene:HTMLElement,footer:H
   const openButton=form.querySelector<HTMLButtonElement>("#conversation-history")!,dot=openButton.querySelector<HTMLElement>("span.talk-unread")!;
   const status=footer.querySelector<HTMLElement>("#composer-status")!,resend=footer.querySelector<HTMLButtonElement>("#retry-send")!;
   const failedLine=footer.querySelector<HTMLElement>("#failed-line")!,original=failedLine.querySelector<HTMLElement>(".original-line")!;
+  const failure=failedLine.querySelector<HTMLElement>('[role="status"]')!;
+  const notice=footer.querySelector<HTMLElement>("#voice-notice")!,reason=notice.querySelector("span")!,settings=notice.querySelector("button")!;
   const retryLine=failedLine.querySelector<HTMLButtonElement>(".retry-line")!,editLine=failedLine.querySelector<HTMLButtonElement>(".edit-line")!;
   const scroll=log.querySelector<HTMLElement>("#talk-scroll")!,thread=log.querySelector<HTMLElement>("#thread")!,note=log.querySelector<HTMLElement>("#conversation-note")!;
   const jump=log.querySelector<HTMLButtonElement>(".new-reply-button")!,empty=log.querySelector<HTMLElement>("#talk-empty")!;
   let previous:Turns|undefined,known=new Set<string>(),bubbleText="",sending=false,owner="",suppress=false;
-  let rendered:Turns|undefined,disabledLast=false;
+  let rendered:Turns|undefined,disabledLast="";
+  let editing:Turns[number]|undefined,attempt=0,retryError="";
+  let draftRoute:Turns[number]["route"],queueIssue:VoiceIssue|undefined,staleEdit=false;
   let inputIds=new Set<string>(),bubbleSpeaker:"你"|"澪"="澪",bubbleUntil=0;
   let paper:ReturnType<PlayerRuntime["replySlip"]>;
   function showBubble(speaker:"你"|"澪",text:string,id?:string){
@@ -157,7 +172,7 @@ export function sceneConversation(world:PlayerRuntime,scene:HTMLElement,footer:H
   const setUnread=(v:boolean)=>{dot.hidden=!v;openButton.setAttribute("aria-label",v?"交流记录，有新回复":"交流记录");};
   function dismiss(){bubbleText="";bubbleUntil=0;setText(bubble.querySelector("p")!,"");bubble.hidden=true;setUnread(false);}
   bubble.querySelector("button")!.onclick=()=>{dismissed=trialId;dismiss();(footer.hidden?document.getElementById("scene-talk-toggle"):openButton)?.focus({preventScroll:true});};
-  openButton.onclick=()=>{if(log.open)return;dismiss();log.showModal();rendered=undefined;renderLog(world.game!.journal().conversation);bottom();};
+  openButton.onclick=()=>{if(log.open)return;dismiss();setText(note,"");log.showModal();rendered=undefined;renderLog(world.game!.journal().conversation);bottom();};
   function resumeDraft(){
     log.close();
     // close() first restores the history button. Hand the very next keystroke
@@ -168,19 +183,59 @@ export function sceneConversation(world:PlayerRuntime,scene:HTMLElement,footer:H
   log.oncancel=event=>{event.preventDefault();resumeDraft();};
   jump.onclick=bottom;scroll.onscroll=()=>{if(atBottom())jump.hidden=true;};
   retryLine.onclick=()=>void retry(owner);
+  const occupied=()=>!!input.value||!!pointedAt||!!unsent||!!editing;
+  const issueFor=(route?:Turns[number]["route"])=>world.busy&&!sending?"busy":world.game?.voiceIssue(route,true);
+  const draftIssue=()=>world.game?.voiceIssue(editing?.route??draftRoute);
+  const connectedRoute=():Turns[number]["route"]=>world.game?.models.ordinary?(world.game.aoniwa?"mind":"service"):undefined;
+  function fix(issue?:VoiceIssue){
+    if(issue!=="connect"&&issue!=="express")return;
+    if(log.open)log.close();
+    configure?.(issue);
+  }
+  settings.onclick=()=>fix(draftIssue()??queueIssue);
+  function edit(id:string){
+    const game=world.game,turn=game?.journal().conversation.find(t=>t.id===id);
+    if(!game||!turn?.undelivered||!turn.input||sending||disabled()||occupied())return;
+    if(log.open)log.close();
+    editing=turn;owner=id;retryError="";resend.hidden=true;
+    const words=originalWords(turn);
+    pointAt(turn.pointedAt?game.subject(turn.pointedAt):undefined);
+    input.value=words.text;if(words.paper)changePaper(true);
+    fit();input.focus({preventScroll:true});redraw();
+  }
   editLine.onclick=()=>{
-    const turn=world.game?.journal().conversation.find(t=>t.id===owner);
-    if(!turn?.undelivered||!turn.input||editLine.disabled)return;
-    owner="";
-    input.value=turn.input;fit();input.focus({preventScroll:true});redraw();
+    if(!editing){edit(owner);return;}
+    if(editLine.disabled)return;
+    if(staleEdit)draftRoute=editing.route;
+    else {draftRoute=undefined;input.value="";pointAt();}
+    editing=undefined;fit();resend.hidden=true;redraw();
+    input.focus({preventScroll:true});
   };
   async function retry(id:string) {
-    if(sending||disabled()||!world.game?.journal().conversation.some(t=>t.id===id&&t.retry))return;
-    sending=true;
-    setText(log.open?note:status,"正在重试…");
-    try{world.activate();const task=world.interact(g=>g.retryConversation(id));redraw();await task;setText(note,"");}
-    catch{setText(note,"暂时无法重试，请稍后再试。");}
-    finally{sending=false;redraw();}
+    const game=world.game,turn=game?.journal().conversation.find(t=>t.id===id);
+    if(sending||disabled()||!game||!turn||editing)return;
+    const issue=issueFor(turn.route);
+    if(issue){
+      if(issue==="connect"||issue==="express"){owner=id;retryError="";}
+      fix(issue);return;
+    }
+    if(!turn.retry)return;
+    const serial=++attempt;
+    sending=true;retryError="";
+    if(log.open||resend.hidden)setText(log.open?note:status,"正在重试…");
+    try{world.activate();const task=world.interact(g=>g.retryConversation(id));redraw();await task;}
+    catch{
+      if(world.game!==game||serial!==attempt)return;
+      const problem=issueFor(turn.route);
+      retryError=problem?voiceBlocked[problem]:"暂时无法重试，请稍后再试。";
+    }finally{
+      if(world.game===game&&serial===attempt){
+        sending=false;
+        if(!log.open)owner=id;
+        setText(note,retryError);if(owner!==id)retryError="";
+        setText(status,"");redraw();
+      }
+    }
   }
   function renderLog(turns:Turns){
     const trace=modelDiagnosticsAvailable?world.game?.diagnostics:undefined;
@@ -189,15 +244,18 @@ export function sceneConversation(world:PlayerRuntime,scene:HTMLElement,footer:H
       unsubscribeTrace=trace?.onClear(purgeTrace)??(()=>{});
     }
     const nextTraceVersion=trace?.enabled?trace.version:-1;
-    const locked=disabled();if(!log.open||turns===rendered&&disabledLast===locked&&traceVersion===nextTraceVersion)return;
+    if(!log.open)return;
+    const locked=disabled()||sending||!!editing;
+    const controls=[locked,occupied(),world.game?.models.ordinary,issueFor()].join("|");
+    if(turns===rendered&&disabledLast===controls&&traceVersion===nextTraceVersion)return;
     traceVersion=nextTraceVersion;
     keepsakes.render(turns);
     const attempts=trace?.enabled?trace.entries().reverse():[];
     const tracedOwners=new Set<string>();
-    rendered=turns;disabledLast=locked;const pinned=atBottom(),top=scroll.scrollTop,rows:Message[]=[];
+    rendered=turns;disabledLast=controls;const pinned=atBottom(),top=scroll.scrollTop,rows:Message[]=[];
     for(const t of turns){
       const movement=happening(t);
-      if(t.input!==null||t.retry&&!t.reply||t.motion?.silent||t.shownAt!==undefined&&!t.reply)rows.push({id:t.id+"-input",owner:t.id,at:t.at,speaker:t.input!==null?"player":"status",text:t.input??"",delivery:movement&&!t.reply?[movement,t.retry?t.delivery:""].filter(Boolean).join(" "):t.undelivered?"未送达 · "+t.undelivered:t.delivery,retry:t.retry});
+      if(t.input!==null||t.retry&&!t.reply||t.motion?.silent||t.shownAt!==undefined&&!t.reply)rows.push({id:t.id+"-input",owner:t.id,at:t.at,speaker:t.input!==null?"player":"status",text:t.input??"",delivery:movement&&!t.reply?[movement,t.retry?t.delivery:""].filter(Boolean).join(" "):t.undelivered?"未送达 · "+t.undelivered:t.delivery,retry:t.retry,edit:!!t.undelivered,route:t.route,queued:t.queued});
       if(t.reply)rows.push({id:t.id+"-reply",owner:t.id,at:t.reply.at,speaker:"mio",text:t.reply.text,delivery:movement,retry:false});
     }
     rows.sort((a,b)=>a.at-b.at);empty.hidden=!!rows.length;
@@ -208,11 +266,16 @@ export function sceneConversation(world:PlayerRuntime,scene:HTMLElement,footer:H
       if(!row){
         row=element("article","message message-"+m.speaker);row.dataset.messageId=m.id;
         const button=element("button","ui-button retry-conversation","重试");button.type="button";button.onclick=()=>void retry(m.owner);
-        row.append(element("div","message-meta"),element("p","message-text"),element("p","message-delivery"),button);nodes.set(m.id,row);
+        const revise=element("button","ui-button edit-conversation","修改");revise.type="button";revise.onclick=()=>edit(m.owner);
+        row.append(element("div","message-meta"),element("p","message-text"),element("p","message-delivery"),button,revise);nodes.set(m.id,row);
       }
-      const [meta,body,receipt,button]=Array.from(row.children) as [HTMLElement,HTMLElement,HTMLElement,HTMLButtonElement];
+      const [meta,body,receipt,button,revise]=Array.from(row.children) as [HTMLElement,HTMLElement,HTMLElement,HTMLButtonElement,HTMLButtonElement];
       setText(meta,`${m.speaker==="player"?"你":m.speaker==="mio"?"澪":"交流状态"}　${dateLabel(new Date(m.at).toISOString().slice(0,10))} ${timeLabel(m.at)}`);
-      setText(body,m.text);body.hidden=!m.text;setText(receipt,m.delivery);receipt.hidden=!m.delivery;button.hidden=!m.retry;button.disabled=locked;
+      const issue=sending?undefined:m.retry?issueFor(m.route):m.queued?world.game?.voiceIssue(m.route):undefined;
+      const delivery=issue?(m.edit?"未送达 · ":"")+voiceBlocked[issue]:m.delivery;
+      setText(body,m.text);body.hidden=!m.text;setText(receipt,delivery);receipt.hidden=!delivery;
+      setText(button,actionFor(issue));button.hidden=!m.retry&&issue!=="connect"&&issue!=="express";button.disabled=locked;
+      revise.hidden=!m.edit;revise.disabled=locked||occupied();
       if(modelDiagnosticsAvailable&&!tracedOwners.has(m.owner)){
         tracedOwners.add(m.owner);
         const records=attempts.filter(entry=>entry.turn===m.owner);
@@ -231,21 +294,30 @@ export function sceneConversation(world:PlayerRuntime,scene:HTMLElement,footer:H
   // Multiline drafts push the subtitles up, but never resize the camera.
   const stage=footer.parentElement!;
   const draftSize=new ResizeObserver(()=>{
-    stage.style.setProperty("--extra-lines",(Math.max(0,(writing?form.offsetHeight-45:input.offsetHeight-41))+about.offsetHeight+failedLine.offsetHeight)+"px");
+    stage.style.setProperty("--extra-lines",(Math.max(0,(writing?form.offsetHeight-45:input.offsetHeight-41))+about.offsetHeight+failedLine.offsetHeight+notice.offsetHeight)+"px");
   });
   draftSize.observe(form);
   draftSize.observe(input);
   draftSize.observe(about);
   draftSize.observe(failedLine);
+  draftSize.observe(notice);
   // A plain utterance owns its own text while in flight. Notes and quoted
   // events stay attached to their original composer until committed.
   let unsent="",batch:string[]=[];
   const skip=footer.querySelector<HTMLButtonElement>("#skip-resend")!;
   skip.onclick=()=>{
-    unsent="";resend.hidden=skip.hidden=true;resend.title="";
+    unsent="";draftRoute=input.value?connectedRoute():undefined;resend.hidden=skip.hidden=true;resend.title="";
     updateButtons();input.focus({preventScroll:true});
   };
-  input.oninput=()=>{if(!unsent)resend.hidden=true;fit();if(writing||!failedLine.hidden)updateButtons();};
+  input.oninput=()=>{
+    if(!unsent){
+      resend.hidden=true;
+      // A connection change must not redirect words already being composed.
+      if(!input.value)draftRoute=undefined;
+      else if(!editing)draftRoute??=connectedRoute();
+    }
+    fit();updateButtons();
+  };
   input.onkeydown=e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing&&e.keyCode!==229){e.preventDefault();form.requestSubmit();}};
   resend.onclick=()=>{if(unsent)void sendLine(unsent,false,true);else form.requestSubmit();};
   form.onsubmit=async e=>{
@@ -255,36 +327,41 @@ export function sceneConversation(world:PlayerRuntime,scene:HTMLElement,footer:H
       else setText(status,"这一段有点长，等澪回过再发吧。");
       return;
     }
-    if(!line||sending||disabled())return;
+    if(!line||sending||disabled()||draftIssue()||unsent||staleEdit)return;
     const words=writing?requestNote(line):line;
     if(writing&&(!pointedAt||!quotedNote(words)))return;
-    const confirm=confirmFirst?.();
-    if(confirm&&!await confirm)return;
+    const game=world.game,serial=attempt,confirm=confirmFirst?.();
+    if(confirm&&(!await confirm||world.game!==game||serial!==attempt||line!==input.value.trim()))return;
     await sendLine(words,false);
   };
   async function sendLine(words:string,quick:boolean,retrying=false){
-    if(sending||disabled())return;
+    if(sending||disabled()||draftIssue()||staleEdit||quick&&editing)return;
     const game=world.game!,before=new Set(game.journal().conversation.map(t=>t.id));
     const selected=quick||retrying?undefined:pointedAt;
-    const plain=!quick&&!selected;
+    const plain=!quick&&!selected&&!editing;
     if(!quick&&!retrying&&unsent)return;
+    const sent=editing||selected?{...editing?{replaces:editing.id}:{},...selected?{paper:writing}:{}}:undefined;
+    const route=connectedRoute();
+    const serial=++attempt;
     batch=[words];
-    sending=true;owner="";resend.hidden=true;setText(status,"发送中…");
+    sending=true;retryError="";resend.hidden=true;setText(status,"发送中…");
     if(plain&&!retrying){input.value="";fit();}
     if(plain&&!footer.hidden)input.focus({preventScroll:true});
-    try{world.activate();const job=world.interact(g=>g.say(words,selected));redraw();await job;}
+    try{world.activate();const job=world.interact(g=>g.say(words,selected,sent));redraw();await job;}
     catch{/* An exception after recording still belongs to that original turn. */}
     finally{
-      if(world.game===game){
+      if(world.game===game&&serial===attempt){
         words=batch.join("\n");
         const turn=game.journal().conversation.find(t=>!before.has(t.id)&&t.input===words);
         if(turn){
           owner=turn.id;
           if(retrying)unsent="";
-          if(selected){input.value="";input.style.height="";pointAt();}
+          if(selected||editing){input.value="";input.style.height="";pointAt();editing=undefined;}
+          if(!quick)draftRoute=input.value?route:undefined;
           setText(status,turn.motion||turn.pauseAt!==undefined?"":turn.delivery);
         }else if(quick)setText(status,"没能送达，请重新选择。");
         else{
+          draftRoute=route;
           if(plain){
             if(!input.value&&!pointedAt){input.value=words;fit();unsent="";}
             else unsent=words;
@@ -295,8 +372,8 @@ export function sceneConversation(world:PlayerRuntime,scene:HTMLElement,footer:H
           resend.hidden=false;resend.title=unsent;
           setText(resend,"上一句未送达，点击重试");
         }else{resend.title="";setText(resend,"发送失败，点击重试");}
+        sending=false;redraw();
       }
-      sending=false;redraw();
     }
   }
   // The fullscreen target (scene or its figure) excludes the workspace footer. Move the same controls
@@ -317,16 +394,24 @@ export function sceneConversation(world:PlayerRuntime,scene:HTMLElement,footer:H
       input.setAttribute("aria-invalid",String(invalid));
     }
     const locked=sending||disabled();
-    input.disabled=world.ended||world.catchingUp||sending&&!!pointedAt;
-    retryLine.disabled=locked;
-    const hasDraft=!!input.value||!!pointedAt||!!unsent;
+    const issue=sending?undefined:draftIssue();
+    input.disabled=world.ended||world.catchingUp||sending&&!!(pointedAt||editing);
+    retryLine.disabled=locked;retryLine.hidden=!!editing;
+    const hasDraft=occupied()&&!editing;
     editLine.disabled=locked||hasDraft;
+    setText(editLine,staleEdit?"保留为草稿":editing?"取消修改":"修改");
     editLine.title=hasDraft?"先处理输入框里的草稿，再修改上一句":"";
-    resend.disabled=locked;skip.hidden=!unsent||sending;cancel.disabled=sending;
+    const hint=issue??queueIssue;
+    notice.hidden=!hint||hint==="busy"||!failedLine.hidden&&!editing;
+    if(hint&&!notice.hidden){
+      setText(reason,voiceBlocked[hint]);settings.hidden=hint!=="connect"&&hint!=="express";
+      setText(settings,actionFor(hint));
+    }
+    resend.disabled=locked||!!issue||staleEdit;skip.hidden=!unsent||sending;cancel.disabled=sending;
     pencil.hidden=!writing&&!(pointedAt?writable:lastReply);
     pencil.disabled=locked;
     const mayAdd=sending&&!pointedAt&&world.game?.merging;
-    send.disabled=locked&&!mayAdd||!!unsent||writing&&(!line||invalid);
+    send.disabled=locked&&!mayAdd||!!issue||staleEdit||!!unsent||writing&&(!line||invalid);
     const action=mayAdd?"补一句":sending?"发送中":writing?"递给澪":"发送";
     setText(send.querySelector("span")!,action);send.title=action;
   }
@@ -336,6 +421,10 @@ export function sceneConversation(world:PlayerRuntime,scene:HTMLElement,footer:H
     const quiet=suppress;
     let fresh:Turns[number]|undefined,freshInput:Turns[number]|undefined;
     if(turns!==previous){
+      if(!previous&&!owner){
+        const latest=turns.filter(t=>!!t.input).at(-1);
+        if(latest?.undelivered||latest?.queued)owner=latest.id;
+      }
       const ids=new Set<string>(),inputs=new Set<string>();
       for(const t of turns){
         if(t.input!==null){inputs.add(t.id);if(previous&&!quiet&&!inputIds.has(t.id)&&(!freshInput||t.at>=freshInput.at))freshInput=t;}
@@ -345,10 +434,15 @@ export function sceneConversation(world:PlayerRuntime,scene:HTMLElement,footer:H
       previous=turns;known=ids;inputIds=inputs;
     }
     const currentLine=owner&&!sending?turns.find(t=>t.id===owner):undefined;
-    failedLine.hidden=!currentLine?.undelivered;
-    if(currentLine?.undelivered){
-      failedLine.title=currentLine.undelivered;
-      setText(original,currentLine.input??"");original.title=original.textContent??"";
+    staleEdit=!!editing&&!sending&&!currentLine?.undelivered;
+    queueIssue=currentLine?.queued?world.game!.voiceIssue(currentLine.route):undefined;
+    failedLine.hidden=!currentLine?.undelivered&&!staleEdit;
+    if(currentLine&&!failedLine.hidden){
+      const issue=issueFor(currentLine.route);
+      failedLine.title=currentLine.undelivered??"";
+      setText(failure,staleEdit?"原话已过期":editing?"正在修改":issue?voiceBlocked[issue]:retryError||"未送达");
+      setText(retryLine,actionFor(issue));
+      setText(original,originalWords(currentLine).text);original.title=original.textContent??"";
       if(bubbleSpeaker==="你")bubbleText="";
     }
     if(active&&!log.open&&freshInput?.input&&!freshInput.undelivered)showBubble("你",freshInput.input);
@@ -391,7 +485,7 @@ export function sceneConversation(world:PlayerRuntime,scene:HTMLElement,footer:H
     if(!active||log.open||world.catchingUp||(bubbleUntil&&performance.now()>=bubbleUntil&&!bubble.matches(":hover,:focus-within"))){bubbleText="";bubbleUntil=0;}
     bubble.setAttribute("aria-label",bubble.hasAttribute("data-silent")?"澪的动作":bubbleSpeaker+"的发言");
     bubble.hidden=!bubbleText;setText(bubble.querySelector("p")!,bubbleText);
-    if(owner&&!sending)setText(status,currentLine?.undelivered||currentLine?.motion||currentLine?.pauseAt!==undefined?"":currentLine?.delivery??"");
+    if(owner&&!sending)setText(status,!resend.hidden||queueIssue||staleEdit||currentLine?.undelivered||currentLine?.motion||currentLine?.pauseAt!==undefined?"":currentLine?.delivery??"");
     updateButtons();
     renderLog(turns);
     const shown=retryMove??fresh, at=shown?.reply?.at??shown?.motion?.at;
@@ -400,7 +494,8 @@ export function sceneConversation(world:PlayerRuntime,scene:HTMLElement,footer:H
   }
   return {refresh,pointAt,get pointing(){return !!pointedAt;},get paper(){return bubble.hidden?undefined:paper;},reset(){
     dismissed=trialId="";replay=undefined;
-    lastReply=undefined;unsent="";
+    ++attempt;sending=false;retryError="";lastReply=undefined;editing=undefined;draftRoute=undefined;unsent="";batch=[];
+    input.value="";input.style.height="";resend.title="";notice.hidden=skip.hidden=true;staleEdit=false;queueIssue=undefined;
     pointAt();
     previous=rendered=undefined;known.clear();inputIds.clear();dismiss();suppress=false;owner="";resend.hidden=failedLine.hidden=true;
     setText(status,"");setText(note,"");setText(announce,"");if(log.open)log.close();nodes.clear();purgeTrace();thread.replaceChildren();jump.hidden=true;

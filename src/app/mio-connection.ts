@@ -3,9 +3,9 @@ import { meter } from "./model-meter.ts";
 import { pairReply } from "./model-pair.ts";
 import type { ModelCredential, RememberVerifiedModel, SavedModelCredential } from "../adapters/model-profile.ts";
 import { playerRelayOrigin } from "../adapters/player-relay.ts";
-import { localCapacity, providerCapacity, providerCompletion, providerPayload, structuredHearing, structuredReview, validateProviderEffort } from "../adapters/provider-api.ts";
+import { localCapacity, providerCapacity, providerCompletion, providerPayload, structuredHearing, structuredReview, validateProviderEffort, validateProviderKey } from "../adapters/provider-api.ts";
 import type { ModelEffort, ProviderConnection, VoiceWire } from "../adapters/provider-api.ts";
-import { officialCompletion, officialPayload } from "../adapters/chat-completion.ts";
+import { officialCompletion, officialPayload, validateOfficialConnection } from "../adapters/chat-completion.ts";
 import { desktopDocument } from "../adapters/desktop-client.ts";
 import { bindWishTask } from "../adapters/wish-task.ts";
 import type { WishFrame } from "../divine/wish-contract.ts";
@@ -88,9 +88,19 @@ async function prepareConnection(scope:ProbeScope,channel:Channel,model:string,k
     return {kind,actor,rule:{...base,model:modelID,...effort?{effort}:{}},model:modelID,provider,key:target.key,slot};
   }
   type Target=ReturnType<typeof choose>;
+  // Validate each binding before probe deduplication, and deferred tasks before
+  // reserving money. A shared probe never broadens a saved slot's model grant.
+  function checkCredential(target:Target){
+    if(typeof target.key==="string"){
+      if(legacyOfficial(target))validateOfficialConnection(target.model,target.key);
+      else validateProviderKey(target.key);
+    }else if(target.model!==route(target.slot).model){
+      throw Error("已记住的连接只授权原型号。请在连接页配置该型号并重新填写密钥。");
+    }
+  }
   const inWindow=(rule:Layer,at:number)=>{
     const h=new Date(at).getUTCHours();
-    return rule.enabled&&h>=(rule.start??0)&&h<(rule.end??24);
+    return rule.enabled===true&&h>=(rule.start??0)&&h<(rule.end??24);
   };
   // School diaries use the day that just closed. Reconnecting must neither
   // enroll a new save nor send pre-enrollment pages to a classmate's model.
@@ -108,8 +118,9 @@ async function prepareConnection(scope:ProbeScope,channel:Channel,model:string,k
         providerPayload(provider,model,system,prompt,max,history,voicePrefix);
       const payload=JSON.stringify(wire.body);
       const bytes=new TextEncoder().encode(payload).length;
-      if(!probe&&rule.input&&bytes+64>rule.input)throw new ModelBlocked("超过输入上限（按请求字节保守估计），未发送。");
-      if(typeof key!=="string"&&model!==route(target.slot).model)throw Error("已记住的连接只授权原型号。请在连接页配置该型号并重新填写密钥。");
+      if(!probe&&rule.input&&bytes+64>rule.input)
+        throw new ModelBlocked(`请求 ${bytes} 字节，另需 64 字节余量，超过 ${rule.input} 字节上限，未发送。`);
+      checkCredential(target);
       if(redactConnectionKeys(payload,liveSecrets())!==payload)throw Error("请求包含疑似凭证，已拦截。");
       const astra=structuredReview(provider,model)&&model==="gpt-6.3-astra";
       const reply=await meter(policy,{kind,hour:new Date(at).getUTCHours(),...parent?{parent}:{},actor:probe?"":actor,day:new Date(at).toISOString().slice(0,10),
@@ -135,18 +146,23 @@ async function prepareConnection(scope:ProbeScope,channel:Channel,model:string,k
   function bindings(withSchool:boolean){
     const unique=new Map<string,Target>();
     for(const kind of kinds){
-      if(isWish(kind)!==(channel==="wish")||modules[kind].slot==="story"&&!story||
+      // The mind runs its own night review; neither legacy story job goes online.
+      // Other tasks can still select the story connection through choose().
+      if(isWish(kind)!==(channel==="wish")||modules[kind].slot==="story"&&(!story||scope.aoniwa)||
          kind==="growth"||kind==="autonomy"||kind==="social")continue;
       for(const actor of kind==="daily"?actors:modules[kind].personal?["lead"]:[""]){
         if(needsSchool(kind,actor)&&!withSchool)continue;
         if(!resolve(policy,kind,actor).value.enabled)continue;
         const target=choose(kind,actor);
         validateProviderEffort(target.provider,target.model);
+        checkCredential(target);
+        if(!attached&&rememberVerified&&target.model!==route(target.slot).model)
+          throw Error("记住密钥前，请把自选型号填入对应连接，或取消记住本机设置。");
         const credential=typeof target.key==="string"?target.key:{
           ...target.key,slot:target.slot&&taskConnections[target.slot]?.provider?target.slot:"root",
         };
         const {protocol,baseURL,effort}=target.provider;
-        const id=JSON.stringify([protocol,baseURL,effort,target.model,credential]);
+        const id=JSON.stringify([protocol,baseURL,effort??"default",target.model,credential]);
         if(!unique.has(id))unique.set(id,target);
       }
     }
@@ -158,8 +174,6 @@ async function prepareConnection(scope:ProbeScope,channel:Channel,model:string,k
   const autonomyOnly=scope.from==="session"&&beginSchool&&school&&actors.some(a=>resolve(policy,"autonomy",a).value.enabled);
   if(!unique.size&&!autonomyOnly)
     throw Error("这组任务已关闭，请先在「任务与预算」中启用需要的任务。");
-  if(rememberVerified&&[...unique.values()].some(t=>t.model!==route(t.slot).model))
-    throw Error("记住密钥前，请把自选型号填入对应连接，或取消记住本机设置。");
   async function probe(target:Target,at:number){
     const result=await call(target,"只返回 JSON 对象。","返回 {\"ok\":true}",32,undefined,undefined,undefined,false,at,true);
     let ok=false;
@@ -242,6 +256,7 @@ async function prepareConnection(scope:ProbeScope,channel:Channel,model:string,k
               r.task==="daily"&&r.data.pastThoughts?true:r.voiceFit?.prefix,at);
         }},story,historyRoute,redactTrace,{
           verify:verifySchool,
+          voice:at=>enabled("express","lead",at),
           talk(at){
             if(actors.some(actor=>enabled("social",actor,at)))return "allowed";
             return actors.some(actor=>resolve(policy,"autonomy",actor).value.enabled&&
