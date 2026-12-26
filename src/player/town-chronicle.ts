@@ -1,3 +1,4 @@
+import { heardDialogue } from "../interaction/recent-dialogue.ts";
 import { endingHeading } from "./archive-presentation.ts";
 import { portraitNote } from "../content/town/portraits.ts";
 import { playerMetric } from "./town-labels.ts";
@@ -105,7 +106,8 @@ export function townChronicle(engine: SimulationEngine, definition: LifeConfig|(
         const delta=Number(t.receipt.trustChange.toPrecision(12));
         entries.push({atMs:t.receipt.at,kind:"note",id:"life.change",visibility:"transparent",payload:"澪对你的信任"+signed(delta)});
       }
-      if (t.input) entries.push({atMs:t.at,kind:"note",id:"life.conversation",payload:"你说："+archiveText(t.input)});
+      const heard=heardDialogue(t,engine.nowMs);
+      if (heard && t.receipt) entries.push({atMs:t.receipt.at,kind:"note",id:"life.conversation",payload:"你说："+archiveText(heard)});
       if (t.reply) entries.push({atMs:t.reply.at,kind:"note",id:"life.conversation",payload:"澪说："+archiveText(t.reply.text)});
     }
     for (const p of Object.values(s.pages)) if ((p.actor==="lead" || transparent) && p.result) {

@@ -21,6 +21,11 @@ function opts(values:Record<string,string>){
 const menu=(id:string,name:string)=>`<label class="settings-field"><span>${name}</span><select id="mc-${id}"></select></label>`;
 export const modelCenterHTML=`<section class="settings-group model-center">
   <div class="settings-actions mc-tabs"><button id="mc-connect">服务连接</button><button id="mc-policy">任务与预算</button><button id="mc-usage">用量账本</button></div>
+  <div id="mc-pending" class="settings-actions" tabindex="-1" hidden>
+    <span role="status">任务与预算尚未应用</span>
+    <button id="mc-save" class="settings-primary">应用</button><button id="mc-drop">放弃修改</button><button id="mc-edit">返回编辑</button>
+  </div>
+  <output id="mc-status" role="status"></output>
   <div id="mc-editor" hidden>
     ${menu("kind","设置范围")}${menu("actor","应用给")}
     <p class="settings-help" id="mc-note"></p>
@@ -49,9 +54,9 @@ export const modelCenterHTML=`<section class="settings-group model-center">
     <p class="settings-help">月估算：排除验证，按所选范围有调用的游戏日取平均 × 30，至少两日。按当前开关、时段、次数和单价重算已有样本，不预测新任务、拆分、新剧情或模型更换带来的长度变化，不按预算截顶。</p>
     <button id="mc-refresh">刷新账本</button>
   </div>
-  <output id="mc-status" role="status"></output></section>`;
+</section>`;
 
-export function bindModelCenter(root:HTMLElement,profile:(lane:ModelLane)=>ModelProfileInput,clearNotice:()=>void,locked:()=>boolean){
+export function bindModelCenter(root:HTMLElement,profile:(lane:ModelLane)=>ModelProfileInput,clearNotice:()=>void,locked:()=>boolean,changed?:()=>void){
   const el=(id:string)=>root.querySelector<HTMLElement>("#mc-"+id)!;
   const select=(id:string)=>el(id) as HTMLSelectElement;
   const status=(s:string)=>{el("status").textContent=s;};
@@ -60,6 +65,9 @@ export function bindModelCenter(root:HTMLElement,profile:(lane:ModelLane)=>Model
   select("actor").replaceChildren(...opts({all:"模块默认",...people}));
   select("group").replaceChildren(...opts({kind:"功能",actor:"角色",day:"游戏日"}));
   let policy:Policy={version:1,rules:{}},preview:Policy|undefined,dirty=false;
+  function modified(message:string){
+    dirty=true;changed?.();status(message);
+  }
   try{policy=loadPolicy();}catch{status("本机规则无法读取，请导入有效预设。");}
   const secrets=()=>[...root.querySelectorAll<HTMLInputElement>('input[type="password"]')].map(x=>x.value.trim()).filter(Boolean);
   function effective(kind:JobKind,actor:string,parent?:Layer){
@@ -87,7 +95,7 @@ export function bindModelCenter(root:HTMLElement,profile:(lane:ModelLane)=>Model
     el("note").textContent=all?"全局 → 已有任务设置 → 模块 → 个人。留空沿用上层；各层限额同时生效。":modules[kind].note;
     const masterOff=(kind==="growth"||kind==="social")&&!effective("autonomy",actor).value.enabled;
     el("current").textContent=current?
-      (masterOff?"自主生活已关闭":value.enabled?"允许调用":"仅程序")+" · "+(providerPresets[current.provider.preset as keyof typeof providerPresets]?.label??"自定义服务")+" / "+current.provider.protocol+" · "+(value.model||"未填型号")+" · "+value.effort+
+      (masterOff?"自主生活已关闭":value.enabled?"允许调用":kind==="express"?"已关闭":"仅程序")+" · "+(providerPresets[current.provider.preset as keyof typeof providerPresets]?.label??"自定义服务")+" / "+current.provider.protocol+" · "+(value.model||"未填型号")+" · "+value.effort+
       (!all&&modules[kind].slot==="story"&&!current.story?" · 未开放候选故事":"")+
       (kind==="growth"?"（以独处为例）":""):"两组连接共用默认规则";
     el("origin").textContent=current?
@@ -117,8 +125,8 @@ export function bindModelCenter(root:HTMLElement,profile:(lane:ModelLane)=>Model
       }
       control.id=title.htmlFor;control.value=existing===undefined?"":String(existing);
       const reset=document.createElement("button");reset.textContent=all?"默认":"继承";
-      reset.onclick=()=>{control.value="";delete control.dataset.builtin;dirty=true;status("已修改，请应用设置。");};
-      control.oninput=()=>{delete control.dataset.builtin;dirty=true;status("修改待应用。");};
+      reset.onclick=()=>{control.value="";delete control.dataset.builtin;modified("已修改，请应用设置。");};
+      control.oninput=()=>{delete control.dataset.builtin;modified("修改待应用。");};
       const source=document.createElement("small");
       const active=value[k];
       source.textContent=(current?.sources[k]??(existing===undefined?"程序":"全局"))+" · "+
@@ -128,7 +136,7 @@ export function bindModelCenter(root:HTMLElement,profile:(lane:ModelLane)=>Model
         const builtIn=document.createElement("button");builtIn.id="mc-builtin";
         builtIn.textContent="恢复内置要求";
         if(existing==="")control.dataset.builtin="true";
-        builtIn.onclick=()=>{control.value="";control.dataset.builtin="true";dirty=true;status("将只用内置提示词，请应用设置。");};
+        builtIn.onclick=()=>{control.value="";control.dataset.builtin="true";modified("将只用内置提示词，请应用设置。");};
         wrapper.append(builtIn);
       }
       el(section).append(wrapper);controls.set(k,control);
@@ -154,13 +162,13 @@ export function bindModelCenter(root:HTMLElement,profile:(lane:ModelLane)=>Model
     if(kind==="growth")field("merge",{true:"兼容时合并",false:"独立请求"},"more");
     if(kind==="social"){field("observe",toggle,"more");field("relay",toggle,"more");}
     field("prices",undefined,"rate");
-    dirty=false;
+    dirty=false;el("pending").hidden=true;
   }
   function apply(next:Policy){
     if(locked())throw Error("请先断开两组连接并等当前操作完成。");
     const valid=parsePolicy(JSON.stringify(next),secrets());
     localStorage.setItem(policyKey,JSON.stringify(valid));
-    policy=valid;render();status("已应用，未联网。");
+    policy=valid;render();changed?.();status("已应用，未联网。");
     preview=undefined;el("accept").hidden=true;el("preview").textContent="";
   }
   const attempt=(fn:()=>void)=>{try{fn();}catch(e){status(e instanceof Error?e.message:"无法保存本机设置。");}};
@@ -259,11 +267,44 @@ export function bindModelCenter(root:HTMLElement,profile:(lane:ModelLane)=>Model
     clearNotice();
     for(const tab of views)el(tab).classList.toggle("settings-primary",id===tab);
     el("routes").hidden=id!=="connect";el("editor").hidden=id!=="policy";el("report").hidden=id!=="usage";
-    status("");
+    el("pending").hidden=!dirty||id==="policy";
+    status(dirty&&id==="policy"?"修改待应用。":"");
     if(id==="usage")attempt(()=>report());
     if(id==="policy"&&!dirty)render();
   }
   for(const tab of views)el(tab).onclick=()=>show(tab);
   el("discard").onclick=()=>{render();status("");};
+  el("edit").onclick=()=>{show("policy");select("kind").focus();};
+  el("save").onclick=()=>{
+    // Reuse the visible editor's validation. Applying never initiates a connection.
+    show("policy");el("apply").click();
+    if(!dirty)show("connect");
+    else if(el("status").textContent)el("status").scrollIntoView({block:"nearest"});
+  };
+  el("drop").onclick=()=>{el("discard").click();show("connect");};
   show("connect");
+  return {
+    get pending(){return dirty;},
+    allowConnection(firstMeeting:boolean){
+      if(dirty){
+        el("pending").focus();
+        el("pending").scrollIntoView({block:"nearest"});
+        return false;
+      }
+      if(!firstMeeting)return true;
+      try{policy=loadPolicy();}
+      catch{show("policy");status("本机规则无法读取，请导入有效预设。");return false;}
+      if(resolve(policy,"express","lead").value.enabled)return true;
+      select("kind").value=lastKind="express";
+      select("actor").value=lastActor="lead";
+      show("policy");
+      el("note").textContent="初遇需要澪的回应。请开启她的模型调用，应用后再连接。";
+      // The remembered-route shortcut reveals this sheet on return from the guard.
+      queueMicrotask(()=>{
+        el("f-enabled").focus({preventScroll:true});
+        el("note").scrollIntoView({block:"center"});
+      });
+      return false;
+    }
+  };
 }

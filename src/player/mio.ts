@@ -177,6 +177,8 @@ export function mioPlayer(engine: SimulationEngine, definition: ReturnType<typeo
       const gesture=pick?.game==="duel"&&pick.answer!=="pass"?pick.hers:gestureOf(t.reaction?.move);
       const offer=invited===t&&t.reaction?.offer, card=offer&&book?.games[offer];
       return { id:t.id, at:t.at, input:t.input,...sharedSide(t),
+        ...t.input&&!t.receipt&&delivery.retry?{undelivered:disabled.has(t.id)?disabledMessage:
+          legacyError?errors[legacyError]:delivery.text}:{},
         ...silent.has(t.id)&&t.silence?{pauseAt:t.silence.at}:{},
         ...(t.reaction?.show&&at!==undefined?{shownAt:at}:{}),
         ...(gesture&&at!==undefined?{motion:{gesture,at,silent:!!t.silence}}:{}),
