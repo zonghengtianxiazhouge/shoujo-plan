@@ -33,6 +33,13 @@ function behindRoof({min,max}:T.Box3,camera:T.OrthographicCamera,slabs:T.Box3[])
 }
 
 type Face={panel:Panel;box:T.Box3};
+// Mirror visibility may use the same original walls, but only if the
+// shell is opaque and submitted in BOTH views, not just the depth pass.
+const partitions=new WeakMap<T.Scene,(view:T.Frustum)=>readonly Face[]|undefined>();
+export function schoolPartitions(scene:T.Scene,view:T.Frustum){
+ return partitions.get(scene)?.(view);
+}
+
 function lampCones(faces:Face[],eye:Point3,near:number,view:T.Frustum){
  const cones:NonNullable<ReturnType<typeof cone>>[]=[];
  for(const {panel,box} of faces){
@@ -84,6 +91,9 @@ export function installShadowCover(scene:T.Scene,light:T.DirectionalLight,extrac
    !m.alphaTest&&!m.alphaToCoverage&&!m.displacementMap&&!m.clippingPlanes?.length&&
    (!wing.frustumCulled||wing.intersectsFrustum(view));
  };
+ const walls=faces.filter(f=>!f.panel.normal[1]);
+ partitions.set(scene,view=>!scene.overrideMaterial&&m.depthTest&&m.colorWrite&&!m.polygonOffset&&
+  !m.alphaHash&&!m.stencilWrite&&m.depthFunc===T.LessEqualDepth&&submitted(view)?walls:undefined);
  const camera=light.shadow.camera,view=light.shadow.getFrustum();
  const sun={hides:(box:T.Box3)=>behindRoof(box,camera,slabs)};
  const read=()=>submitted(view)?sun:undefined;

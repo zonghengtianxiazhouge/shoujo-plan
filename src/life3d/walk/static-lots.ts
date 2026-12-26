@@ -2,6 +2,7 @@ import * as T from "three";
 import type {Plan} from "./path.ts";
 import {drawStream} from "./draw-stream.ts";
 import {shadowCover} from "./shadow-cover.ts";
+import {windowCover} from "./window-cover.ts";
 
 type Gate={visible:boolean};
 type Row={gate:Gate;geometry:T.BufferGeometry;matrix:T.Matrix4;slot:number};
@@ -107,7 +108,7 @@ function build(band:Band,sight?:Sight){
    clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
    frustum.setFromProjectionMatrix(clip,camera.coordinateSystem,camera.reversedDepth);
   }
-  const hidden=sight?.read(camera),cover=shadowCover(camera);
+  const hidden=sight?.read(camera),cover=shadowCover(camera)??windowCover(camera);
   // A nested view may supersede the render-list query. Change the actual
   // commands only here, including retiring the last visible closed runs.
   gates();

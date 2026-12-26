@@ -2,6 +2,7 @@ import * as T from 'three';
 import {Reflector} from 'three/addons/objects/Reflector.js';
 import {walkerLayer} from './mirrors.ts';
 import {focusWindow,windowRegion} from './window-region.ts';
+import {openWindow} from './window-cover.ts';
 import type {Daylight} from './daylight.ts';
 import type {Plan} from './path.ts';
 
@@ -15,6 +16,7 @@ export function frontWindows(plan:Plan,shapes:Map<string,T.BufferGeometry>,day:D
  const bucket=new T.Group(),u=day.uniforms;
  const clip=new T.Matrix4(),frustum=new T.Frustum(),offset=new T.Vector3(),axis=new T.Vector3();
  const size=new T.Vector3();
+ const fixed=new Map<T.BufferGeometry,boolean>();
  const panes=plan.items.flatMap(([name,x,y,z,a])=>{
   if(!name.startsWith('Glass'))return [];
   const geometry=shapes.get(name)!;
@@ -23,7 +25,13 @@ export function frontWindows(plan:Plan,shapes:Map<string,T.BufferGeometry>,day:D
   const large=size.x>=.84&&size.y>=1.12;
   const center=new T.Vector3(x,y,z),normal=new T.Vector3(Math.sin(a),0,Math.cos(a));
   const box=geometry.boundingBox!.clone().applyMatrix4(clip.makeRotationY(a).setPosition(center));
-  return [{center,normal,box,large,outer:box.clone().expandByScalar(.05)}];
+  if(!fixed.has(geometry)){
+   const tag=geometry.getAttribute('_surface');
+   let rigid=!!tag&&!Object.keys(geometry.morphAttributes).length;
+   for(let i=0;rigid&&i<tag.count;i++)if(tag.getX(i)!==0)rigid=false;
+   fixed.set(geometry,rigid);
+  }
+  return [{center,normal,box,large,rigid:fixed.get(geometry),outer:box.clone().expandByScalar(.05)}];
  });
  const sliders=plan.doors.flatMap(([name,x,y,z,a,travel])=>{
   if(!name.startsWith('Glass'))return [];
@@ -33,7 +41,7 @@ export function frontWindows(plan:Plan,shapes:Map<string,T.BufferGeometry>,day:D
   // Include the complete sweep even if a door opens while the eye is still.
   return [box.union(box.clone().translate(new T.Vector3(travel*Math.cos(a),0,-travel*Math.sin(a)))).expandByScalar(.05)];
  });
- const samples:T.Box3[]=[],surface=new T.Plane(),trainBox=new T.Box3();
+ const samples:T.Box3[]=[],stationary:T.Box3[]=[],surface=new T.Plane(),trainBox=new T.Box3();
  const sampled=(box:T.Box3)=>box.intersectsPlane(surface)&&frustum.intersectsBox(box);
  let cropped=false;
  let last:typeof panes[number]|undefined;
@@ -77,15 +85,18 @@ export function frontWindows(plan:Plan,shapes:Map<string,T.BufferGeometry>,day:D
   mirror.layers.enable(walkerLayer);
   cropped=false;
   if(narrow){
-   samples.length=0;
+   samples.length=stationary.length=0;
    for(let i=0;i<panes.length;i++){
-    const {outer}=panes[i]!;
-    if(!hidden[i]&&sampled(outer))samples.push(outer);
+    const {outer,rigid,box}=panes[i]!;
+    if(hidden[i]||!sampled(outer))continue;
+    samples.push(outer);
+    if(rigid)stationary.push(box);
    }
    for(const box of sliders)if(sampled(box))samples.push(box);
    // Reflector sets up its projected texture and oblique clip plane just
    // before this hook. Narrow only this pass, not a nested shadow or mirror.
    const before=scene.onBeforeRender,saved=new T.Matrix4();
+   let close:(()=>void)|undefined;
    scene.onBeforeRender=function(...args){
     before.apply(this,args);
     const [gl,,eye]=args,target=plane.getRenderTarget();
@@ -96,10 +107,13 @@ export function frontWindows(plan:Plan,shapes:Map<string,T.BufferGeometry>,day:D
     saved.copy(eye.projectionMatrix);
     cropped=true;
     focusWindow(eye,width,height,rect);
+    if(stationary.length===samples.length&&!gl.clippingPlanes?.length)
+     close=openWindow(scene,cam,frustum,eye,saved,stationary,width,height);
     gl.state.viewport(rect);
    };
    try{plane.onBeforeRender(renderer,scene,cam,g,mat,bucket);}
    finally{
+    close?.();
     scene.onBeforeRender=before;
     if(cropped)mirror.projectionMatrix.copy(saved);
    }

@@ -1,5 +1,6 @@
 import {BatchedMesh,Box3,DoubleSide,MeshBasicMaterial,Vector3,type Mesh,type BufferGeometry,type Material,type WebGLRenderer} from "three";
 import {shadowCover} from "./shadow-cover.ts";
+import {windowCover} from "./window-cover.ts";
 
 // Fences, fittings and walls overlap heavily within a single multidraw.
 // Reuse its already selected, ordered commands rather than projecting a
@@ -67,7 +68,7 @@ export function nearCover(){
       // its bounds, including when checking whether the cover is present.
       const shell=mesh.name==="schoolWing";
       mesh.intersectsFrustum=mask.intersectsFrustum=frustum=>frustum.intersectsBox(bounds)&&
-        (shell||!shadowCover(frustum)?.hides(bounds));
+        (shell||!(shadowCover(frustum)??windowCover(frustum))?.hides(bounds));
     }
     mesh.add(mask);parts.push({bounds,mask});
   }
