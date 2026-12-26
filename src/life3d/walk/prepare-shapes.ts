@@ -10,9 +10,14 @@ export function batches(shapes:BufferGeometry[],count:number){
         i&&i.itemSize===1&&!i.normalized&&(i.array instanceof Uint16Array||i.array instanceof Uint32Array)))
       throw Error("Use Three.js for other vertex layouts");
     return {geometry,data:{position:p.array,index:i.array},cost:p.count+i.count};
-  }).sort((a,b)=>b.cost-a.cost);
+  }).sort((a,b)=>b.data.index.BYTES_PER_ELEMENT-a.data.index.BYTES_PER_ELEMENT||b.cost-a.cost);
+  // Keep the few wide index buffers together where that still fits a
+  // worker's share. The tight loop then uses one index type per worker.
+  const share=ordered.reduce((total,item)=>total+item.cost,0)/count;
   for(const item of ordered){
-    const job=jobs.reduce((a,b)=>a.cost<=b.cost?a:b);
+    const wide=item.data.index instanceof Uint32Array;
+    const lane=wide?jobs.find(j=>j.cost+item.cost/2<=share):undefined;
+    const job=lane??jobs.reduce((a,b)=>a.cost<=b.cost?a:b);
     job.cost+=item.cost;
     job.data.push(item.data);
     job.meshes.push(item.geometry);
@@ -29,8 +34,23 @@ function compute(worker:Worker,job:Batch){
         reject(Error("Incomplete normal batch"));
       else resolve(data);
     };
-    // Keep the original buffers usable if a worker dies or is blocked.
-    worker.postMessage(job.data);
+    // Transfer one copy of each input instead of serializing large buffers.
+    // Keep the originals intact for errors and for meshes sharing an index.
+    const transfer:ArrayBuffer[]=[];
+    const indices=new Map<Surface["index"],Surface["index"]>();
+    const surfaces=job.data.map(source=>{
+      const position=source.position.slice();
+      transfer.push(position.buffer);
+      let index=indices.get(source.index);
+      if(!index){
+        const copy=source.index.slice();
+        indices.set(source.index,copy);
+        transfer.push(copy.buffer);
+        index=copy;
+      }
+      return {position,index};
+    });
+    worker.postMessage(surfaces,transfer);
   });
 }
 
@@ -45,11 +65,8 @@ export async function prepareShapes(root:Object3D) {
     let timer:ReturnType<typeof setTimeout>|undefined;
     try{
       const jobs=batches([...shapes],count);
-      const work=jobs.map(job=>{
-        const worker=new Worker("./town-worker.js");
-        workers.push(worker);
-        return compute(worker,job);
-      });
+      for(let i=0;i<count;i++)workers.push(new Worker("./town-worker.js"));
+      const work=jobs.map((job,i)=>compute(workers[i]!,job));
       const results=await Promise.race([Promise.all(work),new Promise<never>((_,reject)=>{
         timer=setTimeout(()=>reject(Error("Town workers stalled")),8000);
       })]);
