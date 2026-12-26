@@ -5,6 +5,7 @@ import { at,town,latestTurn } from "./fixtures/lived-stories.ts";
 import { view,characterFrame } from "../src/adapters/mind-runner.ts";
 import { bindMioSession } from "../src/app/mio-session.ts";
 import { interactionView } from "../src/interaction/state.ts";
+import { townChronicle } from "../src/player/town-chronicle.ts";
 import { storyView } from "../src/story/runtime.ts";
 import { DAY_MS } from "../src/core/clock.ts";
 import { sendLifeInput } from "../src/life/runtime.ts";
@@ -111,6 +112,10 @@ test("澪在忙时只排队：没听见不计调用，读档离线不代答，�
       const after=town.restore(saved(restore)),heard=latestTurn(after);
       assert.equal(heard.id,turn.id);assert.equal(heard.at,start);
       assert.equal(heard.receipt?.at,restore.nowMs);
+      const archive=townChronicle(after,town.config.life).between(start,after.nowMs)
+        .filter(row=>row.id==="life.conversation");
+      assert.deepEqual(archive.map(row=>row.atMs),[restore.nowMs,restore.nowMs]);
+      assert.match(String(archive[0]?.payload),/^你说：澪/);
       assert.equal(heard.reply?.text,"什么事？");
       assert.equal(interactionView(after).jobs["u-"+turn.id]?.attempt,1);
       assert.equal(stage(log(after))[0]?.from,"first_heard");

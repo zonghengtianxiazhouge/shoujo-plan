@@ -709,10 +709,13 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
       return memo.get(a)!;
     }),
     archiveFile: (a:HistoryArchive) => encodeArchive({...a,entries:playerEntries(a.entries,transparent)}),
-    get notice() {
+    get cacheNotice() {
       return fault || (cache==="protected" && cacheReason
         ? "运行缓存无法读取："+cacheReason+"。原缓存已保留，请读取可用的手动存档。"
-        : cacheNotices[cache]) || (waitingForModel ? "离开期间有日记尚未生成。你可以连接模型，或不连接、先继续生活。" :
+        : cacheNotices[cache]);
+    },
+    get notice() {
+      return this.cacheNotice || (waitingForModel ? "离开期间有日记尚未生成。你可以连接模型，或不连接、先继续生活。" :
           offlineTarget !== undefined ? "正在回顾这段时间…" : batchError||game?.pairProblem||"");
     },
     get canRecoverCache() { return canRecover(); },

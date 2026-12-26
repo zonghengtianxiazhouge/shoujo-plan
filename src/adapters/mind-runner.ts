@@ -164,7 +164,10 @@ export function mindRunner(engine:SimulationEngine,life:LifeConfig,options:Inter
         check(!(cue.scene==="voice"&&frame.public&&[...out.say].length>80));
         value=json(out);
       }else error="disabled";
-    }catch{if(valid(t,signal))problem=error==="invalid"?"人物回应格式不符，未执行。":"未收到人物回应。";}
+    }catch{
+      // A failed player line has its own receipt and recovery controls, not a town-wide alert.
+      if(cue.scene!=="voice"&&valid(t,signal))problem=error==="invalid"?"人物回应格式不符，未执行。":"未收到人物回应。";
+    }
     if(!valid(t,signal))return;
     commit({...t,kind:"turn",cue,value,...value===null?{error}:{}},signal);
     if(opening&&value!==null)meetingReply(engine,cue.queued??cue.retry??"talk-"+t.cursor,intent);

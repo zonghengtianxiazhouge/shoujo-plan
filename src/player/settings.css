@@ -123,6 +123,8 @@
 }
 
 .mc-tabs { margin: 0 0 14px; }
+#mc-pending:not([hidden]) {display:flex;flex-wrap:wrap;align-items:center;gap:.65em;margin-bottom:1em;padding:.75em;background:var(--ui-tint);border-radius:8px}
+#mc-pending span {margin-right:auto}
 #mc-summary,#mc-current {
   background:var(--ui-tint);color:var(--ui-strong);padding:12px 16px;
   border-left:3px solid var(--ui-accent);line-height:1.8;white-space:pre-line;overflow-wrap:anywhere;

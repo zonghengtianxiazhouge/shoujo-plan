@@ -28,7 +28,7 @@ export function entryScope({fresh,source}:EntryState) {
   return {at:fresh?firstEvening:townStart.startMs,actors:castIds,canEnablePairs:true,school:false};
 }
 
-const cost="验证、交流、日记和离开期间的补算可能产生费用。";
+const cost="验证、交流、日记和离线补算可能计费。";
 function host(address:string){
   try{return new URL(address).host;}catch{return "";}
 }
@@ -47,7 +47,7 @@ export async function verifiedOpening(root:HTMLElement,visit:(()=>Promise<void>)
     <div class="entry-body">${modelCenterHTML}${entryFields()}</div>
     <footer>
       <output id="ordinary-status" role="status" aria-live="polite"></output>
-      <div class="entry-submit"><span>${cost}</span><button type="button" class="settings-primary" id="ordinary-connect" data-model-action="connect"></button></div>
+      <div class="entry-submit"><span>${cost}验证只检查连接，不含首次交流。</span><button type="button" class="settings-primary" id="ordinary-connect" data-model-action="connect"></button></div>
     </footer>`;
   sheet.hidden=true;
   root.append(sheet);
@@ -83,11 +83,11 @@ export async function verifiedOpening(root:HTMLElement,visit:(()=>Promise<void>)
     button("restore").hidden=!saved||!!active;
     button("forget").hidden=!saved&&!damaged;
     const quick=!!active&&!Object.values(active.tasks).some(row=>row.provider);
-    const canStart=!!ready||quick;
+    const canStart=!center.pending&&(!!ready||quick);
     start.toggleAttribute("data-ready",canStart);
     start.dataset.modelAction=canStart?"connect":"";
     if(walk)walk.dataset.modelAction=start.dataset.modelAction;
-    setText(start,!ready&&quick?(fresh?"连接并开始":"连接并继续"):(fresh?"开始":"继续游戏"));
+    setText(start,center.pending?"确认任务设置":!ready&&quick?(fresh?"连接并开始":"连接并继续"):(fresh?"开始":"继续游戏"));
     const current=ready?.fields.root??active?.root;
     summary.hidden=!current;
     const caption=current?.model||"按任务配置";
@@ -119,12 +119,12 @@ export async function verifiedOpening(root:HTMLElement,visit:(()=>Promise<void>)
     lock(true);note("正在读取模型列表…");
     void query().then(message=>note(message)).finally(()=>{lock(false);refresh();});
   });
-  bindModelCenter(sheet,lane=>{
+  const center=bindModelCenter(sheet,lane=>{
     if(lane==="ordinary")return fields.readModelProfile(lane);
     const wish=vault?.profiles.wish;
     return wish?{root:{...wish.root,key:""},tasks:wish.tasks}:
       {root:{model:"deepseek-flash",provider:{preset:"deepseek",...providerPresets.deepseek},key:""},tasks:{}};
-  },()=>note(""),()=>busy);
+  },()=>note(""),()=>busy,()=>{ready=undefined;});
   sheet.addEventListener("input",()=>{note("");ready=undefined;});
   sheet.addEventListener("change",e=>{
     if(e.target===el("ordinary-provider"))el("entry-endpoint").toggleAttribute("open",fields.choices("ordinary","provider").value==="custom");
@@ -154,6 +154,11 @@ export async function verifiedOpening(root:HTMLElement,visit:(()=>Promise<void>)
   return new Promise<Entry>(resolve=>{
     async function enter(){
       if(busy)return;
+      if(sheet.hidden&&center.pending)show();
+      if(!center.allowConnection(fresh&&!explore)){
+        card.hidden=true;sheet.hidden=false;
+        return;
+      }
       let notSaved=false;
       try{
         if(!ready){

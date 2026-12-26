@@ -30,6 +30,10 @@ test("按实际日期回看公开行动、对话、日记和神权，不把模�
     const opening=reader.between(start,e.nowMs);
     assert.ok(opening.some(x=>x.id==="life.action"));
     assert.doesNotMatch(JSON.stringify(opening),/流言|campus-crisis|立场|分组名单|motive|decision/);
+    // At 18:00 she is busy. The queue is not yet part of their shared history.
+    await session.say("先排队的话");
+    assert.ok(!reader.between(start,e.nowMs,true).some(r=>String(r.payload).includes("先排队的话")));
+    await session.advance(55*60000);
     await session.say("我记得今天的晚霞。");
     await session.advance(DAY_MS);
     await session.say("password: fictitious-example-only");
@@ -38,6 +42,7 @@ test("按实际日期回看公开行动、对话、日记和神权，不把模�
     const before=e.snapshot(), observed=reader.between(start,e.nowMs), all=reader.between(start,e.nowMs,true);
     const kinds=new Set(observed.map(r=>r.id));
     for(const k of ["life.action","life.conversation","life.diary","life.intervention"])assert.ok(kinds.has(k),k);
+    assert.equal(all.find(r=>String(r.payload).includes("先排队的话"))?.atMs,start+55*60000);
     assert.ok(observed.some(r=>String(r.payload).includes("我记得今天的晚霞")));
     assert.ok(observed.some(r=>String(r.payload).includes("61元")));
     assert.ok(observed.some(r=>String(r.payload).includes("已略去")));
@@ -100,6 +105,7 @@ test("手动读档从来源处分支，旧日期、交流和导入的阅读副�
   const w=runtime(cache,endings,shelf);
   try {
     const original=w.save(), parent=readManualRecord(original).timeline!;
+    await w.interact(g=>g.advance(55*60000)); // The branch needs a heard line, not a queued one.
     await w.interact(g=>g.say("这句话留在第一条时间线。"));
     await w.interact(g=>g.advance(DAY_MS));
     const old=w.timelines!.choices()[0]!;

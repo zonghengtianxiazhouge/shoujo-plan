@@ -12,6 +12,7 @@ import { judgment,nightly,stage } from "../src/interaction/mind/review.ts";
 import { progress } from "../src/interaction/mind/scene.ts";
 import { interactionView } from "../src/interaction/state.ts";
 import { storyView } from "../src/story/runtime.ts";
+import { townChronicle } from "../src/player/town-chronicle.ts";
 import { playerRuntime } from "../src/player/runtime.ts";
 import { attitudes,eveningPages,narrator,readings } from "../src/player/narrator-copy.ts";
 import { endsConversation,hasHeardPlayer,meetingState,narratorNote,pressures,reading } from "../src/player/narrator.ts";
@@ -363,11 +364,17 @@ test("失败不算沉默；重试后真沉默即收束，首轮越界有独立�
     assert.deepEqual(meetingState(e),{completed:false,remind:false});
     assert.equal(stage(log(e))[0]?.from,"unaware");
     assert.equal(hasHeardPlayer(e),false);
+    assert.ok(!s.pairProblem);
+    const book=townChronicle(e,life);
+    const heard=()=>book.between(0,e.nowMs).filter(x=>x.id==="life.conversation").map(x=>x.payload);
+    assert.deepEqual(heard(),[]);
     fail=false;
     await s.retry({kind:"conversation",owner:Object.keys(interactionView(e).turns)[0]!});
     assert.deepEqual(meetingState(e),{completed:true,remind:false});
     assert.equal(entities(e).length,1);
     assert.equal(hasHeardPlayer(e),true);
+    assert.deepEqual(heard(),["你说："+scripts.H3[0]]);
+    assert.equal(Object.keys(interactionView(e).turns).length,1);
     const lines=narratorNote(save(e),life).attitude;
     assert.deepEqual(lines,[attitudes.first_heard,attitudes.closed_polite,attitudes.alarmed_watched]);
   }finally{s.close();}

@@ -1,4 +1,5 @@
 import type { PlayerRuntime } from "./runtime.ts";
+import { DAY_MS } from "../core/clock.ts";
 import { narrator } from "./narrator-copy.ts";
 import { storyBook } from "./opening.ts";
 import { element,setText } from "./reading-elements.ts";
@@ -71,13 +72,21 @@ export function windNarrator(root:HTMLElement,world:PlayerRuntime,prologue:reado
   }
   ask.onclick=()=>{if(!world.opening&&!slip.open)void open(false);};
   let intercepted=false,reminded=false,timer=0;
-  function hintOnce(text:string){
+  let shown:{game:PlayerRuntime["game"];day:number}|undefined;
+  function dismissHint(){
     clearTimeout(timer);
+    shown=undefined;
+    hint.hidden=true;
     hint.replaceChildren();
+  }
+  function hintOnce(text:string,day:number){
+    dismissHint();
+    if(world.returnReview)return;
+    shown={game:world.game,day};
     const mark=element("i");mark.innerHTML=letter;
     hint.append(mark,element("p","",text));
     hint.hidden=false;
-    timer=window.setTimeout(()=>{hint.hidden=true;},13000);
+    timer=window.setTimeout(dismissHint,13000);
   }
   function sync(){
     root.toggleAttribute("data-first-meeting",world.opening);
@@ -91,7 +100,11 @@ export function windNarrator(root:HTMLElement,world:PlayerRuntime,prologue:reado
       intercepted=true;
       return open(true);
     },
-    update(){
+    get showingHint(){return !!shown;},
+    update(time:number){
+      // A hidden page may return within 13 seconds. A new day or timeline may not.
+      const day=Math.floor(time/DAY_MS);
+      if(shown&&(world.returnReview||shown.day!==day||shown.game!==world.game))dismissHint();
       if(!world.opening)return;
       // A draft, a confirmation click and a failed request have no hearing receipt.
       if(input.placeholder===narrator.placeholder&&!world.awaitingFirstLine)input.placeholder=placeholder;
@@ -102,15 +115,14 @@ export function windNarrator(root:HTMLElement,world:PlayerRuntime,prologue:reado
       if(status.completed){
         world.finishOpening();
         sync();
-        hintOnce(narrator.farewell);
+        hintOnce(narrator.farewell,day);
       }else if(status.remind&&!reminded){
         reminded=true;
-        hintOnce(narrator.reminder);
+        hintOnce(narrator.reminder,day);
       }
     },
     reset(){
-      clearTimeout(timer);
-      hint.hidden=true;
+      dismissHint();
       if(slip.open)slip.close();
       if(book.open)book.close();
       sync();

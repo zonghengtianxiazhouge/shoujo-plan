@@ -26,7 +26,7 @@ export const afterOff={
 };
 export const fixedOff={
   understand:"由程序理解，玩家来话仍须处理。",
-  express:"用本地表达，不能跳过玩家来话的结算。",
+  express:"青庭联网时，澪听不到你的话。旧版交流使用本地表达。",
   autonomy:"继续程序生活，不虚构独白；日程和已约事项照常。",
   social:"跳过新的模型互动，没有本地代演；已发生的见闻保留。",
   growth:"不提修订，保留已经取得的人格和记忆；程序不代写。",
