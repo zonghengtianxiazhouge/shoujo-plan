@@ -1,4 +1,4 @@
-import { BufferAttribute, Group, Color, MeshStandardMaterial, SkinnedMesh, type Object3D } from "three";
+import { BufferAttribute, BufferGeometry, Group, Color, MeshStandardMaterial, SkinnedMesh, type Object3D } from "three";
 import design from "./wardrobe-data.json" with { type: "json" };
 
 // Sleepwear still uses the original vertex pattern. The pleated uniform and
@@ -12,13 +12,32 @@ function mioLayers(root:Object3D) {
   return {body,original,drape};
 }
 
+// A pattern addresses vertices of the complete uniform. Keep each indexed
+// triangle and seam, but only copy the rows this particular piece uses.
+export function cutPattern(base:BufferGeometry,indices:number[]){
+  if(Object.keys(base.morphAttributes).length||Object.values(base.attributes).some(a=>!(a instanceof BufferAttribute)))
+    return base.clone().setIndex(indices);
+  const pattern=new BufferGeometry(),rows:number[]=[];
+  const slots=new Int32Array(base.getAttribute("position").count).fill(-1);
+  pattern.setIndex(indices.map(i=>{
+    if(slots[i]===-1)slots[i]=rows.push(i)-1;
+    return slots[i]!;
+  }));
+  for(const [name,attr] of Object.entries(base.attributes)){
+    const copy=new BufferAttribute(attr.array.slice(0,rows.length*attr.itemSize),attr.itemSize,attr.normalized);
+    for(let i=0;i<rows.length;i++)copy.copyAt(i,attr as BufferAttribute,rows[i]!);
+    pattern.setAttribute(name,copy);
+  }
+  return pattern;
+}
+
 export function mioOutfits(root:Object3D) {
   const {body,original,drape}=mioLayers(root);
   const rib=original.skeleton.bones.map(b=>/^coat(hem|button)\d+$/.test(b.name));
   const pajamas:SkinnedMesh[]=[];
   const make=(piece:keyof typeof design,name:string,tint:string)=>{
-    const mesh=original.clone(),g=original.geometry.clone();
-    mesh.name=name;mesh.geometry=g;g.setIndex(design[piece]);
+    const mesh=original.clone(),g=cutPattern(original.geometry,design[piece]);
+    mesh.name=name;mesh.geometry=g;
     mesh.frustumCulled=false;mesh.visible=false;
     if(tint) {
       const pos=g.getAttribute("position"),color=new Float32Array(pos.count*3);
@@ -113,7 +132,8 @@ export function trackUniform(root:Object3D,pattern:Object3D,paint:(group:Object3
   if(clothes.children.length!==(lead?5:1))throw Error("青庭运动服缺少衣片");
   if(lead){
     const head=original.clone();
-    head.geometry=original.geometry.clone().setIndex(design.hair);
+    const hair=root.getObjectByName("pajama_preserved_head_hair");
+    head.geometry=hair instanceof SkinnedMesh?hair.geometry:cutPattern(original.geometry,design.hair);
     // A kit can finish loading while the original is hidden by sleepwear.
     head.name="training_preserved_head_hair";head.visible=true;head.frustumCulled=false;
     clothes.add(head);

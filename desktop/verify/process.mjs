@@ -57,6 +57,37 @@ export function graphicsArgs({graphics="hardware",textOnly=false,only,pacing}){
   if(graphics==="swiftshader"&&!(process.env.GITHUB_ACTIONS==="true"&&process.env.RUNNER_ENVIRONMENT==="github-hosted"&&process.env.RUNNER_OS==="Windows"))throw Error("SwiftShader fallback is limited to disposable Windows QA");
   return ["--use-gl=angle","--use-angle="+(graphics==="software"?"d3d11-warp":"swiftshader"),"--disable-features=CalculateNativeWinOcclusion","--disable-backgrounding-occluded-windows"];
 }
+
+// The benchmark keeps a fixed CSS viewport and DPR even in a much smaller
+// desktop window. Fit the compositor preview, not the game's drawing buffer.
+// The top-level 'scale' option would also scale the trusted mouse coordinates.
+export function previewMetrics(width,height,clientWidth,clientHeight){
+  const scale=Math.min(clientWidth/width,clientHeight/height);
+  return {width,height,deviceScaleFactor:1,mobile:false,viewport:{x:0,y:0,width,height,scale}};
+}
+async function fitPreview(page,session,{width,height}){
+  // The menu occupies part of the client area only after the first layout.
+  await page.waitForLoadState("domcontentloaded");
+  await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+  const [w,h,dx,dy]=await page.evaluate(()=>[innerWidth,innerHeight,outerWidth-innerWidth,outerHeight-innerHeight]);
+  const fit=(x,y)=>session.send("Emulation.setDeviceMetricsOverride",previewMetrics(width,height,x,y));
+  await fit(w,h);
+  // A fixed emulated viewport suppresses DOM resize events. Only the native
+  // bounds change. Stop tracking them with this isolated launch.
+  let lastW=w,lastH=h,busy=false;
+  const timer=setInterval(async()=>{
+    if(busy||page.isClosed())return;
+    busy=true;
+    try{
+      // During a reload the execution context can disappear between samples.
+      const [x,y]=await page.evaluate(([dx,dy])=>[outerWidth-dx,outerHeight-dy],[dx,dy]).catch(()=>[0,0]);
+      if(x>0&&y>0&&(x!==lastW||y!==lastH)){await fit(x,y);lastW=x;lastH=y;}
+    }catch(error){if(!page.isClosed())console.warn("Preview resize failed:",error.message);}
+    finally{busy=false;}
+  },250);
+  timer.unref();
+  return ()=>clearInterval(timer);
+}
 export async function launch(kind,opts,profile){
   await mkdir(profile,{recursive:true});
   // Only our mkdtemp-owned profile: a clean relaunch must never attach to its previous endpoint.
@@ -74,9 +105,10 @@ export async function launch(kind,opts,profile){
   cp.once("error",e=>earlyError=e);
   cp.stderr.setEncoding("utf8");let tail="";
   cp.stderr.on("data",s=>{tail=(tail+s).slice(-1600);endpoint??=tail.match(/DevTools listening on (ws:\/\/127\.0\.0\.1:\d+\/devtools\/browser\/[\da-f-]+)/i)?.[1];});
-  let browser,closed=false;
+  let browser,stopPreview,closed=false;
   const close=async()=>{
     if(closed)return;closed=true;
+    stopPreview?.();
     if(browser?.isConnected())try{await Promise.race([(async()=>{const cdp=await browser.newBrowserCDPSession();await cdp.send("Browser.close");})(),sleep(2500)]);}catch{}
     const waitUntil=Date.now()+4000;while(cp.pid&&cp.exitCode===null&&cp.signalCode===null&&Date.now()<waitUntil)await sleep(100);
     const forced=Boolean(cp.pid&&cp.exitCode===null&&cp.signalCode===null);
@@ -111,7 +143,7 @@ export async function launch(kind,opts,profile){
     if(!page)throw Error("Formal game document not found in the launched process");
     const context=page.context();page.setDefaultTimeout(25_000);
     await page.bringToFront(); const session=await context.newCDPSession(page);
-    if(!opts.nativeViewport)await session.send("Emulation.setDeviceMetricsOverride",{width:opts.width,height:opts.height,deviceScaleFactor:1,mobile:false});
+    if(!opts.nativeViewport)stopPreview=await fitPreview(page,session,opts);
     await session.send("Emulation.setEmulatedMedia",{features:[{name:"prefers-reduced-motion",value:"no-preference"}]});
     const cdp=await browser.newBrowserCDPSession();
     return {kind,cp,page,context,session,cdp,spawnAt,startMono,close,options:opts};

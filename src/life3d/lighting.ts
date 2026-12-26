@@ -2,7 +2,7 @@ import {PortraitLight,lighting} from './walk/lamps.ts';
 import {solarAxis} from "./atelier-bay.ts";
 import {
   BufferGeometry, Color, DirectionalLight, Float32BufferAttribute, FogExp2, HemisphereLight,
-  LineSegments, Mesh, MeshToonMaterial, PointLight, ShaderMaterial, Vector3, type Object3D, type Scene, type MeshStandardMaterial,
+  LineSegments, Mesh, MeshToonMaterial, PointLight, ShaderMaterial, SkinnedMesh, Vector3, type Object3D, type Scene, type MeshStandardMaterial,
 } from "three";
 import type { RelightFrame, RelightLight } from "./relight.ts";
 import { projection, rainGlass, skyDome, skyUniforms } from "./sky.ts";
@@ -188,7 +188,15 @@ export class LightRig {
       if(person)o.layers.enable(2); // Included in the town's working-lamp shadow pass.
       o.receiveShadow=true;
       // Skinning can leave bind-pose bounds when lying down.
-      if(person)o.frustumCulled=false;
+      if(person){
+        o.frustumCulled=false;
+        // Opaque skins only need a depth-sort centre. Reuse the GLB bounds
+        // instead of CPU-skinning every vertex on the first visible frame.
+        if(o instanceof SkinnedMesh&&!Array.isArray(o.material)&&!o.material.transparent){
+          if(!o.geometry.boundingSphere)o.geometry.computeBoundingSphere();
+          o.boundingSphere=o.geometry.boundingSphere!.clone();
+        }
+      }
     });
   }
 

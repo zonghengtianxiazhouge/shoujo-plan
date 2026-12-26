@@ -9,6 +9,9 @@ import {contexts} from "../tools/life3d/decks.ts";
 import {Group,Quaternion,Vector3} from "three";
 import {Attention} from "../src/life3d/attention.ts";
 import {Company} from "../src/life3d/company.ts";
+import type {CastActor} from "../src/life3d/cast-actor.ts";
+import type {Mio} from "../src/life3d/mio.ts";
+import type {SchoolHands} from "../src/life3d/walk/school-hands.ts";
 import {Spring} from "../src/life3d/drape.ts";
 import {officialTown} from "../src/app/town-session.ts";
 import {observeWorld} from "../src/observation/adapter.ts";
@@ -61,6 +64,42 @@ test("一起挑书时共用同一排架子；一人离开去结账后不再拼�
   assert.equal(friend.rotation.y,anchor.yaw);
   update("buy-novel");
   assert.equal(company.sideBySide,false);
+  company.dispose();
+});
+
+test("教室同学反序加载与缓存重入时，暂停动作采样仍按各自的投影席位错开",async()=>{
+  const game=officialTown(),engine=game.start(undefined,"aoniwa");
+  engine.advanceVirtual(865*60000);engine.setPaused(true); // 周一 08:25
+  const view=observeWorld(engine,game.config.life).town!,place=places.classroom!;
+  assert.equal(view.location,"classroom");
+  const company=new Company(()=>{}),ids=["chinatsu","rina","new_friend"] as const;
+  const update=()=>company.update(view,place,place.anchors.desk!,clips);
+  const samples=new Map<string,number>(),finish=new Map<string,()=>void>();
+  for(const id of ids){
+    const actor={id,root:new Group(),clips:new Map(),wear(){},pose(){},free(){},dynamics:{clear(){}}} as unknown as CastActor;
+    company["models"].set(id,new Promise(resolve=>finish.set(id,()=>{
+      company["loaded"].set(id,actor);resolve(actor);
+    })));
+    company["hands"].set(id,{restore(){},reset(){},apply(_root,_clips,_action,at){samples.set(id,at);}} as SchoolHands);
+  }
+  const sample=()=>{
+    samples.clear();
+    company.tick(3,0,false,{mio:{} as Mio,clips,id:"lesson",time:1,step:false,now:engine.nowMs});
+    return ids.map(id=>samples.get(id));
+  };
+  update();
+  const reverse=[...ids].reverse();
+  for(const id of reverse){
+    finish.get(id)!();
+    await company["models"].get(id);
+    if(id==="new_friend")assert.equal(sample()[2],3+3*1.571); // 诗织先到，也不占用千夏的相位。
+  }
+  assert.deepEqual(company.castAssets,reverse);
+  const cold=sample();
+  company.reset();update();
+  assert.deepEqual(company.castAssets,ids);
+  assert.deepEqual(cold,sample());
+  assert.deepEqual(cold,[1,2,3].map(slot=>3+slot*1.571));
   company.dispose();
 });
 
