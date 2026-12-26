@@ -12,6 +12,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { loadCast, release } from "./assets.ts";
 import { CastActor, companionAsset, omitIdleFitKeys, type CastId } from "./cast-actor.ts";
 import { castBounds } from "./cast-bounds.ts";
+import { compactCast } from "./cast-batches.ts";
 import type { TownMoment } from "../observation/town.ts";
 import { bindings, breakSpot, type Anchor, type Clips, type Location, type Vec3 } from "./catalog.ts";
 
@@ -171,7 +172,10 @@ export class Company {
     let pending=this.models.get(id);
     if(!pending){
       pending=loadCast(id).then(async data=>{
-        if(id!=="mio")omitIdleFitKeys(data);
+        if(id!=="mio"){
+          omitIdleFitKeys(data);
+          compactCast(data);
+        }
         const actor=new CastActor(id,data);this.paint(actor.root);
         if(id!=="mio")castBounds(actor.root);
         try{
