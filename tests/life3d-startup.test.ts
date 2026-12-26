@@ -4,7 +4,7 @@ import {BatchedMesh,DirectionalLight,Group,HemisphereLight,InstancedMesh,Mesh,Sc
 import type {Plan} from "../src/life3d/walk/path.ts";
 import {prepareDistrict,townPass,linkTownCoats} from "../src/life3d/walk/district.ts";
 import {Contact} from "../src/life3d/walk/contact.ts";
-import {warmTown} from "../src/life3d/walk/observe.ts";
+import {townLayout,warmTown} from "../src/life3d/walk/observe.ts";
 
 test("首帧：城镇与角色共用镇上灯光和线性目标，两个程序同时发出且都要就绪",async()=>{
   const scene=new Scene(),actor=new Group(),parent=new Group(),contact=new Contact();
@@ -68,6 +68,34 @@ test("首帧：地图和城镇请求并行；销毁后不再接管，读取失�
   warm.dispose();warm.dispose();
   await assert.rejects(warm.take(),/already consumed/);
   await assert.rejects(warmTown().take(),/town\.glb.*404/);
+});
+
+test("标题只预链接一次；未进入即取消不再创建光照，进入才读模型，失败释放一次",async t=>{
+  const location=Object.getOwnPropertyDescriptor(globalThis,"location");
+  Object.defineProperty(globalThis,"location",{value:new URL("https://fixture.invalid/"),configurable:true});
+  t.after(()=>{if(location)Object.defineProperty(globalThis,"location",location);else Reflect.deleteProperty(globalThis,"location");});
+  const calls:string[]=[];
+  t.mock.method(globalThis,"fetch",async(url:string)=>{
+    calls.push(url);
+    return url.endsWith("plan.json")?Response.json({lamps:[],items:[]}):new Response(null,{status:404});
+  });
+  let links=0,disposed=0;
+  const renderer={
+    extensions:{has:()=>false},
+    compile:(variants:Group)=>{
+      links++;
+      for(const m of variants.children)if(m instanceof Mesh)m.material.addEventListener("dispose",()=>{disposed++;});
+    },
+  } as unknown as WebGLRenderer;
+  const cancelled=townLayout(renderer);cancelled.dispose();
+  await cancelled.ready;assert.equal(links,0);
+  const early=townLayout(renderer);await early.ready;
+  assert.equal(links,1);assert.equal(disposed,0);
+  assert.deepEqual(calls,["./life3d/plan.json","./life3d/plan.json"]);
+  const warm=warmTown(renderer,early);
+  assert.deepEqual(calls.slice(2),["./life3d/town.glb"]);
+  await assert.rejects(warm.take(),/town\.glb.*404/);
+  early.dispose();warm.dispose();assert.equal(links,1);assert.equal(disposed,8);
 });
 
 test("首帧：提前链接只描述顶点布局，不提交临时画面，释放前保留材质",()=>{

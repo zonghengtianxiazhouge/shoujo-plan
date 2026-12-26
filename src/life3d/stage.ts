@@ -11,9 +11,9 @@ import {StreetClock} from './walk/itinerary.ts';
 import {StairPose} from './walk/stair-pose.ts';
 import {travelCamera} from './walk/commute.ts';
 import {observeTown,warmTown} from './walk/observe.ts';
-import {townBuffers} from './walk/contact.ts';
+import {sceneSurface,type OpeningSurface} from './opening-surface.ts';
 import { defaultQuality, pixelRatio, selectedFrameRate, selectedTracing, type Quality } from "./quality.ts";
-import { type AnimationClip, Mesh, PCFShadowMap, PlaneGeometry, Scene, ShaderMaterial, Vector3, WebGLRenderer, type Object3D } from "three";
+import { type AnimationClip, Mesh, PlaneGeometry, Scene, ShaderMaterial, Vector3, type WebGLRenderer, type Object3D } from "three";
 import { mioOutfits,trackUniform } from "./wardrobe.ts";
 import { inventory, loadCatalog, loadMio, loadPlace, release } from "./assets.ts";
 import { replyReactionKey } from "./reply-reaction.ts";
@@ -46,16 +46,10 @@ function plume(){
   }));
 }
 
-export async function createStage(canvas:HTMLCanvasElement){
-  const renderer=new WebGLRenderer(townBuffers(canvas));
-  renderer.shadowMap.type=PCFShadowMap;
-  renderer.shadowMap.enabled=true;
-  renderer.info.autoReset=false;
-  const gl=renderer.getContext() as WebGL2RenderingContext;
-  const info=gl.getExtension("WEBGL_debug_renderer_info");
-  const software=info&&/SwiftShader|llvmpipe|Microsoft Basic Render Driver|WARP/i.test(gl.getParameter(info.UNMASKED_RENDERER_WEBGL));
+export async function createStage(canvas:HTMLCanvasElement,opening?:OpeningSurface){
+  const {renderer,gl,software,parallel}=opening?.surface??sceneSurface(canvas);
   const actor=Promise.all([loadCatalog(),loadMio()]);
-  const warm=warmTown(!software&&renderer.extensions.has("KHR_parallel_shader_compile")?renderer:undefined);
+  const warm=warmTown(parallel?renderer:undefined,opening?.layout);
   try{
     const [{locations,clips}, gltf]=await actor;
     // Keep a pristine bind pose before the observer adds outfits, props and
