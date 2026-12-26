@@ -43,8 +43,8 @@ export async function ps(file,args,timeout=30_000){
   }
   return out.trim();
 }
-// Hosted text checks must not create a WebGL context before the player
-// can select text. Leave the ordinary Shell launch and missing-asset run alone.
+// Only the explicit WebGL failure case disables rendering. Normal functional
+// checks, recovery and asset repair must be able to draw the town.
 export function graphicsArgs({graphics="hardware",noWebGL=false,only,pacing}){
   if(noWebGL)return ["--disable-gpu","--disable-software-rasterizer"];
   if(graphics==="hardware"){

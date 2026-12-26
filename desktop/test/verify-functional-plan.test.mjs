@@ -58,6 +58,7 @@ test("window transitions still require actual helper states after maximize, F11 
 
 test("cloud verifies rendered play, native I/O, reload and assets without a GPU verdict",()=>{
   const cloud=acceptancePlan("cloud","smoke","swiftshader",{},0);
+  assert.deepEqual(acceptancePlan("cloud","smoke","software",{},0),cloud);
   assert.deepEqual(cloud,{lane:"cloud-functional",jobs:["interaction","native-files","model","model-persistence","restart","assets"],
     perf:false,dpi:false});
   assert.throws(()=>acceptancePlan("cloud","full","swiftshader",{},900),/Cloud/);

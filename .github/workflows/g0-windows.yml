@@ -97,11 +97,13 @@ jobs:
           name: shoujo-G0-ordinary-launch
           path: desktop/verify-output/ordinary-launch/
           if-no-files-found: warn
+      # Use the Windows software driver for both scene-only jobs. The zero-argument
+      # launch above and the separate hardware acceptance keep their own backends.
       - name: Exercise recovery from a scoped renderer fault in a disposable hosted game profile
         if: ${{ !cancelled() && steps.extracted.outcome == 'success' }}
         run: |
           $exe = $env:SHOUJO_ZIP_EXE
-          node desktop/verify/recovery.mjs --exe "$exe" --out desktop/verify-output/recovery --graphics swiftshader
+          node desktop/verify/recovery.mjs --exe "$exe" --out desktop/verify-output/recovery --graphics software
       - name: Preserve actual renderer recovery and manual-save isolation evidence
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         uses: actions/upload-artifact@v6
@@ -112,7 +114,7 @@ jobs:
       - name: Check installed assets, rendered scenes and recovery, native saves, model isolation and restart (no GPU verdict)
         if: ${{ !cancelled() && steps.extracted.outcome == 'success' }}
         run: |
-          node desktop/verify/windows.mjs --exe "$env:SHOUJO_ZIP_EXE" --out desktop/verify-output/cloud --only cloud --graphics swiftshader
+          node desktop/verify/windows.mjs --exe "$env:SHOUJO_ZIP_EXE" --out desktop/verify-output/cloud --only cloud --graphics software
       - name: Record the acceptance boundary
         if: always()
         run: |
