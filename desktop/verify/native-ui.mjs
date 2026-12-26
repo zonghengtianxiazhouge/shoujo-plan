@@ -2,7 +2,7 @@ import {randomUUID} from "node:crypto";
 import {readFile} from "node:fs/promises";
 import {join,basename} from "node:path";
 import assert from "node:assert/strict";
-import {ps} from "./process.mjs";
+import {ps,windowModeHelper} from "./process.mjs";
 import {desktopRendererEvidence} from "../test/native-renderer-diagnostic.mjs";
 
 export async function activateGameLoad(p){
@@ -40,10 +40,15 @@ export async function ownedDialog(app,kind,path,click){
     throw e;
   }
 }
-export async function windowTransitions(app,runHelper=ps){
+export async function windowTransitions(app,runHelper=windowModeHelper()){
   const run=async op=>JSON.parse(await runHelper("window-modes.ps1",[app.cp.pid,op],16_000));
-  const checks={};let operation,started;
-  const step=(name,fn)=>{operation=name;started=performance.now();return fn();};
+  const checks={},attempts=[];let operation,started;
+  const step=async(name,fn)=>{
+    operation=name;started=performance.now();
+    const attempt={operation};attempts.push(attempt);
+    try{const value=await fn();if(value?.matched!==undefined)attempt.state=value;return value;}
+    finally{attempt.elapsedMs=Math.round(performance.now()-started);}
+  };
   const probe=(name,op)=>step(name+":"+op,()=>run(op));
   try{
     checks.normal=await probe("normalize","window");checks.maximized=await probe("maximize","max");checks.restored=await probe("restore","window");
@@ -55,14 +60,15 @@ export async function windowTransitions(app,runHelper=ps){
     await step("Escape",()=>app.page.keyboard.press("Escape"));checks.exited=await probe("exit-fullscreen","wait-window");
     if(!checks.exited.matched)checks.exited=await probe("exit-key-fallback","key-exit");
     assert.ok(checks.exited.matched,"Escape did not restore the owned game window");
-    return {method:"OS window manager maximize/restore; game F11/Escape; HWND style and monitor bounds",checks};
+    return {method:"OS window manager maximize/restore; game F11/Escape; HWND style and monitor bounds",checks,attempts};
   }catch(e){
-    e.nativeDiagnostic={...e.nativeDiagnostic,checks,operation,operationElapsedMs:Math.round(performance.now()-started),helperTimedOut:e.timedOut===true};
+    e.nativeDiagnostic={...e.nativeDiagnostic,checks,attempts,operation,operationElapsedMs:Math.round(performance.now()-started),helperTimedOut:e.timedOut===true};
     throw e;
   }finally{
     // No repeated probe if initial normalization never returned or already restored.
     if(checks.normal&&!checks.exited?.matched){
       await app.page.keyboard.press("Escape").catch(()=>{});await run("window").catch(()=>{});
     }
+    runHelper.close?.();
   }
 }

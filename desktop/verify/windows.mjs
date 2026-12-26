@@ -2,7 +2,8 @@ import {webProbeURL} from "../../tools/model-entry-fixture.mjs";
 import {verifyTownQuality} from "./town-quality.mjs";
 import assert from "node:assert/strict";
 import os from "node:os";
-import {access,mkdir,mkdtemp,rm,writeFile,readFile} from "node:fs/promises";
+import {temporary} from "../storage.mjs";
+import {access,mkdir,writeFile,readFile} from "node:fs/promises";
 import {createHash} from "node:crypto";
 import {createReadStream} from "node:fs";
 import {resolve,join,basename,dirname} from "node:path";
@@ -34,7 +35,9 @@ const {jobs:scopes,perf}=plan;
 if(opts.only==="perf"&&values["functional-scope"])throw Error("--functional-scope requires functional execution");
 const report={version:2,acceptance:{lane:plan.lane,hardware:plan.dpi?"pending":"not-assessed"},frameTiming:"life-frame submissions and observed GPU fence completions; neither measures display presentation",utc:new Date().toISOString(),platform:process.platform,system:{os:os.release(),arch:os.arch(),cpu:os.cpus()[0]?.model,logical:os.cpus().length,ramBytes:os.totalmem(),powerNote:values["power-note"]??"unrecorded",graphicsNote:values["graphics-note"]??"unrecorded"},
   config:{mode:opts.mode,only:opts.only,width:opts.width,height:opts.height,quality:opts.quality,pacing:opts.pacing??"standard",graphics:opts.graphics,pairs:compare?pairs:0,clientRuns:perf?pairs:0,seconds:perf?secs:0,soakSeconds:soak,functionalJobs:scopes},runs:[],checks:[],paired:[],failures:[],verdict:"incomplete"};
-await mkdir(opts.out,{recursive:true});const tmp=await mkdtemp(join(os.tmpdir(),"shoujo-g0-"));
+await mkdir(opts.out,{recursive:true});
+await using job=await temporary();
+const tmp=job.path;
 const flush=()=>writeFile(join(opts.out,"report.json"),JSON.stringify(report,null,2)+"\n");
 const clean=e=>{
   const str=(e?.message??String(e)).replaceAll(tmp,"[isolated profile]").replaceAll(os.homedir(),"[home]").replace(/fixture-[\da-f-]{36}/ig,"[test canary]");
@@ -143,7 +146,7 @@ try{
     // Never heat up the GPU with the dedicated 15-minute soak between A/B pairs.
     await runFunctionalJobs(scopes,async role=>{
       if(role==="assets"){
-        await check("missing-real-asset-retry",()=>missingAsset(opts,tmp));
+        await check("missing-real-asset-retry",()=>missingAsset(opts));
         await check("webgl-unavailable",()=>noWebGL(opts,tmp));
       }
       else await run("electron",role,false,role);
@@ -163,5 +166,5 @@ try{
 }catch(e){report.failures.push(clean(e));report.verdict="failed";}
 finally{
   if(plan.dpi)report.acceptance.hardware=report.failures.length?"failed":full?"awaiting-human-review":"smoke-only";
-  await flush();await rm(tmp,{recursive:true,force:true,maxRetries:3,retryDelay:150}).catch(()=>{});}
+  await flush();}
 console.log(report.acceptance.lane,report.verdict,report.acceptance.hardware,report.comparisonStatus??"",join(opts.out,"report.json"));if(report.failures.length)process.exitCode=1;
