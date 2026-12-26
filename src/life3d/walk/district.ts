@@ -1,6 +1,6 @@
 import {townQuality,defaultQuality,type Quality} from "../quality.ts";
 import {alongRail,shift} from './geography.ts';
-import {streetscape} from './grove.ts';
+import {stageStreet,streetscape} from './grove.ts';
 import {roadMirrors,walkerLayer} from './mirrors.ts';
 import {makeGround} from './ground.ts';
 import {duvet,type Bedding} from './bedcloth.ts';
@@ -174,7 +174,7 @@ export function linkTownCoats(render:T.WebGLRenderer,pass:ReturnType<typeof town
  const compile=()=>{
   const camera=new T.PerspectiveCamera();
   render.compile(variants,camera,scene);
-  if(contact)linkSurvey(render,camera,scene,day,[walls,instance,plain,skin]);
+  if(contact)linkSurvey(render,camera,scene,day,[walls,instance,plain,skin,bed]);
  };
  // Keep material references until the real meshes acquire the cached
  // programs, or the pending scene is discarded. Never detach a live actor.
@@ -266,7 +266,8 @@ export async function buildDistrict(render:T.WebGLRenderer,plan:Plan,nav:TownPat
  const corners=roadMirrors(scene,plan,shapes.get('junctionLens')!,day);
  const walls=material('architecture'),canopy=ink('canopy',clock,axis,day);
  const layouts=paintLayouts(render,walls);
- const scenery=borrowed?.scenery??streetscape(pass.street,plan,shapes,layouts.street,canopy);
+ const args=[pass.street,plan,shapes,layouts.street,canopy] as const;
+ const scenery=borrowed?.scenery??(next?await stageStreet(next,...args):streetscape(...args));
  const visit=borrowed?.scenery.visit(pass.street,layouts.street,canopy);
  if(next)await next();
  const batches=new Map<string,Plan['items']>();

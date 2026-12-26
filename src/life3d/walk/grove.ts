@@ -68,7 +68,7 @@ function steadyBatch(mesh:T.BatchedMesh,sight:ReturnType<typeof sightCache>,offs
 // Batch compatible light receivers, not arbitrary square blocks. The view,
 // shadow, mirror and work light each get a separate per-instance frustum.
 // Large individual landmarks, glass and animated parts keep their meshes.
-export function streetscape(scene:T.Scene|StreetSun,plan:Plan,shapes:ReadonlyMap<string,T.BufferGeometry>,material:T.Material,canopy:T.Material){
+function* assembleStreet(scene:T.Scene|StreetSun,plan:Plan,shapes:ReadonlyMap<string,T.BufferGeometry>,material:T.Material,canopy:T.Material){
  const rest:Piece[]=[];
  const bands:Record<Band,Row[]>={avenue:[],blossoms:[],fixtures:[],treeLine:[]};
  for(const p of plan.items){
@@ -109,9 +109,11 @@ export function streetscape(scene:T.Scene|StreetSun,plan:Plan,shapes:ReadonlyMap
   return true;
  }
  const matrix=new T.Object3D();
+ yield;
  const sight=sightCache(plan,shapes,Object.values(bands),rest);
+ yield;
  let offset=0;
- const batches=(Object.keys(bands) as Band[]).map(name=>{
+ function batch(name:Band){
   const records=bands[name];
   const ids=new Map<string,number>();
   for(const {record:[k],near} of records){
@@ -157,7 +159,12 @@ export function streetscape(scene:T.Scene|StreetSun,plan:Plan,shapes:ReadonlyMap
   const stream=steadyBatch(mesh,sight,offset,bounded);
   offset+=records.length;
   return {mesh,patches:[...groups.values()],...stream,trees};
- });
+ }
+ const batches:ReturnType<typeof batch>[]=[];
+ for(const name of Object.keys(bands) as Band[]){
+  batches.push(batch(name));
+  yield;
+ }
  const transform=new T.Matrix4();
  let X=Infinity,Z=Infinity,initialized=false,revision=0;
  function update(x:number,z:number,restore?:Set<Plant>){
@@ -257,4 +264,24 @@ export function streetscape(scene:T.Scene|StreetSun,plan:Plan,shapes:ReadonlyMap
  }
  const wallBatches=batches.filter(b=>!b.trees).map(b=>b.mesh.geometry);
  return {rest,update,visit,sight,wallBatches};
+}
+
+// Keep the synchronous path for callers that already own the thread.
+// The desktop loader can service input between building the visibility
+// map and each batch, without exposing a partially populated scene.
+export function streetscape(...args:Parameters<typeof assembleStreet>){
+ const steps=assembleStreet(...args);
+ let state=steps.next();
+ while(!state.done)state=steps.next();
+ return state.value;
+}
+
+export async function stageStreet(next:()=>Promise<void>,...args:Parameters<typeof assembleStreet>){
+ const steps=assembleStreet(...args);
+ let state=steps.next();
+ while(!state.done){
+  await next();
+  state=steps.next();
+ }
+ return state.value;
 }

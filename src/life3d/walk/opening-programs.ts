@@ -19,7 +19,7 @@ export function linkSurvey(render:T.WebGLRenderer,camera:T.Camera,scene:T.Scene,
   const original=mesh.material;
   try{
    if(!(mesh instanceof T.SkinnedMesh)){
-    mesh.material=[roof,low];
+    mesh.material=mesh.geometry.morphAttributes.position?[roof,low,work]:[roof,low];
     render.compile(mesh,camera,scene);
    }
    mesh.material=depth;
@@ -57,6 +57,26 @@ export function linkCasterLayouts(render:T.WebGLRenderer,camera:T.Camera,scene:T
   render.compile(lamp,camera,scene);
   render.compile(sun,camera,shade);
  }finally{batch.dispose();}
+}
+
+// Props added by an animation are not in the district during compileAsync.
+// Reserve the plain, ink and backlit program keys on the same offscreen
+// target, without creating any live notes, device, light or pose.
+export function linkPropLayouts(render:T.WebGLRenderer,scene:T.Scene){
+ const layout=new T.BufferGeometry();
+ for(const [name,size] of [["position",3],["normal",3],["uv",2]] as const)
+  layout.setAttribute(name,new T.Float32BufferAttribute([],size));
+ const map=new T.Texture();map.colorSpace=T.SRGBColorSpace;
+ const materials=[new T.MeshStandardMaterial(),new T.MeshStandardMaterial({map}),new T.MeshStandardMaterial({map,emissiveMap:map})];
+ const group=new T.Group();
+ for(const m of materials)group.add(new T.Mesh(layout,m));
+ const release=()=>{for(const m of materials)m.dispose();map.dispose();};
+ try{
+  render.compile(group,new T.PerspectiveCamera(),scene);
+  render.getContext().flush();
+  return release;
+ }catch(error){release();throw error;}
+ finally{layout.dispose();}
 }
 
 // First use queries the shader log, uniforms and attributes synchronously.

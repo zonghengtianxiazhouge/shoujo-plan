@@ -11,7 +11,8 @@ import {StreetClock} from './walk/itinerary.ts';
 import {StairPose} from './walk/stair-pose.ts';
 import {travelCamera} from './walk/commute.ts';
 import {observeTown,warmTown} from './walk/observe.ts';
-import {startScene,type OpeningSurface} from './opening-surface.ts';
+import {linkPropLayouts} from './walk/opening-programs.ts';
+import {startScene,type OpeningSurface,type SceneData} from './opening-surface.ts';
 import { defaultQuality, pixelRatio, selectedFrameRate, selectedTracing, type Quality } from "./quality.ts";
 import { type AnimationClip, Mesh, PlaneGeometry, Scene, ShaderMaterial, Vector3, type WebGLRenderer, type Object3D } from "three";
 import { mioOutfits,trackUniform } from "./wardrobe.ts";
@@ -47,19 +48,35 @@ function plume(){
 }
 
 export async function createStage(canvas:HTMLCanvasElement,opening?:OpeningSurface){
-  const {surface:{renderer,gl,software},actor,warm}=startScene(canvas,opening);
+  return opening?.takeStage()??assembleStage(startScene(canvas,opening));
+}
+
+// During the story this owns just the detached scene. A quick last-page
+// click claims the same job and no longer has to wait for idle slices.
+export async function assembleStage({surface:{renderer,gl,software},actor,warm}:SceneData,next?:()=>Promise<void>){
+  let stage:LifeStage|undefined,model:Object3D|undefined;
   try{
     const [{locations,clips}, gltf]=await actor;
+    model=gltf.scene;
+    if(next)await next();
     // Keep a pristine bind pose before the observer adds outfits, props and
     // the motion mixer. Clones share the GLB's immutable geometry and maps.
     const template=cloneRig(gltf.scene);
-    const stage=new LifeStage(renderer,software?gl:undefined,new Mio(gltf,clips),locations,clips,gltf.animations.find(a=>a.name==='drink'),warm);
+    stage=new LifeStage(renderer,software?gl:undefined,new Mio(gltf,clips),locations,clips,gltf.animations.find(a=>a.name==='drink'),warm);
     // Retain the actual tracks, not the parser, its caches and the original GLB.
     const animations=gltf.animations;
     stage.walkActor=()=>({animations,scene:cloneRig(template) as typeof gltf.scene});
+    if(next){
+      await next();
+      await stage.prepareDistrict();
+    }
     return stage;
   }catch(error){
-    warm.dispose();renderer.dispose();
+    if(stage)stage.dispose();
+    else{
+      if(model)release(model);
+      warm.dispose();renderer.dispose();
+    }
     throw error;
   }
 }
@@ -142,6 +159,7 @@ export class LifeStage {
   private readonly drinkPose:AnimationClip|undefined;
   private umbrella:ReturnType<typeof rainGear>|undefined;
   private district:Awaited<ReturnType<typeof observeTown>>|undefined;
+  private releasePropLayouts:(()=>void)|undefined;
   private shape="";
   private loading:Promise<void>|undefined;
   private next=0;
@@ -169,6 +187,7 @@ export class LifeStage {
 
   private leaveDistrict(){
     this.visit?.dispose();this.visit=undefined;
+    this.releasePropLayouts?.();this.releasePropLayouts=undefined;
     this.yieldUntil=0;
     this.frames?.clear();
     if(this.townFence){this.softwareGL!.deleteSync(this.townFence);this.townFence=null;}
@@ -247,6 +266,16 @@ export class LifeStage {
   }
   private training:ReturnType<typeof trackUniform>|undefined;
   private kit:Object3D|undefined;
+  prepareDistrict(){
+    return this.loading??this.openDistrict();
+  }
+  // The public frame may arrive either before or after the static scene.
+  // Apply it only once both exist, including privacy and companion checks.
+  private enterDistrict(v:Frame){
+    const shot=this.playback.current,place=this.district!.locations[shot.place]!;
+    this.lights.set(v.time,v.weather==="rain",place,shot.anchor);
+    if(!shot.private&&!v.shot.private)this.company.update(v.town,place,fixture(place,shot.anchor,v.town),this.clips,v.showingSheetTo);
+  }
   private openDistrict(){
     const started=this.earlyTown?.started??performance.now();
     const pattern=this.kit?Promise.resolve(null):loadPlace("training.glb");
@@ -272,9 +301,8 @@ export class LifeStage {
       district.quality(this.level);
       if(this.drinkPose)this.umbrella=rainGear(this.mio,district.source,district.plan,district.shade,this.drinkPose);
       district.scene.add(this.mio.root,this.company.group,this.steam);
-      const shot=this.playback.current,place=district.locations[shot.place]!,v=this.observation!;
-      this.lights.set(v.time,v.weather==="rain",place,shot.anchor);
-      if(!shot.private&&!v.shot.private)this.company.update(v.town,place,fixture(place,shot.anchor,v.town),this.clips,v.showingSheetTo);
+      if(this.observation)this.enterDistrict(this.observation);
+      else this.releasePropLayouts=district.resources.contact?.prepare(this.renderer,()=>linkPropLayouts(this.renderer,district.scene));
       this.cut=true;
       this.reportModel(district.source,started);
     }).catch(error=>{
@@ -287,6 +315,7 @@ export class LifeStage {
   }
   update(v:Frame, replied:VisualReply=false) {
     if(this.observation&&this.observation.town.id!==v.town.id)this.reset();
+    const entering=!this.observation&&!!this.district;
     this.observation=v;
     if(!v.paused||v.shot.private)this.visit?.enable(false);
     if(this.playback.update(v))this.scrub=true;
@@ -301,8 +330,9 @@ export class LifeStage {
     }
     this.lights.set(v.time,v.weather==="rain",place,shot.anchor,false,shot.firstDesk);
     if(shot.private||v.shot.private)this.company.reset();
-    else if(this.district)this.company.update(v.town,place,fixture(place,shot.anchor,v.town),this.clips,v.showingSheetTo);
-    return this.loading??this.openDistrict();
+    else if(this.district&&!entering)this.company.update(v.town,place,fixture(place,shot.anchor,v.town),this.clips,v.showingSheetTo);
+    if(entering)this.enterDistrict(v);
+    return this.prepareDistrict();
   }
   frame(dt:number,placeSpeech?:(x:number,y:number)=>void) {
     const district=this.district;

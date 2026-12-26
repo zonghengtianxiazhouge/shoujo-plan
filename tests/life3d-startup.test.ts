@@ -8,6 +8,8 @@ import {townLayout,warmTown} from "../src/life3d/walk/observe.ts";
 import {GLTFLoader} from "three/addons/loaders/GLTFLoader.js";
 import {prepareOpening,scheduleOpening,startScene,takeOpening} from "../src/life3d/opening-surface.ts";
 import {enterWalk} from "../src/life3d/walk/world.ts";
+import {linkPropLayouts} from "../src/life3d/walk/opening-programs.ts";
+import type {LifeStage} from "../src/life3d/stage.ts";
 
 test("首帧：城镇与角色共用镇上灯光和线性目标，两个程序同时发出且都要就绪",async()=>{
   const scene=new Scene(),actor=new Group(),parent=new Group(),contact=new Contact();
@@ -117,8 +119,8 @@ test("首帧：提前链接只描述顶点布局，不提交临时画面，释�
           shadows++;
         }else{
           assert.equal(lighting,pass.scene);
-          const {roof,low}=pass.day.overrides;
-          assert.deepEqual(variants.material,[roof,low]);surveys++;
+          const {roof,low,work}=pass.day.overrides;
+          assert.deepEqual(variants.material,variants.geometry.morphAttributes.position?[roof,low,work]:[roof,low]);surveys++;
         }
         return;
       }
@@ -145,9 +147,29 @@ test("首帧：提前链接只描述顶点布局，不提交临时画面，释�
   assert.deepEqual(programs,["batches:COAT_TOWN","instances:COAT_TOWN","bedding:COAT_TOWN","plain:COAT_TOWN",
     "plain:COAT_VEHICLE","plain:COAT_VEHICLE","batches:COAT_LAND","plain:COAT_LAND"]);
   assert.equal(target,previous);assert.equal(disposed,0);
-  assert.equal(surveys,3);assert.equal(shadows,4);
+  assert.equal(surveys,4);assert.equal(shadows,5);
   assert.deepEqual(pass.scene.children,initial);
   clear();assert.equal(disposed,layouts.length);pass.dispose();
+});
+
+test("动画道具在分离的场景上只链接空布局，首次使用前保留程序",()=>{
+  const scene=new Scene(),kinds:number[]=[];
+  let freed=0,sent=0;
+  const release=linkPropLayouts({
+    getContext:()=>({flush(){sent++;}}),
+    compile(group:Group,_camera:unknown,lighting:Scene){
+      assert.equal(lighting,scene);
+      for(const child of group.children){
+        assert.ok(child instanceof Mesh);
+        assert.equal(child.geometry.getAttribute("position").count,0);
+        kinds.push(Number(!!child.material.map)+Number(!!child.material.emissiveMap));
+        child.material.addEventListener("dispose",()=>{freed++;});
+      }
+    },
+  } as unknown as WebGLRenderer,scene);
+  assert.deepEqual(kinds,[0,1,2]);assert.equal(scene.children.length,0);
+  assert.equal(freed,0);assert.equal(sent,1);
+  release();assert.equal(freed,3);
 });
 
 test("首帧：角色灯光使用真实布局，不改父节点或材质；只读取已完成链接的程序",async()=>{
@@ -223,6 +245,35 @@ test("标题与五屏：验证前不读模型；提前加载和立即进入都�
   const software=prepareOpening({...surface,software:true,parallel:false});
   software.preload();software.dispose();
   assert.deepEqual(calls,[]);
+
+  // A fast page turn must consume the original work, even before its
+  // first idle slice. A different consumer must not take the raw scene.
+  const idle=Object.getOwnPropertyDescriptor(globalThis,"requestIdleCallback");
+  Object.defineProperty(globalThis,"requestIdleCallback",{value:()=>assert.fail("unexpected idle wait"),configurable:true});
+  t.after(()=>{if(idle)Object.defineProperty(globalThis,"requestIdleCallback",idle);else Reflect.deleteProperty(globalThis,"requestIdleCallback");});
+  const story=prepareOpening(surface);
+  let builds=0;
+  const stage={dispose:()=>assert.fail("already claimed")} as unknown as LifeStage;
+  story.preload(async(input,next)=>{
+    builds++;
+    assert.equal(input.surface,surface);
+    await input.actor;await next();
+    const town=await input.warm.take();
+    town.clear?.();town.pass?.dispose();
+    return stage;
+  });
+  story.preload(async()=>assert.fail("second builder"));
+  assert.throws(()=>story.take(),/reserved/);
+  assert.equal(await story.takeStage(),stage);
+  assert.throws(()=>story.takeStage(),/consumed/);
+  story.dispose();
+  assert.equal(builds,1);
+  assert.deepEqual(calls.slice().sort(),["mio.glb","motions.json","places.json","plan.json","town.glb"]);
+  const abandoned=prepareOpening(surface);
+  abandoned.preload(async()=>assert.fail("cancelled before the first slice"));
+  abandoned.dispose();
+  assert.throws(()=>abandoned.takeStage(),/consumed/);
+  assert.equal(disposed,3);assert.equal(closed,3);
 });
 
 test("标题探索：等人物或等城镇时退出，撤掉两份读取，晚到的布置不编译也不重试",async t=>{

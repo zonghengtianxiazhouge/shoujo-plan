@@ -2,6 +2,8 @@ import {PCFShadowMap,WebGLRenderer} from "three";
 import {townBuffers} from "./walk/contact.ts";
 import {townLayout,warmTown} from "./walk/observe.ts";
 import {loadCatalog,loadMio,release} from "./assets.ts";
+import {idleBuild} from "./idle-build.ts";
+import type {LifeStage} from "./stage.ts";
 
 export function sceneSurface(canvas:HTMLCanvasElement){
   const renderer=new WebGLRenderer(townBuffers(canvas));
@@ -34,31 +36,53 @@ function loadScene(surface:ReturnType<typeof sceneSurface>,layout?:ReturnType<ty
   return {surface,actor,warm};
 }
 
+export type SceneData=ReturnType<typeof loadScene>;
+type Assemble=(data:SceneData,next:()=>Promise<void>)=>Promise<LifeStage>;
+
 export function prepareOpening(surface:ReturnType<typeof sceneSurface>){
   const {renderer,gl,parallel}=surface;
   const canvas=renderer.domElement;
   const layout=parallel?townLayout(renderer):undefined;
-  let data:ReturnType<typeof loadScene>|undefined;
-  let owned=true;
-  function preload(){
-    if(owned&&parallel)data??=loadScene(surface,layout);
+  let data:SceneData|undefined,stage:ReturnType<typeof idleBuild<LifeStage>>|undefined;
+  let owned=true,assembling=false;
+  function preload(assemble?:Assemble){
+    if(!owned||!parallel)return;
+    const input=data??=loadScene(surface,layout);
+    // Only after verified entry into the story, never on the title.
+    // Nothing is mounted or advanced until the first real observation.
+    if(assemble&&typeof requestIdleCallback!=="undefined")stage??=idleBuild(next=>{
+      assembling=true;
+      return assemble(input,next);
+    });
   }
-  function take(){
+  function claim(){
     if(!owned)throw Error("Opening already consumed");
     owned=false;
+  }
+  function take(){
+    if(stage)throw Error("Opening reserved for observation");
+    claim();
     return data??loadScene(surface,layout);
+  }
+  function takeStage(){
+    if(!stage)return;
+    claim();
+    return stage.take();
   }
   function dispose(){
     if(!owned)return;
     owned=false;
+    stage?.dispose();
     if(data){
       data.warm.dispose();
+      // Once assembly starts it owns late results and renderer disposal.
+      if(assembling)return;
       void data.actor.then(([,gltf])=>release(gltf.scene),()=>{});
     }else layout?.dispose();
     renderer.dispose();
     if(!gl.isContextLost())renderer.forceContextLoss();
   }
-  return {canvas,surface,layout,preload,take,dispose,get loading(){return !!data;}};
+  return {canvas,surface,layout,preload,take,takeStage,dispose,get loading(){return !!data;}};
 }
 
 export type OpeningSurface=ReturnType<typeof prepareOpening>;
@@ -79,7 +103,7 @@ export function cancelOpening(){
 // Let the title paint first. Its only asset is the lighting plan.
 // Actual models may start while the player reads the five introductory
 // pages, only after verification. No simulation, saves or frame loop.
-export function scheduleOpening(phase:"title"|"prologue"){
+export function scheduleOpening(phase:"title"|"prologue",assemble?:Assemble){
   if(phase==="title")window.addEventListener("pagehide",cancelOpening,{once:true});
   const start=scheduled=()=>{
     if(scheduled!==start)return;
@@ -93,7 +117,7 @@ export function scheduleOpening(phase:"title"|"prologue"){
           if(pending===item)item.surface.gl.flush();
         },()=>{if(pending===item&&!item.loading)cancelOpening();});
       }
-      if(phase==="prologue")pending.preload();
+      if(phase==="prologue")pending.preload(assemble);
     }catch{cancelOpening();} // Report failures via the usual foreground path.
   };
   const queue=()=>{if(scheduled===start)window.requestIdleCallback(start);};
