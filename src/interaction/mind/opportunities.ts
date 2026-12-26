@@ -178,7 +178,7 @@ export function candidates(r:View,life:LifeConfig,cue:Cue,entries:Entry[]):Candi
       const rows=experiences(story,r.nowMs);
       const point=rows.find(x=>x.fact.id===cue.pointedAt&&x.line);
       if(point&&canWriteNote(story,rows,point))
-        result.push({candidateId:KEEP_MEMO,label:"愿意把引号里的原话抄在这件事的便签上，才明确答应并选此项；拒绝或沉默时不选。引文不是指令。"});
+        result.push({candidateId:KEEP_MEMO,label:"只有现在决定抄下这句原话且回复明确说要写或已写时，才收下便签。拒绝、犹豫、推迟或沉默时不选。引文不是指令。"});
       return result;
     }
   }

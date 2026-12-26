@@ -38,17 +38,29 @@ export type Decision=Ticket&{value:Json;error?:string}&(
   {kind:"turn";cue:Cue}|{kind:"judge";night:boolean}|{kind:"review"|"growth";day:number});
 const record=(ctx:SimulationContext,entry:Entry)=>ctx.note(NOTE,entry);
 
-// A reply alone can never authorize a note. A contradictory refusal or
-// silence also vetoes the structured choice, just as for an invitation.
-function memoRefused(say:string){
-  // Judge the reply, not the words she is copying onto the note.
-  const spoken=say.replace(/「[^」]*」|『[^』]*』|“[^”]*”|‘[^’]*’|"[^"]*"/gu,"").replace(/\s/gu,"");
-  if(!/[\p{L}\p{N}]/u.test(spoken))return true;
-  const no=/(?:算了|不愿意|拒绝|没空|(?:^|[，。！？；,!?;])(?:再说|不要|不用了|不行|不了|不想)(?:[了吧啊呀。！…，]|$))/u;
-  // A 把/将 object can separate the negation from the verb, but never
-  // borrow a verb from a later clause ("不用担心，我会记下来").
-  const decline=/[不没别](?:太想|想要?|会|打算|要|能|方便|愿意)?(?:先|再|去)?(?:[把将][^，。！？…；、,!?;]*)?(?:写|记|留|抄|收|答应)|(?:下次|回头|以后|等会儿?)再(?:写|记|留|抄)/u;
-  return no.test(spoken)||decline.test(spoken);
+// The action alone is not permission; require a present commitment in her
+// own words. The text being copied, guesses and reported speech never vote.
+function memoClause(text:string){
+  const clause=text.replace(/不用担心|别担心|不会忘记|不会忘|忘不了/gu,"");
+  // Denying reluctance isn't a commitment: a separate "我现在就写" can be.
+  if(!clause||/^(?:我)?(?:并|倒|也)?不是不(?:想|愿意|打算|肯|会)/u.test(clause))return "neutral";
+  const later=/改天|以后|回头|下次再|之后再|再说|再想|等.+再|稍后|晚点|待会|过会|明天|有空|先等/u;
+  const uncertain=/也许|可能|看情况|如果|假如|考虑|犹豫|好像|大概|开玩笑|反悔|划掉|擦掉|作废/u;
+  if(/[不没别]|拒绝|算了/u.test(clause)||later.test(clause)||uncertain.test(clause))return "veto";
+  if(/[?吗]|么$|能否|是否|想过|以前|上次|昨天|当时|你说|你让我|让[你他她]|她说/u.test(clause))return "neutral";
+
+  // A polite reply ("嗯，我听见了") has no writing act. Conversely, a
+  // request ("你写下来") has no first-person commitment or completed note.
+  const verb=/(?:写|抄|记)(?:下|在|到|上|好|进|完|便签|了|啦|哦|吧|$)|留(?:张|个|一张|下.*便签)/u;
+  const promise=/^(?:嗯|好[的吧呀]?|行|那)?(?:我(?:会|来|愿意|可以|现在|这就|马上|先|就|已经|帮你|替你|给你|把|将|在|写|抄|记|留)|现在|这就|马上)/u;
+  const done=/^(?:我)?(?:已经|刚刚?|都)?(?:写|抄|记)(?:下(?:来)?|上|好|完)(?:了|啦|咯)/u;
+  return verb.test(clause)&&(promise.test(clause)||done.test(clause))?"now":"neutral";
+}
+function acceptsMemo(say:string){
+  const spoken=say.normalize("NFKC").replace(/「[^」]*」|『[^』]*』|“[^”]*”|‘[^’]*’|"[^"]*"/gu,"")
+    .replace(/[^\S\n]/gu,"");
+  const votes=spoken.split(/[,。.!;:、…\n]|(?<=\?)|但是|可是|不过|但|只是/u).map(memoClause);
+  return votes.includes("now")&&!votes.includes("veto");
 }
 
 // Project only the delivered line into the established conversation / diary UI.
@@ -127,7 +139,7 @@ function commit(ctx:SimulationContext,life:LifeConfig,options:InteractionOptions
       const refusal=/^(?:算了|不去|没空|不行|不了|不想去|不去了|再说)(?:了|吧|啊)?[。!！…]*$/u.test(result.say);
       const needsYes=isInvitation(action)||action==="accept_invite";
       if(action&&(!selected||needsYes&&(!result.say||refusal)||action==="decline_invite"&&!result.say||
-        action===KEEP_MEMO&&memoRefused(result.say)))t.ignored=action;
+        action===KEEP_MEMO&&!acceptsMemo(result.say)))t.ignored=action;
       if(selected?.offer&&!t.ignored)t.offer=selected.offer;
       if(cue.scene==="voice"&&!result.say)t.pause=outside?"glance":"pause";
       if(selected?.slot||selected?.cancel){
@@ -275,8 +287,11 @@ export function verifyMind(snapshot:EngineSnapshot,life:LifeConfig){
           if(e.cue.queued)check(e.cue.queued===e.owner&&!e.cue.retry&&turn.pointedAt===e.cue.pointedAt&&
             sameJson(s.jobs["u-"+e.owner]?.mindLines,e.cue.incoming));
           if(e.result)check((turn.reply?.text??"")===e.result.say&&(turn.reply?.at??turn.silence?.at)===e.at);
+          // Validate the original delivered receipt, not a new interpretation
+          // of her words. Earlier saves may predate the stricter consent rule.
+          if(e.result?.do.action===KEEP_MEMO&&e.ignored)check(!turn.reply?.takeIdea&&turn.receipt?.scene?.idea!=="memo");
           if(e.result?.do.action===KEEP_MEMO&&!e.ignored){
-            check(e.cue.scene==="voice"&&!memoRefused(e.result.say)&&turn.sent?.paper&&turn.pointedAt&&
+            check(e.cue.scene==="voice"&&e.result.say&&turn.sent?.paper&&turn.pointedAt&&
               turn.pointedAt===e.cue.pointedAt&&turn.receipt?.scene?.idea==="memo"&&turn.receipt.scene.fact===turn.pointedAt&&
               turn.reply?.mode==="model"&&turn.reply.takeIdea===true);
           }

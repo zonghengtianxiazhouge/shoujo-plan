@@ -223,12 +223,32 @@ test("只听见、拒绝、沉默、普通引述都不算收下便签",async()=>
     }
     assert.equal(replies.length,0);
     assert.ok(notePoint(town.restore(saved(e)),{id:point}));
-    replies.push(reply("不用担心，我会把「别急着翻答案」写在这里。","keep_memo"));
-    await s.say(input,point,{paper:true});
-    assert.equal(latestTurn(e).reply?.takeIdea,true);
-    assert.deepEqual(latestTurn(e).receipt?.scene,{fact:point,idea:"memo"});
-    assert.ok(moment(town.restore(saved(e)),"episode-memo"));
   }finally{s.close();}
+});
+
+test("只有明确答应当下落纸才采纳；不让矛盾的结构化动作替她表态",async()=>{
+  for(const [line,accept] of [
+    ["我不打算替你写这张便签。",false],["写便签？才不要呢。",false],["我不是不想写，我现在就写。",true],
+    ["我现在就写……算了。",false],["我不是不想写，等明天再说吧。",false],["我听到了。",false],
+    ["你记下来。",false],["我不是不想写。",false],["我记下来好不好？",false],["不用担心，我会把『别急着翻答案』写在这里。",true],["我刚刚记下来了。",true]
+  ] as const){
+    const e=town.start(20261206,"aoniwa");e.advanceVirtual(at(7,19,5)-e.nowMs);
+    const s=bindMioSession(e,town),point=moment(e,"study-outline")!.id;
+    let requests=0;
+    try{
+      s.ordinary({async respond(r){
+        if(r.data.mind!=="voice")return {text:'{"changes":[]}'};
+        requests++;
+        return reply(line,"keep_memo");
+      }});
+      await s.say("给下次留张便签「别急着翻答案」",point,{paper:true});
+      const turn=latestTurn(e);
+      assert.equal(requests,1);assert.equal(turn.reply?.text,line);
+      assert.equal(turn.reply?.takeIdea===true,accept,line);
+      assert.deepEqual(turn.receipt?.scene,accept?{fact:point,idea:"memo"}:undefined);
+      assert.equal(!!moment(town.restore(saved(e)),"episode-memo"),accept,line);
+    }finally{s.close();}
+  }
 });
 
 test("联网便签：排队未送达，读档重试后同一件事只留一张，跨日仍可查且只在澪本人经历中",async()=>{
