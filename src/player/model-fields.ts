@@ -113,8 +113,8 @@ export function entryFields() {
   </div>`;
 }
 export function modelSection(channel: Channel, title: string) {
-  return `<section class="settings-group">
-    ${title?`<h3>${title}</h3>`:""}
+  return `<section class="settings-group model-channel">
+    ${title?`<header><h3>${title}</h3><output id="mc-tokens"></output></header>`:""}
     <output id="${channel}-status" class="settings-model-status" role="status"></output>
     <details class="settings-tasks" id="${channel}-fields" open>
       <summary hidden>查看连接设置</summary>
@@ -127,7 +127,7 @@ export function modelSection(channel: Channel, title: string) {
         ${addressFields(channel,providerPresets.deepseek.baseURL)}${effortField(channel)}
       </details>
     </details>
-    <div id="${channel}-local-settings" hidden>
+    <div class="local-model" id="${channel}-local-settings" hidden>
       <label class="settings-toggle"><input type="checkbox" id="${channel}-remember"><span>在这台电脑上加密记住</span></label>
       <p id="${channel}-remember-note" class="settings-help" role="status"></p>
       <div class="settings-actions">

@@ -47,7 +47,6 @@ const sections: Record<Category,string> = {
       ${travelButtons}</section>`,
   models: `${modelCenterHTML}<div id="mc-routes">
     ${modelSection("ordinary","默认模型")}
-    <output id="mc-tokens"></output>
     ${schoolHTML}
     ${advancedSettings()}
     <p class="settings-intro" id="model-setting-intro">验证和使用可能计费。密钥与相关经历仅发送给你选择的服务。</p>
@@ -484,6 +483,7 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
       const fields=el<HTMLDetailsElement>(channel+"-fields");
       const summary=fields.querySelector("summary")!;
       const editing=!connected;
+      fields.closest("section")!.toggleAttribute("data-connected",!!connected);
       if(summary.hidden!==editing){
         summary.hidden=editing;fields.open=editing;
       }
@@ -515,7 +515,7 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
       disable(restore,locked || Boolean(connected) || savedInUse);
       disable(forget,working);
       setText(el(channel+"-remember-note"),damaged?"无法读取旧设置。可先忘记，再重新连接。":
-        savedInUse?"已在本机记住，无需重填密钥。":
+        savedInUse?(connected?"已在本机记住":"已在本机记住，无需重填密钥。"):
         saved?"本次未沿用已记住的密钥。重新勾选后才会替换。":"");
       el(channel+"-local-settings").hidden=shared||(!profileVault?.available||!!connected)&&!damaged&&!saved;
       setText(button(channel+"-connect"),savedInUse?"验证并重新连接":"验证并连接");

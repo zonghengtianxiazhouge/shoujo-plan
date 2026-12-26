@@ -159,7 +159,7 @@
 .wind-body #settings-models .task-route>summary span{color:var(--milk)}
 .wind-body #settings-models .settings-intro{padding:.2em 0}
 .wind-body #settings-models :is(.settings-group :is(label,p,button,small),.settings-intro){font-size:inherit}
-.wind-body #settings-models .settings-group h3{font-size:1.18em}
+.wind-body #settings-models .model-channel>header h3{font-size:1.18em;margin:0;border:0;padding:0}
 .wind-body .school-row{display:flex;align-items:center;flex-wrap:wrap;gap:.15em 1.15em}
 .wind-body #school-state,.wind-body #school-usage summary{color:var(--gold)}
 .wind-body #school-life p{margin:.3em 0 .55em;line-height:1.6;text-wrap:pretty}

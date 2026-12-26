@@ -172,7 +172,7 @@ export function windSettings(node:HTMLElement,view:()=>Observation,apply:(rate:n
       setText(caption,"全知视角");
       explain(toggle.checked?"能看见更多人物状态，不改变澪的所见所闻。":"只看此刻能观察到的生活。");
     }else{
-      setText(caption,(target!.passed?"已过 · ":"")+target!.label+" "+target!.clock);
+      setText(caption,target!.passed?target!.clock+(moment.time-target!.time<60_000?" 已到":" 已过"):target!.label+" "+target!.clock);
       explain("");
     }
   }

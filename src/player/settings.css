@@ -128,6 +128,15 @@
 #mc-pending:not([hidden]) {display:flex;flex-wrap:wrap;align-items:center;gap:.65em;margin-bottom:1em;padding:.75em;background:var(--ui-tint);border-radius:8px}
 #mc-pending span {margin-right:auto}
 #mc-status:not(:empty) {display:block;padding:12px;color:var(--ui-strong);background:var(--ui-tint)}
-#mc-tokens {display:block;font-variant-numeric:tabular-nums;margin:.7em 0;line-height:1.65}
+.model-channel>header,.model-channel[data-connected],.model-channel[data-connected]>.local-model {
+  display:flex;align-items:center;flex-wrap:wrap;gap:.35em 1.25em;
+}
+.model-channel>header {flex-basis:100%;justify-content:space-between;border-bottom:1px solid var(--ui-line);padding:.17em 0 .58em;margin-bottom:.4em}
+#mc-tokens {font-variant-numeric:tabular-nums;line-height:1.65;overflow-wrap:anywhere}
+.model-channel[data-connected] :is(.settings-model-status,.settings-actions,.local-model p),
+.model-channel[data-connected]>.settings-tasks {margin:0}
+.model-channel[data-connected]>.settings-tasks[open] {flex-basis:100%;min-width:0}
+.model-channel[data-connected]>.settings-model-status {flex:1 1 13em;min-width:0}
+.model-channel[data-connected]>.local-model {flex-basis:100%;order:1}
 .task-route {padding-block:.28em;border-block-end:1px solid var(--ui-line)}
 .task-route>summary span {float:right;max-width:48%;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;font-weight:400}

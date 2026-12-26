@@ -13,7 +13,7 @@ export const schoolHTML=`<section class="settings-group" id="school-life" hidden
     <summary>今天的交谈</summary>
     <p id="school-limit"></p>
     <table><caption id="school-date"></caption>
-      <thead><tr><th>人物</th><th>本局交谈决定</th></tr></thead>
+      <thead><tr><th>人物</th><th>今日交谈决定</th></tr></thead>
       <tbody>${castIds.map(id=>`<tr><th scope="row">${townCards[id].name}</th><td></td></tr>`).join("")}</tbody>
     </table>
     <p>断开或读档后需重新开启。</p>

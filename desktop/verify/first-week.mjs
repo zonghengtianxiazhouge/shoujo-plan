@@ -314,7 +314,7 @@ await run("school",async({app,p,loc,click,shot,service,counts})=>{
   const completed=Object.values(counts).reduce((a,b)=>a+b,0);
   assert.deepEqual(tokens,{input:completed*12,output:completed*3});
   assert.match(await loc("#mc-tokens").innerText(),/累计输入.*输出/);
-  const names={lead:"澪",chinatsu:"千夏",rina:"莉奈",shiori:"诗织"};
+  const names={lead:"朝仓澪",chinatsu:"藤原千夏",rina:"水野莉奈",shiori:"小林诗织"};
   assert.deepEqual(rows,Object.entries(names).map(([id,name])=>[name,String(decisions.filter(e=>e.actor===id).length)]));
   console.log("Monday",rows,"tokens",tokens);
   await loc("#school-usage").evaluate(el=>el.scrollIntoView({block:"center"}));await shot("counts");

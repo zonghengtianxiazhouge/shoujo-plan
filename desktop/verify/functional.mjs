@@ -171,7 +171,9 @@ export async function verifyRestart(app,opts,profile,tmp){
     await sleep(2600);
     const resumed=await launch("electron",opts,profile);
     try{
-      await resumed.page.locator("#town-start[data-ready]").waitFor();
+      // No credential was saved in this fixture. The title is usable without
+      // data-ready (that flag means "connect without opening the form").
+      await resumed.page.locator("#town-start:enabled").filter({hasText:"继续"}).waitFor();
       const atTitle=readRuntimeCache(await checkpoint(resumed.page));
       assert.equal(atTitle.timeline?.id,before.timeline.id);
       assert.equal(atTitle.snapshot.clock.paused,false);
