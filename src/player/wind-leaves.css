@@ -76,6 +76,7 @@
 #player[data-wind] .diary-month::after{content:"月  ▾";margin-left:4px}
 #player[data-wind] :is(.diary-month,.diary-months button):hover{color:var(--gold)}
 #player[data-wind] .diary-months button:disabled{opacity:.4}
+#player[data-wind] .diary-pocket summary{margin:.8em 0 0;min-height:36px;cursor:pointer;color:var(--pen);font:450 var(--wind-small)/1.8 var(--sans)}
 #player[data-wind] .diary-sheet{
  --pen:#4b4057;--accent:#846691;--rule:#bfabc0a1;--pencil:#6e6278;--page:#faf8f1;
  justify-self:center;position:relative;display:flex;flex-direction:column;
@@ -141,6 +142,8 @@
  scrollbar-width:thin;scrollbar-color:#ffffff52 transparent;border-radius:0
 }
 #player[data-wind] #archive-day-entries{list-style:none;overflow:visible;padding:0;margin:.15em 0}
+#player[data-wind] .archive-visibility{margin:0 0 1em;color:var(--muted);font:440 var(--wind-small)/1.6 var(--sans)}
+#player[data-wind] .archive-private .icon{width:1.12em;height:1.12em;margin-right:.45em;vertical-align:-.16em;color:var(--gold)}
 #player[data-wind] #archive-day-entries li{
  display:grid;grid-template-columns:3.46em minmax(0,1fr);align-items:baseline;gap:1.12em;position:relative;
  background:none;padding:0;margin:0;border:none;font:440 var(--wind-text)/1.55 var(--sans);letter-spacing:.07em
@@ -161,7 +164,7 @@
 #player[data-wind] #archive-day-entries li>div .archive-kind{font:510 1em/1.55 var(--sans);color:var(--milk);letter-spacing:.09em}
 #player[data-wind] #archive-day-entries .archive-kind::before{content:none}
 #player[data-wind] #archive-day-entries li>div p,#player[data-wind] .archive-paper .muted{
- color:var(--milk);font:430 var(--wind-small)/1.79 var(--sans);letter-spacing:.055em;padding:0;margin:.21em 0 0;border:none;white-space:pre-wrap
+ color:var(--milk);font:430 var(--wind-text)/1.72 var(--sans);letter-spacing:.055em;padding:0;margin:.21em 0 0;border:none;white-space:pre-wrap
 }
 #player[data-wind] #page-archive .archive-folders:not(:empty){position:relative;max-width:92%;margin:1.4em auto;text-shadow:none}
 
@@ -228,12 +231,23 @@
 #player[data-wind] .scrap-page .scrap-entry{min-height:0;margin:0;padding:0 0 .54em;color:var(--milk);gap:.53em;background:none;outline-offset:-1px}
 #player[data-wind] .scrap-page .scrap-entry+.scrap-entry{padding-top:.84em;border-top:1px solid #ffffff3f}
 #player[data-wind] .scrap-page .scrap-line{
- font:430 var(--wind-small)/1.91 var(--sans);letter-spacing:.074em;color:var(--milk);margin:0;padding:0
+ font:430 var(--wind-text)/1.76 var(--sans);letter-spacing:.06em;color:var(--milk);margin:0;padding:0;background:none
 }
-#player[data-wind] .scrap-page :is(.scrap-when,.scrap-when time,.scrap-when span,.scrap-echo,.scrap-talk summary,.scrap-links button,.scrap-chance,.scrap-retry,.scrap-after,.scrap-talk button){color:var(--gold);font:455 var(--wind-small)/1.62 var(--sans);letter-spacing:.06em}
-#player[data-wind] .scrap-page :is(.scrap-gift,.episode-paper,.scrap-talk blockquote,.scrap-voice,.scrap-receipt){color:var(--pen);text-shadow:none}
+#player[data-wind] .scrap-page :is(.scrap-when,.scrap-when time,.scrap-when span,.scrap-more summary,.scrap-more button){color:var(--gold);font:455 var(--wind-small)/1.62 var(--sans);letter-spacing:.06em}
+#player[data-wind] .scrap-page :is(.scrap-gift,.episode-paper){color:var(--pen);text-shadow:none}
+#player[data-wind] .scrap-page :is(.scrap-more,.scrap-voice){--soft:var(--muted);color:var(--milk);font-size:var(--wind-small)}
+#player[data-wind] .scrap-page .scrap-more summary{color:var(--muted);cursor:pointer;line-height:2.15}
+#player[data-wind] .scrap-page .scrap-more summary:hover{color:var(--gold)}
+#player[data-wind] .scrap-page .scrap-more :is(blockquote,.scrap-difference){color:var(--milk);border-color:#fff6}
+#player[data-wind] .scrap-page .scrap-more .scrap-difference{justify-content:flex-start;font:inherit}
+#player[data-wind] .scrap-page .scrap-more button{display:block;max-width:100%;min-height:36px;text-align:left;text-decoration-color:currentColor}
+#player[data-wind] .scrap-page .scrap-more button:hover{text-decoration:underline;text-underline-offset:.22em}
+#player[data-wind] .scrap-page .scrap-more .scrap-echo{background:none;box-shadow:none;transform:none;margin:.4em 0;padding:.1em 0;width:100%}
+#player[data-wind] .scrap-page .scrap-more .scrap-echo::before{content:none}
+#player[data-wind] .scrap-page .scrap-more .scrap-echo :is(span:first-child,.scrap-echo-mio){color:var(--milk);font:inherit}
+#player[data-wind] .scrap-page .scrap-more .scrap-links{margin:0;padding:0}
 #player[data-wind] .scrap-page .scrap-entry .scrap-entry-foot{display:flex;position:static;border:none;margin:.41em 0 0;justify-content:flex-start;flex-wrap:wrap;padding:0;gap:.51em 1.2em;background:none}
-#player[data-wind] #page-scrapbook .scrap-entry-foot button,
+#player[data-wind] #page-scrapbook .scrap-entry-foot>button,
 #player[data-wind] #page-scrapbook button.scrap-ask,
 #player[data-wind] .scrap-page button.wind-open-day{
  min-height:34px;display:inline-flex;gap:.6em;flex:none;padding:.14em 0;align-items:center;justify-content:flex-start;
@@ -346,11 +360,13 @@
  #player[data-wind] #page-scrapbook .scrap-page .scrap-writing{max-height:none;overflow:visible}
  #player[data-wind] #page-scrapbook .scrap-page>header h2{font-size:1.15em}
  #player[data-wind] #page-archive .archive-leaf{flex:none;max-height:none}
+ #player[data-wind] :is(#page-diary,#page-scrapbook,#page-archive) :is(.diary-layout,.scrap-spread,.archive-reader){height:auto;min-height:100%;overflow:visible}
+ #player[data-wind] #page-archive .archive-paper,#player[data-wind] .diary-lines{overflow:visible;max-height:none}
  #player[data-wind] .archive-files,#player[data-wind] .archive-date-heading{padding:.41em 0 0 .4em}
  #player[data-wind] #page-archive .archive-fields{gap:.91em;margin-bottom:1em}
  #player[data-wind] #archive-day-entries li{grid-template-columns:3.23em minmax(0,1fr);gap:.64em;font-size:16px}
  #player[data-wind] #archive-day-entries li>div{padding-left:.94em}
- #player[data-wind] .diary-sheet{height:auto;padding:20px 23px;min-height:300px;width:calc(100% - 16px);max-width:440px;align-self:center;flex:1 0 auto}
+ #player[data-wind] .diary-sheet{height:auto;max-height:none;padding:20px 23px;min-height:300px;width:calc(100% - 16px);max-width:440px;align-self:center;flex:1 0 auto}
  #player[data-wind] .diary-months:not([hidden]){margin-top:.16em}
  #player[data-wind] .diary-sketch{height:min(20vh,36vw)}
  #player[data-wind] #panel .divine-menu{display:grid;grid-template-columns:repeat(4,1fr);min-height:0}

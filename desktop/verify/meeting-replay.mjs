@@ -144,6 +144,8 @@ try{
       await checkHint(narrator.farewell);
       await shot("end");
       await at("#ask-narrator").click();
+      assert.equal(await at(".slip-attitude[open]").count(),0);
+      await at(".slip-attitude summary").click();
       const note=await at(".slip-body").innerText();
       for(const phrase of narratorNote(e,game.config.life).attitude)assert(note.includes(phrase));
       await shot("note");
