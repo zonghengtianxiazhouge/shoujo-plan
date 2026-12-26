@@ -283,7 +283,7 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
     });
   });
   if(initial)applyModelProfile("ordinary",initial);
-  bindModelCenter(node,readModelProfile,()=>notice("models",""),()=>Boolean(pending||world.busy||channels.some(c=>world.game?.models[c])));
+  const center=bindModelCenter(node,readModelProfile,()=>notice("models",""),()=>Boolean(pending||world.busy||channels.some(c=>world.game?.models[c])));
   for (const channel of channels) {
     button(channel+"-restore").onclick=()=>{
       const saved=profileVault?.profiles[channel];
@@ -307,6 +307,7 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
     },"","update",true);};
     button(channel + "-connect").onclick = () => {
       if (world.busy || pending || world.ended) return;
+      if(!center.allowConnection(channel==="ordinary"&&world.opening))return;
       const beginSchool=channel==="ordinary"&&input("pair-online").checked;
       void run("models", async () => {
         connecting = channel;
