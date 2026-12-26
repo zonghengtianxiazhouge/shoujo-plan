@@ -4,7 +4,10 @@ import type { ProviderConnection } from "../adapters/provider-api.ts";
 import { SimulationAdvanceError } from "../core/engine.ts";
 import type { SimulationEngine } from "../core/engine.ts";
 import { DAY_MS } from "../core/clock.ts";
-import { bindMioSession } from "../app/mio-session.ts";
+import { revisions } from "../interaction/delivery.ts";
+import { heardDialogue } from "../interaction/recent-dialogue.ts";
+import { experiences } from "../content/town/experiences.ts";
+import { bindMioSession,voiceBlocked } from "../app/mio-session.ts";
 import type { PlayerIntentionFixture } from "../app/mio-session.ts";
 import { connectOfficial } from "../app/mio-connection.ts";
 import type { Channel, TaskConnections, TaskModels, TownConnection } from "../app/mio-connection.ts";
@@ -19,7 +22,7 @@ import { log as mindLog } from "../interaction/mind/types.ts";
 import { gestureOf, liveTrial, liveOffer, trialWindow } from "../interaction/voice-book.ts";
 import { offerWindow } from "../interaction/voice-scenes.ts";
 import { sharedSide, voiceReading } from "./voice-reader.ts";
-import type { Job, Turn } from "../interaction/types.ts";
+import type { Job, Sent, Turn } from "../interaction/types.ts";
 import { storyView } from "../story/runtime.ts";
 import type { Chain } from "../story/types.ts";
 import type { Environment, Person } from "../life/types.ts";
@@ -161,7 +164,9 @@ export function mioPlayer(engine: SimulationEngine, definition: ReturnType<typeo
     const jobs = Object.values(state.jobs);
     const jobsByOwner=new Map<string,typeof jobs>();
     for(const job of jobs) { const owned=jobsByOwner.get(job.owner);if(owned)owned.push(job);else jobsByOwner.set(job.owner,[job]); }
-    const failed = jobs.filter(j => j.status === "failed" || j.status === "running");
+    const linked=revisions(state);
+    const failed = jobs.filter(j => (j.status === "failed" || j.status === "running") &&
+      linked.get(j.owner)!=="replaced"&&linked.get(j.owner)!=="pending");
     // The presentation receives public words only, never frames, recall rolls or internal receipts.
     const book=definition.options.voiceBook;
     const p=book&&person();
@@ -172,11 +177,17 @@ export function mioPlayer(engine: SimulationEngine, definition: ReturnType<typeo
     const conversation = turns.map(t => {
       const related = jobsByOwner.get(t.id) ?? [];
       const legacyError = related.find(j => j.error)?.error;
-      const delivery = conversationDelivery(t,related,silent.get(t.id));
+      const revision=linked.get(t.id);
+      const queued=related.some(j=>j.mindLines&&(j.status==="waiting"||j.status==="ready"));
+      const delivery = revision==="replaced"?{text:"未送达 · 已替换",retry:false}:
+        revision==="pending"?{text:"未送达 · 等待改发",retry:false}:
+        queued?{text:"等待澪有空",retry:false}:conversationDelivery(t,related,silent.get(t.id));
       const pick=t.encounter?.pick, at=t.reply?.at??t.silence?.at;
       const gesture=pick?.game==="duel"&&pick.answer!=="pass"?pick.hers:gestureOf(t.reaction?.move);
       const offer=invited===t&&t.reaction?.offer, card=offer&&book?.games[offer];
       return { id:t.id, at:t.at, input:t.input,...sharedSide(t),
+        ...t.pointedAt?{pointedAt:t.pointedAt,paper:t.sent?.paper}:{},
+        ...delivery.retry||queued?{route:session.voiceRoute(t.id),queued}:{},
         ...t.input&&!t.receipt&&delivery.retry?{undelivered:disabled.has(t.id)?disabledMessage:
           legacyError?errors[legacyError]:delivery.text}:{},
         ...silent.has(t.id)&&t.silence?{pauseAt:t.silence.at}:{},
@@ -186,7 +197,7 @@ export function mioPlayer(engine: SimulationEngine, definition: ReturnType<typeo
         ...(card?{until:t.reply!.at+offerWindow,invitation:{game:offer,title:card.title,
           options:card.options.map(({label,words})=>({label,words}))}}:{}),
         reply:displayReply(t),
-        delivery:disabled.has(t.id)&&!t.receipt?disabledMessage:formal ? delivery.text : t.reply ? "" : legacyError ? errors[legacyError] + "，可以重试。" : related.some(j=>j.status==="expired") ?
+        delivery:revision==="replaced"||revision==="pending"?delivery.text:disabled.has(t.id)&&!t.receipt?disabledMessage:formal ? delivery.text : t.reply ? "" : legacyError ? errors[legacyError] + "，可以重试。" : related.some(j=>j.status==="expired") ?
           "这次没有收到回复。" : "已送达，等待澪回应。", retry:delivery.retry };
     });
     const diaryEntries = pages.map(p=>({date:new Date(p.day * DAY_MS).toISOString().slice(0,10),
@@ -196,7 +207,7 @@ export function mioPlayer(engine: SimulationEngine, definition: ReturnType<typeo
     return { thread:turns.map(t => [t.input && "你　" + t.input, t.reply ? "澪　" + displayReply(t)!.text + " 〔" + conversationReply(t)!.source + "〕" :
       (silent.get(t.id)??t.receipt?.disposition ?? "等待回应")].filter(Boolean).join("\n")).join("\n\n"),
       diary:pages.map(p => new Date(p.day * DAY_MS).toISOString().slice(0,10) + "　" + (p.result ? p.result.diary + " 〔" + mode(p.result.mode) + "〕" : "等待写入")).join("\n\n"),
-      diaryPages, conversation, diaryEntries,
+      diaryPages, conversation, diaryEntries,heardPlayer:turns.some(t=>!!heardDialogue(t,engine.nowMs)),
       jobs:jobs.filter(j => ["waiting","ready","running","failed"].includes(j.status)).map(j => j.task + " · " +
         (j.error ? errors[j.error] : j.status === "waiting" ? "等待回复时机" : j.status === "running" ? "进行中或上次中断" : "待处理")).join("\n"),
       retry:failed.length > 0 || jobs.some(j => j.status === "ready"),
@@ -219,6 +230,11 @@ export function mioPlayer(engine: SimulationEngine, definition: ReturnType<typeo
       return t?.until&&engine.nowMs<t.until&&!engine.ended?t:undefined;
     },
     recoverAbandonedGeneration:session.recoverAbandonedGeneration,close(){diagnostics.close();session.close();},idle:session.idle,drain:session.drain,retry:session.retry,advance:session.advance,
+    voiceIssue:session.voiceIssue,
+    subject(id:string){
+      const line=experiences(storyView(engine),engine.nowMs).find(r=>r.fact.id===id)?.line;
+      return {id,line:line||"原来那件事"};
+    },
     retryConversation:(owner:string)=>session.retry({kind:"conversation",owner}),
     retryDiary:()=>session.retry({kind:"diary"}),
     get backgroundSocial(){return session.backgroundSocial;},
@@ -257,13 +273,16 @@ export function mioPlayer(engine: SimulationEngine, definition: ReturnType<typeo
       models[channel] = ""; status[channel] = "离线示例";
       if (channel === "ordinary") ordinaryChanged(false);
     },
-    async say(text:string,pointedAt?:string):Promise<Feedback> {
+    async say(text:string,pointedAt?:string,edit?:Pick<Sent,"replaces"|"paper">):Promise<Feedback> {
       const id = "talk-" + engine.historySize;
-      try { await session.say(text,pointedAt); }
+      try { await session.say(text,pointedAt,edit); }
       catch (cause) {
         if (!formal || cause instanceof SimulationAdvanceError) throw cause;
         const state=interactionView(engine);
-        if (!Object.hasOwn(state.turns,id)) return {speaker:"观察",text:"发送失败，点击重试",accepted:false};
+        if (!Object.hasOwn(state.turns,id)) {
+          const issue=session.voiceIssue(edit?.replaces?session.voiceRoute(edit.replaces):undefined);
+          return {speaker:"观察",text:issue?voiceBlocked[issue]:"发送失败，点击重试",accepted:false};
+        }
         return {speaker:"观察",text:"消息处理失败",accepted:true};
       }
       const state = interactionView(engine), t = state.turns[id];

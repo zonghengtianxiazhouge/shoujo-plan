@@ -130,7 +130,26 @@
 .wind-body #settings-appearance .settings-segment input:checked+span{color:var(--gold);background:linear-gradient(transparent,#ffdd9c1c);border-bottom-color:var(--gold)}
 .wind-body #settings-appearance .settings-segment label:hover input:enabled+span{color:var(--gold)}
 .wind-body .settings-group .settings-actions{gap:.4em 1em}
-.wind-body #settings-models{font-size:var(--wind-small)}
+.wind-body #settings-models{
+ --ui-tint:#332f42;font-size:var(--wind-text)
+}
+.wind-body #settings-models :is(#mc-pending:not([hidden]),#mc-status:not(:empty)){
+ color:var(--milk);background:var(--ui-tint);border:1px solid var(--hair);
+ border-left:3px solid var(--gold);border-radius:4px;margin:0 0 1em;padding:.65em 1em;
+ line-height:1.55;font-size:inherit;text-shadow:none;overflow-wrap:anywhere
+}
+.wind-body #settings-models #mc-pending button{text-shadow:none}
+.wind-body #settings-models #mc-save{color:#302338;background:var(--gold);padding:.3em 1em;border:0;border-radius:4px}
+.wind-body #settings-models #mc-save:hover{background:var(--milk)}
+.wind-body #settings-models :is(summary,output,label,select,button){font-size:inherit}
+.wind-body #settings-models details>summary{cursor:pointer;color:var(--gold);line-height:1.8}
+.wind-body #settings-models :is(.settings-model-status,#mc-evidence,#mc-quote){display:block;overflow-wrap:anywhere}
+.wind-body #settings-models .settings-model-status:empty{display:none}
+.wind-body #settings-models #mc-advanced .mc-tabs{margin:.4em 0 .65em}
+.wind-body #settings-models #mc-advanced .mc-tabs button{border-bottom-color:var(--hair)}
+.wind-body #settings-models #mc-check-bill:not([hidden]){padding-top:.45em}
+.wind-body #settings-models #mc-check-bill input[type=checkbox]{margin-right:.5em}
+.wind-body #settings-models .settings-intro{padding:.2em 0}
 .wind-body #settings-models :is(.settings-group :is(label,p,button,small),.settings-intro){font-size:inherit}
 .wind-body #settings-models .settings-group h3{font-size:1.18em}
 .wind-body .school-row{display:flex;align-items:center;flex-wrap:wrap;gap:.15em 1.15em}
@@ -147,7 +166,7 @@
 .wind-body #settings-models :is(input:not([type=checkbox]),textarea,select),
 .wind-body #settings-advanced select{
  color:var(--milk);background:#22213752;border:1px solid var(--hair);min-height:2.49em;
- font:435 var(--wind-small)/1.45 var(--sans);letter-spacing:.045em;border-radius:3px;box-shadow:none;text-shadow:inherit;min-width:0
+ font:435 var(--wind-text)/1.45 var(--sans);letter-spacing:.045em;border-radius:3px;box-shadow:none;text-shadow:inherit;min-width:0
 }
 .wind-body .settings-group :is(input,select,textarea):focus-visible{outline:1px solid var(--gold)}
 .wind-body .settings-group :is(option,optgroup){color:#443850;background:var(--milk)}

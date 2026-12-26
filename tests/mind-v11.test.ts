@@ -1,10 +1,11 @@
 import { given } from "./fixtures/mind-facts.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { at,town,latestTurn } from "./fixtures/lived-stories.ts";
+import { at,town,latestTurn,moment } from "./fixtures/lived-stories.ts";
 import { view,characterFrame } from "../src/adapters/mind-runner.ts";
 import { bindMioSession } from "../src/app/mio-session.ts";
 import { interactionView } from "../src/interaction/state.ts";
+import { mioPlayer } from "../src/player/mio.ts";
 import { townChronicle } from "../src/player/town-chronicle.ts";
 import { storyView } from "../src/story/runtime.ts";
 import { DAY_MS } from "../src/core/clock.ts";
@@ -106,6 +107,10 @@ test("澪在忙时只排队：没听见不计调用，读档离线不代答，�
       assert.equal(latestTurn(restore).receipt,null);
       assert.equal(calls.length,0);
       const ready=saved(restore);
+      read.ordinary({async respond(){calls.push("关闭后代答");return reply("");}},false,undefined,undefined,
+        {verify:async()=>{},talk:()=>"off",voice:()=>false});
+      await read.drain();
+      assert.equal(interactionView(restore).jobs["u-"+turn.id]?.status,"ready");
       read.ordinary({async respond(r){calls.push(JSON.parse(r.prompt).incoming_messages);return reply("什么事？");}});
       await read.drain();await read.drain();
       assert.deepEqual(calls,[lines]);
@@ -130,6 +135,10 @@ test("澪在忙时只排队：没听见不计调用，读档离线不代答，�
         other.cancelGeneration();await waiting;late(reply("迟到的回答"));
         assert.equal(latestTurn(retry).receipt,null);
         assert.equal(interactionView(retry).jobs["u-"+turn.id]?.error,"interrupted");
+        other.ordinary();
+        await assert.rejects(other.retry({kind:"conversation",owner:turn.id}),/重新连接/);
+        await other.retry();
+        assert.equal(latestTurn(retry).receipt,null);
         other.ordinary({async respond(r){calls.push(JSON.parse(r.prompt).incoming_messages);return reply("在。");}});
         await other.retry({kind:"conversation",owner:turn.id});
         assert.deepEqual(calls,[lines,lines]);
@@ -142,6 +151,149 @@ test("澪在忙时只排队：没听见不计调用，读档离线不代答，�
     assert.equal(delivered,1);
     assert.equal(latestTurn(e).receipt?.at,start+50*60000);
     assert.equal(latestTurn(town.restore(saved(e))).silence?.at,start+50*60000);
+  }finally{s.close();}
+});
+
+test("即时来话失败：断开、读档、关闭表达都不能代答；重连仅按原分句送达一次",async()=>{
+  const e=town.start(undefined,"aoniwa-opening"),s=bindMioSession(e,town);
+  const lines=["在吗？","听得到吗？"];
+  try{
+    s.ordinary({async respond(){return {text:"invalid"};}});
+    await Promise.all(lines.map(line=>s.say(line)));
+    const original=latestTurn(e),scope={kind:"conversation" as const,owner:original.id};
+    assert.equal(interactionView(e).jobs["u-"+original.id]?.mindLines,undefined);
+    s.ordinary();
+    await assert.rejects(s.retry(scope),/重新连接/);
+    await s.retry();await s.drain();
+    assert.equal(latestTurn(e).receipt,null);
+    const loaded=town.restore(saved(e)),ui=mioPlayer(loaded,town);
+    try{
+      const retry=()=>ui.retryConversation(original.id);
+      assert.equal(ui.journal().heardPlayer,false);
+      assert.equal(ui.voiceIssue(ui.journal().conversation[0]!.route),"connect");
+      await assert.rejects(retry(),/重新连接/);
+      let enabled=false;
+      const calls:string[][]=[];
+      ui.enterTown({model:"fixture",attach(session){
+        session.ordinary({async respond(r){
+          if(r.data.mind==="judge")return {text:'{"changes":[]}'};
+          calls.push(JSON.parse(r.prompt).incoming_messages);return reply("听得见。");
+        }},false,undefined,undefined,{verify:async()=>{},talk:()=>"off",voice:()=>enabled});
+        return undefined;
+      }});
+      const before=loaded.historySize;
+      assert.equal(ui.voiceIssue(),"express");
+      assert.equal((await ui.say("只留在草稿")).accepted,false);
+      await assert.rejects(retry(),/回应已关闭/);
+      assert.equal(loaded.historySize,before);
+      assert.deepEqual(calls,[]);
+      enabled=true;
+      const first=retry();
+      await assert.rejects(retry(),/还在处理/);
+      await first;await retry();
+      assert.deepEqual(calls,[lines]);
+      assert.equal(ui.journal().heardPlayer,true);
+      assert.equal(ui.journal().conversation.length,1);
+      assert.equal(latestTurn(town.restore(saved(loaded))).id,original.id);
+      ui.disconnect("ordinary");
+      await ui.say("你好。");
+      assert.equal(latestTurn(loaded).reply?.mode,"mock","主动发起的独立离线示例仍可用");
+    }finally{ui.close();}
+  }finally{s.close();}
+});
+
+test("便签改发：保留原事件和模式，撤销、失败不替换；有效沉默落档后旧句不可再试",async()=>{
+  const e=town.start(20261206,"aoniwa");e.advanceVirtual(at(7,19,5)-e.nowMs);
+  const ui=mioPlayer(e,town),point=moment(e,"study-outline")!.id;
+  const original="给下次留张便签「圈住那一题」",revision="给下次留张便签「明天再看看」";
+  const calls:string[][]=[],points:string[]=[];let ok=false;
+  const connect=()=>ui.enterTown({model:"fixture",attach(session){
+    session.ordinary({async respond(r){
+      if(r.data.mind==="judge")return {text:'{"changes":[]}'};
+      const data=JSON.parse(r.prompt);
+      calls.push(data.incoming_messages);points.push(data.指给你看);
+      return ok?reply(""):{text:"invalid"};
+    }});
+    return undefined;
+  }});
+  try{
+    connect();
+    const privateFact=storyView(e).facts.find(f=>f.tag==="private-message-history")!;
+    assert.equal((await ui.say(original,privateFact.id,{paper:true})).accepted,false);
+    assert.equal(calls.length,0,"不为无权指向的事调用模型");
+    await ui.say(original,point,{paper:true});
+    const first=latestTurn(e).id;
+    await ui.retryConversation(first);
+    const failed=ui.journal().conversation.at(-1)!;
+    assert.equal(failed.id,first);assert.equal(failed.pointedAt,point);assert.equal(failed.paper,true);
+    assert.match(ui.subject(point).line,/作业本/);
+    const sleeping=town.restore(saved(e)),night=bindMioSession(sleeping,town);
+    try{
+      sleeping.advanceVirtual(at(7,22,45)-sleeping.nowMs);
+      night.ordinary({async respond(){calls.push(["不该发出"]);return reply("");}});
+      await assert.rejects(night.retry({kind:"conversation",owner:first}),/睡着了，醒来再试/);
+      assert.equal(latestTurn(sleeping).receipt,null);
+    }finally{night.close();}
+    const edit=()=>ui.say(revision,point,{paper:true,replaces:first});
+    ui.disconnect("ordinary");
+    assert.equal((await edit()).accepted,false);
+    assert.deepEqual(calls,[[original],[original]]);
+    connect();
+    const cancelled=edit();ui.cancelGeneration();await cancelled;
+    assert.equal(ui.journal().conversation.length,1);
+    assert.equal(ui.journal().conversation[0]!.retry,true);
+    await edit();
+    const second=latestTurn(e);
+    assert.equal(second.pointedAt,point);assert.equal(second.sent?.replaces,first);
+    assert.ok(ui.journal().conversation.every(t=>t.retry));
+    ok=true;await ui.retryConversation(second.id);
+    assert.ok(latestTurn(e).silence);
+    assert.match(points[0]!,/我在页边留下/);
+    assert.notEqual(points[0],ui.subject(point).line,"不能把玩家旁白传给本人");
+    assert.equal(new Set(points).size,1,"重试和改发给澪看的仍是同一件事");
+    const count=calls.length;
+    await ui.retryConversation(first);await ui.retry();
+    assert.equal(calls.length,count);
+    const restored=town.restore(saved(e)),other=mioPlayer(restored,town);
+    try{
+      const history=other.journal().conversation;
+      assert.equal(history.length,2);
+      assert.match(history[0]!.delivery,/未送达.*已替换/);
+      assert.equal(history[0]!.retry,false);assert.equal(history[1]!.paper,true);
+      await other.retryConversation(first);
+      assert.equal(interactionView(restored).turns[first]!.receipt,null);
+      const forged=saved(restored);
+      const state=forged.world.attributes["interaction.world"] as unknown as ReturnType<typeof interactionView>;
+      delete state.turns[second.id]!.sent;
+      assert.throws(()=>town.restore(forged),/原记录不符/);
+    }finally{other.close();}
+  }finally{ui.close();}
+});
+
+test("上课时重试有原因；排队改发须等实际听见，跨档不重发旧句",async()=>{
+  const e=town.start(20261206,"aoniwa");e.advanceVirtual(at(7,7,45)-e.nowMs);
+  const s=bindMioSession(e,town),point=moment(e,"happening-tried-eat-bread")!.id;
+  try{
+    s.ordinary({async respond(){return {text:"invalid"};}});
+    await s.say("明早呢？",point);
+    const first=latestTurn(e).id;
+    e.advanceVirtual(at(7,8,15)-e.nowMs);
+    await assert.rejects(s.retry({kind:"conversation",owner:first}),/等她有空再试/);
+    await s.say("明早也吃吗？",point,{replaces:first,paper:false});
+    const restored=town.restore(saved(e)),ui=mioPlayer(restored,town);
+    try{
+      const prior=()=>ui.journal().conversation.find(t=>t.id===first)!;
+      assert.match(prior().delivery,/等待改发/);assert.equal(prior().retry,false);
+      await ui.retryConversation(first);
+      restored.advanceVirtual(at(7,12)-restored.nowMs);
+      ui.enterTown({model:"fixture",attach(session){
+        session.ordinary({async respond(){return reply("也许。");}});return undefined;
+      }});
+      await ui.drain();
+      assert.match(prior().delivery,/已替换/);
+      assert.equal(interactionView(restored).turns[first]!.receipt,null);
+      assert.equal(latestTurn(town.restore(saved(restored))).pointedAt,point);
+    }finally{ui.close();}
   }finally{s.close();}
 });
 

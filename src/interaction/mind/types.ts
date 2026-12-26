@@ -13,7 +13,7 @@ export type Mood={feeling:string;about:string;intensity:"light"|"medium"|"high";
 export type Beat="open"|"drop"|"leave";
 export type TurnResult={mind:string;say:string;mood:Mood|null;do:{beat:Beat;volume:"normal"|"whisper";concern:Concern|null;action:string|null}};
 export type Cue={actor:PersonId;scene:Scene;reason:string;key:string;peer?:PersonId;root?:string;depth?:number;
-  remind?:string;notice?:string;incoming?:string[];pointedAt?:string;retry?:string;queued?:string;fast?:boolean};
+  remind?:string;notice?:string;incoming?:string[];pointedAt?:string;sent?:import("../types.ts").Sent;retry?:string;queued?:string;fast?:boolean};
 export type TurnNote={kind:"turn";cue:Cue;place:string|null;result:TurnResult|null;pause?:"glance"|"pause";offer?:Slot;booking?:{id:string;time:number};ignored?:string;error?:string;owner?:string};
 export type Heard={kind:"heard";turn:string;root:string;peer:PersonId;place:string;listeners:PersonId[];say:string;
   whisper:boolean;action:string|null;booking?:string;blocked?:string;depth:number;stop:boolean;missed:boolean;fast:boolean};

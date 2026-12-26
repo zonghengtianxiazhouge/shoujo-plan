@@ -5,8 +5,10 @@ type Usage=NonNullable<TaskResult["usage"]>;
 type Prices=[number,number,number,number];
 export type Entry={id:string; day:string; hour?:number; parent?:"social"|"autonomy"; actor:string; kind:JobKind; probe:boolean; merged:boolean;
   reserved:number|null; cost:number|null; status:"pending"|"reported"|"missing"; usage?:Usage;
-  price:"manual"|"astra"|"unknown"};
+  price:"manual"|"astra"|"unknown"; bytes?:number; submittedAtMs?:number;
+  reconciled?:"bill"|"rates"; historicalPrices?:Prices};
 const ledgerKey="shoujo.model.ledger.v1";
+const requestKey=(id:string)=>ledgerKey+":"+id;
 export function ledger(store:Pick<Storage,"getItem">=localStorage):Entry[]{
   const raw=store.getItem(ledgerKey);
   if(raw===null)return [];
@@ -19,6 +21,7 @@ export function ledger(store:Pick<Storage,"getItem">=localStorage):Entry[]{
 }
 export function cost(u:Usage,p:Prices){
   const {input,output,cacheRead:r,cacheWrite:w}=u;
+  if(![input,output,r??0,w??0].every(n=>Number.isSafeInteger(n)&&n>=0))return null;
   if((r??0)+(w??0)>input)return null;
   if(r===undefined&&p[1]!==p[0]||w===undefined&&p[2]!==p[0])return null;
   return ((input-(r??0)-(w??0))*p[0]+(r??0)*p[1]+(w??0)*p[2]+output*p[3])/1e6;
@@ -28,16 +31,26 @@ export function priceFor(rule:Layer,astra:boolean){
   return rule.prices?rates(rule.prices):astra?[8,.4,20,40] as Prices:null;
 }
 type Attempt={day:string;hour?:number;parent?:"social"|"autonomy";actor:string;kind:JobKind;probe:boolean;merged:boolean;bytes:number;output:number;astra:boolean;rule:Layer};
-export function reserve(rows:Entry[],p:Policy,a:Attempt):Entry{
+export function reserve(rows:Entry[],p:Policy,a:Attempt,id=crypto.randomUUID()):Entry{
   const {kind,actor,day,probe,merged,rule}=a;
   const price=priceFor(rule,a.astra);
   const reserved=price?((a.bytes+1024)*Math.max(...price.slice(0,3))+a.output*price[3])/1e6:null;
   function check(cap:number|undefined,group:Entry[]){
     if(cap===undefined)return;
-    if(reserved===null||group.some(x=>x.cost===null&&x.reserved===null))
-      throw new ModelBlocked("单价未知，无法核对累计预算。请设置单价；旧的未知账目仍占用预算。");
-    if(group.reduce((n,x)=>n+(x.cost??x.reserved!),0)+reserved>cap)
-      throw new ModelBlocked("预算不足，未发送。请提高上限或降低输出上限。");
+    if(reserved===null)throw new ModelBlocked("本次单价未知，未发送。请先在「任务与预算」填写单价。");
+    let used=0,open=0,unknown=0;
+    for(const row of group){
+      const amount=row.cost??row.reserved;
+      if(amount===null)unknown++;
+      else used+=amount;
+      if(row.cost===null)open++;
+    }
+    if(unknown)throw new ModelBlocked(`有 ${unknown} 笔费用未知，未发送。请在「用量账本」核对。`);
+    if(used+reserved>cap){
+      const money=(v:number)=>"$"+Number(v.toPrecision(7));
+      const hint=open?`可在「用量账本」核对 ${open} 笔未结预留。`:"可减少输出上限或调整预算。";
+      throw new ModelBlocked(`预算不足，未发送。本次需预留 ${money(reserved)}，可用 ${money(Math.max(0,cap-used))}。${hint}`);
+    }
   }
   check(p.rules.all?.cap,rows);
   for(const part of merged?[kind,"growth" as const]:[kind]){
@@ -48,7 +61,7 @@ export function reserve(rows:Entry[],p:Policy,a:Attempt):Entry{
     const limit=resolve(p,part,actor).value.times;
     if(!probe&&limit&&own.filter(x=>!x.probe&&x.day===day).length>=limit)throw new ModelBlocked("今天这项任务已达次数上限。");
   }
-  const row:Entry={id:crypto.randomUUID(),kind,actor,day,...a.hour===undefined?{}:{hour:a.hour},...a.parent?{parent:a.parent}:{},probe,merged,reserved,cost:null,status:"pending",
+  const row:Entry={id,kind,actor,day,...a.hour===undefined?{}:{hour:a.hour},...a.parent?{parent:a.parent}:{},probe,merged,bytes:a.bytes,reserved,cost:null,status:"pending",
     price:rule.prices?"manual":a.astra?"astra":"unknown"};
   rows.push(row);
   return row;
@@ -71,22 +84,76 @@ async function update<T>(action:(rows:Entry[])=>T){
     return value;
   });
 }
+type Evidence=({amount:string}|{prices:string})&{confirmZero?:boolean};
+export function billAmount(text:string){
+  const value=text.trim(),amount=Number(value);
+  if(!/^(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/.test(value))
+    throw Error("请填写账单上的美元金额，不能留空或填负数。");
+  if(!Number.isFinite(amount)||amount>Number.MAX_SAFE_INTEGER||amount===0&&/[1-9]/.test(value.split(/[eE]/,1)[0]!))
+    throw Error("金额太大或太小，无法准确核对。");
+  return amount;
+}
+// Lock only this request during I/O. A second window cannot release its reserve,
+// and a renderer restart leaves no stale lock on an unfinished historical row.
+export async function reconcile(id:string,evidence:Evidence):Promise<Entry>{
+  return navigator.locks.request(requestKey(id),{ifAvailable:true},async lock=>{
+    if(!lock)throw Error("这笔请求仍在进行，请稍后刷新。");
+    return update(rows=>{
+      const matches=rows.filter(r=>r.id===id),row=matches[0];
+      if(!row||matches.length!==1)throw Error("无法确认这笔记录，请刷新账本。");
+      if(row.cost!==null)throw Error("这笔记录已经结算，请刷新账本。");
+      let amount:number;
+      if("prices" in evidence){
+        const prices=rates(evidence.prices);
+        const fee=row.usage?cost(row.usage,prices):null;
+        if(fee===null)throw Error("回执用量不足，请按服务商账单填写金额。");
+        amount=fee;
+        row.historicalPrices=prices;
+        row.reconciled="rates";
+      }else{
+        amount=billAmount(evidence.amount);
+        row.reconciled="bill";
+      }
+      if(amount===0&&evidence.confirmZero!==true)throw Error("请先确认服务商没有收费。");
+      row.cost=amount;
+      if(row.status==="pending")row.status=row.usage?"reported":"missing";
+      return row;
+    });
+  });
+}
 export async function meter(policy:Policy,a:Attempt,signal:AbortSignal|undefined,send:(record:(u:Usage|undefined)=>void)=>Promise<TaskResult>){
   if(typeof window==="undefined")return send(()=>{});
-  const row=await update(rows=>{signal?.throwIfAborted();return reserve(rows,policy,a);});
-  let usage:Usage|undefined,received=false;
-  try{
-    const reply=await send(u=>{usage=u;received=true;});
-    received=true;
-    usage=reply.usage;
-    return reply;
-  }finally{
-    if(received)await update(rows=>{
-      const current=rows.find(x=>x.id===row.id);
-      if(!current)throw Error("找不到本次用量记录。");
-      settle(current,usage,priceFor(a.rule,a.astra));
+  const id=crypto.randomUUID();
+  return navigator.locks.request(requestKey(id),async()=>{
+    await update(rows=>{
+      signal?.throwIfAborted();
+      // Wall time is for matching a provider bill in the local ledger only.
+      // It never enters the game clock, a save, or a model request.
+      reserve(rows,policy,a,id).submittedAtMs=Date.now();
     });
-  }
+    // An abort while persisting the reservation is known not to have reached
+    // transport. Once handed off, no reply is not evidence of a free call.
+    if(signal?.aborted){
+      await update(rows=>{
+        const index=rows.findIndex(x=>x.id===id);
+        if(index!==-1)rows.splice(index,1);
+      });
+      signal.throwIfAborted();
+    }
+    let usage:Usage|undefined,received=false;
+    try{
+      const reply=await send(u=>{usage=u;received=true;});
+      received=true;
+      usage=reply.usage;
+      return reply;
+    }finally{
+      if(received)await update(rows=>{
+        const current=rows.find(x=>x.id===id);
+        if(!current)throw Error("找不到本次用量记录。");
+        settle(current,usage,priceFor(a.rule,a.astra));
+      });
+    }
+  });
 }
 export function totals(rows:Entry[]){
   const sum=(f:(r:Entry)=>number|undefined|null)=>rows.length&&rows.every(r=>f(r)!=null)?rows.reduce((n,r)=>n+f(r)!,0):null;

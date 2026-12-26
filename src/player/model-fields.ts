@@ -1,7 +1,7 @@
 import {selectModelServices} from "../adapters/desktop-client.ts";
 import {matchesModelProfile,savedModelCredential} from "../adapters/model-profile.ts";
 import type {ModelCredential,ModelFields,ModelProfile,ModelProfileInput,ModelProfiles} from "../adapters/model-profile.ts";
-import {discoverProviderModels,providerPresets,protocolLabels,protocols} from "../adapters/provider-api.ts";
+import {discoverProviderModels,providerEfforts,providerPresets,protocolLabels,protocols} from "../adapters/provider-api.ts";
 import type {ModelEffort,ModelProtocol,ProviderConnection} from "../adapters/provider-api.ts";
 import type {Channel,ProviderTask,TaskConnections} from "../app/mio-connection.ts";
 import {hasPrivateText} from "../core/private-text.ts";
@@ -25,48 +25,72 @@ function providerOptions(inherit=false) {
 function protocolOptions() {
   return protocols.map(id=>`<option value="${id}">${protocolLabels[id]}</option>`).join("");
 }
-const selectableEfforts = ["default","low","medium","high","xhigh","max"] as const satisfies readonly ModelEffort[];
+export const effortNames:Record<ModelEffort,string>={
+  default:"服务默认",none:"关闭",minimal:"最低",low:"低",medium:"中",high:"高",xhigh:"超高",max:"最高",
+};
+// Keep saved values visible even if the player has just changed the service.
+// Silently selecting the first available value would change the request.
+export function showEfforts(select:HTMLSelectElement,service:ProviderConnection,model:string,selected:string,inherit?:string){
+  const allowed=providerEfforts(service,model);
+  const choices=allowed.map(value=>new Option(effortNames[value],value));
+  if(inherit)choices.unshift(new Option(inherit,""));
+  const invalid=!!selected&&!allowed.includes(selected as ModelEffort);
+  if(invalid){
+    const old=new Option(effortNames[selected as ModelEffort]+"（请重选）",selected);
+    old.disabled=true;choices.push(old);
+  }
+  select.replaceChildren(...choices);select.value=selected;
+  select.setCustomValidity(invalid?"当前服务和型号不支持这个等级，请重新选择。":"");
+}
 function effortField(id:string,task=false) {
-  const field=`<label class="settings-field"><span>思考等级</span><select id="${id}-effort">
-    ${selectableEfforts.filter(v=>v!=="medium"||id==="task-understand").map(value=>`<option value="${value}">${value}</option>`).join("")}</select></label>`;
+  const field=`<label class="settings-field"><span>思考等级</span><select id="${id}-effort"><option value="default">服务默认</option></select></label>`;
   return task?`<label class="settings-toggle"><input type="checkbox" id="${id}-effort-override"><span>单独设置思考等级</span></label>
     <div id="${id}-effort-field" hidden>${field}</div>`:field;
 }
+function keyField(id:string){
+  return `<label class="settings-field"><span>API Key</span><input id="${id}-key" type="password" autocomplete="off" spellcheck="false"></label>`;
+}
 function addressFields(id:string,initial="") {
   return `<label class="settings-field"><span>请求格式</span><select id="${id}-protocol">${protocolOptions()}</select></label>
-    <label class="settings-field"><span>API 基础地址</span><input id="${id}-base" value="${initial}"
-      placeholder="https://example.com/v1" maxlength="384" spellcheck="false" autocomplete="off"></label>
-    <label class="settings-field"><span>API Key</span><input id="${id}-key" type="password" autocomplete="off" spellcheck="false"></label>`;
+    <label class="settings-field"><span>API 地址</span><input id="${id}-base" value="${initial}"
+      placeholder="https://example.com/v1" maxlength="384" spellcheck="false" autocomplete="off"></label>`;
 }
 function listFields(id:string) {
   return `<datalist id="${id}-available"></datalist>
     <div class="settings-actions">
-      ${id==="task-understand"?'<button type="button" id="fill-terra" hidden>填入 Terra 中档</button>':""}
+      ${id==="task-understand"?'<button type="button" id="fill-terra" hidden>填入推荐的理解模型</button>':""}
       <button type="button" id="${id}-fetch-models" data-model-action="list">获取模型列表</button></div>
-    <p id="${id}-model-list-note" class="settings-help" role="status">也可以直接填写模型 ID。</p>`;
+    <p id="${id}-model-list-note" class="settings-help" role="status"></p>`;
 }
 function taskFields(channel:Channel,task:ProviderTask,label:string) {
   const id="task-"+task;
-  return `<details class="settings-tasks"><summary>${label}</summary>
-    ${task==="understand"?'<p class="settings-help">推荐 Terra 中档。这里选用 OpenAI 官方的 gpt-6.1-terra 或 gpt-6-luna 时，会发送最近几句对话和候选回忆，可能包括澪记下的原话。怎么接话仍由表达模型决定。</p>':""}
+  return `<details class="settings-tasks"><summary${task==="story"?' id="story-route-name"':""}>${label}</summary>
+    ${task==="understand"?'<p class="settings-help">理解模型可能收到近期对话和澪记下的原话，回复由表达模型决定。</p>':""}
     <label class="settings-field"><span>服务商</span><select id="${id}-provider">${providerOptions(true)}</select></label>
-    <div id="${id}-address" hidden>${addressFields(id)}</div>
+    <div id="${id}-address" hidden>${addressFields(id)}${keyField(id)}</div>
     <label class="settings-field"><span>模型 ID</span><input id="${id}-model" data-task="${task}"
-      list="${channel}-available" maxlength="192" placeholder="${task==="story"?"留空使用本地剧情":"留空沿用默认模型"}" autocomplete="off" spellcheck="false"></label>
+      list="${channel}-available" maxlength="192" placeholder="${task==="story"?"留空不单独配置":"留空沿用默认模型"}" autocomplete="off" spellcheck="false"></label>
     ${effortField(id,true)}${listFields(id)}</details>`;
+}
+export function advancedSettings(title=false) {
+  const tasks=(channel:Channel,name:string)=>`
+    <details class="settings-tasks" id="${title?"entry":channel}-tasks">
+      <summary>${name}${title?'<span id="entry-routes"></span>':""}</summary>
+      ${taskRows[channel].map(([task,label])=>taskFields(channel,task,label)).join("")}
+    </details>`;
+  return `<details id="mc-advanced" class="settings-tasks settings-group">
+    <summary>高级设置 · 预算与用量</summary>
+    <div id="mc-links"></div>
+    ${tasks("ordinary",title?"单独配置各任务":"交流与日记 · 分项设置")}
+    ${title?"":tasks("wish","神谕 · 分项设置")}
+  </details>`;
 }
 export const schoolCost="交谈和日记会把同学各自的见闻、性格与私下想法发给所选模型，可能额外计费。";
 export function entryFields() {
   return `<div id="mc-routes">
     <label class="settings-field"><span>模型服务商</span><select id="ordinary-provider" required>
       <option value="" disabled selected>选择服务商</option>${providerOptions()}</select></label>
-    <details id="entry-endpoint"><summary>地址与格式<span id="entry-host"></span></summary>
-      <label class="settings-field"><span>API 地址</span><input id="ordinary-base" placeholder="https://example.com/v1"
-        maxlength="384" spellcheck="false" autocomplete="off"></label>
-      <label class="settings-field"><span>请求格式</span><select id="ordinary-protocol">${protocolOptions()}</select></label>
-      ${effortField("ordinary")}
-    </details>
-    <label class="settings-field"><span>API Key</span><input id="ordinary-key" type="password" autocomplete="off" spellcheck="false"></label>
+    ${keyField("ordinary")}
     <div class="entry-model">
       <label class="settings-field"><span>模型 ID</span><input id="ordinary-model" list="ordinary-available"
         maxlength="192" placeholder="填写或从列表选择" autocomplete="off" spellcheck="false"></label>
@@ -74,8 +98,8 @@ export function entryFields() {
       <button type="button" id="ordinary-fetch-models" data-model-action="list">获取列表</button>
     </div>
     <p id="ordinary-model-list-note" hidden></p>
-    <details id="entry-tasks"><summary>单独配置各任务<span id="entry-routes"></span></summary>
-      ${taskRows.ordinary.map(([task,label])=>taskFields("ordinary",task,label)).join("")}
+    <details id="entry-endpoint"><summary>连接选项<span id="entry-host"></span></summary>
+      ${addressFields("ordinary")}${effortField("ordinary")}
     </details>
     <div id="entry-school">
       <label class="settings-toggle"><input type="checkbox" id="pair-online" aria-describedby="entry-school-cost"><span>本次让同学自主交谈</span></label>
@@ -87,20 +111,26 @@ export function entryFields() {
       <button id="ordinary-restore" type="button">恢复设置</button>
       <button id="ordinary-forget" type="button">忘记设置</button>
     </div>
+    ${advancedSettings(true)}
   </div>`;
 }
 export function modelSection(channel: Channel, title: string) {
-  return `<section class="settings-group"><h3>${title}</h3>
-    <label class="settings-field"><span>服务商预设</span><select id="${channel}-provider">${providerOptions()}</select></label>
-    ${addressFields(channel,providerPresets.deepseek.baseURL)}
-    <label class="settings-field"><span>默认模型 ID</span><input id="${channel}-model" value="deepseek-flash"
-      list="${channel}-available" maxlength="192" spellcheck="false" autocomplete="off"></label>
-    ${effortField(channel)}${listFields(channel)}
-    <details class="settings-tasks"><summary>单独配置各任务</summary>
-      <p class="settings-help">各任务可单独选服务、模型和思考等级。等级选 default 时由服务商决定；未勾选单独设置时，使用本组的等级。候选故事留空时使用本地规则。</p>
-      ${taskRows[channel].map(([task,label])=>taskFields(channel,task,label)).join("")}</details>
+  return `<section class="settings-group">
+    ${title?`<h3>${title}</h3>`:""}
+    <output id="${channel}-status" class="settings-model-status" role="status"></output>
+    <details class="settings-tasks" id="${channel}-fields" open>
+      <summary hidden>查看连接设置</summary>
+      <label class="settings-field"><span>服务商</span><select id="${channel}-provider">${providerOptions()}</select></label>
+      ${keyField(channel)}
+      <label class="settings-field"><span>模型 ID</span><input id="${channel}-model" value="deepseek-flash"
+        list="${channel}-available" maxlength="192" spellcheck="false" autocomplete="off"></label>
+      ${listFields(channel)}
+      <details class="settings-tasks" id="${channel}-endpoint"><summary>地址、格式与思考等级</summary>
+        ${addressFields(channel,providerPresets.deepseek.baseURL)}${effortField(channel)}
+      </details>
+    </details>
     <div id="${channel}-local-settings" hidden>
-      <label class="settings-toggle"><input type="checkbox" id="${channel}-remember"><span>记住本机模型设置</span></label>
+      <label class="settings-toggle"><input type="checkbox" id="${channel}-remember"><span>在这台电脑上加密记住</span></label>
       <p id="${channel}-remember-note" class="settings-help" role="status"></p>
       <div class="settings-actions">
         <button type="button" id="${channel}-restore">恢复已记住的设置</button>
@@ -108,8 +138,7 @@ export function modelSection(channel: Channel, title: string) {
       </div>
     </div>
     <div class="settings-actions"><button type="button" class="settings-primary" id="${channel}-connect" data-model-action="connect">验证并连接</button>
-      <button type="button" id="${channel}-off">断开连接</button></div>
-    <output id="${channel}-status" class="settings-model-status" role="status"></output></section>`;
+      <button type="button" id="${channel}-off">断开连接</button></div></section>`;
 }
 
 export function bindConnectionFields(node:HTMLElement,channels:readonly Channel[],vault:()=>ModelProfiles|undefined,
@@ -118,16 +147,25 @@ export function bindConnectionFields(node:HTMLElement,channels:readonly Channel[
   const input=(id:string)=>el<HTMLInputElement>(id);
   const button=(id:string)=>el<HTMLButtonElement>(id);
   const touchedProfiles=new Set<Channel>();
-  const listHelp="也可以直接填写模型 ID。";
   const choices=(id:string, field:"provider"|"protocol"|"effort")=>el<HTMLSelectElement>(id+"-"+field);
-  const effort=(id:string)=>choices(id,"effort").value as typeof selectableEfforts[number];
+  const effort=(id:string)=>choices(id,"effort").value as ModelEffort;
   const connection=(id:string):ProviderConnection=>({
     protocol:choices(id,"protocol").value as ModelProtocol,baseURL:input(id+"-base").value.trim(),
     ...(!id.startsWith("task-") || input(id+"-effort-override").checked?{effort:effort(id)}:{}),
   });
+  function refreshEfforts(channel:Channel,saved?:ModelFields){
+    const model=input(channel+"-model").value.trim();
+    const update=(id:string,level?:ModelEffort)=>{
+      const source=choices(id,"provider").value==="inherit"?channel:id;
+      const own=input(id+"-model").value.trim();
+      showEfforts(choices(id,"effort"),connection(source),own||(source===channel?model:""),level??effort(id));
+    };
+    update(channel,saved?.root.effort);
+    for(const [task] of taskRows[channel])update("task-"+task,saved?.tasks[task]?.effort);
+  }
   function clearList(id:string) {
     el(id+"-available").replaceChildren();
-    setText(el(id+"-model-list-note"),listHelp);
+    setText(el(id+"-model-list-note"),"");
   }
   function applyProvider(id:string, presetID:keyof typeof providerPresets) {
     const preset=providerPresets[presetID];
@@ -138,6 +176,7 @@ export function bindConnectionFields(node:HTMLElement,channels:readonly Channel[
     input(id+"-model").value=preset.model;
     input(id+"-key").value="";
     clearList(id);
+    if(id==="ordinary"||id==="wish")refreshEfforts(id);
   }
   function resetTask(task:ProviderTask, resetEffort=true) {
     const id="task-"+task;
@@ -182,7 +221,7 @@ export function bindConnectionFields(node:HTMLElement,channels:readonly Channel[
         input(id+"-base").value=provider.baseURL;
       }
       input(id+"-model").value=row.model;
-      choices(id,"effort").value=row.effort??"default";
+      choices(id,"effort").value="default";
       if(id!==channel){
         input(id+"-effort-override").checked=row.effort!==undefined;
         el(id+"-effort-field").hidden=row.effort===undefined;
@@ -195,6 +234,9 @@ export function bindConnectionFields(node:HTMLElement,channels:readonly Channel[
     for(const [task] of taskRows[channel])resetTask(task);
     apply(channel,saved.root);
     for(const [task] of taskRows[channel])apply("task-"+task,saved.tasks[task]);
+    refreshEfforts(channel,saved);
+    const endpoint=el<HTMLDetailsElement>(channel+"-endpoint");
+    if(endpoint)endpoint.open=saved.root.provider?.preset==="custom";
     input(channel+"-remember").checked=false;
   }
   function hasTypedKey(profile:ModelProfileInput) {
@@ -221,6 +263,7 @@ export function bindConnectionFields(node:HTMLElement,channels:readonly Channel[
     model.value="gpt-6.1-terra";
     const override=input(id+"-effort-override");
     override.checked=true;
+    refreshEfforts("ordinary");
     choices(id,"effort").value="medium";
     override.dispatchEvent(new Event("change",{bubbles:true}));
     model.dispatchEvent(new Event("input",{bubbles:true}));
@@ -248,6 +291,10 @@ export function bindConnectionFields(node:HTMLElement,channels:readonly Channel[
         clearList(id);
       }
       if(isTask)el(id+"-address").hidden=value==="inherit";
+      else {
+        const endpoint=el<HTMLDetailsElement>(channel+"-endpoint");
+        if(endpoint)endpoint.open=value==="custom";
+      }
       if(isTask)input(id+"-model").setAttribute("list",(value==="inherit"?channel:id)+"-available");
       else for(const [task] of taskRows[channel])if(choices("task-"+task,"provider").value==="inherit")clearList("task-"+task);
     };
@@ -267,7 +314,10 @@ export function bindConnectionFields(node:HTMLElement,channels:readonly Channel[
           const models=await discoverProviderModels(config,key);
           const destination=from===id?listField:el(from+"-available");
           destination.replaceChildren(...models.map(model=>new Option(model,model)));
-          if(!input(id+"-model").value&&models.length===1)input(id+"-model").value=models[0]!;
+          if(!input(id+"-model").value&&models.length===1){
+            input(id+"-model").value=models[0]!;
+            input(id+"-model").dispatchEvent(new Event("input",{bubbles:true}));
+          }
           const message=models.length?`找到 ${models.length} 个模型，可在模型 ID 输入框选择。`:"服务未列出模型，请手动填写模型 ID。";
           setText(el(id+"-model-list-note"),message);return message;
         }catch(error){
@@ -281,13 +331,16 @@ export function bindConnectionFields(node:HTMLElement,channels:readonly Channel[
   for (const channel of channels) {
     bindProvider(channel,channel);
     for(const [task] of taskRows[channel])bindProvider("task-"+task,channel);
+    refreshEfforts(channel);
     for(const id of [channel,...taskRows[channel].map(([task])=>"task-"+task)]){
       for(const field of ["provider","protocol","base","model","key","effort",...(id===channel?["remember"]:["effort-override"])]){
         const control=el(id+"-"+field);
         for(const event of ["input","change"])control.addEventListener(event,()=>{
           touchedProfiles.add(channel);
           if(field!=="remember" && vault()?.profiles[channel])input(channel+"-remember").checked=false;
-          queueMicrotask(refresh); // Wait until existing preset/address handlers finish.
+          if(field==="model"||field==="base"||field==="protocol"||field==="provider")refreshEfforts(channel);
+          if(field==="effort")choices(id,"effort").setCustomValidity("");
+          queueMicrotask(refresh);
         });
       }
     }
