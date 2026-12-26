@@ -8,6 +8,7 @@ import type {HistoryMessage} from "../src/model/history-messages.ts";
 import {downloadFile} from "../src/player/reading-elements.ts";
 import {playerRuntime} from "../src/player/runtime.ts";
 import {readRuntimeCache,readManualRecord,writeManualSave} from "../src/storage/schemas.ts";
+import {SkyVolume} from "../src/life3d/walk/sky-volume.ts";
 import {officialTown} from "../src/app/town-session.ts";
 import {mioPlayer} from "../src/player/mio.ts";
 import {interactionMock} from "../src/model/interaction-mock.ts";
@@ -30,6 +31,38 @@ function fixture(t:TestContext,bridge:Partial<DesktopBridge>,href="shoujo://game
     t.after(()=>{if(old)Object.defineProperty(globalThis,key,old);else Reflect.deleteProperty(globalThis,key);});
   }
 }
+test("光追按位置缓存，换层隐藏旧光场，离开的场景忽略迟到结果",async t=>{
+  const calls:number[][]=[];
+  type Tile={backend:"CPU"|"CUDA";values:Uint8Array};
+  let answer!:(v:Tile|null)=>void;
+  fixture(t,{townLight:(x,y,z)=>{
+    calls.push([x,y,z]);
+    return new Promise<Tile|null>(resolve=>{answer=resolve;});
+  }});
+  localStorage.setItem("shoujo:town-tracing:v1","on");
+  const canvas=Object.assign(new EventTarget(),{dataset:{}}) as HTMLCanvasElement;
+  const sky=new SkyVolume(),tile=sky.uniforms.skyTile.value;
+  sky.sample(canvas,1,0,3);sky.sample(canvas,1,0,3);
+  assert.equal(canvas.dataset.tracing,"pending");
+  assert.deepEqual(calls,[[0,0,4]]);
+  answer({backend:"CPU",values:new Uint8Array(65536).fill(7)});await turn();
+  sky.sample(canvas,3,0,4);
+  assert.equal(canvas.dataset.tracing,"CPU");
+  assert.equal(tile.w,1);assert.equal(calls.length,1);
+  sky.sample(canvas,3,3.6,4);
+  assert.equal(tile.w,0);assert.deepEqual(calls[1],[4,4,4]);
+  sky.dispose();
+  answer({backend:"CUDA",values:new Uint8Array(65536).fill(8)});await turn();
+  assert.equal(tile.w,0);
+  const other=new SkyVolume();
+  other.sample(canvas,0,0,0);
+  answer(null);await turn();
+  other.sample(canvas,0,0,0);
+  assert.equal(canvas.dataset.tracing,"unavailable");
+  assert.equal(calls.length,3);
+  other.dispose();
+});
+
 test("正式桌面将三种原始协议与旧版官方请求交给宿主；分页和推理参数原样保留",async t=>{
   const calls:DesktopModelRequest[]=[];
   fixture(t,{modelRequest:async p=>{

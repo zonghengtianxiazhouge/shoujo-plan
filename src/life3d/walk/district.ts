@@ -240,6 +240,12 @@ export async function buildDistrict(render:T.WebGLRenderer,plan:Plan,nav:TownPat
   if(!/^(shortHand|longHand|sweepHand|classFan|skiff|duck|millWheel|cupRotor|windTag|spiral)/.test(name)){
    mesh.updateMatrixWorld(true);mesh.matrixAutoUpdate=mesh.matrixWorldAutoUpdate=false;
   }
+  if(name.startsWith('hillTree')){
+   // A sphere spanning an entire hillside intersects the eye even with
+   // its low, flat tree belt completely outside the vertical field.
+   const bounds=new T.Box3().setFromObject(mesh).expandByScalar(.1);
+   mesh.intersectsFrustum=frustum=>frustum.intersectsBox(bounds);
+  }
   scene.add(mesh);
   if(/^(shortHand|longHand|sweepHand)/.test(name))hands.push(mesh);
   if(name.startsWith('linen')){
