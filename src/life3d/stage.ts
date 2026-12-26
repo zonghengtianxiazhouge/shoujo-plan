@@ -146,6 +146,7 @@ export class LifeStage {
   private shape="";
   private loading:Promise<void>|undefined;
   private next=0;
+  private aiming:"start"|"moving"|undefined;
   private reduced=window.matchMedia("(prefers-reduced-motion: reduce)");
   private meter=new URLSearchParams(location.search).has("meter");
 
@@ -186,6 +187,7 @@ export class LifeStage {
     this.district?.quality(level);
   }
   reset(){
+    this.aiming=undefined;
     this.umbrella?.restore();this.playback.reset();this.mio.reset();this.company.reset();this.castView=false;this.observerCamera.reset();
     this.pendingGesture=undefined;this.reactionKey=null;
     this.cut=true;this.seconds=0;this.arrivedFrame=false;this.trip=travelCamera();this.atPassage=false;
@@ -202,6 +204,13 @@ export class LifeStage {
     this.playback.seek(seconds);this.seconds=seconds;this.scrub=true;
   }
   get ready(){return !!this.district;}
+  // A player action should not wait for the next 5 Hz paused refresh.
+  // Keep software rendering and outstanding GPU fences in charge.
+  wake(changeLens=false){
+    if(!this.frames)return;
+    this.next=0;
+    if(changeLens&&this.observation?.paused)this.aiming="start";
+  }
   // Stay economical by default. Display mode follows rAF without a game cap,
   // while a paused, motionless view still only needs occasional refreshes.
   due(now:number){
@@ -223,7 +232,7 @@ export class LifeStage {
     if(this.frames&&!this.frames.available())return false;
     const quiet=v&&!this.mio.gesture&&!this.pendingGesture&&this.observerCamera.mode!=="free";
     if(!(quiet&&v.paused)&&selectedFrameRate()==="display")return true;
-    const fps=quiet&&v.paused?5:quiet&&(!v.town.action||v.town.action.id==="idle")?30:60;
+    const fps=quiet&&v.paused?(this.aiming?60:5):quiet&&(!v.town.action||v.town.action.id==="idle")?30:60;
     const interval=1000/fps;
     if(!this.cut&&!this.scrub&&now<this.next-.8&&this.next-now<=interval)return false;
     if(this.next-now>interval||this.cut||this.scrub)this.next=now;
@@ -446,7 +455,9 @@ export class LifeStage {
       walkView={...walkView,camera:[x,y+.16,z]};
     }
     // The old head-on study close-ups can end up inside the student in front.
-    let frame:string=this.lens.set(walkView,this.mio,place.seating&&family==="lesson"?family:clip,meta,dt,snap || reduced || !!street,
+    // Don't credit elapsed idle time to a just-requested camera move.
+    const cameraDt=v.paused&&this.aiming==="start"?Math.min(dt,1/60):dt;
+    let frame:string=this.lens.set(walkView,this.mio,place.seating&&family==="lesson"?family:clip,meta,cameraDt,snap || reduced || !!street,
       arrival || this.observerCamera.storyFocus?"life":this.lens.framing,t);
     let focusDistance=this.lens.distance;
     if(this.castView && !shot.private && this.observerCamera.mode==="auto" && !this.observerCamera.storyFocus){
@@ -457,7 +468,8 @@ export class LifeStage {
       if(distance){frame="cast";focusDistance=distance;}
     }
     const camera=this.observerCamera.update(this.lens.camera,focusDistance,shot.place,
-      indoors,anchor.position[1],shot.private||v.shot.private,dt,cut||!!street,reduced,district.canTravel);
+      indoors,anchor.position[1],shot.private||v.shot.private,cameraDt,cut||!!street,reduced,district.canTravel);
+    if(this.aiming&&dt>0)this.aiming=v.paused&&this.observerCamera.moving?"moving":undefined;
     focusDistance=this.observerCamera.distance;
     if(!shot.private){
       if(this.observerCamera.storyFocus)frame="story";

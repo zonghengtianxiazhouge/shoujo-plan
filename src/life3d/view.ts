@@ -223,16 +223,16 @@ export const mountLife:MountObserver=(page,memory,setSceneAction,openExploration
       frameChoice();
       const journey=town.journey;
       setText(by(".scene-location span"),journey ? journey.labels[journey.leg]+" → "+journey.labels[journey.leg+1] : last.place);
-      if(!request)request=requestAnimationFrame(render);
+      if(!request){stage.wake();request=requestAnimationFrame(render);}
     }catch(e){failure(e);}
   }
   for(const b of modeButtons)b.onclick=()=>{
     if(privateShot)return;
-    mode=b.dataset.cameraMode as CameraMode;inputs.cancel();frameChoice();
+    mode=b.dataset.cameraMode as CameraMode;inputs.cancel();frameChoice();stage?.wake(true);
     openPanel(false,mode!=="free");if(mode==="free")canvas.focus({preventScroll:true});
   };
-  castButton.onclick=()=>{groupView=!stage?.castView;frameChoice();};
-  for(const b of lensButtons)b.onclick=()=>{groupView=false;requestedLens=b.dataset.lens as Framing;frameChoice();};
+  castButton.onclick=()=>{groupView=!stage?.castView;frameChoice();stage?.wake(true);};
+  for(const b of lensButtons)b.onclick=()=>{groupView=false;requestedLens=b.dataset.lens as Framing;frameChoice();stage?.wake(true);};
   frameRateMenu(rateMenu);
   const syncTrace=tracingMenu(by<HTMLSelectElement>('select[aria-label="光追环境遮蔽"]'),canvas,listeners.signal);
   qualityMenu(quality,level=>stage?.quality(level));

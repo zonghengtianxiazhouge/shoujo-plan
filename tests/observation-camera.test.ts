@@ -18,10 +18,13 @@ function bench(){
 }
 test("authored framing and damping follow the actor; all official locations have independent defaults",()=>{
   const {rig,base,target,render}=bench();render();
+  assert.equal(rig.moving,false);
   assert.equal(rig.mode,"auto");assert.equal(rig.camera.aspect,16/9);
   base.position.x=target.x=2;base.lookAt(target);
   assert.ok(render().x>0 && rig.camera.position.x<2);
+  assert.equal(rig.moving,true);
   for(let i=0;i<130;i++)render();
+  assert.equal(rig.moving,false);
   assert.ok(Math.abs(rig.camera.position.x-2)<1e-5);
   base.aspect=9/16;render();assert.equal(rig.camera.aspect,9/16);
   const catalog=JSON.parse(readFileSync("assets/life3d/places.json","utf8")).places as Locations;
@@ -29,6 +32,16 @@ test("authored framing and damping follow the actor; all official locations have
   assert.ok(places.length>=19);
   assert.ok(places.every(p=>p.anchors.default && Object.values(p.anchors).every(a=>a.fov>10 && a.fov<110 && a.target.join()!==a.camera.join())));
   assert.ok(new Set(places.map(p=>JSON.stringify(p.anchors.default!.camera))).size>=15);
+});
+test("暂停切镜的刷新只持续到相机收敛，减弱动态与私密切断不追拍",()=>{
+  const {rig,base,render}=bench();render();
+  base.fov=25;
+  render("room",false,false,false,1/60);
+  assert.equal(rig.moving,true);
+  for(let i=0;i<60;i++)render("room",false,false,false,1/60);
+  assert.equal(rig.moving,false);
+  base.fov=56;render("room",false,false,true);assert.equal(rig.moving,false);
+  base.fov=40;render("room",true);assert.equal(rig.moving,false);
 });
 test("free pan/orbit/dolly work while paused, are bounded, and do not drag the view with the actor",()=>{
   const {rig,base,target,render}=bench();render();rig.setMode("free");
