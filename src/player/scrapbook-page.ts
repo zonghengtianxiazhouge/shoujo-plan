@@ -114,7 +114,7 @@ export function createScrapbook(world:PlayerRuntime,play:(item:Clipping)=>void,a
   }
   function switchTo(view:View,showAll=false){
     if(view===mode&&all===showAll)return;
-    mode=view;all=showAll;indexBook();draw();
+    mode=view;all=showAll;signature="";indexBook();draw();
   }
   function indexBook(){
     indexed.clear();byKey.clear();
@@ -300,7 +300,7 @@ export function createScrapbook(world:PlayerRuntime,play:(item:Clipping)=>void,a
     if(!single){
       if(item.id===target)entry.setAttribute("aria-current","true");
       when.append(element("time","",span(item)));
-      if(item.place&&!item.purchase)when.append(element("span","",item.place));
+      if(item.place&&!item.purchase&&(!wind||item.place!==title.textContent))when.append(element("span","",item.place));
       entry.append(when);
     }
     if(item.line)entry.append(element("p","scrap-line",item.line));
@@ -429,7 +429,7 @@ export function createScrapbook(world:PlayerRuntime,play:(item:Clipping)=>void,a
         if(image)line.append(image);else line.innerHTML=icon("memory");
         const caption=element("span","wind-subject");
         const date=multipleYears?fullDate(l.day):dateLabel(l.day);
-        caption.append(element("strong","",text),element("time","",date+"　"+timeLabel(feature.at)));
+        caption.append(element("strong","",text.split("。",1)[0]||text),element("time","",date+"　"+timeLabel(feature.at)));
         line.append(caption);
       }else line.append(element("time","",head),element("span","",text));
       if(l===leaf)line.setAttribute("aria-current","true");
@@ -442,10 +442,10 @@ export function createScrapbook(world:PlayerRuntime,play:(item:Clipping)=>void,a
       link.title="查看"+fullDate(leaf.day)+"的生活档案";
       link.setAttribute("aria-label",link.title);
     }
-    title.textContent=byDay?leaf.subject:focus.title;
-    if(wind&&leaf.items.length===1&&focus.line?.replace(/[。？！]$/u,"")===focus.title)
-      title.textContent=focus.place??dateLabel(leaf.day);
     const single=leaf.items.length===1;
+    title.textContent=byDay?leaf.subject:focus.title;
+    if(wind&&focus.line?.replace(/[。？！]$/u,"")===title.textContent)
+      title.textContent=focus.place&&leaf.items.every(i=>i.place===focus.place)?focus.place:dateLabel(leaf.day);
     // Move a short caption to the facing page only when the original
     // record still has a paper or keepsake to show on its own.
     const facing=!wind&&single&&!!(focus.paper||focus.note||focus.purchase||focus.gift)&&!!focus.line&&focus.line.length<=32;
