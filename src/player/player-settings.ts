@@ -46,11 +46,9 @@ const sections: Record<Category,string> = {
     <section class="advance-section"><h3>推进时间</h3>
       ${travelButtons}</section>`,
   models: `${modelCenterHTML}<div id="mc-routes">
-    ${modelSection("ordinary","交流与日记")}
+    ${modelSection("ordinary","默认模型")}
+    <output id="mc-tokens"></output>
     ${schoolHTML}
-    <details id="wish-options" class="settings-group settings-tasks"><summary>神谕服务<span id="wish-state"></span></summary>
-      ${modelSection("wish","")}
-    </details>
     ${advancedSettings()}
     <p class="settings-intro" id="model-setting-intro">验证和使用可能计费。密钥与相关经历仅发送给你选择的服务。</p>
   </div>`,
@@ -253,7 +251,7 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
     },"正在推进时间…");};
   }
 
-  const {choices,readModelProfile,applyModelProfile,applyProvider,resetTask,touchedProfiles,openAIListener,
+  const {choices,readModelProfile,applyModelProfile,applyProvider,resetTask,touchedProfiles,services,
     hasTypedKey,binding,clearKeys}=bindConnectionFields(node,channels,()=>profileVault,refresh,(channel,query)=>{
     if(pending||world.busy||world.ended)return;
     void run("models",async()=>{
@@ -262,18 +260,17 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
     });
   });
   if(initial)applyModelProfile("ordinary",initial);
-  const center=bindModelCenter(node,readModelProfile,()=>notice("models",""),()=>Boolean(pending||world.busy||channels.some(c=>world.game?.models[c])));
+  const center=bindModelCenter(node,()=>Boolean(pending||world.busy||channels.some(c=>world.game?.models[c])));
   function syncOptions(){
     const game=world.game;
-    center.setAoniwa(game?.aoniwa??false);
     // Keep development tools and empty extensions off the ordinary town menu.
     // Older saves can still revoke an extension they have already enabled.
     if(wind)button("settings-tab-advanced").hidden=!developerDebug&&!!game?.aoniwa&&!game.powers().extensions;
   }
   syncOptions();
   function focusWish(){
-    // A previous visit may have left the budget or the ledger open.
-    button("mc-connect").click();
+    el<HTMLDetailsElement>("mc-advanced").open=true;
+    el<HTMLDetailsElement>("task-oracle-group").open=true;
     const options=el<HTMLDetailsElement>("wish-options");
     options.open=true;
     const target=center.pending?el("mc-pending"):options.querySelector("summary")!;
@@ -287,7 +284,7 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
         if(!game.aoniwa||!canUseOracle(game.powers()))throw Error("神谕尚未觉醒。");
         game.shareWish();
       });
-      return "本次沿用交流服务。愿望尚未发送。";
+      return "已启用神谕模型。愿望尚未发送。";
     }catch(error){return safeIssue(error,"未能沿用交流服务，请单独连接。");}
     finally{if(!disposed)refresh();}
   }
@@ -312,6 +309,7 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
       profileVault.unreadable=profileVault.unreadable.filter(lane=>lane!==channel);
       applyProvider(channel,"deepseek");
       for(const [task] of taskRows[channel])resetTask(task);
+      services(channel);
       input(channel+"-remember").checked=false;
       if(!world.ended && world.game?.models[channel])await world.interact(game=>{
         game.disconnect(channel);
@@ -436,6 +434,7 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
         applyProvider(channel,"deepseek");
       }
       for (const task of allTasks)resetTask(task);
+      services("ordinary");
       touchedProfiles.clear();
       for(const channel of channels){
         input(channel+"-remember").checked=false;
@@ -479,6 +478,7 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
     setText(button("pause-world"),view.paused ? "继续时间" : "暂停时间");
     disable(button("pause-world"),locked);
     school.refresh(locked,view.time);
+    if(active==="models")center.refresh();
     for (const channel of channels) {
       const connected = game?.models[channel] ?? "";
       const fields=el<HTMLDetailsElement>(channel+"-fields");
@@ -489,8 +489,8 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
       }
       const shared=channel==="wish"&&!!game?.sharingWish;
       if(channel==="wish"){
-        fields.hidden=el("wish-tasks").hidden=shared;
-        setText(el("wish-state"),shared?" · 沿用交流服务":connected?" · 已连接":"");
+        fields.hidden=shared;
+        setText(el("wish-state"),shared?" · 使用任务配置":connected?" · 已连接":"");
       }
       button(channel+"-connect").hidden=!!connected;
       button(channel+"-off").hidden=!connected;
@@ -499,11 +499,6 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
         for(const field of ["provider","protocol","effort"] as const)choices(id,field).disabled=frozen;
         for(const field of ["base","key","model"])disable(input(id+"-"+field),frozen);
         if(id!==channel)disable(input(id+"-effort-override"),frozen);
-        if(id==="task-understand"){
-          const fill=button("fill-terra");
-          fill.hidden=!openAIListener();
-          disable(fill,frozen||locked||!game);
-        }
         disable(button(id+"-fetch-models"),locked || !game || Boolean(connected));
       }
       disable(button(channel + "-connect"),locked || !game || Boolean(connected));
@@ -525,7 +520,7 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
       el(channel+"-local-settings").hidden=shared||(!profileVault?.available||!!connected)&&!damaged&&!saved;
       setText(button(channel+"-connect"),savedInUse?"验证并重新连接":"验证并连接");
       setText(el(channel + "-status"),channel==="wish"&&!connected&&!connecting&&game?.aoniwa&&game.status.wish==="离线示例"?
-        "仅用本机。连接后，可将愿望与相关经历交给模型处理。":game?.status[channel] ?? "离线示例");
+        "独立连接优先，断开默认模型后也能使用。":game?.status[channel] ?? "离线示例");
     }
     const appearanceValue = appearance.value;
     for (const radio of radioInputs) {

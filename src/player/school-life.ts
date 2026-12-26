@@ -1,6 +1,4 @@
-import {ledger} from "../app/model-meter.ts";
-import {people} from "../app/model-policy.ts";
-import {castIds} from "../content/town/cast.ts";
+import {castIds,townCards} from "../content/town/cast.ts";
 import {schoolCost} from "./model-fields.ts";
 import {setText} from "./reading-elements.ts";
 import type {PlayerRuntime} from "./runtime.ts";
@@ -12,15 +10,13 @@ export const schoolHTML=`<section class="settings-group" id="school-life" hidden
   </div>
   <p id="school-cost">${schoolCost}</p>
   <details id="school-usage">
-    <summary>今天的交谈与用量</summary>
+    <summary>今天的交谈</summary>
     <p id="school-limit"></p>
     <table><caption id="school-date"></caption>
-      <thead><tr><th>人物</th><th>本局交谈决定</th><th>本机社交请求</th></tr></thead>
-      <tbody>${castIds.map(id=>`<tr><th scope="row">${people[id]}</th><td></td><td></td></tr>`).join("")}</tbody>
+      <thead><tr><th>人物</th><th>本局交谈决定</th></tr></thead>
+      <tbody>${castIds.map(id=>`<tr><th scope="row">${townCards[id].name}</th><td></td></tr>`).join("")}</tbody>
     </table>
-    <p>请求按游戏日期合计，包含其他存档、翻查和失败，不含验证。断开或读档后需重新开启。</p>
-    <div class="settings-actions"><button type="button" id="school-budget">任务与预算</button>
-      <button type="button" id="school-ledger">用量账本</button></div>
+    <p>断开或读档后需重新开启。</p>
   </details>
 </section>`;
 
@@ -33,25 +29,15 @@ export function bindSchoolLife(root:HTMLElement,world:PlayerRuntime,change:(on:b
     if(connected)change(box.checked);
     else refresh(false);
   };
-  for(const [link,tab] of [["budget","policy"],["ledger","usage"]] as const){
-    el("school-"+link).onclick=()=>{
-      el("mc-"+tab).click();
-      el("mc-"+tab).focus();
-    };
-  }
   function showCounts(time:number){
     const day=new Date(time).toISOString().slice(0,10);
     const game=world.game;
     if(!game)return;
     const decisions=game.schoolLife.decisions();
-    let requests:ReturnType<typeof ledger>|undefined;
-    try{requests=ledger().filter(r=>r.day===day&&r.kind==="social"&&!r.probe);}
-    catch{/* A damaged ledger is not evidence of zero usage. */}
-    setText(el("school-date"),day+(requests?"":" · 用量账本暂不可读"));
+    setText(el("school-date"),day);
     for(const [index,id] of castIds.entries()){
       const cells=details.querySelectorAll("tbody tr")[index]!.querySelectorAll("td");
       setText(cells[0]!,String(decisions.get(id)??0));
-      setText(cells[1]!,requests?String(requests.filter(r=>r.actor===id).length):"—");
     }
     shownMinute=Math.floor(time/60_000);
   }

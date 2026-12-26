@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {officialTown} from "../src/app/town-session.ts";
 import {bindMioSession} from "../src/app/mio-session.ts";
 import {connectOfficial} from "../src/app/mio-connection.ts";
-import {ledger} from "../src/app/model-meter.ts";
+import {totals} from "../src/app/model-meter.ts";
 import {parsePolicy,policyKey,resolve,type Policy} from "../src/app/model-policy.ts";
 import {townInteractionMock} from "../src/model/town-mock.ts";
 import {interactionView,WORK} from "../src/interaction/state.ts";
@@ -90,7 +90,7 @@ test("青庭不验证旧故事或导演；表达借用仍验证并实际发送�
   await connect(legacy,{version:1,rules:{}});
   assert.deepEqual(f.models,["ordinary","extra"]);
 });
-test("合并验证前逐项核对授权；本地拒绝不占预算，中文请求按字节说明限制",async t=>{
+test("合并验证前逐项核对授权；没有按字节拦截或预估中文请求",async t=>{
   const f=fixture(t),e=town.start(undefined,"aoniwa"),s=bindMioSession(e,town);
   t.after(()=>s.close());
   const provider={protocol:"chat" as const,baseURL:"http://127.0.0.1:18019/v1"};
@@ -104,14 +104,14 @@ test("合并验证前逐项核对授权；本地拒绝不占预算，中文请�
   await assert.rejects(connectOfficial(s,"ordinary","ordinary",saved,report,{},provider,route),/只授权原型号/);
   await assert.rejects(connectOfficial(s,"ordinary","ordinary","",report,{},provider,route,
     async()=>assert.fail("不能记住未经授权的型号")),/记住密钥前/);
-  assert.equal(f.models.length,0);assert.equal(ledger().length,0);
+  assert.equal(f.models.length,0);assert.deepEqual(totals(),{input:0,output:0});
   e.advanceVirtual(45*MINUTE);
-  f.localStorage.setItem(policyKey,JSON.stringify({version:1,rules:{express:{input:256}}}));
+  f.localStorage.setItem(policyKey,JSON.stringify({version:2,rules:{}}));
   await connectOfficial(s,"ordinary","ordinary","",report,{},provider);
   await s.say("刚才那句话，你听到了吗？");
-  assert.match(errors.at(-1)!,/请求 \d+ 字节，另需 64 字节余量，超过 256 字节上限/);
-  assert.deepEqual(f.models,["ordinary"]);
-  assert.deepEqual(ledger().map(r=>r.probe),[true]);
+  assert.deepEqual(errors,[]);
+  assert.deepEqual(f.models,["ordinary","ordinary"]);
+  assert.deepEqual(totals(),{input:0,output:0},"缺少回报不估算");
 });
 test("未开启同学生活不探测也不发送同学日记，首次勾选和启用过的档案须验证个人线路",async t=>{
   const f=fixture(t);
@@ -162,7 +162,7 @@ test("未开启同学生活不探测也不发送同学日记，首次勾选和�
   assert.equal(f.models.filter(m=>m==="chinatsu-only").length,2);
   assert.equal(f.models.length,6);
 });
-test("心智整理失败后只按本人当天证据补正文；不越过开关和计费，不改昨日或重复补写",async t=>{
+test("心智整理失败后只按本人当天证据补正文；不越过开关，不改昨日或重复补写",async t=>{
   const prompts:string[]=[];
   const f=fixture(t,prompt=>{
     prompts.push(prompt);
@@ -179,14 +179,13 @@ test("心智整理失败后只按本人当天证据补正文；不越过开关�
     const at=nextVirtualMidnight(e.nowMs);e.advanceVirtual(at-e.nowMs);
     await ui.drain();
   };
-  await connect({daily:{times:1}});
+  await connect({});
   e.advanceVirtual(45*MINUTE);
   await ui.say("那支画笔收好了吗？");
   assert.ok(Object.values(interactionView(e).turns).at(-1)?.receipt);
   await midnight();
   const original=ui.journal().diaryEntries[0]!,day=original.supplementDay!;
   assert.ok(Number.isSafeInteger(day)&&original.complete);
-  assert.match(await ui.supplementDiary(day),/次数上限/);
   ui.disconnect("ordinary");
   assert.match(await ui.supplementDiary(day),/连接/);
   await connect({daily:{enabled:false}});
@@ -210,7 +209,7 @@ test("心智整理失败后只按本人当天证据补正文；不越过开关�
   assert.equal(data.actor,"lead");assert.equal(data.date,original.date);
   assert.deepEqual(data.today,JSON.parse(prompts[0]!).today);
   assert.match(prompts[3]!,/画笔/);assert.doesNotMatch(prompts[3]!,/第二天才出现|friend_updates|growth_clues/);
-  assert.equal(ledger().filter(r=>!r.probe&&r.kind==="daily").length,4);
+  assert.deepEqual(totals(),{input:0,output:0},"服务没有返回 usage，补写和重试都不估算用量");
   const after=e.snapshot();
   assert.deepEqual(after.world,before.world);
   assert.deepEqual(after.journal.slice(before.journal.length).map(h=>h.id),[DIARY]);

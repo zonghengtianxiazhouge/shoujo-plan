@@ -106,8 +106,7 @@ export async function verifyModelPersistence(app,tmp,profile,mark){
     await p.locator("#ordinary-model").fill(models.root);
     await p.locator("#ordinary-key").fill(keys.root);
     await p.locator("#ordinary-remember").check();
-    await expand(p,"mc-advanced");await expand(p,"ordinary-tasks");
-    await p.locator("#ordinary-tasks summary").filter({hasText:/^表达$/}).click();
+    await expand(p,"mc-advanced");await expand(p,"task-express-group");
     await p.locator("#task-express-provider").selectOption("custom");
     await p.locator("#task-express-base").fill(base);
     await p.locator("#task-express-model").fill(models.express);
@@ -116,7 +115,7 @@ export async function verifyModelPersistence(app,tmp,profile,mark){
     await p.locator("#task-express-effort").selectOption("low");
     await mark("remember-ordinary-through-real-settings");
     await connected(app,"ordinary",base);
-    await expand(p,"wish-options");await expand(p,"wish-endpoint");
+    await expand(p,"task-oracle-group");await expand(p,"wish-options");await expand(p,"wish-endpoint");
     await p.locator("#wish-base").fill(wishBase);
     await p.locator("#wish-model").fill(models.wish);
     await p.locator("#wish-key").fill(keys.wish);
@@ -192,7 +191,7 @@ export async function verifyModelPersistence(app,tmp,profile,mark){
     assert.deepEqual(counters,afterTitle,"Loading the game must not call a provider");
     await mark("explicit-reconnect-with-empty-password-fields");
     await connected(next,"ordinary",base);
-    await expand(w,"wish-options");
+    await expand(w,"mc-advanced");await expand(w,"task-oracle-group");await expand(w,"wish-options");
     await connected(next,"wish",wishBase);
     assert.equal(probes,beforeReconnectProbes+5,"Reconnect validates each shared route only once");
     assert.ok(counters.root>previous.root && counters.express>previous.express && counters.wish>previous.wish && counters.unexpected===0);

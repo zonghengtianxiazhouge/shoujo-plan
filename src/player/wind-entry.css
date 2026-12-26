@@ -63,8 +63,6 @@
 .entry-sheet #entry-back,.entry-sheet #ordinary-local-settings button{
   color:var(--ui-muted);border:none;background:none;min-height:2em;padding:0
 }
-.entry-sheet .mc-tabs{gap:.45em;margin:.35em 0 .65em}
-.entry-sheet .mc-tabs .settings-primary{color:var(--start-gold);border-color:currentColor}
 .entry-sheet #mc-pending:not([hidden]),.entry-sheet #mc-status:not(:empty){
   color:var(--ui-ink);background:#242235;border-left:3px solid var(--start-gold);
   margin:0 0 .7em;padding:.55em .65em;gap:.5em;border-radius:4px;overflow-wrap:anywhere
@@ -72,7 +70,6 @@
 .entry-sheet #mc-pending button{padding:0 .45em;min-height:2em}
 .entry-sheet #mc-pending #mc-save{background:var(--start-gold);color:#2b2434}
 .entry-sheet #mc-pending #mc-save:hover{color:#211c2c;background:#fff0d3}
-.entry-sheet #mc-receipts #mc-check-bill>output:not(:empty){color:#ffcab9}
 .entry-sheet #entry-back::before{content:"‹";font-size:1.25em;margin-right:.35em}
 #player.town-opening .entry-sheet :is(button:enabled,summary,.settings-file):hover{color:var(--start-gold)}
 #player.town-opening .entry-sheet :focus-visible{outline:1px solid var(--start-gold);outline-offset:2px}
@@ -81,7 +78,7 @@
   margin-block:.65em;color:var(--ui-ink)
 }
 .entry-sheet #mc-routes>.settings-field:first-child{margin-top:.3em}
-.entry-sheet .settings-field :is(input,select),.entry-sheet :is(textarea,.mc-field input,.mc-field select){
+.entry-sheet .settings-field :is(input,select){
   min-height:2.5em;width:100%;min-width:0;max-width:100%;
   padding:.34em .65em;border:1px solid var(--ui-line);border-radius:5px;
   background:#16132552;color:var(--ui-ink);font:inherit;letter-spacing:0;color-scheme:dark
@@ -111,13 +108,11 @@
 .entry-sheet .settings-tasks{padding-inline:0}
 .entry-sheet #ordinary-local-settings{justify-content:flex-start;gap:.85em;margin-top:.45em;font-size:.94em;flex-wrap:wrap}
 .entry-sheet #ordinary-local-settings button:last-child{margin-left:auto}
-.entry-sheet :is(.settings-help,#mc-current,#mc-groups,#mc-summary,pre,.mc-field){font:inherit;overflow-wrap:anywhere;margin:.7em 0;white-space:pre-wrap}
-.entry-sheet :is(#mc-report,#mc-editor) .settings-actions{margin-block:.6em}
+.entry-sheet .settings-help{font:inherit;overflow-wrap:anywhere;margin:.7em 0;white-space:pre-wrap}
 .entry-sheet #ordinary-status:not(:empty){
   display:block;color:var(--start-gold);margin:0 0 .6em;line-height:1.55;overflow-wrap:anywhere
 }
 .entry-sheet #ordinary-status[data-error]{color:#ffb8ae}
-.entry-sheet:has(#mc-routes[hidden])>footer{display:none}
 .entry-sheet>footer{margin-top:.65em;padding-top:.95em;border-top:1px solid var(--ui-line)}
 .entry-submit span{line-height:1.55;color:var(--ui-muted);text-wrap:balance}
 .entry-sheet #ordinary-connect{

@@ -151,12 +151,12 @@
 .wind-body #settings-models #mc-save:hover{background:var(--milk)}
 .wind-body #settings-models :is(summary,output,label,select,button){font-size:inherit}
 .wind-body #settings-models details>summary{cursor:pointer;color:var(--gold);line-height:1.8}
-.wind-body #settings-models :is(.settings-model-status,#mc-evidence,#mc-quote){display:block;overflow-wrap:anywhere}
+.wind-body #settings-models .settings-model-status{display:block;overflow-wrap:anywhere}
 .wind-body #settings-models .settings-model-status:empty{display:none}
-.wind-body #settings-models #mc-advanced .mc-tabs{margin:.4em 0 .65em}
-.wind-body #settings-models #mc-advanced .mc-tabs button{border-bottom-color:var(--hair)}
-.wind-body #settings-models #mc-check-bill:not([hidden]){padding-top:.45em}
-.wind-body #settings-models #mc-check-bill input[type=checkbox]{margin-right:.5em}
+.wind-body #settings-models #mc-tokens{color:var(--milk)}
+.wind-body #settings-models .task-route{border-color:var(--hair)}
+.wind-body #settings-models .task-route>summary{line-height:2.2}
+.wind-body #settings-models .task-route>summary span{color:var(--milk)}
 .wind-body #settings-models .settings-intro{padding:.2em 0}
 .wind-body #settings-models :is(.settings-group :is(label,p,button,small),.settings-intro){font-size:inherit}
 .wind-body #settings-models .settings-group h3{font-size:1.18em}
@@ -168,9 +168,6 @@
 .wind-body #school-usage caption{text-align:left;margin:.6em 0;color:var(--gold)}
 .wind-body #school-usage :is(th,td){font-weight:inherit;text-align:right;padding:.33em .4em;border-block-end:1px solid var(--hair)}
 .wind-body #school-usage th:first-child{text-align:left;padding-left:0}
-.wind-body #settings-models .mc-tabs{display:flex;gap:1.35em;position:static;background:none;margin:0 0 1.4em}
-.wind-body #settings-models .mc-tabs button{border-bottom-color:transparent;padding:.2em .08em .39em;background:none}
-.wind-body #settings-models .mc-tabs .settings-primary{border-bottom-color:var(--gold);color:var(--gold)}
 .wind-body #settings-models :is(input:not([type=checkbox]),textarea,select),
 .wind-body #settings-advanced select{
  color:var(--milk);background:#22213752;border:1px solid var(--hair);min-height:2.49em;
@@ -181,8 +178,6 @@
 .wind-body .settings-group :is(input,textarea)::placeholder{color:#efe9e5b0}
 .wind-body .settings-group .settings-field input[aria-invalid=true]{border-color:#ffbea6}
 .wind-body .settings-group input[type=checkbox]{accent-color:var(--gold)}
-.wind-body #mc-current,.wind-body #mc-summary{background:#2f283a6b;color:var(--milk);border:1px solid var(--hair);box-shadow:none}
-.wind-body .model-center:has(#mc-editor[hidden]){margin-bottom:0}
 .wind-body .settings-group :is(output,p):empty{display:none}
 .wind-board .wind-inspect .wind-file{
  display:flex;align-self:center;align-items:flex-start;flex-direction:column;text-align:left;gap:.3em;
@@ -205,7 +200,6 @@
 .wind-board #settings-note{top:auto;max-height:calc(var(--wind-bottom) - 12px);overflow:auto;text-wrap:pretty}
 @media(max-width:745px),(max-aspect-ratio:9/10){
  .wind-body .settings-group{margin:0 0 1.44em}
- .wind-body #settings-models .mc-tabs{gap:.1em 1em}
  .wind-body #settings-appearance .settings-choice-group{margin:0 0 .67em;gap:.53em}
  .wind-body #settings-appearance .settings-segment span{padding-inline:.43em}
  .wind-board #settings-saves .wind-stamp{margin-top:3.8vh;width:97%}

@@ -61,7 +61,7 @@ export function createPowerPanel(world:PlayerRuntime,redraw:()=>void,showGifts?:
         <summary id="wish-source"></summary>
         <p id="wish-offer"></p>
         <p>复杂愿望可以创造机会，不能替澪做决定。联网会发送愿望，按需查阅人物记忆、关系和小镇经历。最多规划 3 次、复核 1 次，均可能计费。</p>
-        <button type="button" class="ui-button" id="wish-share">本次使用交流服务</button>
+        <button type="button" class="ui-button" id="wish-share">本次使用此模型</button>
         <button type="button" class="ui-button" id="wish-local">改回本机处理</button>
         <button type="button" class="ui-button" id="wish-settings">神谕设置</button>
       </details>
@@ -265,10 +265,10 @@ export function createPowerPanel(world:PlayerRuntime,redraw:()=>void,showGifts?:
     serviceMenu.hidden=!guide||!service;
     if(guide){
       const connected=!!game.models.wish,offer=game.wishOffer;
-      setText(el("wish-source"),game.sharingWish?"沿用交流服务 · "+game.models.wish:
+      setText(el("wish-source"),game.sharingWish?"神谕模型 · "+game.models.wish:
         connected?"已连接神谕服务 · "+game.models.wish:"仅用本机 · 选择神谕服务");
-      const offerText=connected?"":offer?.issue??(offer?"沿用交流服务："+offer.label+"。断开交流或读档后失效。":
-        "没有可沿用的交流服务，可单独连接。");
+      const offerText=connected?"":offer?.issue??(offer?"神谕模型："+offer.label+"。断开默认连接或读档后失效。":
+        "请连接默认模型，或单独连接神谕。");
       el("wish-offer").hidden=!offerText;setText(el("wish-offer"),offerText);
       btn("wish-share").hidden=connected||!offer||!!offer.issue;
       btn("wish-local").hidden=!connected;
