@@ -123,11 +123,6 @@ html[data-text-size="large"] .town-map-paper-label text { font-size: 19px; }
 .town-map-detail-body p { margin: 8px 0 0; }
 .town-map-detail-body:empty { margin: 0; }
 .town-map-note { color: #526554; }
-.town-campus-directory { max-width: var(--ui-wide); margin-inline: auto; }
-.town-campus-directory h2 { margin-top: 0; }
-.town-campus-list { margin: 12px 0; padding: 0; list-style: none; }
-.town-campus-list li { padding: 13px 4px; border-bottom: 1px solid var(--ui-line); }
-.town-campus-list p { margin: 4px 0; }
 @media (hover: hover) {
   .text-shell .town-map-result:hover { background: var(--ui-hover); }
   .text-shell .town-map-controls button:enabled:hover,
