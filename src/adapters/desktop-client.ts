@@ -7,6 +7,7 @@ export type DesktopModelRequest = {
 } & ({apiKey:string; savedCredential?:never}|{savedCredential:SavedModelCredential; apiKey?:never});
 export interface DesktopBridge {
   readonly version:1;
+  townLight?(x:number,y:number,z:number):Promise<{backend:"CPU"|"CUDA";values:Uint8Array}|{backend:"busy"}|null>;
   modelProfiles():Promise<ModelProfiles>;
   rememberModel(lane:ModelLane,profile:ModelProfileInput):Promise<ModelProfile>;
   forgetModel(lane:ModelLane):Promise<void>;

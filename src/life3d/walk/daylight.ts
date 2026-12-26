@@ -1,3 +1,4 @@
+import {SkyVolume} from './sky-volume.ts';
 import {WorkLight} from './pool.ts';
 import {type DataTexture,Matrix4,type Texture,Color,DepthTexture,DoubleSide,LinearMipmapLinearFilter,MeshBasicMaterial,OrthographicCamera,Vector2,Vector3,Vector4,WebGLRenderTarget,type WebGLRenderer,type Scene} from 'three';
 import {lightTable,lighting,headlamps} from './lamps.ts';
@@ -9,6 +10,7 @@ import type {Plan} from './path.ts';
 const span=56;
 export class Daylight {
  private task:WorkLight;
+ private trace=new SkyVolume();
  private roof=new WebGLRenderTarget(2048,2048,{depthTexture:new DepthTexture(2048,2048)});
  // One additional orthographic slice below the ceiling. Four graded height
  // bands and their mip levels estimate broad shadows under desks and eaves.
@@ -19,6 +21,7 @@ export class Daylight {
  private solid=new MeshBasicMaterial({vertexColors:true,side:DoubleSide});
 
  readonly uniforms={
+  ...this.trace.uniforms,
   lead:{value:new Vector3()},millAxis:{value:new Vector4()},
   ...headlamps(),shade:{value:new Vector4(0,-1,0,0)},
   frontView:{value:null as Texture|null},frontPlane:{value:new Vector4(0,0,0,0)},frontProject:{value:new Matrix4()},
@@ -52,6 +55,7 @@ export class Daylight {
  }
  sample(render:WebGLRenderer,scene:Scene,x:number,y:number,z:number,refresh:boolean){
   this.uniforms.lead.value.set(x,y+1.108,z);
+  this.trace.sample(render.domElement,x,y,z);
   this.task.draw(render,scene,x,y,z,refresh);
   const center=this.uniforms.roofCenter.value;
   if(Math.abs(center.x-x)>12||Math.abs(center.y-z)>12){
@@ -80,7 +84,7 @@ export class Daylight {
   }
 
  }
- dispose(){this.task.dispose();this.uniforms.lightRecords.value?.dispose();this.solid.dispose();this.roof.dispose();this.low.dispose();this.occupied.dispose();}
+ dispose(){this.trace.dispose();this.task.dispose();this.uniforms.lightRecords.value?.dispose();this.solid.dispose();this.roof.dispose();this.low.dispose();this.occupied.dispose();}
 }
 export const ambient=`
  uniform float dusk,wet,sheen;
@@ -90,6 +94,8 @@ export const ambient=`
  uniform vec3 horizon,zenith;
  uniform sampler2D roofLine,roofPaint,sill;
  uniform vec3 below,heel[2];
+ uniform highp sampler3D skyField;
+ uniform vec4 skyTile;
  float atSill(vec4 shadow,float h){
   float v=mix(shadow.r,shadow.g,smoothstep(.138,.438,h));
   v=mix(v,shadow.b,smoothstep(.41,.78,h));
@@ -106,6 +112,15 @@ export const ambient=`
    float wide=atSill(textureLod(sill,uv,4.429),q.y);
    float broad=atSill(textureLod(sill,uv,5.497),q.y);
    shade-=min(.764,.299*pool+.322*wide+.324*broad)*(1.-smoothstep(7.,11.3,reach));
+  }
+  if(skyTile.w>.5){
+   // Offset out of solid cells and fade to the existing dynamic contact
+   // pass at the edge. Keep the original heel, rain and lamp response.
+   vec3 f=p+N*.17-skyTile.xyz;
+   vec3 uv=(f.xzy+vec3(8.,8.,.5))/vec3(16.,16.,4.);
+   float edge=max(abs(f.x),abs(f.z));
+   float weight=(1.-smoothstep(4.5,7.75,edge))*smoothstep(.02,.14,uv.z)*(1.-smoothstep(.78,.98,uv.z));
+   if(weight>0.)shade*=1.-.34*textureLod(skyField,uv,0.).r*weight;
   }
   if(N.y>.85&&d<8.8){
    for(int j=0;j<2;j++){

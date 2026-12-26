@@ -1,4 +1,5 @@
 import { build } from "esbuild";
+import { buildTrace } from "./trace/build.mjs";
 import { mkdir,readFile,writeFile,copyFile,readdir,rm } from "node:fs/promises";
 import { join,resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -25,6 +26,7 @@ replaceOnce('<style id="player-style">/* INLINE_STYLE */</style>','<link id="pla
 replaceOnce('<script><!-- INLINE_SCRIPT --></script>','<script src="./game.js"></script>');
 await writeFile(join(renderer,"index.html"),html);
 const manifest=await stageResources(root,resources);
+await buildTrace(stage);
 await writeFile(join(resources,"manifest.json"),JSON.stringify(manifest,null,2)+"\n");
 await copyFile(join(root,"node_modules/three/LICENSE"),join(resources,"Three-LICENSE.txt"));
 const helpers=(await readdir(desktop)).filter(n=>/^host(?:-[a-z0-9-]+)?\.cjs$/.test(n));

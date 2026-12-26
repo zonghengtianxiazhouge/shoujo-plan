@@ -1,0 +1,90 @@
+// One block integrates all directions for 32 adjacent probe columns.
+// Each warp traces eight rays, each thread tests 16 heights at once.
+// See TownLight.Directions for the packed DDA table.
+.version 7.0
+.target sm_75
+.address_size 64
+
+.visible .entry sky(.param .u64 solid, .param .u64 paths, .param .u64 light) {
+    .reg .b32 %block, %thread, %lane, %warp, %x, %z, %base, %ray, %cell, %hit;
+    .reg .b32 %open, %a, %b, %h, %bits, %weight, %sum, %other;
+    .reg .b64 %grid, %table, %out, %cursor, %address, %mask;
+    .reg .pred %done;
+    .shared .align 4 .b8 sums[2048];
+
+    ld.param.u64 %grid, [solid];
+    ld.param.u64 %table, [paths];
+    ld.param.u64 %out, [light];
+    mov.u32 %block, %ctaid.x;
+    mov.u32 %thread, %tid.x;
+    and.b32 %lane, %thread, 31;
+    shr.u32 %warp, %thread, 5;
+    mad.lo.u32 %x, %block, 32, %lane;
+    shr.u32 %z, %block, 1;
+    and.b32 %x, %x, 63;
+    // 32 + 192*32 + 2*x + 384*z
+    mad.lo.u32 %base, %x, 2, 6176;
+    mad.lo.u32 %base, %z, 384, %base;
+    // Shared words indexed as sums[16 heights][32 lanes].
+    mov.u32 %a, sums;
+    mad.lo.u32 %b, %thread, 4, %a;
+    st.shared.u32 [%b], 0;
+    st.shared.u32 [%b+1024], 0;
+    bar.sync 0;
+    mad.lo.u32 %a, %lane, 4, %a;
+    mul.wide.u32 %address, %warp, 2048;
+    add.u64 %table, %table, %address;
+    mov.u32 %ray, 0;
+direction:
+    mov.u64 %cursor, %table;
+    mov.u32 %open, 0x55555555;
+march:
+    ld.global.u32 %cell, [%cursor];
+    add.u64 %cursor, %cursor, 4;
+    setp.eq.u32 %done, %cell, 0;
+    @%done bra next;
+    shr.s32 %hit, %cell, 14;
+    add.s32 %hit, %base, %hit;
+    mul.wide.u32 %address, %hit, 8;
+    add.u64 %address, %grid, %address;
+    ld.global.u64 %mask, [%address];
+    bfe.u32 %hit, %cell, 8, 6;
+    shr.u64 %mask, %mask, %hit;
+    cvt.u32.u64 %bits, %mask;
+    and.b32 %bits, %bits, %open;
+    setp.eq.u32 %done, %bits, 0;
+    @%done bra march;
+    xor.b32 %open, %open, %bits;
+    and.b32 %weight, %cell, 255;
+blocked:
+    // Position of the highest set bit is twice the probe level.
+    bfind.u32 %h, %bits;
+    mad.lo.u32 %hit, %h, 64, %a;
+    red.shared.add.u32 [%hit], %weight;
+    shl.b32 %hit, 1, %h;
+    xor.b32 %bits, %bits, %hit;
+    setp.ne.u32 %done, %bits, 0;
+    @%done bra blocked;
+    setp.ne.u32 %done, %open, 0;
+    @%done bra march;
+next:
+    add.u64 %table, %table, 256;
+    add.u32 %ray, %ray, 1;
+    setp.lt.u32 %done, %ray, 8;
+    @%done bra direction;
+    bar.sync 0;
+    // Each warp emits two of the sixteen probe layers.
+    ld.shared.u32 %sum, [%b];
+    ld.shared.u32 %other, [%b+1024];
+    add.u32 %sum, %sum, 32;
+    add.u32 %other, %other, 32;
+    shr.u32 %sum, %sum, 6;
+    shr.u32 %other, %other, 6;
+    mad.lo.u32 %x, %block, 32, %lane;
+    mad.lo.u32 %x, %warp, 4096, %x;
+    cvt.u64.u32 %address, %x;
+    add.u64 %address, %out, %address;
+    st.global.u8 [%address], %sum;
+    st.global.u8 [%address+32768], %other;
+    ret;
+}

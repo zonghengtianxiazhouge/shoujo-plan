@@ -1,4 +1,4 @@
-import {frameRateMenu,qualityMenu,selectedFrameRate} from "../quality.ts";
+import {frameRateMenu,qualityMenu,selectedFrameRate,tracingMenu} from "../quality.ts";
 import { weekDay } from '../../life/places.ts';
 import { loadWorld } from './world.ts';
 import { steering } from './controls.ts';
@@ -65,6 +65,7 @@ export function openWalk(standalone=false,origin?:string|{point:Point;yaw:number
   let weatherIndex=air?-1:0;
   const skyLabel=$('sky-label'),clock=$('walk-time'),sky=$('wind-sky'),tips=$('tips');
   let shownMinute=-1,shownRain=false;
+  tracingMenu($('walk-tracing') as HTMLSelectElement,canvas,scope.signal);
   function showSky(hour:number,rain:boolean){
    const minute=Math.floor(hour*60);
    if(minute===shownMinute&&rain===shownRain)return;

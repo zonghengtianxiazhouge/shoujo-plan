@@ -20,6 +20,7 @@ if (process.isMainFrame) {
   ipcRenderer.on('shoujo:close-cancelled',()=>{resumed?.();});
   contextBridge.exposeInMainWorld('shoujoDesktop',Object.freeze({
     version:1,
+    townLight:(x,y,z)=>ipcRenderer.invoke('shoujo:town-light',x,y,z),
     modelProfiles: () => ipcRenderer.invoke('shoujo:model-profiles'),
     rememberModel: (lane,profile) => ipcRenderer.invoke('shoujo:remember-model',lane,profile),
     forgetModel: lane => ipcRenderer.invoke('shoujo:forget-model',lane),

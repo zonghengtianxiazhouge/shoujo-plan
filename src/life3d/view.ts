@@ -1,4 +1,4 @@
-import {frameRateMenu,qualityMenu,selectedFrameRate,selectedQuality} from "./quality.ts";
+import {frameRateMenu,qualityMenu,selectedFrameRate,selectedQuality,tracingMenu} from "./quality.ts";
 import { openWalk } from "./walk/entry.ts";
 import type { Observation } from "../observation/types.ts";
 import type { MountObserver } from "../player/text-shell.ts";
@@ -50,6 +50,8 @@ export const mountLife:MountObserver=(page,heading,memory,setSceneAction,openExp
       <div class="scene-options">
         <select aria-label="画质"></select>
         <select aria-label="帧率"></select>
+        <select aria-label="光追环境遮蔽"></select>
+      </div><div class="scene-options">
         <button type="button" id="scene-walk" title="扮演澪，自由探索青庭町 · G">自由探索</button>
         <button type="button" id="scene-zoom" aria-label="全屏观察" title="全屏观察">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"><path d="M4 9V4H9 M15 4h5v5 M4 15v5h5 M20 15v5h-5"/></svg></button></div></div>
@@ -243,8 +245,10 @@ export const mountLife:MountObserver=(page,heading,memory,setSceneAction,openExp
   castButton.onclick=()=>{groupView=!stage?.castView;frameChoice();};
   for(const b of lensButtons)b.onclick=()=>{groupView=false;requestedLens=b.dataset.lens as Framing;frameChoice();};
   frameRateMenu(rateMenu);
+  const syncTrace=tracingMenu(by<HTMLSelectElement>('select[aria-label="光追环境遮蔽"]'),canvas,listeners.signal);
   qualityMenu(quality,level=>stage?.quality(level));
   function syncQuality(){
+    syncTrace();
     const level=selectedQuality();
     quality.value=level;rateMenu.value=selectedFrameRate();stage?.quality(level);
   }

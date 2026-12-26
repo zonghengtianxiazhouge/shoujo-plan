@@ -7,7 +7,7 @@ const {startupJournal,startupNotice} = require('./host-startup.cjs');
 const log = startupJournal(()=>app.getPath('userData'));
 log.write('main-enter',process.env?.PORTABLE_EXECUTABLE_FILE?'portable':app.isPackaged?'packaged':'dev');
 let HOME, gameDocument, createAssetHandler, createModelHost, createModelProfiles, createFileHost;
-let win, gameSession, models, files, closeAttempt, canClose=false, closing=false, startupFailed=false;
+let win, gameSession, models, files, traceHost, closeAttempt, canClose=false, closing=false, startupFailed=false;
 function isOurFrame(e) {
   try { return !!win && !win.isDestroyed() && e.sender===win.webContents &&
     !!e.senderFrame && e.senderFrame===win.webContents.mainFrame && gameDocument(e.senderFrame.url); }
@@ -22,6 +22,7 @@ function handle(channel,fn,allowDuringClose=false) {
 function message(options) { return dialog.showMessageBox(win,options); }
 function cleanupHost() {
   models?.reset();
+  traceHost?.stop();
   if (closeAttempt) { closeAttempt.done(false); closeAttempt=undefined; }
 }
 
@@ -50,6 +51,9 @@ function installSessions() {
     fetcher:(url,init)=>providerSession.fetch(url,init)
   });
   files=createFileHost(dialog,()=>win);
+  const {createTraceHost}=require('./host-trace.cjs');
+  traceHost=createTraceHost(app.isPackaged?process.resourcesPath:path.resolve(__dirname,'..'));
+  handle('shoujo:town-light',(x,y,z)=>traceHost.trace(x,y,z));
   handle('shoujo:select-models',(action,services)=>models.select(action,services));
   handle('shoujo:model',p=>models.run(p));
   handle('shoujo:model-profiles',()=>profiles.list());
