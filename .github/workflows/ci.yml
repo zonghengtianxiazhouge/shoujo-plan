@@ -4,10 +4,12 @@ on:
   push:
     branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
   workflow_dispatch:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: simulation-${{ github.event.pull_request.number || github.run_id }}
@@ -22,20 +24,28 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 2
+      - name: Reuse exact ready-PR unit acceptance after merge
+        id: reuse
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node tools/ci-proof.mjs reuse
       - uses: actions/setup-node@v6
+        if: steps.reuse.outputs.reused != 'true'
         with:
           node-version: 24
           cache: npm
       - name: Check the changed scope
         id: scope
+        if: steps.reuse.outputs.reused != 'true'
         shell: bash
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          DRAFT: ${{ github.event.pull_request.draft }}
         run: |
-          # Compare the PR merge tree with its base, including both sides of moves.
-          # Manual runs and unavailable bases keep the complete historical checks.
+          # Final acceptance keeps all unit tests; semantic changes retain long simulations.
+          # Drafts use focused dependency-based unit tests, not repeated full acceptance.
           level=full
-          extra=()
           if [[ "$GITHUB_EVENT_NAME" != workflow_dispatch && -n "$BASE" ]] && git diff --no-renames --name-only -z "$BASE" HEAD > "$RUNNER_TEMP/changed"; then
             level=docs
             while IFS= read -r -d '' file; do
@@ -48,20 +58,16 @@ jobs:
                 tools/*experiment*|tools/simulate.ts|tools/p*-replay.mjs|tools/p4-review.ts|\
                 tools/p5-joint.mjs|research/persona/*)
                   level=full; break ;;
-                tests/*.test.ts)
-                  if [[ -f "$file" && "$file" =~ ^tests/[a-zA-Z0-9_-]+\.test\.ts$ ]]; then
-                    extra+=("$file")
-                  else
-                    level=tests
-                  fi ;;
-                src/player/*|src/*.css|src/app/model-*.ts|src/app/mio-connection.ts|src/adapters/model-*.ts|\
-                src/adapters/provider-api.ts|desktop/*|tools/player-theme.mjs|.github/workflows/*|package.json) ;;
                 *) level=tests ;;
               esac
-              if [[ "$level" == docs ]]; then level=quick; fi
             done < "$RUNNER_TEMP/changed"
-            # The merged result gets all unit tests, not a second set of experiments.
-            if [[ "$GITHUB_EVENT_NAME" == push && "$level" != docs ]]; then level=tests; fi
+            if [[ "$level" != docs ]]; then
+              if [[ "$GITHUB_EVENT_NAME" == push ]]; then level=tests
+              elif [[ "$DRAFT" == true ]]; then level=draft; fi
+            fi
+          elif [[ "$DRAFT" == true || "$GITHUB_EVENT_NAME" == push ]]; then
+            # Without the base, don't claim a focused selection or skip unit tests.
+            level=tests
           fi
           echo "level=$level" >> "$GITHUB_OUTPUT"
           echo "Simulation checks: **$level**" | tee -a "$GITHUB_STEP_SUMMARY"
@@ -72,10 +78,9 @@ jobs:
           git lfs install --local
           git lfs pull --include="assets/game-content/**,assets/life3d/atlas/*.webp"
           npm ci
-          # Assemble the desktop styles even when a CSS-only change skips the Windows ZIP.
           node --input-type=module -e "import {playerCSS} from './tools/player-theme.mjs'; await playerCSS(true)"
           case "$level" in
-            quick) npm run check:pr -- "${extra[@]}" ;;
+            draft) npm run typecheck; node tools/ci-draft-tests.mjs "$RUNNER_TEMP/changed" ;;
             tests) npm run typecheck; npm test ;;
             full) npm run check ;;
           esac
@@ -122,3 +127,16 @@ jobs:
           name: shoujo-p6-evidence
           path: dist/p6-evidence/
           if-no-files-found: error
+      - name: Record the verified merge tree
+        if: github.event_name == 'pull_request' && !github.event.pull_request.draft && (steps.scope.outputs.level == 'tests' || steps.scope.outputs.level == 'full')
+        env:
+          LEVEL: ${{ steps.scope.outputs.level }}
+        run: node tools/ci-proof.mjs stamp "$RUNNER_TEMP/simulation-proof.json" "$LEVEL"
+      - uses: actions/upload-artifact@v6
+        if: github.event_name == 'pull_request' && !github.event.pull_request.draft && (steps.scope.outputs.level == 'tests' || steps.scope.outputs.level == 'full')
+        with:
+          name: simulation-verified-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/simulation-proof.json
+          if-no-files-found: warn
+          retention-days: 14
+

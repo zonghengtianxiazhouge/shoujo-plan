@@ -128,15 +128,15 @@ Windows 可以勾选「在这台电脑上加密记住」。下次打开不用重
 
 日常改界面或模型设置，运行 **`npm run check:pr`**。它检查类型、存档、凭证、计费、模型关闭、交流和引导等关键行为。可追加相关用例，例如 `npm run check:pr -- tests/town-notebook.test.ts`。改动玩家操作时，再在临时档走一次实际路径。窗口、模型或存档只需选对应的[客户端专项检查](desktop/verify/README.md)。
 
-| 变更 | 自动检查 |
+| 阶段 | 自动检查 |
 | --- | --- |
-| 仅文档 | 检查改动中是否遗留冲突标记，不安装项目依赖 |
-| 普通界面、模型参数（如 `conversation-page.ts`、`wind-options.css`） | 快速检查，追加改动的测试文件。CI 拼装桌面样式，不单独打包 |
-| 其他代码、合入主线的代码 | 类型检查和全部单元测试 |
-| 模拟核心、心智交互与会话（如 `daily.ts`、`voice-chapters.ts`、`mio-session.ts`）、存储、长模拟入口 | PR 上加跑历史实验、长模拟、回放并保留证据；合入后不重复长模拟 |
-| 桌面宿主、打包与验收依赖、启动和凭证、进度存取和退出、场景及资源 | 另跑 Windows ZIP 和云端功能验收。例如 `package.json`、`frontend-browser.mjs`、`model-entry.ts`、`text-shell.ts` |
+| 仅文档 | 检查改动中的冲突标记，不安装项目依赖 |
+| 草稿 PR | 类型检查及变更依赖关联的测试，包括渲染、界面与原生边界专项、改动的测试；原生改动仍在开发机选对应 Windows 测试；范围不明时回退全部单测，不跑长模拟或 Windows 全量打包 |
+| 转 Ready 或 Ready PR 更新 | 非纯文档运行全部单元测试；模拟核心、心智交互、会话、存储、长模拟入口按原范围执行完整模拟和回放 |
+| Ready PR 涉及桌面宿主、打包、启动、凭证、存档、场景及资源 | 则按 Windows 工作流的变更范围运行 ZIP 与云端功能验收 |
+| 合入主线 | 只有存在该版本成功的 Ready PR 全量单测证明、两个父提交和完整 Git 树均精确相同时复用；直接推送、额外变化或无证明时重新跑全量单测；不重复长模拟 |
 
-同一 PR 有新提交时取消旧版检查。具体范围见 [模拟工作流](.github/workflows/ci.yml) 和 [Windows 工作流](.github/workflows/g0-windows.yml)。发布前或需单独验收时，在 Actions 选目标分支手动运行 **Simulation checks** 或 **G0 packaged Windows**。需要两项时用同一版本；云端验收不替代发布前的真机验收。`npm run check` 仍按原定义执行单测和阶段实验。
+日常保持草稿 PR，相关测试在开发中即可运行，正式交验时再转 Ready。新提交取消同一 PR 的旧版检查。具体范围见 [模拟工作流](.github/workflows/ci.yml) 和 [Windows 工作流](.github/workflows/g0-windows.yml)。发布前或需单独验收时，在 Actions 选目标分支手动运行 **Simulation checks** 或 **G0 packaged Windows**。需要两项时用同一版本；云端验收不替代发布前的真机验收。`npm run check` 仍按原定义执行单测和阶段实验。
 
 <details>
 <summary>开发者调试与历史入口</summary>

@@ -1,6 +1,7 @@
 name: G0 packaged Windows
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     # Build and exercise the ZIP for packaging, native, asset and persistence changes.
     # Ordinary player UI uses Simulation checks. Dot can request this run for any branch.
     paths:
@@ -52,6 +53,8 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   windows:
+    # The developer's draft uses local targeted checks; package acceptance is on delivery.
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: windows-2025
     timeout-minutes: 95
     defaults:
