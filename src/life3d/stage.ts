@@ -122,7 +122,7 @@ export class LifeStage {
     if(!district||!this.walkActor||this.disposed)return;
     this.shape="";this.next=0;
     return {renderer:this.renderer,plan:district.plan,city:district.city,surface:district.surface,
-      actor:this.walkActor(),clips:this.clips};
+      nav:district.nav,scenery:district.scenery,actor:this.walkActor(),clips:this.clips};
   }
   get walkOrigin(){
     if(this.atPassage&&this.district&&this.mio.root.visible&&!this.cut){

@@ -121,11 +121,11 @@ export function streetscape(scene:T.Scene,plan:Plan,shapes:ReadonlyMap<string,T.
    patch.reach=Math.max(patch.reach,max+side*.5);
    patch.rows.push({id,x,z,min:min**2,max:max**2,near,fine,mid,level:-1,bounds:new T.Sphere(),visible:false});
   }
-  return {mesh,patches:[...groups.values()],active};
+  return {mesh,patches:[...groups.values()],active,trees};
  });
  const transform=new T.Matrix4();
  let X=Infinity,Z=Infinity,initialized=false;
- function update(x:number,z:number){
+ function update(x:number,z:number,restore?:Set<Plant>){
   if((x-X)**2+(z-Z)**2<.043)return;
   X=x;Z=z;
   for(const {mesh,patches,active} of batches){
@@ -135,7 +135,8 @@ export function streetscape(scene:T.Scene,plan:Plan,shapes:ReadonlyMap<string,T.
     patch.active.length=0;
     for(const p of patch.rows){
      const d=(x-p.x)**2+(z-p.z)**2;
-     const level=d<p.min||d>=p.max?-1:d<(p.near+(p.level===p.fine||!initialized?1:0))**2?p.fine:p.mid;
+     const fine=restore?restore.has(p):p.level===p.fine||!initialized;
+     const level=d<p.min||d>=p.max?-1:d<(p.near+(fine?1:0))**2?p.fine:p.mid;
      if(level!==p.level){
       patch.mode=0;
       if(level<0){
@@ -156,5 +157,37 @@ export function streetscape(scene:T.Scene,plan:Plan,shapes:ReadonlyMap<string,T.
   }
   initialized=true;
  }
- return {rest,update};
+ // Only one view owns the canvas. Keep the four large instance buffers
+ // on the GPU, and lend them on the first actual walk frame (never while
+ // loading). Restore both the original lighting and the one-metre LOD
+ // hysteresis; the next camera pass selects its own frustum as usual.
+ function attach(to:T.Scene,wall:T.Material,leaves:T.Material){
+  for(const {mesh,trees} of batches){
+   mesh.material=trees?leaves:wall;
+   to.add(mesh);
+  }
+  X=Infinity;initialized=false;
+ }
+ function visit(to:T.Scene,wall:T.Material,leaves:T.Material){
+  const x=X,z=Z,fine=new Set<Plant>();
+  let attached=false;
+  return {
+   update(u:number,v:number){
+    if(!attached){
+     for(const {active} of batches)for(const patch of active)for(const p of patch.active)
+      if(p.level===p.fine&&p.fine!==p.mid)fine.add(p);
+     attach(to,wall,leaves);attached=true;
+    }
+    update(u,v);
+   },
+   dispose(){
+    if(attached){
+     attach(scene,material,canopy);attached=false;
+     if(Number.isFinite(x))update(x,z,fine);
+    }
+    leaves.dispose();
+   },
+  };
+ }
+ return {rest,update,visit};
 }

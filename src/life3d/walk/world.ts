@@ -29,7 +29,7 @@ export async function loadWorld(canvas:HTMLCanvasElement,plan:Plan,signal?:Abort
  const [actor,{clips}]=shared?[shared.actor,shared] as const:await Promise.all([loadMio(),loadCatalog()]);
  const owner=shared&&retained(actor.scene);
  signal?.throwIfAborted();
- const mio=new Mio(actor,clips),walker=new Walker(plan),{nav,traffic}=walker;
+ const mio=new Mio(actor,clips),walker=new Walker(plan,shared?.nav),{nav,traffic}=walker;
  const render=shared?.renderer??new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance',preserveDrawingBuffer:false});
  render.shadowMap.enabled=true;render.shadowMap.type=T.PCFShadowMap;
 

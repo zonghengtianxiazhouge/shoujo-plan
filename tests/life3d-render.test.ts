@@ -94,6 +94,33 @@ test("街景按各镜头和阴影独立筛选；切换细节后使用新几何�
   district.update(0,0);assert.deepEqual(visible(true),[false,true]);
 });
 
+test("借用街景只在绘制时换场，归还原材质并保留切换距离内的细节",()=>{
+  const owner=new Scene(),walk=new Scene(),mat=new MeshLambertMaterial(),other=new MeshLambertMaterial();
+  const shapes=new Map(["tree","mid_tree","distantTree"].map(k=>[k,new BoxGeometry()]));
+  const plan={items:[["tree",0,0,0,0]]} as Plan;
+  const scenery=streetscape(owner,plan,shapes,mat,mat);
+  const grove=owner.getObjectByName("avenue");
+  assert.ok(grove instanceof BatchedMesh);
+  const fine=grove.getGeometryIdAt(0);
+  scenery.update(50,0);
+  scenery.update(39.5,0); // returning from afar keeps mid detail until 39 m
+  const mid=grove.getGeometryIdAt(0);
+  assert.notEqual(mid,fine);
+  const cancel=scenery.visit(walk,other,new MeshLambertMaterial());
+  cancel.dispose();
+  assert.equal(grove.parent,owner);
+  const visit=scenery.visit(walk,other,new MeshLambertMaterial());
+  visit.update(1,0);
+  assert.equal(grove.parent,walk);
+  assert.equal(grove.material,other);
+  assert.equal(grove.getGeometryIdAt(0),fine);
+  visit.dispose();
+  assert.equal(walk.children.length,0);
+  assert.equal(grove.parent,owner);
+  assert.equal(grove.material,mat);
+  assert.equal(grove.getGeometryIdAt(0),mid);
+});
+
 test("衣片只复制用到的顶点；不焊接缝线、不改骨骼权重或原始索引",()=>{
   const g=new BoxGeometry(),index=g.index!.array.slice();
   const weights=new Uint16Array(g.getAttribute("position").count*4).map((_,i)=>i*97);

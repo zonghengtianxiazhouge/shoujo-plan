@@ -129,7 +129,8 @@ export function linkTownCoats(render:T.WebGLRenderer,pass:ReturnType<typeof town
 
 // Static architecture, moving parts and lighting are shared between the
 // observer and the optional walk. Callers own the actors and WebGLRenderer.
-export type TownAssets={city:Awaited<ReturnType<typeof loadPlace>>,surface:ReturnType<typeof makeGround>};
+export type TownAssets={city:Awaited<ReturnType<typeof loadPlace>>,surface:ReturnType<typeof makeGround>,
+ nav:TownPath,scenery:ReturnType<typeof streetscape>};
 export async function buildDistrict(render:T.WebGLRenderer,plan:Plan,nav:TownPath,traffic:Traffic,signal?:AbortSignal,observer?:{city:Awaited<ReturnType<typeof loadPlace>>,actor:T.Object3D,pass:ReturnType<typeof townPass>|undefined},borrowed?:TownAssets){
  const city=observer?.city??borrowed?.city??await loadPlace("town.glb");
  const owner=borrowed&&retained(city.scene);
@@ -177,7 +178,9 @@ export async function buildDistrict(render:T.WebGLRenderer,plan:Plan,nav:TownPat
  // New finishes outside the crowd range keep the unabridged material.
  if(!crowdFinishes(shapes.values()))cloth.defines=undefined;
  const corners=roadMirrors(scene,plan,shapes.get('junctionLens')!,day);
- const scenery=streetscape(scene,plan,shapes,material('architecture'),ink('canopy',clock,axis,day));
+ const walls=material('architecture'),canopy=ink('canopy',clock,axis,day);
+ const scenery=borrowed?.scenery??streetscape(scene,plan,shapes,walls,canopy);
+ const visit=borrowed?.scenery.visit(scene,walls,canopy);
  const batches=new Map<string,Plan['items']>();
  const cover=nearCover();
  for(const rec of scenery.rest){
@@ -366,7 +369,7 @@ export async function buildDistrict(render:T.WebGLRenderer,plan:Plan,nav:TownPat
   if(hour>=8&&hour<17)for(const fan of fans)fan.rotation.y+=dt*(1.864+Math.sin(fan.position.z)*.224);
   if(mill)mill.rotation.z+=dt*(rain?.447:.328);
   if(rotor)rotor.rotation.y+=dt*(2.24+Math.sin(clock.value*.733)+(rain?1.91:0));
-  scenery.update(x,z);
+  (visit??scenery).update(x,z);
   for(const b of chunks){
    const d=(b.x-x)**2+(b.z-z)**2;
    b.mesh.visible=d<b.max*b.max;
@@ -513,11 +516,13 @@ export async function buildDistrict(render:T.WebGLRenderer,plan:Plan,nav:TownPat
   };
  }
  function dispose(){
+  visit?.dispose();
   glass.dispose();windows?.dispose();corners.dispose();wetStreet?.dispose();water?.surface.dispose();
   scene.traverse(o=>{if(o instanceof T.InstancedMesh||o instanceof T.BatchedMesh)o.dispose()});
   pass.dispose(owner);if(!borrowed)release(city.scene);
  }
- try{await prepareDistrict(render,scene,contact,observer?.actor);}
+ // The suspended observer already holds the linked town programs on this renderer.
+ try{if(!borrowed)await prepareDistrict(render,scene,contact,observer?.actor);}
  catch(error){dispose();throw error;}
- return {scene,quality,lighting:day.uniforms,source:city.scene,bed,footContact,update,surface,draw,dispose,canTravel,obstructed,doorways};
+ return {scene,quality,scenery,lighting:day.uniforms,source:city.scene,bed,footContact,update,surface,draw,dispose,canTravel,obstructed,doorways};
 }
