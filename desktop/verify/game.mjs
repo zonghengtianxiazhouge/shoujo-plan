@@ -26,15 +26,16 @@ export function fixture(rate=1,minutes=865){
 export function tap(){
   if(window.g0Bench)return;
   const state=window.g0Bench={generation:0,last:null,firstEpoch:null,firstReady:null,submitted:null,buffer:null,sceneChanges:[],lost:false,hidden:false};
-  document.addEventListener("visibilitychange",()=>{if(state.buffer&&document.hidden)state.hidden=true;});
-  document.addEventListener("webglcontextlost",()=>{state.lost=true;},true);
-  // select(text) hides the same canvas without retiring its pending fences.
-  // Invalidate them at the actual trusted input, not before hover or after paint.
-  document.addEventListener("click",event=>{
-    if(event.isTrusted&&event.target.closest?.('.life-modes button[data-mode]')){
-      state.generation++;
-      state.last=null;
-    }
+  // The same canvas survives a trip to the folio. A fence submitted before
+  // the dialog opened cannot certify a freshly painted frame on return.
+  function invalidate(){state.generation++;state.last=null;}
+  document.addEventListener("visibilitychange",()=>{
+    if(state.buffer&&document.hidden)state.hidden=true;
+    invalidate();
+  });
+  document.addEventListener("webglcontextlost",()=>{state.lost=true;invalidate();},true);
+  document.addEventListener("beforetoggle",({target})=>{
+    if(target.id==="scene-sheet"||target.id==="panel")invalidate();
   },true);
   document.addEventListener("life-frame",({target,detail:f})=>{
     const tick=performance.now();
@@ -107,22 +108,16 @@ export async function openGame(app,{fresh=true,meter=true,onScreen,meeting=false
     await p.locator("#fold-chat").click();
   }
   const gameReadyMs=performance.now()-app.startMono;
-  if(app.options.textOnly){
-    assert.equal(meter,false,"A text run cannot provide frame measurements");
-    const webgl2=await p.evaluate(()=>!!document.createElement("canvas").getContext("webgl2"));
-    assert.equal(webgl2,false,"A cloud text job unexpectedly has a 3D backend");
-    return {firstInteractiveMs,gameReadyMs,webgl2};
-  }
   if(!meter)return {firstInteractiveMs,gameReadyMs};
   try{
-    await p.waitForFunction(()=>window.g0Bench?.last?.triangles>0 || Boolean(document.querySelector(".scene-notice:not([hidden]) button:not([hidden])")),null,{timeout:55_000,polling:200});
-    if(!await p.evaluate(()=>window.g0Bench?.last?.triangles>0))throw Error("3D scene offered text fallback");
+    await p.waitForFunction(()=>window.g0Bench?.last?.triangles>0 || Boolean(document.querySelector("#scene-recovery[open]")),null,{timeout:55_000,polling:200});
+    if(!await p.evaluate(()=>window.g0Bench?.last?.triangles>0))throw Error("Scene requires recovery");
   }catch(cause){
     const diag=await p.evaluate(()=>{
       const c=document.querySelector("#life-canvas");let gl,renderer;
       try{gl=c?.getContext("webgl2");const ext=gl?.getExtension("WEBGL_debug_renderer_info");if(ext)renderer=gl.getParameter(ext.UNMASKED_RENDERER_WEBGL);}catch{}
-      return {url:location.protocol==="file:"?"file://<isolated HTML>":location.href,visibility:document.visibilityState,focused:document.hasFocus(),notice:document.querySelector(".scene-notice p")?.textContent??null,
-        fallbackOffered:Boolean(document.querySelector(".scene-notice:not([hidden]) button:not([hidden])")),canvas:c?{width:c.width,height:c.height,css:[c.clientWidth,c.clientHeight],actorLoaded:!!c.dataset.actorInventory,sceneLoaded:!!c.dataset.inventory}:null,
+      return {url:location.protocol==="file:"?"file://<isolated HTML>":location.href,visibility:document.visibilityState,focused:document.hasFocus(),notice:document.querySelector("#scene-recovery[open] #scene-help,.scene-notice:not([hidden])")?.textContent??null,
+        recoveryOffered:Boolean(document.querySelector("#scene-recovery[open]")),canvas:c?{width:c.width,height:c.height,css:[c.clientWidth,c.clientHeight],actorLoaded:!!c.dataset.actorInventory,sceneLoaded:!!c.dataset.inventory}:null,
         meterRequested:new URLSearchParams(location.search).has("meter"),meterObserverInstalled:!!window.g0Bench,firstFrameSeen:!!window.g0Bench?.last,
         firstDraw:window.g0Bench?.firstDraw,firstReadyMs:window.g0Bench?.firstReady==null?null:window.g0Bench.firstReady-performance.timeOrigin,
         firstSubmitMs:window.g0Bench?.firstEpoch==null?null:window.g0Bench.firstEpoch-performance.timeOrigin,
@@ -144,16 +139,19 @@ export async function openGame(app,{fresh=true,meter=true,onScreen,meeting=false
   return {renderer:first.renderer,quality:first.quality,processToWelcomeObservedMs:firstInteractiveMs,processToGameObservedMs:gameReadyMs,
     firstDraw:first.draw,processToFirstRenderSubmitMs:first.epoch-app.spawnAt,processToFirstGpuReadyMs:first.ready-app.spawnAt,firstScene:first.place,firstAction:first.action};
 }
-// Observation mode belongs to the current view, not the saved world.
-// A fresh renderer defaults to the 3D scene even on the same profile.
-export async function selectText(p){
+export async function assertSceneOnly(p){
+  assert.equal(await p.locator('#text-view,#text-place,#text-person,#prose,#pair-notes,#scene-render-mode,.life-modes,[data-mode="text"],#wallpaper-file').count(),0,
+    "Desktop renderer contains a legacy text observer");
+  assert.equal(await p.locator("#life-canvas").count(),1);
+  assert.equal(await p.locator("#scene-camera-toggle").count(),1);
+}
+
+export async function requireScene(p){
   await go(p,"observe");
-  const text=p.locator('[data-mode="text"]');
-  if(await text.getAttribute("aria-pressed")!=="true")await hitClick(text);
-  await p.locator("#text-view").waitFor();
-  assert.equal(await text.getAttribute("aria-pressed"),"true");
-  assert.ok(await p.locator("#life-canvas").isHidden());
-  assert.ok((await p.locator("#text-place").innerText()).trim());
+  await p.locator("#life-canvas[data-life-ready],#scene-recovery[open] #scene-retry:enabled").first().waitFor({timeout:65_000});
+  await assertSceneOnly(p);
+  assert.ok(await p.locator("#life-canvas[data-life-ready]").isVisible(),"No rendered scene: "+await p.locator("#scene-help").textContent());
+  assert.equal(await p.locator("#scene-recovery[open]").count(),0);
 }
 export async function nativeFile(app,kind,path,click){
   await ownedDialog(app,kind,path,click);
@@ -177,12 +175,11 @@ export async function exported(app,tmp){
 }
 export async function returnToScene(p,timeout,paused){
   const generation=await p.evaluate(()=>window.g0Bench.generation);
-  const mode=p.locator('[data-mode="3d"]');
-  await hitClick(mode);
-  assert.equal(await mode.getAttribute("aria-pressed"),"true","3D mode not selected");
+  await go(p,"observe");
+  await assertSceneOnly(p);
   await p.waitForFunction(({expected,paused})=>{
     const {generation,last}=window.g0Bench;
-    return generation===expected&&last?.triangles>0&&last.drawCalls>0&&
+    return generation>=expected&&last?.triangles>0&&last.drawCalls>0&&
       (paused===undefined||last.paused===paused);
   },{expected:generation+1,paused},{polling:200,timeout});
 }
@@ -262,7 +259,7 @@ export async function initializeBenchmarkFixture(app,opts,fx,tmp) {
     return f?.triangles>0&&f.renderQuality===quality&&paceMatches&&f.paused===true&&f.time===at&&f.rate===rate&&f.place===scene.place&&
       (f.action??null)===scene.action&&f.rain===scene.rain&&f.visible===scene.visible;
   },{at:fx.nowMs,rate:fx.rate,scene:seed.scene,quality:opts.quality,frameRate},{timeout:65_000});
-  assert.equal(await p.locator("#text-person").textContent(),seed.scene.lead,"Wrong player character");
+  assert.equal(await p.locator("#life-canvas").getAttribute("aria-label"),seed.scene.lead+"的生活画面","Wrong player character");
   const frame=await p.evaluate(()=>window.g0Bench.last);
   if(opts.only==="gpu")assert.equal(frame.sceneModel,"town","An older single-location model cannot certify the current town");
   const latest=await checkpoint(p);
@@ -277,7 +274,7 @@ async function conditions(p,proof,rate){
     if(f.renderQuality!==quality)throw Error("Visible frame and selected quality differ");
     return {...proof,rate,viewport:[innerWidth,innerHeight],canvas:[canvas.width,canvas.height],dpr:devicePixelRatio,
       quality,renderer:ext?gl.getParameter(ext.UNMASKED_RENDERER_WEBGL):null,
-      scene:{model:f.sceneModel,frameRate:f.frameRate,lead:document.querySelector("#text-person").textContent,place:f.place,action:f.action,atMs:f.time,rain:f.rain,lens:f.frame,
+      scene:{model:f.sceneModel,frameRate:f.frameRate,lead:canvas.getAttribute("aria-label").replace(/的生活画面$/,""),place:f.place,action:f.action,atMs:f.time,rain:f.rain,lens:f.frame,
         peers:f.peers,castAssets:([...f.castAssets]).sort(),visible:f.visible,leadSkinned:JSON.parse(canvas.dataset.actorInventory).skinned,
         random:proof.random,seededCheckpointSha256:proof.seededCheckpointSha256},
       reducedMotion:matchMedia("(prefers-reduced-motion:reduce)").matches,visibility:document.visibilityState};

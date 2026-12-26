@@ -6,7 +6,7 @@ import {join} from "node:path";
 import {setTimeout as sleep} from "node:timers/promises";
 import {checkpoint,history,openComposer,settings} from "../../tools/frontend-browser.mjs";
 import {interactionMock} from "../../src/model/interaction-mock.ts";
-import {openGame,restore,selectText,waitForSubmission} from "./game.mjs";
+import {openGame,restore,requireScene,waitForSubmission} from "./game.mjs";
 import {exportedNative} from "./manual-json-observation.mjs";
 import {launch,normalExit,requireCleanExit} from "./process.mjs";
 
@@ -90,7 +90,7 @@ export async function verifyModelPersistence(app,tmp,profile,mark){
   try{
     await openGame(app,{meter:false});
     const p=app.page;
-    await selectText(p);
+    await requireScene(p);
     if(await p.locator("#clock-pause").getAttribute("aria-pressed")!=="true")await p.locator("#clock-pause").click();
     await selectModels(p);
     assert.ok(!await p.locator("#ordinary-remember").isChecked());
@@ -165,7 +165,7 @@ export async function verifyModelPersistence(app,tmp,profile,mark){
     await w.locator("#page-heading").waitFor();
     assert.equal(probes,beforeReconnectProbes+2,"Only the two ordinary routes should be verified");
     assert.equal(counters.wish,previous.wish);
-    await selectText(w);await mark("reopened-in-text-observation");
+    await requireScene(w);await mark("reopened-in-scene");
     await selectModels(w);
     await w.locator("#ordinary-remember-note").filter({hasText:"已在本机记住"}).waitFor();
     assert.equal(await w.locator("#ordinary-base").inputValue(),base);
@@ -179,7 +179,7 @@ export async function verifyModelPersistence(app,tmp,profile,mark){
     const afterTitle={...counters};
     await mark("manual-restore-preserves-profiles-without-network");
     await restore(next,savedGame,tmp);
-    await selectText(w);await mark("restored-in-text-observation");
+    await requireScene(w);await mark("restored-in-scene");
     await selectModels(w);
     await w.locator("#ordinary-remember-note").filter({hasText:"已在本机记住"}).waitFor();
     assert.deepEqual(counters,afterTitle,"Loading the game must not call a provider");

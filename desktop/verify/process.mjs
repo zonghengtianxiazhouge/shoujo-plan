@@ -45,8 +45,8 @@ export async function ps(file,args,timeout=30_000){
 }
 // Hosted text checks must not create a WebGL context before the player
 // can select text. Leave the ordinary Shell launch and missing-asset run alone.
-export function graphicsArgs({graphics="hardware",textOnly=false,only,pacing}){
-  if(textOnly)return ["--disable-gpu","--disable-software-rasterizer"];
+export function graphicsArgs({graphics="hardware",noWebGL=false,only,pacing}){
+  if(noWebGL)return ["--disable-gpu","--disable-software-rasterizer"];
   if(graphics==="hardware"){
     const args=["--use-angle=d3d11"];
     // Never change the shipping client or the comparable acceptance runs.

@@ -13,7 +13,7 @@ import {compareEmbedded,checkClientAssets} from "./assets.mjs";
 import {fixture,openGame,measure} from "./game.mjs";
 import {runDpi} from "./dpi.mjs";
 import {acceptancePlan,clientRun,runFunctionalJobs,nativeOnlyJob} from "./functional-plan.mjs";
-import {walkthrough,verifyRestart,missingAsset,runNativeRole} from "./functional.mjs";
+import {walkthrough,verifyRestart,missingAsset,noWebGL,runNativeRole} from "./functional.mjs";
 import {verifyModelPersistence} from "./model-persistence.mjs";
 import {originChecks,median,assertClientSample} from "./metrics.mjs";
 
@@ -33,7 +33,7 @@ const plan=acceptancePlan(opts.only,opts.mode,opts.graphics,{...values,"function
 const {jobs:scopes,perf}=plan;
 if(opts.only==="perf"&&values["functional-scope"])throw Error("--functional-scope requires functional execution");
 const report={version:2,acceptance:{lane:plan.lane,hardware:plan.dpi?"pending":"not-assessed"},frameTiming:"life-frame submissions and observed GPU fence completions; neither measures display presentation",utc:new Date().toISOString(),platform:process.platform,system:{os:os.release(),arch:os.arch(),cpu:os.cpus()[0]?.model,logical:os.cpus().length,ramBytes:os.totalmem(),powerNote:values["power-note"]??"unrecorded",graphicsNote:values["graphics-note"]??"unrecorded"},
-  config:{mode:opts.mode,only:opts.only,width:opts.width,height:opts.height,quality:opts.quality,pacing:opts.pacing??"standard",graphics:plan.textOnly?"text":opts.graphics,...(plan.textOnly?{missingAssetGraphics:opts.graphics}:{}),pairs:compare?pairs:0,clientRuns:perf?pairs:0,seconds:perf?secs:0,soakSeconds:soak,functionalJobs:scopes},runs:[],checks:[],paired:[],failures:[],verdict:"incomplete"};
+  config:{mode:opts.mode,only:opts.only,width:opts.width,height:opts.height,quality:opts.quality,pacing:opts.pacing??"standard",graphics:opts.graphics,pairs:compare?pairs:0,clientRuns:perf?pairs:0,seconds:perf?secs:0,soakSeconds:soak,functionalJobs:scopes},runs:[],checks:[],paired:[],failures:[],verdict:"incomplete"};
 await mkdir(opts.out,{recursive:true});const tmp=await mkdtemp(join(os.tmpdir(),"shoujo-g0-"));
 const flush=()=>writeFile(join(opts.out,"report.json"),JSON.stringify(report,null,2)+"\n");
 const clean=e=>{
@@ -61,28 +61,28 @@ async function run(kind,number,wantsPerf,role=null){
     const nativeIO=nativeOnlyJob(role);
     const mark=async stage=>{r.progress??=[];r.progress.push({stage,utc:new Date().toISOString()});console.log("Stage:",role,stage);await flush();};
     if(nativeIO)await mark("launch-sole-native-game-process");
-    app=await launch(kind,{...opts,textOnly:plan.textOnly,nativeAccessibility:role==="interaction"||nativeIO,...(nativeIO?{nativeViewport:true}:{})},profile);
+    app=await launch(kind,{...opts,nativeAccessibility:role==="interaction"||nativeIO,...(nativeIO?{nativeViewport:true}:{})},profile);
     if(nativeIO)await mark("attached-to-formal-game-window");
     await blockRemote(app);
     app.page.on("pageerror",e=>r.errors.push(clean(e)));app.page.on("crash",()=>r.errors.push("renderer crashed"));
     app.page.on("request",req=>{if(/^https?:/.test(req.url())&&!(kind==="html"&&req.url()===webProbeURL))r.outsideNetworkRequests.push(new URL(req.url()).origin);});
     r.gpuMessages=[];app.page.on("console",m=>{if(r.gpuMessages.length<12&&/webgl|gl_context|THREE\.|ANGLE|shader|场景|资源/i.test(m.text()))r.gpuMessages.push(clean(m.text()));});
     if(nativeIO){
-      // No outer 3D job or nested launch, frame wait, metrics emulation, or GPU query. Checks
-      // are written independently even if the following native operation stops responding.
+      // Native roles use their own scene with no outer benchmark or metrics emulation.
+      // Record each step separately in case a system dialog stops responding.
       if(role==="model-persistence")await check("remember-models-windows-relaunch",()=>verifyModelPersistence(app,tmp,profile,mark));
       else await check(role==="native-files"?"native-json-roundtrip":"model-discovery-and-credential-isolation",()=>runNativeRole(app,tmp,role,mark));
       await mark("native-case-returned");
       assert.deepEqual(r.errors,[],"Uncaught renderer error or crash");assert.deepEqual(r.outsideNetworkRequests,[],"Offline player attempted outside HTTP");
       return;
     }
-    let can3d=!plan.textOnly;try{r.startup=await openGame(app,{meter:can3d});}catch(e){if(!e.frameDiagnostic)throw e;
-      can3d=false;r.firstFrameDiagnostic=e.frameDiagnostic;r.startup=e.startupPartial;r.startup3DError=clean(e);report.failures.push(kind+"-"+number+"-first-3d");}
+    try{r.startup=await openGame(app);}catch(e){if(!e.frameDiagnostic)throw e;
+      r.firstFrameDiagnostic=e.frameDiagnostic;r.startup=e.startupPartial;r.startup3DError=clean(e);report.failures.push(kind+"-"+number+"-first-3d");return;}
     r.chromium=(await app.cdp.send("Browser.getVersion")).product;
     r.userAgent=await app.page.evaluate(()=>navigator.userAgent);
     const machine=await app.cdp.send("SystemInfo.getInfo").catch(()=>null);
     r.gpuDrivers=machine?.gpu?.devices?.map(d=>({vendor:d.vendorString,device:d.deviceString,vendorId:d.vendorId,deviceId:d.deviceId,driverVendor:d.driverVendor,driverVersion:d.driverVersion}))??null;
-    if(wantsPerf&&can3d){
+    if(wantsPerf){
       for(const rate of [1,120]){
         const fx=fixture(rate);
         await check(kind+"-"+number+"-"+rate+"x",async()=>{
@@ -92,12 +92,11 @@ async function run(kind,number,wantsPerf,role=null){
       }
     }
     if(role==="interaction"){
-      await walkthrough(app,tmp,check,{can3d});
-      if(plan.dpi&&can3d)await check("one-town-three-qualities",()=>verifyTownQuality(app,tmp));
+      await walkthrough(app,tmp,check);
+      if(plan.dpi)await check("one-town-three-qualities",()=>verifyTownQuality(app,tmp));
     }
-    if(role==="restart")await check("restart-isolated-profile",()=>verifyRestart(app,app.options,profile,tmp,{can3d}));
+    if(role==="restart")await check("restart-isolated-profile",()=>verifyRestart(app,app.options,profile,tmp));
     if(role==="endurance")await check("packaged-120x-endurance",async()=>{
-      assert.ok(can3d,"No real first frame for endurance");
       const result=await measure(app,opts,fixture(120),soak,tmp);r.endurance=result;
       if(plan.dpi)assertClientSample(result.conditions,120);
       assert.ok(result.healthy,"Timed enclosure lost visibility/context or stopped progressing");
@@ -115,7 +114,7 @@ try{
   await access(opts.exe);assert.ok(basename(dirname(opts.exe))!=="release","Pass the extracted/unpacked game binary, not the setup/portable launcher");
   report.package={exeName:basename(opts.exe),exeSha256:await fileHash(opts.exe),asarSha256:await fileHash(join(dirname(opts.exe),"resources","app.asar")),
     manifestSha256:await fileHash(join(dirname(opts.exe),"resources","game-assets","manifest.json"))};
-  if(plan.textOnly||plan.dpi){
+  if(opts.only==="cloud"||plan.dpi){
     const root=join(dirname(opts.exe),"resources","game-assets");
     report.assetParity=await checkClientAssets(root,JSON.parse(await readFile(join(root,"manifest.json"),"utf8")));
     assert.ok(report.assetParity.matching,"Desktop package differs from its required asset inventory or manifest");
@@ -143,7 +142,10 @@ try{
   if(opts.only!=="perf"){
     // Never heat up the GPU with the dedicated 15-minute soak between A/B pairs.
     await runFunctionalJobs(scopes,async role=>{
-      if(role==="assets")await check("missing-real-asset-text-fallback",()=>missingAsset(opts,tmp));
+      if(role==="assets"){
+        await check("missing-real-asset-retry",()=>missingAsset(opts,tmp));
+        await check("webgl-unavailable",()=>noWebGL(opts,tmp));
+      }
       else await run("electron",role,false,role);
     },(role,error)=>check("functional-"+role+"-unexpected",async()=>{throw error;}));
   }

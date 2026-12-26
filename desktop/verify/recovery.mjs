@@ -6,7 +6,7 @@ import {pathToFileURL} from "node:url";
 import {parseArgs} from "node:util";
 import {setTimeout as sleep} from "node:timers/promises";
 import {launch,processInfo,ps} from "./process.mjs";
-import {fixture,hash,openGame,selectText,requireBenchmarkProfile} from "./game.mjs";
+import {fixture,hash,openGame,requireScene,requireBenchmarkProfile} from "./game.mjs";
 import {entryServer} from "../../tools/model-entry-fixture.mjs";
 import {go,settings,checkpoint,hitClick} from "../../tools/frontend-browser.mjs";
 import {readManualSave,readRuntimeCache,writeManualSave,writeRuntimeCache} from "../../src/storage/schemas.ts";
@@ -69,9 +69,7 @@ async function assertManualFiles(root){
 }
 async function prepare(app,service){
   const p=app.page;await openGame(app,{meter:false,service:{...service,remember:true}});
-  // This job recovers a UI-authored checkpoint, not a 3D frame. Enter
-  // text before editing the rates, just like the other hosted checks.
-  await selectText(p);
+  await requireScene(p);
   const pause=p.locator("#clock-pause");
   if(await pause.getAttribute("aria-pressed")!=="true")await hitClick(pause);
   await p.waitForFunction(()=>document.querySelector("#clock-pause").getAttribute("aria-pressed")==="true");
@@ -132,7 +130,7 @@ async function liveSnapshot(key){
   // Standalone read-only expression executed in the new renderer. It does not
   // seed, initialize or modify the application's runtime storage.
   const output={at:Date.parse(document.querySelector("#time")?.dateTime),paused:document.querySelector("#clock-pause")?.getAttribute("aria-pressed"),
-    appReady:!!document.querySelector("#page-heading"),opening:!!document.querySelector("#town-start"),
+    appReady:!!document.querySelector("#page-heading"),sceneReady:!!document.querySelector("#life-canvas[data-life-ready]"),opening:!!document.querySelector("#town-start"),
     hasBridge:window.shoujoDesktop?.version===1,origin:location.href,docBornAt:performance.timeOrigin};
   if(output.opening){
     const start=document.querySelector("#town-start:enabled[data-ready]");
@@ -179,7 +177,7 @@ async function readAfterRecovery(app,crashed,beforeBornAt,expectedTime,service){
         for(const type of ["mousePressed","mouseReleased"])
           await probe.send("Input.dispatchMouseEvent",{type,x,y,button:"left",clickCount:1});
       }
-      if(atTitle&&o?.appReady&&!o.opening&&o.hasBridge&&isGame(o.origin)&&o.docBornAt>beforeBornAt&&
+      if(atTitle&&o?.appReady&&o.sceneReady&&!o.opening&&o.hasBridge&&isGame(o.origin)&&o.docBornAt>beforeBornAt&&
           o.at===expectedTime&&o.paused==="true"&&typeof o.checkpoint==="string"&&
           readRuntimeCache(o.checkpoint).snapshot.journal.at(-1)?.id===MODE){
         const {data}=await probe.send("Page.captureScreenshot",{format:"jpeg",quality:70}).catch(()=>({}));
@@ -189,7 +187,7 @@ async function readAfterRecovery(app,crashed,beforeBornAt,expectedTime,service){
     finally{await probe?.detach().catch(()=>{});}
     await sleep(350);
   }
-  throw Error("Native recovery did not restore the same target, original paused time, and fresh renderer document");
+  throw Error("Native recovery did not restore the same target, original paused time, and a freshly drawn scene");
 }
 async function main(){
   const {values}=parseArgs({options:{exe:{type:"string"},out:{type:"string"},graphics:{type:"string"}}});
@@ -205,7 +203,7 @@ async function main(){
   try{
     const canary=fixture(1,865).data;
     const manual=join(tmp,"manual");await mkdir(manual);await writeFile(join(manual,"unopened-manual-canary.json"),canary,{flag:"wx"});
-    app=await launch("electron",{exe,graphics,textOnly:graphics==="text",width:1000,height:720,quality:"low",nativeAccessibility:true},profile);
+    app=await launch("electron",{exe,graphics,width:1000,height:720,quality:"low",nativeAccessibility:true},profile);
     requireBenchmarkProfile(app,tmp);
     requireBenchmarkProfile(app,tmp);
     await app.session.send("Network.enable");
@@ -217,7 +215,7 @@ async function main(){
     const birth=await app.page.evaluate(()=>performance.timeOrigin);
     const manualBefore=await assertManualFiles(tmp);
     assert.deepEqual(manualBefore,[["manual/unopened-manual-canary.json",hash(canary)]]);
-    report.before={observation:"text",worldMs:snapshot.world.nowMs,random:snapshot.world.random,paused:snapshot.clock.paused,
+    report.before={observation:"scene",worldMs:snapshot.world.nowMs,random:snapshot.world.random,paused:snapshot.clock.paused,
       checkpointSha256:hash(before),manualFiles:manualBefore,docBornAt:birth};
     const crash=await crashTarget(app);report.crash=crash;
     // Only the owned product's real native recovery prompt may take this step.

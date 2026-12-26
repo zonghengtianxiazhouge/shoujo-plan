@@ -10,7 +10,7 @@ import {parseArgs} from "node:util";
 import {launch,ps} from "./process.mjs";
 import {ownedDialog} from "./native-ui.mjs";
 import {openGame,returnToScene} from "./game.mjs";
-import {hitClick,revealControl,go,settings} from "../../tools/frontend-browser.mjs";
+import {hitClick,revealControl,settings} from "../../tools/frontend-browser.mjs";
 
 export function rectFits(r,b,tolerance=2){
   return Array.isArray(r)&&Array.isArray(b)&&r.length===4&&b.length===4&&[...r,...b].every(Number.isFinite)&&r[2]>r[0]&&r[3]>r[1]&&r[0]>=b[0]-tolerance&&r[1]>=b[1]-tolerance&&r[2]<=b[2]+tolerance&&r[3]<=b[3]+tolerance;
@@ -102,10 +102,13 @@ export async function runDpi(argv){
           const png=await captureDeviceScene(p,join(out,name),run.sceneCaptureAttempts);
           const proof=scanImage(png,d);run.sceneProof={name,...proof};assert.ok(proof.screenMatches&&proof.bufferMatches,"Unexpected screenshot/Three.js drawing-buffer dimensions");return {file:name,place:await p.evaluate(()=>window.g0Bench.last.place)};
         });
-        await check("HUD-text-mode-and-settings-controls",async()=>{
-          const controls={};for(const sel of ["#clock-pause","#speed","[data-mode=text]"])controls[sel]=await hit(p,sel);
-          await hitClick(p.locator("[data-mode=text]"));await p.locator("#text-view").waitFor();assert.equal((await layout(p)).overflow.length,0);
-          await p.screenshot({path:join(out,"text-"+scale+".png"),scale:"device",timeout:20_000});
+        await check("HUD-camera-and-settings-controls",async()=>{
+          const controls={};for(const sel of ["#clock-pause","#speed","#scene-camera-toggle","#scene-hud-toggle"])controls[sel]=await hit(p,sel);
+          await hitClick(p.locator("#scene-camera-toggle"));
+          controls.camera=await hit(p,'[data-camera-mode="fixed"]');
+          assert.equal((await layout(p)).overflow.length,0);
+          await p.screenshot({path:join(out,"camera-"+scale+".png"),scale:"device",timeout:20_000});
+          await p.keyboard.press("Escape");await p.locator("#scene-camera-panel").waitFor({state:"hidden"});
           await settings(p,"saves");controls.save=await hit(p,"#save-file");assert.equal((await layout(p)).overflow.length,0);return controls;
         });
         await check("real-save-dialog-visible-and-cancelled",async()=>{
@@ -115,7 +118,7 @@ export async function runDpi(argv){
           run.nativeDialog=await verifySaveProbe(p,run.nativeDialog,Math.floor(36_000-(performance.now()-start)));
           return run.nativeDialog;
         });
-        if(three)await check("return-to-rendered-scene",async()=>{await go(p,"observe");await hit(p,'[data-mode="3d"]');
+        if(three)await check("return-to-rendered-scene",async()=>{
           await returnToScene(p,24_000);return {rendered:true};});
         run.observedDpr=await p.evaluate(()=>devicePixelRatio);run.osWindowDpi=run.nativeWindow?.dpi??win?.dpi??null;
         run.scope=scale==="native"?(run.osWindowDpi>96&&run.observedDpr>1?"native-high-dpi":"native-normal-or-undetermined"):"simulation-only";
