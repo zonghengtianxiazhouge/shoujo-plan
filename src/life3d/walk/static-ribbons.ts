@@ -1,10 +1,15 @@
 import {ArrayCamera,Box3,Frustum,InstancedMesh,Matrix4,Vector3,type Camera,type Mesh,type Scene} from "three";
+import {schoolRuns} from "./school-runs.ts";
 
 // Banks, parapets and ridgelines are indexed in survey order. A single
 // bounding sphere therefore spans almost the entire map in every pass.
 // Keep the original vertex/index buffers, transforms and triangle order;
 // trim only runs of whole triangles beyond the camera's clipping planes.
 export function addRibbon(scene:Scene,mesh:Mesh){
+ if(mesh.name==="schoolWing"&&schoolRuns(mesh)){
+  scene.add(mesh);
+  return true;
+ }
  const g=mesh.geometry,index=g.index;
  if(!/^(roadBank|roadQuay|hillValley)\d+$/.test(mesh.name)||mesh instanceof InstancedMesh||
     !index||index.count<12000||g.groups.length||g.drawRange.start||g.drawRange.count!==Infinity)return false;
