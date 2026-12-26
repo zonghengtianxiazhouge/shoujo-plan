@@ -1,6 +1,6 @@
 // Run from the repository root after packaging the Windows 3D client.
 import {launch,normalExit,requireCleanExit} from "./process.mjs";
-import {openGame} from "./game.mjs";
+import {openGame,expectNavigation} from "./game.mjs";
 import {walkTitle} from "./title-walk.mjs";
 import {checkpoint,resumeTestTown} from "../../tools/frontend-browser.mjs";
 import {scripts} from "../../tests/fixtures/first-meeting.ts";
@@ -66,7 +66,10 @@ try{
   const cache=async()=>readRuntimeCache(await checkpoint(p)).snapshot;
   const words=p.locator("#words"),send=p.locator(".send-button"),slip=p.locator(".narrator-slip");
   const stage=p.locator("#player[data-first-meeting]");
-  const outside=async()=>assert.equal(await p.locator("#wind-time:visible,#power:visible,#speed:visible,#place-map:visible,#fold-chat:visible,.scene-tools:visible").count(),0);
+  const outside=async()=>{
+    assert.equal(await p.locator("#wind-time:visible,#wind-nav button:visible,#speed:visible,#place-map:visible,#fold-chat:visible,.scene-tools:visible,.town-discovery:visible").count(),0);
+    assert.ok(await p.locator("#place-map").isDisabled());
+  };
   await outside();
   assert.equal(await clock(),firstEvening);
   assert.equal(await words.getAttribute("placeholder"),narrator.placeholder);
@@ -110,10 +113,24 @@ try{
   assert.equal(await stage.count(),0);
   await p.locator("#fold-chat").click();
   await p.waitForFunction(at=>Date.parse(document.querySelector("#time")?.dateTime)>at,firstEvening);
-  for(const id of ["power","speed","place-map","ask-narrator","clock-pause"])assert.equal(await p.locator("#"+id).isEnabled(),true,id);
+  await expectNavigation(p);
+  for(const id of ["speed","ask-narrator","clock-pause"])assert.ok(await p.locator("#"+id).isEnabled(),id);
+  // Hidden actions must not be route shortcuts, even via a synthetic click.
+  for(const id of ["diary","scrapbook","archive","power"]){
+    await p.locator("[data-leaf="+id+"]").evaluate(b=>b.click());
+    assert.equal(await p.locator("#player").getAttribute("data-page"),"observe");
+  }
   const saved=await cache(),restored=officialTown().restore(saved);
   assert.deepEqual(Object.values(interactionView(restored).turns).map(t=>t.input),[edited?scripts["H2-privacy"][0]:scripts.H1[0],...scripts.H1.slice(1)]);
   await shot("sandbox");
+  await p.locator("#place-map").click();
+  await p.locator("#player[data-page=town]").waitFor();
+  await p.keyboard.press("e");
+  await p.locator("#settings-saves").waitFor();
+  await p.keyboard.press("q");
+  await p.locator("#player[data-page=town]").waitFor();
+  await p.locator("[data-leaf=town]").click();
+  await p.locator("#player[data-page=observe]").waitFor();
   const pause=p.locator("#clock-pause");
   await pause.click();await p.locator("#clock-pause[aria-pressed=true]").waitFor();
   const pausedAt=await clock();
@@ -138,6 +155,7 @@ try{
   await walkTitle(p);
   await resumeTestTown(p);await p.locator("#ask-narrator").waitFor();
   assert.equal(await p.locator("#town-start,.evening-page,#player[data-first-meeting],.narrator-slip[open]").count(),0);
+  await expectNavigation(p,{records:true});
   assert.deepEqual(errors,[]);
   requireCleanExit(await normalExit(app));
   console.log("3D 开场：五屏、公寓空闲、时钟、"+(edited?"改稿":"原稿")+"首发、纸条、解锁与验证后续玩通过。");

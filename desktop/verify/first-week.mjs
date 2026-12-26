@@ -5,14 +5,14 @@ import {createServer} from "node:http";
 import {tmpdir} from "node:os";
 import {resolve} from "node:path";
 import {launch,normalExit,requireCleanExit} from "./process.mjs";
-import {openGame,exported,restore} from "./game.mjs";
+import {openGame,exported,restore,expectNavigation} from "./game.mjs";
 import {walkTitle} from "./title-walk.mjs";
 import {checkpoint,settings} from "../../tools/frontend-browser.mjs";
 import {officialTown} from "../../src/app/town-session.ts";
 import {meetingPrompt} from "../../src/content/town/first-contact.ts";
 import {log as mindLog} from "../../src/interaction/mind/types.ts";
 import {interactionView} from "../../src/interaction/state.ts";
-import {readRuntimeCache} from "../../src/storage/schemas.ts";
+import {readRuntimeCache,writeManualSave} from "../../src/storage/schemas.ts";
 
 const exe=resolve(process.env.SHOUJO_VERIFY_EXE??"desktop/release/win-unpacked/少女计划.exe");
 const town=officialTown(),original="喂，能听见我说话吗？",draft="那我再说一句。";
@@ -53,7 +53,7 @@ async function run(name,exercise){
   const profile=await mkdtemp(resolve(tmpdir(),"shoujo-first-week-"));
   await new Promise(r=>server.listen(0,"127.0.0.1",r));
   const service={url:"http://127.0.0.1:"+server.address().port+"/v1",model:"first-week"};
-  const app=await launch("electron",{exe,nativeViewport:true},profile).catch(e=>{server.close();throw e;});
+  const app=await launch("electron",{exe,nativeViewport:true,out:screenshots?resolve(out):undefined},profile).catch(e=>{server.close();throw e;});
   const p=app.page,loc=s=>p.locator(s),click=s=>loc(s).click(),esc=()=>p.keyboard.press("Escape");
   const shot=async tag=>{
     if(screenshots)await p.screenshot({path:out+"/"+name+"-"+tag+".jpg",quality:87,animations:"disabled"});
@@ -101,6 +101,7 @@ await run("retry",async ctx=>{
   assert.equal(heard.length,1);assert.equal(heard[0].id,id);
   assert.ok(heard[0].receipt&&heard[0].reply);
   assert.equal(counts.voice,2);
+  await expectNavigation(ctx.p);
   await shot("heard");
   await click("#folio-saves");await loc("#settings-saves").waitFor();
   assert.ok(!await loc("#cache-status").isVisible());
@@ -118,6 +119,7 @@ await run("edit",async ctx=>{
   assert.equal(history.length,2);assert.equal(history[0].receipt,null);
   assert.equal(history[1].input,"你好");assert.ok(history[1].receipt&&history[1].silence);
   assert.equal(counts.voice,2);
+  await expectNavigation(ctx.p); // A delivered silence is a real end to the first meeting.
   await click("#conversation-history");
   assert.match(await loc("#thread").innerText(),/未送达/);
   assert.match(await loc("#thread").innerText(),/没有出声/);
@@ -126,6 +128,9 @@ await run("edit",async ctx=>{
   assert.ok(await hint.isVisible());
   await hint.waitFor({state:"hidden",timeout:16000});
   assert.ok(performance.now()-before>11000,"normal farewell expired early");
+  await loc(".town-discovery-hint").waitFor();
+  await loc(".town-discovery").getByText("跳过引导").click();
+  await expectNavigation(ctx.p);
 });
 
 await run("rules",async({p,loc,click,shot,counts,service,esc})=>{
@@ -198,6 +203,9 @@ await run("rules",async({p,loc,click,shot,counts,service,esc})=>{
   await click("#town-start");await loc("#page-heading").waitFor();
   assert.equal(await loc(".evening-page,#player[data-first-meeting]").count(),0);
   assert.equal(counts.probe,4);assert.equal(counts.voice,0);
+  // The old checkpoint has no first line at all. Resume without a second lock.
+  await expectNavigation(p,{records:true});
+  await click("#place-map");await loc("#player[data-page=town]").waitFor();
 });
 
 for(const compact of [false,true])await run(compact?"compact":"day",async({app,p,loc,click,shot,esc,service,counts})=>{
@@ -209,6 +217,8 @@ for(const compact of [false,true])await run(compact?"compact":"day",async({app,p
   await hint.waitFor();
   const before=performance.now();
   assert.match(await hint.innerText(),/明天是周一/);
+  await expectNavigation(p);
+  if(!compact)await shot("first");
   await click("#wind-time");
   if(compact){
     await click("#settings-tab-appearance");
@@ -229,6 +239,7 @@ for(const compact of [false,true])await run(compact?"compact":"day",async({app,p
     assert.ok(!await loc("#cache-status").isVisible());
     await esc();await review.waitFor();
   }
+  await expectNavigation(p,{records:true,power:true});
   await shot("review");
   await click("[data-leaf=scrapbook]");
   await loc(".scrap-ask").first().click();
@@ -239,12 +250,21 @@ for(const compact of [false,true])await run(compact?"compact":"day",async({app,p
   assert.ok(note.x+note.width<=composer.x||note.y+note.height<=composer.y,"review overlaps composer");
   await review.getByText("继续观察").click();
   await loc(".town-discovery-power").waitFor();
+  if(!compact){
+    await click("#fold-chat");await shot("next");
+    await click("[data-leaf=town]");await p.keyboard.press("e");
+    await loc("#player[data-page=diary]").waitFor();
+    await click("[data-leaf=archive]");await p.keyboard.press("e");
+    await loc("#panel[open]").waitFor();
+    assert.ok(await loc("#panel [data-power]:not([data-locked]):visible").count()>0);
+  }
   assert.ok(!await hint.isVisible());
   assert.equal(counts.probe,1);
 });
 
-await run("load",async({app,loc,click,esc,service})=>{
+await run("load",async({app,p,loc,click,esc,service})=>{
   await openGame(app,{meeting:true,connected:true,service,meter:false});
+  await loc("canvas[data-life-ready]").first().waitFor({timeout:25000});
   await loc("#words").fill("你好");await loc("#words").press("Enter");await click(".slip-send");
   await loc(".narrator-hint").waitFor();
   const before=performance.now(),dir=await mkdtemp(resolve(tmpdir(),"shoujo-g0-"));
@@ -254,6 +274,12 @@ await run("load",async({app,loc,click,esc,service})=>{
   assert.ok(performance.now()-before<13000);
   assert.equal(await loc(".narrator-hint").textContent(),"");
   assert.equal(await loc("#player[data-first-meeting]").count(),0);
+  await expectNavigation(p,{records:true});
+  // A pre-introduction manual save has no timeline origin or conversation.
+  await restore(app,writeManualSave(town.start().snapshot()),dir);await esc();
+  await loc("#wind-time").waitFor();
+  await expectNavigation(p,{records:true});
+  await click("[data-leaf=archive]");await loc("#player[data-page=archive]").waitFor();
 });
 
 await run("school",async({app,p,loc,click,shot,service,counts})=>{

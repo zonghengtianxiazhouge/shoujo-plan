@@ -6,7 +6,7 @@ import type { DiscoveryFrame } from "../src/player/discovery.ts";
 
 const now=21*DAY_MS+18*60*60*1000;
 const none={rain:false,grantCoins:false,opportunity:false};
-const frame:DiscoveryFrame={lineage:"new",guided:true,start:now,time:now,spoke:false,diaryDates:[],powers:none};
+const frame:DiscoveryFrame={lineage:"new",guided:true,start:now,time:now,contact:"watching",diaryDates:[],powers:none};
 
 test("发送进入世界即引出地图；引导、沉默与否不改变任何权限",()=>{
   const ui=createDiscovery();
@@ -15,7 +15,7 @@ test("发送进入世界即引出地图；引导、沉默与否不改变任何�
   ui.writing();
   assert.equal(ui.read(frame,"observe",false).hint,"试着和澪说句话吧。");
   ui.skip();
-  model=ui.read({...frame,spoke:true},"observe",false);
+  model=ui.read({...frame,contact:"met"},"observe",false);
   assert.ok(model.town);
   assert.equal(model.records,false);
   assert.equal(model.power,false);
@@ -66,19 +66,52 @@ test("切换/读回不串线不补发历史通知；旧返回可继续逐日收�
   assert.equal(ui.read({...prior,lineage:"rewound"},"observe",false).unread,false);
 });
 
-test("引导状态只是本机偏好，未知旧档不分配引导标记",()=>{
+test("初遇看收束，不看输入次数；读到有效沉默也能开地图，首夜仍可按真实授权看权能",()=>{
+  const ui=createDiscovery();
+  const waiting=ui.read({...frame,contact:"opening"},"observe",false);
+  assert.equal(waiting.town,false);
+  assert.equal(waiting.hint,"");
+  assert.equal(waiting.records,false);
+  const met={...frame,contact:"met" as const};
+  const evening=ui.read(met,"observe",false);
+  assert.ok(evening.town);
+  assert.equal(evening.records,false);
+  assert.equal(evening.power,false);
+  assert.equal(evening.hint,"看看她生活的地方。");
+  const authorized=ui.read({...met,powers:{...none,modern:true,passage:true,oracle:false}},"town",false);
+  assert.ok(authorized.power);
+  assert.equal(authorized.oracle,false);
+  assert.equal(authorized.records,false);
+  assert.equal(authorized.powerNotice,"通行已觉醒。");
+});
+
+test("旧档不要求重新说话，没有声称已觉醒的空入口，旧权限也不重报",()=>{
+  const ui=createDiscovery();
+  const restored={...frame,guided:false};
+  const resumed=ui.read(restored,"observe",false);
+  assert.ok(resumed.town&&resumed.records);
+  assert.equal(resumed.hint,"");
+  assert.equal(resumed.power,false);
+  const old=ui.read({...restored,lineage:"old",powers:{...none,rain:true}},"observe",false);
+  assert.ok(old.town&&old.records&&old.power&&old.oracle);
+  assert.equal(old.powerNotice,"");
+});
+
+test("本机只对首次新局启用引导；重开、已介绍的局、手动档与分支不重锁",()=>{
   const kv=new Map<string,string>();
   const store={getItem:(key:string)=>kv.get(key)??null,setItem:(key:string,value:string)=>{kv.set(key,value);}};
   const id=(digit:string)=>"life-"+digit.repeat(32);
   const pref=discoveryPreferences(store);
-  assert.equal(pref.guided(id("a"),null,false),false);
-  assert.equal(pref.guided(id("a"),null,true),true);
+  assert.equal(pref.begin(id("a"),null,false),false);
+  assert.equal(pref.begin(id("a"),null,true),true);
   pref.skip();
   const again=discoveryPreferences(store);
   assert.equal(again.skipped,true);
-  assert.equal(again.guided(id("a"),null,false),true);
-  assert.equal(again.guided(id("b"),id("a"),false),true);
-  assert.equal(again.guided(id("c"),id("d"),false),false);
-  assert.equal(discoveryPreferences(undefined).guided(id("a"),null,false),false);
-  assert.equal(discoveryPreferences(undefined).guided(id("a"),null,true),true);
+  assert.equal(again.begin(id("a"),null,false),false);
+  assert.equal(again.begin(id("a"),null,true),false);
+  assert.equal(again.begin(id("b"),id("a"),false),false);
+  assert.equal(again.begin(id("b"),id("a"),true),false);
+  assert.equal(again.begin(id("c"),id("d"),false),false);
+  assert.equal(discoveryPreferences(undefined).begin(id("a"),null,false),false);
+  assert.equal(discoveryPreferences(undefined).begin(id("a"),null,true),true);
 });
