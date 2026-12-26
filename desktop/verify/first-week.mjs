@@ -1,0 +1,113 @@
+// Run from the repository root against a packaged Windows client. No external service or player profile.
+import assert from "node:assert/strict";
+import {mkdtemp,mkdir} from "node:fs/promises";
+import {createServer} from "node:http";
+import {tmpdir} from "node:os";
+import {resolve} from "node:path";
+import {launch,normalExit,requireCleanExit} from "./process.mjs";
+import {openGame} from "./game.mjs";
+import {checkpoint} from "../../tools/frontend-browser.mjs";
+import {officialTown} from "../../src/app/town-session.ts";
+import {meetingPrompt} from "../../src/content/town/first-contact.ts";
+import {interactionView} from "../../src/interaction/state.ts";
+import {readRuntimeCache} from "../../src/storage/schemas.ts";
+
+const exe=resolve(process.env.SHOUJO_VERIFY_EXE??"desktop/release/win-unpacked/少女计划.exe");
+const town=officialTown(),original="喂，能听见我说话吗？",draft="那我再说一句。";
+const screenshots=process.argv.includes("--screenshots");
+const out="dist/first-week";
+if(screenshots)await mkdir(out,{recursive:true});
+async function run(name,exercise){
+  const counts={probe:0,voice:0,judge:0,diary:0,other:0},errors=[];
+  const server=createServer(async(req,res)=>{
+    try{
+      assert.ok(!req.headers.authorization);
+      let raw="";for await(const chunk of req)raw+=chunk;
+      const {messages}=JSON.parse(raw),last=messages.at(-1).content;
+      const data=last.startsWith("返回 {")?null:JSON.parse(last);
+      let reply;
+      if(!data){counts.probe++;reply={ok:true};}
+      else if(data.incoming_messages){
+        counts.voice++;
+        reply=counts.voice===1?{wrong:true}:{mind:"？",say:name==="edit"?"":"你能不能先别说话了？",
+          ...messages[0].content.endsWith(meetingPrompt)?{next:"end"}:{}};
+      }else if(data.actor&&data.date){
+        counts.diary++;reply={diary:"写到这里。",memory_cards:[],friend_updates:[],
+          mood_and_concerns:{drop_moods:[],keep_concerns:[]},growth_clues:[]};
+      }else if(data.new_evidence_ids){counts.judge++;reply={changes:[]};}
+      else{counts.other++;reply={mind:"嗯。",say:""};}
+      res.setHeader("Content-Type","application/json");
+      res.end(JSON.stringify({choices:[{finish_reason:"stop",message:{role:"assistant",content:JSON.stringify(reply)}}]}));
+    }catch(e){errors.push(e.message);res.writeHead(400);res.end();}
+  });
+  const profile=await mkdtemp(resolve(tmpdir(),"shoujo-first-week-"));
+  await new Promise(r=>server.listen(0,"127.0.0.1",r));
+  const service={url:"http://127.0.0.1:"+server.address().port+"/v1",model:"first-week"};
+  const app=await launch("electron",{exe,nativeViewport:true},profile).catch(e=>{server.close();throw e;});
+  const p=app.page,loc=s=>p.locator(s),click=s=>loc(s).click(),esc=()=>p.keyboard.press("Escape");
+  const shot=async tag=>{
+    if(screenshots)await p.screenshot({path:out+"/"+name+"-"+tag+".jpg",quality:87,animations:"disabled"});
+  };
+  const turns=async()=>{
+    const e=town.restore(readRuntimeCache(await checkpoint(p)).snapshot);
+    return Object.values(interactionView(e).turns).filter(t=>t.input);
+  };
+  try{
+    p.setDefaultTimeout(8000);
+    p.on("pageerror",e=>errors.push(e.message));
+    await loc("#town-start:enabled").waitFor();
+    await exercise({app,p,loc,click,esc,shot,turns,service,counts});
+    assert.deepEqual(errors,[]);
+    requireCleanExit(await normalExit(app));
+  }catch(e){await shot("error").catch(()=>{});throw e;}
+  finally{console.log(name,counts);server.close();await app.close();}
+}
+
+async function failFirst({app,loc,click,shot,service,turns},writeDraft){
+  await openGame(app,{meeting:true,connected:true,service,meter:false});
+  await loc("canvas[data-life-ready]").first().waitFor({timeout:25000});
+  await loc("#words").fill(original);await loc("#words").press("Enter");await click(".slip-send");
+  if(writeDraft)await loc("#words").fill(draft);
+  await loc("#failed-line").waitFor();
+  assert.equal(await loc(".original-line").textContent(),original);
+  assert.ok(await loc("#player[data-first-meeting]").count());
+  assert.ok(!await loc("#runtime-notice").isVisible());
+  const failed=await turns();
+  assert.equal(failed.length,1);assert.equal(failed[0].receipt,null);
+  await shot("failed");
+  return failed[0].id;
+}
+
+await run("retry",async ctx=>{
+  const {loc,click,shot,turns,counts}=ctx;
+  const id=await failFirst(ctx,true);
+  assert.ok(await loc(".edit-line").isDisabled());
+  await click(".retry-line");
+  await loc("#wind-time").waitFor();
+  assert.equal(await loc("#words").inputValue(),draft);
+  assert.ok(!await loc("#failed-line").isVisible());
+  assert.ok(!await loc("#runtime-notice").isVisible());
+  const heard=await turns();
+  assert.equal(heard.length,1);assert.equal(heard[0].id,id);
+  assert.ok(heard[0].receipt&&heard[0].reply);
+  assert.equal(counts.voice,2);
+  await shot("heard");
+  await click("#folio-saves");await loc("#settings-saves").waitFor();
+  assert.ok(!await loc("#cache-status").isVisible());
+  await shot("saves");
+});
+
+await run("edit",async ctx=>{
+  const {loc,click,turns,counts}=ctx;
+  await failFirst(ctx,false);
+  await click(".edit-line");assert.equal(await loc("#words").inputValue(),original);
+  await loc("#words").fill("你好");await loc("#words").press("Enter");
+  await loc("#wind-time").waitFor();
+  const history=await turns();
+  assert.equal(history.length,2);assert.equal(history[0].receipt,null);
+  assert.equal(history[1].input,"你好");assert.ok(history[1].receipt&&history[1].silence);
+  assert.equal(counts.voice,2);
+  await click("#conversation-history");
+  assert.match(await loc("#thread").innerText(),/未送达/);
+  assert.match(await loc("#thread").innerText(),/没有出声/);
+});

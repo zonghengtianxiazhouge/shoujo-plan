@@ -533,8 +533,8 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
     restore.hidden = !world.canRecoverCache;
     disable(restore,working);
     const cache = el("cache-status");
-    setText(cache,world.notice);
-    cache.hidden = !world.notice;
+    setText(cache,world.cacheNotice);
+    cache.hidden = !world.cacheNotice;
     const extensions = input("extensions-enabled");
     disable(extensions,locked || !game);
     if (active === "advanced" && game) extensions.checked = game.powers().extensions;
