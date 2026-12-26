@@ -23,7 +23,8 @@ export type ProviderTask=Task|"plan"|"verify";
 export type TaskConnections=Partial<Record<ProviderTask,{model?:string; provider?:ProviderConnection; key?:ModelCredential; effort?:ModelEffort}>>;
 
 type Session=ReturnType<typeof bindMioSession>;
-type ProbeScope={at:number;actors:readonly string[];canEnablePairs:boolean;school:boolean;useHistoryCapacity:boolean;useVoiceWindow:boolean};
+type EntryScope={at:number;actors:readonly string[];canEnablePairs:boolean;school:boolean;aoniwa:boolean};
+type ProbeScope=EntryScope&{from:"title"|"session";useHistoryCapacity:boolean;useVoiceWindow:boolean};
 
 // A probe needs a date for the meter and the enabled routes, not a running
 // world. The ordinary port is installed on the actual session exactly once.
@@ -32,16 +33,16 @@ export async function connectOfficial(session: Session, channel: Channel,
   // Before probing anything, require the authorized durable research budget for this candidate.
   if(session.localIntentionOnly) throw Error("本邀约试验还未开放联网调用。");
   const verified=await prepareConnection({
-    at:session.engine.nowMs,actors:Object.keys(session.config.life.actors),canEnablePairs:session.canEnablePairs,
-    school:session.schoolAt(session.engine.nowMs),useHistoryCapacity:session.useHistoryCapacity,useVoiceWindow:session.useVoiceWindow,
+    from:"session",at:session.engine.nowMs,actors:Object.keys(session.config.life.actors),canEnablePairs:session.canEnablePairs,
+    school:session.schoolAt(session.engine.nowMs),aoniwa:session.aoniwa,useHistoryCapacity:session.useHistoryCapacity,useVoiceWindow:session.useVoiceWindow,
   },channel,model,key,onFailure,taskModels,provider,taskConnections,rememberVerified,beginSchool);
   return verified.attach(session,onFailure);
 }
 
-export function prepareTownConnection(scope:Omit<ProbeScope,"useHistoryCapacity"|"useVoiceWindow">,
-  model:string,key:ModelCredential,provider:ProviderConnection,overrides:TaskConnections,remember?:RememberVerifiedModel) {
-  return prepareConnection({...scope,useHistoryCapacity:false,useVoiceWindow:true},"ordinary",model,key,
-    ()=>{ /* No runtime status exists until the user enters town. */ },{},provider,overrides,remember,false);
+export function prepareTownConnection(scope:EntryScope,
+  model:string,key:ModelCredential,provider:ProviderConnection,overrides:TaskConnections,remember?:RememberVerifiedModel,beginSchool=false) {
+  return prepareConnection({...scope,from:"title",useHistoryCapacity:false,useVoiceWindow:true},"ordinary",model,key,
+    ()=>{ /* No runtime status exists until the user enters town. */ },{},provider,overrides,remember,beginSchool);
 }
 export type TownConnection=Awaited<ReturnType<typeof prepareTownConnection>>;
 
@@ -95,6 +96,7 @@ async function prepareConnection(scope:ProbeScope,channel:Channel,model:string,k
   // enroll a new save nor send pre-enrollment pages to a classmate's model.
   const needsSchool=(kind:JobKind,actor:string)=>kind==="director"||
     ((kind==="daily"||kind==="growth")&&actor!=="lead"&&scope.canEnablePairs);
+  let attached=false;
   const call=async (target:Target,system:string,prompt:string,max:number,signal?:AbortSignal,history?:readonly HistoryMessage[],diagnostic?:ModelWireTrace,voicePrefix:VoiceWire=false,
     at=scope.at,probe=false,merged=false,parent?:"social"|"autonomy")=>{
     try {
@@ -121,40 +123,50 @@ async function prepareConnection(scope:ProbeScope,channel:Channel,model:string,k
     } catch(e){
       const reason=e instanceof Error?e.message:"服务不可用";
       diagnostic?.failure(reason);
-      onFailure(reason);
+      if(!probe||!attached)onFailure(reason); // A failed opt-in does not break an existing chat.
       throw e;
     }
   };
   // Probe each enabled binding once; sharing credentials does not share game packets.
-  const unique=new Map<string,Target>();
   const {actors}=scope;
-  const school=scope.school||(beginSchool&&scope.canEnablePairs);
-  for(const kind of kinds){
-    if(isWish(kind)!==(channel==="wish")||modules[kind].slot==="story"&&!story||
-       kind==="growth"||kind==="autonomy"||kind==="social")continue;
-    for(const actor of kind==="daily"?actors:modules[kind].personal?["lead"]:[""]){
-      if(needsSchool(kind,actor)&&!school)continue;
-      if(!resolve(policy,kind,actor).value.enabled)continue;
-      const target=choose(kind,actor);
-      validateProviderEffort(target.provider,target.model);
-      const credential=typeof target.key==="string"?target.key:{
-        ...target.key,slot:target.slot&&taskConnections[target.slot]?.provider?target.slot:"root",
-      };
-      const {protocol,baseURL,effort}=target.provider;
-      const id=JSON.stringify([protocol,baseURL,effort,target.model,credential]);
-      if(!unique.has(id))unique.set(id,target);
+  // Legacy school saves still generate diaries after reconnecting. Aoniwa
+  // uses a separate, per-connection opt-in even for an enrolled timeline.
+  let school=scope.canEnablePairs&&(beginSchool||scope.school&&!scope.aoniwa);
+  function bindings(withSchool:boolean){
+    const unique=new Map<string,Target>();
+    for(const kind of kinds){
+      if(isWish(kind)!==(channel==="wish")||modules[kind].slot==="story"&&!story||
+         kind==="growth"||kind==="autonomy"||kind==="social")continue;
+      for(const actor of kind==="daily"?actors:modules[kind].personal?["lead"]:[""]){
+        if(needsSchool(kind,actor)&&!withSchool)continue;
+        if(!resolve(policy,kind,actor).value.enabled)continue;
+        const target=choose(kind,actor);
+        validateProviderEffort(target.provider,target.model);
+        const credential=typeof target.key==="string"?target.key:{
+          ...target.key,slot:target.slot&&taskConnections[target.slot]?.provider?target.slot:"root",
+        };
+        const {protocol,baseURL,effort}=target.provider;
+        const id=JSON.stringify([protocol,baseURL,effort,target.model,credential]);
+        if(!unique.has(id))unique.set(id,target);
+      }
     }
+    return unique;
   }
-  if(!unique.size&&!(beginSchool&&school&&actors.some(a=>resolve(policy,"autonomy",a).value.enabled)))
+  const unique=bindings(school);
+  // Only an existing session can opt into autonomy alone. Starting or
+  // continuing a life still requires an actual verified route, even on old saves.
+  const autonomyOnly=scope.from==="session"&&beginSchool&&school&&actors.some(a=>resolve(policy,"autonomy",a).value.enabled);
+  if(!unique.size&&!autonomyOnly)
     throw Error("这组任务已关闭，请先在「任务与预算」中启用需要的任务。");
   if(rememberVerified&&[...unique.values()].some(t=>t.model!==route(t.slot).model))
     throw Error("记住密钥前，请把自选型号填入对应连接，或取消记住本机设置。");
-  for(const target of unique.values()){
-    const result=await call(target,"只返回 JSON 对象。","返回 {\"ok\":true}",32,undefined,undefined,undefined,false,scope.at,true);
+  async function probe(target:Target,at:number){
+    const result=await call(target,"只返回 JSON 对象。","返回 {\"ok\":true}",32,undefined,undefined,undefined,false,at,true);
     let ok=false;
     try { ok=JSON.parse(result.text)?.ok===true;} catch { /* Keep provider output out of diagnostics. */ }
     if(!ok)throw new Error("模型没有返回要求的 JSON；请检查模型是否支持文本与结构化指令");
   }
+  for(const target of unique.values())await probe(target,scope.at);
   // The settings page persists only validated credentials. If that succeeds,
   // promote the existing connection without repeating probes or retaining live
   // raw credentials; replies now pass the host's saved-credential echo gate.
@@ -187,7 +199,14 @@ async function prepareConnection(scope:ProbeScope,channel:Channel,model:string,k
       }};
     }
   }
-  let attached=false;
+  // Rebuild transient keys after credential promotion. Do not retain a raw
+  // credential in a deduplication map or probe the same route on every toggle.
+  async function verifySchool(at:number){
+    if(school)return;
+    const current=bindings(false);
+    for(const [id,target] of bindings(true))if(!current.has(id))await probe(target,at);
+    school=true;
+  }
   function attach(session:Session,report:(reason:string)=>void){
     if(attached||session.localIntentionOnly)throw Error("这次连接不能用于当前会话。");
     attached=true;
@@ -221,7 +240,15 @@ async function prepareConnection(scope:ProbeScope,channel:Channel,model:string,k
             r.data.mind?true:r.task==="understand"&&r.data.associations?"hearing":
             r.task==="daily"&&r.data.voiceReview&&structuredReview(target.provider,target.model)?"review":
               r.task==="daily"&&r.data.pastThoughts?true:r.voiceFit?.prefix,at);
-        }},story,historyRoute,redactTrace);
+        }},story,historyRoute,redactTrace,{
+          verify:verifySchool,
+          talk(at){
+            if(actors.some(actor=>enabled("social",actor,at)))return "allowed";
+            return actors.some(actor=>resolve(policy,"autonomy",actor).value.enabled&&
+              resolve(policy,"social",actor).value.enabled)?"outside":"off";
+          },
+        });
+      if(beginSchool&&scope.canEnablePairs&&session.canEnablePairs)session.enablePairs();
       return session.useHistoryCapacity?historyRoute?.capacity:undefined;
     } else {
       const cast = Object.fromEntries(Object.entries(session.config.life.actors).map(([id, actor]) => [id, actor.label]));

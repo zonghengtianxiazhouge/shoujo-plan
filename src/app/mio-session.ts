@@ -1,5 +1,7 @@
 import { loadPolicy,resolve,type afterOff } from "./model-policy.ts";
-import { enrolled } from "../interaction/school-days.ts";
+import { enrolled,records } from "../interaction/school-days.ts";
+import { DAY_MS } from "../core/clock.ts";
+import { NOTE,type Entry as MindEntry } from "../interaction/mind/types.ts";
 import { mindRunner } from "../adapters/mind-runner.ts";
 import { pairRunner } from "../adapters/pair-runner.ts";
 import { MINUTE } from "../life/types.ts";
@@ -51,6 +53,11 @@ export function bindMioSession(engine: SimulationEngine, { config, options, brid
   let runner: InteractionRunner | undefined;
   let dayRunner: InteractionRunner | undefined;
   let ordinaryPort: TaskPort | undefined;
+  type SchoolLink={
+    verify:(at:number)=>Promise<void>;
+    talk:(at:number)=>"off"|"outside"|"allowed";
+  };
+  let schoolLink:SchoolLink|undefined;
   let historyRoute:HistoryRoute|undefined;
   let ordinaryRedactor:TraceRedactor|undefined, wishRedactor:TraceRedactor|undefined;
   const trace=diagnostics?(info:Parameters<typeof diagnostics.begin>[0])=>{
@@ -79,17 +86,54 @@ export function bindMioSession(engine: SimulationEngine, { config, options, brid
   // Deferred mind turns must never be consumed by the legacy/mock worker on disconnect.
   const liveWork: WorkScope = {contact:true, accepts:j => !j.mindLines&&(!isDaily(j) || j.created > deferredThrough)};
   function idle() { runner?.close(); runner = undefined; }
-  function ordinary(port?: TaskPort, story = false, history?:HistoryRoute, redact?:TraceRedactor) {
+  function ordinary(port?: TaskPort, story = false, history?:HistoryRoute, redact?:TraceRedactor, link?:SchoolLink) {
     if (lifetime.signal.aborted) throw Error("这一局已关闭。");
     if (options.rSeriesIntents && port) throw Error("本邀约试验还未开放联网调用。");
     runner?.cancelGeneration();runner=undefined;dayRunner?.cancelGeneration();
     pairs.stop();
     mind.connect(port);
     ordinaryPort = port;
+    schoolLink=port?link:undefined;
     ordinaryRedactor = port?redact:undefined;
     historyRoute = port&&(options.rSeriesContext||options.voiceBook) ? history : undefined;
     onlineStory = story;
   }
+  function enablePairs(){
+    if(!ordinaryPort)throw Error("请先连接交流模型。");
+    if(mind.active)mind.enable();else pairs.enable(ordinaryPort);
+  }
+  const schoolLife={
+    get enrolled(){return canEnablePairs&&enrolled(engine);},
+    get active(){return mind.active?mind.schoolActive:pairs.active;},
+    get talk(){return schoolLink?.talk(engine.nowMs)??"allowed";},
+    // Called from the same serialized player transaction as connect/disconnect.
+    // An opt-out stops new decisions; never erase past conversations or plans.
+    async setActive(on:boolean){
+      if(!on){mind.stopSchool();pairs.stop();return;}
+      if(!canEnablePairs||!ordinaryPort)throw Error("请先连接交流模型。");
+      const port=ordinaryPort;
+      await schoolLink?.verify(engine.nowMs);
+      if(lifetime.signal.aborted||port!==ordinaryPort)throw Error("连接已变更，请重新确认。");
+      enablePairs();
+    },
+    decisions(){
+      // Only count adopted face-to-face decisions, including an intentional
+      // silence. Failed calls, tool reads and delivery records are not turns.
+      const counts=new Map<string,number>(),now=engine.nowMs;
+      if(!mind.aoniwa){
+        for(const row of records(engine)){
+          if(row.at>=now-now%DAY_MS&&row.thought&&(row.peers.length||row.reply||row.why==="listen"))
+            counts.set(row.actor,(counts.get(row.actor)??0)+1);
+        }
+        return counts;
+      }
+      for(const h of engine.historyBetween(now-now%DAY_MS,now,new Set([NOTE]))){
+        const t=h.payload as MindEntry;
+        if(t.kind==="turn"&&t.cue.scene==="peer"&&t.result)counts.set(t.actor,(counts.get(t.actor)??0)+1);
+      }
+      return counts;
+    },
+  };
   // A local preference can suppress optional work even with no live connection.
   // Only the resulting command/receipt enters replay, never the preference.
   function omit(kind:keyof typeof afterOff,actor=""){
@@ -179,7 +223,7 @@ export function bindMioSession(engine: SimulationEngine, { config, options, brid
     localIntentionOnly:Boolean(options.rSeriesIntents),
     canEnablePairs,aoniwa:mind.aoniwa,appendLine:mind.append,get merging(){return mind.merging;},
     schoolAt:(at:number)=>canEnablePairs&&enrolled(engine,at),
-    enablePairs(){if(!ordinaryPort)throw Error("请先连接交流模型。");if(mind.active)mind.enable();else pairs.enable(ordinaryPort);},
+    enablePairs,schoolLife,
     get pairProblem(){return mind.active?mind.problem:pairs.problem;},
     async drain(){
       if(mind.active){

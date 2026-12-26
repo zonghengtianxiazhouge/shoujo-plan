@@ -6,9 +6,10 @@ import {tmpdir} from "node:os";
 import {resolve} from "node:path";
 import {launch,normalExit,requireCleanExit} from "./process.mjs";
 import {openGame,exported,restore} from "./game.mjs";
-import {checkpoint} from "../../tools/frontend-browser.mjs";
+import {checkpoint,settings} from "../../tools/frontend-browser.mjs";
 import {officialTown} from "../../src/app/town-session.ts";
 import {meetingPrompt} from "../../src/content/town/first-contact.ts";
+import {log as mindLog} from "../../src/interaction/mind/types.ts";
 import {interactionView} from "../../src/interaction/state.ts";
 import {readRuntimeCache} from "../../src/storage/schemas.ts";
 
@@ -36,7 +37,10 @@ async function run(name,exercise){
         counts.diary++;reply=name==="day"?{wrong:true}:{diary:"写到这里。",memory_cards:[],friend_updates:[],
           mood_and_concerns:{drop_moods:[],keep_concerns:[]},growth_clues:[]};
       }else if(data.new_evidence_ids){counts.judge++;reply={changes:[]};}
-      else{assert.ok(data.现场&&data.缘由);counts.activity++;reply={mind:"嗯。",say:""};}
+      else{
+        assert.ok(data.现场&&data.缘由);counts.activity++;
+        reply=name==="school"&&data.对面?{mind:"嗯。",say:"嗯。",do:{beat:"open"}}:{mind:"嗯。",say:""};
+      }
       res.setHeader("Content-Type","application/json");
       res.end(JSON.stringify({choices:[{finish_reason:"stop",message:{role:"assistant",content:JSON.stringify(reply)}}]}));
     }catch(e){errors.push(e.message);res.writeHead(400);res.end();}
@@ -236,4 +240,59 @@ await run("load",async({app,loc,click,esc,service})=>{
   assert.ok(performance.now()-before<13000);
   assert.equal(await loc(".narrator-hint").textContent(),"");
   assert.equal(await loc("#player[data-first-meeting]").count(),0);
+});
+
+await run("school",async({app,p,loc,click,shot,service,counts})=>{
+  const box=loc("#pair-online"),state=loc("#school-state");
+  const enabled=async yes=>{
+    await state.filter({hasText:yes?"本次已开":"本次未开"}).waitFor();
+    assert.equal(await box.isChecked(),yes);
+  };
+  await click("#town-start");
+  await loc("#ordinary-provider").selectOption("custom");
+  await loc("#ordinary-base").fill(service.url);await loc("#ordinary-model").fill(service.model);
+  assert.ok(!await box.isChecked());
+  await loc("#ordinary-remember").check();await box.check();await loc("#entry-school-cost").waitFor();
+  assert.equal(counts.probe,0);await shot("entry");await click("#ordinary-connect");
+  for(let i=1;i<=5;i++)await click('.evening-page[data-screen="'+i+'"]');
+  await loc("canvas[data-life-ready]").first().waitFor({timeout:25000});
+  await loc("#words").fill("你好");await loc("#words").press("Enter");await click(".slip-send");
+  await loc("#wind-time").waitFor();await settings(p,"models");
+  await enabled(true);await shot("active");await click("#pair-online");await enabled(false);
+  assert.match(await state.innerText(),/本局曾开启/);
+  await click("#pair-online");await enabled(true);
+  assert.equal(counts.probe,1,"one shared binding");
+  await settings(p,"general");await click("#advance-day");
+  await loc("#settings-note").filter({hasText:"已推进"}).waitFor({timeout:25000});
+  await settings(p,"models");
+  await click("#school-usage summary");await loc("#school-date").filter({hasText:"2026-12-07"}).waitFor();
+  const rows=await loc("#school-usage tbody tr").evaluateAll(tr=>tr.map(r=>Array.from(r.cells,c=>c.textContent)));
+  // The actual clock here advances between trusted clicks. Compare against the
+  // realized day, not a different test's minute-aligned sequence of encounters.
+  const engine=town.restore(readRuntimeCache(await checkpoint(p)).snapshot);
+  const decisions=mindLog(engine).filter(e=>e.at>=Date.UTC(2026,11,7)&&e.kind==="turn"&&e.cue.scene==="peer"&&e.result);
+  const ledger=await p.evaluate(()=>JSON.parse(localStorage.getItem("shoujo.model.ledger.v1")).rows);
+  const requests=ledger.filter(r=>r.day==="2026-12-07"&&r.kind==="social"&&!r.probe);
+  assert.ok(decisions.length>=2&&requests.length>=2);
+  assert.equal(ledger.length,Object.values(counts).reduce((a,b)=>a+b,0));
+  const names={lead:"澪",chinatsu:"千夏",rina:"莉奈",shiori:"诗织"};
+  assert.deepEqual(rows,Object.entries(names).map(([id,name])=>[name,
+    String(decisions.filter(e=>e.actor===id).length),String(requests.filter(r=>r.actor===id).length)]));
+  console.log("Monday",rows,"requests",ledger.map(r=>r.probe?"probe":r.actor+":"+r.kind));
+  await loc("#school-usage").evaluate(el=>el.scrollIntoView({block:"center"}));await shot("counts");
+  await click("#school-budget");await loc("#mc-editor").waitFor();await click("#mc-connect");
+  await click("#ordinary-off");await enabled(false);
+  await click("#ordinary-connect");await loc("#ordinary-off:enabled").waitFor();await enabled(false);
+  assert.equal(counts.probe,2);
+  const dir=await mkdtemp(resolve(tmpdir(),"shoujo-g0-"));
+  const save=await exported(app,dir),before={...counts};
+  await restore(app,save,dir);await settings(p,"models");
+  await enabled(false);assert.match(await state.innerText(),/本局曾开启/);
+  assert.deepEqual(counts,before);
+  await p.reload({waitUntil:"domcontentloaded"});
+  await loc("#town-start[data-ready]:enabled").waitFor();
+  assert.match(await loc("#entry-change").innerText(),/同学生活未开/);
+  await click("#entry-change");assert.ok(!await box.isChecked());
+  await loc("#entry-enrolled").waitFor();await click("#entry-back");
+  assert.deepEqual(counts,before);
 });

@@ -97,6 +97,10 @@
   font-size:.9em;line-height:2.2;color:#c9c1d2
 }
 .entry-sheet #entry-tasks{margin-top:.75em}
+.entry-sheet #entry-school{margin:.35em 0}
+.entry-sheet #entry-enrolled{margin-left:.8em;color:var(--start-gold)}
+.entry-sheet #entry-school-cost{font:inherit;line-height:1.55;margin:.25em 0 .55em;color:var(--start-gold)}
+.entry-sheet #entry-school:has(:checked){padding-bottom:.25em}
 .entry-sheet details[open]>summary{color:var(--start-gold)}
 .entry-sheet .settings-tasks{padding-inline:0}
 .entry-sheet #ordinary-local-settings{justify-content:flex-start;gap:.85em;margin-top:.45em;font-size:.94em;flex-wrap:wrap}

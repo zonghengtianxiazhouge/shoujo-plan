@@ -315,6 +315,10 @@ export function mindRunner(engine:SimulationEngine,life:LifeConfig,options:Inter
     }finally{release?.();}
   }
   return {aoniwa,connect,enable,say,append,cancel,bedtime,drain,ready:()=>!!queued()||!!next(engine.rate("online")>=10)||pendingPower(),
+    // Enrollment is a world fact. Permission to generate new school turns
+    // belongs only to this live connection, never to a restored save.
+    get schoolActive(){return !!port&&school;},
+    stopSchool(){school=false;},
     get background(){return port&&school?backgroundStep:undefined;},
     get active(){return !!port;},get merging(){return !!pending?.merge;},get problem(){return problem;}};
 }
