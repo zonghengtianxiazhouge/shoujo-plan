@@ -11,6 +11,7 @@ import {StreetClock} from './walk/itinerary.ts';
 import {StairPose} from './walk/stair-pose.ts';
 import {travelCamera} from './walk/commute.ts';
 import {observeTown,warmTown} from './walk/observe.ts';
+import {townBuffers} from './walk/contact.ts';
 import { defaultQuality, pixelRatio, selectedFrameRate, selectedTracing, type Quality } from "./quality.ts";
 import { type AnimationClip, Mesh, PCFShadowMap, PlaneGeometry, Scene, ShaderMaterial, Vector3, WebGLRenderer, type Object3D } from "three";
 import { mioOutfits,trackUniform } from "./wardrobe.ts";
@@ -46,7 +47,7 @@ function plume(){
 }
 
 export async function createStage(canvas:HTMLCanvasElement){
-  const renderer=new WebGLRenderer({canvas,antialias:true,powerPreference:"high-performance"});
+  const renderer=new WebGLRenderer(townBuffers(canvas));
   renderer.shadowMap.type=PCFShadowMap;
   renderer.shadowMap.enabled=true;
   renderer.info.autoReset=false;

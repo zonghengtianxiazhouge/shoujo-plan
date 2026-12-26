@@ -4,7 +4,7 @@ import {PerspectiveCamera,Scene,RGFormat,type WebGLRenderer,type WebGLRenderTarg
 import {townQuality,pixelRatio,qualityValue,type Quality} from "../src/life3d/quality.ts";
 import {FrameQueue,SoftwareStill} from "../src/life3d/frame-queue.ts";
 import {WorkLight} from "../src/life3d/walk/pool.ts";
-import {Contact} from "../src/life3d/walk/contact.ts";
+import {Contact,townBuffers} from "../src/life3d/walk/contact.ts";
 
 test("青庭町：只保留三档，未选择、旧模式和无效偏好都使用高清",()=>{
   assert.deepEqual(Object.values(townQuality).map(p=>p.label),["流畅","高清","极致"]);
@@ -19,6 +19,27 @@ test("青庭町：按实际像素预算缩放，高分屏仍受各档上限约�
   assert.deepEqual(heights(1,720),[518,720,900]);
   assert.deepEqual(heights(1.5,1080),[720,1440,1620]);
   assert.deepEqual(heights(2,2160),[720,1440,2160]);
+});
+
+test("青庭町：合成画布不重复申请场景附件，直接绘制和探测失败时保留抗锯齿和深度",()=>{
+  for(const supported of [true,false,undefined]){
+    let released=0;
+    const probe={width:300,height:150,getContext:(kind:string,options:WebGLContextAttributes)=>{
+      assert.equal(kind,"webgl2");assert.equal(options.powerPreference,"high-performance");
+      return supported===undefined?null:{getExtension:(name:string)=>{
+        if(name==="EXT_color_buffer_float")return supported?{}:null;
+        assert.equal(name,"WEBGL_lose_context");
+        return {loseContext(){released++;}};
+      }};
+    }};
+    const canvas={ownerDocument:{createElement:()=>probe}} as unknown as HTMLCanvasElement;
+    const params=townBuffers(canvas);
+    assert.equal(params.canvas,canvas);
+    assert.equal(params.powerPreference,"high-performance");
+    assert.equal(params.antialias,!supported);
+    assert.equal(params.depth,!supported);
+    assert.deepEqual([probe.width,probe.height,released],[1,1,supported===undefined?0:1]);
+  }
 });
 
 test("青庭町：反复切档复用场景，接触阴影与抗锯齿预算实际作用于绘制目标",()=>{

@@ -22,7 +22,7 @@ import {classmates,type SchoolTime} from './classmates.ts';
 import {footTraffic} from './neighbors.ts';
 import {benchCats} from './cats.ts';
 import {sparrows} from './sparrows.ts';
-import { Contact } from "./contact.ts";
+import { Contact,floatTarget } from "./contact.ts";
 import { nearCover } from "./occlusion.ts";
 import {paintLayouts} from "./paint-layout.ts";
 import {backdrop,cloudBounds} from "./backdrop.ts";
@@ -77,7 +77,7 @@ export function crowdFinishes(shapes:Iterable<T.BufferGeometry>){
 }
 
 export function townPass(render:T.WebGLRenderer,plan:Plan){
- const contact=render.extensions.has('EXT_color_buffer_float')?new Contact():undefined;
+ const contact=render.extensions.has(floatTarget)?new Contact():undefined;
  const scene=new T.Scene();
  const day=new Daylight(plan);
  const light=new T.DirectionalLight(0xfff1d7,2.89);
