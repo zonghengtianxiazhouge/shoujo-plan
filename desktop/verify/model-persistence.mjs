@@ -71,13 +71,13 @@ export async function verifyModelPersistence(app,tmp,profile,mark){
     await p.locator("#words").fill(message);
     await p.locator("#words").press("Enter");
     await waitForSubmission(p);
-    // Advancing an hour during an in-flight request also triggers unrelated
+    // Advancing time during an in-flight request also triggers unrelated
     // autonomous dialogue. Only advance for a genuinely queued message.
     if(await p.locator("#composer-status").textContent()==="等待澪有空"){
       assert.equal(echoInputs.length,expected-1);
       await settings(p,"general");
-      await p.locator("#advance-hour").click();
-      await p.locator("#settings-note").filter({hasText:"已推进一小时"}).waitFor();
+      await p.locator("#settings-general [id^=advance-]:enabled").first().click();
+      await p.locator("#settings-note").filter({hasText:"已到"}).waitFor();
     }
     assert.equal(echoInputs.length,expected,"The real exchange did not reach the echo fixture once");
     assert.deepEqual(echoInputs[expected-1],[message],"The echo must come from this player message");

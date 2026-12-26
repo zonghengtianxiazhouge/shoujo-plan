@@ -3,7 +3,7 @@ const {contextBridge,ipcRenderer} = require('electron');
 // This intentionally only uses Electron's built-in sandboxed preload API.
 // Neither ipcRenderer, its events, Node nor callbacks with privileged arguments cross the bridge.
 if (process.isMainFrame) {
-  let prepare, resumed;
+  let prepare, resumed, clock, sleeping=false;
   // A provider action must run synchronously inside a real button click.
   // Unlike transient userActivation, this cannot be reused by a timer, an
   // unrelated button or a synthetic event. Keyboard button activation works.
@@ -18,7 +18,19 @@ if (process.isMainFrame) {
     ipcRenderer.send('shoujo:close-ready',nonce,ok);
   });
   ipcRenderer.on('shoujo:close-cancelled',()=>{resumed?.();});
+  ipcRenderer.on('shoujo:clock',(_event,state)=>{
+    if(state==='sleep')sleeping=true;
+    else if(state==='wake')sleeping=false;
+    else if(state!=='pulse'||sleeping)return;
+    clock?.(state);
+  });
   contextBridge.exposeInMainWorld('shoujoDesktop',Object.freeze({
+    onClock:fn=>{
+      if(typeof fn!=='function')throw Error('需要时钟回调');
+      clock=fn;
+      if(sleeping)fn('sleep');
+      return ()=>{if(clock===fn)clock=undefined;};
+    },
     version:1,
     townLight:(x,y,z)=>ipcRenderer.invoke('shoujo:town-light',x,y,z),
     modelProfiles: () => ipcRenderer.invoke('shoujo:model-profiles'),

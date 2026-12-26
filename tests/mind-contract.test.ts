@@ -23,7 +23,7 @@ const page={diary:"今天又翻了一会儿书。",memory_cards:[],friend_update
 test("稳定底稿、场合壳、口语锚点与四字段契约",()=>{
   assert.equal(mio.split("对方：").length-1,6);
   const voice=characterSystem("lead","voice"),peer=characterSystem("lead","peer");
-  assert.ok(characterSystem("lead","voice","",false,false,false,{privacyKnown:true}).startsWith(mio));
+  assert.ok(characterSystem("lead","voice","",false,false,{privacyKnown:true}).startsWith(mio));
   assert.doesNotMatch(voice,/电脑上就有你的画面|能不能看见你|我就盯着你写作业/);
   assert.ok(voice.startsWith(mio)&&peer.startsWith(mio.split("【开局语感样本")[0]!.trim()));
   assert.match(voice,/来历和能力只凭亲身经历/);assert.doesNotMatch(peer,/当前场合：那道/);

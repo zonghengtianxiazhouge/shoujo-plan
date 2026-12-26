@@ -20,7 +20,7 @@ import { lookup } from "../src/interaction/mind/protocol.ts";
 import { growth,nightly,judgment,stage } from "../src/interaction/mind/review.ts";
 import { readManualSave,writeManualSave } from "../src/storage/schemas.ts";
 const life=town.config.life;
-const peer:Cue={key:"hello",scene:"peer",actor:"lead",peer:"shiori",reason:"碰见了",fast:true};
+const peer:Cue={key:"hello",scene:"peer",actor:"lead",peer:"shiori",reason:"碰见了"};
 const voice:Cue={key:"voice",scene:"voice",actor:"lead",reason:"来话",incoming:["前天千夏到底怎么回你的来着？"]};
 const reply=(say:string,action:string|null=null)=>({text:JSON.stringify({mind:"",say,do:{action,beat:"open"},mood:null})});
 const saved=(e:ReturnType<typeof town.start>)=>readManualSave(writeManualSave(e.snapshot()));

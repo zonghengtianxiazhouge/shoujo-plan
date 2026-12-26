@@ -91,7 +91,7 @@ export function characterFrame(r:View,life:LifeConfig,cue:Cue){
     近期原话与自己的念头:recent.map(time),incoming_messages:actor==="lead"&&scene==="voice"?cue.incoming:undefined,
     提醒键:[...castIds.filter(id=>id!==actor),...reminders],candidates:candidates(r,life,cue,entries).map(({candidateId,label})=>({candidateId,label})),
     说话节奏:rhythm};
-  return {data,system:characterSystem(actor,scene,p.habits,!!cue.notice,!!cue.fast,thawed,{heard:known,privacyKnown:!!privacyKnown,friendship:!!status.friendship,
+  return {data,system:characterSystem(actor,scene,p.habits,!!cue.notice,thawed,{heard:known,privacyKnown:!!privacyKnown,friendship:!!status.friendship,
     safe:status.safe,signed:!!status.signed,notes:status.notes}),sources,public:env.public};
 }
 
@@ -164,7 +164,7 @@ export function mindRunner(engine:SimulationEngine,life:LifeConfig,options:Inter
     const system=opening?frame.system+"\n"+meetingPrompt:frame.system;
     let value:Json=null,error="unavailable",intent:Json|undefined;
     try{
-      const raw=await request(t,cue.notice?"notice":cue.scene,system,frame.data,signal,cue.fast?undefined:frame.sources,cue.queued??cue.retry);
+      const raw=await request(t,cue.notice?"notice":cue.scene,system,frame.data,signal,frame.sources,cue.queued??cue.retry);
       if(!valid(t,signal))return;
       if(raw!==undefined){
         error="invalid";
@@ -268,7 +268,7 @@ export function mindRunner(engine:SimulationEngine,life:LifeConfig,options:Inter
     return entries.some(e=>e.kind==="turn"&&e.cue.scene==="voice"&&e.result)&&
       !!judgment(entries,ledger(r,life,"lead",entries),false,3,false,stateOf(r).since);
   }
-  const next=(fast:boolean)=>port&&occasion(view(engine),life,log(engine),school,fast);
+  const next=()=>port&&occasion(view(engine),life,log(engine),school);
   // BEGIN/WAKE own the waiting window, including across saves. Only a real
   // dispatch claims the job. The ordinary worker cannot answer it in parallel.
   function queued(){
@@ -350,30 +350,23 @@ export function mindRunner(engine:SimulationEngine,life:LifeConfig,options:Inter
     })();
     return b.task;
   }
-  async function backgroundStep(){
-    const signal=lifetime.signal;
-    if(!port||!school||engine.ended)return;
-    const cue=next(true);
-    if(cue&&(cue.scene==="peer"||cue.notice))await step(cue,signal);
-  }
-  async function drain(fast=false){
+  async function drain(){
     const signal=lifetime.signal,release=hold?.();
     try{
       const message=queued();
       if(message)await deliver(message,signal);
       else{
-        const cue=next(fast);
+        const cue=next();
         if(cue)await step(cue,signal);
       }
       if(!signal.aborted)await judgeNow(false,signal);
     }finally{release?.();}
   }
-  return {aoniwa,connect,enable,say,append,cancel,bedtime,supplementDiary,drain,ready:()=>!!queued()||!!next(engine.rate("online")>=10)||pendingPower(),
+  return {aoniwa,connect,enable,say,append,cancel,bedtime,supplementDiary,drain,ready:()=>!!queued()||!!next()||pendingPower(),
     // Enrollment is a world fact. Permission to generate new school turns
     // belongs only to this live connection, never to a restored save.
     get schoolActive(){return !!port&&school;},
     stopSchool(){school=false;},
-    get background(){return port&&school?backgroundStep:undefined;},
     get sleeping(){return asleep(view(engine),life,"lead");},
     get occupied(){return awaitingAttention(view(engine));},
     get speaking(){return !!pending;},

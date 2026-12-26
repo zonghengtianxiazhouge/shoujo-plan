@@ -87,7 +87,7 @@ export function createPowerPanel(world:PlayerRuntime,redraw:()=>void,showGifts?:
   const sel=(id:string)=>el<HTMLSelectElement>(id);
   const note=el("panel-note"),giftKey=sel("gift-key"),qty=el<HTMLInputElement>("gift-quantity"),
     place=sel("passage-place"),passageAction=sel("passage-action"),duration=sel("passage-duration"),wish=el<HTMLTextAreaElement>("wish-text");
-  const blocked=()=>world.busy||world.ended||world.catchingUp;
+  const blocked=()=>world.busy||world.ended;
   const tabs=powers.map(([key])=>btn("tab-"+key));
   let selected="weather";
   function select(key:string){

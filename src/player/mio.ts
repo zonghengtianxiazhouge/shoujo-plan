@@ -256,9 +256,7 @@ export function mioPlayer(engine: SimulationEngine, definition: ReturnType<typeo
     retryConversation:(owner:string)=>session.retry({kind:"conversation",owner}),
     retryDiary:()=>session.retry({kind:"diary"}),
     supplementDiary:session.supplementDiary,
-    get backgroundSocial(){return session.backgroundSocial;},
-    pendingDay:session.pendingDay, settleOfflineDay:session.settleOfflineDay, deferOfflineThrough:session.deferOfflineThrough,
-    interruptOffline:session.interruptOffline,
+    deferPastJobs:session.deferPastJobs,stepLive:session.stepLive,get living(){return session.living;},
     get advancing() {return session.advancing;},
     ending:()=>formal ? townEnding(engine) : null,
     moments(){

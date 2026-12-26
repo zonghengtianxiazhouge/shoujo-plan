@@ -177,7 +177,7 @@ test("心智整理失败后只按本人当天证据补正文；不越过开关�
   };
   const midnight=async()=>{
     const at=nextVirtualMidnight(e.nowMs);e.advanceVirtual(at-e.nowMs);
-    await ui.settleOfflineDay(at);
+    await ui.drain();
   };
   await connect({daily:{times:1}});
   e.advanceVirtual(45*MINUTE);

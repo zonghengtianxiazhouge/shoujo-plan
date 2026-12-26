@@ -55,8 +55,8 @@ test("周日傍晚四人的开局卡逐条来自本人观察；私聊原文仅�
   assert.doesNotMatch(JSON.stringify(first),/他能看见你|被看见|他是神明|超能力|愧疚|确实心虚|参与转发/);
   assert.equal(first.data.心底底色.length,0,"读小说不必先想起所有困境");
   assert.ok(!first.system.includes(mioThawedVoice));
-  assert.ok(characterSystem("lead","voice","",false,false,true).includes(mioThawedVoice));
-  assert.ok(!characterSystem("lead","peer","",false,false,true).includes(mioThawedVoice));
+  assert.ok(characterSystem("lead","voice","",false,true).includes(mioThawedVoice));
+  assert.ok(!characterSystem("lead","peer","",false,true).includes(mioThawedVoice));
 });
 
 test("同场只改变本人的处境；旁人离开才是独处，签字不等于校园安全",()=>{
@@ -92,7 +92,7 @@ test("同场只改变本人的处境；旁人离开才是独处，签字不等�
 
 const base={v:3,actor:"lead",at:at(7,7,53),id:"heard",timeline:"test"} as const;
 const heard=(actor:PersonId,peer:PersonId,id:string,place="library"):Extract<Entry,{kind:"heard"}>=>({...base,actor,peer,id,place,kind:"heard",
-  listeners:[peer],turn:"t",root:"conversation",depth:1,whisper:false,say:"这本你看过吗？",action:null,missed:false,stop:false,fast:false});
+  listeners:[peer],turn:"t",root:"conversation",depth:1,whisper:false,say:"这本你看过吗？",action:null,missed:false,stop:false});
 
 test("首日双方没有泛邀约；正式试探不可当众补约，保持距离后也不能绕回去",()=>{
   const e=classroom();

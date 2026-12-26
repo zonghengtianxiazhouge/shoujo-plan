@@ -5,11 +5,6 @@ import {schoolCost} from "./model-fields.ts";
 import {setText} from "./reading-elements.ts";
 import type {PlayerRuntime} from "./runtime.ts";
 
-export const quickTalk="同学每场交谈最多 2 轮，不额外翻查记忆。";
-export function explainPace(game:PlayerRuntime["game"]){
-  return !!game?.aoniwa&&game.schoolLife.active&&game.schoolLife.talk!=="off";
-}
-
 export const schoolHTML=`<section class="settings-group" id="school-life" hidden>
   <div class="school-row">
     <label class="settings-toggle"><input type="checkbox" id="pair-online" aria-describedby="school-state school-cost"><span>同学生活</span></label>
@@ -82,7 +77,7 @@ export function bindSchoolLife(root:HTMLElement,world:PlayerRuntime,change:(on:b
       (enrolled?"本局曾开启 · ":"")+(box.checked?"连接后开启":"本次未开");
     setText(el("school-state"),status);
     setText(el("school-limit"),game.aoniwa?
-      "平时双方合计最多 8 轮。在线 10× 起、单次推进至少 30 分钟，或联网补算离开期间的生活时，"+quickTalk+"每日请求上限可在「任务与预算」设置。":
+      "每场交谈双方合计最多 8 轮。":
       "旧版学校存档沿用原规则。曾开启的存档重连后仍会按设置写同学日记。单独配置候选故事后，学校日结可能使用亲历和公开对话。");
     if(details.open&&time!==undefined&&Math.floor(time/60_000)!==shownMinute)showCounts(time);
   }

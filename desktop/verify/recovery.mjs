@@ -17,7 +17,7 @@ import {TOWN_RUNTIME_KEY} from "../../src/player/runtime.ts";
 
 const home="shoujo://game/index.html";
 const isGame=url=>url===home || url===home+"?meter";
-const offlineRate=13.375,onlineRate=7.25,hour=3600000;
+const onlineRate=12;
 export function hostedRecovery(platform=process.platform,env=process.env){
   return platform==="win32"&&env.GITHUB_ACTIONS==="true"&&env.RUNNER_ENVIRONMENT==="github-hosted"&&env.RUNNER_OS==="Windows";
 }
@@ -32,7 +32,7 @@ export function assertRecoveredCheckpoint(before,after,canary){
   assert.notDeepEqual(actual.snapshot,manual,"Recovery substituted the unrelated manual canary");
   return {snapshotSha256:hash(writeManualSave(actual.snapshot)),timeMs:actual.snapshot.world.nowMs,
     random:actual.snapshot.world.random,paused:actual.snapshot.clock.paused,
-    onlineRate:actual.snapshot.clock.onlineRateUnits/1000,offlineRate:actual.snapshot.clock.offlineRateUnits/1000,
+    onlineRate:actual.snapshot.clock.onlineRateUnits/1000,
     unforkedTimeline:true,canaryMatchesRuntime:false};
 
 }
@@ -75,26 +75,25 @@ async function prepare(app,service){
   if(await pause.getAttribute("aria-pressed")!=="true")await hitClick(pause);
   await p.waitForFunction(()=>document.querySelector("#clock-pause").getAttribute("aria-pressed")==="true");
   const at=Date.parse(await p.locator("#time").getAttribute("datetime"));
+  const target=new Date(at).setUTCHours(31,0,0,0);
+  await p.locator("#speed").selectOption(String(onlineRate));
   await settings(p,"general");
-  for(const [id,value] of [["offline-rate",offlineRate],["online-rate",onlineRate]]){
-    const control=p.locator("#"+id);await control.fill(String(value));await control.press("Tab");
-  }
-  await p.locator("#advance-hour").click();
-  await p.locator("#settings-note").filter({hasText:"已推进一小时"}).waitFor({timeout:20_000});
+  await p.locator("#advance-morning").click();
+  await p.locator("#settings-note").filter({hasText:"已到 07:00"}).waitFor({timeout:40_000});
   await go(p,"observe");
-  await p.waitForFunction(t=>Date.parse(document.querySelector("#time")?.dateTime)===t,at+hour,{timeout:15_000});
+  await p.waitForFunction(t=>Date.parse(document.querySelector("#time")?.dateTime)===t,target,{timeout:15_000});
   let raw;
   const end=Date.now()+10_000;
   do{
     raw=await checkpoint(p); // read-only: all writes came from real product controls
     try{
       const {snapshot,timeline}=readRuntimeCache(raw);
-      if(timeline&&snapshot.world.nowMs===at+hour&&snapshot.clock.paused&&
-        snapshot.clock.onlineRateUnits===onlineRate*1000&&snapshot.clock.offlineRateUnits===offlineRate*1000)return raw;
+      if(timeline&&snapshot.world.nowMs===target&&snapshot.clock.paused&&
+        snapshot.clock.onlineRateUnits===onlineRate*1000&&snapshot.clock.offlineRateUnits===0)return raw;
     }catch{/* initial commit can still be pending */}
     await sleep(200);
   }while(Date.now()<end);
-  throw Error("UI-authored pause/rate/hour actions did not settle into the official runtime checkpoint");
+  throw Error("UI-authored pause/rate/morning actions did not settle into the official runtime checkpoint");
 }
 async function crashTarget(app){
   assert.equal(app.kind,"electron");

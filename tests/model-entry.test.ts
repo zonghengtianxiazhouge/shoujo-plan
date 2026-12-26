@@ -55,7 +55,7 @@ test("标题备份只读当前进度，手动读档还原同一时刻；取消�
   try{
     player.load(writes[0]!);
     assert.equal(player.observe().time,snapshot.world.nowMs);
-    assert.equal(player.catchingUp,false);
+    assert.equal(player.busy,false);
   }finally{player.close();}
   assert.ok(!writes[0]!.includes(token));
   assert.match(await backupTownProgress(async()=>source),/取消/);
@@ -129,7 +129,7 @@ test("一次探测交给真实初遇：五屏前不创建运行档，18:45 待�
   }finally{world.close();}
 });
 
-test("从旧程序档继续：补算旧的一晚不追扣模型费，仍接入下一次交流；参加过同学生活不等于这次授权",async t=>{
+test("继续进度不回填离开的一晚、不追扣模型费，仍接入下一次交流；参加过同学生活不等于这次授权",async t=>{
   const {sent,token,localStorage}=setup(t);
   const town=officialTown(),e=town.start(undefined,"aoniwa");
   const clock=Date.UTC(2026,11,10,6),wall=()=>clock;
@@ -144,13 +144,12 @@ test("从旧程序档继续：补算旧的一晚不追扣模型费，仍接入�
   const connection=await prepareTownConnection(scope,"entry",token,provider,{});
   const world=playerRuntime(new Date(wall()),()=>0,store,false,{opening:false,connection},undefined,wall);
   try{
-    await world.continueOffline();
-    assert.equal(world.catchingUp,false);
+    assert.equal(world.busy,false);
     assert.equal(world.opening,false);
-    assert.equal(world.observe().time,e.nowMs+7*3600000);
+    assert.equal(world.observe().time,e.nowMs);
     assert.equal(world.game?.models.ordinary,"entry");
     world.checkpoint();
-    assert.equal(readRuntimeCache(raw).offline?.mode,"model");
+    assert.equal(readRuntimeCache(raw).offline,undefined);
     assert.deepEqual(sent.map(x=>x.model),["entry"]);
   }finally{world.close();}
   const previous=bindMioSession(e,town);
@@ -165,15 +164,12 @@ test("从旧程序档继续：补算旧的一晚不追扣模型费，仍接入�
     again.attach(resumed,()=>{});
     assert.equal(resumed.schoolLife.enrolled,true);
     assert.equal(resumed.schoolLife.active,false);
-    assert.equal(resumed.backgroundSocial,undefined);
     await resumed.schoolLife.setActive(true);
     assert.deepEqual(sent.slice(1).map(x=>x.model),["entry","peer"]);
     assert.equal(resumed.schoolLife.active,true);
-    assert.ok(resumed.backgroundSocial);
     await resumed.schoolLife.setActive(false);
     assert.equal(resumed.schoolLife.active,false);
     assert.equal(resumed.schoolLife.enrolled,true);
-    assert.equal(resumed.backgroundSocial,undefined);
     await resumed.schoolLife.setActive(true);
     assert.equal(sent.length,3,"同一连接内切换，不再付费验证");
     resumed.ordinary();

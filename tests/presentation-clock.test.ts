@@ -25,24 +25,24 @@ function fixture(raw:string|null=null,wall=1_890_000_000_000) {
 }
 for(const paused of [false,true])test("free exploration leaves life, visibility and the pause switch alone: paused="+paused,async()=>{
   const f=fixture(),p=f.world;
-  p.submit({type:"rate",channel:"online",rate:120});
-  p.submit({type:"rate",channel:"offline",rate:1});
+  p.submit({type:"rate",channel:"online",rate:24});
+  assert.throws(()=>p.submit({type:"rate",channel:"offline",rate:1}));
   if(paused)p.submit({type:"pause",paused:true});
   f.elapse(40);
   const end=p.holdExploration()!,before=p.save(),at=p.observe().time;
   assert.equal(p.presentationHold,"explore");assert.equal(p.holdExploration(),undefined);
   assert.equal(readRuntimeCache(f.raw()).presentationBlocked,true);
   f.elapse(30_000);p.tick();p.suspend();f.elapse(120_000);await p.resume();p.tick();
-  assert.equal(p.catchingUp,false);
+  assert.equal(p.busy,false);
   assert.equal(p.save(),before);
   await assert.rejects(p.interact(g=>g.advance(10_000)));
   end();end();assert.equal(p.presentationHold,null);
   assert.equal(p.save(),before);assert.equal(p.observe().paused,paused);
-  f.elapse(250);p.tick();assert.equal(p.observe().time,at+(paused?0:250*120));
+  f.elapse(250);p.tick();assert.equal(p.observe().time,at+(paused?0:250*24));
   const story=p.acquirePresentationHold("story");assert.equal(p.holdExploration(),undefined);story();
   p.close();
 });
-for(const rate of [1,120])test('formal story hold at '+rate+'×: labels, scheduler, manual controls, save and release',async()=>{
+for(const rate of [1,24])test('formal story hold at '+rate+'×: labels, scheduler, manual controls, save and release',async()=>{
   const f=fixture(),p=f.world;const start=p.observe().time;
   p.submit({type:"rate",channel:"online",rate});
   f.elapse(125);const end=p.acquirePresentationHold("story");assert.equal(p.observe().time,start+125*rate);
@@ -58,14 +58,14 @@ for(const rate of [1,120])test('formal story hold at '+rate+'×: labels, schedul
   const stale=p.acquirePresentationHold("story");p.load(snapshot);assert.equal(p.presentationHold,null);
   const fresh=p.acquirePresentationHold("story");stale();assert.equal(p.presentationHold,"story");fresh();p.close();
 });
-test("foreground/hidden overlap is counted once; a crashed open hold is not charged as offline, a clean close still is",async()=>{
-  const f=fixture(),p=f.world;p.submit({type:"rate",channel:"offline",rate:1});const start=p.observe().time;
+test("OS sleep and close never advance life, even if an overlapping hold ends mid-sleep",async()=>{
+  const f=fixture(),p=f.world;const start=p.observe().time;
   const release=p.acquirePresentationHold("story");f.elapse(10_000);p.suspend();f.elapse(40_000);
   assert.equal(readRuntimeCache(f.raw()).presentationBlocked,true);
-  const crashed=fixture(f.raw(),1_890_000_300_000).world;assert.equal(crashed.catchingUp,false);assert.equal(crashed.observe().time,start);crashed.close();
-  release();f.elapse(6000);await p.resume();assert.equal(p.observe().time,start+6000);
+  const crashed=fixture(f.raw(),1_890_000_300_000).world;assert.equal(crashed.busy,false);assert.equal(crashed.observe().time,start);crashed.close();
+  release();f.elapse(6000);await p.resume();assert.equal(p.observe().time,start);
   const release2=p.acquirePresentationHold("story");p.suspend();f.elapse(3500);await p.settled();
-  assert.equal(readRuntimeCache(f.raw()).presentationBlocked,undefined,"normal desktop close preserves genuine subsequent offline time");
+  assert.equal(readRuntimeCache(f.raw()).presentationBlocked,undefined,"clean close clears transient presentation marker");
   await p.resume();assert.equal(readRuntimeCache(f.raw()).presentationBlocked,true,"cancelled close restores the interrupted marker");
   release2();p.close();
 });
@@ -94,11 +94,11 @@ test("production game adapter: player waiting, cancel, late bytes, retry and a c
     // choice, not an in-flight generation: time must continue, with no call.
     await connect(p);await p.interact(g=>g.say("我想分享一件事。"));assert.equal(count,0);assert.equal(p.presentationHold,null);
     const busyAt=p.observe().time;f.elapse(1000);p.tick();assert.equal(p.observe().time,busyAt+1000);
-    p.load(freeSave);await connect(p);p.submit({type:"rate",channel:"online",rate:120});
+    p.load(freeSave);await connect(p);p.submit({type:"rate",channel:"online",rate:24});
     const running=p.interact(g=>g.say("我想分享一件事。"));await seen.promise;
     assert.equal(p.presentationHold,"model");const frozen=p.save(),start=p.observe().time;
     const restored=fixture(f.raw(),1_890_000_300_000).world;
-    assert.equal(restored.catchingUp,false);assert.equal(restored.presentationHold,null);
+    assert.equal(restored.busy,false);assert.equal(restored.presentationHold,null);
     assert.equal(restored.game!.journal().conversation.at(-1)?.retry,true,"crash restores interrupted turn as retryable, never resends automatically");
     restored.close();
     const end=p.acquirePresentationHold("story");f.elapse(8000);p.tick();assert.equal(p.save(),frozen);
@@ -107,9 +107,9 @@ test("production game adapter: player waiting, cancel, late bytes, retry and a c
     const turn=p.game!.journal().conversation.at(-1)!;
     assert.equal(turn.reply,null);assert.equal(turn.retry,true);
     const afterCancel=p.save();first.resolve();await new Promise<void>(r=>setImmediate(r));assert.equal(p.save(),afterCancel);
-    end();assert.equal(p.presentationHold,null);f.elapse(25);p.tick();assert.equal(p.observe().time,start+25*120);
+    end();assert.equal(p.presentationHold,null);f.elapse(25);p.tick();assert.equal(p.observe().time,start+25*24);
     seen=gate();nextGate=gate();const retry=p.interact(g=>g.retryConversation(turn.id));await seen.promise;
-    assert.equal(p.presentationHold,"model");f.elapse(5000);p.tick();assert.equal(p.observe().time,start+25*120);
+    assert.equal(p.presentationHold,"model");f.elapse(5000);p.tick();assert.equal(p.observe().time,start+25*24);
     nextGate.resolve();await retry;assert.equal(p.presentationHold,null);
     assert.equal(p.game!.journal().conversation.filter(t=>t.id===turn.id).length,1);
     assert.ok(p.game!.journal().conversation.at(-1)?.reply);assert.ok(count>=3);

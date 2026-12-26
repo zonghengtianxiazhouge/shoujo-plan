@@ -26,7 +26,7 @@ export function available(r:View,life:LifeConfig,id:PersonId){
   return location(p)&&!asleep(r,life,id)&&!p.active.some(a=>a.plan||/class$|^exam|^shower|^wash$/.test(a.id));
 }
 const joint=new Set(["lunch-seat","compare-roles","shared-reading","talk-old-friend","team-project","riverside","shared-notes","browse-books","library-read"]);
-export function occasion(r:View,life:LifeConfig,entries:Entry[],social:boolean,fast=false):Cue|undefined{
+export function occasion(r:View,life:LifeConfig,entries:Entry[],social:boolean):Cue|undefined{
   const now=r.nowMs,day=Math.floor(now/DAY_MS);
   const turns=entries.filter(e=>e.kind==="turn");
   const used=(key:string)=>turns.some(e=>e.cue.key===key);
@@ -44,7 +44,7 @@ export function occasion(r:View,life:LifeConfig,entries:Entry[],social:boolean,f
       if(h.kind!=="heard"||h.missed||h.stop||now-h.at>3*MINUTE||used(h.id))continue;
       if(available(r,life,h.actor)&&available(r,life,h.peer)&&
         [h.actor,h.peer].every(a=>location(lifeActor(r,a))===h.place))
-        return {actor:h.peer,peer:h.actor,scene:"peer",reason:"刚听到对方说话",key:h.id,root:h.root,depth:h.depth+1,fast:h.fast||fast};
+        return {actor:h.peer,peer:h.actor,scene:"peer",reason:"刚听到对方说话",key:h.id,root:h.root,depth:h.depth+1};
     }
     for(const n of unanswered(r,records(r))){
       const key="offer-"+n.id+"-"+n.actor;
@@ -60,7 +60,7 @@ export function occasion(r:View,life:LifeConfig,entries:Entry[],social:boolean,f
         const peer=castIds.find(id=>actor!==id&&available(r,life,id)&&location(lifeActor(r,id))===p.place&&
           lifeActor(r,id).active.some(b=>b.id===a.id&&b.origin===a.origin&&b.start===a.start));
         const key="shared-"+a.start+"-"+a.id+"-"+a.origin;
-        if(peer&&!used(key))return {actor,peer,scene:"peer",key,fast,reason:"刚一起开始："+life.actions[a.id]!.label};
+        if(peer&&!used(key))return {actor,peer,scene:"peer",key,reason:"刚一起开始："+life.actions[a.id]!.label};
       }
     }
   }
@@ -75,12 +75,12 @@ export function occasion(r:View,life:LifeConfig,entries:Entry[],social:boolean,f
     const waiting=concerns.find(c=>person(c.remind)&&nearby.includes(c.remind)&&available(r,life,c.remind)&&!tried("meet-"+c.id,c.remind)&&
       !(c.id.startsWith("opening-")&&actor==="chinatsu"&&progress(r.getAttribute(STORY) as StoryState,now).friendship));
     if(social&&waiting&&person(waiting.remind))
-      return {actor,peer:waiting.remind,key:"meet-"+waiting.id+":"+waiting.remind,scene:"peer",remind:waiting.remind,fast,
+      return {actor,peer:waiting.remind,key:"meet-"+waiting.id+":"+waiting.remind,scene:"peer",remind:waiting.remind,
         reason:"碰见了挂念里的人："+waiting.text};
     if(social&&nearby.length&&action&&/^(?:park-bench|sit-cafe|browse-books|rooftop|library-read)$/.test(action.id)&&now-action.start>=MINUTE){
       const peer=nearby.find(id=>!((actor==="lead"&&id==="rina")||(actor==="rina"&&id==="lead"))&&available(r,life,id)&&lifeActor(r,id).active.some(a=>a.id===action.id&&now-a.start>=MINUTE));
       const key="meet-"+day;
-      if(peer&&!used(key))return {actor,peer,key,scene:"peer",fast,reason:"在这里碰见了"+townCards[peer].name};
+      if(peer&&!used(key))return {actor,peer,key,scene:"peer",reason:"在这里碰见了"+townCards[peer].name};
     }
     if(outside||!action||!["idle","read","sketch","rest","library-read","listen-rain","park-bench","rooftop","desk-rest","eat-home"].includes(action.id))continue;
     const reason=concerns.find(c=>now-c.at>=5*MINUTE&&(c.remind==="next_free"||c.remind===action.id||
@@ -194,7 +194,7 @@ export function candidates(r:View,life:LifeConfig,cue:Cue,entries:Entry[]):Candi
       result.push({candidateId:"decline_invite",label:"婉拒："+what});
       return result;
     }
-    if((cue.depth??1)>=(cue.fast?2:8))return result;
+    if((cue.depth??1)>=8)return result;
     const firstSeat=policy.first;
     if(firstSeat&&initialLunch(r,life))result.push({candidateId:"send_invite",label:"当面问千夏，下个上学日午休要不要去食堂一起坐"});
     for(const action of policy.allowed){

@@ -237,8 +237,10 @@ for(const compact of [false,true])await run(compact?"compact":"day",async({app,p
     await esc();assert.ok(await hint.isVisible());
     await click("#wind-time");
   }
-  await click("#advance-day");
-  await p.waitForFunction(()=>document.querySelector("#settings-note").innerText.includes("已推进"));
+  await click("#advance-morning");
+  await loc("#settings-note").filter({hasText:"已到 07:00"}).waitFor();
+  await click("#advance-evening");
+  await p.waitForFunction(()=>document.querySelector("#settings-note").innerText.includes("已到 18:00"));
   await esc();await review.waitFor();
   assert.ok(performance.now()-before<13000);
   assert.equal(await hint.textContent(),"");
@@ -315,8 +317,10 @@ await run("school",async({app,p,loc,click,shot,service,counts})=>{
   assert.match(await state.innerText(),/本局曾开启/);
   await click("#pair-online");await enabled(true);
   assert.equal(counts.probe,1,"one shared binding");
-  await settings(p,"general");await click("#advance-day");
-  await loc("#settings-note").filter({hasText:"已推进"}).waitFor({timeout:25000});
+  await settings(p,"general");await click("#advance-morning");
+  await loc("#settings-note").filter({hasText:"已到 07:00"}).waitFor();
+  await click("#advance-evening");
+  await loc("#settings-note").filter({hasText:"已到 18:00"}).waitFor({timeout:25000});
   await settings(p,"models");
   await click("#school-usage summary");await loc("#school-date").filter({hasText:"2026-12-07"}).waitFor();
   const rows=await loc("#school-usage tbody tr").evaluateAll(tr=>tr.map(r=>Array.from(r.cells,c=>c.textContent)));

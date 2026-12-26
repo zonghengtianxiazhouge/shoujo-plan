@@ -86,7 +86,7 @@ export async function verifiedOpening(root:HTMLElement,visit:(()=>Promise<void>)
     <div class="entry-body">${modelCenterHTML}${entryFields()}</div>
     <footer>
       <output id="ordinary-status" role="status" aria-live="polite"></output>
-      <div class="entry-submit"><span>验证不含对话。交流、日记和离线补算会发送相关经历，验证和使用都可能计费。</span><button type="button" class="settings-primary" id="ordinary-connect" data-model-action="connect"></button></div>
+      <div class="entry-submit"><span>验证不含对话。交流和日记会发送相关经历。验证和使用可能计费。</span><button type="button" class="settings-primary" id="ordinary-connect" data-model-action="connect"></button></div>
     </footer>`;
   sheet.hidden=true;
   root.append(sheet);

@@ -17,6 +17,7 @@ export interface DesktopBridge {
   exportJson(file:{name:string;text:string}):Promise<boolean>;
   importJson():Promise<string|null>;
   onPrepareClose(callback:()=>Promise<void>|void):()=>void;
+  onClock?(callback:(event:"sleep"|"wake"|"pulse")=>void):()=>void;
   onCloseCancelled(callback:()=>void):()=>void;
 }
 declare global { interface Window { readonly shoujoDesktop?:DesktopBridge } }

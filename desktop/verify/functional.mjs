@@ -133,18 +133,19 @@ export async function walkthrough(app,tmp,add){
     return {draftPreserved:true,pausedAt:before,savesReachable:true};
   });
   const midnight=fixture(1,359.75);
-  await add("120x-real-rollover",async()=>{
+  await add("24x-real-rollover",async()=>{
     await initializeBenchmarkFixture(app,app.options,midnight,tmp);await go(p,"observe");await waitPaused(p,midnight.nowMs);
-    await p.locator("#speed").selectOption("custom");await p.locator("#speed-value").fill("120");await p.locator("#speed-value").press("Enter");
+    assert.deepEqual(await p.locator("#speed option").evaluateAll(items=>items.map(x=>x.value)),["1","6","12","24"]);
+    await p.locator("#speed").selectOption("24");
     await hitClick(p.locator("#clock-pause"));
     await p.waitForFunction(day=>document.querySelector("#time").dateTime.slice(0,10)!==day,isoDay(midnight.nowMs),{timeout:30_000});
     await hitClick(p.locator("#clock-pause"));
-    const cutoff=Date.now()+9500;let s;do{s=readRuntimeCache(await checkpoint(p)).snapshot;if(s.clock.onlineRateUnits===120000&&s.clock.paused&&isoDay(s.world.nowMs)>isoDay(midnight.nowMs))break;await sleep(300);}while(Date.now()<cutoff);assert.equal(s.clock.onlineRateUnits,120000);assert.equal(s.clock.paused,true);
-    assert.ok(isoDay(s.world.nowMs)>isoDay(midnight.nowMs));return {before:isoDay(midnight.nowMs),after:isoDay(s.world.nowMs),rate:120};
+    const cutoff=Date.now()+9500;let s;do{s=readRuntimeCache(await checkpoint(p)).snapshot;if(s.clock.onlineRateUnits===24000&&s.clock.paused&&isoDay(s.world.nowMs)>isoDay(midnight.nowMs))break;await sleep(300);}while(Date.now()<cutoff);assert.equal(s.clock.onlineRateUnits,24000);assert.equal(s.clock.paused,true);
+    assert.ok(isoDay(s.world.nowMs)>isoDay(midnight.nowMs));return {before:isoDay(midnight.nowMs),after:isoDay(s.world.nowMs),rate:24};
   });
 }
 export async function verifyRestart(app,opts,profile,tmp){
-  // Dedicated profile seeded immediately before closing. No 120x sample, native
+  // Dedicated profile seeded immediately before closing. No rollover sample, native
   // chooser, or earlier failed test can change this checkpoint under our feet.
   const start=fixture(1);await initializeBenchmarkFixture(app,opts,start,tmp);
   await go(app.page,"observe");await waitPaused(app.page,start.nowMs);
@@ -160,10 +161,9 @@ export async function verifyRestart(app,opts,profile,tmp){
     const reopened=readRuntimeCache(await checkpoint(next.page));assert.deepEqual(reopened.snapshot,expected);
     assert.equal(reopened.timeline?.id,before.timeline.id,"Relaunch lost its timeline");
     await requireScene(next.page);
-    // Set a different offline multiplier via the genuine settings page. A same-seed fresh
-    // start or a missed shutdown checkpoint cannot explain >=60 virtual seconds in the idle gap.
-    await settings(next.page,"general");const off=next.page.locator("#offline-rate");
-    await off.fill("30");await off.press("Tab");await go(next.page,"observe");
+    await settings(next.page,"general");
+    assert.equal(await next.page.locator("#offline-rate").count(),0);
+    await go(next.page,"observe");
     const play=next.page.locator("#clock-pause");await hitClick(play);
     await next.page.waitForFunction(()=>document.querySelector("#clock-pause").getAttribute("aria-pressed")==="false");
     const preClose=Date.parse(await next.page.locator("#time").getAttribute("datetime"));
@@ -171,11 +171,18 @@ export async function verifyRestart(app,opts,profile,tmp){
     await sleep(2600);
     const resumed=await launch("electron",opts,profile);
     try{
+      await resumed.page.locator("#town-start[data-ready]").waitFor();
+      const atTitle=readRuntimeCache(await checkpoint(resumed.page));
+      assert.equal(atTitle.timeline?.id,before.timeline.id);
+      assert.equal(atTitle.snapshot.clock.paused,false);
+      assert.ok(atTitle.snapshot.world.nowMs>=preClose);
+      const startWall=Date.now(),saved=atTitle.snapshot.world.nowMs;
       await resumeTestTown(resumed.page);await requireScene(resumed.page);
-      await resumed.page.waitForFunction(t=>Date.parse(document.querySelector("#time").dateTime)>=t,preClose+60_000,{timeout:30_000});
+      await resumed.page.waitForFunction(t=>Date.parse(document.querySelector("#time").dateTime)>t,saved,{timeout:30_000});
       const after=Date.parse(await resumed.page.locator("#time").getAttribute("datetime"));
+      assert.ok(after-saved<=Date.now()-startWall+100,"The closed interval advanced a 1× life");
       return {cleanOsWindowClose:true,closeEvidence:[close,secondClose],sameProfile:true,sameTimeline:true,fixtureSha256:start.sha256,restoredSnapshotEqual:true,restoredSeed:start.seed,restoredTimeMs:start.nowMs,
-        offlineIdleWallMsAtLeast:2600,offlineRate:30,observedWorldAdvanceIncludingRestartMs:after-preClose};
+        closedWallMsAtLeast:2600,resumedFromMs:saved,liveAdvanceMs:after-saved};
     }finally{await resumed.close();}
   }finally{await next.close();}
 }

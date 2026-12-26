@@ -126,7 +126,7 @@ function commit(ctx:SimulationContext,life:LifeConfig,options:InteractionOptions
       check(actor==="lead"&&Array.isArray(cue.incoming)&&cue.incoming.length&&cue.incoming.every(line=>words(line,480)===line));
       words(cue.incoming.join("\n"),480);
     }else{
-      const matches=(social:boolean)=>sameJson(json(cue),json(occasion(ctx,life,entries,social,!!cue.fast)??null));
+      const matches=(social:boolean)=>sameJson(json(cue),json(occasion(ctx,life,entries,social)??null));
       check(!cue.incoming&&(enrolled(ctx)&&matches(true)||matches(false)));
     }
     const {site,public:outside}=surroundings(ctx,life,actor);
@@ -214,7 +214,7 @@ function deliver(ctx:SimulationContext,life:LifeConfig,id:Json){
   const previous=entries.find(e=>e.id===cue.key);
   const first=previous?.kind==="heard"?entries.find(e=>e.id===previous.turn):undefined;
   const action=missed||t.ignored?null:result.do.action;
-  const stop=missed||!result.say||result.do.beat==="leave"||depth>=(cue.fast?2:8)||
+  const stop=missed||!result.say||result.do.beat==="leave"||depth>=8||
     result.do.beat==="drop"&&first?.kind==="turn"&&first.result?.do.beat==="drop"||
     action==="accept_invite"||action==="decline_invite";
   const acceptance=action==="accept_invite"&&previous?.kind==="heard"&&
@@ -228,7 +228,7 @@ function deliver(ctx:SimulationContext,life:LifeConfig,id:Json){
   }
   record(ctx,{kind:"heard",v:t.v,id:"heard-"+ctx.journalCursor,at,actor,timeline,turn:t.id,root,peer,place,listeners:audience,
     ...receipt.booking?{booking:receipt.booking}:{},...receipt.reason?{blocked:receipt.reason}:{},
-    say:missed?"":result.say,whisper,action,depth,stop,missed,fast:!!cue.fast});
+    say:missed?"":result.say,whisper,action,depth,stop,missed});
   if(acceptance&&previous.action==="send_invite"){
     const story=ctx.getAttribute(STORY) as StoryState,cause=lastOf(story,"lunch-apart","friend-heard");
     if(cause&&(!policy||policy.answer)&&canInvite(story,"seat"))inviteAgain(ctx,life,"seat",cause.id);

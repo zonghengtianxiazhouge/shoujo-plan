@@ -36,7 +36,8 @@ async function setup({lock=true,shellMissing=false,badLoad=false,stalled=false,p
     protocol:{handle(){}},webRequest:{onBeforeRequest(fn){this.check=fn;}},
     flushStorageData(){this.flushed=true;}});sessions.push(s);return s;}};
   let menu,scheme;
-  const electron={app,session,BrowserWindow:Win,Menu:{buildFromTemplate:x=>x,setApplicationMenu:x=>{menu=x;}},
+  const powerMonitor=new EventEmitter();
+  const electron={app,powerMonitor,session,BrowserWindow:Win,Menu:{buildFromTemplate:x=>x,setApplicationMenu:x=>{menu=x;}},
     dialog:{showMessageBox:async(_win,o)=>{prompts.push(o);return {response:dialogs.shift()??0};},showErrorBox(title,message){errors.push({title,message});}},
     ipcMain,protocol:{registerSchemesAsPrivileged(x){scheme=x;}}};
   const file=path.join(__dirname,'../main.cjs');
@@ -45,15 +46,27 @@ async function setup({lock=true,shellMissing=false,badLoad=false,stalled=false,p
     n==='./host-startup.cjs'?{...require('../host-startup.cjs'),startupJournal:()=>({id:'fixture-id',name:'startup-fixture.jsonl',write(...a){events.push(a);}})}:
     n.startsWith('./')?require(path.resolve(path.dirname(file),n)):require(n),__dirname:path.dirname(file),
     process:{resourcesPath:'fixture',env:{},platform},
+    setInterval(fn,ms){const entry={fn,ms};timers.push(entry);return entry;},
+    clearInterval(id){if(id)id.cancelled=true;},
     setTimeout(fn,ms){if(ms===1800||ms===25000){const entry={fn,ms};timers.push(entry);return entry;}return setTimeout(fn,ms);},
     clearTimeout(id){if(id?.fn)id.cancelled=true;else clearTimeout(id);}
   },{filename:file});
   await turn();
-  return {w:windows[0],ipcMain,sessions,dialogs,prompts,menu,scheme,app,events,errors,timers};
+  return {w:windows[0],powerMonitor,ipcMain,sessions,dialogs,prompts,menu,scheme,app,events,errors,timers};
 }
 test('Windows separates UI raster from WebGL, without disabling GPU compositing',async()=>{
   assert.deepEqual((await setup()).app.switches,['disable-gpu-rasterization']);
   assert.deepEqual((await setup({platform:'linux'})).app.switches,[]);
+});
+test('minimizing keeps one heartbeat; only sleep parks the clock; disposal releases listeners',async()=>{
+  const {w,powerMonitor,timers}=await setup();
+  w.emit('minimize');w.emit('minimize');
+  const beats=timers.filter(t=>t.ms===500);
+  assert.equal(beats.length,1);
+  beats[0].fn();powerMonitor.emit('suspend');powerMonitor.emit('resume');
+  assert.deepEqual(w.messages.slice(-3),['pulse','sleep','wake'].map(event=>['shoujo:clock',event]));
+  w.emit('restore');assert.ok(beats[0].cancelled);
+  w.emit('closed');assert.equal(powerMonitor.listenerCount('resume'),0);assert.equal(powerMonitor.listenerCount('suspend'),0);
 });
 test('main window has stable scheme, sandbox, denied permission defaults and fixed commands',async()=>{
   const {w,ipcMain,sessions,menu,scheme}=await setup(),wc=w.webContents,p=w.options.webPreferences;
