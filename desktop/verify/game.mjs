@@ -153,6 +153,13 @@ export async function requireScene(p){
   assert.ok(await p.locator("#life-canvas[data-life-ready]").isVisible(),"No rendered scene: "+await p.locator("#scene-help").textContent());
   assert.equal(await p.locator("#scene-recovery[open]").count(),0);
 }
+// Check the real 3D rail, including the two shortcuts without data-leaf.
+export async function expectNavigation(p,{records=false,power=false}={}){
+  const visible=await p.locator("#wind-nav button:visible").evaluateAll(list=>list.map(b=>b.id||b.dataset.leaf));
+  assert.deepEqual(visible,["ask-narrator","town",...records?["diary","scrapbook","archive"]:[],
+    ...power?["power"]:[],"folio-saves","settings"]);
+  assert.ok(await p.locator("#place-map").isEnabled());
+}
 export async function nativeFile(app,kind,path,click){
   await ownedDialog(app,kind,path,click);
 }

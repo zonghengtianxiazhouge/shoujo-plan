@@ -133,6 +133,14 @@
 .wind-body #settings-models{font-size:var(--wind-small)}
 .wind-body #settings-models :is(.settings-group :is(label,p,button,small),.settings-intro){font-size:inherit}
 .wind-body #settings-models .settings-group h3{font-size:1.18em}
+.wind-body .school-row{display:flex;align-items:center;flex-wrap:wrap;gap:.15em 1.15em}
+.wind-body #school-state,.wind-body #school-usage summary{color:var(--gold)}
+.wind-body #school-life p{margin:.3em 0 .55em;line-height:1.6;text-wrap:pretty}
+.wind-body #school-usage summary{cursor:pointer;line-height:2}
+.wind-body #school-usage table{width:min(35em,100%);border-collapse:collapse}
+.wind-body #school-usage caption{text-align:left;margin:.6em 0;color:var(--gold)}
+.wind-body #school-usage :is(th,td){font-weight:inherit;text-align:right;padding:.33em .4em;border-block-end:1px solid var(--hair)}
+.wind-body #school-usage th:first-child{text-align:left;padding-left:0}
 .wind-body #settings-models .mc-tabs{display:flex;gap:1.35em;position:static;background:none;margin:0 0 1.4em}
 .wind-body #settings-models .mc-tabs button{border-bottom-color:transparent;padding:.2em .08em .39em;background:none}
 .wind-body #settings-models .mc-tabs .settings-primary{border-bottom-color:var(--gold);color:var(--gold)}
