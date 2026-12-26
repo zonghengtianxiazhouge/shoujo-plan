@@ -312,12 +312,15 @@ test("自定时间的当面邀约：同意后仍能爽约；另一人事前不�
   e.advanceVirtual(at(7,16,30)-e.nowMs);
   const s=bindMioSession(e,town);
   try{
-    let round=0;
+    let round=0,accepted="";
     s.ordinary({async respond(r){
       const p=JSON.parse(r.prompt),mind="";
       if(r.data.mind==="peer"&&round++===0)return answer({mind,say:"明天十二点四十八，一起吃饭吗？",
         do:{beat:"open",plan:{activity:"lunch-seat",when:"2026-12-08 12:48",with:"peer"}}});
-      if(r.data.mind==="peer"&&round===2)return answer({mind,say:"嗯。",do:{action:"accept_invite",confirm:"accept"}});
+      if(r.data.mind==="peer"&&round===2){
+        accepted=p.candidates.find((x:{candidateId:string})=>x.candidateId==="accept_invite")?.label;
+        return answer({mind,say:"嗯。",do:{action:"accept_invite",confirm:"accept"}});
+      }
       if(r.data.mind==="review")return answer(page);
       const choice=r.actor==="rina"&&p.缘由?.includes("快到约好")&&p.candidates.find((x:{candidateId:string})=>x.candidateId.startsWith("no_show_"));
       return answer({mind,say:"",do:choice?{action:choice.candidateId}:null});
@@ -325,6 +328,7 @@ test("自定时间的当面邀约：同意后仍能爽约；另一人事前不�
     s.enablePairs();
     await s.advance(at(8,12,7)-e.nowMs);
     const chain=Object.values(storyView(e).active).find(c=>c.id.startsWith("pair-mind-"))!;
+    assert.match(accepted,/2026-12-08 12:48/);
     assert.deepEqual(chain.slot?.actors,["chinatsu","rina"]);
     assert.deepEqual(chain.slot?.absent,["rina"]);
     const other=characterFrame(view(e),life,{actor:"chinatsu",scene:"solo",reason:"午饭",key:"test"});

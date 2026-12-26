@@ -146,11 +146,13 @@ function initialLunch(r:View,life:LifeConfig){
   if("issue" in w)return false;
   return canMeet(r,life,"lead","chinatsu",{action:"lunch-seat",place:"canteen",time:r.nowMs+w.earliest*MINUTE});
 }
-function describe(life:LifeConfig,s:Slot,now:number){
-  const relative=Math.floor(s.time/DAY_MS)===Math.floor(now/DAY_MS)?"今天":"明天";
+function describe(life:LifeConfig,s:Slot,now:number,explicit=false){
+  const days=Math.floor(s.time/DAY_MS)-Math.floor(now/DAY_MS);
+  const relative=days===0?"今天":"明天";
   const minute=s.time%DAY_MS/MINUTE;
   const period=minute>=1080?"傍晚":minute>=930?"放学后":minute>=690&&minute<=795?"午休":minute<720?"上午":"下午";
-  return relative+period+"在"+life.places[s.place]!.label+"，"+life.actions[s.action]!.label;
+  const when=explicit||days>1?stamp(s.time):relative+period;
+  return when+"在"+life.places[s.place]!.label+"，"+life.actions[s.action]!.label;
 }
 
 // The named story can happen only once. That limits the episode, not either
@@ -185,7 +187,7 @@ export function candidates(r:View,life:LifeConfig,cue:Cue,entries:Entry[]):Candi
     if(heard?.kind==="heard"&&heard.actor===peer&&heard.peer===actor&&heard.listeners.includes(actor)&&isInvitation(heard.action)){
       const sent=entries.find(e=>e.id===heard.turn);
       const proposal=sent?.kind==="turn"?sent.offer:undefined;
-      const what=proposal?describe(life,proposal,r.nowMs):"下个上学日午休在食堂同坐";
+      const what=proposal?describe(life,proposal,r.nowMs,sent?.kind==="turn"&&!!sent.result?.do.plan):"下个上学日午休在食堂同坐";
       if(proposal?canMeet(r,life,actor,peer,proposal):heard.action==="send_invite"&&storySeat(r,peer,actor)&&initialLunch(r,life))
         result.push({candidateId:"accept_invite",label:"当面答应（同时填 do.confirm = accept）："+what});
       result.push({candidateId:"decline_invite",label:"婉拒："+what});
