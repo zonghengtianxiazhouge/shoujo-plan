@@ -1,4 +1,4 @@
-﻿param([int]$GamePid,[ValidateSet('max','window','state','wait-full','wait-window','key-full','key-exit','menus')][string]$Operation='state',[string]$ProofStem='')
+﻿param([int]$GamePid,[ValidateSet('max','window','state','wait-full','wait-window','key-full','key-exit','menus','session')][string]$Operation='state',[string]$ProofStem='')
 $ErrorActionPreference='Stop';[Console]::OutputEncoding=New-Object Text.UTF8Encoding($false)
 . (Join-Path $PSScriptRoot 'owned-windows.ps1')
 $h=(Get-Process -Id $GamePid).MainWindowHandle
@@ -80,16 +80,36 @@ if($Operation -eq 'menus'){
  retainProof $result
  $result|ConvertTo-Json -Depth 6 -Compress;exit 0
 }
-switch($Operation){
- 'max'{$null=[G0Owned]::ShowWindowAsync($h,3)}
- 'window'{$null=[G0Owned]::ShowWindowAsync($h,9)}
- 'key-full'{$null=[G0Owned]::PostMessageW($h,0x100,[IntPtr]0x7A,[IntPtr]0x00570001);$null=[G0Owned]::PostMessageW($h,0x101,[IntPtr]0x7A,[IntPtr]0x00570001)}
- 'key-exit'{$null=[G0Owned]::PostMessageW($h,0x100,[IntPtr]0x1B,[IntPtr]0x00010001);$null=[G0Owned]::PostMessageW($h,0x101,[IntPtr]0x1B,[IntPtr]0x00010001)}
+function probe([ValidateSet('max','window','state','wait-full','wait-window','key-full','key-exit')][string]$op){
+ # Reuse the compiled interop, not a stale ownership decision.
+ if((Get-Process -Id $GamePid).MainWindowHandle -ne $h -or [G0Owned]::Pid($h) -ne $GamePid){throw 'Game window changed'}
+ $posted=$false
+ switch($op){
+  'max'{$null=[G0Owned]::ShowWindowAsync($h,3)}
+  'window'{$null=[G0Owned]::ShowWindowAsync($h,9)}
+  'key-full'{$key=0x7A;$scan=0x00570001}
+  'key-exit'{$key=0x1B;$scan=0x00010001}
+ }
+ if($op -eq 'key-full' -or $op -eq 'key-exit'){
+  $down=[G0Owned]::PostMessageW($h,0x100,[IntPtr]$key,[IntPtr]$scan)
+  $up=[G0Owned]::PostMessageW($h,0x101,[IntPtr]$key,[IntPtr]$scan)
+  if(!$down -or !$up){throw 'Window key post failed'}
+  $posted=$true
+ }
+ $watch=[Diagnostics.Stopwatch]::StartNew()
+ do{
+  $s=state
+  if([G0Owned]::Pid($h) -ne $GamePid -or !$s.rect -or !$s.monitor -or !$s.dpi){throw 'Missing owned window state'}
+  $ok=switch($op){'state'{$true} 'max'{$s.maximized -and !$s.fullscreen} 'wait-full'{$s.fullscreen} 'key-full'{$s.fullscreen} default{!$s.maximized -and !$s.fullscreen}}
+  $elapsed=$watch.ElapsedMilliseconds
+  if($ok -or $elapsed -ge 4000){break}
+  Start-Sleep -Milliseconds ([Math]::Min(100,4000-$elapsed))
+ }while($watch.ElapsedMilliseconds -lt 4000)
+ $s|Add-Member -NotePropertyMembers @{matched=([bool]$ok -and $elapsed -lt 4000);operation=$op;ownerPid=$GamePid;hwnd=$h.ToInt64();helperPid=$PID;keyPosted=$posted;pollMs=$watch.ElapsedMilliseconds}
+ $s|ConvertTo-Json -Depth 4 -Compress
 }
-$until=[datetime]::UtcNow.AddSeconds(4)
-do{$s=state
- $ok=switch($Operation){'state'{$true} 'max'{$s.maximized -and !$s.fullscreen} 'wait-full'{$s.fullscreen} 'key-full'{$s.fullscreen} default{!$s.maximized -and !$s.fullscreen}}
- if($ok){break};Start-Sleep -Milliseconds 100
-}while([datetime]::UtcNow -lt $until)
-$s|Add-Member -NotePropertyName matched -NotePropertyValue ([bool]$ok)
-$s|ConvertTo-Json -Depth 4 -Compress
+if($Operation -eq 'session'){
+ while($null -ne ($command=[Console]::ReadLine())){
+  [Console]::WriteLine((probe $command))
+ }
+}else{probe $Operation}

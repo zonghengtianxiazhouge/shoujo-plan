@@ -9,12 +9,13 @@ import {narrator,attitudes} from "../../src/player/narrator-copy.ts";
 import {firstEvening} from "../../src/content/town/first-contact.ts";
 import {officialTown} from "../../src/app/town-session.ts";
 import {interactionView} from "../../src/interaction/state.ts";
-import {mkdtemp,mkdir} from "node:fs/promises";
-import {tmpdir} from "node:os";
+import {mkdir} from "node:fs/promises";
+import {temporary} from "../storage.mjs";
 import {resolve} from "node:path";
 import assert from "node:assert/strict";
 
-const profile=await mkdtemp(resolve(tmpdir(),"shoujo-prologue-"));
+await using job=await temporary("prologue-");
+const profile=job.path;
 const exe=resolve(process.env.SHOUJO_VERIFY_EXE??"desktop/release/win-unpacked/少女计划.exe");
 const app=await launch("electron",{exe,nativeViewport:true},profile);
 try{

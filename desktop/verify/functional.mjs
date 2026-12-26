@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import {createServer} from "node:http";
 import {randomUUID} from "node:crypto";
 import {mkdir,cp,access,copyFile} from "node:fs/promises";
+import {bytes,largeJob,temporary} from "../storage.mjs";
 import {dirname,join,basename,resolve} from "node:path";
 import {setTimeout as sleep} from "node:timers/promises";
 import {hitClick,go,settings,checkpoint,resumeTestTown} from "../../tools/frontend-browser.mjs";
@@ -178,13 +179,16 @@ export async function verifyRestart(app,opts,profile,tmp){
     }finally{await resumed.close();}
   }finally{await next.close();}
 }
-export async function missingAsset(opts,tmp){
+export async function missingAsset(opts){
   const original=dirname(resolve(opts.exe));
+  await using lock=await largeJob(bytes(original));
+  await using job=await temporary("missing-");
+  const tmp=job.path;
   const missing=join("resources","game-assets","life3d","mio.glb"),src=join(original,missing);
   await access(src);const clone=join(tmp,"missing-copy");await mkdir(clone,{recursive:true});
   await cp(original,clone,{recursive:true,filter:p=>resolve(p)!==src});
   const app=await launch("electron",{...opts,exe:join(clone,basename(opts.exe))},join(tmp,"profile-missing"));
-  const service=await entryServer();
+  const service=await entryServer().catch(async e=>{await app.close();throw e;});
   try{
     const p=app.page;
     await openGame(app,{meter:false,meeting:true,connected:true,service});

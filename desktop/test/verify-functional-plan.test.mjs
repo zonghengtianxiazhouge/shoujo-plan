@@ -56,6 +56,25 @@ test("window transitions still require actual helper states after maximize, F11 
   assert.deepEqual(Object.keys(passed.checks),["normal","maximized","restored","fullscreen","exited"]);
 });
 
+test("failed Escape retains both real attempts and cleanup cannot turn it into a pass",async()=>{
+  const app={cp:{pid:123},page:{keyboard:{press:async()=>{}},bringToFront:async()=>{}}};
+  const calls=[];
+  const run=async(_file,[,op],budget)=>{
+    assert.equal(budget,16_000);calls.push(op);
+    const stuck=op==="wait-window"||op==="key-exit";
+    return JSON.stringify({matched:!stuck,fullscreen:stuck||op==="wait-full",keyPosted:op==="key-exit"});
+  };
+  run.close=()=>calls.push("close");
+  await assert.rejects(windowTransitions(app,run),error=>{
+    assert.match(error.message,/Escape did not restore/);
+    const {attempts,operation}=error.nativeDiagnostic;
+    assert.equal(operation,"exit-key-fallback:key-exit");
+    assert.deepEqual(attempts.slice(-2).map(a=>[a.operation,a.state.matched,a.state.keyPosted]),
+      [["exit-fullscreen:wait-window",false,false],["exit-key-fallback:key-exit",false,true]]);
+    return true;
+  });
+  assert.deepEqual(calls.slice(-4),["wait-window","key-exit","window","close"]);
+});
 test("cloud verifies rendered play, native I/O, reload and assets without a GPU verdict",()=>{
   const cloud=acceptancePlan("cloud","smoke","swiftshader",{},0);
   assert.deepEqual(acceptancePlan("cloud","smoke","software",{},0),cloud);
