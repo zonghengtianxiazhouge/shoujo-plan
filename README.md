@@ -18,7 +18,7 @@
 
 - **独立生活的少女** — 人物拥有自己的意愿、日程、身体状态、情绪、兴趣与人际关系。她不会因为玩家的出现而停止自己的生活，也不一定接受每一个建议。
 - **持续运转的小镇** — 学校、公寓、书店、咖啡厅、公园与街道构成一个共享时间、经济和空间的世界。人物实际行动，地点和事件彼此关联。
-- **场景与文字观察** — 通过实时 3D 场景观察澪的日常，也可以切换为纯文字。两种表现方式读取同一个模拟世界。
+- **实时场景** — 跟随澪和同学，或把镜头留在一个地方。亲眼看见的片段会收进手账。
 - **交流与记忆** — 与澪交谈，逐渐积累共同的经历。回应与关系发展受到人物性格、处境和实际互动的影响。
 - **日记与手账** — 澪在日记里写她的感受。翻开你的手账，按事情或日期找回那时的便签、约定和对话，还能指给她看，问问后来怎么样了。在生活档案里可以回顾过去的时间线。
 - **自由的陪伴节奏** — 支持暂停、时间加速及离线生活推进。开始或继续游戏前需要连接自己的模型服务，支持云端和本机。
@@ -41,11 +41,11 @@
 
 [小镇与制作方法](docs/research/walkable-town.md) · [地图操作](docs/architecture/town-map.md) · [游戏界面](docs/architecture/page-edge.md)
 
-**此前公开的版本（不含本分支改动）：** 在 [GitHub Release](https://github.com/zonghengtianxiazhouge/shoujo-plan/releases/tag/v0.1.0-g0-preview.2) 的附件中下载 `Shoujo-Unpacked-…-x64.zip`，选择「全部解压」，再双击解压目录里的 `少女计划.exe`。请保留同目录的资源和 DLL。后续 Windows 版本只发布 ZIP，旧版本的安装包不必下载。ZIP 包含文字与 3D，离线可玩，无需安装 Node。当前构建未签名。
+**此前公开的版本（不含本分支改动）：** 在 [GitHub Release](https://github.com/zonghengtianxiazhouge/shoujo-plan/releases/tag/v0.1.0-g0-preview.2) 的附件中下载 `Shoujo-Unpacked-…-x64.zip`，选择「全部解压」，再双击解压目录里的 `少女计划.exe`。请保留同目录的资源和 DLL。后续 Windows 版本只发布 ZIP，旧版本的安装包不必下载。该旧版 ZIP 包含文字与 3D，离线可玩，无需安装 Node。当前构建未签名。
 
 要迁移旧网页的正式进度，请先在旧网页的「设置 → 存档」导出手动档，再在桌面版导入。原网页的进度缓存不会自动迁移。
 
-现在只维护 Windows 客户端。网页版和独立文字版不再更新。只想看文字，在客户端内切换「文字」即可。详见 [3D 与动作检片说明](docs/architecture/life3d.md)。
+当前 Windows 客户端只提供 3D 观察，需要 WebGL 2。画面中断时可原地重新载入场景。对话、旁白、日记和手账照常阅读。网页版和独立文字版不再更新。详见 [3D 与动作检片说明](docs/architecture/life3d.md)。
 
 ### 开始前连接模型服务
 
@@ -99,7 +99,7 @@ Windows 可以勾选「在这台电脑上加密记住」。下次打开不用重
 
 - [正式小镇](docs/architecture/p6-town.md) · [3D 观察](docs/architecture/life3d.md) · [地图](docs/architecture/town-map.md)
 - [人物目标与成长](docs/architecture/p1-personal-goals.md) · [P1 交付与实测](docs/architecture/p1-integration-report.md)
-- [前端](docs/architecture/text-frontend.md) · [玻璃导航与交互](docs/architecture/ui-glass-motion.md)
+- [旧版文字前端（历史）](docs/architecture/text-frontend.md) · [玻璃导航与交互](docs/architecture/ui-glass-motion.md)
 - [P0 实验与回放](docs/architecture/p0-integration-report.md) · [原始实验记录](research/p0/README.md)
 - [P2 架构](docs/architecture/p2.md) · [P3 架构](docs/architecture/p3.md) · [P4 架构](docs/architecture/p4.md)
 - [P5 验收](docs/architecture/p5-test-report.md) · [长期模拟报告](docs/architecture/p6-test-report.md)
