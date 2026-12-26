@@ -2,7 +2,7 @@ import {PortraitLight,lighting} from './walk/lamps.ts';
 import {solarAxis} from "./atelier-bay.ts";
 import {
   BufferGeometry, Color, DirectionalLight, Float32BufferAttribute, FogExp2, HemisphereLight,
-  LineSegments, Mesh, MeshToonMaterial, PointLight, ShaderMaterial, SkinnedMesh, Vector3, type Object3D, type Scene, type MeshStandardMaterial,
+  LineSegments, Mesh, MeshToonMaterial, PointLight, ShaderMaterial, SkinnedMesh, Vector2, Vector3, type Object3D, type Scene, type MeshStandardMaterial,
 } from "three";
 import type { RelightFrame, RelightLight } from "./relight.ts";
 import { projection, rainGlass, skyDome, skyUniforms } from "./sky.ts";
@@ -52,6 +52,20 @@ function fallingRain(clock:{value:number}) {
   return lines;
 }
 
+// The cast exporter splits a painted portrait across several materials.
+// Use the slot names: three may rename mesh nodes to avoid duplicates.
+function contactProfile(id:unknown,mesh:Mesh,name:string){
+  if(name==="Mio • Portrait")return new Vector2(mesh.name==="Mio_Face" ? .9 : .52,-1);
+  if(typeof id==="string" && name.startsWith(id+"_")){
+    switch(name.slice(id.length+1)){
+      case "Head": return new Vector2(.9,mesh instanceof SkinnedMesh ? mesh.skeleton.bones.findIndex(b=>b.name==="head") : -1);
+      case "Face_Eyes": case "Face_Lashes": case "Face_Mouth": return new Vector2(.9,-1);
+      case "Head_NeckInset": return new Vector2(.52,-1);
+    }
+  }
+  return new Vector2(0,-1);
+}
+
 export class LightRig {
   readonly portrait=new PortraitLight();
   readonly tailoring=new Tailoring();
@@ -88,8 +102,8 @@ export class LightRig {
 
   /** V2 meshes carry color/AO; the skinned model also carries its painted shading. */
   paint(root:Object3D,person:boolean,indoors:boolean){
-    const convert=(base:MeshStandardMaterial, meshName:string, tailored:boolean, page:boolean)=>{
-      const name=base.name || meshName;
+    const convert=(base:MeshStandardMaterial, mesh:Mesh, tailored:boolean, page:boolean)=>{
+      const name=base.name || mesh.name;
       const kind=person ? "actor" : /^Lamp(?!City)/.test(name)?"light":name.startsWith("Outside")?"outside":"town";
       if(name.startsWith("RainWindow"))return rainGlass(this.u);
       if(name.startsWith("Screen"))return projection(this.u);
@@ -103,9 +117,9 @@ export class LightRig {
         material.transparent=true;material.depthWrite=false;material.opacity=.19;
       }
       const support=kind==="town" && /^(Wood|Fabric|Studio)/.test(name);
-      // The portrait atlas already shades the face and fingertips. The town's
-      // half-float contact pass reserves alpha above 1 for painted surfaces.
-      const portrait=person&&name==="Mio • Portrait";
+      // Alpha above 1 attenuates only screen-space contact. Keep the light
+      // and shadow passes intact, including the hair's shadow on the neck.
+      const contact=person ? contactProfile(root.userData.castAsset,mesh,name) : undefined;
       material.customProgramCacheKey=()=>tailored?"mio-garment":page?"mio-page":support?"support":kind;
       material.onBeforeCompile=s=>{
         s.uniforms.night=this.u.night;
@@ -124,8 +138,19 @@ export class LightRig {
           Object.assign(s.uniforms,this.portrait.beams);
           s.uniforms.lightRecords=this.portrait.lightRecords;
           s.uniforms.localAir=this.portrait.air;
-          s.uniforms.paintedContact={value:portrait ? (meshName==="Mio_Face" ? .9 : .52) : 0};
-          s.fragmentShader=lighting+"\nuniform vec2 localAir;uniform float paintedContact;\n"+s.fragmentShader;
+          s.uniforms.contactProfile={value:contact};
+          // The head mesh also contains the upper neck. Fade to the inset's
+          // weight along the existing rig, not at a visible triangle seam.
+          s.vertexShader="uniform vec2 contactProfile;varying float paintedContact;\n"+s.vertexShader.replace(
+            "#include <begin_vertex>",`#include <begin_vertex>
+            paintedContact=contactProfile.x;
+            #ifdef USE_SKINNING
+              if(contactProfile.y>=0.){
+                float head=dot(skinWeight,vec4(equal(skinIndex,vec4(contactProfile.y))));
+                paintedContact=mix(.52,paintedContact,smoothstep(.5,.95,head));
+              }
+            #endif`);
+          s.fragmentShader=lighting+"\nuniform vec2 localAir;varying float paintedContact;\n"+s.fragmentShader;
         }
         const finish=kind==="actor" ? `
           float rim=pow(max(0.,1.-abs(dot(normal,normalize(vViewPosition)))),3.);
@@ -180,7 +205,7 @@ export class LightRig {
       if(!(o instanceof Mesh))return;
       const tailored=person && o.geometry.hasAttribute("_mio_panel");
       const page=person && /^prop_(notes|sketch)/.test(o.name);
-      const wrap=(m:MeshStandardMaterial)=>convert(m,o.name,tailored,page);
+      const wrap=(m:MeshStandardMaterial)=>convert(m,o,tailored,page);
       o.material=Array.isArray(o.material)?o.material.map(wrap):wrap(o.material);
       const name=o.material.name ?? o.name;
       o.castShadow=person || (!(o.material instanceof ShaderMaterial) && !/^(Ceiling|Glass|Lamp|Display)/.test(name)

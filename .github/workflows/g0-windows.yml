@@ -1,19 +1,55 @@
 name: G0 packaged Windows
 on:
   pull_request:
+    # Build and exercise the ZIP for packaging, native, asset and persistence changes.
+    # Ordinary player UI uses Simulation checks. Dot can request this run for any branch.
     paths:
       - 'desktop/**'
       - '.github/workflows/g0-windows.yml'
+      - 'package.json'
+      - 'package-lock.json'
+      # Shared dependencies of Windows startup, restart and save verification.
+      - 'tools/frontend-browser.mjs'
+      - 'tools/model-entry-fixture.mjs'
+      - 'tools/player-fixture.mjs'
+      - 'tools/life3d/camera-controls.mjs'
+      - 'tests/fixtures/first-meeting.ts'
+      # Native credentials, checkpoint on exit, manual import/export.
       - 'src/adapters/desktop-client.ts'
-      - 'src/player/**'
+      - 'src/adapters/model-profile.ts'
+      - 'src/adapters/town-cache.ts'
+      - 'src/app/manual-import.ts'
+      - 'src/app/mio-connection.ts'
+      - 'src/storage/**'
+      - 'src/player/model-entry.ts'
+      - 'src/player/model-fields.ts'
+      - 'src/player/player-settings.ts'
+      - 'src/player/reading-elements.ts'
+      - 'src/player/runtime.ts'
+      - 'src/player/text-shell.ts'
+      - 'src/player/town-entry.ts'
+      # Assets copied or embedded by desktop/stage.mjs and resource-build.mjs.
+      - 'assets/game-content/**'
+      - 'assets/life3d/**'
+      - 'tools/life3d/game-assets.mjs'
+      - 'tools/player-theme.mjs'
+      - 'src/adapters/game-assets.ts'
+      - 'src/player/atlas-files.ts'
+      - 'src/player/*.woff2'
+      - 'src/player/*-OFL.txt'
+      - 'src/player/*.png'
+      - 'src/player/*.jpg'
+      - 'src/player/*.svg'
       - 'src/life3d/**'
+      - '!**/*.css'
+      - '!**/*.md'
   workflow_dispatch:
 
 permissions:
   contents: read
 concurrency:
-  group: g0-windows-qa-${{ github.head_ref || github.ref }}
-  cancel-in-progress: false
+  group: g0-windows-qa-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   windows:
     runs-on: windows-2025

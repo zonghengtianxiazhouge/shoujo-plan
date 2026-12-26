@@ -41,6 +41,24 @@ class Link {
 const soft=(x:number,max:number)=>max*Math.tanh(x/max);
 const sides=["L","R"] as const;
 
+// The rig stays intact while its root can move between scenes. Sample just
+// the requested chains, parent first, rather than walking to the scene once
+// per getWorldPosition, localToWorld or getWorldQuaternion.
+export function sampleJoints(root:Object3D,tips:Object3D[]){
+  const order=new Set<Object3D>();
+  function include(node:Object3D){
+    if(node===root||order.has(node))return;
+    if(node.parent)include(node.parent);
+    order.add(node);
+  }
+  for(const tip of tips)include(tip);
+  const chain=[...order];
+  return ()=>{
+    root.updateWorldMatrix(true,false);
+    for(const joint of chain)joint.updateWorldMatrix(false,false);
+  };
+}
+
 /** Baked IK, drape and pose corrections remain the contact surface. These
  * secondary offsets NEVER feed back into the mixer or the simulation. */
 export class Drape {
@@ -81,6 +99,9 @@ export class Drape {
   private inverse=new Quaternion();
   private rotate=new Quaternion();
   private parent=new Quaternion();
+  private sample:()=>void;
+  private translation=new Vector3();
+  private scale=new Vector3();
 
   constructor(root:Object3D){
     this.root=root;
@@ -125,6 +146,12 @@ export class Drape {
         this.folds.push({bone,weights});
       }
     }
+    this.sample=sampleJoints(root,[this.head,this.chest,...this.links.map(l=>l.bone),
+      ...this.sleeves.flatMap(s=>s.joints),...skirt?[skirt]:[]]);
+  }
+  private orientation(node:Object3D,q:Quaternion){
+    node.matrixWorld.decompose(this.translation,q,this.scale);
+    return q;
   }
   // Three's mixer can skip writing a constant channel. Remove our offsets
   // explicitly before every pose, even during a pause.
@@ -141,9 +168,11 @@ export class Drape {
     const a=Math.hypot(x,z);
     if(a<1e-6)return;
     // Correct around axes in the character's frame, not the mirrored bone roll.
-    l.bone.parent!.getWorldQuaternion(this.parent).invert();
+    this.orientation(l.bone.parent!,this.parent).invert();
     this.axis.set(-z/a,0,x/a).applyQuaternion(this.turn).applyQuaternion(this.parent);
     l.bone.quaternion.premultiply(this.rotate.setFromAxisAngle(this.axis,a));
+    // A lower lock and its trailing tips follow the corrected upper lock.
+    if(l.bone.children.length)l.bone.updateWorldMatrix(false,true);
   }
 
   private avoidSleeve(tip:Vector3,d:Vector3) {
@@ -170,7 +199,7 @@ export class Drape {
   private trail(l:Link,dt:number,length:number,hz:number,back:boolean,seated:boolean,gain:number) {
     // Integrate the *moving end* of the parent, after its secondary swing.
     // The two rear corners do not receive the same world-space impulse.
-    l.bone.localToWorld(this.p.set(0,length,0));
+    this.p.set(0,length,0).applyMatrix4(l.bone.matrixWorld);
     this.rest.copy(this.wind).multiplyScalar(gain).addScaledVector(this.flow,back?.004:.001);
     const d=l.spring.step(this.p,this.rest,dt,hz,.24);
     const v=this.local.copy(d).applyQuaternion(this.inverse);
@@ -194,10 +223,11 @@ export class Drape {
     for(const {bone,rest} of this.followers)rest.copy(bone.position);
     this.applied=true;
     const seated=posture==="sit";
-    this.root.getWorldQuaternion(this.turn);
+    this.sample();
+    this.orientation(this.root,this.turn);
     this.inverse.copy(this.turn).invert();
-    this.chest.getWorldQuaternion(this.body);
-    this.head.getWorldQuaternion(this.scalp);
+    this.orientation(this.chest,this.body);
+    this.orientation(this.head,this.scalp);
     this.up.set(0,1,0).applyQuaternion(this.body);
     const sin=Math.sin,pos=this.root.position;
     // Quadratic air resistance: the free back curtain streams behind a
@@ -211,14 +241,14 @@ export class Drape {
     const gust=.57+.46*sin(time*1.19+pos.x*.37)+.24*sin(time*2.43)+.09*sin(time*5.18);
     this.wind.set(gust,0,.36*sin(time*.83+pos.z*.39)-.29).multiplyScalar(air);
     for(const {joints,points} of this.sleeves)
-      joints.forEach((j,i)=>j.getWorldPosition(points[i]!));
+      joints.forEach((j,i)=>points[i]!.setFromMatrixPosition(j.matrixWorld));
 
     for(const {top,end,side} of this.hair){
       const back=!side,dir=back?-1:1;
       // A scalp sample drives inertia even when just the head turns. The
       // gravity term lets a lock hang away from a forward-leaning chest.
       this.local.set(.093*side,.055,dir*.096);
-      this.head.localToWorld(this.p.copy(this.local));
+      this.p.copy(this.local).applyMatrix4(this.head.matrixWorld);
       this.pull.copy(this.local).applyQuaternion(this.scalp).sub(this.local.applyQuaternion(this.body));
       this.rest.copy(this.wind).multiplyScalar(back?1:.59)
         .addScaledVector(this.flow,back?.031:.005)
@@ -239,7 +269,7 @@ export class Drape {
         this.delta.set(soft(v.x,boundX)*part,0,
           dir*soft(Math.max(0,v.z*dir),boundZ)*part);
         if(!back){
-          end.bone.localToWorld(this.upTip.set(0,.115,0));
+          this.upTip.set(0,.115,0).applyMatrix4(end.bone.matrixWorld);
           this.delta.applyQuaternion(this.turn);
           this.avoidSleeve(this.upTip,this.delta);
           this.delta.applyQuaternion(this.inverse);
@@ -255,15 +285,15 @@ export class Drape {
       this.trail(ribbon,dt,.060,19,false,seated,.13);
       // Slide on the forearm only. Gravity/gather are already part of the
       // Blender pose, so inertia must give the original cuff back at rest.
-      cuff.bone.getWorldPosition(this.p);
+      this.p.setFromMatrixPosition(cuff.bone.matrixWorld);
       const v=cuff.spring.step(this.p,this.rest.setScalar(0),dt,23,.21);
-      cuff.bone.parent!.getWorldQuaternion(this.parent);
+      this.orientation(cuff.bone.parent!,this.parent);
       const slide=this.local.copy(v).applyQuaternion(this.parent.invert()).y;
       cuff.bone.position.y+=soft(slide,.0045);
     }
 
     for(const {panel,side,dir,out} of this.pleats){
-      panel.bone.localToWorld(this.p.set(0,.12,0));
+      this.p.set(0,.12,0).applyMatrix4(panel.bone.matrixWorld);
       this.rest.copy(this.wind).multiplyScalar(.46).addScaledVector(this.flow,.004);
       const d=panel.spring.step(this.p,this.rest,dt,17.2+dir,.11);
       const v=this.local.copy(d).applyQuaternion(this.inverse);
@@ -281,7 +311,7 @@ export class Drape {
       // far side of the skirt still catches the wind as the arm swings past.
       for(let i=0;i<this.sleeves.length;i++){
         const hand=this.sleeves[i]!.joints[2]!;
-        this.skirt.worldToLocal(hand.localToWorld(this.fingers[i]!.set(0,.086,0)));
+        this.skirt.worldToLocal(this.fingers[i]!.set(0,.086,0).applyMatrix4(hand.matrixWorld));
       }
       for(const {bone,weights} of this.folds){
         const p=bone.position;
@@ -291,7 +321,7 @@ export class Drape {
       }
     }
     const coat=this.hem;
-    coat.bone.getWorldPosition(this.p);
+    this.p.setFromMatrixPosition(coat.bone.matrixWorld);
     // Leaning forward gathers the front of the cardigan over the waistband.
     // Its hem lags the chest as the fabric is pulled taut again.
     this.rest.copy(this.wind).multiplyScalar(.25);
@@ -303,7 +333,7 @@ export class Drape {
     const d=coat.spring.step(this.p,this.rest,dt,14.8,.12);
     const v=this.local.copy(d).applyQuaternion(this.inverse);
     const hem=this.delta.set(soft(v.x,.008),soft(Math.max(0,v.y),seated?.016:.01),soft(Math.max(0,v.z),.009));
-    coat.bone.parent!.getWorldQuaternion(this.parent).invert();
+    this.orientation(coat.bone.parent!,this.parent).invert();
     coat.bone.position.add(hem.applyQuaternion(this.turn).applyQuaternion(this.parent));
     // Only allow the knit to open away from the skirt. A translation of
     // the whole waistband would drive the windward edge into the pleats.

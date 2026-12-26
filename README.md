@@ -120,7 +120,17 @@ Windows 可以勾选「在这台电脑上加密记住」。下次打开不用重
 
 建议使用 Node.js 24 和 Git LFS。Windows 的一键打包为 PowerShell `./desktop/build-win.ps1`，首次开发启动说明见[桌面客户端文档](docs/architecture/g0-desktop.md)。
 
-日常按改动选测。基础回归用 `npm run check`，窗口、模型和存档用[客户端专项检查](desktop/verify/README.md)。默认只打开一次临时客户端，不启动外部浏览器。
+日常改界面或模型设置，运行 **`npm run check:pr`**。它检查类型、存档、凭证、计费、模型关闭、交流和引导等关键行为。可追加相关用例，例如 `npm run check:pr -- tests/town-notebook.test.ts`。改动玩家操作时，再在临时档走一次实际路径。窗口、模型或存档只需选对应的[客户端专项检查](desktop/verify/README.md)。
+
+| 变更 | 自动检查 |
+| --- | --- |
+| 仅文档 | 检查改动中是否遗留冲突标记，不安装项目依赖 |
+| 普通界面、模型参数（如 `conversation-page.ts`、`wind-options.css`） | 快速检查，追加改动的测试文件。CI 拼装桌面样式，不单独打包 |
+| 其他代码、合入主线的代码 | 类型检查和全部单元测试 |
+| 模拟核心、心智交互与会话（如 `daily.ts`、`voice-chapters.ts`、`mio-session.ts`）、存储、长模拟入口 | PR 上加跑历史实验、长模拟、回放并保留证据；合入后不重复长模拟 |
+| 桌面宿主、打包与验收依赖、启动和凭证、进度存取和退出、场景及资源 | 另跑 Windows ZIP 和云端功能验收。例如 `package.json`、`frontend-browser.mjs`、`model-entry.ts`、`text-shell.ts` |
+
+同一 PR 有新提交时取消旧版检查。具体范围见 [模拟工作流](.github/workflows/ci.yml) 和 [Windows 工作流](.github/workflows/g0-windows.yml)。发布前或需单独验收时，在 Actions 选目标分支手动运行 **Simulation checks** 或 **G0 packaged Windows**。需要两项时用同一版本；云端验收不替代发布前的真机验收。`npm run check` 仍按原定义执行单测和阶段实验。
 
 <details>
 <summary>开发者调试与历史入口</summary>

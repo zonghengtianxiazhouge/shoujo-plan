@@ -27,6 +27,7 @@
     "postbuild": "node tools/build-p5.mjs",
     "posttest:browser": "node tools/p5-browser.mjs && node tools/persona-browser.mjs && node tools/player-browser.mjs && node tools/town-browser.mjs && node tools/ui-glass-browser.mjs && node tools/provider-browser.mjs && node tools/provider-relay.mjs",
     "evaluate:persona": "node research/persona/run.mjs",
+    "check:pr": "npm run typecheck && node --test tests/storage.test.ts tests/desktop-renderer.test.ts \"tests/{clock,model-*,provider-api,player-*,aoniwa-mind,aoniwa-player,mind-v24,offline-*,scene-reply,school-*,speaker-knowledge,story-privacy}.test.ts\"",
     "check": "npm run typecheck && npm test && npm run simulate && npm run simulate:life && npm run simulate:story && npm run simulate:p4 && npm run evaluate:persona",
     "test:browser": "node tools/browser-smoke.mjs && node tools/observation-smoke.mjs",
     "desktop:stage": "npm --prefix desktop run prepare:client",
