@@ -144,6 +144,15 @@ async function prepareConnection(scope:ProbeScope,channel:Channel,model:string,k
   // Legacy school saves still generate diaries after reconnecting. Aoniwa
   // uses a separate, per-connection opt-in even for an enrolled timeline.
   let school=scope.canEnablePairs&&(beginSchool||scope.school&&!scope.aoniwa);
+  // Compare the effective route, including the actual vault slot. A task
+  // with no provider override inherits the root credential, not a new grant.
+  function bindingID(target:Target){
+    const credential=typeof target.key==="string"?target.key:{
+      ...target.key,slot:target.slot&&taskConnections[target.slot]?.provider?target.slot:"root",
+    };
+    const {protocol,baseURL,effort}=target.provider;
+    return JSON.stringify([protocol,baseURL,effort??"default",target.model,credential]);
+  }
   function bindings(withSchool:boolean){
     const unique=new Map<string,Target>();
     for(const kind of kinds){
@@ -159,11 +168,7 @@ async function prepareConnection(scope:ProbeScope,channel:Channel,model:string,k
         checkCredential(target);
         if(!attached&&rememberVerified&&target.model!==route(target.slot).model)
           throw Error("记住密钥前，请把自选型号填入对应连接，或取消记住本机设置。");
-        const credential=typeof target.key==="string"?target.key:{
-          ...target.key,slot:target.slot&&taskConnections[target.slot]?.provider?target.slot:"root",
-        };
-        const {protocol,baseURL,effort}=target.provider;
-        const id=JSON.stringify([protocol,baseURL,effort??"default",target.model,credential]);
+        const id=bindingID(target);
         if(!unique.has(id))unique.set(id,target);
       }
     }
@@ -240,9 +245,9 @@ async function prepareConnection(scope:ProbeScope,channel:Channel,model:string,k
       const label=new URL(source.provider.baseURL).host+" · "+source.model;
       const routes={} as Record<"plan"|"verify",Target>;
       for(const kind of ["plan","verify"] as const){
-        const {value:rule,sources}=resolve(policy,kind);
+        const {value:rule,sources}=resolve(policy,kind,"",legacy(kind));
         if(!rule.enabled)return {label,issue:modules[kind].label+"已关闭。可在「任务与预算」开启。"};
-        if((sources.slot!=="程序"&&rule.slot!=="root")||(rule.model&&rule.model!==source.model)||
+        if((sources.slot!=="程序"&&bindingID(choose(kind))!==bindingID(source))||(rule.model&&rule.model!==source.model)||
            (sources.effort!=="程序"&&rule.effort!==(source.provider.effort??"default")))
           return {label,issue:"神谕有不同的线路、型号或思考等级，请单独连接。"};
         // Only the transport is borrowed; prompts, limits, prices and ledger

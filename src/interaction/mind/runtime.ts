@@ -41,8 +41,14 @@ const record=(ctx:SimulationContext,entry:Entry)=>ctx.note(NOTE,entry);
 // A reply alone can never authorize a note. A contradictory refusal or
 // silence also vetoes the structured choice, just as for an invitation.
 function memoRefused(say:string){
-  const spoken=say.replace(/「[^」]*」|“[^”]*”|"[^"]*"/gu,"");
-  return !say||/(?:算了|不愿意|拒绝|没空|[不没别](?:太想|想|会|打算|要|能)?(?:写|记|留|抄|收|答应)|(?:^|[，。])(?:再说|不要|不用了|不行|不了|不想)(?:[了吧啊呀。！…，]|$))/u.test(spoken);
+  // Judge the reply, not the words she is copying onto the note.
+  const spoken=say.replace(/「[^」]*」|『[^』]*』|“[^”]*”|‘[^’]*’|"[^"]*"/gu,"").replace(/\s/gu,"");
+  if(!/[\p{L}\p{N}]/u.test(spoken))return true;
+  const no=/(?:算了|不愿意|拒绝|没空|(?:^|[，。！？；,!?;])(?:再说|不要|不用了|不行|不了|不想)(?:[了吧啊呀。！…，]|$))/u;
+  // A 把/将 object can separate the negation from the verb, but never
+  // borrow a verb from a later clause ("不用担心，我会记下来").
+  const decline=/[不没别](?:太想|想要?|会|打算|要|能|方便|愿意)?(?:先|再|去)?(?:[把将][^，。！？…；、,!?;]*)?(?:写|记|留|抄|收|答应)|(?:下次|回头|以后|等会儿?)再(?:写|记|留|抄)/u;
+  return no.test(spoken)||decline.test(spoken);
 }
 
 // Project only the delivered line into the established conversation / diary UI.

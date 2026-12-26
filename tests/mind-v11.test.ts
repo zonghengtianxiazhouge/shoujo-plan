@@ -207,17 +207,27 @@ test("即时来话失败：断开、读档、关闭表达都不能代答；重�
 test("只听见、拒绝、沉默、普通引述都不算收下便签",async()=>{
   const e=town.start(20261206,"aoniwa");e.advanceVirtual(at(7,19,5)-e.nowMs);
   const s=bindMioSession(e,town),point=moment(e,"study-outline")!.id,input="给下次留张便签「别急着翻答案」";
-  const replies=[reply("我记下了。"),reply("不想记。","keep_memo"),reply("","keep_memo"),reply("嗯。","keep_memo")];
+  const replies=[reply("我记下了。"),...[
+    "不想记。","我不想把这些话写下来。","我不会将这句话抄在便签上。","我先不写了。","暂不写。","我暂时不想把「别急着翻答案」记在这里。","以后再写吧。","","……","「别急着翻答案」"
+  ].map(line=>reply(line,"keep_memo")),reply("嗯。","keep_memo")];
   try{
     s.ordinary({async respond(r){
       return r.data.mind==="voice"?replies.shift()!:{text:'{"changes":[]}'};
     }});
-    for(const paper of [true,true,true,false]){
+    const attempts=replies.length;
+    for(let i=0;i<attempts;i++){
+      const paper=replies.length!==1;
       await s.say(input,point,{paper});
-      assert.ok(latestTurn(e).receipt&&!moment(e,"episode-memo"));
+      const turn=latestTurn(e);
+      assert.ok(turn.receipt&&!turn.receipt.scene&&!turn.reply?.takeIdea&&!moment(e,"episode-memo"),turn.reply?.text);
     }
     assert.equal(replies.length,0);
     assert.ok(notePoint(town.restore(saved(e)),{id:point}));
+    replies.push(reply("不用担心，我会把「别急着翻答案」写在这里。","keep_memo"));
+    await s.say(input,point,{paper:true});
+    assert.equal(latestTurn(e).reply?.takeIdea,true);
+    assert.deepEqual(latestTurn(e).receipt?.scene,{fact:point,idea:"memo"});
+    assert.ok(moment(town.restore(saved(e)),"episode-memo"));
   }finally{s.close();}
 });
 

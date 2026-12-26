@@ -119,9 +119,10 @@ test("神谕只在明确选择后沿用当前表达授权，单独计费，断�
   const game=mioPlayer(engine,town),request="请给澪三块钱作零用。";
   t.after(()=>game.close());
   assert.ok(game.powers().oracle);
-  async function connect(rules={}){
+  const split={express:{provider:voice,model:"speech",key:saved}};
+  async function connect(rules={},overrides:Parameters<typeof game.connect>[5]=split){
     localStorage.setItem(policyKey,JSON.stringify({version:1,rules:{all:{prices:"1 1 1 1"},...rules}}));
-    await game.connect("ordinary","main",saved,undefined,root,{express:{provider:voice,model:"speech",key:saved}});
+    await game.connect("ordinary","main",saved,undefined,root,overrides);
   }
   await connect();
   const before=seen.length,initial=game.powers().coins!;
@@ -143,10 +144,32 @@ test("神谕只在明确选择后沿用当前表达授权，单独计费，断�
   fail=true;assert.match(await game.wish(request),/请求失败/);fail=false;
   assert.match(game.status.ordinary,/已连接/);assert.equal(game.powers().coins,initial+63);
   game.disconnect("ordinary");assert.equal(game.models.wish,"");
-  for(const rules of [{plan:{enabled:false}},{verify:{enabled:false}},{plan:{model:"other"}}]){
+  for(const rules of [{plan:{enabled:false}},{verify:{enabled:false}},{plan:{model:"other"}},
+    {plan:{slot:"root"}},{verify:{slot:"root"}},{all:{slot:"root",prices:"1 1 1 1"}},{verify:{effort:"high"}}]){
     await connect(rules);const count=seen.length;
     assert.throws(()=>game.shareWish(),/关闭|单独连接/);
+    assert.match(await game.wish(request),/未能生效/);
     assert.equal(seen.length,count);game.disconnect("ordinary");
+  }
+  // A task in the old connection form is a real binding too; matching
+  // the model or even the URL is insufficient for a different credential.
+  for(const overrides of [{...split,plan:{provider:root,model:"speech",key:saved}},
+    {...split,verify:{provider:voice,model:"speech",key:saved}}]){
+    await connect({},overrides);const count=seen.length;
+    assert.throws(()=>game.shareWish(),/单独连接/);
+    assert.match(await game.wish(request),/未能生效/);
+    assert.equal(seen.length,count);game.disconnect("ordinary");
+  }
+  for(const rules of [{all:{slot:"root",prices:"1 1 1 1"}},{plan:{slot:"root"},verify:{slot:"root"}}]){
+    await connect(rules,{});const count=seen.length;
+    game.shareWish();assert.equal(seen.length,count);
+    assert.equal(await game.wish(request),"神谕已生效");
+    assert.equal(seen.length,count+2);
+    for(const p of seen.slice(count)){
+      assert.equal(p.baseURL,root.baseURL);assert.equal(JSON.parse(p.body!).model,"main");
+      assert.equal(p.savedCredential?.profile,saved.profile);
+    }
+    game.disconnect("ordinary");
   }
   await connect({plan:{cap:0}});game.shareWish();
   const count=seen.length;
