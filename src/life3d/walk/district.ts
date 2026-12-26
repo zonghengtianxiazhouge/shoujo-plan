@@ -30,6 +30,7 @@ import {addRibbon} from "./static-ribbons.ts";
 import {staticLots} from "./static-lots.ts";
 import {solidPanels} from "./sight.ts";
 import {installShadowCover} from "./shadow-cover.ts";
+import {StreetSun} from "./street-sun.ts";
 import {beginCastViews,endCastViews} from "../cast-views.ts";
 import {crossingArms,slidingDoors} from "./sliding.ts";
 
@@ -78,11 +79,13 @@ export function townPass(render:T.WebGLRenderer,plan:Plan){
  const contact=render.extensions.has('EXT_color_buffer_float')?new Contact():undefined;
  const scene=new T.Scene();
  const day=new Daylight(plan);
+ const light=new T.DirectionalLight(0xfff1d7,2.89);
+ const street=new StreetSun(render,light);
+ scene.add(street);
  // Shade distant silhouettes only where nearer opaque geometry leaves sky.
  const sky=skies(day);sky.renderOrder=6;scene.add(sky);
  const clock={value:0},axis={value:new T.Vector3(-27,36,-21)};
  const fog=scene.fog=new T.FogExp2(0xc2d9e7,.00384);
- const light=new T.DirectionalLight(0xfff1d7,2.89);
  const hemi=new T.HemisphereLight(0xc5dcff,0xf6e0d4,1.943);
  // Survey and lamp passes override all surfaces with unlit materials and
  // disable shadow updates. Keep their light list stable: toggling it to
@@ -93,8 +96,8 @@ export function townPass(render:T.WebGLRenderer,plan:Plan){
  Object.assign(light.shadow.camera,{left:-24,right:24,bottom:-24,top:24,far:116,near:.5});
  light.shadow.camera.updateProjectionMatrix();
  light.shadow.normalBias=.017;light.shadow.bias=-.00026;light.shadow.radius=3;
- return {scene,contact,day,sky,clock,axis,light,hemi,fog,
-  dispose(owner?:ReturnType<typeof retained>){day.dispose();contact?.dispose();light.shadow.dispose();release(scene,owner);}};
+ return {scene,contact,day,sky,clock,axis,light,hemi,fog,street,
+  dispose(owner?:ReturnType<typeof retained>){street.dispose();day.dispose();contact?.dispose();light.shadow.dispose();release(scene,owner);}};
 }
 
 // Link the heavy shader variants while the two GLBs are still loading.
@@ -192,8 +195,8 @@ export async function buildDistrict(render:T.WebGLRenderer,plan:Plan,nav:TownPat
  const corners=roadMirrors(scene,plan,shapes.get('junctionLens')!,day);
  const walls=material('architecture'),canopy=ink('canopy',clock,axis,day);
  const layouts=paintLayouts(render,walls);
- const scenery=borrowed?.scenery??streetscape(scene,plan,shapes,layouts.street,canopy);
- const visit=borrowed?.scenery.visit(scene,layouts.street,canopy);
+ const scenery=borrowed?.scenery??streetscape(pass.street,plan,shapes,layouts.street,canopy);
+ const visit=borrowed?.scenery.visit(pass.street,layouts.street,canopy);
  const batches=new Map<string,Plan['items']>();
  const cover=nearCover();
  for(const rec of scenery.rest){

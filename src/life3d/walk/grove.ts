@@ -3,6 +3,7 @@ import type {Plan} from './path.ts';
 import {sightCache} from './sight.ts';
 import {fullFrontage} from './sight-cones.ts';
 import {drawStream} from './draw-stream.ts';
+import {StreetSun} from './street-sun.ts';
 
 type Piece=Plan['items'][number];
 type Band='avenue'|'blossoms'|'fixtures'|'treeLine';
@@ -51,7 +52,7 @@ function steadyBatch(mesh:T.BatchedMesh,sight:ReturnType<typeof sightCache>,offs
 // Batch compatible light receivers, not arbitrary square blocks. The view,
 // shadow, mirror and work light each get a separate per-instance frustum.
 // Large individual landmarks, glass and animated parts keep their meshes.
-export function streetscape(scene:T.Scene,plan:Plan,shapes:ReadonlyMap<string,T.BufferGeometry>,material:T.Material,canopy:T.Material){
+export function streetscape(scene:T.Scene|StreetSun,plan:Plan,shapes:ReadonlyMap<string,T.BufferGeometry>,material:T.Material,canopy:T.Material){
  const rest:Piece[]=[];
  const bands:Record<Band,Row[]>={avenue:[],blossoms:[],fixtures:[],treeLine:[]};
  for(const p of plan.items){
@@ -108,7 +109,6 @@ export function streetscape(scene:T.Scene,plan:Plan,shapes:ReadonlyMap<string,T.
   mesh.castShadow=mesh.receiveShadow=name!=='treeLine';
   if(name==='avenue'||name==='fixtures')mesh.layers.enable(1);
   if(name==='fixtures')mesh.layers.enable(2);
-  scene.add(mesh);
   for(const key of ids.keys())ids.set(key,mesh.addGeometry(shapes.get(key)!));
   const groups=new Map<string,Patch>(),side=name==='treeLine'?48:24;
   const fixed=name==='treeLine'&&records.every(row=>!row.near);
@@ -133,7 +133,7 @@ export function streetscape(scene:T.Scene,plan:Plan,shapes:ReadonlyMap<string,T.
   return {mesh,patches:[...groups.values()],...stream,trees};
  });
  const transform=new T.Matrix4();
- let X=Infinity,Z=Infinity,initialized=false;
+ let X=Infinity,Z=Infinity,initialized=false,revision=0;
  function update(x:number,z:number,restore?:Set<Plant>){
   if((x-X)**2+(z-Z)**2<.043)return;
   X=x;Z=z;
@@ -160,6 +160,7 @@ export function streetscape(scene:T.Scene,plan:Plan,shapes:ReadonlyMap<string,T.
      const fine=restore?restore.has(p):p.level===p.fine||!initialized;
      const level=d<p.min||d>=p.max?-1:d<(p.near+(fine?1:0))**2?p.fine:p.mid;
      if(level!==p.level){
+      if(mesh.castShadow)revision++;
       patch.mode=0;
       if(level<0){
        if(p.visible)mark(p.id,p.visible=false);
@@ -189,14 +190,20 @@ export function streetscape(scene:T.Scene,plan:Plan,shapes:ReadonlyMap<string,T.
  // on the GPU, and lend them on the first actual walk frame (never while
  // loading). Restore both the original lighting and the one-metre LOD
  // hysteresis; the next camera pass selects its own frustum as usual.
- function attach(to:T.Scene,wall:T.Material,leaves:T.Material){
+ function attach(to:T.Scene|StreetSun,wall:T.Material,leaves:T.Material){
   for(const {mesh,trees} of batches){
    mesh.material=trees?leaves:wall;
-   to.add(mesh);
+   if(!(to instanceof StreetSun))to.add(mesh);
+  }
+  if(to instanceof StreetSun){
+   const band=(name:Band)=>batches.find(b=>b.mesh.name===name)!.mesh;
+   to.install(band('blossoms'),band('avenue'),band('fixtures'),()=>revision);
+   to.add(band('treeLine'));
   }
   X=Infinity;initialized=false;
  }
- function visit(to:T.Scene,wall:T.Material,leaves:T.Material){
+ attach(scene,material,canopy);
+ function visit(to:T.Scene|StreetSun,wall:T.Material,leaves:T.Material){
   const x=X,z=Z,fine=new Set<Plant>();
   let attached=false;
   return {
