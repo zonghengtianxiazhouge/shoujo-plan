@@ -215,16 +215,16 @@ export function mindRunner(engine:SimulationEngine,life:LifeConfig,options:Inter
         if(actor==="lead"&&diarySupplements(engine).has(day))continue;
         const entries=log(r),sources=ledger(r,life,actor,entries,midnight-1);
         const p=nightly(actor,day,entries,sources,false,s.since);
-        if(actor!=="lead"&&!p.today.some(x=>x.kind==="speech"||x.kind==="mind"||x.kind==="appointment"))continue;
+        if(!p.today.length&&actor!=="lead")continue;
         const t=ticket(r,actor),name=townCards[actor].name;
         try{
-          const raw=await request(t,"review",reviewSystem.replace("【角色名】",name)+"\nkeep_concerns 的 remind 只填一个 remind_keys 里的原始键名。growth_clues 每条为 {topic,text,source_ids}，用同一个短主题串起跨日经历。",p,signal);
+          const raw=await request(t,"review",reviewSystem.replace("【角色名】",name)+"\nkeep_concerns 的 remind 只填一个 remind_keys 里的原始键名。growth_clues 每条为 {topic,text,source_ids}，只引本人今天经历的出处，不用凑满或套用昨天的题目。",p,signal);
           if(!valid(t,signal))return;
-          if(raw===undefined)continue;
-          commit({...t,kind:"review",day,value:json(review(raw,p))},signal);
+          if(raw!==undefined)commit({...t,kind:"review",day,value:json(review(raw,p))},signal);
         }catch{
-          if(actor==="lead"&&valid(t,signal))engine.runBehavior(DIARY,{timeline:t.timeline,day});
-          problem="今晚整理失败，使用程序日记。";continue;
+          if(!valid(t,signal))continue;
+          if(actor==="lead")engine.runBehavior(DIARY,{timeline:t.timeline,day});
+          problem="今晚整理失败，使用程序日记。";
         }
         const packet=growth(actor,day,s.since,log(engine),sources);
         if(!packet)continue;
@@ -232,10 +232,9 @@ export function mindRunner(engine:SimulationEngine,life:LifeConfig,options:Inter
         let value:Json=null;
         try{
           const raw=await request(g,"growth",growthSystem.replace("【角色名】",name),packet.data,signal);
-          if(raw!==undefined){
-            const patch=revision(raw,packet);
-            value=patch?json({unchanged:false,patches:[patch]}):{unchanged:true};
-          }
+          if(raw===undefined||!valid(g,signal))continue;
+          const patch=revision(raw,packet);
+          value=patch?json({unchanged:false,patches:[patch]}):{unchanged:true};
         }catch{problem="这次人格修订未采用，保留原稿。";}
         commit({...g,kind:"growth",day,value},signal);
       }

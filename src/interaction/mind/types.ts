@@ -21,14 +21,15 @@ export type Heard={kind:"heard";turn:string;root:string;peer:PersonId;place:stri
   whisper:boolean;action:string|null;booking?:string;blocked?:string;depth:number;stop:boolean;missed:boolean};
 export type Source={id:string;at:number;kind:"meal"|"activity"|"spending"|"speech"|"appointment"|"event"|"mind"|"card"|"diary";
   channel:"lived"|"heard_direct"|"heard_relay"|"player_claim"|"personal";text:string;peer?:PersonId;tag?:string;source_ids?:string[];quote_id?:string;
-  site?:string;gist?:string;salient?:true;faded?:true;phase?:string};
+  site?:string;gist?:string;salient?:true;faded?:true;phase?:string;chosen?:true;practice?:string;interest?:string;consequence?:true};
 export type Card={text:string;source_ids:string[];scene_tag:string|null;quote_id:string|null;gist?:string;important?:boolean};
 export type Friend={peer:PersonId;episode_slice:string;impression:string;source_ids:string[];attitude?:"positive"|"neutral"|"negative"};
 export type Review={diary:string;memory_cards:Card[];friend_updates:Friend[];
   mood_and_concerns:{drop_moods:string[];keep_concerns:Concern[]};growth_clues:{topic:string;text:string;source_ids:string[]}[]};
 export type Axes={voice:string;privacy:string;rapport:string;power:string};
 export type Update={dimension:keyof Axes|"guard";from:string;to:string;evidence_ids:string[];reason:string};
-export type Revision={slot:"habits_and_interests";base_version:number;after:string;evidence_ids:string[];reason:string};
+export type Revision={slot:"habits_and_interests"|"social_style"|"core_values";base_version:number;after:string;
+  evidence_ids:string[];reason:string;revises?:string;influence?:{key:string;direction:"more"|"less"}};
 export type Entry={v:1|2|3;at:number;id:string;actor:PersonId;timeline:string}&(TurnNote|Heard|
   {kind:"review";day:number;value:Review}|{kind:"judge";through:string;observations?:number;dayGate?:true;changes:Update[]}|
   {kind:"growth";day:number;patch:Revision|null});

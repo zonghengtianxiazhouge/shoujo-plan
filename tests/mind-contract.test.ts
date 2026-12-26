@@ -115,6 +115,73 @@ test("天象、赐予只交付可见结果；预告应验与隐私收紧同时�
   }finally{s.close();}
 });
 
+test("安静的同学也做日结。不同位置的阅读支撑同一变化，关闭日记与关闭成长互不越权",async()=>{
+  const after="你习惯挤出一点时间读小说了。";
+  const run=async(off:string)=>{
+    const e=town.start(20261206,"aoniwa-opening"),s=bindMioSession(e,town);
+    const days:string[]=[],actions:string[]=[];
+    let calls=0;
+    try{
+      s.ordinary({local:r=>r.data.mind===off,async respond(r){
+        const p=JSON.parse(r.prompt);
+        if(r.actor!=="shiori")return answer(r.data.mind==="growth"?{unchanged:true}:page);
+        if(r.data.mind==="review"){
+          days.push(p.date);
+          const fact=p.today.find((v:Source)=>v.tag===(p.date.endsWith("09")?"read":"library-read")&&v.phase==="complete");
+          return answer({...page,growth_clues:fact?[{topic:"读书"+days.length,text:"又读了几页",source_ids:[fact.id]}]:[]});
+        }
+        calls++;
+        const all:Source[]=[...p.evidence,...p.other_experiences];
+        const rows=[...new Map(all.filter(v=>v.practice==="reading").reverse().map(v=>[String(v.at).slice(0,10),v])).values()].reverse().slice(0,3);
+        actions.push(...rows.map(x=>x.tag!));
+        return answer({unchanged:false,patches:[{slot:"habits_and_interests",base_version:1,after,
+          evidence_ids:rows.map(v=>v.id),reason:"一连多天主动读书。",influence:{key:"detective",direction:"more"}}]});
+      }});
+      s.enablePairs();
+      for(let i=7;i<=13;i++){
+        e.advanceVirtual(at(i,0)-e.nowMs);
+        await s.settleOfflineDay(e.nowMs);
+      }
+      const back=town.restore(readManualSave(writeManualSave(e.snapshot())));
+      const publicFrame=characterFrame(view(back),life,{actor:"shiori",scene:"peer",peer:"rina",key:"hi",reason:"碰见"});
+      assert.equal(days.length,off==="review"?0:7);
+      assert.equal(calls,off==="growth"?0:1);
+      assert.equal(publicFrame.system.includes(after),off!=="growth");
+      if(!off)assert.deepEqual(actions,["library-read","library-read","read"]);
+      return lifeActor(view(back),"shiori").traits.detective!;
+    }finally{s.close();}
+  };
+  const original=await run("growth");
+  assert.equal(await run(""),original+1);
+  assert.equal(await run("review"),original+1);
+});
+
+test("性格演变需要自己的选择，跨关系和场合；新习惯并存，反复只改指定的那一段",()=>{
+  const end=at(35,18),day=Math.floor(end/DAY_MS),start=at(6,18),timeline="t",actor="chinatsu";
+  const social:Source[]=[7,12,18,24,31].map((d,i)=>({id:"x"+i,at:at(d,17),kind:"speech",channel:"lived",chosen:true,
+    text:"我有不同的想法。",site:i%2?"park":"classroom",peer:i%2?"lead":"rina"}));
+  const event:Source={id:"failed",at:at(32,17),kind:"appointment",channel:"lived",consequence:true,text:"这次没能赴约。"};
+  const packet=(rows:Source[])=>growth(actor,day,start,[],rows)!;
+  const propose=(rows:Source[],slot="core_values")=>revision({unchanged:false,patches:[{slot,base_version:1,
+    after:"你逐渐不愿只顾别人高兴，也会担心和她们闹僵。",reason:"反复权衡。",evidence_ids:rows.map(s=>s.id)}]},packet(rows));
+  assert.throws(()=>propose(social.map(s=>({...s,peer:"lead"})),"social_style"));
+  assert.throws(()=>propose(social.map(s=>({...s,site:"classroom"})),"social_style"));
+  assert.ok(propose(social,"social_style"));
+  assert.throws(()=>propose(social));
+  assert.throws(()=>propose([...social.map((s,i)=>({...s,at:at(23+i,18)})),event]));
+  const patch=propose([...social,event])!;
+  const passive:Source[]=social.map(({at,id})=>({id,at,channel:"lived",kind:"activity",tag:"morning-class",text:"上午上课"}));
+  assert.throws(()=>propose(passive,"habits_and_interests"));
+  const entry={v:3 as const,actor:"chinatsu" as const,day,at:end,timeline,kind:"growth" as const};
+  const entries:Entry[]=[{...entry,id:"a",patch},{...entry,id:"b",patch:{...patch,base_version:2,slot:"habits_and_interests",after:"你常去跑步。"}},
+    {...entry,id:"c",patch:{...patch,base_version:3,slot:"habits_and_interests",after:"你喜欢烤面包。"}},
+    {...entry,id:"d",patch:{...patch,base_version:4,revises:"a",after:"你开始退缩了，偶尔还会说出不同的意见。"}}];
+  assert.match(personal(entries,actor,end).habits,/跑步[\s\S]*烤面包[\s\S]*退缩/);
+  assert.ok(!personal(entries,actor,end).habits.includes(patch.after));
+  assert.equal(personal(entries.slice(0,1),actor,end).version,2);
+  assert.equal(personal(entries,"rina",end).habits,"");
+});
+
 test("新边界可以收紧，同一笔赠予不能在后续节点重复推进能力判断",()=>{
   const atMs=at(9,13,6);
   const data:Source[]=[

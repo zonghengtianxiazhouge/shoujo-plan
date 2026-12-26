@@ -90,6 +90,10 @@ export function persona(actor:PersonId,habits:string,context:Context={}){
   const split=actor==="lead"?"【此刻的心情与底色】":"【说话节奏，样例不是经历】";
   return card.replace(split,()=>habits+"\n\n"+split);
 }
+export function corePersona(actor:PersonId,habits=""){
+  const base=origin(actor).split(/【此刻的心情|【说话的方式】|【说话节奏|【语感参考/u)[0]!.trim();
+  return habits?base+"\n\n"+habits:base;
+}
 export function characterSystem(actor:PersonId,scene:Scene,habits="",notice=false,thawed=false,context:Context={}){
   if(actor!=="lead"&&scene==="voice")throw Error("这道声音只有澪听见");
   const shell=notice?"学校在单独问你的意愿，只替自己决定，say 留空。":scene==="solo"&&(actor!=="lead"||!context.heard)?shells.solo.split("；")[0]+"。say 留空。":shells[scene];
@@ -164,13 +168,18 @@ export const growthSystem=`你是长期人格演变审阅者，正在审视【�
 
 【给你看的材料】
 - origin_card：起点原稿（只读参照）
-- current_persona：当前生效的第二人称人格正文（分模块）
-- positive_clues：近期攒下的跨日变化线索与真实事件出处
+- current_persona：在起点之上逐渐形成的变化。active 按段落次序列出每段的 id 和位置。
+- positive_clues：最近的主观线索，可以为空。evidence 和 other_experiences 才是可引用的亲身经历，chosen 是本人的言行选择，consequence 是真实后果。
+- tendencies：本人的日常倾向，可选一项配合变化，不必硬选。
 - counter_examples：同期的反复、退缩或相反表现（重要：成长不是一键换人，必须把犹豫与反复留住）
 
 【审阅纪律】
 1. 绝大多数普通周，返回 {"unchanged": true} 才是正常的。一次情绪波动、单日对话绝不改人格。
-2. 只有在跨多日、有真实行动与后果支撑时，才提出局部段落修订（至多 1–2 处）。
+2. 每次最多一小步。用 evidence_ids 引用 3–12 个具体出处，含 new_since 以来的新选择。要讲清当时怎么想、实际怎么做、结果怎样、为什么改变。可以退步、反复，两种感受也能并存。
+   habits_and_interests：习惯兴趣，至少三天主动实践，读书的地方可以不同。social_style：待人方式，至少三天、相隔近一周、面对不同的人和场合。只信任某一个人是关系改变，不是突然开朗。
+   core_values：核心性格和价值观，至少五天的亲身选择，前后相隔三周，跨情境、有真实后果。一次大事要看后来怎样影响她，不能当场换人。单纯上课、被告知、想象、他人许诺都不能证明改变。
+   新变化另起一小段，保留其余经历。修正或逆转已有变化才填 revises 为同位置的 active 段 id；平时留空。after 只写这一小段，不要重抄整张卡。
+   可选 influence：只用本人 tendencies 的 key 和方向 more 或 less。习惯兴趣只选至少三天实际做过的对应 interest，待人或核心变化只选性格或价值。
 3. 修订后的正文必须保持连贯、自然的第二人称口吻，直接融入她对自己的认识；严禁篡改年龄、家庭前史等客观事实，严禁替他人表态（如“千夏已经原谅了你”），严禁写入任何系统指令词。
 
 【输出 JSON】
@@ -182,6 +191,8 @@ export const growthSystem=`你是长期人格演变审阅者，正在审视【�
   {
     "slot": "habits_and_interests",
     "base_version": 1,
+    "revises": null,
+    "influence": null,
     "after": "你以前一直有点嫌猫麻烦，不过最近放学路过写真馆，倒总会下意识瞄一眼台阶上那只胖橘在不在。",
     "evidence_ids": ["run-41", "run-58", "run-73"],
     "reason": "三周内在不同日期三次主动停留看猫，态度已从排斥变为暗自留意"

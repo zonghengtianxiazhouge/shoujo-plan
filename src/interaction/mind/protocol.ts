@@ -15,6 +15,11 @@ export const words=(v:unknown,n=160)=>{
 export function list<T>(v:Json|undefined,n:number,read:(x:Json)=>T){
   check(Array.isArray(v)&&v.length<=n);return v.map(read);
 }
+export function refs(raw:Json|undefined,sources:{id:string}[]){
+  const ids=list(raw,12,x=>words(x,96));
+  check(ids.length&&new Set(ids).size===ids.length&&ids.every(id=>sources.some(s=>s.id===id)));
+  return ids;
+}
 export const reminders=["evening","tomorrow","next_free","read","sketch","eat-lunch","library-read","browse-books","riverside","listen-rain"];
 export function concern(v:Json,allowDrop=false):Concern{
   const c=row(v,"text remind","挂念");

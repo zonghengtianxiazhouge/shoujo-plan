@@ -8,7 +8,7 @@ import { location } from "../../life/places.ts";
 import type { ChoiceGate } from "../../story/graph.ts";
 import { bookActivity } from "../pair-life.ts";
 import type { Delivery } from "../school-days.ts";
-import { STORY,reconsiderChoice } from "../../story/runtime.ts";
+import { STORY,reconsiderChoice,signal } from "../../story/runtime.ts";
 import type { StoryState } from "../../story/types.ts";
 import { inviteAgain,lastOf } from "../../content/town/episodes.ts";
 import { circulation } from "../../content/town/map.ts";
@@ -26,7 +26,8 @@ import { schoolPair } from "../../content/town/school-pair.ts";
 import { NOTE,MODE,COMMIT,DELIVERY,KEEP_MEMO,live,log,person,type Cue,type Entry,type PersonId,type TurnNote,type View } from "./types.ts";
 import { check,turnResult,words } from "./protocol.ts";
 import { recallPool,rehearsal } from "./recollection.ts";
-import { ledger,surroundings } from "./memory.ts";
+import { settledRevision } from "./growth.ts";
+import { ledger,surroundings,personal } from "./memory.ts";
 import { asleep,available,candidates,occasion,isInvitation,canMeet,storySeat } from "./opportunities.ts";
 import { proposal } from "./agency.ts";
 import { growth,judge,judgment,nightly,review,revision,settledJudgment } from "./review.ts";
@@ -183,10 +184,18 @@ function commit(ctx:SimulationContext,life:LifeConfig,options:InteractionOptions
     storeState(ctx,s);
     record(ctx,{...base,kind:"review",day,value});
   }else{
-    check(d.kind==="growth"&&page.result?.mode==="model");
+    check(d.kind==="growth"&&(page.result?.mode==="model"||job.status==="ready"&&!page.result));
     const packet=growth(actor,day,s.since,entries,sources);
     check(packet);
-    record(ctx,{...base,kind:"growth",day,patch:d.value===null?null:revision(d.value,packet)});
+    const patch=d.value===null?null:revision(d.value,packet);
+    if(patch?.influence){
+      const {key,direction}=patch.influence;
+      check(Object.hasOwn(lifeActor(ctx,actor).traits,key));
+      // A small tendency in ordinary life, not permission or a forced act.
+      storyLifeEffects(life,ctx,actor,id,{},{},{[key]:direction==="more"?1:-1});
+      signal(ctx,["actor:"+actor+":trait:"+key]);
+    }
+    record(ctx,{...base,kind:"growth",day,patch});
   }
 }
 
@@ -355,8 +364,9 @@ export function verifyMind(snapshot:EngineSnapshot,life:LifeConfig){
             check(s.pages["d-"+e.actor+"-"+e.day]?.result?.diary===e.value.diary&&
               sameJson(json(e.value),json(review(d.value,{actor:e.actor,today,moods}))));
           }else{
-            const packet=growth(e.actor,e.day,s.since,entries,src);
-            check(packet&&sameJson(json(e.patch),json(d.value===null?null:revision(d.value,packet))));
+            const p=personal(entries,e.actor,e.at,s.since);
+            check(!entries.some(a=>a.kind==="growth"&&a.actor===e.actor&&a.day===e.day));
+            check(sameJson(json(e.patch),json(settledRevision(d.value,e.actor,p.version,p.changes,src))));
           }
         }else check(false);
       }

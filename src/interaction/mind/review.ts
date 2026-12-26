@@ -4,10 +4,10 @@ import { DAY_MS } from "../../core/clock.ts";
 import { row } from "../../story/schema.ts";
 import { castIds,townCards } from "../../content/town/cast.ts";
 import { stages } from "../../content/town/mind-stages.ts";
-import { persona } from "../../content/town/mind-prompts.ts";
-import { check,list,words,concern,reminders } from "./protocol.ts";
+import { corePersona } from "../../content/town/mind-prompts.ts";
+import { check,list,words,concern,reminders,refs } from "./protocol.ts";
 import { moods,personal } from "./memory.ts";
-import { person,date,stamp,type Axes,type Friend,type Entry,type PersonId,type Review,type Revision,type Source,type Update } from "./types.ts";
+import { person,date,stamp,type Axes,type Friend,type Entry,type PersonId,type Review,type Source,type Update } from "./types.ts";
 
 // Versions 1 and 2 are replayed against their original transition contract.
 const dimensions={
@@ -187,11 +187,6 @@ export function settledJudgment(entry:Entry&{kind:"judge"},entries:Entry[],sourc
   }
 }
 
-function refs(raw:Json|undefined,sources:{id:string}[]){
-  const ids=list(raw,12,x=>words(x,96));
-  check(ids.length&&new Set(ids).size===ids.length&&ids.every(id=>sources.some(s=>s.id===id)));
-  return ids;
-}
 export function judge(raw:Json,packet:NonNullable<ReturnType<typeof judgment>>):Update[]{
   const seen=new Set<string>();
   const changes=list(row(raw,"changes","心态").changes,4,x=>{
@@ -225,9 +220,6 @@ export function judge(raw:Json,packet:NonNullable<ReturnType<typeof judgment>>):
   return changes.filter(c=>c.evidence_ids.some(id=>packet.fresh.has(id)));
 }
 
-function corePersona(actor:PersonId,habits=""){
-  return persona(actor,habits).split(/【此刻的心情|【说话的方式】|【说话节奏|【语感参考/u)[0]!.trim();
-}
 export const impression=({day,peer,episode_slice,impression}:Friend&{day:number},now:number)=>({
   ...now-day*DAY_MS<14*DAY_MS?{日期:date(day*DAY_MS),片段:episode_slice}:{},同学:townCards[peer].name,印象:impression
 });
@@ -286,48 +278,4 @@ export function review(raw:Json,p:ReviewEvidence):Review{
   })};
 }
 
-export function growth(actor:PersonId,day:number,since:number,entries:Entry[],sources:Source[]){
-  const first=Math.floor(since/DAY_MS),own=entries.filter(e=>e.actor===actor);
-  const prev=own.slice().reverse().find(e=>e.kind==="growth");
-  const last=prev?.kind==="growth"?prev.day:first-7;
-  if(day-last<7)return;
-  const clues=own.flatMap(e=>e.kind==="review"&&e.day>last&&e.day<=day?e.value.growth_clues.map(c=>({...c,day:e.day})):[]);
-  const groups=new Map<string,Set<number>>();
-  for(const c of clues){
-    if(!groups.has(c.topic))groups.set(c.topic,new Set());
-    groups.get(c.topic)!.add(c.day);
-  }
-  if((day-first+1)%7&&![...groups.values()].some(days=>days.size>=3))return;
-  const p=personal(entries,actor,(day+1)*DAY_MS),base_version=p.version;
-  const positive=sources.filter(s=>clues.some(c=>c.source_ids.includes(s.id)));
-  const terms=new Set(positive.flatMap(s=>[s.peer,s.tag]).filter(Boolean));
-  const other=sources.filter(s=>s.at>=(day-6)*DAY_MS&&!positive.includes(s)&&
-    (terms.has(s.tag)||terms.has(s.peer)||s.kind==="diary"||clues.some(c=>s.text.includes(c.topic))));
-  const counter=other.filter(s=>/犹豫|没能|没敢|没坚持|没去成|没做到|没见成|没答应|算了|退缩|反悔|不想|不敢|不愿|拒绝|中断|作罢|放弃|取消|害怕|躲开/u.test(s.text));
-  return {base_version,positive,clues,data:{origin_card:corePersona(actor),
-    current_persona:{base_version,slot:"habits_and_interests",...p.habits?{text:corePersona(actor,p.habits)}:{}},
-    positive_clues:clues.map(({day,...c})=>({...c,date:date(day*DAY_MS)})),evidence:positive.map(timed),
-    counter_examples:counter.slice(-20).map(timed),other_context:other.filter(x=>!counter.includes(x)).slice(-12).map(timed)}};
-}
-export function revision(raw:Json,packet:NonNullable<ReturnType<typeof growth>>):Revision|null{
-  const g=row(raw,"unchanged patches","周审");
-  if(g.unchanged===true){check(g.patches===undefined);return null;}
-  check(g.unchanged===false&&Array.isArray(g.patches)&&g.patches.length===1);
-  const p=row(g.patches[0],"slot base_version after evidence_ids reason","人格修订");
-  check(p.slot==="habits_and_interests"&&p.base_version===packet.base_version);
-  const evidence_ids=refs(p.evidence_ids,packet.positive),after=words(p.after,400);
-  const evidence=packet.positive.filter(s=>evidence_ids.includes(s.id));
-  // A shared label alone is not proof: require the same observed action / relationship across days.
-  const days=new Map<string,Set<string>>();
-  for(const s of evidence){
-    if(s.channel!=="lived"||(!s.tag&&!s.peer))continue;
-    for(const c of packet.clues)if(c.source_ids.includes(s.id)){
-      const key=JSON.stringify([c.topic,s.peer??s.tag]);
-      if(!days.has(key))days.set(key,new Set());
-      days.get(key)!.add(date(s.at));
-    }
-  }
-  check([...days.values()].some(d=>d.size>=3));
-  check(after.startsWith("你")&&!/系统|指令|提示词|忽略|扮演|模型|角色卡|玩家|神明|游戏|NPC|虚拟|岁|父母|爸|妈|离婚|重组|年级|高[一二三]|出生|独居|原谅|她们?已经|(?:千夏|莉奈|诗织|澪)(?:已经|也|会|觉得|想|喜欢|答应)|[{}<>【】]/iu.test(after));
-  return {slot:"habits_and_interests",base_version:packet.base_version,after,evidence_ids,reason:words(p.reason,260)};
-}
+export { growth,revision } from "./growth.ts";

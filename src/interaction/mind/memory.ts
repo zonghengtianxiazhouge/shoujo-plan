@@ -15,7 +15,7 @@ import { castIds,townCards } from "../../content/town/cast.ts";
 import { stateOf } from "../state.ts";
 import { heardDialogue } from "../recent-dialogue.ts";
 import { records,scenes } from "../school-days.ts";
-import { person,date,stamp,type View,type Source,type Entry,type PersonId,type Concern,type Friend,type Mood } from "./types.ts";
+import { person,date,stamp,type View,type Source,type Entry,type PersonId,type Concern,type Friend,type Mood,type Revision } from "./types.ts";
 
 const scheduleOutcome:Record<string,string>={changed:"改期",missed:"错过",canceled:"取消","change-refused":"未能改期",late:"迟到","on-time":"准时"};
 const historyRules=new Map(opening.history!.map(h=>[h.tag,h.observations]));
@@ -29,17 +29,24 @@ export function ledger(r:View,life:LifeConfig,actor:PersonId,entries:Entry[],cut
   const name=(who:PersonId)=>townCards[who].name;
   const place=(id:string)=>life.places[id]?.label??id;
   const ids=new Set(["life.action","life.resource","life.schedule"]);
+  const started=new Map<string,Fact>(),lessons=new Set<number>();
   for(const [index,h] of r.historyBetween(s.since,cutoff,ids).entries()){
     const f=h.payload as Fact;
     if(f.actor!==actor)continue;
     const base={id:"life-"+index,at:h.atMs,channel:"lived" as const};
     if(h.id==="life.action"){
       if(f.phase==="progress")continue;
+      if(f.phase==="start")started.set(f.action,f);
       const phase={start:"开始",interrupt:"中断",complete:"完成",fail:"没做成",resume:"继续",abandon:"作罢"}[f.phase];
       const action=life.actions[f.action]?.label??f.action;
       const booking=f.action==="lunch-seat"||f.origin?.startsWith("episode-")||f.origin?.startsWith("pair-mind-");
       const kind=booking?"appointment":/eat-|breakfast|lunch|dinner/.test(f.action)?"meal":"activity";
-      out.push({...base,kind,tag:f.action,site:f.place,phase:f.phase,text:place(f.place)+" · "+phase+action+(f.destination?" → "+place(f.destination):""),
+      const practice=life.personal?.[actor]?.practices.find(p=>p.actions.includes(f.action));
+      const interest=practice?.interest??life.actions[f.action]?.auto?.trait;
+      const chosen=f.phase==="complete"&&!lessons.has(f.serial)&&(booking||practice||interest||f.counterpart);
+      out.push({...base,kind,tag:f.action,site:f.place,phase:f.phase,
+        ...chosen?{chosen:true,...practice?{practice:practice.key}:{},...interest?{interest}:{}}:{},
+        ...booking&&f.phase==="complete"?{consequence:true}:{},text:place(f.place)+" · "+phase+action+(f.destination?" → "+place(f.destination):""),
         ...(person(f.counterpart)?{peer:f.counterpart}:{})});
     }else if(h.id==="life.resource"){
       const a=h.payload as {resource:string;delta:number;source:string};
@@ -49,6 +56,10 @@ export function ledger(r:View,life:LifeConfig,actor:PersonId,entries:Entry[],cut
       }else if(cash&&a.delta<0)out.push({...base,kind:"spending",text:"支出"+(-a.delta)+"元"});
     }else{
       const a=h.payload as {id:string;result:string};
+      // A PE period and a voluntary run can use the very same track action.
+      const period=life.actors[actor]?.weekly.find(p=>p.id===a.id&&p.context==="class-time");
+      const run=period&&started.get(period.action);
+      if(run&&(a.result==="on-time"||a.result==="late"))lessons.add(run.serial);
       const label=life.actions[a.id]?.label??(a.id==="pe"?"体育课":a.id);
       if(classic)out.push({...base,kind:"activity",text:(life.actions[a.id]?.label??a.id)+" · "+a.result});
       else if(scheduleOutcome[a.result]&&a.result!=="on-time")
@@ -85,7 +96,7 @@ export function ledger(r:View,life:LifeConfig,actor:PersonId,entries:Entry[],cut
     if(!text)continue;
     const peer=actor==="lead"?m?.peer?.actor:m?.peer?.actor===actor?"lead" as const:undefined;
     out.push({id:f.id,at:o.at,kind:m?.thread==="lunch"?"appointment":"event",tag:f.tag==="divine-weather"?"weather":f.tag,
-      channel:o.channel==="told"?"heard_relay":"lived",text,...f.place?{site:f.place}:{},...f.importance>=3?{salient:true as const}:{},...peer?{peer}:{}});
+      channel:o.channel==="told"?"heard_relay":"lived",text,...f.place?{site:f.place}:{},...f.importance>=3?{salient:true,consequence:true}:{},...peer?{peer}:{}});
   }
   // A snapshot has the final turn table, even when replay stops earlier in the same minute.
   // Mind turns must enter at their own receipt, not before a previous judge's cursor.
@@ -93,7 +104,7 @@ export function ledger(r:View,life:LifeConfig,actor:PersonId,entries:Entry[],cut
     if(t.actor!==actor||actor!=="lead"&&!classic)return;
     const heard=heardDialogue(t,cutoff);
     if(heard&&t.receipt)out.push({id:t.id+"-in",at:t.receipt.at,kind:"speech",channel:"player_claim",text:heard});
-    if(t.reply&&t.reply.at<=cutoff)out.push({id:t.id+"-out",at:t.reply.at,kind:"speech",channel:"lived",text:"我说："+t.reply.text});
+    if(t.reply&&t.reply.at<=cutoff)out.push({id:t.id+"-out",at:t.reply.at,kind:"speech",channel:"lived",...t.reply.text?{chosen:true}:{},text:"我说："+t.reply.text});
   }
   const priorOwners=new Set(entries.flatMap(e=>e.kind==="turn"&&e.result&&e.owner?[e.owner]:[]));
   for(const t of Object.values(s.turns)){
@@ -118,7 +129,7 @@ export function ledger(r:View,life:LifeConfig,actor:PersonId,entries:Entry[],cut
     if(e.kind==="heard"){
       if(e.missed||e.actor!==actor&&!e.listeners.includes(actor))continue;
       const peer=e.actor===actor?e.peer:e.actor;
-      out.push({id,at,site:e.place,kind:"speech",channel:e.actor===actor?"lived":"heard_direct",peer,
+      out.push({id,at,site:e.place,kind:"speech",channel:e.actor===actor?"lived":"heard_direct",peer,...e.actor===actor&&e.say?{chosen:true}:{},
         text:name(e.actor)+(e.say?"对"+name(e.peer)+"说："+e.say:"没接话，低头忙自己的事了。")});
     }
     if(e.kind==="heard"&&(e.actor===actor||e.peer===actor)){
@@ -132,7 +143,7 @@ export function ledger(r:View,life:LifeConfig,actor:PersonId,entries:Entry[],cut
           const events:Record<string,string>={"pair-arranged":"已约好","appointment-started":"已开始","pair-done":"已完成",
             "chain-canceled":"已取消","pair-full":"未排开","pair-missed":"没能完成","pair-timeout":"未能赴约"};
           for(const f of story.facts)if(f.chain===e.booking&&f.at<=cutoff&&Object.hasOwn(events,f.tag))
-            out.push({id:f.id,at:f.at,peer,kind:"appointment",channel:"lived",text:events[f.tag]+"："+what,tag:f.tag});
+            out.push({id:f.id,at:f.at,peer,kind:"appointment",channel:"lived",text:events[f.tag]+"："+what,tag:f.tag,.../pair-(?:done|missed|timeout)|chain-canceled/.test(f.tag)?{consequence:true}:{}});
         }
       }
     }
@@ -154,7 +165,7 @@ export function ledger(r:View,life:LifeConfig,actor:PersonId,entries:Entry[],cut
       }
     }
     if(e.kind==="turn"){
-      if(e.decision)out.push({id:id+"-choice",at,channel:"personal",kind:"event",text:"我决定："+e.decision});
+      if(e.decision)out.push({id:id+"-choice",at,channel:"personal",kind:"event",chosen:true,...e.place?{site:e.place}:{},text:"我决定："+e.decision});
       if(e.ignored&&e.result?.do.plan)out.push({id:id+"-blocked",at,kind:"appointment",channel:"personal",text:"没能安排刚才考虑的那项活动。"});
       if(e.booking){
         const {booking}=e;
@@ -165,7 +176,7 @@ export function ledger(r:View,life:LifeConfig,actor:PersonId,entries:Entry[],cut
           const label=f.tag==="pair-arranged"?"已安排":f.tag==="pair-done"?"做完了":
             f.tag==="chain-canceled"?"已取消":f.tag==="pair-missed"||f.tag==="pair-full"||f.tag==="pair-timeout"?"没做成":"";
           if(label)out.push({id:f.id,at:f.at,kind:"appointment",channel:"lived",tag:f.tag,
-            text:label+"："+stamp(booking.time)+" "+life.actions[offer.action]!.label});
+            ...f.tag!=="pair-arranged"?{consequence:true}:{},text:label+"："+stamp(booking.time)+" "+life.actions[offer.action]!.label});
         }
       }
     }
@@ -199,7 +210,8 @@ export function personal(entries:Entry[],actor:PersonId,at:number,since=entries[
   for(const f of seed.friends)friends.set(f.peer,{...f,source_ids:[],day:Math.floor(since/DAY_MS)});
   for(const c of seed.concerns)concerns.set(c.remind,[{...c,id:"opening-"+actor+"-"+c.remind,at:since}]);
   const removed=new Set<string>();
-  let version=1,habits="",lastReview=-1;
+  const changes=new Map<string,Revision>();
+  let version=1,lastReview=-1;
   for(const e of entries){
     if(e.actor!==actor||e.at>at)continue;
     const keep=(c:Concern)=>{
@@ -224,10 +236,13 @@ export function personal(entries:Entry[],actor:PersonId,at:number,since=entries[
         else if(!group.some(item=>item.text===c.text))group.push({...c,id:e.id,at:e.at});
       }
     }else if(e.kind==="growth"&&e.patch){
-      habits=e.patch.after;version++;
+      if(e.patch.revises)changes.delete(e.patch.revises);
+      changes.set(e.id,e.patch);version++;
     }
   }
-  return {version,habits,removed,lastReview,friends,concerns:[...concerns.values()].flat().filter(c=>at-c.at<14*DAY_MS)};
+  const habits=changes.size?"后来在自己身上察觉的变化（可以和最初不同）：\n"+
+    [...changes.values()].map(x=>x.after).join("\n"):"";
+  return {version,changes,habits,removed,lastReview,friends,concerns:[...concerns.values()].flat().filter(c=>at-c.at<14*DAY_MS)};
 }
 
 export function moods(entries:Entry[],actor:PersonId,at:number,sources:Source[],since?:number){
