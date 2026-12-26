@@ -2,13 +2,13 @@ import { DAY_MS } from "../core/clock.ts";
 import type { EngineSnapshot } from "../core/world.ts";
 import { json,sameJson,type Json } from "../core/json.ts";
 import type { SimulationContext } from "../core/registry.ts";
-import { plansNear } from "../life/calendar.ts";
+import { dayNumber,plansNear } from "../life/calendar.ts";
 import { lifeActor } from "../life/runtime.ts";
 import { chooseSlot } from "../story/queries.ts";
 import { MINUTE } from "../life/types.ts";
 import type { ChoiceGate } from "../story/graph.ts";
 import { STORY,STORY_TIMER } from "../story/runtime.ts";
-import type { StoryState } from "../story/types.ts";
+import type { Slot,StoryState } from "../story/types.ts";
 import type { LifeConfig } from "../life/types.ts";
 import { records,stamp,type Reader,type Entry,type SchoolPolicy } from "./school-days.ts";
 import { log as mindLog,NOTE as mindNote,type Entry as MindEntry } from "./mind/types.ts";
@@ -30,13 +30,28 @@ function mindVotes(entries:MindEntry[],chain:string){
     (e.result?.do.action==="attend"||e.result?.do.action==="pass")?
     [{actor:e.actor,at:e.at,thought:{attendance:e.result.do.action==="attend"?"yes":"no"}}]:[]);
 }
+// A weekly draft may be shifted a few minutes by travel or an existing
+// booking. It cannot re-score the same outing the students were asked about,
+// even when the notice was answered days before the actual meeting.
+function alreadyAsked(ctx:SimulationContext,slot:Slot){
+  return ctx.historyBetween(0,ctx.nowMs,new Set([NOTICE])).some(h=>{
+    const n=h.payload as Notice;
+    return n.action===slot.action&&dayNumber(n.start)===dayNumber(slot.start)&&
+      n.actors.length===slot.actors.length&&n.actors.every(id=>slot.actors.includes(id));
+  });
+}
 export function schoolConsent(policy:SchoolPolicy):ChoiceGate{
   const ids=new Set(policy.director!.map(x=>x.line));
   return (w,slot)=>{
     const {ctx,chain}=w;
-    if(!ids.has(chain.id)||!ctx.historyBetween(0,ctx.nowMs,new Set([CUT])).length)return;
-    const previous=invitations(ctx).find(x=>x.chain===chain.id&&x.node===chain.node);
     const stop=(why:string)=>({kind:"branch" as const,on:why==="declined"?"decline":"timeout",reasons:[why],evidence:[]});
+    if(!ids.has(chain.id)){
+      if(slot&&slot.actors.length>1&&w.story.reports.some(r=>r.generated.includes(chain.id))&&alreadyAsked(ctx,slot))
+        return stop("already-asked");
+      return;
+    }
+    if(!ctx.historyBetween(0,ctx.nowMs,new Set([CUT])).length)return;
+    const previous=invitations(ctx).find(x=>x.chain===chain.id&&x.node===chain.node);
     // Travel cost changes as a student moves. Check the exact occurrence
     // she was shown, never silently substitute a cheaper future time.
     if(!previous&&slot){
