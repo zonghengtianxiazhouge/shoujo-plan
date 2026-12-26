@@ -4,9 +4,9 @@
 
 ## 打开游戏
 
-Windows 版先[完整解压](../../desktop/WINDOWS-DISTRIBUTIONS.md)，双击 **少女计划.exe**。下文是 Web 版和检片室的用法。
+Windows 版先[完整解压](../../desktop/WINDOWS-DISTRIBUTIONS.md)，双击 **少女计划.exe**。开始与续玩都要先[连接模型服务](model-providers.md)，支持本机模型。只维护 Windows 客户端。[客户端验收](../../desktop/verify/README.md)不依赖网页包。下文的 Web 版和检片室命令为历史记录。
 
-Web 试玩包：先解压，再双击 **打开3D.html**。角色、场景和动作已嵌入文件，无需安装 Node.js 或启动服务；浏览器需支持 WebGL 2。要继续原来的本机网址进度或打开检片室，仍可用 Node.js 24 双击 **启动3D.cmd**，保留启动窗口。若浏览器没有自动打开，访问 [本机生活观察](http://127.0.0.1:4176/life.html)。其他系统在解压目录执行 `node tools/serve-town-model.mjs --3d`。
+Web 试玩包：先解压，再双击 **打开3D.html**。角色、场景和动作已嵌入文件，无需安装 Node.js 或启动网页服务器；浏览器需支持 WebGL 2。要继续原来的本机网址进度或打开检片室，仍可用 Node.js 24 双击 **启动3D.cmd**，保留启动窗口。若浏览器没有自动打开，访问 [本机生活观察](http://127.0.0.1:4176/life.html)。其他系统在解压目录执行 `node tools/serve-town-model.mjs --3d`。
 
 - 「3D / 文字」切换的是同一局。点相机，分别选画质和帧率。默认「高清 · 60 帧」。没有 WebGL 时可以切文字。
 - 场景只标地点与当前行动，不另列同场名单。千夏、莉奈、诗织实际在场且有安全站位时显示各自的 3D 模型；可切「同场镜头」，不改变模拟。洗漱、洗澡时只看关着的浴室门。

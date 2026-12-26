@@ -7,8 +7,11 @@ import {parseArgs} from "node:util";
 import {setTimeout as sleep} from "node:timers/promises";
 import {launch,processInfo,ps} from "./process.mjs";
 import {fixture,hash,openGame,selectText,requireBenchmarkProfile} from "./game.mjs";
+import {entryServer} from "../../tools/model-entry-fixture.mjs";
 import {go,settings,checkpoint,hitClick} from "../../tools/frontend-browser.mjs";
-import {readManualSave,readRuntimeCache,writeManualSave} from "../../src/storage/schemas.ts";
+import {readManualSave,readRuntimeCache,writeManualSave,writeRuntimeCache} from "../../src/storage/schemas.ts";
+import {officialTown} from "../../src/app/town-session.ts";
+import {MODE,live} from "../../src/interaction/mind/types.ts";
 import {TOWN_RUNTIME_KEY} from "../../src/player/runtime.ts";
 
 const home="shoujo://game/index.html";
@@ -32,6 +35,16 @@ export function assertRecoveredCheckpoint(before,after,canary){
     unforkedTimeline:true,canaryMatchesRuntime:false};
 
 }
+// The fixture deliberately disconnected before the crash. Recovery itself
+// must be exact. Only the player's subsequent click journals a connection.
+export function assertResumedCheckpoint(before,atTitle,after,canary){
+  const restored=assertRecoveredCheckpoint(before,atTitle,canary);
+  const seed=readRuntimeCache(before),expected=officialTown().restore(seed.snapshot);
+  assert.equal(live(expected),false,"Recovery fixture must start disconnected");
+  expected.runBehavior(MODE,true);
+  const reconnected=assertRecoveredCheckpoint(writeRuntimeCache({...seed,snapshot:expected.snapshot()}),after,canary);
+  return {...reconnected,beforeConnect:restored};
+}
 function rendererIds(inventory){
   return (inventory??[]).filter(p=>p.type==="renderer").map(p=>p.id).filter(Number.isSafeInteger).sort((a,b)=>a-b);
 }
@@ -54,8 +67,8 @@ async function assertManualFiles(root){
   }
   await visit(root);return saves.sort(([a],[b])=>a.localeCompare(b));
 }
-async function prepare(app){
-  const p=app.page;await openGame(app,{meter:false});
+async function prepare(app,service){
+  const p=app.page;await openGame(app,{meter:false,service:{...service,remember:true}});
   // This job recovers a UI-authored checkpoint, not a 3D frame. Enter
   // text before editing the rates, just like the other hosted checks.
   await selectText(p);
@@ -121,7 +134,14 @@ async function liveSnapshot(key){
   const output={at:Date.parse(document.querySelector("#time")?.dateTime),paused:document.querySelector("#clock-pause")?.getAttribute("aria-pressed"),
     appReady:!!document.querySelector("#page-heading"),opening:!!document.querySelector("#town-start"),
     hasBridge:window.shoujoDesktop?.version===1,origin:location.href,docBornAt:performance.timeOrigin};
-  if(!output.appReady||output.opening)return output;
+  if(output.opening){
+    const start=document.querySelector("#town-start:enabled[data-ready]");
+    if(start?.textContent==="连接并继续"){
+      const {left,width,top,height}=start.getBoundingClientRect();
+      output.resume={x:left+width/2,y:top+height/2,label:document.querySelector("#entry-change")?.textContent};
+    }
+  }
+  if(!output.appReady&&!output.resume)return output;
   const db=await new Promise((resolve,reject)=>{
     const req=indexedDB.open("shoujo-town",1);
     req.onupgradeneeded=()=>req.transaction.abort();
@@ -135,7 +155,8 @@ async function liveSnapshot(key){
   } finally {db.close();}
   return output;
 }
-async function readAfterRecovery(app,crashed,beforeBornAt,expectedTime){
+async function readAfterRecovery(app,crashed,beforeBornAt,expectedTime,service){
+  let atTitle;
   const until=Date.now()+40_000;
   while(Date.now()<until){
     let probe;
@@ -149,10 +170,20 @@ async function readAfterRecovery(app,crashed,beforeBornAt,expectedTime){
       const reply=await probe.send("Runtime.evaluate",{expression:"("+liveSnapshot+")("+JSON.stringify(TOWN_RUNTIME_KEY)+")",
         awaitPromise:true,returnByValue:true,timeout:4500});
       const o=reply.result?.value;
-      if(o?.appReady&&!o.opening&&o.hasBridge&&isGame(o.origin)&&o.docBornAt>beforeBornAt&&
-          o.at===expectedTime&&o.paused==="true"&&typeof o.checkpoint==="string"){
+      if(!atTitle&&o?.resume&&typeof o.checkpoint==="string"&&o.hasBridge&&isGame(o.origin)&&o.docBornAt>beforeBornAt){
+        // A new document requires a new user gesture. Click only the exact
+        // fixture profile on the same target; never select a file or reload.
+        const {x,y,label}=o.resume;
+        assert.equal(label,new URL(service.url).host+"  /  "+service.model+"　·　更改");
+        atTitle=o.checkpoint;
+        for(const type of ["mousePressed","mouseReleased"])
+          await probe.send("Input.dispatchMouseEvent",{type,x,y,button:"left",clickCount:1});
+      }
+      if(atTitle&&o?.appReady&&!o.opening&&o.hasBridge&&isGame(o.origin)&&o.docBornAt>beforeBornAt&&
+          o.at===expectedTime&&o.paused==="true"&&typeof o.checkpoint==="string"&&
+          readRuntimeCache(o.checkpoint).snapshot.journal.at(-1)?.id===MODE){
         const {data}=await probe.send("Page.captureScreenshot",{format:"jpeg",quality:70}).catch(()=>({}));
-        return {world:o,screenshot:data};
+        return {world:o,atTitle,screenshot:data};
       }
     }catch{/* target/channel is usually briefly unavailable immediately after a crash */}
     finally{await probe?.detach().catch(()=>{});}
@@ -168,7 +199,7 @@ async function main(){
   const graphics=values.graphics??"swiftshader";
   await mkdir(out,{recursive:true});
   const tmp=await mkdtemp(join(os.tmpdir(),"shoujo-g0-recovery-")),profile=join(tmp,"profile");
-  let app;
+  let app,service;
   const report={schema:1,status:"running",exe:basename(exe),graphics,inducedFault:"CDP Page.crash on one scoped renderer",
     browserOrOsKilled:false,profileScope:"new, disposable and same profile on native recovery",startedAt:new Date().toISOString()};
   try{
@@ -179,7 +210,9 @@ async function main(){
     requireBenchmarkProfile(app,tmp);
     await app.session.send("Network.enable");
     await app.session.send("Network.setBlockedURLs",{urls:["http://*","https://*","ws://*","wss://*"]});
-    const before=await prepare(app),snapshot=readRuntimeCache(before).snapshot;
+    service=await entryServer();
+    const before=await prepare(app,service),snapshot=readRuntimeCache(before).snapshot;
+    assert.deepEqual(service.counts,{probes:1,unexpected:0});
     assert.notDeepEqual(snapshot,readManualSave(canary),"Manual canary must be observably different");
     const birth=await app.page.evaluate(()=>performance.timeOrigin);
     const manualBefore=await assertManualFiles(tmp);
@@ -190,8 +223,9 @@ async function main(){
     // Only the owned product's real native recovery prompt may take this step.
     const native=JSON.parse(await ps("recovery-dialog.ps1",[app.cp.pid,"reopen"],22000));report.native=native;
     assert.ok(native.owned&&native.title==="游戏画面已停止"&&native.button==="重新打开",native.error??"Did not invoke owned native Reopen button");
-    const recovered=await readAfterRecovery(app,crash,birth,snapshot.world.nowMs);
-    const proof=assertRecoveredCheckpoint(before,recovered.world.checkpoint,canary);
+    const recovered=await readAfterRecovery(app,crash,birth,snapshot.world.nowMs,service);
+    assert.deepEqual(service.counts,{probes:2,unexpected:0});
+    const proof=assertResumedCheckpoint(before,recovered.atTitle,recovered.world.checkpoint,canary);
     assert.equal(app.cp.exitCode,null,"Expected recovery inside the same host process");
     const manualAfter=await assertManualFiles(tmp);
     assert.deepEqual(manualAfter,manualBefore,"Unexpected manual save or changed canary in the isolated profile");
@@ -210,6 +244,7 @@ async function main(){
     report.error=e.message.replaceAll(tmp,"[isolated profile]").replaceAll(os.homedir(),"[home]").slice(0,1200);
     process.exitCode=e.unsupported?2:1;
   }finally{
+    await service?.close();
     if(app)report.cleanup=await app.close().catch(error=>({error:error.message.slice(0,120)}));
     report.finishedAt=new Date().toISOString();
     await writeFile(join(out,"recovery.json"),JSON.stringify(report,null,2)+"\n");

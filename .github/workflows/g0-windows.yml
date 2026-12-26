@@ -97,9 +97,6 @@ jobs:
           name: shoujo-G0-ordinary-launch
           path: desktop/verify-output/ordinary-launch/
           if-no-files-found: warn
-      - name: Build unmodified-method double-click HTML comparator
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: npm run pack:3d
       - name: Exercise recovery from a scoped renderer fault in a disposable hosted game profile
         if: ${{ !cancelled() && steps.extracted.outcome == 'success' }}
         run: |
@@ -112,18 +109,18 @@ jobs:
           name: shoujo-G0-renderer-recovery-evidence
           path: desktop/verify-output/recovery/
           if-no-files-found: warn
-      - name: Check asset parity, text play, native saves, model isolation and restart (no GPU verdict)
+      - name: Check installed assets, text play, native saves, model isolation and restart (no GPU verdict)
         if: ${{ !cancelled() && steps.extracted.outcome == 'success' }}
         run: |
-          node desktop/verify/windows.mjs --exe "$env:SHOUJO_ZIP_EXE" --html "dist/少女计划/打开3D.html" --out desktop/verify-output/cloud --only cloud --graphics swiftshader
+          node desktop/verify/windows.mjs --exe "$env:SHOUJO_ZIP_EXE" --out desktop/verify-output/cloud --only cloud --graphics swiftshader
       - name: Record the acceptance boundary
         if: always()
         run: |
           @'
           ### Cloud Windows — packaging and functional checks only
           This job does **not** verify gameplay on a hardware GPU.
-          Before release, run the GPU lane against this ZIP and the same revision's HTML on Windows.
-          Keep the measured first frame, quality, paired timings, interaction, four app scales and endurance evidence for review.
+          Before release, run the GPU lane on this extracted Windows ZIP.
+          Keep first frame, quality, frame timing, interaction, four app scales and endurance evidence for review.
           See `desktop/verify/README.md` (`--only gpu --mode full`).
           '@ | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Append
       - name: Preserve measured evidence, including known failures

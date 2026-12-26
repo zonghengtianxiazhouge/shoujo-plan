@@ -177,11 +177,10 @@ test("保存的 Responses 短密钥不能借拒答流入调试、交流记录或
   const provider={baseURL:base,protocol};
   const understood="refusal-test-understand", express="refusal-test-express";
   const saved:SavedModelCredential={lane:"ordinary",profile:"00000000-0000-4000-8000-000000000001",slot:"root"};
-  let written=false,probes=0,expressRequests=0,clean=false,echoStatus=false,consents=0;
+  let written=false,probes=0,expressRequests=0,clean=false,echoStatus=false;
   const recorded:DesktopModelRequest[]=[];
   function host(){
     return createModelHost({
-      consent:async()=>{consents++;return true;},
       resolveSaved:(ref:SavedModelCredential,binding:{base:string;protocol:string;model:string})=>{
         assert.ok(written);
         assert.equal(ref.profile,saved.profile);
@@ -220,6 +219,7 @@ test("保存的 Responses 短密钥不能借拒答流入调试、交流记录或
   const taskConnections={express:{model:express}};
   const connect=async(auth:string|SavedModelCredential,reconnect=false)=>{
     game.diagnostics.configure(true);
+    broker.select('connect',[provider]);
     const before=probes;
     await game.connect("ordinary",understood,auth,undefined,provider,taskConnections,reconnect?undefined:async()=>{
       assert.equal(probes,before+2);
@@ -255,7 +255,6 @@ test("保存的 Responses 短密钥不能借拒答流入调试、交流记录或
   await attempt("我今天看到一件挺新鲜的事。",refusal,"completed");
   echoStatus=true;
   await attempt("又有一件事情想和你说。",refusal,"unknown");
-  assert.equal(consents,2);
   assert.equal(probes,4);
 });
 
@@ -270,10 +269,10 @@ test("三种已记住的协议与旧版手填路线只记录已知状态，不�
   let envelope:unknown, statusCode=200, index=0;
   const submitted:DesktopModelRequest[]=[];
   const host=createModelHost({
-    consent:async()=>true,
     resolveSaved:()=>short,
     fetcher:async()=>Response.json(envelope,{status:statusCode,statusText:http,headers:{"Retry-After":short}}),
   });
+  host.select("connect",["chat","responses","anthropic"].map(protocol=>({protocol,baseURL:base})).concat({protocol:"chat",baseURL:"https://api.deepseek.com"}));
   fixture(t,{modelRequest:async p=>{submitted.push(p);return host.run(p);}});
   const output=(type:"chat"|"responses"|"anthropic",finish:string)=>{
     if(type==="chat")return {

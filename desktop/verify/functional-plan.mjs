@@ -13,6 +13,16 @@ export async function runFunctionalJobs(names,runOne,onError){
   for(const name of names)try{await runOne(name);}catch(error){await onError(name,error);}
 }
 
+// A routine local run opens one Windows client. The archived comparator
+// is opt-in only for the old diagnostic command, never a release criterion.
+export function clientRun(values){
+  const only=values.only??(values.mode==="full"?"gpu":"functional");
+  const compare=only==="perf"&&!!values.html;
+  if((values.html||values.browser)&&!compare)throw Error("HTML requires the historical --only perf --html diagnostic");
+  const scope=values["functional-scope"]??(!values.only&&only==="functional"?"interaction":undefined);
+  return {only,scope,compare};
+}
+
 // Only these two presets carry acceptance meaning. Keep ad-hoc/diagnostic
 // invocations distinct even when they happen to run on the same PC.
 export function acceptancePlan(only,mode,graphics,values,soak){

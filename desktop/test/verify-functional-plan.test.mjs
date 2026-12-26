@@ -1,8 +1,19 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {acceptancePlan,functionalPlan,runFunctionalJobs,nativeOnlyJob} from "../verify/functional-plan.mjs";
+import {assertClientSample} from "../verify/metrics.mjs";
+import {clientRun,acceptancePlan,functionalPlan,runFunctionalJobs,nativeOnlyJob} from "../verify/functional-plan.mjs";
 import {graphicsArgs} from "../verify/process.mjs";
 import {windowTransitions} from "../verify/native-ui.mjs";
+test("one client by default; neither acceptance lane opens an external browser",()=>{
+  assert.deepEqual(clientRun({}),{only:"functional",scope:"interaction",compare:false});
+  for(const only of ["gpu","cloud","perf","functional","both"])assert.equal(clientRun({only}).compare,false);
+  for(const only of ["gpu","cloud"])assert.throws(()=>clientRun({only,html:"old.html"}));
+  const sample={rate:120,dpr:1,viewport:[1280,720],canvas:[1280,720],quality:"high",visibility:"visible",
+    renderer:"ANGLE (NVIDIA)",scene:{model:"town",frameRate:"standard"}};
+  assertClientSample(sample,120);
+  for(const change of [{rate:1},{viewport:[1262,720]},{canvas:[921,518]},{visibility:"hidden"},{renderer:"SwiftShader"}])
+    assert.throws(()=>assertClientSample({...sample,...change},120));
+});
 test("a full soak never shares the restart job; smoke omits only the soak",()=>{
   assert.deepEqual(functionalPlan("all",900),["interaction","native-files","model","model-persistence","restart","endurance","assets"]);
   assert.deepEqual(functionalPlan("all",0),["interaction","native-files","model","model-persistence","restart","assets"]);

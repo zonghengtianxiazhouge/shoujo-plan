@@ -131,36 +131,58 @@ test('a cache prefix may carry exactly one freshly derived game format before th
     if(hearing)assert.throws(()=>prepare(completion({...body,input:[dev,user]},route)));
   }
 });
-test('only exact provider+protocol sessions are approved; reset drops them',async()=>{
-  const prompts=[],requests=[];
-  const host=createModelHost({consent:async(base,p)=>{prompts.push([base,p]);return true;},
-    fetcher:async(url,init)=>{requests.push([url,init.method]);return answer();}});
+const route={baseURL:list().baseURL,protocol:'chat'};
+test('a catalogue click cannot send a completion; only exact selected services work until reset',async()=>{
+  const requests=[];
+  const host=createModelHost({fetcher:async(url,init)=>{requests.push([url,init.method]);return answer();}});
+  await assert.rejects(host.run(list()),/先在模型设置/);
+  host.select('list',[route]);
   await host.run(list());
+  await assert.rejects(host.run(completion(chat)),/先在模型设置/);
+  for(const other of [{baseURL:'https://provider.example/v2'},{protocol:'responses'}])
+    await assert.rejects(host.run(list(other)),/先在模型设置/);
+  assert.equal(requests.length,1);
+  host.select('connect',[{...route,baseURL:route.baseURL+'/chat/completions'}, {...route,protocol:'responses'}]);
+  host.select('list',[route]);
   await host.run(completion(chat));
-  await host.run(list({baseURL:'https://provider.example/v2'}));
   await host.run(list({protocol:'responses'}));
-  assert.equal(prompts.length,3); assert.equal(requests.length,4);
-  host.reset();await host.run(list());assert.equal(prompts.length,4);
+  assert.equal(requests.length,3);
+  host.reset();await assert.rejects(host.run(list()),/先在模型设置/);
 });
-test('denial, cancellation while waiting for consent, and timed-out transport never return content',async()=>{
-  let calls=0;let grant;
-  const deny=createModelHost({consent:async()=>false,fetcher:async()=>{calls++;return answer();}});
-  await assert.rejects(deny.run(list()),/尚未授权/);
-  const hold=createModelHost({consent:()=>new Promise(r=>grant=r),fetcher:async()=>{calls++;return answer();}});
-  const p=hold.run(list());await Promise.resolve();hold.cancel('fixture-list');
-  await assert.rejects(p,/已取消/);grant(true);await new Promise(r=>setImmediate(r));assert.equal(calls,0);
-  const deadline=createModelHost({timeout:10,consent:async()=>true,fetcher:(_url,init)=>new Promise((_,reject)=>{
+test('selection is atomic, bounded and validated before opening the vault',async()=>{
+  let unsealed=false;
+  const host=createModelHost({resolveSaved(){unsealed=true;},fetcher:()=>assert.fail()});
+  for (const bad of [{protocol:'file'},{baseURL:'http://provider.example/'},{apiKey:'extra'}])
+    assert.throws(()=>host.select('connect',[route,{...route,...bad}]));
+  assert.throws(()=>host.select('list',[route,route]));
+  assert.throws(()=>host.select('connect',Array(6).fill(route)));
+  const saved=completion(chat);delete saved.apiKey;
+  await assert.rejects(host.run({...saved,savedCredential:{}}),/先在模型设置/);
+  assert.equal(unsealed,false);
+  for(let i=0;i<32;i++)host.select('list',[{...route,baseURL:route.baseURL+'/'+i}]);
+  assert.throws(()=>host.select('connect',[route]));
+});
+test('cancel during key lookup and timed-out transport never return content',async()=>{
+  let calls=0,finish;
+  const hold=createModelHost({resolveSaved:()=>new Promise(r=>finish=r),fetcher:async()=>{calls++;return answer();}});
+  hold.select('list',[route]);
+  const saved=list();delete saved.apiKey;
+  const p=hold.run({...saved,savedCredential:{}});hold.cancel('fixture-list');
+  await assert.rejects(p,/已取消/);finish('fixture');await new Promise(r=>setImmediate(r));assert.equal(calls,0);
+  const deadline=createModelHost({timeout:10,fetcher:(_url,init)=>new Promise((_,reject)=>{
     init.signal.addEventListener('abort',()=>reject(Error('fixture stopped')),{once:true});
   })});
+  deadline.select('list',[route]);
   await assert.rejects(deadline.run(list()),/超时/);
 });
 test('bound and parse successful replies, strip non-OK bodies',async()=>{
   let mode=0;
-  const host=createModelHost({consent:async()=>true,fetcher:async()=>{
+  const host=createModelHost({fetcher:async()=>{
     if(mode===0)return new Response('private error body',{status:429});
     if(mode===1)return new Response('not JSON');
     if(mode===2)return new Response('a'.repeat(256*1024+1)); return answer();
   }});
+  host.select('connect',[route]);
   assert.deepEqual(await host.run(list()),{status:429,text:''});
   mode=1;await assert.rejects(host.run(list()),/数据无效/);
   mode=2;await assert.rejects(host.run(completion(chat)),/数据无效/);

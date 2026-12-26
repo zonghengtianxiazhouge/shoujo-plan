@@ -6,6 +6,7 @@ import type { Icon } from "./icons.ts";
 import { panels } from "./panels.ts";
 import type { Panel } from "./panels.ts";
 import { playerRuntime, RUNTIME_KEY, CAMPUS_RUNTIME_KEY, TOWN_RUNTIME_KEY, TOWN_ARCHIVE_KEY, TOWN_TIMELINES_KEY } from "./runtime.ts";
+import { verifiedOpening } from "./model-entry.ts";
 import { isFirstTownVisit, showTownOpening, showEvening } from "./opening.ts";
 import { textRenderer } from "./text-renderer.ts";
 import { startTextPlayer, type MountObserver, type MountExperience } from "./text-shell.ts";
@@ -35,7 +36,7 @@ const longDialoguePreview = formal && params.get("r-series")==="context";
 const previewSuffix = longDialoguePreview ? ".r-series-context" : "";
 document.documentElement.toggleAttribute("data-town",formal);
 const root=el("player");
-let freshTown=false;
+let freshTown=false,entry:Awaited<ReturnType<typeof verifiedOpening>>|undefined;
 if(formal) {
   root.hidden=true;
   let current:Awaited<ReturnType<typeof openTownCache>>|undefined;
@@ -45,19 +46,27 @@ if(formal) {
   try { timelines=await openTownCache(TOWN_TIMELINES_KEY+previewSuffix); timelineStore=timelines; } catch {
     try { timelineStore=new WebCache(localStorage,TOWN_TIMELINES_KEY+previewSuffix); } catch { /* Keep a session-only shelf. */ }
   }
-  if(isFirstTownVisit(current,archiveStore,timelineStore)) {
-    // Another window may have entered town while the player was reading.
-    const stillNew=async()=>{
-      try { await current?.refresh(); } catch { current=undefined; }
-      try { await timelines?.refresh(); } catch { timelineStore=undefined; }
-      return isFirstTownVisit(current,archiveStore,timelineStore);
-    };
-    await showTownOpening(root,visit,prologue);
-    freshTown=await stillNew();
-    if(freshTown&&mountObserver&&prologue&&!longDialoguePreview){
+  // Another window may have entered town while the player was reading.
+  const isNew=()=>isFirstTownVisit(current,archiveStore,timelineStore);
+  const refresh=async()=>{
+    try { await current?.refresh(); } catch { current=undefined; }
+    try { await timelines?.refresh(); } catch { timelineStore=undefined; }
+    return isNew();
+  };
+  if(mountObserver&&prologue&&!longDialoguePreview){
+    entry=await verifiedOpening(root,visit,prologue,isNew(),async()=>{
+      const fresh=await refresh();
+      try{return {fresh,source:current?.read()??null};}
+      catch{return {fresh:false,source:null};} // Let playerRuntime protect the unreadable original.
+    });
+    freshTown=await refresh();
+    if(freshTown){
       await showEvening(root);
-      freshTown=await stillNew();
+      freshTown=await refresh();
     }
+  }else if(isNew()){
+    await showTownOpening(root,visit,prologue);
+    freshTown=await refresh();
   }
   store=current;
   root.hidden=false;
@@ -65,12 +74,12 @@ if(formal) {
   try { store=new WebCache(localStorage,campusPreview ? CAMPUS_RUNTIME_KEY : RUNTIME_KEY); }
   catch { /* report through the runtime notice */ }
 }
-const opening=freshTown&&mountObserver&&prologue&&!longDialoguePreview;
-const world=playerRuntime(new Date(),()=>Math.floor(performance.now()),store,campusPreview,opening?"opening":formal,archiveStore,Date.now,timelineStore,
+const edition=entry?{opening:freshTown,connection:entry.connection}:formal;
+const world=playerRuntime(new Date(),()=>Math.floor(performance.now()),store,campusPreview,edition,archiveStore,Date.now,timelineStore,
   longDialoguePreview ? recentDialoguePreference() : undefined);
 if(formal){
   const showedOpening=root.classList.contains("town-opening");
-  startTextPlayer(world,mountObserver,freshTown,mountExperience,prologue);
+  startTextPlayer(world,mountObserver,freshTown,mountExperience,prologue,entry?.fields);
   if(showedOpening&&!world.opening) el("page-heading").focus({preventScroll:true});
   return;
 }

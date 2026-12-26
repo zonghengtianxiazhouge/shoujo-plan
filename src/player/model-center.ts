@@ -89,7 +89,7 @@ export function bindModelCenter(root:HTMLElement,profile:(lane:ModelLane)=>Model
     el("current").textContent=current?
       (masterOff?"自主生活已关闭":value.enabled?"允许调用":"仅程序")+" · "+(providerPresets[current.provider.preset as keyof typeof providerPresets]?.label??"自定义服务")+" / "+current.provider.protocol+" · "+(value.model||"未填型号")+" · "+value.effort+
       (!all&&modules[kind].slot==="story"&&!current.story?" · 未开放候选故事":"")+
-      (kind==="growth"?"（以独处为例）":""):"两组连接共用默认规则 · 默认离线";
+      (kind==="growth"?"（以独处为例）":""):"两组连接共用默认规则";
     el("origin").textContent=current?
       "连接来自「服务连接」的"+slots[value.slot!]+"。"+(current.provider.preset==="custom"?"请在连接页核对自定义地址。":"")+
       "已记住的密钥只可用于原型号。":"保留旧入口的单独设置。人物和任务都可以逐项恢复继承。";

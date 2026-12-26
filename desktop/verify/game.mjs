@@ -8,7 +8,8 @@ import {join,relative,isAbsolute,sep} from "node:path";
 import {setTimeout as sleep} from "node:timers/promises";
 import {officialTown} from "../../src/app/town-session.ts";
 import {readManualSave,writeManualSave,readRuntimeCache,writeRuntimeCache} from "../../src/storage/schemas.ts";
-import {hitClick,go,loadFile,recordAction,checkpoint} from "../../tools/frontend-browser.mjs";
+import {enterTestTown} from "../../tools/model-entry-fixture.mjs";
+import {hitClick,go,loadFile,recordAction,checkpoint,disconnectFixture,resumeTestTown} from "../../tools/frontend-browser.mjs";
 import {observeWorld} from "../../src/observation/adapter.ts";
 import {shotFor} from "../../src/life3d/catalog.ts";
 import {frameMetrics,counterSummary,processCpu,rendererProblem} from "./metrics.mjs";
@@ -71,7 +72,7 @@ export async function waitForSubmission(p){
   await p.waitForFunction(()=>document.querySelector("#words")?.value===""&&
     document.querySelector("#dialogue .send-button:enabled")?.title==="发送");
 }
-export async function openGame(app,{fresh=true,meter=true,onScreen,meeting=false}={}){
+export async function openGame(app,{fresh=true,meter=true,onScreen,meeting=false,service,connected=false}={}){
   const p=app.page;
   if(fresh)await p.locator("#town-start").waitFor({state:"visible",timeout:90_000});
   const firstInteractiveMs=performance.now()-app.startMono;
@@ -80,9 +81,10 @@ export async function openGame(app,{fresh=true,meter=true,onScreen,meeting=false
     await p.evaluate(tap);
   }
   const start=p.locator("#town-start");
+  let gated=false;
   if(await start.isVisible()){
-    const opening=await p.locator(".town-story-link").isVisible();
-    await start.click();
+    const opening=await p.locator(".town-story-link").isVisible()&&!(await start.innerText()).includes("继续");
+    gated=await enterTestTown(p,{service});
     if(opening)for(const [index,text] of eveningPages.entries()){
       const next=p.locator(".evening-page[data-screen=\""+(index+1)+"\"]");
       await next.waitFor();
@@ -92,6 +94,7 @@ export async function openGame(app,{fresh=true,meter=true,onScreen,meeting=false
     }
   }
   await p.locator("#page-heading").waitFor();
+  if(gated&&!connected)await disconnectFixture(p);
   if(!meeting&&await p.locator("#player[data-first-meeting]").count()){
     // Normal smoke fixtures have no model connection. Never drive a paid profile.
     assert.match(await p.locator(".opening-model").innerText(),/离线示例/);
@@ -244,7 +247,7 @@ export async function initializeBenchmarkFixture(app,opts,fx,tmp) {
   const stored=await checkpoint(p);
   assert.equal(hash(stored??""),hash(seed.text),"Seeded runtime checkpoint read-back mismatch");
   await p.reload({waitUntil:"domcontentloaded"});
-  await p.locator("#page-heading").waitFor();
+  await resumeTestTown(p);
   assert.equal(await p.locator("#town-start").isVisible(),false,"Town did not restore the seeded runtime");
   await chooseQuality(p,opts.quality);
   const frameRate=opts.pacing?"display":"standard";

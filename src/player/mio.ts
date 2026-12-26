@@ -7,7 +7,7 @@ import { DAY_MS } from "../core/clock.ts";
 import { bindMioSession } from "../app/mio-session.ts";
 import type { PlayerIntentionFixture } from "../app/mio-session.ts";
 import { connectOfficial } from "../app/mio-connection.ts";
-import type { Channel, TaskConnections, TaskModels } from "../app/mio-connection.ts";
+import type { Channel, TaskConnections, TaskModels, TownConnection } from "../app/mio-connection.ts";
 import type { createDivineInteraction } from "../adapters/divine-p4-session.ts";
 import { directPower, divineView, outcome, visibleLife } from "../divine/runtime.ts";
 import { studyPower } from "../content/divine-lab.ts";
@@ -200,6 +200,10 @@ export function mioPlayer(engine: SimulationEngine, definition: ReturnType<typeo
       retry:failed.length > 0 || jobs.some(j => j.status === "ready"),
       diaryRetry:jobs.some(j => (j.task === "daily" || j.task === "story") && ["ready","failed","running"].includes(j.status)) };
   }
+  function connected(channel:Channel,model:string){
+    models[channel]=model||"按任务配置";
+    status[channel]="真实模型已连接 · "+models[channel];
+  }
   return { formal, models,status,journal,diagnostics,cancelGeneration:session.cancelGeneration,
     canEnablePairs:session.canEnablePairs,appendLine:session.appendLine,get merging(){return session.merging;},
     enablePairs:session.enablePairs,
@@ -228,12 +232,17 @@ export function mioPlayer(engine: SimulationEngine, definition: ReturnType<typeo
     },
     ready:session.ready,
     life() { return (engine.attribute(CATALOG) as unknown[]).length ? visibleLife(engine,definition.config) : definition.config.life; },
+    enterTown(connection:TownConnection){
+      if(models.ordinary)throw Error("请先断开当前连接");
+      connection.attach(session,reason=>{status.ordinary="请求失败 · "+reason;});
+      connected("ordinary",connection.model);
+    },
     async connect(channel:Channel,model:string,key:ModelCredential,taskModels?:TaskModels, provider?:ProviderConnection, taskConnections?:TaskConnections,rememberVerified?:RememberVerifiedModel,beginSchool=false) {
       if (models[channel]) throw new Error("请先断开当前连接");
       status[channel] = "正在验证模型服务…";
       try {
         const capacity=await connectOfficial(session,channel,model,key,reason => { status[channel] = "请求失败 · " + reason; },taskModels,provider,taskConnections,rememberVerified,beginSchool);
-        models[channel] = model || "按任务配置"; status[channel] = "真实模型已连接 · " + models[channel];
+        connected(channel,model);
         if(capacity?.contextTokens===null) status[channel]+=" · 未查到上下文容量，按保守窗口发送";
         if (channel === "ordinary") ordinaryChanged(true);
       } catch (error) {

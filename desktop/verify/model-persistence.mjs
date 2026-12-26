@@ -8,7 +8,6 @@ import {checkpoint,history,openComposer,settings} from "../../tools/frontend-bro
 import {interactionMock} from "../../src/model/interaction-mock.ts";
 import {openGame,restore,selectText,waitForSubmission} from "./game.mjs";
 import {exportedNative} from "./manual-json-observation.mjs";
-import {ownedDialog} from "./native-ui.mjs";
 import {launch,normalExit,requireCleanExit} from "./process.mjs";
 
 // Packaged Windows, real DPAPI; the local process uses an isolated test
@@ -52,7 +51,8 @@ export async function verifyModelPersistence(app,tmp,profile,mark){
   const selectModels=async p=>{await settings(p,"models");await p.locator("#ordinary-local-settings").waitFor();};
   const enabled=async(p,lane)=>p.locator("#"+lane+"-status").filter({hasText:"真实模型已连接"}).waitFor();
   const connected=async(a,lane,route)=>{
-    await ownedDialog(a,"grant",route,()=>a.page.locator("#"+lane+"-connect").click());
+    assert.equal(await a.page.locator("#"+lane+"-base").inputValue(),route);
+    await a.page.locator("#"+lane+"-connect").click();
     await enabled(a.page,lane);
     await a.page.locator("#"+lane+"-remember-note").filter({hasText:"已在本机记住"}).waitFor();
   };
@@ -141,7 +141,7 @@ export async function verifyModelPersistence(app,tmp,profile,mark){
     await expressKey.evaluate(el=>{for(let d=el.closest("details");d;d=d.parentElement?.closest("details"))d.open=true;});
     await expressKey.fill(keys.express);
     assert.ok(!await p.locator("#ordinary-remember").isChecked());
-    await ownedDialog(app,"grant",changedBase,()=>p.locator("#ordinary-connect").click());
+    await p.locator("#ordinary-connect").click();
     await enabled(p,"ordinary");
     assert.ok(oldOrdinary.equals(await readFile(rootFile)) && oldestWish.equals(await readFile(wishFile)),
       "Connecting amended settings without a fresh opt-in must not overwrite either encrypted file");
@@ -150,8 +150,21 @@ export async function verifyModelPersistence(app,tmp,profile,mark){
     await app.close();
     await mark("relaunch-same-isolated-profile-no-network");
     next=await launch("electron",app.options,profile);
-    await next.page.locator("#page-heading").waitFor({timeout:60_000});
     const w=next.page;
+    await w.locator("#town-start:enabled").waitFor({timeout:60_000});
+    await sleep(300);
+    assert.deepEqual(counters,previous,"Starting the desktop must not call a provider");
+    await w.locator("#town-start").click();
+    await w.locator(".entry-sheet").waitFor();
+    assert.equal(await w.locator("#ordinary-base").inputValue(),base);
+    assert.equal(await w.locator("#task-express-model").inputValue(),models.express);
+    assert.equal(await w.locator("#ordinary-key").inputValue(),"");
+    assert.equal(await w.locator("#task-express-key").inputValue(),"");
+    assert.deepEqual(counters,previous,"Opening multi-service settings must not call a provider");
+    await w.locator("#ordinary-connect").click();
+    await w.locator("#page-heading").waitFor();
+    assert.equal(probes,beforeReconnectProbes+2,"Only the two ordinary routes should be verified");
+    assert.equal(counters.wish,previous.wish);
     await selectText(w);await mark("reopened-in-text-observation");
     await selectModels(w);
     await w.locator("#ordinary-remember-note").filter({hasText:"已在本机记住"}).waitFor();
@@ -163,18 +176,17 @@ export async function verifyModelPersistence(app,tmp,profile,mark){
     assert.equal(await w.locator("#ordinary-key").inputValue(),"");
     assert.equal(await w.locator("#wish-key").inputValue(),"");
     assert.equal(await w.locator("#task-express-key").inputValue(),"");
-    await sleep(300);
-    assert.deepEqual(counters,previous,"Starting the desktop must not call a provider");
+    const afterTitle={...counters};
     await mark("manual-restore-preserves-profiles-without-network");
     await restore(next,savedGame,tmp);
     await selectText(w);await mark("restored-in-text-observation");
     await selectModels(w);
     await w.locator("#ordinary-remember-note").filter({hasText:"已在本机记住"}).waitFor();
-    assert.deepEqual(counters,previous,"Loading the game must not call a provider");
+    assert.deepEqual(counters,afterTitle,"Loading the game must not call a provider");
     await mark("explicit-reconnect-with-empty-password-fields");
     await connected(next,"ordinary",base);
     await connected(next,"wish",wishBase);
-    assert.equal(probes,beforeReconnectProbes+3,"Reconnect validates each shared route only once");
+    assert.equal(probes,beforeReconnectProbes+5,"Reconnect validates each shared route only once");
     assert.ok(counters.root>previous.root && counters.express>previous.express && counters.wish>previous.wish && counters.unexpected===0);
     await mark("reconnected-saved-credential-rejects-echo");
     await verifyEchoBlocked(w,"我今天还有件新鲜事。");

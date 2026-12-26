@@ -1,8 +1,9 @@
 // File-only integration: the embedded GLB, the walk dialog and the life clock
-// have to agree even after a real renderer switch. No calls to the model.
+// have to agree even after a real renderer switch. Only a stubbed connection probe.
 import assert from "node:assert/strict";
 import {resolve} from "node:path";
 import {pathToFileURL} from "node:url";
+import {enterTestTown} from "../model-entry-fixture.mjs";
 import {go,loadFile,startTown} from "../frontend-browser.mjs";
 import {browserRun,out,report} from "./harness.mjs";
 import {samplesAt} from "./samples.mjs";
@@ -71,8 +72,8 @@ await browserRun(async page=>{
  }
  await open(resolve(pack,"打开3D.html"));
  const saved=()=>page.evaluate(()=>Object.keys(localStorage).sort().map(k=>[k,localStorage.getItem(k)]));
- const untouched=await saved();
- await el(".town-walk-link").click();
+ await enterTestTown(page,{walk:true});
+ const untouched=await saved(); // After the metered verification, before walking.
  await entrance("title");
  await back();
  assert.deepEqual(await saved(),untouched);

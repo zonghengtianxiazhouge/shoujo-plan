@@ -10,6 +10,7 @@ export interface DesktopBridge {
   modelProfiles():Promise<ModelProfiles>;
   rememberModel(lane:ModelLane,profile:ModelProfileInput):Promise<ModelProfile>;
   forgetModel(lane:ModelLane):Promise<void>;
+  selectModelServices(services:Pick<DesktopModelRequest,"protocol"|"baseURL">[]):Promise<void>;
   modelRequest(request:DesktopModelRequest):Promise<{status:number;text:string}>;
   cancelModel(id:string):Promise<void>;
   exportJson(file:{name:string;text:string}):Promise<boolean>;
@@ -25,6 +26,15 @@ export function desktopBridge():DesktopBridge|undefined {
   if(host!=="game" || pathname!=="/index.html" || bridge?.version!==1)
     throw new Error("桌面连接不可用，请重新打开游戏。");
   return bridge;
+}
+
+// Only a real connection / catalogue button can select a desktop destination.
+// Send no credentials, task text, or provider options with this declaration.
+export async function selectModelServices(routes:Pick<DesktopModelRequest,"protocol"|"baseURL">[]) {
+  const bridge=desktopBridge();
+  if(!bridge)return;
+  try {await bridge.selectModelServices(routes.map(({protocol,baseURL})=>({protocol,baseURL})));}
+  catch {throw Error("未能选择模型服务，请检查地址与请求格式后重试。");}
 }
 
 // Model endpoints have already been checked and normalized by the provider. Only send

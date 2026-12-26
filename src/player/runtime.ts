@@ -27,6 +27,7 @@ import { readPlayerArchive, visibleEntries } from "../storage/timeline.ts";
 import type { TimelineOrigin } from "../storage/timeline.ts";
 import type { HistoryArchive } from "../core/world.ts";
 import { startInteractionWorld } from "../interaction/runtime.ts";
+import type { TownConnection } from "../app/mio-connection.ts";
 import { mioPlayer } from "./mio.ts";
 import { campusWorld } from "../observation/world.ts";
 import type { Command } from "../observation/types.ts";
@@ -77,7 +78,7 @@ const cacheNotices = {
   unavailable: "浏览器未开放运行缓存，自动保存不可用。请在设置中手动保存到文件。",
 };
 export function playerRuntime(wall: Date, monotonic: () => number, store?: CheckpointStore, campusPreview = false,
-  edition:boolean|"opening" = false, archiveStore?: EndingStore, wallClock: () => number = Date.now, timelineStore?: TimelineStore,
+  edition:boolean|"opening"|{opening:boolean;connection:TownConnection} = false, archiveStore?: EndingStore, wallClock: () => number = Date.now, timelineStore?: TimelineStore,
   recentDialogue?:RecentDialoguePreference, localIntentionFixture?:TaskPort|LocalIntentionFixture,
   localRecollection:boolean|"domains"|"revisions"=false) {
   const formal=!!edition;
@@ -109,7 +110,8 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
     ...(trial.independentReflection?{rSeriesReflection:true}:{}),...(trial.personalPlanning?{rSeriesPlanning:true}:{})} :
     rSeriesContext ? { rSeriesContext } : {}) : undefined;
   const definition = town ?? (campusPreview ? undefined : createDivineInteraction(mioWorldConfig()));
-  const opening=edition==="opening"&&!rSeriesContext;
+  const entrance=typeof edition==="object"?edition:undefined;
+  const opening=(edition==="opening"||!!entrance?.opening)&&!rSeriesContext;
   const world = town ? { ...town, life:town.config.life, start:()=>town.start(undefined,rSeriesContext?"school":opening?"aoniwa-opening":"aoniwa") } : definition ? { life:definition.config.life, registry:definition.registry, restore:definition.restore,
     start:() => startInteractionWorld(definition.registry,{seed:19,startMs}) } : campusWorld(startMs);
   let engine: ReturnType<typeof world.start> | undefined, fault = "", cacheReason = "";
@@ -289,6 +291,12 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
         ()=>bound===current&&!closed?presentation.hold("model"):()=>{});
   }
   let game = bindGame();
+  if(entrance&&game&&!current.ended){
+    game.enterTown(entrance.connection);
+    // A previous visit closed in program mode. Connecting now does not
+    // authorize paid diaries retroactively for that offline interval.
+    if(offlineTarget===undefined)offlineMode="model";
+  }
   if (restored) {game?.recoverAbandonedGeneration();game?.deferOfflineThrough(current.nowMs);}
   const life = () => game?.life() ?? world.life;
   let clock = new OnlineSession(current, eligibleNow()), book = notebookReader(current, life());
@@ -499,6 +507,7 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
       if (timelines) offlineReview.complete(current.nowMs,writtenDates,timelines.publicRange,(from,to)=>publicBeats(current,from,to));
       resumeProgramDay = false;
       active.deferOfflineThrough(current.nowMs);
+      if(active.models.ordinary)offlineMode="model";
       offlineTarget = undefined;
       dropObservationWitness();
       checkedRevision = -1;

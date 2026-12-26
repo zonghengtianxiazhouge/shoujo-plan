@@ -1,7 +1,7 @@
 // Run from the repository root after packaging the Windows 3D client.
 import {launch,normalExit,requireCleanExit} from "./process.mjs";
 import {openGame} from "./game.mjs";
-import {checkpoint} from "../../tools/frontend-browser.mjs";
+import {checkpoint,resumeTestTown} from "../../tools/frontend-browser.mjs";
 import {scripts} from "../../tests/fixtures/first-meeting.ts";
 import {readRuntimeCache} from "../../src/storage/schemas.ts";
 import {narrator,attitudes} from "../../src/player/narrator-copy.ts";
@@ -14,7 +14,7 @@ import {resolve} from "node:path";
 import assert from "node:assert/strict";
 
 const profile=await mkdtemp(resolve(tmpdir(),"shoujo-prologue-"));
-const exe=resolve("desktop/release/win-unpacked/少女计划.exe");
+const exe=resolve(process.env.SHOUJO_VERIFY_EXE??"desktop/release/win-unpacked/少女计划.exe");
 const app=await launch("electron",{exe,nativeViewport:true},profile);
 try{
   const p=app.page,errors=[];
@@ -43,6 +43,17 @@ try{
   assert.equal(await book.locator("div").evaluate(el=>el.scrollTop),0);
   await book.getByRole("button",{name:"返回"}).click();
   assert.equal(await p.locator("#time,canvas").count(),0);
+  await walk.click();
+  await p.locator(".entry-sheet").waitFor();
+  assert.match(await p.locator("#ordinary-connect").innerText(),/探索/);
+  assert.equal(await p.locator("#town-walk").count(),0);
+  await p.locator("#ordinary-provider").selectOption("openai");
+  await p.locator("#ordinary-provider").selectOption("custom");
+  assert.equal(await p.locator("#ordinary-base").inputValue(),"");
+  assert.equal(await p.locator("#ordinary-protocol").inputValue(),"chat");
+  await p.keyboard.press("Escape");
+  assert.equal(await checkpoint(p),undefined);
+  await p.reload({waitUntil:"domcontentloaded"});
   const first=await openGame(app,{meeting:true,onScreen:async i=>{
     assert.equal(await p.locator("#time,canvas").count(),0);
     if(i===1||i===3||i===5)await shot("evening-"+i);
@@ -111,9 +122,9 @@ try{
   assert.equal(await book.locator("p").count(),7);
   await p.keyboard.press("Escape");await p.keyboard.press("Escape");
   await p.reload({waitUntil:"domcontentloaded"});
-  await p.locator("#ask-narrator").waitFor();
+  await resumeTestTown(p);await p.locator("#ask-narrator").waitFor();
   assert.equal(await p.locator("#town-start,.evening-page,#player[data-first-meeting],.narrator-slip[open]").count(),0);
   assert.deepEqual(errors,[]);
   requireCleanExit(await normalExit(app));
-  console.log("3D 开场：五屏、公寓空闲、时钟、"+(edited?"改稿":"原稿")+"首发、纸条、解锁与缓存直进通过。");
+  console.log("3D 开场：五屏、公寓空闲、时钟、"+(edited?"改稿":"原稿")+"首发、纸条、解锁与验证后续玩通过。");
 }finally{await app.close();}

@@ -1,3 +1,4 @@
+import { enterTestTown } from "./model-entry-fixture.mjs";
 import { playerFixture } from "./player-fixture.mjs";
 import assert from "node:assert/strict";
 import { mkdir, readFile } from "node:fs/promises";
@@ -17,6 +18,7 @@ const sizes = [[1920, 1080], [1440, 900], [1280, 720], [390, 844]];
 export async function startTown(page) {
   const start = page.locator("#town-start");
   await start.or(page.locator("#page-heading")).first().waitFor();
+  let gated=false;
   if (await start.isVisible()) {
     // Existing 3D camera, voice and day-cycle probes compare the undisturbed
     // 18:00 homework timeline. Seed only their empty browser profile, before
@@ -25,9 +27,32 @@ export async function startTown(page) {
       const snapshot=officialTown().start(undefined,"aoniwa").snapshot();
       await checkpoint(page,writeRuntimeCache({snapshot,checkpointWallMs:await page.evaluate(()=>Date.now()),presentationBlocked:true}));
     }
-    await start.click();
+    gated=await enterTestTown(page);
   }
   await page.locator("#page-heading").waitFor();
+  if(gated)await disconnectFixture(page);
+}
+
+// Keep simulations and graphics checks on their original program-only
+// fixtures. Stop the temporary port via the same controls as the player.
+export async function disconnectFixture(page){
+  const opening=page.locator(".opening-model");
+  if(await opening.isVisible())await opening.click();
+  else await settings(page,"models");
+  await page.locator("#ordinary-status").filter({hasText:"真实模型已连接"}).waitFor();
+  await page.locator("#ordinary-off").click();
+  await page.locator("#ordinary-status").filter({hasText:"离线示例"}).waitFor();
+  await page.keyboard.press("Escape");
+  await page.locator("#settings-models").waitFor({state:"hidden"});
+}
+
+export async function resumeTestTown(page){
+  const start=page.locator("#town-start");
+  await start.or(page.locator("#page-heading")).first().waitFor({timeout:60_000});
+  if(!await start.isVisible())return; // An older comparison build.
+  assert.match(await start.innerText(),/继续/,"Runtime was not detected at launch");
+  await startTown(page);
+  assert.equal(await page.locator("#player[data-first-meeting],.evening-page").count(),0);
 }
 
 export async function startExistingTown(page) {

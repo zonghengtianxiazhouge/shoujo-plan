@@ -119,13 +119,13 @@ try{
     assert.equal(calls.length,0);
   }
   if(exe){
-    // Native model consent belongs to the player. Never operate it in QA.
+    // The temporary title service has been disconnected. The blocked task must send nothing.
     await tab("usage");await shot("账本");
     await advance("hour");
     await tab("policy");
     assert.equal(await field("model").inputValue(),"special");
     assert.equal(calls.length,0);
-    console.log("Windows offline: ordinary entry, inheritance, blocked budget, program hour, no network.");
+    console.log("Windows: title fixture disconnected; inheritance, blocked budget, program hour, no task calls.");
   }else{
   await connect();await id("ordinary-status").filter({hasText:"真实模型已连接"}).waitFor();
   await advance("hour");
