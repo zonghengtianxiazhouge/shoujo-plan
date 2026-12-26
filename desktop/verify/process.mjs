@@ -4,6 +4,7 @@ import {resolve,join} from "node:path";
 import {pathToFileURL,fileURLToPath} from "node:url";
 import {setTimeout as sleep} from "node:timers/promises";
 import {chromium} from "playwright-core";
+import {note,observeLaunch} from "./warp-sample.mjs";
 
 export const helper=name=>fileURLToPath(new URL(name,import.meta.url));
 export async function edge() {
@@ -33,8 +34,18 @@ export function boundedChild(child,timeout,label){
   });
 }
 export async function ps(file,args,timeout=30_000){
+  const observing=file==="window-modes.ps1"&&process.env.G0_CASE_TRACE,op=args[1];
+  if(observing)note("helper-start",{op,timeout});
   const cp=spawn("powershell.exe",["-NoProfile","-NonInteractive","-File",helper(file),...args.map(String)],{stdio:["ignore","pipe","pipe"],windowsHide:true});
-  const {code,signal,out,err}=await boundedChild(cp,timeout,"Windows "+file);
+  if(observing){
+    cp.stderr.on("data",chunk=>{
+      for(const m of String(chunk).matchAll(/G0-PHASE (\d+) ([a-z-]+)/g))note("helper-stage",{op,wall:Number(m[1]),marker:m[2]});
+    });
+    cp.once("exit",code=>note("helper-exit",{op,code}));
+  }
+  const {code,signal,out,err}=await boundedChild(cp,timeout,"Windows "+file).finally(()=>{
+    if(observing)note("helper-finished",{op,exited:cp.exitCode!==null});
+  });
   if(code!==0||signal){
     const marker=out.split(/\r?\n/).find(x=>x.startsWith("G0-DIAG:"));
     const error=Error("Windows helper failed: "+(marker?"verified native dialog action unavailable":err.slice(-450)||"code "+code+", signal "+signal));
@@ -146,6 +157,7 @@ export async function launch(kind,opts,profile){
     if(!opts.nativeViewport)stopPreview=await fitPreview(page,session,opts);
     await session.send("Emulation.setEmulatedMedia",{features:[{name:"prefers-reduced-motion",value:"no-preference"}]});
     const cdp=await browser.newBrowserCDPSession();
+    await observeLaunch(page,session,cdp);
     return {kind,cp,page,context,session,cdp,spawnAt,startMono,close,options:opts};
   }catch(e){await close();throw e;}
 }

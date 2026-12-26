@@ -16,6 +16,7 @@ import {acceptancePlan,clientRun,runFunctionalJobs,nativeOnlyJob} from "./functi
 import {walkthrough,verifyRestart,missingAsset,noWebGL,runNativeRole} from "./functional.mjs";
 import {verifyModelPersistence} from "./model-persistence.mjs";
 import {originChecks,median,assertClientSample} from "./metrics.mjs";
+import {note} from "./warp-sample.mjs";
 
 const values=parseArgs({options:Object.fromEntries(["exe","html","browser","out","mode","width","height","quality","pacing","seconds","pairs","soak-seconds","only","power-note","graphics-note","graphics","functional-scope"].map(k=>[k,{type:"string"}]))}).values;
 const {only,scope,compare}=clientRun(values);
@@ -41,9 +42,10 @@ const clean=e=>{
   return str.split("\n").slice(0,5).join("\n").slice(0,550);
 };
 async function check(name,fn){const result={name};report.checks.push(result);console.log("Check:",name);
+  note("check",{name});
   try{result.detail=await fn();result.status="pass";return result.detail;}
   catch(e){result.status="fail";result.error=clean(e);if(e.exitEvidence)result.exitEvidence=e.exitEvidence;if(e.nativeDiagnostic)result.nativeDiagnostic=e.nativeDiagnostic;report.failures.push(name);return null;}
-  finally{await flush();}
+  finally{note("result",{name,status:result.status});await flush();}
 }
 async function fileHash(p){const h=createHash("sha256");for await(const chunk of createReadStream(p))h.update(chunk);return h.digest("hex");}
 async function blockRemote(app){

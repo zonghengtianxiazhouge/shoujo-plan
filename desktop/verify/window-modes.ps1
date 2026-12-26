@@ -1,8 +1,14 @@
 ﻿param([int]$GamePid,[ValidateSet('max','window','state','wait-full','wait-window','key-full','key-exit','menus')][string]$Operation='state',[string]$ProofStem='')
 $ErrorActionPreference='Stop';[Console]::OutputEncoding=New-Object Text.UTF8Encoding($false)
+function markWindow([string]$phase){
+ if($env:G0_CASE_TRACE){[Console]::Error.WriteLine("G0-PHASE $([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()) $phase")}
+}
+markWindow 'script-start'
 . (Join-Path $PSScriptRoot 'owned-windows.ps1')
+markWindow 'native-types-ready'
 $h=(Get-Process -Id $GamePid).MainWindowHandle
 if($h -eq [IntPtr]::Zero -or [G0Owned]::Pid($h) -ne $GamePid){throw 'No verified main game window'}
+markWindow 'owned'
 function state {
  $r=winRect $h;$m=screenBounds $h;$caption=([G0Owned]::GetWindowLongW($h,-16) -band 0x00C00000) -ne 0
  $full=!$caption -and $r -and $m
@@ -87,9 +93,12 @@ switch($Operation){
  'key-exit'{$null=[G0Owned]::PostMessageW($h,0x100,[IntPtr]0x1B,[IntPtr]0x00010001);$null=[G0Owned]::PostMessageW($h,0x101,[IntPtr]0x1B,[IntPtr]0x00010001)}
 }
 $until=[datetime]::UtcNow.AddSeconds(4)
+markWindow 'state-probe'
 do{$s=state
  $ok=switch($Operation){'state'{$true} 'max'{$s.maximized -and !$s.fullscreen} 'wait-full'{$s.fullscreen} 'key-full'{$s.fullscreen} default{!$s.maximized -and !$s.fullscreen}}
  if($ok){break};Start-Sleep -Milliseconds 100
 }while([datetime]::UtcNow -lt $until)
 $s|Add-Member -NotePropertyName matched -NotePropertyValue ([bool]$ok)
+if($ok){markWindow 'matched'}else{markWindow 'not-matched'}
 $s|ConvertTo-Json -Depth 4 -Compress
+markWindow 'encoded'

@@ -1,0 +1,84 @@
+name: 'G0 #123 | one-host timeout diagnosis on two archived builds'
+# Disposable QA ref only. No PR trigger, build, repack, release or change to a
+# required check. Preserve failures separately; never replace original reports.
+on:
+  push:
+    branches: ['codex/aoniwa-warp-123']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  two-issues:
+    if: ${{ github.event.created && github.repository == 'zonghengtianxiazhouge/shoujo-plan' && github.event.repository.private == false }}
+    runs-on: windows-2025
+    timeout-minutes: 32
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - name: Check unchanged scope, native transitions, child timeouts and actual frame fences
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          if ($LASTEXITCODE) { throw 'QA dependencies not installed' }
+          node --test --test-concurrency=1 desktop/test/verify-functional-plan.test.mjs desktop/test/verify-process-timeout.test.mjs desktop/test/verify-frame-fence.test.mjs
+          if ($LASTEXITCODE) { throw 'QA behavior changed' }
+      - name: Retrieve only the two original folder ZIPs and validate release manifests
+        id: inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $repo = 'zonghengtianxiazhouge/shoujo-plan'
+          $source = @(
+            @{ id='baseline'; run='51924235113'; artifact='17903300292'; commit='94e772d4b51531f6ee017c05036143a021a01aa6' }
+            @{ id='candidate'; run='51929907144'; artifact='17905516231'; commit='b34ea8b5f49e22cb1793b44dc9a0385407db8b33' }
+          )
+          $out = New-Item -ItemType Directory -Path 'dist/warp-reports' -Force
+          foreach ($item in $source) {
+            $art = gh api "repos/$repo/actions/artifacts/$($item.artifact)" | ConvertFrom-Json
+            if ($LASTEXITCODE -or $art.expired -or $art.workflow_run.id -ne $item.run -or $art.workflow_run.head_sha -ne $item.commit -or $art.name -ne 'shoujo-G0-unpacked-folder-zip') {throw 'Wrong archive identity'}
+            $root = Join-Path $env:RUNNER_TEMP $item.id
+            gh run download $item.run --repo $repo -n shoujo-G0-unpacked-folder-zip -D "$root/input"
+            if ($LASTEXITCODE) {throw 'Cannot retrieve the original Windows build'}
+            $zip = @(Get-ChildItem -File -Path "$root/input/Shoujo-Unpacked-*.zip")
+            if ($zip.Count -ne 1) {throw 'Expected one player ZIP'}
+            $manifest = Get-Content -Raw -LiteralPath "$root/input/SHA256.txt"
+            $digest = (Get-FileHash -LiteralPath $zip[0].FullName -Algorithm SHA256).Hash
+            if ($manifest -notmatch ('(?im)^\s*'+$digest+'\s+'+[regex]::Escape($zip[0].Name)+'\s*$')) {throw 'Windows ZIP integrity check failed'}
+            Expand-Archive -LiteralPath $zip[0].FullName -DestinationPath "$root/game"
+            $exe = @(Get-ChildItem -File -Recurse -LiteralPath "$root/game" -Filter '少女计划.exe')
+            if ($exe.Count -ne 1) {throw 'Expected one extracted Windows player'}
+            $item.file = $zip[0].Name
+          }
+          $source | ConvertTo-Json | Set-Content -LiteralPath "$out/inputs.json" -Encoding utf8
+      - name: Same runner, original 16s helper and 25s click deadlines, AB then BA
+        if: ${{ !cancelled() && steps.inputs.outcome == 'success' }}
+        run: |
+          # A failed case must not suppress the counterpart. Every non-zero
+          # exit is accumulated and fails this job after the four reports.
+          $PSNativeCommandUseErrorActionPreference = $false
+          $bad = @()
+          foreach ($trial in @('baseline-interaction','candidate-interaction','candidate-restart','baseline-restart')) {
+            $id,$scope = $trial.Split('-')
+            $exe = @(Get-ChildItem -File -Recurse -LiteralPath "$env:RUNNER_TEMP/$id/game" -Filter '少女计划.exe')
+            if ($exe.Count -ne 1) {throw 'Unexpected player path'}
+            $out = New-Item -ItemType Directory -Path "dist/warp-reports/$trial"
+            $env:G0_CASE_TRACE = Join-Path $out.FullName 'trace.json'
+            Write-Host "Starting $trial"
+            node desktop/verify/windows.mjs --exe $exe[0].FullName --out $out.FullName --only functional --functional-scope $scope --mode smoke --graphics software
+            $failed = ($LASTEXITCODE -ne 0)
+            if ($failed -or !(Test-Path -LiteralPath $env:G0_CASE_TRACE) -or !(Test-Path -LiteralPath "$out/report.json")) { $bad += $trial }
+          }
+          if ($bad.Count) {throw "Failures retained in: $($bad -join ', ')"}
+      - name: Retain four separate raw reports and their timings even on timeout
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: shoujo-G0-123-warp-pair
+          path: dist/warp-reports/
+          if-no-files-found: error

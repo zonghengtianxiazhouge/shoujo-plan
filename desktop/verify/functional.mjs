@@ -11,6 +11,7 @@ import {fixture,restore,openGame,assertSceneOnly,requireScene,returnToScene,init
 import {exportedNative as exported} from "./manual-json-observation.mjs";
 import {windowTransitions} from "./native-ui.mjs";
 import {launch,normalExit,requireCleanExit} from "./process.mjs";
+import {note} from "./warp-sample.mjs";
 
 async function mock(){
   const marker="fixture-"+randomUUID(),id="g0-local-fixture",seen={lists:0,queries:0,wrongAuth:0,other:0};
@@ -145,32 +146,45 @@ export async function walkthrough(app,tmp,add){
 export async function verifyRestart(app,opts,profile,tmp){
   // Dedicated profile seeded immediately before closing. No 120x sample, native
   // chooser, or earlier failed test can change this checkpoint under our feet.
+  note("initialize");
   const start=fixture(1);await initializeBenchmarkFixture(app,opts,start,tmp);
+  note("seeded");
   await go(app.page,"observe");await waitPaused(app.page,start.nowMs);
   const before=readRuntimeCache(await checkpoint(app.page)),expected=readManualSave(start.data);
   assert.deepEqual(before.snapshot,expected);assert.ok(before.timeline?.id,"No pre-close game timeline");
+  note("snapshot-verified");
   const close=requireCleanExit(await normalExit(app));
+  note("first-exit");
   await app.close();
   const next=await launch("electron",opts,profile);
   try{
+    note("first-resume");
     await resumeTestTown(next.page);
+    note("first-resumed");
     assert.ok(!await next.page.locator("#town-start").isVisible(),"Startup lost saved runtime and showed first-visit screen");
     assert.equal(await next.page.locator("#clock-pause").getAttribute("aria-pressed"),"true");
     const reopened=readRuntimeCache(await checkpoint(next.page));assert.deepEqual(reopened.snapshot,expected);
     assert.equal(reopened.timeline?.id,before.timeline.id,"Relaunch lost its timeline");
+    note("timeline-verified");
     await requireScene(next.page);
+    note("offline-settings");
     // Set a different offline multiplier via the genuine settings page. A same-seed fresh
     // start or a missed shutdown checkpoint cannot explain >=60 virtual seconds in the idle gap.
     await settings(next.page,"general");const off=next.page.locator("#offline-rate");
+    note("in-settings");
     await off.fill("30");await off.press("Tab");await go(next.page,"observe");
     const play=next.page.locator("#clock-pause");await hitClick(play);
     await next.page.waitForFunction(()=>document.querySelector("#clock-pause").getAttribute("aria-pressed")==="false");
     const preClose=Date.parse(await next.page.locator("#time").getAttribute("datetime"));
+    note("playing");
     const secondClose=requireCleanExit(await normalExit(next));await next.close();
+    note("second-exit");
     await sleep(2600);
     const resumed=await launch("electron",opts,profile);
     try{
+      note("second-resume");
       await resumeTestTown(resumed.page);await requireScene(resumed.page);
+      note("second-resumed");
       await resumed.page.waitForFunction(t=>Date.parse(document.querySelector("#time").dateTime)>=t,preClose+60_000,{timeout:30_000});
       const after=Date.parse(await resumed.page.locator("#time").getAttribute("datetime"));
       return {cleanOsWindowClose:true,closeEvidence:[close,secondClose],sameProfile:true,sameTimeline:true,fixtureSha256:start.sha256,restoredSnapshotEqual:true,restoredSeed:start.seed,restoredTimeMs:start.nowMs,

@@ -8,6 +8,7 @@ import { readManualSave, readRuntimeCache, writeRuntimeCache } from "../src/stor
 import { officialTown } from "../src/app/town-session.ts";
 import { APPEARANCE_KEY } from "../src/player/appearance.ts";
 import { TOWN_RUNTIME_KEY } from "../src/player/runtime.ts";
+import {note} from "../desktop/verify/warp-sample.mjs";
 
 const fixtureClock = new Date("2026-12-20T06:00:00Z");
 const output = "dist/frontend-evidence";
@@ -95,20 +96,27 @@ async function leaveChart(page) {
 export async function revealControl(control){
   const page=control.page();
   await control.waitFor({state:"visible"});
+  note("visible");
   // The running town fades its transport to opacity zero until hovered.
   const target=await control.elementHandle();
+  note("handle");
   const {x,y}=await target.evaluate(el=>{
     const r=el.getBoundingClientRect();
     return {x:Math.floor(r.left+r.width/2),y:Math.floor(r.top+r.height/2)};
   });
   try{
+    note("center");
     await page.mouse.move(x,y);
+    note("moved");
     await page.waitForFunction(el=>el.checkVisibility({opacityProperty:true,visibilityProperty:true}),target,{polling:40});
+    note("unfaded");
   }finally{await target.dispose();}
 }
 export async function hitClick(control){
   const start=performance.now();
+  note("begin-click",{settings:String(control).includes('data-page="settings"')});
   await revealControl(control);
+  note("revealed");
   const proof=await control.evaluateHandle(el=>{
     const r=el.getBoundingClientRect(),x=Math.floor(r.left+r.width/2),y=Math.floor(r.top+r.height/2);
     if(!el.checkVisibility({opacityProperty:true,visibilityProperty:true})||el.matches(":disabled")||
@@ -119,10 +127,14 @@ export async function hitClick(control){
     return result;
   });
   try{
+    note("prepared");
     const {x,y}=await proof.jsonValue();
+    note("before-click");
     assert.ok(performance.now()-start<25_000,"Timed out before click on "+control);
     await control.page().mouse.click(x,y);
+    note("click-returned");
     assert.equal((await proof.jsonValue()).trusted,true,"No trusted left click on "+control);
+    note("trusted",{elapsed:Math.round(performance.now()-start)});
     assert.ok(performance.now()-start<25_000,"Click exceeded 25 s on "+control);
   }finally{await proof.dispose();}
 }

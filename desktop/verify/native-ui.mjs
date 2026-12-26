@@ -3,6 +3,7 @@ import {readFile} from "node:fs/promises";
 import {join,basename} from "node:path";
 import assert from "node:assert/strict";
 import {ps} from "./process.mjs";
+import {note} from "./warp-sample.mjs";
 import {desktopRendererEvidence} from "../test/native-renderer-diagnostic.mjs";
 
 export async function activateGameLoad(p){
@@ -43,7 +44,7 @@ export async function ownedDialog(app,kind,path,click){
 export async function windowTransitions(app,runHelper=ps){
   const run=async op=>JSON.parse(await runHelper("window-modes.ps1",[app.cp.pid,op],16_000));
   const checks={};let operation,started;
-  const step=(name,fn)=>{operation=name;started=performance.now();return fn();};
+  const step=(name,fn)=>{note("window",{name});operation=name;started=performance.now();return fn();};
   const probe=(name,op)=>step(name+":"+op,()=>run(op));
   try{
     checks.normal=await probe("normalize","window");checks.maximized=await probe("maximize","max");checks.restored=await probe("restore","window");
