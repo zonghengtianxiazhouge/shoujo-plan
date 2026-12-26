@@ -18,6 +18,8 @@
 .power-fields :is(select,input) { box-sizing:border-box; width:100%; min-width:0; min-height:44px; padding:5px 8px; font:inherit; font-size:15px; color:var(--ui-ink); border:1px solid var(--ui-line); border-radius:9px; background:var(--ui-surface); }
 .power-fields :is(button,p) { grid-column:1/-1; }
 .power-card .wish-section { padding:0; border:0; }
+.power-card #wish-service { overflow-wrap:anywhere; }
+.power-card #wish-service summary { cursor:pointer; }
 .power-dialog .power-card details summary { color:var(--ui-strong); min-height:44px; line-height:26px; }
 .power-dialog .inline-notice:not(:empty) { position:sticky; bottom:0; background:var(--ui-surface); border-radius:var(--ui-control-radius); padding:8px 12px; box-shadow:var(--ui-control-shadow); }
 @media(max-width:600px) {

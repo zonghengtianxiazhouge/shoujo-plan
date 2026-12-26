@@ -19,6 +19,7 @@ import type { WishStatus } from "../divine/wishes.ts";
 import type { Feedback } from "../observation/types.ts";
 import { interactionView } from "../interaction/state.ts";
 import { log as mindLog } from "../interaction/mind/types.ts";
+import { diarySupplements } from "../interaction/mind/diary.ts";
 import { gestureOf, liveTrial, liveOffer, trialWindow } from "../interaction/voice-book.ts";
 import { offerWindow } from "../interaction/voice-scenes.ts";
 import { sharedSide, voiceReading } from "./voice-reader.ts";
@@ -44,8 +45,11 @@ export const oracleLabels: Readonly<Record<WishStatus,string>> = {
   timeout:"处理超时，请重试",unavailable:"服务暂不可用，请重试",
 };
 
-export function conversationDelivery(turn: Pick<Turn,"reply"|"receipt"|"silence">, jobs: readonly Job[],pause?:string) {
-  if (turn.reply) return {text:"",retry:false};
+export function conversationDelivery(turn: Pick<Turn,"reply"|"receipt"|"silence"|"sent">, jobs: readonly Job[],pause?:string) {
+  if (turn.reply) {
+    const noted=turn.reply.takeIdea&&turn.receipt?.scene?.idea==="memo";
+    return {text:turn.sent?.paper?(noted?"已记下便签":"没留下便签"):"",retry:false};
+  }
   if (turn.silence) return {text:pause??"澪没有开口。",retry:false};
   if (turn.receipt?.scope==="outside"&&turn.receipt.disposition===outsideConversationNotice)
     return {text:outsideConversationNotice,retry:false};
@@ -200,13 +204,18 @@ export function mioPlayer(engine: SimulationEngine, definition: ReturnType<typeo
         delivery:revision==="replaced"||revision==="pending"?delivery.text:disabled.has(t.id)&&!t.receipt?disabledMessage:formal ? delivery.text : t.reply ? "" : legacyError ? errors[legacyError] + "，可以重试。" : related.some(j=>j.status==="expired") ?
           "这次没有收到回复。" : "已送达，等待澪回应。", retry:delivery.retry };
     });
-    const diaryEntries = pages.map(p=>({date:new Date(p.day * DAY_MS).toISOString().slice(0,10),
-      text:p.result?.diary ?? (formal ? "尚无日记" : "这一天的日记还没有写入。"),source:p.result ? mode(p.result.mode) : "",complete:!!p.result}));
-    const diaryPages = pages.map(p=>({date:new Date(p.day * DAY_MS).toISOString().slice(0,10),text:p.result ?
-      p.result.diary + " 〔"+mode(p.result.mode)+"〕":"这一天的日记还没有写入。"}));
+    const supplements=diarySupplements(engine);
+    const diaryEntries = pages.map(p=>{
+      const copy=supplements.get(p.day);
+      return {date:new Date(p.day * DAY_MS).toISOString().slice(0,10),
+        text:copy?.text??p.result?.diary??(formal?"尚无日记":"这一天的日记还没有写入。"),
+        source:copy?.text?"补写":p.result?mode(p.result.mode):"",complete:!!p.result,
+        ...copy&&!copy.text&&p.result?.mode==="mock"?{supplementDay:p.day}:{}};
+    });
+    const diaryPages=diaryEntries.map(p=>({date:p.date,text:p.complete?p.text+" 〔"+p.source+"〕":"这一天的日记还没有写入。"}));
     return { thread:turns.map(t => [t.input && "你　" + t.input, t.reply ? "澪　" + displayReply(t)!.text + " 〔" + conversationReply(t)!.source + "〕" :
       (silent.get(t.id)??t.receipt?.disposition ?? "等待回应")].filter(Boolean).join("\n")).join("\n\n"),
-      diary:pages.map(p => new Date(p.day * DAY_MS).toISOString().slice(0,10) + "　" + (p.result ? p.result.diary + " 〔" + mode(p.result.mode) + "〕" : "等待写入")).join("\n\n"),
+      diary:diaryPages.map((p,i)=>p.date+"　"+(diaryEntries[i]!.complete?p.text:"等待写入")).join("\n\n"),
       diaryPages, conversation, diaryEntries,heardPlayer:turns.some(t=>!!heardDialogue(t,engine.nowMs)),
       jobs:jobs.filter(j => ["waiting","ready","running","failed"].includes(j.status)).map(j => j.task + " · " +
         (j.error ? errors[j.error] : j.status === "waiting" ? "等待回复时机" : j.status === "running" ? "进行中或上次中断" : "待处理")).join("\n"),
@@ -217,7 +226,18 @@ export function mioPlayer(engine: SimulationEngine, definition: ReturnType<typeo
     models[channel]=model||"按任务配置";
     status[channel]="真实模型已连接 · "+models[channel];
   }
+  function disconnected(channel:Channel){
+    models[channel]="";status[channel]="离线示例";
+  }
   return { formal, models,status,journal,diagnostics,cancelGeneration:session.cancelGeneration,
+    get wishOffer(){return session.wishOffer;},
+    get sharingWish(){return session.sharingWish;},
+    shareWish(){
+      if(models.wish)throw Error("神谕已有连接，请先断开。");
+      const label=session.shareWish(reason=>{status.wish="请求失败 · "+reason;});
+      models.wish=label;
+      status.wish="本次沿用交流服务 · "+label;
+    },
     canEnablePairs:session.canEnablePairs,appendLine:session.appendLine,get merging(){return session.merging;},
     schoolLife:session.schoolLife,aoniwa:session.aoniwa,
     get pairProblem(){return session.pairProblem;},
@@ -237,6 +257,7 @@ export function mioPlayer(engine: SimulationEngine, definition: ReturnType<typeo
     },
     retryConversation:(owner:string)=>session.retry({kind:"conversation",owner}),
     retryDiary:()=>session.retry({kind:"diary"}),
+    supplementDiary:session.supplementDiary,
     get backgroundSocial(){return session.backgroundSocial;},
     pendingDay:session.pendingDay, settleOfflineDay:session.settleOfflineDay, deferOfflineThrough:session.deferOfflineThrough,
     interruptOffline:session.interruptOffline,
@@ -269,8 +290,9 @@ export function mioPlayer(engine: SimulationEngine, definition: ReturnType<typeo
       }
     },
     disconnect(channel:Channel) {
+      if(channel==="ordinary"&&session.sharingWish)disconnected("wish");
       if (channel === "ordinary") session.ordinary(); else session.wish();
-      models[channel] = ""; status[channel] = "离线示例";
+      disconnected(channel);
       if (channel === "ordinary") ordinaryChanged(false);
     },
     async say(text:string,pointedAt?:string,edit?:Pick<Sent,"replaces"|"paper">):Promise<Feedback> {
@@ -340,8 +362,11 @@ export function mioPlayer(engine: SimulationEngine, definition: ReturnType<typeo
       engine.advanceVirtual(0);
       return power === "rain" ? "澪所在地点下起了阵雨。" : formal ? "60 元已到账。" : "两枚硬币已到账。";
     },
-    async wish(text:string) {
+    async wish(text:string,accepted?:()=>void) {
+      if(session.sharingWish)status.wish="本次沿用交流服务 · "+models.wish;
       const result = (await session.submit(request(),text)).status;
+      if(result==="applied"||result==="registered")accepted?.();
+      if(result==="unavailable"&&session.sharingWish&&status.wish.startsWith("请求失败"))return status.wish;
       return formal ? oracleLabels[result] : (models.wish ? "真实模型" : "离线示例") + " · " + legacyWishes[result];
     }
   };

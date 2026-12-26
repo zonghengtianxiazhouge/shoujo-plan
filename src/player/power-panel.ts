@@ -4,6 +4,7 @@ import { stampTime } from "./folio-elements.ts";
 import type { PlayerRuntime } from "./runtime.ts";
 import type { Feedback } from "../observation/types.ts";
 import { canUseOracle } from "./discovery.ts";
+import { exactTownIntent, supportIdea } from "../content/town/interventions.ts";
 import { icon, type Icon } from "./icons.ts";
 import { element, setText } from "./reading-elements.ts";
 
@@ -27,7 +28,8 @@ const entry = (key:string,title:string,glyph:Icon,content:string) => `
     <div class="power-controls" id="${key}-controls" hidden>${content}</div>
   </section>`;
 
-export function createPowerPanel(world:PlayerRuntime,redraw:()=>void,showGifts?:()=>void,returnToScene?:()=>void,wind=false) {
+export function createPowerPanel(world:PlayerRuntime,redraw:()=>void,showGifts?:()=>void,returnToScene?:()=>void,wind=false,
+  service?:(action:"share"|"settings")=>void|Promise<string>) {
   const node=element("dialog","power-dialog");node.id="panel";node.setAttribute("aria-labelledby","power-title");
   const powers=[["weather","天象","sun"],["gift","赐予","gift"],["passage","通行","door"],["oracle","神谕","speech"]] as const;
   node.innerHTML=`${edgeBar(true,wind)}
@@ -54,8 +56,18 @@ export function createPowerPanel(world:PlayerRuntime,redraw:()=>void,showGifts?:
       <label>持续时间（世界内）<select id="passage-duration" required></select></label>
       <p id="passage-hint" class="muted" hidden></p><button type="submit" class="ui-button" id="apply-passage">更改通行</button></form>`)}
     ${entry("oracle","神谕","speech",`
-      <div class="wish-section"><form id="wish-form"><label for="wish-text">你希望发生什么？</label>
-      <textarea id="wish-text" rows="2" maxlength="2048" required placeholder="写下你的愿望…" autocomplete="off"></textarea>
+      <div class="wish-section">
+      <details id="wish-service" hidden>
+        <summary id="wish-source"></summary>
+        <p id="wish-offer"></p>
+        <p>复杂愿望可以创造机会，不能替澪做决定。联网会发送愿望，按需查阅人物记忆、关系和小镇经历。最多规划 3 次、复核 1 次，均可能计费。</p>
+        <button type="button" class="ui-button" id="wish-share">本次使用交流服务</button>
+        <button type="button" class="ui-button" id="wish-local">改回本机处理</button>
+        <button type="button" class="ui-button" id="wish-settings">神谕设置</button>
+      </details>
+      <form id="wish-form"><label for="wish-text">你希望发生什么？</label>
+      <textarea id="wish-text" rows="2" maxlength="2048" required placeholder="写下你的愿望…" autocomplete="off" aria-describedby="wish-hint"></textarea>
+      <p id="wish-hint" hidden></p>
       <button type="submit" class="ui-button ui-primary">降下神谕</button></form><p id="wish-outcome" class="muted"></p></div>
       <button type="button" id="chance-pocket" hidden>翻开手账 · 留给澪的　↗</button>`)}
       <p id="holdings" class="muted" hidden></p>
@@ -95,7 +107,8 @@ export function createPowerPanel(world:PlayerRuntime,redraw:()=>void,showGifts?:
       e.preventDefault();tab.click();tab.focus();
     }else if(e.key==="Enter"&&e.target instanceof Element&&e.target.closest(".divine-menu")){
       e.preventDefault();
-      el("power-"+selected).querySelector<HTMLElement>(".power-controls:not([hidden]) :is(button,textarea,select):not(:disabled,[hidden])")?.focus();
+      if(selected==="oracle"&&!wish.disabled)wish.focus();
+      else el("power-"+selected).querySelector<HTMLElement>(".power-controls:not([hidden]) :is(button,textarea,select):not(:disabled,[hidden])")?.focus();
     }
   });
   let jobId=0;
@@ -153,9 +166,39 @@ export function createPowerPanel(world:PlayerRuntime,redraw:()=>void,showGifts?:
     if(!options.places.some(p=>p.id===place.value)||!options.durations.includes(mins)||!["open","close"].includes(passageAction.value)){refresh();return;}
     void run(g=>g.performPower({kind:"passage",place:place.value,closed:passageAction.value==="close",durationMinutes:mins}));
   };
+  const serviceMenu=el<HTMLDetailsElement>("wish-service");
+  const submit=el<HTMLFormElement>("wish-form").querySelector<HTMLButtonElement>("button")!;
+  function wishRoute(game:Game,input:string){
+    if(!game.aoniwa||!input)return;
+    if(exactTownIntent(input))return "exact";
+    if(game.models.wish)return "connected";
+    return supportIdea(input)?"support":"choose";
+  }
+  btn("wish-settings").onclick=()=>{if(!blocked()){setText(note,"");void service?.("settings");}};
+  btn("wish-share").onclick=async()=>{
+    const game=world.game;
+    if(blocked()||!game?.wishOffer||game.models.wish||!service)return;
+    const id=++jobId;
+    const message=await service("share");
+    if(id===jobId&&world.game===game){
+      if(game.sharingWish)serviceMenu.open=false;
+      setText(note,message??"");redraw();
+    }
+  };
+  btn("wish-local").onclick=()=>{
+    if(!world.game?.models.wish||blocked())return;
+    serviceMenu.open=false;
+    void run(g=>{g.disconnect("wish");return "神谕恢复本机处理。";});
+  };
   el<HTMLFormElement>("wish-form").onsubmit=e=>{
     e.preventDefault();const text=wish.value.trim(),game=world.game;
-    if(text&&game&&canUseOracle(game.powers())&&!blocked())void run(g=>g.wish(text));
+    if(!text||!game||!canUseOracle(game.powers())||blocked())return;
+    if(service&&wishRoute(game,text)==="choose"){
+      serviceMenu.open=true;el("wish-source").focus();return;
+    }
+    void run(g=>g.wish(text,()=>{
+      if(world.game===g&&wish.value.trim()===text)wish.value="";
+    }));
   };
   function refresh(p=world.game!.powers()){
     const busy=blocked(),modern=!!p.modern,oracle=canUseOracle(p);
@@ -212,15 +255,39 @@ export function createPowerPanel(world:PlayerRuntime,redraw:()=>void,showGifts?:
     const passageHint=!place.options.length?"目前没有可以改变通行状态的公共地点。":
       !place.value?"先选择一个公共地点。":!duration.value?"先选择有效期限。":"";
     el("passage-hint").hidden=!passageHint;setText(el("passage-hint"),passageHint);
-    setText(el("wish-outcome"),oracle?p.last:"");
+    const game=world.game;
+    const guide=oracle&&!!game?.aoniwa;
+    const route=guide?wishRoute(game,wish.value.trim()):undefined;
+    setText(submit,service&&route==="choose"?"选择神谕服务":"降下神谕");
+    const choosing=!!service&&route==="choose"&&serviceMenu.open;
+    submit.hidden=choosing;
+    el("wish-hint").hidden=!guide||choosing;
+    serviceMenu.hidden=!guide||!service;
+    if(guide){
+      const connected=!!game.models.wish,offer=game.wishOffer;
+      setText(el("wish-source"),game.sharingWish?"沿用交流服务 · "+game.models.wish:
+        connected?"已连接神谕服务 · "+game.models.wish:"仅用本机 · 选择神谕服务");
+      const offerText=connected?"":offer?.issue??(offer?"沿用交流服务："+offer.label+"。断开交流或读档后失效。":
+        "没有可沿用的交流服务，可单独连接。");
+      el("wish-offer").hidden=!offerText;setText(el("wish-offer"),offerText);
+      btn("wish-share").hidden=connected||!offer||!!offer.issue;
+      btn("wish-local").hidden=!connected;
+      for(const action of ["wish-share","wish-settings","wish-local"])btn(action).disabled=busy;
+      setText(el("wish-hint"),!route?"本机可办「给澪 60 元」「让澪的公寓下雨」。":
+        route==="exact"?"这句由本机处理，不会联网。":
+        route==="connected"?"将发送愿望并按需查阅小镇记录，可能多次计费。":
+        route==="support"?"本机会尝试创造机会，由她自己决定。":"这句需要先选择神谕服务。");
+    }
+    setText(el("wish-outcome"),oracle&&p.last!==note.textContent?p.last:"");
     wish.disabled=busy||!oracle;
-    el<HTMLFormElement>("wish-form").querySelector<HTMLButtonElement>("button")!.disabled=wish.disabled||!wish.value.trim();
+    submit.disabled=wish.disabled||!wish.value.trim();
   }
   const update=()=>refresh();
   for(const select of [giftKey,place,duration])select.addEventListener("change",update);
   qty.addEventListener("input",update);wish.addEventListener("input",update);
+  serviceMenu.addEventListener("toggle",update);
   return {node,refresh,open(){refresh();if(!node.open){node.showModal();btn("tab-"+selected).focus({preventScroll:true});}},reset(){
     selected="weather";jobId++;wish.value="";qty.value="1";giftKey.replaceChildren();place.replaceChildren();duration.replaceChildren();passageAction.value="open";
-    el<HTMLDetailsElement>("gift-custom").open=false;setText(note,"");refresh();
+    serviceMenu.open=false;el<HTMLDetailsElement>("gift-custom").open=false;setText(note,"");refresh();
   }};
 }

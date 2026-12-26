@@ -10,6 +10,8 @@ import {playerRuntime} from "../src/player/runtime.ts";
 import {readRuntimeCache,readManualRecord,writeManualSave} from "../src/storage/schemas.ts";
 import {SkyVolume} from "../src/life3d/walk/sky-volume.ts";
 import {officialTown} from "../src/app/town-session.ts";
+import {policyKey} from "../src/app/model-policy.ts";
+import {ledger} from "../src/app/model-meter.ts";
 import {mioPlayer} from "../src/player/mio.ts";
 import {interactionMock} from "../src/model/interaction-mock.ts";
 import {DAY_MS} from "../src/core/clock.ts";
@@ -96,6 +98,86 @@ test("正式桌面将三种原始协议与旧版官方请求交给宿主；分�
     assert.equal((await providerCompletion({protocol,baseURL,effort:"xhigh"},"unit","test-only","system","words",128,undefined,unavailable)).text,"fixture");
   assert.equal((await officialCompletion("unit","test-only","system","words",80,undefined,new URL("https://unused.invalid/chat/completions"))).text,"fixture");
   assert.equal(calls.length,6);assert.equal(new Set(calls.map(r=>r.id)).size,6);
+});
+test("神谕只在明确选择后沿用当前表达授权，单独计费，断开、换档和独立服务互不串线",async t=>{
+  const seen:DesktopModelRequest[]=[];
+  const root={protocol:"chat",baseURL:"http://127.0.0.1:18000/v1"} as const;
+  const voice={...root,baseURL:root.baseURL+"/voice"};
+  const saved={lane:"ordinary",profile:"00000000-0000-4000-8000-000000000005",slot:"root"} as const;
+  const plan={operations:[{op:"resource",actor:"lead",key:"cny",delta:3}]};
+  let fail=false;
+  fixture(t,{modelRequest:async p=>{
+    seen.push(p);
+    const prompt=JSON.parse(p.body!).messages.at(-1).content;
+    if(fail)throw Error("fixture");
+    const answer=prompt.startsWith("返回 {")?{ok:true}:JSON.parse(prompt).candidate?{kind:"match"}:{kind:"plan",plan};
+    return {status:200,text:JSON.stringify({choices:[{finish_reason:"stop",message:{content:JSON.stringify(answer)}}],
+      usage:{prompt_tokens:20,completion_tokens:12}})};
+  }});
+  const town=officialTown(),engine=town.start(undefined,"aoniwa");
+  engine.advanceVirtual(6*DAY_MS);
+  const game=mioPlayer(engine,town),request="请给澪三块钱作零用。";
+  t.after(()=>game.close());
+  assert.ok(game.powers().oracle);
+  const split={express:{provider:voice,model:"speech",key:saved}};
+  async function connect(rules={},overrides:Parameters<typeof game.connect>[5]=split){
+    localStorage.setItem(policyKey,JSON.stringify({version:1,rules:{all:{prices:"1 1 1 1"},...rules}}));
+    await game.connect("ordinary","main",saved,undefined,root,overrides);
+  }
+  await connect();
+  const before=seen.length,initial=game.powers().coins!;
+  assert.match(await game.wish(request),/未能生效/);
+  game.shareWish();assert.throws(()=>game.shareWish(),/已有连接/);
+  assert.equal(await game.wish("给澪 60 元"),"神谕已生效");
+  assert.equal(await game.wish("让澪的公寓下雨"),"神谕已生效");
+  assert.equal(seen.length,before);
+  assert.equal(await game.wish(request),"神谕已生效");
+  assert.equal(game.powers().coins,initial+63);
+  assert.deepEqual(ledger().slice(before).map(r=>r.kind),["plan","verify"]);
+  for(const p of seen.slice(before)){
+    assert.deepEqual(p.savedCredential,{...saved,slot:"express"});
+    assert.equal("apiKey" in p,false);
+    assert.equal(p.baseURL,voice.baseURL);assert.equal(JSON.parse(p.body!).model,"speech");
+  }
+  const restored=mioPlayer(town.restore(engine.snapshot()),town);
+  try{assert.equal(restored.models.wish,"");assert.throws(()=>restored.shareWish(),/先连接/);}finally{restored.close();}
+  fail=true;assert.match(await game.wish(request),/请求失败/);fail=false;
+  assert.match(game.status.ordinary,/已连接/);assert.equal(game.powers().coins,initial+63);
+  game.disconnect("ordinary");assert.equal(game.models.wish,"");
+  for(const rules of [{plan:{enabled:false}},{verify:{enabled:false}},{plan:{model:"other"}},
+    {plan:{slot:"root"}},{verify:{slot:"root"}},{all:{slot:"root",prices:"1 1 1 1"}},{verify:{effort:"high"}}]){
+    await connect(rules);const count=seen.length;
+    assert.throws(()=>game.shareWish(),/关闭|单独连接/);
+    assert.match(await game.wish(request),/未能生效/);
+    assert.equal(seen.length,count);game.disconnect("ordinary");
+  }
+  // A task in the old connection form is a real binding too; matching
+  // the model or even the URL is insufficient for a different credential.
+  for(const overrides of [{...split,plan:{provider:root,model:"speech",key:saved}},
+    {...split,verify:{provider:voice,model:"speech",key:saved}}]){
+    await connect({},overrides);const count=seen.length;
+    assert.throws(()=>game.shareWish(),/单独连接/);
+    assert.match(await game.wish(request),/未能生效/);
+    assert.equal(seen.length,count);game.disconnect("ordinary");
+  }
+  for(const rules of [{all:{slot:"root",prices:"1 1 1 1"}},{plan:{slot:"root"},verify:{slot:"root"}}]){
+    await connect(rules,{});const count=seen.length;
+    game.shareWish();assert.equal(seen.length,count);
+    assert.equal(await game.wish(request),"神谕已生效");
+    assert.equal(seen.length,count+2);
+    for(const p of seen.slice(count)){
+      assert.equal(p.baseURL,root.baseURL);assert.equal(JSON.parse(p.body!).model,"main");
+      assert.equal(p.savedCredential?.profile,saved.profile);
+    }
+    game.disconnect("ordinary");
+  }
+  await connect({plan:{cap:0}});game.shareWish();
+  const count=seen.length;
+  assert.match(await game.wish(request),/预算/);assert.equal(seen.length,count);
+  game.disconnect("wish");game.disconnect("ordinary");
+  await connect();await game.connect("wish","independent","",undefined,root);
+  assert.throws(()=>game.shareWish(),/已有连接/);
+  game.disconnect("ordinary");assert.equal(game.models.wish,"independent");
 });
 test("已记住的请求只把对应任务引用发给宿主；离开正式桌面不能回退网络",async t=>{
   const seen:DesktopModelRequest[]=[];

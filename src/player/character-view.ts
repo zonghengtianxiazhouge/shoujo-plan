@@ -1,6 +1,7 @@
 import { castIds, townCards } from "../content/town/cast.ts";
 import type { SimulationEngine } from "../core/engine.ts";
 import { trustOf } from "../interaction/context.ts";
+import { currentAttitude,usesMind } from "./attitude.ts";
 import { interactionView } from "../interaction/state.ts";
 import { project } from "../life/attributes.ts";
 import { personalLifeView } from "../life/goal-view.ts";
@@ -86,7 +87,8 @@ export function inspectTownPerson(engine:SimulationEngine,life:LifeConfig,reques
   section("人际关系",[
     ...castIds.filter(id=>id!==actor).map(id=>({label:relationName(id),
       value:relationName(actor)+"对"+relationName(id)+" "+number(s.relationships[actor]?.[id]??0)+" · "+relationName(id)+"对"+relationName(actor)+" "+number(s.relationships[id]?.[actor]??0)})),
-    {label:"对你",value:"信任 "+number(trustOf(interaction,{getAttribute:k=>engine.attribute(k)},actor))+" · 依赖 "+number(interaction.dependency[actor]??0)},
+    ...usesMind(engine)?actor==="lead"?currentAttitude(engine):[]:
+      [{label:"对你",value:"信任 "+number(trustOf(interaction,{getAttribute:k=>engine.attribute(k)},actor))+" · 依赖 "+number(interaction.dependency[actor]??0)}],
   ]);
   section("心愿",plans.goals.map(g=>({label:g.label,value:g.status})));
   section("正在经历",currentExperiences(s,actor));
