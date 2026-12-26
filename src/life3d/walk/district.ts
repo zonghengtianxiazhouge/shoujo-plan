@@ -8,7 +8,7 @@ import * as T from "three";
 import {loadPlace,release,retained} from "../assets.ts";
 import {type Plan,type TownPath,type Point} from "./path.ts";
 import type {Traffic} from "./traffic.ts";
-import { ink, skies } from "./surface.ts";
+import { ink, seatDepth, skies } from "./surface.ts";
 import { Daylight } from './daylight.ts';
 import {season,shower} from './weather.ts';
 import {frontWindows} from './shopglass.ts';
@@ -193,6 +193,7 @@ export async function buildDistrict(render:T.WebGLRenderer,plan:Plan,nav:TownPat
  // Also inspect the spare models that can replace a seated pupil at lunch.
  // New finishes outside the crowd range keep the unabridged material.
  if(!crowdFinishes(shapes.values()))cloth.defines=undefined;
+ else school.addDepth(seatDepth(day));
  const corners=roadMirrors(scene,plan,shapes.get('junctionLens')!,day);
  const walls=material('architecture'),canopy=ink('canopy',clock,axis,day);
  const layouts=paintLayouts(render,walls);
@@ -227,6 +228,7 @@ export async function buildDistrict(render:T.WebGLRenderer,plan:Plan,nav:TownPat
  const pivot=new T.Object3D(),chunks:{mesh:{visible:boolean},x:number,z:number,max:number}[]=[];
  const lots=staticLots(scenery.sight);
  const horizon=new Map<string,Plan["items"][]>();
+ const firstFixed=scene.children.length;
  for(const items of batches.values()){
   const [name,x,y,z,a]=items[0]!;
   const g=shapes.get(name);if(!g)throw Error('缺少模型 '+name);
@@ -293,6 +295,7 @@ export async function buildDistrict(render:T.WebGLRenderer,plan:Plan,nav:TownPat
   }
  }
  lots.install(scene);
+ pass.street.includeFixed(scene.children.slice(firstFixed));
  for(const [name,groups] of horizon)scene.add(backdrop(name,shapes.get(name)!,material(name),groups,scenery.sight));
  let chunkX=Infinity,chunkZ=Infinity;
  function moving(name:string,controls?:{value:T.Vector4}){
@@ -404,7 +407,11 @@ export async function buildDistrict(render:T.WebGLRenderer,plan:Plan,nav:TownPat
    chunkX=x;chunkZ=z;
    for(const b of chunks){
     const d=(b.x-x)**2+(b.z-z)**2;
-    b.mesh.visible=d<b.max*b.max;
+    const visible=d<b.max*b.max;
+    if(b.mesh.visible!==visible){
+     b.mesh.visible=visible;
+     pass.street.fixedChanged();
+    }
    }
   }
   doorways(point,dt,cut,corridor);

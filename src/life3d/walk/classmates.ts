@@ -132,7 +132,8 @@ function poseStudent(shape:T.BufferGeometry,material:T.Material,mark:Plan['schoo
  const phase=seed*13.651;
  const speed=.811+.339*Math.abs(Math.sin(seed*4.318));
  let posedAt=NaN,eating=false;
- const student={mesh,pose,bones,first:Number(name.slice(5))*4,origin:new T.Matrix4(),dirty:true};
+ const student={mesh,pose,bones,first:Number(name.slice(5))*4,origin:new T.Matrix4(),dirty:true,
+  depth:undefined as T.SkinnedMesh|undefined};
  function pose(time:number,lunch:boolean){
   if(time===posedAt&&lunch===eating)return;
   posedAt=time;eating=lunch;
@@ -194,6 +195,24 @@ export function classmates(scene:T.Scene,nav:TownPath,shapes:Map<string,T.Buffer
   return {seat,walk};
  });
  bindSeats(pupils.map(p=>p.seat));
+ // Write only the posed silhouettes, before lighting the desks and pupils
+ // behind them. The child inherits visibility and the seat transform;
+ // no second animation, skeleton, lamp or solar caster is created.
+ function addDepth(depth:T.MeshBasicMaterial){
+  for(const {seat} of pupils){
+   const mesh=seat.mesh,mask=mesh.clone(false);
+   mask.name="seatDepth";
+   mask.material=depth;
+   mask.layers.set(0);
+   mask.castShadow=mask.receiveShadow=false;
+   mask.matrix.identity();
+   mask.renderOrder=-1;
+   mask.visible=true;
+   mask.intersectsFrustum=mesh.intersectsFrustum;
+   mesh.add(mask);
+   seat.depth=mask;
+  }
+ }
  const branches=pupils.flatMap(({seat,walk})=>[omitJointDraws(seat.mesh),omitJointDraws(walk.mesh)]);
  function releaseBranches(){
   for(const restore of branches)restore();
@@ -239,6 +258,7 @@ export function classmates(scene:T.Scene,nav:TownPath,shapes:Map<string,T.Buffer
     const name=state.kind+state.look;
     const mesh=seat.mesh;
     mesh.geometry=shapes.get(name)!;mesh.name=name;mesh.visible=true;
+    if(seat.depth)seat.depth.geometry=mesh.geometry;
     if(mesh.position.x!==u||mesh.position.y!==v||mesh.position.z!==w||mesh.rotation.y!==state.yaw){
      mesh.position.set(u,v,w);
      if(mesh.rotation.y!==state.yaw)mesh.rotation.y=state.yaw;
@@ -267,5 +287,5 @@ export function classmates(scene:T.Scene,nav:TownPath,shapes:Map<string,T.Buffer
    if(m.visible&&Math.hypot(m.position.x-eye.x,m.position.z-eye.z)<.414&&Math.abs(m.position.y+1.17-eye.y)<1.17)m.visible=false;
   }
  }
- return {update,visibleFrom};
+ return {update,visibleFrom,addDepth};
 }

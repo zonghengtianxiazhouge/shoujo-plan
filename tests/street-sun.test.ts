@@ -3,6 +3,10 @@ import test from "node:test";
 import * as T from "three";
 import {WebGLShadowMap} from "three/src/renderers/webgl/WebGLShadowMap.js";
 import {StreetSun} from "../src/life3d/walk/street-sun.ts";
+import {staticLots} from "../src/life3d/walk/static-lots.ts";
+import {installShadowCover} from "../src/life3d/walk/shadow-cover.ts";
+import {nearCover} from "../src/life3d/walk/occlusion.ts";
+import {solidPanels} from "../src/life3d/walk/sight.ts";
 
 // Exercise Three's actual traversal, including layer selection, the shadow
 // camera, clearing and sorting. Represent the depth buffer by a few integer
@@ -114,4 +118,79 @@ test("实际日光矩阵、投影、质量、换模、上下文和投影顺序�
   assert.equal(run().draws,"actorabc");
  }finally{prefix.dispose();}
  assert.equal(released(),3);
+});
+
+function placement(name:string,cell=0,depth=19){
+ const mesh=new T.Mesh(new T.BoxGeometry(),new T.MeshLambertMaterial({side:T.DoubleSide}));
+ mesh.name=name;mesh.userData={cell,depth};mesh.layers.mask=7;
+ mesh.castShadow=mesh.receiveShadow=true;
+ mesh.matrixAutoUpdate=mesh.matrixWorldAutoUpdate=false;
+ return mesh;
+}
+
+test("日光复用固定件和成批课桌，跨过距离门槛、借还街景时重新取样，近灯仍逐件选择",()=>{
+ const {run,prefix,scene,a,b,c,eye}=setup();
+ try{
+  const lots=staticLots(),bench=placement("bench");
+  const source=new T.InstancedMesh(bench.geometry,bench.material,2);
+  source.name="classDesk";source.layers.mask=7;source.castShadow=source.receiveShadow=true;
+  source.matrixAutoUpdate=source.matrixWorldAutoUpdate=false;
+  const gate=lots.collect(source)!;
+  const first=scene.children.length;
+  scene.add(bench);lots.install(scene);
+  const desks=scene.getObjectByName("townFittings")!;
+  desks.userData={cell:1,depth:12};
+  prefix.includeFixed(scene.children.slice(first));
+  assert.deepEqual(run().pixels,[19,12,50,5]);
+  assert.equal(run().copies,"save");
+  assert.deepEqual(run(),{pixels:[19,12,50,5],draws:"actor",copies:"load"});
+  assert.equal(bench.parent?.visible,true);
+  eye.layers.set(2);
+  assert.deepEqual(run(),{pixels:[19,12,50,100],draws:"benchtownFittingsc",copies:""});
+  eye.layers.set(0);
+  gate.visible=false;prefix.fixedChanged();
+  assert.deepEqual(run(.008),{pixels:[19,40,50,5],draws:"abbenchcactor",copies:""});
+  assert.equal(run(.008).copies,"save");
+  assert.equal(run(.008).copies,"load");
+  new T.Group().add(a,b,c); // The visit borrows only the three batches.
+  assert.equal(run(.008).draws,"benchactor");
+  prefix.install(a,b,c,()=>0);
+  assert.equal(run(.008).copies,"");
+  gate.visible=true;bench.visible=false;prefix.fixedChanged();
+  assert.equal(run(.008).copies,"save");
+  assert.deepEqual(run(.008),{pixels:[30,12,50,5],draws:"actor",copies:"load"});
+  bench.material.alphaTest=.1;
+  assert.equal(run(.008).copies,"");
+ }finally{prefix.dispose();}
+});
+
+test("校舍不能证明遮挡时重画桌椅，动态投影、替换牌、形变件和子树不写入副本",()=>{
+ const {run,prefix,scene,light}=setup();
+ try{
+  const bench=placement("bench"),wing=placement("schoolWing",0,11),near=nearCover();
+  const roof=[-8,0,-7,8,0,-7,8,0,7,-8,0,7];
+  wing.geometry.setIndex([0,1,2,0,2,3]).setAttribute("position",new T.Float32BufferAttribute(roof,3));
+  for(const mesh of [bench,wing]){
+   const g=mesh.geometry;
+   g.setAttribute("_surface",new T.Float32BufferAttribute(new Float32Array(g.attributes.position!.count),1));
+  }
+  wing.matrixWorld.makeTranslation(0,3,0);
+  near.add(bench);
+  const sign=placement("railNoteApproach"),fan=placement("classFan"),linen=placement("linen"),
+   parent=placement("frame"),child=placement("clock");
+  fan.matrixAutoUpdate=fan.matrixWorldAutoUpdate=true;
+  linen.geometry.morphAttributes.position=[linen.geometry.attributes.position!];
+  parent.add(child);
+  const pieces=[wing,bench,sign,fan,linen,parent];
+  for(const m of [sign,fan,linen,parent,child])m.userData={cell:3,depth:17};
+  scene.add(...pieces);prefix.includeFixed(pieces);
+  installShadowCover(scene,light,solidPanels);
+  assert.doesNotMatch(run().draws,/bench/);
+  assert.equal(run().copies,"save");
+  assert.deepEqual(run(),{pixels:[11,40,50,5],draws:"actorschoolWingrailNoteApproachclassFanlinenframeclock",copies:"load"});
+  wing.castShadow=false;
+  assert.match(run().draws,/bench/);
+  assert.equal(run().copies,"save");
+  assert.deepEqual(run().pixels,[19,40,50,5]);
+ }finally{prefix.dispose();}
 });

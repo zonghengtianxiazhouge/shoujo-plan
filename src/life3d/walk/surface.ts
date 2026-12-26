@@ -360,6 +360,32 @@ const scatter=`
   return mix(grain(st),grain(st+phase),h*h*(3.-2.*h))-.5;
  }
 `;
+// A person may pass between the shoulder camera and the protagonist.
+// The seat depth and colour passes must leave exactly the same holes.
+const silhouette=`
+   vec3 base=modelMatrix[3].xyz;
+   vec3 eye=lead-cameraPosition;
+   float ratio=clamp(dot(base.xz-cameraPosition.xz,eye.xz)/max(.001,dot(eye.xz,eye.xz)),0.,1.);
+   vec3 gap=base-cameraPosition-ratio*eye;
+   gap.y=max(abs(gap.y+.94)-.85,0.);
+   coverage=smoothstep(.241,.479,length(gap));
+`;
+const feather=`
+   if(coverage<1.&&coverage<=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.005837)))))discard;
+`;
+
+export function seatDepth(day:Daylight){
+ const depth=new T.MeshBasicMaterial({side:T.DoubleSide,colorWrite:false});
+ depth.customProgramCacheKey=()=>"seat-depth";
+ depth.onBeforeCompile=s=>{
+  s.uniforms.lead=day.uniforms.lead;
+  s.vertexShader="uniform vec3 lead; varying float coverage;\n"+s.vertexShader.replace(
+   "#include <project_vertex>",silhouette+"#include <project_vertex>");
+  s.fragmentShader=`varying float coverage; void main(){ ${feather} gl_FragColor=vec4(0.); }`;
+ };
+ return depth;
+}
+
 export function ink(kind:string,clock:{value:number},axis:{value:T.Vector3},day:Daylight,controls?:{value:T.Vector4}){
  const people=kind==='walkby',sky=kind==='cloud',sea=kind==='riverWater',distant=kind==='hill';
  const m=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide,flatShading:!sky&&!distant&&kind!=='commuters'&&kind!=='walkby'});
@@ -379,16 +405,7 @@ export function ink(kind:string,clock:{value:number},axis:{value:T.Vector3},day:
     varying float finish;
   `+s.vertexShader.replace('#include <project_vertex>',`
    finish=_surface;
-   ${people?`
-   // A person may pass between the shoulder camera and the protagonist.
-   // Feather only that silhouette instead of shortening the camera arm.
-   vec3 base=modelMatrix[3].xyz;
-   vec3 eye=lead-cameraPosition;
-   float ratio=clamp(dot(base.xz-cameraPosition.xz,eye.xz)/max(.001,dot(eye.xz,eye.xz)),0.,1.);
-   vec3 gap=base-cameraPosition-ratio*eye;
-   gap.y=max(abs(gap.y+.94)-.85,0.);
-   coverage=smoothstep(.241,.479,length(gap));
-   `:''}
+   ${people?silhouette:''}
    ${controls?rotateWheel+'cabinZ=transformed.z;':''}
    #ifdef USE_BATCHING
      site=(modelMatrix*batchingMatrix*vec4(transformed,1.)).xyz;
@@ -488,7 +505,7 @@ export function ink(kind:string,clock:{value:number},axis:{value:T.Vector3},day:
    #include <opaque_fragment>`);
   if(people)s.fragmentShader=s.fragmentShader.replace('#include <clipping_planes_fragment>',`
    #include <clipping_planes_fragment>
-   if(coverage<1.&&coverage<=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.005837)))))discard;
+   ${feather}
   `);
   if(sky||distant){
    // Tall cumulus is above most of the valley mist. Retain contours on
