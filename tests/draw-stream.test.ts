@@ -61,6 +61,7 @@ for(const width of [128,65536])test(`稀疏街景：原字节偏移、实例顺�
  for(const t of [small,reflected,projected])t.addEventListener('dispose',dispose);
  keep=new Set(Array.from({length:count},(_,i)=>i));
  const grown=pass(eye);assert.notEqual(grown,small);assert.equal(released,1);
+ assert.equal(grown.image.width,read(stock).texture.image.width);
  grown.addEventListener('dispose',dispose);
  pass(eye,original); // Non-WebGL clients get the full native stream.
  keep=first;pass(eye);

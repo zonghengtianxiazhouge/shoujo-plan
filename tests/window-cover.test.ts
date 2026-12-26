@@ -5,11 +5,36 @@ import {solidPanels} from '../src/life3d/walk/sight.ts';
 import {installShadowCover} from '../src/life3d/walk/shadow-cover.ts';
 import {openWindow,windowCover} from '../src/life3d/walk/window-cover.ts';
 import {focusWindow,windowRegion} from '../src/life3d/walk/window-region.ts';
+import {frontWindows} from '../src/life3d/walk/shopglass.ts';
+import type {Plan} from '../src/life3d/walk/path.ts';
+import type {Daylight} from '../src/life3d/walk/daylight.ts';
 
 const box=(x:number,y:number,z:number,size=.1)=>new T.Box3().setFromCenterAndSize(
  new T.Vector3(x,y,z),new T.Vector3(size,size,size));
 const frustum=(cam:T.Camera)=>new T.Frustum().setFromProjectionMatrix(
  new T.Matrix4().multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse));
+
+test('窗面全部在墙后时不交镜像；遮挡失效后的同一机位不能复用未画的倒影',()=>{
+ const plan={items:[['GlassA',0,0,-3,0]],doors:[]} as unknown as Plan;
+ const shape=new T.PlaneGeometry(2,2);
+ shape.setAttribute('_surface',new T.Float32BufferAttribute([0,0,0,0],1));
+ const uniforms={frontPlane:{value:new T.Vector4()},frontProject:{value:new T.Matrix4()},frontView:{value:null}};
+ const windows=frontWindows(plan,new Map([['GlassA',shape]]),{uniforms} as unknown as Daylight);
+ const scene=new T.Scene(),cam=new T.PerspectiveCamera(50,1,.01,100);
+ let draws=0;
+ const render={
+  xr:{enabled:false},shadowMap:{autoUpdate:true},state:{buffers:{depth:{setMask(){}}}},
+  getRenderTarget(){return null;},setRenderTarget(){},autoClear:true,render(){draws++;},
+ } as unknown as T.WebGLRenderer;
+ try{
+  windows.view(render,scene,cam,true,new Uint8Array([1]));
+  assert.equal(draws,0);assert.equal(uniforms.frontPlane.value.w,0);
+  windows.view(render,scene,cam,false,new Uint8Array([0]));
+  assert.equal(draws,1);assert.ok(uniforms.frontPlane.value.w>0);
+  windows.view(render,scene,cam,true,undefined);
+  assert.equal(draws,2);
+ }finally{windows.dispose();shape.dispose();}
+});
 
 function setup(){
  const scene=new T.Scene(),light=new T.DirectionalLight();

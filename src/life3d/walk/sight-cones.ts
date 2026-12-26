@@ -1,3 +1,5 @@
+import type {Box3} from "three";
+
 // A certificate for a *ball* of camera positions, not the previous frame's
 // depth buffer. The direction of the view need not stay fixed. Only original
 // opaque triangles can certify an occluder. A miss means "draw as usual".
@@ -7,8 +9,8 @@ export type Block={x:number;y:number;z:number;yaw:number;panels:Panel[]};
 // Optional triples of (placement x, z, squared reach); never use the mesh
 // centre for a distance decision made relative to the authored anchor.
 export type SightMap={blocks:Block[];boxes:Float32Array;ranges?:Float32Array};
-export type SightTask={eye:Point3};
-export type SightReply=SightTask&{hidden:Uint8Array};
+export type SightTask={eye:Point3;moving?:boolean};
+export type SightReply=SightTask&{hidden:Uint8Array;walls?:Float64Array};
 export const margin=.24;
 // The focus can trail its sampled position by sqrt(.043) m and the eye
 // can move inside its certificate. Keep a full metre for these two errors.
@@ -71,7 +73,7 @@ function directions(planes:Plane[],eye:Point3){
 
 // Keep just the largest angular blockers. The bound on work only discards
 // culling opportunities, never geometry. Boxes are world centre/half extents.
-export function hiddenFrom({blocks,boxes,ranges}:SightMap,eye:Point3){
+export function sceneSight({blocks,boxes,ranges}:SightMap,eye:Point3,moving=true){
  const panels:{weight:number;panel:Panel}[]=[];
  for(const block of blocks){
   if((block.x-eye[0])**2+(block.z-eye[2])**2>blockerReach**2)continue;
@@ -93,8 +95,20 @@ export function hiddenFrom({blocks,boxes,ranges}:SightMap,eye:Point3){
   if(p)planes.push(...p);
   if(planes.length>=160*5)break;
  }
- const hidden=new Uint8Array(boxes.length/6);
- if(planes.length===0)return hidden;
+ // A moving object cannot use a worker's old position. Send the largest
+ // cones themselves for a bounded live test against the object's new box.
+ // Preserve full precision; omitting smaller cones only misses culling.
+ // One transferable per reply. Put doubles at offset zero; the trailing
+ // byte mask needs no alignment, even for an odd number of placements.
+ const count=moving?Math.min(24*5,planes.length):0;
+ const reply=new ArrayBuffer(count*4*8+boxes.length/6);
+ const walls=new Float64Array(reply,0,count*4);
+ for(let i=0;i<count;i++){
+  const p=planes[i]!;
+  walls[4*i]=p.x;walls[4*i+1]=p.y;walls[4*i+2]=p.z;walls[4*i+3]=p.d;
+ }
+ const hidden=new Uint8Array(reply,walls.byteLength);
+ if(planes.length===0)return {hidden,walls};
  const bins=directions(planes,eye);
  for(let i=0;i<boxes.length;i+=6){
   if(ranges&&(ranges[i/2]!-eye[0])**2+(ranges[i/2+1]!-eye[2])**2>ranges[i/2+2]!)continue;
@@ -113,5 +127,22 @@ export function hiddenFrom({blocks,boxes,ranges}:SightMap,eye:Point3){
    break;
   }
  }
- return hidden;
+ return {hidden,walls};
+}
+
+export function hiddenFrom(map:SightMap,eye:Point3){
+ return sceneSight(map,eye,false).hidden;
+}
+
+// A box is hidden only if its most exposed corner lies strictly behind
+// every plane of one complete cone. Never mix edges from different walls.
+export function behindWall(walls:Float64Array,{min,max}:Box3){
+ next:for(let i=0;i+20<=walls.length;i+=20){
+  for(let k=i;k<i+20;k+=4){
+   const x=walls[k]!,y=walls[k+1]!,z=walls[k+2]!;
+   if(!(x*(x>0?max.x:min.x)+y*(y>0?max.y:min.y)+z*(z>0?max.z:min.z)<walls[k+3]!-.01))continue next;
+  }
+  return true;
+ }
+ return false;
 }
