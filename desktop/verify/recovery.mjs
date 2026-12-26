@@ -61,7 +61,7 @@ async function assertManualFiles(root){
       if(e.isDirectory())await visit(child,name+"/");
       else if(e.isFile()&&/\.json$/i.test(e.name)&&(await stat(child)).size<=64*1024*1024){
         const text=await readFile(child,"utf8");
-        if(!text.includes("shoujo.debug.save"))continue;
+        if(!text.includes("shoujo.town.save")&&!text.includes("shoujo.debug.save"))continue;
         try{readManualSave(text);saves.push([name,hash(text)]);}catch{/* not a valid manual save */}
       }
     }

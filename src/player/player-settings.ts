@@ -11,6 +11,7 @@ import { matchesModelProfile, savedModelCredential } from "../adapters/model-pro
 import type { ModelFields,ModelProfiles } from "../adapters/model-profile.ts";
 import type { Channel } from "../app/mio-connection.ts";
 import { advancedSettings,allTasks,taskRows,bindConnectionFields,modelSection,safeIssue } from "./model-fields.ts";
+import { LegacyTownSave } from "../storage/schemas.ts";
 import { TownSaveError } from "../content/town/simulation.ts";
 import { destination, presetRates, stops } from "./pace.ts";
 import type { Observation } from "../observation/types.ts";
@@ -389,7 +390,7 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
       if (disposed || world.busy) throw new Error("当前操作还在处理，请稍后再读档。");
       try { world.load(source); }
       catch (error) {
-        const reason = error instanceof TownSaveError ? error.message : "文件损坏或所属世界不匹配";
+        const reason = error instanceof TownSaveError || error instanceof LegacyTownSave ? error.message : "文件损坏或所属世界不匹配";
         throw new Error("未能读取文件，" + reason + "。当前进度已保留。");
       }
       return "读档成功。";

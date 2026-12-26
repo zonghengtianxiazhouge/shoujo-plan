@@ -27,7 +27,7 @@ import { NOTE,MODE,COMMIT,DELIVERY,KEEP_MEMO,live,log,person,type Cue,type Entry
 import { check,turnResult,words } from "./protocol.ts";
 import { ledger,surroundings } from "./memory.ts";
 import { asleep,available,candidates,occasion,isInvitation,canMeet,invitationPolicy } from "./opportunities.ts";
-import { growth,judge,judgment,nightly,review,revision } from "./review.ts";
+import { growth,judge,judgment,nightly,review,revision,settledJudgment } from "./review.ts";
 import { DIARY,registerDiary,verifyDiary } from "./diary.ts";
 
 export type Ticket={actor:PersonId;timeline:string;at:number;cursor:number;version:Entry["v"]};
@@ -170,7 +170,8 @@ function commit(ctx:SimulationContext,life:LifeConfig,options:InteractionOptions
     check(actor==="lead");
     const packet=judgment(entries,ledger(ctx,life,actor,entries),d.night,3,false,s.since);
     check(packet);
-    record(ctx,{...base,kind:"judge",dayGate:true,through:packet.through,changes:d.value===null?[]:judge(d.value,packet)});
+    record(ctx,{...base,kind:"judge",dayGate:true,through:packet.through,
+      observations:(ctx.getAttribute(STORY) as StoryState).observations.length,changes:d.value===null?[]:judge(d.value,packet)});
     return;
   }
   const day=d.day,end=(day+1)*DAY_MS,key="d-"+actor+"-"+day,page=s.pages[key],job=s.jobs[key];
@@ -259,11 +260,14 @@ export function verifyMind(snapshot:EngineSnapshot,life:LifeConfig){
   const turns=new Map<string,Entry>(),pending=new Set<string>();
   const departures=new Map<string,number>();
   let outstanding:Entry|undefined;
+  const seen=new Set<string>();
   for(const [index,h] of snapshot.journal.entries()){
     if(h.id==="life.action")space.observe(h.payload as Fact);
     if(h.id===NOTE){
       const e=h.payload as Entry;
       check(!outstanding&&(e.v===1||e.v===2||e.v===3)&&e.timeline===s.timeline&&person(e.actor)&&e.at===h.atMs&&h.kind==="note");
+      check(!seen.has(e.id));
+      seen.add(e.id);
       outstanding=e;
       if(e.kind==="turn"){
         check(e.cue.actor===e.actor&&!turns.has(e.id)&&
@@ -318,26 +322,31 @@ export function verifyMind(snapshot:EngineSnapshot,life:LifeConfig){
     }else if(h.id===COMMIT){
       const d=h.payload as Decision,e=outstanding;
       check(e&&e.actor===d.actor&&e.at===d.at&&e.at===h.atMs&&d.timeline===s.timeline&&d.version===e.v&&d.kind===e.kind&&
-        e.id==="mind-"+d.cursor&&d.cursor<=index&&snapshot.journal.slice(d.cursor,index).every(x=>x.kind==="note"));
+        e.id==="mind-"+d.cursor&&Number.isSafeInteger(d.cursor)&&d.cursor>=0);
       if(e.kind==="turn"&&d.kind==="turn"){
         const value=d.value===null?null:turnResult(d.value,d.cue);
         if(e.result?.do.volume==="whisper"&&value&&d.cue.scene==="voice")value.do.volume="whisper";
         check(sameJson(json(value),json(e.result))&&sameJson(json(e.cue),json(d.cue)));
       }else{
+        // IDs are stable receipts. Their original numeric suffix is not a physical offset.
         const r:View={nowMs:e.at,journalCursor:d.cursor,getAttribute:id=>snapshot.world.attributes[id]!,
-          historyBetween:(from,to,ids)=>snapshot.journal.slice(0,d.cursor).filter(x=>x.atMs>=from&&x.atMs<=to&&ids.has(x.id))};
+          historyBetween:(from,to,ids)=>snapshot.journal.slice(0,index).filter(x=>x.atMs>=from&&x.atMs<=to&&ids.has(x.id))};
         if(e.kind==="judge"&&d.kind==="judge"){
-          const all=ledger(r,life,e.actor,entries,e.at,e.v!==3);
-          const end=all.findIndex(s=>s.id===e.through);
-          check(e.dayGate===undefined||e.dayGate===true);
-          const packet=judgment(entries,all.slice(0,end+1),d.night,e.v,e.v===3&&e.dayGate===undefined,s.since);
-          check(e.actor==="lead"&&packet&&sameJson(json(e.changes),json(d.value===null?[]:judge(d.value,packet))));
+          const story=snapshot.world.attributes[STORY] as StoryState;
+          const count=e.observations??story.observations.length;
+          check(Number.isSafeInteger(count)&&count>=0&&count<=story.observations.length);
+          const all=ledger({...r,getAttribute:id=>id===STORY?
+            {...story,observations:story.observations.slice(0,count)}:r.getAttribute(id)},life,e.actor,entries,e.at,e.v!==3);
+          check(d.value===null?e.changes.length===0:sameJson(json({changes:e.changes}),d.value));
+          settledJudgment(e,entries,all);
         }else if((e.kind==="review"||e.kind==="growth")&&d.kind===e.kind){
           check(e.day===d.day&&e.day===Math.floor(e.at/DAY_MS)-1);
           const src=ledger(r,life,e.actor,entries,(e.day+1)*DAY_MS-1,e.v!==3);
           if(e.kind==="review"){
+            const today=src.filter(x=>Math.floor(x.at/DAY_MS)===e.day&&x.kind!=="card"&&x.kind!=="diary");
+            const moods=[...src.map(x=>({id:x.id})),{id:"opening-phone"}];
             check(s.pages["d-"+e.actor+"-"+e.day]?.result?.diary===e.value.diary&&
-              sameJson(json(e.value),json(review(d.value,nightly(e.actor,e.day,entries,src,e.v===1,s.since)))));
+              sameJson(json(e.value),json(review(d.value,{actor:e.actor,today,moods}))));
           }else{
             const packet=growth(e.actor,e.day,s.since,entries,src);
             check(packet&&sameJson(json(e.patch),json(d.value===null?null:revision(d.value,packet))));

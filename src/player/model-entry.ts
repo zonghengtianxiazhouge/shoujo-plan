@@ -25,7 +25,7 @@ type ReadProgress=()=>Promise<string|null>;
 // writing a checkpoint, or exposing the saved dialogue to a connection probe.
 export function entryScope({fresh,source}:EntryState) {
   if(source!==null)try{
-    const {snapshot:{world,journal}}=readRuntimeCache(source);
+    const {snapshot:{world,journal}}=readRuntimeCache(source,true);
     const getAttribute=(id:string)=>world.attributes[id]??null;
     const canEnablePairs=schoolPair.supports(getAttribute);
     return {at:world.nowMs,actors:castIds,canEnablePairs,aoniwa:lifeEnvironment({getAttribute})?.circulation===circulation,
@@ -44,7 +44,7 @@ export async function backupTownProgress(read:ReadProgress|undefined) {
   if(source===null)return "没有可备份的本机进度。";
   let file:string;
   try{
-    const {snapshot,timeline,transfer,arrival,sight}=readRuntimeCache(source);
+    const {snapshot,timeline,transfer,arrival,sight}=readRuntimeCache(source,true);
     // Check what manual loading checks, including the witnessed event references.
     const town=officialTown(),loaded=town.restore(snapshot),policy=town.options.schoolPair;
     if(sight&&policy?.supports(loaded.attribute.bind(loaded)))schoolWatch(loaded,town.config.life,policy,sight);

@@ -339,9 +339,9 @@ function runWake(config: LifeConfig, ctx: SimulationContext, id: string, observe
   decide(w, [...new Set(triggers.length ? triggers : ["threshold-or-window"])], (opportunity, result, reason) =>
     ctx.note("life.opportunity", { actor: id, opportunity, result, reason }),plan?.candidates,plan?.preference,situations?.(ctx.getAttribute,w),plan?.day);
   const decision = person.decision!;
-  const alternatives = decision.candidates.filter((p) => p.reason !== "chosen")
-    .sort((a, b) => (b.score ?? 0) - (a.score ?? 0)).slice(0, 2);
-  if (decision.chosen.length || triggers.some((t) => t.startsWith("external:") || t.startsWith("schedule:"))) {
+  if (!w.env.circulation && (decision.chosen.length || triggers.some((t) => t.startsWith("external:") || t.startsWith("schedule:")))) {
+    const alternatives = decision.candidates.filter((p) => p.reason !== "chosen")
+      .sort((a, b) => (b.score ?? 0) - (a.score ?? 0)).slice(0, 2);
     ctx.note("life.decision", {
       actor: id, triggers: decision.triggers, chosen: decision.candidates.filter((p) => p.reason === "chosen"),
       alternatives,
@@ -637,8 +637,11 @@ export function createLifeRegistry(base: LifeConfig, observe?: ObserveLife, reso
       }
       ctx.scheduleAt(nextEncounter(config, ctx.nowMs), ENCOUNTER, null);
     } });
-    r.registerEvent({ id: WAKE, handle(ctx, id) { ctx.scheduleAt(ctx.nowMs, DECIDE, id); } });
-    r.registerEvent({ id: DECIDE, handle(ctx, id) { runWake(resolve(ctx.getAttribute), ctx, identifier(id), observe, goals, planning,alternatives); } });
+    // Keep the detailed scheduler trace in the historical labs only. Filtering before
+    // insertion preserves every committed journal index, including personal witnesses.
+    const record = (read:AttributeReader) => !(read(ENV) as Environment).circulation;
+    r.registerEvent({ id: WAKE, record, handle(ctx, id) { ctx.scheduleAt(ctx.nowMs, DECIDE, id); } });
+    r.registerEvent({ id: DECIDE, record, handle(ctx, id) { runWake(resolve(ctx.getAttribute), ctx, identifier(id), observe, goals, planning,alternatives); } });
   } });
   return registry;
 }

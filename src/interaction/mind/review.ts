@@ -144,6 +144,30 @@ export function judgment(entries:Entry[],sources:Source[],night=false,version:En
     candidate_transitions:Object.fromEntries(view.map(x=>[x.key,x.candidates])),recent_evidence:evidence.map(timed),
     new_evidence_ids:evidence.filter(s=>fresh.has(s.id)).map(s=>s.id)}};
 }
+// Read a settled receipt, not a new decision. Neither today's prompt window nor a
+// later observation in the same minute can invalidate yesterday's evidence.
+export function settledJudgment(entry:Entry&{kind:"judge"},entries:Entry[],sources:Source[]){
+  const witnessed=sources.filter(s=>s.channel==="player_claim"||s.kind==="speech"&&s.id.endsWith("-out")||
+    s.tag==="weather"||s.tag==="unexpected"||s.kind==="mind"&&entries.some(e=>e.id===s.id&&e.kind==="turn"&&e.cue.scene==="voice"));
+  const end=witnessed.findIndex(s=>s.id===entry.through);
+  check(end>=0&&entry.actor==="lead"&&(entry.dayGate===undefined||entry.dayGate===true));
+  const visible=witnessed.slice(0,end+1),heard=visible.filter(s=>s.channel==="player_claim");
+  check(heard.length>0&&Array.isArray(entry.changes)&&entry.changes.length<=4);
+  const axes=entry.v===3?stage(entries,true):classicStage(entries,true,entry.v===1);
+  const keys=new Set<string>();
+  for(const change of entry.changes){
+    const axis=axes.find(a=>a.key===change.dimension);
+    check(axis&&axis.from===change.from&&!keys.has(axis.key)&&axis.candidates.some(a=>a.id===change.to));
+    keys.add(axis.key);
+    const ids=refs(change.evidence_ids,visible);
+    check(words(change.reason,240)===change.reason&&visible.some(s=>s.kind!=="mind"&&ids.includes(s.id)));
+    if(entry.dayGate&&["cracked_wary","respected_space","thawed_honest","steady_presence","over_reliant"].includes(change.to))
+      check(new Set(heard.map(s=>date(s.at))).size>=2);
+    if(axis.key==="power"&&change.to!=="none")
+      check(visible.some(s=>ids.includes(s.id)&&(s.tag==="weather"||s.tag==="unexpected")));
+  }
+}
+
 function refs(raw:Json|undefined,sources:{id:string}[]){
   const ids=list(raw,12,x=>words(x,96));
   check(ids.length&&new Set(ids).size===ids.length&&ids.every(id=>sources.some(s=>s.id===id)));
@@ -206,7 +230,8 @@ export function nightly(actor:PersonId,day:number,entries:Entry[],sources:Source
     friends:[...p.friends.values()].map(impression),
     concerns:p.concerns.map(c=>({...c,at:stamp(c.at)})),persona:corePersona(actor,p.habits)};
 }
-export function review(raw:Json,p:ReturnType<typeof nightly>):Review{
+type ReviewEvidence={actor:PersonId;today:Pick<Source,"id"|"kind"|"peer"|"tag"|"text"|"channel">[];moods:{id:string}[]};
+export function review(raw:Json,p:ReviewEvidence):Review{
   const v=row(raw,"diary memory_cards friend_updates mood_and_concerns growth_clues","日结");
   const mc=row(v.mood_and_concerns,"drop_moods keep_concerns","过夜");
   const seen=new Set<PersonId>();

@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import test from "node:test";
 import { officialTown } from "../src/app/town-session.ts";
+import { directPower } from "../src/divine/runtime.ts";
 import { townCards } from "../src/content/town/cast.ts";
 import { lifeLab } from "../src/content/life-lab.ts";
 import { DAY_MS, nextVirtualMidnight } from "../src/core/clock.ts";
@@ -210,4 +211,17 @@ test("大型事件只给实际亲历且与该结局有因果关系的人结算�
     const facts=storyView(e).facts.filter(f=>f.tag==="traits-settled"); assert.equal(facts.length,1);
     if(causal) assert.ok(facts[0]!.causes.some(c=>storyView(e).facts.find(f=>f.id===c.id)?.tag==="meeting"));
   }
+});
+
+test("神谕合法顺延个人目标，新时段可恢复、反复读取不重新修订；不能借此改写目标条件",()=>{
+  const t=officialTown(),e=t.start(20261206,"aoniwa-opening");
+  e.advanceVirtual(6*DAY_MS);
+  const goal=Object.values(storyView(e).active).find(x=>x.definition==="intention-chinatsu-packed-lunch")!;
+  directPower(e,"edit",{operations:[{op:"chain.revise",target:goal.id,node:"pursue",version:2,start:1440,end:(goal.deadline-goal.origin)/60_000}]});
+  const snapshot=readManualSave(writeManualSave(e.snapshot())),copy=t.restore(snapshot);
+  assert.equal(storyView(copy).active[goal.id]?.version,2);
+  assert.deepEqual(copy.snapshot(),e.snapshot());
+  const definition=(snapshot.world.attributes["story.world"] as ReturnType<typeof storyView>).definitions[goal.definition+"@2"]!;
+  definition.nodes.pursue!.importance=2;
+  assert.throws(()=>t.restore(snapshot),/目标修订/);
 });

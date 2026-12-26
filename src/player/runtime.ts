@@ -31,7 +31,7 @@ import type { TownConnection } from "../app/mio-connection.ts";
 import { mioPlayer } from "./mio.ts";
 import { campusWorld } from "../observation/world.ts";
 import type { Command } from "../observation/types.ts";
-import { readManualRecord, readRuntimeCache, writeManualSave, writeRuntimeCache } from "../storage/schemas.ts";
+import { LegacyTownSave, readManualRecord, readRuntimeCache, writeManualSave, writeRuntimeCache } from "../storage/schemas.ts";
 import type { PlaybackMemory } from "../storage/schemas.ts";
 import type { RuntimeCacheStore } from "../storage/port.ts";
 import { integer, json, sameJson } from "../core/json.ts";
@@ -66,9 +66,9 @@ const reviewWorldOptions = {
 
 export const CAMPUS_RUNTIME_KEY = "shoujo.observation.runtime.v1";
 export const RUNTIME_KEY = "shoujo.mio.player.runtime.v1";
-export const TOWN_RUNTIME_KEY = "shoujo.town.player.runtime.v1";
-export const TOWN_ARCHIVE_KEY = "shoujo.town.life-archives.v1";
-export const TOWN_TIMELINES_KEY = "shoujo.town.timelines.v1";
+export const TOWN_RUNTIME_KEY = "shoujo.town.player.runtime.v2";
+export const TOWN_ARCHIVE_KEY = "shoujo.town.life-archives.v2";
+export const TOWN_TIMELINES_KEY = "shoujo.town.timelines.v2";
 const cacheNotices = {
   ready: "",
   protected: "运行缓存无法读取，原缓存已保留。请在设置中读取可用的手动存档。",
@@ -126,7 +126,7 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
     try {
       const source = store.read();
       if (source !== null) {
-        const saved = readRuntimeCache(source);
+        const saved = readRuntimeCache(source,formal&&!rSeriesContext);
         const loaded=world.restore(saved.snapshot);
         if(recollection&&saved.timeline&&loaded.attribute(recallBranchKey)!==null&&loaded.attribute(recallBranchKey)!==saved.timeline.id)
           throw new TownSaveError("主动回想档与运行缓存的活动分支不一致");
@@ -138,7 +138,7 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
       }
     } catch (error) {
       cache = "protected";
-      if (error instanceof TownSaveError) cacheReason=error.message;
+      if (error instanceof TownSaveError || error instanceof LegacyTownSave) cacheReason=error.message;
     }
   }
   const restored = !!engine;
@@ -654,7 +654,7 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
     save() { tick(false); return writeManualSave(current.snapshot(),timelines?.origin,playbackMemory.transfer,playbackMemory.arrival,sight()); },
     load(source: string) {
       if (busy || intentionWriting) throw new Error("请等待当前操作结束后读档。");
-      const data = readManualRecord(source), loaded = world.restore(data.snapshot);
+      const data = readManualRecord(source,formal&&!rSeriesContext), loaded = world.restore(data.snapshot);
       if(recollection&&data.timeline&&loaded.attribute(recallBranchKey)!==null&&loaded.attribute(recallBranchKey)!==data.timeline.id)
         throw new TownSaveError("主动回想档不属于所声明的存档分支");
       const loadedWatch=bindWatch(loaded,data.sight);

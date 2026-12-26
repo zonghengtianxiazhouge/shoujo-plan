@@ -38,8 +38,10 @@ export const observePersonalAction: NonNullable<StoryOptions["activity"]> = (ctx
     const proof = proofOf(f,ctx.nowMs);
     if (recordPractice(rules,d,proof)) changed = true;
     if (!focus || !goal || !goal.actions.includes(f.action) || focus.lastDay === day || focus.steps.length >= goal.daysNeeded) continue;
-    const chain = getStory(ctx).active[focus.id];
+    const story=getStory(ctx),chain=story.active[focus.id];
     if (!chain || chain.status === "paused" || ctx.nowMs >= chain.deadline) continue;
+    const window=story.definitions[chain.definition+"@"+chain.version]!.nodes.pursue!;
+    if(ctx.nowMs<chain.origin+window.start*60_000 || ctx.nowMs>=chain.origin+window.end*60_000)continue;
     const step = focus.steps.length + 1;
     const ref = recordChainEvidence(life,ctx,focus.id,change.id,step === goal.daysNeeded ? goalTags.reached : goalTags.step,
       {...proof,step,description:life.actors[change.id]!.label+"完成了「"+life.actions[f.action]!.label+"」，是这次目标的第 "+step+" 天。"},f.place);
