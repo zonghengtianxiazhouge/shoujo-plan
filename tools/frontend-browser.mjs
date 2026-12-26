@@ -51,7 +51,15 @@ export async function resumeTestTown(page){
   await start.or(page.locator("#page-heading")).first().waitFor({timeout:60_000});
   if(!await start.isVisible())return; // An older comparison build.
   assert.match(await start.innerText(),/继续/,"Runtime was not detected at launch");
-  await startTown(page);
+  // Restoring must never seed a missing checkpoint like a fresh test. The
+  // heading alone is present before a packaged client finishes starting:
+  // don't spend the settings click deadline inside that startup interval.
+  const gated=await enterTestTown(page);
+  await page.locator("#page-heading").waitFor();
+  if(gated){
+    if(page.url().startsWith("shoujo:"))await page.locator("#life-canvas[data-life-ready]").waitFor({timeout:65_000});
+    await disconnectFixture(page);
+  }
   assert.equal(await page.locator("#player[data-first-meeting],.evening-page").count(),0);
 }
 

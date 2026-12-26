@@ -218,7 +218,7 @@ export function startTownPlayer(world:PlayerRuntime, mountObserver:MountObserver
       if(played){shownCue=cue.timelineId+":"+cue.factId;refresh();}
     });
   };
-  const discovery=createDiscoveryView(root,world,fresh&&!world.opening,refresh);
+  const discovery=createDiscoveryView(root,world,fresh,refresh);
   const leaves=[...root.querySelectorAll<HTMLButtonElement>("[data-leaf]")];
   const bookmarks=skyline?undefined:createBookmarks(leaves,route=>navigate(route,true));
   const placeMap=el<HTMLButtonElement>("place-map");
@@ -254,7 +254,7 @@ export function startTownPlayer(world:PlayerRuntime, mountObserver:MountObserver
   function navigate(destination:Route|"menu",focus=false,section?:"general"|"saves"|"models") {
     const route=destination==="menu"?"observe":destination;
     if(world.opening&&route!=="observe"&&!(route==="settings"&&section==="models"))return;
-    if(!discovery.allows(route)||route==="power"&&(!discovery.allowsPower()||world.ended))return;
+    if(!discovery.allows(route)||route==="power"&&world.ended)return;
     if(active==="town"&&route!=="town")reading.leaveMap();
     const wasSheet=active!=="observe";
     if(route!=="observe"&&!wasSheet){
@@ -575,7 +575,7 @@ export function startTownPlayer(world:PlayerRuntime, mountObserver:MountObserver
     eventAtHand=line?.point?{id:line.point,line:line.line}:undefined;
     ask.hidden=!eventAtHand||conversation.pointing||world.busy;
     illustration=eventAtHand&&!ask.hidden?world.scrapbook().flatMap(p=>p.items).find(i=>i.point===eventAtHand?.id&&(i.art||i.gift||i.retry||i.opportunityAt!==undefined)):undefined;
-    still.hidden=!illustration;
+    still.hidden=!illustration||!illustration.art&&!discovery.allows("scrapbook");
     if(illustration?.art)setText(still,playLabel(illustration.art));
     else if(illustration?.gift)setText(still,"你留下的"+illustration.gift.item+" ↗");
     else if(illustration?.retry)setText(still,"再试的那次 ↗");

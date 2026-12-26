@@ -101,6 +101,17 @@ test("青庭：谈开后只合并一次，确实遇见才开口；独立同意�
       }finally{read.close();}
     };
     await fork(false);await fork(true);
+    const quiet=town.restore(base),off=bindMioSession(quiet,town);
+    try{
+      off.ordinary(port);off.enablePairs();
+      const before=log(quiet),from=calls.length;
+      await off.schoolLife.setActive(false);
+      assert.equal(off.schoolLife.active,false);
+      assert.deepEqual(log(quiet),before);
+      await off.advance(at(8,13,30)-quiet.nowMs);
+      assert.ok(moment(quiet,"lunch-sat"),"关掉新交谈不取消已订午餐");
+      assert.equal(calls.slice(from).filter(r=>r.actor!=="lead"||r.data.mind==="peer"||r.data.mind==="notice").length,0);
+    }finally{off.close();}
     const background=town.restore(base),away=bindMioSession(background,town);
     try{
       away.ordinary(port);away.enablePairs();

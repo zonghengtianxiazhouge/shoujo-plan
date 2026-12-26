@@ -3,6 +3,7 @@ import { windGeneral, windSaves, windSettings } from "./wind-settings.ts";
 import { wing } from "./scene-frame.ts";
 import { bindModelCenter,modelCenterHTML } from "./model-center.ts";
 import { icon } from "./icons.ts";
+import { schoolHTML,bindSchoolLife } from "./school-life.ts";
 import { modelDiagnosticsAvailable } from "../model/diagnostics.ts";
 import { createModelDiagnosticsPanel } from "./model-diagnostics-panel.ts";
 import { desktopBridge, desktopDocument } from "../adapters/desktop-client.ts";
@@ -50,7 +51,7 @@ const sections: Record<Category,string> = {
     <section class="advance-section"><h3>推进时间</h3>
       <button type="button" id="advance-hour">推进一小时</button><button type="button" id="advance-day">推进一天并写日记</button></section>`,
   models: `${modelCenterHTML}<div id="mc-routes"><p class="settings-intro" id="model-setting-intro">验证和使用模型可能产生费用。密钥与交流内容仅发往你选择的服务；刷新或读档后需重新连接。</p>
-    ${modelSection("ordinary","交流与日记")}${modelSection("wish","神谕解析")}</div>`,
+    ${schoolHTML}${modelSection("ordinary","交流与日记")}${modelSection("wish","神谕解析")}</div>`,
   appearance: `<section class="settings-group"><h3>阅读外观</h3>
     ${appearanceChoices("theme","主题",[["light","浅色"],["dark","深色"],["system","跟随系统"]])}
     ${appearanceChoices("text-size","文字大小",[["standard","标准"],["large","大字"]])}
@@ -278,6 +279,13 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
   });
   if(initial)applyModelProfile("ordinary",initial);
   const center=bindModelCenter(node,readModelProfile,()=>notice("models",""),()=>Boolean(pending||world.busy||channels.some(c=>world.game?.models[c])));
+  const school=bindSchoolLife(node,world,on=>{
+    if(on&&!center.allowConnection(false)){refresh();return;}
+    void run("models",async()=>{
+      await world.interact(game=>game.schoolLife.setActive(on),true);
+      return on?"":"已有记忆和约定不变。";
+    },on?"正在确认同学生活的连接…":"");
+  });
   for (const channel of channels) {
     button(channel+"-restore").onclick=()=>{
       const saved=profileVault?.profiles[channel];
@@ -302,7 +310,7 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
     button(channel + "-connect").onclick = () => {
       if (world.busy || pending || world.ended) return;
       if(!center.allowConnection(channel==="ordinary"&&world.opening))return;
-      const beginSchool=channel==="ordinary"&&input("pair-online").checked;
+      const beginSchool=channel==="ordinary"&&school.selected();
       void run("models", async () => {
         connecting = channel;
         let settingNote="";
@@ -325,7 +333,7 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
             }:undefined,beginSchool);
             clearKeys(channel);
             if (channel === "ordinary") {
-              if(beginSchool){game.enablePairs();input("pair-online").checked=false;settingNote+="同学生活已启用。";}
+              if(beginSchool)settingNote+="本次已开启同学生活。";
               world.activate();
             }
           },channel === "ordinary");
@@ -406,7 +414,6 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
     if (game !== currentGame) {
       currentGame = game;
       dirtyRates.clear();
-      input("pair-online").checked=false;
       for (const channel of channels) {
         applyProvider(channel,"deepseek");
       }
@@ -452,14 +459,10 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
     button("pause-world").dataset.paused=String(view.paused);
     setText(button("pause-world"),view.paused ? "继续时间" : "暂停时间");
     for (const id of ["pause-world","advance-hour","advance-day"]) disable(button(id),locked || world.catchingUp);
+    school.refresh(locked,view.time);
     for (const channel of channels) {
       const connected = game?.models[channel] ?? "";
       const frozen = world.ended || Boolean(connected) || connecting === channel || discovering === channel;
-      if(channel==="ordinary"){
-        const optIn=input("pair-online");
-        if(!game?.canEnablePairs)optIn.checked=false;
-        disable(optIn,frozen||!game?.canEnablePairs);
-      }
       for(const id of [channel,...taskRows[channel].map(([task])=>"task-"+task)]){
         for(const field of ["provider","protocol","effort"] as const)choices(id,field).disabled=frozen;
         for(const field of ["base","key","model"])disable(input(id+"-"+field),frozen);

@@ -55,6 +55,7 @@ function taskFields(channel:Channel,task:ProviderTask,label:string) {
       list="${channel}-available" maxlength="192" placeholder="${task==="story"?"留空使用本地剧情":"留空沿用默认模型"}" autocomplete="off" spellcheck="false"></label>
     ${effortField(id,true)}${listFields(id)}</details>`;
 }
+export const schoolCost="交谈和日记会把同学各自的见闻、性格与私下想法发给所选模型，可能额外计费。";
 export function entryFields() {
   return `<div id="mc-routes">
     <label class="settings-field"><span>模型服务商</span><select id="ordinary-provider" required>
@@ -76,6 +77,11 @@ export function entryFields() {
     <details id="entry-tasks"><summary>单独配置各任务<span id="entry-routes"></span></summary>
       ${taskRows.ordinary.map(([task,label])=>taskFields("ordinary",task,label)).join("")}
     </details>
+    <div id="entry-school">
+      <label class="settings-toggle"><input type="checkbox" id="pair-online" aria-describedby="entry-school-cost"><span>本次让同学自主交谈</span></label>
+      <span id="entry-enrolled" hidden>本局曾开启</span>
+      <p id="entry-school-cost" hidden>${schoolCost} 读档或重连后需重新开启。</p>
+    </div>
     <div id="ordinary-local-settings" hidden>
       <label class="settings-toggle"><input type="checkbox" id="ordinary-remember"><span>在这台电脑上加密记住</span></label>
       <button id="ordinary-restore" type="button">恢复设置</button>
@@ -93,9 +99,6 @@ export function modelSection(channel: Channel, title: string) {
     <details class="settings-tasks"><summary>单独配置各任务</summary>
       <p class="settings-help">各任务可单独选服务、模型和思考等级。等级选 default 时由服务商决定；未勾选单独设置时，使用本组的等级。候选故事留空时使用本地规则。</p>
       ${taskRows[channel].map(([task,label])=>taskFields(channel,task,label)).join("")}</details>
-    ${channel==="ordinary"?`<label class="settings-toggle"><input type="checkbox" id="pair-online"><span>同学生活 · 四人试读</span></label>
-    <p class="settings-help">普通学校新局只为澪联网写日记。首次勾选后，另外三人的日记也按各自设置联网。观察和快进会额外调用表达模型，每人每天至多七次选择（独立修订另计，不含日记和与玩家交流）。会发送本人的见闻、人格与私人思绪。读档后，已开启过的局仍会在联网交流与日记中使用这些材料；重新勾选才会继续自主思考。</p>
-    <p class="settings-help">学校日结默认由本地规则挑选机会。单独配置「候选故事」后，才会将相关亲历与公开对话交给该模型判断是否跟进。没有新机会时不请求。</p>`:""}
     <div id="${channel}-local-settings" hidden>
       <label class="settings-toggle"><input type="checkbox" id="${channel}-remember"><span>记住本机模型设置</span></label>
       <p id="${channel}-remember-note" class="settings-help" role="status"></p>

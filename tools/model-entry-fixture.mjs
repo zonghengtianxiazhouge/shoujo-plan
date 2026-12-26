@@ -47,15 +47,20 @@ async function webService(page){
 }
 
 export async function enterTestTown(page,{walk=false,service}={}){
-  const title=page.locator("#town-start"),button=walk?page.locator(".town-walk-link"):title;
+  const title=page.locator("#town-start");
   await page.locator("#town-start:enabled").waitFor({timeout:90_000});
+  if(walk){
+    await page.locator(".town-walk-link").click();
+    await page.locator("#town-walk[open]").waitFor();
+    return false;
+  }
   // Legacy fixtures / comparison builds have no model gate.
-  if(!await page.locator(".entry-sheet").count()){await button.click();return false;}
+  if(!await page.locator(".entry-sheet").count()){await title.click();return false;}
   if(await title.getAttribute("data-ready")!==null){
     assert.match(await page.locator(".entry-saved").innerText(),/^已连接 · entry-fixture$/);
-    await button.click();return true;
+    await title.click();return true;
   }
-  await button.click();
+  await title.click();
   await page.locator(".entry-sheet").waitFor();
   assert.equal(await page.locator("#ordinary-provider").inputValue(),"","Refusing a non-empty model profile");
   const local=service??await (page.url().startsWith("shoujo:")?entryServer():webService(page));
@@ -67,7 +72,7 @@ export async function enterTestTown(page,{walk=false,service}={}){
     if(local.marker)await page.locator("#ordinary-key").fill(local.marker);
     if(local.remember)await page.locator("#ordinary-remember").check();
     await page.locator("#ordinary-connect").click();
-    await page.locator(walk?"#town-walk":".evening-page,#page-heading").first()
+    await page.locator(".evening-page,#page-heading").first()
       .or(page.locator(".entry-sheet #ordinary-status[data-error]")).first().waitFor({timeout:60_000});
     if(await page.locator(".entry-sheet #ordinary-status[data-error]").count())
       throw Error("Test service connection failed: "+await page.locator("#ordinary-status").innerText());

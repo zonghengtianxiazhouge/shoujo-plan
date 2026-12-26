@@ -72,8 +72,8 @@ await browserRun(async page=>{
  }
  await open(resolve(pack,"打开3D.html"));
  const saved=()=>page.evaluate(()=>Object.keys(localStorage).sort().map(k=>[k,localStorage.getItem(k)]));
- await enterTestTown(page,{walk:true});
- const untouched=await saved(); // After the metered verification, before walking.
+ const untouched=await saved();
+ assert.equal(await enterTestTown(page,{walk:true}),false);
  await entrance("title");
  await back();
  assert.deepEqual(await saved(),untouched);

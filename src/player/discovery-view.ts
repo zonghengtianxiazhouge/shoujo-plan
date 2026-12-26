@@ -37,25 +37,26 @@ export function createDiscoveryView(root:HTMLElement, world:PlayerRuntime, fresh
   },options);
   skip.onclick = () => { guide.skip();prefs.skip();redraw();search("#page-heading").focus({preventScroll:true}); };
   dismiss.onclick = () => { guide.dismissPower();redraw();search("#page-heading").focus({preventScroll:true}); };
-  let id:string|undefined, guided=false, available = {town:true,records:true,power:true}, initial = fresh;
-  const allows = (route:string) => route === "town" ? available.town :
+  const scripted = world.opening;
+  let id:string|undefined, guided=false, available = {town:true,records:true,power:false};
+  const allows = (route:string) => route === "town" ? available.town : route === "power" ? available.power :
     route === "diary" || route === "scrapbook" || route === "archive" ? available.records : true;
 
   return {
     allows,
-    allowsPower:() => available.power,
     refresh(time:number, active:string, powers:PowerAvailability = noPowers, narratorBusy=false) {
       const live = world.timelines?.choices()[0];
       if (!live) return false;
       if (id !== live.origin.id) {
-        id = live.origin.id;guided = prefs.guided(id,live.origin.parent,initial);initial = false;
+        guided = prefs.begin(live.origin.id,live.origin.parent,fresh && id === undefined);
+        id = live.origin.id;
       }
       const journal = world.game?.journal();
       const result = guide.read({lineage:id,guided,start:live.from,time,
-        spoke:journal?.conversation.some(t=>!!t.input?.trim()) ?? false,
+        contact:world.opening ? "opening" : scripted || journal?.conversation.some(t=>!!t.input?.trim()) ? "met" : "watching",
         diaryDates:journal?.diaryEntries.filter(p=>p.complete && !!p.text.trim()).map(p=>p.date) ?? [],
         powers}, active, prefs.skipped);
-      const changed = available.town !== result.town || available.records !== result.records;
+      const changed = available.town !== result.town || available.records !== result.records || available.power !== result.power;
       available = result;
       town.hidden = !result.town;diary.hidden = book.hidden = archive.hidden = !result.records;
       powerButton.hidden = !result.power;

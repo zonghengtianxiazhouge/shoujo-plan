@@ -7,7 +7,8 @@ export type DiscoveryFrame = Readonly<{
   guided: boolean;
   start: number;
   time: number;
-  spoke: boolean;
+  // A recorded attempt is not the end of a scripted first meeting.
+  contact: "opening" | "watching" | "met";
   diaryDates: readonly string[];
   powers: PowerAvailability;
 }>;
@@ -18,7 +19,9 @@ export function createDiscovery() {
   function read(next:DiscoveryFrame, active: string, suppressed: boolean) {
     const switched = frame === undefined || frame.lineage !== next.lineage || next.time < frame.time;
     const crossed = Math.floor(next.time / DAY_MS) > Math.floor(next.start / DAY_MS);
-    const town = !next.guided || crossed || next.spoke;
+    const reading = next.contact === "opening", met = next.contact === "met";
+    const records = !reading && (!next.guided || crossed);
+    const town = records || !reading && met;
     if (switched) {
       knownDates = new Set(next.diaryDates);
       unread = false;
@@ -41,12 +44,12 @@ export function createDiscovery() {
     if (active === "diary") unread = false;
     if (active === "town" || crossed) foundMap = true;
     frame = next;
-    const hint = finished || suppressed || !next.guided || active !== "observe" || crossed ? "" :
-      next.spoke ? (foundMap ? "" : "看看她生活的地方。") :
+    const hint = reading || finished || suppressed || !next.guided || active !== "observe" || crossed ? "" :
+      met ? (foundMap ? "" : "看看她生活的地方。") :
       writing ? "试着和澪说句话吧。" : "看看她正在做什么。";
     const oracle = canUseOracle(next.powers);
     const any=next.powers.rain || next.powers.grantCoins || next.powers.passage || oracle;
-    return { town, records:!next.guided || crossed, oracle, power:!next.guided || any, hint, powerNotice, unread };
+    return { town, records, oracle, power:!reading && any, hint, powerNotice, unread };
   }
   return {
     read,
@@ -72,10 +75,10 @@ export function discoveryPreferences(storage?: Pick<Storage,"getItem"|"setItem">
   return {
     get skipped() { return value.skipped; },
     skip() { value.skipped = true; save(); },
-    guided(id:string, parent:string|null, fresh:boolean) {
-      if (value.guided.includes(id)) return true;
-      if (!fresh && (!parent || !value.guided.includes(parent))) return false;
-      if (!validId(id)) return false;
+    // Only the first live visit participates. Never restart the introduction
+    // for a checkpoint, a manual branch or an already introduced life.
+    begin(id:string, parent:string|null, fresh:boolean) {
+      if (!fresh || parent !== null || !validId(id) || value.guided.includes(id)) return false;
       value.guided = [...value.guided,id].slice(-16);save();return true;
     },
   };
