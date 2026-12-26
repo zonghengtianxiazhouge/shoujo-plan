@@ -2,6 +2,19 @@ import {rotateWheel,lenses} from './motoring.ts';
 import {ambient,type Daylight} from "./daylight.ts";
 import * as T from 'three';
 
+// RE_Direct_Lambert multiplies this directional contribution by exactly
+// saturate(dot(N,L)). Do not fetch PCF for a zero term. Never patch Three's
+// shared chunks: the portraits use a different response on turned faces.
+const lambertLights=T.ShaderChunk.lights_fragment_begin.replace(
+ '( directLight.visible && receiveShadow ) ? getShadow( directionalShadowMap',
+ '( directLight.visible && receiveShadow && dot( geometryNormal, directLight.direction ) > 0.0 ) ? getShadow( directionalShadowMap',
+);
+// crowdFinishes verifies both trailing weights on every replacement.
+// Keep Three's position and normal arithmetic and all four-weight actors.
+const pairedJoints=T.ShaderChunk.skinbase_vertex
+ .replace('getBoneMatrix( skinIndex.z )','mat4( 0.0 )')
+ .replace('getBoneMatrix( skinIndex.w )','mat4( 0.0 )');
+
 // Shared with tools/town-art/aoniwa/build.py. Values are flat on individual faces;
 // colour is free to interpolate for wind shadows, timber and ceramic glazing.
 export const noise=`
@@ -33,14 +46,33 @@ const coats=`
  float diffuse=max(0.,dot(N,normalize(aim)))*sun;
  float fresnel=pow(1.-abs(dot(N,V)),3.);
  float near=1.-smoothstep(12.,56.,dist);
- float mottling=.106*(grain(p*1.49)-.5)+.097*(grain(p*.561)-.5)+.053*(grain(p*8.3)-.5);
- float speckle=near*(grain(p*124.6)-.5);
  float bounce=.021;
  float aperture=skyReach(site,N,dist);
  vec3 cover=mix(vec3(.808,.94,1.093),vec3(1.),smoothstep(.28,.934,aperture));
  outgoingLight*=cover*(aperture+.062);
  if(dist<72.)outgoingLight+=D*illumination(site,N,dusk,wet).rgb*(1.-smoothstep(45.,72.,dist));
  int kind=int(finish+.5);
+ // Evaluate grain after the light loop, and only for finishes which
+ // can use it. Keep derivatives and UV choices in their original paths.
+ bool mottle=true,fleck=true;
+ #ifndef CROWD_BAND
+ if(kind==2||kind==3||kind==4||kind==9||kind==11||kind==15||kind==24){
+  mottle=false;fleck=false;
+ }
+ #ifndef TREE_BAND
+ if(kind==23){mottle=false;fleck=false;}
+ if(kind==1||kind==6)fleck=false;
+ #endif
+ #endif
+ #ifndef TREE_BAND
+ if(kind>=40&&kind<=50){
+  mottle=kind==48;
+  fleck=kind==40||kind==43||kind==44||kind==48||kind==50;
+ }
+ #endif
+ float mottling=0.,speckle=0.;
+ if(mottle)mottling=.106*(grain(p*1.49)-.5)+.097*(grain(p*.561)-.5)+.053*(grain(p*8.3)-.5);
+ if(fleck&&near>0.)speckle=near*(grain(p*124.6)-.5);
  #ifndef CROWD_BAND
  #ifndef TREE_BAND
  if(kind==1||kind==6){
@@ -369,6 +401,7 @@ export function ink(kind:string,clock:{value:number},axis:{value:T.Vector3},day:
  m.customProgramCacheKey=()=>kind;
  m.onBeforeCompile=s=>{
   Object.assign(s.uniforms,day.uniforms);s.uniforms.tick=clock;s.uniforms.aim=axis;
+  if(people&&m.defines?.CROWD_BAND)s.vertexShader=s.vertexShader.replace('#include <skinbase_vertex>',pairedJoints);
   if(controls)s.uniforms.motor=controls;
   s.vertexShader=`
     ${controls?'uniform vec4 motor; varying float cabinZ;':''}
@@ -446,7 +479,7 @@ export function ink(kind:string,clock:{value:number},axis:{value:T.Vector3},day:
    ${noise}
    ${ambient}
    ${sky||distant?scatter:''}
-  `+s.fragmentShader.replace('#include <opaque_fragment>',`
+  `+s.fragmentShader.replace('#include <lights_fragment_begin>',lambertLights).replace('#include <opaque_fragment>',`
    ${sky?`
    float churn=.165*vapour(site*.29)+.124*vapour(site*.852)+.097*vapour(site*2.27);
    float lofty=smoothstep(.396,.981,diffuseColor.r+churn);
