@@ -1,7 +1,7 @@
 import { AnimationMixer, Bone, Mesh, Quaternion, SkinnedMesh, Vector3, type Object3D } from "three";
 import type { GLTF } from "three/addons/loaders/GLTFLoader.js";
 import { closeStride } from "./pivot-feet.ts";
-import { Drape } from "./drape.ts";
+import { Drape, sampleJoints } from "./drape.ts";
 import { Attention } from "./attention.ts";
 import { mioOutfits } from "./wardrobe.ts";
 import wardrobeSlots from "./cast-wardrobe.json" with { type:"json" };
@@ -56,6 +56,7 @@ class ContactDrape {
   readonly cloth:Drape;
   private probes:Probe[]=[];
   private capsules:Capsule[]=[];
+  private sample:()=>void;
   contacts=0;
   maxAngle=0;
   constructor(root:Object3D,height:number) {
@@ -78,13 +79,18 @@ class ContactDrape {
       add("hair"+side+depth,side==="back"?.18:.105,[torso,...arms],depth==="upper"?.19:.24);
     for(const side of ["L","R"])for(const face of ["front","back"])
       add("skirt"+face+side,.17,thighs,.18);
+    this.sample=sampleJoints(root,[...this.capsules.flatMap(c=>[c.a,c.b]),...this.probes.map(g=>g.bone)]);
   }
   clear(){this.cloth.clear();this.contacts=0;this.maxAngle=0;}
   restore(){this.cloth.restore();}
   step(dt:number,t:number,seated:boolean,air:number,clip:string,cut:boolean) {
-    for(const c of this.capsules){c.a.getWorldPosition(c.start);c.b.getWorldPosition(c.end);}
+    this.sample();
+    for(const c of this.capsules){
+      c.start.setFromMatrixPosition(c.a.matrixWorld);
+      c.end.setFromMatrixPosition(c.b.matrixWorld);
+    }
     for(const g of this.probes){
-      g.rest.copy(g.bone.quaternion);g.bone.localToWorld(point.copy(g.tip));
+      g.rest.copy(g.bone.quaternion);point.copy(g.tip).applyMatrix4(g.bone.matrixWorld);
       for(let i=0;i<g.capsules.length;i++)g.allowed[i]=Math.min(0,distanceToTube(point,g.capsules[i]!))-.0015;
     }
     this.cloth.apply(dt,t,seated?"sit":"stand",air,clip,cut);
@@ -96,7 +102,10 @@ class ContactDrape {
       let max=Math.min(1,g.maxAngle/angle);
       const allowed=(amount:number)=>{
         g.bone.quaternion.slerpQuaternions(g.rest,g.final,amount);
-        g.bone.localToWorld(point.copy(g.tip));
+        // Probes run from upper to lower; only this joint changes while
+        // narrowing the allowed angle against the baked contact distance.
+        g.bone.updateWorldMatrix(false,false);
+        point.copy(g.tip).applyMatrix4(g.bone.matrixWorld);
         return g.capsules.every((c,i)=>distanceToTube(point,c)>=g.allowed[i]!);
       };
       if(!allowed(max)){

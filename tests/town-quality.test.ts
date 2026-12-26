@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {PerspectiveCamera,Scene,RGFormat,type WebGLRenderer,type WebGLRenderTarget} from "three";
 import {townQuality,pixelRatio,qualityValue,type Quality} from "../src/life3d/quality.ts";
-import {FrameQueue} from "../src/life3d/frame-queue.ts";
+import {FrameQueue,SoftwareStill} from "../src/life3d/frame-queue.ts";
 import {WorkLight} from "../src/life3d/walk/pool.ts";
 import {Contact} from "../src/life3d/walk/contact.ts";
 
@@ -67,6 +67,26 @@ test("渲染排队：GPU 忙时不阻塞输入，不继续堆帧；恢复与退�
   busy=false;assert.ok(q.available());q.submitted();
   assert.equal(created.length,4);assert.equal(freed[0],created[0]);
   q.clear();q.clear();assert.deepEqual(freed,created);
+});
+
+test("软件绘制：只复用已完成的静止画面；真实输入、回到观察和活动帧立即绘制",()=>{
+  const still=new SoftwareStill();
+  assert.ok(still.needsDraw("desk",0,true));
+  still.completed(0,500);
+  assert.equal(still.needsDraw("desk",2400,false),false);
+  assert.ok(still.needsDraw("desk",2500,false));
+  still.completed(2500,3000);
+  assert.ok(still.needsDraw("close",3010,false));
+  still.completed(3010,3500);
+  assert.ok(still.needsDraw("close",3510,true));
+  still.completed(3510,3900);
+  assert.ok(still.needsDraw(undefined,3910,false));
+  still.completed(3910,4200);
+  assert.ok(still.needsDraw(undefined,4210,false));
+  assert.ok(still.needsDraw("desk",4300,false));
+  still.completed(4300,14300);
+  assert.equal(still.needsDraw("desk",22299,false),false);
+  assert.ok(still.needsDraw("desk",22300,false));
 });
 
 test("灯影复用：同一盏灯只复用深度，换灯、重入或切镜立即重绘",()=>{

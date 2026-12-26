@@ -84,6 +84,10 @@ node desktop/verify/distributions.mjs --release desktop/release --installed-chec
 
 图形后端：客户端显式指定 ANGLE 设置。默认 `--graphics hardware` 为 D3D11。无硬件的 Windows QA 使用 `--graphics software`（D3D11 WARP）或 GitHub 托管一次性 Windows 专用 `--graphics swiftshader`（ANGLE 的 SwiftShader 驱动，未关闭 sandbox 或启用不安全的 WebGL 回退）。软件结果不能代表真实独显。分发 CLI 同样支持 `--graphics`；连续 3D 失败将留存场景提示、可见性、实际 canvas/WebGL 探针、资源与 meter 就绪及 GPU/驱动诊断，不假设必然是硬件问题。正常玩法、导入导出、模型发现、跨日和重开检查要求实际场景可用，不再转到其他观察方式。窗口模式用操作系统最大化/恢复该进程的真实窗口，并通过游戏的 F11/Escape 验证全屏进出；核对窗口样式与显示器矩形，不用 CSS 模拟。DPI 用例另在所属窗口的系统辅助树中核对「游戏」「窗口」菜单的位置。
 
+### 打开设置时场景还在载入
+
+在空闲的 Windows 桌面从仓库根目录运行 `node desktop/verify/settings-on-load.mjs "desktop/release/win-unpacked/少女计划.exe"`。用独立临时档和本机测试连接，在载入暂停场景时立即进入设置。人物就绪后继续停留 7.2 秒，检查没有在面板背后提交城镇帧；返回观察必须画出同一暂停时刻的场景，完整快照不变。这是单独的 WARP 回归检查，不替代下方重启验收。
+
 ### 独立复核实际重启
 
 ```powershell

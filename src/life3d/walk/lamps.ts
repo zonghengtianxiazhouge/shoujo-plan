@@ -8,8 +8,16 @@ import type {Plan} from './path.ts';
 // Each 3 m tile has an offset and count; each light uses two RGBA records.
 // Its sphere is indexed in every tile it overlaps, so tile seams are invisible.
 const side=3, width=512,west=352,north=219;
+// The school is dense on both floors. Give its interior a directly
+// addressed one-metre grid so a fragment needs just one header lookup.
+const schoolWest=16,schoolEast=96,schoolNorth=-98.1,schoolSouth=-83.9;
+const firstRow=Math.floor(schoolNorth),lastRow=Math.ceil(schoolSouth);
 export function lightTable(records:Plan['lamps']){
- const cells=new Map<number,Plan['lamps']>();
+ let pos=width*(width+lastRow-firstRow);
+ // Direct indexing avoids hashing every lamp overlap. Visit only the
+ // occupied keys when writing the table, in their original order.
+ const cells=new Array<Plan['lamps']|undefined>(pos);
+ const keys:number[]=[];
  for(const light of records){
   const [x,,z,r]=light;
   for(let i=Math.floor((x-r)/side);i<=Math.floor((x+r)/side);i++)
@@ -19,39 +27,65 @@ export function lightTable(records:Plan['lamps']){
     if(dx*dx+dz*dz>r*r)continue;
     if(i< -west||j< -north||i>=width-west||j>=width-north)continue;
     const k=i+west+(j+north)*width;
-    if(!cells.has(k))cells.set(k,[]);
-    cells.get(k)!.push(light);
+    if(cells[k])cells[k].push(light);
+    else {keys.push(k);cells[k]=[light];}
    }
  }
- let pos=width*width;
+ for(let z=firstRow;z<lastRow;z++)for(let x=schoolWest;x<schoolEast;x++){
+  const parent=cells[Math.floor(x/side)+west+(Math.floor(z/side)+north)*width];
+  if(!parent)continue;
+  // Keep the parent's order, with a millimetre of slack for float32 edges.
+  const list=parent.filter(lamp=>{
+   const dx=Math.max(0,Math.abs(lamp[0]-x-.5)-.501);
+   const dz=Math.max(0,Math.abs(lamp[2]-z-.5)-.501);
+   return dx*dx+dz*dz<=(lamp[3]+.001)**2;
+  });
+  if(!list.length)continue;
+  const key=x-schoolWest+(width+z-firstRow)*width;
+  keys.push(key);cells[key]=list;
+ }
  // Keep the complete list for street fragments on the same tile. Append
  // the two school floors in the original summation order, so a classroom
  // fragment need not walk lights behind a solid slab. Near a slab boundary
  // use the original shader test rather than relying on CPU/GPU rounding.
  const floors=new Map<number,[Plan['lamps'],Plan['lamps']]>();
  let needed=pos;
- for(const [key,list] of cells){
+ for(const key of keys){
+  const list=cells[key]!;
   needed+=list.length*2;
   const x=(key%width-west)*side,z=(Math.floor(key/width)-north)*side;
-  if(x+side<16||x>96||z+side< -98.1||z> -83.9)continue;
+  if(key<width*width&&(x+side<schoolWest||x>schoolEast||z+side<schoolNorth||z>schoolSouth))continue;
   const pair:[Plan['lamps'],Plan['lamps']]=[[],[]];
-  if(list.some(([,y])=>Math.abs((y+.08)/3.6-Math.round((y+.08)/3.6))<.0001))continue;
+  let ambiguous=false;
   for(const lamp of list){
-   const floor=Math.floor((lamp[1]+.08)/3.6);
+   const level=(lamp[1]+.08)/3.6;
+   if(Math.abs(level-Math.round(level))<.0001){ambiguous=true;break;}
+   const floor=Math.floor(level);
    if(floor===0||floor===1)pair[floor].push(lamp);
   }
+  if(ambiguous)continue;
   floors.set(key,pair);
-  needed+=(pair[0].length+pair[1].length)*2;
+  // Interior keys never serve the street. If the pair covers all lights,
+  // the roof and basement can use the empty fallback list.
+  const paired=pair[0].length+pair[1].length;
+  if(key>=width*width&&paired===list.length)list.length=0;
+  else needed+=paired*2;
  }
  const height=Math.ceil(needed/width);
  const data=new Float32Array(width*height*4);
- for(const [k,list] of cells){
+ function append(group:Plan['lamps']){
+  for(const a of group){
+   for(let i=0;i<a.length;i++)data[4*pos+i]=a[i]!;
+   pos+=2;
+  }
+ }
+ for(const k of keys){
+  const list=cells[k]!;
   data[4*k]=pos;data[4*k+1]=list.length;
   const pair=floors.get(k);
   data[4*k+2]=pair?pair[0].length:-1;data[4*k+3]=pair?pair[1].length:0;
-  for(const group of pair?[list,...pair]:[list])for(const a of group){
-   data.set(a,pos*4);pos+=2;
-  }
+  append(list);
+  if(pair){append(pair[0]);append(pair[1]);}
  }
  const t=new DataTexture(data,width,height,RGBAFormat,FloatType);
  t.needsUpdate=true;
@@ -68,11 +102,12 @@ export const lighting=`
  vec4 illumination(vec3 p,vec3 N,float dim,float rainAmount){
   ivec2 key=ivec2(floor(p.xz/${side}.))+ivec2(${west},${north});
   if(any(lessThan(key,ivec2(0)))||any(greaterThanEqual(key,ivec2(${width}))))return vec4(0.);
+  bool school=p.x>${schoolWest}.&&p.x<${schoolEast}.&&p.z> ${schoolNorth}&&p.z< ${schoolSouth};
+  if(school)key=ivec2(floor(p.xz))+ivec2(-${schoolWest},${width-firstRow});
   ivec4 tile=ivec4(texelFetch(lightRecords,key,0));
   ivec2 cell=tile.xy;
   float occluded=0.;
   vec3 extra=lowBeams(p,N,dim,rainAmount);
-  bool school=p.x>16.&&p.x<96.&&p.z> -98.1&&p.z< -83.9;
   float level=floor((p.y+.08)/3.6);
   if(school&&tile.z>=0&&(level==0.||level==1.)){
    cell.x+=2*(cell.y+(level==1.?tile.z:0));

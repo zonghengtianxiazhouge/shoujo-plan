@@ -11,6 +11,7 @@ import { CylinderGeometry, Group, Mesh, MeshToonMaterial, SphereGeometry, Vector
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { loadCast, release } from "./assets.ts";
 import { CastActor, companionAsset, omitIdleFitKeys, type CastId } from "./cast-actor.ts";
+import { castBounds } from "./cast-bounds.ts";
 import type { TownMoment } from "../observation/town.ts";
 import { bindings, breakSpot, type Anchor, type Clips, type Location, type Vec3 } from "./catalog.ts";
 
@@ -172,6 +173,7 @@ export class Company {
       pending=loadCast(id).then(async data=>{
         if(id!=="mio")omitIdleFitKeys(data);
         const actor=new CastActor(id,data);this.paint(actor.root);
+        if(id!=="mio")castBounds(actor.root);
         try{
           if(!this.disposed)await this.prepare?.(actor.root);
           if(!this.disposed){

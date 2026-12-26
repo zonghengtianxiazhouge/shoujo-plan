@@ -23,83 +23,146 @@ export function bell(weekday:number,hour:number,rain:boolean,observedStudy?:bool
 }
 
 const smooth=T.MathUtils.smoothstep;
-function schoolUniform(shape:T.BufferGeometry){
+const neckAt=new T.Vector3(0,.642,.082),lidsAt=new T.Vector3(0,.035,.099);
+const armAt=new T.Vector3(-.197,.326,.229);
+const envelopes=new WeakMap<T.BufferGeometry,T.Box3>();
+function schoolUniform(shape:T.BufferGeometry,look:number){
  if(shape.hasAttribute('skinWeight'))return;
  const tags=shape.getAttribute('_surface'),p=shape.getAttribute('position');
- // Only four joints. Keep the fractional weights at full precision.
- const indices=new Uint8Array(p.count*4),weights=new Float32Array(p.count*4);
+ // Each look keeps four consecutive joints, even when changing to a tray.
+ const first=look*4;
+ const indices=new Uint8Array(p.count*4).fill(first),weights=new Float32Array(p.count*4);
+ const box=new T.Box3(),point=new T.Vector3();
+ let head=0,arm=0,regular=true;
  for(let i=0;i<p.count;i++){
   const tag=tags.getX(i),k=i*4,z=p.getZ(i);
   // Fixed desk, chair and tray. Rotate only the face, lids, and the writing
   // forearm. Fade the deformation into the sleeve over the bent elbow.
-  indices[k]=tag===41?1:tag===42?2:tag===43?3:0;
+  indices[k]=first+(tag===41?1:tag===42?2:tag===43?3:0);
   weights[k]=tag===43?smooth(z,.183,.318):1;
   weights[k+1]=1-weights[k]!;
+  // All rotations stay inside a sphere about their joint. A partly
+  // weighted sleeve is between two points in that same sphere.
+  point.fromBufferAttribute(p,i);
+  if(tag===41||tag===42){
+   head=Math.max(head,point.distanceToSquared(neckAt));
+   // The lid slides along Y between its rest position and its pivot.
+   if(tag===42)head=Math.max(head,point.setY(neckAt.y+lidsAt.y).distanceToSquared(neckAt));
+  }else if(tag===43)arm=Math.max(arm,point.distanceToSquared(armAt));
+  else if(tag>=40&&tag<=50)box.expandByPoint(point);
+  else regular=false;
+ }
+ if(regular){
+  box.union(new T.Sphere(neckAt,Math.sqrt(head)).getBoundingBox(new T.Box3()));
+  box.union(new T.Sphere(armAt,Math.sqrt(arm)).getBoundingBox(new T.Box3()));
+  envelopes.set(shape,box.expandByScalar(.005));
  }
  shape.setAttribute('skinIndex',new T.BufferAttribute(indices,4));
  shape.setAttribute('skinWeight',new T.BufferAttribute(weights,4));
 }
 
-// The lamp, main view and reflections can all ask for the same four-bone
-// texture. Three dirties it on every update(), even with no matrix change.
-// Only pose() animates these joints. Also track world placement separately.
+// Several independent pupils share a bone texture. Lamp shadows and the
+// main view can both sample it without uploading the same pose twice.
+type Seat=ReturnType<typeof poseStudent>;
 class SeatRig extends T.Skeleton{
- private origin=new T.Matrix4();
- dirty=true;
+ private seats:Seat[];
+ private offset=new T.Matrix4();
+ constructor(row:Seat[]){
+  const unused=new T.Bone();
+  super(Array.from({length:row.length*4},(_,i)=>row[Math.floor(i/4)]?.bones[i%4]??unused));
+  this.seats=row.filter(Boolean);
+ }
  override update(){
-  const seat=this.bones[0]!.matrixWorld;
-  if(!this.dirty&&this.origin.equals(seat))return;
-  super.update();
-  this.origin.copy(seat);
-  this.dirty=false;
+  let changed=false;
+  for(const seat of this.seats){
+   const world=seat.bones[0]!.matrixWorld;
+   if(!seat.dirty&&seat.origin.equals(world))continue;
+   // Same offsets as Skeleton.update, only for the changed slots.
+   for(let i=seat.first;i<seat.first+4;i++)
+    this.offset.multiplyMatrices(this.bones[i]!.matrixWorld,this.boneInverses[i]!).toArray(this.boneMatrices!,16*i);
+   seat.origin.copy(world);
+   seat.dirty=false;
+   changed=true;
+  }
+  if(changed&&this.boneTexture)this.boneTexture.needsUpdate=true;
  }
 }
 
 function poseStudent(shape:T.BufferGeometry,material:T.Material,mark:Plan['schoolSeats'][number],seed:number){
  const [name,x,y,z,yaw]=mark;
 
- schoolUniform(shape);
  const mesh=new T.SkinnedMesh(shape,material);
  mesh.name=name;
  mesh.castShadow=mesh.receiveShadow=true;
  mesh.layers.enable(2);
  const bones:T.Bone[]=[];
- function joint(parent:T.Object3D,x:number,y:number,z:number){
-  const bone=new T.Bone();bone.position.set(x,y,z);
+ function joint(parent:T.Object3D,at:T.Vector3){
+  const bone=new T.Bone();bone.position.copy(at);
   parent.add(bone);bones.push(bone);return bone;
  }
- const seat=joint(mesh,0,0,0);
- const neck=joint(seat,0,.642,.082);
- const blink=joint(neck,0,.035,.099);
- const arm=joint(seat,-.197,.326,.229);
- const rig=new SeatRig(bones);
- mesh.bind(rig);
+ const seat=joint(mesh,new T.Vector3());
+ const neck=joint(seat,neckAt);
+ const blink=joint(neck,lidsAt);
+ const arm=joint(seat,armAt);
+ // Capture rest matrices in mesh space before moving to the actual seat.
+ // The shared palette reads them before the first scene update.
+ mesh.updateMatrixWorld(true);
  mesh.boundingSphere=new T.Sphere(new T.Vector3(0,.185,.186),.957);
+ const world=new T.Box3(),placement=new T.Matrix4();
+ let current:T.BufferGeometry|undefined;
+ mesh.intersectsFrustum=view=>{
+  // Retain the original sphere as the broad test for every camera.
+  if(!view.intersectsObject(mesh))return false;
+  if(current!==mesh.geometry||!placement.equals(mesh.matrixWorld)){
+   const local=envelopes.get(mesh.geometry);
+   if(!local)return true;
+   current=mesh.geometry;
+   placement.copy(mesh.matrixWorld);
+   world.copy(local).applyMatrix4(placement);
+  }
+  return view.intersectsBox(world);
+ };
  mesh.position.set(x,y,z);mesh.rotation.y=yaw;
  const phase=seed*13.651;
  const speed=.811+.339*Math.abs(Math.sin(seed*4.318));
  let posedAt=NaN,eating=false;
+ const student={mesh,pose,bones,first:Number(name.slice(5))*4,origin:new T.Matrix4(),dirty:true};
  function pose(time:number,lunch:boolean){
   if(time===posedAt&&lunch===eating)return;
   posedAt=time;eating=lunch;
-  rig.dirty=true;
+  student.dirty=true;
   const t=(time+phase)*speed;
   blink.scale.y=1-.95*(1-smooth(Math.abs(t%3.723-1.904),.017,.091));
   const turn=Math.sin(.611*t);
   if(lunch){
    neck.rotation.set(.152+.162*turn+.045*Math.sin(2.49*t),.213*Math.sin(.746*t),.078*Math.sin(.832*t));
-   arm.rotation.y=.079*Math.sin(1.72*t);
-   arm.rotation.x=-.162*(1+Math.sin(1.286*t+.194));
+   arm.rotation.set(-.162*(1+Math.sin(1.286*t+.194)),.079*Math.sin(1.72*t),0);
   }else{
    const writing=smooth(Math.sin(.637*t),-.79,-.24);
    neck.rotation.set(.053+.434*writing+.027*Math.sin(2.07*t),.12*turn+.082*Math.cos(.953*t),.053*Math.sin(.873*t));
    // Pencil tip stays on the page during the stroke. Lift it briefly
    // while looking up, then return to the same notebook.
-   arm.rotation.y=(.019*Math.sin(t*12.681)+.107*Math.sin(2.57*t))*writing;
-   arm.rotation.x=-.12*(1-writing);
+   arm.rotation.set(-.12*(1-writing),(.019*Math.sin(t*12.681)+.107*Math.sin(2.57*t))*writing,0);
   }
  }
- return {mesh,pose};
+ return student;
+}
+
+// Each of the eight looks has a fixed address. A second occurrence goes
+// in the next palette. Geometry, culling and draw order remain per pupil.
+function bindSeats(seats:Seat[]){
+ const palettes:Seat[][]=[];
+ for(const seat of seats){
+  const look=seat.first/4;
+  let row=palettes.find(r=>!r[look]);
+  if(!row)palettes.push(row=[]);
+  row[look]=seat;
+ }
+ const bind=new T.Matrix4();
+ for(const row of palettes){
+  const rig=new SeatRig(row);
+  for(const seat of row)seat?.mesh.bind(rig,bind);
+ }
 }
 
 // One animated pair of meshes per ordinary pupil. Only the seated OR the
@@ -110,7 +173,7 @@ export function classmates(scene:T.Scene,nav:TownPath,shapes:Map<string,T.Buffer
  const {plan}=nav,marks=plan.schoolSeats;
  const {sample}=schoolRoutes(plan);
  for(let i=0;i<8;i++){
-  for(const kind of ['packed','pupil','diner'])schoolUniform(shapes.get(kind+i)!);
+  for(const kind of ['packed','pupil','diner'])schoolUniform(shapes.get(kind+i)!,i);
   tailoring(shapes.get('tray'+i)!);
  }
  const pupils=marks.slice(0,60).map((mark,i)=>{
@@ -122,6 +185,7 @@ export function classmates(scene:T.Scene,nav:TownPath,shapes:Map<string,T.Buffer
   scene.add(seat.mesh,walk.mesh);
   return {seat,walk};
  });
+ bindSeats(pupils.map(p=>p.seat));
  const people:Point[]=[],passers:Point[]=[];
  function clear(x:number,y:number,z:number){
   return people.every(([u,v,w])=>Math.abs(v-y)>1.6||(x-u)**2+(z-w)**2>.607**2);

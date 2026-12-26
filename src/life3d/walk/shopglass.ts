@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {Reflector} from 'three/addons/objects/Reflector.js';
 import {walkerLayer} from './mirrors.ts';
+import {focusWindow,windowRegion} from './window-region.ts';
 import type {Daylight} from './daylight.ts';
 import type {Plan} from './path.ts';
 
@@ -19,20 +20,32 @@ export function frontWindows(plan:Plan,shapes:Map<string,T.BufferGeometry>,day:D
   const geometry=shapes.get(name)!;
   if(!geometry.boundingBox)geometry.computeBoundingBox();
   geometry.boundingBox!.getSize(size);
-  if(size.x<.84||size.y<1.12)return [];
+  const large=size.x>=.84&&size.y>=1.12;
   const center=new T.Vector3(x,y,z),normal=new T.Vector3(Math.sin(a),0,Math.cos(a));
   const box=geometry.boundingBox!.clone().applyMatrix4(clip.makeRotationY(a).setPosition(center));
-  return [{center,normal,box}];
+  return [{center,normal,box,large,outer:box.clone().expandByScalar(.05)}];
  });
+ const sliders=plan.doors.flatMap(([name,x,y,z,a,travel])=>{
+  if(!name.startsWith('Glass'))return [];
+  const shape=shapes.get(name)!;
+  if(!shape.boundingBox)shape.computeBoundingBox();
+  const box=shape.boundingBox!.clone().applyMatrix4(clip.makeRotationY(a).setPosition(x,y,z));
+  // Include the complete sweep even if a door opens while the eye is still.
+  return [box.union(box.clone().translate(new T.Vector3(travel*Math.cos(a),0,-travel*Math.sin(a)))).expandByScalar(.05)];
+ });
+ const samples:T.Box3[]=[],surface=new T.Plane(),trainBox=new T.Box3();
+ const sampled=(box:T.Box3)=>box.intersectsPlane(surface)&&frustum.intersectsBox(box);
+ let cropped=false;
  let last:typeof panes[number]|undefined;
  const viewAt=new T.Matrix4(),framing=new T.Matrix4();
- function view(renderer:T.WebGLRenderer,scene:T.Scene,cam:T.PerspectiveCamera,refresh:boolean){
+ function view(renderer:T.WebGLRenderer,scene:T.Scene,cam:T.PerspectiveCamera,refresh:boolean,hidden?:Uint8Array,train?:T.Group){
   cam.updateMatrixWorld();
   frustum.setFromProjectionMatrix(clip.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse));
   cam.getWorldDirection(axis);
   let score=0,gain=0;
   let pane:typeof last;
   for(const item of panes){
+   if(!item.large)continue;
    const {center,normal,box}=item;
    offset.subVectors(cam.position,center);
    if(offset.lengthSq()>17**2||!frustum.intersectsBox(box))continue;
@@ -46,9 +59,12 @@ export function frontWindows(plan:Plan,shapes:Map<string,T.BufferGeometry>,day:D
   if(!pane){last=undefined;return;}
   const {center,normal}=pane;
   u.frontPlane.value.set(normal.x,normal.z,-center.dot(normal),0);
+  surface.setFromNormalAndCoplanarPoint(normal,center);
+  const narrow=hidden?.length===panes.length&&
+   !(train?.visible&&sampled(trainBox.setFromObject(train).expandByScalar(.05)));
   // A stationary shot need not render the whole reflected town on every
   // refresh. Never reuse an image from another pane, framing or viewpoint.
-  if(!refresh&&last===pane&&viewAt.equals(cam.matrixWorld)&&framing.equals(cam.projectionMatrix)){
+  if(!refresh&&(!cropped||narrow)&&last===pane&&viewAt.equals(cam.matrixWorld)&&framing.equals(cam.projectionMatrix)){
    u.frontView.value=plane.getRenderTarget().texture;
    u.frontPlane.value.w=gain;
    return;
@@ -57,8 +73,37 @@ export function frontWindows(plan:Plan,shapes:Map<string,T.BufferGeometry>,day:D
   plane.position.copy(center);
   plane.rotation.y=Math.atan2(normal.x,normal.z)+(offset.subVectors(cam.position,center).dot(normal)<0?Math.PI:0);
   plane.updateMatrixWorld();
-  plane.getReflectionCamera(cam).layers.enable(walkerLayer);
-  plane.onBeforeRender(renderer,scene,cam,g,mat,bucket);
+  const mirror=plane.getReflectionCamera(cam);
+  mirror.layers.enable(walkerLayer);
+  cropped=false;
+  if(narrow){
+   samples.length=0;
+   for(let i=0;i<panes.length;i++){
+    const {outer}=panes[i]!;
+    if(!hidden[i]&&sampled(outer))samples.push(outer);
+   }
+   for(const box of sliders)if(sampled(box))samples.push(box);
+   // Reflector sets up its projected texture and oblique clip plane just
+   // before this hook. Narrow only this pass, not a nested shadow or mirror.
+   const before=scene.onBeforeRender,saved=new T.Matrix4();
+   scene.onBeforeRender=function(...args){
+    before.apply(this,args);
+    const [gl,,eye]=args,target=plane.getRenderTarget();
+    if(eye!==mirror||gl.getRenderTarget()!==target)return;
+    const {width,height}=target;
+    const rect=windowRegion(samples,clip.multiplyMatrices(eye.projectionMatrix,eye.matrixWorldInverse),width,height);
+    if(!rect)return;
+    saved.copy(eye.projectionMatrix);
+    cropped=true;
+    focusWindow(eye,width,height,rect);
+    gl.state.viewport(rect);
+   };
+   try{plane.onBeforeRender(renderer,scene,cam,g,mat,bucket);}
+   finally{
+    scene.onBeforeRender=before;
+    if(cropped)mirror.projectionMatrix.copy(saved);
+   }
+  }else plane.onBeforeRender(renderer,scene,cam,g,mat,bucket);
   // Reflector maps its own local plane. The pane shader receives world
   // coordinates from both simple meshes and instanced floor-length windows.
   u.frontProject.value.copy(mat.uniforms.textureMatrix!.value).multiply(clip.copy(plane.matrixWorld).invert());
