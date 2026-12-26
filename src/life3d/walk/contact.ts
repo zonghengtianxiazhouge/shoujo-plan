@@ -18,12 +18,18 @@ const depth=`
   float d=textureLod(z,uv,0.).r;
   return clip.x*clip.y/mix(clip.y,clip.x,d);
  }
- vec3 point(vec2 uv){ return vec3((uv*2.-1.)*projection,-1.)*metric(uv); }
+ vec3 point(vec2 uv,float meters){ return vec3((uv*2.-1.)*projection,-1.)*meters; }
+ vec3 point(vec2 uv){ return point(uv,metric(uv)); }
 `;
 const occlusion=`
  vec3 nearestSlope(vec2 uv,vec3 p,vec2 d) {
-   vec3 a=point(uv+d)-p,b=p-point(uv-d);
-   return abs(a.z)<abs(b.z)?a:b;
+   // Select by depth first. Only the winning neighbour needs an XY
+   // reconstruction. The negative offset still wins equal-depth ties.
+   vec2 a=uv+d,b=uv-d;
+   float za=metric(a),zb=metric(b);
+   bool plus=abs(-za-p.z)<abs(p.z+zb);
+   vec3 q=point(plus?a:b,plus?za:zb);
+   return plus?q-p:p-q;
  }
  float sampleAO(vec3 pos){
   float meters=-pos.z;
@@ -62,12 +68,17 @@ const merge=`
   float coc=clamp((1./focus-1./max(.14,d))*10.9,-5.,6.);
   float radius=abs(coc)*(.00098/delta.y);
   if(radius<.67)return sharp;
+  // All 23 taps use the same side of the focus plane. Select its
+  // depth interval once rather than evaluating two fades at every tap.
+  bool behind=coc>0.;
+  vec2 band=behind?vec2(focus+.035,focus+.227):vec2(focus-.21,focus);
   vec2 dir=vec2(.828,.463);vec3 sum=sharp;float norm=1.;
   for(int j=0;j<23;j++){
    dir=mat2(-.73737,-.67549,.67549,-.73737)*dir;
    vec2 p=v+dir*sqrt((float(j)+.42)/23.)*radius*delta;
    float depth=textureLod(mask,p,0.).g;
-   float w=coc>0.?smoothstep(focus+.035,focus+.227,depth):1.-smoothstep(focus-.21,focus,depth);
+   float fade=smoothstep(band.x,band.y,depth);
+   float w=behind?fade:1.-fade;
    sum+=textureLod(color,p,0.).rgb*w;norm+=w;
   }
   return mix(sharp,sum/norm,smoothstep(.67,1.56,radius));
