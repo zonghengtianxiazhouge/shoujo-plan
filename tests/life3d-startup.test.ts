@@ -1,10 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {BatchedMesh,DirectionalLight,Group,HemisphereLight,InstancedMesh,Mesh,Scene,SkinnedMesh,type Object3D,type WebGLRenderer} from "three";
+import {BatchedMesh,DirectionalLight,Group,HemisphereLight,InstancedMesh,Mesh,MeshBasicMaterial,MeshDepthMaterial,Scene,SkinnedMesh,type Object3D,type WebGLRenderer} from "three";
 import type {Plan} from "../src/life3d/walk/path.ts";
 import {prepareDistrict,townPass,linkTownCoats} from "../src/life3d/walk/district.ts";
 import {Contact} from "../src/life3d/walk/contact.ts";
 import {townLayout,warmTown} from "../src/life3d/walk/observe.ts";
+import {GLTFLoader} from "three/addons/loaders/GLTFLoader.js";
+import {prepareOpening,scheduleOpening,startScene,takeOpening} from "../src/life3d/opening-surface.ts";
+import {enterWalk} from "../src/life3d/walk/world.ts";
 
 test("首帧：城镇与角色共用镇上灯光和线性目标，两个程序同时发出且都要就绪",async()=>{
   const scene=new Scene(),actor=new Group(),parent=new Group(),contact=new Contact();
@@ -95,18 +98,31 @@ test("标题只预链接一次；未进入即取消不再创建光照，进入�
   const warm=warmTown(renderer,early);
   assert.deepEqual(calls.slice(2),["./life3d/town.glb"]);
   await assert.rejects(warm.take(),/town\.glb.*404/);
-  early.dispose();warm.dispose();assert.equal(links,1);assert.equal(disposed,8);
+  early.dispose();warm.dispose();assert.equal(links,1);assert.equal(disposed,9);
 });
 
 test("首帧：提前链接只描述顶点布局，不提交临时画面，释放前保留材质",()=>{
   const previous={},layouts:string[]=[];
-  let target:unknown=previous,disposed=0;
+  let target:unknown=previous,disposed=0,surveys=0,shadows=0;
   const renderer={
     extensions:{has:()=>true},
     getRenderTarget:()=>target,setRenderTarget:(value:unknown)=>{target=value;},
-    compile:(variants:Group,_camera:unknown,lighting:Scene)=>{
-      assert.equal(lighting,pass.scene);
+    compile:(variants:Group|Mesh,_camera:unknown,lighting:Scene)=>{
       assert.notEqual(target,previous);
+      if(variants instanceof Mesh){
+        assert.equal(variants.geometry.getAttribute("position").count,0);
+        if(variants.material instanceof MeshDepthMaterial){
+          assert.notEqual(lighting,pass.scene);assert.equal(lighting.fog,null);
+          assert.equal(lighting.children.length,2);
+          shadows++;
+        }else{
+          assert.equal(lighting,pass.scene);
+          const {roof,low}=pass.day.overrides;
+          assert.deepEqual(variants.material,[roof,low]);surveys++;
+        }
+        return;
+      }
+      assert.equal(lighting,pass.scene);
       for(const m of variants.children){
         assert.ok(m instanceof Mesh);
         assert.equal(m.geometry.attributes.position.count,0);
@@ -114,7 +130,7 @@ test("首帧：提前链接只描述顶点布局，不提交临时画面，释�
         assert.equal(m.geometry.attributes.normal.itemSize,3);
         const kind=m instanceof BatchedMesh?"batches":m instanceof InstancedMesh?"instances":
           m instanceof SkinnedMesh?"skin":m.geometry.morphAttributes.position?.length===2?"bedding":"plain";
-        layouts.push(kind+":"+m.material.customProgramCacheKey());
+        layouts.push(kind+":"+m.material.customProgramCacheKey()+(m.material.defines?.FULL_COVER?":opaque":""));
         m.material.addEventListener("dispose",()=>{disposed++;});
       }
     },
@@ -123,8 +139,143 @@ test("首帧：提前链接只描述顶点布局，不提交临时画面，释�
   const initial=pass.scene.children.slice();
   const clear=linkTownCoats(renderer,pass);
   assert.deepEqual(layouts,["batches:architecture","batches:canopy","instances:architecture","bedding:architecture",
-    "plain:architecture","skin:walkby","plain:motor","plain:commuters"]);
+    "plain:architecture","skin:walkby","skin:walkby:opaque","plain:motor","plain:commuters"]);
   assert.equal(target,previous);assert.equal(disposed,0);
+  assert.equal(surveys,3);assert.equal(shadows,4);
   assert.deepEqual(pass.scene.children,initial);
-  clear();assert.equal(disposed,8);pass.dispose();
+  clear();assert.equal(disposed,9);pass.dispose();
+});
+
+test("首帧：角色灯光使用真实布局，不改父节点或材质；只读取已完成链接的程序",async()=>{
+  const actor=new Group(),skin=new SkinnedMesh(),facade=new MeshBasicMaterial();
+  skin.castShadow=true;skin.layers.enable(2);actor.add(skin);
+  const original=skin.material,ready:number[]=[];
+  let target:unknown=null,shadows=0,lamps=0,disposed=0;
+  const renderer={
+    extensions:{has:()=>true},getRenderTarget:()=>target,setRenderTarget:(value:unknown)=>{target=value;},
+    getContext:()=>({getExtension:()=>({COMPLETION_STATUS_KHR:1}),getProgramParameter:(id:number)=>id!==2}),
+    info:{programs:[1,2,3].map(id=>({program:id,getUniforms(){ready.push(id);}}))},
+    compile:(group:Group,_camera:unknown,scene:Scene)=>{
+      const sample=group.children[0]!;
+      assert.ok(sample instanceof SkinnedMesh);assert.notEqual(sample,skin);assert.equal(sample.geometry,skin.geometry);
+      if(scene===pass.scene){
+        assert.equal(sample.material,pass.day.overrides.work);lamps++;
+        const batch=group.children[1];assert.ok(batch instanceof BatchedMesh);assert.equal(batch.material,facade);
+      }else{
+        assert.ok(sample.material instanceof MeshDepthMaterial);shadows++;
+        sample.material.addEventListener("dispose",()=>{disposed++;});
+      }
+    },
+    compileAsync:async()=>{},
+  } as unknown as WebGLRenderer;
+  const pass=townPass(renderer,{lamps:[],items:[]} as unknown as Plan);
+  await prepareDistrict(renderer,pass.scene,pass.contact,actor,{day:pass.day,facade});
+  assert.equal(skin.parent,actor);assert.equal(skin.material,original);assert.equal(target,null);
+  assert.deepEqual(ready,[1,3]);assert.equal(lamps,1);assert.equal(shadows,1);
+  assert.equal(disposed,0);pass.dispose();assert.equal(disposed,1);
+});
+
+test("标题与五屏：验证前不读模型；提前加载和立即进入都只移交一次，晚到的地图错误只重试地图",async t=>{
+  const location=Object.getOwnPropertyDescriptor(globalThis,"location");
+  Object.defineProperty(globalThis,"location",{value:new URL("shoujo://game/"),configurable:true});
+  t.after(()=>{if(location)Object.defineProperty(globalThis,"location",location);else Reflect.deleteProperty(globalThis,"location");});
+  const calls:string[]=[];
+  let plans=0,disposed=0,closed=0;
+  const renderer={
+    domElement:new EventTarget(),extensions:{has:()=>false},compile:()=>{},
+    dispose(){disposed++;},forceContextLoss(){closed++;},
+  } as unknown as WebGLRenderer;
+  const surface={renderer,gl:{isContextLost:()=>false} as WebGL2RenderingContext,parallel:true,software:false};
+  t.mock.method(globalThis,"fetch",async (url:string)=>{
+    const file=url.split("/").at(-1)!;calls.push(file);
+    if(file==="plan.json")return ++plans===1?new Response(null,{status:503}):Response.json({lamps:[],items:[]});
+    if(file==="places.json")return Response.json({version:1,places:{}});
+    if(file==="motions.json")return Response.json({version:2,clips:{}});
+    assert.ok(file==="mio.glb"||file==="town.glb");
+    return new Response("glTF");
+  });
+  t.mock.method(GLTFLoader.prototype,"parseAsync",async()=>({scene:new Group(),animations:[]}));
+  for(const story of [false,true]){
+    calls.length=0;
+    const title=prepareOpening(surface);
+    assert.deepEqual(calls,["plan.json"]);
+    if(story){title.preload();title.preload();assert.ok(calls.includes("town.glb"));}
+    const game=startScene(title.canvas,title);
+    assert.equal(game.surface,surface);
+    assert.throws(()=>startScene(title.canvas,title),/already consumed/);
+    title.dispose();
+    const [[{clips},model],town]=await Promise.all([game.actor,game.warm.take()]);
+    assert.deepEqual(clips,{});assert.ok(model.scene instanceof Group);
+    assert.deepEqual(calls.filter(c=>c!=="plan.json").sort(),["mio.glb","motions.json","places.json","town.glb"]);
+    assert.equal(calls.filter(c=>c==="plan.json").length,story?1:2);
+    assert.equal(disposed,0);assert.equal(closed,0);
+    town.clear?.();town.pass?.dispose();
+  }
+  const cancelled=prepareOpening(surface);
+  cancelled.preload();cancelled.dispose();cancelled.dispose();
+  assert.throws(()=>cancelled.take(),/already consumed/);
+  assert.equal(disposed,1);assert.equal(closed,1);
+  calls.length=0;
+  const software=prepareOpening({...surface,software:true,parallel:false});
+  software.preload();software.dispose();
+  assert.deepEqual(calls,[]);
+});
+
+test("标题探索：等人物或等城镇时退出，撤掉两份读取，晚到的布置不编译也不重试",async t=>{
+  const location=Object.getOwnPropertyDescriptor(globalThis,"location");
+  Object.defineProperty(globalThis,"location",{value:new URL("shoujo://game/"),configurable:true});
+  t.after(()=>{if(location)Object.defineProperty(globalThis,"location",location);else Reflect.deleteProperty(globalThis,"location");});
+  let links=0,disposed=0,plans=0,fast=false,finish!:(value:Response)=>void;
+  const reads:AbortSignal[]=[];
+  const renderer={
+    domElement:new EventTarget(),extensions:{has:()=>false},compile:()=>{links++;},
+    dispose(){disposed++;},forceContextLoss(){},
+  } as unknown as WebGLRenderer;
+  t.mock.method(GLTFLoader.prototype,"parseAsync",async()=>({scene:new Group(),animations:[]}));
+  t.mock.method(globalThis,"fetch",async(url:string,init?:RequestInit)=>{
+    if(url.endsWith("plan.json")){plans++;return new Promise<Response>(resolve=>{finish=resolve;});}
+    if(url.endsWith("places.json"))return Response.json({version:1,places:{}});
+    if(url.endsWith("motions.json"))return Response.json({version:2,clips:{}});
+    const signal=init!.signal!;reads.push(signal);
+    if(fast&&url.endsWith("mio.glb"))return new Response("glTF");
+    return new Promise<Response>((_,reject)=>signal.addEventListener("abort",()=>reject(signal.reason),{once:true}));
+  });
+  for(fast of [false,true]){
+    const scope=new AbortController();
+    const opening=prepareOpening({renderer,gl:{} as WebGL2RenderingContext,parallel:true,software:false});
+    const attempt=enterWalk(opening.canvas,scope.signal,opening);
+    await new Promise<void>(resolve=>setImmediate(resolve));
+    scope.abort();
+    finish(fast?new Response(null,{status:503}):Response.json({lamps:[],items:[]}));
+    await assert.rejects(attempt,{name:"AbortError"});
+  }
+  await new Promise<void>(resolve=>setImmediate(resolve));
+  assert.equal(plans,2);assert.equal(links,0);assert.equal(disposed,2);
+  assert.equal(reads.length,4);assert.ok(reads.every(s=>s.aborted));
+});
+
+test("标题：立即进入或离开时撤销等待中的空闲任务，不在正式画布后再建上下文",t=>{
+  const page=new EventTarget();
+  let paint!:()=>void,idle!:()=>void,attempts=0;
+  const globals={
+    window:Object.assign(page,{
+      setTimeout(fn:()=>void){paint=fn;},
+      requestAnimationFrame(fn:()=>void){paint=fn;},
+      requestIdleCallback(fn:()=>void){idle=fn;},
+    }),
+    document:{hidden:false,querySelector:(key:string)=>key==="#town-start:enabled"?{}:null,createElement(){attempts++;throw Error("no WebGL");}},
+  };
+  for(const [key,value] of Object.entries(globals)){
+    const old=Object.getOwnPropertyDescriptor(globalThis,key);
+    Object.defineProperty(globalThis,key,{value,configurable:true});
+    t.after(()=>{if(old)Object.defineProperty(globalThis,key,old);else Reflect.deleteProperty(globalThis,key);});
+  }
+  scheduleOpening("title");paint();
+  assert.equal(takeOpening(),undefined);
+  idle();assert.equal(attempts,0);
+  scheduleOpening("prologue");paint();
+  page.dispatchEvent(new Event("pagehide"));
+  idle();assert.equal(attempts,0);
+  scheduleOpening("title");paint();idle();
+  assert.equal(attempts,1);assert.equal(takeOpening(),undefined);
 });

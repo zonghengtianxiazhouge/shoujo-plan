@@ -2,5 +2,6 @@ import { startTown } from "../player/town-entry.ts";
 import { startLife } from "./launch.ts";
 import { scheduleOpening } from "./opening-surface.ts";
 
-startLife(startTown);
-if(location.protocol==="shoujo:")scheduleOpening();
+const desktop=location.protocol==="shoujo:";
+startLife(startTown,desktop?()=>scheduleOpening("prologue"):undefined);
+if(desktop)scheduleOpening("title");

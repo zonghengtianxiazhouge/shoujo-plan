@@ -23,9 +23,10 @@ const painted=new GLTFLoader().register(parser=>({
   },
 }));
 
-const resource = (file:string) => fetchGameAsset("life3d/"+file);
-async function glb(file:string,reader=loader):Promise<GLTF> {
-  const data = await (await resource(file)).arrayBuffer();
+const resource = (file:string,signal?:AbortSignal) => fetchGameAsset("life3d/"+file,signal);
+async function glb(file:string,reader=loader,signal?:AbortSignal):Promise<GLTF> {
+  const data = await (await resource(file,signal)).arrayBuffer();
+  signal?.throwIfAborted();
   if (new TextDecoder().decode(data.slice(0,4))!=="glTF")
     throw new Error(file+" 不是完整模型，请下载完整试玩包或执行 git lfs pull。");
   return reader.parseAsync(data, base);
@@ -36,13 +37,14 @@ export async function loadCatalog() {
   if (town.version!==1 || motions.version!==2) throw new Error("三维资料与游戏版本不同，请使用同一个试玩包。");
   return { locations:town.places as Locations, clips:motions.clips as Clips };
 }
-export async function loadPlace(file:string){
-  const model=await glb(file);
+export async function loadPlace(file:string,signal?:AbortSignal){
+  const model=await glb(file,loader,signal);
+  if(signal?.aborted){release(model.scene);throw signal.reason;}
   const preparation=file==="town.glb"?await prepareShapes(model.scene):undefined;
   // Districts keep the scene, not the parser's entire binary/cache.
   return {scene:model.scene,file,preparation};
 }
-export const loadMio = () => glb("mio.glb",rig);
+export const loadMio = (signal?:AbortSignal) => glb("mio.glb",rig,signal);
 export const loadCast = (id:CastId) => glb(actorFile(id),painted);
 
 function surface(root:Object3D) {

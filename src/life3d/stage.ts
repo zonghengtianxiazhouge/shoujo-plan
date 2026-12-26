@@ -1,5 +1,5 @@
 import {clone as cloneRig} from "three/addons/utils/SkeletonUtils.js";
-import type {WalkAssets} from "./walk/world.ts";
+import {prepareVisit,type WalkAssets} from "./walk/world.ts";
 import {FrameQueue,SoftwareStill} from "./frame-queue.ts";
 import {uploadPortrait} from "./portrait-upload.ts";
 import {passage} from "../observation/town.ts";
@@ -11,11 +11,11 @@ import {StreetClock} from './walk/itinerary.ts';
 import {StairPose} from './walk/stair-pose.ts';
 import {travelCamera} from './walk/commute.ts';
 import {observeTown,warmTown} from './walk/observe.ts';
-import {sceneSurface,type OpeningSurface} from './opening-surface.ts';
+import {startScene,type OpeningSurface} from './opening-surface.ts';
 import { defaultQuality, pixelRatio, selectedFrameRate, selectedTracing, type Quality } from "./quality.ts";
 import { type AnimationClip, Mesh, PlaneGeometry, Scene, ShaderMaterial, Vector3, type WebGLRenderer, type Object3D } from "three";
 import { mioOutfits,trackUniform } from "./wardrobe.ts";
-import { inventory, loadCatalog, loadMio, loadPlace, release } from "./assets.ts";
+import { inventory, loadPlace, release } from "./assets.ts";
 import { replyReactionKey } from "./reply-reaction.ts";
 import type { VisualReply } from "../interaction/voice-book.ts";
 import { Lens } from "./camera.ts";
@@ -47,9 +47,7 @@ function plume(){
 }
 
 export async function createStage(canvas:HTMLCanvasElement,opening?:OpeningSurface){
-  const {renderer,gl,software,parallel}=opening?.surface??sceneSurface(canvas);
-  const actor=Promise.all([loadCatalog(),loadMio()]);
-  const warm=warmTown(parallel?renderer:undefined,opening?.layout);
+  const {surface:{renderer,gl,software},actor,warm}=startScene(canvas,opening);
   try{
     const [{locations,clips}, gltf]=await actor;
     // Keep a pristine bind pose before the observer adds outfits, props and
@@ -113,12 +111,19 @@ export class LifeStage {
   private streetPoint:Anchor["position"]|undefined;
   private atPassage=false;
   walkActor?():WalkAssets["actor"];
+  private visit:WalkAssets["visit"];
+  prepareWalk(){
+    if(!this.frames||!this.district||!this.walkActor||this.disposed||typeof requestIdleCallback==="undefined")return;
+    this.visit??=prepareVisit(this.renderer,this.district);
+    this.visit.enable(true);
+  }
   walkAssets():WalkAssets|undefined{
     const district=this.district;
     if(!district||!this.walkActor||this.disposed)return;
     this.shape="";this.next=0;
-    return {renderer:this.renderer,plan:district.plan,city:district.city,surface:district.surface,
-      nav:district.nav,scenery:district.scenery,actor:this.walkActor(),clips:this.clips};
+    const visit=this.visit;this.visit=undefined;
+    return {renderer:this.renderer,plan:district.plan,city:district.city,surface:district.surface,...(visit?{visit}:{}),
+      nav:district.nav,scenery:district.scenery,resources:district.resources,actor:this.walkActor(),clips:this.clips};
   }
   get walkOrigin(){
     if(this.atPassage&&this.district&&this.mio.root.visible&&!this.cut){
@@ -163,6 +168,7 @@ export class LifeStage {
   }
 
   private leaveDistrict(){
+    this.visit?.dispose();this.visit=undefined;
     this.yieldUntil=0;
     this.frames?.clear();
     if(this.townFence){this.softwareGL!.deleteSync(this.townFence);this.townFence=null;}
@@ -244,7 +250,14 @@ export class LifeStage {
   private openDistrict(){
     const started=this.earlyTown?.started??performance.now();
     const pattern=this.kit?Promise.resolve(null):loadPlace("training.glb");
-    const flight=pattern.then(async data=>{
+    // The lead uses the same large original maps as arriving cast members.
+    // Upload in strips while loading clothes, before the first live draw.
+    // A failed or discarded entry still owns the other request's result.
+    const portrait=this.frames&&this.earlyTown?uploadPortrait(this.renderer,this.mio.root,()=>this.disposed):undefined;
+    const flight=Promise.allSettled([pattern,portrait]).then(async ([kit,image])=>{
+      if(kit.status==="rejected")throw kit.reason;
+      const data=kit.value;
+      if(image.status==="rejected"){if(data)release(data.scene);throw image.reason;}
       if(this.loading!==flight||this.disposed){if(data)release(data.scene);return;}
       if(data){
         const {scene}=data;
@@ -275,6 +288,7 @@ export class LifeStage {
   update(v:Frame, replied:VisualReply=false) {
     if(this.observation&&this.observation.town.id!==v.town.id)this.reset();
     this.observation=v;
+    if(!v.paused||v.shot.private)this.visit?.enable(false);
     if(this.playback.update(v))this.scrub=true;
     const shot=this.playback.current, place=(this.district?.locations??this.locations)[shot.place]!;
     this.observerCamera.guard(shot.private||v.shot.private);
