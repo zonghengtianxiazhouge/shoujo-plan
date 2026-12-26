@@ -19,7 +19,8 @@ function recentDialoguePreference() {
   } };
 }
 
-export async function startTown(observer:(world:PlayerRuntime)=>MountObserver, mountExperience?:MountExperience, visit?:()=>Promise<void>, prologue?:readonly string[]) {
+export async function startTown(observer:(world:PlayerRuntime)=>MountObserver, mountExperience?:MountExperience, visit?:()=>Promise<void>,
+  prologue?:readonly string[],preparePrologue?:()=>void) {
   const root=document.getElementById("player")!;
   document.documentElement.setAttribute("data-town","");
   const longDialoguePreview=new URLSearchParams(location.search).get("r-series")==="context";
@@ -49,7 +50,9 @@ export async function startTown(observer:(world:PlayerRuntime)=>MountObserver, m
     },current?.readAuthority);
     freshTown=await refresh();
     if(freshTown){
-      await showEvening(root);
+      const pages=showEvening(root);
+      preparePrologue?.();
+      await pages;
       freshTown=await refresh();
     }
   }else if(isNew()){

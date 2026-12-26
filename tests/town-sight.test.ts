@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
 import {hiddenFrom,margin,type Point3,type SightMap} from '../src/life3d/walk/sight-cones.ts';
-import {makeSightMap,sightCache,solidPanels} from '../src/life3d/walk/sight.ts';
+import {makeSightMap,sightCache,solidPanels,watchFixed} from '../src/life3d/walk/sight.ts';
+import {nearCover} from '../src/life3d/walk/occlusion.ts';
 import {focusWindow,windowRegion} from '../src/life3d/walk/window-region.ts';
 import type {Plan} from '../src/life3d/walk/path.ts';
 
@@ -36,6 +37,19 @@ test('遮挡只采用双三角覆盖的真实不透明矩形，保留窗洞、�
  assert.deepEqual([...hiddenFrom(map,[0,0,4])],[0,0,1]);
  assert.deepEqual([...hiddenFrom(map,[0,0,.4])],[0,0,0]);
  assert.deepEqual([...hiddenFrom(map,[0,0,-4])],[0,0,0]);
+});
+
+test('只有无位移的整块玻璃能收紧到变换余量，活动、混合或未知表面不收紧',()=>{
+ const glass=wall(),frames=new Map([['houseA',wall()],['Glass1',glass]]);
+ const extent=()=>makeSightMap(plan,frames,[[{record:plan.items[1]!,near:0}]]).boxes[5]!;
+ assert.equal(extent(),Math.fround(.01));
+ glass.getAttribute('_surface').setX(3,4);
+ assert.equal(extent(),Math.fround(.06));
+ glass.getAttribute('_surface').setX(3,500);
+ assert.equal(extent(),0);
+ glass.getAttribute('_surface').setX(3,0);
+ glass.morphAttributes.position=[glass.getAttribute('position')];
+ assert.equal(extent(),0);
 });
 
 test('每个被遮挡体的八个角从相机有效球内各方向投影都落在原墙面内',()=>{
@@ -100,10 +114,91 @@ test('异步遮挡只供有效主镜头；新视角、迟到结果、镜面和 W
  cam.position.x=.2;assert.ok(view());assert.equal(tasks.length,1);
  cam.position.x=5;assert.equal(view(),undefined);worker!.answer();assert.equal(view(),undefined);
  worker!.answer();assert.deepEqual([...view()!],[0,0]);
+ // A short walk must not evict the suspended view. Returning to it while
+ // another refresh is in flight neither drops that request nor uses its mask.
+ for(const x of [5.2,5.4,5.6]){
+  cam.position.x=x;assert.deepEqual([...view()!],[0,0]);assert.equal(tasks.length,1);
+  worker!.answer();
+ }
+ cam.position.x=.2;assert.deepEqual([...view()!],[1,1]);assert.equal(tasks.length,0);
+ cam.position.x=5.8;assert.deepEqual([...view()!],[0,0]);assert.equal(tasks.length,1);
+ cam.position.x=.2;assert.deepEqual([...view()!],[1,1]);assert.equal(tasks.length,1);
+ worker!.answer();assert.deepEqual([...view()!],[1,1]);assert.equal(tasks.length,0);
+ // Revisit the oldest of two shots, then cut again. Keep the two most
+ // recently interrupted shots; the older x=10 position needs a new answer.
+ for(const x of [10,15]){
+  cam.position.x=x;assert.equal(view(),undefined);assert.equal(tasks.length,1);
+  worker!.answer();assert.ok(view());
+ }
+ cam.position.x=.2;assert.deepEqual([...view()!],[1,1]);assert.equal(tasks.length,0);
+ cam.position.x=20;assert.equal(view(),undefined);worker!.answer();assert.ok(view());
+ cam.position.x=15;assert.ok(view());assert.equal(tasks.length,0);
+ cam.position.x=10;assert.equal(view(),undefined);assert.equal(tasks.length,1);
+ worker!.answer();assert.ok(view());
  cam.near=1;assert.equal(view(),undefined);
  cam.near=.018;sight.view(cam,100,0);assert.equal(sight.read(cam),undefined);
  worker!.onmessageerror!();assert.equal(view(),undefined);
  sight.dispose();assert.equal(closed,1);
+});
+
+test('固定物及深度子件只在整个组都被挡住时跳过；换镜、换模型和未知表面沿用原测试',t=>{
+ let map:SightMap;
+ class Fake{
+  onmessage?:(e:{data:unknown})=>void;
+  postMessage(data:SightMap|{eye:Point3}){
+   if('eye' in data)this.onmessage!({data:{eye:data.eye,hidden:hiddenFrom(map,data.eye)}});
+   else map=data;
+  }
+  terminate(){}
+ }
+ for(const [name,value] of [['location',{protocol:'shoujo:'}],['Worker',Fake]] as const){
+  const prior=Object.getOwnPropertyDescriptor(globalThis,name);
+  Object.defineProperty(globalThis,name,{configurable:true,value});
+  t.after(()=>{if(prior)Object.defineProperty(globalThis,name,prior);else Reflect.deleteProperty(globalThis,name);});
+ }
+ const rows:Plan["items"]=[['display',-.5,0,-5,0],['display',.5,0,-5,0],
+  ['display',5,0,-5,0],['cloth',0,0,-6,0]];
+ const lamp=wall().scale(.2,.22,1),cloth=lamp.clone();
+ cloth.getAttribute('_surface').setX(0,51);
+ const shapes=new Map([['houseA',wall()],['display',lamp],['cloth',cloth],['Glass1',lamp]]);
+ const town={items:[...plan.items,...rows]} as Plan;
+ const sight=sightCache(town,shapes,[],town.items)!;
+ const cam=new T.PerspectiveCamera(58,1.7,.018,740);
+ cam.position.z=4;cam.updateMatrixWorld();
+ const main=new T.Frustum().setFromProjectionMatrix(new T.Matrix4().multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse));
+ const group=(items:Plan["items"])=>{
+  const mesh=new T.InstancedMesh(lamp,new T.MeshLambertMaterial({side:T.DoubleSide}),items.length);
+  items.forEach(([,x,y,z],i)=>mesh.setMatrixAt(i,new T.Matrix4().makeTranslation(x,y,z)));
+  mesh.castShadow=true;mesh.matrixAutoUpdate=mesh.matrixWorldAutoUpdate=false;
+  nearCover().add(mesh);watchFixed(mesh,items,sight);
+  return mesh;
+ };
+ const both=group(rows.slice(0,2)),mask=both.children[0]!,edge=group(rows.slice(1,3));
+ const single=(i:number,moving=false)=>{
+  const [name,x,y,z]=rows[i]!;
+  const item=new T.Mesh(shapes.get(name));
+  item.position.set(x,y,z);item.updateMatrixWorld();
+  if(!moving)item.matrixAutoUpdate=item.matrixWorldAutoUpdate=false;
+  watchFixed(item,[rows[i]!],sight);
+  return item;
+ };
+ const one=single(0),moving=single(0,true),wind=single(3);
+ const draws=(v:T.Frustum)=>[both,mask,edge,one,moving,wind].map(m=>m.intersectsFrustum(v));
+ const visible=[true,true,true,true,true,true];
+ sight.view(cam,0,0);assert.deepEqual(draws(main),visible);
+ sight.view(cam,0,0);
+ assert.deepEqual([...sight.windows(cam)!],[1]);
+ assert.equal(sight.slots.has(town.items[0]!),false);
+ assert.deepEqual(draws(main),[false,false,true,false,true,true]);
+ const mirror=main.clone();mirror.planes[2]!.constant+=1e-10;
+ assert.deepEqual(draws(mirror),visible);
+ one.geometry=lamp.clone();both.instanceMatrix.needsUpdate=true;
+ assert.deepEqual(draws(main),visible);
+ one.geometry=lamp;one.matrixWorld.elements[12]+=1;
+ assert.ok(one.intersectsFrustum(main));
+ one.matrixWorld.elements[12]-=1;
+ assert.equal(one.intersectsFrustum(main),false);
+ sight.dispose();assert.deepEqual(draws(main),visible);
 });
 
 test('窗面裁剪不缩图，视口复合偏轴投影后像素坐标、深度和齐次分母保持不变',()=>{

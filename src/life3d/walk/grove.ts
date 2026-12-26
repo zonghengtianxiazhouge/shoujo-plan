@@ -4,7 +4,8 @@ import {sightCache} from './sight.ts';
 import {fullFrontage} from './sight-cones.ts';
 import {drawStream} from './draw-stream.ts';
 import {StreetSun} from './street-sun.ts';
-import {windowCover} from './window-cover.ts';
+import {windowCamera,windowCover} from './window-cover.ts';
+import {windowProfiles} from './window-profile.ts';
 
 type Piece=Plan['items'][number];
 type Band='avenue'|'blossoms'|'fixtures'|'treeLine';
@@ -30,25 +31,38 @@ function coverage(frustum:T.Frustum,{center,radius}:T.Sphere){
 function steadyBatch(mesh:T.BatchedMesh,sight:ReturnType<typeof sightCache>,offset:number,bounded:boolean){
  const clip=new T.Matrix4(),frustum=new T.Frustum();
  const active:Patch[]=[];
+ const last=new T.Matrix4();
+ let profiles:ReturnType<typeof windowProfiles>|undefined;
+ let reusable=false,reversed=false,coord:number;
  let previous:Uint8Array|undefined;
  mesh.perObjectFrustumCulled=false;
  const mark=drawStream(mesh,(camera,visible)=>{
   const hidden=sight?.read(camera),changed=hidden!==previous;
   previous=hidden;
   clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse).multiply(mesh.matrixWorld);
+  const mirror=bounded&&windowCamera(camera)&&mesh.material instanceof T.MeshLambertMaterial&&!mesh.material.displacementMap;
+  const cover=mirror?windowCover(camera):undefined;
+  // The worker publishes a fresh, immutable mask. Reuse only the
+  // immediately preceding selection, never a stale eye list after a
+  // mirror, shadow or distance update has changed these instance bits.
+  if(reusable&&!changed&&!mirror&&camera.coordinateSystem===coord&&camera.reversedDepth===reversed&&last.equals(clip))return;
+  reusable=!mirror;
+  if(reusable){last.copy(clip);reversed=camera.reversedDepth;coord=camera.coordinateSystem;}
   frustum.setFromProjectionMatrix(clip,camera.coordinateSystem,camera.reversedDepth);
-  const cover=bounded?windowCover(camera):undefined;
+  const profile=mirror?(profiles??=windowProfiles(mesh)):undefined;
+  profile?.begin();
   for(const patch of active){
    const mode=cover?.covers(patch.bounds)?-1:coverage(frustum,patch.bounds);
    if(mode!==0&&mode===patch.mode&&(mode<0||!cover&&!changed))continue;
    patch.mode=cover&&mode>0?0:mode;
    for(const p of patch.active){
-    const show=!hidden?.[offset+p.id]&&(mode!==0?mode>0:frustum.intersectsSphere(p.bounds))&&!cover?.covers(p.bounds);
+    const show=!hidden?.[offset+p.id]&&(mode!==0?mode>0:frustum.intersectsSphere(p.bounds))&&
+     !cover?.covers(p.bounds)&&!profile?.outside(p,frustum.planes[5]!);
     if(p.visible!==show)visible(p.id,p.visible=show);
    }
   }
  });
- return {active,mark};
+ return {active,mark,invalidate(){reusable=false;}};
 }
 
 // Batch compatible light receivers, not arbitrary square blocks. The view,
@@ -95,7 +109,7 @@ export function streetscape(scene:T.Scene|StreetSun,plan:Plan,shapes:ReadonlyMap
   return true;
  }
  const matrix=new T.Object3D();
- const sight=sightCache(plan,shapes,Object.values(bands));
+ const sight=sightCache(plan,shapes,Object.values(bands),rest);
  let offset=0;
  const batches=(Object.keys(bands) as Band[]).map(name=>{
   const records=bands[name];
@@ -125,6 +139,8 @@ export function streetscape(scene:T.Scene|StreetSun,plan:Plan,shapes:ReadonlyMap
   for(const {record:[k,x,y,z,a],min,max,near} of records){
    const fine=ids.get(k)!,mid=near?ids.get('mid_'+k)!:fine;
    const id=mesh.addInstance(fine);
+   // The canopy shader reads two matrix columns: keep these placements
+   // to translation + yaw (no pitch, roll or scale).
    matrix.position.set(x,y,z);matrix.rotation.y=a;matrix.updateMatrix();
    mesh.setMatrixAt(id,matrix.matrix);
    mesh.setVisibleAt(id,false);
@@ -147,7 +163,8 @@ export function streetscape(scene:T.Scene|StreetSun,plan:Plan,shapes:ReadonlyMap
  function update(x:number,z:number,restore?:Set<Plant>){
   if((x-X)**2+(z-Z)**2<.043)return;
   X=x;Z=z;
-  for(const {mesh,patches,active,mark} of batches){
+  for(const {mesh,patches,active,mark,invalidate} of batches){
+   invalidate();
    active.length=0;
    for(const patch of patches){
     if(!patch.active.length&&Math.max(Math.abs(x-patch.x),Math.abs(z-patch.z))>patch.reach)continue;
@@ -214,11 +231,15 @@ export function streetscape(scene:T.Scene|StreetSun,plan:Plan,shapes:ReadonlyMap
  }
  attach(scene,material,canopy);
  function visit(to:T.Scene|StreetSun,wall:T.Material,leaves:T.Material){
-  const x=X,z=Z,fine=new Set<Plant>();
+  const fine=new Set<Plant>();
+  let x:number,z:number;
   let attached=false;
   return {
    update(u:number,v:number){
     if(!attached){
+     // A visit may have been assembled during an earlier idle interval.
+     // Snapshot the observer's actual departure point, not its old camera.
+     x=X;z=Z;
      for(const {active} of batches)for(const patch of active)for(const p of patch.active)
       if(p.level===p.fine&&p.fine!==p.mid)fine.add(p);
      attach(to,wall,leaves);attached=true;
@@ -234,5 +255,6 @@ export function streetscape(scene:T.Scene|StreetSun,plan:Plan,shapes:ReadonlyMap
    },
   };
  }
- return {rest,update,visit,sight};
+ const wallBatches=batches.filter(b=>!b.trees).map(b=>b.mesh.geometry);
+ return {rest,update,visit,sight,wallBatches};
 }

@@ -11,6 +11,7 @@ import { finishSurface } from "./surface.ts";
 import { Pressure } from "./pressure.ts";
 import { artFiles } from "./atelier-list.ts";
 import { Tailoring } from "./tailoring.ts";
+import { boundSkin } from "./cast-bounds.ts";
 
 type Key = [hour:number, top:number, bottom:number, sun:number, sky:number, dark:number];
 const night:Key = [0, 0x192849,0x675f8c,0x97baff,0xa5b9fc,1];
@@ -220,6 +221,7 @@ export class LightRig {
         if(o instanceof SkinnedMesh&&!Array.isArray(o.material)&&!o.material.transparent){
           if(!o.geometry.boundingSphere)o.geometry.computeBoundingSphere();
           o.boundingSphere=o.geometry.boundingSphere!.clone();
+          if(tailored&&o.material instanceof MeshToonMaterial)boundSkin(o,true);
         }
       }
     });

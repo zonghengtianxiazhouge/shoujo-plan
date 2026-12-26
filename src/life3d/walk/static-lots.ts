@@ -22,6 +22,34 @@ class DistanceGate{
  }
 }
 
+// Within a metre of the last full sweep, only circles crossing that
+// disc can change state. The narrow list uses the same strict distance
+// test on EVERY step; this is not an extra LOD or a delayed update.
+export function distanceGates(chunks:readonly {mesh:Gate;x:number;z:number;max:number}[]){
+ const crossing:typeof chunks[number][]=[];
+ let anchorX=Infinity,anchorZ=Infinity,lastX=Infinity,lastZ=Infinity;
+ return (x:number,z:number)=>{
+  if(x===lastX&&z===lastZ)return false;
+  lastX=x;lastZ=z;
+  const sweep=(x-anchorX)**2+(z-anchorZ)**2>=1;
+  if(sweep){
+   anchorX=x;anchorZ=z;
+   crossing.length=0;
+  }
+  let changed=false;
+  for(const b of sweep?chunks:crossing){
+   const d=(b.x-x)**2+(b.z-z)**2;
+   if(sweep&&Math.abs(Math.sqrt(d)-b.max)<=1.001)crossing.push(b);
+   const visible=d<b.max*b.max;
+   if(b.mesh.visible!==visible){
+    b.mesh.visible=visible;
+    changed=true;
+   }
+  }
+  return changed;
+ };
+}
+
 // Keep the little emissive path lamps on their original model-view path:
 // rounding a distant transform to a batch texel can change a lit MSAA sample.
 export const streetLot=/^(roadPaint_|roadSheet_|wire_|climber$|reed$|herbBed$|rail$)/;

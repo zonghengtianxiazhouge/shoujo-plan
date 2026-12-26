@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import type {SightMap} from "../src/life3d/walk/sight-cones.ts";
+import {sceneSight,type SightMap} from "../src/life3d/walk/sight-cones.ts";
 
 test("城镇 Worker 分开处理原有法线数组和持续的镜头查询；回传不移交驻留地图",async t=>{
  const prior=Object.getOwnPropertyDescriptor(globalThis,"self");
@@ -30,4 +30,15 @@ test("城镇 Worker 分开处理原有法线数组和持续的镜头查询；回
   assert.deepEqual(received.shift(),{eye,hidden:new Uint8Array([z>0?1:0])});
   assert.equal(map.boxes.length,6);
  }
+ // The extended query shares one transferred buffer, even when the
+ // visibility mask is only one byte. The resident scene stays usable.
+ const eye:[number,number,number]=[0,0,5];
+ query({eye,moving:true});
+ const reply=received.shift() as ReturnType<typeof sceneSight>;
+ assert.deepEqual(reply,{eye,...sceneSight(map,eye)});
+ assert.equal(reply.walls.length,20);
+ assert.equal(reply.hidden.buffer,reply.walls.buffer);
+ assert.equal(reply.hidden.byteOffset,reply.walls.byteLength);
+ query({eye});
+ assert.deepEqual(received.shift(),{eye,hidden:new Uint8Array([1])});
 });

@@ -11,7 +11,7 @@ const near=.04,far=4.8,resolution=1024,angle=136;
 export class WorkLight{
  private lamps:Plan['lamps'];
  private camera=new PerspectiveCamera(angle,1,near,far);
- private surface=new MeshBasicMaterial({colorWrite:false,side:DoubleSide});
+ readonly surface=new MeshBasicMaterial({colorWrite:false,side:DoubleSide});
  readonly where=new Vector4(0,0,0,0);
  private map=new WebGLRenderTarget(resolution,resolution,{depthTexture:new DepthTexture(resolution,resolution)});
  constructor(lamps:Plan['lamps']){

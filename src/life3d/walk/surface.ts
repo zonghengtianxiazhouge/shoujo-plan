@@ -41,25 +41,36 @@ const coats=`
  outgoingLight*=cover*(aperture+.062);
  if(dist<72.)outgoingLight+=D*illumination(site,N,dusk,wet).rgb*(1.-smoothstep(45.,72.,dist));
  int kind=int(finish+.5);
+ // Verified once per shared geometry on installation. The generic shader
+ // keeps every branch for mixed or newly introduced materials.
+ #if defined(COAT_TOWN)
+ const bool buildings=true,landscape=false,equipment=true,paving=true;
+ #elif defined(COAT_LAND)
+ const bool buildings=false,landscape=true,equipment=false,paving=true;
+ #elif defined(COAT_VEHICLE)
+ const bool buildings=false,landscape=false,equipment=true,paving=false;
+ #else
+ const bool buildings=true,landscape=true,equipment=true,paving=true;
+ #endif
  #ifndef CROWD_BAND
  #ifndef TREE_BAND
- if(kind==1||kind==6){
+ if(buildings&&(kind==1||kind==6)){
   vec2 uv=kind==6?p.yx:p;
   float tooth=fibres(uv);
   outgoingLight*=vec3(1.029,.996,.963)*(1.+1.283*tooth+1.104*mottling);
   outgoingLight+=vec3(.092,.073,.061)*pow(spec,32.)*(.82+2.*tooth)*diffuse;
- }else if(kind==35){
+ }else if(buildings&&kind==35){
   // Powder caught in long, gently curved felt-eraser marks on the slate.
   vec2 uv=p+vec2(0.,.077*sin(1.79*p.x+.88*p.y)+.059*grain(.936*p));
   float felt=.38*grain(uv*vec2(1.2,6.9))+.44*grain(uv*vec2(1.588,32.8))+.18*grain(uv*vec2(1.52,116.73));
   outgoingLight*=.807+felt*.369+mottling+speckle*.144;
   outgoingLight+=vec3(.078,.084,.079)*(.24+pow(felt,3.6))*(1.-.83*dusk);
- }else if(kind==36){
+ }else if(buildings&&kind==36){
   float grit=grain(p*285.15);
   outgoingLight*=.912+.266*speckle+.312*(grit-.5);
  }else
  #endif
- if(kind==3){
+ if(buildings&&kind==3){
   // The blues of window glass follow the reflected view, not a projected image.
   vec3 r=reflect(-V,N);
   float sky=smoothstep(-.31,.44,r.y);
@@ -76,7 +87,7 @@ const coats=`
   vec3 interior=mix(vec3(.083,.143,.249),vec3(.715,.421,.182)*curtain,home);
   outgoingLight=mix(outgoingLight,interior*(.736-.324*fresnel),dusk*.823);
   outgoingLight+=vec3(.45,.498,.6)*pow(spec,78.);
- }else if(kind==4){
+ }else if(buildings&&kind==4){
   float sunlit=.6+.44*N.y;
   float tint=grain(site.xz*2.63+site.y*.473);
   vec3 backlight=vec3(.223,.229,.114)*smoothstep(.3,.86,-dot(normalize(aim),V));
@@ -89,21 +100,21 @@ const coats=`
   outgoingLight+=D*(vec3(.15,.214,.056)*specks)*aperture*(1.-.81*dusk);
   outgoingLight+=vec3(.008,.015,.027)*(1.-breaks);
  #ifndef TREE_BAND
- }else if(kind==23){
+ }else if(buildings&&kind==23){
   // Broad transmission instead of a hard N.L across each folded petal.
   float s=grain(site.xz*vec2(2.8,3.4)+site.y*1.17);
   vec3 scattered=mix(vec3(.741,.799,.96),vec3(1.11,.982,.932),s);
   outgoingLight=mix(outgoingLight,D*scattered*vec3(1.035,.972,1.)*(.233+.584*aperture)*(1.-.783*dusk),.635);
   outgoingLight+=D*vec3(.181,.101,.091)*sun*smoothstep(.04,.9,-dot(normalize(aim),V));
  #endif
- }else if(kind==24){
+ }else if(buildings&&kind==24){
   vec2 st=vec2(site.x-.72*site.z,site.y);
   float groove=grain(st*vec2(36.,2.87)+grain(st*6.44)*2.03);
   float streak=grain(st*vec2(112.,9.131)+groove*2.03);
   outgoingLight*=.674+.382*groove+.297*streak;
   outgoingLight+=vec3(.017,.027,.01)*sun*smoothstep(.61,.833,grain(st*3.01));
  #ifndef TREE_BAND
- }else if(kind==26||kind==27){
+ }else if(equipment&&(kind==26||kind==27)){
   // Cooled steel and tinted automotive glass. Reflections use the roof
   // probe, not the random lit-window treatment of static houses.
   vec3 ray=reflect(-V,N);
@@ -121,7 +132,7 @@ const coats=`
    outgoingLight+=env*(.047+.137*fresnel+.071*t);
    outgoingLight+=vec3(.438,.456,.472)*(shine+.12*pow(spec,11.));
   }
- }else if(kind==31){
+ }else if(landscape&&kind==31){
   // Modelled unpaved paths: the earth follows their actual bends.
   float n1=grain(p*.571),n2=grain(p*2.92),n3=grain(p*22.417);
   float grit=.57*n1+.27*n2+.16*n3;
@@ -131,12 +142,12 @@ const coats=`
   float gravel=smoothstep(.758,.898,grain(p*39.71)+.057*n2)*near;
   outgoingLight+=vec3(.17,.14,.107)*gravel*(1.-weed)*sun;
   outgoingLight*=1.-wet*.193;
- }else if(kind==29){
+ }else if(buildings&&kind==29){
   // Young leaves sweep in broad, translucent waves across the paddies.
   float wave=.46+.46*sin(tick*1.88+site.z*.717+site.x*.521);
   outgoingLight=mix(outgoingLight,D*(.72+.18*wave),.324*(1.-dusk));
   outgoingLight+=D*(1.-dusk)*(.157+.093*wave)*(.6+.4*(1.-wet));
- }else if(kind==30){
+ }else if(landscape&&kind==30){
   // Standing water and paver puddles share an actual reflection plane.
   vec3 pane=mix(horizon,zenith,smoothstep(0.,.5,V.y));
   vec2 st=site.xz*vec2(4.5,15.);
@@ -150,11 +161,11 @@ const coats=`
   }
   outgoingLight=mix(outgoingLight*.47+vec3(.013,.041,.026)*(1.-dusk),pane,.27+.573*fresnel);
   outgoingLight+=sun*.381*smoothstep(.776,.91,flake)*pow(spec,11.);
- }else if(kind==28){
+ }else if(equipment&&kind==28){
   outgoingLight+=D*vec3(.371,.338,.261)*(.481+.514*dusk);
- }else if(kind==5||kind==14){
+ }else if(equipment&&(kind==5||kind==14)){
   outgoingLight+=D*(kind==5?.65+.622*dusk:.59+.218*dusk);
- }else if(kind==7||kind==8||kind==33){
+ }else if(paving&&(kind==7||kind==8||kind==33)){
   float grit=grain(p*29.)-.5;
   float low=grain(p*.419)-.5;
   outgoingLight*=1.+mottling*.88+speckle*.117+.131*near*grit+.131*low;
@@ -169,12 +180,12 @@ const coats=`
    outgoingLight*=1.+.115*(variation-.5)-.22*fade*seam;
    outgoingLight+=vec3(.016,.009,.005)*(1.-variation);
   }
-  if(kind==33){
+  if(landscape&&kind==33){
    float chips=grain(p*18.74+.37*grit)*.41+grain(p*47.)*.35+grain(p*2.1)*.24;
    float wear=(1.-smoothstep(.144,.377,chips))*(1.-smoothstep(.018,.069,length(fwidth(p))));
    outgoingLight*=vec3(.914,.931,.922)*(1.-.721*wear+.109*speckle);
   }
-  if(kind==7){
+  if(landscape&&kind==7){
    float stain=smoothstep(.392,.521,grain(p*.311)+.1*grain(p*4.));
    outgoingLight*=mix(vec3(.774,.811,.893),vec3(1.,1.,1.032),stain);
    outgoingLight+=vec3(.019,.021,.021)*near*smoothstep(.783,.91,grain(p*118.21));
@@ -206,7 +217,7 @@ const coats=`
    outgoingLight=mix(.764*outgoingLight,wetSky/3.,puddle*smoothstep(.0,.066,edge));
    outgoingLight+=.093*vec3(.49,.61,.716)*rings*(1.-.721*dusk);
   }
- }else if(kind==52){
+ }else if(landscape&&kind==52){
   // Coarse and fine recycled rubber, worn smoother along the centre
   // of each lane, outside the hand-painted lane dividers.
   vec2 delta=site.xz-vec2(177.,-128.);
@@ -217,7 +228,7 @@ const coats=`
   outgoingLight*=.981+.115*lane*lane+.14*grainy*near+.34*flecks*near+.13*mottling;
   outgoingLight+=vec3(.024,.019,.016)*near*smoothstep(.193,.374,flecks);
   outgoingLight+=vec3(.029,.031,.029)*pow(spec,11.);
- }else if(kind==10){
+ }else if(landscape&&kind==10){
   float meadow=grain(p*.66);
   outgoingLight*=mix(vec3(.89,1.,.94),vec3(1.052,1.,.81),.8*meadow)*
                   (1.+.213*speckle+.42*mottling+.477*(meadow-.5)+.389*(grain(p*7.46)-.5));
@@ -227,7 +238,7 @@ const coats=`
    outgoingLight*=mix(vec3(.775,.893,.763),vec3(1.16,.986,.779),dry);
    outgoingLight*=1.+.63*(grain(p*vec2(37.21,78.45))-.5)*(1.-smoothstep(4.,19.,dist));
   }
- }else if(kind==32){
+ }else if(buildings&&kind==32){
   float bank=.818+.224*grain(site.xz*2.316);
   outgoingLight=(outgoingLight+.071*D*(1.-.91*dusk))*bank;
  #endif
@@ -236,7 +247,7 @@ const coats=`
   outgoingLight+=vec3(.76,.86,.962)*(.049*fresnel+.087*max(0.,N.y))*reflectance*4.;
   outgoingLight+=pow(spec,46.)*vec3(1.,.955,.818)*reflectance*1.82;
  #ifndef TREE_BAND
- }else if(kind==16){
+ }else if(landscape&&kind==16){
   vec2 pos=site.xz;
   bool stream=site.y<-.21&&site.y>-.65;
   if(stream&&site.y>-.5)pos.y-=.389*tick;
@@ -264,7 +275,7 @@ const coats=`
  }else
  #endif
  #ifndef TREE_BAND
- if(kind==50){
+ if(buildings&&kind==50){
   // Annual rings on a newly cut log. The radial coordinate is interpolated
   // from the pith of each trunk, not repeated in a world-aligned grid.
   float radial=(finish-50.)*2.265;
@@ -273,7 +284,7 @@ const coats=`
   float latewood=smoothstep(.358,.97,cos(6.283*ring));
   outgoingLight*=1.03-.208*latewood*resolve-.199*(1.-smoothstep(.37,.799,radial))+.198*speckle;
   outgoingLight+=vec3(.032,.015,.003)*radial*sun;
- }else if(kind==48){
+ }else if(landscape&&kind==48){
   // Loose crushed stone: worn through at foot level, no lane markings.
   float ballast=grain(p*39.27);
   float dirt=grain(p*2.19)+.157*grain(p*12.7);
@@ -284,7 +295,7 @@ const coats=`
  }else if(kind==49||finish>=51.&&finish<52.){
   float suds=.066+.279*grain(site.xz*22.-vec2(tick*3.03,tick*.618));
   outgoingLight=mix(outgoingLight,D*(.228+.74*sun),.716)+suds*(.187+.33*sun);
- }else if(kind==17){
+ }else if(landscape&&kind==17){
   float bubbles=sin(site.y*32.+tick*9.21+site.x*23.7);
   outgoingLight=mix(outgoingLight,vec3(.469,.756,.86),.317)+vec3(.259,.537,.732)*smoothstep(.44,1.,bubbles);
  }else
@@ -396,6 +407,20 @@ export function ink(kind:string,clock:{value:number},axis:{value:T.Vector3},day:
  m.onBeforeCompile=s=>{
   Object.assign(s.uniforms,day.uniforms);s.uniforms.tick=clock;s.uniforms.aim=axis;
   if(controls)s.uniforms.motor=controls;
+  // The canopy batches in grove.ts are placed with translation and yaw
+  // only. Read the first and fourth columns of Three's matrix texture;
+  // the other two are exact copies/sign flips, including after wind and LOD.
+  if(kind==="canopy"&&T.REVISION==="187")
+   s.vertexShader=s.vertexShader.replace("#include <batching_vertex>",`
+    #ifdef USE_BATCHING
+     int offset=int(getIndirectIndex(gl_DrawID))*4;
+     int edge=textureSize(batchingTexture,0).x;
+     ivec2 tc=ivec2(offset%edge,offset/edge);
+     vec4 axis=texelFetch(batchingTexture,tc,0);
+     vec4 anchorPosition=texelFetch(batchingTexture,tc+ivec2(3,0),0);
+     mat4 batchingMatrix=mat4(axis,vec4(0.,1.,0.,0.),vec4(-axis.z,0.,axis.x,0.),anchorPosition);
+    #endif
+   `);
   s.vertexShader=`
     ${controls?'uniform vec4 motor; varying float cabinZ;':''}
     ${people?'uniform vec3 lead;varying float coverage;':''}
@@ -505,7 +530,9 @@ export function ink(kind:string,clock:{value:number},axis:{value:T.Vector3},day:
    #include <opaque_fragment>`);
   if(people)s.fragmentShader=s.fragmentShader.replace('#include <clipping_planes_fragment>',`
    #include <clipping_planes_fragment>
+   #ifndef FULL_COVER
    ${feather}
+   #endif
   `);
   if(sky||distant){
    // Tall cumulus is above most of the valley mist. Retain contours on

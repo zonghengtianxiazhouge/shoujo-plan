@@ -1,6 +1,6 @@
 import {chart as atlas} from './atlas-data.ts';
 import {mapIcon,compass} from './atlas-symbols.ts';
-import {atlasImage} from './atlas-image.ts';
+import {atlasImage,mapOverview} from './atlas-image.ts';
 import {nameOf,zoneAt} from '../life3d/walk/atlas.ts';
 import {places} from '../content/town/map.ts';
 import skin from './atlas-skin.html';
@@ -101,37 +101,43 @@ export function mountAtlas(holder:HTMLElement,view:AtlasView){
     return clampView({x,y,s:Math.max(min*1.78,Math.min(usableW/dx,usableH/dy,max))});
   }
   function resize(){
-    const old=min;w=surface.clientWidth;h=surface.clientHeight;
-    if(!w||!h)return;
-    ratio=Math.min(2,window.devicePixelRatio||1);
+    const width=surface.clientWidth,height=surface.clientHeight,dpr=Math.min(2,window.devicePixelRatio||1);
+    // ResizeObserver also reports the size just measured at mount. Do
+    // not clear that first frame or stop an in-progress zoom to redraw it.
+    if(!width||!height||width===w&&height===h&&dpr===ratio)return;
+    const old=min;w=width;h=height;ratio=dpr;
     canvas.width=Math.round(w*ratio);canvas.height=Math.round(h*ratio);
     min=Math.max(Math.min(w/1126,h/790),w/2910,h/2990);max=Math.max(9.6,min*5.4);
     if(!cam||cam.s<=old+.0001)cam=allTown();
     else if(settled&&!picked)cam=zoneView(settled);
     else cam=clampView({...cam,s:cam.s*min/old});
     if(flight)stop();
+    measurePins();
     invalidate();
   }
   function invalidate(){if(!signal.aborted&&!drawJob)drawJob=requestAnimationFrame(render)}
-  // 常驻小比例底图。近看时只读当前窗口内的街区，离开地图时释放。
-  const images=new Map<string,{bitmap?:ImageBitmap}>();
+  // 只有全镇底图跨页共用。远景和街区仍按视口读，离开时立即释放。
+  type Layer={bitmap?:ImageBitmap;release?:()=>void};
+  const images=new Map<string,Layer>();
  function discard(key:string){
-    images.get(key)?.bitmap?.close();
+    const layer=images.get(key);
+    if(layer?.release)layer.release();else layer?.bitmap?.close();
     images.delete(key);
  }
- async function decodeLayer(key:string,layer:{bitmap?:ImageBitmap}){
+ async function decodeLayer(key:string){
+    const layer:Layer={};images.set(key,layer);
     try{
-      const bitmap=await atlasImage('atlas/'+key+'.webp');
-      if(images.get(key)!==layer){bitmap.close();return}
+      const overview=key==='town'?mapOverview.open():undefined;
+      if(overview)layer.release=overview.release;
+      const bitmap=await (overview?.image??atlasImage('atlas/'+key+'.webp'));
+      if(images.get(key)!==layer){if(!overview)bitmap.close();return}
       layer.bitmap=bitmap;invalidate();
     }catch{
       if(images.get(key)===layer)q('.map-error').textContent='地图图层载入失败：'+key;
     }
  }
  function drawImageAt(key:string,rect:Rect){
-    if(!images.has(key)){
-      const layer={};images.set(key,layer);void decodeLayer(key,layer);
-    }
+    if(!images.has(key))void decodeLayer(key);
     const img=images.get(key)!.bitmap;
     if(!img)return;
     const [x,y,dx,dy]=rect,[u,v]=pos([x,y]),[a,b]=pos([x+dx,y+dy]);
@@ -511,8 +517,9 @@ export function mountAtlas(holder:HTMLElement,view:AtlasView){
  });
  on(root,'keydown',e=>{usingKeys=true;if(keys(e))e.stopPropagation()});
  on(root,'contextmenu',e=>{e.preventDefault();e.stopPropagation();retreat()});
- const observer=new ResizeObserver(()=>{resize();measurePins()});observer.observe(surface);
- resize();measurePins();
+ void decodeLayer('town');
+ const observer=new ResizeObserver(resize);observer.observe(surface);
+ resize();
  root.focus({preventScroll:true});
  return {back,locate,dispose(){
    stop();signalOwner.abort();observer.disconnect();cancelAnimationFrame(drawJob);for(const key of images.keys())discard(key);canvas.width=canvas.height=0;shadow.replaceChildren();
