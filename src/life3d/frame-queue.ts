@@ -22,3 +22,21 @@ export class FrameQueue {
     this.pending.length=0;
   }
 }
+
+// Software GL competes with input and compositing for the same CPU cores.
+// After a real fence completes, give them four times the cost of the draw
+// (at most 8 s) *only* while the paused picture would repeat. A changed
+// view or a resumed canvas must submit again, not report a cached frame.
+export class SoftwareStill {
+  private previous:string|undefined;
+  private until=0;
+  completed(start:number,done:number){
+    this.until=done+Math.min(8000,4*(done-start));
+  }
+  needsDraw(key:string|undefined,now:number,refresh:boolean){
+    if(!refresh&&key!==undefined&&key===this.previous&&now<this.until)return false;
+    this.previous=key;
+    this.until=0;
+    return true;
+  }
+}

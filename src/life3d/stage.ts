@@ -1,6 +1,6 @@
 import {clone as cloneRig} from "three/addons/utils/SkeletonUtils.js";
 import type {WalkAssets} from "./walk/world.ts";
-import {FrameQueue} from "./frame-queue.ts";
+import {FrameQueue,SoftwareStill} from "./frame-queue.ts";
 import {uploadPortrait} from "./portrait-upload.ts";
 import {passage} from "../observation/town.ts";
 import {rainGear} from './walk/umbrella.ts';
@@ -11,7 +11,7 @@ import {StreetClock} from './walk/itinerary.ts';
 import {StairPose} from './walk/stair-pose.ts';
 import {travelCamera} from './walk/commute.ts';
 import {observeTown,warmTown} from './walk/observe.ts';
-import { defaultQuality, pixelRatio, selectedFrameRate, type Quality } from "./quality.ts";
+import { defaultQuality, pixelRatio, selectedFrameRate, selectedTracing, type Quality } from "./quality.ts";
 import { type AnimationClip, Mesh, PCFShadowMap, PlaneGeometry, Scene, ShaderMaterial, Vector3, WebGLRenderer, type Object3D } from "three";
 import { mioOutfits,trackUniform } from "./wardrobe.ts";
 import { inventory, loadCatalog, loadMio, loadPlace, release } from "./assets.ts";
@@ -88,6 +88,7 @@ export class LifeStage {
   private earlyTown:ReturnType<typeof warmTown>|undefined;
   private frames:FrameQueue|undefined;
   private softwareGL:WebGL2RenderingContext|undefined;
+  private still:SoftwareStill|undefined;
   private townFence:WebGLSync|null=null;
   private townStart=0;
   private yieldUntil=0;
@@ -154,7 +155,8 @@ export class LifeStage {
     if(locations.room)locations.room.anchors[indoorAnchor]=indoorFrame;
     this.renderer=renderer;
     this.softwareGL=softwareGL;
-    if(!softwareGL)this.frames=new FrameQueue(renderer.getContext() as WebGL2RenderingContext);
+    if(softwareGL)this.still=new SoftwareStill();
+    else this.frames=new FrameQueue(renderer.getContext() as WebGL2RenderingContext);
     this.playback=new Playback(clips,locations);
     this.playback.aisleApproach=true;
     this.lens.camera.far=740;
@@ -210,6 +212,7 @@ export class LifeStage {
       // Leave the compositor and input a turn *after* completion rather
       // than immediately filling the command queue from a stale timestamp.
       const done=performance.now();
+      this.still!.completed(this.townStart,done);
       if(done-this.townStart>250)this.yieldUntil=done+Math.min(250,(done-this.townStart)*.1);
     }
     if(this.softwareGL&&performance.now()<this.yieldUntil)return false;
@@ -290,7 +293,8 @@ export class LifeStage {
     const w=canvas.clientWidth, h=canvas.clientHeight;
     if(!w || !h)return;
     const size=[w,h,devicePixelRatio].join();
-    if(size!==this.shape){
+    const resized=size!==this.shape;
+    if(resized){
       this.shape=size;
       this.renderer.setDrawingBufferSize(w,h,pixelRatio(this.level,devicePixelRatio,h));
       this.lens.camera.aspect=w/h;
@@ -486,6 +490,16 @@ export class LifeStage {
     const press=family==="make_bed"?smooth((t-.16)/.097)-smooth((t-.79)/.107):0;
     const studying=family==="lesson"||town.action?.id==="morning-reading"||
       town.action?.id==="morning-class"||town.action?.id==="afternoon-class";
+    if(this.still){
+      // Check the resulting pose and projection, not just the stopped clock:
+      // a camera can still be settling and cast models can arrive asynchronously.
+      const idle=v.paused&&!v.presentationHeld&&!arrival&&!arriving&&!this.mio.gesture&&!this.pendingGesture&&
+        !placeSpeech&&this.observerCamera.mode!=="free"&&!selectedTracing();
+      const key=idle?JSON.stringify([v.time,v.rate,v.weather,town,shot,v.showingSheetTo,clip,seconds,ink,
+        actor.position.toArray(),actor.rotation.y,this.company.castAssets,frame,cam.toArray(),camera.quaternion.toArray(),
+        camera.fov,focusDistance,this.level,selectedFrameRate(),this.physics,reduced]):undefined;
+      if(!this.still.needsDraw(key,performance.now(),dt===0||snap||resized))return;
+    }
     if(this.softwareGL||this.meter)this.townStart=performance.now();
     district.draw(camera,delta,snap,shot.place,{sleep:family==="sleep",press,lift},v.time+between,v.weather==="rain",aperture,studying,!!town.surveyed,street?.priority,shot.firstDesk);
     this.frames?.submitted();
