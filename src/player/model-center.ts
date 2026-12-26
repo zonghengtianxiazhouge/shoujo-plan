@@ -61,11 +61,11 @@ export const modelCenterHTML=`<section class="settings-group model-center">
     <details class="settings-tasks" id="mc-input-estimate"><summary>估算输入 token</summary>
       <div id="mc-input-controls">
         ${menu("input-task","最近的请求")}
-        <label class="settings-field"><span>试算大小 · 字节</span>
+        <label class="settings-field"><span>输入字节数</span>
           <input id="mc-input-bytes" inputmode="numeric" maxlength="9" autocomplete="off"></label>
       </div>
       <p id="mc-input-result" role="status"></p>
-      <p class="settings-help">默认按上次完整请求大小试算，含上下文与指令。取同一连接、型号、任务和角色近 3–20 笔回执的每字节输入量中位数。不改变上限、预留或账单。</p>
+      <p class="settings-help">默认用上次请求大小，含上下文和指令。按同一连接、型号、任务和角色近 3–20 笔回执的中位数试算，不改变限额或费用。</p>
     </details>
     <details class="settings-tasks"><summary>统计口径与月估算</summary>
       <p id="mc-estimate"></p>
@@ -351,8 +351,9 @@ export function bindModelCenter(root:HTMLElement,profile:(lane:ModelLane)=>Model
         let text="按近 "+n+" 笔回执估算，输入约 "+tokens(size)+" token。";
         if(last.inputLimit&&Number.isSafeInteger(last.inputLimit)&&last.inputLimit>64){
           const usable=last.inputLimit-64,difference=usable-size;
-          text+="当时上限 "+count(last.inputLimit)+" 字节，扣除 64 字节余量后约 "+tokens(usable)+" token。"+
-            (difference<0?"按此上限，超出 "+count(-difference)+" 字节。":"还可增加 "+count(difference)+" 字节。");
+          text+="按当时上限，预留 64 字节后可用 "+count(usable)+" 字节"+
+            (tokens(usable)===tokens(size)?"":"（约 "+tokens(usable)+" token）")+"。"+
+            (difference<0?"超出 "+count(-difference)+" 字节。":difference?"还可增加 "+count(difference)+" 字节。":"正好达到上限。");
         }
         result.textContent=text;
       }
