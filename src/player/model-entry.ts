@@ -2,6 +2,8 @@ import {desktopBridge} from "../adapters/desktop-client.ts";
 import {displayFields,savedModelCredential,type ModelFields,type ModelProfiles} from "../adapters/model-profile.ts";
 import {providerPresets,validateProviderEffort} from "../adapters/provider-api.ts";
 import {prepareTownConnection,type TownConnection} from "../app/mio-connection.ts";
+import {lifeEnvironment} from "../life/runtime.ts";
+import {circulation} from "../content/town/map.ts";
 import {castIds} from "../content/town/cast.ts";
 import {firstEvening} from "../content/town/first-contact.ts";
 import {schoolPair} from "../content/town/school-pair.ts";
@@ -21,11 +23,12 @@ type Entry={connection:TownConnection;fields:ModelFields};
 export function entryScope({fresh,source}:EntryState) {
   if(source!==null)try{
     const {snapshot:{world,journal}}=readRuntimeCache(source);
-    const canEnablePairs=schoolPair.supports(id=>world.attributes[id]??null);
-    return {at:world.nowMs,actors:castIds,canEnablePairs,
+    const getAttribute=(id:string)=>world.attributes[id]??null;
+    const canEnablePairs=schoolPair.supports(getAttribute);
+    return {at:world.nowMs,actors:castIds,canEnablePairs,aoniwa:lifeEnvironment({getAttribute})?.circulation===circulation,
       school:canEnablePairs&&journal.some(h=>h.atMs<=world.nowMs&&enrollment(h))};
   }catch{ /* The runtime owns recovery of unreadable records. */ }
-  return {at:fresh?firstEvening:townStart.startMs,actors:castIds,canEnablePairs:true,school:false};
+  return {at:fresh?firstEvening:townStart.startMs,actors:castIds,canEnablePairs:true,school:false,aoniwa:true};
 }
 
 const cost="验证、交流、日记和离线补算可能计费。";
@@ -39,7 +42,8 @@ export async function verifiedOpening(root:HTMLElement,visit:(()=>Promise<void>)
   const change=element("button","entry-change"),summary=element("div","entry-saved");
   change.type="button";change.id="entry-change";
   const routeLabel=element("span");
-  change.append(routeLabel,element("span","","　·　更改"));
+  const editLabel=element("span");
+  change.append(routeLabel,editLabel);
   card.append(summary,change);
   const sheet=element("section","entry-sheet");
   sheet.setAttribute("aria-labelledby","entry-title");
@@ -55,8 +59,9 @@ export async function verifiedOpening(root:HTMLElement,visit:(()=>Promise<void>)
   const input=(id:string)=>el<HTMLInputElement>("ordinary-"+id);
   const button=(id:string)=>el<HTMLButtonElement>("ordinary-"+id);
   const submit=button("connect"),status=el("ordinary-status");
+  const school=el<HTMLInputElement>("pair-online");
   const bridge=desktopBridge();
-  let vault:ModelProfiles|undefined,ready:Entry|undefined,explore=false,busy=false;
+  let vault:ModelProfiles|undefined,ready:Entry|undefined,busy=false;
   function lock(value:boolean){
     busy=value;
     card.inert=sheet.inert=value;
@@ -67,6 +72,7 @@ export async function verifiedOpening(root:HTMLElement,visit:(()=>Promise<void>)
     status.toggleAttribute("data-error",error);setText(status,text);
   }
   function refresh(){
+    el("entry-school-cost").hidden=!school.checked;
     const details=fields.readModelProfile("ordinary"),saved=vault?.profiles.ordinary;
     const damaged=vault?.unreadable.includes("ordinary"),active=fields.activeProfile("ordinary",details);
     const preset=details.root.provider!.preset;
@@ -86,7 +92,6 @@ export async function verifiedOpening(root:HTMLElement,visit:(()=>Promise<void>)
     const canStart=!center.pending&&(!!ready||quick);
     start.toggleAttribute("data-ready",canStart);
     start.dataset.modelAction=canStart?"connect":"";
-    if(walk)walk.dataset.modelAction=start.dataset.modelAction;
     setText(start,center.pending?"确认任务设置":!ready&&quick?(fresh?"连接并开始":"连接并继续"):(fresh?"开始":"继续游戏"));
     const current=ready?.fields.root??active?.root;
     summary.hidden=!current;
@@ -94,8 +99,9 @@ export async function verifiedOpening(root:HTMLElement,visit:(()=>Promise<void>)
     if(current)setText(summary,ready?"已连接 · "+caption:cost);
     change.hidden=!current;
     setText(routeLabel,current?host(current.provider!.baseURL)+"  /  "+caption:"");
+    setText(editLabel,!el("entry-enrolled").hidden&&!school.checked?"　·　同学生活未开 · 更改":"　·　更改");
     change.title=routeLabel.textContent??"";
-    setText(submit,(ready?"":"连接并")+(explore?"探索":fresh?"开始":"继续"));
+    setText(submit,(ready?"":"连接并")+(fresh?"开始":"继续"));
   }
   function show(){
     card.hidden=true;sheet.hidden=false;
@@ -111,6 +117,7 @@ export async function verifiedOpening(root:HTMLElement,visit:(()=>Promise<void>)
     fields.clearKeys("ordinary");
     if(vault?.profiles.ordinary)fields.applyModelProfile("ordinary",vault.profiles.ordinary);
     input("remember").checked=false;
+    if(school.checked){school.checked=false;ready=undefined;}
     note("");card.hidden=false;sheet.hidden=true;
     refresh();start.focus({preventScroll:true});
   }
@@ -125,7 +132,7 @@ export async function verifiedOpening(root:HTMLElement,visit:(()=>Promise<void>)
     return wish?{root:{...wish.root,key:""},tasks:wish.tasks}:
       {root:{model:"deepseek-flash",provider:{preset:"deepseek",...providerPresets.deepseek},key:""},tasks:{}};
   },()=>note(""),()=>busy,()=>{ready=undefined;});
-  sheet.addEventListener("input",()=>{note("");ready=undefined;});
+  sheet.addEventListener("input",e=>{note("");ready=undefined;if(e.target===school)refresh();});
   sheet.addEventListener("change",e=>{
     if(e.target===el("ordinary-provider"))el("entry-endpoint").toggleAttribute("open",fields.choices("ordinary","provider").value==="custom");
   });
@@ -148,6 +155,11 @@ export async function verifiedOpening(root:HTMLElement,visit:(()=>Promise<void>)
     finally{lock(false);refresh();}
   };
   lock(true);
+  if(!fresh){
+    const current=entryScope(await refreshState());
+    el("entry-school").hidden=!current.canEnablePairs;
+    el("entry-enrolled").hidden=!current.school;
+  }
   try{vault=await bridge?.modelProfiles();}catch{ /* Allow a manually typed connection. */ }
   if(vault?.profiles.ordinary)fields.applyModelProfile("ordinary",vault.profiles.ordinary);
   lock(false);refresh();
@@ -155,7 +167,7 @@ export async function verifiedOpening(root:HTMLElement,visit:(()=>Promise<void>)
     async function enter(){
       if(busy)return;
       if(sheet.hidden&&center.pending)show();
-      if(!center.allowConnection(fresh&&!explore)){
+      if(!center.allowConnection(fresh)){
         card.hidden=true;sheet.hidden=false;
         return;
       }
@@ -186,15 +198,12 @@ export async function verifiedOpening(root:HTMLElement,visit:(()=>Promise<void>)
               vault.unreadable=vault.unreadable.filter(lane=>lane!=="ordinary");
               return savedModelCredential("ordinary",profile,"root");
             }catch{notSaved=true;}
-          }:undefined);
+          }:undefined,school.checked&&scope.canEnablePairs);
           ready={connection,fields:displayFields(details)};
           fields.clearKeys("ordinary");input("remember").checked=false;
         }
         if(notSaved){
           note("已连接，但未能加密保存。可直接继续，本次无需重新验证。",true);
-        }else if(explore&&visit){
-          lock(false);back();lock(true);
-          await visit();
         }else{
           resolve(ready);
           return;
@@ -205,15 +214,20 @@ export async function verifiedOpening(root:HTMLElement,visit:(()=>Promise<void>)
       }
       lock(false);refresh();
     }
-    function open(walk:boolean){
+    start.onclick=()=>{
       if(busy)return;
-      explore=walk;
       if(ready||start.dataset.modelAction)void enter();
       else show();
-    }
-    start.onclick=()=>open(false);
-    if(walk)walk.onclick=()=>open(true);
-    change.onclick=()=>{ready=undefined;explore=false;show();};
+    };
+    // A walk owns only its modal, never the model gesture, connection or
+    // resolution of this promise. Returning leaves even a pending policy alone.
+    if(walk&&visit)walk.onclick=async()=>{
+      if(busy)return;
+      lock(true);
+      try{await visit();}
+      finally{lock(false);walk.focus({preventScroll:true});}
+    };
+    change.onclick=()=>{ready=undefined;show();};
     submit.onclick=()=>void enter();
   });
 }

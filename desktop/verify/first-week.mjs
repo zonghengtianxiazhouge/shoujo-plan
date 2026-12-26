@@ -5,12 +5,14 @@ import {createServer} from "node:http";
 import {tmpdir} from "node:os";
 import {resolve} from "node:path";
 import {launch,normalExit,requireCleanExit} from "./process.mjs";
-import {openGame,exported,restore} from "./game.mjs";
-import {checkpoint} from "../../tools/frontend-browser.mjs";
+import {openGame,exported,restore,expectNavigation} from "./game.mjs";
+import {walkTitle} from "./title-walk.mjs";
+import {checkpoint,settings} from "../../tools/frontend-browser.mjs";
 import {officialTown} from "../../src/app/town-session.ts";
 import {meetingPrompt} from "../../src/content/town/first-contact.ts";
+import {log as mindLog} from "../../src/interaction/mind/types.ts";
 import {interactionView} from "../../src/interaction/state.ts";
-import {readRuntimeCache} from "../../src/storage/schemas.ts";
+import {readRuntimeCache,writeManualSave} from "../../src/storage/schemas.ts";
 
 const exe=resolve(process.env.SHOUJO_VERIFY_EXE??"desktop/release/win-unpacked/少女计划.exe");
 const town=officialTown(),original="喂，能听见我说话吗？",draft="那我再说一句。";
@@ -26,7 +28,11 @@ async function run(name,exercise){
       const {messages}=JSON.parse(raw),last=messages.at(-1).content;
       const data=last.startsWith("返回 {")?null:JSON.parse(last);
       let reply;
-      if(!data){counts.probe++;reply={ok:true};}
+      if(!data){
+        counts.probe++;
+        if(service.unavailable){res.writeHead(503);res.end();return;}
+        reply={ok:true};
+      }
       else if(data.incoming_messages){
         counts.voice++;
         reply=(name==="retry"||name==="edit")&&counts.voice===1?{wrong:true}:{mind:"？",say:name==="edit"?"":"你能不能先别说话了？",
@@ -36,7 +42,10 @@ async function run(name,exercise){
         counts.diary++;reply=name==="day"?{wrong:true}:{diary:"写到这里。",memory_cards:[],friend_updates:[],
           mood_and_concerns:{drop_moods:[],keep_concerns:[]},growth_clues:[]};
       }else if(data.new_evidence_ids){counts.judge++;reply={changes:[]};}
-      else{assert.ok(data.现场&&data.缘由);counts.activity++;reply={mind:"嗯。",say:""};}
+      else{
+        assert.ok(data.现场&&data.缘由);counts.activity++;
+        reply=name==="school"&&data.对面?{mind:"嗯。",say:"嗯。",do:{beat:"open"}}:{mind:"嗯。",say:""};
+      }
       res.setHeader("Content-Type","application/json");
       res.end(JSON.stringify({choices:[{finish_reason:"stop",message:{role:"assistant",content:JSON.stringify(reply)}}]}));
     }catch(e){errors.push(e.message);res.writeHead(400);res.end();}
@@ -44,7 +53,7 @@ async function run(name,exercise){
   const profile=await mkdtemp(resolve(tmpdir(),"shoujo-first-week-"));
   await new Promise(r=>server.listen(0,"127.0.0.1",r));
   const service={url:"http://127.0.0.1:"+server.address().port+"/v1",model:"first-week"};
-  const app=await launch("electron",{exe,nativeViewport:true},profile).catch(e=>{server.close();throw e;});
+  const app=await launch("electron",{exe,nativeViewport:true,out:screenshots?resolve(out):undefined},profile).catch(e=>{server.close();throw e;});
   const p=app.page,loc=s=>p.locator(s),click=s=>loc(s).click(),esc=()=>p.keyboard.press("Escape");
   const shot=async tag=>{
     if(screenshots)await p.screenshot({path:out+"/"+name+"-"+tag+".jpg",quality:87,animations:"disabled"});
@@ -92,6 +101,7 @@ await run("retry",async ctx=>{
   assert.equal(heard.length,1);assert.equal(heard[0].id,id);
   assert.ok(heard[0].receipt&&heard[0].reply);
   assert.equal(counts.voice,2);
+  await expectNavigation(ctx.p);
   await shot("heard");
   await click("#folio-saves");await loc("#settings-saves").waitFor();
   assert.ok(!await loc("#cache-status").isVisible());
@@ -109,6 +119,7 @@ await run("edit",async ctx=>{
   assert.equal(history.length,2);assert.equal(history[0].receipt,null);
   assert.equal(history[1].input,"你好");assert.ok(history[1].receipt&&history[1].silence);
   assert.equal(counts.voice,2);
+  await expectNavigation(ctx.p); // A delivered silence is a real end to the first meeting.
   await click("#conversation-history");
   assert.match(await loc("#thread").innerText(),/未送达/);
   assert.match(await loc("#thread").innerText(),/没有出声/);
@@ -117,6 +128,9 @@ await run("edit",async ctx=>{
   assert.ok(await hint.isVisible());
   await hint.waitFor({state:"hidden",timeout:16000});
   assert.ok(performance.now()-before>11000,"normal farewell expired early");
+  await loc(".town-discovery-hint").waitFor();
+  await loc(".town-discovery").getByText("跳过引导").click();
+  await expectNavigation(ctx.p);
 });
 
 await run("rules",async({p,loc,click,shot,counts,service,esc})=>{
@@ -162,8 +176,11 @@ await run("rules",async({p,loc,click,shot,counts,service,esc})=>{
   // Reload before the first screen writes a progress record. A remembered route cannot bypass a draft.
   await p.reload({waitUntil:"domcontentloaded"});
   await loc("#town-start[data-ready]:enabled").waitFor();
+  await walkTitle(p,{counts,shot});
   await click("#entry-change");await click("#mc-policy");await loc("#mc-f-cap").fill("0");
-  await click("#entry-back");await click("#town-start");await loc("#mc-pending").waitFor();
+  await click("#entry-back");
+  await walkTitle(p,{counts});
+  await click("#town-start");await loc("#mc-pending").waitFor();
   assert.equal(counts.probe,1);
   await click("#mc-drop");await click("#entry-back");await click("#town-start");
   for(let i=1;i<=5;i++)await click('.evening-page[data-screen="'+i+'"]');
@@ -177,9 +194,18 @@ await run("rules",async({p,loc,click,shot,counts,service,esc})=>{
   await esc();await p.reload({waitUntil:"domcontentloaded"});
   await loc("#town-start[data-ready]:enabled").waitFor();
   assert.match(await loc("#town-start").innerText(),/继续/);
+  service.unavailable=true;
+  await click("#town-start");await loc("#ordinary-status[data-error]").waitFor();
+  assert.equal(counts.probe,3);
+  await click("#entry-back");
+  await walkTitle(p,{counts});
+  service.unavailable=false;
   await click("#town-start");await loc("#page-heading").waitFor();
   assert.equal(await loc(".evening-page,#player[data-first-meeting]").count(),0);
-  assert.equal(counts.probe,3);assert.equal(counts.voice,0);
+  assert.equal(counts.probe,4);assert.equal(counts.voice,0);
+  // The old checkpoint has no first line at all. Resume without a second lock.
+  await expectNavigation(p,{records:true});
+  await click("#place-map");await loc("#player[data-page=town]").waitFor();
 });
 
 for(const compact of [false,true])await run(compact?"compact":"day",async({app,p,loc,click,shot,esc,service,counts})=>{
@@ -191,6 +217,8 @@ for(const compact of [false,true])await run(compact?"compact":"day",async({app,p
   await hint.waitFor();
   const before=performance.now();
   assert.match(await hint.innerText(),/明天是周一/);
+  await expectNavigation(p);
+  if(!compact)await shot("first");
   await click("#wind-time");
   if(compact){
     await click("#settings-tab-appearance");
@@ -211,6 +239,7 @@ for(const compact of [false,true])await run(compact?"compact":"day",async({app,p
     assert.ok(!await loc("#cache-status").isVisible());
     await esc();await review.waitFor();
   }
+  await expectNavigation(p,{records:true,power:true});
   await shot("review");
   await click("[data-leaf=scrapbook]");
   await loc(".scrap-ask").first().click();
@@ -221,12 +250,21 @@ for(const compact of [false,true])await run(compact?"compact":"day",async({app,p
   assert.ok(note.x+note.width<=composer.x||note.y+note.height<=composer.y,"review overlaps composer");
   await review.getByText("继续观察").click();
   await loc(".town-discovery-power").waitFor();
+  if(!compact){
+    await click("#fold-chat");await shot("next");
+    await click("[data-leaf=town]");await p.keyboard.press("e");
+    await loc("#player[data-page=diary]").waitFor();
+    await click("[data-leaf=archive]");await p.keyboard.press("e");
+    await loc("#panel[open]").waitFor();
+    assert.ok(await loc("#panel [data-power]:not([data-locked]):visible").count()>0);
+  }
   assert.ok(!await hint.isVisible());
   assert.equal(counts.probe,1);
 });
 
-await run("load",async({app,loc,click,esc,service})=>{
+await run("load",async({app,p,loc,click,esc,service})=>{
   await openGame(app,{meeting:true,connected:true,service,meter:false});
+  await loc("canvas[data-life-ready]").first().waitFor({timeout:25000});
   await loc("#words").fill("你好");await loc("#words").press("Enter");await click(".slip-send");
   await loc(".narrator-hint").waitFor();
   const before=performance.now(),dir=await mkdtemp(resolve(tmpdir(),"shoujo-g0-"));
@@ -236,4 +274,65 @@ await run("load",async({app,loc,click,esc,service})=>{
   assert.ok(performance.now()-before<13000);
   assert.equal(await loc(".narrator-hint").textContent(),"");
   assert.equal(await loc("#player[data-first-meeting]").count(),0);
+  await expectNavigation(p,{records:true});
+  // A pre-introduction manual save has no timeline origin or conversation.
+  await restore(app,writeManualSave(town.start().snapshot()),dir);await esc();
+  await loc("#wind-time").waitFor();
+  await expectNavigation(p,{records:true});
+  await click("[data-leaf=archive]");await loc("#player[data-page=archive]").waitFor();
+});
+
+await run("school",async({app,p,loc,click,shot,service,counts})=>{
+  const box=loc("#pair-online"),state=loc("#school-state");
+  const enabled=async yes=>{
+    await state.filter({hasText:yes?"本次已开":"本次未开"}).waitFor();
+    assert.equal(await box.isChecked(),yes);
+  };
+  await click("#town-start");
+  await loc("#ordinary-provider").selectOption("custom");
+  await loc("#ordinary-base").fill(service.url);await loc("#ordinary-model").fill(service.model);
+  assert.ok(!await box.isChecked());
+  await loc("#ordinary-remember").check();await box.check();await loc("#entry-school-cost").waitFor();
+  assert.equal(counts.probe,0);await shot("entry");await click("#ordinary-connect");
+  for(let i=1;i<=5;i++)await click('.evening-page[data-screen="'+i+'"]');
+  await loc("canvas[data-life-ready]").first().waitFor({timeout:25000});
+  await loc("#words").fill("你好");await loc("#words").press("Enter");await click(".slip-send");
+  await loc("#wind-time").waitFor();await settings(p,"models");
+  await enabled(true);await shot("active");await click("#pair-online");await enabled(false);
+  assert.match(await state.innerText(),/本局曾开启/);
+  await click("#pair-online");await enabled(true);
+  assert.equal(counts.probe,1,"one shared binding");
+  await settings(p,"general");await click("#advance-day");
+  await loc("#settings-note").filter({hasText:"已推进"}).waitFor({timeout:25000});
+  await settings(p,"models");
+  await click("#school-usage summary");await loc("#school-date").filter({hasText:"2026-12-07"}).waitFor();
+  const rows=await loc("#school-usage tbody tr").evaluateAll(tr=>tr.map(r=>Array.from(r.cells,c=>c.textContent)));
+  // The actual clock here advances between trusted clicks. Compare against the
+  // realized day, not a different test's minute-aligned sequence of encounters.
+  const engine=town.restore(readRuntimeCache(await checkpoint(p)).snapshot);
+  const decisions=mindLog(engine).filter(e=>e.at>=Date.UTC(2026,11,7)&&e.kind==="turn"&&e.cue.scene==="peer"&&e.result);
+  const ledger=await p.evaluate(()=>JSON.parse(localStorage.getItem("shoujo.model.ledger.v1")).rows);
+  const requests=ledger.filter(r=>r.day==="2026-12-07"&&r.kind==="social"&&!r.probe);
+  assert.ok(decisions.length>=2&&requests.length>=2);
+  assert.equal(ledger.length,Object.values(counts).reduce((a,b)=>a+b,0));
+  const names={lead:"澪",chinatsu:"千夏",rina:"莉奈",shiori:"诗织"};
+  assert.deepEqual(rows,Object.entries(names).map(([id,name])=>[name,
+    String(decisions.filter(e=>e.actor===id).length),String(requests.filter(r=>r.actor===id).length)]));
+  console.log("Monday",rows,"requests",ledger.map(r=>r.probe?"probe":r.actor+":"+r.kind));
+  await loc("#school-usage").evaluate(el=>el.scrollIntoView({block:"center"}));await shot("counts");
+  await click("#school-budget");await loc("#mc-editor").waitFor();await click("#mc-connect");
+  await click("#ordinary-off");await enabled(false);
+  await click("#ordinary-connect");await loc("#ordinary-off:enabled").waitFor();await enabled(false);
+  assert.equal(counts.probe,2);
+  const dir=await mkdtemp(resolve(tmpdir(),"shoujo-g0-"));
+  const save=await exported(app,dir),before={...counts};
+  await restore(app,save,dir);await settings(p,"models");
+  await enabled(false);assert.match(await state.innerText(),/本局曾开启/);
+  assert.deepEqual(counts,before);
+  await p.reload({waitUntil:"domcontentloaded"});
+  await loc("#town-start[data-ready]:enabled").waitFor();
+  assert.match(await loc("#entry-change").innerText(),/同学生活未开/);
+  await click("#entry-change");assert.ok(!await box.isChecked());
+  await loc("#entry-enrolled").waitFor();await click("#entry-back");
+  assert.deepEqual(counts,before);
 });

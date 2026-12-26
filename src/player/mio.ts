@@ -208,7 +208,7 @@ export function mioPlayer(engine: SimulationEngine, definition: ReturnType<typeo
   }
   return { formal, models,status,journal,diagnostics,cancelGeneration:session.cancelGeneration,
     canEnablePairs:session.canEnablePairs,appendLine:session.appendLine,get merging(){return session.merging;},
-    enablePairs:session.enablePairs,
+    schoolLife:session.schoolLife,aoniwa:session.aoniwa,
     get pairProblem(){return session.pairProblem;},
     voiceReading(){
       const b=definition.options.voiceBook;
