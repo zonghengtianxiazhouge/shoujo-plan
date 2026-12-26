@@ -5,7 +5,7 @@ const {createHash} = require('node:crypto');
 const {Readable} = require('node:stream');
 
 const HOME = 'shoujo://game/index.html';
-const SHELL = new Map([['index.html','text/html; charset=utf-8'],['game.js','text/javascript; charset=utf-8'],
+const SHELL = new Map([['index.html','text/html; charset=utf-8'],['game.js','text/javascript; charset=utf-8'],['town-worker.js','text/javascript; charset=utf-8'],
   ['game.css','text/css; charset=utf-8'],['JasonHandwriting1.woff2','font/woff2'],['diary-mio.png','image/png']]);
 const TYPES = new Map(Object.entries({
   '.json':'application/json', '.glb':'model/gltf-binary', '.gltf':'model/gltf+json',
@@ -15,7 +15,7 @@ const TYPES = new Map(Object.entries({
 }));
 const CSP = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; "+
   "connect-src 'self' blob:; media-src 'self' blob:; font-src 'self'; object-src 'none'; frame-src 'none'; "+
-  "worker-src 'none'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'";
+  "worker-src shoujo://game/town-worker.js; frame-ancestors 'none'; form-action 'none'; base-uri 'none'";
 const MAX_ASSET = 512*1024*1024;
 function safeParts(s) {
   return typeof s === 'string' && s.length <= 400 && s.split('/').every(p=>

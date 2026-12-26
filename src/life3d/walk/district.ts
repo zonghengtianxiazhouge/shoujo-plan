@@ -89,6 +89,7 @@ export function linkTownCoats(render:T.WebGLRenderer,pass:ReturnType<typeof town
 export async function buildDistrict(render:T.WebGLRenderer,plan:Plan,nav:TownPath,traffic:Traffic,signal?:AbortSignal,observer?:{city:Awaited<ReturnType<typeof loadPlace>>,actor:T.Object3D,pass:ReturnType<typeof townPass>|undefined}){
  const city=observer?.city??await loadPlace("town.glb");
  signal?.throwIfAborted();
+ if(city.preparation)render.domElement.dataset.townPreparation=JSON.stringify(city.preparation);
  render.info.autoReset=false;
  const pass=observer?.pass??townPass(render,plan);
  const {scene,contact,day,sky,clock,axis,light,hemi,fog}=pass;
@@ -107,7 +108,7 @@ export async function buildDistrict(render:T.WebGLRenderer,plan:Plan,nav:TownPat
  const drops=shower(clock,day);scene.add(drops);
  const climate=season(day,axis.value,light,hemi,fog);
  const shapes=new Map<string,T.BufferGeometry>(),mats=new Map<string,T.MeshLambertMaterial>();
- city.scene.traverse(o=>{if(o instanceof T.Mesh){o.geometry.computeVertexNormals();shapes.set(o.name,o.geometry)}});
+ city.scene.traverse(o=>{if(o instanceof T.Mesh){shapes.set(o.name,o.geometry)}});
  const surface=makeGround(plan,shapes);
  function material(name:string){
   const kind=/^(cloud|hill|Glass)/.exec(name)?.[0]??(name==='riverWater'?name:'architecture');

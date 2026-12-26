@@ -4,6 +4,8 @@ import { actorFile, type CastId } from "./cast-actor.ts";
 import { GLTFLoader, type GLTF } from "three/addons/loaders/GLTFLoader.js";
 import type { Clips, Locations } from "./catalog.ts";
 
+import {prepareShapes} from "./walk/prepare-shapes.ts";
+
 const base = "./life3d/";
 const loader = new GLTFLoader();
 
@@ -21,7 +23,9 @@ export async function loadCatalog() {
   return { locations:town.places as Locations, clips:motions.clips as Clips };
 }
 export async function loadPlace(file:string){
-  return Object.assign(await glb(file),{file});
+  const model=await glb(file);
+  const preparation=file==="town.glb"?await prepareShapes(model.scene):undefined;
+  return Object.assign(model,{file,preparation});
 }
 export const loadMio = () => glb("mio.glb");
 export const loadCast = (id:CastId) => glb(actorFile(id));
