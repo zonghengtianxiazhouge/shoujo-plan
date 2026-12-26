@@ -10,7 +10,7 @@ import { SchoolHands } from "./walk/school-hands.ts";
 import { CylinderGeometry, Group, Mesh, MeshToonMaterial, SphereGeometry, Vector3, type Object3D } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { loadCast, release } from "./assets.ts";
-import { CastActor, companionAsset, type CastId } from "./cast-actor.ts";
+import { CastActor, companionAsset, omitIdleFitKeys, type CastId } from "./cast-actor.ts";
 import type { TownMoment } from "../observation/town.ts";
 import { bindings, breakSpot, type Anchor, type Clips, type Location, type Vec3 } from "./catalog.ts";
 
@@ -155,12 +155,13 @@ export class Company {
   private models=new Map<CastId,Promise<CastActor>>();
   private loaded=new Map<CastId,CastActor>();
   private visibleCast:{actor:CastActor;clip:string;still:string;turn:number;activity:string;pace:CastPace;
-    hotMeal:boolean;movement:Movement|undefined}[]=[];
+    handOffset:number;hotMeal:boolean;movement:Movement|undefined}[]=[];
   private hands=new Map<CastId,SchoolHands>();
   private disposed=false;
   gaze=0;
   private readonly paint:(root:Object3D)=>void;
-  constructor(paint:(root:Object3D)=>void){this.paint=paint;}
+  private readonly prepare:((root:Object3D)=>Promise<void>)|undefined;
+  constructor(paint:(root:Object3D)=>void,prepare?:(root:Object3D)=>Promise<void>){this.paint=paint;this.prepare=prepare;}
   get castAssets(){return this.visibleCast.map(v=>v.actor.id);}
   castRoots(partners?:readonly string[]){
     return this.visibleCast.filter(v=>v.actor.root.parent!==this.subject&&(!partners||partners.some(id=>castFor(id)===v.actor.id))).map(v=>v.actor.root);
@@ -168,14 +169,19 @@ export class Company {
   private model(id:CastId){
     let pending=this.models.get(id);
     if(!pending){
-      pending=loadCast(id).then(data=>{
+      pending=loadCast(id).then(async data=>{
+        if(id!=="mio")omitIdleFitKeys(data);
         const actor=new CastActor(id,data);this.paint(actor.root);
-        if(this.disposed){actor.free();release(actor.root);}
-        else {
-          this.loaded.set(id,actor);
-          if(this.kit)this.uniforms.set(id,trackUniform(actor.root,this.kit,this.paint,id));
+        try{
+          if(!this.disposed)await this.prepare?.(actor.root);
+          if(!this.disposed){
+            if(this.kit)this.uniforms.set(id,trackUniform(actor.root,this.kit,this.paint,id));
+            this.loaded.set(id,actor);
+          }
+          return actor;
+        }finally{
+          if(!this.loaded.has(id)){actor.free();release(actor.root);}
         }
-        return actor;
       });
       this.models.set(id,pending);
       void pending.catch(()=>this.models.delete(id));
@@ -206,7 +212,7 @@ export class Company {
     if(key===this.key)return;
     this.key=key;
     this.clear();this.gaze=0;
-    let seat=0,standing=0;
+    let seat=0,standing=0,castSlot=0;
     const seats=partners.length&&anchor.peer?
       place.peerSeats?.filter(s=>s.position.join()!==anchor.peer!.join()):place.peerSeats;
     const people=[
@@ -241,9 +247,7 @@ export class Company {
       this.byId.set(p.id,root);
       if(p.queue&&place.file==="town.glb")this.queue.push({root,...p.queue});
       if(inStep)this.beside={root,moving};
-      const placeholder=silhouette(p.id,seated,student);
-      root.add(placeholder.root);
-      const head=placeholder.head;
+      const id=castFor(p.id),loaded=id&&this.loaded.get(id);
       root.position.fromArray(pos);
       root.rotation.y=spot?spot.yaw:seatedPeer ? anchor.peerYaw! : deskSeat ? deskSeat.yaw :
         !student && !partner ? place.attendantYaw??toMio : toMio;
@@ -253,22 +257,30 @@ export class Company {
       const limit=sharing?.87:.62;
       const angle=(n:number)=>Math.max(-limit,Math.min(limit,Math.atan2(Math.sin(n),Math.cos(n))));
       const turn=partner||sharing?angle(toMio-root.rotation.y):0;
-      this.actors.push({head,turn,partner});
       if(!inStep&&(partner||sharing))this.gaze=angle(toMio+Math.PI-anchor.yaw);
       this.group.add(root);
-      const id=castFor(p.id);
+      // A seat or activity change rebuilds this projection. Do not construct
+      // and immediately discard a whole stand-in for a cached classmate.
+      const placeholder=loaded?undefined:silhouette(p.id,seated,student);
+      if(placeholder){
+        root.add(placeholder.root);
+        this.actors.push({head:placeholder.head,turn,partner});
+      }
       if(id){
+        // Reserve the phase in projection order, before cached or pending models attach.
+        const handOffset=++castSlot*1.571;
         const clip=inStep??(seated ? "sit" : p.action==="walk" ? "walk" :
           partner && p.action && /talk|discuss/.test(p.action) ? "talk" : "idle");
         const attach=(actor:CastActor)=>{
           if(this.disposed || root.parent!==this.group)return;
-          this.actors=this.actors.filter(a=>a.head!==head);
-          placeholder.root.removeFromParent();release(placeholder.root);
+          if(placeholder){
+            this.actors=this.actors.filter(a=>a.head!==placeholder.head);
+            placeholder.root.removeFromParent();release(placeholder.root);
+          }
           root.add(actor.root);actor.dynamics.clear();actor.wear(id!=="mio"&&clip==="jog");
           this.visibleCast.push({actor,clip,still:clip,turn:sharing?turn:0,activity,pace:new CastPace(root,id),
-            hotMeal:p.action==="eat-lunch"&&!!p.seat,movement:undefined});
+            handOffset,hotMeal:p.action==="eat-lunch"&&!!p.seat,movement:undefined});
         };
-        const loaded=this.loaded.get(id);
         if(loaded)attach(loaded);
         else void this.model(id).then(attach,error=>console.warn("角色模型暂未载入 "+id,error));
       }
@@ -282,7 +294,7 @@ export class Company {
       const cast=this.visibleCast.find(v=>v.actor.root.parent===root);
       if(cast)cast.clip=p.walk?"walk":"idle";
     }
-    this.visibleCast.forEach(({actor,clip,turn,activity,pace,hotMeal,movement},i)=>{
+    this.visibleCast.forEach(({actor,clip,turn,activity,pace,handOffset,hotMeal,movement})=>{
       const parent=actor.root.parent!,main=parent===this.subject;
       pace.restore();
       const phase=pace.cycle;
@@ -295,7 +307,7 @@ export class Company {
       if(frame&&action&&(main||movement||clip==="sit"||clip==="idle"&&action==="breathe")){
         if(!hands){hands=new SchoolHands(actor,frame.mio);this.hands.set(actor.id,hands);}
         const carry=movement&&frame.clips[action];
-        const at=main?frame.time:carry&&phase!==undefined?phase*carry.seconds:seconds+(i+1)*1.571;
+        const at=main?frame.time:carry&&phase!==undefined?phase*carry.seconds:seconds+handOffset;
         hands.apply(parent,frame.clips,action,at,hotMeal,movement?.gather);
       }
       pace.place(delta,movement?.feet,movement?.clip);

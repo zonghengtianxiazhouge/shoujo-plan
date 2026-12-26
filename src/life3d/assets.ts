@@ -8,13 +8,26 @@ import {prepareShapes} from "./walk/prepare-shapes.ts";
 
 const base = "./life3d/";
 const loader = new GLTFLoader();
+// LightRig paints the cast with albedo and emissive maps only. Avoid
+// decoding the other PBR images just to discard them during conversion.
+const painted=new GLTFLoader().register(parser=>({
+  name:"PaintedPortrait",
+  beforeRoot(){
+    for(const m of parser.json.materials??[]){
+      delete m.normalTexture;
+      delete m.occlusionTexture;
+      delete m.pbrMetallicRoughness?.metallicRoughnessTexture;
+    }
+    return null;
+  },
+}));
 
 const resource = (file:string) => fetchGameAsset("life3d/"+file);
-async function glb(file:string):Promise<GLTF> {
+async function glb(file:string,reader=loader):Promise<GLTF> {
   const data = await (await resource(file)).arrayBuffer();
   if (new TextDecoder().decode(data.slice(0,4))!=="glTF")
     throw new Error(file+" 不是完整模型，请下载完整试玩包或执行 git lfs pull。");
-  return loader.parseAsync(data, base);
+  return reader.parseAsync(data, base);
 }
 export async function loadCatalog() {
   const [town,motions] = await Promise.all(["places.json","motions.json"].map(async name =>
@@ -28,7 +41,7 @@ export async function loadPlace(file:string){
   return Object.assign(model,{file,preparation});
 }
 export const loadMio = () => glb("mio.glb");
-export const loadCast = (id:CastId) => glb(actorFile(id));
+export const loadCast = (id:CastId) => glb(actorFile(id),painted);
 
 function surface(root:Object3D) {
   const meshes:Mesh[]=[], materials=new Set<Material>(), textures=new Set<Texture>();

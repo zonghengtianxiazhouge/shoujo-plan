@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {join} from "node:path";
-import {mkdir} from "node:fs/promises";
+import {mkdir,writeFile} from "node:fs/promises";
 import {fixture,initializeBenchmarkFixture} from "./game.mjs";
 import {chooseFrameRate,chooseQuality,withCameraControls} from "../../tools/life3d/camera-controls.mjs";
 import {checkpoint,resumeTestTown} from "../../tools/frontend-browser.mjs";
@@ -28,6 +28,21 @@ export async function verifyTownQuality(app,tmp){
   const p=app.page,fx=fixture(1);
   const out=join(app.options.out,"quality");
   await mkdir(out,{recursive:true});
+  // Capture on the session that owns the fixed viewport. A different CDP
+  // session (page.screenshot) restores the native client size after clipping
+  // and silently changes the next quality's drawing buffer.
+  async function capture(name){
+    const {width,height}=app.options;
+    const viewport=()=>p.evaluate(()=>[innerWidth,innerHeight,devicePixelRatio]);
+    assert.deepEqual(await viewport(),[width,height,1]);
+    const {data}=await app.session.send("Page.captureScreenshot",{
+      format:"png",captureBeyondViewport:false,clip:{x:0,y:0,width,height,scale:1}
+    });
+    assert.deepEqual(await viewport(),[width,height,1],"Capture changed the test viewport");
+    const bytes=Buffer.from(data,"base64");
+    assert.deepEqual([bytes.readUInt32BE(16),bytes.readUInt32BE(20)],[width,height]);
+    await writeFile(join(out,name+".png"),bytes);
+  }
   const models=[];
   const observe=r=>{
     const {pathname}=new URL(r.url());
@@ -49,7 +64,7 @@ export async function verifyTownQuality(app,tmp){
       const f=await frame(p,level);
       sameScene(f,start);
       assert.deepEqual(f.size,[width,height]);
-      if(frames.length<3)await p.screenshot({path:join(out,level+".png")});
+      if(frames.length<3)await capture(level);
       frames.push(f);
     }
     assert.equal(models.filter(x=>x==="/life3d/town.glb").length,1,"Changing quality reloaded the district");
@@ -65,7 +80,7 @@ export async function verifyTownQuality(app,tmp){
       await chooseQuality(p,level);
       sameScene(await frame(p,level,"display"),street);
     }
-    await withCameraControls(p,()=>p.screenshot({path:join(out,"road-menu.png")}));
+    await withCameraControls(p,()=>capture("road-menu"));
     assert.deepEqual(await snapshot(),paused);
     const assetsAtDoor=models.length;
     await p.locator("#explore-town").click();
@@ -87,7 +102,7 @@ export async function verifyTownQuality(app,tmp){
       if(locations.length)assert.equal(f.yaw,locations[0].yaw);
       locations.push(f);
     }
-    await p.screenshot({path:join(out,"walk.png")});
+    await capture("walk");
     await walk.locator("#back").click();await walk.waitFor({state:"detached"});
     const returned=await frame(p,"low","display");
     sameScene(returned,street);

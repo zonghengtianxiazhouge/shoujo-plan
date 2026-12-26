@@ -23,6 +23,7 @@ import {footTraffic} from './neighbors.ts';
 import {benchCats} from './cats.ts';
 import {sparrows} from './sparrows.ts';
 import { Contact } from "./contact.ts";
+import { nearCover } from "./occlusion.ts";
 
 export async function prepareDistrict(render:T.WebGLRenderer,scene:T.Scene,contact?:Contact,actor?:T.Object3D){
  // The same layered surface is used with plain, instanced, batched,
@@ -32,10 +33,21 @@ export async function prepareDistrict(render:T.WebGLRenderer,scene:T.Scene,conta
   const camera=new T.PerspectiveCamera();
   // Link the actor against the actual town lights in the same batch,
   // without reparenting the live actor or drawing a provisional frame.
-  const prepare=()=>Promise.all([
-   render.compileAsync(scene,camera),
-   actor&&render.compileAsync(actor,camera,scene),
-  ]);
+  const prepare=()=>{
+   // Visitors use the same mapped portrait shader, without the lead's
+   // expression targets. Link that variant too, before compiling the real
+   // face. Its material keeps both programs alive for this district.
+   const face=actor?.getObjectByName("Mio_Face");
+   if(face instanceof T.SkinnedMesh){
+    const plain=new T.SkinnedMesh(new T.BufferGeometry(),face.material);
+    plain.geometry.attributes={...face.geometry.attributes};
+    try{render.compile(plain,camera,scene);}finally{plain.geometry.dispose();}
+   }
+   return Promise.all([
+    render.compileAsync(scene,camera),
+    actor&&render.compileAsync(actor,camera,scene),
+   ]);
+  };
   if(contact)await contact.prepare(render,prepare);
   else await prepare();
  }
@@ -133,6 +145,7 @@ export async function buildDistrict(render:T.WebGLRenderer,plan:Plan,nav:TownPat
  const corners=roadMirrors(scene,plan,shapes.get('junctionLens')!,day);
  const scenery=streetscape(scene,plan,shapes,material('architecture'),ink('canopy',clock,axis,day));
  const batches=new Map<string,Plan['items']>();
+ const cover=nearCover();
  for(const rec of scenery.rest){
   const [name,x,,z]=rec;
   if(name==='junctionLens')continue;
@@ -193,6 +206,7 @@ export async function buildDistrict(render:T.WebGLRenderer,plan:Plan,nav:TownPat
    const place=name.slice(5);
    bedStates.set(place,duvet(mesh,shapes.get('asleep'+place)!));
   }
+  if(m===mats.get('architecture'))cover.add(mesh);
   if(name==='riverWater')distantWater=mesh;
   if(!/^(hill|farLots|fringe|cloud|Glass|riverWater|wire|utility|grassTassels)/.test(name))mesh.layers.enable(1);
   if(mesh.castShadow||m.transparent||/^(rail$|yellowBlock|sewer|grate|utility)/.test(name)){
@@ -397,12 +411,18 @@ export async function buildDistrict(render:T.WebGLRenderer,plan:Plan,nav:TownPat
   return true;
  }
 
+ // Every pass renders the same pose. Update visible roots once, not every
+ // hidden pedestrian's skeleton again for the sun, glass and work lights.
+ // Both reflectors are stationary but may be enabled after this update.
+ scene.updateMatrixWorld(true);
+ scene.matrixWorldAutoUpdate=false;
  function draw(cam:T.PerspectiveCamera,point:Point,focus=0){
   const [x,y,z]=point;
   school.visibleFrom(cam.position);
   // A following camera can overtake a pedestrian (or a runner on
   // another lane). Keep the cast visible without changing traffic.
   const eye=cam.position;
+  cover.update(eye);
   for(const m of extras){
    const p=m.position;
    if(m.visible&&Math.hypot(p.x-eye.x,p.z-eye.z)<1.28&&Math.abs(p.y+1.11-eye.y)<1.21){
@@ -412,6 +432,7 @@ export async function buildDistrict(render:T.WebGLRenderer,plan:Plan,nav:TownPat
   sky.position.copy(cam.position);
   glass.visible=false;
   if(water&&distantWater){water.surface.visible=false;distantWater.visible=true;}
+  for(const root of scene.children)if(root.visible&&root.matrixWorldAutoUpdate)root.updateMatrixWorld();
   render.info.reset();
   // Keep the last sun map briefly between frames. A jump in geography,
   // sun angle or shot must get a new map on the very first visible frame.
