@@ -78,7 +78,10 @@ export function startTownPlayer(world:PlayerRuntime, mountObserver:MountObserver
   const power=createPowerPanel(world,refresh,()=>{
     navigate("scrapbook",true);
     if(active==="scrapbook")scrapbook.showGifts();
-  },()=>navigate("observe",true),wind);root.append(power.node);
+  },()=>navigate("observe",true),wind,action=>{
+    if(action==="settings"){navigate("settings",true,"models");settings.focusWish();return;}
+    return settings.shareWish();
+  });root.append(power.node);
   const pageMap=new Map([...reading.pages,{id:"scrapbook",node:scrapbook.node},{id:"settings",node:settings.node}].map(p=>[p.id,p.node]));
   const scene=pageMap.get("observe")!;
   el("scene-stage").append(scene);

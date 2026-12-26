@@ -7,6 +7,7 @@ export function person(id:unknown):id is PersonId{return castIds.some(x=>x===id)
 export type Scene="voice"|"peer"|"solo";
 export type View=Pick<SimulationContext,"nowMs"|"getAttribute"|"historyBetween"|"journalCursor">;
 export const COMMIT="mind.v1.commit", NOTE="mind.v1.record", DELIVERY="mind.v1.deliver", MODE="mind.v1.online";
+export const KEEP_MEMO="keep_memo";
 export const live=(r:Reader)=>r.historyBetween(0,r.nowMs,new Set([MODE])).at(-1)?.payload===true;
 export type Concern={text:string;remind:string};
 export type Mood={feeling:string;about:string;intensity:"light"|"medium"|"high";delta:-1|0|1};

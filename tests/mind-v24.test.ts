@@ -13,6 +13,7 @@ import { progress } from "../src/interaction/mind/scene.ts";
 import { interactionView } from "../src/interaction/state.ts";
 import { storyView } from "../src/story/runtime.ts";
 import { townChronicle } from "../src/player/town-chronicle.ts";
+import { inspectTownPerson } from "../src/player/character-view.ts";
 import { playerRuntime } from "../src/player/runtime.ts";
 import { attitudes,eveningPages,narrator,readings } from "../src/player/narrator-copy.ts";
 import { endsConversation,firstExchange,hasHeardPlayer,meetingState,narratorNote,pressures,reading } from "../src/player/narrator.ts";
@@ -207,7 +208,15 @@ test("补句合发只算一轮，首轮愿听不放行；二轮愿听收束，�
     await s.say(lines[2]!);
     assert.equal(entities(e).length,2);
     assert.deepEqual(meetingState(e),{completed:true,remind:false});
-    assert.equal(narratorNote(save(e),life).attitude[0],attitudes.uncertain_real);
+    const restored=save(e),before=restored.snapshot();
+    assert.equal(narratorNote(restored,life).attitude[0],attitudes.uncertain_real);
+    const relations=(id:string)=>inspectTownPerson(restored,life,id)!.sections.find(g=>g.title==="人际关系")!.rows;
+    assert.match(relations("lead").find(r=>r.label==="你的声音")!.value,/隔空接话/);
+    for(const id of cast)assert.ok(!relations(id).some(r=>r.label==="对你"||id!=="lead"&&r.label==="你的声音"));
+    const book=townChronicle(restored,life);
+    const changes=(all:boolean)=>book.between(book.from,restored.nowMs,all).filter(r=>r.id==="life.change"&&String(r.payload).includes("隔空接话"));
+    assert.equal(changes(false).length,0);assert.equal(changes(true).length,1);
+    assert.deepEqual(restored.snapshot(),before);
   }finally{s.close();}
 });
 

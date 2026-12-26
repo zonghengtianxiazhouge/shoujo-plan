@@ -19,6 +19,7 @@ import type { Motion, TextSize, Theme } from "./appearance.ts";
 import { downloadFile, pageSection, setText } from "./reading-pages.ts";
 import type { PlayerRuntime } from "./runtime.ts";
 import { createLiquidNavigation } from "./liquid-navigation.ts";
+import { canUseOracle } from "./discovery.ts";
 import { recentDialogueWindow } from "../interaction/recent-dialogue.ts";
 
 const categories = [
@@ -297,6 +298,26 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
     if(wind)button("settings-tab-advanced").hidden=!developerDebug&&!!game?.aoniwa&&!game.powers().extensions;
   }
   syncOptions();
+  function focusWish(){
+    // A previous visit may have left the budget or the ledger open.
+    button("mc-connect").click();
+    const options=el<HTMLDetailsElement>("wish-options");
+    options.open=true;
+    const target=center.pending?el("mc-pending"):options.querySelector("summary")!;
+    target.focus({preventScroll:true});target.scrollIntoView({block:"center"});
+  }
+  async function shareWish(){
+    if(disposed||pending||world.busy||world.catchingUp)return "请等当前操作结束后再试。";
+    if(center.pending)return "模型设置尚未确认。先在神谕设置中处理修改。";
+    try{
+      await world.interact(game=>{
+        if(!game.aoniwa||!canUseOracle(game.powers()))throw Error("神谕尚未觉醒。");
+        game.shareWish();
+      });
+      return "本次沿用交流服务。愿望尚未发送。";
+    }catch(error){return safeIssue(error,"未能沿用交流服务，请单独连接。");}
+    finally{if(!disposed)refresh();}
+  }
   const school=bindSchoolLife(node,world,on=>{
     if(on&&!center.allowConnection(false)){refresh();return;}
     void run("models",async()=>{
@@ -323,7 +344,7 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
         game.disconnect(channel);
         if(channel==="ordinary")world.activate();
       });
-      return "已忘记这组设置和密钥。另一组不受影响。";
+      return "已忘记这组设置和密钥。";
     },"","update",true);};
     button(channel + "-connect").onclick = () => {
       if (world.busy || pending || world.ended) return;
@@ -360,11 +381,12 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
       },"正在验证模型服务…");
     };
     button(channel + "-off").onclick = () => { void run("models", async () => {
+      const linked=channel==="ordinary"&&world.game?.sharingWish;
       await world.interact(game => {
         game.disconnect(channel);
         if (channel === "ordinary") world.activate();
       });
-      return "已断开这组连接。";
+      return linked?"已断开交流服务，神谕恢复本机处理。":"已断开这组连接。";
     }); };
   }
 
@@ -492,7 +514,11 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
       if(summary.hidden!==editing){
         summary.hidden=editing;fields.open=editing;
       }
-      if(channel==="wish")setText(el("wish-state"),connected?" · 已连接":"");
+      const shared=channel==="wish"&&!!game?.sharingWish;
+      if(channel==="wish"){
+        fields.hidden=el("wish-tasks").hidden=shared;
+        setText(el("wish-state"),shared?" · 沿用交流服务":connected?" · 已连接":"");
+      }
       button(channel+"-connect").hidden=!!connected;
       button(channel+"-off").hidden=!connected;
       const frozen = world.ended || Boolean(connected) || connecting === channel || discovering === channel;
@@ -523,9 +549,10 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
       setText(el(channel+"-remember-note"),damaged?"无法读取旧设置。可先忘记，再重新连接。":
         savedInUse?"已在本机记住，无需重填密钥。":
         saved?"本次未沿用已记住的密钥。重新勾选后才会替换。":"");
-      el(channel+"-local-settings").hidden=(!profileVault?.available||!!connected)&&!damaged&&!saved;
+      el(channel+"-local-settings").hidden=shared||(!profileVault?.available||!!connected)&&!damaged&&!saved;
       setText(button(channel+"-connect"),savedInUse?"验证并重新连接":"验证并连接");
-      setText(el(channel + "-status"),game?.status[channel] ?? "离线示例");
+      setText(el(channel + "-status"),channel==="wish"&&!connected&&!connecting&&game?.aoniwa&&game.status.wish==="离线示例"?
+        "仅用本机。连接后，可将愿望与相关经历交给模型处理。":game?.status[channel] ?? "离线示例");
     }
     const appearanceValue = appearance.value;
     for (const radio of radioInputs) {
@@ -554,12 +581,12 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
       profileVault=result;
       for(const channel of channels){
         const saved=result.profiles[channel];
-        if(saved && !touchedProfiles.has(channel) && !world.game?.models[channel])applyModelProfile(channel,saved);
+        if(saved && !touchedProfiles.has(channel) && (!world.game?.models[channel]||channel==="wish"&&world.game.sharingWish))applyModelProfile(channel,saved);
       }
       refresh();
     }).catch(()=>{ /* Do not fall back to browser storage. */ });
   }
-  return { node, refresh, select,focusVoice:center.focusVoice,get category(){return active;},
+  return { node, refresh, select,focusVoice:center.focusVoice,focusWish,shareWish,get category(){return active;},
     previewLoad:()=>windowView?.previewFile("load"),handleKey:(e:KeyboardEvent)=>windowView?.handleKey(e)??false,settled:()=>pendingRun, destroy() {
     disposed = true;
     for (const id of [...channels,...allTasks.map(task=>"task-"+task)]) input(id + "-key").value = "";
