@@ -3,7 +3,9 @@ import { Mesh, SkinnedMesh, Texture, type Material, type Object3D } from "three"
 import { actorFile, type CastId } from "./cast-actor.ts";
 import { GLTFLoader, type GLTF } from "three/addons/loaders/GLTFLoader.js";
 import type { Clips, Locations } from "./catalog.ts";
+import {embeddedScene} from "./embedded-scene.ts";
 import {rigTracks} from "./rig-tracks.ts";
+import {readRig} from "./rig-stream.ts";
 import {prepareShapes} from "./walk/prepare-shapes.ts";
 
 const base = "./life3d/";
@@ -25,11 +27,15 @@ const painted=new GLTFLoader().register(parser=>({
 
 const resource = (file:string,signal?:AbortSignal) => fetchGameAsset("life3d/"+file,signal);
 async function glb(file:string,reader=loader,signal?:AbortSignal):Promise<GLTF> {
-  const data = await (await resource(file,signal)).arrayBuffer();
+  const response=await resource(file,signal);
+  const data=reader===rig?await readRig(response,signal):await response.arrayBuffer();
   signal?.throwIfAborted();
-  if (new TextDecoder().decode(data.slice(0,4))!=="glTF")
+  if(!(data instanceof ArrayBuffer))
+    return new GLTFLoader().register(parser=>rigTracks(parser,data)).parseAsync(data.index.text,base);
+  if (data.byteLength<4||new DataView(data).getUint32(0,true)!==0x46546c67)
     throw new Error(file+" 不是完整模型，请下载完整试玩包或执行 git lfs pull。");
-  return reader.parseAsync(data, base);
+  const scene=reader===loader?embeddedScene(data,base):undefined;
+  return scene??reader.parseAsync(data,base);
 }
 export async function loadCatalog() {
   const [town,motions] = await Promise.all(["places.json","motions.json"].map(async name =>
@@ -41,7 +47,7 @@ export async function loadPlace(file:string,signal?:AbortSignal){
   const model=await glb(file,loader,signal);
   if(signal?.aborted){release(model.scene);throw signal.reason;}
   const preparation=file==="town.glb"?await prepareShapes(model.scene):undefined;
-  // Districts keep the scene, not the parser's entire binary/cache.
+  // Retain only the scene and its attribute storage, not the parser/cache.
   return {scene:model.scene,file,preparation};
 }
 export const loadMio = (signal?:AbortSignal) => glb("mio.glb",rig,signal);
