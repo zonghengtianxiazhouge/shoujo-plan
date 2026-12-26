@@ -27,6 +27,8 @@ export interface BehaviorDefinition extends Definition {
   readonly run: (context: SimulationContext, input: Json) => void;
 }
 export interface EventDefinition extends Definition {
+  /** Scheduler plumbing may omit its own marker. Notes and effects still commit atomically. */
+  readonly record?: (read: AttributeReader) => boolean;
   readonly handle: (context: SimulationContext, payload: Json) => void;
 }
 export interface SystemDefinition extends Definition {

@@ -544,9 +544,9 @@ export function createScrapbook(world:PlayerRuntime,play:(item:Clipping)=>void,a
       blank.hidden=!!book.length;spread.hidden=footer.hidden=!book.length;
       indexBook();indexMarks();indexGifts();draw();
     }else if(current&&signature!==JSON.stringify([current,world.ended,hasDraft(),target]))draw();
-    for(const b of body.querySelectorAll<HTMLButtonElement>(".scrap-ask"))b.disabled=world.busy||world.catchingUp;
+    for(const b of body.querySelectorAll<HTMLButtonElement>(".scrap-ask"))b.disabled=world.busy;
     for(const b of calendar.querySelectorAll<HTMLButtonElement>(".scrap-date-now")){
-      b.disabled=world.busy||world.catchingUp;
+      b.disabled=world.busy;
       const label=hasDraft()?"接着写":"问问她";
       if(b.lastElementChild!.textContent!==label)b.lastElementChild!.textContent=label;
     }

@@ -2,7 +2,6 @@ import { given } from "./fixtures/mind-facts.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { at,town,latestTurn,moment } from "./fixtures/lived-stories.ts";
-import { advanceByDay } from "../src/adapters/offline-simulation.ts";
 import { bindMioSession } from "../src/app/mio-session.ts";
 import { interactionView } from "../src/interaction/state.ts";
 import { view,characterFrame } from "../src/adapters/mind-runner.ts";
@@ -32,7 +31,7 @@ function setup(accept=true){
       case "judge":return as({changes:[]});
       case "peer":
         if(p.candidates.some((c:{candidateId:string})=>c.candidateId==="send_invite"))return as(speech("明天午休去食堂一起坐吗？","send_invite","open"));
-        if(p.candidates.some((c:{candidateId:string})=>c.candidateId==="accept_invite"))return as(accept?speech("行，我先去。","accept_invite"):speech("我不去。","decline_invite"));
+        if(p.candidates.some((c:{candidateId:string})=>c.candidateId==="accept_invite"))return as(accept?{...speech("行，我先去。"),do:{action:"accept_invite",confirm:"accept"}}:speech("我不去。","decline_invite"));
         if(p.缘由.includes("刚一起开始"))return as(speech("今天人好多。",null,"open"));
         if(p.缘由.includes("听到"))return as(speech("是啊。"));
         return as(speech(""));
@@ -85,7 +84,7 @@ test("青庭：谈开后只合并一次，确实遇见才开口；独立同意�
         assert.equal(!!moment(other,"lunch-missed"),closed);
         const hers=ledger(view(other),life,"chinatsu",log(other));
         assert.ok(hers.some(x=>x.tag===(closed?"lunch-missed":"lunch-sat")));
-        assert.equal(calls.slice(from).filter(r=>r.data.mind==="peer"&&r.prompt.includes("食堂")).length,closed?0:2);
+        assert.equal(calls.slice(from).filter(r=>r.data.mind==="peer"&&r.prompt.includes("食堂")).length,closed?0:3);
         await read.advance(at(9,8)-other.nowMs);
         const restored=town.restore(saved(other)),session=bindMioSession(restored,town);
         try{
@@ -115,11 +114,13 @@ test("青庭：谈开后只合并一次，确实遇见才开口；独立同意�
     const background=town.restore(base),away=bindMioSession(background,town);
     try{
       away.ordinary(port);away.enablePairs();
-      assert.ok(away.backgroundSocial);
+      assert.ok(away.schoolLife.active);
       const from=calls.length;
-      await advanceByDay(background,at(8,13,30),{socialStep:away.backgroundSocial});
+      const end=at(8,13,30);
+      while(away.stepLive(end))await away.drain();
+      assert.equal(background.nowMs,end);
       assert.ok(moment(background,"lunch-sat"));
-      assert.deepEqual(calls.slice(from).map(r=>r.data.mind),["peer","peer"]);
+      assert.deepEqual(calls.slice(from).filter(r=>r.data.mind==="peer").map(r=>r.data.mind),["peer","peer","peer"]);
       town.restore(saved(background));
     }finally{away.close();}
     await until(at(8,12,49));

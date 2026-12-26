@@ -1,9 +1,9 @@
 import { stampTime } from "./folio-elements.ts";
-import { windGeneral, windSaves, windSettings } from "./wind-settings.ts";
+import { windGeneral, windSaves, windSettings, stepper, travelButtons } from "./wind-settings.ts";
 import { wing } from "./scene-frame.ts";
 import { bindModelCenter,modelCenterHTML } from "./model-center.ts";
 import { icon } from "./icons.ts";
-import { schoolHTML,bindSchoolLife,explainPace } from "./school-life.ts";
+import { schoolHTML,bindSchoolLife } from "./school-life.ts";
 import { modelDiagnosticsAvailable } from "../model/diagnostics.ts";
 import { createModelDiagnosticsPanel } from "./model-diagnostics-panel.ts";
 import { desktopBridge, desktopDocument } from "../adapters/desktop-client.ts";
@@ -11,8 +11,9 @@ import { matchesModelProfile, savedModelCredential } from "../adapters/model-pro
 import type { ModelFields,ModelProfiles } from "../adapters/model-profile.ts";
 import type { Channel } from "../app/mio-connection.ts";
 import { advancedSettings,allTasks,taskRows,bindConnectionFields,modelSection,safeIssue } from "./model-fields.ts";
+import { LegacyTownSave } from "../storage/schemas.ts";
 import { TownSaveError } from "../content/town/simulation.ts";
-import { DAY_MS, maxClockRate } from "../core/clock.ts";
+import { destination, presetRates, stops } from "./pace.ts";
 import type { Observation } from "../observation/types.ts";
 import { createAppearance } from "./appearance.ts";
 import { bindTownSound } from "./town-sound.ts";
@@ -29,7 +30,6 @@ const categories = [
 type Category = typeof categories[number][0];
 const categoryGlyph={general:"clock",models:"stars",appearance:"palette",saves:"disk",advanced:"sliders"} as const;
 const channels = ["ordinary","wish"] as const;
-const rateChannels = ["online","offline"] as const;
 function appearanceChoices(name: string, label: string, values: readonly (readonly [string,string])[]) {
   return `<fieldset class="settings-choice-group"><legend>${label}</legend><div class="settings-segment">
     ${values.map(([value,caption]) => `<label><input type="radio" name="${name}" value="${value}"><span>${caption}</span></label>`).join("")}
@@ -39,25 +39,15 @@ function appearanceChoices(name: string, label: string, values: readonly (readon
 const sections: Record<Category,string> = {
   general: `<section class="clock-section"><header><h3>时间流逝</h3><time id="settings-clock"></time><i class="leaf-marker">${wing}</i></header>
     <div class="clock-row"><strong>世界时钟</strong><span id="tick-state"></span><button type="button" id="pause-world">暂停时间</button></div>
-    ${rateChannels.map(channel=>`<div class="rate-stepper">
-      <label for="${channel}-rate">${channel==="online"?"在线":"离线"}倍率</label>
-      <span>0 – ${maxClockRate[channel]} 倍</span>
-      <button type="button" id="${channel}-down" aria-label="降低${channel==="online"?"在线":"离线"}倍率">−</button>
-      <div><input id="${channel}-rate" type="number" min="0" max="${maxClockRate[channel]}" step="0.001" required><b>×</b></div>
-      <button type="button" id="${channel}-up" aria-label="提高${channel==="online"?"在线":"离线"}倍率">＋</button>
-    </div>`).join("")}
-    <p class="settings-help">离开后按离线倍率推进，单次最多补算七个游戏日。本次断开模型后仍可推进，尚未生成的日记会保留。</p></section>
+    ${stepper}</section>
     <section class="sight-section"><label for="transparent-mode">${icon("observe")}全知视角</label>
       <p class="settings-help">开启后，可查看澪的身心状态、人际关系与相关记录。</p>
       <span id="sight-status"></span><input type="checkbox" id="transparent-mode" role="switch"></section>
     <section class="advance-section"><h3>推进时间</h3>
-      <button type="button" id="advance-hour">推进一小时</button><button type="button" id="advance-day">推进一天并写日记</button></section>`,
+      ${travelButtons}</section>`,
   models: `${modelCenterHTML}<div id="mc-routes">
-    ${modelSection("ordinary","交流与日记")}
+    ${modelSection("ordinary","默认模型")}
     ${schoolHTML}
-    <details id="wish-options" class="settings-group settings-tasks"><summary>神谕服务<span id="wish-state"></span></summary>
-      ${modelSection("wish","")}
-    </details>
     ${advancedSettings()}
     <p class="settings-intro" id="model-setting-intro">验证和使用可能计费。密钥与相关经历仅发送给你选择的服务。</p>
   </div>`,
@@ -112,7 +102,6 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
   const updateOrientation = () => el("settings-tab-general").parentElement!.setAttribute("aria-orientation", wind || narrow.matches ? "horizontal" : "vertical");
   const notices: Partial<Record<Category,string>> = {};
   const scroll: Partial<Record<Category,number>> = {};
-  const dirtyRates = new Set<string>();
   let active: Category = "general";
   let pending: Category | undefined;
   let pendingRun: Promise<void> | undefined;
@@ -226,63 +215,42 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
     notice(where,message);
   }
 
-  const windowView=wind?windSettings(node,getView,(channel,rate)=>{
-    const field=input(channel+"-rate");
-    if(field.disabled||pending||world.busy)return;
-    if(channel==="online"&&rate===0){
+  function setRate(rate:number){
+    if(pending||world.busy||world.ended)return;
+    if(rate===0){
       if(!getView().paused)button("pause-world").click();
       return;
     }
-    field.value=String(rate);dirtyRates.delete(channel);field.removeAttribute("aria-invalid");
     void run("general",()=>{
-      const feedback=world.submit({type:"rate",channel,rate});
+      const feedback=world.submit({type:"rate",channel:"online",rate});
       if(!feedback.accepted)return feedback.text;
-      if(channel==="online"&&getView().paused)world.submit({type:"pause",paused:false});
+      if(getView().paused)world.submit({type:"pause",paused:false});
       return "";
     });
-  },()=>explainPace(world.game)):undefined;
+  }
+  const windowView=wind?windSettings(node,getView,setRate):undefined;
   input("transparent-mode").onchange=()=>{
     world.setTransparent(input("transparent-mode").checked);
     changed("update");
   };
   button("pause-world").onclick = () => { void run("general",() => world.submit({type:"pause",paused:!getView().paused}).text); };
-  for (const channel of rateChannels) {
-    const field = input(channel + "-rate");
-    for(const delta of [-1,1]){
-      button(channel+(delta<0?"-down":"-up")).onclick=()=>{
-        if(field.disabled||!field.validity.valid)return;
-        const value=Math.max(0,Math.min(maxClockRate[channel],field.valueAsNumber+delta));
-        field.value=String(Number(value.toFixed(3)));
-        field.dispatchEvent(new Event("change"));
-      };
-    }
-    field.oninput = () => { dirtyRates.add(channel); field.removeAttribute("aria-invalid"); };
-    field.onchange = () => {
-      if (!field.validity.valid) {
-        field.setAttribute("aria-invalid","true");
-        notice("general",`请输入 0 到 ${maxClockRate[channel]} 之间的倍率，最多三位小数。`);
-        return;
-      }
-      const rate = field.valueAsNumber;
-      void run("general",() => {
-        const feedback = world.submit({type:"rate",channel,rate});
-        if (feedback.accepted) dirtyRates.delete(channel);
-        return wind&&feedback.accepted?"":feedback.text;
-      });
+  for(const [id,delta] of [["online-down",-1],["online-up",1]] as const){
+    button(id).onclick=()=>{
+      const rate=presetRates[presetRates.indexOf(getView().rate)+delta];
+      if(rate)setRate(rate);
     };
-    field.onkeydown = e => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); field.blur(); } };
   }
-  for (const [id,delta,done] of [
-    ["advance-hour",DAY_MS / 24,"已推进一小时。"],
-    ["advance-day",DAY_MS,"已推进一天，可在「日记」按日期阅读。"],
-  ] as const) {
-    button(id).onclick = () => { void run("general", async () => {
-      await world.advanceTime(delta);
-      return done;
-    },"正在推进时间…"); };
+  for(const stop of stops){
+    button("advance-"+stop).onclick=()=>{void run("general",async()=>{
+      const at=world.observe().time,goal=destination(at,stop);
+      if(goal.passed)return "这个时段已经过去了。";
+      await world.advanceTime(goal.time-at);
+      const end=world.observe().time;
+      return end===goal.time?"已到 "+goal.clock:"已停在 "+new Date(end).toISOString().slice(11,16)+"。";
+    },"正在推进时间…");};
   }
 
-  const {choices,readModelProfile,applyModelProfile,applyProvider,resetTask,touchedProfiles,openAIListener,
+  const {choices,readModelProfile,applyModelProfile,applyProvider,resetTask,touchedProfiles,services,
     hasTypedKey,binding,clearKeys}=bindConnectionFields(node,channels,()=>profileVault,refresh,(channel,query)=>{
     if(pending||world.busy||world.ended)return;
     void run("models",async()=>{
@@ -291,32 +259,31 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
     });
   });
   if(initial)applyModelProfile("ordinary",initial);
-  const center=bindModelCenter(node,readModelProfile,()=>notice("models",""),()=>Boolean(pending||world.busy||channels.some(c=>world.game?.models[c])));
+  const center=bindModelCenter(node,()=>Boolean(pending||world.busy||channels.some(c=>world.game?.models[c])));
   function syncOptions(){
     const game=world.game;
-    center.setAoniwa(game?.aoniwa??false);
     // Keep development tools and empty extensions off the ordinary town menu.
     // Older saves can still revoke an extension they have already enabled.
     if(wind)button("settings-tab-advanced").hidden=!developerDebug&&!!game?.aoniwa&&!game.powers().extensions;
   }
   syncOptions();
   function focusWish(){
-    // A previous visit may have left the budget or the ledger open.
-    button("mc-connect").click();
+    el<HTMLDetailsElement>("mc-advanced").open=true;
+    el<HTMLDetailsElement>("task-oracle-group").open=true;
     const options=el<HTMLDetailsElement>("wish-options");
     options.open=true;
     const target=center.pending?el("mc-pending"):options.querySelector("summary")!;
     target.focus({preventScroll:true});target.scrollIntoView({block:"center"});
   }
   async function shareWish(){
-    if(disposed||pending||world.busy||world.catchingUp)return "请等当前操作结束后再试。";
+    if(disposed||pending||world.busy)return "请等当前操作结束后再试。";
     if(center.pending)return "模型设置尚未确认。先在神谕设置中处理修改。";
     try{
       await world.interact(game=>{
         if(!game.aoniwa||!canUseOracle(game.powers()))throw Error("神谕尚未觉醒。");
         game.shareWish();
       });
-      return "本次沿用交流服务。愿望尚未发送。";
+      return "已启用神谕模型。愿望尚未发送。";
     }catch(error){return safeIssue(error,"未能沿用交流服务，请单独连接。");}
     finally{if(!disposed)refresh();}
   }
@@ -341,6 +308,7 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
       profileVault.unreadable=profileVault.unreadable.filter(lane=>lane!==channel);
       applyProvider(channel,"deepseek");
       for(const [task] of taskRows[channel])resetTask(task);
+      services(channel);
       input(channel+"-remember").checked=false;
       if(!world.ended && world.game?.models[channel])await world.interact(game=>{
         game.disconnect(channel);
@@ -419,7 +387,7 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
       if (disposed || world.busy) throw new Error("当前操作还在处理，请稍后再读档。");
       try { world.load(source); }
       catch (error) {
-        const reason = error instanceof TownSaveError ? error.message : "文件损坏或所属世界不匹配";
+        const reason = error instanceof TownSaveError || error instanceof LegacyTownSave ? error.message : "文件损坏或所属世界不匹配";
         throw new Error("未能读取文件，" + reason + "。当前进度已保留。");
       }
       return "读档成功。";
@@ -461,18 +429,17 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
     if (game !== currentGame) {
       currentGame = game;
       syncOptions();
-      dirtyRates.clear();
       for (const channel of channels) {
         applyProvider(channel,"deepseek");
       }
       for (const task of allTasks)resetTask(task);
+      services("ordinary");
       touchedProfiles.clear();
       for(const channel of channels){
         input(channel+"-remember").checked=false;
         const saved=profileVault?.profiles[channel];
         if(saved)applyModelProfile(channel,saved);
       }
-      for (const channel of rateChannels) input(channel + "-rate").removeAttribute("aria-invalid");
       for (const category of ["general","models","saves","advanced"] as const) delete notices[category];
       setText(el("settings-note"),notices[active] ?? "");
     }
@@ -492,12 +459,14 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
 
     const working = Boolean(pending) || world.busy;
     const locked = working || world.ended;
-    for (const channel of rateChannels) {
-      const field = input(channel + "-rate"), value = String(channel === "online" ? view.rate : view.offlineRate);
-      if (!dirtyRates.has(channel) && field.value !== value) field.value = value;
-      disable(field,world.ended || world.catchingUp);
-      disable(button(channel+"-down"),field.disabled||field.valueAsNumber<=0);
-      disable(button(channel+"-up"),field.disabled||field.valueAsNumber>=maxClockRate[channel]);
+    setText(el("online-rate"),String(view.rate));
+    disable(button("online-down"),locked||view.rate===presetRates[0]);
+    disable(button("online-up"),locked||view.rate===presetRates.at(-1));
+    for(const stop of stops){
+      const item=button("advance-"+stop),goal=destination(view.time,stop);
+      disable(item,locked||goal.passed);
+      setText(item.querySelector("span")!,goal.label);
+      setText(item.querySelector("time")!,goal.clock);
     }
     if(!wind){
       stampTime(el("settings-clock"),view.time,view.weatherLabel);
@@ -506,20 +475,22 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
     setText(el("sight-status"),world.transparent?(wind?"开":"开启"):(wind?"关":"关闭"));
     button("pause-world").dataset.paused=String(view.paused);
     setText(button("pause-world"),view.paused ? "继续时间" : "暂停时间");
-    for (const id of ["pause-world","advance-hour","advance-day"]) disable(button(id),locked || world.catchingUp);
+    disable(button("pause-world"),locked);
     school.refresh(locked,view.time);
+    if(active==="models")center.refresh();
     for (const channel of channels) {
       const connected = game?.models[channel] ?? "";
       const fields=el<HTMLDetailsElement>(channel+"-fields");
       const summary=fields.querySelector("summary")!;
       const editing=!connected;
+      fields.closest("section")!.toggleAttribute("data-connected",!!connected);
       if(summary.hidden!==editing){
         summary.hidden=editing;fields.open=editing;
       }
       const shared=channel==="wish"&&!!game?.sharingWish;
       if(channel==="wish"){
-        fields.hidden=el("wish-tasks").hidden=shared;
-        setText(el("wish-state"),shared?" · 沿用交流服务":connected?" · 已连接":"");
+        fields.hidden=shared;
+        setText(el("wish-state"),shared?" · 使用任务配置":connected?" · 已连接":"");
       }
       button(channel+"-connect").hidden=!!connected;
       button(channel+"-off").hidden=!connected;
@@ -528,11 +499,6 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
         for(const field of ["provider","protocol","effort"] as const)choices(id,field).disabled=frozen;
         for(const field of ["base","key","model"])disable(input(id+"-"+field),frozen);
         if(id!==channel)disable(input(id+"-effort-override"),frozen);
-        if(id==="task-understand"){
-          const fill=button("fill-terra");
-          fill.hidden=!openAIListener();
-          disable(fill,frozen||locked||!game);
-        }
         disable(button(id+"-fetch-models"),locked || !game || Boolean(connected));
       }
       disable(button(channel + "-connect"),locked || !game || Boolean(connected));
@@ -549,12 +515,12 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
       disable(restore,locked || Boolean(connected) || savedInUse);
       disable(forget,working);
       setText(el(channel+"-remember-note"),damaged?"无法读取旧设置。可先忘记，再重新连接。":
-        savedInUse?"已在本机记住，无需重填密钥。":
+        savedInUse?(connected?"已在本机记住":"已在本机记住，无需重填密钥。"):
         saved?"本次未沿用已记住的密钥。重新勾选后才会替换。":"");
       el(channel+"-local-settings").hidden=shared||(!profileVault?.available||!!connected)&&!damaged&&!saved;
       setText(button(channel+"-connect"),savedInUse?"验证并重新连接":"验证并连接");
       setText(el(channel + "-status"),channel==="wish"&&!connected&&!connecting&&game?.aoniwa&&game.status.wish==="离线示例"?
-        "仅用本机。连接后，可将愿望与相关经历交给模型处理。":game?.status[channel] ?? "离线示例");
+        "独立连接优先，断开默认模型后也能使用。":game?.status[channel] ?? "离线示例");
     }
     const appearanceValue = appearance.value;
     for (const radio of radioInputs) {

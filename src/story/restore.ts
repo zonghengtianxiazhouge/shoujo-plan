@@ -68,7 +68,9 @@ export function assertStoryRestore(snapshot: EngineSnapshot, state: StoryState, 
         new Set(s.done).size !== s.done.length || !["soft","travel","actual"].includes(s.stage) ||
         s.commitment !== undefined && !state.facts.some((f) => f.id === s.commitment && f.chain === c.id && f.kind === "accept") ||
         s.depart > s.start || s.start >= s.end || s.end > c.deadline) fail(`占用错误：${key}`);
-    if (s.stage !== "soft") owned.set(key, new Set(s.actors));
+    if(s.absent!==undefined&&(!Array.isArray(s.absent)||!s.absent.length||s.stage==="actual"||s.actors.length<2||
+      new Set(s.absent).size!==s.absent.length||s.absent.some(id=>!s.actors.includes(id))))fail("缺席名单与约定不符："+key);
+    if (s.stage !== "soft") owned.set(key, new Set(s.actors.filter(id=>!s.absent?.includes(id))));
     if (s.stage === "actual") for (const who of s.actors) {
       if (s.done.includes(who)) continue;
       const p = snapshot.world.attributes[`life.person.${who}`] as Person;

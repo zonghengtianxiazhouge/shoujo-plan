@@ -12,7 +12,7 @@ import {townStart} from "../content/town/simulation.ts";
 import {enrollment} from "../interaction/school-days.ts";
 import {readRuntimeCache,writeManualSave} from "../storage/schemas.ts";
 import {modelCenterHTML,bindModelCenter} from "./model-center.ts";
-import {entryFields,bindConnectionFields,safeIssue,taskRows} from "./model-fields.ts";
+import {entryFields,bindConnectionFields,safeIssue} from "./model-fields.ts";
 import {townTitle} from "./opening.ts";
 import {downloadFile,element,setText} from "./reading-elements.ts";
 import {schoolWatch} from "./school-watch.ts";
@@ -25,7 +25,7 @@ type ReadProgress=()=>Promise<string|null>;
 // writing a checkpoint, or exposing the saved dialogue to a connection probe.
 export function entryScope({fresh,source}:EntryState) {
   if(source!==null)try{
-    const {snapshot:{world,journal}}=readRuntimeCache(source);
+    const {snapshot:{world,journal}}=readRuntimeCache(source,true);
     const getAttribute=(id:string)=>world.attributes[id]??null;
     const canEnablePairs=schoolPair.supports(getAttribute);
     return {at:world.nowMs,actors:castIds,canEnablePairs,aoniwa:lifeEnvironment({getAttribute})?.circulation===circulation,
@@ -44,7 +44,7 @@ export async function backupTownProgress(read:ReadProgress|undefined) {
   if(source===null)return "没有可备份的本机进度。";
   let file:string;
   try{
-    const {snapshot,timeline,transfer,arrival,sight}=readRuntimeCache(source);
+    const {snapshot,timeline,transfer,arrival,sight}=readRuntimeCache(source,true);
     // Check what manual loading checks, including the witnessed event references.
     const town=officialTown(),loaded=town.restore(snapshot),policy=town.options.schoolPair;
     if(sight&&policy?.supports(loaded.attribute.bind(loaded)))schoolWatch(loaded,town.config.life,policy,sight);
@@ -86,7 +86,7 @@ export async function verifiedOpening(root:HTMLElement,visit:(()=>Promise<void>)
     <div class="entry-body">${modelCenterHTML}${entryFields()}</div>
     <footer>
       <output id="ordinary-status" role="status" aria-live="polite"></output>
-      <div class="entry-submit"><span>验证不含对话。交流、日记和离线补算会发送相关经历，验证和使用都可能计费。</span><button type="button" class="settings-primary" id="ordinary-connect" data-model-action="connect"></button></div>
+      <div class="entry-submit"><span>验证不含对话。交流和日记会发送相关经历。验证和使用可能计费。</span><button type="button" class="settings-primary" id="ordinary-connect" data-model-action="connect"></button></div>
     </footer>`;
   sheet.hidden=true;
   root.append(sheet);
@@ -115,7 +115,7 @@ export async function verifiedOpening(root:HTMLElement,visit:(()=>Promise<void>)
     setText(el("entry-host"),presetName(provider)?"":host(provider.baseURL));
     const count=Object.keys(details.tasks).length;
     setText(el("entry-routes"),count?count+" 项":"");
-    el("fill-terra").hidden=!fields.openAIListener();
+    center.refresh();
     button("fetch-models").disabled=!preset;
     input("key").placeholder=active?.root.hasKey?"已加密记住，无需重填":
       !preset||["ollama","lmstudio","custom"].includes(preset)?"无需密钥的服务可留空":"填写服务商提供的密钥";
@@ -144,7 +144,6 @@ export async function verifiedOpening(root:HTMLElement,visit:(()=>Promise<void>)
     setText(backupStatus,"");
     card.hidden=true;sheet.hidden=false;
     refresh();
-    el("mc-connect").click();
     el("entry-endpoint").toggleAttribute("open",fields.choices("ordinary","provider").value==="custom");
     el<HTMLSelectElement>("ordinary-provider").focus({preventScroll:true});
     sheet.querySelector(".entry-body")!.scrollTop=0;
@@ -164,12 +163,7 @@ export async function verifiedOpening(root:HTMLElement,visit:(()=>Promise<void>)
     lock(true);note("正在读取模型列表…");
     void query().then(message=>note(message)).finally(()=>{lock(false);refresh();});
   });
-  const center=bindModelCenter(sheet,lane=>{
-    if(lane==="ordinary")return fields.readModelProfile(lane);
-    const wish=vault?.profiles.wish;
-    return wish?{root:{...wish.root,key:""},tasks:wish.tasks}:
-      {root:{model:"deepseek-flash",provider:{preset:"deepseek",...providerPresets.deepseek},key:""},tasks:{}};
-  },()=>note(""),()=>busy,()=>{ready=undefined;});
+  const center=bindModelCenter(sheet,()=>busy,()=>{ready=undefined;refresh();});
   sheet.addEventListener("input",e=>{note("");ready=undefined;if(e.target===school)refresh();});
   sheet.addEventListener("change",e=>{
     if(e.target===el("ordinary-provider"))el("entry-endpoint").toggleAttribute("open",fields.choices("ordinary","provider").value==="custom");
@@ -195,7 +189,6 @@ export async function verifiedOpening(root:HTMLElement,visit:(()=>Promise<void>)
   lock(true);
   if(!fresh){
     const current=entryScope(await refreshState());
-    center.setAoniwa(current.aoniwa);
     el("entry-school").hidden=!current.canEnablePairs;
     el("entry-enrolled").hidden=!current.school;
   }
@@ -217,12 +210,9 @@ export async function verifiedOpening(root:HTMLElement,visit:(()=>Promise<void>)
           const preset=details.root.provider!.preset;
           if(!preset)throw Error("请先选择模型服务商。");
           if(!provider.baseURL)throw Error("请填写 API 基础地址。");
-          const tasks=taskRows.ordinary.filter(([task])=>task!=="story"||overrides.story?.model);
-          if(!key&&!["custom","ollama","lmstudio"].includes(preset)&&tasks.some(([task])=>!overrides[task]?.provider))
-            throw Error("请填写 API Key。");
-          // Existing profiles may name every task separately, with no default ID.
-          if(!model&&tasks.some(([task])=>!overrides[task]?.model))throw Error("请填写模型 ID，或获取列表后选择。");
-          if(model)validateProviderEffort(provider,model);
+          if(!key&&!["custom","ollama","lmstudio"].includes(preset))throw Error("请填写 API Key。");
+          if(!model)throw Error("请填写默认模型 ID，或获取列表后选择。");
+          validateProviderEffort(provider,model);
           // Select from the trusted click before the first asynchronous step.
           const selected=select();
           lock(true);note("正在验证模型服务…");

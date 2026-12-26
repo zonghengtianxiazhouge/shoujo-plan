@@ -137,7 +137,7 @@ export function perform(w: QueryWorld, until: number, notify: Notify): SlotResul
   const now = ctx.nowMs;
   if (!slot) return { kind: "blocked", reasons: ["no-appointment"] };
   const blocked = (reason: string): SlotResult => {
-    if (slot.stage !== "actual" && slot.changes === 0) {
+    if (!slot.absent?.length && slot.stage !== "actual" && slot.changes === 0) {
       const later = chooseSlot(w, { ...slot.offer,
         earliest: Math.max(slot.offer.earliest, Math.floor((now - chain.origin) / MINUTE) + 1) }).slot;
       if (later && later.start > slot.start && later.end <= until) {
@@ -170,8 +170,9 @@ export function perform(w: QueryWorld, until: number, notify: Notify): SlotResul
   });
   let waitForLife = false;
   if (slot.stage === "soft") {
+    const travelling=slot.actors.filter(actor=>!slot.absent?.includes(actor));
     const routes = new Map<string, Route>();
-    for (const actor of slot.actors) {
+    for (const actor of travelling) {
       const p = lifeActor(ctx, actor);
       const here = location(p);
       const moving = p.active.find(run => run.route);
@@ -188,7 +189,7 @@ export function perform(w: QueryWorld, until: number, notify: Notify): SlotResul
       routes.set(actor, r);
     }
     if (waitForLife) return { kind: "wait", at: now };
-    for (const actor of slot.actors) {
+    for (const actor of travelling) {
       const path = routes.get(actor);
       if (path) storyLifeAction(life, ctx, actor, life.travelAction, chain.id, true, path, life.appointmentArrivalHold ? slot.start+2 : undefined);
       else if (life.appointmentArrivalHold && now < slot.start) holdVenue(ctx, actor, chain.id, slot.start+2);
@@ -203,6 +204,7 @@ export function perform(w: QueryWorld, until: number, notify: Notify): SlotResul
     r.origin === chain.id && r.route && r.segmentStart - r.elapsed + r.duration === now))) {
     return { kind: "wait", at: Math.min(until, now + 1) };
   }
+  if(slot.absent?.length)return {kind:"blocked",reasons:slot.absent.map(id=>"absent:"+id)};
   const venue = conditions(life, env, slot.place, action, now, (id) => lifePeerPlace(life, ctx, id) === slot.place, slot.action);
   if (venue) return blocked(venue);
   for (const actor of slot.actors) {

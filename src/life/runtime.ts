@@ -121,6 +121,9 @@ function validPerson(config: LifeConfig, actor: Actor, value: Json, planning=fal
     (p.timer === null || object(p.timer) && natural(p.timer.at) && natural(p.timer.sequence)) &&
     strings(p.triggers) && strings(p.opportunities) && p.opportunities.every((id) => Object.hasOwn(config.opportunities, id)) &&
     object(p.plans) && Object.values(p.plans).every((state) => ["on-time", "late", "missed", "canceled"].includes(state)) &&
+    (p.skipping===undefined||strings(p.skipping)&&p.skipping.length<=actor.weekly.length&&
+      new Set(p.skipping).size===p.skipping.length&&p.skipping.every(key=>
+        !p.plans[key]&&actor.weekly.some(x=>key===planKey(dayNumber(p.lastMs),x.id))))&&
     object(p.overrides) && Object.values(p.overrides).every((o) => o === null || object(o) &&
       natural(o.start) && o.start < 1440 && natural(o.window) && o.window >= 1 && o.window <= 1440 && Object.hasOwn(config.places, o.place)) &&
     (p.decision === null || object(p.decision) && natural(p.decision.at) && strings(p.decision.triggers) &&
@@ -281,15 +284,17 @@ function refreshCalendar(w: ActionWorld, ctx: SimulationContext): string[] {
       for (const key of Object.keys(table)) if (Number(key.split(":")[0]) < day - 1) delete table[key];
     }
   }
-  for (const p of plansNear(actor, w.person, w.now)) {
-    if (w.now === p.lead || w.now === p.start) triggers.push(`schedule:${p.id}`);
+  for (const p of plansNear(actor, w.person, w.now, true)) {
+    const away=w.person.skipping?.includes(p.key);
+    if (!away&&(w.now === p.lead || w.now === p.start)) triggers.push(`schedule:${p.id}`);
     if (p.end === w.now && !w.person.plans[p.key]) {
+      if(away)clearAbsence(w.person,p.key);
       w.person.plans[p.key] = "missed";
       ctx.note("life.schedule", { actor: w.actor, id: p.id, window: p.start, result: "missed" });
       if (p.entry.misses) applyEffects(w, p.entry.misses, `schedule:${p.id}`);
       triggers.push(`missed:${p.id}`);
     }
-    if(w.now<p.start||w.now>=p.end)continue;
+    if(away||w.now<p.start||w.now>=p.end)continue;
     const bells=pauses(p,w.env.circulation);
     const gap=bells.find(b=>b.start<=w.now&&w.now<b.end);
     if(gap){
@@ -339,9 +344,9 @@ function runWake(config: LifeConfig, ctx: SimulationContext, id: string, observe
   decide(w, [...new Set(triggers.length ? triggers : ["threshold-or-window"])], (opportunity, result, reason) =>
     ctx.note("life.opportunity", { actor: id, opportunity, result, reason }),plan?.candidates,plan?.preference,situations?.(ctx.getAttribute,w),plan?.day);
   const decision = person.decision!;
-  const alternatives = decision.candidates.filter((p) => p.reason !== "chosen")
-    .sort((a, b) => (b.score ?? 0) - (a.score ?? 0)).slice(0, 2);
-  if (decision.chosen.length || triggers.some((t) => t.startsWith("external:") || t.startsWith("schedule:"))) {
+  if (!w.env.circulation && (decision.chosen.length || triggers.some((t) => t.startsWith("external:") || t.startsWith("schedule:")))) {
+    const alternatives = decision.candidates.filter((p) => p.reason !== "chosen")
+      .sort((a, b) => (b.score ?? 0) - (a.score ?? 0)).slice(0, 2);
     ctx.note("life.decision", {
       actor: id, triggers: decision.triggers, chosen: decision.candidates.filter((p) => p.reason === "chosen"),
       alternatives,
@@ -431,7 +436,7 @@ function applyCommand(config: LifeConfig, ctx: SimulationContext, cmd: Command, 
       return;
     }
     person.overrides[key] = cmd.override;
-    if (cmd.override === null) person.plans[key] = "canceled";
+    if (cmd.override === null) { clearAbsence(person,key); person.plans[key] = "canceled"; }
     else delete person.plans[key];
     for (const [id, state] of Object.entries(person.statuses)) if (state.source === key) delete person.statuses[id];
     ctx.note("life.schedule", { actor: cmd.actor, id: cmd.id, result: cmd.override === null ? "canceled" : "changed", day: cmd.day });
@@ -458,6 +463,28 @@ function applyCommand(config: LifeConfig, ctx: SimulationContext, cmd: Command, 
 
 export function storyLifeCommand(config: LifeConfig, ctx: SimulationContext, command: Command): void {
   applyCommand(config, ctx, parseCommand(config, command));
+}
+
+function clearAbsence(person:Person,key:string){
+  if(!person.skipping)return;
+  person.skipping=person.skipping.filter(id=>id!==key);
+  if(!person.skipping.length)delete person.skipping;
+}
+
+/** A personal decision affects only upcoming periods. Do not dismiss a class
+ * for anyone, award attendance, or charge a penalty until the window closes. */
+export function chooseAttendance(config:LifeConfig,ctx:SimulationContext,actor:string,keys:string[],attend:boolean){
+  const p=actorOf(ctx,actor);
+  const future=plansNear(config.actors[actor]!,p,ctx.nowMs,true).filter(x=>
+    dayNumber(x.start)===dayNumber(ctx.nowMs)&&x.start>ctx.nowMs&&!p.plans[x.key]);
+  if(!keys.length||keys.some(key=>!future.some(x=>x.key===key)))return false;
+  for(const key of keys){
+    if(attend)clearAbsence(p,key);
+    else if(!p.skipping?.includes(key))(p.skipping??=[]).push(key);
+  }
+  wakeNow(ctx,p,actor,"attendance-decision");
+  ctx.setAttribute(actorKey(actor),p);
+  return true;
 }
 
 /** Trusted timetable changes can also dismiss a period already in progress.
@@ -637,8 +664,11 @@ export function createLifeRegistry(base: LifeConfig, observe?: ObserveLife, reso
       }
       ctx.scheduleAt(nextEncounter(config, ctx.nowMs), ENCOUNTER, null);
     } });
-    r.registerEvent({ id: WAKE, handle(ctx, id) { ctx.scheduleAt(ctx.nowMs, DECIDE, id); } });
-    r.registerEvent({ id: DECIDE, handle(ctx, id) { runWake(resolve(ctx.getAttribute), ctx, identifier(id), observe, goals, planning,alternatives); } });
+    // Keep the detailed scheduler trace in the historical labs only. Filtering before
+    // insertion preserves every committed journal index, including personal witnesses.
+    const record = (read:AttributeReader) => !(read(ENV) as Environment).circulation;
+    r.registerEvent({ id: WAKE, record, handle(ctx, id) { ctx.scheduleAt(ctx.nowMs, DECIDE, id); } });
+    r.registerEvent({ id: DECIDE, record, handle(ctx, id) { runWake(resolve(ctx.getAttribute), ctx, identifier(id), observe, goals, planning,alternatives); } });
   } });
   return registry;
 }

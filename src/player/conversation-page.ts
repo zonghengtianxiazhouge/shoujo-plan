@@ -30,7 +30,7 @@ function originalWords(t:Turns[number]){
 }
 
 /** Session-local presentation: only a committed reply can create a bubble. Boot, restore and
- * offline catch-up establish baselines. No view event submits or settles a world input. */
+ * manual jumps establish baselines. No view event submits or settles a world input. */
 export function sceneConversation(world:PlayerRuntime,scene:HTMLElement,footer:HTMLElement,redraw:()=>void,confirmFirst?:()=>Promise<boolean>|undefined,
   configure?:(target:"connect"|"express")=>void) {
   footer.innerHTML=`<div class="talk-about" hidden><span id="talk-subject"></span>
@@ -166,7 +166,7 @@ export function sceneConversation(world:PlayerRuntime,scene:HTMLElement,footer:H
     modelTraces.clear();traceVersion=-1;
   }
   log.addEventListener("close",()=>{if(!log.open)purgeTrace();});
-  const disabled=()=>world.busy||world.ended||world.catchingUp;
+  const disabled=()=>world.busy||world.ended;
   const bottom=()=>{scroll.scrollTop=scroll.scrollHeight;jump.hidden=true;};
   const atBottom=()=>scroll.scrollHeight-scroll.scrollTop-scroll.clientHeight<48;
   const setUnread=(v:boolean)=>{dot.hidden=!v;openButton.setAttribute("aria-label",v?"交流记录，有新回复":"交流记录");};
@@ -395,7 +395,7 @@ export function sceneConversation(world:PlayerRuntime,scene:HTMLElement,footer:H
     }
     const locked=sending||disabled();
     const issue=sending?undefined:draftIssue();
-    input.disabled=world.ended||world.catchingUp||sending&&!!(pointedAt||editing);
+    input.disabled=world.ended||sending&&!!(pointedAt||editing);
     retryLine.disabled=locked;retryLine.hidden=!!editing;
     const hasDraft=occupied()&&!editing;
     editLine.disabled=locked||hasDraft;
@@ -417,7 +417,7 @@ export function sceneConversation(world:PlayerRuntime,scene:HTMLElement,footer:H
   }
   function refresh(active:boolean) {
     const turns=world.game!.journal().conversation;
-    if(world.catchingUp||document.hidden)suppress=true;
+    if(document.hidden)suppress=true;
     const quiet=suppress;
     let fresh:Turns[number]|undefined,freshInput:Turns[number]|undefined;
     if(turns!==previous){
@@ -481,8 +481,8 @@ export function sceneConversation(world:PlayerRuntime,scene:HTMLElement,footer:H
       setText(describe,described?"收起描述":"动作描述");
       for(const b of answers.querySelectorAll("button"))b.disabled=sending||disabled();
     }else if(trialId){trialId="";answers.hidden=true;dismiss();}
-    if(!world.catchingUp&&!document.hidden)suppress=false;
-    if(!active||log.open||world.catchingUp||(bubbleUntil&&performance.now()>=bubbleUntil&&!bubble.matches(":hover,:focus-within"))){bubbleText="";bubbleUntil=0;}
+    if(!document.hidden)suppress=false;
+    if(!active||log.open||(bubbleUntil&&performance.now()>=bubbleUntil&&!bubble.matches(":hover,:focus-within"))){bubbleText="";bubbleUntil=0;}
     bubble.setAttribute("aria-label",bubble.hasAttribute("data-silent")?"澪的动作":bubbleSpeaker+"的发言");
     bubble.hidden=!bubbleText;setText(bubble.querySelector("p")!,bubbleText);
     if(owner&&!sending)setText(status,!resend.hidden||queueIssue||staleEdit||currentLine?.undelivered||currentLine?.motion||currentLine?.pauseAt!==undefined?"":currentLine?.delivery??"");

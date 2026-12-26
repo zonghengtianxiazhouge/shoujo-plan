@@ -10,8 +10,8 @@ import type { ChoiceGate } from "../story/graph.ts";
 import { STORY,STORY_TIMER } from "../story/runtime.ts";
 import type { Slot,StoryState } from "../story/types.ts";
 import type { LifeConfig } from "../life/types.ts";
-import { records,stamp,type Reader,type Entry,type SchoolPolicy } from "./school-days.ts";
-import { log as mindLog,NOTE as mindNote,type Entry as MindEntry } from "./mind/types.ts";
+import { enrolled,records,stamp,type Reader,type Entry,type SchoolPolicy } from "./school-days.ts";
+import { live,log as mindLog,NOTE as mindNote,type Entry as MindEntry } from "./mind/types.ts";
 import { CUT } from "./school-director.ts";
 
 export const NOTICE="school.invitation";
@@ -45,13 +45,15 @@ export function schoolConsent(policy:SchoolPolicy):ChoiceGate{
   return (w,slot)=>{
     const {ctx,chain}=w;
     const stop=(why:string)=>({kind:"branch" as const,on:why==="declined"?"decline":"timeout",reasons:[why],evidence:[]});
-    if(!ids.has(chain.id)){
-      if(slot&&slot.actors.length>1&&w.story.reports.some(r=>r.generated.includes(chain.id))&&alreadyAsked(ctx,slot))
-        return stop("already-asked");
-      return;
-    }
-    if(!ctx.historyBetween(0,ctx.nowMs,new Set([CUT])).length)return;
+    const generated=w.story.reports.some(r=>r.generated.includes(chain.id));
+    const directed=live(ctx)&&!!slot&&(enrolled(ctx)||slot.actors.every(id=>id==="lead"));
     const previous=invitations(ctx).find(x=>x.chain===chain.id&&x.node===chain.node);
+    if(!ids.has(chain.id)){
+      if(slot&&slot.actors.length>1&&generated&&alreadyAsked(ctx,slot)&&!previous)
+        return stop("already-asked");
+      if(!generated||!directed&&!previous)return;
+    }
+    if(!directed&&!previous&&!ctx.historyBetween(0,ctx.nowMs,new Set([CUT])).length)return;
     // Travel cost changes as a student moves. Check the exact occurrence
     // she was shown, never silently substitute a cheaper future time.
     if(!previous&&slot){
@@ -132,7 +134,8 @@ export function checkNotices(snapshot:EngineSnapshot,story:StoryState,policy:Sch
     const n=h.payload as Notice,src=snapshot.journal[i+1];
     const c=story.active[n.chain]??story.archive[n.chain];
     const offer=c&&story.definitions[c.definition+"@"+c.version]?.nodes[n.node]?.offer;
-    if(!c||!offer||!policy.director?.some(t=>t.line===n.chain)||seen.has(n.chain)||h.kind!=="note"||
+    if(!c||!offer||!policy.director?.some(t=>t.line===n.chain)&&!story.reports.some(r=>r.generated.includes(n.chain))||
+      seen.has(n.chain)||h.kind!=="note"||
       src?.id!==STORY_TIMER||src.payload!==n.chain||src.atMs!==h.atMs||
       !sameJson(n.actors,offer.actors)||offer.action!==n.action||!offer.places.includes(n.place)||
       !Number.isSafeInteger(n.until)||!Number.isSafeInteger(n.start)||n.until<=h.atMs||n.until>h.atMs+DAY_MS||

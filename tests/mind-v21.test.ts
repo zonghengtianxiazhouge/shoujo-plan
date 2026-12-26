@@ -8,7 +8,7 @@ import { characterSystem,reviewSystem,growthSystem,mioThawedVoice } from "../src
 import { openingMind } from "../src/content/town/mind-opening.ts";
 import { DAY_MS } from "../src/core/clock.ts";
 import { ledger,personal,surroundings } from "../src/interaction/mind/memory.ts";
-import { candidates,invitationPolicy,occasion } from "../src/interaction/mind/opportunities.ts";
+import { candidates,occasion } from "../src/interaction/mind/opportunities.ts";
 import { lookup } from "../src/interaction/mind/protocol.ts";
 import { stage,judgment,judge,nightly } from "../src/interaction/mind/review.ts";
 import { progress,sceneContext } from "../src/interaction/mind/scene.ts";
@@ -55,8 +55,8 @@ test("周日傍晚四人的开局卡逐条来自本人观察；私聊原文仅�
   assert.doesNotMatch(JSON.stringify(first),/他能看见你|被看见|他是神明|超能力|愧疚|确实心虚|参与转发/);
   assert.equal(first.data.心底底色.length,0,"读小说不必先想起所有困境");
   assert.ok(!first.system.includes(mioThawedVoice));
-  assert.ok(characterSystem("lead","voice","",false,false,true).includes(mioThawedVoice));
-  assert.ok(!characterSystem("lead","peer","",false,false,true).includes(mioThawedVoice));
+  assert.ok(characterSystem("lead","voice","",false,true).includes(mioThawedVoice));
+  assert.ok(!characterSystem("lead","peer","",false,true).includes(mioThawedVoice));
 });
 
 test("同场只改变本人的处境；旁人离开才是独处，签字不等于校园安全",()=>{
@@ -92,50 +92,39 @@ test("同场只改变本人的处境；旁人离开才是独处，签字不等�
 
 const base={v:3,actor:"lead",at:at(7,7,53),id:"heard",timeline:"test"} as const;
 const heard=(actor:PersonId,peer:PersonId,id:string,place="library"):Extract<Entry,{kind:"heard"}>=>({...base,actor,peer,id,place,kind:"heard",
-  listeners:[peer],turn:"t",root:"conversation",depth:1,whisper:false,say:"这本你看过吗？",action:null,missed:false,stop:false,fast:false});
+  listeners:[peer],turn:"t",root:"conversation",depth:1,whisper:false,say:"这本你看过吗？",action:null,missed:false,stop:false});
 
-test("首日双方没有泛邀约；正式试探不可当众补约，保持距离后也不能绕回去",()=>{
+test("四人可以相互邀请；在场同学、剧情进度与好感不代替双方决定，命名事件只发生一次",()=>{
   const e=classroom();
   const choices=(actor:PersonId,peer:PersonId)=>candidates(view(e),life,meet(actor,peer),[]);
   for(const peer of classmates){
-    assert.deepEqual(choices("lead",peer),[]);
-    assert.deepEqual(choices(peer,"lead"),[]);
+    for(const options of [choices("lead",peer),choices(peer,"lead")]){
+      assert.ok(options.some(x=>x.candidateId==="send_invite_lunch-seat"));
+      assert.ok(options.every(x=>x.offer&&x.offer.time>e.nowMs));
+    }
   }
   assert.equal(occasion(view(e),life,[],true)?.actor,"chinatsu");
   e.advanceVirtual(at(7,13,20)-e.nowMs);
-  assert.deepEqual(choices("lead","chinatsu").map(x=>x.candidateId),["send_invite"]);
+  assert.equal(choices("lead","chinatsu").filter(x=>x.candidateId==="send_invite").length,1);
   const event:Entry={...heard("lead","chinatsu","hello","classroom"),kind:"heard",action:"send_invite"};
-  assert.deepEqual(candidates(view(e),life,meet("chinatsu","lead"),[event]).map(x=>x.candidateId),["decline_invite"]);
-  const spoken=town.restore(e.snapshot());
-  given(spoken,"friend-heard");
-  const offers=candidates(view(spoken),life,meet("lead","chinatsu"),[]).filter(x=>x.offer);
-  assert.ok(offers.length&&offers.every(x=>x.offer!.time>spoken.nowMs&&/放学后|午休|傍晚/.test(x.label)&&!/[0-9]:/.test(x.label)));
+  assert.deepEqual(candidates(view(e),life,meet("chinatsu","lead"),[event]).map(x=>x.candidateId),["accept_invite","decline_invite"]);
+  assert.ok(!candidates(view(e),life,meet("rina","lead"),[event]).some(x=>x.candidateId==="accept_invite"));
   given(e,"friend-distance-kept");
-  assert.deepEqual(choices("lead","chinatsu"),[]);
+  const offers=choices("lead","chinatsu");
+  assert.ok(offers.length&&offers.every(x=>x.offer&&x.offer.time>e.nowMs&&/放学后|午休|傍晚/.test(x.label)&&!/[0-9]:/.test(x.label)));
   assert.ok(!candidates(view(e),life,{...voice,incoming:["去约千夏午饭？"]},[]).some(x=>x.candidateId==="intend_invite"));
-  given(spoken,"friend-distance-kept");
-  assert.deepEqual(candidates(view(spoken),life,meet("chinatsu","lead"),[]),[]);
 });
 
-test("诗织要在书架旁真正接过话；莉奈要签字后本人听到的事和正向印象",()=>{
+test("并非只有签字后或书架旁才可邀约；即使还想疏远也可以选择当面交谈",()=>{
   const e=classroom();
-  const allowed=(peer:PersonId,...rows:Entry[])=>invitationPolicy(view(e),life,rows,"lead",peer).allowed;
-  const a=heard("lead","shiori","a"),b=heard("shiori","lead","b");
-  assert.equal(allowed("shiori",a).size,0);
-  assert.deepEqual([...allowed("shiori",a,b)].sort(),["browse-books","library-read"]);
-  given(e,"shared-notes","work-split-signed");
-  assert.ok(allowed("shiori").has("lunch-seat"));
-  assert.equal(allowed("rina").size,0);
-  const initial=heard("rina","lead","r");
-  e.advanceVirtual(60000);
-  const later={...initial,at:e.nowMs};
-  const impression=(attitude:"neutral"|"positive"):Entry=>({...base,at:e.nowMs,id:"daily",kind:"review",day:Math.floor(e.nowMs/DAY_MS),
+  const impression:Entry={...base,kind:"review",day:Math.floor(e.nowMs/DAY_MS)-1,
     value:{diary:"说上了话。",memory_cards:[],mood_and_concerns:{drop_moods:[],keep_concerns:[]},growth_clues:[],
-      friend_updates:[{peer:"rina",episode_slice:"书架旁说过话。",impression:"还行。",attitude,source_ids:["r"]}]}});
-  assert.equal(allowed("rina",initial,impression("positive")).size,0);
-  assert.equal(allowed("rina",later,impression("neutral")).size,0);
-  assert.ok(allowed("rina",later,impression("positive")).has("riverside"));
-  assert.equal(invitationPolicy(view(e),life,[later,impression("positive")],"rina","lead").allowed.size,0);
+      friend_updates:[{peer:"rina",episode_slice:"书架旁说过话。",impression:"还是想离远一点。",attitude:"negative",source_ids:["r"]}]}};
+  for(const actor of ["shiori","rina"] as const){
+    const options=candidates(view(e),life,meet("lead",actor),[]);
+    assert.ok(options.some(x=>x.offer?.action==="riverside"));
+    assert.deepEqual(candidates(view(e),life,meet("lead",actor),[heard("rina","lead","r"),impression]),options);
+  }
 });
 
 test("旧档好感投影与新证据分开；一天内不得直接解冻，重新关门后只能逐步恢复",()=>{

@@ -48,6 +48,8 @@ test('read after recreation, independent lanes, task binding, only encrypted dat
   const p=await vault.remember('ordinary',plain(base,secret,{
     express:{provider:{preset:'custom',protocol:'chat',baseURL:base+'/second'},key:express,model:'fixture-secondary',effort:'low'},
     daily:{model:'fixture-daily',effort:'high'},
+    growth:{model:'fixture-growth',effort:'high',using:'express'},
+    oracle:{model:'fixture-oracle',effort:'medium'},
   }));
   const q=await vault.remember('wish',plain(base,wish));
   assert.deepEqual(await readdir(fixture.files),['ordinary.bin','wish.bin']);
@@ -68,7 +70,14 @@ test('read after recreation, independent lanes, task binding, only encrypted dat
   assert.equal(await next.resolve(ref('ordinary',p.id,'express'),{...binding,base:base+'/second',model:'fixture-secondary'}),express);
   assert.equal(await next.resolve(ref('ordinary',p.id,'daily'),{...binding,model:'fixture-daily'}),secret);
   assert.equal(await next.resolve(ref('wish',q.id,'plan'),binding),wish);
+  assert.equal(await next.resolve(ref('ordinary',p.id,'growth'),{...binding,base:base+'/second',model:'fixture-growth'}),express);
+  assert.equal(await next.resolve(ref('ordinary',p.id,'oracle'),{...binding,model:'fixture-oracle'}),secret);
+  for(const using of ['daily','oracle','plan','growth','missing'])
+    await assert.rejects(next.remember('ordinary',plain(base,secret,{growth:{model:'new',using}})),/本机模型设置/);
   for(const [pointer,target] of [
+    [ref('ordinary',p.id,'growth'),{...binding,model:'fixture-growth'}],
+    [ref('ordinary',p.id,'growth'),{...binding,base:base+'/second',model:'fixture-secondary'}],
+    [ref('ordinary',p.id,'social'),binding],
     [ref('wish',p.id,'plan'),binding],[ref('ordinary',p.id,'plan'),binding],[ref('ordinary',p.id,'story'),binding],
     [ref('ordinary',p.id),{...binding,protocol:'responses'}],[ref('ordinary',p.id),{...binding,model:'different-model'}],
     ...['https://127.0.0.1:49152/v1','http://127.0.0.1:49153/v1','http://localhost:49152/v1',base+'/different'].map(other=>[ref('ordinary',p.id),{...binding,base:other}]),

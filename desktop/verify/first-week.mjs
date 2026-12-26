@@ -47,7 +47,7 @@ async function run(name,exercise){
         reply=name==="school"&&data.对面?{mind:"嗯。",say:"嗯。",do:{beat:"open"}}:{mind:"嗯。",say:""};
       }
       res.setHeader("Content-Type","application/json");
-      res.end(JSON.stringify({choices:[{finish_reason:"stop",message:{role:"assistant",content:JSON.stringify(reply)}}]}));
+      res.end(JSON.stringify({choices:[{finish_reason:"stop",message:{role:"assistant",content:JSON.stringify(reply)}}],usage:{prompt_tokens:12,completion_tokens:3}}));
     }catch(e){errors.push(e.message);res.writeHead(400);res.end();}
   });
   await using job=await temporary("first-week-");
@@ -135,52 +135,34 @@ await run("edit",async ctx=>{
 });
 
 await run("rules",async({p,loc,click,shot,counts,service,esc})=>{
-  const select=(id,value)=>loc("#mc-"+id).selectOption(value);
   const connect=()=>click("#ordinary-connect");
-  const budget=async()=>{
-    if(!await loc("#mc-policy").isVisible())await click("#mc-advanced > summary");
-    await click("#mc-policy");
+  const switchTask=async(kind,enabled)=>{
+    for(const id of ["mc-advanced","task-"+kind+"-group"]){
+      if(!await loc("#"+id).evaluate(el=>el.open))await click("#"+id+" > summary");
+    }
+    await loc("#task-"+kind+"-enabled").setChecked(enabled);
   };
   const pending=async()=>{
-    await budget();await select("kind","all");await loc("#mc-f-cap").fill("0");
-    await click("#mc-usage");await click("#mc-connect");await connect();
-    await loc("#mc-pending").waitFor();
+    await switchTask("social",false);
+    await connect();await loc("#mc-pending").waitFor();
   };
   await click("#town-start");
   await loc("#ordinary-provider").selectOption("custom");
   await loc("#ordinary-base").fill(service.url);await loc("#ordinary-model").fill(service.model);
-  await budget();await click("#mc-presets > summary");
-  await loc("#mc-import").setInputFiles({name:"draft.json",mimeType:"application/json",
-    buffer:Buffer.from(JSON.stringify({version:1,rules:{all:{cap:0}}}))});
-  await loc("#mc-confirm").waitFor();await click("#mc-connect");await connect();
-  assert.equal(counts.probe,0);assert.ok(!await loc("#mc-save").isVisible());
-  await click("#mc-edit");await loc("#mc-accept").waitFor();await click("#mc-cancel");
+  assert.equal(await loc("#mc-advanced").evaluate(el=>el.open),false);
+  assert.equal(await loc(".task-route").count(),7);
+  assert.equal(await loc("#mc-report,#mc-f-cap,#mc-receipts").count(),0);
   await pending();await shot("pending");
-  await click("#mc-edit");assert.equal(await loc("#mc-f-cap").inputValue(),"0");
   await click("#entry-back");await click("#town-start");
   await loc("#mc-pending").waitFor();assert.equal(counts.probe,0);
-  await click("#mc-save");assert.match(await loc("#mc-status").innerText(),/已应用，未联网/);await connect();
-  const blocked=loc("#ordinary-status[data-error]");
-  await blocked.waitFor();assert.match(await blocked.innerText(),/单价未知/);
-  await budget();
-  await loc("#mc-rate").locator("..").locator("summary").click();
-  await loc("#mc-f-prices").fill("1 1 1 1");await click("#mc-apply");await click("#mc-connect");
-  await connect();await blocked.waitFor();assert.match(await blocked.innerText(),/预算不足/);
-  assert.equal(counts.probe,0);
-  await budget();await click("#mc-reset");
-  await select("kind","express");await select("f-enabled","false");await click("#mc-apply");
-  await click("#mc-connect");await connect();await loc("#mc-editor").waitFor();
-  assert.equal(await loc("#mc-actor").inputValue(),"lead");assert.equal(counts.probe,0);
-  await select("actor","all");await select("f-enabled","true");await click("#mc-apply");
-  await select("actor","lead");
-  await select("f-enabled","false");await click("#mc-apply");await click("#mc-connect");
-  await connect();await loc("#mc-editor").waitFor();
-  assert.equal(await loc("#mc-actor").inputValue(),"lead");
-  assert.equal(await loc("#mc-f-enabled").inputValue(),"false");
-  assert.match(await loc("#mc-note").innerText(),/初遇/);
+  await click("#mc-drop");
+  await switchTask("express",false);
+  await click("#mc-save");assert.match(await loc("#mc-status").innerText(),/已应用，未联网/);
+  await connect();assert.equal(await loc("#task-express-enabled").isChecked(),false);
+  assert.match(await loc("#mc-status").innerText(),/初遇/);
   assert.equal(await loc(".evening-page").count(),0);assert.equal(counts.probe,0);
   await shot("express");
-  await select("f-enabled","true");await click("#mc-apply");
+  await switchTask("express",true);await click("#mc-save");
   await pending();await click("#mc-drop");assert.equal(counts.probe,0);
   await loc("#ordinary-remember").check();await connect();
   await loc(".evening-page").waitFor();assert.equal(counts.probe,1);
@@ -188,7 +170,7 @@ await run("rules",async({p,loc,click,shot,counts,service,esc})=>{
   await p.reload({waitUntil:"domcontentloaded"});
   await loc("#town-start[data-ready]:enabled").waitFor();
   await walkTitle(p,{counts,shot});
-  await click("#entry-change");await budget();await loc("#mc-f-cap").fill("0");
+  await click("#entry-change");await switchTask("social",false);
   await click("#entry-back");
   await walkTitle(p,{counts});
   await click("#town-start");await loc("#mc-pending").waitFor();
@@ -199,9 +181,8 @@ await run("rules",async({p,loc,click,shot,counts,service,esc})=>{
   await click(".opening-model");await click("#ordinary-off");
   await loc("#ordinary-connect:enabled").waitFor();
   await pending();assert.equal(counts.probe,2);
-  await click("#mc-drop");await budget();await select("kind","express");await select("actor","lead");
-  await select("f-enabled","false");await click("#mc-apply");await click("#mc-connect");
-  await connect();await loc("#mc-editor").waitFor();assert.equal(counts.probe,2);
+  await click("#mc-drop");await switchTask("express",false);await click("#mc-save");
+  await connect();await loc("#mc-status").filter({hasText:"初遇"}).waitFor();assert.equal(counts.probe,2);
   await esc();await p.reload({waitUntil:"domcontentloaded"});
   await loc("#town-start[data-ready]:enabled").waitFor();
   assert.match(await loc("#town-start").innerText(),/继续/);
@@ -237,8 +218,10 @@ for(const compact of [false,true])await run(compact?"compact":"day",async({app,p
     await esc();assert.ok(await hint.isVisible());
     await click("#wind-time");
   }
-  await click("#advance-day");
-  await p.waitForFunction(()=>document.querySelector("#settings-note").innerText.includes("已推进"));
+  await click("#advance-morning");
+  await loc("#settings-note").filter({hasText:"已到 07:00"}).waitFor();
+  await click("#advance-evening");
+  await p.waitForFunction(()=>document.querySelector("#settings-note").innerText.includes("已到 18:00"));
   await esc();await review.waitFor();
   assert.ok(performance.now()-before<13000);
   assert.equal(await hint.textContent(),"");
@@ -315,8 +298,10 @@ await run("school",async({app,p,loc,click,shot,service,counts})=>{
   assert.match(await state.innerText(),/本局曾开启/);
   await click("#pair-online");await enabled(true);
   assert.equal(counts.probe,1,"one shared binding");
-  await settings(p,"general");await click("#advance-day");
-  await loc("#settings-note").filter({hasText:"已推进"}).waitFor({timeout:25000});
+  await settings(p,"general");await click("#advance-morning");
+  await loc("#settings-note").filter({hasText:"已到 07:00"}).waitFor();
+  await click("#advance-evening");
+  await loc("#settings-note").filter({hasText:"已到 18:00"}).waitFor({timeout:25000});
   await settings(p,"models");
   await click("#school-usage summary");await loc("#school-date").filter({hasText:"2026-12-07"}).waitFor();
   const rows=await loc("#school-usage tbody tr").evaluateAll(tr=>tr.map(r=>Array.from(r.cells,c=>c.textContent)));
@@ -324,16 +309,16 @@ await run("school",async({app,p,loc,click,shot,service,counts})=>{
   // realized day, not a different test's minute-aligned sequence of encounters.
   const engine=town.restore(readRuntimeCache(await checkpoint(p)).snapshot);
   const decisions=mindLog(engine).filter(e=>e.at>=Date.UTC(2026,11,7)&&e.kind==="turn"&&e.cue.scene==="peer"&&e.result);
-  const ledger=await p.evaluate(()=>JSON.parse(localStorage.getItem("shoujo.model.ledger.v1")).rows);
-  const requests=ledger.filter(r=>r.day==="2026-12-07"&&r.kind==="social"&&!r.probe);
-  assert.ok(decisions.length>=2&&requests.length>=2);
-  assert.equal(ledger.length,Object.values(counts).reduce((a,b)=>a+b,0));
-  const names={lead:"澪",chinatsu:"千夏",rina:"莉奈",shiori:"诗织"};
-  assert.deepEqual(rows,Object.entries(names).map(([id,name])=>[name,
-    String(decisions.filter(e=>e.actor===id).length),String(requests.filter(r=>r.actor===id).length)]));
-  console.log("Monday",rows,"requests",ledger.map(r=>r.probe?"probe":r.actor+":"+r.kind));
+  const tokens=await p.evaluate(()=>JSON.parse(localStorage.getItem("shoujo.model.tokens.v1")));
+  assert.ok(decisions.length>=2&&counts.activity>=decisions.length);
+  const completed=Object.values(counts).reduce((a,b)=>a+b,0);
+  assert.deepEqual(tokens,{input:completed*12,output:completed*3});
+  assert.match(await loc("#mc-tokens").innerText(),/累计输入.*输出/);
+  const names={lead:"朝仓澪",chinatsu:"藤原千夏",rina:"水野莉奈",shiori:"小林诗织"};
+  assert.deepEqual(rows,Object.entries(names).map(([id,name])=>[name,String(decisions.filter(e=>e.actor===id).length)]));
+  console.log("Monday",rows,"tokens",tokens);
   await loc("#school-usage").evaluate(el=>el.scrollIntoView({block:"center"}));await shot("counts");
-  await click("#school-budget");await loc("#mc-editor").waitFor();await click("#mc-connect");
+  assert.equal(await loc("#school-ledger,#school-budget").count(),0);
   await click("#ordinary-off");await enabled(false);
   await click("#ordinary-connect");await loc("#ordinary-off:enabled").waitFor();await enabled(false);
   assert.equal(counts.probe,2);

@@ -11,7 +11,7 @@ import {readRuntimeCache,readManualRecord,writeManualSave} from "../src/storage/
 import {SkyVolume} from "../src/life3d/walk/sky-volume.ts";
 import {officialTown} from "../src/app/town-session.ts";
 import {policyKey} from "../src/app/model-policy.ts";
-import {ledger} from "../src/app/model-meter.ts";
+import {totals} from "../src/app/model-meter.ts";
 import {mioPlayer} from "../src/player/mio.ts";
 import {interactionMock} from "../src/model/interaction-mock.ts";
 import {DAY_MS} from "../src/core/clock.ts";
@@ -99,7 +99,7 @@ test("正式桌面将三种原始协议与旧版官方请求交给宿主；分�
   assert.equal((await officialCompletion("unit","test-only","system","words",80,undefined,new URL("https://unused.invalid/chat/completions"))).text,"fixture");
   assert.equal(calls.length,6);assert.equal(new Set(calls.map(r=>r.id)).size,6);
 });
-test("神谕只在明确选择后沿用当前表达授权，单独计费，断开、换档和独立服务互不串线",async t=>{
+test("神谕只在明确选择后沿用当前表达授权，逐次统计实际 Token，断开、换档和独立服务互不串线",async t=>{
   const seen:DesktopModelRequest[]=[];
   const root={protocol:"chat",baseURL:"http://127.0.0.1:18000/v1"} as const;
   const voice={...root,baseURL:root.baseURL+"/voice"};
@@ -121,7 +121,7 @@ test("神谕只在明确选择后沿用当前表达授权，单独计费，断�
   assert.ok(game.powers().oracle);
   const split={express:{provider:voice,model:"speech",key:saved}};
   async function connect(rules={},overrides:Parameters<typeof game.connect>[5]=split){
-    localStorage.setItem(policyKey,JSON.stringify({version:1,rules:{all:{prices:"1 1 1 1"},...rules}}));
+    localStorage.setItem(policyKey,JSON.stringify({version:1,rules}));
     await game.connect("ordinary","main",saved,undefined,root,overrides);
   }
   await connect();
@@ -133,7 +133,8 @@ test("神谕只在明确选择后沿用当前表达授权，单独计费，断�
   assert.equal(seen.length,before);
   assert.equal(await game.wish(request),"神谕已生效");
   assert.equal(game.powers().coins,initial+63);
-  assert.deepEqual(ledger().slice(before).map(r=>r.kind),["plan","verify"]);
+  assert.equal(seen.length,before+2);
+  assert.deepEqual(totals(),{input:20*seen.length,output:12*seen.length});
   for(const p of seen.slice(before)){
     assert.deepEqual(p.savedCredential,{...saved,slot:"express"});
     assert.equal("apiKey" in p,false);
@@ -145,7 +146,7 @@ test("神谕只在明确选择后沿用当前表达授权，单独计费，断�
   assert.match(game.status.ordinary,/已连接/);assert.equal(game.powers().coins,initial+63);
   game.disconnect("ordinary");assert.equal(game.models.wish,"");
   for(const rules of [{plan:{enabled:false}},{verify:{enabled:false}},{plan:{model:"other"}},
-    {plan:{slot:"root"}},{verify:{slot:"root"}},{all:{slot:"root",prices:"1 1 1 1"}},{verify:{effort:"high"}}]){
+    {plan:{slot:"root"}},{verify:{slot:"root"}},{all:{slot:"root"}},{verify:{effort:"high"}}]){
     await connect(rules);const count=seen.length;
     assert.throws(()=>game.shareWish(),/关闭|单独连接/);
     assert.match(await game.wish(request),/未能生效/);
@@ -160,7 +161,7 @@ test("神谕只在明确选择后沿用当前表达授权，单独计费，断�
     assert.match(await game.wish(request),/未能生效/);
     assert.equal(seen.length,count);game.disconnect("ordinary");
   }
-  for(const rules of [{all:{slot:"root",prices:"1 1 1 1"}},{plan:{slot:"root"},verify:{slot:"root"}}]){
+  for(const rules of [{all:{slot:"root"}},{plan:{slot:"root"},verify:{slot:"root"}}]){
     await connect(rules,{});const count=seen.length;
     game.shareWish();assert.equal(seen.length,count);
     assert.equal(await game.wish(request),"神谕已生效");
@@ -171,10 +172,29 @@ test("神谕只在明确选择后沿用当前表达授权，单独计费，断�
     }
     game.disconnect("ordinary");
   }
-  await connect({plan:{cap:0}});game.shareWish();
+  // In the new form a voice override must never capture the default oracle.
+  for(const oracle of [undefined,{model:"oracle",effort:"medium" as const}]){
+    localStorage.setItem(policyKey,JSON.stringify({version:2,rules:{}}));
+    await game.connect("ordinary","main",saved,undefined,root,{...split,...oracle?{oracle}:{}});
+    const count=seen.length;
+    game.shareWish();
+    assert.equal(seen.length,count);
+    assert.equal(await game.wish(request),"神谕已生效");
+    assert.equal(seen.length,count+2);
+    for(const p of seen.slice(count)){
+      assert.equal(p.baseURL,root.baseURL);
+      assert.equal(JSON.parse(p.body!).model,oracle?.model??"main");
+      assert.equal(p.savedCredential?.slot,oracle?"oracle":"root");
+      if(oracle)assert.equal(JSON.parse(p.body!).reasoning_effort,"medium");
+    }
+    game.disconnect("ordinary");
+  }
+  localStorage.setItem(policyKey,JSON.stringify({version:2,rules:{oracle:{enabled:false}}}));
+  await game.connect("ordinary","main",saved,undefined,root,split);
   const count=seen.length;
-  assert.match(await game.wish(request),/预算/);assert.equal(seen.length,count);
-  game.disconnect("wish");game.disconnect("ordinary");
+  assert.throws(()=>game.shareWish(),/关闭/);
+  assert.match(await game.wish(request),/未能生效/);assert.equal(seen.length,count);
+  game.disconnect("ordinary");
   await connect();await game.connect("wish","independent","",undefined,root);
   assert.throws(()=>game.shareWish(),/已有连接/);
   game.disconnect("ordinary");assert.equal(game.models.wish,"independent");
@@ -356,7 +376,7 @@ test("保存的 Responses 短密钥不能借拒答流入调试、交流记录或
     assert.equal(diagnostic.response,exposed);
     assert.equal(diagnostic.finish,finish);
     assert.ok(diagnostic.transportFailure);
-    const surfaces=JSON.stringify([feedback,game.journal(),game.diagnostics.entries(),writeManualSave(engine.snapshot()),localStorage.getItem("shoujo.model.ledger.v1")]);
+    const surfaces=JSON.stringify([feedback,game.journal(),game.diagnostics.entries(),writeManualSave(engine.snapshot()),localStorage.getItem("shoujo.model.tokens.v1")]);
     assert.ok(!surfaces.includes(secret));
     assert.ok(!surfaces.includes("不应该送入诊断的内部说明"));
   };

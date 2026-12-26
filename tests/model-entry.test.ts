@@ -2,7 +2,7 @@ import {test,type TestContext} from "node:test";
 import assert from "node:assert/strict";
 import {randomUUID} from "node:crypto";
 import {prepareTownConnection} from "../src/app/mio-connection.ts";
-import {ledger} from "../src/app/model-meter.ts";
+import {totals} from "../src/app/model-meter.ts";
 import {policyKey} from "../src/app/model-policy.ts";
 import {displayFields} from "../src/adapters/model-profile.ts";
 import {officialTown} from "../src/app/town-session.ts";
@@ -26,7 +26,7 @@ function setup(t:TestContext){
     if(body.model==="failed")return new Response(null,{status:401});
     const content=body.model==="wrong-shape"?"{}":prompt.startsWith("返回 {")?'{"ok":true}':
       JSON.stringify({mind:"？",say:"你在哪儿？",next:"unsure"});
-    return Response.json({choices:[{finish_reason:"stop",message:{content}}]});
+    return Response.json({choices:[{finish_reason:"stop",message:{content}}],usage:{prompt_tokens:40,completion_tokens:8}});
   };
   for(const [name,value] of Object.entries({localStorage,window:{localStorage},fetch})){
     const before=Object.getOwnPropertyDescriptor(globalThis,name);
@@ -55,7 +55,7 @@ test("标题备份只读当前进度，手动读档还原同一时刻；取消�
   try{
     player.load(writes[0]!);
     assert.equal(player.observe().time,snapshot.world.nowMs);
-    assert.equal(player.catchingUp,false);
+    assert.equal(player.busy,false);
   }finally{player.close();}
   assert.ok(!writes[0]!.includes(token));
   assert.match(await backupTownProgress(async()=>source),/取消/);
@@ -66,10 +66,10 @@ test("标题备份只读当前进度，手动读档还原同一时刻；取消�
   assert.match(await backupTownProgress(async()=>{throw Error("read failed");}),/读取.*失败/);
   assert.equal(writes.length,2);
   assert.equal(sent.length,0);
-  assert.equal(ledger().length,0);
+  assert.deepEqual(totals(),{input:0,output:0});
 });
 
-test("开局先验证，失败不保存；无可调用任务时不发探测，验证照常受预算约束",{timeout:8_000},async t=>{
+test("开局先验证，失败不保存；无可调用任务时不发探测，只统计实际回包",{timeout:8_000},async t=>{
   const {sent,token,localStorage}=setup(t);
   let saves=0;
   const connect=(model:string)=>prepareTownConnection(fresh(),model,token,provider,{},async()=>{saves++;return undefined;});
@@ -83,15 +83,13 @@ test("开局先验证，失败不保存；无可调用任务时不发探测，�
   const legacy=entryScope({fresh:false,source});
   assert.ok(legacy.canEnablePairs&&!legacy.aoniwa);
   await assert.rejects(prepareTownConnection(legacy,"test",token,provider,{},undefined,true),/任务已关闭/);
-  localStorage.setItem(policyKey,JSON.stringify({version:1,rules:{all:{cap:0}}}));
-  await assert.rejects(connect("test"),/上限|预算|单价/);
   assert.equal(sent.length,0);
   localStorage.setItem(policyKey,JSON.stringify({version:1,rules:{}}));
   await assert.rejects(connect("failed"),/401|密钥|授权/);
   await assert.rejects(connect("wrong-shape"),/JSON/);
   assert.equal(saves,0);
-  assert.ok(ledger().every(row=>row.probe&&row.day==="2026-12-06"&&row.hour===18));
-  assert.equal(ledger().length,2);
+  assert.equal(sent.length,2);
+  assert.deepEqual(totals(),{input:40,output:8});
 });
 
 test("一次探测交给真实初遇：五屏前不创建运行档，18:45 待机不重复计费，首句走已验证线路",async t=>{
@@ -122,14 +120,14 @@ test("一次探测交给真实初遇：五屏前不创建运行档，18:45 待�
     assert.ok(sent[1]!.system.endsWith(meetingPrompt));
     assert.deepEqual(JSON.parse(sent[1]!.prompt).incoming_messages,["喂，能听见吗？"]);
     assert.equal(world.awaitingFirstLine,false);
-    assert.deepEqual(ledger().map(row=>row.probe),[true,false]);
+    assert.deepEqual(totals(),{input:80,output:16});
     assert.ok(!world.save().includes(token)&&!store.read()!.includes(token));
     const town=officialTown();
     assert.throws(()=>port.attach(bindMioSession(town.start(),town),()=>{}),/当前会话/);
   }finally{world.close();}
 });
 
-test("从旧程序档继续：补算旧的一晚不追扣模型费，仍接入下一次交流；参加过同学生活不等于这次授权",async t=>{
+test("继续进度不回填离开的一晚、不追扣模型费，仍接入下一次交流；参加过同学生活不等于这次授权",async t=>{
   const {sent,token,localStorage}=setup(t);
   const town=officialTown(),e=town.start(undefined,"aoniwa");
   const clock=Date.UTC(2026,11,10,6),wall=()=>clock;
@@ -144,13 +142,12 @@ test("从旧程序档继续：补算旧的一晚不追扣模型费，仍接入�
   const connection=await prepareTownConnection(scope,"entry",token,provider,{});
   const world=playerRuntime(new Date(wall()),()=>0,store,false,{opening:false,connection},undefined,wall);
   try{
-    await world.continueOffline();
-    assert.equal(world.catchingUp,false);
+    assert.equal(world.busy,false);
     assert.equal(world.opening,false);
-    assert.equal(world.observe().time,e.nowMs+7*3600000);
+    assert.equal(world.observe().time,e.nowMs);
     assert.equal(world.game?.models.ordinary,"entry");
     world.checkpoint();
-    assert.equal(readRuntimeCache(raw).offline?.mode,"model");
+    assert.equal(readRuntimeCache(raw).offline,undefined);
     assert.deepEqual(sent.map(x=>x.model),["entry"]);
   }finally{world.close();}
   const previous=bindMioSession(e,town);
@@ -165,15 +162,12 @@ test("从旧程序档继续：补算旧的一晚不追扣模型费，仍接入�
     again.attach(resumed,()=>{});
     assert.equal(resumed.schoolLife.enrolled,true);
     assert.equal(resumed.schoolLife.active,false);
-    assert.equal(resumed.backgroundSocial,undefined);
     await resumed.schoolLife.setActive(true);
     assert.deepEqual(sent.slice(1).map(x=>x.model),["entry","peer"]);
     assert.equal(resumed.schoolLife.active,true);
-    assert.ok(resumed.backgroundSocial);
     await resumed.schoolLife.setActive(false);
     assert.equal(resumed.schoolLife.active,false);
     assert.equal(resumed.schoolLife.enrolled,true);
-    assert.equal(resumed.backgroundSocial,undefined);
     await resumed.schoolLife.setActive(true);
     assert.equal(sent.length,3,"同一连接内切换，不再付费验证");
     resumed.ordinary();

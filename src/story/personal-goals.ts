@@ -38,8 +38,10 @@ export const observePersonalAction: NonNullable<StoryOptions["activity"]> = (ctx
     const proof = proofOf(f,ctx.nowMs);
     if (recordPractice(rules,d,proof)) changed = true;
     if (!focus || !goal || !goal.actions.includes(f.action) || focus.lastDay === day || focus.steps.length >= goal.daysNeeded) continue;
-    const chain = getStory(ctx).active[focus.id];
+    const story=getStory(ctx),chain=story.active[focus.id];
     if (!chain || chain.status === "paused" || ctx.nowMs >= chain.deadline) continue;
+    const window=story.definitions[chain.definition+"@"+chain.version]!.nodes.pursue!;
+    if(ctx.nowMs<chain.origin+window.start*60_000 || ctx.nowMs>=chain.origin+window.end*60_000)continue;
     const step = focus.steps.length + 1;
     const ref = recordChainEvidence(life,ctx,focus.id,change.id,step === goal.daysNeeded ? goalTags.reached : goalTags.step,
       {...proof,step,description:life.actors[change.id]!.label+"完成了「"+life.actions[f.action]!.label+"」，是这次目标的第 "+step+" 天。"},f.place);
@@ -59,6 +61,18 @@ function adopt(life: LifeConfig, ctx: SimulationContext, actor: string, p: Perso
     ...(replacing ? {replaces:[prior.id]} : {causes:prior?.latest ? [prior.latest] : []})});
   recordChainEvidence(life,ctx,id,actor,goalTags.adopted,{key:goal.key,motive,trait:goal.trait,reflection,description:life.actors[actor]!.label+"想试试「"+goal.label+"」。"});
   p.development!.focus = {id,key:goal.key,steps:[],lastDay:null};
+}
+
+/** A voluntary withdrawal closes only the speaker's active goal. Keep the
+ * original focus and all earned steps as the history of this attempt. */
+export function putAside(life:LifeConfig,ctx:SimulationContext,actor:string){
+  const focus=lifeActor(ctx,actor).development?.focus;
+  const goal=life.personal?.[actor]?.goals.find(g=>g.key===focus?.key);
+  if(!focus||!goal||getStory(ctx).active[focus.id]?.definition!==goalDefinition(actor,goal.key))return false;
+  recordChainEvidence(life,ctx,focus.id,actor,goalTags.putAside,{reason:"自己改变了主意",
+    description:life.actors[actor]!.label+"决定放下「"+goal.label+"」。"});
+  applyStoryInput(life,ctx,{op:"cancel",request:"withdraw-"+focus.id,id:focus.id});
+  return true;
 }
 
 function reviewActor(life: LifeConfig, ctx: SimulationContext, actor: string, day: number, mayStart: boolean) {

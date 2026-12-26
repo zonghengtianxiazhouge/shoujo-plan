@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { DAY_MS,nextVirtualMidnight } from "../src/core/clock.ts";
+import { DAY_MS } from "../src/core/clock.ts";
 import { evolutionEdition,evolutionStateKey,personaGrowthEdition,practiceTrialEdition } from "../src/interaction/evolution-ledger.ts";
 import { recallBranchKey,recallRandomEdition } from "../src/interaction/recollection.ts";
 import type { InteractionState } from "../src/interaction/types.ts";
@@ -61,7 +61,7 @@ test("隔离试玩同时开启四人生活与有限演化，能真实交流、�
   wall+=18*3_600_000;
   const reopen=open();
   try {
-    assert.equal(reopen.catchingUp,false);
+    assert.equal(reopen.busy,false);
     reopen.tick();
     reopen.setTransparent(true);
     await new Promise<void>(resolve=>setImmediate(resolve));
@@ -73,7 +73,7 @@ test("隔离试玩同时开启四人生活与有限演化，能真实交流、�
   } finally {reopen.close();}
 });
 
-test("整合试玩保留前台恢复选择与已写日记，不把离线或等模型变成后台请求",async t=>{
+test("整合试玩保留前台进度与已写日记，不把离线或等模型变成后台请求",async t=>{
   const network=t.mock.method(globalThis,"fetch",()=>{throw Error("离线不该发网络请求");});
   let wall=Date.UTC(2026,11,6,18), raw:string|null=null;
   const store={read:()=>raw,write(value:string){raw=value;}};
@@ -84,7 +84,7 @@ test("整合试玩保留前台恢复选择与已写日记，不把离线或等�
   const seed=open();
   try {
     await seed.interact(game=>game.advance(DAY_MS));
-    seed.submit({type:"rate",channel:"offline",rate:1});
+    assert.throws(()=>seed.submit({type:"rate",channel:"offline",rate:1}));
   } finally {seed.close();}
   assert.ok(raw);
   const prior=readRuntimeCache(raw), old=prior.snapshot.world.attributes["interaction.world"] as InteractionState;
@@ -94,21 +94,19 @@ test("整合试玩保留前台恢复选择与已写日记，不把离线或等�
 
   const waiting=open();
   try {
-    await waiting.continueOffline();
-    assert.equal(waiting.observe().time,nextVirtualMidnight(prior.snapshot.world.nowMs));
-    assert.equal(waiting.waitingForModel,true);
+    assert.equal(waiting.observe().time,prior.snapshot.world.nowMs);
+    assert.equal(waiting.busy,false);
   } finally {waiting.close();}
   const returning=open();
   try {
-    await returning.continueOffline();
-    assert.equal(returning.waitingForModel,true);
-    await returning.useProgramOffline();
+    assert.equal(returning.observe().time,prior.snapshot.world.nowMs);
+    await returning.advanceTime(DAY_MS);
     const result=readManualRecord(returning.save()).snapshot, next=result.world.attributes["interaction.world"] as InteractionState;
     assert.equal(result.world.nowMs,prior.snapshot.world.nowMs+DAY_MS);
     for(const [id,page] of Object.entries(old.pages))assert.deepEqual(next.pages[id]?.result,page.result);
     assert.equal(Object.values(next.pages).filter(page=>page.result?.mode==="mock").length,8,
       JSON.stringify(Object.values(next.jobs).filter(j=>j.task==="daily").map(j=>[j.owner,j.status,j.error])));
-    assert.deepEqual(readRuntimeCache(raw).offline,{mode:"program"});
+    assert.equal(readRuntimeCache(raw).offline,undefined);
     assert.equal(calls,0);
     assert.equal(network.mock.callCount(),0);
   } finally {returning.close();}
